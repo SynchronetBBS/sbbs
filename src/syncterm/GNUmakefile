@@ -580,6 +580,8 @@ ifdef WITH_RETRO
  endif
 endif
 
+$(OBJS): | $(CRYPT_DEPS)
+
 $(MTOBJODIR)$(DIRSEP)ciolib_res$(OFILE): ${CIOLIB-MT}
 	cd ${MTOBJODIR} && $(AR) -x ../${CIOLIB-MT} ciolib_res$(OFILE)
 
