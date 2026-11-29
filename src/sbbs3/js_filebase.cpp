@@ -1240,6 +1240,16 @@ js_get_file_time(JSContext *cx, uintN argc, jsval *arglist)
 	return JS_TRUE;
 }
 
+static bool desc_has_alphanumeric(const char* desc)
+{
+	if (desc == NULL)
+		return false;
+	for (; *desc != '\0'; desc++)
+		if (IS_ALPHANUMERIC(*desc))
+			return true;
+	return false;
+}
+
 static void get_diz(scfg_t* scfg, file_t* file, char** extdesc)
 {
 	char diz_fpath[MAX_PATH + 1];
@@ -1253,8 +1263,6 @@ static void get_diz(scfg_t* scfg, file_t* file, char** extdesc)
 			free(*extdesc);
 			*extdesc = strdup(extbuf);
 			file_sauce_hfields(file, &sauce);
-			if (file->desc == NULL)
-				smb_new_hfield_str(file, SMB_FILEDESC, prep_file_desc(extbuf, extbuf));
 		}
 		(void)remove(diz_fpath);
 	}
@@ -1321,6 +1329,19 @@ js_add_file(JSContext *cx, uintN argc, jsval *arglist)
 		    && dirnum_is_valid(scfg, file.dir)
 		    && (scfg->dir[file.dir]->misc & DIR_DIZ)) {
 			get_diz(scfg, &file, &extdesc);
+		}
+		// Derive the summary from the extended description (e.g. DIZ) when
+		// there's no usable one (e.g. a TIC "Desc" of all box-drawing chars)
+		if (extdesc != NULL && !desc_has_alphanumeric(file.desc)) {
+			char desc[LEN_EXTDESC + 1];
+			SAFECOPY(desc, extdesc);
+			prep_file_desc(desc, desc);
+			if (desc[0] != '\0') {
+				if (file.desc == NULL)
+					smb_new_hfield_str(&file, SMB_FILEDESC, desc);
+				else
+					smb_hfield_replace_str(&file, SMB_FILEDESC, desc);
+			}
 		}
 		char fpath[MAX_PATH + 1];
 		getfilepath(scfg, &file, fpath);
