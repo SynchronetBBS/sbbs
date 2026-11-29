@@ -140,6 +140,18 @@ check("rows: no headings", listfiles_lightbar_rows(24, false, true).list_top, 1)
 check("rows: 19-row screen, no pane", listfiles_lightbar_rows(19, true, true).pane_rows, 0);
 check("rows: 20-row screen, a pane", listfiles_lightbar_rows(20, true, true).pane_rows > 0, true);
 check("rows: no headings, all rows used", listfiles_lightbar_rows(24, false, false).list_rows, 22);
+check("rows: 50 percent is the default", listfiles_lightbar_rows(24, true, true, 50)
+	, listfiles_lightbar_rows(24, true, true));
+check("rows: 25 percent pane", listfiles_lightbar_rows(24, true, true, 25)
+	, {list_top:2, list_rows:16, pane_top:19, pane_rows:4});
+check("rows: 75 percent pane", listfiles_lightbar_rows(24, true, true, 75)
+	, {list_top:2, list_rows:6, pane_top:9, pane_rows:14});
+check("rows: pane percent as a string", listfiles_lightbar_rows(24, true, true, "75")
+	, listfiles_lightbar_rows(24, true, true, 75));
+check("rows: tiny pane percent keeps 3 pane rows", listfiles_lightbar_rows(24, true, true, 1).pane_rows, 3);
+check("rows: huge pane percent keeps 3 list rows", listfiles_lightbar_rows(24, true, true, 99).list_rows, 3);
+check("rows: bad pane percent", listfiles_lightbar_rows(24, true, true, "bogus")
+	, listfiles_lightbar_rows(24, true, true));
 
 check("mnemonics: fits", listfiles_mnemonics_cut("~Download ~Quit", 79), "~Download ~Quit");
 check("mnemonics: cut, ~ not counted", listfiles_mnemonics_cut("~Download ~Quit", 9), "~Download ");

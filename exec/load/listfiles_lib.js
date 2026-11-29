@@ -99,6 +99,7 @@ function listfiles_defaults()
 		// The pane's separator line: its fill, label, line range (first
 		// line, last line, number of lines) and colors (without and with the
 		// focus)
+		preview_percent: 50,	// the pane's share of the rows between the top and bottom rows
 		preview_separator: "\xc4",
 		preview_info_label: "\xb4 Info \xc3",
 		preview_lines_fmt: "\xb4 Lines %u-%u of %u \xc3",
@@ -637,15 +638,21 @@ var LISTFILES_PANE_MIN_ROWS = 20;
 // The lightbar style's screen rows (0-based): the area line on row 0, any
 // column headings on row 1, the key tips on the last row, and between them
 // the list and, if 'pane' and the screen has at least
-// LISTFILES_PANE_MIN_ROWS rows, a separator and the preview pane
-function listfiles_lightbar_rows(screen_rows, headings, pane)
+// LISTFILES_PANE_MIN_ROWS rows, a separator and the preview pane: 'percent'
+// (default 50) of the rows between the top and bottom rows, with at least 3
+// rows for each of the list and the pane
+function listfiles_lightbar_rows(screen_rows, headings, pane, percent)
 {
 	var top = headings ? 2 : 1;
 	var avail = screen_rows - top - 1;
 	var rows = { list_top: top, list_rows: avail, pane_top: 0, pane_rows: 0 };
 	if (!pane || screen_rows < LISTFILES_PANE_MIN_ROWS)
 		return rows;
-	var list_rows = Math.ceil(avail / 2);
+	percent = Number(percent);
+	if (isNaN(percent) || percent <= 0 || percent >= 100)
+		percent = 50;
+	var list_rows = Math.ceil(avail * (100 - percent) / 100);
+	list_rows = Math.max(3, Math.min(avail - 4, list_rows));
 	var pane_rows = avail - list_rows - 1;
 	if (list_rows < 3 || pane_rows < 3)
 		return rows;

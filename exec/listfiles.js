@@ -944,7 +944,7 @@ LightbarLayout.prototype.begin = function ()
 	console.clear();
 	console.status |= CON_MOUSE_SCROLL;	// the wheel moves the bar
 	var headings = this.headings();
-	this.shape = listfiles_lightbar_rows(console.screen_rows, headings !== "", this.pane_shown);
+	this.shape = listfiles_lightbar_rows(console.screen_rows, headings !== "", this.pane_shown, this.opts.preview_percent);
 	if (!this.shape.pane_rows)
 		this.focus = "list";
 	this.pane_file = -1;	// (to be drawn)
@@ -1130,7 +1130,7 @@ LightbarLayout.prototype.draw_pane = function ()
 // setting. Returns whether the screen must be laid out again.
 LightbarLayout.prototype.set_pane = function (show)
 {
-	if (show && !listfiles_lightbar_rows(console.screen_rows, this.headings() !== "", true).pane_rows)
+	if (show && !listfiles_lightbar_rows(console.screen_rows, this.headings() !== "", true, this.opts.preview_percent).pane_rows)
 		return false;	// no room for it on this screen
 	if (show !== ((user.settings & USER_EXTDESC) ? true : false))
 		user.settings ^= USER_EXTDESC;
@@ -1161,7 +1161,7 @@ LightbarLayout.prototype.key = function (ch)
 {
 	// On a screen too short for the pane, its keys do nothing (and leave the
 	// saved setting alone)
-	var room = listfiles_lightbar_rows(console.screen_rows, this.headings() !== "", true).pane_rows > 0;
+	var room = listfiles_lightbar_rows(console.screen_rows, this.headings() !== "", true, this.opts.preview_percent).pane_rows > 0;
 	switch (ch) {
 		case "T":
 		case "E":
