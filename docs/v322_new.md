@@ -869,6 +869,11 @@
 - Fix: `msglist.js` dropped the space after a MIME-encoded word in a
   message subject or name (e.g. `Re: café is open` shown as
   `Re: caféis open`)
+- `msglist.js`: `preview_percent` (`[msglist]` of `modopts.ini`) sets the
+  preview pane's share of the screen; the area name on the top row is now
+  indented one column, as in `listfiles.js`
+- Fix: `msglist.js` labeled the Kill Sent attribute with the `attr_sent`
+  option; it now has its own, `attr_killsent` (default `KS`)
 - `install-xtrn.js` can now install file viewers, testers, extractors and
   compressors (`[viewer:]`, `[tester:]`, `[extractor:]` and `[compressor:]`
   sections of `install-xtrn.ini`), placed ahead of any existing one that

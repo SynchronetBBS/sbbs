@@ -842,7 +842,7 @@ function list_msgs(msgbase, list, current, preview, grp_name, sub_name)
 	var view_wrapped = true;
 	var view_source = false;
 	var last_msg;
-	var area_name = format(options.area_name_fmt || "\x01n\x01k\x017%s / %s\x01h"
+	var area_name = format(options.area_name_fmt || "\x01n\x01k\x017 %s / %s\x01h"
 						,grp_name, sub_name);
 	var is_operator = user.is_sysop || (msgbase.cfg && msg_area.sub[msgbase.cfg.code].is_operator);
 
@@ -854,8 +854,14 @@ function list_msgs(msgbase, list, current, preview, grp_name, sub_name)
 		else if(msgbase.last_msg != last_msg)
 			return true;	// Reload new messages
 		var pagesize = console.screen_rows - 3;
-		if(preview)
-			pagesize = Math.floor(pagesize / 2);
+		if(preview) {
+			// The preview pane's share of the rows, at least one row each
+			var percent = Number(options.preview_percent);
+			if(isNaN(percent) || percent <= 0 || percent >= 100)
+				percent = 50;
+			pagesize = Math.floor(pagesize * (100 - percent) / 100);
+			pagesize = Math.max(1, Math.min(console.screen_rows - 4, pagesize));
+		}
 		console.clear_hotspots();
 		console.home();
 		console.current_column = 0;
@@ -1545,7 +1551,7 @@ function msg_attributes(msg, msgbase, short)
 	if(msg.attr&MSG_PRIVATE)						result.push(options.attr_private || "Priv"), str += 'p';
 	if(msg.attr&MSG_POLL)							result.push(options.attr_poll || "Poll"), str += '?';
 	if(msg.netattr&NETMSG_SENT)						result.push(options.attr_sent || "Sent"), str += 's';
-	if(msg.netattr&NETMSG_KILLSENT)					result.push(options.attr_sent || "KS"), str += 'k';
+	if(msg.netattr&NETMSG_KILLSENT)					result.push(options.attr_killsent || "KS"), str += 'k';
 	if(msg.netattr&NETMSG_INTRANSIT)				result.push(options.attr_intransit || "InTransit"), str += 'T';
 	/*
 	if(sub_op(subnum) && msg->hdr.attr&MSG_ANONYMOUS)	return 'A';
