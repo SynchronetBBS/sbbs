@@ -683,6 +683,9 @@
 - Fix: the Type-2+ packet header capability word check now ignores bit 15,
   per FSC-0039.004 (issue #1434)
 
+- Fix: NetMail not addressed to this system is no longer forwarded from one
+  FTN network (domain) into another (issue #1004)
+
 ## BinkIT
 
 - `data/binkstats.ini` no longer logs successful binkp/1.1 callouts
