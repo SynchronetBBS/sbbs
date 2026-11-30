@@ -453,7 +453,7 @@ int smb_lockmsghdr(smb_t* smb, smbmsg_t* msg)
 /* Either msg->hdr.number or msg->idx_offset must be initialized before 	*/
 /* calling this function													*/
 /****************************************************************************/
-int smb_getmsgidx(smb_t* smb, smbmsg_t* msg)
+static int getmsgidx(smb_t* smb, smbmsg_t* msg)
 {
 	fileidxrec_t idx = {0};
 	int          byte_offset;
@@ -553,6 +553,30 @@ int smb_getmsgidx(smb_t* smb, smbmsg_t* msg)
 	msg->file_idx = idx;
 	msg->idx_offset = l;
 	return SMB_SUCCESS;
+}
+
+/****************************************************************************/
+/* Index rewriters truncate under the header lock, so a lookup that read	*/
+/* past the end is retried once under that lock, stdio buffer discarded		*/
+/****************************************************************************/
+int smb_getmsgidx(smb_t* smb, smbmsg_t* msg)
+{
+	char last_error[sizeof smb->last_error];
+	int  result = getmsgidx(smb, msg);
+
+	if (result != SMB_ERR_READ && result != SMB_ERR_HDR_OFFSET)
+		return result;
+	if (smb->smbhdr_locked || smb->shd_fp == NULL)
+		return result;
+	SAFECOPY(last_error, smb->last_error);
+	if (smb_locksmbhdr(smb) != SMB_SUCCESS) {
+		SAFECOPY(smb->last_error, last_error);
+		return result;
+	}
+	smb_fflush(smb->sid_fp);
+	result = getmsgidx(smb, msg);
+	smb_unlocksmbhdr(smb);
+	return result;
 }
 
 /****************************************************************************/
