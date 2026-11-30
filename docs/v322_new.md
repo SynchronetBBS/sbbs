@@ -689,6 +689,9 @@
 - Fix: file attachments of NetMail in transit through this system are no
   longer forwarded (issue #1436)
 
+- Fix: a NetMail message with a missing file attachment no longer stops
+  SBBSecho from packing the rest of the outbound NetMail (issue #1437)
+
 ## BinkIT
 
 - `data/binkstats.ini` no longer logs successful binkp/1.1 callouts
