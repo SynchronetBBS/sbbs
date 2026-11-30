@@ -94,6 +94,8 @@ Source: "exec\*";   DestDir: "{app}\exec";  Flags: ignoreversion recursesubdirs 
 Source: "text\*";   DestDir: "{app}\text";  Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.0??.*,.gitignore,random*.msg"
 Source: "xtrn\*";   DestDir: "{app}\xtrn";  Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.obj,*.tds,*.o,*.d,smm,.gitignore,gcc.*,bcc.*"; Tasks: upgrade_xtrn
 Source: "docs\*";   DestDir: "{app}\docs";  Flags: ignoreversion recursesubdirs createallsubdirs
+; Agent skills, used by Claude Code when run in the install directory
+Source: ".claude\skills\*";                                   DestDir: "{app}\.claude\skills";   Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "webv4\*";                                            DestDir: "{app}\webv4"; Flags: ignoreversion recursesubdirs createallsubdirs; Tasks: upgrade_webv4
 ; The web mail client's files only: it stays off until the sysop adds its
 ; /webmail/ line to ctrl\web_alias.ini
