@@ -39,6 +39,7 @@
 #include "smblib.h"
 #include "scfglib.h"
 #include "sbbsecho.h"
+#include "fidopkt.h"
 #include "genwrap.h"        /* PLATFORM_DESC */
 #include "xpendian.h"
 #include "utf8.h"
@@ -6543,9 +6544,18 @@ void import_packets(const char* inbound, nodecfg_t* inbox, bool secure)
 			if (fread(&pkdmsg, sizeof(BYTE), sizeof(pkdmsg), fidomsg) != sizeof(pkdmsg))
 				continue;
 
-			if (pkdmsg.type == 2 /* Recognized type */
-			    && pkdmsg.time[0] != 0
-			    && pkdmsg.time[sizeof(pkdmsg.time) - 1] == 0
+			size_t timelen = 0;
+			if (pkdmsg.type == 2) /* Recognized type */
+				timelen = fpkdmsg_timelen(&pkdmsg);
+			if (timelen > 0 && timelen < sizeof(pkdmsg.time)) {
+				lprintf(LOG_DEBUG, "Variable-length DateTime (%u bytes) at offset %ld in packet: %s"
+				        , (unsigned)timelen, (long)msg_offset, packet);
+				(void)fseeko(fidomsg, msg_offset + offsetof(fpkdmsg_t, time) + timelen, SEEK_SET);
+			} else if (timelen > 0 && pkdmsg.time[sizeof(pkdmsg.time) - 1] != '\0') {
+				lprintf(LOG_DEBUG, "Unterminated DateTime at offset %ld in packet: %s"
+				        , (long)msg_offset, packet);
+			}
+			if (timelen > 0
 			    && freadstr(fidomsg, hdr.to, sizeof(hdr.to)) != NULL
 			    && freadstr(fidomsg, hdr.from, sizeof(hdr.from)) != NULL
 			    && freadstr(fidomsg, hdr.subj, sizeof(hdr.subj)) != NULL
@@ -6556,7 +6566,7 @@ void import_packets(const char* inbound, nodecfg_t* inbox, bool secure)
 				hdr.destnet     = pkdmsg.destnet;
 				hdr.attr        = pkdmsg.attr;
 				hdr.cost        = pkdmsg.cost;
-				SAFECOPY(hdr.time, pkdmsg.time);
+				snprintf(hdr.time, sizeof(hdr.time), "%.*s", (int)timelen, pkdmsg.time);
 			} else {
 				lprintf(LOG_NOTICE, "Grunged message (type %d) from %s at offset %ld in packet: %s"
 				        , pkdmsg.type, smb_faddrtoa(&pkt_orig, NULL), (long)msg_offset, packet);

@@ -2,6 +2,7 @@
 
 #include "genwrap.h"	/* strlcpy */
 #include "fidodefs.h"
+#include "fidopkt.h"
 #include "xpendian.h"   /* swap */
 #include "dirwrap.h"    /* _PATH_DEVNULL */
 #include <stdio.h>
@@ -184,11 +185,23 @@ int pktdump(FILE* fp, const char* fname, FILE* good, FILE* bad)
 		/* Read fixed-length header fields (or final NULL byte) */
 		if (fread(&pkdmsg, sizeof(BYTE), sizeof(pkdmsg), fp) != sizeof(pkdmsg))
 			break;
-		if (pkdmsg.time[0] == '\0' || pkdmsg.time[sizeof(pkdmsg.time) - 1] != '\0') {
+		size_t timelen = fpkdmsg_timelen(&pkdmsg);
+		if (timelen == 0) {
 			printf("%s %06lX Corrupted Message Header (DateTime)\n"
 			       , fname
 			       , offset);
 			corrupted = true;
+		} else if (timelen < sizeof(pkdmsg.time)) {
+			printf("%s %06lX Variable-length DateTime (%u bytes)\n"
+			       , fname
+			       , offset
+			       , (unsigned)timelen);
+			fseek(fp, offset + offsetof(fpkdmsg_t, time) + timelen, SEEK_SET);
+			memset(pkdmsg.time + timelen, 0, sizeof(pkdmsg.time) - timelen);
+		} else if (pkdmsg.time[sizeof(pkdmsg.time) - 1] != '\0') {
+			printf("%s %06lX Unterminated DateTime\n"
+			       , fname
+			       , offset);
 		}
 
 		/* Read variable-length header fields */
@@ -233,8 +246,8 @@ int pktdump(FILE* fp, const char* fname, FILE* good, FILE* bad)
 		       , pkdmsg.orignet, pkdmsg.orignode
 		       , pkdmsg.destnet, pkdmsg.destnode);
 		printf("Attribute: 0x%04X (%s)\n", pkdmsg.attr, fmsgattr_str(pkdmsg.attr));
+		printf("Date/Time: %.*s\n", (int)sizeof(pkdmsg.time), pkdmsg.time);
 		TERMINATE(pkdmsg.time);
-		printf("Date/Time: %s\n", pkdmsg.time);
 
 		/* Display variable-length fields */
 		printf("%-4s : %s\n", "To", to);
