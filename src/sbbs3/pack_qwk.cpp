@@ -32,6 +32,16 @@ static bool fclose_checked(FILE* fp)
 	return ok;
 }
 
+// Opens the index on its first entry, so an empty one is never created
+static bool add_ndx(FILE** fp, const char* path, float rec, char sub)
+{
+	if (*fp == NULL && (*fp = fopen(path, "ab")) == NULL)
+		return false;
+	fwrite(&rec, 4, 1, *fp);
+	fwrite(&sub, 1, 1, *fp);
+	return true;
+}
+
 /****************************************************************************/
 /* Creates QWK packet, returning 1 if successful, 0 if not. 				*/
 /****************************************************************************/
@@ -58,7 +68,11 @@ bool sbbs_t::pack_qwk(char *packet, uint *msgcnt, bool prepack, enum qwkjob_resu
 	mail_t *    mail;
 	post_t *    post;
 	glob_t      g;
-	FILE *      stream, *qwk, *personal, *ndx;
+	char        ndx_path[MAX_PATH + 1];
+	char        personal_path[MAX_PATH + 1];
+	bool        indexing = !(useron.qwk & QWK_NOINDEX);
+	FILE *      stream, *qwk, *ndx;
+	FILE*       personal = NULL;
 	FILE*       hdrs = NULL;
 	FILE*       voting = NULL;
 	DIR*        dir;
@@ -342,20 +356,7 @@ bool sbbs_t::pack_qwk(char *packet, uint *msgcnt, bool prepack, enum qwkjob_resu
 
 	start = time(NULL);
 
-	if (!(useron.qwk & QWK_NOINDEX)) {
-		SAFEPRINTF(str, "%sPERSONAL.NDX", cfg.temp_dir);
-		if ((personal = fopen(str, "ab")) == NULL) {
-			fclose(qwk);
-			if (hdrs != NULL)
-				fclose(hdrs);
-			if (voting != NULL)
-				fclose(voting);
-			errormsg(WHERE, ERR_OPEN, str, 0);
-			return false;
-		}
-	}
-	else
-		personal = NULL;
+	SAFEPRINTF(personal_path, "%sPERSONAL.NDX", cfg.temp_dir);
 
 	if (useron.qwk & (QWK_EMAIL | QWK_ALLMAIL)
 	    && smb_open_sub(&cfg, &smb, INVALID_SUB) == SMB_SUCCESS) {
@@ -368,24 +369,8 @@ bool sbbs_t::pack_qwk(char *packet, uint *msgcnt, bool prepack, enum qwkjob_resu
 		    : LM_UNREAD);
 		if (mailmsgs && (online == ON_LOCAL || !(sys_status & SS_ABORT))) {
 			bputs(text[QWKPackingEmail]);
-			if (!(useron.qwk & QWK_NOINDEX)) {
-				SAFEPRINTF(str, "%s000.NDX", cfg.temp_dir);
-				if ((ndx = fopen(str, "ab")) == NULL) {
-					fclose(qwk);
-					if (hdrs != NULL)
-						fclose(hdrs);
-					if (voting != NULL)
-						fclose(voting);
-					if (personal)
-						fclose(personal);
-					smb_close(&smb);
-					errormsg(WHERE, ERR_OPEN, str, 0);
-					free(mail);
-					return false;
-				}
-			}
-			else
-				ndx = NULL;
+			SAFEPRINTF(ndx_path, "%s000.NDX", cfg.temp_dir);
+			ndx = NULL;
 
 			if (useron.rest & UREST_QWK_NODE)
 				mode |= QM_TO_QNET;
@@ -417,15 +402,17 @@ bool sbbs_t::pack_qwk(char *packet, uint *msgcnt, bool prepack, enum qwkjob_resu
 				smb_freemsgmem(&msg);
 				if (size >= 0) {
 					msgndx++;
-					if (ndx && size > 0) {
+					if (indexing && size > 0) {
 						f = ltomsbin(msgndx);     /* Record number */
 						ch = 0;                   /* Sub number, not used */
-						if (personal) {
-							fwrite(&f, 4, 1, personal);
-							fwrite(&ch, 1, 1, personal);
+						if (!write_error && !add_ndx(&ndx, ndx_path, f, ch)) {
+							errormsg(WHERE, ERR_OPEN, ndx_path, 0);
+							write_error = true;
 						}
-						fwrite(&f, 4, 1, ndx);
-						fwrite(&ch, 1, 1, ndx);
+						if (!write_error && !add_ndx(&personal, personal_path, f, ch)) {
+							errormsg(WHERE, ERR_OPEN, personal_path, 0);
+							write_error = true;
+						}
 						msgndx += size / QWK_BLOCK_LEN;
 					}
 				}
@@ -434,8 +421,7 @@ bool sbbs_t::pack_qwk(char *packet, uint *msgcnt, bool prepack, enum qwkjob_resu
 			if (online == ON_REMOTE)
 				bprintf(text[QWKPackedEmail], mailmsgs);
 			if (ndx != NULL && !fclose_checked(ndx)) {
-				SAFEPRINTF(str, "%s000.NDX", cfg.temp_dir);
-				errormsg(WHERE, ERR_WRITE, str, 0);
+				errormsg(WHERE, ERR_WRITE, ndx_path, 0);
 				write_error = true;
 			}
 		}
@@ -505,24 +491,8 @@ bool sbbs_t::pack_qwk(char *packet, uint *msgcnt, bool prepack, enum qwkjob_resu
 				if (!conf)
 					conf = ((i + 1) * 1000) + j + 1;
 
-				if (!(useron.qwk & QWK_NOINDEX)) {
-					SAFEPRINTF2(str, "%s%u.NDX", cfg.temp_dir, conf);
-					if ((ndx = fopen(str, "ab")) == NULL) {
-						fclose(qwk);
-						if (hdrs != NULL)
-							fclose(hdrs);
-						if (voting != NULL)
-							fclose(voting);
-						if (personal)
-							fclose(personal);
-						smb_close(&smb);
-						errormsg(WHERE, ERR_OPEN, str, 0);
-						free(post);
-						return false;
-					}
-				}
-				else
-					ndx = NULL;
+				SAFEPRINTF2(ndx_path, "%s%u.NDX", cfg.temp_dir, conf);
+				ndx = NULL;
 
 				for (u = 0; u < posts && !msgabort(); u++) {
 					if (online == ON_REMOTE)
@@ -561,17 +531,20 @@ bool sbbs_t::pack_qwk(char *packet, uint *msgcnt, bool prepack, enum qwkjob_resu
 					smb_unlockmsghdr(&smb, &msg);
 					if (size >= 0) {
 						msgndx++;
-						if (ndx && size > 0) {
+						if (indexing && size > 0) {
 							f = ltomsbin(msgndx);     /* Record number */
 							ch = 0;                   /* Sub number, not used */
-							if (personal
-							    && (!stricmp(msg.to, useron.alias)
-							        || !stricmp(msg.to, useron.name))) {
-								fwrite(&f, 4, 1, personal);
-								fwrite(&ch, 1, 1, personal);
+							if (!write_error && !add_ndx(&ndx, ndx_path, f, ch)) {
+								errormsg(WHERE, ERR_OPEN, ndx_path, 0);
+								write_error = true;
 							}
-							fwrite(&f, 4, 1, ndx);
-							fwrite(&ch, 1, 1, ndx);
+							if (!write_error
+							    && (!stricmp(msg.to, useron.alias)
+							        || !stricmp(msg.to, useron.name))
+							    && !add_ndx(&personal, personal_path, f, ch)) {
+								errormsg(WHERE, ERR_OPEN, personal_path, 0);
+								write_error = true;
+							}
 							msgndx += size / QWK_BLOCK_LEN;
 						}
 					}
@@ -590,14 +563,9 @@ bool sbbs_t::pack_qwk(char *packet, uint *msgcnt, bool prepack, enum qwkjob_resu
 				}
 				if (online == ON_REMOTE && !(sys_status & SS_ABORT))
 					bprintf(text[QWKPackedSubboard], submsgs, (*msgcnt));
-				if (ndx) {
-					SAFEPRINTF2(str, "%s%u.NDX", cfg.temp_dir, conf);
-					if (!fclose_checked(ndx)) {
-						errormsg(WHERE, ERR_WRITE, str, 0);
-						write_error = true;
-					}
-					if (!flength(str))
-						fremove(WHERE, str);
+				if (ndx != NULL && !fclose_checked(ndx)) {
+					errormsg(WHERE, ERR_WRITE, ndx_path, 0);
+					write_error = true;
 				}
 				smb_close(&smb);
 				free(post);
@@ -650,14 +618,9 @@ bool sbbs_t::pack_qwk(char *packet, uint *msgcnt, bool prepack, enum qwkjob_resu
 			write_error = true;
 		}
 	}
-	if (personal) {
-		SAFEPRINTF(str, "%sPERSONAL.NDX", cfg.temp_dir);
-		if (!fclose_checked(personal)) {
-			errormsg(WHERE, ERR_WRITE, str, 0);
-			write_error = true;
-		}
-		if (!flength(str))
-			fremove(WHERE, str);
+	if (personal != NULL && !fclose_checked(personal)) {
+		errormsg(WHERE, ERR_WRITE, personal_path, 0);
+		write_error = true;
 	}
 	term->newline();
 
