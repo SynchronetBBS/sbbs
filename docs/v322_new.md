@@ -659,6 +659,27 @@
   character; the cut now falls on a character boundary, and for ASCII-only
   sub-boards the field is converted before it is shortened (issue #1276)
 
+- The default outbound packet type is now Type-2e (FSC-0039) instead of
+  Type-2+ (FSC-0048): Squish misreads Type-2+ packets sent by a point
+  (as from net 65535, so the packet password doesn't match). Explicit
+  `DefaultPacketType` and node `PacketType` settings are unchanged; a
+  node section with no `PacketType` now uses `DefaultPacketType`
+  (issue #1433)
+
+- Fix: a packed message whose DateTime field was not exactly 19
+  characters plus a NUL (e.g. 20 characters with no NUL, as sent by CNet
+  and PyGate) was rejected as a "Grunged message" along with the rest of
+  the packet; PktDump reported the same messages as corrupted
+  (issue #1431)
+
+- Fix: message dates with a 3-digit (CNet) or 4-digit year, or a day of
+  the month without a leading zero, were imported with the wrong time
+  or date
+
+- Fix: outbound packed messages carried local-only attribute bits (e.g.
+  Local, Kill/Sent, Hold); only the bits FTS-0001 allows in packets are
+  now sent (issue #1432)
+
 ## BinkIT
 
 - `data/binkstats.ini` no longer logs successful binkp/1.1 callouts
