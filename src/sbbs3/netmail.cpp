@@ -921,8 +921,8 @@ void sbbs_t::qwktonetmail(FILE *rep, char *block, char *into, uint fromhub)
 	if (write(fido, &hdr, sizeof(hdr)) != sizeof hdr) {
 		free(qwkbuf);
 		close(fido);
-		remove(str);
 		errormsg(WHERE, ERR_WRITE, str, sizeof hdr);
+		fremove(WHERE, str);
 		return;
 	}
 
