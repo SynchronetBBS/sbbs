@@ -686,6 +686,9 @@
 - Fix: NetMail not addressed to this system is no longer forwarded from one
   FTN network (domain) into another (issue #1004)
 
+- Fix: file attachments of NetMail in transit through this system are no
+  longer forwarded (issue #1436)
+
 ## BinkIT
 
 - `data/binkstats.ini` no longer logs successful binkp/1.1 callouts
