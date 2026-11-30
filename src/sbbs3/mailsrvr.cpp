@@ -2688,6 +2688,8 @@ char* mimehdr_q_decode(char* buf)
 					*dest++ = ch;
 			} else {    /* bad encoding */
 				*dest++ = '=';
+				if (*p == 0)
+					break;
 				*dest++ = *p;
 			}
 		}
