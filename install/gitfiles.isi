@@ -1,0 +1,40 @@
+; Inno Setup preprocessor helpers: package only the files git tracks, so
+; local and generated files in the source tree never ship.
+;
+; Requires git on the PATH and {#source} to be the repository root.
+; Compile with /DALLOW_DIRTY to package uncommitted edits (test builds).
+
+#define GitList AddBackslash(GetEnv("TEMP")) + "sbbs_iss_gitfiles.txt"
+#define GitHandle 0
+#define GitPath ""
+#define GitSpecs ""
+#define GitTasks ""
+
+#define GitRun(str Args) \
+  Exec(GetEnv("COMSPEC"), "/c git " + Args, source, 1, SW_HIDE)
+
+#sub GitEmitLine
+  #define GitPath StringChange(FileRead(GitHandle), "/", "\")
+  #if GitPath != ""
+Source: "{#AddBackslash(ExtractFileDir(GitPath)) + ExtractFileName(GitPath)}"; DestDir: "{app}\{#ExtractFileDir(GitPath)}"; Flags: ignoreversion{#GitTasks + ""}
+  #endif
+#endsub
+
+#sub GitEmitAll
+  #ifndef ALLOW_DIRTY
+    #if GitRun("diff --quiet HEAD -- " + GitSpecs) != 0
+      #error Uncommitted changes (or git failed) in packaged files; commit them, or compile with /DALLOW_DIRTY
+    #endif
+  #endif
+  #if GitRun("-c core.quotepath=off ls-files -- " + GitSpecs + \
+             ' ":(exclude,glob)**/.gitignore" > "' + GitList + '"') != 0
+    #error git ls-files failed
+  #endif
+  #for {GitHandle = FileOpen(GitList); GitHandle && !FileEof(GitHandle); 0} GitEmitLine
+  #expr FileClose(GitHandle)
+#endsub
+
+; Emit a [Files] entry for each tracked file matching Specs (git
+; pathspecs, space-separated and quoted); Tasks is "" or "; Tasks: <name>"
+#define GitFiles(str Specs, str Tasks) \
+  GitSpecs = Specs, GitTasks = Tasks, GitEmitAll, ""

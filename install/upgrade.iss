@@ -10,6 +10,7 @@
 #define release "release"
 #define source "c:\sbbs"
 #define vcpkg "c:\vcpkg\installed\x86-windows"
+#include "gitfiles.isi"
 
 [Setup]
 ; NOTE: The value of AppId uniquely identifies this application.
@@ -90,16 +91,17 @@ Source: "s:\sbbs\exec\mlabels.exe";                           DestDir: "{app}\ex
 Source: "s:\sbbs\exec\svdmansi.com";                          DestDir: "{app}\exec";  Flags: ignoreversion
 Source: "s:\sbbs\exec\dosxtrn.exe";                           DestDir: "{app}\exec";  Flags: ignoreversion
 Source: "ctrl\text.dat";                                      DestDir: "{app}\ctrl";  Flags: ignoreversion
-Source: "exec\*";   DestDir: "{app}\exec";  Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "baja.js,menu.js,sbbsedit.js,jsdocs.js,testbuild.js,load\menulib.js"
-Source: "text\*";   DestDir: "{app}\text";  Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.0??.*,.gitignore,random*.msg"
-Source: "xtrn\*";   DestDir: "{app}\xtrn";  Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.obj,*.tds,*.o,*.d,smm,.gitignore,gcc.*,bcc.*"; Tasks: upgrade_xtrn
-Source: "docs\*";   DestDir: "{app}\docs";  Flags: ignoreversion recursesubdirs createallsubdirs
+; Files git tracks (see gitfiles.isi), so local files never ship
+#expr GitFiles('exec ":(exclude)exec/baja.js" ":(exclude)exec/menu.js" ":(exclude)exec/sbbsedit.js" ":(exclude)exec/jsdocs.js" ":(exclude)exec/testbuild.js" ":(exclude)exec/load/menulib.js"', "")
+#expr GitFiles('text ":(exclude,glob)text/**/random*.msg"', "")
+#expr GitFiles('xtrn ":(exclude)xtrn/smm"', "; Tasks: upgrade_xtrn")
+#expr GitFiles('docs', "")
 ; Agent skills, used by Claude Code when run in the install directory
-Source: ".claude\skills\*";                                   DestDir: "{app}\.claude\skills";   Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "webv4\*";                                            DestDir: "{app}\webv4"; Flags: ignoreversion recursesubdirs createallsubdirs; Tasks: upgrade_webv4
+#expr GitFiles('.claude/skills', "")
+#expr GitFiles('webv4', "; Tasks: upgrade_webv4")
 ; The web mail client's files only: it stays off until the sysop adds its
 ; /webmail/ line to ctrl\web_alias.ini
-Source: "webmail\*";                                          DestDir: "{app}\webmail"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.xjs.ssjs,*.xjs.ssjs.*.tmp,.gitignore,\tests"
+#expr GitFiles('webmail ":(exclude)webmail/tests"', "")
 ; NOTE: Don't use "Flags: ignoreversion" on any shared system files
 
 [INI]

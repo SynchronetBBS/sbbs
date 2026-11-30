@@ -12,6 +12,7 @@
 #define release "release"
 #define source "c:\sbbs"
 #define vcpkg "c:\vcpkg\installed\x86-windows"
+#include "gitfiles.isi"
 
 [Setup]
 ; NOTE: The value of AppId uniquely identifies this application.
@@ -89,15 +90,16 @@ Source: "node1\node.ini";                                     DestDir: "{app}\no
 Source: "node1\node.ini";                                     DestDir: "{app}\node2"; Flags: ignoreversion
 Source: "node1\node.ini";                                     DestDir: "{app}\node3"; Flags: ignoreversion
 Source: "node1\node.ini";                                     DestDir: "{app}\node4"; Flags: ignoreversion
-Source: "exec\*";   DestDir: "{app}\exec";  Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "baja.js,menu.js,sbbsedit.js,jsdocs.js,testbuild.js,load\menulib.js"
-Source: "ctrl\*";   DestDir: "{app}\ctrl";  Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.?.cnf,*.?.ini,dsts.*,*.dab,text.ini,cryptlib.key"
-Source: "text\*";   DestDir: "{app}\text";  Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.0??.*,.gitignore"
-Source: "xtrn\*";   DestDir: "{app}\xtrn";  Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.obj,*.tds,*.o,*.d,smm,.gitignore,gcc.*,bcc.*"
-Source: "docs\*";   DestDir: "{app}\docs";  Flags: ignoreversion recursesubdirs createallsubdirs
+; Files git tracks (see gitfiles.isi), so local files never ship
+#expr GitFiles('exec ":(exclude)exec/baja.js" ":(exclude)exec/menu.js" ":(exclude)exec/sbbsedit.js" ":(exclude)exec/jsdocs.js" ":(exclude)exec/testbuild.js" ":(exclude)exec/load/menulib.js"', "")
+#expr GitFiles('ctrl', "")
+#expr GitFiles('text', "")
+#expr GitFiles('xtrn ":(exclude)xtrn/smm"', "")
+#expr GitFiles('docs', "")
 ; Agent skills, used by Claude Code when run in the install directory
-Source: ".claude\skills\*";                                   DestDir: "{app}\.claude\skills";   Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "webv4\*";                                            DestDir: "{app}\webv4";            Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "webmail\*";                                          DestDir: "{app}\webmail";          Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.xjs.ssjs,*.xjs.ssjs.*.tmp,.gitignore,\tests"
+#expr GitFiles('.claude/skills', "")
+#expr GitFiles('webv4', "")
+#expr GitFiles('webmail ":(exclude)webmail/tests"', "")
 Source: "xtrn\utopia\settings.example.ini";                   DestDir: "{app}\xtrn\utopia"; DestName: "settings.ini"; Flags: ignoreversion
 Source: "c:\bin\zip.exe";                                     DestDir: "{app}\exec";  Flags: ignoreversion
 Source: "c:\bin\unzip.exe";                                   DestDir: "{app}\exec";  Flags: ignoreversion
