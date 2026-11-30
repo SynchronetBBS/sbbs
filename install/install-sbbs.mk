@@ -200,7 +200,8 @@ endif
 src: $(REPODIR)
 
 run: $(SBBSDIR)/ctrl $(SBBSDIR)/docs $(SBBSDIR)/exec $(SBBSDIR)/text $(SBBSDIR)/web $(SBBSDIR)/webv4 $(SBBSDIR)/webmail \
-	$(SBBSDIR)/xtrn $(SBBSDIR)/node1 $(SBBSDIR)/node2 $(SBBSDIR)/node3 $(SBBSDIR)/node4
+	$(SBBSDIR)/xtrn $(SBBSDIR)/node1 $(SBBSDIR)/node2 $(SBBSDIR)/node3 $(SBBSDIR)/node4 \
+	$(SBBSDIR)/.claude/skills
 
 
 $(SBBSDIR)/ctrl: $(SBBSDIR) $(REPODIR)
@@ -238,6 +239,11 @@ $(SBBSDIR)/webmail: $(SBBSDIR) $(REPODIR)
 
 $(SBBSDIR)/xtrn: $(SBBSDIR) $(REPODIR)
 	$(INSBIN) $(REPODIR)/xtrn $(SBBSDIR)
+
+# Agent skills, used by Claude Code when run in $(SBBSDIR)
+$(SBBSDIR)/.claude/skills: $(SBBSDIR) $(REPODIR)
+	mkdir -p $(SBBSDIR)/.claude
+	$(INSBIN) $(REPODIR)/.claude/skills $(SBBSDIR)/.claude
 
 $(SBBSDIR):
 	@[ ! -e $(SBBSDIR) ] && mkdir $(SBBSDIR);
