@@ -3584,81 +3584,30 @@ link_list_t user_list;
 /****************************************************************************/
 time_t fmsgtime(const char *str)
 {
-	char      month[4];
+	char      month[4] = "";
+	int       year = 0;
 	struct tm tm;
 
 	memset(&tm, 0, sizeof(tm));
+	/* Regular format: "01 Jan 86  02:34:56" (CNet writes "01 Jan 125  02:34:56") */
+	if (sscanf(str, "%d %3s %d %d:%d:%d"
+	           , &tm.tm_mday, month, &year, &tm.tm_hour, &tm.tm_min, &tm.tm_sec) < 5) {
+		/* SEAdog format: "Mon  1 Jan 86 02:34" */
+		memset(&tm, 0, sizeof(tm));
+		month[0] = '\0';
+		year = 0;
+		(void)sscanf(str, "%*s %d %3s %d %d:%d"
+		             , &tm.tm_mday, month, &year, &tm.tm_hour, &tm.tm_min);
+	}
 	tm.tm_isdst = -1; /* Do not adjust for DST */
-
-	if (IS_DIGIT(str[1])) {  /* Regular format: "01 Jan 86  02:34:56" */
-		tm.tm_mday = atoi(str);
-		snprintf(month, sizeof month, "%3.3s", str + 3);
-		if (!stricmp(month, "jan"))
-			tm.tm_mon = 0;
-		else if (!stricmp(month, "feb"))
-			tm.tm_mon = 1;
-		else if (!stricmp(month, "mar"))
-			tm.tm_mon = 2;
-		else if (!stricmp(month, "apr"))
-			tm.tm_mon = 3;
-		else if (!stricmp(month, "may"))
-			tm.tm_mon = 4;
-		else if (!stricmp(month, "jun"))
-			tm.tm_mon = 5;
-		else if (!stricmp(month, "jul"))
-			tm.tm_mon = 6;
-		else if (!stricmp(month, "aug"))
-			tm.tm_mon = 7;
-		else if (!stricmp(month, "sep"))
-			tm.tm_mon = 8;
-		else if (!stricmp(month, "oct"))
-			tm.tm_mon = 9;
-		else if (!stricmp(month, "nov"))
-			tm.tm_mon = 10;
-		else
-			tm.tm_mon = 11;
-		tm.tm_year = atoi(str + 7);
-		if (tm.tm_year < Y2K_2DIGIT_WINDOW)
-			tm.tm_year += 100;
-		tm.tm_hour = atoi(str + 11);
-		tm.tm_min = atoi(str + 14);
-		tm.tm_sec = atoi(str + 17);
-	}
-
-	else {                  /* SEAdog  format: "Mon  1 Jan 86 02:34" */
-		tm.tm_mday = atoi(str + 4);
-		snprintf(month, sizeof month, "%3.3s", str + 7);
-		if (!stricmp(month, "jan"))
-			tm.tm_mon = 0;
-		else if (!stricmp(month, "feb"))
-			tm.tm_mon = 1;
-		else if (!stricmp(month, "mar"))
-			tm.tm_mon = 2;
-		else if (!stricmp(month, "apr"))
-			tm.tm_mon = 3;
-		else if (!stricmp(month, "may"))
-			tm.tm_mon = 4;
-		else if (!stricmp(month, "jun"))
-			tm.tm_mon = 5;
-		else if (!stricmp(month, "jul"))
-			tm.tm_mon = 6;
-		else if (!stricmp(month, "aug"))
-			tm.tm_mon = 7;
-		else if (!stricmp(month, "sep"))
-			tm.tm_mon = 8;
-		else if (!stricmp(month, "oct"))
-			tm.tm_mon = 9;
-		else if (!stricmp(month, "nov"))
-			tm.tm_mon = 10;
-		else
-			tm.tm_mon = 11;
-		tm.tm_year = atoi(str + 11);
-		if (tm.tm_year < Y2K_2DIGIT_WINDOW)
-			tm.tm_year += 100;
-		tm.tm_hour = atoi(str + 14);
-		tm.tm_min = atoi(str + 17);
-		tm.tm_sec = 0;
-	}
+	tm.tm_mon = fidomonth(month);
+	if (tm.tm_mon < 0)
+		tm.tm_mon = 11;
+	if (year >= 1900)
+		year -= 1900;
+	else if (year < Y2K_2DIGIT_WINDOW)
+		year += 100;
+	tm.tm_year = year;
 	return mktime(&tm);
 }
 

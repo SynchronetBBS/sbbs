@@ -24,17 +24,32 @@
 
 #include <stddef.h>   /* offsetof() */
 #include <string.h>
+#include "genwrap.h"    /* strnicmp() */
 #include "fidodefs.h"
+
+/****************************************************************************/
+/* Month (0-11) of a 3-letter abbreviated month name, or -1 if not one		*/
+/****************************************************************************/
+static inline int fidomonth(const char* str)
+{
+	static const char* months[] = {
+		"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+		"Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+	};
+	int i;
+
+	for (i = 0; i < 12; i++) {
+		if (strnicmp(str, months[i], 3) == 0)
+			return i;
+	}
+	return -1;
+}
 
 /****************************************************************************/
 /* Does the (not necessarily NUL-terminated) DateTime look like a date?	*/
 /****************************************************************************/
 static inline bool fpkdmsg_time_plausible(const char* time, size_t len)
 {
-	static const char* months[] = {
-		"Jan", "Feb", "Mar", "Apr", "May", "Jun",
-		"Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
-	};
 	char   str[FIDO_TIME_LEN + 1];
 	size_t i;
 
@@ -48,8 +63,8 @@ static inline bool fpkdmsg_time_plausible(const char* time, size_t len)
 	str[i] = '\0';
 	if (strchr(str, ':') == NULL)
 		return false;
-	for (i = 0; i < sizeof(months) / sizeof(months[0]); i++) {
-		if (strstr(str, months[i]) != NULL)
+	for (i = 0; str[i] != '\0'; i++) {
+		if (fidomonth(str + i) >= 0)
 			return true;
 	}
 	return false;
