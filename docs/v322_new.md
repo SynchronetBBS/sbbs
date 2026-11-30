@@ -680,6 +680,9 @@
   Local, Kill/Sent, Hold); only the bits FTS-0001 allows in packets are
   now sent (issue #1432)
 
+- Fix: the Type-2+ packet header capability word check now ignores bit 15,
+  per FSC-0039.004 (issue #1434)
+
 ## BinkIT
 
 - `data/binkstats.ini` no longer logs successful binkp/1.1 callouts
