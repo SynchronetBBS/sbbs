@@ -2036,8 +2036,11 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 						break;
 				}
 				if (i > 0) {
-					buf[i] = '\0';
-					p = (char*)buf;
+					// buf is sent to the user below, so trim a copy for the log
+					char errline[sizeof buf];
+					memcpy(errline, buf, i);
+					errline[i] = '\0';
+					p = errline;
 					truncsp(p);
 					SKIP_WHITESPACE(p);
 					if (*p)
