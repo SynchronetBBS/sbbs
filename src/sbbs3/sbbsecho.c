@@ -4229,7 +4229,7 @@ void putfmsg(FILE* stream, const char* fbuf, fmsghdr_t* hdr, area_t area
 	}
 	pkdmsg.destnet  = hdr->destnet;
 	pkdmsg.destnode = hdr->destnode;
-	pkdmsg.attr     = hdr->attr;
+	pkdmsg.attr     = hdr->attr & FIDO_PACKED_ATTR_MASK; // #1432
 	pkdmsg.cost     = hdr->cost;
 	SAFECOPY(pkdmsg.time, hdr->time);
 	(void)fwrite(&pkdmsg, sizeof(pkdmsg), 1, stream);

@@ -61,6 +61,10 @@
 #define FIDO_AUDIT      (1 << 14)     /* Audit request						*/
 #define FIDO_FUPREQ     (1 << 15)     /* File update request					*/
 
+/* FTS-0001: the only attribute bits not zeroed before packeting (Fido's MSGMASK) */
+#define FIDO_PACKED_ATTR_MASK   (FIDO_PRIVATE | FIDO_CRASH | FIDO_FILE | (1 << 10) \
+                                 | FIDO_RRREQ | FIDO_RR | FIDO_AUDIT)
+
 #if defined(_WIN32) || defined(__BORLANDC__)
 	#define PRAGMA_PACK
 #endif
