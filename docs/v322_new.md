@@ -75,6 +75,10 @@
   over a stalled network share, overwriting that message's text. New
   messages are now placed only in blocks the allocation file records
   as free, or after the end of the data and header files
+- Fix: looking up a message could fail with `!ERROR -203 (smb_getmsgidx
+  reading index at offset ...)` when it coincided with the daily e-mail
+  purge, which shrinks the mail base index (seen in the Mail Server's
+  SendMail and POP3 logs)
 - Fix: a `ctrl/*.ini` value written in the `key : value` (C string) form,
   or a line of a filter file, that ended in a lone backslash was read past
   its end, which could garble what followed it
