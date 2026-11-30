@@ -998,8 +998,7 @@ bool parse_pkthdr(const fpkthdr_t* hdr, fidoaddr_t* orig_addr, fidoaddr_t* dest_
 	dest.node   = hdr->type2.destnode;
 	dest.point  = 0;                /* No point info in the 2.0 hdr! */
 
-	if (hdr->type2plus.cword == BYTE_SWAP_16(hdr->type2plus.cwcopy)  /* 2e Packet Header (FSC-39) */
-	    && (hdr->type2plus.cword & 1)) {  /* Some call this a Type-2+ packet, but it's not (yet) FSC-48 conforming */
+	if (fpkthdr_cw_type2plus(hdr)) {  /* 2e Packet Header (FSC-39), some call this a Type-2+ packet */
 		type = PKT_TYPE_2_EXT;
 		orig.point = hdr->type2plus.origpoint;
 		dest.point = hdr->type2plus.destpoint;

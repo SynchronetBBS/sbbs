@@ -25,6 +25,7 @@
 #include <stddef.h>   /* offsetof() */
 #include <string.h>
 #include "genwrap.h"    /* strnicmp() */
+#include "xpendian.h"   /* BYTE_SWAP_16() */
 #include "fidodefs.h"
 
 /****************************************************************************/
@@ -100,6 +101,17 @@ static inline size_t fpkdmsg_timelen(const fpkdmsg_t* pkdmsg)
 	if (!fpkdmsg_time_plausible(pkdmsg->time, len))
 		return 0;
 	return len;
+}
+
+/****************************************************************************/
+/* Does the packet header have a valid FSC-0039 capability word that		*/
+/* indicates Type-2+ support?  Bit 15 (RFC-822 bundles) is not compared,	*/
+/* per FSC-0039.004. #1434													*/
+/****************************************************************************/
+static inline bool fpkthdr_cw_type2plus(const fpkthdr_t* hdr)
+{
+	return (hdr->type2plus.cword & 0x7fff) == (BYTE_SWAP_16(hdr->type2plus.cwcopy) & 0x7fff)
+	       && (hdr->type2plus.cword & 1);
 }
 
 #endif  /* Don't add anything after this line */
