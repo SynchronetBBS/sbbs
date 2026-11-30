@@ -4879,6 +4879,11 @@ bool pkt_to_msg(FILE* fidomsg, fmsghdr_t* hdr, const char* info, const char* inb
 			free(fmsgbuf);
 			return false;
 		}
+		faddr_t dest = { hdr->destzone, hdr->destnet, hdr->destnode, hdr->destpoint };
+		if ((hdr->attr & FIDO_FILE) && !sysfaddr_is_valid(find_sysfaddr(dest))) { // #1436
+			lprintf(LOG_NOTICE, "%s File attachment of in-transit NetMail not forwarded: %s", info, hdr->subj);
+			hdr->attr &= ~FIDO_FILE;
+		}
 		if (hdr->attr & FIDO_FILE) {   /* File attachment */
 			char  filelist[FIDO_SUBJ_LEN];
 			SAFECOPY(filelist, hdr->subj);
