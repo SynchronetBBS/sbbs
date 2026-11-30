@@ -583,6 +583,10 @@
   compared against that file, so hostname entries (which the stock
   file's comments have always described) silently never matched. Needs
   the Mail Server's hostname look-ups enabled, like `host.can`
+- Fix: a MIME-encoded header (Subject, To, From name, CC, Reply-To or
+  Organization) whose RFC 2047 'Q' encoded-word ended in a lone `=`
+  could make the decoder read past the end of its buffer; any received
+  message could trigger it (issue #1414)
 
 ## Services
 
