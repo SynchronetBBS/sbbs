@@ -25,15 +25,17 @@
 #include "js_request.h"
 #include <sqlite3.h>
 /* jsvalue.h (pulled in transitively here) uses JS_STATIC_ASSERT macros
- * that trip -Wunused-local-typedef under jsdocs build flags. The asserts
- * are SpiderMonkey-internal; silence the warning around this include. */
-#if defined(__clang__)
-#  pragma clang diagnostic push
-#  pragma clang diagnostic ignored "-Wunused-local-typedef"
+ * that trip -Wunused-local-typedef(s) under -Wall. The asserts are
+ * SpiderMonkey-internal; silence the warning around this include.
+ * Clang defines __GNUC__ and accepts both the GCC pragma and the plural
+ * spelling of the warning. */
+#if defined(__GNUC__)
+#  pragma GCC diagnostic push
+#  pragma GCC diagnostic ignored "-Wunused-local-typedefs"
 #endif
 #include <jstypedarray.h>
-#if defined(__clang__)
-#  pragma clang diagnostic pop
+#if defined(__GNUC__)
+#  pragma GCC diagnostic pop
 #endif
 #include <math.h>
 
