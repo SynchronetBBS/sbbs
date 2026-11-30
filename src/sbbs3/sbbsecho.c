@@ -753,6 +753,34 @@ const char* bso_flo_filename(fidoaddr_t dest, uint16_t attr)
 	return filename;
 }
 
+/****************************************************************************/
+/* The path of a file to list in a flow file, without any prefix character	*/
+/****************************************************************************/
+static void flo_attachment_path(const char* infile, char* attachment, size_t size)
+{
+	char* p;
+
+#ifdef __unix__
+	if (IS_ALPHA(infile[0]) && infile[1] == ':') // Ignore "C:" prefix
+		infile += 2;
+#endif
+	strlcpy(attachment, infile, size);
+	REPLACE_CHARS(attachment, '\\', '/', p);
+}
+
+/****************************************************************************/
+/* Does the file (path optionally preceded by a flow file prefix) exist?	*/
+/****************************************************************************/
+static bool flo_attachment_exists(const char* infile)
+{
+	char attachment[MAX_PATH + 1];
+
+	if (*infile != '\0' && strchr("#^-~!@", *infile) != NULL)
+		infile++;
+	flo_attachment_path(infile, attachment, sizeof attachment);
+	return fexistcase(attachment);
+}
+
 /******************************************************************************
  This function creates or appends on existing Binkley compatible .?LO file
  attach file.
@@ -764,7 +792,6 @@ int write_flofile(const char *infile, fidoaddr_t dest, bool bundle, bool use_out
 	const char* flo_filename;
 	char        attachment[MAX_PATH + 1];
 	char        searchstr[MAX_PATH + 1];
-	char*       p;
 	FILE *      fp;
 	nodecfg_t*  nodecfg;
 
@@ -816,12 +843,7 @@ int write_flofile(const char *infile, fidoaddr_t dest, bool bundle, bool use_out
 			break;
 	}
 
-#ifdef __unix__
-	if (IS_ALPHA(infile[0]) && infile[1] == ':') // Ignore "C:" prefix
-		infile += 2;
-#endif
-	SAFECOPY(attachment, infile);
-	REPLACE_CHARS(attachment, '\\', '/', p);
+	flo_attachment_path(infile, attachment, sizeof attachment);
 	if (!fexistcase(attachment)) { /* just in-case it's the wrong case for a Unix file system */
 		lprintf(LOG_ERR, "ERROR line %u, attachment file not found: %s", __LINE__, attachment);
 		return -1;
@@ -4892,6 +4914,10 @@ bool pkt_to_msg(FILE* fidomsg, fmsghdr_t* hdr, const char* info, const char* inb
 			/* Fix the file path(s) in the subject (also removing commas and extra spaces) */
 			for (token = strtok(filelist, FIDO_FILELIST_SEP); token != NULL; token = strtok(NULL, FIDO_FILELIST_SEP)) {
 				char* fname = getfname(token);
+				size_t len = strlen(hdr->subj);
+				if (len + (len ? 1 : strlen(inbound)) + strlen(fname) >= sizeof hdr->subj) // #1437
+					lprintf(LOG_WARNING, "%s Attachment path too long for the subject field: %s%s"
+					        , info, len ? "" : inbound, fname);
 				if (*hdr->subj == '\0')
 					snprintf(hdr->subj, sizeof hdr->subj, "%s%s", inbound, fname);
 				else {
@@ -6233,22 +6259,40 @@ void pack_netmail(void)
 					if (kfs > cr)
 						kfs = NULL;
 				}
-				char  path[MAX_PATH + 1] = "";
-				char  filelist[FIDO_SUBJ_LEN];
+				char       dir[MAX_PATH + 1] = "";
+				char       filelist[FIDO_SUBJ_LEN];
+				str_list_t attachments = strListInit();
 				SAFECOPY(filelist, hdr.subj);
-				char* token;
+				char*      token;
 				for (token = strtok(filelist, FIDO_FILELIST_SEP); token != NULL; token = strtok(NULL, FIDO_FILELIST_SEP)) {
 					char  fpath[MAX_PATH + 1];
 					char* fname = getfname(token);
-					if (path[0] == '\0' && fname != token) {
+					if (dir[0] == '\0' && fname != token) {
 						SAFECOPY(fpath, token);
 						*fname = '\0';
-						SAFECOPY(path, token);
+						SAFECOPY(dir, token);
 					} else
-						snprintf(fpath, sizeof fpath, "%s%s", path, fname);
-					if (write_flofile(fpath, addr, /* bundle: */ false, /* use_outbox: */ false, /* del_file: */ kfs != NULL, hdr.attr) != 0)
+						snprintf(fpath, sizeof fpath, "%s%s", dir, fname);
+					strListPush(&attachments, fpath);
+				}
+				const char* missing = NULL;
+				for (size_t a = 0; attachments != NULL && attachments[a] != NULL; a++) {
+					if (!flo_attachment_exists(attachments[a])) {
+						missing = attachments[a];
+						break;
+					}
+				}
+				if (missing != NULL) { // #1437
+					lprintf(LOG_ERR, "NetMail (%s) NOT packed: attachment file not found: %s"
+					        , getfname(path), missing);
+					strListFree(&attachments);
+					continue;
+				}
+				for (size_t a = 0; attachments != NULL && attachments[a] != NULL; a++) {
+					if (write_flofile(attachments[a], addr, /* bundle: */ false, /* use_outbox: */ false, /* del_file: */ kfs != NULL, hdr.attr) != 0)
 						bail(1);
 				}
+				strListFree(&attachments);
 				SAFECOPY(hdr.subj, getfname(hdr.subj)); /* Don't include the file path in the subject */
 			}
 		}
