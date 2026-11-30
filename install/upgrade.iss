@@ -82,6 +82,8 @@ Source: "3rdp\win32.release\zlib\bin\zlib1.dll";              DestDir: "{app}\ex
 Source: "3rdp\win32.release\mosquitto\bin\mosquitto.dll";     DestDir: "{app}\exec";  Flags: ignoreversion
 ; OpenSSL libcrypto for mail server DKIM signing (from vcpkg; skipped if a build without DKIM/OpenSSL support)
 Source: "{#vcpkg}\bin\libcrypto-3.dll";                       DestDir: "{app}\exec";  Flags: ignoreversion skipifsourcedoesntexist
+; SQLite for the JavaScript SQLite class (from vcpkg; skipped if a build without SQLite support)
+Source: "{#vcpkg}\bin\sqlite3.dll";                           DestDir: "{app}\exec";  Flags: ignoreversion skipifsourcedoesntexist
 Source: "src\sexpots\{#release}\sexpots.exe";                 DestDir: "{app}\exec";  Flags: ignoreversion
 Source: "s:\sbbs\exec\user.com";                              DestDir: "{app}\exec";  Flags: ignoreversion
 Source: "s:\sbbs\exec\mlabels.exe";                           DestDir: "{app}\exec";  Flags: ignoreversion

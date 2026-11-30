@@ -33,6 +33,11 @@
 #  pragma GCC diagnostic push
 #  pragma GCC diagnostic ignored "-Wunused-local-typedefs"
 #endif
+/* The Win32 js-config.h predates MSVC's <stdint.h>, so jsstdint.h would
+ * otherwise redefine int8_t et al. */
+#if defined(_MSC_VER) && !defined(JS_HAVE_STDINT_H)
+#  define JS_HAVE_STDINT_H
+#endif
 #include <jstypedarray.h>
 #if defined(__GNUC__)
 #  pragma GCC diagnostic pop
@@ -3609,7 +3614,7 @@ static JSBool js_record_insert(JSContext* cx, uintN argc, jsval* arglist)
 		 * insensitive type match). Composite-PK rows and non-INTEGER
 		 * PKs don't get this treatment. */
 		bool is_rowid_alias = false;
-		if (pc->type && (strcasecmp(pc->type, "INTEGER") == 0))
+		if (pc->type && (stricmp(pc->type, "INTEGER") == 0))
 			is_rowid_alias = true;
 		jsval cur;
 		if (!JS_GetElement(cx, rp->data_arr, pk_idx, &cur)) return JS_FALSE;

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ImportGroup Label="PropertySheets" />
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup>
+    <_PropertySheetDisplayName>SQLite (JS SQLite class, via vcpkg)</_PropertySheetDisplayName>
+    <!-- Install with: vcpkg install sqlite3:x86-windows
+         Optional: without it, USE_SQLITE is not defined and the SQLite JS
+         class is omitted, as on *nix without pkg-config sqlite3. -->
+    <SQLiteRoot Condition="'$(SQLiteRoot)' == '' And '$(VCPKG_ROOT)' != ''">$(VCPKG_ROOT)\installed\x86-windows</SQLiteRoot>
+    <SQLiteRoot Condition="'$(SQLiteRoot)' == ''">C:\vcpkg\installed\x86-windows</SQLiteRoot>
+    <SQLiteAvailable Condition="Exists('$(SQLiteRoot)\include\sqlite3.h')">true</SQLiteAvailable>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(SQLiteAvailable)' == 'true'">
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(SQLiteRoot)\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>USE_SQLITE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <AdditionalDependencies>$(SQLiteRoot)\lib\sqlite3.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup />
+</Project>
