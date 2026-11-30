@@ -226,6 +226,7 @@ void get_default_echocfg(sbbsecho_cfg_t* cfg)
 	cfg->min_free_diskspace         = 10 * 1024 * 1024;
 	cfg->max_logs_kept              = 10;
 	cfg->max_log_size               = 10 * 1024 * 1024;
+	cfg->default_packet_type        = PKT_TYPE_2_EXT;
 }
 
 char* pktTypeStringList[] = {"2+", "2e", "2.2", "2", NULL};     // Must match enum pkt_type
@@ -401,7 +402,7 @@ bool sbbsecho_read_ini(sbbsecho_cfg_t* cfg)
 		}
 		ncfg->grphub            = iniGetStringList(ini, node, "GroupHub", ",", "");
 		ncfg->keys              = iniGetStringList(ini, node, "keys", ",", "");
-		ncfg->pkt_type          = iniGetEnum(ini, node, "PacketType", pktTypeStringList, ncfg->pkt_type);
+		ncfg->pkt_type          = iniGetEnum(ini, node, "PacketType", pktTypeStringList, cfg->default_packet_type);
 		ncfg->areamgr           = iniGetBool(ini, node, "AreaFix", ncfg->password[0] ? true : false);
 		ncfg->send_notify       = iniGetBool(ini, node, "notify", ncfg->send_notify);
 		ncfg->passive           = iniGetBool(ini, node, "passive", ncfg->passive);
