@@ -4913,6 +4913,24 @@ bool pkt_to_msg(FILE* fidomsg, fmsghdr_t* hdr, const char* info, const char* inb
 	return result;
 }
 
+/****************************************************************************/
+/* NetMail not addressed to us is only forwarded within one FTN domain: the	*/
+/* destination's, the origin's (INTL) and the packet's origin zones must	*/
+/* all be in the same domain. #1004											*/
+/****************************************************************************/
+static bool netmail_crosses_domains(const fmsghdr_t* hdr, uint16_t pkt_zone, const char* info)
+{
+	const char* dest_domain = zone_domain(hdr->destzone);
+	const char* orig_domain = zone_domain(hdr->origzone);
+	const char* pkt_domain = zone_domain(pkt_zone);
+
+	if (stricmp(orig_domain, dest_domain) == 0 && stricmp(pkt_domain, dest_domain) == 0)
+		return false;
+	lprintf(LOG_NOTICE, "%s NOT forwarded: destination domain (%s) differs from origin (%s) or packet origin (%s)"
+	        , info, dest_domain, orig_domain, pkt_domain);
+	return true;
+}
+
 /***************************************************/
 /* Send netmail, returns IMPORT_SUCCESS on success */
 /* Source (*fp) is either a packed message or      */
@@ -4957,14 +4975,14 @@ int import_netmail(const char* path, const fmsghdr_t* inhdr, FILE** fp, const ch
 
 	if (!opt_import_netmail) {
 		lprintf(LOG_INFO, "%s Ignored", info);
-		if (is_pkt)
+		if (is_pkt && (sysfaddr_is_valid(match) || !netmail_crosses_domains(&hdr, inhdr->origzone, info)))
 			pkt_to_msg(*fp, &hdr, info, inbound);
 		return IMPORT_IGNORED;
 	}
 
 	if (!sysfaddr_is_valid(match) && !cfg.ignore_netmail_dest_addr) {
 		lprintf(LOG_INFO, "%s Foreign address", info);
-		if (is_pkt && !cfg.ignore_packed_foreign_netmail)
+		if (is_pkt && !cfg.ignore_packed_foreign_netmail && !netmail_crosses_domains(&hdr, inhdr->origzone, info))
 			pkt_to_msg(*fp, &hdr, info, inbound);
 		return IMPORT_FILTERED_FOREIGN;
 	}
