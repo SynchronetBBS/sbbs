@@ -1222,3 +1222,10 @@
 "\1nPlease enter your first and last name (e.g. John Smith).\r\n"           997 RealNameNeedsSpace
 "\1nThat name is not allowed.\r\n"                                          998 NameNotAllowed
 "\1nThat name is already in use.\r\n"                                       999 NameAlreadyInUse
+"\r\n\1n\1h%s\1n already exists\r\n"                                       1000 FileAlreadyExists
+"~Append, ~Overwrite, or ~@Quit@: "                                        1001 AppendOverwriteOrQuit
+"\r\n\1n\1hSaved to \1c%s\1n\r\n"                                          1002 MsgSavedToFile
+"Subj : %s\r\n"                                                            1003 SavedMsgSubj
+"To   : %s\r\n"                                                            1004 SavedMsgTo
+"From : %s\r\n"                                                            1005 SavedMsgFrom
+"Date : %s\r\n"                                                            1006 SavedMsgDate

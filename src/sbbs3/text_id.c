@@ -1000,4 +1000,11 @@ const char* const text_id[]={
 	,"RealNameNeedsSpace"
 	,"NameNotAllowed"
 	,"NameAlreadyInUse"
+	,"FileAlreadyExists"
+	,"AppendOverwriteOrQuit"
+	,"MsgSavedToFile"
+	,"SavedMsgSubj"
+	,"SavedMsgTo"
+	,"SavedMsgFrom"
+	,"SavedMsgDate"
 };

@@ -1016,6 +1016,13 @@ enum text {
 	,RealNameNeedsSpace
 	,NameNotAllowed
 	,NameAlreadyInUse
+	,FileAlreadyExists
+	,AppendOverwriteOrQuit
+	,MsgSavedToFile
+	,SavedMsgSubj
+	,SavedMsgTo
+	,SavedMsgFrom
+	,SavedMsgDate
 
 	,TOTAL_TEXT
 };

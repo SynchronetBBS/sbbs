@@ -1006,8 +1006,15 @@ var NameMustBeginWithLetter=996;
 var RealNameNeedsSpace=997;
 var NameNotAllowed=998;
 var NameAlreadyInUse=999;
+var FileAlreadyExists=1000;
+var AppendOverwriteOrQuit=1001;
+var MsgSavedToFile=1002;
+var SavedMsgSubj=1003;
+var SavedMsgTo=1004;
+var SavedMsgFrom=1005;
+var SavedMsgDate=1006;
 
-var TOTAL_TEXT=999;
+var TOTAL_TEXT=1006;
 
 /* Former names of renamed strings */
 var NScanPmQ=406;

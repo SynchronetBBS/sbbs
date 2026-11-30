@@ -177,6 +177,10 @@
   without a last name, a name already in use) instead of only
   "duplicate or invalid" (new text strings)
 - Fix: a new user handle containing "255" was rejected as invalid
+- Saving a message to a file (the sysop `S` command while reading) now
+  asks whether to append to or overwrite an existing file, and reports
+  the full path saved to; the saved header's field labels are now
+  configurable (new text strings)
 - New auto-filter for clients repeatedly hitting the per-IP
   unauthenticated concurrent-connection cap (effective against
   bots that tie up nodes idling at the login prompt) — optional

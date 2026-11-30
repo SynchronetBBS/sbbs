@@ -74,7 +74,6 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 {
 	char     str[256], str2[256], done = 0, domsg = 1;
 	char     tmp[512];
-	char     savepath[MAX_PATH + 1]{};
 	int      i;
 	int64_t  i64;
 	uint32_t u, v;
@@ -697,15 +696,7 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 				            if(!yesno(text[SaveMsgToFile]))
 				            	break;
 				*/
-				bputs(text[FileToWriteTo]);
-				{
-					const char* key = "savepath";
-					user_get_property(&cfg, useron.number, property_section, key, savepath, sizeof(savepath) - 1);
-					if (getstr(savepath, sizeof(savepath) - 1, K_EDIT | K_LINE | K_AUTODEL) > 0) {
-						if (msgtotxt(&smb, &msg, savepath, /* header: */ true, /* mode: */ GETMSGTXT_ALL))
-							user_set_property(&cfg, useron.number, property_section, key, savepath);
-					}
-				}
+				savemsgtotxt(&smb, &msg, property_section);
 				break;
 			case 'E':
 				editmsg(&smb, &msg);

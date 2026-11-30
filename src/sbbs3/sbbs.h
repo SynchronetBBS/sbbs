@@ -997,7 +997,8 @@ public:
 	void	show_msghdr(smb_t*, const smbmsg_t*, const char *subj = NULL, const char* from = NULL, const char* to = NULL);
 	void	show_msghdr_field(const smbmsg_t*, uint index, const char* field, int pmode);
 	bool	show_msg(smb_t*, smbmsg_t*, int p_mode = 0, post_t* post = NULL);
-	bool	msgtotxt(smb_t*, smbmsg_t*, const char *fname, bool header = true, uint gettxt_mode = GETMSGTXT_ALL);
+	bool	msgtotxt(smb_t*, smbmsg_t*, const char *fname, bool header = true, uint gettxt_mode = GETMSGTXT_ALL, bool append = true);
+	bool	savemsgtotxt(smb_t*, smbmsg_t*, const char* property_section);
 	const char* msghdr_text(const smbmsg_t*, uint index, bool can_utf8 = true);
 	char	msghdr_utf8_text[(MAX_TEXTDAT_ITEM_LEN * 3) + 1]{}; // every CP437 char is at most 3 bytes in UTF-8
 	const char* msghdr_field(const smbmsg_t*, const char* str, char* buf, size_t buflen, bool can_utf8);
