@@ -207,49 +207,6 @@ BYTE* wwiv_expand(BYTE* buf, uint buflen, BYTE* outbuf, size_t& newlen
 	return outbuf;
 }
 
-static void petscii_convert(BYTE* buf, uint len)
-{
-	for (uint i = 0; i < len; i++) {
-		buf[i] = cp437_to_petscii(buf[i]);
-	}
-}
-
-static BYTE* cp437_to_utf8(BYTE* input, size_t& len, BYTE* outbuf, size_t maxlen)
-{
-	size_t outlen = 0;
-	for (size_t i = 0; i < len; ++i) {
-		if (outlen >= maxlen) {
-			break;
-		}
-		BYTE                   ch = input[i];
-		enum unicode_codepoint codepoint = UNICODE_UNDEFINED;
-		switch (ch) {
-			case '\a':
-			case '\b':
-			case ESC: // '\e' not supported by MSVC
-			case '\f':
-			case '\n':
-			case '\r':
-			case '\t':
-				// Don't convert these control characters UNICODE
-				break;
-			default:
-				codepoint = cp437_unicode_tbl[ch];
-		}
-		if (codepoint != UNICODE_UNDEFINED) {
-			int ulen = utf8_putc((char*)outbuf + outlen, maxlen - outlen, codepoint);
-			if (ulen < 1)
-				break;
-			outlen += ulen;
-		} else {
-			*(outbuf + outlen) = ch;
-			outlen++;
-		}
-	}
-	len = outlen;
-	return outbuf;
-}
-
 bool native_executable(scfg_t* cfg, const char* cmdline, int mode)
 {
 	char* p;
@@ -901,10 +858,10 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 					bp = wwiv_expand(buf, rd, wwiv_buf, rd, useron.misc, wwiv_flag);
 					if (rd > sizeof(wwiv_buf))
 						lprintf(LOG_ERR, "WWIV_BUF OVERRUN");
-				} else if (telnet_mode & TELNET_MODE_OFF) {
-					bp = buf;
-				} else {
+				} else if ((mode & EX_BIN) && !(telnet_mode & TELNET_MODE_OFF)) {
 					rd = telnet_expand(buf, rd, telnet_buf, sizeof(telnet_buf), /* expand_cr: */ false, &bp);
+				} else {
+					bp = buf;
 				}
 				if (rd > RingBufFree(&outbuf)) {
 					lprintf(LOG_ERR, "output buffer overflow");
@@ -1247,7 +1204,6 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 	int           out_pipe[2];
 	int           err_pipe[2];
 	BYTE          wwiv_buf[XTRN_IO_BUF_LEN * 2];
-	BYTE          utf8_buf[XTRN_IO_BUF_LEN * 4];
 	bool          wwiv_flag = false;
 	bool          input_thread_mutex_locked = false;
 	char*         p;
@@ -2154,10 +2110,6 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 					bp = buf;
 					output_len = rd;
 				}
-				if (term->charset() == CHARSET_PETSCII)
-					petscii_convert(bp, output_len);
-				else if (term->charset() == CHARSET_UTF8)
-					bp = cp437_to_utf8(bp, output_len, utf8_buf, sizeof utf8_buf);
 			}
 			/* Did expansion overrun the output buffer? */
 			if (output_len > sizeof(output_buf)) {
@@ -2165,13 +2117,15 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 				output_len = sizeof(output_buf);
 			}
 
-			/* Does expanded size fit in the ring buffer? */
-			if (output_len > RingBufFree(&outbuf)) {
-				lprintf(LOG_ERR, "output buffer overflow");
-				output_len = RingBufFree(&outbuf);
-			}
-
-			RingBufWrite(&outbuf, bp, output_len);
+			if (mode & EX_BIN) {
+				/* Does expanded size fit in the ring buffer? */
+				if (output_len > RingBufFree(&outbuf)) {
+					lprintf(LOG_ERR, "output buffer overflow");
+					output_len = RingBufFree(&outbuf);
+				}
+				RingBufWrite(&outbuf, bp, output_len);
+			} else
+				rputs((char*)bp, output_len);
 
 		}
 
