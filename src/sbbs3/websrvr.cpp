@@ -4487,7 +4487,7 @@ static bool check_request(http_session_t * session)
 		// A [dir] alias request is confined to (and its webctrl.ini walk starts at) the aliased directory
 		const char* base_dir = session->req.dir_alias[0] ? session->req.dir_alias : root_dir;
 
-		if (session->req.dir_alias[0] ? !path_in_dir(path, base_dir) : strnicmp(path, root_dir, strlen(root_dir)) != 0)
+		if (!path_in_dir(path, base_dir))    // #1355
 			return outside_web_root(session, path, base_dir);
 
 		/* Walk up from root_dir (or the [dir] alias directory) checking for webctrl.ini */
@@ -4503,7 +4503,11 @@ static bool check_request(http_session_t * session)
 			*(last_slash + 1) = 0;
 			SAFEPRINTF(str, "%swebctrl.ini", curdir);
 			/* NEVER serve up a webctrl.ini file */
-			if (!strcmp(path, str)) {
+#ifdef _WIN32  // case-insensitive file names
+			if (stricmp(path, str) == 0) {
+#else
+			if (strcmp(path, str) == 0) {
+#endif
 				send_error(session, __LINE__, "403 Forbidden");
 				return false;
 			}
@@ -4641,7 +4645,7 @@ static bool check_request(http_session_t * session)
 		*(last_slash + 1) = 0;
 	if (*(session->req.extra_path_info))
 	{
-		sprintf(str, "%s%s", startup->root_dir, session->req.extra_path_info);
+		SAFEPRINTF2(str, "%s%s", startup->root_dir, session->req.extra_path_info);
 		add_env(session, "PATH_TRANSLATED", str);
 		add_env(session, "PATH_INFO", session->req.extra_path_info);
 	}

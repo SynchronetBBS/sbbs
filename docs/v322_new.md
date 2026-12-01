@@ -377,6 +377,10 @@
 
 ## Web Server
 
+- Fix: a directory beside the web root whose name begins with the root's
+  name (e.g. `html2` or `html.bak` beside `html`) could be served with a
+  request such as `/../html2/file`; requests are now confined to the root
+  itself (issue #1355)
 - Fix: an uncaught error in a server-side script is now logged only
   and the request fails with a 500 response; the error text (which
   could echo request data) and the script's path are no longer sent
