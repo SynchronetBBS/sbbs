@@ -442,10 +442,19 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 	action = NODE_RMSG;
 	cursubnum = subnum;   /* for ARS */
 
-	bool invoked;
-	i = exec_mod("scan messages", cfg.scanposts_mod, &invoked, "%s %u %s", cfg.sub[subnum]->code, mode, find);
-	if (invoked)
-		return i;
+	// A sub-board with nothing new is handled by the early exits below (#1438)
+	bool nothing_new = false;
+	if ((mode & SCAN_NEW) && !(mode & SCAN_BACK)
+	    && cfg.scanposts_mod.cmd != NULL && cfg.scanposts_mod.cmd[0] != NULL
+	    && chk_ar(cfg.sub[subnum]->read_ar, &useron, &client)) {
+		nothing_new = getlastmsg(subnum, &last, 0) == 0 || subscan[subnum].ptr >= last;
+	}
+	if (!nothing_new) {
+		bool invoked;
+		i = exec_mod("scan messages", cfg.scanposts_mod, &invoked, "%s %u %s", cfg.sub[subnum]->code, mode, find);
+		if (invoked)
+			return i;
+	}
 	find_buf[0] = 0;
 	if (!chk_ar(cfg.sub[subnum]->read_ar, &useron, &client)) {
 		bprintf(text[CantReadSub]

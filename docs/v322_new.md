@@ -222,6 +222,8 @@
   List Files loadable module for directories with no new or matching
   files, making them faster (issue #1359); likewise the View File Info
   module, when looking for a file to download or view across directories
+- New-message scans no longer run the Scan Msgs loadable module for
+  sub-boards with no new messages (issue #1438)
 - Fix: a long `@TYPE:` or `@INCLUDE:` @-code argument could overflow a
   stack buffer (issue #1191); over-long command lines are now also
   logged when truncated
