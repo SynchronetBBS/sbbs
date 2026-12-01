@@ -860,7 +860,7 @@ function list_msgs(msgbase, list, current, preview, grp_name, sub_name)
 			if(isNaN(percent) || percent <= 0 || percent >= 100)
 				percent = 50;
 			pagesize = Math.floor(pagesize * (100 - percent) / 100);
-			pagesize = Math.max(1, Math.min(console.screen_rows - 4, pagesize));
+			pagesize = Math.max(1, Math.min(console.screen_rows - 5, pagesize));
 		}
 		console.clear_hotspots();
 		console.home();
