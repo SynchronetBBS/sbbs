@@ -2749,8 +2749,8 @@ bool mimehdr_value_decode(char* str, smbmsg_t* msg)
 				char  encoding = TO_UPPERCASE(*cp);
 				cp += 2;
 				SAFECOPY(tmp, cp);
-				char* tp = lastchar(tmp);
-				*(tp - 1) = 0;  // remove the terminating "?="
+				size_t len = strlen(tmp);
+				tmp[len < 2 ? 0 : len - 2] = 0;  // remove the terminating "?=" (may overlap "?Q?")
 				if (encoding == 'Q') {
 					mimehdr_q_decode(tmp);
 					if (charset == MIMEHDR_CHARSET_UTF8 && !str_is_ascii(tmp) && utf8_str_is_valid(tmp))

@@ -592,6 +592,9 @@
   Organization) whose RFC 2047 'Q' encoded-word ended in a lone `=`
   could make the decoder read past the end of its buffer; any received
   message could trigger it (issue #1414)
+- Fix: a MIME-encoded header containing an encoded-word with no encoded
+  text (e.g. `=??q?=`) wrote one byte before the decoder's stack buffer;
+  any received message could trigger it
 
 ## Services
 
