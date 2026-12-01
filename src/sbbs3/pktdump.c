@@ -340,6 +340,10 @@ int main(int argc, char** argv)
 
 	for (i = 1; i < argc; i++) {
 		if (argv[i][0] == '-') {
+			if (strncmp(argv[i], "-good=", 6) == 0) {
+				good_fext = &argv[i][6];
+				continue;
+			}
 			switch (TO_LOWERCASE(argv[i][1])) {
 				case 'b':
 					bodyfp = stdout;
@@ -356,9 +360,6 @@ int main(int argc, char** argv)
 				default:
 					printf("%s", usage);
 					return 0;
-			}
-			if (strncmp(argv[i], "-good=", 6) == 0) {
-				good_fext = &argv[i][6];
 			}
 			continue;
 		}

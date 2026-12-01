@@ -1,4 +1,4 @@
-/* FidoNet packet parsing helpers (shared by SBBSecho and PktDump) */
+/* FidoNet packet parsing helpers (shared by SBBSecho and pktdump) */
 
 /****************************************************************************
  * @format.tab-size 4		(Plain Text/Source Code File Header)			*

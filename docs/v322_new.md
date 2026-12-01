@@ -686,7 +686,7 @@
 - Fix: a packed message whose DateTime field was not exactly 19
   characters plus a NUL (e.g. 20 characters with no NUL, as sent by CNet
   and PyGate) was rejected as a "Grunged message" along with the rest of
-  the packet; PktDump reported the same messages as corrupted
+  the packet; pktdump reported the same messages as corrupted
   (issue #1431)
 
 - Fix: message dates with a 3-digit (CNet) or 4-digit year, or a day of
@@ -708,6 +708,9 @@
 
 - Fix: a NetMail message with a missing file attachment no longer stops
   SBBSecho from packing the rest of the outbound NetMail (issue #1437)
+
+- Fix: pktdump's `-good=ext` option printed the usage instead of setting
+  the extension of recovered packets
 
 ## BinkIT
 
