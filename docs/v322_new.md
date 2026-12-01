@@ -212,9 +212,9 @@
   index once per batch instead of once per uploaded file, and each file
   is named as its post-processing (upload testers, hashing, duplicate
   scan) starts (issue #1132)
-- New-file scans and filename searches no longer run the List Files
-  loadable module for directories with no new or matching files, making
-  them faster (issue #1359)
+- New-file scans, filename searches and text searches no longer run the
+  List Files loadable module for directories with no new or matching
+  files, making them faster (issue #1359)
 - Fix: a long `@TYPE:` or `@INCLUDE:` @-code argument could overflow a
   stack buffer (issue #1191); over-long command lines are now also
   logged when truncated

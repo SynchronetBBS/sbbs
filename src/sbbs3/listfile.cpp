@@ -57,11 +57,46 @@ int sbbs_t::listfiles(const int dirnum, const char *filespec, FILE* tofile, cons
 			return 0;
 	}
 
+	if ((mode & FL_FIND) && filespec != NULL && *filespec) {
+		char* errmsg = NULL;
+		find_expr = bool_expr_compile(filespec, &errmsg);
+		if (find_expr == NULL) {
+			bprintf(text[InvalidSearchExpression],
+			        errmsg != NULL ? errmsg : "(?)");
+			free(errmsg);
+			return 0;
+		}
+	}
+
 	if (!tofile) {
-		// Invoking a module is costly: skip directories with no matching filenames
-		if (!(mode & FL_FIND) && filespec != NULL && *filespec != '\0'
-		    && strcmp(filespec, ALLFILES) != 0 && strcmp(filespec, "*.*") != 0
-		    && cfg.listfiles_mod.cmd != NULL && cfg.listfiles_mod.cmd[0] != NULL) {
+		// Invoking a module is costly: skip directories with no matching files
+		if ((mode & FL_FIND) && cfg.listfiles_mod.cmd != NULL && cfg.listfiles_mod.cmd[0] != NULL) {
+			if (find_expr == NULL) // nothing to find, nothing displayed
+				return 0;
+			if (smb_open_dir(&cfg, &smb, dirnum) != SMB_SUCCESS) {
+				bool_expr_free(find_expr);
+				return 0;
+			}
+			size_t  count = 0;
+			file_t* list = loadfiles(&smb, /* filespec: */ NULL
+			                         , (mode & FL_ULTIME) ? ns_time : 0
+			                         , file_detail_extdesc, FILE_SORT_NATURAL, &count);
+			smb_close(&smb);
+			bool match = false;
+			for (size_t n = 0; n < count && !match; n++) {
+				const char* fields[6] = { list[n].name, list[n].desc, (const char*)list[n].extdesc,
+				                          list[n].tags, list[n].author, list[n].author_org };
+				match = bool_expr_match_fields(find_expr, fields, 6);
+			}
+			freefiles(list, count);
+			if (!match) {
+				bool_expr_free(find_expr);
+				return 0;
+			}
+		}
+		else if (filespec != NULL && *filespec != '\0'
+		         && strcmp(filespec, ALLFILES) != 0 && strcmp(filespec, "*.*") != 0
+		         && cfg.listfiles_mod.cmd != NULL && cfg.listfiles_mod.cmd[0] != NULL) {
 			if (smb_open_dir(&cfg, &smb, dirnum) != SMB_SUCCESS)
 				return 0;
 			size_t     count = 0;
@@ -79,18 +114,9 @@ int sbbs_t::listfiles(const int dirnum, const char *filespec, FILE* tofile, cons
 		curdirnum = dirnum;
 		bool invoked;
 		i = exec_mod("list files", cfg.listfiles_mod, &invoked, "%s %u %s", cfg.dir[dirnum]->code, mode, filespec);
-		if (invoked)
+		if (invoked) {
+			bool_expr_free(find_expr);
 			return i;
-	}
-
-	if ((mode & FL_FIND) && filespec != NULL && *filespec) {
-		char* errmsg = NULL;
-		find_expr = bool_expr_compile(filespec, &errmsg);
-		if (find_expr == NULL) {
-			bprintf(text[InvalidSearchExpression],
-			        errmsg != NULL ? errmsg : "(?)");
-			free(errmsg);
-			return 0;
 		}
 	}
 
