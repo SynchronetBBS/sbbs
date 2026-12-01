@@ -3612,7 +3612,7 @@ time_t fmsgtime(const char *str)
 	memset(&tm, 0, sizeof(tm));
 	/* Regular format: "01 Jan 86  02:34:56" (CNet writes "01 Jan 125  02:34:56") */
 	if (sscanf(str, "%d %3s %d %d:%d:%d"
-	           , &tm.tm_mday, month, &year, &tm.tm_hour, &tm.tm_min, &tm.tm_sec) < 5) {
+	           , &tm.tm_mday, month, &year, &tm.tm_hour, &tm.tm_min, &tm.tm_sec) < 3) {
 		/* SEAdog format: "Mon  1 Jan 86 02:34" */
 		memset(&tm, 0, sizeof(tm));
 		month[0] = '\0';
@@ -6567,7 +6567,11 @@ void import_packets(const char* inbound, nodecfg_t* inbox, bool secure)
 				        , (unsigned)timelen, (long)msg_offset, packet);
 				(void)fseeko(fidomsg, msg_offset + offsetof(fpkdmsg_t, time) + timelen, SEEK_SET);
 			} else if (timelen > 0 && pkdmsg.time[sizeof(pkdmsg.time) - 1] != '\0') {
-				lprintf(LOG_DEBUG, "Unterminated DateTime at offset %ld in packet: %s"
+				int next = fgetc(fidomsg);
+				if (next != EOF)
+					ungetc(next, fidomsg);
+				lprintf(LOG_DEBUG, "Unterminated DateTime%s at offset %ld in packet: %s"
+				        , next == '\0' ? " followed by NUL (empty To name?)" : ""
 				        , (long)msg_offset, packet);
 			}
 			if (timelen > 0
@@ -6581,7 +6585,7 @@ void import_packets(const char* inbound, nodecfg_t* inbox, bool secure)
 				hdr.destnet     = pkdmsg.destnet;
 				hdr.attr        = pkdmsg.attr;
 				hdr.cost        = pkdmsg.cost;
-				snprintf(hdr.time, sizeof(hdr.time), "%.*s", (int)timelen, pkdmsg.time);
+				fpkdmsg_time_normalize(pkdmsg.time, timelen, hdr.time);
 			} else {
 				lprintf(LOG_NOTICE, "Grunged message (type %d) from %s at offset %ld in packet: %s"
 				        , pkdmsg.type, smb_faddrtoa(&pkt_orig, NULL), (long)msg_offset, packet);

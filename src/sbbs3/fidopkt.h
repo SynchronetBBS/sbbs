@@ -83,6 +83,9 @@ static inline bool fpkdmsg_time_plausible(const char* time, size_t len)
 /* caller must seek back over the rest), or 0 if the DateTime is empty or	*/
 /* is non-standard and doesn't look like a date (a corrupted header).		*/
 /* A field whose last byte is NUL is always treated as fixed length. #1431	*/
+/* 20 characters followed by a NUL are read as an unterminated DateTime		*/
+/* and an empty toUserName, not as a 21-byte variable-length DateTime: no	*/
+/* software is known to write the latter.									*/
 /****************************************************************************/
 static inline size_t fpkdmsg_timelen(const fpkdmsg_t* pkdmsg)
 {
@@ -101,6 +104,42 @@ static inline size_t fpkdmsg_timelen(const fpkdmsg_t* pkdmsg)
 	if (!fpkdmsg_time_plausible(pkdmsg->time, len))
 		return 0;
 	return len;
+}
+
+/****************************************************************************/
+/* Copy the first 'len' bytes of a DateTime (from fpkdmsg_timelen()) to		*/
+/* 'dest' (FIDO_TIME_LEN bytes) as a NUL-terminated, NUL-padded string.		*/
+/* A 20-character DateTime doesn't fit, so it is rewritten in the standard	*/
+/* "DD Mon YY  HH:MM:SS" form when it parses as that (e.g. CNet's			*/
+/* "15 Dec 125  18:01:00"), else trailing spaces are removed and the rest	*/
+/* truncated. 'dest' may be 'time'.											*/
+/****************************************************************************/
+static inline void fpkdmsg_time_normalize(const char* time, size_t len, char* dest)
+{
+	char   str[FIDO_TIME_LEN + 1];
+	char   month[4] = "";
+	int    day, year, hour, min, sec;
+	size_t i;
+
+	if (len > FIDO_TIME_LEN)
+		len = FIDO_TIME_LEN;
+	memcpy(str, time, len);
+	str[len] = '\0';
+	memset(dest, 0, FIDO_TIME_LEN);
+	if (strlen(str) >= FIDO_TIME_LEN
+	    && sscanf(str, "%d %3s %d %d:%d:%d", &day, month, &year, &hour, &min, &sec) == 6
+	    && fidomonth(month) >= 0
+	    && day >= 1 && day <= 31 && year >= 0
+	    && hour >= 0 && hour <= 23 && min >= 0 && min <= 59 && sec >= 0 && sec <= 59) {
+		snprintf(dest, FIDO_TIME_LEN, "%02u %.3s %02u  %02u:%02u:%02u"
+		         , (unsigned)day % 100, month, (unsigned)year % 100
+		         , (unsigned)hour % 100, (unsigned)min % 100, (unsigned)sec % 100);
+		return;
+	}
+	i = strlen(str);
+	while (i > 0 && str[i - 1] == ' ')
+		str[--i] = '\0';
+	memcpy(dest, str, i < FIDO_TIME_LEN ? i : FIDO_TIME_LEN - 1);
 }
 
 /****************************************************************************/

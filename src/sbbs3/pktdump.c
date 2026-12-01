@@ -198,9 +198,13 @@ int pktdump(FILE* fp, const char* fname, FILE* good, FILE* bad)
 			fseek(fp, offset + offsetof(fpkdmsg_t, time) + timelen, SEEK_SET);
 			memset(pkdmsg.time + timelen, 0, sizeof(pkdmsg.time) - timelen);
 		} else if (pkdmsg.time[sizeof(pkdmsg.time) - 1] != '\0') {
-			printf("%s %06lX Unterminated DateTime\n"
+			int next = fgetc(fp);
+			if (next != EOF)
+				ungetc(next, fp);
+			printf("%s %06lX Unterminated DateTime%s\n"
 			       , fname
-			       , offset);
+			       , offset
+			       , next == '\0' ? " followed by NUL (empty To name, or a 21-byte DateTime?)" : "");
 		}
 
 		/* Read variable-length header fields */
@@ -246,7 +250,7 @@ int pktdump(FILE* fp, const char* fname, FILE* good, FILE* bad)
 		       , pkdmsg.destnet, pkdmsg.destnode);
 		printf("Attribute: 0x%04X (%s)\n", pkdmsg.attr, fmsgattr_str(pkdmsg.attr));
 		printf("Date/Time: %.*s\n", (int)sizeof(pkdmsg.time), pkdmsg.time);
-		TERMINATE(pkdmsg.time);
+		fpkdmsg_time_normalize(pkdmsg.time, timelen, pkdmsg.time);
 
 		/* Display variable-length fields */
 		printf("%-4s : %s\n", "To", to);
