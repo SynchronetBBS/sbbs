@@ -100,14 +100,20 @@ int matchuser_ex(scfg_t* cfg, const char *name, bool sysop_alias)
 		return 1;
 
 	useridx_filename(cfg, str, sizeof str);
-	if ((stream = fnopen(&file, str, O_RDONLY)) == NULL)
+	if ((stream = fnopen(&file, str, O_RDONLY)) == NULL) {
+		if (errno == ENOENT) {    /* no index: fine only if there are no users either */
+			int last = lastuser_ex(cfg);
+			return last < 0 ? last : last == 0 ? 0 : USER_OPEN_ERROR;
+		}
 		return USER_OPEN_ERROR;
+	}
 	length = filelength(file);
 	if (length < sizeof(dat)) {
 		fclose(stream);
 		return 0;
 	}
-	for (l = 0; l < length; l += sizeof(dat)) {
+	/* Whole records only: an incomplete last one (e.g. after a crash) is ignored */
+	for (l = 0; l + (off_t)sizeof(dat) <= length; l += sizeof(dat)) {
 		if (fread(dat, sizeof(dat), 1, stream) != 1) {
 			fclose(stream);
 			return USER_READ_ERROR;
@@ -122,7 +128,7 @@ int matchuser_ex(scfg_t* cfg, const char *name, bool sysop_alias)
 			break;
 	}
 	fclose(stream);
-	if (l < length)
+	if (l + (off_t)sizeof(dat) <= length)    /* stopped on a match */
 		return (uint)((l / (LEN_ALIAS + 2)) + 1);
 	return 0;
 }
@@ -167,7 +173,8 @@ bool matchusername(scfg_t* cfg, const char* name, const char* comp)
 
 /****************************************************************************/
 // Given a login-ID (user number, alias, or real name), return the user
-// number or 0 on failure
+// number, 0 if there is no such user, or a negative USER_* error if the
+// user base could not be read
 /****************************************************************************/
 int find_login_id(scfg_t* cfg, const char* user_id)
 {
@@ -178,13 +185,15 @@ int find_login_id(scfg_t* cfg, const char* user_id)
 
 	if ((cfg->sys_login & LOGIN_USERNUM) && IS_DIGIT(user_id[0])) {
 		char*         end = NULL;
-		int           last = lastuser(cfg);
+		int           last = lastuser_ex(cfg);
 		unsigned long val;
 
 		errno = 0;
 		val = strtoul(user_id, &end, 10);
 		/* Range-check before narrowing to int (#1365) */
-		if (end == NULL || *end != '\0' || errno == ERANGE || last < 1 || val > (unsigned long)last)
+		if (last < 0)
+			return last;
+		if (end == NULL || *end != '\0' || errno == ERANGE || val > (unsigned long)last)
 			return 0;
 		return (int)val;
 	}
@@ -247,19 +256,31 @@ int total_users(scfg_t* cfg)
 }
 
 /****************************************************************************/
-/* Returns the number of the last user in user.tab (deleted ones too)		*/
+/* Returns the number of the last user in user.tab (deleted ones too), 0 if	*/
+/* there is no user.tab yet, or a negative USER_* error if its size cannot	*/
+/* be read (e.g. on an unavailable network share)							*/
 /****************************************************************************/
-int lastuser(scfg_t* cfg)
+int lastuser_ex(scfg_t* cfg)
 {
 	char  path[MAX_PATH + 1];
 	off_t length;
 
 	if (!VALID_CFG(cfg))
-		return 0;
+		return USER_INVALID_ARG;
 
-	if ((length = flength(userdat_filename(cfg, path, sizeof(path)))) > 0)
-		return (int)(length / USER_RECORD_LINE_LEN);
-	return 0;
+	if ((length = flength(userdat_filename(cfg, path, sizeof(path)))) < 0)
+		return errno == ENOENT ? 0 : USER_STAT_ERROR;
+	return (int)(length / USER_RECORD_LINE_LEN);
+}
+
+/****************************************************************************/
+/* Returns the number of the last user in user.tab (deleted ones too)		*/
+/****************************************************************************/
+int lastuser(scfg_t* cfg)
+{
+	int last = lastuser_ex(cfg);
+
+	return last < 0 ? 0 : last;
 }
 
 /****************************************************************************/
@@ -1970,8 +1991,9 @@ int finduserstr_ex(scfg_t* cfg, int usernumber, enum user_field fnum
 	if ((buf = malloc(recs_per_read * USER_RECORD_LINE_LEN)) == NULL)
 		return USER_ALLOC_ERROR;
 	if ((file = openuserdat(cfg, /* for_modify: */ false)) < 0) {
+		int err = errno;
 		free(buf);
-		return USER_OPEN_ERROR;
+		return err == ENOENT ? 0 : USER_OPEN_ERROR;   /* no user.tab yet: no users */
 	}
 	int last = (int)(filelength(file) / USER_RECORD_LINE_LEN);
 	if (usernumber && next)

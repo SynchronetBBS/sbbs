@@ -337,7 +337,8 @@ bool sbbs_t::answer()
 					        , client_socket.load(), usernum, rlogin_name);
 				}
 				else if (useron.number) {
-					if (getuserdat(&cfg, &useron) == 0) {
+					int result = getuserdat(&cfg, &useron);
+					if (result == USER_SUCCESS) {
 						if (pubkey) {
 							if (check_pubkey(&cfg, useron.number, pubkey, pubkeysz)) {
 								SAFECOPY(rlogin_pass, tmp);
@@ -369,7 +370,9 @@ bool sbbs_t::answer()
 						}
 					}
 					else {
-						lprintf(LOG_NOTICE, "%04d SSH failed to read user data for %s", client_socket.load(), rlogin_name);
+						lprintf(LOG_ERR, "%04d SSH !ERROR %d reading user data for '%s'"
+						        , client_socket.load(), result, rlogin_name);
+						useron.number = 0;
 					}
 				}
 				else {
