@@ -177,11 +177,16 @@ int find_login_id(scfg_t* cfg, const char* user_id)
 		return 0;
 
 	if ((cfg->sys_login & LOGIN_USERNUM) && IS_DIGIT(user_id[0])) {
-		char* end = NULL;
-		usernum = (int)strtoul(user_id, &end, 10);
-		if (end == NULL || *end != '\0' || usernum < 0 || usernum > lastuser(cfg))
-			usernum = 0;
-		return usernum;
+		char*         end = NULL;
+		int           last = lastuser(cfg);
+		unsigned long val;
+
+		errno = 0;
+		val = strtoul(user_id, &end, 10);
+		/* Range-check before narrowing to int (#1365) */
+		if (end == NULL || *end != '\0' || errno == ERANGE || last < 1 || val > (unsigned long)last)
+			return 0;
+		return (int)val;
 	}
 
 	usernum = matchuser_ex(cfg, user_id, /* sysop_alias: */ false);

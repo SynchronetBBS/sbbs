@@ -124,6 +124,9 @@
 
 ## Servers
 
+- Fix: with login by user number enabled, a number beyond the 32-bit
+  range was accepted as another user's number (e.g. `4294967297` as user
+  #1); the user's password was still required (issue #1365)
 - All servers (mail, FTP, services, web) now share a common
   request-rate-limit auto-filter, automatically adding repeated
   offenders to `ip.can` or `ip-silent.can` for a configurable
