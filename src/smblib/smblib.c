@@ -564,7 +564,7 @@ int smb_getmsgidx(smb_t* smb, smbmsg_t* msg)
 	char last_error[sizeof smb->last_error];
 	int  result = getmsgidx(smb, msg);
 
-	if (result != SMB_ERR_READ && result != SMB_ERR_HDR_OFFSET)
+	if (result != SMB_ERR_READ)
 		return result;
 	if (smb->smbhdr_locked || smb->shd_fp == NULL)
 		return result;
