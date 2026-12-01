@@ -1262,7 +1262,7 @@ static bool desc_has_text(const char* desc)
 	for (; *desc != '\0'; desc++) {
 		uchar ch = *desc;
 		if (IS_ALPHANUMERIC(ch)
-		    || (ch >= (uchar)CP437_LATIN_CAPTIAL_LETTER_C_WITH_CEDILLA
+		    || (ch >= (uchar)CP437_LATIN_CAPITAL_LETTER_C_WITH_CEDILLA
 		        && ch <= (uchar)CP437_LATIN_CAPITAL_LETTER_N_WITH_TILDE)
 		    || (ch >= (uchar)CP437_GREEK_SMALL_LETTER_ALPHA
 		        && ch <= (uchar)CP437_GREEK_SMALL_LETTER_DELTA))
