@@ -28,6 +28,36 @@
 int extdesclines(char *str);
 
 /*****************************************************************************/
+/* Does 'filespec' name specific files (not empty and not all files)?		 */
+/*****************************************************************************/
+static bool specific_filespec(const char* filespec)
+{
+	return filespec != NULL && *filespec != '\0'
+	       && strcmp(filespec, ALLFILES) != 0 && strcmp(filespec, "*.*") != 0;
+}
+
+/*****************************************************************************/
+/* Does directory 'dirnum' have files named to match 'filespec' (and added	 */
+/* since 'since', if non-zero)? Reads only the filename index: a cheap test	 */
+/* before invoking a loadable module, which is costly.						 */
+/*****************************************************************************/
+static bool dir_has_filenames(scfg_t* cfg, int dirnum, const char* filespec, time_t since)
+{
+	char   filepattern[SMB_FILEIDX_NAMELEN + 1];
+	smb_t  smb{};
+	size_t count = 0;
+
+	if (smb_open_dir(cfg, &smb, dirnum) != SMB_SUCCESS)
+		return false;
+	str_list_t names = loadfilenames(&smb
+	                                 , liberal_filepattern(filespec, filepattern, sizeof filepattern)
+	                                 , since, FILE_SORT_NATURAL, &count);
+	smb_close(&smb);
+	strListFree(&names);
+	return count > 0;
+}
+
+/*****************************************************************************/
 /* List files in directory 'dir' that match 'filespec'.						 */
 /* 'mode' determines other criteria											 */
 /* the files must meet before they'll be listed. 'mode' bit FL_NOHDR doesn't */
@@ -94,22 +124,10 @@ int sbbs_t::listfiles(const int dirnum, const char *filespec, FILE* tofile, cons
 				return 0;
 			}
 		}
-		else if (filespec != NULL && *filespec != '\0'
-		         && strcmp(filespec, ALLFILES) != 0 && strcmp(filespec, "*.*") != 0
-		         && cfg.listfiles_mod.cmd != NULL && cfg.listfiles_mod.cmd[0] != NULL) {
-			if (smb_open_dir(&cfg, &smb, dirnum) != SMB_SUCCESS)
-				return 0;
-			size_t     count = 0;
-			str_list_t names = loadfilenames(&smb
-			                                 , liberal_filepattern(filespec, filepattern, sizeof filepattern)
-			                                 , (mode & FL_ULTIME) ? ns_time : 0
-			                                 , FILE_SORT_NATURAL
-			                                 , &count);
-			smb_close(&smb);
-			strListFree(&names);
-			if (count < 1)
-				return 0;
-		}
+		else if (specific_filespec(filespec)
+		         && cfg.listfiles_mod.cmd != NULL && cfg.listfiles_mod.cmd[0] != NULL
+		         && !dir_has_filenames(&cfg, dirnum, filespec, (mode & FL_ULTIME) ? ns_time : 0))
+			return 0;
 		action = NODE_LFIL;
 		curdirnum = dirnum;
 		bool invoked;
@@ -815,6 +833,12 @@ int sbbs_t::listfileinfo(const int dirnum, const char *filespec, const int mode)
 
 	action = NODE_LFIL;
 	curdirnum = dirnum;
+
+	// Invoking a module is costly: skip directories with no matching filenames
+	if (specific_filespec(filespec)
+	    && cfg.fileinfo_mod.cmd != NULL && cfg.fileinfo_mod.cmd[0] != NULL
+	    && !dir_has_filenames(&cfg, dirnum, filespec, /* since: */ 0))
+		return 0;
 
 	bool invoked;
 	i = exec_mod("view file info", cfg.fileinfo_mod, &invoked, "%s %u %s", cfg.dir[dirnum]->code, mode, filespec);

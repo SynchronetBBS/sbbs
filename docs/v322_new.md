@@ -220,7 +220,8 @@
   scan) starts (issue #1132)
 - New-file scans, filename searches and text searches no longer run the
   List Files loadable module for directories with no new or matching
-  files, making them faster (issue #1359)
+  files, making them faster (issue #1359); likewise the View File Info
+  module, when looking for a file to download or view across directories
 - Fix: a long `@TYPE:` or `@INCLUDE:` @-code argument could overflow a
   stack buffer (issue #1191); over-long command lines are now also
   logged when truncated
