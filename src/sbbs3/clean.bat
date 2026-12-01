@@ -1,4 +1,4 @@
 @echo off
 setlocal
-call build.bat /t:Clean
-call release.bat /t:Clean
+call "%~dp0build.bat" /t:Clean
+call "%~dp0release.bat" /t:Clean
