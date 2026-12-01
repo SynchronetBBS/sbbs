@@ -350,7 +350,7 @@ size_t sbbs_t::print_utf8_as_cp437(const char* str, size_t len)
 size_t sbbs_t::rputs(const char *str, size_t len)
 {
 	unsigned oldlc = term->lncntr;
-	size_t ret = cp437_out(str, len ? len : SIZE_MAX);
+	size_t ret = cp437_out(str, len);
 	term->lncntr = oldlc;
 	return ret;
 }

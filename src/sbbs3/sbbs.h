@@ -1022,8 +1022,7 @@ public:
 	/* con_out.cpp */
 	int		bputs(const char *str, int mode = 0);	/* BBS puts function */
 	int		bputs(int mode, const char* str) { return bputs(str, mode); }
-	size_t	rputs(const char *str, size_t len=0);	/* BBS raw puts function */
-	int		rputs(int mode, const char* str) { return rputs(str, mode); }
+	size_t	rputs(const char *str, size_t len = SIZE_MAX);	/* BBS raw puts function */
 	int		bprintf(const char *fmt, ...)			/* BBS printf function */
 #if defined(__GNUC__)   // Catch printf-format errors
     __attribute__ ((format (printf, 2, 3)))			// 1 is 'this'
