@@ -22,6 +22,7 @@
 #include "sbbs.h"
 #include "sauce.h"
 #include "filedat.h"
+#include "utf8.h"
 #include "js_request.h"
 
 typedef struct
@@ -1240,13 +1241,33 @@ js_get_file_time(JSContext *cx, uintN argc, jsval *arglist)
 	return JS_TRUE;
 }
 
-static bool desc_has_alphanumeric(const char* desc)
+// Does the summary have any text (not just box-drawing or block graphics)?
+static bool desc_has_text(const char* desc)
 {
 	if (desc == NULL)
 		return false;
-	for (; *desc != '\0'; desc++)
-		if (IS_ALPHANUMERIC(*desc))
+	if (!str_is_ascii(desc) && utf8_str_is_valid(desc)) {
+		size_t len = strlen(desc);
+		for (size_t i = 0; i < len;) {
+			enum unicode_codepoint cp;
+			int                    n = utf8_getc(desc + i, len - i, &cp);
+			if (n < 1)
+				break;
+			i += n;
+			if (cp < 0x80 ? IS_ALPHANUMERIC(cp) : (cp < 0x2500 || cp > 0x25FF))
+				return true;
+		}
+		return false;
+	}
+	for (; *desc != '\0'; desc++) {
+		uchar ch = *desc;
+		if (IS_ALPHANUMERIC(ch)
+		    || (ch >= (uchar)CP437_LATIN_CAPTIAL_LETTER_C_WITH_CEDILLA
+		        && ch <= (uchar)CP437_LATIN_CAPITAL_LETTER_N_WITH_TILDE)
+		    || (ch >= (uchar)CP437_GREEK_SMALL_LETTER_ALPHA
+		        && ch <= (uchar)CP437_GREEK_SMALL_LETTER_DELTA))
 			return true;
+	}
 	return false;
 }
 
@@ -1263,6 +1284,8 @@ static void get_diz(scfg_t* scfg, file_t* file, char** extdesc)
 			free(*extdesc);
 			*extdesc = strdup(extbuf);
 			file_sauce_hfields(file, &sauce);
+			if (file->desc == NULL)
+				smb_new_hfield_str(file, SMB_FILEDESC, prep_file_desc(extbuf, extbuf));
 		}
 		(void)remove(diz_fpath);
 	}
@@ -1332,7 +1355,7 @@ js_add_file(JSContext *cx, uintN argc, jsval *arglist)
 		}
 		// Derive the summary from the extended description (e.g. DIZ) when
 		// there's no usable one (e.g. a TIC "Desc" of all box-drawing chars)
-		if (extdesc != NULL && !desc_has_alphanumeric(file.desc)) {
+		if (extdesc != NULL && !desc_has_text(file.desc)) {
 			char desc[LEN_EXTDESC + 1];
 			SAFECOPY(desc, extdesc);
 			prep_file_desc(desc, desc);
