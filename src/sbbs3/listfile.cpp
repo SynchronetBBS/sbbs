@@ -58,6 +58,23 @@ int sbbs_t::listfiles(const int dirnum, const char *filespec, FILE* tofile, cons
 	}
 
 	if (!tofile) {
+		// Invoking a module is costly: skip directories with no matching filenames
+		if (!(mode & FL_FIND) && filespec != NULL && *filespec != '\0'
+		    && strcmp(filespec, ALLFILES) != 0 && strcmp(filespec, "*.*") != 0
+		    && cfg.listfiles_mod.cmd != NULL && cfg.listfiles_mod.cmd[0] != NULL) {
+			if (smb_open_dir(&cfg, &smb, dirnum) != SMB_SUCCESS)
+				return 0;
+			size_t     count = 0;
+			str_list_t names = loadfilenames(&smb
+			                                 , liberal_filepattern(filespec, filepattern, sizeof filepattern)
+			                                 , (mode & FL_ULTIME) ? ns_time : 0
+			                                 , FILE_SORT_NATURAL
+			                                 , &count);
+			smb_close(&smb);
+			strListFree(&names);
+			if (count < 1)
+				return 0;
+		}
 		action = NODE_LFIL;
 		curdirnum = dirnum;
 		bool invoked;
