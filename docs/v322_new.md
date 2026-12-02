@@ -383,6 +383,12 @@
   (new `AbortedAnswer` text string) (issue #1386)
 - Fix (Windows): a WWIV-color external program whose output read was only
   a color code could send the user stray bytes from memory
+- DOS programs on Linux now run under dosemu2 (dosemu 1.x is no longer
+  supported): the stock `exec/dosemu.ini`, `exec/external.bat` and
+  `ctrl/dosemu.conf` map the node, xtrn, ctrl, data and exec directories
+  to drives D: through H: on the dosemu2 command line, and load dosemu2's
+  own FOSSIL driver; the default `DOSemuPath` is now
+  `/usr/libexec/dosemu2/dosemu2.bin` (issue #433)
 
 ## Web Server
 

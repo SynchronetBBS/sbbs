@@ -604,7 +604,7 @@ bool sbbs_read_ini(
 	#if defined(__FreeBSD__)
 		default_dosemu_path = "/usr/local/bin/doscmd";
 	#else
-		default_dosemu_path = "/usr/bin/dosemu.bin";
+		default_dosemu_path = "/usr/libexec/dosemu2/dosemu2.bin";
 		default_dosemuconf_path = "";
 
 		INI_GET_STR(bbs->dosemuconf_path, list, section, "DOSemuConfPath", default_dosemuconf_path);

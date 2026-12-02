@@ -1,8 +1,5 @@
-@lredir D: linux\fs$NODEDIR >NUL
-@lredir E: linux\fs$XTRNDIR >NUL
-@lredir F: linux\fs$CTRLDIR >NUL
-@lredir G: linux\fs$DATADIR >NUL
-@lredir H: linux\fs$EXECDIR >NUL
+REM Drives are mapped by the dosemu command line in exec/dosemu.ini:
+REM D: = node dir, E: = xtrn dir, F: = ctrl dir, G: = data dir, H: = exec dir
 
 E:
 
@@ -15,10 +12,7 @@ REM Optionally call emusetup.bat or put that stuff here for global (in NOEMU)
 REM Looks in startup dir, then ctrl dir
 IF EXIST EMUSETUP.BAT GOTO EMULOCAL
 IF EXIST F:\EMUSETUP.BAT GOTO EMUGLOBAL
-IF EXIST E:\DOSUTILS\NUL GOTO NOEMU
-IF EXIST H:\DOSUTILS\NUL GOTO NOEMU
-ECHO ERROR: No emusetup.bat in E:\%STARTDIR% or F, or DOSUTILS is missing
-GOTO EXEC
+GOTO NOEMU
 
 :EMULOCAL
 CALL EMUSETUP.BAT
@@ -30,12 +24,10 @@ GOTO EXEC
 
 :NOEMU
 @set PATH=%PATH%;E:\dosutils;H:\dosutils
-REM fossil driver, such as x00, bnu, or dosemu fossil.com
-rem IF "$RUNTYPE" == "FOSSIL" @fossil.com >NUL
+REM FOSSIL driver: dosemu2's built-in fossil.com, or x00/bnu from DOSUTILS
+IF "$RUNTYPE" == "FOSSIL" fossil.com >NUL
 rem IF "$RUNTYPE" == "FOSSIL" bnu.com /P1 /L0=11520 >NUL
-IF "$RUNTYPE" == "FOSSIL" x00.exe eliminate >NUL
-REM share.exe for multinode file locking
-@share >NUL
+rem IF "$RUNTYPE" == "FOSSIL" x00.exe eliminate >NUL
 
 GOTO EXEC
 
