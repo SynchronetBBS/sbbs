@@ -1169,6 +1169,11 @@ function RIPLightbarMenu_buildMenuBorderRIP()
 // parameter controls whether to use the highlighted (selectedBg/Fg) or normal
 // (itemBg/Fg) colors — this is the lightbar highlight, independent of the
 // multi-select toggle state.
+//
+// When the item (or the menu) has DDLightbarMenu color regions
+// (item.itemColor / item.itemSelectedColor, or colors.itemColor /
+// colors.selectedItemColor as arrays of {start, end, attrs}), each region is
+// drawn in those Synchronet attribute colors instead of the single fg/bg.
 function RIPLightbarMenu_buildItemRIP(index, isSelected)
 {
 	var L = this._layout;
@@ -1176,8 +1181,11 @@ function RIPLightbarMenu_buildItemRIP(index, isSelected)
 	if (item === null)
 		return "";
 
+	var regions = RIPLightbarMenu_colorRegions(this, item, isSelected);
 	var bgColor = isSelected ? this.colors.selectedBg : this.colors.itemBg;
 	var fgColor = isSelected ? this.colors.selectedFg : this.colors.itemFg;
+	if (regions !== null && regions.length > 0)
+		bgColor = regions[0].bg;
 	var visPos = index - this.topItemIdx;
 	var y = L.menuTopY + visPos * this.itemHeight;
 
@@ -1188,16 +1196,154 @@ function RIPLightbarMenu_buildItemRIP(index, isSelected)
 	// Draw item text, clipped to the visible character window.
 	// When a horizontal scrollbar is active, leftCharIdx shifts the visible
 	// window into the item text; charsPerItem limits how many characters fit.
-	rip += RIPColorNumeric(fgColor);
 	rip += RIPFontStyleNumeric(RIP_FONT_DEFAULT, 0, 1, 0);
-	var displayText = item.text.substring(this.leftCharIdx, this.leftCharIdx + L.charsPerItem);
-	rip += RIPTextXYNumeric(L.textX, y + this.textYOffset, displayText);
+	if (regions !== null && regions.length > 0)
+		rip += RIPLightbarMenu_coloredItemTextRIP(item.text, regions, this.leftCharIdx, L.charsPerItem, L.textX, y + this.textYOffset, bgColor, this.itemHeight);
+	else
+	{
+		rip += RIPColorNumeric(fgColor);
+		var displayText = item.text.substring(this.leftCharIdx, this.leftCharIdx + L.charsPerItem);
+		rip += RIPTextXYNumeric(L.textX, y + this.textYOffset, displayText);
+	}
 	// Multi-select indicator
 	if (this.multiSelect && this.selectedItemIndexes[index] === true)
 	{
 		// Draw a small check mark indicator at the left edge
 		rip += RIPColorNumeric(isSelected ? this.colors.selectedFg : this.colors.itemFg);
 		rip += RIPTextXYNumeric(L.menuLeftX + 1, y + this.textYOffset, "\xFB");
+	}
+	return rip;
+}
+
+// Synchronet Ctrl-A background digits, in RIP palette order.
+// 0 black, 1 red, 2 green, 3 brown, 4 blue, 5 magenta, 6 cyan, 7 light gray.
+var RIP_LBMENU_SYNC_BG = [0, 4, 2, 6, 1, 5, 3, 7];
+
+// Apply one Synchronet attribute string to a color state. Attributes accumulate
+// the same way they do when the ANSI lightbar prints each color region in order
+// (high intensity and background stay in effect until a later code changes them).
+//
+// pState: { fgBase: 0-7, high: boolean, bg: RIP color }. If omitted, starts at
+//         normal (light gray on black).
+// Return value: The updated state. fg is the RIP foreground after high intensity.
+function syncCtrlAApply(pAttrStr, pState)
+{
+	var state = pState;
+	if (state == null)
+		state = { fgBase: 7, high: false, bg: RIP_COLOR_BLACK };
+	var attrs = (typeof(pAttrStr) === "string" ? pAttrStr : "");
+	for (var i = 0; i < attrs.length; ++i)
+	{
+		if (attrs.charCodeAt(i) != 1)
+			continue;
+		++i;
+		if (i >= attrs.length)
+			break;
+		var c = attrs.charAt(i).toUpperCase();
+		if (c == "N")
+		{
+			state.fgBase = 7;
+			state.high = false;
+			state.bg = RIP_COLOR_BLACK;
+		}
+		else if (c == "H")
+			state.high = true;
+		else if (c == "K")
+			state.fgBase = 0;
+		else if (c == "R")
+			state.fgBase = 4;
+		else if (c == "G")
+			state.fgBase = 2;
+		else if (c == "Y")
+			state.fgBase = 6;
+		else if (c == "B")
+			state.fgBase = 1;
+		else if (c == "M")
+			state.fgBase = 5;
+		else if (c == "C")
+			state.fgBase = 3;
+		else if (c == "W")
+			state.fgBase = 7;
+		else if (c >= "0" && c <= "7")
+			state.bg = RIP_LBMENU_SYNC_BG[parseInt(c, 10)];
+	}
+	state.fg = state.high ? (state.fgBase + 8) : state.fgBase;
+	return state;
+}
+
+// Color regions for one item, in DDLightbarMenu form, with fg/bg resolved.
+// Regions are applied in order so attribute state carries from one to the next.
+// Returns null when the item has no region colors (use the menu's single fg/bg).
+function RIPLightbarMenu_colorRegions(menu, item, isSelected)
+{
+	var regions = null;
+	if (isSelected)
+	{
+		if (item && Array.isArray(item.itemSelectedColor))
+			regions = item.itemSelectedColor;
+		else if (Array.isArray(menu.colors.selectedItemColor))
+			regions = menu.colors.selectedItemColor;
+	}
+	else
+	{
+		if (item && Array.isArray(item.itemColor))
+			regions = item.itemColor;
+		else if (Array.isArray(menu.colors.itemColor))
+			regions = menu.colors.itemColor;
+	}
+	if (regions === null || regions.length == 0)
+		return null;
+
+	var ordered = regions.slice(0);
+	ordered.sort(function(a, b) {
+		var aStart = (typeof(a.start) === "number" ? a.start : 0);
+		var bStart = (typeof(b.start) === "number" ? b.start : 0);
+		return aStart - bStart;
+	});
+	var state = null;
+	var resolved = [];
+	for (var i = 0; i < ordered.length; ++i)
+	{
+		state = syncCtrlAApply(ordered[i].attrs, state);
+		resolved.push({
+			start: (typeof(ordered[i].start) === "number" ? ordered[i].start : 0),
+			end: (typeof(ordered[i].end) === "number" ? ordered[i].end : -1),
+			fg: state.fg,
+			bg: state.bg
+		});
+	}
+	return resolved;
+}
+
+// Draw one item's text using per-region colors. A region whose background
+// differs from the row background gets its own filled bar first.
+function RIPLightbarMenu_coloredItemTextRIP(itemText, regions, leftChar, maxChars, textX, textY, rowBg, itemHeight)
+{
+	var rip = "";
+	var visEndLimit = leftChar + maxChars;
+	var text = (typeof(itemText) === "string" ? itemText : "");
+	for (var i = 0; i < regions.length; ++i)
+	{
+		var regionEnd = (regions[i].end < 0 ? text.length : regions[i].end);
+		var visStart = regions[i].start;
+		if (visStart < leftChar)
+			visStart = leftChar;
+		var visEnd = regionEnd;
+		if (visEnd > visEndLimit)
+			visEnd = visEndLimit;
+		if (visEnd <= visStart || visStart >= text.length)
+			continue;
+		var piece = text.substring(visStart, visEnd);
+		if (piece.length == 0)
+			continue;
+		var x = textX + (visStart - leftChar) * 8;
+		if (regions[i].bg != rowBg)
+		{
+			rip += RIPFillStyleNumeric(1, regions[i].bg);
+			rip += RIPBarNumeric(x, textY - 4, x + piece.length * 8 - 1, textY - 4 + itemHeight - 1);
+		}
+		rip += RIPColorNumeric(regions[i].fg);
+		rip += RIPTextXYNumeric(x, textY, piece);
 	}
 	return rip;
 }

@@ -1,5 +1,5 @@
 /* This is a script that lets the user choose a message area,
- * with either a lightbar or traditional user interface.
+ * with a RIP, lightbar, or traditional user interface.
  *
  * Date       Author          Description
  * ... Trimmed comments ...
@@ -129,6 +129,11 @@
  *                            date columns. Names are truncated to the same width used by the
  *                            list format string (printf %s width is a minimum, not a max).
  *                            With help from Cursor AI.
+ * 2026-12-01 Eric Oulashin   Version 1.51
+ *                            Added RIP support for RIP terminals: RIP monospace
+ *                            font, and a RIP scrollbar when the list does not fit.
+ *                            New user setting: "Use RIP for RIP terminal" (default on).
+ *                            Updated with the help of Cursor AI.
  */
 
 /* Command-line arguments:
@@ -170,8 +175,8 @@ if (system.version_num < 31400)
 }
 
 // Version & date variables
-var DD_MSG_AREA_CHOOSER_VERSION = "1.50";
-var DD_MSG_AREA_CHOOSER_VER_DATE = "2026-09-02";
+var DD_MSG_AREA_CHOOSER_VERSION = "1.51";
+var DD_MSG_AREA_CHOOSER_VER_DATE = "2026-12-01";
 
 // Keyboard input key codes
 var CTRL_H = "\x08";
@@ -299,6 +304,11 @@ function DDMsgAreaChooser()
 	// interface.  The lightbar interface will still only be used if the
 	// user's terminal supports ANSI.
 	this.useLightbarInterface = true;
+	// useRIP is set after the configuration is read. When the terminal supports
+	// RIP, the chooser draws a RIPScrip list instead of the ANSI/traditional UI.
+	this.useRIP = false;
+	this.ripScreenTitle = "";
+	this.ripColumnHeader = "";
 
 	// Filename base of a header to display above the area list
 	this.areaChooserHdrFilenameBase = "msgAreaChgHeader";
@@ -333,7 +343,9 @@ function DDMsgAreaChooser()
 		// When changing to a different message group, whether to remember/use
 		// the last sub-board in each message group as the currently selected
 		// sub-board
-		rememberLastSubBoardWhenChangingGrp: false
+		rememberLastSubBoardWhenChangingGrp: false,
+		// When the terminal supports RIP, use the RIP interface. Default on.
+		useRIPForRIPTerminal: true
 	};
 	// The user's last chosen sub-boards for each message group. The key is
 	// the group name and the value is the internal code for the user's last
@@ -365,11 +377,14 @@ function DDMsgAreaChooser()
 	this.GetSubNameLenAndNumMsgsLen = DDMsgAreaChooser_GetSubNameLenAndNumMsgsLen;
 	this.DoUserSettings_Scrollable = DDMsgAreaChooser_DoUserSettings_Scrollable;
 	this.DoUserSettings_Traditional = DDMsgAreaChooser_DoUserSettings_Traditional;
+	this.DoUserSettings_RIP = DDMsgAreaChooser_DoUserSettings_RIP;
 
 	// Read the settings from the config file.
 	this.ReadConfigFile();
 	// Read the user settings
 	this.ReadUserSettingsFile();
+	this.useRIP = false;
+	ddacApplyUseRIPSetting(this);
 
 	// Populate msgArea_list (should be done after reading the configuration file
 	// so that useSubCollapsing and subCollapseSeparator are set according to settings
@@ -658,7 +673,8 @@ function DDMsgAreaChooser_SelectMsgArea(pChooseGroup, pGrpIdx)
 	var selectionLoopContinueOn = true;
 	while (selectionLoopContinueOn)
 	{
-		console.clear("\x01n");
+		if (!this.useRIP)
+			console.clear("\x01n");
 
 		// If we're displaying the file libraries (top level), then we'll output 1
 		// header line; otherwise, we'll output 2 header line; adjut the top line
@@ -710,20 +726,59 @@ function DDMsgAreaChooser_SelectMsgArea(pChooseGroup, pGrpIdx)
 		var numItemsColLabel = createMenuRet.allSubs ? "Sub-boards" : "Items";
 		//var previousMsgAreaStructure = (previousMsgAreaStructures.length > 0 ? previousMsgAreaStructures[previousMsgAreaStructures.length-1] : null);
 		//this.DisplayListHdrLines(this.areaChangeHdrLines.length+1, choosingGroup, previousMsgAreaStructure, selectedItemIdx); // Old
-		this.DisplayListHdrLines(this.areaChangeHdrLines.length+1, choosingGroup, previousMsgAreaStructure, selectedGrpIdx);
-		if (!this.useLightbarInterface || !console.term_supports(USER_ANSI))
-			console.crlf(); // Not drawing the hotkey help line (this.WriteKeyHelpLine();)
+		if (this.useRIP)
+		{
+			if (choosingGroup)
+				this.ripScreenTitle = "Message Groups";
+			else if (chosenGroupOrSubBoardName.length > 0)
+				this.ripScreenTitle = "Sub-boards of " + chosenGroupOrSubBoardName;
+			else
+				this.ripScreenTitle = "Sub-boards";
+			var countLabel = createMenuRet.allSubs ? "Posts" : "Items";
+			if (choosingGroup)
+				this.ripColumnHeader = format("%6s %-42s %12s", "Group#", "Description", "# Sub-Boards");
+			else if (this.showDatesInSubBoardList && createMenuRet.allSubs)
+			{
+				// Match the sub-board row: mark, number, name, posts, date, time.
+				// The name width is what GetSubBoardColorIndexInfo uses in RIP so
+				// the time, including seconds, fits without horizontal scrolling.
+				var itemNumW = (numItemsWidth > 1 ? numItemsWidth - 1 : 1);
+				var postsW = 7;
+				var nameW = ddacRIPVisibleItemChars() - itemNumW - postsW - this.dateLen - this.timeLen - 5;
+				if (nameW < 1)
+					nameW = 1;
+				this.ripColumnHeader = format(" %" + itemNumW + "s %-" + nameW + "s %" + postsW + "s %-" + this.dateLen + "s %-" + this.timeLen + "s",
+				                              "Sub#", "Name", "#Posts", "Date", "Time");
+			}
+			else
+				this.ripColumnHeader = format("%6s %-40s %s", "Sub #", "Name", "# " + countLabel);
+			ddacRIPDrawChrome(this.ripScreenTitle, this.ripColumnHeader, DDAC_RIP_KEY_HELP, true, this.colors);
+		}
+		else
+		{
+			this.DisplayListHdrLines(this.areaChangeHdrLines.length+1, choosingGroup, previousMsgAreaStructure, selectedGrpIdx);
+			if (!this.useLightbarInterface || !console.term_supports(USER_ANSI))
+				console.crlf(); // Not drawing the hotkey help line (this.WriteKeyHelpLine();)
+		}
 
 		// Show the menu in a loop and get user input
 		var lastSearchText = "";
 		var lastSearchFoundIdx = -1;
 		var drawMenu = true;
 		var writeHdrLines = false; // Already displayed above
-		var writeKeyHelpLine = true;
+		var writeKeyHelpLine = !this.useRIP;
 		// Menu input loop
 		var menuContinueOn = true;
 		while (menuContinueOn)
 		{
+			// RIP chrome is outside the menu rectangle. Repaint it when a dialog
+			// has covered the viewport, or when the status line needs a refresh.
+			if (this.useRIP && (writeHdrLines || writeKeyHelpLine))
+			{
+				ddacRIPDrawChrome(this.ripScreenTitle, this.ripColumnHeader, DDAC_RIP_KEY_HELP, writeHdrLines, this.colors);
+				writeHdrLines = false;
+				writeKeyHelpLine = false;
+			}
 			// Draw the header lines and key help line if needed
 			if (writeHdrLines)
 			{
@@ -746,21 +801,32 @@ function DDMsgAreaChooser_SelectMsgArea(pChooseGroup, pGrpIdx)
 			// exit with the return value being null and the user's input in lastUserInput.  Test to see
 			// if the user typed a number (it will be a single number), and if it's within the number of
 			// menu items, set selectedMenuIdx to the menu item index.
-			if (this.useLightbarInterface && console.term_supports(USER_ANSI) && lastUserInputUpper.match(/[0-9]/))
+			if ((this.useRIP || (this.useLightbarInterface && console.term_supports(USER_ANSI))) && lastUserInputUpper.match(/[0-9]/))
 			{
 				var userInputNum = parseInt(lastUserInputUpper);
 				if (!isNaN(userInputNum) && userInputNum >= 1 && userInputNum <= menu.NumItems())
 				{
-					// Put the user's input back in the input buffer to
-					// be used for getting the rest of the message number.
-					console.ungetstr(lastUserInputUpper);
-					// Go to the last row on the screen and prompt for the full item number
-					console.gotoxy(1, console.screen_rows);
-					console.clearline("\x01n");
-					console.gotoxy(1, console.screen_rows);
 					var itemPromptWord = createMenuRet.allSubs ? "item" : "sub-board";
-					printf("\x01cChoose %s #: \x01h", itemPromptWord);
-					var userInput = console.getnum(menu.NumItems());
+					var userInput;
+					if (this.useRIP)
+					{
+						var enteredNum = ddacRIPGetLine("Choose " + itemPromptWord + " #:", menu.NumItems().toString().length, lastUserInputUpper);
+						userInput = parseInt(enteredNum, 10);
+						if (isNaN(userInput))
+							userInput = 0;
+					}
+					else
+					{
+						// Put the user's input back in the input buffer to
+						// be used for getting the rest of the message number.
+						console.ungetstr(lastUserInputUpper);
+						// Go to the last row on the screen and prompt for the full item number
+						console.gotoxy(1, console.screen_rows);
+						console.clearline("\x01n");
+						console.gotoxy(1, console.screen_rows);
+						printf("\x01cChoose %s #: \x01h", itemPromptWord);
+						userInput = console.getnum(menu.NumItems());
+					}
 					if (userInput > 0)
 					{
 						selectedMenuIdx = userInput - 1;
@@ -784,7 +850,7 @@ function DDMsgAreaChooser_SelectMsgArea(pChooseGroup, pGrpIdx)
 					{
 						// The user didn't make a selection.  So, we need to refresh the
 						// screen (including the header, due to things being moved down one line).
-						if (this.useLightbarInterface && console.term_supports(USER_ANSI))
+						if (this.useLightbarInterface && console.term_supports(USER_ANSI) && !this.useRIP)
 							console.gotoxy(1, 1);
 						writeHdrLines = true;
 						writeKeyHelpLine = true;
@@ -846,9 +912,26 @@ function DDMsgAreaChooser_SelectMsgArea(pChooseGroup, pGrpIdx)
 					selectionLoopContinueOn = false;
 				}
 			}
+			else if (this.useRIP && (lastUserInputUpper == "F" || lastUserInputUpper == "L"))
+			{
+				var pageCount = menu.GetNumItemsPerPage();
+				if (lastUserInputUpper == "F")
+				{
+					menu.selectedItemIdx = 0;
+					menu.topItemIdx = 0;
+				}
+				else if (menu.NumItems() > 0)
+				{
+					menu.selectedItemIdx = menu.NumItems() - 1;
+					menu.topItemIdx = menu.selectedItemIdx - pageCount + 1;
+					if (menu.topItemIdx < 0)
+						menu.topItemIdx = 0;
+				}
+				drawMenu = true;
+			}
 			else if (lastUserInputUpper == "?")
 			{
-				var usingLightbar = this.useLightbarInterface && console.term_supports(USER_ANSI);
+				var usingLightbar = this.useRIP || (this.useLightbarInterface && console.term_supports(USER_ANSI));
 				this.ShowHelpScreen(usingLightbar, true);
 				menuContinueOn = true;
 				selectionLoopContinueOn = true;
@@ -859,15 +942,21 @@ function DDMsgAreaChooser_SelectMsgArea(pChooseGroup, pGrpIdx)
 			else if (lastUserInputUpper == "/" || lastUserInputUpper == CTRL_F) // Start of find
 			{
 				// Lightbar/ANSI mode
-				if (this.useLightbarInterface && console.term_supports(USER_ANSI))
+				if (this.useRIP || (this.useLightbarInterface && console.term_supports(USER_ANSI)))
 				{
-					console.gotoxy(1, console.screen_rows);
-					console.cleartoeol("\x01n");
-					console.gotoxy(1, console.screen_rows);
-					var promptText = "Search: ";
-					console.print(promptText);
-					//var searchText = getStrWithTimeout(K_UPPER|K_NOCRLF|K_GETSTR|K_NOSPIN|K_LINE, console.screen_columns - promptText.length - 1, SEARCH_TIMEOUT_MS);
-					var searchText = console.getstr(lastSearchText, console.screen_columns - promptText.length - 1, K_UPPER|K_NOCRLF|K_GETSTR|K_NOSPIN|K_LINE);
+					var searchText;
+					if (this.useRIP)
+						searchText = ddacRIPGetLine("Search:", 40, lastSearchText);
+					else
+					{
+						console.gotoxy(1, console.screen_rows);
+						console.cleartoeol("\x01n");
+						console.gotoxy(1, console.screen_rows);
+						var promptText = "Search: ";
+						console.print(promptText);
+						//var searchText = getStrWithTimeout(K_UPPER|K_NOCRLF|K_GETSTR|K_NOSPIN|K_LINE, console.screen_columns - promptText.length - 1, SEARCH_TIMEOUT_MS);
+						searchText = console.getstr(lastSearchText, console.screen_columns - promptText.length - 1, K_UPPER|K_NOCRLF|K_GETSTR|K_NOSPIN|K_LINE);
+					}
 					var searchTextIsStr = (typeof(searchText) === "string");
 					if (searchTextIsStr)
 						lastSearchText = searchText;
@@ -988,7 +1077,7 @@ function DDMsgAreaChooser_SelectMsgArea(pChooseGroup, pGrpIdx)
 			else if (lastUserInputUpper == "N") // Next search result (requires an existing search term)
 			{
 				// Lightbar/ANSI mode
-				if (this.useLightbarInterface && console.term_supports(USER_ANSI))
+				if (this.useRIP || (this.useLightbarInterface && console.term_supports(USER_ANSI)))
 				{
 					// This works but seems a little strange sometimes.
 					// - Should this always start from the selected index?
@@ -1080,10 +1169,14 @@ function DDMsgAreaChooser_SelectMsgArea(pChooseGroup, pGrpIdx)
 				// Make a backup of the user's sort setting so we can compare it later
 				var previousSortSetting = this.userSettings.areaChangeSorting;
 				var userSettingsRetObj;
-				if (usingANSI)
+				if (this.useRIP)
+					this.DoUserSettings_RIP();
+				else if (usingANSI)
 					userSettingsRetObj = this.DoUserSettings_Scrollable();
 				else
 					this.DoUserSettings_Traditional();
+
+				var ripChanged = ddacApplyUseRIPSetting(this);
 
 				// If the user's sort setting changed, set menuContinueOn to false.
 				// That will re-create the menu and sort it accordingly and re-draw.
@@ -1093,10 +1186,23 @@ function DDMsgAreaChooser_SelectMsgArea(pChooseGroup, pGrpIdx)
 					sortingChanged = true;
 					sortHeirarchyRecursive(this.msgArea_list, this.userSettings.areaChangeSorting);
 				}
+				else if (ripChanged)
+				{
+					menuContinueOn = false;
+					writeHdrLines = true;
+					drawMenu = true;
+					writeKeyHelpLine = true;
+				}
 				else
 				{
-					// If using the ANSI/scrolling interface, refresh the screen
-					if (usingANSI)
+					// If using the RIP or ANSI/scrolling interface, refresh the screen
+					if (this.useRIP)
+					{
+						writeHdrLines = true;
+						drawMenu = true;
+						writeKeyHelpLine = true;
+					}
+					else if (usingANSI)
 					{
 						if (userSettingsRetObj.needWholeScreenRefresh)
 						{
@@ -1152,6 +1258,8 @@ function DDMsgAreaChooser_SelectMsgArea(pChooseGroup, pGrpIdx)
 			}
 		}
 	}
+	if (this.useRIP)
+		ddacRIPEndSession();
 }
 
 // For the DDMsgAreaChooser class: Displays the header & header lines above the list.
@@ -1263,9 +1371,14 @@ function DDMsgAreaChooser_CreateLightbarMenu(pGrpName, pMsgAreaHeirarchyObj, pHe
 	retObj.descWidth = this.subBoardNameLen;
 	retObj.numItemsWidth = console.screen_columns - colorIdxInfo.msgGrpListIdxes.numItemsStart;
 
-	// Create the menu object
+	// Create the menu object. RIP terminals get a pixel menu that draws with
+	// the RIP monospace font and a RIP scrollbar when needed.
 	var fileDirMenuHeight = console.screen_rows - pMenuTopRow;
-	var msgAreaMenu = new DDLightbarMenu(1, pMenuTopRow, console.screen_columns, fileDirMenuHeight);
+	var msgAreaMenu;
+	if (this.useRIP)
+		msgAreaMenu = ddacRIPNewListMenu();
+	else
+		msgAreaMenu = new DDLightbarMenu(1, pMenuTopRow, console.screen_columns, fileDirMenuHeight);
 	/*
 	if (typeof(console.mouse_mode) === "number")
 		msgAreaMenu.mouseEnabled = !Boolean(console.mouse_mode & MOUSE_MODE_OFF);
@@ -1273,12 +1386,17 @@ function DDMsgAreaChooser_CreateLightbarMenu(pGrpName, pMsgAreaHeirarchyObj, pHe
 	// Add additional keypresses for quitting the menu's input loop so we can
 	// respond to these keys
 	msgAreaMenu.AddAdditionalQuitKeys("qQ?/" + CTRL_F + CTRL_U);
-	msgAreaMenu.AddAdditionalFirstPageKeys("fF");
-	msgAreaMenu.AddAdditionalLastPageKeys("lL");
-	if (this.useLightbarInterface && console.term_supports(USER_ANSI))
+	if (this.useRIP)
+		msgAreaMenu.AddAdditionalQuitKeys(KEY_ESC + "fFlL");
+	else
+	{
+		msgAreaMenu.AddAdditionalFirstPageKeys("fF");
+		msgAreaMenu.AddAdditionalLastPageKeys("lL");
+	}
+	if (this.useRIP || (this.useLightbarInterface && console.term_supports(USER_ANSI)))
 	{
 		msgAreaMenu.allowANSI = true;
-		// Additional quit keys for ANSI mode which we can respond to
+		// Additional quit keys for the scrolling interface which we can respond to
 		// N: Next (search) and numbers for item input
 		msgAreaMenu.AddAdditionalQuitKeys(" nN0123456789" + CTRL_C);
 	}
@@ -1291,8 +1409,11 @@ function DDMsgAreaChooser_CreateLightbarMenu(pGrpName, pMsgAreaHeirarchyObj, pHe
 		retObj.itemNumWidth = pMsgAreaHeirarchyObj.length.toString().length;
 		//retObj.descWidth -= 3;
 	}
-	msgAreaMenu.scrollbarEnabled = true;
-	msgAreaMenu.borderEnabled = false;
+	if (!this.useRIP)
+	{
+		msgAreaMenu.scrollbarEnabled = true;
+		msgAreaMenu.borderEnabled = false;
+	}
 	// Menu prompt text for non-ANSI mode
 	msgAreaMenu.nonANSIPromptText = "\x01n\x01b\x01h" + TALL_UPPER_MID_BLOCK + " \x01n\x01cWhich, \x01hQ\x01n\x01cuit, \x01hCTRL-F\x01n\x01c, \x01h/\x01n\x01c: \x01h";
 
@@ -1547,7 +1668,7 @@ function DDMsgAreaChooser_GetColorIndexInfoForLightbarMenu(pMsgAreaHeirarchyObj,
 		selectedItemColorForItemWithSubItems: []
 	};
 
-	var usingLightbarInterface = this.useLightbarInterface && console.term_supports(USER_ANSI);
+	var usingLightbarInterface = this.useRIP || (this.useLightbarInterface && console.term_supports(USER_ANSI));
 	//var areaNumLen = usingLightbarInterface ? this.areaNumLen : pMsgAreaHeirarchyObj.length.toString().length;
 	var areaNumLen = this.areaNumLen;
 	if (typeof(pAreaNumWidthOverride) === "number" && pAreaNumWidthOverride >= 0)
@@ -1764,7 +1885,7 @@ function DDMsgAreaChooser_GetSubBoardColorIndexInfoAndFormatStrForMenuItem(pItem
 
 	var itemNumHdrWidth = pItemNumHdrWidth - 1; // Leave room for the selected mark character
 
-	var usingLightbarInterface = this.useLightbarInterface && console.term_supports(USER_ANSI);
+	var usingLightbarInterface = this.useRIP || (this.useLightbarInterface && console.term_supports(USER_ANSI));
 	if (usingLightbarInterface)
 	{
 		var markStart = 0;
@@ -1774,7 +1895,14 @@ function DDMsgAreaChooser_GetSubBoardColorIndexInfoAndFormatStrForMenuItem(pItem
 			var dateWidth = 10;
 			var timeWidth = 8;
 			var dateAndTimeWidth = dateWidth + timeWidth + 1;
-			var descWidth = console.screen_columns - itemNumHdrWidth - pNumItemsHdrWidth - dateWidth - timeWidth - 6;
+			// RIP's list is narrower than the text screen once the vertical
+			// scrollbar is reserved. Shorten the name so the date and the full
+			// time (HH:MM:SS) still fit without a horizontal scrollbar.
+			var descWidth;
+			if (this.useRIP)
+				descWidth = ddacRIPVisibleItemChars() - itemNumHdrWidth - pNumItemsHdrWidth - dateWidth - timeWidth - 5;
+			else
+				descWidth = console.screen_columns - itemNumHdrWidth - pNumItemsHdrWidth - dateWidth - timeWidth - 6;
 			if (descWidth < 1)
 				descWidth = 1;
 			retObj.nameLen = descWidth;
@@ -1809,7 +1937,11 @@ function DDMsgAreaChooser_GetSubBoardColorIndexInfoAndFormatStrForMenuItem(pItem
 			var itemNumStart = markEnd;
 			var itemNumEnd = itemNumStart + itemNumHdrWidth + 1;
 			var descStart = itemNumEnd;
-			var descWidth = console.screen_columns - itemNumHdrWidth - pNumItemsHdrWidth - 4;
+			var descWidth;
+			if (this.useRIP)
+				descWidth = ddacRIPVisibleItemChars() - itemNumHdrWidth - pNumItemsHdrWidth - 3;
+			else
+				descWidth = console.screen_columns - itemNumHdrWidth - pNumItemsHdrWidth - 4;
 			if (descWidth < 1)
 				descWidth = 1;
 			retObj.nameLen = descWidth;
@@ -2052,6 +2184,30 @@ function DDMsgAreaChooser_WriteUserSettingsFile()
 //  pClearScreen: Boolean - Whether or not to clear the screen first
 function DDMsgAreaChooser_ShowHelpScreen(pLightbar, pClearScreen)
 {
+	if (this.useRIP)
+	{
+		var lines = [
+			"Digital Distortion Message Area Chooser",
+			"Version " + DD_MSG_AREA_CHOOSER_VERSION + "  (" + DD_MSG_AREA_CHOOSER_VER_DATE + ")",
+			"",
+			"A listing of message groups is displayed. Choose one with Enter or by typing its number. Then choose a sub-board within that group the same way.",
+			"",
+			"Up / Down: Move the highlight one line",
+			"Enter: Select the current group or sub-board",
+			"Home / End: First or last item",
+			"PageUp / PageDown: Previous or next page",
+			"F / L: First or last page",
+			"/ or Ctrl-F: Find by name",
+			"N: Next search result",
+			"Ctrl-U: User settings (sorting, remember sub-board)",
+			"?: This help",
+			"Q or ESC: Back / quit",
+			"",
+			"The list uses the RIP monospace font. A scrollbar appears when the list is longer than the window, or when a line is wider than the window."
+		];
+		ddacRIPShowText("Message Area Chooser Help", lines);
+		return;
+	}
 	if (pClearScreen)
 		console.clear("\x01n");
 	else
@@ -2265,6 +2421,14 @@ function DDMsgAreaChooser_DisplayAreaChgHdr(pStartScreenRow, pClearRowsFirst)
 //  pRefreshHelpLine: Whether or not to re-draw the help line on the screen
 function DDMsgAreaChooser_WriteLightbarKeyHelpErrorMsg(pErrorMsg, pRefreshHelpLine)
 {
+	if (this.useRIP)
+	{
+		ddacRIPDrawChrome(this.ripScreenTitle, this.ripColumnHeader, pErrorMsg, false, this.colors);
+		mswait(ERROR_WAIT_MS);
+		if (pRefreshHelpLine)
+			ddacRIPDrawChrome(this.ripScreenTitle, this.ripColumnHeader, DDAC_RIP_KEY_HELP, false, this.colors);
+		return;
+	}
 	console.gotoxy(1, console.screen_rows);
 	console.cleartoeol("\x01n");
 	console.gotoxy(1, console.screen_rows);
@@ -2419,6 +2583,51 @@ function DDMsgAreaChooser_SetUpGrpListWithCollapsedSubBoards()
 //               optionBoxTopLeftY: The top-left screen row of the option box
 //               optionBoxWidth: The width of the option box
 //               optionBoxHeight: The height of the option box
+function DDMsgAreaChooser_DoUserSettings_RIP()
+{
+	var originalSort = this.userSettings.areaChangeSorting;
+	var originalRemember = this.userSettings.rememberLastSubBoardWhenChangingGrp;
+	var originalUseRIP = this.userSettings.useRIPForRIPTerminal;
+	var done = false;
+	while (!done && bbs.online && !js.terminated)
+	{
+		var rememberLabel = "Remember sub-board when changing groups: "
+		                  + (this.userSettings.rememberLastSubBoardWhenChangingGrp ? "Yes" : "No");
+		var sortLabel = "Sorting: " + subBoardSortOptionToDescriptiveStr(this.userSettings.areaChangeSorting);
+		var ripLabel = "Use RIP for RIP terminal: "
+		             + (this.userSettings.useRIPForRIPTerminal ? "Yes" : "No");
+		var choice = ddacRIPPick("User settings   Enter = change    Q/Ctrl-U = close", [rememberLabel, ripLabel, sortLabel], [0, 1, 2], 0, CTRL_U);
+		if (typeof(choice) !== "number")
+			done = true;
+		else if (choice === 0)
+			this.userSettings.rememberLastSubBoardWhenChangingGrp = !this.userSettings.rememberLastSubBoardWhenChangingGrp;
+		else if (choice === 1)
+			this.userSettings.useRIPForRIPTerminal = !this.userSettings.useRIPForRIPTerminal;
+		else if (choice === 2)
+		{
+			var sortLabels = ["None", "Alphabetical", "Msg date: Oldest first", "Msg date: Newest first"];
+			var sortVals = [SUB_BOARD_SORT_NONE, SUB_BOARD_SORT_ALPHABETICAL, SUB_BOARD_SORT_LATEST_MSG_DATE_OLDEST_FIRST, SUB_BOARD_SORT_LATEST_MSG_DATE_NEWEST_FIRST];
+			var sortIdx = 0;
+			for (var si = 0; si < sortVals.length; ++si)
+			{
+				if (sortVals[si] == this.userSettings.areaChangeSorting)
+					sortIdx = si;
+			}
+			var sortChoice = ddacRIPPick("Sub-board sorting", sortLabels, sortVals, sortIdx);
+			if (typeof(sortChoice) === "number")
+				this.userSettings.areaChangeSorting = sortChoice;
+		}
+	}
+	if (originalSort != this.userSettings.areaChangeSorting || originalRemember != this.userSettings.rememberLastSubBoardWhenChangingGrp || originalUseRIP != this.userSettings.useRIPForRIPTerminal)
+	{
+		if (!this.WriteUserSettingsFile())
+		{
+			ddacRIPDrawChrome(this.ripScreenTitle, this.ripColumnHeader, "Failed to save settings!", false, this.colors);
+			mswait(ERROR_WAIT_MS);
+		}
+	}
+}
+
 function DDMsgAreaChooser_DoUserSettings_Scrollable()
 {
 	var retObj = {
@@ -2477,9 +2686,14 @@ function DDMsgAreaChooser_DoUserSettings_Scrollable()
 	if (this.userSettings.rememberLastSubBoardWhenChangingGrp)
 		optionBox.chgCharInTextItem(CHG_GRP_REMEMBER_SUB_BOARD_OPT_INDEX, checkIdx, CP437_CHECK_MARK);
 
+	const USE_RIP_OPT_INDEX = optionBox.addTextItem(format(optionFormatStr, "Use RIP for RIP terminal"));
+	if (this.userSettings.useRIPForRIPTerminal)
+		optionBox.chgCharInTextItem(USE_RIP_OPT_INDEX, checkIdx, CP437_CHECK_MARK);
+
 	// Create an object containing toggle values (true/false) for each option index
 	var optionToggles = {};
 	optionToggles[CHG_GRP_REMEMBER_SUB_BOARD_OPT_INDEX] = this.userSettings.rememberLastSubBoardWhenChangingGrp;
+	optionToggles[USE_RIP_OPT_INDEX] = this.userSettings.useRIPForRIPTerminal;
 
 	// Other options
 	// Sorting option
@@ -2508,6 +2722,9 @@ function DDMsgAreaChooser_DoUserSettings_Scrollable()
 				{
 					case CHG_GRP_REMEMBER_SUB_BOARD_OPT_INDEX:
 						this.areaChooserObj.userSettings.rememberLastSubBoardWhenChangingGrp = !this.areaChooserObj.userSettings.rememberLastSubBoardWhenChangingGrp;
+						break;
+					case USE_RIP_OPT_INDEX:
+						this.areaChooserObj.userSettings.useRIPForRIPTerminal = !this.areaChooserObj.userSettings.useRIPForRIPTerminal;
 						break;
 					default:
 						break;
@@ -2579,7 +2796,8 @@ function DDMsgAreaChooser_DoUserSettings_Traditional()
 	var CHG_GRP_REMEMBER_SUB_BOARD_OPT_INDEX = optNum++;
 	// Sorting for sub-boards
 	var SUB_BOARD_CHANGE_SORTING_OPT_NUM = optNum++;
-	var HIGHEST_CHOICE_NUM = SUB_BOARD_CHANGE_SORTING_OPT_NUM; // Highest choice number
+	var USE_RIP_OPT_NUM = optNum++;
+	var HIGHEST_CHOICE_NUM = USE_RIP_OPT_NUM; // Highest choice number
 
 	console.crlf();
 	var wordFirstCharAttrs = "\x01c\x01h";
@@ -2587,6 +2805,7 @@ function DDMsgAreaChooser_DoUserSettings_Traditional()
 	console.print(colorFirstCharAndRemainingCharsInWords("User Settings", wordFirstCharAttrs, wordRemainingAttrs) + "\r\n");
 	printTradUserSettingOption(CHG_GRP_REMEMBER_SUB_BOARD_OPT_INDEX, "Remember sub-boards when changing groups", wordFirstCharAttrs, wordRemainingAttrs);
 	printTradUserSettingOption(SUB_BOARD_CHANGE_SORTING_OPT_NUM, "Sorting", wordFirstCharAttrs, wordRemainingAttrs);
+	printTradUserSettingOption(USE_RIP_OPT_NUM, "Use RIP for RIP terminal", wordFirstCharAttrs, wordRemainingAttrs);
 	console.crlf();
 	console.print("\x01cYour choice (\x01hQ\x01n\x01c: Quit)\x01h: \x01g");
 	var userChoiceNum = console.getnum(HIGHEST_CHOICE_NUM);
@@ -2640,6 +2859,11 @@ function DDMsgAreaChooser_DoUserSettings_Traditional()
 				console.pause();
 			}
 			console.attributes = "N";
+			break;
+		case USE_RIP_OPT_NUM:
+			var oldUseRIP = this.userSettings.useRIPForRIPTerminal;
+			this.userSettings.useRIPForRIPTerminal = !console.noyes("Use RIP for RIP terminal");
+			userSettingsChanged = (this.userSettings.useRIPForRIPTerminal != oldUseRIP);
 			break;
 	}
 
