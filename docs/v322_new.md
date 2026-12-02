@@ -403,6 +403,10 @@
   error page was sent after a `Content-Length: 0` header, so clients
   discarded it; it is now sent with no length (the connection's close
   ends it) and with a `Content-Type` (issue #1445)
+- Fix: the error page sent when a server-side script or CGI program
+  fails now has a `Content-Type` and `Content-Length`; a CGI program
+  that timed out partway through its headers no longer has those
+  headers (cookies included) sent with the error (issue #1447)
 - New **subnet-aggregated connection rate limiter**, in addition
   to the per-request rate limiter from v3.21c, enforced at accept
   time (counts even aborted TLS handshakes that never produce a

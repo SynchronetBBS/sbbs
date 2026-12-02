@@ -1808,7 +1808,15 @@ static void send_error(http_session_t * session, unsigned line, const char* mess
 		 * close delimits the body (#1445) */
 		if (!have_page)
 			session->req.manual_length = true;
-		if (send_headers(session, message, false) && session->req.send_content) {
+		/* The error page is a static file (or the built-in page) whatever the request
+		 * was: send its headers as such (Content-Type, Content-Length), and not a failed
+		 * script's or CGI's queued headers (#1447). Restored for close_request(). */
+		int  dynamic = session->req.dynamic;
+		if (!session->req.sent_headers)
+			session->req.dynamic = IS_STATIC;
+		bool sent = send_headers(session, message, false);
+		session->req.dynamic = dynamic;
+		if (sent && session->req.send_content) {
 			if (have_page) {
 				off_t snt = 0;
 				snt = sock_sendfile(session, session->req.physical_path, 0, 0);
