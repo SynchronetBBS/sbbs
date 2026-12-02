@@ -3580,9 +3580,61 @@ void resetdailyuserdat(scfg_t* cfg, user_t* user, bool write)
 }
 
 /****************************************************************************/
+/* Return true if 'str' is a valid RFC 5322 dot-atom: one or more runs of	*/
+/* atext characters separated by single dots (no leading/trailing dot).		*/
+/****************************************************************************/
+static bool is_dot_atom(const char* str)
+{
+	const char* p;
+
+	if (*str == '\0' || *str == '.')
+		return false;
+	for (p = str; *p != '\0'; p++) {
+		if (*p == '.') {
+			if (*(p + 1) == '.' || *(p + 1) == '\0')
+				return false;
+			continue;
+		}
+		if ((uchar)*p <= ' ' || (uchar)*p > '~'
+		    || strchr("\"(),:;<>@[\\]", *p) != NULL)
+			return false;
+	}
+	return true;
+}
+
+/****************************************************************************/
+/* Convert 'str' in place to an RFC 5322 quoted-string, escaping any '"'	*/
+/* and '\'. The buffer must have room for 2 + (number of escapes) more		*/
+/* chars.																	*/
+/****************************************************************************/
+static void quote_local_part(char* str)
+{
+	size_t len = strlen(str);
+	size_t esc = 0;
+	size_t i;
+	char*  dst;
+
+	for (i = 0; i < len; i++)
+		if (str[i] == '"' || str[i] == '\\')
+			esc++;
+	/* Copy from the end back, so no source char is overwritten before read */
+	dst = str + len + esc + 2;
+	*dst-- = '\0';
+	*dst-- = '"';
+	for (i = len; i > 0; i--) {
+		*dst-- = str[i - 1];
+		if (str[i - 1] == '"' || str[i - 1] == '\\')
+			*dst-- = '\\';
+	}
+	*dst = '"';
+}
+
+/****************************************************************************/
 /* Get dotted-equivalent email address for user 'name'.						*/
 /* 'addr' is the target buffer for the full address.						*/
 /* Pass cfg=NULL to NOT have "@address" portion appended.					*/
+/* A local-part that isn't a valid dot-atom (e.g. "Foo." or "A..B") is		*/
+/* quoted, so the address stays RFC 5322 compliant.							*/
 /****************************************************************************/
 char* usermailaddr(scfg_t* cfg, char* addr, const char* name)
 {
@@ -3598,6 +3650,8 @@ char* usermailaddr(scfg_t* cfg, char* addr, const char* name)
 	if (strchr(name, '.') && strchr(name, ' ')) {
 		/* convert "Dr. Seuss" to "Dr.Seuss" */
 		strip_space(name, addr);
+		if (!is_dot_atom(addr))
+			quote_local_part(addr);
 	} else if (strchr(name, '!')) {
 		sprintf(addr, "\"%s\"", name);
 	} else {
@@ -3606,6 +3660,8 @@ char* usermailaddr(scfg_t* cfg, char* addr, const char* name)
 		for (i = 0; addr[i]; i++)
 			if (addr[i] == ' ' || addr[i] & 0x80)
 				addr[i] = '.';
+		if (!is_dot_atom(addr))
+			quote_local_part(addr);
 	}
 	if (VALID_CFG(cfg)) {
 		strcat(addr, "@");
