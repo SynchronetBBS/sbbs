@@ -679,6 +679,13 @@
 - `websocketservice.js`: new `-auth` option refuses to relay a
   connection it could not describe in that file, and new `-login`
   option refuses one with no logged-in web session
+- Fix: `websocketservice.js` sent a malformed PROXY protocol header
+  to a Terminal Server with `HAPROXY_PROTO` (ports as text, address
+  family from the wrong socket), which broke RLogin auto-login and
+  logged an IPv6 client under a bogus IPv4 address; `X-Forwarded-For`
+  is now believed only from a `[BBS] TrustedProxies` peer, and a
+  connection with no `X-Forwarded-For` is relayed instead of refused
+  (issue #1439)
 
 ## SBBSecho
 

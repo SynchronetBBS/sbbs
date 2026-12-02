@@ -36,6 +36,7 @@
 // Values from sbbs.ini
 var FLoadedSBBSIni = false;
 var FBBSOptions    = "";
+var FTrustedProxies = [];
 var FRLoginPort    = -1;
 var FTelnetPort    = -1;
 var FGlobalInterface = "";
@@ -58,6 +59,7 @@ function GetSBBSIniValues() {
 			var f = new File(file_cfgname(system.ctrl_dir, "sbbs.ini"));
 			if (f.open("r", true)) {
 				FBBSOptions = f.iniGetValue("BBS", "Options", "");
+				FTrustedProxies = String(f.iniGetValue("BBS", "TrustedProxies", "")).split(/[,\s]+/).filter(function (e) { return e.length > 0; });
 				FRLoginPort = f.iniGetValue("BBS", "RLoginPort", -1);
 				FTelnetPort = f.iniGetValue("BBS", "TelnetPort", -1);
 				FGlobalInterface = f.iniGetValue("Global", "Interface", "").split(',')[0];
@@ -137,6 +139,13 @@ function UsingSecondRLoginName() {
 function UsingHAProxy() {
 	GetSBBSIniValues();
 	return (FBBSOptions.indexOf("HAPROXY_PROTO") !== -1);
+}
+
+// The Terminal Server's TrustedProxies: the peers whose PROXY protocol header
+// it believes (an empty list: every peer)
+function GetTrustedProxies() {
+	GetSBBSIniValues();
+	return FTrustedProxies;
 }
 
 function GetInterface(i) {
