@@ -1,6 +1,6 @@
                         Digital Distortion File Lister
-                                 Version 2.37
-                           Release date: 2026-11-25
+                                 Version 2.38
+                           Release date: 2026-12-02
 
                                      by
 
