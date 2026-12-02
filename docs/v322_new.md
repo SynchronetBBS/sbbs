@@ -407,6 +407,9 @@
   fails now has a `Content-Type` and `Content-Length`; a CGI program
   that timed out partway through its headers no longer has those
   headers (cookies included) sent with the error (issue #1447)
+- Fix: the stock error directories now include `413.html` and
+  `503.html` pages, so those errors no longer show a built-in page
+  asking the visitor to notify the sysop (issue #1446)
 - New **subnet-aggregated connection rate limiter**, in addition
   to the per-request rate limiter from v3.21c, enforced at accept
   time (counts even aborted TLS handshakes that never produce a
