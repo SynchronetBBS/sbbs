@@ -155,7 +155,7 @@ binaries:	sbbs3 gtkutils syncview sexpots
 externals:	sbj dpoker tbd
 
 sbbs3:	src
-	$(MAKE) -C $(REPODIR)/src/sbbs3 $(MKFLAGS) $(SETCAP)
+	$(MAKE) -C $(REPODIR)/src/sbbs3 $(MKFLAGS)
 
 sexpots:	src
 	$(MAKE) -C $(REPODIR)/src/sexpots $(MKFLAGS)
@@ -181,7 +181,11 @@ install: build
 	@echo Installing to $(SBBSDIR)
 	SBBSEXEC=$(SBBSDIR)/exec $(MAKE) -C $(REPODIR)/src/sbbs3 $(MKFLAGS) $(INSTALL)
 	$(INSBIN) $(REPODIR)/src/sexpots/$(CCPRE).$(machine).exe.$(BUILDPATH)/sexpots $(SBBSDIR)/exec/sexpots
-ifndef SETCAP
+# setcap goes last: (re)linking or copying sbbs drops its file capabilities
+ifdef SETCAP
+	sudo `whereis -b setcap | cut -d" " -f2` 'cap_net_bind_service=+ep' \
+		`realpath $(SBBSDIR)/exec/sbbs`
+else
 	-chown -R $(SBBSCHOWN) $(SBBSDIR)
 	-chown -h $(SBBSCHOWN) $(SBBSDIR)/exec/*
 endif
