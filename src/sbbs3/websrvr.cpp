@@ -1635,6 +1635,11 @@ static bool send_headers(http_session_t *session, const char *status, int chunke
 				              , tm.tm_year + 1900, tm.tm_hour, tm.tm_min, tm.tm_sec);
 				safecat(headers, header, MAX_HEADERS_SIZE);
 			}
+			else if (ret && !session->req.dynamic && session->req.manual_length) {
+				/* send_error()'s built-in page (no file to stat), sent as mime_type */
+				safe_snprintf(header, sizeof(header), "%s: %s", get_header(HEAD_TYPE), session->req.mime_type);
+				safecat(headers, header, MAX_HEADERS_SIZE);
+			}
 
 			if (session->req.got_range) {
 				switch (stat_code) {
@@ -1797,8 +1802,14 @@ static void send_error(http_session_t * session, unsigned line, const char* mess
 		else
 			SAFEPRINTF2(session->req.physical_path, "%s%s.html", error_dir, error_code);
 		session->req.mime_type = get_mime_type(strrchr(session->req.physical_path, '.'));
+		bool have_page = stat(session->req.physical_path, &sb) == 0;
+		/* With no error page, the built-in body below follows the headers: send no
+		 * Content-Length (it would say 0); keep_alive is false, so the connection's
+		 * close delimits the body (#1445) */
+		if (!have_page)
+			session->req.manual_length = true;
 		if (send_headers(session, message, false) && session->req.send_content) {
-			if (!stat(session->req.physical_path, &sb)) {
+			if (have_page) {
 				off_t snt = 0;
 				snt = sock_sendfile(session, session->req.physical_path, 0, 0);
 				if (snt < 0)

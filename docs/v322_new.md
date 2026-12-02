@@ -399,6 +399,10 @@
   `HTTP/1.x` version, so strict HTTP clients (including
   `http.js`) could not parse them; over TLS, the 503 response's
   header block also ended early (issue #1443)
+- Fix: when no error page file exists for a status code, the built-in
+  error page was sent after a `Content-Length: 0` header, so clients
+  discarded it; it is now sent with no length (the connection's close
+  ends it) and with a `Content-Type` (issue #1445)
 - New **subnet-aggregated connection rate limiter**, in addition
   to the per-request rate limiter from v3.21c, enforced at accept
   time (counts even aborted TLS handshakes that never produce a
