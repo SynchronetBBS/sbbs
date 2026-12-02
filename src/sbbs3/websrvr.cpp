@@ -92,10 +92,12 @@ static const char*  error_404 = "404 Not Found";
 static const char*  error_416 = "416 Requested Range Not Satisfiable";
 static const char*  error_429 = "429 Too Many Requests";
 static const char*  error_500 = "500 Internal Server Error";
-static const char*  error_503 = "503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
+static const char*  error_503 = "503 Service Unavailable";
+/* Complete canned responses for clients refused at accept time (no session thread) */
+static const char   accept_429[] = "HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
+static const char   accept_503[] = "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
 static const char*  unknown = STR_UNKNOWN_USER;
 static char*        text[TOTAL_TEXT];
-static int          len_503 = 0;
 
 #define TIMEOUT_THREAD_WAIT     60      /* Seconds */
 #define MAX_REQUEST_LINE        1024    /* NOT including terminator */
@@ -8608,10 +8610,7 @@ void web_server(void* arg)
 					if(connections >= startup->max_concurrent_connections) {
 						lprintf(LOG_NOTICE, "%04d HTTP [%s] !Maximum concurrent connections (%u) exceeded"
 							,client_socket, host_ip, startup->max_concurrent_connections);
-						static int len_429;
-						if (len_429 < 1)
-							len_429 = strlen(error_429);
-						sendsocket(client_socket, error_429, len_429);
+						sendsocket(client_socket, accept_429, sizeof accept_429 - 1);
 						close_socket(&client_socket);
 						continue;
 					}
@@ -8651,9 +8650,8 @@ void web_server(void* arg)
 				lprintf(LOG_WARNING, "%04d %-5s [%s] !MAXIMUM CLIENTS (%u) %s (%u), access denied"
 				        , client_socket, session->is_tls ? "HTTPS" : "HTTP", host_ip, startup->max_clients, client_count > startup->max_clients ? "exceeded" : "reached", client_count);
 				web_max_clients_refused(host_ip);
-				if (!len_503)
-					len_503 = strlen(error_503);
-				if (session->is_tls == false && sendsocket(client_socket, error_503, len_503) != len_503)
+				if (session->is_tls == false
+				    && sendsocket(client_socket, accept_503, sizeof accept_503 - 1) != (ssize_t)(sizeof accept_503 - 1))
 					lprintf(LOG_WARNING, "%04d FAILED sending error 503", client_socket);
 				close_socket(&client_socket);
 				continue;

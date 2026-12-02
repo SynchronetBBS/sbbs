@@ -394,6 +394,11 @@
   and the request fails with a 500 response; the error text (which
   could echo request data) and the script's path are no longer sent
   to the client (issue #1203)
+- Fix: the `503 Service Unavailable` and `429 Too Many Requests`
+  responses sent to clients refused at connect time lacked the
+  `HTTP/1.x` version, so strict HTTP clients (including
+  `http.js`) could not parse them; over TLS, the 503 response's
+  header block also ended early (issue #1443)
 - New **subnet-aggregated connection rate limiter**, in addition
   to the per-request rate limiter from v3.21c, enforced at accept
   time (counts even aborted TLS handshakes that never produce a
