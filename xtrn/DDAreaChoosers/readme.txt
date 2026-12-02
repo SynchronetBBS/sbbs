@@ -1,6 +1,6 @@
                      Digital Distortion Area Choosers
-                              Version 1.50
-                        Release date: 2026-09-02
+                              Version 1.51
+                        Release date: 2026-12-01
 
                                   by
 
@@ -24,10 +24,9 @@ Contents
 
 1. Disclaimer
 =============
-The only guarantee that I can make about these scripts is that they will take
-up space on your computer.  I have tested these with the Windows verison of
-Synchronet 3.15 and 3.16 in Windows 2000 and Windows XP, and Synchronet 3.17 in
-Windows 7.
+Although I have tested these and use these regularly, the only guarantee that
+I can make about these scripts is that they will take up space on your
+computer.
 I created these scripts to customize the message & file area selection on my
 BBS and am providing them to the Synchronet BBS community in case other
 Synchronet sysops might find them useful.
@@ -38,6 +37,10 @@ Synchronet sysops might find them useful.
 The Digital Distortion message & file area chooser scripts provide a lightbar
 or traditional user interface to let the user choose their message and file
 area.  The colors are customizable via a configuration file.
+
+RIP (Remote Imaging Protocol) is supported, if the user's terminal supports it.
+There is also a user setting allowing the user to toggle whether or not they
+want to use RIP in the area choosers.
 
 By default, the scripts will let the user choose both the message group and
 sub-board, and file library and directory - There is also a command-line
