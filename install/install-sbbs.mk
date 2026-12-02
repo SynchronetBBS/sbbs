@@ -136,12 +136,10 @@ ifdef X_PATH
  MKFLAGS	+=	X_PATH=$(X_PATH)
 endif
 
-# Check for GLADE
+# Check for GTK 3 (the GTK-based sysop tools use GtkBuilder, not libglade)
 ifndef NO_GTK
- ifeq ($(shell pkg-config libglade-2.0 --exists && echo YES),YES)
-  ifeq ($(shell pkg-config gtk+-2.0 --atleast-version=2.6 && echo YES),YES)
-    USE_GLADE	:=	YES
-  endif
+ ifeq ($(shell pkg-config gtk+-3.0 --exists && echo YES),YES)
+  USE_GTK	:=	YES
  endif
 endif
 
@@ -172,7 +170,7 @@ tbd:	run
 	$(MAKE) -C $(SBBSDIR)/xtrn/tbd $(MKFLAGS) SRC_ROOT=$(REPODIR)/src XPDEV=$(REPODIR)/src/xpdev/
 
 gtkutils:	src
-ifdef USE_GLADE
+ifdef USE_GTK
 	$(MAKE) -C $(REPODIR)/src/sbbs3 $(MKFLAGS) gtkutils
 endif
 
