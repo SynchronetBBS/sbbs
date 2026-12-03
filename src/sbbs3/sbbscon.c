@@ -53,6 +53,8 @@
 #ifdef USE_LINUX_CAPS
 #include <sys/capability.h>
 #include <sys/prctl.h>
+#elif defined(__linux__)
+#include <linux/capability.h>   /* CAP_NET_BIND_SERVICE */
 #endif
 
 #include <sys/types.h>
@@ -546,6 +548,29 @@ static bool linux_minprivs(void)
 * End capabilities section
 * **********************************************************/
 #endif /* USE_LINUX_CAPS */
+
+#ifdef __linux__
+/* Effective capabilities, e.g. from a file capability set with setcap */
+static bool have_net_bind_service_cap(void)
+{
+	char      line[256];
+	uint64_t  caps = 0;
+	bool      found = false;
+	FILE*     fp = fopen("/proc/self/status", "r");
+
+	if (fp == NULL)
+		return false;
+	while (fgets(line, sizeof(line), fp) != NULL) {
+		if (strncmp(line, "CapEff:", 7) == 0) {
+			caps = strtoull(line + 7, NULL, 16);
+			found = true;
+			break;
+		}
+	}
+	fclose(fp);
+	return found && (caps & (UINT64_C(1) << CAP_NET_BIND_SERVICE)) != 0;
+}
+#endif
 
 #endif   /* __unix__ */
 
@@ -1901,8 +1926,13 @@ int main(int argc, char** argv)
 #ifdef __unix__
 	uid_t uid = getuid();
 	if (uid != 0 && !capabilities_set)  { /*  are we running as a normal user?  */
+#ifdef __linux__
+		if (have_net_bind_service_cap())
+			lprintf(LOG_INFO, "Started as non-root user (id %d) with CAP_NET_BIND_SERVICE", uid);
+		else
+#endif
 		lprintf(LOG_WARNING
-		        , "!Started as non-root user (id %d): May fail to bind TCP/UDP ports below %u", uid, IPPORT_RESERVED);
+		        , "Started as non-root user (id %d): May fail to bind TCP/UDP ports below %u", uid, IPPORT_RESERVED);
 	}
 	else if (new_uid_name[0] == 0)   /*  check the user arg, if we have uid 0 */
 		lputs(LOG_WARNING, "WARNING: No user account specified, running as root!");
