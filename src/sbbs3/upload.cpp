@@ -552,6 +552,9 @@ bool sbbs_t::bulkupload(int dirnum)
 		SAFEPRINTF2(str, "%s%s", path, dirent->d_name);
 		if (isdir(str))
 			continue;
+		off_t length = flength(str);
+		if (length < 0) /* can't stat it (e.g. a dangling or looping symlink) */
+			continue;
 #ifdef _WIN32
 		/* Skip hidden/system files on Win32 */
 		if (getfattr(str) & (_A_HIDDEN | _A_SYSTEM))
@@ -562,7 +565,7 @@ bool sbbs_t::bulkupload(int dirnum)
 			smb_freemsgmem(&f);
 			smb_hfield_str(&f, SMB_FILENAME, dirent->d_name);
 			char tmp[64];
-			bprintf(text[BulkUploadDescPrompt], format_filename(f.name, fname, 12, /* pad: */ FALSE), byte_estimate_to_str(flength(str), tmp, sizeof tmp, 1, 1));
+			bprintf(text[BulkUploadDescPrompt], format_filename(f.name, fname, 12, /* pad: */ FALSE), byte_estimate_to_str(length, tmp, sizeof tmp, 1, 1));
 			if (strcmp(f.name, fname) != 0)
 				SAFECOPY(desc, f.name);
 			else
