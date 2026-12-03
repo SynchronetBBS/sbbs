@@ -1535,16 +1535,21 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 			runtype = "STDIO";
 		}
 
-		/* now append exec/external.bat (which is editable) to this
-		 generated file */
+		/* now append external.bat (which is sysop-editable) to this generated
+		 * file: the door's own copy, else ctrl/external.bat, else
+		 * exec/external.bat (where it was kept before v3.22) */
 		SAFEPRINTF2(str, "%s%s", startup_dir, external_bat_fn);
 
 		if ((startup_dir == cfg.node_dir) || !fexist(str)) {
-			SAFEPRINTF2(str, "%s%s", cfg.exec_dir, external_bat_fn);
+			SAFEPRINTF2(str, "%s%s", cfg.ctrl_dir, external_bat_fn);
 			if (!fexist(str)) {
-				errormsg(WHERE, ERR_READ, str, 0);
-				fclose(dosemubatfp);
-				return -1;
+				SAFEPRINTF2(str, "%s%s", cfg.exec_dir, external_bat_fn);
+				if (!fexist(str)) {
+					SAFEPRINTF2(str, "%s%s", cfg.ctrl_dir, external_bat_fn);
+					errormsg(WHERE, ERR_READ, str, 0);
+					fclose(dosemubatfp);
+					return -1;
+				}
 			}
 		}
 
@@ -1636,17 +1641,20 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 		}
 
 		/*
-		 * Get the global emu launch command
+		 * Get the emu launch command: the door's own dosemu.ini, else
+		 * ctrl/dosemu.ini, else exec/dosemu.ini (where it was kept before v3.22)
 		 */
-		/* look for file in startup dir */
 		SAFEPRINTF(str, "%sdosemu.ini", startup_dir);
 		if (!fexist(str)) {
-			/* look for file in exec dir */
-			SAFEPRINTF(str, "%sdosemu.ini", cfg.exec_dir);
+			SAFEPRINTF(str, "%sdosemu.ini", cfg.ctrl_dir);
 			if (!fexist(str)) {
-				errormsg(WHERE, ERR_OPEN, "dosemu.ini", 0);
-				fclose(dosemubatfp);
-				return -1;
+				SAFEPRINTF(str, "%sdosemu.ini", cfg.exec_dir);
+				if (!fexist(str)) {
+					SAFEPRINTF(str, "%sdosemu.ini", cfg.ctrl_dir);
+					errormsg(WHERE, ERR_OPEN, str, 0);
+					fclose(dosemubatfp);
+					return -1;
+				}
 			}
 		}
 

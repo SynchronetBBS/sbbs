@@ -324,12 +324,18 @@ if (argv.indexOf("-noavatars") < 0) {
 	}
 }
 
-var src = system.exec_dir + "jsexec.ini";
-var dst = system.ctrl_dir + "jsexec.ini";
-if(file_exists(src) && !file_exists(dst)) {
-	print("Moving " + src + " to " + dst);
-	if(!file_rename(src, dst))
-		alert("Could not move '" + src + "' to '" + dst + "'");
+// Sysop-editable files that used to be kept in exec/
+var moved_to_ctrl = ["jsexec.ini", "dosemu.ini", "external.bat"];
+for(var i in moved_to_ctrl) {
+	var src = system.exec_dir + moved_to_ctrl[i];
+	var dst = system.ctrl_dir + moved_to_ctrl[i];
+	if(file_exists(src) && !file_exists(dst)) {
+		print("Moving " + src + " to " + dst);
+		if(test)
+			continue;
+		if(!file_rename(src, dst))
+			alert("Could not move '" + src + "' to '" + dst + "'");
+	}
 }
 
 print("Updating (compiling) Baja modules");

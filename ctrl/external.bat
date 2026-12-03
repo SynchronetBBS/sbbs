@@ -1,4 +1,4 @@
-REM Drives are mapped by the dosemu command line in exec/dosemu.ini:
+REM Drives are mapped by the dosemu command line in ctrl/dosemu.ini:
 REM D: = node dir, E: = xtrn dir, F: = ctrl dir, G: = data dir, H: = exec dir
 
 E:
