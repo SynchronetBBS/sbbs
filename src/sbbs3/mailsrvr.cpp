@@ -6608,11 +6608,6 @@ void mail_server(void* arg)
 
 	startup = (mail_startup_t*)arg;
 
-#ifdef _THREAD_SUID_BROKEN
-	if (thread_suid_broken)
-		startup->seteuid(true);
-#endif
-
 	if (startup == NULL) {
 		sbbs_beep(100, 500);
 		fprintf(stderr, "No startup structure passed!\n");

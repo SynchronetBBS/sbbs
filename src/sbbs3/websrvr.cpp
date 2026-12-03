@@ -8218,11 +8218,6 @@ void web_server(void* arg)
 	}
 	set_state(SERVER_INIT);
 
-#ifdef _THREAD_SUID_BROKEN
-	if (thread_suid_broken)
-		startup->seteuid(true);
-#endif
-
 	ZERO_VAR(js_server_props);
 	SAFEPRINTF3(js_server_props.version, "%s %s%c", server_name, VERSION, REVISION);
 	js_server_props.version_detail = web_ver();

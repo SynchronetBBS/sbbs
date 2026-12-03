@@ -2063,11 +2063,6 @@ void services_thread(void* arg)
 	}
 	set_state(SERVER_INIT);
 
-#ifdef _THREAD_SUID_BROKEN
-	if (thread_suid_broken)
-		startup->seteuid(true);
-#endif
-
 	uptime = 0;
 	served = 0;
 	startup->recycle_now = false;

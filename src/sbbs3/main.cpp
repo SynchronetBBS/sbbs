@@ -129,10 +129,6 @@ static trashCan            host_can;
 static filterFile          host_exempt;
 static str_list_t          proxy_trust;    // TrustedProxies
 
-#ifdef _THREAD_SUID_BROKEN
-int                        thread_suid_broken = true; /* NPTL is no longer broken */
-#endif
-
 // May this connecting peer send a PROXY protocol header (#1391)?
 static bool proxy_peer_trusted(const union xp_sockaddr* peer)
 {
@@ -5248,11 +5244,6 @@ void bbs_thread(void* arg)
 	}
 
 	set_state(SERVER_INIT);
-
-#ifdef _THREAD_SUID_BROKEN
-	if (thread_suid_broken)
-		startup->seteuid(true);
-#endif
 
 	ZERO_VAR(js_server_props);
 	SAFEPRINTF3(js_server_props.version, "%s %s%c", TELNET_SERVER, VERSION, REVISION);

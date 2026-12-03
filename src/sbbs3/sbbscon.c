@@ -381,11 +381,6 @@ bool do_setuid(bool force)
 {
 	bool result = TRUE;
 
-#if defined(_THREAD_SUID_BROKEN)
-	if (thread_suid_broken && (!force))
-		return do_seteuid(TRUE);
-#endif
-
 	if (old_uid == new_uid && old_gid == new_gid)
 		return TRUE;      /* do nothing */
 
@@ -609,14 +604,6 @@ static void set_state(void* cbdata, enum server_state state)
 	notify_systemd(NULL);
 #endif
 
-#ifdef _THREAD_SUID_BROKEN
-	if (state == SERVER_READY) {
-		if (thread_suid_broken) {
-			do_seteuid(FALSE);
-			do_setuid(FALSE);
-		}
-	}
-#endif
 	server_stopped[server_type] = (state == SERVER_STOPPED);
 }
 
@@ -624,13 +611,6 @@ static void thread_up(void* p, bool up, bool setuid)
 {
 	static pthread_mutex_t mutex;
 	static bool            mutex_initialized;
-
-#ifdef _THREAD_SUID_BROKEN
-	if (thread_suid_broken && up && setuid) {
-		do_seteuid(FALSE);
-		do_setuid(FALSE);
-	}
-#endif
 
 	if (!mutex_initialized) {
 		pthread_mutex_init(&mutex, NULL);
@@ -1215,9 +1195,6 @@ int main(int argc, char** argv)
 	struct passwd* pw_entry;
 	struct group*  gr_entry;
 	sigset_t       sigs;
-#endif
-#ifdef _THREAD_SUID_BROKEN
-	size_t         conflen;
 #endif
 
 #ifdef __QNX__
@@ -1821,20 +1798,6 @@ int main(int argc, char** argv)
 
 #endif // __unix__
 
-#ifdef _THREAD_SUID_BROKEN
-	/* check if we're using NPTL */
-/* Old (2.2) systems don't have this. */
-#ifdef _CS_GNU_LIBPTHREAD_VERSION
-	conflen = confstr (_CS_GNU_LIBPTHREAD_VERSION, NULL, 0);
-	if (conflen > 0) {
-		char *buf = alloca (conflen);
-		confstr (_CS_GNU_LIBPTHREAD_VERSION, buf, conflen);
-		if (strstr (buf, "NPTL"))
-			thread_suid_broken = FALSE;
-	}
-#endif
-#endif
-
 	/* Install Ctrl-C/Break signal handler here */
 #if defined(_WIN32)
 	SetConsoleCtrlHandler(ControlHandler, TRUE /* Add */);
@@ -1870,37 +1833,35 @@ int main(int argc, char** argv)
 	if (!capabilities_set) { /* capabilities were NOT set, fallback to original handling of thread options */
 		if (new_uid_name[0] != 0) {        /*  check the user arg, if we have uid 0 */
 			/* Can't recycle servers (re-bind ports) as non-root user */
-			if (!thread_suid_broken) {
-				if (((bbs_startup.options & BBS_OPT_NO_TELNET) == 0
-				     && bbs_startup.telnet_port < IPPORT_RESERVED)
-				    || ((bbs_startup.options & BBS_OPT_ALLOW_RLOGIN)
-				        && bbs_startup.rlogin_port < IPPORT_RESERVED)
+			if (((bbs_startup.options & BBS_OPT_NO_TELNET) == 0
+			     && bbs_startup.telnet_port < IPPORT_RESERVED)
+			    || ((bbs_startup.options & BBS_OPT_ALLOW_RLOGIN)
+			        && bbs_startup.rlogin_port < IPPORT_RESERVED)
 #ifdef USE_CRYPTLIB
-				    || ((bbs_startup.options & BBS_OPT_ALLOW_SSH)
-				        && bbs_startup.ssh_port < IPPORT_RESERVED)
+			    || ((bbs_startup.options & BBS_OPT_ALLOW_SSH)
+			        && bbs_startup.ssh_port < IPPORT_RESERVED)
 #endif
-				    ) {
-					lputs(LOG_WARNING, "Disabling Terminal Server recycle support");
-					bbs_startup.options |= BBS_OPT_NO_RECYCLE;
-				}
-				if (ftp_startup.port < IPPORT_RESERVED) {
-					lputs(LOG_WARNING, "Disabling FTP Server recycle support");
-					ftp_startup.options |= FTP_OPT_NO_RECYCLE;
-				}
-				if (web_startup.port < IPPORT_RESERVED) {
-					lputs(LOG_WARNING, "Disabling Web Server recycle support");
-					web_startup.options |= BBS_OPT_NO_RECYCLE;
-				}
-				if (((mail_startup.options & MAIL_OPT_ALLOW_POP3)
-				     && mail_startup.pop3_port < IPPORT_RESERVED)
-				    || mail_startup.smtp_port < IPPORT_RESERVED) {
-					lputs(LOG_WARNING, "Disabling Mail Server recycle support");
-					mail_startup.options |= MAIL_OPT_NO_RECYCLE;
-				}
-				/* Perhaps a BBS_OPT_NO_RECYCLE_LOW option? */
-				lputs(LOG_WARNING, "Disabling Services recycle support");
-				services_startup.options |= BBS_OPT_NO_RECYCLE;
+			    ) {
+				lputs(LOG_WARNING, "Disabling Terminal Server recycle support");
+				bbs_startup.options |= BBS_OPT_NO_RECYCLE;
 			}
+			if (ftp_startup.port < IPPORT_RESERVED) {
+				lputs(LOG_WARNING, "Disabling FTP Server recycle support");
+				ftp_startup.options |= FTP_OPT_NO_RECYCLE;
+			}
+			if (web_startup.port < IPPORT_RESERVED) {
+				lputs(LOG_WARNING, "Disabling Web Server recycle support");
+				web_startup.options |= BBS_OPT_NO_RECYCLE;
+			}
+			if (((mail_startup.options & MAIL_OPT_ALLOW_POP3)
+			     && mail_startup.pop3_port < IPPORT_RESERVED)
+			    || mail_startup.smtp_port < IPPORT_RESERVED) {
+				lputs(LOG_WARNING, "Disabling Mail Server recycle support");
+				mail_startup.options |= MAIL_OPT_NO_RECYCLE;
+			}
+			/* Perhaps a BBS_OPT_NO_RECYCLE_LOW option? */
+			lputs(LOG_WARNING, "Disabling Services recycle support");
+			services_startup.options |= BBS_OPT_NO_RECYCLE;
 		}
 	} /* end if(!capabilities_set) */
 #endif /* defined(__unix__) */

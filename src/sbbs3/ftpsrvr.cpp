@@ -5476,11 +5476,6 @@ void ftp_server(void* arg)
 	startup = (ftp_startup_t*)arg;
 	SetThreadName("sbbs/ftpServer");
 
-#ifdef _THREAD_SUID_BROKEN
-	if (thread_suid_broken)
-		startup->seteuid(true);
-#endif
-
 	if (startup == NULL) {
 		sbbs_beep(100, 500);
 		fprintf(stderr, "No startup structure passed!\n");
