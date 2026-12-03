@@ -188,9 +188,17 @@ git_branch.h: FORCE ../../.git
 endif
 
 ifeq ($(os),linux)
+# Copying sbbs drops its file capabilities, so run after install/symlinks
+# and set them on the installed copy too (#699)
+SETCAP_FILES := $(EXEODIR)/sbbs
+ifdef SBBSEXEC
+ ifneq ($(filter install,$(MAKECMDGOALS)),)
+  SETCAP_FILES += $(SBBSEXEC)/sbbs
+ endif
+endif
 .PHONY: setcap
-setcap: all
-	sudo `whereis -b setcap | cut -d" " -f2` 'cap_net_bind_service=+ep' $(EXEODIR)/sbbs
+setcap: all $(filter install symlinks,$(MAKECMDGOALS))
+	sudo `whereis -b setcap | cut -d" " -f2` 'cap_net_bind_service=+ep' $(SETCAP_FILES)
 endif
 
 .PHONY: sexyz
