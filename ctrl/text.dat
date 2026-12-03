@@ -1204,7 +1204,7 @@
 "Mail"                                                                      983 MailNoun
 "User"                                                                      984 UserNoun
 "Users"                                                                     985 UsersNoun
-"\r\n\1n\1hProcessing uploaded file \1c@FILE_NAME@\1n@ELLIPSIS@\r\n"        986 ProcessingUploadedFile
+"\1/\1n\1hProcessing uploaded file \1c@FILE_NAME@\1n@ELLIPSIS@\r\n"         986 ProcessingUploadedFile
 "\1_\1w\1hQWK packet transfer already in progress elsewhere\r\n"            987 QWKTransferInProgress
 "\1_\1w\1h@FILE_NAME@ (@FILE_BYTES|T@ bytes) sent in @XFER_TIME@ "\         988 FileSentIn
     "(@XFER_CPS|T@ cps).\r\n"
