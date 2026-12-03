@@ -157,6 +157,9 @@
   empty until it next changed; it now keeps its previous contents. A
   deleted filter file no longer stays in effect, and one restored with an
   older date is now re-read
+- Fix: a TLS connection that failed on reading and sending at the same
+  moment could corrupt the heap while the error was logged, crashing the
+  server (issue #1456)
 
 ## Terminal Server
 
@@ -1281,6 +1284,10 @@
   `replyto_list`, `to_list`, `cc_list`, `summary`, `tags`,
   `from_org`, ...) no longer return `undefined` when the same
   header object's first read of that field happened to be NULL
+- Fix: `new CryptCert()` with a certificate that failed to import crashed
+  the process (double free) when the object was garbage collected
+- Fix: a successful `CryptCert.get_attribute_time()` call left the script
+  hanging when it ended
 - Windows: scripts using socket callbacks (`Socket.on()`,
   e.g. the IRC daemon) no longer stop accepting new connections
   once the process reaches 64 open sockets
