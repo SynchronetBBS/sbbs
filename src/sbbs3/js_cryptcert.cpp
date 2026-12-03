@@ -3094,6 +3094,7 @@ js_cryptcert_constructor(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 	memset(p, 0, sizeof(struct js_cryptcert_private_data));
+	p->cert = CRYPT_UNUSED;
 
 	if (!JS_SetPrivate(cx, obj, p)) {
 		JS_ReportError(cx, "JS_SetPrivate failed");
@@ -3123,6 +3124,7 @@ js_cryptcert_constructor(JSContext *cx, uintN argc, jsval *arglist)
 
 	if (cryptStatusError(status)) {
 		JS_ReportError(cx, "CryptLib error %d", status);
+		JS_SetPrivate(cx, obj, NULL);
 		free(p);
 		return JS_FALSE;
 	}
