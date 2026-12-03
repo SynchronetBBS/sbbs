@@ -183,7 +183,12 @@ ifneq ($(os),darwin)
 endif
 
 # Synchronet BBS library Link Rule
-$(SBBS): $(JS_DEPS) $(CRYPT_DEPS) $(OBJS) $(LIBS) $(EXTRA_SBBS_DEPENDS) $(ENCODE_LIB) $(HASH_LIB) $(SFTPLIB-MT) | $(LIBODIR)
+# Depend on the bundled SpiderMonkey and cryptlib library files rather than
+# on the 'js' and 'cl' targets that build them: those never create a file by
+# that name, so as prerequisites they relinked $(SBBS) (and everything linked
+# against it) on every make.  $(JS_LIB) and $(CRYPT_LIB) still run those
+# sub-makes first (build/Common.gmake), and relink only when a library changes.
+$(SBBS): $(if $(JS_DEPS),$(JS_LIB)) $(if $(CRYPT_DEPS),$(CRYPT_LIB)) $(OBJS) $(LIBS) $(EXTRA_SBBS_DEPENDS) $(ENCODE_LIB) $(HASH_LIB) $(SFTPLIB-MT) | $(LIBODIR)
 	@echo Linking $@
 	$(QUIET)$(MKSHPPLIB) $(LDFLAGS) -o $@ $(OBJS) $(SBBS_LIBS) $(SMBLIB_LIBS) $(LIBS) $(SHLIBOPTS) $(JS_LIBS) $(CRYPT_LIBS) $(ENCODE_LIBS) $(HASH_LIBS) $(XPDEV-MT_LIBS) $(FILE_LIBS) $(SFTP-MT_LIBS) $(SBBS_EXTRA_LDFLAGS)
 ifeq ($(os), netbsd)
