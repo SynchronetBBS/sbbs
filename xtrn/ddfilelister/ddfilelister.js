@@ -7,15 +7,6 @@
  * BBS address: digitaldistortionbbs.com (or digdist.synchro.net)
  */
 
-// 2026-02-19 - m1ndsurfer in Synchronet IRC mentioned for C64 files, basically converting PETSCII
-// characters to something that can be displayed on other terminals; Generating RIP file descriptions?
-// Using ImageMagick to convert to .png; and display as a small sixel image?
-// <m1ndsurf3r> Nightfox: maybe via c1541 image.d64 -list > listing.txt and then via ImageMagick and a C64 Petscii
-// Font ... magick -background "#4040ff" -fill "#a5a5ff" -font "./C64_Pro_Mono-STYLE.ttf" -pointsize 16 -bordercolor
-// "#4040ff" -border 20 label:"$(cat listing.txt)" listing_output.png
-//
-// https://www.c64-wiki.com/wiki/PETSCII
-
 "use strict";
 
 // If the search action has been aborted, then return -1
@@ -69,8 +60,8 @@ if (gUsingRIP)
 
 
 // Version information
-var LISTER_VERSION = "2.37";
-var LISTER_DATE = "2026-11-25";
+var LISTER_VERSION = "2.38";
+var LISTER_DATE = "2026-12-02";
 
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -4785,14 +4776,14 @@ function displayFileExtDescOnMainScreen_RIP(pFileIdx)
 	// Get the file's extended description
 	var extdDesc = "";
 	if (typeof gFileList[pFileIdx].extdesc === "string")
-		extdDesc = gFileList[pFileIdx].extdesc;
+		extdDesc = stripBadCharsFromStr(gFileList[pFileIdx].extdesc, true);
 	else
 	{
 		// Try to load it from the filebase
 		var fileInfoObj = getFileInfoFromFilebase(pFileIdx);
 		if (fileInfoObj !== null && typeof fileInfoObj.extdesc === "string")
 		{
-			extdDesc = fileInfoObj.extdesc;
+			extdDesc = stripBadCharsFromStr(fileInfoObj.extdesc, true);
 			gFileList[pFileIdx].extdesc = extdDesc;
 		}
 	}
@@ -7320,6 +7311,7 @@ function getExtdFileDescArray(pFileList, pIdx)
 		if (pFileList[pIdx].hasOwnProperty("desc") && typeof(pFileList[pIdx].desc) === "string")
 			extdDesc = pFileList[pIdx].desc;
 	}
+	extdDesc = stripBadCharsFromStr(extdDesc, true);
 	extdDesc = removeOrReplaceSyncCursorMovementChars(extdDesc, true);
 	var descLines = lfexpand(extdDesc).split("\r\n");
 	// Splitting as above can result in an extra empty last line
@@ -7737,15 +7729,17 @@ function stripBadCharsFromStr(pStr, pRemoveTrailingWhitespace)
 {
 	// Remove control characters except for CR (0xD) and LF (0xA)
 	var str = pStr.replace(/[\x02-\x09\x0B\x0C\x0E-\x1F]/g, "");
+	// Normalize line endings.  Some FILE_ID.DIZ and archive text uses CR without LF
+	// (e.g. CR CR LF).  Bare CR moves the terminal cursor to column 0 without
+	// advancing the row, which corrupts the file list when extended descriptions
+	// are printed beside the menu.
+	str = str.replace(/\r\n/g, "\n").replace(/\r/g, "\n").replace(/\n/g, "\r\n");
 	if (pRemoveTrailingWhitespace)
 	{
 		// Remove any whitespace characters from the end of the string
 		// (which could include CR/LF characters) to avoid issues with
 		// cursor positioning when printing the string
 		str = truncsp(str);
-		// Remove any CR/LF characters from the end of the string to
-		// avoid issues with cursor positioning when printing the string
-		//str = str.replace(/[\x0D\x0A]+$/, "");
 	}
 	return str;
 }
