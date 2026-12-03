@@ -291,9 +291,9 @@ object TelnetCfgDlg: TTelnetCfgDlg
         OnClick = RLoginEnabledCheckBoxClick
       end
       object RLoginIPallowButton: TButton
-        Left = 9
+        Left = 8
         Top = 72
-        Width = 269
+        Width = 270
         Height = 24
         Hint = 
           'IP addresses of trusted hosts to allow unauthenticed RLogins fro' +

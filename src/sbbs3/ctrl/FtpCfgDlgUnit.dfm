@@ -134,7 +134,7 @@ object FtpCfgDlg: TFtpCfgDlg
       end
       object AllowQWKCheckBox: TCheckBox
         Left = 148
-        Top = 109
+        Top = 112
         Width = 119
         Height = 20
         Hint = 'Allow QWK packet transfers'
@@ -146,7 +146,7 @@ object FtpCfgDlg: TFtpCfgDlg
       end
       object LocalFileSysCheckBox: TCheckBox
         Left = 148
-        Top = 62
+        Top = 60
         Width = 119
         Height = 20
         Hint = 
@@ -264,9 +264,9 @@ object FtpCfgDlg: TFtpCfgDlg
       end
       object PasvIpLookupCheckBox: TCheckBox
         Left = 184
-        Top = 8
+        Top = 10
         Width = 73
-        Height = 17
+        Height = 20
         Hint = 'Get passive IP address from public hostname (dynamic IP)'
         Caption = 'Lookup'
         ParentShowHint = False

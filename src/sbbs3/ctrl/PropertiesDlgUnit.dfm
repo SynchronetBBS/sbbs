@@ -87,7 +87,7 @@ object PropertiesDlg: TPropertiesDlg
       end
       object PasswordLabel: TLabel
         Left = 8
-        Top = 193
+        Top = 196
         Width = 103
         Height = 23
         AutoSize = False
@@ -95,7 +95,7 @@ object PropertiesDlg: TPropertiesDlg
       end
       object Label10: TLabel
         Left = 8
-        Top = 129
+        Top = 132
         Width = 210
         Height = 22
         AutoSize = False
@@ -169,7 +169,7 @@ object PropertiesDlg: TPropertiesDlg
       end
       object TrayIconCheckBox: TCheckBox
         Left = 8
-        Top = 159
+        Top = 162
         Width = 263
         Height = 23
         Hint = 'Create tray icon when minimized'
@@ -181,7 +181,7 @@ object PropertiesDlg: TPropertiesDlg
       end
       object PasswordEdit: TEdit
         Left = 113
-        Top = 193
+        Top = 196
         Width = 158
         Height = 23
         Hint = 'Required password for restoring from system tray icon'
@@ -192,7 +192,7 @@ object PropertiesDlg: TPropertiesDlg
       end
       object SemFreqEdit: TEdit
         Left = 225
-        Top = 129
+        Top = 132
         Width = 23
         Height = 23
         Hint = 'Frequency of checks for signaled semaphore files'
@@ -203,8 +203,8 @@ object PropertiesDlg: TPropertiesDlg
       end
       object SemFreqUpDown: TUpDown
         Left = 248
-        Top = 129
-        Width = 17
+        Top = 132
+        Width = 19
         Height = 23
         Associate = SemFreqEdit
         Min = 1
@@ -420,7 +420,7 @@ object PropertiesDlg: TPropertiesDlg
         TabOrder = 6
         object LogLevelLabel: TLabel
           Left = 21
-          Top = 24
+          Top = 23
           Width = 106
           Height = 22
           Alignment = taRightJustify

@@ -244,7 +244,7 @@ object MailCfgDlg: TMailCfgDlg
       end
       object SubPortLabel: TLabel
         Left = 7
-        Top = 60
+        Top = 62
         Width = 85
         Height = 19
         AutoSize = False
@@ -302,7 +302,7 @@ object MailCfgDlg: TMailCfgDlg
       end
       object AuthViaIpCheckBox: TCheckBox
         Left = 7
-        Top = 142
+        Top = 140
         Width = 234
         Height = 19
         Hint = 
@@ -326,7 +326,7 @@ object MailCfgDlg: TMailCfgDlg
       end
       object SubPortEdit: TEdit
         Left = 92
-        Top = 60
+        Top = 62
         Width = 39
         Height = 21
         Hint = 'TCP port number for incoming SMTP submissions (default=587)'
@@ -336,7 +336,7 @@ object MailCfgDlg: TMailCfgDlg
       end
       object UseSubPortCheckBox: TCheckBox
         Left = 150
-        Top = 60
+        Top = 62
         Width = 117
         Height = 19
         Hint = 'Enable the SMTP submission port'
@@ -780,9 +780,9 @@ object MailCfgDlg: TMailCfgDlg
         OnClick = OutboundSoundButtonClick
       end
       object ConfigureSoundButton: TButton
-        Left = 4
+        Left = 7
         Top = 88
-        Width = 261
+        Width = 260
         Height = 25
         Caption = 'Configure Common Server Event Sounds'
         TabOrder = 6

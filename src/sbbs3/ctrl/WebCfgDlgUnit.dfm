@@ -64,9 +64,9 @@ object WebCfgDlg: TWebCfgDlg
       end
       object MaxConConLabel: TLabel
         Left = 8
-        Top = 159
-        Width = 89
-        Height = 22
+        Top = 162
+        Width = 90
+        Height = 21
         AutoSize = False
         Caption = 'Max Con-Conn'
       end
@@ -138,7 +138,7 @@ object WebCfgDlg: TWebCfgDlg
       end
       object MaxConConEdit: TEdit
         Left = 98
-        Top = 159
+        Top = 162
         Width = 45
         Height = 23
         Hint = 'Maximum Concurrent Connections from same IP (0=unlimited)'
@@ -473,7 +473,7 @@ object WebCfgDlg: TWebCfgDlg
       end
       object AccessLogCheckBox: TCheckBox
         Left = 8
-        Top = 95
+        Top = 93
         Width = 180
         Height = 22
         Hint = 'Create HTTP access log files'
