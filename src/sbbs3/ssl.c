@@ -36,28 +36,34 @@ void free_crypt_attrstr(char *attr)
 	free(attr);
 }
 
+/* cryptlib's internal MAX_ATTRIBUTE_SIZE: the most cryptGetAttributeString()
+ * will write, since it takes no destination size.  Don't size the buffer from
+ * a prior length query: another thread can change the attribute (e.g. the
+ * session's error message) in between (#1456).
+ */
+#define CRYPT_ATTRIBUTE_BUFSIZE 4096
+
 char* get_binary_crypt_attribute(CRYPT_HANDLE sess, C_IN CRYPT_ATTRIBUTE_TYPE attr, size_t *sz)
 {
 	int   len = 0;
-	char *estr = NULL;
-	int   status;
+	char *estr;
+	char *shrunk;
 
-	status = cryptGetAttributeString(sess, attr, NULL, &len);
-	if (cryptStatusOK(status)) {
-		estr = malloc(len + 1);
-		if (estr) {
-			if (cryptStatusOK(cryptGetAttributeString(sess, attr, estr, &len))) {
-				if (len >= 0) {
-					estr[len] = 0;
-					if (sz)
-						*sz = len;
-					return estr;
-				}
-			}
-			free(estr);
-		}
+	estr = malloc(CRYPT_ATTRIBUTE_BUFSIZE + 1);
+	if (estr == NULL)
+		return NULL;
+	if (cryptStatusError(cryptGetAttributeString(sess, attr, estr, &len))
+	    || len < 0 || len > CRYPT_ATTRIBUTE_BUFSIZE) {
+		free(estr);
+		return NULL;
 	}
-	return NULL;
+	estr[len] = 0;
+	shrunk = realloc(estr, len + 1);
+	if (shrunk != NULL)
+		estr = shrunk;
+	if (sz)
+		*sz = len;
+	return estr;
 }
 
 char* get_crypt_attribute(CRYPT_HANDLE sess, C_IN CRYPT_ATTRIBUTE_TYPE attr)
