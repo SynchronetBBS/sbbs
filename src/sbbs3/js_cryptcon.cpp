@@ -14,26 +14,14 @@ static const char* getprivate_failure = "line %d %s %s JS_GetPrivate failed";
 static void
 js_cryptcon_error(JSContext *cx, CRYPT_CONTEXT ctx, int error)
 {
-	char *errstr;
-	int   errlen;
+	char *errstr = get_crypt_error(ctx);
 
-	if (cryptGetAttributeString(ctx, CRYPT_ATTRIBUTE_ERRORMESSAGE, NULL, &errlen) != CRYPT_OK) {
+	if (errstr == NULL) {
 		JS_ReportError(cx, "CryptLib error %d", error);
 		return;
 	}
-	if ((errstr = (char *)malloc(errlen + 1)) == NULL) {
-		JS_ReportError(cx, "CryptLib error %d", error);
-		return;
-	}
-	if (cryptGetAttributeString(ctx, CRYPT_ATTRIBUTE_ERRORMESSAGE, errstr, &errlen) != CRYPT_OK) {
-		free(errstr);
-		JS_ReportError(cx, "CryptLib error %d", error);
-		return;
-	}
-	errstr[errlen] = 0;
-
 	JS_ReportError(cx, "Cryptlib error %d (%s)", error, errstr);
-	free(errstr);
+	free_crypt_attrstr(errstr);
 }
 
 static size_t js_asn1_len(unsigned char *data, size_t len, size_t *off)
@@ -772,30 +760,18 @@ js_cryptcon_attr_get(JSContext *cx, jsval *vp, CRYPT_CONTEXT ctx, CRYPT_ATTRIBUT
 static JSBool
 js_cryptcon_attrstr_get(JSContext *cx, jsval *vp, CRYPT_CONTEXT ctx, CRYPT_ATTRIBUTE_TYPE type)
 {
-	int       status;
 	char *    val;
-	int       len;
+	size_t    len;
 	JSString *js_str;
 
-	status = cryptGetAttributeString(ctx, type, NULL, &len);
-	if (cryptStatusError(status)) {
+	if (cryptStatusError(fetch_crypt_attribute(ctx, type, &val, &len))) {
 		*vp = JSVAL_VOID;
 		return JS_TRUE; // Do not return JS_FALSE here, or jsdocs build will break.
 	}
-	if ((val = (char *)malloc(len)) == NULL) {
-		JS_ReportError(cx, "malloc(%d) failure", len);
+	js_str = JS_NewStringCopyN(cx, val, len);
+	free_crypt_attrstr(val);
+	if (js_str == NULL)
 		return JS_FALSE;
-	}
-	status = cryptGetAttributeString(ctx, type, val, &len);
-	if (cryptStatusError(status)) {
-		js_cryptcon_error(cx, ctx, status);
-		return JS_FALSE;
-	}
-	if ((js_str = JS_NewStringCopyN(cx, val, len)) == NULL) {
-		free(val);
-		return JS_FALSE;
-	}
-	free(val);
 	*vp = STRING_TO_JSVAL(js_str);
 
 	return JS_TRUE;

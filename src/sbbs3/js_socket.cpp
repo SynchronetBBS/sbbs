@@ -3341,19 +3341,16 @@ static JSBool js_socket_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 				    || ((attrval & CRYPT_TLSOPTION_USED_PSK) == 0))
 					*vp = JSVAL_VOID;
 				else {
-					if ((cryptGetAttributeString(p->session, CRYPT_SESSINFO_USERNAME, NULL, &attrval) == CRYPT_OK) && (attrval > 0)) {
-						char *id = static_cast<char *>(malloc(attrval));
-						if (id) {
-							if (cryptGetAttributeString(p->session, CRYPT_SESSINFO_USERNAME, id, &attrval) == CRYPT_OK) {
-								if ((js_str = JS_NewStringCopyN(cx, id, attrval)) == NULL) {
-									free(id);
-									return JS_FALSE;
-								}
-								*vp = STRING_TO_JSVAL(js_str);
-							}
-							free(id);
+					size_t idlen;
+					char * id = get_binary_crypt_attribute(p->session, CRYPT_SESSINFO_USERNAME, &idlen);
+					if (id != NULL && idlen > 0) {
+						if ((js_str = JS_NewStringCopyN(cx, id, idlen)) == NULL) {
+							free_crypt_attrstr(id);
+							return JS_FALSE;
 						}
+						*vp = STRING_TO_JSVAL(js_str);
 					}
+					free_crypt_attrstr(id);
 				}
 			}
 			break;

@@ -14,26 +14,14 @@ static const char* getprivate_failure = "line %d %s %s JS_GetPrivate failed";
 static void
 js_cryptcert_error(JSContext *cx, CRYPT_CERTIFICATE cert, int error)
 {
-	char *errstr;
-	int   errlen;
+	char *errstr = get_crypt_error(cert);
 
-	if (cryptGetAttributeString(cert, CRYPT_ATTRIBUTE_ERRORMESSAGE, NULL, &errlen) != CRYPT_OK) {
+	if (errstr == NULL) {
 		JS_ReportError(cx, "CryptLib error %d", error);
 		return;
 	}
-	if ((errstr = (char *)malloc(errlen + 1)) == NULL) {
-		JS_ReportError(cx, "CryptLib error %d", error);
-		return;
-	}
-	if (cryptGetAttributeString(cert, CRYPT_ATTRIBUTE_ERRORMESSAGE, errstr, &errlen) != CRYPT_OK) {
-		free(errstr);
-		JS_ReportError(cx, "CryptLib error %d", error);
-		return;
-	}
-	errstr[errlen] = 0;
-
 	JS_ReportError(cx, "Cryptlib error %d (%s)", error, errstr);
-	free(errstr);
+	free_crypt_attrstr(errstr);
 }
 
 // Destructor
@@ -274,7 +262,7 @@ js_get_attribute_string(JSContext *cx, uintN argc, jsval *arglist)
 	int                               status;
 	int                               attr;
 	char *                            val;
-	int                               len;
+	size_t                            len;
 	JSString *                        js_str;
 	jsval *                           argv = JS_ARGV(cx, arglist);
 
@@ -293,29 +281,16 @@ js_get_attribute_string(JSContext *cx, uintN argc, jsval *arglist)
 	}
 
 	rc = JS_SUSPENDREQUEST(cx);
-	status = cryptGetAttributeString(p->cert, static_cast<CRYPT_ATTRIBUTE_TYPE>(attr), NULL, &len);
-	if (cryptStatusError(status)) {
-		JS_RESUMEREQUEST(cx, rc);
-		js_cryptcert_error(cx, p->cert, status);
-		return JS_FALSE;    // Do not return JS_FALSE here, or jsdocs build will break.
-	}
-	if ((val = (char *)malloc(len)) == NULL) {
-		JS_RESUMEREQUEST(cx, rc);
-		JS_ReportError(cx, "malloc(%d) failure", len);
-		return JS_FALSE;
-	}
-	status = cryptGetAttributeString(p->cert, static_cast<CRYPT_ATTRIBUTE_TYPE>(attr), val, &len);
-	if (cryptStatusError(status)) {
-		JS_RESUMEREQUEST(cx, rc);
-		js_cryptcert_error(cx, p->cert, status);
-		return JS_FALSE;
-	}
+	status = fetch_crypt_attribute(p->cert, static_cast<CRYPT_ATTRIBUTE_TYPE>(attr), &val, &len);
 	JS_RESUMEREQUEST(cx, rc);
-	if ((js_str = JS_NewStringCopyN(cx, val, len)) == NULL) {
-		free(val);
+	if (cryptStatusError(status)) {
+		js_cryptcert_error(cx, p->cert, status);
 		return JS_FALSE;
 	}
-	free(val);
+	js_str = JS_NewStringCopyN(cx, val, len);
+	free_crypt_attrstr(val);
+	if (js_str == NULL)
+		return JS_FALSE;
 
 	JS_SET_RVAL(cx, arglist, STRING_TO_JSVAL(js_str));
 	return JS_TRUE;
@@ -330,7 +305,8 @@ js_get_attribute_time(JSContext *cx, uintN argc, jsval *arglist)
 	int                               status;
 	int                               attr;
 	time_t                            val;
-	int                               len;
+	char *                            buf;
+	size_t                            len;
 	JSObject *                        dobj;
 	jsval *                           argv = JS_ARGV(cx, arglist);
 	jsdouble                          msec;
@@ -350,24 +326,19 @@ js_get_attribute_time(JSContext *cx, uintN argc, jsval *arglist)
 	}
 
 	rc = JS_SUSPENDREQUEST(cx);
-
-	status = cryptGetAttributeString(p->cert, static_cast<CRYPT_ATTRIBUTE_TYPE>(attr), NULL, &len);
+	status = fetch_crypt_attribute(p->cert, static_cast<CRYPT_ATTRIBUTE_TYPE>(attr), &buf, &len);
+	JS_RESUMEREQUEST(cx, rc);
 	if (cryptStatusError(status)) {
-		JS_RESUMEREQUEST(cx, rc);
 		js_cryptcert_error(cx, p->cert, status);
 		return JS_FALSE;
 	}
 	if (len != sizeof(val)) {
-		JS_RESUMEREQUEST(cx, rc);
-		JS_ReportError(cx, "Time size %d not sizeof(time_t) (%d)\n", len, sizeof(val));
+		free_crypt_attrstr(buf);
+		JS_ReportError(cx, "Time size %d not sizeof(time_t) (%d)\n", (int)len, (int)sizeof(val));
 		return JS_FALSE;
 	}
-	status = cryptGetAttributeString(p->cert, static_cast<CRYPT_ATTRIBUTE_TYPE>(attr), &val, &len);
-	if (cryptStatusError(status)) {
-		JS_RESUMEREQUEST(cx, rc);
-		js_cryptcert_error(cx, p->cert, status);
-		return JS_FALSE;
-	}
+	memcpy(&val, buf, sizeof(val));
+	free_crypt_attrstr(buf);
 	msec = (jsdouble)val;
 	msec *= 1000;
 	dobj = JS_NewDateObjectMsec(cx, msec);
@@ -585,30 +556,18 @@ js_cryptcert_attr_get(JSContext *cx, jsval *vp, CRYPT_CERTIFICATE cert, CRYPT_AT
 static JSBool
 js_cryptcert_attrstr_get(JSContext *cx, jsval *vp, CRYPT_CERTIFICATE cert, CRYPT_ATTRIBUTE_TYPE type)
 {
-	int       status;
 	char *    val;
-	int       len;
+	size_t    len;
 	JSString *js_str;
 
-	status = cryptGetAttributeString(cert, type, NULL, &len);
-	if (cryptStatusError(status)) {
+	if (cryptStatusError(fetch_crypt_attribute(cert, type, &val, &len))) {
 		*vp = JSVAL_VOID;
 		return JS_TRUE; // Do not return JS_FALSE here, or jsdocs build will break.
 	}
-	if ((val = (char *)malloc(len)) == NULL) {
-		JS_ReportError(cx, "malloc(%d) failure", len);
+	js_str = JS_NewStringCopyN(cx, val, len);
+	free_crypt_attrstr(val);
+	if (js_str == NULL)
 		return JS_FALSE;
-	}
-	status = cryptGetAttributeString(cert, type, val, &len);
-	if (cryptStatusError(status)) {
-		js_cryptcert_error(cx, cert, status);
-		return JS_FALSE;
-	}
-	if ((js_str = JS_NewStringCopyN(cx, val, len)) == NULL) {
-		free(val);
-		return JS_FALSE;
-	}
-	free(val);
 	*vp = STRING_TO_JSVAL(js_str);
 
 	return JS_TRUE;
@@ -617,26 +576,23 @@ js_cryptcert_attrstr_get(JSContext *cx, jsval *vp, CRYPT_CERTIFICATE cert, CRYPT
 static JSBool
 js_cryptcert_attrtime_get(JSContext *cx, jsval *vp, CRYPT_CERTIFICATE cert, CRYPT_ATTRIBUTE_TYPE type)
 {
-	int       status;
-	int       len;
+	char *    buf;
+	size_t    len;
 	time_t    t;
 	jsdouble  msec;
 	JSObject *dobj;
 
-	status = cryptGetAttributeString(cert, type, NULL, &len);
-	if (cryptStatusError(status)) {
+	if (cryptStatusError(fetch_crypt_attribute(cert, type, &buf, &len))) {
 		*vp = JSVAL_VOID;
 		return JS_TRUE; // Do not return JS_FALSE here, or jsdocs build will break.
 	}
 	if (len != sizeof(t)) {
-		JS_ReportError(cx, "Time size %d not sizeof(time_t) (%d)\n", len, sizeof(t));
+		free_crypt_attrstr(buf);
+		JS_ReportError(cx, "Time size %d not sizeof(time_t) (%d)\n", (int)len, (int)sizeof(t));
 		return JS_FALSE;
 	}
-	status = cryptGetAttributeString(cert, type, &t, &len);
-	if (cryptStatusError(status)) {
-		js_cryptcert_error(cx, cert, status);
-		return JS_FALSE;
-	}
+	memcpy(&t, buf, sizeof(t));
+	free_crypt_attrstr(buf);
 	msec = (jsdouble)t;
 	msec *= 1000;
 	dobj = JS_NewDateObjectMsec(cx, msec);
