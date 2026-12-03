@@ -1175,6 +1175,7 @@ static bool pop3_client_thread(pop3_t* pop3)
 	char*             p;
 	char              str[128];
 	char              buf[512];
+	char              esc[128];
 	char              host_name[128];
 	char              host_ip[INET6_ADDRSTRLEN];
 	char              server_ip[INET6_ADDRSTRLEN];
@@ -1908,7 +1909,7 @@ static bool pop3_client_thread(pop3_t* pop3)
 				continue;
 			}
 			lprintf(LOG_NOTICE, "%04d %-5s <%s> !UNSUPPORTED COMMAND: '%s'"
-			        , socket, client.protocol, user.alias, buf);
+			        , socket, client.protocol, user.alias, c_escape_str(buf, esc, sizeof(esc) - 1, /* ctrl_only: */ true));
 			sockprintf(socket, client.protocol, session, "-ERR UNSUPPORTED COMMAND: %s", buf);
 		}
 		if (user.number) {
@@ -3175,6 +3176,7 @@ static bool smtp_client_thread(smtp_t* smtp)
 	str_list_t        sec_list;
 	char*             section;
 	char              buf[1024], *p, *tp, *cp;
+	char              esc[128];
 	char              hdrfield[512];
 	char              alias_buf[128];
 	char              name_alias_buf[128];
@@ -4802,8 +4804,13 @@ static bool smtp_client_thread(smtp_t* smtp)
 		}
 		if (state < SMTP_STATE_HELO) {
 			/* RFC 821 4.1.1 "The first command in a session must be the HELO command." */
-			lprintf(LOG_NOTICE, "%04d %-5s %s !MISSING 'HELO' command (Received: '%s')", socket, client.protocol, client_id, buf);
+			lprintf(LOG_NOTICE, "%04d %-5s %s !MISSING 'HELO' command (Received: '%s')", socket, client.protocol, client_id
+			        , c_escape_str(buf, esc, sizeof(esc) - 1, /* ctrl_only: */ true));
 			sockprintf(socket, client.protocol, session, badseq_rsp);
+			if (++badcmds > SMTP_MAX_BAD_CMDS) {
+				lprintf(LOG_NOTICE, "%04d %-5s %s !TOO MANY INVALID COMMANDS (%lu)", socket, client.protocol, client_id, badcmds);
+				break;
+			}
 			continue;
 		}
 		if (!stricmp(buf, "TURN")) {
@@ -5493,7 +5500,8 @@ static bool smtp_client_thread(smtp_t* smtp)
 			continue;
 		}
 		sockprintf(socket, client.protocol, session, "500 Syntax error");
-		lprintf(LOG_NOTICE, "%04d %-5s %s !UNSUPPORTED COMMAND: '%s'", socket, client.protocol, client_id, buf);
+		lprintf(LOG_NOTICE, "%04d %-5s %s !UNSUPPORTED COMMAND: '%s'", socket, client.protocol, client_id
+		        , c_escape_str(buf, esc, sizeof(esc) - 1, /* ctrl_only: */ true));
 		if (++badcmds > SMTP_MAX_BAD_CMDS) {
 			lprintf(LOG_NOTICE, "%04d %-5s %s !TOO MANY INVALID COMMANDS (%lu)", socket, client.protocol, client_id, badcmds);
 			break;
