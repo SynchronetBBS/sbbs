@@ -30,6 +30,13 @@
 # read dirty forever. So is tracked churn OUTSIDE those trees -- LORD2 rewrites its
 # own xtrn/lord2/*.dat as people play it, leaving them permanently modified on a
 # live BBS, and those bytes are in no binary. Likewise exec/*.js, text/, ctrl/.
+#
+# A dirty stamp is rewritten only when the dirty state itself changes: the first
+# line records a hash of HEAD plus the tracked diff, and while that still matches,
+# the header (and its build time) is kept. Otherwise every build in a dirty tree
+# would rewrite it with a new time and recompile everything that includes it.
+# The time a dirty build reports is therefore when its current changes were
+# first built, not the last no-op build.
 
 set(GIT_HASH "unknown")
 set(GIT_DATE "")
@@ -49,6 +56,20 @@ if(GIT_FOUND)
             RESULT_VARIABLE _sr ERROR_QUIET)
         if(_sr EQUAL 0 AND NOT _st STREQUAL "")
             set(_dirty "~")
+            execute_process(
+                COMMAND "${GIT_EXECUTABLE}" -C "${SRCDIR}" rev-parse HEAD
+                OUTPUT_VARIABLE _head ERROR_QUIET)
+            execute_process(
+                COMMAND "${GIT_EXECUTABLE}" -C "${SRCDIR}" diff HEAD --no-ext-diff --no-color --binary -- :/src :/3rdp
+                OUTPUT_VARIABLE _diff ERROR_QUIET)
+            string(SHA1 _tree "${_head}${_diff}")
+            set(_stamp "/* dirty tree ${_tree} */")
+            if(EXISTS "${OUT}")
+                file(STRINGS "${OUT}" _first LIMIT_COUNT 1)
+                if(_first STREQUAL _stamp)
+                    return()    # same dirty state: keep the header and its time
+                endif()
+            endif()
         endif()
         set(GIT_HASH "${_dirty}${_h}")
         if(_dirty STREQUAL "")
@@ -70,7 +91,11 @@ if(GIT_TIME STREQUAL "" OR GIT_TIME STREQUAL "0")
     string(TIMESTAMP GIT_TIME "%s")
 endif()
 
-set(_content "#define GIT_HASH \"${GIT_HASH}\"\n#define GIT_DATE \"${GIT_DATE}\"\n#define GIT_TIME ${GIT_TIME}\n")
+set(_content "")
+if(DEFINED _stamp)
+    set(_content "${_stamp}\n")
+endif()
+string(APPEND _content "#define GIT_HASH \"${GIT_HASH}\"\n#define GIT_DATE \"${GIT_DATE}\"\n#define GIT_TIME ${GIT_TIME}\n")
 set(_old "")
 if(EXISTS "${OUT}")
     file(READ "${OUT}" _old)
