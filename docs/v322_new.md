@@ -391,12 +391,13 @@
   (new `AbortedAnswer` text string) (issue #1386)
 - Fix (Windows): a WWIV-color external program whose output read was only
   a color code could send the user stray bytes from memory
-- DOS programs on Linux now run under dosemu2 (dosemu 1.x is no longer
-  supported): the stock `ctrl/dosemu.ini`, `ctrl/external.bat` and
-  `ctrl/dosemu.conf` map the node, xtrn, ctrl, data and exec directories
-  to drives D: through H: on the dosemu2 command line, and load dosemu2's
-  own FOSSIL driver; the default `DOSemuPath` is now
-  `/usr/libexec/dosemu2/dosemu2.bin` (issue #433)
+- The stock DOSEMU launch files now target dosemu2: `ctrl/dosemu.ini`,
+  `ctrl/external.bat` and `ctrl/dosemu.conf` map the node, xtrn, ctrl, data
+  and exec directories to drives D: through H: on the dosemu2 command line,
+  and load dosemu2's own FOSSIL driver; the default `DOSemuPath` is now
+  `/usr/libexec/dosemu2/dosemu2.bin` (issue #433). dosemu 1.x still works
+  with 1.x launch files: existing copies keep working, and the stock 1.x
+  versions are in `install/dosemu1/`
 - `dosemu.ini` and `external.bat` moved from `exec/` to `ctrl/`, so a sysop's
   edits survive an update; `update.js` moves existing copies, and `exec/` is
   still checked if they are not in `ctrl/` (issue #1454)
