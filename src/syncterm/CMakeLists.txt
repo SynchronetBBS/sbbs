@@ -329,7 +329,7 @@ require_libs(syncterm ciolib comio encode hash sftp xpdev)
 # Match Common.gmake: bitmap consumers need the same feature guards as ciolib.
 get_target_property(_ciolib_sources ciolib SOURCES)
 if("bitmap_con.c" IN_LIST _ciolib_sources)
-	target_compile_definitions(ciolib PUBLIC HAS_VSTAT HAS_BITMAP)
+	target_compile_definitions(ciolib PUBLIC HAS_VSTAT)
 endif()
 # Add xptls after xpdev.  The xptls archive contains only xptls objects;
 # xpdev remains a separate final-link dependency.
