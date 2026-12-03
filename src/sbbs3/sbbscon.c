@@ -380,10 +380,6 @@ static bool do_seteuid(bool to_new)
 bool do_setuid(bool force)
 {
 	bool result = TRUE;
-#if defined(DONT_BLAME_SYNCHRONET)
-	if (!force)
-		return do_seteuid(TRUE);
-#endif
 
 #if defined(_THREAD_SUID_BROKEN)
 	if (thread_suid_broken && (!force))
@@ -1874,8 +1870,6 @@ int main(int argc, char** argv)
 	if (!capabilities_set) { /* capabilities were NOT set, fallback to original handling of thread options */
 		if (new_uid_name[0] != 0) {        /*  check the user arg, if we have uid 0 */
 			/* Can't recycle servers (re-bind ports) as non-root user */
-			/* If DONT_BLAME_SYNCHRONET is set, keeps root credentials laying around */
-#if !defined(DONT_BLAME_SYNCHRONET)
 			if (!thread_suid_broken) {
 				if (((bbs_startup.options & BBS_OPT_NO_TELNET) == 0
 				     && bbs_startup.telnet_port < IPPORT_RESERVED)
@@ -1907,7 +1901,6 @@ int main(int argc, char** argv)
 				lputs(LOG_WARNING, "Disabling Services recycle support");
 				services_startup.options |= BBS_OPT_NO_RECYCLE;
 			}
-#endif /* !defined(DONT_BLAME_SYNCHRONET) */
 		}
 	} /* end if(!capabilities_set) */
 #endif /* defined(__unix__) */

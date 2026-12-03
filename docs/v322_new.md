@@ -160,6 +160,11 @@
 - Fix: a TLS connection that failed on reading and sending at the same
   moment could corrupt the heap while the error was logged, crashing the
   server (issue #1456)
+- Removed the `DONT_BLAME_SYNCHRONET` *nix build option, which kept root
+  credentials in the servers so they could re-bind ports below 1024 when
+  recycled. To recycle those as a non-root user, give the `sbbs` binary
+  the port-binding capability instead (on Linux: build with `libcap-dev`
+  installed, then run `make setcap`)
 
 ## Terminal Server
 
