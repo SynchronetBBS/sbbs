@@ -1,5 +1,5 @@
-To build SyncTERM, you *will need* the following bits from the Synchronet CVS
-tree:
+To build SyncTERM, you *will need* the following bits from the Synchronet
+source tree:
 
 src/build/*
 src/conio/*
