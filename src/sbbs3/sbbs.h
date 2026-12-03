@@ -19,8 +19,8 @@
  * Note: If this box doesn't appear square, then you need to fix your tabs.	*
  ****************************************************************************/
 
-#ifndef _SBBS_H
-#define _SBBS_H
+#ifndef SBBS_H_
+#define SBBS_H_
 
 /****************************/
 /* Standard library headers */
@@ -47,7 +47,7 @@
 
 #if defined(__cplusplus)
 	extern "C"
-#elif !defined(__GCC__) || (__GCC__ > 4)
+#else
 	extern
 #endif
 	HINSTANCE hK32;
@@ -94,7 +94,7 @@
 #endif
 #include <jsversion.h>
 #include <jsapi.h>
-#if __GNUC_ > 5
+#if __GNUC__ > 5
 	#pragma GCC diagnostic pop
 #endif
 #if !defined(SBBS_JS_EXECUTE_SCRIPT_IN_SCOPE)
