@@ -94,8 +94,11 @@ function listfiles_defaults()
 		// description follows)
 		// The full filename, first in the pane when the list shows it cut short
 		preview_name_fmt: "\x01n\x01cName \x01h@FILE_NAME@\x01n\r\n",
-		preview_info_fmt: "\x01n\x01cSize \x01h@FILE_BYTES-T@\x01n\x01c bytes, uploaded \x01h@FILE_DATE_ULED@\x01n\x01c by \x01h@FILE_UPLOADER@\r\n"
+		// The file's details, with the uploader clause in place of %s (left
+		// out for a file with no uploader)
+		preview_info_fmt: "\x01n\x01cSize \x01h@FILE_BYTES-T@\x01n\x01c bytes, uploaded \x01h@FILE_DATE_ULED@%s\r\n"
 			+ "\x01n\x01cDownloaded \x01h@FILE_TIMES_DLED-T@\x01n\x01c times, last on \x01h@FILE_DATE_DLED@\x01n\x01c, cost \x01h@FILE_COST@\x01n\r\n",
+		preview_uploader_fmt: "\x01n\x01c by \x01h@FILE_UPLOADER@",
 		// The pane's separator line: its fill, label, line range (first
 		// line, last line, number of lines) and colors (without and with the
 		// focus)
@@ -107,6 +110,14 @@ function listfiles_defaults()
 		preview_attr: "C",
 		preview_focus_attr: "WH"
 	};
+}
+
+// The preview pane's file information template for file 'f': its uploader
+// clause in place of the %s, or nothing when the file has no uploader (an
+// anonymous upload still has one: the "unknown user" name)
+function listfiles_preview_info_fmt(opts, f)
+{
+	return format(opts.preview_info_fmt, (f.anon || f.from) ? opts.preview_uploader_fmt : "");
 }
 
 // Key tips (a mnemonics string, ~ before each key letter) in the colors

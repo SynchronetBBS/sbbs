@@ -1075,7 +1075,7 @@ LightbarLayout.prototype.pane_lines = function (i)
 {
 	var listing = this.listing;
 	var f = listing.files[i];
-	var fmt = this.opts.preview_info_fmt;
+	var fmt = listfiles_preview_info_fmt(this.opts, f);
 	if (listfiles_pane_shows_name(f.name, f.desc, listing.name_width()))
 		fmt = this.opts.preview_name_fmt + fmt;
 	var lines = bbs.expand_atcodes(fmt, f, listing.code)

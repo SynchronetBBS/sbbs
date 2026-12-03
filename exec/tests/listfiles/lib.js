@@ -202,6 +202,19 @@ check("queued_marker default (down arrow)", d.queued_marker, "\x19");
 check("preview_extdesc_attr default (bright white)", d.preview_extdesc_attr, "WH");
 check("every preview info line sets its own color"
 	, d.preview_info_fmt.split("\r\n").filter(function (l) { return l !== "" && l.indexOf("\x01n") !== 0; }), []);
+check("preview info: uploader clause"
+	, listfiles_preview_info_fmt({preview_info_fmt: "up%s.", preview_uploader_fmt: " by @FILE_UPLOADER@"}, {from: "Foo"})
+	, "up by @FILE_UPLOADER@.");
+check("preview info: no uploader"
+	, listfiles_preview_info_fmt({preview_info_fmt: "up%s.", preview_uploader_fmt: " by x"}, {from: ""}), "up.");
+check("preview info: anonymous upload keeps the clause"
+	, listfiles_preview_info_fmt({preview_info_fmt: "up%s.", preview_uploader_fmt: " by x"}, {anon: true}), "up by x.");
+check("preview info: a template without %s is unchanged"
+	, listfiles_preview_info_fmt({preview_info_fmt: "up by @FILE_UPLOADER@.", preview_uploader_fmt: " by x"}, {}), "up by @FILE_UPLOADER@.");
+check("preview info default: no uploader clause"
+	, listfiles_preview_info_fmt(d, {}).indexOf("@FILE_UPLOADER@"), -1);
+check("preview info default: uploader"
+	, listfiles_preview_info_fmt(d, {from: "Foo"}).indexOf(" by \x01h@FILE_UPLOADER@\r\n") > 0, true);
 check("highlight_line default", d.highlight_line, true);
 check("no lightbar option (renamed highlight_line)", d.lightbar, undefined);
 check("selected_item_attr default (the mnemonic color)", d.selected_item_attr, "V");
