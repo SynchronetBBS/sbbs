@@ -240,6 +240,10 @@
   List Files loadable module for directories with no new or matching
   files, making them faster (issue #1359); likewise the View File Info
   module, when looking for a file to download or view across directories
+- Fix: editing a file's description from the file information prompts
+  wrote back the file's whole record as it was when listed, undoing
+  changes another node made in the meantime (e.g. a download count) and
+  possibly corrupting the file's extended description
 - New-message scans no longer run the Scan Msgs loadable module for
   sub-boards with no new messages (issue #1438)
 - Fix: a long `@TYPE:` or `@INCLUDE:` @-code argument could overflow a
