@@ -16,6 +16,13 @@ records failed logins. Prefer a test install or a scratch server on its
 own ports and its own copy of `ctrl/`; on a production BBS, at least use a
 dedicated test account.
 
+**A copy of a live install keeps its symlinks.** On an install whose files
+are symlinked into a git checkout (e.g. `text/menu/` as a whole, `ctrl/text.dat`),
+`cp -a` copies the links, so a file written into the "copy" lands in the
+live tree. Run `find <copy> -type l` and replace any link you will write
+through with a real copy (`cp -rL`). `ls -l` on a file *inside* a linked
+directory shows a regular file; check the directory with `ls -ld`.
+
 ## Fastest route into a door: RLogin with `xtrn=<code>`
 
 With the stock `ctrl/modopts.ini` (`[logon] rlogin_auto_xtrn = true`) an
@@ -95,10 +102,21 @@ the password in `$BBS_PASSWORD`, and masks the password in its output.
 ## Telnet details
 
 A Telnet client must answer option negotiation; the script refuses every
-option (`DO` → `WONT`, `WILL` → `DONT`), which Synchronet accepts. It then
-detects a dumb 80x24 US-ASCII terminal, so the caller sees the ASCII
-variants of display files and no ANSI color. That is expected, not a fault.
-RLogin's terminal type (e.g. `ansi-bbs`) is passed through instead.
+option (`DO` → `WONT`, `WILL` → `DONT`), which Synchronet accepts.
+
+## Getting an ANSI terminal
+
+At connect, over Telnet **and RLogin alike**, the Terminal Server probes the
+terminal with cursor-position queries (`ESC[6n`). A client that doesn't
+answer is a dumb 80x24 US-ASCII terminal, whatever RLogin terminal type
+(e.g. `ansi-bbs`) it sent: it gets ASCII display files, no color, and
+anything gated on cursor control (`console.term_supports(USER_ANSI)`, e.g.
+`listfiles.js`'s interactive and lightbar styles) falls back to its plain
+mode. Pass **`--ansi 24x80`** to answer the probes as an ANSI terminal of
+that size. Prompts then carry color codes and CP437 characters (the stock
+shell's `* Main *` becomes `■ Main ■`), so match loosely: `' Main .{0,60}: *$'`.
+To see the screen a caller saw, feed the raw transcript to a terminal
+emulator (e.g. Python's `pyte`) rather than reading stripped text.
 
 ## Checking the result
 
@@ -117,7 +135,7 @@ RLogin's terminal type (e.g. `ansi-bbs`) is passed through instead.
 
 ```
 bbs_session.py [--host H] [--port P] [--user N | --name NAME] [--ctrl DIR]
-               [--xtrn CODE] [--telnet] [--fast] [--answer-no]
+               [--xtrn CODE] [--telnet] [--fast] [--answer-no] [--ansi RxC]
                [--step REGEX=KEYS ...] [--until REGEX] [--seconds S] out.ans
 ```
 
@@ -126,6 +144,8 @@ bbs_session.py [--host H] [--port P] [--user N | --name NAME] [--ctrl DIR]
   runs each `--step`: wait for `REGEX` in the new output, send `KEYS`
   (`\r`, `\x1b` etc. allowed). `--answer-no` answers yes/no prompts with N
   until the steps are done.
+- `--ansi ROWSxCOLS` answers the terminal probes (see "Getting an ANSI
+  terminal").
 - Stops when `--until` matches, or `--seconds` after the last step.
 - Run it on the BBS host (it calls jsexec for the credentials; `--ctrl`
   defaults to `$SBBSCTRL`).

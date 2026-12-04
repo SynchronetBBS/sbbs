@@ -40,10 +40,20 @@ ap.add_argument("--step", action="append", default=[],
                 help="REGEX=KEYS: when REGEX matches new output, send KEYS (\\r, \\x1b allowed)")
 ap.add_argument("--answer-no", action="store_true",
                 help="answer any '? [Yes]'/'? [No]' prompt with N until the steps are done")
+ap.add_argument("--ansi", metavar="ROWSxCOLS",
+                help="answer the terminal-detection cursor-position queries (ESC[6n) as "
+                     "an ANSI terminal of this size, e.g. 24x80; without it the session "
+                     "is detected as a dumb terminal")
 ap.add_argument("--until", help="stop once this regex appears in the output")
 ap.add_argument("--seconds", type=float, default=60,
                 help="stop this long after the last step (default 60)")
 a = ap.parse_args()
+cpr = None
+if a.ansi:
+    m = re.fullmatch(r"(\d+)x(\d+)", a.ansi)
+    if not m:
+        sys.exit("--ansi must be ROWSxCOLS, e.g. 24x80: " + a.ansi)
+    cpr = b"\x1b[%s;%sR" % (m.group(1).encode(), m.group(2).encode())
 
 def js(expr):
     exe = a.jsexec or (os.path.join(a.ctrl, "..", "exec", "jsexec") if a.ctrl else "jsexec")
@@ -117,6 +127,9 @@ while time.time() - last_step < a.seconds:
         data = b""
     if a.telnet:
         data = strip_telnet(data)
+    if cpr:
+        for _ in range(data.count(b"\x1b[6n")):
+            s.sendall(cpr)
     log += data
     buf += data
     text = ANSI.sub(b"", buf)
