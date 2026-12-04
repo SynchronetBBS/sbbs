@@ -230,6 +230,8 @@ check("heading titles", [d.heading_name, d.heading_size, d.heading_desc], ["Name
 check("default style", d.style, "classic");
 check("lightbar keys fit", strip_ctrl(d.lightbar_keys.replace(/~/g, "")).length <= 79, true);
 check("operator keys fit", strip_ctrl(d.lightbar_keys_operator.replace(/~/g, "")).length <= 79, true);
+check("lightbar keys: [Next] is Enter's default", d.lightbar_keys.indexOf("[Next]") >= 0, true);
+check("operator keys: [Next] is Enter's default", d.lightbar_keys_operator.indexOf("[Next]") >= 0, true);
 check("operator keys add Remove", d.lightbar_keys_operator.indexOf("~Remove") >= 0, true);
 check("lightbar keys end with help", d.lightbar_keys.substr(-2), "~?");
 check("key tips prefix: a low-intensity cyan block", d.lightbar_keys_prefix, "\x01n\x01c\xfe ");
@@ -325,7 +327,7 @@ check("attr codes: background", listfiles_apply_attr_codes("\x014", 7), 0x17);
 // The lightbar key tips, after the "\xfe " prefix, must fit in 79 columns
 var kd = listfiles_defaults();
 check("operator keys", kd.lightbar_keys_operator
-	, "~Download, ~Batch, ~View, ~Ext, ~Info, ~Fix, ~Remove, ~Move, Space=Tag, ~Quit or ~?");
+	, "~Dload, ~Batch, ~View, ~Ext, ~Info, ~Fix, ~Remove, ~Move, Space=Tag, ~Quit, [Next], ~?");
 check("operator keys fit 79", ("\xfe " + kd.lightbar_keys_operator.replace(/~/g, "")).length <= 79, true);
 check("user keys fit 79", ("\xfe " + kd.lightbar_keys.replace(/~/g, "")).length <= 79, true);
 

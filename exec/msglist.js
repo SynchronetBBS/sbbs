@@ -1045,7 +1045,7 @@ function list_msgs(msgbase, list, current, preview, grp_name, sub_name)
 		bbs.node_action = node_action;
 		bbs.nodesync(/* clearline: */false);
 //		console.mouse_mode = 1<<1;
-		var key = console.getkey();
+		var key = console.getkey(K_LIGHTBAR);
 		switch(key.toUpperCase()) {
 			case CTRL_A:
 				var flagged = true;
@@ -1431,9 +1431,11 @@ function list_msgs(msgbase, list, current, preview, grp_name, sub_name)
 				list.reverse();
 				reversed = !reversed;
 				break;
+			case '[':
 			case KEY_LEFT:
 				list_format--;
 				break;
+			case ']':
 			case KEY_RIGHT:
 				list_format++;
 				break;

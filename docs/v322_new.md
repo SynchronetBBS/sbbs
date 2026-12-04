@@ -1033,6 +1033,8 @@
 - Fix: `msglist.js` dropped the space after a MIME-encoded word in a
   message subject or name (e.g. `Re: café is open` shown as
   `Re: caféis open`)
+- `msglist.js`: `[` and `]` cycle the list's column formats; the Left and
+  Right arrow keys now select the prompt's command words
 - `msglist.js`: `preview_percent` (`[msglist]` of `modopts.ini`) sets the
   preview pane's share of the screen; the area name on the top row is now
   indented one column, as in `listfiles.js`
@@ -1248,7 +1250,8 @@
   #1353). With batch flagging on an ANSI or PETSCII terminal, the listing
   is interactive: a lightbar that scrolls, PgUp/PgDn, and Space or a
   double-click to tag files; `style = lightbar` lays it out like
-  msglist.js, with a preview pane of the current file's information.
+  msglist.js, with a preview pane of the current file's information and
+  key tips (Left/Right/Enter select one, `[Next]` first).
   What a file search found is highlighted in the descriptions
 - New: `extfileinfo.js`: an Ext File Info loadable module (SCFG->System->
   Loadable Modules->Ext File Info) that shows a file's extended

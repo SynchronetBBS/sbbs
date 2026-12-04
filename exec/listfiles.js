@@ -1475,7 +1475,7 @@ Listing.prototype.list_pages = function (layout)
 			return total;
 		}
 		layout.draw_below();
-		var ch = console.getkey(K_UPPER | K_NOCRLF);
+		var ch = console.getkey(K_UPPER | K_NOCRLF | K_LIGHTBAR);
 		if (aborted()) {
 			leave();
 			return -1;
