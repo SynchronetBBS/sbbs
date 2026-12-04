@@ -54,7 +54,7 @@
     "\1h%s\1n\r\n"
 "\1n\1m\r\nMail forwarded to \1h%s\1n\r\n"                                  041 Forwarded
 "\1b\1hAuto message by: \1c%s\1b on %s\1n\r\n\r\n"                          042 AutoMsgBy
-"\r\nAuto Message\1\\ ~Read, ~Write, or ~@Quit@: "                          043 AutoMsg
+"\r\nAuto Message\1\\ ~Read, ~Write, or [~@Quit@]: "                        043 AutoMsg
 "\1n\r\nYou can't write to the auto-message.\r\n"                           044 R_AutoMsg
 "\1n\r\nYou have no %s.\r\n"                                                045 NoMailWaiting
 "\1_\r\n\1q\1UMail Waiting (%s first):\r\n\r\n"                             046 MailWaitingLstHdr
@@ -654,7 +654,7 @@
 "\r\n%s is not available.\r\n"                                              522 SysopIsNotAvailable
 "Chat with %s instead"                                                      523 ChatWithGuruInsteadQ
 "\r\n\1b\1hPrivate: \1U~T\1uelegram, "\                                     524 PrivateMsgPrompt
-    "\1U~M\1uessage, \1U~C\1uhat, or \1U~Q\1uuit: \1c\1h"
+    "\1U~M\1uessage, \1U~C\1uhat, or [\1U~Q\1uuit]: \1c\1h"
 "\r\n\1h\1yNode, User name, \1w#\1yNumber, "\                               525 NodeToPrivateChat
     "\1w'\1yHandle,\1\\ or \1w^U\1yser list: \1w\1h"
 "\r\n\1_\1w\1hNode %d is in private chat with another "\                    526 NodeNAlreadyInPChat

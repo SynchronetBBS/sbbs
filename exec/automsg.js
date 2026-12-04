@@ -41,11 +41,11 @@ function automsg()
 		console.cmd_keys = "RWD";
 		if(user.is_sysop)
 			console.mnemonics(options.sysop_prompt
-				|| "\r\nAuto Message - ~Read, ~Write, ~Delete or \x01\\~@Quit@: ");
+				|| "\r\nAuto Message - ~Read, ~Write, ~Delete or \x01\\[~@Quit@]: ");
 		else
 			console.mnemonics(options.prompt || bbs.text(bbs.text.AutoMsg));
 		var quit = console.quit_key;
-		var ch = console.getkeys("RWD" + quit, 0);
+		var ch = console.getkeys("RWD\r" + quit, 0);
 		console.cmd_keys = "";
 		switch(ch) {
 			case 'R':
@@ -101,6 +101,9 @@ function automsg()
 				if(user.is_sysop && !console.noyes(format(bbs.text(bbs.text.DeleteTextFileQ), automsg)))
 					file_remove(automsg);
 				break;
+			case '\r':
+				console.crlf();
+				return;
 			case quit:
 				return;
 		}
