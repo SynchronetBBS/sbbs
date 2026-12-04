@@ -978,6 +978,7 @@
   - `SeekPrompt` restyled to `<filename> (?=Help)` form (the key
     list moved into `SeekHelp`)
   - `SearchStringPrompt` now hints at the `?=help` binding
+  - `FileInfoPrompt` and `FileInfoEditPrompt` highlight the N of `[Next]`
   - No space before `@ELLIPSIS@` in the 16 strings that use it (e.g.
     `LoggingOn`, `Saving`), which looked wrong as a UTF-8 `…`
     (issue #1288)
