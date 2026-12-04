@@ -456,7 +456,8 @@ enum  {
 				GCES_level = startup->tls_error_level;                                  \
 				if (GCES_level > LOG_INFO)                                                  \
 				GCES_level = LOG_INFO;                                                  \
-				lprintf(GCES_level, "%04d TLS %s", sess->socket, GCES_estr);                \
+				lprintf(GCES_level, "%04d %-5s [%s] TLS %s"                                \
+				        , sess->socket, sess->client.protocol, sess->host_ip, GCES_estr);      \
 				free_crypt_attrstr(GCES_estr);                                              \
 			}                                                                               \
 } while (0)

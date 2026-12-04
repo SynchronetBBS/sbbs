@@ -358,11 +358,24 @@ static int ftp_close_socket(SOCKET* sock, CRYPT_SESSION *sess, int line)
 	return result;
 }
 
+static void tls_lprintf(int level, SOCKET sock, const char* estr)
+{
+	union xp_sockaddr addr;
+	socklen_t         addr_len = sizeof addr;
+	char              host_ip[INET6_ADDRSTRLEN];
+
+	if (getpeername(sock, &addr.addr, &addr_len) == 0
+	    && inet_addrtop(&addr, host_ip, sizeof host_ip) != NULL)
+		lprintf(level, "%04d [%s] TLS %s", sock, host_ip, estr);
+	else
+		lprintf(level, "%04d TLS %s", sock, estr);
+}
+
 #define GCES(status, sock, session, estr, action) do {                  \
 			int GCES_level;                                                     \
 			get_crypt_error_string(status, session, &estr, action, &GCES_level); \
 			if (estr != NULL) {                                                 \
-				lprintf(GCES_level, "%04d TLS %s", sock, estr);                 \
+				tls_lprintf(GCES_level, sock, estr);                            \
 				free_crypt_attrstr(estr);                                       \
 				estr = NULL;                                                      \
 			}                                                                   \

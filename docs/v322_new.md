@@ -436,6 +436,9 @@
   auto-filter (see Servers)
 - Web access log lines for unauthenticated requests now include
   protocol, IP, requested URL, and ARS
+- TLS log lines (e.g. "No data was read because the remote system
+  closed the connection") now include the protocol and client IP
+  address (issue #1453)
 - Anonymous (no-auth) sessions skip the user-database lookup
   (small startup latency improvement)
 - Fix: downloads via the file-area virtual path
@@ -556,6 +559,7 @@
   slot on a busy server
 - Fix: a failed QWK packet creation is now answered with `451` instead of
   possibly reading as "no new messages"
+- TLS log lines now include the client IP address (issue #1453)
 
 ## Mail Server
 
