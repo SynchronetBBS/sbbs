@@ -990,6 +990,11 @@
 
 ## Stock Modules
 
+- Fix: `mqtt_spy.js` passed the spied node's terminal queries (such as the
+  logon's terminal detection) to the spying terminal; run with `jsexec`, the
+  unread replies piled up until Ctrl-C no longer worked and then spilled
+  into the shell. Queries are now dropped from the spied output (issue
+  #1461)
 - `mailauth.js` now also requires SMTP authentication of an outside
   sender claiming the system's Internet address, as it did for the host
   name and the additional domains
@@ -1485,6 +1490,9 @@
   warning
 - Fix `SBBSCTRL` environment clobber when running large
   `addfiles.js` invocations
+- Unread input (e.g. a terminal's replies to queries in a script's output)
+  is discarded at exit instead of being read by the shell as typed
+  (issue #1461)
 
 ## chksmb / fixsmb / smbutil
 

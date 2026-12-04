@@ -181,13 +181,16 @@ void usage()
 	        );
 }
 
+/* discard_input: so the shell doesn't read what's left as typed (#1461) */
 static void
-cooked_tty(void)
+cooked_tty(bool discard_input = false)
 {
 	if (isatty(STDIN_FILENO) && isatty(STDOUT_FILENO)) {
 #ifdef __unix__
-		tcsetattr(STDIN_FILENO, TCSANOW, &orig_term);
+		tcsetattr(STDIN_FILENO, discard_input ? TCSAFLUSH : TCSANOW, &orig_term);
 #elif defined _WIN32
+		if (discard_input)
+			FlushConsoleInputBuffer(GetStdHandle(STD_INPUT_HANDLE));
 		SetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), ENABLE_ECHO_INPUT
 		               | ENABLE_EXTENDED_FLAGS | ENABLE_INSERT_MODE | ENABLE_LINE_INPUT
 		               | ENABLE_MOUSE_INPUT | ENABLE_PROCESSED_INPUT | ENABLE_QUICK_EDIT_MODE);
@@ -372,7 +375,7 @@ static int do_bail(int code)
 		lprintf(LOG_ERR, "!WSACleanup ERROR %d", SOCKET_ERRNO);
 #endif
 
-	cooked_tty();
+	cooked_tty(/* discard_input: */ true);
 	if (pause_on_exit || (code && pause_on_error)) {
 		fprintf(statfp, "\nHit enter to continue...");
 		getchar();
