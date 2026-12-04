@@ -29,6 +29,22 @@ When you notice the same cluster of fields, the same ini read/write block, or th
 
 This is consolidation of existing repetition, not speculative abstraction. Don't invent a sub-struct or helper for a single use site, and don't reshape code that only *looks* similar but is actually doing different things. But when 3–4 servers each carry the same N-line block verbatim, collapsing it is the preference.
 
+## Don't reach into a JS module's private files from C/C++
+
+Server code must not read, write or delete a file that belongs to the
+internals of a JavaScript module (a cache, journal, lock or state file under
+`data/`), even when it would save that module some work. Doing so ties the C
+code to an implementation detail that can change in JS without anyone
+looking at the C side. If the module can't detect a change made outside it,
+fix the module's own detection.
+
+The exception is a file the module writes *for* the servers and documents
+as such. `mailbox.usage.ini`, which `exec/load/mailbox_summary.js` writes
+for `user_mailbox_full()` in `getmail.c`, is one: both sides describe it,
+and the C side validates its value and works without it. When C needs
+something from a module, add a file like that, documented on both sides;
+don't use the module's private ones.
+
 ## Adding or modifying text strings (the `text[]` array)
 
 The runtime `text[]` array (indexed by IDs in `text.h`, accessed as `text[SomeIdentifier]`) is fed by **`ctrl/text.dat`**, which is the **single source of truth**. The textgen tool (`src/sbbs3/textgen.c`, built as `textgen.exe`) reads `text.dat` and (re)generates four files:
