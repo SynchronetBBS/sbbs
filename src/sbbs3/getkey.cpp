@@ -341,6 +341,13 @@ void sbbs_t::mnemonics(const char *instr, int mode)
 	size_t l;
 	size_t len;
 
+	// The [default] word of the last prompt, if a navigation key left it
+	// selected (see mnebar_choose()): selected again, without a flash, if
+	// this is the same prompt redisplayed in the same place
+	lightbar shown{};
+	if (term->mnebar_sel >= 0 && term->mnebar_sel < (int)term->mnebars.size()
+	    && term->mnebars[term->mnebar_sel].cmd[0] == CR)
+		shown = term->mnebars[term->mnebar_sel];
 	term->mnebars.clear();
 	term->mnebar_sel = -1;
 	if (!strchr(instr, '~')) {
@@ -458,6 +465,15 @@ void sbbs_t::mnemonics(const char *instr, int mode)
 		attr(mneattr_cmd);
 	term->mnebar_x = term->column;
 	term->mnebar_y = term->row;
+	if (!shown.cmd.empty()) {
+		for (size_t b = 0; b < term->mnebars.size(); ++b) {
+			const lightbar& bar = term->mnebars[b];
+			if (bar.cmd[0] == CR && bar.x == shown.x && bar.y == shown.y && bar.text == shown.text) {
+				mnebar_draw(bar, true);
+				term->mnebar_sel = (int)b;
+			}
+		}
+	}
 }
 
 /****************************************************************************/
@@ -533,8 +549,10 @@ void sbbs_t::mnebar_move(std::vector<lightbar>& bars, int& sel, char key)
 	mnebar_draw(bars[sel], true);
 }
 
-// Any other key clears the selection; Enter becomes the selected word's
-// command key (returns true)
+// Any other key clears the selection, except that a navigation key leaves
+// the [default] word selected (the caller is likely to stay at, or
+// redisplay, the same prompt: unselecting it would flash); Enter becomes
+// the selected word's command key (returns true)
 bool sbbs_t::mnebar_choose(std::vector<lightbar>& bars, int& sel, char* ch, int mode)
 {
 	bool chosen = false;
@@ -542,6 +560,17 @@ bool sbbs_t::mnebar_choose(std::vector<lightbar>& bars, int& sel, char* ch, int 
 	if (sel < 0 || sel >= (int)bars.size()) {
 		sel = -1;
 		return false;
+	}
+	if (bars[sel].cmd[0] == CR) {
+		switch (*ch) {
+			case TERM_KEY_UP:
+			case TERM_KEY_DOWN:
+			case TERM_KEY_HOME:
+			case TERM_KEY_END:
+			case TERM_KEY_PAGEUP:
+			case TERM_KEY_PAGEDN:
+				return false;
+		}
 	}
 	mnebar_draw(bars[sel], false);
 	if (*ch == CR) {
