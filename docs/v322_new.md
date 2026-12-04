@@ -960,6 +960,7 @@
   shorthand `@[text]cmd@`) marks a selectable, clickable menu item and
   `@BARATTR:attr[:key-attr]@` sets the highlight and command-key colors,
   `@BARDEFAULT:cmd@` names the item highlighted first
+- Fix: the `progress_complete` color in `ctrl/attr.ini` had no effect
 - A user may enable iCE (bright background) colors on a BBS with default
   blink fonts; the setting then takes the place of those fonts
 - Fix: a Ctrl-A color code no longer cancels a preceding Ctrl-AE (bright
