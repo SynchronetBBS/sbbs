@@ -5716,6 +5716,7 @@ NO_SSH:
 				continue;
 			}
 			else  {
+				uspy_cb[i - 1].startup = startup;
 				if (xpms_add(ts_set, PF_UNIX, SOCK_STREAM, 0, str, 0, "Spy Socket", &terminate_server, sock_cb, NULL, &uspy_cb[i - 1]))
 					lprintf(LOG_INFO, "Node %d local spy using socket %s", i, str);
 				else
