@@ -165,6 +165,11 @@
   port 22 already in use by OpenSSH). It is now logged only once the
   socket is listening, and each bind error names the address and port,
   IPv6 included (issue #1449)
+- A port that can't be bound (e.g. already taken by another program) no
+  longer holds up a server's other ports: the Terminal, Mail, FTP and Web
+  servers start accepting on the ports that did bind and retry the others
+  between connections (`BindRetryCount` times, `BindRetryDelay` apart),
+  instead of waiting minutes for every retry first (issue #1451)
 - Removed the `DONT_BLAME_SYNCHRONET` *nix build option, which kept root
   credentials in the servers so they could re-bind ports below 1024 when
   recycled. To recycle those as a non-root user, give the `sbbs` binary

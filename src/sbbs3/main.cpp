@@ -5570,6 +5570,7 @@ void bbs_thread(void* arg)
 			cleanup(1);
 			return;
 		}
+		ts_set->defer_failed_binds = true;
 		strListFree(&proxy_trust);
 		proxy_trust = strListSplitCopy(NULL, startup->proxy_trust, ", \t");
 		ts_set->proxy_trusted = proxy_peer_trusted;
@@ -5653,7 +5654,7 @@ NO_SSH:
 		host_exempt.init(&scfg, strIpFilterExemptConfigFile);
 
 		sbbs_t* sbbs = new sbbs_t(0, &server_addr, sizeof(server_addr)
-		                          , "Terminal Server", ts_set->socks[0].sock, &scfg, text, NULL);
+		                          , "Terminal Server", ts_set->sock_count > 0 ? ts_set->socks[0].sock : INVALID_SOCKET, &scfg, text, NULL);
 		if (sbbs->init() == false) {
 			lputs(LOG_CRIT, "!BBS initialization failed");
 			cleanup(1);

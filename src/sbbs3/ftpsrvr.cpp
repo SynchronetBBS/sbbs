@@ -5637,6 +5637,7 @@ void ftp_server(void* arg)
 			cleanup(1, __LINE__);
 			return;
 		}
+		ftp_set->defer_failed_binds = true;
 		lprintf(LOG_DEBUG, "FTP Server socket set created");
 
 		/*

@@ -19,6 +19,8 @@ struct xpms_sockdef
 	char			*prot;
 };
 
+struct xpms_pending;	/* Internal to multisock.c */
+
 struct xpms_set {
 	struct xpms_sockdef	*socks;
 	int					(*lprintf)(int level, const char *fmt, ...);
@@ -29,6 +31,13 @@ struct xpms_set {
 	   header is believed?  Any other peer is an ordinary direct connection.
 	   NULL: every peer must send the header. */
 	bool				(*proxy_trusted)(const union xp_sockaddr *peer);
+	/* Set before adding sockets, by a caller that accepts only through
+	   xpms_accept(), from one thread: a bind that fails is retried from
+	   xpms_accept() (retries times, wait_secs apart) instead of blocking the
+	   add, so the other listeners are served meanwhile (#1451). */
+	bool				defer_failed_binds;
+	struct xpms_pending	*pending;
+	size_t				pending_count;
 };
 
 #define XPMS_FOREVER	UINT_MAX

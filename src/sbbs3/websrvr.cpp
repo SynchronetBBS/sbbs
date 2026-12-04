@@ -8387,6 +8387,7 @@ void web_server(void* arg)
 			return;
 		}
 		ws_set->proxy_trusted = proxy_peer_trusted;
+		ws_set->defer_failed_binds = true;
 		lprintf(LOG_DEBUG, "Web Server socket set created");
 
 		/*
