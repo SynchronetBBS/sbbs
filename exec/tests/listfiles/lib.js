@@ -243,7 +243,10 @@ check("interactive commands name Space", strip_ctrl(d.interactive_commands || ""
 check("interactive commands name Toggle", strip_ctrl(d.interactive_commands || "").indexOf("[T]oggle Desc") >= 0, true);
 check("interactive commands omit Previous", strip_ctrl(d.interactive_commands || "").indexOf("[P]revious"), -1);
 check("interactive commands don't clear the screen (or a header above them)", (d.interactive_commands || "").toLowerCase().indexOf("\x01l"), -1);
-check("interactive commands width", strip_ctrl(d.interactive_commands || "").replace(/\r\n$/, "").length <= 79, true);
+check("interactive commands width", strip_ctrl(d.interactive_commands || "").replace(/@BAR(:[^@]*)?@/g, "").replace(/\r\n$/, "").length <= 79, true);
+check("interactive commands are lightbar items", (d.interactive_commands || "").match(/@BAR:[^@]+@/g).length, 7);
+check("interactive commands' Space item", (d.interactive_commands || "").indexOf("@BAR:\\x20@[") >= 0, true);
+check("interactive commands have no separate hot-spots", (d.interactive_commands || "").indexOf("\x01~"), -1);
 check("more_above default", d.more_above, "\x18");
 check("more_below default", d.more_below, "\x19");
 check("no_more default", d.no_more, "\xfe");

@@ -1250,8 +1250,9 @@
   menu files per directory, per library or for all, an @-code template
   for each file's line, and `modopts.ini` `[listfiles]` options (issue
   #1353). With batch flagging on an ANSI or PETSCII terminal, the listing
-  is interactive: a lightbar that scrolls, PgUp/PgDn, and Space or a
-  double-click to tag files; `style = lightbar` lays it out like
+  is interactive: a lightbar that scrolls, PgUp/PgDn, Space or a
+  double-click to tag files, and command keys that Left/Right/Enter
+  select (`@BAR` items); `style = lightbar` lays it out like
   msglist.js, with a preview pane of the current file's information and
   key tips (Left/Right/Enter select one, `[Next]` first).
   What a file search found is highlighted in the descriptions
