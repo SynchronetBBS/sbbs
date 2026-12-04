@@ -160,6 +160,11 @@
 - Fix: a TLS connection that failed on reading and sending at the same
   moment could corrupt the heap while the error was logged, crashing the
   server (issue #1456)
+- Fix: a server logged "listening on socket" for an interface before
+  binding it, so the line appeared even when the bind then failed (e.g.
+  port 22 already in use by OpenSSH). It is now logged only once the
+  socket is listening, and each bind error names the address and port,
+  IPv6 included (issue #1449)
 - Removed the `DONT_BLAME_SYNCHRONET` *nix build option, which kept root
   credentials in the servers so they could re-bind ports below 1024 when
   recycled. To recycle those as a non-root user, give the `sbbs` binary

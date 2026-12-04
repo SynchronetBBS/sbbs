@@ -471,15 +471,20 @@ int retry_bind(SOCKET s, const struct sockaddr *addr, socklen_t addrlen
                , const char* prot, bool* terminated
                , int (*lprintf)(int level, const char *fmt, ...))
 {
-	char port_str[128];
-	char err[SOCKET_STRERROR_BUFLEN];
-	int  result = -1;
-	uint i;
+	char              to_str[384];
+	char              addr_str[256];
+	char              err[SOCKET_STRERROR_BUFLEN];
+	int               result = -1;
+	uint              i;
+	union xp_sockaddr xaddr;
 
-	if (addr->sa_family == AF_INET)
-		SAFEPRINTF(port_str, " to port %u", ntohs(((SOCKADDR_IN *)(addr))->sin_port));
+	memset(&xaddr, 0, sizeof xaddr);
+	memcpy(&xaddr, addr, (size_t)addrlen < sizeof xaddr ? (size_t)addrlen : sizeof xaddr);
+	inet_addrtop(&xaddr, addr_str, sizeof addr_str);
+	if (addr->sa_family == AF_INET || addr->sa_family == AF_INET6)
+		SAFEPRINTF2(to_str, " to %s port %u", addr_str, inet_addrport(&xaddr));
 	else
-		port_str[0] = 0;
+		SAFEPRINTF(to_str, " to %s", addr_str);
 	for (i = 0; i <= retries; i++) {
 		if (terminated != NULL && *terminated == true)
 			break;
@@ -487,7 +492,7 @@ int retry_bind(SOCKET s, const struct sockaddr *addr, socklen_t addrlen
 			break;
 		if (lprintf != NULL)
 			lprintf(i < retries ? LOG_WARNING:LOG_CRIT
-			        , "%04d !ERROR %d binding %s socket%s: %s", s, SOCKET_ERRNO, prot, port_str, SOCKET_STRERROR(err, sizeof(err)));
+			        , "%04d !ERROR %d binding %s socket%s: %s", s, SOCKET_ERRNO, prot, to_str, SOCKET_STRERROR(err, sizeof(err)));
 		if (i < retries) {
 			if (lprintf != NULL)
 				lprintf(LOG_WARNING, "%04d Will retry in %u seconds (%u of %u)"

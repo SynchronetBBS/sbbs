@@ -252,10 +252,11 @@ bool xpms_add_list(struct xpms_set *xpms_set, int domain, int type,
 			*(p++) = 0;
 			sscanf(p, "%hu", &port);
 		}
-		if (xpms_set->lprintf)
-			xpms_set->lprintf(LOG_INFO, "%s listening on socket %s port %hu", prot, host_str, port);
-		if (xpms_add(xpms_set, domain, type, protocol, host_str, port, prot, terminated, sock_init, bind_init, cbdata))
+		if (xpms_add(xpms_set, domain, type, protocol, host_str, port, prot, terminated, sock_init, bind_init, cbdata)) {
+			if (xpms_set->lprintf)
+				xpms_set->lprintf(LOG_INFO, "%s listening on socket %s port %hu", prot, host_str, port);
 			one_good = true;
+		}
 		free(host);
 	}
 	return one_good;
