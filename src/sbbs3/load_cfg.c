@@ -516,6 +516,7 @@ bool read_attr_cfg(scfg_t* cfg, char* error, size_t maxerrlen)
 {
 	char       value[INI_MAX_VALUE_LEN];
 	char       path[MAX_PATH + 1];
+	char*      endptr;
 	FILE*      fp;
 	str_list_t ini;
 
@@ -531,6 +532,12 @@ bool read_attr_cfg(scfg_t* cfg, char* error, size_t maxerrlen)
 	cfg->color[clr_mnehigh]         = strtoattr(cfg, iniGetString(ini, ROOT_SECTION, "mnehigh", "WH", value), /* endptr: */ NULL);
 	cfg->color[clr_mnelow]          = strtoattr(cfg, iniGetString(ini, ROOT_SECTION, "mnelow", "u", value), /* endptr: */ NULL);
 	cfg->color[clr_mnecmd]          = strtoattr(cfg, iniGetString(ini, ROOT_SECTION, "mnecmd", "WH", value), /* endptr: */ NULL);
+	/* blank (0): a selected command word is displayed in its own colors, reversed */
+	iniGetString(ini, ROOT_SECTION, "mnebar", "", value);
+	endptr = NULL;
+	cfg->color[clr_mnebar]          = strtoattr(cfg, value, &endptr);
+	if (*value == '\0' || endptr == value)
+		cfg->color[clr_mnebar] = 0;
 	cfg->color[clr_inputline]       = strtoattr(cfg, iniGetString(ini, ROOT_SECTION, "inputline", "WH4E", value), /* endptr: */ NULL);
 	cfg->color[clr_err]             = strtoattr(cfg, iniGetString(ini, ROOT_SECTION, "error", "RH", value), /* endptr: */ NULL);
 	cfg->color[clr_nodenum]         = strtoattr(cfg, iniGetString(ini, ROOT_SECTION, "nodenum", "WH", value), /* endptr: */ NULL);

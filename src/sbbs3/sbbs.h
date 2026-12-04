@@ -421,6 +421,7 @@ typedef struct js_callback {
 #include <unordered_map>
 
 class Terminal;
+struct lightbar;
 
 enum sftp_dir_tree {
 	SFTP_DTREE_FULL,
@@ -693,6 +694,8 @@ public:
 	uint	mneattr_low = LIGHTGRAY;
 	uint	mneattr_high = LIGHTGRAY;
 	uint	mneattr_cmd = LIGHTGRAY;
+	bool	mnebar_ctrl_a = false;	/* last mnemonics() prompt had its own Ctrl-A attributes */
+	int		mnebar_pmode = 0;	/* P_* mode of the last mnemonics() prompt */
 	uint	rainbow[LEN_RAINBOW + 1]{};
 	bool	rainbow_wrap = true;
 	int		rainbow_index = -1;
@@ -1083,6 +1086,10 @@ public:
 	bool	pause(bool set_abort = true);
 	const char*	mnestr = nullptr;
 	void	mnemonics(const char *str, int mode = 0);
+	void	mnebar_draw(const lightbar&, bool selected);
+	void	mnebar_select_default(std::vector<lightbar>&, int& sel);
+	void	mnebar_move(std::vector<lightbar>&, int& sel, char key);
+	bool	mnebar_choose(std::vector<lightbar>&, int& sel, char* ch, int mode);
 
 	/* inkey.cpp */
 	bool last_inkey_was_esc{false}; // Used by auto-ANSI detection

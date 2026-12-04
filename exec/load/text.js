@@ -1013,8 +1013,9 @@ var SavedMsgSubj=1003;
 var SavedMsgTo=1004;
 var SavedMsgFrom=1005;
 var SavedMsgDate=1006;
+var MnemonicDefaultDelimiters=1007;
 
-var TOTAL_TEXT=1006;
+var TOTAL_TEXT=1007;
 
 /* Former names of renamed strings */
 var NScanPmQ=406;

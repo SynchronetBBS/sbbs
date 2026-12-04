@@ -94,6 +94,10 @@ public:
 	uint bar_attr{0};                   // attribute of a selected lightbar (0 = unspecified)
 	uint bar_hot_attr{0};               // attribute of a lightbar's command key (0 = unspecified)
 	std::string bar_default;            // command of the lightbar to select first (empty = unspecified)
+	std::vector<lightbar> mnebars;      // command words of the last mnemonics() prompt
+	unsigned mnebar_x{0};               // cursor position at the end of that prompt
+	unsigned mnebar_y{0};
+	int      mnebar_sel{-1};            // selected command word for getkey(K_LIGHTBAR)
 
 protected:
 	sbbs_t* sbbs;
@@ -189,6 +193,10 @@ public:
 		bar_attr = t->bar_attr;
 		bar_hot_attr = t->bar_hot_attr;
 		bar_default = std::move(t->bar_default);
+		mnebars = std::move(t->mnebars);
+		mnebar_x = t->mnebar_x;
+		mnebar_y = t->mnebar_y;
+		mnebar_sel = t->mnebar_sel;
 		// Copy line buffer
 		memcpy(lbuf, t->lbuf, sizeof(lbuf));
 		// TODO: This is pretty hacky...

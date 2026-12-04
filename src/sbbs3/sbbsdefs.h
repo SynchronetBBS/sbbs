@@ -378,6 +378,7 @@ enum {
 	, clr_progress_empty
 	, clr_userlow
 	, clr_userhigh
+	, clr_mnebar
 	, NUM_COLORS
 };
 
@@ -713,6 +714,7 @@ typedef enum {                       // Values for xtrn_t.event
 #define K_NUL       (1 << 25)     // Return NOINP on timeout instead of '\0'
 #define K_UTF8      (1 << 26)     // Don't translate UTF-8 input into CP437
 #define K_RIGHTEXIT (1 << 27)     // Allow exit by arrowing right
+#define K_LIGHTBAR  (1 << 28)     // Left/Right/Enter select a command word of the last mnemonics() prompt
 #define K_LINEWRAP  (1 << 29)     // Allow string input to wrap the terminal
 #define K_EXTKEYS   (1 << 30)     // Like K_CTRLKEYS, but inkey() still performs extended (e.g. arrow) key translations
 

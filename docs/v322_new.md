@@ -418,6 +418,11 @@
 - `dosemu.ini` and `external.bat` moved from `exec/` to `ctrl/`, so a sysop's
   edits survive an update; `update.js` moves existing copies, and `exec/` is
   still checked if they are not in `ctrl/` (issue #1454)
+- Mnemonic prompts are lightbars on ANSI/PETSCII terminals: the Left and
+  Right arrow keys highlight a command word and Enter chooses it (as if
+  its command key were typed); a `[bracketed]` word, what Enter does, is
+  highlighted first (`MnemonicDefaultDelimiters` in text.dat); typing a
+  command key works as before
 - Fix: the N key now works at the file download "Quit or [Next]" prompt
 
 ## Web Server
@@ -946,6 +951,8 @@
   - `NameTooShort`, `NameHasInvalidChars`, `NameHasExtraSpaces`,
     `NameMustBeginWithLetter`, `RealNameNeedsSpace`, `NameNotAllowed`,
     `NameAlreadyInUse` (why a new user name was rejected)
+  - `MnemonicDefaultDelimiters` (the two characters around a mnemonic
+    prompt's default, Enter, word: `[]`; blank for none)
 - The stock menu files display their most common command words and nouns
   from the text strings (e.g. `@List@ files in dir`), so a word translated
   in `text.<lang>.ini` appears in every menu and a language needs few or no
@@ -960,6 +967,8 @@
   shorthand `@[text]cmd@`) marks a selectable, clickable menu item and
   `@BARATTR:attr[:key-attr]@` sets the highlight and command-key colors,
   `@BARDEFAULT:cmd@` names the item highlighted first
+- New `mnebar` color in `ctrl/attr.ini`: a selected mnemonic command word
+  (blank: the word's own colors, reversed)
 - Fix: the `progress_complete` color in `ctrl/attr.ini` had no effect
 - A user may enable iCE (bright background) colors on a BBS with default
   blink fonts; the setting then takes the place of those fonts
@@ -1453,6 +1462,8 @@
   `console.bar_default` properties and `load/menubar.js` library:
   arrow-key navigation of a
   display file's lightbar (`@BAR`) items
+- New `K_LIGHTBAR` mode for `console.getkey()`: Left/Right/Enter select a
+  command word of the last `console.mnemonics()` prompt
 - New `console.cterm_fork` property: the third component of a
   forked CTerm's (e.g. TERMinator's) version report, also written to the
   `BBSDEV.DRP` drop file; `console.cterm_version` still holds the

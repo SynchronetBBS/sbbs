@@ -1023,6 +1023,7 @@ enum text {
 	,SavedMsgTo
 	,SavedMsgFrom
 	,SavedMsgDate
+	,MnemonicDefaultDelimiters
 
 	,TOTAL_TEXT
 };

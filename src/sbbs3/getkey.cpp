@@ -47,6 +47,8 @@ char sbbs_t::getkey(int mode)
 		mode |= (useron.misc & SPIN);
 	term->lncntr = 0;
 	getkey_last_activity = time(NULL);
+	if ((mode & K_LIGHTBAR) && term->mnebar_sel < 0)
+		mnebar_select_default(term->mnebars, term->mnebar_sel);
 #if !defined SPINNING_CURSOR_OVER_HARDWARE_CURSOR
 	if (mode & K_SPIN)
 		outchar(' ');
@@ -77,6 +79,19 @@ char sbbs_t::getkey(int mode)
 			continue;   // erase the spinning cursor (above) before returning
 		now = time(NULL);
 		if (ch) {
+			if ((mode & K_LIGHTBAR) && !term->mnebars.empty()) {
+				if (ch == TERM_KEY_LEFT || ch == TERM_KEY_RIGHT) {
+					if (mode & K_SPIN)
+						term->backspace();
+					mnebar_move(term->mnebars, term->mnebar_sel, ch);
+					continue;
+				}
+				if (mnebar_choose(term->mnebars, term->mnebar_sel, (char*)&ch, mode)) {
+					if (mode & K_SPIN)
+						term->backspace();
+					return ch;
+				}
+			}
 			if (mode & K_NUMBER && IS_PRINTABLE(ch) && !IS_DIGIT(ch))
 				continue;
 			if (mode & K_ALPHA && IS_PRINTABLE(ch) && !IS_ALPHA(ch))
@@ -169,14 +184,165 @@ char sbbs_t::getkey(int mode)
 }
 
 
+// The kind of element at the start of a mnemonics() string, and its length
+enum mnemonic_token {
+	MNE_TEXT,           // a displayed character
+	MNE_KEY,            // ~X: command key X (hungry mouse hot-spot)
+	MNE_STRICT_KEY,     // `X: command key X (strict mouse hot-spot)
+	MNE_ENTER,          // ~ followed by a control character: Enter hot-spot
+	MNE_CTRL_A,         // Ctrl-A code
+	MNE_EOF,            // Ctrl-AZ
+};
+
+static enum mnemonic_token mnemonic_scan(const char* p, size_t* len)
+{
+	*len = 1;
+	if (p[0] == '~') {
+		if (p[1] == '\0')
+			return MNE_ENTER;
+		*len = 2;
+		return (p[1] < ' ') ? MNE_ENTER : MNE_KEY;
+	}
+	if (p[0] == '`' && p[1] != '\0') {
+		*len = 2;
+		return MNE_STRICT_KEY;
+	}
+	if (p[0] == CTRL_A && p[1] != '\0') {
+		*len = 2;
+		return (p[1] == 'Z') ? MNE_EOF : MNE_CTRL_A;
+	}
+	return MNE_TEXT;
+}
+
+static bool mnemonic_word_char(char ch)
+{
+	return IS_ALPHANUMERIC(ch) || ch == '-' || ch == '\'' || ch == '_' || (ch & 0x80);
+}
+
+// Whether 'str' (just past an opening delimiter) is one word, with at most
+// one command key, and the 'close' delimiter: a "[Default]" word, what the
+// Enter key does
+static bool mnemonic_bracketed_word(const char* str, char close)
+{
+	bool   key = false;
+	bool   text = false;
+	size_t len;
+
+	for (; *str != '\0'; str += len) {
+		switch (mnemonic_scan(str, &len)) {
+			case MNE_CTRL_A:
+				break;
+			case MNE_KEY:
+			case MNE_STRICT_KEY:
+				if (key)
+					return false;
+				key = true;
+				break;
+			case MNE_TEXT:
+				if (*str == close)
+					return key || text;
+				if (!mnemonic_word_char(*str))
+					return false;
+				text = true;
+				break;
+			default:
+				return false;
+		}
+	}
+	return false;
+}
+
+// A command word of a mnemonics() string: the word containing a command key,
+// or the [bracketed] default word (between 'delims', when two characters),
+// as a range of the string
+struct mnemonic_word {
+	size_t start;
+	size_t end;
+	char   cmd;                     // command key, or CR for the default word
+};
+
+static std::vector<mnemonic_word> mnemonic_words(const char* str, const char* delims)
+{
+	std::vector<mnemonic_word> words;
+	mnemonic_word              word{};
+	bool                       in_word = false;
+	char                       key = 0;
+	bool                       dflt = false;
+	size_t                     len;
+	bool                       use_delims = delims != NULL && strlen(delims) == 2;
+
+	auto end_word = [&]() {
+		if (in_word && (key || dflt)) {
+			word.cmd = dflt ? '\r' : key;
+			words.push_back(word);
+		}
+		in_word = false;
+		key = 0;
+		dflt = false;
+	};
+	auto extend = [&](size_t l) {
+		if (!in_word) {
+			in_word = true;
+			word.start = l;
+		}
+		word.end = l + len;
+	};
+
+	for (size_t l = 0; str[l] != '\0'; l += len) {
+		switch (mnemonic_scan(str + l, &len)) {
+			case MNE_EOF:
+				end_word();
+				return words;
+			case MNE_CTRL_A:
+				break;
+			case MNE_KEY:
+			case MNE_STRICT_KEY:
+				if (key)
+					end_word();
+				key = str[l + 1];
+				extend(l);
+				break;
+			case MNE_ENTER:
+				end_word();
+				break;
+			case MNE_TEXT:
+				if (mnemonic_word_char(str[l]))
+					extend(l);
+				else {
+					end_word();
+					if (use_delims && str[l] == delims[0]
+					    && mnemonic_bracketed_word(str + l + 1, delims[1]))
+						dflt = true;
+				}
+				break;
+		}
+	}
+	end_word();
+	return words;
+}
+
+// A selected command word without a configured (attr.ini mnebar) attribute
+static uint reversed_attr(uint atr)
+{
+	uint fg = atr & 0x07;
+	uint bg = (atr >> 4) & 0x07;
+
+	if (fg == bg)
+		return BG_LIGHTGRAY | BLACK;
+	return (fg << 4) | bg;
+}
+
 /****************************************************************************/
 /* Outputs a string highlighting characters preceded by a tilde             */
 /****************************************************************************/
 void sbbs_t::mnemonics(const char *instr, int mode)
 {
-	char keys[128] = "";
+	char   keys[128] = "";
 	size_t l;
+	size_t len;
 
+	term->mnebars.clear();
+	term->mnebar_sel = -1;
 	if (!strchr(instr, '~')) {
 		mnestr = instr;
 		bputs(instr, mode);
@@ -195,71 +361,193 @@ void sbbs_t::mnemonics(const char *instr, int mode)
 	mneattr_low = cfg.color[clr_mnelow];
 	mneattr_high = cfg.color[clr_mnehigh];
 	mneattr_cmd = cfg.color[clr_mnecmd];
+	mnebar_ctrl_a = ctrl_a_codes;
 
 	char str[256];
 	expand_atcodes(instr, str, sizeof str, /* msg: */ NULL, &mode);
+	mnebar_pmode = mode;
 	l = 0L;
 	attr(mneattr_low);
 
-	while (str[l]) {
-		if (str[l] == '~' && str[l + 1] < ' ') {
-			term->add_hotspot('\r', /* hungry: */ true);
-			l += 2;
-		}
-		else if (str[l] == '~') {
-			if (!(term->can_highlight()))
-				outchar('(');
-			l++;
-			if (strchr(keys, str[l]))
-				lprintf(LOG_WARNING, "Duplicate mnemonic key '%c' in string: %s", str[l], instr);
-			else if (strlen(keys) < sizeof keys - 1)
-				sprintf(keys + strlen(keys), "%c", str[l]);
-			if (!ctrl_a_codes)
-				attr(mneattr_high);
-			term->add_hotspot(str[l], /* hungry: */ true);
-			outchar(str[l]);
-			l++;
-			if (!(term->can_highlight()))
-				outchar(')');
-			if (!ctrl_a_codes)
-				attr(mneattr_low);
-		}
-		else if (str[l] == '`' && str[l + 1] != 0) {
-			if (!(term->can_highlight()))
-				outchar('[');
-			l++;
-			if (strchr(keys, str[l]))
-				lprintf(LOG_WARNING, "Duplicate mnemonic key '%c' in string: %s", str[l], instr);
-			else if (strlen(keys) < sizeof keys - 1)
-				sprintf(keys + strlen(keys), "%c", str[l]);
-			if (!ctrl_a_codes)
-				attr(mneattr_high);
-			term->add_hotspot(str[l], /* hungry: */ false);
-			outchar(str[l]);
-			l++;
-			if (!(term->can_highlight()))
-				outchar(']');
-			if (!ctrl_a_codes)
-				attr(mneattr_low);
-		}
-		else {
-			if (str[l] == CTRL_A && str[l + 1] != 0) {
-				l++;
-				if (str[l] == 'Z')   /* EOF (uppercase 'Z') */
-					break;
-				ctrl_a(str[l++]);
-			} else if ((str[l] & 0x80) && (mode & P_UTF8)) {
-				if (term->charset() == CHARSET_UTF8)
-					term_out(str[l++]);
-				else
-					l += print_utf8_as_cp437(str + l, strlen(str + l));
-			} else {
-				outchar(str[l++]);
+	bool                       use_bars = term->can_highlight() && term->can_move();
+	std::vector<mnemonic_word> words = mnemonic_words(str, text[MnemonicDefaultDelimiters]);
+	size_t                     w = 0;
+	bool                       in_word = false;
+	lightbar                   bar{};
+
+	auto end_word = [&]() {
+		const mnemonic_word& word = words[w];
+		if (term->row == bar.y && term->column > bar.x) {
+			if (word.cmd == '\r')
+				term->add_hotspot('\r', /* hungry: */ false, bar.x, term->column - 1, bar.y);
+			bool dupe = false;
+			for (const auto& b : term->mnebars) {
+				if (b.cmd[0] == word.cmd)
+					dupe = true;
+			}
+			if (use_bars && !dupe) {
+				bar.cmd = word.cmd;
+				bar.width = term->column - bar.x;
+				bar.text.assign(str + word.start, word.end - word.start);
+				term->mnebars.push_back(bar);
 			}
 		}
+		in_word = false;
+		++w;
+	};
+
+	while (str[l]) {
+		if (in_word && l >= words[w].end)
+			end_word();
+		if (!in_word && w < words.size() && l >= words[w].start) {
+			in_word = true;
+			bar.x = term->column;
+			bar.y = term->row;
+			bar.attr = curatr;
+		}
+		enum mnemonic_token token = mnemonic_scan(str + l, &len);
+		if (token == MNE_EOF)
+			break;
+		switch (token) {
+			case MNE_ENTER:
+				term->add_hotspot('\r', /* hungry: */ true);
+				l += len;
+				break;
+			case MNE_KEY:
+			case MNE_STRICT_KEY:
+				if (!(term->can_highlight()))
+					outchar(token == MNE_KEY ? '(' : '[');
+				l++;
+				if (strchr(keys, str[l]))
+					lprintf(LOG_WARNING, "Duplicate mnemonic key '%c' in string: %s", str[l], instr);
+				else if (strlen(keys) < sizeof keys - 1)
+					sprintf(keys + strlen(keys), "%c", str[l]);
+				if (!ctrl_a_codes)
+					attr(mneattr_high);
+				term->add_hotspot(str[l], /* hungry: */ token == MNE_KEY);
+				outchar(str[l]);
+				l++;
+				if (!(term->can_highlight()))
+					outchar(token == MNE_KEY ? ')' : ']');
+				if (!ctrl_a_codes)
+					attr(mneattr_low);
+				break;
+			case MNE_CTRL_A:
+				ctrl_a(str[l + 1]);
+				l += len;
+				break;
+			default:
+				if ((str[l] & 0x80) && (mode & P_UTF8)) {
+					if (term->charset() == CHARSET_UTF8)
+						term_out(str[l++]);
+					else
+						l += print_utf8_as_cp437(str + l, strlen(str + l));
+				} else {
+					outchar(str[l++]);
+				}
+				break;
+		}
 	}
+	if (in_word)
+		end_word();
 	if (!ctrl_a_codes)
 		attr(mneattr_cmd);
+	term->mnebar_x = term->column;
+	term->mnebar_y = term->row;
+}
+
+/****************************************************************************/
+/* Redisplays a command word of the last mnemonics() prompt, selected or not */
+/****************************************************************************/
+void sbbs_t::mnebar_draw(const lightbar& bar, bool selected)
+{
+	unsigned x = term->column;
+	unsigned y = term->row;
+	uint     saved_attr = curatr;
+	size_t   len;
+
+	term->gotoxy(bar.x + 1, bar.y + 1);
+	if (selected)
+		attr(cfg.color[clr_mnebar] ? cfg.color[clr_mnebar] : reversed_attr(bar.attr));
+	else
+		attr(bar.attr);
+	for (const char* p = bar.text.c_str(); *p != '\0'; p += len) {
+		switch (mnemonic_scan(p, &len)) {
+			case MNE_CTRL_A:
+				if (!selected)
+					ctrl_a(p[1]);
+				break;
+			case MNE_KEY:
+			case MNE_STRICT_KEY:
+				if (!selected && !mnebar_ctrl_a)
+					attr(mneattr_high);
+				outchar(p[1]);
+				if (!selected && !mnebar_ctrl_a)
+					attr(mneattr_low);
+				break;
+			case MNE_TEXT:
+				if ((*p & 0x80) && (mnebar_pmode & P_UTF8)) {
+					if (term->charset() == CHARSET_UTF8)
+						term_out(*p);
+					else if ((len = print_utf8_as_cp437(p, strlen(p))) < 1)
+						len = 1;
+				} else
+					outchar(*p);
+				break;
+			default:
+				break;
+		}
+	}
+	term->gotoxy(x + 1, y + 1);
+	attr(saved_attr);
+}
+
+// Selects (highlights) the [default] command word, if there is one
+void sbbs_t::mnebar_select_default(std::vector<lightbar>& bars, int& sel)
+{
+	for (size_t b = 0; b < bars.size(); ++b) {
+		if (bars[b].cmd[0] == CR) {
+			sel = (int)b;
+			mnebar_draw(bars[sel], true);
+		}
+	}
+}
+
+// Moves the selection for a Left or Right arrow key, wrapping at the ends
+void sbbs_t::mnebar_move(std::vector<lightbar>& bars, int& sel, char key)
+{
+	int count = (int)bars.size();
+
+	if (sel >= count)
+		sel = -1;
+	if (sel >= 0)
+		mnebar_draw(bars[sel], false);
+	if (sel < 0)
+		sel = (key == TERM_KEY_LEFT) ? count - 1 : 0;
+	else
+		sel = (sel + ((key == TERM_KEY_LEFT) ? count - 1 : 1)) % count;
+	mnebar_draw(bars[sel], true);
+}
+
+// Any other key clears the selection; Enter becomes the selected word's
+// command key (returns true)
+bool sbbs_t::mnebar_choose(std::vector<lightbar>& bars, int& sel, char* ch, int mode)
+{
+	bool chosen = false;
+
+	if (sel < 0 || sel >= (int)bars.size()) {
+		sel = -1;
+		return false;
+	}
+	mnebar_draw(bars[sel], false);
+	if (*ch == CR) {
+		*ch = bars[sel].cmd[0];
+		if (mode & K_UPPER)
+			*ch = toupper(*ch);
+		chosen = true;
+	}
+	sel = -1;
+	return chosen;
 }
 
 /****************************************************************************/
@@ -353,12 +641,38 @@ int sbbs_t::getkeys(const char *keys, uint max, int mode)
 	char  str[81]{};
 	uchar ch, n = 0, c = 0;
 	uint  i = 0;
+	bool  chosen = false;           // selected with the lightbar
 
 	if (keys != NULL) {
 		SAFECOPY(str, keys);
 	}
+	// The command words of the mnemonics() prompt the cursor is still at the
+	// end of, unless the arrow keys are among this prompt's command keys
+	std::vector<lightbar> bars;
+	int                   sel = -1;
+	if (term->row == term->mnebar_y && term->column == term->mnebar_x
+	    && strchr(str, TERM_KEY_LEFT) == NULL && strchr(str, TERM_KEY_RIGHT) == NULL) {
+		for (const auto& bar : term->mnebars) {
+			char cmd = bar.cmd[0];
+			if (mode & K_UPPER)
+				cmd = toupper(cmd);
+			if (keys == NULL ? !IS_DIGIT(cmd)
+			    : (strchr(str, cmd) != NULL || (cmd == CR && max)))
+				bars.push_back(bar);
+		}
+	}
+	term->mnebars.clear();
+	term->mnebar_sel = -1;
+	mnebar_select_default(bars, sel);
 	while (online) {
 		ch = getkey(mode);
+		if (!bars.empty() && n == 0) {
+			if (ch == TERM_KEY_LEFT || ch == TERM_KEY_RIGHT) {
+				mnebar_move(bars, sel, ch);
+				continue;
+			}
+			chosen = mnebar_choose(bars, sel, (char*)&ch, mode);
+		}
 		if (max && ch > 0x7f)  /* extended ascii chars are digits to isdigit() */
 			continue;
 		if (sys_status & SS_ABORT) {   /* return -1 if Ctrl-C hit */
@@ -373,7 +687,7 @@ int sbbs_t::getkeys(const char *keys, uint max, int mode)
 			if (ch > ' ') {
 				if (!(mode & K_NOECHO))
 					outchar(ch);
-				if (useron.misc & COLDKEYS) {
+				if ((useron.misc & COLDKEYS) && !chosen) {
 					while (online && !(sys_status & SS_ABORT)) {
 						c = getkey(0);
 						if (c == CR || c == BS || c == DEL)

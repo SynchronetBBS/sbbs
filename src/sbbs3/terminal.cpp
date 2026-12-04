@@ -6,6 +6,8 @@
 void Terminal::clear_hotspots(void)
 {
 	bars.clear();
+	mnebars.clear();
+	mnebar_sel = -1;
 	bar_attr = 0;
 	bar_hot_attr = 0;
 	bar_default.clear();
@@ -22,7 +24,7 @@ void Terminal::clear_hotspots(void)
 	}
 }
 
-void Terminal::scroll_hotspots(unsigned count)
+static void scroll_bars(std::vector<lightbar>& bars, unsigned count)
 {
 	for (auto it = bars.begin(); it != bars.end();) {
 		if (it->y >= count) {
@@ -32,6 +34,15 @@ void Terminal::scroll_hotspots(unsigned count)
 		else
 			it = bars.erase(it);
 	}
+}
+
+void Terminal::scroll_hotspots(unsigned count)
+{
+	scroll_bars(bars, count);
+	size_t mnebar_count = mnebars.size();
+	scroll_bars(mnebars, count);
+	if (mnebars.size() != mnebar_count)
+		mnebar_sel = -1;
 	if (!(flags_ & MOUSE))
 		return;
 	unsigned spots = 0;
