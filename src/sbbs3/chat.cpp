@@ -1337,7 +1337,7 @@ void sbbs_t::nodemsg()
 		mnemonics(text[PrivateMsgPrompt]);
 		clearabort();
 		while (online) {      /* Watch for incoming messages */
-			ch = toupper(inkey(K_NONE, 1000));
+			ch = toupper(inkey(K_LIGHTBAR, 1000));
 			if (ch && strchr("TMCQ\r", ch))
 				break;
 			if (sys_status & SS_ABORT)

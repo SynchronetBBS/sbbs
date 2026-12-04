@@ -29,7 +29,7 @@ while(bbs.online && !(console.aborted)) {
 	var ch;
 	var keys = "TMCIV\r" + console.quit_key;
 	while(bbs.online && !console.aborted) {  /* Watch for incoming messages */
-		ch=console.inkey(/* mode: */K_UPPER, /* timeout: */1000);
+		ch=console.inkey(/* mode: */K_UPPER | K_LIGHTBAR, /* timeout: */1000);
 		if(ch && keys.indexOf(ch)>=0)
 			break;
 		

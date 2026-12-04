@@ -191,7 +191,7 @@ while(bbs.online) {
 	console.clearline();
 	console.print("\x01n\xfe \x01h\x01bInterBBS \x01n\xfe ");
 	console.cmd_keys = "LTM";
-	console.mnemonics("Anyone: ~Telegram,\x01\\ Active-Users: ~Message/~List, or ~@Quit@: ");
+	console.mnemonics("Anyone: ~Telegram,\x01\\ Active-Users: ~Message/~List, or [~@Quit@]: ");
 	console.aborted = false;
 	var key;
 	var last_request = 0;
@@ -215,7 +215,7 @@ while(bbs.online) {
 		if(console.current_column == 0 || console.line_counter != 0) {
 			continue prompt;
 		}
-		key=console.inkey(K_UPPER, 500);
+		key=console.inkey(K_UPPER | K_LIGHTBAR, 500);
 		if(key && valid_keys.indexOf(key) >= 0)
 			break;
 	}

@@ -74,7 +74,7 @@ char sbbs_t::getkey(int mode)
 			outchar('\b');
 #endif
 		}
-		ch = inkey(mode, mode & K_SPIN ? 200:1000);
+		ch = inkey(mode & ~K_LIGHTBAR, mode & K_SPIN ? 200:1000);
 		if (sys_status & SS_ABORT)
 			continue;   // erase the spinning cursor (above) before returning
 		now = time(NULL);
@@ -110,7 +110,7 @@ char sbbs_t::getkey(int mode)
 					outchar(toupper(ch));
 				else
 					outchar(ch);
-				while ((coldkey = inkey(mode, 1000)) == 0 && online && !(sys_status & SS_ABORT))
+				while ((coldkey = inkey(mode & ~K_LIGHTBAR, 1000)) == 0 && online && !(sys_status & SS_ABORT))
 					;
 				term->backspace();
 				if (coldkey == BS || coldkey == DEL)

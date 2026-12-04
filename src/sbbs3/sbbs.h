@@ -1094,6 +1094,7 @@ public:
 	/* inkey.cpp */
 	bool last_inkey_was_esc{false}; // Used by auto-ANSI detection
 	int		inkey(int mode = K_NONE, unsigned int timeout=0);
+	int		inkey_char(int mode, unsigned int timeout);
 	char	handle_ctrlkey(char ch, int mode=0);
 
 									// Terminal mouse reporting mode (mouse_mode)

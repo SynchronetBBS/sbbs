@@ -1467,8 +1467,9 @@
   `console.bar_default` properties and `load/menubar.js` library:
   arrow-key navigation of a
   display file's lightbar (`@BAR`) items
-- New `K_LIGHTBAR` mode for `console.getkey()`: Left/Right/Enter select a
-  command word of the last `console.mnemonics()` prompt
+- New `K_LIGHTBAR` mode for `console.getkey()` and `console.inkey()`:
+  Left/Right/Enter select a command word of the last `console.mnemonics()`
+  prompt
 - New `console.cterm_fork` property: the third component of a
   forked CTerm's (e.g. TERMinator's) version report, also written to the
   `BBSDEV.DRP` drop file; `console.cterm_version` still holds the
