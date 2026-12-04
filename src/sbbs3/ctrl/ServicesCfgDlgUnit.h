@@ -40,6 +40,8 @@ __published:	// IDE-managed Components
     TValueListEditor *GlobalValueListEditor;
     TLabel *GlobalSettingsLabel;
     TButton *ConfigureSoundButton;
+    TCheckBox *MaxClientsErrorCheckBox;
+    TButton *RateLimitButton;
     void __fastcall FormShow(TObject *Sender);
     void __fastcall OKButtonClick(TObject *Sender);
     void __fastcall FormClose(TObject *Sender, TCloseAction &Action);
@@ -54,6 +56,7 @@ __published:	// IDE-managed Components
           int ACol, int ARow, const AnsiString KeyName,
           const AnsiString KeyValue);
     void __fastcall ConfigureSoundButtonClick(TObject *Sender);
+    void __fastcall RateLimitButtonClick(TObject *Sender);
 private:	// User declarations
 	char iniFilename[MAX_PATH+1];
     str_list_t ini;

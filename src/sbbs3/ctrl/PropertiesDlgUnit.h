@@ -72,6 +72,17 @@ __published:
 	TEdit *MaxLogLenEdit;
 	TLabel *Label9;
 	TEdit *TempDirEdit;
+	TTabSheet *NetworkTabSheet;
+	TLabel *Outgoing4Label;
+	TEdit *Outgoing4Edit;
+	TLabel *Outgoing6Label;
+	TEdit *Outgoing6Edit;
+	TLabel *TlsErrorLevelLabel;
+	TComboBox *TlsErrorLevelComboBox;
+	TLabel *BindRetryCountLabel;
+	TEdit *BindRetryCountEdit;
+	TLabel *BindRetryDelayLabel;
+	TEdit *BindRetryDelayEdit;
 	TCheckBox *UndockableCheckBox;
 	TLabel *Label10;
 	TEdit *SemFreqEdit;

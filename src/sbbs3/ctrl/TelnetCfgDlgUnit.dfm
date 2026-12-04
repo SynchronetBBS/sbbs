@@ -3,7 +3,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
   Top = 475
   BorderStyle = bsDialog
   Caption = 'Terminal Server Configuration'
-  ClientHeight = 270
+  ClientHeight = 305
   ClientWidth = 330
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
@@ -20,7 +20,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
     Left = 3
     Top = 3
     Width = 321
-    Height = 215
+    Height = 250
     ActivePage = SshTabSheet
     TabIndex = 3
     TabOrder = 0
@@ -59,7 +59,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
         Caption = 'Auto Startup'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 4
+        TabOrder = 1
       end
       object FirstNodeEdit: TEdit
         Left = 98
@@ -80,7 +80,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
         Caption = 'Minimize Externals'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 5
+        TabOrder = 3
       end
       object LastNodeEdit: TEdit
         Left = 98
@@ -90,7 +90,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
         Hint = 'Last node number available for Terminal logins'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 1
+        TabOrder = 2
       end
       object HostnameCheckBox: TCheckBox
         Left = 8
@@ -101,26 +101,15 @@ object TelnetCfgDlg: TTelnetCfgDlg
         Caption = 'Hostname Lookup'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 3
-      end
-      object LogFileCheckBox: TCheckBox
-        Left = 171
-        Top = 132
-        Width = 135
-        Height = 26
-        Hint = 'Save log entries to a file (in your DATA directory)'
-        Caption = 'Log to Disk'
-        ParentShowHint = False
-        ShowHint = True
-        TabOrder = 9
+        TabOrder = 8
       end
       object QWKEventsCheckBox: TCheckBox
         Left = 171
         Top = 102
         Width = 135
         Height = 23
-        Hint = 'Handle QWK Message Packet Events in This Instance'
-        Caption = 'QWK Msg Events'
+        Hint = 'Handle QWK packet events (REP imports, QWK creation) in this instance'
+        Caption = 'QWK Packet Events'
         ParentShowHint = False
         ShowHint = True
         TabOrder = 7
@@ -134,7 +123,8 @@ object TelnetCfgDlg: TTelnetCfgDlg
         Caption = 'Events Enabled'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 6
+        TabOrder = 5
+        OnClick = EventsCheckBoxClick
       end
       object DosSupportCheckBox: TCheckBox
         Left = 8
@@ -145,7 +135,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
         Caption = 'DOS Program Support'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 8
+        TabOrder = 6
       end
       object MaxConConEdit: TEdit
         Left = 98
@@ -157,7 +147,51 @@ object TelnetCfgDlg: TTelnetCfgDlg
           'nlimited)'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 2
+        TabOrder = 4
+      end
+      object ProxyButton: TButton
+        Left = 8
+        Top = 162
+        Width = 150
+        Height = 25
+        Hint = 'Configure PROXY protocol support and trusted proxies'
+        ParentShowHint = False
+        ShowHint = True
+        Caption = 'Reverse Proxy...'
+        TabOrder = 10
+        OnClick = ProxyButtonClick
+      end
+      object LogGroupBox: TGroupBox
+        Left = 171
+        Top = 134
+        Width = 135
+        Height = 64
+        Caption = 'Log'
+        TabOrder = 9
+        object MaxClientsErrorCheckBox: TCheckBox
+          Left = 8
+          Top = 18
+          Width = 120
+          Height = 21
+          Hint = 
+            'Log an error when a connection is refused because all nodes are ' +
+            'in use'
+          ParentShowHint = False
+          ShowHint = True
+          Caption = 'Error When Full'
+          TabOrder = 0
+        end
+        object LogFileCheckBox: TCheckBox
+          Left = 8
+          Top = 40
+          Width = 120
+          Height = 21
+          Hint = 'Save log entries to a file (in your DATA directory)'
+          Caption = 'To Disk'
+          ParentShowHint = False
+          ShowHint = True
+          TabOrder = 1
+        end
       end
     end
     object TelnetTabSheet: TTabSheet
@@ -181,7 +215,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
       end
       object CmdLogCheckBox: TCheckBox
         Left = 8
-        Top = 102
+        Top = 96
         Width = 195
         Height = 24
         Hint = 'Log (debug) all transmitted and received Telnet commands'
@@ -201,6 +235,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
         ParentShowHint = False
         ShowHint = True
         TabOrder = 1
+        OnChange = PetsciiStatusUpdate
       end
       object TelnetPortEdit: TEdit
         Left = 98
@@ -214,7 +249,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
       end
       object TelnetGaCheckBox: TCheckBox
         Left = 8
-        Top = 72
+        Top = 70
         Width = 195
         Height = 24
         Hint = 
@@ -227,7 +262,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
       end
       object AutoLogonCheckBox: TCheckBox
         Left = 8
-        Top = 132
+        Top = 122
         Width = 135
         Height = 21
         Hint = 'Allow V-exempt users to auto-logon based on their IP address'
@@ -235,6 +270,75 @@ object TelnetCfgDlg: TTelnetCfgDlg
         ParentShowHint = False
         ShowHint = True
         TabOrder = 4
+      end
+
+
+
+      object PetsciiGroupBox: TGroupBox
+        Left = 8
+        Top = 148
+        Width = 298
+        Height = 68
+        Caption = 'PETSCII Ports'
+        TabOrder = 5
+        object PetPortLabel: TLabel
+          Left = 10
+          Top = 24
+          Width = 65
+          Height = 21
+          AutoSize = False
+          Caption = '40 Columns'
+        end
+
+        object Pet40PortEdit: TEdit
+          Left = 84
+          Top = 20
+          Width = 50
+          Height = 23
+          Hint = 
+            'TCP port of 40-column Commodore (PETSCII) connections, 0=disable' +
+            'd (also add the port to Interfaces, e.g. 1.2.3.4:64)'
+          ParentShowHint = False
+          ShowHint = True
+          TabOrder = 0
+          OnChange = PetsciiStatusUpdate
+        end
+
+        object Pet80PortLabel: TLabel
+          Left = 160
+          Top = 24
+          Width = 65
+          Height = 21
+          AutoSize = False
+          Caption = '80 Columns'
+        end
+
+        object Pet80PortEdit: TEdit
+          Left = 234
+          Top = 20
+          Width = 50
+          Height = 23
+          Hint = 
+            'TCP port of 80-column Commodore (PETSCII) connections, 0=disable' +
+            'd (also add the port to Interfaces, e.g. 1.2.3.4:128)'
+          ParentShowHint = False
+          ShowHint = True
+          TabOrder = 1
+          OnChange = PetsciiStatusUpdate
+        end
+        object PetsciiStatusLabel: TLabel
+          Left = 10
+          Top = 46
+          Width = 280
+          Height = 17
+          AutoSize = False
+          Caption = ''
+          Hint = 
+            'A PETSCII connection is recognized by the port it arrives on: add ' +
+            'each port to the Telnet Interfaces (IPs), e.g. 1.2.3.4:64'
+          ParentShowHint = False
+          ShowHint = True
+        end
       end
     end
     object RLoginTabSheet: TTabSheet
@@ -277,6 +381,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
         ParentShowHint = False
         ShowHint = True
         TabOrder = 2
+        OnChange = PetsciiStatusUpdate
       end
       object RLoginEnabledCheckBox: TCheckBox
         Left = 212
@@ -332,14 +437,6 @@ object TelnetCfgDlg: TTelnetCfgDlg
         AutoSize = False
         Caption = 'Conn Timeout'
       end
-      object SFTPMaxInactivityLabel: TLabel
-        Left = 8
-        Top = 136
-        Width = 90
-        Height = 24
-        AutoSize = False
-        Caption = 'Max Inactivity'
-      end
       object SshPortEdit: TEdit
         Left = 98
         Top = 12
@@ -373,6 +470,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
         ParentShowHint = False
         ShowHint = True
         TabOrder = 2
+        OnChange = PetsciiStatusUpdate
       end
       object SshConnTimeoutEdit: TEdit
         Left = 98
@@ -384,26 +482,223 @@ object TelnetCfgDlg: TTelnetCfgDlg
         ShowHint = True
         TabOrder = 3
       end
-      object SFTPEnabledCheckBox: TCheckBox
-        Left = 8
-        Top = 102
-        Width = 195
-        Height = 24
-        Hint = 'Enable SSH File Transfer (SFTP) support'
-        Caption = 'File Transfer (SFTP) Support'
+      object SshAnyAuthCheckBox: TCheckBox
+        Left = 171
+        Top = 72
+        Width = 135
+        Height = 23
+        Hint = 
+          'Accept any SSH user credentials and log in through the terminal ' +
+          '(no SFTP); otherwise require a valid key or user name'
         ParentShowHint = False
         ShowHint = True
+        Caption = 'Any Authentication'
         TabOrder = 4
       end
-      object SFTPMaxInactivityEdit: TEdit
+      object SshErrorLevelLabel: TLabel
+        Left = 8
+        Top = 102
+        Width = 90
+        Height = 21
+        AutoSize = False
+        Caption = 'Error Log Level'
+      end
+      object SshErrorLevelComboBox: TComboBox
         Left = 98
-        Top = 136
-        Width = 45
+        Top = 102
+        Width = 100
         Height = 23
-        Hint = 'Maximum SFTP Session Inactivity'
+        Style = csDropDownList
+        ItemHeight = 15
+        Hint = 'Most severe level at which SSH errors are logged'
         ParentShowHint = False
         ShowHint = True
         TabOrder = 5
+        Items.Strings = (
+          'Emergency'
+          'Alert'
+          'Critical'
+          'Error'
+          'Warning'
+          'Notice'
+          'Normal'
+          'Debug')
+      end
+      object SFTPGroupBox: TGroupBox
+        Left = 8
+        Top = 136
+        Width = 298
+        Height = 56
+        Caption = 'SFTP'
+        TabOrder = 6
+        object SFTPEnabledCheckBox: TCheckBox
+          Left = 10
+          Top = 22
+          Width = 80
+          Height = 21
+          Hint = 'Enable SSH File Transfer (SFTP) support'
+          Caption = 'Enabled'
+          ParentShowHint = False
+          ShowHint = True
+          TabOrder = 0
+          OnClick = SFTPEnabledCheckBoxClick
+        end
+
+        object SFTPMaxInactivityLabel: TLabel
+          Left = 110
+          Top = 24
+          Width = 85
+          Height = 21
+          AutoSize = False
+          Caption = 'Max Inactivity'
+        end
+
+        object SFTPMaxInactivityEdit: TEdit
+          Left = 200
+          Top = 20
+          Width = 80
+          Height = 23
+          Hint = 'Maximum SFTP Session Inactivity'
+          ParentShowHint = False
+          ShowHint = True
+          TabOrder = 1
+        end
+      end
+    end
+    object LimitsTabSheet: TTabSheet
+      Caption = 'Limits'
+      object SessionInactivityLabel: TLabel
+        Left = 8
+        Top = 12
+        Width = 150
+        Height = 21
+        AutoSize = False
+        Caption = 'Session Inactivity'
+      end
+      object SessionInactivityEdit: TEdit
+        Left = 160
+        Top = 12
+        Width = 80
+        Height = 23
+        Hint = 
+          'Disconnect a logged-in user whose connection is idle this long (' +
+          '0=disabled, H-exempt users excluded)'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 0
+      end
+      object LoginInactivityLabel: TLabel
+        Left = 8
+        Top = 42
+        Width = 150
+        Height = 21
+        AutoSize = False
+        Caption = 'Login Inactivity'
+      end
+      object LoginInactivityEdit: TEdit
+        Left = 160
+        Top = 42
+        Width = 80
+        Height = 23
+        Hint = 
+          'Disconnect a user terminal (e.g. ANSI) idle this long while logg' +
+          'ing in (0=disabled)'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 1
+      end
+      object NewUserInactivityLabel: TLabel
+        Left = 8
+        Top = 72
+        Width = 150
+        Height = 21
+        AutoSize = False
+        Caption = 'New User Inactivity'
+      end
+      object NewUserInactivityEdit: TEdit
+        Left = 160
+        Top = 72
+        Width = 80
+        Height = 23
+        Hint = 
+          'Disconnect a new user idle this long while registering (0=disabl' +
+          'ed)'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 2
+      end
+      object DumbTermInactivityLabel: TLabel
+        Left = 8
+        Top = 102
+        Width = 150
+        Height = 21
+        AutoSize = False
+        Caption = 'Dumb Terminal Inactivity'
+      end
+      object DumbTermInactivityEdit: TEdit
+        Left = 160
+        Top = 102
+        Width = 80
+        Height = 23
+        Hint = 
+          'Disconnect a dumb terminal idle this long while logging in (0=di' +
+          'sabled)'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 3
+      end
+      object MaxConConFilterLabel: TLabel
+        Left = 8
+        Top = 132
+        Width = 150
+        Height = 21
+        AutoSize = False
+        Caption = 'Con-Conn Filter Threshold'
+      end
+      object MaxConConFilterEdit: TEdit
+        Left = 160
+        Top = 132
+        Width = 45
+        Height = 23
+        Hint = 
+          'Times an IP address may reach the Max Con-Conn limit before bein' +
+          'g added to the IP filter (0=disabled)'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 4
+        OnChange = MaxConConFilterEditChange
+      end
+      object MaxConConFilterDurationLabel: TLabel
+        Left = 8
+        Top = 162
+        Width = 150
+        Height = 21
+        AutoSize = False
+        Caption = 'Con-Conn Filter Duration'
+      end
+      object MaxConConFilterDurationEdit: TEdit
+        Left = 160
+        Top = 162
+        Width = 80
+        Height = 23
+        Hint = 
+          'Lifetime of an automatically-added IP filter entry (0=forever)'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 5
+      end
+      object MaxConConFilterSilentCheckBox: TCheckBox
+        Left = 8
+        Top = 192
+        Width = 298
+        Height = 23
+        Hint = 
+          'Add abusers to text/ip-silent.can (dropped without logging) inst' +
+          'ead of text/ip.can'
+        ParentShowHint = False
+        ShowHint = True
+        Caption = 'Con-Conn Filter Silently (to ip-silent.can)'
+        TabOrder = 6
       end
     end
     object SoundTabSheet: TTabSheet
@@ -422,7 +717,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
   end
   object OKBtn: TButton
     Left = 23
-    Top = 232
+    Top = 267
     Width = 88
     Height = 29
     Caption = 'OK'
@@ -433,7 +728,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
   end
   object CancelBtn: TButton
     Left = 120
-    Top = 232
+    Top = 267
     Width = 87
     Height = 29
     Cancel = True
@@ -443,7 +738,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
   end
   object ApplyBtn: TButton
     Left = 218
-    Top = 232
+    Top = 267
     Width = 88
     Height = 29
     Cancel = True
@@ -454,6 +749,6 @@ object TelnetCfgDlg: TTelnetCfgDlg
   object OpenDialog: TOpenDialog
     Filter = 'Wave Files|*.wav'
     Options = [ofHideReadOnly, ofNoChangeDir, ofEnableSizing, ofDontAddToRecent]
-    Top = 248
+    Top = 283
   end
 end

@@ -1690,6 +1690,11 @@ BBS over MQTT 5.0 (TLS-PSK, TLS+CA, or mTLS).
   prefix for the per-server log
 - Restored the "SBBSCTRL environment variable missing" startup
   warning
+- Server configuration dialogs now cover settings that were only
+  in SCFG: rate limits, reverse proxy, Terminal Server inactivity
+  limits and PETSCII ports, Mail DKIM signing, Web file base and
+  HTTPS-only, FTP upload size limits, and (Properties → Network)
+  outgoing addresses and bind retries (issue #1458)
 
 ## Synchronet Virtual DOS Modem (svdm.exe) for Windows
 

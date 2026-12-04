@@ -28,6 +28,8 @@
 #include "WebCfgDlgUnit.h"
 #include "TextFileEditUnit.h"
 #include "SoundCfgDlgUnit.h"
+#include "RateLimitCfgDlgUnit.h"
+#include "ProxyCfgDlgUnit.h"
 #include <stdio.h>			// sprintf()
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
@@ -73,6 +75,8 @@ void __fastcall TWebCfgDlg::FormShow(TObject *Sender)
         HSTSEnableCheckBox->Checked = true;
     else
         HSTSEnableCheckBox->Checked = false;
+    NoHttpCheckBox->Checked = (MainForm->web_startup.options & WEB_OPT_NO_HTTP) != 0;
+    MaxClientsErrorCheckBox->Checked = MainForm->web_startup.max_clients_error;
 
     AuthTypesEdit->Text = AnsiString(MainForm->web_startup.default_auth_list);
     HtmlRootEdit->Text=AnsiString(MainForm->web_startup.root_dir);
@@ -97,6 +101,12 @@ void __fastcall TWebCfgDlg::FormShow(TObject *Sender)
     AccessLogCheckBoxClick(Sender);
     LogFileCheckBox->Checked=MainForm->WebLogFile;
 	LogBaseNameEdit->Text = AnsiString(MainForm->web_startup.logfile_base);
+    CustomLogFmtEdit->Text = AnsiString(MainForm->web_startup.custom_log_fmt);
+
+    FileBaseCheckBox->Checked = !(MainForm->web_startup.options & WEB_OPT_NO_FILEBASE);
+    FileVPathEdit->Text = AnsiString(MainForm->web_startup.file_vpath_prefix);
+    FileIndexScriptEdit->Text = AnsiString(MainForm->web_startup.file_index_script);
+    FileVPathVhostsCheckBox->Checked = MainForm->web_startup.file_vpath_for_vhosts;
 
     VirtualHostsCheckBox->Checked=MainForm->web_startup.options&WEB_OPT_VIRTUAL_HOSTS;
 
@@ -107,6 +117,7 @@ void __fastcall TWebCfgDlg::FormShow(TObject *Sender)
 
     CGICheckBoxClick(Sender);
     TlsEnableCheckBoxClick(Sender);
+    FileBaseCheckBoxClick(Sender);
 }
 //---------------------------------------------------------------------------
 void __fastcall TWebCfgDlg::OKBtnClick(TObject *Sender)
@@ -129,6 +140,11 @@ void __fastcall TWebCfgDlg::OKBtnClick(TObject *Sender)
         MainForm->web_startup.options |= WEB_OPT_HSTS_SAFE;
     else
         MainForm->web_startup.options &= ~WEB_OPT_HSTS_SAFE;
+    if(NoHttpCheckBox->Checked)
+        MainForm->web_startup.options |= WEB_OPT_NO_HTTP;
+    else
+        MainForm->web_startup.options &= ~WEB_OPT_NO_HTTP;
+    MainForm->web_startup.max_clients_error = MaxClientsErrorCheckBox->Checked;
 
     SAFECOPY(MainForm->web_startup.default_auth_list
         ,AuthTypesEdit->Text.c_str());
@@ -142,6 +158,18 @@ void __fastcall TWebCfgDlg::OKBtnClick(TObject *Sender)
         ,ServerSideJsExtEdit->Text.c_str());
 	SAFECOPY(MainForm->web_startup.logfile_base
 		,LogBaseNameEdit->Text.c_str());
+    SAFECOPY(MainForm->web_startup.custom_log_fmt
+        ,CustomLogFmtEdit->Text.c_str());
+
+    if(FileBaseCheckBox->Checked)
+        MainForm->web_startup.options &= ~WEB_OPT_NO_FILEBASE;
+    else
+        MainForm->web_startup.options |= WEB_OPT_NO_FILEBASE;
+    SAFECOPY(MainForm->web_startup.file_vpath_prefix
+        ,FileVPathEdit->Text.c_str());
+    SAFECOPY(MainForm->web_startup.file_index_script
+        ,FileIndexScriptEdit->Text.c_str());
+    MainForm->web_startup.file_vpath_for_vhosts = FileVPathVhostsCheckBox->Checked;
 
     SAFECOPY(MainForm->web_startup.default_cgi_content
         ,CGIContentEdit->Text.c_str());
@@ -191,6 +219,8 @@ void __fastcall TWebCfgDlg::AccessLogCheckBoxClick(TObject *Sender)
 {
     LogBaseLabel->Enabled=AccessLogCheckBox->Checked;
     LogBaseNameEdit->Enabled=AccessLogCheckBox->Checked;
+    CustomLogFmtLabel->Enabled=AccessLogCheckBox->Checked;
+    CustomLogFmtEdit->Enabled=AccessLogCheckBox->Checked;
 }
 //---------------------------------------------------------------------------
 
@@ -245,6 +275,7 @@ void __fastcall TWebCfgDlg::TlsEnableCheckBoxClick(TObject *Sender)
     TlsPortEdit->Enabled = enabled;
     TlsPortLabel->Enabled = enabled;
     HSTSEnableCheckBox->Enabled = enabled;
+    NoHttpCheckBox->Enabled = enabled;
 }
 //---------------------------------------------------------------------------
 
@@ -256,3 +287,38 @@ void __fastcall TWebCfgDlg::ConfigureSoundButtonClick(TObject *Sender)
 }
 //---------------------------------------------------------------------------
 
+void __fastcall TWebCfgDlg::RateLimitButtonClick(TObject *Sender)
+{
+    RateLimitCfgDlg->max_connects = &MainForm->web_startup.max_connects_per_period;
+    RateLimitCfgDlg->connect_period = &MainForm->web_startup.connect_rate_limit_period;
+    RateLimitCfgDlg->max_requests = &MainForm->web_startup.max_requests_per_period;
+    RateLimitCfgDlg->request_period = &MainForm->web_startup.request_rate_limit_period;
+    RateLimitCfgDlg->rate_limit = &MainForm->web_startup.rate_limit;
+    RateLimitCfgDlg->Caption = "Web Server Rate Limiting";
+    RateLimitCfgDlg->ShowModal();
+}
+//---------------------------------------------------------------------------
+
+void __fastcall TWebCfgDlg::ProxyButtonClick(TObject *Sender)
+{
+    ProxyCfgDlg->options = &MainForm->web_startup.options;
+    ProxyCfgDlg->ip_header = MainForm->web_startup.proxy_ip_header;
+    ProxyCfgDlg->ip_header_size = sizeof MainForm->web_startup.proxy_ip_header;
+    ProxyCfgDlg->trust = MainForm->web_startup.proxy_ip_trust;
+    ProxyCfgDlg->trust_size = sizeof MainForm->web_startup.proxy_ip_trust;
+    ProxyCfgDlg->Caption = "Web Server Reverse Proxy";
+    ProxyCfgDlg->ShowModal();
+}
+//---------------------------------------------------------------------------
+
+void __fastcall TWebCfgDlg::FileBaseCheckBoxClick(TObject *Sender)
+{
+    bool enabled = FileBaseCheckBox->Checked;
+
+    FileVPathLabel->Enabled = enabled;
+    FileVPathEdit->Enabled = enabled;
+    FileIndexScriptLabel->Enabled = enabled;
+    FileIndexScriptEdit->Enabled = enabled;
+    FileVPathVhostsCheckBox->Enabled = enabled;
+}
+//---------------------------------------------------------------------------

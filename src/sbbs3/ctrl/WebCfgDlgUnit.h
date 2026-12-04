@@ -90,6 +90,19 @@ __published:	// IDE-managed Components
     TEdit *AuthTypesEdit;
     TLabel *MaxConConLabel;
     TEdit *MaxConConEdit;
+    TCheckBox *MaxClientsErrorCheckBox;
+    TButton *RateLimitButton;
+    TButton *ProxyButton;
+    TCheckBox *NoHttpCheckBox;
+    TTabSheet *FilesTabSheet;
+    TCheckBox *FileBaseCheckBox;
+    TLabel *FileVPathLabel;
+    TEdit *FileVPathEdit;
+    TLabel *FileIndexScriptLabel;
+    TEdit *FileIndexScriptEdit;
+    TCheckBox *FileVPathVhostsCheckBox;
+    TLabel *CustomLogFmtLabel;
+    TEdit *CustomLogFmtEdit;
     void __fastcall FormShow(TObject *Sender);
     void __fastcall OKBtnClick(TObject *Sender);
     void __fastcall AccessLogCheckBoxClick(TObject *Sender);
@@ -98,6 +111,9 @@ __published:	// IDE-managed Components
     void __fastcall CGICheckBoxClick(TObject *Sender);
     void __fastcall TlsEnableCheckBoxClick(TObject *Sender);
     void __fastcall ConfigureSoundButtonClick(TObject *Sender);
+    void __fastcall RateLimitButtonClick(TObject *Sender);
+    void __fastcall ProxyButtonClick(TObject *Sender);
+    void __fastcall FileBaseCheckBoxClick(TObject *Sender);
 private:	// User declarations
 public:		// User declarations
     __fastcall TWebCfgDlg(TComponent* Owner);

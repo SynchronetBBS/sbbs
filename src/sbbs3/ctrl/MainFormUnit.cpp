@@ -25,6 +25,7 @@
 #include "getstats.h"
 #include "load_cfg.h"
 #include "logfile.h"
+#include "netwrap.h"
 #include "semfile.h"
 #include "sockwrap.h"
 #include <mmsystem.h> // PlaySound()
@@ -3080,6 +3081,25 @@ void __fastcall TMainForm::PropertiesExecute(TObject *Sender)
         =global.login_attempt.tempban_duration ? AnsiString(duration_to_str(global.login_attempt.tempban_duration, str, sizeof(str)))
             : AnsiString("<disabled>");
 
+    if(global.outgoing4.s_addr==INADDR_ANY)
+        PropertiesDlg->Outgoing4Edit->Text="";
+    else
+        PropertiesDlg->Outgoing4Edit->Text=IPv4AddressToStr(global.outgoing4.s_addr, str, sizeof str);
+    struct in6_addr wildcard6;
+    memset(&wildcard6, 0, sizeof wildcard6);
+    if(memcmp(&global.outgoing6, &wildcard6, sizeof wildcard6)==0)
+        PropertiesDlg->Outgoing6Edit->Text="";
+    else {
+        union xp_sockaddr addr;
+        memset(&addr, 0, sizeof addr);
+        addr.in6.sin6_family = AF_INET6;
+        addr.in6.sin6_addr = global.outgoing6;
+        PropertiesDlg->Outgoing6Edit->Text=inet_addrtop(&addr, str, sizeof str);
+    }
+    PropertiesDlg->TlsErrorLevelComboBox->ItemIndex=global.tls_error_level;
+    PropertiesDlg->BindRetryCountEdit->Text=IntToStr(global.bind_retry_count);
+    PropertiesDlg->BindRetryDelayEdit->Text=duration_to_str(global.bind_retry_delay, str, sizeof str);
+
     if(MaxLogLen==0)
 		PropertiesDlg->MaxLogLenEdit->Text="<unlimited>";
     else
@@ -3154,6 +3174,47 @@ void __fastcall TMainForm::PropertiesExecute(TObject *Sender)
         global.login_attempt.filter_duration = parse_duration(PropertiesDlg->LoginAttemptFilterDurationEdit->Text.c_str());
         global.login_attempt.tempban_threshold = PropertiesDlg->LoginAttemptTempBanThresholdEdit->Text.ToIntDef(0);
         global.login_attempt.tempban_duration = parse_duration(PropertiesDlg->LoginAttemptTempBanDurationEdit->Text.c_str());
+
+        /* Network parameters, copied to the servers not configured with unique values */
+        struct in_addr outgoing4 = global.outgoing4;
+        struct in6_addr outgoing6 = global.outgoing6;
+        int tls_error_level = global.tls_error_level;
+        uint bind_retry_count = global.bind_retry_count;
+        uint bind_retry_delay = global.bind_retry_delay;
+
+        uint32_t addr4 = parseIPv4Address(PropertiesDlg->Outgoing4Edit->Text.Trim().c_str());
+        if(addr4 != INADDR_NONE)
+            global.outgoing4.s_addr = addr4;
+        global.outgoing6 = parseIPv6Address(PropertiesDlg->Outgoing6Edit->Text.Trim().c_str());
+        if(PropertiesDlg->TlsErrorLevelComboBox->ItemIndex >= 0)
+            global.tls_error_level = PropertiesDlg->TlsErrorLevelComboBox->ItemIndex;
+        global.bind_retry_count = PropertiesDlg->BindRetryCountEdit->Text.ToIntDef(bind_retry_count);
+        global.bind_retry_delay = (uint)parse_duration(PropertiesDlg->BindRetryDelayEdit->Text.c_str());
+
+        if(bbs_startup.outgoing4.s_addr == outgoing4.s_addr)            bbs_startup.outgoing4 = global.outgoing4;
+        if(ftp_startup.outgoing4.s_addr == outgoing4.s_addr)            ftp_startup.outgoing4 = global.outgoing4;
+        if(mail_startup.outgoing4.s_addr == outgoing4.s_addr)           mail_startup.outgoing4 = global.outgoing4;
+        if(services_startup.outgoing4.s_addr == outgoing4.s_addr)       services_startup.outgoing4 = global.outgoing4;
+
+        if(memcmp(&bbs_startup.outgoing6, &outgoing6, sizeof outgoing6) == 0)       bbs_startup.outgoing6 = global.outgoing6;
+        if(memcmp(&ftp_startup.outgoing6, &outgoing6, sizeof outgoing6) == 0)       ftp_startup.outgoing6 = global.outgoing6;
+        if(memcmp(&mail_startup.outgoing6, &outgoing6, sizeof outgoing6) == 0)      mail_startup.outgoing6 = global.outgoing6;
+        if(memcmp(&services_startup.outgoing6, &outgoing6, sizeof outgoing6) == 0)  services_startup.outgoing6 = global.outgoing6;
+
+        if(mail_startup.tls_error_level == tls_error_level)     mail_startup.tls_error_level = global.tls_error_level;
+        if(web_startup.tls_error_level == tls_error_level)      web_startup.tls_error_level = global.tls_error_level;
+
+        if(bbs_startup.bind_retry_count == bind_retry_count)            bbs_startup.bind_retry_count = global.bind_retry_count;
+        if(ftp_startup.bind_retry_count == bind_retry_count)            ftp_startup.bind_retry_count = global.bind_retry_count;
+        if(mail_startup.bind_retry_count == bind_retry_count)           mail_startup.bind_retry_count = global.bind_retry_count;
+        if(services_startup.bind_retry_count == bind_retry_count)       services_startup.bind_retry_count = global.bind_retry_count;
+        if(web_startup.bind_retry_count == bind_retry_count)            web_startup.bind_retry_count = global.bind_retry_count;
+
+        if(bbs_startup.bind_retry_delay == bind_retry_delay)            bbs_startup.bind_retry_delay = global.bind_retry_delay;
+        if(ftp_startup.bind_retry_delay == bind_retry_delay)            ftp_startup.bind_retry_delay = global.bind_retry_delay;
+        if(mail_startup.bind_retry_delay == bind_retry_delay)           mail_startup.bind_retry_delay = global.bind_retry_delay;
+        if(services_startup.bind_retry_delay == bind_retry_delay)       services_startup.bind_retry_delay = global.bind_retry_delay;
+        if(web_startup.bind_retry_delay == bind_retry_delay)            web_startup.bind_retry_delay = global.bind_retry_delay;
 
         MaxLogLen
         	=PropertiesDlg->MaxLogLenEdit->Text.ToIntDef(0);

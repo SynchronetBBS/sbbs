@@ -566,6 +566,115 @@ object PropertiesDlg: TPropertiesDlg
         TabOrder = 5
       end
     end
+    object NetworkTabSheet: TTabSheet
+      Caption = 'Network'
+      object Outgoing4Label: TLabel
+        Left = 8
+        Top = 12
+        Width = 103
+        Height = 21
+        AutoSize = False
+        Caption = 'Outgoing IPv4'
+      end
+      object Outgoing4Edit: TEdit
+        Left = 113
+        Top = 12
+        Width = 158
+        Height = 23
+        Hint = 
+          'IPv4 address to make outgoing connections from (blank for any)'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 0
+      end
+      object Outgoing6Label: TLabel
+        Left = 8
+        Top = 42
+        Width = 103
+        Height = 21
+        AutoSize = False
+        Caption = 'Outgoing IPv6'
+      end
+      object Outgoing6Edit: TEdit
+        Left = 113
+        Top = 42
+        Width = 158
+        Height = 23
+        Hint = 
+          'IPv6 address to make outgoing connections from (blank for any)'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 1
+      end
+      object TlsErrorLevelLabel: TLabel
+        Left = 8
+        Top = 72
+        Width = 103
+        Height = 21
+        AutoSize = False
+        Caption = 'TLS Error Level'
+      end
+      object TlsErrorLevelComboBox: TComboBox
+        Left = 113
+        Top = 72
+        Width = 100
+        Height = 23
+        Style = csDropDownList
+        ItemHeight = 15
+        Hint = 'Most severe level at which TLS errors are logged'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 2
+        Items.Strings = (
+          'Emergency'
+          'Alert'
+          'Critical'
+          'Error'
+          'Warning'
+          'Notice'
+          'Normal'
+          'Debug')
+      end
+      object BindRetryCountLabel: TLabel
+        Left = 8
+        Top = 102
+        Width = 103
+        Height = 21
+        AutoSize = False
+        Caption = 'Bind Retry Count'
+      end
+      object BindRetryCountEdit: TEdit
+        Left = 113
+        Top = 102
+        Width = 45
+        Height = 23
+        Hint = 
+          'How many more times to try binding a network port that is in use'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 3
+      end
+      object BindRetryDelayLabel: TLabel
+        Left = 8
+        Top = 132
+        Width = 103
+        Height = 21
+        AutoSize = False
+        Caption = 'Bind Retry Delay'
+      end
+      object BindRetryDelayEdit: TEdit
+        Left = 113
+        Top = 132
+        Width = 80
+        Height = 23
+        Hint = 
+          'How long to wait between attempts to bind a network port that is' +
+          ' in use'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 4
+      end
+    end
     object JavaScriptTabSheet: TTabSheet
       Caption = 'JavaScript'
       ImageIndex = 3

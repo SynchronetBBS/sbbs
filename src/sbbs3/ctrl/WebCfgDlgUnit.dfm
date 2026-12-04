@@ -146,6 +146,33 @@ object WebCfgDlg: TWebCfgDlg
         ShowHint = True
         TabOrder = 6
       end
+      object RateLimitButton: TButton
+        Left = 171
+        Top = 101
+        Width = 135
+        Height = 25
+        Hint = 
+          'Configure connection and request rate limits and auto-filtering'
+        ParentShowHint = False
+        ShowHint = True
+        Caption = 'Rate Limits...'
+        TabOrder = 7
+        OnClick = RateLimitButtonClick
+      end
+      object ProxyButton: TButton
+        Left = 171
+        Top = 131
+        Width = 135
+        Height = 25
+        Hint = 
+          'Configure client IP header, PROXY protocol support, and trusted ' +
+          'proxies'
+        ParentShowHint = False
+        ShowHint = True
+        Caption = 'Reverse Proxy...'
+        TabOrder = 8
+        OnClick = ProxyButtonClick
+      end
     end
     object TlsTabSheet: TTabSheet
       Caption = 'TLS'
@@ -210,6 +237,17 @@ object WebCfgDlg: TWebCfgDlg
         ParentShowHint = False
         ShowHint = True
         TabOrder = 3
+      end
+      object NoHttpCheckBox: TCheckBox
+        Left = 8
+        Top = 102
+        Width = 270
+        Height = 23
+        Hint = 'Don''t accept plain (unencrypted) HTTP connections'
+        ParentShowHint = False
+        ShowHint = True
+        Caption = 'HTTPS Only (disable HTTP)'
+        TabOrder = 4
       end
     end
     object HttpTabSheet: TTabSheet
@@ -318,6 +356,15 @@ object WebCfgDlg: TWebCfgDlg
         ShowHint = True
         TabOrder = 3
       end
+      object WebHandlersButton: TButton
+        Left = 150
+        Top = 161
+        Width = 128
+        Height = 23
+        Caption = 'Content Handlers'
+        TabOrder = 6
+        OnClick = WebHandlersButtonClick
+      end
     end
     object CGITabSheet: TTabSheet
       Caption = 'CGI'
@@ -417,14 +464,67 @@ object WebCfgDlg: TWebCfgDlg
         TabOrder = 5
         OnClick = CGIEnvButtonClick
       end
-      object WebHandlersButton: TButton
-        Left = 150
-        Top = 165
-        Width = 128
+    end
+    object FilesTabSheet: TTabSheet
+      Caption = 'Files'
+      object FileBaseCheckBox: TCheckBox
+        Left = 8
+        Top = 12
+        Width = 135
         Height = 23
-        Caption = 'Content Handlers'
-        TabOrder = 6
-        OnClick = WebHandlersButtonClick
+        Hint = 'Allow browsing and downloading of file areas over the web'
+        ParentShowHint = False
+        ShowHint = True
+        Caption = 'Enabled'
+        TabOrder = 0
+        OnClick = FileBaseCheckBoxClick
+      end
+      object FileVPathLabel: TLabel
+        Left = 8
+        Top = 42
+        Width = 90
+        Height = 21
+        AutoSize = False
+        Caption = 'Virtual Path'
+      end
+      object FileVPathEdit: TEdit
+        Left = 98
+        Top = 42
+        Width = 180
+        Height = 23
+        Hint = 'URL path under which file areas appear (e.g. /files/)'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 1
+      end
+      object FileIndexScriptLabel: TLabel
+        Left = 8
+        Top = 72
+        Width = 90
+        Height = 21
+        AutoSize = False
+        Caption = 'Index Script'
+      end
+      object FileIndexScriptEdit: TEdit
+        Left = 98
+        Top = 72
+        Width = 180
+        Height = 23
+        Hint = 'Script that generates file area listings'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 2
+      end
+      object FileVPathVhostsCheckBox: TCheckBox
+        Left = 8
+        Top = 102
+        Width = 270
+        Height = 23
+        Hint = 'Also make file areas available on virtual hosts'
+        ParentShowHint = False
+        ShowHint = True
+        Caption = 'Also for Virtual Hosts'
+        TabOrder = 3
       end
     end
     object LogTabSheet: TTabSheet
@@ -432,7 +532,7 @@ object WebCfgDlg: TWebCfgDlg
       ImageIndex = 1
       object LogBaseLabel: TLabel
         Left = 8
-        Top = 129
+        Top = 142
         Width = 90
         Height = 23
         AutoSize = False
@@ -440,58 +540,89 @@ object WebCfgDlg: TWebCfgDlg
       end
       object LogFileCheckBox: TCheckBox
         Left = 8
-        Top = 12
+        Top = 37
         Width = 270
-        Height = 22
+        Height = 23
         Hint = 'Save log entries to a file (in your DATA directory)'
         Caption = 'Log to Disk'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 0
+        TabOrder = 1
       end
       object DebugRxCheckBox: TCheckBox
         Left = 8
-        Top = 39
+        Top = 62
         Width = 180
-        Height = 21
+        Height = 23
         Hint = 'Log (debug) all received HTTP requests'
         Caption = 'Received Requests'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 1
+        TabOrder = 2
       end
       object DebugTxCheckBox: TCheckBox
         Left = 8
-        Top = 66
+        Top = 87
         Width = 180
         Height = 23
         Hint = 'Log (debug) transmitted HTTP responses'
         Caption = 'Transmitted Responses'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 2
+        TabOrder = 3
       end
       object AccessLogCheckBox: TCheckBox
         Left = 8
-        Top = 93
+        Top = 112
         Width = 180
-        Height = 22
+        Height = 23
         Hint = 'Create HTTP access log files'
         Caption = 'Create Access Log Files'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 3
+        TabOrder = 4
         OnClick = AccessLogCheckBoxClick
       end
       object LogBaseNameEdit: TEdit
         Left = 98
-        Top = 129
+        Top = 142
         Width = 180
         Height = 21
         Hint = 'Base directory and filename for HTTP access log files'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 4
+        TabOrder = 5
+      end
+      object CustomLogFmtLabel: TLabel
+        Left = 8
+        Top = 172
+        Width = 90
+        Height = 21
+        AutoSize = False
+        Caption = 'Custom Format'
+      end
+      object CustomLogFmtEdit: TEdit
+        Left = 98
+        Top = 172
+        Width = 180
+        Height = 23
+        Hint = 'Format of access log lines (blank for Combined Log Format)'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 6
+      end
+      object MaxClientsErrorCheckBox: TCheckBox
+        Left = 8
+        Top = 12
+        Width = 180
+        Height = 23
+        Hint = 
+          'Log an error when a connection is refused because Max Clients wa' +
+          's reached'
+        ParentShowHint = False
+        ShowHint = True
+        Caption = 'Log Error When Full'
+        TabOrder = 0
       end
     end
     object SoundTabSheet: TTabSheet

@@ -28,6 +28,7 @@
 #include "FtpCfgDlgUnit.h"
 #include "TextFileEditUnit.h"
 #include "SoundCfgDlgUnit.h"
+#include "RateLimitCfgDlgUnit.h"
 #include <stdio.h>			// sprintf()
 //---------------------------------------------------------------------
 #pragma resource "*.dfm"
@@ -54,6 +55,22 @@ void __fastcall TFtpCfgDlg::FormShow(TObject *Sender)
 		IPv4AddressToStr(MainForm->ftp_startup.pasv_ip_addr.s_addr, str, sizeof str);
         PasvIPv4AddrEdit->Text=AnsiString(str);
     }
+    struct in6_addr unspecified6;
+    memset(&unspecified6, 0, sizeof unspecified6);
+    if(memcmp(&MainForm->ftp_startup.pasv_ip6_addr, &unspecified6, sizeof unspecified6) == 0)
+        PasvIPv6AddrEdit->Text="<unspecified>";
+    else {
+        union xp_sockaddr addr;
+        memset(&addr, 0, sizeof addr);
+        addr.in6.sin6_family = AF_INET6;
+        addr.in6.sin6_addr = MainForm->ftp_startup.pasv_ip6_addr;
+        PasvIPv6AddrEdit->Text = AnsiString(inet_addrtop(&addr, str, sizeof str));
+    }
+
+    MinFileSizeEdit->Text = byte_count_to_str(MainForm->ftp_startup.min_fsize, str, sizeof str);
+    MaxFileSizeEdit->Text = byte_count_to_str(MainForm->ftp_startup.max_fsize, str, sizeof str);
+    FtpsCheckBox->Checked = !(MainForm->ftp_startup.options & FTP_OPT_NO_FTPS);
+    MaxClientsErrorCheckBox->Checked = MainForm->ftp_startup.max_clients_error;
 
     MaxClientsEdit->Text=AnsiString((int)MainForm->ftp_startup.max_clients);
     MaxInactivityEdit->Text = duration_to_str(MainForm->ftp_startup.max_inactivity, str, sizeof str);
@@ -93,6 +110,14 @@ void __fastcall TFtpCfgDlg::OKBtnClick(TObject *Sender)
     iniFreeStringList(MainForm->ftp_startup.interfaces);
     MainForm->ftp_startup.interfaces = strListSplitCopy(NULL, NetworkInterfaceEdit->Text.c_str(), ",");
     MainForm->ftp_startup.pasv_ip_addr.s_addr=parseIPv4Address(PasvIPv4AddrEdit->Text.c_str());
+    MainForm->ftp_startup.pasv_ip6_addr = parseIPv6Address(PasvIPv6AddrEdit->Text.c_str());
+    MainForm->ftp_startup.min_fsize = parse_byte_count(MinFileSizeEdit->Text.c_str(), 1);
+    MainForm->ftp_startup.max_fsize = parse_byte_count(MaxFileSizeEdit->Text.c_str(), 1);
+    if(FtpsCheckBox->Checked)
+        MainForm->ftp_startup.options &= ~FTP_OPT_NO_FTPS;
+    else
+        MainForm->ftp_startup.options |= FTP_OPT_NO_FTPS;
+    MainForm->ftp_startup.max_clients_error = MaxClientsErrorCheckBox->Checked;
 
     MainForm->ftp_startup.max_clients=MaxClientsEdit->Text.ToIntDef(FTP_DEFAULT_MAX_CLIENTS);
     MainForm->ftp_startup.max_inactivity = parse_duration(MaxInactivityEdit->Text.c_str());
@@ -177,3 +202,14 @@ void __fastcall TFtpCfgDlg::ConfigureSoundButtonClick(TObject *Sender)
 }
 //---------------------------------------------------------------------------
 
+void __fastcall TFtpCfgDlg::RateLimitButtonClick(TObject *Sender)
+{
+    RateLimitCfgDlg->max_connects = NULL;
+    RateLimitCfgDlg->connect_period = NULL;
+    RateLimitCfgDlg->max_requests = &MainForm->ftp_startup.max_requests_per_period;
+    RateLimitCfgDlg->request_period = &MainForm->ftp_startup.request_rate_limit_period;
+    RateLimitCfgDlg->rate_limit = &MainForm->ftp_startup.rate_limit;
+    RateLimitCfgDlg->Caption = "FTP Server Rate Limiting";
+    RateLimitCfgDlg->ShowModal();
+}
+//---------------------------------------------------------------------------
