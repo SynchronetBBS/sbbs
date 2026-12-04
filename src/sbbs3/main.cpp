@@ -5902,6 +5902,7 @@ NO_SSH:
 					if (&uspy_cb[i - 1] == ts_cb) {
 						BOOL already_connected = (uspy_socket[i - 1] != INVALID_SOCKET);
 						SOCKET new_socket = client_socket;
+						call_socket_open_callback(true);
 						fcntl(new_socket, F_SETFL, fcntl(new_socket, F_GETFL) | O_NONBLOCK);
 						if (already_connected)  {
 							lprintf(LOG_ERR, "!ERROR Spy socket %s already in use", uspy_addr.un.sun_path);
