@@ -253,6 +253,7 @@ struct http_request_t {
 	bool accept_ranges;
 	time_t if_range;
 	bool path_info_index;
+	bool no_dynamic;                    /* webctrl.ini DynamicContent=false (#1462) */
 
 	/* CGI parameters */
 	char query_str[MAX_REQUEST_LINE + 1];
@@ -4392,6 +4393,7 @@ static void read_webctrl_section(FILE *file, char *section, http_session_t *sess
 		/* FREE()d in close_request() */
 		session->req.auth_list = strdup(str);
 	}
+	session->req.no_dynamic = !iniReadBool(file, section, "DynamicContent", !session->req.no_dynamic);
 	if ((session->req.path_info_index = iniReadBool(file, section, "PathInfoIndex", false)))
 		check_extra_path(session);
 	if (iniReadString(file, section, "FastCGISocket", "", str) == str) {
@@ -4504,6 +4506,7 @@ static bool check_request(http_session_t * session)
 
 	/* Set default ARS to a 0-length string */
 	session->req.ars[0] = 0;
+	session->req.no_dynamic = false;
 
 	if (session->parsed_vpath == PARSED_VPATH_NONE) {
 		// A [dir] alias request is confined to (and its webctrl.ini walk starts at) the aliased directory
@@ -4634,6 +4637,19 @@ static bool check_request(http_session_t * session)
 			SAFECAT(session->req.physical_path, session->req.extra_path_info);
 			SAFECAT(session->req.virtual_path, session->req.extra_path_info);
 			send_error(session, __LINE__, error_404);
+			return false;
+		}
+	}
+	if (session->req.dynamic && session->req.no_dynamic) {
+		if (session->req.dynamic == IS_SSJS && session->req.xjs_handler[0]) {
+			/* A web_handler.ini handler's file is sent as it is */
+			session->req.dynamic = IS_STATIC;
+			session->req.xjs_handler[0] = '\0';
+		}
+		else {
+			lprintf(LOG_NOTICE, "%04d %-5s [%s] Dynamic content disabled (webctrl.ini) for: %s"
+			        , session->socket, session->client.protocol, session->host_ip, path);
+			send_error(session, __LINE__, "403 Forbidden");
 			return false;
 		}
 	}

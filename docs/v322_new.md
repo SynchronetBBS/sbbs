@@ -491,6 +491,11 @@
   the web root at a request path (e.g. `/webmail/ = ../webmail/root/`),
   without a link or a copy; requests stay confined to that directory and
   its own `webctrl.ini` files apply
+- New `DynamicContent=false` key in `webctrl.ini` refuses (403) every
+  server-side script, CGI or FastCGI request in that directory and below,
+  for every user, e.g. in a directory others can upload to; files with a
+  `web_handler.ini` handler (`.xjs`, `.asc`, ...) are sent as they are,
+  and a `[pattern]` section can set it per file (issue #1462)
 - New **WebMail** client (`webmail/`): users read, search, star, file and
   delete their mail, and write, reply and forward with attachments, in a
   browser on a desktop or a phone, with contacts, signatures, mail
