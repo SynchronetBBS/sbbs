@@ -68,6 +68,7 @@ extern "C" {
 DLLEXPORT char* userdat_filename(scfg_t*, char*, size_t);
 DLLEXPORT char* useridx_filename(scfg_t*, char*, size_t);
 DLLEXPORT char* msgptrs_filename(scfg_t*, int user_number, char*, size_t);
+DLLEXPORT char* mailbox_filename(scfg_t*, int user_number, char*, size_t);
 DLLEXPORT int   openuserdat(scfg_t*, bool for_modify);
 DLLEXPORT bool  seekuserdat(int file, int user_number);
 DLLEXPORT int   closeuserdat(int file);

@@ -568,6 +568,10 @@
   directory: delete it once every host runs v3.22. Scripts that read
   `ctrl/domains.cfg` should use `system.inet_domain_list` instead
 - Adopt the shared rate-limit auto-filter (see Servers)
+- A reply sent by an authenticated user from an outside mail client (e.g.
+  Thunderbird over POP3) now marks the original message "Replied" in the
+  user's Inbox or WebMail mailbox, matched by its `In-Reply-To` header,
+  as replying from the Terminal Server or WebMail already does
 - Fix: POP3 passwords and SMTP AUTH credentials no longer appear in
   the mail server log (with the receive/response debug options on)
   unless the "Echo Passwords Locally" system option is set (issue

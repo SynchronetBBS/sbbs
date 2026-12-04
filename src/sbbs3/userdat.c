@@ -65,6 +65,13 @@ char* msgptrs_filename(scfg_t* cfg, int user_number, char* path, size_t size)
 	return path;
 }
 
+/* The user's private mail base (exec/load/mailbox.js), no file extension */
+char* mailbox_filename(scfg_t* cfg, int user_number, char* path, size_t size)
+{
+	safe_snprintf(path, size, "%suser/%04u/mailbox", cfg->data_dir, user_number);
+	return path;
+}
+
 /****************************************************************************/
 /****************************************************************************/
 void split_userdat(char *userdat, char* field[])

@@ -3076,6 +3076,99 @@ static int smtp_resolve_user(const char* name, bool aliased, char* matched, size
 }
 
 /****************************************************************************/
+/* Set MSG_REPLIED on each message in the open base 'smb' whose Message-ID	*/
+/* is 'id' and that belongs to user 'usernumber': addressed to them			*/
+/* (which == MAIL_YOUR) or, in their private mailbox (MAIL_ALL), not sent	*/
+/* by them. Returns the number of messages marked.							*/
+/****************************************************************************/
+static uint mark_replied_in(SOCKET sock, const char* prot, const char* client_id
+                            , smb_t* smb, uint usernumber, int which, const char* id)
+{
+	uint32_t count = 0;
+	uint     marked = 0;
+	char     from_ext[16];
+	mail_t*  mail = loadmail(smb, &count, usernumber, which, /* mode: */ 0);
+
+	SAFEPRINTF(from_ext, "%u", usernumber);
+	for (uint32_t i = 0; i < count; i++) {
+		smbmsg_t msg{};
+		msg.idx = mail[i];
+		if (smb_lockmsghdr(smb, &msg) != SMB_SUCCESS)
+			continue;
+		if (smb_getmsghdr(smb, &msg) == SMB_SUCCESS) {
+			if (msg.id != NULL && strcmp(msg.id, id) == 0
+			    && !(msg.hdr.attr & MSG_REPLIED)
+			    && (which == MAIL_YOUR || msg.from_ext == NULL || strcmp(msg.from_ext, from_ext) != 0)) {
+				msg.hdr.attr |= MSG_REPLIED;
+				msg.idx.attr = msg.hdr.attr;
+				int result = smb_putmsg(smb, &msg);
+				if (result == SMB_SUCCESS) {
+					lprintf(LOG_INFO, "%04d %-5s %s Marked message #%u in %s as replied: %s"
+					        , sock, prot, client_id, msg.hdr.number, smb->file, id);
+					marked++;
+				} else
+					errprintf(LOG_ERR, WHERE, "%04d %-5s %s !ERROR %d (%s) marking message #%u in %s as replied"
+					          , sock, prot, client_id, result, smb->last_error, msg.hdr.number, smb->file);
+			}
+			smb_freemsgmem(&msg);
+		}
+		smb_unlockmsghdr(smb, &msg);
+	}
+	freemail(mail);
+	return marked;
+}
+
+/****************************************************************************/
+/* User 'usernumber' sent a reply (In-Reply-To: 'reply_id'): mark the		*/
+/* original "Replied" in their Inbox and in their private mailbox, as the	*/
+/* Terminal Server and WebMail do for replies sent from them.				*/
+/****************************************************************************/
+static void mark_replied(SOCKET sock, const char* prot, const char* client_id
+                         , uint usernumber, const char* reply_id)
+{
+	char        id[256];
+	char        path[MAX_PATH + 1];
+	const char* p;
+	const char* end;
+	smb_t       smb{};
+	int         i;
+
+	if (usernumber == 0 || reply_id == NULL)
+		return;
+	/* The first Message-ID listed, angle brackets included */
+	if ((p = strchr(reply_id, '<')) == NULL || (end = strchr(p, '>')) == NULL
+	    || (size_t)(end - p + 1) >= sizeof(id))
+		return;
+	strlcpy(id, p, end - p + 2);
+
+	SAFEPRINTF(smb.file, "%smail", scfg.data_dir);
+	smb.retry_time = scfg.smb_retry_time;
+	smb.subnum = INVALID_SUB;
+	if ((i = smb_open(&smb)) != SMB_SUCCESS)
+		errprintf(LOG_ERR, WHERE, "%04d %-5s %s !ERROR %d (%s) opening %s"
+		          , sock, prot, client_id, i, smb.last_error, smb.file);
+	else {
+		mark_replied_in(sock, prot, client_id, &smb, usernumber, MAIL_YOUR, id);
+		smb_close(&smb);
+	}
+
+	smb = {};
+	mailbox_filename(&scfg, usernumber, smb.file, sizeof smb.file);
+	SAFEPRINTF(path, "%s.shd", smb.file);
+	if (!fexist(path))
+		return;
+	smb.retry_time = scfg.smb_retry_time;
+	smb.subnum = INVALID_SUB;
+	if ((i = smb_open(&smb)) != SMB_SUCCESS) {
+		errprintf(LOG_ERR, WHERE, "%04d %-5s %s !ERROR %d (%s) opening %s"
+		          , sock, prot, client_id, i, smb.last_error, smb.file);
+		return;
+	}
+	mark_replied_in(sock, prot, client_id, &smb, usernumber, MAIL_ALL, id);
+	smb_close(&smb);
+}
+
+/****************************************************************************/
 /* Warn about additional-domain configurations that are probably mistakes	*/
 /****************************************************************************/
 static void check_inet_domain_cfg(void)
@@ -4410,6 +4503,8 @@ static bool smtp_client_thread(smtp_t* smtp)
 					&& chk_ars(&scfg, startup->archive_ars, &relay_user, &client))
 					archive_mail(msgtxt_fname, relay_user.number, "smtp_relay", session_id);
 				pthread_mutex_unlock(&savemsg_mutex);
+				if (rcpt_count > 0)
+					mark_replied(socket, client.protocol, client_id, relay_user.number, msg.reply_id);
 				continue;
 			}
 			if (buf[0] == 0 && state == SMTP_STATE_DATA_HEADER) {
