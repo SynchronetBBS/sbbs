@@ -322,5 +322,19 @@ check("attr codes: color keeps bright", listfiles_apply_attr_codes("\x01h\x01c",
 check("attr codes: normal", listfiles_apply_attr_codes("\x01h\x01n", 14), 7);
 check("attr codes: background", listfiles_apply_attr_codes("\x014", 7), 0x17);
 
+// The lightbar key tips, after the "\xfe " prefix, must fit in 79 columns
+var kd = listfiles_defaults();
+check("operator keys", kd.lightbar_keys_operator
+	, "~Download, ~Batch, ~View, ~Ext, ~Info, ~Fix, ~Remove, ~Move, Space=Tag, ~Quit or ~?");
+check("operator keys fit 79", ("\xfe " + kd.lightbar_keys_operator.replace(/~/g, "")).length <= 79, true);
+check("user keys fit 79", ("\xfe " + kd.lightbar_keys.replace(/~/g, "")).length <= 79, true);
+
+// F (Fix description): what to save, or null for nothing
+check("desc unchanged", listfiles_desc_change("abc", "abc"), null);
+check("desc changed", listfiles_desc_change("abc", "abd"), "abd");
+check("desc cleared", listfiles_desc_change("abc", ""), "");
+check("desc none -> none", listfiles_desc_change(undefined, ""), null);
+check("desc none -> new", listfiles_desc_change(null, "new"), "new");
+
 if (failures.length)
 	throw new Error(failures.length + " failed:\r\n" + failures.join("\r\n"));

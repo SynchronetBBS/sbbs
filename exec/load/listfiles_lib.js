@@ -84,7 +84,7 @@ function listfiles_defaults()
 		// would turn off console.mnemonics()' coloring of the keys)
 		lightbar_keys_prefix: "\x01n\x01c\xfe ",
 		lightbar_keys: "~Download, ~Batch, ~View, ~Extended, ~Info, Space=Tag, ~Quit or ~?",
-		lightbar_keys_operator: "~Download, ~Batch, ~View, ~Extended, ~Info, ~Remove, ~Move, Space=Tag, ~Quit or ~?",
+		lightbar_keys_operator: "~Download, ~Batch, ~View, ~Ext, ~Info, ~Fix, ~Remove, ~Move, Space=Tag, ~Quit or ~?",
 		lightbar_attr: "WH4",
 		// The key tips row's colors ("" for attr.ini's mnemonic colors, the
 		// row not filled) and its key letters' colors (e.g. K6 and WH6)
@@ -771,6 +771,14 @@ function listfiles_window_top(heights, bottom, rows)
 		used += Math.min(heights[top], rows);
 	}
 	return top;
+}
+
+// F (Fix description): the description to save after the sysop typed
+// 'typed' over 'old' (which may be undefined or null), or null when it is
+// unchanged
+function listfiles_desc_change(old, typed)
+{
+	return typed === (old || "") ? null : typed;
 }
 
 this;

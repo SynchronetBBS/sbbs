@@ -571,7 +571,7 @@ int sbbs_t::batchflagprompt(smb_t* smb, file_t** bf, uint* row, const int total
 			break;
 
 	term->cond_blankline();
-	cmd_keys_scope keys_scope(this, "?SP-TBDEVRM");
+	cmd_keys_scope keys_scope(this, "?SP-TBDEVRMF");
 	while (online) {
 		bprintf(text[BatchFlagPrompt]
 		        , ulib + 1
@@ -704,7 +704,7 @@ int sbbs_t::batchflagprompt(smb_t* smb, file_t** bf, uint* row, const int total
 			continue;
 		}
 
-		if ((ch == 'R' || ch == 'M')     /* Delete or Move */
+		if ((ch == 'R' || ch == 'M' || ch == 'F')    /* Delete, Move, or Fix description */
 		    && !(useron.rest & UREST_REMOVE_FILES)
 		    && (dir_op(smb->dirnum) || useron.exempt & UEXEMPT_REMOVE_FILES)) {
 			if (total == 1) {
@@ -758,7 +758,8 @@ int sbbs_t::batchflagprompt(smb_t* smb, file_t** bf, uint* row, const int total
 					term->newline();
 				}
 				term->lncntr = 0;
-				for (c = 0; c < d; c++) {
+				bool stopped = false;
+				for (c = 0; c < d && !stopped; c++) {
 					if (str[c] == '*' || strchr(str + c, '.')) {     /* filename or spec given */
 //						f.dir=dirnum;
 						p = strchr(str + c, ' ');
@@ -766,7 +767,7 @@ int sbbs_t::batchflagprompt(smb_t* smb, file_t** bf, uint* row, const int total
 							p = strchr(str + c, ',');
 						if (p)
 							*p = 0;
-						for (i = 0; i < total; i++) {
+						for (i = 0; i < total && !stopped; i++) {
 							if (!(bf[i]->hdr.attr & MSG_DELETE) && filematch(bf[i]->name, str + c)) {
 								if (ch == 'R') {
 									if (removefile(smb, bf[i])) {
@@ -780,6 +781,8 @@ int sbbs_t::batchflagprompt(smb_t* smb, file_t** bf, uint* row, const int total
 								}
 								else if (ch == 'M')
 									movefile(smb, bf[i], usrdir[ml][md]);
+								else if (ch == 'F' && !editfiledesc(bf[i]))
+									stopped = true;     /* aborted, or not saved */
 							}
 						}
 					}
@@ -800,6 +803,8 @@ int sbbs_t::batchflagprompt(smb_t* smb, file_t** bf, uint* row, const int total
 							}
 							else if (ch == 'M')
 								movefile(smb, f, usrdir[ml][md]);
+							else if (ch == 'F' && !editfiledesc(f))
+								stopped = true;     /* aborted, or not saved */
 						}
 					}
 				}

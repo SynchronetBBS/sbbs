@@ -566,8 +566,54 @@ Listing.prototype.command = function (ch, choose)
 			}
 			this.reload();
 			return CMD_REDRAW;
+		case "F":
+			if (!this.can_remove())
+				return CMD_NEXT;
+			if ((files = choose()) === null)
+				return null;
+			var fixed = 0;
+			for (i = 0; i < files.length && bbs.online; i++) {
+				console.print(bbs.text(EditDescription));
+				var typed = console.getstr(files[i].desc || "", LEN_FDESC, K_LINE | K_EDIT | K_AUTODEL | K_TRIM);
+				if (aborted() || !bbs.online) {	// (Ctrl-C: stop fixing, keep listing)
+					console.aborted = false;
+					bbs.sys_status &= ~SS_ABORT;
+					break;
+				}
+				var desc = listfiles_desc_change(files[i].desc, typed);
+				if (desc === null)
+					continue;
+				if (this.fix_desc(files[i], desc))
+					fixed++;
+				else
+					this.report_vanished(files[i]);
+			}
+			if (fixed)
+				this.reload();
+			return CMD_REDRAW;
 	}
 	return CMD_NEXT;
+};
+
+// Save file f's new description, keeping the rest of its stored record: false
+// if it could not be saved (e.g. the file is no longer in the directory)
+Listing.prototype.fix_desc = function (f, desc)
+{
+	var fb = new FileBase(this.code);
+	if (!fb.open())
+		return false;
+	var saved = false;
+	try {
+		var rec = fb.get(f.name, FileBase.DETAIL.EXTENDED);
+		// Passing the stored extended description keeps update() from
+		// importing a FILE_ID.DIZ into a file that has none
+		if (rec)
+			saved = fb.update(f.name, { desc: desc, extdesc: rec.extdesc || "" });
+	} catch (e) {
+		alert(String(e));
+	}
+	fb.close();
+	return saved;
 };
 
 // After an action on file f failed: if f is no longer in the directory

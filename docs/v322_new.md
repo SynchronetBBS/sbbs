@@ -240,6 +240,9 @@
   List Files loadable module for directories with no new or matching
   files, making them faster (issue #1359); likewise the View File Info
   module, when looking for a file to download or view across directories
+- File listings: new operator command `F` (Fix description) at the
+  batch flagging prompt edits the one-line description of the chosen
+  file(s) in place
 - Fix: editing a file's description from the file information prompts
   wrote back the file's whole record as it was when listed, undoing
   changes another node made in the meantime (e.g. a download count) and
