@@ -166,6 +166,7 @@ struct log_data {
 	char *referrer;
 	char *agent;
 	char *vhost;
+	bool vhost_root;        // vhost has its own root directory: give it its own log file (#1465)
 	int status;
 	off_t size;
 	struct tm completed;
@@ -228,6 +229,7 @@ struct http_request_t {
 	authentication_request_t auth;
 	char host[128];                     /* The requested host. (as used for self-referencing URLs) */
 	char vhost[128];                    /* The requested host. (virtual host) */
+	bool vhost_root;                    /* vhost names a directory in root_dir */
 	int send_location;
 	bool send_content;
 	bool upgrading;
@@ -3824,8 +3826,13 @@ static bool get_dir_alias_path(http_session_t * session, enum get_fullpath* resu
 static enum get_fullpath get_fullpath(http_session_t * session)
 {
 	char str[MAX_PATH + 1];
-	bool vhost = false;
 	enum get_fullpath result;
+
+	session->req.vhost_root = false;
+	if (session->req.vhost[0] && (startup->options & WEB_OPT_VIRTUAL_HOSTS)) {
+		safe_snprintf(str, sizeof(str), "%s/%s", root_dir, session->req.vhost);
+		session->req.vhost_root = isdir(str);
+	}
 
 	if (get_dir_alias_path(session, &result))
 		return result;
@@ -3843,18 +3850,13 @@ static enum get_fullpath get_fullpath(http_session_t * session)
 		}
 	}
 
-	if (session->req.vhost[0] && startup->options & WEB_OPT_VIRTUAL_HOSTS) {
-		safe_snprintf(str, sizeof(str), "%s/%s", root_dir, session->req.vhost);
-		if (isdir(str)) {
-			vhost = true;
-			safe_snprintf(str, sizeof(str), "%s/%s%s", root_dir, session->req.vhost, session->req.physical_path);
-		} else
-			safe_snprintf(str, sizeof(str), "%s%s", root_dir, session->req.physical_path);
-	} else
+	if (session->req.vhost_root)
+		safe_snprintf(str, sizeof(str), "%s/%s%s", root_dir, session->req.vhost, session->req.physical_path);
+	else
 		safe_snprintf(str, sizeof(str), "%s%s", root_dir, session->req.physical_path);
 
 	if (!(startup->options & WEB_OPT_NO_FILEBASE)
-	    && startup->file_vpath_prefix[0] && (vhost == false || startup->file_vpath_for_vhosts == true)
+	    && startup->file_vpath_prefix[0] && (!session->req.vhost_root || startup->file_vpath_for_vhosts == true)
 	    && strncmp(session->req.physical_path, startup->file_vpath_prefix, strlen(startup->file_vpath_prefix)) == 0) {
 		session->parsed_vpath = resolve_vpath(session, session->req.physical_path);
 		switch (session->parsed_vpath) {
@@ -4132,9 +4134,11 @@ static bool get_req(http_session_t * session, char *request_line)
 				send_error(session, __LINE__, fullpath_valid == FULLPATH_NOEXIST ? error_404 : error_500);
 				return false;
 			}
-			if (session->req.ld != NULL && session->req.ld->vhost == NULL)
+			if (session->req.ld != NULL && session->req.ld->vhost == NULL) {
 				/* FREE()d in http_logging_thread() */
 				session->req.ld->vhost = strdup(session->req.vhost);
+				session->req.ld->vhost_root = session->req.vhost_root;
+			}
 			session->req.dynamic = is_dynamic_req(session);
 			add_env(session, "QUERY_STRING", session->req.query_str);
 
@@ -8112,7 +8116,8 @@ void http_logging_thread(void* arg)
 			continue;
 		}
 		SAFECOPY(newfilename, base);
-		if ((startup->options & WEB_OPT_VIRTUAL_HOSTS) && !(startup->options & WEB_OPT_ONE_HTTP_LOG) && ld->vhost != NULL) {
+		if ((startup->options & WEB_OPT_VIRTUAL_HOSTS) && !(startup->options & WEB_OPT_ONE_HTTP_LOG)
+		    && ld->vhost != NULL && ld->vhost_root) {
 			char  vhost[128];
 			SAFECOPY(vhost, ld->vhost);
 #ifdef _WIN32

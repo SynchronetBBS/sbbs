@@ -438,6 +438,12 @@
 - Fix: the stock error directories now include `413.html` and
   `503.html` pages, so those errors no longer show a built-in page
   asking the visitor to notify the sysop (issue #1446)
+- Fix: with virtual hosts enabled and `ONE_HTTP_LOG` off, a client
+  could create a new access log file by sending a made-up `Host:`
+  header. Only hosts with their own directory in the web root now
+  get an `http-<host>-<date>.log` file; requests for any other host
+  name, the server's own included, go to `http-<date>.log` (issue
+  #1465)
 - New **subnet-aggregated connection rate limiter**, in addition
   to the per-request rate limiter from v3.21c, enforced at accept
   time (counts even aborted TLS handshakes that never produce a
