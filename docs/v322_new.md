@@ -418,6 +418,7 @@
 - `dosemu.ini` and `external.bat` moved from `exec/` to `ctrl/`, so a sysop's
   edits survive an update; `update.js` moves existing copies, and `exec/` is
   still checked if they are not in `ctrl/` (issue #1454)
+- Fix: the N key now works at the file download "Quit or [Next]" prompt
 
 ## Web Server
 

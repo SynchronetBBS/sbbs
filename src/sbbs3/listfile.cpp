@@ -1055,7 +1055,7 @@ int sbbs_t::listfileinfo(const int dirnum, const char *filespec, const int mode)
 		}
 		else if (mode == FI_DOWNLOAD || mode == FI_USERXFER) {
 			char keys[128];
-			SAFEPRINTF(keys, "\r%c", quit_key());
+			SAFEPRINTF(keys, "\rN%c", quit_key());
 			getfilepath(&cfg, f, path);
 			if (getfilesize(&cfg, f) < 1L) { /* getfilesize will set this to -1 if non-existant */
 				sync();       /* and 0 byte files shouldn't be d/led */
