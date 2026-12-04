@@ -1596,4 +1596,6 @@ const char * const text_defaults[TOTAL_TEXT]={
 	,"\x46\x72\x6f\x6d\x20\x3a\x20\x25\x73\x0d\x0a" // 1005 SavedMsgFrom
 	,"\x44\x61\x74\x65\x20\x3a\x20\x25\x73\x0d\x0a" // 1006 SavedMsgDate
 	,"\x5b\x5d" // 1007 MnemonicDefaultDelimiters
+	,"\x28\x29" // 1008 MnemonicKeyDelimiters
+	,"\x5b\x5d" // 1009 MnemonicStrictKeyDelimiters
 };

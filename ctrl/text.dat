@@ -1230,3 +1230,5 @@
 "From : %s\r\n"                                                            1005 SavedMsgFrom
 "Date : %s\r\n"                                                            1006 SavedMsgDate
 "[]"                                                                       1007 MnemonicDefaultDelimiters
+"()"                                                                       1008 MnemonicKeyDelimiters
+"[]"                                                                       1009 MnemonicStrictKeyDelimiters

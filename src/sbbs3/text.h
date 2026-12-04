@@ -1024,6 +1024,8 @@ enum text {
 	,SavedMsgFrom
 	,SavedMsgDate
 	,MnemonicDefaultDelimiters
+	,MnemonicKeyDelimiters
+	,MnemonicStrictKeyDelimiters
 
 	,TOTAL_TEXT
 };

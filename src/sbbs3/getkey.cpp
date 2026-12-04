@@ -415,8 +415,11 @@ void sbbs_t::mnemonics(const char *instr, int mode)
 				break;
 			case MNE_KEY:
 			case MNE_STRICT_KEY:
-				if (!(term->can_highlight()))
-					outchar(token == MNE_KEY ? '(' : '[');
+			{
+				const char* delims = text[token == MNE_KEY ? MnemonicKeyDelimiters : MnemonicStrictKeyDelimiters];
+				bool        bracket = !term->can_highlight() && strlen(delims) == 2;
+				if (bracket)
+					outchar(delims[0]);
 				l++;
 				if (strchr(keys, str[l]))
 					lprintf(LOG_WARNING, "Duplicate mnemonic key '%c' in string: %s", str[l], instr);
@@ -427,11 +430,12 @@ void sbbs_t::mnemonics(const char *instr, int mode)
 				term->add_hotspot(str[l], /* hungry: */ token == MNE_KEY);
 				outchar(str[l]);
 				l++;
-				if (!(term->can_highlight()))
-					outchar(token == MNE_KEY ? ')' : ']');
+				if (bracket)
+					outchar(delims[1]);
 				if (!ctrl_a_codes)
 					attr(mneattr_low);
 				break;
+			}
 			case MNE_CTRL_A:
 				ctrl_a(str[l + 1]);
 				l += len;

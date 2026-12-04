@@ -953,6 +953,9 @@
     `NameAlreadyInUse` (why a new user name was rejected)
   - `MnemonicDefaultDelimiters` (the two characters around a mnemonic
     prompt's default, Enter, word: `[]`; blank for none)
+  - `MnemonicKeyDelimiters`, `MnemonicStrictKeyDelimiters` (the two
+    characters around a mnemonic command key on a terminal without color:
+    `()` and `[]`; blank for none)
 - The stock menu files display their most common command words and nouns
   from the text strings (e.g. `@List@ files in dir`), so a word translated
   in `text.<lang>.ini` appears in every menu and a language needs few or no

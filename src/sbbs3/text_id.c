@@ -1008,4 +1008,6 @@ const char* const text_id[]={
 	,"SavedMsgFrom"
 	,"SavedMsgDate"
 	,"MnemonicDefaultDelimiters"
+	,"MnemonicKeyDelimiters"
+	,"MnemonicStrictKeyDelimiters"
 };
