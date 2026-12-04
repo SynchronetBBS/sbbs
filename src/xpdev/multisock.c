@@ -84,6 +84,14 @@ struct xpms_pending
 	uint64_t			next_try;	/* xp_timer64() */
 };
 
+/* Closes a socket that sock_init was called on, which xpms_close() won't */
+static void close_unlisted(struct xpms_set *xpms_set, SOCKET sock)
+{
+	closesocket(sock);
+	if (xpms_set->sock_destroy)
+		xpms_set->sock_destroy(sock, xpms_set->sock_destroy_cbdata);
+}
+
 /* Creates a socket for a listener, with the caller's socket options */
 static SOCKET new_listener_socket(struct xpms_set *xpms_set, int domain, int type, int protocol
                                   , uint16_t port, const char *prot
@@ -307,7 +315,7 @@ static void retry_pending(struct xpms_set *xpms_set)
 					xpms_set->lprintf(LOG_INFO, "%s listening on socket %s port %hu", pend->prot, pend->address, pend->port);
 			}
 			else
-				closesocket(pend->sock);
+				close_unlisted(xpms_set, pend->sock);
 			remove_pending(xpms_set, i);
 			continue;
 		}
@@ -319,7 +327,7 @@ static void retry_pending(struct xpms_set *xpms_set)
 		}
 		if (bind_err != 0)
 			log_bind_failure(xpms_set, pend->prot, &pend->addr.addr, pend->addrlen, pend->port, bind_err, err);
-		closesocket(pend->sock);
+		close_unlisted(xpms_set, pend->sock);
 		remove_pending(xpms_set, i);
 	}
 }
@@ -420,7 +428,7 @@ static unsigned int add_sockets(struct xpms_set *xpms_set, int domain, int type,
 			if (add_listener(xpms_set, sock, cur->ai_family, cur->ai_socktype, protocol, addr, port, prot, cbdata))
 				added++;
 			else
-				closesocket(sock);
+				close_unlisted(xpms_set, sock);
 			continue;
 		}
 		if (defer && bind_err_retryable(bind_err)
@@ -433,7 +441,7 @@ static unsigned int add_sockets(struct xpms_set *xpms_set, int domain, int type,
 		/* Without defer, retry_bind() has logged the failure */
 		if (defer && bind_err != 0)
 			log_bind_failure(xpms_set, prot, cur->ai_addr, cur->ai_addrlen, port, bind_err, err);
-		closesocket(sock);
+		close_unlisted(xpms_set, sock);
 	}
 
 #ifndef _WIN32
@@ -655,7 +663,7 @@ SOCKET xpms_accept(struct xpms_set *xpms_set, union xp_sockaddr * addr,
 					continue;
 				if (fds[scnt].revents & ~(POLLIN)) {
 					scnt++;
-					closesocket(xpms_set->socks[i].sock);
+					close_unlisted(xpms_set, xpms_set->socks[i].sock);
 					xpms_set->lprintf(LOG_ERR, "%04d * Listening socket went bad", xpms_set->socks[i].sock);
 					xpms_set->socks[i].sock = INVALID_SOCKET;
 					continue;

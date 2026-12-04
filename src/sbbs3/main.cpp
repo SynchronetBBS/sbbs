@@ -5571,6 +5571,8 @@ void bbs_thread(void* arg)
 			return;
 		}
 		ts_set->defer_failed_binds = true;
+		ts_set->sock_destroy = sock_close_cb;
+		ts_set->sock_destroy_cbdata = startup;
 		strListFree(&proxy_trust);
 		proxy_trust = strListSplitCopy(NULL, startup->proxy_trust, ", \t");
 		ts_set->proxy_trusted = proxy_peer_trusted;

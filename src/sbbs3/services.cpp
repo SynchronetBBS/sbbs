@@ -2191,6 +2191,8 @@ void services_thread(void* arg)
 				cleanup(1);
 				return;
 			}
+			service[i].set->sock_destroy = close_socket_cb;
+			service[i].set->sock_destroy_cbdata = &service[i];
 			xpms_add_list(service[i].set, PF_UNSPEC, (service[i].options & SERVICE_OPT_UDP) ? SOCK_DGRAM : SOCK_STREAM
 			              , IPPROTO_IP, service[i].interfaces, service[i].port, service[i].protocol, &terminated
 			              , (service[i].options & SERVICE_OPT_UDP) ? service_udp_sock_cb : open_socket_cb, startup->seteuid, &service[i]);

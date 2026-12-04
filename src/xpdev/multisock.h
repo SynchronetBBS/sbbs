@@ -36,6 +36,11 @@ struct xpms_set {
 	   xpms_accept() (retries times, wait_secs apart) instead of blocking the
 	   add, so the other listeners are served meanwhile (#1451). */
 	bool				defer_failed_binds;
+	/* Optional: called, with sock_destroy_cbdata, for a socket that
+	   multisock closes itself after sock_init was called on it: a bind that
+	   failed for good, a listener gone bad (#1463). */
+	void				(*sock_destroy)(SOCKET, void *);
+	void				*sock_destroy_cbdata;
 	struct xpms_pending	*pending;
 	size_t				pending_count;
 };

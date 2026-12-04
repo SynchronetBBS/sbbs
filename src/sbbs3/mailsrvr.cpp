@@ -6913,6 +6913,7 @@ void mail_server(void* arg)
 			return;
 		}
 		mail_set->defer_failed_binds = true;
+		mail_set->sock_destroy = mail_close_socket_cb;
 		terminated = false;
 		if (!xpms_add_list(mail_set, PF_UNSPEC, SOCK_STREAM, 0, startup->interfaces
 		                   , startup->smtp_port, "SMTP Transfer Agent", &terminate_server, mail_open_socket, startup->seteuid, (void*)&listener_smtp))
