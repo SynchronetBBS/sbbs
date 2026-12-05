@@ -114,6 +114,11 @@
   a command shell would interpret, not just a space. On Unix-like
   systems those quotes are now honored when the program is run without
   a shell, so such a filename reaches the program intact
+- A command-line argument containing a directory specifier (`%g`, `%j`,
+  `%k`, `%n`, `%z`, `%!`, `%@`) is now quoted when that directory's path
+  has a space (or other shell character), e.g. `/PATH=%n`. Use the
+  uppercase form (e.g. `%N`) to opt out; arguments already containing a
+  double-quote are left as-is
 - New DOVE-Net conferences in the stock message area configuration:
   AI Discussion, AI Playground, and Health (diet, fitness, medications,
   illness)

@@ -2237,6 +2237,37 @@ static const char* quoted_string(const char* str, char* buf, size_t maxlen)
 #define QUOTED_STRING(ch, str, buf, maxlen) \
 		((IS_ALPHA(ch) && IS_UPPERCASE(ch)) ? str : quoted_string(str, buf, maxlen))
 
+/* Wrap the argument at cmd[start..end) in double-quotes, unless it contains one already.
+ * With 'escape', trailing backslashes are doubled so a Windows C run-time (argv) parser
+ * doesn't read the closing quote as an escaped one. Returns the new end of the argument.
+ */
+static int quote_arg(char* cmd, int start, int end, int maxlen, bool escape)
+{
+	int len = end - start;
+	int backslashes = 0;
+
+	if (len < 1 || memchr(cmd + start, '"', len) != NULL)
+		return end;
+	if (escape) {
+		while (backslashes < len && cmd[end - 1 - backslashes] == '\\')
+			backslashes++;
+	}
+	if (end + 2 + backslashes > maxlen)
+		return end;
+	memmove(cmd + start + 1, cmd + start, len);
+	cmd[start] = '"';
+	end++;
+	while (backslashes-- > 0)
+		cmd[end++] = '\\';
+	cmd[end++] = '"';
+	return end;
+}
+
+static bool needs_quotes(const char* str)
+{
+	return strcspn(str, SHELL_QUOTE_CHARS) != strlen(str);
+}
+
 /*****************************************************************************/
 /* Returns command line generated from instr with %c replacements            */
 /*****************************************************************************/
@@ -2251,7 +2282,12 @@ char* sbbs_t::cmdstr(const char *instr, const char *fpath, const char *fspec, ch
 	char str[MAX_PATH + 1], *cmd;
 	int  i, j, len;
 	bool native = (mode == EX_UNSPECIFIED) || native_executable(&cfg, instr, mode);
-	(void) native;
+	bool escape_backslash = false;
+#ifdef _WIN32
+	escape_backslash = native && *instr != '?' && *instr != '*';
+#endif
+	int  arg_start = 0;
+	bool quote_arg_needed = false;
 
 	if (outstr == NULL) {
 		cmd = cmdstr_output;
@@ -2269,6 +2305,7 @@ char* sbbs_t::cmdstr(const char *instr, const char *fpath, const char *fspec, ch
 			cmd[j] = 0;
 			int  avail = maxlen - j;
 			char ch = instr[i];
+			const char* dir = NULL;
 			if (IS_ALPHA(ch))
 				ch = TO_UPPERCASE(ch);
 			switch (ch) {
@@ -2303,7 +2340,7 @@ char* sbbs_t::cmdstr(const char *instr, const char *fpath, const char *fspec, ch
 						strncat(cmd, DOSEMU_TEMP_DIR, avail);
 					else
 #endif
-					strncat(cmd, cfg.temp_dir, avail);
+					strncat(cmd, dir = cfg.temp_dir, avail);
 					break;
 				case 'H':   /* Socket Handle */
 					strncat(cmd, ultoa(client_socket_dup, str, 10), avail);
@@ -2317,7 +2354,7 @@ char* sbbs_t::cmdstr(const char *instr, const char *fpath, const char *fspec, ch
 						strncat(cmd, DOSEMU_DATA_DIR, avail);
 					else
 #endif
-					strncat(cmd, cfg.data_dir, avail);
+					strncat(cmd, dir = cfg.data_dir, avail);
 					break;
 				case 'K':
 #if defined(__linux__)
@@ -2325,7 +2362,7 @@ char* sbbs_t::cmdstr(const char *instr, const char *fpath, const char *fspec, ch
 						strncat(cmd, DOSEMU_CTRL_DIR, avail);
 					else
 #endif
-					strncat(cmd, cfg.ctrl_dir, avail);
+					strncat(cmd, dir = cfg.ctrl_dir, avail);
 					break;
 				case 'L':   /* Lines per message */
 					strncat(cmd, ultoa(cfg.level_linespermsg[useron.level], str, 10), avail);
@@ -2339,7 +2376,7 @@ char* sbbs_t::cmdstr(const char *instr, const char *fpath, const char *fspec, ch
 						strncat(cmd, DOSEMU_NODE_DIR, avail);
 					else
 #endif
-					strncat(cmd, cfg.node_dir, avail);
+					strncat(cmd, dir = cfg.node_dir, avail);
 					break;
 				case 'O':   /* SysOp */
 					strncat(cmd, QUOTED_STRING(instr[i], cfg.sys_op, str, sizeof(str)), avail);
@@ -2384,7 +2421,7 @@ char* sbbs_t::cmdstr(const char *instr, const char *fpath, const char *fspec, ch
 						strncat(cmd, DOSEMU_TEXT_DIR, avail);
 					else
 #endif
-					strncat(cmd, cfg.text_dir, avail);
+					strncat(cmd, dir = cfg.text_dir, avail);
 					break;
 				case '~':   /* DOS-compatible (8.3) filename */
 #ifdef _WIN32
@@ -2402,11 +2439,11 @@ char* sbbs_t::cmdstr(const char *instr, const char *fpath, const char *fspec, ch
 						strncat(cmd, DOSEMU_EXEC_DIR, avail);
 					else
 #endif
-					strncat(cmd, cfg.exec_dir, avail);
+					strncat(cmd, dir = cfg.exec_dir, avail);
 					break;
 				case '@':   /* EXEC Directory for DOS/OS2/Win32, blank for Unix */
 #ifndef __unix__
-					strncat(cmd, cfg.exec_dir, avail);
+					strncat(cmd, dir = cfg.exec_dir, avail);
 #endif
 					break;
 
@@ -2465,10 +2502,23 @@ char* sbbs_t::cmdstr(const char *instr, const char *fpath, const char *fspec, ch
 					break;
 			}
 			j = strlen(cmd);
+			if (dir != NULL && native && !IS_UPPERCASE(instr[i]) && needs_quotes(dir))
+				quote_arg_needed = true;
 		}
-		else
+		else {
+			if (instr[i] == ' ') {
+				if (quote_arg_needed)
+					j = quote_arg(cmd, arg_start, j, maxlen, escape_backslash);
+				quote_arg_needed = false;
+				arg_start = j + 1;
+				if (j >= maxlen)
+					break;
+			}
 			cmd[j++] = instr[i];
+		}
 	}
+	if (quote_arg_needed)
+		j = quote_arg(cmd, arg_start, j, maxlen, escape_backslash);
 	cmd[j] = 0;
 	if (i < len)
 		lprintf(LOG_WARNING, "cmdstr() output truncated at %d chars: %s", maxlen, instr);
