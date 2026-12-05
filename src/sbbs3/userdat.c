@@ -2186,12 +2186,10 @@ char* readsmsg(scfg_t* cfg, int usernumber)
 	SAFEPRINTF2(str, "%smsgs/%4.4u.last.msg", cfg->data_dir, usernumber);
 	backup(str, 19, /* rename: */ true);
 	if ((file = nopen(str, O_WRONLY | O_CREAT | O_APPEND)) != -1) {
-		int wr = write(file, buf, length);
-		close(file);
-		if (wr != length) {
-			free(buf);
-			return NULL;
+		if (write(file, buf, length) != length) {
+			// A history copy failure must not lose the messages (#1455)
 		}
+		close(file);
 	}
 
 	return buf;    /* caller must free */
