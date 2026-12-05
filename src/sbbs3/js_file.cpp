@@ -787,6 +787,14 @@ static jsval get_value(JSContext *cx, char* value, bool blanks)
 	return STRING_TO_JSVAL(JS_NewStringCopyZ(cx, value));
 }
 
+/* The value as written in the file, never converted to a number or Boolean */
+static jsval get_string_value(JSContext *cx, char* value, bool blanks)
+{
+	if (value == NULL || (*value == 0 && !blanks))
+		return JSVAL_VOID;
+	return STRING_TO_JSVAL(JS_NewStringCopyZ(cx, value));
+}
+
 static double js_DateGetMsecSinceEpoch(JSContext *cx, JSObject *obj)
 {
 	jsval rval;
@@ -1292,6 +1300,7 @@ js_iniGetObject(JSContext *cx, uintN argc, jsval *arglist)
 	jsrefcount       rc;
 	bool             lowercase = false;
 	bool             blanks = false;
+	bool             strings = false;
 
 	JS_SET_RVAL(cx, arglist, JSVAL_NULL);
 
@@ -1316,6 +1325,10 @@ js_iniGetObject(JSContext *cx, uintN argc, jsval *arglist)
 		blanks = JSVAL_TO_BOOLEAN(argv[argn]);
 		argn++;
 	}
+	if (argc > argn && JSVAL_IS_BOOLEAN(argv[argn])) {
+		strings = JSVAL_TO_BOOLEAN(argv[argn]);
+		argn++;
+	}
 
 	rc = JS_SUSPENDREQUEST(cx);
 	str_list_t ini = iniReadFiles(p->fp, /* includes: */ true);
@@ -1333,7 +1346,8 @@ js_iniGetObject(JSContext *cx, uintN argc, jsval *arglist)
 		if (lowercase)
 			strlwr(list[i]->name);
 		JS_DefineProperty(cx, object, list[i]->name
-		                  , get_value(cx, list[i]->value, blanks)
+		                  , strings ? get_string_value(cx, list[i]->value, blanks)
+		                  : get_value(cx, list[i]->value, blanks)
 		                  , NULL, NULL, JSPROP_ENUMERATE);
 
 	}
@@ -1448,6 +1462,7 @@ js_iniGetAllObjects(JSContext *cx, uintN argc, jsval *arglist)
 	jsrefcount         rc;
 	bool               lowercase = false;
 	bool               blanks = false;
+	bool               strings = false;
 
 	JS_SET_RVAL(cx, arglist, JSVAL_NULL);
 
@@ -1478,6 +1493,10 @@ js_iniGetAllObjects(JSContext *cx, uintN argc, jsval *arglist)
 	}
 	if (argc > argn && JSVAL_IS_BOOLEAN(argv[argn])) {
 		blanks = JSVAL_TO_BOOLEAN(argv[argn]);
+		argn++;
+	}
+	if (argc > argn && JSVAL_IS_BOOLEAN(argv[argn])) {
+		strings = JSVAL_TO_BOOLEAN(argv[argn]);
 		argn++;
 	}
 
@@ -1519,7 +1538,8 @@ js_iniGetAllObjects(JSContext *cx, uintN argc, jsval *arglist)
 			if (lowercase)
 				strlwr(key_list[k]->name);
 			JS_DefineProperty(cx, object, key_list[k]->name
-			                  , get_value(cx, key_list[k]->value, blanks)
+			                  , strings ? get_string_value(cx, key_list[k]->value, blanks)
+			                  : get_value(cx, key_list[k]->value, blanks)
 			                  , NULL, NULL, JSPROP_ENUMERATE);
 		}
 		rc = JS_SUSPENDREQUEST(cx);
@@ -3041,11 +3061,13 @@ static jsSyncMethodSpec js_file_functions[] = {
 		        "to set a key in the <i>root</i> section, pass <i>null</i> for <i>section</i>. ")
 	 , 312},
 	{"iniGetObject",    js_iniGetObject,    1,  JSTYPE_OBJECT,  JSDOCSTR("[section=<i>root</i>] [,<i>bool</i> lowercase=false] "
-		                                                                 "[,<i>bool</i> blanks=false]")
+		                                                                 "[,<i>bool</i> blanks=false] [,<i>bool</i> strings=false]")
 	 , JSDOCSTR("Parse an entire section from a .ini file "
 		        "and return all of its keys (optionally lowercased) and values as properties of an object.<br>"
 		        "If <i>section</i> is <tt>null</tt> or <tt>undefined</tt>, returns keys and values from the <i>root</i> section.<br>"
 		        "If <i>blanks</i> is <tt>true</tt> then empty string (instead of <tt>undefined</tt>) values may included in the returned object.<br>"
+		        "If <i>strings</i> is <tt>true</tt> then all values are returned as strings, exactly as they appear in the file, "
+		        "rather than converted to numbers or Booleans (v3.22).<br>"
 		        "Returns <i>null</i> if the specified <i>section</i> does not exist in the file or the file has not been opened.")
 	 , 311},
 	{"iniSetObject",    js_iniSetObject,    2,  JSTYPE_BOOLEAN, JSDOCSTR("section, <i>object</i> object")
@@ -3056,14 +3078,16 @@ static jsSyncMethodSpec js_file_functions[] = {
 		        "If your intention is to <i>replace</i> an existing section, use the <tt>iniRemoveSection</tt> function first." )
 	 , 312},
 	{"iniGetAllObjects", js_iniGetAllObjects, 1,  JSTYPE_ARRAY,   JSDOCSTR("[<i>string</i> name_property] [,<i>string</i> prefix=<i>none</i>] [,<i>bool</i> lowercase=false] "
-		                                                                   "[,blanks=false]")
+		                                                                   "[,blanks=false] [,<i>bool</i> strings=false]")
 	 , JSDOCSTR("Parse all sections from a .ini file and return all (non-<i>root</i>) sections "
 		        "in an array of objects with each section's keys (optionally lowercased) as properties of each object.<br>"
 		        "<i>name_property</i> is the name of the property to create to contain the section's name "
 		        "(optionally lowercased, default is <tt>\"name\"</tt>), "
 		        "the optional <i>prefix</i> has the same use as in the <tt>iniGetSections</tt> method.<br>"
 		        "If a (String) <i>prefix</i> is specified, it is removed from each section's name.<br>"
-		        "If <i>blanks</i> is <tt>true</tt> then empty string (instead of <tt>undefined</tt>) values may be included in the returned objects."
+		        "If <i>blanks</i> is <tt>true</tt> then empty string (instead of <tt>undefined</tt>) values may be included in the returned objects.<br>"
+		        "If <i>strings</i> is <tt>true</tt> then all values are returned as strings, exactly as they appear in the file, "
+		        "rather than converted to numbers or Booleans (v3.22)."
 		        )
 	 , 311},
 	{"iniSetAllObjects", js_iniSetAllObjects, 1,  JSTYPE_BOOLEAN, JSDOCSTR("<i>object</i> array [,name_property=\"name\"]")
