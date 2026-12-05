@@ -1462,6 +1462,11 @@
 - `File.iniGetAllObjects()` is much faster on a file with many
   sections — it no longer re-scans the whole file once per
   section (30x faster on a 4700-section `.ini`)
+- New `strings` argument for `File.iniGetObject()` and
+  `File.iniGetAllObjects()`: returns values exactly as written,
+  without conversion to numbers or Booleans
+- New `file_area.protocol_list[]` and `file_area.compressor_list[]`:
+  the configured file transfer protocols and compressible file types
 - `File.md5_base64` fix: was encoding 20 bytes instead of 16 (a
   28-character result with 4 bytes of uninitialized memory appended)
   since v3.19

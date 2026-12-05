@@ -32,6 +32,26 @@ static const char* file_area_prop_desc[] = {
 	, NULL
 };
 
+static const char* protocol_prop_desc[] = {
+	"Key (letter) used to select this protocol"
+	, "Name"
+	, "Access requirements"
+	, "Upload command line"
+	, "Download command line"
+	, "Batch upload command line"
+	, "Batch download command line"
+	, "Settings (bit-flags) - see <tt>PROT_*</tt> in <tt>sbbsdefs.js</tt> for details"
+	, NULL
+};
+
+static const char* compressor_prop_desc[] = {
+	"File extension (type) created"
+	, "Command line"
+	, "Access requirements"
+	, "Execution options (bit-flags) - see <tt>EX_*</tt> in <tt>sbbsdefs.js</tt> for details"
+	, NULL
+};
+
 static const char* lib_prop_desc[] = {
 	"Index into lib_list array (or -1 if not in array)"
 	, "Unique (zero-based) number for this library"
@@ -185,6 +205,89 @@ static JSClass js_dir_class = {
 	, js_file_area_finalize  /* finalize		*/
 };
 
+static bool js_file_area_set_string(JSContext* cx, JSObject* obj, const char* name, const char* str)
+{
+	JSString* js_str = JS_NewStringCopyZ(cx, str);
+	if (js_str == NULL)
+		return false;
+	jsval     val = STRING_TO_JSVAL(js_str);
+	return JS_DefineProperty(cx, obj, name, val, NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY) == JS_TRUE;
+}
+
+static bool js_file_area_set_uint(JSContext* cx, JSObject* obj, const char* name, uint32_t num)
+{
+	return JS_DefineProperty(cx, obj, name, UINT_TO_JSVAL(num), NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY) == JS_TRUE;
+}
+
+// file_area.protocol_list[]: all configured transfer protocols, regardless of the user's access
+static bool js_file_area_protocols(JSContext* cx, JSObject* areaobj, scfg_t* cfg)
+{
+	JSObject* array = JS_NewArrayObject(cx, 0, NULL);
+	if (array == NULL)
+		return false;
+	jsval     val = OBJECT_TO_JSVAL(array);
+	if (!JS_DefineProperty(cx, areaobj, "protocol_list", val, NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY))
+		return false;
+	for (int i = 0; i < cfg->total_prots; i++) {
+		prot_t*   prot = cfg->prot[i];
+		JSObject* obj = JS_NewObject(cx, NULL, NULL, array);
+		if (obj == NULL)
+			return false;
+		val = OBJECT_TO_JSVAL(obj);
+		if (!JS_SetElement(cx, array, i, &val))
+			return false;
+		char      key[2] = { prot->mnemonic, '\0' };
+		if (!js_file_area_set_string(cx, obj, "key", key)
+		    || !js_file_area_set_string(cx, obj, "name", prot->name)
+		    || !js_file_area_set_string(cx, obj, "ars", prot->arstr)
+		    || !js_file_area_set_string(cx, obj, "upload_cmd", prot->ulcmd)
+		    || !js_file_area_set_string(cx, obj, "download_cmd", prot->dlcmd)
+		    || !js_file_area_set_string(cx, obj, "batch_upload_cmd", prot->batulcmd)
+		    || !js_file_area_set_string(cx, obj, "batch_download_cmd", prot->batdlcmd)
+		    || !js_file_area_set_uint(cx, obj, "settings", prot->misc))
+			return false;
+#ifdef BUILD_JSDOCS
+		if (i == 0) {
+			js_CreateArrayOfStrings(cx, obj, "_property_desc_list", protocol_prop_desc, JSPROP_READONLY);
+			js_DescribeSyncObject(cx, obj, "File Transfer Protocols (all configured)", 32200);
+		}
+#endif
+	}
+	return true;
+}
+
+// file_area.compressor_list[]: all configured compressible file types, regardless of the user's access
+static bool js_file_area_compressors(JSContext* cx, JSObject* areaobj, scfg_t* cfg)
+{
+	JSObject* array = JS_NewArrayObject(cx, 0, NULL);
+	if (array == NULL)
+		return false;
+	jsval     val = OBJECT_TO_JSVAL(array);
+	if (!JS_DefineProperty(cx, areaobj, "compressor_list", val, NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY))
+		return false;
+	for (int i = 0; i < cfg->total_fcomps; i++) {
+		fcomp_t*  fcomp = cfg->fcomp[i];
+		JSObject* obj = JS_NewObject(cx, NULL, NULL, array);
+		if (obj == NULL)
+			return false;
+		val = OBJECT_TO_JSVAL(obj);
+		if (!JS_SetElement(cx, array, i, &val))
+			return false;
+		if (!js_file_area_set_string(cx, obj, "extension", fcomp->ext)
+		    || !js_file_area_set_string(cx, obj, "cmd", fcomp->cmd)
+		    || !js_file_area_set_string(cx, obj, "ars", fcomp->arstr)
+		    || !js_file_area_set_uint(cx, obj, "settings", fcomp->ex_mode))
+			return false;
+#ifdef BUILD_JSDOCS
+		if (i == 0) {
+			js_CreateArrayOfStrings(cx, obj, "_property_desc_list", compressor_prop_desc, JSPROP_READONLY);
+			js_DescribeSyncObject(cx, obj, "Compressible File Types (all configured)", 32200);
+		}
+#endif
+	}
+	return true;
+}
+
 JSBool js_file_area_resolve(JSContext* cx, JSObject* areaobj, jsid id)
 {
 	char                      str[128];
@@ -260,6 +363,28 @@ JSBool js_file_area_resolve(JSContext* cx, JSObject* areaobj, jsid id)
 #ifdef BUILD_JSDOCS
 	js_CreateArrayOfStrings(cx, areaobj, "_property_desc_list", file_area_prop_desc, JSPROP_READONLY);
 #endif
+
+	if (name == NULL || strcmp(name, "protocol_list") == 0) {
+		if (!js_file_area_protocols(cx, areaobj, p->cfg)) {
+			free(name);
+			return JS_FALSE;
+		}
+		if (name) {
+			free(name);
+			return JS_TRUE;
+		}
+	}
+
+	if (name == NULL || strcmp(name, "compressor_list") == 0) {
+		if (!js_file_area_compressors(cx, areaobj, p->cfg)) {
+			free(name);
+			return JS_FALSE;
+		}
+		if (name) {
+			free(name);
+			return JS_TRUE;
+		}
+	}
 
 	if (name == NULL || strcmp(name, "lib") == 0 || strcmp(name, "dir") == 0 || strcmp(name, "lib_list") == 0
 	    || strcmp(name, "user_dir") == 0 || strcmp(name, "sysop_dir") == 0 || strcmp(name, "upload_dir") == 0
