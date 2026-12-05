@@ -450,15 +450,21 @@ bool read_main_cfg(scfg_t* cfg, char* error, size_t maxerrlen)
 	}
 
 	str_list_t shell_list = iniGetParsedSectionList(sections, "shell:");
+	str_list_t dated_log_list = NULL;
 	cfg->total_shells = strListCount(shell_list);
 
-	if ((cfg->shell = (shell_t **)malloc(sizeof(shell_t *) * cfg->total_shells)) == NULL)
-		return allocerr(error, maxerrlen, fname, "shells", sizeof(shell_t *) * cfg->total_shells);
+	if ((cfg->shell = (shell_t **)malloc(sizeof(shell_t *) * cfg->total_shells)) == NULL) {
+		result = allocerr(error, maxerrlen, fname, "shells", sizeof(shell_t *) * cfg->total_shells);
+		goto cleanup;
+	}
 
 	cfg->new_shell = 0;
 	for (int i = 0; i < cfg->total_shells; i++) {
-		if ((cfg->shell[i] = (shell_t *)malloc(sizeof(shell_t))) == NULL)
-			return allocerr(error, maxerrlen, fname, "shell", sizeof(shell_t));
+		if ((cfg->shell[i] = (shell_t *)malloc(sizeof(shell_t))) == NULL) {
+			cfg->total_shells = i; /* free_main_cfg() frees only these */
+			result = allocerr(error, maxerrlen, fname, "shell", sizeof(shell_t));
+			goto cleanup;
+		}
 		memset(cfg->shell[i], 0, sizeof(shell_t));
 
 		const char* name = shell_list[i];
@@ -472,15 +478,20 @@ bool read_main_cfg(scfg_t* cfg, char* error, size_t maxerrlen)
 			cfg->new_shell = i;
 	}
 
-	str_list_t dated_log_list = iniGetParsedSectionList(sections, "dated_log:");
+	dated_log_list = iniGetParsedSectionList(sections, "dated_log:");
 	cfg->total_dated_logs = strListCount(dated_log_list);
 
-	if ((cfg->dated_log = (dated_log_t **)malloc(sizeof(dated_log_t *) * cfg->total_dated_logs)) == NULL)
-		return allocerr(error, maxerrlen, fname, "dated_logs", sizeof(dated_log_t *) * cfg->total_dated_logs);
+	if ((cfg->dated_log = (dated_log_t **)malloc(sizeof(dated_log_t *) * cfg->total_dated_logs)) == NULL) {
+		result = allocerr(error, maxerrlen, fname, "dated_logs", sizeof(dated_log_t *) * cfg->total_dated_logs);
+		goto cleanup;
+	}
 
 	for (int i = 0; i < cfg->total_dated_logs; i++) {
-		if ((cfg->dated_log[i] = (dated_log_t *)malloc(sizeof(dated_log_t))) == NULL)
-			return allocerr(error, maxerrlen, fname, "dated_log", sizeof(dated_log_t));
+		if ((cfg->dated_log[i] = (dated_log_t *)malloc(sizeof(dated_log_t))) == NULL) {
+			cfg->total_dated_logs = i; /* free_main_cfg() frees only these */
+			result = allocerr(error, maxerrlen, fname, "dated_log", sizeof(dated_log_t));
+			goto cleanup;
+		}
 		memset(cfg->dated_log[i], 0, sizeof(dated_log_t));
 
 		const char* name = dated_log_list[i];
@@ -491,6 +502,7 @@ bool read_main_cfg(scfg_t* cfg, char* error, size_t maxerrlen)
 		cfg->dated_log[i]->remove_days = iniGetUInt16(section, NULL, "remove", 0);
 	}
 
+cleanup:
 	iniFreeParsedSections(sections);
 	iniFreeStringList(shell_list);
 	iniFreeStringList(dated_log_list);

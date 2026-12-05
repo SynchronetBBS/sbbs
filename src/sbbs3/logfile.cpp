@@ -544,8 +544,9 @@ extern "C" dated_log_stats_t dated_log_maint(scfg_t* cfg, time_t now, time_t tim
 				continue;
 			SAFECOPY(stem, getfname(path));
 			const char* archived = dated_log_archived(stem);
-			if (archived != NULL)
-				*getfext(stem) = '\0';
+			char*       ext = getfext(stem);
+			if (archived != NULL && ext != NULL)
+				*ext = '\0';
 			dated_log_t* log = NULL;
 			for (int i = 0; i < cfg->total_dated_logs && log == NULL; ++i) {
 				if (dated_log_pattern_valid(cfg->dated_log[i]->pattern)
