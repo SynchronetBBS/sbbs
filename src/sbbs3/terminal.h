@@ -322,7 +322,7 @@ public:
 	virtual void cleartoeol() {
 		unsigned int col = column;
 		cursor_right(cols - col);
-		cursor_left(cols - col);
+		cursor_left(column - col);
 	}
 	virtual void clearline() {
 		unsigned saved_lastcrcol = lastcrcol;
