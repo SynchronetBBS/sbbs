@@ -334,7 +334,7 @@ object FtpCfgDlg: TFtpCfgDlg
         Top = 106
         Width = 117
         Height = 20
-        Hint = 'Save log entries to a file (in your DATA directory)'
+        Hint = 'Save log entries to a file (in your DATA/LOGS directory)'
         Caption = 'Log to Disk'
         ParentShowHint = False
         ShowHint = True

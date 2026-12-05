@@ -59,7 +59,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
         Caption = 'Auto Startup'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 1
+        TabOrder = 6
       end
       object FirstNodeEdit: TEdit
         Left = 98
@@ -80,7 +80,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
         Caption = 'Minimize Externals'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 3
+        TabOrder = 7
       end
       object LastNodeEdit: TEdit
         Left = 98
@@ -90,7 +90,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
         Hint = 'Last node number available for Terminal logins'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 2
+        TabOrder = 1
       end
       object HostnameCheckBox: TCheckBox
         Left = 8
@@ -101,30 +101,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
         Caption = 'Hostname Lookup'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 8
-      end
-      object QWKEventsCheckBox: TCheckBox
-        Left = 171
-        Top = 102
-        Width = 135
-        Height = 23
-        Hint = 'Handle QWK packet events (REP imports, QWK creation) in this instance'
-        Caption = 'QWK Packet Events'
-        ParentShowHint = False
-        ShowHint = True
-        TabOrder = 7
-      end
-      object EventsCheckBox: TCheckBox
-        Left = 171
-        Top = 72
-        Width = 135
-        Height = 23
-        Hint = 'Enable the events thread'
-        Caption = 'Events Enabled'
-        ParentShowHint = False
-        ShowHint = True
-        TabOrder = 5
-        OnClick = EventsCheckBoxClick
+        TabOrder = 4
       end
       object DosSupportCheckBox: TCheckBox
         Left = 8
@@ -135,7 +112,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
         Caption = 'DOS Program Support'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 6
+        TabOrder = 3
       end
       object MaxConConEdit: TEdit
         Left = 98
@@ -147,7 +124,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
           'nlimited)'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 4
+        TabOrder = 2
       end
       object ProxyButton: TButton
         Left = 8
@@ -158,16 +135,16 @@ object TelnetCfgDlg: TTelnetCfgDlg
         ParentShowHint = False
         ShowHint = True
         Caption = 'Reverse Proxy...'
-        TabOrder = 10
+        TabOrder = 5
         OnClick = ProxyButtonClick
       end
       object LogGroupBox: TGroupBox
         Left = 171
-        Top = 134
+        Top = 72
         Width = 135
         Height = 64
         Caption = 'Log'
-        TabOrder = 9
+        TabOrder = 8
         object MaxClientsErrorCheckBox: TCheckBox
           Left = 8
           Top = 18
@@ -186,7 +163,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
           Top = 40
           Width = 120
           Height = 21
-          Hint = 'Save log entries to a file (in your DATA directory)'
+          Hint = 'Save log entries to a file (in your DATA/LOGS directory)'
           Caption = 'To Disk'
           ParentShowHint = False
           ShowHint = True
@@ -699,6 +676,72 @@ object TelnetCfgDlg: TTelnetCfgDlg
         ShowHint = True
         Caption = 'Con-Conn Filter Silently (to ip-silent.can)'
         TabOrder = 6
+      end
+    end
+    object EventsTabSheet: TTabSheet
+      Caption = 'Events'
+      object EventsCheckBox: TCheckBox
+        Left = 8
+        Top = 12
+        Width = 180
+        Height = 23
+        Hint = 'Run timed events, daily maintenance and QWK network events'
+        Caption = 'Enabled'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 0
+        OnClick = EventsCheckBoxClick
+      end
+      object EventLogLevelLabel: TLabel
+        Left = 8
+        Top = 42
+        Width = 90
+        Height = 21
+        AutoSize = False
+        Caption = 'Log Level'
+      end
+      object EventLogLevelComboBox: TComboBox
+        Left = 98
+        Top = 42
+        Width = 100
+        Height = 23
+        Style = csDropDownList
+        ItemHeight = 15
+        Hint = 'Most verbose severity of timed event messages to log'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 1
+        Items.Strings = (
+          'Emergency'
+          'Alert'
+          'Critical'
+          'Error'
+          'Warning'
+          'Notice'
+          'Normal'
+          'Debug')
+      end
+      object EventsLogFileCheckBox: TCheckBox
+        Left = 8
+        Top = 72
+        Width = 180
+        Height = 23
+        Hint = 'Also save timed event log output to events.log (in your DATA directory)'
+        Caption = 'Log to Disk'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 2
+      end
+      object QWKEventsCheckBox: TCheckBox
+        Left = 8
+        Top = 102
+        Width = 180
+        Height = 23
+        Hint = 'Handle QWK packet events (REP imports, QWK creation) in this instance'
+        Caption = 'QWK Packet Events'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 3
       end
     end
     object SoundTabSheet: TTabSheet

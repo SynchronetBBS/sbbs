@@ -233,7 +233,7 @@ object MailCfgDlg: TMailCfgDlg
           Top = 106
           Width = 105
           Height = 19
-          Hint = 'Save log entries to a file (in your DATA directory)'
+          Hint = 'Save log entries to a file (in your DATA/LOGS directory)'
           ParentShowHint = False
           ShowHint = True
           Caption = 'To Disk'

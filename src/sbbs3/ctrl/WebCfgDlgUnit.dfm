@@ -543,7 +543,7 @@ object WebCfgDlg: TWebCfgDlg
         Top = 37
         Width = 270
         Height = 23
-        Hint = 'Save log entries to a file (in your DATA directory)'
+        Hint = 'Save log entries to a file (in your DATA/LOGS directory)'
         Caption = 'Log to Disk'
         ParentShowHint = False
         ShowHint = True

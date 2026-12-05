@@ -68,7 +68,6 @@ __published:
     TEdit *RLoginInterfaceEdit;
     TCheckBox *RLoginEnabledCheckBox;
     TButton *RLoginIPallowButton;
-        TCheckBox *QWKEventsCheckBox;
 	TCheckBox *EventsCheckBox;
     TTabSheet *SshTabSheet;
     TLabel *SshPortLabel;
@@ -101,6 +100,10 @@ __published:
     TLabel *SshErrorLevelLabel;
     TComboBox *SshErrorLevelComboBox;
     TTabSheet *LimitsTabSheet;
+    TTabSheet *EventsTabSheet;
+    TLabel *EventLogLevelLabel;
+    TComboBox *EventLogLevelComboBox;
+    TCheckBox *QWKEventsCheckBox;
     TLabel *SessionInactivityLabel;
     TEdit *SessionInactivityEdit;
     TLabel *LoginInactivityLabel;

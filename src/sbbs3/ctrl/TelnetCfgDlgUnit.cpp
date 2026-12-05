@@ -135,10 +135,13 @@ void __fastcall TTelnetCfgDlg::FormShow(TObject *Sender)
     SFTPEnabledCheckBox->Checked
         =MainForm->bbs_startup.options&BBS_OPT_ALLOW_SFTP;
 
-    QWKEventsCheckBox->Checked
-        =!(MainForm->bbs_startup.options&BBS_OPT_NO_QWK_EVENTS);
     EventsCheckBox->Checked
         =!(MainForm->bbs_startup.options&BBS_OPT_NO_EVENTS);
+    EventLogLevelComboBox->ItemIndex = MainForm->bbs_startup.event_log_level;
+    EventsLogFileCheckBox->Checked
+        = !(MainForm->bbs_startup.options & BBS_OPT_NO_EVENT_LOG_FILE);
+    QWKEventsCheckBox->Checked
+        = !(MainForm->bbs_startup.options & BBS_OPT_NO_QWK_EVENTS);
 
     MaxClientsErrorCheckBox->Checked = MainForm->bbs_startup.max_clients_error;
     Pet40PortEdit->Text = port_or_disabled(MainForm->bbs_startup.pet40_port);
@@ -200,14 +203,20 @@ void __fastcall TTelnetCfgDlg::OKBtnClick(TObject *Sender)
     	MainForm->bbs_startup.options|=BBS_OPT_XTRN_MINIMIZED;
     else
 	    MainForm->bbs_startup.options&=~BBS_OPT_XTRN_MINIMIZED;
-    if(QWKEventsCheckBox->Checked==true)
-        MainForm->bbs_startup.options&=~BBS_OPT_NO_QWK_EVENTS;
-    else
-        MainForm->bbs_startup.options|=BBS_OPT_NO_QWK_EVENTS;
     if(EventsCheckBox->Checked==true)
         MainForm->bbs_startup.options&=~BBS_OPT_NO_EVENTS;
     else
         MainForm->bbs_startup.options|=BBS_OPT_NO_EVENTS;
+    if(EventLogLevelComboBox->ItemIndex >= 0)
+        MainForm->bbs_startup.event_log_level = EventLogLevelComboBox->ItemIndex;
+    if(EventsLogFileCheckBox->Checked)
+        MainForm->bbs_startup.options &= ~BBS_OPT_NO_EVENT_LOG_FILE;
+    else
+        MainForm->bbs_startup.options |= BBS_OPT_NO_EVENT_LOG_FILE;
+    if(QWKEventsCheckBox->Checked)
+        MainForm->bbs_startup.options &= ~BBS_OPT_NO_QWK_EVENTS;
+    else
+        MainForm->bbs_startup.options |= BBS_OPT_NO_QWK_EVENTS;
     if(DosSupportCheckBox->Checked==true)
         MainForm->bbs_startup.options&=~BBS_OPT_NO_DOS;
     else
@@ -350,7 +359,12 @@ void __fastcall TTelnetCfgDlg::SFTPEnabledCheckBoxClick(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TTelnetCfgDlg::EventsCheckBoxClick(TObject *Sender)
 {
-    QWKEventsCheckBox->Enabled = EventsCheckBox->Checked;
+    bool enabled = EventsCheckBox->Checked;
+
+    EventLogLevelLabel->Enabled = enabled;
+    EventLogLevelComboBox->Enabled = enabled;
+    EventsLogFileCheckBox->Enabled = enabled;
+    QWKEventsCheckBox->Enabled = enabled;
 }
 //---------------------------------------------------------------------------
 void __fastcall TTelnetCfgDlg::PetsciiStatusUpdate(TObject *Sender)
