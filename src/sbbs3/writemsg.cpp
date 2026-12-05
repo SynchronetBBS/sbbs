@@ -1066,22 +1066,86 @@ uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, u
 	}
 	sync();
 	rioctl(IOSM | ABORT);
+
+	// Moving between lines needs a terminal that can move the cursor up and redraw:
+	// otherwise the editor only appends lines and the slash commands edit them
+	const bool can_move = term->can_move();
+	const int  col_mode = term->charset() == CHARSET_UTF8 ? P_UTF8 : 0;
+	// Number of buffer lines, one per row, displayed correctly directly above the cursor's row
+	uint       synced_above = line;
+	uint       synced_line = 0;
+	// Display column for the cursor when editing the next line (SIZE_MAX = end of line)
+	size_t     goal_col = 0;
+
+	auto       fits_row = [&](uint n) {
+		return str[n] != NULL && term->bstrlen(str[n], pmode) < term->cols;
+	};
+	// Draws buffer lines from 'from' to the bottom of the screen without scrolling,
+	// then returns the cursor to its row
+	auto       draw_below = [&](uint from) {
+		unsigned start_row = term->row;
+		int      pauseoff = sys_status & SS_PAUSEOFF;
+		sys_status |= SS_PAUSEOFF;
+		for (uint n = from; term->row < term->rows - 1 && fits_row(n); n++) {
+			putmsg(str[n], pmode);
+			term->cleartoeol();
+			term->newline();
+		}
+		term->cleartoeos();
+		term->cursor_up(term->row - start_row);
+		if (!pauseoff)
+			sys_status &= ~SS_PAUSEOFF;
+		term->lncntr = 0;
+	};
+	// Clears the screen and draws the lines around 'target', leaving the cursor on its row
+	auto       redraw = [&](uint target) {
+		uint first = target;
+		while (first > 0 && target - first < (term->rows - 1) / 2 && fits_row(first - 1))
+			first--;
+		int  pauseoff = sys_status & SS_PAUSEOFF;
+		sys_status |= SS_PAUSEOFF;
+		term->clearscreen();
+		for (uint n = first; n < target; n++) {
+			putmsg(str[n], pmode);
+			term->cleartoeol();
+			term->newline();
+		}
+		if (!pauseoff)
+			sys_status &= ~SS_PAUSEOFF;
+		draw_below(target);
+		synced_above = target - first;
+	};
+	// Puts the cursor on the row of 'line', which is one above the cursor's row
+	auto       move_up = [&]() {
+		if (synced_above > 0 && term->row > 0 && fits_row(line)) {
+			term->cursor_up();
+			synced_above--;
+		} else
+			redraw(line);
+	};
+
 	while (online) {
 		if ((int)line < 0)
 			line = 0;
-		if ((int)line > (int)maxlines - 10) {
+		if ((int)line > (int)maxlines - 10 && str[line] == NULL) {
 			if (line >= maxlines)
 				bprintf(text[NoMoreLines], line);
 			else
 				bprintf(text[OnlyNLinesLeft], maxlines - line);
+			synced_above = 0;
 		}
 		char prot = 0;
+		if (str[line] != NULL)
+			SAFECOPY(strin, str[line]);
+		else
+			strin[0] = 0;
+		if (goal_col == SIZE_MAX)
+			getstr_offset = strlen(strin);
+		else
+			term->bstrlen(strin, col_mode, goal_col, &getstr_offset);
+		bool again = false;
 		do {
-			if (str[line] != NULL)
-				SAFECOPY(strin, str[line]);
-			else
-				strin[0] = 0;
-			if (line < 1)
+			if (line < 1 || again)
 				term->carriage_return();
 			ulong prev_con = console;
 			int   kmode = K_UTF8 | K_WORDWRAP | K_MSG | K_EDIT | K_NOCRLF | K_USEOFFSET;
@@ -1095,7 +1159,17 @@ uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, u
 				prot = 'Z';
 				goto upload;
 			}
-		} while (console & CON_UPARROW && !line && online);
+			again = true;
+		} while (online
+		         && (((console & CON_UPARROW) && !line)
+		             || (!can_move && (console & (CON_UPARROW | CON_LEFTARROW | CON_BACKSPACE)))));
+
+		if (console & (CON_UPARROW | CON_DOWNARROW))
+			goal_col = term->column;
+		else if (console & (CON_LEFTARROW | CON_BACKSPACE))
+			goal_col = SIZE_MAX;
+		else
+			goal_col = 0;
 
 		if (sys_status & SS_ABORT)
 			continue;
@@ -1103,15 +1177,12 @@ uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, u
 		if (console & (CON_UPARROW | CON_LEFTARROW | CON_BACKSPACE)) {
 			if (console & CON_BACKSPACE && strin[0] == 0) {
 				strListRemove(&str, line);
-				for (i = line; str[i]; i++) {
-					putmsg(str[i], pmode);
-					term->cleartoeol();
-					term->newline();
-				}
-				term->clearline();
-				if (line)
-					--line;
-				term->cursor_up(i - line);
+				term->carriage_return();
+				draw_below(line);
+				if (line < 1)
+					continue;
+				line--;
+				move_up();
 				continue;
 			} else if (str[line] == NULL) {
 				if (strin[0] != 0)
@@ -1121,16 +1192,20 @@ uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, u
 			if (line < 1)
 				continue;
 			term->carriage_return();
-			term->cursor_up();
-			term->cleartoeol();
 			line--;
+			move_up();
 			continue;
 		}
 		if (console & CON_DELETELINE) {
 			strListDelete(&str, line);
+			if (can_move) {
+				term->carriage_return();
+				draw_below(line);
+			}
 			continue;
 		}
 		term->newline();
+		synced_above = synced_above + 1 < term->row ? synced_above + 1 : term->row;
 		if (console & (CON_DOWNARROW | CON_RIGHTARROW)) {
 			if (str[line] != NULL) {
 				strListReplace(str, line, strin);
@@ -1139,6 +1214,8 @@ uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, u
 			}
 		}
 		if (strin[0] == '/' && strlen(strin) < 16) {
+			synced_line = synced_above;
+			synced_above = 0; // a command and its output aren't buffer lines
 			if (!stricmp(strin, "/DEBUG") && useron_is_sysop()) {
 				bprintf("\r\nline=%d lines=%d (%d), rows=%d\r\n", line, lines, (int)strListCount(str), term->rows);
 				continue;
@@ -1276,6 +1353,7 @@ uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, u
 			}
 			else if (!stricmp(strin, "/UPLOAD")) {
 upload:
+				synced_above = 0;
 				char fname[MAX_PATH + 1];
 				SAFEPRINTF(fname, "%sUPLOAD.MSG", cfg.temp_dir);
 				(void)removecase(fname);
@@ -1301,18 +1379,14 @@ upload:
 				fclose(fp);
 				continue;
 			}
+			synced_above = synced_line;
 		}
 		if (str[line] != NULL) {
 			strListReplace(str, line, strin);
 			line++;
 			strListInsert(&str, "", line);
-			for (i = line; str[i]; i++) {
-				putmsg(str[i], pmode);
-				term->cleartoeol();
-				term->newline();
-			}
-			term->clearline();
-			term->cursor_up(i - line);
+			if (can_move)
+				draw_below(line);
 			continue;
 		}
 
