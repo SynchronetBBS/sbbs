@@ -76,8 +76,6 @@ __published:
     TEdit *PasvPortHighEdit;
     TLabel *PasvPortThroughLabel;
     TCheckBox *PasvIpLookupCheckBox;
-    TLabel *PasvIPv6Label;
-    TEdit *PasvIPv6AddrEdit;
     TTabSheet *AdvancedTabSheet;
     TLabel *MinFileSizeLabel;
     TEdit *MinFileSizeEdit;

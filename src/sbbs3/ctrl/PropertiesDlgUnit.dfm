@@ -587,28 +587,9 @@ object PropertiesDlg: TPropertiesDlg
         ShowHint = True
         TabOrder = 0
       end
-      object Outgoing6Label: TLabel
-        Left = 8
-        Top = 42
-        Width = 103
-        Height = 21
-        AutoSize = False
-        Caption = 'Outgoing IPv6'
-      end
-      object Outgoing6Edit: TEdit
-        Left = 113
-        Top = 42
-        Width = 158
-        Height = 23
-        Hint = 
-          'IPv6 address to make outgoing connections from (blank for any)'
-        ParentShowHint = False
-        ShowHint = True
-        TabOrder = 1
-      end
       object TlsErrorLevelLabel: TLabel
         Left = 8
-        Top = 72
+        Top = 42
         Width = 103
         Height = 21
         AutoSize = False
@@ -616,7 +597,7 @@ object PropertiesDlg: TPropertiesDlg
       end
       object TlsErrorLevelComboBox: TComboBox
         Left = 113
-        Top = 72
+        Top = 42
         Width = 100
         Height = 23
         Style = csDropDownList
@@ -624,7 +605,7 @@ object PropertiesDlg: TPropertiesDlg
         Hint = 'Most severe level at which TLS errors are logged'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 2
+        TabOrder = 1
         Items.Strings = (
           'Emergency'
           'Alert'
@@ -637,7 +618,7 @@ object PropertiesDlg: TPropertiesDlg
       end
       object BindRetryCountLabel: TLabel
         Left = 8
-        Top = 102
+        Top = 72
         Width = 103
         Height = 21
         AutoSize = False
@@ -645,18 +626,18 @@ object PropertiesDlg: TPropertiesDlg
       end
       object BindRetryCountEdit: TEdit
         Left = 113
-        Top = 102
+        Top = 72
         Width = 45
         Height = 23
         Hint = 
           'How many more times to try binding a network port that is in use'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 3
+        TabOrder = 2
       end
       object BindRetryDelayLabel: TLabel
         Left = 8
-        Top = 132
+        Top = 102
         Width = 103
         Height = 21
         AutoSize = False
@@ -664,7 +645,7 @@ object PropertiesDlg: TPropertiesDlg
       end
       object BindRetryDelayEdit: TEdit
         Left = 113
-        Top = 132
+        Top = 102
         Width = 80
         Height = 23
         Hint = 
@@ -672,7 +653,7 @@ object PropertiesDlg: TPropertiesDlg
           ' in use'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 4
+        TabOrder = 3
       end
     end
     object JavaScriptTabSheet: TTabSheet

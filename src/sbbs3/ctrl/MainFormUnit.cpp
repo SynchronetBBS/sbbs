@@ -3085,17 +3085,6 @@ void __fastcall TMainForm::PropertiesExecute(TObject *Sender)
         PropertiesDlg->Outgoing4Edit->Text="";
     else
         PropertiesDlg->Outgoing4Edit->Text=IPv4AddressToStr(global.outgoing4.s_addr, str, sizeof str);
-    struct in6_addr wildcard6;
-    memset(&wildcard6, 0, sizeof wildcard6);
-    if(memcmp(&global.outgoing6, &wildcard6, sizeof wildcard6)==0)
-        PropertiesDlg->Outgoing6Edit->Text="";
-    else {
-        union xp_sockaddr addr;
-        memset(&addr, 0, sizeof addr);
-        addr.in6.sin6_family = AF_INET6;
-        addr.in6.sin6_addr = global.outgoing6;
-        PropertiesDlg->Outgoing6Edit->Text=inet_addrtop(&addr, str, sizeof str);
-    }
     PropertiesDlg->TlsErrorLevelComboBox->ItemIndex=global.tls_error_level;
     PropertiesDlg->BindRetryCountEdit->Text=IntToStr(global.bind_retry_count);
     PropertiesDlg->BindRetryDelayEdit->Text=duration_to_str(global.bind_retry_delay, str, sizeof str);
@@ -3177,7 +3166,6 @@ void __fastcall TMainForm::PropertiesExecute(TObject *Sender)
 
         /* Network parameters, copied to the servers not configured with unique values */
         struct in_addr outgoing4 = global.outgoing4;
-        struct in6_addr outgoing6 = global.outgoing6;
         int tls_error_level = global.tls_error_level;
         uint bind_retry_count = global.bind_retry_count;
         uint bind_retry_delay = global.bind_retry_delay;
@@ -3185,7 +3173,6 @@ void __fastcall TMainForm::PropertiesExecute(TObject *Sender)
         uint32_t addr4 = parseIPv4Address(PropertiesDlg->Outgoing4Edit->Text.Trim().c_str());
         if(addr4 != INADDR_NONE)
             global.outgoing4.s_addr = addr4;
-        global.outgoing6 = parseIPv6Address(PropertiesDlg->Outgoing6Edit->Text.Trim().c_str());
         if(PropertiesDlg->TlsErrorLevelComboBox->ItemIndex >= 0)
             global.tls_error_level = PropertiesDlg->TlsErrorLevelComboBox->ItemIndex;
         global.bind_retry_count = PropertiesDlg->BindRetryCountEdit->Text.ToIntDef(bind_retry_count);
@@ -3195,11 +3182,6 @@ void __fastcall TMainForm::PropertiesExecute(TObject *Sender)
         if(ftp_startup.outgoing4.s_addr == outgoing4.s_addr)            ftp_startup.outgoing4 = global.outgoing4;
         if(mail_startup.outgoing4.s_addr == outgoing4.s_addr)           mail_startup.outgoing4 = global.outgoing4;
         if(services_startup.outgoing4.s_addr == outgoing4.s_addr)       services_startup.outgoing4 = global.outgoing4;
-
-        if(memcmp(&bbs_startup.outgoing6, &outgoing6, sizeof outgoing6) == 0)       bbs_startup.outgoing6 = global.outgoing6;
-        if(memcmp(&ftp_startup.outgoing6, &outgoing6, sizeof outgoing6) == 0)       ftp_startup.outgoing6 = global.outgoing6;
-        if(memcmp(&mail_startup.outgoing6, &outgoing6, sizeof outgoing6) == 0)      mail_startup.outgoing6 = global.outgoing6;
-        if(memcmp(&services_startup.outgoing6, &outgoing6, sizeof outgoing6) == 0)  services_startup.outgoing6 = global.outgoing6;
 
         if(mail_startup.tls_error_level == tls_error_level)     mail_startup.tls_error_level = global.tls_error_level;
         if(web_startup.tls_error_level == tls_error_level)      web_startup.tls_error_level = global.tls_error_level;

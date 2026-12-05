@@ -75,8 +75,6 @@ __published:
 	TTabSheet *NetworkTabSheet;
 	TLabel *Outgoing4Label;
 	TEdit *Outgoing4Edit;
-	TLabel *Outgoing6Label;
-	TEdit *Outgoing6Edit;
 	TLabel *TlsErrorLevelLabel;
 	TComboBox *TlsErrorLevelComboBox;
 	TLabel *BindRetryCountLabel;

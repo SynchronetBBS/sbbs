@@ -274,24 +274,6 @@ object FtpCfgDlg: TFtpCfgDlg
         TabOrder = 1
         OnClick = PasvIpLookupCheckBoxClick
       end
-      object PasvIPv6Label: TLabel
-        Left = 7
-        Top = 62
-        Width = 78
-        Height = 20
-        AutoSize = False
-        Caption = 'IPv6 Address'
-      end
-      object PasvIPv6AddrEdit: TEdit
-        Left = 85
-        Top = 62
-        Width = 156
-        Height = 21
-        Hint = 'IPv6 address to report to clients in passive mode responses'
-        ParentShowHint = False
-        ShowHint = True
-        TabOrder = 4
-      end
     end
     object LogTabSheet: TTabSheet
       Caption = 'Log'
