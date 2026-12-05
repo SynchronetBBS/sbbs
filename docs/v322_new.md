@@ -818,6 +818,15 @@
 
 ## SCFG
 
+- New **Confirm Prompt** and **Deny Prompt** loadable modules (System →
+  Loadable Modules): the Yes/No and No/Yes question prompts, formerly
+  chosen by the `YesNoQuestion` and `NoYesQuestion` text strings
+  (`@EXEC:yesnobar@`); with access requirements, a prompt can differ by
+  user (e.g. by terminal). `update.js` sets them to `yesnobar` and
+  `noyesbar`, or from a `text.ini` override of those strings. A module
+  is passed the default answer and exits with the answer (`CONFIRM_YES` or
+  `CONFIRM_NO` in `sbbsdefs.js`), so one script can serve both; stuffing
+  the answer key still works
 - **Text Directory** moved from each node's configuration to System →
   Advanced Options
 - Fix: saving a configuration file removed it until the new one was
@@ -984,6 +993,9 @@
   instead of always using the system's default text; am/pm now come from
   the `AM`/`PM` text strings
 - Changed text.dat strings:
+  - `YesNoQuestion` and `NoYesQuestion` are plain prompts again (as
+    through v2.20, with `@QUESTION@`; a `%s` override still works),
+    displayed when no Confirm/Deny Prompt module is run
   - `NScanAmQ`/`NScanPmQ` renamed to `AM`/`PM` (now used wherever a time
     is shown or entered); the old names are still accepted in `text.ini`
     files and by scripts

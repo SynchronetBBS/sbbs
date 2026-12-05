@@ -587,6 +587,25 @@ bool sbbs_t::mnebar_choose(std::vector<lightbar>& bars, int& sel, char* ch, int 
 /* Prompts user for Y or N (yes or no) and CR is interpreted as a Y         */
 /* Returns true for Yes or false for No                                     */
 /* Called from quite a few places                                           */
+// Display a question prompt (text string) when no Confirm/Deny Prompt module
+// was run: the question's leading new-lines and conditional blank line are
+// displayed first, so that they precede the whole prompt (as in yesnobar)
+void sbbs_t::question_prompt(const char* fmt, int mode)
+{
+	size_t skip = 0;
+
+	while (strncmp(question + skip, "\r\n", 2) == 0) {
+		term->newline();
+		skip += 2;
+	}
+	if (strncmp(question + skip, "\x01?", 2) == 0) {
+		bputs("\x01?", mode);
+		skip += 2;
+	}
+	memmove(question, question + skip, strlen(question + skip) + 1);
+	bprintf(mode, fmt, question);
+}
+
 /****************************************************************************/
 bool sbbs_t::yesno(const char *str, int mode)
 {
@@ -596,10 +615,19 @@ bool sbbs_t::yesno(const char *str, int mode)
 		return true;
 	SAFECOPY(question, str);
 	sync();
-	bprintf(mode, text[YesNoQuestion], str);
+	bool invoked;
+	// The module returns the answer (CONFIRM_YES or CONFIRM_NO), or 0 when
+	// it stuffed the answer key instead (the legacy interface)
+	int answer = exec_mod("confirm prompt", cfg.confirm_mod, &invoked, "%d %d", CONFIRM_YES, mode);
+	if (!invoked || answer < 0)
+		question_prompt(text[YesNoQuestion], mode);
 	while (online) {
 		bool aborted = (sys_status & SS_ABORT) != 0;
 		if (aborted)
+			ch = no_key();
+		else if (answer == CONFIRM_YES)
+			ch = yes_key();
+		else if (answer == CONFIRM_NO)
 			ch = no_key();
 		else
 			ch = getkey(K_UPPER | K_COLD);
@@ -635,10 +663,19 @@ bool sbbs_t::noyes(const char *str, int mode)
 		return true;
 	SAFECOPY(question, str);
 	sync();
-	bprintf(mode, text[NoYesQuestion], str);
+	bool invoked;
+	// The module returns the answer (CONFIRM_YES or CONFIRM_NO), or 0 when
+	// it stuffed the answer key instead (the legacy interface)
+	int answer = exec_mod("deny prompt", cfg.deny_mod, &invoked, "%d %d", CONFIRM_NO, mode);
+	if (!invoked || answer < 0)
+		question_prompt(text[NoYesQuestion], mode);
 	while (online) {
 		bool aborted = (sys_status & SS_ABORT) != 0;
 		if (aborted)
+			ch = no_key();
+		else if (answer == CONFIRM_YES)
+			ch = yes_key();
+		else if (answer == CONFIRM_NO)
 			ch = no_key();
 		else
 			ch = getkey(K_UPPER | K_COLD);

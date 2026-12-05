@@ -295,6 +295,16 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Access Requirements",
 		"Module",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements"
+	},
+	{
+		"Access Requirements",
+		"Module",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements"
+	},
+	{
+		"Access Requirements",
+		"Module",
 		"System > Loadable Modules... > Sync > Module > Access Requirements"
 	},
 	{
@@ -1200,6 +1210,16 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Clear Requirements",
 		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Clear Requirements"
+	},
+	{
+		"Clear Requirements",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Clear Requirements"
+	},
+	{
+		"Clear Requirements",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Clear Requirements"
 	},
 	{
@@ -1498,6 +1518,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"Chat Features > Multinode Chat Actions > Chat Action Set > Configure Chat Actions..."
 	},
 	{
+		"Confirm Prompt",
+		"Loadable Modules",
+		"System > Loadable Modules > Confirm Prompt"
+	},
+	{
+		"Confirm Prompt",
+		"Loadable Modules...",
+		"System > Loadable Modules... > Confirm Prompt"
+	},
+	{
 		"Connect Timeout",
 		"SendMail Support...",
 		"Servers > Mail Server > SendMail Support... > Connect Timeout"
@@ -1776,6 +1806,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"Demand High Quality Password",
 		"Security Options...",
 		"System > Security Options... > Demand High Quality Password"
+	},
+	{
+		"Deny Prompt",
+		"Loadable Modules",
+		"System > Loadable Modules > Deny Prompt"
+	},
+	{
+		"Deny Prompt",
+		"Loadable Modules...",
+		"System > Loadable Modules... > Deny Prompt"
 	},
 	{
 		"Dhaka",
@@ -3854,6 +3894,16 @@ static const scfg_option_t scfg_option_index[] = {
 	},
 	{
 		"Module",
+		"Confirm Prompt",
+		"System > Loadable Modules... > Confirm Prompt > Module"
+	},
+	{
+		"Module",
+		"Deny Prompt",
+		"System > Loadable Modules... > Deny Prompt > Module"
+	},
+	{
+		"Module",
 		"Email Section",
 		"System > Loadable Modules... > Email Section > Module"
 	},
@@ -4271,6 +4321,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"Name / Command-line",
 		"Module",
 		"System > Loadable Modules... > Select Item > Module > Name / Command-line"
+	},
+	{
+		"Name / Command-line",
+		"Module",
+		"System > Loadable Modules... > Confirm Prompt > Module > Name / Command-line"
+	},
+	{
+		"Name / Command-line",
+		"Module",
+		"System > Loadable Modules... > Deny Prompt > Module > Name / Command-line"
 	},
 	{
 		"Name / Command-line",
@@ -5395,6 +5455,16 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Age",
 		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Set Required Age"
+	},
+	{
+		"Set Required Age",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Age"
+	},
+	{
+		"Set Required Age",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Age"
 	},
 	{
@@ -5746,6 +5816,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Day of Week",
 		"Access Requirements",
 		"System > Loadable Modules... > Select Item > Module > Access Requirements > Set Required Day of Week"
+	},
+	{
+		"Set Required Day of Week",
+		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Set Required Day of Week"
+	},
+	{
+		"Set Required Day of Week",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Day of Week"
 	},
 	{
 		"Set Required Day of Week",
@@ -6105,6 +6185,16 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Gender",
 		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Set Required Gender"
+	},
+	{
+		"Set Required Gender",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Gender"
+	},
+	{
+		"Set Required Gender",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Gender"
 	},
 	{
@@ -6456,6 +6546,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Number of Credits",
 		"Access Requirements",
 		"System > Loadable Modules... > Select Item > Module > Access Requirements > Set Required Number of Credits"
+	},
+	{
+		"Set Required Number of Credits",
+		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Set Required Number of Credits"
+	},
+	{
+		"Set Required Number of Credits",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Number of Credits"
 	},
 	{
 		"Set Required Number of Credits",
@@ -6815,6 +6915,16 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Post/Call Ratio (percentage)",
 		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Set Required Post/Call Ratio (percentage)"
+	},
+	{
+		"Set Required Post/Call Ratio (percentage)",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Post/Call Ratio (percentage)"
+	},
+	{
+		"Set Required Post/Call Ratio (percentage)",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Post/Call Ratio (percentage)"
 	},
 	{
@@ -7166,6 +7276,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Security Flag",
 		"Access Requirements",
 		"System > Loadable Modules... > Select Item > Module > Access Requirements > Set Required Security Flag"
+	},
+	{
+		"Set Required Security Flag",
+		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Set Required Security Flag"
+	},
+	{
+		"Set Required Security Flag",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Security Flag"
 	},
 	{
 		"Set Required Security Flag",
@@ -7525,6 +7645,16 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Security Level",
 		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Set Required Security Level"
+	},
+	{
+		"Set Required Security Level",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Security Level"
+	},
+	{
+		"Set Required Security Level",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Security Level"
 	},
 	{
@@ -7876,6 +8006,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Terminal Type/Capability",
 		"Access Requirements",
 		"System > Loadable Modules... > Select Item > Module > Access Requirements > Set Required Terminal Type/Capability"
+	},
+	{
+		"Set Required Terminal Type/Capability",
+		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Set Required Terminal Type/Capability"
+	},
+	{
+		"Set Required Terminal Type/Capability",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Terminal Type/Capability"
 	},
 	{
 		"Set Required Terminal Type/Capability",
@@ -8235,6 +8375,16 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Time of Day",
 		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Set Required Time of Day"
+	},
+	{
+		"Set Required Time of Day",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Time of Day"
+	},
+	{
+		"Set Required Time of Day",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Time of Day"
 	},
 	{
@@ -8586,6 +8736,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Time Remaining",
 		"Access Requirements",
 		"System > Loadable Modules... > Select Item > Module > Access Requirements > Set Required Time Remaining"
+	},
+	{
+		"Set Required Time Remaining",
+		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Set Required Time Remaining"
+	},
+	{
+		"Set Required Time Remaining",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Time Remaining"
 	},
 	{
 		"Set Required Time Remaining",
@@ -8945,6 +9105,16 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Upload/Download Byte Ratio (percentage)",
 		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Set Required Upload/Download Byte Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download Byte Ratio (percentage)",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Upload/Download Byte Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download Byte Ratio (percentage)",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Upload/Download Byte Ratio (percentage)"
 	},
 	{
@@ -9296,6 +9466,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Upload/Download File Ratio (percentage)",
 		"Access Requirements",
 		"System > Loadable Modules... > Select Item > Module > Access Requirements > Set Required Upload/Download File Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download File Ratio (percentage)",
+		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Set Required Upload/Download File Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download File Ratio (percentage)",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Upload/Download File Ratio (percentage)"
 	},
 	{
 		"Set Required Upload/Download File Ratio (percentage)",
@@ -9655,6 +9835,16 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required User Number",
 		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Set Required User Number"
+	},
+	{
+		"Set Required User Number",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required User Number"
+	},
+	{
+		"Set Required User Number",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required User Number"
 	},
 	{
@@ -10006,6 +10196,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required User Type (e.g. Sysop, Guest)",
 		"Access Requirements",
 		"System > Loadable Modules... > Select Item > Module > Access Requirements > Set Required User Type (e.g. Sysop, Guest)"
+	},
+	{
+		"Set Required User Type (e.g. Sysop, Guest)",
+		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Set Required User Type (e.g. Sysop, Guest)"
+	},
+	{
+		"Set Required User Type (e.g. Sysop, Guest)",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required User Type (e.g. Sysop, Guest)"
 	},
 	{
 		"Set Required User Type (e.g. Sysop, Guest)",

@@ -299,6 +299,8 @@ bool write_main_cfg(scfg_t* cfg)
 	write_loadable_module(&ini, "qwksec", cfg->qwksec_mod);
 	write_loadable_module(&ini, "tempxfer", cfg->tempxfer_mod);
 	write_loadable_module(&ini, "uselect", cfg->uselect_mod);
+	write_loadable_module(&ini, "confirm", cfg->confirm_mod);
+	write_loadable_module(&ini, "deny", cfg->deny_mod);
 
 	/* Command Shells */
 	strListPush(&ini, "");

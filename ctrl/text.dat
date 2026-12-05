@@ -709,10 +709,10 @@
     "\r\n\1h^T  \1nTime Information\r\n\r\n"
 "\r\n\1nYou've taken too long to log on.\r\n"                               557 TakenTooLongToLogon
 "\r\n\1nYou've been inactive too long.\r\n"                                 558 CallBackWhenYoureThere
-"@EXEC:yesnobar@"                                                           559 YesNoQuestion
+"\1_\1b\1h[\1c@CHECKMARK@\1b] @QUESTION@ (\1cY\1b/\1cn\1b) ? \1w"           559 YesNoQuestion
 "Yes"                                                                       560 Yes
 "No"                                                                        561 No
-"@EXEC:noyesbar@"                                                           562 NoYesQuestion
+"\1_\1b\1h[\1c@CHECKMARK@\1b] @QUESTION@ (\1cy\1b/\1cN\1b) ? \1w"           562 NoYesQuestion
 "\1_\1r\1h[Hit a key] "                                                     563 Pause
 "Continue"                                                                  564 ContinueQ /* was Wait */
 "\1u\r\nSystem Statistics Log:\r\n\r\n\1n"                                  565 SysStatsLogHdr

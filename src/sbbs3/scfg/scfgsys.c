@@ -3604,6 +3604,8 @@ void sys_cfg(void)
 					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Temp Transfer", strListCombine(cfg.tempxfer_mod.cmd, str, sizeof str, list_sep));
 					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "QWK Section", strListCombine(cfg.qwksec_mod.cmd, str, sizeof str, list_sep));
 					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Select Item", strListCombine(cfg.uselect_mod.cmd, str, sizeof str, list_sep));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Confirm Prompt", strListCombine(cfg.confirm_mod.cmd, str, sizeof str, list_sep));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Deny Prompt", strListCombine(cfg.deny_mod.cmd, str, sizeof str, list_sep));
 					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Sync", strListCombine(cfg.sync_mod.cmd, str, sizeof str, list_sep));
 					opt[i][0] = 0;
 					uifc.helpbuf =
@@ -3648,6 +3650,8 @@ void sys_cfg(void)
 						"`Temp Transfer`    Temporary/archive file transfer menu\n"
 						"`QWK Section`      QWK message packet menu\n"
 						"`Select Item`      User selects a numbered item from a list of options\n"
+						"`Confirm Prompt`   User answers a Yes/No question (Yes is the default)\n"
+						"`Deny Prompt`      User answers a No/Yes question (No is the default)\n"
 						"`Sync`             Node is periodically synchronized (comm/disk I/O flush)\n"
 						"\n"
 						"When multiple loadable modules are configured for the same operation,\n"
@@ -3656,6 +3660,11 @@ void sys_cfg(void)
 						"the configured modules, then no module will be executed for that\n"
 						"operation and either an error message will be displayed/logged or a\n"
 						"built-in/fallback function will be executed instead.\n"
+						"\n"
+						"`Confirm Prompt` and `Deny Prompt` modules are passed the default answer\n"
+						"and the display mode, display the question (`console.question`), then\n"
+						"exit with the answer: `1` for Yes or `2` for No (`CONFIRM_YES` and\n"
+						"`CONFIRM_NO` in `sbbsdefs.js`), so one module can serve both prompts.\n"
 						"\n"
 						"`Note:` JavaScript (.js) modules take precedence over Baja (.bin) modules\n"
 						"      if both exist in your `exec` or `mods` directories.\n"
@@ -3773,6 +3782,12 @@ void sys_cfg(void)
 							mods_changed |= cfg_loadable_modules("Select Item", &cfg.uselect_mod, mod_bar, 0);
 							break;
 						case 35:
+							mods_changed |= cfg_loadable_modules("Confirm Prompt", &cfg.confirm_mod, mod_bar, 0);
+							break;
+						case 36:
+							mods_changed |= cfg_loadable_modules("Deny Prompt", &cfg.deny_mod, mod_bar, 0);
+							break;
+						case 37:
 							mods_changed |= cfg_loadable_modules("Synchronize", &cfg.sync_mod, mod_bar, 0);
 							break;
 					}

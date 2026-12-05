@@ -233,6 +233,12 @@ var   P_CELERITY    =(1<<30);   // Support Celerity (|x) color codes
 var   P_RENEGADE    =(1<<31);   // Support Renegade (|xx) color codes
 							    /********************************************/
 
+								/********************************************/
+								/* Confirm/Deny Prompt module exit codes	*/
+								/********************************************/
+var   CONFIRM_YES   =1;         // The user answered Yes
+var   CONFIRM_NO    =2;         // The user answered No
+
     							/********************************************/
 							    /* system.new_user_questions				*/
 							    /********************************************/

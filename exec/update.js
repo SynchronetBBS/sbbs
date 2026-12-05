@@ -295,6 +295,19 @@ if(max_msgs_result.status == "converted")
 else if(max_msgs_result.status == "error")
 	alert(max_msgs_result.message);
 
+require("confirm_prompt_upgrade.js", "upgrade_confirm_prompts");
+var confirm_result = upgrade_confirm_prompts(system.ctrl_dir, test);
+if(confirm_result.status == "converted")
+	confirm_result.changes.forEach(function(c) {
+		printf("%s the %s loadable module (%smain.ini) to: %s%s\n"
+			, test ? "Would set" : "Set"
+			, c.key == "confirm" ? "Confirm Prompt" : "Deny Prompt", system.ctrl_dir
+			, c.cmd ? c.cmd : "(none)"
+			, c.override ? format(" (from the %s override in %stext.ini)", c.text_id, system.ctrl_dir) : "");
+	});
+else if(confirm_result.status == "error")
+	alert(confirm_result.message);
+
 var sbbsecho_cfg = system.ctrl_dir + "sbbsecho.cfg";
 var sbbsecho_ini = system.ctrl_dir + "sbbsecho.ini";
 if(file_exists(sbbsecho_cfg) && !file_exists(sbbsecho_ini)) {

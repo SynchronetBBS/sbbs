@@ -1079,6 +1079,7 @@ public:
 	bool	ungetkey(char ch, bool insert = false);		/* Places 'ch' into the input buffer    */
 	bool	ungetkeys(const char* str, bool insert = false);
 	char	question[MAX_TEXTDAT_ITEM_LEN+1]{};
+	void	question_prompt(const char* fmt, int mode);
 	bool	yesno(const char *str, int mode = 0);
 	bool	noyes(const char *str, int mode = 0);
 	bool	confirm(const char* str, bool dflt, int mode = 0) { return dflt ? yesno(str, mode) : !noyes(str, mode); };

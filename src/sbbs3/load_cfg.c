@@ -461,6 +461,8 @@ void free_cfg(scfg_t* cfg)
 	free_loadable_module(&cfg->batxfer_mod);
 	free_loadable_module(&cfg->qwksec_mod);
 	free_loadable_module(&cfg->uselect_mod);
+	free_loadable_module(&cfg->confirm_mod);
+	free_loadable_module(&cfg->deny_mod);
 }
 
 void free_text(char* text[])

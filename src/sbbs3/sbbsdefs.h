@@ -754,6 +754,11 @@ typedef enum {                       // Values for xtrn_t.event
 #define P_CELERITY  (SM_CELERITY << P_XATTR_SHIFT)
 #define P_RENEGADE  (SM_RENEGADE << P_XATTR_SHIFT)
 
+// Exit codes (answers) of a Confirm Prompt or Deny Prompt loadable module
+// (0 = none: the answer key was stuffed into the input buffer)
+#define CONFIRM_YES 1
+#define CONFIRM_NO  2
+
 // Bits in 'mode' for listfiles
 #define FL_ULTIME   (1 << 0)      // List files by upload time
 #define FL_DLTIME   (1 << 1)      // List files by download time - UNUSED

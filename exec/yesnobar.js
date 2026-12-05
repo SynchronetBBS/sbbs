@@ -1,8 +1,26 @@
-// JS version of yesnobar.src
+// JS version of yesnobar.src (and noyesbar.src)
+//
+// The Confirm Prompt and Deny Prompt loadable module: displays the question
+// (console.question) with a Yes/No lightbar, highlighting the default answer
+// first. As a module, it is passed the default answer (CONFIRM_YES or
+// CONFIRM_NO) and the display mode (P_* flags) and exits with the answer.
+// Run without arguments (by @EXEC:yesnobar@ in a text string), Yes is the
+// default (or yesnobar_default, set by noyesbar.js) and the answer key is
+// stuffed into the input buffer.
 
 require("sbbsdefs.js", "P_NOABORT");
 
 "use strict";
+
+var default_answer = (typeof yesnobar_default != "undefined") ? yesnobar_default : CONFIRM_YES;
+var mode = P_NONE;
+if(argc > 0) {
+	var arg = parseInt(argv[0], 10);
+	if(arg == CONFIRM_YES || arg == CONFIRM_NO)
+		default_answer = arg;
+	if(argc > 1)
+		mode = parseInt(argv[1], 10) || P_NONE;
+}
 
 var yes_str = bbs.text(bbs.text.Yes);
 var yes_key = yes_str[0];
@@ -19,14 +37,17 @@ if(console.question.substring(0, 2) == "\x01\?") {
 	console.question = console.question.substring(2);
 }
 
-console.putmsg("\x01n\x01b\x01h[\x01c@CHECKMARK@\x01b] \x01y@QUESTION->@? @CLEAR_HOT@", P_NOABORT);
-var affirm = true;
+console.putmsg("\x01n\x01b\x01h[\x01c@CHECKMARK@\x01b] \x01y@QUESTION->@? @CLEAR_HOT@", mode | P_NOABORT);
+var affirm = (default_answer != CONFIRM_NO);
 while(bbs.online && !js.terminated) {
 	var str;
-	if(affirm)
-		str = format("\x01h\x014\x01w\x01e[\x01~%s]\x01n\x01b\x01h \x01~%s ", yes_str, no_str);
+	// The default answer is listed first
+	var first = default_answer == CONFIRM_NO ? no_str : yes_str;
+	var second = default_answer == CONFIRM_NO ? yes_str : no_str;
+	if(affirm == (default_answer != CONFIRM_NO))
+		str = format("\x01h\x014\x01w\x01e[\x01~%s]\x01n\x01b\x01h \x01~%s ", first, second);
 	else
-		str = format("\x01n\x01b\x01h \x01~%s \x014\x01w\x01e[\x01~%s]", yes_str, no_str);
+		str = format("\x01n\x01b\x01h \x01~%s \x014\x01w\x01e[\x01~%s]", first, second);
 	console.print(str);
 	var key = console.getkey(0).toUpperCase();
 	console.backspace(console.strlen(str));
@@ -46,5 +67,9 @@ while(bbs.online && !js.terminated) {
 	affirm = !affirm;
 }
 
-if(!console.aborted)
+// An abort needs no answer
+if(!console.aborted) {
+	if(argc > 0)
+		exit(affirm ? CONFIRM_YES : CONFIRM_NO);
 	console.ungetstr(affirm ? yes_key : no_key);
+}
