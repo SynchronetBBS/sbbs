@@ -295,8 +295,8 @@ void PETSCII_Terminal::clearscreen()
 
 void PETSCII_Terminal::cleartoeos()
 {
-	int x = row + 1;
-	int y = column + 1;
+	int x = column + 1;
+	int y = row + 1;
 
 	cleartoeol();
 	while (row < rows - 1 && sbbs->online) {
