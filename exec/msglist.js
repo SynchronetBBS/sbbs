@@ -699,6 +699,16 @@ function mail_reply(msg, reply_all)
 	console.clear();
 	var success = false;
 	var addr;
+	var replyto = 0;	// A local message's Reply-To user (#1470)
+	if(!msg.replyto_net_type && !msg.from_net_type) {
+		if(msg.replyto_ext)
+			replyto = parseInt(msg.replyto_ext, 10);
+		else if(msg.replyto && msg.replyto.toLowerCase() != String(msg.from).toLowerCase())
+			replyto = system.matchuser(msg.replyto, /* sysop_alias: */false);
+		if(!(replyto >= 1 && replyto <= system.lastuser)
+			|| (new User(replyto).settings & (USER_DELETED | USER_INACTIVE)))
+			replyto = 0;
+	}
 	if(msg.replyto_net_type)
 		addr = msg.replyto_net_addr;
 	else if(msg.from_net_type) {
@@ -725,7 +735,9 @@ function mail_reply(msg, reply_all)
 		if(!addr || console.aborted)
 			return false;
 		success = bbs.netmail(addr.split(','), msg);
-	} else if(msg.from_ext)
+	} else if(replyto)
+		success = bbs.email(replyto, msg);
+	else if(msg.from_ext)
 		success = bbs.email(parseInt(msg.from_ext, 10), msg);
 	if(!success) {
 		alert("Failed to send");

@@ -201,6 +201,24 @@ const char* sbbs_t::msghdr_field(const smbmsg_t* msg, const char* str, char* buf
 	return msghdr_field(msg, str, buf, sizeof(msgghdr_field_cp437_str), can_utf8);
 }
 
+// The active local user named by a local message's Reply-To (replyto_ext, or
+// else a replyto name other than the sender's), or 0 if there is none (#1470)
+int sbbs_t::local_replyto(const smbmsg_t* msg)
+{
+	int usernum = 0;
+
+	if (msg->from_net.addr != NULL || msg->replyto_net.addr != NULL)
+		return 0;
+	if (msg->replyto_ext != NULL)
+		usernum = atoi(msg->replyto_ext);
+	else if (msg->replyto != NULL && (msg->from == NULL || stricmp(msg->replyto, msg->from) != 0))
+		usernum = matchuser(&cfg, msg->replyto, /* sysop_alias: */ false);
+	if (usernum < 1 || usernum > lastuser(&cfg)
+	    || (getusermisc(&cfg, usernum) & (DELETED | INACTIVE)))
+		return 0;
+	return usernum;
+}
+
 /****************************************************************************/
 /* Displays one line of a message listing, using the text.dat format string  */
 /* specified by 'fmt'. A NULL 'to' selects the single-name format.           */

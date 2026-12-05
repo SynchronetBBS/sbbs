@@ -426,6 +426,7 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 	char     find_buf[128];
 	char     tmp[128];
 	int      i;
+	int      replyto = 0;
 	int64_t  i64;
 	int      quit = 0;
 	uint     usub, ugrp, reads = 0;
@@ -1064,7 +1065,10 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 				SAFECOPY(str2, format_text(Regarding
 				                           , msghdr_field(&msg, msg.subj)
 				                           , timestr(smb_time(msg.hdr.when_written))));
-				if (msg.from_net.addr == NULL)
+				replyto = local_replyto(&msg);
+				if (replyto)
+					username(&cfg, replyto, str);
+				else if (msg.from_net.addr == NULL)
 					SAFECOPY_UTF8(str, msg.from);
 				else if (msg.from_net.type == NET_FIDO)
 					SAFEPRINTF2(str, "%s@%s", msg.from
@@ -1077,9 +1081,12 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 				}
 				else
 					SAFEPRINTF2(str, "%s@%s", msg.from, (char *)msg.from_net.addr);
+				SAFECOPY(tmp, str);
 				bputs(text[Email]);
 				if (!getstr(str, 60, K_EDIT | K_AUTODEL))
 					break;
+				if (replyto && strcmp(str, tmp) != 0)
+					replyto = 0;
 
 				FREE_AND_NULL(post);
 				quotemsg(&smb, &msg, /* include tails: */ true);
@@ -1090,7 +1097,7 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 						netmail(str, msg.subj, WM_QUOTE);
 				}
 				else {
-					i = atoi(str);
+					i = replyto ? replyto : atoi(str);
 					if (!i) {
 						if (cfg.sub[subnum]->misc & SUB_NAME)
 							i = finduserstr(0, USER_NAME, str);

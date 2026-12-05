@@ -79,6 +79,7 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 	uint32_t u, v;
 	int      mismatches = 0, act;
 	int      unum;
+	int      replyto = 0;
 	int      l, last_mode;
 	uint     last;
 	bool     replied;
@@ -346,7 +347,10 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 					break;
 				}
 
-				if (msg.from_net.addr == NULL)
+				replyto = local_replyto(&msg);
+				if (replyto)
+					username(&cfg, replyto, str);
+				else if (msg.from_net.addr == NULL)
 					SAFECOPY(str, msg.from);
 				else if (msg.from_net.type == NET_FIDO)    /* FidoNet type */
 					SAFEPRINTF2(str, "%s@%s", msg.from
@@ -380,8 +384,8 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 					SAFEPRINTF(str2, text[DeleteMailQ], msghdr_field(&msg, msg.from));
 				}
 				else {
-					if (text_num == Regarding && msg.idx.from)
-						replied = email(msg.idx.from, str2, msg.subj, WM_NONE, &smb, &msg);
+					if (text_num == Regarding && (replyto || msg.idx.from))
+						replied = email(replyto ? replyto : msg.idx.from, str2, msg.subj, WM_NONE, &smb, &msg);
 					else if (!stricmp(str, "SYSOP"))
 						replied = email(1, str2, msg.subj, WM_NONE, &smb, &msg);
 					else if ((i = finduser(str)) != 0)
