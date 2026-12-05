@@ -18,6 +18,14 @@ and the total change are the same size before committing.
 
 An uncrustify pass (or `--check` PASS) is **not** proof of conformance — the config deliberately leaves some constructs alone that are still non-conformant. In particular, **single-line compound blocks** like `{ found = true; break; }` are not house style and must be expanded into properly-braced multi-line blocks, even though uncrustify tolerates them (its only knobs that would catch them, `nl_after_semicolon`/`nl_after_brace_open`, would also shred wanted idioms — evaluated and rejected, see below). The sanctioned exception is the compact, column-aligned **`case X: stmt; break;` switch-table idiom** (e.g. `zmodem.c`, `con_out.cpp`) — leave those tables one-row-per-case. Don't enable `nl_after_semicolon` or `nl_after_brace_open` in `uncrustify.cfg` to enforce the compound-block rule: measured across `src/sbbs3` they'd reformat ~822 lines in 57 files, almost all of it those case tables and one-line `enum {...}` declarations, and uncrustify has no case-body exemption.
 
+## SCFG help text
+
+Before writing or changing any SCFG help text (`uifc.helpbuf` in
+`scfg/*.c`), read [scfg/CLAUDE.md](scfg/CLAUDE.md): it has the
+conventions, including the hard 72-column line limit and the check that
+enforces it. It does not load on its own when `scfg/` files are edited by
+script.
+
 ## Prefer consolidation when the same lines repeat
 
 When you notice the same cluster of fields, the same ini read/write block, or the same menu/dispatch pattern repeated across the per-server code (web/ftp/mail/services, or the various scfg dialogs, etc.), prefer to factor it into a shared form rather than leaving the duplication. Concretely:
