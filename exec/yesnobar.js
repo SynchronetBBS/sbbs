@@ -7,10 +7,18 @@
 // Run without arguments (by @EXEC:yesnobar@ in a text string), Yes is the
 // default (or yesnobar_default, set by noyesbar.js) and the answer key is
 // stuffed into the input buffer.
+// Its prompt and colors are modopts.ini [yesnobar] options.
 
 require("sbbsdefs.js", "P_NOABORT");
+require("attr_option.js", "attr_options");
 
 "use strict";
+
+var options = attr_options(load("modopts.js", "yesnobar") || {});
+var prompt = (typeof options.prompt == "string") ? options.prompt
+	: "\x01n\x01b\x01h[\x01c@CHECKMARK@\x01b] \x01y@QUESTION->@? ";
+var selected_attr = options.selected_attr || "\x01h\x014\x01w\x01e";
+var unselected_attr = options.unselected_attr || "\x01n\x01b\x01h";
 
 var default_answer = (typeof yesnobar_default != "undefined") ? yesnobar_default : CONFIRM_YES;
 var mode = P_NONE;
@@ -37,7 +45,7 @@ if(console.question.substring(0, 2) == "\x01\?") {
 	console.question = console.question.substring(2);
 }
 
-console.putmsg("\x01n\x01b\x01h[\x01c@CHECKMARK@\x01b] \x01y@QUESTION->@? @CLEAR_HOT@", mode | P_NOABORT);
+console.putmsg(prompt + "@CLEAR_HOT@", mode | P_NOABORT);
 var affirm = (default_answer != CONFIRM_NO);
 while(bbs.online && !js.terminated) {
 	var str;
@@ -45,9 +53,9 @@ while(bbs.online && !js.terminated) {
 	var first = default_answer == CONFIRM_NO ? no_str : yes_str;
 	var second = default_answer == CONFIRM_NO ? yes_str : no_str;
 	if(affirm == (default_answer != CONFIRM_NO))
-		str = format("\x01h\x014\x01w\x01e[\x01~%s]\x01n\x01b\x01h \x01~%s ", first, second);
+		str = format("%s[\x01~%s]%s \x01~%s ", selected_attr, first, unselected_attr, second);
 	else
-		str = format("\x01n\x01b\x01h \x01~%s \x014\x01w\x01e[\x01~%s]", first, second);
+		str = format("%s \x01~%s %s[\x01~%s]", unselected_attr, first, selected_attr, second);
 	console.print(str);
 	var key = console.getkey(0).toUpperCase();
 	console.backspace(console.strlen(str));
