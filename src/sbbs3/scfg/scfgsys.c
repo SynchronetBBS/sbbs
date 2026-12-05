@@ -2019,7 +2019,7 @@ static char* dated_log_age(uint16_t days, char* str, size_t size)
 	return str;
 }
 
-static void dated_log_cfg(void)
+static bool dated_log_cfg(void)
 {
 	static int        dflt, bar;
 	static dated_log_t savlog;
@@ -2027,6 +2027,7 @@ static void dated_log_cfg(void)
 	char              archive[64];
 	char              remove[32];
 	int               i, j;
+	bool              changed = false;
 
 	while (1) {
 		for (i = 0; i < cfg.total_dated_logs && i < MAX_OPTS; i++) {
@@ -2048,7 +2049,7 @@ static void dated_log_cfg(void)
 		uifc.helpbuf = dated_log_help;
 		i = uifc.list(j, 0, 0, 0, &dflt, &bar, "Dated Log Files", opt);
 		if (i == -1)
-			return;
+			return changed;
 		int msk = i & MSK_ON;
 		i &= MSK_OFF;
 		if (msk == MSK_INS) {
@@ -2104,11 +2105,13 @@ static void dated_log_cfg(void)
 			}
 			*cfg.dated_log[i] = savlog;
 			uifc.changes = TRUE;
+			changed = true;
 			continue;
 		}
 		if (msk != 0)
 			continue;
 		dated_log_t* log = cfg.dated_log[i];
+		dated_log_t  before = *log;
 		static int   edit_dflt, edit_bar;
 		bool         done = false;
 		while (!done) {
@@ -2210,16 +2213,21 @@ static void dated_log_cfg(void)
 					break;
 			}
 		}
+		if (memcmp(&before, log, sizeof before) != 0)
+			changed = true;
 	}
 }
 
-static void log_cfg(void)
+/* Returns true if a dated log file entry was changed in place, which the
+ * caller's comparison of the cfg structure cannot detect */
+static bool log_cfg(void)
 {
 	static int dflt, bar;
 	char       str[128];
 	char       size[32];
 	char       dir[LEN_SYSDIR + 2]; /* + backslash() */
 	int        i;
+	bool       changed = false;
 
 	while (1) {
 		i = 0;
@@ -2252,7 +2260,7 @@ static void log_cfg(void)
 		;
 		switch (uifc.list(WIN_ACT | WIN_MID | WIN_SAV, 0, 0, 0, &dflt, &bar, "Log Files", opt)) {
 			case -1:
-				return;
+				return changed;
 			case 0:
 				uifc.helpbuf =
 					"`Directory:`\n"
@@ -2321,7 +2329,7 @@ static void log_cfg(void)
 				}
 				break;
 			case 2:
-				dated_log_cfg();
+				changed |= dated_log_cfg();
 				break;
 			case 3:
 				uifc.helpbuf =
@@ -2364,6 +2372,7 @@ void sys_cfg(void)
 	int        i, j;
 	scfg_t     saved_cfg = cfg;
 	bool       mods_changed = false;
+	bool       logs_changed = false;
 	char       sys_pass[sizeof(cfg.sys_pass)];
 	SAFECOPY(sys_pass, cfg.sys_pass);
 	while (1) {
@@ -2438,7 +2447,7 @@ void sys_cfg(void)
 			"color-code syntaxes (WWIV, PCBoard, Wildcat, Celerity, Renegade) in\n"
 			"display files, so menus authored for those systems render correctly.\n"
 		;
-		uifc.changes = mods_changed || memcmp(&saved_cfg, &cfg, sizeof(saved_cfg)) != 0;
+		uifc.changes = mods_changed || logs_changed || memcmp(&saved_cfg, &cfg, sizeof(saved_cfg)) != 0;
 		switch (uifc.list(WIN_ORG | WIN_ACT | WIN_CHE, 0, 0, 0, &sys_dflt, 0
 		                  , "System Configuration", opt)) {
 			case -1:
@@ -3868,7 +3877,7 @@ void sys_cfg(void)
 								cfg.max_cache_file_size = (uint32_t)parse_byte_count(str, 1);
 							break;
 						case 25:
-							log_cfg();
+							logs_changed |= log_cfg();
 							break;
 					}
 				}
