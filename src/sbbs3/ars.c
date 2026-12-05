@@ -199,6 +199,7 @@ uchar* arstr(ushort* count, const char* str, scfg_t* cfg, uchar* ar_buf)
 					break;
 				case 'Z':
 					artype = AR_REST;
+					break;
 				/* Boolean (no argument) symbols */
 				case '0':
 				case 'G':
