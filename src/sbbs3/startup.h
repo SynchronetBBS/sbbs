@@ -91,7 +91,7 @@ typedef struct {
 	char login_ars[LEN_ARSTR + 1];
 	uint16_t sem_chk_freq;
 	struct in_addr outgoing4;
-	struct in6_addr outgoing6;
+	struct in6_addr outgoing6; /* not yet used */
 	str_list_t interfaces;
 	int log_level;
 	int tls_error_level;            /* Cap the severity of TLS error log messages */
@@ -159,7 +159,7 @@ typedef struct {
 	uint16_t outbuf_highwater_mark;     /* output block size control */
 	uint16_t outbuf_drain_timeout;
 	struct in_addr outgoing4;
-	struct in6_addr outgoing6;
+	struct in6_addr outgoing6; /* not yet used */
 	str_list_t telnet_interfaces;
 	str_list_t rlogin_interfaces;
 	str_list_t ssh_interfaces;

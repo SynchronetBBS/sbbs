@@ -47,7 +47,7 @@ typedef struct {
 	uint16_t max_recipients;
 #define MAIL_DEFAULT_MAX_RECIPIENTS         100
 	struct in_addr outgoing4;
-	struct in6_addr outgoing6;
+	struct in6_addr outgoing6; /* not yet used */
 	str_list_t interfaces;
 	str_list_t pop3_interfaces;
 	uint32_t max_msg_size;          /* Max msg size in bytes (0=unlimited) */

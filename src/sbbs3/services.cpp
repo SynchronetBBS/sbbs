@@ -85,8 +85,6 @@ struct service_t {
 	uint32_t interface_addr;
 	uint16_t port;
 	str_list_t interfaces;
-	struct in_addr outgoing4;
-	struct in6_addr outgoing6;
 	char protocol[34];
 	char cmd[128];
 	char login_ars[LEN_ARSTR + 1];

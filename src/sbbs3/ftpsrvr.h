@@ -34,11 +34,11 @@ typedef struct {
 #define FTP_DEFAULT_MAX_INACTIVITY  300
 	uint16_t qwk_timeout;
 #define FTP_DEFAULT_QWK_TIMEOUT     600
-	struct in_addr outgoing4;
-	struct in6_addr outgoing6;
+	struct in_addr outgoing4; /* not yet used */
+	struct in6_addr outgoing6; /* not yet used */
 	str_list_t interfaces;
 	struct in_addr pasv_ip_addr;
-	struct in6_addr pasv_ip6_addr;
+	struct in6_addr pasv_ip6_addr; /* not yet used */
 	uint16_t pasv_port_low;
 	uint16_t pasv_port_high;
 	int64_t min_fsize;          /* Minimum file size accepted for upload */
@@ -69,7 +69,6 @@ static struct init_field ftp_init_fields[] = {
 #define FTP_OPT_DEBUG_TX            (1 << 3)
 #define FTP_OPT_ALLOW_QWK           (1 << 4)
 #define FTP_OPT_NO_LOCAL_FSYS       (1 << 5)
-#define FTP_OPT_DIR_FILES           (1 << 6)  /* Allow access to files in dir but not in database */
 #define FTP_OPT_KEEP_TEMP_FILES     (1 << 7)  /* Don't delete temp files (for debugging) */
 #define FTP_OPT_ALLOW_BOUNCE        (1 << 8)
 #define FTP_OPT_LOOKUP_PASV_IP      (1 << 9)  /* resolve public IP address for PASV response */
@@ -90,7 +89,6 @@ static ini_bitdesc_t ftp_options[] = {
 	{ FTP_OPT_DEBUG_TX, "DEBUG_TX"             },
 	{ FTP_OPT_ALLOW_QWK, "ALLOW_QWK"            },
 	{ FTP_OPT_NO_LOCAL_FSYS, "NO_LOCAL_FSYS"        },
-	{ FTP_OPT_DIR_FILES, "DIR_FILES"            },
 	{ FTP_OPT_KEEP_TEMP_FILES, "KEEP_TEMP_FILES"      },
 	{ FTP_OPT_ALLOW_BOUNCE, "ALLOW_BOUNCE"         },
 	{ FTP_OPT_LOOKUP_PASV_IP, "LOOKUP_PASV_IP"       },

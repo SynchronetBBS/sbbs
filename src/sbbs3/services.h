@@ -25,8 +25,8 @@
 typedef struct {
 
 	STARTUP_COMMON_ELEMENTS
-	struct in_addr outgoing4;
-	struct in6_addr outgoing6;
+	struct in_addr outgoing4; /* not yet used */
+	struct in6_addr outgoing6; /* not yet used */
 	str_list_t interfaces;
 	char services_ini[128];     // services.ini filename
 	char login_info_save[INI_MAX_VALUE_LEN];
