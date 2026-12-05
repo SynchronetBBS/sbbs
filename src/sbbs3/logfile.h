@@ -43,6 +43,20 @@ DLLEXPORT FILE*		fopenlog(scfg_t*, const char* path, bool shareable);
 DLLEXPORT size_t	fprintlog(scfg_t*, FILE**, const char* str);
 DLLEXPORT void		fcloselog(FILE*);
 
+// Archiving and removal of the dated log files in logs_dir/logs/ (#1464)
+typedef struct {
+	unsigned	archived;
+	unsigned	removed;
+	unsigned	errors;
+	uint64_t	archived_bytes;
+	uint64_t	removed_bytes;
+	bool		incomplete;			// Stopped at the time limit
+} dated_log_stats_t;
+typedef void (*dated_log_msg_t)(void* cbdata, int level, const char* msg);
+DLLEXPORT bool		dated_log_pattern_valid(const char* pattern);
+DLLEXPORT dated_log_stats_t dated_log_maint(scfg_t*, time_t now, time_t time_limit
+									,dated_log_msg_t, void* cbdata);
+
 #ifdef __cplusplus
 }
 #endif

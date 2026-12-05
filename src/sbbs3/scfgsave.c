@@ -253,6 +253,9 @@ bool write_main_cfg(scfg_t* cfg)
 		iniSetString(&ini, name, "exec", cfg->exec_dir, &ini_style);
 		iniSetString(&ini, name, "mods", cfg->mods_dir, &ini_style);
 		iniSetString(&ini, name, "logs", cfg->logs_dir, &ini_style);
+		if (cfg->logs_archive_dir[0])
+			backslash(cfg->logs_archive_dir);
+		iniSetString(&ini, name, "logs_archive", cfg->logs_archive_dir, &ini_style);
 		iniSetString(&ini, name, "text", cfg->text_dir, &ini_style);
 	}
 
@@ -310,6 +313,18 @@ bool write_main_cfg(scfg_t* cfg)
 		iniSetString(&section, name, "name", cfg->shell[i]->name, &ini_style);
 		iniSetString(&section, name, "ars", cfg->shell[i]->arstr, &ini_style);
 		iniSetHexInt(&section, name, "settings", cfg->shell[i]->misc, &ini_style);
+		strListMerge(&ini, section);
+		free(section);
+	}
+
+	/* Dated Log Files */
+	strListPush(&ini, "");
+	for (int i = 0; i < cfg->total_dated_logs; i++) {
+		SAFEPRINTF(name, "dated_log:%s", cfg->dated_log[i]->pattern);
+		str_list_t section = strListInit();
+		iniSetUInteger(&section, name, "archive", cfg->dated_log[i]->archive_days, &ini_style);
+		iniSetString(&section, name, "format", cfg->dated_log[i]->format, &ini_style);
+		iniSetUInteger(&section, name, "remove", cfg->dated_log[i]->remove_days, &ini_style);
 		strListMerge(&ini, section);
 		free(section);
 	}

@@ -593,6 +593,21 @@ static const scfg_option_t scfg_option_index[] = {
 		"Message Areas > Sub-boards > Sub-board > Toggle Options > Apply Markup Codes"
 	},
 	{
+		"Archive After",
+		"Dated Log File",
+		"System > Advanced Options... > Log Files... > Dated Files... > Dated Log File > Archive After"
+	},
+	{
+		"Archive Directory",
+		"Log Files...",
+		"System > Advanced Options... > Log Files... > Archive Directory"
+	},
+	{
+		"Archive Format",
+		"Dated Log File",
+		"System > Advanced Options... > Log Files... > Dated Files... > Dated Log File > Archive Format"
+	},
+	{
 		"Archive Format",
 		"Network Hubs...",
 		"Networks > Network Hubs... > Archive Format"
@@ -1698,6 +1713,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"File Areas > Directory Default Settings > Data Directory"
 	},
 	{
+		"Dated Files...",
+		"Log Files...",
+		"System > Advanced Options... > Log Files... > Dated Files..."
+	},
+	{
+		"Dated Log File",
+		"Dated Files...",
+		"System > Advanced Options... > Log Files... > Dated Files... > Dated Log File"
+	},
+	{
 		"Days of New Messages",
 		"New User Values",
 		"System > New User Values > Days of New Messages"
@@ -1836,6 +1861,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Directory",
 		"Directories",
 		"File Areas > Directories > Directory"
+	},
+	{
+		"Directory",
+		"Log Files...",
+		"System > Advanced Options... > Log Files... > Directory"
 	},
 	{
 		"Directory Default Settings",
@@ -3383,6 +3413,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"Servers > Web Server > Log Error When Full"
 	},
 	{
+		"Log Files...",
+		"Advanced Options",
+		"System > Advanced Options > Log Files..."
+	},
+	{
+		"Log Files...",
+		"Advanced Options...",
+		"System > Advanced Options... > Log Files..."
+	},
+	{
 		"Log Level",
 		"FTP Server",
 		"Servers > FTP Server > Log Level"
@@ -3516,11 +3556,6 @@ static const scfg_option_t scfg_option_index[] = {
 		"Logout",
 		"Loadable Modules...",
 		"System > Loadable Modules... > Logout"
-	},
-	{
-		"Logs Directory",
-		"Advanced Options",
-		"System > Advanced Options > Logs Directory"
 	},
 	{
 		"Long Name",
@@ -3743,14 +3778,14 @@ static const scfg_option_t scfg_option_index[] = {
 		"Message Options > Maximum E-mail Messages Waiting"
 	},
 	{
+		"Maximum File Size",
+		"Log Files...",
+		"System > Advanced Options... > Log Files... > Maximum File Size"
+	},
+	{
 		"Maximum Inactivity",
 		"Online Program Time Options",
 		"External Programs > Online Programs (Doors) > Online Programs... > Online Program > Online Program Time Options > Maximum Inactivity"
-	},
-	{
-		"Maximum Log File Size",
-		"Advanced Options",
-		"System > Advanced Options > Maximum Log File Size"
 	},
 	{
 		"Maximum Messages",
@@ -4638,6 +4673,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Chat Features > Multinode Chat Channels > Chat Channel > Password Protection"
 	},
 	{
+		"Pattern",
+		"Dated Log File",
+		"System > Advanced Options... > Log Files... > Dated Files... > Dated Log File > Pattern"
+	},
+	{
 		"Permanent Operator Msgs",
 		"Toggle Options",
 		"Message Areas > Sub-boards > Sub-board > Toggle Options > Permanent Operator Msgs"
@@ -5006,6 +5046,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Relay Server Username",
 		"SendMail Support...",
 		"Servers > Mail Server > SendMail Support... > Relay Server Username"
+	},
+	{
+		"Remove After",
+		"Dated Log File",
+		"System > Advanced Options... > Log Files... > Dated Files... > Dated Log File > Remove After"
 	},
 	{
 		"Requirements",

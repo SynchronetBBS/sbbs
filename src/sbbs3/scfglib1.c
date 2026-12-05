@@ -294,6 +294,7 @@ bool read_main_cfg(scfg_t* cfg, char* error, size_t maxerrlen)
 	INI_GET_STR(cfg->exec_dir, section, NULL, "exec", "../exec/");
 	INI_GET_STR(cfg->mods_dir, section, NULL, "mods", "../mods/");
 	INI_GET_STR(cfg->logs_dir, section, NULL, "logs", cfg->data_dir);
+	INI_GET_STR(cfg->logs_archive_dir, section, NULL, "logs_archive", "");
 	if (iniKeyExists(section, NULL, "text"))
 		INI_GET_STR(cfg->text_dir, section, NULL, "text", "../text/");
 	else    /* configured per node before v3.22: use node 1's */
@@ -471,8 +472,28 @@ bool read_main_cfg(scfg_t* cfg, char* error, size_t maxerrlen)
 			cfg->new_shell = i;
 	}
 
+	str_list_t dated_log_list = iniGetParsedSectionList(sections, "dated_log:");
+	cfg->total_dated_logs = strListCount(dated_log_list);
+
+	if ((cfg->dated_log = (dated_log_t **)malloc(sizeof(dated_log_t *) * cfg->total_dated_logs)) == NULL)
+		return allocerr(error, maxerrlen, fname, "dated_logs", sizeof(dated_log_t *) * cfg->total_dated_logs);
+
+	for (int i = 0; i < cfg->total_dated_logs; i++) {
+		if ((cfg->dated_log[i] = (dated_log_t *)malloc(sizeof(dated_log_t))) == NULL)
+			return allocerr(error, maxerrlen, fname, "dated_log", sizeof(dated_log_t));
+		memset(cfg->dated_log[i], 0, sizeof(dated_log_t));
+
+		const char* name = dated_log_list[i];
+		section = iniGetParsedSection(sections, name, /* cut: */ true);
+		SAFECOPY(cfg->dated_log[i]->pattern, name + 10);
+		INI_GET_STR(cfg->dated_log[i]->format, section, NULL, "format", "");
+		cfg->dated_log[i]->archive_days = iniGetUInt16(section, NULL, "archive", 0);
+		cfg->dated_log[i]->remove_days = iniGetUInt16(section, NULL, "remove", 0);
+	}
+
 	iniFreeParsedSections(sections);
 	iniFreeStringList(shell_list);
+	iniFreeStringList(dated_log_list);
 	iniFreeStringList(ini);
 
 	return result;
@@ -968,6 +989,14 @@ void free_main_cfg(scfg_t* cfg)
 		FREE_AND_NULL(cfg->shell);
 	}
 	cfg->total_shells = 0;
+
+	if (cfg->dated_log != NULL) {
+		for (i = 0; i < cfg->total_dated_logs; i++) {
+			FREE_AND_NULL(cfg->dated_log[i]);
+		}
+		FREE_AND_NULL(cfg->dated_log);
+	}
+	cfg->total_dated_logs = 0;
 }
 
 void free_msgs_cfg(scfg_t* cfg)

@@ -4839,6 +4839,15 @@ int64_t sbbs_t::backup(const char* fname, int backup_level, bool rename)
 	return bytes;
 }
 
+// Seconds the daily archiving/removal of dated log files may take: a backlog
+// is worked through over several days
+#define DATED_LOG_TIME_LIMIT (2 * 60)
+
+static void dated_log_lprintf(void* cbdata, int level, const char* msg)
+{
+	static_cast<sbbs_t*>(cbdata)->lprintf(level, "DAILY: %s", msg);
+}
+
 void sbbs_t::daily_maint(void)
 {
 	char str[128];
@@ -5011,6 +5020,17 @@ void sbbs_t::daily_maint(void)
 			}
 		}
 		smb_close(&smb);
+	}
+
+	if (cfg.total_dated_logs > 0) {
+		lputs(LOG_INFO, "DAILY: Archiving/removing dated log files...");
+		dated_log_stats_t stats = dated_log_maint(&cfg, time(NULL), DATED_LOG_TIME_LIMIT, dated_log_lprintf, this);
+		char archived[32], removed[32];
+		lprintf(stats.errors ? LOG_WARNING : LOG_INFO
+		        , "DAILY: Dated log files: %u archived (%s bytes), %u removed (%s bytes), %u errors%s"
+		        , stats.archived, byte_count_to_str(stats.archived_bytes, archived, sizeof archived)
+		        , stats.removed, byte_count_to_str(stats.removed_bytes, removed, sizeof removed)
+		        , stats.errors, stats.incomplete ? ", the rest are left for tomorrow (time limit reached)" : "");
 	}
 
 	online = ON_LOCAL;

@@ -256,6 +256,7 @@ void prep_cfg(scfg_t* cfg)
 	/* Fix-up paths */
 	prep_dir(cfg->ctrl_dir, cfg->data_dir, sizeof(cfg->data_dir));
 	prep_dir(cfg->ctrl_dir, cfg->logs_dir, sizeof(cfg->logs_dir));
+	prep_dir(cfg->data_dir, cfg->logs_archive_dir, sizeof(cfg->logs_archive_dir));
 	prep_dir(cfg->ctrl_dir, cfg->exec_dir, sizeof(cfg->exec_dir));
 	prep_dir(cfg->ctrl_dir, cfg->mods_dir, sizeof(cfg->mods_dir));
 	prep_dir(cfg->ctrl_dir, cfg->text_dir, sizeof(cfg->text_dir));

@@ -308,6 +308,14 @@ if(confirm_result.status == "converted")
 else if(confirm_result.status == "error")
 	alert(confirm_result.message);
 
+require("dated_log_upgrade.js", "upgrade_dated_logs");
+var dated_log_result = upgrade_dated_logs(system.ctrl_dir, test);
+if(dated_log_result.status == "added")
+	printf("%s Dated Log Files patterns (%smain.ini, never archived or removed until set in SCFG): %s\n"
+		, test ? "Would add" : "Added", system.ctrl_dir, dated_log_result.added.join(", "));
+else if(dated_log_result.status == "error")
+	alert(dated_log_result.message);
+
 var sbbsecho_cfg = system.ctrl_dir + "sbbsecho.cfg";
 var sbbsecho_ini = system.ctrl_dir + "sbbsecho.ini";
 if(file_exists(sbbsecho_cfg) && !file_exists(sbbsecho_ini)) {

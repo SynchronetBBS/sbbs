@@ -377,6 +377,13 @@ typedef struct {							/* Command Shells */
 
 } shell_t;
 
+typedef struct {							/* Dated log files (in logs_dir/logs/) */
+	char		pattern[65];				/* File name pattern (* and ? wildcards) */
+	char		format[8];					/* Archive (compression) format, blank = none */
+	uint16_t	archive_days;				/* Archive when this many days old, 0 = never */
+	uint16_t	remove_days;				/* Remove when this many days old, 0 = never */
+} dated_log_t;
+
 typedef struct {
 	uchar		key;
 	char		cmd[LEN_CMD+1];
@@ -482,6 +489,8 @@ typedef struct
 	int				total_gurus;		/* Total number of guru files */
 	shell_t			**shell;			/* Command shells */
 	int				total_shells;		/* Total number of command shells */
+	dated_log_t		**dated_log;		/* Dated log file archiving/removal */
+	int				total_dated_logs;
 	hotkey_t		**hotkey;			/* Global hot keys */
 	int				total_hotkeys;		/* Total number of global hot keys */
 
@@ -622,6 +631,7 @@ typedef struct
 	char			temp_dir[LEN_SYSDIR+1];
 	char			mods_dir[LEN_SYSDIR+1];
 	char			logs_dir[LEN_SYSDIR+1];
+	char			logs_archive_dir[LEN_SYSDIR+1];
 	char			node_path[MAX_NODES][LEN_DIR+1]; /* paths to all node dirs */
 	int				sysop_dir;			/* Destination for uploads to sysop */
 	int				user_dir;			/* Directory for user to user xfers */

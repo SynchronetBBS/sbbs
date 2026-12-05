@@ -10,6 +10,16 @@
   JSexec and the utilities no longer act as node 1, so their transfers,
   posts and e-mail no longer count in node 1's statistics, and JSexec no
   longer fails when `node1/node.ini` is missing
+- New **Dated Log Files** archiving and removal: the daily log files in
+  `data/logs/` (`MMDDYY.log`, `MMDDYY.lol`, `http-*.log` and the Control
+  Panel's `TS`/`WS`/`MS`/`FS` logs), which nothing removed, are archived
+  (compressed in `gz`, `zip`, `7z`, `tgz` or `tbz` format and/or moved to
+  an archive directory) and removed by age, per file name pattern,
+  during daily maintenance (#1464). `update.js` adds the stock patterns
+  with no ages set, so nothing changes until they are set in SCFG
+- Fix: a failure finishing an archive (e.g. a full disk), when creating a
+  QWK or REP packet, a SBBSecho bundle or with `Archive.create()`, wasn't
+  detected
 - Fix: since v3.21c, the FTP, Mail, Web and Services servers, SBBSecho and
   the utilities ran without any message, file, external program or chat
   areas when `msgs.ini`, `file.ini`, `xtrn.ini` or `chat.ini` could not be
@@ -829,6 +839,13 @@
   the answer key still works
 - **Text Directory** moved from each node's configuration to System →
   Advanced Options
+- New **Log Files** sub-menu (System → Advanced Options), holding the
+  logs **Directory** and **Maximum File Size** (moved there) and the new
+  **Dated Files** (file name patterns with the days after which matching
+  log files are archived and removed, and the archive format) and
+  **Archive Directory**
+- Fix: editing a directory (e.g. **Data Directory**) in System →
+  Advanced Options could crash SCFG
 - Fix: saving a configuration file removed it until the new one was
   completely written, so a server or SBBSecho loading the configuration
   during a save ran without it; the file is now rewritten in place while

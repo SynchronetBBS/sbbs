@@ -21,6 +21,7 @@
 
 #include "sbbs.h"
 #include "mqtt.h"
+#include "filedat.h"
 #include "git_branch.h"
 #include "git_hash.h"
 
@@ -365,6 +366,7 @@ void sbbs_t::errormsg(int line, const char* function, const char *src, const cha
 
 /****************************************************************************/
 /* Open a log file for append, supporting log rotation based on size		*/
+/* For undated logs only: a dated log (logs/) is archived by age instead	*/
 /****************************************************************************/
 extern "C" FILE* fopenlog(scfg_t* cfg, const char* path, bool shareable)
 {
@@ -416,4 +418,177 @@ extern "C" size_t fprintlog(scfg_t* cfg, FILE** fp, const char* str)
 extern "C" void fcloselog(FILE* fp)
 {
 	fclose(fp);
+}
+
+/****************************************************************************/
+/* Dated log files: archived and removed by age (#1464)						*/
+/* The size-rotated logs (fopenlog) are in logs_dir itself, never in logs/	*/
+/****************************************************************************/
+
+static const char* dated_log_format[] = { "gz", "zip", "7z", "tgz", "tbz", NULL };
+
+// A pattern only names files in logs/: no paths
+extern "C" bool dated_log_pattern_valid(const char* pattern)
+{
+	return pattern != NULL && *pattern != '\0'
+	       && strpbrk(pattern, "/\\:") == NULL && strstr(pattern, "..") == NULL;
+}
+
+// The archive format a file name's extension is, or NULL
+static const char* dated_log_archived(const char* fname)
+{
+	const char* ext = getfext(fname);
+	if (ext == NULL)
+		return NULL;
+	for (int i = 0; dated_log_format[i] != NULL; ++i) {
+		if (stricmp(ext + 1, dated_log_format[i]) == 0)
+			return dated_log_format[i];
+	}
+	return NULL;
+}
+
+static void dated_log_msg(dated_log_msg_t msg, void* cbdata, int level, const char* fmt, ...)
+{
+	char    str[MAX_PATH * 3];
+	va_list argptr;
+
+	if (msg == NULL)
+		return;
+	va_start(argptr, fmt);
+	vsnprintf(str, sizeof str, fmt, argptr);
+	str[sizeof str - 1] = '\0';
+	va_end(argptr);
+	msg(cbdata, level, str);
+}
+
+// Compress (when the format is set) and/or move (to dest_dir) a dated log file
+static bool dated_log_archive(dated_log_t* log, const char* path, time_t mtime, const char* dest_dir
+                              , dated_log_msg_t msg, void* cbdata)
+{
+	char dest[MAX_PATH + 1];
+	char error[256] = "";
+
+	if (log->format[0] != '\0') {
+		if (strListFind((str_list_t)dated_log_format, log->format, /* case-sensitive: */ false) < 0) {
+			dated_log_msg(msg, cbdata, LOG_ERR, "!ERROR unsupported archive format for %s: %s", log->pattern, log->format);
+			return false;
+		}
+		SAFEPRINTF3(dest, "%s%s.%s", dest_dir, getfname(path), log->format);
+	} else
+		SAFEPRINTF2(dest, "%s%s", dest_dir, getfname(path));
+	if (fexist(dest)) {
+		dated_log_msg(msg, cbdata, LOG_WARNING, "Not archiving %s: %s already exists", path, dest);
+		return false;
+	}
+	if (log->format[0] != '\0') {
+		const char* list[] = { path, NULL };
+		long        result = create_archive(dest, log->format, /* with_path: */ false, (str_list_t)list, error, sizeof error);
+		if (result != 1) {
+			(void)remove(dest);
+			dated_log_msg(msg, cbdata, LOG_ERR, "!ERROR %ld creating %s: %s", result, dest, error);
+			return false;
+		}
+	} else if (rename(path, dest) != 0) { // e.g. to another volume
+		if (!nfcopy(path, dest)) {
+			(void)remove(dest);
+			dated_log_msg(msg, cbdata, LOG_ERR, "!ERROR %d copying %s to %s", errno, path, dest);
+			return false;
+		}
+	}
+	setfdate(dest, mtime); // the age carries over to the archived file
+	if (fexist(path) && remove(path) != 0) {
+		dated_log_msg(msg, cbdata, LOG_ERR, "!ERROR %d removing %s (archived as %s)", errno, path, dest);
+		return false;
+	}
+	return true;
+}
+
+extern "C" dated_log_stats_t dated_log_maint(scfg_t* cfg, time_t now, time_t time_limit
+                                             , dated_log_msg_t msg, void* cbdata)
+{
+	dated_log_stats_t stats{};
+	char              logs[MAX_PATH + 1];
+	char              archive[MAX_PATH + 1] = "";
+	time_t            start = time(NULL);
+
+	SAFEPRINTF(logs, "%slogs/", cfg->logs_dir);
+	if (cfg->logs_archive_dir[0] != '\0') {
+		SAFECOPY(archive, cfg->logs_archive_dir);
+		backslash(archive);
+		char a[MAX_PATH + 1], l[MAX_PATH + 1];
+		if (FULLPATH(a, archive, sizeof a) != NULL && FULLPATH(l, logs, sizeof l) != NULL
+		    && strcmp(a, l) == 0)
+			archive[0] = '\0';
+	}
+	for (int i = 0; i < cfg->total_dated_logs; ++i) {
+		if (!dated_log_pattern_valid(cfg->dated_log[i]->pattern))
+			dated_log_msg(msg, cbdata, LOG_ERR, "!ERROR invalid dated log file pattern: %s", cfg->dated_log[i]->pattern);
+	}
+
+	const char* dirs[] = { logs, archive };
+	for (int d = 0; d < 2 && !stats.incomplete; ++d) {
+		const char* dir = dirs[d];
+		char        spec[MAX_PATH + 1];
+		glob_t      g;
+
+		if (*dir == '\0')
+			continue;
+		SAFEPRINTF(spec, "%s*", dir);
+		if (glob(spec, GLOB_NOSORT, NULL, &g) != 0)
+			continue;
+		for (size_t f = 0; f < g.gl_pathc; ++f) {
+			const char* path = g.gl_pathv[f];
+			char        stem[MAX_PATH + 1];
+
+			if (isdir(path))
+				continue;
+			SAFECOPY(stem, getfname(path));
+			const char* archived = dated_log_archived(stem);
+			if (archived != NULL)
+				*getfext(stem) = '\0';
+			dated_log_t* log = NULL;
+			for (int i = 0; i < cfg->total_dated_logs && log == NULL; ++i) {
+				if (dated_log_pattern_valid(cfg->dated_log[i]->pattern)
+				    && wildmatchi(stem, cfg->dated_log[i]->pattern, /* path: */ false))
+					log = cfg->dated_log[i];
+			}
+			if (log == NULL)
+				continue;
+			time_t mtime = fdate(path);
+			if (mtime <= 0)
+				continue;
+			time_t age = now - mtime;
+			off_t  length = flength(path);
+			if (log->remove_days && age >= (time_t)log->remove_days * 24 * 60 * 60) {
+				if (remove(path) == 0) {
+					++stats.removed;
+					stats.removed_bytes += length;
+				} else {
+					++stats.errors;
+					dated_log_msg(msg, cbdata, LOG_ERR, "!ERROR %d removing %s", errno, path);
+				}
+			} else if (dir == logs && archived == NULL && log->archive_days
+			           && age >= (time_t)log->archive_days * 24 * 60 * 60
+			           && (log->format[0] != '\0' || archive[0] != '\0')) {
+				const char* dest_dir = archive[0] != '\0' ? archive : logs;
+				if (archive[0] != '\0' && !isdir(archive) && mkpath(archive) != 0) {
+					++stats.errors;
+					dated_log_msg(msg, cbdata, LOG_ERR, "!ERROR %d creating directory %s", errno, archive);
+					break;
+				}
+				if (dated_log_archive(log, path, mtime, dest_dir, msg, cbdata)) {
+					++stats.archived;
+					stats.archived_bytes += length;
+				} else
+					++stats.errors;
+			} else
+				continue;
+			if (time_limit && time(NULL) - start >= time_limit) {
+				stats.incomplete = true;
+				break;
+			}
+		}
+		globfree(&g);
+	}
+	return stats;
 }

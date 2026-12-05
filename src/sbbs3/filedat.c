@@ -1279,6 +1279,9 @@ long create_archive(const char* archive, const char* format
 	} else if (stricmp(format, "tbz") == 0) {
 		archive_write_add_filter_bzip2(ar);
 		archive_write_set_format_pax_restricted(ar);
+	} else if (stricmp(format, "gz") == 0) { // one file, compressed: not an archive
+		archive_write_add_filter_gzip(ar);
+		archive_write_set_format_raw(ar);
 	} else if (stricmp(format, "zip") == 0) {
 		archive_write_set_format_zip(ar);
 	} else if (stricmp(format, "7z") == 0) {
@@ -1341,10 +1344,14 @@ long create_archive(const char* archive, const char* format
 			break;
 		archived++;
 	}
-	archive_write_close(ar);
+	int close_result = archive_write_close(ar);
+	if (close_result != ARCHIVE_OK && file_list[file_count] == NULL)
+		safe_snprintf(error, maxerrlen, "archive_write_close returned %d: %s", close_result, archive_error_string(ar));
 	archive_write_free(ar);
 	if (file_list[file_count] != NULL)
 		return result < 0 ? result : -1;
+	if (close_result != ARCHIVE_OK)
+		return close_result < 0 ? close_result : -1;
 	return archived;
 }
 
