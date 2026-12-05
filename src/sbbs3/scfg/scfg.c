@@ -1992,7 +1992,7 @@ void getar(const char *desc, char *inar, const char* helpbuf)
 			case 0:
 				uifc.helpbuf =
 					"Key word   Symbol      Description\n"
-					"О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫\n"
+					"дддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддддд\n"
 					"AND          &         More than one requirement (optional)\n"
 					"NOT          !         Logical negation (i.e. NOT EQUAL)\n"
 					"EQUAL        =         Equality required\n"
