@@ -2074,6 +2074,11 @@ static const scfg_option_t scfg_option_index[] = {
 	},
 	{
 		"Enabled",
+		"Events Thread...",
+		"Servers > Terminal Server > Events Thread... > Enabled"
+	},
+	{
+		"Enabled",
 		"Filebase Support...",
 		"Servers > Web Server > Filebase Support... > Enabled"
 	},
@@ -2218,19 +2223,14 @@ static const scfg_option_t scfg_option_index[] = {
 		"Nodes > Node Configuration > Event"
 	},
 	{
-		"Event Log File",
-		"Terminal Server",
-		"Servers > Terminal Server > Event Log File"
-	},
-	{
-		"Event Log Level",
-		"Terminal Server",
-		"Servers > Terminal Server > Event Log Level"
-	},
-	{
 		"Events",
 		"Fixed Events",
 		"External Programs > Fixed Events > Events"
+	},
+	{
+		"Events Thread...",
+		"Terminal Server",
+		"Servers > Terminal Server > Events Thread..."
 	},
 	{
 		"Exec Directory",
@@ -2241,16 +2241,6 @@ static const scfg_option_t scfg_option_index[] = {
 		"Execute on Event",
 		"Online Program",
 		"External Programs > Online Programs (Doors) > Online Programs... > Online Program > Execute on Event"
-	},
-	{
-		"Execute QWK-related Events",
-		"Terminal Server",
-		"Servers > Terminal Server > Execute QWK-related Events"
-	},
-	{
-		"Execute Timed Events",
-		"Terminal Server",
-		"Servers > Terminal Server > Execute Timed Events"
 	},
 	{
 		"Execution Cost",
@@ -3413,9 +3403,19 @@ static const scfg_option_t scfg_option_index[] = {
 		"Servers > Web Server > Log Error When Full"
 	},
 	{
+		"Log File",
+		"Events Thread...",
+		"Servers > Terminal Server > Events Thread... > Log File"
+	},
+	{
 		"Log Files...",
 		"System",
 		"System > Log Files..."
+	},
+	{
+		"Log Level",
+		"Events Thread...",
+		"Servers > Terminal Server > Events Thread... > Log Level"
 	},
 	{
 		"Log Level",
@@ -4443,6 +4443,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Networks"
 	},
 	{
+		"New Day Events",
+		"Events Thread...",
+		"Servers > Terminal Server > Events Thread... > New Day Events"
+	},
+	{
 		"New User",
 		"Fixed Events",
 		"External Programs > Fixed Events > New User"
@@ -4951,6 +4956,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"QWK Section",
 		"Loadable Modules...",
 		"System > Loadable Modules... > QWK Section"
+	},
+	{
+		"QWK-related Events",
+		"Events Thread...",
+		"Servers > Terminal Server > Events Thread... > QWK-related Events"
 	},
 	{
 		"Rate Limiting",

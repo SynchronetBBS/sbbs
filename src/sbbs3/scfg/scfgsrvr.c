@@ -1072,6 +1072,76 @@ static void termsrvr_proxy_cfg(bbs_startup_t* startup)
 	proxy_cfg(&view);
 }
 
+static void termsrvr_events_cfg(bbs_startup_t* startup)
+{
+	static int cur, bar;
+
+	while (1) {
+		int  i = 0;
+		bool enabled = !(startup->options & BBS_OPT_NO_EVENTS);
+		snprintf(opt[i++], MAX_OPLN, "%-20s%s", "Enabled", enabled ? "Yes" : "No");
+		snprintf(opt[i++], MAX_OPLN, "%-20s%s", "New Day Events"
+		         , !enabled ? "N/A" : startup->options & BBS_OPT_NO_NEWDAY_EVENTS ? "No" : "Yes");
+		snprintf(opt[i++], MAX_OPLN, "%-20s%s", "QWK-related Events"
+		         , !enabled ? "N/A" : startup->options & BBS_OPT_NO_QWK_EVENTS ? "No" : "Yes");
+		snprintf(opt[i++], MAX_OPLN, "%-20s%s", "Log Level"
+		         , !enabled ? "N/A" : iniLogLevelStringList()[startup->event_log_level]);
+		snprintf(opt[i++], MAX_OPLN, "%-20s%s", "Log File"
+		         , !enabled ? "N/A" : startup->options & BBS_OPT_NO_EVENT_LOG_FILE ? "No" : "Yes");
+		opt[i][0] = '\0';
+
+		uifc.helpbuf =
+			"`Events Thread:`\n"
+			"\n"
+			"The events thread of this Terminal Server instance runs the timed\n"
+			"events, the new day events, node daily events and QWK network events.\n"
+			"When more than one instance shares a configuration, this work can be\n"
+			"divided between them.\n"
+			"\n"
+			"`Enabled`: run the events thread on this instance.\n"
+			"\n"
+			"`New Day Events`: run daily maintenance and the system daily event soon\n"
+			"after midnight.  Set to `No` to leave them to another instance or to\n"
+			"the first user logon or logoff of the new day.\n"
+			"\n"
+			"`QWK-related Events`: have this instance create requested QWK packets\n"
+			"and import queued QWK reply packets.\n"
+			"\n"
+			"`Log Level`: most verbose severity of event messages to log, to both\n"
+			"the server log and the `Log File`.\n"
+			"\n"
+			"`Log File`: also save event log output to `events.log` in the log files\n"
+			"directory, or `events#.log` if `Serving Nodes` starts at `#` (above\n"
+			"`1`).  Set to `No` if the server log (e.g. syslog) already retains this\n"
+			"output.\n"
+			"\n"
+			"Changes take effect after the server is recycled.\n"
+		;
+		i = uifc.list(WIN_ACT | WIN_ESC | WIN_MID | WIN_SAV, 0, 0, 0, &cur, &bar, "Events Thread", opt);
+		if (i < 0)
+			return;
+		if (i > 0 && !enabled)
+			continue;
+		switch (i) {
+			case 0:
+				startup->options ^= BBS_OPT_NO_EVENTS;
+				break;
+			case 1:
+				startup->options ^= BBS_OPT_NO_NEWDAY_EVENTS;
+				break;
+			case 2:
+				startup->options ^= BBS_OPT_NO_QWK_EVENTS;
+				break;
+			case 3:
+				uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &startup->event_log_level, 0, "Event Log Level", iniLogLevelStringList());
+				break;
+			case 4:
+				startup->options ^= BBS_OPT_NO_EVENT_LOG_FILE;
+				break;
+		}
+	}
+}
+
 static void termsrvr_cfg(void)
 {
 	static int    cur, bar;
@@ -1132,16 +1202,10 @@ static void termsrvr_cfg(void)
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Max New User Inactivity", vduration(startup.max_newuser_inactivity, strDisabled));
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Max User Inactivity", vduration(startup.max_session_inactivity, strDisabled));
 		snprintf(opt[i++], MAX_OPLN, "%-30s%u ms", "Output Buffer Drain Timeout", startup.outbuf_drain_timeout);
-		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Execute Timed Events", startup.options & BBS_OPT_NO_EVENTS ? "No" : "Yes");
-		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Execute QWK-related Events"
-		         , startup.options & BBS_OPT_NO_EVENTS ? "N/A" : startup.options & BBS_OPT_NO_QWK_EVENTS ? "No" : "Yes");
-		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Event Log Level"
-		         , startup.options & BBS_OPT_NO_EVENTS ? "N/A" : iniLogLevelStringList()[startup.event_log_level]);
-		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Event Log File"
-		         , startup.options & BBS_OPT_NO_EVENTS ? "N/A" : startup.options & BBS_OPT_NO_EVENT_LOG_FILE ? "No" : "Yes");
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Lookup Client Hostname", startup.options & BBS_OPT_NO_HOST_LOOKUP ? "No" : "Yes");
-		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Reverse Proxy...", startup.options & BBS_OPT_HAPROXY_PROTO ? "PROXY Protocol" : strDisabled);
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Login Requirements", startup.login_ars);
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Events Thread...", startup.options & BBS_OPT_NO_EVENTS ? strDisabled : "Enabled");
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Reverse Proxy...", startup.options & BBS_OPT_HAPROXY_PROTO ? "PROXY Protocol" : strDisabled);
 		strcpy(opt[i++], "JavaScript Settings...");
 		strcpy(opt[i++], "Failed Login Attempts...");
 		opt[i][0] = '\0';
@@ -1187,27 +1251,17 @@ static void termsrvr_cfg(void)
 			"`Output Buffer Drain Timeout`: milliseconds to wait for more output to\n"
 			"accumulate before sending what is already buffered.\n"
 			"\n"
-			"`Execute Timed Events`: run the timed events thread on this instance.\n"
-			"\n"
-			"`Execute QWK-related Events`: have this instance create requested QWK\n"
-			"packets and import queued QWK reply packets.\n"
-			"\n"
-			"`Event Log Level`: most verbose severity of timed event messages to\n"
-			"log, to both the server log and the `Event Log File`.\n"
-			"\n"
-			"`Event Log File`: also save timed event log output to `events.log` in\n"
-			"the log files directory, or `events#.log` if `Serving Nodes` starts at\n"
-			"`#` (above `1`).  Set to `No` if the server log (e.g. syslog) already\n"
-			"retains this output.\n"
-			"\n"
 			"`Lookup Client Hostname`: look up the hostname of each incoming\n"
 			"connection.  `No` logs only IP addresses.\n"
 			"\n"
-			"`Reverse Proxy`: the PROXY protocol, for a server reached through a\n"
-			"proxy such as HAProxy, and the proxies trusted to use it.\n"
-			"\n"
 			"`Login Requirements`: access requirements a user must meet to log in\n"
 			"to this server.\n"
+			"\n"
+			"`Events Thread`: whether this instance runs the events thread, which\n"
+			"of its events it runs, and how it logs them.\n"
+			"\n"
+			"`Reverse Proxy`: the PROXY protocol, for a server reached through a\n"
+			"proxy such as HAProxy, and the proxies trusted to use it.\n"
 			"\n"
 			"`JavaScript Settings`: JavaScript engine limits for this server.\n"
 			"\n"
@@ -1357,36 +1411,21 @@ static void termsrvr_cfg(void)
 					startup.outbuf_drain_timeout = atoi(str);
 				break;
 			case 16:
-				startup.options ^= BBS_OPT_NO_EVENTS;
-				break;
-			case 17:
-				if (startup.options & BBS_OPT_NO_EVENTS)
-					break;
-				startup.options ^= BBS_OPT_NO_QWK_EVENTS;
-				break;
-			case 18:
-				if (startup.options & BBS_OPT_NO_EVENTS)
-					break;
-				uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &startup.event_log_level, 0, "Event Log Level", iniLogLevelStringList());
-				break;
-			case 19:
-				if (startup.options & BBS_OPT_NO_EVENTS)
-					break;
-				startup.options ^= BBS_OPT_NO_EVENT_LOG_FILE;
-				break;
-			case 20:
 				startup.options ^= BBS_OPT_NO_HOST_LOOKUP;
 				break;
-			case 21:
-				termsrvr_proxy_cfg(&startup);
-				break;
-			case 22:
+			case 17:
 				getar("Terminal Server Login", startup.login_ars, /* helpbuf: */ NULL);
 				break;
-			case 23:
+			case 18:
+				termsrvr_events_cfg(&startup);
+				break;
+			case 19:
+				termsrvr_proxy_cfg(&startup);
+				break;
+			case 20:
 				js_startup_cfg(&startup.js);
 				break;
-			case 24:
+			case 21:
 				login_attempt_cfg(&startup.login_attempt);
 				break;
 			default:

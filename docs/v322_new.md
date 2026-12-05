@@ -411,9 +411,9 @@
   `?rlogin`) no longer drops output from the remote host when the user's
   connection is slower than the host's output (e.g. a door sending Sixel
   graphics); it now paces its reads to the output buffer (issue #1325)
-- New `NO_EVENT_LOG_FILE` option (SCFG: **Event Log File**) stops writing
-  `data/events*.log` while leaving event output in the server log; setting
-  `EventLogLevel` to 0 for this purpose silenced both
+- New `NO_EVENT_LOG_FILE` option (SCFG: **Events Thread → Log File**) stops
+  writing `data/events*.log` while leaving event output in the server log;
+  setting `EventLogLevel` to 0 for this purpose silenced both
 - Fix: the `%~` command-line specifier (Windows) passed a filename
   containing spaces unquoted when the file has no 8.3 short name
 - Fix: e-mail attachments sent "inline" with a filename (e.g. a photo sent
@@ -868,6 +868,10 @@
   → SendMail Support, for outbound DKIM message signing
 - New **Terminal Server → Max Concurrent Connections...**
   submenu (threshold, duration, silent variant)
+- New **Terminal Server → Events Thread...** submenu, holding the event
+  options formerly in the Terminal Server menu and a new **New Day
+  Events** option (`NO_NEWDAY_EVENTS`), to leave daily maintenance and the
+  system daily event to another instance
 - New `DOORDROP.INI` **BBS Drop File Type** for online programs and
   external editors (`BBSDEV.DRP` is now offered for editors too), with a
   **Support UTF-8 Encoding** option for online programs that use it

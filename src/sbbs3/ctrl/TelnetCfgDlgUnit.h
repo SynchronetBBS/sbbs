@@ -104,6 +104,7 @@ __published:
     TLabel *EventLogLevelLabel;
     TComboBox *EventLogLevelComboBox;
     TCheckBox *QWKEventsCheckBox;
+    TCheckBox *NewDayEventsCheckBox;
     TLabel *SessionInactivityLabel;
     TEdit *SessionInactivityEdit;
     TLabel *LoginInactivityLabel;

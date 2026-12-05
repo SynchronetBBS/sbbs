@@ -692,9 +692,20 @@ object TelnetCfgDlg: TTelnetCfgDlg
         TabOrder = 0
         OnClick = EventsCheckBoxClick
       end
-      object EventLogLevelLabel: TLabel
+      object NewDayEventsCheckBox: TCheckBox
         Left = 8
         Top = 42
+        Width = 180
+        Height = 23
+        Hint = 'Run daily maintenance and the system daily event soon after midnight'
+        Caption = 'New Day Events'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 1
+      end
+      object EventLogLevelLabel: TLabel
+        Left = 8
+        Top = 102
         Width = 90
         Height = 21
         AutoSize = False
@@ -702,15 +713,15 @@ object TelnetCfgDlg: TTelnetCfgDlg
       end
       object EventLogLevelComboBox: TComboBox
         Left = 98
-        Top = 42
+        Top = 102
         Width = 100
         Height = 23
         Style = csDropDownList
         ItemHeight = 15
-        Hint = 'Most verbose severity of timed event messages to log'
+        Hint = 'Most verbose severity of event messages to log'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 1
+        TabOrder = 3
         Items.Strings = (
           'Emergency'
           'Alert'
@@ -723,25 +734,25 @@ object TelnetCfgDlg: TTelnetCfgDlg
       end
       object EventsLogFileCheckBox: TCheckBox
         Left = 8
-        Top = 72
+        Top = 132
         Width = 180
         Height = 23
-        Hint = 'Also save timed event log output to events.log (in your DATA directory)'
+        Hint = 'Also save event log output to events.log (in your DATA directory)'
         Caption = 'Log to Disk'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 2
+        TabOrder = 4
       end
       object QWKEventsCheckBox: TCheckBox
         Left = 8
-        Top = 102
+        Top = 72
         Width = 180
         Height = 23
         Hint = 'Handle QWK packet events (REP imports, QWK creation) in this instance'
         Caption = 'QWK Packet Events'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 3
+        TabOrder = 2
       end
     end
     object SoundTabSheet: TTabSheet
