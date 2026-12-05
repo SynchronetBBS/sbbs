@@ -595,17 +595,17 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Archive After",
 		"Dated Log File",
-		"System > Advanced Options... > Log Files... > Dated Files... > Dated Log File > Archive After"
+		"System > Log Files... > Dated Files... > Dated Log File > Archive After"
 	},
 	{
 		"Archive Directory",
 		"Log Files...",
-		"System > Advanced Options... > Log Files... > Archive Directory"
+		"System > Log Files... > Archive Directory"
 	},
 	{
 		"Archive Format",
 		"Dated Log File",
-		"System > Advanced Options... > Log Files... > Dated Files... > Dated Log File > Archive Format"
+		"System > Log Files... > Dated Files... > Dated Log File > Archive Format"
 	},
 	{
 		"Archive Format",
@@ -1715,12 +1715,12 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Dated Files...",
 		"Log Files...",
-		"System > Advanced Options... > Log Files... > Dated Files..."
+		"System > Log Files... > Dated Files..."
 	},
 	{
 		"Dated Log File",
 		"Dated Files...",
-		"System > Advanced Options... > Log Files... > Dated Files... > Dated Log File"
+		"System > Log Files... > Dated Files... > Dated Log File"
 	},
 	{
 		"Days of New Messages",
@@ -1865,7 +1865,7 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Directory",
 		"Log Files...",
-		"System > Advanced Options... > Log Files... > Directory"
+		"System > Log Files... > Directory"
 	},
 	{
 		"Directory Default Settings",
@@ -3414,13 +3414,8 @@ static const scfg_option_t scfg_option_index[] = {
 	},
 	{
 		"Log Files...",
-		"Advanced Options",
-		"System > Advanced Options > Log Files..."
-	},
-	{
-		"Log Files...",
-		"Advanced Options...",
-		"System > Advanced Options... > Log Files..."
+		"System",
+		"System > Log Files..."
 	},
 	{
 		"Log Level",
@@ -3638,11 +3633,6 @@ static const scfg_option_t scfg_option_index[] = {
 		"Servers > Mail Server > Mark Retrieved Mail as Read"
 	},
 	{
-		"Max Cached File Size",
-		"Advanced Options",
-		"System > Advanced Options > Max Cached File Size"
-	},
-	{
 		"Max Clients",
 		"FTP Server",
 		"Servers > FTP Server > Max Clients"
@@ -3738,11 +3728,6 @@ static const scfg_option_t scfg_option_index[] = {
 		"Servers > Terminal Server > SSH Support... > Max SFTP Inactivity"
 	},
 	{
-		"Max Sound File Size",
-		"Advanced Options",
-		"System > Advanced Options > Max Sound File Size"
-	},
-	{
 		"Max Uploaded File Size",
 		"FTP Server",
 		"Servers > FTP Server > Max Uploaded File Size"
@@ -3768,6 +3753,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Servers > Terminal Server > Max Concurrent Connections > Maximum (Unauthenticated)"
 	},
 	{
+		"Maximum Cached File Size",
+		"Advanced Options",
+		"System > Advanced Options > Maximum Cached File Size"
+	},
+	{
 		"Maximum Days of User Inactivity",
 		"Security Options...",
 		"System > Security Options... > Maximum Days of User Inactivity"
@@ -3776,11 +3766,6 @@ static const scfg_option_t scfg_option_index[] = {
 		"Maximum E-mail Messages Waiting",
 		"Message Options",
 		"Message Options > Maximum E-mail Messages Waiting"
-	},
-	{
-		"Maximum File Size",
-		"Log Files...",
-		"System > Advanced Options... > Log Files... > Maximum File Size"
 	},
 	{
 		"Maximum Inactivity",
@@ -3823,9 +3808,19 @@ static const scfg_option_t scfg_option_index[] = {
 		"Message Options > Maximum Retry Time"
 	},
 	{
+		"Maximum Sound File Size",
+		"Advanced Options",
+		"System > Advanced Options > Maximum Sound File Size"
+	},
+	{
 		"Maximum Time",
 		"Online Program Time Options",
 		"External Programs > Online Programs (Doors) > Online Programs... > Online Program > Online Program Time Options > Maximum Time"
+	},
+	{
+		"Maximum Undated File Size",
+		"Log Files...",
+		"System > Log Files... > Maximum Undated File Size"
 	},
 	{
 		"Maximum User Inactivity",
@@ -4675,7 +4670,7 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Pattern",
 		"Dated Log File",
-		"System > Advanced Options... > Log Files... > Dated Files... > Dated Log File > Pattern"
+		"System > Log Files... > Dated Files... > Dated Log File > Pattern"
 	},
 	{
 		"Permanent Operator Msgs",
@@ -5050,7 +5045,7 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Remove After",
 		"Dated Log File",
-		"System > Advanced Options... > Log Files... > Dated Files... > Dated Log File > Remove After"
+		"System > Log Files... > Dated Files... > Dated Log File > Remove After"
 	},
 	{
 		"Requirements",

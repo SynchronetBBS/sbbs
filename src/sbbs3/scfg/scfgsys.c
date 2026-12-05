@@ -1990,7 +1990,7 @@ static char dated_log_help[] =
 	"files are not archived.  A file keeps its age when archived.\n"
 	"\n"
 	"The undated log files in the `Directory` itself (e.g. `error.log`) are\n"
-	"not affected: they are rotated by size (`Maximum File Size`).\n"
+	"not affected: they are rotated by size (`Maximum Undated File Size`).\n"
 	"\n"
 	"A daily run is limited in time, so a large backlog of old files is\n"
 	"worked through over several days.\n"
@@ -2019,6 +2019,14 @@ static char* dated_log_age(uint16_t days, char* str, size_t size)
 	return str;
 }
 
+/* The sub-directory of the log files Directory that dated log files go in */
+static char* dated_logs_dir(char* str, size_t size)
+{
+	snprintf(str, size, "%slogs", cfg.logs_dir);
+	backslash(str);
+	return str;
+}
+
 static bool dated_log_cfg(void)
 {
 	static int        dflt, bar;
@@ -2026,6 +2034,8 @@ static bool dated_log_cfg(void)
 	char              str[128];
 	char              archive[64];
 	char              remove[32];
+	char              title[128];
+	char              dir[LEN_SYSDIR + 8];
 	int               i, j;
 	bool              changed = false;
 
@@ -2047,7 +2057,8 @@ static bool dated_log_cfg(void)
 		if (savlog.pattern[0])
 			j |= WIN_PASTE;
 		uifc.helpbuf = dated_log_help;
-		i = uifc.list(j, 0, 0, 0, &dflt, &bar, "Dated Log Files", opt);
+		snprintf(title, sizeof title, "Dated Log Files in %s", dated_logs_dir(dir, sizeof dir));
+		i = uifc.list(j, 0, 0, 0, &dflt, &bar, title, opt);
 		if (i == -1)
 			return changed;
 		int msk = i & MSK_ON;
@@ -2225,22 +2236,23 @@ static bool log_cfg(void)
 	static int dflt, bar;
 	char       str[128];
 	char       size[32];
-	char       dir[LEN_SYSDIR + 2]; /* + backslash() */
+	char       dir[LEN_SYSDIR + 8]; /* + "logs" + backslash() */
 	int        i;
 	bool       changed = false;
 
 	while (1) {
 		i = 0;
-		snprintf(opt[i++], MAX_OPLN, "%-20.20s%s", "Directory", cfg.logs_dir);
+		snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Directory", cfg.logs_dir);
 		if (cfg.max_log_size && cfg.max_logs_kept)
 			snprintf(str, sizeof str, "%s bytes, keep %u"
 			         , byte_count_to_str(cfg.max_log_size, size, sizeof size), cfg.max_logs_kept);
 		else
 			SAFECOPY(str, "Unlimited");
-		snprintf(opt[i++], MAX_OPLN, "%-20.20s%s", "Maximum File Size", str);
-		snprintf(opt[i++], MAX_OPLN, "%-20.20s%d pattern%s", "Dated Files..."
-		         , cfg.total_dated_logs, cfg.total_dated_logs == 1 ? "" : "s");
-		snprintf(opt[i++], MAX_OPLN, "%-20.20s%s", "Archive Directory"
+		snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Maximum Undated File Size", str);
+		snprintf(opt[i++], MAX_OPLN, "%-27.27s%d pattern%s in %s", "Dated Files..."
+		         , cfg.total_dated_logs, cfg.total_dated_logs == 1 ? "" : "s"
+		         , dated_logs_dir(dir, sizeof dir));
+		snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Archive Directory"
 		         , cfg.logs_archive_dir[0] ? cfg.logs_archive_dir : "None");
 		opt[i][0] = 0;
 		uifc.helpbuf =
@@ -2249,7 +2261,7 @@ static bool log_cfg(void)
 			"`Directory`: where Synchronet writes its log files.  Dated log files\n"
 			"(one per day) go in its `logs` sub-directory.\n"
 			"\n"
-			"`Maximum File Size`: the size at which an undated log file (e.g.\n"
+			"`Maximum Undated File Size`: the size at which an undated log file (e.g.\n"
 			"`error.log`) is rotated, and the number of rotated files to keep.\n"
 			"\n"
 			"`Dated Files...`: file name patterns of dated log files, with the days\n"
@@ -2258,7 +2270,7 @@ static bool log_cfg(void)
 			"`Archive Directory`: where dated log files are moved to when they are\n"
 			"archived.\n"
 		;
-		switch (uifc.list(WIN_ACT | WIN_MID | WIN_SAV, 0, 0, 0, &dflt, &bar, "Log Files", opt)) {
+		switch (uifc.list(WIN_ACT | WIN_BOT | WIN_RHT | WIN_SAV, 0, 0, 0, &dflt, &bar, "Log Files", opt)) {
 			case -1:
 				return changed;
 			case 0:
@@ -2269,7 +2281,7 @@ static bool log_cfg(void)
 					"this is the same as the `Data Directory` (e.g. `../data/`).\n"
 					"\n"
 					"Undated log files are written `directly` in this directory and may be\n"
-					"rotated by size (see `Maximum File Size`).  These include:\n"
+					"rotated by size (see `Maximum Undated File Size`).  These include:\n"
 					"\n"
 					"  `error.log`, `hack.log`, `spam.log`, `guru.log`, `hungup.log`, `crash.log`,\n"
 					"  and `events.log` (or `events#.log`)\n"
@@ -2296,7 +2308,7 @@ static bool log_cfg(void)
 				break;
 			case 1:
 				uifc.helpbuf =
-					"`Maximum File Size:`\n"
+					"`Maximum Undated File Size:`\n"
 					"\n"
 					"This option allows you to limit the size of the following log files\n"
 					"created and appended-to by Synchronet, in the `Directory`:\n"
@@ -2319,7 +2331,7 @@ static bool log_cfg(void)
 					"Oldest rotated log files are automatically deleted to save disk space.\n"
 				;
 				byte_count_to_str(cfg.max_log_size, str, sizeof(str));
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Log File Size (in bytes, 0=Unlimited)", str, 10, K_EDIT | K_UPPER) > 0) {
+				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Undated Log File Size (in bytes, 0=Unlimited)", str, 10, K_EDIT | K_UPPER) > 0) {
 					cfg.max_log_size = (uint32_t)parse_byte_count(str, 1);
 					if (cfg.max_log_size) {
 						SAFEPRINTF(str, "%u", cfg.max_logs_kept);
@@ -2388,6 +2400,7 @@ void sys_cfg(void)
 		         , datestr(&cfg, time(NULL), dstr));
 		snprintf(opt[i++], MAX_OPLN, "%-20s%s", "Operator", cfg.sys_op);
 
+		strcpy(opt[i++], "Log Files...");
 		strcpy(opt[i++], "Notifications...");
 		strcpy(opt[i++], "Toggle Options...");
 		strcpy(opt[i++], "New User Values...");
@@ -2422,6 +2435,10 @@ void sys_cfg(void)
 			"`Operator`: the sysop's display name (the person notified about pages,\n"
 			"new-user signups, etc.).  Often the same as user #1's alias.\n"
 			"\n"
+			"`Log Files...`: where log files are written, the rotation of undated\n"
+			"log files (e.g. `error.log`) by size, and the archiving and removal of\n"
+			"dated log files by age.\n"
+			"\n"
 			"`Notifications...`: which sysop activities (new users, file uploads,\n"
 			"pages, etc.) generate notifications, and how they're delivered.\n"
 			"\n"
@@ -2437,7 +2454,7 @@ void sys_cfg(void)
 			"`Security Options...`: password requirements, expiration policy, user\n"
 			"expiration, and other account-security knobs.\n"
 			"\n"
-			"`Advanced Options...`: less-commonly-changed settings (logfile paths,\n"
+			"`Advanced Options...`: less-commonly-changed settings (directories,\n"
 			"inactivity timeouts, sound, MQTT, etc.).\n"
 			"\n"
 			"`Loadable Modules...`: per-event JavaScript modules invoked at logon,\n"
@@ -2486,9 +2503,12 @@ void sys_cfg(void)
 				edit_sys_operator(false, false);
 				break;
 			case 5:
+				logs_changed |= log_cfg();
+				break;
+			case 6:
 				cfg_notify();
 				break;
-			case 6:    /* Toggle Options */
+			case 7:    /* Toggle Options */
 				done = 0;
 				while (!done) {
 					i = 0;
@@ -2695,7 +2715,7 @@ void sys_cfg(void)
 					}
 				}
 				break;
-			case 7:    /* New User Values */
+			case 8:    /* New User Values */
 				done = 0;
 				while (!done) {
 					i = 0;
@@ -3128,7 +3148,7 @@ void sys_cfg(void)
 					}
 				}
 				break;
-			case 8:
+			case 9:
 				uifc.helpbuf =
 					"`New User Questions/Prompts:`\n"
 					"\n"
@@ -3267,10 +3287,10 @@ void sys_cfg(void)
 					}
 				}
 				break;
-			case 9:
+			case 10:
 				security_cfg();
 				break;
-			case 10:    /* Advanced Options */
+			case 11:    /* Advanced Options */
 				done = 0;
 				while (!done) {
 					i = 0;
@@ -3331,11 +3351,10 @@ void sys_cfg(void)
 						, cfg.cache_filter_files > 0 ? duration_to_vstr(cfg.cache_filter_files, str, sizeof str) : strDisabled);
 					snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Msg/File Total Interval"
 						, cfg.totals_interval > 0 ? duration_to_vstr(cfg.totals_interval, str, sizeof str) : strDisabled);
-					snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Max Sound File Size"
+					snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Maximum Sound File Size"
 						, byte_count_to_str(cfg.max_sound_file_size, tmp, sizeof tmp));
-					snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Max Cached File Size"
+					snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Maximum Cached File Size"
 						, byte_count_to_str(cfg.max_cache_file_size, tmp, sizeof tmp));
-					strcpy(opt[i++], "Log Files...");
 					opt[i][0] = 0;
 					uifc.helpbuf =
 						"`System Advanced Options:`\n"
@@ -3401,9 +3420,6 @@ void sys_cfg(void)
 						"`Cache Filter Files`: how often `text/*.can` filter files are checked\n"
 						"for changes; in-memory cache between checks reduces I/O on hot paths.\n"
 						"`0` disables caching.\n"
-						"\n"
-						"`Log Files...`: the log files directory, the rotation of undated log\n"
-						"files by size, and the archiving and removal of dated log files by age.\n"
 					;
 					switch (uifc.list(WIN_ACT | WIN_BOT | WIN_RHT | WIN_SAV, 0, 0, 0, &adv_dflt, &adv_bar
 					                  , "Advanced Options", opt)) {
@@ -3830,8 +3846,8 @@ void sys_cfg(void)
 								"cached there, not once per call, so the wait falls on a user's first\n"
 								"visit only.\n"
 								"\n"
-								"`Max Cached File Size` governs `@CACHE_AUDIO:`, which sends a file\n"
-								"without playing it and is meant to be placed where a pause is\n"
+								"`Maximum Cached File Size` governs `@CACHE_AUDIO:`, which sends a\n"
+								"file without playing it and is meant to be placed where a pause is\n"
 								"expected, such as the logon sequence.  That limit is higher for\n"
 								"exactly that reason.\n"
 								"\n"
@@ -3876,13 +3892,10 @@ void sys_cfg(void)
 							               , str, 10, K_EDIT | K_UPPER) > 0)
 								cfg.max_cache_file_size = (uint32_t)parse_byte_count(str, 1);
 							break;
-						case 25:
-							logs_changed |= log_cfg();
-							break;
 					}
 				}
 				break;
-			case 11: /* Loadable Modules */
+			case 12: /* Loadable Modules */
 				done = 0;
 				while (!done) {
 					i = 0;
@@ -4111,7 +4124,7 @@ void sys_cfg(void)
 					}
 				}
 				break;
-			case 12:
+			case 13:
 				toggle_xattr_support("Extra Attribute Codes in Display Files", &cfg.sys_misc, /* shift: */0);
 				break;
 		}

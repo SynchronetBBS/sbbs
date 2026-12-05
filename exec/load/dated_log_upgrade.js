@@ -1,6 +1,6 @@
 // Adds the stock Dated Log Files patterns of Synchronet v3.22 and later
 // ([dated_log:<pattern>] sections of ctrl/main.ini) that an upgraded system
-// lacks, so that they appear in SCFG (System->Advanced Options). Called by
+// lacks, so that they appear in SCFG (System->Log Files). Called by
 // update.js:
 //
 // require("dated_log_upgrade.js", "upgrade_dated_logs");

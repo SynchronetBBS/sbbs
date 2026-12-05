@@ -844,10 +844,11 @@
   the answer key still works
 - **Text Directory** moved from each node's configuration to System →
   Advanced Options
-- New **Log Files** sub-menu (System → Advanced Options), holding the
-  logs **Directory** and **Maximum File Size** (moved there) and the new
-  **Dated Files** (file name patterns with the days after which matching
-  log files are archived and removed, and the archive format) and
+- New **Log Files** sub-menu (System → Log Files), holding the logs
+  **Directory** and **Maximum Undated File Size** (formerly **Maximum Log
+  File Size**, both moved from Advanced Options) and the new **Dated Files**
+  (file name patterns with the days after which matching log files in
+  `logs/` are archived and removed, and the archive format) and
   **Archive Directory**
 - Fix: editing a directory (e.g. **Data Directory**) in System →
   Advanced Options could crash SCFG
