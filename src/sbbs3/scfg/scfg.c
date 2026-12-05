@@ -1974,8 +1974,10 @@ void getar(const char *desc, char *inar, const char* helpbuf)
 				"\n"
 				"This menu allows you to edit the access requirement string for the\n"
 				"selected feature/section of your BBS. You can edit the string\n"
-				"directly (see documentation for details) or use the `Set Required...`\n"
+				"directly (select `Requirement String`) or use the `Set Required...`\n"
 				"options from this menu to automatically fill in the string for you.\n"
+				"\n"
+				ARS_KEYWORDS_HELP
 			;
 		else
 			uifc.helpbuf = (char*)helpbuf;
@@ -1991,26 +1993,13 @@ void getar(const char *desc, char *inar, const char* helpbuf)
 				break;
 			case 0:
 				uifc.helpbuf =
-					"Key word   Symbol      Description\n"
-					"컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴\n"
-					"AND          &         More than one requirement (optional)\n"
-					"NOT          !         Logical negation (i.e. NOT EQUAL)\n"
-					"EQUAL        =         Equality required\n"
-					"OR           |         Either of two or more parameters is required\n"
-					"AGE          $A        User's age (years since birth date, 0-255)\n"
-					"FLAG         $F        User's flag (A-Z)\n"
-					"LEVEL        $L        User's level (0-99)\n"
-					"PCR          $P        User's post/call ratio (0-100)\n"
-					"SEX          $S        User's sex/gender (e.g. M, F)\n"
-					"TIME         $T        Time of day (HH:MM, 00:00-23:59)\n"
-					"TLEFT        $R        User's time left online (minutes, 0-255)\n"
-					"TUSED        $O        User's time online this call (minutes, 0-255)\n"
-					"USER         $U        User's number (1-xxxx)\n"
-					"ANSI         $[        ANSI Terminal in use\n"
-					"COLS                   Terminal columns (e.g. 80)\n"
-					"             ()        Nested requirements (mixing AND and OR logic)\n"
-					"                       `... and a lot more ...`\n"
-					"                       see `https://wiki.synchro.net/access:requirements`\n"
+					"`Requirement String:`\n"
+					"\n"
+					"Enter the access requirements as keywords (or symbols) and values.\n"
+					"Multiple requirements must all be met unless separated by `OR`.\n"
+					"Examples: `LEVEL 60 AND FLAG A`, `AGE 18 OR SYSOP`, `NOT USER=20`\n"
+					"\n"
+					ARS_KEYWORDS_HELP
 				;
 				uifc.input(WIN_MID | WIN_SAV, 0, 0, "Requirement String", ar, LEN_ARSTR
 				           , K_EDIT | K_UPPER);

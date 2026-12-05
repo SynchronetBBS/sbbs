@@ -562,7 +562,9 @@ void sub_cfg(int grpnum)
 						"messages are exported to any message networks.\n"
 						"\n"
 						"For details about how this feature works when used, see\n"
-						"`https://wiki.synchro.net/howto:moderation`"
+						"`https://wiki.synchro.net/howto:moderation`\n"
+						"\n"
+						ARS_KEYWORDS_HELP
 					);
 					break;
 				case 11:
