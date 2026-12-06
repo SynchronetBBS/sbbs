@@ -1091,6 +1091,8 @@ uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, u
 	int          first, last;
 	size_t       split_at;
 	bool         replace_cmd;
+	uint         cmd_line = 0;      // the line a command was typed on
+	bool         ended_insert = false;
 	// A command begins with '/' or the (e.g. localized) command prefix
 	const char   cmd_prefix = *text[EditorCommandPrefix] != '\0' ? *text[EditorCommandPrefix] : '/';
 	char         typed_prefix;
@@ -1395,6 +1397,14 @@ uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, u
 			synced_line = synced_above;
 			synced_above = 0; // a command and its output aren't buffer lines
 			blank_lines = 0;
+			// A command ends /I insertion: drop the empty line it was typed on
+			cmd_line = line;
+			ended_insert = inserting && str[line] != NULL && str[line][0] == '\0';
+			if (ended_insert) {
+				strListDelete(&str, line);
+				line = strListCount(str);
+				inserting = false;
+			}
 			if (!stricmp(strin, "/DEBUG") && useron_is_sysop()) {
 				bprintf("\r\nline=%d lines=%d (%d), rows=%d\r\n", line, lines, (int)strListCount(str), term->rows);
 				continue;
@@ -1620,6 +1630,11 @@ upload:
 				continue;
 			}
 			synced_above = synced_line;
+			if (ended_insert) {
+				strListInsert(&str, "", cmd_line);
+				line = cmd_line;
+				inserting = true;
+			}
 		}
 		strin[0] = typed_prefix; // not a command: keep the line as typed
 		if (inserting && strcmp(strin, ".") == 0) {

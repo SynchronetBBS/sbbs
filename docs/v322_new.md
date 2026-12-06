@@ -1539,6 +1539,9 @@
   `console.bar_default` properties and `load/menubar.js` library:
   arrow-key navigation of a
   display file's lightbar (`@BAR`) items
+- `console.getstr()` with `K_LEFTEXIT` or `K_RIGHTEXIT` returns on Ctrl-R,
+  setting the new `CON_REDRAW` flag in `console.status`, for the caller to
+  redraw its lines
 - New `K_LIGHTBAR` mode for `console.getkey()` and `console.inkey()`:
   Left/Right/Enter select a command word of the last `console.mnemonics()`
   prompt
