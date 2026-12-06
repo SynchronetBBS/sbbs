@@ -6040,6 +6040,7 @@ NO_SSH:
 			if (inet_addrport(&local_addr) == startup->pet40_port || inet_addrport(&local_addr) == startup->pet80_port) {
 				sbbs->autoterm = PETSCII;
 				sbbs->term->cols = inet_addrport(&local_addr) == startup->pet40_port ? 40 : 80;
+				sbbs->term->rows = 25;  // C64 and C128 (40 or 80 columns) screens
 				sbbs->term_out(PETSCII_UPPERLOWER);
 			}
 			update_terminal(sbbs);
