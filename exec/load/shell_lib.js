@@ -161,23 +161,26 @@ function area_desc_field_width(layout)
 // terminal narrower than 80 columns: the column title ends in the column
 // before the last, over a narrow layout's count column, after the title or
 // (when they don't fit together) on a line of its own.
-// Unchanged at 80 columns or wider, or when it doesn't have that form.
+// Unchanged at 80 columns or wider, when it doesn't have that form, or when
+// its line already fits the screen (e.g. customized, without a count column).
 function area_list_hdr(hdr)
 {
 	if(console.screen_columns >= 80)
 		return hdr;
-	var m = hdr.match(/^([\s\S]*\S) +((?:\x01[^\r\n])*)([^\s\x01]+)(\r\n[\s\S]*)?$/);
+	var m = hdr.match(/^([\s\S]*\S)( +)((?:\x01[^\r\n])*)([^\s\x01]+)(\r\n[\s\S]*)?$/);
 	if(!m)
 		return hdr;
 	var title_width = strip_ctrl(m[1].slice(m[1].lastIndexOf("\n") + 1)).length;
-	var pad = console.screen_columns - 1 - m[3].length - title_width;
+	if(title_width + m[2].length + m[4].length < console.screen_columns)
+		return hdr;
+	var pad = console.screen_columns - 1 - m[4].length - title_width;
 	var eol = "";
 	if(pad < 1) {
 		if(title_width % console.screen_columns != 0) // else it wrapped already
 			eol = "\r\n";
-		pad = Math.max(console.screen_columns - 1 - m[3].length, 0);
+		pad = Math.max(console.screen_columns - 1 - m[4].length, 0);
 	}
-	return m[1] + eol + m[2] + new Array(pad + 1).join(" ") + m[3] + (m[4] || "");
+	return m[1] + eol + m[3] + new Array(pad + 1).join(" ") + m[4] + (m[5] || "");
 }
 
 // The widest description in a list of areas (as displayed in the description field)
