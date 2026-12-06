@@ -619,6 +619,7 @@ typedef struct
 	bool			max_msgs_waiting_from_sbbs_ini; /* Read from the old [Mail] MaxMsgsWaiting (not yet in msgs.ini) */
 	uint32_t		max_log_size;
 	uint16_t		max_logs_kept;
+	bool			timestamp_rotated_logs;	/* Rotate undated logs to <name>.<timestamp>.log */
 	uint16_t		cdt_min_value;	/* Minutes per 100k credits */
 	uint32_t		cdt_per_dollar; /* Credits per dollar */
 	uint16_t		cdt_up_pct; 	/* Pct of credits credited on uploads */

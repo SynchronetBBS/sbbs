@@ -57,7 +57,7 @@ function scratch(main_ini, test)
 	}
 }
 
-var ALL = ["http-*.log", "??????.log", "??????.lol", "TS??????.log", "WS??????.log", "MS??????.log", "FS??????.log"];
+var ALL = ["logs/http-*.log", "logs/??????.log", "logs/??????.lol", "logs/TS??????.log", "logs/WS??????.log", "logs/MS??????.log", "logs/FS??????.log", "*.????????T??????.log"];
 
 scratch("[dir]\n\tlogs=../data/\n", function (dir) {
 	var before = read_text(dir + "main.ini");
@@ -69,8 +69,8 @@ scratch("[dir]\n\tlogs=../data/\n", function (dir) {
 	check("upgrade: status", result.status, "added");
 	check("upgrade: added", result.added, ALL);
 	// A blank value (format=) reads as missing
-	check("http section", section(dir, "dated_log:http-*.log"), { archive: 0, format: "gz", remove: 0 });
-	check("lol section", section(dir, "dated_log:??????.lol"), { archive: 0, remove: 0 });
+	check("http section", section(dir, "dated_log:logs/http-*.log"), { archive: 0, format: "gz", remove: 0 });
+	check("lol section", section(dir, "dated_log:logs/??????.lol"), { archive: 0, remove: 0 });
 	check("other section kept", section(dir, "dir"), { logs: "../data/" });
 
 	var after = read_text(dir + "main.ini");
@@ -79,10 +79,10 @@ scratch("[dir]\n\tlogs=../data/\n", function (dir) {
 });
 
 // An existing pattern (in another case) is left as it is
-scratch("[dated_log:HTTP-*.LOG]\n\tarchive=3\n\tformat=zip\n\tremove=30\n", function (dir) {
+scratch("[dated_log:LOGS/HTTP-*.LOG]\n\tarchive=3\n\tformat=zip\n\tremove=30\n", function (dir) {
 	var result = upgrade_dated_logs(dir);
 	check("existing: added", result.added, ALL.slice(1));
-	check("existing: kept", section(dir, "dated_log:HTTP-*.LOG"), { archive: 3, format: "zip", remove: 30 });
+	check("existing: kept", section(dir, "dated_log:LOGS/HTTP-*.LOG"), { archive: 3, format: "zip", remove: 30 });
 });
 
 scratch(null, function (dir) {

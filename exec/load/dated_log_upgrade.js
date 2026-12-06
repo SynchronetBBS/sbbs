@@ -18,13 +18,14 @@
 "use strict";
 
 var DATED_LOG_STOCK_PATTERNS = [
-	{ pattern: "http-*.log", format: "gz" },	// Web Server access logs
-	{ pattern: "??????.log", format: "" },		// Terminal Server activity (MMDDYY.log)
-	{ pattern: "??????.lol", format: "" },		// Logoff lists (MMDDYY.lol)
-	{ pattern: "TS??????.log", format: "gz" },	// Control Panel (sbbsctrl) logs
-	{ pattern: "WS??????.log", format: "gz" },
-	{ pattern: "MS??????.log", format: "gz" },
-	{ pattern: "FS??????.log", format: "gz" }
+	{ pattern: "logs/http-*.log", format: "gz" },	// Web Server access logs
+	{ pattern: "logs/??????.log", format: "" },		// Terminal Server activity (MMDDYY.log)
+	{ pattern: "logs/??????.lol", format: "" },		// Logoff lists (MMDDYY.lol)
+	{ pattern: "logs/TS??????.log", format: "gz" },	// Control Panel (sbbsctrl) logs
+	{ pattern: "logs/WS??????.log", format: "gz" },
+	{ pattern: "logs/MS??????.log", format: "gz" },
+	{ pattern: "logs/FS??????.log", format: "gz" },
+	{ pattern: "*.????????T??????.log", format: "gz" }	// Timestamp Rotated Files (e.g. error.20261204T191020.log)
 ];
 
 function upgrade_dated_logs(ctrl_dir, dry_run)

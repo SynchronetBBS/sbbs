@@ -1978,8 +1978,9 @@ static char dated_log_help[] =
 	"are archived or removed here, once a day, by age (in days since they\n"
 	"were last written to).\n"
 	"\n"
-	"Each entry is a file name `Pattern` (with `*` and `?` wildcards, no path)\n"
-	"for the files in the `logs` sub-directory that it applies to, with:\n"
+	"Each entry is a file name `Pattern` (with `*` and `?` wildcards) for the\n"
+	"files that it applies to, relative to the `Directory` (e.g.\n"
+	"`logs/http-*.log`), with:\n"
 	"\n"
 	"`Archive After`   Days old a file is archived, `0` = never\n"
 	"`Archive Format`  Compression of an archived file (e.g. `gz`), or none\n"
@@ -1990,7 +1991,8 @@ static char dated_log_help[] =
 	"files are not archived.  A file keeps its age when archived.\n"
 	"\n"
 	"The undated log files in the `Directory` itself (e.g. `error.log`) are\n"
-	"not affected: they are rotated by size (`Maximum Undated File Size`).\n"
+	"rotated by size (`Maximum Undated File Size`).  A pattern for the\n"
+	"timestamped copies (see `Timestamp Rotated Files`) can archive them.\n"
 	"\n"
 	"A daily run is limited in time, so a large backlog of old files is\n"
 	"worked through over several days.\n"
@@ -1998,7 +2000,15 @@ static char dated_log_help[] =
 
 static bool dated_log_pattern_ok(const char* pattern)
 {
-	return *pattern != '\0' && strpbrk(pattern, "/\\:") == NULL && strstr(pattern, "..") == NULL;
+	const char* slash;
+
+	if (*pattern == '\0' || *pattern == '/' || strpbrk(pattern, "\\:") != NULL || strstr(pattern, "..") != NULL)
+		return false;
+	slash = strchr(pattern, '/');
+	if (slash == NULL)
+		return true;
+	return slash[1] != '\0' && strchr(slash + 1, '/') == NULL
+	       && memchr(pattern, '*', slash - pattern) == NULL && memchr(pattern, '?', slash - pattern) == NULL;
 }
 
 static bool dated_log_pattern_dupe(const char* pattern, int except)
@@ -2019,14 +2029,6 @@ static char* dated_log_age(uint16_t days, char* str, size_t size)
 	return str;
 }
 
-/* The sub-directory of the log files Directory that dated log files go in */
-static char* dated_logs_dir(char* str, size_t size)
-{
-	snprintf(str, size, "%slogs", cfg.logs_dir);
-	backslash(str);
-	return str;
-}
-
 static bool dated_log_cfg(void)
 {
 	static int        dflt, bar;
@@ -2035,7 +2037,6 @@ static bool dated_log_cfg(void)
 	char              archive[64];
 	char              remove[32];
 	char              title[128];
-	char              dir[LEN_SYSDIR + 8];
 	int               i, j;
 	bool              changed = false;
 
@@ -2045,7 +2046,7 @@ static bool dated_log_cfg(void)
 			dated_log_age(log->archive_days, archive, sizeof archive);
 			if (log->archive_days && log->format[0])
 				snprintf(archive + strlen(archive), sizeof archive - strlen(archive), " (%s)", log->format);
-			snprintf(opt[i], MAX_OPLN, "%-20.20s Archive: %-16s Remove: %s"
+			snprintf(opt[i], MAX_OPLN, "%-24.24s Archive: %-16s Remove: %s"
 			         , log->pattern, archive, dated_log_age(log->remove_days, remove, sizeof remove));
 		}
 		opt[i][0] = 0;
@@ -2057,7 +2058,7 @@ static bool dated_log_cfg(void)
 		if (savlog.pattern[0])
 			j |= WIN_PASTE;
 		uifc.helpbuf = dated_log_help;
-		snprintf(title, sizeof title, "Dated Log Files in %s", dated_logs_dir(dir, sizeof dir));
+		SAFECOPY(title, "Dated Log Files");
 		i = uifc.list(j, 0, 0, 0, &dflt, &bar, title, opt);
 		if (i == -1)
 			return changed;
@@ -2236,7 +2237,7 @@ static bool log_cfg(void)
 	static int dflt, bar;
 	char       str[128];
 	char       size[32];
-	char       dir[LEN_SYSDIR + 8]; /* + "logs" + backslash() */
+	char       dir[LEN_SYSDIR + 2]; /* + backslash() */
 	int        i;
 	bool       changed = false;
 
@@ -2249,9 +2250,10 @@ static bool log_cfg(void)
 		else
 			SAFECOPY(str, "Unlimited");
 		snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Maximum Undated File Size", str);
-		snprintf(opt[i++], MAX_OPLN, "%-27.27s%d pattern%s in %s", "Dated Files..."
-		         , cfg.total_dated_logs, cfg.total_dated_logs == 1 ? "" : "s"
-		         , dated_logs_dir(dir, sizeof dir));
+		snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Timestamp Rotated Files"
+		         , cfg.timestamp_rotated_logs ? "Yes" : "No");
+		snprintf(opt[i++], MAX_OPLN, "%-27.27s%d pattern%s", "Dated Files..."
+		         , cfg.total_dated_logs, cfg.total_dated_logs == 1 ? "" : "s");
 		snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Archive Directory"
 		         , cfg.logs_archive_dir[0] ? cfg.logs_archive_dir : "None");
 		opt[i][0] = 0;
@@ -2263,6 +2265,9 @@ static bool log_cfg(void)
 			"\n"
 			"`Maximum Undated File Size`: the size at which an undated log file (e.g.\n"
 			"`error.log`) is rotated, and the number of rotated files to keep.\n"
+			"\n"
+			"`Timestamp Rotated Files`: rotate full undated log files to dated\n"
+			"log files instead of numbered copies.\n"
 			"\n"
 			"`Dated Files...`: file name patterns of dated log files, with the days\n"
 			"after which matching files are archived and removed.\n"
@@ -2289,12 +2294,12 @@ static bool log_cfg(void)
 					"Dated log files, one per day, are written in the `logs` sub-directory of\n"
 					"this directory (e.g. `../data/logs/`), which is created automatically:\n"
 					"\n"
-					"  `MMDDYY.log`  Terminal Server user activity log\n"
+					"  `MMDDYY.log`  System activity log (calls, logons and events)\n"
 					"  `MMDDYY.lol`  Logoff list: one line per user session\n"
 					"  `http-*.log`  Web Server access logs (when enabled)\n"
 					"\n"
 					"For example, if this is set to `/var/log/sbbs/`, then `error.log` is written\n"
-					"to `/var/log/sbbs/error.log` while today's Terminal Server activity log is\n"
+					"to `/var/log/sbbs/error.log` while today's system activity log is\n"
 					"written to `/var/log/sbbs/logs/MMDDYY.log`.\n"
 					"\n"
 					"Dated log files can be archived and removed by age (see `Dated Files`).\n"
@@ -2340,10 +2345,10 @@ static bool log_cfg(void)
 					}
 				}
 				break;
-			case 2:
+			case 3:
 				changed |= dated_log_cfg();
 				break;
-			case 3:
+			case 4:
 				uifc.helpbuf =
 					"`Archive Directory:`\n"
 					"\n"
@@ -2352,8 +2357,7 @@ static bool log_cfg(void)
 					"A relative path is relative to the data directory (e.g. `logs/archive/`\n"
 					"is the `archive` sub-directory of `data/logs/`).\n"
 					"\n"
-					"When this is blank, dated log files are archived (compressed) in place,\n"
-					"in the `logs` sub-directory of the `Directory`.\n"
+					"When this is blank, dated log files are archived in place.\n"
 					"\n"
 					"Files in this directory that match a dated log file pattern are removed\n"
 					"when they reach the pattern's removal age.\n"
@@ -2365,6 +2369,30 @@ static bool log_cfg(void)
 						backslash(dir);
 					SAFECOPY(cfg.logs_archive_dir, dir);
 				}
+				break;
+			case 2:
+				i = cfg.timestamp_rotated_logs ? 0 : 1;
+				uifc.helpbuf =
+					"`Timestamp Rotated Files:`\n"
+					"\n"
+					"When `Yes`, an undated log file (e.g. `error.log`) that reaches the\n"
+					"`Maximum Undated File Size` is renamed to a timestamped file in the\n"
+					"same directory, e.g. `error.20261204T191020.log`, instead of to a\n"
+					"numbered file (`error.0.log`).\n"
+					"\n"
+					"Timestamped files are never renamed again.  Add a `Dated Files`\n"
+					"pattern for them (e.g. `error.*.log`) to have them compressed, moved\n"
+					"to the `Archive Directory` and removed by age.\n"
+					"\n"
+					"When `No`, the number of old files to keep applies and the oldest\n"
+					"numbered file is deleted at each rotation.\n"
+				;
+				strcpy(opt[0], "Yes");
+				strcpy(opt[1], "No");
+				opt[2][0] = 0;
+				i = uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &i, 0, "Timestamp Rotated Files", opt);
+				if (i == 0 || i == 1)
+					cfg.timestamp_rotated_logs = (i == 0);
 				break;
 		}
 	}

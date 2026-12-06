@@ -19,6 +19,8 @@
  * Note: If this box doesn't appear square, then you need to fix your tabs.	*
  ****************************************************************************/
 
+#include <string>
+#include <vector>
 #include "sbbs.h"
 #include "mqtt.h"
 #include "filedat.h"
@@ -364,6 +366,27 @@ void sbbs_t::errormsg(int line, const char* function, const char *src, const cha
 	errormsg_inside = false;
 }
 
+// Rename a full undated log file to <name>.<YYYYMMDDTHHMMSS>.log (#1469)
+static bool timestamp_rotate_log(const char* path)
+{
+	char      dest[MAX_PATH + 1];
+	char      stamp[16];
+	struct tm tm{};
+	time_t    now = time(NULL);
+
+	SAFECOPY(dest, path);
+	char* ext = getfext(dest);
+	if (ext != NULL)
+		*ext = '\0';
+	localtime_r(&now, &tm);
+	strftime(stamp, sizeof stamp, "%Y%m%dT%H%M%S", &tm);
+	size_t len = strlen(dest);
+	snprintf(dest + len, sizeof dest - len, ".%s.log", stamp);
+	if (fexist(dest))
+		return false;
+	return rename(path, dest) == 0;
+}
+
 /****************************************************************************/
 /* Open a log file for append, supporting log rotation based on size		*/
 /* For undated logs only: a dated log (logs/) is archived by age instead	*/
@@ -383,7 +406,8 @@ extern "C" FILE* fopenlog(scfg_t* cfg, const char* path, bool shareable)
 #ifdef _WIN32 // Can't rename an open file on Windows
 		fclose(fp);
 #endif
-		backup(path, cfg->max_logs_kept, /* rename: */ TRUE);
+		if (!cfg->timestamp_rotated_logs || !timestamp_rotate_log(path))
+			backup(path, cfg->max_logs_kept, /* rename: */ TRUE);
 #ifndef _WIN32
 		fclose(fp);
 #endif
@@ -427,11 +451,19 @@ extern "C" void fcloselog(FILE* fp)
 
 static const char* dated_log_format[] = { "gz", "zip", "7z", "tgz", "tbz", NULL };
 
-// A pattern only names files in logs/: no paths
+// A pattern names files in the log files directory or in one sub-directory
+// of it (e.g. "logs/http-*.log"): no wildcards in the sub-directory name
 extern "C" bool dated_log_pattern_valid(const char* pattern)
 {
-	return pattern != NULL && *pattern != '\0'
-	       && strpbrk(pattern, "/\\:") == NULL && strstr(pattern, "..") == NULL;
+	if (pattern == NULL || *pattern == '\0' || *pattern == '/')
+		return false;
+	if (strpbrk(pattern, "\\:") != NULL || strstr(pattern, "..") != NULL)
+		return false;
+	const char* slash = strchr(pattern, '/');
+	if (slash == NULL)
+		return true;
+	return slash[1] != '\0' && strchr(slash + 1, '/') == NULL
+	       && memchr(pattern, '*', slash - pattern) == NULL && memchr(pattern, '?', slash - pattern) == NULL;
 }
 
 // The archive format a file name's extension is, or NULL
@@ -503,37 +535,56 @@ static bool dated_log_archive(dated_log_t* log, const char* path, time_t mtime, 
 	return true;
 }
 
+namespace {
+struct dated_log_dir_t {
+	std::string path;    // with trailing slash
+	std::string rel;     // relative to the log files directory ("" or "logs/")
+	bool        archive; // the Archive Directory: matched by file name only
+};
+}
+
 extern "C" dated_log_stats_t dated_log_maint(scfg_t* cfg, time_t now, time_t time_limit
                                              , dated_log_msg_t msg, void* cbdata)
 {
-	dated_log_stats_t stats{};
-	char              logs[MAX_PATH + 1];
-	char              archive[MAX_PATH + 1] = "";
-	time_t            start = time(NULL);
+	dated_log_stats_t           stats{};
+	char                        archive[MAX_PATH + 1] = "";
+	time_t                      start = time(NULL);
+	std::vector<dated_log_dir_t> dirs;
 
-	SAFEPRINTF(logs, "%slogs/", cfg->logs_dir);
+	for (int i = 0; i < cfg->total_dated_logs; ++i) {
+		const char* pattern = cfg->dated_log[i]->pattern;
+		if (!dated_log_pattern_valid(pattern)) {
+			dated_log_msg(msg, cbdata, LOG_ERR, "!ERROR invalid dated log file pattern: %s", pattern);
+			continue;
+		}
+		const char* slash = strchr(pattern, '/');
+		std::string rel(pattern, slash == NULL ? 0 : slash - pattern + 1);
+		bool        found = false;
+		for (size_t d = 0; d < dirs.size() && !found; ++d)
+			found = dirs[d].rel == rel;
+		if (!found)
+			dirs.push_back({ std::string(cfg->logs_dir) + rel, rel, false });
+	}
 	if (cfg->logs_archive_dir[0] != '\0') {
 		SAFECOPY(archive, cfg->logs_archive_dir);
 		backslash(archive);
 		char a[MAX_PATH + 1], l[MAX_PATH + 1];
-		if (FULLPATH(a, archive, sizeof a) != NULL && FULLPATH(l, logs, sizeof l) != NULL
-		    && strcmp(a, l) == 0)
-			archive[0] = '\0';
+		if (FULLPATH(a, archive, sizeof a) != NULL) {
+			for (size_t d = 0; d < dirs.size(); ++d) {
+				if (FULLPATH(l, dirs[d].path.c_str(), sizeof l) != NULL && strcmp(a, l) == 0)
+					archive[0] = '\0';
+			}
+		}
 	}
-	for (int i = 0; i < cfg->total_dated_logs; ++i) {
-		if (!dated_log_pattern_valid(cfg->dated_log[i]->pattern))
-			dated_log_msg(msg, cbdata, LOG_ERR, "!ERROR invalid dated log file pattern: %s", cfg->dated_log[i]->pattern);
-	}
+	if (archive[0] != '\0')
+		dirs.push_back({ archive, "", true });
 
-	const char* dirs[] = { logs, archive };
-	for (int d = 0; d < 2 && !stats.incomplete; ++d) {
-		const char* dir = dirs[d];
-		char        spec[MAX_PATH + 1];
-		glob_t      g;
+	for (size_t d = 0; d < dirs.size() && !stats.incomplete; ++d) {
+		const dated_log_dir_t& dir = dirs[d];
+		char                   spec[MAX_PATH + 1];
+		glob_t                 g;
 
-		if (*dir == '\0')
-			continue;
-		SAFEPRINTF(spec, "%s*", dir);
+		SAFEPRINTF(spec, "%s*", dir.path.c_str());
 		if (glob(spec, GLOB_NOSORT, NULL, &g) != 0)
 			continue;
 		for (size_t f = 0; f < g.gl_pathc; ++f) {
@@ -549,8 +600,14 @@ extern "C" dated_log_stats_t dated_log_maint(scfg_t* cfg, time_t now, time_t tim
 				*ext = '\0';
 			dated_log_t* log = NULL;
 			for (int i = 0; i < cfg->total_dated_logs && log == NULL; ++i) {
-				if (dated_log_pattern_valid(cfg->dated_log[i]->pattern)
-				    && wildmatchi(stem, cfg->dated_log[i]->pattern, /* path: */ false))
+				const char* pattern = cfg->dated_log[i]->pattern;
+				if (!dated_log_pattern_valid(pattern))
+					continue;
+				const char* base = getfname(pattern);
+				size_t      dlen = base - pattern;
+				if (!dir.archive && (dlen != dir.rel.size() || strnicmp(pattern, dir.rel.c_str(), dlen) != 0))
+					continue;
+				if (wildmatchi(stem, base, /* path: */ false))
 					log = cfg->dated_log[i];
 			}
 			if (log == NULL)
@@ -568,10 +625,10 @@ extern "C" dated_log_stats_t dated_log_maint(scfg_t* cfg, time_t now, time_t tim
 					++stats.errors;
 					dated_log_msg(msg, cbdata, LOG_ERR, "!ERROR %d removing %s", errno, path);
 				}
-			} else if (dir == logs && archived == NULL && log->archive_days
+			} else if (!dir.archive && archived == NULL && log->archive_days
 			           && age >= (time_t)log->archive_days * 24 * 60 * 60
 			           && (log->format[0] != '\0' || archive[0] != '\0')) {
-				const char* dest_dir = archive[0] != '\0' ? archive : logs;
+				const char* dest_dir = archive[0] != '\0' ? archive : dir.path.c_str();
 				if (archive[0] != '\0' && !isdir(archive) && mkpath(archive) != 0) {
 					++stats.errors;
 					dated_log_msg(msg, cbdata, LOG_ERR, "!ERROR %d creating directory %s", errno, archive);
