@@ -1264,12 +1264,20 @@ uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, u
 		unsigned start_row = term->row;
 		int      pauseoff = sys_status & SS_PAUSEOFF;
 		sys_status |= SS_PAUSEOFF;
-		for (uint n = from; term->row < term->rows - 1 && fits_row(n); n++) {
+		bool full = false;
+		for (uint n = from; fits_row(n); n++) {
 			putmsg(str[n], pmode);
 			term->cleartoeol();
+			if (term->row >= term->rows - 1) { // a newline here would scroll
+				full = true;
+				break;
+			}
 			term->newline();
 		}
-		term->cleartoeos();
+		if (full)
+			term->carriage_return();
+		else
+			term->cleartoeos();
 		term->cursor_up(term->row - start_row);
 		if (!pauseoff)
 			sys_status &= ~SS_PAUSEOFF;
