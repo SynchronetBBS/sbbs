@@ -47,13 +47,22 @@ void sbbs_t::scandirs(int mode)
 
 	if (!usrlibs)
 		return;
-	mnemonics(text[DirLibOrAll]);
-	SAFEPRINTF2(keys, "%s%c\r", text[DirLibKeys], all_key());
-	ch = (char)getkeys(keys, 0);
-	if (sys_status & SS_ABORT || ch == CR) {
+	bool quit;
+	{
+		SAFEPRINTF2(keys, "%s%c", text[DirLibKeys], all_key());
+		cmd_keys_scope keys_scope(this, keys);
+		add_quit_key(keys, sizeof keys);
+		mnemonics(text[DirLibOrAll]);
+		SAFECAT(keys, "\r");
+		ch = (char)getkeys(keys, 0);
+		quit = is_quit_key(ch);
+	}
+	if (quit || sys_status & SS_ABORT) {
 		reset_pause();
 		return;
 	}
+	if (ch == CR) // [All] is the default
+		ch = all_key();
 	if (ch != all_key()) {
 		if (mode & FL_ULTIME) {            /* New file scan */
 			bprintf(text[NScanHdr], timestr(ns_time));

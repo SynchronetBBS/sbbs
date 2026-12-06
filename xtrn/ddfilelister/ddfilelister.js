@@ -6204,7 +6204,11 @@ function populateFileList(pSearchMode)
 			console.attributes = "N";
 			console.crlf();
 			console.mnemonics(bbs.text(bbs.text.DirLibOrAll));
-			userInputDLA = console.getkeys(validInputOptions, -1, K_UPPER);
+			userInputDLA = console.getkeys(validInputOptions + "\r" + console.quit_key, -1, K_UPPER);
+			if (userInputDLA == "\r") // [All] is the default
+				userInputDLA = "A";
+			else if (userInputDLA == console.quit_key) // Quit: same as no selection
+				userInputDLA = "";
 		}
 		var userFilespec = "";
 		if (userInputDLA.length > 0 && validInputOptions.indexOf(userInputDLA) > -1)
@@ -6242,7 +6246,11 @@ function populateFileList(pSearchMode)
 				//console.print("\r\n\x01c\x01hFind Text in File Descriptions (no wildcards)\x01n\r\n");
 				console.mnemonics(bbs.text(bbs.text.DirLibOrAll));
 				console.attributes = "N";
-				userInputDLA = console.getkeys(validInputOptions, -1, K_UPPER);
+				userInputDLA = console.getkeys(validInputOptions + "\r" + console.quit_key, -1, K_UPPER);
+				if (userInputDLA == "\r") // [All] is the default
+					userInputDLA = "A";
+				else if (userInputDLA == console.quit_key) // Quit: same as no selection
+					userInputDLA = "";
 			}
 			var searchDescription = "";
 			if (userInputDLA.length > 0 && validInputOptions.indexOf(userInputDLA) > -1)
@@ -6318,7 +6326,11 @@ function populateFileList(pSearchMode)
 			console.crlf();
 			console.mnemonics(bbs.text(bbs.text.DirLibOrAll));
 			var validInputOptions = "DLA";
-			userInputDLA = console.getkeys(validInputOptions, -1, K_UPPER);
+			userInputDLA = console.getkeys(validInputOptions + "\r" + console.quit_key, -1, K_UPPER);
+			if (userInputDLA == "\r") // [All] is the default
+				userInputDLA = "A";
+			else if (userInputDLA == console.quit_key) // Quit: same as no selection
+				userInputDLA = "";
 			console.attributes = "N";
 			console.crlf();
 		}

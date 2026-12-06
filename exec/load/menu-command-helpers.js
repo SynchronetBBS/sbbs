@@ -105,7 +105,11 @@ function findMessages() {
 
 	function main() {
 		console.mnemonics(bbs.text(SubGroupOrAll));
-		var sga = console.getkeys("SGA");
+		var sga = console.getkeys("SGA\r" + console.quit_key);
+		if (sga == console.quit_key)
+			return false;
+		if (sga == "\r") // [All] is the default
+			sga = "A";
 		console.putmsg(bbs.text(SearchStringPrompt));
 		console.crlf();
 		text = console.getstr("", console.screen_columns - 1, K_EDIT|K_LINE|K_UPPER);

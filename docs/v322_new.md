@@ -263,6 +263,9 @@
 - File listings: new operator command `F` (Fix description) at the
   batch flagging prompt edits the one-line description of the chosen
   file(s) in place
+- The "Sub-board, Group, or All" and "Directory, Library, or All" scan and
+  search prompts now default to All (Enter, or the highlighted lightbar
+  choice); the Quit key aborts, as Enter used to
 - File listings: operators can now Move or Remove a file from the extended
   file information prompt (e.g. after a search with extended info), not
   just from the batch flagging prompt (issue #164)
