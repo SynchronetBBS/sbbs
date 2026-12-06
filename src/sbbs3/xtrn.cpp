@@ -21,6 +21,7 @@
 
 #include "sbbs.h"
 #include "cmdshell.h"
+#include "filedat.h"
 #include "telnet.h"
 #include "unicode.h"
 #include "utf8.h"
@@ -2226,16 +2227,8 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 
 #endif  /* !WIN32 */
 
-static const char* quoted_string(const char* str, char* buf, size_t maxlen)
-{
-	if (strcspn(str, SHELL_QUOTE_CHARS) == strlen(str))
-		return str;
-	safe_snprintf(buf, maxlen, "\"%s\"", str);
-	return buf;
-}
-
-#define QUOTED_STRING(ch, str, buf, maxlen) \
-		((IS_ALPHA(ch) && IS_UPPERCASE(ch)) ? str : quoted_string(str, buf, maxlen))
+#define QUOTED_STRING(ch, sh_escape, str, buf, maxlen) \
+		((IS_ALPHA(ch) && IS_UPPERCASE(ch)) ? str : quoted_cmdarg(str, buf, maxlen, sh_escape))
 
 /* Wrap the argument at cmd[start..end) in double-quotes, unless it contains one already.
  * With 'escape', trailing backslashes are doubled so a Windows C run-time (argv) parser
@@ -2283,8 +2276,12 @@ char* sbbs_t::cmdstr(const char *instr, const char *fpath, const char *fspec, ch
 	int  i, j, len;
 	bool native = (mode == EX_UNSPECIFIED) || native_executable(&cfg, instr, mode);
 	bool escape_backslash = false;
+	bool sh_escape = false;
 #ifdef _WIN32
 	escape_backslash = native && *instr != '?' && *instr != '*';
+#endif
+#ifdef __unix__
+	sh_escape = native && *instr != '?' && *instr != '*';
 #endif
 	int  arg_start = 0;
 	bool quote_arg_needed = false;
@@ -2310,7 +2307,7 @@ char* sbbs_t::cmdstr(const char *instr, const char *fpath, const char *fspec, ch
 				ch = TO_UPPERCASE(ch);
 			switch (ch) {
 				case 'A':   /* User alias */
-					strncat(cmd, QUOTED_STRING(instr[i], useron.alias, str, sizeof(str)), avail);
+					strncat(cmd, QUOTED_STRING(instr[i], sh_escape, useron.alias, str, sizeof(str)), avail);
 					break;
 				case 'B':   /* Baud (DTE) Rate */
 					strncat(cmd, ultoa(dte_rate, str, 10), avail);
@@ -2332,7 +2329,7 @@ char* sbbs_t::cmdstr(const char *instr, const char *fpath, const char *fspec, ch
 					}
 					else
 #endif
-					strncat(cmd, QUOTED_STRING(instr[i], fpath, str, sizeof(str)), avail);
+					strncat(cmd, QUOTED_STRING(instr[i], sh_escape, fpath, str, sizeof(str)), avail);
 					break;
 				case 'G':   /* Temp directory */
 #if defined(__linux__)
@@ -2379,7 +2376,7 @@ char* sbbs_t::cmdstr(const char *instr, const char *fpath, const char *fspec, ch
 					strncat(cmd, dir = cfg.node_dir, avail);
 					break;
 				case 'O':   /* SysOp */
-					strncat(cmd, QUOTED_STRING(instr[i], cfg.sys_op, str, sizeof(str)), avail);
+					strncat(cmd, QUOTED_STRING(instr[i], sh_escape, cfg.sys_op, str, sizeof(str)), avail);
 					break;
 				case 'P':   /* Client protocol */
 					strncat(cmd, passthru_thread_running ? "raw" : client.protocol, avail);
@@ -2428,9 +2425,9 @@ char* sbbs_t::cmdstr(const char *instr, const char *fpath, const char *fspec, ch
 					char sfpath[MAX_PATH + 1];
 					SAFECOPY(sfpath, fpath);
 					GetShortPathName(fpath, sfpath, sizeof(sfpath));
-					strncat(cmd, strpbrk(sfpath, " \t") != NULL ? quoted_string(sfpath, str, sizeof(str)) : sfpath, avail);
+					strncat(cmd, strpbrk(sfpath, " \t") != NULL ? quoted_cmdarg(sfpath, str, sizeof(str), sh_escape) : sfpath, avail);
 #else
-					strncat(cmd, QUOTED_STRING(instr[i], fpath, str, sizeof(str)), avail);
+					strncat(cmd, QUOTED_STRING(instr[i], sh_escape, fpath, str, sizeof(str)), avail);
 #endif
 					break;
 				case '!':   /* EXEC Directory */
@@ -2479,10 +2476,10 @@ char* sbbs_t::cmdstr(const char *instr, const char *fpath, const char *fspec, ch
 					strncat(cmd, ARCHITECTURE_DESC, avail);
 					break;
 				case '+':   /* Real name */
-					strncat(cmd, quoted_string(useron.name, str, sizeof(str)), avail);
+					strncat(cmd, quoted_cmdarg(useron.name, str, sizeof(str), sh_escape), avail);
 					break;
 				case '-':   /* Chat handle */
-					strncat(cmd, quoted_string(useron.handle, str, sizeof(str)), avail);
+					strncat(cmd, quoted_cmdarg(useron.handle, str, sizeof(str), sh_escape), avail);
 					break;
 				case '<':	/* Terminal type */
 					SAFECOPY(str, term_type());

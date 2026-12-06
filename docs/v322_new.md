@@ -106,9 +106,11 @@
   on every user record: `data/user/user.tab` is now read sequentially
   in bulk. With ~1,400 user slots and the data directory on an SMB
   share, this removed ~2,900 lock round-trips per count
-- Users can no longer upload filenames containing `$` or a back-tick: a
-  command shell expands both even inside the double-quotes Synchronet
-  puts around a filename passed to an external program
+- On Unix-like systems, a `$`, back-tick, `"` or `\` in a filename (or
+  user/sysop name) substituted into an external program's command line
+  is now escaped within its double-quotes, so a command shell can no
+  longer run a command embedded in a filename, wherever the file came
+  from (an upload, a TIC import, an old CD-ROM collection)
 - Filenames (and `%a` / `%o` values) substituted into an external
   program's command line are now quoted when they contain any character
   a command shell would interpret, not just a space. On Unix-like

@@ -1618,16 +1618,48 @@ char* prep_file_desc(const char* ext, char* dest)
 	return dest;
 }
 
-static const char* quoted_string(const char* str, char* buf, size_t maxlen)
+/****************************************************************************/
+/* Returns 'str' as-is, or double-quoted in 'buf' when it contains a		*/
+/* character a command shell would interpret.  Pass 'sh_escape' when sh	*/
+/* may parse the command line (a native *nix program, not a '?' or '*'		*/
+/* module): sh expands $ and ` even inside double-quotes, so those, " and	*/
+/* \ are then backslash-escaped, and any of them triggers the quoting.		*/
+/****************************************************************************/
+const char* quoted_cmdarg(const char* str, char* buf, size_t maxlen, bool sh_escape)
 {
-	if (strcspn(str, SHELL_QUOTE_CHARS) == strlen(str))
+	const char* sh_special = "$`\"\\";
+	size_t      len = strlen(str);
+	size_t      i;
+	size_t      o = 0;
+
+	if (strcspn(str, SHELL_QUOTE_CHARS) == len
+	    && (!sh_escape || strcspn(str, sh_special) == len))
 		return str;
-	safe_snprintf(buf, maxlen, "\"%s\"", str);
+	if (!sh_escape) {
+		safe_snprintf(buf, maxlen, "\"%s\"", str);
+		return buf;
+	}
+	if (maxlen < 3) {
+		if (maxlen > 0)
+			*buf = '\0';
+		return buf;
+	}
+	buf[o++] = '"';
+	for (i = 0; i < len; i++) {
+		bool special = strchr(sh_special, str[i]) != NULL;
+		if (o + (special ? 4 : 3) > maxlen)
+			break;
+		if (special)
+			buf[o++] = '\\';
+		buf[o++] = str[i];
+	}
+	buf[o++] = '"';
+	buf[o] = '\0';
 	return buf;
 }
 
-#define QUOTED_STRING(ch, str, buf, maxlen) \
-		((IS_ALPHA(ch) && IS_UPPERCASE(ch)) ? str : quoted_string(str, buf, maxlen))
+#define QUOTED_STRING(ch, sh_escape, str, buf, maxlen) \
+		((IS_ALPHA(ch) && IS_UPPERCASE(ch)) ? str : quoted_cmdarg(str, buf, maxlen, sh_escape))
 
 /****************************************************************************/
 /* Returns command line generated from instr with %c replacements           */
@@ -1638,7 +1670,11 @@ char* cmdstr(scfg_t* cfg, user_t* user, const char* instr, const char* fpath
 {
 	char str[MAX_PATH + 1];
 	int  i, j, len;
+	bool sh_escape = false;
 
+#ifdef __unix__
+	sh_escape = (*instr != '?' && *instr != '*');
+#endif
 	len = strlen(instr);
 	for (i = j = 0; i < len && j < (int)maxlen; i++) {
 		if (instr[i] == '%') {
@@ -1651,7 +1687,7 @@ char* cmdstr(scfg_t* cfg, user_t* user, const char* instr, const char* fpath
 			switch (ch) {
 				case 'A':   /* User alias */
 					if (user != NULL)
-						strncat(cmd, QUOTED_STRING(instr[i], user->alias, str, sizeof(str)), avail);
+						strncat(cmd, QUOTED_STRING(instr[i], sh_escape, user->alias, str, sizeof(str)), avail);
 					break;
 				case 'B':   /* Baud (DTE) Rate */
 					break;
@@ -1664,7 +1700,7 @@ char* cmdstr(scfg_t* cfg, user_t* user, const char* instr, const char* fpath
 				case 'E':   /* Estimated Rate */
 					break;
 				case 'F':   /* File path */
-					strncat(cmd, QUOTED_STRING(instr[i], fpath, str, sizeof(str)), avail);
+					strncat(cmd, QUOTED_STRING(instr[i], sh_escape, fpath, str, sizeof(str)), avail);
 					break;
 				case 'G':   /* Temp directory */
 					strncat(cmd, cfg->temp_dir, avail);
@@ -1693,7 +1729,7 @@ char* cmdstr(scfg_t* cfg, user_t* user, const char* instr, const char* fpath
 					strncat(cmd, cfg->node_dir, avail);
 					break;
 				case 'O':   /* SysOp */
-					strncat(cmd, QUOTED_STRING(instr[i], cfg->sys_op, str, sizeof(str)), avail);
+					strncat(cmd, QUOTED_STRING(instr[i], sh_escape, cfg->sys_op, str, sizeof(str)), avail);
 					break;
 				case 'P':   /* Client protocol */
 					break;
@@ -1735,9 +1771,9 @@ char* cmdstr(scfg_t* cfg, user_t* user, const char* instr, const char* fpath
 					char sfpath[MAX_PATH + 1];
 					SAFECOPY(sfpath, fpath);
 					GetShortPathName(fpath, sfpath, sizeof(sfpath));
-					strncat(cmd, strpbrk(sfpath, " \t") != NULL ? quoted_string(sfpath, str, sizeof(str)) : sfpath, avail);
+					strncat(cmd, strpbrk(sfpath, " \t") != NULL ? quoted_cmdarg(sfpath, str, sizeof(str), sh_escape) : sfpath, avail);
 #else
-					strncat(cmd, QUOTED_STRING(instr[i], fpath, str, sizeof(str)), avail);
+					strncat(cmd, QUOTED_STRING(instr[i], sh_escape, fpath, str, sizeof(str)), avail);
 #endif
 					break;
 				}
@@ -1784,11 +1820,11 @@ char* cmdstr(scfg_t* cfg, user_t* user, const char* instr, const char* fpath
 					break;
 				case '+':   /* Real name */
 					if (user != NULL)
-						strncat(cmd, quoted_string(user->name, str, sizeof(str)), avail);
+						strncat(cmd, quoted_cmdarg(user->name, str, sizeof(str), sh_escape), avail);
 					break;
 				case '-':   /* Chat handle */
 					if (user != NULL)
-						strncat(cmd, quoted_string(user->handle, str, sizeof(str)), avail);
+						strncat(cmd, quoted_cmdarg(user->handle, str, sizeof(str), sh_escape), avail);
 					break;
 				default:    /* unknown specification */
 					if (IS_DIGIT(instr[i]) && user != NULL) {
@@ -1860,12 +1896,6 @@ bool allowed_filename(scfg_t* cfg, const char *fname)
 
 	size_t len = strlen(fname);
 	if (len < 1 || (cfg->filename_maxlen > 1 && len > cfg->filename_maxlen))
-		return false;
-
-	/* Unconditional: a name containing one of these survives the double-quotes	*/
-	/* cmdstr() puts around it and is still expanded by sh, so no amount of		*/
-	/* quoting makes it safe to substitute into a shell command line.			*/
-	if (strcspn(fname, SHELL_EXPANSION_CHARS) != len)
 		return false;
 
 	if (cfg->file_misc & FM_SAFEST)

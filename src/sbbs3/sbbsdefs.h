@@ -62,9 +62,6 @@
 // alias, %o sysop name).  '"' is absent because quoting cannot protect it --
 // it would end the quoted string instead.
 #define SHELL_QUOTE_CHARS       " \t&;,=^()<>|'*?[]{}~#"
-// Characters sh expands even INSIDE double-quotes, so cmdstr() quoting can't
-// neutralize them.  Kept out of uploaded filenames by allowed_filename().
-#define SHELL_EXPANSION_CHARS   "$`"
 
 #define BIND_FAILURE_HELP   "!Another application or service may be using this port"
 #define UNKNOWN_LOAD_ERROR  "Unknown load error - Library mismatch?"
