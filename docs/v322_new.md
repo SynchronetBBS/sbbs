@@ -872,6 +872,10 @@
   options formerly in the Terminal Server menu and a new **New Day
   Events** option (`NO_NEWDAY_EVENTS`), to leave daily maintenance and the
   system daily event to another instance
+- `sbbs.ini` settings that SCFG could not edit before: **Terminal Server →
+  Default Terminal Size**, **FTP Server → FTPS (TLS) Support**, **Mail
+  Server → Relay Authentication via IP**, and **SendMail Support → Ignore
+  In-Transit Attribute** and **DNS Lookups via TCP**
 - New `DOORDROP.INI` **BBS Drop File Type** for online programs and
   external editors (`BBSDEV.DRP` is now offered for editors too), with a
   **Support UTF-8 Encoding** option for online programs that use it

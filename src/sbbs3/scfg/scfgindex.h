@@ -538,6 +538,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"System > Toggle Options > Allow Time Banking"
 	},
 	{
+		"Allow Uploaded Files Sized",
+		"FTP Server",
+		"Servers > FTP Server > Allow Uploaded Files Sized"
+	},
+	{
 		"Allow Uploads in E-mail",
 		"Message Options",
 		"Message Options > Allow Uploads in E-mail"
@@ -1788,6 +1793,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Networks > Default Tagline"
 	},
 	{
+		"Default Terminal Size",
+		"Terminal Server",
+		"Servers > Terminal Server > Default Terminal Size"
+	},
+	{
 		"Default Toggles...",
 		"New User Values",
 		"System > New User Values > Default Toggles..."
@@ -1916,6 +1926,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"DKIM Signing",
 		"SendMail Support...",
 		"Servers > Mail Server > SendMail Support... > DKIM Signing"
+	},
+	{
+		"DNS Lookups via TCP",
+		"SendMail Support...",
+		"Servers > Mail Server > SendMail Support... > DNS Lookups via TCP"
 	},
 	{
 		"DNS-Blacklisted Servers",
@@ -2718,6 +2733,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Servers > FTP Server"
 	},
 	{
+		"FTPS (TLS) Support",
+		"FTP Server",
+		"Servers > FTP Server > FTPS (TLS) Support"
+	},
+	{
 		"Gate Between Net Types",
 		"Network Options",
 		"Message Areas > Sub-boards > Sub-board > Network Options > Gate Between Net Types"
@@ -2916,6 +2936,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Identity",
 		"Message Queue Telemetry Transport",
 		"Networks > Message Queue Telemetry Transport > Identity"
+	},
+	{
+		"Ignore In-Transit Attribute",
+		"SendMail Support...",
+		"Servers > Mail Server > SendMail Support... > Ignore In-Transit Attribute"
 	},
 	{
 		"Import Areas...",
@@ -3728,11 +3753,6 @@ static const scfg_option_t scfg_option_index[] = {
 		"Servers > Terminal Server > SSH Support... > Max SFTP Inactivity"
 	},
 	{
-		"Max Uploaded File Size",
-		"FTP Server",
-		"Servers > FTP Server > Max Uploaded File Size"
-	},
-	{
 		"Max User Inactivity",
 		"Terminal Server",
 		"Servers > Terminal Server > Max User Inactivity"
@@ -3861,11 +3881,6 @@ static const scfg_option_t scfg_option_index[] = {
 		"Military (24 hour) Time Format",
 		"Toggle Options",
 		"System > Toggle Options > Military (24 hour) Time Format"
-	},
-	{
-		"Min Uploaded File Size",
-		"FTP Server",
-		"Servers > FTP Server > Min Uploaded File Size"
 	},
 	{
 		"Minimum Free Disk Space",
@@ -4923,14 +4938,9 @@ static const scfg_option_t scfg_option_index[] = {
 		"Message Areas > Sub-boards > Sub-board > Advanced Options > QWK Conference Number"
 	},
 	{
-		"QWK Message Packet Timeout",
+		"QWK Message Packets",
 		"FTP Server",
-		"Servers > FTP Server > QWK Message Packet Timeout"
-	},
-	{
-		"QWK Message Packet Transfers",
-		"FTP Server",
-		"Servers > FTP Server > QWK Message Packet Transfers"
+		"Servers > FTP Server > QWK Message Packets"
 	},
 	{
 		"QWK Name",
@@ -5026,6 +5036,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Record Terminal Width",
 		"Message Editors",
 		"External Programs > Message Editors > Record Terminal Width"
+	},
+	{
+		"Relay Authentication via IP",
+		"Mail Server",
+		"Servers > Mail Server > Relay Authentication via IP"
 	},
 	{
 		"Relay Server Address",

@@ -1195,6 +1195,8 @@ static void termsrvr_cfg(void)
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "40 Column PETSCII Support", startup.pet40_port ? str : strDisabled );
 		snprintf(str, sizeof str, "Port %u", startup.pet80_port);
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "80 Column PETSCII Support", startup.pet80_port  ? str : strDisabled);
+		snprintf(str, sizeof str, "%ux%u", startup.default_term_width, startup.default_term_height);
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Default Terminal Size", str);
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "DOS Program Support", startup.options & BBS_OPT_NO_DOS ? "No" : "Yes");
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Max Concurrent Connections", maximum(startup.max_concurrent_connections));
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Max Dumb Login Inactivity", vduration(startup.max_dumbterm_inactivity, strDisabled));
@@ -1238,6 +1240,10 @@ static void termsrvr_cfg(void)
 			"terminals.  The server must also be set to listen on the port, by\n"
 			"adding it to a protocol's `Interfaces` (e.g. `1.2.3.4:64`).  `0` disables\n"
 			"each.\n"
+			"\n"
+			"`Default Terminal Size`: columns and rows assumed for a caller's\n"
+			"terminal until its size is detected or set by the user's terminal\n"
+			"settings.\n"
 			"\n"
 			"`DOS Program Support`: allow running 16-bit DOS programs.\n"
 			"\n"
@@ -1313,9 +1319,20 @@ static void termsrvr_cfg(void)
 					startup.pet80_port = atoi(str);
 				break;
 			case 9:
-				startup.options ^= BBS_OPT_NO_DOS;
+				SAFEPRINTF(str, "%u", startup.default_term_width);
+				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Default Terminal Width (columns)", str, 3, K_NUMBER | K_EDIT) < 1)
+					break;
+				if (atoi(str) >= TERM_COLS_MIN)
+					startup.default_term_width = atoi(str);
+				SAFEPRINTF(str, "%u", startup.default_term_height);
+				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Default Terminal Height (rows)", str, 3, K_NUMBER | K_EDIT) > 0
+				    && atoi(str) >= TERM_ROWS_MIN)
+					startup.default_term_height = atoi(str);
 				break;
 			case 10:
+				startup.options ^= BBS_OPT_NO_DOS;
+				break;
+			case 11:
 				max_concurrent_cfg(&startup.max_concurrent_connections, &startup.max_concurrent);
 				break;
 #define SOCKET_INACTIVITY_HELP  "\n" \
@@ -1327,7 +1344,7 @@ static void termsrvr_cfg(void)
 		"`Maximum User Inactivity` setting in `System->Advanced Options`.\n" \
 		"Normally, if enabled, this socket inactivity duration should be `longer`\n" \
 		"than the `Maximum User Inactivity` setting in `System->Advanced Options`.\n"
-			case 11:
+			case 12:
 				uifc.helpbuf =
 					"`Maximum Socket Inactivity for Dumb Terminal Login:`\n"
 					"\n"
@@ -1348,7 +1365,7 @@ static void termsrvr_cfg(void)
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Socket Inactivity for Dumb Terminal Login", str, 10, K_EDIT) > 0)
 					startup.max_dumbterm_inactivity = (uint16_t)parse_duration(str);
 				break;
-			case 12:
+			case 13:
 				uifc.helpbuf =
 					"`Maximum Socket Inactivity for User Terminal Login:`\n"
 					"\n"
@@ -1367,7 +1384,7 @@ static void termsrvr_cfg(void)
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Socket Inactivity for User Terminal Login", str, 10, K_EDIT) > 0)
 					startup.max_login_inactivity = (uint16_t)parse_duration(str);
 				break;
-			case 13:
+			case 14:
 				uifc.helpbuf =
 					"`Maximum Socket Inactivity at New User Registration:`\n"
 					"\n"
@@ -1386,7 +1403,7 @@ static void termsrvr_cfg(void)
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Socket Inactivity at New User Registration", str, 10, K_EDIT) > 0)
 					startup.max_newuser_inactivity = (uint16_t)parse_duration(str);
 				break;
-			case 14:
+			case 15:
 				uifc.helpbuf =
 					"`Maximum Socket Inactivity during User Session:`\n"
 					"\n"
@@ -1405,27 +1422,27 @@ static void termsrvr_cfg(void)
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Socket Inactivity during User Session", str, 10, K_EDIT) > 0)
 					startup.max_session_inactivity = (uint16_t)parse_duration(str);
 				break;
-			case 15:
+			case 16:
 				SAFEPRINTF(str, "%u", startup.outbuf_drain_timeout);
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Output Buffer Drain Timeout (milliseconds)", str, 5, K_NUMBER | K_EDIT) > 0)
 					startup.outbuf_drain_timeout = atoi(str);
 				break;
-			case 16:
+			case 17:
 				startup.options ^= BBS_OPT_NO_HOST_LOOKUP;
 				break;
-			case 17:
+			case 18:
 				getar("Terminal Server Login", startup.login_ars, /* helpbuf: */ NULL);
 				break;
-			case 18:
+			case 19:
 				termsrvr_events_cfg(&startup);
 				break;
-			case 19:
+			case 20:
 				termsrvr_proxy_cfg(&startup);
 				break;
-			case 20:
+			case 21:
 				js_startup_cfg(&startup.js);
 				break;
-			case 21:
+			case 22:
 				login_attempt_cfg(&startup.login_attempt);
 				break;
 			default:
@@ -2078,19 +2095,26 @@ static void ftpsrvr_cfg(void)
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Passive Interface (IPv4)"
 		         , startup.options & FTP_OPT_LOOKUP_PASV_IP ? "<automatic>" : IPv4AddressToStr(startup.pasv_ip_addr.s_addr, tmp, sizeof(tmp)));
 		snprintf(opt[i++], MAX_OPLN, "%-30s%u - %u", "Passive Port Range", startup.pasv_port_low, startup.pasv_port_high);
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "FTPS (TLS) Support", startup.options & FTP_OPT_NO_FTPS ? "No" : "Yes");
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Auto-generate Index File", startup.options & FTP_OPT_INDEX_FILE ? startup.index_file_name : strDisabled);
-		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "QWK Message Packet Transfers", startup.options & FTP_OPT_ALLOW_QWK ? "Yes" : "No");
-		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "QWK Message Packet Timeout", startup.options & FTP_OPT_ALLOW_QWK ? vduration(startup.qwk_timeout, strDefault) : "N/A");
+		if (startup.options & FTP_OPT_ALLOW_QWK)
+			snprintf(str, sizeof str, "Yes, timeout %s", vduration(startup.qwk_timeout, strDefault));
+		else
+			SAFECOPY(str, "No");
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "QWK Message Packets", str);
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Max Clients", maximum(startup.max_clients));
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Log Error When Full", startup.max_clients_error ? "Yes" : "No");
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Max Inactivity", vduration(startup.max_inactivity, strDefault));
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Max Concurrent Connections", maximum(startup.max_concurrent_connections));
-		snprintf(opt[i++], MAX_OPLN, "%-30s%s bytes", "Min Uploaded File Size", byte_count_to_str(startup.min_fsize, tmp, sizeof tmp));
+		byte_count_to_str(startup.min_fsize, str, sizeof str);
+		SAFECAT(str, " - ");
 		if (startup.max_fsize == 0)
-			SAFECOPY(str, "Unlimited");
-		else
-			snprintf(str, sizeof str, "%s bytes", byte_count_to_str(startup.max_fsize, tmp, sizeof tmp));
-		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Max Uploaded File Size", str);
+			SAFECAT(str, "Unlimited");
+		else {
+			SAFECAT(str, byte_count_to_str(startup.max_fsize, tmp, sizeof tmp));
+			SAFECAT(str, " bytes");
+		}
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Allow Uploaded Files Sized", str);
 		if (startup.max_requests_per_period > 0 && startup.request_rate_limit_period > 0) {
 			snprintf(str, sizeof str, "%u per %s", startup.max_requests_per_period
 			         , duration_to_vstr(startup.request_rate_limit_period, tmp, sizeof tmp));
@@ -2134,14 +2158,15 @@ static void ftpsrvr_cfg(void)
 			"\n"
 			"`Passive Port Range`: TCP ports to use for passive transfers.\n"
 			"\n"
+			"`FTPS (TLS) Support`: allow clients to encrypt a session with TLS by\n"
+			"sending the `AUTH TLS` command (explicit FTPS).\n"
+			"\n"
 			"`Auto-generate Index File`: offer a dynamically generated file index\n"
 			"under this filename.\n"
 			"\n"
-			"`QWK Message Packet Transfers`: allow users to download QWK packets\n"
-			"and upload REP packets.\n"
-			"\n"
-			"`QWK Message Packet Timeout`: how long a download waits for a free\n"
-			"packing slot when the server is busy creating QWK packets.\n"
+			"`QWK Message Packets`: allow users to download QWK packets and upload\n"
+			"REP packets, and how long a download waits for a free packing slot\n"
+			"when the server is busy creating QWK packets.\n"
 			"\n"
 			"`Max Clients`: limit on simultaneous clients.\n"
 			"\n"
@@ -2157,8 +2182,8 @@ static void ftpsrvr_cfg(void)
 			"`Max Concurrent Connections`: limit simultaneous connections from a\n"
 			"single client IP address.\n"
 			"\n"
-			"`Min Uploaded File Size`, `Max Uploaded File Size`: limits on the size\n"
-			"of uploaded files.  A maximum of `0` means unlimited.\n"
+			"`Allow Uploaded Files Sized`: minimum and maximum size of uploaded\n"
+			"files.  A maximum of `0` means unlimited.\n"
 			"\n"
 			"`Limit Rate of Requests`: limits on the rate of client requests.\n"
 			"\n"
@@ -2229,6 +2254,9 @@ static void ftpsrvr_cfg(void)
 					startup.pasv_port_high = atoi(str);
 				break;
 			case 6:
+				startup.options ^= FTP_OPT_NO_FTPS;
+				break;
+			case 7:
 				i = startup.options & FTP_OPT_INDEX_FILE ? 0 : 1;
 				i = uifc.list(WIN_SAV | WIN_MID, 0, 0, 0, &i, 0, "Automatically Generate Index Files", uifcYesNoOpts);
 				if (i == 0) {
@@ -2238,13 +2266,17 @@ static void ftpsrvr_cfg(void)
 				} else if (i == 1)
 					startup.options &= ~FTP_OPT_INDEX_FILE;
 				break;
-			case 7:
-				startup.options ^= FTP_OPT_ALLOW_QWK;
-				break;
 			case 8:
-				SAFECOPY(str, duration(startup.qwk_timeout, false, strDefault));
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Wait for a QWK Packing Slot", str, 10, K_EDIT) > 0)
-					startup.qwk_timeout = (uint16_t)parse_duration(str);
+				i = startup.options & FTP_OPT_ALLOW_QWK ? 0 : 1;
+				i = uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &i, 0, "Allow QWK Message Packet Transfers", uifcYesNoOpts);
+				if (i == 1)
+					startup.options &= ~FTP_OPT_ALLOW_QWK;
+				else if (i == 0) {
+					startup.options |= FTP_OPT_ALLOW_QWK;
+					SAFECOPY(str, duration(startup.qwk_timeout, false, strDefault));
+					if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Wait for a QWK Packing Slot", str, 10, K_EDIT) > 0)
+						startup.qwk_timeout = (uint16_t)parse_duration(str);
+				}
 				break;
 			case 9:
 				SAFECOPY(str, maximum(startup.max_clients));
@@ -2266,33 +2298,32 @@ static void ftpsrvr_cfg(void)
 				break;
 			case 13:
 				byte_count_to_str(startup.min_fsize, str, sizeof str);
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Minimum Uploaded File Size (in bytes)", str, 10, K_EDIT) >= 0)
-					startup.min_fsize = parse_byte_count(str, 1);
-				break;
-			case 14:
+				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Minimum Uploaded File Size (in bytes)", str, 10, K_EDIT) < 0)
+					break;
+				startup.min_fsize = parse_byte_count(str, 1);
 				byte_count_to_str(startup.max_fsize, str, sizeof str);
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Uploaded File Size (in bytes, 0 = Unlimited)", str, 10, K_EDIT) >= 0)
 					startup.max_fsize = parse_byte_count(str, 1);
 				break;
-			case 15:
+			case 14:
 				ftp_rate_limit_cfg(&startup);
 				break;
-			case 16:
+			case 15:
 				startup.options ^= FTP_OPT_NO_LOCAL_FSYS;
 				break;
-			case 17:
+			case 16:
 				startup.options ^= FTP_OPT_ALLOW_BOUNCE;
 				break;
-			case 18:
+			case 17:
 				startup.options ^= BBS_OPT_NO_HOST_LOOKUP;
 				break;
-			case 19:
+			case 18:
 				getar("FTP Server Login", startup.login_ars, /* helpbuf: */ NULL);
 				break;
-			case 20:
+			case 19:
 				getar("FTP Server Login Info Saved", startup.login_info_save, /* helpbuf: */ NULL);
 				break;
-			case 21:
+			case 20:
 				login_attempt_cfg(&startup.login_attempt);
 				break;
 			default:
@@ -2353,9 +2384,13 @@ static void sendmail_cfg(mail_startup_t* startup)
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Auto-exempt Recipients"
 		         , startup->options & MAIL_OPT_NO_SENDMAIL ? "N/A" : startup->options & MAIL_OPT_NO_AUTO_EXEMPT ? "No" : "Yes");
 		snprintf(opt[i++], MAX_OPLN, "%-30s%u", "Max Delivery Attempts", startup->max_delivery_attempts);
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Ignore In-Transit Attribute"
+		         , startup->options & MAIL_OPT_NO_SENDMAIL ? "N/A" : startup->options & MAIL_OPT_SEND_INTRANSIT ? "Yes" : "No");
 		bool applicable = (startup->options & (MAIL_OPT_RELAY_TX | MAIL_OPT_NO_SENDMAIL)) == MAIL_OPT_RELAY_TX;
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Delivery Method"
 		         , startup->options & MAIL_OPT_NO_SENDMAIL ? "N/A" : applicable ? "Relay" : "Direct");
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "DNS Lookups via TCP"
+		         , startup->options & (MAIL_OPT_NO_SENDMAIL | MAIL_OPT_RELAY_TX) ? "N/A" : startup->options & MAIL_OPT_USE_TCP_DNS ? "Yes" : "No");
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "DKIM Signing", startup->dkim_sign ? "Yes" : "No");
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "DKIM Domain", startup->dkim_domain);
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "DKIM Selector", startup->dkim_selector);
@@ -2407,12 +2442,21 @@ static void sendmail_cfg(mail_startup_t* startup)
 			"`Max Delivery Attempts`: number of times SendMail will retry before\n"
 			"giving up on a queued message and bouncing it back to the sender.\n"
 			"\n"
+			"`Ignore In-Transit Attribute`: also send messages marked as in transit.\n"
+			"SendMail marks a message while delivering it, so that no other SendMail\n"
+			"thread sends it too, and a mark can be left behind if the server stops\n"
+			"during a delivery.  Leave `No` when more than one Mail Server instance\n"
+			"shares the mail base.\n"
+			"\n"
 			"`Delivery Method`: `Direct` = look up recipient MX records and contact\n"
 			"the destination SMTP server.  `Relay` = forward every outgoing message\n"
 			"through a single upstream smarthost (e.g. an ISP SMTP, a Sendmail or\n"
 			"Postfix on the same host, or a transactional-mail provider).  Relay\n"
 			"mode is required when your ISP blocks outbound port 25 or when you\n"
 			"want all mail to appear to come from a single MTA.\n"
+			"\n"
+			"`DNS Lookups via TCP`: use TCP instead of UDP for the MX record\n"
+			"lookups of `Direct` delivery.\n"
 			"\n"
 			"`Relay Server Address`: hostname or IP of the upstream smarthost\n"
 			"(only used when Delivery Method is `Relay`).\n"
@@ -2478,26 +2522,36 @@ static void sendmail_cfg(mail_startup_t* startup)
 			case 5:
 				if (startup->options & MAIL_OPT_NO_SENDMAIL)
 					break;
-				startup->options ^= MAIL_OPT_RELAY_TX;
+				startup->options ^= MAIL_OPT_SEND_INTRANSIT;
 				break;
 			case 6:
-				startup->dkim_sign = !startup->dkim_sign;
+				if (startup->options & MAIL_OPT_NO_SENDMAIL)
+					break;
+				startup->options ^= MAIL_OPT_RELAY_TX;
 				break;
 			case 7:
-				uifc.input(WIN_MID | WIN_SAV, 0, 0, "DKIM Signing Domain (d=)", startup->dkim_domain, sizeof(startup->dkim_domain) - 1, K_EDIT);
+				if (startup->options & (MAIL_OPT_NO_SENDMAIL | MAIL_OPT_RELAY_TX))
+					break;
+				startup->options ^= MAIL_OPT_USE_TCP_DNS;
 				break;
 			case 8:
-				uifc.input(WIN_MID | WIN_SAV, 0, 0, "DKIM Selector (s=)", startup->dkim_selector, sizeof(startup->dkim_selector) - 1, K_EDIT);
+				startup->dkim_sign = !startup->dkim_sign;
 				break;
 			case 9:
-				uifc.input(WIN_MID | WIN_SAV, 0, 0, "Relay Server Address", startup->relay_server, sizeof(startup->relay_server) - 1, K_EDIT);
+				uifc.input(WIN_MID | WIN_SAV, 0, 0, "DKIM Signing Domain (d=)", startup->dkim_domain, sizeof(startup->dkim_domain) - 1, K_EDIT);
 				break;
 			case 10:
+				uifc.input(WIN_MID | WIN_SAV, 0, 0, "DKIM Selector (s=)", startup->dkim_selector, sizeof(startup->dkim_selector) - 1, K_EDIT);
+				break;
+			case 11:
+				uifc.input(WIN_MID | WIN_SAV, 0, 0, "Relay Server Address", startup->relay_server, sizeof(startup->relay_server) - 1, K_EDIT);
+				break;
+			case 12:
 				SAFEPRINTF(str, "%u", startup->relay_port);
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Relay Server TCP Port", str, 5, K_NUMBER | K_EDIT) > 0)
 					startup->relay_port = atoi(str);
 				break;
-			case 11:
+			case 13:
 				i = 0;
 				strcpy(opt[i++], "Plain");
 				strcpy(opt[i++], "Login");
@@ -2527,10 +2581,10 @@ static void sendmail_cfg(mail_startup_t* startup)
 						break;
 				}
 				break;
-			case 12:
+			case 14:
 				uifc.input(WIN_MID | WIN_SAV, 0, 0, "Relay Server Username", startup->relay_user, sizeof(startup->relay_user) - 1, K_EDIT);
 				break;
-			case 13:
+			case 15:
 				uifc.input(WIN_MID | WIN_SAV, 0, 0, "Relay Server Password", startup->relay_pass, sizeof(startup->relay_pass) - 1, K_EDIT);
 				break;
 			default:
@@ -2763,6 +2817,8 @@ static void mailsrvr_cfg(void)
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Notify Local Recipients", startup.options & MAIL_OPT_NO_NOTIFY ? "No" : "Yes");
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Notify Offline Recipients", startup.options & MAIL_OPT_NO_NOTIFY ? "N/A" : (startup.notify_offline_users ? "Yes" : "No"));
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Allow Users to Relay Mail", startup.options & MAIL_OPT_ALLOW_RELAY ? "Yes" : "No");
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Relay Authentication via IP"
+		         , !(startup.options & MAIL_OPT_ALLOW_RELAY) ? "N/A" : startup.options & MAIL_OPT_SMTP_AUTH_VIA_IP ? "Yes" : "No");
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Lookup Client Hostname", startup.options & BBS_OPT_NO_HOST_LOOKUP ? "No" : "Yes");
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Check Headers against DNSBL", startup.options & MAIL_OPT_DNSBL_CHKRECVHDRS ? "Yes" : "No");
 		if (startup.options & MAIL_OPT_DNSBL_REFUSE)
@@ -2851,6 +2907,11 @@ static void mailsrvr_cfg(void)
 			"\n"
 			"`Allow Users to Relay Mail`: allow authenticated users to send mail\n"
 			"to external addresses.\n"
+			"\n"
+			"`Relay Authentication via IP`: treat a client that has not authenticated\n"
+			"as the user who last logged in (e.g. with POP3 or Telnet) from the same\n"
+			"IP address, so that user can relay mail without SMTP authentication.\n"
+			"Not recommended where users can share an IP address (e.g. behind NAT).\n"
 			"\n"
 			"`Lookup Client Hostname`: look up the hostname of each incoming\n"
 			"connection.  `No` logs only IP addresses.\n"
@@ -2984,12 +3045,16 @@ static void mailsrvr_cfg(void)
 				startup.options ^= MAIL_OPT_ALLOW_RELAY;
 				break;
 			case 23:
-				startup.options ^= BBS_OPT_NO_HOST_LOOKUP;
+				if (startup.options & MAIL_OPT_ALLOW_RELAY)
+					startup.options ^= MAIL_OPT_SMTP_AUTH_VIA_IP;
 				break;
 			case 24:
-				startup.options ^= MAIL_OPT_DNSBL_CHKRECVHDRS;
+				startup.options ^= BBS_OPT_NO_HOST_LOOKUP;
 				break;
 			case 25:
+				startup.options ^= MAIL_OPT_DNSBL_CHKRECVHDRS;
+				break;
+			case 26:
 				i = 0;
 				strcpy(opt[i++], "Refuse Session");
 				strcpy(opt[i++], "Silently Ignore");
@@ -3025,30 +3090,30 @@ static void mailsrvr_cfg(void)
 				else
 					startup.options &= ~MAIL_OPT_DNSBL_THROTTLE;
 				break;
-			case 26:
+			case 27:
 				startup.options ^= MAIL_OPT_DNSBL_SPAMHASH;
 				break;
-			case 27:
+			case 28:
 				startup.options ^= MAIL_OPT_KILL_READ_SPAM;
 				break;
-			case 28:
+			case 29:
 				SAFECOPY(str, duration(startup.spam_block_duration, false, strInfinite));
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Lifetime of ban of SPAM-bait taker IP", str, 8, K_EDIT) > 0)
 					startup.spam_block_duration = (uint)parse_duration(str);
 				break;
-			case 29:
+			case 30:
 				sendmail_cfg(&startup);
 				break;
-			case 30:
+			case 31:
 				getar("Mail Server Login", startup.login_ars, /* helpbuf: */ NULL);
 				break;
-			case 31:
+			case 32:
 				getar("Mail Archive", startup.archive_ars, /* helpbuf: */ NULL);
 				break;
-			case 32:
+			case 33:
 				js_startup_cfg(&startup.js);
 				break;
-			case 33:
+			case 34:
 				login_attempt_cfg(&startup.login_attempt);
 				break;
 			default:
