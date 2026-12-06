@@ -95,8 +95,8 @@ typedef struct {
 
 	/* Hosts (IP addresses, CIDR blocks and/or hostnames) acting as MX relays
 	 * for this system: their unauthenticated sessions on a submission port
-	 * are handled as port-25 transfers. Blank = none. */
-	char mx_relay_hosts[INI_MAX_VALUE_LEN];
+	 * are handled as port-25 transfers. An empty list trusts no host. */
+	str_list_t mx_relay_hosts;
 #define MAIL_DEFAULT_MX_RELAY_HOSTS         "mail.synchro.net"
 
 } mail_startup_t;

@@ -2861,6 +2861,10 @@ static void mailsrvr_cfg(void)
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Submission Support", startup.options & MAIL_OPT_USE_SUBMISSION_PORT ? str : strDisabled);
 		snprintf(str, sizeof str, "Port %u", startup.submissions_port);
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Submission/TLS Support", startup.options & MAIL_OPT_TLS_SUBMISSION ? str : strDisabled);
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "MX Relay Hosts"
+		         , startup.options & (MAIL_OPT_USE_SUBMISSION_PORT | MAIL_OPT_TLS_SUBMISSION)
+		        ? (startup.mx_relay_hosts != NULL && startup.mx_relay_hosts[0] != NULL
+		           ? strListCombine(startup.mx_relay_hosts, tmp, sizeof(tmp), ", ") : "None") : "N/A");
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "POP3 Interfaces"
 		         , startup.options & (MAIL_OPT_ALLOW_POP3 | MAIL_OPT_TLS_POP3)
 		        ? strListCombine(startup.pop3_interfaces, tmp, sizeof(tmp), ", ") : "N/A");
@@ -2937,6 +2941,14 @@ static void mailsrvr_cfg(void)
 			"\n"
 			"`Submission Support`, `Submission/TLS Support`: ports for accepting\n"
 			"mail from users' mail clients.\n"
+			"\n"
+			"`MX Relay Hosts`: hosts that relay mail to this system as its mail\n"
+			"exchange (MX), e.g. because your ISP blocks inbound port 25, and so\n"
+			"cannot authenticate on a submission port.  IP addresses, CIDR blocks\n"
+			"and/or hostnames, comma-separated (a hostname covers every address it\n"
+			"resolves to).  Their unauthenticated sessions on a submission port are\n"
+			"handled like port 25 deliveries: mail for this system's own domains\n"
+			"only.  Blank trusts no host.  Default: `mail.synchro.net`.\n"
 			"\n"
 			"`POP3 Support`, `POP3/TLS Support`: ports for users' mail clients to\n"
 			"retrieve mail.\n"
@@ -3049,6 +3061,14 @@ static void mailsrvr_cfg(void)
 				submissions_srvr_cfg(&startup);
 				break;
 			case 6:
+				strListCombine(startup.mx_relay_hosts, str, sizeof(str), ", ");
+				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "MX Relay Hosts (IPs, CIDR blocks, hostnames)", str, sizeof(str) - 1, K_EDIT) >= 0) {
+					strListFree(&startup.mx_relay_hosts);
+					strListSplitCopy(&startup.mx_relay_hosts, str, ", ");
+					uifc.changes = true;
+				}
+				break;
+			case 7:
 				strListCombine(startup.pop3_interfaces, str, sizeof(str), ", ");
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "POP3 Network Interfaces (IPv4/6)", str, sizeof(str) - 1, K_EDIT) >= 0) {
 					strListFree(&startup.pop3_interfaces);
@@ -3056,77 +3076,77 @@ static void mailsrvr_cfg(void)
 					uifc.changes = true;
 				}
 				break;
-			case 7:
+			case 8:
 				pop3_srvr_cfg(&startup);
 				break;
-			case 8:
+			case 9:
 				pop3s_srvr_cfg(&startup);
 				break;
-			case 9:
+			case 10:
 				startup.options ^= MAIL_OPT_NO_READ_POP3;
 				break;
-			case 10:
+			case 11:
 				SAFECOPY(str, maximum(startup.max_clients));
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Client Count (0=Unlimited)", str, 10, K_EDIT) > 0)
 					startup.max_clients = atoi(str);
 				break;
-			case 11:
+			case 12:
 				startup.max_clients_error = !startup.max_clients_error;
 				break;
-			case 12:
+			case 13:
 				SAFECOPY(str, duration(startup.max_inactivity, false, strDisabled));
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Client Inactivity", str, 10, K_EDIT) > 0)
 					startup.max_inactivity = (uint16_t)parse_duration(str);
 				break;
-			case 13:
+			case 14:
 				SAFECOPY(str, maximum(startup.max_concurrent_connections));
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Concurrent (Unauthenticated) Connections", str, 10, K_EDIT) > 0)
 					startup.max_concurrent_connections = atoi(str);
 				break;
-			case 14:
+			case 15:
 				SAFECOPY(str, maximum(startup.max_recipients));
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Recipients per Message", str, 10, K_EDIT) > 0)
 					startup.max_recipients = atoi(str);
 				break;
-			case 15:
+			case 16:
 				byte_count_to_str(startup.max_msg_size, str, sizeof(str));
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Received Message Size (in bytes)", str, 10, K_EDIT) > 0)
 					startup.max_msg_size = (uint32_t)parse_byte_count(str, 1);
 				break;
-			case 16:
+			case 17:
 				mail_rate_limit_cfg(&startup);
 				break;
-			case 17:
+			case 18:
 				uifc.input(WIN_MID | WIN_SAV, 0, 0, "Override Recipient of SMTP Posts"
 						   , startup.post_to, sizeof startup.post_to -1, K_EDIT);
 				break;
-			case 18:
+			case 19:
 				uifc.input(WIN_MID | WIN_SAV, 0, 0, "Default Recipient (user alias)"
 				           , startup.default_user, sizeof(startup.default_user) - 1, K_EDIT);
 				break;
-			case 19:
+			case 20:
 				startup.options ^= MAIL_OPT_ALLOW_SYSOP_ALIASES;
 				break;
-			case 20:
+			case 21:
 				startup.options ^= MAIL_OPT_NO_NOTIFY;
 				break;
-			case 21:
+			case 22:
 				startup.notify_offline_users = !startup.notify_offline_users;
 				break;
-			case 22:
+			case 23:
 				startup.options ^= MAIL_OPT_ALLOW_RELAY;
 				break;
-			case 23:
+			case 24:
 				if (startup.options & MAIL_OPT_ALLOW_RELAY)
 					startup.options ^= MAIL_OPT_SMTP_AUTH_VIA_IP;
 				break;
-			case 24:
+			case 25:
 				startup.options ^= BBS_OPT_NO_HOST_LOOKUP;
 				break;
-			case 25:
+			case 26:
 				startup.options ^= MAIL_OPT_DNSBL_CHKRECVHDRS;
 				break;
-			case 26:
+			case 27:
 				i = 0;
 				strcpy(opt[i++], "Refuse Session");
 				strcpy(opt[i++], "Silently Ignore");
@@ -3162,30 +3182,30 @@ static void mailsrvr_cfg(void)
 				else
 					startup.options &= ~MAIL_OPT_DNSBL_THROTTLE;
 				break;
-			case 27:
+			case 28:
 				startup.options ^= MAIL_OPT_DNSBL_SPAMHASH;
 				break;
-			case 28:
+			case 29:
 				startup.options ^= MAIL_OPT_KILL_READ_SPAM;
 				break;
-			case 29:
+			case 30:
 				SAFECOPY(str, duration(startup.spam_block_duration, false, strInfinite));
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Lifetime of ban of SPAM-bait taker IP", str, 8, K_EDIT) > 0)
 					startup.spam_block_duration = (uint)parse_duration(str);
 				break;
-			case 30:
+			case 31:
 				sendmail_cfg(&startup);
 				break;
-			case 31:
+			case 32:
 				getar("Mail Server Login", startup.login_ars, /* helpbuf: */ NULL);
 				break;
-			case 32:
+			case 33:
 				getar("Mail Archive", startup.archive_ars, /* helpbuf: */ NULL);
 				break;
-			case 33:
+			case 34:
 				js_startup_cfg(&startup.js);
 				break;
-			case 34:
+			case 35:
 				login_attempt_cfg(&startup.login_attempt);
 				break;
 			default:

@@ -3291,26 +3291,23 @@ static bool mx_relay_prefix_match(const uint8_t* a, const uint8_t* b, unsigned b
 	return true;
 }
 
-static bool mx_relay_host(const char* list, const union xp_sockaddr* client)
+static bool mx_relay_host(str_list_t list, const union xp_sockaddr* client)
 {
-	uint8_t     caddr[16];
-	const char* p = list;
+	uint8_t caddr[16];
+	size_t  n;
 
 	if (list == NULL)
 		return false;
 	mx_relay_bytes(client, caddr);
-	while (*p) {
-		char   spec[128];
-		size_t len;
+	for (n = 0; list[n] != NULL; n++) {
+		char        spec[128];
+		const char* entry = list[n];
 
-		p += strspn(p, ", \t");
-		len = strcspn(p, ", \t");
-		if (len == 0)
-			break;
-		if (len < sizeof spec) {
+		SKIP_WHITESPACE(entry);
+		if (*entry != 0 && strlen(entry) < sizeof spec) {
 			char* slash;
-			memcpy(spec, p, len);
-			spec[len] = 0;
+			SAFECOPY(spec, entry);
+			truncsp(spec);
 			if ((slash = strchr(spec, '/')) != NULL) {  /* CIDR block */
 				union xp_sockaddr net;
 				uint8_t           nbytes[16];
@@ -3359,7 +3356,6 @@ static bool mx_relay_host(const char* list, const union xp_sockaddr* client)
 				}
 			}
 		}
-		p += len;
 	}
 	return false;
 }

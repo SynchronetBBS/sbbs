@@ -705,8 +705,9 @@
   rejected. A rejection names both the offending address and the address
   to use, so a mistyped client setting is self-correcting. The transfer
   port (25) does not verify sender addresses
-- New `MXRelayHosts` setting in the `[Mail]` section of `sbbs.ini`: hosts
-  (IP addresses, CIDR blocks and/or hostnames, comma-separated) that act
+- New **MX Relay Hosts** setting (SCFG->Servers->Mail Server, or
+  `MXRelayHosts` in the `[Mail]` section of `sbbs.ini`): hosts (IP
+  addresses, CIDR blocks and/or hostnames, comma-separated) that act
   as an MX relay for your domain and so cannot authenticate. Their
   unauthenticated sessions on a submission port are handled as port-25
   transfers (local recipients only) instead of getting a `530`, which

@@ -431,6 +431,7 @@ void sbbs_free_ini(
 	if (mail != NULL) {
 		strListFree(&mail->interfaces);
 		strListFree(&mail->pop3_interfaces);
+		strListFree(&mail->mx_relay_hosts);
 	}
 	if (services != NULL) {
 		strListFree(&services->interfaces);
@@ -787,8 +788,10 @@ bool sbbs_read_ini(
 		INI_GET_STR(mail->dkim_domain, list, section, "DKIMDomain", nulstr);
 		INI_GET_STR(mail->dkim_selector, list, section, "DKIMSelector", "mail");
 		/* A key that is present but blank trusts no MX relay host */
-		if (iniGetExistingString(list, section, "MXRelayHosts", nulstr, mail->mx_relay_hosts) == NULL)
-			SAFECOPY(mail->mx_relay_hosts, MAIL_DEFAULT_MX_RELAY_HOSTS);
+		if (iniKeyExists(list, section, "MXRelayHosts"))
+			mail->mx_relay_hosts = iniGetStringList(list, section, "MXRelayHosts", ",", /* deflt: */ NULL);
+		else
+			mail->mx_relay_hosts = strListSplitCopy(NULL, MAIL_DEFAULT_MX_RELAY_HOSTS, ",");
 
 		INI_GET_STR(mail->dns_server, list, section, "DNSServer", nulstr);
 
@@ -1405,7 +1408,7 @@ bool sbbs_write_ini(
 				break;
 			if (!iniSetString(lp, section, "DKIMSelector", mail->dkim_selector, &style))
 				break;
-			if (!iniSetString(lp, section, "MXRelayHosts", mail->mx_relay_hosts, &style))
+			if (!iniSetStringList(lp, section, "MXRelayHosts", ",", mail->mx_relay_hosts, &style))
 				break;
 
 			if (!iniSetString(lp, section, "DNSServer", mail->dns_server, &style))
