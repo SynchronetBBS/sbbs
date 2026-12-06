@@ -13,6 +13,8 @@ function get_news_subject(hdr)
 			if(hdr.field_list[i].type == RFC822SUBJECT)
 				return hdr.field_list[i].data;
 		}
+	if(!hdr.subject)	// Some newsreaders (e.g. tin) choke on follow-ups to blank subjects
+		return "(no subject)";
 	return mimehdr.encode(hdr.subject);
 }
 
