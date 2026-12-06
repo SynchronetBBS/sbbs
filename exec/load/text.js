@@ -1020,8 +1020,9 @@ var EditorMenuHint=1010;
 var TextReplaced=1011;
 var EditorCommandPrefix=1012;
 var NoMessageToQuote=1013;
+var FileInfoOpPrompt=1014;
 
-var TOTAL_TEXT=1013;
+var TOTAL_TEXT=1014;
 
 /* Former names of renamed strings */
 var NScanPmQ=406;

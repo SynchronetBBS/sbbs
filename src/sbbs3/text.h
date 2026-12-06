@@ -1030,6 +1030,7 @@ enum text {
 	,TextReplaced
 	,EditorCommandPrefix
 	,NoMessageToQuote
+	,FileInfoOpPrompt
 
 	,TOTAL_TEXT
 };

@@ -25,6 +25,8 @@
 /****************************************************************************/
 /* Views file with:                                                         */
 /* (B)atch download, (V)iew file (E)xtended info, (Q)uit, or [Next]:        */
+/* Directory operators (and those exempt from the remove-files restriction) */
+/* may also (M)ove or (R)emove the file.                                    */
 /* call with ext=1 for default to extended info, or 0 for file view         */
 /* Returns -1 for Batch, 1 for Next, -2 for Previous, or 0 for Quit         */
 /****************************************************************************/
@@ -34,12 +36,16 @@ int sbbs_t::viewfile(file_t* f, bool ext, const char* search)
 
 	curdirnum = f->dir;   /* for ARS */
 	bool can_edit = dir_op(f->dir) || useron.exempt & UEXEMPT_REMOVE_FILES || stricmp(f->from, useron.alias) == 0;
+	bool can_remove = !(useron.rest & UREST_REMOVE_FILES)
+	                  && (dir_op(f->dir) || useron.exempt & UEXEMPT_REMOVE_FILES);
 	while (online) {
 		clearabort();
 		SAFEPRINTF(str, text[FileInfoPrompt], f->name);
 		if (ext) {
 			showfileinfo(f, /* show_extdesc: */ true, search);
-			if (can_edit)
+			if (can_remove)
+				SAFEPRINTF(str, text[FileInfoOpPrompt], f->name);
+			else if (can_edit)
 				SAFEPRINTF(str, text[FileInfoEditPrompt], f->name);
 		} else
 			viewfilecontents(f);
@@ -48,6 +54,8 @@ int sbbs_t::viewfile(file_t* f, bool ext, const char* search)
 		SAFECOPY(str, "BEVQPN\b-\r");
 		if (can_edit)
 			SAFECAT(str, "D");
+		if (can_remove)
+			SAFECAT(str, "MR");
 		ch = (char)getkeys(str, 0);
 		if (ch == 'Q' || sys_status & SS_ABORT)
 			return 0;
@@ -59,6 +67,11 @@ int sbbs_t::viewfile(file_t* f, bool ext, const char* search)
 			case 'D':
 				editfiledesc(f);
 				continue;
+			case 'M':
+			case 'R':
+				if (!removemovefile(f, ch == 'R'))
+					continue;
+				return 1;
 			case 'E':
 				if (ext && can_edit) {
 					if (!editfiledesc(f))
@@ -80,6 +93,70 @@ int sbbs_t::viewfile(file_t* f, bool ext, const char* search)
 		}
 	}
 	return 0;
+}
+
+/****************************************************************************/
+/* Removes (do_remove) or prompts for a destination directory and moves    */
+/* (!do_remove) the file f. The caller has checked the user's access.      */
+/* Returns false if cancelled or failed, true if the file was removed/moved */
+/****************************************************************************/
+bool sbbs_t::removemovefile(file_t* f, bool do_remove)
+{
+	char   path[MAX_PATH + 1];
+	bool   remfile = true;
+	bool   remcdt = true;
+	size_t ml = 0, md = 0;
+
+	if (do_remove) {
+		if (noyes(text[RemoveFileQ]))
+			return false;
+		if (dir_op(f->dir)) {
+			remfile = !noyes(text[DeleteFileQ]);
+			remcdt = !noyes(text[RemoveCreditsQ]);
+		}
+	} else {
+		term->newline();
+		for (int i = 0; i < usrlibs; i++)
+			bprintf(text[MoveToLibLstFmt], i + 1, cfg.lib[usrlib[i]]->lname);
+		sync();
+		bprintf(text[MoveToLibPrompt], cfg.dir[f->dir]->lib + 1);
+		int n = getnum(usrlibs);
+		if (n < 0)
+			return false;
+		ml = n ? n - 1 : cfg.dir[f->dir]->lib;
+		term->newline();
+		for (int i = 0; i < usrdirs[ml]; i++)
+			bprintf(text[MoveToDirLstFmt], i + 1, cfg.dir[usrdir[ml][i]]->lname);
+		sync();
+		bprintf(text[MoveToDirPrompt], usrdirs[ml]);
+		n = getnum(usrdirs[ml]);
+		if (n < 0)
+			return false;
+		md = n ? n - 1 : usrdirs[ml] - 1;
+		term->newline();
+	}
+
+	smb_t smb{};
+	if (!smb_init_dir(&cfg, &smb, f->dir))
+		return false;
+	if (smb_open_dir(&cfg, &smb, f->dir) != SMB_SUCCESS)
+		return false;
+	bool result = false;
+	if (do_remove) {
+		if (removefile(&smb, f)) {
+			if (remfile) {
+				getfilepath(&cfg, f, path);
+				if (remove(path) != 0 && fexist(path))
+					errormsg(WHERE, ERR_REMOVE, path);
+			}
+			if (f->cost > 0 && remcdt)
+				removefcdt(f);
+			result = true;
+		}
+	} else
+		result = movefile(&smb, f, usrdir[ml][md]);
+	smb_close(&smb);
+	return result;
 }
 
 /****************************************************************************/

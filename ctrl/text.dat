@@ -1235,3 +1235,6 @@
 "\1n%u replaced\r\n"                                                       1011 TextReplaced
 "/"                                                                        1012 EditorCommandPrefix
 "No message to quote\r\n"                                                  1013 NoMessageToQuote
+"\1n\1?\1U%s\1y: \1w~B\1yatch DL, "\                                       1014 FileInfoOpPrompt
+    "\1w~E\1ydit/\1w~D\1yesc, \1w~M\1yove, \1w~R\1yemove, "\
+    "\1w~V\1yiew, \1w~Q\1yuit, \1w~P\1yrev or [~Next]: \1w"

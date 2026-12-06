@@ -263,6 +263,9 @@
 - File listings: new operator command `F` (Fix description) at the
   batch flagging prompt edits the one-line description of the chosen
   file(s) in place
+- File listings: operators can now Move or Remove a file from the extended
+  file information prompt (e.g. after a search with extended info), not
+  just from the batch flagging prompt (issue #164)
 - Fix: editing a file's description from the file information prompts
   wrote back the file's whole record as it was when listed, undoing
   changes another node made in the meantime (e.g. a download count) and

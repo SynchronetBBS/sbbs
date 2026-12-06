@@ -1014,4 +1014,5 @@ const char* const text_id[]={
 	,"TextReplaced"
 	,"EditorCommandPrefix"
 	,"NoMessageToQuote"
+	,"FileInfoOpPrompt"
 };

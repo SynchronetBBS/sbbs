@@ -1316,6 +1316,7 @@ public:
 	int		viewfile(file_t* f, bool extdesc, const char* search = nullptr);
 	bool	viewfile(const char* path);
 	bool	viewfilecontents(file_t* f);
+	bool	removemovefile(file_t* f, bool remove);
 	bool	can_view_file(file_t* f);
 	int		find_fview(const char* path);
 
