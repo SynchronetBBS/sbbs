@@ -211,8 +211,10 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 			term_out(' ');
 		term->cursor_left(x);
 	}
+	size_t carried = 0;
 	if (wordwrap[0]) {
 		SAFECOPY(str1, wordwrap);
+		carried = strlen(str1);
 		wordwrap[0] = 0;
 	}
 	else
@@ -263,7 +265,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 	}
 
 	if (mode & K_USEOFFSET) {
-		i = getstr_offset;
+		i = carried + getstr_offset; // the offset is into strout, which follows the word-wrapped text
 		if (i > l)
 			i = l;
 		while (i > 0 && utf8 && (str1[i] & 0xC0) == 0x80) /* don't land in the middle of a UTF-8 sequence */
