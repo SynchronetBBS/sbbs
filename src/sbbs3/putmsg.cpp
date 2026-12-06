@@ -517,10 +517,11 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 					l += 5;
 					continue;
 				}
-				if (memcmp(str + l, "@CLEAR@", 7) == 0) {
-					cls();
+				if (strncmp(str + l, "@CLEAR@", 7) == 0 || strncmp(str + l, "@CLEAR_NOPAUSE@", 15) == 0) {
+					bool autopause = str[l + 6] == '@';
+					cls(autopause);
 					clearabort();
-					l += 7;
+					l += autopause ? 7 : 15;
 					while (str[l] != 0 && (str[l] == '\r' || str[l] == '\n'))
 						l++;
 					continue;
