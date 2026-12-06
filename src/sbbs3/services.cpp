@@ -2053,10 +2053,21 @@ void services_thread(void* arg)
 	}
 
 	if (startup->size != sizeof(services_startup_t)) { /* verify size */
+		char err[128];
+		snprintf(err, sizeof err, "Invalid startup structure size: %d (expected %u), front-end/server build mismatch"
+		         , startup->size, (unsigned)sizeof(services_startup_t));
 		sbbs_beep(100, 500);
 		sbbs_beep(300, 500);
 		sbbs_beep(100, 500);
-		fprintf(stderr, "Invalid startup structure!\n");
+		fprintf(stderr, "%s\n", err);
+		// The common elements, including these callbacks, are at the same offsets
+		// in every *_startup_t, so are usable if the caller passed at least those
+		if (startup->size >= (int)sizeof(struct startup)) {
+			if (startup->lputs != NULL)
+				startup->lputs(startup->cbdata, LOG_CRIT, err);
+			if (startup->errormsg != NULL)
+				startup->errormsg(startup->cbdata, LOG_CRIT, err);
+		}
 		return;
 	}
 	set_state(SERVER_INIT);
