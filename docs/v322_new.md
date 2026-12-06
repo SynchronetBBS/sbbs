@@ -1728,6 +1728,12 @@
   request for G, as DSZ does, instead of failing the upload. An
   XMODEM-G receive also no longer gives up after 3 seconds when
   the sender is slow to start (issue #1232)
+- Fixed: a ZMODEM receive treated the sender's optional ZSINIT
+  frame (sent by `lsz -e` and DSZ `sz -e`) as an error, logging a
+  warning and repeating its ZRINIT. It is now accepted as Forsberg's
+  `rz` and lrzsz's `lrz` accept it, including the sender's request
+  for control-character escaping. Shared with SyncTERM's built-in
+  transfers (issue #1230)
 
 ## SFTP Server
 
