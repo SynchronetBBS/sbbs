@@ -69,6 +69,14 @@ if(this.argc) {
 
 function print_header(sys)
 {
+	if(console.screen_columns < 80) {
+		var width = console.screen_columns - 1;
+		var str = sys.name.substr(0, width);
+		if(str.length + 1 < width)
+			str = "\x01c" + str + " \x01h" + sys.host.substr(0, width - (str.length + 1));
+		print("\x01n\x01c" + str);
+		return;
+	}
 	printf("\x01n\x01c%-28.28s\x01h%-37.37s\x01UTime   Age Sex\r\n", sys.name, sys.host);
 }
 
@@ -81,6 +89,14 @@ function list_user(user, sys)
 		action += " (P)";
 	else if(user.msg_waiting)
 		action += " (M)";
+	if(console.screen_columns < 80) {
+		var name_width = Math.min(user.name.length, Math.floor(console.screen_columns / 2) - 2);
+		var action_width = console.screen_columns - (name_width + 3);
+		print(format("\x01h\x01y %-*.*s \x01u%.*s"
+			,name_width, name_width, user.name
+			,action_width, action));
+		return;
+	}
 	print(format("\x01h\x01y %-28.28s\x01u%-33.33s%9s %3s %3s"
 		,user.name
 		,action
@@ -124,7 +140,7 @@ function getmsg()
 		mode=0;
 		if(lines+1<max_lines)
 			mode|=K_WRAP;
-		str=console.getstr(76, mode);
+		str=console.getstr(Math.min(76, console.screen_columns - 3), mode);
 		if(str=="")
 			break;
 		msg+=str;
@@ -171,8 +187,19 @@ function get_default_dest(addr_list, last_send)
 	return "";
 }
 
+var redisplay_prompt = false;
+
+// Echo the chosen command after the prompt, on a new line if it won't fit
+function echo_choice(str)
+{
+	if(console.current_column + str.length >= console.screen_columns)
+		console.crlf();
+	console.print("\x01h\x01c" + str);
+}
+
 function logon_callback(user, sys)
 {
+	redisplay_prompt = true;
 	console.clearline();
 	list_user(user, sys);
 	console.line_counter=0;	// defeat pause
@@ -180,6 +207,7 @@ function logon_callback(user, sys)
 
 function logoff_callback(user, sys)
 {
+	redisplay_prompt = true;
 	console.clearline();
 	print(format("\x01n\x01h\x01y%s \x01ulogged-off \x01h\x01w%s\x01n", user.name, sys.name));
 	console.line_counter=0;	// defeat pause
@@ -191,7 +219,12 @@ while(bbs.online) {
 	console.clearline();
 	console.print("\x01n\xfe \x01h\x01bInterBBS \x01n\xfe ");
 	console.cmd_keys = "LTM";
-	console.mnemonics("Anyone: ~Telegram,\x01\\ Active-Users: ~Message/~List, or [~@Quit@]: ");
+	// Below 80 columns, the second line must not fill a 40-column screen
+	console.mnemonics("Anyone: ~Telegram,\x01\\ "
+		+ (console.screen_columns < 80 ? "Online" : "Active-Users")
+		+ ": ~Message/~List, or [~@Quit@]: ");
+	var prompt_column = console.current_column;
+	redisplay_prompt = false;
 	console.aborted = false;
 	var key;
 	var last_request = 0;
@@ -212,7 +245,7 @@ while(bbs.online) {
 			}
 		}
 		bbs.nodesync(true);
-		if(console.current_column == 0 || console.line_counter != 0) {
+		if(redisplay_prompt || console.current_column != prompt_column || console.line_counter != 0) {
 			continue prompt;
 		}
 		key=console.inkey(K_UPPER | K_LIGHTBAR, 500);
@@ -221,11 +254,15 @@ while(bbs.online) {
 	}
 	switch(key) {
 		case 'L':
-			print("\x01h\x01cList\r\n");
+			echo_choice("List");
+			console.crlf();
+			console.crlf();
 			list_users();
 			break;
 		case 'T':
-			printf("\x01h\x01cTelegram\r\n\r\n");
+			echo_choice("Telegram");
+			console.crlf();
+			console.crlf();
 			var addr_list = userprops.get(lib.props_sent, "address", []);
 			var last_send = userprops.get(lib.props_sent, "localtime");
 			printf("\x01n\x01h\x01yDestination (user@hostname): \x01w");
@@ -244,7 +281,9 @@ while(bbs.online) {
 			console.crlf();
 			break;
 		case 'M':
-			print("\x01h\x01cMessage\r\n");
+			echo_choice("Message");
+			console.crlf();
+			console.crlf();
 			var imsg_user = imsg_user_list();
 			if(!imsg_user.length) {
 				alert("No active users!\r\n");
@@ -252,8 +291,12 @@ while(bbs.online) {
 			}
 			done=false;
 			while(bbs.online && !done && !console.aborted && imsg_user[last_user]) {
-				printf("\x01[\x01n\x01h\x11\x01n-[\x01hQ\x01nuit/\x01hA\x01nll]-\x01h\x10 \x01y%-25s \x01c%s\x01>"
-					,imsg_user[last_user].name,imsg_user[last_user].bbs);
+				// The selector is 15 columns wide
+				var avail = console.screen_columns - 1 - 15;
+				var name_width = Math.min(25, Math.max(avail - 12, Math.floor(avail / 2)));
+				printf("\x01[\x01n\x01h\x11\x01n-[\x01hQ\x01nuit/\x01hA\x01nll]-\x01h\x10 \x01y%-*.*s \x01c%.*s\x01>"
+					,name_width, name_width, imsg_user[last_user].name
+					,Math.max(0, avail - (name_width + 1)), imsg_user[last_user].bbs);
 				switch(console.getkey(K_UPPER|K_NOECHO)) {
 					case '+':
 					case '>':

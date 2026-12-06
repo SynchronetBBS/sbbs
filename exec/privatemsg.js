@@ -127,7 +127,7 @@ while(bbs.online && !(console.aborted)) {
 			var msg = [];
 			while(msg.length < 5) {
 				write("\x01n: \x01h");
-				var line = console.getstr(70, msg.length < 4 ? (K_WRAP|K_MSG) : K_MSG);
+				var line = console.getstr(Math.min(70, console.screen_columns - 3), msg.length < 4 ? (K_WRAP|K_MSG) : K_MSG);
 				if(!line)
 					break;
 				msg.push(line);

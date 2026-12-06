@@ -71,9 +71,16 @@ function print(hdr, num, days_ago)
 	console.putmsg(hdr);
 	for(var i in list) {
 		var record = list[i];
-		console.print(format(options.last_few_callers_fmt || 
-			"\r\n\x01n\x01h\x01m%-3s\x01n\x01m%-6s \x01w\x01h%-25.25s \x01m%-25.25s" +
-			"\x01n\x01m%s \x01h%-8.8s\x01n\x01m%4u"
+		var fmt = options.last_few_callers_fmt;
+		if(!fmt) {
+			if(console.screen_columns < 80) // Node, alias, time and protocol only
+				fmt = "\r\n\x01n\x01h\x01m%-3s%.0s\x01w%-20.20s %.0s" +
+					"\x01n\x01m%s \x01h%-8.8s";
+			else
+				fmt = "\r\n\x01n\x01h\x01m%-3s\x01n\x01m%-6s \x01w\x01h%-25.25s \x01m%-25.25s" +
+					"\x01n\x01m%s \x01h%-8.8s\x01n\x01m%4u";
+		}
+		console.print(format(fmt
 			,record.total ? record.node : ""
 			,record.total ? record.total : ""
 			,record.user.alias

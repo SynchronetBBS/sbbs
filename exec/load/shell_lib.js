@@ -118,13 +118,16 @@ function area_more_indent()
 }
 
 // The width of the text.dat area list formats' description field (60),
-// less any columns taken by a prefix wider than the stock 1-column '*', so
-// that a line of an area list doesn't reach the last column and wrap
+// less any columns taken by a prefix wider than the stock 1-column '*', or
+// by a terminal narrower than 80 columns, so that a line of an area list
+// doesn't reach the last column and wrap. The stock formats' other fields
+// ("[nnn] " and " %11u") take up to 18 columns.
 function area_desc_field_width()
 {
 	var prefix_width = Math.max(strip_ctrl(area_item_prefix(true)).length
 		, strip_ctrl(area_item_prefix(false)).length);
-	return Math.max(60 - Math.max(prefix_width - 1, 0), 1);
+	return Math.max(Math.min(60 - Math.max(prefix_width - 1, 0)
+		, console.screen_columns - (prefix_width + 18) - 1), 1);
 }
 
 // The widest description in a list of areas (as displayed in the description field)
@@ -482,7 +485,7 @@ function file_info()
 function list_users()
 {
 	console.print("\r\n\x01c\x01h" + "List Users" + "\r\n");
-	console.mnemonics("\r\n~" + gettext("Logons Today") + ", ~" + gettext("Yesterday") + ", ~" + gettext("Sub-board") + ", " + gettext("or") + " ~@All@: ");
+	console.mnemonics("\r\n~" + gettext("Logons Today") + ", ~" + gettext("Yesterday") + ", ~" + gettext("Sub-board") + ",\x01\\ " + gettext("or") + " ~@All@: ");
 	switch(console.getkeys("LSY\r" + console.all_key, 0)) {
 	case 'L':
 		bbs.list_logons();
