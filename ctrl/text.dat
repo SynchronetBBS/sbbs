@@ -30,8 +30,7 @@
 "\1n\1?\1mPosting on \1h%s\1n\1m\1\\ %s\r\n"                                019 Posting
 "\r\nNew file.\r\n"                                                         020 NewFile
 "\1_\r\n\1y\1hSubject\1\\: "                                                021 SubjectPrompt
-"\1u\r\nEnter message now (\1U%d\1u lines max). "\                          022 EnterMsgNow
-    "\1\\Type \1U/?\1u on a new line for menu.\r\n\1n"
+"\1u\r\nEnter message now (\1U%d\1u lines max). "                           022 EnterMsgNow
 "\1u\r\nRaw message input (\1U%u\1u bytes max). "\                          023 EnterMsgNowRaw
     "\1UCtrl-Z\1u to save, \1UCtrl-C\1u to abort.\1n\r\n\r\n"
 "\1n\1h\1rLine limit (\1w%u\1r) reached.\1n\r\n"                            024 NoMoreLines
@@ -1232,3 +1231,6 @@
 "[]"                                                                       1007 MnemonicDefaultDelimiters
 "()"                                                                       1008 MnemonicKeyDelimiters
 "[]"                                                                       1009 MnemonicStrictKeyDelimiters
+"\1u\1\\Type \1U@TEXT:EditorCommandPrefix@?\1u on a new line for menu.\r\n\1n" 1010 EditorMenuHint
+"\1n%u replaced\r\n"                                                       1011 TextReplaced
+"/"                                                                        1012 EditorCommandPrefix

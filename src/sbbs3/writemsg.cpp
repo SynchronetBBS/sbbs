@@ -21,6 +21,8 @@
 
 #include "sbbs.h"
 #include "wordwrap.h"
+#include <string>
+#include <vector>
 #include "utf8.h"
 #include "git_branch.h"
 #include "git_hash.h"
@@ -1048,16 +1050,20 @@ uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, u
 	if (lines)
 		bprintf("\r\nMessage editor: Read in %d lines\r\n", lines);
 	bprintf(text[EnterMsgNow], maxlines);
+	bputs(text[EditorMenuHint]);
 
-	if (!menu("msgtabs", P_NOERROR)) {
-		for (unsigned u = 0; u < (term->cols - 1); u++) {
-			if (u % EDIT_TABSIZE || !u)
-				outchar('-');
-			else
-				outchar('+');
+	auto draw_tabs = [&]() {
+		if (!menu("msgtabs", P_NOERROR)) {
+			for (unsigned u = 0; u < (term->cols - 1); u++) {
+				if (u % EDIT_TABSIZE || !u)
+					outchar('-');
+				else
+					outchar('+');
+			}
+			term->newline();
 		}
-		term->newline();
-	}
+	};
+	draw_tabs();
 	putmsg(top, pmode);
 	for (line = 0; line < lines && !msgabort(); line++) { /* display lines in buf */
 		putmsg(str[line], pmode);
@@ -1069,20 +1075,162 @@ uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, u
 
 	// Moving between lines needs a terminal that can move the cursor up and redraw:
 	// otherwise the editor only appends lines and the slash commands edit them
-	const bool can_move = term->can_move();
-	const int  col_mode = term->charset() == CHARSET_UTF8 ? P_UTF8 : 0;
+	const bool   can_move = term->can_move();
+	const bool   utf8 = term->charset() == CHARSET_UTF8;
+	const int    col_mode = utf8 ? P_UTF8 : 0;
+	// The longest line getstr() accepts here (its input buffer holds 255 bytes)
+	const size_t max_bytes = max_line_len - 3 < 255 ? max_line_len - 3 : 255;
+	const size_t max_cols = term->cols - 1;
 	// Number of buffer lines, one per row, displayed correctly directly above the cursor's row
-	uint       synced_above = line;
-	uint       synced_line = 0;
+	uint         synced_above = line;
+	uint         synced_line = 0;
 	// Display column for the cursor when editing the next line (SIZE_MAX = end of line)
-	size_t     goal_col = 0;
+	size_t       goal_col = 0;
+	bool         inserting = false; // /I: Enter inserts lines until a "." line
+	uint         blank_lines = 0;   // consecutive blank lines entered
+	int          first, last;
+	size_t       split_at;
+	bool         replace_cmd;
+	// A command begins with '/' or the (e.g. localized) command prefix
+	const char   cmd_prefix = *text[EditorCommandPrefix] != '\0' ? *text[EditorCommandPrefix] : '/';
+	char         typed_prefix;
+	const int    moved = CON_UPARROW | CON_DOWNARROW | CON_LEFTARROW | CON_RIGHTARROW | CON_BACKSPACE | CON_DELETELINE;
 
-	auto       fits_row = [&](uint n) {
+	auto         room = [&]() {
+		return strListCount(str) < maxlines;
+	};
+	auto         fits = [&](const char* s) {
+		size_t len = strlen(s);
+		return len <= max_bytes && getstr_width(s, len) <= max_cols;
+	};
+	auto         is_blank = [](const char* s) {
+		SKIP_WHITESPACE(s);
+		return *s == '\0';
+	};
+	// A line that begins with white-space (e.g. a quote) begins a paragraph
+	auto         continues_para = [&](uint n) {
+		return n > 0 && str[n] != NULL && !is_blank(str[n]) && !IS_WHITESPACE(str[n][0]) && !is_blank(str[n - 1]);
+	};
+	auto         para_start = [&](uint n) {
+		while (continues_para(n))
+			n--;
+		return n;
+	};
+	auto         para_end = [&](uint n) {
+		while (continues_para(n + 1))
+			n++;
+		return n;
+	};
+	// Parses an optional line number or range ("", "x", "x-y"): 1-based, -1 when absent
+	auto         parse_range = [](const char* p, int& from, int& to) {
+		from = to = -1;
+		SKIP_WHITESPACE(p);
+		if (IS_DIGIT(*p)) {
+			from = atoi(p);
+			SKIP_DIGIT(p);
+			SKIP_WHITESPACE(p);
+			if (*p == '-') {
+				++p;
+				SKIP_WHITESPACE(p);
+				if (!IS_DIGIT(*p))
+					return false;
+				to = atoi(p);
+				SKIP_DIGIT(p);
+				SKIP_WHITESPACE(p);
+			}
+		}
+		return *p == '\0';
+	};
+	// Breaks 'text' into lines that fit, after a space where there is one
+	auto         wrap_text = [&](std::string text) {
+		std::vector<std::string> out;
+		while (!text.empty()) {
+			size_t n = 0;
+			while (n < text.size()) {
+				size_t next = n + 1;
+				while (utf8 && next < text.size() && (text[next] & 0xC0) == 0x80)
+					next++;
+				if (next > max_bytes || getstr_width(text.c_str(), next) > max_cols)
+					break;
+				n = next;
+			}
+			if (n == text.size()) {
+				out.push_back(text);
+				break;
+			}
+			size_t brk = n;
+			while (brk > 0 && text[brk] != ' ')
+				brk--;
+			size_t end = brk;
+			while (end > 0 && text[end - 1] == ' ')
+				end--;
+			if (end == 0) { // no space to break at: split the word
+				if (n == 0) {
+					n = 1;
+					while (utf8 && n < text.size() && (text[n] & 0xC0) == 0x80)
+						n++;
+				}
+				else if (n > 1 && text[n - 1] == CTRL_A)
+					n--;
+				end = brk = n;
+			}
+			out.push_back(text.substr(0, end));
+			while (brk < text.size() && text[brk] == ' ')
+				brk++;
+			text.erase(0, brk);
+		}
+		return out;
+	};
+	// Re-wraps the paragraphs within lines from..to, returning the new index of the last line
+	auto         rewrap = [&](uint from, uint to) {
+		uint n = from;
+		while (n <= to && str[n] != NULL) {
+			if (is_blank(str[n])) {
+				n++;
+				continue;
+			}
+			uint end = n;
+			while (end < to && continues_para(end + 1))
+				end++;
+			std::string text;
+			for (uint k = n; k <= end; k++) {
+				std::string s = str[k];
+				while (!s.empty() && IS_WHITESPACE(s.back()))
+					s.pop_back();
+				if (k > n)
+					text += ' ';
+				text += s;
+			}
+			std::vector<std::string> wrapped = wrap_text(text);
+			uint old_count = end - n + 1;
+			if (strListCount(str) - old_count + wrapped.size() > maxlines) {
+				n = end + 1; // no room: leave this paragraph as it is
+				continue;
+			}
+			strListFastDelete(str, n, old_count);
+			for (size_t k = 0; k < wrapped.size(); k++)
+				strListInsert(&str, wrapped[k].c_str(), n + k);
+			to = to + wrapped.size() - old_count;
+			n += wrapped.size();
+		}
+		return to;
+	};
+	auto         list_lines = [&](uint from, uint to) {
+		int digits = DEC_DIGITS(strListCount(str));
+		for (uint n = from; n <= to && str[n] != NULL && !msgabort(); n++) {
+			bprintf("%*u: ", digits, n + 1);
+			putmsg(str[n], pmode);
+			term->cleartoeol();
+			term->newline();
+		}
+	};
+
+	auto         fits_row = [&](uint n) {
 		return str[n] != NULL && term->bstrlen(str[n], pmode) < term->cols;
 	};
 	// Draws buffer lines from 'from' to the bottom of the screen without scrolling,
 	// then returns the cursor to its row
-	auto       draw_below = [&](uint from) {
+	auto         draw_below = [&](uint from) {
 		unsigned start_row = term->row;
 		int      pauseoff = sys_status & SS_PAUSEOFF;
 		sys_status |= SS_PAUSEOFF;
@@ -1098,14 +1246,18 @@ uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, u
 		reset_pause();
 	};
 	// Clears the screen and draws the lines around 'target', leaving the cursor on its row
-	auto       redraw = [&](uint target) {
-		uint first = target;
-		while (first > 0 && target - first < (term->rows - 1) / 2 && fits_row(first - 1))
-			first--;
+	auto         redraw = [&](uint target) {
 		int  pauseoff = sys_status & SS_PAUSEOFF;
 		sys_status |= SS_PAUSEOFF;
 		term->clearscreen();
-		for (uint n = first; n < target; n++) {
+		draw_tabs();
+		uint first_line = target;
+		uint text_rows = term->rows - 1 > term->row ? term->rows - 1 - term->row : 1;
+		while (first_line > 0 && target - first_line < text_rows / 2 && fits_row(first_line - 1))
+			first_line--;
+		if (first_line == 0)
+			putmsg(top, pmode);
+		for (uint n = first_line; n < target; n++) {
 			putmsg(str[n], pmode);
 			term->cleartoeol();
 			term->newline();
@@ -1113,10 +1265,10 @@ uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, u
 		if (!pauseoff)
 			sys_status &= ~SS_PAUSEOFF;
 		draw_below(target);
-		synced_above = target - first;
+		synced_above = target - first_line;
 	};
 	// Puts the cursor on the row of 'line', which is one above the cursor's row
-	auto       move_up = [&]() {
+	auto         move_up = [&]() {
 		if (synced_above > 0 && term->row > 0 && fits_row(line)) {
 			term->cursor_up();
 			synced_above--;
@@ -1148,9 +1300,7 @@ uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, u
 			if (line < 1 || again)
 				term->carriage_return();
 			ulong prev_con = console;
-			int   kmode = K_UTF8 | K_WORDWRAP | K_MSG | K_EDIT | K_NOCRLF | K_USEOFFSET;
-			if (line)
-				kmode |= K_LEFTEXIT;
+			int   kmode = K_UTF8 | K_WORDWRAP | K_MSG | K_EDIT | K_NOCRLF | K_USEOFFSET | K_LEFTEXIT;
 			if (str[line] != NULL)
 				kmode |= K_RIGHTEXIT;
 			getstr(strin, max_line_len - 3, kmode);
@@ -1161,31 +1311,50 @@ uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, u
 			}
 			again = true;
 		} while (online
-		         && (((console & CON_UPARROW) && !line)
-		             || (!can_move && (console & (CON_UPARROW | CON_LEFTARROW | CON_BACKSPACE)))));
+		         && (((console & (CON_UPARROW | CON_LEFTARROW | CON_BACKSPACE)) && !line)
+		             || (!can_move && (console & (CON_UPARROW | CON_LEFTARROW | CON_BACKSPACE | CON_REDRAW)))));
 
-		if (console & (CON_UPARROW | CON_DOWNARROW))
+		// Enter splits the line at the cursor
+		split_at = (!can_move || (console & (moved | CON_REDRAW))) ? SIZE_MAX : getstr_offset;
+		if (console & (CON_UPARROW | CON_DOWNARROW | CON_REDRAW))
 			goal_col = term->column;
 		else if (console & (CON_LEFTARROW | CON_BACKSPACE))
 			goal_col = SIZE_MAX;
 		else
 			goal_col = 0;
+		if (console & moved)
+			inserting = false;
 
 		if (sys_status & SS_ABORT)
 			continue;
 
-		if (console & (CON_UPARROW | CON_LEFTARROW | CON_BACKSPACE)) {
-			if (console & CON_BACKSPACE && strin[0] == 0) {
-				strListRemove(&str, line);
+		if (console & CON_REDRAW) {
+			if (str[line] != NULL)
+				strListReplace(str, line, strin);
+			else if (strin[0] != 0 && room())
+				strListAppend(&str, strin, line);
+			redraw(line);
+			continue;
+		}
+		if ((console & CON_BACKSPACE) && line > 0) { // join with the previous line
+			std::string joined = std::string(str[line - 1]) + strin;
+			if (fits(joined.c_str()) || room()) {
+				goal_col = term->bstrlen(str[line - 1], col_mode);
+				if (str[line] != NULL)
+					strListDelete(&str, line);
+				strListReplace(str, line - 1, joined.c_str());
+				if (!fits(str[line - 1]))
+					rewrap(line - 1, line - 1);
 				term->carriage_return();
 				draw_below(line);
-				if (line < 1)
-					continue;
 				line--;
 				move_up();
 				continue;
-			} else if (str[line] == NULL) {
-				if (strin[0] != 0)
+			}
+		}
+		if (console & (CON_UPARROW | CON_LEFTARROW | CON_BACKSPACE)) {
+			if (str[line] == NULL) {
+				if (strin[0] != 0 && room())
 					strListAppend(&str, strin, line);
 			} else
 				strListReplace(str, line, strin);
@@ -1204,7 +1373,10 @@ uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, u
 			}
 			continue;
 		}
+		if (split_at < strlen(strin))
+			term->cleartoeol(); // the text after the cursor moves to the next line
 		term->newline();
+		term->lncntr = 0; // as getstr() does without K_NOCRLF
 		synced_above = synced_above + 1 < term->row ? synced_above + 1 : term->row;
 		if (console & (CON_DOWNARROW | CON_RIGHTARROW)) {
 			if (str[line] != NULL) {
@@ -1213,9 +1385,16 @@ uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, u
 				continue;
 			}
 		}
-		if (strin[0] == '/' && strlen(strin) < 16) {
+		typed_prefix = strin[0];
+		if (typed_prefix == cmd_prefix && !(inserting && strcmp(strin, ".") == 0))
+			strin[0] = '/';
+		replace_cmd = strin[0] == '/' && TO_UPPERCASE(strin[1]) == 'R'
+		              && strin[2] != '\0' && !IS_ALPHANUMERIC(strin[2]) && !IS_WHITESPACE(strin[2])
+		              && strchr(strin + 3, strin[2]) != NULL;
+		if (strin[0] == '/' && (strlen(strin) < 16 || replace_cmd)) {
 			synced_line = synced_above;
 			synced_above = 0; // a command and its output aren't buffer lines
+			blank_lines = 0;
 			if (!stricmp(strin, "/DEBUG") && useron_is_sysop()) {
 				bprintf("\r\nline=%d lines=%d (%d), rows=%d\r\n", line, lines, (int)strListCount(str), term->rows);
 				continue;
@@ -1224,57 +1403,55 @@ uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, u
 				strListFree(&str);
 				return 0;
 			}
-			else if (TO_UPPERCASE(strin[1]) == 'D') {   // delete line(s)
+			else if (TO_UPPERCASE(strin[1]) == 'D' && parse_range(strin + 2, first, last)) {   // delete line(s)
 				lines = strListCount(str);
-				char* p = strin + 2;
-				int   first = atoi(p) - 1;
-				if (first < 0 || (uint)first >= lines) {
-					if (*p) {
-						bputs(text[InvalidLineNumber]);
+				if (first < 0) { // /D means delete last line
+					if (lines == 0)
 						continue;
-					}
-					first = lines - 1; // /D means delete last line
-					if (first < 0)
-						continue;
+					first = lines;
 				}
-				int last = first;
-				SKIP_DIGIT(p);
-				FIND_CHAR(p, '-');
-				if (*p == '-') {
-					++p;
-					last = atoi(p) - 1;
-					if (last < first || (uint)last >= lines) {
-						bputs(text[InvalidLineNumber]);
-						continue;
-					}
+				if (last < 0)
+					last = first;
+				if (first < 1 || (uint)first > lines || last < first || (uint)last > lines) {
+					bputs(text[InvalidLineNumber]);
+					continue;
 				}
 				int count = (last - first) + 1;
-				strListFastDelete(str, first, count);
+				strListFastDelete(str, first - 1, count);
 				lines -= count;
 				if (line > lines)
 					line = lines;
 				continue;
 			}
-			else if (TO_UPPERCASE(strin[1]) == 'I') {   /* insert a line before number x */
+			else if (TO_UPPERCASE(strin[1]) == 'I' && parse_range(strin + 2, first, last) && last < 0) {   /* insert lines before line x */
 				lines = strListCount(str);
-				if (line >= maxlines || !lines)
+				if (!lines)
 					continue;
-				i = atoi(strin + 2) - 1;
+				if (!room()) {
+					bprintf(text[NoMoreLines], maxlines);
+					continue;
+				}
+				i = first - 1;
 				if (i < 0)
 					i = lines - 1;
-				if (i >= (int)lines || i < 0)
+				if (i >= (int)lines) {
 					bputs(text[InvalidLineNumber]);
-				else {
-					strListInsert(&str, "", i);
-					line = ++lines;
+					continue;
 				}
+				strListInsert(&str, "", i);
+				line = i;
+				inserting = true;
+				if (can_move)
+					redraw(line);
+				else if (line > 0)
+					list_lines(line - 1, line - 1);
 				continue;
 			}
-			else if (TO_UPPERCASE(strin[1]) == 'E') {   /* edit a line */
+			else if (TO_UPPERCASE(strin[1]) == 'E' && parse_range(strin + 2, first, last) && last < 0) {   /* edit a line */
 				if (str[0] == NULL)
 					continue;
 				lines = strListCount(str);
-				i = atoi(strin + 2) - 1;
+				i = first < 0 ? -1 : first - 1;
 				j = K_UTF8 | K_MSG | K_EDIT; /* use j for the getstr mode */
 				if (i == -1) { /* /E means edit last line */
 					i = lines - 1;
@@ -1294,39 +1471,100 @@ uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, u
 				strListFreeStrings(str);
 				line = 0;
 				lines = 0;
+				inserting = false;
 				putmsg(top, pmode);
 				continue;
 			}
-			else if (TO_UPPERCASE(strin[1]) == 'L') {   /* list message */
-				if (str[0] == NULL) {
-					continue;
-				}
+			else if (TO_UPPERCASE(strin[1]) == 'L' && parse_range(strin + 2, first, last)) {   /* list message */
 				lines = strListCount(str);
-				j = atoi(strin + 2) - 1;
-				if (j < 0)
-					j = 0;
-				if (j >= (int)lines) {
+				if (!lines)
+					continue;
+				if (first < 0)
+					first = 1;
+				if (last < 0)
+					last = lines;
+				if (first < 1 || (uint)first > lines || last < first || (uint)last > lines) {
 					bputs(text[InvalidLineNumber]);
 					continue;
 				}
-				bool linenums = !noyes(text[WithLineNumbersQ]);
 				term->newline();
 				attr(LIGHTGRAY);
-				putmsg(top, pmode);
-				int  digits = DEC_DIGITS(lines);
-				while (str[j] != NULL && !msgabort()) {
-					if (linenums) { /* line numbers */
-						snprintf(tmp, sizeof tmp, "%*d: %-.*s", digits, j + 1, (int)(term->cols - (digits + 3)), str[j]);
-						putmsg(tmp, pmode);
-					}
-					else
-						putmsg(str[j], pmode);
-					term->cleartoeol();  /* delete to end of line */
-					term->newline();
-					j++;
-				}
-				line = j;
+				if (first == 1)
+					putmsg(top, pmode);
+				list_lines(first - 1, last - 1);
+				line = lines;
 				sync();
+				continue;
+			}
+			else if (TO_UPPERCASE(strin[1]) == 'J' && parse_range(strin + 2, first, last) && last < 0) { /* join lines */
+				lines = strListCount(str);
+				int n = first < 0 ? (int)lines - 2 : first - 1;
+				if (n < 0 || n + 1 >= (int)lines) {
+					bputs(text[InvalidLineNumber]);
+					continue;
+				}
+				std::string joined = str[n];
+				while (!joined.empty() && IS_WHITESPACE(joined.back()))
+					joined.pop_back();
+				const char* next = str[n + 1];
+				SKIP_WHITESPACE(next);
+				if (!joined.empty() && *next != '\0')
+					joined += ' ';
+				joined += next;
+				strListReplace(str, n, joined.c_str());
+				strListDelete(&str, n + 1);
+				list_lines(n, fits(str[n]) ? n : rewrap(n, n));
+				line = strListCount(str);
+				continue;
+			}
+			else if (TO_UPPERCASE(strin[1]) == 'W' && parse_range(strin + 2, first, last)) { /* re-wrap */
+				lines = strListCount(str);
+				if (!lines)
+					continue;
+				uint from = 0, to = lines - 1;
+				if (first >= 0) {
+					if (first < 1 || (uint)first > lines || (last >= 0 && (last < first || (uint)last > lines))) {
+						bputs(text[InvalidLineNumber]);
+						continue;
+					}
+					if (last < 0) { // the paragraph containing line x
+						from = para_start(first - 1);
+						to = para_end(first - 1);
+					} else {
+						from = first - 1;
+						to = last - 1;
+					}
+				}
+				list_lines(from, rewrap(from, to));
+				line = strListCount(str);
+				continue;
+			}
+			else if (replace_cmd) { /* /R/old/new/ */
+				std::string find = strin + 3;
+				std::string repl = find.substr(find.find(strin[2]) + 1);
+				find.erase(find.find(strin[2]));
+				size_t      end = repl.find(strin[2]);
+				if (end != std::string::npos)
+					repl.erase(end);
+				uint        count = 0;
+				for (uint n = 0; !find.empty() && str[n] != NULL; n++) {
+					std::string s = str[n];
+					size_t      pos = 0;
+					uint        found = 0;
+					while ((pos = s.find(find, pos)) != std::string::npos) {
+						s.replace(pos, find.size(), repl);
+						pos += repl.size();
+						found++;
+					}
+					if (found) {
+						count += found;
+						strListReplace(str, n, s.c_str());
+						if (!fits(str[n]))
+							n = rewrap(n, n);
+					}
+				}
+				bprintf(text[TextReplaced], count);
+				line = strListCount(str);
 				continue;
 			}
 			else if (!stricmp(strin, "/S")) { /* Save */
@@ -1341,7 +1579,7 @@ uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, u
 				}
 				continue;
 			}
-			else if (!stricmp(strin, "/?")) {
+			else if (!stricmp(strin, "/?") || !strcmp(strin, "/")) {
 				menu("editor"); /* User Editor Commands */
 				sync();
 				continue;
@@ -1357,8 +1595,10 @@ upload:
 				char fname[MAX_PATH + 1];
 				SAFEPRINTF(fname, "%sUPLOAD.MSG", cfg.temp_dir);
 				(void)removecase(fname);
-				if (!recvfile(fname, prot, /* autohang: */ false)) {
-					bprintf(text[FileNotReceived], "File");
+				bool quit;
+				if (!recvfile(fname, prot, /* autohang: */ false, &quit)) {
+					if (!quit)
+						bprintf(text[FileNotReceived], "File");
 					continue;
 				}
 				FILE* fp = fopen(fname, "r");
@@ -1381,12 +1621,48 @@ upload:
 			}
 			synced_above = synced_line;
 		}
+		strin[0] = typed_prefix; // not a command: keep the line as typed
+		if (inserting && strcmp(strin, ".") == 0) {
+			inserting = false;
+			if (str[line] != NULL)
+				strListDelete(&str, line);
+			line = strListCount(str);
+			if (can_move)
+				redraw(line);
+			continue;
+		}
+		// Remind of the menu after every second consecutive blank line (or split at column 0)
+		if (strin[0] != '\0' && split_at != 0)
+			blank_lines = 0;
+		else if (++blank_lines % 2 == 0) {
+			bputs(text[EditorMenuHint]);
+			synced_above = 0;
+		}
+		if (split_at < strlen(strin)) {
+			if (room()) {
+				std::string tail = strin + split_at;
+				strin[split_at] = '\0';
+				if (str[line] != NULL)
+					strListReplace(str, line, strin);
+				else
+					strListAppend(&str, strin, line);
+				line++;
+				strListInsert(&str, tail.c_str(), line);
+				if (can_move)
+					draw_below(line);
+				continue;
+			}
+			bprintf(text[NoMoreLines], maxlines);
+			synced_above = 0;
+		}
 		if (str[line] != NULL) {
 			strListReplace(str, line, strin);
 			line++;
-			strListInsert(&str, "", line);
-			if (can_move)
-				draw_below(line);
+			if (room()) {
+				strListInsert(&str, "", line);
+				if (can_move)
+					draw_below(line);
+			}
 			continue;
 		}
 

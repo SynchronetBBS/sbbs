@@ -1010,4 +1010,7 @@ const char* const text_id[]={
 	,"MnemonicDefaultDelimiters"
 	,"MnemonicKeyDelimiters"
 	,"MnemonicStrictKeyDelimiters"
+	,"EditorMenuHint"
+	,"TextReplaced"
+	,"EditorCommandPrefix"
 };

@@ -588,13 +588,15 @@ bool sbbs_t::bulkupload(int dirnum)
 	return false;
 }
 
-bool sbbs_t::recvfile(char *fname, char prot, bool autohang)
+bool sbbs_t::recvfile(char *fname, char prot, bool autohang, bool* quit)
 {
 	char keys[128];
 	char ch;
 	int  i;
 	bool result = false;
 
+	if (quit != nullptr)
+		*quit = false;
 	if (prot)
 		ch = TO_UPPERCASE(prot);
 	else {
@@ -604,8 +606,11 @@ bool sbbs_t::recvfile(char *fname, char prot, bool autohang)
 		mnemonics(text[ProtocolOrQuit]);
 		ch = (char)getkeys(keys, 0);
 
-		if (is_quit_key(ch) || sys_status & SS_ABORT)
+		if (is_quit_key(ch) || sys_status & SS_ABORT) {
+			if (quit != nullptr)
+				*quit = true;
 			return false;
+		}
 	}
 	i = protnum(ch, XFER_UPLOAD);
 	if (i < cfg.total_prots) {

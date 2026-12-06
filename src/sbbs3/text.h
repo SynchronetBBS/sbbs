@@ -1026,6 +1026,9 @@ enum text {
 	,MnemonicDefaultDelimiters
 	,MnemonicKeyDelimiters
 	,MnemonicStrictKeyDelimiters
+	,EditorMenuHint
+	,TextReplaced
+	,EditorCommandPrefix
 
 	,TOTAL_TEXT
 };

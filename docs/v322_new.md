@@ -294,6 +294,20 @@
   no CP437 equivalent are no longer silently dropped, word-wrap and
   the cursor work in columns rather than bytes, and the message is
   saved with a UTF-8 charset header (issue #1317)
+- Internal message editor usability (issue #1473):
+  - Up/Down-arrow keep the screen in sync and the cursor column;
+    Ctrl-R redraws the screen, below the tab line
+  - Enter splits a line at the cursor; Backspace at the start of a line
+    joins it to the line above
+  - New `/J` (join), `/W` (re-wrap), and `/R/old/new/` (replace)
+    commands; `/I` inserts until a line with just `.`; `/L` takes a range
+  - A reminder of `/?` after every two blank lines in a row; `/` alone
+    shows the menu
+  - Commands may also begin with the `EditorCommandPrefix` text string
+    (e.g. `.` where `/` is hard to type); the hint and menu show it
+  - The `/?` menu fits 40-column terminals
+  - Quitting the `/UPLOAD` protocol menu no longer reports "File NOT
+    RECEIVED"
 - Fix: after typing a multi-byte (e.g. emoji) character into a UTF-8
   input field, the cursor jumped back to the start of the field, so
   text typed next overwrote it on screen
@@ -998,6 +1012,10 @@
   - `MnemonicKeyDelimiters`, `MnemonicStrictKeyDelimiters` (the two
     characters around a mnemonic command key on a terminal without color:
     `()` and `[]`; blank for none)
+  - `EditorMenuHint` (the message editor's "Type /? ..." hint, now split
+    out of `EnterMsgNow`)
+  - `TextReplaced` (count reported by the message editor's `/R`)
+  - `EditorCommandPrefix` (the message editor's command prefix, `/`)
 - The stock menu files display their most common command words and nouns
   from the text strings (e.g. `@List@ files in dir`), so a word translated
   in `text.<lang>.ini` appears in every menu and a language needs few or no
@@ -1038,6 +1056,9 @@
   - No space before `@ELLIPSIS@` in the 16 strings that use it (e.g.
     `LoggingOn`, `Saving`), which looked wrong as a UTF-8 `…`
     (issue #1288)
+  - `EnterMsgNow` no longer includes the "Type /? ..." hint (now
+    `EditorMenuHint`); remove it from a customized `EnterMsgNow`, or it
+    is shown twice
 - New display file: `text/menu/textsrch.msg` — boolean-search
   quick reference, displayed when `?` is entered at a search
   prompt

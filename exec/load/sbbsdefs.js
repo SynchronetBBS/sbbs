@@ -144,6 +144,7 @@ var CON_NORM_FONT	=(1<<18);	// Alt normal font activated
 var CON_HIGH_FONT	=(1<<19);	// Alt high-intensity font activated
 var CON_BLINK_FONT	=(1<<20);	// Alt blink font activated
 var CON_HBLINK_FONT	=(1<<21);	// Alt high-blink font activated
+var CON_REDRAW		=(1<<22);	// Redraw requested (Ctrl-R) - from getstr(K_LEFTEXIT/K_RIGHTEXIT)
 var CON_MOUSE_CLK_PASSTHRU	=(1<<24); // Pass-through unhandled mouse button-click reports
 var CON_MOUSE_REL_PASSTHRU	=(1<<25); // Pass-through unhandled mouse button-release reports
 var CON_MOUSE_SCROLL		=(1<<26); // Enable mouse scroll-wheel to arrow key translations

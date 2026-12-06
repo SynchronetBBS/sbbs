@@ -1073,6 +1073,7 @@ public:
 	/* getstr.cpp */
 	size_t	getstr_offset = 0;
 	size_t	getstr(char *str, size_t length, int mode, const str_list_t history = NULL);
+	size_t	getstr_width(const char* str, size_t len);
 	int		getnum(uint max, uint dflt=0, char* navkey = nullptr);
 
 	/* getkey.cpp */
@@ -1269,7 +1270,7 @@ public:
 	bool	checkprotresult(prot_t*, int error, file_t*);
 	bool	sendfile(file_t*, char prot, bool autohang);
 	bool	sendfile(char* fname, char prot=0, const char* description = NULL, bool autohang=true);
-	bool	recvfile(char* fname, char prot=0, bool autohang=true);
+	bool	recvfile(char* fname, char prot=0, bool autohang=true, bool* quit=nullptr);
 
 	/* file.cpp */
 	void	showfileinfo(file_t*, bool show_extdesc = true, const char* search = nullptr);

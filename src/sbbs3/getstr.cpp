@@ -53,6 +53,15 @@ static size_t str_width(const char* str, size_t len, bool utf8, size_t zerowidth
 }
 
 /****************************************************************************/
+/* Returns the display width of the first 'len' bytes of 'str', measured as */
+/* getstr(K_UTF8) measures it when limiting the length of an input line.     */
+/****************************************************************************/
+size_t sbbs_t::getstr_width(const char* str, size_t len)
+{
+	return str_width(str, len, term->charset() == CHARSET_UTF8, unicode_zerowidth);
+}
+
+/****************************************************************************/
 /* Returns the byte-offset of the beginning of the char preceding offset 'i'*/
 /****************************************************************************/
 static size_t prev_char(const char* str, size_t i, bool utf8)
@@ -192,7 +201,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 		return true;
 	};
 
-	console &= ~(CON_UPARROW | CON_DOWNARROW | CON_LEFTARROW | CON_RIGHTARROW | CON_BACKSPACE | CON_DELETELINE);
+	console &= ~(CON_UPARROW | CON_DOWNARROW | CON_LEFTARROW | CON_RIGHTARROW | CON_BACKSPACE | CON_DELETELINE | CON_REDRAW);
 	if (!(mode & K_WORDWRAP))
 		console &= ~CON_INSERT;
 	clearabort();
@@ -428,6 +437,14 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 				}
 				break;
 			case CTRL_R:    /* Ctrl-R Redraw Line */
+				if (mode & (K_LEFTEXIT | K_RIGHTEXIT)) { /* the caller redraws its lines */
+					if (i > l)
+						l = i;
+					str1[l] = 0;
+					strcpy(strout, str1);
+					console |= CON_REDRAW;
+					return l;
+				}
 				if (!(mode & K_NOECHO))
 					redrwstr(str1, i, l, P_AUTO_UTF8 | rmode);
 				break;
