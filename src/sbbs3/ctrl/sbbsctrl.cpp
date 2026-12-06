@@ -52,6 +52,7 @@ USEFORM("LoginAttemptsFormUnit.cpp", LoginAttemptsForm);
 USEFORM("SoundCfgDlgUnit.cpp", SoundCfgDlg);
 USEFORM("RateLimitCfgDlgUnit.cpp", RateLimitCfgDlg);
 USEFORM("ProxyCfgDlgUnit.cpp", ProxyCfgDlg);
+USEFORM("KeepAliveCfgDlgUnit.cpp", KeepAliveCfgDlg);
 //---------------------------------------------------------------------------
 #include "MainFormUnit.h"
 #include "SpyFormUnit.h"
@@ -176,6 +177,7 @@ WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR cmd, int)
          Application->CreateForm(__classid(TSoundCfgDlg), &SoundCfgDlg);
          Application->CreateForm(__classid(TRateLimitCfgDlg), &RateLimitCfgDlg);
          Application->CreateForm(__classid(TProxyCfgDlg), &ProxyCfgDlg);
+         Application->CreateForm(__classid(TKeepAliveCfgDlg), &KeepAliveCfgDlg);
          if(cmd[0] && isdir(cmd))
             SAFECOPY(MainForm->global.ctrl_dir,cmd);
          sbbs_get_ini_fname(MainForm->ini_file, MainForm->global.ctrl_dir);

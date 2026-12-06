@@ -173,6 +173,20 @@ object WebCfgDlg: TWebCfgDlg
         TabOrder = 8
         OnClick = ProxyButtonClick
       end
+      object KeepAliveButton: TButton
+        Left = 171
+        Top = 161
+        Width = 135
+        Height = 25
+        Hint = 
+          'Configure the idle timeout, maximum requests, and maximum durati' +
+          'on of HTTP keep-alive connections'
+        ParentShowHint = False
+        ShowHint = True
+        Caption = 'Keep-Alive...'
+        TabOrder = 9
+        OnClick = KeepAliveButtonClick
+      end
     end
     object TlsTabSheet: TTabSheet
       Caption = 'TLS'

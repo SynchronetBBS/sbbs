@@ -93,6 +93,7 @@ __published:	// IDE-managed Components
     TCheckBox *MaxClientsErrorCheckBox;
     TButton *RateLimitButton;
     TButton *ProxyButton;
+    TButton *KeepAliveButton;
     TCheckBox *NoHttpCheckBox;
     TTabSheet *FilesTabSheet;
     TCheckBox *FileBaseCheckBox;
@@ -113,6 +114,7 @@ __published:	// IDE-managed Components
     void __fastcall ConfigureSoundButtonClick(TObject *Sender);
     void __fastcall RateLimitButtonClick(TObject *Sender);
     void __fastcall ProxyButtonClick(TObject *Sender);
+    void __fastcall KeepAliveButtonClick(TObject *Sender);
     void __fastcall FileBaseCheckBoxClick(TObject *Sender);
 private:	// User declarations
 public:		// User declarations

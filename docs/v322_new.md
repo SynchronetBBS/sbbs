@@ -1838,7 +1838,8 @@ BBS over MQTT 5.0 (TLS-PSK, TLS+CA, or mTLS).
 - Server configuration dialogs now cover settings that were only
   in SCFG: rate limits, reverse proxy, Terminal Server inactivity
   limits, PETSCII ports and event logging, Mail DKIM signing, Web
-  file base and HTTPS-only, FTP upload size limits, and
+  file base, HTTPS-only and keep-alive limits, FTP upload size
+  limits, and
   (Properties → Network) the outgoing IPv4 address and bind retries
   (issue #1458)
 

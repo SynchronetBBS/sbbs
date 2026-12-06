@@ -30,6 +30,7 @@
 #include "SoundCfgDlgUnit.h"
 #include "RateLimitCfgDlgUnit.h"
 #include "ProxyCfgDlgUnit.h"
+#include "KeepAliveCfgDlgUnit.h"
 #include <stdio.h>			// sprintf()
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
@@ -308,6 +309,16 @@ void __fastcall TWebCfgDlg::ProxyButtonClick(TObject *Sender)
     ProxyCfgDlg->trust_size = sizeof MainForm->web_startup.proxy_ip_trust;
     ProxyCfgDlg->Caption = "Web Server Reverse Proxy";
     ProxyCfgDlg->ShowModal();
+}
+//---------------------------------------------------------------------------
+
+void __fastcall TWebCfgDlg::KeepAliveButtonClick(TObject *Sender)
+{
+    KeepAliveCfgDlg->idle_timeout = &MainForm->web_startup.keepalive_timeout;
+    KeepAliveCfgDlg->max_requests = &MainForm->web_startup.max_keepalive_requests;
+    KeepAliveCfgDlg->max_duration = &MainForm->web_startup.max_connection_duration;
+    KeepAliveCfgDlg->Caption = "Web Server Keep-Alive Connections";
+    KeepAliveCfgDlg->ShowModal();
 }
 //---------------------------------------------------------------------------
 
