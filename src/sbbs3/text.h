@@ -1029,6 +1029,7 @@ enum text {
 	,EditorMenuHint
 	,TextReplaced
 	,EditorCommandPrefix
+	,NoMessageToQuote
 
 	,TOTAL_TEXT
 };

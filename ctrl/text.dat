@@ -1234,3 +1234,4 @@
 "\1u\1\\Type \1U@TEXT:EditorCommandPrefix@?\1u on a new line for menu.\r\n\1n" 1010 EditorMenuHint
 "\1n%u replaced\r\n"                                                       1011 TextReplaced
 "/"                                                                        1012 EditorCommandPrefix
+"No message to quote\r\n"                                                  1013 NoMessageToQuote

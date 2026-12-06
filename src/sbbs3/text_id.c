@@ -1013,4 +1013,5 @@ const char* const text_id[]={
 	,"EditorMenuHint"
 	,"TextReplaced"
 	,"EditorCommandPrefix"
+	,"NoMessageToQuote"
 };

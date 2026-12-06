@@ -289,7 +289,7 @@ int sbbs_t::process_edited_file(const char* src, const char* dest, int mode, uns
 bool sbbs_t::writemsg(const char *fname, const char *top, char *subj, int mode, int subnum
                       , const char *to, const char* from, const char** editor, const char** charset)
 {
-	char     str[256], quote[128], c, *buf, *p, *tp
+	char     str[256], c, *buf
 	, useron_level;
 	char     path[MAX_PATH + 1];
 	char     msgtmp[MAX_PATH + 1];
@@ -297,7 +297,7 @@ bool sbbs_t::writemsg(const char *fname, const char *top, char *subj, int mode, 
 	char     draft_desc[128];
 	char     draft[MAX_PATH + 1];
 	char     tmp[512];
-	int      i, j, file, linesquoted = 0;
+	int      file, linesquoted = 0;
 	int      length, qlen = 0, qtime = 0, ex_mode = 0;
 	long     l;
 	FILE*    stream;
@@ -339,6 +339,10 @@ bool sbbs_t::writemsg(const char *fname, const char *top, char *subj, int mode, 
 	SAFEPRINTF(draft_desc, "draft.%s.msg", subnum == INVALID_SUB ? "mail" : cfg.sub[subnum]->code);
 	SAFEPRINTF3(draft, "%suser/%04u.%s", cfg.data_dir, useron.number, draft_desc);
 
+	bool quoting_allowed = (mode & WM_QUOTE) && !(useron.rest & UREST_QUOTE)
+	                       && ((mode & (WM_EMAIL | WM_NETMAIL) && cfg.sys_misc & SM_QUOTE_EM)
+	                           || (!(mode & (WM_EMAIL | WM_NETMAIL)) && subnum != INVALID_SUB
+	                               && cfg.sub[subnum]->misc & SUB_QUOTE));
 	bool draft_restored = false;
 	if (flength(draft) > 0 && (time(NULL) - fdate(draft)) < 48L * 60L * 60L && yesno("Unsaved draft message found. Use it")) {
 		if (mv(draft, msgtmp, /* copy: */ true) == 0) {
@@ -348,10 +352,7 @@ bool sbbs_t::writemsg(const char *fname, const char *top, char *subj, int mode, 
 		} else
 			lprintf(LOG_ERR, "ERROR %d (%s) restoring draft message: %s", errno, strerror(errno), draft);
 	}
-	else if (mode & WM_QUOTE && !(useron.rest & UREST_QUOTE)
-	         && ((mode & (WM_EMAIL | WM_NETMAIL) && cfg.sys_misc & SM_QUOTE_EM)
-	             || (!(mode & (WM_EMAIL | WM_NETMAIL)) && subnum != INVALID_SUB
-	                 && cfg.sub[subnum]->misc & SUB_QUOTE))) {
+	else if (quoting_allowed) {
 
 		/* Quote entire message to MSGTMP or INPUT.MSG */
 
@@ -414,94 +415,18 @@ bool sbbs_t::writemsg(const char *fname, const char *top, char *subj, int mode, 
 				return false;
 			}
 
-			l = (long)ftell(stream);          /* l now points to start of message */
-			if (l < 0) {
-				errormsg(WHERE, ERR_LEN, msgtmp, 0);
+			str_list_t quoted = strListInit();
+			bool       quoting = quote_lines(stream, &quoted);
+			for (size_t n = 0; quoted != NULL && quoted[n] != NULL; n++) {
+				if (write(file, quoted[n], strlen(quoted[n])) > 0)
+					linesquoted++;
+			}
+			strListFree(&quoted);
+			if (!quoting) {
 				fclose(stream);
 				close(file);
 				free(buf);
 				return false;
-			}
-
-			while (online) {
-				SAFEPRINTF(str, text[QuoteLinesPrompt], linesquoted ? text[Done] : text[All]);
-				mnemonics(str);
-				i = getstr(quote, 10, K_UPPER);
-				if (sys_status & SS_ABORT) {
-					fclose(stream);
-					close(file);
-					free(buf);
-					return false;
-				}
-				if (!i && linesquoted)
-					break;
-				if (!i || quote[0] == all_key()) {                   /* Quote all */
-					fseek(stream, l, SEEK_SET);
-					while (!feof(stream) && !ferror(stream)) {
-						if (!fgets(str, sizeof(str), stream))
-							break;
-						quotestr(str);
-						SAFEPRINTF2(tmp, quote_fmt, term->cols - 4, str);
-						if (write(file, tmp, strlen(tmp)) > 0)
-							linesquoted++;
-					}
-					break;
-				}
-				if (quote[0] == list_key()) {
-					fseek(stream, l, SEEK_SET);
-					i = 1;
-					term->newline();
-					attr(LIGHTGRAY);
-					while (!feof(stream) && !ferror(stream) && !msgabort()) {
-						if (!fgets(str, sizeof(str), stream))
-							break;
-						quotestr(str);
-						bprintf(P_AUTO_UTF8, "%4d: %.*s\r\n", i, (int)term->cols - 7, str);
-						i++;
-					}
-					continue;
-				}
-
-				if (!IS_DIGIT(quote[0]))
-					break;
-				p = quote;
-				while (p) {
-					if (*p == ',' || *p == ' ')
-						p++;
-					i = atoi(p);
-					if (!i)
-						break;
-					fseek(stream, l, SEEK_SET);
-					j = 1;
-					while (!feof(stream) && !ferror(stream) && j < i) {
-						if (!fgets(tmp, sizeof(tmp), stream))
-							break;
-						j++; /* skip beginning */
-					}
-					tp = strchr(p, '-');   /* tp for temp pointer */
-					if (tp) {         /* range */
-						i = atoi(tp + 1);
-						while (!feof(stream) && !ferror(stream) && j <= i) {
-							if (!fgets(str, sizeof(str), stream))
-								break;
-							quotestr(str);
-							SAFEPRINTF2(tmp, quote_fmt, term->cols - 4, str);
-							if (write(file, tmp, strlen(tmp)) > 0)
-								linesquoted++;
-							j++;
-						}
-					}
-					else {          /* one line */
-						if (fgets(str, sizeof(str), stream)) {
-							quotestr(str);
-							SAFEPRINTF2(tmp, quote_fmt, term->cols - 4, str);
-							if (write(file, tmp, strlen(tmp)) > 0)
-								linesquoted++;
-						}
-					}
-					p = strchr(p, ',');
-					// if(!p) p=strchr(p,' ');  02/05/96 huh?
-				}
 			}
 
 			fclose(stream);
@@ -765,7 +690,8 @@ bool sbbs_t::writemsg(const char *fname, const char *top, char *subj, int mode, 
 				// remove(msgtmp);
 			}
 		}
-		if (!(msgeditor((char *)buf, mode & WM_NOTOP ? nulstr : top, subj, cfg.level_linespermsg[useron_level], MAX_LINE_LEN))) {
+		const char* quotes = (quoting_allowed && !draft_restored) ? quotes_fname(0, path, sizeof(path)) : nullptr;
+		if (!(msgeditor((char *)buf, mode & WM_NOTOP ? nulstr : top, subj, cfg.level_linespermsg[useron_level], MAX_LINE_LEN, quotes))) {
 			if (!online) {
 				FILE* fp = fopen(draft, "wb");
 				if (fp == NULL)
@@ -904,6 +830,97 @@ void quotestr(char *str)
 }
 
 /****************************************************************************/
+/* Prompts for the lines of the message to quote ('quotes', positioned at   */
+/* the start of its text), adding each, formatted with quote_fmt, to        */
+/* 'quoted'. Returns false if aborted.                                       */
+/****************************************************************************/
+bool sbbs_t::quote_lines(FILE* quotes, str_list_t* quoted)
+{
+	char str[256];
+	char tmp[512];
+	char quote[128];
+	uint linesquoted = 0;
+	long start = ftell(quotes);
+
+	if (start < 0) {
+		errormsg(WHERE, ERR_LEN, "quotes", 0);
+		return false;
+	}
+	auto add = [&](char* line) {
+		quotestr(line);
+		SAFEPRINTF2(tmp, quote_fmt, term->cols - 4, line);
+		if (strListPush(quoted, tmp) != NULL)
+			linesquoted++;
+	};
+	while (online) {
+		SAFEPRINTF(str, text[QuoteLinesPrompt], linesquoted ? text[Done] : text[All]);
+		mnemonics(str);
+		int i = getstr(quote, 10, K_UPPER);
+		if (sys_status & SS_ABORT)
+			return false;
+		if (!i && linesquoted)
+			break;
+		if (!i || quote[0] == all_key()) {                   /* Quote all */
+			fseek(quotes, start, SEEK_SET);
+			while (!feof(quotes) && !ferror(quotes)) {
+				if (!fgets(str, sizeof(str), quotes))
+					break;
+				add(str);
+			}
+			break;
+		}
+		if (quote[0] == list_key()) {
+			fseek(quotes, start, SEEK_SET);
+			i = 1;
+			term->newline();
+			attr(LIGHTGRAY);
+			while (!feof(quotes) && !ferror(quotes) && !msgabort()) {
+				if (!fgets(str, sizeof(str), quotes))
+					break;
+				quotestr(str);
+				bprintf(P_AUTO_UTF8, "%4d: %.*s\r\n", i, (int)term->cols - 7, str);
+				i++;
+			}
+			continue;
+		}
+		if (!IS_DIGIT(quote[0]))
+			break;
+		char* p = quote;
+		while (p) {
+			if (*p == ',' || *p == ' ')
+				p++;
+			i = atoi(p);
+			if (!i)
+				break;
+			fseek(quotes, start, SEEK_SET);
+			int j = 1;
+			while (!feof(quotes) && !ferror(quotes) && j < i) {
+				if (!fgets(tmp, sizeof(tmp), quotes))
+					break;
+				j++; /* skip beginning */
+			}
+			char* tp = strchr(p, '-');
+			char* next = strchr(p, ',');
+			if (tp != NULL && (next == NULL || tp < next)) {     /* range */
+				i = atoi(tp + 1);
+				while (!feof(quotes) && !ferror(quotes) && j <= i) {
+					if (!fgets(str, sizeof(str), quotes))
+						break;
+					add(str);
+					j++;
+				}
+			}
+			else {          /* one line */
+				if (fgets(str, sizeof(str), quotes))
+					add(str);
+			}
+			p = next;
+		}
+	}
+	return true;
+}
+
+/****************************************************************************/
 /****************************************************************************/
 void sbbs_t::editor_inf(int xeditnum, const char *to, const char* from, const char *subj, int mode
                         , const char* msgarea, const char* tagfile)
@@ -1021,7 +1038,7 @@ void sbbs_t::removeline(char *str, char *str2, char num, char skip)
 /* The Synchronet editor.                                                    */
 /* Returns the number of lines edited.                                       */
 /*****************************************************************************/
-uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, uint max_line_len)
+uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, uint max_line_len, const char* quotes)
 {
 	int        i, j;
 	uint       line, lines = 0;
@@ -1504,6 +1521,50 @@ uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, u
 				list_lines(first - 1, last - 1);
 				line = lines;
 				sync();
+				continue;
+			}
+			else if (TO_UPPERCASE(strin[1]) == 'Q' && parse_range(strin + 2, first, last) && last < 0) { /* quote lines before line x */
+				lines = strListCount(str);
+				uint at = first < 0 ? cmd_line : first - 1;
+				if (first == 0 || at > lines) {
+					bputs(text[InvalidLineNumber]);
+					continue;
+				}
+				if (!room()) {
+					bprintf(text[NoMoreLines], maxlines);
+					continue;
+				}
+				FILE* fp;
+				if (quotes == nullptr || (fp = fopen(quotes, "r")) == NULL) {
+					bputs(text[NoMessageToQuote]);
+					continue;
+				}
+				str_list_t quoted = strListInit();
+				bool       quoting = quote_lines(fp, &quoted);
+				fclose(fp);
+				if (!quoting) { // Ctrl-C: quote nothing
+					strListFree(&quoted);
+					clearabort();
+					continue;
+				}
+				strListTruncateTrailingLineEndings(quoted);
+				size_t count = 0;
+				for (; quoted != NULL && quoted[count] != NULL; count++) {
+					if (!room()) {
+						bprintf(text[NoMoreLines], maxlines);
+						break;
+					}
+					strListInsert(&str, quoted[count], at + count);
+				}
+				strListFree(&quoted);
+				line = strListCount(str);
+				if (can_move && at == lines)
+					redraw(line);
+				else if (count) {
+					term->newline();
+					attr(LIGHTGRAY);
+					list_lines(at, at + count - 1);
+				}
 				continue;
 			}
 			else if (TO_UPPERCASE(strin[1]) == 'J' && parse_range(strin + 2, first, last) && last < 0) { /* join lines */

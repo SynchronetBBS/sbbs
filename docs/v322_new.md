@@ -308,6 +308,10 @@
   - The `/?` menu fits 40-column terminals
   - Quitting the `/UPLOAD` protocol menu no longer reports "File NOT
     RECEIVED"
+- New `/Q[x]` message editor command quotes (more) lines of the message
+  being replied to, at the end or before line x (issue #1011)
+- Fix: quoting a list such as `1,3-4` of the original message quoted
+  lines 1 through 4
 - Fix: after typing a multi-byte (e.g. emoji) character into a UTF-8
   input field, the cursor jumped back to the start of the field, so
   text typed next overwrote it on screen
@@ -1016,6 +1020,7 @@
     out of `EnterMsgNow`)
   - `TextReplaced` (count reported by the message editor's `/R`)
   - `EditorCommandPrefix` (the message editor's command prefix, `/`)
+  - `NoMessageToQuote` (the message editor's `/Q` with no message to quote)
 - The stock menu files display their most common command words and nouns
   from the text strings (e.g. `@List@ files in dir`), so a word translated
   in `text.<lang>.ini` appears in every menu and a language needs few or no

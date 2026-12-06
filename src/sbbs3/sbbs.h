@@ -965,10 +965,11 @@ public:
 				, int mode = WM_NONE, smb_t* resmb = NULL, smbmsg_t* remsg = NULL);
 	bool	forwardmsg(smb_t*, smbmsg_t*, const char* to, const char* subject = NULL, const char* comment = NULL);
 	void	removeline(char *str, char *str2, char num, char skip);
-	uint	msgeditor(char *buf, const char *top, char *title, uint max_lines, uint max_line_len);
+	uint	msgeditor(char *buf, const char *top, char *title, uint max_lines, uint max_line_len, const char* quotes = nullptr);
 	bool	editfile(char *path, uint max_lines = 10000, int wmode = WM_NONE, const char* to = NULL, const char* from = NULL, const char* subj = NULL, const char* msgarea = NULL, bool clean_quotes = true);
 	ushort	chmsgattr(const smbmsg_t*);
 	bool	quotemsg(smb_t*, smbmsg_t*, bool tails = false);
+	bool	quote_lines(FILE* quotes, str_list_t* quoted);
 	bool	editmsg(smb_t*, smbmsg_t*);
 	void	editor_inf(int xeditnum, const char *to, const char* from, const char *subj, int mode
 				,const char* msgarea, const char* tagfile = NULL);
