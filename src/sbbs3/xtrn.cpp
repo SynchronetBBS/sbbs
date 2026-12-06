@@ -1902,10 +1902,8 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 			argv[2] = fullcmdline;
 			argv[3] = NULL;
 		} else {
-			// Break the command line up into arguments.  No shell is involved on
-			// this path, so the double-quotes cmdstr() puts around a substituted
-			// value containing SHELL_QUOTE_CHARS have to be honored and removed
-			// here -- left in, they'd reach the program as part of the filename.
+			// Break the command line up into arguments at spaces; a line with
+			// a double-quote never gets here (it is run through sh, above).
 			// Runs of spaces are collapsed rather than yielding empty arguments.
 			char* rp = fullcmdline;
 			argc = 0;
@@ -1914,20 +1912,11 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 					rp++;
 				if (*rp == '\0')
 					break;
-				char* wp = rp;    // compacted in place: 'wp' never passes 'rp'
-				argv[argc++] = wp;
-				bool quoted = false;
-				while (*rp != '\0' && (quoted || *rp != ' ')) {
-					if (*rp == '"') {
-						quoted = !quoted;
-						rp++;
-						continue;
-					}
-					*wp++ = *rp++;
-				}
+				argv[argc++] = rp;
+				while (*rp != '\0' && *rp != ' ')
+					rp++;
 				if (*rp != '\0')
-					rp++;         // step over the delimiting space
-				*wp = '\0';
+					*rp++ = '\0';
 			}
 			argv[argc] = NULL;
 		}

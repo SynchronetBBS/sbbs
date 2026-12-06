@@ -113,9 +113,7 @@
   from (an upload, a TIC import, an old CD-ROM collection)
 - Filenames (and `%a` / `%o` values) substituted into an external
   program's command line are now quoted when they contain any character
-  a command shell would interpret, not just a space. On Unix-like
-  systems those quotes are now honored when the program is run without
-  a shell, so such a filename reaches the program intact
+  a command shell would interpret, not just a space
 - A command-line argument containing a directory specifier (`%g`, `%j`,
   `%k`, `%n`, `%z`, `%!`, `%@`) is now quoted when that directory's path
   has a space (or other shell character), e.g. `/PATH=%n`. Use the
