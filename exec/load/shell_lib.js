@@ -117,23 +117,73 @@ function area_more_indent()
 		, strip_ctrl(area_item_prefix(false)).length) + 1;
 }
 
+// The last %<n>u (count) field of an area list format
+var area_count_field = /%\d+u(?![\s\S]*%\d*u)/;
+
+// The layout of an area list on a terminal narrower than 80 columns, using
+// the text.dat format 'fmt' with its item numbers padded to 'num_digits':
+// - count_width: the digits of the largest count, from count(area)
+// - fixed: the columns of everything but the description and the prefix
+// Undefined (the format's own widths) at 80 columns or wider, or for a
+// customized format without the stock %-60.60s description field.
+function area_narrow_layout(list, count, fmt, num_digits)
+{
+	if(console.screen_columns >= 80 || fmt.indexOf("%-60.60s") < 0)
+		return undefined;
+	var max = 0;
+	for(var i = 0; i < list.length; ++i)
+		max = Math.max(max, count(list[i]));
+	var count_width = String(max).length;
+	var fixed = strip_ctrl(format(fmt.replace("%-60.60s", "")
+		.replace(area_count_field, "%" + count_width + "u"), 0, "", "", 0)).replace(/[\r\n]/g, "");
+	// The item number (0) is printed padded to num_digits or more
+	return { count_width: count_width
+		, fixed: fixed.length - 1 + Math.max(num_digits, String(list.length).length) };
+}
+
 // The width of the text.dat area list formats' description field (60),
-// less any columns taken by a prefix wider than the stock 1-column '*', or
-// by a terminal narrower than 80 columns, so that a line of an area list
-// doesn't reach the last column and wrap. The stock formats' other fields
-// ("[nnn] " and " %11u") take up to 18 columns.
-function area_desc_field_width()
+// less any columns taken by a prefix wider than the stock 1-column '*', so
+// that a line of an area list doesn't reach the last column and wrap. The
+// stock formats' other fields ("[nnn] " and " %11u") take up to 18 columns.
+// With a narrow 'layout', the line ends in the column before the last,
+// where the list headers end their count column titles.
+function area_desc_field_width(layout)
 {
 	var prefix_width = Math.max(strip_ctrl(area_item_prefix(true)).length
 		, strip_ctrl(area_item_prefix(false)).length);
+	if(layout !== undefined)
+		return Math.max(console.screen_columns - 1 - prefix_width - layout.fixed, 1);
 	return Math.max(Math.min(60 - Math.max(prefix_width - 1, 0)
 		, console.screen_columns - (prefix_width + 18) - 1), 1);
 }
 
-// The widest description in a list of areas (as displayed in the description field)
-function area_desc_widest(list)
+// An area list header (a title, padding, then a count column title) for a
+// terminal narrower than 80 columns: the column title ends in the column
+// before the last, over a narrow layout's count column, after the title or
+// (when they don't fit together) on a line of its own.
+// Unchanged at 80 columns or wider, or when it doesn't have that form.
+function area_list_hdr(hdr)
 {
-	var field_width = area_desc_field_width();
+	if(console.screen_columns >= 80)
+		return hdr;
+	var m = hdr.match(/^([\s\S]*\S) +((?:\x01[^\r\n])*)([^\s\x01]+)(\r\n[\s\S]*)?$/);
+	if(!m)
+		return hdr;
+	var title_width = strip_ctrl(m[1].slice(m[1].lastIndexOf("\n") + 1)).length;
+	var pad = console.screen_columns - 1 - m[3].length - title_width;
+	var eol = "";
+	if(pad < 1) {
+		if(title_width % console.screen_columns != 0) // else it wrapped already
+			eol = "\r\n";
+		pad = Math.max(console.screen_columns - 1 - m[3].length, 0);
+	}
+	return m[1] + eol + m[2] + new Array(pad + 1).join(" ") + m[3] + (m[4] || "");
+}
+
+// The widest description in a list of areas (as displayed in the description field)
+function area_desc_widest(list, layout)
+{
+	var field_width = area_desc_field_width(layout);
 	var widest = 0;
 	for(var i = 0; i < list.length; ++i)
 		widest = Math.max(widest, Math.min(list[i].description.length, field_width));
@@ -144,12 +194,15 @@ function area_desc_widest(list)
 // description field to fit a wide prefix, and highlighting the description
 // of the default item with the modopts.ini [shell] selected_item_attr option.
 // Both apply only if the format's description field is the expected width
-// (%-60.60s), so that a customized format is never misaligned.
-function area_item_str(fmt, num, desc, count, widest, is_default)
+// (%-60.60s), so that a customized format is never misaligned. A narrow
+// 'layout' also narrows the format's count field.
+function area_item_str(fmt, num, desc, count, widest, is_default, layout)
 {
 	var field = "%-60.60s";
 	if(fmt.indexOf(field) >= 0) {
-		var width = area_desc_field_width();
+		if(layout !== undefined)
+			fmt = fmt.replace(area_count_field, "%" + layout.count_width + "u");
+		var width = area_desc_field_width(layout);
 		if(is_default && options.selected_item_attr) {
 			desc = options.selected_item_attr + format("%-*s", widest, desc.substr(0, widest))
 				+ "\x01n" + format("%-*s", width - widest, "");
@@ -161,30 +214,60 @@ function area_item_str(fmt, num, desc, count, widest, is_default)
 	return format(fmt, num, desc, "", count).replace(/[\r\n]+$/, "");
 }
 
-function print_grp(i, is_default, widest, redraw, eol)
+// Group and library numbers are padded to 2 digits, sub-board and
+// directory numbers to 3 (by print_grp(), print_sub(), etc.)
+function grp_layout()
 {
-	if(widest === undefined)
-		widest = area_desc_widest(msg_area.grp_list);
+	return area_narrow_layout(msg_area.grp_list, function(grp) { return grp.sub_list.length; }
+		, bbs.text(bbs.text.GrpLstFmt), 2);
+}
+
+function sub_layout(grp)
+{
+	return area_narrow_layout(msg_area.grp_list[grp].sub_list, function(sub) { return sub.posts; }
+		, bbs.text(bbs.text.SubLstFmt), 3);
+}
+
+function lib_layout()
+{
+	return area_narrow_layout(file_area.lib_list, function(lib) { return lib.dir_list.length; }
+		, bbs.text(bbs.text.LibLstFmt), 2);
+}
+
+function dir_layout(lib)
+{
+	return area_narrow_layout(file_area.lib_list[lib].dir_list, function(dir) { return dir.files; }
+		, bbs.text(bbs.text.DirLstFmt), 3);
+}
+
+function print_grp(i, is_default, widest, redraw, eol, layout)
+{
+	if(widest === undefined) {
+		layout = grp_layout();
+		widest = area_desc_widest(msg_area.grp_list, layout);
+	}
 	console.print(area_item_prefix(is_default));
 	if(i<9) console.print(' ');
 	if(!redraw)
 		console.add_hotspot(i+1);
 	console.print(area_item_str(bbs.text(bbs.text.GrpLstFmt), i+1
 		,msg_area.grp_list[i].description, msg_area.grp_list[i].sub_list.length
-		,widest, is_default));
+		,widest, is_default, layout));
 	if(eol !== false)
 		console.newline();
 }
 
-function print_sub(grp, i, is_default, widest, redraw, eol)
+function print_sub(grp, i, is_default, widest, redraw, eol, layout)
 {
-	if(widest === undefined)
-		widest = area_desc_widest(msg_area.grp_list[grp].sub_list);
+	if(widest === undefined) {
+		layout = sub_layout(grp);
+		widest = area_desc_widest(msg_area.grp_list[grp].sub_list, layout);
+	}
 	console.print(area_item_prefix(is_default));
 	var str = area_item_str(bbs.text(bbs.text.SubLstFmt), i+1
 		,msg_area.grp_list[grp].sub_list[i].description
 		,msg_area.grp_list[grp].sub_list[i].posts
-		,widest, is_default);
+		,widest, is_default, layout);
 	if(i<9) console.print(' ');
 	if(i<99) console.print(' ');
 	if(!redraw)
@@ -196,7 +279,7 @@ function print_sub(grp, i, is_default, widest, redraw, eol)
 
 function sub_list_hdr(grp)
 {
-	return "\r\n" + format(bbs.text(bbs.text.SubLstHdr), msg_area.grp_list[grp].description);
+	return area_list_hdr("\r\n" + format(bbs.text(bbs.text.SubLstHdr), msg_area.grp_list[grp].description));
 }
 
 // List Message Groups
@@ -206,10 +289,11 @@ function show_grps()
 		return;
 	if(bbs.menu("grps", P_NOERROR))
 		return;
-	console.print(bbs.text(bbs.text.GrpLstHdr));
-	var widest = area_desc_widest(msg_area.grp_list);
+	console.print(area_list_hdr(bbs.text(bbs.text.GrpLstHdr)));
+	var layout = grp_layout();
+	var widest = area_desc_widest(msg_area.grp_list, layout);
 	for(var i=0; i < msg_area.grp_list.length && !console.aborted; i++)
-		print_grp(i, i == bbs.curgrp, widest);
+		print_grp(i, i == bbs.curgrp, widest, false, true, layout);
 }
 
 function show_subs(grp)
@@ -220,9 +304,10 @@ function show_subs(grp)
 		return;
 	console.print(sub_list_hdr(grp));
 	var sub = cursub(grp);
-	var widest = area_desc_widest(msg_area.grp_list[grp].sub_list);
+	var layout = sub_layout(grp);
+	var widest = area_desc_widest(msg_area.grp_list[grp].sub_list, layout);
 	for(var i=0; i < usrsubs[grp] && !console.aborted; ++i)
-		print_sub(grp, i, i == sub, widest);
+		print_sub(grp, i, i == sub, widest, false, true, layout);
 }
 
 function select_msg_area()
@@ -230,15 +315,16 @@ function select_msg_area()
 	if(usrgrps < 1)
 		return false;
 	var grp = bbs.curgrp;
-	var grp_widest = area_desc_widest(msg_area.grp_list);
+	var grp_lay = grp_layout();
+	var grp_widest = area_desc_widest(msg_area.grp_list, grp_lay);
 	while(bbs.online) {
 		if(usrgrps > 1) {
 			var i = select_item({
 				count: usrgrps,
 				current: grp,
-				header: bbs.text(bbs.text.GrpLstHdr),
+				header: area_list_hdr(bbs.text(bbs.text.GrpLstHdr)),
 				prompt: function(num) { return format(bbs.text(bbs.text.JoinWhichGrp), num); },
-				print_item: function(i, is_default, redraw) { print_grp(i, is_default, grp_widest, redraw, false); },
+				print_item: function(i, is_default, redraw) { print_grp(i, is_default, grp_widest, redraw, false, grp_lay); },
 				search: function(i) { return [msg_area.grp_list[i].description, msg_area.grp_list[i].name]; },
 				menu: function() { return bbs.menu("grps", P_NOERROR); },
 				more_fmt: options.more_fmt,
@@ -248,13 +334,14 @@ function select_msg_area()
 				return false;
 			grp = i;
 		}
-		var sub_widest = area_desc_widest(msg_area.grp_list[grp].sub_list);
+		var sub_lay = sub_layout(grp);
+		var sub_widest = area_desc_widest(msg_area.grp_list[grp].sub_list, sub_lay);
 		var sub = select_item({
 			count: usrsubs[grp],
 			current: cursub(grp),
 			header: sub_list_hdr(grp),
 			prompt: function(num) { return format(bbs.text(bbs.text.JoinWhichSub), num); },
-			print_item: function(i, is_default, redraw) { print_sub(grp, i, is_default, sub_widest, redraw, false); },
+			print_item: function(i, is_default, redraw) { print_sub(grp, i, is_default, sub_widest, redraw, false, sub_lay); },
 			search: function(i) {
 				var sub = msg_area.grp_list[grp].sub_list[i];
 				return [sub.description, sub.name, sub.code];
@@ -275,30 +362,34 @@ function select_msg_area()
 	return false;
 }
 
-function print_lib(i, is_default, widest, redraw, eol)
+function print_lib(i, is_default, widest, redraw, eol, layout)
 {
-	if(widest === undefined)
-		widest = area_desc_widest(file_area.lib_list);
+	if(widest === undefined) {
+		layout = lib_layout();
+		widest = area_desc_widest(file_area.lib_list, layout);
+	}
 	console.print(area_item_prefix(is_default));
 	if(i<9) console.print(' ');
 	if(!redraw)
 		console.add_hotspot(i+1);
 	console.print(area_item_str(bbs.text(bbs.text.LibLstFmt), i+1
 		,file_area.lib_list[i].description, file_area.lib_list[i].dir_list.length
-		,widest, is_default));
+		,widest, is_default, layout));
 	if(eol !== false)
 		console.newline();
 }
 
-function print_dir(lib, i, is_default, widest, redraw, eol)
+function print_dir(lib, i, is_default, widest, redraw, eol, layout)
 {
-	if(widest === undefined)
-		widest = area_desc_widest(file_area.lib_list[lib].dir_list);
+	if(widest === undefined) {
+		layout = dir_layout(lib);
+		widest = area_desc_widest(file_area.lib_list[lib].dir_list, layout);
+	}
 	console.print(area_item_prefix(is_default));
 	var str = area_item_str(bbs.text(bbs.text.DirLstFmt), i+1
 		,file_area.lib_list[lib].dir_list[i].description
 		,file_area.lib_list[lib].dir_list[i].files
-		,widest, is_default);
+		,widest, is_default, layout);
 	if(i<9) console.print(' ');
 	if(i<99) console.print(' ');
 	if(!redraw)
@@ -310,7 +401,7 @@ function print_dir(lib, i, is_default, widest, redraw, eol)
 
 function dir_list_hdr(lib)
 {
-	return "\r\n" + format(bbs.text(bbs.text.DirLstHdr), file_area.lib_list[lib].description);
+	return area_list_hdr("\r\n" + format(bbs.text(bbs.text.DirLstHdr), file_area.lib_list[lib].description));
 }
 
 // List File Libraries
@@ -320,10 +411,11 @@ function show_libs()
 		return;
 	if(bbs.menu("libs", P_NOERROR))
 		return;
-	console.print(bbs.text(bbs.text.LibLstHdr));
-	var widest = area_desc_widest(file_area.lib_list);
+	console.print(area_list_hdr(bbs.text(bbs.text.LibLstHdr)));
+	var layout = lib_layout();
+	var widest = area_desc_widest(file_area.lib_list, layout);
 	for(var i=0; i < file_area.lib_list.length && !console.aborted; i++)
-		print_lib(i, i == bbs.curlib, widest);
+		print_lib(i, i == bbs.curlib, widest, false, true, layout);
 }
 
 function show_dirs(lib)
@@ -334,9 +426,10 @@ function show_dirs(lib)
 		return;
 	console.print(dir_list_hdr(lib));
 	var dir = curdir(lib);
-	var widest = area_desc_widest(file_area.lib_list[lib].dir_list);
+	var layout = dir_layout(lib);
+	var widest = area_desc_widest(file_area.lib_list[lib].dir_list, layout);
 	for(var i=0; i < usrdirs[lib] && !console.aborted; ++i)
-		print_dir(lib, i, i == dir, widest);
+		print_dir(lib, i, i == dir, widest, false, true, layout);
 }
 
 function select_file_area()
@@ -345,15 +438,16 @@ function select_file_area()
 	if(usrlibs < 1)
 		return false;
 	var lib = bbs.curlib;
-	var lib_widest = area_desc_widest(file_area.lib_list);
+	var lib_lay = lib_layout();
+	var lib_widest = area_desc_widest(file_area.lib_list, lib_lay);
 	while(bbs.online) {
 		if(usrlibs > 1) {
 			var i = select_item({
 				count: usrlibs,
 				current: lib,
-				header: bbs.text(bbs.text.LibLstHdr),
+				header: area_list_hdr(bbs.text(bbs.text.LibLstHdr)),
 				prompt: function(num) { return format(bbs.text(bbs.text.JoinWhichLib), num); },
-				print_item: function(i, is_default, redraw) { print_lib(i, is_default, lib_widest, redraw, false); },
+				print_item: function(i, is_default, redraw) { print_lib(i, is_default, lib_widest, redraw, false, lib_lay); },
 				search: function(i) { return [file_area.lib_list[i].description, file_area.lib_list[i].name]; },
 				menu: function() { return bbs.menu("libs", P_NOERROR); },
 				more_fmt: options.more_fmt,
@@ -363,13 +457,14 @@ function select_file_area()
 				return false;
 			lib = i;
 		}
-		var dir_widest = area_desc_widest(file_area.lib_list[lib].dir_list);
+		var dir_lay = dir_layout(lib);
+		var dir_widest = area_desc_widest(file_area.lib_list[lib].dir_list, dir_lay);
 		var dir = select_item({
 			count: usrdirs[lib],
 			current: curdir(lib),
 			header: dir_list_hdr(lib),
 			prompt: function(num) { return format(bbs.text(bbs.text.JoinWhichDir), num); },
-			print_item: function(i, is_default, redraw) { print_dir(lib, i, is_default, dir_widest, redraw, false); },
+			print_item: function(i, is_default, redraw) { print_dir(lib, i, is_default, dir_widest, redraw, false, dir_lay); },
 			search: function(i) {
 				var dir = file_area.lib_list[lib].dir_list[i];
 				return [dir.description, dir.name, dir.code];
