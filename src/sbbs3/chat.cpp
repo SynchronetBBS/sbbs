@@ -545,7 +545,7 @@ void sbbs_t::multinodechat(int channel)
 		if (sys_status & SS_ABORT)
 			break;
 	}
-	term->lncntr = 0;
+	reset_pause();
 	if (gurubuf != NULL)
 		free(gurubuf);
 }
@@ -893,7 +893,7 @@ void sbbs_t::privchat(bool forced, int node_num)
 	sync();
 
 	if (sys_status & SS_SPLITP) {
-		term->lncntr = 0;
+		reset_pause();
 		cls();
 		term->save_cursor_pos();
 		term->gotoxy(1, 13);
@@ -907,7 +907,7 @@ void sbbs_t::privchat(bool forced, int node_num)
 	}
 
 	while (online && (forced || !(sys_status & SS_ABORT))) {
-		term->lncntr = 0;
+		reset_pause();
 		if (sys_status & SS_SPLITP)
 			term->lbuflen = 0;
 		action = NODE_PCHT;
@@ -1344,7 +1344,7 @@ void sbbs_t::nodemsg()
 				break;
 			if (getnodedat(cfg.node_num, &thisnode, false)) {
 				if (thisnode.misc & (NODE_MSGW | NODE_NMSG)) {
-					term->lncntr = 0;   /* prevent pause prompt */
+					reset_pause();
 					term->saveline();
 					term->newline();
 					if (thisnode.misc & NODE_NMSG)

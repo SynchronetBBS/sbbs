@@ -51,7 +51,7 @@ void sbbs_t::scandirs(int mode)
 	SAFEPRINTF2(keys, "%s%c\r", text[DirLibKeys], all_key());
 	ch = (char)getkeys(keys, 0);
 	if (sys_status & SS_ABORT || ch == CR) {
-		term->lncntr = 0;
+		reset_pause();
 		return;
 	}
 	if (ch != all_key()) {
@@ -66,13 +66,13 @@ void sbbs_t::scandirs(int mode)
 			if (text[DisplayExtendedFileInfoQ][0] && !noyes(text[DisplayExtendedFileInfoQ]))
 				mode |= FL_EXT;
 			if (sys_status & SS_ABORT) {
-				term->lncntr = 0;
+				reset_pause();
 				return;
 			}
 			{
 				bool_expr_t* expr = get_search_string(str, 120, K_LINE | K_UPPER);
 				if (expr == NULL) {
-					term->lncntr = 0;
+					reset_pause();
 					return;
 				}
 				bool_expr_free(expr);
@@ -142,13 +142,13 @@ void sbbs_t::scanalldirs(int mode)
 		if (text[DisplayExtendedFileInfoQ][0] && !noyes(text[DisplayExtendedFileInfoQ]))
 			mode |= FL_EXT;
 		if (sys_status & SS_ABORT) {
-			term->lncntr = 0;
+			reset_pause();
 			return;
 		}
 		{
 			bool_expr_t* expr = get_search_string(str, 120, K_LINE | K_UPPER);
 			if (expr == NULL) {
-				term->lncntr = 0;
+				reset_pause();
 				return;
 			}
 			bool_expr_free(expr);

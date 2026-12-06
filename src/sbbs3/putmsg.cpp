@@ -443,7 +443,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 						else {
 							if ((!ansiParser.ansi_was_private) && ansiParser.ansi_ibs == "") {
 								if (strchr("AFkBEeHfJdu", ansiParser.ansi_final_byte) != nullptr)    /* ANSI anim */
-									term->lncntr = 0; /* so defeat pause */
+									reset_pause();
 							}
 							term_out(str + ansi_start, (l - ansi_start) + 1);
 						}
@@ -456,7 +456,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 				}
 			}
 			if (str[l] == '!' && str[l + 1] == '|' && term->supports(RIP)) /* RIP */
-				term->lncntr = 0;             /* so defeat pause */
+				reset_pause();
 			if (str[l] == '@' && !(mode & P_NOATCODES)) {
 				if (memcmp(str + l, "@EOF@", 5) == 0)
 					break;

@@ -178,7 +178,7 @@ bool sbbs_t::pack_rep(uint hubnum, uint* packed)
 	for (i = 0; i < cfg.qhub[hubnum]->subs; i++) {
 		j = cfg.qhub[hubnum]->sub[i]->subnum;             /* j now equals the real sub num */
 		msgs = getlastmsg(j, &last, 0);
-		term->lncntr = 0;                       /* defeat pause */
+		reset_pause();
 		if (!msgs || last <= subscan[j].ptr) {
 			if (subscan[j].ptr > last) {
 				subscan[j].ptr = last;

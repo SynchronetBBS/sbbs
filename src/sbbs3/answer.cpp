@@ -620,7 +620,7 @@ bool sbbs_t::answer()
 		}
 		if (autoterm & PETSCII) {
 			SAFECOPY(terminal, "PETSCII");
-			term->lncntr = 0;
+			reset_pause();
 			cls();
 			term->center(str, P_80COLS);
 		} else {    /* ANSI+ terminal detection */
@@ -652,7 +652,7 @@ bool sbbs_t::answer()
 			        );
 			i = l = 0;
 			term->row = 0;
-			term->lncntr = 0;
+			reset_pause();
 			term->center(str, P_80COLS);
 
 			while (i++ < 50 && l < (int)sizeof(str) - 1) {     /* wait up to 5 seconds for response */

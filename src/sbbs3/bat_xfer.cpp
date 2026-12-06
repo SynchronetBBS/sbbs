@@ -215,7 +215,7 @@ bool sbbs_t::start_batch_download()
 		curdirnum = batdn_dir[i];         /* for ARS */
 		unpadfname(batdn_name[i], fname);
 		if (cfg.dir[batdn_dir[i]]->seqdev) {
-			term->lncntr = 0;
+			reset_pause();
 			SAFEPRINTF2(path, "%s%s", cfg.temp_dir, fname);
 			if (!fexistcase(path)) {
 				seqwait(cfg.dir[batdn_dir[i]]->seqdev);
@@ -410,7 +410,7 @@ bool sbbs_t::process_batch_upload_queue()
 		const char* filename = filenames[i];
 		int         dir = batch_file_dir(&cfg, ini, filename);
 		curdirnum = dir; /* for ARS */
-		term->lncntr = 0; /* defeat pause */
+		reset_pause();
 
 		SAFEPRINTF2(src, "%s%s", cfg.temp_dir, filename);
 		SAFEPRINTF2(dest, "%s%s", cfg.dir[dir]->path, filename);
@@ -441,7 +441,7 @@ bool sbbs_t::process_batch_upload_queue()
 	DIR*    dir = opendir(cfg.temp_dir);
 	DIRENT* dirent;
 	while (dir != NULL && (dirent = readdir(dir)) != NULL) {
-		term->lncntr = 0; /* defeat pause */
+		reset_pause();
 		SAFEPRINTF2(src, "%s%s", cfg.temp_dir, dirent->d_name);
 		if (isdir(src))
 			continue;
@@ -502,7 +502,7 @@ void sbbs_t::batch_download(int xfrprot)
 
 	for (size_t i = 0; filenames[i] != NULL; ++i) {
 		char* filename = filenames[i];
-		term->lncntr = 0;                               /* defeat pause */
+		reset_pause();
 		if (xfrprot == -1 || checkprotresult(cfg.prot[xfrprot], 0, filename)) {
 			file_t f = {{}};
 			if (!batch_file_load(&cfg, ini, filename, &f)) {
@@ -543,7 +543,7 @@ void sbbs_t::batch_add_list(char *list)
 			if (!fgets(str, sizeof(str) - 1, stream))
 				break;
 			truncnl(str);
-			term->lncntr = 0;
+			reset_pause();
 			for (i = j = k = 0; i < usrlibs; i++) {
 				for (j = 0; j < usrdirs[i]; j++, k++) {
 					outchar('.');

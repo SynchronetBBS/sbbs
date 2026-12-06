@@ -4398,7 +4398,7 @@ void sbbs_t::reset_logon_vars(void)
 		term->row = 0;
 		term->rows = startup->default_term_height;
 		term->cols = startup->default_term_width;
-		term->lncntr = 0;
+		reset_pause();
 		term->cterm_version = 0;
 		term->cterm_fork = 0;
 		term->audio_apc = false;

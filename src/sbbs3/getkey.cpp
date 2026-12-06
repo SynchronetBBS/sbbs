@@ -45,7 +45,7 @@ char sbbs_t::getkey(int mode)
 	clearabort();
 	if ((sys_status & SS_USERON || action == NODE_DFLT) && !(mode & (K_GETSTR | K_NOSPIN)))
 		mode |= (useron.misc & SPIN);
-	term->lncntr = 0;
+	reset_pause();
 	getkey_last_activity = time(NULL);
 	if ((mode & K_LIGHTBAR) && term->mnebar_sel < 0)
 		mnebar_select_default(term->mnebars, term->mnebar_sel);
@@ -636,7 +636,7 @@ bool sbbs_t::yesno(const char *str, int mode)
 				term->newline();
 			if (!(mode & P_SAVEATR))
 				attr(LIGHTGRAY);
-			term->lncntr = 0;
+			reset_pause();
 			return true;
 		}
 		if (ch == no_key()) {
@@ -644,7 +644,7 @@ bool sbbs_t::yesno(const char *str, int mode)
 				term->newline();
 			if (!(mode & P_SAVEATR))
 				attr(LIGHTGRAY);
-			term->lncntr = 0;
+			reset_pause();
 			return false;
 		}
 	}
@@ -684,7 +684,7 @@ bool sbbs_t::noyes(const char *str, int mode)
 				term->newline();
 			if (!(mode & P_SAVEATR))
 				attr(LIGHTGRAY);
-			term->lncntr = 0;
+			reset_pause();
 			return true;
 		}
 		if (ch == yes_key()) {
@@ -692,7 +692,7 @@ bool sbbs_t::noyes(const char *str, int mode)
 				term->newline();
 			if (!(mode & P_SAVEATR))
 				attr(LIGHTGRAY);
-			term->lncntr = 0;
+			reset_pause();
 			return false;
 		}
 	}
@@ -750,7 +750,7 @@ int sbbs_t::getkeys(const char *keys, uint max, int mode)
 				attr(LIGHTGRAY);
 				term->newline();
 			}
-			term->lncntr = 0;
+			reset_pause();
 			return -1;
 		}
 		if (ch && !n && ((keys == NULL && !IS_DIGIT(ch)) || (strchr(str, ch)))) {  /* return character if in string */
@@ -779,7 +779,7 @@ int sbbs_t::getkeys(const char *keys, uint max, int mode)
 					attr(LIGHTGRAY);
 					term->newline();
 				}
-				term->lncntr = 0;
+				reset_pause();
 			}
 			return ch;
 		}
@@ -788,7 +788,7 @@ int sbbs_t::getkeys(const char *keys, uint max, int mode)
 				attr(LIGHTGRAY);
 				term->newline();
 			}
-			term->lncntr = 0;
+			reset_pause();
 			if (n)
 				return i | 0x80000000L;    /* return number plus high bit */
 			return 0;
@@ -810,7 +810,7 @@ int sbbs_t::getkeys(const char *keys, uint max, int mode)
 					attr(LIGHTGRAY);
 					term->newline();
 				}
-				term->lncntr = 0;
+				reset_pause();
 				return i | 0x80000000L;
 			}
 		}
@@ -897,7 +897,7 @@ bool sbbs_t::pause(bool set_abort)
 	if ((sys_status & SS_ABORT) || pause_inside)
 		return false;
 	pause_inside = true;
-	term->lncntr = 0;
+	reset_pause();
 	if (online == ON_REMOTE)
 		rioctl(IOFI);
 	term->pause_hotspot = term->add_pause_hotspot('\r');

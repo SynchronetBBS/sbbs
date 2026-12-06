@@ -1902,7 +1902,7 @@ int sbbs_t::exec(csi_t *csi)
 			pause();
 			return 0;
 		case CS_PAUSE_RESET:
-			term->lncntr = 0;
+			reset_pause();
 			return 0;
 		case CS_GETLINES:
 			getdimensions();

@@ -229,7 +229,7 @@ void sbbs_t::autohangup()
 	rioctl(IOFI);
 	if (!autohang)
 		return;
-	term->lncntr = 0;
+	reset_pause();
 	bputs(text[Disconnecting]);
 	attr(GREEN);
 	outchar('[');

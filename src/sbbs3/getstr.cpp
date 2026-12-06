@@ -657,7 +657,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 			term->newline();
 		} else
 			term->carriage_return();
-		term->lncntr = 0;
+		reset_pause();
 	}
 	return l;
 }
@@ -687,17 +687,17 @@ int sbbs_t::getnum(uint max, uint dflt, char* navkey)
 				continue;
 			}
 			term->newline();
-			term->lncntr = 0;
+			reset_pause();
 			return -1;
 		}
 		else if (sys_status & SS_ABORT) {
 			term->newline();
-			term->lncntr = 0;
+			reset_pause();
 			return -1;
 		}
 		else if (ch == CR) {
 			term->newline();
-			term->lncntr = 0;
+			reset_pause();
 			if (!n)
 				return dflt;
 			return i;
@@ -721,7 +721,7 @@ int sbbs_t::getnum(uint max, uint dflt, char* navkey)
 			outchar(ch);
 			if (i * 10UL > max && !(useron.misc & COLDKEYS) && keybuf_level() < 1) {
 				term->newline();
-				term->lncntr = 0;
+				reset_pause();
 				return i;
 			}
 		}

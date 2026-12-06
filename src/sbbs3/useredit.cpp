@@ -143,7 +143,7 @@ void sbbs_t::useredit(int usernumber)
 		        , u32toaf(user.flags2, tmp3), u32toaf(user.flags4, str));
 		bprintf(text[UeditExempts], u32toaf(user.exempt, tmp), u32toaf(user.rest, tmp2));
 		if (term->lncntr >= term->rows - 2)
-			term->lncntr = 0;
+			reset_pause();
 		if (user.misc & DELETED) {
 			if(user.deldate)
 				datestr(user.deldate, tmp);
@@ -338,7 +338,7 @@ void sbbs_t::useredit(int usernumber)
 				editfile(str);
 				break;
 			case 'I':
-				term->lncntr = 0;
+				reset_pause();
 				user_config(&user);
 				break;
 			case 'J':   /* Edit Minutes */
@@ -427,7 +427,7 @@ void sbbs_t::useredit(int usernumber)
 				putuserstr(user.number, USER_PHONE, user.phone);
 				break;
 			case 'Q':
-				term->lncntr = 0;
+				reset_pause();
 				cls();
 				free(ar);   /* assertion here */
 				bool_expr_free(find_expr);

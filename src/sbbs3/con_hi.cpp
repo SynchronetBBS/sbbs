@@ -132,7 +132,7 @@ bool sbbs_t::chksyspass(const char* sys_pw)
 		bputs(text[SystemPassword]);
 		getstr(str, sizeof(cfg.sys_pass) - 1, K_UPPER | K_NOECHO);
 		term->newline();
-		term->lncntr = 0;
+		reset_pause();
 	}
 	if (stricmp(cfg.sys_pass, str)) {
 		if (cfg.sys_misc & SM_ECHO_PW)

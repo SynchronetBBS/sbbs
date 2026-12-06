@@ -1356,7 +1356,7 @@ bool sbbs_t::spy(uint i /* node_num */)
 			continue;
 		}
 		if (ch < ' ') {
-			term->lncntr = 0;                       /* defeat pause */
+			reset_pause();
 			spy_socket[i - 1] = INVALID_SOCKET; /* disable spy output */
 			ch = handle_ctrlkey(ch, K_NONE);
 			spy_socket[i - 1] = passthru_thread_running ? client_socket_dup : client_socket;  /* enable spy output */

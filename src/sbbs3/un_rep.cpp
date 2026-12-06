@@ -193,7 +193,7 @@ bool sbbs_t::unpack_rep(char* repfile)
 			break;
 		}
 
-		term->lncntr = 0;                   /* defeat pause */
+		reset_pause();
 		if (fseek(rep, l, SEEK_SET) != 0) {
 			errormsg(WHERE, ERR_SEEK, msg_fname, l);
 			errors++;

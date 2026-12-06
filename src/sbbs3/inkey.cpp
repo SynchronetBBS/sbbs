@@ -210,7 +210,7 @@ char sbbs_t::handle_ctrlkey(char ch, int mode)
 		bputs(text[RawMsgInputModeIsNow]);
 		term->newline(2);
 		term->restoreline();
-		term->lncntr = 0;
+		reset_pause();
 		hotkey_inside &= ~(1 << ch);
 		if (action != NODE_MAIN && action != NODE_XFER)
 			return CTRL_Z;
@@ -261,7 +261,7 @@ char sbbs_t::handle_ctrlkey(char ch, int mode)
 				term->newline();
 				term->restoreline();
 			}
-			term->lncntr = 0;
+			reset_pause();
 			hotkey_inside &= ~(1 << ch);
 			return 0;
 		}
@@ -294,7 +294,7 @@ char sbbs_t::handle_ctrlkey(char ch, int mode)
 				term->newline();
 				term->restoreline();
 			}
-			term->lncntr = 0;
+			reset_pause();
 			hotkey_inside &= ~(1 << ch);
 			return 0;
 
@@ -317,7 +317,7 @@ char sbbs_t::handle_ctrlkey(char ch, int mode)
 				term->newline();
 				term->restoreline();
 			}
-			term->lncntr = 0;
+			reset_pause();
 			hotkey_inside &= ~(1 << ch);
 			return 0;
 		case CTRL_T: /* Ctrl-T Time information */
@@ -343,7 +343,7 @@ char sbbs_t::handle_ctrlkey(char ch, int mode)
 				bprintf(text[ReducedTime], timestr(event_time));
 			sync();
 			term->restoreline();
-			term->lncntr = 0;
+			reset_pause();
 			hotkey_inside &= ~(1 << ch);
 			return 0;
 		case CTRL_K:  /*  Ctrl-K Control key menu */
@@ -358,14 +358,14 @@ char sbbs_t::handle_ctrlkey(char ch, int mode)
 				bputs("\b ");
 			term->saveline();
 			attr(LIGHTGRAY);
-			term->lncntr = 0;
+			reset_pause();
 			if (mode & K_GETSTR)
 				bputs(text[GetStrMenu]);
 			else
 				bputs(text[ControlKeyMenu]);
 			sync();
 			term->restoreline();
-			term->lncntr = 0;
+			reset_pause();
 			hotkey_inside &= ~(1 << ch);
 			return 0;
 	}

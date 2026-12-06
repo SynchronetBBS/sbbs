@@ -464,7 +464,7 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 	}
 	ZERO_VAR(msg);              /* init to NULL, specify not-allocated */
 	if (!(mode & SCAN_CONT))
-		term->lncntr = 0;
+		reset_pause();
 	if ((msgs = getlastmsg(subnum, &last, 0)) == 0) {
 		if (mode & (SCAN_NEW | SCAN_TOYOU))
 			bprintf(text[NScanStatusFmt]
@@ -513,7 +513,7 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 		for (smb.curmsg = 0; smb.curmsg < smb.msgs; smb.curmsg++)
 			if (subscan[subnum].ptr < post[smb.curmsg].idx.number)
 				break;
-		term->lncntr = 0;
+		reset_pause();
 		bprintf(text[NScanStatusFmt]
 		        , cfg.grp[cfg.sub[subnum]->grp]->sname, cfg.sub[subnum]->lname, smb.msgs - smb.curmsg, msgs);
 		if (!smb.msgs) {       /* no messages at all */
@@ -534,7 +534,7 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 	}
 	else {
 		term->cleartoeol();
-		term->lncntr = 0;
+		reset_pause();
 		if (mode & SCAN_TOYOU)
 			bprintf(text[NScanStatusFmt]
 			        , cfg.grp[cfg.sub[subnum]->grp]->sname, cfg.sub[subnum]->lname, smb.msgs, msgs);

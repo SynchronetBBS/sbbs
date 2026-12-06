@@ -792,7 +792,7 @@ int sbbs_t::outchar(char ch)
 
 	if (ch == FF) {
 		if (term->lncntr > 0 && term->row > 0) {
-			term->lncntr = 0;
+			reset_pause();
 			term->newline(); // Legacy behavior: FF does LF first, conditional-LF would have made more sense (but would be a behavior change)
 			if (!(sys_status & SS_PAUSEOFF)) { // Intentionally ignore UPAUSE here
 				pause();
@@ -827,7 +827,7 @@ bool sbbs_t::pause_enabled() {
 
 bool sbbs_t::check_pause() {
 	if (term->lncntr == term->rows - 1 && pause_enabled()) {
-		term->lncntr = 0;
+		reset_pause();
 		pause();
 		return true;
 	}
@@ -968,7 +968,7 @@ void sbbs_t::ctrl_a(char x)
 			pause();
 			break;
 		case 'Q':   /* Pause reset */
-			term->lncntr = 0;
+			reset_pause();
 			break;
 		case 'T':   /* Time */
 			bputs(time_as_hhmmss(&cfg, time(nullptr), tmp, sizeof tmp));
@@ -1154,7 +1154,7 @@ bool sbbs_t::msgabort(bool clear)
 void sbbs_t::clearabort()
 {
 	if (sys_status & SS_ABORT) {
-		term->lncntr = 0;
+		reset_pause();
 		sys_status &= ~SS_ABORT;
 	}
 }

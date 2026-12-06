@@ -344,7 +344,7 @@ void sbbs_t::new_scan_ptr_cfg()
 			mnemonics(text[WhichOrAll]);
 			s = getkeys(keys, usrsubs[i]);
 			if (sys_status & SS_ABORT) {
-				term->lncntr = 0;
+				reset_pause();
 				return;
 			}
 			if (s == -1 || !s || s == quit_key())
@@ -481,7 +481,7 @@ void sbbs_t::new_scan_cfg(uint misc)
 				mnemonics(text[SScanCfgWhichSub]);
 			s = getkeys(keys, usrsubs[i]);
 			if (sys_status & SS_ABORT) {
-				term->lncntr = 0;
+				reset_pause();
 				return;
 			}
 			if (!s || s == -1 || s == quit_key())

@@ -189,7 +189,7 @@ int sbbs_t::listfiles(const int dirnum, const char *filespec, FILE* tofile, cons
 			if (useron.misc & BATCHFLAG && !tofile && found && found != lastbat
 			    && !(mode & (FL_EXT | FL_VIEW))) {
 				flagprompt = 0;
-				term->lncntr = 0;
+				reset_pause();
 				if ((i = batchflagprompt(&smb, bf, file_row, letter - 'A', file_count, search)) == 2) {
 					m = anchor;
 					found -= letter - 'A';
@@ -368,7 +368,7 @@ int sbbs_t::listfiles(const int dirnum, const char *filespec, FILE* tofile, cons
 			    || (useron.misc & BATCHFLAG && !tofile && term->lncntr >= term->rows - 2)
 			    ) {
 				flagprompt = 0;
-				term->lncntr = 0;
+				reset_pause();
 				lastbat = found;
 				if ((int)(i = batchflagprompt(&smb, bf, file_row, letter - 'A' + 1, file_count, search)) < 1) {
 					if ((int)i == -1)
@@ -398,7 +398,7 @@ int sbbs_t::listfiles(const int dirnum, const char *filespec, FILE* tofile, cons
 		}
 		if (useron.misc & BATCHFLAG && !tofile
 		    && term->lncntr >= term->rows - 2) {
-			term->lncntr = 0;       /* defeat pause() */
+			reset_pause();
 			flagprompt = 1;
 		}
 		m = next;
@@ -614,13 +614,13 @@ int sbbs_t::batchflagprompt(smb_t* smb, file_t** bf, uint* row, const int total
 				return 2;
 			}
 			d = mouse_list(this, row, total, str);
-			term->lncntr = 0;
+			reset_pause();
 			if (sys_status & SS_ABORT)
 				return -1;
 			if (d > 0) {     /* d is string length */
 				strupr(str);
 				term->newline();
-				term->lncntr = 0;
+				reset_pause();
 				for (c = 0; c < d; c++) {
 					if (batdn_total() >= cfg.max_batdn) {
 						bprintf(text[BatchDlQueueIsFull], str + c);
@@ -668,13 +668,13 @@ int sbbs_t::batchflagprompt(smb_t* smb, file_t** bf, uint* row, const int total
 				return 2;
 			}
 			d = mouse_list(this, row, total, str);
-			term->lncntr = 0;
+			reset_pause();
 			if (sys_status & SS_ABORT)
 				return -1;
 			if (d > 0) {     /* d is string length */
 				strupr(str);
 				term->newline();
-				term->lncntr = 0;
+				reset_pause();
 				for (c = 0; c < d; c++) {
 					if (str[c] == '*' || strchr(str + c, '.')) {     /* filename or spec given */
 //						f.dir=dirnum;
@@ -714,7 +714,7 @@ int sbbs_t::batchflagprompt(smb_t* smb, file_t** bf, uint* row, const int total
 			else {
 				d = mouse_list(this, row, total, str);
 			}
-			term->lncntr = 0;
+			reset_pause();
 			if (sys_status & SS_ABORT)
 				return -1;
 			if (d > 0) {     /* d is string length */
@@ -757,7 +757,7 @@ int sbbs_t::batchflagprompt(smb_t* smb, file_t** bf, uint* row, const int total
 						md--;
 					term->newline();
 				}
-				term->lncntr = 0;
+				reset_pause();
 				bool stopped = false;
 				for (c = 0; c < d && !stopped; c++) {
 					if (str[c] == '*' || strchr(str + c, '.')) {     /* filename or spec given */
@@ -1139,7 +1139,7 @@ int sbbs_t::listfileinfo(const int dirnum, const char *filespec, const int mode)
 				if (i < cfg.total_prots) {
 					delfiles(cfg.temp_dir, ALLFILES);
 					if (cfg.dir[f->dir]->seqdev) {
-						term->lncntr = 0;
+						reset_pause();
 						seqwait(cfg.dir[f->dir]->seqdev);
 						bprintf(text[RetrievingFile], f->name);
 						getfilepath(&cfg, f, str);

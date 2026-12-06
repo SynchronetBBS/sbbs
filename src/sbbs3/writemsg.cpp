@@ -1095,7 +1095,7 @@ uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, u
 		term->cursor_up(term->row - start_row);
 		if (!pauseoff)
 			sys_status &= ~SS_PAUSEOFF;
-		term->lncntr = 0;
+		reset_pause();
 	};
 	// Clears the screen and draws the lines around 'target', leaving the cursor on its row
 	auto       redraw = [&](uint target) {
