@@ -914,6 +914,7 @@ public:
 	void	revert_text(void);
 	char*	server_host_name(void);
 	char*	timestr(time_t);
+	char*	timestr_fit(time_t, const char* fmt, const char* arg = nullptr);
 	char*	datestr(time_t, char* str = nullptr);
 	char*	unixtodstr(time_t, char* str = nullptr);
 	char	timestr_output[60]{};

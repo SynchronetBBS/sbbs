@@ -333,8 +333,11 @@ char sbbs_t::handle_ctrlkey(char ch, int mode)
 			term->saveline();
 			attr(LIGHTGRAY);
 			now = time(NULL);
-			bprintf(text[TiLogon], timestr(logontime));
-			bprintf(text[TiNow], timestr(now), smb_zonestr(sys_timezone(&cfg), NULL));
+			bprintf(text[TiLogon], timestr_fit(logontime, text[TiLogon]));
+			{
+				const char* zone = smb_zonestr(sys_timezone(&cfg), NULL);
+				bprintf(text[TiNow], timestr_fit(now, text[TiNow], zone), zone);
+			}
 			bprintf(text[TiTimeon]
 			        , sectostr(timeon(), tmp));
 			bprintf(text[TiTimeLeft]

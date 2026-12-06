@@ -1031,6 +1031,31 @@ char* sbbs_t::timestr(time_t intime)
 	return ::timestr(&cfg, (time32_t)intime, timestr_output);
 }
 
+// Returns the full date/time string, or a compact one when the full one would
+// make a line of 'fmt' (with 'arg' as its second argument) wrap
+char* sbbs_t::timestr_fit(time_t intime, const char* fmt, const char* arg)
+{
+	char str[512];
+	char tmp[16];
+
+	timestr(intime);
+	snprintf(str, sizeof str, fmt, timestr_output, arg == nullptr ? "" : arg);
+	size_t width = 0;
+	for (const char* p = str; p != nullptr; p = strchr(p, '\n')) {
+		if (*p == '\n')
+			p++;
+		size_t len = term->bstrlen(p);
+		if (len > width)
+			width = len;
+	}
+	if (width < term->cols || intime == 0)
+		return timestr_output;
+	datestr(intime, timestr_output);
+	SAFECAT(timestr_output, " ");
+	SAFECAT(timestr_output, time_as_hhmm(&cfg, intime, tmp));
+	return timestr_output;
+}
+
 char* sbbs_t::datestr(time_t t, char* str)
 {
 	if (str == nullptr)
@@ -1059,7 +1084,8 @@ void sbbs_t::sys_info()
 			bprintf(text[SiSysFaddr], smb_faddrtoa(&cfg.faddr[i], tmp));
 		if (cfg.sys_location[0])
 			bprintf(text[SiSysLocation], cfg.sys_location);
-		bprintf(text[TiNow], timestr(now), smb_zonestr(sys_timezone(&cfg), NULL));
+		const char* zone = smb_zonestr(sys_timezone(&cfg), NULL);
+		bprintf(text[TiNow], timestr_fit(now, text[TiNow], zone), zone);
 		if (cfg.sys_op[0])
 			bprintf(text[SiSysop], cfg.sys_op);
 		bprintf(text[SiSysNodes], cfg.sys_nodes);
