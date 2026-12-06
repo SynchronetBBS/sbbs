@@ -389,9 +389,12 @@ void sbbs_t::show_thread(uint32_t msgnum, post_t* post, unsigned curmsg, int thr
 	        , post[i].num
 //		,msg.hdr.number
 	        , (unsigned)i == curmsg ? '>' : ':');
+	int name_width = (int)term->cols - (int)term->column - 12;
+	if (name_width < 1)
+		name_width = 1;
 	bprintf("\1w%-*.*s\1g%c\1g%c \1w%s\r\n"
-	        , (int)(term->cols - term->column - 12)
-	        , (int)(term->cols - term->column - 12)
+	        , name_width
+	        , name_width
 	        , msg.hdr.attr & MSG_ANONYMOUS && !sub_op(smb.subnum)
 	        ? text[Anonymous] : msghdr_field(&msg, msg.from)
 	        , (unsigned)i == curmsg ? '<' : ' '
