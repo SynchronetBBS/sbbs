@@ -1042,9 +1042,10 @@ public:
 #endif
 	;
 	int		outchar(char ch);				/* Output a char - check echo and emu.  */
-	int		cls() { return outchar(FF); }	// Clear the screen
+	int		cls(bool autopause = true);	// Clear the screen
 	bool	pause_enabled();		// Check if screen pausing is enabled
 	bool	check_pause();			// Check line counter (lncntr) and pause() if appropriate
+	void	reset_pause();			// Reset line counter: next auto-pause is a full screen away
 	int		outcp(enum unicode_codepoint, char cp437_fallback);
 	int		outcp(enum unicode_codepoint, const char* cp437_fallback = NULL);
 	void	wide(const char*);

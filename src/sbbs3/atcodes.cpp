@@ -1275,6 +1275,11 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 		return nulstr;
 	}
 
+	if (strcmp(sp, "CLEAR_NOPAUSE") == 0) {
+		cls(/* autopause: */ false);
+		return nulstr;
+	}
+
 	if (strcmp(sp, "GETDIM") == 0) {
 		getdimensions();
 		return nulstr;
@@ -1303,7 +1308,7 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 	}
 
 	if (!strcmp(sp, "RESETPAUSE")) {
-		term->lncntr = 0;
+		reset_pause();
 		return nulstr;
 	}
 

@@ -808,6 +808,18 @@ int sbbs_t::outchar(char ch)
 	return 0;
 }
 
+int sbbs_t::cls(bool autopause)
+{
+	if (!autopause)
+		reset_pause();
+	return outchar(FF);
+}
+
+void sbbs_t::reset_pause()
+{
+	term->lncntr = 0;
+}
+
 bool sbbs_t::pause_enabled() {
 	return (((useron.misc ^ (console & CON_PAUSE)) & UPAUSE) || (sys_status & SS_PAUSEON))
 		&& !(sys_status & (SS_PAUSEOFF | SS_ABORT));

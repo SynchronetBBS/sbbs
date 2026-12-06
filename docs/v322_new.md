@@ -947,6 +947,8 @@
   filesystem block size
 - New `E` duration format (e.g. `@XFER_TIME:E@`, `@TLEFT:E@`): words down to
   the second, e.g. "1 minute 42 seconds"
+- New `@CLEAR_NOPAUSE@` clears the screen without the automatic pause
+  that `@CLS@` and `@CLEAR@` do when there is unread output on the screen
 - New `@RAINBOW:DEFAULT@` restores the configured rainbow colors after a
   `@RAINBOW:<list>@`
 - New PCBoard @-code aliases (issue #940):
