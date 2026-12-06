@@ -211,6 +211,11 @@
   `AP180701.ZIP (1,568,203 bytes) sent in 0:01:42 (15,374 cps).`
   (new `FileSentIn` and `FileReceivedIn` text strings; batch and SFTP
   transfers keep the old message) (#1158)
+- Fixed: sending a path with wildcards (e.g. the sysop `;GET` command)
+  through a protocol driver that expands them itself, such as DSZ,
+  reported the pattern as one file of -1 bytes and added -1 to the
+  download stats. Each matching file is now reported and counted with
+  its own size, and a DSZ log is checked file by file (#250)
 - `printfile()` now handles files of 2 GiB or larger
 - A `?script` command line with a relative path (e.g. `?tests/test.js`)
   that isn't found relative to the `ctrl` directory is now also searched

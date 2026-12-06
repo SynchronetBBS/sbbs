@@ -436,33 +436,63 @@ bool sbbs_t::sendfile(char* fname, char prot, const char* desc, bool autohang)
 	}
 	time_t elapsed = 0;
 	error = protocol(cfg.prot[i], XFER_DOWNLOAD, fname, fname, false, autohang, &elapsed);
-	if (cfg.prot[i]->misc & PROT_DSZLOG)
-		result = checkdszlog(fname);
-	else
-		result = (error == 0);
 
-	if (result) {
-		off_t length = flength(fname);
-		logon_dlb += length;    /* Update stats */
-		logon_dls++;
-		useron.dls = (uint)adjustuserval(&cfg, &useron, USER_DLS, 1);
-		useron.dlb = (uint32_t)adjustuserval(&cfg, &useron, USER_DLB, length);
-		downloadedbytes(length, elapsed);
-		char bytes[32];
-		u64toac(length, bytes);
-		if (current_file != nullptr && strcmp(current_file->name, getfname(fname)) == 0)
-			show_xfer_result(current_file, length, /* upload: */ false, elapsed);
-		else {
-			file_t f = {{}};
-			f.name = getfname(fname);
-			f.dir = INVALID_DIR;
-			f.size = length;
-			show_xfer_result(&f, length, /* upload: */ false, elapsed);
+	// A wildcard path is expanded by some protocol drivers (e.g. DSZ, or a shell): #250
+	glob_t g = {};
+	bool   globbed = false;
+	if (flength(fname) < 0 && strcspn(fname, "*?") != strlen(fname)) {
+		glob(fname, 0, NULL, &g);
+		globbed = true;
+	}
+	bool   expanded = globbed && g.gl_pathc > 0;
+	size_t count = expanded ? g.gl_pathc : 1;
+	size_t sent = 0;
+	off_t  total = 0;
+	bool   dszlog = (cfg.prot[i]->misc & PROT_DSZLOG) != 0;
+	if (dszlog || error == 0) {
+		for (size_t n = 0; n < count; ++n) {
+			const char* path = expanded ? g.gl_pathv[n] : fname;
+			if (dszlog && !checkdszlog(path)) {
+				if (count > 1) {
+					bprintf(text[FileNotSent], getfname(path));
+					llprintf(LOG_NOTICE, "D!", "attempted to download %s: %s", desc == NULL ? "file" : desc, path);
+				}
+				continue;
+			}
+			off_t length = flength(path);
+			if (length < 0)
+				length = 0;
+			logon_dlb += length;    /* Update stats */
+			logon_dls++;
+			useron.dls = (uint)adjustuserval(&cfg, &useron, USER_DLS, 1);
+			useron.dlb = (uint32_t)adjustuserval(&cfg, &useron, USER_DLB, length);
+			// The protocol's elapsed time covers every file sent, not just this one
+			time_t file_elapsed = (count > 1) ? -1 : elapsed;
+			if (current_file != nullptr && strcmp(current_file->name, getfname(path)) == 0)
+				show_xfer_result(current_file, length, /* upload: */ false, file_elapsed);
+			else {
+				file_t f = {{}};
+				f.name = getfname(path);
+				f.dir = INVALID_DIR;
+				f.size = length;
+				show_xfer_result(&f, length, /* upload: */ false, file_elapsed);
+			}
+			char bytes[32];
+			llprintf("D-", "downloaded %s: %s (%s bytes)"
+			         , desc == NULL ? "file" : desc, path, u64toac(length, bytes));
+			total += length;
+			sent++;
 		}
-		llprintf("D-", "downloaded %s: %s (%s bytes)"
-		            , desc == NULL ? "file" : desc, fname, bytes);
+	}
+	if (globbed)
+		globfree(&g);
+
+	result = (sent > 0 && sent == count);
+	if (sent > 0)
+		downloadedbytes(total, elapsed);
+	if (result)
 		autohangup();
-	} else {
+	else if (sent == 0) {
 		bprintf(text[FileNotSent], getfname(fname));
 		llprintf(LOG_NOTICE, "D!", "attempted to download %s: %s", desc == NULL ? "file" : desc, fname);
 	}
