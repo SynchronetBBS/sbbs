@@ -159,23 +159,9 @@ object WebCfgDlg: TWebCfgDlg
         TabOrder = 7
         OnClick = RateLimitButtonClick
       end
-      object ProxyButton: TButton
-        Left = 171
-        Top = 131
-        Width = 135
-        Height = 25
-        Hint = 
-          'Configure client IP header, PROXY protocol support, and trusted ' +
-          'proxies'
-        ParentShowHint = False
-        ShowHint = True
-        Caption = 'Reverse Proxy...'
-        TabOrder = 8
-        OnClick = ProxyButtonClick
-      end
       object KeepAliveButton: TButton
         Left = 171
-        Top = 161
+        Top = 131
         Width = 135
         Height = 25
         Hint = 
@@ -184,8 +170,22 @@ object WebCfgDlg: TWebCfgDlg
         ParentShowHint = False
         ShowHint = True
         Caption = 'Keep-Alive...'
-        TabOrder = 9
+        TabOrder = 8
         OnClick = KeepAliveButtonClick
+      end
+      object ProxyButton: TButton
+        Left = 171
+        Top = 161
+        Width = 135
+        Height = 25
+        Hint = 
+          'Configure client IP header, PROXY protocol support, and trusted ' +
+          'proxies'
+        ParentShowHint = False
+        ShowHint = True
+        Caption = 'Reverse Proxy...'
+        TabOrder = 9
+        OnClick = ProxyButtonClick
       end
     end
     object TlsTabSheet: TTabSheet
