@@ -32,7 +32,16 @@
 #define MAX_LINE_LEN    ((term->cols - 1) * UTF8_MAX_LEN + 3)
 
 const char *quote_fmt = " > %.*s\r\n";
+#define QUOTE_PREFIX_COLS 3 // " > "
 void quotestr(char *str);
+
+// Formats 'line' with quote_fmt, cut (by columns) to fit the terminal
+static void format_quote(Terminal* term, char* buf, size_t size, const char* line)
+{
+	size_t bytes = 0;
+	term->bstrlen(line, P_AUTO_UTF8, term->cols - 1 - QUOTE_PREFIX_COLS, &bytes);
+	safe_snprintf(buf, size, quote_fmt, (int)bytes, line);
+}
 
 /****************************************************************************/
 /* Returns temporary message text filename (for message/text editors)		*/
@@ -132,6 +141,8 @@ bool sbbs_t::quotemsg(smb_t* smb, smbmsg_t* msg, bool tails)
 				wrap_cols = cfg.xedit[useron_xedit - 1]->quotewrap_cols;
 			if (wrap_cols == 0)
 				wrap_cols = term->cols - 1;
+			if (!useron_xedit) // the internal editor adds a quote prefix
+				wrap_cols -= QUOTE_PREFIX_COLS;
 			wrapped = ::wordwrap(buf, wrap_cols, org_cols - 1, /* handle_quotes: */ TRUE, is_utf8 ? P_UTF8 : 0);
 		}
 		if (wrapped != NULL) {
@@ -381,7 +392,7 @@ bool sbbs_t::writemsg(const char *fname, const char *top, char *subj, int mode, 
 				if (!fgets(str, sizeof(str), stream))
 					break;
 				quotestr(str);
-				SAFEPRINTF2(tmp, quote_fmt, term->cols - 4, str);
+				format_quote(term, tmp, sizeof tmp, str);
 				if (write(file, tmp, strlen(tmp)) > 0)
 					linesquoted++;
 			}
@@ -848,7 +859,7 @@ bool sbbs_t::quote_lines(FILE* quotes, str_list_t* quoted)
 	}
 	auto add = [&](char* line) {
 		quotestr(line);
-		SAFEPRINTF2(tmp, quote_fmt, term->cols - 4, line);
+		format_quote(term, tmp, sizeof tmp, line);
 		if (strListPush(quoted, tmp) != NULL)
 			linesquoted++;
 	};

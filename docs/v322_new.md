@@ -312,6 +312,9 @@
   being replied to, at the end or before line x (issue #1011)
 - Fix: quoting a list such as `1,3-4` of the original message quoted
   lines 1 through 4
+- Fix: quoted lines lost their last few characters (most of a line, in
+  UTF-8 text); the internal editor's quotes are now wrapped to fit after
+  the " > " prefix
 - Fix: after typing a multi-byte (e.g. emoji) character into a UTF-8
   input field, the cursor jumped back to the start of the field, so
   text typed next overwrote it on screen
