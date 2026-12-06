@@ -1786,7 +1786,9 @@ int zmodem_send_from(zmodem_t* zm, FILE* fp, uint64_t pos, uint64_t* sent)
 					zmodem_send_data(zm, ZCRCE, /* data: */ NULL, /* len: */ 0);
 					return rx_type;
 				}
-			} else
+			} else if (c == XON || c == (XON | 0x80) || c == XOFF || c == (XOFF | 0x80))
+				lprintf(zm, LOG_DEBUG, "Ignoring back-channel flow control: %s", chr(c));
+			else
 				lprintf(zm, LOG_INFO, "Unexpected back-channel data received: %s", chr(c));
 		}
 		if (is_cancelled(zm))
@@ -1947,7 +1949,7 @@ BOOL zmodem_send_file(zmodem_t* zm, char* fname, FILE* fp, BOOL request_init, ti
 	zm->file_skipped = FALSE;
 
 	if (zm->no_streaming)
-		lprintf(zm, LOG_WARNING, "Streaming disabled");
+		lprintf(zm, LOG_INFO, "Streaming disabled");
 
 	if (request_init) {
 		for (zm->errors = 0; zm->errors <= zm->max_errors && !is_cancelled(zm) && is_connected(zm); zm->errors++) {

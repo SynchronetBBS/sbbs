@@ -489,7 +489,7 @@ static int recv_buffer(int timeout /* seconds */)
 							if (fds.revents & POLLHUP)
 								connected = FALSE;
 							if (i == 0)
-								lprintf(LOG_WARNING, "Receive timeout (%u seconds)", timeout);
+								lprintf(LOG_DEBUG, "Receive timeout (%u seconds)", timeout);
 							else
 								lprintf(LOG_ERR, "Receive ERROR %d", magic_errno);
 						}
@@ -514,7 +514,7 @@ static int recv_buffer(int timeout /* seconds */)
 								connected = FALSE;
 							}
 							else
-								lprintf(LOG_WARNING, "Receive timeout (%u seconds)", timeout);
+								lprintf(LOG_DEBUG, "Receive timeout (%u seconds)", timeout);
 						}
 						else {
 							timeout = 0;
