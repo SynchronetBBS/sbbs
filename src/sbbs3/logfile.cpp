@@ -402,7 +402,7 @@ extern "C" FILE* fopenlog(scfg_t* cfg, const char* path, bool shareable)
 	if ((fp = fnopen(&file, path, mode)) == NULL)
 		return NULL;
 
-	if (cfg->max_log_size && cfg->max_logs_kept && filelength(file) >= (off_t)cfg->max_log_size) {
+	if (cfg->max_log_size && (cfg->max_logs_kept || cfg->timestamp_rotated_logs) && filelength(file) >= (off_t)cfg->max_log_size) {
 #ifdef _WIN32 // Can't rename an open file on Windows
 		fclose(fp);
 #endif
@@ -432,7 +432,7 @@ extern "C" size_t fprintlog(scfg_t* cfg, FILE** fp, const char* str)
 		, tm.tm_hour, tm.tm_min, tm.tm_sec
 		, str);
 	fflush(*fp);
-	if (cfg->max_log_size && cfg->max_logs_kept && ftell(*fp) >= (off_t)cfg->max_log_size) {
+	if (cfg->max_log_size && (cfg->max_logs_kept || cfg->timestamp_rotated_logs) && ftello(*fp) >= (off_t)cfg->max_log_size) {
 		fclose(*fp);
 		*fp = NULL;
 	}

@@ -1992,7 +1992,7 @@ static char dated_log_help[] =
 	"\n"
 	"The undated log files in the `Directory` itself (e.g. `error.log`) are\n"
 	"rotated by size (`Maximum Undated File Size`).  A pattern for the\n"
-	"timestamped copies (see `Timestamp Rotated Files`) can archive them.\n"
+	"timestamped copies (see `Maximum Undated File Size`) can archive them.\n"
 	"\n"
 	"A daily run is limited in time, so a large backlog of old files is\n"
 	"worked through over several days.\n"
@@ -2244,14 +2244,15 @@ static bool log_cfg(void)
 	while (1) {
 		i = 0;
 		snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Directory", cfg.logs_dir);
-		if (cfg.max_log_size && cfg.max_logs_kept)
+		if (cfg.max_log_size && cfg.timestamp_rotated_logs)
+			snprintf(str, sizeof str, "%s bytes, timestamped"
+			         , byte_count_to_str(cfg.max_log_size, size, sizeof size));
+		else if (cfg.max_log_size && cfg.max_logs_kept)
 			snprintf(str, sizeof str, "%s bytes, keep %u"
 			         , byte_count_to_str(cfg.max_log_size, size, sizeof size), cfg.max_logs_kept);
 		else
 			SAFECOPY(str, "Unlimited");
 		snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Maximum Undated File Size", str);
-		snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Timestamp Rotated Files"
-		         , cfg.timestamp_rotated_logs ? "Yes" : "No");
 		snprintf(opt[i++], MAX_OPLN, "%-27.27s%d pattern%s", "Dated Files..."
 		         , cfg.total_dated_logs, cfg.total_dated_logs == 1 ? "" : "s");
 		snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Archive Directory"
@@ -2264,10 +2265,8 @@ static bool log_cfg(void)
 			"(one per day) go in its `logs` sub-directory.\n"
 			"\n"
 			"`Maximum Undated File Size`: the size at which an undated log file (e.g.\n"
-			"`error.log`) is rotated, and the number of rotated files to keep.\n"
-			"\n"
-			"`Timestamp Rotated Files`: rotate full undated log files to dated\n"
-			"log files instead of numbered copies.\n"
+			"`error.log`) is rotated, and whether the rotated files are numbered\n"
+			"(and how many to keep) or timestamped.\n"
 			"\n"
 			"`Dated Files...`: file name patterns of dated log files, with the days\n"
 			"after which matching files are archived and removed.\n"
@@ -2326,36 +2325,51 @@ static bool log_cfg(void)
 					"  `guru.log`\n"
 					"  `events.log` (or `events#.log`)\n"
 					"\n"
-					"The largest supported log file size limit is 4294967295 (3.99G) bytes.\n"
-					"Log files that have reached or exceeded the configured size limit are\n"
-					"retained by renaming the `*.log` file to `*.#.log` beginning with `*.0.log`.\n"
+					"A log file that has reached or exceeded the size limit is rotated.\n"
+					"The rotated files are either `Numbered` (renamed to `*.#.log`,\n"
+					"beginning with `*.0.log`) or `Timestamped` (renamed to\n"
+					"`*.YYYYMMDDTHHMMSS.log`, e.g. `error.20261204T191020.log`).\n"
 					"\n"
-					"You must also specify the number of older/max-size log files to retain.\n"
-					"Retaining `0` log files disables the size limit.\n"
-					"The largest number of supported retained rotated log files is 9999.\n"
-					"Oldest rotated log files are automatically deleted to save disk space.\n"
+					"For numbered files, you must also specify the number of old files to\n"
+					"retain; the oldest are deleted to save disk space.  Retaining `0`\n"
+					"files disables the size limit.  The largest number is 9999.\n"
+					"\n"
+					"Timestamped files are never renamed again and not deleted for you.\n"
+					"Add a `Dated Files` pattern for them (e.g. `*.????????T??????.log`)\n"
+					"to have them compressed, moved to the `Archive Directory` and\n"
+					"removed by age.\n"
 				;
 				byte_count_to_str(cfg.max_log_size, str, sizeof(str));
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Undated Log File Size (in bytes, 0=Unlimited)", str, 10, K_EDIT | K_UPPER) > 0) {
-					cfg.max_log_size = (uint32_t)parse_byte_count(str, 1);
+					cfg.max_log_size = parse_byte_count(str, 1);
 					if (cfg.max_log_size) {
-						SAFEPRINTF(str, "%u", cfg.max_logs_kept);
-						if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Number of old Log Files to Keep", str, 4, K_EDIT | K_NUMBER) > 0)
-							cfg.max_logs_kept = atoi(str);
+						i = cfg.timestamp_rotated_logs ? 1 : 0;
+						strcpy(opt[0], "Numbered");
+						strcpy(opt[1], "Timestamped");
+						opt[2][0] = 0;
+						i = uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &i, 0, "Rotated Files", opt);
+						if (i == 0 || i == 1)
+							cfg.timestamp_rotated_logs = (i == 1);
+						if (!cfg.timestamp_rotated_logs) {
+							SAFEPRINTF(str, "%u", cfg.max_logs_kept);
+							if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Number of old Log Files to Keep", str, 4, K_EDIT | K_NUMBER) > 0)
+								cfg.max_logs_kept = atoi(str);
+						}
 					}
 				}
 				break;
-			case 3:
+			case 2:
 				changed |= dated_log_cfg();
 				break;
-			case 4:
+			case 3:
 				uifc.helpbuf =
 					"`Archive Directory:`\n"
 					"\n"
 					"Directory that dated log files are moved to when they are archived (see\n"
 					"`Dated Files`), compressed or not.  It may be on another volume.\n"
 					"A relative path is relative to the data directory (e.g. `logs/archive/`\n"
-					"is the `archive` sub-directory of `data/logs/`).\n"
+					"is the `archive` sub-directory of `data/logs/`).  An absolute path\n"
+					"(e.g. `/mnt/backup/logs/` or `D:\\logs\\`) may also be used.\n"
 					"\n"
 					"When this is blank, dated log files are archived in place.\n"
 					"\n"
@@ -2369,30 +2383,6 @@ static bool log_cfg(void)
 						backslash(dir);
 					SAFECOPY(cfg.logs_archive_dir, dir);
 				}
-				break;
-			case 2:
-				i = cfg.timestamp_rotated_logs ? 0 : 1;
-				uifc.helpbuf =
-					"`Timestamp Rotated Files:`\n"
-					"\n"
-					"When `Yes`, an undated log file (e.g. `error.log`) that reaches the\n"
-					"`Maximum Undated File Size` is renamed to a timestamped file in the\n"
-					"same directory, e.g. `error.20261204T191020.log`, instead of to a\n"
-					"numbered file (`error.0.log`).\n"
-					"\n"
-					"Timestamped files are never renamed again.  Add a `Dated Files`\n"
-					"pattern for them (e.g. `error.*.log`) to have them compressed, moved\n"
-					"to the `Archive Directory` and removed by age.\n"
-					"\n"
-					"When `No`, the number of old files to keep applies and the oldest\n"
-					"numbered file is deleted at each rotation.\n"
-				;
-				strcpy(opt[0], "Yes");
-				strcpy(opt[1], "No");
-				opt[2][0] = 0;
-				i = uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &i, 0, "Timestamp Rotated Files", opt);
-				if (i == 0 || i == 1)
-					cfg.timestamp_rotated_logs = (i == 0);
 				break;
 		}
 	}

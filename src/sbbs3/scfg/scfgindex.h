@@ -10928,11 +10928,6 @@ static const scfg_option_t scfg_option_index[] = {
 		"External Programs > Timed Events"
 	},
 	{
-		"Timestamp Rotated Files",
-		"Log Files...",
-		"System > Log Files... > Timestamp Rotated Files"
-	},
-	{
 		"TLS (encryption)",
 		"Message Queue Telemetry Transport",
 		"Networks > Message Queue Telemetry Transport > TLS (encryption)"

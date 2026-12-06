@@ -18,10 +18,10 @@
   during daily maintenance (#1464). `update.js` adds the stock patterns
   with no ages set, so nothing changes until they are set in SCFG
   (patterns are relative to the log files directory, e.g. `logs/http-*.log`)
-- New **Timestamp Rotated Files** option (SCFG Log Files): a full undated log
-  file (e.g. `error.log`) is renamed to `error.<date>T<time>.log` instead of
-  `error.0.log`, so a Dated Files pattern (`error.*.log`) can archive and
-  remove it (#1469)
+- Undated log files (e.g. `error.log`) can now be rotated by size to
+  timestamped names (`error.<date>T<time>.log`) instead of numbered ones
+  (SCFG Log Files->Maximum Undated File Size), so a Dated Files pattern
+  (`*.????????T??????.log`) can archive and remove them (#1469)
 - Fix: a failure finishing an archive (e.g. a full disk), when creating a
   QWK or REP packet, a SBBSecho bundle or with `Archive.create()`, wasn't
   detected
