@@ -1711,6 +1711,64 @@ static void websrvr_filebase_cfg(web_startup_t* startup)
 	}
 }
 
+static void websrvr_keepalive_cfg(web_startup_t* startup)
+{
+	static int cur, bar;
+	char       str[256];
+
+	while (1) {
+		int i = 0;
+		snprintf(opt[i++], MAX_OPLN, "%-25s%s", "Idle Timeout", vduration(startup->keepalive_timeout, "<Max Inactivity>"));
+		snprintf(opt[i++], MAX_OPLN, "%-25s%s", "Max Requests", maximum(startup->max_keepalive_requests));
+		snprintf(opt[i++], MAX_OPLN, "%-25s%s", "Max Duration", vduration(startup->max_connection_duration, "Unlimited"));
+		opt[i][0] = '\0';
+
+		uifc.helpbuf =
+			"`Web Server Keep-Alive Connections:`\n"
+			"\n"
+			"An HTTP/1.1 client may send many requests over one connection, which\n"
+			"is kept open between them.  These settings limit how long such a\n"
+			"connection is kept.  A client whose connection is closed opens a new\n"
+			"one for its next request; it is not logged out.\n"
+			"\n"
+			"`Idle Timeout`: close a connection when no new request arrives within\n"
+			"this long of the previous one.  `0`, or a value of `Max Inactivity` or\n"
+			"more, uses `Max Inactivity` instead.  The default is `15 seconds`.\n"
+			"\n"
+			"`Max Requests`: close a connection after it has carried this many\n"
+			"requests.  `0` is unlimited.  The default is `1000`.\n"
+			"\n"
+			"`Max Duration`: close a connection once it has been open this long,\n"
+			"after the response to its next request.  `0` is unlimited.  The\n"
+			"default is `1 hour`.\n"
+			"\n"
+			"The last response on a connection says `Connection: close`, and its\n"
+			"client reconnects, which subjects it again to the IP address filters\n"
+			"and connection rate limiting.\n"
+		;
+		switch (uifc.list(WIN_ACT | WIN_ESC | WIN_MID | WIN_SAV, 0, 0, 0, &cur, &bar
+		                  , "Web Server Keep-Alive Connections", opt)) {
+			case 0:
+				SAFECOPY(str, duration(startup->keepalive_timeout, false, "0"));
+				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Keep-Alive Idle Timeout (0=Max Inactivity)", str, 10, K_EDIT) > 0)
+					startup->keepalive_timeout = (uint)parse_duration(str);
+				break;
+			case 1:
+				SAFEPRINTF(str, "%u", startup->max_keepalive_requests);
+				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Requests per Connection (0=Unlimited)", str, 10, K_EDIT | K_NUMBER) > 0)
+					startup->max_keepalive_requests = atoi(str);
+				break;
+			case 2:
+				SAFECOPY(str, duration(startup->max_connection_duration, false, "0"));
+				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Connection Duration (0=Unlimited)", str, 10, K_EDIT) > 0)
+					startup->max_connection_duration = (uint)parse_duration(str);
+				break;
+			default:
+				return;
+		}
+	}
+}
+
 static void websrvr_cfg(void)
 {
 	static int    cur, bar;
@@ -1775,6 +1833,14 @@ static void websrvr_cfg(void)
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Log Error When Full", startup.max_clients_error ? "Yes" : "No");
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Max Inactivity", vduration(startup.max_inactivity, strDefault));
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Max Concurrent Connections", maximum(startup.max_concurrent_connections));
+		str[0] = '\0';
+		if (startup.keepalive_timeout > 0)
+			snprintf(str, sizeof str, "%s idle", duration_to_str(startup.keepalive_timeout, tmp, sizeof tmp));
+		if (startup.max_keepalive_requests > 0)
+			sprintf(str + strlen(str), "%s%u requests", str[0] ? ", " : "", startup.max_keepalive_requests);
+		if (startup.max_connection_duration > 0)
+			sprintf(str + strlen(str), "%s%s max", str[0] ? ", " : "", duration_to_str(startup.max_connection_duration, tmp, sizeof tmp));
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Keep-Alive Connections...", str[0] ? str : "Unlimited");
 		str[0] = '\0';
 		if (startup.max_connects_per_period > 0 && startup.connect_rate_limit_period > 0)
 			SAFECOPY(str, "Connections");
@@ -1856,6 +1922,9 @@ static void websrvr_cfg(void)
 			"\n"
 			"`Max Concurrent Connections`: limit simultaneous connections from a\n"
 			"single client IP address.\n"
+			"\n"
+			"`Keep-Alive Connections`: limits on how long a connection is kept open\n"
+			"for further requests.\n"
 			"\n"
 			"`Rate Limiting`: limits on the rate of connections and requests.\n"
 			"\n"
@@ -1971,40 +2040,43 @@ static void websrvr_cfg(void)
 					startup.max_concurrent_connections = atoi(str);
 				break;
 			case 15:
-				web_rate_limit_cfg(&startup);
+				websrvr_keepalive_cfg(&startup);
 				break;
 			case 16:
+				web_rate_limit_cfg(&startup);
+				break;
+			case 17:
 				uifc.input(WIN_MID | WIN_SAV, 0, 0, "Authentication Methods"
 				           , startup.default_auth_list, sizeof(startup.default_auth_list) - 1, K_EDIT);
 				break;
-			case 17:
+			case 18:
 				SAFEPRINTF(str, "%u", startup.outbuf_drain_timeout);
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Output Buffer Drain Timeout (milliseconds)"
 				               , str, 5, K_NUMBER | K_EDIT) > 0)
 					startup.outbuf_drain_timeout = atoi(str);
 				break;
-			case 18:
+			case 19:
 				startup.options ^= BBS_OPT_NO_HOST_LOOKUP;
 				break;
-			case 19:
+			case 20:
 				websrvr_proxy_cfg(&startup);
 				break;
-			case 20:
+			case 21:
 				websrvr_cgi_cfg(&startup);
 				break;
-			case 21:
+			case 22:
 				websrvr_filebase_cfg(&startup);
 				break;
-			case 22:
+			case 23:
 				getar("Web Server Login", startup.login_ars, /* helpbuf: */ NULL);
 				break;
-			case 23:
+			case 24:
 				getar("Web Server Login Info Saved", startup.login_info_save, /* helpbuf: */ NULL);
 				break;
-			case 24:
+			case 25:
 				js_startup_cfg(&startup.js);
 				break;
-			case 25:
+			case 26:
 				login_attempt_cfg(&startup.login_attempt);
 				break;
 			default:

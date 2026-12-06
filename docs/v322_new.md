@@ -504,6 +504,12 @@
   request)
 - Connection and request rate limiters share the common
   auto-filter (see Servers)
+- New limits on HTTP keep-alive connections: `KeepAliveTimeout` (idle
+  time allowed between requests, default 15 seconds; previously
+  `MaxInactivity`, 2 minutes), `MaxKeepAliveRequests` (default 1000) and
+  `MaxConnectionDuration` (default 1 hour). A connection that reaches
+  either limit is closed after its response, so a persistent client
+  reconnects and is filtered again (issue #1154)
 - Web access log lines for unauthenticated requests now include
   protocol, IP, requested URL, and ARS
 - TLS log lines (e.g. "No data was read because the remote system
@@ -895,6 +901,8 @@
   menu path rendered as a CP437 box-drawing tree
 - New per-server **Rate Limiting...** submenus under Web Server,
   FTP Server, Mail Server, and Services
+- New **Web Server → Keep-Alive Connections...** submenu (idle timeout,
+  maximum requests and duration of a connection)
 - New **DKIM Signing / Domain / Selector** options under Mail Server
   → SendMail Support, for outbound DKIM message signing
 - New **Terminal Server → Max Concurrent Connections...**

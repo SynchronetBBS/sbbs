@@ -939,6 +939,12 @@ bool sbbs_read_ini(
 
 		web->max_cgi_inactivity
 		    = (uint16_t)iniGetDuration(list, section, "MaxCgiInactivity", WEB_DEFAULT_MAX_CGI_INACTIVITY);  /* seconds */
+		web->keepalive_timeout
+		    = (uint)iniGetDuration(list, section, "KeepAliveTimeout", WEB_DEFAULT_KEEPALIVE_TIMEOUT);
+		web->max_keepalive_requests
+		    = iniGetUInteger(list, section, "MaxKeepAliveRequests", WEB_DEFAULT_MAX_KEEPALIVE_REQUESTS);
+		web->max_connection_duration
+		    = (uint)iniGetDuration(list, section, "MaxConnectionDuration", WEB_DEFAULT_MAX_CONNECTION_DURATION);
 
 		sbbs_get_sound_settings(list, section, &web->sound, &global->sound);
 
@@ -1550,6 +1556,12 @@ bool sbbs_write_ini(
 			if (!iniSetDuration(lp, section, strMaxInactivity, web->max_inactivity, &style))
 				break;
 			if (!iniSetDuration(lp, section, "MaxCgiInactivity", web->max_cgi_inactivity, &style))
+				break;
+			if (!iniSetDuration(lp, section, "KeepAliveTimeout", web->keepalive_timeout, &style))
+				break;
+			if (!iniSetUInteger(lp, section, "MaxKeepAliveRequests", web->max_keepalive_requests, &style))
+				break;
+			if (!iniSetDuration(lp, section, "MaxConnectionDuration", web->max_connection_duration, &style))
 				break;
 
 			if (web->sem_chk_freq == global->sem_chk_freq)

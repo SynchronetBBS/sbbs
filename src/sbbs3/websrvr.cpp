@@ -4069,6 +4069,55 @@ static bool request_allowed(http_session_t * session)
 	return true;
 }
 
+// Wait for the next request on a kept-alive connection, for up to KeepAliveTimeout
+static bool keepalive_wait(http_session_t * session)
+{
+	uint timeout = startup->keepalive_timeout;
+	bool rd = false;
+
+	if (timeout == 0 || timeout >= startup->max_inactivity)
+		return true;
+	// tls_pending stays set after a request is read, whether or not cryptlib
+	// holds more decrypted data (e.g. a pipelined request), which never makes
+	// the socket readable: look for it (non-blocking)
+	if (session->is_tls && session->tls_pending && !session->peeked_valid) {
+		int len = 0;
+		int status = cryptPopData(session->tls_sess, &session->peeked, 1, &len);
+		if (cryptStatusOK(status) && len == 1)
+			session->peeked_valid = true;
+		else if (status == CRYPT_ERROR_TIMEOUT || cryptStatusOK(status))
+			session->tls_pending = false;
+		else
+			return false;
+	}
+	if (!session_check(session, &rd, NULL, timeout * 1000))
+		return false;
+	if (rd)
+		return true;
+	lprintf(LOG_DEBUG, "%04d %-5s [%s] Keep-alive connection idle for %u seconds, closing"
+		, session->socket, session->client.protocol, session->host_ip, timeout);
+	return false;
+}
+
+// Have this connection's response be its last, if it has reached a limit
+static void keepalive_limit(http_session_t * session)
+{
+	if (startup->max_keepalive_requests > 0 && session->requests >= startup->max_keepalive_requests) {
+		lprintf(LOG_INFO, "%04d %-5s [%s] Closing connection after %u requests (MaxKeepAliveRequests)"
+			, session->socket, session->client.protocol, session->host_ip, session->requests);
+		session->req.keep_alive = false;
+		return;
+	}
+	if (startup->max_connection_duration > 0) {
+		time_t age = time(NULL) - session->client.time;
+		if (age >= (time_t)startup->max_connection_duration) {
+			lprintf(LOG_INFO, "%04d %-5s [%s] Closing connection after %u seconds (MaxConnectionDuration)"
+				, session->socket, session->client.protocol, session->host_ip, (uint)age);
+			session->req.keep_alive = false;
+		}
+	}
+}
+
 static bool get_req(http_session_t * session, char *request_line)
 {
 	char   req_line[MAX_REQUEST_LINE + 1];
@@ -4085,6 +4134,8 @@ static bool get_req(http_session_t * session, char *request_line)
 		 * lines which appear before a request."
 		 * http://httpd.apache.org/docs/misc/known_client_problems.html
 		 */
+		if (session->requests > 0 && !keepalive_wait(session))
+			return false;
 		while ((len = sockreadline(session, req_line, sizeof(req_line) - 1)) == 0);
 		if (len < 0)
 			return false;
@@ -4110,6 +4161,8 @@ static bool get_req(http_session_t * session, char *request_line)
 				session->req.keep_alive = true;
 			if (!is_redir) {
 				get_request_headers(session);
+				if (session->req.keep_alive)
+					keepalive_limit(session);
 			}
 			if (!is_legal_host(session->req.host, true)) {
 				lprintf(LOG_NOTICE, "%04d %-5s [%s] Illegal host in request: %s"

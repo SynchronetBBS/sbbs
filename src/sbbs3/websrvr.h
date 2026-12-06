@@ -35,6 +35,12 @@ typedef struct {
 #define WEB_DEFAULT_MAX_INACTIVITY      120 /* seconds */
 	uint max_cgi_inactivity;
 #define WEB_DEFAULT_MAX_CGI_INACTIVITY  120 /* seconds */
+	uint keepalive_timeout;                  /* idle time allowed between requests (0 = max_inactivity) */
+#define WEB_DEFAULT_KEEPALIVE_TIMEOUT   15  /* seconds */
+	uint max_keepalive_requests;
+#define WEB_DEFAULT_MAX_KEEPALIVE_REQUESTS  1000 /* 0=unlimited */
+	uint max_connection_duration;
+#define WEB_DEFAULT_MAX_CONNECTION_DURATION (60 * 60) /* seconds, 0=unlimited */
 	uint max_concurrent_connections;
 #define WEB_DEFAULT_MAX_CON_CONN        10  /* 0=unlimited */
 	uint max_connects_per_period;            /* connection rate limiter, counted at accept() (0 = disabled) */

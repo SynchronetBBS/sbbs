@@ -2938,6 +2938,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Networks > Message Queue Telemetry Transport > Identity"
 	},
 	{
+		"Idle Timeout",
+		"Keep-Alive Connections...",
+		"Servers > Web Server > Keep-Alive Connections... > Idle Timeout"
+	},
+	{
 		"Ignore In-Transit Attribute",
 		"SendMail Support...",
 		"Servers > Mail Server > SendMail Support... > Ignore In-Transit Attribute"
@@ -3176,6 +3181,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Keep-alive",
 		"Message Queue Telemetry Transport",
 		"Networks > Message Queue Telemetry Transport > Keep-alive"
+	},
+	{
+		"Keep-Alive Connections...",
+		"Web Server",
+		"Servers > Web Server > Keep-Alive Connections..."
 	},
 	{
 		"Key",
@@ -3703,6 +3713,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Servers > Terminal Server > Max Dumb Login Inactivity"
 	},
 	{
+		"Max Duration",
+		"Keep-Alive Connections...",
+		"Servers > Web Server > Keep-Alive Connections... > Max Duration"
+	},
+	{
 		"Max Files in Batch DL Queue",
 		"File Options",
 		"File Options > Max Files in Batch DL Queue"
@@ -3746,6 +3761,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Max Recipients Per Message",
 		"Mail Server",
 		"Servers > Mail Server > Max Recipients Per Message"
+	},
+	{
+		"Max Requests",
+		"Keep-Alive Connections...",
+		"Servers > Web Server > Keep-Alive Connections... > Max Requests"
 	},
 	{
 		"Max SFTP Inactivity",
