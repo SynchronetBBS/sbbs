@@ -2945,6 +2945,10 @@ static int chk_received_hdr(SOCKET socket, const char* prot, const char *buf, IN
 			lprintf(LOG_DEBUG, "%04d %-5s DNSBL checking received header address %s [%s]", socket, prot, host_name, ip);
 		}
 
+		if (!inet_addrpublic(&addr)) { // #1367
+			lprintf(LOG_DEBUG, "%04d %-5s DNSBL skipping non-public received header address %s [%s]", socket, prot, host_name, p);
+			break;
+		}
 		if ((dnsbl_result->s_addr = dns_blacklisted(socket, prot, &addr, host_name, dnsbl, dnsbl_ip)) != 0)
 			lprintf(LOG_NOTICE, "%04d %-5s [%s] BLACKLISTED SERVER on %s: %s = %s"
 			        , socket, prot, ip, dnsbl, host_name, inet_ntop(AF_INET, dnsbl_result, tmp, sizeof tmp));

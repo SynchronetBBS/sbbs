@@ -722,6 +722,11 @@
 - Fix: a MIME-encoded header containing an encoded-word with no encoded
   text (e.g. `=??q?=`) wrote one byte before the decoder's stack buffer;
   any received message could trigger it
+- Fix: with `DNSBL_CHKRECVHDRS` enabled, a loopback or private address
+  (e.g. `127.0.0.2`) in a `Received` header is no longer looked up on
+  the DNS blacklists, which had flagged legitimate mail as spam since
+  `127.0.0.2` is the test entry every DNSBL reports as listed
+  (issue #1367)
 
 ## Services
 
