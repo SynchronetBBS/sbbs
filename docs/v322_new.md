@@ -705,6 +705,15 @@
   rejected. A rejection names both the offending address and the address
   to use, so a mistyped client setting is self-correcting. The transfer
   port (25) does not verify sender addresses
+- New `MXRelayHosts` setting in the `[Mail]` section of `sbbs.ini`: hosts
+  (IP addresses, CIDR blocks and/or hostnames, comma-separated) that act
+  as an MX relay for your domain and so cannot authenticate. Their
+  unauthenticated sessions on a submission port are handled as port-25
+  transfers (local recipients only) instead of getting a `530`, which
+  keeps mail relayed to a BBS on an alternate port (for ISPs that block
+  inbound port 25) arriving. A hostname matches every address it resolves
+  to. The default, when the key is absent, is `mail.synchro.net`; set the
+  key blank to trust no host (issue #1476)
 - POP3: `USER` / `PASS` issued on an already-authenticated
   session now get a plain `-ERR` response rather than
   `!UNSUPPORTED COMMAND`, matching Dovecot / Courier behavior

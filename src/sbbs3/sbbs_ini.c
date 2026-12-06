@@ -786,6 +786,9 @@ bool sbbs_read_ini(
 		mail->dkim_sign = iniGetBool(list, section, "DKIMSign", false);
 		INI_GET_STR(mail->dkim_domain, list, section, "DKIMDomain", nulstr);
 		INI_GET_STR(mail->dkim_selector, list, section, "DKIMSelector", "mail");
+		/* A key that is present but blank trusts no MX relay host */
+		if (iniGetExistingString(list, section, "MXRelayHosts", nulstr, mail->mx_relay_hosts) == NULL)
+			SAFECOPY(mail->mx_relay_hosts, MAIL_DEFAULT_MX_RELAY_HOSTS);
 
 		INI_GET_STR(mail->dns_server, list, section, "DNSServer", nulstr);
 
@@ -1401,6 +1404,8 @@ bool sbbs_write_ini(
 			if (!iniSetString(lp, section, "DKIMDomain", mail->dkim_domain, &style))
 				break;
 			if (!iniSetString(lp, section, "DKIMSelector", mail->dkim_selector, &style))
+				break;
+			if (!iniSetString(lp, section, "MXRelayHosts", mail->mx_relay_hosts, &style))
 				break;
 
 			if (!iniSetString(lp, section, "DNSServer", mail->dns_server, &style))

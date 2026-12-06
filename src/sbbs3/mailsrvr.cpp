@@ -3262,6 +3262,108 @@ const char *with_clauses[] = {
 	"ESMTPSA"       // WITH_TLS | WITH_AUTH | WITH_ESMTP
 };
 
+/* MX relay hosts (the MXRelayHosts setting).
+ * A comma-separated list of IP addresses, CIDR blocks and hostnames. A
+ * hostname matches every address it resolves to, so a single name can cover
+ * all of a relay's hosts. Resolved on use, so DNS changes take effect without
+ * a recycle. A name that doesn't resolve matches nothing.
+ */
+static void mx_relay_bytes(const union xp_sockaddr* addr, uint8_t bytes[16])
+{
+	memset(bytes, 0, 16);
+	if (addr->addr.sa_family == AF_INET) {
+		bytes[10] = bytes[11] = 0xff;   /* IPv4-mapped IPv6 */
+		memcpy(bytes + 12, &addr->in.sin_addr, 4);
+	} else if (addr->addr.sa_family == AF_INET6)
+		memcpy(bytes, &addr->in6.sin6_addr, 16);
+}
+
+static bool mx_relay_prefix_match(const uint8_t* a, const uint8_t* b, unsigned bits)
+{
+	unsigned bytes = bits / 8;
+
+	if (memcmp(a, b, bytes) != 0)
+		return false;
+	if (bits % 8) {
+		uint8_t mask = (uint8_t)(0xff << (8 - bits % 8));
+		return ((a[bytes] ^ b[bytes]) & mask) == 0;
+	}
+	return true;
+}
+
+static bool mx_relay_host(const char* list, const union xp_sockaddr* client)
+{
+	uint8_t     caddr[16];
+	const char* p = list;
+
+	if (list == NULL)
+		return false;
+	mx_relay_bytes(client, caddr);
+	while (*p) {
+		char   spec[128];
+		size_t len;
+
+		p += strspn(p, ", \t");
+		len = strcspn(p, ", \t");
+		if (len == 0)
+			break;
+		if (len < sizeof spec) {
+			char* slash;
+			memcpy(spec, p, len);
+			spec[len] = 0;
+			if ((slash = strchr(spec, '/')) != NULL) {  /* CIDR block */
+				union xp_sockaddr net;
+				uint8_t           nbytes[16];
+				unsigned          bits;
+				char*             end;
+				*slash = 0;
+				bits = (unsigned)strtoul(slash + 1, &end, 10);
+				if (inet_ptoaddr(spec, &net, sizeof net) != NULL && *(slash + 1) != 0 && *end == 0) {
+					if (net.addr.sa_family == AF_INET)
+						bits += 96;
+					if (bits <= 128) {
+						mx_relay_bytes(&net, nbytes);
+						if (mx_relay_prefix_match(caddr, nbytes, bits))
+							return true;
+					}
+				}
+			} else {
+				union xp_sockaddr addr;
+				if (inet_ptoaddr(spec, &addr, sizeof addr) != NULL) {   /* numeric address */
+					uint8_t abytes[16];
+					mx_relay_bytes(&addr, abytes);
+					if (memcmp(caddr, abytes, sizeof caddr) == 0)
+						return true;
+				} else {    /* hostname: every address it resolves to */
+					struct addrinfo  hints = {0};
+					struct addrinfo* res;
+					struct addrinfo* cur;
+					bool             found = false;
+					hints.ai_family = AF_UNSPEC;
+					hints.ai_socktype = SOCK_STREAM;
+					if (getaddrinfo(spec, NULL, &hints, &res) == 0) {
+						for (cur = res; cur != NULL && !found; cur = cur->ai_next) {
+							union xp_sockaddr ra;
+							uint8_t           rbytes[16];
+							if (cur->ai_family != AF_INET && cur->ai_family != AF_INET6)
+								continue;
+							memset(&ra, 0, sizeof ra);
+							memcpy(&ra, cur->ai_addr, cur->ai_addrlen < sizeof ra ? cur->ai_addrlen : sizeof ra);
+							mx_relay_bytes(&ra, rbytes);
+							found = memcmp(caddr, rbytes, sizeof caddr) == 0;
+						}
+						freeaddrinfo(res);
+					}
+					if (found)
+						return true;
+				}
+			}
+		}
+		p += len;
+	}
+	return false;
+}
+
 static bool smtp_client_thread(smtp_t* smtp)
 {
 	int               i, j;
@@ -3296,6 +3398,7 @@ static bool smtp_client_thread(smtp_t* smtp)
 	bool              spam_block_exempt = false;
 	char              host_name[128];
 	char              host_ip[INET6_ADDRSTRLEN];
+	int               mx_relay = -1;  /* Is this client an MX relay host? (-1 = not yet checked) */
 	char              server_ip[INET6_ADDRSTRLEN];
 	char              dnsbl[256];
 	char              dnsbl_ip[INET6_ADDRSTRLEN];
@@ -4949,11 +5052,23 @@ static bool smtp_client_thread(smtp_t* smtp)
 		    || !strnicmp(buf, "SAML FROM:", 10)   /* Send AND Mail a Message to a local user */
 		    ) {
 			if (smtp->submission && relay_user.number == 0) {
-				lprintf(LOG_NOTICE, "%04d %-5s %s !UNAUTHENTICATED submission attempt from %s"
-				        , socket, client.protocol, client_id, host_ip);
-				sockprintf(socket, client.protocol, session, "530 Authentication required.");
-				stats.msgs_refused++;
-				continue;
+				/* An MX relay host (e.g. mail.synchro.net) forwards mail for a
+				 * local domain on a submission port, because the port-25
+				 * transfer port may be unreachable. It can't authenticate, so
+				 * its session is handled as a port-25 transfer. */
+				if (mx_relay < 0) {
+					mx_relay = mx_relay_host(startup->mx_relay_hosts, &smtp->client_addr);
+					if (mx_relay)
+						lprintf(LOG_INFO, "%04d %-5s %s MX relay host: unauthenticated submission-port session handled as a transfer"
+						        , socket, client.protocol, client_id);
+				}
+				if (!mx_relay) {
+					lprintf(LOG_NOTICE, "%04d %-5s %s !UNAUTHENTICATED submission attempt from %s"
+					        , socket, client.protocol, client_id, host_ip);
+					sockprintf(socket, client.protocol, session, "530 Authentication required.");
+					stats.msgs_refused++;
+					continue;
+				}
 			}
 			p = buf + 10;
 			if (relay_user.number == 0
