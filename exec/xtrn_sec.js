@@ -237,11 +237,12 @@ function select_from(list, cur, lst)
 				console.add_hotspot(hotspot);
 			}
 			var justify = lst.align ? format("%*s", max_digits - digits(i + 1), "") : ""; // right justifies the number
+			// Truncated short of the last column, which would wrap the line
 			if(bar && is_default)	// the item without its own colors, padded to the widest
-				write(options.selected_item_attr + format("%-*s", widest_item
-					, justify + strip_ctrl(item_str(fmt, i + 1, list[i], 0, false))) + "\x01n");
+				console.print(options.selected_item_attr + format("%-*s", widest_item
+					, justify + strip_ctrl(item_str(fmt, i + 1, list[i], 0, false))) + "\x01n", P_TRUNCATE);
 			else
-				write(justify + item_str(fmt, i + 1, list[i], widest_name, is_default));
+				console.print(justify + item_str(fmt, i + 1, list[i], widest_name, is_default), P_TRUNCATE);
 		},
 		search: function(i) { return [list[i].name, list[i].code]; },
 		more_fmt: options.more_fmt,
