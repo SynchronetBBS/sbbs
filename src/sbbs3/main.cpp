@@ -5027,9 +5027,9 @@ void sbbs_t::daily_maint(void)
 		dated_log_stats_t stats = dated_log_maint(&cfg, time(NULL), DATED_LOG_TIME_LIMIT, dated_log_lprintf, this);
 		char archived[32], removed[32];
 		lprintf(stats.errors ? LOG_WARNING : LOG_INFO
-		        , "DAILY: Dated log files: %u archived (%s bytes), %u removed (%s bytes), %u errors%s"
-		        , stats.archived, byte_count_to_str(stats.archived_bytes, archived, sizeof archived)
-		        , stats.removed, byte_count_to_str(stats.removed_bytes, removed, sizeof removed)
+		        , "DAILY: Dated log files: %u archived (%s), %u removed (%s), %u errors%s"
+		        , stats.archived, byte_estimate_to_str(stats.archived_bytes, archived, sizeof archived, /* unit: */ 1, /* precision: */ 1)
+		        , stats.removed, byte_estimate_to_str(stats.removed_bytes, removed, sizeof removed, /* unit: */ 1, /* precision: */ 1)
 		        , stats.errors, stats.incomplete ? ", the rest are left for tomorrow (time limit reached)" : "");
 	}
 
