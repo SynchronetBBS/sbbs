@@ -1723,6 +1723,11 @@
   links that do not pass control characters intact. It applies
   when receiving; when sending, the receiver's own request
   governs
+- Fixed: a YMODEM-G or XMODEM-G receive now falls back to
+  (non-streaming) CRC mode when the sender does not answer the
+  request for G, as DSZ does, instead of failing the upload. An
+  XMODEM-G receive also no longer gives up after 3 seconds when
+  the sender is slow to start (issue #1232)
 
 ## SFTP Server
 
