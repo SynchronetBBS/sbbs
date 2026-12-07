@@ -817,10 +817,6 @@ void sbbs_t::privchat(bool forced, int node_num)
 		sys_status |= SS_SPLITP;
 	else
 		sys_status &= ~SS_SPLITP;
-	/*
-	if(!(useron.misc&EXPERT))
-		menu("privchat");
-	*/
 
 	if (!(sys_status & SS_SPLITP)) {
 		if (forced)
