@@ -26,5 +26,5 @@
 /****************************************************************************/
 void sbbs_t::text_sec()
 {
-	exec_mod("text section", cfg.textsec_mod);
+	exec_mod(&cfg.textsec_mod);
 }

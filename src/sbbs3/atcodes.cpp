@@ -2032,6 +2032,25 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 		return nulstr;
 	}
 
+	// Loadable module by main.ini [module] key, with optional arguments
+	if (!strncmp(sp, "MOD:", 4)) {
+		SAFECOPY(tmp, sp + 4);
+		char* args = strchr(tmp, ' ');
+		if (args != nullptr) {
+			*args = '\0';
+			++args;
+			SKIP_WHITESPACE(args);
+		}
+		struct loadable_module* mod = get_loadable_module(&cfg, tmp);
+		if (mod == nullptr)
+			lprintf(LOG_WARNING, "Unknown loadable module in @-code: %s", tmp);
+		else if (args != nullptr && *args != '\0')
+			exec_mod(mod, nullptr, "%s", args);
+		else
+			exec_mod(mod);
+		return nulstr;
+	}
+
 	if (!strncmp(sp, "EXEC_XTRN:", 10)) {
 		for (i = 0; i < cfg.total_xtrns; i++)
 			if (!stricmp(cfg.xtrn[i]->code, sp + 10))

@@ -35,7 +35,7 @@ void sbbs_t::scansubs(int mode)
 	bool subj_only = false;
 
 	bool invoked;
-	exec_mod("scan sub-boards", cfg.scansubs_mod, &invoked, "0 %u", mode);
+	exec_mod(&cfg.scansubs_mod, &invoked, "0 %u", mode);
 	if (invoked)
 		return;
 
@@ -157,7 +157,7 @@ void sbbs_t::scanallsubs(int mode)
 	bool  subj_only = false;
 
 	bool invoked;
-	exec_mod("scan sub-boards", cfg.scansubs_mod, &invoked, "1 %u", mode);
+	exec_mod(&cfg.scansubs_mod, &invoked, "1 %u", mode);
 	if (invoked)
 		return;
 
@@ -261,7 +261,7 @@ void sbbs_t::new_scan_ptr_cfg()
 	uint     subs;
 
 	bool     invoked;
-	exec_mod("scan configuration", cfg.scancfg_mod, &invoked, "ptrs");
+	exec_mod(&cfg.scancfg_mod, &invoked, "ptrs");
 	if (invoked)
 		return;
 
@@ -441,7 +441,7 @@ void sbbs_t::new_scan_cfg(uint misc)
 	uint t;
 
 	bool invoked;
-	exec_mod("scan configuration", cfg.scancfg_mod, &invoked, "cfg %u", misc);
+	exec_mod(&cfg.scancfg_mod, &invoked, "cfg %u", misc);
 	if (invoked)
 		return;
 

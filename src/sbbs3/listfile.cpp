@@ -131,7 +131,7 @@ int sbbs_t::listfiles(const int dirnum, const char *filespec, FILE* tofile, cons
 		action = NODE_LFIL;
 		curdirnum = dirnum;
 		bool invoked;
-		i = exec_mod("list files", cfg.listfiles_mod, &invoked, "%s %u %s", cfg.dir[dirnum]->code, mode, filespec);
+		i = exec_mod(&cfg.listfiles_mod, &invoked, "%s %u %s", cfg.dir[dirnum]->code, mode, filespec);
 		if (invoked) {
 			bool_expr_free(find_expr);
 			return i;
@@ -846,7 +846,7 @@ int sbbs_t::listfileinfo(const int dirnum, const char *filespec, const int mode)
 		return 0;
 
 	bool invoked;
-	i = exec_mod("view file info", cfg.fileinfo_mod, &invoked, "%s %u %s", cfg.dir[dirnum]->code, mode, filespec);
+	i = exec_mod(&cfg.fileinfo_mod, &invoked, "%s %u %s", cfg.dir[dirnum]->code, mode, filespec);
 	if (invoked)
 		return i;
 

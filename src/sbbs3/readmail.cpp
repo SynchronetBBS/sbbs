@@ -101,7 +101,7 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 		lm_mode |= LM_INCDEL;
 
 	bool invoked;
-	int result = exec_mod("read mail", cfg.readmail_mod, &invoked, "%d %u %u", which, usernumber, lm_mode);
+	int result = exec_mod(&cfg.readmail_mod, &invoked, "%d %u %u", which, usernumber, lm_mode);
 	if (invoked)
 		return result;
 
@@ -501,7 +501,7 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 			case 'L':     /* List mail */
 				domsg = 0;
 				bool invoked;
-				exec_mod("list messages", cfg.listmsgs_mod, &invoked, "mail %d %u %u", which, usernumber, lm_mode);
+				exec_mod(&cfg.listmsgs_mod, &invoked, "mail %d %u %u", which, usernumber, lm_mode);
 				if(invoked)
 					break;
 

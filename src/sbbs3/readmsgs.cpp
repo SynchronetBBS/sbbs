@@ -455,7 +455,7 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 	}
 	if (!nothing_new) {
 		bool invoked;
-		i = exec_mod("scan messages", cfg.scanposts_mod, &invoked, "%s %u %s", cfg.sub[subnum]->code, mode, find);
+		i = exec_mod(&cfg.scanposts_mod, &invoked, "%s %u %s", cfg.sub[subnum]->code, mode, find);
 		if (invoked)
 			return i;
 	}
@@ -1040,7 +1040,7 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 			case 'L':   /* List messages */
 				domsg = 0;
 				bool invoked;
-				exec_mod("list messages", cfg.listmsgs_mod, &invoked, "%s %u", cfg.sub[subnum]->code, mode);
+				exec_mod(&cfg.listmsgs_mod, &invoked, "%s %u", cfg.sub[subnum]->code, mode);
 				if (invoked)
 					break;
 				if ((i64 = get_start_msgnum(&smb, 1)) < 0)
@@ -1710,7 +1710,7 @@ int sbbs_t::listsub(int subnum, int mode, int start, const char* search)
 
 	if ((mode & SCAN_INDEX)) {
 		bool invoked;
-		i = exec_mod("list messages", cfg.listmsgs_mod, &invoked, "%s %u", cfg.sub[subnum]->code, mode);
+		i = exec_mod(&cfg.listmsgs_mod, &invoked, "%s %u", cfg.sub[subnum]->code, mode);
 		if (invoked)
 			return i;
 	}

@@ -199,7 +199,7 @@ void sbbs_t::userlist(int mode)
 	user_t user;
 
 	bool invoked;
-	exec_mod("user list", cfg.userlist_mod, &invoked, "%d", mode);
+	exec_mod(&cfg.userlist_mod, &invoked, "%d", mode);
 	if (invoked)
 		return;
 
@@ -1285,7 +1285,7 @@ void sbbs_t::logonlist(const char* args)
 	char str[MAX_PATH + 1];
 
 	bool invoked;
-	exec_mod("list logons", cfg.logonlist_mod, &invoked, "%s", args);
+	exec_mod(&cfg.logonlist_mod, &invoked, "%s", args);
 	if (invoked)
 		return;
 	SAFEPRINTF(str, "%slogon.lst", cfg.data_dir);

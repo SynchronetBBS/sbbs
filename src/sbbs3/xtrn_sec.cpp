@@ -32,7 +32,7 @@
 /****************************************************************************/
 void sbbs_t::xtrn_sec(const char* section)
 {
-	exec_mod("external program section", cfg.xtrnsec_mod, /* invoked */ nullptr, "%s", section);
+	exec_mod(&cfg.xtrnsec_mod, /* invoked */ nullptr, "%s", section);
 }
 
 const char *hungupstr = "\1n\1h%s\1n hung up on \1h%s\1n %s\r\n";
@@ -1997,7 +1997,7 @@ bool sbbs_t::exec_xtrn(uint xtrnnum, bool user_event)
 	}
 
 	bool invoked;
-	if (exec_mod("pre external program execution", cfg.prextrn_mod, &invoked, "%s", cfg.xtrn[xtrnnum]->code) != 0 && invoked)
+	if (exec_mod(&cfg.prextrn_mod, &invoked, "%s", cfg.xtrn[xtrnnum]->code) != 0 && invoked)
 		return false;
 
 	if (!(cfg.xtrn[xtrnnum]->misc & XTRN_MULTIUSER)) {
@@ -2227,7 +2227,7 @@ bool sbbs_t::exec_xtrn(uint xtrnnum, bool user_event)
 	if (cfg.xtrn[xtrnnum]->misc & XTRN_PAUSE)
 		pause();
 
-	exec_mod("post external program execution", cfg.postxtrn_mod, /* invoked */nullptr, "%s", cfg.xtrn[xtrnnum]->code);
+	exec_mod(&cfg.postxtrn_mod, /* invoked */nullptr, "%s", cfg.xtrn[xtrnnum]->code);
 
 	return true;
 }

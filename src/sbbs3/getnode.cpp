@@ -156,7 +156,7 @@ void sbbs_t::nodesync(bool clearline)
 		}
 	}
 
-	exec_mod("sync", cfg.sync_mod);
+	exec_mod(&cfg.sync_mod);
 
 	if (thisnode.misc & NODE_INTR) {
 		bputs(text[NodeLocked]);
@@ -356,7 +356,7 @@ void sbbs_t::whos_online(bool listself)
 	int    i, j;
 	node_t node;
 
-	if (exec_mod("who's online", cfg.whosonline_mod) == 0)
+	if (exec_mod(&cfg.whosonline_mod) == 0)
 		return;
 
 	term->newline();
@@ -383,7 +383,7 @@ void sbbs_t::nodelist(void)
 {
 	node_t node;
 
-	if (exec_mod("list nodes", cfg.nodelist_mod) == 0)
+	if (exec_mod(&cfg.nodelist_mod) == 0)
 		return;
 
 	term->newline();

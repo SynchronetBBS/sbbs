@@ -803,7 +803,7 @@ public:
 	int		exec_msg(csi_t *csi);
 	int		exec_file(csi_t *csi);
 	int		exec_bin(const char *mod, csi_t *csi, const char* startup_dir=NULL);
-	int		exec_mod(const char* name, struct loadable_module, bool* invoked = nullptr, const char* fmt = nullptr, ...)
+	int		exec_mod(const struct loadable_module*, bool* invoked = nullptr, const char* fmt = nullptr, ...)
 #if defined(__GNUC__)   // Catch printf-format errors
     __attribute__ ((format (printf, 5, 6)))
 #endif

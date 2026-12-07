@@ -357,7 +357,7 @@ bool sbbs_t::logon_process()
 
 	if (!(sys_status & SS_QWKLOGON)) {
 		bool invoked;
-		if (exec_mod("logon", cfg.logon_mod, &invoked) != 0 && invoked)
+		if (exec_mod(&cfg.logon_mod, &invoked) != 0 && invoked)
 			return false;
 		if (!online)
 			return false;

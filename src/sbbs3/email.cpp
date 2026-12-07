@@ -96,7 +96,7 @@ bool sbbs_t::email(int usernumber, const char *top, const char *subj, int mode, 
 
 	if (to_sysop && !useron_is_sysop() && (useron.fbacks || usernumber != cfg.valuser)) {
 		bool invoked = false;
-		if (exec_mod("send feedback", cfg.feedback_mod, &invoked) != 0 && invoked)
+		if (exec_mod(&cfg.feedback_mod, &invoked) != 0 && invoked)
 			return false;
 	}
 
@@ -346,5 +346,5 @@ bool sbbs_t::email(int usernumber, const char *top, const char *subj, int mode, 
 }
 
 void sbbs_t::email_sec() {
-	exec_mod("email section", cfg.emailsec_mod);
+	exec_mod(&cfg.emailsec_mod);
 }

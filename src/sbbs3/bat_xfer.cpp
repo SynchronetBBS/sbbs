@@ -27,7 +27,7 @@
 /****************************************************************************/
 void sbbs_t::batchmenu()
 {
-	exec_mod("batch transfer", cfg.batxfer_mod);
+	exec_mod(&cfg.batxfer_mod);
 }
 
 bool sbbs_t::batch_upload()

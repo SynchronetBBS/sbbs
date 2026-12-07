@@ -615,7 +615,7 @@ bool sbbs_t::guru_page(void)
 /****************************************************************************/
 void sbbs_t::chatsection()
 {
-	exec_mod("chat section", cfg.chatsec_mod);
+	exec_mod(&cfg.chatsec_mod);
 }
 
 /****************************************************************************/
@@ -1317,7 +1317,7 @@ void sbbs_t::nodemsg()
 	if (nodemsg_inside > 1)    /* nested once only */
 		return;
 	nodemsg_inside++;
-	if (exec_mod("private message", cfg.privatemsg_mod) == 0) {
+	if (exec_mod(&cfg.privatemsg_mod) == 0) {
 		nodemsg_inside--;
 		return;
 	}

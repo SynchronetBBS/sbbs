@@ -41,7 +41,7 @@ void sbbs_t::scandirs(int mode)
 	int  i, k;
 
 	bool invoked;
-	exec_mod("scan directories", cfg.scandirs_mod, &invoked, "0 %u", mode);
+	exec_mod(&cfg.scandirs_mod, &invoked, "0 %u", mode);
 	if (invoked)
 		return;
 
@@ -133,7 +133,7 @@ void sbbs_t::scanalldirs(int mode)
 	int  i, j, k, d;
 
 	bool invoked;
-	exec_mod("scan directories", cfg.scandirs_mod, &invoked, "1 %u", mode);
+	exec_mod(&cfg.scandirs_mod, &invoked, "1 %u", mode);
 	if (invoked)
 		return;
 

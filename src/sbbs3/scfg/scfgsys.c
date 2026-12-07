@@ -1902,7 +1902,11 @@ bool cfg_loadable_modules(const char* name, struct loadable_module* mod, int top
 	if (++top > (int)uifc.scrn_len - 10)
 		top = uifc.scrn_len - 10;
 
-	snprintf(title, sizeof title, "%s Modules", name);
+	const char* key = loadable_module_key(&cfg, mod);
+	if (key != NULL)
+		snprintf(title, sizeof title, "%s Modules (%s)", name, key);
+	else
+		snprintf(title, sizeof title, "%s Modules", name);
 	while (1) {
 		for (i = 0; mod->cmd != NULL && mod->cmd[i] != NULL; ++i)
 			snprintf(opt[i], MAX_OPLN, "%-32.32s %-32.32s", mod->cmd[i], mod->ars[i]);
@@ -3955,6 +3959,8 @@ void sys_cfg(void)
 					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Select Item", strListCombine(cfg.uselect_mod.cmd, str, sizeof str, list_sep));
 					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Confirm Prompt", strListCombine(cfg.confirm_mod.cmd, str, sizeof str, list_sep));
 					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Deny Prompt", strListCombine(cfg.deny_mod.cmd, str, sizeof str, list_sep));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Message Avatar", strListCombine(cfg.msgavatar_mod.cmd, str, sizeof str, list_sep));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "File Avatar", strListCombine(cfg.fileavatar_mod.cmd, str, sizeof str, list_sep));
 					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Sync", strListCombine(cfg.sync_mod.cmd, str, sizeof str, list_sep));
 					opt[i][0] = 0;
 					uifc.helpbuf =
@@ -4001,6 +4007,8 @@ void sys_cfg(void)
 						"`Select Item`      User selects a numbered item from a list of options\n"
 						"`Confirm Prompt`   User answers a Yes/No question (Yes is the default)\n"
 						"`Deny Prompt`      User answers a No/Yes question (No is the default)\n"
+						"`Message Avatar`   Avatar is shown between a message header and body\n"
+						"`File Avatar`      Avatar is shown between a file header and description\n"
 						"`Sync`             Node is periodically synchronized (comm/disk I/O flush)\n"
 						"\n"
 						"When multiple loadable modules are configured for the same operation,\n"
@@ -4014,6 +4022,12 @@ void sys_cfg(void)
 						"and the display mode, display the question (`console.question`), then\n"
 						"exit with the answer: `1` for Yes or `2` for No (`CONFIRM_YES` and\n"
 						"`CONFIRM_NO` in `sbbsdefs.js`), so one module can serve both prompts.\n"
+						"\n"
+						"`Message Avatar` and `File Avatar` modules are run by the `@MOD:msgavatar@`\n"
+						"and `@MOD:fileavatar@` codes in the header separator text strings.  Any\n"
+						"module can be run from a text string or display file with `@MOD:<key>@`,\n"
+						"where `<key>` is shown in parentheses in the title of the module's\n"
+						"list (e.g. `@MOD:logon@` would run the `Logon (logon)` modules).\n"
 						"\n"
 						"`Note:` JavaScript (.js) modules take precedence over Baja (.bin) modules\n"
 						"      if both exist in your `exec` or `mods` directories.\n"
@@ -4137,6 +4151,12 @@ void sys_cfg(void)
 							mods_changed |= cfg_loadable_modules("Deny Prompt", &cfg.deny_mod, mod_bar, 0);
 							break;
 						case 37:
+							mods_changed |= cfg_loadable_modules("Message Avatar", &cfg.msgavatar_mod, mod_bar, 0);
+							break;
+						case 38:
+							mods_changed |= cfg_loadable_modules("File Avatar", &cfg.fileavatar_mod, mod_bar, 0);
+							break;
+						case 39:
 							mods_changed |= cfg_loadable_modules("Synchronize", &cfg.sync_mod, mod_bar, 0);
 							break;
 					}

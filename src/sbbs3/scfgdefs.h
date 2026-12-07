@@ -692,6 +692,8 @@ typedef struct
 	struct loadable_module uselect_mod;
 	struct loadable_module confirm_mod;		/* Confirm (yes/no) prompt module */
 	struct loadable_module deny_mod;		/* Deny (no/yes) prompt module */
+	struct loadable_module msgavatar_mod;	/* Message header avatar module */
+	struct loadable_module fileavatar_mod;	/* File header avatar module */
 	uchar			smb_retry_time; 		/* Seconds to retry on SMBs */
 	uchar			inactivity_warn;		// percentage
 	uint			max_getkey_inactivity;	// Seconds before user inactivity hang-up

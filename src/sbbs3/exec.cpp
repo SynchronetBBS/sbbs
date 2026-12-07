@@ -796,9 +796,10 @@ int sbbs_t::js_execxtrn(const char *cmd, const char* startup_dir)
 #endif
 
 /* Execute a loadable module */
-int sbbs_t::exec_mod(const char* name, struct loadable_module mod, bool* invoked, const char* fmt, ...)
+int sbbs_t::exec_mod(const struct loadable_module* mod, bool* invoked, const char* fmt, ...)
 {
 	va_list argptr;
+	const char* name = loadable_module_name(&cfg, mod);
 	const char* cmd = nullptr;
 
 	if (invoked != NULL)
@@ -810,17 +811,17 @@ int sbbs_t::exec_mod(const char* name, struct loadable_module mod, bool* invoked
 		return -1;
 	}
 
-	size_t ars_count = strListCount(mod.ars);
-	for (size_t i = 0; mod.cmd != nullptr && mod.cmd[i] != nullptr; ++i) {
-		if (mod.cmd[i][0] == '\0')
+	size_t ars_count = strListCount(mod->ars);
+	for (size_t i = 0; mod->cmd != nullptr && mod->cmd[i] != nullptr; ++i) {
+		if (mod->cmd[i][0] == '\0')
 			continue;
-		if (i >= ars_count || chk_ars(mod.ars[i], &useron, &client)) {
-			cmd = mod.cmd[i];
+		if (i >= ars_count || chk_ars(mod->ars[i], &useron, &client)) {
+			cmd = mod->cmd[i];
 			break;
 		}
 	}
 	if (cmd == nullptr) {
-		if (mod.cmd != NULL && mod.cmd[0] != NULL && mod.cmd[0][0] != '\0')
+		if (mod->cmd != NULL && mod->cmd[0] != NULL && mod->cmd[0][0] != '\0')
 			lprintf(LOG_DEBUG, "No user access to %s module", name);
 		return -1;
 	}

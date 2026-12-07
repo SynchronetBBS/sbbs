@@ -4986,7 +4986,7 @@ void sbbs_t::daily_maint(void)
 			putuserflags(user.number, USER_REST, user.rest);
 			useron = user;
 			online = ON_LOCAL;
-			exec_mod("expired user", cfg.expire_mod);
+			exec_mod(&cfg.expire_mod);
 			online = false;
 		}
 

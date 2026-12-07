@@ -99,6 +99,57 @@ static void read_legacy_text_dir(scfg_t* cfg)
 	iniFreeStringList(ini);
 }
 
+/* The loadable modules: their main.ini [module] keys, names (in log messages)
+   and default command lines */
+static const struct loadable_module_def {
+	const char* key;
+	const char* name;
+	const char* default_cmd;
+	size_t offset;
+} loadable_module_defs[] = {
+	{ "logon",           "logon",                           "logon",            offsetof(scfg_t, logon_mod) },
+	{ "logoff",          "logoff",                          "",                 offsetof(scfg_t, logoff_mod) },
+	{ "newuser_prompts", "new user prompts",                "newuser_prompts",  offsetof(scfg_t, newuser_prompts_mod) },
+	{ "newuser_info",    "new user info",                   "newuser_info",     offsetof(scfg_t, newuser_info_mod) },
+	{ "newuser",         "new user",                        "newuser",          offsetof(scfg_t, newuser_mod) },
+	{ "usercfg",         "user configuration",              "user_settings",    offsetof(scfg_t, usercfg_mod) },
+	{ "login",           "login",                           "login",            offsetof(scfg_t, login_mod) },
+	{ "logout",          "logout",                          "",                 offsetof(scfg_t, logout_mod) },
+	{ "sync",            "sync",                            "",                 offsetof(scfg_t, sync_mod) },
+	{ "expire",          "expired user",                    "",                 offsetof(scfg_t, expire_mod) },
+	{ "emailsec",        "email section",                   "email_sec",        offsetof(scfg_t, emailsec_mod) },
+	{ "readmail",        "read mail",                       "",                 offsetof(scfg_t, readmail_mod) },
+	{ "scanposts",       "scan messages",                   "",                 offsetof(scfg_t, scanposts_mod) },
+	{ "scansubs",        "scan sub-boards",                 "",                 offsetof(scfg_t, scansubs_mod) },
+	{ "scancfg",         "scan configuration",              "",                 offsetof(scfg_t, scancfg_mod) },
+	{ "listmsgs",        "list messages",                   "",                 offsetof(scfg_t, listmsgs_mod) },
+	{ "textsec",         "text section",                    "text_sec",         offsetof(scfg_t, textsec_mod) },
+	{ "chatsec",         "chat section",                    "chat_sec",         offsetof(scfg_t, chatsec_mod) },
+	{ "automsg",         "auto message",                    "automsg",          offsetof(scfg_t, automsg_mod) },
+	{ "feedback",        "send feedback",                   "",                 offsetof(scfg_t, feedback_mod) },
+	{ "xtrnsec",         "external program section",        "xtrn_sec",         offsetof(scfg_t, xtrnsec_mod) },
+	{ "nodelist",        "list nodes",                      "nodelist",         offsetof(scfg_t, nodelist_mod) },
+	{ "userlist",        "user list",                       "",                 offsetof(scfg_t, userlist_mod) },
+	{ "whosonline",      "who's online",                    "nodelist -active", offsetof(scfg_t, whosonline_mod) },
+	{ "privatemsg",      "private message",                 "privatemsg",       offsetof(scfg_t, privatemsg_mod) },
+	{ "logonlist",       "list logons",                     "logonlist",        offsetof(scfg_t, logonlist_mod) },
+	{ "prextrn",         "pre external program execution",  "prextrn",          offsetof(scfg_t, prextrn_mod) },
+	{ "postxtrn",        "post external program execution", "postxtrn",         offsetof(scfg_t, postxtrn_mod) },
+	{ "scandirs",        "scan directories",                "",                 offsetof(scfg_t, scandirs_mod) },
+	{ "listfiles",       "list files",                      "",                 offsetof(scfg_t, listfiles_mod) },
+	{ "fileinfo",        "view file info",                  "",                 offsetof(scfg_t, fileinfo_mod) },
+	{ "extfileinfo",     "extended file info",              "",                 offsetof(scfg_t, extfileinfo_mod) },
+	{ "batxfer",         "batch transfer",                  "batchxfer",        offsetof(scfg_t, batxfer_mod) },
+	{ "qwksec",          "QWK section",                     "qwk_sec",          offsetof(scfg_t, qwksec_mod) },
+	{ "tempxfer",        "temp transfer",                   "tempxfer",         offsetof(scfg_t, tempxfer_mod) },
+	{ "uselect",         "select item",                     "",                 offsetof(scfg_t, uselect_mod) },
+	{ "confirm",         "confirm prompt",                  "",                 offsetof(scfg_t, confirm_mod) },
+	{ "deny",            "deny prompt",                     "",                 offsetof(scfg_t, deny_mod) },
+	{ "msgavatar",       "message avatar",                  "showmsgavatar",    offsetof(scfg_t, msgavatar_mod) },
+	{ "fileavatar",      "file avatar",                     "showfileavatar",   offsetof(scfg_t, fileavatar_mod) },
+	{ NULL, NULL, NULL, 0 }
+};
+
 /****************************************************************************/
 /****************************************************************************/
 static struct loadable_module read_loadable_mod(scfg_t* cfg, str_list_t ini, const char* name, const char* default_cmd)
@@ -126,6 +177,48 @@ static struct loadable_module read_loadable_mod(scfg_t* cfg, str_list_t ini, con
 		++count;
 	}
 	return mod;
+}
+
+/****************************************************************************/
+/* The loadable module with main.ini [module] key 'key', or NULL if none		*/
+/****************************************************************************/
+struct loadable_module* get_loadable_module(scfg_t* cfg, const char* key)
+{
+	const struct loadable_module_def* def;
+
+	for (def = loadable_module_defs; def->key != NULL; ++def) {
+		if (stricmp(def->key, key) == 0)
+			return (struct loadable_module*)((char*)cfg + def->offset);
+	}
+	return NULL;
+}
+
+/****************************************************************************/
+/* The main.ini [module] key of loadable module 'mod' (one of cfg's)		*/
+/****************************************************************************/
+const char* loadable_module_key(scfg_t* cfg, const struct loadable_module* mod)
+{
+	const struct loadable_module_def* def;
+
+	for (def = loadable_module_defs; def->key != NULL; ++def) {
+		if ((const char*)mod == (const char*)cfg + def->offset)
+			return def->key;
+	}
+	return NULL;
+}
+
+/****************************************************************************/
+/* The name of loadable module 'mod' (one of cfg's), for log messages		*/
+/****************************************************************************/
+const char* loadable_module_name(scfg_t* cfg, const struct loadable_module* mod)
+{
+	const struct loadable_module_def* def;
+
+	for (def = loadable_module_defs; def->key != NULL; ++def) {
+		if ((const char*)mod == (const char*)cfg + def->offset)
+			return def->name;
+	}
+	return "unknown";
 }
 
 /****************************************************************************/
@@ -197,6 +290,7 @@ bool read_main_cfg(scfg_t* cfg, char* error, size_t maxerrlen)
 	str_list_t  ini = NULL;
 	char        value[INI_MAX_VALUE_LEN];
 	str_list_t  section;
+	const struct loadable_module_def* def;
 
 	const char* fname = "main.ini";
 	SAFEPRINTF2(cfg->filename, "%s%s", cfg->ctrl_dir, fname);
@@ -372,44 +466,8 @@ bool read_main_cfg(scfg_t* cfg, char* error, size_t maxerrlen)
 	/* Modules */
 	/***********/
 	section = iniGetParsedSection(sections, "module", /* cut: */ true);
-	cfg->logon_mod = read_loadable_mod(cfg, section, "logon", "logon");
-	cfg->logoff_mod = read_loadable_mod(cfg, section, "logoff", "");
-	cfg->newuser_prompts_mod = read_loadable_mod(cfg, section, "newuser_prompts", "newuser_prompts");
-	cfg->newuser_info_mod = read_loadable_mod(cfg, section, "newuser_info", "newuser_info");
-	cfg->newuser_mod = read_loadable_mod(cfg, section, "newuser", "newuser");
-	cfg->usercfg_mod = read_loadable_mod(cfg, section, "usercfg", "user_settings");
-	cfg->login_mod = read_loadable_mod(cfg, section, "login", "login");
-	cfg->logout_mod = read_loadable_mod(cfg, section, "logout", "");
-	cfg->sync_mod = read_loadable_mod(cfg, section, "sync", "");
-	cfg->expire_mod = read_loadable_mod(cfg, section, "expire", "");
-	cfg->emailsec_mod = read_loadable_mod(cfg, section, "emailsec", "email_sec");
-	cfg->readmail_mod = read_loadable_mod(cfg, section, "readmail", "");
-	cfg->scanposts_mod = read_loadable_mod(cfg, section, "scanposts", "");
-	cfg->scansubs_mod = read_loadable_mod(cfg, section, "scansubs", "");
-	cfg->scancfg_mod = read_loadable_mod(cfg, section, "scancfg", "");
-	cfg->listmsgs_mod = read_loadable_mod(cfg, section, "listmsgs", "");
-	cfg->textsec_mod = read_loadable_mod(cfg, section, "textsec", "text_sec");
-	cfg->chatsec_mod = read_loadable_mod(cfg, section, "chatsec", "chat_sec");
-	cfg->automsg_mod = read_loadable_mod(cfg, section, "automsg", "automsg");
-	cfg->feedback_mod = read_loadable_mod(cfg, section, "feedback", "");
-	cfg->xtrnsec_mod = read_loadable_mod(cfg, section, "xtrnsec", "xtrn_sec");
-	cfg->nodelist_mod = read_loadable_mod(cfg, section, "nodelist", "nodelist");
-	cfg->userlist_mod = read_loadable_mod(cfg, section, "userlist", "");
-	cfg->whosonline_mod = read_loadable_mod(cfg, section, "whosonline", "nodelist -active");
-	cfg->privatemsg_mod = read_loadable_mod(cfg, section, "privatemsg", "privatemsg");
-	cfg->logonlist_mod = read_loadable_mod(cfg, section, "logonlist", "logonlist");
-	cfg->prextrn_mod = read_loadable_mod(cfg, section, "prextrn", "prextrn");
-	cfg->postxtrn_mod = read_loadable_mod(cfg, section, "postxtrn", "postxtrn");
-	cfg->scandirs_mod = read_loadable_mod(cfg, section, "scandirs", "");
-	cfg->listfiles_mod = read_loadable_mod(cfg, section, "listfiles", "");
-	cfg->fileinfo_mod = read_loadable_mod(cfg, section, "fileinfo", "");
-	cfg->extfileinfo_mod = read_loadable_mod(cfg, section, "extfileinfo", "");
-	cfg->batxfer_mod = read_loadable_mod(cfg, section, "batxfer", "batchxfer");
-	cfg->qwksec_mod = read_loadable_mod(cfg, section, "qwksec", "qwk_sec");
-	cfg->tempxfer_mod = read_loadable_mod(cfg, section, "tempxfer", "tempxfer");
-	cfg->uselect_mod = read_loadable_mod(cfg, section, "uselect", "");
-	cfg->confirm_mod = read_loadable_mod(cfg, section, "confirm", "");
-	cfg->deny_mod = read_loadable_mod(cfg, section, "deny", "");
+	for (def = loadable_module_defs; def->key != NULL; ++def)
+		*(struct loadable_module*)((char*)cfg + def->offset) = read_loadable_mod(cfg, section, def->key, def->default_cmd);
 
 	/*******************/
 	/* Validation Sets */

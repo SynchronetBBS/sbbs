@@ -305,6 +305,16 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Access Requirements",
 		"Module",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements"
+	},
+	{
+		"Access Requirements",
+		"Module",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements"
+	},
+	{
+		"Access Requirements",
+		"Module",
 		"System > Loadable Modules... > Sync > Module > Access Requirements"
 	},
 	{
@@ -1236,6 +1246,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"Clear Requirements",
 		"Access Requirements",
 		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Clear Requirements"
+	},
+	{
+		"Clear Requirements",
+		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Clear Requirements"
+	},
+	{
+		"Clear Requirements",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Clear Requirements"
 	},
 	{
 		"Clear Requirements",
@@ -2511,6 +2531,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"File Areas",
 		"",
 		"File Areas"
+	},
+	{
+		"File Avatar",
+		"Loadable Modules",
+		"System > Loadable Modules > File Avatar"
+	},
+	{
+		"File Avatar",
+		"Loadable Modules...",
+		"System > Loadable Modules... > File Avatar"
 	},
 	{
 		"File Directories...",
@@ -3873,6 +3903,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"Message Areas"
 	},
 	{
+		"Message Avatar",
+		"Loadable Modules",
+		"System > Loadable Modules > Message Avatar"
+	},
+	{
+		"Message Avatar",
+		"Loadable Modules...",
+		"System > Loadable Modules... > Message Avatar"
+	},
+	{
 		"Message Editors",
 		"External Programs",
 		"External Programs > Message Editors"
@@ -3984,6 +4024,11 @@ static const scfg_option_t scfg_option_index[] = {
 	},
 	{
 		"Module",
+		"File Avatar",
+		"System > Loadable Modules... > File Avatar > Module"
+	},
+	{
+		"Module",
 		"Guru",
 		"Chat Features > Artificial Gurus > Guru > Module"
 	},
@@ -4031,6 +4076,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Module",
 		"Logout",
 		"System > Loadable Modules... > Logout > Module"
+	},
+	{
+		"Module",
+		"Message Avatar",
+		"System > Loadable Modules... > Message Avatar > Module"
 	},
 	{
 		"Module",
@@ -4181,6 +4231,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Multiple File Numberings",
 		"Toggle Options...",
 		"File Areas > Directory Default Settings > Toggle Options... > Multiple File Numberings"
+	},
+	{
+		"MX Relay Hosts",
+		"Mail Server",
+		"Servers > Mail Server > MX Relay Hosts"
 	},
 	{
 		"Name",
@@ -4396,6 +4451,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"Name / Command-line",
 		"Module",
 		"System > Loadable Modules... > Deny Prompt > Module > Name / Command-line"
+	},
+	{
+		"Name / Command-line",
+		"Module",
+		"System > Loadable Modules... > Message Avatar > Module > Name / Command-line"
+	},
+	{
+		"Name / Command-line",
+		"Module",
+		"System > Loadable Modules... > File Avatar > Module > Name / Command-line"
 	},
 	{
 		"Name / Command-line",
@@ -5550,6 +5615,16 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Age",
 		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Set Required Age"
+	},
+	{
+		"Set Required Age",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Set Required Age"
+	},
+	{
+		"Set Required Age",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Age"
 	},
 	{
@@ -5911,6 +5986,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Day of Week",
 		"Access Requirements",
 		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Day of Week"
+	},
+	{
+		"Set Required Day of Week",
+		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Set Required Day of Week"
+	},
+	{
+		"Set Required Day of Week",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Set Required Day of Week"
 	},
 	{
 		"Set Required Day of Week",
@@ -6280,6 +6365,16 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Gender",
 		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Set Required Gender"
+	},
+	{
+		"Set Required Gender",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Set Required Gender"
+	},
+	{
+		"Set Required Gender",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Gender"
 	},
 	{
@@ -6641,6 +6736,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Number of Credits",
 		"Access Requirements",
 		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Number of Credits"
+	},
+	{
+		"Set Required Number of Credits",
+		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Set Required Number of Credits"
+	},
+	{
+		"Set Required Number of Credits",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Set Required Number of Credits"
 	},
 	{
 		"Set Required Number of Credits",
@@ -7010,6 +7115,16 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Post/Call Ratio (percentage)",
 		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Set Required Post/Call Ratio (percentage)"
+	},
+	{
+		"Set Required Post/Call Ratio (percentage)",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Set Required Post/Call Ratio (percentage)"
+	},
+	{
+		"Set Required Post/Call Ratio (percentage)",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Post/Call Ratio (percentage)"
 	},
 	{
@@ -7371,6 +7486,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Security Flag",
 		"Access Requirements",
 		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Security Flag"
+	},
+	{
+		"Set Required Security Flag",
+		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Set Required Security Flag"
+	},
+	{
+		"Set Required Security Flag",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Set Required Security Flag"
 	},
 	{
 		"Set Required Security Flag",
@@ -7740,6 +7865,16 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Security Level",
 		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Set Required Security Level"
+	},
+	{
+		"Set Required Security Level",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Set Required Security Level"
+	},
+	{
+		"Set Required Security Level",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Security Level"
 	},
 	{
@@ -8101,6 +8236,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Terminal Type/Capability",
 		"Access Requirements",
 		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Terminal Type/Capability"
+	},
+	{
+		"Set Required Terminal Type/Capability",
+		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Set Required Terminal Type/Capability"
+	},
+	{
+		"Set Required Terminal Type/Capability",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Set Required Terminal Type/Capability"
 	},
 	{
 		"Set Required Terminal Type/Capability",
@@ -8470,6 +8615,16 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Time of Day",
 		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Set Required Time of Day"
+	},
+	{
+		"Set Required Time of Day",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Set Required Time of Day"
+	},
+	{
+		"Set Required Time of Day",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Time of Day"
 	},
 	{
@@ -8831,6 +8986,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Time Remaining",
 		"Access Requirements",
 		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Time Remaining"
+	},
+	{
+		"Set Required Time Remaining",
+		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Set Required Time Remaining"
+	},
+	{
+		"Set Required Time Remaining",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Set Required Time Remaining"
 	},
 	{
 		"Set Required Time Remaining",
@@ -9200,6 +9365,16 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Upload/Download Byte Ratio (percentage)",
 		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Set Required Upload/Download Byte Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download Byte Ratio (percentage)",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Set Required Upload/Download Byte Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download Byte Ratio (percentage)",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Upload/Download Byte Ratio (percentage)"
 	},
 	{
@@ -9561,6 +9736,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Upload/Download File Ratio (percentage)",
 		"Access Requirements",
 		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Upload/Download File Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download File Ratio (percentage)",
+		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Set Required Upload/Download File Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download File Ratio (percentage)",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Set Required Upload/Download File Ratio (percentage)"
 	},
 	{
 		"Set Required Upload/Download File Ratio (percentage)",
@@ -9930,6 +10115,16 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required User Number",
 		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Set Required User Number"
+	},
+	{
+		"Set Required User Number",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Set Required User Number"
+	},
+	{
+		"Set Required User Number",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required User Number"
 	},
 	{
@@ -10291,6 +10486,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required User Type (e.g. Sysop, Guest)",
 		"Access Requirements",
 		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required User Type (e.g. Sysop, Guest)"
+	},
+	{
+		"Set Required User Type (e.g. Sysop, Guest)",
+		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Set Required User Type (e.g. Sysop, Guest)"
+	},
+	{
+		"Set Required User Type (e.g. Sysop, Guest)",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Set Required User Type (e.g. Sysop, Guest)"
 	},
 	{
 		"Set Required User Type (e.g. Sysop, Guest)",

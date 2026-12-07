@@ -618,7 +618,7 @@ bool sbbs_t::yesno(const char *str, int mode)
 	bool invoked;
 	// The module returns the answer (CONFIRM_YES or CONFIRM_NO), or 0 when
 	// it stuffed the answer key instead (the legacy interface)
-	int answer = exec_mod("confirm prompt", cfg.confirm_mod, &invoked, "%d %d", CONFIRM_YES, mode);
+	int answer = exec_mod(&cfg.confirm_mod, &invoked, "%d %d", CONFIRM_YES, mode);
 	if (!invoked || answer < 0)
 		question_prompt(text[YesNoQuestion], mode);
 	while (online) {
@@ -666,7 +666,7 @@ bool sbbs_t::noyes(const char *str, int mode)
 	bool invoked;
 	// The module returns the answer (CONFIRM_YES or CONFIRM_NO), or 0 when
 	// it stuffed the answer key instead (the legacy interface)
-	int answer = exec_mod("deny prompt", cfg.deny_mod, &invoked, "%d %d", CONFIRM_NO, mode);
+	int answer = exec_mod(&cfg.deny_mod, &invoked, "%d %d", CONFIRM_NO, mode);
 	if (!invoked || answer < 0)
 		question_prompt(text[NoYesQuestion], mode);
 	while (online) {

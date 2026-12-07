@@ -905,6 +905,10 @@
   is passed the default answer and exits with the answer (`CONFIRM_YES` or
   `CONFIRM_NO` in `sbbsdefs.js`), so one script can serve both; stuffing
   the answer key still works
+- New **Message Avatar** and **File Avatar** loadable modules (default
+  `showmsgavatar` and `showfileavatar`): the avatars displayed after
+  message and file headers, formerly run by `@EXEC:` in the
+  `MsgHdrBodySeparator` and `FileHdrDescSeparator` text strings
 - **Text Directory** moved from each node's configuration to System →
   Advanced Options
 - New **Log Files** sub-menu (System → Log Files), holding the logs
@@ -1000,6 +1004,8 @@
   and `@POINTERSCHAR@` command-key @-codes (the first letters of the new
   command-word text strings); the QWK menu files and `qwk_sec.js` use them,
   so the QWK menu's command keys follow translations (#1242)
+- New `@MOD:<key>[ args]@` @-code: run a loadable module by its `main.ini`
+  `[module]` key (e.g. `@MOD:msgavatar@` in a custom `msghdr.asc`)
 - New `D` @-code format modifier (`@CODE|D@` or `@CODE-D@`): lower-case the
   expanded value, the counterpart of `U`
 - New `@XFER_TIME@`, `@XFER_CPS@` and `@XFER_PROT@` @-codes: the duration,
@@ -1099,6 +1105,8 @@
   - `YesNoQuestion` and `NoYesQuestion` are plain prompts again (as
     through v2.20, with `@QUESTION@`; a `%s` override still works),
     displayed when no Confirm/Deny Prompt module is run
+  - `MsgHdrBodySeparator` and `FileHdrDescSeparator` run the Message and
+    File Avatar modules (`@MOD:`) instead of their scripts (`@EXEC:`)
   - `NScanAmQ`/`NScanPmQ` renamed to `AM`/`PM` (now used wherever a time
     is shown or entered); the old names are still accepted in `text.ini`
     files and by scripts

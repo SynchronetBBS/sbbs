@@ -305,6 +305,8 @@ bool write_main_cfg(scfg_t* cfg)
 	write_loadable_module(&ini, "uselect", cfg->uselect_mod);
 	write_loadable_module(&ini, "confirm", cfg->confirm_mod);
 	write_loadable_module(&ini, "deny", cfg->deny_mod);
+	write_loadable_module(&ini, "msgavatar", cfg->msgavatar_mod);
+	write_loadable_module(&ini, "fileavatar", cfg->fileavatar_mod);
 
 	/* Command Shells */
 	strListPush(&ini, "");

@@ -40,7 +40,7 @@ int sbbs_t::uselect(bool add, uint num, const char *title, const char *name, con
 		return -1;
 
 	bool invoked;
-	int retval = exec_mod("select item", cfg.uselect_mod, &invoked, "%u", num);
+	int retval = exec_mod(&cfg.uselect_mod, &invoked, "%u", num);
 	if (!invoked) {
 		bprintf(text[SelectItemHdr], uselect_title.c_str());
 		int dflt = 0;

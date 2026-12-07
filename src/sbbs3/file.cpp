@@ -44,7 +44,7 @@ void sbbs_t::showfileinfo(file_t* f, bool show_extdesc, const char* search)
 	char encoded_search[256];
 	bool invoked;
 	hex_encode('%', search == nullptr ? "" : search, "\"", encoded_search, sizeof encoded_search);
-	int  result = exec_mod("extended file info", cfg.extfileinfo_mod, &invoked, "%s \"%s\" %d %s"
+	int  result = exec_mod(&cfg.extfileinfo_mod, &invoked, "%s \"%s\" %d %s"
 	                       , cfg.dir[f->dir]->code, f->name, show_extdesc ? 1 : 0, encoded_search);
 	if (invoked && result == 0) {
 		current_file = NULL;

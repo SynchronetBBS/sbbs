@@ -740,7 +740,7 @@ int sbbs_t::searchdn(const struct bool_expr* expr, int usernum)
 /****************************************************************************/
 void sbbs_t::user_config(user_t* user)
 {
-	exec_mod("user configuration", cfg.usercfg_mod, /* invoked */nullptr, "%u", user->number);
+	exec_mod(&cfg.usercfg_mod, /* invoked */nullptr, "%u", user->number);
 	if (getuserdat(&cfg, user) != USER_SUCCESS)
 		errormsg(WHERE, "reading", "user", user->number);
 }
