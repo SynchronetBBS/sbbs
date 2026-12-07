@@ -1115,6 +1115,10 @@ uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, u
 	// Display column for the cursor when editing the next line (SIZE_MAX = end of line)
 	size_t       goal_col = 0;
 	bool         inserting = false; // /I: Enter inserts lines until a "." line
+	// Word-wrap moved text off line reflow_line, within a paragraph, onto a new line:
+	// re-wrap from there to the paragraph's end when the cursor leaves the new line(s)
+	bool         reflow_pending = false;
+	uint         reflow_line = 0;
 	uint         blank_lines = 0;   // consecutive blank lines entered
 	int          first, last;
 	size_t       split_at;
@@ -1313,6 +1317,65 @@ uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, u
 		} else
 			redraw(line);
 	};
+	// Stores strin and re-wraps from line 'from' to the end of its paragraph, then
+	// puts the cursor (and 'split', unless SIZE_MAX) where it was in the text:
+	// re-wrapping keeps the non-space bytes in order, so counting them locates it
+	auto         reflow = [&](uint from, size_t& split) {
+		size_t cur = getstr_offset < strlen(strin) ? getstr_offset : strlen(strin);
+		uint   up = line - from; // rows from the cursor's up to the row of 'from'
+		bool   partial = up <= synced_above && up <= term->row;
+		if (is_blank(strin) && line > from) { // nothing was typed on the new line
+			strListDelete(&str, line);
+			line--;
+			SAFECOPY(strin, str[line]);
+			cur = strlen(strin);
+		} else
+			strListReplace(str, line, strin);
+		size_t count = 0;
+		for (uint n = from; n < line; n++) {
+			for (const char* p = str[n]; *p != '\0'; p++)
+				count += !IS_WHITESPACE(*p);
+		}
+		for (size_t p = 0; p < cur; p++)
+			count += !IS_WHITESPACE(strin[p]);
+		bool   after_space = cur > 0 && IS_WHITESPACE(strin[cur - 1]);
+		uint   to = rewrap(from, para_end(line));
+		size_t offset = 0;
+		line = from;
+		if (count > 0) {
+			size_t seen = 0;
+			for (uint n = from; n <= to && str[n] != NULL && seen < count; n++) {
+				for (size_t p = 0; str[n][p] != '\0'; p++) {
+					if (!IS_WHITESPACE(str[n][p]) && ++seen == count) {
+						line = n;
+						offset = p + 1;
+						break;
+					}
+				}
+			}
+			if (after_space && str[line][offset] == ' ')
+				offset++;
+		}
+		SAFECOPY(strin, str[line]);
+		if (split != SIZE_MAX) {
+			while (IS_WHITESPACE(strin[offset])) // don't begin the next line with a space
+				offset++;
+			split = offset;
+		}
+		unsigned from_row = term->row - up;
+		for (uint n = from; n <= line && partial; n++)
+			partial = fits_row(n);
+		if (partial && from_row + (line - from) < term->rows) { // redraw only the rows that changed
+			term->carriage_return();
+			term->cursor_up(up);
+			draw_below(from);
+			term->cursor_down(line - from);
+			synced_above = synced_above - up + (line - from);
+		} else
+			redraw(line);
+		if (offset > 0)
+			term->cursor_right(getstr_width(strin, offset));
+	};
 
 	while (online) {
 		if ((int)line < 0)
@@ -1365,6 +1428,22 @@ uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, u
 
 		if (sys_status & SS_ABORT)
 			continue;
+
+		if (getstr_wrapped && !(console & (moved | CON_REDRAW))) {
+			if (!reflow_pending || line < reflow_line) {
+				reflow_pending = can_move && !inserting && str[line] != NULL && continues_para(line + 1);
+				reflow_line = line;
+			}
+		}
+		else if (reflow_pending && !(console & (CON_LEFTARROW | CON_BACKSPACE | CON_DELETELINE))) {
+			reflow_pending = false;
+			// Not once the cursor has moved above the line it started on
+			if (line >= reflow_line && strin[0] != '/' && strin[0] != cmd_prefix && str[line] != NULL) {
+				reflow(reflow_line, split_at);
+				if (console & (CON_UPARROW | CON_DOWNARROW | CON_REDRAW))
+					goal_col = term->column;
+			}
+		}
 
 		if (console & CON_REDRAW) {
 			if (str[line] != NULL)

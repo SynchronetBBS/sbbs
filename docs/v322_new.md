@@ -315,6 +315,9 @@
     Ctrl-R redraws the screen, below the tab line
   - Enter splits a line at the cursor; Backspace at the start of a line
     joins it to the line above
+  - Typing past the right margin within a paragraph re-wraps the rest of
+    the paragraph when the cursor leaves the line, rather than leaving a
+    short line
   - New `/J` (join), `/W` (re-wrap), and `/R/old/new/` (replace)
     commands; `/I` inserts until a line with just `.`; `/L` takes a range
   - A reminder of `/?` after every two blank lines in a row; `/` alone

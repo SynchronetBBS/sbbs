@@ -1074,6 +1074,7 @@ public:
 
 	/* getstr.cpp */
 	size_t	getstr_offset = 0;
+	bool	getstr_wrapped = false; // the last getstr(K_WORDWRAP) returned at the right margin
 	size_t	getstr(char *str, size_t length, int mode, const str_list_t history = NULL);
 	size_t	getstr_width(const char* str, size_t len);
 	int		getnum(uint max, uint dflt=0, char* navkey = nullptr);

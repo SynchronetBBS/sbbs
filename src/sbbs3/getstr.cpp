@@ -202,6 +202,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 	};
 
 	console &= ~(CON_UPARROW | CON_DOWNARROW | CON_LEFTARROW | CON_RIGHTARROW | CON_BACKSPACE | CON_DELETELINE | CON_REDRAW);
+	getstr_wrapped = false;
 	if (!(mode & K_WORDWRAP))
 		console &= ~CON_INSERT;
 	clearabort();
@@ -600,6 +601,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 							redrwstr(strout, i, l, K_MSG | rmode);
 						if (!(mode & (K_NOECHO | K_NOCRLF)))
 							term->newline();
+						getstr_wrapped = true;
 						return i;
 					}
 					for (z = 0; z < seqlen; z++) /* reversed, for the strrev() below */
@@ -616,6 +618,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 							redrwstr(strout, i, l, K_MSG | rmode);
 						if (!(mode & (K_NOECHO | K_NOCRLF)))
 							term->newline();
+						getstr_wrapped = true;
 						return i;
 					}
 					wordwrap[z] = 0;
@@ -629,6 +632,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 						redrwstr(strout, i, x, K_MSG | rmode);
 					if (!(mode & (K_NOECHO | K_NOCRLF)))
 						term->newline();
+					getstr_wrapped = true;
 					return x;
 				}
 				if (ch < ' ') {
