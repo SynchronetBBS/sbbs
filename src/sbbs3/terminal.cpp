@@ -73,6 +73,8 @@ struct mouse_hotspot* Terminal::add_hotspot(struct mouse_hotspot* spot)
 {
 	if (!(sbbs->cfg.sys_misc & SM_MOUSE_HOT) || !supports(MOUSE))
 		return nullptr;
+	if (sbbs->console & CON_ECHO_OFF) // Not displayed (e.g. Ctrl-A level-gated text)
+		return nullptr;
 	if (spot->y == HOTSPOT_CURRENT_Y)
 		spot->y = row;
 	if (spot->minx == HOTSPOT_CURRENT_X)
