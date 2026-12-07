@@ -330,8 +330,11 @@ int utf8_to_cp437_str(const char *src, char *dest, size_t size, unsigned char mi
 		}
 		else if (codepoint < 0x100)  // not translated, as in cp437_to_utf8_str()
 			ch = (unsigned char)codepoint;
-		if (ch == 0)
+		if (ch == 0) {
+			if (unicode_is_zerowidth(codepoint))
+				continue;
 			ch = CP437_INVERTED_QUESTION_MARK;
+		}
 		*(dest + *outlen) = ch;
 		(*outlen)++;
 	}
