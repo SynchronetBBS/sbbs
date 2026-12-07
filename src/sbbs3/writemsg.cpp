@@ -1091,26 +1091,40 @@ uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, u
 			term->newline();
 		}
 	};
+	// Moving between lines needs a terminal that can move the cursor up and redraw:
+	// otherwise the editor only appends lines and the slash commands edit them
+	const bool   can_move = term->can_move();
+
 	draw_tabs();
-	putmsg(top, pmode);
-	for (line = 0; line < lines && !msgabort(); line++) { /* display lines in buf */
+	// Where the earlier lines can be redrawn, show only the ones that fit, without pausing
+	uint shown = 0;
+	int  listing_pauseoff = sys_status & SS_PAUSEOFF;
+	if (can_move) {
+		sys_status |= SS_PAUSEOFF;
+		uint fit = term->rows > 2 ? term->rows - 2 : 1;
+		if (lines > fit)
+			shown = lines - fit;
+	}
+	if (shown == 0)
+		putmsg(top, pmode);
+	for (line = shown; line < lines && !msgabort(); line++) { /* display lines in buf */
 		putmsg(str[line], pmode);
 		term->cleartoeol();  /* delete to end of line */
 		term->newline();
 	}
+	if (!listing_pauseoff)
+		sys_status &= ~SS_PAUSEOFF;
+	reset_pause();
 	sync();
 	rioctl(IOSM | ABORT);
 
-	// Moving between lines needs a terminal that can move the cursor up and redraw:
-	// otherwise the editor only appends lines and the slash commands edit them
-	const bool   can_move = term->can_move();
 	const bool   utf8 = term->charset() == CHARSET_UTF8;
 	const int    col_mode = utf8 ? P_UTF8 : 0;
 	// The longest line getstr() accepts here (its input buffer holds 255 bytes)
 	const size_t max_bytes = max_line_len - 3 < 255 ? max_line_len - 3 : 255;
 	const size_t max_cols = term->cols - 1;
 	// Number of buffer lines, one per row, displayed correctly directly above the cursor's row
-	uint         synced_above = line;
+	uint         synced_above = line - shown;
 	uint         synced_line = 0;
 	// Display column for the cursor when editing the next line (SIZE_MAX = end of line)
 	size_t       goal_col = 0;

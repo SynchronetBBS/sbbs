@@ -318,6 +318,8 @@
   - Typing past the right margin within a paragraph re-wraps the rest of
     the paragraph when the cursor leaves the line, rather than leaving a
     short line
+  - Quoted or restored text is shown without a `[Hit a key]` pause, only
+    as much as fits the screen (on terminals that can move the cursor)
   - New `/J` (join), `/W` (re-wrap), and `/R/old/new/` (replace)
     commands; `/I` inserts until a line with just `.`; `/L` takes a range
   - A reminder of `/?` after every two blank lines in a row; `/` alone
