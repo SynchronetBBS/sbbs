@@ -1250,12 +1250,32 @@ uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, u
 		return to;
 	};
 	auto         list_lines = [&](uint from, uint to) {
-		int digits = DEC_DIGITS(strListCount(str));
+		int    digits = DEC_DIGITS(strListCount(str));
+		size_t width = max_cols > (size_t)digits + 2 ? max_cols - (digits + 2) : 1;
 		for (uint n = from; n <= to && str[n] != NULL && !msgabort(); n++) {
 			bprintf("%*u: ", digits, n + 1);
-			putmsg(str[n], pmode);
-			term->cleartoeol();
-			term->newline();
+			// What doesn't fit after the line number continues on the next row, indented
+			std::string rest = str[n];
+			while (true) {
+				size_t len = 0;
+				while (len < rest.size()) {
+					size_t next = len + 1;
+					while (utf8 && next < rest.size() && (rest[next] & 0xC0) == 0x80)
+						next++;
+					if (len > 0 && getstr_width(rest.c_str(), next) > width)
+						break;
+					len = next;
+				}
+				if (len < rest.size() && len > 1 && rest[len - 1] == CTRL_A)
+					len--;
+				putmsg(rest.substr(0, len).c_str(), pmode);
+				term->cleartoeol();
+				term->newline();
+				rest.erase(0, len);
+				if (rest.empty())
+					break;
+				bprintf("%*s", digits + 2, "");
+			}
 		}
 	};
 
@@ -1617,7 +1637,6 @@ uint sbbs_t::msgeditor(char *buf, const char *top, char *title, uint maxlines, u
 				if (first == 1)
 					putmsg(top, pmode);
 				list_lines(first - 1, last - 1);
-				line = lines;
 				sync();
 				continue;
 			}
