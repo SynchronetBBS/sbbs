@@ -155,8 +155,17 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 				if ((mode & P_INDENT) && term->column < col)
 					term->cursor_right(col - term->column);
 				else if ((mode & P_TRUNCATE) && term->column >= (cols - 1)) {
-					l++;
-					continue;
+					// An @-code past the margin still runs (e.g. @HOT@) and its value is
+					// clipped, but hot-spot and lightbar text would be displayed whole
+					if (str[l] != '@' || (mode & P_NOATCODES)) {
+						l++;
+						continue;
+					}
+					if (strchr("~`[", str[l + 1]) != NULL) {
+						const char* end = strchr(str + l + 1, '@');
+						l = (end == NULL) ? l + 1 : (uint)(end - str) + 1;
+						continue;
+					}
 				} else if (mode & P_WRAP) {
 					if (org_cols) {
 						if (term->column > (org_cols - 1)) {
@@ -674,6 +683,10 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 					clearabort();                /* Clear the abort flag (keep displaying the msg/file) */
 				if (i)                   /* if valid string, go to top */
 					continue;
+				if ((mode & P_TRUNCATE) && term->column >= (cols - 1)) {
+					l++;
+					continue;
+				}
 			}
 			if (mode & P_CPM_EOF && str[l] == CTRL_Z)
 				break;
