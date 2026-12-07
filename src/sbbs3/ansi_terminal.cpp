@@ -1035,15 +1035,17 @@ bool ANSI_Terminal::handle_left_press(unsigned x, unsigned y, char& ch, bool& re
 			sbbs->lprintf(LOG_DEBUG, "Stuffing hot spot command into keybuf: '%s'", dbg);
 		}
 #endif
+		// The command is input, as though typed: a control key in it (e.g. Ctrl-U)
+		// is then handled like one typed, not returned as a decoded key
 		if (sbbs->pause_inside && !pause_hotspot) {
 			// Abort the pause then send command
 			ch = TERM_KEY_ABORT;
-			stuff_str(ch, spot->cmd);
+			stuff_str(ch, spot->cmd, /* skipctlcheck: */ true);
 			retval = true;
 			return true;
 		}
 		else {
-			retval = stuff_str(ch, spot->cmd);
+			retval = stuff_str(ch, spot->cmd, /* skipctlcheck: */ true);
 			return retval;
 		}
 	}
