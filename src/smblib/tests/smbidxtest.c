@@ -199,10 +199,108 @@ void Test_HeaderOfAnotherMessageIsRefused(CuTest* tc)
 	smb_close(&smb);
 }
 
+/* An index record may only be written to its own message's slot (mark_replied_in() once overwrote record 0) */
+static void check_index_intact(CuTest* tc, smb_t* smb, int count)
+{
+	smbmsg_t msg;
+
+	for (int n = 1; n <= count; n++) {
+		memset(&msg, 0, sizeof(msg));
+		msg.idx_offset = n - 1;
+		CuAssertIntEquals_Msg(tc, smb->last_error, SMB_SUCCESS, smb_getmsgidx(smb, &msg));
+		CuAssertIntEquals(tc, n, (int)msg.idx.number);
+	}
+}
+
+static void Test_PutMsgIdxRefusesAnotherMessagesSlot(CuTest* tc)
+{
+	smb_t    smb = create_test_smb(tc, 3);
+	smbmsg_t msg;
+	smbmsg_t bare;
+
+	memset(&msg, 0, sizeof(msg));
+	msg.hdr.number = 3;
+	CuAssertIntEquals_Msg(tc, smb.last_error, SMB_SUCCESS, smb_getmsgidx(&smb, &msg));
+	CuAssertIntEquals(tc, 2, (int)msg.idx_offset);
+
+	/* idx_offset 0 is record 0, which belongs to message #1 */
+	msg.idx_offset = 0;
+	CuAssertIntEquals(tc, SMB_ERR_HDR_NUMBER, smb_putmsgidx(&smb, &msg));
+	check_index_intact(tc, &smb, 3);
+
+	/* Only the index record is known, so idx_offset is left at 0 */
+	memset(&bare, 0, sizeof(bare));
+	bare.idx = msg.idx;
+	CuAssertIntEquals_Msg(tc, smb.last_error, SMB_SUCCESS, smb_lockmsghdr(&smb, &bare));
+	CuAssertIntEquals_Msg(tc, smb.last_error, SMB_SUCCESS, smb_getmsghdr(&smb, &bare));
+	bare.hdr.attr |= MSG_REPLIED;
+	bare.idx.attr = bare.hdr.attr;
+	CuAssertIntEquals(tc, SMB_ERR_HDR_NUMBER, smb_putmsg(&smb, &bare));
+	smb_unlockmsghdr(&smb, &bare);
+	smb_freemsgmem(&bare);
+	check_index_intact(tc, &smb, 3);
+
+	smb_close(&smb);
+}
+
+/* The guard must not get in the way of a proper update */
+static void Test_UpdateMsgStillWrites(CuTest* tc)
+{
+	smb_t    smb = create_test_smb(tc, 3);
+	smbmsg_t msg;
+
+	memset(&msg, 0, sizeof(msg));
+	msg.hdr.number = 3;
+	CuAssertIntEquals_Msg(tc, smb.last_error, SMB_SUCCESS, smb_getmsgidx(&smb, &msg));
+	CuAssertIntEquals_Msg(tc, smb.last_error, SMB_SUCCESS, smb_getmsghdr(&smb, &msg));
+	msg.hdr.attr |= MSG_REPLIED;
+	msg.idx.attr = msg.hdr.attr;
+	CuAssertIntEquals_Msg(tc, smb.last_error, SMB_SUCCESS, smb_updatemsg(&smb, &msg));
+	smb_freemsgmem(&msg);
+
+	check_index_intact(tc, &smb, 3);
+	memset(&msg, 0, sizeof(msg));
+	msg.hdr.number = 3;
+	CuAssertIntEquals_Msg(tc, smb.last_error, SMB_SUCCESS, smb_getmsgidx(&smb, &msg));
+	CuAssertTrue(tc, (msg.idx.attr & MSG_REPLIED) != 0);
+
+	smb_close(&smb);
+}
+
+/* Another process (or host) rewrites the index after this handle has read it:
+ * the guard must compare against the file, not this handle's buffered copy */
+static void Test_PutMsgIdxSeesIndexChangedByAnotherHandle(CuTest* tc)
+{
+	smb_t    smb = create_test_smb(tc, 3);
+	smbmsg_t msg;
+	idxrec_t idx;
+	FILE*    fp;
+
+	memset(&msg, 0, sizeof(msg));
+	msg.hdr.number = 3;
+	CuAssertIntEquals_Msg(tc, smb.last_error, SMB_SUCCESS, smb_getmsgidx(&smb, &msg));
+	CuAssertIntEquals(tc, 2, (int)msg.idx_offset);
+
+	fp = fopen(TEST_SMB_PATH ".sid", "r+b");
+	CuAssertPtrNotNull(tc, fp);
+	CuAssertIntEquals(tc, 0, fseek(fp, 2 * sizeof(idx), SEEK_SET));
+	CuAssertIntEquals(tc, 1, (int)fread(&idx, sizeof(idx), 1, fp));
+	idx.number = 99;
+	CuAssertIntEquals(tc, 0, fseek(fp, 2 * sizeof(idx), SEEK_SET));
+	CuAssertIntEquals(tc, 1, (int)fwrite(&idx, sizeof(idx), 1, fp));
+	fclose(fp);
+
+	CuAssertIntEquals(tc, SMB_ERR_HDR_NUMBER, smb_putmsgidx(&smb, &msg));
+	smb_close(&smb);
+}
+
 CuSuite* SmbIdxTestSuite(void)
 {
 	CuSuite* suite = CuSuiteNew();
 	SUITE_ADD_TEST(suite, Test_HeaderOfAnotherMessageIsRefused);
+	SUITE_ADD_TEST(suite, Test_PutMsgIdxRefusesAnotherMessagesSlot);
+	SUITE_ADD_TEST(suite, Test_UpdateMsgStillWrites);
+	SUITE_ADD_TEST(suite, Test_PutMsgIdxSeesIndexChangedByAnotherHandle);
 	SUITE_ADD_TEST(suite, Test_NoCorruption);
 	SUITE_ADD_TEST(suite, Test_ShortIndexByOne);
 	SUITE_ADD_TEST(suite, Test_ShortIndexByTwo);

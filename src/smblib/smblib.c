@@ -2042,6 +2042,30 @@ int smb_putmsgidx(smb_t* smb, smbmsg_t* msg)
 		              , (unsigned)(msg->idx_offset * idxreclen));
 		return SMB_ERR_SEEK;
 	}
+	/* Never overwrite another message's index record (e.g. idx_offset left at 0) */
+	if (length >= (off_t)((msg->idx_offset + 1) * idxreclen)) {
+		idxrec_t existing;
+
+		fflush(smb->sid_fp);    /* discard records buffered by an earlier read */
+		if (fread(&existing, sizeof(existing), 1, smb->sid_fp) != 1) {
+			safe_snprintf(smb->last_error, sizeof(smb->last_error)
+			              , "%s reading index record %d", __FUNCTION__, (int)msg->idx_offset);
+			return SMB_ERR_READ;
+		}
+		if (existing.number != 0 && existing.number != msg->idx.number) {
+			safe_snprintf(smb->last_error, sizeof(smb->last_error)
+			              , "%s index record %d is message #%u, not #%u", __FUNCTION__
+			              , (int)msg->idx_offset, (uint)existing.number, (uint)msg->idx.number);
+			return SMB_ERR_HDR_NUMBER;
+		}
+		if (fseek(smb->sid_fp, msg->idx_offset * idxreclen, SEEK_SET)) {
+			safe_snprintf(smb->last_error, sizeof(smb->last_error)
+			              , "%s %d '%s' seeking to %u in index file", __FUNCTION__
+			              , get_errno(), strerror(get_errno())
+			              , (unsigned)(msg->idx_offset * idxreclen));
+			return SMB_ERR_SEEK;
+		}
+	}
 	if (smb->status.attr & SMB_FILE_DIRECTORY) {
 		if (!fwrite(&msg->file_idx, sizeof(msg->file_idx), 1, smb->sid_fp)) {
 			safe_snprintf(smb->last_error, sizeof(smb->last_error)
