@@ -136,7 +136,7 @@ function SendValidationEmail() {
 }
 
 function ChangeEmailAddress() {
-	var val = SetValidationCode(); //resets the last code used.
+	var old_addr = user.netmail;
 
 	while (bbs.online && !js.terminated) {
 		prompts.get_netmail(user);
@@ -144,6 +144,16 @@ function ChangeEmailAddress() {
 			break;
 		alert("Sorry, that is an unsupported netmail address");
 	}
+	if (user.netmail != old_addr) {
+		SetValidationCode(); // invalidates any code sent to the old address
+		userprops.set(module, "to", "");
+	}
+}
+
+// Was a still-valid code sent to the user's current address?
+function CodeSentToCurrentAddress() {
+	var to = userprops.get(module, "to", "");
+	return userprops.get(module, "sent") && to && to == user.netmail;
 }
 
 function EnterValidationCode() {
@@ -209,7 +219,7 @@ function CheckValidation() {
 			console.print("\1n\1b[\1h\1wS\1n\1b] \1h\1bSend validation code to\1n\1c " + user.netmail + "\r\n");
 			keys += "S";
 		}
-		if (userprops.get(module, "sent")) {
+		if (CodeSentToCurrentAddress()) {
 			console.print("\1n\1b[\1h\1wV\1n\1b] \1h\1bValidate your account\r\n");
 			keys += "V";
 		}
