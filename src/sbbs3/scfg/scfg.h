@@ -220,6 +220,8 @@ void guru_cfg(void);
 void actsets_cfg(void);
 void chan_cfg(void);
 void server_cfg(void);
+bool edit_str_list(const char* title, const char* item_prompt, const char* help
+                   , str_list_t* list, bool (*validator)(const char* item));
 void wizard_msg(int page, int total, const char* text);
 int edit_sys_name(int page, int total);
 int edit_sys_id(int page, int total);

@@ -57,6 +57,125 @@ static const char* maximum(uint val)
 	return str;
 }
 
+#define SCFG_INTERFACES_HELP \
+	"The IPv4 and/or IPv6 addresses to accept connections on.  When the\n" \
+	"list is empty, connections are accepted on all interfaces.\n" \
+	"\n" \
+	"Changes take effect when the server is recycled.\n"
+
+#define SCFG_MX_RELAY_HELP \
+	"Hosts that relay mail to this system as its mail exchange (MX).\n" \
+	"Each item is an IP address, a CIDR block, or a hostname (which covers\n" \
+	"every address it resolves to).  When the list is empty, no host is\n" \
+	"trusted as a relay.  Default: `mail.synchro.net`.\n" \
+	"\n" \
+	"Changes take effect when the mail server is recycled.\n"
+
+// Whether 'item' may be added to (or, with 'index' >= 0, replace an item of)
+// a string list that is stored comma-separated: not blank, no embedded
+// commas or white-space, and not already listed (case-insensitive)
+static bool valid_str_list_item(str_list_t list, const char* item, int index)
+{
+	if (*item == '\0')
+		return false;
+	for (const char* p = item; *p != '\0'; p++) {
+		if (*p == ',' || IS_WHITESPACE(*p)) {
+			uifc.msg("Items cannot contain commas or spaces");
+			return false;
+		}
+	}
+	for (int i = 0; list != NULL && list[i] != NULL; i++) {
+		if (i != index && stricmp(list[i], item) == 0) {
+			uifc.msgf("Already listed: %s", item);
+			return false;
+		}
+	}
+	return true;
+}
+
+// Edit a string list (e.g. network interfaces, file extensions) as a list of
+// items: Insert adds, Delete removes, Enter edits, Copy/Cut/Paste moves items.
+// 'help' (optional) describes the list; 'validator' (optional) is called with
+// each new/edited item and must display its own message when rejecting it.
+// Sets uifc.changes and returns true if the list was changed.
+bool edit_str_list(const char* title, const char* item_prompt, const char* help
+                   , str_list_t* list, bool (*validator)(const char* item))
+{
+	static char save[256];
+	char        item[256];
+	char        helpbuf[2048];
+	int         cur = 0, bar = 0;
+	bool        changed = false;
+
+	if (*list == NULL && (*list = strListInit()) == NULL)
+		return false;
+	snprintf(helpbuf, sizeof(helpbuf), "`%s:`\n\n%s%sUse `Insert` to add an item, `Delete` to remove one,\n"
+	           "and `Enter` to edit the selected item.\n"
+	           , title, help == NULL ? "" : help, help == NULL ? "" : "\n");
+	while (1) {
+		int count = (int)strListCount(*list);
+		int i;
+		for (i = 0; i < count && i < MAX_OPTS; i++)
+			snprintf(opt[i], MAX_OPLN, "%s", (*list)[i]);
+		opt[i][0] = 0;
+		uifc_winmode_t wmode = WIN_MID | WIN_SAV | WIN_ACT | WIN_INS | WIN_INSACT | WIN_XTR;
+		if (count > 0)
+			wmode |= WIN_DEL | WIN_COPY | WIN_CUT;
+		if (save[0] != '\0')
+			wmode |= WIN_PASTE | WIN_PASTEXTR;
+		uifc.helpbuf = helpbuf;
+		i = uifc.list(wmode, 0, 0, 0, &cur, &bar, title, opt);
+		if (i == -1)
+			break;
+		int msk = i & MSK_ON;
+		i &= MSK_OFF;
+		if (msk == MSK_DEL || msk == MSK_CUT) {
+			if (i >= count)
+				continue;
+			if (msk == MSK_CUT)
+				SAFECOPY(save, (*list)[i]);
+			strListDelete(list, i);
+			changed = true;
+			continue;
+		}
+		if (msk == MSK_COPY) {
+			if (i < count)
+				SAFECOPY(save, (*list)[i]);
+			continue;
+		}
+		if (msk == MSK_PASTE) {
+			if (valid_str_list_item(*list, save, -1)) {
+				strListInsert(list, save, i);
+				changed = true;
+			}
+			continue;
+		}
+		if (msk == MSK_INS) {
+			*item = '\0';
+			if (uifc.input(WIN_MID | WIN_SAV, 0, 0, item_prompt, item, 64, K_TRIM) < 1)
+				continue;
+			if (valid_str_list_item(*list, item, -1) && (validator == NULL || validator(item))) {
+				strListInsert(list, item, i);
+				changed = true;
+			}
+			continue;
+		}
+		if (msk != 0 || i >= count)
+			continue;
+		SAFECOPY(item, (*list)[i]);
+		if (uifc.input(WIN_MID | WIN_SAV, 0, 0, item_prompt, item, MAX(64, (int)strlen(item)), K_EDIT | K_TRIM) < 1)
+			continue;
+		if (strcmp(item, (*list)[i]) != 0 && valid_str_list_item(*list, item, i)
+		    && (validator == NULL || validator(item))) {
+			strListReplace(*list, i, item);
+			changed = true;
+		}
+	}
+	if (changed)
+		uifc.changes = true;
+	return changed;
+}
+
 static void login_attempt_cfg(struct login_attempt_settings* login_attempt)
 {
 	static int cur, bar;
@@ -660,12 +779,8 @@ static void global_cfg(void)
 				uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &startup.tls_error_level, 0, "TLS Error Log Level", iniLogLevelStringList());
 				break;
 			case 2:
-				strListCombine(startup.interfaces, str, sizeof(str), ", ");
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Inbound Network Interfaces (IPv4/6)", str, sizeof(str) - 1, K_EDIT) >= 0) {
-					strListFree(&startup.interfaces);
-					strListSplitCopy(&startup.interfaces, str, ", ");
-					uifc.changes = true;
-				}
+				edit_str_list("Inbound Network Interfaces", "Network Interface (IPv4/6 address)", SCFG_INTERFACES_HELP
+			                  , &startup.interfaces, NULL);
 				break;
 			case 3:
 				IPv4AddressToStr(startup.outgoing4.s_addr, str, sizeof(str));
@@ -779,12 +894,8 @@ static void telnet_srvr_cfg(bbs_startup_t* startup)
 			case 1:
 				if (startup->options & BBS_OPT_NO_TELNET)
 					break;
-				strListCombine(startup->telnet_interfaces, str, sizeof(str), ", ");
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Telnet Network Interfaces (IPv4/6)", str, sizeof(str) - 1, K_EDIT) >= 0) {
-					strListFree(&startup->telnet_interfaces);
-					strListSplitCopy(&startup->telnet_interfaces, str, ", ");
-					uifc.changes = true;
-				}
+				edit_str_list("Telnet Network Interfaces", "Network Interface (IPv4/6 address)", SCFG_INTERFACES_HELP
+			                  , &startup->telnet_interfaces, NULL);
 				break;
 			case 2:
 				if (startup->options & BBS_OPT_NO_TELNET)
@@ -864,12 +975,8 @@ static void ssh_srvr_cfg(bbs_startup_t* startup)
 			case 1:
 				if (!(startup->options & BBS_OPT_ALLOW_SSH))
 					break;
-				strListCombine(startup->ssh_interfaces, str, sizeof(str), ", ");
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "SSH Network Interfaces (IPv4/6)", str, sizeof(str) - 1, K_EDIT) >= 0) {
-					strListFree(&startup->ssh_interfaces);
-					strListSplitCopy(&startup->ssh_interfaces, str, ", ");
-					uifc.changes = true;
-				}
+				edit_str_list("SSH Network Interfaces", "Network Interface (IPv4/6 address)", SCFG_INTERFACES_HELP
+			                  , &startup->ssh_interfaces, NULL);
 				break;
 			case 2:
 				if (!(startup->options & BBS_OPT_ALLOW_SSH))
@@ -947,12 +1054,8 @@ static void rlogin_srvr_cfg(bbs_startup_t* startup)
 			case 1:
 				if (!(startup->options & BBS_OPT_ALLOW_RLOGIN))
 					break;
-				strListCombine(startup->rlogin_interfaces, str, sizeof(str), ", ");
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "RLogin Network Interfaces (IPv4/6)", str, sizeof(str) - 1, K_EDIT) >= 0) {
-					strListFree(&startup->rlogin_interfaces);
-					strListSplitCopy(&startup->rlogin_interfaces, str, ", ");
-					uifc.changes = true;
-				}
+				edit_str_list("RLogin Network Interfaces", "Network Interface (IPv4/6 address)", SCFG_INTERFACES_HELP
+			                  , &startup->rlogin_interfaces, NULL);
 				break;
 			case 2:
 				if (!(startup->options & BBS_OPT_ALLOW_RLOGIN))
@@ -1519,12 +1622,8 @@ static void http_srvr_cfg(web_startup_t* startup)
 			case 1:
 				if (startup->options & WEB_OPT_NO_HTTP)
 					break;
-				strListCombine(startup->interfaces, str, sizeof(str), ", ");
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "HTTP Network Interfaces (IPv4/6)", str, sizeof(str) - 1, K_EDIT) >= 0) {
-					strListFree(&startup->interfaces);
-					strListSplitCopy(&startup->interfaces, str, ", ");
-					uifc.changes = true;
-				}
+				edit_str_list("HTTP Network Interfaces", "Network Interface (IPv4/6 address)", SCFG_INTERFACES_HELP
+			                  , &startup->interfaces, NULL);
 				break;
 			case 2:
 				if (startup->options & WEB_OPT_NO_HTTP)
@@ -1576,12 +1675,8 @@ static void https_srvr_cfg(web_startup_t* startup)
 			case 1:
 				if (!(startup->options & WEB_OPT_ALLOW_TLS))
 					break;
-				strListCombine(startup->tls_interfaces, str, sizeof(str), ", ");
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "HTTP/TLS (HTTPS) Network Interfaces (IPv4/6)", str, sizeof(str) - 1, K_EDIT) >= 0) {
-					strListFree(&startup->tls_interfaces);
-					strListSplitCopy(&startup->tls_interfaces, str, ", ");
-					uifc.changes = true;
-				}
+				edit_str_list("HTTP/TLS", "Network Interface (IPv4/6 address)", SCFG_INTERFACES_HELP
+			                  , &startup->tls_interfaces, NULL);
 				break;
 			case 2:
 				if (!(startup->options & WEB_OPT_ALLOW_TLS))
@@ -1643,12 +1738,8 @@ static void websrvr_cgi_cfg(web_startup_t* startup)
 				           , startup->cgi_dir, sizeof(startup->cgi_dir) - 1, K_EDIT);
 				break;
 			case 2:
-				strListCombine(startup->cgi_ext, str, sizeof(str), ", ");
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "CGI File Extensions", str, sizeof(str) - 1, K_EDIT) >= 0) {
-					strListFree(&startup->cgi_ext);
-					strListSplitCopy(&startup->cgi_ext, str, ", ");
-					uifc.changes = true;
-				}
+				edit_str_list("CGI File Extensions", "File Extension (e.g. pl)", NULL
+			                  , &startup->cgi_ext, NULL);
 				break;
 			case 3:
 				uifc.input(WIN_MID | WIN_SAV, 0, 0, "Default CGI MIME Content-Type"
@@ -1980,12 +2071,8 @@ static void websrvr_cfg(void)
 				           , startup.ssjs_ext, sizeof(startup.ssjs_ext) - 1, K_EDIT);
 				break;
 			case 5:
-				strListCombine(startup.index_file_name, str, sizeof(str), ", ");
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Index Filenames", str, sizeof(str) - 1, K_EDIT) >= 0) {
-					strListFree(&startup.index_file_name);
-					strListSplitCopy(&startup.index_file_name, str, ", ");
-					uifc.changes = true;
-				}
+				edit_str_list("Index Filenames", "Filename (e.g. index.html)", NULL
+			                  , &startup.index_file_name, NULL);
 				break;
 			case 6:
 				uifc.input(WIN_MID | WIN_SAV, 0, 0, "Content Root Directory"
@@ -2291,12 +2378,8 @@ static void ftpsrvr_cfg(void)
 				uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &startup.log_level, 0, "Log Level", iniLogLevelStringList());
 				break;
 			case 2:
-				strListCombine(startup.interfaces, str, sizeof(str), ", ");
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Network Interfaces (IPv4/6)", str, sizeof(str) - 1, K_EDIT) >= 0) {
-					strListFree(&startup.interfaces);
-					strListSplitCopy(&startup.interfaces, str, ", ");
-					uifc.changes = true;
-				}
+				edit_str_list("Network Interfaces", "Network Interface (IPv4/6 address)", SCFG_INTERFACES_HELP
+			                  , &startup.interfaces, NULL);
 				break;
 			case 3:
 				SAFEPRINTF(str, "%u", startup.port);
@@ -3042,12 +3125,8 @@ static void mailsrvr_cfg(void)
 				uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &startup.log_level, 0, "Log Level", iniLogLevelStringList());
 				break;
 			case 2:
-				strListCombine(startup.interfaces, str, sizeof(str), ", ");
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "SMTP Network Interfaces (IPv4/6)", str, sizeof(str) - 1, K_EDIT) >= 0) {
-					strListFree(&startup.interfaces);
-					strListSplitCopy(&startup.interfaces, str, ", ");
-					uifc.changes = true;
-				}
+				edit_str_list("SMTP Network Interfaces", "Network Interface (IPv4/6 address)", SCFG_INTERFACES_HELP
+			                  , &startup.interfaces, NULL);
 				break;
 			case 3:
 				SAFEPRINTF(str, "%u", startup.smtp_port);
@@ -3061,20 +3140,12 @@ static void mailsrvr_cfg(void)
 				submissions_srvr_cfg(&startup);
 				break;
 			case 6:
-				strListCombine(startup.mx_relay_hosts, str, sizeof(str), ", ");
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "MX Relay Hosts (IPs, CIDR blocks, hostnames)", str, sizeof(str) - 1, K_EDIT) >= 0) {
-					strListFree(&startup.mx_relay_hosts);
-					strListSplitCopy(&startup.mx_relay_hosts, str, ", ");
-					uifc.changes = true;
-				}
+				edit_str_list("MX Relay Hosts", "Host (IP, CIDR block, or hostname)", SCFG_MX_RELAY_HELP
+			                  , &startup.mx_relay_hosts, NULL);
 				break;
 			case 7:
-				strListCombine(startup.pop3_interfaces, str, sizeof(str), ", ");
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "POP3 Network Interfaces (IPv4/6)", str, sizeof(str) - 1, K_EDIT) >= 0) {
-					strListFree(&startup.pop3_interfaces);
-					strListSplitCopy(&startup.pop3_interfaces, str, ", ");
-					uifc.changes = true;
-				}
+				edit_str_list("POP3 Network Interfaces", "Network Interface (IPv4/6 address)", SCFG_INTERFACES_HELP
+			                  , &startup.pop3_interfaces, NULL);
 				break;
 			case 8:
 				pop3_srvr_cfg(&startup);
@@ -3375,12 +3446,8 @@ static void services_cfg(void)
 				uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &startup.log_level, 0, "Log Level", iniLogLevelStringList());
 				break;
 			case 2:
-				strListCombine(startup.interfaces, str, sizeof(str), ", ");
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Network Interfaces (IPv4/6)", str, sizeof(str) - 1, K_EDIT) >= 0) {
-					strListFree(&startup.interfaces);
-					strListSplitCopy(&startup.interfaces, str, ", ");
-					uifc.changes = true;
-				}
+				edit_str_list("Network Interfaces", "Network Interface (IPv4/6 address)", SCFG_INTERFACES_HELP
+			                  , &startup.interfaces, NULL);
 				break;
 			case 3:
 				startup.options ^= BBS_OPT_NO_HOST_LOOKUP;
