@@ -75,7 +75,7 @@ bool sbbs_t::logon_process()
 		sys_status ^= SS_QWKLOGON;
 
 	if (useron_is_guest()) {
-		useron.misc = (cfg.new_misc & (~ASK_NSCAN));
+		useron.misc = (cfg.new_misc & (~ASK_NSCAN)) | AUTOTERM;
 		useron.rows = TERM_ROWS_AUTO;
 		useron.cols = TERM_COLS_AUTO;
 		useron.misc &= ~TERM_FLAGS;
