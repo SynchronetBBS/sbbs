@@ -3,6 +3,21 @@
   * Copy this file to /Library/LaunchDaemons/
   * Install with 'sudo launchctl bootstrap system /Library/LaunchDaemons/net.synchro.sbbs.plist'
   * Disable with 'sudo launchctl bootout system/net.synchro.sbbs'
+  * Restart with 'sudo launchctl kickstart -k system/net.synchro.sbbs'
+  *
+  * Startup errors are written to stdout before syslog is opened, so check
+  * /var/log/sbbs.log when the job keeps exiting (launchctl print shows only
+  * the exit code). Rotate it with an /etc/newsyslog.d/sbbs.conf line like:
+  *   /var/log/sbbs.log  644  7  1024  *  J
+  *
+  * If the sbbs directory is on a network volume (SMB/NFS), grant the sbbs
+  * executable Full Disk Access (System Settings->Privacy & Security), or
+  * opening files there fails with "Operation not permitted". The grant is
+  * tied to the code signature, which changes with each rebuild unless you
+  * set CODESIGN_IDENTITY (see src/build/Common.gmake).
+  *
+  * To drop root privileges after binding ports, set User/Group in the
+  * [UNIX] section of sbbs.ini rather than using launchd's UserName key.
 -->
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -22,6 +37,10 @@
 		<string>/Users/sbbs/sbbs/src/sbbs3/clang.darwin.arm64.exe.debug/sbbs</string>
 		<string>syslog</string>
 	</array>
+	<key>StandardOutPath</key>
+	<string>/var/log/sbbs.log</string>
+	<key>StandardErrorPath</key>
+	<string>/var/log/sbbs.log</string>
 	<key>KeepAlive</key>
 	<true/>
 </dict>
