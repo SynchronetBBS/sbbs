@@ -287,6 +287,7 @@ struct http_session_t {
 	socklen_t addr_len;
 	http_request_t req;
 	uint requests;
+	bool last_request;              /* A keep-alive limit was reached: close after this response */
 	char host_ip[INET6_ADDRSTRLEN];
 	char host_name[128];            /* Resolved remote host */
 	int http_ver;                   /* Request HTTP version.  0 = HTTP/0.9, 1=HTTP/1.0, 2=HTTP/1.1 */
@@ -3275,7 +3276,7 @@ static bool parse_headers(http_session_t * session)
 					session->req.if_modified_since = decode_date(value);
 					break;
 				case HEAD_CONNECTION:
-					if (!stricmp(value, "Keep-Alive")) {
+					if (!stricmp(value, "Keep-Alive") && !session->last_request) {
 						session->req.keep_alive = true;
 					}
 					if (!stricmp(value, "Close")) {
@@ -4106,6 +4107,7 @@ static void keepalive_limit(http_session_t * session)
 		lprintf(LOG_INFO, "%04d %-5s [%s] Closing connection after %u requests (MaxKeepAliveRequests)"
 			, session->socket, session->client.protocol, session->host_ip, session->requests);
 		session->req.keep_alive = false;
+		session->last_request = true;
 		return;
 	}
 	if (startup->max_connection_duration > 0) {
@@ -4114,6 +4116,7 @@ static void keepalive_limit(http_session_t * session)
 			lprintf(LOG_INFO, "%04d %-5s [%s] Closing connection after %u seconds (MaxConnectionDuration)"
 				, session->socket, session->client.protocol, session->host_ip, (uint)age);
 			session->req.keep_alive = false;
+			session->last_request = true;
 		}
 	}
 }
@@ -4157,7 +4160,7 @@ static bool get_req(http_session_t * session, char *request_line)
 		if (p != NULL) {
 			p = get_request(session, p);
 			session->http_ver = get_version(p);
-			if (session->http_ver >= HTTP_1_1)
+			if (session->http_ver >= HTTP_1_1 && !session->last_request)
 				session->req.keep_alive = true;
 			if (!is_redir) {
 				get_request_headers(session);
