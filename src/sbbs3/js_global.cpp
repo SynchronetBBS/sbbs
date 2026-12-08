@@ -3445,6 +3445,96 @@ js_isdir(JSContext *cx, uintN argc, jsval *arglist)
 }
 
 static JSBool
+js_islink(JSContext *cx, uintN argc, jsval *arglist)
+{
+	jsval *    argv = JS_ARGV(cx, arglist);
+	char*      p = NULL;
+	jsrefcount rc;
+	bool       ret = false;
+
+	if (js_argcIsInsufficient(cx, argc, 1))
+		return JS_FALSE;
+	JS_SET_RVAL(cx, arglist, JSVAL_FALSE);
+	if (JSVAL_NULL_OR_VOID(argv[0]))
+		return JS_TRUE;
+
+	JSVALUE_TO_MSTRING(cx, argv[0], p, NULL)
+	HANDLE_PENDING(cx, p);
+	if (p == NULL)
+		return JS_TRUE;
+
+	rc = JS_SUSPENDREQUEST(cx);
+#ifdef _WIN32
+	{
+		DWORD attr = GetFileAttributes(p);
+		ret = attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_REPARSE_POINT);
+	}
+#else
+	{
+		struct stat st;
+		ret = lstat(p, &st) == 0 && S_ISLNK(st.st_mode);
+	}
+#endif
+	free(p);
+	JS_RESUMEREQUEST(cx, rc);
+	JS_SET_RVAL(cx, arglist, BOOLEAN_TO_JSVAL(ret));
+	return JS_TRUE;
+}
+
+static JSBool
+js_realpath(JSContext *cx, uintN argc, jsval *arglist)
+{
+	jsval *    argv = JS_ARGV(cx, arglist);
+	char*      p = NULL;
+	char       path[MAX_PATH + 1];
+	bool       ok = false;
+	JSString*  js_str;
+	jsrefcount rc;
+
+	if (js_argcIsInsufficient(cx, argc, 1))
+		return JS_FALSE;
+	JS_SET_RVAL(cx, arglist, JSVAL_NULL);
+	if (JSVAL_NULL_OR_VOID(argv[0]))
+		return JS_TRUE;
+
+	JSVALUE_TO_MSTRING(cx, argv[0], p, NULL)
+	HANDLE_PENDING(cx, p);
+	if (p == NULL)
+		return JS_TRUE;
+
+	rc = JS_SUSPENDREQUEST(cx);
+#ifdef _WIN32
+	{
+		HANDLE h = CreateFile(p, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE
+		                      , NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+		if (h != INVALID_HANDLE_VALUE) {
+			DWORD len = GetFinalPathNameByHandle(h, path, sizeof(path), FILE_NAME_NORMALIZED);
+			if (len > 0 && len < sizeof(path)) {
+				ok = true;
+				if (strncmp(path, "\\\\?\\UNC\\", 8) == 0) {
+					memmove(path + 2, path + 8, strlen(path + 8) + 1);
+					path[0] = path[1] = '\\';
+				} else if (strncmp(path, "\\\\?\\", 4) == 0)
+					memmove(path, path + 4, strlen(path + 4) + 1);
+			}
+			CloseHandle(h);
+		}
+	}
+#else
+	ok = realpath(p, path) != NULL;
+#endif
+	free(p);
+	JS_RESUMEREQUEST(cx, rc);
+
+	if (!ok)
+		return JS_TRUE;
+	if ((js_str = JS_NewStringCopyZ(cx, path)) == NULL)
+		return JS_FALSE;
+	JS_SET_RVAL(cx, arglist, STRING_TO_JSVAL(js_str));
+	return JS_TRUE;
+}
+
+static JSBool
 js_fattr(JSContext *cx, uintN argc, jsval *arglist)
 {
 	jsval *    argv = JS_ARGV(cx, arglist);
@@ -5259,6 +5349,17 @@ static jsSyncMethodSpec js_global_functions[] = {
 	{"file_isdir",      js_isdir,           1,  JSTYPE_BOOLEAN, JSDOCSTR("path/filename")
 	 , JSDOCSTR("Check if specified <i>filename</i> is a directory")
 	 , 310},
+	{"file_islink",     js_islink,          1,  JSTYPE_BOOLEAN, JSDOCSTR("path/filename")
+	 , JSDOCSTR("Check if specified <i>path/filename</i> is itself a symbolic link (the link is not followed). "
+		        "Returns <tt>false</tt> if the path does not exist. "
+		        "On Windows, returns <tt>true</tt> for any reparse point (symbolic link or junction).")
+	 , 32200},
+	{"file_realpath",   js_realpath,        1,  JSTYPE_STRING,  JSDOCSTR("path/filename")
+	 , JSDOCSTR("Resolve all symbolic links and relative components of the specified path and return the "
+		        "canonical absolute path, or <tt>null</tt> if the path does not exist. "
+		        "Unlike <tt>fullpath()</tt>, links are resolved, so the result can be compared with a "
+		        "directory path to confirm a file has not escaped it.")
+	 , 32200},
 	{"file_attrib",     js_fattr,           1,  JSTYPE_NUMBER,  JSDOCSTR("path/filename")
 	 , JSDOCSTR("Get a file's attributes (same as </i>file_mode()</i> on *nix). "
 		        "On Windows, the return value corresponds with <tt>_finddata_t.attrib</tt> "

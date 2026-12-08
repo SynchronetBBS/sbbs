@@ -1461,6 +1461,9 @@
 - New global `bool_search(expression [,text] [,...])` function: the
   boolean search engine of the BBS's text searches (`AND`/`OR`/`NOT`,
   parentheses, phrases and quoted whole words); throws on a syntax error
+- New global `file_islink(path)` and `file_realpath(path)` functions: detect a
+  symbolic link (not followed) and resolve a path through all links to its
+  canonical form (`null` if it does not exist)
 - New **`SQLite` JavaScript class** — first-class SQLite bindings,
   available wherever Synchronet runs JavaScript (Terminal, Mail,
   and Web servers, Services, `jsexec`, `jsdoor`, and background
