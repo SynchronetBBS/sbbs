@@ -1017,6 +1017,8 @@
   and the JavaScript `disk_free()`/`disk_size()` with a large unit reported 0,
   and kibibyte/mebibyte free space figures were rounded down to the
   filesystem block size
+- Fix: a random menu file (e.g. `@MENU:../banner*@` in `answer.msg`) was
+  never displayed when the `text/menu` directory is a symbolic link
 - New `E` duration format (e.g. `@XFER_TIME:E@`, `@TLEFT:E@`): words down to
   the second, e.g. "1 minute 42 seconds"
 - New `@CLEAR_NOPAUSE@` clears the screen without the automatic pause
