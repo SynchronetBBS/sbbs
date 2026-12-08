@@ -805,7 +805,7 @@ public:
 	int		exec_bin(const char *mod, csi_t *csi, const char* startup_dir=NULL);
 	int		exec_mod(const struct loadable_module*, bool* invoked = nullptr, const char* fmt = nullptr, ...)
 #if defined(__GNUC__)   // Catch printf-format errors
-    __attribute__ ((format (printf, 5, 6)))
+    __attribute__ ((format (printf, 4, 5)))
 #endif
 	;
 	str_list_t mod_callstack{};
