@@ -7,8 +7,8 @@
   *
   * Startup errors are written to stdout before syslog is opened, so check
   * /var/log/sbbs.log when the job keeps exiting (launchctl print shows only
-  * the exit code). Rotate it with an /etc/newsyslog.d/sbbs.conf line like:
-  *   /var/log/sbbs.log  644  7  1024  *  J
+  * the exit code). sbbs keeps the file open, so to start a new one, move it
+  * aside and restart sbbs.
   *
   * If the sbbs directory is on a network volume (SMB/NFS), grant the sbbs
   * executable Full Disk Access (System Settings->Privacy & Security), or
@@ -16,8 +16,11 @@
   * tied to the code signature, which changes with each rebuild unless you
   * set CODESIGN_IDENTITY (see src/build/Common.gmake).
   *
-  * To drop root privileges after binding ports, set User/Group in the
-  * [UNIX] section of sbbs.ini rather than using launchd's UserName key.
+  * macOS lets non-root users bind ports below 1024, so sbbs can run as an
+  * unprivileged user from the start: add a UserName key (e.g. sbbs) and make
+  * sure that user can write the log file. Or start as root and set User/Group
+  * in the [UNIX] section of sbbs.ini to drop privileges after binding ports;
+  * recycling is then disabled for servers that use ports below 1024.
 -->
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
