@@ -3080,6 +3080,33 @@ static int smtp_resolve_user(const char* name, bool aliased, char* matched, size
 }
 
 /****************************************************************************/
+/* Set MSG_REPLIED on message 'number' in the open base 'smb'.				*/
+/* The index lookup and write are done under the message base lock, so a	*/
+/* concurrent pack or maintenance can't move the index record in between.	*/
+/****************************************************************************/
+static int mark_replied_msg(smb_t* smb, uint32_t number)
+{
+	smbmsg_t msg{};
+	int      result;
+
+	if ((result = smb_locksmbhdr(smb)) != SMB_SUCCESS)
+		return result;
+	msg.hdr.number = number;
+	if ((result = smb_getmsgidx(smb, &msg)) == SMB_SUCCESS
+	    && (result = smb_lockmsghdr(smb, &msg)) == SMB_SUCCESS) {
+		if ((result = smb_getmsghdr(smb, &msg)) == SMB_SUCCESS) {
+			msg.hdr.attr |= MSG_REPLIED;
+			msg.idx.attr = msg.hdr.attr;
+			result = smb_putmsg(smb, &msg);
+			smb_freemsgmem(&msg);
+		}
+		smb_unlockmsghdr(smb, &msg);
+	}
+	smb_unlocksmbhdr(smb);
+	return result;
+}
+
+/****************************************************************************/
 /* Set MSG_REPLIED on each message in the open base 'smb' whose Message-ID	*/
 /* is 'id' and that belongs to user 'usernumber': addressed to them			*/
 /* (which == MAIL_YOUR) or, in their private mailbox (MAIL_ALL), not sent	*/
@@ -3096,27 +3123,28 @@ static uint mark_replied_in(SOCKET sock, const char* prot, const char* client_id
 	SAFEPRINTF(from_ext, "%u", usernumber);
 	for (uint32_t i = 0; i < count; i++) {
 		smbmsg_t msg{};
+		bool     match = false;
+
 		msg.idx = mail[i];
 		if (smb_lockmsghdr(smb, &msg) != SMB_SUCCESS)
 			continue;
 		if (smb_getmsghdr(smb, &msg) == SMB_SUCCESS) {
-			if (msg.id != NULL && strcmp(msg.id, id) == 0
-			    && !(msg.hdr.attr & MSG_REPLIED)
-			    && (which == MAIL_YOUR || msg.from_ext == NULL || strcmp(msg.from_ext, from_ext) != 0)) {
-				msg.hdr.attr |= MSG_REPLIED;
-				msg.idx.attr = msg.hdr.attr;
-				int result = smb_putmsg(smb, &msg);
-				if (result == SMB_SUCCESS) {
-					lprintf(LOG_INFO, "%04d %-5s %s Marked message #%u in %s as replied: %s"
-					        , sock, prot, client_id, msg.hdr.number, smb->file, id);
-					marked++;
-				} else
-					errprintf(LOG_ERR, WHERE, "%04d %-5s %s !ERROR %d (%s) marking message #%u in %s as replied"
-					          , sock, prot, client_id, result, smb->last_error, msg.hdr.number, smb->file);
-			}
+			match = msg.id != NULL && strcmp(msg.id, id) == 0
+			        && !(msg.hdr.attr & MSG_REPLIED)
+			        && (which == MAIL_YOUR || msg.from_ext == NULL || strcmp(msg.from_ext, from_ext) != 0);
 			smb_freemsgmem(&msg);
 		}
 		smb_unlockmsghdr(smb, &msg);
+		if (!match)
+			continue;
+		int result = mark_replied_msg(smb, mail[i].number);
+		if (result == SMB_SUCCESS) {
+			lprintf(LOG_INFO, "%04d %-5s %s Marked message #%u in %s as replied: %s"
+			        , sock, prot, client_id, mail[i].number, smb->file, id);
+			marked++;
+		} else
+			errprintf(LOG_ERR, WHERE, "%04d %-5s %s !ERROR %d (%s) marking message #%u in %s as replied"
+			          , sock, prot, client_id, result, smb->last_error, mail[i].number, smb->file);
 	}
 	freemail(mail);
 	return marked;
