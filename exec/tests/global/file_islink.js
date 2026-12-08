@@ -12,6 +12,17 @@ function check(what, got, want)
 }
 
 var dir = backslash(system.temp_dir) + "file_islink_test";
+
+// Links first: file_remove() of a link removes the link, not its target.
+function cleanup()
+{
+	["flink", "dlink", "dangling", "real/f.txt"].forEach(function (n) { file_remove(dir + "/" + n); });
+	rmdir(dir + "/real/sub");
+	rmdir(dir + "/real");
+	rmdir(dir);
+}
+
+cleanup();	// leftovers from an earlier failed run
 mkpath(dir + "/real/sub");
 var f = new File(dir + "/real/f.txt");
 if (!f.open("w"))
@@ -33,7 +44,7 @@ check("realpath(a/../a/./f)", file_realpath(dir + "/real/../real/./f.txt"), real
 
 system.exec("ln -s " + dir + "/real/f.txt " + dir + "/flink 2>/dev/null");
 if (file_islink(dir + "/flink")) {
-	system.exec("ln -s ../real " + dir + "/dlink");
+	system.exec("ln -s real " + dir + "/dlink");
 	system.exec("ln -s /nonexistent " + dir + "/dangling");
 	check("islink(file link)", file_islink(dir + "/flink"), true);
 	check("islink(dir link)", file_islink(dir + "/dlink"), true);
@@ -44,8 +55,4 @@ if (file_islink(dir + "/flink")) {
 	check("realpath(dangling)", file_realpath(dir + "/dangling"), null);
 }
 
-// Cleanup (links first: file_remove() of a link removes the link, not the target).
-["flink", "dlink", "dangling", "real/f.txt"].forEach(function (n) { file_remove(dir + "/" + n); });
-rmdir(dir + "/real/sub");
-rmdir(dir + "/real");
-rmdir(dir);
+cleanup();
