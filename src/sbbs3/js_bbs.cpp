@@ -1384,6 +1384,60 @@ js_exec(JSContext *cx, uintN argc, jsval *arglist)
 }
 
 static JSBool
+js_exec_mod(JSContext *cx, uintN argc, jsval *arglist)
+{
+	jsval *    argv = JS_ARGV(cx, arglist);
+	sbbs_t*    sbbs;
+	jsrefcount rc;
+	char*      key;
+	char*      args = NULL;
+	bool       invoked = false;
+	int        result;
+
+	if ((sbbs = js_GetPrivate(cx, JS_THIS_OBJECT(cx, arglist))) == NULL)
+		return JS_FALSE;
+
+	JS_SET_RVAL(cx, arglist, JSVAL_FALSE);
+
+	if (js_argcIsInsufficient(cx, argc, 1))
+		return JS_FALSE;
+
+	JSVALUE_TO_MSTRING(cx, argv[0], key, NULL);
+	HANDLE_PENDING(cx, key);
+	if (key == NULL)
+		return JS_FALSE;
+
+	if (argc > 1 && !JSVAL_IS_VOID(argv[1]) && !JSVAL_IS_NULL(argv[1])) {
+		JSVALUE_TO_MSTRING(cx, argv[1], args, NULL);
+		if (args == NULL || JS_IsExceptionPending(cx)) {
+			free(args);
+			free(key);
+			return JS_FALSE;
+		}
+	}
+
+	struct loadable_module* mod = get_loadable_module(&sbbs->cfg, key);
+	free(key);
+	if (mod == NULL) {
+		free(args);
+		return JS_TRUE;
+	}
+
+	rc = JS_SUSPENDREQUEST(cx);
+	if (args != NULL && *args != '\0')
+		result = sbbs->exec_mod(mod, &invoked, "%s", args);
+	else
+		result = sbbs->exec_mod(mod, &invoked);
+	free(args);
+	JS_RESUMEREQUEST(cx, rc);
+
+	if (invoked)
+		JS_SET_RVAL(cx, arglist, INT_TO_JSVAL(result));
+
+	return JS_TRUE;
+}
+
+static JSBool
 js_exec_xtrn(JSContext *cx, uintN argc, jsval *arglist)
 {
 	jsval *    argv = JS_ARGV(cx, arglist);
@@ -5652,6 +5706,13 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , JSDOCSTR("Execute a program, optionally changing current directory to <i>startup_dir</i> "
 		        "(see <tt>EX_*</tt> in <tt>sbbsdefs.js</tt> for valid <i>mode</i> flags.)")
 	 , 310
+	},
+	{"exec_mod",        js_exec_mod,        1,  JSTYPE_NUMBER,  JSDOCSTR("module_key [,<i>string</i> args]")
+	 , JSDOCSTR("Execute a loadable module by its <tt>main.ini</tt> <tt>[module]</tt> key (e.g. <tt>\"msgavatar\"</tt>), "
+		        "passing optional command-line <i>args</i>, "
+		        "returns the module's result or <tt>false</tt> if no module was executed "
+		        "(unknown key, none configured, user does not meet its access requirements, or already executing).")
+	 , 322
 	},
 	{"exec_xtrn",       js_exec_xtrn,       1,  JSTYPE_BOOLEAN, JSDOCSTR("xtrn_number_or_code")
 	 , JSDOCSTR("Execute external program by number or internal code.")

@@ -1004,8 +1004,9 @@
   and `@POINTERSCHAR@` command-key @-codes (the first letters of the new
   command-word text strings); the QWK menu files and `qwk_sec.js` use them,
   so the QWK menu's command keys follow translations (#1242)
-- New `@MOD:<key>[ args]@` @-code: run a loadable module by its `main.ini`
-  `[module]` key (e.g. `@MOD:msgavatar@` in a custom `msghdr.asc`)
+- New `@MOD:<key>[:<arg>...]@` @-code: run a loadable module by its
+  `main.ini` `[module]` key, with optional arguments (e.g.
+  `@MOD:msgavatar@` in a custom `msghdr.asc`)
 - New `D` @-code format modifier (`@CODE|D@` or `@CODE-D@`): lower-case the
   expanded value, the counterpart of `U`
 - New `@XFER_TIME@`, `@XFER_CPS@` and `@XFER_PROT@` @-codes: the duration,
@@ -1575,6 +1576,8 @@
   `bbs.remove_file()` and `bbs.move_file()` methods, for one file in a
   directory; `bbs.expand_atcodes()` expands the `@FILE_*@` codes for a
   `FileBase` file object
+- New `bbs.exec_mod()` method: run a loadable module by its `main.ini`
+  `[module]` key, with optional arguments
 - New `bbs.logon_number` property: the system logon number of the
   current logon (0 when the logon is not counted)
 - New `console.upload_key`, `download_key`, `configure_key`, `select_key`,

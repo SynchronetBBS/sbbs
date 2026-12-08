@@ -2032,14 +2032,17 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 		return nulstr;
 	}
 
-	// Loadable module by main.ini [module] key, with optional arguments
+	// Loadable module by main.ini [module] key, with optional :-separated arguments
 	if (!strncmp(sp, "MOD:", 4)) {
 		SAFECOPY(tmp, sp + 4);
-		char* args = strchr(tmp, ' ');
+		char* args = strchr(tmp, ':');
 		if (args != nullptr) {
 			*args = '\0';
 			++args;
-			SKIP_WHITESPACE(args);
+			for (char* p = args; *p != '\0'; ++p) {
+				if (*p == ':')
+					*p = ' ';
+			}
 		}
 		struct loadable_module* mod = get_loadable_module(&cfg, tmp);
 		if (mod == nullptr)
