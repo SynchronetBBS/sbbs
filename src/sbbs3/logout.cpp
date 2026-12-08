@@ -52,6 +52,8 @@ void sbbs_t::logout()
 
 	if (useron_is_guest()) {
 		putuserstr(useron.number, USER_NAME, nulstr);
+		putuserstr(useron.number, USER_NETMAIL, nulstr);
+		putuserstr(useron.number, USER_LOCATION, nulstr);
 		clearbatdl();
 	}
 
