@@ -76,6 +76,10 @@ void sbbs_t::logout()
 		}
 	}
 
+	// Logout events and the logout module run after the caller is gone
+	JSBool terminate_on_disconnect = js_callback.terminate_on_disconnect;
+	js_callback.terminate_on_disconnect = false;
+
 	if (!online) {       /* NOT re-login */
 		for (i = 0; cfg.sys_logout.cmd != nullptr && cfg.sys_logout.cmd[i] != nullptr; ++i) {
 			if (cfg.sys_logout.misc[i] & EVENT_DISABLED)
@@ -86,6 +90,7 @@ void sbbs_t::logout()
 	}
 
 	exec_mod(&cfg.logout_mod);
+	js_callback.terminate_on_disconnect = terminate_on_disconnect;
 	SAFEPRINTF2(path, "%smsgs/%4.4u.msg", cfg.data_dir, useron.number);
 	if (fexistcase(path) && !flength(path))      /* remove any 0 byte message files */
 		fremove(WHERE, path);
