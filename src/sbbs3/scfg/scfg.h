@@ -135,6 +135,9 @@
 		"  `%r`  The current user's terminal height (`rows`)\n"                             \
 		"  `%w`  The current user's terminal width (`columns`)\n"                           \
 		"\n"                                                                                \
+		"`%f`, `%a` and `%o` are double-quoted when the value contains a space or\n"        \
+		"shell character; `%s` and the upper-case forms (`%F`, `%A`) are not.\n"           \
+		"\n"                                                                                \
 		"For a complete list of the supported command-line specifiers, see:\n"              \
 		"`http://wiki.synchro.net/config:cmdline`\n"
 
