@@ -520,6 +520,7 @@ js_OperationCallback(JSContext *cx)
 	if (sbbs->js_callback.terminate_on_disconnect && !sbbs->online
 	    && ++sbbs->js_callback.offline_counter >= JS_DISCONNECT_TERMINATE_COUNT) {
 		JS_ReportWarning(cx, "Disconnected");
+		sbbs->js_callback.auto_terminated = true;
 		sbbs->js_callback.counter = 0;
 		JS_SetOperationCallback(cx, js_OperationCallback);
 		return JS_FALSE;
