@@ -47,6 +47,7 @@
 	
 	#include <windows.h>		/* OF_SHARE_ */
 	#include <share.h>			/* SH_DENY */
+	#include <stdlib.h>			/* _doserrno */
 
 	#ifndef SH_DENYNO
 	#define SH_DENYNO			OF_SHARE_DENY_NONE
@@ -146,12 +147,14 @@
 
 // These errno values should trigger sopen() and lock() retries, within limits
 #define FILE_RETRY_ERRNO(x) ((x)==EACCES || (x)==EAGAIN || (x)==EDEADLOCK || (x)==EBUSY || (x)==EIO)
-// The subset worth retrying when sopen() fails.  On Windows, a sharing
-// violation is reported as EACCES.  Elsewhere, an EACCES from sopen() is a
-// permission error (sopen() reports a lock conflict as EAGAIN), which no
-// retry will fix.
+// The subset worth retrying when sopen() fails.  An EACCES from sopen() is
+// usually a permission error, which no retry will fix.  Elsewhere sopen()
+// reports a lock conflict as EAGAIN; on Windows the CRT maps a sharing or
+// lock violation to EACCES too, and leaves the Win32 error in _doserrno.
 #if defined(_WIN32)
-#define FILE_OPEN_RETRY_ERRNO(x) FILE_RETRY_ERRNO(x)
+#define FILE_OPEN_RETRY_ERRNO(x) ((x) == EACCES \
+	? (_doserrno == ERROR_SHARING_VIOLATION || _doserrno == ERROR_LOCK_VIOLATION) \
+	: FILE_RETRY_ERRNO(x))
 #else
 #define FILE_OPEN_RETRY_ERRNO(x) ((x)==EAGAIN || (x)==EDEADLOCK || (x)==EBUSY || (x)==EIO)
 #endif
