@@ -85,8 +85,8 @@ function listfiles_defaults()
 		// (printed before the key tips: Ctrl-A codes in the tips themselves
 		// would turn off console.mnemonics()' coloring of the keys)
 		lightbar_keys_prefix: "\x01n\x01c\xfe ",
-		lightbar_keys: "~Download, ~Batch, ~View, ~Extended, ~Info, Space=Tag, ~Quit, [Next], ~?",
-		lightbar_keys_operator: "~Dload, ~Batch, ~View, ~Ext, ~Info, ~Fix, ~Remove, ~Move, Space=Tag, ~Quit, [Next], ~?",
+		lightbar_keys: "~Download, ~Batch, ~View, ~Extended, ~Info, Space=Tag, ~@Quit@, [Next], ~?",
+		lightbar_keys_operator: "~Dload, ~Batch, ~View, ~Ext, ~Info, ~Fix, ~Remove, ~Move, Space=Tag, ~@Quit@, [Next], ~?",
 		lightbar_attr: "WH4",
 		// The key tips row's colors ("" for attr.ini's mnemonic colors, the
 		// row not filled) and its key letters' colors (e.g. K6 and WH6)

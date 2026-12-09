@@ -339,9 +339,11 @@ check("attr codes: background", listfiles_apply_attr_codes("\x014", 7), 0x17);
 // The lightbar key tips, after the "\xfe " prefix, must fit in 79 columns
 var kd = listfiles_defaults();
 check("operator keys", kd.lightbar_keys_operator
-	, "~Dload, ~Batch, ~View, ~Ext, ~Info, ~Fix, ~Remove, ~Move, Space=Tag, ~Quit, [Next], ~?");
-check("operator keys fit 79", ("\xfe " + kd.lightbar_keys_operator.replace(/~/g, "")).length <= 79, true);
-check("user keys fit 79", ("\xfe " + kd.lightbar_keys.replace(/~/g, "")).length <= 79, true);
+	, "~Dload, ~Batch, ~View, ~Ext, ~Info, ~Fix, ~Remove, ~Move, Space=Tag, ~@Quit@, [Next], ~?");
+// (with the stock Quit key, Q, "~@Quit@" is displayed as "Quit")
+function tips_shown(keys) { return "\xfe " + keys.replace(/@Quit@/g, "Quit").replace(/~/g, ""); }
+check("operator keys fit 79", tips_shown(kd.lightbar_keys_operator).length <= 79, true);
+check("user keys fit 79", tips_shown(kd.lightbar_keys).length <= 79, true);
 
 // F (Fix description): what to save, or null for nothing
 check("desc unchanged", listfiles_desc_change("abc", "abc"), null);
