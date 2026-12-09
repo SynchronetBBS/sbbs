@@ -76,9 +76,10 @@ An unanswered prompt ends in an inactivity hang-up: the session beeps
 (`\x07`), prints "You've been inactive too long", and disconnects. The
 transcript just stops. Watch for:
 
-- `[Hit a key]` pauses (send `\r`)
+- `[Hit a key]` pauses (send `\r`; `bbs_session.py` answers them itself)
 - yes/no prompts, shown as `Question? [Yes] No` with the default first
-  (send `n` or `y`; no Enter needed)
+  (send `n` or `y`; no Enter needed). On a narrow terminal the `[Yes] No`
+  bar can be on the line below the question.
 - the bulletin list (`[(Q)uit]`) and other logon modules, on a normal logon
 - the login prompt is `Login:` and the password prompt `Password:` in the
   stock `login.js` (older/custom ones use `NN:` and `PW:`)
@@ -119,6 +120,16 @@ shell's `* Main *` becomes `■ Main ■`), so match loosely: `' Main .{0,60}: *
 To see the screen a caller saw, feed the raw transcript to a terminal
 emulator (e.g. Python's `pyte`) rather than reading stripped text.
 
+The size must be within the Terminal Server's limits, **32 to 999
+columns and 8 to 999 rows** (`TERM_COLS_MIN` etc. in `sbbsdefs.h`): a size
+outside them is ignored and the terminal gets 80x24. So the narrowest
+terminal you can test is 32 columns.
+
+Give it enough rows for the logon screens to fit without a `[Hit a key]`
+pause (e.g. `--ansi 50x32` for a narrow test). On a 24-row, 32-column
+terminal the login screen paused, and the login name the script sent after
+answering that pause was never echoed or taken (cause not found).
+
 ## Checking the result
 
 - The transcript (`out.ans`, raw output): what the caller saw.
@@ -144,7 +155,11 @@ bbs_session.py [--host H] [--port P] [--user N | --name NAME] [--ctrl DIR]
 - `--telnet` (port 23) answers the login and password prompts itself, then
   runs each `--step`: wait for `REGEX` in the new output, send `KEYS`
   (`\r`, `\x1b` etc. allowed). `--answer-no` answers yes/no prompts with N
-  until the steps are done.
+  until the steps are done. `[Hit a key]` pauses are answered with Enter
+  until then.
+- `--host` defaults to 127.0.0.1, but the Terminal Server may listen only on
+  specific addresses (its `Interface` setting): "Connection refused" means
+  you should pass an address it listens on (`ss -ltn` lists them).
 - `--ansi ROWSxCOLS` answers the terminal probes (see "Getting an ANSI
   terminal").
 - Stops when `--until` matches, or `--seconds` after the last step.
