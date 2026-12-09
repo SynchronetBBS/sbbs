@@ -46,13 +46,14 @@ python3 scripts/bbs_session.py --xtrn LORDDOS --until "Your choice" out.ans
 Typing `!` before the user name at the login prompt (or in the RLogin/SSH
 name) sets fast logon (`SS_FASTLOGON`). With `[logon] fast_logon = true`
 (stock) and a user meeting `fast_logon_requirements` (stock: empty = anyone),
-`exec/logon.js` skips the logon screens, the logon list, the auto-message,
-the avatar, **and the logon events** (`bbs.user_event(EVENT_LOGON)`). So a
-door configured to run at logon does *not* run on a fast logon; launch it
-from a menu or with RLogin instead. With `fast_logon = false` a `!` logon is
-an ordinary one. (`*name` is the similar prefix for a QWK-only logon.)
+`exec/logon.js` skips the logon screens (`logon*`, `random*`) **and the
+logon events** (`bbs.user_event(EVENT_LOGON)`). So a door configured to run
+at logon does *not* run on a fast logon; launch it from a menu or with RLogin
+instead. With `fast_logon = false` a `!` logon is an ordinary one. (`*name`
+is the similar prefix for a QWK-only logon.)
 
-Fast logon does not skip everything: the stock shell still asks
+Fast logon does not skip everything: the logon list, the auto-message and
+the avatar are still shown, and the stock shell still asks
 **"Search all groups for new messages? [Yes]"** before the main menu.
 
 ## Other ways to start a door
