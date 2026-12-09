@@ -69,24 +69,17 @@ bool sbbs_t::putnodedat(uint number, node_t* node)
 	}
 	unlocknodedat(number);
 
-	if (mqtt->connected) {
-		int result = mqtt_putnodedat(mqtt, number, node);
-		if (result != MQTT_SUCCESS)
-			lprintf(LOG_WARNING, "ERROR %d (%d) publishing node status", result, errno);
-	}
 	if (wr != sizeof(node_t)) {
 		errno = wrerr;
 		errormsg(WHERE, ERR_WRITE, path, number);
-		return false;
+		result = false;
 	}
-
-	if (utime(path, NULL) != 0) {  /* Update mod time for NFS/smbfs compatibility */
+	else if (utime(path, NULL) != 0) {  /* Update mod time for NFS/smbfs compatibility */
 		errormsg(WHERE, "updating timestamp", path, number);
-		return false;
+		result = false;
 	}
-
-	// Write to node#/status.ini
-	if (number == cfg.node_num) {
+	else if (number == cfg.node_num) {
+		// Write to node#/status.ini, before publishing the node status (which reads it)
 		str_list_t ini = strListInit();
 		iniSetUInteger(&ini, ROOT_SECTION, "status", node->status, nullptr);
 		iniSetUInteger(&ini, ROOT_SECTION, "errors", node->errors, nullptr);
@@ -112,6 +105,12 @@ bool sbbs_t::putnodedat(uint number, node_t* node)
 				errormsg(WHERE, ERR_WRITE, path, number);
 		}
 		strListFree(&ini);
+	}
+
+	if (mqtt->connected) {
+		int mqtt_result = mqtt_putnodedat(mqtt, number, node);
+		if (mqtt_result != MQTT_SUCCESS)
+			lprintf(LOG_WARNING, "ERROR %d (%d) publishing node status", mqtt_result, errno);
 	}
 
 	return result;
