@@ -1892,6 +1892,8 @@ BBS over MQTT 5.0 (TLS-PSK, TLS+CA, or mTLS).
   `ctrl/recycle.<host>.ctrl`, etc.) are now honored; previously only
   the plain names worked, signaling every sbbsctrl sharing that
   `ctrl` directory (issue #1482)
+- Fix: after OK'ing File->Properties, the semaphore file check ran
+  every few milliseconds instead of every few seconds
 
 ## Synchronet Virtual DOS Modem (svdm.exe) for Windows
 

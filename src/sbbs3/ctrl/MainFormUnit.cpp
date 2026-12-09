@@ -3110,7 +3110,7 @@ void __fastcall TMainForm::PropertiesExecute(TObject *Sender)
         SAFECOPY(global.ctrl_dir,PropertiesDlg->CtrlDirEdit->Text.c_str());
         SAFECOPY(global.temp_dir,PropertiesDlg->TempDirEdit->Text.c_str());
         global.sem_chk_freq=PropertiesDlg->SemFreqUpDown->Position;
-        SemFileTimer->Interval=global.sem_chk_freq;
+        SemFileTimer->Interval=global.sem_chk_freq*1000;
 
         /* Copy global values to server startup structs */
         /* We don't support per-server unique values here (yet) */
