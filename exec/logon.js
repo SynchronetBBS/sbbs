@@ -34,7 +34,7 @@ if(options.guest_location === undefined || options.guest_location == true)
 if(options.guest_referral === undefined || options.guest_referral === true)
 	options.guest_referral = "\x01y\x01hWhere did you hear about this BBS?\r\n: \x01w";
 if(options.guest_skip_hint === undefined || options.guest_skip_hint === true)
-	options.guest_skip_hint = " \x01+\x01n(or Enter to skip)\x01-";
+	options.guest_skip_hint = " \x01\\\x01+\x01n(or Enter to skip)\x01-";
 // Insert the hint ahead of the prompt's trailing colon/whitespace/Ctrl-A codes
 ["guest_name", "guest_email", "guest_location", "guest_referral"].forEach(function(opt) {
 	if(options[opt] && options[opt + "_optional"] && options.guest_skip_hint) {
