@@ -371,6 +371,97 @@ static bool paragraph_append(struct paragraph *paragraph, const char *bytes, siz
 }
 
 /*
+ * Returns the number of bytes in the character at p: a whole UTF-8 sequence
+ * when mode has P_UTF8, otherwise one byte (e.g. CP437).
+ */
+static size_t rule_char_len(const char *p, int mode)
+{
+	size_t len = 1;
+
+	if ((mode & P_UTF8) && ((unsigned char)*p & 0xc0) == 0xc0) {
+		while (len < 4 && ((unsigned char)p[len] & 0xc0) == 0x80)
+			len++;
+	}
+	return len;
+}
+
+/*
+ * Returns true if the line (from p up to end, a new-line or NUL) is a rule:
+ * three or more of the same punctuation or line-drawing character (e.g.
+ * "-----", "=====", "- - - -"), and nothing else visible. A rule is never
+ * part of a paragraph, so the lines before and after one stay where they are.
+ */
+static bool is_rule_line(const char *p, const char *end, int mode)
+{
+	const char *rule_char = NULL;
+	size_t      rule_char_bytes = 0;
+	size_t      count = 0;
+	size_t      len;
+
+	while (p < end && *p != '\0' && *p != '\n') {
+		if (*p == ' ' || *p == '\t' || *p == '\r') {
+			p++;
+			continue;
+		}
+		if (*p == '\x01' && p + 1 < end && p[1] != '\0') {    // Ctrl-A code
+			p += 2;
+			continue;
+		}
+		if ((mode & P_RENEGADE) && *p == '|' && IS_DIGIT(p[1]) && IS_DIGIT(p[2])) {
+			p += 3;
+			continue;
+		}
+		if (*p == ESC && (len = ansi_csi_len(p)) > 0) {
+			p += len;
+			continue;
+		}
+		len = rule_char_len(p, mode);
+		if (rule_char == NULL) {
+			if (!((unsigned char)*p >= 0x80 || IS_PUNCTUATION(*p)))
+				return false;
+			rule_char = p;
+			rule_char_bytes = len;
+		} else if (len != rule_char_bytes || memcmp(p, rule_char, len) != 0)
+			return false;
+		count++;
+		p += len;
+	}
+	return count >= 3;
+}
+
+/*
+ * Shortens a rule line (see is_rule_line()) in place to at most maxcols
+ * columns. Ctrl-A and ANSI attribute codes after the cut are kept.
+ */
+static void truncate_rule(char *text, size_t maxcols, int mode)
+{
+	char * r = text;
+	char * w = text;
+	size_t cols = 0;
+	size_t len;
+
+	while (*r != '\0') {
+		if (*r == '\x01' && r[1] != '\0')
+			len = 2;
+		else if ((mode & P_RENEGADE) && *r == '|' && IS_DIGIT(r[1]) && IS_DIGIT(r[2]))
+			len = 3;
+		else if (*r == ESC && (len = ansi_csi_len(r)) > 0)
+			;
+		else {  // A visible character: keep it only if it fits
+			len = rule_char_len(r, mode);
+			if (cols++ >= maxcols) {
+				r += len;
+				continue;
+			}
+		}
+		memmove(w, r, len);
+		w += len;
+		r += len;
+	}
+	*w = '\0';
+}
+
+/*
  * This unwraps a message into infinite line length paragraphs.
  * Optionally, each with separate prefix.
  *
@@ -390,6 +481,8 @@ static struct paragraph *word_unwrap(char *inbuf, int oldlen, bool handle_quotes
 	size_t            new_prefix_len;
 	size_t            alloc_len = (size_t)oldlen + 1;
 	size_t            len;
+	size_t            line_start;   // Offset of the current line in the paragraph text
+	const char       *inbuf_end = inbuf + strlen(inbuf);
 
 	if (alloc_len > 4096)
 		alloc_len = 4096;
@@ -417,6 +510,7 @@ static struct paragraph *word_unwrap(char *inbuf, int oldlen, bool handle_quotes
 		}
 		else
 			memset(&ret[paragraph].prefix, 0, sizeof(ret[paragraph].prefix));
+		line_start = 0;
 		paragraph_done = false;
 		while (!paragraph_done) {
 			switch (inbuf[inpos]) {
@@ -481,6 +575,14 @@ static struct paragraph *word_unwrap(char *inbuf, int oldlen, bool handle_quotes
 						break;
 					}
 
+					// If this line or the next is a rule (e.g. "-----"), it's hard
+					if (is_rule_line(ret[paragraph].text + line_start, ret[paragraph].text + ret[paragraph].len, mode)
+					    || is_rule_line(inbuf + inpos + 1 + new_prefix_len, inbuf_end, mode)) {
+						FREE_AND_NULL(new_prefix.bytes);
+						paragraph_done = true;
+						break;
+					}
+
 					// If the first word on the next line would have fit here, it's hard
 					next_word_len = get_word_len(inbuf + inpos + 1 + new_prefix_len, -1, mode).len;
 					if ((incol + next_word_len + 1 - 1) < oldlen) {
@@ -494,6 +596,7 @@ static struct paragraph *word_unwrap(char *inbuf, int oldlen, bool handle_quotes
 					FREE_AND_NULL(new_prefix.bytes);
 					if (!paragraph_append(&ret[paragraph], " ", 1))
 						goto fail_return;
+					line_start = ret[paragraph].len;
 					break;
 				case '\t':      // Tab... bah.
 					if (!paragraph_append(&ret[paragraph], inbuf + inpos, 1))
@@ -586,6 +689,11 @@ static char *wrap_paragraphs(struct paragraph *paragraph, size_t outlen, bool ha
 		else
 			prefix_cols = 0;
 		inp = paragraph->text;
+		// A rule too wide for the new width is shortened, not split
+		if (is_rule_line(inp, inp + strlen(inp), mode)) {
+			truncate_rule(inp, outlen - prefix_cols, mode);
+			paragraph->len = strlen(inp);
+		}
 		if (*inp == 0) {
 			if (has_crs)
 				outbuf_append(&outbuf, &outp, "\r\n", 2, &outbuf_size);
