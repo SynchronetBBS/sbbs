@@ -198,31 +198,40 @@ function get_backspace(user)
 		user = js.global.user;
 	if (!bbs.text(bbs.text.HitYourBackspaceKey))
 		return;
+	function set_settings(settings) {
+		user.settings = settings;
+		if (user.number == js.global.user.number)
+			js.global.user.settings = settings;
+	}
+	var swap_delete = user.settings & USER_SWAP_DELETE;
+	var decided = false;
 	var tries = 0;
 	while (bbs.online) {
 		console.putmsg(bbs.text(bbs.text.HitYourBackspaceKey));
-		user.settings &= ~USER_SWAP_DELETE; // defeat getkey() translating to BS automatically
-		if (user.number == js.global.user.number)
-			js.global.user.settings = user.settings;
+		set_settings(user.settings & ~USER_SWAP_DELETE); // defeat getkey() translating to BS automatically
 		console.clearkeybuffer(); // drop type-ahead (e.g. Enter after a hot-key Y/N answer)
 		var key = console.getkey(K_CTRLKEYS);
 		if (operation && (key == '\r' || key == '\n')) {
 			console.cond_newline();
-			if (++tries >= 3) // don't trap the caller: keep the default backspace handling
+			if (++tries >= 3) // don't trap the caller
 				break;
 			continue;
 		}
 		var code = key.charCodeAt(0);
 		console.print(format(bbs.text(bbs.text.CharacterReceivedFmt), code, code), P_WORDWRAP);
-		if (key == '\b')
+		if (key == '\b') {
+			decided = true;
 			break;
+		}
 		if (key == KEY_DEL) {
 			if (console.yesno(bbs.text(bbs.text.SwapDeleteKeyQ)))
-				user.settings |= USER_SWAP_DELETE;
+				set_settings(user.settings | USER_SWAP_DELETE);
+			decided = true;
 			break;
 		}
 		if (key == PETSCII_DELETE) {
-			user.settings |= (USER_PETSCII | USER_COLOR);
+			set_settings(user.settings | USER_PETSCII | USER_COLOR);
+			decided = true;
 			break;
 		}
 		if (!operation)
@@ -231,9 +240,11 @@ function get_backspace(user)
 			bbs.logline(LOG_NOTICE, "N!", format("Unsupported backspace key received: %02Xh", code));
 			console.putmsg(format(bbs.text(bbs.text.InvalidBackspaceKeyFmt), code));
 		}
-		if (++tries >= 3) // don't trap the caller: keep the default backspace handling
+		if (++tries >= 3) // don't trap the caller
 			break;
 	}
+	if (!decided) // keep the backspace handling the user had
+		set_settings(user.settings | swap_delete);
 	console.term_updated();
 }
 

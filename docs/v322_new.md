@@ -240,6 +240,8 @@
   typed after the previous answer as the key, ignores Enter, and gives up
   (keeping the default) after three unsupported keys instead of asking
   whether to continue registration after each one
+- Fix: an unsupported key at the "HIT your BACKSPACE" prompt in the user's
+  terminal settings no longer turns off the swapped Delete and Backspace keys
 - Saving a message to a file (the sysop `S` command while reading) now
   asks whether to append to or overwrite an existing file, and reports
   the full path saved to; the saved header's field labels are now
