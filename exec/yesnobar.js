@@ -56,6 +56,9 @@ while(bbs.online && !js.terminated) {
 		str = format("%s[\x01~%s]%s \x01~%s ", selected_attr, first, unselected_attr, second);
 	else
 		str = format("%s \x01~%s %s[\x01~%s]", unselected_attr, first, selected_attr, second);
+	// The bar is redrawn in place, so it must not be split across lines
+	if(console.current_column + console.strlen(str) > console.screen_columns - 1)
+		console.crlf();
 	console.print(str);
 	var key = console.getkey(0).toUpperCase();
 	console.backspace(console.strlen(str));

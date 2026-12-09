@@ -820,10 +820,10 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 		}
 		sync();
 		if (unvalidated < smb.curmsg)
-			bprintf(text[UnvalidatedWarning], unvalidated + 1);
+			bprintf(P_WORDWRAP, text[UnvalidatedWarning], unvalidated + 1);
 		if (term->lncntr >= term->rows - 2)
 			term->lncntr--;
-		bprintf(text[ReadingSub], ugrp, cfg.grp[cfg.sub[subnum]->grp]->sname
+		bprintf(P_WORDWRAP, text[ReadingSub], ugrp, cfg.grp[cfg.sub[subnum]->grp]->sname
 		        , usub, cfg.sub[subnum]->sname, smb.curmsg + 1, smb.msgs);
 		snprintf(str, sizeof str, "ABCDEFHILMNPQRTUVY?*<>[]{}-+()\b%c%c%c%c"
 		         , TERM_KEY_LEFT

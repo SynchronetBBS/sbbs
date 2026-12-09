@@ -368,7 +368,7 @@ bool sbbs_t::upload(int dirnum, const char* fname)
 	bputs(text[SearchedForDupes]);
 	if (cfg.dir[dirnum]->misc & DIR_RATE) {
 		sync();
-		bputs(text[RateThisFile]);
+		bputs(text[RateThisFile], P_WORDWRAP);
 		ch = getkey(K_ALPHA);
 		if (!IS_ALPHA(ch) || sys_status & SS_ABORT)
 			return false;
@@ -428,7 +428,7 @@ bool sbbs_t::upload(int dirnum, const char* fname)
 				if (!user_can_download(&cfg, cfg.user_dir, &user, /* client: */ NULL, /* reason: */ NULL)) {
 					bprintf(text[UserWontBeAbleToDl], user.alias);
 				} else {
-					bprintf(text[UserAddedToDestList], user.alias, usernum);
+					bprintf(P_WORDWRAP, text[UserAddedToDestList], user.alias, usernum);
 					strListPush(&dest_user_list, usernum);
 				}
 			}
@@ -491,7 +491,7 @@ bool sbbs_t::upload(int dirnum, const char* fname)
 			else if (batch_file_exists(&cfg, useron.number, XFER_BATCH_UPLOAD, f.name))
 				bprintf(text[FileAlreadyInQueue], fname);
 			else if (batch_file_add(&cfg, useron.number, XFER_BATCH_UPLOAD, &f)) {
-				bprintf(text[FileAddedToUlQueue]
+				bprintf(P_WORDWRAP, text[FileAddedToUlQueue]
 				        , fname, batup_total(), cfg.max_batup);
 				result = true;
 			}

@@ -184,7 +184,7 @@ bool sbbs_t::removefcdt(file_t* f)
 	user_t user;
 
 	if ((user.number = matchuser(&cfg, f->from, TRUE /*sysop_alias*/)) == 0) {
-		bprintf(text[UnknownUploader], f->from, f->name);
+		bprintf(P_WORDWRAP, text[UnknownUploader], f->from, f->name);
 		return false;
 	}
 	if (getuserdat(&cfg, &user) != USER_SUCCESS)

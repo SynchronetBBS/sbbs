@@ -212,7 +212,7 @@ function CheckValidation() {
 			console.print("\1nYou have created an account with an email address that must be validated.\r\n");
 		}
 		if (options.check_netmail_addr && !system.check_netmail_addr(user.netmail)) {
-			console.print(format(bbs.text(bbs.text.InvalidNetMailAddr), user.netmail));
+			console.print(format(bbs.text(bbs.text.InvalidNetMailAddr), user.netmail), P_WORDWRAP);
 			console.newline();
 		} else {
 			console.newline();

@@ -146,7 +146,7 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 	const char* order = (lm_mode & LM_REVERSE) ? "newest" : "oldest";
 	if (smb.msgs > 1 && listmsgs) {
 		if (which == MAIL_SENT)
-			bprintf(text[MailSentLstHdr], order);
+			bprintf(P_WORDWRAP, text[MailSentLstHdr], order);
 		else if (which == MAIL_ALL)
 			bprintf(text[MailOnSystemLstHdr], order);
 		else
@@ -300,11 +300,11 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 
 		sync();
 		if (which == MAIL_SENT)
-			bprintf(P_ATCODES, text[ReadingSentMail], smb.curmsg + 1, smb.msgs);
+			bprintf(P_ATCODES | P_WORDWRAP, text[ReadingSentMail], smb.curmsg + 1, smb.msgs);
 		else if (which == MAIL_ALL)
 			bprintf(P_ATCODES, text[ReadingAllMail], smb.curmsg + 1, smb.msgs);
 		else
-			bprintf(P_ATCODES, text[ReadingMail], smb.curmsg + 1, smb.msgs);
+			bprintf(P_ATCODES | P_WORDWRAP, text[ReadingMail], smb.curmsg + 1, smb.msgs);
 		snprintf(str, sizeof str, "ADFLNQRTW?<>[]{}()-+/!%c%c%c%c"
 		         , TERM_KEY_LEFT
 		         , TERM_KEY_RIGHT
@@ -510,7 +510,7 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 					break;
 				i = (int)i64;
 				if (which == MAIL_SENT)
-					bprintf(text[MailSentLstHdr], order);
+					bprintf(P_WORDWRAP, text[MailSentLstHdr], order);
 				else if (which == MAIL_ALL)
 					bprintf(text[MailOnSystemLstHdr], order);
 				else
@@ -715,7 +715,7 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 					v = smb.msgs;
 
 				if (which == MAIL_SENT)
-					bprintf(text[MailSentLstHdr], order);
+					bprintf(P_WORDWRAP, text[MailSentLstHdr], order);
 				else if (which == MAIL_ALL)
 					bprintf(text[MailOnSystemLstHdr], order);
 				else
@@ -900,7 +900,7 @@ int sbbs_t::searchmail(mail_t *mail, int start, int msgs, int which, const char 
 		if (expr != NULL && bool_expr_match_fields(expr, fields, 3)) {
 			if (!found) {
 				if (which == MAIL_SENT)
-					bprintf(text[MailSentLstHdr], order);
+					bprintf(P_WORDWRAP, text[MailSentLstHdr], order);
 				else if (which == MAIL_ALL)
 					bprintf(text[MailOnSystemLstHdr], order);
 				else

@@ -583,7 +583,7 @@ function file_info()
 function list_users()
 {
 	console.print("\r\n\x01c\x01h" + "List Users" + "\r\n");
-	console.mnemonics("\r\n~" + gettext("Logons Today") + ", ~" + gettext("Yesterday") + ", ~" + gettext("Sub-board") + ",\x01\\ " + gettext("or") + " ~@All@: ");
+	console.mnemonics("\r\n~" + gettext("Logons Today") + ", ~" + gettext("Yesterday") + ", ~" + gettext("Sub-board") + ", " + gettext("or") + " ~@All@: ");
 	switch(console.getkeys("LSY\r" + console.all_key, 0)) {
 	case 'L':
 		bbs.list_logons();
@@ -926,7 +926,8 @@ function menu_loop()
 		eval(menu.eval);
 		console.newline();
 		console.aborted = false;
-		console.putmsg(menu.prompt, P_SAVEATR);
+		// Printed (not putmsg) so the prompt word-wraps as it is displayed
+		console.print(menu.prompt, P_ATCODES | P_WORDWRAP | P_SAVEATR);
 		var cmd = console.getkey(K_UPPER);
 		if(cmd > ' ')
 			console.print(cmd);

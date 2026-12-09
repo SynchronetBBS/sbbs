@@ -41,7 +41,7 @@ function automsg()
 		console.cmd_keys = "RWD";
 		if(user.is_sysop)
 			console.mnemonics(options.sysop_prompt
-				|| "\r\nAuto Message - ~Read, ~Write, ~Delete or \x01\\[~@Quit@]: ");
+				|| "\r\nAuto Message - ~Read, ~Write, ~Delete or [~@Quit@]: ");
 		else
 			console.mnemonics(options.prompt || bbs.text(bbs.text.AutoMsg));
 		var quit = console.quit_key;

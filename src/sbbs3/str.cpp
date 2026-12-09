@@ -1421,7 +1421,7 @@ void sbbs_t::time_bank(void)
 		}
 		if (cfg.max_minutes)
 			while (s > 0 && s + useron.min > cfg.max_minutes) s--;
-		bprintf(text[FreeMinToDeposit], s);
+		bprintf(P_WORDWRAP, text[FreeMinToDeposit], s);
 		s = getnum(s);
 		if (s > 0) {
 			logline("  ", "Minute Bank Deposit");
@@ -1450,7 +1450,7 @@ void sbbs_t::time_bank(void)
 		s = (uint32_t)(useron.cdt / 102400L);
 		if (cfg.max_minutes)
 			while (s > 0 && (s * cfg.cdt_min_value) + useron.min > cfg.max_minutes) s--;
-		bprintf(text[CreditsToMin], s);
+		bprintf(P_WORDWRAP, text[CreditsToMin], s);
 		s = getnum(s);
 		if (s > 0) {
 			logline("  ", "Credit to Minute Conversion");

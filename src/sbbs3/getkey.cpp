@@ -350,6 +350,7 @@ void sbbs_t::mnemonics(const char *instr, int mode)
 		shown = term->mnebars[term->mnebar_sel];
 	term->mnebars.clear();
 	term->mnebar_sel = -1;
+	mode |= P_WORDWRAP; // A prompt too long for the line continues on the next at a word boundary
 	if (!strchr(instr, '~')) {
 		mnestr = instr;
 		bputs(instr, mode);
@@ -403,9 +404,19 @@ void sbbs_t::mnemonics(const char *instr, int mode)
 		++w;
 	};
 
+	bool word_start = true;
 	while (str[l]) {
 		if (in_word && l >= words[w].end)
 			end_word();
+		if (mode & P_WORDWRAP) {    // Before a mnemonic word's position is recorded (below)
+			if (str[l] == ' ' || str[l] == '\t' || str[l] == '\r' || str[l] == '\n')
+				word_start = true;
+			else if (str[l] != CTRL_A) {
+				if (word_start)
+					wrap_before_word(str + l, mode, /* mnemonic: */ true);
+				word_start = false;
+			}
+		}
 		if (!in_word && w < words.size() && l >= words[w].start) {
 			in_word = true;
 			bar.x = term->column;
@@ -603,7 +614,7 @@ void sbbs_t::question_prompt(const char* fmt, int mode)
 		skip += 2;
 	}
 	memmove(question, question + skip, strlen(question + skip) + 1);
-	bprintf(mode, fmt, question);
+	bprintf(mode | P_WORDWRAP, fmt, question);
 }
 
 /****************************************************************************/

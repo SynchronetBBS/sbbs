@@ -645,7 +645,7 @@ bool sbbs_t::addtobatdl(file_t* f)
 				bputs(text[NotEnoughTimeToDl]);
 			} else {
 				if (batch_file_add(&cfg, useron.number, XFER_BATCH_DOWNLOAD, f)) {
-					bprintf(text[FileAddedToBatDlQueue]
+					bprintf(P_WORDWRAP, text[FileAddedToBatDlQueue]
 					        , f->name, strListCount(filenames) + 1, cfg.max_batdn
 					        , byte_estimate_to_str(totalcost, tmp, sizeof(tmp), 1, 1)
 					        , byte_estimate_to_str(totalsize, tmp2, sizeof(tmp2), 1, 1)

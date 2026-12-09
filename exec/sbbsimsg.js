@@ -219,8 +219,8 @@ while(bbs.online) {
 	console.clearline();
 	console.print("\x01n\xfe \x01h\x01bInterBBS \x01n\xfe ");
 	console.cmd_keys = "LTM";
-	// Below 80 columns, the second line must not fill a 40-column screen
-	console.mnemonics("Anyone: ~Telegram,\x01\\ "
+	// Below 80 columns, shorter wording so a wrapped prompt takes only two lines of a 40-column screen
+	console.mnemonics("Anyone: ~Telegram, "
 		+ (console.screen_columns < 80 ? "Online" : "Active-Users")
 		+ ": ~Message/~List, or [~@Quit@]: ");
 	var prompt_column = console.current_column;

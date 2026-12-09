@@ -2083,7 +2083,7 @@ bool sbbs_t::forwardmsg(smb_t* smb, smbmsg_t* orgmsg, const char* to, const char
 		if (usernumber < 1)
 			return false;
 	} else if (!netmail_addr_is_supported(&cfg, to)) {
-		bprintf(text[InvalidNetMailAddr], to);
+		bprintf(P_WORDWRAP, text[InvalidNetMailAddr], to);
 		return false;
 	}
 
@@ -2165,7 +2165,7 @@ bool sbbs_t::forwardmsg(smb_t* smb, smbmsg_t* orgmsg, const char* to, const char
 		if (net_type == NET_QWK) {
 			usernumber = qwk_route(&cfg, addr, fulladdr, sizeof(fulladdr) - 1);
 			if (*fulladdr == '\0') {
-				bprintf(text[InvalidNetMailAddr], addr);
+				bprintf(P_WORDWRAP, text[InvalidNetMailAddr], addr);
 				smb_freemsgmem(&msg);
 				return false;
 			}

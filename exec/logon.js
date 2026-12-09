@@ -92,7 +92,7 @@ if(user.security.restrictions&UREST_EDIT_DEFAULTS) {
 		prompts.get_terminal(user, guest_options);
 	}
 	while(options.guest_name && bbs.online) {
-		write(options.guest_name);
+		console.print(options.guest_name, P_WORDWRAP);
 		const name = console.getstr(LEN_NAME,K_UPRLWR);
 		if(!name || !name.length) {
 			if(options.guest_name_optional) {
@@ -107,7 +107,7 @@ if(user.security.restrictions&UREST_EDIT_DEFAULTS) {
 	}
 
 	while(options.guest_email&& bbs.online) {
-		write(options.guest_email);
+		console.print(options.guest_email, P_WORDWRAP);
 		const email = console.getstr(LEN_NETMAIL);
 		if(!email || !email.length) {
 			if(options.guest_email_optional) {
@@ -128,7 +128,7 @@ if(user.security.restrictions&UREST_EDIT_DEFAULTS) {
 	}
 
 	while(options.guest_location && bbs.online) {
-		write(options.guest_location);
+		console.print(options.guest_location, P_WORDWRAP);
 		const location=console.getstr(LEN_LOCATION,K_UPRLWR);
 		if(!location || !location.length) {
 			if(options.guest_location_optional) {
@@ -150,7 +150,7 @@ if(user.security.restrictions&UREST_EDIT_DEFAULTS) {
 		if(bbs.online)
 			bbs.log_str("\r\n");
 		while(bbs.online) {
-			write(options.guest_referral);
+			console.print(options.guest_referral, P_WORDWRAP);
 			const ref=console.getstr(70);
 			if(!ref || !ref.length) {
 				if(options.guest_referral_optional)

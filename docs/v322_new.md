@@ -489,6 +489,19 @@
   highlighted first (`MnemonicDefaultDelimiters` in text.dat); typing a
   command key works as before
 - Fix: the N key now works at the file download "Quit or [Next]" prompt
+- Command prompts (including the stock shells' main and file prompts), yes/no
+  questions and many status messages now word-wrap: a word that won't fit on
+  the line starts the next one, instead of the line breaking mid-word on a
+  narrow (e.g. 40-column) terminal; the fixed line breaks they had for
+  terminals narrower than 80 columns are removed (text.dat), and long group,
+  sub-board, library and directory names in the shell prompts now wrap
+  rather than being cut off
+- Fix: on a terminal wider than 80 columns, message text with no recorded
+  line width (e.g. from FidoNet or QWK) is no longer re-joined, which ran
+  rules and table rows together
+- Fix: a rule line (`-----`, `=====`, a line-drawing rule) in a message is
+  no longer joined to the text around it when the message is re-wrapped,
+  and one wider than the terminal is shortened rather than split
 - Guest logons now use the auto-detected terminal type, as new users do, so
   turning off the Guest "Use automatic terminal type detection?" question
   (`autoterm = false` in `[logon:guest_prompts]` of `modopts.ini`) no longer
@@ -1024,6 +1037,10 @@
   `@MOD:msgavatar@` in a custom `msghdr.asc`)
 - New `D` @-code format modifier (`@CODE|D@` or `@CODE-D@`): lower-case the
   expanded value, the counterpart of `U`
+- The wrap @-code format modifier (`@CODE->@` or `@CODE|>@`) now wraps the
+  expanded value at word boundaries. The stock yes/no prompts use
+  `@QUESTION->@`; a custom `prompt` in the `[yesnobar]` section of
+  `modopts.ini` should too, or long questions are cut off at the screen edge
 - New `@XFER_TIME@`, `@XFER_CPS@` and `@XFER_PROT@` @-codes: the duration,
   rate and protocol of the most recent file transfer (#1158)
 - `@CPS@` and `@FREESPACE@` now accept a byte-count format, e.g. `@CPS:V@`
@@ -1610,6 +1627,9 @@
   an uppercase key
 - New `console.cmd_keys` property: a script declares its menu's command
   keys so `console.quit_key` (and `@QUITCHAR@`) avoid them
+- `console.print()` now supports the `P_WORDWRAP` mode flag (start a word
+  that won't fit on the current line on the next one), and
+  `console.mnemonics()` prompts always word-wrap
 - New `P_NOAPC` mode flag for `console.putmsg()` and friends: strip
   APC strings (terminal commands) from untrusted text; the message
   readers set it for message text

@@ -65,7 +65,7 @@ void sbbs_t::scandirs(int mode)
 		ch = all_key();
 	if (ch != all_key()) {
 		if (mode & FL_ULTIME) {            /* New file scan */
-			bprintf(text[NScanHdr], timestr(ns_time));
+			bprintf(P_WORDWRAP, text[NScanHdr], timestr(ns_time));
 		}
 		else if (mode == FL_NO_HDR) {      /* Search for a string */
 			if (!getfilespec(str))
@@ -141,7 +141,7 @@ void sbbs_t::scanalldirs(int mode)
 		return;
 	k = 0;
 	if (mode & FL_ULTIME) {            /* New file scan */
-		bprintf(text[NScanHdr], timestr(ns_time));
+		bprintf(P_WORDWRAP, text[NScanHdr], timestr(ns_time));
 	}
 	else if (mode == FL_NO_HDR) {      /* Search for a string */
 		if (!getfilespec(str))

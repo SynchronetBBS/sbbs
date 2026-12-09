@@ -235,6 +235,8 @@ int sbbs_t::show_atcode(const char *instr, uint cols, JSObject* obj)
 
 	if (p == NULL || fmt.truncated == false || (fmt.width_specified == false && fmt.align == fmt.none))
 		fmt.disp_len = strlen(cp);
+	if (fmt.truncated == false)  // "->" or "|>": wrap, at word boundaries
+		pmode |= P_WORDWRAP;
 
 	if ((fmt.uppercase || fmt.lowercase) && fmt.align == fmt.none)
 		fmt.align = fmt.left;

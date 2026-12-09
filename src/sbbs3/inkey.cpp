@@ -365,7 +365,7 @@ char sbbs_t::handle_ctrlkey(char ch, int mode)
 			if (mode & K_GETSTR)
 				bputs(text[GetStrMenu]);
 			else
-				bputs(text[ControlKeyMenu]);
+				bputs(text[ControlKeyMenu], P_WORDWRAP);
 			sync();
 			term->restoreline();
 			reset_pause();

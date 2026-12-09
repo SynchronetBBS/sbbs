@@ -40,6 +40,34 @@ char* sbbs_t::auto_utf8(const char* str, int& mode)
 }
 
 /****************************************************************************/
+/* For P_WORDWRAP: called at the start of a word (str), before printing it. */
+/* Starts a new line if the word won't fit on the rest of the current one   */
+/* but would fit on a new one. Ctrl-A codes take no columns; with mnemonic, */
+/* neither do the '~' and '`' mnemonic key markers.                         */
+/****************************************************************************/
+void sbbs_t::wrap_before_word(const char* str, int mode, bool mnemonic)
+{
+	if (term->column == 0)
+		return;
+	std::string word;
+	for (const char* p = str; *p != '\0' && *p != ' ' && *p != '\t' && *p != '\r' && *p != '\n'; ++p) {
+		if (*p == CTRL_A) {
+			if (p[1] == '\0' || strchr("/\\[]LZ", p[1]) != NULL) // Line/screen control or EOF: the word ends
+				break;
+			++p;
+			continue;
+		}
+		if (mnemonic && (*p == '~' || *p == '`') && p[1] > ' ')
+			continue;
+		word += *p;
+	}
+	size_t width = term->bstrlen(word.c_str(), mode);
+	uint   cols = term->print_cols(mode);
+	if (width > 0 && width < cols && term->column + width > cols - 1)
+		term->newline();
+}
+
+/****************************************************************************/
 /* Outputs a NULL terminated string locally and remotely (if applicable)    */
 /* Handles ctrl-a codes, Telnet-escaping, column & line count, auto-pausing */
 /* Supported P_* mode flags:
@@ -49,6 +77,7 @@ char* sbbs_t::auto_utf8(const char* str, int& mode)
    P_NOATCODES
    P_TRUNCATE
    P_REMOTE
+   P_WORDWRAP (start a word that won't fit on the current line on a new one)
  ****************************************************************************/
 int sbbs_t::bputs(const char *str, int mode)
 {
@@ -70,6 +99,7 @@ int sbbs_t::bputs(const char *str, int mode)
 	}
 	str = auto_utf8(str, mode);
 	size_t len = strlen(str);
+	bool   word_start = true;
 	while (l < len && online) {
 		switch (str[l]) {
 			case '\b':
@@ -103,6 +133,16 @@ int sbbs_t::bputs(const char *str, int mode)
 			}
 			ctrl_a(str[l++]);
 			continue;
+		}
+		if (mode & P_WORDWRAP) {
+			if (str[l] == ' ' || str[l] == '\t' || str[l] == '\r' || str[l] == '\n')
+				word_start = true;
+			else {
+				// A word starting with an @-code is measured by the code's own format (e.g. "->")
+				if (word_start && !(str[l] == '@' && !(mode & P_NOATCODES)))
+					wrap_before_word(str + l, mode);
+				word_start = false;
+			}
 		}
 		if (!(mode & P_NOATCODES) && str[l] == '@') {
 			if (str == mnestr          /* Mnemonic string or */

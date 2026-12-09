@@ -119,7 +119,7 @@ bool sbbs_t::postmsg(int subnum, int wm_mode, smb_t* resmb, smbmsg_t* remsg)
 			SAFECOPY(tags, remsg->tags);
 	}
 
-	bprintf(text[Posting], cfg.grp[cfg.sub[subnum]->grp]->sname, cfg.sub[subnum]->lname);
+	bprintf(P_WORDWRAP, text[Posting], cfg.grp[cfg.sub[subnum]->grp]->sname, cfg.sub[subnum]->lname);
 	action = NODE_PMSG;
 	nodesync();
 
@@ -320,7 +320,7 @@ bool sbbs_t::postmsg(int subnum, int wm_mode, smb_t* resmb, smbmsg_t* remsg)
 	free(msgbuf);
 
 	if (i == SMB_DUPE_MSG)
-		bprintf(text[CantPostMsg], "duplicate");
+		bprintf(P_WORDWRAP, text[CantPostMsg], "duplicate");
 	else if (i != SMB_SUCCESS)
 		errormsg(WHERE, ERR_WRITE, smb.file, i, smb.last_error);
 
