@@ -116,9 +116,14 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 				*wrapoff = 0;
 		}
 		char *wrapped;
-		if (org_cols < TERM_COLS_MIN)
-			org_cols = TERM_COLS_DEFAULT;
-		if ((wrapped = ::wordwrap((char*)str + l, cols - 1, org_cols - 1, /* handle_quotes: */ TRUE, mode)) == NULL)
+		int   org_len;
+		if (org_cols >= TERM_COLS_MIN)
+			org_len = org_cols - 1;
+		else if (cols > TERM_COLS_DEFAULT)
+			org_len = INT_MAX;  // Unknown original width: on a wide terminal, split long lines but don't join any
+		else
+			org_len = TERM_COLS_DEFAULT - 1;
+		if ((wrapped = ::wordwrap((char*)str + l, cols - 1, org_len, /* handle_quotes: */ TRUE, mode)) == NULL)
 			errormsg(WHERE, ERR_ALLOC, "wordwrap buffer", 0);
 		else {
 			truncsp_lines(wrapped);

@@ -388,7 +388,7 @@ static struct paragraph *word_unwrap(char *inbuf, int oldlen, bool handle_quotes
 	bool              paragraph_done;
 	int               next_word_len;
 	size_t            new_prefix_len;
-	size_t            alloc_len = oldlen + 1;
+	size_t            alloc_len = (size_t)oldlen + 1;
 	size_t            len;
 
 	if (alloc_len > 4096)
