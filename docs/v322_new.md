@@ -161,6 +161,10 @@
 - All servers now de-duplicate repeated identical error log
   messages, so a single sustained fault no longer floods
   `error.log`
+- All servers, on any platform (including Windows), can now forward
+  their log messages to a remote syslog server over UDP (`[Global]
+  SyslogHost` and related keys in `sbbs.ini`, SCFG Servers->Global
+  Settings->Syslog Forwarding) (issue #725)
 - `[Mail] POP3Interface` and `[Web] TLSInterface` now default to their
   own server's `Interface` rather than `[Global] Interface`, so adding
   (for example) `::` to `[Mail] Interface` now enables IPv6 for POP3 too

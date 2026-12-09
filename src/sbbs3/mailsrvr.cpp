@@ -52,6 +52,7 @@
 #include "cryptlib.h"
 #include "filterfile.hpp"
 #include "ratelimit.hpp"
+#include "syslog_out.hpp"
 #include "ratelimit_filter.hpp"
 #include "maxclients_error.hpp"
 #include "git_branch.h"
@@ -109,6 +110,7 @@ static link_list_t        current_connections;
 static bool               savemsg_mutex_created = false;
 static pthread_mutex_t    savemsg_mutex;
 static struct mqtt        mqtt;
+static struct syslog_out  syslog_fwd;
 
 static rateLimiter*       request_rate_limiter = nullptr;
 static trashCan           ip_can;
@@ -228,6 +230,9 @@ static int lputs(int level, const char* str)
 
 	if (level <= LOG_CRIT)
 		stats.crit_errors++;
+
+	if (startup != NULL && level <= startup->log_level)
+		syslog_out_send(&syslog_fwd, LOG_MAIL, "mail ", level, str);
 
 	if (startup == NULL || startup->lputs == NULL || str == NULL || level > startup->log_level)
 		return 0;
@@ -6803,6 +6808,7 @@ static void cleanup(int code)
 	spam_block.reset();
 
 	mqtt_shutdown(&mqtt);
+	syslog_out_close(&syslog_fwd);
 }
 
 const char* mail_ver(void)
@@ -6982,6 +6988,11 @@ void mail_server(void* arg)
 
 
 		mqtt_startup(&mqtt, &scfg, (struct startup*)startup, mail_ver(), lputs);
+		if (!syslog_out_open(&syslog_fwd, &startup->syslog, error, sizeof error))
+			lprintf(LOG_WARNING, "Syslog forwarding disabled: %s", error);
+		else if (startup->syslog.host[0] != '\0')
+			lprintf(LOG_INFO, "Forwarding log messages to syslog host: %s port %u"
+			        , startup->syslog.host, startup->syslog.port);
 
 		if (startup->temp_dir[0])
 			SAFECOPY(scfg.temp_dir, startup->temp_dir);

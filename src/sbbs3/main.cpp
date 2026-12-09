@@ -33,6 +33,7 @@
 #include "eventwrap.h"
 #include "filterfile.hpp"
 #include "maxclients_error.hpp"
+#include "syslog_out.hpp"
 #include <multisock.h>
 #include <limits.h>     // HOST_NAME_MAX
 
@@ -107,6 +108,7 @@ SOCKET                     node_socket[MAX_NODES];
 struct xpms_set *          ts_set;
 static scfg_t              scfg;
 static struct mqtt         mqtt;
+static struct syslog_out   syslog_fwd;
 static char *              text[TOTAL_TEXT];
 static scfg_t              node_scfg[MAX_NODES];
 static char *              node_text[MAX_NODES][TOTAL_TEXT];
@@ -262,6 +264,9 @@ int lputs(int level, const char* str)
 			startup->errormsg(startup->cbdata, level, errmsg);
 	}
 
+	if (startup != NULL && level <= startup->log_level)
+		syslog_out_send(&syslog_fwd, LOG_AUTH, "term ", level, str);
+
 	if (startup == NULL || startup->lputs == NULL || str == NULL || level > startup->log_level)
 		return 0;
 
@@ -287,6 +292,9 @@ int eputs(int level, const char *str)
 		if (startup != NULL && startup->errormsg != NULL)
 			startup->errormsg(startup->cbdata, level, errmsg);
 	}
+
+	if (startup != NULL && level <= startup->event_log_level)
+		syslog_out_send(&syslog_fwd, LOG_CRON, "evnt ", level, str);
 
 	if (startup == NULL || startup->event_lputs == NULL || level > startup->event_log_level)
 		return 0;
@@ -5161,6 +5169,7 @@ static void cleanup(int code)
 	strListFree(&proxy_trust);
 
 	mqtt_shutdown(&mqtt);
+	syslog_out_close(&syslog_fwd);
 }
 
 /* Per-IP tracker for "max concurrent connections" hits.
@@ -5396,6 +5405,11 @@ void bbs_thread(void* arg)
 			lprintf(LOG_WARNING, "!WARNING loading configuration files: %s", logstr);
 
 		mqtt_startup(&mqtt, &scfg, (struct startup*)startup, bbs_ver(), lputs);
+		if (!syslog_out_open(&syslog_fwd, &startup->syslog, logstr, sizeof logstr))
+			lprintf(LOG_WARNING, "Syslog forwarding disabled: %s", logstr);
+		else if (startup->syslog.host[0] != '\0')
+			lprintf(LOG_INFO, "Forwarding log messages to syslog host: %s port %u"
+			        , startup->syslog.host, startup->syslog.port);
 
 		// scfg.temp_dir is node-relative here, so jobs use the parent of the event thread's temp dir
 		if (startup->temp_dir[0])

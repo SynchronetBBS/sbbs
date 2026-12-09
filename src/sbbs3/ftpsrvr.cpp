@@ -45,6 +45,7 @@
 #include "sauce.h"
 #include "filterfile.hpp"
 #include "ratelimit.hpp"
+#include "syslog_out.hpp"
 #include "ratelimit_filter.hpp"
 #include "maxclients_error.hpp"
 #include "git_branch.h"
@@ -83,6 +84,7 @@ static const char* server_abbrev = "ftp";
 static ftp_startup_t*     startup = NULL;
 static scfg_t             scfg;
 static struct mqtt        mqtt;
+static struct syslog_out  syslog_fwd;
 static struct xpms_set *  ftp_set = NULL;
 static protected_uint32_t active_clients;
 static struct max_clients_episode capacity_episode;
@@ -145,6 +147,9 @@ static int lputs(int level, const char* str)
 		if (startup != NULL && startup->errormsg != NULL)
 			startup->errormsg(startup->cbdata, level, errmsg);
 	}
+
+	if (startup != NULL && level <= startup->log_level)
+		syslog_out_send(&syslog_fwd, LOG_FTP, "ftp  ", level, str);
 
 	if (startup == NULL || startup->lputs == NULL || str == NULL || level > startup->log_level)
 		return 0;
@@ -5444,6 +5449,7 @@ static void cleanup(int code, int line)
 	host_exempt.reset();
 
 	mqtt_shutdown(&mqtt);
+	syslog_out_close(&syslog_fwd);
 }
 
 const char* ftp_ver(void)
@@ -5586,6 +5592,11 @@ void ftp_server(void* arg)
 			lprintf(LOG_WARNING, "!WARNING loading configuration files: %s", error);
 
 		mqtt_startup(&mqtt, &scfg, (struct startup*)startup, ftp_ver(), lputs);
+		if (!syslog_out_open(&syslog_fwd, &startup->syslog, error, sizeof error))
+			lprintf(LOG_WARNING, "Syslog forwarding disabled: %s", error);
+		else if (startup->syslog.host[0] != '\0')
+			lprintf(LOG_INFO, "Forwarding log messages to syslog host: %s port %u"
+			        , startup->syslog.host, startup->syslog.port);
 
 		if ((t = checktime()) != 0) {   /* Check binary time */
 			errprintf(LOG_ERR, WHERE, "!TIME PROBLEM (%" PRId64 ")", (int64_t)t);

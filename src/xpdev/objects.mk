@@ -56,6 +56,7 @@ MTOBJS	= \
 	$(MTOBJODIR)$(DIRSEP)threadwrap$(OFILE) \
 	$(MTOBJODIR)$(DIRSEP)unicode$(OFILE) \
 	$(MTOBJODIR)$(DIRSEP)xp_dl$(OFILE) \
+	$(MTOBJODIR)$(DIRSEP)xp_syslog$(OFILE) \
 	$(MTOBJODIR)$(DIRSEP)xpbeep$(OFILE) \
 	$(MTOBJODIR)$(DIRSEP)xpdatetime$(OFILE) \
 	$(MTOBJODIR)$(DIRSEP)xpmap$(OFILE) \

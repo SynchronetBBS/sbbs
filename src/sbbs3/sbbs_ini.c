@@ -90,6 +90,11 @@ static const char* strLoginAttemptTempBanDuration = "LoginAttemptTempBanDuration
 static const char* strLoginAttemptFilterThreshold = "LoginAttemptFilterThreshold";
 static const char* strLoginAttemptFilterDuration = "LoginAttemptFilterDuration";
 static const char* strLoginInfoSave = "LoginInfoSave";
+static const char* strSyslogHost = "SyslogHost";
+static const char* strSyslogPort = "SyslogPort";
+static const char* strSyslogFacility = "SyslogFacility";
+static const char* strSyslogIdent = "SyslogIdent";
+static const char* strSyslogFormat = "SyslogFormat";
 static const char* strLoginRequirements = "LoginRequirements";
 static const char* strArchiveRequirements = "ArchiveRequirements";
 static const char* strJavaScriptMaxBytes       = "JavaScriptMaxBytes";
@@ -277,6 +282,27 @@ static struct login_attempt_settings get_login_attempt_settings(str_list_t list,
 	return settings;
 }
 
+static str_list_t syslog_format_names(void)
+{
+	static char* names[] = {"RFC3164", "RFC5424", NULL};
+	return names;
+}
+
+static void set_syslog_settings(str_list_t* lp, const char* section, const struct startup_syslog_settings* settings, ini_style_t* style)
+{
+	char facility[16] = "User";
+
+	if (settings->facility >= '0' && settings->facility <= '7')
+		sprintf(facility, "Local%c", settings->facility);
+	else if (settings->facility == 'S')
+		strcpy(facility, "Standard");
+	iniSetString(lp, section, strSyslogHost, settings->host, style);
+	iniSetUInteger(lp, section, strSyslogPort, settings->port, style);
+	iniSetString(lp, section, strSyslogFacility, facility, style);
+	iniSetString(lp, section, strSyslogIdent, settings->ident, style);
+	iniSetEnum(lp, section, strSyslogFormat, syslog_format_names(), settings->format, style);
+}
+
 static void set_login_attempt_settings(str_list_t* lp, const char* section, struct login_attempt_settings settings, ini_style_t style)
 {
 	iniSetInteger(lp, section, strLoginAttemptDelay, settings.delay, &style);
@@ -351,6 +377,21 @@ static char* ini_get_str(char* dst, size_t dstlen, str_list_t list, const char* 
 }
 #define INI_GET_STR(dst, list, section, key, dflt)  ini_get_str(dst, sizeof(dst), list, section, key, dflt)
 
+static void get_syslog_settings(str_list_t list, const char* section, struct startup_syslog_settings* settings)
+{
+	char value[INI_MAX_VALUE_LEN];
+
+	INI_GET_STR(settings->host, list, section, strSyslogHost, nulstr);
+	settings->port = iniGetUInt16(list, section, strSyslogPort, 514);
+	iniGetString(list, section, strSyslogFacility, "User", value);
+	if (strnicmp(value, "local", 5) == 0)
+		settings->facility = value[5];
+	else
+		settings->facility = TO_UPPERCASE(value[0]);
+	INI_GET_STR(settings->ident, list, section, strSyslogIdent, "synchronet");
+	settings->format = iniGetEnum(list, section, strSyslogFormat, syslog_format_names(), 0);
+}
+
 static bool get_ini_globals(str_list_t list, global_startup_t* global)
 {
 	const char* section = "Global";
@@ -398,6 +439,7 @@ static bool get_ini_globals(str_list_t list, global_startup_t* global)
 
 	sbbs_get_js_settings(list, section, &global->js, &global->js);
 	sbbs_get_sound_settings(list, section, &global->sound, &global->sound);
+	get_syslog_settings(list, section, &global->syslog);
 
 	return true;
 }
@@ -628,6 +670,7 @@ bool sbbs_read_ini(
 		bbs->bind_retry_delay = iniGetInteger(list, section, strBindRetryDelay, global->bind_retry_delay);
 
 		bbs->login_attempt = get_login_attempt_settings(list, section, global);
+		bbs->syslog = global->syslog;
 		bbs->max_clients_error = iniGetBool(list, section, strMaxClientsError, false);
 		bbs->max_concurrent_connections = iniGetUInteger(list, section, strMaxConConn, 0);
 		bbs->max_concurrent.filter_threshold = iniGetUInteger(list, section, strMaxConConnFilterThreshold, 0);
@@ -710,6 +753,7 @@ bool sbbs_read_ini(
 		ftp->bind_retry_count = iniGetInteger(list, section, strBindRetryCount, global->bind_retry_count);
 		ftp->bind_retry_delay = iniGetInteger(list, section, strBindRetryDelay, global->bind_retry_delay);
 		ftp->login_attempt = get_login_attempt_settings(list, section, global);
+		ftp->syslog = global->syslog;
 		ftp->max_clients_error = iniGetBool(list, section, strMaxClientsError, false);
 		ftp->max_concurrent_connections = iniGetUInteger(list, section, strMaxConConn, 0);
 		ftp->max_requests_per_period = iniGetUInteger(list, section, strMaxRequestPerPeriod, 0);
@@ -820,6 +864,7 @@ bool sbbs_read_ini(
 		mail->bind_retry_count = iniGetInteger(list, section, strBindRetryCount, global->bind_retry_count);
 		mail->bind_retry_delay = iniGetInteger(list, section, strBindRetryDelay, global->bind_retry_delay);
 		mail->login_attempt = get_login_attempt_settings(list, section, global);
+		mail->syslog = global->syslog;
 		mail->max_clients_error = iniGetBool(list, section, strMaxClientsError, false);
 		mail->max_concurrent_connections = iniGetUInteger(list, section, strMaxConConn, 0);
 		mail->max_requests_per_period = iniGetUInteger(list, section, strMaxRequestPerPeriod, 0);
@@ -881,6 +926,7 @@ bool sbbs_read_ini(
 		services->bind_retry_count = iniGetInteger(list, section, strBindRetryCount, global->bind_retry_count);
 		services->bind_retry_delay = iniGetInteger(list, section, strBindRetryDelay, global->bind_retry_delay);
 		services->login_attempt = get_login_attempt_settings(list, section, global);
+		services->syslog = global->syslog;
 		services->max_clients_error = iniGetBool(list, section, strMaxClientsError, false);
 	}
 
@@ -967,6 +1013,7 @@ bool sbbs_read_ini(
 		web->bind_retry_count = iniGetInteger(list, section, strBindRetryCount, global->bind_retry_count);
 		web->bind_retry_delay = iniGetInteger(list, section, strBindRetryDelay, global->bind_retry_delay);
 		web->login_attempt = get_login_attempt_settings(list, section, global);
+		web->syslog = global->syslog;
 		web->max_clients_error = iniGetBool(list, section, strMaxClientsError, false);
 		web->max_concurrent_connections = iniGetUInteger(list, section, strMaxConConn, WEB_DEFAULT_MAX_CON_CONN);
 		web->max_connects_per_period = iniGetUInteger(list, section, strMaxConnectsPerPeriod, 0);
@@ -1048,6 +1095,7 @@ bool sbbs_write_ini(
 			iniSetInteger(lp, section, strBindRetryCount, global->bind_retry_count, &style);
 			iniSetInteger(lp, section, strBindRetryDelay, global->bind_retry_delay, &style);
 			set_login_attempt_settings(lp, section, global->login_attempt, style);
+			set_syslog_settings(lp, section, &global->syslog, &style);
 
 			/* JavaScript operating parameters */
 			if (!sbbs_set_js_settings(lp, section, &global->js, NULL, &style))

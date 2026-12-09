@@ -2468,6 +2468,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"File Options > Extractable File Types"
 	},
 	{
+		"Facility",
+		"Syslog Forwarding...",
+		"Servers > Global Settings > Syslog Forwarding... > Facility"
+	},
+	{
 		"Failed Login Attempts...",
 		"FTP Server",
 		"Servers > FTP Server > Failed Login Attempts..."
@@ -2913,6 +2918,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"System > Local Time Zone > Hong Kong"
 	},
 	{
+		"Host",
+		"Syslog Forwarding...",
+		"Servers > Global Settings > Syslog Forwarding... > Host"
+	},
+	{
 		"HTTP Support...",
 		"Web Server",
 		"Servers > Web Server > HTTP Support..."
@@ -2961,6 +2971,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"I/O Method",
 		"Sysop Chat Pager #",
 		"Chat Features > External Sysop Chat Pagers > Sysop Chat Pager # > I/O Method"
+	},
+	{
+		"Identifier",
+		"Syslog Forwarding...",
+		"Servers > Global Settings > Syslog Forwarding... > Identifier"
 	},
 	{
 		"Identity",
@@ -3918,6 +3933,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"External Programs > Message Editors"
 	},
 	{
+		"Message Format",
+		"Syslog Forwarding...",
+		"Servers > Global Settings > Syslog Forwarding... > Message Format"
+	},
+	{
 		"Message Options",
 		"",
 		"Message Options"
@@ -4856,6 +4876,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Port",
 		"Submission/TLS Support",
 		"Servers > Mail Server > Submission/TLS Support > Port"
+	},
+	{
+		"Port",
+		"Syslog Forwarding...",
+		"Servers > Global Settings > Syslog Forwarding... > Port"
 	},
 	{
 		"Port",
@@ -10891,6 +10916,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Sync",
 		"Loadable Modules...",
 		"System > Loadable Modules... > Sync"
+	},
+	{
+		"Syslog Forwarding...",
+		"Global Settings",
+		"Servers > Global Settings > Syslog Forwarding..."
 	},
 	{
 		"Sysop Chat Override",

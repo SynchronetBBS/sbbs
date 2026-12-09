@@ -687,6 +687,96 @@ static void js_startup_cfg(js_startup_t* js)
 	}
 }
 
+static void syslog_cfg(struct startup_syslog_settings* settings)
+{
+	static int  cur, bar;
+	static char* facilities[] = {"User", "Standard", "Local0", "Local1", "Local2", "Local3"
+		                         , "Local4", "Local5", "Local6", "Local7", NULL};
+	static char* formats[] = {"RFC 3164 (BSD)", "RFC 5424 (IETF)", NULL};
+	char        str[256];
+	int         i;
+	int         facility;
+
+	while (1) {
+		if (settings->facility == 'S')
+			facility = 1;
+		else if (settings->facility >= '0' && settings->facility <= '7')
+			facility = 2 + (settings->facility - '0');
+		else
+			facility = 0;
+		if (settings->format < 0 || settings->format > 1)
+			settings->format = 0;
+		i = 0;
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Host", settings->host[0] ? settings->host : strDisabled);
+		snprintf(opt[i++], MAX_OPLN, "%-30s%u", "Port", settings->port);
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Facility", facilities[facility]);
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Identifier", settings->ident);
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Message Format", formats[settings->format]);
+		opt[i][0] = '\0';
+
+		uifc.helpbuf =
+			"`Syslog Forwarding:`\n"
+			"\n"
+			"Send each server's log messages, over UDP, to a syslog server on this\n"
+			"or another host.  Messages are filtered by each server's `Log Level`.\n"
+			"\n"
+			"`Host`: host name or IP address of the syslog server.  Leave blank to\n"
+			"disable syslog forwarding.\n"
+			"\n"
+			"`Port`: UDP port of the syslog server, normally `514`.\n"
+			"\n"
+			"`Facility`: `Local0` through `Local7` or `User` send every message with\n"
+			"that facility, each prefixed with the server that logged it (`term`,\n"
+			"`evnt`, `mail`, `ftp`, `web`, or `srvc`).  `Standard` instead sends each\n"
+			"server's messages with its own facility (auth, cron, mail, ftp, or\n"
+			"daemon) and no prefix.\n"
+			"\n"
+			"`Identifier`: the program name (tag) attached to each message.\n"
+			"\n"
+			"`Message Format`: `RFC 3164` (BSD) is understood by every syslog server;\n"
+			"`RFC 5424` (IETF) adds the year and a UTC time zone to the timestamp.\n"
+			"\n"
+			"Changes take effect after the servers are recycled.\n"
+		;
+		switch (uifc.list(WIN_ACT | WIN_BOT | WIN_SAV, 0, 0, 0, &cur, &bar
+		                  , "Syslog Forwarding", opt)) {
+			case 0:
+				SAFECOPY(str, settings->host);
+				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Syslog Server Host Name or IP Address", str, sizeof(settings->host) - 1, K_EDIT) >= 0)
+					SAFECOPY(settings->host, str);
+				break;
+			case 1:
+				SAFEPRINTF(str, "%u", settings->port);
+				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Syslog Server UDP Port", str, 5, K_NUMBER | K_EDIT) > 0) {
+					i = atoi(str);
+					if (i >= 1 && i <= 65535)
+						settings->port = (uint16_t)i;
+				}
+				break;
+			case 2:
+				if (uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &facility, 0, "Syslog Facility", facilities) >= 0) {
+					if (facility == 1)
+						settings->facility = 'S';
+					else if (facility >= 2)
+						settings->facility = '0' + (facility - 2);
+					else
+						settings->facility = 'U';
+				}
+				break;
+			case 3:
+				SAFECOPY(str, settings->ident);
+				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Syslog Identifier (Program Name)", str, sizeof(settings->ident) - 1, K_EDIT) >= 0)
+					SAFECOPY(settings->ident, str);
+				break;
+			case 4:
+				uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &settings->format, 0, "Syslog Message Format", formats);
+				break;
+			default:
+				return;
+		}
+	}
+}
+
 static void global_cfg(void)
 {
 	static int       cur, bar;
@@ -733,6 +823,7 @@ static void global_cfg(void)
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Bind Retry Delay", vduration(startup.bind_retry_delay, strDisabled));
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Sem File Check Interval", vduration(startup.sem_chk_freq, strDefault));
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Login Requirements", startup.login_ars);
+		strcpy(opt[i++], "Syslog Forwarding...");
 		strcpy(opt[i++], "JavaScript Settings...");
 		strcpy(opt[i++], "Failed Login Attempts...");
 		opt[i][0] = '\0';
@@ -762,6 +853,8 @@ static void global_cfg(void)
 			"`Sem File Check Interval`: time between checks for semaphore files.\n"
 			"\n"
 			"`Login Requirements`: access requirements a user must meet to log in.\n"
+			"\n"
+			"`Syslog Forwarding`: send log messages to a remote syslog server.\n"
 			"\n"
 			"`JavaScript Settings`: JavaScript engine limits.\n"
 			"\n"
@@ -806,9 +899,12 @@ static void global_cfg(void)
 				getar("Global Server Login", startup.login_ars, /* helpbuf: */ NULL);
 				break;
 			case 8:
-				js_startup_cfg(&startup.js);
+				syslog_cfg(&startup.syslog);
 				break;
 			case 9:
+				js_startup_cfg(&startup.js);
+				break;
+			case 10:
 				login_attempt_cfg(&startup.login_attempt);
 				break;
 			default:

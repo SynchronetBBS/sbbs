@@ -72,6 +72,7 @@
 #include "xpmap.h"
 #include "xpprintf.h"
 #include "ratelimit.hpp"
+#include "syslog_out.hpp"
 #include "ratelimit_filter.hpp"
 #include "maxclients_error.hpp"
 #include "filterfile.hpp"
@@ -139,6 +140,7 @@ static str_list_t         pause_semfiles;
 static str_list_t         clear_attempts_semfiles;
 static str_list_t         cgi_env;
 static struct mqtt        mqtt;
+static struct syslog_out  syslog_fwd;
 static link_list_t        current_connections;
 
 static named_string_t**   mime_types;
@@ -600,6 +602,9 @@ static int lputs(int level, const char* str)
 		if (startup != NULL && startup->errormsg != NULL)
 			startup->errormsg(startup->cbdata, level, errmsg);
 	}
+
+	if (startup != NULL && level <= startup->log_level)
+		syslog_out_send(&syslog_fwd, LOG_DAEMON, "web  ", level, str);
 
 	if (startup == NULL || startup->lputs == NULL || str == NULL || level > startup->log_level)
 		return 0;
@@ -8070,6 +8075,7 @@ static void cleanup(int code)
 	strListFree(&proxy_trust);
 
 	mqtt_shutdown(&mqtt);
+	syslog_out_close(&syslog_fwd);
 }
 
 const char* web_ver(void)
@@ -8413,6 +8419,11 @@ void web_server(void* arg)
 			lprintf(LOG_WARNING, "!WARNING loading configuration files: %s", logstr);
 
 		mqtt_startup(&mqtt, &scfg, (struct startup*)startup, web_ver(), lputs);
+		if (!syslog_out_open(&syslog_fwd, &startup->syslog, logstr, sizeof logstr))
+			lprintf(LOG_WARNING, "Syslog forwarding disabled: %s", logstr);
+		else if (startup->syslog.host[0] != '\0')
+			lprintf(LOG_INFO, "Forwarding log messages to syslog host: %s port %u"
+			        , startup->syslog.host, startup->syslog.port);
 
 		if (startup->temp_dir[0])
 			SAFECOPY(scfg.temp_dir, startup->temp_dir);
