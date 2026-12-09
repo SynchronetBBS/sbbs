@@ -140,8 +140,11 @@ while time.time() - last_step < a.seconds:
         step += 1
         buf = b""
         last_step = time.time()
-    elif a.answer_no and step < len(steps) and re.search(rb"\? \[(Yes|No)\]", text):
+    elif a.answer_no and step < len(steps) and re.search(rb"\?\s+\[(Yes|No)\]", text):
         s.sendall(b"n")
+        buf = b""
+    elif step < len(steps) and re.search(rb"\[Hit a key\]", text):
+        s.sendall(b"\r")
         buf = b""
 s.close()
 open(a.out, "wb").write(log)
