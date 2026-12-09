@@ -1620,6 +1620,9 @@
   `bbs.remove_file()` and `bbs.move_file()` methods, for one file in a
   directory; `bbs.expand_atcodes()` expands the `@FILE_*@` codes for a
   `FileBase` file object
+- New optional last argument to `bbs.expand_atcodes()`, `measure`: when
+  `true`, @-codes that act rather than print (e.g. `@CLS@`, `@PAUSE@`,
+  `@EXEC:...@`) are skipped, returning only the text the string would print
 - New `bbs.exec_mod()` method: run a loadable module by its `main.ini`
   `[module]` key, with optional arguments
 - New `bbs.logon_number` property: the system logon number of the

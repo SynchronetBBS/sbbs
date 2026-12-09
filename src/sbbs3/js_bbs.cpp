@@ -1911,6 +1911,12 @@ js_expand_atcodes(JSContext* cx, uintN argc, jsval* arglist)
 	if (js_argcIsInsufficient(cx, argc, 1))
 		return JS_FALSE;
 
+	bool measure = false;
+	if (argc > 1 && JSVAL_IS_BOOLEAN(argv[argc - 1])) {
+		measure = JSVAL_TO_BOOLEAN(argv[argc - 1]);
+		argc--;
+	}
+
 	JSVALUE_TO_MSTRING(cx, argv[0], instr, NULL);
 	if (instr == NULL)
 		return JS_FALSE;
@@ -1959,7 +1965,7 @@ js_expand_atcodes(JSContext* cx, uintN argc, jsval* arglist)
 	file_t* saved_file = sbbs->current_file;
 	if (fileptr != nullptr)
 		sbbs->current_file = fileptr;
-	sbbs->expand_atcodes(instr, result, sizeof result, msg);
+	sbbs->expand_atcodes(instr, result, sizeof result, msg, /* pmode: */ NULL, measure);
 	sbbs->current_file = saved_file;
 	free(instr);
 	smb_freefilemem(&file);
@@ -5287,10 +5293,13 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , JSDOCSTR("Return @-code value, specified <i>code</i> string does not include @ character delimiters.")
 	 , 310
 	},
-	{"expand_atcodes",  js_expand_atcodes,  1,  JSTYPE_STRING,  JSDOCSTR("string [,<i>object</i> msg_header] or string, <i>object</i> file, <i>string</i> dir_code")
+	{"expand_atcodes",  js_expand_atcodes,  1,  JSTYPE_STRING,  JSDOCSTR("string [,<i>object</i> msg_header] [,<i>bool</i> measure=false] or string, <i>object</i> file, <i>string</i> dir_code [,<i>bool</i> measure=false]")
 	 , JSDOCSTR("Return string with @-code expanded values (some formatting and @-codes are not supported), "
 		        "using optional <tt>msg_header</tt> for <tt>MSG_*</tt> codes, or a FileBase <tt>file</tt> "
-		        "metadata object in the directory with internal code <tt>dir_code</tt> for <tt>FILE_*</tt> codes.")
+		        "metadata object in the directory with internal code <tt>dir_code</tt> for <tt>FILE_*</tt> codes. "
+		        "With <i>measure</i> <tt>true</tt>, @-codes that act rather than print text (e.g. <tt>CLS</tt>, "
+		        "<tt>PAUSE</tt>, <tt>HOT</tt>, <tt>EXEC:</tt>) are skipped, returning only the text the string "
+		        "would print, e.g. to measure its width (<i>measure</i> argument added in v3.22)")
 	 , 320
 	},
 	/* text.dat */

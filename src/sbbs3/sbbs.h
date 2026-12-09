@@ -1021,7 +1021,7 @@ public:
 
 	/* con_out.cpp */
 	int		bputs(const char *str, int mode = 0);	/* BBS puts function */
-	void	wrap_before_word(const char *str, int mode, bool mnemonic = false);
+	void	wrap_before_word(const char *str, int mode, bool mnemonic = false, bool atcodes = false);
 	int		bputs(int mode, const char* str) { return bputs(str, mode); }
 	size_t	rputs(const char *str, size_t len = SIZE_MAX);	/* BBS raw puts function */
 	int		bprintf(const char *fmt, ...)			/* BBS printf function */
@@ -1146,9 +1146,9 @@ public:
 
 	/* atcodes.cpp */
 	int		show_atcode(const char *code, uint cols = 0, JSObject* obj = NULL);
-	const char*	atcode(const char* sp, char* str, size_t maxlen, int* pmode = NULL, bool centered = false, uint cols = 0, JSObject* obj = NULL);
-	const char* formatted_atcode(const char* sp, char* str, size_t maxlen, int* pmode = NULL);
-	char* expand_atcodes(const char* src, char* buf, size_t size, const smbmsg_t* msg = NULL, int* pmode = NULL);
+	const char*	atcode(const char* sp, char* str, size_t maxlen, int* pmode = NULL, bool centered = false, uint cols = 0, JSObject* obj = NULL, bool measure = false);
+	const char* formatted_atcode(const char* sp, char* str, size_t maxlen, int* pmode = NULL, bool measure = false);
+	char* expand_atcodes(const char* src, char* buf, size_t size, const smbmsg_t* msg = NULL, int* pmode = NULL, bool measure = false);
 
 	/* getnode.cpp */
 	bool	getsmsg(int usernumber, bool clearline = false);

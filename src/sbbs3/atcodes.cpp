@@ -456,7 +456,7 @@ static const char* wide_str(bool utf8, const char* src, char* str, size_t maxlen
 	return str;
 }
 
-const char* sbbs_t::formatted_atcode(const char* sp, char* str, size_t maxlen, int* pmode)
+const char* sbbs_t::formatted_atcode(const char* sp, char* str, size_t maxlen, int* pmode, bool measure)
 {
 	char          tmp[256];
 	char          buf[512];
@@ -466,7 +466,7 @@ const char* sbbs_t::formatted_atcode(const char* sp, char* str, size_t maxlen, i
 	SAFECOPY(tmp, sp);
 	char*         p = fmt.parse(tmp);
 
-	const char*   cp = atcode(tmp, buf, sizeof buf, &mode);
+	const char*   cp = atcode(tmp, buf, sizeof buf, &mode, /* centered: */ false, /* cols: */ 0, /* obj: */ NULL, measure);
 	if (cp == nullptr)
 		return nullptr;
 	if (pmode != nullptr)
@@ -524,7 +524,37 @@ const char* sbbs_t::formatted_atcode(const char* sp, char* str, size_t maxlen, i
 	return str;
 }
 
-const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode, bool centered, uint cols, JSObject* obj)
+// @-codes that act (output, input, terminal or session state changes) rather
+// than only expand to text: atcode() skips these when measuring
+static bool atcode_acts(const char* sp)
+{
+	static const char* const codes[] = {
+		"SHOW", "HOT", "CLEAR_HOT", "RAINBOW", "PETGRFX", "MUSICOFF", "SOUNDOFF",
+		"CLS", "CLEAR", "CLEAR_NOPAUSE", "GETDIM", "GETKEY", "CONTINUE",
+		"PAUSE", "MORE", "ENTER", "RESETPAUSE", "NOPAUSE", "POFF", "PON", "AUTOMORE",
+		"WHO", "HANGUP", "LOGOFF", "PUSHXY", "POPXY", "HOME",
+		"CLRLINE", "CLR2EOL", "CLREOL", "CLR2EOS",
+	};
+	static const char* const prefixes[] = {
+		"SHOW:", "HOT:", "MNE:", "RAINBOW:", "SOUND:", "MUSIC:", "CACHE_AUDIO:",
+		"MUSICVOL:", "MUSICOFF:", "WAIT:", "FILL:", "POS:", "DELAY:", "BPS:",
+		"SETSTR:", "EXEC:", "MOD:", "EXEC_XTRN:", "MENU:", "CONDMENU:", "TYPE:",
+		"INCLUDE:", "UP:", "DOWN:", "LEFT:", "RIGHT:", "GOTOXY:",
+	};
+
+	for (const char* code : codes) {
+		if (strcmp(sp, code) == 0)
+			return true;
+	}
+	for (const char* prefix : prefixes) {
+		if (strncmp(sp, prefix, strlen(prefix)) == 0)
+			return true;
+	}
+	return strncmp(sp, "NODE", 4) == 0 && IS_DIGIT(sp[4]);
+}
+
+// With 'measure', returns the text the code would print without acting on it
+const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode, bool centered, uint cols, JSObject* obj, bool measure)
 {
 	char       tmp[128];
 	char*      tp = NULL;
@@ -540,6 +570,9 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 		cols = term->cols;
 
 	str[0] = 0;
+
+	if (measure && atcode_acts(sp))
+		return nulstr;
 
 	if (strcmp(sp, "SHOW") == 0) {
 		console &= ~CON_ECHO_OFF;
@@ -2856,7 +2889,7 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 	return get_text(sp);
 }
 
-char* sbbs_t::expand_atcodes(const char* src, char* buf, size_t size, const smbmsg_t* msg, int* pmode)
+char* sbbs_t::expand_atcodes(const char* src, char* buf, size_t size, const smbmsg_t* msg, int* pmode, bool measure)
 {
 	char*           dst = buf;
 	char*           end = dst + (size - 1);
@@ -2874,7 +2907,7 @@ char* sbbs_t::expand_atcodes(const char* src, char* buf, size_t size, const smbm
 				char        tmp[256];
 				*at = '\0';
 				src += strlen(str) + 2;
-				const char* p = formatted_atcode(str, tmp, sizeof tmp, pmode);
+				const char* p = formatted_atcode(str, tmp, sizeof tmp, pmode, measure);
 				if (p != NULL) {
 					// A "~@Quit@" mnemonic: when the Quit key is not the word's
 					// first letter, show the key itself (or no key at all)

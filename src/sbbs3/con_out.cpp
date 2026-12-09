@@ -43,13 +43,15 @@ char* sbbs_t::auto_utf8(const char* str, int& mode)
 /* For P_WORDWRAP: called at the start of a word (str), before printing it. */
 /* Starts a new line if the word won't fit on the rest of the current one   */
 /* but would fit on a new one. Ctrl-A codes take no columns; with mnemonic, */
-/* neither do the '~' and '`' mnemonic key markers.                         */
+/* neither do the '~' and '`' mnemonic key markers. With atcodes, @-codes  */
+/* are measured by the text they print.                                     */
 /****************************************************************************/
-void sbbs_t::wrap_before_word(const char* str, int mode, bool mnemonic)
+void sbbs_t::wrap_before_word(const char* str, int mode, bool mnemonic, bool atcodes)
 {
 	if (term->column == 0)
 		return;
 	std::string word;
+	char        expanded[256];
 	for (const char* p = str; *p != '\0' && *p != ' ' && *p != '\t' && *p != '\r' && *p != '\n'; ++p) {
 		if (*p == CTRL_A) {
 			if (p[1] == '\0' || strchr("/\\[]LZ", p[1]) != NULL) // Line/screen control or EOF: the word ends
@@ -61,7 +63,12 @@ void sbbs_t::wrap_before_word(const char* str, int mode, bool mnemonic)
 			continue;
 		word += *p;
 	}
-	size_t width = term->bstrlen(word.c_str(), mode);
+	const char* cp = word.c_str();
+	if (atcodes && strchr(cp, '@') != NULL) { // Measure what the @-codes print, up to a space in it
+		cp = expand_atcodes(cp, expanded, sizeof expanded, /* msg: */ NULL, &mode, /* measure: */ true);
+		expanded[strcspn(expanded, " \t\r\n")] = '\0';
+	}
+	size_t width = term->bstrlen(cp, mode);
 	uint   cols = term->print_cols(mode);
 	if (width > 0 && width < cols && term->column + width > cols - 1)
 		term->newline();
@@ -100,6 +107,12 @@ int sbbs_t::bputs(const char *str, int mode)
 	str = auto_utf8(str, mode);
 	size_t len = strlen(str);
 	bool   word_start = true;
+	bool   atcodes = false; // @-codes in str will be expanded when printed
+	if ((mode & P_WORDWRAP) && !(mode & P_NOATCODES)) {
+		atcodes = (str == mnestr || (mode & P_ATCODES));
+		for (i = 0; !atcodes && i < TOTAL_TEXT; i++)
+			atcodes = (str == text[i]);
+	}
 	while (l < len && online) {
 		switch (str[l]) {
 			case '\b':
@@ -138,9 +151,8 @@ int sbbs_t::bputs(const char *str, int mode)
 			if (str[l] == ' ' || str[l] == '\t' || str[l] == '\r' || str[l] == '\n')
 				word_start = true;
 			else {
-				// A word starting with an @-code is measured by the code's own format (e.g. "->")
-				if (word_start && !(str[l] == '@' && !(mode & P_NOATCODES)))
-					wrap_before_word(str + l, mode);
+				if (word_start)
+					wrap_before_word(str + l, mode, /* mnemonic: */ false, atcodes);
 				word_start = false;
 			}
 		}
