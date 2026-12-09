@@ -43,8 +43,9 @@ char* sbbs_t::auto_utf8(const char* str, int& mode)
 /* For P_WORDWRAP: called at the start of a word (str), before printing it. */
 /* Starts a new line if the word won't fit on the rest of the current one   */
 /* but would fit on a new one. Ctrl-A codes take no columns; with mnemonic, */
-/* neither do the '~' and '`' mnemonic key markers. With atcodes, @-codes  */
-/* are measured by the text they print.                                     */
+/* the '~' and '`' key markers take the columns of any key delimiters       */
+/* printed in their place. With atcodes, @-codes are measured by the text   */
+/* they print.                                                              */
 /****************************************************************************/
 void sbbs_t::wrap_before_word(const char* str, int mode, bool mnemonic, bool atcodes)
 {
@@ -59,8 +60,17 @@ void sbbs_t::wrap_before_word(const char* str, int mode, bool mnemonic, bool atc
 			++p;
 			continue;
 		}
-		if (mnemonic && (*p == '~' || *p == '`') && p[1] > ' ')
+		if (mnemonic && (*p == '~' || *p == '`') && p[1] > ' ') {
+			// Printed as e.g. "(Q)" where the key can't be highlighted (see mnemonics())
+			const char* delims = text[*p == '~' ? MnemonicKeyDelimiters : MnemonicStrictKeyDelimiters];
+			if (!term->can_highlight() && strlen(delims) == 2) {
+				++p;
+				word += delims[0];
+				word += *p;
+				word += delims[1];
+			}
 			continue;
+		}
 		word += *p;
 	}
 	const char* cp = word.c_str();
