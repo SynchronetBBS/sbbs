@@ -717,6 +717,37 @@ function listfiles_headings(fmt, titles, namelen)
 // A mnemonics string (~ before each key letter, as console.mnemonics()
 // displays) cut to 'width' displayed columns (the ~ and Ctrl-A codes take
 // none)
+// The columns 'str' (mnemonic key tips) takes: Ctrl-A codes and the '~' key
+// markers take none
+function listfiles_tips_width(str)
+{
+	return str.replace(/\x01./g, "").replace(/~(.)/g, "$1").length;
+}
+
+// The comma-separated key tips (e.g. "~Download, ~Batch, ~Quit, [Next], ~?")
+// that fit in 'width' columns: tips that don't fit are left out whole, from
+// the right, except the quit key's, the [default]'s and the help key's (~?);
+// only if those don't fit either is the text cut
+function listfiles_key_tips_fit(keys, width, quit_key)
+{
+	if (listfiles_tips_width(keys) <= width)
+		return keys;
+	var items = keys.split(", ");
+	function kept(item) {
+		var m = item.match(/~(.)/);
+		var key = m ? m[1].toUpperCase() : "";
+		return item.indexOf("[") >= 0 || key === "?" || (quit_key && key === quit_key.toUpperCase());
+	}
+	for (var i = items.length - 1; i >= 0; i--) {
+		if (kept(items[i]))
+			continue;
+		items.splice(i, 1);
+		if (listfiles_tips_width(items.join(", ")) <= width)
+			return items.join(", ");
+	}
+	return listfiles_mnemonics_cut(items.join(", "), width);
+}
+
 function listfiles_mnemonics_cut(str, width)
 {
 	var out = "";

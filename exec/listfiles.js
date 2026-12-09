@@ -1098,8 +1098,9 @@ LightbarLayout.prototype.draw_keys = function ()
 	console.cleartoeol();
 	var prefix = this.opts.lightbar_keys_prefix || "";
 	console.print(prefix, P_TRUNCATE);
-	// (cut after expanding any @-codes, which console.mnemonics() would expand)
-	keys = listfiles_mnemonics_cut(bbs.expand_atcodes(keys), console.screen_columns - 1 - console.strlen(prefix));
+	// (fitted after expanding any @-codes, which console.mnemonics() would expand)
+	keys = listfiles_key_tips_fit(bbs.expand_atcodes(keys), console.screen_columns - 1 - console.strlen(prefix)
+		, console.quit_key);
 	console.mnemonics(listfiles_key_tips(keys, this.opts.lightbar_keys_attr, this.opts.lightbar_key_attr));
 	this.keys_end = console.current_column;
 	if (this.opts.lightbar_keys_attr)

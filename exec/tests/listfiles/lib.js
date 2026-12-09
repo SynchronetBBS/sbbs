@@ -158,6 +158,13 @@ check("mnemonics: cut, ~ not counted", listfiles_mnemonics_cut("~Download ~Quit"
 check("mnemonics: no dangling ~", listfiles_mnemonics_cut("ab~Cd", 2), "ab");
 check("mnemonics: Ctrl-A codes not counted", listfiles_mnemonics_cut("\x01hab", 2), "\x01hab");
 
+var op_keys = "~Dload, ~Batch, ~View, ~Ext, ~Info, ~Fix, ~Remove, ~Move, Space=Tag, ~Quit, [Next], ~?";
+check("key tips: fit unchanged", listfiles_key_tips_fit(op_keys, 79, "Q"), op_keys);
+check("key tips: whole tips left out, Quit/[Next]/? kept", listfiles_key_tips_fit(op_keys, 37, "Q")
+	, "~Dload, ~Batch, ~View, ~Quit, [Next], ~?");
+check("key tips: width counts no ~ or Ctrl-A", listfiles_tips_width("\x01h~Dload, ~?"), 8);
+check("key tips: kept tips too wide are cut", listfiles_key_tips_fit(op_keys, 10, "Q"), "~Quit, [Nex");
+
 var titles = { name: "Name", size: "Size", desc: "Description" };
 check("headings: default line", listfiles_headings(listfiles_defaults().line_fmt_lightbar, titles, 12)
 	, "    Name        Size Description");
