@@ -164,6 +164,8 @@ check("key tips: whole tips left out, Quit/[Next]/? kept", listfiles_key_tips_fi
 	, "~Dload, ~Batch, ~View, ~Quit, [Next], ~?");
 check("key tips: width counts no ~ or Ctrl-A", listfiles_tips_width("\x01h~Dload, ~?"), 8);
 check("key tips: kept tips too wide are cut", listfiles_key_tips_fit(op_keys, 10, "Q"), "~Quit, [Nex");
+check("key tips: one tip too wide is cut, not left out"
+	, listfiles_key_tips_fit("~Download ~Batch ~View", 12, "Q"), "~Download ~Bat");
 
 var titles = { name: "Name", size: "Size", desc: "Description" };
 check("headings: default line", listfiles_headings(listfiles_defaults().line_fmt_lightbar, titles, 12)

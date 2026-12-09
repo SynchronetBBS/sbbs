@@ -738,7 +738,7 @@ function listfiles_key_tips_fit(keys, width, quit_key)
 		var key = m ? m[1].toUpperCase() : "";
 		return item.indexOf("[") >= 0 || key === "?" || (quit_key && key === quit_key.toUpperCase());
 	}
-	for (var i = items.length - 1; i >= 0; i--) {
+	for (var i = items.length - 1; i >= 0 && items.length > 1; i--) {
 		if (kept(items[i]))
 			continue;
 		items.splice(i, 1);
