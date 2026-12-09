@@ -2089,7 +2089,7 @@ int main(int argc, char** argv)
 	/*******************************/
 
 	sprintf(banner, "\n%s/%-7s "
-	        "v2.1  Copyright %s Rob Swindell"
+	        "v2.2  Copyright %s Rob Swindell"
 	        , TITLE
 	        , PLATFORM_DESC
 	        , &__DATE__[7]
