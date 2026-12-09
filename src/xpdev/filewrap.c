@@ -550,6 +550,27 @@ int xp_lockfile(int file, off_t offset, off_t size, bool block)
 	return 0;
 #endif
 }
+
+/****************************************************************************/
+/* Whether the last failed file call on this thread hit a file that was     */
+/* deleted while still open (STATUS_DELETE_PENDING), which Win32 reports as */
+/* ERROR_ACCESS_DENIED until the last handle to the file closes             */
+/****************************************************************************/
+bool xp_delete_pending(void)
+{
+	typedef LONG (WINAPI *rtl_status_func_t)(void);
+	static rtl_status_func_t rtl_get_last_nt_status;
+	HMODULE                  ntdll;
+
+	if (rtl_get_last_nt_status == NULL) {
+		if ((ntdll = GetModuleHandleA("ntdll.dll")) == NULL)
+			return false;
+		rtl_get_last_nt_status = (rtl_status_func_t)GetProcAddress(ntdll, "RtlGetLastNtStatus");
+		if (rtl_get_last_nt_status == NULL)
+			return false;
+	}
+	return rtl_get_last_nt_status() == (LONG)0xC0000056; /* STATUS_DELETE_PENDING */
+}
 #endif // _WIN32
 
 
