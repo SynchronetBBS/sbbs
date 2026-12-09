@@ -1150,8 +1150,12 @@ int smb_getmsghdr(smb_t* smb, smbmsg_t* msg)
 		msg->reverse_path = msg->from_net.addr;
 
 	/* Read (and discard) the remaining bytes in the current allocation block (if any) */
-	while ((offset = ftell(smb->shd_fp)) >= 0 && ((offset - smb->status.header_offset) % SHD_BLOCK_LEN) != 0)
-		(void)fgetc(smb->shd_fp);
+	while ((offset = ftell(smb->shd_fp)) >= 0 && ((offset - smb->status.header_offset) % SHD_BLOCK_LEN) != 0) {
+		if (fgetc(smb->shd_fp) == EOF) {
+			clearerr(smb->shd_fp);
+			break;
+		}
+	}
 
 	return SMB_SUCCESS;
 }
