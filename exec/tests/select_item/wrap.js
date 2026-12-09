@@ -3,7 +3,7 @@
 // (a word that won't fit before the last column starts the next line, if it
 // fits on one)
 
-load("select_item.js");
+load(js.exec_dir + "../../load/select_item.js");
 
 var failures = [];
 
