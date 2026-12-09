@@ -3092,7 +3092,7 @@ void event_thread(void* arg)
 			sbbs->fremove(WHERE, sbbs->event_running_filename(str, sizeof str, i));
 	}
 
-	while (!sbbs->terminated && !terminate_server) {
+	while (!sbbs->terminated && !terminate_server && !sbbs->event_thread_stop) {
 
 		sbbs->event_thread_running = true;
 		event_thread_tick = time(NULL);
@@ -3120,7 +3120,7 @@ void event_thread(void* arg)
 			offset = strlen(str);
 			strcat(str, "*.rep");
 			glob(str, 0, NULL, &g);
-			for (i = 0; i < (int)g.gl_pathc && !sbbs->terminated; i++) {
+			for (i = 0; i < (int)g.gl_pathc && !sbbs->terminated && !sbbs->event_thread_stop; i++) {
 				char* fname = g.gl_pathv[i];
 				if (flength(fname) < 1)
 					continue;
@@ -3137,7 +3137,7 @@ void event_thread(void* arg)
 			SAFEPRINTF(str, "%spack*.now", sbbs->cfg.data_dir);
 			offset = strlen(sbbs->cfg.data_dir) + 4;
 			glob(str, 0, NULL, &g);
-			for (i = 0; i < (int)g.gl_pathc && !sbbs->terminated; i++) {
+			for (i = 0; i < (int)g.gl_pathc && !sbbs->terminated && !sbbs->event_thread_stop; i++) {
 				char* fname = g.gl_pathv[i];
 				if (!fexist(fname))
 					continue;
@@ -3232,7 +3232,7 @@ void event_thread(void* arg)
 
 		/* QWK Networking Call-out Events */
 		sbbs->event_code = "QNET";
-		for (i = 0; i < sbbs->cfg.total_qhubs && !sbbs->terminated; i++) {
+		for (i = 0; i < sbbs->cfg.total_qhubs && !sbbs->terminated && !sbbs->event_thread_stop; i++) {
 			if (!sbbs->cfg.qhub[i]->enabled)
 				continue;
 			if (sbbs->cfg.qhub[i]->node != NODE_ANY
@@ -3301,7 +3301,7 @@ void event_thread(void* arg)
 		}
 
 		/* Timed Events */
-		for (i = 0; i < sbbs->cfg.total_events && !sbbs->terminated; i++) {
+		for (i = 0; i < sbbs->cfg.total_events && !sbbs->terminated && !sbbs->event_thread_stop; i++) {
 			if (sbbs->cfg.event[i]->node > sbbs->cfg.sys_nodes)
 				continue;   // ignore events for invalid nodes
 
@@ -5803,8 +5803,20 @@ NO_SSH:
 						set_node_rerun(&scfg, i, /* set: */ true);
 				}
 				if (recycle_pending
-				    && protected_uint32_value(node_threads_running) == 0)
-					break;
+				    && protected_uint32_value(node_threads_running) == 0) {
+					/* Let the events thread finish the events it is running
+					   (rather than aborting them) before recycling */
+					if (events == nullptr || !events->event_thread_running)
+						break;
+					if (!events->event_thread_stop) {
+						if (*events->event_code != '\0')
+							snprintf(str, sizeof str, " (%s)", events->event_code);
+						else
+							*str = '\0';
+						lprintf(LOG_INFO, "Waiting for the events thread%s to finish before recycling", str);
+						events->event_thread_stop = true;
+					}
+				}
 			}
 			if (((p = semfile_list_check(&initialized, shutdown_semfiles)) != NULL
 			     && lprintf(LOG_INFO, "Shutdown semaphore file (%s) detected"
@@ -6523,7 +6535,7 @@ NO_PASSTHRU:
 		sbbs->client_socket = INVALID_SOCKET;
 		xpms_close(ts_set, sock_close_cb, startup);
 		if (events != NULL)
-			events->terminated = true;
+			events->event_thread_stop = true;	// after its current event (terminated below, if it takes too long)
 		// Wake-up BBS output thread so it can terminate
 		SetEvent(sbbs->outbuf.data_event);
 		SetEvent(sbbs->outbuf.highwater_event);
@@ -6548,6 +6560,16 @@ NO_PASSTHRU:
 			lprintf(LOG_INFO, "Waiting for events thread to terminate...");
 			start = time(NULL);
 			while (events->event_thread_running) {
+				/* Abort a running event (e.g. JS) that takes too long to finish */
+				if (!events->terminated && time(NULL) - start > TIMEOUT_THREAD_WAIT) {
+					if (*events->event_code != '\0')
+						snprintf(str, sizeof str, " (%s)", events->event_code);
+					else
+						*str = '\0';
+					lprintf(LOG_WARNING, "Events thread%s still running after %d seconds, terminating it"
+					        , str, TIMEOUT_THREAD_WAIT);
+					events->terminated = true;
+				}
 #if 0 /* the events thread can/will segfault if it continues to run and dereference sbbs->cfg */
 				if (time(NULL) - start > TIMEOUT_THREAD_WAIT) {
 					lprintf(LOG_ERR, "!TIMEOUT waiting for BBS events thread to "

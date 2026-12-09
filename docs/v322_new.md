@@ -468,6 +468,9 @@
 - New `NO_EVENT_LOG_FILE` option (SCFG: **Events Thread → Log File**) stops
   writing `data/events*.log` while leaving event output in the server log;
   setting `EventLogLevel` to 0 for this purpose silenced both
+- Fix: a recycle or shutdown no longer aborts a running timed event or
+  daily maintenance; the server waits for it to finish (up to a minute on
+  shutdown)
 - Fix: the `%~` command-line specifier (Windows) passed a filename
   containing spaces unquoted when the file has no 8.3 short name
 - Fix: e-mail attachments sent "inline" with a filename (e.g. a photo sent

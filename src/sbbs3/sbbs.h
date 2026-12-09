@@ -587,6 +587,7 @@ public:
 	const char*	event_code = "";			// Internal code of next exclusive event
 	bool	is_event_thread = false;
 	std::atomic<bool> event_thread_running{false};
+	std::atomic<bool> event_thread_stop{false};	// Stop the events thread after its current event (recycle/shutdown)
 	std::atomic<bool> output_thread_running{false};
 	std::atomic<bool> output_thread_busy{false};	// output_thread has data in its linear buffer not yet sent
 	std::atomic<bool> input_thread_running{false};
