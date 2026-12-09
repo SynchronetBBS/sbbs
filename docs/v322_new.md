@@ -485,6 +485,13 @@
   highlighted first (`MnemonicDefaultDelimiters` in text.dat); typing a
   command key works as before
 - Fix: the N key now works at the file download "Quit or [Next]" prompt
+- Guest logons now use the auto-detected terminal type, as new users do, so
+  turning off the Guest "Use automatic terminal type detection?" question
+  (`autoterm = false` in `[logon:guest_prompts]` of `modopts.ini`) no longer
+  brings up the "Does your terminal support ANSI?" question instead
+- Fix: log-off now clears the shared Guest account's e-mail address and
+  location (as it already did the name), so a Guest's answers are no longer
+  shown for later Guests who skip or aren't asked those questions
 
 ## Web Server
 
@@ -1457,6 +1464,11 @@
   logon number, instead of the time and system logon total when the
   logon module reached the list (after the logon screens), which could
   include later logons on other nodes
+- `logon.js`: new `[logon]` options in `modopts.ini` let a Guest skip the
+  name, e-mail, location and "Where did you hear about this BBS?" prompts by
+  just hitting Enter (`guest_name_optional`, `guest_email_optional`,
+  `guest_location_optional`, `guest_referral_optional`); `guest_skip_hint`
+  sets the "(or Enter to skip)" text added to those prompts
 
 ## JavaScript
 
