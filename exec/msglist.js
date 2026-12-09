@@ -1936,6 +1936,7 @@ if(msgbase.cfg) {
 
 if(sort_property === undefined)
 	sort_property = 'num';
+var first_pass = true;
 do {
 	console.print("\x01[\x01>Loading messages \x01i...\x01n ");
 	var list = load_msgs(msgbase, which, lm_mode, usernumber);
@@ -1949,6 +1950,12 @@ do {
 		curmsg = msg_area.sub[msgbase.cfg.code].last_read;
 	else
 		curmsg = userprops.last_read_mail;
+	if(first_pass) {
+		// Discard type-ahead (e.g. "L/" typed instead of "/L") so it isn't
+		// interpreted as list commands
+		console.clearkeybuffer();
+		first_pass = false;
+	}
 } while(list_msgs(msgbase, list, curmsg, preview, grp_name, sub_name) === true && bbs.online && !js.terminated);
 
 userprops_lib.set(userprops_section, userprops);
