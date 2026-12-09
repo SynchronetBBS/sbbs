@@ -234,6 +234,10 @@
   without a last name, a name already in use) instead of only
   "duplicate or invalid" (new text strings)
 - Fix: a new user handle containing "255" was rejected as invalid
+- Fix: the new user "HIT your BACKSPACE" prompt no longer takes an Enter
+  typed after the previous answer as the key, ignores Enter, and gives up
+  (keeping the default) after three unsupported keys instead of asking
+  whether to continue registration after each one
 - Saving a message to a file (the sysop `S` command while reading) now
   asks whether to append to or overwrite an existing file, and reports
   the full path saved to; the saved header's field labels are now
