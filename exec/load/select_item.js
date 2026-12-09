@@ -74,9 +74,70 @@ require("gettext.js", "gettext");
 // of the next search, in this list or another
 var select_item_query = "";
 
-function select_item_count_lines(str)
+// Where text (one line of it, without a line feed, with its @-codes expanded)
+// printed from column 'col' as a word-wrapped mnemonic prompt ends on a screen
+// 'cols' columns wide: the rows it moves down and the column it ends in
+function select_item_wrap(str, cols, col)
 {
-	return str.split('\n').length - 1;
+	var rows = 0;
+	var word_start = true;
+
+	function visible(i)	// Columns of the character at str[i], and its length
+	{
+		var ch = str.charAt(i);
+		if (ch === '\x01' || ((ch === '~' || ch === '`') && str.charAt(i + 1) > ' '))
+			return { cols: ch === '\x01' ? 0 : 1, len: 2 };
+		return { cols: 1, len: 1 };
+	}
+
+	for (var i = 0; i < str.length; ) {
+		var ch = str.charAt(i);
+		if (ch === '\r' || (ch === '\x01' && str.charAt(i + 1) === '[')) {
+			col = 0;
+			i += (ch === '\r') ? 1 : 2;
+			word_start = true;
+			continue;
+		}
+		if (ch === ' ' || ch === '\t')
+			word_start = true;
+		else if (ch !== '\x01') {
+			if (word_start && col > 0) {	// Starts a new line if the word fits on one
+				var width = 0;
+				for (var j = i; j < str.length && " \t\r\n".indexOf(str.charAt(j)) < 0; ) {
+					var v = visible(j);
+					width += v.cols;
+					j += v.len;
+				}
+				if (width > 0 && width < cols && col + width > cols - 1) {
+					rows++;
+					col = 0;
+				}
+			}
+			word_start = false;
+		}
+		var v = visible(i);
+		col += v.cols;
+		i += v.len;
+		while (col >= cols) {
+			rows++;
+			col -= cols;
+		}
+	}
+	return { rows: rows, col: col };
+}
+
+// The screen rows 'str' (with its @-codes expanded) moves down when printed,
+// from column 0, as a word-wrapped mnemonic prompt on a screen 'cols' columns
+// wide (or only its line feeds, without 'cols')
+function select_item_count_lines(str, cols)
+{
+	var lines = str.split('\n');
+	var rows = lines.length - 1;
+	if (cols) {
+		for (var i = 0; i < lines.length; i++)
+			rows += select_item_wrap(lines[i], cols, 0).rows;
+	}
+	return rows;
 }
 
 function select_item(opts)
@@ -95,7 +156,7 @@ function select_item(opts)
 	var item_col = [];	// screen column (0-based) of each displayed item
 	var first_row;		// screen row of the first displayed item
 	var more_row;		// screen row of the "more" indicator
-	var prompt_row;		// screen row of the last line of the prompt
+	var prompt_line;	// screen row and column where the prompt's last line starts
 	var prev;			// previous default item, when only it and cur need repainting
 	var idle = false;	// the last key changed nothing, so there's nothing to repaint
 	var listed = false;	// the list is (being) displayed where its items can be repainted
@@ -157,7 +218,7 @@ function select_item(opts)
 					bar.refresh();
 				}
 			} else {
-				var prompt_lines = select_item_count_lines(prompt);
+				var prompt_lines = select_item_count_lines(expanded_prompt(prompt), console.screen_columns);
 				if (typeof opts.header == 'function')
 					opts.header();
 				else if (opts.no_clear)
@@ -219,8 +280,9 @@ function select_item(opts)
 				drawn = listed;
 			}
 			console.line_counter = 0;
+			var prompt_col = console.current_column;
 			console.mnemonics(with_find_hint(prompt));
-			prompt_row = console.current_row;
+			end_prompt_line(prompt, prompt_col);
 		}
 		var choice = get_choice();
 		if (typeof choice !== 'string')
@@ -560,20 +622,41 @@ function select_item(opts)
 		return repaint_prompt(cur + 1);
 	}
 
+	// The prompt with its find hint, @-codes expanded (without acting on any)
+	function expanded_prompt(prompt)
+	{
+		return bbs.expand_atcodes(with_find_hint(prompt), /* measure: */ true);
+	}
+
+	// Record where the last line of the prompt just printed from column 'col'
+	// starts, from where the prompt ended (its last line may have wrapped)
+	function end_prompt_line(prompt, col)
+	{
+		var text = expanded_prompt(prompt);
+		var lf = text.lastIndexOf('\n');
+		if (lf >= 0)
+			col = 0;
+		prompt_line = {
+			row: console.current_row - select_item_wrap(text.substr(lf + 1), console.screen_columns, col).rows,
+			col: col
+		};
+	}
+
 	// Repaint the last line of the prompt (with the new default item number)
 	function repaint_prompt(udflt)
 	{
-		if (!goto_line(prompt_row))
+		if (prompt_line.row < 0 || !goto_line(prompt_line.row, prompt_line.col))
 			return false;
 		var prompt = opts.prompt(udflt);
-		prompt = with_find_hint(prompt);
-		console.mnemonics(prompt.substr(prompt.lastIndexOf('\n') + 1));
+		var hinted = with_find_hint(prompt);
+		console.mnemonics(hinted.substr(hinted.lastIndexOf('\n') + 1));
 		// Clear what's left of a longer previous prompt, keeping the prompt's
 		// attributes for the echo of the user's input
 		var attr = console.attributes;
 		console.print("\x01n");
-		console.cleartoeol();
+		console.cleartoeos();
 		console.attributes = attr;
+		end_prompt_line(prompt, prompt_line.col);
 		return true;
 	}
 
