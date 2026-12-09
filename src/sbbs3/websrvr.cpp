@@ -336,6 +336,7 @@ struct http_session_t {
 	bool tls_pending;
 	bool peeked_valid;
 	char peeked;
+	unsigned tls_stalls;
 };
 
 enum {
@@ -2521,6 +2522,25 @@ static named_string_t** read_dir_aliases(const char* path, named_string_t** list
 	return list;
 }
 
+// cryptPopData() delivered nothing: true if cryptlib keeps leaving data on the
+// socket unread.  A fatal error is latched and returned again (even
+// CRYPT_ERROR_TIMEOUT) without reading the socket, so it never drains.
+static bool tls_stalled(http_session_t *session)
+{
+	ulong avail = 0;
+
+	if (ioctlsocket(session->socket, FIONREAD, &avail) != 0 || avail == 0) {
+		session->tls_stalls = 0;
+		return false;
+	}
+	// Data can arrive just after cryptlib's read: act only on a repeat
+	if (++session->tls_stalls < 3)
+		return false;
+	lprintf(LOG_NOTICE, "%04d %-5s [%s] TLS session left %lu bytes unread on the socket, closing"
+	        , session->socket, session->client.protocol, session->host_ip, avail);
+	return true;
+}
+
 static int sess_recv(http_session_t *session, char *buf, size_t length, int flags)
 {
 	int len = 0;
@@ -2549,15 +2569,16 @@ static int sess_recv(http_session_t *session, char *buf, size_t length, int flag
 			}
 			int status = cryptPopData(session->tls_sess, buf, length, &len);
 			if (HANDLE_CRYPT_CALL_EXCEPT2(status, session, "popping data", CRYPT_ERROR_TIMEOUT, CRYPT_ERROR_COMPLETE)) {
-				if (len == 0) {
-					session->tls_pending = false;
-					len = -1;
+				if (len > 0) {
+					session->tls_stalls = 0;
+					return len;
 				}
-				return len;
 			}
+			else if (status != CRYPT_ERROR_TIMEOUT)
+				return -1;  // peer closed or TLS error: tls_pending stays set
 			// No (complete) record has arrived yet: not an error, the caller
 			// waits on the socket again (tls_pending == false)
-			if (status == CRYPT_ERROR_TIMEOUT)
+			if (!tls_stalled(session))
 				session->tls_pending = false;
 			return -1;
 		}
@@ -2572,12 +2593,26 @@ static int sockreadline(http_session_t * session, char *buf, size_t length)
 	char  ch;
 	DWORD i;
 	DWORD chucked = 0;
+	time_t last_rx = time(NULL);
 
 	for (i = 0; true;) {
 		if (session->socket == INVALID_SOCKET)
 			return -1;
 		if ((!session->is_tls) || (!session->tls_pending)) {
-			if (socket_readable(session->socket, startup->max_inactivity * 1000)) {
+			time_t idle = time(NULL) - last_rx;
+			bool   readable = false;
+			if (idle < startup->max_inactivity) {
+				unsigned timeout = (startup->max_inactivity - (unsigned)idle) * 1000;
+				if (!session->is_tls)
+					readable = socket_readable(session->socket, timeout);
+				// cryptPopData() may decrypt nothing from a closed or reset
+				// connection, so detect the close on the raw socket
+				else if (!socket_check(session->socket, &readable, NULL, timeout)) {
+					close_session_socket(session);
+					return -1;
+				}
+			}
+			if (readable) {
 				if (session->is_tls)
 					session->tls_pending = true;
 			}
@@ -2610,6 +2645,7 @@ static int sockreadline(http_session_t * session, char *buf, size_t length)
 				close_session_socket(session);
 				return -1;
 		}
+		last_rx = time(NULL);
 
 		if (ch == '\n')
 			break;
@@ -2708,8 +2744,9 @@ static int pipereadline(int pipe, char *buf, size_t length, char *fullbuf, size_
 
 static int recvbufsocket(http_session_t *session, char *buf, long count)
 {
-	int rd = 0;
-	int i;
+	int    rd = 0;
+	int    i;
+	time_t last_rx = time(NULL);
 
 	if (count < 1) {
 		errno = ERANGE;
@@ -2725,8 +2762,10 @@ static int recvbufsocket(http_session_t *session, char *buf, long count)
 		// record/segment timing, so this can bite on any platform (reported on
 		// Windows and Linux v3.22a).  Mirrors the guard sockreadline() uses.
 		if ((!session->is_tls) || (!session->tls_pending)) {
-			bool readable = false;
-			if (!session_check(session, &readable, NULL, startup->max_inactivity * 1000)) {
+			bool   readable = false;
+			time_t idle = time(NULL) - last_rx;
+			if (idle < startup->max_inactivity
+			    && !session_check(session, &readable, NULL, (startup->max_inactivity - (unsigned)idle) * 1000)) {
 				close_session_socket(session);
 				*buf = 0;
 				return 0;
@@ -2756,6 +2795,7 @@ static int recvbufsocket(http_session_t *session, char *buf, long count)
 		}
 
 		rd += i;
+		last_rx = time(NULL);
 	}
 
 	if (rd == count)  {
