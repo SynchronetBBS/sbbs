@@ -385,7 +385,7 @@ function get_handle(user)
 			ask_to_cancel();
 			continue;
 		}
-		var reason;
+		var reason = 0; // var is function-scoped: reset it for each attempt
 		if (!handle)
 			reason = bbs.text.NameTooShort;
 		else if (handle.indexOf('\xff') >= 0)
