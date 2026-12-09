@@ -198,13 +198,22 @@ function get_backspace(user)
 		user = js.global.user;
 	if (!bbs.text(bbs.text.HitYourBackspaceKey))
 		return;
+	var tries = 0;
 	while (bbs.online) {
 		console.putmsg(bbs.text(bbs.text.HitYourBackspaceKey));
 		user.settings &= ~USER_SWAP_DELETE; // defeat getkey() translating to BS automatically
 		if (user.number == js.global.user.number)
 			js.global.user.settings = user.settings;
+		console.clearkeybuffer(); // drop type-ahead (e.g. Enter after a hot-key Y/N answer)
 		var key = console.getkey(K_CTRLKEYS);
-		console.putmsg(format(bbs.text(bbs.text.CharacterReceivedFmt), key.charCodeAt(0), key.charCodeAt(0)));
+		if (operation && (key == '\r' || key == '\n')) {
+			console.cond_newline();
+			if (++tries >= 3) // don't trap the caller: keep the default backspace handling
+				break;
+			continue;
+		}
+		var code = key.charCodeAt(0);
+		console.putmsg(format(bbs.text(bbs.text.CharacterReceivedFmt), code, code));
 		if (key == '\b')
 			break;
 		if (key == KEY_DEL) {
@@ -219,9 +228,11 @@ function get_backspace(user)
 		if (!operation)
 			break;
 		if (bbs.online) {
-			bbs.logline(LOG_NOTICE, "N!", format("Unsupported backspace key received: %02Xh", key));
-			ask_to_cancel(format(bbs.text(bbs.text.InvalidBackspaceKeyFmt), key, key));
+			bbs.logline(LOG_NOTICE, "N!", format("Unsupported backspace key received: %02Xh", code));
+			console.putmsg(format(bbs.text(bbs.text.InvalidBackspaceKeyFmt), code));
 		}
+		if (++tries >= 3) // don't trap the caller: keep the default backspace handling
+			break;
 	}
 	console.term_updated();
 }
