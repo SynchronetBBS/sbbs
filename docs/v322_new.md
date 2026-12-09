@@ -1888,6 +1888,10 @@ BBS over MQTT 5.0 (TLS-PSK, TLS+CA, or mTLS).
   limits, and
   (Properties → Network) the outgoing IPv4 address and bind retries
   (issue #1458)
+- Host-specific semaphore files (`ctrl/shutdown.<host>`,
+  `ctrl/recycle.<host>.ctrl`, etc.) are now honored; previously only
+  the plain names worked, signaling every sbbsctrl sharing that
+  `ctrl` directory (issue #1482)
 
 ## Synchronet Virtual DOS Modem (svdm.exe) for Windows
 

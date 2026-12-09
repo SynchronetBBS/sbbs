@@ -155,6 +155,7 @@ int     threads=1;
 time_t  initialized=0;
 static	str_list_t recycle_semfiles;
 static  str_list_t shutdown_semfiles;
+static  bool winsock_started=false;
 bool    terminating=false;
 ulong   errors;
 AnsiString ErrorSoundFile;
@@ -854,6 +855,10 @@ static void recycle(void* cbdata)
 __fastcall TMainForm::TMainForm(TComponent* Owner)
         : TForm(Owner)
 {
+    // Before any semfile_list_init(): it needs gethostname() (#1482)
+    WSADATA WSAData;
+    winsock_started = (WSAStartup(MAKEWORD(1, 1), &WSAData) == 0);
+
     /* Defaults */
     memset(&global,0,sizeof(global));
 	global.size = sizeof global;
@@ -1190,6 +1195,11 @@ void __fastcall TMainForm::FormClose(TObject *Sender, TCloseAction &Action)
 	ServiceStatusTimer->Enabled=false;
 	NodeForm->Timer->Enabled=false;
 	ClientForm->Timer->Enabled=false;
+
+	if(winsock_started) {
+		WSACleanup();
+		winsock_started=false;
+	}
 }
 
 //---------------------------------------------------------------------------
