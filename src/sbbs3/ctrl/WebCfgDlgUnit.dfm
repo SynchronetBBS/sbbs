@@ -3,7 +3,7 @@ object WebCfgDlg: TWebCfgDlg
   Top = 332
   BorderStyle = bsDialog
   Caption = 'Web Server Configuration'
-  ClientHeight = 283
+  ClientHeight = 313
   ClientWidth = 330
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
@@ -17,14 +17,14 @@ object WebCfgDlg: TWebCfgDlg
   OnShow = FormShow
   DesignSize = (
     330
-    283)
+    313)
   PixelsPerInch = 96
   TextHeight = 15
   object PageControl: TPageControl
     Left = 3
     Top = 3
     Width = 321
-    Height = 230
+    Height = 260
     ActivePage = HttpTabSheet
     TabIndex = 2
     TabOrder = 0
@@ -186,6 +186,24 @@ object WebCfgDlg: TWebCfgDlg
         Caption = 'Reverse Proxy...'
         TabOrder = 9
         OnClick = ProxyButtonClick
+      end
+      object LoginArsLabel: TLabel
+        Left = 8
+        Top = 192
+        Width = 160
+        Height = 21
+        AutoSize = False
+        Caption = 'Login Requirements'
+      end
+      object LoginArsEdit: TEdit
+        Left = 171
+        Top = 192
+        Width = 135
+        Height = 23
+        Hint = 'Access requirements a user must meet to log in to this server'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 10
       end
     end
     object TlsTabSheet: TTabSheet
@@ -349,6 +367,7 @@ object WebCfgDlg: TWebCfgDlg
         ParentShowHint = False
         ShowHint = True
         TabOrder = 5
+        OnClick = VirtualHostsCheckBoxClick
       end
       object IndexFileEdit: TEdit
         Left = 98
@@ -546,7 +565,7 @@ object WebCfgDlg: TWebCfgDlg
       ImageIndex = 1
       object LogBaseLabel: TLabel
         Left = 8
-        Top = 142
+        Top = 172
         Width = 90
         Height = 23
         AutoSize = False
@@ -597,19 +616,30 @@ object WebCfgDlg: TWebCfgDlg
         TabOrder = 4
         OnClick = AccessLogCheckBoxClick
       end
+      object OneHttpLogCheckBox: TCheckBox
+        Left = 8
+        Top = 142
+        Width = 270
+        Height = 23
+        Hint = 'Write the access log of every virtual host to the same files'
+        Caption = 'Single Access Log for All Virtual Hosts'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 5
+      end
       object LogBaseNameEdit: TEdit
         Left = 98
-        Top = 142
+        Top = 172
         Width = 180
         Height = 21
         Hint = 'Base directory and filename for HTTP access log files'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 5
+        TabOrder = 6
       end
       object CustomLogFmtLabel: TLabel
         Left = 8
-        Top = 172
+        Top = 202
         Width = 90
         Height = 21
         AutoSize = False
@@ -617,13 +647,13 @@ object WebCfgDlg: TWebCfgDlg
       end
       object CustomLogFmtEdit: TEdit
         Left = 98
-        Top = 172
+        Top = 202
         Width = 180
         Height = 23
         Hint = 'Format of access log lines (blank for Combined Log Format)'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 6
+        TabOrder = 7
       end
       object MaxClientsErrorCheckBox: TCheckBox
         Left = 8
@@ -655,7 +685,7 @@ object WebCfgDlg: TWebCfgDlg
   end
   object OKBtn: TButton
     Left = 23
-    Top = 243
+    Top = 273
     Width = 88
     Height = 29
     Anchors = [akLeft, akBottom]
@@ -667,7 +697,7 @@ object WebCfgDlg: TWebCfgDlg
   end
   object CancelBtn: TButton
     Left = 120
-    Top = 243
+    Top = 273
     Width = 87
     Height = 29
     Anchors = [akLeft, akBottom]
@@ -678,7 +708,7 @@ object WebCfgDlg: TWebCfgDlg
   end
   object ApplyBtn: TButton
     Left = 218
-    Top = 243
+    Top = 273
     Width = 88
     Height = 29
     Anchors = [akLeft, akBottom]

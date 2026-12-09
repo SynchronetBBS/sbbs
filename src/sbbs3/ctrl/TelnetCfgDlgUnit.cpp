@@ -146,6 +146,9 @@ void __fastcall TTelnetCfgDlg::FormShow(TObject *Sender)
         = !(MainForm->bbs_startup.options & BBS_OPT_NO_NEWDAY_EVENTS);
 
     MaxClientsErrorCheckBox->Checked = MainForm->bbs_startup.max_clients_error;
+    LoginArsEdit->Text = AnsiString(MainForm->bbs_startup.login_ars);
+    TermWidthEdit->Text = AnsiString(MainForm->bbs_startup.default_term_width);
+    TermHeightEdit->Text = AnsiString(MainForm->bbs_startup.default_term_height);
     Pet40PortEdit->Text = port_or_disabled(MainForm->bbs_startup.pet40_port);
     Pet80PortEdit->Text = port_or_disabled(MainForm->bbs_startup.pet80_port);
     SshAnyAuthCheckBox->Checked
@@ -263,6 +266,13 @@ void __fastcall TTelnetCfgDlg::OKBtnClick(TObject *Sender)
         MainForm->bbs_startup.ssh_error_level = SshErrorLevelComboBox->ItemIndex;
 
     MainForm->bbs_startup.max_clients_error = MaxClientsErrorCheckBox->Checked;
+    SAFECOPY(MainForm->bbs_startup.login_ars, LoginArsEdit->Text.Trim().c_str());
+    int cols = TermWidthEdit->Text.ToIntDef(0);
+    if(cols >= TERM_COLS_MIN && cols <= TERM_COLS_MAX)
+        MainForm->bbs_startup.default_term_width = cols;
+    int rows = TermHeightEdit->Text.ToIntDef(0);
+    if(rows >= TERM_ROWS_MIN && rows <= TERM_ROWS_MAX)
+        MainForm->bbs_startup.default_term_height = rows;
     MainForm->bbs_startup.pet40_port = Pet40PortEdit->Text.ToIntDef(0);
     MainForm->bbs_startup.pet80_port = Pet80PortEdit->Text.ToIntDef(0);
 

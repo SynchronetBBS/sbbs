@@ -3,7 +3,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
   Top = 475
   BorderStyle = bsDialog
   Caption = 'Terminal Server Configuration'
-  ClientHeight = 305
+  ClientHeight = 335
   ClientWidth = 330
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
@@ -20,7 +20,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
     Left = 3
     Top = 3
     Width = 321
-    Height = 250
+    Height = 280
     ActivePage = SshTabSheet
     TabIndex = 3
     TabOrder = 0
@@ -169,6 +169,61 @@ object TelnetCfgDlg: TTelnetCfgDlg
           ShowHint = True
           TabOrder = 1
         end
+      end
+      object TermSizeLabel: TLabel
+        Left = 8
+        Top = 192
+        Width = 160
+        Height = 23
+        AutoSize = False
+        Caption = 'Default Terminal Size'
+      end
+      object TermWidthEdit: TEdit
+        Left = 171
+        Top = 192
+        Width = 40
+        Height = 23
+        Hint = 'Terminal width (columns) when the client does not report one'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 9
+      end
+      object TermSizeByLabel: TLabel
+        Left = 211
+        Top = 192
+        Width = 18
+        Height = 23
+        AutoSize = False
+        Alignment = taCenter
+        Caption = 'x'
+      end
+      object TermHeightEdit: TEdit
+        Left = 229
+        Top = 192
+        Width = 40
+        Height = 23
+        Hint = 'Terminal height (rows) when the client does not report one'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 10
+      end
+      object LoginArsLabel: TLabel
+        Left = 8
+        Top = 222
+        Width = 160
+        Height = 23
+        AutoSize = False
+        Caption = 'Login Requirements'
+      end
+      object LoginArsEdit: TEdit
+        Left = 171
+        Top = 222
+        Width = 135
+        Height = 23
+        Hint = 'Access requirements a user must meet to log in to this server'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 11
       end
     end
     object TelnetTabSheet: TTabSheet
@@ -771,7 +826,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
   end
   object OKBtn: TButton
     Left = 23
-    Top = 267
+    Top = 297
     Width = 88
     Height = 29
     Caption = 'OK'
@@ -782,7 +837,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
   end
   object CancelBtn: TButton
     Left = 120
-    Top = 267
+    Top = 297
     Width = 87
     Height = 29
     Cancel = True
@@ -792,7 +847,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
   end
   object ApplyBtn: TButton
     Left = 218
-    Top = 267
+    Top = 297
     Width = 88
     Height = 29
     Cancel = True

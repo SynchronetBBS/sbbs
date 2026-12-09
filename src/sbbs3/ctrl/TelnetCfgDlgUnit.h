@@ -87,6 +87,12 @@ __published:
     TLabel *SFTPMaxInactivityLabel;
     TEdit *SFTPMaxInactivityEdit;
     TCheckBox *MaxClientsErrorCheckBox;
+    TLabel *LoginArsLabel;
+    TEdit *LoginArsEdit;
+    TLabel *TermSizeLabel;
+    TEdit *TermWidthEdit;
+    TLabel *TermSizeByLabel;
+    TEdit *TermHeightEdit;
     TGroupBox *LogGroupBox;
     TGroupBox *SFTPGroupBox;
     TGroupBox *PetsciiGroupBox;

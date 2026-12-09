@@ -85,6 +85,8 @@ __published:
     TLabel *MaxFileSizeUnitLabel;
     TCheckBox *FtpsCheckBox;
     TCheckBox *MaxClientsErrorCheckBox;
+    TLabel *LoginArsLabel;
+    TEdit *LoginArsEdit;
     TButton *RateLimitButton;
     TLabel *MaxConConLabel;
     TEdit *MaxConConEdit;

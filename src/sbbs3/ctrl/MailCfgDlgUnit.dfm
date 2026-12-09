@@ -3,7 +3,7 @@ object MailCfgDlg: TMailCfgDlg
   Top = 710
   BorderStyle = bsDialog
   Caption = 'Mail Server Configuration'
-  ClientHeight = 279
+  ClientHeight = 305
   ClientWidth = 286
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
@@ -16,12 +16,12 @@ object MailCfgDlg: TMailCfgDlg
   OnShow = FormShow
   DesignSize = (
     286
-    279)
+    305)
   PixelsPerInch = 96
   TextHeight = 13
   object OKBtn: TButton
     Left = 20
-    Top = 243
+    Top = 269
     Width = 75
     Height = 25
     Anchors = [akLeft, akBottom]
@@ -33,7 +33,7 @@ object MailCfgDlg: TMailCfgDlg
   end
   object CancelBtn: TButton
     Left = 104
-    Top = 243
+    Top = 269
     Width = 76
     Height = 25
     Anchors = [akLeft, akBottom]
@@ -44,7 +44,7 @@ object MailCfgDlg: TMailCfgDlg
   end
   object ApplyButton: TButton
     Left = 189
-    Top = 243
+    Top = 269
     Width = 75
     Height = 25
     Anchors = [akLeft, akBottom]
@@ -56,7 +56,7 @@ object MailCfgDlg: TMailCfgDlg
     Left = 3
     Top = 3
     Width = 278
-    Height = 232
+    Height = 258
     ActivePage = SoundTabSheet
     TabIndex = 5
     TabOrder = 3
@@ -240,6 +240,24 @@ object MailCfgDlg: TMailCfgDlg
           TabOrder = 4
         end
       end
+      object LoginArsLabel: TLabel
+        Left = 7
+        Top = 196
+        Width = 135
+        Height = 19
+        AutoSize = False
+        Caption = 'Login Requirements'
+      end
+      object LoginArsEdit: TEdit
+        Left = 150
+        Top = 196
+        Width = 119
+        Height = 21
+        Hint = 'Access requirements a user must meet to log in to this server'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 8
+      end
     end
     object SMTPTabSheet: TTabSheet
       Caption = 'SMTP'
@@ -406,6 +424,27 @@ object MailCfgDlg: TMailCfgDlg
         ParentShowHint = False
         ShowHint = True
         TabOrder = 9
+      end
+      object MXRelayHostsLabel: TLabel
+        Left = 7
+        Top = 192
+        Width = 95
+        Height = 19
+        AutoSize = False
+        Caption = 'MX Relay Hosts'
+      end
+      object MXRelayHostsEdit: TEdit
+        Left = 104
+        Top = 192
+        Width = 163
+        Height = 21
+        Hint = 
+          'Hosts (IPs, CIDR blocks, hostnames) that relay mail to this syst' +
+          'em and may deliver to it on a submission port without authentica' +
+          'tion'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 11
       end
     end
     object POP3TabSheet: TTabSheet

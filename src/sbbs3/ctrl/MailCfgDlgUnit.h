@@ -126,6 +126,10 @@ __published:
     TTabSheet *AdvancedTabSheet;
     TCheckListBox *AdvancedCheckListBox;
     TCheckBox *MaxClientsErrorCheckBox;
+    TLabel *LoginArsLabel;
+    TEdit *LoginArsEdit;
+    TLabel *MXRelayHostsLabel;
+    TEdit *MXRelayHostsEdit;
     TLabel *POP3InterfaceLabel;
     TEdit *POP3InterfaceEdit;
     TGroupBox *LogGroupBox;

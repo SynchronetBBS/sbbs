@@ -78,6 +78,7 @@ void __fastcall TWebCfgDlg::FormShow(TObject *Sender)
         HSTSEnableCheckBox->Checked = false;
     NoHttpCheckBox->Checked = (MainForm->web_startup.options & WEB_OPT_NO_HTTP) != 0;
     MaxClientsErrorCheckBox->Checked = MainForm->web_startup.max_clients_error;
+    LoginArsEdit->Text = AnsiString(MainForm->web_startup.login_ars);
 
     AuthTypesEdit->Text = AnsiString(MainForm->web_startup.default_auth_list);
     HtmlRootEdit->Text=AnsiString(MainForm->web_startup.root_dir);
@@ -99,7 +100,7 @@ void __fastcall TWebCfgDlg::FormShow(TObject *Sender)
 	DebugTxCheckBox->Checked=MainForm->web_startup.options&WEB_OPT_DEBUG_TX;
 	DebugRxCheckBox->Checked=MainForm->web_startup.options&WEB_OPT_DEBUG_RX;
     AccessLogCheckBox->Checked=MainForm->web_startup.options&WEB_OPT_HTTP_LOGGING;
-    AccessLogCheckBoxClick(Sender);
+    OneHttpLogCheckBox->Checked=MainForm->web_startup.options&WEB_OPT_ONE_HTTP_LOG;
     LogFileCheckBox->Checked=MainForm->WebLogFile;
 	LogBaseNameEdit->Text = AnsiString(MainForm->web_startup.logfile_base);
     CustomLogFmtEdit->Text = AnsiString(MainForm->web_startup.custom_log_fmt);
@@ -110,6 +111,7 @@ void __fastcall TWebCfgDlg::FormShow(TObject *Sender)
     FileVPathVhostsCheckBox->Checked = MainForm->web_startup.file_vpath_for_vhosts;
 
     VirtualHostsCheckBox->Checked=MainForm->web_startup.options&WEB_OPT_VIRTUAL_HOSTS;
+    AccessLogCheckBoxClick(Sender);
 
     HostnameCheckBox->Checked
         =!(MainForm->web_startup.options&BBS_OPT_NO_HOST_LOOKUP);
@@ -146,6 +148,7 @@ void __fastcall TWebCfgDlg::OKBtnClick(TObject *Sender)
     else
         MainForm->web_startup.options &= ~WEB_OPT_NO_HTTP;
     MainForm->web_startup.max_clients_error = MaxClientsErrorCheckBox->Checked;
+    SAFECOPY(MainForm->web_startup.login_ars, LoginArsEdit->Text.Trim().c_str());
 
     SAFECOPY(MainForm->web_startup.default_auth_list
         ,AuthTypesEdit->Text.c_str());
@@ -202,6 +205,10 @@ void __fastcall TWebCfgDlg::OKBtnClick(TObject *Sender)
     	MainForm->web_startup.options|=WEB_OPT_HTTP_LOGGING;
     else
 	    MainForm->web_startup.options&=~WEB_OPT_HTTP_LOGGING;
+	if(OneHttpLogCheckBox->Checked==true)
+    	MainForm->web_startup.options|=WEB_OPT_ONE_HTTP_LOG;
+    else
+	    MainForm->web_startup.options&=~WEB_OPT_ONE_HTTP_LOG;
     MainForm->WebLogFile=LogFileCheckBox->Checked;
 	if(HostnameCheckBox->Checked==false)
     	MainForm->web_startup.options|=BBS_OPT_NO_HOST_LOOKUP;
@@ -222,6 +229,13 @@ void __fastcall TWebCfgDlg::AccessLogCheckBoxClick(TObject *Sender)
     LogBaseNameEdit->Enabled=AccessLogCheckBox->Checked;
     CustomLogFmtLabel->Enabled=AccessLogCheckBox->Checked;
     CustomLogFmtEdit->Enabled=AccessLogCheckBox->Checked;
+    OneHttpLogCheckBox->Enabled=AccessLogCheckBox->Checked && VirtualHostsCheckBox->Checked;
+}
+//---------------------------------------------------------------------------
+
+void __fastcall TWebCfgDlg::VirtualHostsCheckBoxClick(TObject *Sender)
+{
+    AccessLogCheckBoxClick(Sender);
 }
 //---------------------------------------------------------------------------
 

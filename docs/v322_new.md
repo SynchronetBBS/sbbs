@@ -1929,9 +1929,11 @@ BBS over MQTT 5.0 (TLS-PSK, TLS+CA, or mTLS).
   warning
 - Server configuration dialogs now cover settings that were only
   in SCFG: rate limits, reverse proxy, Terminal Server inactivity
-  limits, PETSCII ports and event logging, Mail DKIM signing, Web
-  file base, HTTPS-only and keep-alive limits, FTP upload size
-  limits, and
+  limits, PETSCII ports, event logging and default terminal size,
+  Mail DKIM signing and MX relay hosts, Web file base, HTTPS-only,
+  keep-alive limits and a single access log for all virtual hosts,
+  FTP upload size limits, login requirements (per server and in
+  Properties → Security), and
   (Properties → Network) the outgoing IPv4 address and bind retries
   (issue #1458)
 - Host-specific semaphore files (`ctrl/shutdown.<host>`,

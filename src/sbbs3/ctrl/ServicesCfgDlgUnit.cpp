@@ -36,6 +36,7 @@ void __fastcall TServicesCfgDlg::FormShow(TObject *Sender)
     HostnameCheckBox->Checked
         =!(MainForm->services_startup.options&BBS_OPT_NO_HOST_LOOKUP);
     MaxClientsErrorCheckBox->Checked = MainForm->services_startup.max_clients_error;
+    LoginArsEdit->Text = AnsiString(MainForm->services_startup.login_ars);
 
     iniFileName(iniFilename,sizeof(iniFilename),MainForm->cfg.ctrl_dir,"services.ini");
     /* Populate the Enables tab */
@@ -87,6 +88,7 @@ void __fastcall TServicesCfgDlg::OKButtonClick(TObject *Sender)
     else
 	    MainForm->services_startup.options&=~BBS_OPT_NO_HOST_LOOKUP;
     MainForm->services_startup.max_clients_error = MaxClientsErrorCheckBox->Checked;
+    SAFECOPY(MainForm->services_startup.login_ars, LoginArsEdit->Text.Trim().c_str());
 
     FILE* fp;
     if((fp=iniOpenFile(iniFilename, /* for_modify: */true)) != NULL) {

@@ -41,6 +41,8 @@ __published:	// IDE-managed Components
     TLabel *GlobalSettingsLabel;
     TButton *ConfigureSoundButton;
     TCheckBox *MaxClientsErrorCheckBox;
+    TLabel *LoginArsLabel;
+    TEdit *LoginArsEdit;
     TButton *RateLimitButton;
     void __fastcall FormShow(TObject *Sender);
     void __fastcall OKButtonClick(TObject *Sender);

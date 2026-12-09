@@ -60,6 +60,7 @@ void __fastcall TFtpCfgDlg::FormShow(TObject *Sender)
     MaxFileSizeEdit->Text = byte_count_to_str(MainForm->ftp_startup.max_fsize, str, sizeof str);
     FtpsCheckBox->Checked = !(MainForm->ftp_startup.options & FTP_OPT_NO_FTPS);
     MaxClientsErrorCheckBox->Checked = MainForm->ftp_startup.max_clients_error;
+    LoginArsEdit->Text = AnsiString(MainForm->ftp_startup.login_ars);
 
     MaxClientsEdit->Text=AnsiString((int)MainForm->ftp_startup.max_clients);
     MaxInactivityEdit->Text = duration_to_str(MainForm->ftp_startup.max_inactivity, str, sizeof str);
@@ -106,6 +107,7 @@ void __fastcall TFtpCfgDlg::OKBtnClick(TObject *Sender)
     else
         MainForm->ftp_startup.options |= FTP_OPT_NO_FTPS;
     MainForm->ftp_startup.max_clients_error = MaxClientsErrorCheckBox->Checked;
+    SAFECOPY(MainForm->ftp_startup.login_ars, LoginArsEdit->Text.Trim().c_str());
 
     MainForm->ftp_startup.max_clients=MaxClientsEdit->Text.ToIntDef(FTP_DEFAULT_MAX_CLIENTS);
     MainForm->ftp_startup.max_inactivity = parse_duration(MaxInactivityEdit->Text.c_str());

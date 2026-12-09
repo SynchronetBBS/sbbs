@@ -127,6 +127,8 @@ __published:
     TButton *ErrorSoundButton;
         TLabel *LoginAttemptFilterDurationLabel;
         TEdit *LoginAttemptFilterDurationEdit;
+        TLabel *LoginArsLabel;
+        TEdit *LoginArsEdit;
 	void __fastcall FormShow(TObject *Sender);
 	void __fastcall TrayIconCheckBoxClick(TObject *Sender);
 	void __fastcall SourceComboBoxChange(TObject *Sender);

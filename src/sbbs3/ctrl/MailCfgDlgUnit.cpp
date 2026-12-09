@@ -77,6 +77,13 @@ void __fastcall TMailCfgDlg::FormShow(TObject *Sender)
         POP3InterfaceEdit->Text=AnsiString(str);
     }
     MaxClientsErrorCheckBox->Checked = MainForm->mail_startup.max_clients_error;
+    LoginArsEdit->Text = AnsiString(MainForm->mail_startup.login_ars);
+    if(MainForm->mail_startup.mx_relay_hosts == NULL)
+        MXRelayHostsEdit->Text = "";
+    else {
+        strListCombine(MainForm->mail_startup.mx_relay_hosts, str, sizeof(str)-1, ", ");
+        MXRelayHostsEdit->Text = AnsiString(str);
+    }
     DKIMSignCheckBox->Checked = MainForm->mail_startup.dkim_sign;
     DKIMDomainEdit->Text = AnsiString(MainForm->mail_startup.dkim_domain);
     DKIMSelectorEdit->Text = AnsiString(MainForm->mail_startup.dkim_selector);
@@ -222,6 +229,9 @@ void __fastcall TMailCfgDlg::OKBtnClick(TObject *Sender)
     iniFreeStringList(MainForm->mail_startup.pop3_interfaces);
     MainForm->mail_startup.pop3_interfaces = strListSplitCopy(NULL, POP3InterfaceEdit->Text.c_str(), ",");
     MainForm->mail_startup.max_clients_error = MaxClientsErrorCheckBox->Checked;
+    SAFECOPY(MainForm->mail_startup.login_ars, LoginArsEdit->Text.Trim().c_str());
+    iniFreeStringList(MainForm->mail_startup.mx_relay_hosts);
+    MainForm->mail_startup.mx_relay_hosts = strListSplitCopy(NULL, MXRelayHostsEdit->Text.c_str(), ", ");
     MainForm->mail_startup.dkim_sign = DKIMSignCheckBox->Checked;
     SAFECOPY(MainForm->mail_startup.dkim_domain, DKIMDomainEdit->Text.Trim().c_str());
     SAFECOPY(MainForm->mail_startup.dkim_selector, DKIMSelectorEdit->Text.Trim().c_str());
@@ -505,6 +515,8 @@ void __fastcall TMailCfgDlg::UseSubPortCheckBoxClick(TObject *Sender)
 
     SubPortLabel->Enabled = enabled;
     SubPortEdit->Enabled = enabled;
+    MXRelayHostsLabel->Enabled = UseSubPortCheckBox->Checked || TLSSubPortCheckBox->Checked;
+    MXRelayHostsEdit->Enabled = MXRelayHostsLabel->Enabled;
 }
 //---------------------------------------------------------------------------
 
@@ -515,6 +527,8 @@ void __fastcall TMailCfgDlg::TLSSubPortCheckBoxClick(TObject *Sender)
 
     TLSSubPortLabel->Enabled = enabled;
     TLSSubPortEdit->Enabled = enabled;
+    MXRelayHostsLabel->Enabled = UseSubPortCheckBox->Checked || TLSSubPortCheckBox->Checked;
+    MXRelayHostsEdit->Enabled = MXRelayHostsLabel->Enabled;
 
 }
 //---------------------------------------------------------------------------

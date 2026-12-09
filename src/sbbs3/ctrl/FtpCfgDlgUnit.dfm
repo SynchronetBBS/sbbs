@@ -3,7 +3,7 @@ object FtpCfgDlg: TFtpCfgDlg
   Top = 407
   BorderStyle = bsDialog
   Caption = 'FTP Server Configuration'
-  ClientHeight = 245
+  ClientHeight = 271
   ClientWidth = 286
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
@@ -16,14 +16,14 @@ object FtpCfgDlg: TFtpCfgDlg
   OnShow = FormShow
   DesignSize = (
     286
-    245)
+    271)
   PixelsPerInch = 96
   TextHeight = 13
   object PageControl: TPageControl
     Left = 3
     Top = 3
     Width = 278
-    Height = 199
+    Height = 225
     ActivePage = SoundTabSheet
     TabIndex = 4
     TabOrder = 0
@@ -198,6 +198,24 @@ object FtpCfgDlg: TFtpCfgDlg
         ParentShowHint = False
         ShowHint = True
         TabOrder = 6
+      end
+      object LoginArsLabel: TLabel
+        Left = 7
+        Top = 164
+        Width = 135
+        Height = 20
+        AutoSize = False
+        Caption = 'Login Requirements'
+      end
+      object LoginArsEdit: TEdit
+        Left = 148
+        Top = 164
+        Width = 119
+        Height = 21
+        Hint = 'Access requirements a user must meet to log in to this server'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 11
       end
     end
     object PasvTabSheet: TTabSheet
@@ -453,7 +471,7 @@ object FtpCfgDlg: TFtpCfgDlg
   end
   object OKBtn: TButton
     Left = 20
-    Top = 211
+    Top = 237
     Width = 76
     Height = 25
     Anchors = [akLeft, akBottom]
@@ -465,7 +483,7 @@ object FtpCfgDlg: TFtpCfgDlg
   end
   object CancelBtn: TButton
     Left = 104
-    Top = 211
+    Top = 237
     Width = 75
     Height = 25
     Anchors = [akLeft, akBottom]
@@ -476,7 +494,7 @@ object FtpCfgDlg: TFtpCfgDlg
   end
   object ApplyBtn: TButton
     Left = 189
-    Top = 211
+    Top = 237
     Width = 76
     Height = 25
     Anchors = [akLeft, akBottom]

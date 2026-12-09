@@ -3091,6 +3091,8 @@ void __fastcall TMainForm::PropertiesExecute(TObject *Sender)
         =global.login_attempt.tempban_duration ? AnsiString(duration_to_str(global.login_attempt.tempban_duration, str, sizeof(str)))
             : AnsiString("<disabled>");
 
+    PropertiesDlg->LoginArsEdit->Text=global.login_ars;
+
     if(global.outgoing4.s_addr==INADDR_ANY)
         PropertiesDlg->Outgoing4Edit->Text="";
     else
@@ -3173,6 +3175,15 @@ void __fastcall TMainForm::PropertiesExecute(TObject *Sender)
         global.login_attempt.filter_duration = parse_duration(PropertiesDlg->LoginAttemptFilterDurationEdit->Text.c_str());
         global.login_attempt.tempban_threshold = PropertiesDlg->LoginAttemptTempBanThresholdEdit->Text.ToIntDef(0);
         global.login_attempt.tempban_duration = parse_duration(PropertiesDlg->LoginAttemptTempBanDurationEdit->Text.c_str());
+
+        char login_ars[sizeof global.login_ars];
+        SAFECOPY(login_ars, global.login_ars);
+        SAFECOPY(global.login_ars, PropertiesDlg->LoginArsEdit->Text.Trim().c_str());
+        if(stricmp(bbs_startup.login_ars, login_ars) == 0)        SAFECOPY(bbs_startup.login_ars, global.login_ars);
+        if(stricmp(ftp_startup.login_ars, login_ars) == 0)        SAFECOPY(ftp_startup.login_ars, global.login_ars);
+        if(stricmp(mail_startup.login_ars, login_ars) == 0)       SAFECOPY(mail_startup.login_ars, global.login_ars);
+        if(stricmp(services_startup.login_ars, login_ars) == 0)   SAFECOPY(services_startup.login_ars, global.login_ars);
+        if(stricmp(web_startup.login_ars, login_ars) == 0)        SAFECOPY(web_startup.login_ars, global.login_ars);
 
         /* Network parameters, copied to the servers not configured with unique values */
         struct in_addr outgoing4 = global.outgoing4;

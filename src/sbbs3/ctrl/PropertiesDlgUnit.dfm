@@ -3,7 +3,7 @@ object PropertiesDlg: TPropertiesDlg
   Top = 844
   BorderStyle = bsDialog
   Caption = 'Control Panel Properties'
-  ClientHeight = 270
+  ClientHeight = 300
   ClientWidth = 406
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
@@ -17,7 +17,7 @@ object PropertiesDlg: TPropertiesDlg
   OnShow = FormShow
   DesignSize = (
     406
-    270)
+    300)
   PixelsPerInch = 96
   TextHeight = 15
   object OKBtn: TButton
@@ -46,7 +46,7 @@ object PropertiesDlg: TPropertiesDlg
     Left = 8
     Top = 8
     Width = 293
-    Height = 255
+    Height = 285
     ActivePage = SecurityTabSheet
     Anchors = [akLeft, akTop, akBottom]
     TabIndex = 1
@@ -333,6 +333,26 @@ object PropertiesDlg: TPropertiesDlg
           Hint = 'Duration of persistent client IP filters'
           TabOrder = 6
         end
+      end
+      object LoginArsLabel: TLabel
+        Left = 9
+        Top = 230
+        Width = 135
+        Height = 23
+        AutoSize = False
+        Caption = 'Login Requirements'
+      end
+      object LoginArsEdit: TEdit
+        Left = 148
+        Top = 230
+        Width = 121
+        Height = 23
+        Hint = 
+          'Access requirements a user must meet to log in to any server not' +
+          ' configured with its own'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 1
       end
     end
     object CustomizeTabSheet: TTabSheet
