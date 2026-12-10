@@ -1274,6 +1274,29 @@ try {
 > an open item to pin a minimal synthetic reproducer); until then, treat the
 > "touch a non-NULL field first" rule as the reliable mitigation.
 
+### Tests and new modules must `load()` the tree under test by path
+
+A bare `load('foo.js')` resolves against the **install's** `exec/load`
+(`system.exec_dir`), not the checkout being tested. On this host `/sbbs/exec`
+is the checkout, so a bare name always works locally, then fails in CI, whose
+fresh `ci-test` tree has its own ctrl/exec (`can't open foo.js: No such file
+or directory`; seen on every Unix `jsexec-testsuite` job for
+`jsdocs_markdown.js`, 2026-12-10). A file that is new in the change is exactly
+the one an older install lacks.
+
+- In `exec/tests/<cat>/x.js`, load what you test by path:
+  `load(js.exec_dir + "../../load/foo.js")`. `js.exec_dir` is the **running
+  script's** directory, and stays the test's when a loaded file reads it, so a
+  library cannot find its own siblings that way; load the sibling from the
+  test first and have the library guard with `if (typeof fn !== "function")`.
+- A new `exec/*.js` module that loads a new `exec/load/*.js` should use
+  `js.exec_dir + "load/foo.js"`, not the bare name.
+- Reproduce CI before pushing: copy `ctrl/` aside, point `[dir] exec=` in its
+  `main.ini` at an older checkout (a `git worktree` of `origin/master`), create
+  its `temp/`, and run `jsexec -c <that ctrl> -n exec/tests/<cat>/x.js`.
+  Stock-library bare names (`sbbsdefs.js`) are fine; only files new in the
+  change are at risk.
+
 ### Syntax-checking / testing a module that acts at load time
 
 Some modules *do work* the moment they're loaded — start a server loop,
