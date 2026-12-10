@@ -41,6 +41,8 @@ endif
 	@echo " 'GIT=NO'      Don't require Git repository to (re)build Git info .h files"
 	@echo " 'DEBUG=1'     Build output files with debug information"
 	@echo " 'RELEASE=1'   Build output files withOUT debug information"
+	@echo " 'BUILD_JSDOCS=1' Compile in the JS documentation tables and build jsdocdump;"
+	@echo "                 'make jsdocs' then regenerates ../../docs/jsobjs.{json,html,md}"
 	@echo " 'JSLIB=x'     Specify an alternate path to libmozjs[185].so"
 	@echo " 'JSINCLUDE=x' Specify an alternate Mozilla JS library header path"
 
@@ -305,6 +307,20 @@ $(JSDOCREG_TEST): $(MTOBJODIR)/jsdocreg_test$(OFILE) $(SBBS) | $(EXEODIR)
 	$(QUIET)$(CXX) $(LDFLAGS) $(MT_LDFLAGS) $(LIB_RPATH) -o $@ $(MTOBJODIR)/jsdocreg_test$(OFILE) -lsbbs $(ENCODE_LIBS) $(JS_LIBS) $(XPDEV-MT_LIBS)
 
 all: $(JSDOCDUMP)
+
+# Regenerate docs/jsobjs.{json,html,md} from this build's JS documentation tables
+JSDOCS_DOCS_DIR	:=	$(abspath $(SRC_ROOT)/../docs)
+JSDOCS_EXEC_DIR	:=	$(abspath $(SRC_ROOT)/../exec)
+.PHONY: jsdocs
+jsdocs: $(JSDOCDUMP) $(JSEXEC)
+	@echo Generating $(JSDOCS_DOCS_DIR)/jsobjs.{json,html,md}
+	$(QUIET)$(JSDOCDUMP) -i 1 -o $(JSDOCS_DOCS_DIR)/jsobjs.json
+	$(QUIET)$(JSEXEC) -n $(JSDOCS_EXEC_DIR)/jsobjs_html.js $(JSDOCS_DOCS_DIR)/jsobjs.json $(JSDOCS_DOCS_DIR)/jsobjs.html
+	$(QUIET)$(JSEXEC) -n $(JSDOCS_EXEC_DIR)/jsobjs_md.js $(JSDOCS_DOCS_DIR)/jsobjs.json $(JSDOCS_DOCS_DIR)/jsobjs.md
+else
+.PHONY: jsdocs
+jsdocs:
+	@echo "'jsdocs' needs BUILD_JSDOCS=1 (set it in ../build/localdefs.mk, then 'make clean' once)"; false
 endif
 
 # ANS2ASC
