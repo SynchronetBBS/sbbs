@@ -22,11 +22,45 @@
 #include <cryptlib.h>
 
 #include "sbbs.h"
+#include "jsdocreg.h"
+
+#ifdef BUILD_JSDOCS
+static const char js_connsocket_desc[] = "Class used for outgoing TCP/IP socket communications";
+static const char js_connsocket_desc_ctor[] = "To create a new ConnectedSocket object: "
+	                           "<tt>load('sockdefs.js'); var s = new ConnectedSocket(<i>hostname</i>, <i>port</i>, {domain:<i>domain</i>, proto:<i>proto</i> ,type:<i>type</i>, protocol:<i>protocol</i>, timeout:<i>timeout</i>, bindport:<i>port</i>, bindaddrs:<i>bindaddrs</i>})</tt><br>"
+	                           "where <i>domain</i> (optional) = <tt>PF_UNSPEC</tt> (default) for IPv4 or IPv6, <tt>PF_INET</tt> for IPv4, or <tt>PF_INET6</tt> for IPv6<br>"
+	                           "<i>proto</i> (optional) = <tt>IPPROTO_IP</tt> (default)<br>"
+	                           "<i>type</i> (optional) = <tt>SOCK_STREAM</tt> for TCP (default) or <tt>SOCK_DGRAM</tt> for UDP<br>"
+	                           "<i>protocol</i> (optional) = the name of the protocol or service the socket is to be used for<br>"
+	                           "<i>timeout</i> (optional) = 10 (default) the number of seconds to wait for each connect() call to complete.<br>"
+	                           "<i>bindport</i> (optional) = the name or number of the source port to bind to<br>"
+	                           "<i>bindaddrs</i> (optional) = the name or number of the source addresses to bind to.  The first of each IPv4 or IPv6 type is used for that family.<br>";
+static const char js_listensocket_desc[] = "Class used for incoming TCP/IP socket communications";
+static const char js_listensocket_desc_ctor[] = "To create a new ListeningSocket object: "
+	                           "<tt>load('sockdefs.js'); var s = new ListeningSocket(<i>interface</i>, <i>port</i> ,<i>protocol</i>, {domain:<i>domain</i>, type:<i>type</i>, proto:<i>proto</i>, retry_count:<i>retry_count</i>, retry_delay:<i>retry_delay</i>})</tt><br>"
+	                           "where <i>interface</i> = A array or strings or a single string of hostnames or address optionally including a :port suffix<br>"
+	                           "<i>port</i> = a port to use when the interface doesn't specify one<br>"
+	                           "<i>protocol</i> = protocol name, used for socket options and logging.<br>"
+	                           "<i>domain</i> (optional) = <tt>PF_UNSPEC</tt> (default) for IPv4 or IPv6, <tt>AF_INET</tt> for IPv4, or <tt>AF_INET6</tt> for IPv6<br>"
+	                           "<i>proto</i> (optional) = <tt>IPPROTO_IP</tt> (default)<br>"
+	                           "<i>type</i> (optional) = <tt>SOCK_STREAM</tt> for TCP (default) or <tt>SOCK_DGRAM</tt> for UDP<br>"
+	                           "<i>retry_count</i> (optional) = <tt>0</tt> (default) number of times to retry binding<br>"
+	                           "and <i>retry_delay</i> (optional) = <tt>15</tt> (default) seconds to wait before a retry<br>";
+static const char js_socket_desc[] = "Class used for TCP/IP socket communications";
+static const char js_socket_desc_ctor[] = "To create a new Socket object: "
+	                           "<tt>load('sockdefs.js'); var s = new Socket(<i>type</i>, <i>protocol</i> ,<i>ipv6</i>=false)</tt><br>"
+	                           "where <i>type</i> = <tt>SOCK_STREAM</tt> for TCP (default) or <tt>SOCK_DGRAM</tt> for UDP<br>"
+	                           "and <i>protocol</i> (optional) = the name of the protocol or service the socket is to be used for<br>"
+	                           "To create a socket from an existing socket descriptor: "
+	                           "<tt>var s = new Socket(true, <i>descriptor</i>)</tt><br>"
+	                           "where <i>descriptor</i> is the numerical value of an existing valid socket descriptor";
+#endif
 #include "js_cryptcert.h"
 #include "js_socket.h"
 #include "js_request.h"
 #include "multisock.h"
 #include "ssl.h"
+
 
 #define TLS_ERROR_LEVEL LOG_WARNING // It'd be nice if this was configurable
 
@@ -2679,38 +2713,11 @@ enum {
 };
 
 #ifdef BUILD_JSDOCS
-static const char* socket_prop_desc[] = {
-	/* Regular properties */
-	"Error status for the last socket operation that failed - <small>READ ONLY</small>"
-	, "Error description for the last socket operation that failed - <small>READ ONLY</small>"
-	, "<tt>true</tt> if socket is in a connected state - <small>READ ONLY</small>"
-	, "<tt>true</tt> if socket can accept written data - Setting to false will shutdown the write end of the socket."
-	, "Alias for is_writeable"
-	, "<tt>true</tt> if data is waiting to be read from socket - <small>READ ONLY</small>"
-	, "Number of bytes waiting to be read - TLS sockets will never return more than 1 - <small>READ ONLY</small>"
-	, "Enable debug logging"
-	, "Socket descriptor (advanced uses only)"
-	, "Use non-blocking operation (default is <tt>false</tt>)"
-	, "Local IP address (string in dotted-decimal format)"
-	, "Local TCP or UDP port number"
-	, "Remote IP address (string in dotted-decimal format)"
-	, "Remote TCP or UDP port number"
-	, "Socket type, <tt>SOCK_STREAM</tt> (TCP) or <tt>SOCK_DGRAM</tt> (UDP)"
-	, "Socket protocol family, <tt>PF_INET</tt> (IPv4) or <tt>PF_INET6</tt> (IPv6)"
-	, "<tt>true</tt> if binary data is to be sent in Network Byte Order (big end first), default is <tt>true</tt>"
-	, "Set to <tt>true</tt> to enable SSL as a client on the socket"
-	, "Set to <tt>true</tt> to enable SSL as a server on the socket"
-	, "Set to 100 to support TLS 1.0, 101 to support TLS 1.1 and 102 (default) for TLS 1.2, must be set before enabling TLS"
-	, "Set to an object with id: key pairs for TLS PSK auth, must be set before enabling TLS"
-	, "If TLS PSK is used, indicates which entry in <i>tls_psk</i> was used by the remote"
-	, "Enables/Disables TLS server name verification, must be set before enabling TLS"
-	, "Enables/Disables TLS certificate verification, must be set before enabling TLS"
-	, "Enables/Disables TLS client authentication, must be set before enabling TLS"
-	, "Enables/Disables Enhanced check of TLS certificates"
-
-	/* statically-defined properties: */
-	, "Array of socket option names supported by the current platform"
-	, NULL
+static jsSyncPropertySpec js_socket_doc_properties[] = {
+/*		 name,				tinyid,	flags,					ver	*/
+	{   "option_list",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31301
+	    , JSDOCSTR("Array of socket option names supported by the current platform") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
+	{0}
 };
 #endif
 
@@ -3377,33 +3384,59 @@ static JSBool js_socket_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 static jsSyncPropertySpec js_socket_properties[] = {
 /*		 name				,tinyid					,flags,				ver	*/
 
-	{   "error", SOCK_PROP_LAST_ERROR, SOCK_PROP_FLAGS,   311 },
-	{   "last_error", SOCK_PROP_LAST_ERROR, JSPROP_READONLY,   310 },           /* alias */
-	{   "error_str", SOCK_PROP_ERROR_STR, SOCK_PROP_FLAGS,   318 },
-	{   "is_connected", SOCK_PROP_IS_CONNECTED, SOCK_PROP_FLAGS,   310 },
-	{   "is_writeable", SOCK_PROP_IS_WRITEABLE, JSPROP_ENUMERATE,  311 },
-	{   "is_writable", SOCK_PROP_IS_WRITEABLE, JSPROP_ENUMERATE,  312 },        /* alias */
-	{   "data_waiting", SOCK_PROP_DATA_WAITING, SOCK_PROP_FLAGS,   310 },
-	{   "nread", SOCK_PROP_NREAD, SOCK_PROP_FLAGS,   310 },
-	{   "debug", SOCK_PROP_DEBUG, JSPROP_ENUMERATE,  310 },
-	{   "descriptor", SOCK_PROP_DESCRIPTOR, JSPROP_ENUMERATE,  310 },
-	{   "nonblocking", SOCK_PROP_NONBLOCKING, JSPROP_ENUMERATE,  310 },
-	{   "local_ip_address", SOCK_PROP_LOCAL_IP, SOCK_PROP_FLAGS,   310 },
-	{   "local_port", SOCK_PROP_LOCAL_PORT, SOCK_PROP_FLAGS,   310 },
-	{   "remote_ip_address", SOCK_PROP_REMOTE_IP, SOCK_PROP_FLAGS,   310 },
-	{   "remote_port", SOCK_PROP_REMOTE_PORT, SOCK_PROP_FLAGS,   310 },
-	{   "type", SOCK_PROP_TYPE, SOCK_PROP_FLAGS,   310 },
-	{   "family", SOCK_PROP_FAMILY, SOCK_PROP_FLAGS,   318 },
-	{   "network_byte_order", SOCK_PROP_NETWORK_ORDER, JSPROP_ENUMERATE,  311 },
-	{   "ssl_session", SOCK_PROP_SSL_SESSION, JSPROP_ENUMERATE,  316 },
-	{   "ssl_server", SOCK_PROP_SSL_SERVER, JSPROP_ENUMERATE,  316 },
-	{   "tls_minver", SOCK_PROP_TLS_MINVER, JSPROP_ENUMERATE,  320 },
-	{   "tls_psk", SOCK_PROP_TLS_PSK, JSPROP_ENUMERATE,  32002 },
-	{   "tls_psk_id", SOCK_PROP_TLS_PSK_ID, JSPROP_ENUMERATE | JSPROP_READONLY,  32002 },
-	{   "tls_nameverify", SOCK_PROP_TLS_NAMEVERIFY, JSPROP_ENUMERATE,  32101 },
-	{   "tls_certverify", SOCK_PROP_TLS_CERTVERIFY, JSPROP_ENUMERATE,  32101 },
-	{   "tls_client_auth", SOCK_PROP_TLS_CLIENTAUTH, JSPROP_ENUMERATE,  32101 },
-	{   "tls_enhanced_certcheck", SOCK_PROP_TLS_ENHANCED_CERTCHECK, JSPROP_ENUMERATE,  32101 },
+	{   "error", SOCK_PROP_LAST_ERROR, SOCK_PROP_FLAGS,   311
+		, JSDOCSTR("Error status for the last socket operation that failed - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "last_error", SOCK_PROP_LAST_ERROR, JSPROP_READONLY,   310 , NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},           /* alias */
+	{   "error_str", SOCK_PROP_ERROR_STR, SOCK_PROP_FLAGS,   318
+		, JSDOCSTR("Error description for the last socket operation that failed - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "is_connected", SOCK_PROP_IS_CONNECTED, SOCK_PROP_FLAGS,   310
+		, JSDOCSTR("<tt>true</tt> if socket is in a connected state - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "is_writeable", SOCK_PROP_IS_WRITEABLE, JSPROP_ENUMERATE,  311
+		, JSDOCSTR("<tt>true</tt> if socket can accept written data - Setting to false will shutdown the write end of the socket.") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "is_writable", SOCK_PROP_IS_WRITEABLE, JSPROP_ENUMERATE,  312
+		, JSDOCSTR("Alias for is_writeable") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},        /* alias */
+	{   "data_waiting", SOCK_PROP_DATA_WAITING, SOCK_PROP_FLAGS,   310
+		, JSDOCSTR("<tt>true</tt> if data is waiting to be read from socket - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "nread", SOCK_PROP_NREAD, SOCK_PROP_FLAGS,   310
+		, JSDOCSTR("Number of bytes waiting to be read - TLS sockets will never return more than 1 - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "debug", SOCK_PROP_DEBUG, JSPROP_ENUMERATE,  310
+		, JSDOCSTR("Enable debug logging") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "descriptor", SOCK_PROP_DESCRIPTOR, JSPROP_ENUMERATE,  310
+		, JSDOCSTR("Socket descriptor (advanced uses only)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "nonblocking", SOCK_PROP_NONBLOCKING, JSPROP_ENUMERATE,  310
+		, JSDOCSTR("Use non-blocking operation (default is <tt>false</tt>)") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "local_ip_address", SOCK_PROP_LOCAL_IP, SOCK_PROP_FLAGS,   310
+		, JSDOCSTR("Local IP address (string in dotted-decimal format)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "local_port", SOCK_PROP_LOCAL_PORT, SOCK_PROP_FLAGS,   310
+		, JSDOCSTR("Local TCP or UDP port number") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "remote_ip_address", SOCK_PROP_REMOTE_IP, SOCK_PROP_FLAGS,   310
+		, JSDOCSTR("Remote IP address (string in dotted-decimal format)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "remote_port", SOCK_PROP_REMOTE_PORT, SOCK_PROP_FLAGS,   310
+		, JSDOCSTR("Remote TCP or UDP port number") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "type", SOCK_PROP_TYPE, SOCK_PROP_FLAGS,   310
+		, JSDOCSTR("Socket type, <tt>SOCK_STREAM</tt> (TCP) or <tt>SOCK_DGRAM</tt> (UDP)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "family", SOCK_PROP_FAMILY, SOCK_PROP_FLAGS,   318
+		, JSDOCSTR("Socket protocol family, <tt>PF_INET</tt> (IPv4) or <tt>PF_INET6</tt> (IPv6)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "network_byte_order", SOCK_PROP_NETWORK_ORDER, JSPROP_ENUMERATE,  311
+		, JSDOCSTR("<tt>true</tt> if binary data is to be sent in Network Byte Order (big end first), default is <tt>true</tt>") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "ssl_session", SOCK_PROP_SSL_SESSION, JSPROP_ENUMERATE,  316
+		, JSDOCSTR("Set to <tt>true</tt> to enable SSL as a client on the socket") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "ssl_server", SOCK_PROP_SSL_SERVER, JSPROP_ENUMERATE,  316
+		, JSDOCSTR("Set to <tt>true</tt> to enable SSL as a server on the socket") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "tls_minver", SOCK_PROP_TLS_MINVER, JSPROP_ENUMERATE,  320
+		, JSDOCSTR("Set to 100 to support TLS 1.0, 101 to support TLS 1.1 and 102 (default) for TLS 1.2, must be set before enabling TLS") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "tls_psk", SOCK_PROP_TLS_PSK, JSPROP_ENUMERATE,  32002
+		, JSDOCSTR("Set to an object with id: key pairs for TLS PSK auth, must be set before enabling TLS") JSDOCTYPE(JSDOC_TYPE_OBJECT)},
+	{   "tls_psk_id", SOCK_PROP_TLS_PSK_ID, JSPROP_ENUMERATE | JSPROP_READONLY,  32002
+		, JSDOCSTR("If TLS PSK is used, indicates which entry in <i>tls_psk</i> was used by the remote") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "tls_nameverify", SOCK_PROP_TLS_NAMEVERIFY, JSPROP_ENUMERATE,  32101
+		, JSDOCSTR("Enables/Disables TLS server name verification, must be set before enabling TLS") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "tls_certverify", SOCK_PROP_TLS_CERTVERIFY, JSPROP_ENUMERATE,  32101
+		, JSDOCSTR("Enables/Disables TLS certificate verification, must be set before enabling TLS") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "tls_client_auth", SOCK_PROP_TLS_CLIENTAUTH, JSPROP_ENUMERATE,  32101
+		, JSDOCSTR("Enables/Disables TLS client authentication, must be set before enabling TLS") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "tls_enhanced_certcheck", SOCK_PROP_TLS_ENHANCED_CERTCHECK, JSPROP_ENUMERATE,  32101
+		, JSDOCSTR("Enables/Disables Enhanced check of TLS certificates") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{0}
 };
 
@@ -3439,12 +3472,12 @@ static jsSyncMethodSpec js_socket_functions[] = {
 	{"accept",      js_accept,      0,  JSTYPE_OBJECT,  JSDOCSTR("")
 	 , JSDOCSTR("Accept an incoming connection, returns a new <i>Socket</i> object representing the new connection")
 	 , 310},
-	{"write",       js_send,        1,  JSTYPE_ALIAS },
+	{"write",       js_send,        1,  JSTYPE_ALIAS , NULL, NULL, 310},
 	{"send",        js_send,        1,  JSTYPE_NUMBER,  JSDOCSTR("data")
 	 , JSDOCSTR("Send a string (AKA write).  Returns the number of bytes sent or undefined if an error occured.  "
 		        "Versions before 3.17 returned a bool true if all bytes were sent and false otherwise.")
 	 , 310},
-	{"writeln",     js_sendline,        1,  JSTYPE_ALIAS },
+	{"writeln",     js_sendline,        1,  JSTYPE_ALIAS , NULL, NULL, 317},
 	{"sendline",    js_sendline,        1,  JSTYPE_BOOLEAN, JSDOCSTR("data")
 	 , JSDOCSTR("Send a string (AKA write) with a carriage return line feed appended")
 	 , 317},
@@ -3454,19 +3487,19 @@ static jsSyncMethodSpec js_socket_functions[] = {
 	{"sendfile",    js_sendfile,    1,  JSTYPE_BOOLEAN, JSDOCSTR("path/filename")
 	 , JSDOCSTR("Send an entire file over the socket")
 	 , 310},
-	{"writeBin",    js_sendbin,     1,  JSTYPE_ALIAS },
+	{"writeBin",    js_sendbin,     1,  JSTYPE_ALIAS , NULL, NULL, 31011},
 	{"sendBin",     js_sendbin,     1,  JSTYPE_BOOLEAN, JSDOCSTR("value [,bytes=4]")
 	 , JSDOCSTR("Send a binary integer over the socket, default number of bytes is 4 (32-bits)")
 	 , 311},
-	{"read",        js_recv,        1,  JSTYPE_ALIAS },
+	{"read",        js_recv,        1,  JSTYPE_ALIAS , NULL, NULL, 310},
 	{"recv",        js_recv,        1,  JSTYPE_STRING,  JSDOCSTR("[maxlen=512, [timeout_sec=120]]")
 	 , JSDOCSTR("Receive a string, default maxlen is 512 characters (AKA read)")
 	 , 310},
 	{"peek",        js_peek,        0,  JSTYPE_STRING,  JSDOCSTR("[maxlen=512]")
 	 , JSDOCSTR("Receive a string, default maxlen is 512 characters, leaves string in receive buffer (TLS sockets will never return more than one byte)")
 	 , 310},
-	{"readline",    js_recvline,    0,  JSTYPE_ALIAS },
-	{"readln",      js_recvline,    0,  JSTYPE_ALIAS },
+	{"readline",    js_recvline,    0,  JSTYPE_ALIAS , NULL, NULL, 310},
+	{"readln",      js_recvline,    0,  JSTYPE_ALIAS , NULL, NULL, 31007},
 	{"recvline",    js_recvline,    0,  JSTYPE_STRING,  JSDOCSTR("[maxlen=512] [,timeout=30]")
 	 , JSDOCSTR("Receive a line-feed terminated string, default maxlen is 512 characters, default timeout is 30 seconds (AKA readline and readln)")
 	 , 310},
@@ -3475,7 +3508,7 @@ static jsSyncMethodSpec js_socket_functions[] = {
 		        "<p>returns object with <i>ip_address</i> and <i>port</i> of sender along with <i>data</i> properties"
 		        "<p><i>binary</i> defaults to <tt>false</tt>, <i>maxlen</i> defaults to 512 chars, <i>int_size</i> defaults to 4 bytes (32-bits)")
 	 , 311},
-	{"readBin",     js_recvbin,     0,  JSTYPE_ALIAS },
+	{"readBin",     js_recvbin,     0,  JSTYPE_ALIAS , NULL, NULL, 31011},
 	{"recvBin",     js_recvbin,     0,  JSTYPE_NUMBER,  JSDOCSTR("[bytes=4]")
 	 , JSDOCSTR("Receive a binary integer from the socket, default number of bytes is 4 (32-bits)")
 	 , 311},
@@ -3997,20 +4030,6 @@ connected:
 		return JS_FALSE;
 	}
 
-#ifdef BUILD_JSDOCS
-	js_DescribeSyncObject(cx, obj, "Class used for outgoing TCP/IP socket communications", 317);
-	js_DescribeSyncConstructor(cx, obj, "To create a new ConnectedSocket object: "
-	                           "<tt>load('sockdefs.js'); var s = new ConnectedSocket(<i>hostname</i>, <i>port</i>, {domain:<i>domain</i>, proto:<i>proto</i> ,type:<i>type</i>, protocol:<i>protocol</i>, timeout:<i>timeout</i>, bindport:<i>port</i>, bindaddrs:<i>bindaddrs</i>})</tt><br>"
-	                           "where <i>domain</i> (optional) = <tt>PF_UNSPEC</tt> (default) for IPv4 or IPv6, <tt>PF_INET</tt> for IPv4, or <tt>PF_INET6</tt> for IPv6<br>"
-	                           "<i>proto</i> (optional) = <tt>IPPROTO_IP</tt> (default)<br>"
-	                           "<i>type</i> (optional) = <tt>SOCK_STREAM</tt> for TCP (default) or <tt>SOCK_DGRAM</tt> for UDP<br>"
-	                           "<i>protocol</i> (optional) = the name of the protocol or service the socket is to be used for<br>"
-	                           "<i>timeout</i> (optional) = 10 (default) the number of seconds to wait for each connect() call to complete.<br>"
-	                           "<i>bindport</i> (optional) = the name or number of the source port to bind to<br>"
-	                           "<i>bindaddrs</i> (optional) = the name or number of the source addresses to bind to.  The first of each IPv4 or IPv6 type is used for that family.<br>"
-	                           );
-	JS_DefineProperty(cx, obj, "_dont_document", JSVAL_TRUE, NULL, NULL, JSPROP_READONLY);
-#endif
 
 	if (!js_DefineSocketOptionsArray(cx, obj, type)) {
 		JS_ReportError(cx, "js_DefineSocketOptionsArray failed");
@@ -4218,21 +4237,6 @@ js_listening_socket_constructor(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 
-#ifdef BUILD_JSDOCS
-	js_DescribeSyncObject(cx, obj, "Class used for incoming TCP/IP socket communications", 317);
-	js_DescribeSyncConstructor(cx, obj, "To create a new ListeningSocket object: "
-	                           "<tt>load('sockdefs.js'); var s = new ListeningSocket(<i>interface</i>, <i>port</i> ,<i>protocol</i>, {domain:<i>domain</i>, type:<i>type</i>, proto:<i>proto</i>, retry_count:<i>retry_count</i>, retry_delay:<i>retry_delay</i>})</tt><br>"
-	                           "where <i>interface</i> = A array or strings or a single string of hostnames or address optionally including a :port suffix<br>"
-	                           "<i>port</i> = a port to use when the interface doesn't specify one<br>"
-	                           "<i>protocol</i> = protocol name, used for socket options and logging.<br>"
-	                           "<i>domain</i> (optional) = <tt>PF_UNSPEC</tt> (default) for IPv4 or IPv6, <tt>AF_INET</tt> for IPv4, or <tt>AF_INET6</tt> for IPv6<br>"
-	                           "<i>proto</i> (optional) = <tt>IPPROTO_IP</tt> (default)<br>"
-	                           "<i>type</i> (optional) = <tt>SOCK_STREAM</tt> for TCP (default) or <tt>SOCK_DGRAM</tt> for UDP<br>"
-	                           "<i>retry_count</i> (optional) = <tt>0</tt> (default) number of times to retry binding<br>"
-	                           "and <i>retry_delay</i> (optional) = <tt>15</tt> (default) seconds to wait before a retry<br>"
-	                           );
-	JS_DefineProperty(cx, obj, "_dont_document", JSVAL_TRUE, NULL, NULL, JSPROP_READONLY);
-#endif
 
 	dbprintf(false, p, "object constructed");
 
@@ -4324,18 +4328,6 @@ js_socket_constructor(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 
-#ifdef BUILD_JSDOCS
-	js_DescribeSyncObject(cx, obj, "Class used for TCP/IP socket communications", 310);
-	js_DescribeSyncConstructor(cx, obj, "To create a new Socket object: "
-	                           "<tt>load('sockdefs.js'); var s = new Socket(<i>type</i>, <i>protocol</i> ,<i>ipv6</i>=false)</tt><br>"
-	                           "where <i>type</i> = <tt>SOCK_STREAM</tt> for TCP (default) or <tt>SOCK_DGRAM</tt> for UDP<br>"
-	                           "and <i>protocol</i> (optional) = the name of the protocol or service the socket is to be used for<br>"
-	                           "To create a socket from an existing socket descriptor: "
-	                           "<tt>var s = new Socket(true, <i>descriptor</i>)</tt><br>"
-	                           "where <i>descriptor</i> is the numerical value of an existing valid socket descriptor"
-	                           );
-	js_CreateArrayOfStrings(cx, obj, "_property_desc_list", socket_prop_desc, JSPROP_READONLY);
-#endif
 
 	if (!js_DefineSocketOptionsArray(cx, obj, type)) {
 		JS_ReportError(cx, "js_DefineSocketOptionsArray failed");
@@ -4463,5 +4455,52 @@ JSObject* js_CreateSocketObjectFromSet(JSContext* cx, JSObject* parent, const ch
 
 	return obj;
 }
+
+#ifdef BUILD_JSDOCS
+static jsSyncPropertySpec js_socket_class_doc_properties[] = {
+/*		 name,	tinyid,	flags,	ver	*/
+	{   "AF_INET",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
+	    , NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "AF_INET6",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
+	    , NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "IPPROTO_IP",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	32002
+	    , NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "PF_INET",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
+	    , NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "PF_INET6",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
+	    , NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "PF_UNSPEC",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	32002
+	    , NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "SOCK_DGRAM",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	32002
+	    , NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "SOCK_STREAM",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	32002
+	    , NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{0}
+};
+
+void js_register_socket_docs(jsdoc_registry_t* reg)
+{
+	{
+		jsdoc_object_t obj = {"Socket", js_socket_desc, 310, js_socket_properties, js_socket_functions, NULL, js_socket_desc_ctor, NULL, 0, js_socket_doc_properties};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"Socket (class)", NULL, 0, NULL, NULL, NULL, NULL, NULL, 0, js_socket_class_doc_properties};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"ConnectedSocket", js_connsocket_desc, 317, NULL, NULL, NULL, js_connsocket_desc_ctor, NULL, 0};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"ListeningSocket", js_listensocket_desc, 317, NULL, NULL, NULL, js_listensocket_desc_ctor, NULL, 0};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+}
+#endif
 
 #endif  /* JAVSCRIPT */

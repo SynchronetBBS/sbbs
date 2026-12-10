@@ -20,6 +20,7 @@
  ****************************************************************************/
 
 #include "sbbs.h"
+#include "jsdocreg.h"
 #include "md5.h"
 #include "sha256.h"
 #include "base64.h"
@@ -119,13 +120,21 @@ static JSBool js_system_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 
 #define GLOBOBJ_FLAGS JSPROP_ENUMERATE | JSPROP_READONLY | JSPROP_SHARED
 
+#ifdef BUILD_JSDOCS
+static const char js_global_desc[] = "Top-level functions and properties (common to all servers, services, and <i>JSexec</i>)";
+#endif
+
 static jsSyncPropertySpec js_global_properties[] = {
 /*		 name,				tinyid,						flags,			ver */
 
-	{   "errno", GLOB_PROP_ERRNO, GLOBOBJ_FLAGS, 310 },
-	{   "errno_str", GLOB_PROP_ERRNO_STR, GLOBOBJ_FLAGS, 310 },
-	{   "socket_errno", GLOB_PROP_SOCKET_ERRNO, GLOBOBJ_FLAGS, 310 },
-	{   "socket_errno_str", GLOB_PROP_SOCKET_ERRNO_STR, GLOBOBJ_FLAGS, 31800 },
+	{   "errno", GLOB_PROP_ERRNO, GLOBOBJ_FLAGS, 31007
+		, JSDOCSTR("Last system error number") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "errno_str", GLOB_PROP_ERRNO_STR, GLOBOBJ_FLAGS, 31007
+		, JSDOCSTR("Description of last system error") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "socket_errno", GLOB_PROP_SOCKET_ERRNO, GLOBOBJ_FLAGS, 31300
+		, JSDOCSTR("Last socket-related error number (same as <i>errno</i> on Unix platforms)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "socket_errno_str", GLOB_PROP_SOCKET_ERRNO_STR, GLOBOBJ_FLAGS, 31800
+		, JSDOCSTR("Description of last socket-related error (same as <i>errno_str</i> on Unix platforms)") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{0}
 };
 
@@ -5222,7 +5231,7 @@ static jsSyncMethodSpec js_global_functions[] = {
 		        "Returns the result (last executed statement) of the executed script "
 		        "or null if the script is not executed. ")
 	 , 317},
-	{"sleep",           js_mswait,          0,  JSTYPE_ALIAS },
+	{"sleep",           js_mswait,          0,  JSTYPE_ALIAS , NULL, NULL, 310},
 	{"mswait",          js_mswait,          0,  JSTYPE_NUMBER,  JSDOCSTR("[milliseconds=1]")
 	 , JSDOCSTR("Pause execution for the specified number of milliseconds (AKA sleep), returns elapsed duration, in seconds")
 	 , 313},
@@ -5497,12 +5506,12 @@ static jsSyncMethodSpec js_global_functions[] = {
 	{"sha256_calc",     js_sha256_calc,     1,  JSTYPE_STRING,  JSDOCSTR("text [,<i>bool</i> hex=false]")
 	 , JSDOCSTR("Calculate and return 256-bit SHA-256 digest of text string, result encoded in base64 (default) or hexadecimal (64 hex digits)")
 	 , 32200},
-	{"gethostbyname",   js_resolve_ip,      1,  JSTYPE_ALIAS },
+	{"gethostbyname",   js_resolve_ip,      1,  JSTYPE_ALIAS , NULL, NULL, 31012},
 	{"resolve_ip",      js_resolve_ip,      1,  JSTYPE_STRING,  JSDOCSTR("<i>string</i> hostname [,<i>bool</i> array=false]")
 	 , JSDOCSTR("Resolve IP address of specified hostname (AKA gethostbyname).  If <i>array</i> is <tt>true</tt>, will return "
 		        "an array of all addresses rather than just the first one (upon success).  Returns <tt>null</tt> if unable to resolve address.")
 	 , 311},
-	{"gethostbyaddr",   js_resolve_host,    1,  JSTYPE_ALIAS },
+	{"gethostbyaddr",   js_resolve_host,    1,  JSTYPE_ALIAS , NULL, NULL, 31012},
 	{"resolve_host",    js_resolve_host,    1,  JSTYPE_STRING,  JSDOCSTR("ip_address")
 	 , JSDOCSTR("Resolve hostname of specified IP address (AKA gethostbyaddr).  Returns <tt>null</tt> if unable to resolve address.")
 	 , 311},
@@ -5742,11 +5751,124 @@ bool js_CreateGlobalObject(JSContext* cx, scfg_t* cfg, jsSyncMethodSpec* methods
 		free(p);
 		return FALSE;
 	}
-#ifdef BUILD_JSDOCS
-	js_DescribeSyncObject(cx, *glob
-	                      , "Top-level functions and properties (common to all servers, services, and <i>JSexec</i>)", 310);
-#endif
 
 	return TRUE;
 }
+
+#ifdef BUILD_JSDOCS
+static const char* const js_global_const_errno[] = {
+	"EPERM", "ENOENT", "ESRCH", "EIO", "ENXIO", "E2BIG", "ENOEXEC", "EBADF", "ECHILD", "EAGAIN",
+	"ENOMEM", "EACCES", "EFAULT", "EBUSY", "EEXIST", "EXDEV", "ENODEV", "ENOTDIR", "EISDIR",
+	"EINVAL", "ENFILE", "EMFILE", "ENOTTY", "EFBIG", "ENOSPC", "ESPIPE", "EROFS", "EMLINK",
+	"EPIPE", "EDOM", "ERANGE", "EDEADLOCK", "ENAMETOOLONG", "ENOTEMPTY", "EINTR", NULL
+};
+
+static const char* const js_global_const_sockerr[] = {
+	"ENOTSOCK", "EMSGSIZE", "EWOULDBLOCK", "EPROTOTYPE", "ENOPROTOOPT",
+	"EPROTONOSUPPORT", "ESOCKTNOSUPPORT", "EOPNOTSUPP", "EPFNOSUPPORT", "EAFNOSUPPORT",
+	"EADDRINUSE", "EADDRNOTAVAIL", "ECONNABORTED", "ECONNRESET", "ENOBUFS", "EISCONN", "ENOTCONN",
+	"ESHUTDOWN", "ETIMEDOUT", "ECONNREFUSED", "EINPROGRESS", NULL
+};
+
+static const char* const js_global_const_loglevel[] = {
+	"LOG_EMERG", "LOG_ALERT", "LOG_CRIT", "LOG_ERR", "LOG_ERROR", "LOG_WARNING", "LOG_NOTICE",
+	"LOG_INFO", "LOG_DEBUG", NULL
+};
+
+static const char* const js_global_const_other[] = {
+	"INVALID_SOCKET", NULL
+};
+
+static const jsdoc_const_group_t js_global_const_groups[] = {
+	{"Error numbers", "System error numbers, the values of <tt>errno</tt> (the numbers are platform-dependent)", js_global_const_errno},
+	{"Socket error numbers", "Socket-related error numbers, the values of <tt>socket_errno</tt> (the numbers are platform-dependent)", js_global_const_sockerr},
+	{"Log levels", "Severity values for <tt>log()</tt>, most severe first", js_global_const_loglevel},
+	{"Other", "Other global constants", js_global_const_other},
+	{NULL, NULL, NULL}
+};
+#endif
+
+#ifdef BUILD_JSDOCS
+/* Properties the host program creates on the global object itself */
+static jsSyncPropertySpec js_global_host_doc_properties[] = {
+/*		 name,	tinyid,	flags,	ver	*/
+	{   "user",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	310
+	    , JSDOCSTR("Instance of the <a href=#User_class>User class</a> representing the current user 'online'") JSDOCTYPE(JSDOC_TYPE_OBJECT)},
+	{   "argc",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31009
+	    , JSDOCSTR("Count of arguments passed to the script") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "argv",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31009
+	    , JSDOCSTR("Array of argument strings (argv.length == argc)") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
+	{0}
+};
+
+/* The input/output functions that jsexec (and the terminal server) define on
+ * the global object themselves, so no spec table in this file defines them;
+ * documented here from jsexec.cpp's table (the wording the docs have always
+ * used) */
+static jsSyncMethodSpec js_global_host_doc_methods[] = {
+	{"log",             NULL,             1,  JSTYPE_STRING,  JSDOCSTR("[<i>number</i> level=LOG_INFO,] value [,value]")
+	 , JSDOCSTR("Add a line of text to the server and/or system log.<br>"
+		        "<i>values</i> are typically string constants or variables (each logged as a separate log message),<br>"
+		        "<i>level</i> is the severity of the message to be logged, one of the globally-defined values, in decreasing severity:<br>"
+		        "<tt>LOG_EMERG, LOG_ALERT, LOG_CRIT, LOG_ERR, LOG_WARNING, LOG_NOTICE, LOG_INFO, and LOG_DEBUG</tt> (default: <tt>LOG_INFO</tt>)")
+	 , 311
+	},
+	{"read",            NULL,            0,  JSTYPE_STRING,  JSDOCSTR("[count=128]")
+	 , JSDOCSTR("Read up to <tt>count</tt> characters from input stream and return as a string or <tt>undefined</tt> upon error")
+	 , 311
+	},
+	{"readln",          NULL,          0,  JSTYPE_STRING,  JSDOCSTR("[count=128]")
+	 , JSDOCSTR("Read a single line, up to <tt>count</tt> characters, from input stream and return as a string or <tt>undefined</tt> upon error")
+	 , 311
+	},
+	{"write",           NULL,           0,  JSTYPE_VOID,    JSDOCSTR("value [,value]")
+	 , JSDOCSTR("Send one or more values (typically strings) to the output stream")
+	 , 311
+	},
+	{"write_raw",       NULL,               0,  JSTYPE_VOID,    JSDOCSTR("value [,value]")
+	 , JSDOCSTR("Send a stream of bytes (possibly containing NUL or special control code sequences) to the output stream")
+	 , 314
+	},
+	{"writeln",         NULL,         0,  JSTYPE_VOID,    JSDOCSTR("value [,value]")
+	 , JSDOCSTR("Send a line of text to the output stream with automatic line termination (CRLF), "
+		        "<i>values</i> are typically string constants or variables (AKA print)")
+	 , 311
+	},
+	{"printf",          NULL,          1,  JSTYPE_STRING,  JSDOCSTR("<i>string</i> format [,value][,value]")
+	 , JSDOCSTR("Send a C-style formatted string of text to the output stream.  See also the <tt>format()</tt> function.")
+	 , 310
+	},
+	{"alert",           NULL,           1,  JSTYPE_VOID,    JSDOCSTR("value")
+	 , JSDOCSTR("Send an alert message (ala client-side JS) to the output stream")
+	 , 310
+	},
+	{"prompt",          NULL,          1,  JSTYPE_STRING,  JSDOCSTR("[<i>string</i> text] [,<i>string</i> value] [,<i>number</i> k_mode=K_EDIT]")
+	 , JSDOCSTR("Display a prompt (<tt>text</tt>) and return a string of user input (ala client-side JS) or <tt>null</tt> upon no-input<br>"
+		        "<tt>value</tt> is an optional default string to be edited (used with the <tt>k_mode K_EDIT</tt> flag)<br>"
+		        "See <tt>sbbsdefs.js</tt> for all valid <tt>K_</tt> (keyboard-input) mode flags.")
+	 , 310
+	},
+	{"confirm",         NULL,         1,  JSTYPE_BOOLEAN, JSDOCSTR("value")
+	 , JSDOCSTR("Display a Yes/No prompt and return <tt>true</tt> or <tt>false</tt> "
+		        "based on user's confirmation (ala client-side JS, <tt>true</tt> = yes)<br>"
+		        "see also <tt>console.yesno()<tt>")
+	 , 310
+	},
+	{"deny",            NULL,            1,  JSTYPE_BOOLEAN, JSDOCSTR("value")
+	 , JSDOCSTR("Display a No/Yes prompt and returns <tt>true</tt> or <tt>false</tt> "
+		        "based on user's denial (<tt>true</tt> = no)<br>"
+		        "see also <tt>console.noyes()<tt>")
+	 , 31501
+	},
+	{0}
+};
+
+void js_register_global_docs(jsdoc_registry_t* reg)
+{
+	jsdoc_object_t obj = {"global", js_global_desc, 310, js_global_properties, js_global_functions, js_global_const_ints, NULL, NULL, 0, js_global_host_doc_properties, js_global_host_doc_methods, js_global_const_groups};
+
+	jsdoc_registry_add(reg, &obj);
+}
+#endif
+
 #endif  /* JAVSCRIPT */

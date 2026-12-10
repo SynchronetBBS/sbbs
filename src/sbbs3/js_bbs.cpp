@@ -20,9 +20,15 @@
  ****************************************************************************/
 
 #include "sbbs.h"
+#include "jsdocreg.h"
+
+#ifdef BUILD_JSDOCS
+static const char js_bbs_desc[] = "Controls the Terminal Server (traditional BBS) experience";
+#endif
 #include "js_request.h"
 #include "filedat.h"
 #include "readtext.h"
+
 
 #ifdef JAVASCRIPT
 
@@ -161,138 +167,6 @@ enum {
 	, BBS_PROP_OPTEXT
 };
 
-#ifdef BUILD_JSDOCS
-static const char* bbs_prop_desc[] = {
-	"System status bit-flags (see <tt>SS_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions)"
-	, "Startup options bit-flags (see <tt>BBS_OPT_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions)"
-	, "Answer time, in <i>time_t</i> format"
-	, "Logon time, in <i>time_t</i> format"
-	, "System logon number of the current user's logon, or 0 if the logon was not counted in the system statistics"
-	, "Time from which user's time left is calculated, in <i>time_t</i> format"
-	, "Current file new-scan time, in <i>time_t</i> format"
-	, "Previous file new-scan time, in <i>time_t</i> format"
-	, "Online (see <tt>ON_*</tt> in <tt>sbbsdefs.js</tt> for valid values)"
-	, "Time left (in seconds)"
-	, "Time of next exclusive event (in <i>time_t</i> format), or 0 if none"
-	, "Internal code of next exclusive event"
-
-	, "First node number (of this instance of Synchronet)"
-	, "Last node number (of this instance of Synchronet)"
-
-	, "Current node number"
-	, "Current node settings bit-flags (see <tt>NM_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions)"
-	, "Current node status value (see <tt>nodedefs.js</tt> for valid values)"
-	, "Current node error counter"
-	, "Current node action (see <tt>nodedefs.js</tt> for valid values)"
-	, "Current node user number (<i>useron</i> value)"
-	, "Current node connection type (see <tt>nodedefs.js</tt> for valid values)"
-	, "Current node misc value (see <tt>nodedefs.js</tt> for valid values)"
-	, "Current node aux value"
-	, "Current node extended aux (<i>extaux</i>) value"
-	, "Validation feedback user for this node (or 0 for no validation feedback required)"
-
-	, "Bytes uploaded during this session"
-	, "Bytes downloaded during this session"
-	, "Files uploaded during this session"
-	, "Files downloaded during this session"
-	, "Messages posted during this session"
-	, "E-mails sent during this session"
-	, "Feedback messages sent during this session"
-	, "Messages read during this session"
-
-	, "Menu subdirectory (overrides default)"
-	, "Menu file (overrides default)"
-	, "Total main menu commands received from user during this session"
-	, "Total file menu commands received from user during this session"
-
-	, "Current message group"
-	, "Current message sub-board"
-	, "Current message sub-board internal code"
-	, "Current file library"
-	, "Current file directory"
-	, "Current file directory internal code"
-
-	, "Remote connection type"
-	, "Login name given during RLogin negotiation"
-	, "Password specified during RLogin negotiation"
-	, "Terminal specified during RLogin negotiation"
-	, "Client name"
-
-	, "Error level returned from last executed external program"
-
-	/* READ ONLY */
-	, "Message group name of message being read"
-	, "Message group description of message being read"
-	, "Message group number of message being read"
-	, "Sub-board name of message being read"
-	, "Sub-board description of message being read"
-	, "Sub-board internal code of message being read"
-	, "Sub-board number of message being read"
-	, "Message base attributes"
-	, "Highest message number in message base"
-	, "Total number of messages in message base"
-	, "Number of messages loaded from message base"
-	, "Current message number in message base"
-
-	/* READ ONLY */
-	, "Message recipient name"
-	, "Message recipient extension"
-	, "Message recipient network address"
-	, "Message recipient agent type"
-	, "Message sender name"
-	, "Message sender extension"
-	, "Message sender network address"
-	, "Message sender BBS ID"
-	, "Message sender agent type"
-	, "Message reply-to name"
-	, "Message reply-to extension"
-	, "Message reply-to network address"
-	, "Message reply-to agent type"
-	, "Message subject"
-	, "Message date/time"
-	, "Message time zone"
-	, "Message date/time imported"
-	, "Message attributes"
-	, "Message auxiliary attributes"
-	, "Message network attributes"
-	, "Message header offset"
-	, "Message number (unique, monotonically incrementing)"
-	, "Message expiration"
-	, "Message forwarded"
-	, "Message thread identifier (0 if unknown)"
-	, "Message thread, back message number"
-	, "Message thread, next message number"
-	, "Message thread, message number of first reply to this message"
-	, "Message identifier"
-	, "Message replied-to identifier"
-	, "Message delivery attempt counter"
-
-	, "Message header displayed at top-of-screen"
-
-	, "File name"
-	, "File description"
-	, "File directory (number)"
-	, "File attribute flags"
-	, "File date"
-	, "File size (in bytes)"
-	, "File credit value"
-	, "File uploader (user name)"
-	, "File upload date"
-	, "File last-download date"
-	, "File download count"
-
-	, "Most recent file download rate (in characters/bytes per second)"
-	, "Number of files in batch upload queue"
-	, "Number of files in batch download queue"
-	, "Number of bytes in batch download queue"
-	, "Cost (in credits) to download all files in batch download queue"
-	, "Estimated time (in seconds) to download all files in batch download queue"
-
-	, "Current command shell/module <i>command string</i> value (see <tt>STR</tt> @-code)"
-	, "Optional text string to be displayed to user in a menu/text file (see <tt>OPTEXT</tt> @-code)"
-	, NULL
-};
-#endif
 
 extern JSClass js_bbs_class; // defined later
 static sbbs_t *js_GetPrivate(JSContext *cx, JSObject *obj)
@@ -1032,127 +906,239 @@ static JSBool js_bbs_set(JSContext *cx, JSObject *obj, jsid id, JSBool strict, j
 static jsSyncPropertySpec js_bbs_properties[] = {
 /*		 name				,tinyid					,flags				,ver	*/
 
-	{   "sys_status", BBS_PROP_SYS_STATUS, JSPROP_ENUMERATE, 310},
-	{   "startup_options", BBS_PROP_STARTUP_OPT, JSPROP_ENUMERATE, 310},
-	{   "answer_time", BBS_PROP_ANSWER_TIME, JSPROP_ENUMERATE, 310},
-	{   "logon_time", BBS_PROP_LOGON_TIME, JSPROP_ENUMERATE, 310},
-	{   "logon_number", BBS_PROP_LOGON_NUMBER, PROP_READONLY, 322},
-	{   "start_time", BBS_PROP_START_TIME, JSPROP_ENUMERATE, 314},
-	{   "new_file_time", BBS_PROP_NS_TIME, JSPROP_ENUMERATE, 310},
-	{   "last_new_file_time", BBS_PROP_LAST_NS_TIME, JSPROP_ENUMERATE, 310},
-	{   "online", BBS_PROP_ONLINE, JSPROP_ENUMERATE, 310},
-	{   "timeleft", BBS_PROP_TIMELEFT, JSPROP_READONLY, 310},                   /* alias */
-	{   "time_left", BBS_PROP_TIMELEFT, PROP_READONLY, 311},
-	{   "event_time", BBS_PROP_EVENT_TIME, PROP_READONLY, 311},
-	{   "event_code", BBS_PROP_EVENT_CODE, PROP_READONLY, 311},
-	{   "first_node", BBS_PROP_FIRST_NODE, PROP_READONLY, 320},
-	{   "last_node", BBS_PROP_LAST_NODE, PROP_READONLY, 320},
-	{   "node_num", BBS_PROP_NODE_NUM, PROP_READONLY, 310},
-	{   "node_settings", BBS_PROP_NODE_SETTINGS, JSPROP_ENUMERATE, 310},
-	{   "node_status", BBS_PROP_NODE_STATUS, PROP_READONLY, 31700},
-	{   "node_errors", BBS_PROP_NODE_ERRORS, PROP_READONLY, 31700},
-	{   "node_action", BBS_PROP_NODE_ACTION, JSPROP_ENUMERATE, 310},
-	{   "node_useron", BBS_PROP_NODE_USERON, PROP_READONLY, 31700},
-	{   "node_connection", BBS_PROP_NODE_CONNECTION, PROP_READONLY, 31700},
-	{   "node_misc", BBS_PROP_NODE_MISC, PROP_READONLY, 31700},
-	{   "node_aux", BBS_PROP_NODE_AUX, PROP_READONLY, 31700},
-	{   "node_extaux", BBS_PROP_NODE_EXTAUX, PROP_READONLY, 31700},
-	{   "node_val_user", BBS_PROP_NODE_VAL_USER, JSPROP_ENUMERATE, 310},
-	{   "logon_ulb", BBS_PROP_LOGON_ULB, JSPROP_ENUMERATE, 310},
-	{   "logon_dlb", BBS_PROP_LOGON_DLB, JSPROP_ENUMERATE, 310},
-	{   "logon_uls", BBS_PROP_LOGON_ULS, JSPROP_ENUMERATE, 310},
-	{   "logon_dls", BBS_PROP_LOGON_DLS, JSPROP_ENUMERATE, 310},
-	{   "logon_posts", BBS_PROP_LOGON_POSTS, JSPROP_ENUMERATE, 310},
-	{   "logon_emails", BBS_PROP_LOGON_EMAILS, JSPROP_ENUMERATE, 310},
-	{   "logon_fbacks", BBS_PROP_LOGON_FBACKS, JSPROP_ENUMERATE, 310},
-	{   "posts_read", BBS_PROP_POSTS_READ, JSPROP_ENUMERATE, 310},
-	{   "menu_dir", BBS_PROP_MENU_DIR, JSPROP_ENUMERATE, 310},
-	{   "menu_file", BBS_PROP_MENU_FILE, JSPROP_ENUMERATE, 310},
-	{   "main_cmds", BBS_PROP_MAIN_CMDS, JSPROP_ENUMERATE, 310},
-	{   "file_cmds", BBS_PROP_FILE_CMDS, JSPROP_ENUMERATE, 310},
-	{   "curgrp", BBS_PROP_CURGRP, JSPROP_ENUMERATE, 310},
-	{   "cursub", BBS_PROP_CURSUB, JSPROP_ENUMERATE, 310},
-	{   "cursub_code", BBS_PROP_CURSUB_CODE, JSPROP_ENUMERATE, 314},
-	{   "curlib", BBS_PROP_CURLIB, JSPROP_ENUMERATE, 310},
-	{   "curdir", BBS_PROP_CURDIR, JSPROP_ENUMERATE, 310},
-	{   "curdir_code", BBS_PROP_CURDIR_CODE, JSPROP_ENUMERATE, 314},
-	{   "connection", BBS_PROP_CONNECTION, PROP_READONLY, 310},
-	{   "rlogin_name", BBS_PROP_RLOGIN_NAME, JSPROP_ENUMERATE, 310},
-	{   "rlogin_password", BBS_PROP_RLOGIN_PASS, JSPROP_ENUMERATE, 315},
-	{   "rlogin_terminal", BBS_PROP_RLOGIN_TERM, JSPROP_ENUMERATE, 316},
-	{   "client_name", BBS_PROP_CLIENT_NAME, JSPROP_ENUMERATE, 310},
-	{   "errorlevel", BBS_PROP_ERRORLEVEL, PROP_READONLY, 312},
+	{   "sys_status", BBS_PROP_SYS_STATUS, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("System status bit-flags (see <tt>SS_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "startup_options", BBS_PROP_STARTUP_OPT, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Startup options bit-flags (see <tt>BBS_OPT_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "answer_time", BBS_PROP_ANSWER_TIME, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Answer time, in <i>time_t</i> format") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "logon_time", BBS_PROP_LOGON_TIME, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Logon time, in <i>time_t</i> format") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "logon_number", BBS_PROP_LOGON_NUMBER, PROP_READONLY, 322
+		, JSDOCSTR("System logon number of the current user's logon, or 0 if the logon was not counted in the system statistics") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "start_time", BBS_PROP_START_TIME, JSPROP_ENUMERATE, 314
+		, JSDOCSTR("Time from which user's time left is calculated, in <i>time_t</i> format") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "new_file_time", BBS_PROP_NS_TIME, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Current file new-scan time, in <i>time_t</i> format") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "last_new_file_time", BBS_PROP_LAST_NS_TIME, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Previous file new-scan time, in <i>time_t</i> format") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "online", BBS_PROP_ONLINE, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Online (see <tt>ON_*</tt> in <tt>sbbsdefs.js</tt> for valid values)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "timeleft", BBS_PROP_TIMELEFT, JSPROP_READONLY, 310, NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},                   /* alias */
+	{   "time_left", BBS_PROP_TIMELEFT, PROP_READONLY, 311
+		, JSDOCSTR("Time left (in seconds)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "event_time", BBS_PROP_EVENT_TIME, PROP_READONLY, 311
+		, JSDOCSTR("Time of next exclusive event (in <i>time_t</i> format), or 0 if none") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "event_code", BBS_PROP_EVENT_CODE, PROP_READONLY, 311
+		, JSDOCSTR("Internal code of next exclusive event") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "first_node", BBS_PROP_FIRST_NODE, PROP_READONLY, 320
+		, JSDOCSTR("First node number (of this instance of Synchronet)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "last_node", BBS_PROP_LAST_NODE, PROP_READONLY, 320
+		, JSDOCSTR("Last node number (of this instance of Synchronet)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "node_num", BBS_PROP_NODE_NUM, PROP_READONLY, 310
+		, JSDOCSTR("Current node number") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "node_settings", BBS_PROP_NODE_SETTINGS, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Current node settings bit-flags (see <tt>NM_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "node_status", BBS_PROP_NODE_STATUS, PROP_READONLY, 31700
+		, JSDOCSTR("Current node status value (see <tt>nodedefs.js</tt> for valid values)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "node_errors", BBS_PROP_NODE_ERRORS, PROP_READONLY, 31700
+		, JSDOCSTR("Current node error counter") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "node_action", BBS_PROP_NODE_ACTION, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Current node action (see <tt>nodedefs.js</tt> for valid values)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "node_useron", BBS_PROP_NODE_USERON, PROP_READONLY, 31700
+		, JSDOCSTR("Current node user number (<i>useron</i> value)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "node_connection", BBS_PROP_NODE_CONNECTION, PROP_READONLY, 31700
+		, JSDOCSTR("Current node connection type (see <tt>nodedefs.js</tt> for valid values)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "node_misc", BBS_PROP_NODE_MISC, PROP_READONLY, 31700
+		, JSDOCSTR("Current node misc value (see <tt>nodedefs.js</tt> for valid values)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "node_aux", BBS_PROP_NODE_AUX, PROP_READONLY, 31700
+		, JSDOCSTR("Current node aux value") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "node_extaux", BBS_PROP_NODE_EXTAUX, PROP_READONLY, 31700
+		, JSDOCSTR("Current node extended aux (<i>extaux</i>) value") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "node_val_user", BBS_PROP_NODE_VAL_USER, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Validation feedback user for this node (or 0 for no validation feedback required)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "logon_ulb", BBS_PROP_LOGON_ULB, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Bytes uploaded during this session") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "logon_dlb", BBS_PROP_LOGON_DLB, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Bytes downloaded during this session") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "logon_uls", BBS_PROP_LOGON_ULS, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Files uploaded during this session") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "logon_dls", BBS_PROP_LOGON_DLS, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Files downloaded during this session") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "logon_posts", BBS_PROP_LOGON_POSTS, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Messages posted during this session") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "logon_emails", BBS_PROP_LOGON_EMAILS, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("E-mails sent during this session") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "logon_fbacks", BBS_PROP_LOGON_FBACKS, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Feedback messages sent during this session") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "posts_read", BBS_PROP_POSTS_READ, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Messages read during this session") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "menu_dir", BBS_PROP_MENU_DIR, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Menu subdirectory (overrides default)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "menu_file", BBS_PROP_MENU_FILE, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Menu file (overrides default)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "main_cmds", BBS_PROP_MAIN_CMDS, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Total main menu commands received from user during this session") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "file_cmds", BBS_PROP_FILE_CMDS, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Total file menu commands received from user during this session") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "curgrp", BBS_PROP_CURGRP, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Current message group") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "cursub", BBS_PROP_CURSUB, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Current message sub-board") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "cursub_code", BBS_PROP_CURSUB_CODE, JSPROP_ENUMERATE, 314
+		, JSDOCSTR("Current message sub-board internal code") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "curlib", BBS_PROP_CURLIB, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Current file library") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "curdir", BBS_PROP_CURDIR, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Current file directory") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "curdir_code", BBS_PROP_CURDIR_CODE, JSPROP_ENUMERATE, 314
+		, JSDOCSTR("Current file directory internal code") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "connection", BBS_PROP_CONNECTION, PROP_READONLY, 310
+		, JSDOCSTR("Remote connection type") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "rlogin_name", BBS_PROP_RLOGIN_NAME, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Login name given during RLogin negotiation") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "rlogin_password", BBS_PROP_RLOGIN_PASS, JSPROP_ENUMERATE, 315
+		, JSDOCSTR("Password specified during RLogin negotiation") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "rlogin_terminal", BBS_PROP_RLOGIN_TERM, JSPROP_ENUMERATE, 316
+		, JSDOCSTR("Terminal specified during RLogin negotiation") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "client_name", BBS_PROP_CLIENT_NAME, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Client name") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "errorlevel", BBS_PROP_ERRORLEVEL, PROP_READONLY, 312
+		, JSDOCSTR("Error level returned from last executed external program") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 
-	{   "smb_group", BBS_PROP_SMB_GROUP, PROP_READONLY, 310},
-	{   "smb_group_desc", BBS_PROP_SMB_GROUP_DESC, PROP_READONLY, 310},
-	{   "smb_group_number", BBS_PROP_SMB_GROUP_NUM, PROP_READONLY, 310},
-	{   "smb_sub", BBS_PROP_SMB_SUB, PROP_READONLY, 310},
-	{   "smb_sub_desc", BBS_PROP_SMB_SUB_DESC, PROP_READONLY, 310},
-	{   "smb_sub_code", BBS_PROP_SMB_SUB_CODE, PROP_READONLY, 310},
-	{   "smb_sub_number", BBS_PROP_SMB_SUB_NUM, PROP_READONLY, 310},
-	{   "smb_attr", BBS_PROP_SMB_ATTR, PROP_READONLY, 310},
-	{   "smb_last_msg", BBS_PROP_SMB_LAST_MSG, PROP_READONLY, 310},
-	{   "smb_total_msgs", BBS_PROP_SMB_TOTAL_MSGS, PROP_READONLY, 310},
-	{   "smb_msgs", BBS_PROP_SMB_MSGS, PROP_READONLY, 310},
-	{   "smb_curmsg", BBS_PROP_SMB_CURMSG, JSPROP_ENUMERATE, 310},
+	{   "smb_group", BBS_PROP_SMB_GROUP, PROP_READONLY, 310
+		, JSDOCSTR("Message group name of message being read") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "smb_group_desc", BBS_PROP_SMB_GROUP_DESC, PROP_READONLY, 310
+		, JSDOCSTR("Message group description of message being read") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "smb_group_number", BBS_PROP_SMB_GROUP_NUM, PROP_READONLY, 310
+		, JSDOCSTR("Message group number of message being read") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "smb_sub", BBS_PROP_SMB_SUB, PROP_READONLY, 310
+		, JSDOCSTR("Sub-board name of message being read") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "smb_sub_desc", BBS_PROP_SMB_SUB_DESC, PROP_READONLY, 310
+		, JSDOCSTR("Sub-board description of message being read") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "smb_sub_code", BBS_PROP_SMB_SUB_CODE, PROP_READONLY, 310
+		, JSDOCSTR("Sub-board internal code of message being read") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "smb_sub_number", BBS_PROP_SMB_SUB_NUM, PROP_READONLY, 310
+		, JSDOCSTR("Sub-board number of message being read") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "smb_attr", BBS_PROP_SMB_ATTR, PROP_READONLY, 310
+		, JSDOCSTR("Message base attributes") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "smb_last_msg", BBS_PROP_SMB_LAST_MSG, PROP_READONLY, 310
+		, JSDOCSTR("Highest message number in message base") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "smb_total_msgs", BBS_PROP_SMB_TOTAL_MSGS, PROP_READONLY, 310
+		, JSDOCSTR("Total number of messages in message base") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "smb_msgs", BBS_PROP_SMB_MSGS, PROP_READONLY, 310
+		, JSDOCSTR("Number of messages loaded from message base") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "smb_curmsg", BBS_PROP_SMB_CURMSG, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Current message number in message base") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 
-	{   "msg_to", BBS_PROP_MSG_TO, PROP_READONLY, 310},
-	{   "msg_to_ext", BBS_PROP_MSG_TO_EXT, PROP_READONLY, 310},
-	{   "msg_to_net", BBS_PROP_MSG_TO_NET, PROP_READONLY, 310},
-	{   "msg_to_agent", BBS_PROP_MSG_TO_AGENT, PROP_READONLY, 310},
-	{   "msg_from", BBS_PROP_MSG_FROM, PROP_READONLY, 310},
-	{   "msg_from_ext", BBS_PROP_MSG_FROM_EXT, PROP_READONLY, 310},
-	{   "msg_from_net", BBS_PROP_MSG_FROM_NET, PROP_READONLY, 310},
-	{   "msg_from_bbsid", BBS_PROP_MSG_FROM_BBSID, PROP_READONLY, 31802},
-	{   "msg_from_agent", BBS_PROP_MSG_FROM_AGENT, PROP_READONLY, 310},
-	{   "msg_replyto", BBS_PROP_MSG_REPLYTO, PROP_READONLY, 310},
-	{   "msg_replyto_ext", BBS_PROP_MSG_REPLYTO_EXT, PROP_READONLY, 310},
-	{   "msg_replyto_net", BBS_PROP_MSG_REPLYTO_NET, PROP_READONLY, 310},
-	{   "msg_replyto_agent", BBS_PROP_MSG_REPLYTO_AGENT, PROP_READONLY, 310},
-	{   "msg_subject", BBS_PROP_MSG_SUBJECT, PROP_READONLY, 310},
-	{   "msg_date", BBS_PROP_MSG_DATE, PROP_READONLY, 310},
-	{   "msg_timezone", BBS_PROP_MSG_TIMEZONE, PROP_READONLY, 310},
-	{   "msg_date_imported", BBS_PROP_MSG_DATE_IMPORTED, PROP_READONLY, 310},
-	{   "msg_attr", BBS_PROP_MSG_ATTR, PROP_READONLY, 310},
-	{   "msg_auxattr", BBS_PROP_MSG_AUXATTR, PROP_READONLY, 310},
-	{   "msg_netattr", BBS_PROP_MSG_NETATTR, PROP_READONLY, 310},
-	{   "msg_offset", BBS_PROP_MSG_OFFSET, PROP_READONLY, 310},
-	{   "msg_number", BBS_PROP_MSG_NUMBER, JSPROP_ENUMERATE, 310},
-	{   "msg_expiration", BBS_PROP_MSG_EXPIRATION, PROP_READONLY, 310},
-	{   "msg_forwarded", BBS_PROP_MSG_FORWARDED, PROP_READONLY, 310},
-	{   "msg_thread_id", BBS_PROP_MSG_THREAD_BACK, PROP_READONLY, 316},
-	{   "msg_thread_back", BBS_PROP_MSG_THREAD_BACK, PROP_READONLY, 312},
-	{   "msg_thread_orig", BBS_PROP_MSG_THREAD_BACK, JSPROP_READONLY, 310},     /* alias */
-	{   "msg_thread_next", BBS_PROP_MSG_THREAD_NEXT, PROP_READONLY, 310},
-	{   "msg_thread_first", BBS_PROP_MSG_THREAD_FIRST, PROP_READONLY, 310},
-	{   "msg_id", BBS_PROP_MSG_ID, PROP_READONLY, 310},
-	{   "msg_reply_id", BBS_PROP_MSG_REPLY_ID, PROP_READONLY, 310},
+	{   "msg_to", BBS_PROP_MSG_TO, PROP_READONLY, 310
+		, JSDOCSTR("Message recipient name") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "msg_to_ext", BBS_PROP_MSG_TO_EXT, PROP_READONLY, 310
+		, JSDOCSTR("Message recipient extension") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "msg_to_net", BBS_PROP_MSG_TO_NET, PROP_READONLY, 310
+		, JSDOCSTR("Message recipient network address") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "msg_to_agent", BBS_PROP_MSG_TO_AGENT, PROP_READONLY, 310
+		, JSDOCSTR("Message recipient agent type") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_from", BBS_PROP_MSG_FROM, PROP_READONLY, 310
+		, JSDOCSTR("Message sender name") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "msg_from_ext", BBS_PROP_MSG_FROM_EXT, PROP_READONLY, 310
+		, JSDOCSTR("Message sender extension") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "msg_from_net", BBS_PROP_MSG_FROM_NET, PROP_READONLY, 310
+		, JSDOCSTR("Message sender network address") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "msg_from_bbsid", BBS_PROP_MSG_FROM_BBSID, PROP_READONLY, 31802
+		, JSDOCSTR("Message sender BBS ID") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "msg_from_agent", BBS_PROP_MSG_FROM_AGENT, PROP_READONLY, 310
+		, JSDOCSTR("Message sender agent type") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_replyto", BBS_PROP_MSG_REPLYTO, PROP_READONLY, 310
+		, JSDOCSTR("Message reply-to name") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "msg_replyto_ext", BBS_PROP_MSG_REPLYTO_EXT, PROP_READONLY, 310
+		, JSDOCSTR("Message reply-to extension") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "msg_replyto_net", BBS_PROP_MSG_REPLYTO_NET, PROP_READONLY, 310
+		, JSDOCSTR("Message reply-to network address") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "msg_replyto_agent", BBS_PROP_MSG_REPLYTO_AGENT, PROP_READONLY, 310
+		, JSDOCSTR("Message reply-to agent type") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_subject", BBS_PROP_MSG_SUBJECT, PROP_READONLY, 310
+		, JSDOCSTR("Message subject") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "msg_date", BBS_PROP_MSG_DATE, PROP_READONLY, 310
+		, JSDOCSTR("Message date/time") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_timezone", BBS_PROP_MSG_TIMEZONE, PROP_READONLY, 310
+		, JSDOCSTR("Message time zone") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_date_imported", BBS_PROP_MSG_DATE_IMPORTED, PROP_READONLY, 310
+		, JSDOCSTR("Message date/time imported") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_attr", BBS_PROP_MSG_ATTR, PROP_READONLY, 310
+		, JSDOCSTR("Message attributes") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_auxattr", BBS_PROP_MSG_AUXATTR, PROP_READONLY, 310
+		, JSDOCSTR("Message auxiliary attributes") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_netattr", BBS_PROP_MSG_NETATTR, PROP_READONLY, 310
+		, JSDOCSTR("Message network attributes") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_offset", BBS_PROP_MSG_OFFSET, PROP_READONLY, 310
+		, JSDOCSTR("Message header offset") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_number", BBS_PROP_MSG_NUMBER, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Message number (unique, monotonically incrementing)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_expiration", BBS_PROP_MSG_EXPIRATION, PROP_READONLY, 310
+		, JSDOCSTR("Message expiration") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_forwarded", BBS_PROP_MSG_FORWARDED, PROP_READONLY, 310
+		, JSDOCSTR("Message forwarded") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_thread_id", BBS_PROP_MSG_THREAD_BACK, PROP_READONLY, 316
+		, JSDOCSTR("Message thread identifier (0 if unknown)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_thread_back", BBS_PROP_MSG_THREAD_BACK, PROP_READONLY, 312
+		, JSDOCSTR("Message thread, back message number") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_thread_orig", BBS_PROP_MSG_THREAD_BACK, JSPROP_READONLY, 310, NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},     /* alias */
+	{   "msg_thread_next", BBS_PROP_MSG_THREAD_NEXT, PROP_READONLY, 310
+		, JSDOCSTR("Message thread, next message number") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_thread_first", BBS_PROP_MSG_THREAD_FIRST, PROP_READONLY, 310
+		, JSDOCSTR("Message thread, message number of first reply to this message") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_id", BBS_PROP_MSG_ID, PROP_READONLY, 310
+		, JSDOCSTR("Message identifier") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "msg_reply_id", BBS_PROP_MSG_REPLY_ID, PROP_READONLY, 310
+		, JSDOCSTR("Message replied-to identifier") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "msg_delivery_attempts", BBS_PROP_MSG_DELIVERY_ATTEMPTS
-		, PROP_READONLY, 310},
+		, PROP_READONLY, 310
+		, JSDOCSTR("Message delivery attempt counter") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 
-	{   "msghdr_top_of_screen", BBS_PROP_MSGHDR_TOS, PROP_READONLY, 31702},
+	{   "msghdr_top_of_screen", BBS_PROP_MSGHDR_TOS, PROP_READONLY, 31702
+		, JSDOCSTR("Message header displayed at top-of-screen") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 
-	{   "file_name", BBS_PROP_FILE_NAME, PROP_READONLY, 317},
-	{   "file_description", BBS_PROP_FILE_DESC, PROP_READONLY, 317},
-	{   "file_dir_number", BBS_PROP_FILE_DIR, PROP_READONLY, 317},
-	{   "file_attr", BBS_PROP_FILE_ATTR, PROP_READONLY, 317},
-	{   "file_date", BBS_PROP_FILE_DATE, PROP_READONLY, 317},
-	{   "file_size", BBS_PROP_FILE_SIZE, PROP_READONLY, 317},
-	{   "file_credits", BBS_PROP_FILE_CREDITS, PROP_READONLY, 317},
-	{   "file_uploader", BBS_PROP_FILE_ULER, PROP_READONLY, 317},
-	{   "file_upload_date", BBS_PROP_FILE_DATE_ULED, PROP_READONLY, 317},
-	{   "file_download_date", BBS_PROP_FILE_DATE_DLED, PROP_READONLY, 317},
-	{   "file_download_count", BBS_PROP_FILE_TIMES_DLED, PROP_READONLY, 317},
+	{   "file_name", BBS_PROP_FILE_NAME, PROP_READONLY, 317
+		, JSDOCSTR("File name") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "file_description", BBS_PROP_FILE_DESC, PROP_READONLY, 317
+		, JSDOCSTR("File description") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "file_dir_number", BBS_PROP_FILE_DIR, PROP_READONLY, 317
+		, JSDOCSTR("File directory (number)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "file_attr", BBS_PROP_FILE_ATTR, PROP_READONLY, 317
+		, JSDOCSTR("File attribute flags") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "file_date", BBS_PROP_FILE_DATE, PROP_READONLY, 317
+		, JSDOCSTR("File date") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "file_size", BBS_PROP_FILE_SIZE, PROP_READONLY, 317
+		, JSDOCSTR("File size (in bytes)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "file_credits", BBS_PROP_FILE_CREDITS, PROP_READONLY, 317
+		, JSDOCSTR("File credit value") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "file_uploader", BBS_PROP_FILE_ULER, PROP_READONLY, 317
+		, JSDOCSTR("File uploader (user name)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "file_upload_date", BBS_PROP_FILE_DATE_ULED, PROP_READONLY, 317
+		, JSDOCSTR("File upload date") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "file_download_date", BBS_PROP_FILE_DATE_DLED, PROP_READONLY, 317
+		, JSDOCSTR("File last-download date") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "file_download_count", BBS_PROP_FILE_TIMES_DLED, PROP_READONLY, 317
+		, JSDOCSTR("File download count") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 
-	{   "download_cps", BBS_PROP_DOWNLOAD_CPS, PROP_READONLY, 320},
-	{   "batch_upload_total", BBS_PROP_BATCH_UPLOAD_TOTAL, PROP_READONLY, 310},
-	{   "batch_dnload_total", BBS_PROP_BATCH_DNLOAD_TOTAL, PROP_READONLY, 310},
-	{   "batch_dnload_bytes", BBS_PROP_BATCH_DNLOAD_BYTES, PROP_READONLY, 321},
-	{   "batch_dnload_cost" , BBS_PROP_BATCH_DNLOAD_COST , PROP_READONLY, 321},
-	{   "batch_dnload_time" , BBS_PROP_BATCH_DNLOAD_TIME , PROP_READONLY, 321},
+	{   "download_cps", BBS_PROP_DOWNLOAD_CPS, PROP_READONLY, 320
+		, JSDOCSTR("Most recent file download rate (in characters/bytes per second)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "batch_upload_total", BBS_PROP_BATCH_UPLOAD_TOTAL, PROP_READONLY, 310
+		, JSDOCSTR("Number of files in batch upload queue") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "batch_dnload_total", BBS_PROP_BATCH_DNLOAD_TOTAL, PROP_READONLY, 310
+		, JSDOCSTR("Number of files in batch download queue") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "batch_dnload_bytes", BBS_PROP_BATCH_DNLOAD_BYTES, PROP_READONLY, 321
+		, JSDOCSTR("Number of bytes in batch download queue") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "batch_dnload_cost" , BBS_PROP_BATCH_DNLOAD_COST , PROP_READONLY, 321
+		, JSDOCSTR("Cost (in credits) to download all files in batch download queue") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "batch_dnload_time" , BBS_PROP_BATCH_DNLOAD_TIME , PROP_READONLY, 321
+		, JSDOCSTR("Estimated time (in seconds) to download all files in batch download queue") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 
-	{   "command_str", BBS_PROP_COMMAND_STR, JSPROP_ENUMERATE, 314},
-	{   "optext", BBS_PROP_OPTEXT, JSPROP_ENUMERATE, 321},
+	{   "command_str", BBS_PROP_COMMAND_STR, JSPROP_ENUMERATE, 314
+		, JSDOCSTR("Current command shell/module <i>command string</i> value (see <tt>STR</tt> @-code)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "optext", BBS_PROP_OPTEXT, JSPROP_ENUMERATE, 321
+		, JSDOCSTR("Optional text string to be displayed to user in a menu/text file (see <tt>OPTEXT</tt> @-code)") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{0}
 };
 
@@ -5360,7 +5346,7 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , JSDOCSTR("Hang-up (disconnect) the connected user/client immediately.")
 	 , 310
 	},
-	{"node_sync",       js_nodesync,        1,  JSTYPE_ALIAS },
+	{"node_sync",       js_nodesync,        1,  JSTYPE_ALIAS , NULL, NULL, 31007},
 	{"nodesync",        js_nodesync,        1,  JSTYPE_VOID,    JSDOCSTR("[clear-line=false]")
 	 , JSDOCSTR("Synchronize with node database, checks for messages, interruption, etc. (AKA node_sync), "
 		        "clears the current console line if there's a message to print when <i>clear-line</i> is <tt>true</tt>.")
@@ -5666,7 +5652,7 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , JSDOCSTR("Scan directories for files.")
 	 , 310
 	},
-	{"scan_posts",      js_scanposts,       1,  JSTYPE_ALIAS },
+	{"scan_posts",      js_scanposts,       1,  JSTYPE_ALIAS , NULL, NULL, 31006},
 	{"scan_msgs",       js_scanposts,       1,  JSTYPE_BOOLEAN, JSDOCSTR("[sub-board=<i>current</i>] [,<i>number</i> mode=SCAN_READ] [,<i>string</i> find]")
 	 , JSDOCSTR("Scan messages in the specified message sub-board (number or internal code), "
 		        "optionally search for 'find' string (AKA scan_posts).")
@@ -5752,7 +5738,7 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , JSDOCSTR("Verify system password, prompting for the password if not passed as an argument.")
 	 , 310
 	},
-	{"good_password",   js_chkpass,         1,  JSTYPE_ALIAS },
+	{"good_password",   js_chkpass,         1,  JSTYPE_ALIAS , NULL, NULL, 31011},
 	{"check_password",  js_chkpass,         1,  JSTYPE_BOOLEAN, JSDOCSTR("password, [forced_unique=false]")
 	 , JSDOCSTR("Check if requested user password meets minimum password requirements "
 		        "(length, uniqueness, etc.) (AKA good_password). Also checks the <tt>password.can</tt> filter file.<br>"
@@ -5918,13 +5904,24 @@ JSObject* js_CreateBbsObject(JSContext* cx, JSObject* parent)
 
 	js_CreateTextProperties(cx, obj);
 
-#ifdef BUILD_JSDOCS
-	js_DescribeSyncObject(cx, mods, "Global parent for stock or 3rd party persistently-stored load libraries and their data", 312);
-	js_DescribeSyncObject(cx, obj, "Controls the Terminal Server (traditional BBS) experience", 310);
-	js_CreateArrayOfStrings(cx, obj, "_property_desc_list", bbs_prop_desc, JSPROP_READONLY);
-#endif
 
 	return obj;
 }
+
+#ifdef BUILD_JSDOCS
+void js_register_bbs_docs(jsdoc_registry_t* reg)
+{
+	{
+		jsdoc_object_t obj = {"bbs", js_bbs_desc, 310, js_bbs_properties, js_bbs_functions, NULL, NULL, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"bbs.mods", "Global parent for stock or 3rd party persistently-stored load libraries and their data", 31200, NULL, NULL, NULL, NULL, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+}
+#endif
 
 #endif  /* JAVSCRIPT */

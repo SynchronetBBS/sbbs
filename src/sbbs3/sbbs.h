@@ -1557,6 +1557,9 @@ extern "C" {
 		uint8_t         flags;
 		int				ver;		/* version added/modified */
 		const char*		desc;		/* description */
+#ifdef BUILD_JSDOCS
+		uint8_t			type;		/* JSDOC_TYPE_*, set with JSDOCTYPE(); documentation only */
+#endif
 	} jsSyncPropertySpec;
 
 	typedef struct {
@@ -1584,13 +1587,23 @@ extern "C" {
 
 	#ifdef BUILD_JSDOCS	/* String compiled into debug build only, for JS documentation generation */
 		#define	JSDOCSTR(s)	s
+		/* The documented value type of a property (after JSDOCSTR(), in the table entry) */
+		#define JSDOCTYPE(t)	, t
+		enum {
+			JSDOC_TYPE_NONE = 0,
+			JSDOC_TYPE_STRING,
+			JSDOC_TYPE_NUMBER,
+			JSDOC_TYPE_BOOLEAN,
+			JSDOC_TYPE_OBJECT,
+			JSDOC_TYPE_ARRAY,
+			JSDOC_TYPE_DATE
+		};
 	#else
 		#define JSDOCSTR(s)	NULL
+		#define JSDOCTYPE(t)
 	#endif
 
 	/* main.cpp */
-	DLLEXPORT JSBool	js_DescribeSyncObject(JSContext* cx, JSObject* obj, const char*, int ver);
-	DLLEXPORT JSBool	js_DescribeSyncConstructor(JSContext* cx, JSObject* obj, const char*);
 	DLLEXPORT JSBool	js_DefineSyncMethods(JSContext* cx, JSObject* obj, jsSyncMethodSpec*);
 	DLLEXPORT JSBool	js_DefineSyncProperties(JSContext* cx, JSObject* obj, jsSyncPropertySpec*);
 	DLLEXPORT JSBool	js_SyncResolve(JSContext* cx, JSObject* obj, char *name, jsSyncPropertySpec* props, jsSyncMethodSpec* funcs, jsConstIntSpec* consts, int flags);

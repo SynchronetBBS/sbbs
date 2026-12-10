@@ -92,7 +92,7 @@ Source: "s:\sbbs\exec\svdmansi.com";                          DestDir: "{app}\ex
 Source: "s:\sbbs\exec\dosxtrn.exe";                           DestDir: "{app}\exec";  Flags: ignoreversion
 Source: "ctrl\text.dat";                                      DestDir: "{app}\ctrl";  Flags: ignoreversion
 ; Files git tracks (see gitfiles.isi), so local files never ship
-#expr GitFiles('exec ":(exclude)exec/baja.js" ":(exclude)exec/menu.js" ":(exclude)exec/sbbsedit.js" ":(exclude)exec/jsdocs.js" ":(exclude)exec/testbuild.js" ":(exclude)exec/load/menulib.js"', "")
+#expr GitFiles('exec ":(exclude)exec/baja.js" ":(exclude)exec/menu.js" ":(exclude)exec/sbbsedit.js" ":(exclude)exec/testbuild.js" ":(exclude)exec/load/menulib.js"', "")
 #expr GitFiles('text ":(exclude,glob)text/**/random*.msg"', "")
 #expr GitFiles('xtrn ":(exclude)xtrn/smm"', "; Tasks: upgrade_xtrn")
 #expr GitFiles('docs', "")

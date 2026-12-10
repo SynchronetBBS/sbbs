@@ -20,10 +20,20 @@
  ****************************************************************************/
 
 #include "sbbs.h"
+#include "jsdocreg.h"
+
+#ifdef BUILD_JSDOCS
+static const char js_filebase_desc[] = "Class used for accessing file databases";
+static const char js_filebase_desc_ctor[] = "To create a new FileBase object: "
+	                           "<tt>var filebase = new FileBase(<i>string</i> code_or_path, [<i>bool</i> is_path=false])</tt><br>"
+	                           "where <i>code_or_path</i> is a file directory internal code, or ...<br>"
+	                           "when <i>is_path</i> is <tt>true</tt>, the string parameter specifies the path to a file base (not an internal code) - new behavior in v3.21.";
+#endif
 #include "sauce.h"
 #include "filedat.h"
 #include "utf8.h"
 #include "js_request.h"
+
 
 typedef struct
 {
@@ -1774,47 +1784,41 @@ static JSBool js_filebase_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 static jsSyncPropertySpec js_filebase_properties[] = {
 /*		 name				,tinyid					,flags,				ver	*/
 
-	{   "error", FB_PROP_LAST_ERROR, FB_PROP_FLAGS,     31900 },
-	{   "last_error", FB_PROP_LAST_ERROR, JSPROP_READONLY,   31900 },               /* alias */
-	{   "status", FB_PROP_STATUS, FB_PROP_FLAGS,     31900 },
-	{   "file", FB_PROP_FILE, FB_PROP_FLAGS,     31900 },
-	{   "debug", FB_PROP_DEBUG, 0,                 31900 },
-	{   "retry_time", FB_PROP_RETRY_TIME, JSPROP_ENUMERATE,  31900 },
-	{   "retry_delay", FB_PROP_RETRY_DELAY, JSPROP_ENUMERATE,  31900 },
-	{   "first_file", FB_PROP_FIRST_FILE, FB_PROP_FLAGS,     31900 },
-	{   "last_file", FB_PROP_LAST_FILE, FB_PROP_FLAGS,     31900 },
-	{   "last_file_time", FB_PROP_LAST_FILE_TIME, FB_PROP_FLAGS,     31900 },
-	{   "files", FB_PROP_FILES, FB_PROP_FLAGS,     31900 },
-	{   "update_time", FB_PROP_UPDATE_TIME, JSPROP_ENUMERATE,  31900 },
-	{   "max_files", FB_PROP_MAX_FILES, FB_PROP_FLAGS,     31900 },
-	{   "max_age", FB_PROP_MAX_AGE, FB_PROP_FLAGS,     31900 },
-	{   "attributes", FB_PROP_ATTR, FB_PROP_FLAGS,     31900 },
-	{   "dirnum", FB_PROP_DIRNUM, FB_PROP_FLAGS,     31900 },
-	{   "is_open", FB_PROP_IS_OPEN, FB_PROP_FLAGS,     31900 },
+	{   "error", FB_PROP_LAST_ERROR, FB_PROP_FLAGS,     31900
+		, JSDOCSTR("Last occurred file base error description - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "last_error", FB_PROP_LAST_ERROR, JSPROP_READONLY,   31900 , NULL JSDOCTYPE(JSDOC_TYPE_STRING)},               /* alias */
+	{   "status", FB_PROP_STATUS, FB_PROP_FLAGS,     31900
+		, JSDOCSTR("Return value of last <i>SMB Library</i> function call - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "file", FB_PROP_FILE, FB_PROP_FLAGS,     31900
+		, JSDOCSTR("Base path and filename of file base - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "debug", FB_PROP_DEBUG, 0,                 31900 , NULL JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "retry_time", FB_PROP_RETRY_TIME, JSPROP_ENUMERATE,  31900
+		, JSDOCSTR("File base open/lock retry timeout (in seconds)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "retry_delay", FB_PROP_RETRY_DELAY, JSPROP_ENUMERATE,  31900
+		, JSDOCSTR("Delay between file base open/lock retries (in milliseconds)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "first_file", FB_PROP_FIRST_FILE, FB_PROP_FLAGS,     31900
+		, JSDOCSTR("First file number - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "last_file", FB_PROP_LAST_FILE, FB_PROP_FLAGS,     31900
+		, JSDOCSTR("Last file number - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "last_file_time", FB_PROP_LAST_FILE_TIME, FB_PROP_FLAGS,     31900
+		, JSDOCSTR("Time-stamp of last file - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "files", FB_PROP_FILES, FB_PROP_FLAGS,     31900
+		, JSDOCSTR("Total number of files - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "update_time", FB_PROP_UPDATE_TIME, JSPROP_ENUMERATE,  31900
+		, JSDOCSTR("Time-stamp of file base index (only writable when file base is closed)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "max_files", FB_PROP_MAX_FILES, FB_PROP_FLAGS,     31900
+		, JSDOCSTR("Maximum number of files before expiration - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "max_age", FB_PROP_MAX_AGE, FB_PROP_FLAGS,     31900
+		, JSDOCSTR("Maximum age (in days) of files to store - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "attributes", FB_PROP_ATTR, FB_PROP_FLAGS,     31900
+		, JSDOCSTR("File base attributes - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "dirnum", FB_PROP_DIRNUM, FB_PROP_FLAGS,     31900
+		, JSDOCSTR("Directory number (0-based, -1 if invalid) - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "is_open", FB_PROP_IS_OPEN, FB_PROP_FLAGS,     31900
+		, JSDOCSTR("<i>true</i> if the file base has been opened successfully - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{0}
 };
 
-#ifdef BUILD_JSDOCS
-static const char*      filebase_prop_desc[] = {
-
-	"Last occurred file base error description - <small>READ ONLY</small>"
-	, "Return value of last <i>SMB Library</i> function call - <small>READ ONLY</small>"
-	, "Base path and filename of file base - <small>READ ONLY</small>"
-	, "File base open/lock retry timeout (in seconds)"
-	, "Delay between file base open/lock retries (in milliseconds)"
-	, "First file number - <small>READ ONLY</small>"
-	, "Last file number - <small>READ ONLY</small>"
-	, "Time-stamp of last file - <small>READ ONLY</small>"
-	, "Total number of files - <small>READ ONLY</small>"
-	, "Time-stamp of file base index (only writable when file base is closed)"
-	, "Maximum number of files before expiration - <small>READ ONLY</small>"
-	, "Maximum age (in days) of files to store - <small>READ ONLY</small>"
-	, "File base attributes - <small>READ ONLY</small>"
-	, "Directory number (0-based, -1 if invalid) - <small>READ ONLY</small>"
-	, "<i>true</i> if the file base has been opened successfully - <small>READ ONLY</small>"
-	, NULL
-};
-#endif
 
 static jsSyncMethodSpec js_filebase_functions[] = {
 	{"open",            js_open,            0, JSTYPE_BOOLEAN
@@ -2013,15 +2017,6 @@ js_filebase_constructor(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 
-#ifdef BUILD_JSDOCS
-	js_DescribeSyncObject(cx, obj, "Class used for accessing file databases", 31900);
-	js_DescribeSyncConstructor(cx, obj, "To create a new FileBase object: "
-	                           "<tt>var filebase = new FileBase(<i>string</i> code_or_path, [<i>bool</i> is_path=false])</tt><br>"
-	                           "where <i>code_or_path</i> is a file directory internal code, or ...<br>"
-	                           "when <i>is_path</i> is <tt>true</tt>, the string parameter specifies the path to a file base (not an internal code) - new behavior in v3.21."
-	                           );
-	js_CreateArrayOfStrings(cx, obj, "_property_desc_list", filebase_prop_desc, JSPROP_READONLY);
-#endif
 
 	if(argc >= 1) {
 		if (is_path) {
@@ -2037,30 +2032,6 @@ js_filebase_constructor(JSContext *cx, uintN argc, jsval *arglist)
 
 	return JS_TRUE;
 }
-
-#ifdef BUILD_JSDOCS
-static const char* filebase_detail_prop_desc[] = {
-	"Include indexed-filenames only",
-	"Normal level of file detail (e.g. full filenames, minimal metadata)",
-	"Normal level of file detail plus extended descriptions",
-	"Normal level of file detail plus extended descriptions and auxiliary data (JSON format)",
-	"Maximum file detail, include undefined/null property values",
-	NULL
-};
-
-static const char* filebase_sort_prop_desc[] = {
-	"Natural/index order (no sorting)",
-	"Filename ascending, case insensitive sort order",
-	"Filename descending, case insensitive sort order",
-	"Filename ascending, case sensitive sort order",
-	"Filename descending, case sensitive sort order",
-	"Import date/time ascending sort order",
-	"Import date/time descending sort order",
-	"File size in bytes, ascending sort order",
-	"File size in bytes, descending sort order",
-	NULL
-};
-#endif
 
 JSObject* js_CreateFileBaseClass(JSContext* cx, JSObject* parent)
 {
@@ -2091,10 +2062,6 @@ JSObject* js_CreateFileBaseClass(JSContext* cx, JSObject* parent)
 			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
 			JS_DefineProperty(cx, detail, "MAX", INT_TO_JSVAL(file_detail_auxdata + 1), NULL, NULL
 			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-#ifdef BUILD_JSDOCS
-			js_DescribeSyncObject(cx, detail, "Detail level numeric constants (in increasing verbosity)", 0);
-			js_CreateArrayOfStrings(cx, detail, "_property_desc_list", filebase_detail_prop_desc, JSPROP_READONLY);
-#endif
 		}
 		JSObject* sort = JS_DefineObject(cx, constructor, "SORT", NULL, NULL, JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
 		if (sort != NULL) {
@@ -2116,11 +2083,71 @@ JSObject* js_CreateFileBaseClass(JSContext* cx, JSObject* parent)
 			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
 			JS_DefineProperty(cx, sort, "SIZE_D", INT_TO_JSVAL(FILE_SORT_SIZE_D), NULL, NULL
 			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-#ifdef BUILD_JSDOCS
-			js_DescribeSyncObject(cx, sort, "Sort order numeric constants", 0);
-			js_CreateArrayOfStrings(cx, sort, "_property_desc_list", filebase_sort_prop_desc, JSPROP_READONLY);
-#endif
 		}
 	}
 	return obj;
 }
+
+#ifdef BUILD_JSDOCS
+static jsSyncPropertySpec js_filebase_detail_doc_properties[] = {
+/*		 name,	tinyid,	flags,	ver	*/
+	{   "MIN",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	319
+	    , JSDOCSTR("Include indexed-filenames only") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "NORM",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	319
+	    , JSDOCSTR("Normal level of file detail (e.g. full filenames, minimal metadata)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "EXTENDED",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	319
+	    , JSDOCSTR("Normal level of file detail plus extended descriptions") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "AUXDATA",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	320
+	    , JSDOCSTR("Normal level of file detail plus extended descriptions and auxiliary data (JSON format)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "MAX",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	319
+	    , JSDOCSTR("Maximum file detail, include undefined/null property values") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{0}
+};
+
+static jsSyncPropertySpec js_filebase_sort_doc_properties[] = {
+/*		 name,	tinyid,	flags,	ver	*/
+	{   "NATURAL",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	319
+	    , JSDOCSTR("Natural/index order (no sorting)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "NAME_AI",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	319
+	    , JSDOCSTR("Filename ascending, case insensitive sort order") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "NAME_DI",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	319
+	    , JSDOCSTR("Filename descending, case insensitive sort order") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "NAME_AS",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	319
+	    , JSDOCSTR("Filename ascending, case sensitive sort order") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "NAME_DS",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	319
+	    , JSDOCSTR("Filename descending, case sensitive sort order") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "DATE_A",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	319
+	    , JSDOCSTR("Import date/time ascending sort order") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "DATE_D",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	319
+	    , JSDOCSTR("Import date/time descending sort order") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "SIZE_A",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31902
+	    , JSDOCSTR("File size in bytes, ascending sort order") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "SIZE_D",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31902
+	    , JSDOCSTR("File size in bytes, descending sort order") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{0}
+};
+
+void js_register_filebase_docs(jsdoc_registry_t* reg)
+{
+	{
+		jsdoc_object_t obj = {"FileBase", js_filebase_desc, 31900, js_filebase_properties, js_filebase_functions, NULL, js_filebase_desc_ctor, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"FileBase (class)", NULL, 0, NULL, NULL, NULL, NULL, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"FileBase.DETAIL", "Detail level numeric constants (in increasing verbosity)", 0, NULL, NULL, NULL, NULL, NULL, 0, js_filebase_detail_doc_properties};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"FileBase.SORT", "Sort order numeric constants", 0, NULL, NULL, NULL, NULL, NULL, 0, js_filebase_sort_doc_properties};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+}
+#endif

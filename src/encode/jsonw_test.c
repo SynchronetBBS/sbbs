@@ -160,6 +160,28 @@ static void test_invalid_utf8(void)
 	jsonw_free(w);
 }
 
+static void test_beyond_unicode_range(void)
+{
+	/* utf8_str_is_valid() accepts these; they are not valid UTF-8 (> U+10FFFF) */
+	static const char* bad[] = {"\xF4\x90\x80\x80", "\xF5\x80\x80\x80", "\xF7\xBF\xBF\xBF", NULL};
+	int                i;
+
+	for (i = 0; bad[i] != NULL; i++) {
+		jsonw_t* w = jsonw_open_memory(0);
+
+		check(!jsonw_string(w, bad[i]), "beyond_unicode_range: string rejected");
+		check(jsonw_error(w) != NULL, "beyond_unicode_range: error set");
+		jsonw_free(w);
+	}
+	{
+		jsonw_t* w = jsonw_open_memory(0);
+
+		/* U+10FFFF, the last valid code point, is accepted */
+		check(jsonw_string(w, "\xF4\x8F\xBF\xBF"), "beyond_unicode_range: U+10FFFF accepted");
+		jsonw_free(w);
+	}
+}
+
 static void test_null_string(void)
 {
 	jsonw_t* w = jsonw_open_memory(0);
@@ -217,6 +239,7 @@ int main(void)
 	test_utf8_passthrough();
 	test_separators_escaped();
 	test_invalid_utf8();
+	test_beyond_unicode_range();
 	test_null_string();
 	test_int64_limits();
 	test_misuse();

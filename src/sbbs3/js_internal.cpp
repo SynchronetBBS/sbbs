@@ -20,6 +20,11 @@
  ****************************************************************************/
 
 #include "sbbs.h"
+#include "jsdocreg.h"
+
+#ifdef BUILD_JSDOCS
+static const char js_internal_desc[] = "JavaScript engine internal control object";
+#endif
 #include "sockwrap.h"
 #include "js_request.h"
 #include "js_socket.h"
@@ -224,28 +229,28 @@ static jsSyncPropertySpec js_properties[] = {
 /*		 name,				tinyid,						flags,		ver	*/
 
 	{   "version",          PROP_VERSION,       PROP_FLAGS,         311
-		, JSDOCSTR("JavaScript engine version information (AKA system.js_version) - <small>READ ONLY</small>")},
+		, JSDOCSTR("JavaScript engine version information (AKA system.js_version) - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "auto_terminate",   PROP_AUTO_TERMINATE, JSPROP_ENUMERATE,   311
-		, JSDOCSTR("Set to <i>false</i> to disable the automatic termination of the script upon external request or user disconnection")},
+		, JSDOCSTR("Set to <i>false</i> to disable the automatic termination of the script upon external request or user disconnection") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "terminate_on_disconnect", PROP_TERMINATE_ON_DISCONNECT, JSPROP_ENUMERATE, 32200
 		, JSDOCSTR("Set to <i>false</i> to disable the automatic termination of the script when its client disconnects "
-		"(default: <i>true</i> in the Terminal, Web, and Services servers; not applicable elsewhere)")},
+		"(default: <i>true</i> in the Terminal, Web, and Services servers; not applicable elsewhere)") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "terminated",       PROP_TERMINATED,    JSPROP_ENUMERATE,   311
-		, JSDOCSTR("Termination has been requested (stop execution as soon as possible)")},
+		, JSDOCSTR("Termination has been requested (stop execution as soon as possible)") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "branch_counter",   PROP_COUNTER,       0,                  311
-		, JSDOCSTR("alias")},
+		, JSDOCSTR("alias") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "counter",          PROP_COUNTER,       JSPROP_ENUMERATE,   316
-		, JSDOCSTR("Number of operation callbacks performed in this runtime")},
+		, JSDOCSTR("Number of operation callbacks performed in this runtime") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "branch_limit",     PROP_TIME_LIMIT,    0,                  311
-		, JSDOCSTR("alias")},
+		, JSDOCSTR("alias") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "time_limit",       PROP_TIME_LIMIT,    JSPROP_ENUMERATE,   316
-		, JSDOCSTR("Maximum number of operation callbacks, used for infinite-loop detection (0=disabled)")},
+		, JSDOCSTR("Maximum number of operation callbacks, used for infinite-loop detection (0=disabled)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "yield_interval",   PROP_YIELD_INTERVAL, JSPROP_ENUMERATE,   311
-		, JSDOCSTR("Interval of periodic time-slice yields (lower number=higher frequency, 0=disabled)")},
+		, JSDOCSTR("Interval of periodic time-slice yields (lower number=higher frequency, 0=disabled)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "gc_interval",      PROP_GC_INTERVAL,   JSPROP_ENUMERATE,   311
-		, JSDOCSTR("Interval of periodic garbage collection attempts (lower number=higher frequency, 0=disabled)")},
+		, JSDOCSTR("Interval of periodic garbage collection attempts (lower number=higher frequency, 0=disabled)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "gc_attempts",      PROP_GC_ATTEMPTS,   PROP_FLAGS,         311
-		, JSDOCSTR("Number of garbage collections attempted in this runtime - <small>READ ONLY </small>")},
+		, JSDOCSTR("Number of garbage collections attempted in this runtime - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 #ifdef jscntxt_h___
 	{   "gc_counter",       PROP_GC_COUNTER,    PROP_FLAGS,         311
 		, JSDOCSTR("Number of garbage collections performed in this runtime - <small>READ ONLY</small>")},
@@ -257,32 +262,38 @@ static jsSyncPropertySpec js_properties[] = {
 		, JSDOCSTR("Maximum number of bytes available for heap")},
 #endif
 	{   "global",           PROP_GLOBAL,        PROP_FLAGS,         314
-		, JSDOCSTR("Global (top level) object - <small>READ ONLY</small>")},
+		, JSDOCSTR("Global (top level) object - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_OBJECT)},
 	{   "options",          PROP_OPTIONS,       PROP_FLAGS,         31802
-		, JSDOCSTR("Option flags - <small>READ ONLY</small>")},
+		, JSDOCSTR("Option flags - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "do_callbacks",     PROP_KEEPGOING,     JSPROP_ENUMERATE,   31900
-		, JSDOCSTR("Do callbacks after script finishes running")},
+		, JSDOCSTR("Do callbacks after script finishes running") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{0}
 };
 
 #ifdef BUILD_JSDOCS
-static const char* prop_desc[] = {
-	/* New properties go here... */
-	"<tt>load()</tt> search path array.<br>For relative load paths (e.g. not beginning with '/' or '\\'), "
-		"the path is assumed to be a sub-directory of the (configurable) mods or exec directories "
-		"and is searched accordingly.<br>"
-		"So, by default, <tt>load(\"somefile.js\")</tt> will search in this order:<tt><ol>"
-		"<li>mods/load/somefile.js"
-		"<li>exec/load/somefile.js"
-		"<li>mods/somefile.js"
-		"<li>exec/somefile.js"
-		"</ol></tt>"
-	, "Full path and filename of JS file executed"
-	, "JS filename executed (with no path)"
-	, "Directory of executed JS file"
-	, "Either the configured startup directory in SCFG (for externals) or the CWD when jsexec was started"
-	, "Global scope for this script"
-	, NULL
+static jsSyncPropertySpec js_doc_properties[] = {
+/*		 name,				tinyid,	flags,					ver	*/
+	{   "load_path_list",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	315
+	    , JSDOCSTR("<tt>load()</tt> search path array.<br>For relative load paths (e.g. not beginning with '/' or '\\'), "
+		    "the path is assumed to be a sub-directory of the (configurable) mods or exec directories "
+		    "and is searched accordingly.<br>"
+		    "So, by default, <tt>load(\"somefile.js\")</tt> will search in this order:<tt><ol>"
+		    "<li>mods/load/somefile.js"
+		    "<li>exec/load/somefile.js"
+		    "<li>mods/somefile.js"
+		    "<li>exec/somefile.js"
+		    "</ol></tt>") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
+	{   "exec_path",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	315
+	    , JSDOCSTR("Full path and filename of JS file executed") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "exec_file",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	315
+	    , JSDOCSTR("JS filename executed (with no path)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "exec_dir",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	315
+	    , JSDOCSTR("Directory of executed JS file") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "startup_dir",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	315
+	    , JSDOCSTR("Either the configured startup directory in SCFG (for externals) or the CWD when jsexec was started") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "scope",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	316
+	    , JSDOCSTR("Global scope for this script") JSDOCTYPE(JSDOC_TYPE_OBJECT)},
+	{0}
 };
 #endif
 
@@ -1777,10 +1788,6 @@ JSObject* js_CreateInternalJsObject(JSContext* cx, JSObject* parent, js_callback
 		}
 	}
 
-#ifdef BUILD_JSDOCS
-	js_DescribeSyncObject(cx, obj, "JavaScript engine internal control object", 311);
-	js_CreateArrayOfStrings(cx, obj, "_property_desc_list", prop_desc, JSPROP_READONLY);
-#endif
 
 	return obj;
 }
@@ -1916,3 +1923,14 @@ js_CreateArrayOfStrings(JSContext* cx, JSObject* parent, const char* name, const
 
 	return JS_TRUE;
 }
+
+#ifdef BUILD_JSDOCS
+void js_register_internal_docs(jsdoc_registry_t* reg)
+{
+	{
+		jsdoc_object_t obj = {"js", js_internal_desc, 311, js_properties, js_functions, NULL, NULL, NULL, 0, js_doc_properties};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+}
+#endif

@@ -20,12 +20,20 @@
  ****************************************************************************/
 
 #include "sbbs.h"
+#include "jsdocreg.h"
+
+#ifdef BUILD_JSDOCS
+static const char js_archive_desc[] = "Class used for creating, reading, or extracting archive files on the local file system<br>"
+	                      "Note: cannot be used to update (e.g. add/remove/replace files in) an existing archive.";
+static const char js_archive_desc_ctor[] = "To create a new Archive object: <tt>var a = new Archive(<i>filename</i>)</tt>";
+#endif
 #include "js_request.h"
 #include "filedat.h"
 
 /* libarchive: */
 #include <archive.h>
 #include <archive_entry.h>
+
 
 extern JSClass js_archive_class;
 
@@ -584,7 +592,7 @@ static jsSyncMethodSpec js_archive_functions[] = {
 		         "Will throw exception upon error.")
 	  , 31900},
 	{ "list",       js_list,        1,  JSTYPE_ARRAY
-	  , JSDOCSTR("[,<i>bool</i> hash=false] [,<i>string</i> file/pattern]")
+	  , JSDOCSTR("[<i>bool</i> hash=false] [,<i>string</i> file/pattern]")
 	  , JSDOCSTR("Get list of archive contents as an array of objects, optionally filtered by a specified path/filename pattern."
 		         "<p>Archived object properties:<table>"
 		         "<tr><th align=left>Name<th align=left>Type<th align=left>Description"
@@ -612,11 +620,13 @@ static jsSyncMethodSpec js_archive_functions[] = {
 };
 
 #ifdef BUILD_JSDOCS
-static const char*      archive_prop_desc[] = {
-
-	"Format/compression type of archive file - <small>READ ONLY</small>"
-	, "Filename specified in constructor - <small>READ ONLY</small>"
-	, NULL
+static jsSyncPropertySpec js_archive_doc_properties[] = {
+/*		 name,				tinyid,	flags,					ver	*/
+	{   "type",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	319
+	    , JSDOCSTR("Format/compression type of archive file - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "name",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	319
+	    , JSDOCSTR("Filename specified in constructor - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{0}
 };
 #endif
 
@@ -651,14 +661,6 @@ js_archive_constructor(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 
-#ifdef BUILD_JSDOCS
-	js_DescribeSyncObject(cx, obj, "Class used for creating, reading, or extracting archive files on the local file system<br>"
-	                      "Note: cannot be used to update (e.g. add/remove/replace files in) an existing archive."
-	                      , 31900
-	                      );
-	js_DescribeSyncConstructor(cx, obj, "To create a new Archive object: <tt>var a = new Archive(<i>filename</i>)</tt>");
-	js_CreateArrayOfStrings(cx, obj, "_property_desc_list", archive_prop_desc, JSPROP_READONLY);
-#endif
 
 	return JS_TRUE;
 }
@@ -730,3 +732,26 @@ JSObject* js_CreateArchiveClass(JSContext* cx, JSObject* parent, const str_list_
 	}
 	return obj;
 }
+
+#ifdef BUILD_JSDOCS
+static jsSyncPropertySpec js_archive_class_doc_properties[] = {
+/*		 name,	tinyid,	flags,	ver	*/
+	{   "supported_formats",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	32002
+	    , NULL JSDOCTYPE(JSDOC_TYPE_OBJECT)},
+	{0}
+};
+
+void js_register_archive_docs(jsdoc_registry_t* reg)
+{
+	{
+		jsdoc_object_t obj = {"Archive", js_archive_desc, 31900, NULL, js_archive_functions, NULL, js_archive_desc_ctor, NULL, 0, js_archive_doc_properties};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"Archive (class)", NULL, 0, NULL, NULL, NULL, NULL, NULL, 0, js_archive_class_doc_properties};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+}
+#endif

@@ -163,6 +163,19 @@ static bool jsonw_newline(jsonw_t* w, size_t depth)
 	return true;
 }
 
+/* utf8_str_is_valid() accepts lead bytes F4-F7 without limiting the code point
+ * to U+10FFFF; JSON text must be real UTF-8, so reject those here. */
+static bool jsonw_in_unicode_range(const char* s)
+{
+	for (; *s != '\0'; s++) {
+		const unsigned char c = (unsigned char)*s;
+
+		if (c >= 0xF5 || (c == 0xF4 && ((unsigned char)s[1] & 0xF0) >= 0x90))
+			return false;
+	}
+	return true;
+}
+
 static bool jsonw_quoted(jsonw_t* w, const char* s)
 {
 	const char* run;
@@ -170,7 +183,7 @@ static bool jsonw_quoted(jsonw_t* w, const char* s)
 
 	if (w->error != NULL)
 		return false;
-	if (!utf8_str_is_valid(s))
+	if (!utf8_str_is_valid(s) || !jsonw_in_unicode_range(s))
 		return jsonw_fail(w, "string is not valid UTF-8");
 	if (!jsonw_put(w, "\"", 1))
 		return false;

@@ -20,6 +20,12 @@
  ****************************************************************************/
 
 #include "sbbs.h"
+#include "jsdocreg.h"
+
+#ifdef BUILD_JSDOCS
+static const char js_server_desc[] = "Server-specific properties";
+#endif
+
 
 /* System Object Properites */
 enum {
@@ -113,28 +119,29 @@ static JSBool js_server_set(JSContext *cx, JSObject *obj, jsid id, JSBool strict
 static jsSyncPropertySpec js_server_properties[] = {
 /*		 name,						tinyid,					flags,			ver	*/
 
-	{   "version",                  SERVER_PROP_VER,        PROP_FLAGS,         310 },
-	{   "version_detail",           SERVER_PROP_VER_DETAIL, PROP_FLAGS,         310 },
-	{   "interface_ip_address",     SERVER_PROP_INTERFACE,  PROP_FLAGS,         311 },
-	{   "options",                  SERVER_PROP_OPTIONS,    JSPROP_ENUMERATE,   311 },
-	{   "clients",                  SERVER_PROP_CLIENTS,    PROP_FLAGS,         311 },
-	{   "max_inactivity",           SERVER_PROP_MAX_INACTIVITY, PROP_FLAGS,     322 },
+	{   "version",                  SERVER_PROP_VER,        PROP_FLAGS,         310
+		, JSDOCSTR("Server name and version number") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "version_detail",           SERVER_PROP_VER_DETAIL, PROP_FLAGS,         310
+		, JSDOCSTR("Detailed version/build information") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "interface_ip_address",     SERVER_PROP_INTERFACE,  PROP_FLAGS,         311
+		, JSDOCSTR("First bound IPv4 address (<tt>0.0.0.0</tt> = <i>ANY</i>) (obsolete since 3.17, see interface_ip_addr_list)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "options",                  SERVER_PROP_OPTIONS,    JSPROP_ENUMERATE,   311
+		, JSDOCSTR("Bit-field of server-specific startup options") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "clients",                  SERVER_PROP_CLIENTS,    PROP_FLAGS,         311
+		, JSDOCSTR("Number of active clients (if available)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "max_inactivity",           SERVER_PROP_MAX_INACTIVITY, PROP_FLAGS,     322
+		, JSDOCSTR("Maximum client inactivity, in seconds, before the server disconnects the client "
+		    "(Terminal Server: the session limit, <i>MaxSessionInactivity</i>, see <tt>console.max_socket_inactivity</tt> "
+		    "for the limit in force at the moment; <tt>0</tt> = the server has no single inactivity limit)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{0}
 };
 
 #ifdef BUILD_JSDOCS
-static const char* server_prop_desc[] = {
-
-	"Server name and version number"
-	, "Detailed version/build information"
-	, "First bound IPv4 address (<tt>0.0.0.0</tt> = <i>ANY</i>) (obsolete since 3.17, see interface_ip_addr_list)"
-	, "Bit-field of server-specific startup options"
-	, "Number of active clients (if available)"
-	, "Maximum client inactivity, in seconds, before the server disconnects the client "
-	"(Terminal Server: the session limit, <i>MaxSessionInactivity</i>, see <tt>console.max_socket_inactivity</tt> "
-	"for the limit in force at the moment; <tt>0</tt> = the server has no single inactivity limit)"
-	, "Array of IP addresses of bound network interface (<tt>0.0.0.0</tt> = <i>ANY</i>)"
-	, NULL
+static jsSyncPropertySpec js_server_doc_properties[] = {
+/*		 name,				tinyid,	flags,					ver	*/
+	{   "interface_ip_addr_list",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	317
+	    , JSDOCSTR("Array of IP addresses of bound network interface (<tt>0.0.0.0</tt> = <i>ANY</i>)") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
+	{0}
 };
 #endif
 
@@ -257,11 +264,17 @@ JSObject* js_CreateServerObject(JSContext* cx, JSObject* parent
 	if (!JS_SetPrivate(cx, obj, props))
 		return NULL;
 
-#ifdef BUILD_JSDOCS
-	js_DescribeSyncObject(cx, obj, "Server-specific properties", 310);
-	js_CreateArrayOfStrings(cx, obj, "_property_desc_list", server_prop_desc, JSPROP_READONLY);
-#endif
 
 	return obj;
 }
 
+#ifdef BUILD_JSDOCS
+void js_register_server_docs(jsdoc_registry_t* reg)
+{
+	{
+		jsdoc_object_t obj = {"server", js_server_desc, 310, js_server_properties, NULL, NULL, NULL, NULL, 0, js_server_doc_properties};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+}
+#endif

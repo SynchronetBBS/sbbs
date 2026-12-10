@@ -75,7 +75,9 @@ ifdef BUILD_JSDOCS
  CFLAGS += -DBUILD_JSDOCS
  SBBS_LIBS += ${UIFC-MT_LDFLAGS} ${UIFC-MT_LIBS} $(CIOLIB-MT_LDFLAGS) ${CIOLIB-MT_LIBS}
  OBJS += $(MTOBJODIR)/js_uifc$(OFILE) \
-			$(MTOBJODIR)/js_conio$(OFILE)
+			$(MTOBJODIR)/js_conio$(OFILE) \
+			$(MTOBJODIR)/jsdocreg$(OFILE)
+ JSDOCDUMP = $(EXEODIR)/jsdocdump$(EXEFILE)
  EXTRA_SBBS_DEPENDS += $(CIOLIB-MT) $(UIFCLIB-MT)
 endif
 
@@ -289,6 +291,20 @@ $(JSEXEC): $(JSEXEC_OBJS) $(SBBS) $(CIOLIB-MT) | $(EXEODIR)
 	$(if $(CODESIGN),$(QUIET)$(CODESIGN))
 ifeq ($(os), netbsd)
 	paxctl +m $(JSEXEC)
+endif
+
+# JSDOCDUMP (BUILD_JSDOCS only)
+ifdef BUILD_JSDOCS
+$(JSDOCDUMP): $(MTOBJODIR)/jsdocdump$(OFILE) $(SBBS) $(WEBSRVR) $(MAILSRVR) $(SERVICES) $(ENCODE_LIB) | $(EXEODIR)
+	@echo Linking $@
+	$(QUIET)$(CXX) $(LDFLAGS) $(MT_LDFLAGS) $(LIB_RPATH) -o $@ $(MTOBJODIR)/jsdocdump$(OFILE) -lsbbs -lwebsrvr -lmailsrvr -lservices $(ENCODE_LIBS) $(JS_LIBS) $(XPDEV-MT_LIBS)
+
+JSDOCREG_TEST = $(EXEODIR)/jsdocreg_test$(EXEFILE)
+$(JSDOCREG_TEST): $(MTOBJODIR)/jsdocreg_test$(OFILE) $(SBBS) | $(EXEODIR)
+	@echo Linking $@
+	$(QUIET)$(CXX) $(LDFLAGS) $(MT_LDFLAGS) $(LIB_RPATH) -o $@ $(MTOBJODIR)/jsdocreg_test$(OFILE) -lsbbs $(ENCODE_LIBS) $(JS_LIBS) $(XPDEV-MT_LIBS)
+
+all: $(JSDOCDUMP)
 endif
 
 # ANS2ASC

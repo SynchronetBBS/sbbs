@@ -22,9 +22,15 @@
 #define JAVASCRIPT
 #endif
 #include "sbbs.h"
+#include "jsdocreg.h"
+
+#ifdef BUILD_JSDOCS
+static const char js_uifc_desc[] = "User InterFaCe object - Text User Interface (TUI) menu system for JSexec";
+#endif
 #include "uifc.h"
 #include "ciolib.h"
 #include "js_request.h"
+
 struct list_ctx_private {
 	int cur;
 	int bar;
@@ -212,29 +218,6 @@ static JSBool js_getstrxy_ctx_set(JSContext *cx, JSObject *obj, jsid id, JSBool 
 	}
 	return JS_TRUE;
 }
-#ifdef BUILD_JSDOCS
-static const char* uifc_list_ctx_prop_desc[] = {
-	"Currently selected item"
-	, "0-based Line number in the currently displayed set that is highlighted"
-	, "left column"
-	, "top line"
-	, "forced width"
-	, NULL
-};
-static const char* uifc_showbuf_ctx_prop_desc[] = {
-	"Currently selected item"
-	, "0-based Line number in the currently displayed set that is highlighted"
-	, "left column"
-	, "top line"
-	, "forced width"
-	, "forced height"
-	, NULL
-};
-static const char* uifc_getstrxy_ctx_prop_desc[] = {
-	"Last pressed key"
-	, NULL
-};
-#endif
 /* Destructor */
 static void
 js_list_ctx_finalize(JSContext *cx, JSObject *obj)
@@ -351,11 +334,6 @@ static JSBool js_list_ctx_constructor(JSContext *cx, uintN argc, jsval *arglist)
 	if (argc > 4 && JSVAL_IS_NUMBER(argv[4]))
 		p->width = JSVAL_TO_INT(argv[4]);
 	js_SyncResolve(cx, obj, NULL, js_uifc_list_class_properties, NULL, NULL, 0);
-#ifdef BUILD_JSDOCS
-	js_DescribeSyncObject(cx, obj, "Class used to retain UIFC list menu context", 317);
-	js_DescribeSyncConstructor(cx, obj, "To create a new UIFCListContext object: <tt>var ctx = new UIFCListContext();</tt>");
-	js_CreateArrayOfStrings(cx, obj, "_property_desc_list", uifc_list_ctx_prop_desc, JSPROP_READONLY);
-#endif
 	return JS_TRUE;
 }
 static JSBool js_showbuf_ctx_constructor(JSContext *cx, uintN argc, jsval *arglist)
@@ -388,11 +366,6 @@ static JSBool js_showbuf_ctx_constructor(JSContext *cx, uintN argc, jsval *argli
 		return JS_FALSE;
 	}
 	js_SyncResolve(cx, obj, NULL, js_uifc_showbuf_class_properties, NULL, NULL, 0);
-#ifdef BUILD_JSDOCS
-	js_DescribeSyncObject(cx, obj, "Class used to retain UIFC showbuf context", 317);
-	js_DescribeSyncConstructor(cx, obj, "To create a new UIFCShowbufContext object: <tt>var ctx = new UIFCShowbufContext();</tt>");
-	js_CreateArrayOfStrings(cx, obj, "_property_desc_list", uifc_showbuf_ctx_prop_desc, JSPROP_READONLY);
-#endif
 	return JS_TRUE;
 }
 static JSBool js_getstrxy_ctx_constructor(JSContext *cx, uintN argc, jsval *arglist)
@@ -410,11 +383,6 @@ static JSBool js_getstrxy_ctx_constructor(JSContext *cx, uintN argc, jsval *argl
 		return JS_FALSE;
 	}
 	js_SyncResolve(cx, obj, NULL, js_uifc_getstrxy_class_properties, NULL, NULL, 0);
-#ifdef BUILD_JSDOCS
-	js_DescribeSyncObject(cx, obj, "Class used to retain UIFC getstrxy context", 317);
-	js_DescribeSyncConstructor(cx, obj, "To create a new UIFCGetStrXYContext object: <tt>var ctx = new UIFCGetStrXYContext();</tt>");
-	js_CreateArrayOfStrings(cx, obj, "_property_desc_list", uifc_getstrxy_ctx_prop_desc, JSPROP_READONLY);
-#endif
 	return JS_TRUE;
 }
 /* Properties */
@@ -552,41 +520,36 @@ static JSBool js_set(JSContext *cx, JSObject *obj, jsid id, JSBool strict, jsval
 }
 static jsSyncPropertySpec js_properties[] = {
 /*		 name,				tinyid,						flags,		ver	*/
-	{   "initialized",      PROP_INITIALIZED,   JSPROP_ENUMERATE | JSPROP_READONLY, 314 },
-	{   "mode",             PROP_MODE,          JSPROP_ENUMERATE,   314 },
-	{   "changes",          PROP_CHANGES,       JSPROP_ENUMERATE,   314 },
-	{   "save_num",         PROP_SAVNUM,        JSPROP_ENUMERATE,   314 },
-	{   "screen_length",    PROP_SCRN_LEN,      JSPROP_ENUMERATE,   314 },
-	{   "screen_width",     PROP_SCRN_WIDTH,    JSPROP_ENUMERATE,   314 },
-	{   "list_height",      PROP_LIST_HEIGHT,   JSPROP_ENUMERATE,   314 },
-	{   "esc_delay",        PROP_ESC_DELAY,     JSPROP_ENUMERATE,   314 },
-	{   "help_text",        PROP_HELPBUF,       JSPROP_ENUMERATE,   314 },
-	{   "background_color", PROP_BCOLOR,        JSPROP_ENUMERATE,   314 },
-	{   "frame_color",      PROP_HCOLOR,        JSPROP_ENUMERATE,   314 },
-	{   "text_color",       PROP_LCOLOR,        JSPROP_ENUMERATE,   314 },
-	{   "inverse_color",    PROP_CCOLOR,        JSPROP_ENUMERATE,   314 },
-	{   "lightbar_color",   PROP_LBCOLOR,       JSPROP_ENUMERATE,   314 },
+	{   "initialized",      PROP_INITIALIZED,   JSPROP_ENUMERATE | JSPROP_READONLY, 314
+		, JSDOCSTR("UIFC library has been successfully initialized") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "mode",             PROP_MODE,          JSPROP_ENUMERATE,   314
+		, JSDOCSTR("Current mode flags (see <tt>uifcdefs.js</tt>)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "changes",          PROP_CHANGES,       JSPROP_ENUMERATE,   314
+		, JSDOCSTR("A change has occurred in an input call.  You are expected to set this to false before calling the input if you care about it.") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "save_num",         PROP_SAVNUM,        JSPROP_ENUMERATE,   314
+		, JSDOCSTR("Save buffer depth (advanced)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "screen_length",    PROP_SCRN_LEN,      JSPROP_ENUMERATE,   314
+		, JSDOCSTR("Current screen length") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "screen_width",     PROP_SCRN_WIDTH,    JSPROP_ENUMERATE,   314
+		, JSDOCSTR("Current screen width") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "list_height",      PROP_LIST_HEIGHT,   JSPROP_ENUMERATE,   314
+		, JSDOCSTR("When <tt>WIN_FIXEDHEIGHT</tt> mode flag is set, specifies the height used by a list method") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "esc_delay",        PROP_ESC_DELAY,     JSPROP_ENUMERATE,   314
+		, JSDOCSTR("Delay before a single ESC char is parsed and assumed to not be an ANSI sequence (advanced)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "help_text",        PROP_HELPBUF,       JSPROP_ENUMERATE,   314
+		, JSDOCSTR("Text that will be displayed when F1 or '?' keys are pressed") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "background_color", PROP_BCOLOR,        JSPROP_ENUMERATE,   314
+		, JSDOCSTR("Background colour") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "frame_color",      PROP_HCOLOR,        JSPROP_ENUMERATE,   314
+		, JSDOCSTR("Frame colour") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "text_color",       PROP_LCOLOR,        JSPROP_ENUMERATE,   314
+		, JSDOCSTR("Text colour") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "inverse_color",    PROP_CCOLOR,        JSPROP_ENUMERATE,   314
+		, JSDOCSTR("Inverse colour") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "lightbar_color",   PROP_LBCOLOR,       JSPROP_ENUMERATE,   314
+		, JSDOCSTR("Lightbar colour") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{0}
 };
-#ifdef BUILD_JSDOCS
-static const char*        uifc_prop_desc[] = {
-	"UIFC library has been successfully initialized"
-	, "Current mode flags (see <tt>uifcdefs.js</tt>)"
-	, "A change has occurred in an input call.  You are expected to set this to false before calling the input if you care about it."
-	, "Save buffer depth (advanced)"
-	, "Current screen length"
-	, "Current screen width"
-	, "When <tt>WIN_FIXEDHEIGHT</tt> mode flag is set, specifies the height used by a list method"
-	, "Delay before a single ESC char is parsed and assumed to not be an ANSI sequence (advanced)"
-	, "Text that will be displayed when F1 or '?' keys are pressed"
-	, "Background colour"
-	, "Frame colour"
-	, "Text colour"
-	, "Inverse colour"
-	, "Lightbar colour"
-	, NULL
-};
-#endif
 /* Convenience functions */
 static uifcapi_t* get_uifc(JSContext *cx, JSObject *obj)
 {
@@ -1283,9 +1246,16 @@ JSObject* js_CreateUifcObject(JSContext* cx, JSObject* parent)
 	api->esc_delay = 25;
 	if (!JS_SetPrivate(cx, obj, api))    /* Store a pointer to uifcapi_t */
 		return NULL;
-#ifdef BUILD_JSDOCS
-	js_DescribeSyncObject(cx, obj, "User InterFaCe object - Text User Interface (TUI) menu system for JSexec", 314);
-	js_CreateArrayOfStrings(cx, obj, "_property_desc_list", uifc_prop_desc, JSPROP_READONLY);
-#endif
 	return obj;
 }
+
+#ifdef BUILD_JSDOCS
+void js_register_uifc_docs(jsdoc_registry_t* reg)
+{
+	{
+		jsdoc_object_t obj = {"uifc", js_uifc_desc, 314, js_properties, js_functions, NULL, NULL, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+}
+#endif

@@ -6,7 +6,7 @@ INCLUDE (../build/SynchronetMacros.cmake)
 INCLUDE (CheckFunctionExists)
 
 set(SBBS_BUILD_JSDOCS FALSE
-	CACHE INTERNAL "DEVELOPER ONLY - Build only to run jsdocs.js (not a BBS)"
+	CACHE INTERNAL "DEVELOPER ONLY - Build only to run jsdocdump (not a BBS)"
 )
 
 if(MSVC)

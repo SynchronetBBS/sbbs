@@ -20,9 +20,19 @@
  ****************************************************************************/
 
 #include "sbbs.h"
+#include "jsdocreg.h"
+
+#ifdef BUILD_JSDOCS
+static const char js_user_desc[] = "Class used to represent a user of the system.  See also the <a href=#global_object_properties>global <tt>user</tt> object</a>, representing current user online.";
+static const char js_user_desc_ctor[] = "To create a new user object: <tt>var u = new User;</tt> or: <tt>var u = new User(<i>number</i>);</tt>";
+static const char js_user_stats_desc[] = "User statistics (all <small>READ ONLY</small>)";
+static const char js_user_security_desc[] = "User security settings";
+static const char js_user_limits_desc[] = "User limitations based on security level (all <small>READ ONLY</small>)";
+#endif
 #include "filedat.h"
 #include "js_request.h"
 #include "terminal.h"
+
 
 #ifdef JAVASCRIPT
 
@@ -873,240 +883,216 @@ static JSBool js_user_set(JSContext *cx, JSObject *obj, jsid id, JSBool strict, 
 
 static jsSyncPropertySpec js_user_properties[] = {
 	//  "name"               , tinyid               , flags              , ver
-	{   "number"             , USER_PROP_NUMBER     , USER_PROP_FLAGS_RW , 310 },
-	{   "alias"              , USER_PROP_ALIAS      , USER_PROP_FLAGS_RW , 310 },
-	{   "name"               , USER_PROP_NAME       , USER_PROP_FLAGS_RW , 310 },
-	{   "handle"             , USER_PROP_HANDLE     , USER_PROP_FLAGS_RW , 310 },
-	{   "lang"               , USER_PROP_LANG       , USER_PROP_FLAGS_RW , 320 },
-	{   "note"               , USER_PROP_NOTE       , USER_PROP_FLAGS_RW , 310 },
-	{   "ip_address"         , USER_PROP_IPADDR     , USER_PROP_FLAGS_RW , 310 },
-	{   "host_name"          , USER_PROP_HOST       , USER_PROP_FLAGS_RW , 310 },
-	{   "computer"           , USER_PROP_HOST       , USER_PROP_FLAGS_A  , 310 },
-	{   "comment"            , USER_PROP_COMMENT    , USER_PROP_FLAGS_RW , 310 },
-	{   "netmail"            , USER_PROP_NETMAIL    , USER_PROP_FLAGS_RW , 310 },
-	{   "email"              , USER_PROP_EMAIL      , USER_PROP_FLAGS_RO , 310 },
-	{   "address"            , USER_PROP_ADDRESS    , USER_PROP_FLAGS_RW , 310 },
-	{   "location"           , USER_PROP_LOCATION   , USER_PROP_FLAGS_RW , 310 },
-	{   "zipcode"            , USER_PROP_ZIPCODE    , USER_PROP_FLAGS_RW , 310 },
-	{   "phone"              , USER_PROP_PHONE      , USER_PROP_FLAGS_RW , 310 },
-	{   "birthdate"          , USER_PROP_BIRTH      , USER_PROP_FLAGS_RW , 310 },
-	{   "birthyear"          , USER_PROP_BIRTHYEAR  , USER_PROP_FLAGS_RW , 31802 },
-	{   "birthmonth"         , USER_PROP_BIRTHMONTH , USER_PROP_FLAGS_RW , 31802 },
-	{   "birthday"           , USER_PROP_BIRTHDAY   , USER_PROP_FLAGS_RW , 31802 },
-	{   "age"                , USER_PROP_AGE        , USER_PROP_FLAGS_RO , 310 },
-	{   "connection"         , USER_PROP_MODEM      , USER_PROP_FLAGS_RW , 310 },
-	{   "modem"              , USER_PROP_MODEM      , USER_PROP_FLAGS_A  , 310 },
-	{   "screen_rows"        , USER_PROP_ROWS       , USER_PROP_FLAGS_RW , 310 },
-	{   "screen_columns"     , USER_PROP_COLS       , USER_PROP_FLAGS_RW , 31802 },
-	{   "gender"             , USER_PROP_GENDER     , USER_PROP_FLAGS_RW , 310 },
-	{   "cursub"             , USER_PROP_CURSUB     , USER_PROP_FLAGS_RW , 310 },
-	{   "curdir"             , USER_PROP_CURDIR     , USER_PROP_FLAGS_RW , 310 },
-	{   "curxtrn"            , USER_PROP_CURXTRN    , USER_PROP_FLAGS_RW , 310 },
-	{   "editor"             , USER_PROP_XEDIT      , USER_PROP_FLAGS_RW , 310 } ,
-	{   "command_shell"      , USER_PROP_SHELL      , USER_PROP_FLAGS_RW , 310 },
-	{   "settings"           , USER_PROP_MISC       , USER_PROP_FLAGS_RW , 310 },
-	{   "qwk_settings"       , USER_PROP_QWK        , USER_PROP_FLAGS_RW , 310 },
-	{   "chat_settings"      , USER_PROP_CHAT       , USER_PROP_FLAGS_RW , 310 },
-	{   "mail_settings"      , USER_PROP_MAIL       , USER_PROP_FLAGS_RW , 320 },
-	{   "temp_file_ext"      , USER_PROP_TMPEXT     , USER_PROP_FLAGS_RW , 310 },
-	{   "new_file_time"      , USER_PROP_NS_TIME    , USER_PROP_FLAGS_RW , 311 },
-	{   "newscan_date"       , USER_PROP_NS_TIME    , USER_PROP_FLAGS_A  , 310 },
-	{   "download_protocol"  , USER_PROP_PROT       , USER_PROP_FLAGS_RW , 310 },
-	{   "logontime"          , USER_PROP_LOGONTIME  , USER_PROP_FLAGS_RW , 310 },
-	{   "cached"             , USER_PROP_CACHED     , USER_PROP_FLAGS_RW , 314 },
-	{   "is_sysop"           , USER_PROP_IS_SYSOP   , USER_PROP_FLAGS_RO , 315 },
-	{   "is_guest"           , USER_PROP_IS_GUEST   , USER_PROP_FLAGS_RO , 321 },
-	{   "is_active"          , USER_PROP_IS_ACTIVE  , USER_PROP_FLAGS_RO , 321 },
-	{   "batch_upload_list"  , USER_PROP_BATUPLST   , USER_PROP_FLAGS_RO , 320 },
-	{   "batch_download_list", USER_PROP_BATDNLST   , USER_PROP_FLAGS_RO , 320 },
+	{   "number"             , USER_PROP_NUMBER     , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Record number (1-based)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "alias"              , USER_PROP_ALIAS      , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Alias/name") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "name"               , USER_PROP_NAME       , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Real name") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "handle"             , USER_PROP_HANDLE     , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Chat handle") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "lang"               , USER_PROP_LANG       , USER_PROP_FLAGS_RW , 320
+		, JSDOCSTR("Language code (blank, if default, e.g. English)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "note"               , USER_PROP_NOTE       , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Sysop note") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "ip_address"         , USER_PROP_IPADDR     , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("IP address last logged-in from") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "host_name"          , USER_PROP_HOST       , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Host name last logged-in from (AKA <tt>computer</tt>)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "computer"           , USER_PROP_HOST       , USER_PROP_FLAGS_A  , 310 , NULL JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "comment"            , USER_PROP_COMMENT    , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Sysop's comment") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "netmail"            , USER_PROP_NETMAIL    , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("External e-mail address") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "email"              , USER_PROP_EMAIL      , USER_PROP_FLAGS_RO , 310
+		, JSDOCSTR("Local Internet e-mail address	- <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "address"            , USER_PROP_ADDRESS    , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Street address") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "location"           , USER_PROP_LOCATION   , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Location (e.g. city, state)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "zipcode"            , USER_PROP_ZIPCODE    , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Zip/postal code") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "phone"              , USER_PROP_PHONE      , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Phone number") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "birthdate"          , USER_PROP_BIRTH      , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Birth date in 'YYYYMMDD' format or legacy format: 'MM/DD/YY' or 'DD/MM/YY', depending on system configuration") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "birthyear"          , USER_PROP_BIRTHYEAR  , USER_PROP_FLAGS_RW , 31802
+		, JSDOCSTR("Birth year") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "birthmonth"         , USER_PROP_BIRTHMONTH , USER_PROP_FLAGS_RW , 31802
+		, JSDOCSTR("Birth month (1-12)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "birthday"           , USER_PROP_BIRTHDAY   , USER_PROP_FLAGS_RW , 31802
+		, JSDOCSTR("Birth day of month (1-31)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "age"                , USER_PROP_AGE        , USER_PROP_FLAGS_RO , 310
+		, JSDOCSTR("Calculated age in years - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "connection"         , USER_PROP_MODEM      , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Connection type (protocol, AKA <tt>modem</tt>)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "modem"              , USER_PROP_MODEM      , USER_PROP_FLAGS_A  , 310 , NULL JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "screen_rows"        , USER_PROP_ROWS       , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Terminal rows (0 = auto-detect)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "screen_columns"     , USER_PROP_COLS       , USER_PROP_FLAGS_RW , 31802
+		, JSDOCSTR("Terminal columns (0 = auto-detect)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "gender"             , USER_PROP_GENDER     , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Gender type (e.g. M or F or any single-character)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "cursub"             , USER_PROP_CURSUB     , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Current/last message sub-board (internal code)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "curdir"             , USER_PROP_CURDIR     , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Current/last file directory (internal code)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "curxtrn"            , USER_PROP_CURXTRN    , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Current/last external program (internal code) run") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "editor"             , USER_PROP_XEDIT      , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("External message editor (internal code) or <i>blank</i> if none") JSDOCTYPE(JSDOC_TYPE_STRING)} ,
+	{   "command_shell"      , USER_PROP_SHELL      , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Command shell (internal code)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "settings"           , USER_PROP_MISC       , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Settings bit-flags - see <tt>USER_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "qwk_settings"       , USER_PROP_QWK        , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("QWK packet settings bit-flags - see <tt>QWK_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "chat_settings"      , USER_PROP_CHAT       , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Chat settings bit-flags - see <tt>CHAT_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "mail_settings"      , USER_PROP_MAIL       , USER_PROP_FLAGS_RW , 320
+		, JSDOCSTR("Mail settings bit-flags - see <tt>MAIL_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "temp_file_ext"      , USER_PROP_TMPEXT     , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Temporary file type (extension)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "new_file_time"      , USER_PROP_NS_TIME    , USER_PROP_FLAGS_RW , 311
+		, JSDOCSTR("New file scan date/time (time_t format)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "newscan_date"       , USER_PROP_NS_TIME    , USER_PROP_FLAGS_A  , 310 , NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "download_protocol"  , USER_PROP_PROT       , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("File transfer protocol (command key)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "logontime"          , USER_PROP_LOGONTIME  , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Logon time (time_t format)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "cached"             , USER_PROP_CACHED     , USER_PROP_FLAGS_RW , 314
+		, JSDOCSTR("Record is currently cached in memory") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "is_sysop"           , USER_PROP_IS_SYSOP   , USER_PROP_FLAGS_RO , 315
+		, JSDOCSTR("User has a System Operator's security level") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "is_guest"           , USER_PROP_IS_GUEST   , USER_PROP_FLAGS_RO , 321
+		, JSDOCSTR("User has the 'Guest' restriction or is not logged-in (user number 0)") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "is_active"          , USER_PROP_IS_ACTIVE  , USER_PROP_FLAGS_RO , 321
+		, JSDOCSTR("User account is active, not deleted or marked inactive") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "batch_upload_list"  , USER_PROP_BATUPLST   , USER_PROP_FLAGS_RO , 320
+		, JSDOCSTR("Batch upload list file path/name") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "batch_download_list", USER_PROP_BATDNLST   , USER_PROP_FLAGS_RO , 320
+		, JSDOCSTR("Batch download list file path/name") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{0}
 };
 
-#ifdef BUILD_JSDOCS
-static const char*        user_prop_desc[] = {
-
-	"Record number (1-based)"
-	, "Alias/name"
-	, "Real name"
-	, "Chat handle"
-	, "Language code (blank, if default, e.g. English)"
-	, "Sysop note"
-	, "IP address last logged-in from"
-	, "Host name last logged-in from (AKA <tt>computer</tt>)"
-	, "Sysop's comment"
-	, "External e-mail address"
-	, "Local Internet e-mail address	- <small>READ ONLY</small>"
-	, "Street address"
-	, "Location (e.g. city, state)"
-	, "Zip/postal code"
-	, "Phone number"
-	, "Birth date in 'YYYYMMDD' format or legacy format: 'MM/DD/YY' or 'DD/MM/YY', depending on system configuration"
-	, "Birth year"
-	, "Birth month (1-12)"
-	, "Birth day of month (1-31)"
-	, "Calculated age in years - <small>READ ONLY</small>"
-	, "Connection type (protocol, AKA <tt>modem</tt>)"
-	, "Terminal rows (0 = auto-detect)"
-	, "Terminal columns (0 = auto-detect)"
-	, "Gender type (e.g. M or F or any single-character)"
-	, "Current/last message sub-board (internal code)"
-	, "Current/last file directory (internal code)"
-	, "Current/last external program (internal code) run"
-	, "External message editor (internal code) or <i>blank</i> if none"
-	, "Command shell (internal code)"
-	, "Settings bit-flags - see <tt>USER_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions"
-	, "QWK packet settings bit-flags - see <tt>QWK_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions"
-	, "Chat settings bit-flags - see <tt>CHAT_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions"
-	, "Mail settings bit-flags - see <tt>MAIL_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions"
-	, "Temporary file type (extension)"
-	, "New file scan date/time (time_t format)"
-	, "File transfer protocol (command key)"
-	, "Logon time (time_t format)"
-	, "Record is currently cached in memory"
-	, "User has a System Operator's security level"
-	, "User has the 'Guest' restriction or is not logged-in (user number 0)"
-	, "User account is active, not deleted or marked inactive"
-	, "Batch upload list file path/name"
-	, "Batch download list file path/name"
-	, nullptr
-};
-#endif
 
 
 /* user.security */
 static jsSyncPropertySpec js_user_security_properties[] = {
 	//  "name"            , tinyid            , flags              , ver
-	{   "password"        , USER_PROP_PASS    , USER_PROP_FLAGS_RW , 310 },
-	{   "password_date"   , USER_PROP_PWMOD   , USER_PROP_FLAGS_RW , 310 },
-	{   "level"           , USER_PROP_LEVEL   , USER_PROP_FLAGS_RW , 310 },
-	{   "flags1"          , USER_PROP_FLAGS1  , USER_PROP_FLAGS_RW , 310 },
-	{   "flags2"          , USER_PROP_FLAGS2  , USER_PROP_FLAGS_RW , 310 },
-	{   "flags3"          , USER_PROP_FLAGS3  , USER_PROP_FLAGS_RW , 310 },
-	{   "flags4"          , USER_PROP_FLAGS4  , USER_PROP_FLAGS_RW , 310 },
-	{   "exemptions"      , USER_PROP_EXEMPT  , USER_PROP_FLAGS_RW , 310 },
-	{   "restrictions"    , USER_PROP_REST    , USER_PROP_FLAGS_RW , 310 },
-	{   "credits"         , USER_PROP_CDT     , USER_PROP_FLAGS_RW , 310 },
-	{   "free_credits"    , USER_PROP_FREECDT , USER_PROP_FLAGS_RW , 310 },
-	{   "minutes"         , USER_PROP_MIN     , USER_PROP_FLAGS_RW , 310 },
-	{   "extra_time"      , USER_PROP_TEXTRA  , USER_PROP_FLAGS_RW , 310 },
-	{   "expiration_date" , USER_PROP_EXPIRE  , USER_PROP_FLAGS_RW , 310 },
-	{   "deletion_date"   , USER_PROP_DELDATE , USER_PROP_FLAGS_RO , 32002 },
+	{   "password"        , USER_PROP_PASS    , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Password") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "password_date"   , USER_PROP_PWMOD   , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Date password last modified (time_t format)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "level"           , USER_PROP_LEVEL   , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Security level (0-99)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "flags1"          , USER_PROP_FLAGS1  , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Flag set #1 (bit-flags) can use +/-[A-?] notation") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "flags2"          , USER_PROP_FLAGS2  , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Flag set #2 (bit-flags) can use +/-[A-?] notation") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "flags3"          , USER_PROP_FLAGS3  , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Flag set #3 (bit-flags) can use +/-[A-?] notation") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "flags4"          , USER_PROP_FLAGS4  , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Flag set #4 (bit-flags) can use +/-[A-?] notation") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "exemptions"      , USER_PROP_EXEMPT  , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Exemption flags (bit-flags) can use +/-[A-?] notation") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "restrictions"    , USER_PROP_REST    , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Restriction flags (bit-flags) can use +/-[A-?] notation") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "credits"         , USER_PROP_CDT     , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Credits") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "free_credits"    , USER_PROP_FREECDT , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Free credits (for today only)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "minutes"         , USER_PROP_MIN     , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Extra minutes (time bank)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "extra_time"      , USER_PROP_TEXTRA  , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Extra minutes (for today only)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "expiration_date" , USER_PROP_EXPIRE  , USER_PROP_FLAGS_RW , 310
+		, JSDOCSTR("Expiration date/time (time_t format)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "deletion_date"   , USER_PROP_DELDATE , USER_PROP_FLAGS_RO , 32002
+		, JSDOCSTR("Deletion date/time (time_t format) - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{0}
 };
 
-#ifdef BUILD_JSDOCS
-static const char*        user_security_prop_desc[] = {
-
-	"Password"
-	, "Date password last modified (time_t format)"
-	, "Security level (0-99)"
-	, "Flag set #1 (bit-flags) can use +/-[A-?] notation"
-	, "Flag set #2 (bit-flags) can use +/-[A-?] notation"
-	, "Flag set #3 (bit-flags) can use +/-[A-?] notation"
-	, "Flag set #4 (bit-flags) can use +/-[A-?] notation"
-	, "Exemption flags (bit-flags) can use +/-[A-?] notation"
-	, "Restriction flags (bit-flags) can use +/-[A-?] notation"
-	, "Credits"
-	, "Free credits (for today only)"
-	, "Extra minutes (time bank)"
-	, "Extra minutes (for today only)"
-	, "Expiration date/time (time_t format)"
-	, "Deletion date/time (time_t format) - <small>READ ONLY</small>"
-	, nullptr
-};
-#endif
 
 /* user.limits: These should be READ ONLY by nature */
 static jsSyncPropertySpec js_user_limits_properties[] = {
 	//  "name"                   , tinyid                    , flags              , ver
-	{   "time_per_logon"         , USER_PROP_TIMEPERCALL     , USER_PROP_FLAGS_RO , 311 },
-	{   "time_per_day"           , USER_PROP_TIMEPERDAY      , USER_PROP_FLAGS_RO , 311 },
-	{   "logons_per_day"         , USER_PROP_CALLSPERDAY     , USER_PROP_FLAGS_RO , 311 },
-	{   "lines_per_message"      , USER_PROP_LINESPERMSG     , USER_PROP_FLAGS_RO , 311 },
-	{   "email_per_day"          , USER_PROP_EMAILPERDAY     , USER_PROP_FLAGS_RO , 311 },
-	{   "posts_per_day"          , USER_PROP_POSTSPERDAY     , USER_PROP_FLAGS_RO , 311 },
-	{   "free_credits_per_day"   , USER_PROP_FREECDTPERDAY   , USER_PROP_FLAGS_RO , 311 },
-	{   "file_downloads_per_day" , USER_PROP_DOWNLOADSPERDAY , USER_PROP_FLAGS_RO , 321 },
+	{   "time_per_logon"         , USER_PROP_TIMEPERCALL     , USER_PROP_FLAGS_RO , 311
+		, JSDOCSTR("Time (in minutes) per logon") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "time_per_day"           , USER_PROP_TIMEPERDAY      , USER_PROP_FLAGS_RO , 311
+		, JSDOCSTR("Time (in minutes) per day") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "logons_per_day"         , USER_PROP_CALLSPERDAY     , USER_PROP_FLAGS_RO , 311
+		, JSDOCSTR("Logons per day") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "lines_per_message"      , USER_PROP_LINESPERMSG     , USER_PROP_FLAGS_RO , 311
+		, JSDOCSTR("Lines per message (post or email)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "email_per_day"          , USER_PROP_EMAILPERDAY     , USER_PROP_FLAGS_RO , 311
+		, JSDOCSTR("Email sent per day") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "posts_per_day"          , USER_PROP_POSTSPERDAY     , USER_PROP_FLAGS_RO , 311
+		, JSDOCSTR("Messages posted per day") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "free_credits_per_day"   , USER_PROP_FREECDTPERDAY   , USER_PROP_FLAGS_RO , 311
+		, JSDOCSTR("Free credits given per day") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "file_downloads_per_day" , USER_PROP_DOWNLOADSPERDAY , USER_PROP_FLAGS_RO , 321
+		, JSDOCSTR("File downloads per day (0=Unlimited)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{0}
 };
 
-#ifdef BUILD_JSDOCS
-static const char* user_limits_prop_desc[] = {
-
-	"Time (in minutes) per logon"
-	, "Time (in minutes) per day"
-	, "Logons per day"
-	, "Lines per message (post or email)"
-	, "Email sent per day"
-	, "Messages posted per day"
-	, "Free credits given per day"
-	, "File downloads per day (0=Unlimited)"
-	, nullptr
-};
-#endif
 
 /* user.stats: These should be READ ONLY by nature */
 static jsSyncPropertySpec js_user_stats_properties[] = {
 	//  "name"                   , tinyid                   , flags              , ver
-	{   "laston_date"            , USER_PROP_LASTON         , USER_PROP_FLAGS_RO , 310 },
-	{   "firston_date"           , USER_PROP_FIRSTON        , USER_PROP_FLAGS_RO , 310 },
-	{   "total_logons"           , USER_PROP_LOGONS         , USER_PROP_FLAGS_RO , 310 },
-	{   "logons_today"           , USER_PROP_LTODAY         , USER_PROP_FLAGS_RO , 310 },
-	{   "total_timeon"           , USER_PROP_TIMEON         , USER_PROP_FLAGS_RO , 310 },
-	{   "timeon_today"           , USER_PROP_TTODAY         , USER_PROP_FLAGS_RO , 310 },
-	{   "timeon_last_logon"      , USER_PROP_TLAST          , USER_PROP_FLAGS_RO , 310 },
-	{   "total_posts"            , USER_PROP_POSTS          , USER_PROP_FLAGS_RO , 310 },
-	{   "total_emails"           , USER_PROP_EMAILS         , USER_PROP_FLAGS_RO , 310 },
-	{   "total_feedbacks"        , USER_PROP_FBACKS         , USER_PROP_FLAGS_RO , 310 },
-	{   "email_today"            , USER_PROP_ETODAY         , USER_PROP_FLAGS_RO , 310 },
-	{   "posts_today"            , USER_PROP_PTODAY         , USER_PROP_FLAGS_RO , 310 },
-	{   "bytes_downloaded_today" , USER_PROP_BTODAY         , USER_PROP_FLAGS_RO , 321 },
-	{   "files_downloaded_today" , USER_PROP_DTODAY         , USER_PROP_FLAGS_RO , 321 },
-	{   "bytes_uploaded"         , USER_PROP_ULB            , USER_PROP_FLAGS_RO , 310 },
-	{   "files_uploaded"         , USER_PROP_ULS            , USER_PROP_FLAGS_RO , 310 },
-	{   "bytes_downloaded"       , USER_PROP_DLB            , USER_PROP_FLAGS_RO , 310 },
-	{   "files_downloaded"       , USER_PROP_DLS            , USER_PROP_FLAGS_RO , 310 },
-	{   "download_cps"           , USER_PROP_DLCPS          , USER_PROP_FLAGS_RO , 320 },
-	{   "leech_attempts"         , USER_PROP_LEECH          , USER_PROP_FLAGS_RO , 310 },
-	{   "mail_waiting"           , USER_PROP_MAIL_WAITING   , USER_PROP_FLAGS_RO , 312 },
-	{   "read_mail_waiting"      , USER_PROP_READ_WAITING   , USER_PROP_FLAGS_RO , 31802 },
-	{   "unread_mail_waiting"    , USER_PROP_UNREAD_WAITING , USER_PROP_FLAGS_RO , 31802 },
-	{   "spam_waiting"           , USER_PROP_SPAM_WAITING   , USER_PROP_FLAGS_RO , 31802 },
-	{   "mail_pending"           , USER_PROP_MAIL_PENDING   , USER_PROP_FLAGS_RO , 312 },
+	{   "laston_date"            , USER_PROP_LASTON         , USER_PROP_FLAGS_RO , 310
+		, JSDOCSTR("Date of previous logon (time_t format)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "firston_date"           , USER_PROP_FIRSTON        , USER_PROP_FLAGS_RO , 310
+		, JSDOCSTR("Date of first logon (time_t format)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "total_logons"           , USER_PROP_LOGONS         , USER_PROP_FLAGS_RO , 310
+		, JSDOCSTR("Total number of logons") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "logons_today"           , USER_PROP_LTODAY         , USER_PROP_FLAGS_RO , 310
+		, JSDOCSTR("Total logons today") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "total_timeon"           , USER_PROP_TIMEON         , USER_PROP_FLAGS_RO , 310
+		, JSDOCSTR("Total time used (in minutes)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "timeon_today"           , USER_PROP_TTODAY         , USER_PROP_FLAGS_RO , 310
+		, JSDOCSTR("Time used today (in minutes)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "timeon_last_logon"      , USER_PROP_TLAST          , USER_PROP_FLAGS_RO , 310
+		, JSDOCSTR("Time used last session (in minutes)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "total_posts"            , USER_PROP_POSTS          , USER_PROP_FLAGS_RO , 310
+		, JSDOCSTR("Total messages posted") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "total_emails"           , USER_PROP_EMAILS         , USER_PROP_FLAGS_RO , 310
+		, JSDOCSTR("Total e-mails sent") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "total_feedbacks"        , USER_PROP_FBACKS         , USER_PROP_FLAGS_RO , 310
+		, JSDOCSTR("Total feedback messages sent") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "email_today"            , USER_PROP_ETODAY         , USER_PROP_FLAGS_RO , 310
+		, JSDOCSTR("E-mail sent today") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "posts_today"            , USER_PROP_PTODAY         , USER_PROP_FLAGS_RO , 310
+		, JSDOCSTR("Messages posted today") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "bytes_downloaded_today" , USER_PROP_BTODAY         , USER_PROP_FLAGS_RO , 321
+		, JSDOCSTR("Bytes downloaded today") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "files_downloaded_today" , USER_PROP_DTODAY         , USER_PROP_FLAGS_RO , 321
+		, JSDOCSTR("Files downloaded today") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "bytes_uploaded"         , USER_PROP_ULB            , USER_PROP_FLAGS_RO , 310
+		, JSDOCSTR("Total bytes uploaded") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "files_uploaded"         , USER_PROP_ULS            , USER_PROP_FLAGS_RO , 310
+		, JSDOCSTR("Total files uploaded") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "bytes_downloaded"       , USER_PROP_DLB            , USER_PROP_FLAGS_RO , 310
+		, JSDOCSTR("Total bytes downloaded") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "files_downloaded"       , USER_PROP_DLS            , USER_PROP_FLAGS_RO , 310
+		, JSDOCSTR("Total files downloaded") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "download_cps"           , USER_PROP_DLCPS          , USER_PROP_FLAGS_RO , 320
+		, JSDOCSTR("Latest average download rate, in characters (bytes) per second") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "leech_attempts"         , USER_PROP_LEECH          , USER_PROP_FLAGS_RO , 310
+		, JSDOCSTR("Suspected leech downloads") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "mail_waiting"           , USER_PROP_MAIL_WAITING   , USER_PROP_FLAGS_RO , 312
+		, JSDOCSTR("Total number of e-mail messages currently waiting in inbox") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "read_mail_waiting"      , USER_PROP_READ_WAITING   , USER_PROP_FLAGS_RO , 31802
+		, JSDOCSTR("Number of read e-mail messages currently waiting in inbox") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "unread_mail_waiting"    , USER_PROP_UNREAD_WAITING , USER_PROP_FLAGS_RO , 31802
+		, JSDOCSTR("Number of unread e-mail messages currently waiting in inbox") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "spam_waiting"           , USER_PROP_SPAM_WAITING   , USER_PROP_FLAGS_RO , 31802
+		, JSDOCSTR("Number of SPAM e-mail messages currently waiting in inbox") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "mail_pending"           , USER_PROP_MAIL_PENDING   , USER_PROP_FLAGS_RO , 312
+		, JSDOCSTR("Number of e-mail messages sent, currently pending deletion") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{0}
 };
 
-#ifdef BUILD_JSDOCS
-static const char* user_stats_prop_desc[] = {
-
-	"Date of previous logon (time_t format)"
-	, "Date of first logon (time_t format)"
-	, "Total number of logons"
-	, "Total logons today"
-	, "Total time used (in minutes)"
-	, "Time used today (in minutes)"
-	, "Time used last session (in minutes)"
-	, "Total messages posted"
-	, "Total e-mails sent"
-	, "Total feedback messages sent"
-	, "E-mail sent today"
-	, "Messages posted today"
-	, "Bytes downloaded today"
-	, "Files downloaded today"
-	, "Total bytes uploaded"
-	, "Total files uploaded"
-	, "Total bytes downloaded"
-	, "Total files downloaded"
-	, "Latest average download rate, in characters (bytes) per second"
-	, "Suspected leech downloads"
-	, "Total number of e-mail messages currently waiting in inbox"
-	, "Number of read e-mail messages currently waiting in inbox"
-	, "Number of unread e-mail messages currently waiting in inbox"
-	, "Number of SPAM e-mail messages currently waiting in inbox"
-	, "Number of e-mail messages sent, currently pending deletion"
-	, nullptr
-};
-#endif
 
 
 static void js_user_finalize(JSContext *cx, JSObject *obj)
@@ -1920,10 +1906,6 @@ static JSBool js_user_resolve(JSContext *cx, JSObject *obj, jsid id)
 		                              , &js_user_stats_class, nullptr, USER_PROP_FLAGS_RO)) == nullptr)
 			return JS_FALSE;
 		JS_SetPrivate(cx, newobj, p);
-#ifdef BUILD_JSDOCS
-		js_DescribeSyncObject(cx, newobj, "User statistics (all <small>READ ONLY</small>)", 310);
-		js_CreateArrayOfStrings(cx, newobj, "_property_desc_list", user_stats_prop_desc, JSPROP_READONLY);
-#endif
 		if (name)
 			return JS_TRUE;
 
@@ -1937,10 +1919,6 @@ static JSBool js_user_resolve(JSContext *cx, JSObject *obj, jsid id)
 		                              , &js_user_security_class, nullptr, USER_PROP_FLAGS_RO)) == nullptr)
 			return JS_FALSE;
 		JS_SetPrivate(cx, newobj, p);
-#ifdef BUILD_JSDOCS
-		js_DescribeSyncObject(cx, newobj, "User security settings", 310);
-		js_CreateArrayOfStrings(cx, newobj, "_property_desc_list", user_security_prop_desc, JSPROP_READONLY);
-#endif
 		if (name)
 			return JS_TRUE;
 	}
@@ -1953,10 +1931,6 @@ static JSBool js_user_resolve(JSContext *cx, JSObject *obj, jsid id)
 		                              , &js_user_limits_class, nullptr, USER_PROP_FLAGS_RO)) == nullptr)
 			return JS_FALSE;
 		JS_SetPrivate(cx, newobj, p);
-#ifdef BUILD_JSDOCS
-		js_DescribeSyncObject(cx, newobj, "User limitations based on security level (all <small>READ ONLY</small>)", 311);
-		js_CreateArrayOfStrings(cx, newobj, "_property_desc_list", user_limits_prop_desc, JSPROP_READONLY);
-#endif
 		if (name)
 			return JS_TRUE;
 	}
@@ -2016,15 +1990,6 @@ js_user_constructor(JSContext *cx, uintN argc, jsval *arglist)
 
 	JS_SetPrivate(cx, obj, p);
 
-#ifdef BUILD_JSDOCS
-	js_DescribeSyncObject(cx, obj
-	                      , "Class used to represent a user of the system.  See also the <a href=#global_object_properties>global <tt>user</tt> object</a>, representing current user online."
-	                      , 310);
-	js_DescribeSyncConstructor(cx, obj
-	                           , "To create a new user object: <tt>var u = new User;</tt> or: <tt>var u = new User(<i>number</i>);</tt>");
-	js_CreateArrayOfStrings(cx, obj
-	                        , "_property_desc_list", user_prop_desc, JSPROP_READONLY);
-#endif
 
 	return JS_TRUE;
 }
@@ -2098,5 +2063,31 @@ js_CreateUserObjects(JSContext* cx, JSObject* parent, scfg_t* cfg, user_t* user,
 
 	return JS_TRUE;
 }
+
+#ifdef BUILD_JSDOCS
+void js_register_user_docs(jsdoc_registry_t* reg)
+{
+	{
+		jsdoc_object_t obj = {"User", js_user_desc, 310, js_user_properties, js_user_functions, NULL, js_user_desc_ctor, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"User.stats", js_user_stats_desc, 310, js_user_stats_properties, NULL, NULL, NULL, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"User.security", js_user_security_desc, 310, js_user_security_properties, NULL, NULL, NULL, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"User.limits", js_user_limits_desc, 311, js_user_limits_properties, NULL, NULL, NULL, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+}
+#endif
 
 #endif  /* JAVSCRIPT */

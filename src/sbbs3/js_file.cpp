@@ -20,6 +20,34 @@
  ****************************************************************************/
 
 #include "sbbs.h"
+#include "jsdocreg.h"
+
+#ifdef BUILD_JSDOCS
+static const char js_file_desc[] = "Class used for opening, creating, reading, or writing files on the local file system<p>"
+	                      "Special features include:</h2><ol style=list-style-type:disc>"
+	                      "<li>Exclusive-access files (default) or shared files<ol type=circle>"
+	                      "<li>optional record-locking"
+	                      "<li>buffered or non-buffered I/O"
+	                      "</ol>"
+	                      "<li>Support for binary files<ol style=list-style-type:circle>"
+	                      "<li>native or network byte order (endian)"
+	                      "<li>automatic Unix-to-Unix (<i>UUE</i>), yEncode (<i>yEnc</i>) or Base64 encoding/decoding"
+	                      "</ol>"
+	                      "<li>Support for ASCII text files<ol style=list-style-type:circle>"
+	                      "<li>supports line-based I/O<ol style=list-style-type:square>"
+	                      "<li>entire file may be read or written as an array of strings"
+	                      "<li>individual lines may be read or written one line at a time"
+	                      "</ol>"
+	                      "<li>supports fixed-length records<ol style=list-style-type:square>"
+	                      "<li>optional end-of-text (<i>etx</i>) character for automatic record padding/termination"
+	                      "<li>Synchronet <tt>.dat</tt> files use an <i>etx</i> value of 3 (Ctrl-C)"
+	                      "</ol>"
+	                      "<li>supports <tt>.ini</tt> formatted configuration files"
+	                      "</ol>"
+	                      "<li>Dynamically-calculated industry standard checksums (e.g. CRC-16, CRC-32, MD5)"
+	                      "</ol>";
+static const char js_file_desc_ctor[] = "To create a new File object: <tt>var f = new File(<i>filename</i>)</tt>";
+#endif
 #include "xpendian.h"
 #include "md5.h"
 #include "sha256.h"
@@ -35,6 +63,7 @@
 #ifdef JAVASCRIPT
 
 #include "js_request.h"
+
 
 typedef struct
 {
@@ -2842,83 +2871,78 @@ static JSBool js_file_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 
 static jsSyncPropertySpec js_file_properties[] = {
 /*		 name				,tinyid					,flags,				ver	*/
-	{   "name", FILE_PROP_NAME, FILE_PROP_FLAGS,   310},
-	{   "mode", FILE_PROP_MODE, FILE_PROP_FLAGS,   310},
-	{   "exists", FILE_PROP_EXISTS, FILE_PROP_FLAGS,   310},
-	{   "is_open", FILE_PROP_IS_OPEN, FILE_PROP_FLAGS,   310},
-	{   "eof", FILE_PROP_EOF, FILE_PROP_FLAGS,   310},
-	{   "error", FILE_PROP_ERROR, FILE_PROP_FLAGS,   310},
-	{   "descriptor", FILE_PROP_DESCRIPTOR, FILE_PROP_FLAGS,   310},
+	{   "name", FILE_PROP_NAME, FILE_PROP_FLAGS,   310
+		, JSDOCSTR("Filename specified in constructor - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "mode", FILE_PROP_MODE, FILE_PROP_FLAGS,   310
+		, JSDOCSTR("Mode string specified in <i>open</i> call - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "exists", FILE_PROP_EXISTS, FILE_PROP_FLAGS,   310
+		, JSDOCSTR("<i>true</i> if the file is open or exists (case-insensitive) - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "is_open", FILE_PROP_IS_OPEN, FILE_PROP_FLAGS,   310
+		, JSDOCSTR("<i>true</i> if the file has been opened successfully - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "eof", FILE_PROP_EOF, FILE_PROP_FLAGS,   310
+		, JSDOCSTR("<i>true</i> if the current file position is at the <i>end of file</i> - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "error", FILE_PROP_ERROR, FILE_PROP_FLAGS,   310
+		, JSDOCSTR("The last occurred error value (use <i>clear_error</i> to clear) - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "descriptor", FILE_PROP_DESCRIPTOR, FILE_PROP_FLAGS,   310
+		, JSDOCSTR("The open file descriptor (advanced use only) - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	/* writeable */
-	{   "etx", FILE_PROP_ETX, JSPROP_ENUMERATE,  310},
-	{   "debug", FILE_PROP_DEBUG, JSPROP_ENUMERATE,  310},
-	{   "position", FILE_PROP_POSITION, JSPROP_ENUMERATE,  310},
-	{   "date", FILE_PROP_DATE, JSPROP_ENUMERATE,  311},
-	{   "length", FILE_PROP_LENGTH, JSPROP_ENUMERATE,  310},
-	{   "attributes", FILE_PROP_ATTRIBUTES, JSPROP_ENUMERATE,  310},
-	{   "network_byte_order", FILE_PROP_NETWORK_ORDER, JSPROP_ENUMERATE,  311},
-	{   "rot13", FILE_PROP_ROT13, JSPROP_ENUMERATE,  311},
-	{   "uue", FILE_PROP_UUENCODED, JSPROP_ENUMERATE,  311},
-	{   "yenc", FILE_PROP_YENCODED, JSPROP_ENUMERATE,  311},
-	{   "base64", FILE_PROP_B64ENCODED, JSPROP_ENUMERATE,  311},
+	{   "etx", FILE_PROP_ETX, JSPROP_ENUMERATE,  310
+		, JSDOCSTR("End-of-text character (advanced use only), if non-zero used by <i>read</i>, <i>readln</i>, and <i>write</i>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "debug", FILE_PROP_DEBUG, JSPROP_ENUMERATE,  310
+		, JSDOCSTR("Set to <i>true</i> to enable debug log output") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "position", FILE_PROP_POSITION, JSPROP_ENUMERATE,  310
+		, JSDOCSTR("The current file position (offset in bytes), change value to seek within file") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "date", FILE_PROP_DATE, JSPROP_ENUMERATE,  311
+		, JSDOCSTR("Last modified date/time (in time_t format)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "length", FILE_PROP_LENGTH, JSPROP_ENUMERATE,  310
+		, JSDOCSTR("The current length of the file (in bytes)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "attributes", FILE_PROP_ATTRIBUTES, JSPROP_ENUMERATE,  310
+		, JSDOCSTR("File type/mode flags (i.e. <tt>struct stat.st_mode</tt> value, compatible with <tt>file_chmod()</tt>)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "network_byte_order", FILE_PROP_NETWORK_ORDER, JSPROP_ENUMERATE,  311
+		, JSDOCSTR("Set to <i>true</i> if binary data is to be written and read in Network Byte Order (big end first)") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "rot13", FILE_PROP_ROT13, JSPROP_ENUMERATE,  311
+		, JSDOCSTR("Set to <i>true</i> to enable automatic ROT13 translation of text") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "uue", FILE_PROP_UUENCODED, JSPROP_ENUMERATE,  311
+		, JSDOCSTR("Set to <i>true</i> to enable automatic Unix-to-Unix encode and decode on <tt>read</tt> and <tt>write</tt> calls") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "yenc", FILE_PROP_YENCODED, JSPROP_ENUMERATE,  311
+		, JSDOCSTR("Set to <i>true</i> to enable automatic yEnc encode and decode on <tt>read</tt> and <tt>write</tt> calls") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "base64", FILE_PROP_B64ENCODED, JSPROP_ENUMERATE,  311
+		, JSDOCSTR("Set to <i>true</i> to enable automatic Base64 encode and decode on <tt>read</tt> and <tt>write</tt> calls") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	/* dynamically calculated */
-	{   "crc16", FILE_PROP_CRC16, FILE_PROP_FLAGS,   311},
-	{   "crc32", FILE_PROP_CRC32, FILE_PROP_FLAGS,   311},
-	{   "chksum", FILE_PROP_CHKSUM, FILE_PROP_FLAGS,   311},
-	{   "md5_hex", FILE_PROP_MD5_HEX, FILE_PROP_FLAGS,   311},
-	{   "md5_base64", FILE_PROP_MD5_B64, FILE_PROP_FLAGS,   311},
-	{   "sha1_hex", FILE_PROP_SHA1_HEX, FILE_PROP_FLAGS,   31900},
-	{   "sha1_base64", FILE_PROP_SHA1_B64, FILE_PROP_FLAGS,   31900},
-	{   "sha256_hex", FILE_PROP_SHA256_HEX, FILE_PROP_FLAGS,   32200},
-	{   "sha256_base64", FILE_PROP_SHA256_B64, FILE_PROP_FLAGS,   32200},
+	{   "crc16", FILE_PROP_CRC16, FILE_PROP_FLAGS,   311
+		, JSDOCSTR("Calculated 16-bit CRC of file contents - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "crc32", FILE_PROP_CRC32, FILE_PROP_FLAGS,   311
+		, JSDOCSTR("Calculated 32-bit CRC of file contents - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "chksum", FILE_PROP_CHKSUM, FILE_PROP_FLAGS,   311
+		, JSDOCSTR("Calculated 32-bit checksum of file contents - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "md5_hex", FILE_PROP_MD5_HEX, FILE_PROP_FLAGS,   311
+		, JSDOCSTR("Calculated 128-bit MD5 digest of file contents as hexadecimal string - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "md5_base64", FILE_PROP_MD5_B64, FILE_PROP_FLAGS,   311
+		, JSDOCSTR("Calculated 128-bit MD5 digest of file contents as base64-encoded string - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "sha1_hex", FILE_PROP_SHA1_HEX, FILE_PROP_FLAGS,   31900
+		, JSDOCSTR("Calculated 160-bit SHA1 digest of file contents as hexadecimal string - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "sha1_base64", FILE_PROP_SHA1_B64, FILE_PROP_FLAGS,   31900
+		, JSDOCSTR("Calculated 160-bit SHA1 digest of file contents as base64-encoded string - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "sha256_hex", FILE_PROP_SHA256_HEX, FILE_PROP_FLAGS,   32200
+		, JSDOCSTR("Calculated 256-bit SHA-256 digest of file contents as hexadecimal string - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "sha256_base64", FILE_PROP_SHA256_B64, FILE_PROP_FLAGS,   32200
+		, JSDOCSTR("Calculated 256-bit SHA-256 digest of file contents as base64-encoded string - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	/* ini style elements */
-	{   "ini_key_len", FILE_INI_KEY_LEN, JSPROP_ENUMERATE,  317},
-	{   "ini_key_prefix", FILE_INI_KEY_PREFIX, JSPROP_ENUMERATE,  317},
-	{   "ini_section_separator", FILE_INI_SECTION_SEPARATOR, JSPROP_ENUMERATE,  317},
-	{   "ini_value_separator", FILE_INI_VALUE_SEPARATOR, JSPROP_ENUMERATE,  317},
-	{   "ini_bit_separator", FILE_INI_BIT_SEPARATOR, JSPROP_ENUMERATE,  317},
-	{   "ini_literal_separator", FILE_INI_LITERAL_SEPARATOR, JSPROP_ENUMERATE,  317},
+	{   "ini_key_len", FILE_INI_KEY_LEN, JSPROP_ENUMERATE,  317
+		, JSDOCSTR("Ini style: minimum key length (for left-justified white-space padded keys)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "ini_key_prefix", FILE_INI_KEY_PREFIX, JSPROP_ENUMERATE,  317
+		, JSDOCSTR("Ini style: key prefix (e.g. '\\t', null = default prefix)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "ini_section_separator", FILE_INI_SECTION_SEPARATOR, JSPROP_ENUMERATE,  317
+		, JSDOCSTR("Ini style: section separator (e.g. '\\n', null = default separator)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "ini_value_separator", FILE_INI_VALUE_SEPARATOR, JSPROP_ENUMERATE,  317
+		, JSDOCSTR("Ini style: value separator (e.g. ' = ', null = default separator)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "ini_bit_separator", FILE_INI_BIT_SEPARATOR, JSPROP_ENUMERATE,  317
+		, JSDOCSTR("Ini style: bit separator (e.g. ' | ', null = default separator)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "ini_literal_separator", FILE_INI_LITERAL_SEPARATOR, JSPROP_ENUMERATE,  317
+		, JSDOCSTR("Ini style: literal separator (null = default separator)") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{0}
 };
 
-#ifdef BUILD_JSDOCS
-static const char*      file_prop_desc[] = {
-	"Filename specified in constructor - <small>READ ONLY</small>"
-	, "Mode string specified in <i>open</i> call - <small>READ ONLY</small>"
-	, "<i>true</i> if the file is open or exists (case-insensitive) - <small>READ ONLY</small>"
-	, "<i>true</i> if the file has been opened successfully - <small>READ ONLY</small>"
-	, "<i>true</i> if the current file position is at the <i>end of file</i> - <small>READ ONLY</small>"
-	, "The last occurred error value (use <i>clear_error</i> to clear) - <small>READ ONLY</small>"
-	, "The open file descriptor (advanced use only) - <small>READ ONLY</small>"
-	, "End-of-text character (advanced use only), if non-zero used by <i>read</i>, <i>readln</i>, and <i>write</i>"
-	, "Set to <i>true</i> to enable debug log output"
-	, "The current file position (offset in bytes), change value to seek within file"
-	, "Last modified date/time (in time_t format)"
-	, "The current length of the file (in bytes)"
-	, "File type/mode flags (i.e. <tt>struct stat.st_mode</tt> value, compatible with <tt>file_chmod()</tt>)"
-	, "Set to <i>true</i> if binary data is to be written and read in Network Byte Order (big end first)"
-	, "Set to <i>true</i> to enable automatic ROT13 translation of text"
-	, "Set to <i>true</i> to enable automatic Unix-to-Unix encode and decode on <tt>read</tt> and <tt>write</tt> calls"
-	, "Set to <i>true</i> to enable automatic yEnc encode and decode on <tt>read</tt> and <tt>write</tt> calls"
-	, "Set to <i>true</i> to enable automatic Base64 encode and decode on <tt>read</tt> and <tt>write</tt> calls"
-	, "Calculated 16-bit CRC of file contents - <small>READ ONLY</small>"
-	, "Calculated 32-bit CRC of file contents - <small>READ ONLY</small>"
-	, "Calculated 32-bit checksum of file contents - <small>READ ONLY</small>"
-	, "Calculated 128-bit MD5 digest of file contents as hexadecimal string - <small>READ ONLY</small>"
-	, "Calculated 128-bit MD5 digest of file contents as base64-encoded string - <small>READ ONLY</small>"
-	, "Calculated 160-bit SHA1 digest of file contents as hexadecimal string - <small>READ ONLY</small>"
-	, "Calculated 160-bit SHA1 digest of file contents as base64-encoded string - <small>READ ONLY</small>"
-	, "Calculated 256-bit SHA-256 digest of file contents as hexadecimal string - <small>READ ONLY</small>"
-	, "Calculated 256-bit SHA-256 digest of file contents as base64-encoded string - <small>READ ONLY</small>"
-	, "Ini style: minimum key length (for left-justified white-space padded keys)"
-	, "Ini style: key prefix (e.g. '\\t', null = default prefix)"
-	, "Ini style: section separator (e.g. '\\n', null = default separator)"
-	, "Ini style: value separator (e.g. ' = ', null = default separator)"
-	, "Ini style: bit separator (e.g. ' | ', null = default separator)"
-	, "Ini style: literal separator (null = default separator)"
-	, NULL
-};
-#endif
 
 static jsSyncMethodSpec js_file_functions[] = {
 	{"open",            js_open,            1,  JSTYPE_BOOLEAN, JSDOCSTR("[<i>string</i> mode=\"w+\"] [,<i>bool</i> shareable=false] [,<i>number</i> buffer_length]")
@@ -2970,7 +2994,7 @@ static jsSyncMethodSpec js_file_functions[] = {
 	{"remove",          js_delete,          0,  JSTYPE_BOOLEAN, JSDOCSTR("")
 	 , JSDOCSTR("Remove the file from the disk")
 	 , 310},
-	{"clearError",      js_clear_error,     0,  JSTYPE_ALIAS },
+	{"clearError",      js_clear_error,     0,  JSTYPE_ALIAS , NULL, NULL, 31004},
 	{"clear_error",     js_clear_error,     0,  JSTYPE_BOOLEAN, JSDOCSTR("")
 	 , JSDOCSTR("Clears the current error value (AKA clearError)")
 	 , 310},
@@ -3199,35 +3223,6 @@ js_file_constructor(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 
-#ifdef BUILD_JSDOCS
-	js_DescribeSyncObject(cx, obj, "Class used for opening, creating, reading, or writing files on the local file system<p>"
-	                      "Special features include:</h2><ol style=list-style-type:disc>"
-	                      "<li>Exclusive-access files (default) or shared files<ol type=circle>"
-	                      "<li>optional record-locking"
-	                      "<li>buffered or non-buffered I/O"
-	                      "</ol>"
-	                      "<li>Support for binary files<ol style=list-style-type:circle>"
-	                      "<li>native or network byte order (endian)"
-	                      "<li>automatic Unix-to-Unix (<i>UUE</i>), yEncode (<i>yEnc</i>) or Base64 encoding/decoding"
-	                      "</ol>"
-	                      "<li>Support for ASCII text files<ol style=list-style-type:circle>"
-	                      "<li>supports line-based I/O<ol style=list-style-type:square>"
-	                      "<li>entire file may be read or written as an array of strings"
-	                      "<li>individual lines may be read or written one line at a time"
-	                      "</ol>"
-	                      "<li>supports fixed-length records<ol style=list-style-type:square>"
-	                      "<li>optional end-of-text (<i>etx</i>) character for automatic record padding/termination"
-	                      "<li>Synchronet <tt>.dat</tt> files use an <i>etx</i> value of 3 (Ctrl-C)"
-	                      "</ol>"
-	                      "<li>supports <tt>.ini</tt> formatted configuration files"
-	                      "</ol>"
-	                      "<li>Dynamically-calculated industry standard checksums (e.g. CRC-16, CRC-32, MD5)"
-	                      "</ol>"
-	                      , 310
-	                      );
-	js_DescribeSyncConstructor(cx, obj, "To create a new File object: <tt>var f = new File(<i>filename</i>)</tt>");
-	js_CreateArrayOfStrings(cx, obj, "_property_desc_list", file_prop_desc, JSPROP_READONLY);
-#endif
 
 	dbprintf(FALSE, p, "object constructed");
 	return JS_TRUE;
@@ -3290,5 +3285,16 @@ JSObject* js_CreateFileObject(JSContext* cx, JSObject* parent, const char *name,
 	return obj;
 }
 
+
+#ifdef BUILD_JSDOCS
+void js_register_file_docs(jsdoc_registry_t* reg)
+{
+	{
+		jsdoc_object_t obj = {"File", js_file_desc, 310, js_file_properties, js_file_functions, NULL, js_file_desc_ctor, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+}
+#endif
 
 #endif  /* JAVSCRIPT */

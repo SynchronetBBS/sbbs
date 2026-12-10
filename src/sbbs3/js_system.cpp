@@ -20,11 +20,19 @@
  ****************************************************************************/
 
 #include "sbbs.h"
+#include "jsdocreg.h"
+
+#ifdef BUILD_JSDOCS
+static const char js_system_desc[] = "Global system-related properties and methods";
+static const char js_sysstats_desc[] = "System statistics";
+static const char js_node_desc[] = "Terminal Server node listing";
+#endif
 
 #include "filedat.h"
 #include "js_request.h"
 #include "os_info.h"
 #include "ver.h"
+
 
 #ifdef JAVASCRIPT
 
@@ -463,206 +471,230 @@ static jsSyncPropertySpec js_system_properties[] = {
 
 #ifndef JSDOOR
 	{   "name",                     SYS_PROP_NAME,      SYSOBJ_RO_FLAGS,       310
-		, JSDOCSTR("BBS name")},
+		, JSDOCSTR("BBS name") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "operator",                 SYS_PROP_OP,        SYSOBJ_RO_FLAGS,       310
-		, JSDOCSTR("Operator name")},
+		, JSDOCSTR("Operator name") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "operator_available",       SYS_PROP_OP_AVAIL,  SYSOBJ_RW_FLAGS,       31801
-		, JSDOCSTR("Operator is available for chat")},
+		, JSDOCSTR("Operator is available for chat") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "guru",                     SYS_PROP_GURU,      SYSOBJ_RO_FLAGS,       32000
-		, JSDOCSTR("Default Guru (AI) name")},
+		, JSDOCSTR("Default Guru (AI) name") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "qwk_id",                   SYS_PROP_ID,        SYSOBJ_RO_FLAGS,       310
-		, JSDOCSTR("System QWK-ID (for QWK packets)")},
+		, JSDOCSTR("System QWK-ID (for QWK packets)") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "settings",                 SYS_PROP_MISC,      SYSOBJ_RW_FLAGS,      310
-		, JSDOCSTR("Settings bit-flags (see <tt>SYS_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions)")},
+		, JSDOCSTR("Settings bit-flags (see <tt>SYS_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "login_settings",           SYS_PROP_LOGIN,     SYSOBJ_RW_FLAGS,      32000
-		, JSDOCSTR("Login control settings bit-flags (see <tt>LOGIN_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions)")},
-	{   "inetaddr",                 SYS_PROP_INETADDR,  JSPROP_READONLY,       310  }, /* alias */
+		, JSDOCSTR("Login control settings bit-flags (see <tt>LOGIN_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "inetaddr",                 SYS_PROP_INETADDR,  JSPROP_READONLY,       310  , NULL JSDOCTYPE(JSDOC_TYPE_STRING)}, /* alias */
 	{   "inet_addr",                SYS_PROP_INETADDR,  SYSOBJ_RO_FLAGS,       311
-		, JSDOCSTR("Internet address (host or domain name)")},
+		, JSDOCSTR("Internet address (host or domain name)") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "location",                 SYS_PROP_LOCATION,  SYSOBJ_RO_FLAGS,       310
-		, JSDOCSTR("Location (city, state)")},
+		, JSDOCSTR("Location (city, state)") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "timezone",                 SYS_PROP_TIMEZONE,  SYSOBJ_RO_FLAGS,       310
-		, JSDOCSTR("Local timezone in SMB format (use <i>system.zonestr()</i> to get string representation)")},
+		, JSDOCSTR("Local timezone in SMB format (use <i>system.zonestr()</i> to get string representation)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "tz_offset",                SYS_PROP_TZ_OFFSET, SYSOBJ_RO_FLAGS,       320
-		, JSDOCSTR("Local timezone offset, in minutes, from UTC (negative values represent zones <i>west</i> of UTC, positive values represent zones <i>east</i> of UTC)")},
+		, JSDOCSTR("Local timezone offset, in minutes, from UTC (negative values represent zones <i>west</i> of UTC, positive values represent zones <i>east</i> of UTC)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "date_format",              SYS_PROP_DATE_FMT,  SYSOBJ_RO_FLAGS,       32002
-		, JSDOCSTR("Date representation (0=Month first, 1=Day first, 2=Year first)")},
+		, JSDOCSTR("Date representation (0=Month first, 1=Day first, 2=Year first)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "date_separator",           SYS_PROP_DATE_SEP,  SYSOBJ_RO_FLAGS,       32002
-		, JSDOCSTR("Short (8 character) date field-separator")},
+		, JSDOCSTR("Short (8 character) date field-separator") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "date_verbal",              SYS_PROP_DATE_VERBAL, SYSOBJ_RO_FLAGS,     32002
-		, JSDOCSTR("Short date month-name displayed verbally instead of numerically")},
+		, JSDOCSTR("Short date month-name displayed verbally instead of numerically") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "birthdate_format",         SYS_PROP_BIRTHDATE_FMT, SYSOBJ_RO_FLAGS,   32002
-		, JSDOCSTR("User birth date input and display format (MM=Month number, DD=Day of month, YYYY=Year)")},
+		, JSDOCSTR("User birth date input and display format (MM=Month number, DD=Day of month, YYYY=Year)") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "birthdate_template",       SYS_PROP_BIRTHDATE_TEMPLATE, SYSOBJ_RO_FLAGS, 32002
-		, JSDOCSTR("User birth date input template")},
+		, JSDOCSTR("User birth date input template") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "phonenumber_template",     SYS_PROP_PHONENUM_TEMPLATE, SYSOBJ_RO_FLAGS, 321
-		, JSDOCSTR("User phone number input template")},
+		, JSDOCSTR("User phone number input template") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "pwdays",                   SYS_PROP_PWDAYS,    SYSOBJ_RO_FLAGS,       310
-		, JSDOCSTR("Days between forced user password changes (<tt>0</tt>=<i>never</i>)")},
+		, JSDOCSTR("Days between forced user password changes (<tt>0</tt>=<i>never</i>)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "min_password_length",      SYS_PROP_MINPWLEN,  SYSOBJ_RO_FLAGS,       31702
-		, JSDOCSTR("Minimum number of characters in user passwords")},
+		, JSDOCSTR("Minimum number of characters in user passwords") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "max_password_length",      SYS_PROP_MAXPWLEN,  SYSOBJ_RO_FLAGS,       31702
-		, JSDOCSTR("Maximum number of characters in user passwords")},
+		, JSDOCSTR("Maximum number of characters in user passwords") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "max_trash_age",            SYS_PROP_MAXTRASHAGE, SYSOBJ_RO_FLAGS,     322
-		, JSDOCSTR("Days that messages in a user's mailbox Trash folder are kept (<tt>0</tt>=<i>never purge</i>)")},
+		, JSDOCSTR("Days that messages in a user's mailbox Trash folder are kept (<tt>0</tt>=<i>never purge</i>)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "mailbox_quota",            SYS_PROP_MAILBOXQUOTA, SYSOBJ_RO_FLAGS,    322
 		, JSDOCSTR("Maximum size of a user's mail, in bytes: the Inbox (spam included) plus the folders, Sent copies and Trash "
-			       "kept by the mailbox library (<tt>0</tt>=<i>unlimited</i>), see <tt>User.mailbox_full()</tt>")},
+			       "kept by the mailbox library (<tt>0</tt>=<i>unlimited</i>), see <tt>User.mailbox_full()</tt>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "max_msgs_waiting",         SYS_PROP_MAXMSGSWAITING, SYSOBJ_RO_FLAGS,  322
 		, JSDOCSTR("Maximum number of messages in a user's Inbox before new mail for that user is refused "
-			       "(<tt>0</tt>=<i>unlimited</i>), see <tt>User.mailbox_full()</tt>")},
+			       "(<tt>0</tt>=<i>unlimited</i>), see <tt>User.mailbox_full()</tt>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "deldays",                  SYS_PROP_DELDAYS,   SYSOBJ_RO_FLAGS,       310
-		, JSDOCSTR("Days to preserve deleted user records, record will not be reused/overwritten during this period")},
+		, JSDOCSTR("Days to preserve deleted user records, record will not be reused/overwritten during this period") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "autodel",                  SYS_PROP_AUTODEL,   SYSOBJ_RO_FLAGS,       31702
-		, JSDOCSTR("Days of user inactivity before auto-deletion (<tt>0</tt>=<i>disabled</i>), N/A to P-exempt users")},
+		, JSDOCSTR("Days of user inactivity before auto-deletion (<tt>0</tt>=<i>disabled</i>), N/A to P-exempt users") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 
 	{   "last_user",                SYS_PROP_LASTUSER, SYSOBJ_RO_FLAGS,  311
-		, JSDOCSTR("Last user record number in user database (includes deleted and inactive user records)")},
-	{   "lastuser",                 SYS_PROP_LASTUSER, JSPROP_READONLY,   311  },   /* alias */
+		, JSDOCSTR("Last user record number in user database (includes deleted and inactive user records)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "lastuser",                 SYS_PROP_LASTUSER, JSPROP_READONLY,   311  , NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},   /* alias */
 	{   "last_useron",              SYS_PROP_LASTUSERON, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("Name of last user to logoff")},
-	{   "lastuseron",               SYS_PROP_LASTUSERON, JSPROP_READONLY,   310  }, /* alias */
+		, JSDOCSTR("Name of last user to logoff") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "lastuseron",               SYS_PROP_LASTUSERON, JSPROP_READONLY,   310  , NULL JSDOCTYPE(JSDOC_TYPE_STRING)}, /* alias */
 #endif
 	{   "freediskspace",            SYS_PROP_FREEDISKSPACE, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("Amount of free disk space (in bytes)")},
+		, JSDOCSTR("Amount of free disk space (in bytes)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "freediskspacek",           SYS_PROP_FREEDISKSPACEK, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("Amount of free disk space (in kibibytes)")},
+		, JSDOCSTR("Amount of free disk space (in kibibytes)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 
 #ifndef JSDOOR
 	{   "nodes",                    SYS_PROP_NODES,     SYSOBJ_RO_FLAGS,       310
-		, JSDOCSTR("Total number of Terminal Server nodes")},
+		, JSDOCSTR("Total number of Terminal Server nodes") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "last_node",                SYS_PROP_LASTNODE,  SYSOBJ_RO_FLAGS,       310
-		, JSDOCSTR("Last displayable node number")},
-	{   "lastnode",                 SYS_PROP_LASTNODE,  JSPROP_READONLY,    310  }, /* alias */
+		, JSDOCSTR("Last displayable node number") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "lastnode",                 SYS_PROP_LASTNODE,  JSPROP_READONLY,    310  , NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)}, /* alias */
 
 	{   "mqtt_enabled",             SYS_PROP_MQTT_ENABLED,  SYSOBJ_RO_FLAGS,   320
-		, JSDOCSTR("MQTT support (connection to MQTT broker) is enabled")},
+		, JSDOCSTR("MQTT support (connection to MQTT broker) is enabled") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 
 	{   "newuser_password",         SYS_PROP_NEW_PASS, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("New user password (NUP, optional)")},
+		, JSDOCSTR("New user password (NUP, optional)") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "newuser_magic_word",       SYS_PROP_NEW_MAGIC, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("New user magic word (optional)")},
+		, JSDOCSTR("New user magic word (optional)") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "newuser_level",            SYS_PROP_NEW_LEVEL, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("New user security level")},
+		, JSDOCSTR("New user security level") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "newuser_flags1",           SYS_PROP_NEW_FLAGS1, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("New user flag set #1")},
+		, JSDOCSTR("New user flag set #1") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "newuser_flags2",           SYS_PROP_NEW_FLAGS2, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("New user flag set #2")},
+		, JSDOCSTR("New user flag set #2") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "newuser_flags3",           SYS_PROP_NEW_FLAGS3, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("New user flag set #3")},
+		, JSDOCSTR("New user flag set #3") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "newuser_flags4",           SYS_PROP_NEW_FLAGS4, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("New user flag set #4")},
+		, JSDOCSTR("New user flag set #4") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "newuser_restrictions",     SYS_PROP_NEW_REST, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("New user restriction flags")},
+		, JSDOCSTR("New user restriction flags") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "newuser_exemptions",       SYS_PROP_NEW_EXEMPT, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("New user exemption flags")},
+		, JSDOCSTR("New user exemption flags") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "newuser_credits",          SYS_PROP_NEW_CDT, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("New user credits")},
+		, JSDOCSTR("New user credits") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "newuser_minutes",          SYS_PROP_NEW_MIN, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("New user extra minutes")},
+		, JSDOCSTR("New user extra minutes") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "newuser_command_shell",    SYS_PROP_NEW_SHELL, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("New user default command shell")},
+		, JSDOCSTR("New user default command shell") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "newuser_editor",           SYS_PROP_NEW_XEDIT, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("New user default external editor")},
+		, JSDOCSTR("New user default external editor") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "newuser_settings",         SYS_PROP_NEW_MISC, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("New user default settings")},
+		, JSDOCSTR("New user default settings") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "newuser_download_protocol", SYS_PROP_NEW_PROT, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("New user default file transfer protocol (command key)")},
+		, JSDOCSTR("New user default file transfer protocol (command key)") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "newuser_expiration_days",  SYS_PROP_NEW_EXPIRE, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("New user expiration days")},
+		, JSDOCSTR("New user expiration days") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "newuser_questions",        SYS_PROP_NEW_UQ, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("New user questions/prompts (see <tt>UQ_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions)")},
+		, JSDOCSTR("New user questions/prompts (see <tt>UQ_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 
 	{   "expired_level",            SYS_PROP_EXPIRED_LEVEL, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("Expired user security level")},
+		, JSDOCSTR("Expired user security level") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "expired_flags1",           SYS_PROP_EXPIRED_FLAGS1, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("Expired user flag set #1")},
+		, JSDOCSTR("Expired user flag set #1") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "expired_flags2",           SYS_PROP_EXPIRED_FLAGS2, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("Expired user flag set #2")},
+		, JSDOCSTR("Expired user flag set #2") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "expired_flags3",           SYS_PROP_EXPIRED_FLAGS3, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("Expired user flag set #3")},
+		, JSDOCSTR("Expired user flag set #3") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "expired_flags4",           SYS_PROP_EXPIRED_FLAGS4, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("Expired user flag set #4")},
+		, JSDOCSTR("Expired user flag set #4") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "expired_restrictions",     SYS_PROP_EXPIRED_REST, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("Expired user restriction flags")},
+		, JSDOCSTR("Expired user restriction flags") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "expired_exemptions",       SYS_PROP_EXPIRED_EXEMPT, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("Expired user exemption flags")},
+		, JSDOCSTR("Expired user exemption flags") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 
 	/* directories */
 	{   "node_dir",                 SYS_PROP_NODE_DIR, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("Current node directory")},
+		, JSDOCSTR("Current node directory") JSDOCTYPE(JSDOC_TYPE_STRING)},
 #endif
 	{   "ctrl_dir",                 SYS_PROP_CTRL_DIR, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("Control file directory")},
+		, JSDOCSTR("Control file directory") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "data_dir",                 SYS_PROP_DATA_DIR, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("Data file directory")},
+		, JSDOCSTR("Data file directory") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "text_dir",                 SYS_PROP_TEXT_DIR, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("Text file directory")},
+		, JSDOCSTR("Text file directory") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "temp_dir",                 SYS_PROP_TEMP_DIR, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("Temporary file directory")},
+		, JSDOCSTR("Temporary file directory") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "exec_dir",                 SYS_PROP_EXEC_DIR, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("Executable file directory")},
+		, JSDOCSTR("Executable file directory") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "mods_dir",                 SYS_PROP_MODS_DIR, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("Modified modules directory (optional)")},
+		, JSDOCSTR("Modified modules directory (optional)") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "logs_dir",                 SYS_PROP_LOGS_DIR, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("Log file directory")},
+		, JSDOCSTR("Log file directory") JSDOCTYPE(JSDOC_TYPE_STRING)},
 
 	/* filenames */
 	{   "devnull",                  SYS_PROP_DEVNULL, SYSOBJ_RO_FLAGS,  311
-		, JSDOCSTR("Platform-specific \"null\" device filename")},
+		, JSDOCSTR("Platform-specific \"null\" device filename") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "temp_path",                SYS_PROP_TEMP_PATH, SYSOBJ_RO_FLAGS,  312
-		, JSDOCSTR("Platform-specific temporary file directory")},
+		, JSDOCSTR("Platform-specific temporary file directory") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "cmd_shell",                SYS_PROP_CMD_SHELL, SYSOBJ_RO_FLAGS,  314
-		, JSDOCSTR("Platform-specific command processor/shell")},
+		, JSDOCSTR("Platform-specific command processor/shell") JSDOCTYPE(JSDOC_TYPE_STRING)},
 
 	/* clock access */
 	{   "clock_ticks",              SYS_PROP_CLOCK, SYSOBJ_RO_FLAGS,  311
-		, JSDOCSTR("Amount of elapsed time in clock 'ticks'")},
+		, JSDOCSTR("Amount of elapsed time in clock 'ticks'") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "clock_ticks_per_second",   SYS_PROP_CLOCK_PER_SEC, SYSOBJ_RO_FLAGS,  311
-		, JSDOCSTR("Number of clock ticks per second")},
+		, JSDOCSTR("Number of clock ticks per second") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "timer",                    SYS_PROP_TIMER, SYSOBJ_RO_FLAGS,  314
-		, JSDOCSTR("High-resolution timer, in seconds (fractional seconds supported)")},
+		, JSDOCSTR("High-resolution timer, in seconds (fractional seconds supported)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "stats_interval",           SYS_PROP_STATS_INTERVAL, SYSOBJ_RW_FLAGS,  321
-		, JSDOCSTR("System statistics interval (cache duration) in seconds")},
+		, JSDOCSTR("System statistics interval (cache duration) in seconds") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "local_host_name",          SYS_PROP_LOCAL_HOSTNAME, SYSOBJ_RO_FLAGS,  311
-		, JSDOCSTR("Private host name that uniquely identifies this system on the local network")},
+		, JSDOCSTR("Private host name that uniquely identifies this system on the local network") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "name_servers",             SYS_PROP_NAME_SERVERS, SYSOBJ_RO_FLAGS,  31802
-		, JSDOCSTR("Array of nameservers in use by the system")},
+		, JSDOCSTR("Array of nameservers in use by the system") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
 	/* last */
 	{0}
 };
 
 #ifdef BUILD_JSDOCS
-static const char* sys_prop_desc[] = {
-	/* Manually created (non-tabled) properties */
-	"Public host name that uniquely identifies this system on the Internet (usually the same as <i>system.inet_addr</i>)"
-	, "Socket library version information"
-	, "Time/date system was brought online (in time_t format)"
-	, "Synchronet full version information (e.g. '3.10k Beta Debug')"
-	, "Synchronet Git repository branch name"
-	, "Synchronet Git repository commit hash"
-	, "Synchronet Git repository commit date/time"
-	, "Date and time compiled"
-	, "Synchronet version number (e.g. '3.10')"
-	, "Synchronet revision letter (e.g. 'k')"
-	, "Synchronet alpha/beta designation (e.g. ' beta')"
-	, "Synchronet version notice (includes version and platform)"
-	, "Synchronet version number in decimal (e.g. 31301 for v3.13b)"
-	, "Synchronet version number in hexadecimal (e.g. 0x31301 for v3.13b)"
-	, "Synchronet Git repository commit date/time (seconds since Unix epoch)"
-	, "Platform description (e.g. 'Win32', 'Linux', 'FreeBSD')"
-	, "Architecture description (e.g. 'i386', 'i686', 'x86_64')"
-	, "Message base library version information"
-	, "Compiler used to build Synchronet"
-	, "Synchronet copyright display"
-	, "JavaScript engine version information"
-	, "Operating system version information"
-	, "Array of FidoNet Technology Network (FTN) addresses associated with this system"
-	, "Array of this system's Internet domain names and patterns (read-only): the first element is the "
-	"system's primary Internet address (<i>inet_addr</i>), followed by the configured additional domains in order; "
-	"use <tt>system.findstr(system.inet_domain_list, host)</tt> to check whether a host name is one of this system's "
-	"domains, and <tt>User.can_send_from_domain()</tt> to check whether a user may send from a domain"
-	, NULL
+static jsSyncPropertySpec js_system_doc_properties[] = {
+/*		 name,				tinyid,	flags,					ver	*/
+	{   "host_name",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31007
+	    , JSDOCSTR("Public host name that uniquely identifies this system on the Internet (usually the same as <i>system.inet_addr</i>)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "socket_lib",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	310
+	    , JSDOCSTR("Socket library version information") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "uptime",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31005
+	    , JSDOCSTR("Time/date system was brought online (in time_t format)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "full_version",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	310
+	    , JSDOCSTR("Synchronet full version information (e.g. '3.10k Beta Debug')") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "git_branch",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31802
+	    , JSDOCSTR("Synchronet Git repository branch name") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "git_hash",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31802
+	    , JSDOCSTR("Synchronet Git repository commit hash") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "git_date",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	320
+	    , JSDOCSTR("Synchronet Git repository commit date/time") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "compiled_when",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	310
+	    , JSDOCSTR("Date and time compiled") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "version",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	310
+	    , JSDOCSTR("Synchronet version number (e.g. '3.10')") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "revision",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	310
+	    , JSDOCSTR("Synchronet revision letter (e.g. 'k')") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "beta_version",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	311
+	    , JSDOCSTR("Synchronet alpha/beta designation (e.g. ' beta')") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "version_notice",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	310
+	    , JSDOCSTR("Synchronet version notice (includes version and platform)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "version_num",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31301
+	    , JSDOCSTR("Synchronet version number in decimal (e.g. 31301 for v3.13b)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "version_hex",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31301
+	    , JSDOCSTR("Synchronet version number in hexadecimal (e.g. 0x31301 for v3.13b)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "git_time",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	320
+	    , JSDOCSTR("Synchronet Git repository commit date/time (seconds since Unix epoch)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "platform",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	310
+	    , JSDOCSTR("Platform description (e.g. 'Win32', 'Linux', 'FreeBSD')") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "architecture",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	315
+	    , JSDOCSTR("Architecture description (e.g. 'i386', 'i686', 'x86_64')") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "msgbase_lib",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	310
+	    , JSDOCSTR("Message base library version information") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "compiled_with",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	310
+	    , JSDOCSTR("Compiler used to build Synchronet") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "copyright",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	310
+	    , JSDOCSTR("Synchronet copyright display") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "js_version",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	310
+	    , JSDOCSTR("JavaScript engine version information") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "os_version",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	310
+	    , JSDOCSTR("Operating system version information") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "fido_addr_list",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	312
+	    , JSDOCSTR("Array of FidoNet Technology Network (FTN) addresses associated with this system") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
+	{   "inet_domain_list",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	322
+	    , JSDOCSTR("Array of this system's Internet domain names and patterns (read-only): the first element is the "
+		    "system's primary Internet address (<i>inet_addr</i>), followed by the configured additional domains in order; "
+		    "use <tt>system.findstr(system.inet_domain_list, host)</tt> to check whether a host name is one of this system's "
+		    "domains, and <tt>User.can_send_from_domain()</tt> to check whether a user may send from a domain") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
+	{0}
 };
 #endif
 
@@ -798,49 +830,44 @@ static JSBool js_sysstats_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 static jsSyncPropertySpec js_sysstats_properties[] = {
 /*		 name,						tinyid,						flags,			ver	*/
 
-	{   "total_logons",             SYSSTAT_PROP_LOGONS,        SYSSTAT_FLAGS,  310 },
-	{   "logons_today",             SYSSTAT_PROP_LTODAY,        SYSSTAT_FLAGS,  310 },
-	{   "total_timeon",             SYSSTAT_PROP_TIMEON,        SYSSTAT_FLAGS,  310 },
-	{   "timeon_today",             SYSSTAT_PROP_TTODAY,        SYSSTAT_FLAGS,  310 },
-	{   "total_files",              SYSSTAT_PROP_TOTALFILES,    SYSSTAT_FLAGS,  310 },
-	{   "files_uploaded_today",     SYSSTAT_PROP_ULS,           SYSSTAT_FLAGS,  310 },
-	{   "bytes_uploaded_today",     SYSSTAT_PROP_ULB,           SYSSTAT_FLAGS,  310 },
-	{   "files_downloaded_today",   SYSSTAT_PROP_DLS,           SYSSTAT_FLAGS,  310 },
-	{   "bytes_downloaded_today",   SYSSTAT_PROP_DLB,           SYSSTAT_FLAGS,  310 },
-	{   "total_messages",           SYSSTAT_PROP_TOTALMSGS,     SYSSTAT_FLAGS,  310 },
-	{   "messages_posted_today",    SYSSTAT_PROP_PTODAY,        SYSSTAT_FLAGS,  310 },
-	{   "total_email",              SYSSTAT_PROP_TOTALMAIL,     SYSSTAT_FLAGS,  310 },
-	{   "email_sent_today",         SYSSTAT_PROP_ETODAY,        SYSSTAT_FLAGS,  310 },
-	{   "total_feedback",           SYSSTAT_PROP_FEEDBACK,      SYSSTAT_FLAGS,  310 },
-	{   "feedback_sent_today",      SYSSTAT_PROP_FTODAY,        SYSSTAT_FLAGS,  310 },
-	{   "total_users",              SYSSTAT_PROP_TOTALUSERS,    SYSSTAT_FLAGS,  310 },
-	{   "new_users_today",          SYSSTAT_PROP_NUSERS,        SYSSTAT_FLAGS,  310 },
-	{   "node_gets",                SYSSTAT_PROP_NODE_GETS,     JSPROP_READONLY, 31702 },
+	{   "total_logons",             SYSSTAT_PROP_LOGONS,        SYSSTAT_FLAGS,  310
+		, JSDOCSTR("Total logons") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "logons_today",             SYSSTAT_PROP_LTODAY,        SYSSTAT_FLAGS,  310
+		, JSDOCSTR("Logons today") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "total_timeon",             SYSSTAT_PROP_TIMEON,        SYSSTAT_FLAGS,  310
+		, JSDOCSTR("Total time used") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "timeon_today",             SYSSTAT_PROP_TTODAY,        SYSSTAT_FLAGS,  310
+		, JSDOCSTR("Time used today") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "total_files",              SYSSTAT_PROP_TOTALFILES,    SYSSTAT_FLAGS,  310
+		, JSDOCSTR("Total files in file bases") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "files_uploaded_today",     SYSSTAT_PROP_ULS,           SYSSTAT_FLAGS,  310
+		, JSDOCSTR("Files uploaded today") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "bytes_uploaded_today",     SYSSTAT_PROP_ULB,           SYSSTAT_FLAGS,  310
+		, JSDOCSTR("Bytes uploaded today") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "files_downloaded_today",   SYSSTAT_PROP_DLS,           SYSSTAT_FLAGS,  310
+		, JSDOCSTR("Files downloaded today") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "bytes_downloaded_today",   SYSSTAT_PROP_DLB,           SYSSTAT_FLAGS,  310
+		, JSDOCSTR("Bytes downloaded today") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "total_messages",           SYSSTAT_PROP_TOTALMSGS,     SYSSTAT_FLAGS,  310
+		, JSDOCSTR("Total messages in message bases") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "messages_posted_today",    SYSSTAT_PROP_PTODAY,        SYSSTAT_FLAGS,  310
+		, JSDOCSTR("Messages posted today") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "total_email",              SYSSTAT_PROP_TOTALMAIL,     SYSSTAT_FLAGS,  310
+		, JSDOCSTR("Total messages in mail base") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "email_sent_today",         SYSSTAT_PROP_ETODAY,        SYSSTAT_FLAGS,  310
+		, JSDOCSTR("Email sent today") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "total_feedback",           SYSSTAT_PROP_FEEDBACK,      SYSSTAT_FLAGS,  310
+		, JSDOCSTR("Total feedback messages waiting") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "feedback_sent_today",      SYSSTAT_PROP_FTODAY,        SYSSTAT_FLAGS,  310
+		, JSDOCSTR("Feedback sent today") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "total_users",              SYSSTAT_PROP_TOTALUSERS,    SYSSTAT_FLAGS,  310
+		, JSDOCSTR("Total user records (does not include deleted or inactive user records)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "new_users_today",          SYSSTAT_PROP_NUSERS,        SYSSTAT_FLAGS,  310
+		, JSDOCSTR("New users today") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "node_gets",                SYSSTAT_PROP_NODE_GETS,     JSPROP_READONLY, 31702 , NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{0}
 };
 
-#if !defined(JSDOOR) && defined(BUILD_JSDOCS)
-static const char* sysstat_prop_desc[] = {
-	"Total logons"
-	, "Logons today"
-	, "Total time used"
-	, "Time used today"
-	, "Total files in file bases"
-	, "Files uploaded today"
-	, "Bytes uploaded today"
-	, "Files downloaded today"
-	, "Bytes downloaded today"
-	, "Total messages in message bases"
-	, "Messages posted today"
-	, "Total messages in mail base"
-	, "Email sent today"
-	, "Total feedback messages waiting"
-	, "Feedback sent today"
-	, "Total user records (does not include deleted or inactive user records)"
-	, "New users today"
-	, NULL
-};
-#endif
 
 static JSBool js_sysstats_resolve(JSContext *cx, JSObject *obj, jsid id)
 {
@@ -2700,7 +2727,7 @@ static jsSyncMethodSpec js_system_functions[] = {
 		        "(see <tt>qwk_pack()</tt>); the packet file is removed upon success or kept as a <tt>.bad</tt> "
 		        "file (in <tt>data/file/</tt> for a user, <tt>data/</tt> for a hub) upon failure")
 	 , 322},
-	{"newuser",         js_new_user,        1,  JSTYPE_ALIAS },
+	{"newuser",         js_new_user,        1,  JSTYPE_ALIAS , NULL, NULL, 31011},
 	{"new_user",        js_new_user,        1,  JSTYPE_OBJECT,  JSDOCSTR("name/alias [,client object]")
 	 , JSDOCSTR("Create a new user record, returns a new <a href=#User_class>User object</a> representing the new user account, on success.<br>"
 		        "returns a numeric error code on failure")
@@ -2792,22 +2819,6 @@ enum {
 	, NODE_PROP_DIR
 };
 
-#ifdef BUILD_JSDOCS
-static const char* node_prop_desc[] = {
-	"Status (see <tt>nodedefs.js</tt> for valid values)"
-	, "Verbal status - <small>READ ONLY</small>"
-	, "Error counter"
-	, "Current user action (see <tt>nodedefs.js</tt>)"
-	, "Current user activity - <small>READ ONLY</small>y"
-	, "Current user number"
-	, "Connection speed (<tt>0xffff</tt> = Telnet or RLogin)"
-	, "Miscellaneous bit-flags (see <tt>nodedefs.js</tt>)"
-	, "Auxiliary value"
-	, "Extended auxiliary value"
-	, "Node directory - <small>READ ONLY</small>"
-	, NULL
-};
-#endif
 
 static JSBool js_node_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 {
@@ -2964,17 +2975,28 @@ static jsSyncPropertySpec js_node_properties[] = {
 /*		 name,						tinyid,					flags,								ver	*/
 
 /* raw node_t fields */
-	{   "status",                   NODE_PROP_STATUS,       JSPROP_ENUMERATE,                   310 },
-	{   "vstatus",                  NODE_PROP_VSTATUS,      JSPROP_ENUMERATE | JSPROP_READONLY,   320 },
-	{   "errors",                   NODE_PROP_ERRORS,       JSPROP_ENUMERATE,                   310 },
-	{   "action",                   NODE_PROP_ACTION,       JSPROP_ENUMERATE,                   310 },
-	{   "activity",                 NODE_PROP_ACTIVITY,     JSPROP_ENUMERATE | JSPROP_READONLY,   320 },
-	{   "useron",                   NODE_PROP_USERON,       JSPROP_ENUMERATE,                   310 },
-	{   "connection",               NODE_PROP_CONNECTION,   JSPROP_ENUMERATE,                   310 },
-	{   "misc",                     NODE_PROP_MISC,         JSPROP_ENUMERATE,                   310 },
-	{   "aux",                      NODE_PROP_AUX,          JSPROP_ENUMERATE,                   310 },
-	{   "extaux",                   NODE_PROP_EXTAUX,       JSPROP_ENUMERATE,                   310 },
-	{   "dir",                      NODE_PROP_DIR,          JSPROP_ENUMERATE | JSPROP_READONLY,   315 },
+	{   "status",                   NODE_PROP_STATUS,       JSPROP_ENUMERATE,                   310
+		, JSDOCSTR("Status (see <tt>nodedefs.js</tt> for valid values)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "vstatus",                  NODE_PROP_VSTATUS,      JSPROP_ENUMERATE | JSPROP_READONLY,   320
+		, JSDOCSTR("Verbal status - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "errors",                   NODE_PROP_ERRORS,       JSPROP_ENUMERATE,                   310
+		, JSDOCSTR("Error counter") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "action",                   NODE_PROP_ACTION,       JSPROP_ENUMERATE,                   310
+		, JSDOCSTR("Current user action (see <tt>nodedefs.js</tt>)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "activity",                 NODE_PROP_ACTIVITY,     JSPROP_ENUMERATE | JSPROP_READONLY,   320
+		, JSDOCSTR("Current user activity - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "useron",                   NODE_PROP_USERON,       JSPROP_ENUMERATE,                   310
+		, JSDOCSTR("Current user number") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "connection",               NODE_PROP_CONNECTION,   JSPROP_ENUMERATE,                   310
+		, JSDOCSTR("Connection speed (<tt>0xffff</tt> = Telnet or RLogin)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "misc",                     NODE_PROP_MISC,         JSPROP_ENUMERATE,                   310
+		, JSDOCSTR("Miscellaneous bit-flags (see <tt>nodedefs.js</tt>)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "aux",                      NODE_PROP_AUX,          JSPROP_ENUMERATE,                   310
+		, JSDOCSTR("Auxiliary value") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "extaux",                   NODE_PROP_EXTAUX,       JSPROP_ENUMERATE,                   310
+		, JSDOCSTR("Extended auxiliary value") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "dir",                      NODE_PROP_DIR,          JSPROP_ENUMERATE | JSPROP_READONLY,   315
+		, JSDOCSTR("Node directory - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{0}
 };
 
@@ -3228,10 +3250,6 @@ static JSBool js_system_resolve(JSContext *cx, JSObject *obj, jsid id)
 			return JS_FALSE;
 
 		JS_SetPrivate(cx, newobj, sys);
-#ifdef BUILD_JSDOCS
-		js_DescribeSyncObject(cx, newobj, "System statistics", 310);
-		js_CreateArrayOfStrings(cx, newobj, "_property_desc_list", sysstat_prop_desc, JSPROP_READONLY);
-#endif
 		if (name)
 			return JS_TRUE;
 	}
@@ -3267,12 +3285,6 @@ static JSBool js_system_resolve(JSContext *cx, JSObject *obj, jsid id)
 			if (!JS_SetPrivate(cx, nodeobj, (char*)(((uintptr_t)i + 1) << 1)))
 				return JS_FALSE;
 
-	#ifdef BUILD_JSDOCS
-			if (i == 0) {
-				js_DescribeSyncObject(cx, nodeobj, "Terminal Server node listing", 310);
-				js_CreateArrayOfStrings(cx, nodeobj, "_property_desc_list", node_prop_desc, JSPROP_READONLY);
-			}
-	#endif
 
 			val = OBJECT_TO_JSVAL(nodeobj);
 			if (!JS_SetElement(cx, newobj, i, &val))
@@ -3406,12 +3418,29 @@ JSObject* js_CreateSystemObject(JSContext* cx, JSObject* parent
 
 	js_CreateTextProperties(cx, sysobj);
 
-#ifdef BUILD_JSDOCS
-	js_DescribeSyncObject(cx, sysobj, "Global system-related properties and methods", 310);
-	js_CreateArrayOfStrings(cx, sysobj, "_property_desc_list", sys_prop_desc, JSPROP_READONLY);
-#endif
 
 	return sysobj;
 }
+
+#ifdef BUILD_JSDOCS
+void js_register_system_docs(jsdoc_registry_t* reg)
+{
+	{
+		jsdoc_object_t obj = {"system", js_system_desc, 310, js_system_properties, js_system_functions, NULL, NULL, NULL, 0, js_system_doc_properties};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"system.stats", js_sysstats_desc, 310, js_sysstats_properties, NULL, NULL, NULL, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"system.node_list", js_node_desc, 310, js_node_properties, NULL, NULL, NULL, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+}
+#endif
 
 #endif  /* JAVSCRIPT */

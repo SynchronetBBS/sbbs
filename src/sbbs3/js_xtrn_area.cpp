@@ -20,76 +20,13 @@
  ****************************************************************************/
 
 #include "sbbs.h"
-
-#ifdef JAVASCRIPT
+#include "jsdocreg.h"
 
 #ifdef BUILD_JSDOCS
-
-static const char* xtrn_sec_prop_desc[] = {
-
-	"Index into sec_list array (or -1 if not in index)"
-	, "Unique number for this external program section"
-	, "External program section internal code"
-	, "External program section name"
-	, "External program section access requirements"
-	, "User has sufficient access to enter this section"
-	, NULL
-};
-
-static const char* xtrn_prog_prop_desc[] = {
-
-	"Index into prog_list array (or -1 if not in index)"
-	, "Program number"
-	, "Program section index"
-	, "Program section number"
-	, "Program section internal code"
-	, "Internal code"
-	, "Name"
-	, "Command-line"
-	, "Clean-up command-line"
-	, "Startup directory"
-	, "Access requirements"
-	, "Execution requirements"
-	, "Toggle options (bit-flags)"
-	, "Drop file type"
-	, "Event type (0=none)"
-	, "Extra time given to users running this program"
-	, "Maximum time allowed in program"
-	, "Execution cost (credits to run this program)"
-	/* Insert here */
-	, "User has sufficient access to see this program"
-	, "User has sufficient access to run this program"
-	, NULL
-};
-
-static const char* event_prop_desc[] = {
-
-	"Command-line"
-	, "Startup directory"
-	, "Node number"
-	, "Time to execute (minutes since midnight)"
-	, "Frequency to execute"
-	, "Days of week to execute (bit-flags)"
-	, "Days of month to execute (bit-flags)"
-	, "Months of year to execute (bit-flags)"
-	, "Date/time of last run (in time_t format)"
-	, "Date/time of next run (in time_t format)"
-	, "Error log level"
-	, "Toggle options (bit-flags)"
-	, NULL
-};
-
-static const char* xedit_prop_desc[] = {
-
-	"Name"
-	, "Command-line"
-	, "Access requirements"
-	, "Toggle options (bit-flags)"
-	, "Drop file type"
-	, NULL
-};
-
+static const char js_xtrn_event_desc[] = "Associative array of all timed events (use internal code as index)";
 #endif
+
+#ifdef JAVASCRIPT
 
 /* Event Object Properties */
 enum {
@@ -110,18 +47,30 @@ enum {
 static jsSyncPropertySpec js_event_properties[] = {
 /*		 name				,tinyid					,flags								,ver	*/
 
-	{   "cmd", EVENT_PROP_CMD, JSPROP_ENUMERATE | JSPROP_READONLY, 311},
-	{   "startup_dir", EVENT_PROP_STARTUP_DIR, JSPROP_ENUMERATE | JSPROP_READONLY, 311},
-	{   "node_num", EVENT_PROP_NODE_NUM, JSPROP_ENUMERATE | JSPROP_READONLY, 311},
-	{   "time", EVENT_PROP_TIME, JSPROP_ENUMERATE | JSPROP_READONLY, 311},
-	{   "freq", EVENT_PROP_FREQ, JSPROP_ENUMERATE | JSPROP_READONLY, 311},
-	{   "days", EVENT_PROP_DAYS, JSPROP_ENUMERATE | JSPROP_READONLY, 311},
-	{   "mdays", EVENT_PROP_MDAYS, JSPROP_ENUMERATE | JSPROP_READONLY, 311},
-	{   "months", EVENT_PROP_MONTHS, JSPROP_ENUMERATE | JSPROP_READONLY, 311},
-	{   "last_run", EVENT_PROP_LAST_RUN, JSPROP_ENUMERATE | JSPROP_READONLY, 311},
-	{   "next_run", EVENT_PROP_NEXT_RUN, JSPROP_ENUMERATE | JSPROP_READONLY, 31802},
-	{   "error_level", EVENT_PROP_ERRLEVEL, JSPROP_ENUMERATE | JSPROP_READONLY, 31802},
-	{   "settings", EVENT_PROP_MISC, JSPROP_ENUMERATE | JSPROP_READONLY, 311},
+	{   "cmd", EVENT_PROP_CMD, JSPROP_ENUMERATE | JSPROP_READONLY, 311
+		, JSDOCSTR("Command-line") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "startup_dir", EVENT_PROP_STARTUP_DIR, JSPROP_ENUMERATE | JSPROP_READONLY, 311
+		, JSDOCSTR("Startup directory") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "node_num", EVENT_PROP_NODE_NUM, JSPROP_ENUMERATE | JSPROP_READONLY, 311
+		, JSDOCSTR("Node number") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "time", EVENT_PROP_TIME, JSPROP_ENUMERATE | JSPROP_READONLY, 311
+		, JSDOCSTR("Time to execute (minutes since midnight)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "freq", EVENT_PROP_FREQ, JSPROP_ENUMERATE | JSPROP_READONLY, 311
+		, JSDOCSTR("Frequency to execute") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "days", EVENT_PROP_DAYS, JSPROP_ENUMERATE | JSPROP_READONLY, 311
+		, JSDOCSTR("Days of week to execute (bit-flags)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "mdays", EVENT_PROP_MDAYS, JSPROP_ENUMERATE | JSPROP_READONLY, 311
+		, JSDOCSTR("Days of month to execute (bit-flags)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "months", EVENT_PROP_MONTHS, JSPROP_ENUMERATE | JSPROP_READONLY, 311
+		, JSDOCSTR("Months of year to execute (bit-flags)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "last_run", EVENT_PROP_LAST_RUN, JSPROP_ENUMERATE | JSPROP_READONLY, 311
+		, JSDOCSTR("Date/time of last run (in time_t format)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "next_run", EVENT_PROP_NEXT_RUN, JSPROP_ENUMERATE | JSPROP_READONLY, 31802
+		, JSDOCSTR("Date/time of next run (in time_t format)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "error_level", EVENT_PROP_ERRLEVEL, JSPROP_ENUMERATE | JSPROP_READONLY, 31802
+		, JSDOCSTR("Error log level") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "settings", EVENT_PROP_MISC, JSPROP_ENUMERATE | JSPROP_READONLY, 311
+		, JSDOCSTR("Toggle options (bit-flags)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{ NULL }
 };
 
@@ -194,10 +143,6 @@ BOOL js_CreateXtrnProgProperties(JSContext* cx, JSObject* obj, xtrn_t* xtrn)
 	if (!JS_DefineProperty(cx, obj, "cost", INT_TO_JSVAL(xtrn->cost)
 	                       , NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY))
 		return FALSE;
-
-#ifdef BUILD_JSDOCS
-	js_CreateArrayOfStrings(cx, obj, "_property_desc_list", xtrn_prog_prop_desc, JSPROP_READONLY);
-#endif
 
 	return TRUE;
 }
@@ -315,9 +260,6 @@ JSBool js_xtrn_area_resolve(JSContext* cx, JSObject* areaobj, jsid id)
 
 	if (name == NULL || strcmp(name, "sec") == 0 || strcmp(name, "prog") == 0 || strcmp(name, "sec_list") == 0 || strcmp(name, "event") == 0  || strcmp(name, "editor") == 0) {
 		FREE_AND_NULL(name);
-#ifdef BUILD_JSDOCS
-		js_DescribeSyncObject(cx, areaobj, "External Program Areas", 310);
-#endif
 
 		/* xtrn_area.sec[] */
 		if ((allsec = JS_NewObject(cx, NULL, NULL, areaobj)) == NULL)
@@ -405,9 +347,6 @@ JSBool js_xtrn_area_resolve(JSContext* cx, JSObject* areaobj, jsid id)
 			if (!JS_SetProperty(cx, secobj, "prog_list", &val))
 				return JS_FALSE;
 
-#ifdef BUILD_JSDOCS
-			js_DescribeSyncObject(cx, secobj, "Online Program (door) Sections (current user has access to)", 310);
-#endif
 
 			for (d = 0; d < p->cfg->total_xtrns; d++) {
 				if (p->cfg->xtrn[d]->sec != l)
@@ -470,25 +409,10 @@ JSBool js_xtrn_area_resolve(JSContext* cx, JSObject* areaobj, jsid id)
 				if (!JS_SetProperty(cx, progobj, "can_run", &val))
 					return JS_FALSE;
 
-#ifdef BUILD_JSDOCS
-				js_DescribeSyncObject(cx, progobj, "Online External Programs (doors) (current user has access to)", 310);
-#endif
 			}
-
-#ifdef BUILD_JSDOCS
-			js_CreateArrayOfStrings(cx, secobj, "_property_desc_list", xtrn_sec_prop_desc, JSPROP_READONLY);
-#endif
 
 		}
 
-#ifdef BUILD_JSDOCS
-
-		js_DescribeSyncObject(cx, allsec, "Associative array of all external program sections (use internal code as index)", 312);
-		JS_DefineProperty(cx, allsec, "_dont_document", JSVAL_TRUE, NULL, NULL, JSPROP_READONLY);
-
-		js_DescribeSyncObject(cx, allprog, "Associative array of all external programs (use internal code as index)", 311);
-		JS_DefineProperty(cx, allprog, "_dont_document", JSVAL_TRUE, NULL, NULL, JSPROP_READONLY);
-#endif
 
 		/* Create event property */
 		if ((event_array = JS_NewObject(cx, NULL, NULL, areaobj)) == NULL)
@@ -512,15 +436,8 @@ JSBool js_xtrn_area_resolve(JSContext* cx, JSObject* areaobj, jsid id)
 			                       , NULL, NULL, JSPROP_READONLY | JSPROP_ENUMERATE))
 				return JS_FALSE;
 
-#ifdef BUILD_JSDOCS
-			js_CreateArrayOfStrings(cx, eventobj, "_property_desc_list", event_prop_desc, JSPROP_READONLY);
-#endif
 		}
 
-#ifdef BUILD_JSDOCS
-		js_DescribeSyncObject(cx, event_array, "Associative array of all timed events (use internal code as index)", 311);
-		JS_DefineProperty(cx, event_array, "_assoc_array", JSVAL_TRUE, NULL, NULL, JSPROP_READONLY);
-#endif
 
 		/* Create editor property */
 		if ((xedit_array = JS_NewObject(cx, NULL, NULL, areaobj)) == NULL)
@@ -568,15 +485,8 @@ JSBool js_xtrn_area_resolve(JSContext* cx, JSObject* areaobj, jsid id)
 			                       , NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY))
 				return JS_FALSE;
 
-#ifdef BUILD_JSDOCS
-			js_CreateArrayOfStrings(cx, xeditobj, "_property_desc_list", xedit_prop_desc, JSPROP_READONLY);
-#endif
 		}
 
-#ifdef BUILD_JSDOCS
-		js_DescribeSyncObject(cx, xedit_array, "Associative array of all external editors (use internal code as index)", 311);
-		JS_DefineProperty(cx, xedit_array, "_assoc_array", JSVAL_TRUE, NULL, NULL, JSPROP_READONLY);
-#endif
 	}
 	if (name)
 		free(name);
@@ -648,5 +558,123 @@ JSObject* js_CreateXtrnAreaObject(JSContext* cx, JSObject* parent, scfg_t* cfg
 
 	return obj;
 }
+
+#ifdef BUILD_JSDOCS
+static jsSyncPropertySpec js_xtrn_area_sec_list_doc_properties[] = {
+/*		 name,	tinyid,	flags,	ver	*/
+	{   "index",	0,	JSPROP_ENUMERATE,	312
+	    , JSDOCSTR("Index into sec_list array (or -1 if not in index)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "number",	0,	JSPROP_ENUMERATE,	31009
+	    , JSDOCSTR("Unique number for this external program section") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "code",	0,	JSPROP_ENUMERATE,	31009
+	    , JSDOCSTR("External program section internal code") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "name",	0,	JSPROP_ENUMERATE,	31009
+	    , JSDOCSTR("External program section name") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "ars",	0,	JSPROP_ENUMERATE,	311
+	    , JSDOCSTR("External program section access requirements") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "can_access",	0,	JSPROP_ENUMERATE,	315
+	    , JSDOCSTR("User has sufficient access to enter this section") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{0}
+};
+
+static jsSyncPropertySpec js_xtrn_area_sec_list_prog_list_doc_properties[] = {
+/*		 name,	tinyid,	flags,	ver	*/
+	{   "index",	0,	JSPROP_ENUMERATE,	312
+	    , JSDOCSTR("Index into prog_list array (or -1 if not in index)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "number",	0,	JSPROP_ENUMERATE,	31009
+	    , JSDOCSTR("Program number") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "sec_index",	0,	JSPROP_ENUMERATE,	312
+	    , JSDOCSTR("Program section index") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "sec_number",	0,	JSPROP_ENUMERATE,	31012
+	    , JSDOCSTR("Program section number") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "sec_code",	0,	JSPROP_ENUMERATE,	312
+	    , JSDOCSTR("Program section internal code") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "code",	0,	JSPROP_ENUMERATE,	31009
+	    , JSDOCSTR("Internal code") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "name",	0,	JSPROP_ENUMERATE,	31009
+	    , JSDOCSTR("Name") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "cmd",	0,	JSPROP_ENUMERATE,	31009
+	    , JSDOCSTR("Command-line") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "clean_cmd",	0,	JSPROP_ENUMERATE,	31009
+	    , JSDOCSTR("Clean-up command-line") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "startup_dir",	0,	JSPROP_ENUMERATE,	31009
+	    , JSDOCSTR("Startup directory") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "ars",	0,	JSPROP_ENUMERATE,	311
+	    , JSDOCSTR("Access requirements") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "execution_ars",	0,	JSPROP_ENUMERATE,	311
+	    , JSDOCSTR("Execution requirements") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "settings",	0,	JSPROP_ENUMERATE,	31009
+	    , JSDOCSTR("Toggle options (bit-flags)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "type",	0,	JSPROP_ENUMERATE,	31009
+	    , JSDOCSTR("Drop file type") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "event",	0,	JSPROP_ENUMERATE,	31009
+	    , JSDOCSTR("Event type (0=none)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "textra",	0,	JSPROP_ENUMERATE,	31009
+	    , JSDOCSTR("Extra time given to users running this program") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "max_time",	0,	JSPROP_ENUMERATE,	31009
+	    , JSDOCSTR("Maximum time allowed in program") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "cost",	0,	JSPROP_ENUMERATE,	31009
+	    , JSDOCSTR("Execution cost (credits to run this program)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "can_access",	0,	JSPROP_ENUMERATE,	315
+	    , JSDOCSTR("User has sufficient access to see this program") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "can_run",	0,	JSPROP_ENUMERATE,	31009
+	    , JSDOCSTR("User has sufficient access to run this program") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{0}
+};
+
+static jsSyncPropertySpec js_xtrn_area_editor_doc_properties[] = {
+/*		 name,	tinyid,	flags,	ver	*/
+	{   "name",	0,	JSPROP_ENUMERATE,	311
+	    , JSDOCSTR("Name") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "cmd",	0,	JSPROP_ENUMERATE,	311
+	    , JSDOCSTR("Command-line") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "ars",	0,	JSPROP_ENUMERATE,	311
+	    , JSDOCSTR("Access requirements") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "settings",	0,	JSPROP_ENUMERATE,	311
+	    , JSDOCSTR("Toggle options (bit-flags)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "type",	0,	JSPROP_ENUMERATE,	311
+	    , JSDOCSTR("Drop file type") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{0}
+};
+
+void js_register_xtrn_area_docs(jsdoc_registry_t* reg)
+{
+	{
+		jsdoc_object_t obj = {"xtrn_area", "External Program Areas", 31000, NULL, NULL, NULL, NULL, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"xtrn_area.sec", "Associative array of all external program sections (use internal code as index)", 31200, NULL, NULL, NULL, NULL, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"xtrn_area.prog", "Associative array of all external programs (use internal code as index)", 31100, NULL, NULL, NULL, NULL, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"xtrn_area.sec_list", "Online Program (door) Sections (current user has access to)", 31000, NULL, NULL, NULL, NULL, NULL, 0, js_xtrn_area_sec_list_doc_properties};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"xtrn_area.sec_list.prog_list", "Online External Programs (doors) (current user has access to)", 31000, NULL, NULL, NULL, NULL, NULL, 0, js_xtrn_area_sec_list_prog_list_doc_properties};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"xtrn_area.event", js_xtrn_event_desc, 311, js_event_properties, NULL, NULL, NULL, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"xtrn_area.editor", "Associative array of all external editors (use internal code as index)", 31100, NULL, NULL, NULL, NULL, NULL, 0, js_xtrn_area_editor_doc_properties};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+}
+#endif
 
 #endif  /* JAVSCRIPT */

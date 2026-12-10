@@ -24,8 +24,14 @@
 #endif
 
 #include "sbbs.h"
+#include "jsdocreg.h"
+
+#ifdef BUILD_JSDOCS
+static const char js_conio_desc[] = "Console Input/Output Object (DOS conio library functionality for jsexec)";
+#endif
 #include "ciolib.h"
 #include "js_request.h"
+
 
 /* Properties */
 enum {
@@ -257,30 +263,54 @@ static JSBool js_set(JSContext *cx, JSObject *obj, jsid id, JSBool strict, jsval
 static jsSyncPropertySpec js_properties[] = {
 /*		 name,				tinyid,						flags,		ver	*/
 
-	{   "wscroll",          PROP_WSCROLL,           JSPROP_ENUMERATE,   315 },
-	{   "directvideo",      PROP_DIRECTVIDEO,       JSPROP_ENUMERATE,   315 },
-	{   "hold_update",      PROP_HOLD_UPDATE,       JSPROP_ENUMERATE,   315 },
-	{   "puttext_can_move", PROP_PUTTEXT_CAN_MOVE,  JSPROP_ENUMERATE,   315 },
-	{   "mode",             PROP_MODE,              JSPROP_ENUMERATE | JSPROP_READONLY,   315 },
-	{   "mouse",            PROP_MOUSE,             JSPROP_ENUMERATE | JSPROP_READONLY,   315 },
-	{   "ESCDELAY",         PROP_ESCDELAY,          JSPROP_ENUMERATE,   315 },
-	{   "textattr",         PROP_TEXTATTR,          JSPROP_ENUMERATE,   315 },
-	{   "kbhit",            PROP_KBHIT,             JSPROP_ENUMERATE | JSPROP_READONLY,   315 },
-	{   "wherex",           PROP_WHEREX,            JSPROP_ENUMERATE,   315 },
-	{   "wherey",           PROP_WHEREY,            JSPROP_ENUMERATE,   315 },
-	{   "textmode",         PROP_TEXTMODE,          JSPROP_ENUMERATE,   315 },
-	{   "winleft",          PROP_WINLEFT,           JSPROP_ENUMERATE | JSPROP_READONLY,   315 },
-	{   "wintop",           PROP_WINTOP,            JSPROP_ENUMERATE | JSPROP_READONLY,   315 },
-	{   "winright",         PROP_WINRIGHT,          JSPROP_ENUMERATE | JSPROP_READONLY,   315 },
-	{   "winbottom",        PROP_WINBOTTOM,         JSPROP_ENUMERATE | JSPROP_READONLY,   315 },
-	{   "screenwidth",      PROP_SCREENWIDTH,       JSPROP_ENUMERATE | JSPROP_READONLY,   315 },
-	{   "screenheight",     PROP_SCREENHEIGHT,      JSPROP_ENUMERATE | JSPROP_READONLY,   315 },
-	{   "normattr",         PROP_NORMATTR,          JSPROP_ENUMERATE | JSPROP_READONLY,   315 },
-	{   "textbackground",   PROP_TEXTBACKGROUND,    JSPROP_ENUMERATE,   315 },
-	{   "textcolor",        PROP_TEXTCOLOR,         JSPROP_ENUMERATE,   315 },
-	{   "clipboard",        PROP_CLIPBOARD,         JSPROP_ENUMERATE,   315 },
-	{   "lowvideo",         PROP_LOWVIDEO,          JSPROP_ENUMERATE,   315 },
-	{   "highvideo",        PROP_HIGHVIDEO,         JSPROP_ENUMERATE,   315 },
+	{   "wscroll",          PROP_WSCROLL,           JSPROP_ENUMERATE,   315
+		, JSDOCSTR("Allows windows to scroll") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "directvideo",      PROP_DIRECTVIDEO,       JSPROP_ENUMERATE,   315
+		, JSDOCSTR("Enables direct video writes (does nothing)") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "hold_update",      PROP_HOLD_UPDATE,       JSPROP_ENUMERATE,   315
+		, JSDOCSTR("Do not update the screen when characters are printed") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "puttext_can_move", PROP_PUTTEXT_CAN_MOVE,  JSPROP_ENUMERATE,   315
+		, JSDOCSTR("Calling puttext() (and some other things implemented using it) can move the cursor position") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "mode",             PROP_MODE,              JSPROP_ENUMERATE | JSPROP_READONLY,   315
+		, JSDOCSTR("The current video mode - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "mouse",            PROP_MOUSE,             JSPROP_ENUMERATE | JSPROP_READONLY,   315
+		, JSDOCSTR("Mouse enabled (1) or disabled (0) - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "ESCDELAY",         PROP_ESCDELAY,          JSPROP_ENUMERATE,   315
+		, JSDOCSTR("Delay in MS after getting an escape character before assuming it is not part of a sequence.  For curses and ANSI modes") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "textattr",         PROP_TEXTATTR,          JSPROP_ENUMERATE,   315
+		, JSDOCSTR("Current text attribute") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "kbhit",            PROP_KBHIT,             JSPROP_ENUMERATE | JSPROP_READONLY,   315
+		, JSDOCSTR("True if a keystroke is pending - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "wherex",           PROP_WHEREX,            JSPROP_ENUMERATE,   315
+		, JSDOCSTR("Current x position on the screen") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "wherey",           PROP_WHEREY,            JSPROP_ENUMERATE,   315
+		, JSDOCSTR("Current y position on the screen") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "textmode",         PROP_TEXTMODE,          JSPROP_ENUMERATE,   315
+		, JSDOCSTR("Current text mode") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "winleft",          PROP_WINLEFT,           JSPROP_ENUMERATE | JSPROP_READONLY,   315
+		, JSDOCSTR("Left column of current window - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "wintop",           PROP_WINTOP,            JSPROP_ENUMERATE | JSPROP_READONLY,   315
+		, JSDOCSTR("Top row of current window - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "winright",         PROP_WINRIGHT,          JSPROP_ENUMERATE | JSPROP_READONLY,   315
+		, JSDOCSTR("Right column of current window - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "winbottom",        PROP_WINBOTTOM,         JSPROP_ENUMERATE | JSPROP_READONLY,   315
+		, JSDOCSTR("Bottom row of current window - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "screenwidth",      PROP_SCREENWIDTH,       JSPROP_ENUMERATE | JSPROP_READONLY,   315
+		, JSDOCSTR("Width of the screen - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "screenheight",     PROP_SCREENHEIGHT,      JSPROP_ENUMERATE | JSPROP_READONLY,   315
+		, JSDOCSTR("Height of the screen - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "normattr",         PROP_NORMATTR,          JSPROP_ENUMERATE | JSPROP_READONLY,   315
+		, JSDOCSTR("Attribute considered \"normal\" - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "textbackground",   PROP_TEXTBACKGROUND,    JSPROP_ENUMERATE,   315
+		, JSDOCSTR("Background colour") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "textcolor",        PROP_TEXTCOLOR,         JSPROP_ENUMERATE,   315
+		, JSDOCSTR("Foreground colour") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "clipboard",        PROP_CLIPBOARD,         JSPROP_ENUMERATE,   315
+		, JSDOCSTR("Text in the clipboard") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "lowvideo",         PROP_LOWVIDEO,          JSPROP_ENUMERATE,   315
+		, JSDOCSTR("Current attribute is low intensity") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "highvideo",        PROP_HIGHVIDEO,         JSPROP_ENUMERATE,   315
+		, JSDOCSTR("Current attribute is high intensity") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{0}
 };
 
@@ -1167,35 +1197,6 @@ static JSClass     js_conio_class = {
 	, JS_FinalizeStub        /* finalize		*/
 };
 
-#ifdef BUILD_JSDOCS
-static const char* conio_prop_desc[] = {
-	"Allows windows to scroll",
-	"Enables direct video writes (does nothing)",
-	"Do not update the screen when characters are printed",
-	"Calling puttext() (and some other things implemented using it) can move the cursor position",
-	"The current video mode - <small>READ ONLY</small>",
-	"Mouse enabled (1) or disabled (0) - <small>READ ONLY</small>",
-	"Delay in MS after getting an escape character before assuming it is not part of a sequence.  For curses and ANSI modes",
-	"Current text attribute",
-	"True if a keystroke is pending - <small>READ ONLY</small>",
-	"Current x position on the screen",
-	"Current y position on the screen",
-	"Current text mode",
-	"Left column of current window - <small>READ ONLY</small>",
-	"Top row of current window - <small>READ ONLY</small>",
-	"Right column of current window - <small>READ ONLY</small>",
-	"Bottom row of current window - <small>READ ONLY</small>",
-	"Width of the screen - <small>READ ONLY</small>",
-	"Height of the screen - <small>READ ONLY</small>",
-	"Attribute considered \"normal\" - <small>READ ONLY</small>",
-	"Background colour",
-	"Foreground colour",
-	"Text in the clipboard",
-	"Current attribute is low intensity",
-	"Current attribute is high intensity",
-	NULL
-};
-#endif
 
 JSObject* js_CreateConioObject(JSContext* cx, JSObject* parent)
 {
@@ -1205,10 +1206,17 @@ JSObject* js_CreateConioObject(JSContext* cx, JSObject* parent)
 	                           , JSPROP_ENUMERATE | JSPROP_READONLY)) == NULL)
 		return NULL;
 
-#ifdef BUILD_JSDOCS
-	js_DescribeSyncObject(cx, obj, "Console Input/Output Object (DOS conio library functionality for jsexec)", 315);
-	js_CreateArrayOfStrings(cx, obj, "_property_desc_list", conio_prop_desc, JSPROP_READONLY);
-#endif
 
 	return obj;
 }
+
+#ifdef BUILD_JSDOCS
+void js_register_conio_docs(jsdoc_registry_t* reg)
+{
+	{
+		jsdoc_object_t obj = {"conio", js_conio_desc, 315, js_properties, js_functions, NULL, NULL, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+}
+#endif

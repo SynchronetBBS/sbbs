@@ -20,9 +20,15 @@
  ****************************************************************************/
 
 #include "sbbs.h"
+#include "jsdocreg.h"
+
+#ifdef BUILD_JSDOCS
+static const char js_console_desc[] = "Controls the remote terminal";
+#endif
 #include "js_request.h"
 #include "termaudio.h"
 #include "str_util.h"  /* utf8_to_cp437_inplace, for js_simulate_type */
+
 
 #ifdef JAVASCRIPT
 
@@ -496,152 +502,156 @@ static JSBool js_console_set(JSContext *cx, JSObject *obj, jsid id, JSBool stric
 static jsSyncPropertySpec js_console_properties[] = {
 /*		 name				,tinyid						,flags			,ver	*/
 
-	{   "status", CON_PROP_STATUS, CON_PROP_FLAGS, 310},
-	{   "mouse_mode", CON_PROP_MOUSE_MODE, CON_PROP_FLAGS, 31800},
-	{   "line_counter", CON_PROP_LNCNTR, CON_PROP_FLAGS, 310},
-	{   "current_row", CON_PROP_ROW, CON_PROP_FLAGS, 31800},
-	{   "current_column", CON_PROP_COLUMN, CON_PROP_FLAGS, 315},
-	{   "last_line_length", CON_PROP_LASTLINELEN, CON_PROP_FLAGS, 317},
-	{   "line_delay", CON_PROP_LINE_DELAY, CON_PROP_FLAGS, 320},
-	{   "attributes", CON_PROP_ATTR, CON_PROP_FLAGS, 310},
-	{   "top_of_screen", CON_PROP_TOS, JSPROP_ENUMERATE | JSPROP_READONLY, 310},
-	{   "screen_rows", CON_PROP_ROWS, CON_PROP_FLAGS, 310},
-	{   "screen_columns", CON_PROP_COLUMNS, CON_PROP_FLAGS, 311},
-	{   "tabstop", CON_PROP_TABSTOP, CON_PROP_FLAGS, 31700},
-	{   "autoterm", CON_PROP_AUTOTERM, CON_PROP_FLAGS, 310},
-	{   "terminal", CON_PROP_TERMINAL, CON_PROP_FLAGS, 311},
-	{   "type", CON_PROP_TERM_TYPE, JSPROP_ENUMERATE | JSPROP_READONLY, 31702},
-	{   "charset", CON_PROP_CHARSET, JSPROP_ENUMERATE | JSPROP_READONLY, 31702},
-	{   "unicode_zerowidth", CON_PROP_UNICODE_ZEROWIDTH, CON_PROP_FLAGS, 320},
-	{   "cterm_version", CON_PROP_CTERM_VERSION, CON_PROP_FLAGS, 317},
-	{   "cterm_fork", CON_PROP_CTERM_FORK, CON_PROP_FLAGS, 322},
-	{   "audio_files", CON_PROP_AUDIO_FILES, JSPROP_ENUMERATE | JSPROP_READONLY, 322},
-	{   "max_getkey_inactivity", CON_PROP_MAX_GETKEY_INACTIVITY, CON_PROP_FLAGS, 320},
-	{   "inactivity_hangup", CON_PROP_MAX_GETKEY_INACTIVITY, 0, 31401},                  // alias
-	{   "getkey_inactivity_warning", CON_PROP_GETKEY_INACTIVITY_WARN, JSPROP_ENUMERATE | JSPROP_READONLY, 32002},
-	{   "inactivity_warning", CON_PROP_GETKEY_INACTIVITY_WARN, 0, 32002},
-	{   "last_getkey_activity", CON_PROP_LAST_GETKEY_ACTIVITY, CON_PROP_FLAGS, 320},
-	{   "timeout", CON_PROP_LAST_GETKEY_ACTIVITY, 0, 310},                               // alias
-	{   "max_socket_inactivity", CON_PROP_MAX_SOCKET_INACTIVITY, CON_PROP_FLAGS, 320},
-	{   "timeleft_warning", CON_PROP_TIMELEFT_WARN, CON_PROP_FLAGS, 310},
-	{   "aborted", CON_PROP_ABORTED, CON_PROP_FLAGS, 310},
-	{   "abortable", CON_PROP_ABORTABLE, CON_PROP_FLAGS, 310},
-	{   "telnet_mode", CON_PROP_TELNET_MODE, CON_PROP_FLAGS, 310},
-	{   "wordwrap", CON_PROP_WORDWRAP, JSPROP_ENUMERATE | JSPROP_READONLY, 310},
-	{   "question", CON_PROP_QUESTION, CON_PROP_FLAGS, 310},
-	{   "getstr_offset", CON_PROP_GETSTR_OFFSET, CON_PROP_FLAGS, 311},
-	{   "ctrlkey_passthru", CON_PROP_CTRLKEY_PASSTHRU, CON_PROP_FLAGS, 310},
-	{   "optimize_gotoxy", CON_PROP_OPTIMIZE_GOTOXY, CON_PROP_FLAGS, 321},
-	{   "uselect_title", CON_PROP_USELECT_TITLE, CON_PROP_FLAGS, 321},
-	{   "uselect_count", CON_PROP_USELECT_COUNT, CON_PROP_FLAGS, 321},
-	{   "input_buffer_level", CON_PROP_INBUF_LEVEL, JSPROP_ENUMERATE | JSPROP_READONLY, 312},
-	{   "input_buffer_space", CON_PROP_INBUF_SPACE, JSPROP_ENUMERATE | JSPROP_READONLY, 312},
-	{   "output_buffer_level", CON_PROP_OUTBUF_LEVEL, JSPROP_ENUMERATE | JSPROP_READONLY, 312},
-	{   "output_buffer_space", CON_PROP_OUTBUF_SPACE, JSPROP_ENUMERATE | JSPROP_READONLY, 312},
-	{   "output_rate", CON_PROP_OUTPUT_RATE, JSPROP_ENUMERATE, 31702},
-	{   "keyboard_buffer_level", CON_PROP_KEYBUF_LEVEL, JSPROP_ENUMERATE | JSPROP_READONLY, 31800},
-	{   "keyboard_buffer_space", CON_PROP_KEYBUF_SPACE, JSPROP_ENUMERATE | JSPROP_READONLY, 31800},
-	{   "yes_key", CON_PROP_YES_KEY, JSPROP_ENUMERATE | JSPROP_READONLY, 32000},
-	{   "no_key", CON_PROP_NO_KEY, JSPROP_ENUMERATE | JSPROP_READONLY, 32000},
-	{   "quit_key", CON_PROP_QUIT_KEY, JSPROP_ENUMERATE | JSPROP_READONLY, 32000},
-	{   "all_key", CON_PROP_ALL_KEY, JSPROP_ENUMERATE | JSPROP_READONLY, 32000},
-	{   "list_key", CON_PROP_LIST_KEY, JSPROP_ENUMERATE | JSPROP_READONLY, 32000},
-	{   "next_key", CON_PROP_NEXT_KEY, JSPROP_ENUMERATE | JSPROP_READONLY, 32000},
-	{   "prev_key", CON_PROP_PREV_KEY, JSPROP_ENUMERATE | JSPROP_READONLY, 32000},
-	{   "upload_key", CON_PROP_UPLOAD_KEY, JSPROP_ENUMERATE | JSPROP_READONLY, 32200},
-	{   "download_key", CON_PROP_DOWNLOAD_KEY, JSPROP_ENUMERATE | JSPROP_READONLY, 32200},
-	{   "configure_key", CON_PROP_CONFIGURE_KEY, JSPROP_ENUMERATE | JSPROP_READONLY, 32200},
-	{   "select_key", CON_PROP_SELECT_KEY, JSPROP_ENUMERATE | JSPROP_READONLY, 32200},
-	{   "pointers_key", CON_PROP_POINTERS_KEY, JSPROP_ENUMERATE | JSPROP_READONLY, 32200},
-	{   "cmd_keys", CON_PROP_CMD_KEYS, JSPROP_ENUMERATE, 32200},
-	{   "bar_attr", CON_PROP_BAR_ATTR, JSPROP_ENUMERATE | JSPROP_READONLY, 32200},
-	{   "bar_hot_attr", CON_PROP_BAR_HOT_ATTR, JSPROP_ENUMERATE | JSPROP_READONLY, 32200},
-	{   "bar_default", CON_PROP_BAR_DEFAULT, JSPROP_ENUMERATE | JSPROP_READONLY, 32200},
+	{   "status", CON_PROP_STATUS, CON_PROP_FLAGS, 310
+		, JSDOCSTR("Status bit-field (see <tt>CON_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "mouse_mode", CON_PROP_MOUSE_MODE, CON_PROP_FLAGS, 31800
+		, JSDOCSTR("Mouse mode bit-field (see <tt>MOUSE_MODE_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions, "
+		    "set to <tt>true</tt> for default enabled mode, <tt>false</tt> to disable)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "line_counter", CON_PROP_LNCNTR, CON_PROP_FLAGS, 310
+		, JSDOCSTR("Current 0-based line counter (used for automatic screen pause)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "current_row", CON_PROP_ROW, CON_PROP_FLAGS, 31800
+		, JSDOCSTR("Current 0-based row position, set to move cursor") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "current_column", CON_PROP_COLUMN, CON_PROP_FLAGS, 315
+		, JSDOCSTR("Current 0-based column position, set to move cursor") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "last_line_length", CON_PROP_LASTLINELEN, CON_PROP_FLAGS, 317
+		, JSDOCSTR("Column the cursor was on when last CR was sent to terminal or the line wrapped") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "line_delay", CON_PROP_LINE_DELAY, CON_PROP_FLAGS, 320
+		, JSDOCSTR("Duration of delay (in milliseconds) before each line-feed character is sent to the terminal") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "attributes", CON_PROP_ATTR, CON_PROP_FLAGS, 310
+		, JSDOCSTR("Current display attributes (set with number or string value)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "top_of_screen", CON_PROP_TOS, JSPROP_ENUMERATE | JSPROP_READONLY, 310
+		, JSDOCSTR("<tt>true</tt> if the terminal cursor is already at the top of the screen - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "screen_rows", CON_PROP_ROWS, CON_PROP_FLAGS, 310
+		, JSDOCSTR("Number of remote terminal screen rows (in lines)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "screen_columns", CON_PROP_COLUMNS, CON_PROP_FLAGS, 311
+		, JSDOCSTR("Number of remote terminal screen columns (in character cells)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "tabstop", CON_PROP_TABSTOP, CON_PROP_FLAGS, 31700
+		, JSDOCSTR("Current tab stop interval (tab size), in columns") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "autoterm", CON_PROP_AUTOTERM, CON_PROP_FLAGS, 310
+		, JSDOCSTR("Bit-field of automatically detected terminal settings "
+		    "(see <tt>USER_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "terminal", CON_PROP_TERMINAL, CON_PROP_FLAGS, 311
+		, JSDOCSTR("Terminal type description, possibly supplied by client (e.g. 'ANSI')") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "type", CON_PROP_TERM_TYPE, JSPROP_ENUMERATE | JSPROP_READONLY, 31702
+		, JSDOCSTR("Terminal type (i.e. 'ANSI', 'RIP', 'PETSCII', or 'DUMB')") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "charset", CON_PROP_CHARSET, JSPROP_ENUMERATE | JSPROP_READONLY, 31702
+		, JSDOCSTR("Terminal character set (i.e. 'UTF-8', 'CP437', 'CBM-ASCII', or 'US-ASCII')") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "unicode_zerowidth", CON_PROP_UNICODE_ZEROWIDTH, CON_PROP_FLAGS, 320
+		, JSDOCSTR("Detected width of 'ZERO-WIDTH' UNICODE characters, in columns (either 0 or 1)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "cterm_version", CON_PROP_CTERM_VERSION, CON_PROP_FLAGS, 317
+		, JSDOCSTR("Detected CTerm (SyncTERM) version as an integer > 1000 where major version is cterm_version / 1000 and minor version is cterm_version % 1000 "
+		    "(for a forked CTerm, this is the version of CTerm it was forked from; see <tt>cterm_fork</tt>)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "cterm_fork", CON_PROP_CTERM_FORK, CON_PROP_FLAGS, 322
+		, JSDOCSTR("Detected CTerm fork revision: the third component of a forked CTerm's version report (e.g. 4 for a reported version of 1.332.4), or 0 if the terminal is not a CTerm fork") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "audio_files", CON_PROP_AUDIO_FILES, JSPROP_ENUMERATE | JSPROP_READONLY, 322
+		, JSDOCSTR("Terminal can decode audio files (libsndfile present in the client)") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "max_getkey_inactivity", CON_PROP_MAX_GETKEY_INACTIVITY, CON_PROP_FLAGS, 320
+		, JSDOCSTR("Number of seconds before disconnection due to user/keyboard inactivity (in getkey/getstr)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "inactivity_hangup", CON_PROP_MAX_GETKEY_INACTIVITY, 0, 31401, NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},                  // alias
+	{   "getkey_inactivity_warning", CON_PROP_GETKEY_INACTIVITY_WARN, JSPROP_ENUMERATE | JSPROP_READONLY, 32002
+		, JSDOCSTR("Number of seconds before warning the user of pending disconnection due to user/keyboard inactivity (or 0 if disabled)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "inactivity_warning", CON_PROP_GETKEY_INACTIVITY_WARN, 0, 32002, NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "last_getkey_activity", CON_PROP_LAST_GETKEY_ACTIVITY, CON_PROP_FLAGS, 320
+		, JSDOCSTR("User/keyboard inactivity timeout reference value (time_t format)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "timeout", CON_PROP_LAST_GETKEY_ACTIVITY, 0, 310, NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},                               // alias
+	{   "max_socket_inactivity", CON_PROP_MAX_SOCKET_INACTIVITY, CON_PROP_FLAGS, 320
+		, JSDOCSTR("Number of seconds before disconnection due to socket inactivity (in input_thread)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "timeleft_warning", CON_PROP_TIMELEFT_WARN, CON_PROP_FLAGS, 310
+		, JSDOCSTR("Number of low time-left (5 or fewer minutes remaining) warnings displayed to user") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "aborted", CON_PROP_ABORTED, CON_PROP_FLAGS, 310
+		, JSDOCSTR("Input/output has been aborted") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "abortable", CON_PROP_ABORTABLE, CON_PROP_FLAGS, 310
+		, JSDOCSTR("Remote output can be asynchronously aborted with Ctrl-C") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "telnet_mode", CON_PROP_TELNET_MODE, CON_PROP_FLAGS, 310
+		, JSDOCSTR("Current Telnet mode bit-field (see <tt>TELNET_MODE_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "wordwrap", CON_PROP_WORDWRAP, JSPROP_ENUMERATE | JSPROP_READONLY, 310
+		, JSDOCSTR("Word-wrap buffer (used by getstr) - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "question", CON_PROP_QUESTION, CON_PROP_FLAGS, 310
+		, JSDOCSTR("Current yes/no question (set by yesno and noyes)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "getstr_offset", CON_PROP_GETSTR_OFFSET, CON_PROP_FLAGS, 311
+		, JSDOCSTR("Cursor position offset for use with <tt>getstr(K_USEOFFSET)</tt>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "ctrlkey_passthru", CON_PROP_CTRLKEY_PASSTHRU, CON_PROP_FLAGS, 310
+		, JSDOCSTR("Control key pass-through bit-mask, set bits represent control key combinations "
+		    "<i>not</i> handled by <tt>inkey()</tt> method.<br> "
+		    "This may optionally be specified as a string of characters. "
+		    "The format of this string is [+-][@-_].<br>If neither plus nor minus is "
+		    "the first character, the value will be replaced by one constructed "
+		    "from the string.<br>A + indicates that characters following will be "
+		    "added to the set, and a - indicates they should be removed.<br>"
+		    "ex: <tt>console.ctrlkey_passthru=\"-UP+AB\"</tt> will clear CTRL-U and "
+		    "CTRL-P and set CTRL-A and CTRL-B.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "optimize_gotoxy", CON_PROP_OPTIMIZE_GOTOXY, CON_PROP_FLAGS, 321
+		, JSDOCSTR("Set to <tt>true</tt> to avoid sending redundant cursor position changes to the terminal") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "uselect_title", CON_PROP_USELECT_TITLE, CON_PROP_FLAGS, 321
+		, JSDOCSTR("Title to display in user selection prompts (via <tt>uselect()</tt>)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "uselect_count", CON_PROP_USELECT_COUNT, CON_PROP_FLAGS, 321
+		, JSDOCSTR("Number of items currently enqueued for a user selection prompt (via <tt>uselect()</tt>) - <small>Can be decreased only</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "input_buffer_level", CON_PROP_INBUF_LEVEL, JSPROP_ENUMERATE | JSPROP_READONLY, 312
+		, JSDOCSTR("Number of bytes currently in the input buffer (from the remote client) - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "input_buffer_space", CON_PROP_INBUF_SPACE, JSPROP_ENUMERATE | JSPROP_READONLY, 312
+		, JSDOCSTR("Number of bytes available in the input buffer	- <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "output_buffer_level", CON_PROP_OUTBUF_LEVEL, JSPROP_ENUMERATE | JSPROP_READONLY, 312
+		, JSDOCSTR("Number of bytes currently in the output buffer (from the local server) - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "output_buffer_space", CON_PROP_OUTBUF_SPACE, JSPROP_ENUMERATE | JSPROP_READONLY, 312
+		, JSDOCSTR("Number of bytes available in the output buffer - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "output_rate", CON_PROP_OUTPUT_RATE, JSPROP_ENUMERATE, 31702
+		, JSDOCSTR("Emulated serial data output rate, in bits-per-second (0 = unlimited)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "keyboard_buffer_level", CON_PROP_KEYBUF_LEVEL, JSPROP_ENUMERATE | JSPROP_READONLY, 31800
+		, JSDOCSTR("Number of characters currently in the keyboard input buffer (from <tt>ungetkeys</tt>) - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "keyboard_buffer_space", CON_PROP_KEYBUF_SPACE, JSPROP_ENUMERATE | JSPROP_READONLY, 31800
+		, JSDOCSTR("Number of character spaces available in the keyboard input buffer - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "yes_key", CON_PROP_YES_KEY, JSPROP_ENUMERATE | JSPROP_READONLY, 32000
+		, JSDOCSTR("Key associated with a positive acknowledgment (e.g. 'Y') - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "no_key", CON_PROP_NO_KEY, JSPROP_ENUMERATE | JSPROP_READONLY, 32000
+		, JSDOCSTR("Key associated with a negative acknowledgment (e.g. 'N') - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "quit_key", CON_PROP_QUIT_KEY, JSPROP_ENUMERATE | JSPROP_READONLY, 32000
+		, JSDOCSTR("Key associated with a exiting a menu (e.g. 'Q', or an empty string when <tt>cmd_keys</tt> leaves none) - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "all_key", CON_PROP_ALL_KEY, JSPROP_ENUMERATE | JSPROP_READONLY, 32000
+		, JSDOCSTR("Key associated with selecting all available options (e.g. 'A') - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "list_key", CON_PROP_LIST_KEY, JSPROP_ENUMERATE | JSPROP_READONLY, 32000
+		, JSDOCSTR("Key associated with listing all available options (e.g. 'L') - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "next_key", CON_PROP_NEXT_KEY, JSPROP_ENUMERATE | JSPROP_READONLY, 32000
+		, JSDOCSTR("Key associated with selecting next available option (e.g. 'N') - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "prev_key", CON_PROP_PREV_KEY, JSPROP_ENUMERATE | JSPROP_READONLY, 32000
+		, JSDOCSTR("Key associated with selecting previous available option (e.g. 'P') - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "upload_key", CON_PROP_UPLOAD_KEY, JSPROP_ENUMERATE | JSPROP_READONLY, 32200
+		, JSDOCSTR("Key associated with uploading (e.g. 'U') - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "download_key", CON_PROP_DOWNLOAD_KEY, JSPROP_ENUMERATE | JSPROP_READONLY, 32200
+		, JSDOCSTR("Key associated with downloading (e.g. 'D') - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "configure_key", CON_PROP_CONFIGURE_KEY, JSPROP_ENUMERATE | JSPROP_READONLY, 32200
+		, JSDOCSTR("Key associated with configuring (e.g. 'C') - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "select_key", CON_PROP_SELECT_KEY, JSPROP_ENUMERATE | JSPROP_READONLY, 32200
+		, JSDOCSTR("Key associated with selecting (e.g. 'S') - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "pointers_key", CON_PROP_POINTERS_KEY, JSPROP_ENUMERATE | JSPROP_READONLY, 32200
+		, JSDOCSTR("Key associated with (message) pointers (e.g. 'P') - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "cmd_keys", CON_PROP_CMD_KEYS, JSPROP_ENUMERATE, 32200
+		, JSDOCSTR("Command keys of the current prompt or menu: while set, <tt>quit_key</tt> (and the <tt>QUITCHAR</tt> @-code and <tt>~@Quit@</tt> mnemonic) "
+		    "is the first letter of the Quit text unless that is one of these keys, then 'Q', then an empty string when 'Q' is also one. "
+		    "Set to an empty string when done.") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "bar_attr", CON_PROP_BAR_ATTR, JSPROP_ENUMERATE | JSPROP_READONLY, 32200
+		, JSDOCSTR("Attribute for the selected lightbar, as set by an <tt>@BARATTR@</tt> code in the last-displayed file "
+		    "(0 = not specified) - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "bar_hot_attr", CON_PROP_BAR_HOT_ATTR, JSPROP_ENUMERATE | JSPROP_READONLY, 32200
+		, JSDOCSTR("Attribute (foreground) for the command key of each lightbar, as set by an <tt>@BARATTR:attr:key-attr@</tt> code in the last-displayed file "
+		    "(0 = not specified) - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "bar_default", CON_PROP_BAR_DEFAULT, JSPROP_ENUMERATE | JSPROP_READONLY, 32200
+		, JSDOCSTR("Command of the lightbar to select first, as set by an <tt>@BARDEFAULT:cmd@</tt> code in the last-displayed file "
+		    "(empty = not specified) - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{0}
 };
 
 #ifdef BUILD_JSDOCS
-static const char*        con_prop_desc[] = {
-	  "Array of text colors (in IBM CGA attribute format), as configured in the <tt>attr.ini</tt> file"
-	, "Array of items (each with a <tt>name</tt> and <tt>num</tt> property) enqueued via the <tt>uselect()</tt> method for user selection"
-	, "Array of lightbar regions marked with <tt>@BAR:cmd@</tt> ... <tt>@BAR@</tt> codes in the displayed file(s), "
-	  "each with <tt>cmd</tt>, <tt>x</tt>, <tt>y</tt> (1-based), <tt>width</tt>, <tt>attr</tt> and <tt>text</tt> properties; "
-	  "emptied when the screen is cleared - <small>READ ONLY</small>"
-	, "Status bit-field (see <tt>CON_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions)"
-	, "Mouse mode bit-field (see <tt>MOUSE_MODE_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions, "
-	"set to <tt>true</tt> for default enabled mode, <tt>false</tt> to disable)"
-	, "Current 0-based line counter (used for automatic screen pause)"
-	, "Current 0-based row position, set to move cursor"
-	, "Current 0-based column position, set to move cursor"
-	, "Column the cursor was on when last CR was sent to terminal or the line wrapped"
-	, "Duration of delay (in milliseconds) before each line-feed character is sent to the terminal"
-	, "Current display attributes (set with number or string value)"
-	, "<tt>true</tt> if the terminal cursor is already at the top of the screen - <small>READ ONLY</small>"
-	, "Number of remote terminal screen rows (in lines)"
-	, "Number of remote terminal screen columns (in character cells)"
-	, "Current tab stop interval (tab size), in columns"
-	, "Bit-field of automatically detected terminal settings "
-	"(see <tt>USER_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions)"
-	, "Terminal type description, possibly supplied by client (e.g. 'ANSI')"
-	, "Terminal type (i.e. 'ANSI', 'RIP', 'PETSCII', or 'DUMB')"
-	, "Terminal character set (i.e. 'UTF-8', 'CP437', 'CBM-ASCII', or 'US-ASCII')"
-	, "Detected width of 'ZERO-WIDTH' UNICODE characters, in columns (either 0 or 1)"
-	, "Detected CTerm (SyncTERM) version as an integer > 1000 where major version is cterm_version / 1000 and minor version is cterm_version % 1000 "
-	"(for a forked CTerm, this is the version of CTerm it was forked from; see <tt>cterm_fork</tt>)"
-	, "Detected CTerm fork revision: the third component of a forked CTerm's version report (e.g. 4 for a reported version of 1.332.4), or 0 if the terminal is not a CTerm fork"
-	, "Terminal can decode audio files (libsndfile present in the client)"
-	, "Number of seconds before disconnection due to user/keyboard inactivity (in getkey/getstr)"
-	, "Number of seconds before warning the user of pending disconnection due to user/keyboard inactivity (or 0 if disabled)"
-	, "User/keyboard inactivity timeout reference value (time_t format)"
-	, "Number of seconds before disconnection due to socket inactivity (in input_thread)"
-	, "Number of low time-left (5 or fewer minutes remaining) warnings displayed to user"
-	, "Input/output has been aborted"
-	, "Remote output can be asynchronously aborted with Ctrl-C"
-	, "Current Telnet mode bit-field (see <tt>TELNET_MODE_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions)"
-	, "Word-wrap buffer (used by getstr) - <small>READ ONLY</small>"
-	, "Current yes/no question (set by yesno and noyes)"
-	, "Cursor position offset for use with <tt>getstr(K_USEOFFSET)</tt>"
-	, "Control key pass-through bit-mask, set bits represent control key combinations "
-		"<i>not</i> handled by <tt>inkey()</tt> method.<br> "
-		"This may optionally be specified as a string of characters. "
-		"The format of this string is [+-][@-_].<br>If neither plus nor minus is "
-		"the first character, the value will be replaced by one constructed "
-		"from the string.<br>A + indicates that characters following will be "
-		"added to the set, and a - indicates they should be removed.<br>"
-		"ex: <tt>console.ctrlkey_passthru=\"-UP+AB\"</tt> will clear CTRL-U and "
-		"CTRL-P and set CTRL-A and CTRL-B."
-	, "Set to <tt>true</tt> to avoid sending redundant cursor position changes to the terminal"
-	, "Title to display in user selection prompts (via <tt>uselect()</tt>)"
-	, "Number of items currently enqueued for a user selection prompt (via <tt>uselect()</tt>) - <small>Can be decreased only</small>"
-	, "Number of bytes currently in the input buffer (from the remote client) - <small>READ ONLY</small>"
-	, "Number of bytes available in the input buffer	- <small>READ ONLY</small>"
-	, "Number of bytes currently in the output buffer (from the local server) - <small>READ ONLY</small>"
-	, "Number of bytes available in the output buffer - <small>READ ONLY</small>"
-	, "Emulated serial data output rate, in bits-per-second (0 = unlimited)"
-	, "Number of characters currently in the keyboard input buffer (from <tt>ungetkeys</tt>) - <small>READ ONLY</small>"
-	, "Number of character spaces available in the keyboard input buffer - <small>READ ONLY</small>"
-	, "Key associated with a positive acknowledgment (e.g. 'Y') - <small>READ ONLY</small>"
-	, "Key associated with a negative acknowledgment (e.g. 'N') - <small>READ ONLY</small>"
-	, "Key associated with a exiting a menu (e.g. 'Q', or an empty string when <tt>cmd_keys</tt> leaves none) - <small>READ ONLY</small>"
-	, "Key associated with selecting all available options (e.g. 'A') - <small>READ ONLY</small>"
-	, "Key associated with listing all available options (e.g. 'L') - <small>READ ONLY</small>"
-	, "Key associated with selecting next available option (e.g. 'N') - <small>READ ONLY</small>"
-	, "Key associated with selecting previous available option (e.g. 'P') - <small>READ ONLY</small>"
-	, "Key associated with uploading (e.g. 'U') - <small>READ ONLY</small>"
-	, "Key associated with downloading (e.g. 'D') - <small>READ ONLY</small>"
-	, "Key associated with configuring (e.g. 'C') - <small>READ ONLY</small>"
-	, "Key associated with selecting (e.g. 'S') - <small>READ ONLY</small>"
-	, "Key associated with (message) pointers (e.g. 'P') - <small>READ ONLY</small>"
-	, "Command keys of the current prompt or menu: while set, <tt>quit_key</tt> (and the <tt>QUITCHAR</tt> @-code and <tt>~@Quit@</tt> mnemonic) "
-	  "is the first letter of the Quit text unless that is one of these keys, then 'Q', then an empty string when 'Q' is also one. "
-	  "Set to an empty string when done."
-	, "Attribute for the selected lightbar, as set by an <tt>@BARATTR@</tt> code in the last-displayed file "
-	  "(0 = not specified) - <small>READ ONLY</small>"
-	, "Attribute (foreground) for the command key of each lightbar, as set by an <tt>@BARATTR:attr:key-attr@</tt> code in the last-displayed file "
-	  "(0 = not specified) - <small>READ ONLY</small>"
-	, "Command of the lightbar to select first, as set by an <tt>@BARDEFAULT:cmd@</tt> code in the last-displayed file "
-	  "(empty = not specified) - <small>READ ONLY</small>"
-	, NULL
+static jsSyncPropertySpec js_console_doc_properties[] = {
+/*		 name,				tinyid,	flags,					ver	*/
+	{   "color_list",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31011
+	    , JSDOCSTR("Array of text colors (in IBM CGA attribute format), as configured in the <tt>attr.ini</tt> file") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
+	{   "uselect_items",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	32101
+	    , JSDOCSTR("Array of items (each with a <tt>name</tt> and <tt>num</tt> property) enqueued via the <tt>uselect()</tt> method for user selection") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
+	{   "bars",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	322
+	    , JSDOCSTR("Array of lightbar regions marked with <tt>@BAR:cmd@</tt> ... <tt>@BAR@</tt> codes in the displayed file(s), "
+		    "each with <tt>cmd</tt>, <tt>x</tt>, <tt>y</tt> (1-based), <tt>width</tt>, <tt>attr</tt> and <tt>text</tt> properties; "
+		    "emptied when the screen is cleared - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
+	{0}
 };
 #endif
 
@@ -3078,7 +3088,7 @@ static jsSyncMethodSpec js_console_functions[] = {
 		        "optionally setting current attribute first")
 	 , 32002
 	},
-	{"crlf",            js_newline,         0, JSTYPE_ALIAS },
+	{"crlf",            js_newline,         0, JSTYPE_ALIAS , NULL, NULL, 310},
 	{"newline",         js_newline,         0, JSTYPE_VOID,     JSDOCSTR("[count=1]")
 	 , JSDOCSTR("Output <i>count</i> number of new-line sequences (e.g. carriage-return/line-feed pairs), AKA <tt>crlf() does perform pause</tt>")
 	 , 310
@@ -3201,7 +3211,7 @@ static jsSyncMethodSpec js_console_functions[] = {
 	 , JSDOCSTR("Pop the most recently <i>saved line</i> of text and attributes and display it on the remote console")
 	 , 310
 	},
-	{"ansi",            js_attrstr,         1, JSTYPE_ALIAS },
+	{"ansi",            js_attrstr,         1, JSTYPE_ALIAS , NULL, NULL, 310},
 	{"attrstr",         js_attrstr,         1, JSTYPE_STRING,   JSDOCSTR("attribute [,current_attribute]")
 	 , JSDOCSTR("Returns the control sequence (e.g. ANSI or PETSCII) required to generate the specified terminal "
 		        "<i>attribute</i> (e.g. <tt>YELLOW|HIGH|BG_BLUE</tt>) on the user's terminal "
@@ -3209,57 +3219,57 @@ static jsSyncMethodSpec js_console_functions[] = {
 		        "if <i>current_attribute</i> is specified, an optimized sequence may be returned")
 	 , 322
 	},
-	{"ansi_save",       js_pushxy,          0, JSTYPE_ALIAS },
-	{"ansi_pushxy",     js_pushxy,          0, JSTYPE_ALIAS },
+	{"ansi_save",       js_pushxy,          0, JSTYPE_ALIAS , NULL, NULL, 31001},
+	{"ansi_pushxy",     js_pushxy,          0, JSTYPE_ALIAS , NULL, NULL, 310},
 	{"pushxy",          js_pushxy,          0, JSTYPE_BOOLEAN,  JSDOCSTR("")
 	 , JSDOCSTR("Save the current cursor position (x and y coordinates) in the remote terminal")
 	 , 311
 	},
-	{"ansi_restore",    js_popxy,           0, JSTYPE_ALIAS },
-	{"ansi_popxy",      js_popxy,           0, JSTYPE_ALIAS },
+	{"ansi_restore",    js_popxy,           0, JSTYPE_ALIAS , NULL, NULL, 31001},
+	{"ansi_popxy",      js_popxy,           0, JSTYPE_ALIAS , NULL, NULL, 310},
 	{"popxy",           js_popxy,           0, JSTYPE_BOOLEAN,  JSDOCSTR("")
 	 , JSDOCSTR("Restore a saved cursor position to the remote terminal (requires terminal support, e.g. ANSI)")
 	 , 311
 	},
-	{"ansi_gotoxy",     js_gotoxy,          1, JSTYPE_ALIAS },
+	{"ansi_gotoxy",     js_gotoxy,          1, JSTYPE_ALIAS , NULL, NULL, 310},
 	{"gotoxy",          js_gotoxy,          1, JSTYPE_BOOLEAN,  JSDOCSTR("[x,y] or [<i>object</i> { x,y }]")
 	 , JSDOCSTR("Move cursor to a specific screen coordinate (ANSI or PETSCII, 1-based values), "
 		        "arguments can be separate x and y coordinates or an object with x and y properties "
 		        "(like that returned from <tt>console.getxy()</tt>)")
 	 , 311
 	},
-	{"ansi_up",         js_cursor_up,       0, JSTYPE_ALIAS },
+	{"ansi_up",         js_cursor_up,       0, JSTYPE_ALIAS , NULL, NULL, 310},
 	{"up",              js_cursor_up,       0, JSTYPE_VOID,     JSDOCSTR("[rows=1]")
 	 , JSDOCSTR("Move cursor up one or more rows")
 	 , 311
 	},
-	{"ansi_down",       js_cursor_down,     0, JSTYPE_ALIAS },
+	{"ansi_down",       js_cursor_down,     0, JSTYPE_ALIAS , NULL, NULL, 310},
 	{"down",            js_cursor_down,     0, JSTYPE_VOID,     JSDOCSTR("[rows=1]")
 	 , JSDOCSTR("Move cursor down one or more rows")
 	 , 311
 	},
-	{"ansi_right",      js_cursor_right,    0, JSTYPE_ALIAS },
+	{"ansi_right",      js_cursor_right,    0, JSTYPE_ALIAS , NULL, NULL, 310},
 	{"right",           js_cursor_right,    0, JSTYPE_VOID,     JSDOCSTR("[columns=1]")
 	 , JSDOCSTR("Move cursor right one or more columns")
 	 , 311
 	},
-	{"ansi_left",       js_cursor_left,     0, JSTYPE_ALIAS },
+	{"ansi_left",       js_cursor_left,     0, JSTYPE_ALIAS , NULL, NULL, 310},
 	{"left",            js_cursor_left,     0, JSTYPE_VOID,     JSDOCSTR("[columns=1]")
 	 , JSDOCSTR("Move cursor left one or more columns")
 	 , 311
 	},
-	{"ansi_getlines",   js_ansi_getdims,    0, JSTYPE_ALIAS },
+	{"ansi_getlines",   js_ansi_getdims,    0, JSTYPE_ALIAS , NULL, NULL, 310},
 	{"ansi_getdims",    js_ansi_getdims,    0, JSTYPE_BOOLEAN,  JSDOCSTR("")
 	 , JSDOCSTR("Query the dimensions (rows and columns) of the remote ANSI terminal")
 	 , 320
 	},
 
-	{"getlines",        js_getdims,     0, JSTYPE_ALIAS },
+	{"getlines",        js_getdims,     0, JSTYPE_ALIAS , NULL, NULL, 31012},
 	{"getdimensions",   js_getdims,     0, JSTYPE_VOID,     JSDOCSTR("")
 	 , JSDOCSTR("Get the dimensions of user's terminal, querying the remote terminal if possible/appropriate")
 	 , 320
 	},
-	{"ansi_getxy",      js_getxy,           0, JSTYPE_ALIAS },
+	{"ansi_getxy",      js_getxy,           0, JSTYPE_ALIAS , NULL, NULL, 31008},
 	{"getxy",           js_getxy,           0, JSTYPE_OBJECT,   JSDOCSTR("")
 	 , JSDOCSTR("Query the current cursor position on the remote (ANSI) terminal "
 		        "and returns the coordinates as an object (with <tt>x</tt> and <tt>y</tt> properties) or <tt>false</tt> on failure")
@@ -3507,12 +3517,19 @@ JSObject* js_CreateConsoleObject(JSContext* cx, JSObject* parent)
 	                       , bars_getter, NULL, JSPROP_ENUMERATE | JSPROP_READONLY))
 		return NULL;
 
-#ifdef BUILD_JSDOCS
-	js_DescribeSyncObject(cx, obj, "Controls the remote terminal", 310);
-	js_CreateArrayOfStrings(cx, obj, "_property_desc_list", con_prop_desc, JSPROP_READONLY);
-#endif
 
 	return obj;
 }
+
+#ifdef BUILD_JSDOCS
+void js_register_console_docs(jsdoc_registry_t* reg)
+{
+	{
+		jsdoc_object_t obj = {"console", js_console_desc, 310, js_console_properties, js_console_functions, NULL, NULL, NULL, 0, js_console_doc_properties};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+}
+#endif
 
 #endif  /* JAVSCRIPT */

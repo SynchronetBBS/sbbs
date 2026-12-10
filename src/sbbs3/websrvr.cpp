@@ -6858,6 +6858,113 @@ static JSFunctionSpec js_global_functions[] = {
 	{0}
 };
 
+#ifdef BUILD_JSDOCS
+#include "jsdocreg.h"
+
+#define WEB_RO (JSPROP_ENUMERATE | JSPROP_READONLY)
+
+static jsSyncPropertySpec web_request_doc_properties[] = {
+/*		 name,				tinyid,	flags,		ver	*/
+	{   "path_info",       0, WEB_RO, 31100
+	    , JSDOCSTR("Path information that follows the script's name in the URL (e.g. <tt>/foo</tt> for <tt>/script.ssjs/foo</tt>)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "method",          0, WEB_RO, 31012
+	    , JSDOCSTR("HTTP request method (e.g. <tt>GET</tt>, <tt>POST</tt>, <tt>HEAD</tt>)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "virtual_path",    0, WEB_RO, 31009
+	    , JSDOCSTR("Virtual path of the requested resource") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "scheme",          0, WEB_RO, 31009
+	    , JSDOCSTR("<tt>http</tt> or <tt>https</tt>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "real_path",       0, WEB_RO, 31012
+	    , JSDOCSTR("Physical path of the file being served or executed") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "ars",             0, WEB_RO, 31012
+	    , JSDOCSTR("Access Requirements String that applies to the requested resource") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "host",            0, WEB_RO, 31009
+	    , JSDOCSTR("Value of the request's <tt>Host</tt> header") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "http_ver",        0, WEB_RO, 31009
+	    , JSDOCSTR("HTTP protocol version of the request") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "vhost",           0, WEB_RO, 31201
+	    , JSDOCSTR("Name of the virtual host serving the request") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "remote_ip",       0, WEB_RO, 31012
+	    , JSDOCSTR("IP address of the client") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "remote_host",     0, WEB_RO, 31012
+	    , JSDOCSTR("Host name of the client") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "query_string",    0, WEB_RO, 31200
+	    , JSDOCSTR("Raw query string, as received (defined only when the URL has a query)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "request_string",  0, JSPROP_ENUMERATE, 31200
+	    , JSDOCSTR("The request line's URL, as received. Writable only when the server is configured to allow request rewriting.") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "post_data",       0, WEB_RO, 31010
+	    , JSDOCSTR("Raw body of a POST request (defined only when the request has a body within the server's maximum post length)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "lib",             0, WEB_RO, 31902
+	    , JSDOCSTR("Short name of the file library being indexed (dynamic file indexing only)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "dir",             0, WEB_RO, 31902
+	    , JSDOCSTR("Internal code of the file directory being indexed (dynamic file indexing only)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{0}
+};
+
+static jsSyncPropertySpec web_reply_doc_properties[] = {
+	{   "fast",            0, JSPROP_ENUMERATE, 31201
+	    , JSDOCSTR("Set to <tt>true</tt> to send the headers on the first output and close the connection after the response (no keep-alive); for streaming output") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "status",          0, JSPROP_ENUMERATE, 31012
+	    , JSDOCSTR("Response status line (e.g. <tt>200 OK</tt>); change it to set the status sent to the client") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{0}
+};
+
+static jsSyncPropertySpec web_global_doc_properties[] = {
+	{   "web_root_dir",    0, WEB_RO, 31201
+	    , JSDOCSTR("Root directory of the web server's document tree") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "web_error_dir",   0, WEB_RO, 31201
+	    , JSDOCSTR("Directory of the web server's error pages") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "argv",            0, WEB_RO, 31009
+	    , JSDOCSTR("Always an empty array (defined so scripts shared with other servers and <tt>jsexec</tt> can refer to it)") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
+	{   "argc",            0, WEB_RO, 31009
+	    , JSDOCSTR("Always 0") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{0}
+};
+
+static jsSyncMethodSpec web_global_doc_methods[] = {
+/*		 name,		call,			nargs,	type,			args,	desc,	ver	*/
+	{"write",       js_write,       1,  JSTYPE_STRING,  JSDOCSTR("value [,value]")
+	 , JSDOCSTR("Send one or more values (typically strings) to the response body, returns the last value as a string")
+	 , 31009},
+	{"writeln",     js_writeln,     1,  JSTYPE_STRING,  JSDOCSTR("value [,value]")
+	 , JSDOCSTR("Send one or more values (typically strings) to the response body, each followed by a line terminator (CRLF), returns the last value as a string (AKA print)")
+	 , 31009},
+	{"print",       js_writeln,     1,  JSTYPE_ALIAS,   NULL, NULL, 31201},
+	{"log",         js_log,         0,  JSTYPE_STRING,  JSDOCSTR("[<i>number</i> level=LOG_INFO,] value [,value]")
+	 , JSDOCSTR("Add a line of text to the web server log, returns the text that was logged")
+	 , 31201},
+	{"login",       js_login,       2,  JSTYPE_BOOLEAN, JSDOCSTR("<i>string</i> username, <i>string</i> password [,<i>bool</i> inc_logons=false]")
+	 , JSDOCSTR("Log in as a different user (replaces the <tt>user</tt> object), returns <tt>true</tt> on success")
+	 , 31201},
+	{"set_cookie",  js_set_cookie,  2,  JSTYPE_VOID,    JSDOCSTR("<i>string</i> name, <i>string</i> value [,<i>number</i> expires] [,<i>string</i> domain] [,<i>string</i> path] [,<i>bool</i> secure=false]")
+	 , JSDOCSTR("Add a <tt>Set-Cookie</tt> header to the response (<i>expires</i> is a <tt>time_t</tt>; 0 or omitted for a session cookie)")
+	 , 31400},
+	{0}
+};
+
+void websrvr_docs_register(jsdoc_registry_t* reg)
+{
+	static const char* const web_request_desc = "The HTTP request that the script is serving (server-side JavaScript pages and modules only)";
+	static const char* const web_query_desc = "The fields of the query string and of a POST form, one property per field name. Each value is an array of strings, one element per occurrence of the field.";
+	static const char* const web_header_desc = "The request's header fields, one property per header, named in lower case (e.g. <tt>user-agent</tt>). Each value is a string.";
+	static const char* const web_cookie_desc = "The request's cookies, one property per cookie name. Each value is an array of strings, one element per occurrence of the cookie.";
+	static const char* const web_reply_desc = "The HTTP response that the script is building";
+	static const char* const web_reply_header_desc = "The response header fields, one property per header name (e.g. <tt>Content-Type</tt>, which defaults to <tt>text/html</tt>). Each value is a string.";
+	static const char* const web_global_desc = "Functions and properties that the web server adds to the global object of a server-side JavaScript page (in addition to the common global functions)";
+	jsdoc_object_t           objs[] = {
+		{"http_request", web_request_desc, 31009, NULL, NULL, NULL, NULL, NULL, 0, web_request_doc_properties},
+		{"http_request.query", web_query_desc, 31012},
+		{"http_request.header", web_header_desc, 31012},
+		{"http_request.cookie", web_cookie_desc, 31400},
+		{"http_reply", web_reply_desc, 31012, NULL, NULL, NULL, NULL, NULL, 0, web_reply_doc_properties},
+		{"http_reply.header", web_reply_header_desc, 31012},
+		{"global (web server)", web_global_desc, 31009, NULL, NULL, NULL, NULL, NULL, 0, web_global_doc_properties, web_global_doc_methods},
+	};
+
+	for (size_t i = 0; i < sizeof(objs) / sizeof(objs[0]); i++)
+		jsdoc_registry_add(reg, &objs[i]);
+}
+#endif
+
 static JSBool
 js_OperationCallback(JSContext *cx)
 {

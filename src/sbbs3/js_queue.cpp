@@ -20,8 +20,17 @@
  ****************************************************************************/
 
 #include "sbbs.h"
+#include "jsdocreg.h"
+
+#ifdef BUILD_JSDOCS
+static const char js_queue_desc[] = "Class for bi-directional message queues. "
+	                      "Used for inter-thread/module communications.";
+static const char js_queue_desc_ctor[] = "To create a new (named) Queue object: "
+	                           "<tt>var q = new Queue(<i>name</i>)</tt>";
+#endif
 #include "msg_queue.h"
 #include "js_request.h"
+
 
 typedef struct
 {
@@ -261,17 +270,6 @@ enum {
 	, QUEUE_PROP_ORPHAN
 };
 
-#ifdef BUILD_JSDOCS
-static const char* queue_prop_desc[] = {
-	"Name of the queue (if it has one)"
-	, "<tt>true</tt> if data is waiting to be read from queue"
-	, "Number of values in the read queue"
-	, "Number of values in the write queue"
-	, "<tt>true</tt> if current thread is the owner/creator of the queue"
-	, "<tt>true</tt> if the owner of the queue has detached from the queue"
-	, NULL
-};
-#endif
 
 static JSBool js_queue_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 {
@@ -325,12 +323,18 @@ static JSBool js_queue_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 static jsSyncPropertySpec js_queue_properties[] = {
 /*		 name				,tinyid					,flags,				ver	*/
 
-	{   "name", QUEUE_PROP_NAME, QUEUE_PROP_FLAGS,  312 },
-	{   "data_waiting", QUEUE_PROP_DATA_WAITING, QUEUE_PROP_FLAGS,  312 },
-	{   "read_level", QUEUE_PROP_READ_LEVEL, QUEUE_PROP_FLAGS,  312 },
-	{   "write_level", QUEUE_PROP_WRITE_LEVEL, QUEUE_PROP_FLAGS,  312 },
-	{   "owner", QUEUE_PROP_OWNER, QUEUE_PROP_FLAGS,  316 },
-	{   "orphan", QUEUE_PROP_ORPHAN, QUEUE_PROP_FLAGS,  31702 },
+	{   "name", QUEUE_PROP_NAME, QUEUE_PROP_FLAGS,  312
+		, JSDOCSTR("Name of the queue (if it has one)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "data_waiting", QUEUE_PROP_DATA_WAITING, QUEUE_PROP_FLAGS,  312
+		, JSDOCSTR("<tt>true</tt> if data is waiting to be read from queue") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "read_level", QUEUE_PROP_READ_LEVEL, QUEUE_PROP_FLAGS,  312
+		, JSDOCSTR("Number of values in the read queue") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "write_level", QUEUE_PROP_WRITE_LEVEL, QUEUE_PROP_FLAGS,  312
+		, JSDOCSTR("Number of values in the write queue") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "owner", QUEUE_PROP_OWNER, QUEUE_PROP_FLAGS,  316
+		, JSDOCSTR("<tt>true</tt> if current thread is the owner/creator of the queue") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "orphan", QUEUE_PROP_ORPHAN, QUEUE_PROP_FLAGS,  31702
+		, JSDOCSTR("<tt>true</tt> if the owner of the queue has detached from the queue") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{0}
 };
 
@@ -454,13 +458,6 @@ js_queue_constructor(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 
-#ifdef BUILD_JSDOCS
-	js_DescribeSyncObject(cx, obj, "Class for bi-directional message queues. "
-	                      "Used for inter-thread/module communications.", 312);
-	js_DescribeSyncConstructor(cx, obj, "To create a new (named) Queue object: "
-	                           "<tt>var q = new Queue(<i>name</i>)</tt>");
-	js_CreateArrayOfStrings(cx, obj, "_property_desc_list", queue_prop_desc, JSPROP_READONLY);
-#endif
 
 	return JS_TRUE;
 }
@@ -500,4 +497,13 @@ JSObject* js_CreateQueueObject(JSContext* cx, JSObject* parent, const char *name
 	return obj;
 }
 
+#ifdef BUILD_JSDOCS
+void js_register_queue_docs(jsdoc_registry_t* reg)
+{
+	{
+		jsdoc_object_t obj = {"Queue", js_queue_desc, 312, js_queue_properties, js_queue_functions, NULL, js_queue_desc_ctor, NULL, 0, NULL};
 
+		jsdoc_registry_add(reg, &obj);
+	}
+}
+#endif

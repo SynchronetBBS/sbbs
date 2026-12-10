@@ -20,9 +20,28 @@
  ****************************************************************************/
 
 #include "sbbs.h"
+#include "jsdocreg.h"
+
+#ifdef BUILD_JSDOCS
+static const char js_msgbase_desc[] = "Class used for accessing message bases";
+static const char js_msgbase_desc_ctor[] = "To create a new MsgBase object: "
+	                           "<tt>var msgbase = new MsgBase(<i>string</i> code_or_path, [<i>bool</i> is_path=false], [<i>bool</i> is_email=false])</tt><br>"
+	                           "where <i>code_or_path</i> is a sub-board internal code, or <tt>'mail'</tt> for the e-mail message base.<br>"
+	                           "When <i>is_path</i> is <tt>true</tt>, the string parameter specifies the path to a message base (not an internal code) - new behavior in v3.21.<br>"
+	                           "When <i>is_path</i> and <i>is_email</i> are both <tt>true</tt>, <tt>open()</tt> creates a new message base as an e-mail base "
+	                           "(index records hold user numbers, duplicate messages are allowed) and fails if an existing message base is not an e-mail base "
+	                           "- new behavior in v3.22."
+	                           "<p>"
+	                           "The MsgBase retrieval methods that accept a <tt>by_offset</tt> argument as their optional first boolean argument "
+	                           "will interpret the following <i>number</i> argument as either a 1-based unique message number (by_offset=<tt>false</tt>) "
+	                           "or a 0-based message index-offset (by_offset=<tt>true</tt>). Retrieving messages by offset is faster than by number or "
+	                           "message-id (string). Passing an existing message <i>header object</i> to the retrieval methods that support it (e.g. <tt>get_msg_body()</tt>) "
+	                           "is even faster. ";
+#endif
 #include "js_request.h"
 #include "userdat.h"
 #include "filedat.h"
+
 
 #ifdef JAVASCRIPT
 
@@ -4103,45 +4122,39 @@ static JSBool js_msgbase_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 static jsSyncPropertySpec js_msgbase_properties[] = {
 /*		 name				,tinyid					,flags,				ver	*/
 
-	{   "error", SMB_PROP_LAST_ERROR, SMB_PROP_FLAGS,    310 },
-	{   "last_error", SMB_PROP_LAST_ERROR, JSPROP_READONLY,   311 },            /* alias */
-	{   "status", SMB_PROP_STATUS, SMB_PROP_FLAGS,    312 },
-	{   "file", SMB_PROP_FILE, SMB_PROP_FLAGS,    310 },
-	{   "debug", SMB_PROP_DEBUG, 0,                 310 },
-	{   "retry_time", SMB_PROP_RETRY_TIME, JSPROP_ENUMERATE,  310 },
-	{   "retry_delay", SMB_PROP_RETRY_DELAY, JSPROP_ENUMERATE,  311 },
-	{   "first_msg", SMB_PROP_FIRST_MSG, SMB_PROP_FLAGS,    310 },
-	{   "last_msg", SMB_PROP_LAST_MSG, SMB_PROP_FLAGS,    310 },
-	{   "total_msgs", SMB_PROP_TOTAL_MSGS, SMB_PROP_FLAGS,    310 },
-	{   "max_crcs", SMB_PROP_MAX_CRCS, SMB_PROP_FLAGS,    310 },
-	{   "max_msgs", SMB_PROP_MAX_MSGS, SMB_PROP_FLAGS,    310 },
-	{   "max_age", SMB_PROP_MAX_AGE, SMB_PROP_FLAGS,    310 },
-	{   "attributes", SMB_PROP_ATTR, SMB_PROP_FLAGS,    310 },
-	{   "subnum", SMB_PROP_SUBNUM, SMB_PROP_FLAGS,    310 },
-	{   "is_open", SMB_PROP_IS_OPEN, SMB_PROP_FLAGS,    310 },
+	{   "error", SMB_PROP_LAST_ERROR, SMB_PROP_FLAGS,    310
+		, JSDOCSTR("Last occurred message base error - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "last_error", SMB_PROP_LAST_ERROR, JSPROP_READONLY,   311 , NULL JSDOCTYPE(JSDOC_TYPE_STRING)},            /* alias */
+	{   "status", SMB_PROP_STATUS, SMB_PROP_FLAGS,    312
+		, JSDOCSTR("Return value of last <i>SMB Library</i> function call - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "file", SMB_PROP_FILE, SMB_PROP_FLAGS,    310
+		, JSDOCSTR("Base path and filename of message base - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "debug", SMB_PROP_DEBUG, 0,                 310 , NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "retry_time", SMB_PROP_RETRY_TIME, JSPROP_ENUMERATE,  310
+		, JSDOCSTR("Message base open/lock retry timeout (in seconds)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "retry_delay", SMB_PROP_RETRY_DELAY, JSPROP_ENUMERATE,  311
+		, JSDOCSTR("Delay between message base open/lock retries (in milliseconds)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "first_msg", SMB_PROP_FIRST_MSG, SMB_PROP_FLAGS,    310
+		, JSDOCSTR("First message number - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "last_msg", SMB_PROP_LAST_MSG, SMB_PROP_FLAGS,    310
+		, JSDOCSTR("Last message number - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "total_msgs", SMB_PROP_TOTAL_MSGS, SMB_PROP_FLAGS,    310
+		, JSDOCSTR("Total number of messages - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "max_crcs", SMB_PROP_MAX_CRCS, SMB_PROP_FLAGS,    310
+		, JSDOCSTR("Maximum number of message CRCs to store (for dupe checking) - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "max_msgs", SMB_PROP_MAX_MSGS, SMB_PROP_FLAGS,    310
+		, JSDOCSTR("Maximum number of messages before expiration - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "max_age", SMB_PROP_MAX_AGE, SMB_PROP_FLAGS,    310
+		, JSDOCSTR("Maximum age (in days) of messages to store - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "attributes", SMB_PROP_ATTR, SMB_PROP_FLAGS,    310
+		, JSDOCSTR("Message base attributes - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "subnum", SMB_PROP_SUBNUM, SMB_PROP_FLAGS,    310
+		, JSDOCSTR("Sub-board number (0-based, 65535 for e-mail) - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "is_open", SMB_PROP_IS_OPEN, SMB_PROP_FLAGS,    310
+		, JSDOCSTR("<i>true</i> if the message base has been opened successfully - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{0}
 };
 
-#ifdef BUILD_JSDOCS
-static const char*      msgbase_prop_desc[] = {
-
-	"Last occurred message base error - <small>READ ONLY</small>"
-	, "Return value of last <i>SMB Library</i> function call - <small>READ ONLY</small>"
-	, "Base path and filename of message base - <small>READ ONLY</small>"
-	, "Message base open/lock retry timeout (in seconds)"
-	, "Delay between message base open/lock retries (in milliseconds)"
-	, "First message number - <small>READ ONLY</small>"
-	, "Last message number - <small>READ ONLY</small>"
-	, "Total number of messages - <small>READ ONLY</small>"
-	, "Maximum number of message CRCs to store (for dupe checking) - <small>READ ONLY</small>"
-	, "Maximum number of messages before expiration - <small>READ ONLY</small>"
-	, "Maximum age (in days) of messages to store - <small>READ ONLY</small>"
-	, "Message base attributes - <small>READ ONLY</small>"
-	, "Sub-board number (0-based, 65535 for e-mail) - <small>READ ONLY</small>"
-	, "<i>true</i> if the message base has been opened successfully - <small>READ ONLY</small>"
-	, NULL
-};
-#endif
 
 static jsSyncMethodSpec js_msgbase_functions[] = {
 	{"open",            js_open,            0, JSTYPE_BOOLEAN,  JSDOCSTR("")
@@ -4496,24 +4509,6 @@ js_msgbase_constructor(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 
-#ifdef BUILD_JSDOCS
-	js_DescribeSyncObject(cx, obj, "Class used for accessing message bases", 310);
-	js_DescribeSyncConstructor(cx, obj, "To create a new MsgBase object: "
-	                           "<tt>var msgbase = new MsgBase(<i>string</i> code_or_path, [<i>bool</i> is_path=false], [<i>bool</i> is_email=false])</tt><br>"
-	                           "where <i>code_or_path</i> is a sub-board internal code, or <tt>'mail'</tt> for the e-mail message base.<br>"
-	                           "When <i>is_path</i> is <tt>true</tt>, the string parameter specifies the path to a message base (not an internal code) - new behavior in v3.21.<br>"
-	                           "When <i>is_path</i> and <i>is_email</i> are both <tt>true</tt>, <tt>open()</tt> creates a new message base as an e-mail base "
-	                           "(index records hold user numbers, duplicate messages are allowed) and fails if an existing message base is not an e-mail base "
-	                           "- new behavior in v3.22."
-	                           "<p>"
-	                           "The MsgBase retrieval methods that accept a <tt>by_offset</tt> argument as their optional first boolean argument "
-	                           "will interpret the following <i>number</i> argument as either a 1-based unique message number (by_offset=<tt>false</tt>) "
-	                           "or a 0-based message index-offset (by_offset=<tt>true</tt>). Retrieving messages by offset is faster than by number or "
-	                           "message-id (string). Passing an existing message <i>header object</i> to the retrieval methods that support it (e.g. <tt>get_msg_body()</tt>) "
-	                           "is even faster. "
-	                           );
-	js_CreateArrayOfStrings(cx, obj, "_property_desc_list", msgbase_prop_desc, JSPROP_READONLY);
-#endif
 
 	if (is_path) {
 		p->smb.subnum = scfg->total_subs; // Not INVALID_SUB as that indicates the mail base here
@@ -4533,12 +4528,6 @@ js_msgbase_constructor(JSContext *cx, uintN argc, jsval *arglist)
 #endif
 
 		js_CreateMsgAreaProperties(cx, scfg, cfgobj, p->smb.subnum);
-#ifdef BUILD_JSDOCS
-		js_DescribeSyncObject(cx, cfgobj
-		                      , "Configuration parameters for this message area (<i>sub-boards only</i>) "
-		                      "- <small>READ ONLY</small>"
-		                      , 310);
-#endif
 		JS_DefineProperty(cx, obj, "cfg", OBJECT_TO_JSVAL(cfgobj)
 		                  , NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY);
 		snprintf(p->smb.file, sizeof(p->smb.file), "%s%s"
@@ -4577,22 +4566,107 @@ JSObject* js_CreateMsgBaseClass(JSContext* cx, JSObject* parent)
 	if (JS_GetProperty(cx, parent, js_msgbase_class.name, &val) && !JSVAL_NULL_OR_VOID(val)) {
 		JS_ValueToObject(cx, val, &constructor);
 		pobj = JS_DefineObject(cx, constructor, "IndexPrototype", NULL, NULL, JSPROP_PERMANENT | JSPROP_ENUMERATE);
-#ifdef BUILD_JSDOCS
-		if (pobj) {
-			js_DescribeSyncObject(cx, pobj, "Prototype for all index objects.  Can be used to extend these objects.", 317);
-		}
-#endif
 		pobj = JS_DefineObject(cx, constructor, "HeaderPrototype", NULL, NULL, JSPROP_PERMANENT | JSPROP_ENUMERATE);
-#ifdef BUILD_JSDOCS
-		if (pobj) {
-			js_DescribeSyncObject(cx, pobj, "Prototype for all header objects.  Can be used to extend these objects.", 317);
-		}
-#endif
 		(void)pobj;
 	}
 
 	return obj;
 }
 
+
+#ifdef BUILD_JSDOCS
+static jsSyncPropertySpec js_msgbase_cfg_doc_properties[] = {
+/*		 name,	tinyid,	flags,	ver	*/
+	{   "index",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	312
+	    , JSDOCSTR("Index into sub_list array (or -1 if not in array)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "grp_index",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	314
+	    , JSDOCSTR("Group's index into grp_list array") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "number",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31005
+	    , JSDOCSTR("Unique (zero-based) number for this sub-board") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "grp_number",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31012
+	    , JSDOCSTR("Group number") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "grp_name",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	312
+	    , JSDOCSTR("Group name") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "code",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31009
+	    , JSDOCSTR("Sub-board internal code") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "name",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31009
+	    , JSDOCSTR("Sub-board name") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "description",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31009
+	    , JSDOCSTR("Sub-board description") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "qwk_name",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31009
+	    , JSDOCSTR("QWK conference name") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "area_tag",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	319
+	    , JSDOCSTR("Area tag for FidoNet-style echoes, a.k.a. EchoTag") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "newsgroup",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31009
+	    , JSDOCSTR("Newsgroup name (as configured or dynamically generated)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "ars",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	311
+	    , JSDOCSTR("Sub-board access requirements") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "read_ars",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	311
+	    , JSDOCSTR("Sub-board reading requirements") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "post_ars",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	311
+	    , JSDOCSTR("Sub-board posting requirements") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "operator_ars",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	311
+	    , JSDOCSTR("Sub-board operator requirements") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "moderated_ars",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	311
+	    , JSDOCSTR("Sub-board moderated-user requirements (if non-blank)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "data_dir",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31009
+	    , JSDOCSTR("Sub-board data storage location") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "fidonet_addr",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	320
+	    , JSDOCSTR("FidoNet node address") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "fidonet_origin",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31009
+	    , JSDOCSTR("FidoNet origin line") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "qwknet_tagline",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31009
+	    , JSDOCSTR("QWK Network tagline") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "settings",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31009
+	    , JSDOCSTR("Toggle options (bit-flags) - see <tt>SUB_*</tt> in <tt>sbbsdefs.js</tt> for details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "ptridx",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31009
+	    , JSDOCSTR("Index into message scan configuration/pointer file") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "qwk_conf",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31009
+	    , JSDOCSTR("QWK conference number") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "max_crcs",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31005
+	    , JSDOCSTR("Configured maximum number of message CRCs to store (for dupe checking)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "max_msgs",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31005
+	    , JSDOCSTR("Configured maximum number of messages before purging") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "max_age",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31005
+	    , JSDOCSTR("Configured maximum age (in days) of messages before expiration") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "print_mode",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31702
+	    , JSDOCSTR("Additional print mode flags to use when printing messages - see <tt>P_*</tt> in "
+		"<tt>sbbsdefs.js</tt> for details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "print_mode_neg",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31702
+	    , JSDOCSTR("Print mode flags to <i>negate</i> when printing messages - see <tt>P_*</tt> in "
+		"<tt>sbbsdefs.js</tt> for details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{0}
+};
+
+void js_register_msgbase_docs(jsdoc_registry_t* reg)
+{
+	{
+		jsdoc_object_t obj = {"MsgBase", js_msgbase_desc, 310, js_msgbase_properties, js_msgbase_functions, NULL, js_msgbase_desc_ctor, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"MsgBase.cfg", "Configuration parameters for this message area (<i>sub-boards only</i>) - <small>READ "
+		"ONLY</small>", 31000, NULL, NULL, NULL, NULL, NULL, 0, js_msgbase_cfg_doc_properties};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"MsgBase (class)", NULL, 0, NULL, NULL, NULL, NULL, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"MsgBase.IndexPrototype", "Prototype for all index objects.  Can be used to extend these objects.", 31700, NULL, NULL, NULL, NULL, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"MsgBase.HeaderPrototype", "Prototype for all header objects.  Can be used to extend these objects.", 31700, NULL, NULL, NULL, NULL, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+}
+#endif
 
 #endif  /* JAVSCRIPT */

@@ -2467,6 +2467,62 @@ static JSFunctionSpec js_global_functions[] = {
 	{0}
 };
 
+#ifdef BUILD_JSDOCS
+#include "jsdocreg.h"
+
+#define MAIL_RO (JSPROP_ENUMERATE | JSPROP_READONLY)
+
+static jsSyncPropertySpec mail_global_doc_properties[] = {
+	{   "message_text_filename",       0, MAIL_RO, 31100
+	    , JSDOCSTR("Name of the file containing the message text (header and body) being processed") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "new_message_text_filename",   0, MAIL_RO, 31500
+	    , JSDOCSTR("Name of the file a script may create to replace the message text") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "log_text_filename",           0, MAIL_RO, 31500
+	    , JSDOCSTR("Name of the file a script may create with text to be logged for this message") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "recipient_address",           0, MAIL_RO, 31500
+	    , JSDOCSTR("Address of the message's recipient") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "recipient_list_filename",     0, MAIL_RO, 31100
+	    , JSDOCSTR("Name of the file listing the message's recipients") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "processing_error_filename",   0, MAIL_RO, 31100
+	    , JSDOCSTR("Name of the file a script may create with a processing error message to be returned to the sender") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "sender_name",                 0, MAIL_RO, 31102
+	    , JSDOCSTR("Name of the message's sender") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "sender_address",              0, MAIL_RO, 31102
+	    , JSDOCSTR("Address of the message's sender") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "reverse_path",                0, MAIL_RO, 31102
+	    , JSDOCSTR("The SMTP <tt>MAIL FROM</tt> reverse path of the message") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "hello_name",                  0, MAIL_RO, 31500
+	    , JSDOCSTR("The name the sending server gave in its SMTP <tt>HELO</tt> or <tt>EHLO</tt> command") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "argv",                        0, MAIL_RO, 31100
+	    , JSDOCSTR("Array of the arguments following the script name in the <tt>Command</tt> setting (after its % specifiers are expanded) of the <tt>mailproc.ini</tt> section that matched; empty for an <tt>Eval</tt> section with no <tt>Command</tt>") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
+	{   "argc",                        0, MAIL_RO, 31100
+	    , JSDOCSTR("Count of arguments in <tt>argv</tt>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{0}
+};
+
+static jsSyncMethodSpec mail_global_doc_methods[] = {
+/*		 name,		call,		nargs,	type,			args,	desc,	ver	*/
+	{"write",   js_log,     0,  JSTYPE_ALIAS,   NULL, NULL, 31102},
+	{"writeln", js_log,     0,  JSTYPE_ALIAS,   NULL, NULL, 31102},
+	{"print",   js_log,     0,  JSTYPE_ALIAS,   NULL, NULL, 31102},
+	{"log",     js_log,     0,  JSTYPE_STRING,    JSDOCSTR("[<i>number</i> level=LOG_INFO,] value [,value]")
+	 , JSDOCSTR("Add a line of text to the mail server log for each value, returns the last value (also available as <tt>write</tt>, <tt>writeln</tt> and <tt>print</tt>)")
+	 , 31102},
+	{"alert",   js_alert,   1,  JSTYPE_VOID,    JSDOCSTR("<i>string</i> text")
+	 , JSDOCSTR("Add a line of text to the mail server log as an error")
+	 , 31700},
+	{0}
+};
+
+void mailsrvr_docs_register(jsdoc_registry_t* reg)
+{
+	static const char* const mail_global_desc = "Functions and properties that the mail server adds to the global object of a JavaScript mail processing script (a <tt>mailproc.ini</tt> <tt>eval</tt> expression or script; in addition to the common global functions)";
+	static jsdoc_object_t    obj = {"global (mail server)", mail_global_desc, 31100, NULL, NULL, NULL, NULL, NULL, 0, mail_global_doc_properties, mail_global_doc_methods};
+
+	jsdoc_registry_add(reg, &obj);
+}
+#endif
+
 static bool
 js_mailproc(SOCKET sock, client_t* client, user_t* user, struct mailproc* mailproc
             , char* cmdline
