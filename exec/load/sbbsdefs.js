@@ -149,8 +149,6 @@ var CON_MOUSE_CLK_PASSTHRU	=(1<<24); // Pass-through unhandled mouse button-clic
 var CON_MOUSE_REL_PASSTHRU	=(1<<25); // Pass-through unhandled mouse button-release reports
 var CON_MOUSE_SCROLL		=(1<<26); // Enable mouse scroll-wheel to arrow key translations
 var CON_CR_CLREOL			=(1<<31); // Sending '\r', clears to end-of-line first
-var CON_R_ECHOX     = CON_PASSWORD; // Legacy
-var CON_L_ECHOX     = 0;            // Legacy
 
 								// Terminal mouse reporting mode (console.mouse_mode)
 var MOUSE_MODE_OFF	= 0;		// No terminal mouse reporting enabled/expected
@@ -269,24 +267,11 @@ var   UQ_NOSPACEREQ	=(1<<22);	/* Don't require space in real names		*/
 							    /********************************************/
 							    /* bbs.node_settings						*/
 							    /********************************************/
-var   NM_ANSALARM	=(1<<0);	/* Alarm locally on answer					*/
-var   NM_WFCSCRN	=(1<<1);	/* Wait for call screen                     */
-var   NM_WFCMSGS	=(1<<2);	/* Include total messages/files on WFC		*/
-var   NM_LCL_EDIT	=(1<<3);	/* Use local editor to create messages		*/
-var   NM_EMSOVL		=(1<<4);	/* Use expanded memory of overlays			*/
-var   NM_WINOS2		=(1<<5);	/* Use Windows/OS2 time slice API call		*/
-var   NM_INT28		=(1<<6);	/* Make int 28 DOS idle calls				*/
-var   NM_NODV 		=(1<<7);	/* Don't detect and use DESQview API        */
 var   NM_NO_NUM		=(1<<8);	/* Don't allow logons by user number        */
 var   NM_LOGON_R	=(1<<9);	/* Allow logons by user real name			*/
 var   NM_LOGON_P	=(1<<10);	/* Secure logons (always ask for password)	*/
-var   NM_NO_LKBRD	=(1<<11);	/* No local keyboard (at all)				*/
-var   NM_SYSPW		=(1<<12);	/* Protect WFC keys and Alt keys with SY:	*/
-var   NM_NO_INACT	=(1<<13);	/* No local inactivity alert/logoff 		*/
-var   NM_NOBEEP		=(1<<14);	/* Don't beep locally                       */
 var   NM_LOWPRIO	=(1<<15);	/* Always use low priority input			*/
 var   NM_7BITONLY	=(1<<16);	/* Except 7-bit input only (E71 terminals)	*/
-var   NM_RESETVID	=(1<<17);	/* Reset video mode between callers?		*/
 var   NM_NOPAUSESPIN=(1<<18);	/* No spinning cursor at pause prompt		*/
 var   NM_CLOSENODEDAB=(1<<19);	/* Keep node.dab file closed (for Samba)	*/
 					    		/********************************************/
@@ -382,7 +367,6 @@ var   FM_EXASCII	=(1<<3);	/* Allow extended-ASCII/UTF-8 filenames		*/
 var XTRN_MULTIUSER	=(1<<0);	/* allow multi simultaneous users			*/
 var XTRN_ANSI		=(1<<1);	/* Unused (no effect)						*/
 var XTRN_STDIO		=(1<<2);	/* Intercept Standard I/O					*/
-var XTRN_IO_INTS	=XTRN_STDIO;/* Deprecated alias of XTRN_STDIO			*/
 var XTRN_MODUSERDAT	=(1<<3);	/* Program can modify user data 			*/
 var XTRN_WWIVCOLOR	=(1<<4);	/* Program uses WWIV color codes			*/
 var XTRN_EVENTONLY	=(1<<5);	/* Program executes as event only			*/
@@ -441,13 +425,6 @@ var PROT_NATIVE		= (1<<1);   /* Native (32-bit) executable 				*/
 var PROT_SOCKET		= (1<<2);   /* Use socket I/O, not stdio on *nix 		*/
 								/********************************************/
 
-    							/********************************************/
-				                /* Bit values for file.settings				*/
-							    /********************************************/
-var   FILE_EXTDESC	=(1<<0);    /* Extended description exists				*/
-var   FILE_ANON 	=(1<<1);	/* Anonymous upload							*/
-					    		/********************************************/
-
 					    		/********************************************/
 								/* Bits in the mode of bbs.exec()           */
 					    		/********************************************/
@@ -471,9 +448,6 @@ var   EX_NOLOG      =(1<<30);	/* Don't log intercepted stdio              */
 					    		/********************************************/
 
 var   EX_STDIO      =(EX_STDIN|EX_STDOUT);
-// For backwards compatibility:
-var   EX_OUTR = EX_STDOUT;
-var   EX_INR = EX_STDIN;
 					    		/********************************************/
 								/* Values for bbs.user_event()				*/
 					    		/********************************************/
@@ -669,22 +643,16 @@ var LEN_ALIAS			=25;	/* User alias									*/
 var LEN_NAME			=25;	/* User name									*/
 var LEN_HANDLE			=8;		/* User chat handle 							*/
 var LEN_NOTE			=30;	/* User note									*/
-var LEN_COMP			=30;	/* User computer description					*/
 var LEN_COMMENT 		=60;	/* User comment 								*/
 var LEN_NETMAIL 		=60;	/* NetMail forwarding address					*/
-var LEN_OLDPASS			=8;		/* User password (old/short location)			*/
 var LEN_PASS			=40;	/* User password								*/
 var LEN_PHONE			=12;	/* User phone number							*/
 var LEN_BIRTH			=8;		/* Birthday in MM/DD/YY format					*/
 var LEN_ADDRESS 		=30;	/* User address 								*/
 var LEN_LOCATION		=30;	/* Location (City, State)						*/
 var LEN_ZIPCODE 		=10;	/* Zip/Postal code								*/
-var LEN_MODEM			=8;		/* User modem type description					*/
 var LEN_FDESC			=58;	/* File description 							*/
-var LEN_FCDT			=9;		/* 9 digits for file credit values				*/
 var LEN_TITLE			=70;	/* Message title								*/
-var LEN_MAIN_CMD		=34;	/* Storage in user.dat for custom commands		*/
-var LEN_SCAN_CMD		=35;
 var LEN_IPADDR			=45;
 var LEN_CID 			=45;	/* Caller ID (phone number or IP address) 		*/
 var LEN_ARSTR			=40;	/* Max length of Access Requirement string		*/

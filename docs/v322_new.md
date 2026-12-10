@@ -1707,6 +1707,13 @@
 - `MsgBase.save_msg()` now stores the header properties `mime_version`
   and `content_type` (previously ignored), unless its `field_list`
   already has `MIME-Version:` / `Content-Type:` lines
+- Removed 26 obsolete constants from `exec/load/sbbsdefs.js`: the DOS-era
+  `NM_*` node settings (`NM_ANSALARM`, `NM_WFCSCRN`, ...), the legacy
+  `LEN_*` user.dat sizes (`LEN_COMP`, `LEN_OLDPASS`, `LEN_MODEM`,
+  `LEN_FCDT`, `LEN_MAIN_CMD`, `LEN_SCAN_CMD`), `FILE_EXTDESC`,
+  `FILE_ANON`, `CON_R_ECHOX`, `CON_L_ECHOX`, `XTRN_IO_INTS`, `EX_OUTR`
+  and `EX_INR`, plus `NODE_LAST_STATUS` from `nodedefs.js`. No stock
+  script used them; a third-party script that does must define its own
 
 ## JSexec
 

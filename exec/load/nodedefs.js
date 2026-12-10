@@ -33,7 +33,6 @@ var   NODE_EVENT_WAITING    =7;	/* Waiting for all nodes to be inactive		*/
 var   NODE_EVENT_RUNNING    =8;	/* Running an external event				*/
 var   NODE_EVENT_LIMBO      =9;	/* Allowing another node to run an event	*/
 var   NODE_LOGOUT			=10;/* User logging out							*/
-var   NODE_LAST_STATUS	    =11;/* Must be last (anyone using this?)		*/
 								/********************************************/
 
 								/********************************************/
