@@ -93,7 +93,6 @@ __published:
     TEdit *TermWidthEdit;
     TLabel *TermSizeByLabel;
     TEdit *TermHeightEdit;
-    TGroupBox *LogGroupBox;
     TGroupBox *SFTPGroupBox;
     TGroupBox *PetsciiGroupBox;
     TLabel *PetsciiStatusLabel;

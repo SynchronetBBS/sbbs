@@ -3,7 +3,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
   Top = 475
   BorderStyle = bsDialog
   Caption = 'Terminal Server Configuration'
-  ClientHeight = 335
+  ClientHeight = 305
   ClientWidth = 330
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
@@ -20,7 +20,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
     Left = 3
     Top = 3
     Width = 321
-    Height = 280
+    Height = 250
     ActivePage = SshTabSheet
     TabIndex = 3
     TabOrder = 0
@@ -28,7 +28,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
       Caption = 'General'
       object FirstNodeLabel: TLabel
         Left = 8
-        Top = 12
+        Top = 42
         Width = 90
         Height = 23
         AutoSize = False
@@ -36,7 +36,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
       end
       object LastNodeLabel: TLabel
         Left = 8
-        Top = 42
+        Top = 72
         Width = 85
         Height = 23
         AutoSize = False
@@ -44,79 +44,79 @@ object TelnetCfgDlg: TTelnetCfgDlg
       end
       object MaxConConLabel: TLabel
         Left = 8
-        Top = 72
+        Top = 102
         Width = 85
         Height = 23
         AutoSize = False
         Caption = 'Max Con-Conn'
       end
       object AutoStartCheckBox: TCheckBox
-        Left = 171
+        Left = 8
         Top = 12
         Width = 135
-        Height = 21
+        Height = 23
         Hint = 'Automatically start Terminal server'
         Caption = 'Auto Startup'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 6
+        TabOrder = 0
       end
       object FirstNodeEdit: TEdit
         Left = 98
-        Top = 12
+        Top = 42
         Width = 45
         Height = 23
         Hint = 'First node number available for Terminal logins'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 0
+        TabOrder = 2
       end
       object XtrnMinCheckBox: TCheckBox
-        Left = 171
+        Left = 161
         Top = 42
-        Width = 135
+        Width = 145
         Height = 23
         Hint = 'External programs run in a minimized window'
         Caption = 'Minimize Externals'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 7
+        TabOrder = 6
       end
       object LastNodeEdit: TEdit
         Left = 98
-        Top = 42
+        Top = 72
         Width = 45
         Height = 23
         Hint = 'Last node number available for Terminal logins'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 1
+        TabOrder = 3
       end
       object HostnameCheckBox: TCheckBox
-        Left = 8
-        Top = 132
-        Width = 135
-        Height = 26
+        Left = 161
+        Top = 12
+        Width = 145
+        Height = 23
         Hint = 'Automatically lookup client'#39's hostname via DNS'
         Caption = 'Hostname Lookup'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 4
+        TabOrder = 1
       end
       object DosSupportCheckBox: TCheckBox
-        Left = 8
-        Top = 102
+        Left = 161
+        Top = 72
         Width = 150
         Height = 23
         Hint = 'Attempt to execute 16-bit DOS progarms (requires NTVDM)'
         Caption = 'DOS Program Support'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 3
+        TabOrder = 7
       end
       object MaxConConEdit: TEdit
         Left = 98
-        Top = 72
+        Top = 102
         Width = 45
         Height = 23
         Hint = 
@@ -124,12 +124,12 @@ object TelnetCfgDlg: TTelnetCfgDlg
           'nlimited)'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 2
+        TabOrder = 4
       end
       object ProxyButton: TButton
         Left = 8
-        Top = 162
-        Width = 150
+        Top = 131
+        Width = 135
         Height = 25
         Hint = 'Configure PROXY protocol support and trusted proxies'
         ParentShowHint = False
@@ -138,59 +138,51 @@ object TelnetCfgDlg: TTelnetCfgDlg
         TabOrder = 5
         OnClick = ProxyButtonClick
       end
-      object LogGroupBox: TGroupBox
-        Left = 171
-        Top = 72
-        Width = 135
-        Height = 64
-        Caption = 'Log'
+      object MaxClientsErrorCheckBox: TCheckBox
+        Left = 161
+        Top = 102
+        Width = 145
+        Height = 23
+        Hint = 
+          'Log an error when a connection is refused because all nodes are ' +
+          'in use'
+        ParentShowHint = False
+        ShowHint = True
+        Caption = 'Log Error When Full'
         TabOrder = 8
-        object MaxClientsErrorCheckBox: TCheckBox
-          Left = 8
-          Top = 18
-          Width = 120
-          Height = 21
-          Hint = 
-            'Log an error when a connection is refused because all nodes are ' +
-            'in use'
-          ParentShowHint = False
-          ShowHint = True
-          Caption = 'Error When Full'
-          TabOrder = 0
-        end
-        object LogFileCheckBox: TCheckBox
-          Left = 8
-          Top = 40
-          Width = 120
-          Height = 21
-          Hint = 'Save log entries to a file (in your DATA/LOGS directory)'
-          Caption = 'To Disk'
-          ParentShowHint = False
-          ShowHint = True
-          TabOrder = 1
-        end
+      end
+      object LogFileCheckBox: TCheckBox
+        Left = 161
+        Top = 132
+        Width = 145
+        Height = 23
+        Hint = 'Save log entries to a file (in your DATA/LOGS directory)'
+        Caption = 'Log to Disk'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 9
       end
       object TermSizeLabel: TLabel
         Left = 8
-        Top = 192
-        Width = 160
+        Top = 162
+        Width = 150
         Height = 23
         AutoSize = False
         Caption = 'Default Terminal Size'
       end
       object TermWidthEdit: TEdit
-        Left = 171
-        Top = 192
+        Left = 161
+        Top = 162
         Width = 40
         Height = 23
         Hint = 'Terminal width (columns) when the client does not report one'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 9
+        TabOrder = 10
       end
       object TermSizeByLabel: TLabel
-        Left = 211
-        Top = 192
+        Left = 201
+        Top = 162
         Width = 18
         Height = 23
         AutoSize = False
@@ -198,32 +190,32 @@ object TelnetCfgDlg: TTelnetCfgDlg
         Caption = 'x'
       end
       object TermHeightEdit: TEdit
-        Left = 229
-        Top = 192
+        Left = 219
+        Top = 162
         Width = 40
         Height = 23
         Hint = 'Terminal height (rows) when the client does not report one'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 10
+        TabOrder = 11
       end
       object LoginArsLabel: TLabel
         Left = 8
-        Top = 222
-        Width = 160
+        Top = 192
+        Width = 150
         Height = 23
         AutoSize = False
         Caption = 'Login Requirements'
       end
       object LoginArsEdit: TEdit
-        Left = 171
-        Top = 222
-        Width = 135
+        Left = 161
+        Top = 192
+        Width = 145
         Height = 23
         Hint = 'Access requirements a user must meet to log in to this server'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 11
+        TabOrder = 12
       end
     end
     object TelnetTabSheet: TTabSheet
@@ -826,7 +818,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
   end
   object OKBtn: TButton
     Left = 23
-    Top = 297
+    Top = 267
     Width = 88
     Height = 29
     Caption = 'OK'
@@ -837,7 +829,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
   end
   object CancelBtn: TButton
     Left = 120
-    Top = 297
+    Top = 267
     Width = 87
     Height = 29
     Cancel = True
@@ -847,7 +839,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
   end
   object ApplyBtn: TButton
     Left = 218
-    Top = 297
+    Top = 267
     Width = 88
     Height = 29
     Cancel = True
