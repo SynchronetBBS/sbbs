@@ -107,7 +107,6 @@ __published:
     TCheckBox *DNSBLSpamHashCheckBox;
 	TLabel *MaxMsgSizeLabel;
 	TEdit *MaxMsgSizeEdit;
-	TCheckBox *AuthViaIpCheckBox;
     TTabSheet *RelayTabSheet;
     TEdit *RelayServerEdit;
     TEdit *RelayPortEdit;

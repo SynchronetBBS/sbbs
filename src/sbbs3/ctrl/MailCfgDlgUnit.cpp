@@ -160,8 +160,6 @@ void __fastcall TMailCfgDlg::FormShow(TObject *Sender)
     RelayAuthCramMD5RadioButton->Checked=MainForm->mail_startup.options
         &MAIL_OPT_RELAY_AUTH_CRAM_MD5;
 
-    AuthViaIpCheckBox->Checked=MainForm->mail_startup.options
-    	&MAIL_OPT_SMTP_AUTH_VIA_IP;
     if(MainForm->mail_startup.options&MAIL_OPT_DNSBL_REFUSE)
 	    BLRefuseRadioButton->Checked=true;
     else if(MainForm->mail_startup.options&MAIL_OPT_DNSBL_BADUSER)
@@ -187,6 +185,8 @@ void __fastcall TMailCfgDlg::FormShow(TObject *Sender)
         =(MainForm->mail_startup.options&MAIL_OPT_ALLOW_SYSOP_ALIASES);
     AdvancedCheckListBox->Checked[i++]
         =(MainForm->mail_startup.options&MAIL_OPT_ALLOW_RELAY);
+    AdvancedCheckListBox->Checked[i++]
+        =(MainForm->mail_startup.options&MAIL_OPT_SMTP_AUTH_VIA_IP);
 
     AdvancedCheckListBox->Checked[i++]
         =(MainForm->mail_startup.options&MAIL_OPT_DNSBL_CHKRECVHDRS);
@@ -313,10 +313,6 @@ void __fastcall TMailCfgDlg::OKBtnClick(TObject *Sender)
     	MainForm->mail_startup.options|=MAIL_OPT_DEBUG_POP3;
     else
 	    MainForm->mail_startup.options&=~MAIL_OPT_DEBUG_POP3;
-	if(AuthViaIpCheckBox->Checked==true)
-    	MainForm->mail_startup.options|=MAIL_OPT_SMTP_AUTH_VIA_IP;
-    else
-	    MainForm->mail_startup.options&=~MAIL_OPT_SMTP_AUTH_VIA_IP;
  	if(UseSubPortCheckBox->Checked==true)
     	MainForm->mail_startup.options|=MAIL_OPT_USE_SUBMISSION_PORT;
     else
@@ -365,6 +361,9 @@ void __fastcall TMailCfgDlg::OKBtnClick(TObject *Sender)
         ,AdvancedCheckListBox->Checked[i++]);
     setBit(&MainForm->mail_startup.options
         ,MAIL_OPT_ALLOW_RELAY
+        ,AdvancedCheckListBox->Checked[i++]);
+    setBit(&MainForm->mail_startup.options
+        ,MAIL_OPT_SMTP_AUTH_VIA_IP
         ,AdvancedCheckListBox->Checked[i++]);
     setBit(&MainForm->mail_startup.options
         ,MAIL_OPT_DNSBL_CHKRECVHDRS

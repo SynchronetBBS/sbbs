@@ -3,7 +3,7 @@ object MailCfgDlg: TMailCfgDlg
   Top = 710
   BorderStyle = bsDialog
   Caption = 'Mail Server Configuration'
-  ClientHeight = 305
+  ClientHeight = 281
   ClientWidth = 286
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
@@ -16,12 +16,12 @@ object MailCfgDlg: TMailCfgDlg
   OnShow = FormShow
   DesignSize = (
     286
-    305)
+    281)
   PixelsPerInch = 96
   TextHeight = 13
   object OKBtn: TButton
     Left = 20
-    Top = 269
+    Top = 245
     Width = 75
     Height = 25
     Anchors = [akLeft, akBottom]
@@ -33,7 +33,7 @@ object MailCfgDlg: TMailCfgDlg
   end
   object CancelBtn: TButton
     Left = 104
-    Top = 269
+    Top = 245
     Width = 76
     Height = 25
     Anchors = [akLeft, akBottom]
@@ -44,7 +44,7 @@ object MailCfgDlg: TMailCfgDlg
   end
   object ApplyButton: TButton
     Left = 189
-    Top = 269
+    Top = 245
     Width = 75
     Height = 25
     Anchors = [akLeft, akBottom]
@@ -56,7 +56,7 @@ object MailCfgDlg: TMailCfgDlg
     Left = 3
     Top = 3
     Width = 278
-    Height = 258
+    Height = 234
     ActivePage = SoundTabSheet
     TabIndex = 5
     TabOrder = 3
@@ -178,7 +178,7 @@ object MailCfgDlg: TMailCfgDlg
         Left = 150
         Top = 60
         Width = 119
-        Height = 130
+        Height = 108
         Caption = 'Log'
         TabOrder = 7
         object MaxClientsErrorCheckBox: TCheckBox
@@ -217,32 +217,21 @@ object MailCfgDlg: TMailCfgDlg
           Caption = 'Responses'
           TabOrder = 2
         end
-        object DebugHeadersCheckBox: TCheckBox
-          Left = 8
-          Top = 84
-          Width = 105
-          Height = 19
-          Hint = 'Log all received mail headers (for debugging)'
-          ParentShowHint = False
-          ShowHint = True
-          Caption = 'RX Headers'
-          TabOrder = 3
-        end
         object LogFileCheckBox: TCheckBox
           Left = 8
-          Top = 106
+          Top = 84
           Width = 105
           Height = 19
           Hint = 'Save log entries to a file (in your DATA/LOGS directory)'
           ParentShowHint = False
           ShowHint = True
           Caption = 'To Disk'
-          TabOrder = 4
+          TabOrder = 3
         end
       end
       object LoginArsLabel: TLabel
         Left = 7
-        Top = 196
+        Top = 176
         Width = 135
         Height = 19
         AutoSize = False
@@ -250,7 +239,7 @@ object MailCfgDlg: TMailCfgDlg
       end
       object LoginArsEdit: TEdit
         Left = 150
-        Top = 196
+        Top = 176
         Width = 119
         Height = 21
         Hint = 'Access requirements a user must meet to log in to this server'
@@ -320,6 +309,17 @@ object MailCfgDlg: TMailCfgDlg
         ShowHint = True
         TabOrder = 0
       end
+      object DebugHeadersCheckBox: TCheckBox
+        Left = 150
+        Top = 10
+        Width = 117
+        Height = 19
+        Hint = 'Log all received mail headers (for debugging)'
+        ParentShowHint = False
+        ShowHint = True
+        Caption = 'Log RX Headers'
+        TabOrder = 1
+      end
       object DefaultUserEdit: TEdit
         Left = 104
         Top = 114
@@ -351,19 +351,6 @@ object MailCfgDlg: TMailCfgDlg
         ParentShowHint = False
         ShowHint = True
         TabOrder = 6
-      end
-      object AuthViaIpCheckBox: TCheckBox
-        Left = 7
-        Top = 166
-        Width = 234
-        Height = 19
-        Hint = 
-          'Allow SMTP authentication via other protocols (e.g. POP3, Telnet' +
-          ', etc) for relay'
-        Caption = 'Allow Authentication via POP3, Telnet, etc.'
-        ParentShowHint = False
-        ShowHint = True
-        TabOrder = 10
       end
       object SubPortEdit: TEdit
         Left = 92
@@ -427,7 +414,7 @@ object MailCfgDlg: TMailCfgDlg
       end
       object MXRelayHostsLabel: TLabel
         Left = 7
-        Top = 192
+        Top = 166
         Width = 95
         Height = 19
         AutoSize = False
@@ -435,7 +422,7 @@ object MailCfgDlg: TMailCfgDlg
       end
       object MXRelayHostsEdit: TEdit
         Left = 104
-        Top = 192
+        Top = 166
         Width = 163
         Height = 21
         Hint = 
@@ -444,7 +431,7 @@ object MailCfgDlg: TMailCfgDlg
           'tion'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 11
+        TabOrder = 10
       end
     end
     object POP3TabSheet: TTabSheet
@@ -1084,13 +1071,14 @@ object MailCfgDlg: TMailCfgDlg
         Left = 7
         Top = 7
         Width = 260
-        Height = 133
+        Height = 139
         ItemHeight = 13
         Items.Strings = (
           'SendMail: Ignore '#39'in transit'#39' attribute'
           'Retain received mail files (in temp directory)'
           'Allow receipt of mail to '#39'sysop'#39' and '#39'postmaster'#39
           'Allow authenticated users to relay mail'
+          'Allow relay authentication via POP3, Telnet, etc.'
           'Check '#39'Received'#39' header fields against DNSBL'
           'Throttle DNS blacklisted server sessions'
           'Auto-exempt sent-mail recipients from DNSBL'
@@ -1102,7 +1090,7 @@ object MailCfgDlg: TMailCfgDlg
       end
       object ArchiveArsLabel: TLabel
         Left = 7
-        Top = 146
+        Top = 152
         Width = 120
         Height = 19
         AutoSize = False
@@ -1110,7 +1098,7 @@ object MailCfgDlg: TMailCfgDlg
       end
       object ArchiveArsEdit: TEdit
         Left = 130
-        Top = 146
+        Top = 152
         Width = 137
         Height = 21
         Hint = 
@@ -1122,7 +1110,7 @@ object MailCfgDlg: TMailCfgDlg
       end
       object SpamBlockLabel: TLabel
         Left = 7
-        Top = 172
+        Top = 178
         Width = 120
         Height = 19
         AutoSize = False
@@ -1130,7 +1118,7 @@ object MailCfgDlg: TMailCfgDlg
       end
       object SpamBlockEdit: TEdit
         Left = 130
-        Top = 172
+        Top = 178
         Width = 75
         Height = 21
         Hint = 
