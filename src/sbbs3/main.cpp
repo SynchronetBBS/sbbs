@@ -5129,7 +5129,8 @@ void bbs_thread(void* arg)
 		        , (int)sizeof(int), (int)sizeof(long), (int)sizeof(off_t), (int)sizeof(time_t));
 
 		memset(str, 0xff, sizeof(str));
-		snprintf(str, 2, "\x01\x02");
+		volatile size_t truncated_size = 2; // hides the deliberate truncation from -Wformat-truncation
+		snprintf(str, truncated_size, "\x01\x02");
 		if (str[1] != '\0') {
 			lprintf(LOG_CRIT, "Non-terminating (unsafe) snprintf function detected (0x%02X instead of 0x00)", (uchar)str[1]);
 			cleanup(1);

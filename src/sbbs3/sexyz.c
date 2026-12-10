@@ -1209,7 +1209,7 @@ static int send_files(char** fname, uint fnames)
 		t = time(NULL) - startall;
 		if (!t)
 			t = 1;
-		lprintf(LOG_INFO, "Overall - Time %s  KBytes: %" PRId64 "  CPS: %lu"
+		lprintf(LOG_INFO, "Overall - Time %s  KBytes: %" PRIu64 "  CPS: %" PRIu64
 		        , seconds_to_str((uint)t, tmp)
 			    , total_bytes / 1024, total_bytes / t);
 	}

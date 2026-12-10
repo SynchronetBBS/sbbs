@@ -944,7 +944,7 @@ js_getstr(JSContext *cx, uintN argc, jsval *arglist)
 			strListFree(&history);
 			if (array == NULL || !JS_GetArrayLength(cx, array, &len))
 				return JS_FALSE;
-			if (len >= SIZE_MAX / sizeof(char*)
+			if ((size_t)len >= SIZE_MAX / sizeof(char*)
 			    || (history = (str_list_t)calloc(len + 1, sizeof(char*))) == NULL) {
 				JS_ReportError(cx, "Error allocating history of %u entries", (unsigned)len);
 				return JS_FALSE;

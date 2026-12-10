@@ -1952,7 +1952,7 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 
 		if (mode & EX_BG)  /* background execution, detach child */
 		{
-			if (daemon(TRUE, FALSE) != 0)
+			if (xp_daemon(TRUE, FALSE) != 0)
 				lprintf(LOG_ERR, "!ERROR %d (%s) daemonizing: %s", errno, strerror(errno), argv[0]);
 		}
 

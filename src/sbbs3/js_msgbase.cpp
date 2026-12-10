@@ -98,7 +98,7 @@ static int open_email_path_base(smb_t* smb)
 	if ((result = smb_locksmbhdr(smb)) != SMB_SUCCESS)
 		return result;
 	if (smb_fgetlength(smb->shd_fp) < (off_t)(sizeof(smbhdr_t) + sizeof(smb->status))) {
-		smbstatus_t status = {0};
+		smbstatus_t status = {};
 		status.attr = SMB_EMAIL;
 		smb->status = status;
 		result = smb_create(smb); // unlocks the header on success

@@ -1623,7 +1623,7 @@ extern "C" int main(int argc, char **argv
 	if (daemonize) {
 		fprintf(statfp, "\nRunning as daemon\n");
 		cooked_tty();
-		if (daemon(true, false))  { /* Daemonize, DON'T switch to / and DO close descriptors */
+		if (xp_daemon(true, false))  { /* Daemonize, DON'T switch to / and DO close descriptors */
 			fprintf(statfp, "!ERROR %d (%s) running as daemon\n", errno, strerror(errno));
 			daemonize = false;
 		}

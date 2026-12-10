@@ -1757,7 +1757,7 @@ int main(int argc, char** argv)
 
 	if (is_daemon) {
 		lprintf(LOG_INFO, "Running as daemon");
-		if (daemon(TRUE, FALSE))  { /* Daemonize, DON'T switch to / and DO close descriptors */
+		if (xp_daemon(TRUE, FALSE))  { /* Daemonize, DON'T switch to / and DO close descriptors */
 			lprintf(LOG_ERR, "!ERROR %d (%s) running as daemon", errno, strerror(errno));
 			is_daemon = FALSE;
 		}
