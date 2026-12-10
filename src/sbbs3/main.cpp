@@ -1126,7 +1126,7 @@ js_prompt(JSContext *cx, uintN argc, jsval *arglist)
 }
 
 static jsSyncMethodSpec js_global_functions[] = {
-	{"log",             js_log,             1,  JSTYPE_STRING,  JSDOCSTR("[<i>number</i> level=LOG_INFO,] value [,value]")
+	{"log",             js_log,             1,  JSTYPE_STRING,  JSDOCSTR("[number level=LOG_INFO,] value [,value]")
 	 , JSDOCSTR("Add a line of text to the server and/or system log.\\\n"
 		        "*values* are typically string constants or variables (each logged as a separate log "
 		        "message),\\\n*level* is the severity of the message to be logged, one of the "
@@ -1159,7 +1159,7 @@ static jsSyncMethodSpec js_global_functions[] = {
 		        "are typically string constants or variables (AKA print)")
 	 , 311
 	},
-	{"printf",          js_printf,          1,  JSTYPE_STRING,  JSDOCSTR("<i>string</i> format [,value][,value]")
+	{"printf",          js_printf,          1,  JSTYPE_STRING,  JSDOCSTR("string format [,value][,value]")
 	 , JSDOCSTR("Send a C-style formatted string of text to the output stream.  See also the `format()` "
 	            "function.")
 	 , 310
@@ -1168,7 +1168,7 @@ static jsSyncMethodSpec js_global_functions[] = {
 	 , JSDOCSTR("Send an alert message (ala client-side JS) to the output stream")
 	 , 310
 	},
-	{"prompt",          js_prompt,          1,  JSTYPE_STRING,  JSDOCSTR("[<i>string</i> text] [,<i>string</i> value] [,<i>number</i> k_mode=K_EDIT]")
+	{"prompt",          js_prompt,          1,  JSTYPE_STRING,  JSDOCSTR("[string text] [,string value] [,number k_mode=K_EDIT]")
 	 , JSDOCSTR("Display a prompt (`text`) and return a string of user input (ala client-side JS) or "
 		        "`null` upon no-input\\\n`value` is an optional default string to be edited (used with the "
 		        "`k_mode K_EDIT` flag)\\\nSee `sbbsdefs.js` for all valid `K_` (keyboard-input) mode flags.")

@@ -338,20 +338,20 @@ static jsSyncPropertySpec js_queue_properties[] = {
 };
 
 static jsSyncMethodSpec js_queue_functions[] = {
-	{"poll",        js_poll,        1,  JSTYPE_UNDEF,   "[<i>number</i> timeout=0]"
+	{"poll",        js_poll,        1,  JSTYPE_UNDEF,   "[number timeout=0]"
 	 , JSDOCSTR("Wait for any value to be written to the queue for up to *timeout* milliseconds (default: "
 		        "*0*), returns `true` or the *name* (string) of the value waiting (if it has one), or "
 		        "`false` if no values are waiting")
 	 , 312},
-	{"read",        js_read,        1,  JSTYPE_UNDEF,   "[<i>string</i> name] or [<i>number</i>timeout=0]"
+	{"read",        js_read,        1,  JSTYPE_UNDEF,   "[string name] or [number timeout=0]"
 	 , JSDOCSTR("Read a value from the queue, if *name* not specified, reads next value from the bottom of "
 		        "the queue (waiting up to *timeout* milliseconds)")
 	 , 313},
-	{"peek",        js_peek,        1,  JSTYPE_UNDEF,   "[<i>number</i> timeout=0]"
+	{"peek",        js_peek,        1,  JSTYPE_UNDEF,   "[number timeout=0]"
 	 , JSDOCSTR("Peek at the value at the bottom of the queue, wait up to *timeout* milliseconds for any "
 		        "value to be written (default: *0*)")
 	 , 313},
-	{"write",       js_write,       1,  JSTYPE_BOOLEAN, "value [,name=<i>none</i>]"
+	{"write",       js_write,       1,  JSTYPE_BOOLEAN, "value [,name=*none*]"
 	 , JSDOCSTR("Write a value (optionally named) to the queue")
 	 , 312},
 	{0}

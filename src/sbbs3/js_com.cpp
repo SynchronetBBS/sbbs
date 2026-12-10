@@ -726,7 +726,7 @@ static jsSyncMethodSpec js_com_functions[] = {
 	 , JSDOCSTR("Receive a line-feed terminated string, default maxlen is 512 characters, default timeout is 30 seconds (AKA readline and readln)")
 	 , 315},
 	{"readBin",     js_recvbin,     0,  JSTYPE_ALIAS , NULL, NULL, 31501},
-	{"recvBin",     js_recvbin,     0,  JSTYPE_NUMBER,  JSDOCSTR("[bytes=4 [,timeout=30]")
+	{"recvBin",     js_recvbin,     0,  JSTYPE_NUMBER,  JSDOCSTR("[bytes=4] [,timeout=30]")
 	 , JSDOCSTR("Receive a binary integer from the port, default number of bytes is 4 (32-bits), default timeout is 30 seconds")
 	 , 315},
 	{0}

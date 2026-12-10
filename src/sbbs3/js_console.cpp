@@ -3023,14 +3023,14 @@ static jsSyncMethodSpec js_console_functions[] = {
 	 , JSDOCSTR("Get a single key, with wait.\\\nSee `K_*` in `sbbsdefs.js` for *k_mode* flags.")
 	 , 310
 	},
-	{"getstr",          js_getstr,          0, JSTYPE_STRING,   JSDOCSTR("[<i>string</i> default_value] [,<i>number</i> maxlen=128] [,<i>number</i> k_mode=K_NONE] [,<i>array</i> history[]]")
+	{"getstr",          js_getstr,          0, JSTYPE_STRING,   JSDOCSTR("[string default_value] [,number maxlen=128] [,number k_mode=K_NONE] [,array history]")
 	 , JSDOCSTR("Get a text string from the user.\\\nSee `K_*` in `sbbsdefs.js` for *k_mode* flags.\\\n"
 		        "*history[]* allows a command history (array of strings) to be recalled using the up/down "
 		        "arrow keys."
 		        )
 	 , 310
 	},
-	{"getnum",          js_getnum,          0, JSTYPE_NUMBER,   JSDOCSTR("[<i>number</i> maxnum [,<i>number</i> default] [,<i>bool</i> navkeys=false]]")
+	{"getnum",          js_getnum,          0, JSTYPE_NUMBER,   JSDOCSTR("[number maxnum [,number default] [,bool navkeys=false]]")
 	 , JSDOCSTR("Get a number between 1 and *maxnum* from the user with a default value of *default*, "
 		        "returns `-1` if the user hit the quit key or Ctrl-C. When *navkeys* is `true`, a "
 		        "navigation key (`KEY_UP`, `KEY_DOWN`, `KEY_HOME`, `KEY_END`, `KEY_PAGEUP` or "
@@ -3038,12 +3038,12 @@ static jsSyncMethodSpec js_console_functions[] = {
 		        "in v3.22)")
 	 , 310
 	},
-	{"getkeys",         js_getkeys,         1, JSTYPE_NUMBER,   JSDOCSTR("[<i>string</i> keys] [,<i>number></i> maxnum] [,<i>number</i> k_mode=K_UPPER]")
+	{"getkeys",         js_getkeys,         1, JSTYPE_NUMBER,   JSDOCSTR("[string keys] [,number maxnum] [,number k_mode=K_UPPER]")
 	 , JSDOCSTR("Get one key from of a list of valid command *keys* (any key, if not specified), or a "
 		        "number between 1 and *maxnum*")
 	 , 310
 	},
-	{"gettemplate",     js_gettemplate,     1, JSTYPE_STRING,   JSDOCSTR("<i>string</i> format [,<i>string</i> default_value] [,<i>number</i> k_mode=K_NONE]")
+	{"gettemplate",     js_gettemplate,     1, JSTYPE_STRING,   JSDOCSTR("string format [,string default_value] [,number k_mode=K_NONE]")
 	 , JSDOCSTR("Get an input string based on specified template")
 	 , 310
 	},
@@ -3051,23 +3051,23 @@ static jsSyncMethodSpec js_console_functions[] = {
 	 , JSDOCSTR("Append characters into the receive input buffer")
 	 , 310
 	},
-	{"ungetkeys",       js_ungetkeys,       1, JSTYPE_BOOLEAN,  JSDOCSTR("characters [,<i>bool</i> insert=false]")
+	{"ungetkeys",       js_ungetkeys,       1, JSTYPE_BOOLEAN,  JSDOCSTR("characters [,bool insert=false]")
 	 , JSDOCSTR("Insert or append characters (i.e. keys) into the remote keyboard input buffer")
 	 , 320
 	},
-	{"yesno",           js_yesno,           2, JSTYPE_BOOLEAN,  JSDOCSTR("question [,<i>number</i> p_mode=P_NONE]")
+	{"yesno",           js_yesno,           2, JSTYPE_BOOLEAN,  JSDOCSTR("question [,number p_mode=P_NONE]")
 	 , JSDOCSTR("YES/no question - returns `true` if 'yes' is selected")
 	 , 310
 	},
-	{"noyes",           js_noyes,           2, JSTYPE_BOOLEAN,  JSDOCSTR("question [,<i>number</i> p_mode=P_NONE]")
+	{"noyes",           js_noyes,           2, JSTYPE_BOOLEAN,  JSDOCSTR("question [,number p_mode=P_NONE]")
 	 , JSDOCSTR("NO/yes question - returns `true` if 'no' is selected")
 	 , 310
 	},
-	{"mnemonics",       js_mnemonics,       1, JSTYPE_VOID,     JSDOCSTR("text [,<i>number</i> p_mode=P_NONE]")
+	{"mnemonics",       js_mnemonics,       1, JSTYPE_VOID,     JSDOCSTR("text [,number p_mode=P_NONE]")
 	 , JSDOCSTR("Print a mnemonics string, command keys highlighted with tilde (~) characters")
 	 , 310
 	},
-	{"clear",           js_clear,           0, JSTYPE_VOID,     JSDOCSTR("[<i>string</i> or <i>number</i> attribute] [,<i>bool</i> autopause=true]")
+	{"clear",           js_clear,           0, JSTYPE_VOID,     JSDOCSTR("[string|number attribute] [,bool autopause=true]")
 	 , JSDOCSTR("Clear screen and home cursor, "
 		        "optionally setting current attribute first")
 	 , 310
@@ -3111,7 +3111,7 @@ static jsSyncMethodSpec js_console_functions[] = {
 		        "terminal screen")
 	 , 320
 	},
-	{"pause",           js_pause,           0, JSTYPE_BOOLEAN,  JSDOCSTR("[<i>bool</i> set_abort=true]")
+	{"pause",           js_pause,           0, JSTYPE_BOOLEAN,  JSDOCSTR("[bool set_abort=true]")
 	 , JSDOCSTR("Display pause prompt and wait for key hit, returns `false` if user responded with "
 		        "Quit/Abort key.\\\nPassing `false` for the *set_abort* argument will prevent the "
 		        "''console.aborted'' flag from being set by this method.")
@@ -3155,7 +3155,7 @@ static jsSyncMethodSpec js_console_functions[] = {
 	 , JSDOCSTR("Stop all sound effects and background music")
 	 , 322
 	},
-	{"print",           js_print,           1, JSTYPE_VOID,     JSDOCSTR("[value [,value][...]] or [<i>string</i> text [,<i>number</i> p_mode=P_NONE]]")
+	{"print",           js_print,           1, JSTYPE_VOID,     JSDOCSTR("[value...] or [string text [,number p_mode=P_NONE]]")
 	 , JSDOCSTR("Display one or more values as strings (supports Ctrl-A codes, Telnet-escaping, "
 		        "auto-screen pausing, etc.).\\\nSupports a limited set of `P_*` flags, e.g. `P_PETSCII` "
 		        "and `P_UTF8`."
@@ -3170,7 +3170,7 @@ static jsSyncMethodSpec js_console_functions[] = {
 	 , JSDOCSTR("Display one or more values as raw strings followed by a single carriage-return/line-feed pair (new-line)")
 	 , 315
 	},
-	{"putmsg",          js_putmsg,          1, JSTYPE_VOID,     JSDOCSTR("text [,<i>number</i> p_mode=P_NONE] [,<i>number</i> orig_columns=0] [,<i>object</i> scope]")
+	{"putmsg",          js_putmsg,          1, JSTYPE_VOID,     JSDOCSTR("text [,number p_mode=P_NONE] [,number orig_columns=0] [,object scope]")
 	 , JSDOCSTR("Display message text (Ctrl-A codes, @-codes, pipe codes, etc.).\\\n"
 		        " See `P_*` in `sbbsdefs.js` for *p_mode* flags.\\\n"
 		        "When `P_WORDWRAP` p_mode flag is specified, *orig_columns* specifies the original text "
@@ -3195,25 +3195,26 @@ static jsSyncMethodSpec js_console_functions[] = {
 	            "Ctrl-A codes and UNICODE zero/half/full-width characters")
 	 , 310
 	},
-	{"printfile",       js_printfile,       1, JSTYPE_BOOLEAN,      JSDOCSTR("filename [,<i>number</i> p_mode=P_NONE] [,<i>number</i> orig_columns=0] [,<i>object</i> scope]")
+	{"printfile",       js_printfile,       1, JSTYPE_BOOLEAN,      JSDOCSTR("filename [,number p_mode=P_NONE] [,number orig_columns=0] [,object scope]")
 	 , JSDOCSTR("Print a message text file with optional print mode.\\\n"
 		        "When `P_WORDWRAP` p_mode flag is specified, *orig_columns* specifies the original text "
 		        "column width, if known.\\\nWhen *scope* is specified, `@JS:property@` codes will expand "
 		        "the referenced property names.")
 	 , 310
 	},
-	{"printtail",       js_printtail,       2, JSTYPE_BOOLEAN,      JSDOCSTR("filename, <i>number</i> lines [,<i>number</i> p_mode=P_NONE] [,<i>number</i> orig_columns=0] [,<i>object</i> scope]")
+	{"printtail",       js_printtail,       2, JSTYPE_BOOLEAN,      JSDOCSTR("filename, number lines [,number p_mode=P_NONE] [,number orig_columns=0] [,object scope]")
 	 , JSDOCSTR("Print the last *n* lines of file with optional print mode, original column width, and "
 	            "scope.")
 	 , 310
 	},
-	{"editfile",        js_editfile,        1, JSTYPE_BOOLEAN,      JSDOCSTR("filename [,<i>number</i> maxlines=10000] [,<i>number</i> mode=WM_NONE] [,<i>string</i> to] [,<i>string</i> from] [,<i>string</i> subject] [,<i>string</i> msg_area] [,<i>bool</i> clean_quotes=true")
+	{"editfile",        js_editfile,        1, JSTYPE_BOOLEAN,      JSDOCSTR("filename [,number maxlines=10000] [,number mode=WM_NONE] [,string to] [,string from] "
+"[,string subject] [,string msg_area] [,bool clean_quotes=true]")
 	 , JSDOCSTR("Edit/create a text file using the user's preferred message editor with optional override "
 		"values for the drop file created to communicate metadata to an external editor.\\\n"
 		"See `sbbsdefs.js` for possible `WM_*` mode flags.")
 	 , 310
 	},
-	{"uselect",         js_uselect,         0, JSTYPE_NUMBER,   JSDOCSTR("[<i>number</i> index, <i>string</i> title, <i>string</i> item] [,<i>string</i> ars]")
+	{"uselect",         js_uselect,         0, JSTYPE_NUMBER,   JSDOCSTR("[number index, string title, string item] [,string ars]")
 	 , JSDOCSTR("User selection menu: first call for each item, then finally with no arguments (or just "
 				"the default item index number) to display a numbered-item selection menu/prompt.\\\n"
 				"Returns the index of the selected item or a negative number (e.g. when aborted).  See "
@@ -3251,7 +3252,7 @@ static jsSyncMethodSpec js_console_functions[] = {
 	 , 311
 	},
 	{"ansi_gotoxy",     js_gotoxy,          1, JSTYPE_ALIAS , NULL, NULL, 310},
-	{"gotoxy",          js_gotoxy,          1, JSTYPE_BOOLEAN,  JSDOCSTR("[x,y] or [<i>object</i> { x,y }]")
+	{"gotoxy",          js_gotoxy,          1, JSTYPE_BOOLEAN,  JSDOCSTR("[number x, number y] or [object position]")
 	 , JSDOCSTR("Move cursor to a specific screen coordinate (ANSI or PETSCII, 1-based values), arguments "
 		        "can be separate x and y coordinates or an object with x and y properties (like that "
 		        "returned from `console.getxy()`)")
@@ -3314,7 +3315,7 @@ static jsSyncMethodSpec js_console_functions[] = {
 		        "(numeric bit-field) if no *terminal_flags* were specified")
 	 , 314
 	},
-	{"simulate_type",   js_simulate_type,   1, JSTYPE_VOID,     JSDOCSTR("<i>string</i> text [,<i>bool</i> with_typos=true] [,<i>number</i> speed_factor=1.0]")
+	{"simulate_type",   js_simulate_type,   1, JSTYPE_VOID,     JSDOCSTR("string text [,bool with_typos=true] [,number speed_factor=1.0]")
 	 , JSDOCSTR("Output *text* with per-character typing delays and optional fat-finger and transposition "
 		        "typo simulation. *speed_factor* multiplies the typing speed (1.0 = legacy guru speed, 2.0 "
 		        "= 2x faster, 0 = instant). Used by chat_llm.js for token-by-token streaming output of LLM "
@@ -3350,7 +3351,7 @@ static jsSyncMethodSpec js_console_functions[] = {
 	 , JSDOCSTR("Sends an unprocessed byte value to the remote terminal")
 	 , 31700
 	},
-	{"add_hotspot",     js_add_hotspot,     1,  JSTYPE_VOID,    JSDOCSTR("cmd [,<i>bool</i> hungry=true] [,min_x] [,max_x] [,y]")
+	{"add_hotspot",     js_add_hotspot,     1,  JSTYPE_VOID,    JSDOCSTR("cmd [,bool hungry=true] [,min_x] [,max_x] [,y]")
 	 , JSDOCSTR("Adds a mouse hot-spot (a click-able screen area that generates keyboard input)")
 	 , 31800
 	},

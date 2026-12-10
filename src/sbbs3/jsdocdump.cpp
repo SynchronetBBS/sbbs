@@ -35,6 +35,33 @@ static void usage(void)
 	        "  Writes the JavaScript object documentation as JSON (default: stdout, indent 2)\n");
 }
 
+/* Parses every method usage; reports each failure and returns the count. */
+static int check_usages(const jsdoc_object_t* objs, size_t count)
+{
+	int bad = 0;
+
+	for (size_t i = 0; i < count; i++) {
+		const jsdoc_object_t* o = &objs[i];
+		size_t                nmeth = 0;
+
+		while (o->methods != NULL && o->methods[nmeth].name != NULL)
+			nmeth++;
+		for (size_t mi = 0;; mi++) {
+			const jsSyncMethodSpec* m = mi < nmeth ? &o->methods[mi] : (o->doc_methods != NULL ? &o->doc_methods[mi - nmeth] : NULL);
+			jsdocsig_usage_t        su;
+			std::string             err;
+
+			if (m == NULL || m->name == NULL)
+				break;
+			if (!jsdocsig_parse(m->args, err, su)) {
+				fprintf(stderr, "jsdocdump: %s.%s: usage \"%s\": %s\n", o->name, m->name, m->args == NULL ? "" : m->args, err.c_str());
+				bad++;
+			}
+		}
+	}
+	return bad;
+}
+
 /* Emits the object; returns false on a writer error (its message is in jsonw_error()) */
 static bool emit_object(jsonw_t* w, const jsdoc_object_t* o, const char** member)
 {
@@ -98,7 +125,33 @@ static bool emit_object(jsonw_t* w, const jsdoc_object_t* o, const char** member
 		ok = ok && jsonw_key(w, "name") && jsonw_string(w, m->name);
 		ok = ok && jsonw_key(w, "nargs") && jsonw_int(w, m->nargs);
 		ok = ok && jsonw_key(w, "returns") && jsonw_string(w, jsdoc_type_name(m->type));
-		ok = ok && jsonw_key(w, "args") && jsonw_string(w, m->args);
+		{
+			jsdocsig_usage_t su;
+			std::string      serr;
+
+			jsdocsig_parse(m->args, serr, su);  /* already verified by check_usages() */
+			ok = ok && jsonw_key(w, "args") && jsonw_string(w, jsdocsig_text(su).c_str());
+			ok = ok && jsonw_key(w, "signatures") && jsonw_begin_array(w);
+			for (size_t fi = 0; ok && fi < su.forms.size(); fi++) {
+				ok = ok && jsonw_begin_array(w);
+				for (size_t ai = 0; ok && ai < su.forms[fi].size(); ai++) {
+					const jsdocsig_arg_t& a = su.forms[fi][ai];
+
+					ok = ok && jsonw_begin_object(w);
+					ok = ok && jsonw_key(w, "name") && jsonw_string(w, a.name.c_str());
+					ok = ok && jsonw_key(w, "type") && jsonw_string(w, a.type.c_str());
+					ok = ok && jsonw_key(w, "optional") && jsonw_bool(w, a.optional);
+					if (!a.deflt.empty()) {
+						ok = ok && jsonw_key(w, "default") && jsonw_string(w, a.deflt.c_str());
+						ok = ok && jsonw_key(w, "placeholder") && jsonw_bool(w, a.placeholder);
+					}
+					ok = ok && jsonw_key(w, "rest") && jsonw_bool(w, a.rest);
+					ok = ok && jsonw_end_object(w);
+				}
+				ok = ok && jsonw_end_array(w);
+			}
+			ok = ok && jsonw_end_array(w);
+		}
 		ok = ok && jsonw_key(w, "desc") && jsonw_string(w, m->desc);
 		ok = ok && jsonw_key(w, "ver") && jsonw_int(w, jsdoc_normalize_ver(m->ver));
 		if (m->type == JSTYPE_ALIAS && m->call != NULL) {
@@ -211,6 +264,9 @@ int main(int argc, char** argv)
 			return fail("an object was registered twice or without a name", dup, NULL, NULL);
 		objs = jsdoc_registry_objects(merged, &count);
 	}
+
+	if (check_usages(objs, count) > 0)
+		return fail("method usages do not parse", NULL, NULL, NULL);
 
 	if (outname != NULL && (fp = fopen(outname, "w")) == NULL)
 		return fail("cannot open output file", NULL, NULL, outname);

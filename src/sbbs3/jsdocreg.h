@@ -8,6 +8,8 @@
 #ifndef JSDOCREG_H_
 #define JSDOCREG_H_
 
+#include <string>
+#include <vector>
 #include "sbbs.h"
 
 #ifdef BUILD_JSDOCS
@@ -127,6 +129,28 @@ DLLEXPORT const jsdoc_object_t* js_docs_registry(size_t* count);
 /* "void", "object", "function", "string", "number", "boolean", "null",
  * "array", "undefined", "alias"; "unknown" for anything else. */
 DLLEXPORT const char* jsdoc_type_name(int jstype);
+
+/* A parsed method usage: "form or form", each form a list of arguments.
+ *   arg  := "[" body "]" | body        body := [type " "] name ["=" default] ["..."]
+ * "[,x]", "[x,]" and "x, [y]" all mark x optional; nested brackets flatten. */
+struct jsdocsig_arg_t {
+	std::string name;
+	std::string type;        /* "" when untyped; "a|b" for a union */
+	std::string deflt;       /* text after "=" ("" when none) */
+	bool        optional = false;
+	bool        placeholder = false;  /* deflt was written *word*: a description, not a value */
+	bool        rest = false;         /* name... */
+};
+
+struct jsdocsig_usage_t {
+	std::vector<std::vector<jsdocsig_arg_t> > forms;
+};
+
+/* NULL or "" parses as one empty form.  On failure returns false with err set. */
+bool jsdocsig_parse(const char* usage, std::string& err, jsdocsig_usage_t& out);
+
+/* The normalized text: "a, b", "[a] [,b]", forms joined with " or ". */
+std::string jsdocsig_text(const jsdocsig_usage_t& u);
 
 #endif /* BUILD_JSDOCS */
 

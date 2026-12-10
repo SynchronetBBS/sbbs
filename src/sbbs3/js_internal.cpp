@@ -1594,10 +1594,10 @@ static jsSyncMethodSpec js_functions[] = {
 	 , JSDOCSTR("Report an error using the standard JavaScript error reporting mechanism (including script "
 		        "filename and line number), if *fatal* is `true`, immediately terminates script")
 	 , 313},
-	{"flatten_string",  js_flatten,         1,  JSTYPE_VOID,    JSDOCSTR("<i>string</i> value")
+	{"flatten_string",  js_flatten,         1,  JSTYPE_VOID,    JSDOCSTR("string value")
 	 , JSDOCSTR("Flatten a string, optimizing allocated memory used for concatenated strings")
 	 , 316},
-	{"exec",    js_execfile,            1,  JSTYPE_NUMBER,  JSDOCSTR("<i>string</i> filename [,<i>string</i> startup_dir], <i>object</i> scope [,...]")
+	{"exec",    js_execfile,            1,  JSTYPE_NUMBER,  JSDOCSTR("string filename [,string startup_dir], object scope [,...]")
 	 , JSDOCSTR("Execute a script within the specified *scope*.  The main difference between this method "
 		        "and `load()` is that scripts invoked in this way can call `exit()` without terminating "
 		        "the caller.  If it does, any `on_exit()` handlers will be evaluated in the script's scope "
@@ -1629,7 +1629,7 @@ static jsSyncMethodSpec js_functions[] = {
 	            "returned by `addEventListener()`.  This does not remove already triggered callbacks from "
 	            "the run queue.")
 	 , 31900},
-	{"dispatchEvent",   js_dispatchEvent,   1,  JSTYPE_VOID,    JSDOCSTR("eventName [,<i>object</i> thisObj]")
+	{"dispatchEvent",   js_dispatchEvent,   1,  JSTYPE_VOID,    JSDOCSTR("eventName [,object thisObj]")
 	 , JSDOCSTR("Add all listeners of eventName to the end of the run queue.  If `thisObj` is passed, "
 	            "specifies `this` in the callback (the `js` object is used otherwise).")
 	 , 31900},

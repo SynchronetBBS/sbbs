@@ -2937,7 +2937,7 @@ static jsSyncPropertySpec js_file_properties[] = {
 
 
 static jsSyncMethodSpec js_file_functions[] = {
-	{"open",            js_open,            1,  JSTYPE_BOOLEAN, JSDOCSTR("[<i>string</i> mode=\"w+\"] [,<i>bool</i> shareable=false] [,<i>number</i> buffer_length]")
+	{"open",            js_open,            1,  JSTYPE_BOOLEAN, JSDOCSTR("[string mode=\"w+\"] [,bool shareable=false] [,number buffer_length]")
 	 , JSDOCSTR("Open file, *shareable* defaults to *false*, *buffer_length* defaults to 2048 bytes, mode "
 		        "(default: `'w+'`) specifies the type of access requested for the file, as follows:\\\n"
 		        "`r ` open for reading; if the file does not exist or cannot be found, the open call "
@@ -2970,7 +2970,7 @@ static jsSyncMethodSpec js_file_functions[] = {
 		        "fail and on \\*nix, the second open will always succeed."
 		        )
 	 , 310},
-	{"popen",           js_popen,           1,  JSTYPE_BOOLEAN, JSDOCSTR("[<i>string</i> mode=\"r+\"] [,<i>number</i> buffer_length]")
+	{"popen",           js_popen,           1,  JSTYPE_BOOLEAN, JSDOCSTR("[string mode=\"r+\"] [,number buffer_length]")
 	 , JSDOCSTR("Open pipe to command, *buffer_length* defaults to 2048 bytes, mode (default: `'r+'`) "
 		        "specifies the type of access requested for the file, as follows:\\\n"
 		        "`r ` read the programs stdout;\\\n`w ` write to the programs stdin\\\n"
@@ -3001,13 +3001,13 @@ static jsSyncMethodSpec js_file_functions[] = {
 	 , JSDOCSTR("Changes the file *length* (default: 0) and repositions the file pointer (*position*) to "
 		        "the new end-of-file")
 	 , 314},
-	{"lock",            js_lock,            2,  JSTYPE_BOOLEAN, JSDOCSTR("[offset=0] [,length=<i>file_length</i>-<i>offset</i>]")
+	{"lock",            js_lock,            2,  JSTYPE_BOOLEAN, JSDOCSTR("[offset=0] [,length=*file_length-offset*]")
 	 , JSDOCSTR("Lock file record for exclusive access (file must be opened *shareable*)")
 	 , 310},
-	{"unlock",          js_unlock,          2,  JSTYPE_BOOLEAN, JSDOCSTR("[offset=0] [,length=<i>file_length</i>-<i>offset</i>]")
+	{"unlock",          js_unlock,          2,  JSTYPE_BOOLEAN, JSDOCSTR("[offset=0] [,length=*file_length-offset*]")
 	 , JSDOCSTR("Unlock file record for exclusive access")
 	 , 310},
-	{"read",            js_read,            0,  JSTYPE_STRING,  JSDOCSTR("[maxlen=<i>file_length</i>-<i>file_position</i>]")
+	{"read",            js_read,            0,  JSTYPE_STRING,  JSDOCSTR("[maxlen=*file_length-file_position*]")
 	 , JSDOCSTR("Read a string from file (optionally unix-to-unix or base64 encoding in the process), "
 		        "*maxlen* defaults to the current length of the file minus the current file position")
 	 , 310},
@@ -3031,7 +3031,7 @@ static jsSyncMethodSpec js_file_functions[] = {
 	 , JSDOCSTR("Waits up to *timeout* milliseconds (or forever if timeout is not specified) for data to "
 		        "be available via raw_read().")
 	 , 317},
-	{"write",           js_write,           1,  JSTYPE_BOOLEAN, JSDOCSTR("text [,length=<i>text_length</i>]")
+	{"write",           js_write,           1,  JSTYPE_BOOLEAN, JSDOCSTR("text [,length=*text_length*]")
 	 , JSDOCSTR("Write a string to the file (optionally unix-to-unix or base64 decoding in the process). "
 		        "If the specified *length* is longer than the *text*, the remaining length will be written "
 		        "as NUL bytes.")
@@ -3039,7 +3039,7 @@ static jsSyncMethodSpec js_file_functions[] = {
 	{"writeln",         js_writeln,         0,  JSTYPE_BOOLEAN, JSDOCSTR("[text]")
 	 , JSDOCSTR("Write a new-line terminated string (a line of text) to the file")
 	 , 310},
-	{"writeBin",        js_writebin,        1,  JSTYPE_BOOLEAN, JSDOCSTR("value(s) [,bytes=4]")
+	{"writeBin",        js_writebin,        1,  JSTYPE_BOOLEAN, JSDOCSTR("number|array value [,number bytes=4]")
 	 , JSDOCSTR("Write one or more binary integers to the file, default number of *bytes* is 4 (32-bits). "
 		        "If value is an array, writes the entire array to the file.")
 	 , 310},
@@ -3053,17 +3053,17 @@ static jsSyncMethodSpec js_file_functions[] = {
 	{"printf",          js_fprintf,         0,  JSTYPE_NUMBER,  JSDOCSTR("format [,args]")
 	 , JSDOCSTR("Write a C-style formatted string to the file (ala the standard C `fprintf` function)")
 	 , 310},
-	{"iniGetSections",  js_iniGetSections,  0,  JSTYPE_ARRAY,   JSDOCSTR("[prefix=<i>none</i>]")
+	{"iniGetSections",  js_iniGetSections,  0,  JSTYPE_ARRAY,   JSDOCSTR("[prefix=*none*]")
 	 , JSDOCSTR("Parse all section names from a `.ini` file (format = '`[section]`') and return the "
 		        "section names as an *array of strings*, optionally, only those section names that begin "
 		        "with the specified *prefix*")
 	 , 311},
-	{"iniGetKeys",      js_iniGetKeys,      1,  JSTYPE_ARRAY,   JSDOCSTR("[section=<i>root</i>]")
+	{"iniGetKeys",      js_iniGetKeys,      1,  JSTYPE_ARRAY,   JSDOCSTR("[section=*root*]")
 	 , JSDOCSTR("Parse all key names from the specified *section* in a `.ini` file and return the key "
 		        "names as an *array of strings*. if *section* is undefined, returns key names from the "
 		        "*root* section")
 	 , 311},
-	{"iniGetValue",     js_iniGetValue,     3,  JSTYPE_UNDEF,   JSDOCSTR("section, key [,default=<i>none</i>]")
+	{"iniGetValue",     js_iniGetValue,     3,  JSTYPE_UNDEF,   JSDOCSTR("section, key [,default=*none*]")
 	 , JSDOCSTR("Parse a key from a `.ini` file and return its value (format = '`key = value`'). To parse "
 		        "a key from the *root* section, pass *null* for *section*. Returns the specified *default* "
 		        "value if the key or value is missing or invalid.\\\n"
@@ -3072,12 +3072,11 @@ static jsSyncMethodSpec js_file_functions[] = {
 		        "returned as a string (e.g. numeric passwords are **not** returned as a *number*), pass an "
 		        "empty string ('') for the *default* value." )
 	 , 311},
-	{"iniSetValue",     js_iniSetValue,     3,  JSTYPE_BOOLEAN, JSDOCSTR("section, key, [value=<i>none</i>]")
+	{"iniSetValue",     js_iniSetValue,     3,  JSTYPE_BOOLEAN, JSDOCSTR("section, key, [value=*none*]")
 	 , JSDOCSTR("Set the specified *key* to the specified *value* in the specified *section* of a `.ini` "
 		        "file. to set a key in the *root* section, pass *null* for *section*. ")
 	 , 312},
-	{"iniGetObject",    js_iniGetObject,    1,  JSTYPE_OBJECT,  JSDOCSTR("[section=<i>root</i>] [,<i>bool</i> lowercase=false] "
-		                                                                 "[,<i>bool</i> blanks=false] [,<i>bool</i> strings=false]")
+	{"iniGetObject",    js_iniGetObject,    1,  JSTYPE_OBJECT,  JSDOCSTR("[section=*root*] [,bool lowercase=false] [,bool blanks=false] [,bool strings=false]")
 	 , JSDOCSTR("Parse an entire section from a .ini file and return all of its keys (optionally "
 		        "lowercased) and values as properties of an object.\\\n"
 		        "If *section* is `null` or `undefined`, returns keys and values from the *root* "
@@ -3087,15 +3086,15 @@ static jsSyncMethodSpec js_file_functions[] = {
 		        "Booleans (v3.22).\\\nReturns *null* if the specified *section* does not exist in the file "
 		        "or the file has not been opened.")
 	 , 311},
-	{"iniSetObject",    js_iniSetObject,    2,  JSTYPE_BOOLEAN, JSDOCSTR("section, <i>object</i> object")
+	{"iniSetObject",    js_iniSetObject,    2,  JSTYPE_BOOLEAN, JSDOCSTR("section, object object")
 	 , JSDOCSTR("Write all the properties of the specified *object* as separate `key=value` pairs in the "
 		        "specified *section* of a `.ini` file.\\\n"
 		        "To write an object in the *root* section, pass *null* for *section*.\\\n"
 		        "**Note:** this method does not remove unreferenced keys from an existing section. If your "
 		        "intention is to *replace* an existing section, use the `iniRemoveSection` function first." )
 	 , 312},
-	{"iniGetAllObjects", js_iniGetAllObjects, 1,  JSTYPE_ARRAY,   JSDOCSTR("[<i>string</i> name_property] [,<i>string</i> prefix=<i>none</i>] [,<i>bool</i> lowercase=false] "
-		                                                                   "[,blanks=false] [,<i>bool</i> strings=false]")
+	{"iniGetAllObjects", js_iniGetAllObjects, 1,  JSTYPE_ARRAY,   JSDOCSTR("[string name_property] [,string prefix=*none*] [,bool lowercase=false] [,blanks=false] "
+"[,bool strings=false]")
 	 , JSDOCSTR("Parse all sections from a .ini file and return all (non-*root*) sections in an array of "
 		        "objects with each section's keys (optionally lowercased) as properties of each object.\\\n"
 		        "*name_property* is the name of the property to create to contain the section's name "
@@ -3107,7 +3106,7 @@ static jsSyncMethodSpec js_file_functions[] = {
 		        "the file, rather than converted to numbers or Booleans (v3.22)."
 		        )
 	 , 311},
-	{"iniSetAllObjects", js_iniSetAllObjects, 1,  JSTYPE_BOOLEAN, JSDOCSTR("<i>object</i> array [,name_property=\"name\"]")
+	{"iniSetAllObjects", js_iniSetAllObjects, 1,  JSTYPE_BOOLEAN, JSDOCSTR("object array [,name_property=\"name\"]")
 	 , JSDOCSTR("Write an array of objects to a .ini file, each object in its own section named after the "
 		        "object's *name_property* (default: `name`)")
 	 , 312},

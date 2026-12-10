@@ -6932,13 +6932,14 @@ static jsSyncMethodSpec web_global_doc_methods[] = {
 	 , JSDOCSTR("Send one or more values (typically strings) to the response body, each followed by a line terminator (CRLF), returns the last value as a string (AKA print)")
 	 , 31009},
 	{"print",       js_writeln,     1,  JSTYPE_ALIAS,   NULL, NULL, 31201},
-	{"log",         js_log,         0,  JSTYPE_STRING,  JSDOCSTR("[<i>number</i> level=LOG_INFO,] value [,value]")
+	{"log",         js_log,         0,  JSTYPE_STRING,  JSDOCSTR("[number level=LOG_INFO,] value [,value]")
 	 , JSDOCSTR("Add a line of text to the web server log, returns the text that was logged")
 	 , 31201},
-	{"login",       js_login,       2,  JSTYPE_BOOLEAN, JSDOCSTR("<i>string</i> username, <i>string</i> password [,<i>bool</i> inc_logons=false]")
+	{"login",       js_login,       2,  JSTYPE_BOOLEAN, JSDOCSTR("string username, string password [,bool inc_logons=false]")
 	 , JSDOCSTR("Log in as a different user (replaces the `user` object), returns `true` on success")
 	 , 31201},
-	{"set_cookie",  js_set_cookie,  2,  JSTYPE_VOID,    JSDOCSTR("<i>string</i> name, <i>string</i> value [,<i>number</i> expires] [,<i>string</i> domain] [,<i>string</i> path] [,<i>bool</i> secure=false]")
+	{"set_cookie",  js_set_cookie,  2,  JSTYPE_VOID,    JSDOCSTR("string name, string value [,number expires] [,string domain] [,string path] [,bool "
+"secure=false]")
 	 , JSDOCSTR("Add a `Set-Cookie` header to the response (*expires* is a `time_t`; 0 or omitted for a "
 	            "session cookie)")
 	 , 31400},

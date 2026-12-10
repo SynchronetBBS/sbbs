@@ -4165,24 +4165,26 @@ static jsSyncMethodSpec js_msgbase_functions[] = {
 	 , JSDOCSTR("Close message base (if open)")
 	 , 310},
 	{"get_msg_header",  js_get_msg_header,  4, JSTYPE_OBJECT
-	 , JSDOCSTR("[<i>bool</i> by_offset=false,] <i>number</i> number_or_offset or <i>string</i> id [,<i>bool</i> expand_fields=true] [,<i>bool</i> include_votes=false]")
+	 , JSDOCSTR("[bool by_offset=false,] number|string number_or_offset_or_id [,bool expand_fields=true] "
+"[,bool include_votes=false]")
 	 , JSDOCSTR("Return a specific message header, *null* on failure. \\\n"
 		        "Pass *false* for the *expand_fields* argument (default: *true*) if you will be re-writing "
 		        "the header later with *put_msg_header()*\\\n"
 		        "Additional read-only header properties: *mime_version*, *content_type*, and *is_utf8*"
 		        )
 	 , 312},
-	{"get_all_msg_headers", js_get_all_msg_headers, 1, JSTYPE_OBJECT, JSDOCSTR("[<i>bool</i> include_votes=false] [,<i>bool</i> expand_fields=true]")
+	{"get_all_msg_headers", js_get_all_msg_headers, 1, JSTYPE_OBJECT, JSDOCSTR("[bool include_votes=false] [,bool expand_fields=true]")
 	 , JSDOCSTR("Return an object (associative array) of all message headers \"indexed\" by message "
 		        "number.\\\nMessage headers returned by this function include additional properties: "
 		        "`upvotes`, `downvotes` and `total_votes`.\\\n"
 		        "Vote messages are excluded by default.")
 	 , 316},
-	{"put_msg_header",  js_put_msg_header,  2, JSTYPE_BOOLEAN,  JSDOCSTR("[<i>bool</i> by_offset=false,] [<i>number</i> number_or_offset or <i>string</i> id,] <i>object</i> header")
+	{"put_msg_header",  js_put_msg_header,  2, JSTYPE_BOOLEAN,  JSDOCSTR("[bool by_offset=false,] [number|string number_or_offset_or_id,] object header")
 	 , JSDOCSTR("Modify an existing message header (must have been 'got' without expanded fields)")
 	 , 310},
-	{"get_msg_body",    js_get_msg_body,    2, JSTYPE_STRING,   JSDOCSTR("[<i>bool</i> by_offset=false,] <i>number</i> number_or_offset or <i>string</i> id or <i>object</i> header [,<i>bool</i> strip_ctrl_a=false] "
-		                                                                 "[,<i>bool</i> dot_stuffing=false] [,<i>bool</i> include_tails=true] [,<i>bool</i> plain_text=false]")
+	{"get_msg_body",    js_get_msg_body,    2, JSTYPE_STRING,   JSDOCSTR("[bool by_offset=false,] number|string|object number_or_offset_or_id_or_header [,bool "
+"strip_ctrl_a=false] [,bool dot_stuffing=false] [,bool include_tails=true] [,bool "
+"plain_text=false]")
 	 , JSDOCSTR("Return the entire body text of a specific message as a single string or *null* on "
 		        "failure.\\\nThe default behavior is to leave Ctrl-A codes intact, do not stuff dots (e.g. "
 		        "per RFC-821), and to include tails (if any) in the returned body text.\\\n"
@@ -4197,10 +4199,11 @@ static jsSyncMethodSpec js_msgbase_functions[] = {
 		        "*text_charset* and *text_subtype*."
 		        )
 	 , 310},
-	{"get_msg_tail",    js_get_msg_tail,    2, JSTYPE_STRING,   JSDOCSTR("[<i>bool</i> by_offset=false,] <i>number</i> number_or_offset or <i>string</i> id or <i>object</i> header [,<i>bool</i> strip_ctrl_a=false]")
+	{"get_msg_tail",    js_get_msg_tail,    2, JSTYPE_STRING,   JSDOCSTR("[bool by_offset=false,] number|string|object number_or_offset_or_id_or_header [,bool "
+"strip_ctrl_a=false]")
 	 , JSDOCSTR("Return the tail text of a specific message, *null* on failure")
 	 , 310},
-	{"get_msg_index",   js_get_msg_index,   3, JSTYPE_OBJECT,   JSDOCSTR("[<i>bool</i> by_offset=false,] <i>number</i> number_or_offset, [<i>bool</i> include_votes=false]")
+	{"get_msg_index",   js_get_msg_index,   3, JSTYPE_OBJECT,   JSDOCSTR("[bool by_offset=false,] number number_or_offset, [bool include_votes=false]")
 	 , JSDOCSTR("Return a specific message index record, *null* on failure.\n"
 		        "\nThe *index* object will contain the following properties:\n"
 		        "\n| `attr` | Attribute bit-flags |\n| `time` | Date/time imported (in time_t format) |\n"
@@ -4218,10 +4221,10 @@ static jsSyncMethodSpec js_msgbase_functions[] = {
 		        "returned by *get_msg_index()*\\\nThis is the fastest method of obtaining a list of all "
 		        "message index records.")
 	 , 31702},
-	{"remove_msg",      js_remove_msg,      2, JSTYPE_BOOLEAN,  JSDOCSTR("[<i>bool</i> by_offset=false,] <i>number</i> number_or_offset or <i>string</i> id")
+	{"remove_msg",      js_remove_msg,      2, JSTYPE_BOOLEAN,  JSDOCSTR("[bool by_offset=false,] number|string number_or_offset_or_id")
 	 , JSDOCSTR("Mark message for deletion")
 	 , 311},
-	{"save_msg",        js_save_msg,        2, JSTYPE_BOOLEAN,  JSDOCSTR("<i>object</i> header [,<i>object</i> client=<i>none</i>] [,body_text=\"\"] [,<i>array</i> rcpt_list=<i>none</i>]")
+	{"save_msg",        js_save_msg,        2, JSTYPE_BOOLEAN,  JSDOCSTR("object header [,object client=*none*] [,body_text=\"\"] [,array rcpt_list=*none*]")
 	 , JSDOCSTR("Create a new message in message base.\n\n"
 		        "The *header* object may contain the following properties:\n"
 		        "\n| `subject` | Message subject *(required)* |\n"
@@ -4299,7 +4302,7 @@ static jsSyncMethodSpec js_msgbase_functions[] = {
 		        "*to*, *to_ext*, *to_org*, *to_net_type*, *to_net_addr*, and *to_agent*"
 		        )
 	 , 312},
-	{"save_msg_from_file", js_save_msg_from_file, 2, JSTYPE_BOOLEAN, JSDOCSTR("<i>object</i> header, <i>string</i> body_path [,<i>array</i> rcpt_list=<i>none</i>]")
+	{"save_msg_from_file", js_save_msg_from_file, 2, JSTYPE_BOOLEAN, JSDOCSTR("object header, string body_path [,array rcpt_list=*none*]")
 	 , JSDOCSTR("Save a message to the message base, like *save_msg()*, with the body read natively from "
 		        "the file *body_path* (the body never becomes a JavaScript string). The *header* and "
 		        "*rcpt_list* are as for *save_msg()*. Returns *false* (see *last_error*) if the file is "
@@ -4307,7 +4310,7 @@ static jsSyncMethodSpec js_msgbase_functions[] = {
 		        "\\\nAn entry of *rcpt_list* may include a `netattr` property, which replaces the header's "
 		        "network attribute bit-flags for that recipient's copy only (also for *save_msg()*).")
 	 , 322},
-	{"copy_msg",        js_copy_msg,        3, JSTYPE_NUMBER,   JSDOCSTR("<i>number</i> msg_number, <i>MsgBase</i> dest [,<i>object</i> header_changes]")
+	{"copy_msg",        js_copy_msg,        3, JSTYPE_NUMBER,   JSDOCSTR("number msg_number, MsgBase dest [,object header_changes]")
 	 , JSDOCSTR("Copy a message into another open message base, returning the number of the new message in "
 		        "*dest* or *false* on failure (with *last_error* set on this message base).\\\n"
 		        "Every header field, the attributes and the body (as stored) are copied unchanged, except "
@@ -4320,7 +4323,7 @@ static jsSyncMethodSpec js_msgbase_functions[] = {
 		        "set).\\\nA message already marked for deletion is copied, and the copy is not marked for "
 		        "deletion.\\\nA message with attached files is not copied (use *move_msg()*).")
 	 , 322},
-	{"move_msg",        js_move_msg,        3, JSTYPE_NUMBER,   JSDOCSTR("<i>number</i> msg_number, <i>MsgBase</i> dest [,<i>object</i> header_changes]")
+	{"move_msg",        js_move_msg,        3, JSTYPE_NUMBER,   JSDOCSTR("number msg_number, MsgBase dest [,object header_changes]")
 	 , JSDOCSTR("Copy a message into another open message base, as *copy_msg()* does, and mark the "
 		        "original for deletion, returning the number of the new message in *dest* or *false* on "
 		        "failure (with *last_error* set on this message base).\\\n"
@@ -4346,7 +4349,7 @@ static jsSyncMethodSpec js_msgbase_functions[] = {
 		        "marked permanent.\\\nAllowed only on a message base opened by path: the e-mail message "
 		        "base and the sub-boards are maintained by the BBS and are refused, as is a file base.")
 	 , 322},
-	{"get_msg_parts",   js_get_msg_parts,   1, JSTYPE_ARRAY,    JSDOCSTR("<i>number</i> msg_number")
+	{"get_msg_parts",   js_get_msg_parts,   1, JSTYPE_ARRAY,    JSDOCSTR("number msg_number")
 	 , JSDOCSTR("Return an array of the leaf MIME parts of a message, in document order, or *null* on "
 		        "failure (see *last_error*). Each element is an object with the properties: *id* (a dotted "
 		        "path, e.g. `\"1\"` or `\"2.1\"`), *content_type* (lowercase, without parameters), "
@@ -4357,13 +4360,13 @@ static jsSyncMethodSpec js_msgbase_functions[] = {
 		        "field, else `cp437` for a local, FidoNet or QWK message, else `windows-1252`.\\\n"
 		        "Multiparts nested more than 16 levels deep are one `application/octet-stream` part.")
 	 , 322},
-	{"save_msg_part",   js_save_msg_part,   3, JSTYPE_BOOLEAN,  JSDOCSTR("<i>number</i> msg_number, <i>string</i> part_id, <i>string</i> path")
+	{"save_msg_part",   js_save_msg_part,   3, JSTYPE_BOOLEAN,  JSDOCSTR("number msg_number, string part_id, string path")
 	 , JSDOCSTR("Write the decoded content of a part (an *id* from *get_msg_parts()*) of a message to the "
 		        "file *path*, natively (the content never becomes a JavaScript string). Part id `\"0\"` "
 		        "writes the whole message body as stored (not decoded). Returns *false* on failure (see "
 		        "*last_error*).")
 	 , 322},
-	{"vote_msg",        js_vote_msg,        1, JSTYPE_BOOLEAN,  JSDOCSTR("<i>object</i> header")
+	{"vote_msg",        js_vote_msg,        1, JSTYPE_BOOLEAN,  JSDOCSTR("object header")
 	 , JSDOCSTR("Create a new vote in message base.\n\nThe *header* object should contain the following "
 		        "properties:\n\n| `from` | Sender's name *(required)* |\n"
 		        "| `from_ext` | Sender's user number (if applicable) |\n"
@@ -4374,7 +4377,7 @@ static jsSyncMethodSpec js_msgbase_functions[] = {
 		        "| `attr` | Should be either MSG_UPVOTE, MSG_DOWNVOTE, or MSG_VOTE (if answer to poll) |"
 		        )
 	 , 317},
-	{"add_poll",        js_add_poll,        1, JSTYPE_BOOLEAN,  JSDOCSTR("<i>object</i> header")
+	{"add_poll",        js_add_poll,        1, JSTYPE_BOOLEAN,  JSDOCSTR("object header")
 	 , JSDOCSTR("Create a new poll in message base.\n\nThe *header* object should contain the following "
 		        "properties:\n\n| `subject` | Polling question *(required)* |\n"
 		        "| `from` | Sender's name *(required)* |\n"
@@ -4383,13 +4386,13 @@ static jsSyncMethodSpec js_msgbase_functions[] = {
 		        "| `from_net_addr` | Sender's network address |"
 		        )
 	 , 317},
-	{"close_poll",      js_close_poll,      2, JSTYPE_BOOLEAN,  JSDOCSTR("message number, user name or alias")
+	{"close_poll",      js_close_poll,      2, JSTYPE_BOOLEAN,  JSDOCSTR("number message_number, string user_name_or_alias")
 	 , JSDOCSTR("Close an existing poll")
 	 , 317},
-	{"how_user_voted",      js_how_user_voted,      2, JSTYPE_NUMBER,   JSDOCSTR("message number, user name or alias")
+	{"how_user_voted",      js_how_user_voted,      2, JSTYPE_NUMBER,   JSDOCSTR("number message_number, string user_name_or_alias")
 	 , JSDOCSTR("Return 0 for no votes, 1 for an up-vote, 2 for a down-vote, or in the case of a poll-response: a bit-field of votes.")
 	 , 317},
-	{"dump_msg_header",     js_dump_msg_header,     1,  JSTYPE_ARRAY,   JSDOCSTR("<i>object</i> header")
+	{"dump_msg_header",     js_dump_msg_header,     1,  JSTYPE_ARRAY,   JSDOCSTR("object header")
 	 , JSDOCSTR("Dump a message header object to an array of strings for diagnostic uses")
 	 , 31702},
 	{0}

@@ -42,7 +42,9 @@ function fixture()
 				{ name: "ro_text", readonly: true, enumerable: true, ver: 0, type: "string", desc: "Fixed value" },
 				{ name: "rw_text", readonly: false, enumerable: true, ver: 0, type: "number", desc: "Odd flag, *emphasized* and **strong** with a [link](#User)" }],
 			  methods: [
-				{ name: "a<b", nargs: 1, returns: "bool", args: "<i>number</i> x&y", desc: "`ok` and 1 < 2 & 3", ver: 0 },
+				{ name: "sigs", nargs: 3, returns: "", ver: 0, desc: "x", args: "ignored text",
+				  signatures: [[{ name: "a", type: "bool", optional: true, default: "false", placeholder: false, rest: false }, { name: "b", type: "string|number", optional: false, rest: false }, { name: "c", type: "", optional: true, default: "current", placeholder: true, rest: false }, { name: "d", type: "", optional: true, rest: true }], [{ name: "o", type: "object", optional: false, rest: false }]] },
+				{ name: "a<b", nargs: 1, returns: "bool", args: "number x&y", signatures: [[{ name: "x&y", type: "number", optional: false, rest: false }]], desc: "`ok` and 1 < 2 & 3", ver: 0 },
 				{ name: "later", nargs: 0, returns: "void", args: "", desc: "newer", ver: 31101 }],
 			  constants: [{ name: "LOG_ERR" }, { name: "LOG_INFO" }],
 			  constant_groups: [{ title: "Log levels", desc: "Severity values, most severe first", names: ["LOG_ERR"] }] },
@@ -98,9 +100,11 @@ check(page.indexOf("v0") < 0, "no 'v0' text in the page");
 
 // escaping: names and args are escaped, descriptions pass through
 check(page.indexOf("a&lt;b") >= 0, "method name is escaped");
-check(page.indexOf("<i>number</i> x&y") >= 0, "method args are legacy HTML and pass through");
+check(page.indexOf("(<i>number</i> x&amp;y)") >= 0, "a method usage is rendered from its signature, escaped, with the type in italics");
 check(page.indexOf("<tt>ok</tt> and 1 &lt; 2 &amp; 3") >= 0, "a description is rendered from Markdown and its prose is escaped");
 check(page.indexOf("a<b") < 0, "no unescaped method name");
+check(page.indexOf("<tt>sigs([<i>bool</i> a=false] <i>string|number</i> b [,c=<i>current</i>] [,d...] or <i>object</i> o)</tt>") >= 0, "a usage with optionals, a union, a placeholder default, a rest argument and an overload");
+check(page.indexOf("ignored text") < 0, "the usage comes from the signatures, not the args text");
 
 // a header-only object has no tables of its own
 var empty = page.substring(page.indexOf('<h2 id="Empty"'));

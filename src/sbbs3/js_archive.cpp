@@ -576,23 +576,24 @@ js_read(JSContext *cx, uintN argc, jsval *arglist)
 
 static jsSyncMethodSpec js_archive_functions[] = {
 	{ "create",     js_create,      1,  JSTYPE_NUMBER
-	  , JSDOCSTR("[<i>string</i> format] [,<i>bool</i> with_path=false] [,<i>array</i> file_list]")
+	  , JSDOCSTR("[string format] [,bool with_path=false] [,array file_list]")
 	  , JSDOCSTR("Create an archive of the specified format (e.g. 'zip', '7z', 'tgz').\\\n"
 		         "Returns the number of files archived.\\\n"
 		         "Will throw exception upon error.")
 	  , 31900},
 	{ "read",       js_read,        1,  JSTYPE_STRING
-	  , JSDOCSTR("<i>string</i> path/filename")
+	  , JSDOCSTR("string path/filename")
 	  , JSDOCSTR("Read and return the contents of the specified archived text file.")
 	  , 31900},
 	{ "extract",    js_extract,     1,  JSTYPE_NUMBER
-	  , JSDOCSTR("output_directory [,<i>bool</i> with_path=false] [,<i>bool</i> overwrite=true] [,<i>number</i> max_files=0] [,<i>string</i> file/pattern [...]] [,<i>bool</i> recurse=false]")
+	  , JSDOCSTR("output_directory [,bool with_path=false] [,bool overwrite=true] [,number max_files=0] "
+"[,string file/pattern [...]] [,bool recurse=false]")
 	  , JSDOCSTR("Extract files from an archive to specified output directory.\\\n"
 		         "Returns the number of files extracted.\\\n"
 		         "Will throw exception upon error.")
 	  , 31900},
 	{ "list",       js_list,        1,  JSTYPE_ARRAY
-	  , JSDOCSTR("[<i>bool</i> hash=false] [,<i>string</i> file/pattern]")
+	  , JSDOCSTR("[bool hash=false] [,string file/pattern]")
 	  , JSDOCSTR("Get list of archive contents as an array of objects, optionally filtered by a specified "
 		         "path/filename pattern.\n\nArchived object properties:\n"
 		         "\n| Name | Type | Description |\n| `type` | string | Item type: 'file', 'link', or "

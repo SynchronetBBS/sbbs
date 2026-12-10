@@ -3,8 +3,8 @@
 //
 // Descriptions are the Markdown strings from the C++ spec tables (the JSON's
 // markup is "markdown"), rendered by exec/load/jsdocs_markdown.js; method
-// argument lists are still legacy HTML and are written as is; every other
-// string is escaped.  Names and versions come from the
+// usages are rendered from the parsed signatures; every other string is
+// escaped.  Names and versions come from the
 // registry and are never trusted as markup.
 //
 // SpiderMonkey 1.8.5: no let/const, no arrow functions, no Object.keys().
@@ -63,6 +63,34 @@ function sorted_objects(objects)
 		return x < y ? -1 : x > y ? 1 : 0;
 	});
 	return list;
+}
+
+// A method's usage as HTML: from the parsed signatures when present (types
+// and placeholder defaults in italics, one normalized comma style, forms
+// joined with " or "), else the plain args text.
+function usage_html(m)
+{
+	var f, k, a, form, t, r = [], s;
+
+	if (!(m.signatures instanceof Array))
+		return esc(m.args || '');
+	for (f = 0; f < m.signatures.length; f++) {
+		form = m.signatures[f];
+		s = '';
+		for (k = 0; k < form.length; k++) {
+			a = form[k];
+			t = (a.type ? '<i>' + esc(a.type) + '</i> ' : '') + esc(a.name) + (a.rest ? '...' : '');
+			if (a.default)
+				t += '=' + (a.placeholder ? '<i>' + esc(a.default) + '</i>' : esc(a.default));
+			if (a.optional)
+				t = k === 0 ? '[' + t + ']' : '[,' + t + ']';
+			if (k > 0)
+				s += (a.optional || form[k - 1].optional) ? ' ' : ', ';
+			s += t;
+		}
+		r.push(s);
+	}
+	return r.join(' or ');
 }
 
 // A description rendered from Markdown; a single paragraph comes back as
@@ -185,7 +213,7 @@ function render_object(ob, out)
 		    + (has_ver ? '<th>Since</th>' : '') + '</tr>');
 		for (j = 0; j < meths.length; j++) {
 			m = meths[j];
-			out.push('<tr><td><tt>' + esc(m.name) + '(' + (m.args || '') + ')</tt>' + also(mal[m.name], '()') + '</td>' + (has_type ? '<td>' + esc(m.returns || '') + '</td>' : '')
+			out.push('<tr><td><tt>' + esc(m.name) + '(' + usage_html(m) + ')</tt>' + also(mal[m.name], '()') + '</td>' + (has_type ? '<td>' + esc(m.returns || '') + '</td>' : '')
 			    + (has_desc ? '<td>' + md(m.desc) + '</td>' : '') + (has_ver ? '<td>' + version_text(m.ver) + '</td>' : '') + '</tr>');
 		}
 		out.push('</table>');

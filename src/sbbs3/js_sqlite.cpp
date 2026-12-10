@@ -1354,7 +1354,7 @@ static JSBool js_sqlite_stmt_get(JSContext* cx, JSObject* obj, jsid id, jsval* v
 
 static jsSyncMethodSpec js_sqlite_stmt_functions[] = {
 	{"bind",          js_stmt_bind,           1, JSTYPE_OBJECT,
-	 JSDOCSTR("array | object"),
+	 JSDOCSTR("array|object values"),
 	 JSDOCSTR("Bind parameters in one shot. With an array, element 0 binds to the first placeholder, "
 	          "element 1 to the second, etc. With an object, keys are matched against named placeholders "
 	          "(\":foo\", \"@foo\", \"$foo\"); a bare key like \"foo\" matches any of those. Object keys "
@@ -1383,7 +1383,7 @@ static jsSyncMethodSpec js_sqlite_stmt_functions[] = {
 	          "are stored as their low byte and round-trip within Synchronet but are not portable UTF-8."),
 	 32200},
 	{"bindBlob",      js_stmt_bindBlob,       2, JSTYPE_OBJECT,
-	 JSDOCSTR("index, ArrayBuffer | TypedArray"),
+	 JSDOCSTR("index, ArrayBuffer|TypedArray data"),
 	 JSDOCSTR("Bind a binary blob. *index* is either a 1-based integer position or a string parameter "
 	          "name."),
 	 32200},
@@ -1422,8 +1422,8 @@ static jsSyncMethodSpec js_sqlite_stmt_functions[] = {
 	 JSDOCSTR("Step through all rows, returning an array of plain row objects (snapshot copies)."),
 	 32200},
 	{"forEach",       js_stmt_forEach,        1, JSTYPE_NUMBER,
-	 JSDOCSTR("function(row, index)"),
-	 JSDOCSTR("Call function for each row. Returns the row count."),
+	 JSDOCSTR("function callback"),
+	 JSDOCSTR("Call function for each row, passing the row and its index as `callback(row, index)`. Returns the row count."),
 	 32200},
 	{0}
 };
@@ -2501,7 +2501,7 @@ static jsSyncMethodSpec js_sqlite_static_functions[] = {
 	          "this function will store literal backslashes in your data."),
 	 32200},
 	{"set_log",     js_sqlite_static_set_log,     1, JSTYPE_UNDEF,
-	 JSDOCSTR("fn | null | undefined"),
+	 JSDOCSTR("function|null|undefined fn"),
 	 JSDOCSTR("Install a handler for SQLite's process-global log stream. Pass a function to receive "
 	          "`fn(rc, msg)`; pass `null` to silence the log entirely; pass `undefined` (or no argument) "
 	          "to restore the default lprintf routing. Returns the previously installed handler so it "

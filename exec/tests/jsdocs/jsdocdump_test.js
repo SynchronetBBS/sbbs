@@ -64,6 +64,33 @@ function main(tool)
 	}
 	check(doc.format === 2, "format is 2");
 	check(doc.markup === "markdown", "markup is markdown");
+	var sig_methods = 0, sf, sa, mm, txt;
+	for (i = 0; i < doc.objects.length; i++)
+		for (j = 0; j < doc.objects[i].methods.length; j++) {
+			mm = doc.objects[i].methods[j];
+			if (!(mm.signatures instanceof Array)) {
+				check(false, doc.objects[i].name + "." + mm.name + ": has signatures");
+				continue;
+			}
+			sig_methods++;
+			check(!/<\/?[a-z]/i.test(mm.args), doc.objects[i].name + "." + mm.name + ": args has no markup: " + mm.args);
+			txt = [];
+			for (sf = 0; sf < mm.signatures.length; sf++) {
+				var parts = "";
+				for (sa = 0; sa < mm.signatures[sf].length; sa++) {
+					var ar = mm.signatures[sf][sa];
+					var piece = (ar.type ? ar.type + " " : "") + ar.name + (ar.rest ? "..." : "") + (ar.default ? "=" + (ar.placeholder ? "*" + ar.default + "*" : ar.default) : "");
+					if (ar.optional)
+						piece = sa === 0 ? "[" + piece + "]" : "[," + piece + "]";
+					if (sa > 0)
+						parts += (ar.optional || mm.signatures[sf][sa - 1].optional) ? " " : ", ";
+					parts += piece;
+				}
+				txt.push(parts);
+			}
+			check(txt.join(" or ") === mm.args, doc.objects[i].name + "." + mm.name + ": args is the serialized signatures (" + mm.args + " vs " + txt.join(" or ") + ")");
+		}
+	check(sig_methods > 500, "methods carry signatures (" + sig_methods + ")");
 	var all_desc = [], hh, dd;
 	for (i = 0; i < doc.objects.length; i++) {
 		var ob2 = doc.objects[i];

@@ -3510,7 +3510,7 @@ static jsSyncMethodSpec js_socket_functions[] = {
 	{"recvline",    js_recvline,    0,  JSTYPE_STRING,  JSDOCSTR("[maxlen=512] [,timeout=30]")
 	 , JSDOCSTR("Receive a line-feed terminated string, default maxlen is 512 characters, default timeout is 30 seconds (AKA readline and readln)")
 	 , 310},
-	{"recvfrom",    js_recvfrom,    0,  JSTYPE_OBJECT,  JSDOCSTR("[binary=false] [,maxlen=512 or int_size=4]")
+	{"recvfrom",    js_recvfrom,    0,  JSTYPE_OBJECT,  JSDOCSTR("[bool binary=false] [,number maxlen=512] or [bool binary=true] [,number int_size=4]")
 	 , JSDOCSTR("Receive data (string or integer) from a socket (typically UDP)\n"
 		        "\nreturns object with *ip_address* and *port* of sender along with *data* properties\n"
 		        "\n*binary* defaults to `false`, *maxlen* defaults to 512 chars, *int_size* defaults to 4 "
@@ -3536,19 +3536,19 @@ static jsSyncMethodSpec js_socket_functions[] = {
 		        "seconds (immediate timeout) returns -1 on error, 0 if the timeout passes without the "
 		        "event triggering, and 1 if the socket is ready")
 	 , 310},
-	{"on",      js_on,      2,  JSTYPE_NUMBER,  JSDOCSTR("('read' | 'write'), callback")
-	 , JSDOCSTR("Execute callback whenever socket is readable/writable.  Returns an id to be passed to "
+	{"on",      js_on,      2,  JSTYPE_NUMBER,  JSDOCSTR("string event, function callback")
+	 , JSDOCSTR("Execute callback whenever socket is readable or writable, as specified by *event* (`'read'` or `'write'`).  Returns an id to be passed to "
 	            "`js.clearOn()`")
 	 , 31900},
-	{"once",    js_once,    2,  JSTYPE_NUMBER,  JSDOCSTR("('read' | 'write'), callback")
-	 , JSDOCSTR("Execute callback next time socket is readable/writable  Returns and id to be passed to "
+	{"once",    js_once,    2,  JSTYPE_NUMBER,  JSDOCSTR("string event, function callback")
+	 , JSDOCSTR("Execute callback next time socket is readable or writable, as specified by *event* (`'read'` or `'write'`).  Returns an id to be passed to "
 	            "`js.clearOnce()`")
 	 , 31900},
-	{"clearOn", js_clearOn, 2,  JSTYPE_NUMBER,  JSDOCSTR("('read' | 'write'), id")
-	 , JSDOCSTR("Remove callback installed by Socket.on()")
+	{"clearOn", js_clearOn, 2,  JSTYPE_NUMBER,  JSDOCSTR("string event, id")
+	 , JSDOCSTR("Remove callback installed by Socket.on() for *event* (`'read'` or `'write'`)")
 	 , 31900},
-	{"clearOnce",   js_clearOnce,   2,  JSTYPE_NUMBER,  JSDOCSTR("('read' | 'write'), id")
-	 , JSDOCSTR("Remove callback installed by Socket.once()")
+	{"clearOnce",   js_clearOnce,   2,  JSTYPE_NUMBER,  JSDOCSTR("string event, id")
+	 , JSDOCSTR("Remove callback installed by Socket.once() for *event* (`'read'` or `'write'`)")
 	 , 31900},
 	{0}
 };

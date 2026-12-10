@@ -843,7 +843,7 @@ static jsSyncPropertySpec js_mqtt_properties[] = {
 
 static jsSyncMethodSpec js_mqtt_functions[] = {
 	{"connect",     js_connect,     0,  JSTYPE_BOOLEAN
-	 , JSDOCSTR("[<i>string</i> broker_address] [,<i>number</i> broker_port] [,<i>string</i> username] [,<i>string</i> password]")
+	 , JSDOCSTR("[string broker_address] [,number broker_port] [,string username] [,string password]")
 	 , JSDOCSTR("Connect to an MQTT broker, by default (i.e. no arguments provided), the broker configured "
 		 "in SCFG->Networks->MQTT or the broker represented by the `broker_addr` and `broker_port` "
 		 "properties")
@@ -853,15 +853,15 @@ static jsSyncMethodSpec js_mqtt_functions[] = {
 	 , JSDOCSTR("Close an open connection to the MQTT broker")
 	 , 320},
 	{"publish",     js_publish,     4,  JSTYPE_BOOLEAN
-	 , JSDOCSTR("[<i>bool</i> retain=false,] [<i></i>number qos,] topic, data")
+	 , JSDOCSTR("[bool retain=false,] [number qos,] topic, data")
 	 , JSDOCSTR("Publish a string to specified topic")
 	 , 320},
 	{"subscribe",   js_subscribe,   2,  JSTYPE_BOOLEAN
-	 , JSDOCSTR("[<i>number</i> qos,] topic")
+	 , JSDOCSTR("[number qos,] topic")
 	 , JSDOCSTR("Subscribe to specified topic at (optional) QOS level")
 	 , 320},
 	{"read",        js_read,        0,  JSTYPE_STRING
-	 , JSDOCSTR("[<i>number</i> timeout=0] [,<i>bool</i> verbose=false]")
+	 , JSDOCSTR("[number timeout=0] [,bool verbose=false]")
 	 , JSDOCSTR("Read next message, optionally waiting for *timeout* milliseconds, returns an object "
 		        "instead of a string when *verbose* is `true`. Returns `false` when no message is "
 		        "available.")

@@ -922,10 +922,10 @@ static jsSyncPropertySpec services_global_doc_properties[] = {
 
 static jsSyncMethodSpec services_global_doc_methods[] = {
 /*		 name,		call,		nargs,	type,			args,	desc,	ver	*/
-	{"read",    js_read,    0,  JSTYPE_STRING,  JSDOCSTR("[<i>number</i> maxlen=512 [,<i>number</i> timeout=120]]")
+	{"read",    js_read,    0,  JSTYPE_STRING,  JSDOCSTR("[number maxlen=512 [,number timeout=120]]")
 	 , JSDOCSTR("Read a string from the client's socket (same as `client.socket.read()`)")
 	 , 31012},
-	{"readln",  js_readln,  0,  JSTYPE_STRING,  JSDOCSTR("[<i>number</i> maxlen] [,<i>number</i> timeout]")
+	{"readln",  js_readln,  0,  JSTYPE_STRING,  JSDOCSTR("[number maxlen] [,number timeout]")
 	 , JSDOCSTR("Read a line of text from the client's socket (same as `client.socket.readln()`)")
 	 , 31012},
 	{"write",   js_write,   1,  JSTYPE_NUMBER,  JSDOCSTR("value")
@@ -936,10 +936,10 @@ static jsSyncMethodSpec services_global_doc_methods[] = {
 	 , JSDOCSTR("Send a line of text to the client's socket, followed by a line terminator (same as "
 	            "`client.socket.writeln()`)")
 	 , 31009},
-	{"log",     js_log,     0,  JSTYPE_STRING,  JSDOCSTR("[<i>number</i> level=LOG_INFO,] value [,value]")
+	{"log",     js_log,     0,  JSTYPE_STRING,  JSDOCSTR("[number level=LOG_INFO,] value [,value]")
 	 , JSDOCSTR("Add a line of text to the services log, returns the text that was logged")
 	 , 31005},
-	{"login",   js_login,   2,  JSTYPE_BOOLEAN, JSDOCSTR("<i>string</i> username_or_number [,<i>string</i> password] [,<i>bool</i> inc_logons=false]")
+	{"login",   js_login,   2,  JSTYPE_BOOLEAN, JSDOCSTR("string username_or_number [,string password] [,bool inc_logons=false]")
 	 , JSDOCSTR("Log in the client as the specified user (the password is checked if the user has one); "
 	            "returns `true` on success and sets the `logged_in` property")
 	 , 31005},
@@ -956,14 +956,14 @@ static jsSyncPropertySpec services_server_doc_properties[] = {
 };
 
 static jsSyncMethodSpec services_server_doc_methods[] = {
-	{"client_add",      js_client_add,      1,  JSTYPE_VOID,    JSDOCSTR("<i>Socket</i> socket [,<i>string</i> username] [,<i>string</i> hostname]")
+	{"client_add",      js_client_add,      1,  JSTYPE_VOID,    JSDOCSTR("Socket socket [,string username] [,string hostname]")
 	 , JSDOCSTR("Add a client to the list of clients of this service (shown in the server's client list and statistics)")
 	 , 31100},
-	{"client_update",   js_client_update,   1,  JSTYPE_VOID,    JSDOCSTR("<i>Socket</i> socket [,<i>string</i> username] [,<i>string</i> hostname]")
+	{"client_update",   js_client_update,   1,  JSTYPE_VOID,    JSDOCSTR("Socket socket [,string username] [,string hostname]")
 	 , JSDOCSTR("Update the username and hostname of a client previously added with `client_add()` (an "
 	            "omitted *username* or *hostname* is reset to unknown, not left unchanged)")
 	 , 31100},
-	{"client_remove",   js_client_remove,   1,  JSTYPE_VOID,    JSDOCSTR("<i>Socket</i> socket")
+	{"client_remove",   js_client_remove,   1,  JSTYPE_VOID,    JSDOCSTR("Socket socket")
 	 , JSDOCSTR("Remove a client from the list of clients of this service")
 	 , 31100},
 	{0}

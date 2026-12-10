@@ -5199,12 +5199,12 @@ js_qwknet_route(JSContext *cx, uintN argc, jsval *arglist)
 #endif
 
 static jsSyncMethodSpec js_global_functions[] = {
-	{"exit",            js_exit,            0,  JSTYPE_VOID,    "[<i>number</i> exit_code=0]"
+	{"exit",            js_exit,            0,  JSTYPE_VOID,    "[number exit_code=0]"
 	 , JSDOCSTR("Stop script execution, optionally setting the global property `exit_code` to the "
 		        "specified numeric value")
 	 , 311},
 	{"load",            js_load,            1,  JSTYPE_UNDEF
-	 , JSDOCSTR("[<i>bool</i> background or <i>object</i> scope,] <i>string</i> filename [,args]")
+	 , JSDOCSTR("[bool background,] string filename [,args] or [object scope,] string filename [,args]")
 	 , JSDOCSTR("Load and execute a JavaScript module (*filename*), optionally specifying a target *scope* "
 		        "object (default: *this*) and a list of arguments to pass to the module (as *argv*).\\\n"
 		        "Returns the result (last executed statement) of the executed script or a newly created "
@@ -5218,7 +5218,7 @@ static jsSyncMethodSpec js_global_functions[] = {
 		        "for example).")
 	 , 312},
 	{"require",         js_require,         1,  JSTYPE_UNDEF
-	 , JSDOCSTR("[<i>object</i> scope,] <i>string</i> filename, propname [,args]")
+	 , JSDOCSTR("[object scope,] string filename, propname [,args]")
 	 , JSDOCSTR("Load and execute a JavaScript module (*filename*), optionally specifying a target *scope* "
 		        "object (default: *this*) and a list of arguments to pass to the module (as *argv*) IF AND "
 		        "ONLY IF the property named *propname* is not defined in the target scope (a defined "
@@ -5248,11 +5248,11 @@ static jsSyncMethodSpec js_global_functions[] = {
 	{"sound",           js_sound,           0,  JSTYPE_BOOLEAN, JSDOCSTR("[filename]")
 	 , JSDOCSTR("Play a waveform (.wav) sound file (currently, on Windows platforms only)")
 	 , 310},
-	{"ctrl",            js_ctrl,            1,  JSTYPE_STRING,  JSDOCSTR("<i>number</i> or <i>string</i> value")
+	{"ctrl",            js_ctrl,            1,  JSTYPE_STRING,  JSDOCSTR("number|string value")
 	 , JSDOCSTR("Return ASCII control character representing character value passed - Example: `ctrl('C')` "
 	            "returns string containing the single character string: `'\\3'`")
 	 , 311},
-	{"ascii",           js_ascii,           1,  JSTYPE_UNDEF,   JSDOCSTR("[<i>string</i> text] or [<i>number</i> value]")
+	{"ascii",           js_ascii,           1,  JSTYPE_UNDEF,   JSDOCSTR("[string text] or [number value]")
 	 , JSDOCSTR("Convert single character to numeric ASCII value or vice-versa, returns number OR string, "
 	            "or `null` or `undefined` if passed those values")
 	 , 310},
@@ -5292,7 +5292,7 @@ static jsSyncMethodSpec js_global_functions[] = {
 	 , JSDOCSTR("Expand sole line-feeds (LF) to carriage-return/line-feed sequences (CRLF), returns "
 	            "modified string or `null` or `undefined` if passed those values")
 	 , 310},
-	{"wildmatch",       js_wildmatch,       2,  JSTYPE_BOOLEAN, JSDOCSTR("[<i>bool</i> case_sensitive=false,] filename [,pattern='*'] [,path=false]")
+	{"wildmatch",       js_wildmatch,       2,  JSTYPE_BOOLEAN, JSDOCSTR("[bool case_sensitive=false,] filename [,pattern='*'] [,path=false]")
 	 , JSDOCSTR("Return `true` if the *filename* matches the wildcard *pattern* (wildcard characters "
 		        "supported are '\\*' and '?'), if *path* is `true`, '\\*' will not match path delimiter "
 		        "characters (e.g. '/')")
@@ -5396,7 +5396,7 @@ static jsSyncMethodSpec js_global_functions[] = {
 	{"file_size",       js_flength,         1,  JSTYPE_NUMBER,  JSDOCSTR("path/filename")
 	 , JSDOCSTR("Get a file's length (in bytes). Returns `-1` if the *path/filename* does not exist.")
 	 , 310},
-	{"file_utime",      js_utime,           3,  JSTYPE_BOOLEAN, JSDOCSTR("path/filename [,access_time=<i>current</i>] [,mod_time=<i>current</i>]")
+	{"file_utime",      js_utime,           3,  JSTYPE_BOOLEAN, JSDOCSTR("path/filename [,access_time=*current*] [,mod_time=*current*]")
 	 , JSDOCSTR("Change a file's last accessed and modification date/time (in time_t format), "
 		        "or change to current time")
 	 , 311},
@@ -5404,7 +5404,7 @@ static jsSyncMethodSpec js_global_functions[] = {
 	 , JSDOCSTR("Update a file's last modification date/time to current time, "
 		        "creating an empty file if it doesn't already exist")
 	 , 311},
-	{"file_mutex",      js_fmutex,          1,  JSTYPE_BOOLEAN, JSDOCSTR("path/filename [,<i>string</i> text=<i>local_hostname</i>] [,<i>number</i> max_age=0]")
+	{"file_mutex",      js_fmutex,          1,  JSTYPE_BOOLEAN, JSDOCSTR("path/filename [,string text=*local_hostname*] [,number max_age=0]")
 	 , JSDOCSTR("Attempt to create an mutual-exclusion (e.g. lock) file, optionally with the contents of "
 		        "*text*. If a non-zero *max_age* is specified and the lock file exists, but is older than "
 		        "this value (in seconds), it is presumed stale and removed/over-written")
@@ -5427,7 +5427,7 @@ static jsSyncMethodSpec js_global_functions[] = {
 		        "in bytes (default: 1), specify a *unit_size* of `1000` to return the total disk size in "
 		        "*kilobytes* or `1024` for *kibibytes*.")
 	 , 314},
-	{"socket_select",   js_socket_select,   0,  JSTYPE_ARRAY,   JSDOCSTR("[array of socket objects or descriptors] [,<i>number</i> timeout=0] [,<i>bool</i> write=false]")
+	{"socket_select",   js_socket_select,   0,  JSTYPE_ARRAY,   JSDOCSTR("[array sockets] [,number timeout=0] [,bool write=false]")
 	 , JSDOCSTR("Check an array of socket objects or descriptors for read or write ability (default is "
 		        "*read*), default timeout value is 0.0 seconds (immediate timeout), returns an array of "
 		        "0-based index values into the socket array, representing the sockets that were ready for "
@@ -5458,13 +5458,14 @@ static jsSyncMethodSpec js_global_functions[] = {
 	 , JSDOCSTR("Remove all files and sub-directories in the specified directory, recursively - **use with "
 	            "caution!**")
 	 , 320},
-	{"strftime",        js_strftime,        1,  JSTYPE_STRING,  JSDOCSTR("format [,time=<i>current</i>]")
+	{"strftime",        js_strftime,        1,  JSTYPE_STRING,  JSDOCSTR("format [,time=*current*]")
 	 , JSDOCSTR("Return a formatted time string (ala the standard C `strftime` function)")
 	 , 310},
 	{"format",          js_format,          1,  JSTYPE_STRING,  JSDOCSTR("format [,args]")
 	 , JSDOCSTR("Return a C-style formatted string (ala the standard C `sprintf` function)")
 	 , 310},
-	{"html_encode",     js_html_encode,     1,  JSTYPE_STRING,  JSDOCSTR("text [,<i>bool</i> ex_ascii=true] [,<i>bool</i> white_space=true] [,<i>bool</i> ansi=true] [,<i>bool</i> ctrl_a=true] [, state (object)]")
+	{"html_encode",     js_html_encode,     1,  JSTYPE_STRING,  JSDOCSTR("text [,bool ex_ascii=true] [,bool white_space=true] [,bool ansi=true] [,bool ctrl_a=true] "
+"[,object state]")
 	 , JSDOCSTR("Return an HTML-encoded text string (using standard HTML character entities), escaping IBM "
 		        "extended-ASCII (CP437), white-space characters, ANSI codes, and CTRL-A codes by "
 		        "default.Optionally storing the current ANSI state in *state* object")
@@ -5472,7 +5473,7 @@ static jsSyncMethodSpec js_global_functions[] = {
 	{"html_decode",     js_html_decode,     1,  JSTYPE_STRING,  JSDOCSTR("html")
 	 , JSDOCSTR("Return a decoded HTML-encoded text string, translating HTML character entities into CP437 character equivalents")
 	 , 311},
-	{"word_wrap",       js_word_wrap,       1,  JSTYPE_STRING,  JSDOCSTR("text [,line_length=79 [,orig_line_length=79 [,<i>bool</i> handle_quotes=true [,<i>number</i> pmode=0]]]]")
+	{"word_wrap",       js_word_wrap,       1,  JSTYPE_STRING,  JSDOCSTR("text [,line_length=79 [,orig_line_length=79 [,bool handle_quotes=true [,number pmode=0]]]]")
 	 , JSDOCSTR("Return a word-wrapped version of the *text* string argument optionally handing quotes "
 		        "magically, *line_length* defaults to *79*, *orig_line_length* defaults to `79`, "
 		        "*handle_quotes* defaults to `true`, *pmode* defaults to `0`, `P_UTF8` and `P_RENEGADE` "
@@ -5502,17 +5503,17 @@ static jsSyncMethodSpec js_global_functions[] = {
 	{"chksum_calc",     js_chksum,          1,  JSTYPE_NUMBER,  JSDOCSTR("text")
 	 , JSDOCSTR("Calculate and return 32-bit checksum of text string")
 	 , 311},
-	{"md5_calc",        js_md5_calc,        1,  JSTYPE_STRING,  JSDOCSTR("text [,<i>bool</i> hex=false]")
+	{"md5_calc",        js_md5_calc,        1,  JSTYPE_STRING,  JSDOCSTR("text [,bool hex=false]")
 	 , JSDOCSTR("Calculate and return 128-bit MD5 digest of text string, result encoded in base64 (default) or hexadecimal (32 hex digits)")
 	 , 311},
-	{"sha1_calc",       js_sha1_calc,       1,  JSTYPE_STRING,  JSDOCSTR("text [,<i>bool</i> hex=false]")
+	{"sha1_calc",       js_sha1_calc,       1,  JSTYPE_STRING,  JSDOCSTR("text [,bool hex=false]")
 	 , JSDOCSTR("Calculate and return 160-bit SHA-1 digest of text string, result encoded in base64 (default) or hexadecimal (40 hex digits)")
 	 , 31900},
-	{"sha256_calc",     js_sha256_calc,     1,  JSTYPE_STRING,  JSDOCSTR("text [,<i>bool</i> hex=false]")
+	{"sha256_calc",     js_sha256_calc,     1,  JSTYPE_STRING,  JSDOCSTR("text [,bool hex=false]")
 	 , JSDOCSTR("Calculate and return 256-bit SHA-256 digest of text string, result encoded in base64 (default) or hexadecimal (64 hex digits)")
 	 , 32200},
 	{"gethostbyname",   js_resolve_ip,      1,  JSTYPE_ALIAS , NULL, NULL, 31012},
-	{"resolve_ip",      js_resolve_ip,      1,  JSTYPE_STRING,  JSDOCSTR("<i>string</i> hostname [,<i>bool</i> array=false]")
+	{"resolve_ip",      js_resolve_ip,      1,  JSTYPE_STRING,  JSDOCSTR("string hostname [,bool array=false]")
 	 , JSDOCSTR("Resolve IP address of specified hostname (AKA gethostbyname).  If *array* is `true`, will "
 		        "return an array of all addresses rather than just the first one (upon success).  Returns "
 		        "`null` if unable to resolve address.")
@@ -5529,11 +5530,11 @@ static jsSyncMethodSpec js_global_functions[] = {
 	{"list_named_queues", js_list_named_queues, 0, JSTYPE_ARRAY,   JSDOCSTR("")
 	 , JSDOCSTR("Return an array of *named queues* (created with the *Queue* constructor)")
 	 , 312},
-	{"flags_str",       js_flags_str,       1,  JSTYPE_UNDEF,   JSDOCSTR("<i>string</i> or <i>number</i>")
+	{"flags_str",       js_flags_str,       1,  JSTYPE_UNDEF,   JSDOCSTR("string|number value")
 	 , JSDOCSTR("Convert a string of security flags (letters) into their numeric value or vice-versa, "
 		        "returns number OR string")
 	 , 313},
-	{"utf8_encode",     js_utf8_encode,     1,  JSTYPE_STRING,  JSDOCSTR("[<i>string</i> CP437] or [<i>string</i> UTF16] or [<i>number</i> codepoint]")
+	{"utf8_encode",     js_utf8_encode,     1,  JSTYPE_STRING,  JSDOCSTR("[string CP437] or [string UTF16] or [number codepoint]")
 	 , JSDOCSTR("Return UTF-8 encoded version of the specified CP437 text string, UTF-16 encoded text "
 	            "string, or a single Unicode *codepoint*")
 	 , 31702},
@@ -5818,7 +5819,7 @@ static jsSyncPropertySpec js_global_host_doc_properties[] = {
  * documented here from jsexec.cpp's table (the wording the docs have always
  * used) */
 static jsSyncMethodSpec js_global_host_doc_methods[] = {
-	{"log",             NULL,             1,  JSTYPE_STRING,  JSDOCSTR("[<i>number</i> level=LOG_INFO,] value [,value]")
+	{"log",             NULL,             1,  JSTYPE_STRING,  JSDOCSTR("[number level=LOG_INFO,] value [,value]")
 	 , JSDOCSTR("Add a line of text to the server and/or system log.\\\n"
 		        "*values* are typically string constants or variables (each logged as a separate log "
 		        "message),\\\n*level* is the severity of the message to be logged, one of the "
@@ -5850,7 +5851,7 @@ static jsSyncMethodSpec js_global_host_doc_methods[] = {
 		        "are typically string constants or variables (AKA print)")
 	 , 311
 	},
-	{"printf",          NULL,          1,  JSTYPE_STRING,  JSDOCSTR("<i>string</i> format [,value][,value]")
+	{"printf",          NULL,          1,  JSTYPE_STRING,  JSDOCSTR("string format [,value][,value]")
 	 , JSDOCSTR("Send a C-style formatted string of text to the output stream.  See also the `format()` "
 	            "function.")
 	 , 310
@@ -5859,7 +5860,7 @@ static jsSyncMethodSpec js_global_host_doc_methods[] = {
 	 , JSDOCSTR("Send an alert message (ala client-side JS) to the output stream")
 	 , 310
 	},
-	{"prompt",          NULL,          1,  JSTYPE_STRING,  JSDOCSTR("[<i>string</i> text] [,<i>string</i> value] [,<i>number</i> k_mode=K_EDIT]")
+	{"prompt",          NULL,          1,  JSTYPE_STRING,  JSDOCSTR("[string text] [,string value] [,number k_mode=K_EDIT]")
 	 , JSDOCSTR("Display a prompt (`text`) and return a string of user input (ala client-side JS) or "
 		        "`null` upon no-input\\\n`value` is an optional default string to be edited (used with the "
 		        "`k_mode K_EDIT` flag)\\\nSee `sbbsdefs.js` for all valid `K_` (keyboard-input) mode flags.")

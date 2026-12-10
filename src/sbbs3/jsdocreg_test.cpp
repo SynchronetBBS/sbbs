@@ -4,6 +4,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <string>
 
 #include "jsdocreg.h"
 
@@ -223,8 +224,54 @@ static void test_normalize_ver(void)
 	check(jsdoc_normalize_ver(10000) == 10000, "normalize_ver: 10000 unchanged");
 }
 
+
+static std::string sig_norm(const char* usage, size_t* nforms = NULL)
+{
+	jsdocsig_usage_t u;
+	std::string err;
+
+	if (!jsdocsig_parse(usage, err, u))
+		return "ERR: " + err;
+	if (nforms != NULL)
+		*nforms = u.forms.size();
+	return jsdocsig_text(u);
+}
+
+static void test_signature_parse(void)
+{
+	jsdocsig_usage_t u;
+	std::string err;
+	size_t n = 0;
+
+	check(sig_norm("a, b") == "a, b", "sig: plain arguments");
+	check(sig_norm("[a] [,b]") == "[a] [,b]", "sig: optional arguments");
+	check(sig_norm("[a,] b") == "[a] b", "sig: a trailing comma inside brackets is normalized");
+	check(sig_norm("a, [b]") == "a [,b]", "sig: an optional after a plain argument");
+	check(sig_norm("[number a=1 [,string b]]") == "[number a=1] [,string b]", "sig: nested optionals are flattened");
+	check(sig_norm("[bool by_offset=false,] number|string n [,bool e=true]") == "[bool by_offset=false] number|string n [,bool e=true]", "sig: typed, defaulted, unioned");
+	check(sig_norm("") == "", "sig: empty usage");
+	check(sig_norm(NULL) == "", "sig: NULL usage");
+	check(sig_norm("a or b, c", &n) == "a or b, c" && n == 2, "sig: two forms");
+
+	check(jsdocsig_parse("[time=*current*] [,string fmt=%c]", err, u), "sig: placeholder default parses");
+	check(u.forms[0][0].name == "time" && u.forms[0][0].deflt == "current" && u.forms[0][0].placeholder && u.forms[0][0].optional, "sig: *word* is a placeholder default");
+	check(u.forms[0][1].type == "string" && u.forms[0][1].deflt == "%c" && !u.forms[0][1].placeholder, "sig: a literal default");
+	check(jsdocsig_parse("string path/filename, files...", err, u) && u.forms[0][0].name == "path/filename" && u.forms[0][1].rest && u.forms[0][1].name == "files", "sig: a/b names and rest");
+	check(jsdocsig_parse("number x=a b c", err, u) && u.forms[0][0].deflt == "a b c", "sig: a default may contain spaces");
+	check(jsdocsig_parse("[string mode='r|w']", err, u) && u.forms[0][0].deflt == "'r|w'", "sig: a default may contain |");
+
+	check(sig_norm("[a").substr(0, 4) == "ERR:", "sig: unclosed bracket fails");
+	check(sig_norm("a]").substr(0, 4) == "ERR:", "sig: stray ] fails");
+	check(sig_norm("[]").substr(0, 4) == "ERR:", "sig: empty brackets fail");
+	check(sig_norm("a, , b").substr(0, 4) == "ERR:", "sig: empty argument fails");
+	check(sig_norm("value(s)").substr(0, 4) == "ERR:", "sig: bad name fails");
+	check(sig_norm("<i>x</i>").substr(0, 4) == "ERR:", "sig: HTML fails");
+	check(sig_norm("a b c").substr(0, 4) == "ERR:", "sig: three words fail");
+}
+
 int main(void)
 {
+	test_signature_parse();
 	test_normalize_ver();
 	test_doc_props();
 	test_doc_methods();

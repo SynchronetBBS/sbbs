@@ -1839,7 +1839,7 @@ static jsSyncMethodSpec js_filebase_functions[] = {
 	 , JSDOCSTR("Close file base (if open), unlocks the base if it was previously locked")
 	 , 31900},
 	{"get",             js_get_file,        2, JSTYPE_OBJECT
-	 , JSDOCSTR("<i>string</i> filename or <i>object</i> file-meta-object [,<i>number</i> detail=FileBase.DETAIL.NORM]")
+	 , JSDOCSTR("string|object filename_or_file_meta [,number detail=FileBase.DETAIL.NORM]")
 	 , JSDOCSTR("Get a file metadata object or `null` on failure. The file-meta-object may contain the "
 		        "following properties (depending on *detail* value):\n"
 		        "\n| `name` | Filename *(required)* |\n| `vpath` | Virtual path to file *READ ONLY* |\n"
@@ -1869,7 +1869,8 @@ static jsSyncMethodSpec js_filebase_functions[] = {
 		        )
 	 , 31900},
 	{"get_list",        js_get_file_list,   4, JSTYPE_ARRAY
-	 , JSDOCSTR("[<i>string</i> filespec] [,<i>number</i> detail=FileBase.DETAIL.NORM] [,<i>number</i> since-time=0] [,<i>bool</i> sort=true [,<i>number</i> order]]")
+	 , JSDOCSTR("[string filespec] [,number detail=FileBase.DETAIL.NORM] [,number since-time=0] [,bool "
+"sort=true [,number order]]")
 	 , JSDOCSTR("Get a list (array) of file metadata objects, the default sort order is the "
 		        "sysop-configured order or `FileBase.SORT.NAME_AI`"
 		        )
@@ -1879,35 +1880,35 @@ static jsSyncMethodSpec js_filebase_functions[] = {
 	 , JSDOCSTR("Return index-formatted (e.g. shortened) version of filename without path (file base does not have to be open)")
 	 , 31900},
 	{"get_names",       js_get_file_names,  3, JSTYPE_ARRAY
-	 , JSDOCSTR("[<i>string</i> filespec] [,<i>number</i> since-time=0] [,<i>bool</i> sort=true [,<i>number</i> order]]")
+	 , JSDOCSTR("[string filespec] [,number since-time=0] [,bool sort=true [,number order]]")
 	 , JSDOCSTR("Get a list of index-formatted (e.g. shortened) filenames (strings) from file base index, "
 		        "the default sort order is the sysop-configured order or `FileBase.SORT.NAME_AI`")
 	 , 31900},
 	{"get_path",        js_get_file_path,   1, JSTYPE_STRING
-	 , JSDOCSTR("<i>string</i> filename or <i>object</i> file-meta-object")
+	 , JSDOCSTR("string|object filename_or_file_meta")
 	 , JSDOCSTR("Get the full path to the local file")
 	 , 31900},
 	{"get_size",        js_get_file_size,   1, JSTYPE_NUMBER
-	 , JSDOCSTR("<i>string</i> filename or <i>object</i> file-meta-object")
+	 , JSDOCSTR("string|object filename_or_file_meta")
 	 , JSDOCSTR("Get the size of the local file, in bytes, or -1 if it does not exist")
 	 , 31900},
 	{"get_time",        js_get_file_time,   1, JSTYPE_NUMBER
-	 , JSDOCSTR("<i>string</i> filename or <i>object</i> file-meta-object")
+	 , JSDOCSTR("string|object filename_or_file_meta")
 	 , JSDOCSTR("Get the modification date/time stamp of the local file")
 	 , 31900},
 	{"add",             js_add_file,        1, JSTYPE_BOOLEAN
-	 , JSDOCSTR("<i>object</i> file-meta-object [,<i>bool</i> use_diz=true-if-no-extdesc] [,<i>object</i> client=none]")
+	 , JSDOCSTR("object file-meta-object [,bool use_diz=true-if-no-extdesc] [,object client=none]")
 	 , JSDOCSTR("Add a file to the file base, returning `true` on success or `false` upon failure.  Pass "
 	            "`use_diz` parameter as `true` or `false` to force or prevent the extraction/import of "
 	            "description file (e.g. FILE_ID.DIZ) within archive (e.g. ZIP) file.")
 	 , 31900},
 	{"remove",          js_remove_file,     2, JSTYPE_BOOLEAN
-	 , JSDOCSTR("filename [,<i>bool</i> delete=false]")
+	 , JSDOCSTR("filename [,bool delete=false]")
 	 , JSDOCSTR("Remove an existing file from the file base and optionally delete file"
 		        ", may throw exception on errors (e.g. file remove failure)")
 	 , 31900},
 	{"update",          js_update_file,     3, JSTYPE_BOOLEAN
-	 , JSDOCSTR("filename, <i>object</i> file-meta-object [,<i>bool</i> use_diz_always=false] [,<i>bool</i> readd_always=false]")
+	 , JSDOCSTR("filename, object file-meta-object [,bool use_diz_always=false] [,bool readd_always=false]")
 	 , JSDOCSTR("Update metadata and/or rename an existing file in the file base"
 		        ", may throw exception on errors (e.g. file rename failure)")
 	 , 31900},
@@ -1916,7 +1917,7 @@ static jsSyncMethodSpec js_filebase_functions[] = {
 	 , JSDOCSTR("Remove and re-add (as new) an existing file in the file base")
 	 , 31900},
 	{"hash",            js_hash_file,       1, JSTYPE_OBJECT
-	 , JSDOCSTR("<i>string</i> filename_or_fullpath")
+	 , JSDOCSTR("string filename_or_fullpath")
 	 , JSDOCSTR("Calculate hashes of a file's contents (file base does not have to be open)")
 	 , 31900},
 	{"dump",            js_dump_file,       1, JSTYPE_ARRAY
@@ -1924,7 +1925,7 @@ static jsSyncMethodSpec js_filebase_functions[] = {
 	 , JSDOCSTR("Dump file header fields to an array of strings for diagnostic uses")
 	 , 31900},
 	{"format_name",     js_format_file_name, 1, JSTYPE_STRING
-	 , JSDOCSTR("path/filename [,<i>number</i> size=12] [,<i>bool</i> pad=false]")
+	 , JSDOCSTR("path/filename [,number size=12] [,bool pad=false]")
 	 , JSDOCSTR("Return formatted (e.g. shortened) version of filename without path (file base does not have to be open) for display (also available as a class method)")
 	 , 31900},
 	{0}

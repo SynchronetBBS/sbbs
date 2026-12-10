@@ -1700,7 +1700,7 @@ static jsSyncMethodSpec js_user_functions[] = {
 	{"uploaded_file",   js_uploaded_file,   1,  JSTYPE_BOOLEAN, JSDOCSTR("[bytes] [,files]")
 	 , JSDOCSTR("Adjust user's files/bytes-uploaded statistics.")
 	 , 314},
-	{"downloaded_file", js_downloaded_file, 1,  JSTYPE_BOOLEAN, JSDOCSTR("[dir-code] [file path | name] [bytes] [,file-count]")
+	{"downloaded_file", js_downloaded_file, 1,  JSTYPE_BOOLEAN, JSDOCSTR("[dir-code] [string path_or_name] [number bytes] [,file-count]")
 	 , JSDOCSTR("Handle the full or partial successful download of a file.\\\n"
 		        "Adjust user's files/bytes-downloaded statistics and credits, file's stats, system's "
 		        "stats, and uploader's stats and credits.")
@@ -1712,7 +1712,7 @@ static jsSyncMethodSpec js_user_functions[] = {
 		        "Note: for the pre-defined user object on the BBS, you almost certainly want "
 		        "bbs.get_time_left() instead.")
 	 , 31401},
-	{"can_send_mail",   js_can_send_mail,   1,  JSTYPE_BOOLEAN,  JSDOCSTR("<i>number</i> net_type [,<i>number</i> to_usernum=0] [,<i>number</i> count=1]")
+	{"can_send_mail",   js_can_send_mail,   1,  JSTYPE_BOOLEAN,  JSDOCSTR("number net_type [,number to_usernum=0] [,number count=1]")
 	 , JSDOCSTR("Return `true` if the user is currently allowed to send mail of the specified type "
 		        "(`NET_NONE` for local e-mail, `NET_FIDO` or `NET_INTERNET` for netmail), applying the "
 		        "same rules the terminal server does: the user's restriction flags, whether FidoNet or "
@@ -1725,7 +1725,7 @@ static jsSyncMethodSpec js_user_functions[] = {
 		        "*count* is the number of recipients (default: 1, minimum: 1); the per-day limit is "
 		        "checked against the user's e-mails sent today plus *count*.")
 	 , 322},
-	{"mailbox_full",    js_mailbox_full,    0,  JSTYPE_NUMBER,   JSDOCSTR("[<i>bool</i> system_sender=false]")
+	{"mailbox_full",    js_mailbox_full,    0,  JSTYPE_NUMBER,   JSDOCSTR("[bool system_sender=false]")
 	 , JSDOCSTR("Return non-zero if new mail for the user is to be refused, as the mail server and the "
 		        "terminal server decide it: `1` when the user's Inbox holds more than "
 		        "`system.max_msgs_waiting` messages (`User.stats.mail_waiting`, spam included); else `2` "
@@ -1743,20 +1743,22 @@ static jsSyncMethodSpec js_user_functions[] = {
 		        "This reads a message header for every message in the user's Inbox, so it is much slower "
 		        "than `User.stats.mail_waiting`: avoid calling it for many users in a loop.")
 	 , 322},
-	{"can_send_from_domain", js_can_send_from_domain, 1,  JSTYPE_BOOLEAN,  JSDOCSTR("<i>string</i> domain")
+	{"can_send_from_domain", js_can_send_from_domain, 1,  JSTYPE_BOOLEAN,  JSDOCSTR("string domain")
 	 , JSDOCSTR("Return `true` if the user may send e-mail from an address in *domain*. The user must be "
 		        "an active, non-guest account allowed to send Internet e-mail. The system's own Internet "
 		        "address (`system.inet_addr`) is then always allowed; any other domain must be one of the "
 		        "additional Internet domains (see `system.inet_domain_list`) whose entry is a plain host "
 		        "name with *send_from* enabled and whose *send_ars* the user meets (blank = any such user).")
 	 , 322},
-	{"can_access_sub",  js_can_access_sub,  1,  JSTYPE_BOOLEAN,  JSDOCSTR("<i>string</i> sub_code or <i>number</i> sub_num, ['read', 'post', or 'operator']")
+	{"can_access_sub",  js_can_access_sub,  1,  JSTYPE_BOOLEAN,  JSDOCSTR("string|number sub_code_or_num [,string access]")
 	 , JSDOCSTR("Return `true` if the user has the specified access to the specified message sub-board. If "
-	            "no access string (second argument) is specified, *any access* is checked.")
+	            "no *access* string (second argument) is specified, *any access* is checked. "
+	            "Valid *access* values are `'read'`, `'post'` and `'operator'`.")
 	 , 321},
-	{"can_access_dir",  js_can_access_dir,  1,  JSTYPE_BOOLEAN,  JSDOCSTR("<i>string</i> dir_code or <i>number</i> dir_num, ['download', 'upload', or 'operator']")
+	{"can_access_dir",  js_can_access_dir,  1,  JSTYPE_BOOLEAN,  JSDOCSTR("string|number dir_code_or_num [,string access]")
 	 , JSDOCSTR("Return `true` if the user has the specified access to the specified file directory. If no "
-	            "access string (second argument) is specified, *any access* is checked.")
+	            "*access* string (second argument) is specified, *any access* is checked. "
+	            "Valid *access* values are `'download'`, `'upload'` and `'operator'`.")
 	 , 321},
 	{"close",           js_user_close,      0,  JSTYPE_VOID,    JSDOCSTR("")
 	 , JSDOCSTR("Does nothing; retained for backward compatibility. As of v3.22, the `user.tab` file is no "

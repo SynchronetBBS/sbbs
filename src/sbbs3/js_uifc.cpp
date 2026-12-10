@@ -1112,7 +1112,7 @@ js_finalize(JSContext *cx, JSObject *obj)
 	JS_SetPrivate(cx, obj, NULL);
 }
 static jsSyncMethodSpec js_functions[] = {
-	{"init",            js_uifc_init,       1,  JSTYPE_BOOLEAN, JSDOCSTR("<i>string</i> title [,<i>string</i> interface_mode]")
+	{"init",            js_uifc_init,       1,  JSTYPE_BOOLEAN, JSDOCSTR("string title [,string interface_mode]")
 	 , JSDOCSTR("Initialize the UIFC library with the specified application/script title (e.g. name and "
 		        "maybe version).\\\n`interface_mode` is a string representing the desired console mode, "
 		        "one of 'STDIO', 'AUTO', 'X', 'CURSES', 'ANSI', 'CONIO', or 'SDL' (see `conio.init()` for "
@@ -1123,13 +1123,14 @@ static jsSyncMethodSpec js_functions[] = {
 	{"bail",            js_uifc_bail,       0,  JSTYPE_VOID,    JSDOCSTR("")
 	 , JSDOCSTR("Uninitialize the UIFC library")
 	 , 314},
-	{"msg",             js_uifc_msg,        1,  JSTYPE_VOID,    JSDOCSTR("<i>string</i> text")
+	{"msg",             js_uifc_msg,        1,  JSTYPE_VOID,    JSDOCSTR("string text")
 	 , JSDOCSTR("Print a short text message and wait for user acknowledgment")
 	 , 314},
-	{"pop",             js_uifc_pop,        1,  JSTYPE_VOID,    JSDOCSTR("[<i>string</i> text]")
+	{"pop",             js_uifc_pop,        1,  JSTYPE_VOID,    JSDOCSTR("[string text]")
 	 , JSDOCSTR("Pop-up (or down) a short text message. Pop-down by passing no *text* argument.")
 	 , 314},
-	{"input",           js_uifc_input,      0,  JSTYPE_STRING,  JSDOCSTR("[<i>number</i> mode] [,<i>number</i> left] [,<i>number</i> top] [,<i>string</i> prompt] [,<i>string</i> default] [,<i>number</i> maxlen [,<i>number</i> k_mode]]")
+	{"input",           js_uifc_input,      0,  JSTYPE_STRING,  JSDOCSTR("[number mode] [,number left] [,number top] [,string prompt] [,string default] [,number "
+"maxlen [,number k_mode]]")
 	 , JSDOCSTR("Prompt for a string input.\\\n`mode` is an optional combination of `WIN_` mode flags from "
 		        "`uifcdefs.js`.\\\n`left` and `top` are optional window offsets to display the input "
 		        "dialog box.\\\n`prompt` is an optional text string to display as part of the string input "
@@ -1141,7 +1142,7 @@ static jsSyncMethodSpec js_functions[] = {
 		        "press)."
 		        )
 	 , 314},
-	{"list",            js_uifc_list,       0,  JSTYPE_NUMBER,  JSDOCSTR("[<i>number</i> mode,] <i>string</i> title, <i>array</i> options [,<i>uifc.list.CTX</i> ctx]")
+	{"list",            js_uifc_list,       0,  JSTYPE_NUMBER,  JSDOCSTR("[number mode,] string title, array options [,uifc.list.CTX ctx]")
 	 , JSDOCSTR("Select from a list of displayed options.\\\n"
 		        "`title` is the brief description of the list (menu) to be displayed in the list "
 		        "heading.\\\n`options` is an array of items (typically strings) that comprise the "
@@ -1158,23 +1159,24 @@ static jsSyncMethodSpec js_functions[] = {
 	{"showhelp",            js_uifc_showhelp,   0,  JSTYPE_VOID,    JSDOCSTR("")
 	 , JSDOCSTR("Show the current help text")
 	 , 317},
-	{"scrn",            js_uifc_scrn,       1,  JSTYPE_BOOLEAN, JSDOCSTR("<i>string</i> text")
+	{"scrn",            js_uifc_scrn,       1,  JSTYPE_BOOLEAN, JSDOCSTR("string text")
 	 , JSDOCSTR("Fill the screen with the appropriate background attribute.  string is the title for the application banner.")
 	 , 31802},
-	{"showbuf",         js_uifc_showbuf,    7,  JSTYPE_VOID,    JSDOCSTR("<i>number</i> mode, <i>string</i> title, <i>string</i> helpbuf [,<i>uifc.showbuf.CTX</i> ctx]")
+	{"showbuf",         js_uifc_showbuf,    7,  JSTYPE_VOID,    JSDOCSTR("number mode, string title, string helpbuf [,uifc.showbuf.CTX ctx]")
 	 , JSDOCSTR("Show a scrollable text buffer - optionally parsing \"help markup codes\"\\\n"
 		        "The context object can be created using `new uifc.showbuf.CTX` and if the same object is "
 		        "passed, allows `WIN_SAV` to work correctly.\\\n"
 		        "The context object has the following properties (*numbers*):\\\n"
 		        "`cur, bar, left, top, width, height`")
 	 , 31802},
-	{"timedisplay",         js_uifc_timedisplay,    0,  JSTYPE_VOID,    JSDOCSTR("[<i>bool<i/> force = false]")
+	{"timedisplay",         js_uifc_timedisplay,    0,  JSTYPE_VOID,    JSDOCSTR("[bool force=false]")
 	 , JSDOCSTR("Update time in upper right corner of screen with current time in ASCII/Unix format")
 	 , 31802},
-	{"bottomline",          js_uifc_bottomline, 1,  JSTYPE_VOID,    JSDOCSTR("<i>number</i> mode")
+	{"bottomline",          js_uifc_bottomline, 1,  JSTYPE_VOID,    JSDOCSTR("number mode")
 	 , JSDOCSTR("Display the bottom line using the `WIN_*` mode flags")
 	 , 31802},
-	{"getstrxy",            js_uifc_getstrxy,   7,  JSTYPE_STRING,  JSDOCSTR("<i>number</i> left, <i>number</i> top, <i>number</i> width, <i>number</i> max, <i>number</i> mode [,<i>string</i> original][, <i>uifc.getstrxy.CTX</i> ctx]")
+	{"getstrxy",            js_uifc_getstrxy,   7,  JSTYPE_STRING,  JSDOCSTR("number left, number top, number width, number max, number mode [,string original][, "
+"uifc.getstrxy.CTX ctx]")
 	 , JSDOCSTR("String input/exit box at a specified positionThe context object can be created using `new "
 		        "uifc.showbuf.CTX` and if the same object is passed, allows `WIN_SAV` to work "
 		        "correctly.\\\nThe context object has the following properties: *number* `lastkey`")

@@ -2656,7 +2656,7 @@ static jsSyncMethodSpec js_system_functions[] = {
 	 , JSDOCSTR("Exact user name matching, returns number of user whose name/alias matches *username*  or "
 		        "0 if not found, matches well-known sysop aliases by default")
 	 , 310},
-	{"matchuserdata",   js_matchuserdata,   2,  JSTYPE_NUMBER,  JSDOCSTR("field, data [,<i>bool</i> match_del=false] [,<i>number</i> usernumber, <i>bool</i> match_next=false]")
+	{"matchuserdata",   js_matchuserdata,   2,  JSTYPE_NUMBER,  JSDOCSTR("field, data [,bool match_del=false] [,number usernumber, bool match_next=false]")
 	 , JSDOCSTR("Search user database for data in a specific field (see `U_*` in `sbbsdefs.js`).\\\n"
 		        "If *match_del* is `true`, deleted user records are searched, returns first matching user "
 		        "record number, optional *usernumber* specifies user record to skip, or record at which to "
@@ -2666,28 +2666,28 @@ static jsSyncMethodSpec js_system_functions[] = {
 	{"trashcan",        js_trashcan,        2,  JSTYPE_BOOLEAN, JSDOCSTR("basename, find_string")
 	 , JSDOCSTR("Search `text/`*`basename`*`.can` for pseudo-regexp")
 	 , 310},
-	{"findstr",         js_findstr,         2,  JSTYPE_BOOLEAN, JSDOCSTR("path/filename or <i>array</i> of strings, find_string")
+	{"findstr",         js_findstr,         2,  JSTYPE_BOOLEAN, JSDOCSTR("string|array path/filename_or_lines, find_string")
 	 , JSDOCSTR("Search any trashcan/filter file or array of pattern strings (in `*.can` format) for "
 	            "*find_string*")
 	 , 310},
-	{"zonestr",         js_zonestr,         0,  JSTYPE_STRING,  JSDOCSTR("[timezone=<i>local</i>]")
+	{"zonestr",         js_zonestr,         0,  JSTYPE_STRING,  JSDOCSTR("[timezone=*local*]")
 	 , JSDOCSTR("Convert time zone integer to string, defaults to system timezone if *timezone* not "
 	            "specified")
 	 , 310},
-	{"timestr",         js_timestr,         0,  JSTYPE_STRING,  JSDOCSTR("[time=<i>current</i>]")
+	{"timestr",         js_timestr,         0,  JSTYPE_STRING,  JSDOCSTR("[time=*current*]")
 	 , JSDOCSTR("Convert time_t integer into a time string, defaults to current time if *time* not "
 		        "specified")
 	 , 310},
-	{"datestr",         js_datestr,         0,  JSTYPE_STRING,  JSDOCSTR("[time=<i>current</i>]")
+	{"datestr",         js_datestr,         0,  JSTYPE_STRING,  JSDOCSTR("[time=*current*]")
 	 , JSDOCSTR("Convert time_t integer into a short (8 character) date string, in either numeric or "
 		        "verbal format (depending on system preference), defaults to current date if *time* not "
 		        "specified. If *time* is a string in numeric date format, returns the parsed time_t value "
 		        "as a number.")
 	 , 310},
-	{"secondstr",       js_secondstr,       0,  JSTYPE_STRING,  JSDOCSTR("seconds [,<t>bool</t> verbose=true]")
+	{"secondstr",       js_secondstr,       0,  JSTYPE_STRING,  JSDOCSTR("seconds [,bool verbose=true]")
 	 , JSDOCSTR("Convert a duration in seconds into a string in `hh:mm:ss` format")
 	 , 310},
-	{"minutestr",       js_minutestr,       0,  JSTYPE_STRING,  JSDOCSTR("minutes [,<t>bool</t> estimate=false] [,<t>bool</t> words=false]")
+	{"minutestr",       js_minutestr,       0,  JSTYPE_STRING,  JSDOCSTR("minutes [,bool estimate=false] [,bool words=false]")
 	 , JSDOCSTR("Convert a duration in minutes into a string in `'DDd HHh MMm'`, `'X.Yh'` or `'X.h hours'` "
 	            "format")
 	 , 321},
@@ -2698,7 +2698,7 @@ static jsSyncMethodSpec js_system_functions[] = {
 	{"hacklog",         js_hacklog,         5,  JSTYPE_BOOLEAN, JSDOCSTR("[protocol, user, text, host, ip, port]")
 	 , JSDOCSTR("Log a suspected hack attempt")
 	 , 310},
-	{"filter_ip",       js_filter_ip,       4,  JSTYPE_BOOLEAN, JSDOCSTR("[protocol, reason, host, ip, username, filename] [<i>number</i> duration-in-seconds]")
+	{"filter_ip",       js_filter_ip,       4,  JSTYPE_BOOLEAN, JSDOCSTR("[protocol, reason, host, ip, username, filename] [number duration-in-seconds]")
 	 , JSDOCSTR("Add an IP address (with comment) to an IP filter file. If filename is not specified, the ip.can file is used")
 	 , 311},
 	{"get_node",        js_get_node,        1,  JSTYPE_OBJECT,  JSDOCSTR("node_number")
@@ -2722,14 +2722,14 @@ static jsSyncMethodSpec js_system_functions[] = {
 	{"notify",          js_notify,          2,  JSTYPE_BOOLEAN, JSDOCSTR("user_number, subject [,message_text] [,reply_to_address]")
 	 , JSDOCSTR("Notify a user or operator via both email and a short text message about an important event")
 	 , 31801},
-	{"qwk_pack",        js_qwk_pack,        1,  JSTYPE_OBJECT,  JSDOCSTR("user_number | hub_id")
+	{"qwk_pack",        js_qwk_pack,        1,  JSTYPE_OBJECT,  JSDOCSTR("number|string user_number_or_hub_id")
 	 , JSDOCSTR("Create a QWK packet of new messages for the specified (off-line) user in `data/file/`, or "
 		        "a REP packet for the specified QWKnet hub (`data/`*`HUBID`*`.REP`, merged into an unsent "
 		        "one), returns an object with `result` (`\"ok\"`, `\"empty\"`, `\"busy\"`, "
 		        "`\"throttled\"`, `\"user_online\"`, `\"bad_user\"`, `\"bad_hub\"` or `\"failed\"`), "
 		        "`msgs` (number of messages packed) and, upon success, `path` (the packet file created)")
 	 , 322},
-	{"qwk_unpack",      js_qwk_unpack,      2,  JSTYPE_OBJECT,  JSDOCSTR("user_number | hub_id, path")
+	{"qwk_unpack",      js_qwk_unpack,      2,  JSTYPE_OBJECT,  JSDOCSTR("number|string user_number_or_hub_id, path")
 	 , JSDOCSTR("Import a QWK reply (REP) packet from the specified user, or a QWK packet from the "
 		        "specified QWKnet hub, returns an object with `result` (see `qwk_pack()`); the packet file "
 		        "is removed upon success or kept as a `.bad` file (in `data/file/` for a user, `data/` for "
@@ -2759,7 +2759,7 @@ static jsSyncMethodSpec js_system_functions[] = {
 	 , JSDOCSTR("Compare the supplied *password* against the system password and returns `true` if it "
 	            "matches")
 	 , 311},
-	{"check_name",      js_chkname,         1,  JSTYPE_BOOLEAN, JSDOCSTR("name/alias [,<i>bool</i> unique=true]")
+	{"check_name",      js_chkname,         1,  JSTYPE_BOOLEAN, JSDOCSTR("name/alias [,bool unique=true]")
 	 , JSDOCSTR("Check that the provided name/alias string is suitable for a new user account, returns "
 		        "`true` if it is valid and (optionally) if it is unique")
 	 , 315},
@@ -2804,7 +2804,7 @@ static jsSyncMethodSpec js_system_functions[] = {
 	 , JSDOCSTR("Terminate executing process on the system with the specified process ID, returns `true` "
 		        "on success")
 	 , 315},
-	{"text",            js_text,            1,  JSTYPE_STRING,  JSDOCSTR("<i>number</i> index or <i>string</i> id")
+	{"text",            js_text,            1,  JSTYPE_STRING,  JSDOCSTR("number|string index_or_id")
 	 , JSDOCSTR("Return specified text string (see `bbs.text()` for details) or `null` if invalid *index* "
 		        "or *id* specified.\\\nThe *string id* support was added in v3.20.")
 	 , 31802},
