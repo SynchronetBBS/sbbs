@@ -62,8 +62,39 @@ function main(tool)
 		check(false, "output is valid JSON: " + e);
 		return;
 	}
-	check(doc.format === 1, "format is 1");
-	check(doc.markup === "html-legacy", "markup is html-legacy");
+	check(doc.format === 2, "format is 2");
+	check(doc.markup === "markdown", "markup is markdown");
+	var all_desc = [], hh, dd;
+	for (i = 0; i < doc.objects.length; i++) {
+		var ob2 = doc.objects[i];
+		all_desc.push([ob2.name, ob2.desc], [ob2.name + " ctor", ob2.ctor]);
+		for (j = 0; j < ob2.properties.length; j++)
+			all_desc.push([ob2.name + "." + ob2.properties[j].name, ob2.properties[j].desc]);
+		for (j = 0; j < ob2.methods.length; j++)
+			all_desc.push([ob2.name + "." + ob2.methods[j].name + "()", ob2.methods[j].desc]);
+	}
+	for (hh = 0; hh < all_desc.length; hh++) {
+		dd = all_desc[hh][1];
+		if (typeof dd != "string")
+			continue;
+		var ticks = dd.replace(/\\./g, "").split("`").length - 1;
+		check(ticks % 2 === 0, all_desc[hh][0] + ": backticks are paired");
+		check(!/<br|&lt;|&gt;/.test(dd), all_desc[hh][0] + ": no leftover markup text: " + dd.substr(0, 50));
+		check(!/^\|(\s*\|)+\s*$/m.test(dd), all_desc[hh][0] + ": no empty table rows");
+	}
+	var html_tag = /<\/?(tt|i|b|br|p|ul|ol|li|table|tr|td|th|small|a|font)\b/i;
+	for (i = 0; i < doc.objects.length; i++) {
+		var ob = doc.objects[i], ds = [ ob.desc, ob.ctor ], gi, mi;
+		for (gi = 0; ob.constant_groups instanceof Array && gi < ob.constant_groups.length; gi++)
+			ds.push(ob.constant_groups[gi].desc);
+		for (mi = 0; mi < ob.properties.length; mi++)
+			ds.push(ob.properties[mi].desc);
+		for (mi = 0; mi < ob.methods.length; mi++)
+			ds.push(ob.methods[mi].desc);
+		for (mi = 0; mi < ds.length; mi++)
+			if (typeof ds[mi] == "string" && html_tag.test(ds[mi]))
+				check(false, ob.name + ": a description still contains HTML: " + ds[mi].substr(0, 60));
+	}
 	g = find(doc.objects, "global");
 	check(g !== undefined, "an object named global exists");
 	if (g === undefined)

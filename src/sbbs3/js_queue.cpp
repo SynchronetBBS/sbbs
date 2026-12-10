@@ -25,8 +25,7 @@
 #ifdef BUILD_JSDOCS
 static const char js_queue_desc[] = "Class for bi-directional message queues. "
 	                      "Used for inter-thread/module communications.";
-static const char js_queue_desc_ctor[] = "To create a new (named) Queue object: "
-	                           "<tt>var q = new Queue(<i>name</i>)</tt>";
+static const char js_queue_desc_ctor[] = "To create a new (named) Queue object: `var q = new Queue(`*`name`*`)`";
 #endif
 #include "msg_queue.h"
 #include "js_request.h"
@@ -326,32 +325,31 @@ static jsSyncPropertySpec js_queue_properties[] = {
 	{   "name", QUEUE_PROP_NAME, QUEUE_PROP_FLAGS,  312
 		, JSDOCSTR("Name of the queue (if it has one)") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "data_waiting", QUEUE_PROP_DATA_WAITING, QUEUE_PROP_FLAGS,  312
-		, JSDOCSTR("<tt>true</tt> if data is waiting to be read from queue") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+		, JSDOCSTR("`true` if data is waiting to be read from queue") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "read_level", QUEUE_PROP_READ_LEVEL, QUEUE_PROP_FLAGS,  312
 		, JSDOCSTR("Number of values in the read queue") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "write_level", QUEUE_PROP_WRITE_LEVEL, QUEUE_PROP_FLAGS,  312
 		, JSDOCSTR("Number of values in the write queue") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "owner", QUEUE_PROP_OWNER, QUEUE_PROP_FLAGS,  316
-		, JSDOCSTR("<tt>true</tt> if current thread is the owner/creator of the queue") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+		, JSDOCSTR("`true` if current thread is the owner/creator of the queue") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "orphan", QUEUE_PROP_ORPHAN, QUEUE_PROP_FLAGS,  31702
-		, JSDOCSTR("<tt>true</tt> if the owner of the queue has detached from the queue") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+		, JSDOCSTR("`true` if the owner of the queue has detached from the queue") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{0}
 };
 
 static jsSyncMethodSpec js_queue_functions[] = {
 	{"poll",        js_poll,        1,  JSTYPE_UNDEF,   "[<i>number</i> timeout=0]"
-	 , JSDOCSTR("Wait for any value to be written to the queue for up to <i>timeout</i> milliseconds "
-		        "(default: <i>0</i>), returns <tt>true</tt> or the <i>name</i> (string) of "
-		        "the value waiting (if it has one), or <tt>false</tt> if no values are waiting")
+	 , JSDOCSTR("Wait for any value to be written to the queue for up to *timeout* milliseconds (default: "
+		        "*0*), returns `true` or the *name* (string) of the value waiting (if it has one), or "
+		        "`false` if no values are waiting")
 	 , 312},
 	{"read",        js_read,        1,  JSTYPE_UNDEF,   "[<i>string</i> name] or [<i>number</i>timeout=0]"
-	 , JSDOCSTR("Read a value from the queue, if <i>name</i> not specified, reads next value "
-		        "from the bottom of the queue (waiting up to <i>timeout</i> milliseconds)")
+	 , JSDOCSTR("Read a value from the queue, if *name* not specified, reads next value from the bottom of "
+		        "the queue (waiting up to *timeout* milliseconds)")
 	 , 313},
 	{"peek",        js_peek,        1,  JSTYPE_UNDEF,   "[<i>number</i> timeout=0]"
-	 , JSDOCSTR("Peek at the value at the bottom of the queue, "
-		        "wait up to <i>timeout</i> milliseconds for any value to be written "
-		        "(default: <i>0</i>)")
+	 , JSDOCSTR("Peek at the value at the bottom of the queue, wait up to *timeout* milliseconds for any "
+		        "value to be written (default: *0*)")
 	 , 313},
 	{"write",       js_write,       1,  JSTYPE_BOOLEAN, "value [,name=<i>none</i>]"
 	 , JSDOCSTR("Write a value (optionally named) to the queue")

@@ -5,9 +5,8 @@
 
 #ifdef BUILD_JSDOCS
 static const char js_cryptcon_desc[] = "Class used for encryption/decryption";
-static const char js_cryptcon_desc_ctor[] = "To create a new CryptContext object: "
-	                           "<tt>var c = new CryptContext(<i>algorithm</i>)</tt><br>"
-	                           "where <i>algorithm</i> is a property of CryptContext.ALGO";
+static const char js_cryptcon_desc_ctor[] = "To create a new CryptContext object: `var c = new CryptContext(`*`algorithm`*`)`\\\n"
+	                           "where *algorithm* is a property of CryptContext.ALGO";
 #endif
 #include <cryptlib.h>
 #include "js_request.h"
@@ -1083,24 +1082,26 @@ static jsSyncPropertySpec js_cryptcontext_algo_doc_properties[] = {
 	{   "None",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
 	    , JSDOCSTR("No encryption") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "DES",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("<p>DES is a 64-bit block cipher with a 56-bit key. Note that this algorithm is no longer "
-		"considered secure and should not be used. It is present in cryptlib only for compatibility with "
-		"legacy applications.</p><p>Although cryptlib uses 64-bit DES keys, only 56 bits of the key are "
-		"actually used. The least significant bit in each byte is used as a parity bit (cryptlib will "
-		"set the correct parity values for you, so you don't have to worry about this). You can treat "
-		"the algorithm as having a 64-bit key, but bear in mind that only the high 7 bits of each byte "
-		"are actually used as keying material.</p><p>Loading a key will return a CRYPT_ERROR_PARAM3 "
-		"error if the key is a weak key. cryptExportKey will export the correct parity-adjusted version "
-		"of the key.</p>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("DES is a 64-bit block cipher with a 56-bit key. Note that this algorithm is no longer "
+		"considered secure and should not be used. It is present in cryptlib only for "
+		"compatibility with legacy applications.\n"
+		"\nAlthough cryptlib uses 64-bit DES keys, only 56 bits of the key are actually used. The "
+		"least significant bit in each byte is used as a parity bit (cryptlib will set the correct "
+		"parity values for you, so you don't have to worry about this). You can treat the "
+		"algorithm as having a 64-bit key, but bear in mind that only the high 7 bits of each byte "
+		"are actually used as keying material.\n\n"
+		"Loading a key will return a CRYPT_ERROR_PARAM3 error if the key is a weak key. "
+		"cryptExportKey will export the correct parity-adjusted version of the key.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "3DES",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("<p>Triple DES is a 64-bit block cipher with a 112/168-bit key.</p><p>Although cryptlib uses "
-		"128, or 192-bit DES keys (depending on whether two- or three-key triple DES is being used), "
-		"only 112 or 168 bits of the key are actually used. The least significant bit in each byte is "
-		"used as a parity bit (cryptlib will set the correct parity values for you, so you don't have to "
-		"worry about this). You can treat the algorithm as having a 128 or 192-bit key, but bear in mind "
-		"that only the high 7 bits of each byte are actually used as keying material.</p><p>Loading a "
-		"key will return a CRYPT_ERROR_PARAM3 error if the key is a weak key. cryptExportKey will export "
-		"the correct parity-adjusted version of the key.</p>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("Triple DES is a 64-bit block cipher with a 112/168-bit key.\n"
+		"\nAlthough cryptlib uses 128, or 192-bit DES keys (depending on whether two- or three-key "
+		"triple DES is being used), only 112 or 168 bits of the key are actually used. The least "
+		"significant bit in each byte is used as a parity bit (cryptlib will set the correct "
+		"parity values for you, so you don't have to worry about this). You can treat the "
+		"algorithm as having a 128 or 192-bit key, but bear in mind that only the high 7 bits of "
+		"each byte are actually used as keying material.\n"
+		"\nLoading a key will return a CRYPT_ERROR_PARAM3 error if the key is a weak key. "
+		"cryptExportKey will export the correct parity-adjusted version of the key.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "IDEA",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
 	    , JSDOCSTR("IDEA is a 64-bit block cipher with a 128-bit key. IDEA was formerly covered by patents, but "
 		"these have now all expired.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
@@ -1109,35 +1110,36 @@ static jsSyncPropertySpec js_cryptcontext_algo_doc_properties[] = {
 	{   "RC2",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
 	    , JSDOCSTR("RC2 (disabled by default, used for PKCS #12)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "RC4",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("RC4 is an 8-bit stream cipher with a key of up to 1024 bits. Some weaknesses have been found in "
-		"this algorithm, and it's proven to be extremely difficult to employ in a safe manner. For this "
-		"reason it should not be used any more except for legacy application support, and is disabled by "
-		"default.</p><p>The term \"RC4\" is trademarked in the US. It may be necessary to refer to it as "
-		"\"an algorithm compatible with RC4\" in products that use RC4 and are distributed in the US. "
-		"Common practice is to refer to it as ArcFour.</p>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("RC4 is an 8-bit stream cipher with a key of up to 1024 bits. Some weaknesses have been "
+		"found in this algorithm, and it's proven to be extremely difficult to employ in a safe "
+		"manner. For this reason it should not be used any more except for legacy application "
+		"support, and is disabled by default.\n\nThe term \"RC4\" is trademarked in the US. It may "
+		"be necessary to refer to it as \"an algorithm compatible with RC4\" in products that use "
+		"RC4 and are distributed in the US. Common practice is to refer to it as ArcFour.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "AES",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
 	    , JSDOCSTR("AES is a 128-bit block cipher with a 128-bit key.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "ChaCha20",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	320
 	    , JSDOCSTR("ChaCha20 is a 512-bit state stream cipher with a 128 or 256-bit key size.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "DH",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("<p>Diffie-Hellman is a key-agreement algorithm with a key size of up to 4096 "
-		"bits.</p><p>Diffie-Hellman was formerly covered by a patent in the US, this has now expired.</p>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("Diffie-Hellman is a key-agreement algorithm with a key size of up to 4096 bits.\n"
+		"\nDiffie-Hellman was formerly covered by a patent in the US, this has now expired.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "RSA",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("<p>RSA is a public-key encryption/digital signature algorithm with a key size of up to 4096 "
-		"bits.</p><p>RSA was formerly covered by a patent in the US, this has now expired.</p>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("RSA is a public-key encryption/digital signature algorithm with a key size of up to 4096 "
+		"bits.\n\nRSA was formerly covered by a patent in the US, this has now expired.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "DSA",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("<p>DSA is a digital signature algorithm with a key size of up to 1024 bits and has the cryptlib "
-		"algorithm identifier CRYPT_ALGO_DSA.</p><p>DSA is covered by US patent 5,231,668, with the "
-		"patent held by the US government. This patent has been made available royalty-free to all users "
-		"world-wide. The US Department of Commerce is not aware of any other patents that would be "
-		"infringed by the DSA. US patent 4,995,082, \"Method for identifying subscribers and for "
-		"generating and verifying electronic signatures in a data exchange system\" (\"the Schnorr "
-		"patent\") relates to the DSA algorithm but only applies to a very restricted set of smart-card "
-		"based applications and does not affect the DSA implementation in cryptlib.</p>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("DSA is a digital signature algorithm with a key size of up to 1024 bits and has the "
+		"cryptlib algorithm identifier CRYPT_ALGO_DSA.\n"
+		"\nDSA is covered by US patent 5,231,668, with the patent held by the US government. This "
+		"patent has been made available royalty-free to all users world-wide. The US Department of "
+		"Commerce is not aware of any other patents that would be infringed by the DSA. US patent "
+		"4,995,082, \"Method for identifying subscribers and for generating and verifying "
+		"electronic signatures in a data exchange system\" (\"the Schnorr patent\") relates to the "
+		"DSA algorithm but only applies to a very restricted set of smart-card based applications "
+		"and does not affect the DSA implementation in cryptlib.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "ELGAMAL",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("<p>Elgamal is a public-key encryption/digital signature algorithm with a key size of up to 4096 "
-		"bits.</p><p>Elgamal was formerly covered (indirectly) by a patent in the US, this has now "
-		"expired.</p>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("Elgamal is a public-key encryption/digital signature algorithm with a key size of up to "
+		"4096 bits.\n\nElgamal was formerly covered (indirectly) by a patent in the US, this has "
+		"now expired.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "ECDSA",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
 	    , JSDOCSTR("ECDSA is a digital signature algorithm with a key size of up to 521 bits.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "ECDH",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318

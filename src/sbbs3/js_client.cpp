@@ -44,7 +44,7 @@ enum {
 static jsSyncPropertySpec js_client_doc_properties[] = {
 /*		 name,				tinyid,	flags,					ver	*/
 	{   "socket",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	310
-	    , JSDOCSTR("Instance of <a href=#Socket_class>Socket class</a> representing client's TCP/IP connection") JSDOCTYPE(JSDOC_TYPE_OBJECT)},
+	    , JSDOCSTR("Instance of [Socket class](#Socket) representing client's TCP/IP connection") JSDOCTYPE(JSDOC_TYPE_OBJECT)},
 	{0}
 };
 #endif

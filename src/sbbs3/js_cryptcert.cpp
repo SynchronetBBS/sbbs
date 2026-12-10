@@ -5,10 +5,9 @@
 
 #ifdef BUILD_JSDOCS
 static const char js_cryptcert_desc[] = "Class used for Certificates";
-static const char js_cryptcert_desc_ctor[] = "To create a new CryptCert object: "
-	                           "var c = new CryptCert(<i>type</i> | <i>cert</i>)</tt><br> "
-	                           "where <i>type</i> "
-	                           "is a value from CryptCert.TYPE and <i>cert</i> is a DER encoded certificate string";
+static const char js_cryptcert_desc_ctor[] = "To create a new CryptCert object: `var c = new CryptCert(type | cert)`\\\n"
+	                           "where *type* is a value from `CryptCert.TYPE` and *cert* is a DER encoded "
+	                           "certificate string";
 #endif
 #include <cryptlib.h>
 #include "js_request.h"

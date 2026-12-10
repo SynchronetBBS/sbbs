@@ -23,30 +23,19 @@
 #include "jsdocreg.h"
 
 #ifdef BUILD_JSDOCS
-static const char js_file_desc[] = "Class used for opening, creating, reading, or writing files on the local file system<p>"
-	                      "Special features include:</h2><ol style=list-style-type:disc>"
-	                      "<li>Exclusive-access files (default) or shared files<ol type=circle>"
-	                      "<li>optional record-locking"
-	                      "<li>buffered or non-buffered I/O"
-	                      "</ol>"
-	                      "<li>Support for binary files<ol style=list-style-type:circle>"
-	                      "<li>native or network byte order (endian)"
-	                      "<li>automatic Unix-to-Unix (<i>UUE</i>), yEncode (<i>yEnc</i>) or Base64 encoding/decoding"
-	                      "</ol>"
-	                      "<li>Support for ASCII text files<ol style=list-style-type:circle>"
-	                      "<li>supports line-based I/O<ol style=list-style-type:square>"
-	                      "<li>entire file may be read or written as an array of strings"
-	                      "<li>individual lines may be read or written one line at a time"
-	                      "</ol>"
-	                      "<li>supports fixed-length records<ol style=list-style-type:square>"
-	                      "<li>optional end-of-text (<i>etx</i>) character for automatic record padding/termination"
-	                      "<li>Synchronet <tt>.dat</tt> files use an <i>etx</i> value of 3 (Ctrl-C)"
-	                      "</ol>"
-	                      "<li>supports <tt>.ini</tt> formatted configuration files"
-	                      "</ol>"
-	                      "<li>Dynamically-calculated industry standard checksums (e.g. CRC-16, CRC-32, MD5)"
-	                      "</ol>";
-static const char js_file_desc_ctor[] = "To create a new File object: <tt>var f = new File(<i>filename</i>)</tt>";
+static const char js_file_desc[] = "Class used for opening, creating, reading, or writing files on the local file system\n"
+	                      "\nSpecial features include:\n\n- Exclusive-access files (default) or shared files\n"
+	                      "  - optional record-locking\n  - buffered or non-buffered I/O\n"
+	                      "- Support for binary files\n  - native or network byte order (endian)\n"
+	                      "  - automatic Unix-to-Unix (*UUE*), yEncode (*yEnc*) or Base64 encoding/decoding\n"
+	                      "- Support for ASCII text files\n  - supports line-based I/O\n"
+	                      "    - entire file may be read or written as an array of strings\n"
+	                      "    - individual lines may be read or written one line at a time\n"
+	                      "  - supports fixed-length records\n    - optional end-of-text (*etx*) character for "
+	                      "automatic record padding/termination\n    - Synchronet `.dat` files use an *etx* value of "
+	                      "3 (Ctrl-C)\n  - supports `.ini` formatted configuration files\n"
+	                      "- Dynamically-calculated industry standard checksums (e.g. CRC-16, CRC-32, MD5)";
+static const char js_file_desc_ctor[] = "To create a new File object: `var f = new File(`*`filename`*`)`";
 #endif
 #include "xpendian.h"
 #include "md5.h"
@@ -2872,24 +2861,25 @@ static JSBool js_file_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 static jsSyncPropertySpec js_file_properties[] = {
 /*		 name				,tinyid					,flags,				ver	*/
 	{   "name", FILE_PROP_NAME, FILE_PROP_FLAGS,   310
-		, JSDOCSTR("Filename specified in constructor - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+		, JSDOCSTR("Filename specified in constructor") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "mode", FILE_PROP_MODE, FILE_PROP_FLAGS,   310
-		, JSDOCSTR("Mode string specified in <i>open</i> call - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+		, JSDOCSTR("Mode string specified in *open* call") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "exists", FILE_PROP_EXISTS, FILE_PROP_FLAGS,   310
-		, JSDOCSTR("<i>true</i> if the file is open or exists (case-insensitive) - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+		, JSDOCSTR("*true* if the file is open or exists (case-insensitive)") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "is_open", FILE_PROP_IS_OPEN, FILE_PROP_FLAGS,   310
-		, JSDOCSTR("<i>true</i> if the file has been opened successfully - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+		, JSDOCSTR("*true* if the file has been opened successfully") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "eof", FILE_PROP_EOF, FILE_PROP_FLAGS,   310
-		, JSDOCSTR("<i>true</i> if the current file position is at the <i>end of file</i> - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+		, JSDOCSTR("*true* if the current file position is at the *end of file*") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "error", FILE_PROP_ERROR, FILE_PROP_FLAGS,   310
-		, JSDOCSTR("The last occurred error value (use <i>clear_error</i> to clear) - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("The last occurred error value (use *clear_error* to clear)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "descriptor", FILE_PROP_DESCRIPTOR, FILE_PROP_FLAGS,   310
-		, JSDOCSTR("The open file descriptor (advanced use only) - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("The open file descriptor (advanced use only)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	/* writeable */
 	{   "etx", FILE_PROP_ETX, JSPROP_ENUMERATE,  310
-		, JSDOCSTR("End-of-text character (advanced use only), if non-zero used by <i>read</i>, <i>readln</i>, and <i>write</i>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("End-of-text character (advanced use only), if non-zero used by *read*, *readln*, and "
+		           "*write*") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "debug", FILE_PROP_DEBUG, JSPROP_ENUMERATE,  310
-		, JSDOCSTR("Set to <i>true</i> to enable debug log output") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+		, JSDOCSTR("Set to *true* to enable debug log output") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "position", FILE_PROP_POSITION, JSPROP_ENUMERATE,  310
 		, JSDOCSTR("The current file position (offset in bytes), change value to seek within file") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "date", FILE_PROP_DATE, JSPROP_ENUMERATE,  311
@@ -2897,43 +2887,45 @@ static jsSyncPropertySpec js_file_properties[] = {
 	{   "length", FILE_PROP_LENGTH, JSPROP_ENUMERATE,  310
 		, JSDOCSTR("The current length of the file (in bytes)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "attributes", FILE_PROP_ATTRIBUTES, JSPROP_ENUMERATE,  310
-		, JSDOCSTR("File type/mode flags (i.e. <tt>struct stat.st_mode</tt> value, compatible with <tt>file_chmod()</tt>)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("File type/mode flags (i.e. `struct stat.st_mode` value, compatible with `file_chmod()`)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "network_byte_order", FILE_PROP_NETWORK_ORDER, JSPROP_ENUMERATE,  311
-		, JSDOCSTR("Set to <i>true</i> if binary data is to be written and read in Network Byte Order (big end first)") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+		, JSDOCSTR("Set to *true* if binary data is to be written and read in Network Byte Order (big end "
+		           "first)") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "rot13", FILE_PROP_ROT13, JSPROP_ENUMERATE,  311
-		, JSDOCSTR("Set to <i>true</i> to enable automatic ROT13 translation of text") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+		, JSDOCSTR("Set to *true* to enable automatic ROT13 translation of text") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "uue", FILE_PROP_UUENCODED, JSPROP_ENUMERATE,  311
-		, JSDOCSTR("Set to <i>true</i> to enable automatic Unix-to-Unix encode and decode on <tt>read</tt> and <tt>write</tt> calls") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+		, JSDOCSTR("Set to *true* to enable automatic Unix-to-Unix encode and decode on `read` and `write` "
+		           "calls") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "yenc", FILE_PROP_YENCODED, JSPROP_ENUMERATE,  311
-		, JSDOCSTR("Set to <i>true</i> to enable automatic yEnc encode and decode on <tt>read</tt> and <tt>write</tt> calls") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+		, JSDOCSTR("Set to *true* to enable automatic yEnc encode and decode on `read` and `write` calls") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "base64", FILE_PROP_B64ENCODED, JSPROP_ENUMERATE,  311
-		, JSDOCSTR("Set to <i>true</i> to enable automatic Base64 encode and decode on <tt>read</tt> and <tt>write</tt> calls") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+		, JSDOCSTR("Set to *true* to enable automatic Base64 encode and decode on `read` and `write` calls") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	/* dynamically calculated */
 	{   "crc16", FILE_PROP_CRC16, FILE_PROP_FLAGS,   311
-		, JSDOCSTR("Calculated 16-bit CRC of file contents - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Calculated 16-bit CRC of file contents") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "crc32", FILE_PROP_CRC32, FILE_PROP_FLAGS,   311
-		, JSDOCSTR("Calculated 32-bit CRC of file contents - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Calculated 32-bit CRC of file contents") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "chksum", FILE_PROP_CHKSUM, FILE_PROP_FLAGS,   311
-		, JSDOCSTR("Calculated 32-bit checksum of file contents - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Calculated 32-bit checksum of file contents") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "md5_hex", FILE_PROP_MD5_HEX, FILE_PROP_FLAGS,   311
-		, JSDOCSTR("Calculated 128-bit MD5 digest of file contents as hexadecimal string - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+		, JSDOCSTR("Calculated 128-bit MD5 digest of file contents as hexadecimal string") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "md5_base64", FILE_PROP_MD5_B64, FILE_PROP_FLAGS,   311
-		, JSDOCSTR("Calculated 128-bit MD5 digest of file contents as base64-encoded string - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+		, JSDOCSTR("Calculated 128-bit MD5 digest of file contents as base64-encoded string") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "sha1_hex", FILE_PROP_SHA1_HEX, FILE_PROP_FLAGS,   31900
-		, JSDOCSTR("Calculated 160-bit SHA1 digest of file contents as hexadecimal string - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+		, JSDOCSTR("Calculated 160-bit SHA1 digest of file contents as hexadecimal string") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "sha1_base64", FILE_PROP_SHA1_B64, FILE_PROP_FLAGS,   31900
-		, JSDOCSTR("Calculated 160-bit SHA1 digest of file contents as base64-encoded string - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+		, JSDOCSTR("Calculated 160-bit SHA1 digest of file contents as base64-encoded string") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "sha256_hex", FILE_PROP_SHA256_HEX, FILE_PROP_FLAGS,   32200
-		, JSDOCSTR("Calculated 256-bit SHA-256 digest of file contents as hexadecimal string - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+		, JSDOCSTR("Calculated 256-bit SHA-256 digest of file contents as hexadecimal string") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "sha256_base64", FILE_PROP_SHA256_B64, FILE_PROP_FLAGS,   32200
-		, JSDOCSTR("Calculated 256-bit SHA-256 digest of file contents as base64-encoded string - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+		, JSDOCSTR("Calculated 256-bit SHA-256 digest of file contents as base64-encoded string") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	/* ini style elements */
 	{   "ini_key_len", FILE_INI_KEY_LEN, JSPROP_ENUMERATE,  317
 		, JSDOCSTR("Ini style: minimum key length (for left-justified white-space padded keys)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "ini_key_prefix", FILE_INI_KEY_PREFIX, JSPROP_ENUMERATE,  317
-		, JSDOCSTR("Ini style: key prefix (e.g. '\\t', null = default prefix)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+		, JSDOCSTR("Ini style: key prefix (e.g. '\\\\t', null = default prefix)") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "ini_section_separator", FILE_INI_SECTION_SEPARATOR, JSPROP_ENUMERATE,  317
-		, JSDOCSTR("Ini style: section separator (e.g. '\\n', null = default separator)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+		, JSDOCSTR("Ini style: section separator (e.g. '\\\\n', null = default separator)") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "ini_value_separator", FILE_INI_VALUE_SEPARATOR, JSPROP_ENUMERATE,  317
 		, JSDOCSTR("Ini style: value separator (e.g. ' = ', null = default separator)") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "ini_bit_separator", FILE_INI_BIT_SEPARATOR, JSPROP_ENUMERATE,  317
@@ -2946,46 +2938,46 @@ static jsSyncPropertySpec js_file_properties[] = {
 
 static jsSyncMethodSpec js_file_functions[] = {
 	{"open",            js_open,            1,  JSTYPE_BOOLEAN, JSDOCSTR("[<i>string</i> mode=\"w+\"] [,<i>bool</i> shareable=false] [,<i>number</i> buffer_length]")
-	 , JSDOCSTR("Open file, <i>shareable</i> defaults to <i>false</i>, <i>buffer_length</i> defaults to 2048 bytes, "
-		        "mode (default: <tt>'w+'</tt>) specifies the type of access requested for the file, as follows:<br>"
-		        "<tt>r&nbsp</tt> open for reading; if the file does not exist or cannot be found, the open call fails<br>"
-		        "<tt>w&nbsp</tt> open an empty file for writing; if the given file exists, its contents are destroyed<br>"
-		        "<tt>a&nbsp</tt> open for writing at the end of the file (appending); creates the file first if it doesn't exist<br>"
-		        "<tt>r+</tt> open for both reading and writing (the file must exist)<br>"
-		        "<tt>w+</tt> open an empty file for both reading and writing; if the given file exists, its contents are destroyed<br>"
-		        "<tt>a+</tt> open for reading and appending<br>"
-		        "<tt>b&nbsp</tt> open in binary (untranslated) mode; translations involving carriage-return and linefeed characters are suppressed (e.g. <tt>r+b</tt>)<br>"
-		        "<tt>x&nbsp</tt> open a <i>non-shareable</i> file (that must not already exist) for <i>exclusive</i> access<br>"
-		        "<br><b>Note:</b> When using the <tt>iniSet</tt> methods to modify a <tt>.ini</tt> file, "
-		        "the file must be opened for both reading <b>and</b> writing.<br>"
-		        "<br><b>Note:</b> To open an existing or create a new file for both reading and writing "
-		        "(e.g. updating an <tt>.ini</tt> file) "
-		        "use the <i>exists</i> property like so:<br>"
-		        "<tt>file.open(file.exists ? 'r+':'w+');</tt><br>"
-		        "<br><b>Note:</b> When <i>shareable</i> is <tt>false</tt>, uses the Synchronet <tt>nopen()</tt> function which will lock the file "
-		        "and perform automatic retries.  The lock mode is as follows:<br>"
-		        "<tt>r&nbsp</tt> DENYWRITE - Allows other scripts to open the file for reading, but not for writing.<br>"
-		        "<tt>w&nbsp</tt> DENYALL - Does not allow other scripts to open the file when <i>shareable</i> is set to true<br>"
-		        "<tt>a&nbsp</tt> DENYALL - Does not allow other scripts to open the file when <i>shareable</i> is set to true<br>"
-		        "<tt>r+</tt> DENYALL - Does not allow other scripts to open the file when <i>shareable</i> is set to true<br>"
-		        "<tt>w+</tt> DENYALL - Does not allow other scripts to open the file when <i>shareable</i> is set to true<br>"
-		        "<tt>a+</tt> DENYALL - Does not allow other scripts to open the file when <i>shareable</i> is set to true<br>"
-		        "<br>When <i>shareable</i> is <tt>true</tt> uses the standard C <tt>fopen()</tt> function, "
-		        "and will only attempt to open the file once and will perform no locking.<br>"
-		        "The behavior when one script has a file opened with <i>shareable</i> set to a different value than is used "
-		        "with a new call is OS specific.  On Windows, the second open will always fail and on *nix, "
-		        "the second open will always succeed.<br>"
+	 , JSDOCSTR("Open file, *shareable* defaults to *false*, *buffer_length* defaults to 2048 bytes, mode "
+		        "(default: `'w+'`) specifies the type of access requested for the file, as follows:\\\n"
+		        "`r ` open for reading; if the file does not exist or cannot be found, the open call "
+		        "fails\\\n`w ` open an empty file for writing; if the given file exists, its contents are "
+		        "destroyed\\\n`a ` open for writing at the end of the file (appending); creates the file "
+		        "first if it doesn't exist\\\n`r+` open for both reading and writing (the file must "
+		        "exist)\\\n`w+` open an empty file for both reading and writing; if the given file exists, "
+		        "its contents are destroyed\\\n`a+` open for reading and appending\\\n"
+		        "`b ` open in binary (untranslated) mode; translations involving carriage-return and "
+		        "linefeed characters are suppressed (e.g. `r+b`)\\\n"
+		        "`x ` open a *non-shareable* file (that must not already exist) for *exclusive* access\\\n"
+		        "\\\n**Note:** When using the `iniSet` methods to modify a `.ini` file, the file must be "
+		        "opened for both reading **and** writing.\\\n"
+		        "\\\n**Note:** To open an existing or create a new file for both reading and writing (e.g. "
+		        "updating an `.ini` file) use the *exists* property like so:\\\n"
+		        "`file.open(file.exists ? 'r+':'w+');`\\\n"
+		        "\\\n**Note:** When *shareable* is `false`, uses the Synchronet `nopen()` function which "
+		        "will lock the file and perform automatic retries.  The lock mode is as follows:\\\n"
+		        "`r ` DENYWRITE - Allows other scripts to open the file for reading, but not for "
+		        "writing.\\\n`w ` DENYALL - Does not allow other scripts to open the file when "
+		        "*shareable* is set to true\\\n`a ` DENYALL - Does not allow other scripts to open the "
+		        "file when *shareable* is set to true\\\n`r+` DENYALL - Does not allow other scripts to "
+		        "open the file when *shareable* is set to true\\\n"
+		        "`w+` DENYALL - Does not allow other scripts to open the file when *shareable* is set to "
+		        "true\\\n`a+` DENYALL - Does not allow other scripts to open the file when *shareable* is "
+		        "set to true\\\n\\\nWhen *shareable* is `true` uses the standard C `fopen()` function, and "
+		        "will only attempt to open the file once and will perform no locking.\\\n"
+		        "The behavior when one script has a file opened with *shareable* set to a different value "
+		        "than is used with a new call is OS specific.  On Windows, the second open will always "
+		        "fail and on \\*nix, the second open will always succeed."
 		        )
 	 , 310},
 	{"popen",           js_popen,           1,  JSTYPE_BOOLEAN, JSDOCSTR("[<i>string</i> mode=\"r+\"] [,<i>number</i> buffer_length]")
-	 , JSDOCSTR("Open pipe to command, <i>buffer_length</i> defaults to 2048 bytes, "
-		        "mode (default: <tt>'r+'</tt>) specifies the type of access requested for the file, as follows:<br>"
-		        "<tt>r&nbsp</tt> read the programs stdout;<br>"
-		        "<tt>w&nbsp</tt> write to the programs stdin<br>"
-		        "<tt>r+</tt> open for both reading stdout and writing stdin<br>"
-		        "Append <tt>b</tt> to the mode for binary (no new-line translation).<br>"
-		        "In <tt>'r+'</tt> mode, call <tt>flush()</tt> between writing and reading.<br>"
-		        "<tt>close()</tt> waits for the command to exit."
+	 , JSDOCSTR("Open pipe to command, *buffer_length* defaults to 2048 bytes, mode (default: `'r+'`) "
+		        "specifies the type of access requested for the file, as follows:\\\n"
+		        "`r ` read the programs stdout;\\\n`w ` write to the programs stdin\\\n"
+		        "`r+` open for both reading stdout and writing stdin\\\n"
+		        "Append `b` to the mode for binary (no new-line translation).\\\n"
+		        "In `'r+'` mode, call `flush()` between writing and reading.\\\n"
+		        "`close()` waits for the command to exit."
 		        )
 	 , 315},
 	{"close",           js_close,           0,  JSTYPE_VOID,    JSDOCSTR("")
@@ -3002,52 +2994,53 @@ static jsSyncMethodSpec js_file_functions[] = {
 	 , JSDOCSTR("Flush/commit buffers to disk")
 	 , 310},
 	{"rewind",          js_rewind,          0,  JSTYPE_BOOLEAN, JSDOCSTR("")
-	 , JSDOCSTR("Repositions the file pointer (<i>position</i>) to the beginning of a file "
-		        "and clears error and end-of-file indicators")
+	 , JSDOCSTR("Repositions the file pointer (*position*) to the beginning of a file and clears error and "
+		        "end-of-file indicators")
 	 , 311},
 	{"truncate",        js_truncate,        0,  JSTYPE_BOOLEAN, JSDOCSTR("[length=0]")
-	 , JSDOCSTR("Changes the file <i>length</i> (default: 0) and repositions the file pointer "
-		        "(<i>position</i>) to the new end-of-file")
+	 , JSDOCSTR("Changes the file *length* (default: 0) and repositions the file pointer (*position*) to "
+		        "the new end-of-file")
 	 , 314},
 	{"lock",            js_lock,            2,  JSTYPE_BOOLEAN, JSDOCSTR("[offset=0] [,length=<i>file_length</i>-<i>offset</i>]")
-	 , JSDOCSTR("Lock file record for exclusive access (file must be opened <i>shareable</i>)")
+	 , JSDOCSTR("Lock file record for exclusive access (file must be opened *shareable*)")
 	 , 310},
 	{"unlock",          js_unlock,          2,  JSTYPE_BOOLEAN, JSDOCSTR("[offset=0] [,length=<i>file_length</i>-<i>offset</i>]")
 	 , JSDOCSTR("Unlock file record for exclusive access")
 	 , 310},
 	{"read",            js_read,            0,  JSTYPE_STRING,  JSDOCSTR("[maxlen=<i>file_length</i>-<i>file_position</i>]")
 	 , JSDOCSTR("Read a string from file (optionally unix-to-unix or base64 encoding in the process), "
-		        "<i>maxlen</i> defaults to the current length of the file minus the current file position")
+		        "*maxlen* defaults to the current length of the file minus the current file position")
 	 , 310},
 	{"readln",          js_readln,          0,  JSTYPE_STRING,  JSDOCSTR("[maxlen=512]")
-	 , JSDOCSTR("Read a line-feed terminated string, <i>maxlen</i> defaults to 512 characters. "
-		        "Returns <i>null</i> upon end of file.")
+	 , JSDOCSTR("Read a line-feed terminated string, *maxlen* defaults to 512 characters. Returns *null* "
+		        "upon end of file.")
 	 , 310},
 	{"readBin",         js_readbin,         0,  JSTYPE_NUMBER,  JSDOCSTR("[bytes=4 [,count=1]]")
-	 , JSDOCSTR("Read one or more binary integers from the file, default number of <i>bytes</i> is 4 (32-bits). "
+	 , JSDOCSTR("Read one or more binary integers from the file, default number of *bytes* is 4 (32-bits). "
 		        "if count is not equal to 1, an array is returned (even if no integers were read)")
 	 , 310},
 	{"readAll",         js_readall,         0,  JSTYPE_ARRAY,   JSDOCSTR("[maxlen=512]")
-	 , JSDOCSTR("Read all lines into an array of strings, <i>maxlen</i> defaults to 512 characters")
+	 , JSDOCSTR("Read all lines into an array of strings, *maxlen* defaults to 512 characters")
 	 , 310},
 	{"raw_read",        js_raw_read,        0,  JSTYPE_STRING,  JSDOCSTR("[maxlen=1]")
-	 , JSDOCSTR("Read a string from underlying file descriptor. "
-		        "Undefined results when mixed with any other read/write methods except raw_write, including indirect ones. "
-		        "<i>maxlen</i> defaults to one")
+	 , JSDOCSTR("Read a string from underlying file descriptor. Undefined results when mixed with any "
+		        "other read/write methods except raw_write, including indirect ones. *maxlen* defaults to "
+		        "one")
 	 , 317},
 	{"raw_pollin",      js_raw_pollin,      0,  JSTYPE_BOOLEAN, JSDOCSTR("[timeout]")
-	 , JSDOCSTR("Waits up to <i>timeout</i> milliseconds (or forever if timeout is not specified) for data to be available "
-		        "via raw_read().")
+	 , JSDOCSTR("Waits up to *timeout* milliseconds (or forever if timeout is not specified) for data to "
+		        "be available via raw_read().")
 	 , 317},
 	{"write",           js_write,           1,  JSTYPE_BOOLEAN, JSDOCSTR("text [,length=<i>text_length</i>]")
 	 , JSDOCSTR("Write a string to the file (optionally unix-to-unix or base64 decoding in the process). "
-		        "If the specified <i>length</i> is longer than the <i>text</i>, the remaining length will be written as NUL bytes.")
+		        "If the specified *length* is longer than the *text*, the remaining length will be written "
+		        "as NUL bytes.")
 	 , 310},
 	{"writeln",         js_writeln,         0,  JSTYPE_BOOLEAN, JSDOCSTR("[text]")
 	 , JSDOCSTR("Write a new-line terminated string (a line of text) to the file")
 	 , 310},
 	{"writeBin",        js_writebin,        1,  JSTYPE_BOOLEAN, JSDOCSTR("value(s) [,bytes=4]")
-	 , JSDOCSTR("Write one or more binary integers to the file, default number of <i>bytes</i> is 4 (32-bits). "
+	 , JSDOCSTR("Write one or more binary integers to the file, default number of *bytes* is 4 (32-bits). "
 		        "If value is an array, writes the entire array to the file.")
 	 , 310},
 	{"writeAll",        js_writeall,        0,  JSTYPE_BOOLEAN, JSDOCSTR("array lines")
@@ -3058,77 +3051,78 @@ static jsSyncMethodSpec js_file_functions[] = {
 		        "Undefined results when mixed with any other read/write methods except raw_read, including indirect ones.")
 	 , 317},
 	{"printf",          js_fprintf,         0,  JSTYPE_NUMBER,  JSDOCSTR("format [,args]")
-	 , JSDOCSTR("Write a C-style formatted string to the file (ala the standard C <tt>fprintf</tt> function)")
+	 , JSDOCSTR("Write a C-style formatted string to the file (ala the standard C `fprintf` function)")
 	 , 310},
 	{"iniGetSections",  js_iniGetSections,  0,  JSTYPE_ARRAY,   JSDOCSTR("[prefix=<i>none</i>]")
-	 , JSDOCSTR("Parse all section names from a <tt>.ini</tt> file (format = '<tt>[section]</tt>') "
-		        "and return the section names as an <i>array of strings</i>, "
-		        "optionally, only those section names that begin with the specified <i>prefix</i>")
+	 , JSDOCSTR("Parse all section names from a `.ini` file (format = '`[section]`') and return the "
+		        "section names as an *array of strings*, optionally, only those section names that begin "
+		        "with the specified *prefix*")
 	 , 311},
 	{"iniGetKeys",      js_iniGetKeys,      1,  JSTYPE_ARRAY,   JSDOCSTR("[section=<i>root</i>]")
-	 , JSDOCSTR("Parse all key names from the specified <i>section</i> in a <tt>.ini</tt> file "
-		        "and return the key names as an <i>array of strings</i>. "
-		        "if <i>section</i> is undefined, returns key names from the <i>root</i> section")
+	 , JSDOCSTR("Parse all key names from the specified *section* in a `.ini` file and return the key "
+		        "names as an *array of strings*. if *section* is undefined, returns key names from the "
+		        "*root* section")
 	 , 311},
 	{"iniGetValue",     js_iniGetValue,     3,  JSTYPE_UNDEF,   JSDOCSTR("section, key [,default=<i>none</i>]")
-	 , JSDOCSTR("Parse a key from a <tt>.ini</tt> file and return its value (format = '<tt>key = value</tt>'). "
-		        "To parse a key from the <i>root</i> section, pass <i>null</i> for <i>section</i>. "
-		        "Returns the specified <i>default</i> value if the key or value is missing or invalid.<br>"
-		        "Returns a <i>bool</i>, <i>number</i>, <i>string</i>, <i>date</i>, or an <i>array of strings</i> "
-		        "determined by the type of <i>default</i> value specified. "
-		        "<br><b>Note:</b> To insure that any/all values are returned as a string (e.g. numeric passwords are <b>not</b> returned as a <i>number</i>), "
-		        "pass an empty string ('') for the <i>default</i> value." )
+	 , JSDOCSTR("Parse a key from a `.ini` file and return its value (format = '`key = value`'). To parse "
+		        "a key from the *root* section, pass *null* for *section*. Returns the specified *default* "
+		        "value if the key or value is missing or invalid.\\\n"
+		        "Returns a *bool*, *number*, *string*, *date*, or an *array of strings* determined by the "
+		        "type of *default* value specified. \\\n**Note:** To insure that any/all values are "
+		        "returned as a string (e.g. numeric passwords are **not** returned as a *number*), pass an "
+		        "empty string ('') for the *default* value." )
 	 , 311},
 	{"iniSetValue",     js_iniSetValue,     3,  JSTYPE_BOOLEAN, JSDOCSTR("section, key, [value=<i>none</i>]")
-	 , JSDOCSTR("Set the specified <i>key</i> to the specified <i>value</i> in the specified <i>section</i> "
-		        "of a <tt>.ini</tt> file. "
-		        "to set a key in the <i>root</i> section, pass <i>null</i> for <i>section</i>. ")
+	 , JSDOCSTR("Set the specified *key* to the specified *value* in the specified *section* of a `.ini` "
+		        "file. to set a key in the *root* section, pass *null* for *section*. ")
 	 , 312},
 	{"iniGetObject",    js_iniGetObject,    1,  JSTYPE_OBJECT,  JSDOCSTR("[section=<i>root</i>] [,<i>bool</i> lowercase=false] "
 		                                                                 "[,<i>bool</i> blanks=false] [,<i>bool</i> strings=false]")
-	 , JSDOCSTR("Parse an entire section from a .ini file "
-		        "and return all of its keys (optionally lowercased) and values as properties of an object.<br>"
-		        "If <i>section</i> is <tt>null</tt> or <tt>undefined</tt>, returns keys and values from the <i>root</i> section.<br>"
-		        "If <i>blanks</i> is <tt>true</tt> then empty string (instead of <tt>undefined</tt>) values may included in the returned object.<br>"
-		        "If <i>strings</i> is <tt>true</tt> then all values are returned as strings, exactly as they appear in the file, "
-		        "rather than converted to numbers or Booleans (v3.22).<br>"
-		        "Returns <i>null</i> if the specified <i>section</i> does not exist in the file or the file has not been opened.")
+	 , JSDOCSTR("Parse an entire section from a .ini file and return all of its keys (optionally "
+		        "lowercased) and values as properties of an object.\\\n"
+		        "If *section* is `null` or `undefined`, returns keys and values from the *root* "
+		        "section.\\\nIf *blanks* is `true` then empty string (instead of `undefined`) values may "
+		        "included in the returned object.\\\nIf *strings* is `true` then all values are returned "
+		        "as strings, exactly as they appear in the file, rather than converted to numbers or "
+		        "Booleans (v3.22).\\\nReturns *null* if the specified *section* does not exist in the file "
+		        "or the file has not been opened.")
 	 , 311},
 	{"iniSetObject",    js_iniSetObject,    2,  JSTYPE_BOOLEAN, JSDOCSTR("section, <i>object</i> object")
-	 , JSDOCSTR("Write all the properties of the specified <i>object</i> as separate <tt>key=value</tt> pairs "
-		        "in the specified <i>section</i> of a <tt>.ini</tt> file.<br>"
-		        "To write an object in the <i>root</i> section, pass <i>null</i> for <i>section</i>."
-		        "<br><b>Note:</b> this method does not remove unreferenced keys from an existing section. "
-		        "If your intention is to <i>replace</i> an existing section, use the <tt>iniRemoveSection</tt> function first." )
+	 , JSDOCSTR("Write all the properties of the specified *object* as separate `key=value` pairs in the "
+		        "specified *section* of a `.ini` file.\\\n"
+		        "To write an object in the *root* section, pass *null* for *section*.\\\n"
+		        "**Note:** this method does not remove unreferenced keys from an existing section. If your "
+		        "intention is to *replace* an existing section, use the `iniRemoveSection` function first." )
 	 , 312},
 	{"iniGetAllObjects", js_iniGetAllObjects, 1,  JSTYPE_ARRAY,   JSDOCSTR("[<i>string</i> name_property] [,<i>string</i> prefix=<i>none</i>] [,<i>bool</i> lowercase=false] "
 		                                                                   "[,blanks=false] [,<i>bool</i> strings=false]")
-	 , JSDOCSTR("Parse all sections from a .ini file and return all (non-<i>root</i>) sections "
-		        "in an array of objects with each section's keys (optionally lowercased) as properties of each object.<br>"
-		        "<i>name_property</i> is the name of the property to create to contain the section's name "
-		        "(optionally lowercased, default is <tt>\"name\"</tt>), "
-		        "the optional <i>prefix</i> has the same use as in the <tt>iniGetSections</tt> method.<br>"
-		        "If a (String) <i>prefix</i> is specified, it is removed from each section's name.<br>"
-		        "If <i>blanks</i> is <tt>true</tt> then empty string (instead of <tt>undefined</tt>) values may be included in the returned objects.<br>"
-		        "If <i>strings</i> is <tt>true</tt> then all values are returned as strings, exactly as they appear in the file, "
-		        "rather than converted to numbers or Booleans (v3.22)."
+	 , JSDOCSTR("Parse all sections from a .ini file and return all (non-*root*) sections in an array of "
+		        "objects with each section's keys (optionally lowercased) as properties of each object.\\\n"
+		        "*name_property* is the name of the property to create to contain the section's name "
+		        "(optionally lowercased, default is `\"name\"`), the optional *prefix* has the same use as "
+		        "in the `iniGetSections` method.\\\nIf a (String) *prefix* is specified, it is removed "
+		        "from each section's name.\\\nIf *blanks* is `true` then empty string (instead of "
+		        "`undefined`) values may be included in the returned objects.\\\n"
+		        "If *strings* is `true` then all values are returned as strings, exactly as they appear in "
+		        "the file, rather than converted to numbers or Booleans (v3.22)."
 		        )
 	 , 311},
 	{"iniSetAllObjects", js_iniSetAllObjects, 1,  JSTYPE_BOOLEAN, JSDOCSTR("<i>object</i> array [,name_property=\"name\"]")
-	 , JSDOCSTR("Write an array of objects to a .ini file, each object in its own section named "
-		        "after the object's <i>name_property</i> (default: <tt>name</tt>)")
+	 , JSDOCSTR("Write an array of objects to a .ini file, each object in its own section named after the "
+		        "object's *name_property* (default: `name`)")
 	 , 312},
 	{"iniRemoveKey",    js_iniRemoveKey,    2,  JSTYPE_BOOLEAN, JSDOCSTR("section, key")
-	 , JSDOCSTR("Remove specified <i>key</i> from specified <i>section</i> in <tt>.ini</tt> file.")
+	 , JSDOCSTR("Remove specified *key* from specified *section* in `.ini` file.")
 	 , 314},
 	{"iniRemoveSection", js_iniRemoveSection, 1,  JSTYPE_BOOLEAN, JSDOCSTR("section")
-	 , JSDOCSTR("Remove specified <i>section</i> from <tt>.ini</tt> file.")
+	 , JSDOCSTR("Remove specified *section* from `.ini` file.")
 	 , 314},
 	{"iniRemoveSections", js_iniRemoveSections, 1, JSTYPE_BOOLEAN,    JSDOCSTR("[prefix]")
-	 , JSDOCSTR("Remove all sections from <tt>.ini</tt> file, optionally only sections with the specified section name <i>prefix</i>.")
+	 , JSDOCSTR("Remove all sections from `.ini` file, optionally only sections with the specified section "
+	            "name *prefix*.")
 	 , 32000},
 	{"iniReadAll",      js_iniReadAll,      0,  JSTYPE_ARRAY,   JSDOCSTR("")
-	 , JSDOCSTR("Read entire <tt>.ini</tt> file into an array of strings (with <tt>!include</tt>ed files).")
+	 , JSDOCSTR("Read entire `.ini` file into an array of strings (with `!include`ed files).")
 	 , 31802},
 	{0}
 };

@@ -24,10 +24,10 @@
 
 #ifdef BUILD_JSDOCS
 static const char js_filebase_desc[] = "Class used for accessing file databases";
-static const char js_filebase_desc_ctor[] = "To create a new FileBase object: "
-	                           "<tt>var filebase = new FileBase(<i>string</i> code_or_path, [<i>bool</i> is_path=false])</tt><br>"
-	                           "where <i>code_or_path</i> is a file directory internal code, or ...<br>"
-	                           "when <i>is_path</i> is <tt>true</tt>, the string parameter specifies the path to a file base (not an internal code) - new behavior in v3.21.";
+static const char js_filebase_desc_ctor[] = "To create a new FileBase object: `var filebase = new FileBase(`*`string`*` code_or_path, "
+	                           "[`*`bool`*` is_path=false])`\\\nwhere *code_or_path* is a file directory internal code, "
+	                           "or ...\\\nwhen *is_path* is `true`, the string parameter specifies the path to a file "
+	                           "base (not an internal code) - new behavior in v3.21.";
 #endif
 #include "sauce.h"
 #include "filedat.h"
@@ -1785,37 +1785,37 @@ static jsSyncPropertySpec js_filebase_properties[] = {
 /*		 name				,tinyid					,flags,				ver	*/
 
 	{   "error", FB_PROP_LAST_ERROR, FB_PROP_FLAGS,     31900
-		, JSDOCSTR("Last occurred file base error description - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+		, JSDOCSTR("Last occurred file base error description") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "last_error", FB_PROP_LAST_ERROR, JSPROP_READONLY,   31900 , NULL JSDOCTYPE(JSDOC_TYPE_STRING)},               /* alias */
 	{   "status", FB_PROP_STATUS, FB_PROP_FLAGS,     31900
-		, JSDOCSTR("Return value of last <i>SMB Library</i> function call - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Return value of last *SMB Library* function call") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "file", FB_PROP_FILE, FB_PROP_FLAGS,     31900
-		, JSDOCSTR("Base path and filename of file base - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+		, JSDOCSTR("Base path and filename of file base") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "debug", FB_PROP_DEBUG, 0,                 31900 , NULL JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "retry_time", FB_PROP_RETRY_TIME, JSPROP_ENUMERATE,  31900
 		, JSDOCSTR("File base open/lock retry timeout (in seconds)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "retry_delay", FB_PROP_RETRY_DELAY, JSPROP_ENUMERATE,  31900
 		, JSDOCSTR("Delay between file base open/lock retries (in milliseconds)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "first_file", FB_PROP_FIRST_FILE, FB_PROP_FLAGS,     31900
-		, JSDOCSTR("First file number - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("First file number") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "last_file", FB_PROP_LAST_FILE, FB_PROP_FLAGS,     31900
-		, JSDOCSTR("Last file number - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Last file number") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "last_file_time", FB_PROP_LAST_FILE_TIME, FB_PROP_FLAGS,     31900
-		, JSDOCSTR("Time-stamp of last file - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Time-stamp of last file") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "files", FB_PROP_FILES, FB_PROP_FLAGS,     31900
-		, JSDOCSTR("Total number of files - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Total number of files") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "update_time", FB_PROP_UPDATE_TIME, JSPROP_ENUMERATE,  31900
 		, JSDOCSTR("Time-stamp of file base index (only writable when file base is closed)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "max_files", FB_PROP_MAX_FILES, FB_PROP_FLAGS,     31900
-		, JSDOCSTR("Maximum number of files before expiration - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Maximum number of files before expiration") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "max_age", FB_PROP_MAX_AGE, FB_PROP_FLAGS,     31900
-		, JSDOCSTR("Maximum age (in days) of files to store - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Maximum age (in days) of files to store") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "attributes", FB_PROP_ATTR, FB_PROP_FLAGS,     31900
-		, JSDOCSTR("File base attributes - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("File base attributes") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "dirnum", FB_PROP_DIRNUM, FB_PROP_FLAGS,     31900
-		, JSDOCSTR("Directory number (0-based, -1 if invalid) - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Directory number (0-based, -1 if invalid)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "is_open", FB_PROP_IS_OPEN, FB_PROP_FLAGS,     31900
-		, JSDOCSTR("<i>true</i> if the file base has been opened successfully - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+		, JSDOCSTR("*true* if the file base has been opened successfully") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{0}
 };
 
@@ -1827,7 +1827,8 @@ static jsSyncMethodSpec js_filebase_functions[] = {
 	 , 31900},
 	{"lock",            js_lock,           0, JSTYPE_BOOLEAN
 	 , JSDOCSTR("")
-	 , JSDOCSTR("Lock an open file base for maintenance (prevents subsequent/concurrent opens if locked successfully, i.e. returns <tt>true</tt>)")
+	 , JSDOCSTR("Lock an open file base for maintenance (prevents subsequent/concurrent opens if locked "
+	            "successfully, i.e. returns `true`)")
 	 , 32105},
 	{"unlock",          js_unlock,         0, JSTYPE_BOOLEAN
 	 , JSDOCSTR("")
@@ -1839,41 +1840,38 @@ static jsSyncMethodSpec js_filebase_functions[] = {
 	 , 31900},
 	{"get",             js_get_file,        2, JSTYPE_OBJECT
 	 , JSDOCSTR("<i>string</i> filename or <i>object</i> file-meta-object [,<i>number</i> detail=FileBase.DETAIL.NORM]")
-	 , JSDOCSTR("Get a file metadata object or <tt>null</tt> on failure. "
-		        "The file-meta-object may contain the following properties (depending on <i>detail</i> value):<br>"
-		        "<table>"
-		        "<tr><td align=top><tt>name</tt><td>Filename <i>(required)</i>"
-		        "<tr><td align=top><tt>vpath</tt><td>Virtual path to file <i>READ ONLY</i>"
-		        "<tr><td align=top><tt>desc</tt><td>Description (summary, 58 chars or less)"
-		        "<tr><td align=top><tt>extdesc</tt><td>Extended description (multi-line description, e.g. DIZ)"
-		        "<tr><td align=top><tt>author</tt><td>File author name (e.g. from SAUCE record)"
-		        "<tr><td align=top><tt>author_org</tt><td>File author organization (group, e.g. from SAUCE record)"
-		        "<tr><td align=top><tt>from</tt><td>Uploader's user name (e.g. for awarding credits)"
-		        "<tr><td align=top><tt>from_ip_addr</tt><td>Uploader's IP address (if available, for security tracking)"
-		        "<tr><td align=top><tt>from_host_name</tt><td>Uploader's host name (if available, for security tracking)"
-		        "<tr><td align=top><tt>from_protocol</tt><td>TCP/IP protocol used by uploader (if available, for security tracking)"
-		        "<tr><td align=top><tt>from_port</tt><td>TCP/UDP port number used by uploader (if available, for security tracking)"
-		        "<tr><td align=top><tt>to_list</tt><td>Comma-separated list of recipient user numbers (for user-to-user transfers)"
-		        "<tr><td align=top><tt>tags</tt><td>Space-separated list of tags"
-		        "<tr><td align=top><tt>anon</tt><td><tt>true</tt> if the file was uploaded anonymously"
-		        "<tr><td align=top><tt>size</tt><td>File size, in bytes, at the time of upload"
-		        "<tr><td align=top><tt>cost</tt><td>File credit value (0=free)"
-		        "<tr><td align=top><tt>time</tt><td>File modification date/time (in time_t format)"
-		        "<tr><td align=top><tt>added</tt><td>Date/time file was uploaded/imported (in time_t format)"
-		        "<tr><td align=top><tt>last_downloaded</tt><td>Date/time file was last downloaded (in time_t format) or 0=never"
-		        "<tr><td align=top><tt>times_downloaded</tt><td>Total number of times file has been downloaded"
-		        "<tr><td align=top><tt>crc16</tt><td>16-bit CRC of file contents"
-		        "<tr><td align=top><tt>crc32</tt><td>32-bit CRC of file contents"
-		        "<tr><td align=top><tt>md5</tt><td>128-bit MD5 digest of file contents (hexadecimal)"
-		        "<tr><td align=top><tt>sha1</tt><td>160-bit SHA-1 digest of file contents (hexadecimal)"
-		        "<tr><td align=top><tt>auxdata</tt><td>File auxiliary information (JSON)"
-		        "</table>"
+	 , JSDOCSTR("Get a file metadata object or `null` on failure. The file-meta-object may contain the "
+		        "following properties (depending on *detail* value):\n"
+		        "\n| `name` | Filename *(required)* |\n| `vpath` | Virtual path to file *READ ONLY* |\n"
+		        "| `desc` | Description (summary, 58 chars or less) |\n"
+		        "| `extdesc` | Extended description (multi-line description, e.g. DIZ) |\n"
+		        "| `author` | File author name (e.g. from SAUCE record) |\n"
+		        "| `author_org` | File author organization (group, e.g. from SAUCE record) |\n"
+		        "| `from` | Uploader's user name (e.g. for awarding credits) |\n"
+		        "| `from_ip_addr` | Uploader's IP address (if available, for security tracking) |\n"
+		        "| `from_host_name` | Uploader's host name (if available, for security tracking) |\n"
+		        "| `from_protocol` | TCP/IP protocol used by uploader (if available, for security "
+		        "tracking) |\n| `from_port` | TCP/UDP port number used by uploader (if available, for "
+		        "security tracking) |\n| `to_list` | Comma-separated list of recipient user numbers (for "
+		        "user-to-user transfers) |\n| `tags` | Space-separated list of tags |\n"
+		        "| `anon` | `true` if the file was uploaded anonymously |\n"
+		        "| `size` | File size, in bytes, at the time of upload |\n"
+		        "| `cost` | File credit value (0=free) |\n"
+		        "| `time` | File modification date/time (in time_t format) |\n"
+		        "| `added` | Date/time file was uploaded/imported (in time_t format) |\n"
+		        "| `last_downloaded` | Date/time file was last downloaded (in time_t format) or 0=never |\n"
+		        "| `times_downloaded` | Total number of times file has been downloaded |\n"
+		        "| `crc16` | 16-bit CRC of file contents |\n"
+		        "| `crc32` | 32-bit CRC of file contents |\n"
+		        "| `md5` | 128-bit MD5 digest of file contents (hexadecimal) |\n"
+		        "| `sha1` | 160-bit SHA-1 digest of file contents (hexadecimal) |\n"
+		        "| `auxdata` | File auxiliary information (JSON) |"
 		        )
 	 , 31900},
 	{"get_list",        js_get_file_list,   4, JSTYPE_ARRAY
 	 , JSDOCSTR("[<i>string</i> filespec] [,<i>number</i> detail=FileBase.DETAIL.NORM] [,<i>number</i> since-time=0] [,<i>bool</i> sort=true [,<i>number</i> order]]")
-	 , JSDOCSTR("Get a list (array) of file metadata objects"
-		        ", the default sort order is the sysop-configured order or <tt>FileBase.SORT.NAME_AI</tt>"
+	 , JSDOCSTR("Get a list (array) of file metadata objects, the default sort order is the "
+		        "sysop-configured order or `FileBase.SORT.NAME_AI`"
 		        )
 	 , 31900},
 	{"get_name",        js_get_file_name,   1, JSTYPE_STRING
@@ -1882,8 +1880,8 @@ static jsSyncMethodSpec js_filebase_functions[] = {
 	 , 31900},
 	{"get_names",       js_get_file_names,  3, JSTYPE_ARRAY
 	 , JSDOCSTR("[<i>string</i> filespec] [,<i>number</i> since-time=0] [,<i>bool</i> sort=true [,<i>number</i> order]]")
-	 , JSDOCSTR("Get a list of index-formatted (e.g. shortened) filenames (strings) from file base index"
-		        ", the default sort order is the sysop-configured order or <tt>FileBase.SORT.NAME_AI</tt>")
+	 , JSDOCSTR("Get a list of index-formatted (e.g. shortened) filenames (strings) from file base index, "
+		        "the default sort order is the sysop-configured order or `FileBase.SORT.NAME_AI`")
 	 , 31900},
 	{"get_path",        js_get_file_path,   1, JSTYPE_STRING
 	 , JSDOCSTR("<i>string</i> filename or <i>object</i> file-meta-object")
@@ -1899,7 +1897,9 @@ static jsSyncMethodSpec js_filebase_functions[] = {
 	 , 31900},
 	{"add",             js_add_file,        1, JSTYPE_BOOLEAN
 	 , JSDOCSTR("<i>object</i> file-meta-object [,<i>bool</i> use_diz=true-if-no-extdesc] [,<i>object</i> client=none]")
-	 , JSDOCSTR("Add a file to the file base, returning <tt>true</tt> on success or <tt>false</tt> upon failure.  Pass <tt>use_diz</tt> parameter as <tt>true</tt> or <tt>false</tt> to force or prevent the extraction/import of description file (e.g. FILE_ID.DIZ) within archive (e.g. ZIP) file.")
+	 , JSDOCSTR("Add a file to the file base, returning `true` on success or `false` upon failure.  Pass "
+	            "`use_diz` parameter as `true` or `false` to force or prevent the extraction/import of "
+	            "description file (e.g. FILE_ID.DIZ) within archive (e.g. ZIP) file.")
 	 , 31900},
 	{"remove",          js_remove_file,     2, JSTYPE_BOOLEAN
 	 , JSDOCSTR("filename [,<i>bool</i> delete=false]")

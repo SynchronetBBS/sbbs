@@ -623,11 +623,11 @@ JSObject* js_CreateMsgAreaObject(JSContext* cx, JSObject* parent, scfg_t* cfg
 static jsSyncPropertySpec js_msg_area_doc_properties[] = {
 /*		 name,	tinyid,	flags,	ver	*/
 	{   "settings",	0,	JSPROP_ENUMERATE,	31006
-	    , JSDOCSTR("Message area settings (bit-flags) - see <tt>MM_*</tt> in <tt>sbbsdefs.js</tt> for details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("Message area settings (bit-flags) - see `MM_*` in `sbbsdefs.js` for details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "fido_netmail_settings",	0,	JSPROP_ENUMERATE,	317
-	    , JSDOCSTR("FidoNet NetMail settings (bit-flags) - see <tt>NMAIL_*</tt> in <tt>sbbsdefs.js</tt> for details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("FidoNet NetMail settings (bit-flags) - see `NMAIL_*` in `sbbsdefs.js` for details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "inet_netmail_settings",	0,	JSPROP_ENUMERATE,	317
-	    , JSDOCSTR("Internet NetMail settings (bit-flags) - see <tt>NMAIL_*</tt> in <tt>sbbsdefs.js</tt> for details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("Internet NetMail settings (bit-flags) - see `NMAIL_*` in `sbbsdefs.js` for details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "fido_netmail_cost",	0,	JSPROP_ENUMERATE,	322
 	    , JSDOCSTR("Credits charged per recipient to send a FidoNet NetMail message") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "inet_netmail_cost",	0,	JSPROP_ENUMERATE,	322
@@ -697,7 +697,7 @@ static jsSyncPropertySpec js_msg_area_grp_list_sub_list_doc_properties[] = {
 	{   "qwknet_tagline",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31006
 	    , JSDOCSTR("QWK Network tagline") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "settings",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31006
-	    , JSDOCSTR("Toggle options (bit-flags) - see <tt>SUB_*</tt> in <tt>sbbsdefs.js</tt> for details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("Toggle options (bit-flags) - see `SUB_*` in `sbbsdefs.js` for details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "ptridx",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31006
 	    , JSDOCSTR("Index into message scan configuration/pointer file") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "qwk_conf",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31006
@@ -709,11 +709,11 @@ static jsSyncPropertySpec js_msg_area_grp_list_sub_list_doc_properties[] = {
 	{   "max_age",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31006
 	    , JSDOCSTR("Configured maximum age (in days) of messages before expiration") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "print_mode",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31702
-	    , JSDOCSTR("Additional print mode flags to use when printing messages - see <tt>P_*</tt> in "
-		"<tt>sbbsdefs.js</tt> for details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("Additional print mode flags to use when printing messages - see `P_*` in `sbbsdefs.js` "
+		"for details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "print_mode_neg",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31702
-	    , JSDOCSTR("Print mode flags to <i>negate</i> when printing messages - see <tt>P_*</tt> in "
-		"<tt>sbbsdefs.js</tt> for details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("Print mode flags to *negate* when printing messages - see `P_*` in `sbbsdefs.js` for "
+		"details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "can_access",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
 	    , JSDOCSTR("User has sufficient access to see this sub-board") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "can_read",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31005
@@ -727,8 +727,8 @@ static jsSyncPropertySpec js_msg_area_grp_list_sub_list_doc_properties[] = {
 	{   "scan_ptr",	0,	JSPROP_ENUMERATE,	31006
 	    , JSDOCSTR("User's current new message scan pointer (highest-read message number)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "scan_cfg",	0,	JSPROP_ENUMERATE,	31006
-	    , JSDOCSTR("User's message scan configuration (bit-flags) - see <tt>SCAN_CFG_*</tt> in <tt>sbbsdefs.js</tt> "
-		"for details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("User's message scan configuration (bit-flags) - see `SCAN_CFG_*` in `sbbsdefs.js` for "
+		"details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "last_read",	0,	JSPROP_ENUMERATE,	31006
 	    , JSDOCSTR("User's last-read message number") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "posts",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31802
@@ -759,8 +759,8 @@ void js_register_msg_area_docs(jsdoc_registry_t* reg)
 		jsdoc_registry_add(reg, &obj);
 	}
 	{
-		jsdoc_object_t obj = {"msg_area.grp_list.sub_list", "Message Sub-boards (current user has access to)(all properties are <small>READ ONLY</small> "
-		"except for <i>scan_ptr</i>, <i>scan_cfg</i>, and <i>last_read</i>)", 31000, NULL, NULL, NULL, NULL, NULL, 0, js_msg_area_grp_list_sub_list_doc_properties};
+		jsdoc_object_t obj = {"msg_area.grp_list.sub_list", "Message Sub-boards (current user has access to)(all properties are READ ONLY except for "
+		"*scan_ptr*, *scan_cfg*, and *last_read*)", 31000, NULL, NULL, NULL, NULL, NULL, 0, js_msg_area_grp_list_sub_list_doc_properties};
 
 		jsdoc_registry_add(reg, &obj);
 	}

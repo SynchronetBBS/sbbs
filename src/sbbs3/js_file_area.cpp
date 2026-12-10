@@ -665,7 +665,7 @@ static jsSyncPropertySpec js_file_area_doc_properties[] = {
 	{   "max_filename_length",	0,	JSPROP_ENUMERATE,	320
 	    , JSDOCSTR("Maximum allowed length of filenames (in characters) uploaded by users") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "settings",	0,	JSPROP_ENUMERATE,	31006
-	    , JSDOCSTR("File area settings (bit-flags) - see <tt>FM_*</tt> in <tt>sbbsdefs.js</tt> for details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("File area settings (bit-flags) - see `FM_*` in `sbbsdefs.js` for details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "web_vpath_prefix",	0,	JSPROP_ENUMERATE,	31902
 	    , JSDOCSTR("Web file virtual path prefix") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{0}
@@ -688,7 +688,7 @@ static jsSyncPropertySpec js_file_area_protocol_list_doc_properties[] = {
 	{   "batch_download_cmd",	0,	JSPROP_ENUMERATE,	322
 	    , JSDOCSTR("Batch download command line") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "settings",	0,	JSPROP_ENUMERATE,	322
-	    , JSDOCSTR("Settings (bit-flags) - see <tt>PROT_*</tt> in <tt>sbbsdefs.js</tt> for details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("Settings (bit-flags) - see `PROT_*` in `sbbsdefs.js` for details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{0}
 };
 
@@ -701,7 +701,7 @@ static jsSyncPropertySpec js_file_area_compressor_list_doc_properties[] = {
 	{   "ars",	0,	JSPROP_ENUMERATE,	322
 	    , JSDOCSTR("Access requirements") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "settings",	0,	JSPROP_ENUMERATE,	322
-	    , JSDOCSTR("Execution options (bit-flags) - see <tt>EX_*</tt> in <tt>sbbsdefs.js</tt> for details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("Execution options (bit-flags) - see `EX_*` in `sbbsdefs.js` for details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{0}
 };
 
@@ -769,7 +769,7 @@ static jsSyncPropertySpec js_file_area_lib_list_dir_list_doc_properties[] = {
 	{   "seqdev",	0,	JSPROP_ENUMERATE,	31006
 	    , JSDOCSTR("Sequential (slow storage) device number") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "sort",	0,	JSPROP_ENUMERATE,	31006
-	    , JSDOCSTR("Sort order (see <tt>FileBase.SORT</tt> for valid values)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("Sort order (see `FileBase.SORT` for valid values)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "max_files",	0,	JSPROP_ENUMERATE,	31006
 	    , JSDOCSTR("Configured maximum number of files") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "max_age",	0,	JSPROP_ENUMERATE,	31006

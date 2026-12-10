@@ -24,9 +24,8 @@
 
 #ifdef BUILD_JSDOCS
 static const char js_com_desc[] = "Class used for serial port communications";
-static const char js_com_desc_ctor[] = "To create a new COM object: "
-	                           "<tt>var c = new COM(<i>device</i>)</tt><br>"
-	                           "where <i>device</i> = <tt>COMx</tt> (e.g. COM1) for Win32 or <tt>/dev/ttyXY</tt> for *nix (e.g. /dev/ttyu0)";
+static const char js_com_desc_ctor[] = "To create a new COM object: `var c = new COM(`*`device`*`)`\\\n"
+	                           "where *device* = `COMx` (e.g. COM1) for Win32 or `/dev/ttyXY` for \\*nix (e.g. /dev/ttyu0)";
 #endif
 #include "comio.h"
 #include "js_request.h"
@@ -671,16 +670,17 @@ static jsSyncPropertySpec js_com_properties[] = {
 /*		 name				,tinyid					,flags,				ver	*/
 
 	{   "error", COM_PROP_LAST_ERROR, COM_PROP_FLAGS,    315
-		, JSDOCSTR("Error status for the last COM operation that failed - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Error status for the last COM operation that failed") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "last_error", COM_PROP_LAST_ERROR, JSPROP_READONLY,   315 , NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},            /* alias */
 	{   "is_open", COM_PROP_IS_OPEN, COM_PROP_FLAGS,    315
-		, JSDOCSTR("<tt>true</tt> if port is in a connected state - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+		, JSDOCSTR("`true` if port is in a connected state") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "debug", COM_PROP_DEBUG, JSPROP_ENUMERATE,  315
 		, JSDOCSTR("Enable debug logging") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "descriptor", COM_PROP_DESCRIPTOR, JSPROP_ENUMERATE,  315
 		, JSDOCSTR("COM handle (advanced uses only)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "network_byte_order", COM_PROP_NETWORK_ORDER, JSPROP_ENUMERATE,  315
-		, JSDOCSTR("<tt>true</tt> if binary data is to be sent in Network Byte Order (big end first), default is <tt>true</tt>") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+		, JSDOCSTR("`true` if binary data is to be sent in Network Byte Order (big end first), default is "
+		           "`true`") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "baud_rate", COM_PROP_BAUD_RATE, JSPROP_ENUMERATE,  315
 		, JSDOCSTR("COM port Baud rate") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "device", COM_PROP_DEVICE, COM_PROP_FLAGS,    315

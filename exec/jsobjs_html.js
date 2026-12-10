@@ -1,9 +1,10 @@
 // jsobjs_html.js -- writes the Synchronet JavaScript object model reference
 // page from the JSON produced by the jsdocdump tool (BUILD_JSDOCS build).
 //
-// Descriptions and method argument lists are the legacy HTML fragments from
-// the C++ spec tables (the JSON's markup is "html-legacy") and are written as
-// is; every other string is escaped.  Names and versions come from the
+// Descriptions are the Markdown strings from the C++ spec tables (the JSON's
+// markup is "markdown"), rendered by exec/load/jsdocs_markdown.js; method
+// argument lists are still legacy HTML and are written as is; every other
+// string is escaped.  Names and versions come from the
 // registry and are never trusted as markup.
 //
 // SpiderMonkey 1.8.5: no let/const, no arrow functions, no Object.keys().
@@ -27,6 +28,8 @@ function version_text(ver)
 }
 
 // An id that is safe in an attribute and in a URL fragment, unique per name.
+load('jsdocs_markdown.js');
+
 var anchor_ids = {};
 function anchor_id(name)
 {
@@ -62,10 +65,21 @@ function sorted_objects(objects)
 	return list;
 }
 
-// The R/O column replaces the legacy trailing " - <small>READ ONLY</small>".
-function strip_ro(desc)
+// A description rendered from Markdown; a single paragraph comes back as
+// bare inline HTML.
+function md(s)
 {
-	return (desc || '').replace(/\s+-\s+<small>READ ONLY<\/small>$/, '');
+	return md_to_html(s);
+}
+
+// The same, as block-level HTML (a lone paragraph gets its <p>).
+function md_block(s)
+{
+	var h = md_to_html(s);
+
+	if (h === '' || /^<(p|ul|table)>/.test(h))
+		return h;
+	return '<p>' + h + '</p>';
 }
 
 // true when a description has nothing to show
@@ -122,18 +136,9 @@ function render_object(ob, out)
 	out.push('<section>' + legacy_anchors(ob.name, '') + '<h2 id="' + anchor_id(ob.name) + '">' + esc(ob.name)
 	    + (ob.ver ? ' <span class="since">(since ' + version_text(ob.ver) + ')</span>' : '') + '</h2>');
 	if (ob.desc)
-		out.push('<p>' + ob.desc + '</p>');
-	if (ob.ctor) {
-		/* legacy text: the example line, then one <br>-separated line per parameter ("where " leads the first) */
-		parts = ob.ctor.split(/<br\s*\/?>/i);
-		out.push('<p>' + parts[0] + '</p>');
-		lines = [];
-		for (j = 1; j < parts.length; j++)
-			if (parts[j].replace(/\s+/g, '') !== '')
-				lines.push(parts[j].replace(/^\s+/, '').replace(/^where\s+/i, ''));
-		if (lines.length)
-			out.push('<ul class="params"><li>' + lines.join('</li><li>') + '</li></ul>');
-	}
+		out.push(md_block(ob.desc));
+	if (ob.ctor)
+		out.push(md_block(ob.ctor).replace('<ul>', '<ul class="params">'));
 	props = visible(ob.properties, pal = {});
 	meths = visible(ob.methods, mal = {});
 	if (props.length) {
@@ -148,7 +153,7 @@ function render_object(ob, out)
 			p = props[j];
 			if (p.type)
 				has_type = true;
-			if (blank(p.readonly ? strip_ro(p.desc) : p.desc) === false)
+			if (blank(p.desc) === false)
 				has_desc = true;
 			if (version_text(p.ver) !== '')
 				has_ver = true;
@@ -160,7 +165,7 @@ function render_object(ob, out)
 			p = props[j];
 			out.push('<tr><td><tt>' + esc(p.name) + '</tt>' + also(pal[p.name], '') + '</td>' + (has_type ? '<td>' + esc(p.type || '') + '</td>' : '')
 			    + (mixed ? '<td class="ro">' + (p.readonly ? '&bull;' : '') + '</td>' : '')
-			    + (has_desc ? '<td>' + (p.readonly ? strip_ro(p.desc) : (p.desc || '')) + '</td>' : '')
+			    + (has_desc ? '<td>' + md(p.desc) + '</td>' : '')
 			    + (has_ver ? '<td>' + version_text(p.ver) + '</td>' : '') + '</tr>');
 		}
 		out.push('</table>');
@@ -181,7 +186,7 @@ function render_object(ob, out)
 		for (j = 0; j < meths.length; j++) {
 			m = meths[j];
 			out.push('<tr><td><tt>' + esc(m.name) + '(' + (m.args || '') + ')</tt>' + also(mal[m.name], '()') + '</td>' + (has_type ? '<td>' + esc(m.returns || '') + '</td>' : '')
-			    + (has_desc ? '<td>' + (m.desc || '') + '</td>' : '') + (has_ver ? '<td>' + version_text(m.ver) + '</td>' : '') + '</tr>');
+			    + (has_desc ? '<td>' + md(m.desc) + '</td>' : '') + (has_ver ? '<td>' + version_text(m.ver) + '</td>' : '') + '</tr>');
 		}
 		out.push('</table>');
 	}
@@ -201,7 +206,7 @@ function render_object(ob, out)
 					grouped[groups[g].names[j]] = true;
 					names.push(tt(groups[g].names[j]));
 				}
-				out.push('<h4>' + esc(groups[g].title) + '</h4><p>' + (groups[g].desc || '') + '</p><p class="consts">' + names.join(', ') + '</p>');
+				out.push('<h4>' + esc(groups[g].title) + '</h4>' + md_block(groups[g].desc) + '<p class="consts">' + names.join(', ') + '</p>');
 			}
 			for (j = 0; j < ob.constants.length; j++)
 				if (!grouped[ob.constants[j].name])
@@ -415,12 +420,12 @@ function main(args)
 		print("jsobjs_html: " + args[0] + " is not valid JSON: " + e);
 		return 1;
 	}
-	if (doc === null || typeof doc !== "object" || doc.format !== 1) {
-		print("jsobjs_html: " + args[0] + " is not registry format 1");
+	if (doc === null || typeof doc !== "object" || doc.format !== 2) {
+		print("jsobjs_html: " + args[0] + " is not registry format 2");
 		return 1;
 	}
-	if (doc.markup !== "html-legacy") {
-		print("jsobjs_html: unsupported description markup '" + doc.markup + "' (expected html-legacy)");
+	if (doc.markup !== "markdown") {
+		print("jsobjs_html: unsupported description markup '" + doc.markup + "' (expected markdown)");
 		return 1;
 	}
 	if (!(doc.objects instanceof Array)) {

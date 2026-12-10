@@ -24,8 +24,7 @@
 
 #ifdef BUILD_JSDOCS
 static const char js_mqtt_desc[] = "Class used for MQTT communications";
-static const char js_mqtt_desc_ctor[] = "To create a new MQTT object: "
-	                           "<tt>var mqtt = new MQTT([<i>client_id</i>])</tt><br>";
+static const char js_mqtt_desc_ctor[] = "To create a new MQTT object: `var mqtt = new MQTT([`*`client_id`*`])`";
 #endif
 #include "js_request.h"
 
@@ -800,11 +799,11 @@ static JSBool js_mqtt_get(JSContext* cx, JSObject* obj, jsid id, jsval *vp)
 static jsSyncPropertySpec js_mqtt_properties[] = {
 /*		 name				,tinyid					,flags,				ver	*/
 	{   "error", MQTT_PROP_ERROR, MQTT_PROP_ROFLAGS, 320
-		, JSDOCSTR("Result (error value) of last MQTT library function call - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Result (error value) of last MQTT library function call") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "error_str", MQTT_PROP_ERROR_STR, MQTT_PROP_ROFLAGS, 320
-		, JSDOCSTR("Result description of last MQTT library function call - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+		, JSDOCSTR("Result description of last MQTT library function call") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "library", MQTT_PROP_LIB, MQTT_PROP_ROFLAGS, 320
-		, JSDOCSTR("MQTT library name and version - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+		, JSDOCSTR("MQTT library name and version") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "broker_addr", MQTT_PROP_BROKER_ADDR, MQTT_PROP_FLAGS,   320
 		, JSDOCSTR("IP address or hostname of MQTT broker to connect to, by default") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "broker_port", MQTT_PROP_BROKER_PORT, MQTT_PROP_FLAGS,   320
@@ -836,7 +835,7 @@ static jsSyncPropertySpec js_mqtt_properties[] = {
 	{   "tls_psk_identity", MQTT_PROP_TLS_IDENTITY, MQTT_PROP_FLAGS,   320
 		, JSDOCSTR("TLS PSK Identity") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "data_waiting", MQTT_PROP_DATA_WAITING, MQTT_PROP_ROFLAGS, 320
-		, JSDOCSTR("<i>true</i> if messages are waiting to be read") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+		, JSDOCSTR("*true* if messages are waiting to be read") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "read_level", MQTT_PROP_READ_LEVEL, MQTT_PROP_ROFLAGS, 320
 		, JSDOCSTR("Number of messages waiting to be read") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{0}
@@ -845,8 +844,9 @@ static jsSyncPropertySpec js_mqtt_properties[] = {
 static jsSyncMethodSpec js_mqtt_functions[] = {
 	{"connect",     js_connect,     0,  JSTYPE_BOOLEAN
 	 , JSDOCSTR("[<i>string</i> broker_address] [,<i>number</i> broker_port] [,<i>string</i> username] [,<i>string</i> password]")
-	 , JSDOCSTR("Connect to an MQTT broker, by default (i.e. no arguments provided), the broker configured in SCFG->Networks->MQTT "
-		 "or the broker represented by the <tt>broker_addr</tt> and <tt>broker_port</tt> properties")
+	 , JSDOCSTR("Connect to an MQTT broker, by default (i.e. no arguments provided), the broker configured "
+		 "in SCFG->Networks->MQTT or the broker represented by the `broker_addr` and `broker_port` "
+		 "properties")
 	 , 320},
 	{"disconnect",  js_disconnect,  0,  JSTYPE_VOID
 	 , JSDOCSTR("")
@@ -862,9 +862,9 @@ static jsSyncMethodSpec js_mqtt_functions[] = {
 	 , 320},
 	{"read",        js_read,        0,  JSTYPE_STRING
 	 , JSDOCSTR("[<i>number</i> timeout=0] [,<i>bool</i> verbose=false]")
-	 , JSDOCSTR("Read next message, optionally waiting for <i>timeout</i> milliseconds, "
-		        "returns an object instead of a string when <i>verbose</i> is <tt>true</tt>. "
-		        "Returns <tt>false</tt> when no message is available.")
+	 , JSDOCSTR("Read next message, optionally waiting for *timeout* milliseconds, returns an object "
+		        "instead of a string when *verbose* is `true`. Returns `false` when no message is "
+		        "available.")
 	 , 320},
 	{0}
 };

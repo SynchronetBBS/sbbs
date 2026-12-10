@@ -121,7 +121,7 @@ static JSBool js_system_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 #define GLOBOBJ_FLAGS JSPROP_ENUMERATE | JSPROP_READONLY | JSPROP_SHARED
 
 #ifdef BUILD_JSDOCS
-static const char js_global_desc[] = "Top-level functions and properties (common to all servers, services, and <i>JSexec</i>)";
+static const char js_global_desc[] = "Top-level functions and properties (common to all servers, services, and *JSexec*)";
 #endif
 
 static jsSyncPropertySpec js_global_properties[] = {
@@ -132,9 +132,9 @@ static jsSyncPropertySpec js_global_properties[] = {
 	{   "errno_str", GLOB_PROP_ERRNO_STR, GLOBOBJ_FLAGS, 31007
 		, JSDOCSTR("Description of last system error") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "socket_errno", GLOB_PROP_SOCKET_ERRNO, GLOBOBJ_FLAGS, 31300
-		, JSDOCSTR("Last socket-related error number (same as <i>errno</i> on Unix platforms)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Last socket-related error number (same as *errno* on Unix platforms)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "socket_errno_str", GLOB_PROP_SOCKET_ERRNO_STR, GLOBOBJ_FLAGS, 31800
-		, JSDOCSTR("Description of last socket-related error (same as <i>errno_str</i> on Unix platforms)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+		, JSDOCSTR("Description of last socket-related error (same as *errno_str* on Unix platforms)") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{0}
 };
 
@@ -5200,49 +5200,43 @@ js_qwknet_route(JSContext *cx, uintN argc, jsval *arglist)
 
 static jsSyncMethodSpec js_global_functions[] = {
 	{"exit",            js_exit,            0,  JSTYPE_VOID,    "[<i>number</i> exit_code=0]"
-	 , JSDOCSTR("Stop script execution, "
-		        "optionally setting the global property <tt>exit_code</tt> to the specified numeric value")
+	 , JSDOCSTR("Stop script execution, optionally setting the global property `exit_code` to the "
+		        "specified numeric value")
 	 , 311},
 	{"load",            js_load,            1,  JSTYPE_UNDEF
 	 , JSDOCSTR("[<i>bool</i> background or <i>object</i> scope,] <i>string</i> filename [,args]")
-	 , JSDOCSTR("Load and execute a JavaScript module (<i>filename</i>), "
-		        "optionally specifying a target <i>scope</i> object (default: <i>this</i>) "
-		        "and a list of arguments to pass to the module (as <i>argv</i>).<br>"
-		        "Returns the result (last executed statement) of the executed script "
-		        "or a newly created <i>Queue</i> object if <i>background</i> is <tt>true</tt>).<br><br>"
-		        "<b>Background</b>:<br>"
-		        "When the <i>background</i> parameter is <tt>true</tt>, the loaded script runs in the background "
-		        "(in a child thread) but may communicate with the parent "
-		        "script/thread by reading from and/or writing to the <i>parent_queue</i> "
-		        "(an automatically created <i>Queue</i> object). "
-		        "The result (last executed statement) of the executed script "
-		        "(or the optional <i>exit_code</i> passed to the <i>exit()</i> function) "
-		        "will be automatically written to the <i>parent_queue</i> "
-		        "which may be read later by the parent script (using <i>load_result.read()</i>, for example).")
+	 , JSDOCSTR("Load and execute a JavaScript module (*filename*), optionally specifying a target *scope* "
+		        "object (default: *this*) and a list of arguments to pass to the module (as *argv*).\\\n"
+		        "Returns the result (last executed statement) of the executed script or a newly created "
+		        "*Queue* object if *background* is `true`).\\\n"
+		        "\\\n**Background**:\\\nWhen the *background* parameter is `true`, the loaded script runs "
+		        "in the background (in a child thread) but may communicate with the parent script/thread "
+		        "by reading from and/or writing to the *parent_queue* (an automatically created *Queue* "
+		        "object). The result (last executed statement) of the executed script (or the optional "
+		        "*exit_code* passed to the *exit()* function) will be automatically written to the "
+		        "*parent_queue* which may be read later by the parent script (using *load_result.read()*, "
+		        "for example).")
 	 , 312},
 	{"require",         js_require,         1,  JSTYPE_UNDEF
 	 , JSDOCSTR("[<i>object</i> scope,] <i>string</i> filename, propname [,args]")
-	 , JSDOCSTR("Load and execute a JavaScript module (<i>filename</i>), "
-		        "optionally specifying a target <i>scope</i> object (default: <i>this</i>) "
-		        "and a list of arguments to pass to the module (as <i>argv</i>) "
-		        "IF AND ONLY IF the property named <i>propname</i> is not defined in "
-		        "the target scope (a defined symbol with a value of undefined will not "
-		        "cause the script to be loaded).<br>"
-		        "Returns the result (last executed statement) of the executed script "
-		        "or null if the script is not executed. ")
+	 , JSDOCSTR("Load and execute a JavaScript module (*filename*), optionally specifying a target *scope* "
+		        "object (default: *this*) and a list of arguments to pass to the module (as *argv*) IF AND "
+		        "ONLY IF the property named *propname* is not defined in the target scope (a defined "
+		        "symbol with a value of undefined will not cause the script to be loaded).\\\n"
+		        "Returns the result (last executed statement) of the executed script or null if the script "
+		        "is not executed. ")
 	 , 317},
 	{"sleep",           js_mswait,          0,  JSTYPE_ALIAS , NULL, NULL, 310},
 	{"mswait",          js_mswait,          0,  JSTYPE_NUMBER,  JSDOCSTR("[milliseconds=1]")
 	 , JSDOCSTR("Pause execution for the specified number of milliseconds (AKA sleep), returns elapsed duration, in seconds")
 	 , 313},
 	{"yield",           js_yield,           0,  JSTYPE_VOID,    JSDOCSTR("[forced=true]")
-	 , JSDOCSTR("Release current thread time-slice, "
-		        "a <i>forced</i> yield will yield to all other pending tasks (lowering CPU utilization), "
-		        "a non-<i>forced</i> yield will yield only to pending tasks of equal or higher priority. "
-		        "<i>forced</i> defaults to <tt>true</tt>")
+	 , JSDOCSTR("Release current thread time-slice, a *forced* yield will yield to all other pending tasks "
+		        "(lowering CPU utilization), a non-*forced* yield will yield only to pending tasks of "
+		        "equal or higher priority. *forced* defaults to `true`")
 	 , 311},
 	{"random",          js_random,          1,  JSTYPE_NUMBER,  JSDOCSTR("[max_number=100]")
-	 , JSDOCSTR("Return random integer between <tt>0</tt> and <i>max_number</i>-1")
+	 , JSDOCSTR("Return random integer between `0` and *max_number*-1")
 	 , 310},
 	{"time",            js_time,            0,  JSTYPE_NUMBER,  ""
 	 , JSDOCSTR("Return current time and date in Unix (time_t) format "
@@ -5255,50 +5249,62 @@ static jsSyncMethodSpec js_global_functions[] = {
 	 , JSDOCSTR("Play a waveform (.wav) sound file (currently, on Windows platforms only)")
 	 , 310},
 	{"ctrl",            js_ctrl,            1,  JSTYPE_STRING,  JSDOCSTR("<i>number</i> or <i>string</i> value")
-	 , JSDOCSTR("Return ASCII control character representing character value passed - Example: <tt>ctrl('C')</tt> returns string containing the single character string: <tt>'\\3'</tt>")
+	 , JSDOCSTR("Return ASCII control character representing character value passed - Example: `ctrl('C')` "
+	            "returns string containing the single character string: `'\\3'`")
 	 , 311},
 	{"ascii",           js_ascii,           1,  JSTYPE_UNDEF,   JSDOCSTR("[<i>string</i> text] or [<i>number</i> value]")
-	 , JSDOCSTR("Convert single character to numeric ASCII value or vice-versa, returns number OR string, or <tt>null</tt> or <tt>undefined</tt> if passed those values")
+	 , JSDOCSTR("Convert single character to numeric ASCII value or vice-versa, returns number OR string, "
+	            "or `null` or `undefined` if passed those values")
 	 , 310},
 	{"ascii_str",       js_ascii_str,       1,  JSTYPE_STRING,  JSDOCSTR("text")
-	 , JSDOCSTR("Convert extended-ASCII (CP437) characters in text string to plain US-ASCII equivalent, returns modified string or <tt>null</tt> or <tt>undefined</tt> if passed those values")
+	 , JSDOCSTR("Convert extended-ASCII (CP437) characters in text string to plain US-ASCII equivalent, "
+	            "returns modified string or `null` or `undefined` if passed those values")
 	 , 310},
 	{"strip_ctrl",      js_strip_ctrl,      1,  JSTYPE_STRING,  JSDOCSTR("text")
-	 , JSDOCSTR("Strip all control characters and Ctrl-A (attribute) sequences from string, returns modified string or <tt>null</tt> or <tt>undefined</tt> if passed those values")
+	 , JSDOCSTR("Strip all control characters and Ctrl-A (attribute) sequences from string, returns "
+	            "modified string or `null` or `undefined` if passed those values")
 	 , 310},
 	{"strip_ctrl_a",    js_strip_ctrl_a,    1,  JSTYPE_STRING,  JSDOCSTR("text")
-	 , JSDOCSTR("Strip all Ctrl-A (attribute) sequences from string, returns modified string or <tt>null</tt> or <tt>undefined</tt> if passed those values")
+	 , JSDOCSTR("Strip all Ctrl-A (attribute) sequences from string, returns modified string or `null` or "
+	            "`undefined` if passed those values")
 	 , 320},
 	{"strip_ansi",      js_strip_ansi,      1,  JSTYPE_STRING,  JSDOCSTR("text")
-	 , JSDOCSTR("Strip all ANSI terminal control sequences from string, returns modified string or <tt>null</tt> or <tt>undefined</tt> if passed those values")
+	 , JSDOCSTR("Strip all ANSI terminal control sequences from string, returns modified string or `null` "
+	            "or `undefined` if passed those values")
 	 , 31802},
 	{"strip_exascii",   js_strip_exascii,   1,  JSTYPE_STRING,  JSDOCSTR("text")
-	 , JSDOCSTR("Strip all extended-ASCII characters from string, returns modified string or <tt>null</tt> or <tt>undefined</tt> if passed those values")
+	 , JSDOCSTR("Strip all extended-ASCII characters from string, returns modified string or `null` or "
+	            "`undefined` if passed those values")
 	 , 310},
 	{"skipsp",          js_skipsp,          1,  JSTYPE_STRING,  JSDOCSTR("text")
-	 , JSDOCSTR("Skip (trim) white-space characters off <b>beginning</b> of string, returns modified string or <tt>null</tt> or <tt>undefined</tt> if passed those values")
+	 , JSDOCSTR("Skip (trim) white-space characters off **beginning** of string, returns modified string "
+	            "or `null` or `undefined` if passed those values")
 	 , 315},
 	{"truncsp",         js_truncsp,         1,  JSTYPE_STRING,  JSDOCSTR("text")
-	 , JSDOCSTR("Truncate (trim) white-space characters off <b>end</b> of string, returns modified string or <tt>null</tt> or <tt>undefined</tt> if passed those values")
+	 , JSDOCSTR("Truncate (trim) white-space characters off **end** of string, returns modified string or "
+	            "`null` or `undefined` if passed those values")
 	 , 310},
 	{"truncstr",        js_truncstr,        2,  JSTYPE_STRING,  JSDOCSTR("text, charset")
-	 , JSDOCSTR("Truncate (trim) string at first char in <i>charset</i>, returns modified string or <tt>null</tt> or <tt>undefined</tt> if passed those values")
+	 , JSDOCSTR("Truncate (trim) string at first char in *charset*, returns modified string or `null` or "
+	            "`undefined` if passed those values")
 	 , 310},
 	{"lfexpand",        js_lfexpand,        1,  JSTYPE_STRING,  JSDOCSTR("text")
-	 , JSDOCSTR("Expand sole line-feeds (LF) to carriage-return/line-feed sequences (CRLF), returns modified string or <tt>null</tt> or <tt>undefined</tt> if passed those values")
+	 , JSDOCSTR("Expand sole line-feeds (LF) to carriage-return/line-feed sequences (CRLF), returns "
+	            "modified string or `null` or `undefined` if passed those values")
 	 , 310},
 	{"wildmatch",       js_wildmatch,       2,  JSTYPE_BOOLEAN, JSDOCSTR("[<i>bool</i> case_sensitive=false,] filename [,pattern='*'] [,path=false]")
-	 , JSDOCSTR("Return <tt>true</tt> if the <i>filename</i> matches the wildcard <i>pattern</i> (wildcard characters supported are '*' and '?'), "
-		        "if <i>path</i> is <tt>true</tt>, '*' will not match path delimiter characters (e.g. '/')")
+	 , JSDOCSTR("Return `true` if the *filename* matches the wildcard *pattern* (wildcard characters "
+		        "supported are '\\*' and '?'), if *path* is `true`, '\\*' will not match path delimiter "
+		        "characters (e.g. '/')")
 	 , 314},
 	{"bool_search",     js_bool_search,     1,  JSTYPE_BOOLEAN, JSDOCSTR("expression [,text] [,...]")
-	 , JSDOCSTR("Return <tt>true</tt> if the boolean search <i>expression</i> matches any of the <i>text</i> strings "
-		        "(a term of the expression may be found in any one of them). "
-		        "The expression syntax is that of the BBS's text searches: case-insensitive terms combined with "
-		        "<tt>AND</tt> or <tt>&amp;</tt>, <tt>OR</tt> or <tt>|</tt>, <tt>NOT</tt> or <tt>!</tt>, and parentheses; "
-		        "consecutive words are one phrase term and a double-quoted term matches whole words only. "
-		        "An invalid expression throws an exception whose message describes the syntax error, "
-		        "so an expression may be validated by calling this function with no <i>text</i>.")
+	 , JSDOCSTR("Return `true` if the boolean search *expression* matches any of the *text* strings (a "
+		        "term of the expression may be found in any one of them). The expression syntax is that of "
+		        "the BBS's text searches: case-insensitive terms combined with `AND` or `&`, `OR` or `|`, "
+		        "`NOT` or `!`, and parentheses; consecutive words are one phrase term and a double-quoted "
+		        "term matches whole words only. An invalid expression throws an exception whose message "
+		        "describes the syntax error, so an expression may be validated by calling this function "
+		        "with no *text*.")
 	 , 32200},
 	{"backslash",       js_backslash,       1,  JSTYPE_STRING,  JSDOCSTR("path")
 	 , JSDOCSTR("Return directory path with trailing (platform-specific) path delimiter "
@@ -5311,27 +5317,23 @@ static jsSyncMethodSpec js_global_functions[] = {
 	 , JSDOCSTR("Return filename portion of passed path string")
 	 , 311},
 	{"file_getext",     js_getfext,         1,  JSTYPE_STRING,  JSDOCSTR("path/filename")
-	 , JSDOCSTR("Return file extension portion of passed path/filename string (including '.') "
-		        "or <tt>undefined</tt> if no extension is found")
+	 , JSDOCSTR("Return file extension portion of passed path/filename string (including '.') or "
+		        "`undefined` if no extension is found")
 	 , 311},
 	{"file_getcase",    js_getfcase,        1,  JSTYPE_STRING,  JSDOCSTR("path/filename")
-	 , JSDOCSTR("Return correct case of filename (long version of filename on Windows) "
-		        "or <tt>undefined</tt> if the file doesn't exist")
+	 , JSDOCSTR("Return correct case of filename (long version of filename on Windows) or `undefined` if "
+		        "the file doesn't exist")
 	 , 311},
 	{"file_cfgname",    js_cfgfname,        2,  JSTYPE_STRING,  JSDOCSTR("path, filename")
-	 , JSDOCSTR("Return completed configuration filename from supplied <i>path</i> and <i>filename</i>, "
-		        "preferring the most specific variation that exists: "
-		        "<tt>path/file.<i>host</i>.<i>domain</i>.ext</tt>, "
-		        "<tt>path/file.<i>host</i>.ext</tt>, "
-		        "<tt>path/file.<i>platform</i>.ext</tt>, then "
-		        "<tt>path/file.local.ext</tt> - the last naming this installation "
-		        "rather than a machine, for a sysop's own version of a file that "
-		        "Synchronet distributes. Falls back to <tt>path/file.ext</tt>")
+	 , JSDOCSTR("Return completed configuration filename from supplied *path* and *filename*, preferring "
+		        "the most specific variation that exists: `path/file.`*`host`*`.`*`domain`*`.ext`, "
+		        "`path/file.`*`host`*`.ext`, `path/file.`*`platform`*`.ext`, then `path/file.local.ext` - "
+		        "the last naming this installation rather than a machine, for a sysop's own version of a "
+		        "file that Synchronet distributes. Falls back to `path/file.ext`")
 	 , 312},
 	{"file_getdosname", js_dosfname,        1,  JSTYPE_STRING,  JSDOCSTR("path/filename")
-	 , JSDOCSTR("Return DOS-compatible (Micros~1 shortened) version of specified <i>path/filename</i>"
-		        "(on Windows only)<br>"
-		        "return unmodified <i>path/filename</i> on other platforms")
+	 , JSDOCSTR("Return DOS-compatible (Micros~1 shortened) version of specified *path/filename*(on "
+		        "Windows only)\\\nreturn unmodified *path/filename* on other platforms")
 	 , 315},
 	{"file_exists",     js_fexist,          1,  JSTYPE_BOOLEAN, JSDOCSTR("path/filename")
 	 , JSDOCSTR("Verify a file's existence")
@@ -5349,51 +5351,50 @@ static jsSyncMethodSpec js_global_functions[] = {
 	 , JSDOCSTR("Copy a file from one directory or filename to another")
 	 , 311},
 	{"file_backup",     js_backup,          1,  JSTYPE_BOOLEAN, JSDOCSTR("path/filename [,level=5] [,rename=false]")
-	 , JSDOCSTR("Back up the specified <i>filename</i> as <tt>filename.<i>number</i>.extension</tt> "
-		        "where <i>number</i> is the backup number 0 through <i>level</i>-1 "
-		        "(default backup <i>level</i> is 5), "
-		        "if <i>rename</i> is <tt>true</tt>, the original file is renamed instead of copied "
-		        "(default is <tt>false</tt>)")
+	 , JSDOCSTR("Back up the specified *filename* as `filename.`*`number`*`.extension` where *number* is "
+		        "the backup number 0 through *level*-1 (default backup *level* is 5), if *rename* is "
+		        "`true`, the original file is renamed instead of copied (default is `false`)")
 	 , 311},
 	{"file_isdir",      js_isdir,           1,  JSTYPE_BOOLEAN, JSDOCSTR("path/filename")
-	 , JSDOCSTR("Check if specified <i>filename</i> is a directory")
+	 , JSDOCSTR("Check if specified *filename* is a directory")
 	 , 310},
 	{"file_islink",     js_islink,          1,  JSTYPE_BOOLEAN, JSDOCSTR("path/filename")
-	 , JSDOCSTR("Check if specified <i>path/filename</i> is itself a symbolic link (the link is not followed). "
-		        "Returns <tt>false</tt> if the path does not exist. "
-		        "On Windows, returns <tt>true</tt> for any reparse point (symbolic link or junction).")
+	 , JSDOCSTR("Check if specified *path/filename* is itself a symbolic link (the link is not followed). "
+		        "Returns `false` if the path does not exist. On Windows, returns `true` for any reparse "
+		        "point (symbolic link or junction).")
 	 , 32200},
 	{"file_realpath",   js_realpath,        1,  JSTYPE_STRING,  JSDOCSTR("path/filename")
 	 , JSDOCSTR("Resolve all symbolic links and relative components of the specified path and return the "
-		        "canonical absolute path, or <tt>null</tt> if the path does not exist. "
-		        "Unlike <tt>fullpath()</tt>, links are resolved, so the result can be compared with a "
-		        "directory path to confirm a file has not escaped it.")
+		        "canonical absolute path, or `null` if the path does not exist. Unlike `fullpath()`, links "
+		        "are resolved, so the result can be compared with a directory path to confirm a file has "
+		        "not escaped it.")
 	 , 32200},
 	{"file_attrib",     js_fattr,           1,  JSTYPE_NUMBER,  JSDOCSTR("path/filename")
-	 , JSDOCSTR("Get a file's attributes (same as </i>file_mode()</i> on *nix). "
-		        "On Windows, the return value corresponds with <tt>_finddata_t.attrib</tt> "
-		        "(includes DOS/Windows file system-specific attributes, like <i>hidden</i>, and <i>archive</i>). "
-		        "Returns <tt>-1</tt> if the <i>path/filename</i> does not exist.")
+	 , JSDOCSTR("Get a file's attributes (same as *file_mode()* on \\*nix). On Windows, the return value "
+		        "corresponds with `_finddata_t.attrib` (includes DOS/Windows file system-specific "
+		        "attributes, like *hidden*, and *archive*). Returns `-1` if the *path/filename* does not "
+		        "exist.")
 	 , 310},
 	{"file_mode",       js_fmode,           1,  JSTYPE_NUMBER,  JSDOCSTR("path/filename")
-	 , JSDOCSTR("Get a file's type and mode flags (e.g. read/write/execute permissions). "
-		        "The return value corresponds with <tt>struct stat.st_mode</tt>. "
-		        "Returns <tt>-1</tt> if the <i>path/filename</i> does not exist.")
+	 , JSDOCSTR("Get a file's type and mode flags (e.g. read/write/execute permissions). The return value "
+		        "corresponds with `struct stat.st_mode`. Returns `-1` if the *path/filename* does not "
+		        "exist.")
 	 , 31702},
 	{"file_chmod",      js_chmod,           1,  JSTYPE_BOOLEAN, JSDOCSTR("path/filename, number mode")
-	 , JSDOCSTR("Set a file's permissions flags. "
-		        "The supported <i>mode</i> bit values are system-dependent "
-		        "(e.g. Windows only supports setting or clearing the user-write/0x80 mode flag). "
-		        "Returns <tt>true</tt> if the requested change was successful.")
+	 , JSDOCSTR("Set a file's permissions flags. The supported *mode* bit values are system-dependent "
+		        "(e.g. Windows only supports setting or clearing the user-write/0x80 mode flag). Returns "
+		        "`true` if the requested change was successful.")
 	 , 31702},
 	{"file_date",       js_fdate,           1,  JSTYPE_NUMBER,  JSDOCSTR("path/filename")
-	 , JSDOCSTR("Get a file's last modified date/time (in time_t format). Returns <tt>-1</tt> if the <i>path/filename</i> does not exist.")
+	 , JSDOCSTR("Get a file's last modified date/time (in time_t format). Returns `-1` if the "
+	            "*path/filename* does not exist.")
 	 , 310},
 	{"file_cdate",      js_fcdate,          1,  JSTYPE_NUMBER,  JSDOCSTR("path/filename")
-	 , JSDOCSTR("Get a file's creation date/time (in time_t format). Returns <tt>-1</tt> if the <i>path/filename</i> does not exist.")
+	 , JSDOCSTR("Get a file's creation date/time (in time_t format). Returns `-1` if the *path/filename* "
+	            "does not exist.")
 	 , 317},
 	{"file_size",       js_flength,         1,  JSTYPE_NUMBER,  JSDOCSTR("path/filename")
-	 , JSDOCSTR("Get a file's length (in bytes). Returns <tt>-1</tt> if the <i>path/filename</i> does not exist.")
+	 , JSDOCSTR("Get a file's length (in bytes). Returns `-1` if the *path/filename* does not exist.")
 	 , 310},
 	{"file_utime",      js_utime,           3,  JSTYPE_BOOLEAN, JSDOCSTR("path/filename [,access_time=<i>current</i>] [,mod_time=<i>current</i>]")
 	 , JSDOCSTR("Change a file's last accessed and modification date/time (in time_t format), "
@@ -5404,89 +5405,93 @@ static jsSyncMethodSpec js_global_functions[] = {
 		        "creating an empty file if it doesn't already exist")
 	 , 311},
 	{"file_mutex",      js_fmutex,          1,  JSTYPE_BOOLEAN, JSDOCSTR("path/filename [,<i>string</i> text=<i>local_hostname</i>] [,<i>number</i> max_age=0]")
-	 , JSDOCSTR("Attempt to create an mutual-exclusion (e.g. lock) file, "
-		        "optionally with the contents of <i>text</i>. "
-		        "If a non-zero <i>max_age</i> is specified "
-		        "and the lock file exists, but is older than this value (in seconds), "
-		        "it is presumed stale and removed/over-written")
+	 , JSDOCSTR("Attempt to create an mutual-exclusion (e.g. lock) file, optionally with the contents of "
+		        "*text*. If a non-zero *max_age* is specified and the lock file exists, but is older than "
+		        "this value (in seconds), it is presumed stale and removed/over-written")
 	 , 312},
 	{"file_compare",    js_fcompare,        2,  JSTYPE_BOOLEAN, JSDOCSTR("path/file1, path/file2")
-	 , JSDOCSTR("Compare 2 files, returning <tt>true</tt> if they are identical, <tt>false</tt> otherwise")
+	 , JSDOCSTR("Compare 2 files, returning `true` if they are identical, `false` otherwise")
 	 , 314},
 	{"directory",       js_directory,       1,  JSTYPE_ARRAY,   JSDOCSTR("path/pattern [,flags=GLOB_MARK]")
-	 , JSDOCSTR("Return an array of directory entries, "
-		        "<i>pattern</i> is the path and filename or wildcards to search for (e.g. '/subdir/*.txt'), "
-		        "<i>flags</i> is a set of optional <tt>glob</tt> bit-flags (default is <tt>GLOB_MARK</tt>)")
+	 , JSDOCSTR("Return an array of directory entries, *pattern* is the path and filename or wildcards to "
+		        "search for (e.g. '/subdir/\\*.txt'), *flags* is a set of optional `glob` bit-flags "
+		        "(default is `GLOB_MARK`)")
 	 , 310},
 	{"dir_freespace",   js_freediskspace,   2,  JSTYPE_NUMBER,  JSDOCSTR("directory [,unit_size=1]")
-	 , JSDOCSTR("Return the amount of available disk space in the specified <i>directory</i> "
-		        "using the specified <i>unit_size</i> in bytes (default: 1), "
-		        "specify a <i>unit_size</i> of <tt>1000</tt> to return the available space in <i>kilobytes</i> or <tt>1024</t> for <i>kibibytes</i>.")
+	 , JSDOCSTR("Return the amount of available disk space in the specified *directory* using the "
+		        "specified *unit_size* in bytes (default: 1), specify a *unit_size* of `1000` to return "
+		        "the available space in *kilobytes* or `1024` for *kibibytes*.")
 	 , 311},
 	{"disk_size",       js_disksize,        2,  JSTYPE_NUMBER,  JSDOCSTR("directory [,unit_size=1]")
-	 , JSDOCSTR("Return the total disk size of the specified <i>directory</i> "
-		        "using the specified <i>unit_size</i> in bytes (default: 1), "
-		        "specify a <i>unit_size</i> of <tt>1000</tt> to return the total disk size in <i>kilobytes</i> or <tt>1024</t> for <i>kibibytes</i>.")
+	 , JSDOCSTR("Return the total disk size of the specified *directory* using the specified *unit_size* "
+		        "in bytes (default: 1), specify a *unit_size* of `1000` to return the total disk size in "
+		        "*kilobytes* or `1024` for *kibibytes*.")
 	 , 314},
 	{"socket_select",   js_socket_select,   0,  JSTYPE_ARRAY,   JSDOCSTR("[array of socket objects or descriptors] [,<i>number</i> timeout=0] [,<i>bool</i> write=false]")
-	 , JSDOCSTR("Check an array of socket objects or descriptors for read or write ability (default is <i>read</i>), "
-		        "default timeout value is 0.0 seconds (immediate timeout), "
-		        "returns an array of 0-based index values into the socket array, representing the sockets that were ready for reading or writing, or <tt>null</tt> on error. "
-		        "If multiple arrays of sockets are passed, they are presumed to be in the order of read, write, and except.  In this case, the <i>write</i> parameter is ignored "
-		        "and an object is returned instead with up to three properties \"read\", \"write\", and \"except\", corresponding to the passed arrays.  Empty passed "
+	 , JSDOCSTR("Check an array of socket objects or descriptors for read or write ability (default is "
+		        "*read*), default timeout value is 0.0 seconds (immediate timeout), returns an array of "
+		        "0-based index values into the socket array, representing the sockets that were ready for "
+		        "reading or writing, or `null` on error. If multiple arrays of sockets are passed, they "
+		        "are presumed to be in the order of read, write, and except.  In this case, the *write* "
+		        "parameter is ignored and an object is returned instead with up to three properties "
+		        "\"read\", \"write\", and \"except\", corresponding to the passed arrays.  Empty passed "
 		        "arrays will not have a corresponding property in the returned object.")
 	 , 311},
 	{"socket_strerror", js_socket_strerror, 1,  JSTYPE_STRING,  JSDOCSTR("error")
-	 , JSDOCSTR("Get the description(string representation) of a numeric socket error value (e.g. <tt>socket_errno</tt>)")
+	 , JSDOCSTR("Get the description(string representation) of a numeric socket error value (e.g. "
+	            "`socket_errno`)")
 	 , 31802},
 	{"strerror",        js_strerror,        1,  JSTYPE_STRING,  JSDOCSTR("error")
-	 , JSDOCSTR("Get the description(string representation) of a numeric system error value (e.g. <tt>errno</tt>)")
+	 , JSDOCSTR("Get the description(string representation) of a numeric system error value (e.g. `errno`)")
 	 , 31802},
 	{"mkdir",           js_mkdir,           1,  JSTYPE_BOOLEAN, JSDOCSTR("path/directory")
 	 , JSDOCSTR("Make a directory on a local file system")
 	 , 310},
 	{"mkpath",          js_mkpath,          1,  JSTYPE_BOOLEAN, JSDOCSTR("path/directory")
-	 , JSDOCSTR("Make a path to a directory (creating all necessary sub-directories). Returns <tt>true</tt> if the directory already exists.")
+	 , JSDOCSTR("Make a path to a directory (creating all necessary sub-directories). Returns `true` if "
+	            "the directory already exists.")
 	 , 315},
 	{"rmdir",           js_rmdir,           1,  JSTYPE_BOOLEAN, JSDOCSTR("path/directory")
 	 , JSDOCSTR("Remove a directory")
 	 , 310},
 	{"rmfiles",         js_rmfiles,         1,  JSTYPE_BOOLEAN, JSDOCSTR("path/directory [,file-spec='*'] [,files-to-keep=0]")
-	 , JSDOCSTR("Remove all files and sub-directories in the specified directory, recursively - <b>use with caution!</b>")
+	 , JSDOCSTR("Remove all files and sub-directories in the specified directory, recursively - **use with "
+	            "caution!**")
 	 , 320},
 	{"strftime",        js_strftime,        1,  JSTYPE_STRING,  JSDOCSTR("format [,time=<i>current</i>]")
-	 , JSDOCSTR("Return a formatted time string (ala the standard C <tt>strftime</tt> function)")
+	 , JSDOCSTR("Return a formatted time string (ala the standard C `strftime` function)")
 	 , 310},
 	{"format",          js_format,          1,  JSTYPE_STRING,  JSDOCSTR("format [,args]")
-	 , JSDOCSTR("Return a C-style formatted string (ala the standard C <tt>sprintf</tt> function)")
+	 , JSDOCSTR("Return a C-style formatted string (ala the standard C `sprintf` function)")
 	 , 310},
 	{"html_encode",     js_html_encode,     1,  JSTYPE_STRING,  JSDOCSTR("text [,<i>bool</i> ex_ascii=true] [,<i>bool</i> white_space=true] [,<i>bool</i> ansi=true] [,<i>bool</i> ctrl_a=true] [, state (object)]")
-	 , JSDOCSTR("Return an HTML-encoded text string (using standard HTML character entities), "
-		        "escaping IBM extended-ASCII (CP437), white-space characters, ANSI codes, and CTRL-A codes by default."
-		        "Optionally storing the current ANSI state in <i>state</i> object")
+	 , JSDOCSTR("Return an HTML-encoded text string (using standard HTML character entities), escaping IBM "
+		        "extended-ASCII (CP437), white-space characters, ANSI codes, and CTRL-A codes by "
+		        "default.Optionally storing the current ANSI state in *state* object")
 	 , 311},
 	{"html_decode",     js_html_decode,     1,  JSTYPE_STRING,  JSDOCSTR("html")
 	 , JSDOCSTR("Return a decoded HTML-encoded text string, translating HTML character entities into CP437 character equivalents")
 	 , 311},
 	{"word_wrap",       js_word_wrap,       1,  JSTYPE_STRING,  JSDOCSTR("text [,line_length=79 [,orig_line_length=79 [,<i>bool</i> handle_quotes=true [,<i>number</i> pmode=0]]]]")
-	 , JSDOCSTR("Return a word-wrapped version of the <i>text</i> string argument optionally handing quotes magically, "
-		        "<i>line_length</i> defaults to <i>79</i>, <i>orig_line_length</i> defaults to <tt>79</tt>, "
-		        "<i>handle_quotes</i> defaults to <tt>true</tt>, <i>pmode</i> defaults to <tt>0</tt>, "
-				"<tt>P_UTF8</tt> and <tt>P_RENEGADE</tt> <i>pmode</i> bit-flags are supported and may be optionally specified as a set of <i>bool</i> values."
-		        "<p>Note: if the original text does not contain any carriage-return (CR) characters, lines are wrapped with sole line-feed (LF) characters.")
+	 , JSDOCSTR("Return a word-wrapped version of the *text* string argument optionally handing quotes "
+		        "magically, *line_length* defaults to *79*, *orig_line_length* defaults to `79`, "
+		        "*handle_quotes* defaults to `true`, *pmode* defaults to `0`, `P_UTF8` and `P_RENEGADE` "
+		        "*pmode* bit-flags are supported and may be optionally specified as a set of *bool* "
+		        "values.\n\nNote: if the original text does not contain any carriage-return (CR) "
+		        "characters, lines are wrapped with sole line-feed (LF) characters.")
 	 , 311},
 	{"quote_msg",       js_quote_msg,       1,  JSTYPE_STRING,  JSDOCSTR("text [,line_length=79] [,prefix=\" > \"]")
-	 , JSDOCSTR("Return a quoted version of the message <i>text</i> string argument, <i>line_length</i> defaults to <tt>79</tt>, "
-		        "<i>prefix</i> defaults to <tt>\" > \"</tt>")
+	 , JSDOCSTR("Return a quoted version of the message *text* string argument, *line_length* defaults to "
+		        "`79`, *prefix* defaults to `\" > \"`")
 	 , 311},
 	{"rot13_translate", js_rot13,           1,  JSTYPE_STRING,  JSDOCSTR("text")
 	 , JSDOCSTR("Return ROT13-translated version of text string (will encode or decode text)")
 	 , 311},
 	{"base64_encode",   js_b64_encode,      1,  JSTYPE_STRING,  JSDOCSTR("text")
-	 , JSDOCSTR("Return base64-encoded version of text string or <tt>null</tt> on error")
+	 , JSDOCSTR("Return base64-encoded version of text string or `null` on error")
 	 , 311},
 	{"base64_decode",   js_b64_decode,      1,  JSTYPE_STRING,  JSDOCSTR("text")
-	 , JSDOCSTR("Return base64-decoded text string or <tt>null</tt> on error")
+	 , JSDOCSTR("Return base64-decoded text string or `null` on error")
 	 , 311},
 	{"crc16_calc",      js_crc16,           1,  JSTYPE_NUMBER,  JSDOCSTR("text")
 	 , JSDOCSTR("Calculate and return 16-bit CRC of text string")
@@ -5508,44 +5513,50 @@ static jsSyncMethodSpec js_global_functions[] = {
 	 , 32200},
 	{"gethostbyname",   js_resolve_ip,      1,  JSTYPE_ALIAS , NULL, NULL, 31012},
 	{"resolve_ip",      js_resolve_ip,      1,  JSTYPE_STRING,  JSDOCSTR("<i>string</i> hostname [,<i>bool</i> array=false]")
-	 , JSDOCSTR("Resolve IP address of specified hostname (AKA gethostbyname).  If <i>array</i> is <tt>true</tt>, will return "
-		        "an array of all addresses rather than just the first one (upon success).  Returns <tt>null</tt> if unable to resolve address.")
+	 , JSDOCSTR("Resolve IP address of specified hostname (AKA gethostbyname).  If *array* is `true`, will "
+		        "return an array of all addresses rather than just the first one (upon success).  Returns "
+		        "`null` if unable to resolve address.")
 	 , 311},
 	{"gethostbyaddr",   js_resolve_host,    1,  JSTYPE_ALIAS , NULL, NULL, 31012},
 	{"resolve_host",    js_resolve_host,    1,  JSTYPE_STRING,  JSDOCSTR("ip_address")
-	 , JSDOCSTR("Resolve hostname of specified IP address (AKA gethostbyaddr).  Returns <tt>null</tt> if unable to resolve address.")
+	 , JSDOCSTR("Resolve hostname of specified IP address (AKA gethostbyaddr).  Returns `null` if unable "
+	            "to resolve address.")
 	 , 311},
 	{"netaddr_type",    js_netaddr_type,    1,  JSTYPE_NUMBER,  JSDOCSTR("email_address")
-	 , JSDOCSTR("Return the proper message <i>net_type</i> for the specified <i>email_address</i>, "
-		        "(e.g. <tt>NET_INTERNET</tt> for Internet e-mail or <tt>NET_NONE</tt> for local e-mail)")
+	 , JSDOCSTR("Return the proper message *net_type* for the specified *email_address*, (e.g. "
+		        "`NET_INTERNET` for Internet e-mail or `NET_NONE` for local e-mail)")
 	 , 312},
 	{"list_named_queues", js_list_named_queues, 0, JSTYPE_ARRAY,   JSDOCSTR("")
-	 , JSDOCSTR("Return an array of <i>named queues</i> (created with the <i>Queue</i> constructor)")
+	 , JSDOCSTR("Return an array of *named queues* (created with the *Queue* constructor)")
 	 , 312},
 	{"flags_str",       js_flags_str,       1,  JSTYPE_UNDEF,   JSDOCSTR("<i>string</i> or <i>number</i>")
 	 , JSDOCSTR("Convert a string of security flags (letters) into their numeric value or vice-versa, "
 		        "returns number OR string")
 	 , 313},
 	{"utf8_encode",     js_utf8_encode,     1,  JSTYPE_STRING,  JSDOCSTR("[<i>string</i> CP437] or [<i>string</i> UTF16] or [<i>number</i> codepoint]")
-	 , JSDOCSTR("Return UTF-8 encoded version of the specified CP437 text string, UTF-16 encoded text string, or a single Unicode <i>codepoint</i>")
+	 , JSDOCSTR("Return UTF-8 encoded version of the specified CP437 text string, UTF-16 encoded text "
+	            "string, or a single Unicode *codepoint*")
 	 , 31702},
 	{"utf8_decode",     js_utf8_decode,     1,  JSTYPE_STRING,  JSDOCSTR("text")
-	 , JSDOCSTR("Return CP437 representation of UTF-8 encoded text string or <tt>null</tt> on error (invalid UTF-8)")
+	 , JSDOCSTR("Return CP437 representation of UTF-8 encoded text string or `null` on error (invalid "
+	            "UTF-8)")
 	 , 31702},
 	{"utf8_get_width",      js_utf8_get_width,  1,  JSTYPE_NUMBER,  JSDOCSTR("text")
 	 , JSDOCSTR("Return the fixed printed-width of the specified string of UTF-8 encoded characters")
 	 , 31702},
 	{"str_is_utf8",         js_str_is_utf8,     1,  JSTYPE_BOOLEAN, JSDOCSTR("text")
-	 , JSDOCSTR("Return <tt>true</tt> if the specified string contains only valid UTF-8 encoded and US-ASCII characters")
+	 , JSDOCSTR("Return `true` if the specified string contains only valid UTF-8 encoded and US-ASCII "
+	            "characters")
 	 , 31702},
 	{"str_is_utf16",        js_str_is_utf16,        1,  JSTYPE_BOOLEAN, JSDOCSTR("text")
-	 , JSDOCSTR("Return <tt>true</tt> if the specified string contains one or more UTF-16 encoded characters")
+	 , JSDOCSTR("Return `true` if the specified string contains one or more UTF-16 encoded characters")
 	 , 31702},
 	{"str_is_ascii",        js_str_is_ascii,    1,  JSTYPE_BOOLEAN, JSDOCSTR("text")
-	 , JSDOCSTR("Return <tt>true</tt> if the specified string contains only US-ASCII (no CP437 or UTF-8) characters")
+	 , JSDOCSTR("Return `true` if the specified string contains only US-ASCII (no CP437 or UTF-8) "
+	            "characters")
 	 , 31702},
 	{"str_has_ctrl",        js_str_has_ctrl,    1,  JSTYPE_BOOLEAN, JSDOCSTR("text")
-	 , JSDOCSTR("Return <tt>true</tt> if the specified string contains any control characters (ASCII 0x01 - 0x1F)")
+	 , JSDOCSTR("Return `true` if the specified string contains any control characters (ASCII 0x01 - 0x1F)")
 	 , 31702},
 	{0}
 };
@@ -5780,9 +5791,10 @@ static const char* const js_global_const_other[] = {
 };
 
 static const jsdoc_const_group_t js_global_const_groups[] = {
-	{"Error numbers", "System error numbers, the values of <tt>errno</tt> (the numbers are platform-dependent)", js_global_const_errno},
-	{"Socket error numbers", "Socket-related error numbers, the values of <tt>socket_errno</tt> (the numbers are platform-dependent)", js_global_const_sockerr},
-	{"Log levels", "Severity values for <tt>log()</tt>, most severe first", js_global_const_loglevel},
+	{"Error numbers", "System error numbers, the values of `errno` (the numbers are platform-dependent)", js_global_const_errno},
+	{"Socket error numbers", "Socket-related error numbers, the values of `socket_errno` (the numbers are "
+	                         "platform-dependent)", js_global_const_sockerr},
+	{"Log levels", "Severity values for `log()`, most severe first", js_global_const_loglevel},
 	{"Other", "Other global constants", js_global_const_other},
 	{NULL, NULL, NULL}
 };
@@ -5793,7 +5805,7 @@ static const jsdoc_const_group_t js_global_const_groups[] = {
 static jsSyncPropertySpec js_global_host_doc_properties[] = {
 /*		 name,	tinyid,	flags,	ver	*/
 	{   "user",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	310
-	    , JSDOCSTR("Instance of the <a href=#User_class>User class</a> representing the current user 'online'") JSDOCTYPE(JSDOC_TYPE_OBJECT)},
+	    , JSDOCSTR("Instance of the [User class](#User) representing the current user 'online'") JSDOCTYPE(JSDOC_TYPE_OBJECT)},
 	{   "argc",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31009
 	    , JSDOCSTR("Count of arguments passed to the script") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "argv",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31009
@@ -5807,18 +5819,22 @@ static jsSyncPropertySpec js_global_host_doc_properties[] = {
  * used) */
 static jsSyncMethodSpec js_global_host_doc_methods[] = {
 	{"log",             NULL,             1,  JSTYPE_STRING,  JSDOCSTR("[<i>number</i> level=LOG_INFO,] value [,value]")
-	 , JSDOCSTR("Add a line of text to the server and/or system log.<br>"
-		        "<i>values</i> are typically string constants or variables (each logged as a separate log message),<br>"
-		        "<i>level</i> is the severity of the message to be logged, one of the globally-defined values, in decreasing severity:<br>"
-		        "<tt>LOG_EMERG, LOG_ALERT, LOG_CRIT, LOG_ERR, LOG_WARNING, LOG_NOTICE, LOG_INFO, and LOG_DEBUG</tt> (default: <tt>LOG_INFO</tt>)")
+	 , JSDOCSTR("Add a line of text to the server and/or system log.\\\n"
+		        "*values* are typically string constants or variables (each logged as a separate log "
+		        "message),\\\n*level* is the severity of the message to be logged, one of the "
+		        "globally-defined values, in decreasing severity:\\\n"
+		        "`LOG_EMERG, LOG_ALERT, LOG_CRIT, LOG_ERR, LOG_WARNING, LOG_NOTICE, LOG_INFO, and "
+		        "LOG_DEBUG` (default: `LOG_INFO`)")
 	 , 311
 	},
 	{"read",            NULL,            0,  JSTYPE_STRING,  JSDOCSTR("[count=128]")
-	 , JSDOCSTR("Read up to <tt>count</tt> characters from input stream and return as a string or <tt>undefined</tt> upon error")
+	 , JSDOCSTR("Read up to `count` characters from input stream and return as a string or `undefined` "
+	            "upon error")
 	 , 311
 	},
 	{"readln",          NULL,          0,  JSTYPE_STRING,  JSDOCSTR("[count=128]")
-	 , JSDOCSTR("Read a single line, up to <tt>count</tt> characters, from input stream and return as a string or <tt>undefined</tt> upon error")
+	 , JSDOCSTR("Read a single line, up to `count` characters, from input stream and return as a string or "
+	            "`undefined` upon error")
 	 , 311
 	},
 	{"write",           NULL,           0,  JSTYPE_VOID,    JSDOCSTR("value [,value]")
@@ -5830,12 +5846,13 @@ static jsSyncMethodSpec js_global_host_doc_methods[] = {
 	 , 314
 	},
 	{"writeln",         NULL,         0,  JSTYPE_VOID,    JSDOCSTR("value [,value]")
-	 , JSDOCSTR("Send a line of text to the output stream with automatic line termination (CRLF), "
-		        "<i>values</i> are typically string constants or variables (AKA print)")
+	 , JSDOCSTR("Send a line of text to the output stream with automatic line termination (CRLF), *values* "
+		        "are typically string constants or variables (AKA print)")
 	 , 311
 	},
 	{"printf",          NULL,          1,  JSTYPE_STRING,  JSDOCSTR("<i>string</i> format [,value][,value]")
-	 , JSDOCSTR("Send a C-style formatted string of text to the output stream.  See also the <tt>format()</tt> function.")
+	 , JSDOCSTR("Send a C-style formatted string of text to the output stream.  See also the `format()` "
+	            "function.")
 	 , 310
 	},
 	{"alert",           NULL,           1,  JSTYPE_VOID,    JSDOCSTR("value")
@@ -5843,21 +5860,19 @@ static jsSyncMethodSpec js_global_host_doc_methods[] = {
 	 , 310
 	},
 	{"prompt",          NULL,          1,  JSTYPE_STRING,  JSDOCSTR("[<i>string</i> text] [,<i>string</i> value] [,<i>number</i> k_mode=K_EDIT]")
-	 , JSDOCSTR("Display a prompt (<tt>text</tt>) and return a string of user input (ala client-side JS) or <tt>null</tt> upon no-input<br>"
-		        "<tt>value</tt> is an optional default string to be edited (used with the <tt>k_mode K_EDIT</tt> flag)<br>"
-		        "See <tt>sbbsdefs.js</tt> for all valid <tt>K_</tt> (keyboard-input) mode flags.")
+	 , JSDOCSTR("Display a prompt (`text`) and return a string of user input (ala client-side JS) or "
+		        "`null` upon no-input\\\n`value` is an optional default string to be edited (used with the "
+		        "`k_mode K_EDIT` flag)\\\nSee `sbbsdefs.js` for all valid `K_` (keyboard-input) mode flags.")
 	 , 310
 	},
 	{"confirm",         NULL,         1,  JSTYPE_BOOLEAN, JSDOCSTR("value")
-	 , JSDOCSTR("Display a Yes/No prompt and return <tt>true</tt> or <tt>false</tt> "
-		        "based on user's confirmation (ala client-side JS, <tt>true</tt> = yes)<br>"
-		        "see also <tt>console.yesno()<tt>")
+	 , JSDOCSTR("Display a Yes/No prompt and return `true` or `false` based on user's confirmation (ala "
+		        "client-side JS, `true` = yes)\\\nsee also `console.yesno()`")
 	 , 310
 	},
 	{"deny",            NULL,            1,  JSTYPE_BOOLEAN, JSDOCSTR("value")
-	 , JSDOCSTR("Display a No/Yes prompt and returns <tt>true</tt> or <tt>false</tt> "
-		        "based on user's denial (<tt>true</tt> = no)<br>"
-		        "see also <tt>console.noyes()<tt>")
+	 , JSDOCSTR("Display a No/Yes prompt and returns `true` or `false` based on user's denial (`true` = "
+		        "no)\\\nsee also `console.noyes()`")
 	 , 31501
 	},
 	{0}

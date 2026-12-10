@@ -5,10 +5,9 @@
 
 #ifdef BUILD_JSDOCS
 static const char js_cryptkeyset_desc[] = "Class used for storing CryptContext keys";
-static const char js_cryptkeyset_desc_ctor[] = "To create a new CryptKeyset object: "
-	                           "<tt>var c = new CryptKeyset(<i>filename</i> [ <i>opts = CryptKeyset.KEYOPT.NONE</i> ])</tt><br> "
-	                           "where <i>filename</i> is the name of the file to create, and <i>opts</i> "
-	                           "is a value from CryptKeyset.KEYOPT";
+static const char js_cryptkeyset_desc_ctor[] = "To create a new CryptKeyset object: `var c = new CryptKeyset(`*`filename`*` [ `*`opts = "
+	                           "CryptKeyset.KEYOPT.NONE`*` ])`\\\n where *filename* is the name of the file to create, "
+	                           "and *opts* is a value from CryptKeyset.KEYOPT";
 #endif
 #include <cryptlib.h>
 #include "js_request.h"
@@ -348,7 +347,7 @@ static jsSyncPropertySpec js_cryptkeyset_properties[] = {
 
 static jsSyncMethodSpec   js_cryptkeyset_functions[] = {
 	{"add_private_key", js_add_private_key, 0,  JSTYPE_VOID,    "CryptContext, password"
-	 , JSDOCSTR("Add a private key to the keyset, encrypting it with &lt;password&gt;.")
+	 , JSDOCSTR("Add a private key to the keyset, encrypting it with <password>.")
 	 , 316},
 	{"add_public_key",  js_add_public_key,  0,  JSTYPE_VOID,    "CryptCert"
 	 , JSDOCSTR("Add a public key (certificate) to the keyset.")
@@ -357,13 +356,13 @@ static jsSyncMethodSpec   js_cryptkeyset_functions[] = {
 	 , JSDOCSTR("Close the keyset.")
 	 , 316},
 	{"delete_key",      js_delete_key,      0,  JSTYPE_VOID,    "label"
-	 , JSDOCSTR("Delete the key with &lt;label&gt; from the keyset.")
+	 , JSDOCSTR("Delete the key with <label> from the keyset.")
 	 , 316},
 	{"get_private_key", js_get_private_key, 0,  JSTYPE_OBJECT,  "label, password"
-	 , JSDOCSTR("Return a CryptContext from the private key with <label> encrypted with &lt;password&gt;.")
+	 , JSDOCSTR("Return a CryptContext from the private key with <label> encrypted with <password>.")
 	 , 316},
 	{"get_public_key",  js_get_public_key,  0,  JSTYPE_OBJECT,  "label"
-	 , JSDOCSTR("Return a CryptCert from the public key with &lt;label&gt;.")
+	 , JSDOCSTR("Return a CryptCert from the public key with <label>.")
 	 , 316},
 	{0}
 };
@@ -505,11 +504,11 @@ static jsSyncPropertySpec js_cryptkeyset_keyopt_doc_properties[] = {
 	{   "NONE",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
 	    , JSDOCSTR("No special access options (this option implies read/write access).") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "READONLY",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("<p>Read-only keyset access. This option is automatically enabled by cryptlib for keyset types "
-		"that have read-only restrictions enforced by the nature of the keyset, the operating system, or "
-		"user access rights.</p><p>Unless you specifically require write access to the keyset, you "
-		"should use this option since it allows cryptlib to optimise its buffering and access strategies "
-		"for the keyset.</p>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("Read-only keyset access. This option is automatically enabled by cryptlib for keyset "
+		"types that have read-only restrictions enforced by the nature of the keyset, the "
+		"operating system, or user access rights.\n"
+		"\nUnless you specifically require write access to the keyset, you should use this option "
+		"since it allows cryptlib to optimise its buffering and access strategies for the keyset.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "CREATE",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
 	    , JSDOCSTR("Create a new keyset. This option is only valid for writeable keyset types, which includes "
 		"keysets implemented as databases and cryptlib key files.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},

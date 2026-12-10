@@ -23,48 +23,37 @@
 #ifdef BUILD_JSDOCS
 static const char js_sqlitevalue_desc[] = "A single column value from a result row. Eagerly snapshotted at "
 	    "row[col] time; outlives step()/reset()/close().";
-static const char js_sqliterow_desc[] = "One row of a result set. Access columns by zero-based index "
-	    "(<tt>row[0]</tt>) or by column name (<tt>row[\"name\"]</tt> or "
-	    "<tt>row.name</tt>); both return a SQLiteValue. Each access creates "
-	    "a fresh SQLiteValue instance, so <tt>row[0] !== row[0]</tt>; assign "
-	    "to a local if you intend to reference the same Value object more "
-	    "than once. Static metadata properties use a $ prefix to avoid "
-	    "colliding with real column names. The Row is a live view of the "
-	    "statement's current row and is invalidated by the next "
-	    "step()/reset()/close(); SQLiteValue objects obtained from it are "
-	    "eager snapshots that survive.";
+static const char js_sqliterow_desc[] = "One row of a result set. Access columns by zero-based index (`row[0]`) or by column name "
+	    "(`row[\"name\"]` or `row.name`); both return a SQLiteValue. Each access creates a fresh "
+	    "SQLiteValue instance, so `row[0] !== row[0]`; assign to a local if you intend to "
+	    "reference the same Value object more than once. Static metadata properties use a $ prefix "
+	    "to avoid colliding with real column names. The Row is a live view of the statement's "
+	    "current row and is invalidated by the next step()/reset()/close(); SQLiteValue objects "
+	    "obtained from it are eager snapshots that survive.";
 static const char js_sqlitestmt_desc[] = "Prepared SQL statement. Obtained from db.prepare(sql); not directly "
 	    "constructible. Bind parameters before stepping; never concatenate "
 	    "untrusted values into the SQL.";
 static const char js_sqlite_desc[] = "SQLite database connection. Use prepare()+bind() (or query()/run() with a "
 	    "params arg) to pass values into SQL safely; never concatenate values into "
 	    "SQL strings.";
-static const char js_sqlite_desc_ctor[] = "To open a database: <tt>var db = new SQLite(<i>path</i> [, <i>mode</i>])</tt>. "
-	    "Mode is \"r\", \"rw\", or \"rwc\" (default).";
-static const char js_sqlitetable_desc[] = "Table-scoped accessor obtained via <tt>db.table.<i>name</i></tt>. "
-	    "Schema (columns, primary key, foreign keys) is loaded at first "
-	    "access and cached for the connection's lifetime. Use the methods "
-	    "below to construct, fetch, and query SQLiteRecord instances.";
-static const char js_sqliterecord_desc[] = "A row of a specific table. Column values are read/written as properties "
-	    "(<tt>r.email = \"...\"</tt>); typos to non-existent column names throw "
-	    "on write so they surface at the call site. Created by "
-	    "<tt>db.table.X.new_row()</tt> (empty, defaults filled in), "
-	    "<tt>db.table.X.row(pk)</tt> (loaded from the database), or "
-	    "<tt>db.table.X.select(...)</tt> (array of records). The "
-	    "<tt>$insert</tt> / <tt>$update</tt> / <tt>$remove</tt> / "
-	    "<tt>$toObject</tt> methods are <tt>$</tt>-prefixed so they don't "
-	    "shadow any column with the same name. Pass a record directly to "
-	    "<tt>stmt.bind()</tt> or <tt>db.run()</tt> with named placeholders to "
-	    "use its values in a query.";
-static const char js_sqlitetables_desc[] = "Table accessor: <tt>db.table.<i>name</i></tt> resolves to a "
-	    "SQLiteTable on first access (case-insensitive). Tables that "
-	    "don't exist return <tt>undefined</tt>. Bracket form "
-	    "(<tt>db.table[\"with-dash\"]</tt>) works for names that aren't "
-	    "valid JS identifiers. Schema is cached per connection for the "
-	    "lifetime of the database handle: DDL such as <tt>ALTER TABLE</tt>, "
-	    "<tt>DROP TABLE</tt>, or <tt>CREATE TABLE</tt> issued after first "
-	    "access is not reflected here, so scripts that need to see "
-	    "post-DDL schema changes must reopen the connection.";
+static const char js_sqlite_desc_ctor[] = "To open a database: `var db = new SQLite(`*`path`*` [, `*`mode`*`])`. Mode is \"r\", "
+	    "\"rw\", or \"rwc\" (default).";
+static const char js_sqlitetable_desc[] = "Table-scoped accessor obtained via `db.table.`*`name`*``. Schema (columns, primary key, "
+	    "foreign keys) is loaded at first access and cached for the connection's lifetime. Use the "
+	    "methods below to construct, fetch, and query SQLiteRecord instances.";
+static const char js_sqliterecord_desc[] = "A row of a specific table. Column values are read/written as properties (`r.email = "
+	    "\"...\"`); typos to non-existent column names throw on write so they surface at the call "
+	    "site. Created by `db.table.X.new_row()` (empty, defaults filled in), `db.table.X.row(pk)` "
+	    "(loaded from the database), or `db.table.X.select(...)` (array of records). The `$insert` "
+	    "/ `$update` / `$remove` / `$toObject` methods are `$`-prefixed so they don't shadow any "
+	    "column with the same name. Pass a record directly to `stmt.bind()` or `db.run()` with "
+	    "named placeholders to use its values in a query.";
+static const char js_sqlitetables_desc[] = "Table accessor: `db.table.`*`name`*`` resolves to a SQLiteTable on first access "
+	    "(case-insensitive). Tables that don't exist return `undefined`. Bracket form "
+	    "(`db.table[\"with-dash\"]`) works for names that aren't valid JS identifiers. Schema is "
+	    "cached per connection for the lifetime of the database handle: DDL such as `ALTER TABLE`, "
+	    "`DROP TABLE`, or `CREATE TABLE` issued after first access is not reflected here, so "
+	    "scripts that need to see post-DDL schema changes must reopen the connection.";
 #endif
 
 #ifdef JAVASCRIPT
@@ -1366,42 +1355,47 @@ static JSBool js_sqlite_stmt_get(JSContext* cx, JSObject* obj, jsid id, jsval* v
 static jsSyncMethodSpec js_sqlite_stmt_functions[] = {
 	{"bind",          js_stmt_bind,           1, JSTYPE_OBJECT,
 	 JSDOCSTR("array | object"),
-	 JSDOCSTR("Bind parameters in one shot. With an array, element 0 binds to the first placeholder, element 1 to the second, etc. With an object, keys are matched against named placeholders (\":foo\", \"@foo\", \"$foo\"); a bare key like \"foo\" matches any of those. Object keys that don't correspond to any placeholder are silently ignored — so a SQLiteRecord.$toObject() snapshot, or any other object that carries more fields than the SQL references, can be passed directly. "
-	          "<b>Note:</b> bind() calls sqlite3_clear_bindings() first, so each call fully replaces the statement's binding state. Parameters not mentioned in the new array or object reset to NULL. To override a single slot without disturbing the others, use the typed binders (bindInt / bindText / etc.), which do not clear."),
+	 JSDOCSTR("Bind parameters in one shot. With an array, element 0 binds to the first placeholder, "
+	          "element 1 to the second, etc. With an object, keys are matched against named placeholders "
+	          "(\":foo\", \"@foo\", \"$foo\"); a bare key like \"foo\" matches any of those. Object keys "
+	          "that don't correspond to any placeholder are silently ignored — so a "
+	          "SQLiteRecord.$toObject() snapshot, or any other object that carries more fields than the "
+	          "SQL references, can be passed directly. **Note:** bind() calls sqlite3_clear_bindings() "
+	          "first, so each call fully replaces the statement's binding state. Parameters not "
+	          "mentioned in the new array or object reset to NULL. To override a single slot without "
+	          "disturbing the others, use the typed binders (bindInt / bindText / etc.), which do not "
+	          "clear."),
 	 32200},
 	{"bindInt",       js_stmt_bindInt,        2, JSTYPE_OBJECT,
 	 JSDOCSTR("index, value"),
-	 JSDOCSTR("Bind an integer (int64). <i>index</i> is either a 1-based "
-	          "integer position (per SQLite convention) or a string parameter name."),
+	 JSDOCSTR("Bind an integer (int64). *index* is either a 1-based integer position (per SQLite "
+	          "convention) or a string parameter name."),
 	 32200},
 	{"bindReal",      js_stmt_bindReal,       2, JSTYPE_OBJECT,
 	 JSDOCSTR("index, value"),
-	 JSDOCSTR("Bind a double-precision float. <i>index</i> is either a 1-based "
-	          "integer position or a string parameter name."),
+	 JSDOCSTR("Bind a double-precision float. *index* is either a 1-based integer position or a string "
+	          "parameter name."),
 	 32200},
 	{"bindText",      js_stmt_bindText,       2, JSTYPE_OBJECT,
 	 JSDOCSTR("index, value"),
-	 JSDOCSTR("Bind a text string. <i>index</i> is either a 1-based integer "
-	          "position or a string parameter name. Strings are passed through "
-	          "as narrow bytes (Synchronet convention); non-ASCII chars are stored "
-	          "as their low byte and round-trip within Synchronet but are not "
-	          "portable UTF-8."),
+	 JSDOCSTR("Bind a text string. *index* is either a 1-based integer position or a string parameter "
+	          "name. Strings are passed through as narrow bytes (Synchronet convention); non-ASCII chars "
+	          "are stored as their low byte and round-trip within Synchronet but are not portable UTF-8."),
 	 32200},
 	{"bindBlob",      js_stmt_bindBlob,       2, JSTYPE_OBJECT,
 	 JSDOCSTR("index, ArrayBuffer | TypedArray"),
-	 JSDOCSTR("Bind a binary blob. <i>index</i> is either a 1-based integer "
-	          "position or a string parameter name."),
+	 JSDOCSTR("Bind a binary blob. *index* is either a 1-based integer position or a string parameter "
+	          "name."),
 	 32200},
 	{"bindNull",      js_stmt_bindNull,       1, JSTYPE_OBJECT,
 	 JSDOCSTR("index"),
-	 JSDOCSTR("Bind SQL NULL. <i>index</i> is either a 1-based integer position "
-	          "or a string parameter name."),
+	 JSDOCSTR("Bind SQL NULL. *index* is either a 1-based integer position or a string parameter name."),
 	 32200},
 	{"bindUtf8",      js_stmt_bindUtf8,       2, JSTYPE_OBJECT,
 	 JSDOCSTR("index, string"),
-	 JSDOCSTR("Bind a string as proper Unicode via UTF-16. <i>index</i> is either "
-	          "a 1-based integer position or a string parameter name. Stored as "
-	          "portable UTF-8 in the SQLite file. Pair with the .utf8 accessor on read."),
+	 JSDOCSTR("Bind a string as proper Unicode via UTF-16. *index* is either a 1-based integer position "
+	          "or a string parameter name. Stored as portable UTF-8 in the SQLite file. Pair with the "
+	          ".utf8 accessor on read."),
 	 32200},
 	{"step",          js_stmt_step,           0, JSTYPE_OBJECT,
 	 JSDOCSTR(""),
@@ -2061,7 +2055,9 @@ static jsSyncPropertySpec js_sqlite_conn_properties[] = {
 	{"total_changes",  CONN_PROP_TOTAL_CHANGES,  CONN_PROP_RO_FLAGS, 32200
 		, JSDOCSTR("Total number of rows changed by all INSERT/UPDATE/DELETE since the connection was opened") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{"error_code",     CONN_PROP_ERROR_CODE,     CONN_PROP_RO_FLAGS, 32200
-		, JSDOCSTR("Extended SQLite result code from the most recent failed call (SQLite.OK on success). Compare against the SQLite.* constants directly; the primary code is the low byte (<tt>(db.error_code & 0xFF) === SQLite.CONSTRAINT</tt>)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Extended SQLite result code from the most recent failed call (SQLite.OK on success). "
+		           "Compare against the SQLite.\\* constants directly; the primary code is the low byte "
+		           "(`(db.error_code & 0xFF) === SQLite.CONSTRAINT`)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{"error_message",  CONN_PROP_ERROR_MESSAGE,  CONN_PROP_RO_FLAGS, 32200
 		, JSDOCSTR("Human-readable message for the most recent error") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{"in_transaction", CONN_PROP_IN_TRANSACTION, CONN_PROP_RO_FLAGS, 32200
@@ -2175,7 +2171,7 @@ static jsSyncMethodSpec js_sqlite_conn_functions[] = {
 	 32200},
 	{"tables",      js_conn_tables,      0, JSTYPE_ARRAY,
 	 JSDOCSTR(""),
-	 JSDOCSTR("Return an array of user table names (excluding views and sqlite_* internals)."),
+	 JSDOCSTR("Return an array of user table names (excluding views and sqlite_\\* internals)."),
 	 32200},
 	{"has_table",   js_conn_has_table,   1, JSTYPE_BOOLEAN,
 	 JSDOCSTR("table"),
@@ -2498,23 +2494,21 @@ static jsSyncMethodSpec js_sqlite_static_functions[] = {
 	 32200},
 	{"escape_like", js_sqlite_static_escape_like, 1, JSTYPE_STRING,
 	 JSDOCSTR("string [, escape_char]"),
-	 JSDOCSTR("Escape the LIKE / GLOB metacharacters % and _ (and the escape char itself) "
-	          "so the result can be used as a literal fragment inside a LIKE or GLOB pattern. "
-	          "Pair with an ESCAPE clause in the SQL. <b>Use ONLY for LIKE/GLOB patterns</b>; "
-	          "regular bound parameters in =, INSERT VALUES, etc. need no escaping at all "
-	          "(binding already handles them). Misapplying this function will store literal "
-	          "backslashes in your data."),
+	 JSDOCSTR("Escape the LIKE / GLOB metacharacters % and _ (and the escape char itself) so the result "
+	          "can be used as a literal fragment inside a LIKE or GLOB pattern. Pair with an ESCAPE "
+	          "clause in the SQL. **Use ONLY for LIKE/GLOB patterns**; regular bound parameters in =, "
+	          "INSERT VALUES, etc. need no escaping at all (binding already handles them). Misapplying "
+	          "this function will store literal backslashes in your data."),
 	 32200},
 	{"set_log",     js_sqlite_static_set_log,     1, JSTYPE_UNDEF,
 	 JSDOCSTR("fn | null | undefined"),
-	 JSDOCSTR("Install a handler for SQLite's process-global log stream. "
-	          "Pass a function to receive <tt>fn(rc, msg)</tt>; pass <tt>null</tt> "
-	          "to silence the log entirely; pass <tt>undefined</tt> (or no argument) "
-	          "to restore the default lprintf routing. Returns the previously installed "
-	          "handler so it can be saved and restored around an expected-error region. "
-	          "Custom JS callbacks fire only on the thread that installed them; messages "
-	          "raised from other threads (rare: WAL recovery, async checkpointing) are "
-	          "dropped — use the default lprintf path if you need to capture those."),
+	 JSDOCSTR("Install a handler for SQLite's process-global log stream. Pass a function to receive "
+	          "`fn(rc, msg)`; pass `null` to silence the log entirely; pass `undefined` (or no argument) "
+	          "to restore the default lprintf routing. Returns the previously installed handler so it "
+	          "can be saved and restored around an expected-error region. Custom JS callbacks fire only "
+	          "on the thread that installed them; messages raised from other threads (rare: WAL "
+	          "recovery, async checkpointing) are dropped — use the default lprintf path if you need "
+	          "to capture those."),
 	 32200},
 	{0}
 };
@@ -2930,30 +2924,24 @@ static JSBool js_table_select (JSContext* cx, uintN argc, jsval* arglist);
 static jsSyncMethodSpec js_sqlite_table_functions[] = {
 	{"new_row", js_table_new_row, 0, JSTYPE_OBJECT,
 	 JSDOCSTR(""),
-	 JSDOCSTR("Return a new SQLiteRecord for this table with each column's "
-	          "declared <tt>DEFAULT</tt> expression evaluated and stored on "
-	          "the record. Columns with no default are left undefined. The "
-	          "record is not yet persisted; call <tt>r.$insert()</tt> to "
-	          "write it. <tt>CURRENT_TIMESTAMP</tt> and similar are "
-	          "re-evaluated on every call."),
+	 JSDOCSTR("Return a new SQLiteRecord for this table with each column's declared `DEFAULT` expression "
+	          "evaluated and stored on the record. Columns with no default are left undefined. The "
+	          "record is not yet persisted; call `r.$insert()` to write it. `CURRENT_TIMESTAMP` and "
+	          "similar are re-evaluated on every call."),
 	 32200},
 	{"row",     js_table_row,     1, JSTYPE_OBJECT,
 	 JSDOCSTR("pk [, pk2, ...]"),
-	 JSDOCSTR("Load and return the SQLiteRecord whose primary key matches the "
-	          "given value(s), or <tt>null</tt> if no such row exists. "
-	          "Composite-PK tables expect one argument per PK column, in PK "
-	          "position order. Original PK values are captured so a subsequent "
-	          "<tt>update()</tt> or <tt>remove()</tt> finds the row correctly "
-	          "even if the script changes a PK column."),
+	 JSDOCSTR("Load and return the SQLiteRecord whose primary key matches the given value(s), or `null` "
+	          "if no such row exists. Composite-PK tables expect one argument per PK column, in PK "
+	          "position order. Original PK values are captured so a subsequent `update()` or `remove()` "
+	          "finds the row correctly even if the script changes a PK column."),
 	 32200},
 	{"select",  js_table_select,  1, JSTYPE_ARRAY,
 	 JSDOCSTR("where_sql [, params]"),
-	 JSDOCSTR("Return an array of SQLiteRecord rows matching the WHERE clause. "
-	          "<tt>where_sql</tt> is a string SQL fragment without the leading "
-	          "<i>WHERE</i> keyword, or <tt>null</tt> for all rows. If the "
-	          "fragment contains placeholders (<tt>?</tt>, <tt>:name</tt>, "
-	          "<tt>@name</tt>, <tt>$name</tt>), <tt>params</tt> is required "
-	          "(array for positional, object for named)."),
+	 JSDOCSTR("Return an array of SQLiteRecord rows matching the WHERE clause. `where_sql` is a string "
+	          "SQL fragment without the leading *WHERE* keyword, or `null` for all rows. If the fragment "
+	          "contains placeholders (`?`, `:name`, `@name`, `$name`), `params` is required (array for "
+	          "positional, object for named)."),
 	 32200},
 	{0}
 };
@@ -3223,21 +3211,18 @@ static JSBool js_record_toObject(JSContext* cx, uintN argc, jsval* arglist);
 static jsSyncMethodSpec js_sqlite_record_functions[] = {
 	{"$insert",   js_record_insert,   0, JSTYPE_OBJECT,
 	 JSDOCSTR(""),
-	 JSDOCSTR("Insert the record's defined columns as a new row in its table. "
-	          "Undefined columns are omitted so SQLite applies the declared "
-	          "DEFAULT (use <tt>null</tt> if you want to write NULL explicitly). "
-	          "If the table has a single INTEGER PRIMARY KEY column and the script "
-	          "didn't set it, the auto-assigned rowid is back-filled onto the "
-	          "record. Returns the record itself for chaining."),
+	 JSDOCSTR("Insert the record's defined columns as a new row in its table. Undefined columns are "
+	          "omitted so SQLite applies the declared DEFAULT (use `null` if you want to write NULL "
+	          "explicitly). If the table has a single INTEGER PRIMARY KEY column and the script didn't "
+	          "set it, the auto-assigned rowid is back-filled onto the record. Returns the record itself "
+	          "for chaining."),
 	 32200},
 	{"$update",   js_record_update,   0, JSTYPE_NUMBER,
 	 JSDOCSTR(""),
-	 JSDOCSTR("Write the record's defined columns back to the row identified by "
-	          "the original primary-key values captured at <tt>row()</tt>/"
-	          "<tt>select()</tt> time (so changing a PK column is a valid rename). "
-	          "Throws if the table has no PK, or if the record was created with "
-	          "<tt>new_row()</tt> and never $insert()ed. Returns the number of rows "
-	          "actually modified."),
+	 JSDOCSTR("Write the record's defined columns back to the row identified by the original primary-key "
+	          "values captured at `row()`/`select()` time (so changing a PK column is a valid rename). "
+	          "Throws if the table has no PK, or if the record was created with `new_row()` and never "
+	          "$insert()ed. Returns the number of rows actually modified."),
 	 32200},
 	{"$remove",   js_record_remove,   0, JSTYPE_NUMBER,
 	 JSDOCSTR(""),
@@ -4284,7 +4269,7 @@ static jsSyncPropertySpec js_sqlite_class_doc_properties[] = {
 	{   "READONLY",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	322
 	    , JSDOCSTR("Result code: attempt to write to a read-only database") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "CONSTRAINT",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	322
-	    , JSDOCSTR("Primary result code: a constraint was violated (see CONSTRAINT_* for specifics)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("Primary result code: a constraint was violated (see CONSTRAINT_\\* for specifics)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "MISMATCH",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	322
 	    , JSDOCSTR("Result code: data type mismatch") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "INTEGER",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	322
@@ -4319,9 +4304,9 @@ static jsSyncPropertySpec js_sqlitetable_columns_doc_properties[] = {
 	{   "type",	0,	JSPROP_ENUMERATE,	322
 	    , JSDOCSTR("Declared type string (empty if the column has no declared type)") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "notnull",	0,	JSPROP_ENUMERATE,	322
-	    , JSDOCSTR("<i>true</i> if the column has a NOT NULL constraint") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	    , JSDOCSTR("*true* if the column has a NOT NULL constraint") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "dflt_value",	0,	JSPROP_ENUMERATE,	322
-	    , JSDOCSTR("SQL text of the column's DEFAULT expression, or <i>null</i> if it has none") JSDOCTYPE(JSDOC_TYPE_OBJECT)},
+	    , JSDOCSTR("SQL text of the column's DEFAULT expression, or *null* if it has none") JSDOCTYPE(JSDOC_TYPE_OBJECT)},
 	{   "pk",	0,	JSPROP_ENUMERATE,	322
 	    , JSDOCSTR("0 if the column is not part of the primary key, otherwise its 1-based position in the (possibly compound) primary key") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{0}

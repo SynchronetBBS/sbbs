@@ -481,18 +481,19 @@ static jsSyncPropertySpec js_system_properties[] = {
 	{   "qwk_id",                   SYS_PROP_ID,        SYSOBJ_RO_FLAGS,       310
 		, JSDOCSTR("System QWK-ID (for QWK packets)") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "settings",                 SYS_PROP_MISC,      SYSOBJ_RW_FLAGS,      310
-		, JSDOCSTR("Settings bit-flags (see <tt>SYS_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Settings bit-flags (see `SYS_*` in `sbbsdefs.js` for bit definitions)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "login_settings",           SYS_PROP_LOGIN,     SYSOBJ_RW_FLAGS,      32000
-		, JSDOCSTR("Login control settings bit-flags (see <tt>LOGIN_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Login control settings bit-flags (see `LOGIN_*` in `sbbsdefs.js` for bit definitions)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "inetaddr",                 SYS_PROP_INETADDR,  JSPROP_READONLY,       310  , NULL JSDOCTYPE(JSDOC_TYPE_STRING)}, /* alias */
 	{   "inet_addr",                SYS_PROP_INETADDR,  SYSOBJ_RO_FLAGS,       311
 		, JSDOCSTR("Internet address (host or domain name)") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "location",                 SYS_PROP_LOCATION,  SYSOBJ_RO_FLAGS,       310
 		, JSDOCSTR("Location (city, state)") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "timezone",                 SYS_PROP_TIMEZONE,  SYSOBJ_RO_FLAGS,       310
-		, JSDOCSTR("Local timezone in SMB format (use <i>system.zonestr()</i> to get string representation)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Local timezone in SMB format (use *system.zonestr()* to get string representation)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "tz_offset",                SYS_PROP_TZ_OFFSET, SYSOBJ_RO_FLAGS,       320
-		, JSDOCSTR("Local timezone offset, in minutes, from UTC (negative values represent zones <i>west</i> of UTC, positive values represent zones <i>east</i> of UTC)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Local timezone offset, in minutes, from UTC (negative values represent zones *west* of "
+		           "UTC, positive values represent zones *east* of UTC)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "date_format",              SYS_PROP_DATE_FMT,  SYSOBJ_RO_FLAGS,       32002
 		, JSDOCSTR("Date representation (0=Month first, 1=Day first, 2=Year first)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "date_separator",           SYS_PROP_DATE_SEP,  SYSOBJ_RO_FLAGS,       32002
@@ -506,23 +507,23 @@ static jsSyncPropertySpec js_system_properties[] = {
 	{   "phonenumber_template",     SYS_PROP_PHONENUM_TEMPLATE, SYSOBJ_RO_FLAGS, 321
 		, JSDOCSTR("User phone number input template") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "pwdays",                   SYS_PROP_PWDAYS,    SYSOBJ_RO_FLAGS,       310
-		, JSDOCSTR("Days between forced user password changes (<tt>0</tt>=<i>never</i>)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Days between forced user password changes (`0`=*never*)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "min_password_length",      SYS_PROP_MINPWLEN,  SYSOBJ_RO_FLAGS,       31702
 		, JSDOCSTR("Minimum number of characters in user passwords") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "max_password_length",      SYS_PROP_MAXPWLEN,  SYSOBJ_RO_FLAGS,       31702
 		, JSDOCSTR("Maximum number of characters in user passwords") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "max_trash_age",            SYS_PROP_MAXTRASHAGE, SYSOBJ_RO_FLAGS,     322
-		, JSDOCSTR("Days that messages in a user's mailbox Trash folder are kept (<tt>0</tt>=<i>never purge</i>)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Days that messages in a user's mailbox Trash folder are kept (`0`=*never purge*)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "mailbox_quota",            SYS_PROP_MAILBOXQUOTA, SYSOBJ_RO_FLAGS,    322
-		, JSDOCSTR("Maximum size of a user's mail, in bytes: the Inbox (spam included) plus the folders, Sent copies and Trash "
-			       "kept by the mailbox library (<tt>0</tt>=<i>unlimited</i>), see <tt>User.mailbox_full()</tt>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Maximum size of a user's mail, in bytes: the Inbox (spam included) plus the folders, Sent "
+			       "copies and Trash kept by the mailbox library (`0`=*unlimited*), see `User.mailbox_full()`") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "max_msgs_waiting",         SYS_PROP_MAXMSGSWAITING, SYSOBJ_RO_FLAGS,  322
 		, JSDOCSTR("Maximum number of messages in a user's Inbox before new mail for that user is refused "
-			       "(<tt>0</tt>=<i>unlimited</i>), see <tt>User.mailbox_full()</tt>") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+			       "(`0`=*unlimited*), see `User.mailbox_full()`") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "deldays",                  SYS_PROP_DELDAYS,   SYSOBJ_RO_FLAGS,       310
 		, JSDOCSTR("Days to preserve deleted user records, record will not be reused/overwritten during this period") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "autodel",                  SYS_PROP_AUTODEL,   SYSOBJ_RO_FLAGS,       31702
-		, JSDOCSTR("Days of user inactivity before auto-deletion (<tt>0</tt>=<i>disabled</i>), N/A to P-exempt users") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Days of user inactivity before auto-deletion (`0`=*disabled*), N/A to P-exempt users") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 
 	{   "last_user",                SYS_PROP_LASTUSER, SYSOBJ_RO_FLAGS,  311
 		, JSDOCSTR("Last user record number in user database (includes deleted and inactive user records)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
@@ -579,7 +580,7 @@ static jsSyncPropertySpec js_system_properties[] = {
 	{   "newuser_expiration_days",  SYS_PROP_NEW_EXPIRE, SYSOBJ_RO_FLAGS,  310
 		, JSDOCSTR("New user expiration days") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "newuser_questions",        SYS_PROP_NEW_UQ, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("New user questions/prompts (see <tt>UQ_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("New user questions/prompts (see `UQ_*` in `sbbsdefs.js` for bit definitions)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 
 	{   "expired_level",            SYS_PROP_EXPIRED_LEVEL, SYSOBJ_RO_FLAGS,  310
 		, JSDOCSTR("Expired user security level") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
@@ -644,7 +645,8 @@ static jsSyncPropertySpec js_system_properties[] = {
 static jsSyncPropertySpec js_system_doc_properties[] = {
 /*		 name,				tinyid,	flags,					ver	*/
 	{   "host_name",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31007
-	    , JSDOCSTR("Public host name that uniquely identifies this system on the Internet (usually the same as <i>system.inet_addr</i>)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	    , JSDOCSTR("Public host name that uniquely identifies this system on the Internet (usually the same "
+	               "as *system.inet_addr*)") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "socket_lib",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	310
 	    , JSDOCSTR("Socket library version information") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "uptime",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31005
@@ -690,10 +692,11 @@ static jsSyncPropertySpec js_system_doc_properties[] = {
 	{   "fido_addr_list",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	312
 	    , JSDOCSTR("Array of FidoNet Technology Network (FTN) addresses associated with this system") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
 	{   "inet_domain_list",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	322
-	    , JSDOCSTR("Array of this system's Internet domain names and patterns (read-only): the first element is the "
-		    "system's primary Internet address (<i>inet_addr</i>), followed by the configured additional domains in order; "
-		    "use <tt>system.findstr(system.inet_domain_list, host)</tt> to check whether a host name is one of this system's "
-		    "domains, and <tt>User.can_send_from_domain()</tt> to check whether a user may send from a domain") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
+	    , JSDOCSTR("Array of this system's Internet domain names and patterns (read-only): the first element "
+		    "is the system's primary Internet address (*inet_addr*), followed by the configured "
+		    "additional domains in order; use `system.findstr(system.inet_domain_list, host)` to check "
+		    "whether a host name is one of this system's domains, and `User.can_send_from_domain()` to "
+		    "check whether a user may send from a domain") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
 	{0}
 };
 #endif
@@ -2641,48 +2644,52 @@ js_text(JSContext *cx, uintN argc, jsval *arglist)
 static jsSyncMethodSpec js_system_functions[] = {
 #ifndef JSDOOR
 	{"username",        js_username,        1,  JSTYPE_STRING,  JSDOCSTR("user_number")
-	 , JSDOCSTR("Return name of user in specified user record <i>number</i>, or empty string if not found")
+	 , JSDOCSTR("Return name of user in specified user record *number*, or empty string if not found")
 	 , 311},
 	{"alias",           js_alias,           1,  JSTYPE_STRING,  JSDOCSTR("alias")
-	 , JSDOCSTR("Return name of user that matches alias (if found in <tt>ctrl/alias.cfg</tt>)")
+	 , JSDOCSTR("Return name of user that matches alias (if found in `ctrl/alias.cfg`)")
 	 , 310},
 	{"find_login_id",   js_find_login_id,   1,  JSTYPE_NUMBER,  JSDOCSTR("user-id")
 	 , JSDOCSTR("Find a user's login ID (alias, real name, or number), returns matching user record number or 0 if not found")
 	 , 32000},
 	{"matchuser",       js_matchuser,       1,  JSTYPE_NUMBER,  JSDOCSTR("username [,sysop_alias=true]")
-	 , JSDOCSTR("Exact user name matching, returns number of user whose name/alias matches <i>username</i> "
-		        " or 0 if not found, matches well-known sysop aliases by default")
+	 , JSDOCSTR("Exact user name matching, returns number of user whose name/alias matches *username*  or "
+		        "0 if not found, matches well-known sysop aliases by default")
 	 , 310},
 	{"matchuserdata",   js_matchuserdata,   2,  JSTYPE_NUMBER,  JSDOCSTR("field, data [,<i>bool</i> match_del=false] [,<i>number</i> usernumber, <i>bool</i> match_next=false]")
-	 , JSDOCSTR("Search user database for data in a specific field (see <tt>U_*</tt> in <tt>sbbsdefs.js</tt>).<br>"
-		        "If <i>match_del</i> is <tt>true</tt>, deleted user records are searched, "
-		        "returns first matching user record number, optional <i>usernumber</i> specifies user record to skip, "
-		        "or record at which to begin searching if optional <i>match_next</i> is <tt>true</tt>.")
+	 , JSDOCSTR("Search user database for data in a specific field (see `U_*` in `sbbsdefs.js`).\\\n"
+		        "If *match_del* is `true`, deleted user records are searched, returns first matching user "
+		        "record number, optional *usernumber* specifies user record to skip, or record at which to "
+		        "begin searching if optional *match_next* is `true`.")
 	 , 310},
 #endif
 	{"trashcan",        js_trashcan,        2,  JSTYPE_BOOLEAN, JSDOCSTR("basename, find_string")
-	 , JSDOCSTR("Search <tt>text/<i>basename</i>.can</tt> for pseudo-regexp")
+	 , JSDOCSTR("Search `text/`*`basename`*`.can` for pseudo-regexp")
 	 , 310},
 	{"findstr",         js_findstr,         2,  JSTYPE_BOOLEAN, JSDOCSTR("path/filename or <i>array</i> of strings, find_string")
-	 , JSDOCSTR("Search any trashcan/filter file or array of pattern strings (in <tt>*.can</tt> format) for <i>find_string</i>")
+	 , JSDOCSTR("Search any trashcan/filter file or array of pattern strings (in `*.can` format) for "
+	            "*find_string*")
 	 , 310},
 	{"zonestr",         js_zonestr,         0,  JSTYPE_STRING,  JSDOCSTR("[timezone=<i>local</i>]")
-	 , JSDOCSTR("Convert time zone integer to string, defaults to system timezone if <i>timezone</i> not specified")
+	 , JSDOCSTR("Convert time zone integer to string, defaults to system timezone if *timezone* not "
+	            "specified")
 	 , 310},
 	{"timestr",         js_timestr,         0,  JSTYPE_STRING,  JSDOCSTR("[time=<i>current</i>]")
-	 , JSDOCSTR("Convert time_t integer into a time string, "
-		        "defaults to current time if <i>time</i> not specified")
+	 , JSDOCSTR("Convert time_t integer into a time string, defaults to current time if *time* not "
+		        "specified")
 	 , 310},
 	{"datestr",         js_datestr,         0,  JSTYPE_STRING,  JSDOCSTR("[time=<i>current</i>]")
-	 , JSDOCSTR("Convert time_t integer into a short (8 character) date string, in either numeric or verbal format (depending on system preference), "
-		        "defaults to current date if <i>time</i> not specified. "
-		        "If <i>time</i> is a string in numeric date format, returns the parsed time_t value as a number.")
+	 , JSDOCSTR("Convert time_t integer into a short (8 character) date string, in either numeric or "
+		        "verbal format (depending on system preference), defaults to current date if *time* not "
+		        "specified. If *time* is a string in numeric date format, returns the parsed time_t value "
+		        "as a number.")
 	 , 310},
 	{"secondstr",       js_secondstr,       0,  JSTYPE_STRING,  JSDOCSTR("seconds [,<t>bool</t> verbose=true]")
-	 , JSDOCSTR("Convert a duration in seconds into a string in <tt>hh:mm:ss</tt> format")
+	 , JSDOCSTR("Convert a duration in seconds into a string in `hh:mm:ss` format")
 	 , 310},
 	{"minutestr",       js_minutestr,       0,  JSTYPE_STRING,  JSDOCSTR("minutes [,<t>bool</t> estimate=false] [,<t>bool</t> words=false]")
-	 , JSDOCSTR("Convert a duration in minutes into a string in <tt>'DDd HHh MMm'</tt>, <tt>'X.Yh'</tt> or <tt>'X.h hours'</tt> format")
+	 , JSDOCSTR("Convert a duration in minutes into a string in `'DDd HHh MMm'`, `'X.Yh'` or `'X.h hours'` "
+	            "format")
 	 , 321},
 #ifndef JSDOOR
 	{"spamlog",         js_spamlog,         6,  JSTYPE_BOOLEAN, JSDOCSTR("[protocol, action, reason, host, ip, to, from]")
@@ -2695,17 +2702,19 @@ static jsSyncMethodSpec js_system_functions[] = {
 	 , JSDOCSTR("Add an IP address (with comment) to an IP filter file. If filename is not specified, the ip.can file is used")
 	 , 311},
 	{"get_node",        js_get_node,        1,  JSTYPE_OBJECT,  JSDOCSTR("node_number")
-	 , JSDOCSTR("Read a node data record all at once (and leaving the record unlocked) "
-		        "returning an object matching the elements of <tt>system.node_list</tt>")
+	 , JSDOCSTR("Read a node data record all at once (and leaving the record unlocked) returning an object "
+		        "matching the elements of `system.node_list`")
 	 , 31702},
 	{"get_node_message", js_get_node_message, 0,  JSTYPE_STRING,  JSDOCSTR("node_number")
-	 , JSDOCSTR("Read any messages waiting for the specified node and return in a single string or <i>null</i> if none are waiting")
+	 , JSDOCSTR("Read any messages waiting for the specified node and return in a single string or *null* "
+	            "if none are waiting")
 	 , 311},
 	{"put_node_message", js_put_node_message, 2,  JSTYPE_BOOLEAN, JSDOCSTR("node_number, message_text")
 	 , JSDOCSTR("Send a node a short text message, delivered immediately")
 	 , 310},
 	{"get_telegram",    js_get_telegram,    1,  JSTYPE_STRING,  JSDOCSTR("user_number")
-	 , JSDOCSTR("Return any short text messages waiting for the specified user or <i>null</i> if none are waiting")
+	 , JSDOCSTR("Return any short text messages waiting for the specified user or *null* if none are "
+	            "waiting")
 	 , 311},
 	{"put_telegram",    js_put_telegram,    2,  JSTYPE_BOOLEAN, JSDOCSTR("user_number, message_text")
 	 , JSDOCSTR("Send a user a short text message, delivered immediately or during next logon")
@@ -2714,23 +2723,22 @@ static jsSyncMethodSpec js_system_functions[] = {
 	 , JSDOCSTR("Notify a user or operator via both email and a short text message about an important event")
 	 , 31801},
 	{"qwk_pack",        js_qwk_pack,        1,  JSTYPE_OBJECT,  JSDOCSTR("user_number | hub_id")
-	 , JSDOCSTR("Create a QWK packet of new messages for the specified (off-line) user in <tt>data/file/</tt>, "
-		        "or a REP packet for the specified QWKnet hub (<tt>data/<i>HUBID</i>.REP</tt>, merged into an unsent one), "
-		        "returns an object with <tt>result</tt> (<tt>\"ok\"</tt>, <tt>\"empty\"</tt>, <tt>\"busy\"</tt>, "
-		        "<tt>\"throttled\"</tt>, <tt>\"user_online\"</tt>, <tt>\"bad_user\"</tt>, <tt>\"bad_hub\"</tt> or "
-		        "<tt>\"failed\"</tt>), <tt>msgs</tt> (number of messages packed) and, upon success, "
-		        "<tt>path</tt> (the packet file created)")
+	 , JSDOCSTR("Create a QWK packet of new messages for the specified (off-line) user in `data/file/`, or "
+		        "a REP packet for the specified QWKnet hub (`data/`*`HUBID`*`.REP`, merged into an unsent "
+		        "one), returns an object with `result` (`\"ok\"`, `\"empty\"`, `\"busy\"`, "
+		        "`\"throttled\"`, `\"user_online\"`, `\"bad_user\"`, `\"bad_hub\"` or `\"failed\"`), "
+		        "`msgs` (number of messages packed) and, upon success, `path` (the packet file created)")
 	 , 322},
 	{"qwk_unpack",      js_qwk_unpack,      2,  JSTYPE_OBJECT,  JSDOCSTR("user_number | hub_id, path")
-	 , JSDOCSTR("Import a QWK reply (REP) packet from the specified user, or a QWK packet from the specified "
-		        "QWKnet hub, returns an object with <tt>result</tt> "
-		        "(see <tt>qwk_pack()</tt>); the packet file is removed upon success or kept as a <tt>.bad</tt> "
-		        "file (in <tt>data/file/</tt> for a user, <tt>data/</tt> for a hub) upon failure")
+	 , JSDOCSTR("Import a QWK reply (REP) packet from the specified user, or a QWK packet from the "
+		        "specified QWKnet hub, returns an object with `result` (see `qwk_pack()`); the packet file "
+		        "is removed upon success or kept as a `.bad` file (in `data/file/` for a user, `data/` for "
+		        "a hub) upon failure")
 	 , 322},
 	{"newuser",         js_new_user,        1,  JSTYPE_ALIAS , NULL, NULL, 31011},
 	{"new_user",        js_new_user,        1,  JSTYPE_OBJECT,  JSDOCSTR("name/alias [,client object]")
-	 , JSDOCSTR("Create a new user record, returns a new <a href=#User_class>User object</a> representing the new user account, on success.<br>"
-		        "returns a numeric error code on failure")
+	 , JSDOCSTR("Create a new user record, returns a new [User object](#User) representing the new user "
+		        "account, on success.\\\nreturns a numeric error code on failure")
 	 , 310},
 	{"del_user",        js_del_user,        1,  JSTYPE_BOOLEAN, JSDOCSTR("user_number")
 	 , JSDOCSTR("Delete the specified user account")
@@ -2740,7 +2748,7 @@ static jsSyncMethodSpec js_system_functions[] = {
 	 , 321},
 #endif
 	{"exec",            js_sys_exec,        0,  JSTYPE_NUMBER,  JSDOCSTR("command-line")
-	 , JSDOCSTR("Execute a native system/shell command-line, returns <i>0</i> on success")
+	 , JSDOCSTR("Execute a native system/shell command-line, returns *0* on success")
 	 , 311},
 	{"popen",           js_popen,           0,  JSTYPE_ARRAY,   JSDOCSTR("command-line")
 	 , JSDOCSTR("Execute a native system/shell command-line, returns array of captured output lines "
@@ -2748,56 +2756,57 @@ static jsSyncMethodSpec js_system_functions[] = {
 	 , 311},
 #ifndef JSDOOR
 	{"check_syspass",   js_chksyspass,      1,  JSTYPE_BOOLEAN, JSDOCSTR("password")
-	 , JSDOCSTR("Compare the supplied <i>password</i> against the system password and returns <tt>true</tt> if it matches")
+	 , JSDOCSTR("Compare the supplied *password* against the system password and returns `true` if it "
+	            "matches")
 	 , 311},
 	{"check_name",      js_chkname,         1,  JSTYPE_BOOLEAN, JSDOCSTR("name/alias [,<i>bool</i> unique=true]")
-	 , JSDOCSTR("Check that the provided name/alias string is suitable for a new user account, "
-		        "returns <tt>true</tt> if it is valid and (optionally) if it is unique")
+	 , JSDOCSTR("Check that the provided name/alias string is suitable for a new user account, returns "
+		        "`true` if it is valid and (optionally) if it is unique")
 	 , 315},
 	{"check_realname",  js_chkrealname,     1,  JSTYPE_BOOLEAN, JSDOCSTR("name")
-	 , JSDOCSTR("Check that the provided real user name string is suitable for a new user account, "
-		        "returns <tt>true</tt> if it is valid")
+	 , JSDOCSTR("Check that the provided real user name string is suitable for a new user account, returns "
+		        "`true` if it is valid")
 	 , 321},
 	{"check_password",  js_chkpassword,     1,  JSTYPE_BOOLEAN, JSDOCSTR("password")
-	 , JSDOCSTR("Check that the provided string is suitable for a new user password, "
-		        "returns <tt>true</tt> if it meets the system criteria for a user password.<br>"
-				"Does <b>not</b> check the <tt>password.can</tt> file.")
+	 , JSDOCSTR("Check that the provided string is suitable for a new user password, returns `true` if it "
+		        "meets the system criteria for a user password.\\\n"
+		        "Does **not** check the `password.can` file.")
 	 , 321},
 	{"check_netmail_addr", js_check_netmail_addr, 1, JSTYPE_BOOLEAN, JSDOCSTR("address")
-	 , JSDOCSTR("Check if the specified <i>address</i> is in a supported NetMail address format, "
-				"returns <tt>true</tt> if it is supported")
+	 , JSDOCSTR("Check if the specified *address* is in a supported NetMail address format, returns `true` "
+				"if it is supported")
 	 , 321},
 	{"check_birthdate", js_check_birthdate, 1, JSTYPE_BOOLEAN, JSDOCSTR("string")
-	 , JSDOCSTR("Check if the specified <i>string</i> is a valid birth date, "
-				"returns <tt>true</tt> if it is valid")
+	 , JSDOCSTR("Check if the specified *string* is a valid birth date, returns `true` if it is valid")
 	 , 321},
 	{"check_filename",  js_chkfname,        1,  JSTYPE_BOOLEAN, JSDOCSTR("filename")
-	 , JSDOCSTR("Verify that the specified <i>filename</i> string is legal and allowed for upload by users "
-		        "(based on system configuration and filter files), returns <tt>true</tt> if the filename is allowed")
+	 , JSDOCSTR("Verify that the specified *filename* string is legal and allowed for upload by users "
+		        "(based on system configuration and filter files), returns `true` if the filename is "
+		        "allowed")
 	 , 31902},
 	{"allowed_filename", js_allowed_fname,  1,  JSTYPE_BOOLEAN, JSDOCSTR("filename")
-	 , JSDOCSTR("Verify that the specified <i>filename</i> string is allowed for upload by users "
-		        "(based on system configuration), returns <tt>true</tt> if the filename is allowed")
+	 , JSDOCSTR("Verify that the specified *filename* string is allowed for upload by users (based on "
+		        "system configuration), returns `true` if the filename is allowed")
 	 , 31902},
 	{"safest_filename", js_safest_fname,    1,  JSTYPE_BOOLEAN, JSDOCSTR("filename")
-	 , JSDOCSTR("Verify that the specified <i>filename</i> string contains only the safest subset of characters")
+	 , JSDOCSTR("Verify that the specified *filename* string contains only the safest subset of characters")
 	 , 31902},
 	{"illegal_filename", js_illegal_fname,  1,  JSTYPE_BOOLEAN, JSDOCSTR("filename")
-	 , JSDOCSTR("Check if the specified <i>filename</i> string contains illegal characters or sequences, "
-		        "returns <tt>true</tt> if it is an illegal filename")
+	 , JSDOCSTR("Check if the specified *filename* string contains illegal characters or sequences, "
+		        "returns `true` if it is an illegal filename")
 	 , 31902},
 #endif
 	{"check_pid",       js_chkpid,          1,  JSTYPE_BOOLEAN, JSDOCSTR("process-ID")
-	 , JSDOCSTR("Check that the provided process ID is a valid executing process on the system, "
-		        "returns <tt>true</tt> if it is valid")
+	 , JSDOCSTR("Check that the provided process ID is a valid executing process on the system, returns "
+		        "`true` if it is valid")
 	 , 315},
 	{"terminate_pid",   js_killpid,         1,  JSTYPE_BOOLEAN, JSDOCSTR("process-ID")
-	 , JSDOCSTR("Terminate executing process on the system with the specified process ID, "
-		        "returns <tt>true</tt> on success")
+	 , JSDOCSTR("Terminate executing process on the system with the specified process ID, returns `true` "
+		        "on success")
 	 , 315},
 	{"text",            js_text,            1,  JSTYPE_STRING,  JSDOCSTR("<i>number</i> index or <i>string</i> id")
-	 , JSDOCSTR("Return specified text string (see <tt>bbs.text()</tt> for details) or <tt>null</tt> if invalid <i>index</i> or <i>id</i> specified.<br>"
-		        "The <i>string id</i> support was added in v3.20.")
+	 , JSDOCSTR("Return specified text string (see `bbs.text()` for details) or `null` if invalid *index* "
+		        "or *id* specified.\\\nThe *string id* support was added in v3.20.")
 	 , 31802},
 	{0}
 };
@@ -2976,27 +2985,27 @@ static jsSyncPropertySpec js_node_properties[] = {
 
 /* raw node_t fields */
 	{   "status",                   NODE_PROP_STATUS,       JSPROP_ENUMERATE,                   310
-		, JSDOCSTR("Status (see <tt>nodedefs.js</tt> for valid values)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Status (see `nodedefs.js` for valid values)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "vstatus",                  NODE_PROP_VSTATUS,      JSPROP_ENUMERATE | JSPROP_READONLY,   320
-		, JSDOCSTR("Verbal status - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+		, JSDOCSTR("Verbal status") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "errors",                   NODE_PROP_ERRORS,       JSPROP_ENUMERATE,                   310
 		, JSDOCSTR("Error counter") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "action",                   NODE_PROP_ACTION,       JSPROP_ENUMERATE,                   310
-		, JSDOCSTR("Current user action (see <tt>nodedefs.js</tt>)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Current user action (see `nodedefs.js`)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "activity",                 NODE_PROP_ACTIVITY,     JSPROP_ENUMERATE | JSPROP_READONLY,   320
-		, JSDOCSTR("Current user activity - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+		, JSDOCSTR("Current user activity") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "useron",                   NODE_PROP_USERON,       JSPROP_ENUMERATE,                   310
 		, JSDOCSTR("Current user number") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "connection",               NODE_PROP_CONNECTION,   JSPROP_ENUMERATE,                   310
-		, JSDOCSTR("Connection speed (<tt>0xffff</tt> = Telnet or RLogin)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Connection speed (`0xffff` = Telnet or RLogin)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "misc",                     NODE_PROP_MISC,         JSPROP_ENUMERATE,                   310
-		, JSDOCSTR("Miscellaneous bit-flags (see <tt>nodedefs.js</tt>)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Miscellaneous bit-flags (see `nodedefs.js`)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "aux",                      NODE_PROP_AUX,          JSPROP_ENUMERATE,                   310
 		, JSDOCSTR("Auxiliary value") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "extaux",                   NODE_PROP_EXTAUX,       JSPROP_ENUMERATE,                   310
 		, JSDOCSTR("Extended auxiliary value") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "dir",                      NODE_PROP_DIR,          JSPROP_ENUMERATE | JSPROP_READONLY,   315
-		, JSDOCSTR("Node directory - <small>READ ONLY</small>") JSDOCTYPE(JSDOC_TYPE_STRING)},
+		, JSDOCSTR("Node directory") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{0}
 };
 

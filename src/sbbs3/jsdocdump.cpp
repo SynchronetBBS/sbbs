@@ -221,8 +221,8 @@ int main(int argc, char** argv)
 	snprintf(ver, sizeof(ver), "%s%c", VERSION, REVISION);
 	bool        ok = jsonw_begin_object(w);
 	const char* member = NULL;
-	ok = ok && jsonw_key(w, "format") && jsonw_int(w, 1);
-	ok = ok && jsonw_key(w, "markup") && jsonw_string(w, "html-legacy");
+	ok = ok && jsonw_key(w, "format") && jsonw_int(w, 2);
+	ok = ok && jsonw_key(w, "markup") && jsonw_string(w, "markdown");
 	ok = ok && jsonw_key(w, "generator") && jsonw_string(w, "jsdocdump");
 	ok = ok && jsonw_key(w, "sbbs_version") && jsonw_string(w, ver);
 	ok = ok && jsonw_key(w, "git_branch") && jsonw_string(w, git_branch);

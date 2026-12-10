@@ -523,7 +523,7 @@ static jsSyncPropertySpec js_properties[] = {
 	{   "initialized",      PROP_INITIALIZED,   JSPROP_ENUMERATE | JSPROP_READONLY, 314
 		, JSDOCSTR("UIFC library has been successfully initialized") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "mode",             PROP_MODE,          JSPROP_ENUMERATE,   314
-		, JSDOCSTR("Current mode flags (see <tt>uifcdefs.js</tt>)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Current mode flags (see `uifcdefs.js`)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "changes",          PROP_CHANGES,       JSPROP_ENUMERATE,   314
 		, JSDOCSTR("A change has occurred in an input call.  You are expected to set this to false before calling the input if you care about it.") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "save_num",         PROP_SAVNUM,        JSPROP_ENUMERATE,   314
@@ -533,7 +533,7 @@ static jsSyncPropertySpec js_properties[] = {
 	{   "screen_width",     PROP_SCRN_WIDTH,    JSPROP_ENUMERATE,   314
 		, JSDOCSTR("Current screen width") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "list_height",      PROP_LIST_HEIGHT,   JSPROP_ENUMERATE,   314
-		, JSDOCSTR("When <tt>WIN_FIXEDHEIGHT</tt> mode flag is set, specifies the height used by a list method") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("When `WIN_FIXEDHEIGHT` mode flag is set, specifies the height used by a list method") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "esc_delay",        PROP_ESC_DELAY,     JSPROP_ENUMERATE,   314
 		, JSDOCSTR("Delay before a single ESC char is parsed and assumed to not be an ANSI sequence (advanced)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "help_text",        PROP_HELPBUF,       JSPROP_ENUMERATE,   314
@@ -1113,10 +1113,11 @@ js_finalize(JSContext *cx, JSObject *obj)
 }
 static jsSyncMethodSpec js_functions[] = {
 	{"init",            js_uifc_init,       1,  JSTYPE_BOOLEAN, JSDOCSTR("<i>string</i> title [,<i>string</i> interface_mode]")
-	 , JSDOCSTR("Initialize the UIFC library with the specified application/script title (e.g. name and maybe version).<br>"
-		        "<tt>interface_mode</tt> is a string representing the desired console mode, one of 'STDIO', 'AUTO', "
-		        "'X', 'CURSES', 'ANSI', 'CONIO', or 'SDL' (see <tt>conio.init()</tt> for details).<br>"
-		        "Return <tt>true</tt> upon successful UIFC library initialization, <tt>false</tt> upon error."
+	 , JSDOCSTR("Initialize the UIFC library with the specified application/script title (e.g. name and "
+		        "maybe version).\\\n`interface_mode` is a string representing the desired console mode, "
+		        "one of 'STDIO', 'AUTO', 'X', 'CURSES', 'ANSI', 'CONIO', or 'SDL' (see `conio.init()` for "
+		        "details).\\\nReturn `true` upon successful UIFC library initialization, `false` upon "
+		        "error."
 		        )
 	 , 314},
 	{"bail",            js_uifc_bail,       0,  JSTYPE_VOID,    JSDOCSTR("")
@@ -1126,30 +1127,32 @@ static jsSyncMethodSpec js_functions[] = {
 	 , JSDOCSTR("Print a short text message and wait for user acknowledgment")
 	 , 314},
 	{"pop",             js_uifc_pop,        1,  JSTYPE_VOID,    JSDOCSTR("[<i>string</i> text]")
-	 , JSDOCSTR("Pop-up (or down) a short text message. Pop-down by passing no <i>text</i> argument.")
+	 , JSDOCSTR("Pop-up (or down) a short text message. Pop-down by passing no *text* argument.")
 	 , 314},
 	{"input",           js_uifc_input,      0,  JSTYPE_STRING,  JSDOCSTR("[<i>number</i> mode] [,<i>number</i> left] [,<i>number</i> top] [,<i>string</i> prompt] [,<i>string</i> default] [,<i>number</i> maxlen [,<i>number</i> k_mode]]")
-	 , JSDOCSTR("Prompt for a string input.<br>"
-		        "<tt>mode</tt> is an optional combination of <tt>WIN_</tt> mode flags from <tt>uifcdefs.js</tt>.<br>"
-		        "<tt>left</tt> and <tt>top</tt> are optional window offsets to display the input dialog box.<br>"
-		        "<tt>prompt</tt> is an optional text string to display as part of the string input dialog box.<br>"
-		        "<tt>default</tt> is an optional original text string that the user can edit (requires the <tt>K_EDIT k_mode</tt> flag).<br>"
-		        "<tt>maxlen</tt> is an optional maximum input string length (default is 40 characters).<br>"
-		        "<tt>k_mode</tt> is an optional combination of <tt>K_</tt> mode flags from either <tt>sbbsdefs.js</tt> or <tt>uifcdefs.js</tt>."
-		        "<p>"
-		        "Return the new/edited string or <tt>undefined</tt> if editing was aborted (e.g. via ESC key press)."
+	 , JSDOCSTR("Prompt for a string input.\\\n`mode` is an optional combination of `WIN_` mode flags from "
+		        "`uifcdefs.js`.\\\n`left` and `top` are optional window offsets to display the input "
+		        "dialog box.\\\n`prompt` is an optional text string to display as part of the string input "
+		        "dialog box.\\\n`default` is an optional original text string that the user can edit "
+		        "(requires the `K_EDIT k_mode` flag).\\\n`maxlen` is an optional maximum input string "
+		        "length (default is 40 characters).\\\n`k_mode` is an optional combination of `K_` mode "
+		        "flags from either `sbbsdefs.js` or `uifcdefs.js`.\n"
+		        "\nReturn the new/edited string or `undefined` if editing was aborted (e.g. via ESC key "
+		        "press)."
 		        )
 	 , 314},
 	{"list",            js_uifc_list,       0,  JSTYPE_NUMBER,  JSDOCSTR("[<i>number</i> mode,] <i>string</i> title, <i>array</i> options [,<i>uifc.list.CTX</i> ctx]")
-	 , JSDOCSTR("Select from a list of displayed options.<br>"
-		        "<tt>title</tt> is the brief description of the list (menu) to be displayed in the list heading.<br>"
-		        "<tt>options</tt> is an array of items (typically strings) that comprise the displayed list.<br>"
-		        "The <tt>CTX</tt> (context) object can be created using <tt>new uifc.list.CTX</tt> and if the same object is passed in successive calls, allows <tt>WIN_SAV</tt> to work correctly.<br>"
-		        "The context object has the following properties (<i>numbers</i>):<br><tt>cur, bar, left, top, width</tt>"
-		        "<p>"
-		        "Return <tt>-1</tt> if list is aborted (e.g. via ESC key press), <tt>false</tt> upon error (e.g. no option array provided), "
-		        "or the 0-based numeric index of the option selected by the user.<br>"
-		        "Other negative values may be returned in advanced modes/use-cases (e.g. copy/paste), see <tt>MSK_</tt> and related <tt>WIN_</tt> constants/comments in <tt>uifcdefs.js</tt> for details."
+	 , JSDOCSTR("Select from a list of displayed options.\\\n"
+		        "`title` is the brief description of the list (menu) to be displayed in the list "
+		        "heading.\\\n`options` is an array of items (typically strings) that comprise the "
+		        "displayed list.\\\nThe `CTX` (context) object can be created using `new uifc.list.CTX` "
+		        "and if the same object is passed in successive calls, allows `WIN_SAV` to work "
+		        "correctly.\\\nThe context object has the following properties (*numbers*):\\\n"
+		        "`cur, bar, left, top, width`\n\nReturn `-1` if list is aborted (e.g. via ESC key press), "
+		        "`false` upon error (e.g. no option array provided), or the 0-based numeric index of the "
+		        "option selected by the user.\\\nOther negative values may be returned in advanced "
+		        "modes/use-cases (e.g. copy/paste), see `MSK_` and related `WIN_` constants/comments in "
+		        "`uifcdefs.js` for details."
 		        )
 	 , 314},
 	{"showhelp",            js_uifc_showhelp,   0,  JSTYPE_VOID,    JSDOCSTR("")
@@ -1159,20 +1162,22 @@ static jsSyncMethodSpec js_functions[] = {
 	 , JSDOCSTR("Fill the screen with the appropriate background attribute.  string is the title for the application banner.")
 	 , 31802},
 	{"showbuf",         js_uifc_showbuf,    7,  JSTYPE_VOID,    JSDOCSTR("<i>number</i> mode, <i>string</i> title, <i>string</i> helpbuf [,<i>uifc.showbuf.CTX</i> ctx]")
-	 , JSDOCSTR("Show a scrollable text buffer - optionally parsing \"help markup codes\"<br>"
-		        "The context object can be created using <tt>new uifc.showbuf.CTX</tt> and if the same object is passed, allows <tt>WIN_SAV</tt> to work correctly.<br>"
-		        "The context object has the following properties (<i>numbers</i>):<br><tt>cur, bar, left, top, width, height</tt>")
+	 , JSDOCSTR("Show a scrollable text buffer - optionally parsing \"help markup codes\"\\\n"
+		        "The context object can be created using `new uifc.showbuf.CTX` and if the same object is "
+		        "passed, allows `WIN_SAV` to work correctly.\\\n"
+		        "The context object has the following properties (*numbers*):\\\n"
+		        "`cur, bar, left, top, width, height`")
 	 , 31802},
 	{"timedisplay",         js_uifc_timedisplay,    0,  JSTYPE_VOID,    JSDOCSTR("[<i>bool<i/> force = false]")
 	 , JSDOCSTR("Update time in upper right corner of screen with current time in ASCII/Unix format")
 	 , 31802},
 	{"bottomline",          js_uifc_bottomline, 1,  JSTYPE_VOID,    JSDOCSTR("<i>number</i> mode")
-	 , JSDOCSTR("Display the bottom line using the <tt>WIN_*</tt> mode flags")
+	 , JSDOCSTR("Display the bottom line using the `WIN_*` mode flags")
 	 , 31802},
 	{"getstrxy",            js_uifc_getstrxy,   7,  JSTYPE_STRING,  JSDOCSTR("<i>number</i> left, <i>number</i> top, <i>number</i> width, <i>number</i> max, <i>number</i> mode [,<i>string</i> original][, <i>uifc.getstrxy.CTX</i> ctx]")
-	 , JSDOCSTR("String input/exit box at a specified position"
-		        "The context object can be created using <tt>new uifc.showbuf.CTX</tt> and if the same object is passed, allows <tt>WIN_SAV</tt> to work correctly.<br>"
-		        "The context object has the following properties: <i>number</i> <tt>lastkey</tt>")
+	 , JSDOCSTR("String input/exit box at a specified positionThe context object can be created using `new "
+		        "uifc.showbuf.CTX` and if the same object is passed, allows `WIN_SAV` to work "
+		        "correctly.\\\nThe context object has the following properties: *number* `lastkey`")
 	 , 31802},
 	{0}
 };

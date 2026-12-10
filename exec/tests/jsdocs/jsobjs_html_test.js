@@ -33,28 +33,28 @@ load(js.exec_dir + "../../jsobjs_html.js");
 function fixture()
 {
 	return {
-		format: 1, markup: "html-legacy", generator: "jsdocdump", sbbs_version: "3.22a", git_branch: "master", git_hash: "ac42c4ab83", git_date: "Dec 09 2026 00:04",
+		format: 2, markup: "markdown", generator: "jsdocdump", sbbs_version: "3.22a", git_branch: "master", git_hash: "ac42c4ab83", git_date: "Dec 09 2026 00:04",
 		objects: [
-			{ name: "User", desc: "A <tt>user</tt> account", ver: 31100, ctor: null,
+			{ name: "User", desc: "A `user` account", ver: 31100, ctor: null,
 			  properties: [
 				{ name: "alias", readonly: false, enumerable: true, ver: 31100, desc: "User's alias" },
 				{ name: "nodesc", readonly: true, enumerable: true, ver: 0, desc: null },
-				{ name: "ro_text", readonly: true, enumerable: true, ver: 0, type: "string", desc: "Fixed value\t- <small>READ ONLY</small>" },
-				{ name: "rw_text", readonly: false, enumerable: true, ver: 0, type: "number", desc: "Odd - <small>READ ONLY</small> flag" }],
+				{ name: "ro_text", readonly: true, enumerable: true, ver: 0, type: "string", desc: "Fixed value" },
+				{ name: "rw_text", readonly: false, enumerable: true, ver: 0, type: "number", desc: "Odd flag, *emphasized* and **strong** with a [link](#User)" }],
 			  methods: [
-				{ name: "a<b", nargs: 1, returns: "bool", args: "<i>number</i> x&y", desc: "<tt>ok</tt>", ver: 0 },
+				{ name: "a<b", nargs: 1, returns: "bool", args: "<i>number</i> x&y", desc: "`ok` and 1 < 2 & 3", ver: 0 },
 				{ name: "later", nargs: 0, returns: "void", args: "", desc: "newer", ver: 31101 }],
 			  constants: [{ name: "LOG_ERR" }, { name: "LOG_INFO" }],
 			  constant_groups: [{ title: "Log levels", desc: "Severity values, most severe first", names: ["LOG_ERR"] }] },
 			{ name: "User.stats", desc: "Statistics", ver: 31100, ctor: null,
 			  properties: [{ name: "logons", readonly: true, enumerable: true, ver: 31100, type: "number", desc: "Logons" }],
 			  methods: [], constants: [] },
-			{ name: "Bare", desc: "Nothing to show but names and types", ver: 0, ctor: "To create a new Bare object: <tt>var b = new Bare()</tt>",
+			{ name: "Bare", desc: "Nothing to show but names and types", ver: 0, ctor: "To create a new Bare object: `var b = new Bare()`",
 			  properties: [
 				{ name: "bare_a", readonly: false, enumerable: true, ver: 0, type: "number", desc: null },
 				{ name: "bare_b", readonly: false, enumerable: true, ver: 0, type: "string", desc: "" }],
 			  methods: [{ name: "bare_m", nargs: 0, returns: "", args: "", desc: null, ver: 0 }], constants: [] },
-			{ name: "Plain", desc: "Descriptions only", ver: 0, ctor: "To create a new Plain object: <tt>var p = new Plain(<i>a</i>)</tt><br>where <i>a</i> (optional) = the first<br><i>b</i> (optional) = the second<br>",
+			{ name: "Plain", desc: "Descriptions only", ver: 0, ctor: "To create a new Plain object: `var p = new Plain(a)`\n\n- *a* (optional) = the first\n- *b* (optional) = the second",
 			  properties: [{ name: "plain_a", readonly: false, enumerable: true, ver: 0, desc: "First" },
 				{ name: "plain_old", readonly: false, enumerable: true, ver: 0, desc: null, alias_of: "plain_a" }],
 			  methods: [{ name: "plain_m", nargs: 0, returns: "", args: "", desc: "Does it", ver: 0 },
@@ -99,7 +99,7 @@ check(page.indexOf("v0") < 0, "no 'v0' text in the page");
 // escaping: names and args are escaped, descriptions pass through
 check(page.indexOf("a&lt;b") >= 0, "method name is escaped");
 check(page.indexOf("<i>number</i> x&y") >= 0, "method args are legacy HTML and pass through");
-check(page.indexOf("<tt>ok</tt>") >= 0, "description markup is passed through");
+check(page.indexOf("<tt>ok</tt> and 1 &lt; 2 &amp; 3") >= 0, "a description is rendered from Markdown and its prose is escaped");
 check(page.indexOf("a<b") < 0, "no unescaped method name");
 
 // a header-only object has no tables of its own
@@ -121,7 +121,7 @@ check(stats_sect.indexOf("Properties (all read-only)") >= 0, "its heading says a
 check(user_sect.indexOf("Properties (all read-only)") < 0, "a mixed table's heading does not");
 check(page.indexOf("read-only</span>") < 0, "no 'read-only' tag beside property names");
 check(page.indexOf("Fixed value</td>") >= 0, "the READ ONLY suffix is dropped from a read-only property's description");
-check(page.indexOf("Odd - <small>READ ONLY</small> flag") >= 0, "a READ ONLY note elsewhere in a description is kept");
+check(page.indexOf("Odd flag, <i>emphasized</i> and <b>strong</b> with a <a href=\"#User\">link</a>") >= 0, "inline Markdown in a property description is rendered");
 check(user_sect.indexOf("<th>Name</th><th>Type</th><th class=\"ro\">R/O</th><th>Description</th><th>Since</th>") >= 0, "a mixed table's header is Name, Type, R/O, Description, Since");
 check(stats_sect.indexOf("<th>Name</th><th>Type</th><th>Description</th><th>Since</th>") >= 0, "an all-read-only table's header is Name, Type, Description, Since");
 check(user_sect.indexOf("<tt>ro_text</tt></td><td>string</td>") >= 0, "a typed property shows its type in the second cell");
@@ -161,7 +161,7 @@ check(us.indexOf('<a name="User_object_methods"></a><a name="User_class_methods"
 check(render({ format: 2, markup: "markdown", sbbs_version: "3.22a", objects: [{ name: "Foo (class)", desc: "d", ver: 0, ctor: null, properties: [], methods: [], constants: [] }] }).indexOf('<a name="Foo_class_object"></a>') >= 0, "an object named 'X (class)' keeps the retired X_class_object anchor");
 // class construction text: the example line, then one bullet per parameter
 var plain_sect = section_of(page, "Plain");
-check(plain_sect.indexOf("<p>To create a new Plain object: <tt>var p = new Plain(<i>a</i>)</tt></p>") >= 0, "the construction example is its own paragraph");
+check(plain_sect.indexOf("<p>To create a new Plain object: <tt>var p = new Plain(a)</tt></p>") >= 0, "the construction example is its own paragraph");
 check(plain_sect.indexOf('<ul class="params"><li><i>a</i> (optional) = the first</li><li><i>b</i> (optional) = the second</li></ul>') >= 0, "construction parameters are a bulleted list without the leading where");
 check(section_of(page, "Bare").indexOf("<p>To create a new Bare object: <tt>var b = new Bare()</tt></p>") >= 0 && section_of(page, "Bare").indexOf('class="params"') < 0, "a construction line with no parameters has no list");
 // aliases are not rows of their own; the target's row names them
@@ -271,15 +271,15 @@ function read_file(name)
 	return s;
 }
 write_file(tmp + "ok.json", JSON.stringify(fixture()));
-write_file(tmp + "format2.json", JSON.stringify({ format: 2, markup: "html-legacy", objects: [] }));
-write_file(tmp + "markup.json", JSON.stringify({ format: 1, markup: "markdown", objects: [] }));
+write_file(tmp + "format2.json", JSON.stringify({ format: 1, markup: "markdown", objects: [] }));
+write_file(tmp + "markup.json", JSON.stringify({ format: 2, markup: "html-legacy", objects: [] }));
 write_file(tmp + "bad.json", "{ not json");
 check(main([tmp + "ok.json", tmp + "ok.html"]) === 0, "main returns 0 for a valid registry");
 var written = read_file(tmp + "ok.html");
 check(written !== undefined && written.indexOf("<!DOCTYPE html>") === 0, "main writes a page that begins with the doctype");
-check(main([tmp + "format2.json", tmp + "f2.html"]) === 1, "main rejects format 2");
-check(read_file(tmp + "f2.html") === undefined, "no output file for format 2");
-check(main([tmp + "markup.json", tmp + "mk.html"]) === 1, "main rejects markup other than html-legacy");
+check(main([tmp + "format2.json", tmp + "f2.html"]) === 1, "main rejects format 1");
+check(read_file(tmp + "f2.html") === undefined, "no output file for format 1");
+check(main([tmp + "markup.json", tmp + "mk.html"]) === 1, "main rejects markup other than markdown");
 check(main([tmp + "bad.json", tmp + "bad.html"]) === 1, "main rejects unparsable JSON");
 check(read_file(tmp + "bad.html") === undefined, "no output file for unparsable JSON");
 check(main([tmp + "missing.json", tmp + "m.html"]) === 1, "main rejects a missing input file");

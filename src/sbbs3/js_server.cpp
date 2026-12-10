@@ -124,15 +124,16 @@ static jsSyncPropertySpec js_server_properties[] = {
 	{   "version_detail",           SERVER_PROP_VER_DETAIL, PROP_FLAGS,         310
 		, JSDOCSTR("Detailed version/build information") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "interface_ip_address",     SERVER_PROP_INTERFACE,  PROP_FLAGS,         311
-		, JSDOCSTR("First bound IPv4 address (<tt>0.0.0.0</tt> = <i>ANY</i>) (obsolete since 3.17, see interface_ip_addr_list)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+		, JSDOCSTR("First bound IPv4 address (`0.0.0.0` = *ANY*) (obsolete since 3.17, see "
+		           "interface_ip_addr_list)") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "options",                  SERVER_PROP_OPTIONS,    JSPROP_ENUMERATE,   311
 		, JSDOCSTR("Bit-field of server-specific startup options") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "clients",                  SERVER_PROP_CLIENTS,    PROP_FLAGS,         311
 		, JSDOCSTR("Number of active clients (if available)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "max_inactivity",           SERVER_PROP_MAX_INACTIVITY, PROP_FLAGS,     322
-		, JSDOCSTR("Maximum client inactivity, in seconds, before the server disconnects the client "
-		    "(Terminal Server: the session limit, <i>MaxSessionInactivity</i>, see <tt>console.max_socket_inactivity</tt> "
-		    "for the limit in force at the moment; <tt>0</tt> = the server has no single inactivity limit)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Maximum client inactivity, in seconds, before the server disconnects the client (Terminal "
+		    "Server: the session limit, *MaxSessionInactivity*, see `console.max_socket_inactivity` "
+		    "for the limit in force at the moment; `0` = the server has no single inactivity limit)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{0}
 };
 
@@ -140,7 +141,7 @@ static jsSyncPropertySpec js_server_properties[] = {
 static jsSyncPropertySpec js_server_doc_properties[] = {
 /*		 name,				tinyid,	flags,					ver	*/
 	{   "interface_ip_addr_list",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	317
-	    , JSDOCSTR("Array of IP addresses of bound network interface (<tt>0.0.0.0</tt> = <i>ANY</i>)") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
+	    , JSDOCSTR("Array of IP addresses of bound network interface (`0.0.0.0` = *ANY*)") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
 	{0}
 };
 #endif
