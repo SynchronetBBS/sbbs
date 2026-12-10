@@ -46,8 +46,10 @@ scripts/jsobjs.py                # summary: every object + member counts
 
 It reads the live `docs/jsobjs.json` each run (auto-discovered by walking up
 from the script / CWD), so it never goes stale against the checkout. If the
-file is missing, regenerate it with a `BUILD_JSDOCS=1` build
-(`jsdocdump -i 1 -o docs/jsobjs.json`). Falling back: grep the
+file is missing, regenerate it with `make jsdocs` in `src/sbbs3` (needs
+`BUILD_JSDOCS=1` in `src/build/localdefs.mk`; it rewrites `docs/jsobjs.json`,
+`.html` and `.md`). `docs/jsobjs.md` is the same reference as one Markdown
+file, handy for reading or retrieval. Falling back: grep the
 authoritative C++ bindings directly — `grep '"name"' src/sbbs3/js_global.cpp`
 for globals, or `src/sbbs3/js_<obj>.c*` for a class.
 
