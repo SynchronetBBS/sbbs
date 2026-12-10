@@ -124,6 +124,7 @@ include:
       platform: "x64"
       tagname: "Linux"
       has_gtk: "yes"
+      build_jsdocs: "yes"
       build_flags: 'CC="ccache cc" CXX="ccache c++" RELEASE=1 NO_ABSOLUTE_RPATH=1'
       has_valgrind: "yes"
       build_doors: "yes"

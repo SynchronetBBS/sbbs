@@ -21,6 +21,11 @@ spec:
       default: 'gmake'
     has_valgrind:
       default: 'no'
+    # Build with BUILD_JSDOCS=1 and run the exec/tests/jsdocs suites that need
+    # jsdocdump (the JS object model docs are generated from C++ spec tables).
+    # One platform is enough: the tables are the same everywhere.
+    build_jsdocs:
+      default: 'no'
     has_graphics:
       default: 'yes'
     build_doors:
@@ -1729,6 +1734,98 @@ spec:
 #########
 # Tests #
 #########
+
+# The JS object model docs (docs/jsobjs.*) come from jsdocdump, which only a
+# BUILD_JSDOCS=1 build has, so this job compiles sbbs3 again with the flag
+# (its objects cannot be shared with [sbbs-build]) and runs the suites in
+# exec/tests/jsdocs with the binary.  The same suites run without it in
+# jsexec-testsuite and skip what needs jsdocdump.
+"$[[ inputs.os ]]-$[[ inputs.platform ]] jsdocs":
+  extends:
+    - .$[[ inputs.os ]]-test
+  script:
+    - touch ${CI_PIPELINE_ID}.ci
+    - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
+    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/spidermonkey.tgz"
+    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/cryptlib.tgz"
+    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/xpdev.tgz"
+    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/encode.tgz"
+    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/hash.tgz"
+    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/sftp.tgz"
+    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/smblib.tgz"
+    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/ciolib.tgz"
+    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/uifc.tgz"
+    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/gitinfo.tgz"
+    - cd src/sbbs3
+    - touch depend
+    - touch xpdev
+    - touch xpdev-mt
+    - touch smblib
+    - touch uifc
+    - touch uifc-mt
+    - touch ciolib-mt
+    - touch encode
+    - touch hash
+    - touch smblib
+    - touch sftp-mt
+    - touch cl
+    - touch scfg/xpdev-mt
+    - touch scfg/uifc-mt
+    - touch scfg/ciolib-mt
+    - touch scfg/smblib
+    - touch scfg/encode
+    - touch scfg/hash
+    - touch scfg/cl
+    - touch uedit/smblib
+    - touch uedit/uifc-mt
+    - touch uedit/ciolib-mt
+    - touch uedit/xpdev-mt
+    - touch umonitor/ciolib-mt
+    - touch umonitor/uifc-mt
+    - touch umonitor/xpdev-mt
+    - touch umonitor/smblib
+    - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
+    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] BUILD_JSDOCS=1 $BUILD_ARGS GIT=NO all
+    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] BUILD_JSDOCS=1 $BUILD_ARGS GIT=NO "$(ls -d *.exe.release | head -n 1)/jsdocreg_test"
+    - cd ../..
+    - mkdir -p temp
+    - |
+      BIN=$(realpath $(ls -d src/sbbs3/*.exe.release | head -n 1))
+      export LD_LIBRARY_PATH=$(realpath src/sbbs3/*.lib.release)
+      export SBBSCTRL=./ctrl
+      rc=0
+      "$BIN/jsdocreg_test" || rc=1
+      for t in jsdocdump_test jsobjs_drift_test jsobjs_html_test; do
+        "$BIN/jsexec" -U -S -f exec/tests/jsdocs/$t.js "$BIN/jsdocdump" || rc=1
+      done
+      for t in jsobjs_md_test registry_diff_test jsdocs_markdown_test; do
+        "$BIN/jsexec" -U -S -f exec/tests/jsdocs/$t.js || rc=1
+      done
+      [ "$rc" -eq 0 ]
+  variables:
+    GIT_STRATEGY: fetch
+  needs:
+    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [spidermonkey]"
+    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [cryptlib]"
+    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [xpdev]"
+    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [encode]"
+    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [hash]"
+    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [sftp]"
+    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [smblib]"
+    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [ciolib]"
+    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [uifc]"
+    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [gitinfo]"
+  rules:
+    - if: '"$[[ inputs.build_jsdocs ]]" != "yes"'
+      when: never
+    - if: '"$[[ inputs.has_javascript ]]" == "no"'
+      when: never
+    - !reference [.rules, rules]
+    # The generators and the committed docs are not under .rules' paths
+    - changes:
+        - docs/jsobjs.*
+        - exec/jsobjs_*.js
+        - exec/jsdocs_diff.js
 
 "$[[ inputs.os ]]-$[[ inputs.platform ]] jsexec-testsuite":
   extends:
