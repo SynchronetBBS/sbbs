@@ -7,6 +7,7 @@ cmake_minimum_required(VERSION 3.11)
 set(SOURCE
 	base64.c
 	hex.c
+	jsonw.c
 	lzh.c
 	utf8.c
 	uucode.c
@@ -15,6 +16,7 @@ set(SOURCE
 
 set(HEADER
 	base64.h
+	jsonw.h
 	lzh.h
 	utf8.h
 	uucode.h
