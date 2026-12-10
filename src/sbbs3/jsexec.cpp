@@ -858,12 +858,12 @@ js_ErrorReporter(JSContext *cx, const char *message, JSErrorReport *report)
 	}
 
 	if (report->filename)
-		sprintf(file, " %s", report->filename);
+		snprintf(file, sizeof(file), " %s", report->filename);
 	else
 		file[0] = 0;
 
 	if (report->lineno)
-		sprintf(line, " line %d", report->lineno);
+		snprintf(line, sizeof(line), " line %d", report->lineno);
 	else
 		line[0] = 0;
 

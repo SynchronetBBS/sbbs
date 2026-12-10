@@ -364,7 +364,7 @@ static JSBool js_user_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 			val = p->user->cols;
 			break;
 		case USER_PROP_GENDER:
-			sprintf(tmp, "%c", p->user->gender);
+			snprintf(tmp, sizeof(tmp), "%c", p->user->gender);
 			s = tmp;
 			break;
 		case USER_PROP_MISC:
@@ -412,7 +412,7 @@ static JSBool js_user_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 			val = p->user->ns_time;
 			break;
 		case USER_PROP_PROT:
-			sprintf(tmp, "%c", p->user->prot);
+			snprintf(tmp, sizeof(tmp), "%c", p->user->prot);
 			s = tmp;
 			break;
 		case USER_PROP_LOGONTIME:

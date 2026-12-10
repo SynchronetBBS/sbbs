@@ -308,7 +308,7 @@ int mqtt_lputs(struct mqtt* mqtt, enum topic_depth depth, int level, const char*
 			                       mqtt->cfg->mqtt.publish_qos, true, &props);
 			if (result == MQTT_SUCCESS) {
 				char lvl[32];
-				sprintf(lvl, "%d", level);
+				snprintf(lvl, sizeof(lvl), "%d", level);
 				props.add(mqtt5::PROP_USER_PROPERTY, mqtt5::PropertyValue::from_pair("level", lvl));
 				mqtt_topic(mqtt, depth, sub, sizeof(sub), "log");
 				result = local_publish(mqtt, sub, str, strlen(str),
@@ -341,7 +341,7 @@ int mqtt_lputs(struct mqtt* mqtt, enum topic_depth depth, int level, const char*
 			mqtt_topic(mqtt, depth, sub, sizeof(sub), "log");
 			if (mqtt->cfg->mqtt.protocol_version >= 5) {
 				char lvl[32];
-				sprintf(lvl, "%d", level);
+				snprintf(lvl, sizeof(lvl), "%d", level);
 				mosquitto_property_add_string_pair(&props, MQTT_PROP_USER_PROPERTY, "level", lvl);
 			}
 			result = mosquitto_publish_v5(mqtt->handle,
@@ -369,7 +369,7 @@ int mqtt_lputs(struct mqtt* mqtt, enum topic_depth depth, int level, const char*
 		                                   mqtt->cfg->mqtt.publish_qos, true, &props);
 		if (result == MQTT_SUCCESS) {
 			char lvl[32];
-			sprintf(lvl, "%d", level);
+			snprintf(lvl, sizeof(lvl), "%d", level);
 			props.add(mqtt5::PROP_USER_PROPERTY, mqtt5::PropertyValue::from_pair("level", lvl));
 			mqtt_topic(mqtt, depth, sub, sizeof(sub), "log");
 			result = ext_client(mqtt)->publish(sub, str, strlen(str),
@@ -562,7 +562,7 @@ int mqtt_pub_uintval(struct mqtt* mqtt, enum topic_depth depth, const char* key,
 	if (!mqtt->connected)
 		return MQTT_SUCCESS;
 	char str[128];
-	sprintf(str, "%lu", value);
+	snprintf(str, sizeof(str), "%lu", value);
 	char sub[128];
 	mqtt_topic(mqtt, depth, sub, sizeof(sub), "%s", key);
 	if (mqtt->local)

@@ -963,7 +963,7 @@ static void init_enviro(http_session_t *session)  {
 
 	add_env(session, "SERVER_SOFTWARE", VERSION_NOTICE);
 	if (getsockname(session->socket, &sockaddr.addr, &socklen) == 0) {
-		sprintf(str, "%d", inet_addrport(&sockaddr));
+		snprintf(str, sizeof(str), "%d", inet_addrport(&sockaddr));
 		add_env(session, "SERVER_PORT", str);
 	}
 	add_env(session, "GATEWAY_INTERFACE", "CGI/1.1");
@@ -2814,7 +2814,7 @@ static void unescape(char *p)
 	dst = p;
 	for (; *p; p++) {
 		if (*p == '%' && IS_HEXDIGIT(*(p + 1)) && IS_HEXDIGIT(*(p + 2))) {
-			sprintf(code, "%.2s", p + 1);
+			snprintf(code, sizeof(code), "%.2s", p + 1);
 			*(dst++) = (char)strtol(code, NULL, 16);
 			p += 2;
 		}
@@ -3421,7 +3421,7 @@ static bool parse_headers(http_session_t * session)
 							if (!session->is_tls) {
 								portstr[0] = 0;
 								if (startup->tls_port != 443)
-									sprintf(portstr, ":%hu", startup->tls_port);
+									snprintf(portstr, sizeof(portstr), ":%hu", startup->tls_port);
 								p = static_cast<char *>(realloc(session->req.vary_list, (session->req.vary_list ? strlen(session->req.vary_list) + 2 : 0) + strlen(get_header(HEAD_UPGRADEINSECURE)) + 1));
 								if (p == NULL)
 									send_error(session, __LINE__, error_500);
@@ -4323,7 +4323,7 @@ static bool check_extra_path(http_session_t * session)
 				return false;
 			SAFECOPY(str, epath);
 			if (*rp_slash)
-				sprintf(epath, "%s%s", rp_slash, str);
+				snprintf(epath, sizeof(epath), "%s%s", rp_slash, str);
 			*(rp_slash + 1) = 0;
 
 			/* Check if this contains an index */
@@ -4334,7 +4334,7 @@ static bool check_extra_path(http_session_t * session)
 						*end = 0;
 						SAFECAT(rpath, startup->index_file_name[i]);
 						if (!stat(rpath, &sb)) {
-							sprintf(vp_slash, "/%s", startup->index_file_name[i]);
+							snprintf(vp_slash, vpath + sizeof(vpath) - vp_slash, "/%s", startup->index_file_name[i]);
 							SAFECOPY(session->req.extra_path_info, epath);
 							SAFECOPY(session->req.virtual_path, vpath);
 							SAFECOPY(session->req.physical_path, rpath);
@@ -6453,39 +6453,48 @@ js_set_cookie(JSContext *cx, uintN argc, jsval *arglist)
 	HANDLE_PENDING(cx, p);
 	if (!p)
 		return JS_FALSE;
-	header += sprintf(header, "Set-Cookie: %s=", p);
+	snprintf(header, header_buf + sizeof(header_buf) - header, "Set-Cookie: %s=", p);
+	header += strlen(header);
 	FREE_AND_NULL(p);
 	JSVALUE_TO_MSTRING(cx, argv[1], p, NULL);
 	HANDLE_PENDING(cx, p);
 	if (!p)
 		return JS_FALSE;
-	header += sprintf(header, "%s", p);
+	snprintf(header, header_buf + sizeof(header_buf) - header, "%s", p);
+	header += strlen(header);
 	FREE_AND_NULL(p);
 	if (argc > 2) {
 		if (!JS_ValueToInt32(cx, argv[2], &i))
 			return JS_FALSE;
 		tt = i;
-		if (i && gmtime_r(&tt, &tm) != NULL)
-			header += strftime(header, 50, "; expires=%a, %d-%b-%Y %H:%M:%S GMT", &tm);
+		if (i && gmtime_r(&tt, &tm) != NULL) {
+			size_t len = strftime(header, header_buf + sizeof(header_buf) - header, "; expires=%a, %d-%b-%Y %H:%M:%S GMT", &tm);
+			header += len;
+			*header = '\0';
+		}
 	}
 	if (argc > 3) {
 		JSVALUE_TO_MSTRING(cx, argv[3], p, NULL);
 		if (p != NULL && *p) {
-			header += sprintf(header, "; domain=%s", p);
+			snprintf(header, header_buf + sizeof(header_buf) - header, "; domain=%s", p);
+			header += strlen(header);
 		}
 		FREE_AND_NULL(p);
 	}
 	if (argc > 4) {
 		JSVALUE_TO_MSTRING(cx, argv[4], p, NULL);
 		if (p != NULL && *p) {
-			header += sprintf(header, "; path=%s", p);
+			snprintf(header, header_buf + sizeof(header_buf) - header, "; path=%s", p);
+			header += strlen(header);
 		}
 		FREE_AND_NULL(p);
 	}
 	if (argc > 5) {
 		JS_ValueToBoolean(cx, argv[5], &b);
-		if (b)
-			header += sprintf(header, "; secure");
+		if (b) {
+			snprintf(header, header_buf + sizeof(header_buf) - header, "; secure");
+			header += strlen(header);
+		}
 	}
 	strListPush(&session->req.dynamic_heads, header_buf);
 
@@ -7344,7 +7353,7 @@ static void respond(http_session_t * session)
 				send_error(session, __LINE__, error_500);
 				return;
 			}
-			sprintf(session->req.physical_path
+			snprintf(session->req.physical_path, sizeof(session->req.physical_path)
 			        , "%sSBBS_SSJS.%u.%u.html", scfg.temp_dir, getpid(), session->socket);
 		}
 		else {
@@ -7708,7 +7717,7 @@ void http_output_thread(void *arg)
 
 		bufdata = buf;
 		if (chunked) {
-			i = sprintf(buf, "%X\r\n", avail);
+			i = snprintf(buf, bufsz, "%X\r\n", avail);
 			bufdata += i;
 			len += i;
 		}
@@ -8239,7 +8248,7 @@ const char* web_ver(void)
 
 	DESCRIBE_COMPILER(compiler);
 
-	sprintf(ver, "%s %s%c%s  "
+	snprintf(ver, sizeof(ver), "%s %s%c%s  "
 	        "Compiled %s/%s %s with %s"
 	        , server_name
 	        , VERSION, REVISION

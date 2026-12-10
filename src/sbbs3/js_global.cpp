@@ -1907,21 +1907,21 @@ js_html_encode(JSContext *cx, uintN argc, jsval *arglist)
 			case LF:
 			case CR:
 				if (wsp)
-					j += sprintf(tmpbuf + j, "&#%u;", inbuf[i]);
+					j += snprintf(tmpbuf + j, tmpbuf_sz - j, "&#%u;", inbuf[i]);
 				else
 					tmpbuf[j++] = inbuf[i];
 				break;
 			case '"':
-				j += sprintf(tmpbuf + j, "&quot;");
+				j += snprintf(tmpbuf + j, tmpbuf_sz - j, "&quot;");
 				break;
 			case '&':
-				j += sprintf(tmpbuf + j, "&amp;");
+				j += snprintf(tmpbuf + j, tmpbuf_sz - j, "&amp;");
 				break;
 			case '<':
-				j += sprintf(tmpbuf + j, "&lt;");
+				j += snprintf(tmpbuf + j, tmpbuf_sz - j, "&lt;");
 				break;
 			case '>':
-				j += sprintf(tmpbuf + j, "&gt;");
+				j += snprintf(tmpbuf + j, tmpbuf_sz - j, "&gt;");
 				break;
 			case '\b':
 				if (j)
@@ -1932,9 +1932,9 @@ js_html_encode(JSContext *cx, uintN argc, jsval *arglist)
 					if (exascii) {
 						ch = inbuf[i] ^ '\x80';
 						if (exasctbl[ch].name != NULL)
-							j += sprintf(tmpbuf + j, "&%s;", exasctbl[ch].name);
+							j += snprintf(tmpbuf + j, tmpbuf_sz - j, "&%s;", exasctbl[ch].name);
 						else
-							j += sprintf(tmpbuf + j, "&#%u;", exasctbl[ch].value);
+							j += snprintf(tmpbuf + j, tmpbuf_sz - j, "&#%u;", exasctbl[ch].value);
 					} else
 						tmpbuf[j++] = inbuf[i];
 				}
@@ -1960,11 +1960,11 @@ js_html_encode(JSContext *cx, uintN argc, jsval *arglist)
 					else if (exascii) {
 						ch = inbuf[i];
 						if (lowasctbl[ch].name != NULL)
-							j += sprintf(tmpbuf + j, "&%s;", lowasctbl[ch].name);
+							j += snprintf(tmpbuf + j, tmpbuf_sz - j, "&%s;", lowasctbl[ch].name);
 						else
-							j += sprintf(tmpbuf + j, "&#%u;", lowasctbl[ch].value);
+							j += snprintf(tmpbuf + j, tmpbuf_sz - j, "&#%u;", lowasctbl[ch].value);
 					} else
-						j += sprintf(tmpbuf + j, "&#%u;", (uchar)inbuf[i]);
+						j += snprintf(tmpbuf + j, tmpbuf_sz - j, "&#%u;", (uchar)inbuf[i]);
 				}
 				break;
 		}
@@ -1996,7 +1996,7 @@ js_html_encode(JSContext *cx, uintN argc, jsval *arglist)
 			JS_ReportError(cx, "Error allocating %lu bytes at %s:%d", obsize, getfname(__FILE__), __LINE__);
 			return JS_FALSE;
 		}
-		j = sprintf(outbuf, "<span style=\"%s\">", htmlansi[7]);
+		j = snprintf(outbuf, obsize, "<span style=\"%s\">", htmlansi[7]);
 		clear_screen = j;
 		for (i = 0; tmpbuf[i]; i++) {
 			if (j > (obsize / 2))        /* Completely arbitrary here... must be carefull with this eventually ToDo */
@@ -2111,7 +2111,7 @@ js_html_encode(JSContext *cx, uintN argc, jsval *arglist)
 						}
 						break;
 					case 'C': /* Move right */
-						j += sprintf(outbuf + j, "%s%s%s", HTML_COLOR_PREFIX, htmlansi[0], HTML_COLOR_SUFFIX);
+						j += snprintf(outbuf + j, obsize - j, "%s%s%s", HTML_COLOR_PREFIX, htmlansi[0], HTML_COLOR_SUFFIX);
 						lastcolor = 0;
 						l = ansi_param[0] > 0?ansi_param[0]:1;
 						if (wrappos == 0 && wrapvpos == currrow)  {
@@ -2123,7 +2123,7 @@ js_html_encode(JSContext *cx, uintN argc, jsval *arglist)
 							l = 81 - hpos;
 						for (k = 0; k < l; k++)
 						{
-							j += sprintf(outbuf + j, "%s", "&nbsp;");
+							j += snprintf(outbuf + j, obsize - j, "%s", "&nbsp;");
 							hpos++;
 						}
 						break;
@@ -2155,11 +2155,11 @@ js_html_encode(JSContext *cx, uintN argc, jsval *arglist)
 						}
 						if (l > hpos)
 						{
-							j += sprintf(outbuf + j, "%s%s%s", HTML_COLOR_PREFIX, htmlansi[0], HTML_COLOR_SUFFIX);
+							j += snprintf(outbuf + j, obsize - j, "%s%s%s", HTML_COLOR_PREFIX, htmlansi[0], HTML_COLOR_SUFFIX);
 							lastcolor = 0;
 							while (l > hpos)
 							{
-								j += sprintf(outbuf + j, "%s", "&nbsp;");
+								j += snprintf(outbuf + j, obsize - j, "%s", "&nbsp;");
 								hpos++;
 							}
 						}
@@ -2176,11 +2176,11 @@ js_html_encode(JSContext *cx, uintN argc, jsval *arglist)
 						}
 						if (hpos != 0 && tmpbuf[i + 1] != CR)
 						{
-							j += sprintf(outbuf + j, "%s%s%s", HTML_COLOR_PREFIX, htmlansi[0], HTML_COLOR_SUFFIX);
+							j += snprintf(outbuf + j, obsize - j, "%s%s%s", HTML_COLOR_PREFIX, htmlansi[0], HTML_COLOR_SUFFIX);
 							lastcolor = 0;
 							for (k = 0; k < hpos ; k++)
 							{
-								j += sprintf(outbuf + j, "%s", "&nbsp;");
+								j += snprintf(outbuf + j, obsize - j, "%s", "&nbsp;");
 							}
 							break;
 						}
@@ -2214,14 +2214,14 @@ js_html_encode(JSContext *cx, uintN argc, jsval *arglist)
 					continue;
 				if (tmpbuf[i + 1] & 0x80)
 				{
-					j += sprintf(outbuf + j, "%s%s%s", HTML_COLOR_PREFIX, htmlansi[0], HTML_COLOR_SUFFIX);
+					j += snprintf(outbuf + j, obsize - j, "%s%s%s", HTML_COLOR_PREFIX, htmlansi[0], HTML_COLOR_SUFFIX);
 					lastcolor = 0;
 					l = (tmpbuf[i + 1] ^ '\x80') + 1;
 					if (l > 81 - hpos)
 						l = 81 - hpos;
 					for (k = 0; k < l; k++)
 					{
-						j += sprintf(outbuf + j, "%s", "&nbsp;");
+						j += snprintf(outbuf + j, obsize - j, "%s", "&nbsp;");
 						hpos++;
 					}
 				}
@@ -2360,16 +2360,16 @@ js_html_encode(JSContext *cx, uintN argc, jsval *arglist)
 
 						case 'D':
 							now = time(NULL);
-							j += sprintf(outbuf + j, "%s", datestr(p->cfg, now, tmp1));
+							j += snprintf(outbuf + j, obsize - j, "%s", datestr(p->cfg, now, tmp1));
 							break;
 						case 'T':
 							now = time(NULL);
 							localtime_r(&now, &tm);
 							if (p->cfg->sys_misc & SM_MILITARY)
-								j += sprintf(outbuf + j, "%02d:%02d:%02d"
+								j += snprintf(outbuf + j, obsize - j, "%02d:%02d:%02d"
 								             , tm.tm_hour, tm.tm_min, tm.tm_sec);
 							else
-								j += sprintf(outbuf + j, "%02d:%02d %s"
+								j += snprintf(outbuf + j, obsize - j, "%02d:%02d %s"
 								             , tm.tm_hour == 0 ? 12
 								: tm.tm_hour > 12 ? tm.tm_hour - 12
 								: tm.tm_hour, tm.tm_min, tm.tm_hour > 11 ? "pm":"am");
@@ -2393,11 +2393,11 @@ js_html_encode(JSContext *cx, uintN argc, jsval *arglist)
 							{
 								outbuf[j++] = '\r';
 								outbuf[j++] = '\n';
-								j += sprintf(outbuf + j, "%s%s%s", HTML_COLOR_PREFIX, htmlansi[0], HTML_COLOR_SUFFIX);
+								j += snprintf(outbuf + j, obsize - j, "%s%s%s", HTML_COLOR_PREFIX, htmlansi[0], HTML_COLOR_SUFFIX);
 								lastcolor = 0;
 								for (k = 0; k < hpos ; k++)
 								{
-									j += sprintf(outbuf + j, "%s", "&nbsp;");
+									j += snprintf(outbuf + j, obsize - j, "%s", "&nbsp;");
 								}
 								break;
 							}
@@ -2415,11 +2415,11 @@ js_html_encode(JSContext *cx, uintN argc, jsval *arglist)
 							if (exascii) {
 								ch = tmpbuf[i];
 								if (lowasctbl[ch].name != NULL)
-									j += sprintf(outbuf + j, "&%s;", lowasctbl[ch].name);
+									j += snprintf(outbuf + j, obsize - j, "&%s;", lowasctbl[ch].name);
 								else
-									j += sprintf(outbuf + j, "&#%u;", lowasctbl[ch].value);
+									j += snprintf(outbuf + j, obsize - j, "&#%u;", lowasctbl[ch].value);
 							} else
-								j += sprintf(outbuf + j, "&#%u;", (uchar)tmpbuf[i]);
+								j += snprintf(outbuf + j, obsize - j, "&#%u;", (uchar)tmpbuf[i]);
 							i--;
 					}
 				i++;
@@ -2434,11 +2434,11 @@ js_html_encode(JSContext *cx, uintN argc, jsval *arglist)
 						l = hpos % 8;
 						if (l == 0)
 							l = 8;
-						j += sprintf(outbuf + j, "%s%s%s", HTML_COLOR_PREFIX, htmlansi[0], HTML_COLOR_SUFFIX);
+						j += snprintf(outbuf + j, obsize - j, "%s%s%s", HTML_COLOR_PREFIX, htmlansi[0], HTML_COLOR_SUFFIX);
 						lastcolor = 0;
 						for (k = 0; k < l ; k++)
 						{
-							j += sprintf(outbuf + j, "%s", "&nbsp;");
+							j += snprintf(outbuf + j, obsize - j, "%s", "&nbsp;");
 							hpos++;
 						}
 						break;
@@ -2451,11 +2451,11 @@ js_html_encode(JSContext *cx, uintN argc, jsval *arglist)
 						{
 							outbuf[j++] = '\r';
 							outbuf[j++] = '\n';
-							j += sprintf(outbuf + j, "%s%s%s", HTML_COLOR_PREFIX, htmlansi[0], HTML_COLOR_SUFFIX);
+							j += snprintf(outbuf + j, obsize - j, "%s%s%s", HTML_COLOR_PREFIX, htmlansi[0], HTML_COLOR_SUFFIX);
 							lastcolor = 0;
 							for (k = 0; k < hpos ; k++)
 							{
-								j += sprintf(outbuf + j, "%s", "&nbsp;");
+								j += snprintf(outbuf + j, obsize - j, "%s", "&nbsp;");
 							}
 							break;
 						}
@@ -2471,7 +2471,7 @@ js_html_encode(JSContext *cx, uintN argc, jsval *arglist)
 						if (lastcolor != ((blink?(1 << 7):0) | (bg << 4) | (bold?(1 << 3):0) | fg))
 						{
 							lastcolor = (blink?(1 << 7):0) | (bg << 4) | (bold?(1 << 3):0) | fg;
-							j += sprintf(outbuf + j, "%s%s%s", HTML_COLOR_PREFIX, htmlansi[lastcolor], HTML_COLOR_SUFFIX);
+							j += snprintf(outbuf + j, obsize - j, "%s%s%s", HTML_COLOR_PREFIX, htmlansi[lastcolor], HTML_COLOR_SUFFIX);
 						}
 						outbuf[j++] = tmpbuf[i];
 						if (tmpbuf[i] == '&')
@@ -2546,6 +2546,7 @@ js_html_decode(JSContext *cx, uintN argc, jsval *arglist)
 	ulong      i, j;
 	char*      inbuf = NULL;
 	char*      outbuf;
+	size_t     outbuf_sz;
 	char       token[16];
 	size_t     t;
 	JSString*  js_str;
@@ -2561,7 +2562,8 @@ js_html_decode(JSContext *cx, uintN argc, jsval *arglist)
 	if (inbuf == NULL)
 		return JS_TRUE;
 
-	if ((outbuf = (char*)malloc(strlen(inbuf) + 1)) == NULL) {
+	outbuf_sz = strlen(inbuf) + 1;
+	if ((outbuf = (char*)malloc(outbuf_sz)) == NULL) {
 		free(inbuf);
 		return JS_FALSE;
 	}
@@ -2636,7 +2638,7 @@ js_html_decode(JSContext *cx, uintN argc, jsval *arglist)
 			continue;
 
 		if (strcmp(token, "hellip") == 0) { /* horizontal ellipsis  */
-			j += sprintf(outbuf + j, "...");
+			j += snprintf(outbuf + j, outbuf_sz - j, "...");
 			continue;
 		}
 
@@ -2665,7 +2667,7 @@ js_html_decode(JSContext *cx, uintN argc, jsval *arglist)
 			continue;
 
 		/* Unknown character entity, leave intact */
-		j += sprintf(outbuf + j, "&%s;", token);
+		j += snprintf(outbuf + j, outbuf_sz - j, "&%s;", token);
 
 	}
 	outbuf[j] = 0;

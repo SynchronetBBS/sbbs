@@ -320,7 +320,7 @@ static bool parse_recipient_object(JSContext* cx, private_t* p, JSObject* hdr, s
 				}
 				if (msg->idx.to != 0) {
 					char ext[32];
-					sprintf(ext, "%u", msg->idx.to);
+					snprintf(ext, sizeof(ext), "%u", msg->idx.to);
 					if ((smb_result = smb_hfield_str(msg, RECIPIENTEXT, ext)) != SMB_SUCCESS) {
 						JS_ReportError(cx, "Error %d adding RECIPIENTEXT field to message header"
 						               , smb_result);
@@ -2142,7 +2142,7 @@ js_get_all_msg_headers(JSContext *cx, uintN argc, jsval *arglist)
 		}
 
 		val = OBJECT_TO_JSVAL(hdrobj);
-		sprintf(numstr, "%" PRIu32, p->msg.hdr.number);
+		snprintf(numstr, sizeof(numstr), "%" PRIu32, p->msg.hdr.number);
 		JS_SetProperty(cx, retobj, numstr, &val);
 	}
 	smb_unlocksmbhdr(&(priv->smb));

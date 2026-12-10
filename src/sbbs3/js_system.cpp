@@ -310,7 +310,7 @@ static JSBool js_system_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 			*vp = UINT_TO_JSVAL(cfg->new_misc);
 			break;
 		case SYS_PROP_NEW_PROT:
-			sprintf(str, "%c", cfg->new_prot);
+			snprintf(str, sizeof(str), "%c", cfg->new_prot);
 			p = str;
 			break;
 		case SYS_PROP_NEW_EXPIRE:
@@ -3131,11 +3131,11 @@ static JSBool js_system_resolve(JSContext *cx, JSObject *obj, jsid id)
 	/****************************/
 	/* static string properties */
 	LAZY_STRING("version", VERSION);
-	LAZY_STRFUNC("revision", sprintf(str, "%c", REVISION), str);
+	LAZY_STRFUNC("revision", snprintf(str, sizeof(str), "%c", REVISION), str);
 	LAZY_STRFUNC_TRUNCSP("beta_version", SAFECOPY(str, beta_version), str);
 
 	if (name == NULL || strcmp(name, "full_version") == 0) {
-		sprintf(str, "%s%c%s", VERSION, REVISION, beta_version);
+		snprintf(str, sizeof(str), "%s%c%s", VERSION, REVISION, beta_version);
 		truncsp(str);
 #if defined(_DEBUG)
 		strcat(str, " Debug");
@@ -3166,9 +3166,9 @@ static JSBool js_system_resolve(JSContext *cx, JSObject *obj, jsid id)
 
 	LAZY_STRING("platform", PLATFORM_DESC);
 	LAZY_STRING("architecture", ARCHITECTURE_DESC);
-	LAZY_STRFUNC("msgbase_lib", sprintf(str, "SMBLIB %s", smb_lib_ver()), str);
+	LAZY_STRFUNC("msgbase_lib", snprintf(str, sizeof(str), "SMBLIB %s", smb_lib_ver()), str);
 	LAZY_STRFUNC("compiled_with", DESCRIBE_COMPILER(str), str);
-	LAZY_STRFUNC("compiled_when", sprintf(str, "%s %.5s", __DATE__, __TIME__), str);
+	LAZY_STRFUNC("compiled_when", snprintf(str, sizeof(str), "%s %.5s", __DATE__, __TIME__), str);
 	LAZY_STRING("copyright", COPYRIGHT_NOTICE);
 	LAZY_STRING("js_version", (char *)JS_GetImplementationVersion());
 	LAZY_STRING("os_version", os_version(str, sizeof(str)));

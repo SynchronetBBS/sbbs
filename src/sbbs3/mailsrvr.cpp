@@ -690,7 +690,7 @@ static int sockgetrsp_opt(SOCKET socket, const char* prot, CRYPT_SESSION sess, c
 	mopt = static_cast<char *>(malloc(moptlen + 1));
 	if (mopt == NULL)
 		return -1;
-	sprintf(mopt, "%s-%s", rsp, opt);
+	snprintf(mopt, moptlen + 1, "%s-%s", rsp, opt);
 	while (1) {
 		rd = sockreadline(socket, prot, sess, buf, len);
 		if (rd < 1) {
@@ -2064,7 +2064,7 @@ static in_addr_t rblchk(SOCKET sock, const char* prot, union xp_sockaddr *addr, 
 	return result;
 }
 
-static ulong dns_blacklisted(SOCKET sock, const char* prot, union xp_sockaddr *addr, char* host_name, char* list, char* dnsbl_ip)
+static ulong dns_blacklisted(SOCKET sock, const char* prot, union xp_sockaddr *addr, char* host_name, char* list, size_t list_size, char* dnsbl_ip)
 {
 	char  fname[MAX_PATH + 1];
 	char  str[256];
@@ -2092,7 +2092,7 @@ static ulong dns_blacklisted(SOCKET sock, const char* prot, union xp_sockaddr *a
 		if (*p == ';' || *p == 0) /* comment or blank line */
 			continue;
 
-		sprintf(list, "%.100s", p);
+		snprintf(list, list_size, "%.100s", p);
 
 		/* terminate */
 		tp = p;
@@ -2126,7 +2126,7 @@ static void parse_mail_address(const char* p
 	else
 		tp = (char*)p;
 	SKIP_WHITESPACE(tp);
-	sprintf(addr, "%.*s", (int)addr_len, tp);
+	snprintf(addr, addr_len + 1, "%.*s", (int)addr_len, tp);
 	truncstr(addr, ">( ");
 
 	if (name != NULL) {
@@ -2149,7 +2149,7 @@ static void parse_mail_address(const char* p
 			tp = (char*)strchr(p, '<');
 		if (tp)
 			*tp = 0;
-		sprintf(name, "%.*s", (int)name_len, p);
+		snprintf(name, name_len + 1, "%.*s", (int)name_len, p);
 		truncsp(name);
 		strip_char(name, name, '\\');
 	}
@@ -2858,7 +2858,7 @@ static char* get_header_field(char* buf, char* name, size_t maxlen)
 	len = p - buf;
 	if (len >= maxlen)
 		len = maxlen - 1;
-	sprintf(name, "%.*s", (int)len, buf);
+	snprintf(name, maxlen, "%.*s", (int)len, buf);
 	truncsp(name);
 
 	p++;    /* skip colon */
@@ -2892,7 +2892,7 @@ static int parse_header_field(char* buf, smbmsg_t* msg, ushort* type)
 	len = (ulong)p - (ulong)buf;
 	if (len > (int)sizeof(field) - 1)
 		len = sizeof(field) - 1;
-	sprintf(field, "%.*s", len, buf);
+	snprintf(field, sizeof(field), "%.*s", len, buf);
 	truncsp(field);
 
 	p++;    /* skip colon */
@@ -2953,7 +2953,7 @@ static int parse_header_field(char* buf, smbmsg_t* msg, ushort* type)
 	return smb_hfield_str(msg, *type = RFC822HEADER, buf);
 }
 
-static int chk_received_hdr(SOCKET socket, const char* prot, const char *buf, IN_ADDR *dnsbl_result, char *dnsbl, char *dnsbl_ip)
+static int chk_received_hdr(SOCKET socket, const char* prot, const char *buf, IN_ADDR *dnsbl_result, char *dnsbl, size_t dnsbl_size, char *dnsbl_ip)
 {
 	char              host_name[128];
 	char              tmp[128];
@@ -3015,7 +3015,7 @@ static int chk_received_hdr(SOCKET socket, const char* prot, const char *buf, IN
 			lprintf(LOG_DEBUG, "%04d %-5s DNSBL skipping non-public received header address %s [%s]", socket, prot, host_name, p);
 			break;
 		}
-		if ((dnsbl_result->s_addr = dns_blacklisted(socket, prot, &addr, host_name, dnsbl, dnsbl_ip)) != 0)
+		if ((dnsbl_result->s_addr = dns_blacklisted(socket, prot, &addr, host_name, dnsbl, dnsbl_size, dnsbl_ip)) != 0)
 			lprintf(LOG_NOTICE, "%04d %-5s [%s] BLACKLISTED SERVER on %s: %s = %s"
 			        , socket, prot, ip, dnsbl, host_name, inet_ntop(AF_INET, dnsbl_result, tmp, sizeof tmp));
 	} while (0);
@@ -3699,7 +3699,7 @@ static bool smtp_client_thread(smtp_t* smtp)
 		}
 
 		/*  SPAM Filters (mail-abuse.org) */
-		dnsbl_result.s_addr = dns_blacklisted(socket, client.protocol, &smtp->client_addr, host_name, dnsbl, dnsbl_ip);
+		dnsbl_result.s_addr = dns_blacklisted(socket, client.protocol, &smtp->client_addr, host_name, dnsbl, sizeof(dnsbl), dnsbl_ip);
 		if (dnsbl_result.s_addr) {
 			lprintf(LOG_NOTICE, "%04d %-5s [%s] BLACKLISTED SERVER on %s: %s = %s"
 			        , socket, client.protocol, dnsbl_ip, dnsbl, host_name, inet_ntop(AF_INET, &dnsbl_result, tmp, sizeof tmp));
@@ -4193,7 +4193,7 @@ static bool smtp_client_thread(smtp_t* smtp)
 				if (startup->options & MAIL_OPT_DNSBL_CHKRECVHDRS)  {
 					for (i = 0; !dnsbl_result.s_addr && i < msg.total_hfields; i++)  {
 						if (msg.hfield[i].type == SMTPRECEIVED)  {
-							if (chk_received_hdr(socket, client.protocol, static_cast<const char *>(msg.hfield_dat[i]), &dnsbl_result, dnsbl, dnsbl_ip)) {
+							if (chk_received_hdr(socket, client.protocol, static_cast<const char *>(msg.hfield_dat[i]), &dnsbl_result, dnsbl, sizeof(dnsbl), dnsbl_ip)) {
 								dnsbl_recvhdr = true;
 								break;
 							}
@@ -4668,7 +4668,7 @@ static bool smtp_client_thread(smtp_t* smtp)
 							if (newmsg.hdr.auxattr & MSG_HFIELDS_UTF8)
 								utf8_to_cp437_inplace(str);
 							if (!newmsg.idx.to)  /* Forwarding */
-								sprintf(str + strlen(str), text[InternetMailForwarded], rcpt_addr);
+								snprintf(str + strlen(str), sizeof(str) - strlen(str), text[InternetMailForwarded], rcpt_addr);
 							putsmsg(&scfg, usernum, str);
 						}
 					}
@@ -6029,7 +6029,7 @@ void get_dns_server(char* dns_server, size_t len)
 	str_list_t ipv4;
 	size_t     count;
 
-	sprintf(dns_server, "%.*s", (int)len - 1, startup->dns_server);
+	snprintf(dns_server, len, "%.*s", (int)len - 1, startup->dns_server);
 	if (!IS_ALPHANUMERIC(dns_server[0])) {
 		if ((list = getNameServerList()) != NULL) {
 			if ((ipv4 = strListInit()) != NULL) {
@@ -6040,7 +6040,7 @@ void get_dns_server(char* dns_server, size_t len)
 						strListPush(&ipv4, list[i]);
 				}
 				if ((count = strListCount(ipv4)) > 0) {
-					sprintf(dns_server, "%.*s", (int)len - 1, ipv4[xp_random(count)]);
+					snprintf(dns_server, len, "%.*s", (int)len - 1, ipv4[xp_random(count)]);
 					lprintf(LOG_DEBUG, "0000 SEND using auto-detected DNS server address: %s"
 					        , dns_server);
 				}
@@ -6826,34 +6826,34 @@ static void cleanup(int code)
 	thread_down();
 	if (terminate_server || code) {
 		char str[1024];
-		sprintf(str, "%lu connections served", stats.connections_served);
+		snprintf(str, sizeof(str), "%lu connections served", stats.connections_served);
 		if (stats.connections_exceeded)
-			sprintf(str + strlen(str), ", %lu exceeded max", stats.connections_exceeded);
+			snprintf(str + strlen(str), sizeof(str) - strlen(str), ", %lu exceeded max", stats.connections_exceeded);
 		if (stats.connections_refused)
-			sprintf(str + strlen(str), ", %lu refused", stats.connections_refused);
+			snprintf(str + strlen(str), sizeof(str) - strlen(str), ", %lu refused", stats.connections_refused);
 		if (host_can.total_found)
-			sprintf(str + strlen(str), ", %u host-filtered", host_can.total_found.load());
+			snprintf(str + strlen(str), sizeof(str) - strlen(str), ", %u host-filtered", host_can.total_found.load());
 		if (ip_can.total_found)
-			sprintf(str + strlen(str), ", %u ip-filtered", ip_can.total_found.load());
+			snprintf(str + strlen(str), sizeof(str) - strlen(str), ", %u ip-filtered", ip_can.total_found.load());
 		if (ip_silent_can.total_found)
-			sprintf(str + strlen(str), ", %u ip-ignored", ip_silent_can.total_found.load());
+			snprintf(str + strlen(str), sizeof(str) - strlen(str), ", %u ip-ignored", ip_silent_can.total_found.load());
 		if (spam_block.total_found)
-			sprintf(str + strlen(str), ", %u spam-blocked", spam_block.total_found.load());
+			snprintf(str + strlen(str), sizeof(str) - strlen(str), ", %u spam-blocked", spam_block.total_found.load());
 		if (stats.sessions_refused)
-			sprintf(str + strlen(str), ", %lu sessions refused", stats.sessions_refused);
-		sprintf(str + strlen(str), ", %lu messages received", stats.msgs_received);
+			snprintf(str + strlen(str), sizeof(str) - strlen(str), ", %lu sessions refused", stats.sessions_refused);
+		snprintf(str + strlen(str), sizeof(str) - strlen(str), ", %lu messages received", stats.msgs_received);
 		if (stats.msgs_refused)
-			sprintf(str + strlen(str), ", %lu refused", stats.msgs_refused);
+			snprintf(str + strlen(str), sizeof(str) - strlen(str), ", %lu refused", stats.msgs_refused);
 		if (stats.msgs_ignored)
-			sprintf(str + strlen(str), ", %lu ignored", stats.msgs_ignored);
+			snprintf(str + strlen(str), sizeof(str) - strlen(str), ", %lu ignored", stats.msgs_ignored);
 		if (stats.errors)
-			sprintf(str + strlen(str), ", %lu errors", stats.errors);
+			snprintf(str + strlen(str), sizeof(str) - strlen(str), ", %lu errors", stats.errors);
 		if (stats.crit_errors)
-			sprintf(str + strlen(str), ", %lu critical", stats.crit_errors);
+			snprintf(str + strlen(str), sizeof(str) - strlen(str), ", %lu critical", stats.crit_errors);
 		if (client_highwater > 1)
-			sprintf(str + strlen(str), ", %u concurrent clients", client_highwater);
+			snprintf(str + strlen(str), sizeof(str) - strlen(str), ", %u concurrent clients", client_highwater);
 		if (request_rate_limiter != nullptr && request_rate_limiter->disallowed)
-			sprintf(str + strlen(str), ", %u rate-limited-requests", request_rate_limiter->disallowed.load());
+			snprintf(str + strlen(str), sizeof(str) - strlen(str), ", %u rate-limited-requests", request_rate_limiter->disallowed.load());
 
 		lprintf(LOG_INFO, "#### Mail Server thread terminated (%s)", str);
 		set_state(SERVER_STOPPED);
@@ -6879,7 +6879,7 @@ const char* mail_ver(void)
 
 	DESCRIBE_COMPILER(compiler);
 
-	sprintf(ver, "%s %s%c%s  "
+	snprintf(ver, sizeof(ver), "%s %s%c%s  "
 	        "Compiled %s/%s %s with %s"
 	        , server_name
 	        , VERSION, REVISION

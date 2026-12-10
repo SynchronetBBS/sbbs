@@ -442,7 +442,7 @@ void sbbs_t::mnemonics(const char *instr, int mode)
 				if (strchr(keys, str[l]))
 					lprintf(LOG_WARNING, "Duplicate mnemonic key '%c' in string: %s", str[l], instr);
 				else if (strlen(keys) < sizeof keys - 1)
-					sprintf(keys + strlen(keys), "%c", str[l]);
+					snprintf(keys + strlen(keys), sizeof(keys) - strlen(keys), "%c", str[l]);
 				if (!ctrl_a_codes)
 					attr(mneattr_high);
 				term->add_hotspot(str[l], /* hungry: */ token == MNE_KEY);

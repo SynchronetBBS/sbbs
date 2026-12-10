@@ -159,7 +159,7 @@ static int do_cryptAttribute(js_socket_private_t *p, CRYPT_ATTRIBUTE_TYPE attr, 
 
 	ret = cryptSetAttribute(p->session, attr, val);
 	if (ret != CRYPT_OK) {
-		sprintf(action, "setting attribute %d", attr);
+		snprintf(action, sizeof(action), "setting attribute %d", attr);
 		get_crypt_error_string(ret, p->session, &estr, action, &level);
 		if (estr) {
 			if (level < TLS_ERROR_LEVEL)
@@ -179,7 +179,7 @@ static int do_cryptAttributeString(js_socket_private_t *p, CRYPT_ATTRIBUTE_TYPE 
 
 	int   ret = cryptSetAttributeString(p->session, attr, val, len);
 	if (ret != CRYPT_OK) {
-		sprintf(action, "setting attribute string %d", attr);
+		snprintf(action, sizeof(action), "setting attribute string %d", attr);
 		get_crypt_error_string(ret, p->session, &estr, "setting attribute string", &level);
 		if (estr) {
 			if (level < TLS_ERROR_LEVEL)
@@ -1106,7 +1106,7 @@ js_bind(JSContext *cx, uintN argc, jsval *arglist)
 	hints.ai_socktype = p->type;
 
 	/* We need servname to be non-NULL so we can use a NULL hostname */
-	sprintf(portstr, "%hu", port);
+	snprintf(portstr, sizeof(portstr), "%hu", port);
 
 	rc = JS_SUSPENDREQUEST(cx);
 	if ((ret = getaddrinfo(cstr, portstr, &hints, &res)) != 0) {
@@ -1999,7 +1999,7 @@ js_recvfrom(JSContext *cx, uintN argc, jsval *arglist)
 	                  , data_val
 	                  , NULL, NULL, JSPROP_ENUMERATE);
 
-	sprintf(port, "%u", inet_addrport(&addr));
+	snprintf(port, sizeof(port), "%u", inet_addrport(&addr));
 	if ((str = JS_NewStringCopyZ(cx, port)) == NULL)
 		return JS_FALSE;
 	JS_DefineProperty(cx, retobj, "port"
@@ -3932,7 +3932,7 @@ js_connected_socket_constructor(JSContext *cx, uintN argc, jsval *arglist)
 	p->sock = INVALID_SOCKET;
 
 	rc = JS_SUSPENDREQUEST(cx);
-	sprintf(pstr, "%hu", port);
+	snprintf(pstr, sizeof(pstr), "%hu", port);
 	memset(&hints, 0, sizeof(hints));
 	hints.ai_family = domain;
 	hints.ai_socktype = type;

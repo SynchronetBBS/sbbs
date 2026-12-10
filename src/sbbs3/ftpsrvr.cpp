@@ -733,7 +733,7 @@ static void send_thread(void* arg)
 		/* Periodic progress report */
 		if (total && now >= last_report + XFER_REPORT_INTERVAL) {
 			if (xfer.filepos)
-				sprintf(str, " from offset %" PRIdOFF, xfer.filepos);
+				snprintf(str, sizeof(str), " from offset %" PRIdOFF, xfer.filepos);
 			else
 				str[0] = 0;
 			lprintf(LOG_INFO, "%04d <%s> DATA Sent %" PRIdOFF " bytes (%" PRIdOFF " total) of %s (%lu cps)%s"
@@ -881,7 +881,7 @@ static void send_thread(void* arg)
 					if (scfg.dir[f.dir]->misc & DIR_CDTMIN && cps) { /* Give min instead of cdt */
 						mod = ((ulong)(l * (scfg.dir[f.dir]->dn_pct / 100.0)) / cps) / 60;
 						adjustuserval(&scfg, &uploader, USER_MIN, mod);
-						sprintf(tmp, "%lu minute", mod);
+						snprintf(tmp, sizeof(tmp), "%lu minute", mod);
 					} else {
 						mod = (ulong)(l * (scfg.dir[f.dir]->dn_pct / 100.0));
 						adjustuserval(&scfg, &uploader, USER_CDT, mod);
@@ -1080,7 +1080,7 @@ static void receive_thread(void* arg)
 		/* Periodic progress report */
 		if (total && now >= last_report + XFER_REPORT_INTERVAL) {
 			if (xfer.filepos)
-				sprintf(str, " from offset %" PRIdOFF, xfer.filepos);
+				snprintf(str, sizeof(str), " from offset %" PRIdOFF, xfer.filepos);
 			else
 				str[0] = 0;
 			lprintf(LOG_INFO, "%04d <%s> DATA Received %" PRIdOFF " bytes of %s (%lu cps)%s"
@@ -1650,7 +1650,7 @@ static int getdir_from_vpath(scfg_t* cfg, const char* vpath, user_t* user, clien
 	return -1;
 }
 
-static bool ftpalias(char* fullalias, char* filename, user_t* user, client_t* client, int* curdir)
+static bool ftpalias(char* fullalias, char* filename, size_t filename_size, user_t* user, client_t* client, int* curdir)
 {
 	char* p;
 	char* tp;
@@ -1684,9 +1684,9 @@ static bool ftpalias(char* fullalias, char* filename, user_t* user, client_t* cl
 				*curdir = i;
 			if (p != NULL && filename != NULL) {
 				if (*p)
-					sprintf(filename, "%s%s", scfg.dir[i]->path, p);
+					snprintf(filename, filename_size, "%s%s", scfg.dir[i]->path, p);
 				else
-					sprintf(filename, "%s%s", scfg.dir[i]->path, fname);
+					snprintf(filename, filename_size, "%s%s", scfg.dir[i]->path, fname);
 			}
 			return true;
 		}
@@ -1737,12 +1737,12 @@ static bool ftpalias(char* fullalias, char* filename, user_t* user, client_t* cl
 				p++;
 			if (p != NULL && filename != NULL) {
 				if (*p)
-					sprintf(filename, "%s%s", scfg.dir[dir]->path, p);
+					snprintf(filename, filename_size, "%s%s", scfg.dir[dir]->path, p);
 				else
-					sprintf(filename, "%s%s", scfg.dir[dir]->path, fname);
+					snprintf(filename, filename_size, "%s%s", scfg.dir[dir]->path, fname);
 			}
 		} else if (filename != NULL)
-			strcpy(filename, p);
+			strlcpy(filename, p, filename_size);
 
 		result = true;    /* success */
 		break;
@@ -1819,7 +1819,7 @@ static int parsepath(char** pp, user_t* user, client_t* client, int* curlib, int
 				tmp = strchr(filename, '/');
 				if (tmp != NULL)
 					*tmp = 0;
-				if (ftpalias(filename, filename, user, client, &dir) == true && dir >= 0) {
+				if (ftpalias(filename, filename, sizeof(filename), user, client, &dir) == true && dir >= 0) {
 					lib = scfg.dir[dir]->lib;
 					if (strchr(p, '/') != NULL) {
 						p = strchr(p, '/');
@@ -2054,22 +2054,22 @@ static bool send_mlsx_entry(FILE *fp, SOCKET sock, CRYPT_SESSION sess, unsigned 
 	end = line;
 	*end = 0;
 	if (type != NULL && (feats & MLSX_TYPE))
-		end += sprintf(end, "Type=%s;", type);
+		end += snprintf(end, line + sizeof(line) - end, "Type=%s;", type);
 	if (perm != NULL && (feats & MLSX_PERM))
-		end += sprintf(end, "Perm=%s;", perm);
+		end += snprintf(end, line + sizeof(line) - end, "Perm=%s;", perm);
 	if (size != UINT64_MAX && (feats & MLSX_SIZE))
-		end += sprintf(end, "Size=%" PRIu64 ";", size);
+		end += snprintf(end, line + sizeof(line) - end, "Size=%" PRIu64 ";", size);
 	if (modify > 0 && (feats & MLSX_MODIFY)) {
 		t = *gmtime(&modify);
-		end += sprintf(end, "Modify=%04d%02d%02d%02d%02d%02d;",
+		end += snprintf(end, line + sizeof(line) - end, "Modify=%04d%02d%02d%02d%02d%02d;",
 		               t.tm_year + 1900, t.tm_mon + 1, t.tm_mday,
 		               t.tm_hour, t.tm_min, t.tm_sec);
 	}
 	if (unique != NULL && (feats & MLSX_UNIQUE))
-		end += sprintf(end, "Unique=%s;", unique);
+		end += snprintf(end, line + sizeof(line) - end, "Unique=%s;", unique);
 	if (ul != 0 && (feats & MLSX_CREATE)) {
 		t = *gmtime(&ul);
-		end += sprintf(end, "Create=%04d%02d%02d%02d%02d%02d;",
+		end += snprintf(end, line + sizeof(line) - end, "Create=%04d%02d%02d%02d%02d%02d;",
 		               t.tm_year + 1900, t.tm_mon + 1, t.tm_mday,
 		               t.tm_hour, t.tm_min, t.tm_sec);
 	}
@@ -2551,7 +2551,7 @@ static void ctrl_thread(void* arg)
 	sockprintf(sock, sess, "220-%s (%s)", scfg.sys_name, server_host_name());
 	sockprintf(sock, sess, " Synchronet FTP Server %s%c-%s Ready"
 	           , VERSION, REVISION, PLATFORM_DESC);
-	sprintf(str, "%sftplogin.txt", scfg.text_dir);
+	snprintf(str, sizeof(str), "%sftplogin.txt", scfg.text_dir);
 	if ((fp = fopen(str, "rb")) != NULL) {
 		while (!feof(fp)) {
 			if (!fgets(buf, sizeof(buf), fp))
@@ -2854,7 +2854,7 @@ static void ctrl_thread(void* arg)
 				           , user_available_credits(&user));
 			sockprintf(sock, sess, "230 You are allowed %lu minutes of use for this session."
 			           , timeleft / 60);
-			sprintf(qwkfile, "%sfile/%04d.qwk", scfg.data_dir, user.number);
+			snprintf(qwkfile, sizeof(qwkfile), "%sfile/%04d.qwk", scfg.data_dir, user.number);
 
 			/* Adjust User Total Logons/Logons Today */
 			user.logons++;
@@ -3933,7 +3933,7 @@ static void ctrl_thread(void* arg)
 							}
 						}
 
-						sprintf(aliasfile, "%sftpalias.cfg", scfg.ctrl_dir);
+						snprintf(aliasfile, sizeof(aliasfile), "%sftpalias.cfg", scfg.ctrl_dir);
 						if ((alias_fp = fopen(aliasfile, "r")) != NULL) {
 
 							while (!feof(alias_fp)) {
@@ -4264,7 +4264,7 @@ static void ctrl_thread(void* arg)
 						fprintf(fp, "%s\r\n", scfg.dir[i]->vshortcut);
 				}
 
-				sprintf(aliasfile, "%sftpalias.cfg", scfg.ctrl_dir);
+				snprintf(aliasfile, sizeof(aliasfile), "%sftpalias.cfg", scfg.ctrl_dir);
 				if ((alias_fp = fopen(aliasfile, "r")) != NULL) {
 
 					while (!feof(alias_fp)) {
@@ -4509,7 +4509,7 @@ static void ctrl_thread(void* arg)
 			if (!strncmp(p, "./", 2))
 				p += 2;
 
-			if (lib < 0 && ftpalias(p, fname, &user, &client, &dir) == true) {
+			if (lib < 0 && ftpalias(p, fname, sizeof(fname), &user, &client, &dir) == true) {
 				success = true;
 				credits = true;   /* include in d/l stats */
 				tmpfile = false;
@@ -4548,7 +4548,7 @@ static void ctrl_thread(void* arg)
 				p = tp + 1;
 			}
 
-			sprintf(str, "%s.qwk", scfg.sys_id);
+			snprintf(str, sizeof(str), "%s.qwk", scfg.sys_id);
 			if (lib < 0 && startup->options & FTP_OPT_ALLOW_QWK
 			    && !stricmp(p, str) && !delecmd) {
 				if (!fexistcase(qwkfile)) {
@@ -4670,7 +4670,7 @@ static void ctrl_thread(void* arg)
 							fprintf(fp, "%-*s %s\r\n", INDEX_FNAME_LEN, scfg.dir[i]->vshortcut, scfg.dir[i]->lname);
 						}
 
-						sprintf(aliasfile, "%sftpalias.cfg", scfg.ctrl_dir);
+						snprintf(aliasfile, sizeof(aliasfile), "%sftpalias.cfg", scfg.ctrl_dir);
 						if ((alias_fp = fopen(aliasfile, "r")) != NULL) {
 
 							while (!feof(alias_fp)) {
@@ -4706,7 +4706,7 @@ static void ctrl_thread(void* arg)
 
 						/* QWK Packet */
 						if (startup->options & FTP_OPT_ALLOW_QWK /* && fexist(qwkfile) */) {
-							sprintf(str, "%s.qwk", scfg.sys_id);
+							snprintf(str, sizeof(str), "%s.qwk", scfg.sys_id);
 							fprintf(fp, "%-*s QWK Message Packet\r\n"
 							        , INDEX_FNAME_LEN, str);
 						}
@@ -5000,7 +5000,7 @@ static void ctrl_thread(void* arg)
 			char        repdir[MAX_PATH + 1];
 			bool        qwk_rep = false;
 			if (dir < 0) {
-				sprintf(str, "%s.rep", scfg.sys_id);
+				snprintf(str, sizeof(str), "%s.rep", scfg.sys_id);
 				if (!(startup->options & FTP_OPT_ALLOW_QWK)
 				    || stricmp(p, str)) {
 					lprintf(LOG_WARNING, "%04d <%s> !attempted to upload invalid path or filename: '%s'"
@@ -5185,7 +5185,7 @@ static void ctrl_thread(void* arg)
 			success = false;
 
 			/* Directory Alias? */
-			if (curlib < 0 && ftpalias(p, NULL, &user, &client, &curdir) == true) {
+			if (curlib < 0 && ftpalias(p, NULL, 0, &user, &client, &curdir) == true) {
 				if (curdir >= 0)
 					curlib = scfg.dir[curdir]->lib;
 				success = true;
