@@ -196,22 +196,22 @@ ifeq ($(os), netbsd)
 endif
 
 # FTP Server Link Rule
-$(FTPSRVR): $(MTOBJODIR)/ftpsrvr.o
+$(FTPSRVR): $(MTOBJODIR)/ftpsrvr.o | $(SBBS)
 	@echo Linking $@
 	$(QUIET)$(MKSHPPLIB) $(LDFLAGS) $(MTOBJODIR)/ftpsrvr.o $(SHLIBOPTS) $(LIB_RPATH) -o $@ -lsbbs
 
 # Mail Server Link Rule
-$(MAILSRVR): $(MAIL_OBJS)
+$(MAILSRVR): $(MAIL_OBJS) | $(SBBS)
 	@echo Linking $@
 	$(QUIET)$(MKSHPPLIB) $(LDFLAGS) $(MAIL_OBJS) $(SHLIBOPTS) $(LIB_RPATH) -o $@ -lsbbs $(DKIM_LIBS)
 
 # Web Server Link Rule
-$(WEBSRVR): $(WEB_OBJS)
+$(WEBSRVR): $(WEB_OBJS) | $(SBBS)
 	@echo Linking $@
 	$(QUIET)$(MKSHPPLIB) $(LDFLAGS) $(WEB_OBJS) $(SHLIBOPTS) $(LIB_RPATH) -o $@ $(ENCODE_LIBS) -lsbbs $(XPDEV-MT_LIBS)
 
 # Services Link Rule
-$(SERVICES): $(SERVICE_OBJS)
+$(SERVICES): $(SERVICE_OBJS) | $(SBBS)
 	@echo Linking $@
 	$(QUIET)$(MKSHPPLIB) $(LDFLAGS) $(SERVICE_OBJS) $(SHLIBOPTS) $(LIB_RPATH) -o $@ -lsbbs
 
