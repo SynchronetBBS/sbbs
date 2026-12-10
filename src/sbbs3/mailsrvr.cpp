@@ -7172,6 +7172,10 @@ void mail_server(void* arg)
 		request_rate_limiter->maxRequests = startup->max_requests_per_period;
 		request_rate_limiter->timeWindowSeconds = startup->request_rate_limit_period;
 
+		if (startup->options & MAIL_OPT_SMTP_AUTH_VIA_IP)
+			lprintf(LOG_WARNING, "SMTP_AUTH_VIA_IP (Relay Authentication via IP) is deprecated and will be removed:"
+			        " use SMTP authentication on the submission port instead");
+
 		ip_can.init(&scfg, "ip");
 		ip_silent_can.init(&scfg, "ip-silent");
 		host_can.init(&scfg, "host");

@@ -799,6 +799,9 @@
   the DNS blacklists, which had flagged legitimate mail as spam since
   `127.0.0.2` is the test entry every DNSBL reports as listed
   (issue #1367)
+- Deprecated: **Relay Authentication via IP** (`SMTP_AUTH_VIA_IP`); the mail
+  server logs a warning when it is enabled. Use SMTP authentication on the
+  submission port instead (issue #1489)
 
 ## Services
 
