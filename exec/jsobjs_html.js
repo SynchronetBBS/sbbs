@@ -28,7 +28,11 @@ function version_text(ver)
 }
 
 // An id that is safe in an attribute and in a URL fragment, unique per name.
-load('jsdocs_markdown.js');
+// Loaded by path, not by bare name: the exec/load directory this checkout
+// builds is not necessarily the install's. A test that loads this file
+// from another directory loads the library first, by its own path.
+if (typeof md_to_html !== "function")
+	load(js.exec_dir + "load/jsdocs_markdown.js");
 
 var anchor_ids = {};
 function anchor_id(name)

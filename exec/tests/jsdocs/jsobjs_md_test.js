@@ -16,6 +16,7 @@ function check(cond, what)
 }
 
 var JSOBJS_HTML_NO_MAIN = true;
+load(js.exec_dir + "../../load/jsdocs_markdown.js");
 load(js.exec_dir + "../../jsobjs_html.js");
 var JSOBJS_MD_NO_MAIN = true;
 load(js.exec_dir + "../../jsobjs_md.js");

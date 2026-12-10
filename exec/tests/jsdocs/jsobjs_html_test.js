@@ -28,6 +28,7 @@ function count(text, needle)
 }
 
 var JSOBJS_HTML_NO_MAIN = true;
+load(js.exec_dir + "../../load/jsdocs_markdown.js");
 load(js.exec_dir + "../../jsobjs_html.js");
 
 function fixture()
