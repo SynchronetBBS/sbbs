@@ -1999,9 +1999,14 @@ js_html_encode(JSContext *cx, uintN argc, jsval *arglist)
 		j = snprintf(outbuf, obsize, "<span style=\"%s\">", htmlansi[7]);
 		clear_screen = j;
 		for (i = 0; tmpbuf[i]; i++) {
-			if (j > (obsize / 2))        /* Completely arbitrary here... must be carefull with this eventually ToDo */
+			/* The most output one input character or sequence can produce: */
+			/* row moves, 2 colors, a row of &nbsp;, a date, and the closing </span> */
+			const size_t maxout = (2 * TERM_ROWS_MAX) + (2 * MAX_COLOR_STRING)
+			                      + ((sizeof("&nbsp;") - 1) * (TERM_COLS_DEFAULT + 1))
+			                      + sizeof(tmp1) + sizeof("</span>");
+			if (obsize - j <= maxout)
 			{
-				obsize += (obsize / 2);
+				obsize = j + maxout + (obsize / 2);
 				if ((param = static_cast<char *>(realloc(outbuf, obsize))) == NULL)
 				{
 					free(tmpbuf);
@@ -2040,7 +2045,8 @@ js_html_encode(JSContext *cx, uintN argc, jsval *arglist)
 				while ((param = strchr(param, ';')) != NULL)
 				{
 					param++;
-					ansi_param[k++] = atoi(param);
+					if (k < MAX_ANSI_PARAMS)
+						ansi_param[k++] = atoi(param);
 					while (IS_WHITESPACE(*param) || IS_DIGIT(*param))
 						param++;
 					lastparam = param;
@@ -2048,7 +2054,7 @@ js_html_encode(JSContext *cx, uintN argc, jsval *arglist)
 				switch (*lastparam)
 				{
 					case 'm':   /* Colour */
-						for (k = 0; ansi_param[k] >= 0; k++)
+						for (k = 0; k < MAX_ANSI_PARAMS && ansi_param[k] >= 0; k++)
 						{
 							switch (ansi_param[k])
 							{
@@ -2119,8 +2125,8 @@ js_html_encode(JSContext *cx, uintN argc, jsval *arglist)
 							l = l - hpos;
 							wrapvpos = -2;    /* Prevent additional move right */
 						}
-						if (l > 81 - hpos)
-							l = 81 - hpos;
+						if (l > TERM_COLS_DEFAULT + 1 - hpos)
+							l = TERM_COLS_DEFAULT + 1 - hpos;
 						for (k = 0; k < l; k++)
 						{
 							j += snprintf(outbuf + j, obsize - j, "%s", "&nbsp;");
@@ -2141,10 +2147,14 @@ js_html_encode(JSContext *cx, uintN argc, jsval *arglist)
 						k = ansi_param[0];
 						if (k <= 0)
 							k = 1;
+						if (k > TERM_ROWS_MAX)
+							k = TERM_ROWS_MAX;
 						k--;
 						l = ansi_param[1];
 						if (l <= 0)
 							l = 1;
+						if (l > TERM_COLS_DEFAULT)
+							l = TERM_COLS_DEFAULT;
 						l--;
 						while (k > currrow)
 						{
@@ -2168,6 +2178,8 @@ js_html_encode(JSContext *cx, uintN argc, jsval *arglist)
 						l = ansi_param[0];
 						if (l <= 0)
 							l = 1;
+						if (l > TERM_ROWS_MAX)
+							l = TERM_ROWS_MAX;
 						for (k = 0; k < l; k++)
 						{
 							currrow++;
@@ -2178,7 +2190,7 @@ js_html_encode(JSContext *cx, uintN argc, jsval *arglist)
 						{
 							j += snprintf(outbuf + j, obsize - j, "%s%s%s", HTML_COLOR_PREFIX, htmlansi[0], HTML_COLOR_SUFFIX);
 							lastcolor = 0;
-							for (k = 0; k < hpos ; k++)
+							for (k = 0; k < hpos && k <= TERM_COLS_DEFAULT; k++)
 							{
 								j += snprintf(outbuf + j, obsize - j, "%s", "&nbsp;");
 							}
@@ -2217,8 +2229,8 @@ js_html_encode(JSContext *cx, uintN argc, jsval *arglist)
 					j += snprintf(outbuf + j, obsize - j, "%s%s%s", HTML_COLOR_PREFIX, htmlansi[0], HTML_COLOR_SUFFIX);
 					lastcolor = 0;
 					l = (tmpbuf[i + 1] ^ '\x80') + 1;
-					if (l > 81 - hpos)
-						l = 81 - hpos;
+					if (l > TERM_COLS_DEFAULT + 1 - hpos)
+						l = TERM_COLS_DEFAULT + 1 - hpos;
 					for (k = 0; k < l; k++)
 					{
 						j += snprintf(outbuf + j, obsize - j, "%s", "&nbsp;");
@@ -2395,7 +2407,7 @@ js_html_encode(JSContext *cx, uintN argc, jsval *arglist)
 								outbuf[j++] = '\n';
 								j += snprintf(outbuf + j, obsize - j, "%s%s%s", HTML_COLOR_PREFIX, htmlansi[0], HTML_COLOR_SUFFIX);
 								lastcolor = 0;
-								for (k = 0; k < hpos ; k++)
+								for (k = 0; k < hpos && k <= TERM_COLS_DEFAULT; k++)
 								{
 									j += snprintf(outbuf + j, obsize - j, "%s", "&nbsp;");
 								}
@@ -2453,7 +2465,7 @@ js_html_encode(JSContext *cx, uintN argc, jsval *arglist)
 							outbuf[j++] = '\n';
 							j += snprintf(outbuf + j, obsize - j, "%s%s%s", HTML_COLOR_PREFIX, htmlansi[0], HTML_COLOR_SUFFIX);
 							lastcolor = 0;
-							for (k = 0; k < hpos ; k++)
+							for (k = 0; k < hpos && k <= TERM_COLS_DEFAULT; k++)
 							{
 								j += snprintf(outbuf + j, obsize - j, "%s", "&nbsp;");
 							}
@@ -2481,7 +2493,7 @@ js_html_encode(JSContext *cx, uintN argc, jsval *arglist)
 						if (!extchar)
 							hpos++;
 						/* ToDo: Fix hard-coded terminal window width (80) */
-						if (hpos >= 80 && tmpbuf[i + 1] != '\r' && tmpbuf[i + 1] != '\n' && tmpbuf[i + 1] != ESC)
+						if (hpos >= TERM_COLS_DEFAULT && tmpbuf[i + 1] != '\r' && tmpbuf[i + 1] != '\n' && tmpbuf[i + 1] != ESC)
 						{
 							wrapvpos = -2;
 							wraphpos = -2;
