@@ -68,6 +68,14 @@ function context(s, i)
 	return JSON.stringify(s.substring(Math.max(0, i - 40), i + 60));
 }
 
+// An install tree (the CI test tree, a sysop's install) has no docs/ directory:
+// the committed docs only exist in a source checkout. With no paths given,
+// there is nothing to compare.
+if (argv[1] === undefined && !file_isdir(docs_dir)) {
+	print("SKIP drift: no docs/ directory beside this exec/ (not a source checkout)");
+	exit(0);
+}
+
 var committed_json = read_file(json_path), committed_html = read_file(html_path);
 
 check(committed_json !== undefined, json_path + " exists");
