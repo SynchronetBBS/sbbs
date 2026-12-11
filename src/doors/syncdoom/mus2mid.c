@@ -17,6 +17,7 @@
 // Use to convert a MUS file into a single track, type 0 MIDI file.
 
 #include <stdio.h>
+#include <string.h>
 
 #include "doomtype.h"
 #include "i_swap.h"
@@ -467,6 +468,10 @@ boolean mus2mid(MEMFILE *musinput, MEMFILE *midioutput)
     byte working;
     // Used in building up time delays
     unsigned int timedelay;
+
+    // Each song starts with its own timing and default note velocities.
+    queuedtime = 0;
+    memset(channelvelocities, 127, sizeof(channelvelocities));
 
     // Initialise channel map to mark all channels as unused.
 

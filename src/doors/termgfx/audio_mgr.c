@@ -64,6 +64,14 @@ struct termgfx_audio {
 	int opus_ok;                           // client libsndfile decodes Ogg-Opus (our music codec):
 	                                       // -1 unknown (assume yes -- old SyncTERM never answers),
 	                                       // 0 no (suppress music uploads), 1 yes
+	int midi_probed;
+	int midi_ok;                           // feature 102, independent of sample decoding
+	char midi_file[96];                    // active channel-0 cache path
+	int midi_loop;
+	size_t midi_status_pending;            // channel snapshots requested in transmission order
+	int midi_idle_seen;                    // notification preceding a pending snapshot
+	char midi_reply[96];                   // partial CSI feature / channel-state report
+	size_t midi_reply_len;
 	int blob_ok;                           // client supports A;LoadBlob (CTerm >= 1.329)
 
 	uint8_t sfx_up[KEYMAX];                // id has been C;S-Stored (sfx file)
@@ -72,7 +80,7 @@ struct termgfx_audio {
 	char named[NAMEDMAX][NAMEDLEN];        // name-addressed SFX Stored this session
 	int named_dur[NAMEDMAX];               // their exact play time (ms), 0 = unknown
 	int named_count;
-	char mus_names[MUS_TRACKS][MUSNAME_MAX];     // music tracks Stored this session
+	char mus_names[MUS_TRACKS][MUSNAME_MAX + 8];     // music tracks Stored this session
 	int mus_count;
 	int next_slot;                         // round-robin SFX slot cursor
 	int next_ch;                           // round-robin SFX channel cursor
@@ -223,6 +231,15 @@ void termgfx_audio_probe(termgfx_audio_t *m)
 	m->emit(m->ctx, termgfx_audio_query, strlen(termgfx_audio_query), TERMGFX_AUDIO_PRIO);
 }
 
+void termgfx_audio_probe_midi(termgfx_audio_t *m)
+{
+	if (m == NULL || m->midi_probed)
+		return;
+	m->midi_probed = 1;
+	static const char midi_query[] = "\x1b_SyncTERM:Q;midi\x1b\\";
+	m->emit(m->ctx, midi_query, sizeof(midi_query) - 1, TERMGFX_AUDIO_PRIO);
+}
+
 // ---- C;L client-cache query (cross-session upload skip) -------------------
 // SyncTERM persists C;S'd files on disk per-BBS; "SyncTERM:C;L;<glob>" lists them
 // (reply: ESC _ SyncTERM:C;L \n  <path>\t<md5> ...  ESC \). At tier-ready we ask
@@ -242,6 +259,8 @@ static void cl_query(termgfx_audio_t *m)
 	char q[64];
 	int  n;
 
+	if (m->cl_state || m->cl_done)
+		return;
 	if (m->cache_prefix[0] != '\0')
 		n = snprintf(q, sizeof(q), "\x1b_SyncTERM:C;L;%s/music/*\x1b\\", m->cache_prefix);
 	else
@@ -372,12 +391,101 @@ static void oacc_push(termgfx_audio_t *m, const uint8_t *buf, int len)
 	}
 }
 
+static void midi_queue(termgfx_audio_t *m)
+{
+	char seq[sizeof(m->midi_file) + 32];
+	int n = snprintf(seq, sizeof(seq), "\x1b_SyncTERM:A;QueueMIDI;%s\x1b\\", m->midi_file);
+	m->emit(m->ctx, seq, (size_t)n, TERMGFX_AUDIO_BULK);
+	if (m->midi_loop) {
+		static const char status[] = "\x1b[=7n";
+		++m->midi_status_pending;
+		m->midi_idle_seen = 0;
+		send_buf(m, termgfx_audio_update(&m->buf, &m->cap, 0), TERMGFX_AUDIO_BULK);
+		m->emit(m->ctx, status, sizeof(status) - 1, TERMGFX_AUDIO_BULK);
+	}
+}
+
+/* A full channel snapshot lists only active channels as ;channel;1 pairs.
+ * Its position in the reply stream distinguishes an old song's idle report
+ * from one for the song we just queued. */
+static int midi_snapshot(const char *reply, int *busy)
+{
+	if (strncmp(reply, "\x1b[=7", 4) != 0)
+		return 0;
+	const char *p = reply + 4;
+	*busy = 0;
+	while (*p == ';') {
+		++p;
+		if (*p < '0' || *p > '9')
+			return 0;
+		int channel = *p++ - '0';
+		if (*p >= '0' && *p <= '9')
+			channel = channel * 10 + (*p++ - '0');
+		if (channel >= 16 || strncmp(p, ";1", 2) != 0)
+			return 0;
+		if (channel == 0)
+			*busy = 1;
+		p += 2;
+	}
+	return strcmp(p, "n") == 0;
+}
+
+static void midi_channel_report(termgfx_audio_t *m)
+{
+	int busy;
+	if (strcmp(m->midi_reply, "\x1b[=7;0;0n") == 0) {
+		if (m->midi_status_pending)
+			m->midi_idle_seen = 1;
+		else if (m->midi_loop && m->midi_ok)
+			midi_queue(m);
+	}
+	else if (m->midi_status_pending && midi_snapshot(m->midi_reply, &busy)) {
+		--m->midi_status_pending;
+		if (!m->midi_status_pending && !busy && m->midi_idle_seen && m->midi_loop && m->midi_ok)
+			midi_queue(m);
+		m->midi_idle_seen = 0;
+	}
+}
+
+/* SyncTERM sends one idle report when the armed channel drains. Consume
+ * each complete report once, even across reads or next to other replies. */
+static void midi_feed(termgfx_audio_t *m, const uint8_t *bytes, int len)
+{
+	if (!m->midi_probed)
+		return;
+	for (int i = 0; i < len; ++i) {
+		char c = (char)bytes[i];
+		if (c == '\x1b')
+			m->midi_reply_len = 0;
+		else if (m->midi_reply_len == 0)
+			continue;
+		m->midi_reply[m->midi_reply_len++] = c;
+		if (c == 'n') {
+			m->midi_reply[m->midi_reply_len] = '\0';
+			if (strcmp(m->midi_reply, "\x1b[=7;102;1n") == 0) {
+				m->midi_ok = 1;
+				cl_query(m);
+			}
+			else if (strcmp(m->midi_reply, "\x1b[=7;102;0n") == 0)
+				m->midi_ok = 0;
+			else
+				midi_channel_report(m);
+		}
+		if (c == 'n' || m->midi_reply_len == sizeof(m->midi_reply) - 1 ||
+		    (c != '\x1b' && c != '[' && c != '=' && c != ';' && (c < '0' || c > '9')))
+			m->midi_reply_len = 0;
+	}
+}
+
 void termgfx_audio_feed(termgfx_audio_t *m, const uint8_t *buf, int len)
 {
 	int r;
 
 	if (m == NULL || len <= 0)
 		return;
+	midi_feed(m, buf, len);
+	if (m->cl_state)
+		cl_feed(m, buf, len);
 	if (m->tier < 0) {
 		// The reply may sit ANYWHERE in this read, not just at its tail. A netgame
 		// connect stalls the input pump for seconds (D_CheckNetGame/BlockUntilStart),
@@ -426,8 +534,6 @@ void termgfx_audio_feed(termgfx_audio_t *m, const uint8_t *buf, int len)
 		if (o >= 0)
 			m->opus_ok = o;
 	}
-	if (m->cl_state != 0)                    // tier known, C;L reply still expected -> capture
-		cl_feed(m, buf, len);
 }
 
 int termgfx_audio_tier(const termgfx_audio_t *m)
@@ -802,8 +908,7 @@ static int mus_stored(termgfx_audio_t *m, const char *safe)
 static void mus_remember(termgfx_audio_t *m, const char *safe)
 {
 	if (m->mus_count < MUS_TRACKS) {
-		strncpy(m->mus_names[m->mus_count], safe, MUSNAME_MAX - 1);
-		m->mus_names[m->mus_count][MUSNAME_MAX - 1] = '\0';
+		snprintf(m->mus_names[m->mus_count], sizeof(m->mus_names[0]), "%s", safe);
 		m->mus_count++;
 	}
 }
@@ -930,6 +1035,140 @@ void termgfx_audio_set_music_quality(termgfx_audio_t *m, double quality)
 	m->music_quality = quality;
 }
 
+int termgfx_audio_midi_available(const termgfx_audio_t *m)
+{
+	return m != NULL && m->midi_ok;
+}
+
+int termgfx_audio_music_available(const termgfx_audio_t *m)
+{
+	return m != NULL && (m->midi_ok || m->tier >= 1);
+}
+
+static void cancel_music_render(termgfx_audio_t *m)
+{
+	if (!m->mus_thr_up)
+		return;
+	pthread_mutex_lock(&m->mus_lock);
+	m->mus_gen++;   // an in-flight or completed render may no longer ship
+	free(m->mus_job);
+	m->mus_job = NULL;
+	m->mus_job_pending = 0;
+	pthread_mutex_unlock(&m->mus_lock);
+}
+
+static void midi_stop(termgfx_audio_t *m)
+{
+	if (m->midi_file[0] == '\0')
+		return;
+	m->midi_file[0] = '\0';
+	m->midi_loop = 0;
+	m->midi_idle_seen = 0;
+	// Keep control messages ordered with the upload, including a quick stop.
+	send_buf(m, termgfx_audio_flush(&m->buf, &m->cap, 0, 0), TERMGFX_AUDIO_BULK);
+}
+
+static uint32_t midi_le32(const uint8_t *p)
+{
+	return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+static uint32_t midi_be32(const uint8_t *p)
+{
+	return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
+}
+
+// Check the declared chunk extents before replacing the playing track.
+static int native_midi_format(const uint8_t *data, size_t len)
+{
+	if (len >= 12 && memcmp(data, "RIFF", 4) == 0 && memcmp(data + 8, "RMID", 4) == 0) {
+		size_t riff = midi_le32(data + 4);
+		if (riff < 4 || riff > len - 8)
+			return 0;
+		len = riff - 4;
+		data += 12;
+		for (;;) {
+			if (len < 8)
+				return 0;
+			size_t chunk = midi_le32(data + 4);
+			if (chunk > len - 8 || ((chunk & 1) && chunk == len - 8))
+				return 0;
+			if (memcmp(data, "data", 4) == 0) {
+				data += 8;
+				len = chunk;
+				break;
+			}
+			size_t skip = 8 + chunk + (chunk & 1);
+			data += skip;
+			len -= skip;
+		}
+	}
+	if (len < 22 || memcmp(data, "MThd", 4) || data[8] != 0 || data[9] > 1)
+		return 0;
+	size_t header = midi_be32(data + 4);
+	unsigned tracks = (unsigned)data[10] << 8 | data[11];
+	if (header < 6 || header > len - 8 || tracks == 0 || (data[9] == 0 && tracks != 1)
+	    || (data[12] == 0 && data[13] == 0))
+		return 0;
+	if (data[12] & 0x80) {
+		unsigned fps = 256 - data[12];
+		if (data[13] == 0 || (fps != 24 && fps != 25 && fps != 29 && fps != 30))
+			return 0;
+	}
+	data += 8 + header;
+	len -= 8 + header;
+	while (tracks) {
+		if (len < 8)
+			return 0;
+		size_t chunk = midi_be32(data + 4);
+		if (chunk > len - 8)
+			return 0;
+		if (memcmp(data, "MTrk", 4) == 0)
+			--tracks;
+		data += 8 + chunk;
+		len -= 8 + chunk;
+	}
+	return 1;
+}
+
+int termgfx_audio_music_midi(termgfx_audio_t *m, const void *smf, size_t len, float db, int loop)
+{
+	const uint8_t *data = smf;
+	BYTE digest[MD5_DIGEST_SIZE];
+	char hash[33], leaf[40], file[sizeof(m->midi_file)], client_md5[33];
+
+	// Other source formats stay on the door's renderer.
+	if (!termgfx_audio_midi_available(m) || !data || !native_midi_format(data, len))
+		return 0;
+	MD5_calc(digest, data, len);
+	MD5_hex(hash, digest);
+	snprintf(leaf, sizeof(leaf), "%s.mid", hash);
+	cache_name(m, "music", leaf, file, sizeof(file));
+	if (loop && m->midi_loop && strcmp(file, m->midi_file) == 0)
+		return 1;
+
+	if (!mus_stored(m, leaf)) {
+		if (!cl_md5(m, leaf, client_md5) || strcmp(hash, client_md5) != 0) {
+			size_t n = termgfx_audio_cache_file(&m->buf, &m->cap, file, data, len);
+			if (!n)
+				return 0;
+			send_buf(m, n, TERMGFX_AUDIO_BULK);
+		}
+		mus_remember(m, leaf);
+	}
+	cancel_music_render(m);
+	if (m->music_name[0])
+		send_buf(m, termgfx_audio_flush(&m->buf, &m->cap, MUSIC_CH, 0), TERMGFX_AUDIO_BULK);
+	m->music_name[0] = '\0';
+	// QueueMIDI appends. Clear any prior channel-0 music before replacement.
+	send_buf(m, termgfx_audio_flush(&m->buf, &m->cap, 0, 0), TERMGFX_AUDIO_BULK);
+	snprintf(m->midi_file, sizeof(m->midi_file), "%s", file);
+	m->midi_loop = loop != 0;
+	send_buf(m, termgfx_audio_volume(&m->buf, &m->cap, 0, db), TERMGFX_AUDIO_BULK);
+	midi_queue(m);
+	return 1;
+}
+
 // Play a track that's available WITHOUT rendering -- from the door-side OGG disk
 // cache (and, once C;L is wired, the client's own persistent cache). Returns 1 if it
 // shipped the track (or it's already playing); 0 if the door must render + supply via
@@ -944,7 +1183,10 @@ int termgfx_audio_music_play(termgfx_audio_t *m, const char *name, float db, int
 	uint8_t *ogg;
 	size_t   ogglen;
 
-	if (m == NULL || m->tier < 1 || name == NULL || name[0] == '\0')
+	if (m == NULL || name == NULL || name[0] == '\0')
+		return 0;
+	midi_stop(m);
+	if (m->tier < 1)
 		return 0;
 	m->music_loop = loop;                       // set before the CACHED/CLIENT fast paths, which
 	                                            // ship via mus_ship() without ever rendering
@@ -1004,7 +1246,10 @@ void termgfx_audio_music(termgfx_audio_t *m, const char *name,
 	char path[MUS_CACHE_DIR_MAX + MUSNAME_MAX + 8];
 	int  use_ogg;
 
-	if (m == NULL || m->tier < 1 || name == NULL || name[0] == '\0' || bytes == 0)
+	if (m == NULL || name == NULL || name[0] == '\0' || bytes == 0)
+		return;
+	midi_stop(m);
+	if (m->tier < 1)
 		return;
 	m->music_loop = loop;
 	mus_key(name, key, sizeof(key));
@@ -1049,7 +1294,11 @@ void termgfx_audio_music(termgfx_audio_t *m, const char *name,
 
 void termgfx_audio_music_stop(termgfx_audio_t *m)
 {
-	if (m == NULL || m->tier < 1)
+	if (m == NULL)
+		return;
+	cancel_music_render(m);
+	midi_stop(m);
+	if (m->tier < 1)
 		return;
 	// Hard clear -- a faded Flush leaves a looping head playing (see the note in
 	// termgfx_audio_music); on door exit we want the loop definitively gone. On the
@@ -1111,7 +1360,13 @@ void termgfx_audio_stream_stop(termgfx_audio_t *m)
 
 void termgfx_audio_music_volume(termgfx_audio_t *m, float db)
 {
-	if (m == NULL || m->tier < 1)
+	if (m == NULL)
+		return;
+	if (m->midi_file[0]) {
+		send_buf(m, termgfx_audio_volume(&m->buf, &m->cap, 0, db), TERMGFX_AUDIO_BULK);
+		return;
+	}
+	if (m->tier < 1)
 		return;
 	send_buf(m, termgfx_audio_volume(&m->buf, &m->cap, MUSIC_CH, db), TERMGFX_AUDIO_PRIO);
 }
@@ -1245,7 +1500,10 @@ void termgfx_audio_music_async_submit(termgfx_audio_t *m, const char *name,
 	char     key[MUSNAME_MAX];
 	uint8_t *copy;
 
-	if (m == NULL || m->tier < 1 || name == NULL || name[0] == '\0' || music == NULL || len == 0)
+	if (m == NULL || name == NULL || name[0] == '\0' || music == NULL || len == 0)
+		return;
+	midi_stop(m);
+	if (m->tier < 1)
 		return;
 	m->music_loop = loop;                       // reused by mus_ship() when _poll() ships the
 	                                            // finished track, after this call has returned

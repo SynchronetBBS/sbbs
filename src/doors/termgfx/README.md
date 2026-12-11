@@ -116,6 +116,19 @@ The audio path (`audio_mgr` over `audio`) drives SyncTERM's `SyncTERM:A`
 audio APC. A few facts about that pipeline are non-obvious and cost real
 debugging time — capture them before touching door audio:
 
+**Native MIDI music.** Doors opt in with `termgfx_audio_probe_midi()`, which sends
+`Q;midi` and checks for a usable backend selected by the player in SyncTERM.
+After a positive reply, `termgfx_audio_music_midi()` uploads a type 0/1
+Standard MIDI File (or RIFF/RMID) to the BBS cache and queues it on channel 0.
+The cache name is derived from the song bytes. Keep feeding terminal input to
+`termgfx_audio_feed()` during playback so a looping song can restart when the
+terminal reports that channel 0 has drained. Restarting from cache takes one
+round trip plus the time until the door next processes input. The music stop and volume calls
+also control native playback. SyncDuke uses the MIDI from its GRP, SyncDoom
+converts MUS lumps with its bundled converter, and SyncMOO1 uses its converted
+XMI songs. Their existing rendered music path handles terminals without a MIDI
+backend. [SyncTERM audio protocol](https://www.syncterm.net/cterm.html)
+
 **Gain staging (know this before setting any volume).** SyncTERM opens every
 APC channel at a **−12 dB stream base** (`audio_apc.c`, `AUDIO_APC_BASE_DB`).
 `A;Volume` is an **absolute** channel level that **replaces** that base — it is

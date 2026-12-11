@@ -7,7 +7,7 @@ no X11. It is a [doomgeneric](https://github.com/ozkl/doomgeneric) /
 networking back end (`syncdoom.c`) talks directly to the terminal and the
 BBS-supplied TCP socket. It runs on any **DOOR32.SYS**-compatible BBS, and looks
 (and sounds) best on **SyncTERM**: real graphics via its APC/JXL image-cache
-protocol, and **full audio** — digital sound effects plus OPL-rendered music —
+protocol, and **full audio** — digital sound effects plus music —
 via its audio channel (**SyncTERM v1.10 or later**; see [Audio](#audio)).
 
 Co-op and deathmatch are supported, played between BBS nodes (or against a
@@ -38,10 +38,11 @@ sixel and text tiers.
 
 ## Audio
 
-Full game audio is supported — **digital sound effects** and **music** (Doom's
-MUS/MIDI lumps, rendered to OPL3 FM and Opus-encoded; each track ships once and
-is then cached client-side) — delivered over **SyncTERM's audio channel**, the
-same transport SyncDuke uses.
+SyncDoom sends digital sound effects and music over **SyncTERM’s audio channel**.
+When SyncTERM reports MIDI support, the door converts Doom MUS lumps to MIDI
+and sends MIDI files to the terminal for playback. On clients with sampled
+audio only, the door renders the music with OPL3 and sends Opus audio.
+Both paths cache tracks on the client.
 
 This **requires SyncTERM v1.10 or later**; the door probes the terminal's audio
 capability at connect. On an older SyncTERM or any other terminal the game is

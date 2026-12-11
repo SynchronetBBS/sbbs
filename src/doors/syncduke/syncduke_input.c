@@ -1614,11 +1614,10 @@ void syncduke_input_pump(int fd, int now, int gameplay)
 				sd_prev_tier = t;
 				syncduke_log("audio: tier=%d (%s)", t,
 				             t == 1 ? "digital -- SFX should play" :
-				             t == 0 ? "audio APC but no libsndfile -- silent" :
+				             t == 0 ? "audio APC without sampled audio" :
 				             "no audio APC reply -- old SyncTERM or no audio");
-				if (t >= 1)
-					sd_music_pending_retry(); /* tier just resolved: play title music dropped at startup */
 			}
+			sd_music_pending_retry();
 		}
 
 		for (i = 0; i < n; i++) {

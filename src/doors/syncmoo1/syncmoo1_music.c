@@ -137,7 +137,8 @@ static void sm_music_start(int index)
         g_playing = -1;
         return;
     }
-    if (termgfx_audio_music_play(g_mgr, t->leaf, termgfx_db_from_pct(vol), t->loop)
+    if (!termgfx_audio_music_midi(g_mgr, t->midi, t->len, termgfx_db_from_pct(vol), t->loop) &&
+        termgfx_audio_music_play(g_mgr, t->leaf, termgfx_db_from_pct(vol), t->loop)
         == TERMGFX_MUSIC_RENDER)
         termgfx_audio_music_async_submit(g_mgr, t->leaf, t->midi, t->len,
                                          SM_MUSIC_RATE, termgfx_db_from_pct(vol), t->loop);
@@ -155,7 +156,7 @@ void sm_music_play(int index)
         termgfx_audio_music_stop(g_mgr);
         return;
     }
-    if (termgfx_audio_tier(g_mgr) < 1) {
+    if (!termgfx_audio_music_available(g_mgr)) {
         g_pending = index;                /* replayed from sm_music_pump() */
         return;
     }
@@ -196,7 +197,7 @@ void sm_music_pump(void)
     if (g_mgr == NULL)
         return;
     termgfx_audio_music_async_poll(g_mgr);
-    if (g_pending >= 0 && termgfx_audio_tier(g_mgr) >= 1) {
+    if (g_pending >= 0 && termgfx_audio_music_available(g_mgr)) {
         int idx = g_pending;
         g_pending = -1;
         sm_music_start(idx);

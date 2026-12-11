@@ -167,6 +167,15 @@ set_target_properties(test_stream_volume PROPERTIES C_STANDARD 11)
 target_compile_options(test_stream_volume PRIVATE -UNDEBUG)
 add_test(NAME stream_volume COMMAND test_stream_volume)
 
+add_executable(test_music_midi test_music_midi.c)
+target_link_libraries(test_music_midi termgfx xpdev)
+if(NOT WIN32)
+    target_link_libraries(test_music_midi m pthread)
+endif()
+set_target_properties(test_music_midi PROPERTIES C_STANDARD 11)
+target_compile_options(test_music_midi PRIVATE -UNDEBUG)
+add_test(NAME music_midi COMMAND test_music_midi)
+
 # The rest of this directory's tests -- termgfx_termio (23 binaries), the
 # quantizer, present_rgbx and the repro_fade harness -- are driven by the
 # unit_termgfx_*.sh scripts here rather than by CTest: they are POSIX-only

@@ -1,17 +1,8 @@
 // i_termmusic.c -- SyncDOOM terminal music module.
 //
-// A Doom music_module_t that renders the level's MUS/MIDI music lump to OPL3
-// FM PCM (termgfx_midi_render / vendored libADLMIDI) and loops it on the user's
-// terminal through SyncTERM's audio APC (termgfx_audio_music -- OGG-cached and
-// content-addressed). It's wired into i_sound.c's InitMusicModule(), so the
-// engine's ordinary S_ChangeMusic -> I_RegisterSong/I_PlaySong path drives it
-// with no game-code changes. Mirrors SyncDuke's PlayMusic() wiring.
-//
-// libADLMIDI's adl_openData auto-detects MUS/MIDI/XMI, so Doom's raw MUS lumps
-// feed straight in -- no mus2mid step. If the manager's capability tier is < 1
-// (terminal can't do digital audio) every call is a harmless no-op; the title
-// song, registered before the cap probe resolves, is stashed and replayed on
-// the tier-ready edge (sd_music_tier_ready, called from syncdoom.c).
+// Send Standard MIDI Files to SyncTERM when its MIDI backend is available.
+// Convert Doom MUS lumps for that path. Other terminals use the shared
+// OPL3 renderer and the cached audio path.
 
 #include <stdio.h>
 #include <stdint.h>
@@ -22,7 +13,7 @@
 #include "i_sound.h"
 
 #include "audio_mgr.h"      // termgfx audio manager
-#include "audio_midi.h"     // termgfx_midi_render (MIDI/MUS/XMI -> PCM)
+#include "mus2mid.h"
 #include "fnv1a.h"          // hash lib: fnv1a32 (the cache-name content hash)
 
 // Owned by syncdoom.c: the per-session audio manager (NULL until created).
@@ -50,11 +41,33 @@ static float term_music_db(void)
 typedef struct {
 	unsigned char *data;
 	int len;
+	int loop;
 	char name[24];
 } term_song_t;
 
 static term_song_t *term_current;   // song handed to PlaySong (for volume/resume/query)
 static term_song_t *term_pending;   // registered+played while tier < 1 (replay when ready)
+
+static int term_play_midi(term_song_t *s)
+{
+	if (!termgfx_audio_midi_available(sd_audio))
+		return 0;
+	if (s->len < 4 || memcmp(s->data, "MUS\x1a", 4) != 0)
+		return termgfx_audio_music_midi(sd_audio, s->data, (size_t)s->len, term_music_db(), s->loop);
+
+	MEMFILE *src = mem_fopen_read(s->data, (size_t)s->len);
+	MEMFILE *dst = mem_fopen_write();
+	int played = 0;
+	if (!mus2mid(src, dst)) {
+		void *smf;
+		size_t size;
+		mem_get_buf(dst, &smf, &size);
+		played = termgfx_audio_music_midi(sd_audio, smf, size, term_music_db(), s->loop);
+	}
+	mem_fclose(dst);
+	mem_fclose(src);
+	return played;
+}
 
 // Play the song (tier known >= 1): a cache hit ships instantly; a cold miss is handed to termgfx's
 // worker thread (render + encode off the game thread) and shipped later by the DG_DrawFrame poll.
@@ -72,9 +85,11 @@ static void term_emit(term_song_t *s)
 		dlog("music: %s skipped (volume 0 = off)", s->name);
 		return;
 	}
+	if (term_play_midi(s))
+		return;
 	// Cache hit (the client's own persistent cache, or the door-side OGG on disk):
 	// ship it without rendering. Only render the MIDI/MUS on a full miss.
-	hit = termgfx_audio_music_play(sd_audio, s->name, term_music_db(), 1);
+	hit = termgfx_audio_music_play(sd_audio, s->name, term_music_db(), s->loop);
 	if (hit != TERMGFX_MUSIC_RENDER) {
 		dlog("music: %s -- %s", s->name,
 		     hit == TERMGFX_MUSIC_CLIENT ? "client-cached (no render, no upload)"
@@ -83,7 +98,7 @@ static void term_emit(term_song_t *s)
 	}
 	// Cold miss: hand the MUS/MIDI to termgfx's worker thread; the game keeps running while it
 	// renders + encodes, and the poll in DG_DrawFrame ships it when ready -- no level-load freeze.
-	termgfx_audio_music_async_submit(sd_audio, s->name, s->data, (size_t)s->len, 48000, term_music_db(), 1);
+	termgfx_audio_music_async_submit(sd_audio, s->name, s->data, (size_t)s->len, 48000, term_music_db(), s->loop);
 	dlog("music: %s submitted -> async render", s->name);
 }
 
@@ -111,7 +126,7 @@ static void I_Term_SetMusicVolume(int volume)
 		termgfx_audio_music_stop(sd_audio);             // 0% = OFF: stop the loop (no silent transfer)
 	else {
 		termgfx_audio_music_volume(sd_audio, term_music_db());   // live, no restart
-		if (was == 0 && term_current != NULL && termgfx_audio_tier(sd_audio) >= 1)
+		if (was == 0 && term_current != NULL && termgfx_audio_music_available(sd_audio))
 			term_emit(term_current);                // raised off 0: resume the current track
 	}
 }
@@ -162,11 +177,11 @@ static void I_Term_PlaySong(void *handle, boolean looping)
 {
 	term_song_t *s = handle;
 
-	(void)looping;                  // Doom music loops; termgfx loops the buffer regardless
 	if (s == NULL)
 		return;
+	s->loop = looping;
 	term_current = s;
-	if (sd_audio == NULL || termgfx_audio_tier(sd_audio) < 1) {
+	if (!termgfx_audio_music_available(sd_audio)) {
 		term_pending = s;           // cap not negotiated yet -> replay on the tier-ready edge
 		return;
 	}
@@ -197,7 +212,7 @@ void sd_music_tier_ready(void)
 	term_song_t *s = term_pending;
 
 	term_pending = NULL;
-	if (s != NULL && sd_audio != NULL && termgfx_audio_tier(sd_audio) >= 1)
+	if (s != NULL && sd_audio != NULL && termgfx_audio_music_available(sd_audio))
 		term_emit(s);
 }
 

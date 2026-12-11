@@ -120,12 +120,17 @@ int termgfx_audio_parse_opus(const uint8_t *acc, int len)
 size_t termgfx_audio_cache_file(uint8_t **buf, size_t *cap, const char *file,
                                 const void *data, size_t bytes)
 {
-	size_t   b64len = 4 * ((bytes + 2) / 3);
-	size_t   need   = strlen(file) + b64len + 64;
+	size_t overhead = strlen(file) + 64;
 	uint8_t *p;
 
+	if (bytes > (SIZE_MAX - overhead) / 4 * 3)
+		return 0;
+	size_t need = overhead + 4 * ((bytes + 2) / 3);
 	if (need > *cap) {
-		*buf = realloc(*buf, need);
+		p = realloc(*buf, need);
+		if (p == NULL)
+			return 0;
+		*buf = p;
 		*cap = need;
 	}
 	p  = *buf;

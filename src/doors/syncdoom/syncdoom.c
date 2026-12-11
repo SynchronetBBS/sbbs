@@ -2174,15 +2174,15 @@ static void pump_input(void)
 				static int sd_prev_tier = -2;            // log the negotiated tier once
 				int        t = termgfx_audio_tier(sd_audio);
 				if (t != sd_prev_tier) {
-					if (t >= 1 && sd_prev_tier < 1) {
-						extern void sd_music_tier_ready(void);   // i_termmusic.c
-						sd_music_tier_ready();                   // play deferred title song
-					}
 					sd_prev_tier = t;
 					dlog("audio: tier=%d (%s)", t,
 					     t == 1 ? "digital -- SFX + music should play" :
-					     t == 0 ? "audio APC but no libsndfile -- silent" :
+					     t == 0 ? "audio APC without sampled audio" :
 					     "no audio APC reply");
+				}
+				if (termgfx_audio_music_available(sd_audio)) {
+					extern void sd_music_tier_ready(void);
+					sd_music_tier_ready();
 				}
 			}
 			for (i = 0; i < n; i++) parse_byte(buf[i]);
@@ -2994,6 +2994,7 @@ void DG_Init(void)
 	sd_audio = termgfx_audio_create(sd_audio_emit, NULL);
 	termgfx_audio_set_cache_prefix(sd_audio, "syncdoom");   // SyncTERM cache: syncdoom/music|sfx/..
 	termgfx_audio_set_music_quality(sd_audio, g_music_quality);   // syncdoom.ini [audio] music_quality
+	termgfx_audio_probe_midi(sd_audio);
 	termgfx_audio_probe(sd_audio);
 	// Door-side music cache: shared OGG transcodes -> the MIDI->OPL render happens once
 	// globally; every later play (any session / door relaunch) ships the cached OGG with

@@ -1128,28 +1128,12 @@ static void csi_final(char fin)
 			}
 			termgfx_pace_ack();
 			return;
-		case 'n':   /* CTerm state report -- the Q;JXL reply ("ESC[=1;{0,1}n")
-		             * and the audio caps replies are parsed separately by the
-		             * raw-byte scanners (jxl_scan_feed(), audio_scan_feed()).
-		             * What lands HERE is the runtime audio idle notification,
-		             * which unlike those is not a probe answer and so has no
-		             * accumulator to scan: it arrives whenever a channel's
-		             * FIFO happens to drain, long after the scanners have
-		             * latched and stopped looking. */
+		case 'n':
 			g_probe_replied = 1;
 			if (g_csi_len > 0 && g_csi_par[0] == '=') {
 				np = csi_params(p, 8);
-				/* `CSI = 7 ; <ch> ; 0 n`: that channel's FIFO drained. The
-				 * audio CAPS reply shares the "=7" prefix
-				 * ("ESC[=7;100;<tier>n"), and feature id 100 is reserved for
-				 * it, so without the p[1] != 100 guard a caps reply would be
-				 * DISPATCHED here as an underrun on channel 100. The guard
-				 * stops that dispatch; even without it, the module would
-				 * still reject the notification, since
-				 * termgfx_stream_underrun() ignores any channel that isn't
-				 * the stream's own (cfg.ch is 2). Defense in depth, not the
-				 * only thing standing between this and a phantom underrun. */
-				if (np >= 3 && p[0] == 7 && p[1] != 100 && p[2] == 0)
+				/* Sample playback uses channels 2 through 15. */
+				if (np == 3 && p[0] == 7 && p[1] >= 2 && p[1] < 16 && p[2] == 0)
 					termgfx_audio_underrun(p[1]);
 			}
 			return;
