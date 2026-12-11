@@ -72,6 +72,36 @@ termgfx itself links nothing from the engine/BBS/xpdev — those symbols resolve
 when the door links them. (`sbbs_node.c` only needs Synchronet *headers* at
 compile time, which the door's include paths already provide.)
 
+## Controller input
+
+Doors using `termgfx_termio` can opt in before session initialization. For
+example, a two-player door can keep the following storage for the session.
+
+```c
+static termgfx_controller_t players[2];
+static termgfx_controllers_t pads = { .devices = players, .slots = 2 };
+
+/* Before termgfx_termio_init() */
+termgfx_termio_set_controllers(&pads);
+```
+
+After `termgfx_termio_pump()`, each ready slot contains the device's class,
+source and advertised controls. Read a control's `value` when `known` is set.
+Buttons carry 0 or 1 and axes carry signed values in the advertised range.
+For individual frames and hotplug notifications, set `pads.notify` before
+initialization. The callback sees a complete snapshot at each frame boundary.
+Buttons and hats count as idle activity on an edge. An analog axis counts
+after moving 1/32 of its declared range from its last activity position.
+Games still receive small movements. A control used to dismiss the idle
+warning stays neutral until released or deliberately moved again.
+
+Doors with their own CSI parser can use the same decoder directly. Pass the
+device attributes to `termgfx_controllers_negotiate()`, feed private CSI
+reports ending in `J` to `termgfx_controllers_report()`, and call
+`termgfx_controllers_restore()` on exit. Write the strings returned by
+negotiate and restore to the terminal. [Controller API](controller.h) ·
+[SyncTERM wire protocol](https://www.syncterm.net/cterm.html#_csi_6_h_enable_joystick_and_gamepad_reports)
+
 ## Status / scope
 
 Shared today: the **encoders** (sixel, JXL, text), the **APC transport**, the
