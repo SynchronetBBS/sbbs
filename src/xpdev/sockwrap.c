@@ -471,15 +471,20 @@ int retry_bind(SOCKET s, const struct sockaddr *addr, socklen_t addrlen
                , const char* prot, bool* terminated
                , int (*lprintf)(int level, const char *fmt, ...))
 {
-	char port_str[128];
-	char err[SOCKET_STRERROR_BUFLEN];
-	int  result = -1;
-	uint i;
+	char              to_str[384];
+	char              addr_str[256];
+	char              err[SOCKET_STRERROR_BUFLEN];
+	int               result = -1;
+	uint              i;
+	union xp_sockaddr xaddr;
 
-	if (addr->sa_family == AF_INET)
-		SAFEPRINTF(port_str, " to port %u", ntohs(((SOCKADDR_IN *)(addr))->sin_port));
+	memset(&xaddr, 0, sizeof xaddr);
+	memcpy(&xaddr, addr, (size_t)addrlen < sizeof xaddr ? (size_t)addrlen : sizeof xaddr);
+	inet_addrtop(&xaddr, addr_str, sizeof addr_str);
+	if (addr->sa_family == AF_INET || addr->sa_family == AF_INET6)
+		SAFEPRINTF2(to_str, " to %s port %u", addr_str, inet_addrport(&xaddr));
 	else
-		port_str[0] = 0;
+		SAFEPRINTF(to_str, " to %s", addr_str);
 	for (i = 0; i <= retries; i++) {
 		if (terminated != NULL && *terminated == true)
 			break;
@@ -487,7 +492,7 @@ int retry_bind(SOCKET s, const struct sockaddr *addr, socklen_t addrlen
 			break;
 		if (lprintf != NULL)
 			lprintf(i < retries ? LOG_WARNING:LOG_CRIT
-			        , "%04d !ERROR %d binding %s socket%s: %s", s, SOCKET_ERRNO, prot, port_str, SOCKET_STRERROR(err, sizeof(err)));
+			        , "%04d !ERROR %d binding %s socket%s: %s", s, SOCKET_ERRNO, prot, to_str, SOCKET_STRERROR(err, sizeof(err)));
 		if (i < retries) {
 			if (lprintf != NULL)
 				lprintf(LOG_WARNING, "%04d Will retry in %u seconds (%u of %u)"
@@ -615,6 +620,44 @@ bool inet_addrmatch(union xp_sockaddr* addr1, union xp_sockaddr* addr2)
 	}
 	return false;
 }
+
+#ifndef __BORLANDC__
+static bool ipv4_public(const struct in_addr* a)
+{
+	return !(IPV4_IS_ADDR_THISNET(a)
+	         || IPV4_IS_ADDR_LOOPBACK(a)
+	         || IPV4_IS_ADDR_PRIVATE(a)
+	         || IPV4_IS_ADDR_SHARED(a)
+	         || IPV4_IS_ADDR_LINKLOCAL(a)
+	         || IPV4_IS_ADDR_MULTICAST(a)
+	         || IPV4_IS_ADDR_RESERVED(a));
+}
+
+/* Is the address publicly routable (not loopback, private, link-local, etc.)? */
+bool inet_addrpublic(const union xp_sockaddr* addr)
+{
+	const struct in6_addr* a6;
+	struct in_addr         a4;
+
+	switch (addr->addr.sa_family) {
+		case AF_INET:
+			return ipv4_public(&addr->in.sin_addr);
+		case AF_INET6:
+			a6 = &addr->in6.sin6_addr;
+			if (IN6_IS_ADDR_V4MAPPED(a6)) {
+				memcpy(&a4.s_addr, &a6->s6_addr[12], sizeof a4.s_addr);
+				return ipv4_public(&a4);
+			}
+			return !(IN6_IS_ADDR_UNSPECIFIED(a6)
+			         || IN6_IS_ADDR_LOOPBACK(a6)
+			         || IN6_IS_ADDR_LINKLOCAL(a6)
+			         || IN6_IS_ADDR_SITELOCAL(a6)
+			         || IN6_IS_ADDR_MULTICAST(a6)
+			         || (a6->s6_addr[0] & 0xfe) == 0xfc);  /* fc00::/7 unique local */
+	}
+	return false;
+}
+#endif
 
 /* Return the current socket error description (for Windows), like strerror() does for errno */
 DLLEXPORT char* socket_strerror(int error_number, char* buf, size_t buflen)

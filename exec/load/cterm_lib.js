@@ -769,7 +769,10 @@ function bright_background(enable)
 {
 	// Skip only when the terminal positively reports (via CTDA) that the current video
 	// output mode can't display bright backgrounds; non-CTerm terminals (which can't be
-	// queried) may honor the (i)CE color sequences, so send by default
+	// queried) may honor the (i)CE color sequences, so send by default (but
+	// never to a terminal without ANSI, e.g. PETSCII, which prints them)
+	if(!console.term_supports(USER_ANSI))
+		return false;
 	var attributes = query_ctda();
 	if(attributes && attributes.indexOf(cterm_device_attributes.bright_background) < 0)
 		return false;

@@ -116,7 +116,7 @@ bool sbbs_t::netmail(const char *into, const char *title, int mode, smb_t* resmb
 		int usernum = finduserstr(useron.number, USER_NETMAIL, to);
 		if (usernum > 0)
 			return email(usernum, nullptr, subj, WM_NONE, resmb, remsg);
-		bprintf(text[InvalidNetMailAddr], to);
+		bprintf(P_WORDWRAP, text[InvalidNetMailAddr], to);
 		return false;
 	}
 
@@ -144,7 +144,7 @@ bool sbbs_t::netmail(const char *into, const char *title, int mode, smb_t* resmb
 	p = strrchr(to, '@');      /* Find '@' in name@addr */
 	if (p == NULL || net_type != NET_FIDO) {
 		if (!(sys_status & SS_ABORT))
-			bprintf(text[InvalidNetMailAddr], to);
+			bprintf(P_WORDWRAP, text[InvalidNetMailAddr], to);
 		return false;
 	}
 	if (!user_can_send_mail(&cfg, NET_FIDO, /* usernumber: */ 0, /* count: */ 1, &useron, cansend_flags, &reason)) {
@@ -347,7 +347,7 @@ bool sbbs_t::netmail(const char *into, const char *title, int mode, smb_t* resmb
 	if (!(useron.exempt & UEXEMPT_NETMAIL_COST))
 		subtract_cdt(&cfg, &useron, cfg.netmail_cost);
 
-	bprintf(text[FidoNetMailSent], to, smb_faddrtoa(&dest_addr, tmp));
+	bprintf(P_WORDWRAP, text[FidoNetMailSent], to, smb_faddrtoa(&dest_addr, tmp));
 	if (mode & WM_FILE)
 		llprintf("EN", "sent NetMail file attachment to %s (%s)"
 		            , to, smb_faddrtoa(&dest_addr, tmp));
@@ -470,7 +470,7 @@ void sbbs_t::qwktonetmail(FILE *rep, char *block, char *into, uint fromhub)
 		if (user_can_send_mail(&cfg, NET_INTERNET, /* usernumber: */ 0, /* count: */ 1, &useron, cansend_flags, NULL)) {
 			inet = 1;
 		} else {
-			bprintf(text[InvalidNetMailAddr], to);
+			bprintf(P_WORDWRAP, text[InvalidNetMailAddr], to);
 			free(qwkbuf);
 			return;
 		}
@@ -769,9 +769,9 @@ void sbbs_t::qwktonetmail(FILE *rep, char *block, char *into, uint fromhub)
 			useron.etoday = (uint)adjustuserval(&cfg, &useron, USER_ETODAY, 1);
 
 			if (qnet)
-				bprintf(text[QWKNetMailSent], name, fulladdr);
+				bprintf(P_WORDWRAP, text[QWKNetMailSent], name, fulladdr);
 			else
-				bprintf(text[InternetMailSent], name, to);
+				bprintf(P_WORDWRAP, text[InternetMailSent], name, to);
 			llprintf("EN", "%s (%s) sent %s NetMail to %s (%s) via QWK"
 			              , sender, sender_id
 			              , qnet ? "QWK":"Internet", name, qnet ? fulladdr : to);
@@ -785,7 +785,7 @@ void sbbs_t::qwktonetmail(FILE *rep, char *block, char *into, uint fromhub)
 	/****************************** FidoNet **********************************/
 
 	if (!fidoaddr.zone || !cfg.netmail_dir[0]) {  // No fido netmail allowed
-		bprintf(text[InvalidNetMailAddr], to);
+		bprintf(P_WORDWRAP, text[InvalidNetMailAddr], to);
 		free(qwkbuf);
 		return;
 	}
@@ -921,8 +921,8 @@ void sbbs_t::qwktonetmail(FILE *rep, char *block, char *into, uint fromhub)
 	if (write(fido, &hdr, sizeof(hdr)) != sizeof hdr) {
 		free(qwkbuf);
 		close(fido);
-		remove(str);
 		errormsg(WHERE, ERR_WRITE, str, sizeof hdr);
+		fremove(WHERE, str);
 		return;
 	}
 
@@ -965,7 +965,7 @@ void sbbs_t::qwktonetmail(FILE *rep, char *block, char *into, uint fromhub)
 	logon_emails++;
 	useron.etoday = (uint)adjustuserval(&cfg, &useron, USER_ETODAY, 1);
 
-	bprintf(text[FidoNetMailSent], hdr.to, smb_faddrtoa(&fidoaddr, tmp));
+	bprintf(P_WORDWRAP, text[FidoNetMailSent], hdr.to, smb_faddrtoa(&fidoaddr, tmp));
 	llprintf("EN", "%s sent NetMail to %s @%s via QWK"
 	         , sender_id
 	         , hdr.to, smb_faddrtoa(&fidoaddr, tmp));
@@ -1005,7 +1005,7 @@ bool sbbs_t::inetmail(const char *into, const char *subj, int mode, smb_t* resmb
 		char* p = cc_list[i];
 		char* at = strchr(p, '@');
 		if (at == NULL) {
-			bprintf(text[InvalidNetMailAddr], p);
+			bprintf(P_WORDWRAP, text[InvalidNetMailAddr], p);
 			continue;
 		}
 		while (at > p && *at > ' ')
@@ -1014,7 +1014,7 @@ bool sbbs_t::inetmail(const char *into, const char *subj, int mode, smb_t* resmb
 		SKIP_WHITESPACE(p);
 		uint16_t net_type = smb_netaddr_type(p);
 		if (net_type != NET_INTERNET) {
-			bprintf(text[InvalidNetMailAddr], p);
+			bprintf(P_WORDWRAP, text[InvalidNetMailAddr], p);
 			break;
 		}
 		strListPush(&rcpt_list, p);
@@ -1052,7 +1052,7 @@ bool sbbs_t::inetmail(const char *into, const char *subj, int mode, smb_t* resmb
 	}
 
 	if (rcpt_count < 1) {
-		bprintf(text[InvalidNetMailAddr], into);
+		bprintf(P_WORDWRAP, text[InvalidNetMailAddr], into);
 		strListFree(&rcpt_list);
 		return false;
 	}
@@ -1215,7 +1215,7 @@ bool sbbs_t::inetmail(const char *into, const char *subj, int mode, smb_t* resmb
 
 		uint16_t net_type = smb_netaddr_type(rcpt_list[rcpt_count]);
 		if (net_type != NET_INTERNET) {
-			bprintf(text[InvalidNetMailAddr], rcpt_list[rcpt_count]);
+			bprintf(P_WORDWRAP, text[InvalidNetMailAddr], rcpt_list[rcpt_count]);
 			break;
 		}
 
@@ -1226,7 +1226,7 @@ bool sbbs_t::inetmail(const char *into, const char *subj, int mode, smb_t* resmb
 			SAFECOPY(addr, p);
 			p = strrchr(addr, '>');
 			if (p == NULL) {
-				bprintf(text[InvalidNetMailAddr], rcpt_list[rcpt_count]);
+				bprintf(P_WORDWRAP, text[InvalidNetMailAddr], rcpt_list[rcpt_count]);
 				break;
 			}
 			*p = 0;
@@ -1291,7 +1291,7 @@ bool sbbs_t::inetmail(const char *into, const char *subj, int mode, smb_t* resmb
 	logon_emails += rcpt_count;
 	useron.etoday = (uint)adjustuserval(&cfg, &useron, USER_ETODAY, rcpt_count);
 
-	bprintf(text[InternetMailSent], to_list);
+	bprintf(P_WORDWRAP, text[InternetMailSent], to_list);
 	llprintf("EN", "sent Internet Mail to %s", to_list);
 	return true;
 }
@@ -1325,7 +1325,7 @@ bool sbbs_t::qnetmail(const char *into, const char *subj, int mode, smb_t* resmb
 
 	addr = strrchr(to, '@');
 	if (!addr) {
-		bprintf(text[InvalidNetMailAddr], to);
+		bprintf(P_WORDWRAP, text[InvalidNetMailAddr], to);
 		return false;
 	}
 	*addr = 0;
@@ -1334,13 +1334,13 @@ bool sbbs_t::qnetmail(const char *into, const char *subj, int mode, smb_t* resmb
 	truncsp(addr);
 	touser = qwk_route(&cfg, addr, fulladdr, sizeof(fulladdr) - 1);
 	if (!fulladdr[0]) {
-		bprintf(text[InvalidNetMailAddr], addr);
+		bprintf(P_WORDWRAP, text[InvalidNetMailAddr], addr);
 		return false;
 	}
 
 	truncsp(to);
 	if (!stricmp(to, "SBBS") && !useron_is_sysop()) {
-		bprintf(text[InvalidNetMailAddr], to);
+		bprintf(P_WORDWRAP, text[InvalidNetMailAddr], to);
 		return false;
 	}
 	bprintf(text[NetMailing], to, fulladdr
@@ -1502,7 +1502,7 @@ bool sbbs_t::qnetmail(const char *into, const char *subj, int mode, smb_t* resmb
 	logon_emails++;
 	useron.etoday = (uint)adjustuserval(&cfg, &useron, USER_ETODAY, 1);
 
-	bprintf(text[QWKNetMailSent], to, fulladdr);
+	bprintf(P_WORDWRAP, text[QWKNetMailSent], to, fulladdr);
 	llprintf("EN", "sent QWK NetMail to %s (%s)"
 	            , to, fulladdr);
 	return true;

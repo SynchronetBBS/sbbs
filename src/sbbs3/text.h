@@ -1016,6 +1016,21 @@ enum text {
 	,RealNameNeedsSpace
 	,NameNotAllowed
 	,NameAlreadyInUse
+	,FileAlreadyExists
+	,AppendOverwriteOrQuit
+	,MsgSavedToFile
+	,SavedMsgSubj
+	,SavedMsgTo
+	,SavedMsgFrom
+	,SavedMsgDate
+	,MnemonicDefaultDelimiters
+	,MnemonicKeyDelimiters
+	,MnemonicStrictKeyDelimiters
+	,EditorMenuHint
+	,TextReplaced
+	,EditorCommandPrefix
+	,NoMessageToQuote
+	,FileInfoOpPrompt
 
 	,TOTAL_TEXT
 };

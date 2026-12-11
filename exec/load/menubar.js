@@ -65,7 +65,8 @@ MenuBar.prototype.refresh = function()
 	this.hot_attr = console.bar_hot_attr || 0;
 	this.current = (this.items.length && this.cmd !== false) ? 0 : -1;
 	var first = (this.cmd === undefined) ? console.bar_default : this.cmd;
-	for (i = 0; i < this.items.length; i++) {
+	// (false selects nothing: never compare it loosely, as " " == false)
+	for (i = 0; first !== false && first !== undefined && i < this.items.length; i++) {
 		if (this.items[i].cmd == first)
 			this.current = i;
 	}

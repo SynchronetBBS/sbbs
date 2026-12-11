@@ -35,6 +35,16 @@ uifc.helpbuf =
   (`showbuf()` in `src/uifc/uifc32.c`). Lines exceeding 72 visible chars
   auto-wrap mid-word at the boundary, which looks ragged — rebalance
   the paragraph instead of pushing past 72.
+
+  **Check it, don't eyeball it.** Before offering a commit that adds or
+  changes help text, run this; it must print nothing. It measures each
+  added line's visible width (backtick and `~` markup removed):
+
+  ```
+  git diff -- src/sbbs3/scfg/ | grep '^+' | grep -o '"[^"]*\\n"' \
+    | sed 's/^"//; s/\\n"$//' \
+    | awk '{t=$0; gsub(/[`~]/,"",t); if (length(t)>72) print length(t)": "t}'
+  ```
 - **Pack lines tightly within that 72-budget — don't leave 10+ chars of
   slack.** Wrapping at ~62 when ~70 would fit produces a column of
   short lines that reads as choppy and wastes vertical space. After

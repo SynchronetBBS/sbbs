@@ -1006,8 +1006,23 @@ var NameMustBeginWithLetter=996;
 var RealNameNeedsSpace=997;
 var NameNotAllowed=998;
 var NameAlreadyInUse=999;
+var FileAlreadyExists=1000;
+var AppendOverwriteOrQuit=1001;
+var MsgSavedToFile=1002;
+var SavedMsgSubj=1003;
+var SavedMsgTo=1004;
+var SavedMsgFrom=1005;
+var SavedMsgDate=1006;
+var MnemonicDefaultDelimiters=1007;
+var MnemonicKeyDelimiters=1008;
+var MnemonicStrictKeyDelimiters=1009;
+var EditorMenuHint=1010;
+var TextReplaced=1011;
+var EditorCommandPrefix=1012;
+var NoMessageToQuote=1013;
+var FileInfoOpPrompt=1014;
 
-var TOTAL_TEXT=999;
+var TOTAL_TEXT=1014;
 
 /* Former names of renamed strings */
 var NScanPmQ=406;

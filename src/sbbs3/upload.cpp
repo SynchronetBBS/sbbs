@@ -368,7 +368,7 @@ bool sbbs_t::upload(int dirnum, const char* fname)
 	bputs(text[SearchedForDupes]);
 	if (cfg.dir[dirnum]->misc & DIR_RATE) {
 		sync();
-		bputs(text[RateThisFile]);
+		bputs(text[RateThisFile], P_WORDWRAP);
 		ch = getkey(K_ALPHA);
 		if (!IS_ALPHA(ch) || sys_status & SS_ABORT)
 			return false;
@@ -428,7 +428,7 @@ bool sbbs_t::upload(int dirnum, const char* fname)
 				if (!user_can_download(&cfg, cfg.user_dir, &user, /* client: */ NULL, /* reason: */ NULL)) {
 					bprintf(text[UserWontBeAbleToDl], user.alias);
 				} else {
-					bprintf(text[UserAddedToDestList], user.alias, usernum);
+					bprintf(P_WORDWRAP, text[UserAddedToDestList], user.alias, usernum);
 					strListPush(&dest_user_list, usernum);
 				}
 			}
@@ -491,7 +491,7 @@ bool sbbs_t::upload(int dirnum, const char* fname)
 			else if (batch_file_exists(&cfg, useron.number, XFER_BATCH_UPLOAD, f.name))
 				bprintf(text[FileAlreadyInQueue], fname);
 			else if (batch_file_add(&cfg, useron.number, XFER_BATCH_UPLOAD, &f)) {
-				bprintf(text[FileAddedToUlQueue]
+				bprintf(P_WORDWRAP, text[FileAddedToUlQueue]
 				        , fname, batup_total(), cfg.max_batup);
 				result = true;
 			}
@@ -552,6 +552,9 @@ bool sbbs_t::bulkupload(int dirnum)
 		SAFEPRINTF2(str, "%s%s", path, dirent->d_name);
 		if (isdir(str))
 			continue;
+		off_t length = flength(str);
+		if (length < 0) /* can't stat it (e.g. a dangling or looping symlink) */
+			continue;
 #ifdef _WIN32
 		/* Skip hidden/system files on Win32 */
 		if (getfattr(str) & (_A_HIDDEN | _A_SYSTEM))
@@ -562,7 +565,7 @@ bool sbbs_t::bulkupload(int dirnum)
 			smb_freemsgmem(&f);
 			smb_hfield_str(&f, SMB_FILENAME, dirent->d_name);
 			char tmp[64];
-			bprintf(text[BulkUploadDescPrompt], format_filename(f.name, fname, 12, /* pad: */ FALSE), byte_estimate_to_str(flength(str), tmp, sizeof tmp, 1, 1));
+			bprintf(text[BulkUploadDescPrompt], format_filename(f.name, fname, 12, /* pad: */ FALSE), byte_estimate_to_str(length, tmp, sizeof tmp, 1, 1));
 			if (strcmp(f.name, fname) != 0)
 				SAFECOPY(desc, f.name);
 			else
@@ -585,13 +588,15 @@ bool sbbs_t::bulkupload(int dirnum)
 	return false;
 }
 
-bool sbbs_t::recvfile(char *fname, char prot, bool autohang)
+bool sbbs_t::recvfile(char *fname, char prot, bool autohang, bool* quit)
 {
 	char keys[128];
 	char ch;
 	int  i;
 	bool result = false;
 
+	if (quit != nullptr)
+		*quit = false;
 	if (prot)
 		ch = TO_UPPERCASE(prot);
 	else {
@@ -601,8 +606,11 @@ bool sbbs_t::recvfile(char *fname, char prot, bool autohang)
 		mnemonics(text[ProtocolOrQuit]);
 		ch = (char)getkeys(keys, 0);
 
-		if (is_quit_key(ch) || sys_status & SS_ABORT)
+		if (is_quit_key(ch) || sys_status & SS_ABORT) {
+			if (quit != nullptr)
+				*quit = true;
 			return false;
+		}
 	}
 	i = protnum(ch, XFER_UPLOAD);
 	if (i < cfg.total_prots) {

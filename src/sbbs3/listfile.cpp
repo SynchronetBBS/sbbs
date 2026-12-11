@@ -28,6 +28,36 @@
 int extdesclines(char *str);
 
 /*****************************************************************************/
+/* Does 'filespec' name specific files (not empty and not all files)?		 */
+/*****************************************************************************/
+static bool specific_filespec(const char* filespec)
+{
+	return filespec != NULL && *filespec != '\0'
+	       && strcmp(filespec, ALLFILES) != 0 && strcmp(filespec, "*.*") != 0;
+}
+
+/*****************************************************************************/
+/* Does directory 'dirnum' have files named to match 'filespec' (and added	 */
+/* since 'since', if non-zero)? Reads only the filename index: a cheap test	 */
+/* before invoking a loadable module, which is costly.						 */
+/*****************************************************************************/
+static bool dir_has_filenames(scfg_t* cfg, int dirnum, const char* filespec, time_t since)
+{
+	char   filepattern[SMB_FILEIDX_NAMELEN + 1];
+	smb_t  smb{};
+	size_t count = 0;
+
+	if (smb_open_dir(cfg, &smb, dirnum) != SMB_SUCCESS)
+		return false;
+	str_list_t names = loadfilenames(&smb
+	                                 , liberal_filepattern(filespec, filepattern, sizeof filepattern)
+	                                 , since, FILE_SORT_NATURAL, &count);
+	smb_close(&smb);
+	strListFree(&names);
+	return count > 0;
+}
+
+/*****************************************************************************/
 /* List files in directory 'dir' that match 'filespec'.						 */
 /* 'mode' determines other criteria											 */
 /* the files must meet before they'll be listed. 'mode' bit FL_NOHDR doesn't */
@@ -57,15 +87,6 @@ int sbbs_t::listfiles(const int dirnum, const char *filespec, FILE* tofile, cons
 			return 0;
 	}
 
-	if (!tofile) {
-		action = NODE_LFIL;
-		curdirnum = dirnum;
-		bool invoked;
-		i = exec_mod("list files", cfg.listfiles_mod, &invoked, "%s %u %s", cfg.dir[dirnum]->code, mode, filespec);
-		if (invoked)
-			return i;
-	}
-
 	if ((mode & FL_FIND) && filespec != NULL && *filespec) {
 		char* errmsg = NULL;
 		find_expr = bool_expr_compile(filespec, &errmsg);
@@ -74,6 +95,46 @@ int sbbs_t::listfiles(const int dirnum, const char *filespec, FILE* tofile, cons
 			        errmsg != NULL ? errmsg : "(?)");
 			free(errmsg);
 			return 0;
+		}
+	}
+
+	if (!tofile) {
+		// Invoking a module is costly: skip directories with no matching files
+		if ((mode & FL_FIND) && cfg.listfiles_mod.cmd != NULL && cfg.listfiles_mod.cmd[0] != NULL) {
+			if (find_expr == NULL) // nothing to find, nothing displayed
+				return 0;
+			if (smb_open_dir(&cfg, &smb, dirnum) != SMB_SUCCESS) {
+				bool_expr_free(find_expr);
+				return 0;
+			}
+			size_t  count = 0;
+			file_t* list = loadfiles(&smb, /* filespec: */ NULL
+			                         , (mode & FL_ULTIME) ? ns_time : 0
+			                         , file_detail_extdesc, FILE_SORT_NATURAL, &count);
+			smb_close(&smb);
+			bool match = false;
+			for (size_t n = 0; n < count && !match; n++) {
+				const char* fields[6] = { list[n].name, list[n].desc, (const char*)list[n].extdesc,
+				                          list[n].tags, list[n].author, list[n].author_org };
+				match = bool_expr_match_fields(find_expr, fields, 6);
+			}
+			freefiles(list, count);
+			if (!match) {
+				bool_expr_free(find_expr);
+				return 0;
+			}
+		}
+		else if (specific_filespec(filespec)
+		         && cfg.listfiles_mod.cmd != NULL && cfg.listfiles_mod.cmd[0] != NULL
+		         && !dir_has_filenames(&cfg, dirnum, filespec, (mode & FL_ULTIME) ? ns_time : 0))
+			return 0;
+		action = NODE_LFIL;
+		curdirnum = dirnum;
+		bool invoked;
+		i = exec_mod(&cfg.listfiles_mod, &invoked, "%s %u %s", cfg.dir[dirnum]->code, mode, filespec);
+		if (invoked) {
+			bool_expr_free(find_expr);
+			return i;
 		}
 	}
 
@@ -128,7 +189,7 @@ int sbbs_t::listfiles(const int dirnum, const char *filespec, FILE* tofile, cons
 			if (useron.misc & BATCHFLAG && !tofile && found && found != lastbat
 			    && !(mode & (FL_EXT | FL_VIEW))) {
 				flagprompt = 0;
-				term->lncntr = 0;
+				reset_pause();
 				if ((i = batchflagprompt(&smb, bf, file_row, letter - 'A', file_count, search)) == 2) {
 					m = anchor;
 					found -= letter - 'A';
@@ -307,7 +368,7 @@ int sbbs_t::listfiles(const int dirnum, const char *filespec, FILE* tofile, cons
 			    || (useron.misc & BATCHFLAG && !tofile && term->lncntr >= term->rows - 2)
 			    ) {
 				flagprompt = 0;
-				term->lncntr = 0;
+				reset_pause();
 				lastbat = found;
 				if ((int)(i = batchflagprompt(&smb, bf, file_row, letter - 'A' + 1, file_count, search)) < 1) {
 					if ((int)i == -1)
@@ -337,7 +398,7 @@ int sbbs_t::listfiles(const int dirnum, const char *filespec, FILE* tofile, cons
 		}
 		if (useron.misc & BATCHFLAG && !tofile
 		    && term->lncntr >= term->rows - 2) {
-			term->lncntr = 0;       /* defeat pause() */
+			reset_pause();
 			flagprompt = 1;
 		}
 		m = next;
@@ -510,7 +571,7 @@ int sbbs_t::batchflagprompt(smb_t* smb, file_t** bf, uint* row, const int total
 			break;
 
 	term->cond_blankline();
-	cmd_keys_scope keys_scope(this, "?SP-TBDEVRM");
+	cmd_keys_scope keys_scope(this, "?SP-TBDEVRMF");
 	while (online) {
 		bprintf(text[BatchFlagPrompt]
 		        , ulib + 1
@@ -553,13 +614,13 @@ int sbbs_t::batchflagprompt(smb_t* smb, file_t** bf, uint* row, const int total
 				return 2;
 			}
 			d = mouse_list(this, row, total, str);
-			term->lncntr = 0;
+			reset_pause();
 			if (sys_status & SS_ABORT)
 				return -1;
 			if (d > 0) {     /* d is string length */
 				strupr(str);
 				term->newline();
-				term->lncntr = 0;
+				reset_pause();
 				for (c = 0; c < d; c++) {
 					if (batdn_total() >= cfg.max_batdn) {
 						bprintf(text[BatchDlQueueIsFull], str + c);
@@ -607,13 +668,13 @@ int sbbs_t::batchflagprompt(smb_t* smb, file_t** bf, uint* row, const int total
 				return 2;
 			}
 			d = mouse_list(this, row, total, str);
-			term->lncntr = 0;
+			reset_pause();
 			if (sys_status & SS_ABORT)
 				return -1;
 			if (d > 0) {     /* d is string length */
 				strupr(str);
 				term->newline();
-				term->lncntr = 0;
+				reset_pause();
 				for (c = 0; c < d; c++) {
 					if (str[c] == '*' || strchr(str + c, '.')) {     /* filename or spec given */
 //						f.dir=dirnum;
@@ -643,7 +704,7 @@ int sbbs_t::batchflagprompt(smb_t* smb, file_t** bf, uint* row, const int total
 			continue;
 		}
 
-		if ((ch == 'R' || ch == 'M')     /* Delete or Move */
+		if ((ch == 'R' || ch == 'M' || ch == 'F')    /* Delete, Move, or Fix description */
 		    && !(useron.rest & UREST_REMOVE_FILES)
 		    && (dir_op(smb->dirnum) || useron.exempt & UEXEMPT_REMOVE_FILES)) {
 			if (total == 1) {
@@ -653,7 +714,7 @@ int sbbs_t::batchflagprompt(smb_t* smb, file_t** bf, uint* row, const int total
 			else {
 				d = mouse_list(this, row, total, str);
 			}
-			term->lncntr = 0;
+			reset_pause();
 			if (sys_status & SS_ABORT)
 				return -1;
 			if (d > 0) {     /* d is string length */
@@ -696,8 +757,9 @@ int sbbs_t::batchflagprompt(smb_t* smb, file_t** bf, uint* row, const int total
 						md--;
 					term->newline();
 				}
-				term->lncntr = 0;
-				for (c = 0; c < d; c++) {
+				reset_pause();
+				bool stopped = false;
+				for (c = 0; c < d && !stopped; c++) {
 					if (str[c] == '*' || strchr(str + c, '.')) {     /* filename or spec given */
 //						f.dir=dirnum;
 						p = strchr(str + c, ' ');
@@ -705,7 +767,7 @@ int sbbs_t::batchflagprompt(smb_t* smb, file_t** bf, uint* row, const int total
 							p = strchr(str + c, ',');
 						if (p)
 							*p = 0;
-						for (i = 0; i < total; i++) {
+						for (i = 0; i < total && !stopped; i++) {
 							if (!(bf[i]->hdr.attr & MSG_DELETE) && filematch(bf[i]->name, str + c)) {
 								if (ch == 'R') {
 									if (removefile(smb, bf[i])) {
@@ -719,6 +781,8 @@ int sbbs_t::batchflagprompt(smb_t* smb, file_t** bf, uint* row, const int total
 								}
 								else if (ch == 'M')
 									movefile(smb, bf[i], usrdir[ml][md]);
+								else if (ch == 'F' && !editfiledesc(bf[i]))
+									stopped = true;     /* aborted, or not saved */
 							}
 						}
 					}
@@ -739,6 +803,8 @@ int sbbs_t::batchflagprompt(smb_t* smb, file_t** bf, uint* row, const int total
 							}
 							else if (ch == 'M')
 								movefile(smb, f, usrdir[ml][md]);
+							else if (ch == 'F' && !editfiledesc(f))
+								stopped = true;     /* aborted, or not saved */
 						}
 					}
 				}
@@ -773,8 +839,14 @@ int sbbs_t::listfileinfo(const int dirnum, const char *filespec, const int mode)
 	action = NODE_LFIL;
 	curdirnum = dirnum;
 
+	// Invoking a module is costly: skip directories with no matching filenames
+	if (specific_filespec(filespec)
+	    && cfg.fileinfo_mod.cmd != NULL && cfg.fileinfo_mod.cmd[0] != NULL
+	    && !dir_has_filenames(&cfg, dirnum, filespec, /* since: */ 0))
+		return 0;
+
 	bool invoked;
-	i = exec_mod("view file info", cfg.fileinfo_mod, &invoked, "%s %u %s", cfg.dir[dirnum]->code, mode, filespec);
+	i = exec_mod(&cfg.fileinfo_mod, &invoked, "%s %u %s", cfg.dir[dirnum]->code, mode, filespec);
 	if (invoked)
 		return i;
 
@@ -983,7 +1055,7 @@ int sbbs_t::listfileinfo(const int dirnum, const char *filespec, const int mode)
 		}
 		else if (mode == FI_DOWNLOAD || mode == FI_USERXFER) {
 			char keys[128];
-			SAFEPRINTF(keys, "\r%c", quit_key());
+			SAFEPRINTF(keys, "\rN%c", quit_key());
 			getfilepath(&cfg, f, path);
 			if (getfilesize(&cfg, f) < 1L) { /* getfilesize will set this to -1 if non-existant */
 				sync();       /* and 0 byte files shouldn't be d/led */
@@ -1067,7 +1139,7 @@ int sbbs_t::listfileinfo(const int dirnum, const char *filespec, const int mode)
 				if (i < cfg.total_prots) {
 					delfiles(cfg.temp_dir, ALLFILES);
 					if (cfg.dir[f->dir]->seqdev) {
-						term->lncntr = 0;
+						reset_pause();
 						seqwait(cfg.dir[f->dir]->seqdev);
 						bprintf(text[RetrievingFile], f->name);
 						getfilepath(&cfg, f, str);

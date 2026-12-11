@@ -6,7 +6,7 @@ INCLUDE (../build/SynchronetMacros.cmake)
 INCLUDE (CheckFunctionExists)
 
 set(SBBS_BUILD_JSDOCS FALSE
-	CACHE INTERNAL "DEVELOPER ONLY - Build only to run jsdocs.js (not a BBS)"
+	CACHE INTERNAL "DEVELOPER ONLY - Build only to run jsdocdump (not a BBS)"
 )
 
 if(MSVC)
@@ -170,9 +170,6 @@ require_libs(sbbs xpdev smblib comio)
 if(SBBS_BUILD_JSDOCS)
 	require_libs(sbbs uifc ciolib)
 	target_compile_definitions(sbbs PRIVATE BUILD_JSDOCS)
-endif()
-if(SBBS_USE_DOSEMU)
-	target_compile_definitions(sbbs PRIVATE USE_DOSEMU)
 endif()
 target_compile_definitions(sbbs PUBLIC SBBS SBBS_EXPORTS JAVASCRIPT)
 

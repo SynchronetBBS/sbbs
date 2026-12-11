@@ -57,6 +57,125 @@ static const char* maximum(uint val)
 	return str;
 }
 
+#define SCFG_INTERFACES_HELP \
+	"The IPv4 and/or IPv6 addresses to accept connections on.  When the\n" \
+	"list is empty, connections are accepted on all interfaces.\n" \
+	"\n" \
+	"Changes take effect when the server is recycled.\n"
+
+#define SCFG_MX_RELAY_HELP \
+	"Hosts that relay mail to this system as its mail exchange (MX).\n" \
+	"Each item is an IP address, a CIDR block, or a hostname (which covers\n" \
+	"every address it resolves to).  When the list is empty, no host is\n" \
+	"trusted as a relay.  Default: `mail.synchro.net`.\n" \
+	"\n" \
+	"Changes take effect when the mail server is recycled.\n"
+
+// Whether 'item' may be added to (or, with 'index' >= 0, replace an item of)
+// a string list that is stored comma-separated: not blank, no embedded
+// commas or white-space, and not already listed (case-insensitive)
+static bool valid_str_list_item(str_list_t list, const char* item, int index)
+{
+	if (*item == '\0')
+		return false;
+	for (const char* p = item; *p != '\0'; p++) {
+		if (*p == ',' || IS_WHITESPACE(*p)) {
+			uifc.msg("Items cannot contain commas or spaces");
+			return false;
+		}
+	}
+	for (int i = 0; list != NULL && list[i] != NULL; i++) {
+		if (i != index && stricmp(list[i], item) == 0) {
+			uifc.msgf("Already listed: %s", item);
+			return false;
+		}
+	}
+	return true;
+}
+
+// Edit a string list (e.g. network interfaces, file extensions) as a list of
+// items: Insert adds, Delete removes, Enter edits, Copy/Cut/Paste moves items.
+// 'help' (optional) describes the list; 'validator' (optional) is called with
+// each new/edited item and must display its own message when rejecting it.
+// Sets uifc.changes and returns true if the list was changed.
+bool edit_str_list(const char* title, const char* item_prompt, const char* help
+                   , str_list_t* list, bool (*validator)(const char* item))
+{
+	static char save[256];
+	char        item[256];
+	char        helpbuf[2048];
+	int         cur = 0, bar = 0;
+	bool        changed = false;
+
+	if (*list == NULL && (*list = strListInit()) == NULL)
+		return false;
+	snprintf(helpbuf, sizeof(helpbuf), "`%s:`\n\n%s%sUse `Insert` to add an item, `Delete` to remove one,\n"
+	           "and `Enter` to edit the selected item.\n"
+	           , title, help == NULL ? "" : help, help == NULL ? "" : "\n");
+	while (1) {
+		int count = (int)strListCount(*list);
+		int i;
+		for (i = 0; i < count && i < MAX_OPTS; i++)
+			snprintf(opt[i], MAX_OPLN, "%s", (*list)[i]);
+		opt[i][0] = 0;
+		uifc_winmode_t wmode = WIN_MID | WIN_SAV | WIN_ACT | WIN_INS | WIN_INSACT | WIN_XTR;
+		if (count > 0)
+			wmode |= WIN_DEL | WIN_COPY | WIN_CUT;
+		if (save[0] != '\0')
+			wmode |= WIN_PASTE | WIN_PASTEXTR;
+		uifc.helpbuf = helpbuf;
+		i = uifc.list(wmode, 0, 0, 0, &cur, &bar, title, opt);
+		if (i == -1)
+			break;
+		int msk = i & MSK_ON;
+		i &= MSK_OFF;
+		if (msk == MSK_DEL || msk == MSK_CUT) {
+			if (i >= count)
+				continue;
+			if (msk == MSK_CUT)
+				SAFECOPY(save, (*list)[i]);
+			strListDelete(list, i);
+			changed = true;
+			continue;
+		}
+		if (msk == MSK_COPY) {
+			if (i < count)
+				SAFECOPY(save, (*list)[i]);
+			continue;
+		}
+		if (msk == MSK_PASTE) {
+			if (valid_str_list_item(*list, save, -1)) {
+				strListInsert(list, save, i);
+				changed = true;
+			}
+			continue;
+		}
+		if (msk == MSK_INS) {
+			*item = '\0';
+			if (uifc.input(WIN_MID | WIN_SAV, 0, 0, item_prompt, item, 64, K_TRIM) < 1)
+				continue;
+			if (valid_str_list_item(*list, item, -1) && (validator == NULL || validator(item))) {
+				strListInsert(list, item, i);
+				changed = true;
+			}
+			continue;
+		}
+		if (msk != 0 || i >= count)
+			continue;
+		SAFECOPY(item, (*list)[i]);
+		if (uifc.input(WIN_MID | WIN_SAV, 0, 0, item_prompt, item, MAX(64, (int)strlen(item)), K_EDIT | K_TRIM) < 1)
+			continue;
+		if (strcmp(item, (*list)[i]) != 0 && valid_str_list_item(*list, item, i)
+		    && (validator == NULL || validator(item))) {
+			strListReplace(*list, i, item);
+			changed = true;
+		}
+	}
+	if (changed)
+		uifc.changes = true;
+	return changed;
+}
+
 static void login_attempt_cfg(struct login_attempt_settings* login_attempt)
 {
 	static int cur, bar;
@@ -568,6 +687,96 @@ static void js_startup_cfg(js_startup_t* js)
 	}
 }
 
+static void syslog_cfg(struct startup_syslog_settings* settings)
+{
+	static int  cur, bar;
+	static char* facilities[] = {"User", "Standard", "Local0", "Local1", "Local2", "Local3"
+		                         , "Local4", "Local5", "Local6", "Local7", NULL};
+	static char* formats[] = {"RFC 3164 (BSD)", "RFC 5424 (IETF)", NULL};
+	char        str[256];
+	int         i;
+	int         facility;
+
+	while (1) {
+		if (settings->facility == 'S')
+			facility = 1;
+		else if (settings->facility >= '0' && settings->facility <= '7')
+			facility = 2 + (settings->facility - '0');
+		else
+			facility = 0;
+		if (settings->format < 0 || settings->format > 1)
+			settings->format = 0;
+		i = 0;
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Host", settings->host[0] ? settings->host : strDisabled);
+		snprintf(opt[i++], MAX_OPLN, "%-30s%u", "Port", settings->port);
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Facility", facilities[facility]);
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Identifier", settings->ident);
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Message Format", formats[settings->format]);
+		opt[i][0] = '\0';
+
+		uifc.helpbuf =
+			"`Syslog Forwarding:`\n"
+			"\n"
+			"Send each server's log messages, over UDP, to a syslog server on this\n"
+			"or another host.  Messages are filtered by each server's `Log Level`.\n"
+			"\n"
+			"`Host`: host name or IP address of the syslog server.  Leave blank to\n"
+			"disable syslog forwarding.\n"
+			"\n"
+			"`Port`: UDP port of the syslog server, normally `514`.\n"
+			"\n"
+			"`Facility`: `Local0` through `Local7` or `User` send every message with\n"
+			"that facility, each prefixed with the server that logged it (`term`,\n"
+			"`evnt`, `mail`, `ftp`, `web`, or `srvc`).  `Standard` instead sends each\n"
+			"server's messages with its own facility (auth, cron, mail, ftp, or\n"
+			"daemon) and no prefix.\n"
+			"\n"
+			"`Identifier`: the program name (tag) attached to each message.\n"
+			"\n"
+			"`Message Format`: `RFC 3164` (BSD) is understood by every syslog server;\n"
+			"`RFC 5424` (IETF) adds the year and a UTC time zone to the timestamp.\n"
+			"\n"
+			"Changes take effect after the servers are recycled.\n"
+		;
+		switch (uifc.list(WIN_ACT | WIN_BOT | WIN_SAV, 0, 0, 0, &cur, &bar
+		                  , "Syslog Forwarding", opt)) {
+			case 0:
+				SAFECOPY(str, settings->host);
+				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Syslog Server Host Name or IP Address", str, sizeof(settings->host) - 1, K_EDIT) >= 0)
+					SAFECOPY(settings->host, str);
+				break;
+			case 1:
+				SAFEPRINTF(str, "%u", settings->port);
+				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Syslog Server UDP Port", str, 5, K_NUMBER | K_EDIT) > 0) {
+					i = atoi(str);
+					if (i >= 1 && i <= 65535)
+						settings->port = (uint16_t)i;
+				}
+				break;
+			case 2:
+				if (uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &facility, 0, "Syslog Facility", facilities) >= 0) {
+					if (facility == 1)
+						settings->facility = 'S';
+					else if (facility >= 2)
+						settings->facility = '0' + (facility - 2);
+					else
+						settings->facility = 'U';
+				}
+				break;
+			case 3:
+				SAFECOPY(str, settings->ident);
+				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Syslog Identifier (Program Name)", str, sizeof(settings->ident) - 1, K_EDIT) >= 0)
+					SAFECOPY(settings->ident, str);
+				break;
+			case 4:
+				uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &settings->format, 0, "Syslog Message Format", formats);
+				break;
+			default:
+				return;
+		}
+	}
+}
+
 static void global_cfg(void)
 {
 	static int       cur, bar;
@@ -614,6 +823,7 @@ static void global_cfg(void)
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Bind Retry Delay", vduration(startup.bind_retry_delay, strDisabled));
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Sem File Check Interval", vduration(startup.sem_chk_freq, strDefault));
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Login Requirements", startup.login_ars);
+		strcpy(opt[i++], "Syslog Forwarding...");
 		strcpy(opt[i++], "JavaScript Settings...");
 		strcpy(opt[i++], "Failed Login Attempts...");
 		opt[i][0] = '\0';
@@ -644,6 +854,8 @@ static void global_cfg(void)
 			"\n"
 			"`Login Requirements`: access requirements a user must meet to log in.\n"
 			"\n"
+			"`Syslog Forwarding`: send log messages to a remote syslog server.\n"
+			"\n"
 			"`JavaScript Settings`: JavaScript engine limits.\n"
 			"\n"
 			"`Failed Login Attempts`: delays and automatic filtering of clients\n"
@@ -660,12 +872,8 @@ static void global_cfg(void)
 				uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &startup.tls_error_level, 0, "TLS Error Log Level", iniLogLevelStringList());
 				break;
 			case 2:
-				strListCombine(startup.interfaces, str, sizeof(str), ", ");
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Inbound Network Interfaces (IPv4/6)", str, sizeof(str) - 1, K_EDIT) >= 0) {
-					strListFree(&startup.interfaces);
-					strListSplitCopy(&startup.interfaces, str, ", ");
-					uifc.changes = true;
-				}
+				edit_str_list("Inbound Network Interfaces", "Network Interface (IPv4/6 address)", SCFG_INTERFACES_HELP
+			                  , &startup.interfaces, NULL);
 				break;
 			case 3:
 				IPv4AddressToStr(startup.outgoing4.s_addr, str, sizeof(str));
@@ -691,9 +899,12 @@ static void global_cfg(void)
 				getar("Global Server Login", startup.login_ars, /* helpbuf: */ NULL);
 				break;
 			case 8:
-				js_startup_cfg(&startup.js);
+				syslog_cfg(&startup.syslog);
 				break;
 			case 9:
+				js_startup_cfg(&startup.js);
+				break;
+			case 10:
 				login_attempt_cfg(&startup.login_attempt);
 				break;
 			default:
@@ -779,12 +990,8 @@ static void telnet_srvr_cfg(bbs_startup_t* startup)
 			case 1:
 				if (startup->options & BBS_OPT_NO_TELNET)
 					break;
-				strListCombine(startup->telnet_interfaces, str, sizeof(str), ", ");
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Telnet Network Interfaces (IPv4/6)", str, sizeof(str) - 1, K_EDIT) >= 0) {
-					strListFree(&startup->telnet_interfaces);
-					strListSplitCopy(&startup->telnet_interfaces, str, ", ");
-					uifc.changes = true;
-				}
+				edit_str_list("Telnet Network Interfaces", "Network Interface (IPv4/6 address)", SCFG_INTERFACES_HELP
+			                  , &startup->telnet_interfaces, NULL);
 				break;
 			case 2:
 				if (startup->options & BBS_OPT_NO_TELNET)
@@ -864,12 +1071,8 @@ static void ssh_srvr_cfg(bbs_startup_t* startup)
 			case 1:
 				if (!(startup->options & BBS_OPT_ALLOW_SSH))
 					break;
-				strListCombine(startup->ssh_interfaces, str, sizeof(str), ", ");
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "SSH Network Interfaces (IPv4/6)", str, sizeof(str) - 1, K_EDIT) >= 0) {
-					strListFree(&startup->ssh_interfaces);
-					strListSplitCopy(&startup->ssh_interfaces, str, ", ");
-					uifc.changes = true;
-				}
+				edit_str_list("SSH Network Interfaces", "Network Interface (IPv4/6 address)", SCFG_INTERFACES_HELP
+			                  , &startup->ssh_interfaces, NULL);
 				break;
 			case 2:
 				if (!(startup->options & BBS_OPT_ALLOW_SSH))
@@ -947,12 +1150,8 @@ static void rlogin_srvr_cfg(bbs_startup_t* startup)
 			case 1:
 				if (!(startup->options & BBS_OPT_ALLOW_RLOGIN))
 					break;
-				strListCombine(startup->rlogin_interfaces, str, sizeof(str), ", ");
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "RLogin Network Interfaces (IPv4/6)", str, sizeof(str) - 1, K_EDIT) >= 0) {
-					strListFree(&startup->rlogin_interfaces);
-					strListSplitCopy(&startup->rlogin_interfaces, str, ", ");
-					uifc.changes = true;
-				}
+				edit_str_list("RLogin Network Interfaces", "Network Interface (IPv4/6 address)", SCFG_INTERFACES_HELP
+			                  , &startup->rlogin_interfaces, NULL);
 				break;
 			case 2:
 				if (!(startup->options & BBS_OPT_ALLOW_RLOGIN))
@@ -1072,6 +1271,76 @@ static void termsrvr_proxy_cfg(bbs_startup_t* startup)
 	proxy_cfg(&view);
 }
 
+static void termsrvr_events_cfg(bbs_startup_t* startup)
+{
+	static int cur, bar;
+
+	while (1) {
+		int  i = 0;
+		bool enabled = !(startup->options & BBS_OPT_NO_EVENTS);
+		snprintf(opt[i++], MAX_OPLN, "%-20s%s", "Enabled", enabled ? "Yes" : "No");
+		snprintf(opt[i++], MAX_OPLN, "%-20s%s", "New Day Events"
+		         , !enabled ? "N/A" : startup->options & BBS_OPT_NO_NEWDAY_EVENTS ? "No" : "Yes");
+		snprintf(opt[i++], MAX_OPLN, "%-20s%s", "QWK-related Events"
+		         , !enabled ? "N/A" : startup->options & BBS_OPT_NO_QWK_EVENTS ? "No" : "Yes");
+		snprintf(opt[i++], MAX_OPLN, "%-20s%s", "Log Level"
+		         , !enabled ? "N/A" : iniLogLevelStringList()[startup->event_log_level]);
+		snprintf(opt[i++], MAX_OPLN, "%-20s%s", "Log File"
+		         , !enabled ? "N/A" : startup->options & BBS_OPT_NO_EVENT_LOG_FILE ? "No" : "Yes");
+		opt[i][0] = '\0';
+
+		uifc.helpbuf =
+			"`Events Thread:`\n"
+			"\n"
+			"The events thread of this Terminal Server instance runs the timed\n"
+			"events, the new day events, node daily events and QWK network events.\n"
+			"When more than one instance shares a configuration, this work can be\n"
+			"divided between them.\n"
+			"\n"
+			"`Enabled`: run the events thread on this instance.\n"
+			"\n"
+			"`New Day Events`: run daily maintenance and the system daily event soon\n"
+			"after midnight.  Set to `No` to leave them to another instance or to\n"
+			"the first user logon or logoff of the new day.\n"
+			"\n"
+			"`QWK-related Events`: have this instance create requested QWK packets\n"
+			"and import queued QWK reply packets.\n"
+			"\n"
+			"`Log Level`: most verbose severity of event messages to log, to both\n"
+			"the server log and the `Log File`.\n"
+			"\n"
+			"`Log File`: also save event log output to `events.log` in the log files\n"
+			"directory, or `events#.log` if `Serving Nodes` starts at `#` (above\n"
+			"`1`).  Set to `No` if the server log (e.g. syslog) already retains this\n"
+			"output.\n"
+			"\n"
+			"Changes take effect after the server is recycled.\n"
+		;
+		i = uifc.list(WIN_ACT | WIN_ESC | WIN_MID | WIN_SAV, 0, 0, 0, &cur, &bar, "Events Thread", opt);
+		if (i < 0)
+			return;
+		if (i > 0 && !enabled)
+			continue;
+		switch (i) {
+			case 0:
+				startup->options ^= BBS_OPT_NO_EVENTS;
+				break;
+			case 1:
+				startup->options ^= BBS_OPT_NO_NEWDAY_EVENTS;
+				break;
+			case 2:
+				startup->options ^= BBS_OPT_NO_QWK_EVENTS;
+				break;
+			case 3:
+				uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &startup->event_log_level, 0, "Event Log Level", iniLogLevelStringList());
+				break;
+			case 4:
+				startup->options ^= BBS_OPT_NO_EVENT_LOG_FILE;
+				break;
+		}
+	}
+}
+
 static void termsrvr_cfg(void)
 {
 	static int    cur, bar;
@@ -1125,6 +1394,8 @@ static void termsrvr_cfg(void)
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "40 Column PETSCII Support", startup.pet40_port ? str : strDisabled );
 		snprintf(str, sizeof str, "Port %u", startup.pet80_port);
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "80 Column PETSCII Support", startup.pet80_port  ? str : strDisabled);
+		snprintf(str, sizeof str, "%ux%u", startup.default_term_width, startup.default_term_height);
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Default Terminal Size", str);
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "DOS Program Support", startup.options & BBS_OPT_NO_DOS ? "No" : "Yes");
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Max Concurrent Connections", maximum(startup.max_concurrent_connections));
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Max Dumb Login Inactivity", vduration(startup.max_dumbterm_inactivity, strDisabled));
@@ -1132,16 +1403,10 @@ static void termsrvr_cfg(void)
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Max New User Inactivity", vduration(startup.max_newuser_inactivity, strDisabled));
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Max User Inactivity", vduration(startup.max_session_inactivity, strDisabled));
 		snprintf(opt[i++], MAX_OPLN, "%-30s%u ms", "Output Buffer Drain Timeout", startup.outbuf_drain_timeout);
-		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Execute Timed Events", startup.options & BBS_OPT_NO_EVENTS ? "No" : "Yes");
-		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Execute QWK-related Events"
-		         , startup.options & BBS_OPT_NO_EVENTS ? "N/A" : startup.options & BBS_OPT_NO_QWK_EVENTS ? "No" : "Yes");
-		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Event Log Level"
-		         , startup.options & BBS_OPT_NO_EVENTS ? "N/A" : iniLogLevelStringList()[startup.event_log_level]);
-		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Event Log File"
-		         , startup.options & BBS_OPT_NO_EVENTS ? "N/A" : startup.options & BBS_OPT_NO_EVENT_LOG_FILE ? "No" : "Yes");
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Lookup Client Hostname", startup.options & BBS_OPT_NO_HOST_LOOKUP ? "No" : "Yes");
-		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Reverse Proxy...", startup.options & BBS_OPT_HAPROXY_PROTO ? "PROXY Protocol" : strDisabled);
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Login Requirements", startup.login_ars);
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Events Thread...", startup.options & BBS_OPT_NO_EVENTS ? strDisabled : "Enabled");
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Reverse Proxy...", startup.options & BBS_OPT_HAPROXY_PROTO ? "PROXY Protocol" : strDisabled);
 		strcpy(opt[i++], "JavaScript Settings...");
 		strcpy(opt[i++], "Failed Login Attempts...");
 		opt[i][0] = '\0';
@@ -1175,6 +1440,10 @@ static void termsrvr_cfg(void)
 			"adding it to a protocol's `Interfaces` (e.g. `1.2.3.4:64`).  `0` disables\n"
 			"each.\n"
 			"\n"
+			"`Default Terminal Size`: columns and rows assumed for a caller's\n"
+			"terminal until its size is detected or set by the user's terminal\n"
+			"settings.\n"
+			"\n"
 			"`DOS Program Support`: allow running 16-bit DOS programs.\n"
 			"\n"
 			"`Max Concurrent Connections`: limit simultaneous connections that have\n"
@@ -1187,27 +1456,17 @@ static void termsrvr_cfg(void)
 			"`Output Buffer Drain Timeout`: milliseconds to wait for more output to\n"
 			"accumulate before sending what is already buffered.\n"
 			"\n"
-			"`Execute Timed Events`: run the timed events thread on this instance.\n"
-			"\n"
-			"`Execute QWK-related Events`: have this instance create requested QWK\n"
-			"packets and import queued QWK reply packets.\n"
-			"\n"
-			"`Event Log Level`: most verbose severity of timed event messages to\n"
-			"log, to both the server log and the `Event Log File`.\n"
-			"\n"
-			"`Event Log File`: also save timed event log output to `events.log` in\n"
-			"the `Logs Directory`, or `events#.log` if `Serving Nodes` starts at `#`\n"
-			"(above `1`).  Set to `No` if the server log (e.g. syslog) already\n"
-			"retains this output.\n"
-			"\n"
 			"`Lookup Client Hostname`: look up the hostname of each incoming\n"
 			"connection.  `No` logs only IP addresses.\n"
 			"\n"
-			"`Reverse Proxy`: the PROXY protocol, for a server reached through a\n"
-			"proxy such as HAProxy, and the proxies trusted to use it.\n"
-			"\n"
 			"`Login Requirements`: access requirements a user must meet to log in\n"
 			"to this server.\n"
+			"\n"
+			"`Events Thread`: whether this instance runs the events thread, which\n"
+			"of its events it runs, and how it logs them.\n"
+			"\n"
+			"`Reverse Proxy`: the PROXY protocol, for a server reached through a\n"
+			"proxy such as HAProxy, and the proxies trusted to use it.\n"
 			"\n"
 			"`JavaScript Settings`: JavaScript engine limits for this server.\n"
 			"\n"
@@ -1259,9 +1518,20 @@ static void termsrvr_cfg(void)
 					startup.pet80_port = atoi(str);
 				break;
 			case 9:
-				startup.options ^= BBS_OPT_NO_DOS;
+				SAFEPRINTF(str, "%u", startup.default_term_width);
+				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Default Terminal Width (columns)", str, 3, K_NUMBER | K_EDIT) < 1)
+					break;
+				if (atoi(str) >= TERM_COLS_MIN)
+					startup.default_term_width = atoi(str);
+				SAFEPRINTF(str, "%u", startup.default_term_height);
+				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Default Terminal Height (rows)", str, 3, K_NUMBER | K_EDIT) > 0
+				    && atoi(str) >= TERM_ROWS_MIN)
+					startup.default_term_height = atoi(str);
 				break;
 			case 10:
+				startup.options ^= BBS_OPT_NO_DOS;
+				break;
+			case 11:
 				max_concurrent_cfg(&startup.max_concurrent_connections, &startup.max_concurrent);
 				break;
 #define SOCKET_INACTIVITY_HELP  "\n" \
@@ -1273,7 +1543,7 @@ static void termsrvr_cfg(void)
 		"`Maximum User Inactivity` setting in `System->Advanced Options`.\n" \
 		"Normally, if enabled, this socket inactivity duration should be `longer`\n" \
 		"than the `Maximum User Inactivity` setting in `System->Advanced Options`.\n"
-			case 11:
+			case 12:
 				uifc.helpbuf =
 					"`Maximum Socket Inactivity for Dumb Terminal Login:`\n"
 					"\n"
@@ -1294,7 +1564,7 @@ static void termsrvr_cfg(void)
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Socket Inactivity for Dumb Terminal Login", str, 10, K_EDIT) > 0)
 					startup.max_dumbterm_inactivity = (uint16_t)parse_duration(str);
 				break;
-			case 12:
+			case 13:
 				uifc.helpbuf =
 					"`Maximum Socket Inactivity for User Terminal Login:`\n"
 					"\n"
@@ -1313,7 +1583,7 @@ static void termsrvr_cfg(void)
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Socket Inactivity for User Terminal Login", str, 10, K_EDIT) > 0)
 					startup.max_login_inactivity = (uint16_t)parse_duration(str);
 				break;
-			case 13:
+			case 14:
 				uifc.helpbuf =
 					"`Maximum Socket Inactivity at New User Registration:`\n"
 					"\n"
@@ -1332,7 +1602,7 @@ static void termsrvr_cfg(void)
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Socket Inactivity at New User Registration", str, 10, K_EDIT) > 0)
 					startup.max_newuser_inactivity = (uint16_t)parse_duration(str);
 				break;
-			case 14:
+			case 15:
 				uifc.helpbuf =
 					"`Maximum Socket Inactivity during User Session:`\n"
 					"\n"
@@ -1351,42 +1621,27 @@ static void termsrvr_cfg(void)
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Socket Inactivity during User Session", str, 10, K_EDIT) > 0)
 					startup.max_session_inactivity = (uint16_t)parse_duration(str);
 				break;
-			case 15:
+			case 16:
 				SAFEPRINTF(str, "%u", startup.outbuf_drain_timeout);
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Output Buffer Drain Timeout (milliseconds)", str, 5, K_NUMBER | K_EDIT) > 0)
 					startup.outbuf_drain_timeout = atoi(str);
 				break;
-			case 16:
-				startup.options ^= BBS_OPT_NO_EVENTS;
-				break;
 			case 17:
-				if (startup.options & BBS_OPT_NO_EVENTS)
-					break;
-				startup.options ^= BBS_OPT_NO_QWK_EVENTS;
-				break;
-			case 18:
-				if (startup.options & BBS_OPT_NO_EVENTS)
-					break;
-				uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &startup.event_log_level, 0, "Event Log Level", iniLogLevelStringList());
-				break;
-			case 19:
-				if (startup.options & BBS_OPT_NO_EVENTS)
-					break;
-				startup.options ^= BBS_OPT_NO_EVENT_LOG_FILE;
-				break;
-			case 20:
 				startup.options ^= BBS_OPT_NO_HOST_LOOKUP;
 				break;
-			case 21:
-				termsrvr_proxy_cfg(&startup);
-				break;
-			case 22:
+			case 18:
 				getar("Terminal Server Login", startup.login_ars, /* helpbuf: */ NULL);
 				break;
-			case 23:
+			case 19:
+				termsrvr_events_cfg(&startup);
+				break;
+			case 20:
+				termsrvr_proxy_cfg(&startup);
+				break;
+			case 21:
 				js_startup_cfg(&startup.js);
 				break;
-			case 24:
+			case 22:
 				login_attempt_cfg(&startup.login_attempt);
 				break;
 			default:
@@ -1463,12 +1718,8 @@ static void http_srvr_cfg(web_startup_t* startup)
 			case 1:
 				if (startup->options & WEB_OPT_NO_HTTP)
 					break;
-				strListCombine(startup->interfaces, str, sizeof(str), ", ");
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "HTTP Network Interfaces (IPv4/6)", str, sizeof(str) - 1, K_EDIT) >= 0) {
-					strListFree(&startup->interfaces);
-					strListSplitCopy(&startup->interfaces, str, ", ");
-					uifc.changes = true;
-				}
+				edit_str_list("HTTP Network Interfaces", "Network Interface (IPv4/6 address)", SCFG_INTERFACES_HELP
+			                  , &startup->interfaces, NULL);
 				break;
 			case 2:
 				if (startup->options & WEB_OPT_NO_HTTP)
@@ -1520,12 +1771,8 @@ static void https_srvr_cfg(web_startup_t* startup)
 			case 1:
 				if (!(startup->options & WEB_OPT_ALLOW_TLS))
 					break;
-				strListCombine(startup->tls_interfaces, str, sizeof(str), ", ");
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "HTTP/TLS (HTTPS) Network Interfaces (IPv4/6)", str, sizeof(str) - 1, K_EDIT) >= 0) {
-					strListFree(&startup->tls_interfaces);
-					strListSplitCopy(&startup->tls_interfaces, str, ", ");
-					uifc.changes = true;
-				}
+				edit_str_list("HTTP/TLS", "Network Interface (IPv4/6 address)", SCFG_INTERFACES_HELP
+			                  , &startup->tls_interfaces, NULL);
 				break;
 			case 2:
 				if (!(startup->options & WEB_OPT_ALLOW_TLS))
@@ -1587,12 +1834,8 @@ static void websrvr_cgi_cfg(web_startup_t* startup)
 				           , startup->cgi_dir, sizeof(startup->cgi_dir) - 1, K_EDIT);
 				break;
 			case 2:
-				strListCombine(startup->cgi_ext, str, sizeof(str), ", ");
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "CGI File Extensions", str, sizeof(str) - 1, K_EDIT) >= 0) {
-					strListFree(&startup->cgi_ext);
-					strListSplitCopy(&startup->cgi_ext, str, ", ");
-					uifc.changes = true;
-				}
+				edit_str_list("CGI File Extensions", "File Extension (e.g. pl)", NULL
+			                  , &startup->cgi_ext, NULL);
 				break;
 			case 3:
 				uifc.input(WIN_MID | WIN_SAV, 0, 0, "Default CGI MIME Content-Type"
@@ -1648,6 +1891,64 @@ static void websrvr_filebase_cfg(web_startup_t* startup)
 				break;
 			case 3:
 				startup->file_vpath_for_vhosts = !startup->file_vpath_for_vhosts;
+				break;
+			default:
+				return;
+		}
+	}
+}
+
+static void websrvr_keepalive_cfg(web_startup_t* startup)
+{
+	static int cur, bar;
+	char       str[256];
+
+	while (1) {
+		int i = 0;
+		snprintf(opt[i++], MAX_OPLN, "%-25s%s", "Idle Timeout", vduration(startup->keepalive_timeout, "<Max Inactivity>"));
+		snprintf(opt[i++], MAX_OPLN, "%-25s%s", "Max Requests", maximum(startup->max_keepalive_requests));
+		snprintf(opt[i++], MAX_OPLN, "%-25s%s", "Max Duration", vduration(startup->max_connection_duration, "Unlimited"));
+		opt[i][0] = '\0';
+
+		uifc.helpbuf =
+			"`Web Server Keep-Alive Connections:`\n"
+			"\n"
+			"An HTTP/1.1 client may send many requests over one connection, which\n"
+			"is kept open between them.  These settings limit how long such a\n"
+			"connection is kept.  A client whose connection is closed opens a new\n"
+			"one for its next request; it is not logged out.\n"
+			"\n"
+			"`Idle Timeout`: close a connection when no new request arrives within\n"
+			"this long of the previous one.  `0`, or a value of `Max Inactivity` or\n"
+			"more, uses `Max Inactivity` instead.  The default is `15 seconds`.\n"
+			"\n"
+			"`Max Requests`: close a connection after it has carried this many\n"
+			"requests.  `0` is unlimited.  The default is `1000`.\n"
+			"\n"
+			"`Max Duration`: close a connection once it has been open this long,\n"
+			"after the response to its next request.  `0` is unlimited.  The\n"
+			"default is `1 hour`.\n"
+			"\n"
+			"The last response on a connection says `Connection: close`, and its\n"
+			"client reconnects, which subjects it again to the IP address filters\n"
+			"and connection rate limiting.\n"
+		;
+		switch (uifc.list(WIN_ACT | WIN_ESC | WIN_MID | WIN_SAV, 0, 0, 0, &cur, &bar
+		                  , "Web Server Keep-Alive Connections", opt)) {
+			case 0:
+				SAFECOPY(str, duration(startup->keepalive_timeout, false, "0"));
+				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Keep-Alive Idle Timeout (0=Max Inactivity)", str, 10, K_EDIT) > 0)
+					startup->keepalive_timeout = (uint)parse_duration(str);
+				break;
+			case 1:
+				SAFEPRINTF(str, "%u", startup->max_keepalive_requests);
+				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Requests per Connection (0=Unlimited)", str, 10, K_EDIT | K_NUMBER) > 0)
+					startup->max_keepalive_requests = atoi(str);
+				break;
+			case 2:
+				SAFECOPY(str, duration(startup->max_connection_duration, false, "0"));
+				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Connection Duration (0=Unlimited)", str, 10, K_EDIT) > 0)
+					startup->max_connection_duration = (uint)parse_duration(str);
 				break;
 			default:
 				return;
@@ -1719,6 +2020,14 @@ static void websrvr_cfg(void)
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Log Error When Full", startup.max_clients_error ? "Yes" : "No");
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Max Inactivity", vduration(startup.max_inactivity, strDefault));
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Max Concurrent Connections", maximum(startup.max_concurrent_connections));
+		str[0] = '\0';
+		if (startup.keepalive_timeout > 0)
+			snprintf(str, sizeof str, "%s idle", duration_to_str(startup.keepalive_timeout, tmp, sizeof tmp));
+		if (startup.max_keepalive_requests > 0)
+			sprintf(str + strlen(str), "%s%u requests", str[0] ? ", " : "", startup.max_keepalive_requests);
+		if (startup.max_connection_duration > 0)
+			sprintf(str + strlen(str), "%s%s max", str[0] ? ", " : "", duration_to_str(startup.max_connection_duration, tmp, sizeof tmp));
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Keep-Alive Connections...", str[0] ? str : "Unlimited");
 		str[0] = '\0';
 		if (startup.max_connects_per_period > 0 && startup.connect_rate_limit_period > 0)
 			SAFECOPY(str, "Connections");
@@ -1801,6 +2110,9 @@ static void websrvr_cfg(void)
 			"`Max Concurrent Connections`: limit simultaneous connections from a\n"
 			"single client IP address.\n"
 			"\n"
+			"`Keep-Alive Connections`: limits on how long a connection is kept open\n"
+			"for further requests.\n"
+			"\n"
 			"`Rate Limiting`: limits on the rate of connections and requests.\n"
 			"\n"
 			"`Authentication Methods`: HTTP authentication methods to offer,\n"
@@ -1855,12 +2167,8 @@ static void websrvr_cfg(void)
 				           , startup.ssjs_ext, sizeof(startup.ssjs_ext) - 1, K_EDIT);
 				break;
 			case 5:
-				strListCombine(startup.index_file_name, str, sizeof(str), ", ");
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Index Filenames", str, sizeof(str) - 1, K_EDIT) >= 0) {
-					strListFree(&startup.index_file_name);
-					strListSplitCopy(&startup.index_file_name, str, ", ");
-					uifc.changes = true;
-				}
+				edit_str_list("Index Filenames", "Filename (e.g. index.html)", NULL
+			                  , &startup.index_file_name, NULL);
 				break;
 			case 6:
 				uifc.input(WIN_MID | WIN_SAV, 0, 0, "Content Root Directory"
@@ -1915,40 +2223,43 @@ static void websrvr_cfg(void)
 					startup.max_concurrent_connections = atoi(str);
 				break;
 			case 15:
-				web_rate_limit_cfg(&startup);
+				websrvr_keepalive_cfg(&startup);
 				break;
 			case 16:
+				web_rate_limit_cfg(&startup);
+				break;
+			case 17:
 				uifc.input(WIN_MID | WIN_SAV, 0, 0, "Authentication Methods"
 				           , startup.default_auth_list, sizeof(startup.default_auth_list) - 1, K_EDIT);
 				break;
-			case 17:
+			case 18:
 				SAFEPRINTF(str, "%u", startup.outbuf_drain_timeout);
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Output Buffer Drain Timeout (milliseconds)"
 				               , str, 5, K_NUMBER | K_EDIT) > 0)
 					startup.outbuf_drain_timeout = atoi(str);
 				break;
-			case 18:
+			case 19:
 				startup.options ^= BBS_OPT_NO_HOST_LOOKUP;
 				break;
-			case 19:
+			case 20:
 				websrvr_proxy_cfg(&startup);
 				break;
-			case 20:
+			case 21:
 				websrvr_cgi_cfg(&startup);
 				break;
-			case 21:
+			case 22:
 				websrvr_filebase_cfg(&startup);
 				break;
-			case 22:
+			case 23:
 				getar("Web Server Login", startup.login_ars, /* helpbuf: */ NULL);
 				break;
-			case 23:
+			case 24:
 				getar("Web Server Login Info Saved", startup.login_info_save, /* helpbuf: */ NULL);
 				break;
-			case 24:
+			case 25:
 				js_startup_cfg(&startup.js);
 				break;
-			case 25:
+			case 26:
 				login_attempt_cfg(&startup.login_attempt);
 				break;
 			default:
@@ -2039,19 +2350,26 @@ static void ftpsrvr_cfg(void)
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Passive Interface (IPv4)"
 		         , startup.options & FTP_OPT_LOOKUP_PASV_IP ? "<automatic>" : IPv4AddressToStr(startup.pasv_ip_addr.s_addr, tmp, sizeof(tmp)));
 		snprintf(opt[i++], MAX_OPLN, "%-30s%u - %u", "Passive Port Range", startup.pasv_port_low, startup.pasv_port_high);
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "FTPS (TLS) Support", startup.options & FTP_OPT_NO_FTPS ? "No" : "Yes");
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Auto-generate Index File", startup.options & FTP_OPT_INDEX_FILE ? startup.index_file_name : strDisabled);
-		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "QWK Message Packet Transfers", startup.options & FTP_OPT_ALLOW_QWK ? "Yes" : "No");
-		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "QWK Message Packet Timeout", startup.options & FTP_OPT_ALLOW_QWK ? vduration(startup.qwk_timeout, strDefault) : "N/A");
+		if (startup.options & FTP_OPT_ALLOW_QWK)
+			snprintf(str, sizeof str, "Yes, timeout %s", vduration(startup.qwk_timeout, strDefault));
+		else
+			SAFECOPY(str, "No");
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "QWK Message Packets", str);
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Max Clients", maximum(startup.max_clients));
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Log Error When Full", startup.max_clients_error ? "Yes" : "No");
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Max Inactivity", vduration(startup.max_inactivity, strDefault));
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Max Concurrent Connections", maximum(startup.max_concurrent_connections));
-		snprintf(opt[i++], MAX_OPLN, "%-30s%s bytes", "Min Uploaded File Size", byte_count_to_str(startup.min_fsize, tmp, sizeof tmp));
+		byte_count_to_str(startup.min_fsize, str, sizeof str);
+		SAFECAT(str, " - ");
 		if (startup.max_fsize == 0)
-			SAFECOPY(str, "Unlimited");
-		else
-			snprintf(str, sizeof str, "%s bytes", byte_count_to_str(startup.max_fsize, tmp, sizeof tmp));
-		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Max Uploaded File Size", str);
+			SAFECAT(str, "Unlimited");
+		else {
+			SAFECAT(str, byte_count_to_str(startup.max_fsize, tmp, sizeof tmp));
+			SAFECAT(str, " bytes");
+		}
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Allow Uploaded Files Sized", str);
 		if (startup.max_requests_per_period > 0 && startup.request_rate_limit_period > 0) {
 			snprintf(str, sizeof str, "%u per %s", startup.max_requests_per_period
 			         , duration_to_vstr(startup.request_rate_limit_period, tmp, sizeof tmp));
@@ -2095,14 +2413,15 @@ static void ftpsrvr_cfg(void)
 			"\n"
 			"`Passive Port Range`: TCP ports to use for passive transfers.\n"
 			"\n"
+			"`FTPS (TLS) Support`: allow clients to encrypt a session with TLS by\n"
+			"sending the `AUTH TLS` command (explicit FTPS).\n"
+			"\n"
 			"`Auto-generate Index File`: offer a dynamically generated file index\n"
 			"under this filename.\n"
 			"\n"
-			"`QWK Message Packet Transfers`: allow users to download QWK packets\n"
-			"and upload REP packets.\n"
-			"\n"
-			"`QWK Message Packet Timeout`: how long a download waits for a free\n"
-			"packing slot when the server is busy creating QWK packets.\n"
+			"`QWK Message Packets`: allow users to download QWK packets and upload\n"
+			"REP packets, and how long a download waits for a free packing slot\n"
+			"when the server is busy creating QWK packets.\n"
 			"\n"
 			"`Max Clients`: limit on simultaneous clients.\n"
 			"\n"
@@ -2118,8 +2437,8 @@ static void ftpsrvr_cfg(void)
 			"`Max Concurrent Connections`: limit simultaneous connections from a\n"
 			"single client IP address.\n"
 			"\n"
-			"`Min Uploaded File Size`, `Max Uploaded File Size`: limits on the size\n"
-			"of uploaded files.  A maximum of `0` means unlimited.\n"
+			"`Allow Uploaded Files Sized`: minimum and maximum size of uploaded\n"
+			"files.  A maximum of `0` means unlimited.\n"
 			"\n"
 			"`Limit Rate of Requests`: limits on the rate of client requests.\n"
 			"\n"
@@ -2155,12 +2474,8 @@ static void ftpsrvr_cfg(void)
 				uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &startup.log_level, 0, "Log Level", iniLogLevelStringList());
 				break;
 			case 2:
-				strListCombine(startup.interfaces, str, sizeof(str), ", ");
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Network Interfaces (IPv4/6)", str, sizeof(str) - 1, K_EDIT) >= 0) {
-					strListFree(&startup.interfaces);
-					strListSplitCopy(&startup.interfaces, str, ", ");
-					uifc.changes = true;
-				}
+				edit_str_list("Network Interfaces", "Network Interface (IPv4/6 address)", SCFG_INTERFACES_HELP
+			                  , &startup.interfaces, NULL);
 				break;
 			case 3:
 				SAFEPRINTF(str, "%u", startup.port);
@@ -2190,6 +2505,9 @@ static void ftpsrvr_cfg(void)
 					startup.pasv_port_high = atoi(str);
 				break;
 			case 6:
+				startup.options ^= FTP_OPT_NO_FTPS;
+				break;
+			case 7:
 				i = startup.options & FTP_OPT_INDEX_FILE ? 0 : 1;
 				i = uifc.list(WIN_SAV | WIN_MID, 0, 0, 0, &i, 0, "Automatically Generate Index Files", uifcYesNoOpts);
 				if (i == 0) {
@@ -2199,13 +2517,17 @@ static void ftpsrvr_cfg(void)
 				} else if (i == 1)
 					startup.options &= ~FTP_OPT_INDEX_FILE;
 				break;
-			case 7:
-				startup.options ^= FTP_OPT_ALLOW_QWK;
-				break;
 			case 8:
-				SAFECOPY(str, duration(startup.qwk_timeout, false, strDefault));
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Wait for a QWK Packing Slot", str, 10, K_EDIT) > 0)
-					startup.qwk_timeout = (uint16_t)parse_duration(str);
+				i = startup.options & FTP_OPT_ALLOW_QWK ? 0 : 1;
+				i = uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &i, 0, "Allow QWK Message Packet Transfers", uifcYesNoOpts);
+				if (i == 1)
+					startup.options &= ~FTP_OPT_ALLOW_QWK;
+				else if (i == 0) {
+					startup.options |= FTP_OPT_ALLOW_QWK;
+					SAFECOPY(str, duration(startup.qwk_timeout, false, strDefault));
+					if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Wait for a QWK Packing Slot", str, 10, K_EDIT) > 0)
+						startup.qwk_timeout = (uint16_t)parse_duration(str);
+				}
 				break;
 			case 9:
 				SAFECOPY(str, maximum(startup.max_clients));
@@ -2227,33 +2549,32 @@ static void ftpsrvr_cfg(void)
 				break;
 			case 13:
 				byte_count_to_str(startup.min_fsize, str, sizeof str);
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Minimum Uploaded File Size (in bytes)", str, 10, K_EDIT) >= 0)
-					startup.min_fsize = parse_byte_count(str, 1);
-				break;
-			case 14:
+				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Minimum Uploaded File Size (in bytes)", str, 10, K_EDIT) < 0)
+					break;
+				startup.min_fsize = parse_byte_count(str, 1);
 				byte_count_to_str(startup.max_fsize, str, sizeof str);
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Uploaded File Size (in bytes, 0 = Unlimited)", str, 10, K_EDIT) >= 0)
 					startup.max_fsize = parse_byte_count(str, 1);
 				break;
-			case 15:
+			case 14:
 				ftp_rate_limit_cfg(&startup);
 				break;
-			case 16:
+			case 15:
 				startup.options ^= FTP_OPT_NO_LOCAL_FSYS;
 				break;
-			case 17:
+			case 16:
 				startup.options ^= FTP_OPT_ALLOW_BOUNCE;
 				break;
-			case 18:
+			case 17:
 				startup.options ^= BBS_OPT_NO_HOST_LOOKUP;
 				break;
-			case 19:
+			case 18:
 				getar("FTP Server Login", startup.login_ars, /* helpbuf: */ NULL);
 				break;
-			case 20:
+			case 19:
 				getar("FTP Server Login Info Saved", startup.login_info_save, /* helpbuf: */ NULL);
 				break;
-			case 21:
+			case 20:
 				login_attempt_cfg(&startup.login_attempt);
 				break;
 			default:
@@ -2314,9 +2635,13 @@ static void sendmail_cfg(mail_startup_t* startup)
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Auto-exempt Recipients"
 		         , startup->options & MAIL_OPT_NO_SENDMAIL ? "N/A" : startup->options & MAIL_OPT_NO_AUTO_EXEMPT ? "No" : "Yes");
 		snprintf(opt[i++], MAX_OPLN, "%-30s%u", "Max Delivery Attempts", startup->max_delivery_attempts);
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Ignore In-Transit Attribute"
+		         , startup->options & MAIL_OPT_NO_SENDMAIL ? "N/A" : startup->options & MAIL_OPT_SEND_INTRANSIT ? "Yes" : "No");
 		bool applicable = (startup->options & (MAIL_OPT_RELAY_TX | MAIL_OPT_NO_SENDMAIL)) == MAIL_OPT_RELAY_TX;
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Delivery Method"
 		         , startup->options & MAIL_OPT_NO_SENDMAIL ? "N/A" : applicable ? "Relay" : "Direct");
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "DNS Lookups via TCP"
+		         , startup->options & (MAIL_OPT_NO_SENDMAIL | MAIL_OPT_RELAY_TX) ? "N/A" : startup->options & MAIL_OPT_USE_TCP_DNS ? "Yes" : "No");
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "DKIM Signing", startup->dkim_sign ? "Yes" : "No");
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "DKIM Domain", startup->dkim_domain);
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "DKIM Selector", startup->dkim_selector);
@@ -2368,12 +2693,21 @@ static void sendmail_cfg(mail_startup_t* startup)
 			"`Max Delivery Attempts`: number of times SendMail will retry before\n"
 			"giving up on a queued message and bouncing it back to the sender.\n"
 			"\n"
+			"`Ignore In-Transit Attribute`: also send messages marked as in transit.\n"
+			"SendMail marks a message while delivering it, so that no other SendMail\n"
+			"thread sends it too, and a mark can be left behind if the server stops\n"
+			"during a delivery.  Leave `No` when more than one Mail Server instance\n"
+			"shares the mail base.\n"
+			"\n"
 			"`Delivery Method`: `Direct` = look up recipient MX records and contact\n"
 			"the destination SMTP server.  `Relay` = forward every outgoing message\n"
 			"through a single upstream smarthost (e.g. an ISP SMTP, a Sendmail or\n"
 			"Postfix on the same host, or a transactional-mail provider).  Relay\n"
 			"mode is required when your ISP blocks outbound port 25 or when you\n"
 			"want all mail to appear to come from a single MTA.\n"
+			"\n"
+			"`DNS Lookups via TCP`: use TCP instead of UDP for the MX record\n"
+			"lookups of `Direct` delivery.\n"
 			"\n"
 			"`Relay Server Address`: hostname or IP of the upstream smarthost\n"
 			"(only used when Delivery Method is `Relay`).\n"
@@ -2439,26 +2773,36 @@ static void sendmail_cfg(mail_startup_t* startup)
 			case 5:
 				if (startup->options & MAIL_OPT_NO_SENDMAIL)
 					break;
-				startup->options ^= MAIL_OPT_RELAY_TX;
+				startup->options ^= MAIL_OPT_SEND_INTRANSIT;
 				break;
 			case 6:
-				startup->dkim_sign = !startup->dkim_sign;
+				if (startup->options & MAIL_OPT_NO_SENDMAIL)
+					break;
+				startup->options ^= MAIL_OPT_RELAY_TX;
 				break;
 			case 7:
-				uifc.input(WIN_MID | WIN_SAV, 0, 0, "DKIM Signing Domain (d=)", startup->dkim_domain, sizeof(startup->dkim_domain) - 1, K_EDIT);
+				if (startup->options & (MAIL_OPT_NO_SENDMAIL | MAIL_OPT_RELAY_TX))
+					break;
+				startup->options ^= MAIL_OPT_USE_TCP_DNS;
 				break;
 			case 8:
-				uifc.input(WIN_MID | WIN_SAV, 0, 0, "DKIM Selector (s=)", startup->dkim_selector, sizeof(startup->dkim_selector) - 1, K_EDIT);
+				startup->dkim_sign = !startup->dkim_sign;
 				break;
 			case 9:
-				uifc.input(WIN_MID | WIN_SAV, 0, 0, "Relay Server Address", startup->relay_server, sizeof(startup->relay_server) - 1, K_EDIT);
+				uifc.input(WIN_MID | WIN_SAV, 0, 0, "DKIM Signing Domain (d=)", startup->dkim_domain, sizeof(startup->dkim_domain) - 1, K_EDIT);
 				break;
 			case 10:
+				uifc.input(WIN_MID | WIN_SAV, 0, 0, "DKIM Selector (s=)", startup->dkim_selector, sizeof(startup->dkim_selector) - 1, K_EDIT);
+				break;
+			case 11:
+				uifc.input(WIN_MID | WIN_SAV, 0, 0, "Relay Server Address", startup->relay_server, sizeof(startup->relay_server) - 1, K_EDIT);
+				break;
+			case 12:
 				SAFEPRINTF(str, "%u", startup->relay_port);
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Relay Server TCP Port", str, 5, K_NUMBER | K_EDIT) > 0)
 					startup->relay_port = atoi(str);
 				break;
-			case 11:
+			case 13:
 				i = 0;
 				strcpy(opt[i++], "Plain");
 				strcpy(opt[i++], "Login");
@@ -2488,10 +2832,10 @@ static void sendmail_cfg(mail_startup_t* startup)
 						break;
 				}
 				break;
-			case 12:
+			case 14:
 				uifc.input(WIN_MID | WIN_SAV, 0, 0, "Relay Server Username", startup->relay_user, sizeof(startup->relay_user) - 1, K_EDIT);
 				break;
-			case 13:
+			case 15:
 				uifc.input(WIN_MID | WIN_SAV, 0, 0, "Relay Server Password", startup->relay_pass, sizeof(startup->relay_pass) - 1, K_EDIT);
 				break;
 			default:
@@ -2696,6 +3040,10 @@ static void mailsrvr_cfg(void)
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Submission Support", startup.options & MAIL_OPT_USE_SUBMISSION_PORT ? str : strDisabled);
 		snprintf(str, sizeof str, "Port %u", startup.submissions_port);
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Submission/TLS Support", startup.options & MAIL_OPT_TLS_SUBMISSION ? str : strDisabled);
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "MX Relay Hosts"
+		         , startup.options & (MAIL_OPT_USE_SUBMISSION_PORT | MAIL_OPT_TLS_SUBMISSION)
+		        ? (startup.mx_relay_hosts != NULL && startup.mx_relay_hosts[0] != NULL
+		           ? strListCombine(startup.mx_relay_hosts, tmp, sizeof(tmp), ", ") : "None") : "N/A");
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "POP3 Interfaces"
 		         , startup.options & (MAIL_OPT_ALLOW_POP3 | MAIL_OPT_TLS_POP3)
 		        ? strListCombine(startup.pop3_interfaces, tmp, sizeof(tmp), ", ") : "N/A");
@@ -2724,6 +3072,8 @@ static void mailsrvr_cfg(void)
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Notify Local Recipients", startup.options & MAIL_OPT_NO_NOTIFY ? "No" : "Yes");
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Notify Offline Recipients", startup.options & MAIL_OPT_NO_NOTIFY ? "N/A" : (startup.notify_offline_users ? "Yes" : "No"));
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Allow Users to Relay Mail", startup.options & MAIL_OPT_ALLOW_RELAY ? "Yes" : "No");
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Relay Authentication via IP"
+		         , !(startup.options & MAIL_OPT_ALLOW_RELAY) ? "N/A" : startup.options & MAIL_OPT_SMTP_AUTH_VIA_IP ? "Yes" : "No");
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Lookup Client Hostname", startup.options & BBS_OPT_NO_HOST_LOOKUP ? "No" : "Yes");
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Check Headers against DNSBL", startup.options & MAIL_OPT_DNSBL_CHKRECVHDRS ? "Yes" : "No");
 		if (startup.options & MAIL_OPT_DNSBL_REFUSE)
@@ -2771,6 +3121,14 @@ static void mailsrvr_cfg(void)
 			"`Submission Support`, `Submission/TLS Support`: ports for accepting\n"
 			"mail from users' mail clients.\n"
 			"\n"
+			"`MX Relay Hosts`: hosts that relay mail to this system as its mail\n"
+			"exchange (MX), e.g. because your ISP blocks inbound port 25, and so\n"
+			"cannot authenticate on a submission port.  IP addresses, CIDR blocks\n"
+			"and/or hostnames, comma-separated (a hostname covers every address it\n"
+			"resolves to).  Their unauthenticated sessions on a submission port are\n"
+			"handled like port 25 deliveries: mail for this system's own domains\n"
+			"only.  Blank trusts no host.  Default: `mail.synchro.net`.\n"
+			"\n"
 			"`POP3 Support`, `POP3/TLS Support`: ports for users' mail clients to\n"
 			"retrieve mail.\n"
 			"\n"
@@ -2812,6 +3170,11 @@ static void mailsrvr_cfg(void)
 			"\n"
 			"`Allow Users to Relay Mail`: allow authenticated users to send mail\n"
 			"to external addresses.\n"
+			"\n"
+			"`Relay Authentication via IP`: treat a client that has not authenticated\n"
+			"as the user who last logged in (e.g. with POP3 or Telnet) from the same\n"
+			"IP address, so that user can relay mail without SMTP authentication.\n"
+			"Not recommended where users can share an IP address (e.g. behind NAT).\n"
 			"\n"
 			"`Lookup Client Hostname`: look up the hostname of each incoming\n"
 			"connection.  `No` logs only IP addresses.\n"
@@ -2858,12 +3221,8 @@ static void mailsrvr_cfg(void)
 				uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &startup.log_level, 0, "Log Level", iniLogLevelStringList());
 				break;
 			case 2:
-				strListCombine(startup.interfaces, str, sizeof(str), ", ");
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "SMTP Network Interfaces (IPv4/6)", str, sizeof(str) - 1, K_EDIT) >= 0) {
-					strListFree(&startup.interfaces);
-					strListSplitCopy(&startup.interfaces, str, ", ");
-					uifc.changes = true;
-				}
+				edit_str_list("SMTP Network Interfaces", "Network Interface (IPv4/6 address)", SCFG_INTERFACES_HELP
+			                  , &startup.interfaces, NULL);
 				break;
 			case 3:
 				SAFEPRINTF(str, "%u", startup.smtp_port);
@@ -2877,80 +3236,84 @@ static void mailsrvr_cfg(void)
 				submissions_srvr_cfg(&startup);
 				break;
 			case 6:
-				strListCombine(startup.pop3_interfaces, str, sizeof(str), ", ");
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "POP3 Network Interfaces (IPv4/6)", str, sizeof(str) - 1, K_EDIT) >= 0) {
-					strListFree(&startup.pop3_interfaces);
-					strListSplitCopy(&startup.pop3_interfaces, str, ", ");
-					uifc.changes = true;
-				}
+				edit_str_list("MX Relay Hosts", "Host (IP, CIDR block, or hostname)", SCFG_MX_RELAY_HELP
+			                  , &startup.mx_relay_hosts, NULL);
 				break;
 			case 7:
-				pop3_srvr_cfg(&startup);
+				edit_str_list("POP3 Network Interfaces", "Network Interface (IPv4/6 address)", SCFG_INTERFACES_HELP
+			                  , &startup.pop3_interfaces, NULL);
 				break;
 			case 8:
-				pop3s_srvr_cfg(&startup);
+				pop3_srvr_cfg(&startup);
 				break;
 			case 9:
-				startup.options ^= MAIL_OPT_NO_READ_POP3;
+				pop3s_srvr_cfg(&startup);
 				break;
 			case 10:
+				startup.options ^= MAIL_OPT_NO_READ_POP3;
+				break;
+			case 11:
 				SAFECOPY(str, maximum(startup.max_clients));
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Client Count (0=Unlimited)", str, 10, K_EDIT) > 0)
 					startup.max_clients = atoi(str);
 				break;
-			case 11:
+			case 12:
 				startup.max_clients_error = !startup.max_clients_error;
 				break;
-			case 12:
+			case 13:
 				SAFECOPY(str, duration(startup.max_inactivity, false, strDisabled));
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Client Inactivity", str, 10, K_EDIT) > 0)
 					startup.max_inactivity = (uint16_t)parse_duration(str);
 				break;
-			case 13:
+			case 14:
 				SAFECOPY(str, maximum(startup.max_concurrent_connections));
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Concurrent (Unauthenticated) Connections", str, 10, K_EDIT) > 0)
 					startup.max_concurrent_connections = atoi(str);
 				break;
-			case 14:
+			case 15:
 				SAFECOPY(str, maximum(startup.max_recipients));
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Recipients per Message", str, 10, K_EDIT) > 0)
 					startup.max_recipients = atoi(str);
 				break;
-			case 15:
+			case 16:
 				byte_count_to_str(startup.max_msg_size, str, sizeof(str));
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Received Message Size (in bytes)", str, 10, K_EDIT) > 0)
 					startup.max_msg_size = (uint32_t)parse_byte_count(str, 1);
 				break;
-			case 16:
+			case 17:
 				mail_rate_limit_cfg(&startup);
 				break;
-			case 17:
+			case 18:
 				uifc.input(WIN_MID | WIN_SAV, 0, 0, "Override Recipient of SMTP Posts"
 						   , startup.post_to, sizeof startup.post_to -1, K_EDIT);
 				break;
-			case 18:
+			case 19:
 				uifc.input(WIN_MID | WIN_SAV, 0, 0, "Default Recipient (user alias)"
 				           , startup.default_user, sizeof(startup.default_user) - 1, K_EDIT);
 				break;
-			case 19:
+			case 20:
 				startup.options ^= MAIL_OPT_ALLOW_SYSOP_ALIASES;
 				break;
-			case 20:
+			case 21:
 				startup.options ^= MAIL_OPT_NO_NOTIFY;
 				break;
-			case 21:
+			case 22:
 				startup.notify_offline_users = !startup.notify_offline_users;
 				break;
-			case 22:
+			case 23:
 				startup.options ^= MAIL_OPT_ALLOW_RELAY;
 				break;
-			case 23:
-				startup.options ^= BBS_OPT_NO_HOST_LOOKUP;
-				break;
 			case 24:
-				startup.options ^= MAIL_OPT_DNSBL_CHKRECVHDRS;
+				if (startup.options & MAIL_OPT_ALLOW_RELAY)
+					startup.options ^= MAIL_OPT_SMTP_AUTH_VIA_IP;
 				break;
 			case 25:
+				startup.options ^= BBS_OPT_NO_HOST_LOOKUP;
+				break;
+			case 26:
+				startup.options ^= MAIL_OPT_DNSBL_CHKRECVHDRS;
+				break;
+			case 27:
 				i = 0;
 				strcpy(opt[i++], "Refuse Session");
 				strcpy(opt[i++], "Silently Ignore");
@@ -2986,30 +3349,30 @@ static void mailsrvr_cfg(void)
 				else
 					startup.options &= ~MAIL_OPT_DNSBL_THROTTLE;
 				break;
-			case 26:
+			case 28:
 				startup.options ^= MAIL_OPT_DNSBL_SPAMHASH;
 				break;
-			case 27:
+			case 29:
 				startup.options ^= MAIL_OPT_KILL_READ_SPAM;
 				break;
-			case 28:
+			case 30:
 				SAFECOPY(str, duration(startup.spam_block_duration, false, strInfinite));
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Lifetime of ban of SPAM-bait taker IP", str, 8, K_EDIT) > 0)
 					startup.spam_block_duration = (uint)parse_duration(str);
 				break;
-			case 29:
+			case 31:
 				sendmail_cfg(&startup);
 				break;
-			case 30:
+			case 32:
 				getar("Mail Server Login", startup.login_ars, /* helpbuf: */ NULL);
 				break;
-			case 31:
+			case 33:
 				getar("Mail Archive", startup.archive_ars, /* helpbuf: */ NULL);
 				break;
-			case 32:
+			case 34:
 				js_startup_cfg(&startup.js);
 				break;
-			case 33:
+			case 35:
 				login_attempt_cfg(&startup.login_attempt);
 				break;
 			default:
@@ -3179,12 +3542,8 @@ static void services_cfg(void)
 				uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &startup.log_level, 0, "Log Level", iniLogLevelStringList());
 				break;
 			case 2:
-				strListCombine(startup.interfaces, str, sizeof(str), ", ");
-				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Network Interfaces (IPv4/6)", str, sizeof(str) - 1, K_EDIT) >= 0) {
-					strListFree(&startup.interfaces);
-					strListSplitCopy(&startup.interfaces, str, ", ");
-					uifc.changes = true;
-				}
+				edit_str_list("Network Interfaces", "Network Interface (IPv4/6 address)", SCFG_INTERFACES_HELP
+			                  , &startup.interfaces, NULL);
 				break;
 			case 3:
 				startup.options ^= BBS_OPT_NO_HOST_LOOKUP;

@@ -295,6 +295,27 @@ if(max_msgs_result.status == "converted")
 else if(max_msgs_result.status == "error")
 	alert(max_msgs_result.message);
 
+require("confirm_prompt_upgrade.js", "upgrade_confirm_prompts");
+var confirm_result = upgrade_confirm_prompts(system.ctrl_dir, test);
+if(confirm_result.status == "converted")
+	confirm_result.changes.forEach(function(c) {
+		printf("%s the %s loadable module (%smain.ini) to: %s%s\n"
+			, test ? "Would set" : "Set"
+			, c.key == "confirm" ? "Confirm Prompt" : "Deny Prompt", system.ctrl_dir
+			, c.cmd ? c.cmd : "(none)"
+			, c.override ? format(" (from the %s override in %stext.ini)", c.text_id, system.ctrl_dir) : "");
+	});
+else if(confirm_result.status == "error")
+	alert(confirm_result.message);
+
+require("dated_log_upgrade.js", "upgrade_dated_logs");
+var dated_log_result = upgrade_dated_logs(system.ctrl_dir, test);
+if(dated_log_result.status == "added")
+	printf("%s Dated Log Files patterns (%smain.ini, never archived or removed until set in SCFG): %s\n"
+		, test ? "Would add" : "Added", system.ctrl_dir, dated_log_result.added.join(", "));
+else if(dated_log_result.status == "error")
+	alert(dated_log_result.message);
+
 var sbbsecho_cfg = system.ctrl_dir + "sbbsecho.cfg";
 var sbbsecho_ini = system.ctrl_dir + "sbbsecho.ini";
 if(file_exists(sbbsecho_cfg) && !file_exists(sbbsecho_ini)) {
@@ -324,12 +345,18 @@ if (argv.indexOf("-noavatars") < 0) {
 	}
 }
 
-var src = system.exec_dir + "jsexec.ini";
-var dst = system.ctrl_dir + "jsexec.ini";
-if(file_exists(src) && !file_exists(dst)) {
-	print("Moving " + src + " to " + dst);
-	if(!file_rename(src, dst))
-		alert("Could not move '" + src + "' to '" + dst + "'");
+// Sysop-editable files that used to be kept in exec/
+var moved_to_ctrl = ["jsexec.ini", "dosemu.ini", "external.bat"];
+for(var i in moved_to_ctrl) {
+	var src = system.exec_dir + moved_to_ctrl[i];
+	var dst = system.ctrl_dir + moved_to_ctrl[i];
+	if(file_exists(src) && !file_exists(dst)) {
+		print("Moving " + src + " to " + dst);
+		if(test)
+			continue;
+		if(!file_rename(src, dst))
+			alert("Could not move '" + src + "' to '" + dst + "'");
+	}
 }
 
 print("Updating (compiling) Baja modules");

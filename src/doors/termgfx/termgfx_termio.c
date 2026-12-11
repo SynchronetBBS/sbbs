@@ -213,6 +213,8 @@ static char     g_idle_msg[96];
 static int      g_idle_clear;         /* it just went: wipe the row once */
 static int      g_idle_expired_logged;/* the exit line is logged exactly once */
 static char     g_stats_extra[24];    /* door-owned Ctrl-S field (set_stats_extra) */
+static termgfx_controllers_t *g_controllers;
+static int idle_wake(void);
 static int      g_mouse_wanted = 1;   /* 0 = keyboard-only door; see set_mouse() */
 
 /* --- session time limit (the BBS's, not ours) -----------------------------
@@ -975,7 +977,9 @@ static enum { P_NORMAL, P_ESC, P_CSI, P_APC, P_APC_ESC } g_pstate;
  * termgfx_esc_timeout() below. */
 static uint32_t g_esc_ms;
 static char g_csi_par[40];
+static char g_csi_intro;
 static int  g_csi_len;
+static int g_csi_truncated; /* a controller report requires all its fields */
 static int  g_apc_len;
 /* The introducer byte that opened the current APC/DCS/OSC/PM string ('_',
  * 'P', ']', or '^' -- see the P_ESC case, below): only a DCS ('P') string
@@ -1066,11 +1070,22 @@ static void csi_final(char fin)
 	int p[16], np, k;
 
 	switch (fin) {
+		case 'J':
+			if (g_csi_intro == '[')
+				termgfx_controllers_report(g_controllers, g_csi_par, g_csi_len, idle_wake);
+			return;
 		case 'c':   /* DA1 (ESC[c) / CTDA (ESC[<c) device-attributes reply */
 			g_probe_replied = 1;
 			if (g_csi_len > 0 && (g_csi_par[0] == '<' || g_csi_par[0] == '='))
 				g_is_syncterm = 1;
 			np = csi_params(p, 16);
+			if (g_controllers && g_csi_intro == '[' && g_csi_len) {
+				const char *seq = termgfx_controllers_negotiate(g_controllers, g_csi_par[0], p, np);
+				if (*seq) {
+					out_puts(seq);
+					termgfx_termio_flush();
+				}
+			}
 			for (k = 0; k < np; k++) {
 				if (p[k] == 4)
 					g_have_sixel = 1;              /* DA1/CTDA sixel cap */
@@ -1113,28 +1128,12 @@ static void csi_final(char fin)
 			}
 			termgfx_pace_ack();
 			return;
-		case 'n':   /* CTerm state report -- the Q;JXL reply ("ESC[=1;{0,1}n")
-		             * and the audio caps replies are parsed separately by the
-		             * raw-byte scanners (jxl_scan_feed(), audio_scan_feed()).
-		             * What lands HERE is the runtime audio idle notification,
-		             * which unlike those is not a probe answer and so has no
-		             * accumulator to scan: it arrives whenever a channel's
-		             * FIFO happens to drain, long after the scanners have
-		             * latched and stopped looking. */
+		case 'n':
 			g_probe_replied = 1;
 			if (g_csi_len > 0 && g_csi_par[0] == '=') {
 				np = csi_params(p, 8);
-				/* `CSI = 7 ; <ch> ; 0 n`: that channel's FIFO drained. The
-				 * audio CAPS reply shares the "=7" prefix
-				 * ("ESC[=7;100;<tier>n"), and feature id 100 is reserved for
-				 * it, so without the p[1] != 100 guard a caps reply would be
-				 * DISPATCHED here as an underrun on channel 100. The guard
-				 * stops that dispatch; even without it, the module would
-				 * still reject the notification, since
-				 * termgfx_stream_underrun() ignores any channel that isn't
-				 * the stream's own (cfg.ch is 2). Defense in depth, not the
-				 * only thing standing between this and a phantom underrun. */
-				if (np >= 3 && p[0] == 7 && p[1] != 100 && p[2] == 0)
+				/* Sample playback uses channels 2 through 15. */
+				if (np == 3 && p[0] == 7 && p[1] >= 2 && p[1] < 16 && p[2] == 0)
 					termgfx_audio_underrun(p[1]);
 			}
 			return;
@@ -1588,7 +1587,9 @@ static void parse_bytes(const uint8_t *buf, int n)
 			case P_ESC:
 				if (c == '[' || c == 'O') {
 					g_pstate  = P_CSI;
+					g_csi_intro = (char)c;
 					g_csi_len = 0;
+					g_csi_truncated = 0;
 				} else if (c == '_' || c == 'P' || c == ']' || c == '^') {
 					g_pstate    = P_APC;   /* APC/DCS/OSC/PM string: swallow to ST/BEL */
 					g_apc_len   = 0;
@@ -1647,10 +1648,13 @@ static void parse_bytes(const uint8_t *buf, int n)
 				break;
 			case P_CSI:
 				if (c >= 0x40 && c <= 0x7e) {
-					csi_final((char)c);
+					if (c != 'J' || !g_csi_truncated)
+						csi_final((char)c);
 					g_pstate = P_NORMAL;
 				} else if (g_csi_len < (int)sizeof(g_csi_par)) {
 					g_csi_par[g_csi_len++] = (char)c;
+				} else {
+					g_csi_truncated = 1;
 				}
 				break;
 		}
@@ -1902,6 +1906,8 @@ void termgfx_termio_shutdown(void)
 	 * the one line in this function that a future edit might make some other
 	 * path skip. */
 	audio_free_scratch();
+	const char *controller_off = termgfx_controllers_restore(g_controllers);
+	g_controllers = NULL;
 	if (!g_active)
 		return;
 	/* Before the terminal restore, deliberately: the stop is an A;Flush with
@@ -1921,6 +1927,7 @@ void termgfx_termio_shutdown(void)
 		/* Undo the mouse tracking modes negotiated at entry, before handing
 		 * the terminal back to the BBS prompt -- it never asked to be left in
 		 * SGR/SGR-Pixels motion-reporting mode. */
+		out_puts(controller_off);
 		out_puts(termgfx_mouse_restore);
 		/* Undo whichever key mode was negotiated (kitty or evdev) at entry;
 		 * a no-op (0 bytes) if neither ever engaged. */
@@ -2073,6 +2080,8 @@ void termgfx_termio_set_stats_extra(const char *s) {
 	else
 		snprintf(g_stats_extra, sizeof g_stats_extra, "%s", s);
 }
+void termgfx_termio_set_controllers(termgfx_controllers_t *pads) { g_controllers = pads; }
+
 void termgfx_termio_set_mouse(int enable) { g_mouse_wanted = enable ? 1 : 0; }
 int termgfx_termio_have_sixel(void)     { return g_have_sixel; }
 int termgfx_termio_is_syncterm(void)    { return g_is_syncterm; }

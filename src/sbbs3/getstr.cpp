@@ -53,6 +53,15 @@ static size_t str_width(const char* str, size_t len, bool utf8, size_t zerowidth
 }
 
 /****************************************************************************/
+/* Returns the display width of the first 'len' bytes of 'str', measured as */
+/* getstr(K_UTF8) measures it when limiting the length of an input line.     */
+/****************************************************************************/
+size_t sbbs_t::getstr_width(const char* str, size_t len)
+{
+	return str_width(str, len, term->charset() == CHARSET_UTF8, unicode_zerowidth);
+}
+
+/****************************************************************************/
 /* Returns the byte-offset of the beginning of the char preceding offset 'i'*/
 /****************************************************************************/
 static size_t prev_char(const char* str, size_t i, bool utf8)
@@ -192,7 +201,8 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 		return true;
 	};
 
-	console &= ~(CON_UPARROW | CON_DOWNARROW | CON_LEFTARROW | CON_RIGHTARROW | CON_BACKSPACE | CON_DELETELINE);
+	console &= ~(CON_UPARROW | CON_DOWNARROW | CON_LEFTARROW | CON_RIGHTARROW | CON_BACKSPACE | CON_DELETELINE | CON_REDRAW);
+	getstr_wrapped = false;
 	if (!(mode & K_WORDWRAP))
 		console &= ~CON_INSERT;
 	clearabort();
@@ -211,8 +221,10 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 			term_out(' ');
 		term->cursor_left(x);
 	}
+	size_t carried = 0;
 	if (wordwrap[0]) {
 		SAFECOPY(str1, wordwrap);
+		carried = strlen(str1);
 		wordwrap[0] = 0;
 	}
 	else
@@ -263,7 +275,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 	}
 
 	if (mode & K_USEOFFSET) {
-		i = getstr_offset;
+		i = carried + getstr_offset; // the offset is into strout, which follows the word-wrapped text
 		if (i > l)
 			i = l;
 		while (i > 0 && utf8 && (str1[i] & 0xC0) == 0x80) /* don't land in the middle of a UTF-8 sequence */
@@ -426,6 +438,14 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 				}
 				break;
 			case CTRL_R:    /* Ctrl-R Redraw Line */
+				if (mode & (K_LEFTEXIT | K_RIGHTEXIT)) { /* the caller redraws its lines */
+					if (i > l)
+						l = i;
+					str1[l] = 0;
+					strcpy(strout, str1);
+					console |= CON_REDRAW;
+					return l;
+				}
 				if (!(mode & K_NOECHO))
 					redrwstr(str1, i, l, P_AUTO_UTF8 | rmode);
 				break;
@@ -581,6 +601,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 							redrwstr(strout, i, l, K_MSG | rmode);
 						if (!(mode & (K_NOECHO | K_NOCRLF)))
 							term->newline();
+						getstr_wrapped = true;
 						return i;
 					}
 					for (z = 0; z < seqlen; z++) /* reversed, for the strrev() below */
@@ -597,6 +618,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 							redrwstr(strout, i, l, K_MSG | rmode);
 						if (!(mode & (K_NOECHO | K_NOCRLF)))
 							term->newline();
+						getstr_wrapped = true;
 						return i;
 					}
 					wordwrap[z] = 0;
@@ -610,6 +632,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 						redrwstr(strout, i, x, K_MSG | rmode);
 					if (!(mode & (K_NOECHO | K_NOCRLF)))
 						term->newline();
+					getstr_wrapped = true;
 					return x;
 				}
 				if (ch < ' ') {
@@ -657,7 +680,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 			term->newline();
 		} else
 			term->carriage_return();
-		term->lncntr = 0;
+		reset_pause();
 	}
 	return l;
 }
@@ -687,17 +710,17 @@ int sbbs_t::getnum(uint max, uint dflt, char* navkey)
 				continue;
 			}
 			term->newline();
-			term->lncntr = 0;
+			reset_pause();
 			return -1;
 		}
 		else if (sys_status & SS_ABORT) {
 			term->newline();
-			term->lncntr = 0;
+			reset_pause();
 			return -1;
 		}
 		else if (ch == CR) {
 			term->newline();
-			term->lncntr = 0;
+			reset_pause();
 			if (!n)
 				return dflt;
 			return i;
@@ -721,7 +744,7 @@ int sbbs_t::getnum(uint max, uint dflt, char* navkey)
 			outchar(ch);
 			if (i * 10UL > max && !(useron.misc & COLDKEYS) && keybuf_level() < 1) {
 				term->newline();
-				term->lncntr = 0;
+				reset_pause();
 				return i;
 			}
 		}

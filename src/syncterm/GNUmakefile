@@ -22,7 +22,6 @@ endif
 
 ifeq ($(os),sunos)    # Solaris
  LDFLAGS += -lnsl -lrt -lcurses
- CFLAGS	+=	-DNEED_CFMAKERAW
 endif
 
 # SSH (DeuceSSH) and crypto (TLS + encrypted INI through xptls,

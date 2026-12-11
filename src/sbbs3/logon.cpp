@@ -75,7 +75,7 @@ bool sbbs_t::logon_process()
 		sys_status ^= SS_QWKLOGON;
 
 	if (useron_is_guest()) {
-		useron.misc = (cfg.new_misc & (~ASK_NSCAN));
+		useron.misc = (cfg.new_misc & (~ASK_NSCAN)) | AUTOTERM;
 		useron.rows = TERM_ROWS_AUTO;
 		useron.cols = TERM_COLS_AUTO;
 		useron.misc &= ~TERM_FLAGS;
@@ -220,7 +220,7 @@ bool sbbs_t::logon_process()
 			const char* filename = filenames[i];
 			file_t      f = {{}};
 			if (batch_file_get(&cfg, ini, filename, &f)) {
-				bprintf(text[FileAddedToUlQueue], f.name, i + 1, cfg.max_batup);
+				bprintf(P_WORDWRAP, text[FileAddedToUlQueue], f.name, i + 1, cfg.max_batup);
 				smb_freefilemem(&f);
 			} else
 				batch_file_remove(&cfg, useron.number, XFER_BATCH_UPLOAD, filename);
@@ -244,7 +244,7 @@ bool sbbs_t::logon_process()
 			else {
 				char tmp2[256];
 				getfilesize(&cfg, &f);
-				bprintf(text[FileAddedToBatDlQueue]
+				bprintf(P_WORDWRAP, text[FileAddedToBatDlQueue]
 				        , f.name, i + 1, cfg.max_batdn
 				        , byte_estimate_to_str(f.cost, tmp, sizeof(tmp), 1, 1)
 				        , byte_estimate_to_str(f.size, tmp2, sizeof(tmp2), 1, 1)
@@ -357,7 +357,7 @@ bool sbbs_t::logon_process()
 
 	if (!(sys_status & SS_QWKLOGON)) {
 		bool invoked;
-		if (exec_mod("logon", cfg.logon_mod, &invoked) != 0 && invoked)
+		if (exec_mod(&cfg.logon_mod, &invoked) != 0 && invoked)
 			return false;
 		if (!online)
 			return false;
@@ -471,7 +471,7 @@ bool sbbs_t::logon_process()
 		bprintf(text[AccountWillExpireInNDays], (useron.expire - now) / (1440L * 60L));
 
 	if (criterrs && useron_is_sysop())
-		bprintf(text[CriticalErrors], criterrs);
+		bprintf(P_WORDWRAP, text[CriticalErrors], criterrs);
 	if ((i = getuserxfers(&cfg, /* from: */ NULL, useron.number)) != 0)
 		bprintf(text[UserXferForYou], i, i > 1 ? "s" : nulstr);
 	if ((i = getuserxfers(&cfg, useron.alias, /* to: */ 0)) != 0)

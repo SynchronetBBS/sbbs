@@ -136,12 +136,10 @@ ifdef X_PATH
  MKFLAGS	+=	X_PATH=$(X_PATH)
 endif
 
-# Check for GLADE
+# Check for GTK 3 (the GTK-based sysop tools use GtkBuilder, not libglade)
 ifndef NO_GTK
- ifeq ($(shell pkg-config libglade-2.0 --exists && echo YES),YES)
-  ifeq ($(shell pkg-config gtk+-2.0 --atleast-version=2.6 && echo YES),YES)
-    USE_GLADE	:=	YES
-  endif
+ ifeq ($(shell pkg-config gtk+-3.0 --exists && echo YES),YES)
+  USE_GTK	:=	YES
  endif
 endif
 
@@ -157,7 +155,7 @@ binaries:	sbbs3 gtkutils syncview sexpots
 externals:	sbj dpoker tbd
 
 sbbs3:	src
-	$(MAKE) -C $(REPODIR)/src/sbbs3 $(MKFLAGS) $(SETCAP)
+	$(MAKE) -C $(REPODIR)/src/sbbs3 $(MKFLAGS)
 
 sexpots:	src
 	$(MAKE) -C $(REPODIR)/src/sexpots $(MKFLAGS)
@@ -172,7 +170,7 @@ tbd:	run
 	$(MAKE) -C $(SBBSDIR)/xtrn/tbd $(MKFLAGS) SRC_ROOT=$(REPODIR)/src XPDEV=$(REPODIR)/src/xpdev/
 
 gtkutils:	src
-ifdef USE_GLADE
+ifdef USE_GTK
 	$(MAKE) -C $(REPODIR)/src/sbbs3 $(MKFLAGS) gtkutils
 endif
 
@@ -183,7 +181,11 @@ install: build
 	@echo Installing to $(SBBSDIR)
 	SBBSEXEC=$(SBBSDIR)/exec $(MAKE) -C $(REPODIR)/src/sbbs3 $(MKFLAGS) $(INSTALL)
 	$(INSBIN) $(REPODIR)/src/sexpots/$(CCPRE).$(machine).exe.$(BUILDPATH)/sexpots $(SBBSDIR)/exec/sexpots
-ifndef SETCAP
+# setcap goes last: (re)linking or copying sbbs drops its file capabilities
+ifdef SETCAP
+	sudo `whereis -b setcap | cut -d" " -f2` 'cap_net_bind_service=+ep' \
+		`realpath $(SBBSDIR)/exec/sbbs`
+else
 	-chown -R $(SBBSCHOWN) $(SBBSDIR)
 	-chown -h $(SBBSCHOWN) $(SBBSDIR)/exec/*
 endif
@@ -200,7 +202,8 @@ endif
 src: $(REPODIR)
 
 run: $(SBBSDIR)/ctrl $(SBBSDIR)/docs $(SBBSDIR)/exec $(SBBSDIR)/text $(SBBSDIR)/web $(SBBSDIR)/webv4 $(SBBSDIR)/webmail \
-	$(SBBSDIR)/xtrn $(SBBSDIR)/node1 $(SBBSDIR)/node2 $(SBBSDIR)/node3 $(SBBSDIR)/node4
+	$(SBBSDIR)/xtrn $(SBBSDIR)/node1 $(SBBSDIR)/node2 $(SBBSDIR)/node3 $(SBBSDIR)/node4 \
+	$(SBBSDIR)/.claude/skills
 
 
 $(SBBSDIR)/ctrl: $(SBBSDIR) $(REPODIR)
@@ -238,6 +241,11 @@ $(SBBSDIR)/webmail: $(SBBSDIR) $(REPODIR)
 
 $(SBBSDIR)/xtrn: $(SBBSDIR) $(REPODIR)
 	$(INSBIN) $(REPODIR)/xtrn $(SBBSDIR)
+
+# Agent skills, used by Claude Code when run in $(SBBSDIR)
+$(SBBSDIR)/.claude/skills: $(SBBSDIR) $(REPODIR)
+	mkdir -p $(SBBSDIR)/.claude
+	$(INSBIN) $(REPODIR)/.claude/skills $(SBBSDIR)/.claude
 
 $(SBBSDIR):
 	@[ ! -e $(SBBSDIR) ] && mkdir $(SBBSDIR);

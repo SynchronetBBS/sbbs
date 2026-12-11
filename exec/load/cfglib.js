@@ -12,16 +12,8 @@ function read_sections(f, prefix)
 // would not survive being written back (e.g. extension=001 would become 1)
 function read_string_sections(f, prefix)
 {
-	var list = [];
-	var sections = f.iniGetSections(prefix);
-	for(var i = 0; i < sections.length; i++) {
-		var obj = { code: sections[i].substr(prefix.length) };
-		var keys = f.iniGetKeys(sections[i]);
-		for(var k = 0; k < keys.length; k++)
-			obj[keys[k]] = f.iniGetValue(sections[i], keys[k], "");
-		list.push(obj);
-	}
-	return list;
+	return f.iniGetAllObjects("code", prefix, /* lowercase: */false, /* blanks: */true
+		, /* strings: */true);
 }
 
 // The file type handler sections of file.ini, which share one format

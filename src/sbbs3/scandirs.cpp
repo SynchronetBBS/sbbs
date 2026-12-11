@@ -41,22 +41,31 @@ void sbbs_t::scandirs(int mode)
 	int  i, k;
 
 	bool invoked;
-	exec_mod("scan directories", cfg.scandirs_mod, &invoked, "0 %u", mode);
+	exec_mod(&cfg.scandirs_mod, &invoked, "0 %u", mode);
 	if (invoked)
 		return;
 
 	if (!usrlibs)
 		return;
-	mnemonics(text[DirLibOrAll]);
-	SAFEPRINTF2(keys, "%s%c\r", text[DirLibKeys], all_key());
-	ch = (char)getkeys(keys, 0);
-	if (sys_status & SS_ABORT || ch == CR) {
-		term->lncntr = 0;
+	bool quit;
+	{
+		SAFEPRINTF2(keys, "%s%c", text[DirLibKeys], all_key());
+		cmd_keys_scope keys_scope(this, keys);
+		add_quit_key(keys, sizeof keys);
+		mnemonics(text[DirLibOrAll]);
+		SAFECAT(keys, "\r");
+		ch = (char)getkeys(keys, 0);
+		quit = is_quit_key(ch);
+	}
+	if (quit || sys_status & SS_ABORT) {
+		reset_pause();
 		return;
 	}
+	if (ch == CR) // [All] is the default
+		ch = all_key();
 	if (ch != all_key()) {
 		if (mode & FL_ULTIME) {            /* New file scan */
-			bprintf(text[NScanHdr], timestr(ns_time));
+			bprintf(P_WORDWRAP, text[NScanHdr], timestr(ns_time));
 		}
 		else if (mode == FL_NO_HDR) {      /* Search for a string */
 			if (!getfilespec(str))
@@ -66,13 +75,13 @@ void sbbs_t::scandirs(int mode)
 			if (text[DisplayExtendedFileInfoQ][0] && !noyes(text[DisplayExtendedFileInfoQ]))
 				mode |= FL_EXT;
 			if (sys_status & SS_ABORT) {
-				term->lncntr = 0;
+				reset_pause();
 				return;
 			}
 			{
 				bool_expr_t* expr = get_search_string(str, 120, K_LINE | K_UPPER);
 				if (expr == NULL) {
-					term->lncntr = 0;
+					reset_pause();
 					return;
 				}
 				bool_expr_free(expr);
@@ -124,7 +133,7 @@ void sbbs_t::scanalldirs(int mode)
 	int  i, j, k, d;
 
 	bool invoked;
-	exec_mod("scan directories", cfg.scandirs_mod, &invoked, "1 %u", mode);
+	exec_mod(&cfg.scandirs_mod, &invoked, "1 %u", mode);
 	if (invoked)
 		return;
 
@@ -132,7 +141,7 @@ void sbbs_t::scanalldirs(int mode)
 		return;
 	k = 0;
 	if (mode & FL_ULTIME) {            /* New file scan */
-		bprintf(text[NScanHdr], timestr(ns_time));
+		bprintf(P_WORDWRAP, text[NScanHdr], timestr(ns_time));
 	}
 	else if (mode == FL_NO_HDR) {      /* Search for a string */
 		if (!getfilespec(str))
@@ -142,13 +151,13 @@ void sbbs_t::scanalldirs(int mode)
 		if (text[DisplayExtendedFileInfoQ][0] && !noyes(text[DisplayExtendedFileInfoQ]))
 			mode |= FL_EXT;
 		if (sys_status & SS_ABORT) {
-			term->lncntr = 0;
+			reset_pause();
 			return;
 		}
 		{
 			bool_expr_t* expr = get_search_string(str, 120, K_LINE | K_UPPER);
 			if (expr == NULL) {
-				term->lncntr = 0;
+				reset_pause();
 				return;
 			}
 			bool_expr_free(expr);

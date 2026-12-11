@@ -1,11 +1,20 @@
 // Cyrptlib Keyset...
 
 #include "sbbs.h"
+#include "jsdocreg.h"
+
+#ifdef BUILD_JSDOCS
+static const char js_cryptkeyset_desc[] = "Class used for storing CryptContext keys";
+static const char js_cryptkeyset_desc_ctor[] = "To create a new CryptKeyset object: `var c = new CryptKeyset(`*`filename`*` [ `*`opts = "
+	                           "CryptKeyset.KEYOPT.NONE`*` ])`\\\n where *filename* is the name of the file to create, "
+	                           "and *opts* is a value from CryptKeyset.KEYOPT";
+#endif
 #include <cryptlib.h>
 #include "js_request.h"
 #include "js_cryptcon.h"
 #include "js_cryptcert.h"
 #include "ssl.h"
+
 
 struct private_data {
 	CRYPT_KEYSET ks;
@@ -331,16 +340,6 @@ js_cryptkeyset_set(JSContext *cx, JSObject *obj, jsid id, JSBool strict, jsval *
 	return JS_TRUE;
 }
 
-#ifdef BUILD_JSDOCS
-static const char*        cryptkeyset_prop_desc[] = {
-	"Keyopt constant (CryptKeyset.KEYOPT.XXX):<ul class=\"showList\">\n"
-	"<li>CryptKeyset.KEYOPT.NONE</li>\n"
-	"<li>CryptKeyset.KEYOPT.READONLY</li>\n"
-	"<li>CryptKeyset.KEYOPT.CREATE</li>\n"
-	, NULL
-};
-#endif
-
 static jsSyncPropertySpec js_cryptkeyset_properties[] = {
 /*	name				,tinyid						,flags,				ver	*/
 	{0}
@@ -348,7 +347,7 @@ static jsSyncPropertySpec js_cryptkeyset_properties[] = {
 
 static jsSyncMethodSpec   js_cryptkeyset_functions[] = {
 	{"add_private_key", js_add_private_key, 0,  JSTYPE_VOID,    "CryptContext, password"
-	 , JSDOCSTR("Add a private key to the keyset, encrypting it with &lt;password&gt;.")
+	 , JSDOCSTR("Add a private key to the keyset, encrypting it with <password>.")
 	 , 316},
 	{"add_public_key",  js_add_public_key,  0,  JSTYPE_VOID,    "CryptCert"
 	 , JSDOCSTR("Add a public key (certificate) to the keyset.")
@@ -357,13 +356,13 @@ static jsSyncMethodSpec   js_cryptkeyset_functions[] = {
 	 , JSDOCSTR("Close the keyset.")
 	 , 316},
 	{"delete_key",      js_delete_key,      0,  JSTYPE_VOID,    "label"
-	 , JSDOCSTR("Delete the key with &lt;label&gt; from the keyset.")
+	 , JSDOCSTR("Delete the key with <label> from the keyset.")
 	 , 316},
 	{"get_private_key", js_get_private_key, 0,  JSTYPE_OBJECT,  "label, password"
-	 , JSDOCSTR("Return a CryptContext from the private key with <label> encrypted with &lt;password&gt;.")
+	 , JSDOCSTR("Return a CryptContext from the private key with <label> encrypted with <password>.")
 	 , 316},
 	{"get_public_key",  js_get_public_key,  0,  JSTYPE_OBJECT,  "label"
-	 , JSDOCSTR("Return a CryptCert from the public key with &lt;label&gt;.")
+	 , JSDOCSTR("Return a CryptCert from the public key with <label>.")
 	 , 316},
 	{0}
 };
@@ -463,28 +462,9 @@ js_cryptkeyset_constructor(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 
-#ifdef BUILD_JSDOCS
-	js_DescribeSyncObject(cx, obj, "Class used for storing CryptContext keys", 31601);
-	js_DescribeSyncConstructor(cx, obj, "To create a new CryptKeyset object: "
-	                           "<tt>var c = new CryptKeyset(<i>filename</i> [ <i>opts = CryptKeyset.KEYOPT.NONE</i> ])</tt><br> "
-	                           "where <i>filename</i> is the name of the file to create, and <i>opts</i> "
-	                           "is a value from CryptKeyset.KEYOPT"
-	                           );
-	js_CreateArrayOfStrings(cx, obj, "_property_desc_list", cryptkeyset_prop_desc, JSPROP_READONLY);
-#endif
 
 	return JS_TRUE;
 }
-
-#ifdef BUILD_JSDOCS
-static const char* cryptkeyset_keyopt_prop_desc[] = {
-	"No special access options (this option implies read/write access).",
-	"<p>Read-only keyset access. This option is automatically enabled by cryptlib for keyset types that have read-only restrictions enforced by the nature of the keyset, the operating system, or user access rights.</p>"
-	"<p>Unless you specifically require write access to the keyset, you should use this option since it allows cryptlib to optimise its buffering and access strategies for the keyset.</p>",
-	"Create a new keyset. This option is only valid for writeable keyset types, which includes keysets implemented as databases and cryptlib key files.",
-	NULL
-};
-#endif
 
 JSObject* js_CreateCryptKeysetClass(JSContext* cx, JSObject* parent)
 {
@@ -511,13 +491,46 @@ JSObject* js_CreateCryptKeysetClass(JSContext* cx, JSObject* parent)
 			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
 			JS_DefineProperty(cx, opts, "CREATE", INT_TO_JSVAL(CRYPT_KEYOPT_CREATE), NULL, NULL
 			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-#ifdef BUILD_JSDOCS
-			js_CreateArrayOfStrings(cx, opts, "_property_desc_list", cryptkeyset_keyopt_prop_desc, JSPROP_READONLY);
-			js_DescribeSyncObject(cx, opts, "Associative array of keyset option constants", 318);
-#endif
 			JS_DeepFreezeObject(cx, opts);
 		}
 	}
 
 	return cksobj;
 }
+
+#ifdef BUILD_JSDOCS
+static jsSyncPropertySpec js_cryptkeyset_keyopt_doc_properties[] = {
+/*		 name,	tinyid,	flags,	ver	*/
+	{   "NONE",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
+	    , JSDOCSTR("No special access options (this option implies read/write access).") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "READONLY",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
+	    , JSDOCSTR("Read-only keyset access. This option is automatically enabled by cryptlib for keyset "
+		"types that have read-only restrictions enforced by the nature of the keyset, the "
+		"operating system, or user access rights.\n"
+		"\nUnless you specifically require write access to the keyset, you should use this option "
+		"since it allows cryptlib to optimise its buffering and access strategies for the keyset.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "CREATE",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
+	    , JSDOCSTR("Create a new keyset. This option is only valid for writeable keyset types, which includes "
+		"keysets implemented as databases and cryptlib key files.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{0}
+};
+
+void js_register_cryptkeyset_docs(jsdoc_registry_t* reg)
+{
+	{
+		jsdoc_object_t obj = {"CryptKeyset", js_cryptkeyset_desc, 31601, js_cryptkeyset_properties, js_cryptkeyset_functions, NULL, js_cryptkeyset_desc_ctor, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"CryptKeyset (class)", NULL, 0, NULL, NULL, NULL, NULL, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"CryptKeyset.KEYOPT", "Associative array of keyset option constants", 31800, NULL, NULL, NULL, NULL, NULL, 0, js_cryptkeyset_keyopt_doc_properties};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+}
+#endif

@@ -20,8 +20,16 @@
  ****************************************************************************/
 
 #include "sbbs.h"
+#include "jsdocreg.h"
+
+#ifdef BUILD_JSDOCS
+static const char js_com_desc[] = "Class used for serial port communications";
+static const char js_com_desc_ctor[] = "To create a new COM object: `var c = new COM(`*`device`*`)`\\\n"
+	                           "where *device* = `COMx` (e.g. COM1) for Win32 or `/dev/ttyXY` for \\*nix (e.g. /dev/ttyu0)";
+#endif
 #include "comio.h"
 #include "js_request.h"
+
 
 #ifdef JAVASCRIPT
 
@@ -511,23 +519,6 @@ enum {
 
 };
 
-#ifdef BUILD_JSDOCS
-static const char* com_prop_desc[] = {
-	"Error status for the last COM operation that failed - <small>READ ONLY</small>"
-	, "<tt>true</tt> if port is in a connected state - <small>READ ONLY</small>"
-	, "Enable debug logging"
-	, "COM handle (advanced uses only)"
-	, "<tt>true</tt> if binary data is to be sent in Network Byte Order (big end first), default is <tt>true</tt>"
-	, "COM port Baud rate"
-	, "Device name"
-	, "Data Terminal Ready"
-	, "Clear To Send"
-	, "Data Set Ready"
-	, "Ring Indicator"
-	, "Data Carrier Detect"
-	, NULL
-};
-#endif
 
 static JSBool js_com_set(JSContext *cx, JSObject *obj, jsid id, JSBool strict, jsval *vp)
 {
@@ -678,19 +669,32 @@ static JSBool js_com_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 static jsSyncPropertySpec js_com_properties[] = {
 /*		 name				,tinyid					,flags,				ver	*/
 
-	{   "error", COM_PROP_LAST_ERROR, COM_PROP_FLAGS,    315 },
-	{   "last_error", COM_PROP_LAST_ERROR, JSPROP_READONLY,   315 },            /* alias */
-	{   "is_open", COM_PROP_IS_OPEN, COM_PROP_FLAGS,    315 },
-	{   "debug", COM_PROP_DEBUG, JSPROP_ENUMERATE,  315 },
-	{   "descriptor", COM_PROP_DESCRIPTOR, JSPROP_ENUMERATE,  315 },
-	{   "network_byte_order", COM_PROP_NETWORK_ORDER, JSPROP_ENUMERATE,  315 },
-	{   "baud_rate", COM_PROP_BAUD_RATE, JSPROP_ENUMERATE,  315 },
-	{   "device", COM_PROP_DEVICE, COM_PROP_FLAGS,    315 },
-	{   "dtr", COM_PROP_DTR, JSPROP_ENUMERATE,  315 },
-	{   "cts", COM_PROP_CTS, COM_PROP_FLAGS,    315 },
-	{   "dsr", COM_PROP_DSR, COM_PROP_FLAGS,    315 },
-	{   "ring", COM_PROP_RING, COM_PROP_FLAGS,    315 },
-	{   "dcd", COM_PROP_DCD, COM_PROP_FLAGS,    315 },
+	{   "error", COM_PROP_LAST_ERROR, COM_PROP_FLAGS,    315
+		, JSDOCSTR("Error status for the last COM operation that failed") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "last_error", COM_PROP_LAST_ERROR, JSPROP_READONLY,   315 , NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},            /* alias */
+	{   "is_open", COM_PROP_IS_OPEN, COM_PROP_FLAGS,    315
+		, JSDOCSTR("`true` if port is in a connected state") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "debug", COM_PROP_DEBUG, JSPROP_ENUMERATE,  315
+		, JSDOCSTR("Enable debug logging") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "descriptor", COM_PROP_DESCRIPTOR, JSPROP_ENUMERATE,  315
+		, JSDOCSTR("COM handle (advanced uses only)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "network_byte_order", COM_PROP_NETWORK_ORDER, JSPROP_ENUMERATE,  315
+		, JSDOCSTR("`true` if binary data is to be sent in Network Byte Order (big end first), default is "
+		           "`true`") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "baud_rate", COM_PROP_BAUD_RATE, JSPROP_ENUMERATE,  315
+		, JSDOCSTR("COM port Baud rate") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "device", COM_PROP_DEVICE, COM_PROP_FLAGS,    315
+		, JSDOCSTR("Device name") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "dtr", COM_PROP_DTR, JSPROP_ENUMERATE,  315
+		, JSDOCSTR("Data Terminal Ready") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "cts", COM_PROP_CTS, COM_PROP_FLAGS,    315
+		, JSDOCSTR("Clear To Send") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "dsr", COM_PROP_DSR, COM_PROP_FLAGS,    315
+		, JSDOCSTR("Data Set Ready") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "ring", COM_PROP_RING, COM_PROP_FLAGS,    315
+		, JSDOCSTR("Ring Indicator") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "dcd", COM_PROP_DCD, COM_PROP_FLAGS,    315
+		, JSDOCSTR("Data Carrier Detect") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{0}
 };
 
@@ -701,28 +705,28 @@ static jsSyncMethodSpec js_com_functions[] = {
 	{"open",     js_open,     2,    JSTYPE_BOOLEAN, JSDOCSTR("")
 	 , JSDOCSTR("Connect to a COM port")
 	 , 315},
-	{"write",       js_send,        1,  JSTYPE_ALIAS },
+	{"write",       js_send,        1,  JSTYPE_ALIAS , NULL, NULL, 31501},
 	{"send",        js_send,        1,  JSTYPE_BOOLEAN, JSDOCSTR("data")
 	 , JSDOCSTR("Send a string (AKA write)")
 	 , 315},
 	{"sendfile",    js_sendfile,    1,  JSTYPE_BOOLEAN, JSDOCSTR("path/filename")
 	 , JSDOCSTR("Send an entire file over the port")
 	 , 315},
-	{"writeBin",    js_sendbin,     1,  JSTYPE_ALIAS },
+	{"writeBin",    js_sendbin,     1,  JSTYPE_ALIAS , NULL, NULL, 31501},
 	{"sendBin",     js_sendbin,     1,  JSTYPE_BOOLEAN, JSDOCSTR("value [,bytes=4]")
 	 , JSDOCSTR("Send a binary integer over the port, default number of bytes is 4 (32-bits)")
 	 , 315},
-	{"read",        js_recv,        1,  JSTYPE_ALIAS },
+	{"read",        js_recv,        1,  JSTYPE_ALIAS , NULL, NULL, 31501},
 	{"recv",        js_recv,        1,  JSTYPE_STRING,  JSDOCSTR("[maxlen=512 [,timeout=30]]")
 	 , JSDOCSTR("Receive a string, default maxlen is 512 characters, default timeout is 30 seconds (AKA read)")
 	 , 315},
-	{"readline",    js_recvline,    0,  JSTYPE_ALIAS },
-	{"readln",      js_recvline,    0,  JSTYPE_ALIAS },
+	{"readline",    js_recvline,    0,  JSTYPE_ALIAS , NULL, NULL, 31501},
+	{"readln",      js_recvline,    0,  JSTYPE_ALIAS , NULL, NULL, 31501},
 	{"recvline",    js_recvline,    0,  JSTYPE_STRING,  JSDOCSTR("[maxlen=512] [,timeout=30.0]")
 	 , JSDOCSTR("Receive a line-feed terminated string, default maxlen is 512 characters, default timeout is 30 seconds (AKA readline and readln)")
 	 , 315},
-	{"readBin",     js_recvbin,     0,  JSTYPE_ALIAS },
-	{"recvBin",     js_recvbin,     0,  JSTYPE_NUMBER,  JSDOCSTR("[bytes=4 [,timeout=30]")
+	{"readBin",     js_recvbin,     0,  JSTYPE_ALIAS , NULL, NULL, 31501},
+	{"recvBin",     js_recvbin,     0,  JSTYPE_NUMBER,  JSDOCSTR("[bytes=4] [,timeout=30]")
 	 , JSDOCSTR("Receive a binary integer from the port, default number of bytes is 4 (32-bits), default timeout is 30 seconds")
 	 , 315},
 	{0}
@@ -805,14 +809,6 @@ js_com_constructor(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 
-#ifdef BUILD_JSDOCS
-	js_DescribeSyncObject(cx, obj, "Class used for serial port communications", 31501);
-	js_DescribeSyncConstructor(cx, obj, "To create a new COM object: "
-	                           "<tt>var c = new COM(<i>device</i>)</tt><br>"
-	                           "where <i>device</i> = <tt>COMx</tt> (e.g. COM1) for Win32 or <tt>/dev/ttyXY</tt> for *nix (e.g. /dev/ttyu0)"
-	                           );
-	js_CreateArrayOfStrings(cx, obj, "_property_desc_list", com_prop_desc, JSPROP_READONLY);
-#endif
 
 	dbprintf(FALSE, p, "object constructed");
 	return JS_TRUE;
@@ -861,5 +857,16 @@ JSObject* js_CreateCOMObject(JSContext* cx, JSObject* parent, const char *name, 
 
 	return obj;
 }
+
+#ifdef BUILD_JSDOCS
+void js_register_com_docs(jsdoc_registry_t* reg)
+{
+	{
+		jsdoc_object_t obj = {"COM", js_com_desc, 31501, js_com_properties, js_com_functions, NULL, js_com_desc_ctor, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+}
+#endif
 
 #endif  /* JAVSCRIPT */

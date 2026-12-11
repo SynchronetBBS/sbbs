@@ -389,9 +389,12 @@ void sbbs_t::show_thread(uint32_t msgnum, post_t* post, unsigned curmsg, int thr
 	        , post[i].num
 //		,msg.hdr.number
 	        , (unsigned)i == curmsg ? '>' : ':');
+	int name_width = (int)term->cols - (int)term->column - 12;
+	if (name_width < 1)
+		name_width = 1;
 	bprintf("\1w%-*.*s\1g%c\1g%c \1w%s\r\n"
-	        , (int)(term->cols - term->column - 12)
-	        , (int)(term->cols - term->column - 12)
+	        , name_width
+	        , name_width
 	        , msg.hdr.attr & MSG_ANONYMOUS && !sub_op(smb.subnum)
 	        ? text[Anonymous] : msghdr_field(&msg, msg.from)
 	        , (unsigned)i == curmsg ? '<' : ' '
@@ -425,8 +428,8 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 	, done = 0, domsg = 1, *buf;
 	char     find_buf[128];
 	char     tmp[128];
-	char     savepath[MAX_PATH + 1]{};
 	int      i;
+	int      replyto = 0;
 	int64_t  i64;
 	int      quit = 0;
 	uint     usub, ugrp, reads = 0;
@@ -443,10 +446,19 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 	action = NODE_RMSG;
 	cursubnum = subnum;   /* for ARS */
 
-	bool invoked;
-	i = exec_mod("scan messages", cfg.scanposts_mod, &invoked, "%s %u %s", cfg.sub[subnum]->code, mode, find);
-	if (invoked)
-		return i;
+	// A sub-board with nothing new is handled by the early exits below (#1438)
+	bool nothing_new = false;
+	if ((mode & SCAN_NEW) && !(mode & SCAN_BACK)
+	    && cfg.scanposts_mod.cmd != NULL && cfg.scanposts_mod.cmd[0] != NULL
+	    && chk_ar(cfg.sub[subnum]->read_ar, &useron, &client)) {
+		nothing_new = getlastmsg(subnum, &last, 0) == 0 || subscan[subnum].ptr >= last;
+	}
+	if (!nothing_new) {
+		bool invoked;
+		i = exec_mod(&cfg.scanposts_mod, &invoked, "%s %u %s", cfg.sub[subnum]->code, mode, find);
+		if (invoked)
+			return i;
+	}
 	find_buf[0] = 0;
 	if (!chk_ar(cfg.sub[subnum]->read_ar, &useron, &client)) {
 		bprintf(text[CantReadSub]
@@ -455,7 +467,7 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 	}
 	ZERO_VAR(msg);              /* init to NULL, specify not-allocated */
 	if (!(mode & SCAN_CONT))
-		term->lncntr = 0;
+		reset_pause();
 	if ((msgs = getlastmsg(subnum, &last, 0)) == 0) {
 		if (mode & (SCAN_NEW | SCAN_TOYOU))
 			bprintf(text[NScanStatusFmt]
@@ -504,7 +516,7 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 		for (smb.curmsg = 0; smb.curmsg < smb.msgs; smb.curmsg++)
 			if (subscan[subnum].ptr < post[smb.curmsg].idx.number)
 				break;
-		term->lncntr = 0;
+		reset_pause();
 		bprintf(text[NScanStatusFmt]
 		        , cfg.grp[cfg.sub[subnum]->grp]->sname, cfg.sub[subnum]->lname, smb.msgs - smb.curmsg, msgs);
 		if (!smb.msgs) {       /* no messages at all */
@@ -525,7 +537,7 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 	}
 	else {
 		term->cleartoeol();
-		term->lncntr = 0;
+		reset_pause();
 		if (mode & SCAN_TOYOU)
 			bprintf(text[NScanStatusFmt]
 			        , cfg.grp[cfg.sub[subnum]->grp]->sname, cfg.sub[subnum]->lname, smb.msgs, msgs);
@@ -808,10 +820,10 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 		}
 		sync();
 		if (unvalidated < smb.curmsg)
-			bprintf(text[UnvalidatedWarning], unvalidated + 1);
+			bprintf(P_WORDWRAP, text[UnvalidatedWarning], unvalidated + 1);
 		if (term->lncntr >= term->rows - 2)
 			term->lncntr--;
-		bprintf(text[ReadingSub], ugrp, cfg.grp[cfg.sub[subnum]->grp]->sname
+		bprintf(P_WORDWRAP, text[ReadingSub], ugrp, cfg.grp[cfg.sub[subnum]->grp]->sname
 		        , usub, cfg.sub[subnum]->sname, smb.curmsg + 1, smb.msgs);
 		snprintf(str, sizeof str, "ABCDEFHILMNPQRTUVY?*<>[]{}-+()\b%c%c%c%c"
 		         , TERM_KEY_LEFT
@@ -1028,7 +1040,7 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 			case 'L':   /* List messages */
 				domsg = 0;
 				bool invoked;
-				exec_mod("list messages", cfg.listmsgs_mod, &invoked, "%s %u", cfg.sub[subnum]->code, mode);
+				exec_mod(&cfg.listmsgs_mod, &invoked, "%s %u", cfg.sub[subnum]->code, mode);
 				if (invoked)
 					break;
 				if ((i64 = get_start_msgnum(&smb, 1)) < 0)
@@ -1056,7 +1068,10 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 				SAFECOPY(str2, format_text(Regarding
 				                           , msghdr_field(&msg, msg.subj)
 				                           , timestr(smb_time(msg.hdr.when_written))));
-				if (msg.from_net.addr == NULL)
+				replyto = local_replyto(&msg);
+				if (replyto)
+					username(&cfg, replyto, str);
+				else if (msg.from_net.addr == NULL)
 					SAFECOPY_UTF8(str, msg.from);
 				else if (msg.from_net.type == NET_FIDO)
 					SAFEPRINTF2(str, "%s@%s", msg.from
@@ -1069,9 +1084,12 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 				}
 				else
 					SAFEPRINTF2(str, "%s@%s", msg.from, (char *)msg.from_net.addr);
+				SAFECOPY(tmp, str);
 				bputs(text[Email]);
 				if (!getstr(str, 60, K_EDIT | K_AUTODEL))
 					break;
+				if (replyto && strcmp(str, tmp) != 0)
+					replyto = 0;
 
 				FREE_AND_NULL(post);
 				quotemsg(&smb, &msg, /* include tails: */ true);
@@ -1082,7 +1100,7 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 						netmail(str, msg.subj, WM_QUOTE);
 				}
 				else {
-					i = atoi(str);
+					i = replyto ? replyto : atoi(str);
 					if (!i) {
 						if (cfg.sub[subnum]->misc & SUB_NAME)
 							i = finduserstr(0, USER_NAME, str);
@@ -1317,16 +1335,10 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 						case 'Q':
 							break;
 						case 'S':   /* Save/Append message to another file */
-							bputs(text[FileToWriteTo]);
 							{
 								char section[128];
-								const char* key = "savepath";
 								SAFEPRINTF(section, "sub %s", cfg.sub[subnum]->code);
-								user_get_property(&cfg, useron.number, section, key, savepath, sizeof(savepath) - 1);
-								if (getstr(savepath, sizeof(savepath) - 1, K_EDIT | K_LINE | K_AUTODEL) > 0) {
-									if (msgtotxt(&smb, &msg, savepath, /* header: */ true, /* mode: */ GETMSGTXT_ALL))
-										user_set_property(&cfg, useron.number, section, key, savepath);
-								}
+								savemsgtotxt(&smb, &msg, section);
 							}
 							break;
 						case 'T':   /* Twit-list the sender */
@@ -1698,7 +1710,7 @@ int sbbs_t::listsub(int subnum, int mode, int start, const char* search)
 
 	if ((mode & SCAN_INDEX)) {
 		bool invoked;
-		i = exec_mod("list messages", cfg.listmsgs_mod, &invoked, "%s %u", cfg.sub[subnum]->code, mode);
+		i = exec_mod(&cfg.listmsgs_mod, &invoked, "%s %u", cfg.sub[subnum]->code, mode);
 		if (invoked)
 			return i;
 	}

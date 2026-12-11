@@ -387,7 +387,7 @@ void sbbs_t::qwk_sec()
 	if (useron.rest & UREST_QWK_NODE)
 		getusrsubs();
 	delfiles(cfg.temp_dir, ALLFILES);
-	if (exec_mod("QWK section", cfg.qwksec_mod) != 0)
+	if (exec_mod(&cfg.qwksec_mod) != 0)
 		bprintf(text[DirectoryDoesNotExist], "QWK (module)");
 	delfiles(cfg.temp_dir, ALLFILES);
 }

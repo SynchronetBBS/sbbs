@@ -25,4 +25,5 @@
 
 nhb[nhcRnhb]emove @FilesNoun@ @POS:25@ncDelete from disk and/or database (hDelnc key too)
 nhb[nhcMnhb]ove @FilesNoun@ @POS:25@ncMove to another directoryn
+nhb[nhcFnhb]ix Description @POS:25@ncEdit the one-line descriptionn
 )

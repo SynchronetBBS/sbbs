@@ -653,7 +653,6 @@ cterm_handle_sr(struct cterminal *cterm, int *speed)	/* CSI SP A */
 void
 cterm_handle_sgr(struct cterminal *cterm, int *speed)	/* CSI m — Select Graphic Rendition */
 {
-	int i;
 	(void)speed;
 	/* Inject the SGR 0 default ONLY when the sequence arrived empty
 	 * and nothing has been consumed by an upstream cascade layer.
@@ -661,11 +660,7 @@ cterm_handle_sgr(struct cterminal *cterm, int *speed)	/* CSI m — Select Graphi
 	 * the ECMA-48 reset default to clobber the attributes it set. */
 	if (cterm_seq_defaults_apply(cterm))
 		cterm_seq_default(cterm, 0, 0);
-	for (i = 0; i < cterm->seq_param_count; i++) {
-		if (cterm_seq_param_consumed(cterm, i))
-			continue;
-		cterm_apply_sgr(cterm, &i);
-	}
+	cterm_apply_sgr(cterm, 0);
 	textattr(cterm->attr);
 	setcolour(cterm->fg_color, cterm->bg_color);
 }
@@ -1509,44 +1504,21 @@ seq_feed(struct cterminal *cterm, unsigned char ch)
 					cterm->seq_cur_has_sub = false;
 				}
 				else if (ch == ':') {
-					if (!cterm->seq_cur_has_sub) {
-						if (cterm->seq_param_count < MAX_SEQ_PARAMS) {
-							cterm->seq_param_int[cterm->seq_param_count] =
-							    cterm->seq_cur_has_digits
-							        ? cterm->seq_cur_value : UINT64_MAX;
-						}
-						cterm->seq_cur_has_sub = true;
-					}
-					cterm->seq_cur_value = 0;
-					cterm->seq_cur_has_digits = false;
+					/* Keep the main value. Handlers read subparameters from seq_params. */
+					cterm->seq_cur_has_sub = true;
 				}
-				else {
-					/* Digit 0x30-0x39 */
+				else if (!cterm->seq_cur_has_sub) {
 					cterm->seq_cur_value = cterm->seq_cur_value * 10 + (ch - '0');
 					cterm->seq_cur_has_digits = true;
 				}
 				return SEQ_INCOMPLETE;
 			}
-			/* Non-param byte -- finalise the last parameter and
-			 * transition to intermediate/final handling.  A parameter
-			 * is only present if we saw a digit in the current slot
-			 * (cur_has_digits) or we already closed at least one slot
-			 * (count > 0 via a ';' or ':').  Don't be misled by
-			 * seq_param_len: that includes the private indicator
-			 * byte, which is NOT a parameter (sequences like CSI ? s
-			 * must finish with seq_param_count == 0 so handlers can
-			 * detect "no explicit parameters"). */
-			if (!cterm->seq_overflow) {
-				if (cterm->seq_param_count < MAX_SEQ_PARAMS
-				    && (cterm->seq_cur_has_digits
-				        || cterm->seq_param_count > 0)) {
-					if (!cterm->seq_cur_has_sub) {
-						cterm->seq_param_int[cterm->seq_param_count] =
-						    cterm->seq_cur_has_digits
-						        ? cterm->seq_cur_value : UINT64_MAX;
-					}
-					cterm->seq_param_count++;
-				}
+			/* A digit, colon or semicolon establishes a parameter. A private
+			 * indicator alone (e.g. CSI ? s) leaves the parameter list empty. */
+			if (!cterm->seq_overflow && cterm->seq_param_count < MAX_SEQ_PARAMS
+			    && (cterm->seq_cur_has_digits || cterm->seq_cur_has_sub || cterm->seq_param_count > 0)) {
+				cterm->seq_param_int[cterm->seq_param_count++] =
+				    cterm->seq_cur_has_digits ? cterm->seq_cur_value : UINT64_MAX;
 			}
 			cterm->seq_phase = SEQ_PHASE_INTERM;
 			/* FALLTHROUGH */
@@ -1624,7 +1596,7 @@ cterm_ecma48_apply_sgr(struct cterminal *cterm, int *pi)
 	flags = getvideoflags();
 	switch (cterm->seq_param_int[*pi]) {
 		case 0:
-			cterm_set_negative(cterm, false);
+			cterm->negative = false;
 			cterm->attr = ti.normattr;
 			attr2palette(cterm->attr, &cterm->fg_color, &cterm->bg_color);
 			FREE_AND_NULL(cterm->fg_tc_str);
@@ -1634,9 +1606,7 @@ cterm_ecma48_apply_sgr(struct cterminal *cterm, int *pi)
 			if (!cterm->skypix)
 				cterm->attr |= 8;
 			if (!(flags & CIOLIB_VIDEO_NOBRIGHT)) {
-				attr2palette(cterm->attr,
-				    cterm->negative ? NULL : &cterm->fg_color,
-				    cterm->negative ? &cterm->fg_color : NULL);
+				attr2palette(cterm->attr, &cterm->fg_color, NULL);
 				FREE_AND_NULL(cterm->fg_tc_str);
 			}
 			break;
@@ -1644,9 +1614,7 @@ cterm_ecma48_apply_sgr(struct cterminal *cterm, int *pi)
 			if (!cterm->skypix)
 				cterm->attr &= 247;
 			if (!(flags & CIOLIB_VIDEO_NOBRIGHT)) {
-				attr2palette(cterm->attr,
-				    cterm->negative ? NULL : &cterm->fg_color,
-				    cterm->negative ? &cterm->fg_color : NULL);
+				attr2palette(cterm->attr, &cterm->fg_color, NULL);
 				FREE_AND_NULL(cterm->fg_tc_str);
 			}
 			break;
@@ -1657,14 +1625,12 @@ cterm_ecma48_apply_sgr(struct cterminal *cterm, int *pi)
 			if (!cterm->skypix)
 				cterm->attr |= 128;
 			if (flags & CIOLIB_VIDEO_BGBRIGHT) {
-				attr2palette(cterm->attr,
-				    cterm->negative ? &cterm->bg_color : NULL,
-				    cterm->negative ? NULL : &cterm->bg_color);
+				attr2palette(cterm->attr, NULL, &cterm->bg_color);
 				FREE_AND_NULL(cterm->bg_tc_str);
 			}
 			break;
 		case 7:
-			cterm_set_negative(cterm, true);
+			cterm->negative = true;
 			break;
 		case 8:
 			{
@@ -1680,23 +1646,19 @@ cterm_ecma48_apply_sgr(struct cterminal *cterm, int *pi)
 		case 22:
 			cterm->attr &= 0xf7;
 			if (!(flags & CIOLIB_VIDEO_NOBRIGHT)) {
-				attr2palette(cterm->attr,
-				    cterm->negative ? NULL : &cterm->fg_color,
-				    cterm->negative ? &cterm->fg_color : NULL);
+				attr2palette(cterm->attr, &cterm->fg_color, NULL);
 				FREE_AND_NULL(cterm->fg_tc_str);
 			}
 			break;
 		case 25:
 			cterm->attr &= 0x7f;
 			if (flags & CIOLIB_VIDEO_BGBRIGHT) {
-				attr2palette(cterm->attr,
-				    cterm->negative ? &cterm->bg_color : NULL,
-				    cterm->negative ? NULL : &cterm->bg_color);
+				attr2palette(cterm->attr, NULL, &cterm->bg_color);
 				FREE_AND_NULL(cterm->bg_tc_str);
 			}
 			break;
 		case 27:
-			cterm_set_negative(cterm, false);
+			cterm->negative = false;
 			break;
 		case 30:
 			cterm_set_fgattr(cterm, cterm_skypix_color(cterm, BLACK));

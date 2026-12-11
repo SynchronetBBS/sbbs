@@ -29,6 +29,18 @@ set_target_properties(test_chunk PROPERTIES C_STANDARD 11)
 target_compile_options(test_chunk PRIVATE -UNDEBUG)
 add_test(NAME chunk COMMAND test_chunk)
 
+# Standalone termgfx CI exercises the public socket API. The SyncRetro
+# build registers this same test with its configured xpdev and JXL targets.
+if(UNIX AND CMAKE_CURRENT_SOURCE_DIR STREQUAL "${CMAKE_SOURCE_DIR}/test")
+    if(NOT TARGET xpdev)
+        add_subdirectory(../../../xpdev xpdev EXCLUDE_FROM_ALL)
+    endif()
+    add_executable(test_controller_termio test_termgfx_termio_controllers.c)
+    target_compile_options(test_controller_termio PRIVATE -UNDEBUG)
+    target_link_libraries(test_controller_termio termgfx xpdev m pthread)
+    add_test(NAME controller_termio COMMAND test_controller_termio)
+endif()
+
 # Unit test for mouse.c -- the SGR mouse handshake module. Links the full
 # termgfx library (rather than compiling mouse.c standalone like test_chunk
 # does for chunk.c) because mouse.c calls termgfx_sgr_classify() from
@@ -154,6 +166,15 @@ target_link_libraries(test_stream_volume termgfx)
 set_target_properties(test_stream_volume PROPERTIES C_STANDARD 11)
 target_compile_options(test_stream_volume PRIVATE -UNDEBUG)
 add_test(NAME stream_volume COMMAND test_stream_volume)
+
+add_executable(test_music_midi test_music_midi.c)
+target_link_libraries(test_music_midi termgfx xpdev)
+if(NOT WIN32)
+    target_link_libraries(test_music_midi m pthread)
+endif()
+set_target_properties(test_music_midi PROPERTIES C_STANDARD 11)
+target_compile_options(test_music_midi PRIVATE -UNDEBUG)
+add_test(NAME music_midi COMMAND test_music_midi)
 
 # The rest of this directory's tests -- termgfx_termio (23 binaries), the
 # quantizer, present_rgbx and the repro_fade harness -- are driven by the

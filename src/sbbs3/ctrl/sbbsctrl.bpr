@@ -12,7 +12,9 @@
       EventsFormUnit.obj ConfigWizardUnit.obj ServicesFormUnit.obj 
       TelnetCfgDlgUnit.obj MailCfgDlgUnit.obj FtpCfgDlgUnit.obj 
       ServicesCfgDlgUnit.obj ..\sbbs_ini.obj PreviewFormUnit.obj WebFormUnit.obj 
-      WebCfgDlgUnit.obj LoginAttemptsFormUnit.obj SoundCfgDlgUnit.obj ..\nopen.obj"/>
+      WebCfgDlgUnit.obj LoginAttemptsFormUnit.obj SoundCfgDlgUnit.obj ..\nopen.obj 
+      RateLimitCfgDlgUnit.obj ProxyCfgDlgUnit.obj 
+      KeepAliveCfgDlgUnit.obj"/>
     <RESFILES value="sbbsctrl.res"/>
     <IDLFILES value=""/>
     <IDLGENFILES value=""/>
@@ -25,7 +27,9 @@
       EventsFormUnit.dfm ConfigWizardUnit.dfm ServicesFormUnit.dfm 
       TelnetCfgDlgUnit.dfm MailCfgDlgUnit.dfm FtpCfgDlgUnit.dfm 
       ServicesCfgDlgUnit.dfm PreviewFormUnit.dfm WebFormUnit.dfm 
-      WebCfgDlgUnit.dfm LoginAttemptsFormUnit.dfm SoundCfgDlgUnit.dfm"/>
+      WebCfgDlgUnit.dfm LoginAttemptsFormUnit.dfm SoundCfgDlgUnit.dfm 
+      RateLimitCfgDlgUnit.dfm ProxyCfgDlgUnit.dfm 
+      KeepAliveCfgDlgUnit.dfm"/>
     <LIBFILES value="sbbs.lib mailsrvr.lib ftpsrvr.lib services.lib 
       ..\..\xpdev\bcc.win32.lib.debug\xpdev_mt.lib websrvr.lib"/>
     <LIBRARIES value="bcb2kaxserver.lib indy.lib dbxcds.lib dclocx.lib soaprtl.lib bcbie.lib 
@@ -117,6 +121,9 @@
       <FILE FILENAME="WebCfgDlgUnit.cpp" FORMNAME="WebCfgDlg" UNITNAME="WebCfgDlgUnit" CONTAINERID="CCompiler" DESIGNCLASS="" LOCALCOMMAND=""/>
       <FILE FILENAME="LoginAttemptsFormUnit.cpp" FORMNAME="LoginAttemptsForm" UNITNAME="LoginAttemptsFormUnit" CONTAINERID="CCompiler" DESIGNCLASS="" LOCALCOMMAND=""/>
       <FILE FILENAME="SoundCfgDlgUnit.cpp" FORMNAME="SoundCfgDlg" UNITNAME="SoundCfgDlgUnit" CONTAINERID="CCompiler" DESIGNCLASS="" LOCALCOMMAND=""/>
+      <FILE FILENAME="RateLimitCfgDlgUnit.cpp" FORMNAME="RateLimitCfgDlg" UNITNAME="RateLimitCfgDlgUnit" CONTAINERID="CCompiler" DESIGNCLASS="" LOCALCOMMAND=""/>
+      <FILE FILENAME="ProxyCfgDlgUnit.cpp" FORMNAME="ProxyCfgDlg" UNITNAME="ProxyCfgDlgUnit" CONTAINERID="CCompiler" DESIGNCLASS="" LOCALCOMMAND=""/>
+      <FILE FILENAME="KeepAliveCfgDlgUnit.cpp" FORMNAME="KeepAliveCfgDlg" UNITNAME="KeepAliveCfgDlgUnit" CONTAINERID="CCompiler" DESIGNCLASS="" LOCALCOMMAND=""/>
       <FILE FILENAME="..\nopen.c" FORMNAME="" UNITNAME="nopen" CONTAINERID="CCompiler" DESIGNCLASS="" LOCALCOMMAND=""/>
   </FILELIST>
   <BUILDTOOLS>

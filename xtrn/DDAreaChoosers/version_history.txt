@@ -5,6 +5,10 @@ Revision History (change log)
 =============================
 Version  Date         Description
 -------  ----         -----------
+1.51     2026-12-01   Added RIP support for RIP terminals: RIP monospace font,
+                      and a RIP scrollbar when the list does not fit. New user
+                      setting: "Use RIP for RIP terminal" (default on).
+                      Updated with the help of Cursor AI.
 1.50     2026-09-02   Bug fix: Text alignment issue in the message area
                       chooser
 1.49     2026-02-27   Bug fix: Middle column color bleeding over into the column

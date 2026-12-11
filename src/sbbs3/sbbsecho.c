@@ -39,6 +39,7 @@
 #include "smblib.h"
 #include "scfglib.h"
 #include "sbbsecho.h"
+#include "fidopkt.h"
 #include "genwrap.h"        /* PLATFORM_DESC */
 #include "xpendian.h"
 #include "utf8.h"
@@ -752,6 +753,34 @@ const char* bso_flo_filename(fidoaddr_t dest, uint16_t attr)
 	return filename;
 }
 
+/****************************************************************************/
+/* The path of a file to list in a flow file, without any prefix character	*/
+/****************************************************************************/
+static void flo_attachment_path(const char* infile, char* attachment, size_t size)
+{
+	char* p;
+
+#ifdef __unix__
+	if (IS_ALPHA(infile[0]) && infile[1] == ':') // Ignore "C:" prefix
+		infile += 2;
+#endif
+	strlcpy(attachment, infile, size);
+	REPLACE_CHARS(attachment, '\\', '/', p);
+}
+
+/****************************************************************************/
+/* Does the file (path optionally preceded by a flow file prefix) exist?	*/
+/****************************************************************************/
+static bool flo_attachment_exists(const char* infile)
+{
+	char attachment[MAX_PATH + 1];
+
+	if (*infile != '\0' && strchr("#^-~!@", *infile) != NULL)
+		infile++;
+	flo_attachment_path(infile, attachment, sizeof attachment);
+	return fexistcase(attachment);
+}
+
 /******************************************************************************
  This function creates or appends on existing Binkley compatible .?LO file
  attach file.
@@ -763,7 +792,6 @@ int write_flofile(const char *infile, fidoaddr_t dest, bool bundle, bool use_out
 	const char* flo_filename;
 	char        attachment[MAX_PATH + 1];
 	char        searchstr[MAX_PATH + 1];
-	char*       p;
 	FILE *      fp;
 	nodecfg_t*  nodecfg;
 
@@ -815,12 +843,7 @@ int write_flofile(const char *infile, fidoaddr_t dest, bool bundle, bool use_out
 			break;
 	}
 
-#ifdef __unix__
-	if (IS_ALPHA(infile[0]) && infile[1] == ':') // Ignore "C:" prefix
-		infile += 2;
-#endif
-	SAFECOPY(attachment, infile);
-	REPLACE_CHARS(attachment, '\\', '/', p);
+	flo_attachment_path(infile, attachment, sizeof attachment);
 	if (!fexistcase(attachment)) { /* just in-case it's the wrong case for a Unix file system */
 		lprintf(LOG_ERR, "ERROR line %u, attachment file not found: %s", __LINE__, attachment);
 		return -1;
@@ -997,8 +1020,7 @@ bool parse_pkthdr(const fpkthdr_t* hdr, fidoaddr_t* orig_addr, fidoaddr_t* dest_
 	dest.node   = hdr->type2.destnode;
 	dest.point  = 0;                /* No point info in the 2.0 hdr! */
 
-	if (hdr->type2plus.cword == BYTE_SWAP_16(hdr->type2plus.cwcopy)  /* 2e Packet Header (FSC-39) */
-	    && (hdr->type2plus.cword & 1)) {  /* Some call this a Type-2+ packet, but it's not (yet) FSC-48 conforming */
+	if (fpkthdr_cw_type2plus(hdr)) {  /* 2e Packet Header (FSC-39), some call this a Type-2+ packet */
 		type = PKT_TYPE_2_EXT;
 		orig.point = hdr->type2plus.origpoint;
 		dest.point = hdr->type2plus.destpoint;
@@ -3583,81 +3605,30 @@ link_list_t user_list;
 /****************************************************************************/
 time_t fmsgtime(const char *str)
 {
-	char      month[4];
+	char      month[4] = "";
+	int       year = 0;
 	struct tm tm;
 
 	memset(&tm, 0, sizeof(tm));
+	/* Regular format: "01 Jan 86  02:34:56" (CNet writes "01 Jan 125  02:34:56") */
+	if (sscanf(str, "%d %3s %d %d:%d:%d"
+	           , &tm.tm_mday, month, &year, &tm.tm_hour, &tm.tm_min, &tm.tm_sec) < 3) {
+		/* SEAdog format: "Mon  1 Jan 86 02:34" */
+		memset(&tm, 0, sizeof(tm));
+		month[0] = '\0';
+		year = 0;
+		(void)sscanf(str, "%*s %d %3s %d %d:%d"
+		             , &tm.tm_mday, month, &year, &tm.tm_hour, &tm.tm_min);
+	}
 	tm.tm_isdst = -1; /* Do not adjust for DST */
-
-	if (IS_DIGIT(str[1])) {  /* Regular format: "01 Jan 86  02:34:56" */
-		tm.tm_mday = atoi(str);
-		snprintf(month, sizeof month, "%3.3s", str + 3);
-		if (!stricmp(month, "jan"))
-			tm.tm_mon = 0;
-		else if (!stricmp(month, "feb"))
-			tm.tm_mon = 1;
-		else if (!stricmp(month, "mar"))
-			tm.tm_mon = 2;
-		else if (!stricmp(month, "apr"))
-			tm.tm_mon = 3;
-		else if (!stricmp(month, "may"))
-			tm.tm_mon = 4;
-		else if (!stricmp(month, "jun"))
-			tm.tm_mon = 5;
-		else if (!stricmp(month, "jul"))
-			tm.tm_mon = 6;
-		else if (!stricmp(month, "aug"))
-			tm.tm_mon = 7;
-		else if (!stricmp(month, "sep"))
-			tm.tm_mon = 8;
-		else if (!stricmp(month, "oct"))
-			tm.tm_mon = 9;
-		else if (!stricmp(month, "nov"))
-			tm.tm_mon = 10;
-		else
-			tm.tm_mon = 11;
-		tm.tm_year = atoi(str + 7);
-		if (tm.tm_year < Y2K_2DIGIT_WINDOW)
-			tm.tm_year += 100;
-		tm.tm_hour = atoi(str + 11);
-		tm.tm_min = atoi(str + 14);
-		tm.tm_sec = atoi(str + 17);
-	}
-
-	else {                  /* SEAdog  format: "Mon  1 Jan 86 02:34" */
-		tm.tm_mday = atoi(str + 4);
-		snprintf(month, sizeof month, "%3.3s", str + 7);
-		if (!stricmp(month, "jan"))
-			tm.tm_mon = 0;
-		else if (!stricmp(month, "feb"))
-			tm.tm_mon = 1;
-		else if (!stricmp(month, "mar"))
-			tm.tm_mon = 2;
-		else if (!stricmp(month, "apr"))
-			tm.tm_mon = 3;
-		else if (!stricmp(month, "may"))
-			tm.tm_mon = 4;
-		else if (!stricmp(month, "jun"))
-			tm.tm_mon = 5;
-		else if (!stricmp(month, "jul"))
-			tm.tm_mon = 6;
-		else if (!stricmp(month, "aug"))
-			tm.tm_mon = 7;
-		else if (!stricmp(month, "sep"))
-			tm.tm_mon = 8;
-		else if (!stricmp(month, "oct"))
-			tm.tm_mon = 9;
-		else if (!stricmp(month, "nov"))
-			tm.tm_mon = 10;
-		else
-			tm.tm_mon = 11;
-		tm.tm_year = atoi(str + 11);
-		if (tm.tm_year < Y2K_2DIGIT_WINDOW)
-			tm.tm_year += 100;
-		tm.tm_hour = atoi(str + 14);
-		tm.tm_min = atoi(str + 17);
-		tm.tm_sec = 0;
-	}
+	tm.tm_mon = fidomonth(month);
+	if (tm.tm_mon < 0)
+		tm.tm_mon = 11;
+	if (year >= 1900)
+		year -= 1900;
+	else if (year < Y2K_2DIGIT_WINDOW)
+		year += 100;
+	tm.tm_year = year;
 	return mktime(&tm);
 }
 
@@ -4279,7 +4250,7 @@ void putfmsg(FILE* stream, const char* fbuf, fmsghdr_t* hdr, area_t area
 	}
 	pkdmsg.destnet  = hdr->destnet;
 	pkdmsg.destnode = hdr->destnode;
-	pkdmsg.attr     = hdr->attr;
+	pkdmsg.attr     = hdr->attr & FIDO_PACKED_ATTR_MASK; // #1432
 	pkdmsg.cost     = hdr->cost;
 	SAFECOPY(pkdmsg.time, hdr->time);
 	(void)fwrite(&pkdmsg, sizeof(pkdmsg), 1, stream);
@@ -4930,6 +4901,11 @@ bool pkt_to_msg(FILE* fidomsg, fmsghdr_t* hdr, const char* info, const char* inb
 			free(fmsgbuf);
 			return false;
 		}
+		faddr_t dest = { hdr->destzone, hdr->destnet, hdr->destnode, hdr->destpoint };
+		if ((hdr->attr & FIDO_FILE) && !sysfaddr_is_valid(find_sysfaddr(dest))) { // #1436
+			lprintf(LOG_NOTICE, "%s File attachment of in-transit NetMail not forwarded: %s", info, hdr->subj);
+			hdr->attr &= ~FIDO_FILE;
+		}
 		if (hdr->attr & FIDO_FILE) {   /* File attachment */
 			char  filelist[FIDO_SUBJ_LEN];
 			SAFECOPY(filelist, hdr->subj);
@@ -4938,6 +4914,10 @@ bool pkt_to_msg(FILE* fidomsg, fmsghdr_t* hdr, const char* info, const char* inb
 			/* Fix the file path(s) in the subject (also removing commas and extra spaces) */
 			for (token = strtok(filelist, FIDO_FILELIST_SEP); token != NULL; token = strtok(NULL, FIDO_FILELIST_SEP)) {
 				char* fname = getfname(token);
+				size_t len = strlen(hdr->subj);
+				if (len + (len ? 1 : strlen(inbound)) + strlen(fname) >= sizeof hdr->subj) // #1437
+					lprintf(LOG_WARNING, "%s Attachment path too long for the subject field: %s%s"
+					        , info, len ? "" : inbound, fname);
 				if (*hdr->subj == '\0')
 					snprintf(hdr->subj, sizeof hdr->subj, "%s%s", inbound, fname);
 				else {
@@ -4962,6 +4942,24 @@ bool pkt_to_msg(FILE* fidomsg, fmsghdr_t* hdr, const char* info, const char* inb
 	free(fmsgbuf);
 
 	return result;
+}
+
+/****************************************************************************/
+/* NetMail not addressed to us is only forwarded within one FTN domain: the	*/
+/* destination's, the origin's (INTL) and the packet's origin zones must	*/
+/* all be in the same domain. #1004											*/
+/****************************************************************************/
+static bool netmail_crosses_domains(const fmsghdr_t* hdr, uint16_t pkt_zone, const char* info)
+{
+	const char* dest_domain = zone_domain(hdr->destzone);
+	const char* orig_domain = zone_domain(hdr->origzone);
+	const char* pkt_domain = zone_domain(pkt_zone);
+
+	if (stricmp(orig_domain, dest_domain) == 0 && stricmp(pkt_domain, dest_domain) == 0)
+		return false;
+	lprintf(LOG_NOTICE, "%s NOT forwarded: destination domain (%s) differs from origin (%s) or packet origin (%s)"
+	        , info, dest_domain, orig_domain, pkt_domain);
+	return true;
 }
 
 /***************************************************/
@@ -5008,14 +5006,14 @@ int import_netmail(const char* path, const fmsghdr_t* inhdr, FILE** fp, const ch
 
 	if (!opt_import_netmail) {
 		lprintf(LOG_INFO, "%s Ignored", info);
-		if (is_pkt)
+		if (is_pkt && (sysfaddr_is_valid(match) || !netmail_crosses_domains(&hdr, inhdr->origzone, info)))
 			pkt_to_msg(*fp, &hdr, info, inbound);
 		return IMPORT_IGNORED;
 	}
 
 	if (!sysfaddr_is_valid(match) && !cfg.ignore_netmail_dest_addr) {
 		lprintf(LOG_INFO, "%s Foreign address", info);
-		if (is_pkt && !cfg.ignore_packed_foreign_netmail)
+		if (is_pkt && !cfg.ignore_packed_foreign_netmail && !netmail_crosses_domains(&hdr, inhdr->origzone, info))
 			pkt_to_msg(*fp, &hdr, info, inbound);
 		return IMPORT_FILTERED_FOREIGN;
 	}
@@ -6261,22 +6259,40 @@ void pack_netmail(void)
 					if (kfs > cr)
 						kfs = NULL;
 				}
-				char  path[MAX_PATH + 1] = "";
-				char  filelist[FIDO_SUBJ_LEN];
+				char       dir[MAX_PATH + 1] = "";
+				char       filelist[FIDO_SUBJ_LEN];
+				str_list_t attachments = strListInit();
 				SAFECOPY(filelist, hdr.subj);
-				char* token;
+				char*      token;
 				for (token = strtok(filelist, FIDO_FILELIST_SEP); token != NULL; token = strtok(NULL, FIDO_FILELIST_SEP)) {
 					char  fpath[MAX_PATH + 1];
 					char* fname = getfname(token);
-					if (path[0] == '\0' && fname != token) {
+					if (dir[0] == '\0' && fname != token) {
 						SAFECOPY(fpath, token);
 						*fname = '\0';
-						SAFECOPY(path, token);
+						SAFECOPY(dir, token);
 					} else
-						snprintf(fpath, sizeof fpath, "%s%s", path, fname);
-					if (write_flofile(fpath, addr, /* bundle: */ false, /* use_outbox: */ false, /* del_file: */ kfs != NULL, hdr.attr) != 0)
+						snprintf(fpath, sizeof fpath, "%s%s", dir, fname);
+					strListPush(&attachments, fpath);
+				}
+				const char* missing = NULL;
+				for (size_t a = 0; attachments != NULL && attachments[a] != NULL; a++) {
+					if (!flo_attachment_exists(attachments[a])) {
+						missing = attachments[a];
+						break;
+					}
+				}
+				if (missing != NULL) { // #1437
+					lprintf(LOG_ERR, "NetMail (%s) NOT packed: attachment file not found: %s"
+					        , getfname(path), missing);
+					strListFree(&attachments);
+					continue;
+				}
+				for (size_t a = 0; attachments != NULL && attachments[a] != NULL; a++) {
+					if (write_flofile(attachments[a], addr, /* bundle: */ false, /* use_outbox: */ false, /* del_file: */ kfs != NULL, hdr.attr) != 0)
 						bail(1);
 				}
+				strListFree(&attachments);
 				SAFECOPY(hdr.subj, getfname(hdr.subj)); /* Don't include the file path in the subject */
 			}
 		}
@@ -6543,9 +6559,22 @@ void import_packets(const char* inbound, nodecfg_t* inbox, bool secure)
 			if (fread(&pkdmsg, sizeof(BYTE), sizeof(pkdmsg), fidomsg) != sizeof(pkdmsg))
 				continue;
 
-			if (pkdmsg.type == 2 /* Recognized type */
-			    && pkdmsg.time[0] != 0
-			    && pkdmsg.time[sizeof(pkdmsg.time) - 1] == 0
+			size_t timelen = 0;
+			if (pkdmsg.type == 2) /* Recognized type */
+				timelen = fpkdmsg_timelen(&pkdmsg);
+			if (timelen > 0 && timelen < sizeof(pkdmsg.time)) {
+				lprintf(LOG_DEBUG, "Variable-length DateTime (%u bytes) at offset %ld in packet: %s"
+				        , (unsigned)timelen, (long)msg_offset, packet);
+				(void)fseeko(fidomsg, msg_offset + offsetof(fpkdmsg_t, time) + timelen, SEEK_SET);
+			} else if (timelen > 0 && pkdmsg.time[sizeof(pkdmsg.time) - 1] != '\0') {
+				int next = fgetc(fidomsg);
+				if (next != EOF)
+					ungetc(next, fidomsg);
+				lprintf(LOG_DEBUG, "Unterminated DateTime%s at offset %ld in packet: %s"
+				        , next == '\0' ? " followed by NUL (empty To name?)" : ""
+				        , (long)msg_offset, packet);
+			}
+			if (timelen > 0
 			    && freadstr(fidomsg, hdr.to, sizeof(hdr.to)) != NULL
 			    && freadstr(fidomsg, hdr.from, sizeof(hdr.from)) != NULL
 			    && freadstr(fidomsg, hdr.subj, sizeof(hdr.subj)) != NULL
@@ -6556,7 +6585,7 @@ void import_packets(const char* inbound, nodecfg_t* inbox, bool secure)
 				hdr.destnet     = pkdmsg.destnet;
 				hdr.attr        = pkdmsg.attr;
 				hdr.cost        = pkdmsg.cost;
-				SAFECOPY(hdr.time, pkdmsg.time);
+				fpkdmsg_time_normalize(pkdmsg.time, timelen, hdr.time);
 			} else {
 				lprintf(LOG_NOTICE, "Grunged message (type %d) from %s at offset %ld in packet: %s"
 				        , pkdmsg.type, smb_faddrtoa(&pkt_orig, NULL), (long)msg_offset, packet);

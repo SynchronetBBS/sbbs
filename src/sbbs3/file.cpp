@@ -44,7 +44,7 @@ void sbbs_t::showfileinfo(file_t* f, bool show_extdesc, const char* search)
 	char encoded_search[256];
 	bool invoked;
 	hex_encode('%', search == nullptr ? "" : search, "\"", encoded_search, sizeof encoded_search);
-	int  result = exec_mod("extended file info", cfg.extfileinfo_mod, &invoked, "%s \"%s\" %d %s"
+	int  result = exec_mod(&cfg.extfileinfo_mod, &invoked, "%s \"%s\" %d %s"
 	                       , cfg.dir[f->dir]->code, f->name, show_extdesc ? 1 : 0, encoded_search);
 	if (invoked && result == 0) {
 		current_file = NULL;
@@ -184,7 +184,7 @@ bool sbbs_t::removefcdt(file_t* f)
 	user_t user;
 
 	if ((user.number = matchuser(&cfg, f->from, TRUE /*sysop_alias*/)) == 0) {
-		bprintf(text[UnknownUploader], f->from, f->name);
+		bprintf(P_WORDWRAP, text[UnknownUploader], f->from, f->name);
 		return false;
 	}
 	if (getuserdat(&cfg, &user) != USER_SUCCESS)
@@ -331,14 +331,33 @@ bool sbbs_t::editfiledesc(file_t* f)
 	getstr(fdesc, sizeof(fdesc) - 1, K_LINE | K_EDIT | K_AUTODEL | K_TRIM);
 	if (msgabort(true))
 		return false;
-	if (f->desc != NULL && strcmp(fdesc, f->desc) == 0)
+	if (strcmp(fdesc, f->desc != NULL ? f->desc : "") == 0)
 		return true;
-	smb_new_hfield_str(f, SMB_FILEDESC, fdesc);
-	int result;
-	if (!updatefile(&cfg, f, &result)) {
-		errormsg(WHERE, "updating file", f->name, result);
+	// Change the stored record, not 'f': it was loaded when the listing began,
+	// and another node may have changed the file's header (e.g. by downloading
+	// it) or moved its extended description's data blocks since
+	smb_t smb;
+	int   result;
+	if ((result = smb_open_dir(&cfg, &smb, f->dir)) != SMB_SUCCESS) {
+		errormsg(WHERE, ERR_OPEN, smb.file, result, smb.last_error);
 		return false;
 	}
+	file_t stored{};
+	if ((result = smb_loadfile(&smb, f->name, &stored, file_detail_normal)) != SMB_SUCCESS) {
+		smb_freefilemem(&stored);
+		smb_close(&smb);
+		bprintf(text[FileDoesNotExist], f->name);
+		return false;
+	}
+	if ((result = smb_new_hfield_str(&stored, SMB_FILEDESC, fdesc)) == SMB_SUCCESS)
+		result = smb_updatemsg(&smb, &stored);
+	if (result != SMB_SUCCESS)
+		errormsg(WHERE, "updating file", f->name, result, smb.last_error);
+	smb_freefilemem(&stored);
+	smb_close(&smb);
+	if (result != SMB_SUCCESS)
+		return false;
+	smb_new_hfield_str(f, SMB_FILEDESC, fdesc);  // for the listing's redisplay
 	return true;
 }
 

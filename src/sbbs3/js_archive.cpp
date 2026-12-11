@@ -20,12 +20,20 @@
  ****************************************************************************/
 
 #include "sbbs.h"
+#include "jsdocreg.h"
+
+#ifdef BUILD_JSDOCS
+static const char js_archive_desc[] = "Class used for creating, reading, or extracting archive files on the local file system\\\n"
+	                      "Note: cannot be used to update (e.g. add/remove/replace files in) an existing archive.";
+static const char js_archive_desc_ctor[] = "To create a new Archive object: `var a = new Archive(`*`filename`*`)`";
+#endif
 #include "js_request.h"
 #include "filedat.h"
 
 /* libarchive: */
 #include <archive.h>
 #include <archive_entry.h>
+
 
 extern JSClass js_archive_class;
 
@@ -568,55 +576,52 @@ js_read(JSContext *cx, uintN argc, jsval *arglist)
 
 static jsSyncMethodSpec js_archive_functions[] = {
 	{ "create",     js_create,      1,  JSTYPE_NUMBER
-	  , JSDOCSTR("[<i>string</i> format] [,<i>bool</i> with_path=false] [,<i>array</i> file_list]")
-	  , JSDOCSTR("Create an archive of the specified format (e.g. 'zip', '7z', 'tgz').<br>"
-		         "Returns the number of files archived.<br>"
+	  , JSDOCSTR("[string format] [,bool with_path=false] [,array file_list]")
+	  , JSDOCSTR("Create an archive of the specified format (e.g. 'zip', '7z', 'tgz').\\\n"
+		         "Returns the number of files archived.\\\n"
 		         "Will throw exception upon error.")
 	  , 31900},
 	{ "read",       js_read,        1,  JSTYPE_STRING
-	  , JSDOCSTR("<i>string</i> path/filename")
+	  , JSDOCSTR("string path/filename")
 	  , JSDOCSTR("Read and return the contents of the specified archived text file.")
 	  , 31900},
 	{ "extract",    js_extract,     1,  JSTYPE_NUMBER
-	  , JSDOCSTR("output_directory [,<i>bool</i> with_path=false] [,<i>bool</i> overwrite=true] [,<i>number</i> max_files=0] [,<i>string</i> file/pattern [...]] [,<i>bool</i> recurse=false]")
-	  , JSDOCSTR("Extract files from an archive to specified output directory.<br>"
-		         "Returns the number of files extracted.<br>"
+	  , JSDOCSTR("output_directory [,bool with_path=false] [,bool overwrite=true] [,number max_files=0] "
+"[,string file/pattern [...]] [,bool recurse=false]")
+	  , JSDOCSTR("Extract files from an archive to specified output directory.\\\n"
+		         "Returns the number of files extracted.\\\n"
 		         "Will throw exception upon error.")
 	  , 31900},
 	{ "list",       js_list,        1,  JSTYPE_ARRAY
-	  , JSDOCSTR("[,<i>bool</i> hash=false] [,<i>string</i> file/pattern]")
-	  , JSDOCSTR("Get list of archive contents as an array of objects, optionally filtered by a specified path/filename pattern."
-		         "<p>Archived object properties:<table>"
-		         "<tr><th align=left>Name<th align=left>Type<th align=left>Description"
-		         "<tr><td><tt>type</tt><td>string<td>Item type: 'file', 'link', or 'directory'"
-		         "<tr><td><tt>name</tt><td>string<td>Item path/name"
-		         "<tr><td><tt>path</tt><td>string<td>Source path"
-		         "<tr><td><tt>symlink</tt><td>string"
-		         "<tr><td><tt>hardlink</tt><td>string"
-		         "<tr><td><tt>size</tt><td>number<td>Item size in bytes"
-		         "<tr><td><tt>time</tt><td>number<td>Modification date/time in time_t format"
-		         "<tr><td><tt>mode</tt><td>number<td>Permissions/mode flags"
-		         "<tr><td><tt>user</tt><td>string<td>Owner name"
-		         "<tr><td><tt>group</tt><td>string<td>Owner group"
-		         "<tr><td><tt>format</tt><td>string<td>Archive format"
-		         "<tr><td><tt>compression</tt><td>string<td>Compression method"
-		         "<tr><td><tt>fflags</tt><td>string"
-		         "<tr><td><tt>crc16</tt><td>number<td>16-bit CRC, when <i>hash</i> is true and <tt>type</tt> is 'file'"
-		         "<tr><td><tt>crc32</tt><td>number<td>32-bit CRC, when <i>hash</i> is true and <tt>type</tt> is 'file'"
-		         "<tr><td><tt>md5</tt><td>string<td>Hexadecimal MD-5 sum, when <i>hash</i> is true and <tt>type</tt> is 'file'"
-		         "<tr><td><tt>sha1</tt><td>string<td>Hexadecimal SHA-1 sum, when <i>hash</i> is true and <tt>type</tt> is 'file'"
-		         "</table>"
-		         "<p>When the <tt>hash</tt> parameter is <tt>true</tt>, calculates and returns hash/digest values of files in stored archive.")
+	  , JSDOCSTR("[bool hash=false] [,string file/pattern]")
+	  , JSDOCSTR("Get list of archive contents as an array of objects, optionally filtered by a specified "
+		         "path/filename pattern.\n\nArchived object properties:\n"
+		         "\n| Name | Type | Description |\n| `type` | string | Item type: 'file', 'link', or "
+		         "'directory' |\n| `name` | string | Item path/name |\n"
+		         "| `path` | string | Source path |\n| `symlink` | string |\n"
+		         "| `hardlink` | string |\n| `size` | number | Item size in bytes |\n"
+		         "| `time` | number | Modification date/time in time_t format |\n"
+		         "| `mode` | number | Permissions/mode flags |\n"
+		         "| `user` | string | Owner name |\n| `group` | string | Owner group |\n"
+		         "| `format` | string | Archive format |\n| `compression` | string | Compression method |\n"
+		         "| `fflags` | string |\n| `crc16` | number | 16-bit CRC, when *hash* is true and `type` is "
+		         "'file' |\n| `crc32` | number | 32-bit CRC, when *hash* is true and `type` is 'file' |\n"
+		         "| `md5` | string | Hexadecimal MD-5 sum, when *hash* is true and `type` is 'file' |\n"
+		         "| `sha1` | string | Hexadecimal SHA-1 sum, when *hash* is true and `type` is 'file' |\n"
+		         "\nWhen the `hash` parameter is `true`, calculates and returns hash/digest values of files "
+		         "in stored archive.")
 	  , 31900},
 	{0}
 };
 
 #ifdef BUILD_JSDOCS
-static const char*      archive_prop_desc[] = {
-
-	"Format/compression type of archive file - <small>READ ONLY</small>"
-	, "Filename specified in constructor - <small>READ ONLY</small>"
-	, NULL
+static jsSyncPropertySpec js_archive_doc_properties[] = {
+/*		 name,				tinyid,	flags,					ver	*/
+	{   "type",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	319
+	    , JSDOCSTR("Format/compression type of archive file") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "name",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	319
+	    , JSDOCSTR("Filename specified in constructor") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{0}
 };
 #endif
 
@@ -651,14 +656,6 @@ js_archive_constructor(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 
-#ifdef BUILD_JSDOCS
-	js_DescribeSyncObject(cx, obj, "Class used for creating, reading, or extracting archive files on the local file system<br>"
-	                      "Note: cannot be used to update (e.g. add/remove/replace files in) an existing archive."
-	                      , 31900
-	                      );
-	js_DescribeSyncConstructor(cx, obj, "To create a new Archive object: <tt>var a = new Archive(<i>filename</i>)</tt>");
-	js_CreateArrayOfStrings(cx, obj, "_property_desc_list", archive_prop_desc, JSPROP_READONLY);
-#endif
 
 	return JS_TRUE;
 }
@@ -730,3 +727,26 @@ JSObject* js_CreateArchiveClass(JSContext* cx, JSObject* parent, const str_list_
 	}
 	return obj;
 }
+
+#ifdef BUILD_JSDOCS
+static jsSyncPropertySpec js_archive_class_doc_properties[] = {
+/*		 name,	tinyid,	flags,	ver	*/
+	{   "supported_formats",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	32002
+	    , NULL JSDOCTYPE(JSDOC_TYPE_OBJECT)},
+	{0}
+};
+
+void js_register_archive_docs(jsdoc_registry_t* reg)
+{
+	{
+		jsdoc_object_t obj = {"Archive", js_archive_desc, 31900, NULL, js_archive_functions, NULL, js_archive_desc_ctor, NULL, 0, js_archive_doc_properties};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"Archive (class)", NULL, 0, NULL, NULL, NULL, NULL, NULL, 0, js_archive_class_doc_properties};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+}
+#endif

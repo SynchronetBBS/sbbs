@@ -77,6 +77,7 @@
 #include "dirwrap.h"     /* xpdev: fexist() -- the keytrace.on switch check */
 #include "caps.h"        /* termgfx: termgfx_caps_cterm_version */
 #include "audio.h"       /* termgfx: termgfx_audio_parse_caps */
+#include "controller.h"
 #include "keymode.h"     /* termgfx: key-mode negotiation + kitty/evdev decode */
 #include "term.h"        /* termgfx: termgfx_term_parse_status (DECSSDT reply scan) */
 #include "syncretro_binds.h"
@@ -393,6 +394,136 @@ static int16_t sr_arcade_stick(unsigned p, unsigned id)
 	return (int16_t)(rest * SR_AXIS_FULL / 100);   /* both, or neither: rest */
 }
 
+/* Physical controllers occupy the same logical ports as the keyboard.
+ * Keep their state separate so releasing a key cannot release a pad button. */
+typedef struct {
+	uint16_t buttons;
+	int16_t stick[2][2];
+	int16_t trigger[2];
+} sr_gamepad_t;
+
+static sr_gamepad_t g_gamepad[SR_PADS];
+static termgfx_controller_t g_devices[SR_PADS];
+static unsigned char g_blocked[SR_PADS][TERMGFX_CONTROLLER_MAX_CONTROLS];
+static int g_suspended;   /* a door screen is up: game keys are swallowed */
+static int g_anykey;      /* a key arrived while suspended (bound or not) */
+
+static int button_id(unsigned code)
+{
+	/* SyncTERM's named evdev buttons, mapped by physical position. */
+	switch (code) {
+		case TERMGFX_BTN_TRIGGER:
+		case TERMGFX_BTN_SOUTH: return RETRO_DEVICE_ID_JOYPAD_B;
+		case TERMGFX_BTN_THUMB:
+		case TERMGFX_BTN_EAST: return RETRO_DEVICE_ID_JOYPAD_A;
+		case TERMGFX_BTN_THUMB2:
+		case TERMGFX_BTN_WEST: return RETRO_DEVICE_ID_JOYPAD_Y;
+		case TERMGFX_BTN_TOP:
+		case TERMGFX_BTN_NORTH: return RETRO_DEVICE_ID_JOYPAD_X;
+		case TERMGFX_BTN_TL: return RETRO_DEVICE_ID_JOYPAD_L;
+		case TERMGFX_BTN_TR: return RETRO_DEVICE_ID_JOYPAD_R;
+		case TERMGFX_BTN_TL2: return RETRO_DEVICE_ID_JOYPAD_L2;
+		case TERMGFX_BTN_TR2: return RETRO_DEVICE_ID_JOYPAD_R2;
+		case TERMGFX_BTN_SELECT: return RETRO_DEVICE_ID_JOYPAD_SELECT;
+		case TERMGFX_BTN_START: return RETRO_DEVICE_ID_JOYPAD_START;
+		case TERMGFX_BTN_THUMBL: return RETRO_DEVICE_ID_JOYPAD_L3;
+		case TERMGFX_BTN_THUMBR: return RETRO_DEVICE_ID_JOYPAD_R3;
+		case TERMGFX_BTN_DPAD_UP: return RETRO_DEVICE_ID_JOYPAD_UP;
+		case TERMGFX_BTN_DPAD_DOWN: return RETRO_DEVICE_ID_JOYPAD_DOWN;
+		case TERMGFX_BTN_DPAD_LEFT: return RETRO_DEVICE_ID_JOYPAD_LEFT;
+		case TERMGFX_BTN_DPAD_RIGHT: return RETRO_DEVICE_ID_JOYPAD_RIGHT;
+		default:  return -1;
+	}
+}
+
+static uint16_t direction_bits(int x, int y)
+{
+	uint16_t bits = 0;
+	if (x < 0) bits |= 1u << RETRO_DEVICE_ID_JOYPAD_LEFT;
+	if (x > 0) bits |= 1u << RETRO_DEVICE_ID_JOYPAD_RIGHT;
+	if (y < 0) bits |= 1u << RETRO_DEVICE_ID_JOYPAD_UP;
+	if (y > 0) bits |= 1u << RETRO_DEVICE_ID_JOYPAD_DOWN;
+	return bits;
+}
+
+static void map_control(sr_gamepad_t *pad, const termgfx_control_t *c)
+{
+	if (c->type == TERMGFX_EV_KEY) {
+		int id = button_id(c->code);
+		if (id >= 0)
+			pad->buttons |= 1u << id;
+		return;
+	}
+	int v = c->value;
+	if (v < -32768 || v > 32767)
+		return;
+	switch (c->code) {
+		case TERMGFX_ABS_X: pad->stick[0][0] = (int16_t)v; break;
+		case TERMGFX_ABS_Y: pad->stick[0][1] = (int16_t)v; break;
+		case TERMGFX_ABS_RX: pad->stick[1][0] = (int16_t)v; break;
+		case TERMGFX_ABS_RY: pad->stick[1][1] = (int16_t)v; break;
+		case TERMGFX_ABS_Z: /* ABS_Z/RZ: independent triggers */
+		case TERMGFX_ABS_RZ: {
+			int right = c->code == TERMGFX_ABS_RZ;
+			pad->trigger[right] = (int16_t)v;
+			if (v >= 16384)
+				pad->buttons |= 1u << (right ? RETRO_DEVICE_ID_JOYPAD_R2 : RETRO_DEVICE_ID_JOYPAD_L2);
+			break;
+		}
+		case TERMGFX_ABS_HAT0X: pad->buttons |= direction_bits(v, 0); break;
+		case TERMGFX_ABS_HAT0Y: pad->buttons |= direction_bits(0, v); break;
+	}
+}
+
+static void controller_frame(void *user, termgfx_controller_event_t event,
+                             size_t slot, const termgfx_controller_t *device)
+{
+	(void)user;
+	if (event == TERMGFX_CONTROLLER_INVENTORY)
+		return;
+	sr_gamepad_t pad = {0};
+	if (event == TERMGFX_CONTROLLER_REMOVED) {
+		g_gamepad[slot] = pad;
+		memset(g_blocked[slot], 0, sizeof(g_blocked[slot]));
+		return;
+	}
+
+	int has_dpad = 0;
+	for (size_t i = 0; i < device->count; i++) {
+		const termgfx_control_t *c = &device->controls[i];
+		if ((c->type == TERMGFX_EV_KEY && c->code >= TERMGFX_BTN_DPAD_UP && c->code <= TERMGFX_BTN_DPAD_RIGHT) ||
+		    (c->type == TERMGFX_EV_ABS && (c->code == TERMGFX_ABS_HAT0X || c->code == TERMGFX_ABS_HAT0Y)))
+			has_dpad = 1;
+		if (!c->known || c->value == 0) {
+			g_blocked[slot][i] = 0;
+			continue;
+		}
+		if (g_suspended) {
+			g_blocked[slot][i] = 1;
+			if (event == TERMGFX_CONTROLLER_FRAME &&
+			    c->changed && c->type == TERMGFX_EV_KEY)
+				g_anykey = 1;
+		}
+		/* A stick can rest a few counts off center. Accept its next
+		 * movement after resume even if it never reported exact zero. */
+		if (!g_suspended && c->changed && c->type == TERMGFX_EV_ABS &&
+		    (c->code == TERMGFX_ABS_X || c->code == TERMGFX_ABS_Y ||
+		     c->code == TERMGFX_ABS_RX || c->code == TERMGFX_ABS_RY))
+			g_blocked[slot][i] = 0;
+		if (!g_blocked[slot][i])
+			map_control(&pad, c);
+	}
+	/* A plain joystick may have no hat. Its stick must still move a
+	 * character in a core that only reads digital directions. */
+	if (!has_dpad)
+		pad.buttons |= direction_bits(pad.stick[0][0] / 16384, pad.stick[0][1] / 16384);
+	g_gamepad[slot] = pad;
+}
+
+static termgfx_controllers_t g_controllers = {
+	.devices = g_devices, .slots = SR_PADS, .notify = controller_frame
+};
+
 int16_t sr_pad_get(unsigned port, unsigned device, unsigned index, unsigned id)
 {
 	unsigned p;
@@ -401,6 +532,31 @@ int16_t sr_pad_get(unsigned port, unsigned device, unsigned index, unsigned id)
 		return 0;
 	p = port ^ (unsigned)g_swap;   /* which logical controller feeds this core port */
 
+	const sr_gamepad_t *pad = &g_gamepad[p];
+	if (device == RETRO_DEVICE_JOYPAD && id < SR_PAD_REAL_IDS &&
+	    (pad->buttons & (1u << id)))
+		return 1;
+	if (device == RETRO_DEVICE_ANALOG && index == RETRO_DEVICE_INDEX_ANALOG_BUTTON) {
+		if (id == RETRO_DEVICE_ID_JOYPAD_L2 || id == RETRO_DEVICE_ID_JOYPAD_R2)
+			return pad->trigger[id == RETRO_DEVICE_ID_JOYPAD_R2];
+		return 0;
+	}
+	if (device == RETRO_DEVICE_ANALOG && index < 2 && id < 2) {
+		int v = pad->stick[index][id];
+		if (v != 0) {
+			/* Preserve the calibrated cabinet rest and both end stops. */
+			int rest_x, rest_y;
+			if (index == RETRO_DEVICE_INDEX_ANALOG_LEFT && sr_profile() == SR_PROFILE_ARCADE &&
+			    sr_games_analog_rest(&rest_x, &rest_y)) {
+				int rest = (id == RETRO_DEVICE_ID_ANALOG_X ? rest_x : rest_y) * SR_AXIS_FULL / 100;
+				return (int16_t)(rest + (v < 0 ? (int64_t)v * (32768 + rest) / 32768
+				                               : (int64_t)v * (32767 - rest) / 32767));
+			}
+			return (int16_t)v;
+		}
+	}
+
+	/* Keyboard-generated analog input. */
 	/* The analog stick is the Intellivision's disc and keypad. On a gamepad
 	 * console it is DEAD -- a core that polls it must read a centred stick, or a
 	 * game that reads both would see a phantom deflection. */
@@ -478,8 +634,6 @@ int16_t sr_pad_get(unsigned port, unsigned device, unsigned index, unsigned id)
  * console. See M2_INPUT.md. */
 
 static int g_action;      /* pending SR_DOOR_*, consumed by sr_input_take_action() */
-static int g_suspended;   /* a door screen is up: game keys are swallowed */
-static int g_anykey;      /* a key arrived while suspended (bound or not) */
 
 int sr_input_take_action(void)
 {
@@ -633,6 +787,12 @@ void sr_input_release_all(void)
 			g_expire_ms[port][id] = 0;
 		}
 	sr_keypad_release_all();
+	memset(g_gamepad, 0, sizeof(g_gamepad));
+	for (port = 0; port < SR_PADS; port++) {
+		const termgfx_controller_t *d = &g_devices[port];
+		for (size_t i = 0; i < d->count; i++)
+			g_blocked[port][i] = d->controls[i].known && d->controls[i].value != 0;
+	}
 }
 
 /* CSI final byte for an arrow key -> RetroPad d-pad direction, or -1. */
@@ -654,6 +814,7 @@ static enum { SR_P_NORMAL, SR_P_ESC, SR_P_CSI, SR_P_APC, SR_P_APC_ESC } pstate;
 static char              csi_intro; /* '[' or 'O' */
 static char              csi_par[40]; /* parameter bytes between intro and final */
 static int               csi_len;
+static int csi_truncated; /* a controller report requires all its fields */
 static unsigned          apc_len;  /* bytes swallowed in the current string seq */
 
 static int               g_probe_replied;
@@ -1002,6 +1163,10 @@ static void sr_csi_final(char fin)
 	int p[16], np;
 
 	switch (fin) {
+		case 'J':
+			if (csi_intro == '[')
+				termgfx_controllers_report(&g_controllers, csi_par, csi_len, sr_door_idle_wake);
+			return;
 		case 'S':   /* Two different things end in 'S'.
 		             *
 		             * "ESC[?2;0;W;H S" is the XTSMGRAPHICS reply: the terminal's SIXEL
@@ -1076,6 +1241,13 @@ static void sr_csi_final(char fin)
 				sr_io_note_syncterm();   /* re-fit: this lands AFTER the probes */
 			}
 			np = sr_csi_params(p, 16);
+			if (csi_intro == '[' && csi_len) {
+				const char *seq = termgfx_controllers_negotiate(&g_controllers, csi_par[0], p, np);
+				if (*seq) {
+					sr_out_put(seq, strlen(seq));
+					sr_io_out_flush();
+				}
+			}
 			{
 				int k;
 
@@ -1334,7 +1506,7 @@ static void sr_keytrace(const uint8_t *buf, int n)
 
 void sr_input_pump(void)
 {
-	uint8_t buf[256];
+	uint8_t buf[4096];   /* a controller inventory can span several KiB */
 	int     n;
 	int     i, fd = sr_io_in_fd();   /* NOT get_fd(): a stdio door reads fd 0, writes fd 1 */
 
@@ -1428,6 +1600,7 @@ void sr_input_pump(void)
 					pstate    = SR_P_CSI;
 					csi_intro = (char)c;
 					csi_len   = 0;
+					csi_truncated = 0;
 				} else if (c == '_' || c == 'P' || c == ']' || c == '^') {
 					/* String sequences -- APC (_), DCS (P), OSC (]), PM (^) -- end
 					 * at ST (ESC \) and carry no keys; swallow them. SyncTERM's
@@ -1457,24 +1630,30 @@ void sr_input_pump(void)
 
 			case SR_P_CSI:
 				if (c >= 0x40 && c <= 0x7e) {
-					sr_csi_final((char)c);
+					if (c != 'J' || !csi_truncated)
+						sr_csi_final((char)c);
 					pstate = SR_P_NORMAL;
 				} else if (csi_len < (int)sizeof(csi_par)) {
 					csi_par[csi_len++] = (char)c;
+				} else {
+					csi_truncated = 1;
 				}
 				break;
 		}
 	}
 }
 
-/* Restore whatever key mode we negotiated, so the BBS gets its terminal back the
- * way it lent it to us. Called from syncretro_io.c's leave path, which stages
- * these through the same out-buffer as everything else. */
-void sr_input_restore_keys(void)
+/* Stage the negotiated input modes' restore sequences for the final drain. */
+void sr_input_restore_modes(void)
 {
 	char   seq[TERMGFX_KEYMODE_SEQ_MAX];
 	size_t n = termgfx_keymode_restore(&g_km, seq, sizeof seq);
 
 	if (n > 0)
 		sr_out_put(seq, n);
+	const char *off = termgfx_controllers_restore(&g_controllers);
+	if (*off)
+		sr_out_put(off, strlen(off));
+	memset(g_gamepad, 0, sizeof(g_gamepad));
+	memset(g_blocked, 0, sizeof(g_blocked));
 }

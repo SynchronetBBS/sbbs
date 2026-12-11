@@ -1,6 +1,6 @@
 ---
 name: text
-description: Use when a sysop wants to customize the text strings/prompts Synchronet sends to remote users — the runtime `text[]` string database. Covers `ctrl/text.dat` syntax (Ctrl-A codes, @-codes, %-specifiers, mnemonics, the decimal-`\NNN`-vs-hex-`\xNN` trap, multi-line continuation, %-vs-@-code mutual exclusion, missing-line fallback to compiled default), `ctrl/text.ini` override file (three sections: by-ID overrides, `[substr]` global substitution, `[JS]` for `gettext()` strings), `ctrl/text.<lang>.ini` per-language overlays, and the recycle-required consequence. For display files see `menus`; for `gettext()`/`js.load_text()` see `javascript`; for recycling see `control`. Trigger on "change a BBS prompt", "translate strings", "override text.dat without editing it", "what's text.ini", "retheme the BBS colors", "replace \1g with \1m everywhere" (or any global Ctrl-A code substitution), or "why didn't my text.dat change take effect".
+description: Use when a sysop wants to customize the text strings/prompts Synchronet sends to remote users — the runtime `text[]` string database. Covers `ctrl/text.dat` syntax (Ctrl-A codes, @-codes, %-specifiers, mnemonics, the decimal-`\NNN`-vs-hex-`\xNN` trap, multi-line continuation, %-vs-@-code mutual exclusion, missing-line fallback to compiled default), `ctrl/text.ini` override file (three sections: by-ID overrides, `[substr]` global substitution, `[JS]` for `gettext()` strings), `ctrl/text.<lang>.ini` per-language overlays, and the recycle-required consequence. For display files see `menus`; for `gettext()`/`js.load_text()` see `javascript`; for recycling see `control`. Trigger on "change a BBS prompt", "translate strings", "override text.dat without editing it", "what's text.ini", "retheme the BBS colors", "replace \1g with \1m everywhere" (or any global Ctrl-A code substitution), "why is there an extra blank line before this message" (leading `\r\n` vs the conditional-newline `\1/` / conditional-blank-line `\1?` codes), or "why didn't my text.dat change take effect". Read it before writing or editing any text.dat string, including new strings added alongside C++ changes.
 ---
 
 # Synchronet — customizing terminal-server text strings
@@ -95,6 +95,27 @@ A `~` before a character marks it as a command key. On ANSI terminals it gets hi
 ```
 
 becomes `Yes, No, or Quit: ` with `Y`/`N`/`Q` highlighted, or `(Y)es, (N)o, or (Q)uit: ` on non-ANSI. Colours come from `ctrl/attr.ini`. See `custom:mnemonics`.
+
+### Starting a string on a fresh line: prefer `\1/` over a leading `\r\n`
+
+A string that must begin on its own line should usually open with a **conditional** Ctrl-A code, not an unconditional `\r\n`. The terminal tracks the cursor column, so these codes adapt to whatever was printed before:
+
+| Code | Effect (from `Terminal::cond_newline()` / `cond_blankline()`) |
+|------|-------|
+| `\1/` | Conditional newline: CRLF **only if the cursor isn't already at column 0**. |
+| `\1?` | Conditional blank line: end the current line if needed, then add one blank line **unless the previous line was already blank**. |
+| `\1\` | Conditional continuation: outputs the `LongLineContinuationPrefix` string when mid-line on a terminal narrower than 80 columns (used inside long prompts). |
+
+A leading `\r\n` assumes the cursor is mid-line. That's often false. User input from `getstr()` (with `K_LINE`), `getkeys()`, `yesno()`/`noyes()`, and any prior string ending in `\r\n` all leave the cursor at column 0, so the `\r\n` prints a stray blank line. Examples fixed in 2026: `ProcessingUploadedFile` after the bulk-upload description prompt, and `FileAlreadyExists`/`MsgSavedToFile` after the save-to-file path prompt.
+
+Rules of thumb when writing or editing a string:
+
+- Need to be on a fresh line, no spacing wanted: `\1/`.
+- Want exactly one blank line of separation, whatever came before: `\1?`.
+- Use a literal `\r\n` only when the extra line is wanted **unconditionally**, regardless of the cursor position.
+- Before keeping a leading `\r\n`, check what the calling code printed or read just before the string.
+
+Trailing `\r\n` is a different case: it ends the string's own output, so it's usually right as is.
 
 ### printf %-specifiers
 
@@ -286,6 +307,7 @@ The line will end with the ID and IdentifierName. (If your `text.dat` is minimal
 
 - **Editing `text.dat` for a single colour tweak when `text.ini` would do.** The next Synchronet update may overwrite your `text.dat` changes if a new line is added or fixed; `text.ini` survives. The wiki's `custom:text.ini` page is direct about this preference.
 - **`"\14"` for "Ctrl-A code 4".** It's not — `\NNN` is decimal, so `\14` is the byte `0x0E` (Ctrl-N), not Ctrl-A + `4`. Use `"\x014"` or `"\1" "4"` instead.
+- **Opening a string with `\r\n` to "make sure it's on a new line".** After user input the cursor is already at column 0, so that prints a blank line. Use `\1/` (conditional newline) or `\1?` (conditional blank line); see "Starting a string on a fresh line" above.
 - **Adding @-codes to a line that contains `%s`/`%d`.** The two are mutually exclusive; the @-code won't be expanded. Pick one or split the line into pieces.
 - **Reordering `%`-specifiers.** Each one is consumed by the calling C code's printf arguments in order. Reorder them and you'll print the wrong values or crash.
 - **`[substr]` replacements that are too short.** `to: for` will hit every "to" anywhere — inside other words, in URLs, in user names. Use distinctive multi-character tokens.

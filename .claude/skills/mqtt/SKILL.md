@@ -178,6 +178,7 @@ sbbs/<BBSID>/host/<HOSTNAME>/server/<SERVER>/log      ← console log (level in 
 sbbs/<BBSID>/host/<HOSTNAME>/server/<SERVER>/log/<N>  ← console log filtered to level N
 sbbs/<BBSID>/host/<HOSTNAME>/server/<SERVER>/client/action/<KIND>  ← per-server client events (connect/disconnect/update)
 sbbs/<BBSID>/host/<HOSTNAME>/server/<SERVER>/error_count           ← total errors since server start (retained)
+sbbs/<BBSID>/host/<HOSTNAME>/server/<SERVER>/version  ← server version + build: "... Compiled master/<sha> <date> with <compiler>" (retained)
 sbbs/<BBSID>/host/<HOSTNAME>/server/<SERVER>/max_concurrent/<IP>   ← retained term concurrent-connection strikes
 sbbs/<BBSID>/host/<HOSTNAME>/event/log[/<N>]      ← event-thread log
 ```
@@ -312,6 +313,31 @@ mosquitto_sub -h <broker> -p <port> -v -t 'sbbs/+/host/+/login_attempts/+'
 ```
 
 A fresh subscriber sees every tracked IP's last-attempt payload immediately (retained replay), then updates live.
+
+**"What build is each host (and each server on it) running?"**
+
+```
+mosquitto_sub -h <broker> -p <port> -v -W 5 -t 'sbbs/+/host/+/server/+/version'
+```
+
+Each payload names the branch and commit the server was built from, e.g.
+`Synchronet Web Server 3.22a Debug  Compiled master/~e5bc417365 Nov 24 2026 17:11 with GCC 14.2.0`.
+This is the only remote source of the exact commit: the finger service's
+`?ver` query and the web server's `Server:` header give the version and
+compile date but no hash. Compare servers individually, not just hosts: a
+server run as its own process (e.g. a standalone `sbbs d w!` web server)
+keeps its old build until that process is restarted, even after the host's
+other servers have picked up a rebuild. To see what a build lacks:
+`git log --oneline <sha>..master`.
+
+- A leading **`~`** on the hash means the build came from a tree with
+  uncommitted changes under `src/` or `3rdp/` (see `src/build/gitinfo.cmake`
+  and `gitinfo.bat`): it is "this commit plus local edits", and the date is
+  the build time, not the commit date.
+- These topics are retained, so a host that has been retired keeps
+  replaying its last version until someone clears it
+  (`mosquitto_pub -r -n -t <topic>`). Check the date before treating a host
+  as live.
 
 **"Spy on what node 3 is sending to the user (remote screen capture)."**
 

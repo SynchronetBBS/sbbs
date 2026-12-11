@@ -19,8 +19,8 @@
  * Note: If this box doesn't appear square, then you need to fix your tabs.	*
  ****************************************************************************/
 
-#ifndef _STARTUP_H_
-#define _STARTUP_H_
+#ifndef STARTUP_H_
+#define STARTUP_H_
 
 #include <stddef.h>     /* offsetof */
 #include "client.h"
@@ -82,6 +82,15 @@ struct startup_sound_settings {
 	char hack[INI_MAX_VALUE_LEN];
 };
 
+/* Remote (UDP) syslog forwarding parameters */
+struct startup_syslog_settings {
+	char host[128];             /* blank = disabled */
+	uint16_t port;
+	char facility;              /* '0'-'7' = local0-7, 'S' = standard per-server facilities, else user */
+	char ident[33];
+	int format;                 /* enum xp_syslog_format */
+};
+
 typedef struct {
 
 	size_t size;
@@ -91,7 +100,7 @@ typedef struct {
 	char login_ars[LEN_ARSTR + 1];
 	uint16_t sem_chk_freq;
 	struct in_addr outgoing4;
-	struct in6_addr outgoing6;
+	struct in6_addr outgoing6; /* not yet used */
 	str_list_t interfaces;
 	int log_level;
 	int tls_error_level;            /* Cap the severity of TLS error log messages */
@@ -100,6 +109,7 @@ typedef struct {
 	uint bind_retry_delay;          /* Time to wait between each bind() retry */
 	struct login_attempt_settings login_attempt;
 	struct startup_sound_settings sound;
+	struct startup_syslog_settings syslog;
 
 } global_startup_t;
 
@@ -135,6 +145,7 @@ typedef struct {
 		uint                          bind_retry_count; \
 		uint                          bind_retry_delay; \
 		struct startup_sound_settings sound; \
+		struct startup_syslog_settings syslog; \
 		struct login_attempt_settings login_attempt; \
 		link_list_t*                  login_attempt_list; \
 		bool                          max_clients_error; /* log an error when refusing clients at capacity */
@@ -159,7 +170,7 @@ typedef struct {
 	uint16_t outbuf_highwater_mark;     /* output block size control */
 	uint16_t outbuf_drain_timeout;
 	struct in_addr outgoing4;
-	struct in6_addr outgoing6;
+	struct in6_addr outgoing6; /* not yet used */
 	str_list_t telnet_interfaces;
 	str_list_t rlogin_interfaces;
 	str_list_t ssh_interfaces;

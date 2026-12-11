@@ -125,12 +125,51 @@ void Test_AddExtdescToAuxdataOnlyRecord(CuTest* tc)
 	check_file(tc, "A new extended description.", auxdata_json, tags);
 }
 
+/* A file's index record may only be written to its own slot */
+void Test_PutFileRefusesAnotherFilesSlot(CuTest* tc)
+{
+	smb_t     smb = open_test_smb(tc, true);
+	smbfile_t file;
+	smbfile_t other;
+
+	memset(&file, 0, sizeof(file));
+	smb_hfield_str(&file, SMB_FILENAME, TEST_FILENAME);
+	file.name = TEST_FILENAME;
+	CuAssertIntEquals_Msg(tc, smb.last_error, SMB_SUCCESS
+	                      , smb_addfile(&smb, &file, SMB_SELFPACK, NULL, NULL, /* path: */ NULL));
+	smb_freefilemem(&file);
+
+	memset(&file, 0, sizeof(file));
+	smb_hfield_str(&file, SMB_FILENAME, "second.zip");
+	file.name = "second.zip";
+	CuAssertIntEquals_Msg(tc, smb.last_error, SMB_SUCCESS
+	                      , smb_addfile(&smb, &file, SMB_SELFPACK, NULL, NULL, /* path: */ NULL));
+	smb_freefilemem(&file);
+
+	CuAssertIntEquals_Msg(tc, smb.last_error, SMB_SUCCESS
+	                      , smb_loadfile(&smb, "second.zip", &file, file_detail_normal));
+	CuAssertIntEquals(tc, 1, (int)file.idx_offset);
+
+	/* idx_offset 0 is the first file's record */
+	file.idx_offset = 0;
+	CuAssertIntEquals(tc, SMB_ERR_HDR_NUMBER, smb_putmsgidx(&smb, &file));
+	smb_freefilemem(&file);
+
+	memset(&other, 0, sizeof(other));
+	CuAssertIntEquals_Msg(tc, smb.last_error, SMB_SUCCESS
+	                      , smb_loadfile(&smb, TEST_FILENAME, &other, file_detail_normal));
+	CuAssertIntEquals(tc, 0, (int)other.idx_offset);
+	smb_freefilemem(&other);
+	smb_close(&smb);
+}
+
 CuSuite* SmbFileTestSuite(void)
 {
 	CuSuite* suite = CuSuiteNew();
 
 	SUITE_ADD_TEST(suite, Test_ReplaceExtdescKeepsAuxdata);
 	SUITE_ADD_TEST(suite, Test_AddExtdescToAuxdataOnlyRecord);
+	SUITE_ADD_TEST(suite, Test_PutFileRefusesAnotherFilesSlot);
 	return suite;
 }
 

@@ -201,6 +201,22 @@ Example .ini file (with default values given):
     Interface = 0               ; IP address of network interface (0=Any)
     Response = CALLERID:SEXPOTS ; Resp-type and Add-info portions of response
 
+    [MQTT]                      ; Requires libmosquitto at build time (not Win32)
+    Enabled = FALSE             ; Set to TRUE to publish status to an MQTT broker
+    Broker = localhost          ; Hostname or IP address of the MQTT broker
+    Port = 1883                 ; TCP port number of the MQTT broker (8883 if TLS)
+    Username =                  ; Optional broker credentials
+    Password =
+    Line =                      ; Topic name for this line (default: COM device name)
+    LogLevel = Info             ; Log messages published to the "log" topic
+    TLS = none                  ; none, ca, cert or psk (see below)
+    CAFile =                    ; CA certificate file (TLS = ca or cert)
+    CertFile =                  ; Client certificate file (TLS = cert)
+    KeyFile =                   ; Client private key file (TLS = cert)
+    KeyPass =                   ; Password for KeyFile, if encrypted
+    PSK =                       ; Pre-shared key, hexadecimal (TLS = psk)
+    Identity =                  ; Pre-shared key identity (TLS = psk)
+
 
 Notes on Advanced Features
 --------------------------
@@ -226,6 +242,52 @@ mechanism (use the Telnet "Location" option instead).
 Using Synchronet v3.14a or earlier, the Synchronet Telnet Server will detect
 the caller as just another Telnet connection, but comming in from the local
 network interface (IP address).
+
+
+Publishing Status to MQTT
+-------------------------
+If built with libmosquitto, SEXPOTS can publish the state of its line to an
+MQTT broker, so one or more lines (multiple SEXPOTS instances) can be
+monitored remotely. SEXPOTS does not require Synchronet to use this feature.
+
+All topics are under "sexpots/<Line>/", where <Line> is the [MQTT] Line
+setting, which may contain "/" to group lines (e.g. "Line = rack1/ttyUSB0").
+If not set, <Line> defaults to the COM device name (e.g. "ttyUSB0"). Each
+instance needs a unique <Line> (it is also used for the MQTT client ID).
+
+    state           idle, ringing, connected or offline (retained). "offline"
+                    is also the broker-published last-will if SEXPOTS dies.
+    caller/name     Caller-ID name of the current caller (retained)
+    caller/number   Caller-ID number of the current caller (retained)
+    calls           Total calls handled since SEXPOTS started (retained)
+    last_call       Tab-delimited: start time, caller name, caller number,
+                    duration (seconds), bytes sent, bytes received (retained)
+    log             Log messages at or above [MQTT] LogLevel (not retained)
+    log/<level>     The same messages, by numeric syslog level (e.g. log/3
+                    for errors, log/6 for informational)
+
+Times use the same format as Synchronet's MQTT topics: the compact ISO 8601
+form with the local UTC offset, e.g. 20261208T181443-0800.
+
+For example, to watch every line: mosquitto_sub -t 'sexpots/#' -v
+
+MQTT TLS modes ([MQTT] TLS):
+    none    No encryption (default). The broker password and the Caller-ID
+            information published above are sent unencrypted, so only use
+            this with a broker on a trusted network.
+    ca      Encrypt, and verify the broker's certificate against CAFile
+    cert    Same as "ca", and also authenticate to the broker with the client
+            certificate in CertFile and private key in KeyFile (KeyPass, if
+            the key is encrypted)
+    psk     Encrypt using the pre-shared key (PSK, hexadecimal) and Identity
+            configured on the broker
+
+If the TLS settings are invalid, SEXPOTS logs an error and disables MQTT
+rather than falling back to an unencrypted connection. The broker's
+certificate must match the Broker name, so use the same host name (or IP
+address) that appears in the certificate. If Broker is a name that resolves
+to both IPv6 and IPv4 addresses and the broker listens on only one of them,
+use the numeric address.
 
 
 Terminology

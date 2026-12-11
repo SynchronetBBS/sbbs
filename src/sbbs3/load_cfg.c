@@ -256,6 +256,7 @@ void prep_cfg(scfg_t* cfg)
 	/* Fix-up paths */
 	prep_dir(cfg->ctrl_dir, cfg->data_dir, sizeof(cfg->data_dir));
 	prep_dir(cfg->ctrl_dir, cfg->logs_dir, sizeof(cfg->logs_dir));
+	prep_dir(cfg->data_dir, cfg->logs_archive_dir, sizeof(cfg->logs_archive_dir));
 	prep_dir(cfg->ctrl_dir, cfg->exec_dir, sizeof(cfg->exec_dir));
 	prep_dir(cfg->ctrl_dir, cfg->mods_dir, sizeof(cfg->mods_dir));
 	prep_dir(cfg->ctrl_dir, cfg->text_dir, sizeof(cfg->text_dir));
@@ -461,6 +462,10 @@ void free_cfg(scfg_t* cfg)
 	free_loadable_module(&cfg->batxfer_mod);
 	free_loadable_module(&cfg->qwksec_mod);
 	free_loadable_module(&cfg->uselect_mod);
+	free_loadable_module(&cfg->confirm_mod);
+	free_loadable_module(&cfg->deny_mod);
+	free_loadable_module(&cfg->msgavatar_mod);
+	free_loadable_module(&cfg->fileavatar_mod);
 }
 
 void free_text(char* text[])
@@ -516,6 +521,7 @@ bool read_attr_cfg(scfg_t* cfg, char* error, size_t maxerrlen)
 {
 	char       value[INI_MAX_VALUE_LEN];
 	char       path[MAX_PATH + 1];
+	char*      endptr;
 	FILE*      fp;
 	str_list_t ini;
 
@@ -531,6 +537,12 @@ bool read_attr_cfg(scfg_t* cfg, char* error, size_t maxerrlen)
 	cfg->color[clr_mnehigh]         = strtoattr(cfg, iniGetString(ini, ROOT_SECTION, "mnehigh", "WH", value), /* endptr: */ NULL);
 	cfg->color[clr_mnelow]          = strtoattr(cfg, iniGetString(ini, ROOT_SECTION, "mnelow", "u", value), /* endptr: */ NULL);
 	cfg->color[clr_mnecmd]          = strtoattr(cfg, iniGetString(ini, ROOT_SECTION, "mnecmd", "WH", value), /* endptr: */ NULL);
+	/* blank (0): a selected command word is displayed in its own colors, reversed */
+	iniGetString(ini, ROOT_SECTION, "mnebar", "", value);
+	endptr = NULL;
+	cfg->color[clr_mnebar]          = strtoattr(cfg, value, &endptr);
+	if (*value == '\0' || endptr == value)
+		cfg->color[clr_mnebar] = 0;
 	cfg->color[clr_inputline]       = strtoattr(cfg, iniGetString(ini, ROOT_SECTION, "inputline", "WH4E", value), /* endptr: */ NULL);
 	cfg->color[clr_err]             = strtoattr(cfg, iniGetString(ini, ROOT_SECTION, "error", "RH", value), /* endptr: */ NULL);
 	cfg->color[clr_nodenum]         = strtoattr(cfg, iniGetString(ini, ROOT_SECTION, "nodenum", "WH", value), /* endptr: */ NULL);
@@ -547,7 +559,7 @@ bool read_attr_cfg(scfg_t* cfg, char* error, size_t maxerrlen)
 	cfg->color[clr_external]        = strtoattr(cfg, iniGetString(ini, ROOT_SECTION, "external", "WH", value), /* endptr: */ NULL);
 	cfg->color[clr_votes_full]      = strtoattr(cfg, iniGetString(ini, ROOT_SECTION, "votes_full", "WH5", value), /* endptr: */ NULL);
 	cfg->color[clr_votes_empty]     = strtoattr(cfg, iniGetString(ini, ROOT_SECTION, "votes_empty", "WH", value), /* endptr: */ NULL);
-	cfg->color[clr_progress_full]   = strtoattr(cfg, iniGetString(ini, ROOT_SECTION, "progress_full", "WH5", value), /* endptr: */ NULL);
+	cfg->color[clr_progress_full]   = strtoattr(cfg, iniGetString(ini, ROOT_SECTION, "progress_complete", "WH5", value), /* endptr: */ NULL);
 	cfg->color[clr_progress_empty]  = strtoattr(cfg, iniGetString(ini, ROOT_SECTION, "progress_empty", "WH", value), /* endptr: */ NULL);
 
 	iniGetString(ini, ROOT_SECTION, "rainbow", "WH,W,CH,C,MH,M,BH,B,YH,Y,GH,G,RH,R,KH", value);

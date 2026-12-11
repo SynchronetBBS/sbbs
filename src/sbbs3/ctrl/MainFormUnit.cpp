@@ -25,6 +25,7 @@
 #include "getstats.h"
 #include "load_cfg.h"
 #include "logfile.h"
+#include "netwrap.h"
 #include "semfile.h"
 #include "sockwrap.h"
 #include <mmsystem.h> // PlaySound()
@@ -154,6 +155,7 @@ int     threads=1;
 time_t  initialized=0;
 static	str_list_t recycle_semfiles;
 static  str_list_t shutdown_semfiles;
+static  bool winsock_started=false;
 bool    terminating=false;
 ulong   errors;
 AnsiString ErrorSoundFile;
@@ -853,6 +855,10 @@ static void recycle(void* cbdata)
 __fastcall TMainForm::TMainForm(TComponent* Owner)
         : TForm(Owner)
 {
+    // Before any semfile_list_init(): it needs gethostname() (#1482)
+    WSADATA WSAData;
+    winsock_started = (WSAStartup(MAKEWORD(1, 1), &WSAData) == 0);
+
     /* Defaults */
     memset(&global,0,sizeof(global));
 	global.size = sizeof global;
@@ -1189,6 +1195,11 @@ void __fastcall TMainForm::FormClose(TObject *Sender, TCloseAction &Action)
 	ServiceStatusTimer->Enabled=false;
 	NodeForm->Timer->Enabled=false;
 	ClientForm->Timer->Enabled=false;
+
+	if(winsock_started) {
+		WSACleanup();
+		winsock_started=false;
+	}
 }
 
 //---------------------------------------------------------------------------
@@ -3080,6 +3091,27 @@ void __fastcall TMainForm::PropertiesExecute(TObject *Sender)
         =global.login_attempt.tempban_duration ? AnsiString(duration_to_str(global.login_attempt.tempban_duration, str, sizeof(str)))
             : AnsiString("<disabled>");
 
+    PropertiesDlg->LoginArsEdit->Text=global.login_ars;
+
+    if(global.outgoing4.s_addr==INADDR_ANY)
+        PropertiesDlg->Outgoing4Edit->Text="";
+    else
+        PropertiesDlg->Outgoing4Edit->Text=IPv4AddressToStr(global.outgoing4.s_addr, str, sizeof str);
+    PropertiesDlg->TlsErrorLevelComboBox->ItemIndex=global.tls_error_level;
+    PropertiesDlg->BindRetryCountEdit->Text=IntToStr(global.bind_retry_count);
+    PropertiesDlg->BindRetryDelayEdit->Text=duration_to_str(global.bind_retry_delay, str, sizeof str);
+
+    PropertiesDlg->SyslogHostEdit->Text=global.syslog.host;
+    PropertiesDlg->SyslogPortEdit->Text=IntToStr(global.syslog.port);
+    if(global.syslog.facility == 'S')
+        PropertiesDlg->SyslogFacilityComboBox->ItemIndex=1;
+    else if(global.syslog.facility >= '0' && global.syslog.facility <= '7')
+        PropertiesDlg->SyslogFacilityComboBox->ItemIndex=2 + (global.syslog.facility - '0');
+    else
+        PropertiesDlg->SyslogFacilityComboBox->ItemIndex=0;
+    PropertiesDlg->SyslogIdentEdit->Text=global.syslog.ident;
+    PropertiesDlg->SyslogFormatComboBox->ItemIndex=global.syslog.format == 1 ? 1 : 0;
+
     if(MaxLogLen==0)
 		PropertiesDlg->MaxLogLenEdit->Text="<unlimited>";
     else
@@ -3091,7 +3123,7 @@ void __fastcall TMainForm::PropertiesExecute(TObject *Sender)
         SAFECOPY(global.ctrl_dir,PropertiesDlg->CtrlDirEdit->Text.c_str());
         SAFECOPY(global.temp_dir,PropertiesDlg->TempDirEdit->Text.c_str());
         global.sem_chk_freq=PropertiesDlg->SemFreqUpDown->Position;
-        SemFileTimer->Interval=global.sem_chk_freq;
+        SemFileTimer->Interval=global.sem_chk_freq*1000;
 
         /* Copy global values to server startup structs */
         /* We don't support per-server unique values here (yet) */
@@ -3154,6 +3186,69 @@ void __fastcall TMainForm::PropertiesExecute(TObject *Sender)
         global.login_attempt.filter_duration = parse_duration(PropertiesDlg->LoginAttemptFilterDurationEdit->Text.c_str());
         global.login_attempt.tempban_threshold = PropertiesDlg->LoginAttemptTempBanThresholdEdit->Text.ToIntDef(0);
         global.login_attempt.tempban_duration = parse_duration(PropertiesDlg->LoginAttemptTempBanDurationEdit->Text.c_str());
+
+        char login_ars[sizeof global.login_ars];
+        SAFECOPY(login_ars, global.login_ars);
+        SAFECOPY(global.login_ars, PropertiesDlg->LoginArsEdit->Text.Trim().c_str());
+        if(stricmp(bbs_startup.login_ars, login_ars) == 0)        SAFECOPY(bbs_startup.login_ars, global.login_ars);
+        if(stricmp(ftp_startup.login_ars, login_ars) == 0)        SAFECOPY(ftp_startup.login_ars, global.login_ars);
+        if(stricmp(mail_startup.login_ars, login_ars) == 0)       SAFECOPY(mail_startup.login_ars, global.login_ars);
+        if(stricmp(services_startup.login_ars, login_ars) == 0)   SAFECOPY(services_startup.login_ars, global.login_ars);
+        if(stricmp(web_startup.login_ars, login_ars) == 0)        SAFECOPY(web_startup.login_ars, global.login_ars);
+
+        /* Network parameters, copied to the servers not configured with unique values */
+        struct in_addr outgoing4 = global.outgoing4;
+        int tls_error_level = global.tls_error_level;
+        uint bind_retry_count = global.bind_retry_count;
+        uint bind_retry_delay = global.bind_retry_delay;
+
+        uint32_t addr4 = parseIPv4Address(PropertiesDlg->Outgoing4Edit->Text.Trim().c_str());
+        if(addr4 != INADDR_NONE)
+            global.outgoing4.s_addr = addr4;
+        if(PropertiesDlg->TlsErrorLevelComboBox->ItemIndex >= 0)
+            global.tls_error_level = PropertiesDlg->TlsErrorLevelComboBox->ItemIndex;
+        global.bind_retry_count = PropertiesDlg->BindRetryCountEdit->Text.ToIntDef(bind_retry_count);
+        global.bind_retry_delay = (uint)parse_duration(PropertiesDlg->BindRetryDelayEdit->Text.c_str());
+
+        if(bbs_startup.outgoing4.s_addr == outgoing4.s_addr)            bbs_startup.outgoing4 = global.outgoing4;
+        if(ftp_startup.outgoing4.s_addr == outgoing4.s_addr)            ftp_startup.outgoing4 = global.outgoing4;
+        if(mail_startup.outgoing4.s_addr == outgoing4.s_addr)           mail_startup.outgoing4 = global.outgoing4;
+        if(services_startup.outgoing4.s_addr == outgoing4.s_addr)       services_startup.outgoing4 = global.outgoing4;
+
+        if(mail_startup.tls_error_level == tls_error_level)     mail_startup.tls_error_level = global.tls_error_level;
+        if(web_startup.tls_error_level == tls_error_level)      web_startup.tls_error_level = global.tls_error_level;
+
+        if(bbs_startup.bind_retry_count == bind_retry_count)            bbs_startup.bind_retry_count = global.bind_retry_count;
+        if(ftp_startup.bind_retry_count == bind_retry_count)            ftp_startup.bind_retry_count = global.bind_retry_count;
+        if(mail_startup.bind_retry_count == bind_retry_count)           mail_startup.bind_retry_count = global.bind_retry_count;
+        if(services_startup.bind_retry_count == bind_retry_count)       services_startup.bind_retry_count = global.bind_retry_count;
+        if(web_startup.bind_retry_count == bind_retry_count)            web_startup.bind_retry_count = global.bind_retry_count;
+
+        if(bbs_startup.bind_retry_delay == bind_retry_delay)            bbs_startup.bind_retry_delay = global.bind_retry_delay;
+        if(ftp_startup.bind_retry_delay == bind_retry_delay)            ftp_startup.bind_retry_delay = global.bind_retry_delay;
+        if(mail_startup.bind_retry_delay == bind_retry_delay)           mail_startup.bind_retry_delay = global.bind_retry_delay;
+        if(services_startup.bind_retry_delay == bind_retry_delay)       services_startup.bind_retry_delay = global.bind_retry_delay;
+        if(web_startup.bind_retry_delay == bind_retry_delay)            web_startup.bind_retry_delay = global.bind_retry_delay;
+
+        SAFECOPY(global.syslog.host, PropertiesDlg->SyslogHostEdit->Text.Trim().c_str());
+        int syslog_port = PropertiesDlg->SyslogPortEdit->Text.ToIntDef(0);
+        if(syslog_port >= 1 && syslog_port <= 65535)
+            global.syslog.port = (uint16_t)syslog_port;
+        int facility = PropertiesDlg->SyslogFacilityComboBox->ItemIndex;
+        if(facility == 1)
+            global.syslog.facility = 'S';
+        else if(facility >= 2)
+            global.syslog.facility = '0' + (facility - 2);
+        else
+            global.syslog.facility = 'U';
+        SAFECOPY(global.syslog.ident, PropertiesDlg->SyslogIdentEdit->Text.Trim().c_str());
+        if(PropertiesDlg->SyslogFormatComboBox->ItemIndex >= 0)
+            global.syslog.format = PropertiesDlg->SyslogFormatComboBox->ItemIndex;
+        bbs_startup.syslog = global.syslog;
+        ftp_startup.syslog = global.syslog;
+        mail_startup.syslog = global.syslog;
+        services_startup.syslog = global.syslog;
+        web_startup.syslog = global.syslog;
 
         MaxLogLen
         	=PropertiesDlg->MaxLogLenEdit->Text.ToIntDef(0);

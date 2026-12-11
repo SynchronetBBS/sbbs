@@ -10,6 +10,21 @@
   JSexec and the utilities no longer act as node 1, so their transfers,
   posts and e-mail no longer count in node 1's statistics, and JSexec no
   longer fails when `node1/node.ini` is missing
+- New **Dated Log Files** archiving and removal: the daily log files in
+  `data/logs/` (`MMDDYY.log`, `MMDDYY.lol`, `http-*.log` and the Control
+  Panel's `TS`/`WS`/`MS`/`FS` logs), which nothing removed, are archived
+  (compressed in `gz`, `zip`, `7z`, `tgz` or `tbz` format and/or moved to
+  an archive directory) and removed by age, per file name pattern,
+  during daily maintenance (#1464). `update.js` adds the stock patterns
+  with no ages set, so nothing changes until they are set in SCFG
+  (patterns are relative to the log files directory, e.g. `logs/http-*.log`)
+- Undated log files (e.g. `error.log`) can now be rotated by size to
+  timestamped names (`error.<date>T<time>.log`) instead of numbered ones
+  (SCFG Log Files->Maximum Undated File Size), so a Dated Files pattern
+  (`*.????????T??????.log`) can archive and remove them (#1469)
+- Fix: a failure finishing an archive (e.g. a full disk), when creating a
+  QWK or REP packet, a SBBSecho bundle or with `Archive.create()`, wasn't
+  detected
 - Fix: since v3.21c, the FTP, Mail, Web and Services servers, SBBSecho and
   the utilities ran without any message, file, external program or chat
   areas when `msgs.ini`, `file.ini`, `xtrn.ini` or `chat.ini` could not be
@@ -48,6 +63,8 @@
 - New MQTT `clear` topic (per-host and per-server scope) tells the
   server(s) to clear their in-memory login-attempts list; matching
   `ctrl/clear` and `ctrl/clear.<svc>` semaphore files also added
+- Fix: a node's MQTT status (`node/<N>`) no longer names the previously
+  run external program when a door starts
 - `getHostNameByAddr()` now supports IPv6
 - Windows: `system.name_servers` now includes the system's IPv6 name servers —
   on a host with IPv6-only DNS the list was empty, which broke `dns.js` (and
@@ -75,6 +92,10 @@
   over a stalled network share, overwriting that message's text. New
   messages are now placed only in blocks the allocation file records
   as free, or after the end of the data and header files
+- Fix: looking up a message could fail with `!ERROR -203 (smb_getmsgidx
+  reading index at offset ...)` when it coincided with the daily e-mail
+  purge, which shrinks the mail base index (seen in the Mail Server's
+  SendMail and POP3 logs)
 - Fix: a `ctrl/*.ini` value written in the `key : value` (C string) form,
   or a line of a filter file, that ended in a lone backslash was read past
   its end, which could garble what followed it
@@ -92,14 +113,19 @@
   on every user record: `data/user/user.tab` is now read sequentially
   in bulk. With ~1,400 user slots and the data directory on an SMB
   share, this removed ~2,900 lock round-trips per count
-- Users can no longer upload filenames containing `$` or a back-tick: a
-  command shell expands both even inside the double-quotes Synchronet
-  puts around a filename passed to an external program
+- On Unix-like systems, a `$`, back-tick, `"` or `\` in a filename (or
+  user/sysop name) substituted into an external program's command line
+  is now escaped within its double-quotes, so a command shell can no
+  longer run a command embedded in a filename, wherever the file came
+  from (an upload, a TIC import, an old CD-ROM collection)
 - Filenames (and `%a` / `%o` values) substituted into an external
   program's command line are now quoted when they contain any character
-  a command shell would interpret, not just a space. On Unix-like
-  systems those quotes are now honored when the program is run without
-  a shell, so such a filename reaches the program intact
+  a command shell would interpret, not just a space
+- A command-line argument containing a directory specifier (`%g`, `%j`,
+  `%k`, `%n`, `%z`, `%!`, `%@`) is now quoted when that directory's path
+  has a space (or other shell character), e.g. `/PATH=%n`. Use the
+  uppercase form (e.g. `%N`) to opt out; arguments already containing a
+  double-quote are left as-is
 - New DOVE-Net conferences in the stock message area configuration:
   AI Discussion, AI Playground, and Health (diet, fitness, medications,
   illness)
@@ -120,6 +146,12 @@
 
 ## Servers
 
+- Fix: with login by user number enabled, a number beyond the 32-bit
+  range was accepted as another user's number (e.g. `4294967297` as user
+  #1); the user's password was still required (issue #1365)
+- Fix: a login by user number while the user base couldn't be read was
+  rejected, and counted, as a failed login; it now gets the same temporary
+  failure as a login by name
 - All servers (mail, FTP, services, web) now share a common
   request-rate-limit auto-filter, automatically adding repeated
   offenders to `ip.can` or `ip-silent.can` for a configurable
@@ -131,6 +163,10 @@
 - All servers now de-duplicate repeated identical error log
   messages, so a single sustained fault no longer floods
   `error.log`
+- All servers, on any platform (including Windows), can now forward
+  their log messages to a remote syslog server over UDP (`[Global]
+  SyslogHost` and related keys in `sbbs.ini`, SCFG Servers->Global
+  Settings->Syslog Forwarding) (issue #725)
 - `[Mail] POP3Interface` and `[Web] TLSInterface` now default to their
   own server's `Interface` rather than `[Global] Interface`, so adding
   (for example) `::` to `[Mail] Interface` now enables IPv6 for POP3 too
@@ -147,6 +183,24 @@
   empty until it next changed; it now keeps its previous contents. A
   deleted filter file no longer stays in effect, and one restored with an
   older date is now re-read
+- Fix: a TLS connection that failed on reading and sending at the same
+  moment could corrupt the heap while the error was logged, crashing the
+  server (issue #1456)
+- Fix: a server logged "listening on socket" for an interface before
+  binding it, so the line appeared even when the bind then failed (e.g.
+  port 22 already in use by OpenSSH). It is now logged only once the
+  socket is listening, and each bind error names the address and port,
+  IPv6 included (issue #1449)
+- A port that can't be bound (e.g. already taken by another program) no
+  longer holds up a server's other ports: the Terminal, Mail, FTP and Web
+  servers start accepting on the ports that did bind and retry the others
+  between connections (`BindRetryCount` times, `BindRetryDelay` apart),
+  instead of waiting minutes for every retry first (issue #1451)
+- Removed the `DONT_BLAME_SYNCHRONET` *nix build option, which kept root
+  credentials in the servers so they could re-bind ports below 1024 when
+  recycled. To recycle those as a non-root user, give the `sbbs` binary
+  the port-binding capability instead (on Linux: build with `libcap-dev`
+  installed, then run `make setcap`)
 
 ## Terminal Server
 
@@ -168,6 +222,11 @@
   `AP180701.ZIP (1,568,203 bytes) sent in 0:01:42 (15,374 cps).`
   (new `FileSentIn` and `FileReceivedIn` text strings; batch and SFTP
   transfers keep the old message) (#1158)
+- Fixed: sending a path with wildcards (e.g. the sysop `;GET` command)
+  through a protocol driver that expands them itself, such as DSZ,
+  reported the pattern as one file of -1 bytes and added -1 to the
+  download stats. Each matching file is now reported and counted with
+  its own size, and a DSZ log is checked file by file (#250)
 - `printfile()` now handles files of 2 GiB or larger
 - A `?script` command line with a relative path (e.g. `?tests/test.js`)
   that isn't found relative to the `ctrl` directory is now also searched
@@ -177,6 +236,16 @@
   without a last name, a name already in use) instead of only
   "duplicate or invalid" (new text strings)
 - Fix: a new user handle containing "255" was rejected as invalid
+- Fix: the new user "HIT your BACKSPACE" prompt no longer takes an Enter
+  typed after the previous answer as the key, ignores Enter, and gives up
+  (keeping the default) after three unsupported keys instead of asking
+  whether to continue registration after each one
+- Fix: an unsupported key at the "HIT your BACKSPACE" prompt in the user's
+  terminal settings no longer turns off the swapped Delete and Backspace keys
+- Saving a message to a file (the sysop `S` command while reading) now
+  asks whether to append to or overwrite an existing file, and reports
+  the full path saved to; the saved header's field labels are now
+  configurable (new text strings)
 - New auto-filter for clients repeatedly hitting the per-IP
   unauthenticated concurrent-connection cap (effective against
   bots that tie up nodes idling at the login prompt) — optional
@@ -204,8 +273,25 @@
   index once per batch instead of once per uploaded file, and each file
   is named as its post-processing (upload testers, hashing, duplicate
   scan) starts (issue #1132)
-- New-file scans no longer run the List Files loadable module for
-  directories with no new files, making them faster (issue #1359)
+- New-file scans, filename searches and text searches no longer run the
+  List Files loadable module for directories with no new or matching
+  files, making them faster (issue #1359); likewise the View File Info
+  module, when looking for a file to download or view across directories
+- File listings: new operator command `F` (Fix description) at the
+  batch flagging prompt edits the one-line description of the chosen
+  file(s) in place
+- The "Sub-board, Group, or All" and "Directory, Library, or All" scan and
+  search prompts now default to All (Enter, or the highlighted lightbar
+  choice); the Quit key aborts, as Enter used to
+- File listings: operators can now Move or Remove a file from the extended
+  file information prompt (e.g. after a search with extended info), not
+  just from the batch flagging prompt (issue #164)
+- Fix: editing a file's description from the file information prompts
+  wrote back the file's whole record as it was when listed, undoing
+  changes another node made in the meantime (e.g. a download count) and
+  possibly corrupting the file's extended description
+- New-message scans no longer run the Scan Msgs loadable module for
+  sub-boards with no new messages (issue #1438)
 - Fix: a long `@TYPE:` or `@INCLUDE:` @-code argument could overflow a
   stack buffer (issue #1191); over-long command lines are now also
   logged when truncated
@@ -236,6 +322,32 @@
   no CP437 equivalent are no longer silently dropped, word-wrap and
   the cursor work in columns rather than bytes, and the message is
   saved with a UTF-8 charset header (issue #1317)
+- Internal message editor usability (issue #1473):
+  - Up/Down-arrow keep the screen in sync and the cursor column;
+    Ctrl-R redraws the screen, below the tab line
+  - Enter splits a line at the cursor; Backspace at the start of a line
+    joins it to the line above
+  - Typing past the right margin within a paragraph re-wraps the rest of
+    the paragraph when the cursor leaves the line, rather than leaving a
+    short line
+  - Quoted or restored text is shown without a `[Hit a key]` pause, only
+    as much as fits the screen (on terminals that can move the cursor)
+  - New `/J` (join), `/W` (re-wrap), and `/R/old/new/` (replace)
+    commands; `/I` inserts until a line with just `.`; `/L` takes a range
+  - A reminder of `/?` after every two blank lines in a row; `/` alone
+    shows the menu
+  - Commands may also begin with the `EditorCommandPrefix` text string
+    (e.g. `.` where `/` is hard to type); the hint and menu show it
+  - The `/?` menu fits 40-column terminals
+  - Quitting the `/UPLOAD` protocol menu no longer reports "File NOT
+    RECEIVED"
+- New `/Q[x]` message editor command quotes (more) lines of the message
+  being replied to, at the end or before line x (issue #1011)
+- Fix: quoting a list such as `1,3-4` of the original message quoted
+  lines 1 through 4
+- Fix: quoted lines lost their last few characters (most of a line, in
+  UTF-8 text); the internal editor's quotes are now wrapped to fit after
+  the " > " prefix
 - Fix: after typing a multi-byte (e.g. emoji) character into a UTF-8
   input field, the cursor jumped back to the start of the field, so
   text typed next overwrote it on screen
@@ -247,6 +359,9 @@
   connects (no terminal dimensions negotiated, issue #1120)
 - SSH: out-of-range terminal width/height reported by the client is
   now ignored, as for Telnet (issue #1368)
+- Fix: an over-long SSH terminal type could overwrite a node's
+  inactivity timeout, letting a client tie up nodes indefinitely
+  (CVE-2026-133646, affects v3.20b through v3.21e)
 - Fix: an emulated baud rate set by a message (or other output) is
   now restored when the display ends or is aborted
 - Fix: aborting a pause prompt with the spinning cursor enabled left
@@ -350,9 +465,12 @@
   `?rlogin`) no longer drops output from the remote host when the user's
   connection is slower than the host's output (e.g. a door sending Sixel
   graphics); it now paces its reads to the output buffer (issue #1325)
-- New `NO_EVENT_LOG_FILE` option (SCFG: **Event Log File**) stops writing
-  `data/events*.log` while leaving event output in the server log; setting
-  `EventLogLevel` to 0 for this purpose silenced both
+- New `NO_EVENT_LOG_FILE` option (SCFG: **Events Thread → Log File**) stops
+  writing `data/events*.log` while leaving event output in the server log;
+  setting `EventLogLevel` to 0 for this purpose silenced both
+- Fix: a recycle or shutdown no longer aborts a running timed event or
+  daily maintenance; the server waits for it to finish (up to a minute on
+  shutdown)
 - Fix: the `%~` command-line specifier (Windows) passed a filename
   containing spaces unquoted when the file has no 8.3 short name
 - Fix: e-mail attachments sent "inline" with a filename (e.g. a photo sent
@@ -360,21 +478,94 @@
   they were ignored (issue #485)
 - A Yes/No prompt aborted with Ctrl-C now shows "Aborted" instead of "No"
   (new `AbortedAnswer` text string) (issue #1386)
+- Fix (Windows): a WWIV-color external program whose output read was only
+  a color code could send the user stray bytes from memory
+- The stock DOSEMU launch files now target dosemu2: `ctrl/dosemu.ini`,
+  `ctrl/external.bat` and `ctrl/dosemu.conf` map the node, xtrn, ctrl, data
+  and exec directories to drives D: through H: on the dosemu2 command line,
+  and load dosemu2's own FOSSIL driver; the default `DOSemuPath` is now
+  `/usr/libexec/dosemu2/dosemu2.bin` (issue #433). dosemu 1.x still works
+  with 1.x launch files: existing copies keep working, and the stock 1.x
+  versions are in `install/dosemu1/`
+- `dosemu.ini` and `external.bat` moved from `exec/` to `ctrl/`, so a sysop's
+  edits survive an update; `update.js` moves existing copies, and `exec/` is
+  still checked if they are not in `ctrl/` (issue #1454)
+- Mnemonic prompts are lightbars on ANSI/PETSCII terminals: the Left and
+  Right arrow keys highlight a command word and Enter chooses it (as if
+  its command key were typed); a `[bracketed]` word, what Enter does, is
+  highlighted first (`MnemonicDefaultDelimiters` in text.dat); typing a
+  command key works as before
+- Fix: the N key now works at the file download "Quit or [Next]" prompt
+- Command prompts (including the stock shells' main and file prompts), yes/no
+  questions and many status messages now word-wrap: a word that won't fit on
+  the line starts the next one, instead of the line breaking mid-word on a
+  narrow (e.g. 40-column) terminal; the fixed line breaks they had for
+  terminals narrower than 80 columns are removed (text.dat), and long group,
+  sub-board, library and directory names in the shell prompts now wrap
+  rather than being cut off
+- Fix: on a terminal wider than 80 columns, message text with no recorded
+  line width (e.g. from FidoNet or QWK) is no longer re-joined, which ran
+  rules and table rows together
+- Fix: a rule line (`-----`, `=====`, a line-drawing rule) in a message is
+  no longer joined to the text around it when the message is re-wrapped,
+  and one wider than the terminal is shortened rather than split
+- Guest logons now use the auto-detected terminal type, as new users do, so
+  turning off the Guest "Use automatic terminal type detection?" question
+  (`autoterm = false` in `[logon:guest_prompts]` of `modopts.ini`) no longer
+  brings up the "Does your terminal support ANSI?" question instead
+- Fix: log-off now clears the shared Guest account's e-mail address and
+  location (as it already did the name), so a Guest's answers are no longer
+  shown for later Guests who skip or aren't asked those questions
 
 ## Web Server
 
+- Fix: a directory beside the web root whose name begins with the root's
+  name (e.g. `html2` or `html.bak` beside `html`) could be served with a
+  request such as `/../html2/file`; requests are now confined to the root
+  itself (issue #1355)
 - Fix: an uncaught error in a server-side script is now logged only
   and the request fails with a 500 response; the error text (which
   could echo request data) and the script's path are no longer sent
   to the client (issue #1203)
+- Fix: the `503 Service Unavailable` and `429 Too Many Requests`
+  responses sent to clients refused at connect time lacked the
+  `HTTP/1.x` version, so strict HTTP clients (including
+  `http.js`) could not parse them; over TLS, the 503 response's
+  header block also ended early (issue #1443)
+- Fix: when no error page file exists for a status code, the built-in
+  error page was sent after a `Content-Length: 0` header, so clients
+  discarded it; it is now sent with no length (the connection's close
+  ends it) and with a `Content-Type` (issue #1445)
+- Fix: the error page sent when a server-side script or CGI program
+  fails now has a `Content-Type` and `Content-Length`; a CGI program
+  that timed out partway through its headers no longer has those
+  headers (cookies included) sent with the error (issue #1447)
+- Fix: the stock error directories now include `413.html` and
+  `503.html` pages, so those errors no longer show a built-in page
+  asking the visitor to notify the sysop (issue #1446)
+- Fix: with virtual hosts enabled and `ONE_HTTP_LOG` off, a client
+  could create a new access log file by sending a made-up `Host:`
+  header. Only hosts with their own directory in the web root now
+  get an `http-<host>-<date>.log` file; requests for any other host
+  name, the server's own included, go to `http-<date>.log` (issue
+  #1465)
 - New **subnet-aggregated connection rate limiter**, in addition
   to the per-request rate limiter from v3.21c, enforced at accept
   time (counts even aborted TLS handshakes that never produce a
   request)
 - Connection and request rate limiters share the common
   auto-filter (see Servers)
+- New limits on HTTP keep-alive connections: `KeepAliveTimeout` (idle
+  time allowed between requests, default 15 seconds; previously
+  `MaxInactivity`, 2 minutes), `MaxKeepAliveRequests` (default 1000) and
+  `MaxConnectionDuration` (default 1 hour). A connection that reaches
+  either limit is closed after its response, so a persistent client
+  reconnects and is filtered again (issue #1154)
 - Web access log lines for unauthenticated requests now include
   protocol, IP, requested URL, and ARS
+- TLS log lines (e.g. "No data was read because the remote system
+  closed the connection") now include the protocol and client IP
+  address (issue #1453)
 - Anonymous (no-auth) sessions skip the user-database lookup
   (small startup latency improvement)
 - Fix: downloads via the file-area virtual path
@@ -417,6 +608,11 @@
   the web root at a request path (e.g. `/webmail/ = ../webmail/root/`),
   without a link or a copy; requests stay confined to that directory and
   its own `webctrl.ini` files apply
+- New `DynamicContent=false` key in `webctrl.ini` refuses (403) every
+  server-side script, CGI or FastCGI request in that directory and below,
+  for every user, e.g. in a directory others can upload to; files with a
+  `web_handler.ini` handler (`.xjs`, `.asc`, ...) are sent as they are,
+  and a `[pattern]` section can set it per file (issue #1462)
 - New **WebMail** client (`webmail/`): users read, search, star, file and
   delete their mail, and write, reply and forward with attachments, in a
   browser on a desktop or a phone, with contacts, signatures, mail
@@ -495,6 +691,7 @@
   slot on a busy server
 - Fix: a failed QWK packet creation is now answered with `451` instead of
   possibly reading as "no new messages"
+- TLS log lines now include the client IP address (issue #1453)
 
 ## Mail Server
 
@@ -507,6 +704,10 @@
   directory: delete it once every host runs v3.22. Scripts that read
   `ctrl/domains.cfg` should use `system.inet_domain_list` instead
 - Adopt the shared rate-limit auto-filter (see Servers)
+- A reply sent by an authenticated user from an outside mail client (e.g.
+  Thunderbird over POP3) now marks the original message "Replied" in the
+  user's Inbox or WebMail mailbox, matched by its `In-Reply-To` header,
+  as replying from the Terminal Server or WebMail already does
 - Fix: POP3 passwords and SMTP AUTH credentials no longer appear in
   the mail server log (with the receive/response debug options on)
   unless the "Echo Passwords Locally" system option is set (issue
@@ -544,6 +745,16 @@
   rejected. A rejection names both the offending address and the address
   to use, so a mistyped client setting is self-correcting. The transfer
   port (25) does not verify sender addresses
+- New **MX Relay Hosts** setting (SCFG->Servers->Mail Server, or
+  `MXRelayHosts` in the `[Mail]` section of `sbbs.ini`): hosts (IP
+  addresses, CIDR blocks and/or hostnames, comma-separated) that act
+  as an MX relay for your domain and so cannot authenticate. Their
+  unauthenticated sessions on a submission port are handled as port-25
+  transfers (local recipients only) instead of getting a `530`, which
+  keeps mail relayed to a BBS on an alternate port (for ISPs that block
+  inbound port 25) arriving. A hostname matches every address it resolves
+  to. The default, when the key is absent, is `mail.synchro.net`; set the
+  key blank to trust no host (issue #1476)
 - POP3: `USER` / `PASS` issued on an already-authenticated
   session now get a plain `-ERR` response rather than
   `!UNSUPPORTED COMMAND`, matching Dovecot / Courier behavior
@@ -576,6 +787,18 @@
   compared against that file, so hostname entries (which the stock
   file's comments have always described) silently never matched. Needs
   the Mail Server's hostname look-ups enabled, like `host.can`
+- Fix: a MIME-encoded header (Subject, To, From name, CC, Reply-To or
+  Organization) whose RFC 2047 'Q' encoded-word ended in a lone `=`
+  could make the decoder read past the end of its buffer; any received
+  message could trigger it (issue #1414)
+- Fix: a MIME-encoded header containing an encoded-word with no encoded
+  text (e.g. `=??q?=`) wrote one byte before the decoder's stack buffer;
+  any received message could trigger it
+- Fix: with `DNSBL_CHKRECVHDRS` enabled, a loopback or private address
+  (e.g. `127.0.0.2`) in a `Received` header is no longer looked up on
+  the DNS blacklists, which had flagged legitimate mail as spam since
+  `127.0.0.2` is the test entry every DNSBL reports as listed
+  (issue #1367)
 
 ## Services
 
@@ -629,6 +852,13 @@
 - `websocketservice.js`: new `-auth` option refuses to relay a
   connection it could not describe in that file, and new `-login`
   option refuses one with no logged-in web session
+- Fix: `websocketservice.js` sent a malformed PROXY protocol header
+  to a Terminal Server with `HAPROXY_PROTO` (ports as text, address
+  family from the wrong socket), which broke RLogin auto-login and
+  logged an IPv6 client under a bogus IPv4 address; `X-Forwarded-For`
+  is now believed only from a `[BBS] TrustedProxies` peer, and a
+  connection with no `X-Forwarded-For` is relayed instead of refused
+  (issue #1439)
 
 ## SBBSecho
 
@@ -655,6 +885,42 @@
   character; the cut now falls on a character boundary, and for ASCII-only
   sub-boards the field is converted before it is shortened (issue #1276)
 
+- The default outbound packet type is now Type-2e (FSC-0039) instead of
+  Type-2+ (FSC-0048): Squish misreads Type-2+ packets sent by a point
+  (as from net 65535, so the packet password doesn't match). Explicit
+  `DefaultPacketType` and node `PacketType` settings are unchanged; a
+  node section with no `PacketType` now uses `DefaultPacketType`
+  (issue #1433)
+
+- Fix: a packed message whose DateTime field was not exactly 19
+  characters plus a NUL (e.g. 20 characters with no NUL, as sent by CNet
+  and PyGate) was rejected as a "Grunged message" along with the rest of
+  the packet; pktdump reported the same messages as corrupted
+  (issue #1431)
+
+- Fix: message dates with a 3-digit (CNet) or 4-digit year, or a day of
+  the month without a leading zero, were imported with the wrong time
+  or date
+
+- Fix: outbound packed messages carried local-only attribute bits (e.g.
+  Local, Kill/Sent, Hold); only the bits FTS-0001 allows in packets are
+  now sent (issue #1432)
+
+- Fix: the Type-2+ packet header capability word check now ignores bit 15,
+  per FSC-0039.004 (issue #1434)
+
+- Fix: NetMail not addressed to this system is no longer forwarded from one
+  FTN network (domain) into another (issue #1004)
+
+- Fix: file attachments of NetMail in transit through this system are no
+  longer forwarded (issue #1436)
+
+- Fix: a NetMail message with a missing file attachment no longer stops
+  SBBSecho from packing the rest of the outbound NetMail (issue #1437)
+
+- Fix: pktdump's `-good=ext` option printed the usage instead of setting
+  the extension of recovered packets
+
 ## BinkIT
 
 - `data/binkstats.ini` no longer logs successful binkp/1.1 callouts
@@ -665,8 +931,29 @@
 
 ## SCFG
 
+- New **Confirm Prompt** and **Deny Prompt** loadable modules (System →
+  Loadable Modules): the Yes/No and No/Yes question prompts, formerly
+  chosen by the `YesNoQuestion` and `NoYesQuestion` text strings
+  (`@EXEC:yesnobar@`); with access requirements, a prompt can differ by
+  user (e.g. by terminal). `update.js` sets them to `yesnobar` and
+  `noyesbar`, or from a `text.ini` override of those strings. A module
+  is passed the default answer and exits with the answer (`CONFIRM_YES` or
+  `CONFIRM_NO` in `sbbsdefs.js`), so one script can serve both; stuffing
+  the answer key still works
+- New **Message Avatar** and **File Avatar** loadable modules (default
+  `showmsgavatar` and `showfileavatar`): the avatars displayed after
+  message and file headers, formerly run by `@EXEC:` in the
+  `MsgHdrBodySeparator` and `FileHdrDescSeparator` text strings
 - **Text Directory** moved from each node's configuration to System →
   Advanced Options
+- New **Log Files** sub-menu (System → Log Files), holding the logs
+  **Directory** and **Maximum Undated File Size** (formerly **Maximum Log
+  File Size**, both moved from Advanced Options) and the new **Dated Files**
+  (file name patterns with the days after which matching log files in
+  `logs/` are archived and removed, and the archive format) and
+  **Archive Directory**
+- Fix: editing a directory (e.g. **Data Directory**) in System →
+  Advanced Options could crash SCFG
 - Fix: saving a configuration file removed it until the new one was
   completely written, so a server or SBBSecho loading the configuration
   during a save ran without it; the file is now rewritten in place while
@@ -679,10 +966,20 @@
   menu path rendered as a CP437 box-drawing tree
 - New per-server **Rate Limiting...** submenus under Web Server,
   FTP Server, Mail Server, and Services
+- New **Web Server → Keep-Alive Connections...** submenu (idle timeout,
+  maximum requests and duration of a connection)
 - New **DKIM Signing / Domain / Selector** options under Mail Server
   → SendMail Support, for outbound DKIM message signing
 - New **Terminal Server → Max Concurrent Connections...**
   submenu (threshold, duration, silent variant)
+- New **Terminal Server → Events Thread...** submenu, holding the event
+  options formerly in the Terminal Server menu and a new **New Day
+  Events** option (`NO_NEWDAY_EVENTS`), to leave daily maintenance and the
+  system daily event to another instance
+- `sbbs.ini` settings that SCFG could not edit before: **Terminal Server →
+  Default Terminal Size**, **FTP Server → FTPS (TLS) Support**, **Mail
+  Server → Relay Authentication via IP**, and **SendMail Support → Ignore
+  In-Transit Attribute** and **DNS Lookups via TCP**
 - New `DOORDROP.INI` **BBS Drop File Type** for online programs and
   external editors (`BBSDEV.DRP` is now offered for editors too), with a
   **Support UTF-8 Encoding** option for online programs that use it
@@ -742,8 +1039,15 @@
   and `@POINTERSCHAR@` command-key @-codes (the first letters of the new
   command-word text strings); the QWK menu files and `qwk_sec.js` use them,
   so the QWK menu's command keys follow translations (#1242)
+- New `@MOD:<key>[:<arg>...]@` @-code: run a loadable module by its
+  `main.ini` `[module]` key, with optional arguments (e.g.
+  `@MOD:msgavatar@` in a custom `msghdr.asc`)
 - New `D` @-code format modifier (`@CODE|D@` or `@CODE-D@`): lower-case the
   expanded value, the counterpart of `U`
+- The wrap @-code format modifier (`@CODE->@` or `@CODE|>@`) now wraps the
+  expanded value at word boundaries. The stock yes/no prompts use
+  `@QUESTION->@`; a custom `prompt` in the `[yesnobar]` section of
+  `modopts.ini` should too, or long questions are cut off at the screen edge
 - New `@XFER_TIME@`, `@XFER_CPS@` and `@XFER_PROT@` @-codes: the duration,
   rate and protocol of the most recent file transfer (#1158)
 - `@CPS@` and `@FREESPACE@` now accept a byte-count format, e.g. `@CPS:V@`
@@ -752,8 +1056,12 @@
   and the JavaScript `disk_free()`/`disk_size()` with a large unit reported 0,
   and kibibyte/mebibyte free space figures were rounded down to the
   filesystem block size
+- Fix: a random menu file (e.g. `@MENU:../banner*@` in `answer.msg`) was
+  never displayed when the `text/menu` directory is a symbolic link
 - New `E` duration format (e.g. `@XFER_TIME:E@`, `@TLEFT:E@`): words down to
   the second, e.g. "1 minute 42 seconds"
+- New `@CLEAR_NOPAUSE@` clears the screen without the automatic pause
+  that `@CLS@` and `@CLEAR@` do when there is unread output on the screen
 - New `@RAINBOW:DEFAULT@` restores the configured rainbow colors after a
   `@RAINBOW:<list>@`
 - New PCBoard @-code aliases (issue #940):
@@ -798,6 +1106,16 @@
   - `NameTooShort`, `NameHasInvalidChars`, `NameHasExtraSpaces`,
     `NameMustBeginWithLetter`, `RealNameNeedsSpace`, `NameNotAllowed`,
     `NameAlreadyInUse` (why a new user name was rejected)
+  - `MnemonicDefaultDelimiters` (the two characters around a mnemonic
+    prompt's default, Enter, word: `[]`; blank for none)
+  - `MnemonicKeyDelimiters`, `MnemonicStrictKeyDelimiters` (the two
+    characters around a mnemonic command key on a terminal without color:
+    `()` and `[]`; blank for none)
+  - `EditorMenuHint` (the message editor's "Type /? ..." hint, now split
+    out of `EnterMsgNow`)
+  - `TextReplaced` (count reported by the message editor's `/R`)
+  - `EditorCommandPrefix` (the message editor's command prefix, `/`)
+  - `NoMessageToQuote` (the message editor's `/Q` with no message to quote)
 - The stock menu files display their most common command words and nouns
   from the text strings (e.g. `@List@ files in dir`), so a word translated
   in `text.<lang>.ini` appears in every menu and a language needs few or no
@@ -812,6 +1130,9 @@
   shorthand `@[text]cmd@`) marks a selectable, clickable menu item and
   `@BARATTR:attr[:key-attr]@` sets the highlight and command-key colors,
   `@BARDEFAULT:cmd@` names the item highlighted first
+- New `mnebar` color in `ctrl/attr.ini`: a selected mnemonic command word
+  (blank: the word's own colors, reversed)
+- Fix: the `progress_complete` color in `ctrl/attr.ini` had no effect
 - A user may enable iCE (bright background) colors on a BBS with default
   blink fonts; the setting then takes the place of those fonts
 - Fix: a Ctrl-A color code no longer cancels a preceding Ctrl-AE (bright
@@ -823,6 +1144,11 @@
   instead of always using the system's default text; am/pm now come from
   the `AM`/`PM` text strings
 - Changed text.dat strings:
+  - `YesNoQuestion` and `NoYesQuestion` are plain prompts again (as
+    through v2.20, with `@QUESTION@`; a `%s` override still works),
+    displayed when no Confirm/Deny Prompt module is run
+  - `MsgHdrBodySeparator` and `FileHdrDescSeparator` run the Message and
+    File Avatar modules (`@MOD:`) instead of their scripts (`@EXEC:`)
   - `NScanAmQ`/`NScanPmQ` renamed to `AM`/`PM` (now used wherever a time
     is shown or entered); the old names are still accepted in `text.ini`
     files and by scripts
@@ -832,6 +1158,9 @@
   - No space before `@ELLIPSIS@` in the 16 strings that use it (e.g.
     `LoggingOn`, `Saving`), which looked wrong as a UTF-8 `…`
     (issue #1288)
+  - `EnterMsgNow` no longer includes the "Type /? ..." hint (now
+    `EditorMenuHint`); remove it from a customized `EnterMsgNow`, or it
+    is shown twice
 - New display file: `text/menu/textsrch.msg` — boolean-search
   quick reference, displayed when `?` is entered at a search
   prompt
@@ -856,6 +1185,11 @@
 
 ## Stock Modules
 
+- Fix: `mqtt_spy.js` passed the spied node's terminal queries (such as the
+  logon's terminal detection) to the spying terminal; run with `jsexec`, the
+  unread replies piled up until Ctrl-C no longer worked and then spilled
+  into the shell. Queries are now dropped from the spied output (issue
+  #1461)
 - `mailauth.js` now also requires SMTP authentication of an outside
   sender claiming the system's Internet address, as it did for the host
   name and the additional domains
@@ -869,6 +1203,21 @@
 - Fix: `msglist.js` dropped the space after a MIME-encoded word in a
   message subject or name (e.g. `Re: café is open` shown as
   `Re: caféis open`)
+- `msglist.js`: `[` and `]` cycle the list's column formats; the Left and
+  Right arrow keys now select the prompt's command words
+- `msglist.js`: `preview_percent` (`[msglist]` of `modopts.ini`) sets the
+  preview pane's share of the screen; the area name on the top row is now
+  indented one column, as in `listfiles.js`
+- Fix: `msglist.js` labeled the Kill Sent attribute with the `attr_sent`
+  option; it now has its own, `attr_killsent` (default `KS`)
+- `install-xtrn.js` can now install file viewers, testers, extractors and
+  compressors (`[viewer:]`, `[tester:]`, `[extractor:]` and `[compressor:]`
+  sections of `install-xtrn.ini`), placed ahead of any existing one that
+  would otherwise handle the same file types
+- Fix: `dyndns.js` sent a command-line password as the IP address when a
+  password was also set in the `[dyndns]` section of `modopts.ini`; the
+  `modopts.ini` password now overrides the command-line one again, and
+  only a valid IPv4 address is used as the IP address
 - New: **LLM-backed Guru** — optional JavaScript chat engine
   (`chat_llm.js`) that backs a Guru, or an IRC bot
   (`chat_llm_irc.js`), with a local or hosted LLM: tool calling,
@@ -901,6 +1250,15 @@
   by every caller. Builds and runs on both Linux and Windows
   (Win32). The original DOS game data is sysop-supplied, not
   shipped
+- New: **Universal Viewer** (`xtrn/univiewer`, formerly SixelView) — a
+  file library and viewer for SyncTERM in pure JavaScript: PDF, EPUB and
+  HTML pages, pictures, ANSI art, text (with coloring for INI, JSON, XML,
+  YAML, TOML and Markdown), and music. Archives (ZIP, RAR, 7Z, TAR, ISO,
+  CAB and more) and FAT disk images are browsed in place, and text can be
+  searched in the reader and in PDF, HTML and EPUB files. File names
+  and descriptions can be searched across the libraries (`/`), from plain
+  text index files that `univiewer_index.js` builds, by default every
+  night from a timed event that `install-xtrn.js` offers to add
 - New: **Avatar Chat** — avatar-first conversations with
   optional ANSI-art send/view and MOTD support
 - New: `typemd.js` and `load/md2asc.js` — Markdown viewer that
@@ -1060,9 +1418,11 @@
   menu files per directory, per library or for all, an @-code template
   for each file's line, and `modopts.ini` `[listfiles]` options (issue
   #1353). With batch flagging on an ANSI or PETSCII terminal, the listing
-  is interactive: a lightbar that scrolls, PgUp/PgDn, and Space or a
-  double-click to tag files; `style = lightbar` lays it out like
-  msglist.js, with a preview pane of the current file's information.
+  is interactive: a lightbar that scrolls, PgUp/PgDn, Space or a
+  double-click to tag files, and command keys that Left/Right/Enter
+  select (`@BAR` items); `style = lightbar` lays it out like
+  msglist.js, with a preview pane of the current file's information and
+  key tips (Left/Right/Enter select one, `[Next]` first).
   What a file search found is highlighted in the descriptions
 - New: `extfileinfo.js`: an Ext File Info loadable module (SCFG->System->
   Loadable Modules->Ext File Info) that shows a file's extended
@@ -1132,10 +1492,11 @@
   logon number, instead of the time and system logon total when the
   logon module reached the list (after the logon screens), which could
   include later logons on other nodes
-- FSEditor now has a spellchecker that can be enabled/disabled by the
-  sysop. It has optional inline checking, check before sending, skip
-  quoted text and call uppercase words. User can select the language
-  and keep a personal dictionary.
+- `logon.js`: new `[logon]` options in `modopts.ini` let a Guest skip the
+  name, e-mail, location and "Where did you hear about this BBS?" prompts by
+  just hitting Enter (`guest_name_optional`, `guest_email_optional`,
+  `guest_location_optional`, `guest_referral_optional`); `guest_skip_hint`
+  sets the "(or Enter to skip)" text added to those prompts
 
 ## JavaScript
 
@@ -1144,6 +1505,9 @@
 - New global `bool_search(expression [,text] [,...])` function: the
   boolean search engine of the BBS's text searches (`AND`/`OR`/`NOT`,
   parentheses, phrases and quoted whole words); throws on a syntax error
+- New global `file_islink(path)` and `file_realpath(path)` functions: detect a
+  symbolic link (not followed) and resolve a path through all links to its
+  canonical form (`null` if it does not exist)
 - New **`SQLite` JavaScript class** — first-class SQLite bindings,
   available wherever Synchronet runs JavaScript (Terminal, Mail,
   and Web servers, Services, `jsexec`, `jsdoor`, and background
@@ -1161,6 +1525,10 @@
   `replyto_list`, `to_list`, `cc_list`, `summary`, `tags`,
   `from_org`, ...) no longer return `undefined` when the same
   header object's first read of that field happened to be NULL
+- Fix: `new CryptCert()` with a certificate that failed to import crashed
+  the process (double free) when the object was garbage collected
+- Fix: a successful `CryptCert.get_attribute_time()` call left the script
+  hanging when it ended
 - Windows: scripts using socket callbacks (`Socket.on()`,
   e.g. the IRC daemon) no longer stop accepting new connections
   once the process reaches 64 open sockets
@@ -1235,6 +1603,11 @@
 - `File.iniGetAllObjects()` is much faster on a file with many
   sections — it no longer re-scans the whole file once per
   section (30x faster on a 4700-section `.ini`)
+- New `strings` argument for `File.iniGetObject()` and
+  `File.iniGetAllObjects()`: returns values exactly as written,
+  without conversion to numbers or Booleans
+- New `file_area.protocol_list[]` and `file_area.compressor_list[]`:
+  the configured file transfer protocols and compressible file types
 - `File.md5_base64` fix: was encoding 20 bytes instead of 16 (a
   28-character result with 4 bytes of uninitialized memory appended)
   since v3.19
@@ -1252,6 +1625,11 @@
   `bbs.remove_file()` and `bbs.move_file()` methods, for one file in a
   directory; `bbs.expand_atcodes()` expands the `@FILE_*@` codes for a
   `FileBase` file object
+- New optional last argument to `bbs.expand_atcodes()`, `measure`: when
+  `true`, @-codes that act rather than print (e.g. `@CLS@`, `@PAUSE@`,
+  `@EXEC:...@`) are skipped, returning only the text the string would print
+- New `bbs.exec_mod()` method: run a loadable module by its `main.ini`
+  `[module]` key, with optional arguments
 - New `bbs.logon_number` property: the system logon number of the
   current logon (0 when the logon is not counted)
 - New `console.upload_key`, `download_key`, `configure_key`, `select_key`,
@@ -1259,6 +1637,9 @@
   an uppercase key
 - New `console.cmd_keys` property: a script declares its menu's command
   keys so `console.quit_key` (and `@QUITCHAR@`) avoid them
+- `console.print()` now supports the `P_WORDWRAP` mode flag (start a word
+  that won't fit on the current line on the next one), and
+  `console.mnemonics()` prompts always word-wrap
 - New `P_NOAPC` mode flag for `console.putmsg()` and friends: strip
   APC strings (terminal commands) from untrusted text; the message
   readers set it for message text
@@ -1276,6 +1657,12 @@
   `console.bar_default` properties and `load/menubar.js` library:
   arrow-key navigation of a
   display file's lightbar (`@BAR`) items
+- `console.getstr()` with `K_LEFTEXIT` or `K_RIGHTEXIT` returns on Ctrl-R,
+  setting the new `CON_REDRAW` flag in `console.status`, for the caller to
+  redraw its lines
+- New `K_LIGHTBAR` mode for `console.getkey()` and `console.inkey()`:
+  Left/Right/Enter select a command word of the last `console.mnemonics()`
+  prompt
 - New `console.cterm_fork` property: the third component of a
   forked CTerm's (e.g. TERMinator's) version report, also written to the
   `BBSDEV.DRP` drop file; `console.cterm_version` still holds the
@@ -1320,6 +1707,13 @@
 - `MsgBase.save_msg()` now stores the header properties `mime_version`
   and `content_type` (previously ignored), unless its `field_list`
   already has `MIME-Version:` / `Content-Type:` lines
+- Removed 26 obsolete constants from `exec/load/sbbsdefs.js`: the DOS-era
+  `NM_*` node settings (`NM_ANSALARM`, `NM_WFCSCRN`, ...), the legacy
+  `LEN_*` user.dat sizes (`LEN_COMP`, `LEN_OLDPASS`, `LEN_MODEM`,
+  `LEN_FCDT`, `LEN_MAIN_CMD`, `LEN_SCAN_CMD`), `FILE_EXTDESC`,
+  `FILE_ANON`, `CON_R_ECHOX`, `CON_L_ECHOX`, `XTRN_IO_INTS`, `EX_OUTR`
+  and `EX_INR`, plus `NODE_LAST_STATUS` from `nodedefs.js`. No stock
+  script used them; a third-party script that does must define its own
 
 ## JSexec
 
@@ -1329,6 +1723,9 @@
   warning
 - Fix `SBBSCTRL` environment clobber when running large
   `addfiles.js` invocations
+- Unread input (e.g. a terminal's replies to queries in a script's output)
+  is discarded at exit instead of being read by the shell as typed
+  (issue #1461)
 
 ## chksmb / fixsmb / smbutil
 
@@ -1438,6 +1835,17 @@
   links that do not pass control characters intact. It applies
   when receiving; when sending, the receiver's own request
   governs
+- Fixed: a YMODEM-G or XMODEM-G receive now falls back to
+  (non-streaming) CRC mode when the sender does not answer the
+  request for G, as DSZ does, instead of failing the upload. An
+  XMODEM-G receive also no longer gives up after 3 seconds when
+  the sender is slow to start (issue #1232)
+- Fixed: a ZMODEM receive treated the sender's optional ZSINIT
+  frame (sent by `lsz -e` and DSZ `sz -e`) as an error, logging a
+  warning and repeating its ZRINIT. It is now accepted as Forsberg's
+  `rz` and lrzsz's `lrz` accept it, including the sender's request
+  for control-character escaping. Shared with SyncTERM's built-in
+  transfers (issue #1230)
 
 ## SFTP Server
 
@@ -1526,6 +1934,21 @@ BBS over MQTT 5.0 (TLS-PSK, TLS+CA, or mTLS).
   prefix for the per-server log
 - Restored the "SBBSCTRL environment variable missing" startup
   warning
+- Server configuration dialogs now cover settings that were only
+  in SCFG: rate limits, reverse proxy, Terminal Server inactivity
+  limits, PETSCII ports, event logging and default terminal size,
+  Mail DKIM signing and MX relay hosts, Web file base, HTTPS-only,
+  keep-alive limits and a single access log for all virtual hosts,
+  FTP upload size limits, login requirements (per server and in
+  Properties → Security), and
+  (Properties → Network) the outgoing IPv4 address, bind retries
+  and syslog forwarding (issue #1458)
+- Host-specific semaphore files (`ctrl/shutdown.<host>`,
+  `ctrl/recycle.<host>.ctrl`, etc.) are now honored; previously only
+  the plain names worked, signaling every sbbsctrl sharing that
+  `ctrl` directory (issue #1482)
+- Fix: after OK'ing File->Properties, the semaphore file check ran
+  every few milliseconds instead of every few seconds
 
 ## Synchronet Virtual DOS Modem (svdm.exe) for Windows
 

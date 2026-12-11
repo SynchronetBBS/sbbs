@@ -306,7 +306,7 @@ void PlayMusic(char *filename)
 		syncduke_log("music: '%s' skipped (volume 0 = off)", filename);
 		return;
 	}
-	if (termgfx_audio_tier(sd_audio) < 1) {
+	if (!termgfx_audio_music_available(sd_audio)) {
 		syncduke_log("music: '%s' deferred (tier %d not ready)", filename,
 		             termgfx_audio_tier(sd_audio));
 		strncpy(sd_pending_music, filename, sizeof(sd_pending_music) - 1);
@@ -334,6 +334,12 @@ void PlayMusic(char *filename)
 		return;
 	}
 	kclose(fd);
+
+	if (termgfx_audio_music_midi(sd_audio, mid, (size_t)len, sd_music_db(), 1)) {
+		syncduke_log("music: '%s' queued as MIDI on SyncTERM", filename);
+		free(mid);
+		return;
+	}
 
 	/* Content-address the track: the FNV-1a hash of the MIDI bytes, prefixed with the
 	 * track's (extension-stripped) filename for legibility -> "<name>_<hash>". The hash
@@ -396,7 +402,7 @@ void sd_music_pending_retry(void)
 
 	if (sd_pending_music[0] == '\0' || sd_audio == NULL)
 		return;
-	if (termgfx_audio_tier(sd_audio) < 1)
+	if (!termgfx_audio_music_available(sd_audio))
 		return;
 	strcpy(fn, sd_pending_music);
 	sd_pending_music[0] = '\0';

@@ -216,7 +216,7 @@ int sbbs_t::bulkmailhdr(smb_t* smb, smbmsg_t* msg, uint usernum, bool* added)
 		return j;
 	*added = true;
 
-	term->lncntr = 0;
+	reset_pause();
 	bprintf(text[Emailing], user.alias, usernum);
 	llprintf("E+", "bulk-mailed %s #%d"
 	            , user.alias, usernum);

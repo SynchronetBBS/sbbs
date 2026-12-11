@@ -38,6 +38,77 @@
 
 #define SETHELP(where)  uifc.sethelp(where)
 
+#define ARS_KEYWORDS_HELP \
+		"`Keyword    Symbol Description`\n"                                           \
+		"\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4"    \
+		"\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4"    \
+		"\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4"    \
+		"\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\xC4\n"  \
+		"`Logic:`\n"                                                                  \
+		"AND        &      All requirements must be met (the default, optional)\n"    \
+		"OR         |      Any one of the requirements may be met\n"                  \
+		"NOT        !      Negation: not equal, or less than (e.g. NOT AGE 18)\n"     \
+		"EQUAL      =      Exact equality required (also EQUALS or EQUAL TO)\n"       \
+		"           ( )    Nested requirements (needed to mix AND with OR)\n"         \
+		"\n"                                                                          \
+		"`Value parameters` (met by the value or higher, unless EQUAL or NOT):\n"     \
+		"LEVEL      $L     Security level (0-99), the default parameter\n"            \
+		"FLAG       $F     Security flag (A-Z), optionally after flag set (1-4)\n"    \
+		"EXEMPT     $X     Exemption flag (A-Z)\n"                                    \
+		"REST       $Z     Restriction flag (A-Z)\n"                                  \
+		"AGE        $A     Age (years since birth date, 0-255)\n"                     \
+		"SEX        $S     Sex/gender (e.g. M, F)\n"                                  \
+		"USER       $U     User number (1-xxxx) or name/alias (no spaces)\n"          \
+		"CREDIT     $C     Available credits, in kilobytes\n"                         \
+		"EXPIRE     $E     Days until account expiration (not met if none set)\n"     \
+		"LASTON     $Y     Days since last logon\n"                                   \
+		"LOGONS     $V     Total number of logons\n"                                  \
+		"PCR        $P     Post/call ratio (percentage, 0-100)\n"                     \
+		"UDR        $K     Upload/download byte ratio (percentage, 0-100)\n"          \
+		"UDFR       $D     Upload/download file ratio (percentage, 0-100)\n"          \
+		"ULS ULK ULM       Total files, kilobytes, or megabytes uploaded\n"           \
+		"DLS DLK DLM       Total files, kilobytes, or megabytes downloaded\n"         \
+		"DLT               Files downloaded today\n"                                  \
+		"TLEFT      $R     Time left online (minutes, 0-255)\n"                       \
+		"TUSED      $O     Time online this call (minutes, 0-255)\n"                  \
+		"MAIN_CMDS         Main menu commands executed this call\n"                   \
+		"FILE_CMDS         File menu commands executed this call\n"                   \
+		"SHELL             Command shell (internal code, wildcards allowed)\n"        \
+		"LANG              Language (blank for the default language)\n"               \
+		"PROP              User property is true (key or [section]key)\n"             \
+		"TIME       $T     Time of day (HH:MM, 00:00-23:59)\n"                        \
+		"DAY        $W     Day of week (Sun, Mon, Tue, etc. or 0-6)\n"                \
+		"NODE       $N     Node number\n"                                             \
+		"BPS        $B     Connection rate (bits per second)\n"                       \
+		"PROT              Connection protocol (e.g. Telnet, SSH, RLogin)\n"          \
+		"HOST              Client hostname (wildcards allowed)\n"                     \
+		"IP                Client IP address (wildcards allowed)\n"                   \
+		"TERM              Terminal type (wildcards allowed)\n"                       \
+		"COLS              Terminal columns (e.g. 80)\n"                              \
+		"ROWS              Terminal rows (e.g. 24)\n"                                 \
+		"GROUP      $M     Current message group (number)\n"                          \
+		"SUB        $H     Current message sub-board (internal code or number)\n"     \
+		"LIB        $I     Current file library (number)\n"                           \
+		"DIR        $J     Current file directory (internal code or number)\n"        \
+		"RANDOM     $Q     Random chance: RANDOM N is met 1 time in N+1\n"            \
+		"\n"                                                                          \
+		"`Boolean parameters` (no value):\n"                                          \
+		"SYSOP             Sysop (level 90+ or temporary sysop)\n"                    \
+		"GUEST             Guest (G restriction) or not logged-in\n"                  \
+		"QNODE             QWK network node (Q restriction)\n"                        \
+		"EXPERT            Expert menu mode\n"                                        \
+		"QUIET             Quiet mode\n"                                              \
+		"LOCAL      $G     Local logon (no remote user)\n"                            \
+		"ANSI       $[     ANSI terminal\n"                                           \
+		"RIP        $*     RIPscrip terminal\n"                                       \
+		"SOUND             Terminal plays sounds and the user allows them\n"          \
+		"MOUSE             Terminal supports mouse hot-spots\n"                       \
+		"ACTIVE INACTIVE DELETED     User account status\n"                           \
+		"PETSCII ASCII CP437 UTF8    Terminal character set\n"                        \
+		"DOS OS2 WIN32 UNIX LINUX    Operating system the BBS is running on\n"        \
+		"\n"                                                                          \
+		"Full syntax and examples: `https://wiki.synchro.net/access:requirements`\n"
+
 #define SCFG_CMDLINE_PREFIX_HELP "\n"                                                                               \
 		"Command lines may begin with a special `prefix` character to indicate:\n"          \
 		"\n"                                                                                \
@@ -63,6 +134,9 @@
 		"  `%p`  The current connection type (protocol, e.g. `telnet`, `rlogin`, etc.)\n"   \
 		"  `%r`  The current user's terminal height (`rows`)\n"                             \
 		"  `%w`  The current user's terminal width (`columns`)\n"                           \
+		"\n"                                                                                \
+		"`%f`, `%a` and `%o` are double-quoted when the value contains a space or\n"        \
+		"shell character; `%s` and the upper-case forms (`%F`, `%A`) are not.\n"           \
 		"\n"                                                                                \
 		"For a complete list of the supported command-line specifiers, see:\n"              \
 		"`http://wiki.synchro.net/config:cmdline`\n"
@@ -146,6 +220,8 @@ void guru_cfg(void);
 void actsets_cfg(void);
 void chan_cfg(void);
 void server_cfg(void);
+bool edit_str_list(const char* title, const char* item_prompt, const char* help
+                   , str_list_t* list, bool (*validator)(const char* item));
 void wizard_msg(int page, int total, const char* text);
 int edit_sys_name(int page, int total);
 int edit_sys_id(int page, int total);

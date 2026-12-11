@@ -7,15 +7,6 @@
  * BBS address: digitaldistortionbbs.com (or digdist.synchro.net)
  */
 
-// 2026-02-19 - m1ndsurfer in Synchronet IRC mentioned for C64 files, basically converting PETSCII
-// characters to something that can be displayed on other terminals; Generating RIP file descriptions?
-// Using ImageMagick to convert to .png; and display as a small sixel image?
-// <m1ndsurf3r> Nightfox: maybe via c1541 image.d64 -list > listing.txt and then via ImageMagick and a C64 Petscii
-// Font ... magick -background "#4040ff" -fill "#a5a5ff" -font "./C64_Pro_Mono-STYLE.ttf" -pointsize 16 -bordercolor
-// "#4040ff" -border 20 label:"$(cat listing.txt)" listing_output.png
-//
-// https://www.c64-wiki.com/wiki/PETSCII
-
 "use strict";
 
 // If the search action has been aborted, then return -1
@@ -69,8 +60,8 @@ if (gUsingRIP)
 
 
 // Version information
-var LISTER_VERSION = "2.36";
-var LISTER_DATE = "2026-10-16";
+var LISTER_VERSION = "2.38";
+var LISTER_DATE = "2026-12-02";
 
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -4785,14 +4776,14 @@ function displayFileExtDescOnMainScreen_RIP(pFileIdx)
 	// Get the file's extended description
 	var extdDesc = "";
 	if (typeof gFileList[pFileIdx].extdesc === "string")
-		extdDesc = gFileList[pFileIdx].extdesc;
+		extdDesc = stripBadCharsFromStr(gFileList[pFileIdx].extdesc, true);
 	else
 	{
 		// Try to load it from the filebase
 		var fileInfoObj = getFileInfoFromFilebase(pFileIdx);
 		if (fileInfoObj !== null && typeof fileInfoObj.extdesc === "string")
 		{
-			extdDesc = fileInfoObj.extdesc;
+			extdDesc = stripBadCharsFromStr(fileInfoObj.extdesc, true);
 			gFileList[pFileIdx].extdesc = extdDesc;
 		}
 	}
@@ -5989,18 +5980,7 @@ function parseArgs(argv)
 		// (for either Scan Dirs or List Files)
 		//The 'S' option calls bbs.scan_dirs() which is expected to do the prompting for the string (filename/pattern) and then call filelist mod for each directory
 
-		/*
-		// Bits in mode for bbs.scan_dirs()
-		// bbs.list_files() & bbs.list_file_info()
-		//********************************************
-		var FL_NONE			=0;			// No special behavior
-		var FL_ULTIME		=(1<<0);	// List files by upload time
-		var FL_DLTIME		=(1<<1);	// List files by download time
-		var FL_NO_HDR		=(1<<2);	// Don't list directory header
-		var FL_FINDDESC		=(1<<3);	// Find text in description
-		var FL_EXFIND		=(1<<4);	// Find text in description - extended info
-		var FL_VIEW			=(1<<5);	// View ZIP/ARC/GIF etc. info
-		*/
+		// FL_* mode flags from exec/load/sbbsdefs.js.
 
 		// There must be either 2 or 3 arguments
 		if (argv.length < 2)
@@ -6224,7 +6204,11 @@ function populateFileList(pSearchMode)
 			console.attributes = "N";
 			console.crlf();
 			console.mnemonics(bbs.text(bbs.text.DirLibOrAll));
-			userInputDLA = console.getkeys(validInputOptions, -1, K_UPPER);
+			userInputDLA = console.getkeys(validInputOptions + "\r" + console.quit_key, -1, K_UPPER);
+			if (userInputDLA == "\r") // [All] is the default
+				userInputDLA = "A";
+			else if (userInputDLA == console.quit_key) // Quit: same as no selection
+				userInputDLA = "";
 		}
 		var userFilespec = "";
 		if (userInputDLA.length > 0 && validInputOptions.indexOf(userInputDLA) > -1)
@@ -6262,14 +6246,16 @@ function populateFileList(pSearchMode)
 				//console.print("\r\n\x01c\x01hFind Text in File Descriptions (no wildcards)\x01n\r\n");
 				console.mnemonics(bbs.text(bbs.text.DirLibOrAll));
 				console.attributes = "N";
-				userInputDLA = console.getkeys(validInputOptions, -1, K_UPPER);
+				userInputDLA = console.getkeys(validInputOptions + "\r" + console.quit_key, -1, K_UPPER);
+				if (userInputDLA == "\r") // [All] is the default
+					userInputDLA = "A";
+				else if (userInputDLA == console.quit_key) // Quit: same as no selection
+					userInputDLA = "";
 			}
 			var searchDescription = "";
 			if (userInputDLA.length > 0 && validInputOptions.indexOf(userInputDLA) > -1)
 			{
-				// Prompt the user for a description to search for
-				console.mnemonics(bbs.text(bbs.text.SearchStringPrompt));
-				searchDescription = console.getstr(40, K_LINE|K_UPPER);
+				searchDescription = ddFileListerPromptDescriptionSearchString();
 				if (searchDescription.length > 0)
 					console.print("Searching....");
 				else
@@ -6290,7 +6276,9 @@ function populateFileList(pSearchMode)
 		{
 			if (gDirCode.length > 0 && gDescKeyword.length > 0)
 			{
-				var searchRetObj = searchDirWithDescUpper(gDirCode, gDescKeyword.toUpperCase());
+				if (!ddFileListerValidateDescSearchExprAndMaybeExit(gDescKeyword, retObj))
+					return retObj;
+				var searchRetObj = searchDirWithDescUpper(gDirCode, gDescKeyword);
 				//searchRetObj.foundFiles
 				for (var i = 0; i < searchRetObj.dirErrors.length; ++i)
 					dirErrors.push(searchRetObj.dirErrors[i]);
@@ -6338,7 +6326,11 @@ function populateFileList(pSearchMode)
 			console.crlf();
 			console.mnemonics(bbs.text(bbs.text.DirLibOrAll));
 			var validInputOptions = "DLA";
-			userInputDLA = console.getkeys(validInputOptions, -1, K_UPPER);
+			userInputDLA = console.getkeys(validInputOptions + "\r" + console.quit_key, -1, K_UPPER);
+			if (userInputDLA == "\r") // [All] is the default
+				userInputDLA = "A";
+			else if (userInputDLA == console.quit_key) // Quit: same as no selection
+				userInputDLA = "";
 			console.attributes = "N";
 			console.crlf();
 		}
@@ -6427,6 +6419,105 @@ function populateFileList(pSearchMode)
 	return retObj;
 }
 
+// Returns whether the Synchronet bool_search() function is available
+// (it was added in Synchronet v3.22).
+function ddFileListerBoolSearchAvailable()
+{
+	return (typeof(bool_search) === "function");
+}
+
+// Prompts for a description search string (stock get_search_string() / listfiles behavior).
+// Returns "" if the user aborts or enters nothing.
+function ddFileListerPromptDescriptionSearchString()
+{
+	var maxLen = 40;
+	while (bbs.online && !js.terminated)
+	{
+		console.mnemonics(bbs.text(bbs.text.SearchStringPrompt));
+		var searchDescription = console.getstr(maxLen, K_LINE|K_UPPER);
+		if (console.aborted)
+		{
+			console.aborted = false;
+			return "";
+		}
+		if (searchDescription.length === 0)
+			return "";
+		if (searchDescription === "?")
+		{
+			bbs.menu("textsrch");
+			continue;
+		}
+		if (ddFileListerBoolSearchAvailable())
+		{
+			var validObj = ddFileListerValidateBoolSearchExpression(searchDescription);
+			if (!validObj.valid)
+			{
+				console.attributes = "N";
+				console.crlf();
+				console.print(format(bbs.text(bbs.text.InvalidSearchExpression),
+					validObj.errorMsg.length > 0 ? validObj.errorMsg : "(?)"));
+				console.crlf();
+				bbs.menu("textsrch");
+				continue;
+			}
+		}
+		return searchDescription;
+	}
+	return "";
+}
+
+// Reports an invalid description-search expression and optionally signals exit (loadable-module path).
+function ddFileListerValidateDescSearchExprAndMaybeExit(pExpr, pExitRetObj)
+{
+	if (!ddFileListerBoolSearchAvailable() || pExpr.length === 0)
+		return true;
+	var validObj = ddFileListerValidateBoolSearchExpression(pExpr);
+	if (validObj.valid)
+		return true;
+	console.attributes = "N";
+	console.crlf();
+	console.print(format(bbs.text(bbs.text.InvalidSearchExpression), validObj.errorMsg));
+	console.crlf();
+	if (pExitRetObj != null)
+	{
+		pExitRetObj.exitNow = true;
+		pExitRetObj.exitCode = 0;
+	}
+	return false;
+}
+
+// Validates a boolean file-search expression (throws from bool_search on error).
+function ddFileListerValidateBoolSearchExpression(pExpression)
+{
+	if (!ddFileListerBoolSearchAvailable())
+		return { valid: true, errorMsg: "" };
+	if (typeof(pExpression) !== "string" || pExpression.length === 0)
+		return { valid: false, errorMsg: "" };
+	try
+	{
+		bool_search(pExpression, "");
+		return { valid: true, errorMsg: "" };
+	}
+	catch (e)
+	{
+		var errMsg = "";
+		if (e != null && typeof(e.message) === "string")
+			errMsg = e.message;
+		else if (e != null)
+			errMsg = String(e);
+		return { valid: false, errorMsg: errMsg };
+	}
+}
+
+// Tests one file record against a boolean search expression (stock listfiles.js).
+function ddFileListerFileMatchesBoolSearch(pExpression, pFileObj)
+{
+	if (!ddFileListerBoolSearchAvailable() || pFileObj == null)
+		return false;
+	return bool_search(pExpression, pFileObj.name || "", pFileObj.desc || "", pFileObj.extdesc || ""
+		, pFileObj.tags || "", pFileObj.author || "", pFileObj.author_org || "");
+}
+
 // Searches files in a directory by filespec.
 //
 // Parameters:
@@ -6483,23 +6574,26 @@ function searchDirWithFilespec(pDirCode, pFilespec)
 	return retObj;
 }
 
-// Searches files in a directory by description.
+// Searches files in a directory by description (boolean expression when supported).
 //
 // Parameters:
 //  pDirCode: The internal code of a directory to search
-//  pDescUpper: The description to search for.  This is assumed to be uppercase.
+//  pSearchExpr: Search string (boolean expression with bool_search(), else plain substring)
 //
 // Return value: An object with the following properties:
 //               foundFiles: Boolean - Whether or not any files were found
 //               dirErrors: An array of strings that will be populated with any errors that occur
-function searchDirWithDescUpper(pDirCode, pDescUpper)
+function searchDirWithDescUpper(pDirCode, pSearchExpr)
 {
 	var retObj = {
 		foundFiles: false,
 		dirErrors: []
 	};
-	if (typeof(pDirCode) !== "string" || pDirCode.length == 0 || typeof(pDescUpper) !== "string" || pDescUpper.length == 0)
+	if (typeof(pDirCode) !== "string" || pDirCode.length == 0 || typeof(pSearchExpr) !== "string" || pSearchExpr.length == 0)
 		return retObj;
+
+	var useBoolSearch = ddFileListerBoolSearchAvailable();
+	var descKeywordUpper = (!useBoolSearch ? pSearchExpr.toUpperCase() : "");
 
 	var filebase = new FileBase(pDirCode);
 	if (filebase.open())
@@ -6521,24 +6615,32 @@ function searchDirWithDescUpper(pDirCode, pDescUpper)
 		filebase.close();
 		for (var i = 0; i < fileList.length; ++i)
 		{
-			// Search both 'desc' and 'extdesc', if available in the file metadata object
 			var fileIsMatch = false;
-			if (fileList[i].hasOwnProperty("desc"))
+			if (useBoolSearch)
+				fileIsMatch = ddFileListerFileMatchesBoolSearch(pSearchExpr, fileList[i]);
+			else
 			{
-				var fileDesc = strip_ctrl(fileList[i].desc).toUpperCase();
-				fileIsMatch = (fileDesc.indexOf(pDescUpper) > -1);
-			}
-			if (!fileIsMatch && fileList[i].hasOwnProperty("extdesc"))
-			{
-				// Fix line endings if necessary
-				fileList[i].extdesc = lfexpand(fileList[i].extdesc);
-				var descLines = fileList[i].extdesc.split("\r\n");
-				var fileDesc = strip_ctrl(descLines.join(" ")).toUpperCase();
-				fileIsMatch = (fileDesc.indexOf(pDescUpper) > -1);
+				// Search both 'desc' and 'extdesc', if available in the file metadata object
+				if (fileList[i].hasOwnProperty("desc"))
+				{
+					var fileDesc = strip_ctrl(fileList[i].desc).toUpperCase();
+					fileIsMatch = (fileDesc.indexOf(descKeywordUpper) > -1);
+				}
+				if (!fileIsMatch && fileList[i].hasOwnProperty("extdesc"))
+				{
+					// Fix line endings if necessary
+					fileList[i].extdesc = lfexpand(fileList[i].extdesc);
+					var descLines = fileList[i].extdesc.split("\r\n");
+					var fileDescJoined = strip_ctrl(descLines.join(" ")).toUpperCase();
+					fileIsMatch = (fileDescJoined.indexOf(descKeywordUpper) > -1);
+				}
 			}
 			if (fileIsMatch)
 			{
 				retObj.foundFiles = true;
+				// Fix line endings in extdesc if necessary (bare LF -> CRLF; already-CRLF text is unchanged)
+				if (fileList[i].hasOwnProperty("extdesc"))
+					fileList[i].extdesc = lfexpand(fileList[i].extdesc);
 				fileList[i].dirCode = pDirCode;
 				gFileList.push(fileList[i]);
 			}
@@ -7221,6 +7323,7 @@ function getExtdFileDescArray(pFileList, pIdx)
 		if (pFileList[pIdx].hasOwnProperty("desc") && typeof(pFileList[pIdx].desc) === "string")
 			extdDesc = pFileList[pIdx].desc;
 	}
+	extdDesc = stripBadCharsFromStr(extdDesc, true);
 	extdDesc = removeOrReplaceSyncCursorMovementChars(extdDesc, true);
 	var descLines = lfexpand(extdDesc).split("\r\n");
 	// Splitting as above can result in an extra empty last line
@@ -7638,15 +7741,17 @@ function stripBadCharsFromStr(pStr, pRemoveTrailingWhitespace)
 {
 	// Remove control characters except for CR (0xD) and LF (0xA)
 	var str = pStr.replace(/[\x02-\x09\x0B\x0C\x0E-\x1F]/g, "");
+	// Normalize line endings.  Some FILE_ID.DIZ and archive text uses CR without LF
+	// (e.g. CR CR LF).  Bare CR moves the terminal cursor to column 0 without
+	// advancing the row, which corrupts the file list when extended descriptions
+	// are printed beside the menu.
+	str = str.replace(/\r\n/g, "\n").replace(/\r/g, "\n").replace(/\n/g, "\r\n");
 	if (pRemoveTrailingWhitespace)
 	{
 		// Remove any whitespace characters from the end of the string
 		// (which could include CR/LF characters) to avoid issues with
 		// cursor positioning when printing the string
 		str = truncsp(str);
-		// Remove any CR/LF characters from the end of the string to
-		// avoid issues with cursor positioning when printing the string
-		//str = str.replace(/[\x0D\x0A]+$/, "");
 	}
 	return str;
 }

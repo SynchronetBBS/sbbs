@@ -52,6 +52,7 @@
 #include "cryptlib.h"
 #include "filterfile.hpp"
 #include "ratelimit.hpp"
+#include "syslog_out.hpp"
 #include "ratelimit_filter.hpp"
 #include "maxclients_error.hpp"
 #include "git_branch.h"
@@ -109,6 +110,7 @@ static link_list_t        current_connections;
 static bool               savemsg_mutex_created = false;
 static pthread_mutex_t    savemsg_mutex;
 static struct mqtt        mqtt;
+static struct syslog_out  syslog_fwd;
 
 static rateLimiter*       request_rate_limiter = nullptr;
 static trashCan           ip_can;
@@ -228,6 +230,9 @@ static int lputs(int level, const char* str)
 
 	if (level <= LOG_CRIT)
 		stats.crit_errors++;
+
+	if (startup != NULL && level <= startup->log_level)
+		syslog_out_send(&syslog_fwd, LOG_MAIL, "mail ", level, str);
 
 	if (startup == NULL || startup->lputs == NULL || str == NULL || level > startup->log_level)
 		return 0;
@@ -685,7 +690,7 @@ static int sockgetrsp_opt(SOCKET socket, const char* prot, CRYPT_SESSION sess, c
 	mopt = static_cast<char *>(malloc(moptlen + 1));
 	if (mopt == NULL)
 		return -1;
-	sprintf(mopt, "%s-%s", rsp, opt);
+	snprintf(mopt, moptlen + 1, "%s-%s", rsp, opt);
 	while (1) {
 		rd = sockreadline(socket, prot, sess, buf, len);
 		if (rd < 1) {
@@ -1175,6 +1180,7 @@ static bool pop3_client_thread(pop3_t* pop3)
 	char*             p;
 	char              str[128];
 	char              buf[512];
+	char              esc[128];
 	char              host_name[128];
 	char              host_ip[INET6_ADDRSTRLEN];
 	char              server_ip[INET6_ADDRSTRLEN];
@@ -1908,7 +1914,7 @@ static bool pop3_client_thread(pop3_t* pop3)
 				continue;
 			}
 			lprintf(LOG_NOTICE, "%04d %-5s <%s> !UNSUPPORTED COMMAND: '%s'"
-			        , socket, client.protocol, user.alias, buf);
+			        , socket, client.protocol, user.alias, c_escape_str(buf, esc, sizeof(esc) - 1, /* ctrl_only: */ true));
 			sockprintf(socket, client.protocol, session, "-ERR UNSUPPORTED COMMAND: %s", buf);
 		}
 		if (user.number) {
@@ -2058,7 +2064,7 @@ static in_addr_t rblchk(SOCKET sock, const char* prot, union xp_sockaddr *addr, 
 	return result;
 }
 
-static ulong dns_blacklisted(SOCKET sock, const char* prot, union xp_sockaddr *addr, char* host_name, char* list, char* dnsbl_ip)
+static ulong dns_blacklisted(SOCKET sock, const char* prot, union xp_sockaddr *addr, char* host_name, char* list, size_t list_size, char* dnsbl_ip)
 {
 	char  fname[MAX_PATH + 1];
 	char  str[256];
@@ -2086,7 +2092,7 @@ static ulong dns_blacklisted(SOCKET sock, const char* prot, union xp_sockaddr *a
 		if (*p == ';' || *p == 0) /* comment or blank line */
 			continue;
 
-		sprintf(list, "%.100s", p);
+		snprintf(list, list_size, "%.100s", p);
 
 		/* terminate */
 		tp = p;
@@ -2120,7 +2126,7 @@ static void parse_mail_address(const char* p
 	else
 		tp = (char*)p;
 	SKIP_WHITESPACE(tp);
-	sprintf(addr, "%.*s", (int)addr_len, tp);
+	snprintf(addr, addr_len + 1, "%.*s", (int)addr_len, tp);
 	truncstr(addr, ">( ");
 
 	if (name != NULL) {
@@ -2143,7 +2149,7 @@ static void parse_mail_address(const char* p
 			tp = (char*)strchr(p, '<');
 		if (tp)
 			*tp = 0;
-		sprintf(name, "%.*s", (int)name_len, p);
+		snprintf(name, name_len + 1, "%.*s", (int)name_len, p);
 		truncsp(name);
 		strip_char(name, name, '\\');
 	}
@@ -2461,6 +2467,67 @@ static JSFunctionSpec js_global_functions[] = {
 	{0}
 };
 
+#ifdef BUILD_JSDOCS
+#include "jsdocreg.h"
+
+#define MAIL_RO (JSPROP_ENUMERATE | JSPROP_READONLY)
+
+static jsSyncPropertySpec mail_global_doc_properties[] = {
+	{   "message_text_filename",       0, MAIL_RO, 31100
+	    , JSDOCSTR("Name of the file containing the message text (header and body) being processed") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "new_message_text_filename",   0, MAIL_RO, 31500
+	    , JSDOCSTR("Name of the file a script may create to replace the message text") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "log_text_filename",           0, MAIL_RO, 31500
+	    , JSDOCSTR("Name of the file a script may create with text to be logged for this message") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "recipient_address",           0, MAIL_RO, 31500
+	    , JSDOCSTR("Address of the message's recipient") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "recipient_list_filename",     0, MAIL_RO, 31100
+	    , JSDOCSTR("Name of the file listing the message's recipients") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "processing_error_filename",   0, MAIL_RO, 31100
+	    , JSDOCSTR("Name of the file a script may create with a processing error message to be returned to the sender") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "sender_name",                 0, MAIL_RO, 31102
+	    , JSDOCSTR("Name of the message's sender") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "sender_address",              0, MAIL_RO, 31102
+	    , JSDOCSTR("Address of the message's sender") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "reverse_path",                0, MAIL_RO, 31102
+	    , JSDOCSTR("The SMTP `MAIL FROM` reverse path of the message") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "hello_name",                  0, MAIL_RO, 31500
+	    , JSDOCSTR("The name the sending server gave in its SMTP `HELO` or `EHLO` command") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "argv",                        0, MAIL_RO, 31100
+	    , JSDOCSTR("Array of the arguments following the script name in the `Command` setting (after its % "
+	               "specifiers are expanded) of the `mailproc.ini` section that matched; empty for an `Eval` "
+	               "section with no `Command`") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
+	{   "argc",                        0, MAIL_RO, 31100
+	    , JSDOCSTR("Count of arguments in `argv`") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{0}
+};
+
+static jsSyncMethodSpec mail_global_doc_methods[] = {
+/*		 name,		call,		nargs,	type,			args,	desc,	ver	*/
+	{"write",   js_log,     0,  JSTYPE_ALIAS,   NULL, NULL, 31102},
+	{"writeln", js_log,     0,  JSTYPE_ALIAS,   NULL, NULL, 31102},
+	{"print",   js_log,     0,  JSTYPE_ALIAS,   NULL, NULL, 31102},
+	{"log",     js_log,     0,  JSTYPE_STRING,    JSDOCSTR("[number level=LOG_INFO,] value [,value]")
+	 , JSDOCSTR("Add a line of text to the mail server log for each value, returns the last value (also "
+	            "available as `write`, `writeln` and `print`)")
+	 , 31102},
+	{"alert",   js_alert,   1,  JSTYPE_VOID,    JSDOCSTR("string text")
+	 , JSDOCSTR("Add a line of text to the mail server log as an error")
+	 , 31700},
+	{0}
+};
+
+void mailsrvr_docs_register(jsdoc_registry_t* reg)
+{
+	static const char* const mail_global_desc = "Functions and properties that the mail server adds to the global object of a JavaScript "
+	                                            "mail processing script (a `mailproc.ini` `eval` expression or script; in addition to the "
+	                                            "common global functions)";
+	static jsdoc_object_t    obj = {"global (mail server)", mail_global_desc, 31100, NULL, NULL, NULL, NULL, NULL, 0, mail_global_doc_properties, mail_global_doc_methods};
+
+	jsdoc_registry_add(reg, &obj);
+}
+#endif
+
 static bool
 js_mailproc(SOCKET sock, client_t* client, user_t* user, struct mailproc* mailproc
             , char* cmdline
@@ -2688,6 +2755,8 @@ char* mimehdr_q_decode(char* buf)
 					*dest++ = ch;
 			} else {    /* bad encoding */
 				*dest++ = '=';
+				if (*p == 0)
+					break;
 				*dest++ = *p;
 			}
 		}
@@ -2747,8 +2816,8 @@ bool mimehdr_value_decode(char* str, smbmsg_t* msg)
 				char  encoding = TO_UPPERCASE(*cp);
 				cp += 2;
 				SAFECOPY(tmp, cp);
-				char* tp = lastchar(tmp);
-				*(tp - 1) = 0;  // remove the terminating "?="
+				size_t len = strlen(tmp);
+				tmp[len < 2 ? 0 : len - 2] = 0;  // remove the terminating "?=" (may overlap "?Q?")
 				if (encoding == 'Q') {
 					mimehdr_q_decode(tmp);
 					if (charset == MIMEHDR_CHARSET_UTF8 && !str_is_ascii(tmp) && utf8_str_is_valid(tmp))
@@ -2789,7 +2858,7 @@ static char* get_header_field(char* buf, char* name, size_t maxlen)
 	len = p - buf;
 	if (len >= maxlen)
 		len = maxlen - 1;
-	sprintf(name, "%.*s", (int)len, buf);
+	snprintf(name, maxlen, "%.*s", (int)len, buf);
 	truncsp(name);
 
 	p++;    /* skip colon */
@@ -2823,7 +2892,7 @@ static int parse_header_field(char* buf, smbmsg_t* msg, ushort* type)
 	len = (ulong)p - (ulong)buf;
 	if (len > (int)sizeof(field) - 1)
 		len = sizeof(field) - 1;
-	sprintf(field, "%.*s", len, buf);
+	snprintf(field, sizeof(field), "%.*s", len, buf);
 	truncsp(field);
 
 	p++;    /* skip colon */
@@ -2884,7 +2953,7 @@ static int parse_header_field(char* buf, smbmsg_t* msg, ushort* type)
 	return smb_hfield_str(msg, *type = RFC822HEADER, buf);
 }
 
-static int chk_received_hdr(SOCKET socket, const char* prot, const char *buf, IN_ADDR *dnsbl_result, char *dnsbl, char *dnsbl_ip)
+static int chk_received_hdr(SOCKET socket, const char* prot, const char *buf, IN_ADDR *dnsbl_result, char *dnsbl, size_t dnsbl_size, char *dnsbl_ip)
 {
 	char              host_name[128];
 	char              tmp[128];
@@ -2942,7 +3011,11 @@ static int chk_received_hdr(SOCKET socket, const char* prot, const char *buf, IN
 			lprintf(LOG_DEBUG, "%04d %-5s DNSBL checking received header address %s [%s]", socket, prot, host_name, ip);
 		}
 
-		if ((dnsbl_result->s_addr = dns_blacklisted(socket, prot, &addr, host_name, dnsbl, dnsbl_ip)) != 0)
+		if (!inet_addrpublic(&addr)) { // #1367
+			lprintf(LOG_DEBUG, "%04d %-5s DNSBL skipping non-public received header address %s [%s]", socket, prot, host_name, p);
+			break;
+		}
+		if ((dnsbl_result->s_addr = dns_blacklisted(socket, prot, &addr, host_name, dnsbl, dnsbl_size, dnsbl_ip)) != 0)
 			lprintf(LOG_NOTICE, "%04d %-5s [%s] BLACKLISTED SERVER on %s: %s = %s"
 			        , socket, prot, ip, dnsbl, host_name, inet_ntop(AF_INET, dnsbl_result, tmp, sizeof tmp));
 	} while (0);
@@ -3073,6 +3146,127 @@ static int smtp_resolve_user(const char* name, bool aliased, char* matched, size
 }
 
 /****************************************************************************/
+/* Set MSG_REPLIED on message 'number' in the open base 'smb'.				*/
+/* The index lookup and write are done under the message base lock, so a	*/
+/* concurrent pack or maintenance can't move the index record in between.	*/
+/****************************************************************************/
+static int mark_replied_msg(smb_t* smb, uint32_t number)
+{
+	smbmsg_t msg{};
+	int      result;
+
+	if ((result = smb_locksmbhdr(smb)) != SMB_SUCCESS)
+		return result;
+	msg.hdr.number = number;
+	if ((result = smb_getmsgidx(smb, &msg)) == SMB_SUCCESS
+	    && (result = smb_lockmsghdr(smb, &msg)) == SMB_SUCCESS) {
+		if ((result = smb_getmsghdr(smb, &msg)) == SMB_SUCCESS) {
+			msg.hdr.attr |= MSG_REPLIED;
+			msg.idx.attr = msg.hdr.attr;
+			result = smb_putmsg(smb, &msg);
+			smb_freemsgmem(&msg);
+		}
+		smb_unlockmsghdr(smb, &msg);
+	}
+	smb_unlocksmbhdr(smb);
+	return result;
+}
+
+/****************************************************************************/
+/* Set MSG_REPLIED on each message in the open base 'smb' whose Message-ID	*/
+/* is 'id' and that belongs to user 'usernumber': addressed to them			*/
+/* (which == MAIL_YOUR) or, in their private mailbox (MAIL_ALL), not sent	*/
+/* by them. Returns the number of messages marked.							*/
+/****************************************************************************/
+static uint mark_replied_in(SOCKET sock, const char* prot, const char* client_id
+                            , smb_t* smb, uint usernumber, int which, const char* id)
+{
+	uint32_t count = 0;
+	uint     marked = 0;
+	char     from_ext[16];
+	mail_t*  mail = loadmail(smb, &count, usernumber, which, /* mode: */ 0);
+
+	SAFEPRINTF(from_ext, "%u", usernumber);
+	for (uint32_t i = 0; i < count; i++) {
+		smbmsg_t msg{};
+		bool     match = false;
+
+		msg.idx = mail[i];
+		if (smb_lockmsghdr(smb, &msg) != SMB_SUCCESS)
+			continue;
+		if (smb_getmsghdr(smb, &msg) == SMB_SUCCESS) {
+			match = msg.id != NULL && strcmp(msg.id, id) == 0
+			        && !(msg.hdr.attr & MSG_REPLIED)
+			        && (which == MAIL_YOUR || msg.from_ext == NULL || strcmp(msg.from_ext, from_ext) != 0);
+			smb_freemsgmem(&msg);
+		}
+		smb_unlockmsghdr(smb, &msg);
+		if (!match)
+			continue;
+		int result = mark_replied_msg(smb, mail[i].number);
+		if (result == SMB_SUCCESS) {
+			lprintf(LOG_INFO, "%04d %-5s %s Marked message #%u in %s as replied: %s"
+			        , sock, prot, client_id, mail[i].number, smb->file, id);
+			marked++;
+		} else
+			errprintf(LOG_ERR, WHERE, "%04d %-5s %s !ERROR %d (%s) marking message #%u in %s as replied"
+			          , sock, prot, client_id, result, smb->last_error, mail[i].number, smb->file);
+	}
+	freemail(mail);
+	return marked;
+}
+
+/****************************************************************************/
+/* User 'usernumber' sent a reply (In-Reply-To: 'reply_id'): mark the		*/
+/* original "Replied" in their Inbox and in their private mailbox, as the	*/
+/* Terminal Server and WebMail do for replies sent from them.				*/
+/****************************************************************************/
+static void mark_replied(SOCKET sock, const char* prot, const char* client_id
+                         , uint usernumber, const char* reply_id)
+{
+	char        id[256];
+	char        path[MAX_PATH + 1];
+	const char* p;
+	const char* end;
+	smb_t       smb{};
+	int         i;
+
+	if (usernumber == 0 || reply_id == NULL)
+		return;
+	/* The first Message-ID listed, angle brackets included */
+	if ((p = strchr(reply_id, '<')) == NULL || (end = strchr(p, '>')) == NULL
+	    || (size_t)(end - p + 1) >= sizeof(id))
+		return;
+	strlcpy(id, p, end - p + 2);
+
+	SAFEPRINTF(smb.file, "%smail", scfg.data_dir);
+	smb.retry_time = scfg.smb_retry_time;
+	smb.subnum = INVALID_SUB;
+	if ((i = smb_open(&smb)) != SMB_SUCCESS)
+		errprintf(LOG_ERR, WHERE, "%04d %-5s %s !ERROR %d (%s) opening %s"
+		          , sock, prot, client_id, i, smb.last_error, smb.file);
+	else {
+		mark_replied_in(sock, prot, client_id, &smb, usernumber, MAIL_YOUR, id);
+		smb_close(&smb);
+	}
+
+	smb = {};
+	mailbox_filename(&scfg, usernumber, smb.file, sizeof smb.file);
+	SAFEPRINTF(path, "%s.shd", smb.file);
+	if (!fexist(path))
+		return;
+	smb.retry_time = scfg.smb_retry_time;
+	smb.subnum = INVALID_SUB;
+	if ((i = smb_open(&smb)) != SMB_SUCCESS) {
+		errprintf(LOG_ERR, WHERE, "%04d %-5s %s !ERROR %d (%s) opening %s"
+		          , sock, prot, client_id, i, smb.last_error, smb.file);
+		return;
+	}
+	mark_replied_in(sock, prot, client_id, &smb, usernumber, MAIL_ALL, id);
+	smb_close(&smb);
+}
+
+/****************************************************************************/
 /* Warn about additional-domain configurations that are probably mistakes	*/
 /****************************************************************************/
 static void check_inet_domain_cfg(void)
@@ -3162,6 +3356,104 @@ const char *with_clauses[] = {
 	"ESMTPSA"       // WITH_TLS | WITH_AUTH | WITH_ESMTP
 };
 
+/* MX relay hosts (the MXRelayHosts setting).
+ * A comma-separated list of IP addresses, CIDR blocks and hostnames. A
+ * hostname matches every address it resolves to, so a single name can cover
+ * all of a relay's hosts. Resolved on use, so DNS changes take effect without
+ * a recycle. A name that doesn't resolve matches nothing.
+ */
+static void mx_relay_bytes(const union xp_sockaddr* addr, uint8_t bytes[16])
+{
+	memset(bytes, 0, 16);
+	if (addr->addr.sa_family == AF_INET) {
+		bytes[10] = bytes[11] = 0xff;   /* IPv4-mapped IPv6 */
+		memcpy(bytes + 12, &addr->in.sin_addr, 4);
+	} else if (addr->addr.sa_family == AF_INET6)
+		memcpy(bytes, &addr->in6.sin6_addr, 16);
+}
+
+static bool mx_relay_prefix_match(const uint8_t* a, const uint8_t* b, unsigned bits)
+{
+	unsigned bytes = bits / 8;
+
+	if (memcmp(a, b, bytes) != 0)
+		return false;
+	if (bits % 8) {
+		uint8_t mask = (uint8_t)(0xff << (8 - bits % 8));
+		return ((a[bytes] ^ b[bytes]) & mask) == 0;
+	}
+	return true;
+}
+
+static bool mx_relay_host(str_list_t list, const union xp_sockaddr* client)
+{
+	uint8_t caddr[16];
+	size_t  n;
+
+	if (list == NULL)
+		return false;
+	mx_relay_bytes(client, caddr);
+	for (n = 0; list[n] != NULL; n++) {
+		char        spec[128];
+		const char* entry = list[n];
+
+		SKIP_WHITESPACE(entry);
+		if (*entry != 0 && strlen(entry) < sizeof spec) {
+			char* slash;
+			SAFECOPY(spec, entry);
+			truncsp(spec);
+			if ((slash = strchr(spec, '/')) != NULL) {  /* CIDR block */
+				union xp_sockaddr net;
+				uint8_t           nbytes[16];
+				unsigned          bits;
+				char*             end;
+				*slash = 0;
+				bits = (unsigned)strtoul(slash + 1, &end, 10);
+				if (inet_ptoaddr(spec, &net, sizeof net) != NULL && *(slash + 1) != 0 && *end == 0) {
+					if (net.addr.sa_family == AF_INET)
+						bits += 96;
+					if (bits <= 128) {
+						mx_relay_bytes(&net, nbytes);
+						if (mx_relay_prefix_match(caddr, nbytes, bits))
+							return true;
+					}
+				}
+			} else {
+				union xp_sockaddr addr;
+				if (inet_ptoaddr(spec, &addr, sizeof addr) != NULL) {   /* numeric address */
+					uint8_t abytes[16];
+					mx_relay_bytes(&addr, abytes);
+					if (memcmp(caddr, abytes, sizeof caddr) == 0)
+						return true;
+				} else {    /* hostname: every address it resolves to */
+					struct addrinfo  hints = {0};
+					struct addrinfo* res;
+					struct addrinfo* cur;
+					bool             found = false;
+					hints.ai_family = AF_UNSPEC;
+					hints.ai_socktype = SOCK_STREAM;
+					if (getaddrinfo(spec, NULL, &hints, &res) == 0) {
+						for (cur = res; cur != NULL && !found; cur = cur->ai_next) {
+							union xp_sockaddr ra;
+							uint8_t           rbytes[16];
+							if (cur->ai_family != AF_INET && cur->ai_family != AF_INET6)
+								continue;
+							memset(&ra, 0, sizeof ra);
+							memcpy(&ra, cur->ai_addr, cur->ai_addrlen < sizeof ra ? cur->ai_addrlen : sizeof ra);
+							mx_relay_bytes(&ra, rbytes);
+							found = memcmp(caddr, rbytes, sizeof caddr) == 0;
+						}
+						freeaddrinfo(res);
+					}
+					if (found)
+						return true;
+				}
+			}
+		}
+	}
+	return false;
+}
+
 static bool smtp_client_thread(smtp_t* smtp)
 {
 	int               i, j;
@@ -3173,6 +3465,7 @@ static bool smtp_client_thread(smtp_t* smtp)
 	str_list_t        sec_list;
 	char*             section;
 	char              buf[1024], *p, *tp, *cp;
+	char              esc[128];
 	char              hdrfield[512];
 	char              alias_buf[128];
 	char              name_alias_buf[128];
@@ -3195,6 +3488,7 @@ static bool smtp_client_thread(smtp_t* smtp)
 	bool              spam_block_exempt = false;
 	char              host_name[128];
 	char              host_ip[INET6_ADDRSTRLEN];
+	int               mx_relay = -1;  /* Is this client an MX relay host? (-1 = not yet checked) */
 	char              server_ip[INET6_ADDRSTRLEN];
 	char              dnsbl[256];
 	char              dnsbl_ip[INET6_ADDRSTRLEN];
@@ -3405,7 +3699,7 @@ static bool smtp_client_thread(smtp_t* smtp)
 		}
 
 		/*  SPAM Filters (mail-abuse.org) */
-		dnsbl_result.s_addr = dns_blacklisted(socket, client.protocol, &smtp->client_addr, host_name, dnsbl, dnsbl_ip);
+		dnsbl_result.s_addr = dns_blacklisted(socket, client.protocol, &smtp->client_addr, host_name, dnsbl, sizeof(dnsbl), dnsbl_ip);
 		if (dnsbl_result.s_addr) {
 			lprintf(LOG_NOTICE, "%04d %-5s [%s] BLACKLISTED SERVER on %s: %s = %s"
 			        , socket, client.protocol, dnsbl_ip, dnsbl, host_name, inet_ntop(AF_INET, &dnsbl_result, tmp, sizeof tmp));
@@ -3899,7 +4193,7 @@ static bool smtp_client_thread(smtp_t* smtp)
 				if (startup->options & MAIL_OPT_DNSBL_CHKRECVHDRS)  {
 					for (i = 0; !dnsbl_result.s_addr && i < msg.total_hfields; i++)  {
 						if (msg.hfield[i].type == SMTPRECEIVED)  {
-							if (chk_received_hdr(socket, client.protocol, static_cast<const char *>(msg.hfield_dat[i]), &dnsbl_result, dnsbl, dnsbl_ip)) {
+							if (chk_received_hdr(socket, client.protocol, static_cast<const char *>(msg.hfield_dat[i]), &dnsbl_result, dnsbl, sizeof(dnsbl), dnsbl_ip)) {
 								dnsbl_recvhdr = true;
 								break;
 							}
@@ -4374,7 +4668,7 @@ static bool smtp_client_thread(smtp_t* smtp)
 							if (newmsg.hdr.auxattr & MSG_HFIELDS_UTF8)
 								utf8_to_cp437_inplace(str);
 							if (!newmsg.idx.to)  /* Forwarding */
-								sprintf(str + strlen(str), text[InternetMailForwarded], rcpt_addr);
+								snprintf(str + strlen(str), sizeof(str) - strlen(str), text[InternetMailForwarded], rcpt_addr);
 							putsmsg(&scfg, usernum, str);
 						}
 					}
@@ -4406,6 +4700,8 @@ static bool smtp_client_thread(smtp_t* smtp)
 					&& chk_ars(&scfg, startup->archive_ars, &relay_user, &client))
 					archive_mail(msgtxt_fname, relay_user.number, "smtp_relay", session_id);
 				pthread_mutex_unlock(&savemsg_mutex);
+				if (rcpt_count > 0)
+					mark_replied(socket, client.protocol, client_id, relay_user.number, msg.reply_id);
 				continue;
 			}
 			if (buf[0] == 0 && state == SMTP_STATE_DATA_HEADER) {
@@ -4800,8 +5096,13 @@ static bool smtp_client_thread(smtp_t* smtp)
 		}
 		if (state < SMTP_STATE_HELO) {
 			/* RFC 821 4.1.1 "The first command in a session must be the HELO command." */
-			lprintf(LOG_NOTICE, "%04d %-5s %s !MISSING 'HELO' command (Received: '%s')", socket, client.protocol, client_id, buf);
+			lprintf(LOG_NOTICE, "%04d %-5s %s !MISSING 'HELO' command (Received: '%s')", socket, client.protocol, client_id
+			        , c_escape_str(buf, esc, sizeof(esc) - 1, /* ctrl_only: */ true));
 			sockprintf(socket, client.protocol, session, badseq_rsp);
+			if (++badcmds > SMTP_MAX_BAD_CMDS) {
+				lprintf(LOG_NOTICE, "%04d %-5s %s !TOO MANY INVALID COMMANDS (%lu)", socket, client.protocol, client_id, badcmds);
+				break;
+			}
 			continue;
 		}
 		if (!stricmp(buf, "TURN")) {
@@ -4841,11 +5142,23 @@ static bool smtp_client_thread(smtp_t* smtp)
 		    || !strnicmp(buf, "SAML FROM:", 10)   /* Send AND Mail a Message to a local user */
 		    ) {
 			if (smtp->submission && relay_user.number == 0) {
-				lprintf(LOG_NOTICE, "%04d %-5s %s !UNAUTHENTICATED submission attempt from %s"
-				        , socket, client.protocol, client_id, host_ip);
-				sockprintf(socket, client.protocol, session, "530 Authentication required.");
-				stats.msgs_refused++;
-				continue;
+				/* An MX relay host (e.g. mail.synchro.net) forwards mail for a
+				 * local domain on a submission port, because the port-25
+				 * transfer port may be unreachable. It can't authenticate, so
+				 * its session is handled as a port-25 transfer. */
+				if (mx_relay < 0) {
+					mx_relay = mx_relay_host(startup->mx_relay_hosts, &smtp->client_addr);
+					if (mx_relay)
+						lprintf(LOG_INFO, "%04d %-5s %s MX relay host: unauthenticated submission-port session handled as a transfer"
+						        , socket, client.protocol, client_id);
+				}
+				if (!mx_relay) {
+					lprintf(LOG_NOTICE, "%04d %-5s %s !UNAUTHENTICATED submission attempt from %s"
+					        , socket, client.protocol, client_id, host_ip);
+					sockprintf(socket, client.protocol, session, "530 Authentication required.");
+					stats.msgs_refused++;
+					continue;
+				}
 			}
 			p = buf + 10;
 			if (relay_user.number == 0
@@ -5491,7 +5804,8 @@ static bool smtp_client_thread(smtp_t* smtp)
 			continue;
 		}
 		sockprintf(socket, client.protocol, session, "500 Syntax error");
-		lprintf(LOG_NOTICE, "%04d %-5s %s !UNSUPPORTED COMMAND: '%s'", socket, client.protocol, client_id, buf);
+		lprintf(LOG_NOTICE, "%04d %-5s %s !UNSUPPORTED COMMAND: '%s'", socket, client.protocol, client_id
+		        , c_escape_str(buf, esc, sizeof(esc) - 1, /* ctrl_only: */ true));
 		if (++badcmds > SMTP_MAX_BAD_CMDS) {
 			lprintf(LOG_NOTICE, "%04d %-5s %s !TOO MANY INVALID COMMANDS (%lu)", socket, client.protocol, client_id, badcmds);
 			break;
@@ -5715,7 +6029,7 @@ void get_dns_server(char* dns_server, size_t len)
 	str_list_t ipv4;
 	size_t     count;
 
-	sprintf(dns_server, "%.*s", (int)len - 1, startup->dns_server);
+	snprintf(dns_server, len, "%.*s", (int)len - 1, startup->dns_server);
 	if (!IS_ALPHANUMERIC(dns_server[0])) {
 		if ((list = getNameServerList()) != NULL) {
 			if ((ipv4 = strListInit()) != NULL) {
@@ -5726,7 +6040,7 @@ void get_dns_server(char* dns_server, size_t len)
 						strListPush(&ipv4, list[i]);
 				}
 				if ((count = strListCount(ipv4)) > 0) {
-					sprintf(dns_server, "%.*s", (int)len - 1, ipv4[xp_random(count)]);
+					snprintf(dns_server, len, "%.*s", (int)len - 1, ipv4[xp_random(count)]);
 					lprintf(LOG_DEBUG, "0000 SEND using auto-detected DNS server address: %s"
 					        , dns_server);
 				}
@@ -6512,34 +6826,34 @@ static void cleanup(int code)
 	thread_down();
 	if (terminate_server || code) {
 		char str[1024];
-		sprintf(str, "%lu connections served", stats.connections_served);
+		snprintf(str, sizeof(str), "%lu connections served", stats.connections_served);
 		if (stats.connections_exceeded)
-			sprintf(str + strlen(str), ", %lu exceeded max", stats.connections_exceeded);
+			snprintf(str + strlen(str), sizeof(str) - strlen(str), ", %lu exceeded max", stats.connections_exceeded);
 		if (stats.connections_refused)
-			sprintf(str + strlen(str), ", %lu refused", stats.connections_refused);
+			snprintf(str + strlen(str), sizeof(str) - strlen(str), ", %lu refused", stats.connections_refused);
 		if (host_can.total_found)
-			sprintf(str + strlen(str), ", %u host-filtered", host_can.total_found.load());
+			snprintf(str + strlen(str), sizeof(str) - strlen(str), ", %u host-filtered", host_can.total_found.load());
 		if (ip_can.total_found)
-			sprintf(str + strlen(str), ", %u ip-filtered", ip_can.total_found.load());
+			snprintf(str + strlen(str), sizeof(str) - strlen(str), ", %u ip-filtered", ip_can.total_found.load());
 		if (ip_silent_can.total_found)
-			sprintf(str + strlen(str), ", %u ip-ignored", ip_silent_can.total_found.load());
+			snprintf(str + strlen(str), sizeof(str) - strlen(str), ", %u ip-ignored", ip_silent_can.total_found.load());
 		if (spam_block.total_found)
-			sprintf(str + strlen(str), ", %u spam-blocked", spam_block.total_found.load());
+			snprintf(str + strlen(str), sizeof(str) - strlen(str), ", %u spam-blocked", spam_block.total_found.load());
 		if (stats.sessions_refused)
-			sprintf(str + strlen(str), ", %lu sessions refused", stats.sessions_refused);
-		sprintf(str + strlen(str), ", %lu messages received", stats.msgs_received);
+			snprintf(str + strlen(str), sizeof(str) - strlen(str), ", %lu sessions refused", stats.sessions_refused);
+		snprintf(str + strlen(str), sizeof(str) - strlen(str), ", %lu messages received", stats.msgs_received);
 		if (stats.msgs_refused)
-			sprintf(str + strlen(str), ", %lu refused", stats.msgs_refused);
+			snprintf(str + strlen(str), sizeof(str) - strlen(str), ", %lu refused", stats.msgs_refused);
 		if (stats.msgs_ignored)
-			sprintf(str + strlen(str), ", %lu ignored", stats.msgs_ignored);
+			snprintf(str + strlen(str), sizeof(str) - strlen(str), ", %lu ignored", stats.msgs_ignored);
 		if (stats.errors)
-			sprintf(str + strlen(str), ", %lu errors", stats.errors);
+			snprintf(str + strlen(str), sizeof(str) - strlen(str), ", %lu errors", stats.errors);
 		if (stats.crit_errors)
-			sprintf(str + strlen(str), ", %lu critical", stats.crit_errors);
+			snprintf(str + strlen(str), sizeof(str) - strlen(str), ", %lu critical", stats.crit_errors);
 		if (client_highwater > 1)
-			sprintf(str + strlen(str), ", %u concurrent clients", client_highwater);
+			snprintf(str + strlen(str), sizeof(str) - strlen(str), ", %u concurrent clients", client_highwater);
 		if (request_rate_limiter != nullptr && request_rate_limiter->disallowed)
-			sprintf(str + strlen(str), ", %u rate-limited-requests", request_rate_limiter->disallowed.load());
+			snprintf(str + strlen(str), sizeof(str) - strlen(str), ", %u rate-limited-requests", request_rate_limiter->disallowed.load());
 
 		lprintf(LOG_INFO, "#### Mail Server thread terminated (%s)", str);
 		set_state(SERVER_STOPPED);
@@ -6555,6 +6869,7 @@ static void cleanup(int code)
 	spam_block.reset();
 
 	mqtt_shutdown(&mqtt);
+	syslog_out_close(&syslog_fwd);
 }
 
 const char* mail_ver(void)
@@ -6564,7 +6879,7 @@ const char* mail_ver(void)
 
 	DESCRIBE_COMPILER(compiler);
 
-	sprintf(ver, "%s %s%c%s  "
+	snprintf(ver, sizeof(ver), "%s %s%c%s  "
 	        "Compiled %s/%s %s with %s"
 	        , server_name
 	        , VERSION, REVISION
@@ -6606,11 +6921,6 @@ void mail_server(void* arg)
 
 	startup = (mail_startup_t*)arg;
 
-#ifdef _THREAD_SUID_BROKEN
-	if (thread_suid_broken)
-		startup->seteuid(true);
-#endif
-
 	if (startup == NULL) {
 		sbbs_beep(100, 500);
 		fprintf(stderr, "No startup structure passed!\n");
@@ -6618,10 +6928,21 @@ void mail_server(void* arg)
 	}
 
 	if (startup->size != sizeof(mail_startup_t)) { /* verify size */
+		char err[128];
+		snprintf(err, sizeof err, "Invalid startup structure size: %d (expected %u), front-end/server build mismatch"
+		         , startup->size, (unsigned)sizeof(mail_startup_t));
 		sbbs_beep(100, 500);
 		sbbs_beep(300, 500);
 		sbbs_beep(100, 500);
-		fprintf(stderr, "Invalid startup structure!\n");
+		fprintf(stderr, "%s\n", err);
+		// The common elements, including these callbacks, are at the same offsets
+		// in every *_startup_t, so are usable if the caller passed at least those
+		if (startup->size >= (int)sizeof(struct startup)) {
+			if (startup->lputs != NULL)
+				startup->lputs(startup->cbdata, LOG_CRIT, err);
+			if (startup->errormsg != NULL)
+				startup->errormsg(startup->cbdata, LOG_CRIT, err);
+		}
 		return;
 	}
 
@@ -6728,6 +7049,11 @@ void mail_server(void* arg)
 
 
 		mqtt_startup(&mqtt, &scfg, (struct startup*)startup, mail_ver(), lputs);
+		if (!syslog_out_open(&syslog_fwd, &startup->syslog, error, sizeof error))
+			lprintf(LOG_WARNING, "Syslog forwarding disabled: %s", error);
+		else if (startup->syslog.host[0] != '\0')
+			lprintf(LOG_INFO, "Forwarding log messages to syslog host: %s port %u"
+			        , startup->syslog.host, startup->syslog.port);
 
 		if (startup->temp_dir[0])
 			SAFECOPY(scfg.temp_dir, startup->temp_dir);
@@ -6812,6 +7138,8 @@ void mail_server(void* arg)
 			cleanup(1);
 			return;
 		}
+		mail_set->defer_failed_binds = true;
+		mail_set->sock_destroy = mail_close_socket_cb;
 		terminated = false;
 		if (!xpms_add_list(mail_set, PF_UNSPEC, SOCK_STREAM, 0, startup->interfaces
 		                   , startup->smtp_port, "SMTP Transfer Agent", &terminate_server, mail_open_socket, startup->seteuid, (void*)&listener_smtp))

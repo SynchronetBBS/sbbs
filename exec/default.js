@@ -28,7 +28,7 @@ shell.main_menu = {
 		+ gettext("Main")
 		+ gettext(" \x01n\x01c\xfe \x01h", "shell_prompt_middle")
 		+ time_code
-		+ gettext(" \x01n\x01c[\x01h@GN@\x01n\x01c] @GRP@\x01\\ [\x01h@SN@\x01n\x01c] @SUB@: \x01n", "shell_main_prompt_end"),
+		+ gettext(" \x01n\x01c[\x01h@GN@\x01n\x01c] @GRP->@ [\x01h@SN@\x01n\x01c] @SUB->@: \x01n", "shell_main_prompt_end"),
 	num_input: shell.get_sub_num,
 	slash_num_input: shell.get_grp_num,
 	command: {
@@ -115,7 +115,7 @@ shell.file_menu = {
 		+ gettext("File")
 		+ gettext(" \x01n\x01c\xfe \x01h", "shell_prompt_middle")
 		+ time_code
-		+ gettext(" \x01n\x01c(\x01h@LN@\x01n\x01c) @LIB@\x01\\ (\x01h@DN@\x01n\x01c) @DIR@: \x01n", "shell_file_prompt_end"),
+		+ gettext(" \x01n\x01c(\x01h@LN@\x01n\x01c) @LIB->@ (\x01h@DN@\x01n\x01c) @DIR->@: \x01n", "shell_file_prompt_end"),
 	num_input: shell.get_dir_num,
 	slash_num_input: shell.get_lib_num,
 	command: {

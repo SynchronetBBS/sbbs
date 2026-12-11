@@ -41,6 +41,8 @@ endif
 	@echo " 'GIT=NO'      Don't require Git repository to (re)build Git info .h files"
 	@echo " 'DEBUG=1'     Build output files with debug information"
 	@echo " 'RELEASE=1'   Build output files withOUT debug information"
+	@echo " 'BUILD_JSDOCS=1' Compile in the JS documentation tables and build jsdocdump;"
+	@echo "                 'make jsdocs' then regenerates ../../docs/jsobjs.{json,html,md}"
 	@echo " 'JSLIB=x'     Specify an alternate path to libmozjs[185].so"
 	@echo " 'JSINCLUDE=x' Specify an alternate Mozilla JS library header path"
 
@@ -71,15 +73,13 @@ ifdef PREFIX
  CFLAGS += -DPREFIX=$(PREFIX)
 endif
 
-ifdef DONT_BLAME_SYNCHRONET
- CFLAGS += -DDONT_BLAME_SYNCHRONET
-endif
-
 ifdef BUILD_JSDOCS
  CFLAGS += -DBUILD_JSDOCS
  SBBS_LIBS += ${UIFC-MT_LDFLAGS} ${UIFC-MT_LIBS} $(CIOLIB-MT_LDFLAGS) ${CIOLIB-MT_LIBS}
  OBJS += $(MTOBJODIR)/js_uifc$(OFILE) \
-			$(MTOBJODIR)/js_conio$(OFILE)
+			$(MTOBJODIR)/js_conio$(OFILE) \
+			$(MTOBJODIR)/jsdocreg$(OFILE)
+ JSDOCDUMP = $(EXEODIR)/jsdocdump$(EXEFILE)
  EXTRA_SBBS_DEPENDS += $(CIOLIB-MT) $(UIFCLIB-MT)
 endif
 
@@ -183,7 +183,12 @@ ifneq ($(os),darwin)
 endif
 
 # Synchronet BBS library Link Rule
-$(SBBS): $(JS_DEPS) $(CRYPT_DEPS) $(OBJS) $(LIBS) $(EXTRA_SBBS_DEPENDS) $(ENCODE_LIB) $(HASH_LIB) $(SFTPLIB-MT) | $(LIBODIR)
+# Depend on the bundled SpiderMonkey and cryptlib library files rather than
+# on the 'js' and 'cl' targets that build them: those never create a file by
+# that name, so as prerequisites they relinked $(SBBS) (and everything linked
+# against it) on every make.  $(JS_LIB) and $(CRYPT_LIB) still run those
+# sub-makes first (build/Common.gmake), and relink only when a library changes.
+$(SBBS): $(if $(JS_DEPS),$(JS_LIB)) $(if $(CRYPT_DEPS),$(CRYPT_LIB)) $(OBJS) $(LIBS) $(EXTRA_SBBS_DEPENDS) $(ENCODE_LIB) $(HASH_LIB) $(SFTPLIB-MT) | $(LIBODIR)
 	@echo Linking $@
 	$(QUIET)$(MKSHPPLIB) $(LDFLAGS) -o $@ $(OBJS) $(SBBS_LIBS) $(SMBLIB_LIBS) $(LIBS) $(SHLIBOPTS) $(JS_LIBS) $(CRYPT_LIBS) $(ENCODE_LIBS) $(HASH_LIBS) $(XPDEV-MT_LIBS) $(FILE_LIBS) $(SFTP-MT_LIBS) $(SBBS_EXTRA_LDFLAGS)
 ifeq ($(os), netbsd)
@@ -191,22 +196,22 @@ ifeq ($(os), netbsd)
 endif
 
 # FTP Server Link Rule
-$(FTPSRVR): $(MTOBJODIR)/ftpsrvr.o
+$(FTPSRVR): $(MTOBJODIR)/ftpsrvr.o | $(SBBS)
 	@echo Linking $@
 	$(QUIET)$(MKSHPPLIB) $(LDFLAGS) $(MTOBJODIR)/ftpsrvr.o $(SHLIBOPTS) $(LIB_RPATH) -o $@ -lsbbs
 
 # Mail Server Link Rule
-$(MAILSRVR): $(MAIL_OBJS)
+$(MAILSRVR): $(MAIL_OBJS) | $(SBBS)
 	@echo Linking $@
 	$(QUIET)$(MKSHPPLIB) $(LDFLAGS) $(MAIL_OBJS) $(SHLIBOPTS) $(LIB_RPATH) -o $@ -lsbbs $(DKIM_LIBS)
 
 # Web Server Link Rule
-$(WEBSRVR): $(WEB_OBJS)
+$(WEBSRVR): $(WEB_OBJS) | $(SBBS)
 	@echo Linking $@
 	$(QUIET)$(MKSHPPLIB) $(LDFLAGS) $(WEB_OBJS) $(SHLIBOPTS) $(LIB_RPATH) -o $@ $(ENCODE_LIBS) -lsbbs $(XPDEV-MT_LIBS)
 
 # Services Link Rule
-$(SERVICES): $(SERVICE_OBJS)
+$(SERVICES): $(SERVICE_OBJS) | $(SBBS)
 	@echo Linking $@
 	$(QUIET)$(MKSHPPLIB) $(LDFLAGS) $(SERVICE_OBJS) $(SHLIBOPTS) $(LIB_RPATH) -o $@ -lsbbs
 
@@ -214,6 +219,7 @@ $(SERVICES): $(SERVICE_OBJS)
 $(SBBSCON): $(CON_OBJS) $(SBBS) $(FTPSRVR) $(WEBSRVR) $(MAILSRVR) $(SERVICES)
 	@echo Linking $@
 	$(QUIET)$(CXX) $(LDFLAGS) $(MT_LDFLAGS) $(LIB_RPATH) -o $@ $(CON_OBJS) $(CON_LIBS) $(SMBLIB_LIBS) $(XPDEV-MT_LIBS)
+	$(if $(CODESIGN),$(QUIET)$(CODESIGN))
 
 # Baja Utility
 $(BAJA): $(BAJA_OBJS) | $(EXEODIR)
@@ -284,8 +290,37 @@ endif
 $(JSEXEC): $(JSEXEC_OBJS) $(SBBS) $(CIOLIB-MT) | $(EXEODIR)
 	@echo Linking $@
 	$(QUIET)$(CXX) $(LDFLAGS) $(MT_LDFLAGS) $(LIB_RPATH) -o $@ $(JSEXEC_OBJS) -lsbbs $(JS_LIBS) $(SMBLIB_LIBS) $(UIFC-MT_LIBS) $(CIOLIB-MT_LIBS) $(XPDEV-MT_LIBS)
+	$(if $(CODESIGN),$(QUIET)$(CODESIGN))
 ifeq ($(os), netbsd)
 	paxctl +m $(JSEXEC)
+endif
+
+# JSDOCDUMP (BUILD_JSDOCS only)
+ifdef BUILD_JSDOCS
+$(JSDOCDUMP): $(MTOBJODIR)/jsdocdump$(OFILE) $(SBBS) $(WEBSRVR) $(MAILSRVR) $(SERVICES) $(ENCODE_LIB) | $(EXEODIR)
+	@echo Linking $@
+	$(QUIET)$(CXX) $(LDFLAGS) $(MT_LDFLAGS) $(LIB_RPATH) -o $@ $(MTOBJODIR)/jsdocdump$(OFILE) -lsbbs -lwebsrvr -lmailsrvr -lservices $(ENCODE_LIBS) $(JS_LIBS) $(XPDEV-MT_LIBS)
+
+JSDOCREG_TEST = $(EXEODIR)/jsdocreg_test$(EXEFILE)
+$(JSDOCREG_TEST): $(MTOBJODIR)/jsdocreg_test$(OFILE) $(SBBS) | $(EXEODIR)
+	@echo Linking $@
+	$(QUIET)$(CXX) $(LDFLAGS) $(MT_LDFLAGS) $(LIB_RPATH) -o $@ $(MTOBJODIR)/jsdocreg_test$(OFILE) -lsbbs $(ENCODE_LIBS) $(JS_LIBS) $(XPDEV-MT_LIBS)
+
+all: $(JSDOCDUMP)
+
+# Regenerate docs/jsobjs.{json,html,md} from this build's JS documentation tables
+JSDOCS_DOCS_DIR	:=	$(abspath $(SRC_ROOT)/../docs)
+JSDOCS_EXEC_DIR	:=	$(abspath $(SRC_ROOT)/../exec)
+.PHONY: jsdocs
+jsdocs: $(JSDOCDUMP) $(JSEXEC)
+	@echo Generating $(JSDOCS_DOCS_DIR)/jsobjs.{json,html,md}
+	$(QUIET)$(JSDOCDUMP) -i 1 -o $(JSDOCS_DOCS_DIR)/jsobjs.json
+	$(QUIET)$(JSEXEC) -n $(JSDOCS_EXEC_DIR)/jsobjs_html.js $(JSDOCS_DOCS_DIR)/jsobjs.json $(JSDOCS_DOCS_DIR)/jsobjs.html
+	$(QUIET)$(JSEXEC) -n $(JSDOCS_EXEC_DIR)/jsobjs_md.js $(JSDOCS_DOCS_DIR)/jsobjs.json $(JSDOCS_DOCS_DIR)/jsobjs.md
+else
+.PHONY: jsdocs
+jsdocs:
+	@echo "'jsdocs' needs BUILD_JSDOCS=1 (set it in ../build/localdefs.mk, then 'make clean' once)"; false
 endif
 
 # ANS2ASC

@@ -62,9 +62,6 @@
 // alias, %o sysop name).  '"' is absent because quoting cannot protect it --
 // it would end the quoted string instead.
 #define SHELL_QUOTE_CHARS       " \t&;,=^()<>|'*?[]{}~#"
-// Characters sh expands even INSIDE double-quotes, so cmdstr() quoting can't
-// neutralize them.  Kept out of uploaded filenames by allowed_filename().
-#define SHELL_EXPANSION_CHARS   "$`"
 
 #define BIND_FAILURE_HELP   "!Another application or service may be using this port"
 #define UNKNOWN_LOAD_ERROR  "Unknown load error - Library mismatch?"
@@ -378,6 +375,7 @@ enum {
 	, clr_progress_empty
 	, clr_userlow
 	, clr_userhigh
+	, clr_mnebar
 	, NUM_COLORS
 };
 
@@ -534,6 +532,7 @@ typedef enum {                       // Values for xtrn_t.event
 #define CON_HIGH_FONT   (1 << 19) // Alt high-intensity font activated
 #define CON_BLINK_FONT  (1 << 20) // Alt blink attribute font activated
 #define CON_HBLINK_FONT (1 << 21) // Alt high-blink attribute font activated
+#define CON_REDRAW      (1 << 22) // Redraw requested (Ctrl-R), exiting from getstr()
 #define CON_MOUSE_CLK_PASSTHRU  (1 << 24) // Pass-through unhandled mouse button-click reports
 #define CON_MOUSE_REL_PASSTHRU  (1 << 25) // Pass-through unhandled mouse button-release reports
 #define CON_MOUSE_SCROLL        (1 << 26) // Mouse-reports enabled for non-hotspots (e.g. scroll-wheel)
@@ -713,6 +712,7 @@ typedef enum {                       // Values for xtrn_t.event
 #define K_NUL       (1 << 25)     // Return NOINP on timeout instead of '\0'
 #define K_UTF8      (1 << 26)     // Don't translate UTF-8 input into CP437
 #define K_RIGHTEXIT (1 << 27)     // Allow exit by arrowing right
+#define K_LIGHTBAR  (1 << 28)     // Left/Right/Enter select a command word of the last mnemonics() prompt
 #define K_LINEWRAP  (1 << 29)     // Allow string input to wrap the terminal
 #define K_EXTKEYS   (1 << 30)     // Like K_CTRLKEYS, but inkey() still performs extended (e.g. arrow) key translations
 
@@ -751,6 +751,11 @@ typedef enum {                       // Values for xtrn_t.event
 #define P_WWIV      (SM_WWIV     << P_XATTR_SHIFT)
 #define P_CELERITY  (SM_CELERITY << P_XATTR_SHIFT)
 #define P_RENEGADE  (SM_RENEGADE << P_XATTR_SHIFT)
+
+// Exit codes (answers) of a Confirm Prompt or Deny Prompt loadable module
+// (0 = none: the answer key was stuffed into the input buffer)
+#define CONFIRM_YES 1
+#define CONFIRM_NO  2
 
 // Bits in 'mode' for listfiles
 #define FL_ULTIME   (1 << 0)      // List files by upload time

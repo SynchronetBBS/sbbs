@@ -27,7 +27,7 @@
 /****************************************************************************/
 void sbbs_t::batchmenu()
 {
-	exec_mod("batch transfer", cfg.batxfer_mod);
+	exec_mod(&cfg.batxfer_mod);
 }
 
 bool sbbs_t::batch_upload()
@@ -66,16 +66,6 @@ bool sbbs_t::batch_upload()
 	delfiles(cfg.temp_dir, ALLFILES);
 	autohangup();
 	return result;
-}
-
-/****************************************************************************/
-/****************************************************************************/
-static const char* quoted_string(const char* str, char* buf, size_t maxlen)
-{
-	if (strcspn(str, SHELL_QUOTE_CHARS) == strlen(str))
-		return str;
-	safe_snprintf(buf, maxlen, "\"%s\"", str);
-	return buf;
 }
 
 /****************************************************************************/
@@ -170,8 +160,9 @@ bool sbbs_t::start_batch_download()
 		return false;
 	}
 
-	int64_t totalsize = 0;
-	int64_t totaltime = 0;
+	int64_t    totalsize = 0;
+	int64_t    totaltime = 0;
+	str_list_t paths = strListInit();
 	for (size_t i = 0; filenames[i] != NULL; ++i) {
 		file_t f = {{}};
 		if (!batch_file_get(&cfg, ini, filenames[i], &f))
@@ -179,17 +170,15 @@ bool sbbs_t::start_batch_download()
 		totalsize += getfilesize(&cfg, &f);
 		if (!(cfg.dir[f.dir]->misc & DIR_TFREE))
 			totaltime += gettimetodl(&cfg, &f, cur_cps);
-		char qpath[MAX_PATH + 1];
-		SAFECAT(list, quoted_string(getfilepath(&cfg, &f, path), qpath, sizeof qpath));
-		SAFECAT(list, " ");
+		strListPush(&paths, getfilepath(&cfg, &f, path));
 		smb_freefilemem(&f);
 	}
 	iniFreeStringList(ini);
 	iniFreeStringList(filenames);
-	truncsp(list);
 
 	if (!(useron.exempt & UEXEMPT_TIME_ONLINE) && !useron_is_sysop() && totaltime > (int64_t)timeleft) {
 		bputs(text[NotEnoughTimeToDl]);
+		strListFree(&paths);
 		return false;
 	}
 	i = protnum(useron.prot, XFER_BATCH_DOWNLOAD);
@@ -201,21 +190,39 @@ bool sbbs_t::start_batch_download()
 		sync();
 		mnemonics(text[ProtocolOrQuit]);
 		ch = (char)getkeys(keys, 0);
-		if (is_quit_key(ch) || sys_status & SS_ABORT)
+		if (is_quit_key(ch) || sys_status & SS_ABORT) {
+			strListFree(&paths);
 			return false;
+		}
 		i = protnum(ch, XFER_BATCH_DOWNLOAD);
 	}
 	if (i >= cfg.total_prots || !create_batchdn_lst((cfg.prot[i]->misc & PROT_NATIVE) ? true:false)) {
+		strListFree(&paths);
 		return false;
 	}
 	xfrprot = i;
+
+	// Quoted only now: whether sh will parse the list depends on the protocol
+	bool sh_escape = false;
+#ifdef __unix__
+	const char* batdlcmd = protcmdline(cfg.prot[xfrprot], XFER_BATCH_DOWNLOAD);
+	sh_escape = *batdlcmd != '?' && *batdlcmd != '*'
+	            && native_executable(&cfg, batdlcmd, (cfg.prot[xfrprot]->misc & PROT_NATIVE) ? EX_NATIVE : 0);
+#endif
+	for (size_t n = 0; paths[n] != NULL; ++n) {
+		char qpath[MAX_PATH * 2 + 3];
+		SAFECAT(list, quoted_cmdarg(paths[n], qpath, sizeof qpath, sh_escape));
+		SAFECAT(list, " ");
+	}
+	strListFree(&paths);
+	truncsp(list);
 #if 0 // NFB-TODO: Download events
 	list = NULL;
 	for (i = 0; i < batdn_total; i++) {
 		curdirnum = batdn_dir[i];         /* for ARS */
 		unpadfname(batdn_name[i], fname);
 		if (cfg.dir[batdn_dir[i]]->seqdev) {
-			term->lncntr = 0;
+			reset_pause();
 			SAFEPRINTF2(path, "%s%s", cfg.temp_dir, fname);
 			if (!fexistcase(path)) {
 				seqwait(cfg.dir[batdn_dir[i]]->seqdev);
@@ -410,7 +417,7 @@ bool sbbs_t::process_batch_upload_queue()
 		const char* filename = filenames[i];
 		int         dir = batch_file_dir(&cfg, ini, filename);
 		curdirnum = dir; /* for ARS */
-		term->lncntr = 0; /* defeat pause */
+		reset_pause();
 
 		SAFEPRINTF2(src, "%s%s", cfg.temp_dir, filename);
 		SAFEPRINTF2(dest, "%s%s", cfg.dir[dir]->path, filename);
@@ -441,7 +448,7 @@ bool sbbs_t::process_batch_upload_queue()
 	DIR*    dir = opendir(cfg.temp_dir);
 	DIRENT* dirent;
 	while (dir != NULL && (dirent = readdir(dir)) != NULL) {
-		term->lncntr = 0; /* defeat pause */
+		reset_pause();
 		SAFEPRINTF2(src, "%s%s", cfg.temp_dir, dirent->d_name);
 		if (isdir(src))
 			continue;
@@ -502,7 +509,7 @@ void sbbs_t::batch_download(int xfrprot)
 
 	for (size_t i = 0; filenames[i] != NULL; ++i) {
 		char* filename = filenames[i];
-		term->lncntr = 0;                               /* defeat pause */
+		reset_pause();
 		if (xfrprot == -1 || checkprotresult(cfg.prot[xfrprot], 0, filename)) {
 			file_t f = {{}};
 			if (!batch_file_load(&cfg, ini, filename, &f)) {
@@ -543,7 +550,7 @@ void sbbs_t::batch_add_list(char *list)
 			if (!fgets(str, sizeof(str) - 1, stream))
 				break;
 			truncnl(str);
-			term->lncntr = 0;
+			reset_pause();
 			for (i = j = k = 0; i < usrlibs; i++) {
 				for (j = 0; j < usrdirs[i]; j++, k++) {
 					outchar('.');
@@ -638,7 +645,7 @@ bool sbbs_t::addtobatdl(file_t* f)
 				bputs(text[NotEnoughTimeToDl]);
 			} else {
 				if (batch_file_add(&cfg, useron.number, XFER_BATCH_DOWNLOAD, f)) {
-					bprintf(text[FileAddedToBatDlQueue]
+					bprintf(P_WORDWRAP, text[FileAddedToBatDlQueue]
 					        , f->name, strListCount(filenames) + 1, cfg.max_batdn
 					        , byte_estimate_to_str(totalcost, tmp, sizeof(tmp), 1, 1)
 					        , byte_estimate_to_str(totalsize, tmp2, sizeof(tmp2), 1, 1)

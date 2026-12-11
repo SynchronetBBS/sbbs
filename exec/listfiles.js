@@ -19,6 +19,7 @@ require("cga_defs.js", "HIGH");
 require("text.js", "BoxHdrLib");
 require("key_defs.js", "KEY_UP");
 require("select_item.js", "select_item");
+require("menubar.js", "MenuBar");
 load("listfiles_lib.js");
 
 function opt_attr(opts, key, color_index)
@@ -159,11 +160,11 @@ Listing.prototype.show_header = function ()
 };
 
 // Print the interactive mode's command keys, noting their row so they (and
-// their mouse hotspots) can be redrawn
+// their mouse hotspots and @BAR items) can be redrawn
 Listing.prototype.print_commands = function ()
 {
 	this.bar_row = console.current_row;
-	console.print(this.opts.interactive_commands);
+	console.putmsg(this.opts.interactive_commands, P_NOPAUSE);
 };
 
 // Print the directory header: true if it was (only) the command keys
@@ -566,8 +567,54 @@ Listing.prototype.command = function (ch, choose)
 			}
 			this.reload();
 			return CMD_REDRAW;
+		case "F":
+			if (!this.can_remove())
+				return CMD_NEXT;
+			if ((files = choose()) === null)
+				return null;
+			var fixed = 0;
+			for (i = 0; i < files.length && bbs.online; i++) {
+				console.print(bbs.text(EditDescription));
+				var typed = console.getstr(files[i].desc || "", LEN_FDESC, K_LINE | K_EDIT | K_AUTODEL | K_TRIM);
+				if (aborted() || !bbs.online) {	// (Ctrl-C: stop fixing, keep listing)
+					console.aborted = false;
+					bbs.sys_status &= ~SS_ABORT;
+					break;
+				}
+				var desc = listfiles_desc_change(files[i].desc, typed);
+				if (desc === null)
+					continue;
+				if (this.fix_desc(files[i], desc))
+					fixed++;
+				else
+					this.report_vanished(files[i]);
+			}
+			if (fixed)
+				this.reload();
+			return CMD_REDRAW;
 	}
 	return CMD_NEXT;
+};
+
+// Save file f's new description, keeping the rest of its stored record: false
+// if it could not be saved (e.g. the file is no longer in the directory)
+Listing.prototype.fix_desc = function (f, desc)
+{
+	var fb = new FileBase(this.code);
+	if (!fb.open())
+		return false;
+	var saved = false;
+	try {
+		var rec = fb.get(f.name, FileBase.DETAIL.EXTENDED);
+		// Passing the stored extended description keeps update() from
+		// importing a FILE_ID.DIZ into a file that has none
+		if (rec)
+			saved = fb.update(f.name, { desc: desc, extdesc: rec.extdesc || "" });
+	} catch (e) {
+		alert(String(e));
+	}
+	fb.close();
+	return saved;
 };
 
 // After an action on file f failed: if f is no longer in the directory
@@ -731,7 +778,28 @@ function ClassicLayout(listing)
 	this.engine = null;
 	this.shown_prompt = null;	// the prompt as displayed (with its hotspots)
 	this.prompt_end = 0;		// screen column after the displayed prompt
+	this.bar = null;			// the @BAR items above the list (the command keys)
 }
+
+// Collect the @BAR items just displayed above the list (e.g. the command
+// keys), none of them selected until an arrow key is pressed
+ClassicLayout.prototype.refresh_bar = function ()
+{
+	if (!this.bar)
+		this.bar = new MenuBar(/* cmd: */ false);
+	this.bar.refresh();
+};
+
+// Unselect the selected @BAR item, if any
+ClassicLayout.prototype.unselect_bar = function ()
+{
+	var bar = this.bar;
+	if (!bar || bar.current < 0)
+		return;
+	bar.draw(bar.current, false);
+	bar.current = -1;
+	bar.cmd = false;	// (and when the items are redisplayed)
+};
 
 // Clear the screen and draw what's above the list. Returns the first list
 // row and the number of rows for files.
@@ -741,6 +809,7 @@ ClassicLayout.prototype.begin = function ()
 	console.clear();
 	this.listing.show_header();
 	console.cond_newline();
+	this.refresh_bar();
 	var list_row = console.current_row;
 	return { list_row: list_row
 		, rows: Math.max(1, console.screen_rows - list_row - 2) };	// a blank line, then the prompt
@@ -805,7 +874,8 @@ ClassicLayout.prototype.hotspots_cleared = function (full)
 	this.shown_prompt = null;
 	if (!full && this.listing.bar_row !== undefined && this.opts.interactive_commands) {
 		console.gotoxy(1, this.listing.bar_row + 1);
-		console.print(this.opts.interactive_commands);
+		console.putmsg(this.opts.interactive_commands, P_NOPAUSE);
+		this.refresh_bar();
 	}
 };
 
@@ -882,9 +952,29 @@ ClassicLayout.prototype.draw_below = function ()
 		console.gotoxy(this.prompt_end + 1, listing.prompt_row + 1);
 };
 
-// A key for the layout itself: null (the classic layout has none)
+// A key for the layout itself: Left and Right select an @BAR item above the
+// list (the command keys) and Enter chooses the selected one (returned as
+// { command: key }); any other key unselects it. Returns null for other keys
+// (Enter included, while no item is selected).
 ClassicLayout.prototype.key = function (ch)
 {
+	var bar = this.bar;
+	if (!bar || !bar.items.length)
+		return null;
+	if (ch === KEY_LEFT || ch === KEY_RIGHT) {
+		var moved = bar.handle(ch);
+		if (moved !== "" && moved !== ch) {	// (Right with a single item: chosen)
+			this.unselect_bar();
+			return { command: moved.toUpperCase() };
+		}
+		return "done";
+	}
+	if (ch === "\r" && bar.current >= 0) {
+		var cmd = bar.items[bar.current].cmd;
+		this.unselect_bar();
+		return { command: cmd.toUpperCase() };
+	}
+	this.unselect_bar();
 	return null;
 };
 
@@ -901,6 +991,7 @@ ClassicLayout.prototype.leave = function ()
 {
 	var listing = this.listing;
 	console.clear_hotspots();
+	this.bar = null;
 	var row = Math.max(listing.list_end_row, listing.prompt_row - 1);
 	for (var r = row; r <= listing.prompt_row; r++) {
 		console.gotoxy(1, r + 1);
@@ -944,7 +1035,7 @@ LightbarLayout.prototype.begin = function ()
 	console.clear();
 	console.status |= CON_MOUSE_SCROLL;	// the wheel moves the bar
 	var headings = this.headings();
-	this.shape = listfiles_lightbar_rows(console.screen_rows, headings !== "", this.pane_shown);
+	this.shape = listfiles_lightbar_rows(console.screen_rows, headings !== "", this.pane_shown, this.opts.preview_percent);
 	if (!this.shape.pane_rows)
 		this.focus = "list";
 	this.pane_file = -1;	// (to be drawn)
@@ -1007,8 +1098,9 @@ LightbarLayout.prototype.draw_keys = function ()
 	console.cleartoeol();
 	var prefix = this.opts.lightbar_keys_prefix || "";
 	console.print(prefix, P_TRUNCATE);
-	// (cut after expanding any @-codes, which console.mnemonics() would expand)
-	keys = listfiles_mnemonics_cut(bbs.expand_atcodes(keys), console.screen_columns - 1 - console.strlen(prefix));
+	// (fitted after expanding any @-codes, which console.mnemonics() would expand)
+	keys = listfiles_key_tips_fit(bbs.expand_atcodes(keys), console.screen_columns - 1 - console.strlen(prefix)
+		, console.quit_key);
 	console.mnemonics(listfiles_key_tips(keys, this.opts.lightbar_keys_attr, this.opts.lightbar_key_attr));
 	this.keys_end = console.current_column;
 	if (this.opts.lightbar_keys_attr)
@@ -1075,7 +1167,7 @@ LightbarLayout.prototype.pane_lines = function (i)
 {
 	var listing = this.listing;
 	var f = listing.files[i];
-	var fmt = this.opts.preview_info_fmt;
+	var fmt = listfiles_preview_info_fmt(this.opts, f);
 	if (listfiles_pane_shows_name(f.name, f.desc, listing.name_width()))
 		fmt = this.opts.preview_name_fmt + fmt;
 	var lines = bbs.expand_atcodes(fmt, f, listing.code)
@@ -1130,7 +1222,7 @@ LightbarLayout.prototype.draw_pane = function ()
 // setting. Returns whether the screen must be laid out again.
 LightbarLayout.prototype.set_pane = function (show)
 {
-	if (show && !listfiles_lightbar_rows(console.screen_rows, this.headings() !== "", true).pane_rows)
+	if (show && !listfiles_lightbar_rows(console.screen_rows, this.headings() !== "", true, this.opts.preview_percent).pane_rows)
 		return false;	// no room for it on this screen
 	if (show !== ((user.settings & USER_EXTDESC) ? true : false))
 		user.settings ^= USER_EXTDESC;
@@ -1161,7 +1253,7 @@ LightbarLayout.prototype.key = function (ch)
 {
 	// On a screen too short for the pane, its keys do nothing (and leave the
 	// saved setting alone)
-	var room = listfiles_lightbar_rows(console.screen_rows, this.headings() !== "", true).pane_rows > 0;
+	var room = listfiles_lightbar_rows(console.screen_rows, this.headings() !== "", true, this.opts.preview_percent).pane_rows > 0;
 	switch (ch) {
 		case "T":
 		case "E":
@@ -1429,7 +1521,7 @@ Listing.prototype.list_pages = function (layout)
 			return total;
 		}
 		layout.draw_below();
-		var ch = console.getkey(K_UPPER | K_NOCRLF);
+		var ch = console.getkey(K_UPPER | K_NOCRLF | K_LIGHTBAR);
 		if (aborted()) {
 			leave();
 			return -1;

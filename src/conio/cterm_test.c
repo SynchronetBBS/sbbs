@@ -704,6 +704,33 @@ static int test_ansi_sgr_negative(void)
 	return 1;
 }
 
+static int test_ansi_sgr_negative_intensity(void)
+{
+	struct vmem_cell cells[7];
+
+	setup_ansi();
+	ct_puts("\033[0;43mN\033[1mA");  /* Normal and bold on brown */
+	ct_puts("\033[0;1;7;43mB");       /* Enter negative with bold set */
+	ct_puts("\033[0;7;44m");
+	ct_puts("\033[1;7;43mC");         /* Set bold while already reversed */
+	ct_puts("\033[22mD\033[1mE");
+	ct_puts("\033[27mF");
+	ct_gettext(1, 1, 7, 1, cells);
+	for (int i = 2; i <= 5; i++) {
+		struct vmem_cell ref = cells[cells[i].ch == 'D' ? 0 : 1];
+		if (cells[i].fg != ref.bg || cells[i].bg != ref.fg) {
+			fprintf(result_fp, "    %c drew fg=%u bg=%u, expected %u/%u\n",
+			    cells[i].ch, cells[i].fg, cells[i].bg, ref.bg, ref.fg);
+			return 0;
+		}
+	}
+	if (cells[6].fg != cells[1].fg || cells[6].bg != cells[1].bg) {
+		fprintf(result_fp, "    SGR 27 failed to restore white on brown\n");
+		return 0;
+	}
+	return 1;
+}
+
 static int test_ansi_sgr_fg_color(void)
 {
 	struct vmem_cell cells[1];
@@ -1745,6 +1772,27 @@ static int test_ansi_sgr_rgb_bg(void)
 	ct_gettext(2, 1, 2, 1, &c2);
 	if (c1.bg == c2.bg) {
 		fprintf(result_fp, "    RGB bg didn't change\n");
+		return 0;
+	}
+	return 1;
+}
+
+static int test_ansi_sgr_compound_colours(void)
+{
+	struct vmem_cell cells[2];
+	setup_ansi();
+	ct_puts("\033[38:2::");
+	ct_puts("18:52:86;48:5:123;5mA");
+	ct_puts("\033[0;48:2::86:52:18;38:5:124mB");
+	ct_gettext(1, 1, 2, 1, cells);
+	if (cells[0].fg != (CIOLIB_COLOR_RGB | 0x123456) || cells[0].bg != 123
+	    || !(cells[0].legacy_attr & 0x80)) {
+		fprintf(result_fp, "    expected RGB foreground, indexed background and blink on A\n");
+		return 0;
+	}
+	if (cells[1].fg != 124 || cells[1].bg != (CIOLIB_COLOR_RGB | 0x563412)
+	    || (cells[1].legacy_attr & 0x80)) {
+		fprintf(result_fp, "    expected indexed foreground, RGB background and blink off on B\n");
 		return 0;
 	}
 	return 1;
@@ -2909,6 +2957,79 @@ static int test_ansi_decscusr(void)
 	if (cterm->cursor != _NORMALCURSOR) {
 		fprintf(result_fp, "    DECSCUSR 4: cursor=%d, expected NORMAL\n", cterm->cursor);
 		return 0;
+	}
+	return 1;
+}
+
+static int expect_cursor_mode(int style, int visible)
+{
+	char expected[40];
+	int shape = style <= 2 ? _SOLIDCURSOR : _NORMALCURSOR;
+	response_clear();
+	ct_puts("\033[?25$p\033P$q q\033\\");
+	snprintf(expected, sizeof(expected), "\033[?25;%d$y\033P1$r%d q\033\\",
+	    visible ? 1 : 2, style);
+	if (strcmp(response_buf, expected) != 0 || cterm->cursor != (visible ? shape : _NOCURSOR)) {
+		fprintf(result_fp, "    style %d, visible %d: cursor=%d, reply='%s'\n",
+		    style, visible, cterm->cursor, response_buf);
+		return 0;
+	}
+	response_clear();
+	ct_puts("\033[=2n");
+	const char *mode = strstr(response_buf, ";25");
+	if ((mode != NULL && (mode[3] == ';' || mode[3] == 'n')) != visible) {
+		fprintf(result_fp, "    visible %d: private mode list '%s'\n", visible, response_buf);
+		return 0;
+	}
+	int start, end, range, blink, shown;
+	getcustomcursor(&start, &end, &range, &blink, &shown);
+	if ((shown && start <= end && start < range) != visible ||
+	    (visible && (blink != (style & 1) || (start == 0 && end == range - 1) != (style <= 2)))) {
+		fprintf(result_fp, "    style %d, visible %d: scanlines %d..%d/%d, blink %d, shown %d\n",
+		    style, visible, start, end, range, blink, shown);
+		return 0;
+	}
+	return 1;
+}
+
+/* Saving all private modes also queries and restores the host's mouse modes. */
+static int cursor_test_mouse_query(int parameter, void *data)
+{
+	(void)parameter;
+	(void)data;
+	return 0;
+}
+
+static void cursor_test_mouse_change(int parameter, int enable, void *data)
+{
+	(void)parameter;
+	(void)enable;
+	(void)data;
+}
+
+static int test_ansi_dectcem(void)
+{
+	setup_ansi();
+	cterm->mouse_state_query = cursor_test_mouse_query;
+	cterm->mouse_state_change = cursor_test_mouse_change;
+	for (int style = 1; style <= 4; ++style) {
+		const char *mode = style % 2 ? "25" : "";
+		ct_printf("\033[%d q", style);
+		if (!expect_cursor_mode(style, 1))
+			return 0;
+		ct_printf("\033[?%ss\033[?25l\033[?25l", mode);
+		if (!expect_cursor_mode(style, 0))
+			return 0;
+		ct_printf("\033[?%su", mode);
+		if (!expect_cursor_mode(style, 1))
+			return 0;
+		ct_printf("\033[?25l\033[?%ss\033[?25h\033[?%su", mode, mode);
+		ct_printf("\033[%d q", 5 - style);
+		if (!expect_cursor_mode(5 - style, 0))
+			return 0;
+		ct_puts("\033[?25h\033[?25h");
+		if (!expect_cursor_mode(5 - style, 1))
+			return 0;
 	}
 	return 1;
 }
@@ -6269,6 +6390,7 @@ static struct test_entry tests[] = {
 	{"ANSI_SGR_bold",     test_ansi_sgr_bold},
 	{"ANSI_SGR_blink",    test_ansi_sgr_blink},
 	{"ANSI_SGR_neg",      test_ansi_sgr_negative},
+	{"ANSI_SGR_neg_intensity", test_ansi_sgr_negative_intensity},
 	{"ANSI_SGR_fg",       test_ansi_sgr_fg_color},
 	{"ANSI_SGR_bg",       test_ansi_sgr_bg_color},
 	/* ANSI-BBS — Margins and scrolling */
@@ -6342,6 +6464,7 @@ static struct test_entry tests[] = {
 	{"ANSI_SGR256_bg",    test_ansi_sgr256_bg},
 	{"ANSI_SGRRGB_fg",    test_ansi_sgr_rgb_fg},
 	{"ANSI_SGRRGB_bg",    test_ansi_sgr_rgb_bg},
+	{"ANSI_SGR_compound_colours", test_ansi_sgr_compound_colours},
 	/* ANSI-BBS — DECIC/DECDC */
 	{"ANSI_DECIC",        test_ansi_decic},
 	{"ANSI_DECDC",        test_ansi_decdc},
@@ -6425,6 +6548,7 @@ static struct test_entry tests[] = {
 	{"SPLIT_beeb_vdu23",  test_split_beeb_vdu23},
 	{"SPLIT_doorway",     test_split_doorway},
 	/* Stage 2: Untested ANSI features */
+	{"ANSI_DECTCEM",      test_ansi_dectcem},
 	{"ANSI_DECSCUSR",     test_ansi_decscusr},
 	{"ANSI_CT24BC",       test_ansi_ct24bc},
 	{"ANSI_FETM_TTM",     test_ansi_fetm_ttm},

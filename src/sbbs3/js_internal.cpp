@@ -20,6 +20,11 @@
  ****************************************************************************/
 
 #include "sbbs.h"
+#include "jsdocreg.h"
+
+#ifdef BUILD_JSDOCS
+static const char js_internal_desc[] = "JavaScript engine internal control object";
+#endif
 #include "sockwrap.h"
 #include "js_request.h"
 #include "js_socket.h"
@@ -224,28 +229,30 @@ static jsSyncPropertySpec js_properties[] = {
 /*		 name,				tinyid,						flags,		ver	*/
 
 	{   "version",          PROP_VERSION,       PROP_FLAGS,         311
-		, JSDOCSTR("JavaScript engine version information (AKA system.js_version) - <small>READ ONLY</small>")},
+		, JSDOCSTR("JavaScript engine version information (AKA system.js_version)") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "auto_terminate",   PROP_AUTO_TERMINATE, JSPROP_ENUMERATE,   311
-		, JSDOCSTR("Set to <i>false</i> to disable the automatic termination of the script upon external request or user disconnection")},
+		, JSDOCSTR("Set to *false* to disable the automatic termination of the script upon external request "
+		           "or user disconnection") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "terminate_on_disconnect", PROP_TERMINATE_ON_DISCONNECT, JSPROP_ENUMERATE, 32200
-		, JSDOCSTR("Set to <i>false</i> to disable the automatic termination of the script when its client disconnects "
-		"(default: <i>true</i> in the Terminal, Web, and Services servers; not applicable elsewhere)")},
+		, JSDOCSTR("Set to *false* to disable the automatic termination of the script when its client "
+		"disconnects (default: *true* in the Terminal, Web, and Services servers; not applicable "
+		"elsewhere)") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "terminated",       PROP_TERMINATED,    JSPROP_ENUMERATE,   311
-		, JSDOCSTR("Termination has been requested (stop execution as soon as possible)")},
+		, JSDOCSTR("Termination has been requested (stop execution as soon as possible)") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "branch_counter",   PROP_COUNTER,       0,                  311
-		, JSDOCSTR("alias")},
+		, JSDOCSTR("alias") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "counter",          PROP_COUNTER,       JSPROP_ENUMERATE,   316
-		, JSDOCSTR("Number of operation callbacks performed in this runtime")},
+		, JSDOCSTR("Number of operation callbacks performed in this runtime") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "branch_limit",     PROP_TIME_LIMIT,    0,                  311
-		, JSDOCSTR("alias")},
+		, JSDOCSTR("alias") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "time_limit",       PROP_TIME_LIMIT,    JSPROP_ENUMERATE,   316
-		, JSDOCSTR("Maximum number of operation callbacks, used for infinite-loop detection (0=disabled)")},
+		, JSDOCSTR("Maximum number of operation callbacks, used for infinite-loop detection (0=disabled)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "yield_interval",   PROP_YIELD_INTERVAL, JSPROP_ENUMERATE,   311
-		, JSDOCSTR("Interval of periodic time-slice yields (lower number=higher frequency, 0=disabled)")},
+		, JSDOCSTR("Interval of periodic time-slice yields (lower number=higher frequency, 0=disabled)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "gc_interval",      PROP_GC_INTERVAL,   JSPROP_ENUMERATE,   311
-		, JSDOCSTR("Interval of periodic garbage collection attempts (lower number=higher frequency, 0=disabled)")},
+		, JSDOCSTR("Interval of periodic garbage collection attempts (lower number=higher frequency, 0=disabled)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "gc_attempts",      PROP_GC_ATTEMPTS,   PROP_FLAGS,         311
-		, JSDOCSTR("Number of garbage collections attempted in this runtime - <small>READ ONLY </small>")},
+		, JSDOCSTR("Number of garbage collections attempted in this runtime") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 #ifdef jscntxt_h___
 	{   "gc_counter",       PROP_GC_COUNTER,    PROP_FLAGS,         311
 		, JSDOCSTR("Number of garbage collections performed in this runtime - <small>READ ONLY</small>")},
@@ -257,32 +264,35 @@ static jsSyncPropertySpec js_properties[] = {
 		, JSDOCSTR("Maximum number of bytes available for heap")},
 #endif
 	{   "global",           PROP_GLOBAL,        PROP_FLAGS,         314
-		, JSDOCSTR("Global (top level) object - <small>READ ONLY</small>")},
+		, JSDOCSTR("Global (top level) object") JSDOCTYPE(JSDOC_TYPE_OBJECT)},
 	{   "options",          PROP_OPTIONS,       PROP_FLAGS,         31802
-		, JSDOCSTR("Option flags - <small>READ ONLY</small>")},
+		, JSDOCSTR("Option flags") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "do_callbacks",     PROP_KEEPGOING,     JSPROP_ENUMERATE,   31900
-		, JSDOCSTR("Do callbacks after script finishes running")},
+		, JSDOCSTR("Do callbacks after script finishes running") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{0}
 };
 
 #ifdef BUILD_JSDOCS
-static const char* prop_desc[] = {
-	/* New properties go here... */
-	"<tt>load()</tt> search path array.<br>For relative load paths (e.g. not beginning with '/' or '\\'), "
-		"the path is assumed to be a sub-directory of the (configurable) mods or exec directories "
-		"and is searched accordingly.<br>"
-		"So, by default, <tt>load(\"somefile.js\")</tt> will search in this order:<tt><ol>"
-		"<li>mods/load/somefile.js"
-		"<li>exec/load/somefile.js"
-		"<li>mods/somefile.js"
-		"<li>exec/somefile.js"
-		"</ol></tt>"
-	, "Full path and filename of JS file executed"
-	, "JS filename executed (with no path)"
-	, "Directory of executed JS file"
-	, "Either the configured startup directory in SCFG (for externals) or the CWD when jsexec was started"
-	, "Global scope for this script"
-	, NULL
+static jsSyncPropertySpec js_doc_properties[] = {
+/*		 name,				tinyid,	flags,					ver	*/
+	{   "load_path_list",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	315
+	    , JSDOCSTR("`load()` search path array.\\\nFor relative load paths (e.g. not beginning with '/' or "
+		    "'\\\\'), the path is assumed to be a sub-directory of the (configurable) mods or exec "
+		    "directories and is searched accordingly.\\\n"
+		    "So, by default, `load(\"somefile.js\")` will search in this order:\n"
+		    "\n- mods/load/somefile.js\n- exec/load/somefile.js\n"
+		    "- mods/somefile.js\n- exec/somefile.js") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
+	{   "exec_path",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	315
+	    , JSDOCSTR("Full path and filename of JS file executed") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "exec_file",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	315
+	    , JSDOCSTR("JS filename executed (with no path)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "exec_dir",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	315
+	    , JSDOCSTR("Directory of executed JS file") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "startup_dir",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	315
+	    , JSDOCSTR("Either the configured startup directory in SCFG (for externals) or the CWD when jsexec was started") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "scope",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	316
+	    , JSDOCSTR("Global scope for this script") JSDOCTYPE(JSDOC_TYPE_OBJECT)},
+	{0}
 };
 #endif
 
@@ -1572,36 +1582,37 @@ static jsSyncMethodSpec js_functions[] = {
 	 , JSDOCSTR("Evaluate a JavaScript string in its own (secure) context, returning the result")
 	 , 311},
 	{"gc",              js_gc,              0,  JSTYPE_VOID,    JSDOCSTR("forced=true")
-	 , JSDOCSTR("Perform a garbage collection operation (freeing memory for unused allocated objects), "
-		        "if <i>forced</i> is <tt>true</tt> (the default) a garbage collection is always performed, "
-		        "otherwise it is only performed if deemed appropriate by the JavaScript engine")
+	 , JSDOCSTR("Perform a garbage collection operation (freeing memory for unused allocated objects), if "
+		        "*forced* is `true` (the default) a garbage collection is always performed, otherwise it "
+		        "is only performed if deemed appropriate by the JavaScript engine")
 	 , 311},
 	{"on_exit",         js_on_exit,         1,  JSTYPE_VOID,    JSDOCSTR("to_eval")
-	 , JSDOCSTR("Add a string to evaluate/execute (LIFO stack) upon script's termination (e.g. call of <tt>exit()</tt>)")
+	 , JSDOCSTR("Add a string to evaluate/execute (LIFO stack) upon script's termination (e.g. call of "
+	            "`exit()`)")
 	 , 313},
 	{"report_error",    js_report_error,    1,  JSTYPE_VOID,    JSDOCSTR("error [,fatal=false]")
-	 , JSDOCSTR("Report an error using the standard JavaScript error reporting mechanism "
-		        "(including script filename and line number), "
-		        "if <i>fatal</i> is <tt>true</tt>, immediately terminates script")
+	 , JSDOCSTR("Report an error using the standard JavaScript error reporting mechanism (including script "
+		        "filename and line number), if *fatal* is `true`, immediately terminates script")
 	 , 313},
-	{"flatten_string",  js_flatten,         1,  JSTYPE_VOID,    JSDOCSTR("<i>string</i> value")
+	{"flatten_string",  js_flatten,         1,  JSTYPE_VOID,    JSDOCSTR("string value")
 	 , JSDOCSTR("Flatten a string, optimizing allocated memory used for concatenated strings")
 	 , 316},
-	{"exec",    js_execfile,            1,  JSTYPE_NUMBER,  JSDOCSTR("<i>string</i> filename [,<i>string</i> startup_dir], <i>object</i> scope [,...]")
-	 , JSDOCSTR("Execute a script within the specified <i>scope</i>.  The main difference between this method "
-		        "and <tt>load()</tt> is that scripts invoked in this way can call <tt>exit()</tt> without terminating the caller.  If it does, any "
-		        "<tt>on_exit()</tt> handlers will be evaluated in the script's scope when the script exits. <br>"
-		        "NOTE: to get a child of the current scope, you need to create an object in the current scope. "
-		        "An anonymous object can be created using '<tt>new function(){}</tt>'. <br>"
-		        "TIP: Use <tt>js.exec.apply()</tt> if you need to pass a variable number of arguments to the executed script.")
+	{"exec",    js_execfile,            1,  JSTYPE_NUMBER,  JSDOCSTR("string filename [,string startup_dir], object scope [,...]")
+	 , JSDOCSTR("Execute a script within the specified *scope*.  The main difference between this method "
+		        "and `load()` is that scripts invoked in this way can call `exit()` without terminating "
+		        "the caller.  If it does, any `on_exit()` handlers will be evaluated in the script's scope "
+		        "when the script exits. \\\nNOTE: to get a child of the current scope, you need to create "
+		        "an object in the current scope. An anonymous object can be created using '`new "
+		        "function(){}`'. \\\nTIP: Use `js.exec.apply()` if you need to pass a variable number of "
+		        "arguments to the executed script.")
 	 , 31702},
 	{"setTimeout",  js_setTimeout,          2,  JSTYPE_NUMBER,  JSDOCSTR("callback, time [,thisObj]")
-	 , JSDOCSTR("Install a timeout timer.  <tt>callback()</tt> will be called <tt>time</tt> (milliseconds) after this function is called. "
-		        "Returns an id which can be passed to <tt>clearTimeout()</tt>")
+	 , JSDOCSTR("Install a timeout timer.  `callback()` will be called `time` (milliseconds) after this "
+		        "function is called. Returns an id which can be passed to `clearTimeout()`")
 	 , 31900},
 	{"setInterval", js_setInterval,         2,  JSTYPE_NUMBER,  JSDOCSTR("callback, period [,thisObj]")
-	 , JSDOCSTR("Install an interval timer.  <tt>callback()</tt> will be called every <tt>period</tt> (milliseconds) after <tt>setInterval()</tt> is called. "
-		        "Returns an id which can be passed to <tt>clearInterval()</tt>")
+	 , JSDOCSTR("Install an interval timer.  `callback()` will be called every `period` (milliseconds) "
+		        "after `setInterval()` is called. Returns an id which can be passed to `clearInterval()`")
 	 , 31900},
 	{"clearTimeout",    js_clearTimeout,    1,  JSTYPE_VOID,    JSDOCSTR("id")
 	 , JSDOCSTR("Remove a timeout timer")
@@ -1610,16 +1621,21 @@ static jsSyncMethodSpec js_functions[] = {
 	 , JSDOCSTR("Remove an interval timer")
 	 , 31900},
 	{"addEventListener",    js_addEventListener,    2,  JSTYPE_NUMBER,  JSDOCSTR("eventName, callback")
-	 , JSDOCSTR("Add a listener that is ran after <tt>js.dispatchEvent(eventName)</tt> is called.  Returns an id to be passed to <tt>js.removeEventListener()</tt>")
+	 , JSDOCSTR("Add a listener that is ran after `js.dispatchEvent(eventName)` is called.  Returns an id "
+	            "to be passed to `js.removeEventListener()`")
 	 , 31900},
 	{"removeEventListener", js_removeEventListener, 1,  JSTYPE_VOID,    JSDOCSTR("id")
-	 , JSDOCSTR("Remove listeners added with <tt>js.addEventListener()</tt>.  <tt>id</tt> can be a string or an id returned by <tt>addEventListener()</tt>.  This does not remove already triggered callbacks from the run queue.")
+	 , JSDOCSTR("Remove listeners added with `js.addEventListener()`.  `id` can be a string or an id "
+	            "returned by `addEventListener()`.  This does not remove already triggered callbacks from "
+	            "the run queue.")
 	 , 31900},
-	{"dispatchEvent",   js_dispatchEvent,   1,  JSTYPE_VOID,    JSDOCSTR("eventName [,<i>object</i> thisObj]")
-	 , JSDOCSTR("Add all listeners of eventName to the end of the run queue.  If <tt>thisObj</tt> is passed, specifies <tt>this</tt> in the callback (the <tt>js</tt> object is used otherwise).")
+	{"dispatchEvent",   js_dispatchEvent,   1,  JSTYPE_VOID,    JSDOCSTR("eventName [,object thisObj]")
+	 , JSDOCSTR("Add all listeners of eventName to the end of the run queue.  If `thisObj` is passed, "
+	            "specifies `this` in the callback (the `js` object is used otherwise).")
 	 , 31900},
 	{"setImmediate",    js_setImmediate,    1,  JSTYPE_VOID,    JSDOCSTR("callback [,thisObj]")
-	 , JSDOCSTR("Add <tt>callback</tt> to the end of the run queue. Queued callbacks, ready sockets and due timers take turns")
+	 , JSDOCSTR("Add `callback` to the end of the run queue. Queued callbacks, ready sockets and due "
+	            "timers take turns")
 	 , 31900},
 	{0}
 };
@@ -1777,10 +1793,6 @@ JSObject* js_CreateInternalJsObject(JSContext* cx, JSObject* parent, js_callback
 		}
 	}
 
-#ifdef BUILD_JSDOCS
-	js_DescribeSyncObject(cx, obj, "JavaScript engine internal control object", 311);
-	js_CreateArrayOfStrings(cx, obj, "_property_desc_list", prop_desc, JSPROP_READONLY);
-#endif
 
 	return obj;
 }
@@ -1916,3 +1928,14 @@ js_CreateArrayOfStrings(JSContext* cx, JSObject* parent, const char* name, const
 
 	return JS_TRUE;
 }
+
+#ifdef BUILD_JSDOCS
+void js_register_internal_docs(jsdoc_registry_t* reg)
+{
+	{
+		jsdoc_object_t obj = {"js", js_internal_desc, 311, js_properties, js_functions, NULL, NULL, NULL, 0, js_doc_properties};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+}
+#endif

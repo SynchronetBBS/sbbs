@@ -86,7 +86,7 @@ void sbbs_t::ver(int pmode, bool verbose)
 		strcat(str, "  Debug");
 #endif
 	} else
-		sprintf(str + strlen(str), "%c", REVISION);
+		snprintf(str + strlen(str), sizeof(str) - strlen(str), "%c", REVISION);
 	bputs(str, pmode);
 
 	if (verbose) {

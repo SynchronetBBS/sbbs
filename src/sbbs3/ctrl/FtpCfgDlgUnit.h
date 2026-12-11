@@ -64,7 +64,6 @@ __published:
     TButton *CancelBtn;
     TButton *ApplyBtn;
     TCheckBox *AllowBounceCheckBox;
-    TTabSheet *IndexTabSheet;
     TCheckBox *AutoIndexCheckBox;
     TEdit *IndexFileNameEdit;
     TLabel *QwkTimeoutLabel;
@@ -77,6 +76,18 @@ __published:
     TEdit *PasvPortHighEdit;
     TLabel *PasvPortThroughLabel;
     TCheckBox *PasvIpLookupCheckBox;
+    TTabSheet *AdvancedTabSheet;
+    TLabel *MinFileSizeLabel;
+    TEdit *MinFileSizeEdit;
+    TLabel *MaxFileSizeLabel;
+    TEdit *MaxFileSizeEdit;
+    TLabel *MinFileSizeUnitLabel;
+    TLabel *MaxFileSizeUnitLabel;
+    TCheckBox *FtpsCheckBox;
+    TCheckBox *MaxClientsErrorCheckBox;
+    TLabel *LoginArsLabel;
+    TEdit *LoginArsEdit;
+    TButton *RateLimitButton;
     TLabel *MaxConConLabel;
     TEdit *MaxConConEdit;
     TButton *ConfigureSoundButton;
@@ -86,6 +97,7 @@ __published:
     void __fastcall PasvIpLookupCheckBoxClick(TObject *Sender);
     void __fastcall AllowQWKCheckBoxClick(TObject *Sender);
     void __fastcall ConfigureSoundButtonClick(TObject *Sender);
+    void __fastcall RateLimitButtonClick(TObject *Sender);
 private:
 public:
 	virtual __fastcall TFtpCfgDlg(TComponent* AOwner);

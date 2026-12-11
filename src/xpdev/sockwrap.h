@@ -114,7 +114,22 @@ union xp_sockaddr {
 
 #define xp_sockaddr_len(a) ((((struct sockaddr *)a)->sa_family == AF_INET6) ? sizeof(struct sockaddr_in6) : sizeof(struct sockaddr_in))
 
-
+/*
+ * IPv4 address classification, after the IN6_IS_ADDR_*() macros:
+ * 'a' is a pointer to a struct in_addr (network byte order)
+ */
+#define IPV4_ADDR_IN(a, net, mask)      ((ntohl((a)->s_addr) & (mask)) == (net))
+#define IPV4_IS_ADDR_UNSPECIFIED(a)     ((a)->s_addr == 0)
+#define IPV4_IS_ADDR_THISNET(a)         IPV4_ADDR_IN(a, 0x00000000, 0xff000000)   /* 0.0.0.0/8 */
+#define IPV4_IS_ADDR_LOOPBACK(a)        IPV4_ADDR_IN(a, 0x7f000000, 0xff000000)   /* 127.0.0.0/8 */
+#define IPV4_IS_ADDR_PRIVATE(a)         (IPV4_ADDR_IN(a, 0x0a000000, 0xff000000)  /* 10.0.0.0/8 */ \
+	                                 || IPV4_ADDR_IN(a, 0xac100000, 0xfff00000)   /* 172.16.0.0/12 */ \
+	                                 || IPV4_ADDR_IN(a, 0xc0a80000, 0xffff0000))  /* 192.168.0.0/16 */
+#define IPV4_IS_ADDR_SHARED(a)          IPV4_ADDR_IN(a, 0x64400000, 0xffc00000)   /* 100.64.0.0/10 carrier-grade NAT */
+#define IPV4_IS_ADDR_LINKLOCAL(a)       IPV4_ADDR_IN(a, 0xa9fe0000, 0xffff0000)   /* 169.254.0.0/16 */
+#define IPV4_IS_ADDR_MULTICAST(a)       IPV4_ADDR_IN(a, 0xe0000000, 0xf0000000)   /* 224.0.0.0/4 */
+#define IPV4_IS_ADDR_RESERVED(a)        IPV4_ADDR_IN(a, 0xf0000000, 0xf0000000)   /* 240.0.0.0/4, incl. broadcast */
+#define IPV4_IS_ADDR_BROADCAST(a)       ((a)->s_addr == 0xffffffff)
 
 /**********************************/
 /* Socket Implementation-specific */
@@ -259,6 +274,9 @@ DLLEXPORT const char* inet_addrtop(union xp_sockaddr *addr, char *dest, size_t s
 DLLEXPORT uint16_t inet_addrport(union xp_sockaddr *addr);
 DLLEXPORT void inet_setaddrport(union xp_sockaddr *addr, uint16_t port);
 DLLEXPORT bool inet_addrmatch(union xp_sockaddr* addr1, union xp_sockaddr* addr2);
+#ifndef __BORLANDC__
+DLLEXPORT bool inet_addrpublic(const union xp_sockaddr* addr);
+#endif
 DLLEXPORT char* socket_strerror(int, char*, size_t);
 #define SOCKET_STRERROR(str, size)	socket_strerror(socket_errno(false), str, size)
 #define SOCKET_STRERROR_BUFLEN	256		/* Recommended buffer length for SOCKET_STRERROR / socket_strerror() */

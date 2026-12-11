@@ -62,8 +62,10 @@ try {
     // Parse and respond to the WebSocket handshake request
     if (ShakeHands()) {
 
-		if (UsingHAProxy() && FWebSocketHeader['X-Forwarded-For'] === undefined) {
-			throw new Error('BBS is using HAProxy, but no X-Forwarded-For header present.');
+		// Who the PROXY protocol header (HAPROXY_PROTO) will say the client is
+		var ProxySource = null;
+		if (UsingHAProxy() && (ProxySource = GetProxySource()) === null) {
+			throw new Error('BBS is using HAProxy, but the client address cannot be sent');
 		}
 
         // TWO DIFFERENT GUARANTEES, and they were one flag until it became
@@ -202,18 +204,8 @@ try {
                     var ClientData = [];
                     var ServerData = [];
 
-					if (UsingHAProxy()) {
-						var hapstr = '\x0D\x0A\x0D\x0A\x00\x0D\x0A\x51\x55\x49\x54\x0A\x21';
-						if (client.socket.family === PF_INET) {
-							hapstr += '\x11\x00\x0C';
-						} else if (client.socket.family === PF_INET6) {
-							hapstr += '\x21\x00\x24';
-						}
-						hapstr += inet_pton(FWebSocketHeader['X-Forwarded-For']);
-						hapstr += inet_pton(FServerSocket.remote_ip_address);
-						hapstr += client.port.toString(16);
-						hapstr += TargetPort.toString(16);
-						FServerSocket.send(hapstr);
+					if (ProxySource !== null) {
+						FServerSocket.send(ProxyV2Header(ProxySource, FServerSocket.remote_ip_address, TargetPort));
 					}
             
                     // Loop while we're still connected on both ends
@@ -867,6 +859,67 @@ function ShakeHandsVersion7() {
 	}
 }
 
+// Where the PROXY header says the client is. X-Forwarded-For is only the
+// client's own claim unless a proxy wrote it, so it is believed only from a
+// peer the Terminal Server would believe a PROXY header from (TrustedProxies),
+// and only its right-most entry: the address that proxy saw. That client's
+// port is not known, so 0 is sent for it.
+function GetProxySource() {
+	var ip = client.ip_address;
+	var port = client.port;
+	var xff = FWebSocketHeader['X-Forwarded-For'];
+	if (xff !== undefined) {
+		var trusted = GetTrustedProxies();
+		if (trusted.length === 0 || system.findstr(trusted, ip)) {
+			ip = xff.split(',').pop();
+			port = 0;
+		} else {
+			log(LOG_NOTICE, "Ignoring X-Forwarded-For from " + ip + ": not in [BBS] TrustedProxies");
+		}
+	}
+	var addr = ProxyAddress(ip);
+	if (addr === false) {
+		log(LOG_ERR, "Unusable client address for the PROXY header: " + ip);
+		return null;
+	}
+	return { addr: addr, port: port };
+}
+
+// The 4 or 16 byte binary form of an IP address for a PROXY header, or false.
+// An IPv4-mapped IPv6 address gives the IPv4 address: the form the Terminal
+// Server would see (and match ip.can against) from a direct connection.
+function ProxyAddress(ip) {
+	if (typeof ip !== 'string') return false;
+	ip = ip.trim().toLowerCase().replace(/%.*$/, '');
+	var m = ip.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
+	if (m) ip = m[1];
+	if (ip.indexOf(':') < 0 && !/^\d{1,3}(?:\.\d{1,3}){3}$/.test(ip)) return false;
+	return inet_pton(ip);
+}
+
+function ProxyPort(port) {
+	return String.fromCharCode((port >> 8) & 0xff, port & 0xff);
+}
+
+// A PROXY protocol v2 header (HAProxy's proxy-protocol.txt), from
+// GetProxySource()'s result to the Terminal Server's address and port. Both
+// addresses must be of the source's family: an IPv4 destination beside an
+// IPv6 source is sent IPv4-mapped, and any other mismatch as the unspecified
+// address, since the Terminal Server uses only the source.
+function ProxyV2Header(src, dst_ip, dst_port) {
+	var dst = ProxyAddress(dst_ip);
+	if (src.addr.length === 16) {
+		if (dst !== false && dst.length === 4) dst = '\0\0\0\0\0\0\0\0\0\0\xff\xff' + dst;
+		else if (dst === false) dst = '\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0';
+	} else if (dst === false || dst.length !== 4) {
+		dst = '\0\0\0\0';
+	}
+	return '\r\n\r\n\0\r\nQUIT\n'   // signature
+		+ '\x21'                       // version 2, PROXY command
+		+ (src.addr.length === 4 ? '\x11\x00\x0c' : '\x21\x00\x24') // TCP over IPv4/IPv6, address block length
+		+ src.addr + dst + ProxyPort(src.port) + ProxyPort(dst_port);
+}
+
 function inet_pton (a) {
     // http://kevin.vanzonneveld.net
     // +   original by: Theriault
@@ -878,6 +931,7 @@ function inet_pton (a) {
     m = a.match(/^(?:\d{1,3}(?:\.|$)){4}/); // IPv4
     if (m) {
         m = m[0].split('.');
+        if (m[0] > 255 || m[1] > 255 || m[2] > 255 || m[3] > 255) return false;
         m = f(m[0]) + f(m[1]) + f(m[2]) + f(m[3]);
         // Return if 4 bytes, otherwise false.
         return m.length === 4 ? m : false;

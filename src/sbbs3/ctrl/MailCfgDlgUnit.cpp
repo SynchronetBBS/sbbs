@@ -27,6 +27,7 @@
 #include "MailCfgDlgUnit.h"
 #include "TextFileEditUnit.h"
 #include "SoundCfgDlgUnit.h"
+#include "RateLimitCfgDlgUnit.h"
 #include "genwrap.h"
 #include <stdio.h>			// sprintf()
 #include <mmsystem.h>		// sndPlaySound()
@@ -69,6 +70,29 @@ void __fastcall TMailCfgDlg::FormShow(TObject *Sender)
         strListCombine(MainForm->mail_startup.interfaces, str, sizeof(str)-1, ",");
         NetworkInterfaceEdit->Text=AnsiString(str);
     }
+    if(MainForm->mail_startup.pop3_interfaces==NULL)
+        POP3InterfaceEdit->Text=NetworkInterfaceEdit->Text;
+    else {
+        strListCombine(MainForm->mail_startup.pop3_interfaces, str, sizeof(str)-1, ",");
+        POP3InterfaceEdit->Text=AnsiString(str);
+    }
+    MaxClientsErrorCheckBox->Checked = MainForm->mail_startup.max_clients_error;
+    LoginArsEdit->Text = AnsiString(MainForm->mail_startup.login_ars);
+    if(MainForm->mail_startup.mx_relay_hosts == NULL)
+        MXRelayHostsEdit->Text = "";
+    else {
+        strListCombine(MainForm->mail_startup.mx_relay_hosts, str, sizeof(str)-1, ", ");
+        MXRelayHostsEdit->Text = AnsiString(str);
+    }
+    DKIMSignCheckBox->Checked = MainForm->mail_startup.dkim_sign;
+    DKIMDomainEdit->Text = AnsiString(MainForm->mail_startup.dkim_domain);
+    DKIMSelectorEdit->Text = AnsiString(MainForm->mail_startup.dkim_selector);
+    PostToEdit->Text = AnsiString(MainForm->mail_startup.post_to);
+    ArchiveArsEdit->Text = AnsiString(MainForm->mail_startup.archive_ars);
+    if(MainForm->mail_startup.spam_block_duration == 0)
+        SpamBlockEdit->Text = "Forever";
+    else
+        SpamBlockEdit->Text = duration_to_str(MainForm->mail_startup.spam_block_duration, str, sizeof str);
     MaxClientsEdit->Text=AnsiString(MainForm->mail_startup.max_clients);
     MaxInactivityEdit->Text=duration_to_str(MainForm->mail_startup.max_inactivity, str, sizeof str);
     if(MainForm->mail_startup.max_recipients == 0)
@@ -121,8 +145,6 @@ void __fastcall TMailCfgDlg::FormShow(TObject *Sender)
         &MAIL_OPT_DEBUG_RX_RSP;
     DebugHeadersCheckBox->Checked=MainForm->mail_startup.options
         &MAIL_OPT_DEBUG_RX_HEADER;
-    NotifyCheckBox->Checked
-    	=!(MainForm->mail_startup.options&MAIL_OPT_NO_NOTIFY);
     POP3EnabledCheckBox->Checked=MainForm->mail_startup.options
         &MAIL_OPT_ALLOW_POP3;
     TLSPOP3EnabledCheckBox->Checked=MainForm->mail_startup.options
@@ -138,8 +160,6 @@ void __fastcall TMailCfgDlg::FormShow(TObject *Sender)
     RelayAuthCramMD5RadioButton->Checked=MainForm->mail_startup.options
         &MAIL_OPT_RELAY_AUTH_CRAM_MD5;
 
-    AuthViaIpCheckBox->Checked=MainForm->mail_startup.options
-    	&MAIL_OPT_SMTP_AUTH_VIA_IP;
     if(MainForm->mail_startup.options&MAIL_OPT_DNSBL_REFUSE)
 	    BLRefuseRadioButton->Checked=true;
     else if(MainForm->mail_startup.options&MAIL_OPT_DNSBL_BADUSER)
@@ -165,6 +185,8 @@ void __fastcall TMailCfgDlg::FormShow(TObject *Sender)
         =(MainForm->mail_startup.options&MAIL_OPT_ALLOW_SYSOP_ALIASES);
     AdvancedCheckListBox->Checked[i++]
         =(MainForm->mail_startup.options&MAIL_OPT_ALLOW_RELAY);
+    AdvancedCheckListBox->Checked[i++]
+        =(MainForm->mail_startup.options&MAIL_OPT_SMTP_AUTH_VIA_IP);
 
     AdvancedCheckListBox->Checked[i++]
         =(MainForm->mail_startup.options&MAIL_OPT_DNSBL_CHKRECVHDRS);
@@ -176,6 +198,10 @@ void __fastcall TMailCfgDlg::FormShow(TObject *Sender)
         =!(MainForm->mail_startup.options&MAIL_OPT_NO_READ_POP3);
     AdvancedCheckListBox->Checked[i++]
         =(MainForm->mail_startup.options&MAIL_OPT_KILL_READ_SPAM);
+    AdvancedCheckListBox->Checked[i++]
+        =!(MainForm->mail_startup.options&MAIL_OPT_NO_NOTIFY);
+    AdvancedCheckListBox->Checked[i++]
+        =MainForm->mail_startup.notify_offline_users;
 
     DNSBLRadioButtonClick(Sender);
     DNSRadioButtonClick(Sender);
@@ -184,6 +210,7 @@ void __fastcall TMailCfgDlg::FormShow(TObject *Sender)
     RelayAuthRadioButtonClick(Sender);
     UseSubPortCheckBoxClick(Sender);
     TLSSubPortCheckBoxClick(Sender);
+    DKIMSignCheckBoxClick(Sender);
     PageControl->ActivePage=GeneralTabSheet;
 }
 //---------------------------------------------------------------------------
@@ -199,6 +226,18 @@ void __fastcall TMailCfgDlg::OKBtnClick(TObject *Sender)
 {
     iniFreeStringList(MainForm->mail_startup.interfaces);
     MainForm->mail_startup.interfaces = strListSplitCopy(NULL, NetworkInterfaceEdit->Text.c_str(), ",");
+    iniFreeStringList(MainForm->mail_startup.pop3_interfaces);
+    MainForm->mail_startup.pop3_interfaces = strListSplitCopy(NULL, POP3InterfaceEdit->Text.c_str(), ",");
+    MainForm->mail_startup.max_clients_error = MaxClientsErrorCheckBox->Checked;
+    SAFECOPY(MainForm->mail_startup.login_ars, LoginArsEdit->Text.Trim().c_str());
+    iniFreeStringList(MainForm->mail_startup.mx_relay_hosts);
+    MainForm->mail_startup.mx_relay_hosts = strListSplitCopy(NULL, MXRelayHostsEdit->Text.c_str(), ", ");
+    MainForm->mail_startup.dkim_sign = DKIMSignCheckBox->Checked;
+    SAFECOPY(MainForm->mail_startup.dkim_domain, DKIMDomainEdit->Text.Trim().c_str());
+    SAFECOPY(MainForm->mail_startup.dkim_selector, DKIMSelectorEdit->Text.Trim().c_str());
+    SAFECOPY(MainForm->mail_startup.post_to, PostToEdit->Text.c_str());
+    SAFECOPY(MainForm->mail_startup.archive_ars, ArchiveArsEdit->Text.c_str());
+    MainForm->mail_startup.spam_block_duration = (uint)parse_duration(SpamBlockEdit->Text.c_str());
 
 	MainForm->mail_startup.smtp_port=SMTPPortEdit->Text.ToIntDef(IPPORT_SMTP);
    	MainForm->mail_startup.submission_port=SubPortEdit->Text.ToIntDef(IPPORT_SUBMISSION);
@@ -258,10 +297,6 @@ void __fastcall TMailCfgDlg::OKBtnClick(TObject *Sender)
     	MainForm->mail_startup.options|=MAIL_OPT_DEBUG_RX_RSP;
     else
 	    MainForm->mail_startup.options&=~MAIL_OPT_DEBUG_RX_RSP;
-	if(NotifyCheckBox->Checked==false)
-    	MainForm->mail_startup.options|=MAIL_OPT_NO_NOTIFY;
-    else
-	    MainForm->mail_startup.options&=~MAIL_OPT_NO_NOTIFY;
 	if(DebugHeadersCheckBox->Checked==true)
     	MainForm->mail_startup.options|=MAIL_OPT_DEBUG_RX_HEADER;
     else
@@ -278,10 +313,6 @@ void __fastcall TMailCfgDlg::OKBtnClick(TObject *Sender)
     	MainForm->mail_startup.options|=MAIL_OPT_DEBUG_POP3;
     else
 	    MainForm->mail_startup.options&=~MAIL_OPT_DEBUG_POP3;
-	if(AuthViaIpCheckBox->Checked==true)
-    	MainForm->mail_startup.options|=MAIL_OPT_SMTP_AUTH_VIA_IP;
-    else
-	    MainForm->mail_startup.options&=~MAIL_OPT_SMTP_AUTH_VIA_IP;
  	if(UseSubPortCheckBox->Checked==true)
     	MainForm->mail_startup.options|=MAIL_OPT_USE_SUBMISSION_PORT;
     else
@@ -332,6 +363,9 @@ void __fastcall TMailCfgDlg::OKBtnClick(TObject *Sender)
         ,MAIL_OPT_ALLOW_RELAY
         ,AdvancedCheckListBox->Checked[i++]);
     setBit(&MainForm->mail_startup.options
+        ,MAIL_OPT_SMTP_AUTH_VIA_IP
+        ,AdvancedCheckListBox->Checked[i++]);
+    setBit(&MainForm->mail_startup.options
         ,MAIL_OPT_DNSBL_CHKRECVHDRS
         ,AdvancedCheckListBox->Checked[i++]);
     setBit(&MainForm->mail_startup.options
@@ -346,6 +380,10 @@ void __fastcall TMailCfgDlg::OKBtnClick(TObject *Sender)
     setBit(&MainForm->mail_startup.options
         ,MAIL_OPT_KILL_READ_SPAM
         ,AdvancedCheckListBox->Checked[i++]);
+    setBit(&MainForm->mail_startup.options
+        ,MAIL_OPT_NO_NOTIFY
+        ,!AdvancedCheckListBox->Checked[i++]);
+    MainForm->mail_startup.notify_offline_users = AdvancedCheckListBox->Checked[i++];
 
     MainForm->MailAutoStart=AutoStartCheckBox->Checked;
     MainForm->MailLogFile=LogFileCheckBox->Checked;
@@ -391,6 +429,8 @@ void __fastcall TMailCfgDlg::POP3EnabledCheckBoxClick(TObject *Sender)
     POP3SoundLabel->Enabled = enabled;
     POP3SoundButton->Enabled = enabled;
     POP3LogCheckBox->Enabled = enabled;
+    POP3InterfaceLabel->Enabled = enabled;
+    POP3InterfaceEdit->Enabled = enabled;
 }
 //---------------------------------------------------------------------------
 
@@ -412,6 +452,8 @@ void __fastcall TMailCfgDlg::SendMailCheckBoxClick(TObject *Sender)
     OutboundSoundButton->Enabled=checked;
     ConnectTimeoutLabel->Enabled=checked;
     ConnectTimeoutEdit->Enabled=checked;
+    DKIMSignCheckBox->Enabled=checked;
+    DKIMSignCheckBoxClick(Sender);
 
     DNSRadioButtonClick(Sender);
 }
@@ -472,6 +514,8 @@ void __fastcall TMailCfgDlg::UseSubPortCheckBoxClick(TObject *Sender)
 
     SubPortLabel->Enabled = enabled;
     SubPortEdit->Enabled = enabled;
+    MXRelayHostsLabel->Enabled = UseSubPortCheckBox->Checked || TLSSubPortCheckBox->Checked;
+    MXRelayHostsEdit->Enabled = MXRelayHostsLabel->Enabled;
 }
 //---------------------------------------------------------------------------
 
@@ -482,6 +526,8 @@ void __fastcall TMailCfgDlg::TLSSubPortCheckBoxClick(TObject *Sender)
 
     TLSSubPortLabel->Enabled = enabled;
     TLSSubPortEdit->Enabled = enabled;
+    MXRelayHostsLabel->Enabled = UseSubPortCheckBox->Checked || TLSSubPortCheckBox->Checked;
+    MXRelayHostsEdit->Enabled = MXRelayHostsLabel->Enabled;
 
 }
 //---------------------------------------------------------------------------
@@ -495,3 +541,25 @@ void __fastcall TMailCfgDlg::ConfigureSoundButtonClick(TObject *Sender)
 }
 //---------------------------------------------------------------------------
 
+void __fastcall TMailCfgDlg::DKIMSignCheckBoxClick(TObject *Sender)
+{
+    bool enabled = SendMailCheckBox->Checked && DKIMSignCheckBox->Checked;
+
+    DKIMDomainLabel->Enabled = enabled;
+    DKIMDomainEdit->Enabled = enabled;
+    DKIMSelectorLabel->Enabled = enabled;
+    DKIMSelectorEdit->Enabled = enabled;
+}
+//---------------------------------------------------------------------------
+
+void __fastcall TMailCfgDlg::RateLimitButtonClick(TObject *Sender)
+{
+    RateLimitCfgDlg->max_connects = NULL;
+    RateLimitCfgDlg->connect_period = NULL;
+    RateLimitCfgDlg->max_requests = &MainForm->mail_startup.max_requests_per_period;
+    RateLimitCfgDlg->request_period = &MainForm->mail_startup.request_rate_limit_period;
+    RateLimitCfgDlg->rate_limit = &MainForm->mail_startup.rate_limit;
+    RateLimitCfgDlg->Caption = "Mail Server Rate Limiting";
+    RateLimitCfgDlg->ShowModal();
+}
+//---------------------------------------------------------------------------

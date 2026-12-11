@@ -21,6 +21,7 @@
 
 #include "sbbs.h"
 #include "cmdshell.h"
+#include "filedat.h"
 #include "telnet.h"
 #include "unicode.h"
 #include "utf8.h"
@@ -204,49 +205,6 @@ BYTE* wwiv_expand(BYTE* buf, uint buflen, BYTE* outbuf, size_t& newlen
 		}
 	}
 	newlen = j;
-	return outbuf;
-}
-
-static void petscii_convert(BYTE* buf, uint len)
-{
-	for (uint i = 0; i < len; i++) {
-		buf[i] = cp437_to_petscii(buf[i]);
-	}
-}
-
-static BYTE* cp437_to_utf8(BYTE* input, size_t& len, BYTE* outbuf, size_t maxlen)
-{
-	size_t outlen = 0;
-	for (size_t i = 0; i < len; ++i) {
-		if (outlen >= maxlen) {
-			break;
-		}
-		BYTE                   ch = input[i];
-		enum unicode_codepoint codepoint = UNICODE_UNDEFINED;
-		switch (ch) {
-			case '\a':
-			case '\b':
-			case ESC: // '\e' not supported by MSVC
-			case '\f':
-			case '\n':
-			case '\r':
-			case '\t':
-				// Don't convert these control characters UNICODE
-				break;
-			default:
-				codepoint = cp437_unicode_tbl[ch];
-		}
-		if (codepoint != UNICODE_UNDEFINED) {
-			int ulen = utf8_putc((char*)outbuf + outlen, maxlen - outlen, codepoint);
-			if (ulen < 1)
-				break;
-			outlen += ulen;
-		} else {
-			*(outbuf + outlen) = ch;
-			outlen++;
-		}
-	}
-	len = outlen;
 	return outbuf;
 }
 
@@ -901,10 +859,10 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 					bp = wwiv_expand(buf, rd, wwiv_buf, rd, useron.misc, wwiv_flag);
 					if (rd > sizeof(wwiv_buf))
 						lprintf(LOG_ERR, "WWIV_BUF OVERRUN");
-				} else if (telnet_mode & TELNET_MODE_OFF) {
-					bp = buf;
-				} else {
+				} else if ((mode & EX_BIN) && !(telnet_mode & TELNET_MODE_OFF)) {
 					rd = telnet_expand(buf, rd, telnet_buf, sizeof(telnet_buf), /* expand_cr: */ false, &bp);
+				} else {
+					bp = buf;
 				}
 				if (rd > RingBufFree(&outbuf)) {
 					lprintf(LOG_ERR, "output buffer overflow");
@@ -1247,7 +1205,6 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 	int           out_pipe[2];
 	int           err_pipe[2];
 	BYTE          wwiv_buf[XTRN_IO_BUF_LEN * 2];
-	BYTE          utf8_buf[XTRN_IO_BUF_LEN * 4];
 	bool          wwiv_flag = false;
 	bool          input_thread_mutex_locked = false;
 	char*         p;
@@ -1579,16 +1536,21 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 			runtype = "STDIO";
 		}
 
-		/* now append exec/external.bat (which is editable) to this
-		 generated file */
+		/* now append external.bat (which is sysop-editable) to this generated
+		 * file: the door's own copy, else ctrl/external.bat, else
+		 * exec/external.bat (where it was kept before v3.22) */
 		SAFEPRINTF2(str, "%s%s", startup_dir, external_bat_fn);
 
 		if ((startup_dir == cfg.node_dir) || !fexist(str)) {
-			SAFEPRINTF2(str, "%s%s", cfg.exec_dir, external_bat_fn);
+			SAFEPRINTF2(str, "%s%s", cfg.ctrl_dir, external_bat_fn);
 			if (!fexist(str)) {
-				errormsg(WHERE, ERR_READ, str, 0);
-				fclose(dosemubatfp);
-				return -1;
+				SAFEPRINTF2(str, "%s%s", cfg.exec_dir, external_bat_fn);
+				if (!fexist(str)) {
+					SAFEPRINTF2(str, "%s%s", cfg.ctrl_dir, external_bat_fn);
+					errormsg(WHERE, ERR_READ, str, 0);
+					fclose(dosemubatfp);
+					return -1;
+				}
 			}
 		}
 
@@ -1680,17 +1642,20 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 		}
 
 		/*
-		 * Get the global emu launch command
+		 * Get the emu launch command: the door's own dosemu.ini, else
+		 * ctrl/dosemu.ini, else exec/dosemu.ini (where it was kept before v3.22)
 		 */
-		/* look for file in startup dir */
 		SAFEPRINTF(str, "%sdosemu.ini", startup_dir);
 		if (!fexist(str)) {
-			/* look for file in exec dir */
-			SAFEPRINTF(str, "%sdosemu.ini", cfg.exec_dir);
+			SAFEPRINTF(str, "%sdosemu.ini", cfg.ctrl_dir);
 			if (!fexist(str)) {
-				errormsg(WHERE, ERR_OPEN, "dosemu.ini", 0);
-				fclose(dosemubatfp);
-				return -1;
+				SAFEPRINTF(str, "%sdosemu.ini", cfg.exec_dir);
+				if (!fexist(str)) {
+					SAFEPRINTF(str, "%sdosemu.ini", cfg.ctrl_dir);
+					errormsg(WHERE, ERR_OPEN, str, 0);
+					fclose(dosemubatfp);
+					return -1;
+				}
 			}
 		}
 
@@ -1937,10 +1902,8 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 			argv[2] = fullcmdline;
 			argv[3] = NULL;
 		} else {
-			// Break the command line up into arguments.  No shell is involved on
-			// this path, so the double-quotes cmdstr() puts around a substituted
-			// value containing SHELL_QUOTE_CHARS have to be honored and removed
-			// here -- left in, they'd reach the program as part of the filename.
+			// Break the command line up into arguments at spaces; a line with
+			// a double-quote never gets here (it is run through sh, above).
 			// Runs of spaces are collapsed rather than yielding empty arguments.
 			char* rp = fullcmdline;
 			argc = 0;
@@ -1949,20 +1912,11 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 					rp++;
 				if (*rp == '\0')
 					break;
-				char* wp = rp;    // compacted in place: 'wp' never passes 'rp'
-				argv[argc++] = wp;
-				bool quoted = false;
-				while (*rp != '\0' && (quoted || *rp != ' ')) {
-					if (*rp == '"') {
-						quoted = !quoted;
-						rp++;
-						continue;
-					}
-					*wp++ = *rp++;
-				}
+				argv[argc++] = rp;
+				while (*rp != '\0' && *rp != ' ')
+					rp++;
 				if (*rp != '\0')
-					rp++;         // step over the delimiting space
-				*wp = '\0';
+					*rp++ = '\0';
 			}
 			argv[argc] = NULL;
 		}
@@ -1998,7 +1952,7 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 
 		if (mode & EX_BG)  /* background execution, detach child */
 		{
-			if (daemon(TRUE, FALSE) != 0)
+			if (xp_daemon(TRUE, FALSE) != 0)
 				lprintf(LOG_ERR, "!ERROR %d (%s) daemonizing: %s", errno, strerror(errno), argv[0]);
 		}
 
@@ -2080,8 +2034,11 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 						break;
 				}
 				if (i > 0) {
-					buf[i] = '\0';
-					p = (char*)buf;
+					// buf is sent to the user below, so trim a copy for the log
+					char errline[sizeof buf];
+					memcpy(errline, buf, i);
+					errline[i] = '\0';
+					p = errline;
 					truncsp(p);
 					SKIP_WHITESPACE(p);
 					if (*p)
@@ -2154,10 +2111,6 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 					bp = buf;
 					output_len = rd;
 				}
-				if (term->charset() == CHARSET_PETSCII)
-					petscii_convert(bp, output_len);
-				else if (term->charset() == CHARSET_UTF8)
-					bp = cp437_to_utf8(bp, output_len, utf8_buf, sizeof utf8_buf);
 			}
 			/* Did expansion overrun the output buffer? */
 			if (output_len > sizeof(output_buf)) {
@@ -2165,13 +2118,15 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 				output_len = sizeof(output_buf);
 			}
 
-			/* Does expanded size fit in the ring buffer? */
-			if (output_len > RingBufFree(&outbuf)) {
-				lprintf(LOG_ERR, "output buffer overflow");
-				output_len = RingBufFree(&outbuf);
-			}
-
-			RingBufWrite(&outbuf, bp, output_len);
+			if (mode & EX_BIN) {
+				/* Does expanded size fit in the ring buffer? */
+				if (output_len > RingBufFree(&outbuf)) {
+					lprintf(LOG_ERR, "output buffer overflow");
+					output_len = RingBufFree(&outbuf);
+				}
+				RingBufWrite(&outbuf, bp, output_len);
+			} else
+				rputs((char*)bp, output_len);
 
 		}
 
@@ -2261,16 +2216,39 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 
 #endif  /* !WIN32 */
 
-static const char* quoted_string(const char* str, char* buf, size_t maxlen)
+#define QUOTED_STRING(ch, sh_escape, str, buf, maxlen) \
+		((IS_ALPHA(ch) && IS_UPPERCASE(ch)) ? str : quoted_cmdarg(str, buf, maxlen, sh_escape))
+
+/* Wrap the argument at cmd[start..end) in double-quotes, unless it contains one already.
+ * With 'escape', trailing backslashes are doubled so a Windows C run-time (argv) parser
+ * doesn't read the closing quote as an escaped one. Returns the new end of the argument.
+ */
+static int quote_arg(char* cmd, int start, int end, int maxlen, bool escape)
 {
-	if (strcspn(str, SHELL_QUOTE_CHARS) == strlen(str))
-		return str;
-	safe_snprintf(buf, maxlen, "\"%s\"", str);
-	return buf;
+	int len = end - start;
+	int backslashes = 0;
+
+	if (len < 1 || memchr(cmd + start, '"', len) != NULL)
+		return end;
+	if (escape) {
+		while (backslashes < len && cmd[end - 1 - backslashes] == '\\')
+			backslashes++;
+	}
+	if (end + 2 + backslashes > maxlen)
+		return end;
+	memmove(cmd + start + 1, cmd + start, len);
+	cmd[start] = '"';
+	end++;
+	while (backslashes-- > 0)
+		cmd[end++] = '\\';
+	cmd[end++] = '"';
+	return end;
 }
 
-#define QUOTED_STRING(ch, str, buf, maxlen) \
-		((IS_ALPHA(ch) && IS_UPPERCASE(ch)) ? str : quoted_string(str, buf, maxlen))
+static bool needs_quotes(const char* str)
+{
+	return strcspn(str, SHELL_QUOTE_CHARS) != strlen(str);
+}
 
 /*****************************************************************************/
 /* Returns command line generated from instr with %c replacements            */
@@ -2286,7 +2264,16 @@ char* sbbs_t::cmdstr(const char *instr, const char *fpath, const char *fspec, ch
 	char str[MAX_PATH + 1], *cmd;
 	int  i, j, len;
 	bool native = (mode == EX_UNSPECIFIED) || native_executable(&cfg, instr, mode);
-	(void) native;
+	bool escape_backslash = false;
+	bool sh_escape = false;
+#ifdef _WIN32
+	escape_backslash = native && *instr != '?' && *instr != '*';
+#endif
+#ifdef __unix__
+	sh_escape = native && *instr != '?' && *instr != '*';
+#endif
+	int  arg_start = 0;
+	bool quote_arg_needed = false;
 
 	if (outstr == NULL) {
 		cmd = cmdstr_output;
@@ -2304,11 +2291,12 @@ char* sbbs_t::cmdstr(const char *instr, const char *fpath, const char *fspec, ch
 			cmd[j] = 0;
 			int  avail = maxlen - j;
 			char ch = instr[i];
+			const char* dir = NULL;
 			if (IS_ALPHA(ch))
 				ch = TO_UPPERCASE(ch);
 			switch (ch) {
 				case 'A':   /* User alias */
-					strncat(cmd, QUOTED_STRING(instr[i], useron.alias, str, sizeof(str)), avail);
+					strncat(cmd, QUOTED_STRING(instr[i], sh_escape, useron.alias, str, sizeof(str)), avail);
 					break;
 				case 'B':   /* Baud (DTE) Rate */
 					strncat(cmd, ultoa(dte_rate, str, 10), avail);
@@ -2330,7 +2318,7 @@ char* sbbs_t::cmdstr(const char *instr, const char *fpath, const char *fspec, ch
 					}
 					else
 #endif
-					strncat(cmd, QUOTED_STRING(instr[i], fpath, str, sizeof(str)), avail);
+					strncat(cmd, QUOTED_STRING(instr[i], sh_escape, fpath, str, sizeof(str)), avail);
 					break;
 				case 'G':   /* Temp directory */
 #if defined(__linux__)
@@ -2338,7 +2326,7 @@ char* sbbs_t::cmdstr(const char *instr, const char *fpath, const char *fspec, ch
 						strncat(cmd, DOSEMU_TEMP_DIR, avail);
 					else
 #endif
-					strncat(cmd, cfg.temp_dir, avail);
+					strncat(cmd, dir = cfg.temp_dir, avail);
 					break;
 				case 'H':   /* Socket Handle */
 					strncat(cmd, ultoa(client_socket_dup, str, 10), avail);
@@ -2352,7 +2340,7 @@ char* sbbs_t::cmdstr(const char *instr, const char *fpath, const char *fspec, ch
 						strncat(cmd, DOSEMU_DATA_DIR, avail);
 					else
 #endif
-					strncat(cmd, cfg.data_dir, avail);
+					strncat(cmd, dir = cfg.data_dir, avail);
 					break;
 				case 'K':
 #if defined(__linux__)
@@ -2360,7 +2348,7 @@ char* sbbs_t::cmdstr(const char *instr, const char *fpath, const char *fspec, ch
 						strncat(cmd, DOSEMU_CTRL_DIR, avail);
 					else
 #endif
-					strncat(cmd, cfg.ctrl_dir, avail);
+					strncat(cmd, dir = cfg.ctrl_dir, avail);
 					break;
 				case 'L':   /* Lines per message */
 					strncat(cmd, ultoa(cfg.level_linespermsg[useron.level], str, 10), avail);
@@ -2374,10 +2362,10 @@ char* sbbs_t::cmdstr(const char *instr, const char *fpath, const char *fspec, ch
 						strncat(cmd, DOSEMU_NODE_DIR, avail);
 					else
 #endif
-					strncat(cmd, cfg.node_dir, avail);
+					strncat(cmd, dir = cfg.node_dir, avail);
 					break;
 				case 'O':   /* SysOp */
-					strncat(cmd, QUOTED_STRING(instr[i], cfg.sys_op, str, sizeof(str)), avail);
+					strncat(cmd, QUOTED_STRING(instr[i], sh_escape, cfg.sys_op, str, sizeof(str)), avail);
 					break;
 				case 'P':   /* Client protocol */
 					strncat(cmd, passthru_thread_running ? "raw" : client.protocol, avail);
@@ -2419,16 +2407,16 @@ char* sbbs_t::cmdstr(const char *instr, const char *fpath, const char *fspec, ch
 						strncat(cmd, DOSEMU_TEXT_DIR, avail);
 					else
 #endif
-					strncat(cmd, cfg.text_dir, avail);
+					strncat(cmd, dir = cfg.text_dir, avail);
 					break;
 				case '~':   /* DOS-compatible (8.3) filename */
 #ifdef _WIN32
 					char sfpath[MAX_PATH + 1];
 					SAFECOPY(sfpath, fpath);
 					GetShortPathName(fpath, sfpath, sizeof(sfpath));
-					strncat(cmd, strpbrk(sfpath, " \t") != NULL ? quoted_string(sfpath, str, sizeof(str)) : sfpath, avail);
+					strncat(cmd, strpbrk(sfpath, " \t") != NULL ? quoted_cmdarg(sfpath, str, sizeof(str), sh_escape) : sfpath, avail);
 #else
-					strncat(cmd, QUOTED_STRING(instr[i], fpath, str, sizeof(str)), avail);
+					strncat(cmd, QUOTED_STRING(instr[i], sh_escape, fpath, str, sizeof(str)), avail);
 #endif
 					break;
 				case '!':   /* EXEC Directory */
@@ -2437,11 +2425,11 @@ char* sbbs_t::cmdstr(const char *instr, const char *fpath, const char *fspec, ch
 						strncat(cmd, DOSEMU_EXEC_DIR, avail);
 					else
 #endif
-					strncat(cmd, cfg.exec_dir, avail);
+					strncat(cmd, dir = cfg.exec_dir, avail);
 					break;
 				case '@':   /* EXEC Directory for DOS/OS2/Win32, blank for Unix */
 #ifndef __unix__
-					strncat(cmd, cfg.exec_dir, avail);
+					strncat(cmd, dir = cfg.exec_dir, avail);
 #endif
 					break;
 
@@ -2477,10 +2465,10 @@ char* sbbs_t::cmdstr(const char *instr, const char *fpath, const char *fspec, ch
 					strncat(cmd, ARCHITECTURE_DESC, avail);
 					break;
 				case '+':   /* Real name */
-					strncat(cmd, quoted_string(useron.name, str, sizeof(str)), avail);
+					strncat(cmd, quoted_cmdarg(useron.name, str, sizeof(str), sh_escape), avail);
 					break;
 				case '-':   /* Chat handle */
-					strncat(cmd, quoted_string(useron.handle, str, sizeof(str)), avail);
+					strncat(cmd, quoted_cmdarg(useron.handle, str, sizeof(str), sh_escape), avail);
 					break;
 				case '<':	/* Terminal type */
 					SAFECOPY(str, term_type());
@@ -2500,10 +2488,23 @@ char* sbbs_t::cmdstr(const char *instr, const char *fpath, const char *fspec, ch
 					break;
 			}
 			j = strlen(cmd);
+			if (dir != NULL && native && !IS_UPPERCASE(instr[i]) && needs_quotes(dir))
+				quote_arg_needed = true;
 		}
-		else
+		else {
+			if (instr[i] == ' ') {
+				if (quote_arg_needed)
+					j = quote_arg(cmd, arg_start, j, maxlen, escape_backslash);
+				quote_arg_needed = false;
+				arg_start = j + 1;
+				if (j >= maxlen)
+					break;
+			}
 			cmd[j++] = instr[i];
+		}
 	}
+	if (quote_arg_needed)
+		j = quote_arg(cmd, arg_start, j, maxlen, escape_backslash);
 	cmd[j] = 0;
 	if (i < len)
 		lprintf(LOG_WARNING, "cmdstr() output truncated at %d chars: %s", maxlen, instr);

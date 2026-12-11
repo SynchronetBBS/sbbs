@@ -1911,7 +1911,7 @@ function edit_object(title, obj, props, max_lens, prop_descs)
 				, i+1, props[i].capitalize()
 				, typeof obj[props[i]] == 'string' ? '\1h' : ''
 				, obj[props[i]]));
-		console.mnemonics("\r\nWhich or ~Quit: ");
+		console.mnemonics("\r\nWhich or [~Quit]: ");
 		var which = console.getnum(props.length);
 		if(which < 1)
 			break;
@@ -1939,7 +1939,7 @@ function edit_array(title, arr, props, max_lens, prop_descs, max_array_len)
 		}
 		if(arr.length > 0)
 			prompt += ", ~Delete", keys += 'D';
-		prompt += " or ~Quit: ";
+		prompt += " or [~Quit]: ";
 		console.mnemonics(prompt);
 		var which = console.getkeys(keys, arr.length);
 		if(which == 'A' || which == 'I') {
@@ -2098,7 +2098,7 @@ function edit(bbs)
 						printf("\1n%2u \1h%-*s \1n:\1h ", opts++, optlen, i.capitalize());
 						print(bbs.total[i]);
 					}
-					console.mnemonics("\r\nWhich or ~Quit: ");
+					console.mnemonics("\r\nWhich or [~Quit]: ");
 					var which = console.getnum(opts);
 					if(which < 1)
 						break;

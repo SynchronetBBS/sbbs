@@ -51,6 +51,7 @@
 #define USER_TRUNC_ERROR        -108
 #define USER_SIZE_ERROR         -109
 #define USER_ALLOC_ERROR        -110
+#define USER_STAT_ERROR         -111
 
 // user_can_send_mail() flags
 #define CANSEND_SYSOP           (1 << 0)    // Treat the sender as a sysop (e.g. a temporary sysop)
@@ -67,6 +68,7 @@ extern "C" {
 DLLEXPORT char* userdat_filename(scfg_t*, char*, size_t);
 DLLEXPORT char* useridx_filename(scfg_t*, char*, size_t);
 DLLEXPORT char* msgptrs_filename(scfg_t*, int user_number, char*, size_t);
+DLLEXPORT char* mailbox_filename(scfg_t*, int user_number, char*, size_t);
 DLLEXPORT int   openuserdat(scfg_t*, bool for_modify);
 DLLEXPORT bool  seekuserdat(int file, int user_number);
 DLLEXPORT int   closeuserdat(int file);
@@ -90,6 +92,7 @@ DLLEXPORT char* alias(scfg_t*, const char* name, char* buf);
 DLLEXPORT int   putusername(scfg_t*, int number, const char* name);
 DLLEXPORT int   total_users(scfg_t*);
 DLLEXPORT int   lastuser(scfg_t*);
+DLLEXPORT int   lastuser_ex(scfg_t*);
 DLLEXPORT bool  del_lastuser(scfg_t*);
 DLLEXPORT int	del_user(scfg_t*, user_t*);
 DLLEXPORT int	undel_user(scfg_t*, user_t*);

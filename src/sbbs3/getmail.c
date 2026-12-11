@@ -21,6 +21,7 @@
 
 #include "getmail.h"
 #include "ini_file.h"
+#include "userdat.h"
 
 /****************************************************************************/
 /* Returns the number of pieces of mail waiting for usernumber              */
@@ -179,6 +180,7 @@ static uint64_t mail_stored_bytes(scfg_t* cfg, const idxrec_t* list, uint count,
 /****************************************************************************/
 static uint64_t private_mailbox_bytes(scfg_t* cfg, uint usernumber)
 {
+	char    base[MAX_PATH + 1];
 	char    path[MAX_PATH + 1];
 	FILE*   fp;
 	off_t   shd;
@@ -186,10 +188,11 @@ static uint64_t private_mailbox_bytes(scfg_t* cfg, uint usernumber)
 	int64_t bytes = -1;
 	char    value[INI_MAX_VALUE_LEN];
 
-	SAFEPRINTF2(path, "%suser/%04u/mailbox.shd", cfg->data_dir, usernumber);
+	mailbox_filename(cfg, usernumber, base, sizeof base);
+	SAFEPRINTF(path, "%s.shd", base);
 	if ((shd = flength(path)) < 0)
 		return 0;
-	SAFEPRINTF2(path, "%suser/%04u/mailbox.usage.ini", cfg->data_dir, usernumber);
+	SAFEPRINTF(path, "%s.usage.ini", base);
 	if ((fp = iniOpenFile(path, /* for_modify: */ false)) != NULL) {
 		/* Anything but a plain number (a damaged file) is not believed */
 		if (iniReadString(fp, ROOT_SECTION, "bytes", "", value) != NULL
@@ -199,7 +202,7 @@ static uint64_t private_mailbox_bytes(scfg_t* cfg, uint usernumber)
 	}
 	if (bytes >= 0)
 		return bytes;
-	SAFEPRINTF2(path, "%suser/%04u/mailbox.sdt", cfg->data_dir, usernumber);
+	SAFEPRINTF(path, "%s.sdt", base);
 	sdt = flength(path);
 	return (uint64_t)shd + (sdt > 0 ? sdt : 0);
 }

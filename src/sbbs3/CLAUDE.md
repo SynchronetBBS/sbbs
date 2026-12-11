@@ -18,6 +18,14 @@ and the total change are the same size before committing.
 
 An uncrustify pass (or `--check` PASS) is **not** proof of conformance — the config deliberately leaves some constructs alone that are still non-conformant. In particular, **single-line compound blocks** like `{ found = true; break; }` are not house style and must be expanded into properly-braced multi-line blocks, even though uncrustify tolerates them (its only knobs that would catch them, `nl_after_semicolon`/`nl_after_brace_open`, would also shred wanted idioms — evaluated and rejected, see below). The sanctioned exception is the compact, column-aligned **`case X: stmt; break;` switch-table idiom** (e.g. `zmodem.c`, `con_out.cpp`) — leave those tables one-row-per-case. Don't enable `nl_after_semicolon` or `nl_after_brace_open` in `uncrustify.cfg` to enforce the compound-block rule: measured across `src/sbbs3` they'd reformat ~822 lines in 57 files, almost all of it those case tables and one-line `enum {...}` declarations, and uncrustify has no case-body exemption.
 
+## SCFG help text
+
+Before writing or changing any SCFG help text (`uifc.helpbuf` in
+`scfg/*.c`), read [scfg/CLAUDE.md](scfg/CLAUDE.md): it has the
+conventions, including the hard 72-column line limit and the check that
+enforces it. It does not load on its own when `scfg/` files are edited by
+script.
+
 ## Prefer consolidation when the same lines repeat
 
 When you notice the same cluster of fields, the same ini read/write block, or the same menu/dispatch pattern repeated across the per-server code (web/ftp/mail/services, or the various scfg dialogs, etc.), prefer to factor it into a shared form rather than leaving the duplication. Concretely:
@@ -28,6 +36,22 @@ When you notice the same cluster of fields, the same ini read/write block, or th
 - **Repeated request-handler logic in the server `.cpp` files** → a static-inline helper in a shared `.hpp` (e.g. `ratelimit_filter.hpp`) keeps it header-only so no shared `.cpp` needs to be added to each server's `.vcxproj`. This is the ordinary way to share code between the servers here, so don't open the header with a comment explaining that it is header-only or why ("so no project files change"); that reasoning belongs in the commit message, if anywhere. Comment only on something a reader would get wrong, such as `static` state that exists once per server module rather than once per process.
 
 This is consolidation of existing repetition, not speculative abstraction. Don't invent a sub-struct or helper for a single use site, and don't reshape code that only *looks* similar but is actually doing different things. But when 3–4 servers each carry the same N-line block verbatim, collapsing it is the preference.
+
+## Don't reach into a JS module's private files from C/C++
+
+Server code must not read, write or delete a file that belongs to the
+internals of a JavaScript module (a cache, journal, lock or state file under
+`data/`), even when it would save that module some work. Doing so ties the C
+code to an implementation detail that can change in JS without anyone
+looking at the C side. If the module can't detect a change made outside it,
+fix the module's own detection.
+
+The exception is a file the module writes *for* the servers and documents
+as such. `mailbox.usage.ini`, which `exec/load/mailbox_summary.js` writes
+for `user_mailbox_full()` in `getmail.c`, is one: both sides describe it,
+and the C side validates its value and works without it. When C needs
+something from a module, add a file like that, documented on both sides;
+don't use the module's private ones.
 
 ## Adding or modifying text strings (the `text[]` array)
 

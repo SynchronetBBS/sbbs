@@ -489,7 +489,7 @@ static int recv_buffer(int timeout /* seconds */)
 							if (fds.revents & POLLHUP)
 								connected = FALSE;
 							if (i == 0)
-								lprintf(LOG_WARNING, "Receive timeout (%u seconds)", timeout);
+								lprintf(LOG_DEBUG, "Receive timeout (%u seconds)", timeout);
 							else
 								lprintf(LOG_ERR, "Receive ERROR %d", magic_errno);
 						}
@@ -514,7 +514,7 @@ static int recv_buffer(int timeout /* seconds */)
 								connected = FALSE;
 							}
 							else
-								lprintf(LOG_WARNING, "Receive timeout (%u seconds)", timeout);
+								lprintf(LOG_DEBUG, "Receive timeout (%u seconds)", timeout);
 						}
 						else {
 							timeout = 0;
@@ -1209,7 +1209,7 @@ static int send_files(char** fname, uint fnames)
 		t = time(NULL) - startall;
 		if (!t)
 			t = 1;
-		lprintf(LOG_INFO, "Overall - Time %s  KBytes: %" PRId64 "  CPS: %lu"
+		lprintf(LOG_INFO, "Overall - Time %s  KBytes: %" PRIu64 "  CPS: %" PRIu64
 		        , seconds_to_str((uint)t, tmp)
 			    , total_bytes / 1024, total_bytes / t);
 	}
@@ -1224,6 +1224,7 @@ static int receive_files(char** fname_list, int fnames)
 	int       i;
 	int       fnum = 0;
 	uint      errors;
+	uint      mode_errors;  /* failed requests in the current X/YMODEM mode */
 	uint      total_files = 0;
 	uint      cps;
 	uint      wr;
@@ -1254,6 +1255,7 @@ static int receive_files(char** fname_list, int fnames)
 		else {
 			if (mode & YMODEM) {
 				lprintf(LOG_INFO, "Fetching YMODEM header block");
+				mode_errors = 0;
 				for (errors = 0; errors <= xm.max_errors && !xm.cancelled; errors++) {
 					xmodem_put_nak(&xm, /* expected_block: */ 0);
 					if (xmodem_get_block(&xm, block, /* expected_block: */ 0) == SUCCESS) {
@@ -1263,9 +1265,15 @@ static int receive_files(char** fname_list, int fnames)
 						}
 						break;
 					}
-					if (errors + 1 > xm.max_errors / 3 && mode & CRC && !(mode & GMODE)) {
-						lprintf(LOG_NOTICE, "Falling back to 8-bit Checksum mode");
-						mode &= ~CRC;
+					if (++mode_errors > xm.max_errors / 3) { /* #1232 */
+						if (mode & GMODE) {
+							lprintf(LOG_NOTICE, "Falling back to 16-bit CRC (non-streaming) mode");
+							mode &= ~GMODE;
+							mode_errors = 0;
+						} else if (mode & CRC) {
+							lprintf(LOG_NOTICE, "Falling back to 8-bit Checksum mode");
+							mode &= ~CRC;
+						}
 					}
 				}
 				if (errors > xm.max_errors || xm.cancelled) {
@@ -1427,6 +1435,7 @@ static int receive_files(char** fname_list, int fnames)
 
 		} else {
 			errors = 0;
+			mode_errors = 0;
 			block_num = 1;
 			xmodem_put_nak(&xm, block_num);
 			while (is_connected(NULL)) {
@@ -1450,15 +1459,20 @@ static int receive_files(char** fname_list, int fnames)
 						break;
 					}
 
-					if (++errors > xm.max_errors || (mode & GMODE)) {
+					if (++errors > xm.max_errors || ((mode & GMODE) && block_num > 1)) { /* #1232 */
 						lprintf(LOG_ERR, "Too many errors (%u)", errors);
 						xmodem_cancel(&xm);
 						break;
 					}
-					if (i != NOT_XMODEM
-					    && block_num == 1 && errors > xm.max_errors / 3 && mode & CRC && !(mode & GMODE)) {
-						lprintf(LOG_NOTICE, "Falling back to 8-bit Checksum mode (error=%d)", i);
-						mode &= ~CRC;
+					if (block_num == 1 && ++mode_errors > xm.max_errors / 3 && i != NOT_XMODEM) {
+						if (mode & GMODE) {
+							lprintf(LOG_NOTICE, "Falling back to 16-bit CRC (non-streaming) mode (error=%d)", i);
+							mode &= ~GMODE;
+							mode_errors = 0;
+						} else if (mode & CRC) {
+							lprintf(LOG_NOTICE, "Falling back to 8-bit Checksum mode (error=%d)", i);
+							mode &= ~CRC;
+						}
 					}
 					xmodem_put_nak(&xm, block_num);
 					continue;

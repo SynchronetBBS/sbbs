@@ -1270,7 +1270,7 @@ void sr_io_leave(void)
 		        g_dirty_frames + g_full_frames, g_dirty_frames, g_full_frames,
 		        g_dirty_rects_sent);
 
-	sr_input_restore_keys();                  /* undo kitty flags / physical key reports */
+	sr_input_restore_modes();                  /* undo keyboard and controller reporting */
 	{
 		/* Put the status line back the way we found it. The BBS lent us this
 		 * terminal; a door that hides the sysop's status line and never restores

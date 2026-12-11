@@ -76,7 +76,7 @@ bool sbbs_t::email(int usernumber, const char *top, const char *subj, int mode, 
 			if ((mode & WM_FORCEFWD) || yesno(text[ForwardMailQ])) /* Forward to netmail address */
 				return netmail(user.netmail, subj, mode, resmb, remsg);
 		} else {
-			bprintf(text[InvalidNetMailAddr], user.netmail);
+			bprintf(P_WORDWRAP, text[InvalidNetMailAddr], user.netmail);
 		}
 	}
 	// A new user's validation feedback is always delivered: losing it would lose the account
@@ -96,7 +96,7 @@ bool sbbs_t::email(int usernumber, const char *top, const char *subj, int mode, 
 
 	if (to_sysop && !useron_is_sysop() && (useron.fbacks || usernumber != cfg.valuser)) {
 		bool invoked = false;
-		if (exec_mod("send feedback", cfg.feedback_mod, &invoked) != 0 && invoked)
+		if (exec_mod(&cfg.feedback_mod, &invoked) != 0 && invoked)
 			return false;
 	}
 
@@ -264,7 +264,7 @@ bool sbbs_t::email(int usernumber, const char *top, const char *subj, int mode, 
 			smb_unlocksmbhdr(&smb);
 			smb_close(&smb);
 			smb_stack(&smb, SMB_STACK_POP);
-			bprintf(text[CantPostMsg], i == SMB_DUPE_MSG ? "duplicate" : "other");
+			bprintf(P_WORDWRAP, text[CantPostMsg], i == SMB_DUPE_MSG ? "duplicate" : "other");
 			return false;
 		}
 	}
@@ -346,5 +346,5 @@ bool sbbs_t::email(int usernumber, const char *top, const char *subj, int mode, 
 }
 
 void sbbs_t::email_sec() {
-	exec_mod("email section", cfg.emailsec_mod);
+	exec_mod(&cfg.emailsec_mod);
 }

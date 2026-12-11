@@ -20,9 +20,29 @@
  ****************************************************************************/
 
 #include "sbbs.h"
+#include "jsdocreg.h"
+
+#ifdef BUILD_JSDOCS
+static const char js_msgbase_desc[] = "Class used for accessing message bases";
+static const char js_msgbase_desc_ctor[] = "To create a new MsgBase object: `var msgbase = new MsgBase(`*`string`*` code_or_path, "
+	                           "[`*`bool`*` is_path=false], [`*`bool`*` is_email=false])`\\\n"
+	                           "where *code_or_path* is a sub-board internal code, or `'mail'` for the e-mail message "
+	                           "base.\\\nWhen *is_path* is `true`, the string parameter specifies the path to a message "
+	                           "base (not an internal code) - new behavior in v3.21.\\\n"
+	                           "When *is_path* and *is_email* are both `true`, `open()` creates a new message base as an "
+	                           "e-mail base (index records hold user numbers, duplicate messages are allowed) and fails "
+	                           "if an existing message base is not an e-mail base - new behavior in v3.22.\n"
+	                           "\nThe MsgBase retrieval methods that accept a `by_offset` argument as their optional "
+	                           "first boolean argument will interpret the following *number* argument as either a 1-based "
+	                           "unique message number (by_offset=`false`) or a 0-based message index-offset "
+	                           "(by_offset=`true`). Retrieving messages by offset is faster than by number or message-id "
+	                           "(string). Passing an existing message *header object* to the retrieval methods that "
+	                           "support it (e.g. `get_msg_body()`) is even faster. ";
+#endif
 #include "js_request.h"
 #include "userdat.h"
 #include "filedat.h"
+
 
 #ifdef JAVASCRIPT
 
@@ -78,7 +98,7 @@ static int open_email_path_base(smb_t* smb)
 	if ((result = smb_locksmbhdr(smb)) != SMB_SUCCESS)
 		return result;
 	if (smb_fgetlength(smb->shd_fp) < (off_t)(sizeof(smbhdr_t) + sizeof(smb->status))) {
-		smbstatus_t status = {0};
+		smbstatus_t status = {};
 		status.attr = SMB_EMAIL;
 		smb->status = status;
 		result = smb_create(smb); // unlocks the header on success
@@ -300,7 +320,7 @@ static bool parse_recipient_object(JSContext* cx, private_t* p, JSObject* hdr, s
 				}
 				if (msg->idx.to != 0) {
 					char ext[32];
-					sprintf(ext, "%u", msg->idx.to);
+					snprintf(ext, sizeof(ext), "%u", msg->idx.to);
 					if ((smb_result = smb_hfield_str(msg, RECIPIENTEXT, ext)) != SMB_SUCCESS) {
 						JS_ReportError(cx, "Error %d adding RECIPIENTEXT field to message header"
 						               , smb_result);
@@ -2122,7 +2142,7 @@ js_get_all_msg_headers(JSContext *cx, uintN argc, jsval *arglist)
 		}
 
 		val = OBJECT_TO_JSVAL(hdrobj);
-		sprintf(numstr, "%" PRIu32, p->msg.hdr.number);
+		snprintf(numstr, sizeof(numstr), "%" PRIu32, p->msg.hdr.number);
 		JS_SetProperty(cx, retobj, numstr, &val);
 	}
 	smb_unlocksmbhdr(&(priv->smb));
@@ -4103,45 +4123,39 @@ static JSBool js_msgbase_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 static jsSyncPropertySpec js_msgbase_properties[] = {
 /*		 name				,tinyid					,flags,				ver	*/
 
-	{   "error", SMB_PROP_LAST_ERROR, SMB_PROP_FLAGS,    310 },
-	{   "last_error", SMB_PROP_LAST_ERROR, JSPROP_READONLY,   311 },            /* alias */
-	{   "status", SMB_PROP_STATUS, SMB_PROP_FLAGS,    312 },
-	{   "file", SMB_PROP_FILE, SMB_PROP_FLAGS,    310 },
-	{   "debug", SMB_PROP_DEBUG, 0,                 310 },
-	{   "retry_time", SMB_PROP_RETRY_TIME, JSPROP_ENUMERATE,  310 },
-	{   "retry_delay", SMB_PROP_RETRY_DELAY, JSPROP_ENUMERATE,  311 },
-	{   "first_msg", SMB_PROP_FIRST_MSG, SMB_PROP_FLAGS,    310 },
-	{   "last_msg", SMB_PROP_LAST_MSG, SMB_PROP_FLAGS,    310 },
-	{   "total_msgs", SMB_PROP_TOTAL_MSGS, SMB_PROP_FLAGS,    310 },
-	{   "max_crcs", SMB_PROP_MAX_CRCS, SMB_PROP_FLAGS,    310 },
-	{   "max_msgs", SMB_PROP_MAX_MSGS, SMB_PROP_FLAGS,    310 },
-	{   "max_age", SMB_PROP_MAX_AGE, SMB_PROP_FLAGS,    310 },
-	{   "attributes", SMB_PROP_ATTR, SMB_PROP_FLAGS,    310 },
-	{   "subnum", SMB_PROP_SUBNUM, SMB_PROP_FLAGS,    310 },
-	{   "is_open", SMB_PROP_IS_OPEN, SMB_PROP_FLAGS,    310 },
+	{   "error", SMB_PROP_LAST_ERROR, SMB_PROP_FLAGS,    310
+		, JSDOCSTR("Last occurred message base error") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "last_error", SMB_PROP_LAST_ERROR, JSPROP_READONLY,   311 , NULL JSDOCTYPE(JSDOC_TYPE_STRING)},            /* alias */
+	{   "status", SMB_PROP_STATUS, SMB_PROP_FLAGS,    312
+		, JSDOCSTR("Return value of last *SMB Library* function call") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "file", SMB_PROP_FILE, SMB_PROP_FLAGS,    310
+		, JSDOCSTR("Base path and filename of message base") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "debug", SMB_PROP_DEBUG, 0,                 310 , NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "retry_time", SMB_PROP_RETRY_TIME, JSPROP_ENUMERATE,  310
+		, JSDOCSTR("Message base open/lock retry timeout (in seconds)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "retry_delay", SMB_PROP_RETRY_DELAY, JSPROP_ENUMERATE,  311
+		, JSDOCSTR("Delay between message base open/lock retries (in milliseconds)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "first_msg", SMB_PROP_FIRST_MSG, SMB_PROP_FLAGS,    310
+		, JSDOCSTR("First message number") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "last_msg", SMB_PROP_LAST_MSG, SMB_PROP_FLAGS,    310
+		, JSDOCSTR("Last message number") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "total_msgs", SMB_PROP_TOTAL_MSGS, SMB_PROP_FLAGS,    310
+		, JSDOCSTR("Total number of messages") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "max_crcs", SMB_PROP_MAX_CRCS, SMB_PROP_FLAGS,    310
+		, JSDOCSTR("Maximum number of message CRCs to store (for dupe checking)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "max_msgs", SMB_PROP_MAX_MSGS, SMB_PROP_FLAGS,    310
+		, JSDOCSTR("Maximum number of messages before expiration") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "max_age", SMB_PROP_MAX_AGE, SMB_PROP_FLAGS,    310
+		, JSDOCSTR("Maximum age (in days) of messages to store") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "attributes", SMB_PROP_ATTR, SMB_PROP_FLAGS,    310
+		, JSDOCSTR("Message base attributes") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "subnum", SMB_PROP_SUBNUM, SMB_PROP_FLAGS,    310
+		, JSDOCSTR("Sub-board number (0-based, 65535 for e-mail)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "is_open", SMB_PROP_IS_OPEN, SMB_PROP_FLAGS,    310
+		, JSDOCSTR("*true* if the message base has been opened successfully") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{0}
 };
 
-#ifdef BUILD_JSDOCS
-static const char*      msgbase_prop_desc[] = {
-
-	"Last occurred message base error - <small>READ ONLY</small>"
-	, "Return value of last <i>SMB Library</i> function call - <small>READ ONLY</small>"
-	, "Base path and filename of message base - <small>READ ONLY</small>"
-	, "Message base open/lock retry timeout (in seconds)"
-	, "Delay between message base open/lock retries (in milliseconds)"
-	, "First message number - <small>READ ONLY</small>"
-	, "Last message number - <small>READ ONLY</small>"
-	, "Total number of messages - <small>READ ONLY</small>"
-	, "Maximum number of message CRCs to store (for dupe checking) - <small>READ ONLY</small>"
-	, "Maximum number of messages before expiration - <small>READ ONLY</small>"
-	, "Maximum age (in days) of messages to store - <small>READ ONLY</small>"
-	, "Message base attributes - <small>READ ONLY</small>"
-	, "Sub-board number (0-based, 65535 for e-mail) - <small>READ ONLY</small>"
-	, "<i>true</i> if the message base has been opened successfully - <small>READ ONLY</small>"
-	, NULL
-};
-#endif
 
 static jsSyncMethodSpec js_msgbase_functions[] = {
 	{"open",            js_open,            0, JSTYPE_BOOLEAN,  JSDOCSTR("")
@@ -4151,250 +4165,234 @@ static jsSyncMethodSpec js_msgbase_functions[] = {
 	 , JSDOCSTR("Close message base (if open)")
 	 , 310},
 	{"get_msg_header",  js_get_msg_header,  4, JSTYPE_OBJECT
-	 , JSDOCSTR("[<i>bool</i> by_offset=false,] <i>number</i> number_or_offset or <i>string</i> id [,<i>bool</i> expand_fields=true] [,<i>bool</i> include_votes=false]")
-	 , JSDOCSTR("Return a specific message header, <i>null</i> on failure. "
-		        "<br>Pass <i>false</i> for the <i>expand_fields</i> argument (default: <i>true</i>) "
-		        "if you will be re-writing the header later with <i>put_msg_header()</i>"
-		        "<br>"
-		        "Additional read-only header properties: <i>mime_version</i>, <i>content_type</i>, and <i>is_utf8</i>"
+	 , JSDOCSTR("[bool by_offset=false,] number|string number_or_offset_or_id [,bool expand_fields=true] "
+"[,bool include_votes=false]")
+	 , JSDOCSTR("Return a specific message header, *null* on failure. \\\n"
+		        "Pass *false* for the *expand_fields* argument (default: *true*) if you will be re-writing "
+		        "the header later with *put_msg_header()*\\\n"
+		        "Additional read-only header properties: *mime_version*, *content_type*, and *is_utf8*"
 		        )
 	 , 312},
-	{"get_all_msg_headers", js_get_all_msg_headers, 1, JSTYPE_OBJECT, JSDOCSTR("[<i>bool</i> include_votes=false] [,<i>bool</i> expand_fields=true]")
-	 , JSDOCSTR("Return an object (associative array) of all message headers \"indexed\" by message number.<br>"
-		        "Message headers returned by this function include additional properties: <tt>upvotes</tt>, <tt>downvotes</tt> and <tt>total_votes</tt>.<br>"
+	{"get_all_msg_headers", js_get_all_msg_headers, 1, JSTYPE_OBJECT, JSDOCSTR("[bool include_votes=false] [,bool expand_fields=true]")
+	 , JSDOCSTR("Return an object (associative array) of all message headers \"indexed\" by message "
+		        "number.\\\nMessage headers returned by this function include additional properties: "
+		        "`upvotes`, `downvotes` and `total_votes`.\\\n"
 		        "Vote messages are excluded by default.")
 	 , 316},
-	{"put_msg_header",  js_put_msg_header,  2, JSTYPE_BOOLEAN,  JSDOCSTR("[<i>bool</i> by_offset=false,] [<i>number</i> number_or_offset or <i>string</i> id,] <i>object</i> header")
+	{"put_msg_header",  js_put_msg_header,  2, JSTYPE_BOOLEAN,  JSDOCSTR("[bool by_offset=false,] [number|string number_or_offset_or_id,] object header")
 	 , JSDOCSTR("Modify an existing message header (must have been 'got' without expanded fields)")
 	 , 310},
-	{"get_msg_body",    js_get_msg_body,    2, JSTYPE_STRING,   JSDOCSTR("[<i>bool</i> by_offset=false,] <i>number</i> number_or_offset or <i>string</i> id or <i>object</i> header [,<i>bool</i> strip_ctrl_a=false] "
-		                                                                 "[,<i>bool</i> dot_stuffing=false] [,<i>bool</i> include_tails=true] [,<i>bool</i> plain_text=false]")
-	 , JSDOCSTR("Return the entire body text of a specific message as a single string or <i>null</i> on failure.<br>"
-		        "The default behavior is to leave Ctrl-A codes intact, do not stuff dots (e.g. per RFC-821), and to include tails (if any) in the "
-		        "returned body text.<br>"
-		        "When <i>plain_text</i> is true, only the first plain-text portion of a multi-part MIME encoded message body is returned.<br>"
-		        "The first argument (following the optional <i>by_offset</i> boolean) must be either a number (message number or index-offset), string (message-ID), or object (message header).<br>"
-		        "The <i>by_offset</i> (<tt>true</tt>) argument should only be passed when the argument following it is the numeric index-offset of the message to be retrieved.<br>"
-		        "By default (<i>by_offset</i>=<tt>false</tt>), a numeric argument would be interpreted as the message <i>number</i> to be retrieved.<br>"
-		        "After reading a multi-part MIME-encoded message, new header properties may be available: <i>text_charset</i> and <i>text_subtype</i>."
+	{"get_msg_body",    js_get_msg_body,    2, JSTYPE_STRING,   JSDOCSTR("[bool by_offset=false,] number|string|object number_or_offset_or_id_or_header [,bool "
+"strip_ctrl_a=false] [,bool dot_stuffing=false] [,bool include_tails=true] [,bool "
+"plain_text=false]")
+	 , JSDOCSTR("Return the entire body text of a specific message as a single string or *null* on "
+		        "failure.\\\nThe default behavior is to leave Ctrl-A codes intact, do not stuff dots (e.g. "
+		        "per RFC-821), and to include tails (if any) in the returned body text.\\\n"
+		        "When *plain_text* is true, only the first plain-text portion of a multi-part MIME encoded "
+		        "message body is returned.\\\nThe first argument (following the optional *by_offset* "
+		        "boolean) must be either a number (message number or index-offset), string (message-ID), "
+		        "or object (message header).\\\nThe *by_offset* (`true`) argument should only be passed "
+		        "when the argument following it is the numeric index-offset of the message to be "
+		        "retrieved.\\\nBy default (*by_offset*=`false`), a numeric argument would be interpreted "
+		        "as the message *number* to be retrieved.\\\n"
+		        "After reading a multi-part MIME-encoded message, new header properties may be available: "
+		        "*text_charset* and *text_subtype*."
 		        )
 	 , 310},
-	{"get_msg_tail",    js_get_msg_tail,    2, JSTYPE_STRING,   JSDOCSTR("[<i>bool</i> by_offset=false,] <i>number</i> number_or_offset or <i>string</i> id or <i>object</i> header [,<i>bool</i> strip_ctrl_a=false]")
-	 , JSDOCSTR("Return the tail text of a specific message, <i>null</i> on failure")
+	{"get_msg_tail",    js_get_msg_tail,    2, JSTYPE_STRING,   JSDOCSTR("[bool by_offset=false,] number|string|object number_or_offset_or_id_or_header [,bool "
+"strip_ctrl_a=false]")
+	 , JSDOCSTR("Return the tail text of a specific message, *null* on failure")
 	 , 310},
-	{"get_msg_index",   js_get_msg_index,   3, JSTYPE_OBJECT,   JSDOCSTR("[<i>bool</i> by_offset=false,] <i>number</i> number_or_offset, [<i>bool</i> include_votes=false]")
-	 , JSDOCSTR("Return a specific message index record, <i>null</i> on failure."
-		        "<p>The <i>index</i> object will contain the following properties:<br>"
-		        "<table>"
-		        "<tr><td align=top><tt>attr</tt><td>Attribute bit-flags"
-		        "<tr><td align=top><tt>time</tt><td>Date/time imported (in time_t format)"
-		        "<tr><td align=top><tt>number</tt><td>Message number"
-		        "<tr><td align=top><tt>offset</tt><td>Record number in index file"
-		        "</table>"
-		        "<p>Indexes of regular messages will contain the following additional properties:<br>"
-		        "<table>"
-		        "<tr><td align=top><tt>subject</tt><td>CRC-16 of lowercase message subject"
-		        "<tr><td align=top><tt>to</tt><td>CRC-16 of lowercase recipient's name (or user number if e-mail)"
-		        "<tr><td align=top><tt>from</tt><td>CRC-16 of lowercase sender's name (or user number if e-mail)"
-		        "</table>"
-		        "<p>Indexes of vote messages will contain the following additional properties:<br>"
-		        "<table>"
-		        "<tr><td align=top><tt>vote</tt><td>vote value"
-		        "<tr><td align=top><tt>remsg</tt><td>number of message this vote is in response to"
-		        "</table>"
+	{"get_msg_index",   js_get_msg_index,   3, JSTYPE_OBJECT,   JSDOCSTR("[bool by_offset=false,] number number_or_offset, [bool include_votes=false]")
+	 , JSDOCSTR("Return a specific message index record, *null* on failure.\n"
+		        "\nThe *index* object will contain the following properties:\n"
+		        "\n| `attr` | Attribute bit-flags |\n| `time` | Date/time imported (in time_t format) |\n"
+		        "| `number` | Message number |\n| `offset` | Record number in index file |\n"
+		        "\nIndexes of regular messages will contain the following additional properties:\n"
+		        "\n| `subject` | CRC-16 of lowercase message subject |\n"
+		        "| `to` | CRC-16 of lowercase recipient's name (or user number if e-mail) |\n"
+		        "| `from` | CRC-16 of lowercase sender's name (or user number if e-mail) |\n"
+		        "\nIndexes of vote messages will contain the following additional properties:\n"
+		        "\n| `vote` | vote value |\n| `remsg` | number of message this vote is in response to |"
 		        )
 	 , 311},
 	{"get_index",   js_get_index, 0, JSTYPE_ARRAY,  JSDOCSTR("")
-	 , JSDOCSTR("Return an array of message index records represented as objects, the same format as returned by <i>get_msg_index()</i>"
-		        "<br>"
-		        "This is the fastest method of obtaining a list of all message index records.")
+	 , JSDOCSTR("Return an array of message index records represented as objects, the same format as "
+		        "returned by *get_msg_index()*\\\nThis is the fastest method of obtaining a list of all "
+		        "message index records.")
 	 , 31702},
-	{"remove_msg",      js_remove_msg,      2, JSTYPE_BOOLEAN,  JSDOCSTR("[<i>bool</i> by_offset=false,] <i>number</i> number_or_offset or <i>string</i> id")
+	{"remove_msg",      js_remove_msg,      2, JSTYPE_BOOLEAN,  JSDOCSTR("[bool by_offset=false,] number|string number_or_offset_or_id")
 	 , JSDOCSTR("Mark message for deletion")
 	 , 311},
-	{"save_msg",        js_save_msg,        2, JSTYPE_BOOLEAN,  JSDOCSTR("<i>object</i> header [,<i>object</i> client=<i>none</i>] [,body_text=\"\"] [,<i>array</i> rcpt_list=<i>none</i>]")
-	 , JSDOCSTR("Create a new message in message base.<p>The <i>header</i> object may contain the following properties:<br>"
-		        "<table>"
-		        "<tr><td align=top><tt>subject</tt><td>Message subject <i>(required)</i>"
-		        "<tr><td align=top><tt>to</tt><td>Recipient's name <i>(required)</i>"
-		        "<tr><td align=top><tt>to_ext</tt><td>Recipient's user number (for local e-mail)"
-		        "<tr><td align=top><tt>to_org</tt><td>Recipient's organization"
-		        "<tr><td align=top><tt>to_net_type</tt><td>Recipient's network type (default: 0 for local)"
-		        "<tr><td align=top><tt>to_net_addr</tt><td>Recipient's network address"
-		        "<tr><td align=top><tt>to_agent</tt><td>Recipient's agent type"
-		        "<tr><td align=top><tt>to_list</tt><td>Comma-separated list of primary recipients, RFC822-style"
-		        "<tr><td align=top><tt>cc_list</tt><td>Comma-separated list of secondary recipients, RFC822-style"
-		        "<tr><td align=top><tt>from</tt><td>Sender's name <i>(required)</i>"
-		        "<tr><td align=top><tt>from_ext</tt><td>Sender's user number"
-		        "<tr><td align=top><tt>from_org</tt><td>Sender's organization"
-		        "<tr><td align=top><tt>from_net_type</tt><td>Sender's network type (default: 0 for local)"
-		        "<tr><td align=top><tt>from_net_addr</tt><td>Sender's network address"
-		        "<tr><td align=top><tt>from_agent</tt><td>Sender's agent type"
-		        "<tr><td align=top><tt>from_ip_addr</tt><td>Sender's IP address (if available, for security tracking)"
-		        "<tr><td align=top><tt>from_host_name</tt><td>Sender's host name (if available, for security tracking)"
-		        "<tr><td align=top><tt>from_protocol</tt><td>TCP/IP protocol used by sender (if available, for security tracking)"
-		        "<tr><td align=top><tt>from_port</tt><td>TCP/UDP port number used by sender (if available, for security tracking)"
-		        "<tr><td align=top><tt>sender_userid</tt><td>Sender's user ID (if available, for security tracking)"
-		        "<tr><td align=top><tt>sender_server</tt><td>Server's host name (if available, for security tracking)"
-		        "<tr><td align=top><tt>sender_time</tt><td>Time/Date message was received from sender (if available, for security tracking)"
-		        "<tr><td align=top><tt>replyto</tt><td>Replies should be sent to this name"
-		        "<tr><td align=top><tt>replyto_ext</tt><td>Replies should be sent to this user number"
-		        "<tr><td align=top><tt>replyto_org</tt><td>Replies should be sent to organization"
-		        "<tr><td align=top><tt>replyto_net_type</tt><td>Replies should be sent to this network type"
-		        "<tr><td align=top><tt>replyto_net_addr</tt><td>Replies should be sent to this network address"
-		        "<tr><td align=top><tt>replyto_agent</tt><td>Replies should be sent to this agent type"
-		        "<tr><td align=top><tt>replyto_list</tt><td>Comma-separated list of mailboxes to reply-to, RFC822-style"
-		        "<tr><td align=top><tt>mime_version</tt><td>MIME Version (optional; ignored if <tt>field_list</tt> already has a <tt>MIME-Version:</tt> line, as in a header read from a base)"
-		        "<tr><td align=top><tt>content_type</tt><td>MIME Content-Type (optional; ignored if <tt>field_list</tt> already has a <tt>Content-Type:</tt> line, as in a header read from a base)"
-		        "<tr><td align=top><tt>summary</tt><td>Message Summary (optional)"
-		        "<tr><td align=top><tt>editor</tt><td>Message Editor used by author (optional)"
-		        "<tr><td align=top><tt>tags</tt><td>Message Tags (space-delimited, optional)"
-		        "<tr><td align=top><tt>id</tt><td>Message's RFC-822 compliant Message-ID"
-		        "<tr><td align=top><tt>reply_id</tt><td>Message's RFC-822 compliant Reply-ID"
-		        "<tr><td align=top><tt>reverse_path</tt><td>Message's SMTP sender address"
-		        "<tr><td align=top><tt>forward_path</tt><td>Argument to SMTP 'RCPT TO' command"
-		        "<tr><td align=top><tt>path</tt><td>Messages's NNTP path"
-		        "<tr><td align=top><tt>newsgroups</tt><td>Message's NNTP newsgroups header"
-		        "<tr><td align=top><tt>ftn_msgid</tt><td>FidoNet FTS-9 Message-ID"
-		        "<tr><td align=top><tt>ftn_reply</tt><td>FidoNet FTS-9 Reply-ID"
-		        "<tr><td align=top><tt>ftn_area</tt><td>FidoNet FTS-4 echomail AREA tag"
-		        "<tr><td align=top><tt>ftn_flags</tt><td>FidoNet FSC-53 FLAGS"
-		        "<tr><td align=top><tt>ftn_pid</tt><td>FidoNet FSC-46 Program Identifier"
-		        "<tr><td align=top><tt>ftn_tid</tt><td>FidoNet FSC-46 Tosser Identifier"
-		        "<tr><td align=top><tt>ftn_charset</tt><td>FidoNet FTS-5003 Character Set Identifier"
-		        "<tr><td align=top><tt>date</tt><td>RFC-822 formatted date/time"
-		        "<tr><td align=top><tt>attr</tt><td>Attribute bit-flags"
-		        "<tr><td align=top><tt>auxattr</tt><td>Auxiliary attribute bit-flags"
-		        "<tr><td align=top><tt>netattr</tt><td>Network attribute bit-flags"
-		        "<tr><td align=top><tt>when_written_time</tt><td>Date/time (in time_t format)"
-		        "<tr><td align=top><tt>when_written_zone</tt><td>Time zone (in SMB format)"
-		        "<tr><td align=top><tt>when_written_zone_offset</tt><td>Time zone in minutes east of UTC"
-		        "<tr><td align=top><tt>when_imported_time</tt><td>Date/time message was imported"
-		        "<tr><td align=top><tt>when_imported_zone</tt><td>Time zone (in SMB format)"
-		        "<tr><td align=top><tt>when_imported_zone_offset</tt><td>Time zone in minutes east of UTC"
-		        "<tr><td align=top><tt>thread_id</tt><td>Thread identifier (originating message number)"
-		        "<tr><td align=top><tt>thread_back</tt><td>Message number that this message is a reply to"
-		        "<tr><td align=top><tt>thread_next</tt><td>Message number of the next reply to the original message in this thread"
-		        "<tr><td align=top><tt>thread_first</tt><td>Message number of the first reply to this message"
-		        "<tr><td align=top><tt>votes</tt><td>Bit-field of votes if ballot, maximum allowed votes per ballot if poll"
-		        "<tr><td align=top><tt>priority</tt><td>Priority value following the <i>X-Priority</i> email header scheme "
-		        "(1 = highest, 3 = normal, 5 = lowest, 0 = unspecified)"
-		        "<tr><td align=top><tt>delivery_attempts</tt><td>Number of failed delivery attempts (e.g. over SMTP)"
-		        "<tr><td align=top><tt>field_list[].type</tt><td>Other SMB header fields (type)"
-		        "<tr><td align=top><tt>field_list[].data</tt><td>Other SMB header fields (data)"
-		        "<tr><td align=top><tt>can_read</tt><td>true if the current user can read this validated or unmoderated message"
-		        "</table>"
-		        "<br>"
-		        "The optional <i>client</i> argument is an instance of the <i>Client</i> class to be used for the "
-		        "security log header fields (e.g. sender IP address, hostname, protocol, and port). The "
-		        "global client object will be used if this parameter is omitted."
-		        "<br><br>"
-		        "The optional <i>rcpt_list</i> is an array of objects that specifies multiple recipients "
-		        "for a single message (e.g. bulk e-mail). Each recipient object in the array may include the following header properties "
-		        "(described above): <br>"
-		        "<i>to</i>, <i>to_ext</i>, <i>to_org</i>, <i>to_net_type</i>, <i>to_net_addr</i>, and <i>to_agent</i>"
+	{"save_msg",        js_save_msg,        2, JSTYPE_BOOLEAN,  JSDOCSTR("object header [,object client=*none*] [,body_text=\"\"] [,array rcpt_list=*none*]")
+	 , JSDOCSTR("Create a new message in message base.\n\n"
+		        "The *header* object may contain the following properties:\n"
+		        "\n| `subject` | Message subject *(required)* |\n"
+		        "| `to` | Recipient's name *(required)* |\n"
+		        "| `to_ext` | Recipient's user number (for local e-mail) |\n"
+		        "| `to_org` | Recipient's organization |\n"
+		        "| `to_net_type` | Recipient's network type (default: 0 for local) |\n"
+		        "| `to_net_addr` | Recipient's network address |\n"
+		        "| `to_agent` | Recipient's agent type |\n"
+		        "| `to_list` | Comma-separated list of primary recipients, RFC822-style |\n"
+		        "| `cc_list` | Comma-separated list of secondary recipients, RFC822-style |\n"
+		        "| `from` | Sender's name *(required)* |\n"
+		        "| `from_ext` | Sender's user number |\n| `from_org` | Sender's organization |\n"
+		        "| `from_net_type` | Sender's network type (default: 0 for local) |\n"
+		        "| `from_net_addr` | Sender's network address |\n"
+		        "| `from_agent` | Sender's agent type |\n| `from_ip_addr` | Sender's IP address (if "
+		        "available, for security tracking) |\n| `from_host_name` | Sender's host name (if "
+		        "available, for security tracking) |\n| `from_protocol` | TCP/IP protocol used by sender "
+		        "(if available, for security tracking) |\n"
+		        "| `from_port` | TCP/UDP port number used by sender (if available, for security tracking) "
+		        "|\n| `sender_userid` | Sender's user ID (if available, for security tracking) |\n"
+		        "| `sender_server` | Server's host name (if available, for security tracking) |\n"
+		        "| `sender_time` | Time/Date message was received from sender (if available, for security "
+		        "tracking) |\n| `replyto` | Replies should be sent to this name |\n"
+		        "| `replyto_ext` | Replies should be sent to this user number |\n"
+		        "| `replyto_org` | Replies should be sent to organization |\n"
+		        "| `replyto_net_type` | Replies should be sent to this network type |\n"
+		        "| `replyto_net_addr` | Replies should be sent to this network address |\n"
+		        "| `replyto_agent` | Replies should be sent to this agent type |\n"
+		        "| `replyto_list` | Comma-separated list of mailboxes to reply-to, RFC822-style |\n"
+		        "| `mime_version` | MIME Version (optional; ignored if `field_list` already has a "
+		        "`MIME-Version:` line, as in a header read from a base) |\n"
+		        "| `content_type` | MIME Content-Type (optional; ignored if `field_list` already has a "
+		        "`Content-Type:` line, as in a header read from a base) |\n"
+		        "| `summary` | Message Summary (optional) |\n"
+		        "| `editor` | Message Editor used by author (optional) |\n"
+		        "| `tags` | Message Tags (space-delimited, optional) |\n"
+		        "| `id` | Message's RFC-822 compliant Message-ID |\n"
+		        "| `reply_id` | Message's RFC-822 compliant Reply-ID |\n"
+		        "| `reverse_path` | Message's SMTP sender address |\n"
+		        "| `forward_path` | Argument to SMTP 'RCPT TO' command |\n"
+		        "| `path` | Messages's NNTP path |\n| `newsgroups` | Message's NNTP newsgroups header |\n"
+		        "| `ftn_msgid` | FidoNet FTS-9 Message-ID |\n"
+		        "| `ftn_reply` | FidoNet FTS-9 Reply-ID |\n"
+		        "| `ftn_area` | FidoNet FTS-4 echomail AREA tag |\n"
+		        "| `ftn_flags` | FidoNet FSC-53 FLAGS |\n| `ftn_pid` | FidoNet FSC-46 Program Identifier "
+		        "|\n| `ftn_tid` | FidoNet FSC-46 Tosser Identifier |\n"
+		        "| `ftn_charset` | FidoNet FTS-5003 Character Set Identifier |\n"
+		        "| `date` | RFC-822 formatted date/time |\n"
+		        "| `attr` | Attribute bit-flags |\n| `auxattr` | Auxiliary attribute bit-flags |\n"
+		        "| `netattr` | Network attribute bit-flags |\n"
+		        "| `when_written_time` | Date/time (in time_t format) |\n"
+		        "| `when_written_zone` | Time zone (in SMB format) |\n"
+		        "| `when_written_zone_offset` | Time zone in minutes east of UTC |\n"
+		        "| `when_imported_time` | Date/time message was imported |\n"
+		        "| `when_imported_zone` | Time zone (in SMB format) |\n"
+		        "| `when_imported_zone_offset` | Time zone in minutes east of UTC |\n"
+		        "| `thread_id` | Thread identifier (originating message number) |\n"
+		        "| `thread_back` | Message number that this message is a reply to |\n"
+		        "| `thread_next` | Message number of the next reply to the original message in this thread "
+		        "|\n| `thread_first` | Message number of the first reply to this message |\n"
+		        "| `votes` | Bit-field of votes if ballot, maximum allowed votes per ballot if poll |\n"
+		        "| `priority` | Priority value following the *X-Priority* email header scheme (1 = "
+		        "highest, 3 = normal, 5 = lowest, 0 = unspecified) |\n"
+		        "| `delivery_attempts` | Number of failed delivery attempts (e.g. over SMTP) |\n"
+		        "| `field_list[].type` | Other SMB header fields (type) |\n"
+		        "| `field_list[].data` | Other SMB header fields (data) |\n"
+		        "| `can_read` | true if the current user can read this validated or unmoderated message |\n"
+		        "\n\\\nThe optional *client* argument is an instance of the *Client* class to be used for "
+		        "the security log header fields (e.g. sender IP address, hostname, protocol, and port). "
+		        "The global client object will be used if this parameter is omitted.\\\n"
+		        "\\\nThe optional *rcpt_list* is an array of objects that specifies multiple recipients "
+		        "for a single message (e.g. bulk e-mail). Each recipient object in the array may include "
+		        "the following header properties (described above): \\\n"
+		        "*to*, *to_ext*, *to_org*, *to_net_type*, *to_net_addr*, and *to_agent*"
 		        )
 	 , 312},
-	{"save_msg_from_file", js_save_msg_from_file, 2, JSTYPE_BOOLEAN, JSDOCSTR("<i>object</i> header, <i>string</i> body_path [,<i>array</i> rcpt_list=<i>none</i>]")
-	 , JSDOCSTR("Save a message to the message base, like <i>save_msg()</i>, with the body read natively from the file <i>body_path</i> "
-		        "(the body never becomes a JavaScript string). The <i>header</i> and <i>rcpt_list</i> are as for <i>save_msg()</i>. "
-		        "Returns <i>false</i> (see <i>last_error</i>) if the file is missing, unreadable or contains a NUL character."
-		        "<br><br>"
-		        "An entry of <i>rcpt_list</i> may include a <tt>netattr</tt> property, which replaces the header's network "
-		        "attribute bit-flags for that recipient's copy only (also for <i>save_msg()</i>).")
+	{"save_msg_from_file", js_save_msg_from_file, 2, JSTYPE_BOOLEAN, JSDOCSTR("object header, string body_path [,array rcpt_list=*none*]")
+	 , JSDOCSTR("Save a message to the message base, like *save_msg()*, with the body read natively from "
+		        "the file *body_path* (the body never becomes a JavaScript string). The *header* and "
+		        "*rcpt_list* are as for *save_msg()*. Returns *false* (see *last_error*) if the file is "
+		        "missing, unreadable or contains a NUL character.\\\n"
+		        "\\\nAn entry of *rcpt_list* may include a `netattr` property, which replaces the header's "
+		        "network attribute bit-flags for that recipient's copy only (also for *save_msg()*).")
 	 , 322},
-	{"copy_msg",        js_copy_msg,        3, JSTYPE_NUMBER,   JSDOCSTR("<i>number</i> msg_number, <i>MsgBase</i> dest [,<i>object</i> header_changes]")
-	 , JSDOCSTR("Copy a message into another open message base, returning the number of the new message in <i>dest</i> "
-		        "or <i>false</i> on failure (with <i>last_error</i> set on this message base).<br>"
-		        "Every header field, the attributes and the body (as stored) are copied unchanged, except the message number, "
-		        "the index record (built for the type of <i>dest</i>) and the thread links: "
-		        "<i>thread_id</i> becomes the copy's own number (a new thread) and "
-		        "<i>thread_back</i>, <i>thread_next</i> and <i>thread_first</i> are cleared; "
-		        "the <i>id</i> and <i>reply_id</i> strings are kept.<br>"
-		        "The optional <i>header_changes</i> object is applied to the copy before it is written; "
-		        "the only supported properties are <i>tags</i> and <i>attr</i> (<tt>MSG_DELETE</tt> in <i>attr</i> "
-		        "is not applied to the copy), and any other property fails the copy "
-		        "(<i>false</i>, with <i>last_error</i> and <i>status</i> set).<br>"
-		        "A message already marked for deletion is copied, and the copy is not marked for deletion.<br>"
-		        "A message with attached files is not copied (use <i>move_msg()</i>).")
+	{"copy_msg",        js_copy_msg,        3, JSTYPE_NUMBER,   JSDOCSTR("number msg_number, MsgBase dest [,object header_changes]")
+	 , JSDOCSTR("Copy a message into another open message base, returning the number of the new message in "
+		        "*dest* or *false* on failure (with *last_error* set on this message base).\\\n"
+		        "Every header field, the attributes and the body (as stored) are copied unchanged, except "
+		        "the message number, the index record (built for the type of *dest*) and the thread links: "
+		        "*thread_id* becomes the copy's own number (a new thread) and *thread_back*, *thread_next* "
+		        "and *thread_first* are cleared; the *id* and *reply_id* strings are kept.\\\n"
+		        "The optional *header_changes* object is applied to the copy before it is written; the "
+		        "only supported properties are *tags* and *attr* (`MSG_DELETE` in *attr* is not applied to "
+		        "the copy), and any other property fails the copy (*false*, with *last_error* and *status* "
+		        "set).\\\nA message already marked for deletion is copied, and the copy is not marked for "
+		        "deletion.\\\nA message with attached files is not copied (use *move_msg()*).")
 	 , 322},
-	{"move_msg",        js_move_msg,        3, JSTYPE_NUMBER,   JSDOCSTR("<i>number</i> msg_number, <i>MsgBase</i> dest [,<i>object</i> header_changes]")
-	 , JSDOCSTR("Copy a message into another open message base, as <i>copy_msg()</i> does, and mark the original for deletion, "
-		        "returning the number of the new message in <i>dest</i> or <i>false</i> on failure "
-		        "(with <i>last_error</i> set on this message base).<br>"
-		        "If the original cannot be marked for deletion, the outcome depends on its state when read back: "
-		        "still not marked, the copy is marked for deletion instead and <i>false</i> is returned; "
-		        "marked despite the error, the copy is kept and the move succeeds; "
-		        "unreadable, the copy is kept and <i>false</i> is returned, so a live duplicate can remain in "
-		        "<i>dest</i> (<i>last_error</i> says so). "
-		        "If another process (e.g. a concurrent move of the same message) marked the original for deletion "
-		        "after it was read, the copy is marked for deletion and <i>false</i> is returned.<br>"
-		        "Any attached files are left in place and passed to the copy: the original no longer refers to them.<br>"
-		        "A message already marked for deletion, or a <i>dest</i> that is this message base, is refused.")
+	{"move_msg",        js_move_msg,        3, JSTYPE_NUMBER,   JSDOCSTR("number msg_number, MsgBase dest [,object header_changes]")
+	 , JSDOCSTR("Copy a message into another open message base, as *copy_msg()* does, and mark the "
+		        "original for deletion, returning the number of the new message in *dest* or *false* on "
+		        "failure (with *last_error* set on this message base).\\\n"
+		        "If the original cannot be marked for deletion, the outcome depends on its state when read "
+		        "back: still not marked, the copy is marked for deletion instead and *false* is returned; "
+		        "marked despite the error, the copy is kept and the move succeeds; unreadable, the copy is "
+		        "kept and *false* is returned, so a live duplicate can remain in *dest* (*last_error* says "
+		        "so). If another process (e.g. a concurrent move of the same message) marked the original "
+		        "for deletion after it was read, the copy is marked for deletion and *false* is "
+		        "returned.\\\nAny attached files are left in place and passed to the copy: the original no "
+		        "longer refers to them.\\\nA message already marked for deletion, or a *dest* that is this "
+		        "message base, is refused.")
 	 , 322},
 	{"purge",           js_purge,           0, JSTYPE_NUMBER,   JSDOCSTR("")
-	 , JSDOCSTR("Free the messages marked for deletion: their index records, headers and data "
-		        "(data shared with other messages, e.g. saved with a <i>rcpt_list</i>, is kept for them). "
-		        "Returns the number of messages purged (<tt>0</tt> when there was nothing to purge, so test for "
-		        "failure with <tt>=== false</tt>) or <i>false</i> on failure (see <i>last_error</i>). "
-		        "A failure after the index was rewritten leaves the purged messages out of the index "
-		        "even though freeing their blocks failed (<i>last_error</i> says so). "
-		        "The remaining messages keep their numbers and order. Attached files are not removed. "
-		        "Unlike the daily e-mail maintenance, which expires old mail and so spares permanent messages, "
-		        "a message marked for deletion is purged even if it is also marked permanent.<br>"
-		        "Allowed only on a message base opened by path: the e-mail message base and the sub-boards "
-		        "are maintained by the BBS and are refused, as is a file base.")
+	 , JSDOCSTR("Free the messages marked for deletion: their index records, headers and data (data shared "
+		        "with other messages, e.g. saved with a *rcpt_list*, is kept for them). Returns the number "
+		        "of messages purged (`0` when there was nothing to purge, so test for failure with `=== "
+		        "false`) or *false* on failure (see *last_error*). A failure after the index was rewritten "
+		        "leaves the purged messages out of the index even though freeing their blocks failed "
+		        "(*last_error* says so). The remaining messages keep their numbers and order. Attached "
+		        "files are not removed. Unlike the daily e-mail maintenance, which expires old mail and so "
+		        "spares permanent messages, a message marked for deletion is purged even if it is also "
+		        "marked permanent.\\\nAllowed only on a message base opened by path: the e-mail message "
+		        "base and the sub-boards are maintained by the BBS and are refused, as is a file base.")
 	 , 322},
-	{"get_msg_parts",   js_get_msg_parts,   1, JSTYPE_ARRAY,    JSDOCSTR("<i>number</i> msg_number")
-	 , JSDOCSTR("Return an array of the leaf MIME parts of a message, in document order, or <i>null</i> on failure "
-		        "(see <i>last_error</i>). Each element is an object with the properties: "
-		        "<i>id</i> (a dotted path, e.g. <tt>\"1\"</tt> or <tt>\"2.1\"</tt>), "
-		        "<i>content_type</i> (lowercase, without parameters), <i>charset</i> (lowercase or empty), "
-		        "<i>name</i> (file name, or empty), <i>content_id</i> (without angle brackets), "
-		        "<i>disposition</i> (<tt>inline</tt>, <tt>attachment</tt> or empty) and "
-		        "<i>size</i> (the decoded length, in bytes).<br>"
-		        "A message that is not MIME-encoded is one <tt>text/plain</tt> part, whose <i>charset</i> is "
-		        "<tt>utf-8</tt> for a UTF-8 message, else that of its FidoNet charset (CHRS) header field, else "
-		        "<tt>cp437</tt> for a local, FidoNet or QWK message, else <tt>windows-1252</tt>.<br>"
-		        "Multiparts nested more than 16 levels deep are one <tt>application/octet-stream</tt> part.")
+	{"get_msg_parts",   js_get_msg_parts,   1, JSTYPE_ARRAY,    JSDOCSTR("number msg_number")
+	 , JSDOCSTR("Return an array of the leaf MIME parts of a message, in document order, or *null* on "
+		        "failure (see *last_error*). Each element is an object with the properties: *id* (a dotted "
+		        "path, e.g. `\"1\"` or `\"2.1\"`), *content_type* (lowercase, without parameters), "
+		        "*charset* (lowercase or empty), *name* (file name, or empty), *content_id* (without angle "
+		        "brackets), *disposition* (`inline`, `attachment` or empty) and *size* (the decoded "
+		        "length, in bytes).\\\nA message that is not MIME-encoded is one `text/plain` part, whose "
+		        "*charset* is `utf-8` for a UTF-8 message, else that of its FidoNet charset (CHRS) header "
+		        "field, else `cp437` for a local, FidoNet or QWK message, else `windows-1252`.\\\n"
+		        "Multiparts nested more than 16 levels deep are one `application/octet-stream` part.")
 	 , 322},
-	{"save_msg_part",   js_save_msg_part,   3, JSTYPE_BOOLEAN,  JSDOCSTR("<i>number</i> msg_number, <i>string</i> part_id, <i>string</i> path")
-	 , JSDOCSTR("Write the decoded content of a part (an <i>id</i> from <i>get_msg_parts()</i>) of a message "
-		        "to the file <i>path</i>, natively (the content never becomes a JavaScript string). "
-		        "Part id <tt>\"0\"</tt> writes the whole message body as stored (not decoded). "
-		        "Returns <i>false</i> on failure (see <i>last_error</i>).")
+	{"save_msg_part",   js_save_msg_part,   3, JSTYPE_BOOLEAN,  JSDOCSTR("number msg_number, string part_id, string path")
+	 , JSDOCSTR("Write the decoded content of a part (an *id* from *get_msg_parts()*) of a message to the "
+		        "file *path*, natively (the content never becomes a JavaScript string). Part id `\"0\"` "
+		        "writes the whole message body as stored (not decoded). Returns *false* on failure (see "
+		        "*last_error*).")
 	 , 322},
-	{"vote_msg",        js_vote_msg,        1, JSTYPE_BOOLEAN,  JSDOCSTR("<i>object</i> header")
-	 , JSDOCSTR("Create a new vote in message base.<p>The <i>header</i> object should contain the following properties:<br>"
-		        "<table>"
-		        "<tr><td align=top><tt>from</tt><td>Sender's name <i>(required)</i>"
-		        "<tr><td align=top><tt>from_ext</tt><td>Sender's user number (if applicable)"
-		        "<tr><td align=top><tt>from_net_type</tt><td>Sender's network type (default: 0 for local)"
-		        "<tr><td align=top><tt>from_net_addr</tt><td>Sender's network address"
-		        "<tr><td align=top><tt>reply_id</tt><td>The Reply-ID of the message being voted on (or specify thread_back)"
-		        "<tr><td align=top><tt>thread_back</tt><td>Message number of the message being voted on"
-		        "<tr><td align=top><tt>attr</tt><td>Should be either MSG_UPVOTE, MSG_DOWNVOTE, or MSG_VOTE (if answer to poll)"
-		        "</table>"
+	{"vote_msg",        js_vote_msg,        1, JSTYPE_BOOLEAN,  JSDOCSTR("object header")
+	 , JSDOCSTR("Create a new vote in message base.\n\nThe *header* object should contain the following "
+		        "properties:\n\n| `from` | Sender's name *(required)* |\n"
+		        "| `from_ext` | Sender's user number (if applicable) |\n"
+		        "| `from_net_type` | Sender's network type (default: 0 for local) |\n"
+		        "| `from_net_addr` | Sender's network address |\n"
+		        "| `reply_id` | The Reply-ID of the message being voted on (or specify thread_back) |\n"
+		        "| `thread_back` | Message number of the message being voted on |\n"
+		        "| `attr` | Should be either MSG_UPVOTE, MSG_DOWNVOTE, or MSG_VOTE (if answer to poll) |"
 		        )
 	 , 317},
-	{"add_poll",        js_add_poll,        1, JSTYPE_BOOLEAN,  JSDOCSTR("<i>object</i> header")
-	 , JSDOCSTR("Create a new poll in message base.<p>The <i>header</i> object should contain the following properties:<br>"
-		        "<table>"
-		        "<tr><td align=top><tt>subject</tt><td>Polling question <i>(required)</i>"
-		        "<tr><td align=top><tt>from</tt><td>Sender's name <i>(required)</i>"
-		        "<tr><td align=top><tt>from_ext</tt><td>Sender's user number (if applicable)"
-		        "<tr><td align=top><tt>from_net_type</tt><td>Sender's network type (default: 0 for local)"
-		        "<tr><td align=top><tt>from_net_addr</tt><td>Sender's network address"
-		        "</table>"
+	{"add_poll",        js_add_poll,        1, JSTYPE_BOOLEAN,  JSDOCSTR("object header")
+	 , JSDOCSTR("Create a new poll in message base.\n\nThe *header* object should contain the following "
+		        "properties:\n\n| `subject` | Polling question *(required)* |\n"
+		        "| `from` | Sender's name *(required)* |\n"
+		        "| `from_ext` | Sender's user number (if applicable) |\n"
+		        "| `from_net_type` | Sender's network type (default: 0 for local) |\n"
+		        "| `from_net_addr` | Sender's network address |"
 		        )
 	 , 317},
-	{"close_poll",      js_close_poll,      2, JSTYPE_BOOLEAN,  JSDOCSTR("message number, user name or alias")
+	{"close_poll",      js_close_poll,      2, JSTYPE_BOOLEAN,  JSDOCSTR("number message_number, string user_name_or_alias")
 	 , JSDOCSTR("Close an existing poll")
 	 , 317},
-	{"how_user_voted",      js_how_user_voted,      2, JSTYPE_NUMBER,   JSDOCSTR("message number, user name or alias")
+	{"how_user_voted",      js_how_user_voted,      2, JSTYPE_NUMBER,   JSDOCSTR("number message_number, string user_name_or_alias")
 	 , JSDOCSTR("Return 0 for no votes, 1 for an up-vote, 2 for a down-vote, or in the case of a poll-response: a bit-field of votes.")
 	 , 317},
-	{"dump_msg_header",     js_dump_msg_header,     1,  JSTYPE_ARRAY,   JSDOCSTR("<i>object</i> header")
+	{"dump_msg_header",     js_dump_msg_header,     1,  JSTYPE_ARRAY,   JSDOCSTR("object header")
 	 , JSDOCSTR("Dump a message header object to an array of strings for diagnostic uses")
 	 , 31702},
 	{0}
@@ -4496,24 +4494,6 @@ js_msgbase_constructor(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 
-#ifdef BUILD_JSDOCS
-	js_DescribeSyncObject(cx, obj, "Class used for accessing message bases", 310);
-	js_DescribeSyncConstructor(cx, obj, "To create a new MsgBase object: "
-	                           "<tt>var msgbase = new MsgBase(<i>string</i> code_or_path, [<i>bool</i> is_path=false], [<i>bool</i> is_email=false])</tt><br>"
-	                           "where <i>code_or_path</i> is a sub-board internal code, or <tt>'mail'</tt> for the e-mail message base.<br>"
-	                           "When <i>is_path</i> is <tt>true</tt>, the string parameter specifies the path to a message base (not an internal code) - new behavior in v3.21.<br>"
-	                           "When <i>is_path</i> and <i>is_email</i> are both <tt>true</tt>, <tt>open()</tt> creates a new message base as an e-mail base "
-	                           "(index records hold user numbers, duplicate messages are allowed) and fails if an existing message base is not an e-mail base "
-	                           "- new behavior in v3.22."
-	                           "<p>"
-	                           "The MsgBase retrieval methods that accept a <tt>by_offset</tt> argument as their optional first boolean argument "
-	                           "will interpret the following <i>number</i> argument as either a 1-based unique message number (by_offset=<tt>false</tt>) "
-	                           "or a 0-based message index-offset (by_offset=<tt>true</tt>). Retrieving messages by offset is faster than by number or "
-	                           "message-id (string). Passing an existing message <i>header object</i> to the retrieval methods that support it (e.g. <tt>get_msg_body()</tt>) "
-	                           "is even faster. "
-	                           );
-	js_CreateArrayOfStrings(cx, obj, "_property_desc_list", msgbase_prop_desc, JSPROP_READONLY);
-#endif
 
 	if (is_path) {
 		p->smb.subnum = scfg->total_subs; // Not INVALID_SUB as that indicates the mail base here
@@ -4533,12 +4513,6 @@ js_msgbase_constructor(JSContext *cx, uintN argc, jsval *arglist)
 #endif
 
 		js_CreateMsgAreaProperties(cx, scfg, cfgobj, p->smb.subnum);
-#ifdef BUILD_JSDOCS
-		js_DescribeSyncObject(cx, cfgobj
-		                      , "Configuration parameters for this message area (<i>sub-boards only</i>) "
-		                      "- <small>READ ONLY</small>"
-		                      , 310);
-#endif
 		JS_DefineProperty(cx, obj, "cfg", OBJECT_TO_JSVAL(cfgobj)
 		                  , NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY);
 		snprintf(p->smb.file, sizeof(p->smb.file), "%s%s"
@@ -4577,22 +4551,106 @@ JSObject* js_CreateMsgBaseClass(JSContext* cx, JSObject* parent)
 	if (JS_GetProperty(cx, parent, js_msgbase_class.name, &val) && !JSVAL_NULL_OR_VOID(val)) {
 		JS_ValueToObject(cx, val, &constructor);
 		pobj = JS_DefineObject(cx, constructor, "IndexPrototype", NULL, NULL, JSPROP_PERMANENT | JSPROP_ENUMERATE);
-#ifdef BUILD_JSDOCS
-		if (pobj) {
-			js_DescribeSyncObject(cx, pobj, "Prototype for all index objects.  Can be used to extend these objects.", 317);
-		}
-#endif
 		pobj = JS_DefineObject(cx, constructor, "HeaderPrototype", NULL, NULL, JSPROP_PERMANENT | JSPROP_ENUMERATE);
-#ifdef BUILD_JSDOCS
-		if (pobj) {
-			js_DescribeSyncObject(cx, pobj, "Prototype for all header objects.  Can be used to extend these objects.", 317);
-		}
-#endif
 		(void)pobj;
 	}
 
 	return obj;
 }
 
+
+#ifdef BUILD_JSDOCS
+static jsSyncPropertySpec js_msgbase_cfg_doc_properties[] = {
+/*		 name,	tinyid,	flags,	ver	*/
+	{   "index",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	312
+	    , JSDOCSTR("Index into sub_list array (or -1 if not in array)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "grp_index",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	314
+	    , JSDOCSTR("Group's index into grp_list array") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "number",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31005
+	    , JSDOCSTR("Unique (zero-based) number for this sub-board") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "grp_number",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31012
+	    , JSDOCSTR("Group number") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "grp_name",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	312
+	    , JSDOCSTR("Group name") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "code",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31009
+	    , JSDOCSTR("Sub-board internal code") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "name",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31009
+	    , JSDOCSTR("Sub-board name") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "description",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31009
+	    , JSDOCSTR("Sub-board description") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "qwk_name",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31009
+	    , JSDOCSTR("QWK conference name") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "area_tag",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	319
+	    , JSDOCSTR("Area tag for FidoNet-style echoes, a.k.a. EchoTag") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "newsgroup",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31009
+	    , JSDOCSTR("Newsgroup name (as configured or dynamically generated)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "ars",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	311
+	    , JSDOCSTR("Sub-board access requirements") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "read_ars",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	311
+	    , JSDOCSTR("Sub-board reading requirements") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "post_ars",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	311
+	    , JSDOCSTR("Sub-board posting requirements") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "operator_ars",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	311
+	    , JSDOCSTR("Sub-board operator requirements") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "moderated_ars",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	311
+	    , JSDOCSTR("Sub-board moderated-user requirements (if non-blank)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "data_dir",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31009
+	    , JSDOCSTR("Sub-board data storage location") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "fidonet_addr",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	320
+	    , JSDOCSTR("FidoNet node address") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "fidonet_origin",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31009
+	    , JSDOCSTR("FidoNet origin line") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "qwknet_tagline",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31009
+	    , JSDOCSTR("QWK Network tagline") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "settings",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31009
+	    , JSDOCSTR("Toggle options (bit-flags) - see `SUB_*` in `sbbsdefs.js` for details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "ptridx",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31009
+	    , JSDOCSTR("Index into message scan configuration/pointer file") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "qwk_conf",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31009
+	    , JSDOCSTR("QWK conference number") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "max_crcs",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31005
+	    , JSDOCSTR("Configured maximum number of message CRCs to store (for dupe checking)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "max_msgs",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31005
+	    , JSDOCSTR("Configured maximum number of messages before purging") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "max_age",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31005
+	    , JSDOCSTR("Configured maximum age (in days) of messages before expiration") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "print_mode",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31702
+	    , JSDOCSTR("Additional print mode flags to use when printing messages - see `P_*` in `sbbsdefs.js` "
+		"for details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "print_mode_neg",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31702
+	    , JSDOCSTR("Print mode flags to *negate* when printing messages - see `P_*` in `sbbsdefs.js` for "
+		"details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{0}
+};
+
+void js_register_msgbase_docs(jsdoc_registry_t* reg)
+{
+	{
+		jsdoc_object_t obj = {"MsgBase", js_msgbase_desc, 310, js_msgbase_properties, js_msgbase_functions, NULL, js_msgbase_desc_ctor, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"MsgBase.cfg", "Configuration parameters for this message area (*sub-boards only*) - READ ONLY", 31000, NULL, NULL, NULL, NULL, NULL, 0, js_msgbase_cfg_doc_properties};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"MsgBase (class)", NULL, 0, NULL, NULL, NULL, NULL, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"MsgBase.IndexPrototype", "Prototype for all index objects.  Can be used to extend these objects.", 31700, NULL, NULL, NULL, NULL, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"MsgBase.HeaderPrototype", "Prototype for all header objects.  Can be used to extend these objects.", 31700, NULL, NULL, NULL, NULL, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+}
+#endif
 
 #endif  /* JAVSCRIPT */

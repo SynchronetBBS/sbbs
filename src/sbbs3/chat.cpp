@@ -545,7 +545,7 @@ void sbbs_t::multinodechat(int channel)
 		if (sys_status & SS_ABORT)
 			break;
 	}
-	term->lncntr = 0;
+	reset_pause();
 	if (gurubuf != NULL)
 		free(gurubuf);
 }
@@ -615,7 +615,7 @@ bool sbbs_t::guru_page(void)
 /****************************************************************************/
 void sbbs_t::chatsection()
 {
-	exec_mod("chat section", cfg.chatsec_mod);
+	exec_mod(&cfg.chatsec_mod);
 }
 
 /****************************************************************************/
@@ -817,10 +817,6 @@ void sbbs_t::privchat(bool forced, int node_num)
 		sys_status |= SS_SPLITP;
 	else
 		sys_status &= ~SS_SPLITP;
-	/*
-	if(!(useron.misc&EXPERT))
-		menu("privchat");
-	*/
 
 	if (!(sys_status & SS_SPLITP)) {
 		if (forced)
@@ -893,7 +889,7 @@ void sbbs_t::privchat(bool forced, int node_num)
 	sync();
 
 	if (sys_status & SS_SPLITP) {
-		term->lncntr = 0;
+		reset_pause();
 		cls();
 		term->save_cursor_pos();
 		term->gotoxy(1, 13);
@@ -907,7 +903,7 @@ void sbbs_t::privchat(bool forced, int node_num)
 	}
 
 	while (online && (forced || !(sys_status & SS_ABORT))) {
-		term->lncntr = 0;
+		reset_pause();
 		if (sys_status & SS_SPLITP)
 			term->lbuflen = 0;
 		action = NODE_PCHT;
@@ -1321,7 +1317,7 @@ void sbbs_t::nodemsg()
 	if (nodemsg_inside > 1)    /* nested once only */
 		return;
 	nodemsg_inside++;
-	if (exec_mod("private message", cfg.privatemsg_mod) == 0) {
+	if (exec_mod(&cfg.privatemsg_mod) == 0) {
 		nodemsg_inside--;
 		return;
 	}
@@ -1337,14 +1333,14 @@ void sbbs_t::nodemsg()
 		mnemonics(text[PrivateMsgPrompt]);
 		clearabort();
 		while (online) {      /* Watch for incoming messages */
-			ch = toupper(inkey(K_NONE, 1000));
+			ch = toupper(inkey(K_LIGHTBAR, 1000));
 			if (ch && strchr("TMCQ\r", ch))
 				break;
 			if (sys_status & SS_ABORT)
 				break;
 			if (getnodedat(cfg.node_num, &thisnode, false)) {
 				if (thisnode.misc & (NODE_MSGW | NODE_NMSG)) {
-					term->lncntr = 0;   /* prevent pause prompt */
+					reset_pause();
 					term->saveline();
 					term->newline();
 					if (thisnode.misc & NODE_NMSG)

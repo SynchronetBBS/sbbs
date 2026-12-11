@@ -1,5 +1,5 @@
 /* This is a script that lets the user choose a file area,
- * with either a lightbar or traditional user interface.
+ * with a RIP, lightbar, or traditional user interface.
  *
  * Date       Author          Description
  * ... Trimmed comments ...
@@ -123,6 +123,11 @@
  *                            Version number update to match the message area chooser.
  *                            It seems this file area chooser doesn't have the same
  *                            text alignment issue.
+ * 2026-12-01 Eric Oulashin   Version 1.51
+ *                            Added RIP support for RIP terminals: RIP monospace
+ *                            font, and a RIP scrollbar when the list does not fit.
+ *                            New user setting: "Use RIP for RIP terminal" (default on).
+ *                            Updated with the help of Cursor AI.
  */
 
 // TODO: Failing silently when 1st argument is true
@@ -168,8 +173,8 @@ if (system.version_num < 31400)
 }
 
 // Version & date variables
-var DD_FILE_AREA_CHOOSER_VERSION = "1.50";
-var DD_FILE_AREA_CHOOSER_VER_DATE = "2026-09-02";
+var DD_FILE_AREA_CHOOSER_VERSION = "1.51";
+var DD_FILE_AREA_CHOOSER_VER_DATE = "2026-12-01";
 
 // Keyboard input key codes
 var CTRL_H = "\x08";
@@ -266,6 +271,11 @@ function DDFileAreaChooser()
 	// interface.  The lightbar interface will still only be used if the
 	// user's terminal supports ANSI.
 	this.useLightbarInterface = true;
+	// useRIP is set after the configuration is read. When the terminal supports
+	// RIP, the chooser draws a RIPScrip list instead of the ANSI/traditional UI.
+	this.useRIP = false;
+	this.ripScreenTitle = "";
+	this.ripColumnHeader = "";
 
 	this.areaNumLen = 4; // TODO: Make dynamic?
 	this.descFieldLen = 67; // Description field length
@@ -292,7 +302,9 @@ function DDFileAreaChooser()
 		// When changing to a different file library, whether to remember/use
 		// the last directory in each file library as the currently selected
 		// directory
-		rememberLastDirWhenChangingLib: false
+		rememberLastDirWhenChangingLib: false,
+		// When the terminal supports RIP, use the RIP interface. Default on.
+		useRIPForRIPTerminal: true
 	};
 	// The user's last chosen directories for each file library. The key is
 	// the library name and the value is the internal code for the user's last
@@ -325,11 +337,16 @@ function DDFileAreaChooser()
 	this.getMaxItemsCountInHierarchy = DDFileAreaChooser_getMaxItemsCountInHierarchy;
 	this.DoUserSettings_Scrollable = DDFileAreaChooser_DoUserSettings_Scrollable;
 	this.DoUserSettings_Traditional = DDFileAreaChooser_DoUserSettings_Traditional;
+	this.DoUserSettings_RIP = DDFileAreaChooser_DoUserSettings_RIP;
+	this.ApplyColumnWidths = DDFileAreaChooser_ApplyColumnWidths;
+	this.SetDirPrintfWidthsForLib = DDFileAreaChooser_SetDirPrintfWidthsForLib;
 
 	// Read the settings from the config file.
 	this.ReadConfigFile();
 	// Read the user settings
 	this.ReadUserSettingsFile();
+	this.useRIP = false;
+	ddacApplyUseRIPSetting(this);
     
     // lib_list will be set up with a file library/directory structure for
     // the chooser to use to let the user choose a file lib & directory. It
@@ -344,21 +361,9 @@ function DDFileAreaChooser()
 		if (this.lib_list[i].hasOwnProperty("items") && this.lib_list[i].items.length > maxDirsInAnyLib)
 			maxDirsInAnyLib = this.lib_list[i].items.length;
 	}
-	this.numDirsLen = Math.max(4, Math.max(1, maxDirsInAnyLib.toString().length));
-	this.descFieldLen = console.screen_columns - this.areaNumLen - this.numDirsLen - 5;
-
-	// printf strings used for outputting the file libraries
-	this.fileLibPrintfStr = " " + this.colors.areaNum + "%" + this.areaNumLen + "d "
-	                      + this.colors.desc + "%-" + this.descFieldLen
-	                      + "s " + this.colors.numItems + "%" + this.numDirsLen + "d";
-	this.fileLibHighlightPrintfStr = "\x01n" + this.colors.bkgHighlight + " "
-	                               + this.colors.areaNumHighlight + "%" + this.areaNumLen + "d "
-	                               + this.colors.descHighlight + "%-" + this.descFieldLen
-	                               + "s " + this.colors.numItemsHighlight + "%" + this.numDirsLen + "d";
-	this.fileLibListHdrPrintfStr = this.colors.header + " %5s %-"
-	                             + +(this.descFieldLen-2) + "s %6s";
-	this.fileDirHdrPrintfStr = this.colors.header + " %5s %-"
-	                         + +(this.descFieldLen-3) + "s %-7s";
+	this.baseNumDirsLen = Math.max(4, Math.max(1, maxDirsInAnyLib.toString().length));
+	this.numDirsLen = this.baseNumDirsLen;
+	this.ApplyColumnWidths();
 	// Lightbar mode key help line
 	this.lightbarKeyHelpText = "\x01n" + this.colors.lightbarHelpLineHotkey
 	              + this.colors.lightbarHelpLineBkg + "@CLEAR_HOT@@`Up`" + KEY_UP + "@"
@@ -500,14 +505,17 @@ function DDFileAreaChooser_SelectFileArea(pChooseLib)
 	var selectionLoopContinueOn = true;
 	while (selectionLoopContinueOn)
 	{
-		console.clear("\x01n");
-
-		// Write the header ANSI/ASC if there is one
-		if (this.areaChangeHdrLines.length > 0)
+		if (!this.useRIP)
 		{
-			this.DisplayAreaChgHdr(1, false);
-			console.attributes = "N";
-			console.crlf();
+			console.clear("\x01n");
+
+			// Write the header ANSI/ASC if there is one
+			if (this.areaChangeHdrLines.length > 0)
+			{
+				this.DisplayAreaChgHdr(1, false);
+				console.attributes = "N";
+				console.crlf();
+			}
 		}
 
 		// If we're displaying the file libraries (top level), then we'll output 1
@@ -519,8 +527,11 @@ function DDFileAreaChooser_SelectFileArea(pChooseLib)
 		else
 		{
 			menuTopRow = this.areaChangeHdrLines.length + 3;
-			printf("\x01n%sDirectories of \x01h%s\x01n", this.colors.fileAreaHdr, chosenLibOrSubdirName.substr(0, console.screen_columns - directoriesLabelLen - 1));
-			console.crlf();
+			if (!this.useRIP)
+			{
+				printf("\x01n%sDirectories of \x01h%s\x01n", this.colors.fileAreaHdr, chosenLibOrSubdirName.substr(0, console.screen_columns - directoriesLabelLen - 1));
+				console.crlf();
+			}
 		}
 		var createMenuRet = this.CreateLightbarMenu(libName, fileLibStructure, previousFileLibStructures.length+1, menuTopRow, selectedItemIdx, numItemsWidth);
 		if (this.useLightbarInterface && console.term_supports(USER_ANSI))
@@ -542,11 +553,36 @@ function DDFileAreaChooser_SelectFileArea(pChooseLib)
 		// Write the header lines, & write the key help line at the bottom of the screen
 		var numItemsColLabel = createMenuRet.allDirs ? "Files" : "Items";
 		//this.DisplayMenuHdrWithNumItems(createMenuRet.itemNumWidth, createMenuRet.descWidth-3, createMenuRet.numItemsWidth, numItemsColLabel);
-		if (this.useLightbarInterface && console.term_supports(USER_ANSI))
+		if (this.useRIP)
+		{
+			if (fileLibStructure == this.lib_list || chosenLibOrSubdirName.length == 0)
+				this.ripScreenTitle = "File Libraries";
+			else
+				this.ripScreenTitle = "Directories of " + chosenLibOrSubdirName;
+			// Size the header from the RIP row widths. The old call used the
+			// 80-column count field, which is narrower than "# Items" / "# Files",
+			// so the last two letters sat past the scrollbar.
+			var countLabel = "# " + numItemsColLabel;
+			var itemNumW = this.areaNumLen + 2;
+			var descW = createMenuRet.descWidth;
+			var countW = ddacRIPVisibleItemChars() - itemNumW - descW - 2;
+			if (countW < countLabel.length)
+			{
+				descW -= (countLabel.length - countW);
+				if (descW < 1)
+					descW = 1;
+				countW = countLabel.length;
+			}
+			var itemNumLabel = (itemNumW >= 5 ? "Item#" : "#");
+			this.ripColumnHeader = format("%" + itemNumW + "s %-" + descW + "s %" + countW + "s",
+			                              itemNumLabel, "Description", countLabel);
+			ddacRIPDrawChrome(this.ripScreenTitle, this.ripColumnHeader, DDAC_RIP_KEY_HELP, true, this.colors);
+		}
+		else if (this.useLightbarInterface && console.term_supports(USER_ANSI))
 			this.DisplayMenuHdrWithNumItems(numItemsWidth, createMenuRet.descWidth-3, createMenuRet.numItemsWidth, numItemsColLabel);
 		else
 			this.DisplayMenuHdrWithNumItems(numItemsWidth, createMenuRet.descWidth-2, createMenuRet.numItemsWidth, numItemsColLabel); // TODO
-		if (!this.useLightbarInterface || !console.term_supports(USER_ANSI))
+		if (!this.useRIP && (!this.useLightbarInterface || !console.term_supports(USER_ANSI)))
 			console.crlf(); // Not drawing the hotkey help line (this.WriteKeyHelpLine();)
 
 		// Show the menu in a loop and get user input
@@ -557,6 +593,14 @@ function DDFileAreaChooser_SelectFileArea(pChooseLib)
 		var menuContinueOn = true;
 		while (menuContinueOn)
 		{
+			// RIP chrome is outside the menu rectangle. Repaint it when a dialog
+			// has covered the viewport, or when the status line needs a refresh.
+			if (this.useRIP && (writeHdrLines || writeKeyHelpLine))
+			{
+				ddacRIPDrawChrome(this.ripScreenTitle, this.ripColumnHeader, DDAC_RIP_KEY_HELP, writeHdrLines, this.colors);
+				writeHdrLines = false;
+				writeKeyHelpLine = false;
+			}
 			// Draw the header lines and key help line if needed
 			if (writeHdrLines)
 			{
@@ -583,21 +627,32 @@ function DDFileAreaChooser_SelectFileArea(pChooseLib)
 			// exit with the return value being null and the user's input in lastUserInput.  Test to see
 			// if the user typed a number (it will be a single number), and if it's within the number of
 			// menu items, set selectedMenuIdx to the menu item index.
-			if (this.useLightbarInterface && console.term_supports(USER_ANSI) && lastUserInputUpper.match(/[0-9]/))
+			if ((this.useRIP || (this.useLightbarInterface && console.term_supports(USER_ANSI))) && lastUserInputUpper.match(/[0-9]/))
 			{
 				var userInputNum = parseInt(lastUserInputUpper);
 				if (!isNaN(userInputNum) && userInputNum >= 1 && userInputNum <= menu.NumItems())
 				{
-					// Put the user's input back in the input buffer to
-					// be used for getting the rest of the message number.
-					console.ungetstr(lastUserInputUpper);
-					// Go to the last row on the screen and prompt for the full item number
-					console.gotoxy(1, console.screen_rows);
-					console.clearline("\x01n");
-					console.gotoxy(1, console.screen_rows);
 					var itemPromptWord = createMenuRet.allDirs ? "item" : "directory";
-					printf("\x01cChoose %s #: \x01h", itemPromptWord);
-					var userInput = console.getnum(menu.NumItems());
+					var userInput;
+					if (this.useRIP)
+					{
+						var enteredNum = ddacRIPGetLine("Choose " + itemPromptWord + " #:", menu.NumItems().toString().length, lastUserInputUpper);
+						userInput = parseInt(enteredNum, 10);
+						if (isNaN(userInput))
+							userInput = 0;
+					}
+					else
+					{
+						// Put the user's input back in the input buffer to
+						// be used for getting the rest of the message number.
+						console.ungetstr(lastUserInputUpper);
+						// Go to the last row on the screen and prompt for the full item number
+						console.gotoxy(1, console.screen_rows);
+						console.clearline("\x01n");
+						console.gotoxy(1, console.screen_rows);
+						printf("\x01cChoose %s #: \x01h", itemPromptWord);
+						userInput = console.getnum(menu.NumItems());
+					}
 					if (userInput > 0)
 					{
 						selectedMenuIdx = userInput - 1;
@@ -621,11 +676,19 @@ function DDFileAreaChooser_SelectFileArea(pChooseLib)
 					{
 						// The user didn't make a selection.  So, we need to refresh the
 						// screen (including the header, due to things being moved down one line).
-						if (this.useLightbarInterface && console.term_supports(USER_ANSI))
-							console.gotoxy(1, 1);
-						this.DisplayMenuHdrWithNumItems(createMenuRet.itemNumWidth, createMenuRet.descWidth-3, createMenuRet.numItemsWidth, numItemsColLabel);
-						if (this.useLightbarInterface && console.term_supports(USER_ANSI))
-							this.WriteKeyHelpLine();
+						if (this.useRIP)
+						{
+							writeHdrLines = true;
+							writeKeyHelpLine = true;
+						}
+						else
+						{
+							if (this.useLightbarInterface && console.term_supports(USER_ANSI))
+								console.gotoxy(1, 1);
+							this.DisplayMenuHdrWithNumItems(createMenuRet.itemNumWidth, createMenuRet.descWidth-3, createMenuRet.numItemsWidth, numItemsColLabel);
+							if (this.useLightbarInterface && console.term_supports(USER_ANSI))
+								this.WriteKeyHelpLine();
+						}
 						continue; // Continue to display the menu again and get the user's choice
 					}
 				}
@@ -693,15 +756,21 @@ function DDFileAreaChooser_SelectFileArea(pChooseLib)
 			else if ((lastUserInputUpper == "/") || (lastUserInputUpper == CTRL_F)) // Start of find
 			{
 				// Lightbar/ANSI mode
-				if (this.useLightbarInterface && console.term_supports(USER_ANSI))
+				if (this.useRIP || (this.useLightbarInterface && console.term_supports(USER_ANSI)))
 				{
-					console.gotoxy(1, console.screen_rows);
-					console.cleartoeol("\x01n");
-					console.gotoxy(1, console.screen_rows);
-					var promptText = "Search: ";
-					console.print(promptText);
-					//var searchText = getStrWithTimeout(K_UPPER|K_NOCRLF|K_GETSTR|K_NOSPIN|K_LINE, console.screen_columns - promptText.length - 1, SEARCH_TIMEOUT_MS);
-					var searchText = console.getstr(lastSearchText, console.screen_columns - promptText.length - 1, K_UPPER|K_NOCRLF|K_GETSTR|K_NOSPIN|K_LINE);
+					var searchText;
+					if (this.useRIP)
+						searchText = ddacRIPGetLine("Search:", 40, lastSearchText);
+					else
+					{
+						console.gotoxy(1, console.screen_rows);
+						console.cleartoeol("\x01n");
+						console.gotoxy(1, console.screen_rows);
+						var promptText = "Search: ";
+						console.print(promptText);
+						//var searchText = getStrWithTimeout(K_UPPER|K_NOCRLF|K_GETSTR|K_NOSPIN|K_LINE, console.screen_columns - promptText.length - 1, SEARCH_TIMEOUT_MS);
+						searchText = console.getstr(lastSearchText, console.screen_columns - promptText.length - 1, K_UPPER|K_NOCRLF|K_GETSTR|K_NOSPIN|K_LINE);
+					}
 					lastSearchText = searchText;
 					// If the user entered text, then do the search, and if found,
 					// found, go to the page and select the item indicated by the
@@ -891,10 +960,16 @@ function DDFileAreaChooser_SelectFileArea(pChooseLib)
 				// Make a backup of the user's sort setting so we can compare it later
 				var previousSortSetting = this.userSettings.areaChangeSorting;
 				var userSettingsRetObj;
-				if (usingANSI)
+				if (this.useRIP)
+					this.DoUserSettings_RIP();
+				else if (usingANSI)
 					userSettingsRetObj = this.DoUserSettings_Scrollable();
 				else
 					this.DoUserSettings_Traditional();
+
+				var ripChanged = ddacApplyUseRIPSetting(this);
+				if (ripChanged)
+					this.ApplyColumnWidths();
 
 				// If the user's sort setting changed, set menuContinueOn to false.
 				// That will re-create the menu and sort it accordingly and re-draw.
@@ -904,10 +979,23 @@ function DDFileAreaChooser_SelectFileArea(pChooseLib)
 					sortingChanged = true;
 					sortHeirarchyRecursive(this.lib_list, this.userSettings.areaChangeSorting);
 				}
+				else if (ripChanged)
+				{
+					menuContinueOn = false;
+					writeHdrLines = true;
+					drawMenu = true;
+					writeKeyHelpLine = true;
+				}
 				else
 				{
-					// If using the ANSI/scrolling interface, refresh the screen
-					if (usingANSI)
+					// If using the RIP or ANSI/scrolling interface, refresh the screen
+					if (this.useRIP)
+					{
+						writeHdrLines = true;
+						drawMenu = true;
+						writeKeyHelpLine = true;
+					}
+					else if (usingANSI)
 					{
 						if (userSettingsRetObj.needWholeScreenRefresh)
 						{
@@ -929,16 +1017,34 @@ function DDFileAreaChooser_SelectFileArea(pChooseLib)
 					}
 				}
 			}
+			else if (this.useRIP && (lastUserInputUpper == "F" || lastUserInputUpper == "L"))
+			{
+				var pageCount = menu.GetNumItemsPerPage();
+				if (lastUserInputUpper == "F")
+				{
+					menu.selectedItemIdx = 0;
+					menu.topItemIdx = 0;
+				}
+				else if (menu.NumItems() > 0)
+				{
+					menu.selectedItemIdx = menu.NumItems() - 1;
+					menu.topItemIdx = menu.selectedItemIdx - pageCount + 1;
+					if (menu.topItemIdx < 0)
+						menu.topItemIdx = 0;
+				}
+				drawMenu = true;
+			}
 			else if (lastUserInputUpper == "?")
 			{
-				var usingLightbar = this.useLightbarInterface && console.term_supports(USER_ANSI);
+				var usingLightbar = this.useRIP || (this.useLightbarInterface && console.term_supports(USER_ANSI));
 				this.ShowHelpScreen(usingLightbar, true);
 				menuContinueOn = true;
 				selectionLoopContinueOn = true;
 				drawMenu = true;
 				writeHdrLines = true;
 				writeKeyHelpLine = true;
-				console.clear("\x01n");
+				if (!this.useRIP)
+					console.clear("\x01n");
 			}
 			// Quit - Note: This check should be last
 			else if (lastUserInputUpper == "Q" || lastUserInputUpper == KEY_ESC || selectedMenuIdx == null)
@@ -970,6 +1076,8 @@ function DDFileAreaChooser_SelectFileArea(pChooseLib)
 			}
 		}
 	}
+	if (this.useRIP)
+		ddacRIPEndSession();
 }
 
 // For the DDFileAreaChooser class: Outputs the header line to appear above
@@ -1083,18 +1191,28 @@ function DDFileAreaChooser_CreateLightbarMenu(pLibName, pDirHeirarchyObj, pHeira
 	//retObj.descWidth = colorIdxInfo.fileDirListIdxes.descEnd - colorIdxInfo.fileDirListIdxes.descStart;
 	retObj.descWidth = descWidthForColors;
 	retObj.numItemsWidth = console.screen_columns - colorIdxInfo.fileDirListIdxes.numItemsStart;
-	// Create and set up the menu
+	// Create and set up the menu. RIP terminals get a pixel menu that draws
+	// with the RIP monospace font and a RIP scrollbar when needed.
 	var fileDirMenuHeight = console.screen_rows - pMenuTopRow;
-	var fileDirMenu = new DDLightbarMenu(1, pMenuTopRow, console.screen_columns, fileDirMenuHeight);
+	var fileDirMenu;
+	if (this.useRIP)
+		fileDirMenu = ddacRIPNewListMenu();
+	else
+		fileDirMenu = new DDLightbarMenu(1, pMenuTopRow, console.screen_columns, fileDirMenuHeight);
 	// Add additional keypresses for quitting the menu's input loop so we can
 	// respond to these keys
 	fileDirMenu.AddAdditionalQuitKeys("qQ?/" + CTRL_F + CTRL_U);
-	fileDirMenu.AddAdditionalFirstPageKeys("fF");
-	fileDirMenu.AddAdditionalLastPageKeys("lL");
-	if (this.useLightbarInterface && console.term_supports(USER_ANSI))
+	if (this.useRIP)
+		fileDirMenu.AddAdditionalQuitKeys(KEY_ESC + "fFlL");
+	else
+	{
+		fileDirMenu.AddAdditionalFirstPageKeys("fF");
+		fileDirMenu.AddAdditionalLastPageKeys("lL");
+	}
+	if (this.useRIP || (this.useLightbarInterface && console.term_supports(USER_ANSI)))
 	{
 		fileDirMenu.allowANSI = true;
-		// Additional quit keys for ANSI mode which we can respond to
+		// Additional quit keys for the scrolling interface which we can respond to
 		// N: Next (search) and numbers for item input
 		fileDirMenu.AddAdditionalQuitKeys(" nN0123456789" + CTRL_C);
 	}
@@ -1115,13 +1233,22 @@ function DDFileAreaChooser_CreateLightbarMenu(pLibName, pDirHeirarchyObj, pHeira
 	// will be set to true by default.  Also, in that situation, set the menu's item number color
 	if (!fileDirMenu.allowANSI)
 		fileDirMenu.colors.itemNumColor = this.colors.areaNum;
-	fileDirMenu.scrollbarEnabled = true;
-	fileDirMenu.borderEnabled = false;
-	// Set the color arrays in the menu
-	fileDirMenu.SetColors({
-		itemColor: colorIdxInfo.itemColor,
-		selectedItemColor: colorIdxInfo.selectedItemColor
-	});
+	if (!this.useRIP)
+	{
+		fileDirMenu.scrollbarEnabled = true;
+		fileDirMenu.borderEnabled = false;
+		// Set the color arrays in the menu
+		fileDirMenu.SetColors({
+			itemColor: colorIdxInfo.itemColor,
+			selectedItemColor: colorIdxInfo.selectedItemColor
+		});
+	}
+	else
+	{
+		// Same per-column colors as the ANSI lightbar (mark, number, description, count).
+		fileDirMenu.colors.itemColor = colorIdxInfo.itemColor;
+		fileDirMenu.colors.selectedItemColor = colorIdxInfo.selectedItemColor;
+	}
 
 	fileDirMenu.multiSelect = false;
 	fileDirMenu.ampersandHotkeysInItems = false;
@@ -1269,7 +1396,7 @@ function DDFileAreaChooser_GetColorIndexInfoForLightbarMenu(pDirHeirarchyObj, pN
 	if (typeof(pDescWidthOverride) === "number" && pDescWidthOverride >= 0)
 		descLen = pDescWidthOverride;
 
-	if (this.useLightbarInterface && console.term_supports(USER_ANSI))
+	if (this.useRIP || (this.useLightbarInterface && console.term_supports(USER_ANSI)))
 	{
 		retObj.fileDirListIdxes = {
 			markCharStart: 0,
@@ -1446,6 +1573,30 @@ function DDFileAreaChooser_WriteUserSettingsFile()
 //  pClearScreen: Boolean - Whether or not to clear the screen first
 function DDFileAreaChooser_ShowHelpScreen(pLightbar, pClearScreen)
 {
+	if (this.useRIP)
+	{
+		var lines = [
+			"Digital Distortion File Area Chooser",
+			"Version " + DD_FILE_AREA_CHOOSER_VERSION + "  (" + DD_FILE_AREA_CHOOSER_VER_DATE + ")",
+			"",
+			"A listing of file libraries is displayed. Choose one with Enter or by typing its number. Then choose a directory within that library the same way.",
+			"",
+			"Up / Down: Move the highlight one line",
+			"Enter: Select the current library or directory",
+			"Home / End: First or last item",
+			"PageUp / PageDown: Previous or next page",
+			"F / L: First or last page",
+			"/ or Ctrl-F: Find by name",
+			"N: Next search result",
+			"Ctrl-U: User settings (sorting, remember directory)",
+			"?: This help",
+			"Q or ESC: Back / quit",
+			"",
+			"The list uses the RIP monospace font. A scrollbar appears when the list is longer than the window, or when a line is wider than the window."
+		];
+		ddacRIPShowText("File Area Chooser Help", lines);
+		return;
+	}
 	if (pClearScreen)
 		console.clear("\x01n");
 	else
@@ -1544,6 +1695,97 @@ function numFilesInDir(pLibIdx, pDirIdx)
 	return numFiles;
 }
 
+// Column widths for a RIP file-area list row.
+// A row is: mark, space, area number, space, description, space, count.
+// The count column is at least 7 characters so "# Items" and "# Files" fit.
+//
+// Return value: { descLen: number, countLen: number }
+function DDFileAreaChooser_RIPListColumnWidths(pAreaNumLen, pCountLen)
+{
+	var countLen = (typeof(pCountLen) === "number" && pCountLen > 0 ? pCountLen : 1);
+	if (countLen < 7)
+		countLen = 7;
+	var areaNumLen = (typeof(pAreaNumLen) === "number" && pAreaNumLen > 0 ? pAreaNumLen : 4);
+	var descLen = ddacRIPVisibleItemChars() - areaNumLen - countLen - 4;
+	if (descLen < 8)
+		descLen = 8;
+	return { descLen: descLen, countLen: countLen };
+}
+
+// Sets library-list column widths and printf strings for the current interface,
+// then refreshes each library's directory printf strings. Call again after the
+// user toggles "Use RIP for RIP terminal".
+function DDFileAreaChooser_ApplyColumnWidths()
+{
+	var baseDirs = (typeof(this.baseNumDirsLen) === "number" && this.baseNumDirsLen > 0 ? this.baseNumDirsLen : 4);
+	if (this.useRIP)
+	{
+		var libColWidths = DDFileAreaChooser_RIPListColumnWidths(this.areaNumLen, baseDirs);
+		this.numDirsLen = libColWidths.countLen;
+		this.descFieldLen = libColWidths.descLen;
+	}
+	else
+	{
+		this.numDirsLen = baseDirs;
+		this.descFieldLen = console.screen_columns - this.areaNumLen - this.numDirsLen - 5;
+	}
+
+	this.fileLibPrintfStr = " " + this.colors.areaNum + "%" + this.areaNumLen + "d "
+	                      + this.colors.desc + "%-" + this.descFieldLen
+	                      + "s " + this.colors.numItems + "%" + this.numDirsLen + "d";
+	this.fileLibHighlightPrintfStr = "\x01n" + this.colors.bkgHighlight + " "
+	                               + this.colors.areaNumHighlight + "%" + this.areaNumLen + "d "
+	                               + this.colors.descHighlight + "%-" + this.descFieldLen
+	                               + "s " + this.colors.numItemsHighlight + "%" + this.numDirsLen + "d";
+	this.fileLibListHdrPrintfStr = this.colors.header + " %5s %-"
+	                             + +(this.descFieldLen-2) + "s %6s";
+	this.fileDirHdrPrintfStr = this.colors.header + " %5s %-"
+	                         + +(this.descFieldLen-3) + "s %-7s";
+
+	if (Array.isArray(this.fileDirListPrintfInfo))
+	{
+		for (var libIdx = 0; libIdx < this.fileDirListPrintfInfo.length; ++libIdx)
+		{
+			if (this.fileDirListPrintfInfo[libIdx] && typeof(this.fileDirListPrintfInfo[libIdx].baseNumFilesLen) === "number")
+				this.SetDirPrintfWidthsForLib(libIdx);
+		}
+	}
+}
+
+// Sets one library's directory description/count widths and printf strings
+// from its base file-count width and the current interface (RIP or text).
+function DDFileAreaChooser_SetDirPrintfWidthsForLib(pLibIndex)
+{
+	var info = this.fileDirListPrintfInfo[pLibIndex];
+	var baseCount = (typeof(info.baseNumFilesLen) === "number" && info.baseNumFilesLen > 0 ? info.baseNumFilesLen : 1);
+	if (this.useRIP)
+	{
+		var ripCols = DDFileAreaChooser_RIPListColumnWidths(this.areaNumLen, baseCount);
+		info.numFilesLen = ripCols.countLen;
+		info.descFieldLen = ripCols.descLen;
+	}
+	else
+	{
+		info.numFilesLen = baseCount;
+		info.descFieldLen = console.screen_columns - this.areaNumLen - info.numFilesLen - 5;
+	}
+	info.printfStr = this.colors.areaNum + " %" + this.areaNumLen + "d "
+	               + this.colors.desc + "%-"
+	               + info.descFieldLen
+	               + "s " + this.colors.numItems + "%"
+	               + info.numFilesLen + "d";
+	info.highlightPrintfStr = "\x01n" + this.colors.bkgHighlight
+	                        + this.colors.areaNumHighlight + " %" + this.areaNumLen
+	                        + "d " + this.colors.descHighlight + "%-"
+	                        + info.descFieldLen
+	                        + "s " + this.colors.numItemsHighlight + "%"
+	                        + info.numFilesLen + "d\x01n";
+	info.printfStrWithoutAreaNum = this.colors.desc + "%-"
+	                             + (info.descFieldLen + 2)
+	                             + "s " + this.colors.numItems + "%"
+	                             + info.numFilesLen + "d";
+}
+
 // Builds file directory printf format information for a file library.
 // The widths of the description & # files columns are calculated
 // based on the greatest number of files in a directory for the
@@ -1607,36 +1849,8 @@ function DDFileAreaChooser_buildFileDirPrintfInfoForLib(pLibIndex)
 			if (maxFromHierarchy > greatestNum)
 				greatestNum = maxFromHierarchy;
 		}
-		this.fileDirListPrintfInfo[pLibIndex].numFilesLen = Math.max(1, greatestNum.toString().length);
-
-		// Set the description field length and printf strings for
-		// this file library
-		this.fileDirListPrintfInfo[pLibIndex].descFieldLen = console.screen_columns - this.areaNumLen - this.fileDirListPrintfInfo[pLibIndex].numFilesLen - 5;
-		this.fileDirListPrintfInfo[pLibIndex].printfStr =
-		                        this.colors.areaNum + " %" + this.areaNumLen + "d "
-		                        + this.colors.desc + "%-"
-		                        + this.fileDirListPrintfInfo[pLibIndex].descFieldLen
-		                        + "s " + this.colors.numItems + "%"
-		                        + this.fileDirListPrintfInfo[pLibIndex].numFilesLen + "d";
-		                        this.fileDirListPrintfInfo[pLibIndex].highlightPrintfStr =
-		                        "\x01n" + this.colors.bkgHighlight
-		                        + this.colors.areaNumHighlight + " %" + this.areaNumLen
-		                        + "d " + this.colors.descHighlight + "%-"
-		                        + this.fileDirListPrintfInfo[pLibIndex].descFieldLen
-		                        + "s " + this.colors.numItemsHighlight + "%"
-		                        + this.fileDirListPrintfInfo[pLibIndex].numFilesLen +"d\x01n";
-		this.fileDirListPrintfInfo[pLibIndex].printfStrWithoutAreaNum =
-		                        this.colors.desc + "%-"
-		                        + (this.fileDirListPrintfInfo[pLibIndex].descFieldLen+2)
-		                        + "s " + this.colors.numItems + "%"
-		                        + this.fileDirListPrintfInfo[pLibIndex].numFilesLen + "d";
-		this.fileDirListPrintfInfo[pLibIndex].highlightPrintfStr =
-		                        "\x01n" + this.colors.bkgHighlight
-		                        + this.colors.areaNumHighlight + " %" + this.areaNumLen
-		                        + "d " + this.colors.descHighlight + "%-"
-		                        + this.fileDirListPrintfInfo[pLibIndex].descFieldLen
-		                        + "s " + this.colors.numItemsHighlight + "%"
-		                        + this.fileDirListPrintfInfo[pLibIndex].numFilesLen +"d\x01n";
+		this.fileDirListPrintfInfo[pLibIndex].baseNumFilesLen = Math.max(1, greatestNum.toString().length);
+		this.SetDirPrintfWidthsForLib(pLibIndex);
 	}
 }
 
@@ -1721,6 +1935,14 @@ function DDFileAreaChooser_DisplayAreaChgHdr(pStartScreenRow, pClearRowsFirst)
 //  pRefreshHelpLine: Whether or not to re-draw the help line on the screen
 function DDFileAreaChooser_WriteLightbarKeyHelpErrorMsg(pErrorMsg, pRefreshHelpLine)
 {
+	if (this.useRIP)
+	{
+		ddacRIPDrawChrome(this.ripScreenTitle, this.ripColumnHeader, pErrorMsg, false, this.colors);
+		mswait(ERROR_WAIT_MS);
+		if (pRefreshHelpLine)
+			ddacRIPDrawChrome(this.ripScreenTitle, this.ripColumnHeader, DDAC_RIP_KEY_HELP, false, this.colors);
+		return;
+	}
 	console.gotoxy(1, console.screen_rows);
 	console.cleartoeol("\x01n");
 	console.gotoxy(1, console.screen_rows);
@@ -1903,6 +2125,45 @@ function DDFileAreaChooser_GetGreatestNumFiles(pLibIndex)
 //               optionBoxTopLeftY: The top-left screen row of the option box
 //               optionBoxWidth: The width of the option box
 //               optionBoxHeight: The height of the option box
+function DDFileAreaChooser_DoUserSettings_RIP()
+{
+	var originalSort = this.userSettings.areaChangeSorting;
+	var originalRemember = this.userSettings.rememberLastDirWhenChangingLib;
+	var originalUseRIP = this.userSettings.useRIPForRIPTerminal;
+	var done = false;
+	while (!done && bbs.online && !js.terminated)
+	{
+		var rememberLabel = "Remember directory when changing libraries: "
+		                  + (this.userSettings.rememberLastDirWhenChangingLib ? "Yes" : "No");
+		var sortLabel = "Sorting: "
+		              + (this.userSettings.areaChangeSorting == FILE_DIR_SORT_ALPHABETICAL ? "Alphabetical" : "None");
+		var ripLabel = "Use RIP for RIP terminal: "
+		             + (this.userSettings.useRIPForRIPTerminal ? "Yes" : "No");
+		var choice = ddacRIPPick("User settings   Enter = change    Q/Ctrl-U = close", [rememberLabel, ripLabel, sortLabel], [0, 1, 2], 0, CTRL_U);
+		if (typeof(choice) !== "number")
+			done = true;
+		else if (choice === 0)
+			this.userSettings.rememberLastDirWhenChangingLib = !this.userSettings.rememberLastDirWhenChangingLib;
+		else if (choice === 1)
+			this.userSettings.useRIPForRIPTerminal = !this.userSettings.useRIPForRIPTerminal;
+		else if (choice === 2)
+		{
+			var sortIdx = (this.userSettings.areaChangeSorting == FILE_DIR_SORT_ALPHABETICAL ? 1 : 0);
+			var sortChoice = ddacRIPPick("File area sorting", ["None", "Alphabetical"], [FILE_DIR_SORT_NONE, FILE_DIR_SORT_ALPHABETICAL], sortIdx);
+			if (typeof(sortChoice) === "number")
+				this.userSettings.areaChangeSorting = sortChoice;
+		}
+	}
+	if (originalSort != this.userSettings.areaChangeSorting || originalRemember != this.userSettings.rememberLastDirWhenChangingLib || originalUseRIP != this.userSettings.useRIPForRIPTerminal)
+	{
+		if (!this.WriteUserSettingsFile())
+		{
+			ddacRIPDrawChrome(this.ripScreenTitle, this.ripColumnHeader, "Failed to save settings!", false, this.colors);
+			mswait(ERROR_WAIT_MS);
+		}
+	}
+}
+
 function DDFileAreaChooser_DoUserSettings_Scrollable()
 {
 	var retObj = {
@@ -1962,9 +2223,14 @@ function DDFileAreaChooser_DoUserSettings_Scrollable()
 	if (this.userSettings.rememberLastDirWhenChangingLib)
 		optionBox.chgCharInTextItem(CHG_LIB_REMEMBER_DIRECTORY_OPT_INDEX, checkIdx, CP437_CHECK_MARK);
 
+	const USE_RIP_OPT_INDEX = optionBox.addTextItem(format(optionFormatStr, "Use RIP for RIP terminal"));
+	if (this.userSettings.useRIPForRIPTerminal)
+		optionBox.chgCharInTextItem(USE_RIP_OPT_INDEX, checkIdx, CP437_CHECK_MARK);
+
 	// Create an object containing toggle values (true/false) for each option index
 	var optionToggles = {};
 	optionToggles[CHG_LIB_REMEMBER_DIRECTORY_OPT_INDEX] = this.userSettings.rememberLastDirWhenChangingLib;
+	optionToggles[USE_RIP_OPT_INDEX] = this.userSettings.useRIPForRIPTerminal;
 
 	// Other options
 	// Sorting option
@@ -1993,6 +2259,9 @@ function DDFileAreaChooser_DoUserSettings_Scrollable()
 				{
 					case CHG_LIB_REMEMBER_DIRECTORY_OPT_INDEX:
 						this.areaChooserObj.userSettings.rememberLastDirWhenChangingLib = !this.areaChooserObj.userSettings.rememberLastDirWhenChangingLib;
+						break;
+					case USE_RIP_OPT_INDEX:
+						this.areaChooserObj.userSettings.useRIPForRIPTerminal = !this.areaChooserObj.userSettings.useRIPForRIPTerminal;
 						break;
 					default:
 						break;
@@ -2059,13 +2328,15 @@ function DDFileAreaChooser_DoUserSettings_Traditional()
 {
 	var optNum = 1;
 	var FILE_DIR_CHANGE_SORTING_OPT_NUM = optNum++;
-	var HIGHEST_CHOICE_NUM = FILE_DIR_CHANGE_SORTING_OPT_NUM; // Highest choice number
+	var USE_RIP_OPT_NUM = optNum++;
+	var HIGHEST_CHOICE_NUM = USE_RIP_OPT_NUM; // Highest choice number
 
 	console.crlf();
 	var wordFirstCharAttrs = "\x01c\x01h";
 	var wordRemainingAttrs = "\x01c";
 	console.print(colorFirstCharAndRemainingCharsInWords("User Settings", wordFirstCharAttrs, wordRemainingAttrs) + "\r\n");
 	printTradUserSettingOption(FILE_DIR_CHANGE_SORTING_OPT_NUM, "Sorting", wordFirstCharAttrs, wordRemainingAttrs);
+	printTradUserSettingOption(USE_RIP_OPT_NUM, "Use RIP for RIP terminal", wordFirstCharAttrs, wordRemainingAttrs);
 	console.crlf();
 	console.print("\x01cYour choice (\x01hQ\x01n\x01c: Quit)\x01h: \x01g");
 	var userChoiceNum = console.getnum(HIGHEST_CHOICE_NUM);
@@ -2108,6 +2379,11 @@ function DDFileAreaChooser_DoUserSettings_Traditional()
 				console.pause();
 			}
 			console.attributes = "N";
+			break;
+		case USE_RIP_OPT_NUM:
+			var oldUseRIP = this.userSettings.useRIPForRIPTerminal;
+			this.userSettings.useRIPForRIPTerminal = !console.noyes("Use RIP for RIP terminal");
+			userSettingsChanged = (this.userSettings.useRIPForRIPTerminal != oldUseRIP);
 			break;
 	}
 

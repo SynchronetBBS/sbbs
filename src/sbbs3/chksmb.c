@@ -478,7 +478,7 @@ int main(int argc, char **argv)
 					msgerr = TRUE;
 					if (extinfo)
 						printf("ERR: Header for %s #%lu overlaps with #%lu\n"
-						       , base_type, (ulong)idxrec[n].number, (ulong)msg.hdr.number);
+						       , base_type, (ulong)idx->number, (ulong)msg.hdr.number);
 					hdr_overlap++;
 					break;
 				}

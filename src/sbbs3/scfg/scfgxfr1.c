@@ -237,6 +237,19 @@ static void edit_ext_list(const char* title, char* ext, size_t size)
 	}
 }
 
+// Whether 'format' is an archive format that can be created
+static bool creatable_archive_format(const char* format)
+{
+	char       creatable[] = CREATABLE_ARCHIVE_FORMATS;
+	str_list_t valid = strListSplit(NULL, creatable, ", ");
+	bool       ok = strListFind(valid, format, /* case-sensitive: */ false) >= 0;
+
+	strListFree(&valid);
+	if (!ok)
+		uifc.msgf("Cannot be created (supported: %s)", CREATABLE_ARCHIVE_FORMATS);
+	return ok;
+}
+
 bool get_new_fview(fview_t* fview)
 {
 	memset(fview, 0, sizeof *fview);
@@ -574,9 +587,6 @@ void xfer_opts()
 					"    Filenames beginning or ending in period (`.`)\n"
 					"    Filenames containing consecutive periods (`..`)\n"
 					"    Filenames containing illegal characters (`" ILLEGAL_FILENAME_CHARS "`)\n"
-					/* SHELL_EXPANSION_CHARS spelled out: a back-tick can't appear	*/
-					/* in a helpbuf, where it toggles highlighting instead.			*/
-					"    Filenames containing a dollar-sign (`$`) or a back-tick\n"
 					"    Filenames containing control characters (ASCII 0-31 and 127)\n"
 				;
 				i = uifc.list(WIN_RHT, 0, 0, 0, &j, NULL, "Allowed Characters in Uploaded Filenames", opt);
@@ -618,51 +628,24 @@ void xfer_opts()
 				}
 				break;
 			case __COUNTER__:   /* Supported Archive types */
-				uifc.helpbuf =
-					"`Supported Archive Formats:`\n"
-					"\n"
-					"This is a list of archive file types (extensions/suffixes, without the\n"
-					"'.') that Synchronet creates itself, using libarchive, for QWK/REP\n"
-					"packets and temporary archives of files for users to download.  Users\n"
-					"may choose any of these as their QWK packet type.\n"
-					"\n"
-					"Only these formats can be created: `" CREATABLE_ARCHIVE_FORMATS "`.  Any other\n"
-					"type entered is removed from this list.\n"
-					"\n"
-					"By default, the supported archive formats are: `zip, 7z, tgz`.\n"
-					"\n"
-					"Additional QWK packet types can be offered to users by configuring\n"
-					"external programs for them under `Compressible Files`.\n"
-					"\n"
-					"This list has no impact on the types of files allowed to be uploaded\n"
-					"into file areas or the ability to view, test, or extract archives of\n"
-					"any type.\n"
-				;
-				strListCombine(cfg.supported_archive_formats, str, sizeof str, ", ");
-				uifc.input(WIN_MID | WIN_SAV, 0, 0, "Supported Archive Formats", str, sizeof str - 1, K_EDIT);
-				strListFree(&cfg.supported_archive_formats);
-				cfg.supported_archive_formats = strListSplit(NULL, str, ", ");
-				{
-					char       creatable[] = CREATABLE_ARCHIVE_FORMATS;
-					str_list_t valid = strListSplit(NULL, creatable, ", ");
-					char       rejected[128] = "";
-
-					for (i = 0; cfg.supported_archive_formats != NULL && cfg.supported_archive_formats[i] != NULL;) {
-						if (strListFind(valid, cfg.supported_archive_formats[i], /* case-sensitive: */ false) >= 0) {
-							i++;
-							continue;
-						}
-						if (*rejected != '\0')
-							SAFECAT(rejected, ", ");
-						SAFECAT(rejected, cfg.supported_archive_formats[i]);
-						strListDelete(&cfg.supported_archive_formats, i);
-					}
-					strListFree(&valid);
-					if (*rejected != '\0') {
-						uifc.changes = TRUE;
-						uifc.msgf("Removed (cannot be created): %s", rejected);
-					}
-				}
+				edit_str_list("Supported Archive Formats", "Archive Format (e.g. zip)"
+				              , "This is a list of archive file types (extensions/suffixes, without the\n"
+				              "'.') that Synchronet creates itself, using libarchive, for QWK/REP\n"
+				              "packets and temporary archives of files for users to download.  Users\n"
+				              "may choose any of these as their QWK packet type.\n"
+				              "\n"
+				              "Only these formats can be created: `" CREATABLE_ARCHIVE_FORMATS "`.  Any other\n"
+				              "type entered is rejected.\n"
+				              "\n"
+				              "By default, the supported archive formats are: `zip, 7z, tgz`.\n"
+				              "\n"
+				              "Additional QWK packet types can be offered to users by configuring\n"
+				              "external programs for them under `Compressible Files`.\n"
+				              "\n"
+				              "This list has no impact on the types of files allowed to be uploaded\n"
+				              "into file areas or the ability to view, test, or extract archives of\n"
+				              "any type.\n"
+				              , &cfg.supported_archive_formats, creatable_archive_format);
 				break;
 			case __COUNTER__:   /* Viewable file types */
 				while (1) {

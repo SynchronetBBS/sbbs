@@ -20,6 +20,7 @@
 #include "scfg.h"
 #include "ssl.h"
 #include "ciolib.h" // CIO_KEY_*
+#include "filedat.h" // LOG_ARCHIVE_FORMATS
 
 extern char* strDisabled;
 
@@ -1901,7 +1902,11 @@ bool cfg_loadable_modules(const char* name, struct loadable_module* mod, int top
 	if (++top > (int)uifc.scrn_len - 10)
 		top = uifc.scrn_len - 10;
 
-	snprintf(title, sizeof title, "%s Modules", name);
+	const char* key = loadable_module_key(&cfg, mod);
+	if (key != NULL)
+		snprintf(title, sizeof title, "%s Modules (%s)", name, key);
+	else
+		snprintf(title, sizeof title, "%s Modules", name);
 	while (1) {
 		for (i = 0; mod->cmd != NULL && mod->cmd[i] != NULL; ++i)
 			snprintf(opt[i], MAX_OPLN, "%-32.32s %-32.32s", mod->cmd[i], mod->ars[i]);
@@ -1968,6 +1973,425 @@ bool cfg_loadable_modules(const char* name, struct loadable_module* mod, int top
 	}
 }
 
+static char dated_log_help[] =
+	"`Dated Log Files:`\n"
+	"\n"
+	"Synchronet writes one log file per day in the `logs` sub-directory of\n"
+	"the log files `Directory` (e.g. `MMDDYY.log`, `MMDDYY.lol` and\n"
+	"`http-*.log`).  Nothing else removes them, so they accumulate until they\n"
+	"are archived or removed here, once a day, by age (in days since they\n"
+	"were last written to).\n"
+	"\n"
+	"Each entry is a file name `Pattern` (with `*` and `?` wildcards) for the\n"
+	"files that it applies to, relative to the `Directory` (e.g.\n"
+	"`logs/http-*.log`), with:\n"
+	"\n"
+	"`Archive After`   Days old a file is archived, `0` = never\n"
+	"`Archive Format`  Compression of an archived file (e.g. `gz`), or none\n"
+	"`Remove After`    Days old a file (archived or not) is removed, `0` = never\n"
+	"\n"
+	"An archived file is compressed in the `Archive Format`, if one is set,\n"
+	"and moved to the `Archive Directory`, if one is set; with neither,\n"
+	"files are not archived.  A file keeps its age when archived.\n"
+	"\n"
+	"The undated log files in the `Directory` itself (e.g. `error.log`) are\n"
+	"rotated by size (`Maximum Undated File Size`).  A pattern for the\n"
+	"timestamped copies (see `Maximum Undated File Size`) can archive them.\n"
+	"\n"
+	"A daily run is limited in time, so a large backlog of old files is\n"
+	"worked through over several days.\n"
+;
+
+static bool dated_log_pattern_ok(const char* pattern)
+{
+	const char* slash;
+
+	if (*pattern == '\0' || *pattern == '/' || strpbrk(pattern, "\\:") != NULL || strstr(pattern, "..") != NULL)
+		return false;
+	slash = strchr(pattern, '/');
+	if (slash == NULL)
+		return true;
+	return slash[1] != '\0' && strchr(slash + 1, '/') == NULL
+	       && memchr(pattern, '*', slash - pattern) == NULL && memchr(pattern, '?', slash - pattern) == NULL;
+}
+
+static bool dated_log_pattern_dupe(const char* pattern, int except)
+{
+	for (int i = 0; i < cfg.total_dated_logs; i++) {
+		if (i != except && stricmp(cfg.dated_log[i]->pattern, pattern) == 0)
+			return true;
+	}
+	return false;
+}
+
+static char* dated_log_age(uint16_t days, char* str, size_t size)
+{
+	if (days)
+		snprintf(str, size, "%u day%s", days, days == 1 ? "" : "s");
+	else
+		strlcpy(str, "Never", size);
+	return str;
+}
+
+static bool dated_log_cfg(void)
+{
+	static int        dflt, bar;
+	static dated_log_t savlog;
+	char              str[128];
+	char              archive[64];
+	char              remove[32];
+	char              title[128];
+	int               i, j;
+	bool              changed = false;
+
+	while (1) {
+		for (i = 0; i < cfg.total_dated_logs && i < MAX_OPTS; i++) {
+			dated_log_t* log = cfg.dated_log[i];
+			dated_log_age(log->archive_days, archive, sizeof archive);
+			if (log->archive_days && log->format[0])
+				snprintf(archive + strlen(archive), sizeof archive - strlen(archive), " (%s)", log->format);
+			snprintf(opt[i], MAX_OPLN, "%-24.24s Archive: %-16s Remove: %s"
+			         , log->pattern, archive, dated_log_age(log->remove_days, remove, sizeof remove));
+		}
+		opt[i][0] = 0;
+		j = WIN_ACT | WIN_CHE | WIN_SAV | WIN_MID;
+		if (cfg.total_dated_logs)
+			j |= WIN_DEL | WIN_COPY | WIN_CUT;
+		if (cfg.total_dated_logs < MAX_OPTS)
+			j |= WIN_INS | WIN_INSACT | WIN_XTR;
+		if (savlog.pattern[0])
+			j |= WIN_PASTE;
+		uifc.helpbuf = dated_log_help;
+		SAFECOPY(title, "Dated Log Files");
+		i = uifc.list(j, 0, 0, 0, &dflt, &bar, title, opt);
+		if (i == -1)
+			return changed;
+		int msk = i & MSK_ON;
+		i &= MSK_OFF;
+		if (msk == MSK_INS) {
+			str[0] = '\0';
+			if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Dated Log File Pattern", str
+			               , sizeof(savlog.pattern) - 1, K_EDIT) < 1)
+				continue;
+			if (!dated_log_pattern_ok(str)) {
+				uifc.msg("Invalid Pattern (file names only, no path) Rejected!");
+				continue;
+			}
+			if (dated_log_pattern_dupe(str, -1)) {
+				uifc.msg("Duplicate Pattern Rejected!");
+				continue;
+			}
+			dated_log_t** list = (dated_log_t **)realloc(cfg.dated_log, sizeof(dated_log_t *) * (cfg.total_dated_logs + 1));
+			if (list == NULL) {
+				errormsg(WHERE, ERR_ALLOC, nulstr, cfg.total_dated_logs + 1);
+				continue;
+			}
+			cfg.dated_log = list;
+			dated_log_t* log = (dated_log_t *)calloc(1, sizeof(dated_log_t));
+			if (log == NULL) {
+				errormsg(WHERE, ERR_ALLOC, nulstr, sizeof(dated_log_t));
+				continue;
+			}
+			for (j = cfg.total_dated_logs; j > i; j--)
+				cfg.dated_log[j] = cfg.dated_log[j - 1];
+			cfg.dated_log[i] = log;
+			SAFECOPY(log->pattern, str);
+			cfg.total_dated_logs++;
+			uifc.changes = TRUE;
+			continue;
+		}
+		if (msk == MSK_DEL || msk == MSK_CUT) {
+			if (msk == MSK_CUT)
+				savlog = *cfg.dated_log[i];
+			free(cfg.dated_log[i]);
+			cfg.total_dated_logs--;
+			for (j = i; j < cfg.total_dated_logs; j++)
+				cfg.dated_log[j] = cfg.dated_log[j + 1];
+			uifc.changes = TRUE;
+			continue;
+		}
+		if (msk == MSK_COPY) {
+			savlog = *cfg.dated_log[i];
+			continue;
+		}
+		if (msk == MSK_PASTE) {
+			if (dated_log_pattern_dupe(savlog.pattern, i)) {
+				uifc.msg("Duplicate Pattern Rejected!");
+				continue;
+			}
+			*cfg.dated_log[i] = savlog;
+			uifc.changes = TRUE;
+			changed = true;
+			continue;
+		}
+		if (msk != 0)
+			continue;
+		dated_log_t* log = cfg.dated_log[i];
+		dated_log_t  before = *log;
+		static int   edit_dflt, edit_bar;
+		bool         done = false;
+		while (!done) {
+			int k = 0;
+			snprintf(opt[k++], MAX_OPLN, "%-20.20s%s", "Pattern", log->pattern);
+			snprintf(opt[k++], MAX_OPLN, "%-20.20s%s", "Archive After", dated_log_age(log->archive_days, archive, sizeof archive));
+			snprintf(opt[k++], MAX_OPLN, "%-20.20s%s", "Archive Format", log->format[0] ? log->format : "None");
+			snprintf(opt[k++], MAX_OPLN, "%-20.20s%s", "Remove After", dated_log_age(log->remove_days, remove, sizeof remove));
+			opt[k][0] = 0;
+			uifc.helpbuf = dated_log_help;
+			switch (uifc.list(WIN_ACT | WIN_MID | WIN_SAV, 0, 0, 0, &edit_dflt, &edit_bar, "Dated Log File", opt)) {
+				case -1:
+					done = true;
+					break;
+				case 0:
+					uifc.helpbuf =
+						"`Dated Log File Pattern:`\n"
+						"\n"
+						"The names of the files in the `logs` sub-directory of the `Directory`\n"
+						"that this entry applies to, with `*` (any characters) and `?` (any one\n"
+						"character) wildcards, e.g. `http-*.log` or `??????.log`.  Case is ignored.\n"
+						"\n"
+						"Archived (compressed) files match too, e.g. `http-2026-12-01.log.gz`.\n"
+					;
+					SAFECOPY(str, log->pattern);
+					if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Pattern", str, sizeof(log->pattern) - 1, K_EDIT) < 1)
+						break;
+					if (!dated_log_pattern_ok(str))
+						uifc.msg("Invalid Pattern (file names only, no path) Rejected!");
+					else if (dated_log_pattern_dupe(str, i))
+						uifc.msg("Duplicate Pattern Rejected!");
+					else
+						SAFECOPY(log->pattern, str);
+					break;
+				case 1:
+					uifc.helpbuf =
+						"`Archive After:`\n"
+						"\n"
+						"The number of days since a matching file was last written to, at which\n"
+						"it is archived: compressed in the `Archive Format`, if one is set, and\n"
+						"moved to the `Archive Directory`, if one is set.\n"
+						"\n"
+						"Set this to `0` to never archive these files.\n"
+					;
+					SAFEPRINTF(str, "%u", log->archive_days);
+					if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Archive After (days, 0 = never)", str, 5, K_EDIT | K_NUMBER) >= 0)
+						log->archive_days = (uint16_t)strtoul(str, NULL, 10);
+					break;
+				case 2: {
+					static int fmt_dflt;
+					char       formats[] = LOG_ARCHIVE_FORMATS;
+					char*      fmt_opt[16];
+					char*      p;
+					int        n = 0;
+					fmt_opt[n++] = (char*)"None";
+					for (p = strtok(formats, ", "); p != NULL && n < 15; p = strtok(NULL, ", "))
+						fmt_opt[n++] = p;
+					fmt_opt[n] = (char*)"";
+					fmt_dflt = 0;
+					for (j = 1; j < n; j++) {
+						if (stricmp(fmt_opt[j], log->format) == 0)
+							fmt_dflt = j;
+					}
+					uifc.helpbuf =
+						"`Archive Format:`\n"
+						"\n"
+						"The compression of an archived file, which is named after the original\n"
+						"with the format's extension added (e.g. `http-2026-12-01.log.gz`):\n"
+						"\n"
+						"`gz`   The file compressed with gzip (view with `zcat` or `zless`)\n"
+						"`zip`  A ZIP archive of the file\n"
+						"`7z`   A 7-Zip archive of the file\n"
+						"`tgz`  A gzip-compressed tar archive of the file\n"
+						"`tbz`  A bzip2-compressed tar archive of the file\n"
+						"\n"
+						"Choose `None` to archive files uncompressed (by moving them to the\n"
+						"`Archive Directory`).\n"
+					;
+					j = uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &fmt_dflt, NULL, "Archive Format", fmt_opt);
+					if (j == 0)
+						log->format[0] = '\0';
+					else if (j > 0)
+						strlcpy(log->format, fmt_opt[j], sizeof log->format);
+					break;
+				}
+				case 3:
+					uifc.helpbuf =
+						"`Remove After:`\n"
+						"\n"
+						"The number of days since a matching file was last written to, at which\n"
+						"it is removed (deleted), whether archived or not, from the `logs`\n"
+						"sub-directory and from the `Archive Directory`.\n"
+						"\n"
+						"Set this to `0` to never remove these files.\n"
+					;
+					SAFEPRINTF(str, "%u", log->remove_days);
+					if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Remove After (days, 0 = never)", str, 5, K_EDIT | K_NUMBER) >= 0)
+						log->remove_days = (uint16_t)strtoul(str, NULL, 10);
+					break;
+			}
+		}
+		if (memcmp(&before, log, sizeof before) != 0)
+			changed = true;
+	}
+}
+
+/* Returns true if a dated log file entry was changed in place, which the
+ * caller's comparison of the cfg structure cannot detect */
+static bool log_cfg(void)
+{
+	static int dflt, bar;
+	char       str[128];
+	char       size[32];
+	char       dir[LEN_SYSDIR + 2]; /* + backslash() */
+	int        i;
+	bool       changed = false;
+
+	while (1) {
+		i = 0;
+		snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Directory", cfg.logs_dir);
+		if (cfg.max_log_size && cfg.timestamp_rotated_logs)
+			snprintf(str, sizeof str, "%s bytes, timestamped"
+			         , byte_count_to_str(cfg.max_log_size, size, sizeof size));
+		else if (cfg.max_log_size && cfg.max_logs_kept)
+			snprintf(str, sizeof str, "%s bytes, keep %u"
+			         , byte_count_to_str(cfg.max_log_size, size, sizeof size), cfg.max_logs_kept);
+		else
+			SAFECOPY(str, "Unlimited");
+		snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Maximum Undated File Size", str);
+		snprintf(opt[i++], MAX_OPLN, "%-27.27s%d pattern%s", "Dated Files..."
+		         , cfg.total_dated_logs, cfg.total_dated_logs == 1 ? "" : "s");
+		snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Archive Directory"
+		         , cfg.logs_archive_dir[0] ? cfg.logs_archive_dir : "None");
+		opt[i][0] = 0;
+		uifc.helpbuf =
+			"`Log Files:`\n"
+			"\n"
+			"`Directory`: where Synchronet writes its log files.  Dated log files\n"
+			"(one per day) go in its `logs` sub-directory.\n"
+			"\n"
+			"`Maximum Undated File Size`: the size at which an undated log file (e.g.\n"
+			"`error.log`) is rotated, and whether the rotated files are numbered\n"
+			"(and how many to keep) or timestamped.\n"
+			"\n"
+			"`Dated Files...`: file name patterns of dated log files, with the days\n"
+			"after which matching files are archived and removed.\n"
+			"\n"
+			"`Archive Directory`: where dated log files are moved to when they are\n"
+			"archived.\n"
+		;
+		switch (uifc.list(WIN_ACT | WIN_BOT | WIN_RHT | WIN_SAV, 0, 0, 0, &dflt, &bar, "Log Files", opt)) {
+			case -1:
+				return changed;
+			case 0:
+				uifc.helpbuf =
+					"`Directory:`\n"
+					"\n"
+					"Parent directory of the log files that Synchronet creates.  By default,\n"
+					"this is the same as the `Data Directory` (e.g. `../data/`).\n"
+					"\n"
+					"Undated log files are written `directly` in this directory and may be\n"
+					"rotated by size (see `Maximum Undated File Size`).  These include:\n"
+					"\n"
+					"  `error.log`, `hack.log`, `spam.log`, `guru.log`, `hungup.log`, `crash.log`,\n"
+					"  and `events.log` (or `events#.log`)\n"
+					"\n"
+					"Dated log files, one per day, are written in the `logs` sub-directory of\n"
+					"this directory (e.g. `../data/logs/`), which is created automatically:\n"
+					"\n"
+					"  `MMDDYY.log`  System activity log (calls, logons and events)\n"
+					"  `MMDDYY.lol`  Logoff list: one line per user session\n"
+					"  `http-*.log`  Web Server access logs (when enabled)\n"
+					"\n"
+					"For example, if this is set to `/var/log/sbbs/`, then `error.log` is written\n"
+					"to `/var/log/sbbs/error.log` while today's system activity log is\n"
+					"written to `/var/log/sbbs/logs/MMDDYY.log`.\n"
+					"\n"
+					"Dated log files can be archived and removed by age (see `Dated Files`).\n"
+				;
+				strcpy(dir, cfg.logs_dir);
+				if (uifc.input(WIN_MID | WIN_SAV, 0, 9, "Log Files Directory"
+				               , dir, sizeof(cfg.logs_dir) - 1, K_EDIT) > 0) {
+					backslash(dir);
+					SAFECOPY(cfg.logs_dir, dir);
+				}
+				break;
+			case 1:
+				uifc.helpbuf =
+					"`Maximum Undated File Size:`\n"
+					"\n"
+					"This option allows you to limit the size of the following log files\n"
+					"created and appended-to by Synchronet, in the `Directory`:\n"
+					"\n"
+					"  `hungup.log`\n"
+					"  `error.log`\n"
+					"  `crash.log`\n"
+					"  `hack.log`\n"
+					"  `spam.log`\n"
+					"  `guru.log`\n"
+					"  `events.log` (or `events#.log`)\n"
+					"\n"
+					"A log file that has reached or exceeded the size limit is rotated.\n"
+					"The rotated files are either `Numbered` (renamed to `*.#.log`,\n"
+					"beginning with `*.0.log`) or `Timestamped` (renamed to\n"
+					"`*.YYYYMMDDTHHMMSS.log`, e.g. `error.20261204T191020.log`).\n"
+					"\n"
+					"For numbered files, you must also specify the number of old files to\n"
+					"retain; the oldest are deleted to save disk space.  Retaining `0`\n"
+					"files disables the size limit.  The largest number is 9999.\n"
+					"\n"
+					"Timestamped files are never renamed again and not deleted for you.\n"
+					"Add a `Dated Files` pattern for them (e.g. `*.????????T??????.log`)\n"
+					"to have them compressed, moved to the `Archive Directory` and\n"
+					"removed by age.\n"
+				;
+				byte_count_to_str(cfg.max_log_size, str, sizeof(str));
+				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Undated Log File Size (in bytes, 0=Unlimited)", str, 10, K_EDIT | K_UPPER) > 0) {
+					cfg.max_log_size = parse_byte_count(str, 1);
+					if (cfg.max_log_size) {
+						i = cfg.timestamp_rotated_logs ? 1 : 0;
+						strcpy(opt[0], "Numbered");
+						strcpy(opt[1], "Timestamped");
+						opt[2][0] = 0;
+						i = uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &i, 0, "Rotated Files", opt);
+						if (i == 0 || i == 1)
+							cfg.timestamp_rotated_logs = (i == 1);
+						if (!cfg.timestamp_rotated_logs) {
+							SAFEPRINTF(str, "%u", cfg.max_logs_kept);
+							if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Number of old Log Files to Keep", str, 4, K_EDIT | K_NUMBER) > 0)
+								cfg.max_logs_kept = atoi(str);
+						}
+					}
+				}
+				break;
+			case 2:
+				changed |= dated_log_cfg();
+				break;
+			case 3:
+				uifc.helpbuf =
+					"`Archive Directory:`\n"
+					"\n"
+					"Directory that dated log files are moved to when they are archived (see\n"
+					"`Dated Files`), compressed or not.  It may be on another volume.\n"
+					"A relative path is relative to the data directory (e.g. `logs/archive/`\n"
+					"is the `archive` sub-directory of `data/logs/`).  An absolute path\n"
+					"(e.g. `/mnt/backup/logs/` or `D:\\logs\\`) may also be used.\n"
+					"\n"
+					"When this is blank, dated log files are archived in place.\n"
+					"\n"
+					"Files in this directory that match a dated log file pattern are removed\n"
+					"when they reach the pattern's removal age.\n"
+				;
+				strcpy(dir, cfg.logs_archive_dir);
+				if (uifc.input(WIN_MID | WIN_SAV, 0, 9, "Log Files Archive Directory"
+				               , dir, sizeof(cfg.logs_archive_dir) - 1, K_EDIT) >= 0) {
+					if (dir[0])
+						backslash(dir);
+					SAFECOPY(cfg.logs_archive_dir, dir);
+				}
+				break;
+		}
+	}
+}
+
 void sys_cfg(void)
 {
 	static int sys_dflt, adv_dflt, tog_dflt, new_dflt;
@@ -1977,10 +2401,12 @@ void sys_cfg(void)
 	static int uq_cur, uq_bar;
 	static int newtog_cur, newtog_bar;
 	char       str[81], done = 0;
+	char       dir[LEN_SYSDIR + 2]; /* + backslash() */
 	char       dstr[9];
 	int        i, j;
 	scfg_t     saved_cfg = cfg;
 	bool       mods_changed = false;
+	bool       logs_changed = false;
 	char       sys_pass[sizeof(cfg.sys_pass)];
 	SAFECOPY(sys_pass, cfg.sys_pass);
 	while (1) {
@@ -1996,6 +2422,7 @@ void sys_cfg(void)
 		         , datestr(&cfg, time(NULL), dstr));
 		snprintf(opt[i++], MAX_OPLN, "%-20s%s", "Operator", cfg.sys_op);
 
+		strcpy(opt[i++], "Log Files...");
 		strcpy(opt[i++], "Notifications...");
 		strcpy(opt[i++], "Toggle Options...");
 		strcpy(opt[i++], "New User Values...");
@@ -2030,6 +2457,10 @@ void sys_cfg(void)
 			"`Operator`: the sysop's display name (the person notified about pages,\n"
 			"new-user signups, etc.).  Often the same as user #1's alias.\n"
 			"\n"
+			"`Log Files...`: where log files are written, the rotation of undated\n"
+			"log files (e.g. `error.log`) by size, and the archiving and removal of\n"
+			"dated log files by age.\n"
+			"\n"
 			"`Notifications...`: which sysop activities (new users, file uploads,\n"
 			"pages, etc.) generate notifications, and how they're delivered.\n"
 			"\n"
@@ -2045,7 +2476,7 @@ void sys_cfg(void)
 			"`Security Options...`: password requirements, expiration policy, user\n"
 			"expiration, and other account-security knobs.\n"
 			"\n"
-			"`Advanced Options...`: less-commonly-changed settings (logfile paths,\n"
+			"`Advanced Options...`: less-commonly-changed settings (directories,\n"
 			"inactivity timeouts, sound, MQTT, etc.).\n"
 			"\n"
 			"`Loadable Modules...`: per-event JavaScript modules invoked at logon,\n"
@@ -2055,7 +2486,7 @@ void sys_cfg(void)
 			"color-code syntaxes (WWIV, PCBoard, Wildcat, Celerity, Renegade) in\n"
 			"display files, so menus authored for those systems render correctly.\n"
 		;
-		uifc.changes = mods_changed || memcmp(&saved_cfg, &cfg, sizeof(saved_cfg)) != 0;
+		uifc.changes = mods_changed || logs_changed || memcmp(&saved_cfg, &cfg, sizeof(saved_cfg)) != 0;
 		switch (uifc.list(WIN_ORG | WIN_ACT | WIN_CHE, 0, 0, 0, &sys_dflt, 0
 		                  , "System Configuration", opt)) {
 			case -1:
@@ -2094,9 +2525,12 @@ void sys_cfg(void)
 				edit_sys_operator(false, false);
 				break;
 			case 5:
+				logs_changed |= log_cfg();
+				break;
+			case 6:
 				cfg_notify();
 				break;
-			case 6:    /* Toggle Options */
+			case 7:    /* Toggle Options */
 				done = 0;
 				while (!done) {
 					i = 0;
@@ -2303,7 +2737,7 @@ void sys_cfg(void)
 					}
 				}
 				break;
-			case 7:    /* New User Values */
+			case 8:    /* New User Values */
 				done = 0;
 				while (!done) {
 					i = 0;
@@ -2736,7 +3170,7 @@ void sys_cfg(void)
 					}
 				}
 				break;
-			case 8:
+			case 9:
 				uifc.helpbuf =
 					"`New User Questions/Prompts:`\n"
 					"\n"
@@ -2875,18 +3309,16 @@ void sys_cfg(void)
 					}
 				}
 				break;
-			case 9:
+			case 10:
 				security_cfg();
 				break;
-			case 10:    /* Advanced Options */
+			case 11:    /* Advanced Options */
 				done = 0;
 				while (!done) {
 					i = 0;
 					snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "New User Magic Word", cfg.new_magic);
 					snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Data Directory"
 					         , cfg.data_dir);
-					snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Logs Directory"
-					         , cfg.logs_dir);
 					snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Exec Directory"
 					         , cfg.exec_dir);
 					snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Mods Directory"
@@ -2926,14 +3358,6 @@ void sys_cfg(void)
 					else
 						strcpy(str, "None");
 					snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Configuration Backups", str);
-					if (cfg.max_log_size && cfg.max_logs_kept) {
-						SAFEPRINTF2(str, "%s bytes, keep %u"
-						            , byte_count_to_str(cfg.max_log_size, tmp, sizeof(tmp))
-						            , cfg.max_logs_kept);
-					} else {
-						SAFECOPY(str, "Unlimited");
-					}
-					snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Maximum Log File Size", str);
 					duration_to_vstr(cfg.max_getkey_inactivity, str, sizeof(str));
 					snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Maximum User Inactivity", str);
 					if (cfg.inactivity_warn)
@@ -2949,9 +3373,9 @@ void sys_cfg(void)
 						, cfg.cache_filter_files > 0 ? duration_to_vstr(cfg.cache_filter_files, str, sizeof str) : strDisabled);
 					snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Msg/File Total Interval"
 						, cfg.totals_interval > 0 ? duration_to_vstr(cfg.totals_interval, str, sizeof str) : strDisabled);
-					snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Max Sound File Size"
+					snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Maximum Sound File Size"
 						, byte_count_to_str(cfg.max_sound_file_size, tmp, sizeof tmp));
-					snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Max Cached File Size"
+					snprintf(opt[i++], MAX_OPLN, "%-27.27s%s", "Maximum Cached File Size"
 						, byte_count_to_str(cfg.max_cache_file_size, tmp, sizeof tmp));
 					opt[i][0] = 0;
 					uifc.helpbuf =
@@ -2966,12 +3390,10 @@ void sys_cfg(void)
 						"`New User Magic Word`: secret word a new user must echo back after\n"
 						"registration; placed in `text/newuser.msg` to verify they read it.\n"
 						"\n"
-						"`Data Directory`, `Logs Directory`, `Exec Directory`, `Mods Directory`,\n"
-						"`Text Directory`: filesystem paths for the canonical Synchronet\n"
-						"directories.  Data must be on shared, non-volatile storage accessible\n"
-						"to all nodes.  Mods overlays Exec and Text for sysop customizations\n"
-						"that survive upgrades.  Dated log files go in the `logs` sub-directory\n"
-						"of the Logs Directory.\n"
+						"`Data Directory`, `Exec Directory`, `Mods Directory`, `Text Directory`:\n"
+						"filesystem paths for the canonical Synchronet directories.  Data must\n"
+						"be on shared, non-volatile storage accessible to all nodes.  Mods\n"
+						"overlays Exec and Text for sysop customizations that survive upgrades.\n"
 						"\n"
 						"`Input SIF Questionnaire` / `Output SIF Questionnaire`: optional SIF\n"
 						"files (in `text/`) presenting questions to new users and to the sysop\n"
@@ -3001,10 +3423,6 @@ void sys_cfg(void)
 						"\n"
 						"`User Database Backups`, `Mail Database Backups`, `Configuration Backups`:\n"
 						"number of daily backups to retain.  `0` = disabled; `5` is typical.\n"
-						"\n"
-						"`Maximum Log File Size`: size at which a log rotates to a numbered\n"
-						"archive (and oldest archives are dropped to stay under the kept count).\n"
-						"`Unlimited` disables rotation.\n"
 						"\n"
 						"`Maximum User Inactivity`: keyboard idle time at a prompt before a\n"
 						"user is auto-disconnected (independent of the lower-level socket\n"
@@ -3059,45 +3477,14 @@ void sys_cfg(void)
 								"\n"
 								"This option allows you to change the location of your data directory.\n"
 							;
-							strcpy(str, cfg.data_dir);
+							strcpy(dir, cfg.data_dir);
 							if (uifc.input(WIN_MID | WIN_SAV, 0, 9, "Data Directory"
-							               , str, sizeof(cfg.data_dir) - 1, K_EDIT) > 0) {
-								backslash(str);
-								SAFECOPY(cfg.data_dir, str);
+							               , dir, sizeof(cfg.data_dir) - 1, K_EDIT) > 0) {
+								backslash(dir);
+								SAFECOPY(cfg.data_dir, dir);
 							}
 							break;
 						case 2:
-							uifc.helpbuf =
-								"`Logs Directory:`\n"
-								"\n"
-								"Parent directory of the log files that Synchronet creates.  By default,\n"
-								"this is the same as the `Data Directory` (e.g. `../data/`).\n"
-								"\n"
-								"Undated log files are written `directly` in this directory and may be\n"
-								"rotated by size (see `Maximum Log File Size`).  These include:\n"
-								"\n"
-								"  `error.log`, `hack.log`, `spam.log`, `guru.log`, `hungup.log`, `crash.log`,\n"
-								"  and `events.log` (or `events#.log`)\n"
-								"\n"
-								"Dated log files, one per day, are written in the `logs` sub-directory of\n"
-								"this directory (e.g. `../data/logs/`), which is created automatically:\n"
-								"\n"
-								"  `MMDDYY.log`  Terminal Server user activity log\n"
-								"  `MMDDYY.lol`  Logoff list: one line per user session\n"
-								"  `http-*.log`  Web Server access logs (when enabled)\n"
-								"\n"
-								"For example, if this is set to `/var/log/sbbs/`, then `error.log` is written\n"
-								"to `/var/log/sbbs/error.log` while today's Terminal Server activity log is\n"
-								"written to `/var/log/sbbs/logs/MMDDYY.log`.\n"
-							;
-							strcpy(str, cfg.logs_dir);
-							if (uifc.input(WIN_MID | WIN_SAV, 0, 9, "Logs Directory"
-							               , str, sizeof(cfg.logs_dir) - 1, K_EDIT) > 0) {
-								backslash(str);
-								SAFECOPY(cfg.logs_dir, str);
-							}
-							break;
-						case 3:
 							uifc.helpbuf =
 								"`Executable/Module File Directory:`\n"
 								"\n"
@@ -3112,14 +3499,14 @@ void sys_cfg(void)
 								"\n"
 								"This option allows you to change the location of your exec directory.\n"
 							;
-							strcpy(str, cfg.exec_dir);
+							strcpy(dir, cfg.exec_dir);
 							if (uifc.input(WIN_MID | WIN_SAV, 0, 9, "Exec Directory"
-							               , str, sizeof(cfg.exec_dir) - 1, K_EDIT) > 0) {
-								backslash(str);
-								SAFECOPY(cfg.exec_dir, str);
+							               , dir, sizeof(cfg.exec_dir) - 1, K_EDIT) > 0) {
+								backslash(dir);
+								SAFECOPY(cfg.exec_dir, dir);
 							}
 							break;
-						case 4:
+						case 3:
 							uifc.helpbuf =
 								"`Modified Modules Directory:`\n"
 								"\n"
@@ -3136,14 +3523,14 @@ void sys_cfg(void)
 								"\n"
 								"See `http://wiki.synchro.net/dir:mods` for details.\n"
 							;
-							strcpy(str, cfg.mods_dir);
+							strcpy(dir, cfg.mods_dir);
 							if (uifc.input(WIN_MID | WIN_SAV, 0, 9, "Mods Directory"
-							               , str, sizeof(cfg.mods_dir) - 1, K_EDIT) > 0) {
-								backslash(str);
-								SAFECOPY(cfg.mods_dir, str);
+							               , dir, sizeof(cfg.mods_dir) - 1, K_EDIT) > 0) {
+								backslash(dir);
+								SAFECOPY(cfg.mods_dir, dir);
 							}
 							break;
-						case 5:
+						case 4:
 							uifc.helpbuf =
 								"`Text Directory:`\n"
 								"\n"
@@ -3158,14 +3545,14 @@ void sys_cfg(void)
 								"\n"
 								"See `http://wiki.synchro.net/dir:text` for details.\n"
 							;
-							strcpy(str, cfg.text_dir);
+							strcpy(dir, cfg.text_dir);
 							if (uifc.input(WIN_MID | WIN_SAV, 0, 9, "Text Directory"
-							               , str, sizeof(cfg.text_dir) - 1, K_EDIT) > 0) {
-								backslash(str);
-								SAFECOPY(cfg.text_dir, str);
+							               , dir, sizeof(cfg.text_dir) - 1, K_EDIT) > 0) {
+								backslash(dir);
+								SAFECOPY(cfg.text_dir, dir);
 							}
 							break;
-						case 6:
+						case 5:
 							strcpy(str, cfg.new_sif);
 							uifc.helpbuf =
 								"`SIF Questionnaire for User Input:`\n"
@@ -3181,7 +3568,7 @@ void sys_cfg(void)
 							else
 								uifc.msg("Invalid SIF Name");
 							break;
-						case 7:
+						case 6:
 							strcpy(str, cfg.new_sof);
 							uifc.helpbuf =
 								"`SIF Questionnaire for Reviewing User Input:`\n"
@@ -3197,7 +3584,7 @@ void sys_cfg(void)
 							else
 								uifc.msg("Invalid SIF Name");
 							break;
-						case 8:
+						case 7:
 							uifc.helpbuf =
 								"`Credits Per Dollar:`\n"
 								"\n"
@@ -3212,7 +3599,7 @@ void sys_cfg(void)
 							           , "Credits Per Dollar", str, 10, K_NUMBER | K_EDIT);
 							cfg.cdt_per_dollar = atol(str);
 							break;
-						case 9:
+						case 8:
 							uifc.helpbuf =
 								"`Minutes Per 100K Credits:`\n"
 								"\n"
@@ -3224,7 +3611,7 @@ void sys_cfg(void)
 							           , "Minutes Per 100K Credits", str, 5, K_NUMBER | K_EDIT);
 							cfg.cdt_min_value = atoi(str);
 							break;
-						case 10:
+						case 9:
 							uifc.helpbuf =
 								"`Maximum Number of Minutes User Can Have:`\n"
 								"\n"
@@ -3241,7 +3628,7 @@ void sys_cfg(void)
 							           , str, 10, K_NUMBER | K_EDIT);
 							cfg.max_minutes = atol(str);
 							break;
-						case 11:
+						case 10:
 							uifc.helpbuf =
 								"`Warning Days Till Expire:`\n"
 								"\n"
@@ -3254,7 +3641,7 @@ void sys_cfg(void)
 							           , "Warning Days Till Expire", str, 5, K_NUMBER | K_EDIT);
 							cfg.sys_exp_warn = atoi(str);
 							break;
-						case 12:
+						case 11:
 							uifc.helpbuf =
 								"`Last Displayed Node:`\n"
 								"\n"
@@ -3267,7 +3654,7 @@ void sys_cfg(void)
 							           , "Last Displayed Node", str, 5, K_NUMBER | K_EDIT);
 							cfg.sys_lastnode = atoi(str);
 							break;
-						case 13:
+						case 12:
 							uifc.helpbuf =
 								"`Phone Number Format:`\n"
 								"\n"
@@ -3280,10 +3667,10 @@ void sys_cfg(void)
 							           , "Phone Number Format", cfg.sys_phonefmt
 							           , LEN_PHONE, K_UPPER | K_EDIT);
 							break;
-						case 14:
+						case 13:
 							getar("Sysop Chat Override", cfg.sys_chat_arstr, /* helpbuf: */ NULL);
 							break;
-						case 15:
+						case 14:
 							uifc.helpbuf =
 								"`User Database Backups:`\n"
 								"\n"
@@ -3297,7 +3684,7 @@ void sys_cfg(void)
 							           , str, 4, K_NUMBER | K_EDIT);
 							cfg.user_backup_level = atoi(str);
 							break;
-						case 16:
+						case 15:
 							uifc.helpbuf =
 								"`Mail Database Backups:`\n"
 								"\n"
@@ -3311,7 +3698,7 @@ void sys_cfg(void)
 							           , str, 4, K_NUMBER | K_EDIT);
 							cfg.mail_backup_level = atoi(str);
 							break;
-						case 17:
+						case 16:
 							uifc.helpbuf =
 								"`Configuration Backups:`\n"
 								"\n"
@@ -3324,41 +3711,7 @@ void sys_cfg(void)
 							           , str, 4, K_NUMBER | K_EDIT);
 							cfg.config_backup_level = atoi(str);
 							break;
-						case 18:
-							uifc.helpbuf =
-								"`Maximum Log File Size:`\n"
-								"\n"
-								"This option allows you to limit the size of the following log files\n"
-								"created and appended-to by Synchronet, in the `Logs Directory`:\n"
-								"\n"
-								"  `hungup.log`\n"
-								"  `error.log`\n"
-								"  `crash.log`\n"
-								"  `hack.log`\n"
-								"  `spam.log`\n"
-								"  `guru.log`\n"
-								"  `events.log` (or `events#.log`)\n"
-								"\n"
-								"The largest supported log file size limit is 4294967295 (3.99G) bytes.\n"
-								"Log files that have reached or exceeded the configured size limit are\n"
-								"retained by renaming the `*.log` file to `*.#.log` beginning with `*.0.log`.\n"
-								"\n"
-								"You must also specify the number of older/max-size log files to retain.\n"
-								"Retaining `0` log files disables the size limit.\n"
-								"The largest number of supported retained rotated log files is 9999.\n"
-								"Oldest rotated log files are automatically deleted to save disk space.\n"
-							;
-							byte_count_to_str(cfg.max_log_size, str, sizeof(str));
-							if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Log File Size (in bytes, 0=Unlimited)", str, 10, K_EDIT | K_UPPER) > 0) {
-								cfg.max_log_size = (uint32_t)parse_byte_count(str, 1);
-								if (cfg.max_log_size) {
-									SAFEPRINTF(str, "%u", cfg.max_logs_kept);
-									if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Number of old Log Files to Keep", str, 4, K_EDIT | K_NUMBER) > 0)
-										cfg.max_logs_kept = atoi(str);
-								}
-							}
-							break;
-						case 19:
+						case 17:
 							duration_to_str(cfg.max_getkey_inactivity, str, sizeof(str));
 							uifc.helpbuf =
 								"`Duration Before Inactive-User Disconnection:`\n"
@@ -3377,7 +3730,7 @@ void sys_cfg(void)
 							           , str, 10, K_EDIT);
 							cfg.max_getkey_inactivity = (uint)parse_duration(str);
 							break;
-						case 20:
+						case 18:
 							ultoa(cfg.inactivity_warn, str, 10);
 							uifc.helpbuf =
 								"`Percentage of Maximum Inactivity Before Warning:`\n"
@@ -3392,7 +3745,7 @@ void sys_cfg(void)
 							           , str, 4, K_NUMBER | K_EDIT);
 							cfg.inactivity_warn = atoi(str);
 							break;
-						case 21:
+						case 19:
 							uifc.helpbuf =
 								"`Control Key Pass-through:`\n"
 								"\n"
@@ -3417,7 +3770,7 @@ void sys_cfg(void)
 							           , str, 8, K_UPPER | K_EDIT);
 							cfg.ctrlkey_passthru = strtoul(str, NULL, 16);
 							break;
-						case 22:
+						case 20:
 							uifc.helpbuf =
 								"`Statistics Interval:`\n"
 								"\n"
@@ -3436,7 +3789,7 @@ void sys_cfg(void)
 							           , str, 10, K_UPPER | K_EDIT);
 							cfg.stats_interval = (uint)parse_duration(str);
 							break;
-						case 23:
+						case 21:
 							uifc.helpbuf =
 								"`Cache Filter Files:`\n"
 								"\n"
@@ -3463,7 +3816,7 @@ void sys_cfg(void)
 							           , str, 10, K_UPPER | K_EDIT);
 							cfg.cache_filter_files = (uint)parse_duration(str);
 							break;
-						case 24:
+						case 22:
 							uifc.helpbuf =
 								"`Message/File Total Interval:`\n"
 								"\n"
@@ -3501,7 +3854,7 @@ void sys_cfg(void)
 							           , str, 10, K_UPPER | K_EDIT);
 							cfg.totals_interval = (uint)parse_duration(str);
 							break;
-						case 25:
+						case 23:
 							uifc.helpbuf =
 								"`Maximum Sound File Size:`\n"
 								"\n"
@@ -3515,8 +3868,8 @@ void sys_cfg(void)
 								"cached there, not once per call, so the wait falls on a user's first\n"
 								"visit only.\n"
 								"\n"
-								"`Max Cached File Size` governs `@CACHE_AUDIO:`, which sends a file\n"
-								"without playing it and is meant to be placed where a pause is\n"
+								"`Maximum Cached File Size` governs `@CACHE_AUDIO:`, which sends a\n"
+								"file without playing it and is meant to be placed where a pause is\n"
 								"expected, such as the logon sequence.  That limit is higher for\n"
 								"exactly that reason.\n"
 								"\n"
@@ -3534,7 +3887,7 @@ void sys_cfg(void)
 							               , str, 10, K_EDIT | K_UPPER) > 0)
 								cfg.max_sound_file_size = (uint32_t)parse_byte_count(str, 1);
 							break;
-						case 26:
+						case 24:
 							uifc.helpbuf =
 								"`Maximum Cached File Size:`\n"
 								"\n"
@@ -3564,7 +3917,7 @@ void sys_cfg(void)
 					}
 				}
 				break;
-			case 11: /* Loadable Modules */
+			case 12: /* Loadable Modules */
 				done = 0;
 				while (!done) {
 					i = 0;
@@ -3604,6 +3957,10 @@ void sys_cfg(void)
 					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Temp Transfer", strListCombine(cfg.tempxfer_mod.cmd, str, sizeof str, list_sep));
 					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "QWK Section", strListCombine(cfg.qwksec_mod.cmd, str, sizeof str, list_sep));
 					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Select Item", strListCombine(cfg.uselect_mod.cmd, str, sizeof str, list_sep));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Confirm Prompt", strListCombine(cfg.confirm_mod.cmd, str, sizeof str, list_sep));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Deny Prompt", strListCombine(cfg.deny_mod.cmd, str, sizeof str, list_sep));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Message Avatar", strListCombine(cfg.msgavatar_mod.cmd, str, sizeof str, list_sep));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "File Avatar", strListCombine(cfg.fileavatar_mod.cmd, str, sizeof str, list_sep));
 					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Sync", strListCombine(cfg.sync_mod.cmd, str, sizeof str, list_sep));
 					opt[i][0] = 0;
 					uifc.helpbuf =
@@ -3648,6 +4005,10 @@ void sys_cfg(void)
 						"`Temp Transfer`    Temporary/archive file transfer menu\n"
 						"`QWK Section`      QWK message packet menu\n"
 						"`Select Item`      User selects a numbered item from a list of options\n"
+						"`Confirm Prompt`   User answers a Yes/No question (Yes is the default)\n"
+						"`Deny Prompt`      User answers a No/Yes question (No is the default)\n"
+						"`Message Avatar`   Avatar is shown between a message header and body\n"
+						"`File Avatar`      Avatar is shown between a file header and description\n"
 						"`Sync`             Node is periodically synchronized (comm/disk I/O flush)\n"
 						"\n"
 						"When multiple loadable modules are configured for the same operation,\n"
@@ -3656,6 +4017,17 @@ void sys_cfg(void)
 						"the configured modules, then no module will be executed for that\n"
 						"operation and either an error message will be displayed/logged or a\n"
 						"built-in/fallback function will be executed instead.\n"
+						"\n"
+						"`Confirm Prompt` and `Deny Prompt` modules are passed the default answer\n"
+						"and the display mode, display the question (`console.question`), then\n"
+						"exit with the answer: `1` for Yes or `2` for No (`CONFIRM_YES` and\n"
+						"`CONFIRM_NO` in `sbbsdefs.js`), so one module can serve both prompts.\n"
+						"\n"
+						"`Message Avatar` and `File Avatar` modules are run by the `@MOD:msgavatar@`\n"
+						"and `@MOD:fileavatar@` codes in the header separator text strings.  Any\n"
+						"module can be run from a text string or display file with `@MOD:<key>@`,\n"
+						"where `<key>` is shown in parentheses in the title of the module's\n"
+						"list (e.g. `@MOD:logon@` would run the `Logon (logon)` modules).\n"
 						"\n"
 						"`Note:` JavaScript (.js) modules take precedence over Baja (.bin) modules\n"
 						"      if both exist in your `exec` or `mods` directories.\n"
@@ -3773,12 +4145,24 @@ void sys_cfg(void)
 							mods_changed |= cfg_loadable_modules("Select Item", &cfg.uselect_mod, mod_bar, 0);
 							break;
 						case 35:
+							mods_changed |= cfg_loadable_modules("Confirm Prompt", &cfg.confirm_mod, mod_bar, 0);
+							break;
+						case 36:
+							mods_changed |= cfg_loadable_modules("Deny Prompt", &cfg.deny_mod, mod_bar, 0);
+							break;
+						case 37:
+							mods_changed |= cfg_loadable_modules("Message Avatar", &cfg.msgavatar_mod, mod_bar, 0);
+							break;
+						case 38:
+							mods_changed |= cfg_loadable_modules("File Avatar", &cfg.fileavatar_mod, mod_bar, 0);
+							break;
+						case 39:
 							mods_changed |= cfg_loadable_modules("Synchronize", &cfg.sync_mod, mod_bar, 0);
 							break;
 					}
 				}
 				break;
-			case 12:
+			case 13:
 				toggle_xattr_support("Extra Attribute Codes in Display Files", &cfg.sys_misc, /* shift: */0);
 				break;
 		}

@@ -24,12 +24,12 @@ while(bbs.online && !(console.aborted)) {
 	bbs.nodesync();
 	console.print("\x01n\r\n\xfe \x01b\x01h" + gettext("Private") + " \x01n\xfe ");
 	console.cmd_keys = "TMCIV";
-	console.mnemonics("~Telegram, ~Message, ~Chat,\x01\\ ~InterBBS, ~View, or [~@Quit@]: ");
+	console.mnemonics("~Telegram, ~Message, ~Chat, ~InterBBS, ~View, or [~@Quit@]: ");
 	bbs.sys_status&=~SS_ABORT;
 	var ch;
 	var keys = "TMCIV\r" + console.quit_key;
 	while(bbs.online && !console.aborted) {  /* Watch for incoming messages */
-		ch=console.inkey(/* mode: */K_UPPER, /* timeout: */1000);
+		ch=console.inkey(/* mode: */K_UPPER | K_LIGHTBAR, /* timeout: */1000);
 		if(ch && keys.indexOf(ch)>=0)
 			break;
 		
@@ -127,7 +127,7 @@ while(bbs.online && !(console.aborted)) {
 			var msg = [];
 			while(msg.length < 5) {
 				write("\x01n: \x01h");
-				var line = console.getstr(70, msg.length < 4 ? (K_WRAP|K_MSG) : K_MSG);
+				var line = console.getstr(Math.min(70, console.screen_columns - 3), msg.length < 4 ? (K_WRAP|K_MSG) : K_MSG);
 				if(!line)
 					break;
 				msg.push(line);

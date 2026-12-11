@@ -20,74 +20,9 @@
  ****************************************************************************/
 
 #include "sbbs.h"
+#include "jsdocreg.h"
 
 #ifdef JAVASCRIPT
-
-#ifdef BUILD_JSDOCS
-
-static const char* msg_area_prop_desc[] = {
-	"Message area settings (bit-flags) - see <tt>MM_*</tt> in <tt>sbbsdefs.js</tt> for details"
-	, "FidoNet NetMail settings (bit-flags) - see <tt>NMAIL_*</tt> in <tt>sbbsdefs.js</tt> for details"
-	, "Internet NetMail settings (bit-flags) - see <tt>NMAIL_*</tt> in <tt>sbbsdefs.js</tt> for details"
-	, "Credits charged per recipient to send a FidoNet NetMail message"
-	, "Credits charged per recipient to send an Internet NetMail message"
-	, NULL
-};
-
-static const char* msg_grp_prop_desc[] = {
-	"Index into grp_list array (or -1 if not in array)"
-	, "Unique (zero-based) number for this message group"
-	, "Group name"
-	, "Group description"
-	, "Group access requirements"
-	, "User has sufficient access to list this group's sub-boards"
-	, "Internal code prefix (for sub-boards)"
-	, NULL
-};
-
-static const char* msg_sub_prop_desc[] = {
-
-	"Index into sub_list array (or -1 if not in array)</i>"
-	, "Group's index into grp_list array</i>"
-	, "Unique (zero-based) number for this sub-board"
-	, "Group number"
-	, "Group name</i>"
-	, "Sub-board internal code"
-	, "Sub-board name"
-	, "Sub-board description"
-	, "QWK conference name"
-	, "Area tag for FidoNet-style echoes, a.k.a. EchoTag"
-	, "Newsgroup name (as configured or dynamically generated)"
-	, "Sub-board access requirements"
-	, "Sub-board reading requirements"
-	, "Sub-board posting requirements"
-	, "Sub-board operator requirements"
-	, "Sub-board moderated-user requirements (if non-blank)"
-	, "Sub-board data storage location"
-	, "FidoNet node address"
-	, "FidoNet origin line"
-	, "QWK Network tagline"
-	, "Toggle options (bit-flags) - see <tt>SUB_*</tt> in <tt>sbbsdefs.js</tt> for details"
-	, "Index into message scan configuration/pointer file"
-	, "QWK conference number"
-	, "Configured maximum number of message CRCs to store (for dupe checking)"
-	, "Configured maximum number of messages before purging"
-	, "Configured maximum age (in days) of messages before expiration"
-	, "Additional print mode flags to use when printing messages - see <tt>P_*</tt> in <tt>sbbsdefs.js</tt> for details"
-	, "Print mode flags to <i>negate</i> when printing messages - see <tt>P_*</tt> in <tt>sbbsdefs.js</tt> for details"
-	/* Insert here */
-	, "User has sufficient access to see this sub-board"
-	, "User has sufficient access to read messages in this sub-board"
-	, "User has sufficient access to post messages in this sub-board"
-	, "User has operator access to this sub-board"
-	, "User's posts are moderated"
-	, "User's current new message scan pointer (highest-read message number)"
-	, "User's message scan configuration (bit-flags) - see <tt>SCAN_CFG_*</tt> in <tt>sbbsdefs.js</tt> for details"
-	, "User's last-read message number"
-	, "Number of messages currently posted to this sub-board"
-	, NULL
-};
-#endif
 
 struct js_msg_area_priv {
 	scfg_t *cfg;
@@ -246,10 +181,6 @@ bool js_CreateMsgAreaProperties(JSContext* cx, scfg_t* cfg, JSObject* subobj, in
 	                       , NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY))
 		return false;
 
-
-#ifdef BUILD_JSDOCS
-	js_CreateArrayOfStrings(cx, subobj, "_property_desc_list", msg_sub_prop_desc, JSPROP_READONLY);
-#endif
 
 	return true;
 }
@@ -428,9 +359,6 @@ JSBool js_msg_area_resolve(JSContext* cx, JSObject* areaobj, jsid id)
 			JSSTRING_TO_MSTRING(cx, JSVAL_TO_STRING(idval), name, NULL);
 	}
 
-#ifdef BUILD_JSDOCS
-	js_DescribeSyncObject(cx, areaobj, "Message Areas", 310);
-#endif
 
 	/* msg_area.properties */
 	if (name == NULL || strcmp(name, "settings") == 0) {
@@ -572,9 +500,6 @@ JSBool js_msg_area_resolve(JSContext* cx, JSObject* areaobj, jsid id)
 			if (!JS_SetProperty(cx, grpobj, "code_prefix", &val))
 				return JS_FALSE;
 
-#ifdef BUILD_JSDOCS
-			js_DescribeSyncObject(cx, grpobj, "Message Groups (current user has access to)", 310);
-#endif
 
 			/* sub_list[] */
 			if ((sub_list = JS_NewArrayObject(cx, 0, NULL)) == NULL)
@@ -628,31 +553,12 @@ JSBool js_msg_area_resolve(JSContext* cx, JSObject* areaobj, jsid id)
 				if (!JS_DefineProperties(cx, subobj, js_sub_properties))
 					return JS_FALSE;
 
-#ifdef BUILD_JSDOCS
-				js_DescribeSyncObject(cx, subobj, "Message Sub-boards (current user has access to)</h2>"
-				                      "(all properties are <small>READ ONLY</small> except for "
-				                      "<i>scan_ptr</i>, <i>scan_cfg</i>, and <i>last_read</i>)"
-				                      , 310);
-#endif
 
 			}
 
-#ifdef BUILD_JSDOCS
-			js_CreateArrayOfStrings(cx, grpobj, "_property_desc_list", msg_grp_prop_desc, JSPROP_READONLY);
-#endif
 		}
 
-#ifdef BUILD_JSDOCS
-		js_CreateArrayOfStrings(cx, areaobj, "_property_desc_list", msg_area_prop_desc, JSPROP_READONLY);
 
-		js_DescribeSyncObject(cx, allgrps, "Associative array of all groups (use name as index)", 312);
-		JS_DefineProperty(cx, allgrps, "_dont_document", JSVAL_TRUE, NULL, NULL, JSPROP_READONLY);
-#endif
-
-#ifdef BUILD_JSDOCS
-		js_DescribeSyncObject(cx, allsubs, "Associative array of all sub-boards (use internal code as index)", 311);
-		JS_DefineProperty(cx, allsubs, "_dont_document", JSVAL_TRUE, NULL, NULL, JSPROP_READONLY);
-#endif
 	}
 	if (name)
 		free(name);
@@ -712,5 +618,153 @@ JSObject* js_CreateMsgAreaObject(JSContext* cx, JSObject* parent, scfg_t* cfg
 
 	return obj;
 }
+
+#ifdef BUILD_JSDOCS
+static jsSyncPropertySpec js_msg_area_doc_properties[] = {
+/*		 name,	tinyid,	flags,	ver	*/
+	{   "settings",	0,	JSPROP_ENUMERATE,	31006
+	    , JSDOCSTR("Message area settings (bit-flags) - see `MM_*` in `sbbsdefs.js` for details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "fido_netmail_settings",	0,	JSPROP_ENUMERATE,	317
+	    , JSDOCSTR("FidoNet NetMail settings (bit-flags) - see `NMAIL_*` in `sbbsdefs.js` for details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "inet_netmail_settings",	0,	JSPROP_ENUMERATE,	317
+	    , JSDOCSTR("Internet NetMail settings (bit-flags) - see `NMAIL_*` in `sbbsdefs.js` for details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "fido_netmail_cost",	0,	JSPROP_ENUMERATE,	322
+	    , JSDOCSTR("Credits charged per recipient to send a FidoNet NetMail message") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "inet_netmail_cost",	0,	JSPROP_ENUMERATE,	322
+	    , JSDOCSTR("Credits charged per recipient to send an Internet NetMail message") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{0}
+};
+
+static jsSyncPropertySpec js_msg_area_grp_list_doc_properties[] = {
+/*		 name,	tinyid,	flags,	ver	*/
+	{   "index",	0,	JSPROP_ENUMERATE,	312
+	    , JSDOCSTR("Index into grp_list array (or -1 if not in array)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "number",	0,	JSPROP_ENUMERATE,	31006
+	    , JSDOCSTR("Unique (zero-based) number for this message group") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "name",	0,	JSPROP_ENUMERATE,	31005
+	    , JSDOCSTR("Group name") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "description",	0,	JSPROP_ENUMERATE,	31005
+	    , JSDOCSTR("Group description") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "ars",	0,	JSPROP_ENUMERATE,	311
+	    , JSDOCSTR("Group access requirements") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "can_access",	0,	JSPROP_ENUMERATE,	318
+	    , JSDOCSTR("User has sufficient access to list this group's sub-boards") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "code_prefix",	0,	JSPROP_ENUMERATE,	31802
+	    , JSDOCSTR("Internal code prefix (for sub-boards)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{0}
+};
+
+static jsSyncPropertySpec js_msg_area_grp_list_sub_list_doc_properties[] = {
+/*		 name,	tinyid,	flags,	ver	*/
+	{   "index",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	312
+	    , JSDOCSTR("Index into sub_list array (or -1 if not in array)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "grp_index",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	312
+	    , JSDOCSTR("Group's index into grp_list array") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "number",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31006
+	    , JSDOCSTR("Unique (zero-based) number for this sub-board") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "grp_number",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31012
+	    , JSDOCSTR("Group number") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "grp_name",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	312
+	    , JSDOCSTR("Group name") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "code",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31005
+	    , JSDOCSTR("Sub-board internal code") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "name",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31005
+	    , JSDOCSTR("Sub-board name") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "description",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31005
+	    , JSDOCSTR("Sub-board description") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "qwk_name",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31006
+	    , JSDOCSTR("QWK conference name") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "area_tag",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	319
+	    , JSDOCSTR("Area tag for FidoNet-style echoes, a.k.a. EchoTag") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "newsgroup",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31005
+	    , JSDOCSTR("Newsgroup name (as configured or dynamically generated)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "ars",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	311
+	    , JSDOCSTR("Sub-board access requirements") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "read_ars",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	311
+	    , JSDOCSTR("Sub-board reading requirements") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "post_ars",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	311
+	    , JSDOCSTR("Sub-board posting requirements") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "operator_ars",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	311
+	    , JSDOCSTR("Sub-board operator requirements") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "moderated_ars",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	311
+	    , JSDOCSTR("Sub-board moderated-user requirements (if non-blank)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "data_dir",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31006
+	    , JSDOCSTR("Sub-board data storage location") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "fidonet_addr",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	320
+	    , JSDOCSTR("FidoNet node address") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "fidonet_origin",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31006
+	    , JSDOCSTR("FidoNet origin line") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "qwknet_tagline",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31006
+	    , JSDOCSTR("QWK Network tagline") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "settings",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31006
+	    , JSDOCSTR("Toggle options (bit-flags) - see `SUB_*` in `sbbsdefs.js` for details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "ptridx",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31006
+	    , JSDOCSTR("Index into message scan configuration/pointer file") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "qwk_conf",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31006
+	    , JSDOCSTR("QWK conference number") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "max_crcs",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31006
+	    , JSDOCSTR("Configured maximum number of message CRCs to store (for dupe checking)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "max_msgs",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31006
+	    , JSDOCSTR("Configured maximum number of messages before purging") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "max_age",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31006
+	    , JSDOCSTR("Configured maximum age (in days) of messages before expiration") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "print_mode",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31702
+	    , JSDOCSTR("Additional print mode flags to use when printing messages - see `P_*` in `sbbsdefs.js` "
+		"for details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "print_mode_neg",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31702
+	    , JSDOCSTR("Print mode flags to *negate* when printing messages - see `P_*` in `sbbsdefs.js` for "
+		"details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "can_access",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
+	    , JSDOCSTR("User has sufficient access to see this sub-board") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "can_read",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31005
+	    , JSDOCSTR("User has sufficient access to read messages in this sub-board") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "can_post",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31005
+	    , JSDOCSTR("User has sufficient access to post messages in this sub-board") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "is_operator",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31006
+	    , JSDOCSTR("User has operator access to this sub-board") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "is_moderated",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31006
+	    , JSDOCSTR("User's posts are moderated") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "scan_ptr",	0,	JSPROP_ENUMERATE,	31006
+	    , JSDOCSTR("User's current new message scan pointer (highest-read message number)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "scan_cfg",	0,	JSPROP_ENUMERATE,	31006
+	    , JSDOCSTR("User's message scan configuration (bit-flags) - see `SCAN_CFG_*` in `sbbsdefs.js` for "
+		"details") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "last_read",	0,	JSPROP_ENUMERATE,	31006
+	    , JSDOCSTR("User's last-read message number") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "posts",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	31802
+	    , JSDOCSTR("Number of messages currently posted to this sub-board") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{0}
+};
+
+void js_register_msg_area_docs(jsdoc_registry_t* reg)
+{
+	{
+		jsdoc_object_t obj = {"msg_area", "Message Areas", 31000, NULL, NULL, NULL, NULL, NULL, 0, js_msg_area_doc_properties};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"msg_area.grp", "Associative array of all groups (use name as index)", 31200, NULL, NULL, NULL, NULL, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"msg_area.sub", "Associative array of all sub-boards (use internal code as index)", 31100, NULL, NULL, NULL, NULL, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"msg_area.grp_list", "Message Groups (current user has access to)", 31000, NULL, NULL, NULL, NULL, NULL, 0, js_msg_area_grp_list_doc_properties};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"msg_area.grp_list.sub_list", "Message Sub-boards (current user has access to)(all properties are READ ONLY except for "
+		"*scan_ptr*, *scan_cfg*, and *last_read*)", 31000, NULL, NULL, NULL, NULL, NULL, 0, js_msg_area_grp_list_sub_list_doc_properties};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+}
+#endif
 
 #endif  /* JAVSCRIPT */

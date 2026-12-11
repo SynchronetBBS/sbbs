@@ -47,6 +47,7 @@
 	
 	#include <windows.h>		/* OF_SHARE_ */
 	#include <share.h>			/* SH_DENY */
+	#include <stdlib.h>			/* _doserrno */
 
 	#ifndef SH_DENYNO
 	#define SH_DENYNO			OF_SHARE_DENY_NONE
@@ -146,12 +147,16 @@
 
 // These errno values should trigger sopen() and lock() retries, within limits
 #define FILE_RETRY_ERRNO(x) ((x)==EACCES || (x)==EAGAIN || (x)==EDEADLOCK || (x)==EBUSY || (x)==EIO)
-// The subset worth retrying when sopen() fails.  On Windows, a sharing
-// violation is reported as EACCES.  Elsewhere, an EACCES from sopen() is a
-// permission error (sopen() reports a lock conflict as EAGAIN), which no
-// retry will fix.
+// The subset worth retrying when sopen() fails.  An EACCES from sopen() is
+// usually a permission error, which no retry will fix.  Outside Windows,
+// sopen() reports a lock conflict as EAGAIN.  On Windows, the CRT maps a
+// sharing or lock violation to EACCES too, as Win32 does a file deleted
+// while still open (seen on SMB shares); _doserrno holds the Win32 error.
 #if defined(_WIN32)
-#define FILE_OPEN_RETRY_ERRNO(x) FILE_RETRY_ERRNO(x)
+#define FILE_OPEN_RETRY_ERRNO(x) ((x) == EACCES \
+	? (_doserrno == ERROR_SHARING_VIOLATION || _doserrno == ERROR_LOCK_VIOLATION \
+	   || (_doserrno == ERROR_ACCESS_DENIED && xp_delete_pending())) \
+	: FILE_RETRY_ERRNO(x))
 #else
 #define FILE_OPEN_RETRY_ERRNO(x) ((x)==EAGAIN || (x)==EDEADLOCK || (x)==EBUSY || (x)==EIO)
 #endif
@@ -170,6 +175,9 @@ extern "C" {
 #endif
 
 DLLEXPORT int	xp_lockfile(int fd, off_t pos, off_t len, bool block);
+#if defined(_WIN32)
+DLLEXPORT bool	xp_delete_pending(void);
+#endif
 #if !defined(__BORLANDC__) && !defined(__WATCOMC__)
 	DLLEXPORT int	lock(int fd, off_t pos, off_t len);
 	DLLEXPORT int	rdlock(int fd, off_t pos, off_t len);

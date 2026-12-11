@@ -114,7 +114,8 @@ static BOOL is_cancelled(zmodem_t* zm)
    escape_ctrl_chars is a public struct field a consumer may set directly, so
    the table is a cache that can go stale.  It is rebuilt everywhere the flag
    becomes authoritative: zmodem_init() for the default, zmodem_send_zrinit()
-   for a receive session (where the consumer's value is what we announce), and
+   for a receive session (where the consumer's value is what we announce),
+   zmodem_recv_init() when a sender's ZSINIT asks for escaping, and
    zmodem_parse_zrinit() for a send session (where the peer's value overrides
    ours).  Anything else that assigns escape_ctrl_chars must call this. */
 static void zmodem_build_rx_plain_tab(zmodem_t* zm)
@@ -1786,7 +1787,9 @@ int zmodem_send_from(zmodem_t* zm, FILE* fp, uint64_t pos, uint64_t* sent)
 					zmodem_send_data(zm, ZCRCE, /* data: */ NULL, /* len: */ 0);
 					return rx_type;
 				}
-			} else
+			} else if (c == XON || c == (XON | 0x80) || c == XOFF || c == (XOFF | 0x80))
+				lprintf(zm, LOG_DEBUG, "Ignoring back-channel flow control: %s", chr(c));
+			else
 				lprintf(zm, LOG_INFO, "Unexpected back-channel data received: %s", chr(c));
 		}
 		if (is_cancelled(zm))
@@ -1947,7 +1950,7 @@ BOOL zmodem_send_file(zmodem_t* zm, char* fname, FILE* fp, BOOL request_init, ti
 	zm->file_skipped = FALSE;
 
 	if (zm->no_streaming)
-		lprintf(zm, LOG_WARNING, "Streaming disabled");
+		lprintf(zm, LOG_INFO, "Streaming disabled");
 
 	if (request_init) {
 		for (zm->errors = 0; zm->errors <= zm->max_errors && !is_cancelled(zm) && is_connected(zm); zm->errors++) {
@@ -2341,6 +2344,7 @@ int zmodem_recv_init(zmodem_t* zm)
 {
 	int      type = CAN;
 	unsigned errors;
+	BOOL     send_zrinit = TRUE;
 
 	lprintf(zm, LOG_DEBUG, __FUNCTION__);
 
@@ -2350,12 +2354,15 @@ int zmodem_recv_init(zmodem_t* zm)
 #endif
 
 	for (errors = 0; errors <= zm->max_errors && !is_cancelled(zm) && is_connected(zm); errors++) {
-		if (errors)
-			lprintf(zm, LOG_NOTICE, "Sending ZRINIT (%u of %u)"
-			        , errors + 1, zm->max_errors + 1);
-		else
-			lprintf(zm, LOG_INFO, "Sending ZRINIT");
-		zmodem_send_zrinit(zm);
+		if (send_zrinit) {
+			if (errors)
+				lprintf(zm, LOG_NOTICE, "Sending ZRINIT (%u of %u)"
+				        , errors + 1, zm->max_errors + 1);
+			else
+				lprintf(zm, LOG_INFO, "Sending ZRINIT");
+			zmodem_send_zrinit(zm);
+		}
+		send_zrinit = TRUE;
 
 		type = zmodem_recv_header(zm);
 
@@ -2364,6 +2371,24 @@ int zmodem_recv_init(zmodem_t* zm)
 
 		if (type == TIMEOUT)
 			continue;
+
+		/* Already ACKed (or NAKed) by zmodem_recv_header(): await the ZFILE
+		   without repeating our ZRINIT (#1230) */
+		if (type >= 0 && (type & ~BADSUBPKT) == ZSINIT) {
+			if (type == ZSINIT) {
+				lprintf(zm, LOG_DEBUG, "Received ZSINIT: ZF0=%02X, Attn: %u bytes"
+				        , zm->rxd_header[ZF0]
+				        , (unsigned)strnlen((char*)zm->rx_data_subpacket, ZATTNLEN));
+				/* OR, not assign: a ZSINIT must not cancel escaping we asked for */
+				if ((zm->rxd_header[ZF0] & ZF0_TESCCTL) && !zm->escape_ctrl_chars) {
+					lprintf(zm, LOG_INFO, "Sender requested control character escaping");
+					zm->escape_ctrl_chars = TRUE;
+					zmodem_build_rx_plain_tab(zm);
+				}
+			}
+			send_zrinit = FALSE;
+			continue;
+		}
 
 		lprintf(zm, LOG_DEBUG, "%s received %s", __FUNCTION__, chr(type));
 
@@ -2586,7 +2611,7 @@ const char* zmodem_source(void)
 
 char* zmodem_ver(char *buf)
 {
-	return strcpy(buf, "2.7");
+	return strcpy(buf, "2.8");
 }
 
 void zmodem_init(zmodem_t* zm, void* cbdata

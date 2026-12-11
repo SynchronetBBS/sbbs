@@ -1,6 +1,19 @@
 variables:
   BUILD_ARGS:
     description: "Extra arguments to pass on gmake command lines."
+  # Retry a failed checkout rather than failing the job: a burst of jobs
+  # starting at once on one runner host occasionally has a fetch refused.
+  GET_SOURCES_ATTEMPTS: "3"
+
+# Every job's checkout counts against gitlab.synchro.net's per-IP git rate
+# limit, and several runners share one NAT address.  A merge request event
+# would re-run the whole pipeline on a SHA its branch push already built, so
+# run only the branch (or tag, schedule, web...) pipeline.
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: never
+    - when: always
 
 stages:
   - build
@@ -105,12 +118,14 @@ include:
       has_valgrind: "yes"
       build_doors: "yes"
       valgrind_pre_exec: "setarch -L"
+      slow_system: 'yes'
   - local: '.gitlab-ci-unix.yml'
     inputs:
       os: "linux"
       platform: "x64"
       tagname: "Linux"
       has_gtk: "yes"
+      build_jsdocs: "yes"
       build_flags: 'CC="ccache cc" CXX="ccache c++" RELEASE=1 NO_ABSOLUTE_RPATH=1'
       has_valgrind: "yes"
       build_doors: "yes"
@@ -316,7 +331,7 @@ include:
   extends: .rules
   script:
     - cd src/sbbs3/msvc.win32.dll.release
-    - $env:PATH = $env:CI_PROJECT_DIR + "\3rdp\win32.release\cryptlib\bin;" + $env:PATH
+    - $env:PATH = $env:CI_PROJECT_DIR + "\3rdp\win32.release\cryptlib\bin;C:\vcpkg\installed\x86-windows\bin;" + $env:PATH
     - ..\msvc.win32.exe.release\jsexec -c../../../ctrl -C exit(0)"
   needs: ["windows-x86 [sbbs]"]
 
@@ -326,7 +341,7 @@ include:
   extends: .rules
   script:
     - cd src/sbbs3/msvc.win32.dll.release
-    - $env:PATH = $env:CI_PROJECT_DIR + "\3rdp\win32.release\cryptlib\bin;" + $env:PATH
+    - $env:PATH = $env:CI_PROJECT_DIR + "\3rdp\win32.release\cryptlib\bin;C:\vcpkg\installed\x86-windows\bin;" + $env:PATH
     - ..\msvc.win32.exe.release\jsexec -c../../../ctrl -C ../../../exec/tests/test.js
   needs: ["windows-x86 [sbbs]"]
 

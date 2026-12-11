@@ -36,7 +36,8 @@ function display_menu(thisuser)
 	var protname = bbs.text(bbs.text.None);
 	var autohang = '';
 	for (var i = 0; i < file_cfg.protocol.length; i++) {
-		if (String(file_cfg.protocol[i].key) === String(thisuser.download_protocol)) {
+		if (String(file_cfg.protocol[i].key) === String(thisuser.download_protocol)
+			&& thisuser.compare_ars(file_cfg.protocol[i].ars)) {
 			protname = file_cfg.protocol[i].name;
 			if (thisuser.settings & USER_AUTOHANG)
 				autohang = gettext("(Auto-Hangup)");
@@ -172,7 +173,7 @@ function display_menu(thisuser)
 }
 
 var cfglib = load({}, "cfglib.js");
-var file_cfg = cfglib.read("file.ini");
+var file_cfg = file_area.protocol_list ? { protocol: file_area.protocol_list, compressor: file_area.compressor_list } : cfglib.read("file.ini");
 var main_cfg = cfglib.read("main.ini");
 
 var thisuser = new User(argv[0] || user.number);

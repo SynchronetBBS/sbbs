@@ -49,6 +49,7 @@
 #include "ssl.h"
 #include "filterfile.hpp"
 #include "ratelimit.hpp"
+#include "syslog_out.hpp"
 #include "ratelimit_filter.hpp"
 #include "maxclients_error.hpp"
 #include "git_branch.h"
@@ -73,6 +74,7 @@ static str_list_t          shutdown_semfiles;
 static str_list_t          clear_attempts_semfiles;
 static protected_uint32_t  threads_pending_start;
 static struct mqtt         mqtt;
+static struct syslog_out   syslog_fwd;
 
 static rateLimiter*        connect_rate_limiter = nullptr;
 static trashCan            ip_can;
@@ -85,8 +87,6 @@ struct service_t {
 	uint32_t interface_addr;
 	uint16_t port;
 	str_list_t interfaces;
-	struct in_addr outgoing4;
-	struct in6_addr outgoing6;
 	char protocol[34];
 	char cmd[128];
 	char login_ars[LEN_ARSTR + 1];
@@ -137,6 +137,9 @@ static int lputs(int level, const char* str)
 		if (startup != NULL && startup->errormsg != NULL)
 			startup->errormsg(startup->cbdata, level, errmsg);
 	}
+
+	if (startup != NULL && level <= startup->log_level)
+		syslog_out_send(&syslog_fwd, LOG_DAEMON, "srvc ", level, str);
 
 	if (startup == NULL || startup->lputs == NULL || str == NULL || level > startup->log_level)
 		return 0;
@@ -673,6 +676,7 @@ static JSFunctionSpec js_global_functions[] = {
 	{0}
 };
 
+
 static pthread_mutex_t js_error_mutex;
 static pthread_once_t  js_error_mutex_once = PTHREAD_ONCE_INIT;
 
@@ -707,12 +711,12 @@ js_ErrorReporter(JSContext *cx, const char *message, JSErrorReport *report)
 	}
 
 	if (report->filename)
-		sprintf(file, " %s", report->filename);
+		snprintf(file, sizeof(file), " %s", report->filename);
 	else
 		file[0] = 0;
 
 	if (report->lineno)
-		sprintf(line, " line %d", report->lineno);
+		snprintf(line, sizeof(line), " line %d", report->lineno);
 	else
 		line[0] = 0;
 
@@ -897,6 +901,87 @@ js_client_remove(JSContext *cx, uintN argc, jsval *arglist)
 #endif
 	return JS_TRUE;
 }
+
+#ifdef BUILD_JSDOCS
+#include "jsdocreg.h"
+
+#define SERV_RO (JSPROP_ENUMERATE | JSPROP_READONLY)
+
+static jsSyncPropertySpec services_global_doc_properties[] = {
+	{   "argv",       0, SERV_RO, 31005
+	    , JSDOCSTR("Array of the arguments following the script name in the `Command` setting of the "
+	               "service's `services.ini` section") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
+	{   "argc",       0, SERV_RO, 31005
+	    , JSDOCSTR("Count of arguments in `argv`") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "logged_in",  0, JSPROP_ENUMERATE, 31005
+	    , JSDOCSTR("`true` after a successful `login()`, `false` before it and after `logout()`") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "datagram",   0, JSPROP_ENUMERATE, 31008
+	    , JSDOCSTR("The received datagram (UDP services only; `undefined` for other services)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{0}
+};
+
+static jsSyncMethodSpec services_global_doc_methods[] = {
+/*		 name,		call,		nargs,	type,			args,	desc,	ver	*/
+	{"read",    js_read,    0,  JSTYPE_STRING,  JSDOCSTR("[number maxlen=512 [,number timeout=120]]")
+	 , JSDOCSTR("Read a string from the client's socket (same as `client.socket.read()`)")
+	 , 31012},
+	{"readln",  js_readln,  0,  JSTYPE_STRING,  JSDOCSTR("[number maxlen] [,number timeout]")
+	 , JSDOCSTR("Read a line of text from the client's socket (same as `client.socket.readln()`)")
+	 , 31012},
+	{"write",   js_write,   1,  JSTYPE_NUMBER,  JSDOCSTR("value")
+	 , JSDOCSTR("Send a value (typically a string) to the client's socket (same as "
+	            "`client.socket.write()`), returns the number of bytes sent")
+	 , 31009},
+	{"writeln", js_writeln, 0,  JSTYPE_BOOLEAN, JSDOCSTR("[value]")
+	 , JSDOCSTR("Send a line of text to the client's socket, followed by a line terminator (same as "
+	            "`client.socket.writeln()`)")
+	 , 31009},
+	{"log",     js_log,     0,  JSTYPE_STRING,  JSDOCSTR("[number level=LOG_INFO,] value [,value]")
+	 , JSDOCSTR("Add a line of text to the services log, returns the text that was logged")
+	 , 31005},
+	{"login",   js_login,   2,  JSTYPE_BOOLEAN, JSDOCSTR("string username_or_number [,string password] [,bool inc_logons=false]")
+	 , JSDOCSTR("Log in the client as the specified user (the password is checked if the user has one); "
+	            "returns `true` on success and sets the `logged_in` property")
+	 , 31005},
+	{"logout",  js_logout,  0,  JSTYPE_BOOLEAN, NULL
+	 , JSDOCSTR("Log out the currently logged-in user; returns `true` if a user was logged out")
+	 , 31005},
+	{0}
+};
+
+static jsSyncPropertySpec services_server_doc_properties[] = {
+	{   "socket",     0, SERV_RO, 31009
+	    , JSDOCSTR("The service's listening socket (static services only)") JSDOCTYPE(JSDOC_TYPE_OBJECT)},
+	{0}
+};
+
+static jsSyncMethodSpec services_server_doc_methods[] = {
+	{"client_add",      js_client_add,      1,  JSTYPE_VOID,    JSDOCSTR("Socket socket [,string username] [,string hostname]")
+	 , JSDOCSTR("Add a client to the list of clients of this service (shown in the server's client list and statistics)")
+	 , 31100},
+	{"client_update",   js_client_update,   1,  JSTYPE_VOID,    JSDOCSTR("Socket socket [,string username] [,string hostname]")
+	 , JSDOCSTR("Update the username and hostname of a client previously added with `client_add()` (an "
+	            "omitted *username* or *hostname* is reset to unknown, not left unchanged)")
+	 , 31100},
+	{"client_remove",   js_client_remove,   1,  JSTYPE_VOID,    JSDOCSTR("Socket socket")
+	 , JSDOCSTR("Remove a client from the list of clients of this service")
+	 , 31100},
+	{0}
+};
+
+void services_docs_register(jsdoc_registry_t* reg)
+{
+	static const char* const global_desc = "Functions and properties that the services server adds to the global object of a service script (in addition to the common global functions)";
+	static const char* const server_desc = "Methods that the services server adds to the `server` object";
+	static jsdoc_object_t    objs[] = {
+		{"global (services)", global_desc, 31005, NULL, NULL, NULL, NULL, NULL, 0, services_global_doc_properties, services_global_doc_methods},
+		{"server (services)", server_desc, 31100, NULL, NULL, NULL, NULL, NULL, 0, services_server_doc_properties, services_server_doc_methods},
+	};
+
+	for (size_t i = 0; i < sizeof(objs) / sizeof(objs[0]); i++)
+		jsdoc_registry_add(reg, &objs[i]);
+}
+#endif
 
 static JSContext*
 js_initcx(JSRuntime* js_runtime, SOCKET sock, service_client_t* service_client, JSObject** glob)
@@ -1924,6 +2009,7 @@ static void cleanup(int code)
 	host_exempt.reset();
 
 	mqtt_shutdown(&mqtt);
+	syslog_out_close(&syslog_fwd);
 }
 
 const char* services_ver(void)
@@ -1933,7 +2019,7 @@ const char* services_ver(void)
 
 	DESCRIBE_COMPILER(compiler);
 
-	sprintf(ver, "Synchronet Services %s%c%s  "
+	snprintf(ver, sizeof(ver), "Synchronet Services %s%c%s  "
 	        "Compiled %s/%s %s with %s"
 	        , VERSION, REVISION
 #ifdef _DEBUG
@@ -2055,18 +2141,24 @@ void services_thread(void* arg)
 	}
 
 	if (startup->size != sizeof(services_startup_t)) { /* verify size */
+		char err[128];
+		snprintf(err, sizeof err, "Invalid startup structure size: %d (expected %u), front-end/server build mismatch"
+		         , startup->size, (unsigned)sizeof(services_startup_t));
 		sbbs_beep(100, 500);
 		sbbs_beep(300, 500);
 		sbbs_beep(100, 500);
-		fprintf(stderr, "Invalid startup structure!\n");
+		fprintf(stderr, "%s\n", err);
+		// The common elements, including these callbacks, are at the same offsets
+		// in every *_startup_t, so are usable if the caller passed at least those
+		if (startup->size >= (int)sizeof(struct startup)) {
+			if (startup->lputs != NULL)
+				startup->lputs(startup->cbdata, LOG_CRIT, err);
+			if (startup->errormsg != NULL)
+				startup->errormsg(startup->cbdata, LOG_CRIT, err);
+		}
 		return;
 	}
 	set_state(SERVER_INIT);
-
-#ifdef _THREAD_SUID_BROKEN
-	if (thread_suid_broken)
-		startup->seteuid(true);
-#endif
 
 	uptime = 0;
 	served = 0;
@@ -2130,6 +2222,11 @@ void services_thread(void* arg)
 			lprintf(LOG_WARNING, "!WARNING loading configuration files: %s", error);
 
 		mqtt_startup(&mqtt, &scfg, (struct startup*)startup, services_ver(), lputs);
+		if (!syslog_out_open(&syslog_fwd, &startup->syslog, error, sizeof error))
+			lprintf(LOG_WARNING, "Syslog forwarding disabled: %s", error);
+		else if (startup->syslog.host[0] != '\0')
+			lprintf(LOG_INFO, "Forwarding log messages to syslog host: %s port %u"
+			        , startup->syslog.host, startup->syslog.port);
 
 		if (startup->temp_dir[0])
 			SAFECOPY(scfg.temp_dir, startup->temp_dir);
@@ -2196,6 +2293,8 @@ void services_thread(void* arg)
 				cleanup(1);
 				return;
 			}
+			service[i].set->sock_destroy = close_socket_cb;
+			service[i].set->sock_destroy_cbdata = &service[i];
 			xpms_add_list(service[i].set, PF_UNSPEC, (service[i].options & SERVICE_OPT_UDP) ? SOCK_DGRAM : SOCK_STREAM
 			              , IPPROTO_IP, service[i].interfaces, service[i].port, service[i].protocol, &terminated
 			              , (service[i].options & SERVICE_OPT_UDP) ? service_udp_sock_cb : open_socket_cb, startup->seteuid, &service[i]);

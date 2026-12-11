@@ -19,8 +19,8 @@
  * Note: If this box doesn't appear square, then you need to fix your tabs.	*
  ****************************************************************************/
 
-#ifndef _SBBS_H
-#define _SBBS_H
+#ifndef SBBS_H_
+#define SBBS_H_
 
 /****************************/
 /* Standard library headers */
@@ -47,7 +47,7 @@
 
 #if defined(__cplusplus)
 	extern "C"
-#elif !defined(__GCC__) || (__GCC__ > 4)
+#else
 	extern
 #endif
 	HINSTANCE hK32;
@@ -56,12 +56,6 @@
 
 	#include <unistd.h>		/* close */
 
-#endif
-
-#ifdef _THREAD_SUID_BROKEN
-extern int	thread_suid_broken;			/* NPTL is no longer broken */
-#else
-#define thread_suid_broken FALSE
 #endif
 
 /******************/
@@ -100,7 +94,7 @@ extern int	thread_suid_broken;			/* NPTL is no longer broken */
 #endif
 #include <jsversion.h>
 #include <jsapi.h>
-#if __GNUC_ > 5
+#if __GNUC__ > 5
 	#pragma GCC diagnostic pop
 #endif
 #if !defined(SBBS_JS_EXECUTE_SCRIPT_IN_SCOPE)
@@ -427,6 +421,7 @@ typedef struct js_callback {
 #include <unordered_map>
 
 class Terminal;
+struct lightbar;
 
 enum sftp_dir_tree {
 	SFTP_DTREE_FULL,
@@ -592,6 +587,7 @@ public:
 	const char*	event_code = "";			// Internal code of next exclusive event
 	bool	is_event_thread = false;
 	std::atomic<bool> event_thread_running{false};
+	std::atomic<bool> event_thread_stop{false};	// Stop the events thread after its current event (recycle/shutdown)
 	std::atomic<bool> output_thread_running{false};
 	std::atomic<bool> output_thread_busy{false};	// output_thread has data in its linear buffer not yet sent
 	std::atomic<bool> input_thread_running{false};
@@ -699,6 +695,8 @@ public:
 	uint	mneattr_low = LIGHTGRAY;
 	uint	mneattr_high = LIGHTGRAY;
 	uint	mneattr_cmd = LIGHTGRAY;
+	bool	mnebar_ctrl_a = false;	/* last mnemonics() prompt had its own Ctrl-A attributes */
+	int		mnebar_pmode = 0;	/* P_* mode of the last mnemonics() prompt */
 	uint	rainbow[LEN_RAINBOW + 1]{};
 	bool	rainbow_wrap = true;
 	int		rainbow_index = -1;
@@ -806,9 +804,9 @@ public:
 	int		exec_msg(csi_t *csi);
 	int		exec_file(csi_t *csi);
 	int		exec_bin(const char *mod, csi_t *csi, const char* startup_dir=NULL);
-	int		exec_mod(const char* name, struct loadable_module, bool* invoked = nullptr, const char* fmt = nullptr, ...)
+	int		exec_mod(const struct loadable_module*, bool* invoked = nullptr, const char* fmt = nullptr, ...)
 #if defined(__GNUC__)   // Catch printf-format errors
-    __attribute__ ((format (printf, 5, 6)))
+    __attribute__ ((format (printf, 4, 5)))
 #endif
 	;
 	str_list_t mod_callstack{};
@@ -917,6 +915,7 @@ public:
 	void	revert_text(void);
 	char*	server_host_name(void);
 	char*	timestr(time_t);
+	char*	timestr_fit(time_t, const char* fmt, const char* arg = nullptr);
 	char*	datestr(time_t, char* str = nullptr);
 	char*	unixtodstr(time_t, char* str = nullptr);
 	char	timestr_output[60]{};
@@ -967,10 +966,11 @@ public:
 				, int mode = WM_NONE, smb_t* resmb = NULL, smbmsg_t* remsg = NULL);
 	bool	forwardmsg(smb_t*, smbmsg_t*, const char* to, const char* subject = NULL, const char* comment = NULL);
 	void	removeline(char *str, char *str2, char num, char skip);
-	uint	msgeditor(char *buf, const char *top, char *title, uint max_lines, uint max_line_len);
+	uint	msgeditor(char *buf, const char *top, char *title, uint max_lines, uint max_line_len, const char* quotes = nullptr);
 	bool	editfile(char *path, uint max_lines = 10000, int wmode = WM_NONE, const char* to = NULL, const char* from = NULL, const char* subj = NULL, const char* msgarea = NULL, bool clean_quotes = true);
 	ushort	chmsgattr(const smbmsg_t*);
 	bool	quotemsg(smb_t*, smbmsg_t*, bool tails = false);
+	bool	quote_lines(FILE* quotes, str_list_t* quoted);
 	bool	editmsg(smb_t*, smbmsg_t*);
 	void	editor_inf(int xeditnum, const char *to, const char* from, const char *subj, int mode
 				,const char* msgarea, const char* tagfile = NULL);
@@ -997,11 +997,13 @@ public:
 	void	show_msghdr(smb_t*, const smbmsg_t*, const char *subj = NULL, const char* from = NULL, const char* to = NULL);
 	void	show_msghdr_field(const smbmsg_t*, uint index, const char* field, int pmode);
 	bool	show_msg(smb_t*, smbmsg_t*, int p_mode = 0, post_t* post = NULL);
-	bool	msgtotxt(smb_t*, smbmsg_t*, const char *fname, bool header = true, uint gettxt_mode = GETMSGTXT_ALL);
+	bool	msgtotxt(smb_t*, smbmsg_t*, const char *fname, bool header = true, uint gettxt_mode = GETMSGTXT_ALL, bool append = true);
+	bool	savemsgtotxt(smb_t*, smbmsg_t*, const char* property_section);
 	const char* msghdr_text(const smbmsg_t*, uint index, bool can_utf8 = true);
 	char	msghdr_utf8_text[(MAX_TEXTDAT_ITEM_LEN * 3) + 1]{}; // every CP437 char is at most 3 bytes in UTF-8
 	const char* msghdr_field(const smbmsg_t*, const char* str, char* buf, size_t buflen, bool can_utf8);
 	const char* msghdr_field(const smbmsg_t*, const char* str, char* buf = NULL, bool can_utf8 = false);
+	int		local_replyto(const smbmsg_t*);
 	char	msgghdr_field_cp437_str[128]{};
 	void	list_msg(const smbmsg_t*, uint fmt, uint num, const char* from, const char* to
 			, char flag, bool anonymous = false);
@@ -1020,9 +1022,9 @@ public:
 
 	/* con_out.cpp */
 	int		bputs(const char *str, int mode = 0);	/* BBS puts function */
+	void	wrap_before_word(const char *str, int mode, bool mnemonic = false, bool atcodes = false);
 	int		bputs(int mode, const char* str) { return bputs(str, mode); }
-	size_t	rputs(const char *str, size_t len=0);	/* BBS raw puts function */
-	int		rputs(int mode, const char* str) { return rputs(str, mode); }
+	size_t	rputs(const char *str, size_t len = SIZE_MAX);	/* BBS raw puts function */
 	int		bprintf(const char *fmt, ...)			/* BBS printf function */
 #if defined(__GNUC__)   // Catch printf-format errors
     __attribute__ ((format (printf, 2, 3)))			// 1 is 'this'
@@ -1044,9 +1046,10 @@ public:
 #endif
 	;
 	int		outchar(char ch);				/* Output a char - check echo and emu.  */
-	int		cls() { return outchar(FF); }	// Clear the screen
+	int		cls(bool autopause = true);	// Clear the screen
 	bool	pause_enabled();		// Check if screen pausing is enabled
 	bool	check_pause();			// Check line counter (lncntr) and pause() if appropriate
+	void	reset_pause();			// Reset line counter: next auto-pause is a full screen away
 	int		outcp(enum unicode_codepoint, char cp437_fallback);
 	int		outcp(enum unicode_codepoint, const char* cp437_fallback = NULL);
 	void	wide(const char*);
@@ -1073,7 +1076,9 @@ public:
 
 	/* getstr.cpp */
 	size_t	getstr_offset = 0;
+	bool	getstr_wrapped = false; // the last getstr(K_WORDWRAP) returned at the right margin
 	size_t	getstr(char *str, size_t length, int mode, const str_list_t history = NULL);
+	size_t	getstr_width(const char* str, size_t len);
 	int		getnum(uint max, uint dflt=0, char* navkey = nullptr);
 
 	/* getkey.cpp */
@@ -1082,6 +1087,7 @@ public:
 	bool	ungetkey(char ch, bool insert = false);		/* Places 'ch' into the input buffer    */
 	bool	ungetkeys(const char* str, bool insert = false);
 	char	question[MAX_TEXTDAT_ITEM_LEN+1]{};
+	void	question_prompt(const char* fmt, int mode);
 	bool	yesno(const char *str, int mode = 0);
 	bool	noyes(const char *str, int mode = 0);
 	bool	confirm(const char* str, bool dflt, int mode = 0) { return dflt ? yesno(str, mode) : !noyes(str, mode); };
@@ -1089,10 +1095,15 @@ public:
 	bool	pause(bool set_abort = true);
 	const char*	mnestr = nullptr;
 	void	mnemonics(const char *str, int mode = 0);
+	void	mnebar_draw(const lightbar&, bool selected);
+	void	mnebar_select_default(std::vector<lightbar>&, int& sel);
+	void	mnebar_move(std::vector<lightbar>&, int& sel, char key);
+	bool	mnebar_choose(std::vector<lightbar>&, int& sel, char* ch, int mode);
 
 	/* inkey.cpp */
 	bool last_inkey_was_esc{false}; // Used by auto-ANSI detection
 	int		inkey(int mode = K_NONE, unsigned int timeout=0);
+	int		inkey_char(int mode, unsigned int timeout);
 	char	handle_ctrlkey(char ch, int mode=0);
 
 									// Terminal mouse reporting mode (mouse_mode)
@@ -1136,9 +1147,9 @@ public:
 
 	/* atcodes.cpp */
 	int		show_atcode(const char *code, uint cols = 0, JSObject* obj = NULL);
-	const char*	atcode(const char* sp, char* str, size_t maxlen, int* pmode = NULL, bool centered = false, uint cols = 0, JSObject* obj = NULL);
-	const char* formatted_atcode(const char* sp, char* str, size_t maxlen, int* pmode = NULL);
-	char* expand_atcodes(const char* src, char* buf, size_t size, const smbmsg_t* msg = NULL, int* pmode = NULL);
+	const char*	atcode(const char* sp, char* str, size_t maxlen, int* pmode = NULL, bool centered = false, uint cols = 0, JSObject* obj = NULL, bool measure = false);
+	const char* formatted_atcode(const char* sp, char* str, size_t maxlen, int* pmode = NULL, bool measure = false);
+	char* expand_atcodes(const char* src, char* buf, size_t size, const smbmsg_t* msg = NULL, int* pmode = NULL, bool measure = false);
 
 	/* getnode.cpp */
 	bool	getsmsg(int usernumber, bool clearline = false);
@@ -1264,7 +1275,7 @@ public:
 	bool	checkprotresult(prot_t*, int error, file_t*);
 	bool	sendfile(file_t*, char prot, bool autohang);
 	bool	sendfile(char* fname, char prot=0, const char* description = NULL, bool autohang=true);
-	bool	recvfile(char* fname, char prot=0, bool autohang=true);
+	bool	recvfile(char* fname, char prot=0, bool autohang=true, bool* quit=nullptr);
 
 	/* file.cpp */
 	void	showfileinfo(file_t*, bool show_extdesc = true, const char* search = nullptr);
@@ -1308,6 +1319,7 @@ public:
 	int		viewfile(file_t* f, bool extdesc, const char* search = nullptr);
 	bool	viewfile(const char* path);
 	bool	viewfilecontents(file_t* f);
+	bool	removemovefile(file_t* f, bool remove);
 	bool	can_view_file(file_t* f);
 	int		find_fview(const char* path);
 
@@ -1545,6 +1557,9 @@ extern "C" {
 		uint8_t         flags;
 		int				ver;		/* version added/modified */
 		const char*		desc;		/* description */
+#ifdef BUILD_JSDOCS
+		uint8_t			type;		/* JSDOC_TYPE_*, set with JSDOCTYPE(); documentation only */
+#endif
 	} jsSyncPropertySpec;
 
 	typedef struct {
@@ -1572,13 +1587,23 @@ extern "C" {
 
 	#ifdef BUILD_JSDOCS	/* String compiled into debug build only, for JS documentation generation */
 		#define	JSDOCSTR(s)	s
+		/* The documented value type of a property (after JSDOCSTR(), in the table entry) */
+		#define JSDOCTYPE(t)	, t
+		enum {
+			JSDOC_TYPE_NONE = 0,
+			JSDOC_TYPE_STRING,
+			JSDOC_TYPE_NUMBER,
+			JSDOC_TYPE_BOOLEAN,
+			JSDOC_TYPE_OBJECT,
+			JSDOC_TYPE_ARRAY,
+			JSDOC_TYPE_DATE
+		};
 	#else
 		#define JSDOCSTR(s)	NULL
+		#define JSDOCTYPE(t)
 	#endif
 
 	/* main.cpp */
-	DLLEXPORT JSBool	js_DescribeSyncObject(JSContext* cx, JSObject* obj, const char*, int ver);
-	DLLEXPORT JSBool	js_DescribeSyncConstructor(JSContext* cx, JSObject* obj, const char*);
 	DLLEXPORT JSBool	js_DefineSyncMethods(JSContext* cx, JSObject* obj, jsSyncMethodSpec*);
 	DLLEXPORT JSBool	js_DefineSyncProperties(JSContext* cx, JSObject* obj, jsSyncPropertySpec*);
 	DLLEXPORT JSBool	js_SyncResolve(JSContext* cx, JSObject* obj, char *name, jsSyncPropertySpec* props, jsSyncMethodSpec* funcs, jsConstIntSpec* consts, int flags);

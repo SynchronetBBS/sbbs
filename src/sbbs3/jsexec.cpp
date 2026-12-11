@@ -181,13 +181,16 @@ void usage()
 	        );
 }
 
+/* discard_input: so the shell doesn't read what's left as typed (#1461) */
 static void
-cooked_tty(void)
+cooked_tty(bool discard_input = false)
 {
 	if (isatty(STDIN_FILENO) && isatty(STDOUT_FILENO)) {
 #ifdef __unix__
-		tcsetattr(STDIN_FILENO, TCSANOW, &orig_term);
+		tcsetattr(STDIN_FILENO, discard_input ? TCSAFLUSH : TCSANOW, &orig_term);
 #elif defined _WIN32
+		if (discard_input)
+			FlushConsoleInputBuffer(GetStdHandle(STD_INPUT_HANDLE));
 		SetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), ENABLE_ECHO_INPUT
 		               | ENABLE_EXTENDED_FLAGS | ENABLE_INSERT_MODE | ENABLE_LINE_INPUT
 		               | ENABLE_MOUSE_INPUT | ENABLE_PROCESSED_INPUT | ENABLE_QUICK_EDIT_MODE);
@@ -372,7 +375,7 @@ static int do_bail(int code)
 		lprintf(LOG_ERR, "!WSACleanup ERROR %d", SOCKET_ERRNO);
 #endif
 
-	cooked_tty();
+	cooked_tty(/* discard_input: */ true);
 	if (pause_on_exit || (code && pause_on_error)) {
 		fprintf(statfp, "\nHit enter to continue...");
 		getchar();
@@ -778,19 +781,23 @@ js_AssertEq(JSContext *cx, uintN argc, jsval *vp)
 
 
 static jsSyncMethodSpec jse_global_functions[] = {
-	{"log",             js_log,             1,  JSTYPE_STRING,  JSDOCSTR("[<i>number</i> level=LOG_INFO,] value [,value]")
-	 , JSDOCSTR("Add a line of text to the server and/or system log.<br>"
-		        "<i>values</i> are typically string constants or variables (each logged as a separate log message),<br>"
-		        "<i>level</i> is the severity of the message to be logged, one of the globally-defined values, in decreasing severity:<br>"
-		        "<tt>LOG_EMERG, LOG_ALERT, LOG_CRIT, LOG_ERR, LOG_WARNING, LOG_NOTICE, LOG_INFO, and LOG_DEBUG</tt> (default: <tt>LOG_INFO</tt>)")
+	{"log",             js_log,             1,  JSTYPE_STRING,  JSDOCSTR("[number level=LOG_INFO,] value [,value]")
+	 , JSDOCSTR("Add a line of text to the server and/or system log.\\\n"
+		        "*values* are typically string constants or variables (each logged as a separate log "
+		        "message),\\\n*level* is the severity of the message to be logged, one of the "
+		        "globally-defined values, in decreasing severity:\\\n"
+		        "`LOG_EMERG, LOG_ALERT, LOG_CRIT, LOG_ERR, LOG_WARNING, LOG_NOTICE, LOG_INFO, and "
+		        "LOG_DEBUG` (default: `LOG_INFO`)")
 	 , 311
 	},
 	{"read",            js_read,            0,  JSTYPE_STRING,  JSDOCSTR("[count=128]")
-	 , JSDOCSTR("Read up to <tt>count</tt> characters from input stream and return as a string or <tt>undefined</tt> upon error")
+	 , JSDOCSTR("Read up to `count` characters from input stream and return as a string or `undefined` "
+	            "upon error")
 	 , 311
 	},
 	{"readln",          js_readln,          0,  JSTYPE_STRING,  JSDOCSTR("[count=128]")
-	 , JSDOCSTR("Read a single line, up to <tt>count</tt> characters, from input stream and return as a string or <tt>undefined</tt> upon error")
+	 , JSDOCSTR("Read a single line, up to `count` characters, from input stream and return as a string or "
+	            "`undefined` upon error")
 	 , 311
 	},
 	{"write",           js_write,           0,  JSTYPE_VOID,    JSDOCSTR("value [,value]")
@@ -799,35 +806,34 @@ static jsSyncMethodSpec jse_global_functions[] = {
 	},
 	{"write_raw",       js_write,           0,  JSTYPE_ALIAS },
 	{"writeln",         js_writeln,         0,  JSTYPE_VOID,    JSDOCSTR("value [,value]")
-	 , JSDOCSTR("Send a line of text to the output stream with automatic line termination (CRLF), "
-		        "<i>values</i> are typically string constants or variables (AKA print)")
+	 , JSDOCSTR("Send a line of text to the output stream with automatic line termination (CRLF), *values* "
+		        "are typically string constants or variables (AKA print)")
 	 , 311
 	},
 	{"print",           js_writeln,         0,  JSTYPE_ALIAS },
-	{"printf",          jse_printf,          1,  JSTYPE_STRING,  JSDOCSTR("<i>string</i> format [,value][,value]")
-	 , JSDOCSTR("Send a C-style formatted string of text to the output stream.  See also the <tt>format()</tt> function.")
+	{"printf",          jse_printf,          1,  JSTYPE_STRING,  JSDOCSTR("string format [,value][,value]")
+	 , JSDOCSTR("Send a C-style formatted string of text to the output stream.  See also the `format()` "
+	            "function.")
 	 , 310
 	},
 	{"alert",           js_alert,           1,  JSTYPE_VOID,    JSDOCSTR("value")
 	 , JSDOCSTR("Send an alert message (ala client-side JS) to the output stream")
 	 , 310
 	},
-	{"prompt",          js_prompt,          1,  JSTYPE_STRING,  JSDOCSTR("[<i>string</i> text] [,<i>string</i> value] [,<i>number</i> k_mode=K_EDIT]")
-	 , JSDOCSTR("Display a prompt (<tt>text</tt>) and return a string of user input (ala client-side JS) or <tt>null</tt> upon no-input<br>"
-		        "<tt>value</tt> is an optional default string to be edited (used with the <tt>k_mode K_EDIT</tt> flag)<br>"
-		        "See <tt>sbbsdefs.js</tt> for all valid <tt>K_</tt> (keyboard-input) mode flags.")
+	{"prompt",          js_prompt,          1,  JSTYPE_STRING,  JSDOCSTR("[string text] [,string value] [,number k_mode=K_EDIT]")
+	 , JSDOCSTR("Display a prompt (`text`) and return a string of user input (ala client-side JS) or "
+		        "`null` upon no-input\\\n`value` is an optional default string to be edited (used with the "
+		        "`k_mode K_EDIT` flag)\\\nSee `sbbsdefs.js` for all valid `K_` (keyboard-input) mode flags.")
 	 , 310
 	},
 	{"confirm",         js_confirm,         1,  JSTYPE_BOOLEAN, JSDOCSTR("value")
-	 , JSDOCSTR("Display a Yes/No prompt and return <tt>true</tt> or <tt>false</tt> "
-		        "based on user's confirmation (ala client-side JS, <tt>true</tt> = yes)<br>"
-		        "see also <tt>console.yesno()<tt>")
+	 , JSDOCSTR("Display a Yes/No prompt and return `true` or `false` based on user's confirmation (ala "
+		        "client-side JS, `true` = yes)\\\nsee also `console.yesno()`")
 	 , 310
 	},
 	{"deny",            js_deny,            1,  JSTYPE_BOOLEAN, JSDOCSTR("value")
-	 , JSDOCSTR("Display a No/Yes prompt and returns <tt>true</tt> or <tt>false</tt> "
-		        "based on user's denial (<tt>true</tt> = no)<br>"
-		        "see also <tt>console.noyes()<tt>")
+	 , JSDOCSTR("Display a No/Yes prompt and returns `true` or `false` based on user's denial (`true` = "
+		        "no)\\\nsee also `console.noyes()`")
 	 , 31501
 	},
 	{"chdir",           js_chdir,           1},
@@ -852,12 +858,12 @@ js_ErrorReporter(JSContext *cx, const char *message, JSErrorReport *report)
 	}
 
 	if (report->filename)
-		sprintf(file, " %s", report->filename);
+		snprintf(file, sizeof(file), " %s", report->filename);
 	else
 		file[0] = 0;
 
 	if (report->lineno)
-		sprintf(line, " line %d", report->lineno);
+		snprintf(line, sizeof(line), " line %d", report->lineno);
 	else
 		line[0] = 0;
 
@@ -1617,7 +1623,7 @@ extern "C" int main(int argc, char **argv
 	if (daemonize) {
 		fprintf(statfp, "\nRunning as daemon\n");
 		cooked_tty();
-		if (daemon(true, false))  { /* Daemonize, DON'T switch to / and DO close descriptors */
+		if (xp_daemon(true, false))  { /* Daemonize, DON'T switch to / and DO close descriptors */
 			fprintf(statfp, "!ERROR %d (%s) running as daemon\n", errno, strerror(errno));
 			daemonize = false;
 		}

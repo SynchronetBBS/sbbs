@@ -16,6 +16,9 @@
 SRC_ROOT	=	../..
 include $(SRC_ROOT)/build/Common.gmake
 
+# Builds no libraries, so its LIBODIR never exists
+LDFLAGS	:=	$(filter-out -L$(LIBODIR),$(LDFLAGS))
+
 ifeq ($(os),sunos)
  LDFLAGS	+=	-lnsl
 endif

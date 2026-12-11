@@ -193,7 +193,7 @@ bool sbbs_t::unpack_rep(char* repfile)
 			break;
 		}
 
-		term->lncntr = 0;                   /* defeat pause */
+		reset_pause();
 		if (fseek(rep, l, SEEK_SET) != 0) {
 			errormsg(WHERE, ERR_SEEK, msg_fname, l);
 			errors++;
@@ -606,8 +606,7 @@ bool sbbs_t::unpack_rep(char* repfile)
 	}
 
 	if (useron.rest & UREST_QWK_NODE) {
-		if (fexistcase(msg_fname))
-			remove(msg_fname);
+		fremove(WHERE, msg_fname, /* log-all-errors: */ true);
 		SAFEPRINTF(fname, "%sATTXREF.DAT", cfg.temp_dir);
 		if (fexistcase(fname))
 			remove(fname);
@@ -617,6 +616,8 @@ bool sbbs_t::unpack_rep(char* repfile)
 			// Move files
 			SAFEPRINTF2(str, "%s%s", cfg.temp_dir, dirent->d_name);
 			if (isdir(str))
+				continue;
+			if (stricmp(dirent->d_name, getfname(msg_fname)) == 0)
 				continue;
 
 			if (::trashcan(&cfg, dirent->d_name, "file")) {

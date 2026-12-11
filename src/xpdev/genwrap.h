@@ -61,6 +61,17 @@
 	#define IGNORE_RESULT(x) ((void)(x))
 #endif
 
+/* macOS deprecates daemon() in favor of posix_spawn(), which can't detach the running process */
+#if defined(__APPLE__)
+	#define xp_daemon(nochdir, noclose) (                                  \
+		_Pragma("GCC diagnostic push")                                      \
+		_Pragma("GCC diagnostic ignored \"-Wdeprecated-declarations\"")    \
+		daemon(nochdir, noclose)                                            \
+		_Pragma("GCC diagnostic pop"))
+#else
+	#define xp_daemon(nochdir, noclose) daemon(nochdir, noclose)
+#endif
+
 #if !defined(_WIN32)
 	/* Simple Win32 function equivalents */
 	#define GetCurrentProcessId()		getpid()

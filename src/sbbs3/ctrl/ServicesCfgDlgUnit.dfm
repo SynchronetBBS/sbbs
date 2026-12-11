@@ -3,7 +3,7 @@ object ServicesCfgDlg: TServicesCfgDlg
   Top = 296
   BorderStyle = bsDialog
   Caption = 'Services Configuration'
-  ClientHeight = 245
+  ClientHeight = 297
   ClientWidth = 286
   Color = clBtnFace
   Icon.Data = {
@@ -42,14 +42,14 @@ object ServicesCfgDlg: TServicesCfgDlg
   OnShow = FormShow
   DesignSize = (
     286
-    245)
+    297)
   PixelsPerInch = 96
   TextHeight = 13
   object PageControl: TPageControl
     Left = 2
     Top = 3
     Width = 278
-    Height = 199
+    Height = 251
     ActivePage = SoundTabSheet
     TabIndex = 2
     TabOrder = 0
@@ -65,7 +65,7 @@ object ServicesCfgDlg: TServicesCfgDlg
       end
       object GlobalSettingsLabel: TLabel
         Left = 8
-        Top = 68
+        Top = 120
         Width = 156
         Height = 13
         Caption = 'Global Service Settings (defaults)'
@@ -106,7 +106,7 @@ object ServicesCfgDlg: TServicesCfgDlg
       end
       object GlobalValueListEditor: TValueListEditor
         Left = 8
-        Top = 88
+        Top = 140
         Width = 250
         Height = 75
         Hint = 'Global settings for services'
@@ -114,11 +114,54 @@ object ServicesCfgDlg: TServicesCfgDlg
         Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goColSizing, goEditing, goThumbTracking]
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 3
+        TabOrder = 6
         OnValidate = GlobalValueListEditorValidate
         ColWidths = (
           99
           145)
+      end
+      object MaxClientsErrorCheckBox: TCheckBox
+        Left = 7
+        Top = 60
+        Width = 135
+        Height = 20
+        Hint = 
+          'Log an error when a connection is refused because a service''s Ma' +
+          'x Clients was reached'
+        ParentShowHint = False
+        ShowHint = True
+        Caption = 'Log Error When Full'
+        TabOrder = 3
+      end
+      object RateLimitButton: TButton
+        Left = 148
+        Top = 60
+        Width = 119
+        Height = 21
+        Hint = 'Configure connection rate limits and auto-filtering'
+        ParentShowHint = False
+        ShowHint = True
+        Caption = 'Rate Limits...'
+        TabOrder = 4
+        OnClick = RateLimitButtonClick
+      end
+      object LoginArsLabel: TLabel
+        Left = 7
+        Top = 86
+        Width = 135
+        Height = 20
+        AutoSize = False
+        Caption = 'Login Requirements'
+      end
+      object LoginArsEdit: TEdit
+        Left = 148
+        Top = 86
+        Width = 119
+        Height = 21
+        Hint = 'Access requirements a user must meet to log in to this server'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 5
       end
     end
     object ServicesTabSheet: TTabSheet
@@ -127,8 +170,8 @@ object ServicesCfgDlg: TServicesCfgDlg
       object CheckListBox: TCheckListBox
         Left = 8
         Top = 8
-        Width = 249
-        Height = 73
+        Width = 250
+        Height = 82
         Hint = 'Services and their enabled/disabled state'
         ItemHeight = 13
         ParentShowHint = False
@@ -140,9 +183,9 @@ object ServicesCfgDlg: TServicesCfgDlg
       end
       object ValueListEditor: TValueListEditor
         Left = 8
-        Top = 88
+        Top = 97
         Width = 250
-        Height = 75
+        Height = 118
         Hint = 'Service settings (use Insert to add new values)'
         KeyOptions = [keyEdit, keyAdd, keyDelete, keyUnique]
         Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goColSizing, goEditing, goThumbTracking]
@@ -204,7 +247,7 @@ object ServicesCfgDlg: TServicesCfgDlg
   end
   object OKButton: TButton
     Left = 20
-    Top = 211
+    Top = 263
     Width = 76
     Height = 25
     Anchors = [akLeft, akBottom]
@@ -216,7 +259,7 @@ object ServicesCfgDlg: TServicesCfgDlg
   end
   object CancelButton: TButton
     Left = 104
-    Top = 211
+    Top = 263
     Width = 75
     Height = 25
     Anchors = [akLeft, akBottom]
@@ -227,7 +270,7 @@ object ServicesCfgDlg: TServicesCfgDlg
   end
   object ApplyButton: TButton
     Left = 189
-    Top = 211
+    Top = 263
     Width = 76
     Height = 25
     Anchors = [akLeft, akBottom]

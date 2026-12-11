@@ -41,6 +41,7 @@ var hdr_fmt	= "\1b\1h%-4s\1n\1b: \1h\1c%.*s\1>\r\n";
 var hdr_field_width = console.screen_columns - 7;
 var stat_attr	= 0x1f;
 var stat_fmt	= "\1h\1w\0014 FSEditor v" + REVISION + " - Type \1yCTRL-K\1w for help         %s\1>\1n";
+var stat_fmt_narrow = "\1h\1w\0014 FSE - \1yCTRL-K\1w help  %s \1>\1n";
 var subj,to,from;
 
 var options = load('modopts.js', 'fseditor');
@@ -290,9 +291,15 @@ var lastinsert=false;
 function status_line()
 {
 	console.gotoxy(1,console.screen_rows);
-	printf(stat_fmt,(insert?"Insert Mode    ":"Overwrite Mode "));
-	console.attributes=curattr;
-	console.write(" Current Colour ");
+	if(console.screen_columns < 80) {
+		printf(stat_fmt_narrow,(insert?"INS":"OVR"));
+		console.attributes=curattr;
+		console.write(" Color ");
+	} else {
+		printf(stat_fmt,(insert?"Insert Mode    ":"Overwrite Mode "));
+		console.attributes=curattr;
+		console.write(" Current Colour ");
+	}
 	console.attributes=stat_attr;
 	console.cleartoeol();
 	set_cursor();

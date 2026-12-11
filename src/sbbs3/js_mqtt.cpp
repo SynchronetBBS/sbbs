@@ -20,11 +20,18 @@
  ****************************************************************************/
 
 #include "sbbs.h"
+#include "jsdocreg.h"
+
+#ifdef BUILD_JSDOCS
+static const char js_mqtt_desc[] = "Class used for MQTT communications";
+static const char js_mqtt_desc_ctor[] = "To create a new MQTT object: `var mqtt = new MQTT([`*`client_id`*`])`";
+#endif
 #include "js_request.h"
 
 #ifndef USE_MOSQUITTO
 #include "mqtt_client.h"
 #include "mqtt_broker.h"
+
 #endif
 
 typedef struct
@@ -544,31 +551,6 @@ enum {
 	, MQTT_PROP_READ_LEVEL
 };
 
-#ifdef BUILD_JSDOCS
-static const char* prop_desc[] = {
-	"Result (error value) of last MQTT library function call - <small>READ ONLY</small>"
-	, "Result description of last MQTT library function call - <small>READ ONLY</small>"
-	, "MQTT library name and version - <small>READ ONLY</small>"
-	, "IP address or hostname of MQTT broker to connect to, by default"
-	, "TCP port number of MQTT broker to connect to, by default"
-	, "Username to use when authenticating with MQTT broker, by default"
-	, "Password to use when authenticating with MQTT broker, by default"
-	, "Seconds of time to keep inactive connection alive"
-	, "Protocol version number (3 = 3.1.0, 4 = 3.1.1, 5 = 5.0)"
-	, "Quality Of Service (QOS) value to use when publishing, by default"
-	, "Quality Of Service (QOS) value to use when subscribing, by default"
-	, "TLS (encryption) mode"
-	, "TLS Certificate Authority (CA) certificate (file path)"
-	, "TLS Client certificate (file path)"
-	, "Private key file"
-	, "Private key file password"
-	, "TLS Pre-Shared-Key"
-	, "TLS PSK Identity"
-	, "<i>true</i> if messages are waiting to be read"
-	, "Number of messages waiting to be read"
-	, NULL
-};
-#endif
 
 static JSBool js_mqtt_set(JSContext* cx, JSObject* obj, jsid id, JSBool strict, jsval *vp)
 {
@@ -816,52 +798,73 @@ static JSBool js_mqtt_get(JSContext* cx, JSObject* obj, jsid id, jsval *vp)
 
 static jsSyncPropertySpec js_mqtt_properties[] = {
 /*		 name				,tinyid					,flags,				ver	*/
-	{   "error", MQTT_PROP_ERROR, MQTT_PROP_ROFLAGS, 320 },
-	{   "error_str", MQTT_PROP_ERROR_STR, MQTT_PROP_ROFLAGS, 320 },
-	{   "library", MQTT_PROP_LIB, MQTT_PROP_ROFLAGS, 320 },
-	{   "broker_addr", MQTT_PROP_BROKER_ADDR, MQTT_PROP_FLAGS,   320 },
-	{   "broker_port", MQTT_PROP_BROKER_PORT, MQTT_PROP_FLAGS,   320 },
-	{   "username", MQTT_PROP_USERNAME, MQTT_PROP_FLAGS,   320 },
-	{   "password", MQTT_PROP_PASSWORD, MQTT_PROP_FLAGS,   320 },
-	{   "keepalive", MQTT_PROP_KEEPALIVE, MQTT_PROP_FLAGS,   320 },
-	{   "protocol_version", MQTT_PROP_PROT_VER, MQTT_PROP_FLAGS,   320 },
-	{   "publish_qos", MQTT_PROP_PUB_QOS, MQTT_PROP_FLAGS,   320 },
-	{   "subscribe_qos", MQTT_PROP_SUB_QOS, MQTT_PROP_FLAGS,   320 },
-	{   "tls_mode", MQTT_PROP_TLS_MODE, MQTT_PROP_FLAGS,   320 },
-	{   "tls_ca_cert", MQTT_PROP_TLS_CAFILE, MQTT_PROP_FLAGS,   320 },
-	{   "tls_client_cert", MQTT_PROP_TLS_CERTFILE, MQTT_PROP_FLAGS,   320 },
-	{   "tls_private_key", MQTT_PROP_TLS_KEYFILE, MQTT_PROP_FLAGS,   320 },
-	{   "tls_key_password", MQTT_PROP_TLS_KEYPASS, MQTT_PROP_FLAGS,   320 },
-	{   "tls_psk", MQTT_PROP_TLS_PSK, MQTT_PROP_FLAGS,   320 },
-	{   "tls_psk_identity", MQTT_PROP_TLS_IDENTITY, MQTT_PROP_FLAGS,   320 },
-	{   "data_waiting", MQTT_PROP_DATA_WAITING, MQTT_PROP_ROFLAGS, 320 },
-	{   "read_level", MQTT_PROP_READ_LEVEL, MQTT_PROP_ROFLAGS, 320 },
+	{   "error", MQTT_PROP_ERROR, MQTT_PROP_ROFLAGS, 320
+		, JSDOCSTR("Result (error value) of last MQTT library function call") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "error_str", MQTT_PROP_ERROR_STR, MQTT_PROP_ROFLAGS, 320
+		, JSDOCSTR("Result description of last MQTT library function call") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "library", MQTT_PROP_LIB, MQTT_PROP_ROFLAGS, 320
+		, JSDOCSTR("MQTT library name and version") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "broker_addr", MQTT_PROP_BROKER_ADDR, MQTT_PROP_FLAGS,   320
+		, JSDOCSTR("IP address or hostname of MQTT broker to connect to, by default") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "broker_port", MQTT_PROP_BROKER_PORT, MQTT_PROP_FLAGS,   320
+		, JSDOCSTR("TCP port number of MQTT broker to connect to, by default") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "username", MQTT_PROP_USERNAME, MQTT_PROP_FLAGS,   320
+		, JSDOCSTR("Username to use when authenticating with MQTT broker, by default") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "password", MQTT_PROP_PASSWORD, MQTT_PROP_FLAGS,   320
+		, JSDOCSTR("Password to use when authenticating with MQTT broker, by default") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "keepalive", MQTT_PROP_KEEPALIVE, MQTT_PROP_FLAGS,   320
+		, JSDOCSTR("Seconds of time to keep inactive connection alive") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "protocol_version", MQTT_PROP_PROT_VER, MQTT_PROP_FLAGS,   320
+		, JSDOCSTR("Protocol version number (3 = 3.1.0, 4 = 3.1.1, 5 = 5.0)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "publish_qos", MQTT_PROP_PUB_QOS, MQTT_PROP_FLAGS,   320
+		, JSDOCSTR("Quality Of Service (QOS) value to use when publishing, by default") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "subscribe_qos", MQTT_PROP_SUB_QOS, MQTT_PROP_FLAGS,   320
+		, JSDOCSTR("Quality Of Service (QOS) value to use when subscribing, by default") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "tls_mode", MQTT_PROP_TLS_MODE, MQTT_PROP_FLAGS,   320
+		, JSDOCSTR("TLS (encryption) mode") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "tls_ca_cert", MQTT_PROP_TLS_CAFILE, MQTT_PROP_FLAGS,   320
+		, JSDOCSTR("TLS Certificate Authority (CA) certificate (file path)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "tls_client_cert", MQTT_PROP_TLS_CERTFILE, MQTT_PROP_FLAGS,   320
+		, JSDOCSTR("TLS Client certificate (file path)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "tls_private_key", MQTT_PROP_TLS_KEYFILE, MQTT_PROP_FLAGS,   320
+		, JSDOCSTR("Private key file") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "tls_key_password", MQTT_PROP_TLS_KEYPASS, MQTT_PROP_FLAGS,   320
+		, JSDOCSTR("Private key file password") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "tls_psk", MQTT_PROP_TLS_PSK, MQTT_PROP_FLAGS,   320
+		, JSDOCSTR("TLS Pre-Shared-Key") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "tls_psk_identity", MQTT_PROP_TLS_IDENTITY, MQTT_PROP_FLAGS,   320
+		, JSDOCSTR("TLS PSK Identity") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "data_waiting", MQTT_PROP_DATA_WAITING, MQTT_PROP_ROFLAGS, 320
+		, JSDOCSTR("*true* if messages are waiting to be read") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "read_level", MQTT_PROP_READ_LEVEL, MQTT_PROP_ROFLAGS, 320
+		, JSDOCSTR("Number of messages waiting to be read") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{0}
 };
 
 static jsSyncMethodSpec js_mqtt_functions[] = {
 	{"connect",     js_connect,     0,  JSTYPE_BOOLEAN
-	 , JSDOCSTR("[<i>string</i> broker_address] [,<i>number</i> broker_port] [,<i>string</i> username] [,<i>string</i> password]")
-	 , JSDOCSTR("Connect to an MQTT broker, by default (i.e. no arguments provided), the broker configured in SCFG->Networks->MQTT "
-		 "or the broker represented by the <tt>broker_addr</tt> and <tt>broker_port</tt> properties")
+	 , JSDOCSTR("[string broker_address] [,number broker_port] [,string username] [,string password]")
+	 , JSDOCSTR("Connect to an MQTT broker, by default (i.e. no arguments provided), the broker configured "
+		 "in SCFG->Networks->MQTT or the broker represented by the `broker_addr` and `broker_port` "
+		 "properties")
 	 , 320},
 	{"disconnect",  js_disconnect,  0,  JSTYPE_VOID
 	 , JSDOCSTR("")
 	 , JSDOCSTR("Close an open connection to the MQTT broker")
 	 , 320},
 	{"publish",     js_publish,     4,  JSTYPE_BOOLEAN
-	 , JSDOCSTR("[<i>bool</i> retain=false,] [<i></i>number qos,] topic, data")
+	 , JSDOCSTR("[bool retain=false,] [number qos,] topic, data")
 	 , JSDOCSTR("Publish a string to specified topic")
 	 , 320},
 	{"subscribe",   js_subscribe,   2,  JSTYPE_BOOLEAN
-	 , JSDOCSTR("[<i>number</i> qos,] topic")
+	 , JSDOCSTR("[number qos,] topic")
 	 , JSDOCSTR("Subscribe to specified topic at (optional) QOS level")
 	 , 320},
 	{"read",        js_read,        0,  JSTYPE_STRING
-	 , JSDOCSTR("[<i>number</i> timeout=0] [,<i>bool</i> verbose=false]")
-	 , JSDOCSTR("Read next message, optionally waiting for <i>timeout</i> milliseconds, "
-		        "returns an object instead of a string when <i>verbose</i> is <tt>true</tt>. "
-		        "Returns <tt>false</tt> when no message is available.")
+	 , JSDOCSTR("[number timeout=0] [,bool verbose=false]")
+	 , JSDOCSTR("Read next message, optionally waiting for *timeout* milliseconds, returns an object "
+		        "instead of a string when *verbose* is `true`. Returns `false` when no message is "
+		        "available.")
 	 , 320},
 	{0}
 };
@@ -1003,13 +1006,6 @@ static JSBool js_mqtt_constructor(JSContext* cx, uintN argc, jsval *arglist)
 	}
 #endif
 
-#ifdef BUILD_JSDOCS
-	js_DescribeSyncObject(cx, obj, "Class used for MQTT communications", 320);
-	js_DescribeSyncConstructor(cx, obj, "To create a new MQTT object: "
-	                           "<tt>var mqtt = new MQTT([<i>client_id</i>])</tt><br>"
-	                           );
-	js_CreateArrayOfStrings(cx, obj, "_property_desc_list", prop_desc, JSPROP_READONLY);
-#endif
 
 	return JS_TRUE;
 }
@@ -1024,3 +1020,14 @@ JSObject* js_CreateMQTTClass(JSContext* cx, JSObject* parent)
 	                    , NULL /* funcs, specified in constructor */
 	                    , NULL, NULL);
 }
+
+#ifdef BUILD_JSDOCS
+void js_register_mqtt_docs(jsdoc_registry_t* reg)
+{
+	{
+		jsdoc_object_t obj = {"MQTT", js_mqtt_desc, 320, js_mqtt_properties, js_mqtt_functions, NULL, js_mqtt_desc_ctor, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+}
+#endif

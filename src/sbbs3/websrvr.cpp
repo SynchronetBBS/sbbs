@@ -72,6 +72,7 @@
 #include "xpmap.h"
 #include "xpprintf.h"
 #include "ratelimit.hpp"
+#include "syslog_out.hpp"
 #include "ratelimit_filter.hpp"
 #include "maxclients_error.hpp"
 #include "filterfile.hpp"
@@ -92,10 +93,12 @@ static const char*  error_404 = "404 Not Found";
 static const char*  error_416 = "416 Requested Range Not Satisfiable";
 static const char*  error_429 = "429 Too Many Requests";
 static const char*  error_500 = "500 Internal Server Error";
-static const char*  error_503 = "503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
+static const char*  error_503 = "503 Service Unavailable";
+/* Complete canned responses for clients refused at accept time (no session thread) */
+static const char   accept_429[] = "HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
+static const char   accept_503[] = "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
 static const char*  unknown = STR_UNKNOWN_USER;
 static char*        text[TOTAL_TEXT];
-static int          len_503 = 0;
 
 #define TIMEOUT_THREAD_WAIT     60      /* Seconds */
 #define MAX_REQUEST_LINE        1024    /* NOT including terminator */
@@ -137,6 +140,7 @@ static str_list_t         pause_semfiles;
 static str_list_t         clear_attempts_semfiles;
 static str_list_t         cgi_env;
 static struct mqtt        mqtt;
+static struct syslog_out  syslog_fwd;
 static link_list_t        current_connections;
 
 static named_string_t**   mime_types;
@@ -164,6 +168,7 @@ struct log_data {
 	char *referrer;
 	char *agent;
 	char *vhost;
+	bool vhost_root;        // vhost has its own root directory: give it its own log file (#1465)
 	int status;
 	off_t size;
 	struct tm completed;
@@ -226,6 +231,7 @@ struct http_request_t {
 	authentication_request_t auth;
 	char host[128];                     /* The requested host. (as used for self-referencing URLs) */
 	char vhost[128];                    /* The requested host. (virtual host) */
+	bool vhost_root;                    /* vhost names a directory in root_dir */
 	int send_location;
 	bool send_content;
 	bool upgrading;
@@ -251,6 +257,7 @@ struct http_request_t {
 	bool accept_ranges;
 	time_t if_range;
 	bool path_info_index;
+	bool no_dynamic;                    /* webctrl.ini DynamicContent=false (#1462) */
 
 	/* CGI parameters */
 	char query_str[MAX_REQUEST_LINE + 1];
@@ -282,6 +289,7 @@ struct http_session_t {
 	socklen_t addr_len;
 	http_request_t req;
 	uint requests;
+	bool last_request;              /* A keep-alive limit was reached: close after this response */
 	char host_ip[INET6_ADDRSTRLEN];
 	char host_name[128];            /* Resolved remote host */
 	int http_ver;                   /* Request HTTP version.  0 = HTTP/0.9, 1=HTTP/1.0, 2=HTTP/1.1 */
@@ -328,6 +336,7 @@ struct http_session_t {
 	bool tls_pending;
 	bool peeked_valid;
 	char peeked;
+	unsigned tls_stalls;
 };
 
 enum {
@@ -454,7 +463,8 @@ enum  {
 				GCES_level = startup->tls_error_level;                                  \
 				if (GCES_level > LOG_INFO)                                                  \
 				GCES_level = LOG_INFO;                                                  \
-				lprintf(GCES_level, "%04d TLS %s", sess->socket, GCES_estr);                \
+				lprintf(GCES_level, "%04d %-5s [%s] TLS %s"                                \
+				        , sess->socket, sess->client.protocol, sess->host_ip, GCES_estr);      \
 				free_crypt_attrstr(GCES_estr);                                              \
 			}                                                                               \
 } while (0)
@@ -593,6 +603,9 @@ static int lputs(int level, const char* str)
 		if (startup != NULL && startup->errormsg != NULL)
 			startup->errormsg(startup->cbdata, level, errmsg);
 	}
+
+	if (startup != NULL && level <= startup->log_level)
+		syslog_out_send(&syslog_fwd, LOG_DAEMON, "web  ", level, str);
 
 	if (startup == NULL || startup->lputs == NULL || str == NULL || level > startup->log_level)
 		return 0;
@@ -950,7 +963,7 @@ static void init_enviro(http_session_t *session)  {
 
 	add_env(session, "SERVER_SOFTWARE", VERSION_NOTICE);
 	if (getsockname(session->socket, &sockaddr.addr, &socklen) == 0) {
-		sprintf(str, "%d", inet_addrport(&sockaddr));
+		snprintf(str, sizeof(str), "%d", inet_addrport(&sockaddr));
 		add_env(session, "SERVER_PORT", str);
 	}
 	add_env(session, "GATEWAY_INTERFACE", "CGI/1.1");
@@ -1633,6 +1646,11 @@ static bool send_headers(http_session_t *session, const char *status, int chunke
 				              , tm.tm_year + 1900, tm.tm_hour, tm.tm_min, tm.tm_sec);
 				safecat(headers, header, MAX_HEADERS_SIZE);
 			}
+			else if (ret && !session->req.dynamic && session->req.manual_length) {
+				/* send_error()'s built-in page (no file to stat), sent as mime_type */
+				safe_snprintf(header, sizeof(header), "%s: %s", get_header(HEAD_TYPE), session->req.mime_type);
+				safecat(headers, header, MAX_HEADERS_SIZE);
+			}
 
 			if (session->req.got_range) {
 				switch (stat_code) {
@@ -1795,8 +1813,22 @@ static void send_error(http_session_t * session, unsigned line, const char* mess
 		else
 			SAFEPRINTF2(session->req.physical_path, "%s%s.html", error_dir, error_code);
 		session->req.mime_type = get_mime_type(strrchr(session->req.physical_path, '.'));
-		if (send_headers(session, message, false) && session->req.send_content) {
-			if (!stat(session->req.physical_path, &sb)) {
+		bool have_page = stat(session->req.physical_path, &sb) == 0;
+		/* With no error page, the built-in body below follows the headers: send no
+		 * Content-Length (it would say 0); keep_alive is false, so the connection's
+		 * close delimits the body (#1445) */
+		if (!have_page)
+			session->req.manual_length = true;
+		/* The error page is a static file (or the built-in page) whatever the request
+		 * was: send its headers as such (Content-Type, Content-Length), and not a failed
+		 * script's or CGI's queued headers (#1447). Restored for close_request(). */
+		int  dynamic = session->req.dynamic;
+		if (!session->req.sent_headers)
+			session->req.dynamic = IS_STATIC;
+		bool sent = send_headers(session, message, false);
+		session->req.dynamic = dynamic;
+		if (sent && session->req.send_content) {
+			if (have_page) {
 				off_t snt = 0;
 				snt = sock_sendfile(session, session->req.physical_path, 0, 0);
 				if (snt < 0)
@@ -2490,6 +2522,25 @@ static named_string_t** read_dir_aliases(const char* path, named_string_t** list
 	return list;
 }
 
+// cryptPopData() delivered nothing: true if cryptlib keeps leaving data on the
+// socket unread.  A fatal error is latched and returned again (even
+// CRYPT_ERROR_TIMEOUT) without reading the socket, so it never drains.
+static bool tls_stalled(http_session_t *session)
+{
+	ulong avail = 0;
+
+	if (ioctlsocket(session->socket, FIONREAD, &avail) != 0 || avail == 0) {
+		session->tls_stalls = 0;
+		return false;
+	}
+	// Data can arrive just after cryptlib's read: act only on a repeat
+	if (++session->tls_stalls < 3)
+		return false;
+	lprintf(LOG_NOTICE, "%04d %-5s [%s] TLS session left %lu bytes unread on the socket, closing"
+	        , session->socket, session->client.protocol, session->host_ip, avail);
+	return true;
+}
+
 static int sess_recv(http_session_t *session, char *buf, size_t length, int flags)
 {
 	int len = 0;
@@ -2518,15 +2569,16 @@ static int sess_recv(http_session_t *session, char *buf, size_t length, int flag
 			}
 			int status = cryptPopData(session->tls_sess, buf, length, &len);
 			if (HANDLE_CRYPT_CALL_EXCEPT2(status, session, "popping data", CRYPT_ERROR_TIMEOUT, CRYPT_ERROR_COMPLETE)) {
-				if (len == 0) {
-					session->tls_pending = false;
-					len = -1;
+				if (len > 0) {
+					session->tls_stalls = 0;
+					return len;
 				}
-				return len;
 			}
+			else if (status != CRYPT_ERROR_TIMEOUT)
+				return -1;  // peer closed or TLS error: tls_pending stays set
 			// No (complete) record has arrived yet: not an error, the caller
 			// waits on the socket again (tls_pending == false)
-			if (status == CRYPT_ERROR_TIMEOUT)
+			if (!tls_stalled(session))
 				session->tls_pending = false;
 			return -1;
 		}
@@ -2541,12 +2593,26 @@ static int sockreadline(http_session_t * session, char *buf, size_t length)
 	char  ch;
 	DWORD i;
 	DWORD chucked = 0;
+	time_t last_rx = time(NULL);
 
 	for (i = 0; true;) {
 		if (session->socket == INVALID_SOCKET)
 			return -1;
 		if ((!session->is_tls) || (!session->tls_pending)) {
-			if (socket_readable(session->socket, startup->max_inactivity * 1000)) {
+			time_t idle = time(NULL) - last_rx;
+			bool   readable = false;
+			if (idle < startup->max_inactivity) {
+				unsigned timeout = (startup->max_inactivity - (unsigned)idle) * 1000;
+				if (!session->is_tls)
+					readable = socket_readable(session->socket, timeout);
+				// cryptPopData() may decrypt nothing from a closed or reset
+				// connection, so detect the close on the raw socket
+				else if (!socket_check(session->socket, &readable, NULL, timeout)) {
+					close_session_socket(session);
+					return -1;
+				}
+			}
+			if (readable) {
 				if (session->is_tls)
 					session->tls_pending = true;
 			}
@@ -2579,6 +2645,7 @@ static int sockreadline(http_session_t * session, char *buf, size_t length)
 				close_session_socket(session);
 				return -1;
 		}
+		last_rx = time(NULL);
 
 		if (ch == '\n')
 			break;
@@ -2677,8 +2744,9 @@ static int pipereadline(int pipe, char *buf, size_t length, char *fullbuf, size_
 
 static int recvbufsocket(http_session_t *session, char *buf, long count)
 {
-	int rd = 0;
-	int i;
+	int    rd = 0;
+	int    i;
+	time_t last_rx = time(NULL);
 
 	if (count < 1) {
 		errno = ERANGE;
@@ -2694,8 +2762,10 @@ static int recvbufsocket(http_session_t *session, char *buf, long count)
 		// record/segment timing, so this can bite on any platform (reported on
 		// Windows and Linux v3.22a).  Mirrors the guard sockreadline() uses.
 		if ((!session->is_tls) || (!session->tls_pending)) {
-			bool readable = false;
-			if (!session_check(session, &readable, NULL, startup->max_inactivity * 1000)) {
+			bool   readable = false;
+			time_t idle = time(NULL) - last_rx;
+			if (idle < startup->max_inactivity
+			    && !session_check(session, &readable, NULL, (startup->max_inactivity - (unsigned)idle) * 1000)) {
 				close_session_socket(session);
 				*buf = 0;
 				return 0;
@@ -2725,6 +2795,7 @@ static int recvbufsocket(http_session_t *session, char *buf, long count)
 		}
 
 		rd += i;
+		last_rx = time(NULL);
 	}
 
 	if (rd == count)  {
@@ -2743,7 +2814,7 @@ static void unescape(char *p)
 	dst = p;
 	for (; *p; p++) {
 		if (*p == '%' && IS_HEXDIGIT(*(p + 1)) && IS_HEXDIGIT(*(p + 2))) {
-			sprintf(code, "%.2s", p + 1);
+			snprintf(code, sizeof(code), "%.2s", p + 1);
 			*(dst++) = (char)strtol(code, NULL, 16);
 			p += 2;
 		}
@@ -3250,7 +3321,7 @@ static bool parse_headers(http_session_t * session)
 					session->req.if_modified_since = decode_date(value);
 					break;
 				case HEAD_CONNECTION:
-					if (!stricmp(value, "Keep-Alive")) {
+					if (!stricmp(value, "Keep-Alive") && !session->last_request) {
 						session->req.keep_alive = true;
 					}
 					if (!stricmp(value, "Close")) {
@@ -3350,7 +3421,7 @@ static bool parse_headers(http_session_t * session)
 							if (!session->is_tls) {
 								portstr[0] = 0;
 								if (startup->tls_port != 443)
-									sprintf(portstr, ":%hu", startup->tls_port);
+									snprintf(portstr, sizeof(portstr), ":%hu", startup->tls_port);
 								p = static_cast<char *>(realloc(session->req.vary_list, (session->req.vary_list ? strlen(session->req.vary_list) + 2 : 0) + strlen(get_header(HEAD_UPGRADEINSECURE)) + 1));
 								if (p == NULL)
 									send_error(session, __LINE__, error_500);
@@ -3801,8 +3872,13 @@ static bool get_dir_alias_path(http_session_t * session, enum get_fullpath* resu
 static enum get_fullpath get_fullpath(http_session_t * session)
 {
 	char str[MAX_PATH + 1];
-	bool vhost = false;
 	enum get_fullpath result;
+
+	session->req.vhost_root = false;
+	if (session->req.vhost[0] && (startup->options & WEB_OPT_VIRTUAL_HOSTS)) {
+		safe_snprintf(str, sizeof(str), "%s/%s", root_dir, session->req.vhost);
+		session->req.vhost_root = isdir(str);
+	}
 
 	if (get_dir_alias_path(session, &result))
 		return result;
@@ -3820,18 +3896,13 @@ static enum get_fullpath get_fullpath(http_session_t * session)
 		}
 	}
 
-	if (session->req.vhost[0] && startup->options & WEB_OPT_VIRTUAL_HOSTS) {
-		safe_snprintf(str, sizeof(str), "%s/%s", root_dir, session->req.vhost);
-		if (isdir(str)) {
-			vhost = true;
-			safe_snprintf(str, sizeof(str), "%s/%s%s", root_dir, session->req.vhost, session->req.physical_path);
-		} else
-			safe_snprintf(str, sizeof(str), "%s%s", root_dir, session->req.physical_path);
-	} else
+	if (session->req.vhost_root)
+		safe_snprintf(str, sizeof(str), "%s/%s%s", root_dir, session->req.vhost, session->req.physical_path);
+	else
 		safe_snprintf(str, sizeof(str), "%s%s", root_dir, session->req.physical_path);
 
 	if (!(startup->options & WEB_OPT_NO_FILEBASE)
-	    && startup->file_vpath_prefix[0] && (vhost == false || startup->file_vpath_for_vhosts == true)
+	    && startup->file_vpath_prefix[0] && (!session->req.vhost_root || startup->file_vpath_for_vhosts == true)
 	    && strncmp(session->req.physical_path, startup->file_vpath_prefix, strlen(startup->file_vpath_prefix)) == 0) {
 		session->parsed_vpath = resolve_vpath(session, session->req.physical_path);
 		switch (session->parsed_vpath) {
@@ -4044,6 +4115,57 @@ static bool request_allowed(http_session_t * session)
 	return true;
 }
 
+// Wait for the next request on a kept-alive connection, for up to KeepAliveTimeout
+static bool keepalive_wait(http_session_t * session)
+{
+	uint timeout = startup->keepalive_timeout;
+	bool rd = false;
+
+	if (timeout == 0 || timeout >= startup->max_inactivity)
+		return true;
+	// tls_pending stays set after a request is read, whether or not cryptlib
+	// holds more decrypted data (e.g. a pipelined request), which never makes
+	// the socket readable: look for it (non-blocking)
+	if (session->is_tls && session->tls_pending && !session->peeked_valid) {
+		int len = 0;
+		int status = cryptPopData(session->tls_sess, &session->peeked, 1, &len);
+		if (cryptStatusOK(status) && len == 1)
+			session->peeked_valid = true;
+		else if (status == CRYPT_ERROR_TIMEOUT || cryptStatusOK(status))
+			session->tls_pending = false;
+		else
+			return false;
+	}
+	if (!session_check(session, &rd, NULL, timeout * 1000))
+		return false;
+	if (rd)
+		return true;
+	lprintf(LOG_DEBUG, "%04d %-5s [%s] Keep-alive connection idle for %u seconds, closing"
+		, session->socket, session->client.protocol, session->host_ip, timeout);
+	return false;
+}
+
+// Have this connection's response be its last, if it has reached a limit
+static void keepalive_limit(http_session_t * session)
+{
+	if (startup->max_keepalive_requests > 0 && session->requests >= startup->max_keepalive_requests) {
+		lprintf(LOG_INFO, "%04d %-5s [%s] Closing connection after %u requests (MaxKeepAliveRequests)"
+			, session->socket, session->client.protocol, session->host_ip, session->requests);
+		session->req.keep_alive = false;
+		session->last_request = true;
+		return;
+	}
+	if (startup->max_connection_duration > 0) {
+		time_t age = time(NULL) - session->client.time;
+		if (age >= (time_t)startup->max_connection_duration) {
+			lprintf(LOG_INFO, "%04d %-5s [%s] Closing connection after %u seconds (MaxConnectionDuration)"
+				, session->socket, session->client.protocol, session->host_ip, (uint)age);
+			session->req.keep_alive = false;
+			session->last_request = true;
+		}
+	}
+}
+
 static bool get_req(http_session_t * session, char *request_line)
 {
 	char   req_line[MAX_REQUEST_LINE + 1];
@@ -4060,6 +4182,8 @@ static bool get_req(http_session_t * session, char *request_line)
 		 * lines which appear before a request."
 		 * http://httpd.apache.org/docs/misc/known_client_problems.html
 		 */
+		if (session->requests > 0 && !keepalive_wait(session))
+			return false;
 		while ((len = sockreadline(session, req_line, sizeof(req_line) - 1)) == 0);
 		if (len < 0)
 			return false;
@@ -4081,10 +4205,12 @@ static bool get_req(http_session_t * session, char *request_line)
 		if (p != NULL) {
 			p = get_request(session, p);
 			session->http_ver = get_version(p);
-			if (session->http_ver >= HTTP_1_1)
+			if (session->http_ver >= HTTP_1_1 && !session->last_request)
 				session->req.keep_alive = true;
 			if (!is_redir) {
 				get_request_headers(session);
+				if (session->req.keep_alive)
+					keepalive_limit(session);
 			}
 			if (!is_legal_host(session->req.host, true)) {
 				lprintf(LOG_NOTICE, "%04d %-5s [%s] Illegal host in request: %s"
@@ -4109,9 +4235,11 @@ static bool get_req(http_session_t * session, char *request_line)
 				send_error(session, __LINE__, fullpath_valid == FULLPATH_NOEXIST ? error_404 : error_500);
 				return false;
 			}
-			if (session->req.ld != NULL && session->req.ld->vhost == NULL)
+			if (session->req.ld != NULL && session->req.ld->vhost == NULL) {
 				/* FREE()d in http_logging_thread() */
 				session->req.ld->vhost = strdup(session->req.vhost);
+				session->req.ld->vhost_root = session->req.vhost_root;
+			}
 			session->req.dynamic = is_dynamic_req(session);
 			add_env(session, "QUERY_STRING", session->req.query_str);
 
@@ -4195,7 +4323,7 @@ static bool check_extra_path(http_session_t * session)
 				return false;
 			SAFECOPY(str, epath);
 			if (*rp_slash)
-				sprintf(epath, "%s%s", rp_slash, str);
+				snprintf(epath, sizeof(epath), "%s%s", rp_slash, str);
 			*(rp_slash + 1) = 0;
 
 			/* Check if this contains an index */
@@ -4206,7 +4334,7 @@ static bool check_extra_path(http_session_t * session)
 						*end = 0;
 						SAFECAT(rpath, startup->index_file_name[i]);
 						if (!stat(rpath, &sb)) {
-							sprintf(vp_slash, "/%s", startup->index_file_name[i]);
+							snprintf(vp_slash, vpath + sizeof(vpath) - vp_slash, "/%s", startup->index_file_name[i]);
 							SAFECOPY(session->req.extra_path_info, epath);
 							SAFECOPY(session->req.virtual_path, vpath);
 							SAFECOPY(session->req.physical_path, rpath);
@@ -4370,6 +4498,7 @@ static void read_webctrl_section(FILE *file, char *section, http_session_t *sess
 		/* FREE()d in close_request() */
 		session->req.auth_list = strdup(str);
 	}
+	session->req.no_dynamic = !iniReadBool(file, section, "DynamicContent", !session->req.no_dynamic);
 	if ((session->req.path_info_index = iniReadBool(file, section, "PathInfoIndex", false)))
 		check_extra_path(session);
 	if (iniReadString(file, section, "FastCGISocket", "", str) == str) {
@@ -4482,12 +4611,13 @@ static bool check_request(http_session_t * session)
 
 	/* Set default ARS to a 0-length string */
 	session->req.ars[0] = 0;
+	session->req.no_dynamic = false;
 
 	if (session->parsed_vpath == PARSED_VPATH_NONE) {
 		// A [dir] alias request is confined to (and its webctrl.ini walk starts at) the aliased directory
 		const char* base_dir = session->req.dir_alias[0] ? session->req.dir_alias : root_dir;
 
-		if (session->req.dir_alias[0] ? !path_in_dir(path, base_dir) : strnicmp(path, root_dir, strlen(root_dir)) != 0)
+		if (!path_in_dir(path, base_dir))    // #1355
 			return outside_web_root(session, path, base_dir);
 
 		/* Walk up from root_dir (or the [dir] alias directory) checking for webctrl.ini */
@@ -4503,7 +4633,11 @@ static bool check_request(http_session_t * session)
 			*(last_slash + 1) = 0;
 			SAFEPRINTF(str, "%swebctrl.ini", curdir);
 			/* NEVER serve up a webctrl.ini file */
-			if (!strcmp(path, str)) {
+#ifdef _WIN32  // case-insensitive file names
+			if (stricmp(path, str) == 0) {
+#else
+			if (strcmp(path, str) == 0) {
+#endif
 				send_error(session, __LINE__, "403 Forbidden");
 				return false;
 			}
@@ -4611,6 +4745,19 @@ static bool check_request(http_session_t * session)
 			return false;
 		}
 	}
+	if (session->req.dynamic && session->req.no_dynamic) {
+		if (session->req.dynamic == IS_SSJS && session->req.xjs_handler[0]) {
+			/* A web_handler.ini handler's file is sent as it is */
+			session->req.dynamic = IS_STATIC;
+			session->req.xjs_handler[0] = '\0';
+		}
+		else {
+			lprintf(LOG_NOTICE, "%04d %-5s [%s] Dynamic content disabled (webctrl.ini) for: %s"
+			        , session->socket, session->client.protocol, session->host_ip, path);
+			send_error(session, __LINE__, "403 Forbidden");
+			return false;
+		}
+	}
 	if (session->req.got_range) {
 		if (session->req.range_start < 0)
 			session->req.range_start = sb.st_size + session->req.range_start;
@@ -4641,7 +4788,7 @@ static bool check_request(http_session_t * session)
 		*(last_slash + 1) = 0;
 	if (*(session->req.extra_path_info))
 	{
-		sprintf(str, "%s%s", startup->root_dir, session->req.extra_path_info);
+		SAFEPRINTF2(str, "%s%s", startup->root_dir, session->req.extra_path_info);
 		add_env(session, "PATH_TRANSLATED", str);
 		add_env(session, "PATH_INFO", session->req.extra_path_info);
 	}
@@ -6306,39 +6453,48 @@ js_set_cookie(JSContext *cx, uintN argc, jsval *arglist)
 	HANDLE_PENDING(cx, p);
 	if (!p)
 		return JS_FALSE;
-	header += sprintf(header, "Set-Cookie: %s=", p);
+	snprintf(header, header_buf + sizeof(header_buf) - header, "Set-Cookie: %s=", p);
+	header += strlen(header);
 	FREE_AND_NULL(p);
 	JSVALUE_TO_MSTRING(cx, argv[1], p, NULL);
 	HANDLE_PENDING(cx, p);
 	if (!p)
 		return JS_FALSE;
-	header += sprintf(header, "%s", p);
+	snprintf(header, header_buf + sizeof(header_buf) - header, "%s", p);
+	header += strlen(header);
 	FREE_AND_NULL(p);
 	if (argc > 2) {
 		if (!JS_ValueToInt32(cx, argv[2], &i))
 			return JS_FALSE;
 		tt = i;
-		if (i && gmtime_r(&tt, &tm) != NULL)
-			header += strftime(header, 50, "; expires=%a, %d-%b-%Y %H:%M:%S GMT", &tm);
+		if (i && gmtime_r(&tt, &tm) != NULL) {
+			size_t len = strftime(header, header_buf + sizeof(header_buf) - header, "; expires=%a, %d-%b-%Y %H:%M:%S GMT", &tm);
+			header += len;
+			*header = '\0';
+		}
 	}
 	if (argc > 3) {
 		JSVALUE_TO_MSTRING(cx, argv[3], p, NULL);
 		if (p != NULL && *p) {
-			header += sprintf(header, "; domain=%s", p);
+			snprintf(header, header_buf + sizeof(header_buf) - header, "; domain=%s", p);
+			header += strlen(header);
 		}
 		FREE_AND_NULL(p);
 	}
 	if (argc > 4) {
 		JSVALUE_TO_MSTRING(cx, argv[4], p, NULL);
 		if (p != NULL && *p) {
-			header += sprintf(header, "; path=%s", p);
+			snprintf(header, header_buf + sizeof(header_buf) - header, "; path=%s", p);
+			header += strlen(header);
 		}
 		FREE_AND_NULL(p);
 	}
 	if (argc > 5) {
 		JS_ValueToBoolean(cx, argv[5], &b);
-		if (b)
-			header += sprintf(header, "; secure");
+		if (b) {
+			snprintf(header, header_buf + sizeof(header_buf) - header, "; secure");
+			header += strlen(header);
+		}
 	}
 	strListPush(&session->req.dynamic_heads, header_buf);
 
@@ -6710,6 +6866,120 @@ static JSFunctionSpec js_global_functions[] = {
 	{"set_cookie",      js_set_cookie,      2},     /* Set a cookie */
 	{0}
 };
+
+#ifdef BUILD_JSDOCS
+#include "jsdocreg.h"
+
+#define WEB_RO (JSPROP_ENUMERATE | JSPROP_READONLY)
+
+static jsSyncPropertySpec web_request_doc_properties[] = {
+/*		 name,				tinyid,	flags,		ver	*/
+	{   "path_info",       0, WEB_RO, 31100
+	    , JSDOCSTR("Path information that follows the script's name in the URL (e.g. `/foo` for "
+	               "`/script.ssjs/foo`)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "method",          0, WEB_RO, 31012
+	    , JSDOCSTR("HTTP request method (e.g. `GET`, `POST`, `HEAD`)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "virtual_path",    0, WEB_RO, 31009
+	    , JSDOCSTR("Virtual path of the requested resource") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "scheme",          0, WEB_RO, 31009
+	    , JSDOCSTR("`http` or `https`") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "real_path",       0, WEB_RO, 31012
+	    , JSDOCSTR("Physical path of the file being served or executed") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "ars",             0, WEB_RO, 31012
+	    , JSDOCSTR("Access Requirements String that applies to the requested resource") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "host",            0, WEB_RO, 31009
+	    , JSDOCSTR("Value of the request's `Host` header") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "http_ver",        0, WEB_RO, 31009
+	    , JSDOCSTR("HTTP protocol version of the request") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "vhost",           0, WEB_RO, 31201
+	    , JSDOCSTR("Name of the virtual host serving the request") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "remote_ip",       0, WEB_RO, 31012
+	    , JSDOCSTR("IP address of the client") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "remote_host",     0, WEB_RO, 31012
+	    , JSDOCSTR("Host name of the client") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "query_string",    0, WEB_RO, 31200
+	    , JSDOCSTR("Raw query string, as received (defined only when the URL has a query)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "request_string",  0, JSPROP_ENUMERATE, 31200
+	    , JSDOCSTR("The request line's URL, as received. Writable only when the server is configured to allow request rewriting.") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "post_data",       0, WEB_RO, 31010
+	    , JSDOCSTR("Raw body of a POST request (defined only when the request has a body within the server's maximum post length)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "lib",             0, WEB_RO, 31902
+	    , JSDOCSTR("Short name of the file library being indexed (dynamic file indexing only)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "dir",             0, WEB_RO, 31902
+	    , JSDOCSTR("Internal code of the file directory being indexed (dynamic file indexing only)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{0}
+};
+
+static jsSyncPropertySpec web_reply_doc_properties[] = {
+	{   "fast",            0, JSPROP_ENUMERATE, 31201
+	    , JSDOCSTR("Set to `true` to send the headers on the first output and close the connection after the "
+	               "response (no keep-alive); for streaming output") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "status",          0, JSPROP_ENUMERATE, 31012
+	    , JSDOCSTR("Response status line (e.g. `200 OK`); change it to set the status sent to the client") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{0}
+};
+
+static jsSyncPropertySpec web_global_doc_properties[] = {
+	{   "web_root_dir",    0, WEB_RO, 31201
+	    , JSDOCSTR("Root directory of the web server's document tree") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "web_error_dir",   0, WEB_RO, 31201
+	    , JSDOCSTR("Directory of the web server's error pages") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "argv",            0, WEB_RO, 31009
+	    , JSDOCSTR("Always an empty array (defined so scripts shared with other servers and `jsexec` can "
+	               "refer to it)") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
+	{   "argc",            0, WEB_RO, 31009
+	    , JSDOCSTR("Always 0") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{0}
+};
+
+static jsSyncMethodSpec web_global_doc_methods[] = {
+/*		 name,		call,			nargs,	type,			args,	desc,	ver	*/
+	{"write",       js_write,       1,  JSTYPE_STRING,  JSDOCSTR("value [,value]")
+	 , JSDOCSTR("Send one or more values (typically strings) to the response body, returns the last value as a string")
+	 , 31009},
+	{"writeln",     js_writeln,     1,  JSTYPE_STRING,  JSDOCSTR("value [,value]")
+	 , JSDOCSTR("Send one or more values (typically strings) to the response body, each followed by a line terminator (CRLF), returns the last value as a string (AKA print)")
+	 , 31009},
+	{"print",       js_writeln,     1,  JSTYPE_ALIAS,   NULL, NULL, 31201},
+	{"log",         js_log,         0,  JSTYPE_STRING,  JSDOCSTR("[number level=LOG_INFO,] value [,value]")
+	 , JSDOCSTR("Add a line of text to the web server log, returns the text that was logged")
+	 , 31201},
+	{"login",       js_login,       2,  JSTYPE_BOOLEAN, JSDOCSTR("string username, string password [,bool inc_logons=false]")
+	 , JSDOCSTR("Log in as a different user (replaces the `user` object), returns `true` on success")
+	 , 31201},
+	{"set_cookie",  js_set_cookie,  2,  JSTYPE_VOID,    JSDOCSTR("string name, string value [,number expires] [,string domain] [,string path] [,bool "
+"secure=false]")
+	 , JSDOCSTR("Add a `Set-Cookie` header to the response (*expires* is a `time_t`; 0 or omitted for a "
+	            "session cookie)")
+	 , 31400},
+	{0}
+};
+
+void websrvr_docs_register(jsdoc_registry_t* reg)
+{
+	static const char* const web_request_desc = "The HTTP request that the script is serving (server-side JavaScript pages and modules only)";
+	static const char* const web_query_desc = "The fields of the query string and of a POST form, one property per field name. Each value is an array of strings, one element per occurrence of the field.";
+	static const char* const web_header_desc = "The request's header fields, one property per header, named in lower case (e.g. "
+	                                           "`user-agent`). Each value is a string.";
+	static const char* const web_cookie_desc = "The request's cookies, one property per cookie name. Each value is an array of strings, one element per occurrence of the cookie.";
+	static const char* const web_reply_desc = "The HTTP response that the script is building";
+	static const char* const web_reply_header_desc = "The response header fields, one property per header name (e.g. `Content-Type`, which "
+	                                                 "defaults to `text/html`). Each value is a string.";
+	static const char* const web_global_desc = "Functions and properties that the web server adds to the global object of a server-side JavaScript page (in addition to the common global functions)";
+	jsdoc_object_t           objs[] = {
+		{"http_request", web_request_desc, 31009, NULL, NULL, NULL, NULL, NULL, 0, web_request_doc_properties},
+		{"http_request.query", web_query_desc, 31012},
+		{"http_request.header", web_header_desc, 31012},
+		{"http_request.cookie", web_cookie_desc, 31400},
+		{"http_reply", web_reply_desc, 31012, NULL, NULL, NULL, NULL, NULL, 0, web_reply_doc_properties},
+		{"http_reply.header", web_reply_header_desc, 31012},
+		{"global (web server)", web_global_desc, 31009, NULL, NULL, NULL, NULL, NULL, 0, web_global_doc_properties, web_global_doc_methods},
+	};
+
+	for (size_t i = 0; i < sizeof(objs) / sizeof(objs[0]); i++)
+		jsdoc_registry_add(reg, &objs[i]);
+}
+#endif
 
 static JSBool
 js_OperationCallback(JSContext *cx)
@@ -7083,7 +7353,7 @@ static void respond(http_session_t * session)
 				send_error(session, __LINE__, error_500);
 				return;
 			}
-			sprintf(session->req.physical_path
+			snprintf(session->req.physical_path, sizeof(session->req.physical_path)
 			        , "%sSBBS_SSJS.%u.%u.html", scfg.temp_dir, getpid(), session->socket);
 		}
 		else {
@@ -7447,7 +7717,7 @@ void http_output_thread(void *arg)
 
 		bufdata = buf;
 		if (chunked) {
-			i = sprintf(buf, "%X\r\n", avail);
+			i = snprintf(buf, bufsz, "%X\r\n", avail);
 			bufdata += i;
 			len += i;
 		}
@@ -7968,6 +8238,7 @@ static void cleanup(int code)
 	strListFree(&proxy_trust);
 
 	mqtt_shutdown(&mqtt);
+	syslog_out_close(&syslog_fwd);
 }
 
 const char* web_ver(void)
@@ -7977,7 +8248,7 @@ const char* web_ver(void)
 
 	DESCRIBE_COMPILER(compiler);
 
-	sprintf(ver, "%s %s%c%s  "
+	snprintf(ver, sizeof(ver), "%s %s%c%s  "
 	        "Compiled %s/%s %s with %s"
 	        , server_name
 	        , VERSION, REVISION
@@ -8070,7 +8341,8 @@ void http_logging_thread(void* arg)
 			continue;
 		}
 		SAFECOPY(newfilename, base);
-		if ((startup->options & WEB_OPT_VIRTUAL_HOSTS) && !(startup->options & WEB_OPT_ONE_HTTP_LOG) && ld->vhost != NULL) {
+		if ((startup->options & WEB_OPT_VIRTUAL_HOSTS) && !(startup->options & WEB_OPT_ONE_HTTP_LOG)
+		    && ld->vhost != NULL && ld->vhost_root) {
 			char  vhost[128];
 			SAFECOPY(vhost, ld->vhost);
 #ifdef _WIN32
@@ -8185,18 +8457,24 @@ void web_server(void* arg)
 	}
 
 	if (startup->size != sizeof(web_startup_t)) {  /* verify size */
+		char err[128];
+		snprintf(err, sizeof err, "Invalid startup structure size: %d (expected %u), front-end/server build mismatch"
+		         , startup->size, (unsigned)sizeof(web_startup_t));
 		sbbs_beep(100, 500);
 		sbbs_beep(300, 500);
 		sbbs_beep(100, 500);
-		fprintf(stderr, "Invalid startup structure!\n");
+		fprintf(stderr, "%s\n", err);
+		// The common elements, including these callbacks, are at the same offsets
+		// in every *_startup_t, so are usable if the caller passed at least those
+		if (startup->size >= (int)sizeof(struct startup)) {
+			if (startup->lputs != NULL)
+				startup->lputs(startup->cbdata, LOG_CRIT, err);
+			if (startup->errormsg != NULL)
+				startup->errormsg(startup->cbdata, LOG_CRIT, err);
+		}
 		return;
 	}
 	set_state(SERVER_INIT);
-
-#ifdef _THREAD_SUID_BROKEN
-	if (thread_suid_broken)
-		startup->seteuid(true);
-#endif
 
 	ZERO_VAR(js_server_props);
 	SAFEPRINTF3(js_server_props.version, "%s %s%c", server_name, VERSION, REVISION);
@@ -8304,6 +8582,11 @@ void web_server(void* arg)
 			lprintf(LOG_WARNING, "!WARNING loading configuration files: %s", logstr);
 
 		mqtt_startup(&mqtt, &scfg, (struct startup*)startup, web_ver(), lputs);
+		if (!syslog_out_open(&syslog_fwd, &startup->syslog, logstr, sizeof logstr))
+			lprintf(LOG_WARNING, "Syslog forwarding disabled: %s", logstr);
+		else if (startup->syslog.host[0] != '\0')
+			lprintf(LOG_INFO, "Forwarding log messages to syslog host: %s port %u"
+			        , startup->syslog.host, startup->syslog.port);
 
 		if (startup->temp_dir[0])
 			SAFECOPY(scfg.temp_dir, startup->temp_dir);
@@ -8366,6 +8649,8 @@ void web_server(void* arg)
 			return;
 		}
 		ws_set->proxy_trusted = proxy_peer_trusted;
+		ws_set->defer_failed_binds = true;
+		ws_set->sock_destroy = close_socket_cb;
 		lprintf(LOG_DEBUG, "Web Server socket set created");
 
 		/*
@@ -8604,10 +8889,7 @@ void web_server(void* arg)
 					if(connections >= startup->max_concurrent_connections) {
 						lprintf(LOG_NOTICE, "%04d HTTP [%s] !Maximum concurrent connections (%u) exceeded"
 							,client_socket, host_ip, startup->max_concurrent_connections);
-						static int len_429;
-						if (len_429 < 1)
-							len_429 = strlen(error_429);
-						sendsocket(client_socket, error_429, len_429);
+						sendsocket(client_socket, accept_429, sizeof accept_429 - 1);
 						close_socket(&client_socket);
 						continue;
 					}
@@ -8647,9 +8929,8 @@ void web_server(void* arg)
 				lprintf(LOG_WARNING, "%04d %-5s [%s] !MAXIMUM CLIENTS (%u) %s (%u), access denied"
 				        , client_socket, session->is_tls ? "HTTPS" : "HTTP", host_ip, startup->max_clients, client_count > startup->max_clients ? "exceeded" : "reached", client_count);
 				web_max_clients_refused(host_ip);
-				if (!len_503)
-					len_503 = strlen(error_503);
-				if (session->is_tls == false && sendsocket(client_socket, error_503, len_503) != len_503)
+				if (session->is_tls == false
+				    && sendsocket(client_socket, accept_503, sizeof accept_503 - 1) != (ssize_t)(sizeof accept_503 - 1))
 					lprintf(LOG_WARNING, "%04d FAILED sending error 503", client_socket);
 				close_socket(&client_socket);
 				continue;

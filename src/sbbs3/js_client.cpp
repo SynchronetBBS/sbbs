@@ -20,6 +20,12 @@
  ****************************************************************************/
 
 #include "sbbs.h"
+#include "jsdocreg.h"
+
+#ifdef BUILD_JSDOCS
+static const char js_client_desc[] = "Represents a TCP/IP client session";
+#endif
+
 
 #ifdef JAVASCRIPT
 
@@ -35,18 +41,11 @@ enum {
 };
 
 #ifdef BUILD_JSDOCS
-static const char* client_prop_desc[] = {
-	"Client's IPv4 or IPv6 address"
-	, "Client's host name (up to 64 characters)"
-	, "Client's TCP or UDP port number"
-	, "Date/time of initial connection (in time_t format)"
-	, "Protocol/service name (e.g. 'Telnet', 'FTP', etc.)"
-	, "User's name/alias"
-	, "User's number (non-zero if logged in)"
-
-	/* this next one must be last */
-	, "Instance of <a href=#Socket_class>Socket class</a> representing client's TCP/IP connection"
-	, NULL
+static jsSyncPropertySpec js_client_doc_properties[] = {
+/*		 name,				tinyid,	flags,					ver	*/
+	{   "socket",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	310
+	    , JSDOCSTR("Instance of [Socket class](#Socket) representing client's TCP/IP connection") JSDOCTYPE(JSDOC_TYPE_OBJECT)},
+	{0}
 };
 #endif
 
@@ -110,13 +109,20 @@ static JSBool js_client_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 static jsSyncPropertySpec js_client_properties[] = {
 /*		 name				,tinyid					,flags,					ver	*/
 
-	{   "ip_address", CLIENT_PROP_ADDR, CLIENT_PROP_FLAGS,     310},
-	{   "host_name", CLIENT_PROP_HOST, CLIENT_PROP_FLAGS,     310},
-	{   "port", CLIENT_PROP_PORT, CLIENT_PROP_FLAGS,     310},
-	{   "connect_time", CLIENT_PROP_TIME, CLIENT_PROP_FLAGS,     310},
-	{   "protocol", CLIENT_PROP_PROTOCOL, CLIENT_PROP_FLAGS,     310},
-	{   "user_name", CLIENT_PROP_USER, CLIENT_PROP_FLAGS,     310},
-	{   "user_number", CLIENT_PROP_USERNUM, CLIENT_PROP_FLAGS,     31702},
+	{   "ip_address", CLIENT_PROP_ADDR, CLIENT_PROP_FLAGS,     310
+		, JSDOCSTR("Client's IPv4 or IPv6 address") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "host_name", CLIENT_PROP_HOST, CLIENT_PROP_FLAGS,     310
+		, JSDOCSTR("Client's host name (up to 64 characters)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "port", CLIENT_PROP_PORT, CLIENT_PROP_FLAGS,     310
+		, JSDOCSTR("Client's TCP or UDP port number") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "connect_time", CLIENT_PROP_TIME, CLIENT_PROP_FLAGS,     310
+		, JSDOCSTR("Date/time of initial connection (in time_t format)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "protocol", CLIENT_PROP_PROTOCOL, CLIENT_PROP_FLAGS,     310
+		, JSDOCSTR("Protocol/service name (e.g. 'Telnet', 'FTP', etc.)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "user_name", CLIENT_PROP_USER, CLIENT_PROP_FLAGS,     310
+		, JSDOCSTR("User's name/alias") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "user_number", CLIENT_PROP_USERNUM, CLIENT_PROP_FLAGS,     31702
+		, JSDOCSTR("User's number (non-zero if logged in)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{0}
 };
 
@@ -173,14 +179,21 @@ JSObject* js_CreateClientObject(JSContext* cx, JSObject* parent
 
 	JS_SetPrivate(cx, obj, client); /* Store a pointer to client_t */
 
-#ifdef BUILD_JSDOCS
-	js_DescribeSyncObject(cx, obj, "Represents a TCP/IP client session", 310);
-	js_CreateArrayOfStrings(cx, obj, "_property_desc_list", client_prop_desc, JSPROP_READONLY);
-#endif
 
 	js_CreateSocketObject(cx, obj, "socket", sock, session);
 
 	return obj;
 }
+
+#ifdef BUILD_JSDOCS
+void js_register_client_docs(jsdoc_registry_t* reg)
+{
+	{
+		jsdoc_object_t obj = {"client", js_client_desc, 310, js_client_properties, NULL, NULL, NULL, NULL, 0, js_client_doc_properties};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+}
+#endif
 
 #endif  /* JAVSCRIPT */

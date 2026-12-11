@@ -1,164 +1,197 @@
-#include <stdarg.h>
-#ifdef __unix__
-#include <syslog.h>
-#endif
+/* Remote syslog (UDP) client */
+
+/****************************************************************************
+ * @format.tab-size 4		(Plain Text/Source Code File Header)			*
+ * @format.use-tabs true	(see http://www.synchro.net/ptsc_hdr.html)		*
+ *																			*
+ * Copyright Rob Swindell - http://www.synchro.net/copyright.html			*
+ *																			*
+ * This library is free software; you can redistribute it and/or			*
+ * modify it under the terms of the GNU Lesser General Public License		*
+ * as published by the Free Software Foundation; either version 2			*
+ * of the License, or (at your option) any later version.					*
+ * See the GNU Lesser General Public License for more details: lgpl.txt or	*
+ * http://www.fsf.org/copyleft/lesser.html									*
+ *																			*
+ * For Synchronet coding style and modification guidelines, see				*
+ * http://www.synchro.net/source.html										*
+ *																			*
+ * Note: If this box doesn't appear square, then you need to fix your tabs.	*
+ ****************************************************************************/
+
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
 
 #include "xp_syslog.h"
-#include "sockwrap.h"
-#include "gen_defs.h"
+#include "genwrap.h"    /* strlcpy */
+#include "datewrap.h"   /* localtime_r, gmtime_r */
 
-static SOCKET syslog_sock = INVALID_SOCKET;
-static char   log_host[1025] =
-	static int log_opts = LOG_CONS;
-#ifdef __unix__
-"";
-#else
-"localhost";
-#endif
-
-static char syslog_tag[33] = "undefined";
-static int  default_facility = LOG_USER;
-
-static in_addr_t resolve_ip(char *addr)
+void xp_syslog_init(xp_syslog_t* log)
 {
-	HOSTENT* host;
-	char*    p;
-
-	if (*addr == 0)
-		return INADDR_NONE;
-
-	for (p = addr; *p; p++)
-		if (*p != '.' && !isdigit(*p))
-			break;
-	if (!(*p))
-		return inet_addr(addr);
-	if ((host = gethostbyname(addr)) == NULL)
-		return INADDR_NONE;
-	if (host->h_addr_list == NULL)
-		return INADDR_NONE;
-	return *((in_addr_t*)host->h_addr_list[0]);
+	memset(log, 0, sizeof *log);
+	log->sock = INVALID_SOCKET;
+	log->facility = LOG_USER;
+	pthread_mutex_init(&log->mutex, NULL);
 }
 
-void xp_set_loghost(const char *hostname)
+void xp_syslog_destroy(xp_syslog_t* log)
 {
-	SAFECOPY(log_host, hostname);
+	xp_syslog_close(log);
+	pthread_mutex_destroy(&log->mutex);
 }
 
-void xp_openlog(const char *ident, int logopt, int facility)
+bool xp_syslog_open(xp_syslog_t* log, const char* host, uint16_t port
+                    , const char* ident, int facility, enum xp_syslog_format format
+                    , char* err, size_t errlen)
 {
-	int         sock;
-	SOCKADDR_IN syslog_addr;
-	socklen_t   syslog_len;
-
-#ifdef __unix__
-	if (!log_host[0]) {
-		openlog(ident, logopt, facility);
-		return;
-	}
+	struct addrinfo  hints;
+	struct addrinfo* res = NULL;
+	char             portstr[16];
+	char*            p;
+	SOCKET           sock;
+	int              result;
+#ifdef _WIN32
+	WSADATA          wsa;
 #endif
 
-	memset(&syslog_addr, 0, sizeof(syslog_addr));
-	syslog_addr.sin_addr.s_addr = INADDR_ANY;
-	syslog_addr.sin_family = AF_INET;
-	syslog_addr.sin_port = htons(SYSLOG_PORT);
+	xp_syslog_close(log);
 
-	syslog_sock = socket(PF_INET, SOCK_DGRAM, IPPROTO_UDP);
-	if (syslog_sock == INVALID_SOCKET)
-		return;
-	if (bind(syslog_sock, (struct sockaddr *)&syslog_addr, sizeof(syslog_addr))) {
-		syslog_addr.sin_port = 0;
-		if (bind(syslog_sock, (struct sockaddr *)&syslog_addr, sizeof(syslog_addr)))
-			return;
+#ifdef _WIN32
+	/* Keeps the socket usable after the caller's own WSACleanup() */
+	if ((result = WSAStartup(MAKEWORD(2, 2), &wsa)) != 0) {
+		if (err != NULL)
+			snprintf(err, errlen, "WSAStartup error %d", result);
+		return false;
 	}
-	syslog_addr.sin_addr.s_addr = resolve_ip(log_host);
-	syslog_addr.sin_port = htons(SYSLOG_PORT);
-	if (connect(syslog_sock, (struct sockaddr *)&syslog_addr, sizeof(syslog_addr))) {
-		closesocket(syslog_sock);
-		syslog_sock = INVALID_SOCKET;
-		return;
+#endif
+	memset(&hints, 0, sizeof hints);
+	hints.ai_family = PF_UNSPEC;
+	hints.ai_socktype = SOCK_DGRAM;
+	hints.ai_protocol = IPPROTO_UDP;
+	snprintf(portstr, sizeof portstr, "%u", port == 0 ? XP_SYSLOG_PORT : port);
+	result = getaddrinfo(host, portstr, &hints, &res);
+	if (result != 0 || res == NULL) {
+		if (err != NULL)
+			snprintf(err, errlen, "error %d resolving syslog host '%s'", result, host);
+#ifdef _WIN32
+		WSACleanup();
+#endif
+		return false;
+	}
+	sock = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
+	if (sock == INVALID_SOCKET) {
+		if (err != NULL)
+			snprintf(err, errlen, "error %d creating syslog socket", SOCKET_ERRNO);
+		freeaddrinfo(res);
+#ifdef _WIN32
+		WSACleanup();
+#endif
+		return false;
 	}
 
-	log_opts = logopt;
+	pthread_mutex_lock(&log->mutex);
+	log->sock = sock;
+#ifdef _WIN32
+	log->winsock = true;
+#endif
+	memset(&log->addr, 0, sizeof log->addr);
+	memcpy(&log->addr, res->ai_addr, res->ai_addrlen);
+	log->facility = facility & LOG_FACMASK;
+	log->format = format;
+	strlcpy(log->ident, ident == NULL || *ident == '\0' ? "-" : ident, sizeof log->ident);
+	/* RFC 5424 APP-NAME is printable US-ASCII without spaces */
+	for (p = log->ident; *p != '\0'; p++) {
+		if ((uchar)*p <= ' ' || (uchar)*p > '~')
+			*p = '_';
+	}
+	if (gethostname(log->hostname, sizeof log->hostname) != 0 || log->hostname[0] == '\0')
+		strlcpy(log->hostname, "-", sizeof log->hostname);
+	log->hostname[sizeof log->hostname - 1] = '\0';
+	/* RFC 3164 HOSTNAME may not contain a domain name */
+	if (format == XP_SYSLOG_RFC3164 && (p = strchr(log->hostname, '.')) != NULL)
+		*p = '\0';
+	pthread_mutex_unlock(&log->mutex);
 
-	SAFECOPY(syslog_tag, ident);
+	freeaddrinfo(res);
+	return true;
 }
 
-void xp_vsyslog(int priority, const char *message, va_list va)
+void xp_syslog_close(xp_syslog_t* log)
 {
-	time_t now;
-	char   timestr[32];
-	char   msg_to_send[1025];
-	char   format[1025];
-	char * msg_end;
-	char * p;
-	int    i;
-
-#ifdef __unix__
-	if (!log_host[0]) {
-		vsyslog(priority, message, va);
-		return;
+	pthread_mutex_lock(&log->mutex);
+	if (log->sock != INVALID_SOCKET) {
+		closesocket(log->sock);
+		log->sock = INVALID_SOCKET;
+	}
+#ifdef _WIN32
+	if (log->winsock) {
+		WSACleanup();
+		log->winsock = false;
 	}
 #endif
+	pthread_mutex_unlock(&log->mutex);
+}
 
-	/* Ensure we can even send this thing */
-	if (syslog_sock == INVALID_SOCKET && !(log_opts & LOG_CONS) && !(log_opts & LOG_PERROR))
-		return;
+bool xp_syslog_is_open(xp_syslog_t* log)
+{
+	return log->sock != INVALID_SOCKET;
+}
 
-	/* Check for valid priority */
-	if (priority & ~(LOG_PRIMASK | LOG_FACMASK)) {
-		i = priority;
-		/* Fix to something legal */
-		priority &= (LOG_PRIMASK | LOG_FACMASK);
-		/* Ooooo... re-entrant! */
-		syslog(priority, "Unknown priority %x", i);
+bool xp_syslog_send(xp_syslog_t* log, int priority, const char* msg)
+{
+	static const char* mon[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun"
+		                        , "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+	char               buf[2048];
+	size_t             len;
+	size_t             max;
+	time_t             now;
+	struct tm          tm;
+	char*              p;
+	bool               result;
+
+	if (log->sock == INVALID_SOCKET || msg == NULL)
+		return false;
+
+	if ((priority & LOG_FACMASK) == 0)
+		priority |= log->facility;
+	priority &= (LOG_FACMASK | LOG_PRIMASK);
+	now = time(NULL);
+
+	pthread_mutex_lock(&log->mutex);
+	if (log->sock == INVALID_SOCKET) {
+		pthread_mutex_unlock(&log->mutex);
+		return false;
 	}
-
-	/* Set default facility if needed */
-	if (!(priority & LOG_FACMASK))
-		priority |= default_facility;
-
-	time(&now);
-	ctime_r(&now, timestr);
-	/* Remove trailing \n */
-	timestr[24] = 0;
-
-	snprintf(format, sizeof(format), "<%d>%.15s %.32s: %s", priority, timestr + 4 /* Remove day of week */, syslog_tag, message);
-	format[sizeof(format) - 1] = 0;
-	vsnprintf(msg_to_send, sizeof(msg_to_send), format, va);
-	msg_to_send[sizeof(msg_to_send) - 1] = 0;
-
-	/* Clean out invalid chars (as per RFC3164) */
-	msg_end = msg_to_send + sizeof(msg_to_send) - 1;
-	for (p = msg_to_send; *p; p++) {
-		if (*p < 32) {
-			i = strlen(p);
-			memmove(p, p + 1, i);
-			*p = '^';
-			p++;
-			*p |= 0x40;
-			if (p + i > msg_end)
-				*msg_end = 0;
-			else
-				*(p + i) = 0;
+	if (log->format == XP_SYSLOG_RFC5424) {
+		max = sizeof buf;
+		if (gmtime_r(&now, &tm) == NULL)
+			memset(&tm, 0, sizeof tm);
+		snprintf(buf, sizeof buf, "<%d>1 %04d-%02d-%02dT%02d:%02d:%02dZ %s %s - - - "
+		         , priority
+		         , tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday
+		         , tm.tm_hour, tm.tm_min, tm.tm_sec
+		         , log->hostname, log->ident);
+	} else {
+		max = 1024; /* RFC 3164, section 4.1 */
+		if (localtime_r(&now, &tm) == NULL)
+			memset(&tm, 0, sizeof tm);
+		snprintf(buf, sizeof buf, "<%d>%s %2d %02d:%02d:%02d %s %.32s: "
+		         , priority
+		         , mon[tm.tm_mon % 12], tm.tm_mday
+		         , tm.tm_hour, tm.tm_min, tm.tm_sec
+		         , log->hostname, log->ident);
+	}
+	len = strlen(buf);
+	if (len < max - 1) {
+		strlcpy(buf + len, msg, max - len);
+		for (p = buf + len; *p != '\0'; p++) {
+			if ((uchar)*p < ' ')
+				*p = ' ';
 		}
-		else if (*p > 126)
-			*p = ' ';
 	}
-	if (syslog_sock != INVALID_SOCKET)
-		sendsocket(syslog_sock, msg_to_send, strlen(msg_to_send));
-	else if (log_opts & LOG_CONS)
-		puts(msg_to_send);
-	if (log_opts & LOG_PERROR) {
-		fputs(msg_to_send, stderr);
-		fputs("\n", stderr);
-	}
-}
-
-void xp_syslog(int priority, const char *message, ...)
-{
-	va_list va;
-
-	va_start(va, message);
-	xp_vsyslog(priority, message, va);
-	va_end(va);
+	len = strlen(buf);
+	result = sendto(log->sock, buf, (int)len, 0, &log->addr.addr, xp_sockaddr_len(&log->addr)) == (int)len;
+	pthread_mutex_unlock(&log->mutex);
+	return result;
 }

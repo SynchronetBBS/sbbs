@@ -32,6 +32,11 @@
 #include "sockwrap.h"
 #include "threadwrap.h"
 #include "ini_file.h"
+#include "xpdatetime.h"
+
+#ifdef USE_MOSQUITTO
+#include <mosquitto.h>
+#endif
 
 /* comio lib */
 #include "comio.h"
@@ -126,6 +131,28 @@ char       ident_response[INI_MAX_VALUE_LEN]   = "CALLERID:SEXPOTS";
 char       cid_name[64];
 char       cid_number[64];
 
+#ifdef USE_MOSQUITTO
+/* MQTT (optional): publishes line state, caller and log to a broker */
+BOOL       mqtt_enabled = FALSE;
+char       mqtt_broker[INI_MAX_VALUE_LEN]   = "localhost";
+ushort     mqtt_port = 1883;
+char       mqtt_username[INI_MAX_VALUE_LEN];
+char       mqtt_password[INI_MAX_VALUE_LEN];
+char       mqtt_line[INI_MAX_VALUE_LEN];    /* topic: sexpots/<line>/... */
+char       mqtt_tls[16] = "none";           /* none, ca, cert or psk */
+char       mqtt_cafile[INI_MAX_VALUE_LEN];
+char       mqtt_certfile[INI_MAX_VALUE_LEN];
+char       mqtt_keyfile[INI_MAX_VALUE_LEN];
+char       mqtt_keypass[INI_MAX_VALUE_LEN];
+char       mqtt_psk[INI_MAX_VALUE_LEN];     /* hexadecimal */
+char       mqtt_identity[INI_MAX_VALUE_LEN];
+int        mqtt_log_level = LOG_INFO;
+struct mosquitto* mqtt_handle;
+volatile BOOL mqtt_connected = FALSE;
+protected_int32_t mqtt_unacked;     /* publishes not yet sent/acknowledged */
+char       mqtt_cur_state[16] = "offline";
+#endif
+
 /****************************************************************************/
 /****************************************************************************/
 int usage(const char* fname)
@@ -216,6 +243,269 @@ static int syslog(int level, char *fmt, ...)
 
 #endif
 
+void lprintf(int level, char *fmt, ...);
+
+#ifdef USE_MOSQUITTO
+
+/****************************************************************************/
+/* Publish <payload> to sexpots/<line>/<key>. Never logs (called from lputs) */
+/****************************************************************************/
+static void mqtt_publish(const char* key, const char* payload, int qos, BOOL retain)
+{
+	char topic[INI_MAX_VALUE_LEN + 64];
+
+	if (mqtt_handle == NULL)
+		return;
+	SAFEPRINTF2(topic, "sexpots/%s/%s", mqtt_line, key);
+	if (mosquitto_publish(mqtt_handle, NULL, topic
+	                      , payload == NULL ? 0 : (int)strlen(payload), payload, qos, retain) == MOSQ_ERR_SUCCESS)
+		protected_int32_adjust(&mqtt_unacked, 1);
+}
+
+static void mqtt_state(const char* state)
+{
+	SAFECOPY(mqtt_cur_state, state);
+	mqtt_publish("state", state, 1, TRUE);
+}
+
+#define MQTT_RING_TIMEOUT   10000   /* ms without RING before "ringing" reverts to "idle" */
+static xp_msclock_t mqtt_ring_time;
+
+static void mqtt_ring(void)
+{
+	mqtt_ring_time = xp_msclock();
+	mqtt_state("ringing");
+}
+
+/* A caller who hangs up before the modem answers produces no NO CARRIER */
+static void mqtt_ring_check(void)
+{
+	if (strcmp(mqtt_cur_state, "ringing") == 0
+	    && xp_msclock() - mqtt_ring_time > MQTT_RING_TIMEOUT)
+		mqtt_state("idle");
+}
+
+static void mqtt_caller(void)
+{
+	mqtt_publish("caller/name", cid_name, 1, TRUE);
+	mqtt_publish("caller/number", cid_number, 1, TRUE);
+}
+
+static void mqtt_log(int level, const char* str)
+{
+	char key[16];
+
+	if (mqtt_handle == NULL || level > mqtt_log_level)
+		return;
+	mqtt_publish("log", str, 0, FALSE);
+	SAFEPRINTF(key, "log/%d", level);
+	mqtt_publish(key, str, 0, FALSE);
+}
+
+/* (Re)publish the current retained state (e.g. after the broker restarted) */
+static void mqtt_republish(void)
+{
+	char str[32];
+
+	mqtt_publish("state", mqtt_cur_state, 1, TRUE);
+	SAFEPRINTF(str, "%lu", total_calls);
+	mqtt_publish("calls", str, 1, TRUE);
+	if (strcmp(mqtt_cur_state, "connected") == 0)
+		mqtt_caller();
+}
+
+static void mqtt_on_connect(struct mosquitto* mosq, void* obj, int rc)
+{
+	(void)mosq;
+	(void)obj;
+	if (rc == 0) {
+		mqtt_connected = TRUE;
+		lprintf(LOG_INFO, "Connected to MQTT broker");
+		mqtt_republish();
+	} else
+		lprintf(LOG_WARNING, "MQTT broker connection refused (%d): %s", rc, mosquitto_connack_string(rc));
+}
+
+static void mqtt_on_publish(struct mosquitto* mosq, void* obj, int mid)
+{
+	(void)mosq;
+	(void)obj;
+	(void)mid;
+	protected_int32_adjust(&mqtt_unacked, -1);
+}
+
+static void mqtt_on_disconnect(struct mosquitto* mosq, void* obj, int rc)
+{
+	(void)mosq;
+	(void)obj;
+	mqtt_connected = FALSE;
+	if (rc != 0 && mqtt_handle != NULL)
+		lprintf(LOG_WARNING, "Unexpectedly disconnected from MQTT broker (%d): %s", rc, mosquitto_strerror(rc));
+}
+
+/* Normalize the topic "line" name: no leading/trailing '/', no wildcards */
+static void mqtt_normalize_line(void)
+{
+	char* p;
+	size_t len;
+
+	if (mqtt_line[0] == 0)
+		SAFECOPY(mqtt_line, getfname(com_dev));
+	for (p = mqtt_line; *p; p++) {
+		if (*p == '\\')
+			*p = '/';
+		else if (*p == '#' || *p == '+' || *p == ' ')
+			*p = '_';
+	}
+	p = mqtt_line;
+	while (*p == '/')
+		p++;
+	if (p != mqtt_line)
+		memmove(mqtt_line, p, strlen(p) + 1);
+	len = strlen(mqtt_line);
+	while (len > 0 && mqtt_line[len - 1] == '/')
+		mqtt_line[--len] = 0;
+	if (mqtt_line[0] == 0)
+		SAFECOPY(mqtt_line, "default");
+}
+
+static int mqtt_keypass_callback(char* buf, int size, int rwflag, void* userdata)
+{
+	(void)rwflag;
+	(void)userdata;
+	strncpy(buf, mqtt_keypass, size);
+	if (size > 0)
+		buf[size - 1] = 0;
+	return (int)strlen(buf);
+}
+
+/* Returns MOSQ_ERR_SUCCESS (or a non-zero error) - never falls back to plaintext */
+static int mqtt_tls_setup(void)
+{
+	if (stricmp(mqtt_tls, "none") == 0)
+		return MOSQ_ERR_SUCCESS;
+	if (stricmp(mqtt_tls, "ca") == 0 || stricmp(mqtt_tls, "cert") == 0) {
+		BOOL client_cert = stricmp(mqtt_tls, "cert") == 0;
+		if (mqtt_cafile[0] == 0) {
+			lprintf(LOG_ERR, "MQTT TLS = %s requires CAFile", mqtt_tls);
+			return MOSQ_ERR_INVAL;
+		}
+		if (client_cert && (mqtt_certfile[0] == 0 || mqtt_keyfile[0] == 0)) {
+			lprintf(LOG_ERR, "MQTT TLS = cert requires CertFile and KeyFile");
+			return MOSQ_ERR_INVAL;
+		}
+		return mosquitto_tls_set(mqtt_handle, mqtt_cafile, /* capath: */ NULL
+		                         , client_cert ? mqtt_certfile : NULL
+		                         , client_cert ? mqtt_keyfile : NULL
+		                         , mqtt_keypass[0] ? mqtt_keypass_callback : NULL);
+	}
+	if (stricmp(mqtt_tls, "psk") == 0) {
+		if (mqtt_psk[0] == 0 || mqtt_identity[0] == 0) {
+			lprintf(LOG_ERR, "MQTT TLS = psk requires PSK and Identity");
+			return MOSQ_ERR_INVAL;
+		}
+		return mosquitto_tls_psk_set(mqtt_handle, mqtt_psk, mqtt_identity, /* ciphers: */ NULL);
+	}
+	lprintf(LOG_ERR, "Invalid MQTT TLS mode: %s (use none, ca, cert or psk)", mqtt_tls);
+	return MOSQ_ERR_INVAL;
+}
+
+static void mqtt_start(void)
+{
+	char topic[INI_MAX_VALUE_LEN + 64];
+	char client_id[INI_MAX_VALUE_LEN + 16];
+	char* p;
+	int  result;
+
+	if (!mqtt_enabled)
+		return;
+	mqtt_normalize_line();
+	SAFEPRINTF(client_id, "sexpots-%s", mqtt_line);
+	for (p = client_id; *p; p++)
+		if (*p == '/')
+			*p = '_';
+
+	protected_int32_init(&mqtt_unacked, 0);
+	SAFECOPY(mqtt_cur_state, "idle");   /* what on_connect will (re)publish */
+	mosquitto_lib_init();
+	if ((mqtt_handle = mosquitto_new(client_id, /* clean session: */ true, NULL)) == NULL) {
+		lprintf(LOG_ERR, "ERROR creating MQTT client instance");
+		return;
+	}
+	if (mqtt_username[0])
+		mosquitto_username_pw_set(mqtt_handle, mqtt_username, mqtt_password);
+	if ((result = mqtt_tls_setup()) != MOSQ_ERR_SUCCESS) {
+		lprintf(LOG_ERR, "ERROR %d (%s) configuring MQTT TLS: MQTT disabled"
+		        , result, mosquitto_strerror(result));
+		mosquitto_destroy(mqtt_handle);
+		mqtt_handle = NULL;
+		return;
+	}
+	SAFEPRINTF(topic, "sexpots/%s/state", mqtt_line);
+	mosquitto_will_set(mqtt_handle, topic, 7, "offline", 1, true);
+	mosquitto_connect_callback_set(mqtt_handle, mqtt_on_connect);
+	mosquitto_disconnect_callback_set(mqtt_handle, mqtt_on_disconnect);
+	mosquitto_publish_callback_set(mqtt_handle, mqtt_on_publish);
+	mosquitto_reconnect_delay_set(mqtt_handle, 2, 30, true);
+
+	lprintf(LOG_INFO, "MQTT broker: %s port %u (TLS: %s), topics: sexpots/%s/#, client ID: %s"
+	        , mqtt_broker, mqtt_port, mqtt_tls, mqtt_line, client_id);
+	if ((result = mosquitto_connect_async(mqtt_handle, mqtt_broker, mqtt_port, 60)) != MOSQ_ERR_SUCCESS)
+		lprintf(LOG_ERR, "ERROR %d (%s) connecting to MQTT broker", result, mosquitto_strerror(result));
+	if ((result = mosquitto_loop_start(mqtt_handle)) != MOSQ_ERR_SUCCESS)
+		lprintf(LOG_ERR, "ERROR %d (%s) starting MQTT thread", result, mosquitto_strerror(result));
+	mqtt_republish();   /* queued until the (asynchronous) connection completes */
+}
+
+static void mqtt_stop(void)
+{
+	struct mosquitto* h = mqtt_handle;
+	int  i;
+
+	if (h == NULL)
+		return;
+	mqtt_state("offline");
+	/* Wait (up to 2 seconds) for the broker to acknowledge queued messages */
+	for (i = 0; i < 200 && mqtt_connected && protected_int32_value(mqtt_unacked) > 0; i++)
+		SLEEP(10);
+	/* Only called at exit: the handle is deliberately not destroyed (nor    */
+	/* mqtt_handle cleared), so a thread still logging gets an error from    */
+	/* mosquitto_publish() instead of touching freed memory.                 */
+	mosquitto_disconnect(h);
+	mosquitto_loop_stop(h, false);
+}
+
+/* completed: the call reached handle_call() (i.e. counts in total_calls) */
+static void mqtt_call_done(time_t start, BOOL completed)
+{
+	char   str[256];
+	char   when[32] = "";
+
+	if (completed) {
+		time_to_isoDateTimeStr(start, xpTimeZone_local(), when, sizeof(when));
+		SAFEPRINTF(str, "%lu", total_calls);
+		mqtt_publish("calls", str, 1, TRUE);
+		snprintf(str, sizeof(str), "%s\t%s\t%s\t%lu\t%lu\t%lu"
+		         , when, cid_name, cid_number
+		         , (ulong)(time(NULL) - start), bytes_sent, bytes_received);
+		mqtt_publish("last_call", str, 1, TRUE);
+	}
+	mqtt_state("idle");
+	mqtt_publish("caller/name", "", 1, TRUE);
+	mqtt_publish("caller/number", "", 1, TRUE);
+}
+
+#else
+	#define mqtt_log(level, str)
+	#define mqtt_state(state)
+	#define mqtt_ring()
+	#define mqtt_ring_check()
+	#define mqtt_caller()
+	#define mqtt_start()
+	#define mqtt_stop()
+	#define mqtt_call_done(start, completed)  ((void)(start), (void)(completed))
+#endif
+
 /****************************************************************************/
 /****************************************************************************/
 void lputs(int level, const char* str)
@@ -229,6 +519,8 @@ void lputs(int level, const char* str)
 	if (log_level == LOG_DEBUG)
 		OutputDebugString(dbgmsg);
 #endif
+
+	mqtt_log(level, str);
 
 	if (level > log_level)
 		return;
@@ -746,11 +1038,12 @@ void cleanup(void)
 
 	close_socket(&sock);
 
+	lprintf(LOG_INFO, "Done (handled %lu calls).", total_calls);
+	mqtt_stop();
+
 #ifdef _WINSOCKAPI_
 	WSACleanup();
 #endif
-
-	lprintf(LOG_INFO, "Done (handled %lu calls).", total_calls);
 
 #if defined(_WIN32)
 	if (daemonize && svc_status_handle != 0) {
@@ -821,6 +1114,7 @@ BOOL wait_for_call(COM_HANDLE com_handle)
 		}
 	}
 
+	mqtt_state("idle");
 	lprintf(LOG_INFO, "Waiting for incoming call (%s) ...", mdm_manswer ? "Ring Indication" : "Carrier Detect");
 	while (1) {
 		if (terminated)
@@ -834,6 +1128,8 @@ BOOL wait_for_call(COM_HANDLE com_handle)
 			SKIP_WHITESPACE(p);
 			if (*p) {
 				lprintf(LOG_INFO, "Modem Message: %s", p);
+				if (mdm_ring[0] && strcmp(p, mdm_ring) == 0)
+					mqtt_ring();
 				if (strncmp(p, "CONNECT ", 8) == 0) {
 					long rate = atoi(p + 8);
 					if (rate)
@@ -857,6 +1153,7 @@ BOOL wait_for_call(COM_HANDLE com_handle)
 				else if (strcmp(p, "NO CARRIER") == 0) {
 					ZERO_VAR(cid_name);
 					ZERO_VAR(cid_number);
+					mqtt_state("idle");
 				}
 				else if (mdm_ring[0] && strcmp(p, mdm_ring) == 0 && mdm_manswer && mdm_answer[0]) {
 					now = xp_msclock();
@@ -873,6 +1170,7 @@ BOOL wait_for_call(COM_HANDLE com_handle)
 			}
 			continue;   /* don't check DCD until we've received all the modem msgs */
 		}
+		mqtt_ring_check();
 		if (carrier_detect(com_handle))
 			break;
 		if (mdm_reinit && (time(NULL) - start) / 60 >= mdm_reinit) {
@@ -1530,6 +1828,29 @@ void parse_ini_file(const char* ini_fname)
 	iniGetExistingWord(ini, section, "TermType", NULL, termtype);
 	iniGetExistingWord(ini, section, "TermSpeed", NULL, termspeed);
 
+#ifdef USE_MOSQUITTO
+	/* [MQTT] Section */
+	section = "MQTT";
+	mqtt_enabled            = iniGetBool(ini, section, "Enabled", mqtt_enabled);
+	iniGetExistingWord(ini, section, "Broker", NULL, mqtt_broker);
+	iniGetExistingWord(ini, section, "TLS", NULL, mqtt_tls);
+	mqtt_port               = iniGetShortInt(ini, section, "Port"
+	                                         , stricmp(mqtt_tls, "none") == 0 ? 1883 : 8883);
+	iniGetString(ini, section, "CAFile", NULL, mqtt_cafile);
+	iniGetString(ini, section, "CertFile", NULL, mqtt_certfile);
+	iniGetString(ini, section, "KeyFile", NULL, mqtt_keyfile);
+	iniGetString(ini, section, "KeyPass", NULL, mqtt_keypass);
+	iniGetExistingWord(ini, section, "PSK", NULL, mqtt_psk);
+	iniGetExistingWord(ini, section, "Identity", NULL, mqtt_identity);
+	iniGetString(ini, section, "Username", NULL, mqtt_username);
+	iniGetString(ini, section, "Password", NULL, mqtt_password);
+	iniGetString(ini, section, "Line", NULL, mqtt_line);
+	mqtt_log_level          = iniGetLogLevel(ini, section, "LogLevel", mqtt_log_level);
+#else
+	if (iniGetBool(ini, "MQTT", "Enabled", FALSE))
+		lprintf(LOG_WARNING, "[MQTT] Enabled, but this build has no MQTT support (libmosquitto)");
+#endif
+
 	/* [Ident] Section */
 	section = "Ident";
 	ident                   = iniGetBool(ini, section, "Enabled", ident);
@@ -1566,6 +1887,8 @@ service_loop(int argc, char** argv)
 	char* arg;
 	char  str[128];
 	char  compiler[128];
+	time_t call_start = 0;
+	ulong  calls_before = 0;
 
 	for (argn = 1; argn < (int)argc; argn++) {
 		arg = argv[argn];
@@ -1675,6 +1998,8 @@ service_loop(int argc, char** argv)
 	comSetFlowControl(com_handle, COM_FLOW_CONTROL_RTS_CTS);
 	lprintf(LOG_INFO, "COM Port flow control: %d", comGetFlowControl(com_handle));
 
+	mqtt_start();
+
 	if (ident)
 		_beginthread(ident_server_thread, 0, NULL);
 
@@ -1694,6 +2019,10 @@ service_loop(int argc, char** argv)
 	while (!terminated && wait_for_call(com_handle)) {
 		if (!carrier_detect(com_handle)) /* re-initialization timer time-out? */
 			continue;
+		call_start = time(NULL);
+		calls_before = total_calls;
+		mqtt_state("connected");
+		mqtt_caller();
 		if (cls)
 			comWriteByte(com_handle, FF);
 		comWriteByte(com_handle, '\r');
@@ -1736,6 +2065,7 @@ service_loop(int argc, char** argv)
 		}
 		if (com_hangup && !hangup_call(com_handle))
 			break;
+		mqtt_call_done(call_start, total_calls != calls_before);
 		if (terminate_after_one_call)
 			break;
 	}
@@ -1759,7 +2089,7 @@ int main(int argc, char** argv)
 	/*******************************/
 
 	sprintf(banner, "\n%s/%-7s "
-	        "v2.1  Copyright %s Rob Swindell"
+	        "v2.2  Copyright %s Rob Swindell"
 	        , TITLE
 	        , PLATFORM_DESC
 	        , &__DATE__[7]

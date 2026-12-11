@@ -144,6 +144,8 @@ data/logs/MS<MMDDYY>.LOG    ← Mail Server pane
 data/logs/FS<MMDDYY>.LOG    ← FTP Server pane
 ```
 
+**Windows can also forward to a remote syslog server** (`SyslogHost`, `SyslogPort`, `SyslogFacility`, `SyslogIdent`, `SyslogFormat` in `[Global]` of `sbbs.ini`, set in SCFG under Servers->Global Settings->Syslog Forwarding). A Windows host that does so may log there instead of, or as well as, the dated files, and the files can stop appearing once forwarding is on. The forwarded lines carry the same per-server prefixes as `sbbscon` (`term`, `evnt`, `ftp `, `mail`, `srvc`, `web `) and the sending host's name, so on the receiving host filter by that name. When the dated files for a recent day are missing, look at the syslog receiver before concluding nothing was logged.
+
 So **none of the three following situations** writes these files: (a) Windows host running only NT Services without sbbsctrl, (b) Windows host running only `sbbs.exe` console without sbbsctrl, (c) any *nix host. On *nix in particular, **if you find these files they are foreign artifacts** — usually one of:
 
 - left over from a previous Windows install on the same disk/share;

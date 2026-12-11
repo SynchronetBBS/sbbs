@@ -11,6 +11,7 @@ Directories within:
  - `src    ` - Source code (mostly C/C++)
  - `text   ` - Synchronet BBS text and menu files
  - `web    ` - Synchronet Legacy/Runemaster web UI
+ - `webmail` - Synchronet WebMail, a browser-based email client
  - `webv4  ` - echicken's web interface (v4) for Synchronet
  - `xtrn   ` - Synchronet BBS doors (mostly JavaScript)
 

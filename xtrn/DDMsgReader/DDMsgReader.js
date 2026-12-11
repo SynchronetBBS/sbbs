@@ -16,123 +16,6 @@
  * BBS: Digital Distortion
  * BBS address: digitaldistortionbbs.com (or digdist.synchro.net)
  *
- * Date       Author            Description
- * 2014-09-13 Eric Oulashin     Started (based on my message lister script)
- * ... Comments trimmed ...
- * 2026-01-31 Eric Oulashin     Version 1.97g
- *                              Bug fix: this.msgAreaList_lastImportedMsg_showImportTime
- *                              was being used in some functions where it didn't exist
- *                              anymore
- * 2026-02-07 Eric Oulashin     Version 1.97h
- *                              Small refactoring in ReplyToMsg() related to the
- *                              MsgBase object; no functional change
- * 2026-02-23 Eric Oulashin     Version 1.97i
- *                              Improved message text translating (UTF-8, HTML, and nbsp),
- *                              as well as not word-wrapping message tails.
- * 2026-02-27 Eric Oulashin     Version 1.97j Beta
- *                              Bug fix: Newscans sometimes start early in a sub-board
- *                              even when the user has read most of the messages (with
- *                              the help of Cursor AI)
- * 2026-03-01 Eric Oulashin     Bug fixex: Messages appearing more than once in a newscan
- *                              or new-to-you scan (with help from Cursor AI). Message scan
- *                              pointer(s) going back to the beginning or early in a sub-board
- *                              (should at least be improved, if not totally fixed).
- * 2026-03-09 Eric Oulashin     Bug fix: msg_area.sub object undefined when viewing sub-board
- *                              information (shouldn't happen, but a check was added just in case).
- *                              Reported by Keyop.
- * 2026-03-14 Eric Oulashin     Version 1.97j
- *                              Releasing this version
- * 2026-04-01 Eric Oulashin     Version 1.97k
- *                              Updated usages of console.getxy() to prevent errors with that
- * 2026-04-02 Eric Oulashin     Version 1.97L Beta
- *                              Experimenting with a RIP interface when reading messages
- * 2026-04-07 Eric Oulashin     Version 1.97L
- *                              Bug fix: When scrolling a message, in the scrollTextLines()
- *                              function, it now passes P_AUTO_UTF8 to console.strlen()
- *                              when blanking the remainder of the lines so that the length of
- *                              blank spaces is correct.  Added P_AUTO_UTF8 when calling
- *                              console.strlen() elsewhere for similar preventative bug
- *                              fixes.
- * 2026-04-14 Eric Oulashin     Version 1.97m
- *                              For converting the various supported BBS attribute codes when
- *                              reading a message, use the sub-board toggle options for those
- *                              (as of April 6, 2025) if they exist rather than the system
- *                              toggle options for the BBS attribute codes.
- * 2026-04-19 Eric Oulashin     Version 1.97n Beta
- *                              Updated the searchMsgbase function to try to eliminate duplicate messages
- * 2026-04-28 Eric Oulashin     Used Cursor AI to help with the following changes:
- *                              Updated the searchMsgbase function to try to eliminate duplicate messages
- *                              when searching for messages in a message base.
- *                              Added a new function, isReadableMsgHdr(), to determine if a message header
- *                              is readable to the user.
- *                              Added a new function, matchFn(), to determine if a message header matches
- *                              the search criteria.
- *                              Added a new function, seen_msg_nums, to keep track of the message numbers that have been seen.
- * 2026-05-26 Eric Oulashin     Used Cursor AI to try to fix message duplication when
- *                              doing a new-to-you message scan, as well as ensuring
- *                              a user's scan pointer & last read pointer are updated
- *                              when the user marks a message as deleted.
- * 2026-05-26 Eric Oulashin     Used Cursor AI to fix scan_ptr not advancing when reading
- *                              messages outside of a message scan (last_read advanced but
- *                              scan_ptr did not), indexed newscan not syncing pointers after
- *                              reading, invalid scan_ptr resetting to the first message when
- *                              last_read was current, and delete-message pointer repair.
- * 2026-06-06 Eric Oulashin     Added a check to prevent this error in
- *                              DigDistMsgReader_WriteMsgListScreenTopHeader(), reported by
- *                              Amessyroom:
- *                              TypeError: msg_area.grp_list[msgbase.cfg.grp_number] is undefined*
- * 2026-06-16 Eric Oulashin     Started working on adding a personal email filter that a user
- *                              can edit/configure for themselves.
- * 2026-06-23 Eric Oulashin     Used Cursor AI to help fix the issue of invalid emails
- *                              appearing in the personal email list:
- *                              Added a new function, isReadableMsgHdr(), to determine if a message header
- *                              is readable to the user.
- *                              Added a new function, matchFn(), to determine if a message header matches
- *                              the search criteria.
- *                              Added a new function, seen_msg_nums, to keep track of the message numbers that have been seen.
- *                              Added a new function, isReadableMsgHdr(), to determine if a message header
- *                              is readable to the user.
- *                              Added a new function, matchFn(), to determine if a message header matches
- *                              the search criteria.
- *                              Added a new function, seen_msg_nums, to keep track of the message numbers that have been seen.
- * 2026-07-04 Eric Oulashin     Used Cursor AI to help fix the issue of scan_ptr not advancing when reading
- *                              messages outside of a message scan (last_read advanced but
- *                              scan_ptr did not), indexed newscan not syncing pointers after
- *                              reading, invalid scan_ptr resetting to the first message when
- *                              last_read was current, and delete-message pointer repair.
- * 2026-07-08 Eric Oulashin     Version 1.97n
- *                              Releasing this version.
- * 2026-07-18 Eric Oulashin     Version 1.97o
- *                              Bug fix (with the help of Cursor AI): Fixed
- *                              userHandleAliasNameMatch() to use exact name equality	
- *                              instead of substring matching (indexOf). That bug caused
- *                              short aliases like "Book" to match longer names
- *                              like "Bookie2018" when listing personal email.
- *                              Releasing this version.
- * 2026-07-19 Eric Oulashin     Personal email ("mail") matching now uses destination/
- *                              source user numbers only (MsgBase index to/from fields
- *                              and header to_ext/from_ext), matching msglist.js
- *                              load_msgs(). Name-based matching is no longer used to
- *                              decide which personal email is readable — the mail
- *                              msgbase is indexed by user number, not name.
- * 2026-10-08 Eric Oulashin     Version 1.97p Beta
- *                              Lightbar message list alignment change suggested by
- *                              Claude, from Nelgin
- * 2026-10-18 Eric Oulashin     Added the (optional) ability to display SAUCE info
- * 2026-10-23 Eric Oulashin     Added graphical message thread view (press *), similar
- *                              to the Synchronet stock reader.
- * 2026-10-24 Eric Oulashin     Veresion 1.97p
- *                              Releasing this verison.
- * 2026-11-15 Eric Oulashin     Version 1.98 Beta
- *                              User setting (Ctrl-U) to use RIP for the enhanced
- *                              reader status panel and scrollbar when the terminal
- *                              supports RIP.
- * 2026-11-24 Eric Oulashin     Lightbar message list: left/right scroll a long
- *                              subject, from name, or to name horizontally.
- *                              Tab cycles From, To, Subject. Only that column
- *                              is redrawn.
- *                              Indexed scan list: left/right scroll a long
- *                              sub-board name the same way.
  */
 
 "use strict";
@@ -254,8 +137,8 @@ require("rip_scrollbar.js", "RIPScrollbar");
 
 
 // Reader version information
-var READER_VERSION = "1.98";
-var READER_DATE = "2026-11-24";
+var READER_VERSION = "1.98a";
+var READER_DATE = "2026-12-05";
 
 // RIP scrollbar instance for the enhanced reader, or null when CP437 is in use.
 var gEnhReaderRIPScrollbar = null;
@@ -13619,8 +13502,8 @@ function DigDistMsgReader_DoPrivateReply(pMsgHdr, pMsgIdx, pReplyMode)
 		// Most likely replying to a local user
 		replyMode |= WM_EMAIL;
 		//replymode |= WM_EXPANDLF; // Insure CRLF-terminated lines
-		// Look up the user number of the "from" user name in the message header
-		var userNumber = findUserNumWithName(pMsgHdr.from); // Used to use system.matchuser(pMsgHdr.from)
+		// Look up the local user to reply to (honors local Reply-To when set; see GitLab #1470)
+		var userNumber = findLocalPrivateReplyUserNum(pMsgHdr);
 		if (userNumber != 0)
 		{
 			// Output a newline to avoid ugly overwriting of text on the screen in
@@ -25592,6 +25475,34 @@ function findUserNumWithName(pName)
 		catch (error) {}
 	}
 	return userNum;
+}
+
+// Resolves the local user number for a private-mail reply when no network address is used.
+// When the message has a local Reply-To (replyto / replyto_ext) and no network reply-to,
+// replies go to that user; otherwise the sender (from) is used. See sbbs work item #1470.
+//
+// Parameters:
+//  pMsgHdr: A message header object with expanded fields
+//
+// Return value: A local user number, or 0 if none could be resolved
+function findLocalPrivateReplyUserNum(pMsgHdr)
+{
+	var userNumber = 0;
+	var hasNetReplyTo = (typeof(pMsgHdr.replyto_net_type) != "undefined") && (pMsgHdr.replyto_net_type != NET_NONE);
+	if (!hasNetReplyTo)
+	{
+		if ((typeof(pMsgHdr.replyto_ext) == "string") && (pMsgHdr.replyto_ext.length > 0))
+		{
+			var replytoUserNum = parseInt(pMsgHdr.replyto_ext, 10);
+			if (!isNaN(replytoUserNum) && (replytoUserNum > 0) && (system.username(replytoUserNum) != ""))
+				userNumber = replytoUserNum;
+		}
+		if ((userNumber == 0) && (typeof(pMsgHdr.replyto) == "string") && (pMsgHdr.replyto.length > 0))
+			userNumber = findUserNumWithName(pMsgHdr.replyto);
+	}
+	if (userNumber == 0)
+		userNumber = findUserNumWithName(pMsgHdr.from);
+	return userNumber;
 }
 
 // Inputs a string from the user, with a timeout

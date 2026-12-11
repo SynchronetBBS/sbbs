@@ -167,12 +167,25 @@ ifneq ($(GIT), NO)
 # which end up in the binary, so a local change there must mark the build too.  Untracked files are ignored (a working install has hundreds, so
 # every tree would read dirty), as is tracked churn elsewhere -- LORD2 rewrites its
 # own xtrn/lord2/*.dat as people play it, and those bytes are in no binary.
+#
+# A dirty stamp is rewritten only when the dirty state itself changes: the first
+# line records a hash of HEAD plus the tracked diff, and while that still matches,
+# the header (and its build time) is kept. Otherwise every make in a dirty tree
+# would rewrite it with a new time and recompile and relink everything that
+# includes it. The time a dirty build reports is therefore when its current
+# changes were first built, not the last no-op make.
 # Mirrored in ../build/gitinfo.cmake (the doors) and ../build/gitinfo.bat (MSVC).
 git_hash.h: FORCE ../../.git
 	$(QUIET)if [ -n "`git status --porcelain -uno -- :/src :/3rdp`" ]; then \
-		echo "#define GIT_HASH \"~`git log -1 HEAD --format=%h`\"" > $@.tmp; \
-		date '+#define GIT_DATE "%b %d %Y %H:%M"' >> $@.tmp; \
-		date '+#define GIT_TIME %s' >> $@.tmp; \
+		tree=`{ git rev-parse HEAD; git diff HEAD --no-ext-diff --no-color --binary -- :/src :/3rdp; } | git hash-object --stdin`; \
+		if [ -e $@ ] && grep -qxF "/* dirty tree $$tree */" $@; then \
+			cp $@ $@.tmp; \
+		else \
+			echo "/* dirty tree $$tree */" > $@.tmp; \
+			echo "#define GIT_HASH \"~`git log -1 HEAD --format=%h`\"" >> $@.tmp; \
+			date '+#define GIT_DATE "%b %d %Y %H:%M"' >> $@.tmp; \
+			date '+#define GIT_TIME %s' >> $@.tmp; \
+		fi; \
 	else \
 		git log -1 HEAD --format="#define GIT_HASH \"%h\"" > $@.tmp; \
 		git log -1 HEAD --format="#define GIT_DATE \"%cd\"" '--date=format-local:%b %d %Y %H:%M' >> $@.tmp; \
@@ -188,9 +201,17 @@ git_branch.h: FORCE ../../.git
 endif
 
 ifeq ($(os),linux)
+# Copying sbbs drops its file capabilities, so run after install/symlinks
+# and set them on the installed copy too (#699)
+SETCAP_FILES := $(EXEODIR)/sbbs
+ifdef SBBSEXEC
+ ifneq ($(filter install,$(MAKECMDGOALS)),)
+  SETCAP_FILES += $(SBBSEXEC)/sbbs
+ endif
+endif
 .PHONY: setcap
-setcap: all
-	sudo `whereis -b setcap | cut -d" " -f2` 'cap_net_bind_service=+ep' $(EXEODIR)/sbbs
+setcap: all $(filter install symlinks,$(MAKECMDGOALS))
+	sudo `whereis -b setcap | cut -d" " -f2` 'cap_net_bind_service=+ep' $(SETCAP_FILES)
 endif
 
 .PHONY: sexyz

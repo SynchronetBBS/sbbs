@@ -9,9 +9,12 @@
 #include "gen_defs.h"
 #include "sockwrap.h"
 #include "dirwrap.h"
+#include "genwrap.h"	/* SLEEP */
 #include "multisock.h"
 #include "haproxy.h"
 #include <stdarg.h>
+
+static void free_pending(struct xpms_set *, void (*sock_destroy)(SOCKET, void *), void *cbdata);
 
 struct xpms_set* xpms_create(unsigned int retries, unsigned int wait_secs,
                              int (*lprintf)(int level, const char *fmt, ...))
@@ -32,6 +35,7 @@ void xpms_close(struct xpms_set *xpms_set, void (*sock_destroy)(SOCKET, void *),
 
 	if (!xpms_set)
 		return;
+	free_pending(xpms_set, sock_destroy, cbdata);
 	for (i = 0; i < xpms_set->sock_count; i++) {
 		if (xpms_set->socks[i].sock != INVALID_SOCKET) {
 			if (xpms_set->lprintf != NULL)
@@ -62,23 +66,317 @@ void xpms_destroy(struct xpms_set *xpms_set, void (*sock_destroy)(SOCKET, void *
 	free(xpms_set);
 }
 
-bool xpms_add(struct xpms_set *xpms_set, int domain, int type,
-              int protocol, const char *addr, uint16_t port, const char *prot, bool* terminated,
-              void (*sock_init)(SOCKET, void *), bool (*bind_init)(bool), void *cbdata)
+/* A socket whose bind failed, waiting to be bound again by xpms_accept() */
+struct xpms_pending
+{
+	SOCKET				sock;
+	void				*cb_data;
+	int					domain;
+	int					type;
+	int					protocol;
+	union xp_sockaddr	addr;
+	socklen_t			addrlen;
+	char				*address;
+	uint16_t			port;
+	char				*prot;
+	bool				(*bind_init)(bool);
+	unsigned int		tries;
+	uint64_t			next_try;	/* xp_timer64() */
+};
+
+/* Closes a socket that sock_init was called on, which xpms_close() won't */
+static void close_unlisted(struct xpms_set *xpms_set, SOCKET sock)
+{
+	closesocket(sock);
+	if (xpms_set->sock_destroy)
+		xpms_set->sock_destroy(sock, xpms_set->sock_destroy_cbdata);
+}
+
+/* Creates a socket for a listener, with the caller's socket options */
+static SOCKET new_listener_socket(struct xpms_set *xpms_set, int domain, int type, int protocol
+                                  , uint16_t port, const char *prot
+                                  , void (*sock_init)(SOCKET, void *), void *cbdata)
+{
+	SOCKET sock;
+
+	sock = socket(domain, type | XP_SOCK_CLOEXEC, protocol);
+	if (sock == INVALID_SOCKET)
+		return INVALID_SOCKET;
+#ifdef _WIN32
+	/* Prevent spawned child processes (timed events, native externals, CGI)
+	   from inheriting - and thereby leaking - this listen socket.  An
+	   inherited listen socket keeps the port bound in the kernel after we
+	   exit, so an orphaned child can hold every server's ports open.  See
+	   GitLab #1151. */
+	SetHandleInformation((HANDLE)sock, HANDLE_FLAG_INHERIT, 0);
+#else
+	/* Same hazard on POSIX, where a fork()ed child inherits every open
+	   descriptor: an external that outlives a recycle keeps this port
+	   bound and the rebind fails with EADDRINUSE.  GitLab #1174.
+	   XP_SOCK_CLOEXEC above already did this, atomically, wherever the
+	   platform offers the creation flag; this covers the platforms that
+	   don't. */
+	{
+		int fdflags = fcntl(sock, F_GETFD);
+		if (fdflags == -1
+		    || fcntl(sock, F_SETFD, fdflags | FD_CLOEXEC) == -1) {
+			if (xpms_set->lprintf)
+				xpms_set->lprintf(LOG_WARNING, "%04d !%s ERROR %d setting close-on-exec on port %d: %s"
+				                  , sock, prot, errno
+				                  , port, strerror(errno));
+		}
+	}
+#endif
+	if (sock_init)
+		sock_init(sock, cbdata);
+	return sock;
+}
+
+/* Binds (with the given retries) and listens. On failure, *bind_err is the
+ * bind() error, with its description in bind_errstr, or 0 when the failure
+ * was elsewhere; the socket is left open either way. */
+static bool bind_listener(struct xpms_set *xpms_set, SOCKET sock, int type
+                          , const struct sockaddr *addr, socklen_t addrlen, uint16_t port, const char *prot
+                          , unsigned int retries, bool* terminated, bool (*bind_init)(bool)
+                          , int *bind_err, char *bind_errstr, size_t errstr_size)
+{
+	int  result;
+	char err[SOCKET_STRERROR_BUFLEN];
+
+	*bind_err = 0;
+	*bind_errstr = '\0';
+	if (bind_init) {
+		if (port < IPPORT_RESERVED && port > 0)
+			bind_init(false);
+	}
+	/* Without retries, the caller reports the failure */
+	result = retry_bind(sock, addr, addrlen, retries, xpms_set->wait_secs, prot, terminated
+	                    , retries > 0 ? xpms_set->lprintf : NULL);
+	if (result == -1) {
+		*bind_err = SOCKET_ERRNO;
+		SOCKET_STRERROR(bind_errstr, errstr_size);
+	}
+	if (bind_init) {
+		if (port < IPPORT_RESERVED && port > 0)
+			bind_init(true);
+	}
+	if (result == -1)
+		return false;
+
+	if (type != SOCK_DGRAM) {
+		if (listen(sock, SOMAXCONN) == -1) {
+			if (xpms_set->lprintf)
+				xpms_set->lprintf(LOG_WARNING, "%04d !%s ERROR %d listening on port %d: %s"
+				                  , sock, prot, SOCKET_ERRNO
+				                  , port, SOCKET_STRERROR(err, sizeof(err)));
+			return false;
+		}
+	}
+	return true;
+}
+
+static bool add_listener(struct xpms_set *xpms_set, SOCKET sock, int domain, int type, int protocol
+                         , const char *addr, uint16_t port, const char *prot, void *cbdata)
 {
 	struct xpms_sockdef *new_socks;
-	struct addrinfo      hints;
-	struct addrinfo *    res = NULL;
-	struct addrinfo *    cur;
-	unsigned int         added = 0;
-	int                  ret;
-	char                 port_str[6];
+	struct xpms_sockdef *def;
+
+	new_socks = (struct xpms_sockdef *)realloc(xpms_set->socks, sizeof(struct xpms_sockdef) * (xpms_set->sock_count + 1));
+	if (new_socks == NULL) {
+		if (xpms_set->lprintf)
+			xpms_set->lprintf(LOG_CRIT, "!%s ERROR out of memory adding to multisocket", prot);
+		return false;
+	}
+	xpms_set->socks = new_socks;
+	def = &xpms_set->socks[xpms_set->sock_count];
+	memset(def, 0, sizeof(*def));
+	def->address = strdup(addr);
+	def->prot = strdup(prot);
+	def->cb_data = cbdata;
+	def->domain = domain;   /* Address/Protocol Family */
+	def->type = type;
+	def->protocol = protocol;
+	def->port = port;
+	def->sock = sock;
+	xpms_set->sock_count++;
+	return true;
+}
+
+static const char* sockaddr_str(const struct sockaddr *addr, socklen_t addrlen, char *buf, size_t size)
+{
+	union xp_sockaddr xaddr;
+
+	memset(&xaddr, 0, sizeof xaddr);
+	memcpy(&xaddr, addr, (size_t)addrlen < sizeof xaddr ? (size_t)addrlen : sizeof xaddr);
+	inet_addrtop(&xaddr, buf, size);
+	return buf;
+}
+
+/* Whether waiting may help a bind that failed with this error */
+static bool bind_err_retryable(int bind_err)
+{
+	return bind_err != 0 && bind_err != EACCES && bind_err != EPERM;
+}
+
+static void log_bind_retry(struct xpms_set *xpms_set, const char *prot, const struct sockaddr *addr, socklen_t addrlen
+                           , uint16_t port, int bind_err, const char *errstr, unsigned int retry)
+{
+	char addr_str[256];
+
+	if (xpms_set->lprintf)
+		xpms_set->lprintf(LOG_WARNING, "%s can't bind socket to %s port %hu (error %d: %s), will retry in %u seconds (%u of %u)"
+		                  , prot, sockaddr_str(addr, addrlen, addr_str, sizeof addr_str), port, bind_err, errstr
+		                  , xpms_set->wait_secs, retry, xpms_set->retries);
+}
+
+static void log_bind_failure(struct xpms_set *xpms_set, const char *prot, const struct sockaddr *addr, socklen_t addrlen
+                             , uint16_t port, int bind_err, const char *errstr)
+{
+	char addr_str[256];
+
+	if (xpms_set->lprintf)
+		xpms_set->lprintf(LOG_CRIT, "!%s ERROR %d binding socket to %s port %hu: %s"
+		                  , prot, bind_err, sockaddr_str(addr, addrlen, addr_str, sizeof addr_str), port, errstr);
+}
+
+static bool add_pending(struct xpms_set *xpms_set, SOCKET sock, int domain, int type, int protocol
+                        , const struct sockaddr *addr, socklen_t addrlen, const char *address, uint16_t port
+                        , const char *prot, bool (*bind_init)(bool), void *cbdata)
+{
+	struct xpms_pending *new_pending;
+	struct xpms_pending *pend;
+
+	if ((size_t)addrlen > sizeof(pend->addr))
+		return false;
+	new_pending = (struct xpms_pending *)realloc(xpms_set->pending, sizeof(struct xpms_pending) * (xpms_set->pending_count + 1));
+	if (new_pending == NULL)
+		return false;
+	xpms_set->pending = new_pending;
+	pend = &xpms_set->pending[xpms_set->pending_count];
+	memset(pend, 0, sizeof(*pend));
+	pend->sock = sock;
+	memcpy(&pend->addr, addr, addrlen);
+	pend->addrlen = addrlen;
+	pend->address = strdup(address);
+	pend->prot = strdup(prot);
+	pend->cb_data = cbdata;
+	pend->domain = domain;
+	pend->type = type;
+	pend->protocol = protocol;
+	pend->port = port;
+	pend->bind_init = bind_init;
+	pend->next_try = xp_timer64() + (uint64_t)xpms_set->wait_secs * 1000;
+	xpms_set->pending_count++;
+	return true;
+}
+
+/* Removes pending entry i; its socket is the caller's */
+static void remove_pending(struct xpms_set *xpms_set, size_t i)
+{
+	FREE_AND_NULL(xpms_set->pending[i].address);
+	FREE_AND_NULL(xpms_set->pending[i].prot);
+	xpms_set->pending_count--;
+	memmove(&xpms_set->pending[i], &xpms_set->pending[i + 1]
+	        , sizeof(struct xpms_pending) * (xpms_set->pending_count - i));
+}
+
+static void free_pending(struct xpms_set *xpms_set, void (*sock_destroy)(SOCKET, void *), void *cbdata)
+{
+	while (xpms_set->pending_count > 0) {
+		closesocket(xpms_set->pending[0].sock);
+		if (sock_destroy)
+			sock_destroy(xpms_set->pending[0].sock, cbdata);
+		remove_pending(xpms_set, 0);
+	}
+	FREE_AND_NULL(xpms_set->pending);
+}
+
+/* Tries again each pending bind that is due */
+static void retry_pending(struct xpms_set *xpms_set)
+{
+	size_t               i;
+	uint64_t             now = xp_timer64();
+	struct xpms_pending *pend;
+	int                  bind_err;
 	char                 err[SOCKET_STRERROR_BUFLEN];
+
+	for (i = 0; i < xpms_set->pending_count;) {
+		pend = &xpms_set->pending[i];
+		if (pend->next_try > now) {
+			i++;
+			continue;
+		}
+		pend->tries++;
+		if (bind_listener(xpms_set, pend->sock, pend->type, &pend->addr.addr, pend->addrlen, pend->port, pend->prot
+		                  , /* retries: */ 0, NULL, pend->bind_init, &bind_err, err, sizeof err)) {
+			if (add_listener(xpms_set, pend->sock, pend->domain, pend->type, pend->protocol
+			                 , pend->address, pend->port, pend->prot, pend->cb_data)) {
+				if (xpms_set->lprintf)
+					xpms_set->lprintf(LOG_INFO, "%s listening on socket %s port %hu", pend->prot, pend->address, pend->port);
+			}
+			else
+				close_unlisted(xpms_set, pend->sock);
+			remove_pending(xpms_set, i);
+			continue;
+		}
+		if (bind_err_retryable(bind_err) && pend->tries < xpms_set->retries) {
+			log_bind_retry(xpms_set, pend->prot, &pend->addr.addr, pend->addrlen, pend->port, bind_err, err, pend->tries + 1);
+			pend->next_try = now + (uint64_t)xpms_set->wait_secs * 1000;
+			i++;
+			continue;
+		}
+		if (bind_err != 0)
+			log_bind_failure(xpms_set, pend->prot, &pend->addr.addr, pend->addrlen, pend->port, bind_err, err);
+		close_unlisted(xpms_set, pend->sock);
+		remove_pending(xpms_set, i);
+	}
+}
+
+/* timeout (ms), shortened to reach the next pending bind retry */
+static unsigned int pending_timeout(struct xpms_set *xpms_set, unsigned int timeout)
+{
+	size_t   i;
+	uint64_t now = xp_timer64();
+	uint64_t next;
+	uint64_t wait_ms;
+
+	if (xpms_set->pending_count < 1)
+		return timeout;
+	next = xpms_set->pending[0].next_try;
+	for (i = 1; i < xpms_set->pending_count; i++) {
+		if (xpms_set->pending[i].next_try < next)
+			next = xpms_set->pending[i].next_try;
+	}
+	wait_ms = next > now ? next - now : 0;
+	return wait_ms < timeout ? (unsigned int)wait_ms : timeout;
+}
+
+/* Returns the number of sockets now listening; *deferred gets the number of
+   failed binds left for xpms_accept() to retry */
+static unsigned int add_sockets(struct xpms_set *xpms_set, int domain, int type,
+                                int protocol, const char *addr, uint16_t port, const char *prot, bool* terminated,
+                                void (*sock_init)(SOCKET, void *), bool (*bind_init)(bool), void *cbdata
+                                , unsigned int *deferred)
+{
+	struct addrinfo  hints;
+	struct addrinfo *res = NULL;
+	struct addrinfo *cur;
+	unsigned int     added = 0;
+	int              ret;
+	int              bind_err;
+	char             port_str[6];
+	char             err[SOCKET_STRERROR_BUFLEN];
+	SOCKET           sock;
+	bool             defer;
 
 #ifndef _WIN32
 	struct addrinfo      dummy;
 	struct sockaddr_un   un_addr;
+#endif
 
+	*deferred = 0;
+	defer = xpms_set->defer_failed_binds && xpms_set->retries > 0;
+#ifndef _WIN32
 	if (domain == AF_UNIX) {
 		memset(&dummy, 0, sizeof(dummy));
 		memset(&un_addr, 0, sizeof(un_addr));
@@ -90,7 +388,7 @@ bool xpms_add(struct xpms_set *xpms_set, int domain, int type,
 		if (strlen(addr) >= sizeof(un_addr.sun_path)) {
 			if (xpms_set->lprintf)
 				xpms_set->lprintf(LOG_ERR, "!%s ERROR %s is too long for a portable AF_UNIX socket", prot, addr);
-			return false;
+			return 0;
 		}
 		strcpy(un_addr.sun_path, addr);
 #ifdef SUN_LEN
@@ -117,115 +415,62 @@ bool xpms_add(struct xpms_set *xpms_set, int domain, int type,
 		if ((ret = getaddrinfo(addr, port_str, &hints, &res)) != 0) {
 			if (xpms_set->lprintf)
 				xpms_set->lprintf(LOG_CRIT, "!%s ERROR %d calling getaddrinfo() on %s", prot, ret, addr);
-			return false;
+			return 0;
 		}
 	}
 
 	for (cur = res; cur; cur = cur->ai_next) {
-		new_socks = (struct xpms_sockdef *)realloc(xpms_set->socks, sizeof(struct xpms_sockdef) * (xpms_set->sock_count + 1));
-		if (new_socks == NULL) {
-			/* This may be a partial failure */
-			if (xpms_set->lprintf)
-				xpms_set->lprintf(LOG_CRIT, "!%s ERROR out of memory adding to multisocket", prot);
-			break;
-		}
-		xpms_set->socks = new_socks;
-		xpms_set->socks[xpms_set->sock_count].address = strdup(addr);
-		xpms_set->socks[xpms_set->sock_count].cb_data = cbdata;
-		xpms_set->socks[xpms_set->sock_count].domain = cur->ai_family;  /* Address/Protocol Family */
-		xpms_set->socks[xpms_set->sock_count].type = cur->ai_socktype;
-		xpms_set->socks[xpms_set->sock_count].protocol = protocol;
-		xpms_set->socks[xpms_set->sock_count].port = port;
-		xpms_set->socks[xpms_set->sock_count].prot = strdup(prot);
-		xpms_set->socks[xpms_set->sock_count].sock
-		    = socket(cur->ai_family, cur->ai_socktype | XP_SOCK_CLOEXEC, protocol);
-		if (xpms_set->socks[xpms_set->sock_count].sock == INVALID_SOCKET) {
-			FREE_AND_NULL(xpms_set->socks[xpms_set->sock_count].address);
-			FREE_AND_NULL(xpms_set->socks[xpms_set->sock_count].prot);
+		sock = new_listener_socket(xpms_set, cur->ai_family, cur->ai_socktype, protocol, port, prot, sock_init, cbdata);
+		if (sock == INVALID_SOCKET)
+			continue;
+		if (bind_listener(xpms_set, sock, cur->ai_socktype, cur->ai_addr, cur->ai_addrlen, port, prot
+		                  , defer ? 0 : xpms_set->retries, terminated, bind_init, &bind_err, err, sizeof err)) {
+			if (add_listener(xpms_set, sock, cur->ai_family, cur->ai_socktype, protocol, addr, port, prot, cbdata))
+				added++;
+			else
+				close_unlisted(xpms_set, sock);
 			continue;
 		}
-#ifdef _WIN32
-		/* Prevent spawned child processes (timed events, native externals, CGI)
-		   from inheriting - and thereby leaking - this listen socket.  An
-		   inherited listen socket keeps the port bound in the kernel after we
-		   exit, so an orphaned child can hold every server's ports open.  See
-		   GitLab #1151. */
-		SetHandleInformation((HANDLE)xpms_set->socks[xpms_set->sock_count].sock, HANDLE_FLAG_INHERIT, 0);
-#else
-		/* Same hazard on POSIX, where a fork()ed child inherits every open
-		   descriptor: an external that outlives a recycle keeps this port
-		   bound and the rebind fails with EADDRINUSE.  GitLab #1174.
-		   XP_SOCK_CLOEXEC above already did this, atomically, wherever the
-		   platform offers the creation flag; this covers the platforms that
-		   don't. */
-		{
-			int fdflags = fcntl(xpms_set->socks[xpms_set->sock_count].sock, F_GETFD);
-			if (fdflags == -1
-			    || fcntl(xpms_set->socks[xpms_set->sock_count].sock, F_SETFD, fdflags | FD_CLOEXEC) == -1) {
-				if (xpms_set->lprintf)
-					xpms_set->lprintf(LOG_WARNING, "%04d !%s ERROR %d setting close-on-exec on port %d: %s"
-					                  , xpms_set->socks[xpms_set->sock_count].sock, prot, errno
-					                  , port, strerror(errno));
-			}
-		}
-#endif
-		if (sock_init)
-			sock_init(xpms_set->socks[xpms_set->sock_count].sock, cbdata);
-
-		if (bind_init) {
-			if (port < IPPORT_RESERVED && port > 0)
-				bind_init(false);
-		}
-		if (retry_bind(xpms_set->socks[xpms_set->sock_count].sock, cur->ai_addr, cur->ai_addrlen, xpms_set->retries, xpms_set->wait_secs, prot, terminated, xpms_set->lprintf) == -1) {
-			closesocket(xpms_set->socks[xpms_set->sock_count].sock);
-			FREE_AND_NULL(xpms_set->socks[xpms_set->sock_count].address);
-			FREE_AND_NULL(xpms_set->socks[xpms_set->sock_count].prot);
-			if (bind_init) {
-				if (port < IPPORT_RESERVED)
-					bind_init(true);
-			}
+		if (defer && bind_err_retryable(bind_err)
+		    && add_pending(xpms_set, sock, cur->ai_family, cur->ai_socktype, protocol, cur->ai_addr, cur->ai_addrlen
+		                   , addr, port, prot, bind_init, cbdata)) {
+			log_bind_retry(xpms_set, prot, cur->ai_addr, cur->ai_addrlen, port, bind_err, err, 1);
+			(*deferred)++;
 			continue;
 		}
-		if (bind_init) {
-			if (port < IPPORT_RESERVED && port > 0)
-				bind_init(true);
-		}
-
-		if (type != SOCK_DGRAM) {
-			if (listen(xpms_set->socks[xpms_set->sock_count].sock, SOMAXCONN) == -1) {
-				if (xpms_set->lprintf)
-					xpms_set->lprintf(LOG_WARNING, "%04d !%s ERROR %d listening on port %d: %s"
-					                  , xpms_set->socks[xpms_set->sock_count].sock, prot, SOCKET_ERRNO
-					                  , port, SOCKET_STRERROR(err, sizeof(err)));
-				closesocket(xpms_set->socks[xpms_set->sock_count].sock);
-				FREE_AND_NULL(xpms_set->socks[xpms_set->sock_count].address);
-				FREE_AND_NULL(xpms_set->socks[xpms_set->sock_count].prot);
-				continue;
-			}
-		}
-
-		added++;
-		xpms_set->sock_count++;
+		/* Without defer, retry_bind() has logged the failure */
+		if (defer && bind_err != 0)
+			log_bind_failure(xpms_set, prot, cur->ai_addr, cur->ai_addrlen, port, bind_err, err);
+		close_unlisted(xpms_set, sock);
 	}
 
 #ifndef _WIN32
 	if (res != &dummy)
 #endif
 	freeaddrinfo(res);
-	if (added)
-		return true;
-	return false;
+	return added;
+}
+
+bool xpms_add(struct xpms_set *xpms_set, int domain, int type,
+              int protocol, const char *addr, uint16_t port, const char *prot, bool* terminated,
+              void (*sock_init)(SOCKET, void *), bool (*bind_init)(bool), void *cbdata)
+{
+	unsigned int deferred;
+
+	return add_sockets(xpms_set, domain, type, protocol, addr, port, prot, terminated
+	                   , sock_init, bind_init, cbdata, &deferred) > 0 || deferred > 0;
 }
 
 bool xpms_add_list(struct xpms_set *xpms_set, int domain, int type,
                    int protocol, str_list_t list, uint16_t default_port, const char *prot, bool* terminated,
                    void (*sock_init)(SOCKET, void *), bool (*bind_init)(bool), void *cbdata)
 {
-	char **iface;
-	char * host;
-	char * host_str;
-	char * p, *p2;
-	bool   one_good = false;
+	char **      iface;
+	char *       host;
+	char *       host_str;
+	char *       p, *p2;
+	bool         one_good = false;
+	unsigned int deferred;
 
 	for (iface = list; iface && *iface; iface++) {
 		WORD port = default_port;
@@ -252,9 +497,12 @@ bool xpms_add_list(struct xpms_set *xpms_set, int domain, int type,
 			*(p++) = 0;
 			sscanf(p, "%hu", &port);
 		}
-		if (xpms_set->lprintf)
-			xpms_set->lprintf(LOG_INFO, "%s listening on socket %s port %hu", prot, host_str, port);
-		if (xpms_add(xpms_set, domain, type, protocol, host_str, port, prot, terminated, sock_init, bind_init, cbdata))
+		if (add_sockets(xpms_set, domain, type, protocol, host_str, port, prot, terminated, sock_init, bind_init, cbdata, &deferred) > 0) {
+			if (xpms_set->lprintf)
+				xpms_set->lprintf(LOG_INFO, "%s listening on socket %s port %hu", prot, host_str, port);
+			one_good = true;
+		}
+		if (deferred > 0)
 			one_good = true;
 		free(host);
 	}
@@ -371,8 +619,16 @@ SOCKET xpms_accept(struct xpms_set *xpms_set, union xp_sockaddr * addr,
 	void *          vp;
 	bool            haproxy;
 
-	if (xpms_set->sock_count < 1)
+	if (xpms_set->pending_count > 0) {
+		retry_pending(xpms_set);
+		timeout = pending_timeout(xpms_set, timeout);
+	}
+	if (xpms_set->sock_count < 1) {
+		/* Nothing to accept on (yet): wait instead of returning at once */
+		if (timeout != XPMS_FOREVER)
+			SLEEP(timeout);
 		return INVALID_SOCKET;
+	}
 
 #ifdef PREFER_POLL
 	fds = calloc(xpms_set->sock_count, sizeof(*fds));
@@ -407,7 +663,7 @@ SOCKET xpms_accept(struct xpms_set *xpms_set, union xp_sockaddr * addr,
 					continue;
 				if (fds[scnt].revents & ~(POLLIN)) {
 					scnt++;
-					closesocket(xpms_set->socks[i].sock);
+					close_unlisted(xpms_set, xpms_set->socks[i].sock);
 					xpms_set->lprintf(LOG_ERR, "%04d * Listening socket went bad", xpms_set->socks[i].sock);
 					xpms_set->socks[i].sock = INVALID_SOCKET;
 					continue;

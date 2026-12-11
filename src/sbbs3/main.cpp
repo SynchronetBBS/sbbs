@@ -33,6 +33,7 @@
 #include "eventwrap.h"
 #include "filterfile.hpp"
 #include "maxclients_error.hpp"
+#include "syslog_out.hpp"
 #include <multisock.h>
 #include <limits.h>     // HOST_NAME_MAX
 
@@ -107,6 +108,7 @@ SOCKET                     node_socket[MAX_NODES];
 struct xpms_set *          ts_set;
 static scfg_t              scfg;
 static struct mqtt         mqtt;
+static struct syslog_out   syslog_fwd;
 static char *              text[TOTAL_TEXT];
 static scfg_t              node_scfg[MAX_NODES];
 static char *              node_text[MAX_NODES][TOTAL_TEXT];
@@ -128,10 +130,6 @@ static trashCan            ip_silent_can;
 static trashCan            host_can;
 static filterFile          host_exempt;
 static str_list_t          proxy_trust;    // TrustedProxies
-
-#ifdef _THREAD_SUID_BROKEN
-int                        thread_suid_broken = true; /* NPTL is no longer broken */
-#endif
 
 // May this connecting peer send a PROXY protocol header (#1391)?
 static bool proxy_peer_trusted(const union xp_sockaddr* peer)
@@ -266,6 +264,9 @@ int lputs(int level, const char* str)
 			startup->errormsg(startup->cbdata, level, errmsg);
 	}
 
+	if (startup != NULL && level <= startup->log_level)
+		syslog_out_send(&syslog_fwd, LOG_AUTH, "term ", level, str);
+
 	if (startup == NULL || startup->lputs == NULL || str == NULL || level > startup->log_level)
 		return 0;
 
@@ -291,6 +292,9 @@ int eputs(int level, const char *str)
 		if (startup != NULL && startup->errormsg != NULL)
 			startup->errormsg(startup->cbdata, level, errmsg);
 	}
+
+	if (startup != NULL && level <= startup->event_log_level)
+		syslog_out_send(&syslog_fwd, LOG_CRON, "evnt ", level, str);
 
 	if (startup == NULL || startup->event_lputs == NULL || level > startup->event_log_level)
 		return 0;
@@ -620,231 +624,6 @@ void* js_GetClassPrivate(JSContext *cx, JSObject *obj, JSClass* cls)
 
 /* Convert from Synchronet-specific jsSyncMethodSpec to JSAPI's JSFunctionSpec */
 
-JSBool
-js_DescribeSyncObject(JSContext* cx, JSObject* obj, const char* str, int ver)
-{
-	JSString* js_str = JS_NewStringCopyZ(cx, str);
-
-	if (js_str == NULL)
-		return JS_FALSE;
-
-	if (ver < 10000)     /* auto convert 313 to 31300 */
-		ver *= 100;
-
-	return JS_DefineProperty(cx, obj, "_description"
-	                         , STRING_TO_JSVAL(js_str), NULL, NULL, JSPROP_READONLY) != JS_FALSE
-	       && JS_DefineProperty(cx, obj, "_ver"
-	                            , INT_TO_JSVAL(ver), NULL, NULL, JSPROP_READONLY) != JS_FALSE;
-}
-
-JSBool
-js_DescribeSyncConstructor(JSContext* cx, JSObject* obj, const char* str)
-{
-	JSString* js_str = JS_NewStringCopyZ(cx, str);
-
-	if (js_str == NULL)
-		return JS_FALSE;
-
-	return JS_DefineProperty(cx, obj, "_constructor"
-	                         , STRING_TO_JSVAL(js_str), NULL, NULL, JSPROP_READONLY);
-}
-
-#ifdef BUILD_JSDOCS
-
-static const char* method_array_name = "_method_list";
-static const char* property_array_name = "_property_list";
-
-/*
- * from jsatom.c:
- * Keep this in sync with jspubtd.h -- an assertion below will insist that
- * its length match the JSType enum's JSTYPE_LIMIT limit value.
- */
-static const char *js_type_str[] = {
-	"void",         // changed from "undefined"
-	"object",
-	"function",
-	"string",
-	"number",
-	"boolean",
-	"null",
-	"xml",
-	"array",
-	"alias",
-	"undefined"
-};
-
-JSBool
-js_DefineSyncProperties(JSContext *cx, JSObject *obj, jsSyncPropertySpec* props)
-{
-	uint      i;
-	int       ver;
-	jsval     val;
-	JSString* js_str;
-	JSObject* array;
-	JSObject* prop;
-
-	if ((array = JS_NewObject(cx, NULL, NULL, obj)) == NULL)
-		return JS_FALSE;
-
-	for (i = 0; props[i].name != NULL; ++i) {
-		if (props[i].tinyid < 256 && props[i].tinyid > -129) {
-			if (!JS_DefinePropertyWithTinyId(cx, obj, /* Never reserve any "slots" for properties */
-			                                 props[i].name, props[i].tinyid, JSVAL_VOID, NULL, NULL, props[i].flags | JSPROP_SHARED))
-				return JS_FALSE;
-		}
-		else {
-			if (!JS_DefineProperty(cx, obj, props[i].name, JSVAL_VOID, NULL, NULL, props[i].flags | JSPROP_SHARED))
-				return JS_FALSE;
-		}
-		if (!(props[i].flags & JSPROP_ENUMERATE))   /* No need to document invisible props */
-			continue;
-
-		prop = JS_NewObject(cx, NULL, NULL, array);
-		if (prop == NULL)
-			return JS_FALSE;
-
-		if ((ver = props[i].ver) < 10000)      /* auto convert 313 to 31300 */
-			ver *= 100;
-		val = INT_TO_JSVAL(ver);
-		JS_SetProperty(cx, prop, "ver", &val);
-
-		if (props[i].desc != NULL) {
-			if ((js_str = JS_NewStringCopyZ(cx, props[i].desc)) == NULL)
-				return JS_FALSE;
-			val = STRING_TO_JSVAL(js_str);
-			JS_SetProperty(cx, prop, "desc", &val);
-		}
-		if (!JS_DefineProperty(cx, array, props[i].name, OBJECT_TO_JSVAL(prop), NULL, NULL, JSPROP_READONLY | JSPROP_ENUMERATE))
-			return JS_FALSE;
-	}
-
-	return JS_DefineProperty(cx, obj, property_array_name, OBJECT_TO_JSVAL(array), NULL, NULL, JSPROP_READONLY);
-}
-
-JSBool
-js_DefineSyncMethods(JSContext* cx, JSObject* obj, jsSyncMethodSpec *funcs)
-{
-	int       i;
-	jsuint    len = 0;
-	int       ver;
-	jsval     val;
-	JSObject* method;
-	JSObject* method_array;
-	JSString* js_str;
-	size_t    str_len = 0;
-	char *    str = NULL;
-
-	/* Return existing method_list array if it's already been created */
-	if (JS_GetProperty(cx, obj, method_array_name, &val) && val != JSVAL_VOID) {
-		method_array = JSVAL_TO_OBJECT(val);
-		// If the first item is already in the list, don't do anything.
-		if (method_array == NULL || !JS_GetArrayLength(cx, method_array, &len))
-			return JS_FALSE;
-		for (i = 0; i < (int)len; i++) {
-			if (JS_GetElement(cx, method_array, i, &val) != JS_TRUE || val == JSVAL_VOID)
-				continue;
-			JS_GetProperty(cx, JSVAL_TO_OBJECT(val), "name", &val);
-			JSVALUE_TO_RASTRING(cx, val, str, &str_len, NULL);
-			if (str == NULL)
-				continue;
-			if (strcmp(str, funcs[0].name) == 0)
-				return JS_TRUE;
-		}
-	}
-	else {
-		if ((method_array = JS_NewArrayObject(cx, 0, NULL)) == NULL)
-			return JS_FALSE;
-		if (!JS_DefineProperty(cx, obj, method_array_name, OBJECT_TO_JSVAL(method_array)
-		                       , NULL, NULL, 0))
-			return JS_FALSE;
-	}
-
-	for (i = 0; funcs[i].name != NULL; ++i) {
-
-		if (!JS_DefineFunction(cx, obj, funcs[i].name, funcs[i].call, funcs[i].nargs, 0))
-			return JS_FALSE;
-
-		if (funcs[i].type == JSTYPE_ALIAS)
-			continue;
-
-		method = JS_NewObject(cx, NULL, NULL, method_array);
-		if (method == NULL)
-			return JS_FALSE;
-
-		if (funcs[i].name != NULL) {
-			if ((js_str = JS_NewStringCopyZ(cx, funcs[i].name)) == NULL)
-				return JS_FALSE;
-			val = STRING_TO_JSVAL(js_str);
-			JS_SetProperty(cx, method, "name", &val);
-		}
-
-		val = INT_TO_JSVAL(funcs[i].nargs);
-		if (!JS_SetProperty(cx, method, "nargs", &val))
-			return JS_FALSE;
-
-		if ((js_str = JS_NewStringCopyZ(cx, js_type_str[funcs[i].type])) == NULL)
-			return JS_FALSE;
-		val = STRING_TO_JSVAL(js_str);
-		JS_SetProperty(cx, method, "type", &val);
-
-		if (funcs[i].args != NULL) {
-			if ((js_str = JS_NewStringCopyZ(cx, funcs[i].args)) == NULL)
-				return JS_FALSE;
-			val = STRING_TO_JSVAL(js_str);
-			JS_SetProperty(cx, method, "args", &val);
-		}
-
-		if (funcs[i].desc != NULL) {
-			if ((js_str = JS_NewStringCopyZ(cx, funcs[i].desc)) == NULL)
-				return JS_FALSE;
-			val = STRING_TO_JSVAL(js_str);
-			JS_SetProperty(cx, method, "desc", &val);
-		}
-
-		if (funcs[i].ver) {
-			if ((ver = funcs[i].ver) < 10000)      /* auto convert 313 to 31300 */
-				ver *= 100;
-			val = INT_TO_JSVAL(ver);
-			JS_SetProperty(cx, method, "ver", &val);
-		}
-
-		val = OBJECT_TO_JSVAL(method);
-		if (!JS_SetElement(cx, method_array, len + i, &val))
-			return JS_FALSE;
-	}
-
-	return JS_TRUE;
-}
-
-/*
- * Always resolve all here since
- * 1) We'll always be enumerating anyways
- * 2) The speed penalty won't be seen in production code anyways
- */
-JSBool
-js_SyncResolve(JSContext* cx, JSObject* obj, char *name, jsSyncPropertySpec* props, jsSyncMethodSpec* funcs, jsConstIntSpec* consts, int flags)
-{
-	JSBool ret = JS_TRUE;
-
-	if (props) {
-		if (!js_DefineSyncProperties(cx, obj, props))
-			ret = JS_FALSE;
-	}
-
-	if (funcs) {
-		if (!js_DefineSyncMethods(cx, obj, funcs))
-			ret = JS_FALSE;
-	}
-
-	if (consts) {
-		if (!js_DefineConstIntegers(cx, obj, consts, flags))
-			ret = JS_FALSE;
-	}
-
-	return ret;
-}
-
-#else // NON-JSDOCS
 
 JSBool
 js_DefineSyncProperties(JSContext *cx, JSObject *obj, jsSyncPropertySpec* props)
@@ -940,7 +719,6 @@ js_SyncResolve(JSContext* cx, JSObject* obj, char *name, jsSyncPropertySpec* pro
 	return JS_TRUE;
 }
 
-#endif
 
 /* This is a stream-lined version of JS_DefineConstDoubles */
 JSBool
@@ -1348,19 +1126,23 @@ js_prompt(JSContext *cx, uintN argc, jsval *arglist)
 }
 
 static jsSyncMethodSpec js_global_functions[] = {
-	{"log",             js_log,             1,  JSTYPE_STRING,  JSDOCSTR("[<i>number</i> level=LOG_INFO,] value [,value]")
-	 , JSDOCSTR("Add a line of text to the server and/or system log.<br>"
-		        "<i>values</i> are typically string constants or variables (each logged as a separate log message),<br>"
-		        "<i>level</i> is the severity of the message to be logged, one of the globally-defined values, in decreasing severity:<br>"
-		        "<tt>LOG_EMERG, LOG_ALERT, LOG_CRIT, LOG_ERR, LOG_WARNING, LOG_NOTICE, LOG_INFO, and LOG_DEBUG</tt> (default: <tt>LOG_INFO</tt>)")
+	{"log",             js_log,             1,  JSTYPE_STRING,  JSDOCSTR("[number level=LOG_INFO,] value [,value]")
+	 , JSDOCSTR("Add a line of text to the server and/or system log.\\\n"
+		        "*values* are typically string constants or variables (each logged as a separate log "
+		        "message),\\\n*level* is the severity of the message to be logged, one of the "
+		        "globally-defined values, in decreasing severity:\\\n"
+		        "`LOG_EMERG, LOG_ALERT, LOG_CRIT, LOG_ERR, LOG_WARNING, LOG_NOTICE, LOG_INFO, and "
+		        "LOG_DEBUG` (default: `LOG_INFO`)")
 	 , 311
 	},
 	{"read",            js_read,            0,  JSTYPE_STRING,  JSDOCSTR("[count=128]")
-	 , JSDOCSTR("Read up to <tt>count</tt> characters from input stream and return as a string or <tt>undefined</tt> upon error")
+	 , JSDOCSTR("Read up to `count` characters from input stream and return as a string or `undefined` "
+	            "upon error")
 	 , 311
 	},
 	{"readln",          js_readln,          0,  JSTYPE_STRING,  JSDOCSTR("[count=128]")
-	 , JSDOCSTR("Read a single line, up to <tt>count</tt> characters, from input stream and return as a string or <tt>undefined</tt> upon error")
+	 , JSDOCSTR("Read a single line, up to `count` characters, from input stream and return as a string or "
+	            "`undefined` upon error")
 	 , 311
 	},
 	{"write",           js_write,           0,  JSTYPE_VOID,    JSDOCSTR("value [,value]")
@@ -1373,34 +1155,33 @@ static jsSyncMethodSpec js_global_functions[] = {
 	},
 	{"print",           js_writeln,         0,  JSTYPE_ALIAS },
 	{"writeln",         js_writeln,         0,  JSTYPE_VOID,    JSDOCSTR("value [,value]")
-	 , JSDOCSTR("Send a line of text to the output stream with automatic line termination (CRLF), "
-		        "<i>values</i> are typically string constants or variables (AKA print)")
+	 , JSDOCSTR("Send a line of text to the output stream with automatic line termination (CRLF), *values* "
+		        "are typically string constants or variables (AKA print)")
 	 , 311
 	},
-	{"printf",          js_printf,          1,  JSTYPE_STRING,  JSDOCSTR("<i>string</i> format [,value][,value]")
-	 , JSDOCSTR("Send a C-style formatted string of text to the output stream.  See also the <tt>format()</tt> function.")
+	{"printf",          js_printf,          1,  JSTYPE_STRING,  JSDOCSTR("string format [,value][,value]")
+	 , JSDOCSTR("Send a C-style formatted string of text to the output stream.  See also the `format()` "
+	            "function.")
 	 , 310
 	},
 	{"alert",           js_alert,           1,  JSTYPE_VOID,    JSDOCSTR("value")
 	 , JSDOCSTR("Send an alert message (ala client-side JS) to the output stream")
 	 , 310
 	},
-	{"prompt",          js_prompt,          1,  JSTYPE_STRING,  JSDOCSTR("[<i>string</i> text] [,<i>string</i> value] [,<i>number</i> k_mode=K_EDIT]")
-	 , JSDOCSTR("Display a prompt (<tt>text</tt>) and return a string of user input (ala client-side JS) or <tt>null</tt> upon no-input<br>"
-		        "<tt>value</tt> is an optional default string to be edited (used with the <tt>k_mode K_EDIT</tt> flag)<br>"
-		        "See <tt>sbbsdefs.js</tt> for all valid <tt>K_</tt> (keyboard-input) mode flags.")
+	{"prompt",          js_prompt,          1,  JSTYPE_STRING,  JSDOCSTR("[string text] [,string value] [,number k_mode=K_EDIT]")
+	 , JSDOCSTR("Display a prompt (`text`) and return a string of user input (ala client-side JS) or "
+		        "`null` upon no-input\\\n`value` is an optional default string to be edited (used with the "
+		        "`k_mode K_EDIT` flag)\\\nSee `sbbsdefs.js` for all valid `K_` (keyboard-input) mode flags.")
 	 , 310
 	},
 	{"confirm",         js_confirm,         1,  JSTYPE_BOOLEAN, JSDOCSTR("value")
-	 , JSDOCSTR("Display a Yes/No prompt and return <tt>true</tt> or <tt>false</tt> "
-		        "based on user's confirmation (ala client-side JS, <tt>true</tt> = yes)<br>"
-		        "see also <tt>console.yesno()<tt>")
+	 , JSDOCSTR("Display a Yes/No prompt and return `true` or `false` based on user's confirmation (ala "
+		        "client-side JS, `true` = yes)\\\nsee also `console.yesno()`")
 	 , 310
 	},
 	{"deny",            js_deny,            1,  JSTYPE_BOOLEAN, JSDOCSTR("value")
-	 , JSDOCSTR("Display a No/Yes prompt and returns <tt>true</tt> or <tt>false</tt> "
-		        "based on user's denial (<tt>true</tt> = no)<br>"
-		        "see also <tt>console.noyes()<tt>")
+	 , JSDOCSTR("Display a No/Yes prompt and returns `true` or `false` based on user's denial (`true` = "
+		        "no)\\\nsee also `console.noyes()`")
 	 , 31501
 	},
 	{0}
@@ -3088,7 +2869,7 @@ void event_thread(void* arg)
 			sbbs->fremove(WHERE, sbbs->event_running_filename(str, sizeof str, i));
 	}
 
-	while (!sbbs->terminated && !terminate_server) {
+	while (!sbbs->terminated && !terminate_server && !sbbs->event_thread_stop) {
 
 		sbbs->event_thread_running = true;
 		event_thread_tick = time(NULL);
@@ -3116,7 +2897,7 @@ void event_thread(void* arg)
 			offset = strlen(str);
 			strcat(str, "*.rep");
 			glob(str, 0, NULL, &g);
-			for (i = 0; i < (int)g.gl_pathc && !sbbs->terminated; i++) {
+			for (i = 0; i < (int)g.gl_pathc && !sbbs->terminated && !sbbs->event_thread_stop; i++) {
 				char* fname = g.gl_pathv[i];
 				if (flength(fname) < 1)
 					continue;
@@ -3133,7 +2914,7 @@ void event_thread(void* arg)
 			SAFEPRINTF(str, "%spack*.now", sbbs->cfg.data_dir);
 			offset = strlen(sbbs->cfg.data_dir) + 4;
 			glob(str, 0, NULL, &g);
-			for (i = 0; i < (int)g.gl_pathc && !sbbs->terminated; i++) {
+			for (i = 0; i < (int)g.gl_pathc && !sbbs->terminated && !sbbs->event_thread_stop; i++) {
 				char* fname = g.gl_pathv[i];
 				if (!fexist(fname))
 					continue;
@@ -3228,7 +3009,7 @@ void event_thread(void* arg)
 
 		/* QWK Networking Call-out Events */
 		sbbs->event_code = "QNET";
-		for (i = 0; i < sbbs->cfg.total_qhubs && !sbbs->terminated; i++) {
+		for (i = 0; i < sbbs->cfg.total_qhubs && !sbbs->terminated && !sbbs->event_thread_stop; i++) {
 			if (!sbbs->cfg.qhub[i]->enabled)
 				continue;
 			if (sbbs->cfg.qhub[i]->node != NODE_ANY
@@ -3297,7 +3078,7 @@ void event_thread(void* arg)
 		}
 
 		/* Timed Events */
-		for (i = 0; i < sbbs->cfg.total_events && !sbbs->terminated; i++) {
+		for (i = 0; i < sbbs->cfg.total_events && !sbbs->terminated && !sbbs->event_thread_stop; i++) {
 			if (sbbs->cfg.event[i]->node > sbbs->cfg.sys_nodes)
 				continue;   // ignore events for invalid nodes
 
@@ -4402,7 +4183,7 @@ void sbbs_t::reset_logon_vars(void)
 		term->row = 0;
 		term->rows = startup->default_term_height;
 		term->cols = startup->default_term_width;
-		term->lncntr = 0;
+		reset_pause();
 		term->cterm_version = 0;
 		term->cterm_fork = 0;
 		term->audio_apc = false;
@@ -4843,6 +4624,15 @@ int64_t sbbs_t::backup(const char* fname, int backup_level, bool rename)
 	return bytes;
 }
 
+// Seconds the daily archiving/removal of dated log files may take: a backlog
+// is worked through over several days
+#define DATED_LOG_TIME_LIMIT (2 * 60)
+
+static void dated_log_lprintf(void* cbdata, int level, const char* msg)
+{
+	static_cast<sbbs_t*>(cbdata)->lprintf(level, "DAILY: %s", msg);
+}
+
 void sbbs_t::daily_maint(void)
 {
 	char str[128];
@@ -4981,7 +4771,7 @@ void sbbs_t::daily_maint(void)
 			putuserflags(user.number, USER_REST, user.rest);
 			useron = user;
 			online = ON_LOCAL;
-			exec_mod("expired user", cfg.expire_mod);
+			exec_mod(&cfg.expire_mod);
 			online = false;
 		}
 
@@ -5015,6 +4805,17 @@ void sbbs_t::daily_maint(void)
 			}
 		}
 		smb_close(&smb);
+	}
+
+	if (cfg.total_dated_logs > 0) {
+		lputs(LOG_INFO, "DAILY: Archiving/removing dated log files...");
+		dated_log_stats_t stats = dated_log_maint(&cfg, time(NULL), DATED_LOG_TIME_LIMIT, dated_log_lprintf, this);
+		char archived[32], removed[32];
+		lprintf(stats.errors ? LOG_WARNING : LOG_INFO
+		        , "DAILY: Dated log files: %u archived (%s), %u removed (%s), %u errors%s"
+		        , stats.archived, byte_estimate_to_str(stats.archived_bytes, archived, sizeof archived, /* unit: */ 1, /* precision: */ 1)
+		        , stats.removed, byte_estimate_to_str(stats.removed_bytes, removed, sizeof removed, /* unit: */ 1, /* precision: */ 1)
+		        , stats.errors, stats.incomplete ? ", the rest are left for tomorrow (time limit reached)" : "");
 	}
 
 	online = ON_LOCAL;
@@ -5145,6 +4946,7 @@ static void cleanup(int code)
 	strListFree(&proxy_trust);
 
 	mqtt_shutdown(&mqtt);
+	syslog_out_close(&syslog_fwd);
 }
 
 /* Per-IP tracker for "max concurrent connections" hits.
@@ -5240,19 +5042,25 @@ void bbs_thread(void* arg)
 	}
 
 	if (startup->size != sizeof(bbs_startup_t)) {  // verify size
+		char err[128];
+		snprintf(err, sizeof err, "Invalid startup structure size: %d (expected %u), front-end/server build mismatch"
+		         , startup->size, (unsigned)sizeof(bbs_startup_t));
 		sbbs_beep(100, 500);
 		sbbs_beep(300, 500);
 		sbbs_beep(100, 500);
-		fprintf(stderr, "Invalid startup structure!\n");
+		fprintf(stderr, "%s\n", err);
+		// The common elements, including these callbacks, are at the same offsets
+		// in every *_startup_t, so are usable if the caller passed at least those
+		if (startup->size >= (int)sizeof(struct startup)) {
+			if (startup->lputs != NULL)
+				startup->lputs(startup->cbdata, LOG_CRIT, err);
+			if (startup->errormsg != NULL)
+				startup->errormsg(startup->cbdata, LOG_CRIT, err);
+		}
 		return;
 	}
 
 	set_state(SERVER_INIT);
-
-#ifdef _THREAD_SUID_BROKEN
-	if (thread_suid_broken)
-		startup->seteuid(true);
-#endif
 
 	ZERO_VAR(js_server_props);
 	SAFEPRINTF3(js_server_props.version, "%s %s%c", TELNET_SERVER, VERSION, REVISION);
@@ -5321,7 +5129,8 @@ void bbs_thread(void* arg)
 		        , (int)sizeof(int), (int)sizeof(long), (int)sizeof(off_t), (int)sizeof(time_t));
 
 		memset(str, 0xff, sizeof(str));
-		snprintf(str, 2, "\x01\x02");
+		volatile size_t truncated_size = 2; // hides the deliberate truncation from -Wformat-truncation
+		snprintf(str, truncated_size, "\x01\x02");
 		if (str[1] != '\0') {
 			lprintf(LOG_CRIT, "Non-terminating (unsafe) snprintf function detected (0x%02X instead of 0x00)", (uchar)str[1]);
 			cleanup(1);
@@ -5374,6 +5183,11 @@ void bbs_thread(void* arg)
 			lprintf(LOG_WARNING, "!WARNING loading configuration files: %s", logstr);
 
 		mqtt_startup(&mqtt, &scfg, (struct startup*)startup, bbs_ver(), lputs);
+		if (!syslog_out_open(&syslog_fwd, &startup->syslog, logstr, sizeof logstr))
+			lprintf(LOG_WARNING, "Syslog forwarding disabled: %s", logstr);
+		else if (startup->syslog.host[0] != '\0')
+			lprintf(LOG_INFO, "Forwarding log messages to syslog host: %s port %u"
+			        , startup->syslog.host, startup->syslog.port);
 
 		// scfg.temp_dir is node-relative here, so jobs use the parent of the event thread's temp dir
 		if (startup->temp_dir[0])
@@ -5579,6 +5393,9 @@ void bbs_thread(void* arg)
 			cleanup(1);
 			return;
 		}
+		ts_set->defer_failed_binds = true;
+		ts_set->sock_destroy = sock_close_cb;
+		ts_set->sock_destroy_cbdata = startup;
 		strListFree(&proxy_trust);
 		proxy_trust = strListSplitCopy(NULL, startup->proxy_trust, ", \t");
 		ts_set->proxy_trusted = proxy_peer_trusted;
@@ -5662,7 +5479,7 @@ NO_SSH:
 		host_exempt.init(&scfg, strIpFilterExemptConfigFile);
 
 		sbbs_t* sbbs = new sbbs_t(0, &server_addr, sizeof(server_addr)
-		                          , "Terminal Server", ts_set->socks[0].sock, &scfg, text, NULL);
+		                          , "Terminal Server", ts_set->sock_count > 0 ? ts_set->socks[0].sock : INVALID_SOCKET, &scfg, text, NULL);
 		if (sbbs->init() == false) {
 			lputs(LOG_CRIT, "!BBS initialization failed");
 			cleanup(1);
@@ -5724,6 +5541,7 @@ NO_SSH:
 				continue;
 			}
 			else  {
+				uspy_cb[i - 1].startup = startup;
 				if (xpms_add(ts_set, PF_UNIX, SOCK_STREAM, 0, str, 0, "Spy Socket", &terminate_server, sock_cb, NULL, &uspy_cb[i - 1]))
 					lprintf(LOG_INFO, "Node %d local spy using socket %s", i, str);
 				else
@@ -5763,8 +5581,20 @@ NO_SSH:
 						set_node_rerun(&scfg, i, /* set: */ true);
 				}
 				if (recycle_pending
-				    && protected_uint32_value(node_threads_running) == 0)
-					break;
+				    && protected_uint32_value(node_threads_running) == 0) {
+					/* Let the events thread finish the events it is running
+					   (rather than aborting them) before recycling */
+					if (events == nullptr || !events->event_thread_running)
+						break;
+					if (!events->event_thread_stop) {
+						if (*events->event_code != '\0')
+							snprintf(str, sizeof str, " (%s)", events->event_code);
+						else
+							*str = '\0';
+						lprintf(LOG_INFO, "Waiting for the events thread%s to finish before recycling", str);
+						events->event_thread_stop = true;
+					}
+				}
 			}
 			if (((p = semfile_list_check(&initialized, shutdown_semfiles)) != NULL
 			     && lprintf(LOG_INFO, "Shutdown semaphore file (%s) detected"
@@ -5907,6 +5737,7 @@ NO_SSH:
 					if (&uspy_cb[i - 1] == ts_cb) {
 						BOOL already_connected = (uspy_socket[i - 1] != INVALID_SOCKET);
 						SOCKET new_socket = client_socket;
+						call_socket_open_callback(true);
 						fcntl(new_socket, F_SETFL, fcntl(new_socket, F_GETFL) | O_NONBLOCK);
 						if (already_connected)  {
 							lprintf(LOG_ERR, "!ERROR Spy socket %s already in use", uspy_addr.un.sun_path);
@@ -6024,6 +5855,7 @@ NO_SSH:
 			if (inet_addrport(&local_addr) == startup->pet40_port || inet_addrport(&local_addr) == startup->pet80_port) {
 				sbbs->autoterm = PETSCII;
 				sbbs->term->cols = inet_addrport(&local_addr) == startup->pet40_port ? 40 : 80;
+				sbbs->term->rows = 25;  // C64 and C128 (40 or 80 columns) screens
 				sbbs->term_out(PETSCII_UPPERLOWER);
 			}
 			update_terminal(sbbs);
@@ -6481,7 +6313,7 @@ NO_PASSTHRU:
 		sbbs->client_socket = INVALID_SOCKET;
 		xpms_close(ts_set, sock_close_cb, startup);
 		if (events != NULL)
-			events->terminated = true;
+			events->event_thread_stop = true;	// after its current event (terminated below, if it takes too long)
 		// Wake-up BBS output thread so it can terminate
 		SetEvent(sbbs->outbuf.data_event);
 		SetEvent(sbbs->outbuf.highwater_event);
@@ -6506,6 +6338,16 @@ NO_PASSTHRU:
 			lprintf(LOG_INFO, "Waiting for events thread to terminate...");
 			start = time(NULL);
 			while (events->event_thread_running) {
+				/* Abort a running event (e.g. JS) that takes too long to finish */
+				if (!events->terminated && time(NULL) - start > TIMEOUT_THREAD_WAIT) {
+					if (*events->event_code != '\0')
+						snprintf(str, sizeof str, " (%s)", events->event_code);
+					else
+						*str = '\0';
+					lprintf(LOG_WARNING, "Events thread%s still running after %d seconds, terminating it"
+					        , str, TIMEOUT_THREAD_WAIT);
+					events->terminated = true;
+				}
 #if 0 /* the events thread can/will segfault if it continues to run and dereference sbbs->cfg */
 				if (time(NULL) - start > TIMEOUT_THREAD_WAIT) {
 					lprintf(LOG_ERR, "!TIMEOUT waiting for BBS events thread to "

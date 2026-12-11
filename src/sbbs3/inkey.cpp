@@ -102,8 +102,29 @@ void sbbs_t::translate_input(uchar* buf, size_t len)
 /****************************************************************************/
 /* Returns character if a key has been hit remotely and responds			*/
 /* May return NOINP on timeout instead of '\0' when K_NUL mode is used.		*/
+/* With K_LIGHTBAR, Left/Right select a command word of the last			*/
+/* mnemonics() prompt (returning no input) and Enter chooses it				*/
 /****************************************************************************/
 int sbbs_t::inkey(int mode, unsigned int timeout)
+{
+	if (!(mode & K_LIGHTBAR) || term->mnebars.empty())
+		return inkey_char(mode, timeout);
+	if (term->mnebar_sel < 0)
+		mnebar_select_default(term->mnebars, term->mnebar_sel);
+	int ch = inkey_char(mode & ~K_LIGHTBAR, timeout);
+	if (ch == 0 || ch == NOINP)
+		return ch;
+	if (ch == TERM_KEY_LEFT || ch == TERM_KEY_RIGHT) {
+		mnebar_move(term->mnebars, term->mnebar_sel, ch);
+		return (mode & K_NUL) ? NOINP : 0;
+	}
+	char key = ch;
+	if (mnebar_choose(term->mnebars, term->mnebar_sel, &key, mode))
+		return key;
+	return ch;
+}
+
+int sbbs_t::inkey_char(int mode, unsigned int timeout)
 {
 	int       ch = 0;
 	const int no_input = (mode & K_NUL) ? NOINP : 0; // distinguish between timeout and '\0'
@@ -189,7 +210,7 @@ char sbbs_t::handle_ctrlkey(char ch, int mode)
 		bputs(text[RawMsgInputModeIsNow]);
 		term->newline(2);
 		term->restoreline();
-		term->lncntr = 0;
+		reset_pause();
 		hotkey_inside &= ~(1 << ch);
 		if (action != NODE_MAIN && action != NODE_XFER)
 			return CTRL_Z;
@@ -220,7 +241,7 @@ char sbbs_t::handle_ctrlkey(char ch, int mode)
 					js_hotkey_cx = js_init(&js_hotkey_runtime, &js_hotkey_glob, "HotKey");
 					js_create_user_objects(js_hotkey_cx, js_hotkey_glob);
 				}
-				js_execfile(cmdstr(cfg.hotkey[i]->cmd + 1, nulstr, nulstr, tmp, sizeof tmp, EX_UNSPECIFIED), /* startup_dir: */ NULL, /* scope: */ js_hotkey_glob, js_hotkey_cx, js_hotkey_glob);
+				js_execfile(cmdstr(cfg.hotkey[i]->cmd, nulstr, nulstr, tmp, sizeof tmp, EX_UNSPECIFIED) + 1, /* startup_dir: */ NULL, /* scope: */ js_hotkey_glob, js_hotkey_cx, js_hotkey_glob);
 			} else {
 				long hk_mode = 0;
 				if (cfg.hotkey[i]->misc & XTRN_STDIO) {
@@ -240,7 +261,7 @@ char sbbs_t::handle_ctrlkey(char ch, int mode)
 				term->newline();
 				term->restoreline();
 			}
-			term->lncntr = 0;
+			reset_pause();
 			hotkey_inside &= ~(1 << ch);
 			return 0;
 		}
@@ -273,7 +294,7 @@ char sbbs_t::handle_ctrlkey(char ch, int mode)
 				term->newline();
 				term->restoreline();
 			}
-			term->lncntr = 0;
+			reset_pause();
 			hotkey_inside &= ~(1 << ch);
 			return 0;
 
@@ -296,7 +317,7 @@ char sbbs_t::handle_ctrlkey(char ch, int mode)
 				term->newline();
 				term->restoreline();
 			}
-			term->lncntr = 0;
+			reset_pause();
 			hotkey_inside &= ~(1 << ch);
 			return 0;
 		case CTRL_T: /* Ctrl-T Time information */
@@ -312,8 +333,11 @@ char sbbs_t::handle_ctrlkey(char ch, int mode)
 			term->saveline();
 			attr(LIGHTGRAY);
 			now = time(NULL);
-			bprintf(text[TiLogon], timestr(logontime));
-			bprintf(text[TiNow], timestr(now), smb_zonestr(sys_timezone(&cfg), NULL));
+			bprintf(text[TiLogon], timestr_fit(logontime, text[TiLogon]));
+			{
+				const char* zone = smb_zonestr(sys_timezone(&cfg), NULL);
+				bprintf(text[TiNow], timestr_fit(now, text[TiNow], zone), zone);
+			}
 			bprintf(text[TiTimeon]
 			        , sectostr(timeon(), tmp));
 			bprintf(text[TiTimeLeft]
@@ -322,7 +346,7 @@ char sbbs_t::handle_ctrlkey(char ch, int mode)
 				bprintf(text[ReducedTime], timestr(event_time));
 			sync();
 			term->restoreline();
-			term->lncntr = 0;
+			reset_pause();
 			hotkey_inside &= ~(1 << ch);
 			return 0;
 		case CTRL_K:  /*  Ctrl-K Control key menu */
@@ -337,14 +361,14 @@ char sbbs_t::handle_ctrlkey(char ch, int mode)
 				bputs("\b ");
 			term->saveline();
 			attr(LIGHTGRAY);
-			term->lncntr = 0;
+			reset_pause();
 			if (mode & K_GETSTR)
 				bputs(text[GetStrMenu]);
 			else
-				bputs(text[ControlKeyMenu]);
+				bputs(text[ControlKeyMenu], P_WORDWRAP);
 			sync();
 			term->restoreline();
-			term->lncntr = 0;
+			reset_pause();
 			hotkey_inside &= ~(1 << ch);
 			return 0;
 	}

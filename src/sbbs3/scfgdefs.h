@@ -377,6 +377,13 @@ typedef struct {							/* Command Shells */
 
 } shell_t;
 
+typedef struct {							/* Dated log files (in logs_dir/logs/) */
+	char		pattern[65];				/* File name pattern (* and ? wildcards) */
+	char		format[8];					/* Archive (compression) format, blank = none */
+	uint16_t	archive_days;				/* Archive when this many days old, 0 = never */
+	uint16_t	remove_days;				/* Remove when this many days old, 0 = never */
+} dated_log_t;
+
 typedef struct {
 	uchar		key;
 	char		cmd[LEN_CMD+1];
@@ -482,6 +489,8 @@ typedef struct
 	int				total_gurus;		/* Total number of guru files */
 	shell_t			**shell;			/* Command shells */
 	int				total_shells;		/* Total number of command shells */
+	dated_log_t		**dated_log;		/* Dated log file archiving/removal */
+	int				total_dated_logs;
 	hotkey_t		**hotkey;			/* Global hot keys */
 	int				total_hotkeys;		/* Total number of global hot keys */
 
@@ -608,8 +617,9 @@ typedef struct
 	uint64_t		mailbox_quota;	/* Maximum per-user mailbox size in bytes (0=unlimited) */
 	uint32_t		max_msgs_waiting;	/* Maximum messages in a user's Inbox (0=unlimited) */
 	bool			max_msgs_waiting_from_sbbs_ini; /* Read from the old [Mail] MaxMsgsWaiting (not yet in msgs.ini) */
-	uint32_t		max_log_size;
+	int64_t			max_log_size;
 	uint16_t		max_logs_kept;
+	bool			timestamp_rotated_logs;	/* Rotate undated logs to <name>.<timestamp>.log */
 	uint16_t		cdt_min_value;	/* Minutes per 100k credits */
 	uint32_t		cdt_per_dollar; /* Credits per dollar */
 	uint16_t		cdt_up_pct; 	/* Pct of credits credited on uploads */
@@ -622,6 +632,7 @@ typedef struct
 	char			temp_dir[LEN_SYSDIR+1];
 	char			mods_dir[LEN_SYSDIR+1];
 	char			logs_dir[LEN_SYSDIR+1];
+	char			logs_archive_dir[LEN_SYSDIR+1];
 	char			node_path[MAX_NODES][LEN_DIR+1]; /* paths to all node dirs */
 	int				sysop_dir;			/* Destination for uploads to sysop */
 	int				user_dir;			/* Directory for user to user xfers */
@@ -679,6 +690,10 @@ typedef struct
 	struct loadable_module batxfer_mod;
 	struct loadable_module qwksec_mod;
 	struct loadable_module uselect_mod;
+	struct loadable_module confirm_mod;		/* Confirm (yes/no) prompt module */
+	struct loadable_module deny_mod;		/* Deny (no/yes) prompt module */
+	struct loadable_module msgavatar_mod;	/* Message header avatar module */
+	struct loadable_module fileavatar_mod;	/* File header avatar module */
 	uchar			smb_retry_time; 		/* Seconds to retry on SMBs */
 	uchar			inactivity_warn;		// percentage
 	uint			max_getkey_inactivity;	// Seconds before user inactivity hang-up

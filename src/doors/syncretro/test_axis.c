@@ -83,8 +83,20 @@ void sr_io_set_sdm_probed(int probed)       { (void)probed; }
 void sr_io_note_syncterm(void)              { }
 int  sr_io_take_grid_probe(void)            { return 0; }
 void sr_io_pace_ack(void)                   { }
-void sr_out_put(const void *buf, size_t n)  { (void)buf; (void)n; }
-int  sr_door_idle_wake(void)                { return 0; }
+static unsigned enables, restores;
+void sr_out_put(const void *buf, size_t n)
+{
+	if (n == 5 && memcmp(buf, "\x1b[=6h", n) == 0) enables++;
+	if (n == 5 && memcmp(buf, "\x1b[=6l", n) == 0) restores++;
+}
+static int idle_wakes, idle_warning;
+int sr_door_idle_wake(void)
+{
+	int consumed = idle_warning;
+	idle_warning = 0;
+	idle_wakes++;
+	return consumed;
+}
 void sr_door_carrier_lost(void)             { }
 void sr_audio_caps(int a, int b)            { (void)a; (void)b; }
 void sr_audio_set_blob_ok(int on)           { (void)on; }
@@ -117,6 +129,89 @@ static void write_fixture(void)
 	      "[bzone]\n"
 	      "name        = Battlezone\n", f);
 	fclose(f);
+}
+
+static int button(unsigned port, unsigned id)
+{
+	return sr_pad_get(port, RETRO_DEVICE_JOYPAD, 0, id);
+}
+
+static void test_controllers(void)
+{
+	sr_profile_select("pad", NULL);
+	type("\x1b[?0;9c\x1b[=1;7;2;1J");
+	CHECK(enables == 0);
+	type("\x1b[<0;9c\x1b[<0;9c");
+	CHECK(enables == 1);
+	type("\x1b[=1;7;2;1J\x1b[=2;7;1;304;0;1J\x1b[=2;7;3;16;1;2J"
+	     "\x1b[=2;7;3;17;1;2J\x1b[=2;7;3;2;0;65534J\x1b[=4;7J\x1b[=6J");
+	/* Interleave devices. Only device 2's frame is complete. */
+	type("\x1b[=3;7;1;304;1J\x1b[=3;7;3;16;1J"
+	     "\x1b[=1;13;1;3J\x1b[=2;13;3;0;65535;65534J"
+	     "\x1b[=3;13;3;0;65534J\x1b[=4;13J");
+	CHECK(!button(0, RETRO_DEVICE_ID_JOYPAD_B));
+	CHECK(!button(0, RETRO_DEVICE_ID_JOYPAD_LEFT));
+	CHECK(button(1, RETRO_DEVICE_ID_JOYPAD_RIGHT));
+	CHECK(sr_pad_get(1, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_X) == 32767);
+	type("\x1b[=3;7;3;17;2J\x1b[=3;7;3;2;36000J\x1b[=4;7");
+	CHECK(!button(0, RETRO_DEVICE_ID_JOYPAD_DOWN));
+	type("J");
+	CHECK(button(0, RETRO_DEVICE_ID_JOYPAD_B));
+	CHECK(button(0, RETRO_DEVICE_ID_JOYPAD_LEFT));
+	CHECK(button(0, RETRO_DEVICE_ID_JOYPAD_DOWN));
+	CHECK(button(0, RETRO_DEVICE_ID_JOYPAD_L2));
+	CHECK(sr_pad_get(0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_BUTTON, RETRO_DEVICE_ID_JOYPAD_L2) == 18000);
+
+	/* Invalid values, mismatched arity and oversized numbers can't release B. */
+	type("\x1b[=3;7;1;304;2J\x1b[=3;7;1;304;0;9J\x1b[=3;7;1;304;4294967296J\x1b[=4;7J");
+	CHECK(button(0, RETRO_DEVICE_ID_JOYPAD_B));
+	type("z"); /* both the keyboard and gamepad now hold B */
+	type("\x1b[=3;7;1;304;0J\x1b[=4;7J");
+	CHECK(button(0, RETRO_DEVICE_ID_JOYPAD_B));
+	g_now_ms += 5000;
+	sr_input_pump();
+	CHECK(!button(0, RETRO_DEVICE_ID_JOYPAD_B));
+	CHECK(button(0, RETRO_DEVICE_ID_JOYPAD_DOWN));
+
+	sr_input_release_all();
+	sr_input_set_suspended(1);
+	type("\x1b[=3;7;1;304;1J\x1b[=4;7J");
+	CHECK(sr_input_take_anykey());
+	sr_input_set_suspended(0);
+	type("\x1b[=3;7;3;16;0J\x1b[=4;7J");
+	CHECK(!button(0, RETRO_DEVICE_ID_JOYPAD_B));
+	type("\x1b[=3;7;1;304;0J\x1b[=4;7J\x1b[=3;7;1;304;1J\x1b[=4;7J");
+	CHECK(button(0, RETRO_DEVICE_ID_JOYPAD_B));
+	/* A third announcement is ignored while both ports are occupied. */
+	type("\x1b[=1;19;1;1J\x1b[=2;19;1;288;0;1J\x1b[=4;19J");
+	type("\x1b[=3;7;3;16;2J\x1b[=5;7J\x1b[=4;7J");
+	type("\x1b[=3;19;1;288;1J\x1b[=4;19J");
+	CHECK(!button(0, RETRO_DEVICE_ID_JOYPAD_B));
+	CHECK(!button(0, RETRO_DEVICE_ID_JOYPAD_RIGHT));
+	/* Reconnecting the ignored device announces a fresh ID and claims port 1. */
+	type("\x1b[=1;20;1;1J\x1b[=2;20;1;288;0;1J\x1b[=3;20;1;288;1J\x1b[=4;20J");
+	CHECK(button(0, RETRO_DEVICE_ID_JOYPAD_B));
+	CHECK(!button(1, RETRO_DEVICE_ID_JOYPAD_B));
+	/* A resting stick can jitter around any position. Keep every sample for
+	 * the game while measuring idle activity from the last deliberate move. */
+	int wakes = idle_wakes;
+	idle_warning = 1;
+	type("\x1b[=3;13;3;0;65532J\x1b[=4;13J");
+	CHECK(idle_warning && idle_wakes == wakes);
+	CHECK(sr_pad_get(1, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_X) == 32766);
+	type("\x1b[=3;13;3;0;63534J\x1b[=4;13J\x1b[=3;13;3;0;61534J\x1b[=4;13J");
+	CHECK(idle_warning && idle_wakes == wakes);
+	type("\x1b[=3;13;3;0;59534J\x1b[=4;13J");
+	CHECK(!idle_warning && idle_wakes == wakes + 1);
+	CHECK(!button(1, RETRO_DEVICE_ID_JOYPAD_RIGHT));
+	type("\x1b[=3;13;3;0;59532J\x1b[=4;13J");
+	CHECK(sr_pad_get(1, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_X) == 0);
+	type("\x1b[=3;13;3;0;52000J\x1b[=4;13J");
+	CHECK(sr_pad_get(1, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_X) == 26000);
+	sr_input_restore_modes();
+	sr_input_restore_modes();
+	CHECK(restores == 1);
+	CHECK(!button(0, RETRO_DEVICE_ID_JOYPAD_B));
 }
 
 int main(void)
@@ -309,6 +404,7 @@ int main(void)
 	CHECK(sr_pad_get(0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT,
 	                 RETRO_DEVICE_ID_ANALOG_Y) == 0);
 
+	test_controllers();
 	remove(AXIS_DIR "/games.ini");
 	printf("%s: %d failure(s)\n", failures ? "FAIL" : "ok", failures);
 	return failures != 0;

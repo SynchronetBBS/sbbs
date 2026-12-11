@@ -2,6 +2,7 @@
 
 #include "genwrap.h"	/* strlcpy */
 #include "fidodefs.h"
+#include "fidopkt.h"
 #include "xpendian.h"   /* swap */
 #include "dirwrap.h"    /* _PATH_DEVNULL */
 #include <stdio.h>
@@ -118,8 +119,7 @@ int pktdump(FILE* fp, const char* fname, FILE* good, FILE* bad)
 	dest.node = pkthdr.type2.destnode;
 	dest.point = 0;               /* No point info in the 2.0 hdr! */
 
-	if (pkthdr.type2plus.cword == BYTE_SWAP_16(pkthdr.type2plus.cwcopy)  /* 2+ Packet Header */
-	    && pkthdr.type2plus.cword & 1) {
+	if (fpkthdr_cw_type2plus(&pkthdr)) { /* 2+ Packet Header */
 		fprintf(stdout, "2%c (prod: %02X%02X, rev: %u.%u)"
 		        , pkthdr.type2plus.auxnet == 0 ? 'e' : '+'
 		        , pkthdr.type2plus.prodcodeHi, pkthdr.type2plus.prodcodeLo
@@ -184,11 +184,27 @@ int pktdump(FILE* fp, const char* fname, FILE* good, FILE* bad)
 		/* Read fixed-length header fields (or final NULL byte) */
 		if (fread(&pkdmsg, sizeof(BYTE), sizeof(pkdmsg), fp) != sizeof(pkdmsg))
 			break;
-		if (pkdmsg.time[0] == '\0' || pkdmsg.time[sizeof(pkdmsg.time) - 1] != '\0') {
+		size_t timelen = fpkdmsg_timelen(&pkdmsg);
+		if (timelen == 0) {
 			printf("%s %06lX Corrupted Message Header (DateTime)\n"
 			       , fname
 			       , offset);
 			corrupted = true;
+		} else if (timelen < sizeof(pkdmsg.time)) {
+			printf("%s %06lX Variable-length DateTime (%u bytes)\n"
+			       , fname
+			       , offset
+			       , (unsigned)timelen);
+			fseek(fp, offset + offsetof(fpkdmsg_t, time) + timelen, SEEK_SET);
+			memset(pkdmsg.time + timelen, 0, sizeof(pkdmsg.time) - timelen);
+		} else if (pkdmsg.time[sizeof(pkdmsg.time) - 1] != '\0') {
+			int next = fgetc(fp);
+			if (next != EOF)
+				ungetc(next, fp);
+			printf("%s %06lX Unterminated DateTime%s\n"
+			       , fname
+			       , offset
+			       , next == '\0' ? " followed by NUL (empty To name, or a 21-byte DateTime?)" : "");
 		}
 
 		/* Read variable-length header fields */
@@ -233,8 +249,8 @@ int pktdump(FILE* fp, const char* fname, FILE* good, FILE* bad)
 		       , pkdmsg.orignet, pkdmsg.orignode
 		       , pkdmsg.destnet, pkdmsg.destnode);
 		printf("Attribute: 0x%04X (%s)\n", pkdmsg.attr, fmsgattr_str(pkdmsg.attr));
-		TERMINATE(pkdmsg.time);
-		printf("Date/Time: %s\n", pkdmsg.time);
+		printf("Date/Time: %.*s\n", (int)sizeof(pkdmsg.time), pkdmsg.time);
+		fpkdmsg_time_normalize(pkdmsg.time, timelen, pkdmsg.time);
 
 		/* Display variable-length fields */
 		printf("%-4s : %s\n", "To", to);
@@ -324,6 +340,10 @@ int main(int argc, char** argv)
 
 	for (i = 1; i < argc; i++) {
 		if (argv[i][0] == '-') {
+			if (strncmp(argv[i], "-good=", 6) == 0) {
+				good_fext = &argv[i][6];
+				continue;
+			}
 			switch (TO_LOWERCASE(argv[i][1])) {
 				case 'b':
 					bodyfp = stdout;
@@ -340,9 +360,6 @@ int main(int argc, char** argv)
 				default:
 					printf("%s", usage);
 					return 0;
-			}
-			if (strncmp(argv[i], "-good=", 6) == 0) {
-				good_fext = &argv[i][6];
 			}
 			continue;
 		}

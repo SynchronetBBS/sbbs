@@ -31,6 +31,7 @@ add_library(termgfx STATIC
     sgrmouse.c
     mouse.c
     focus.c
+    controller.c
     keymode.c
     pace.c
     idle.c
@@ -143,6 +144,11 @@ endif()
 # door's add_subdirectory() of this library never builds them.
 option(TERMGFX_TESTS "Build the libtermgfx unit tests" OFF)
 if(TERMGFX_TESTS)
+    # Doors supply xpdev. A standalone test build needs its thread wrappers
+    # to link the audio manager used by test_music_midi.
+    if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+        add_subdirectory(../../xpdev xpdev EXCLUDE_FROM_ALL)
+    endif()
     enable_testing()
     add_subdirectory(test)
 endif()

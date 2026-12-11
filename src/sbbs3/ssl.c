@@ -36,28 +36,50 @@ void free_crypt_attrstr(char *attr)
 	free(attr);
 }
 
-char* get_binary_crypt_attribute(CRYPT_HANDLE sess, C_IN CRYPT_ATTRIBUTE_TYPE attr, size_t *sz)
+/* cryptlib's internal MAX_ATTRIBUTE_SIZE: the most cryptGetAttributeString()
+ * will write, since it takes no destination size.  Don't size the buffer from
+ * a prior length query: another thread can change the attribute (e.g. the
+ * session's error message) in between (#1456).
+ */
+#define CRYPT_ATTRIBUTE_BUFSIZE 4096
+
+/* On success, *val is a NUL-terminated copy (free with free_crypt_attrstr()).
+ * On failure, *val is NULL and the cryptlib status is returned.
+ */
+int fetch_crypt_attribute(CRYPT_HANDLE sess, C_IN CRYPT_ATTRIBUTE_TYPE attr, char **val, size_t *sz)
 {
 	int   len = 0;
-	char *estr = NULL;
 	int   status;
+	char *buf;
+	char *shrunk;
 
-	status = cryptGetAttributeString(sess, attr, NULL, &len);
-	if (cryptStatusOK(status)) {
-		estr = malloc(len + 1);
-		if (estr) {
-			if (cryptStatusOK(cryptGetAttributeString(sess, attr, estr, &len))) {
-				if (len >= 0) {
-					estr[len] = 0;
-					if (sz)
-						*sz = len;
-					return estr;
-				}
-			}
-			free(estr);
-		}
+	*val = NULL;
+	buf = malloc(CRYPT_ATTRIBUTE_BUFSIZE + 1);
+	if (buf == NULL)
+		return CRYPT_ERROR_MEMORY;
+	status = cryptGetAttributeString(sess, attr, buf, &len);
+	if (cryptStatusOK(status) && (len < 0 || len > CRYPT_ATTRIBUTE_BUFSIZE))
+		status = CRYPT_ERROR_OVERFLOW;
+	if (cryptStatusError(status)) {
+		free(buf);
+		return status;
 	}
-	return NULL;
+	buf[len] = 0;
+	shrunk = realloc(buf, len + 1);
+	if (shrunk != NULL)
+		buf = shrunk;
+	if (sz)
+		*sz = len;
+	*val = buf;
+	return CRYPT_OK;
+}
+
+char* get_binary_crypt_attribute(CRYPT_HANDLE sess, C_IN CRYPT_ATTRIBUTE_TYPE attr, size_t *sz)
+{
+	char *val;
+
+	fetch_crypt_attribute(sess, attr, &val, sz);
+	return val;
 }
 
 char* get_crypt_attribute(CRYPT_HANDLE sess, C_IN CRYPT_ATTRIBUTE_TYPE attr)

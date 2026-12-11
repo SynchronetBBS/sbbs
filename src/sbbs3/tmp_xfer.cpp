@@ -27,7 +27,7 @@
 /*****************************************************************************/
 void sbbs_t::temp_xfer()
 {
-	if (exec_mod("temp transfer", cfg.tempxfer_mod) != 0)
+	if (exec_mod(&cfg.tempxfer_mod) != 0)
 		bprintf(text[DirectoryDoesNotExist], "temp (module)");
 }
 

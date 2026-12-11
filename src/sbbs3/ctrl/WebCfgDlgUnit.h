@@ -90,14 +90,36 @@ __published:	// IDE-managed Components
     TEdit *AuthTypesEdit;
     TLabel *MaxConConLabel;
     TEdit *MaxConConEdit;
+    TCheckBox *MaxClientsErrorCheckBox;
+    TLabel *LoginArsLabel;
+    TEdit *LoginArsEdit;
+    TCheckBox *OneHttpLogCheckBox;
+    TButton *RateLimitButton;
+    TButton *ProxyButton;
+    TButton *KeepAliveButton;
+    TCheckBox *NoHttpCheckBox;
+    TTabSheet *FilesTabSheet;
+    TCheckBox *FileBaseCheckBox;
+    TLabel *FileVPathLabel;
+    TEdit *FileVPathEdit;
+    TLabel *FileIndexScriptLabel;
+    TEdit *FileIndexScriptEdit;
+    TCheckBox *FileVPathVhostsCheckBox;
+    TLabel *CustomLogFmtLabel;
+    TEdit *CustomLogFmtEdit;
     void __fastcall FormShow(TObject *Sender);
     void __fastcall OKBtnClick(TObject *Sender);
     void __fastcall AccessLogCheckBoxClick(TObject *Sender);
+    void __fastcall VirtualHostsCheckBoxClick(TObject *Sender);
     void __fastcall CGIEnvButtonClick(TObject *Sender);
     void __fastcall WebHandlersButtonClick(TObject *Sender);
     void __fastcall CGICheckBoxClick(TObject *Sender);
     void __fastcall TlsEnableCheckBoxClick(TObject *Sender);
     void __fastcall ConfigureSoundButtonClick(TObject *Sender);
+    void __fastcall RateLimitButtonClick(TObject *Sender);
+    void __fastcall ProxyButtonClick(TObject *Sender);
+    void __fastcall KeepAliveButtonClick(TObject *Sender);
+    void __fastcall FileBaseCheckBoxClick(TObject *Sender);
 private:	// User declarations
 public:		// User declarations
     __fastcall TWebCfgDlg(TComponent* Owner);

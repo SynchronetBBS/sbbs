@@ -22,8 +22,10 @@ function listfiles_defaults()
 		// the tagged/untagged marker in place of the letter
 		line_fmt_interactive: "@NAME_ATTR@@NAME@@FLAGS_ATTR@@FLAGS@@TAG_ATTR@@TAG@@SIZE_ATTR@@SIZE-R6@@MISSING@@DESC_ATTR@@DESC@",
 		// The command keys shown above the files in the interactive mode, below
-		// any header ("" for none, e.g. when a custom header shows them)
-		interactive_commands: "\x01n\x01>\x01q\x014 \x01h\x01y[\x01w\x01~D\x01y]ownload  [\x01w\x01~B\x01y]atch  [\x01wSpace\x01y] Tag  [\x01w\x01~V\x01y]iew  [\x01w\x01~E\x01y]xt Info  [\x01w\x01~T\x01y]oggle Desc  [\x01w\x01~Q\x01y]uit\x01>\x01n\r\n",
+		// any header ("" for none, e.g. when a custom header shows them).
+		// Displayed with @-codes: each @BAR:<key>@...@BAR@ is a clickable item
+		// that the Left and Right arrow keys select and Enter chooses.
+		interactive_commands: "\x01n\x01>\x01q\x014 \x01h\x01y@BAR:D@[\x01wD\x01y]ownload@BAR@  @BAR:B@[\x01wB\x01y]atch@BAR@  @BAR:\\x20@[\x01wSpace\x01y] Tag@BAR@  @BAR:V@[\x01wV\x01y]iew@BAR@  @BAR:E@[\x01wE\x01y]xt Info@BAR@  @BAR:T@[\x01wT\x01y]oggle Desc@BAR@  @BAR:Q@[\x01wQ\x01y]uit@BAR@\x01>\x01n\r\n",
 		// The interactive mode's prompt. Arguments: more_above or no_more,
 		// more_below or no_more, library number, library name, directory
 		// number, directory name, number of files
@@ -83,8 +85,8 @@ function listfiles_defaults()
 		// (printed before the key tips: Ctrl-A codes in the tips themselves
 		// would turn off console.mnemonics()' coloring of the keys)
 		lightbar_keys_prefix: "\x01n\x01c\xfe ",
-		lightbar_keys: "~Download, ~Batch, ~View, ~Extended, ~Info, Space=Tag, ~Quit or ~?",
-		lightbar_keys_operator: "~Download, ~Batch, ~View, ~Extended, ~Info, ~Remove, ~Move, Space=Tag, ~Quit or ~?",
+		lightbar_keys: "~Download, ~Batch, ~View, ~Extended, ~Info, Space=Tag, ~@Quit@, [Next], ~?",
+		lightbar_keys_operator: "~Dload, ~Batch, ~View, ~Ext, ~Info, ~Fix, ~Remove, ~Move, Space=Tag, ~@Quit@, [Next], ~?",
 		lightbar_attr: "WH4",
 		// The key tips row's colors ("" for attr.ini's mnemonic colors, the
 		// row not filled) and its key letters' colors (e.g. K6 and WH6)
@@ -94,11 +96,15 @@ function listfiles_defaults()
 		// description follows)
 		// The full filename, first in the pane when the list shows it cut short
 		preview_name_fmt: "\x01n\x01cName \x01h@FILE_NAME@\x01n\r\n",
-		preview_info_fmt: "\x01n\x01cSize \x01h@FILE_BYTES-T@\x01n\x01c bytes, uploaded \x01h@FILE_DATE_ULED@\x01n\x01c by \x01h@FILE_UPLOADER@\r\n"
+		// The file's details, with the uploader clause in place of %s (left
+		// out for a file with no uploader)
+		preview_info_fmt: "\x01n\x01cSize \x01h@FILE_BYTES-T@\x01n\x01c bytes, uploaded \x01h@FILE_DATE_ULED@%s\r\n"
 			+ "\x01n\x01cDownloaded \x01h@FILE_TIMES_DLED-T@\x01n\x01c times, last on \x01h@FILE_DATE_DLED@\x01n\x01c, cost \x01h@FILE_COST@\x01n\r\n",
+		preview_uploader_fmt: "\x01n\x01c by \x01h@FILE_UPLOADER@",
 		// The pane's separator line: its fill, label, line range (first
 		// line, last line, number of lines) and colors (without and with the
 		// focus)
+		preview_percent: 50,	// the pane's share of the rows between the top and bottom rows
 		preview_separator: "\xc4",
 		preview_info_label: "\xb4 Info \xc3",
 		preview_lines_fmt: "\xb4 Lines %u-%u of %u \xc3",
@@ -106,6 +112,14 @@ function listfiles_defaults()
 		preview_attr: "C",
 		preview_focus_attr: "WH"
 	};
+}
+
+// The preview pane's file information template for file 'f': its uploader
+// clause in place of the %s, or nothing when the file has no uploader (an
+// anonymous upload still has one: the "unknown user" name)
+function listfiles_preview_info_fmt(opts, f)
+{
+	return format(opts.preview_info_fmt, (f.anon || f.from) ? opts.preview_uploader_fmt : "");
 }
 
 // Key tips (a mnemonics string, ~ before each key letter) in the colors
@@ -637,15 +651,21 @@ var LISTFILES_PANE_MIN_ROWS = 20;
 // The lightbar style's screen rows (0-based): the area line on row 0, any
 // column headings on row 1, the key tips on the last row, and between them
 // the list and, if 'pane' and the screen has at least
-// LISTFILES_PANE_MIN_ROWS rows, a separator and the preview pane
-function listfiles_lightbar_rows(screen_rows, headings, pane)
+// LISTFILES_PANE_MIN_ROWS rows, a separator and the preview pane: 'percent'
+// (default 50) of the rows between the top and bottom rows, with at least 3
+// rows for each of the list and the pane
+function listfiles_lightbar_rows(screen_rows, headings, pane, percent)
 {
 	var top = headings ? 2 : 1;
 	var avail = screen_rows - top - 1;
 	var rows = { list_top: top, list_rows: avail, pane_top: 0, pane_rows: 0 };
 	if (!pane || screen_rows < LISTFILES_PANE_MIN_ROWS)
 		return rows;
-	var list_rows = Math.ceil(avail / 2);
+	percent = Number(percent);
+	if (isNaN(percent) || percent <= 0 || percent >= 100)
+		percent = 50;
+	var list_rows = Math.ceil(avail * (100 - percent) / 100);
+	list_rows = Math.max(3, Math.min(avail - 4, list_rows));
 	var pane_rows = avail - list_rows - 1;
 	if (list_rows < 3 || pane_rows < 3)
 		return rows;
@@ -697,6 +717,37 @@ function listfiles_headings(fmt, titles, namelen)
 // A mnemonics string (~ before each key letter, as console.mnemonics()
 // displays) cut to 'width' displayed columns (the ~ and Ctrl-A codes take
 // none)
+// The columns 'str' (mnemonic key tips) takes: Ctrl-A codes and the '~' key
+// markers take none
+function listfiles_tips_width(str)
+{
+	return str.replace(/\x01./g, "").replace(/~(.)/g, "$1").length;
+}
+
+// The comma-separated key tips (e.g. "~Download, ~Batch, ~Quit, [Next], ~?")
+// that fit in 'width' columns: tips that don't fit are left out whole, from
+// the right, except the quit key's, the [default]'s and the help key's (~?);
+// only if those don't fit either is the text cut
+function listfiles_key_tips_fit(keys, width, quit_key)
+{
+	if (listfiles_tips_width(keys) <= width)
+		return keys;
+	var items = keys.split(", ");
+	function kept(item) {
+		var m = item.match(/~(.)/);
+		var key = m ? m[1].toUpperCase() : "";
+		return item.indexOf("[") >= 0 || key === "?" || (quit_key && key === quit_key.toUpperCase());
+	}
+	for (var i = items.length - 1; i >= 0 && items.length > 1; i--) {
+		if (kept(items[i]))
+			continue;
+		items.splice(i, 1);
+		if (listfiles_tips_width(items.join(", ")) <= width)
+			return items.join(", ");
+	}
+	return listfiles_mnemonics_cut(items.join(", "), width);
+}
+
 function listfiles_mnemonics_cut(str, width)
 {
 	var out = "";
@@ -753,6 +804,14 @@ function listfiles_window_top(heights, bottom, rows)
 		used += Math.min(heights[top], rows);
 	}
 	return top;
+}
+
+// F (Fix description): the description to save after the sysop typed
+// 'typed' over 'old' (which may be undefined or null), or null when it is
+// unchanged
+function listfiles_desc_change(old, typed)
+{
+	return typed === (old || "") ? null : typed;
 }
 
 this;

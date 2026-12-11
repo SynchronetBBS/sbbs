@@ -337,7 +337,8 @@ bool sbbs_t::answer()
 					        , client_socket.load(), usernum, rlogin_name);
 				}
 				else if (useron.number) {
-					if (getuserdat(&cfg, &useron) == 0) {
+					int result = getuserdat(&cfg, &useron);
+					if (result == USER_SUCCESS) {
 						if (pubkey) {
 							if (check_pubkey(&cfg, useron.number, pubkey, pubkeysz)) {
 								SAFECOPY(rlogin_pass, tmp);
@@ -369,7 +370,9 @@ bool sbbs_t::answer()
 						}
 					}
 					else {
-						lprintf(LOG_NOTICE, "%04d SSH failed to read user data for %s", client_socket.load(), rlogin_name);
+						lprintf(LOG_ERR, "%04d SSH !ERROR %d reading user data for '%s'"
+						        , client_socket.load(), result, rlogin_name);
+						useron.number = 0;
 					}
 				}
 				else {
@@ -617,7 +620,7 @@ bool sbbs_t::answer()
 		}
 		if (autoterm & PETSCII) {
 			SAFECOPY(terminal, "PETSCII");
-			term->lncntr = 0;
+			reset_pause();
 			cls();
 			term->center(str, P_80COLS);
 		} else {    /* ANSI+ terminal detection */
@@ -649,7 +652,7 @@ bool sbbs_t::answer()
 			        );
 			i = l = 0;
 			term->row = 0;
-			term->lncntr = 0;
+			reset_pause();
 			term->center(str, P_80COLS);
 
 			while (i++ < 50 && l < (int)sizeof(str) - 1) {     /* wait up to 5 seconds for response */
@@ -861,7 +864,7 @@ bool sbbs_t::answer()
 			sys_status |= SS_PAUSEON;
 			menu("../answer");  // Should use P_NOABORT ?
 			sys_status &= ~SS_PAUSEON;
-			if (online && (i = exec_mod("login", cfg.login_mod)) != 0)
+			if (online && (i = exec_mod(&cfg.login_mod)) != 0)
 				lprintf(LOG_ERR, "Error %d executing login module", i);
 		} else  /* auto login here */
 			logon();

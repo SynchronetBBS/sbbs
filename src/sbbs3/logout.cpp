@@ -52,6 +52,8 @@ void sbbs_t::logout()
 
 	if (useron_is_guest()) {
 		putuserstr(useron.number, USER_NAME, nulstr);
+		putuserstr(useron.number, USER_NETMAIL, nulstr);
+		putuserstr(useron.number, USER_LOCATION, nulstr);
 		clearbatdl();
 	}
 
@@ -74,6 +76,10 @@ void sbbs_t::logout()
 		}
 	}
 
+	// Logout events and the logout module run after the caller is gone
+	JSBool terminate_on_disconnect = js_callback.terminate_on_disconnect;
+	js_callback.terminate_on_disconnect = false;
+
 	if (!online) {       /* NOT re-login */
 		for (i = 0; cfg.sys_logout.cmd != nullptr && cfg.sys_logout.cmd[i] != nullptr; ++i) {
 			if (cfg.sys_logout.misc[i] & EVENT_DISABLED)
@@ -83,7 +89,8 @@ void sbbs_t::logout()
 		}
 	}
 
-	exec_mod("logout", cfg.logout_mod);
+	exec_mod(&cfg.logout_mod);
+	js_callback.terminate_on_disconnect = terminate_on_disconnect;
 	SAFEPRINTF2(path, "%smsgs/%4.4u.msg", cfg.data_dir, useron.number);
 	if (fexistcase(path) && !flength(path))      /* remove any 0 byte message files */
 		fremove(WHERE, path);
@@ -170,7 +177,7 @@ void sbbs_t::logout()
 bool sbbs_t::logoff(bool prompt)
 {
 	if (!prompt || !noyes(text[LogOffQ])) {
-		exec_mod("logoff", cfg.logoff_mod);
+		exec_mod(&cfg.logoff_mod);
 		user_event(EVENT_LOGOFF);
 		menu("logoff");
 		sync();

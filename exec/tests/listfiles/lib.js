@@ -140,11 +140,32 @@ check("rows: no headings", listfiles_lightbar_rows(24, false, true).list_top, 1)
 check("rows: 19-row screen, no pane", listfiles_lightbar_rows(19, true, true).pane_rows, 0);
 check("rows: 20-row screen, a pane", listfiles_lightbar_rows(20, true, true).pane_rows > 0, true);
 check("rows: no headings, all rows used", listfiles_lightbar_rows(24, false, false).list_rows, 22);
+check("rows: 50 percent is the default", listfiles_lightbar_rows(24, true, true, 50)
+	, listfiles_lightbar_rows(24, true, true));
+check("rows: 25 percent pane", listfiles_lightbar_rows(24, true, true, 25)
+	, {list_top:2, list_rows:16, pane_top:19, pane_rows:4});
+check("rows: 75 percent pane", listfiles_lightbar_rows(24, true, true, 75)
+	, {list_top:2, list_rows:6, pane_top:9, pane_rows:14});
+check("rows: pane percent as a string", listfiles_lightbar_rows(24, true, true, "75")
+	, listfiles_lightbar_rows(24, true, true, 75));
+check("rows: tiny pane percent keeps 3 pane rows", listfiles_lightbar_rows(24, true, true, 1).pane_rows, 3);
+check("rows: huge pane percent keeps 3 list rows", listfiles_lightbar_rows(24, true, true, 99).list_rows, 3);
+check("rows: bad pane percent", listfiles_lightbar_rows(24, true, true, "bogus")
+	, listfiles_lightbar_rows(24, true, true));
 
 check("mnemonics: fits", listfiles_mnemonics_cut("~Download ~Quit", 79), "~Download ~Quit");
 check("mnemonics: cut, ~ not counted", listfiles_mnemonics_cut("~Download ~Quit", 9), "~Download ");
 check("mnemonics: no dangling ~", listfiles_mnemonics_cut("ab~Cd", 2), "ab");
 check("mnemonics: Ctrl-A codes not counted", listfiles_mnemonics_cut("\x01hab", 2), "\x01hab");
+
+var op_keys = "~Dload, ~Batch, ~View, ~Ext, ~Info, ~Fix, ~Remove, ~Move, Space=Tag, ~Quit, [Next], ~?";
+check("key tips: fit unchanged", listfiles_key_tips_fit(op_keys, 79, "Q"), op_keys);
+check("key tips: whole tips left out, Quit/[Next]/? kept", listfiles_key_tips_fit(op_keys, 37, "Q")
+	, "~Dload, ~Batch, ~View, ~Quit, [Next], ~?");
+check("key tips: width counts no ~ or Ctrl-A", listfiles_tips_width("\x01h~Dload, ~?"), 8);
+check("key tips: kept tips too wide are cut", listfiles_key_tips_fit(op_keys, 10, "Q"), "~Quit, [Nex");
+check("key tips: one tip too wide is cut, not left out"
+	, listfiles_key_tips_fit("~Download ~Batch ~View", 12, "Q"), "~Download ~Bat");
 
 var titles = { name: "Name", size: "Size", desc: "Description" };
 check("headings: default line", listfiles_headings(listfiles_defaults().line_fmt_lightbar, titles, 12)
@@ -190,6 +211,19 @@ check("queued_marker default (down arrow)", d.queued_marker, "\x19");
 check("preview_extdesc_attr default (bright white)", d.preview_extdesc_attr, "WH");
 check("every preview info line sets its own color"
 	, d.preview_info_fmt.split("\r\n").filter(function (l) { return l !== "" && l.indexOf("\x01n") !== 0; }), []);
+check("preview info: uploader clause"
+	, listfiles_preview_info_fmt({preview_info_fmt: "up%s.", preview_uploader_fmt: " by @FILE_UPLOADER@"}, {from: "Foo"})
+	, "up by @FILE_UPLOADER@.");
+check("preview info: no uploader"
+	, listfiles_preview_info_fmt({preview_info_fmt: "up%s.", preview_uploader_fmt: " by x"}, {from: ""}), "up.");
+check("preview info: anonymous upload keeps the clause"
+	, listfiles_preview_info_fmt({preview_info_fmt: "up%s.", preview_uploader_fmt: " by x"}, {anon: true}), "up by x.");
+check("preview info: a template without %s is unchanged"
+	, listfiles_preview_info_fmt({preview_info_fmt: "up by @FILE_UPLOADER@.", preview_uploader_fmt: " by x"}, {}), "up by @FILE_UPLOADER@.");
+check("preview info default: no uploader clause"
+	, listfiles_preview_info_fmt(d, {}).indexOf("@FILE_UPLOADER@"), -1);
+check("preview info default: uploader"
+	, listfiles_preview_info_fmt(d, {from: "Foo"}).indexOf(" by \x01h@FILE_UPLOADER@\r\n") > 0, true);
 check("highlight_line default", d.highlight_line, true);
 check("no lightbar option (renamed highlight_line)", d.lightbar, undefined);
 check("selected_item_attr default (the mnemonic color)", d.selected_item_attr, "V");
@@ -205,6 +239,8 @@ check("heading titles", [d.heading_name, d.heading_size, d.heading_desc], ["Name
 check("default style", d.style, "classic");
 check("lightbar keys fit", strip_ctrl(d.lightbar_keys.replace(/~/g, "")).length <= 79, true);
 check("operator keys fit", strip_ctrl(d.lightbar_keys_operator.replace(/~/g, "")).length <= 79, true);
+check("lightbar keys: [Next] is Enter's default", d.lightbar_keys.indexOf("[Next]") >= 0, true);
+check("operator keys: [Next] is Enter's default", d.lightbar_keys_operator.indexOf("[Next]") >= 0, true);
 check("operator keys add Remove", d.lightbar_keys_operator.indexOf("~Remove") >= 0, true);
 check("lightbar keys end with help", d.lightbar_keys.substr(-2), "~?");
 check("key tips prefix: a low-intensity cyan block", d.lightbar_keys_prefix, "\x01n\x01c\xfe ");
@@ -216,7 +252,10 @@ check("interactive commands name Space", strip_ctrl(d.interactive_commands || ""
 check("interactive commands name Toggle", strip_ctrl(d.interactive_commands || "").indexOf("[T]oggle Desc") >= 0, true);
 check("interactive commands omit Previous", strip_ctrl(d.interactive_commands || "").indexOf("[P]revious"), -1);
 check("interactive commands don't clear the screen (or a header above them)", (d.interactive_commands || "").toLowerCase().indexOf("\x01l"), -1);
-check("interactive commands width", strip_ctrl(d.interactive_commands || "").replace(/\r\n$/, "").length <= 79, true);
+check("interactive commands width", strip_ctrl(d.interactive_commands || "").replace(/@BAR(:[^@]*)?@/g, "").replace(/\r\n$/, "").length <= 79, true);
+check("interactive commands are lightbar items", (d.interactive_commands || "").match(/@BAR:[^@]+@/g).length, 7);
+check("interactive commands' Space item", (d.interactive_commands || "").indexOf("@BAR:\\x20@[") >= 0, true);
+check("interactive commands have no separate hot-spots", (d.interactive_commands || "").indexOf("\x01~"), -1);
 check("more_above default", d.more_above, "\x18");
 check("more_below default", d.more_below, "\x19");
 check("no_more default", d.no_more, "\xfe");
@@ -296,6 +335,22 @@ check("toggle: keeps the background", hl_toggle("a", "a", 0x1e), "{^n^y^4a}");
 check("attr codes: color keeps bright", listfiles_apply_attr_codes("\x01h\x01c", 7), 11);
 check("attr codes: normal", listfiles_apply_attr_codes("\x01h\x01n", 14), 7);
 check("attr codes: background", listfiles_apply_attr_codes("\x014", 7), 0x17);
+
+// The lightbar key tips, after the "\xfe " prefix, must fit in 79 columns
+var kd = listfiles_defaults();
+check("operator keys", kd.lightbar_keys_operator
+	, "~Dload, ~Batch, ~View, ~Ext, ~Info, ~Fix, ~Remove, ~Move, Space=Tag, ~@Quit@, [Next], ~?");
+// (with the stock Quit key, Q, "~@Quit@" is displayed as "Quit")
+function tips_shown(keys) { return "\xfe " + keys.replace(/@Quit@/g, "Quit").replace(/~/g, ""); }
+check("operator keys fit 79", tips_shown(kd.lightbar_keys_operator).length <= 79, true);
+check("user keys fit 79", tips_shown(kd.lightbar_keys).length <= 79, true);
+
+// F (Fix description): what to save, or null for nothing
+check("desc unchanged", listfiles_desc_change("abc", "abc"), null);
+check("desc changed", listfiles_desc_change("abc", "abd"), "abd");
+check("desc cleared", listfiles_desc_change("abc", ""), "");
+check("desc none -> none", listfiles_desc_change(undefined, ""), null);
+check("desc none -> new", listfiles_desc_change(null, "new"), "new");
 
 if (failures.length)
 	throw new Error(failures.length + " failed:\r\n" + failures.join("\r\n"));

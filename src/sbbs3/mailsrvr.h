@@ -47,7 +47,7 @@ typedef struct {
 	uint16_t max_recipients;
 #define MAIL_DEFAULT_MAX_RECIPIENTS         100
 	struct in_addr outgoing4;
-	struct in6_addr outgoing6;
+	struct in6_addr outgoing6; /* not yet used */
 	str_list_t interfaces;
 	str_list_t pop3_interfaces;
 	uint32_t max_msg_size;          /* Max msg size in bytes (0=unlimited) */
@@ -92,6 +92,12 @@ typedef struct {
 	bool dkim_sign;
 	char dkim_domain[128];
 	char dkim_selector[64];
+
+	/* Hosts (IP addresses, CIDR blocks and/or hostnames) acting as MX relays
+	 * for this system: their unauthenticated sessions on a submission port
+	 * are handled as port-25 transfers. An empty list trusts no host. */
+	str_list_t mx_relay_hosts;
+#define MAIL_DEFAULT_MX_RELAY_HOSTS         "mail.synchro.net"
 
 } mail_startup_t;
 

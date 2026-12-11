@@ -72,6 +72,26 @@ __published:
 	TEdit *MaxLogLenEdit;
 	TLabel *Label9;
 	TEdit *TempDirEdit;
+	TTabSheet *NetworkTabSheet;
+	TLabel *Outgoing4Label;
+	TEdit *Outgoing4Edit;
+	TLabel *TlsErrorLevelLabel;
+	TComboBox *TlsErrorLevelComboBox;
+	TLabel *BindRetryCountLabel;
+	TEdit *BindRetryCountEdit;
+	TLabel *BindRetryDelayLabel;
+	TEdit *BindRetryDelayEdit;
+	TGroupBox *SyslogGroupBox;
+	TLabel *SyslogHostLabel;
+	TEdit *SyslogHostEdit;
+	TLabel *SyslogPortLabel;
+	TEdit *SyslogPortEdit;
+	TLabel *SyslogFacilityLabel;
+	TComboBox *SyslogFacilityComboBox;
+	TLabel *SyslogIdentLabel;
+	TEdit *SyslogIdentEdit;
+	TLabel *SyslogFormatLabel;
+	TComboBox *SyslogFormatComboBox;
 	TCheckBox *UndockableCheckBox;
 	TLabel *Label10;
 	TEdit *SemFreqEdit;
@@ -118,6 +138,8 @@ __published:
     TButton *ErrorSoundButton;
         TLabel *LoginAttemptFilterDurationLabel;
         TEdit *LoginAttemptFilterDurationEdit;
+        TLabel *LoginArsLabel;
+        TEdit *LoginArsEdit;
 	void __fastcall FormShow(TObject *Sender);
 	void __fastcall TrayIconCheckBoxClick(TObject *Sender);
 	void __fastcall SourceComboBoxChange(TObject *Sender);
@@ -129,6 +151,7 @@ __published:
     void __fastcall ErrorSoundButtonClick(TObject *Sender);
     void __fastcall HelpBtnClick(TObject *Sender);
     void __fastcall ConfigureSoundButtonClick(TObject *Sender);
+    void __fastcall SyslogHostEditChange(TObject *Sender);
 private:
 public:
 	virtual __fastcall TPropertiesDlg(TComponent* AOwner);

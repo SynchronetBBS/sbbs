@@ -27,6 +27,7 @@
 #include "TextFileEditUnit.h"
 #include "TelnetCfgDlgUnit.h"
 #include "soundCfgDlgUnit.h"
+#include "ProxyCfgDlgUnit.h"
 #include <stdio.h>			// sprintf()
 #include <mmsystem.h>		// sndPlaySound()
 //---------------------------------------------------------------------
@@ -36,6 +37,46 @@ TTelnetCfgDlg *TelnetCfgDlg;
 __fastcall TTelnetCfgDlg::TTelnetCfgDlg(TComponent* AOwner)
 	: TForm(AOwner)
 {
+}
+//---------------------------------------------------------------------
+static AnsiString duration_or_disabled(double value)
+{
+    char str[64];
+
+    if(value == 0)
+        return "Disabled";
+    return duration_to_str(value, str, sizeof str);
+}
+//---------------------------------------------------------------------
+static AnsiString port_or_disabled(uint16_t port)
+{
+    if(port == 0)
+        return "Disabled";
+    return AnsiString((int)port);
+}
+//---------------------------------------------------------------------
+// Parses each entry's port the way xpms_add_list() does
+static bool interfaces_have_port(AnsiString interfaces, int port)
+{
+    str_list_t list = strListSplitCopy(NULL, interfaces.c_str(), ",");
+    bool found = false;
+
+    for(size_t i = 0; list != NULL && list[i] != NULL && !found; i++) {
+        char* host = list[i];
+        SKIP_WHITESPACE(host);
+        char* p = strrchr(host, ':');
+        if(strchr(host, '[') == NULL && p != NULL && strchr(host, ':') != p)
+            p = NULL;
+        if(host[0] == '[') {
+            char* p2 = strrchr(host, ']');
+            if(p2 > p)
+                p = NULL;
+        }
+        if(p != NULL && atoi(p + 1) == port)
+            found = true;
+    }
+    strListFree(&list);
+    return found;
 }
 //---------------------------------------------------------------------
 void __fastcall TTelnetCfgDlg::FormShow(TObject *Sender)
@@ -63,7 +104,7 @@ void __fastcall TTelnetCfgDlg::FormShow(TObject *Sender)
         SshInterfaceEdit->Text=AnsiString(str);
     }
     SshConnTimeoutEdit->Text = duration_to_str(MainForm->bbs_startup.ssh_connect_timeout, str, sizeof str);
-    SFTPMaxInactivityEdit->Text = duration_to_str(MainForm->bbs_startup.max_sftp_inactivity, str, sizeof str);
+    SFTPMaxInactivityEdit->Text = duration_or_disabled(MainForm->bbs_startup.max_sftp_inactivity);
 
 	TelnetPortEdit->Text=AnsiString((int)MainForm->bbs_startup.telnet_port);
 	RLoginPortEdit->Text=AnsiString((int)MainForm->bbs_startup.rlogin_port);
@@ -94,13 +135,44 @@ void __fastcall TTelnetCfgDlg::FormShow(TObject *Sender)
     SFTPEnabledCheckBox->Checked
         =MainForm->bbs_startup.options&BBS_OPT_ALLOW_SFTP;
 
-    QWKEventsCheckBox->Checked
-        =!(MainForm->bbs_startup.options&BBS_OPT_NO_QWK_EVENTS);
     EventsCheckBox->Checked
         =!(MainForm->bbs_startup.options&BBS_OPT_NO_EVENTS);
+    EventLogLevelComboBox->ItemIndex = MainForm->bbs_startup.event_log_level;
+    EventsLogFileCheckBox->Checked
+        = !(MainForm->bbs_startup.options & BBS_OPT_NO_EVENT_LOG_FILE);
+    QWKEventsCheckBox->Checked
+        = !(MainForm->bbs_startup.options & BBS_OPT_NO_QWK_EVENTS);
+    NewDayEventsCheckBox->Checked
+        = !(MainForm->bbs_startup.options & BBS_OPT_NO_NEWDAY_EVENTS);
+
+    MaxClientsErrorCheckBox->Checked = MainForm->bbs_startup.max_clients_error;
+    LoginArsEdit->Text = AnsiString(MainForm->bbs_startup.login_ars);
+    TermWidthEdit->Text = AnsiString(MainForm->bbs_startup.default_term_width);
+    TermHeightEdit->Text = AnsiString(MainForm->bbs_startup.default_term_height);
+    Pet40PortEdit->Text = port_or_disabled(MainForm->bbs_startup.pet40_port);
+    Pet80PortEdit->Text = port_or_disabled(MainForm->bbs_startup.pet80_port);
+    SshAnyAuthCheckBox->Checked
+        = (MainForm->bbs_startup.options & BBS_OPT_SSH_ANYAUTH) != 0;
+    SshErrorLevelComboBox->ItemIndex = MainForm->bbs_startup.ssh_error_level;
+
+    SessionInactivityEdit->Text = duration_or_disabled(MainForm->bbs_startup.max_session_inactivity);
+    LoginInactivityEdit->Text = duration_or_disabled(MainForm->bbs_startup.max_login_inactivity);
+    NewUserInactivityEdit->Text = duration_or_disabled(MainForm->bbs_startup.max_newuser_inactivity);
+    DumbTermInactivityEdit->Text = duration_or_disabled(MainForm->bbs_startup.max_dumbterm_inactivity);
+    if(MainForm->bbs_startup.max_concurrent.filter_threshold == 0)
+        MaxConConFilterEdit->Text = "Off";
+    else
+        MaxConConFilterEdit->Text
+            = AnsiString((int)MainForm->bbs_startup.max_concurrent.filter_threshold);
+    MaxConConFilterDurationEdit->Text
+        = duration_to_str(MainForm->bbs_startup.max_concurrent.filter_duration, str, sizeof str);
+    MaxConConFilterSilentCheckBox->Checked = MainForm->bbs_startup.max_concurrent.filter_silent;
 
     RLoginEnabledCheckBoxClick(Sender);
     SshEnabledCheckBoxClick(Sender);
+    MaxConConFilterEditChange(Sender);
+    EventsCheckBoxClick(Sender);
+    PetsciiStatusUpdate(Sender);
     PageControl->ActivePage=GeneralTabSheet;
 }
 //---------------------------------------------------------------------------
@@ -136,14 +208,24 @@ void __fastcall TTelnetCfgDlg::OKBtnClick(TObject *Sender)
     	MainForm->bbs_startup.options|=BBS_OPT_XTRN_MINIMIZED;
     else
 	    MainForm->bbs_startup.options&=~BBS_OPT_XTRN_MINIMIZED;
-    if(QWKEventsCheckBox->Checked==true)
-        MainForm->bbs_startup.options&=~BBS_OPT_NO_QWK_EVENTS;
-    else
-        MainForm->bbs_startup.options|=BBS_OPT_NO_QWK_EVENTS;
     if(EventsCheckBox->Checked==true)
         MainForm->bbs_startup.options&=~BBS_OPT_NO_EVENTS;
     else
         MainForm->bbs_startup.options|=BBS_OPT_NO_EVENTS;
+    if(EventLogLevelComboBox->ItemIndex >= 0)
+        MainForm->bbs_startup.event_log_level = EventLogLevelComboBox->ItemIndex;
+    if(EventsLogFileCheckBox->Checked)
+        MainForm->bbs_startup.options &= ~BBS_OPT_NO_EVENT_LOG_FILE;
+    else
+        MainForm->bbs_startup.options |= BBS_OPT_NO_EVENT_LOG_FILE;
+    if(QWKEventsCheckBox->Checked)
+        MainForm->bbs_startup.options &= ~BBS_OPT_NO_QWK_EVENTS;
+    else
+        MainForm->bbs_startup.options |= BBS_OPT_NO_QWK_EVENTS;
+    if(NewDayEventsCheckBox->Checked)
+        MainForm->bbs_startup.options &= ~BBS_OPT_NO_NEWDAY_EVENTS;
+    else
+        MainForm->bbs_startup.options |= BBS_OPT_NO_NEWDAY_EVENTS;
     if(DosSupportCheckBox->Checked==true)
         MainForm->bbs_startup.options&=~BBS_OPT_NO_DOS;
     else
@@ -176,6 +258,38 @@ void __fastcall TTelnetCfgDlg::OKBtnClick(TObject *Sender)
     	MainForm->bbs_startup.options|=BBS_OPT_ALLOW_SFTP;
     else
 	    MainForm->bbs_startup.options&=~BBS_OPT_ALLOW_SFTP;
+	if(SshAnyAuthCheckBox->Checked==true)
+    	MainForm->bbs_startup.options|=BBS_OPT_SSH_ANYAUTH;
+    else
+	    MainForm->bbs_startup.options&=~BBS_OPT_SSH_ANYAUTH;
+    if(SshErrorLevelComboBox->ItemIndex >= 0)
+        MainForm->bbs_startup.ssh_error_level = SshErrorLevelComboBox->ItemIndex;
+
+    MainForm->bbs_startup.max_clients_error = MaxClientsErrorCheckBox->Checked;
+    SAFECOPY(MainForm->bbs_startup.login_ars, LoginArsEdit->Text.Trim().c_str());
+    int cols = TermWidthEdit->Text.ToIntDef(0);
+    if(cols >= TERM_COLS_MIN && cols <= TERM_COLS_MAX)
+        MainForm->bbs_startup.default_term_width = cols;
+    int rows = TermHeightEdit->Text.ToIntDef(0);
+    if(rows >= TERM_ROWS_MIN && rows <= TERM_ROWS_MAX)
+        MainForm->bbs_startup.default_term_height = rows;
+    MainForm->bbs_startup.pet40_port = Pet40PortEdit->Text.ToIntDef(0);
+    MainForm->bbs_startup.pet80_port = Pet80PortEdit->Text.ToIntDef(0);
+
+    MainForm->bbs_startup.max_session_inactivity
+        = (uint16_t)parse_duration(SessionInactivityEdit->Text.c_str());
+    MainForm->bbs_startup.max_login_inactivity
+        = (uint16_t)parse_duration(LoginInactivityEdit->Text.c_str());
+    MainForm->bbs_startup.max_newuser_inactivity
+        = (uint16_t)parse_duration(NewUserInactivityEdit->Text.c_str());
+    MainForm->bbs_startup.max_dumbterm_inactivity
+        = (uint16_t)parse_duration(DumbTermInactivityEdit->Text.c_str());
+    MainForm->bbs_startup.max_concurrent.filter_threshold
+        = MaxConConFilterEdit->Text.ToIntDef(0);
+    MainForm->bbs_startup.max_concurrent.filter_duration
+        = (uint)parse_duration(MaxConConFilterDurationEdit->Text.c_str());
+    MainForm->bbs_startup.max_concurrent.filter_silent
+        = MaxConConFilterSilentCheckBox->Checked;
 
     MainForm->SaveIniSettings(Sender);
 }
@@ -185,6 +299,7 @@ void __fastcall TTelnetCfgDlg::RLoginEnabledCheckBoxClick(TObject *Sender)
 {
     RLoginPortEdit->Enabled = RLoginEnabledCheckBox->Checked;
     RLoginInterfaceEdit->Enabled = RLoginEnabledCheckBox->Checked;
+    PetsciiStatusUpdate(Sender);
     RLoginIPallowButton->Enabled = RLoginEnabledCheckBox->Checked;
     RLoginPortLabel->Enabled = RLoginEnabledCheckBox->Checked;
     RLoginInterfaceLabel->Enabled = RLoginEnabledCheckBox->Checked;
@@ -209,13 +324,16 @@ void __fastcall TTelnetCfgDlg::SshEnabledCheckBoxClick(TObject *Sender)
 {
     SshPortEdit->Enabled = SshEnabledCheckBox->Checked;
     SshInterfaceEdit->Enabled = SshEnabledCheckBox->Checked;
+    PetsciiStatusUpdate(Sender);
     SshPortLabel->Enabled = SshEnabledCheckBox->Checked;
     SshInterfaceLabel->Enabled = SshEnabledCheckBox->Checked;
 	SshConnectTimeoutLabel->Enabled = SshEnabledCheckBox->Checked;
 	SshConnTimeoutEdit->Enabled = SshEnabledCheckBox->Checked;
 	SFTPEnabledCheckBox->Enabled = SshEnabledCheckBox->Checked;
-	SFTPMaxInactivityLabel->Enabled = SshEnabledCheckBox->Checked;
-	SFTPMaxInactivityEdit->Enabled = SshEnabledCheckBox->Checked;
+	SFTPEnabledCheckBoxClick(Sender);
+	SshAnyAuthCheckBox->Enabled = SshEnabledCheckBox->Checked;
+	SshErrorLevelLabel->Enabled = SshEnabledCheckBox->Checked;
+	SshErrorLevelComboBox->Enabled = SshEnabledCheckBox->Checked;
 }
 //---------------------------------------------------------------------------
 
@@ -227,3 +345,67 @@ void __fastcall TTelnetCfgDlg::ConfigureSoundButtonClick(TObject *Sender)
 }
 //---------------------------------------------------------------------------
 
+void __fastcall TTelnetCfgDlg::ProxyButtonClick(TObject *Sender)
+{
+    ProxyCfgDlg->options = &MainForm->bbs_startup.options;
+    ProxyCfgDlg->ip_header = NULL;
+    ProxyCfgDlg->trust = MainForm->bbs_startup.proxy_trust;
+    ProxyCfgDlg->trust_size = sizeof MainForm->bbs_startup.proxy_trust;
+    ProxyCfgDlg->Caption = "Terminal Server Reverse Proxy";
+    ProxyCfgDlg->ShowModal();
+}
+//---------------------------------------------------------------------------
+
+void __fastcall TTelnetCfgDlg::MaxConConFilterEditChange(TObject *Sender)
+{
+    bool enabled = MaxConConFilterEdit->Text.ToIntDef(0) > 0;
+
+    MaxConConFilterDurationLabel->Enabled = enabled;
+    MaxConConFilterDurationEdit->Enabled = enabled;
+    MaxConConFilterSilentCheckBox->Enabled = enabled;
+}
+//---------------------------------------------------------------------------
+void __fastcall TTelnetCfgDlg::SFTPEnabledCheckBoxClick(TObject *Sender)
+{
+    bool enabled = SshEnabledCheckBox->Checked && SFTPEnabledCheckBox->Checked;
+
+    SFTPMaxInactivityLabel->Enabled = enabled;
+    SFTPMaxInactivityEdit->Enabled = enabled;
+}
+//---------------------------------------------------------------------------
+void __fastcall TTelnetCfgDlg::EventsCheckBoxClick(TObject *Sender)
+{
+    bool enabled = EventsCheckBox->Checked;
+
+    EventLogLevelLabel->Enabled = enabled;
+    EventLogLevelComboBox->Enabled = enabled;
+    EventsLogFileCheckBox->Enabled = enabled;
+    QWKEventsCheckBox->Enabled = enabled;
+    NewDayEventsCheckBox->Enabled = enabled;
+}
+//---------------------------------------------------------------------------
+void __fastcall TTelnetCfgDlg::PetsciiStatusUpdate(TObject *Sender)
+{
+    int port[2] = { Pet40PortEdit->Text.ToIntDef(0), Pet80PortEdit->Text.ToIntDef(0) };
+    AnsiString missing;
+    int count = 0;
+
+    for(int i = 0; i < 2; i++) {
+        if(port[i] < 1)
+            continue;
+        if(interfaces_have_port(TelnetInterfaceEdit->Text, port[i])
+            || (RLoginEnabledCheckBox->Checked && interfaces_have_port(RLoginInterfaceEdit->Text, port[i]))
+            || (SshEnabledCheckBox->Checked && interfaces_have_port(SshInterfaceEdit->Text, port[i])))
+            continue;
+        if(count++)
+            missing += " and ";
+        missing += AnsiString(port[i]);
+    }
+    if(count == 0)
+        PetsciiStatusLabel->Caption = "";
+    else
+        PetsciiStatusLabel->Caption = AnsiString(count > 1 ? "Add ports " : "Add port ")
+            + missing + " to Interfaces (IPs) above";
+    PetsciiStatusLabel->Font->Color = clMaroon;
+}
+//---------------------------------------------------------------------

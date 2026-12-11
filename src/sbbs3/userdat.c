@@ -65,6 +65,13 @@ char* msgptrs_filename(scfg_t* cfg, int user_number, char* path, size_t size)
 	return path;
 }
 
+/* The user's private mail base (exec/load/mailbox.js), no file extension */
+char* mailbox_filename(scfg_t* cfg, int user_number, char* path, size_t size)
+{
+	safe_snprintf(path, size, "%suser/%04u/mailbox", cfg->data_dir, user_number);
+	return path;
+}
+
 /****************************************************************************/
 /****************************************************************************/
 void split_userdat(char *userdat, char* field[])
@@ -100,14 +107,20 @@ int matchuser_ex(scfg_t* cfg, const char *name, bool sysop_alias)
 		return 1;
 
 	useridx_filename(cfg, str, sizeof str);
-	if ((stream = fnopen(&file, str, O_RDONLY)) == NULL)
+	if ((stream = fnopen(&file, str, O_RDONLY)) == NULL) {
+		if (errno == ENOENT) {    /* no index: fine only if there are no users either */
+			int last = lastuser_ex(cfg);
+			return last < 0 ? last : last == 0 ? 0 : USER_OPEN_ERROR;
+		}
 		return USER_OPEN_ERROR;
+	}
 	length = filelength(file);
 	if (length < sizeof(dat)) {
 		fclose(stream);
 		return 0;
 	}
-	for (l = 0; l < length; l += sizeof(dat)) {
+	/* Whole records only: an incomplete last one (e.g. after a crash) is ignored */
+	for (l = 0; l + (off_t)sizeof(dat) <= length; l += sizeof(dat)) {
 		if (fread(dat, sizeof(dat), 1, stream) != 1) {
 			fclose(stream);
 			return USER_READ_ERROR;
@@ -122,7 +135,7 @@ int matchuser_ex(scfg_t* cfg, const char *name, bool sysop_alias)
 			break;
 	}
 	fclose(stream);
-	if (l < length)
+	if (l + (off_t)sizeof(dat) <= length)    /* stopped on a match */
 		return (uint)((l / (LEN_ALIAS + 2)) + 1);
 	return 0;
 }
@@ -167,7 +180,8 @@ bool matchusername(scfg_t* cfg, const char* name, const char* comp)
 
 /****************************************************************************/
 // Given a login-ID (user number, alias, or real name), return the user
-// number or 0 on failure
+// number, 0 if there is no such user, or a negative USER_* error if the
+// user base could not be read
 /****************************************************************************/
 int find_login_id(scfg_t* cfg, const char* user_id)
 {
@@ -177,11 +191,18 @@ int find_login_id(scfg_t* cfg, const char* user_id)
 		return 0;
 
 	if ((cfg->sys_login & LOGIN_USERNUM) && IS_DIGIT(user_id[0])) {
-		char* end = NULL;
-		usernum = (int)strtoul(user_id, &end, 10);
-		if (end == NULL || *end != '\0' || usernum < 0 || usernum > lastuser(cfg))
-			usernum = 0;
-		return usernum;
+		char*         end = NULL;
+		int           last = lastuser_ex(cfg);
+		unsigned long val;
+
+		errno = 0;
+		val = strtoul(user_id, &end, 10);
+		/* Range-check before narrowing to int (#1365) */
+		if (last < 0)
+			return last;
+		if (end == NULL || *end != '\0' || errno == ERANGE || val > (unsigned long)last)
+			return 0;
+		return (int)val;
 	}
 
 	usernum = matchuser_ex(cfg, user_id, /* sysop_alias: */ false);
@@ -242,19 +263,31 @@ int total_users(scfg_t* cfg)
 }
 
 /****************************************************************************/
-/* Returns the number of the last user in user.tab (deleted ones too)		*/
+/* Returns the number of the last user in user.tab (deleted ones too), 0 if	*/
+/* there is no user.tab yet, or a negative USER_* error if its size cannot	*/
+/* be read (e.g. on an unavailable network share)							*/
 /****************************************************************************/
-int lastuser(scfg_t* cfg)
+int lastuser_ex(scfg_t* cfg)
 {
 	char  path[MAX_PATH + 1];
 	off_t length;
 
 	if (!VALID_CFG(cfg))
-		return 0;
+		return USER_INVALID_ARG;
 
-	if ((length = flength(userdat_filename(cfg, path, sizeof(path)))) > 0)
-		return (int)(length / USER_RECORD_LINE_LEN);
-	return 0;
+	if ((length = flength(userdat_filename(cfg, path, sizeof(path)))) < 0)
+		return errno == ENOENT ? 0 : USER_STAT_ERROR;
+	return (int)(length / USER_RECORD_LINE_LEN);
+}
+
+/****************************************************************************/
+/* Returns the number of the last user in user.tab (deleted ones too)		*/
+/****************************************************************************/
+int lastuser(scfg_t* cfg)
+{
+	int last = lastuser_ex(cfg);
+
+	return last < 0 ? 0 : last;
 }
 
 /****************************************************************************/
@@ -1965,8 +1998,9 @@ int finduserstr_ex(scfg_t* cfg, int usernumber, enum user_field fnum
 	if ((buf = malloc(recs_per_read * USER_RECORD_LINE_LEN)) == NULL)
 		return USER_ALLOC_ERROR;
 	if ((file = openuserdat(cfg, /* for_modify: */ false)) < 0) {
+		int err = errno;
 		free(buf);
-		return USER_OPEN_ERROR;
+		return err == ENOENT ? 0 : USER_OPEN_ERROR;   /* no user.tab yet: no users */
 	}
 	int last = (int)(filelength(file) / USER_RECORD_LINE_LEN);
 	if (usernumber && next)
@@ -2152,12 +2186,10 @@ char* readsmsg(scfg_t* cfg, int usernumber)
 	SAFEPRINTF2(str, "%smsgs/%4.4u.last.msg", cfg->data_dir, usernumber);
 	backup(str, 19, /* rename: */ true);
 	if ((file = nopen(str, O_WRONLY | O_CREAT | O_APPEND)) != -1) {
-		int wr = write(file, buf, length);
-		close(file);
-		if (wr != length) {
-			free(buf);
-			return NULL;
+		if (write(file, buf, length) != length) {
+			// A history copy failure must not lose the messages (#1455)
 		}
+		close(file);
 	}
 
 	return buf;    /* caller must free */
@@ -3553,9 +3585,61 @@ void resetdailyuserdat(scfg_t* cfg, user_t* user, bool write)
 }
 
 /****************************************************************************/
+/* Return true if 'str' is a valid RFC 5322 dot-atom: one or more runs of	*/
+/* atext characters separated by single dots (no leading/trailing dot).		*/
+/****************************************************************************/
+static bool is_dot_atom(const char* str)
+{
+	const char* p;
+
+	if (*str == '\0' || *str == '.')
+		return false;
+	for (p = str; *p != '\0'; p++) {
+		if (*p == '.') {
+			if (*(p + 1) == '.' || *(p + 1) == '\0')
+				return false;
+			continue;
+		}
+		if ((uchar)*p <= ' ' || (uchar)*p > '~'
+		    || strchr("\"(),:;<>@[\\]", *p) != NULL)
+			return false;
+	}
+	return true;
+}
+
+/****************************************************************************/
+/* Convert 'str' in place to an RFC 5322 quoted-string, escaping any '"'	*/
+/* and '\'. The buffer must have room for 2 + (number of escapes) more		*/
+/* chars.																	*/
+/****************************************************************************/
+static void quote_local_part(char* str)
+{
+	size_t len = strlen(str);
+	size_t esc = 0;
+	size_t i;
+	char*  dst;
+
+	for (i = 0; i < len; i++)
+		if (str[i] == '"' || str[i] == '\\')
+			esc++;
+	/* Copy from the end back, so no source char is overwritten before read */
+	dst = str + len + esc + 2;
+	*dst-- = '\0';
+	*dst-- = '"';
+	for (i = len; i > 0; i--) {
+		*dst-- = str[i - 1];
+		if (str[i - 1] == '"' || str[i - 1] == '\\')
+			*dst-- = '\\';
+	}
+	*dst = '"';
+}
+
+/****************************************************************************/
 /* Get dotted-equivalent email address for user 'name'.						*/
 /* 'addr' is the target buffer for the full address.						*/
 /* Pass cfg=NULL to NOT have "@address" portion appended.					*/
+/* A local-part that isn't a valid dot-atom (e.g. "Foo." or "A..B") is		*/
+/* quoted, so the address stays RFC 5322 compliant.							*/
 /****************************************************************************/
 char* usermailaddr(scfg_t* cfg, char* addr, const char* name)
 {
@@ -3571,6 +3655,8 @@ char* usermailaddr(scfg_t* cfg, char* addr, const char* name)
 	if (strchr(name, '.') && strchr(name, ' ')) {
 		/* convert "Dr. Seuss" to "Dr.Seuss" */
 		strip_space(name, addr);
+		if (!is_dot_atom(addr))
+			quote_local_part(addr);
 	} else if (strchr(name, '!')) {
 		sprintf(addr, "\"%s\"", name);
 	} else {
@@ -3579,6 +3665,8 @@ char* usermailaddr(scfg_t* cfg, char* addr, const char* name)
 		for (i = 0; addr[i]; i++)
 			if (addr[i] == ' ' || addr[i] & 0x80)
 				addr[i] = '.';
+		if (!is_dot_atom(addr))
+			quote_local_part(addr);
 	}
 	if (VALID_CFG(cfg)) {
 		strcat(addr, "@");

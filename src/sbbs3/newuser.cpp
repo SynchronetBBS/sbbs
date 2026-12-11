@@ -98,7 +98,7 @@ bool sbbs_t::newuser()
 
 	sys_status |= SS_NEWUSER;
 
-	if (exec_mod("new user prompts", cfg.newuser_prompts_mod) != 0)
+	if (exec_mod(&cfg.newuser_prompts_mod) != 0)
 		return false;
 	if (!online)
 		return false;
@@ -153,7 +153,7 @@ bool sbbs_t::newuser()
 		set_shell(0);
 
 	bool invoked;
-	if (exec_mod("new user info", cfg.newuser_info_mod, &invoked) != 0 && invoked)
+	if (exec_mod(&cfg.newuser_info_mod, &invoked) != 0 && invoked)
 		return false;
 	if (!online)
 		return false;
@@ -290,7 +290,7 @@ bool sbbs_t::newuser()
 	js_create_user_objects(js_cx, js_glob);
 #endif
 
-	exec_mod("new user", cfg.newuser_mod);
+	exec_mod(&cfg.newuser_mod);
 	user_event(EVENT_NEWUSER);
 	for (i = 0; cfg.sys_newuser.cmd != nullptr && cfg.sys_newuser.cmd[i] != nullptr; ++i) {
 		if (cfg.sys_newuser.misc[i] & EVENT_DISABLED)

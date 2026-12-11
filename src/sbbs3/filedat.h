@@ -82,9 +82,13 @@ DLLEXPORT char*			liberal_filepattern(const char* filespec, char* buf, size_t si
 DLLEXPORT str_list_t	directory(const char* path);
 // The formats create_archive() can write, and so may be configured as supported
 #define CREATABLE_ARCHIVE_FORMATS "zip, 7z, tgz, tbz"
+// The formats a dated log file may be archived in: create_archive() writes
+// "gz" (a single compressed file) too
+#define LOG_ARCHIVE_FORMATS "gz, zip, 7z, tgz, tbz"
 DLLEXPORT long			create_archive(const char* archive, const char* format
 						               ,bool with_path, str_list_t file_list, char* error, size_t maxerrlen);
 DLLEXPORT char*			cmdstr(scfg_t*, user_t*, const char* instr, const char* fpath, const char* fspec, char* cmd, size_t);
+DLLEXPORT const char*	quoted_cmdarg(const char* str, char* buf, size_t maxlen, bool sh_escape);
 DLLEXPORT long			extract_files_from_archive(const char* archive, const char* outdir, const char* allowed_filename_chars
 						                           ,bool with_path, bool overwrite, long max_files, str_list_t file_list, bool recurse, char* error, size_t);
 struct archive;

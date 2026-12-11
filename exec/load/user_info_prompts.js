@@ -32,7 +32,7 @@ function ask_to_cancel(msg)
 		console.print(msg);
 		console.cond_newline();
 	}
-	if (operation && !console.yesno(gettext("Continue") + " " + gettext(operation) + "\x01\\"))
+	if (operation && !console.yesno(gettext("Continue") + " " + gettext(operation)))
 		exit(1);
 }
 
@@ -52,7 +52,7 @@ function get_lang(user)
 		return;
 	var lang = bbs.mods.lang || load(bbs.mods.lang = {}, "lang.js");
 	while (bbs.online) {
-		if (lang.count() && !console.noyes(gettext("Choose an alternate") + " " + bbs.text(bbs.text.Language).toLowerCase() + "\x01\\"))
+		if (lang.count() && !console.noyes(gettext("Choose an alternate") + " " + bbs.text(bbs.text.Language).toLowerCase()))
 			lang.select();
 		if (console.aborted) {
 			ask_to_cancel();
@@ -198,31 +198,53 @@ function get_backspace(user)
 		user = js.global.user;
 	if (!bbs.text(bbs.text.HitYourBackspaceKey))
 		return;
+	function set_settings(settings) {
+		user.settings = settings;
+		if (user.number == js.global.user.number)
+			js.global.user.settings = settings;
+	}
+	var swap_delete = user.settings & USER_SWAP_DELETE;
+	var decided = false;
+	var tries = 0;
 	while (bbs.online) {
 		console.putmsg(bbs.text(bbs.text.HitYourBackspaceKey));
-		user.settings &= ~USER_SWAP_DELETE; // defeat getkey() translating to BS automatically
-		if (user.number == js.global.user.number)
-			js.global.user.settings = user.settings;
+		set_settings(user.settings & ~USER_SWAP_DELETE); // defeat getkey() translating to BS automatically
+		console.clearkeybuffer(); // drop type-ahead (e.g. Enter after a hot-key Y/N answer)
 		var key = console.getkey(K_CTRLKEYS);
-		console.putmsg(format(bbs.text(bbs.text.CharacterReceivedFmt), key.charCodeAt(0), key.charCodeAt(0)));
-		if (key == '\b')
+		if (operation && (key == '\r' || key == '\n')) {
+			console.cond_newline();
+			if (++tries >= 3) // don't trap the caller
+				break;
+			continue;
+		}
+		var code = key.charCodeAt(0);
+		console.print(format(bbs.text(bbs.text.CharacterReceivedFmt), code, code), P_WORDWRAP);
+		if (key == '\b') {
+			decided = true;
 			break;
+		}
 		if (key == KEY_DEL) {
 			if (console.yesno(bbs.text(bbs.text.SwapDeleteKeyQ)))
-				user.settings |= USER_SWAP_DELETE;
+				set_settings(user.settings | USER_SWAP_DELETE);
+			decided = true;
 			break;
 		}
 		if (key == PETSCII_DELETE) {
-			user.settings |= (USER_PETSCII | USER_COLOR);
+			set_settings(user.settings | USER_PETSCII | USER_COLOR);
+			decided = true;
 			break;
 		}
 		if (!operation)
 			break;
 		if (bbs.online) {
-			bbs.logline(LOG_NOTICE, "N!", format("Unsupported backspace key received: %02Xh", key));
-			ask_to_cancel(format(bbs.text(bbs.text.InvalidBackspaceKeyFmt), key, key));
+			bbs.logline(LOG_NOTICE, "N!", format("Unsupported backspace key received: %02Xh", code));
+			console.putmsg(format(bbs.text(bbs.text.InvalidBackspaceKeyFmt), code));
 		}
+		if (++tries >= 3) // don't trap the caller
+			break;
 	}
+	if (!decided) // keep the backspace handling the user had
+		set_settings(user.settings | swap_delete);
 	console.term_updated();
 }
 
@@ -374,7 +396,7 @@ function get_handle(user)
 			ask_to_cancel();
 			continue;
 		}
-		var reason;
+		var reason = 0; // var is function-scoped: reset it for each attempt
 		if (!handle)
 			reason = bbs.text.NameTooShort;
 		else if (handle.indexOf('\xff') >= 0)
@@ -599,7 +621,7 @@ function get_netmail_forwarding(user)
 	if (!netmail_supported(user)) {
 		user.settings &= ~USER_NETMAIL;
 		if (!operation) {
-			console.print(format(bbs.text(bbs.text.InvalidNetMailAddr), user.netmail));
+			console.print(format(bbs.text(bbs.text.InvalidNetMailAddr), user.netmail), P_WORDWRAP);
 			get_netmail(user);
 			if (netmail_supported(user))
 				user.settings |= USER_NETMAIL;

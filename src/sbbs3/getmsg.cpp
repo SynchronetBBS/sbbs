@@ -201,6 +201,24 @@ const char* sbbs_t::msghdr_field(const smbmsg_t* msg, const char* str, char* buf
 	return msghdr_field(msg, str, buf, sizeof(msgghdr_field_cp437_str), can_utf8);
 }
 
+// The active local user named by a local message's Reply-To (replyto_ext, or
+// else a replyto name other than the sender's), or 0 if there is none (#1470)
+int sbbs_t::local_replyto(const smbmsg_t* msg)
+{
+	int usernum = 0;
+
+	if (msg->from_net.addr != NULL || msg->replyto_net.addr != NULL)
+		return 0;
+	if (msg->replyto_ext != NULL)
+		usernum = atoi(msg->replyto_ext);
+	else if (msg->replyto != NULL && (msg->from == NULL || stricmp(msg->replyto, msg->from) != 0))
+		usernum = matchuser(&cfg, msg->replyto, /* sysop_alias: */ false);
+	if (usernum < 1 || usernum > lastuser(&cfg)
+	    || (getusermisc(&cfg, usernum) & (DELETED | INACTIVE)))
+		return 0;
+	return usernum;
+}
+
 /****************************************************************************/
 /* Displays one line of a message listing, using the text.dat format string  */
 /* specified by 'fmt'. A NULL 'to' selects the single-name format.           */
@@ -569,34 +587,49 @@ void sbbs_t::download_msg_attachments(smb_t* smb, smbmsg_t* msg, bool del, bool 
 /****************************************************************************/
 /* Writes message header and text data to a text file						*/
 /****************************************************************************/
-bool sbbs_t::msgtotxt(smb_t* smb, smbmsg_t* msg, const char *fname, bool header, uint gettxt_mode)
+bool sbbs_t::msgtotxt(smb_t* smb, smbmsg_t* msg, const char *fname, bool header, uint gettxt_mode
+                      , bool append)
 {
 	char *buf;
 	char  tmp[128];
 	int   i;
 	FILE *out;
 
-	if ((out = fnopen(&i, fname, O_WRONLY | O_CREAT | O_APPEND)) == NULL) {
+	if ((out = fnopen(&i, fname, O_WRONLY | O_CREAT | (append ? O_APPEND : O_TRUNC))) == NULL) {
 		errormsg(WHERE, ERR_OPEN, fname, 0);
 		return false;
 	}
 	if (header) {
+		char str[512];
+		char ext[128];
+		char net[128];
+
 		fprintf(out, "\r\n");
-		fprintf(out, "Subj : %s\r\n", msg->subj);
-		fprintf(out, "To   : %s", msg->to);
+		fprintf(out, text[SavedMsgSubj], msg->subj);
+
+		ext[0] = '\0';
+		net[0] = '\0';
 		if (msg->to_net.addr)
-			fprintf(out, " (%s)", smb_netaddrstr(&msg->to_net, tmp));
+			snprintf(net, sizeof net, " (%s)", smb_netaddrstr(&msg->to_net, tmp));
 		if (msg->to_ext)
-			fprintf(out, " #%s", msg->to_ext);
-		fprintf(out, "\r\nFrom : %s", msg->from);
+			snprintf(ext, sizeof ext, " #%s", msg->to_ext);
+		snprintf(str, sizeof str, "%s%s%s", msg->to, net, ext);
+		fprintf(out, text[SavedMsgTo], str);
+
+		ext[0] = '\0';
+		net[0] = '\0';
 		if (msg->from_ext && !(msg->hdr.attr & MSG_ANONYMOUS))
-			fprintf(out, " #%s", msg->from_ext);
+			snprintf(ext, sizeof ext, " #%s", msg->from_ext);
 		if (msg->from_net.addr)
-			fprintf(out, " (%s)", smb_netaddrstr(&msg->from_net, tmp));
-		fprintf(out, "\r\nDate : %.24s %s"
-		        , timestr(smb_time(msg->hdr.when_written))
-		        , smb_zonestr(msg->hdr.when_written.zone, NULL));
-		fprintf(out, "\r\n\r\n");
+			snprintf(net, sizeof net, " (%s)", smb_netaddrstr(&msg->from_net, tmp));
+		snprintf(str, sizeof str, "%s%s%s", msg->from, ext, net);
+		fprintf(out, text[SavedMsgFrom], str);
+
+		snprintf(str, sizeof str, "%.24s %s"
+		         , timestr(smb_time(msg->hdr.when_written))
+		         , smb_zonestr(msg->hdr.when_written.zone, NULL));
+		fprintf(out, text[SavedMsgDate], str);
+		fprintf(out, "\r\n");
 	}
 
 	bool result = false;
@@ -610,6 +643,43 @@ bool sbbs_t::msgtotxt(smb_t* smb, smbmsg_t* msg, const char *fname, bool header,
 		errormsg(WHERE, ERR_READ, smb->file, smb_getmsgdatlen(msg));
 	fclose(out);
 	return result;
+}
+
+/****************************************************************************/
+/* Prompts for a path/filename and writes the message (with header) to it,	*/
+/* asking whether to append to or overwrite the file if it already exists.	*/
+/* The path entered is remembered as the "savepath" property of 'section'.	*/
+/****************************************************************************/
+bool sbbs_t::savemsgtotxt(smb_t* smb, smbmsg_t* msg, const char* section)
+{
+	char        path[MAX_PATH + 1]{};
+	const char* key = "savepath";
+	bool        append = true;
+
+	bputs(text[FileToWriteTo]);
+	user_get_property(&cfg, useron.number, section, key, path, sizeof path - 1);
+	if (getstr(path, sizeof path - 1, K_EDIT | K_LINE | K_AUTODEL) < 1)
+		return false;
+	char fullpath[MAX_PATH + 1];
+	if (FULLPATH(fullpath, path, sizeof fullpath) == NULL)
+		SAFECOPY(fullpath, path);
+	// The path may contain '@', '~' or '`', so keep it out of mnemonics()
+	if (flength(path) > 0) {
+		bprintf(P_NOATCODES, text[FileAlreadyExists], fullpath);
+		cmd_keys_scope keys_scope(this, "AO");
+		char           keys[8] = "AO";
+		add_quit_key(keys, sizeof keys);
+		mnemonics(text[AppendOverwriteOrQuit]);
+		int            ch = getkeys(keys, 0);
+		if (ch != 'A' && ch != 'O')
+			return false;
+		append = (ch == 'A');
+	}
+	if (!msgtotxt(smb, msg, path, /* header: */ true, /* mode: */ GETMSGTXT_ALL, append))
+		return false;
+	bprintf(P_NOATCODES, text[MsgSavedToFile], fullpath);
+	user_set_property(&cfg, useron.number, section, key, path);
+	return true;
 }
 
 /****************************************************************************/

@@ -199,7 +199,7 @@ void sbbs_t::userlist(int mode)
 	user_t user;
 
 	bool invoked;
-	exec_mod("user list", cfg.userlist_mod, &invoked, "%d", mode);
+	exec_mod(&cfg.userlist_mod, &invoked, "%d", mode);
 	if (invoked)
 		return;
 
@@ -1031,6 +1031,31 @@ char* sbbs_t::timestr(time_t intime)
 	return ::timestr(&cfg, (time32_t)intime, timestr_output);
 }
 
+// Returns the full date/time string, or a compact one when the full one would
+// make a line of 'fmt' (with 'arg' as its second argument) wrap
+char* sbbs_t::timestr_fit(time_t intime, const char* fmt, const char* arg)
+{
+	char str[512];
+	char tmp[16];
+
+	timestr(intime);
+	snprintf(str, sizeof str, fmt, timestr_output, arg == nullptr ? "" : arg);
+	size_t width = 0;
+	for (const char* p = str; p != nullptr; p = strchr(p, '\n')) {
+		if (*p == '\n')
+			p++;
+		size_t len = term->bstrlen(p);
+		if (len > width)
+			width = len;
+	}
+	if (width < term->cols || intime == 0)
+		return timestr_output;
+	datestr(intime, timestr_output);
+	SAFECAT(timestr_output, " ");
+	SAFECAT(timestr_output, time_as_hhmm(&cfg, intime, tmp));
+	return timestr_output;
+}
+
 char* sbbs_t::datestr(time_t t, char* str)
 {
 	if (str == nullptr)
@@ -1059,7 +1084,8 @@ void sbbs_t::sys_info()
 			bprintf(text[SiSysFaddr], smb_faddrtoa(&cfg.faddr[i], tmp));
 		if (cfg.sys_location[0])
 			bprintf(text[SiSysLocation], cfg.sys_location);
-		bprintf(text[TiNow], timestr(now), smb_zonestr(sys_timezone(&cfg), NULL));
+		const char* zone = smb_zonestr(sys_timezone(&cfg), NULL);
+		bprintf(text[TiNow], timestr_fit(now, text[TiNow], zone), zone);
 		if (cfg.sys_op[0])
 			bprintf(text[SiSysop], cfg.sys_op);
 		bprintf(text[SiSysNodes], cfg.sys_nodes);
@@ -1259,7 +1285,7 @@ void sbbs_t::logonlist(const char* args)
 	char str[MAX_PATH + 1];
 
 	bool invoked;
-	exec_mod("list logons", cfg.logonlist_mod, &invoked, "%s", args);
+	exec_mod(&cfg.logonlist_mod, &invoked, "%s", args);
 	if (invoked)
 		return;
 	SAFEPRINTF(str, "%slogon.lst", cfg.data_dir);
@@ -1356,7 +1382,7 @@ bool sbbs_t::spy(uint i /* node_num */)
 			continue;
 		}
 		if (ch < ' ') {
-			term->lncntr = 0;                       /* defeat pause */
+			reset_pause();
 			spy_socket[i - 1] = INVALID_SOCKET; /* disable spy output */
 			ch = handle_ctrlkey(ch, K_NONE);
 			spy_socket[i - 1] = passthru_thread_running ? client_socket_dup : client_socket;  /* enable spy output */
@@ -1395,7 +1421,7 @@ void sbbs_t::time_bank(void)
 		}
 		if (cfg.max_minutes)
 			while (s > 0 && s + useron.min > cfg.max_minutes) s--;
-		bprintf(text[FreeMinToDeposit], s);
+		bprintf(P_WORDWRAP, text[FreeMinToDeposit], s);
 		s = getnum(s);
 		if (s > 0) {
 			logline("  ", "Minute Bank Deposit");
@@ -1424,7 +1450,7 @@ void sbbs_t::time_bank(void)
 		s = (uint32_t)(useron.cdt / 102400L);
 		if (cfg.max_minutes)
 			while (s > 0 && (s * cfg.cdt_min_value) + useron.min > cfg.max_minutes) s--;
-		bprintf(text[CreditsToMin], s);
+		bprintf(P_WORDWRAP, text[CreditsToMin], s);
 		s = getnum(s);
 		if (s > 0) {
 			logline("  ", "Credit to Minute Conversion");

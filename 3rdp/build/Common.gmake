@@ -139,7 +139,7 @@ else
  CRYPTLIBDIR := $(CRYPT_IDIR)
  CRYPT_DEPS := cl
  CRYPT_LIBS += $(CRYPT_IDIR)/libcl.a
- CRYPT_CFLAGS += -DSTATIC_CRYPTLIB -DSTATIC_LIB
+ CRYPT_CFLAGS += -DSTATIC_LIB
 endif
 
 # Put it all together...

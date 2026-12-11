@@ -40,7 +40,7 @@ int sbbs_t::uselect(bool add, uint num, const char *title, const char *name, con
 		return -1;
 
 	bool invoked;
-	int retval = exec_mod("select item", cfg.uselect_mod, &invoked, "%u", num);
+	int retval = exec_mod(&cfg.uselect_mod, &invoked, "%u", num);
 	if (!invoked) {
 		bprintf(text[SelectItemHdr], uselect_title.c_str());
 		int dflt = 0;
@@ -132,7 +132,7 @@ bool sbbs_t::chksyspass(const char* sys_pw)
 		bputs(text[SystemPassword]);
 		getstr(str, sizeof(cfg.sys_pass) - 1, K_UPPER | K_NOECHO);
 		term->newline();
-		term->lncntr = 0;
+		reset_pause();
 	}
 	if (stricmp(cfg.sys_pass, str)) {
 		if (cfg.sys_misc & SM_ECHO_PW)

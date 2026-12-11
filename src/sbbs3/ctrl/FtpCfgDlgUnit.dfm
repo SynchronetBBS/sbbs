@@ -3,7 +3,7 @@ object FtpCfgDlg: TFtpCfgDlg
   Top = 407
   BorderStyle = bsDialog
   Caption = 'FTP Server Configuration'
-  ClientHeight = 245
+  ClientHeight = 271
   ClientWidth = 286
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
@@ -16,14 +16,14 @@ object FtpCfgDlg: TFtpCfgDlg
   OnShow = FormShow
   DesignSize = (
     286
-    245)
+    271)
   PixelsPerInch = 96
   TextHeight = 13
   object PageControl: TPageControl
     Left = 3
     Top = 3
     Width = 278
-    Height = 199
+    Height = 225
     ActivePage = SoundTabSheet
     TabIndex = 4
     TabOrder = 0
@@ -134,7 +134,7 @@ object FtpCfgDlg: TFtpCfgDlg
       end
       object AllowQWKCheckBox: TCheckBox
         Left = 148
-        Top = 109
+        Top = 112
         Width = 119
         Height = 20
         Hint = 'Allow QWK packet transfers'
@@ -146,7 +146,7 @@ object FtpCfgDlg: TFtpCfgDlg
       end
       object LocalFileSysCheckBox: TCheckBox
         Left = 148
-        Top = 62
+        Top = 60
         Width = 119
         Height = 20
         Hint = 
@@ -198,6 +198,24 @@ object FtpCfgDlg: TFtpCfgDlg
         ParentShowHint = False
         ShowHint = True
         TabOrder = 6
+      end
+      object LoginArsLabel: TLabel
+        Left = 7
+        Top = 164
+        Width = 135
+        Height = 20
+        AutoSize = False
+        Caption = 'Login Requirements'
+      end
+      object LoginArsEdit: TEdit
+        Left = 148
+        Top = 164
+        Width = 119
+        Height = 21
+        Hint = 'Access requirements a user must meet to log in to this server'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 11
       end
     end
     object PasvTabSheet: TTabSheet
@@ -264,9 +282,9 @@ object FtpCfgDlg: TFtpCfgDlg
       end
       object PasvIpLookupCheckBox: TCheckBox
         Left = 184
-        Top = 8
+        Top = 10
         Width = 73
-        Height = 17
+        Height = 20
         Hint = 'Get passive IP address from public hostname (dynamic IP)'
         Caption = 'Lookup'
         ParentShowHint = False
@@ -275,78 +293,166 @@ object FtpCfgDlg: TFtpCfgDlg
         OnClick = PasvIpLookupCheckBoxClick
       end
     end
-    object IndexTabSheet: TTabSheet
-      Caption = 'Index'
-      ImageIndex = 3
-      object AutoIndexCheckBox: TCheckBox
-        Left = 7
-        Top = 10
-        Width = 78
-        Height = 19
-        Hint = 'Automatically generate index files for file descriptions'
-        Caption = 'ASCII'
-        ParentShowHint = False
-        ShowHint = True
-        TabOrder = 0
-        OnClick = AutoIndexCheckBoxClick
-      end
-      object IndexFileNameEdit: TEdit
-        Left = 85
-        Top = 10
-        Width = 156
-        Height = 21
-        Hint = 'Name of ASCII index file (default=00index)'
-        ParentShowHint = False
-        ShowHint = True
-        TabOrder = 1
-      end
-    end
     object LogTabSheet: TTabSheet
       Caption = 'Log'
       ImageIndex = 1
       object DebugTxCheckBox: TCheckBox
         Left = 7
-        Top = 34
+        Top = 58
         Width = 156
         Height = 20
         Hint = 'Log (debug) transmitted FTP responses'
         Caption = 'Transmitted Responses'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 1
+        TabOrder = 2
       end
       object CmdLogCheckBox: TCheckBox
         Left = 7
-        Top = 10
+        Top = 34
         Width = 156
         Height = 19
         Hint = 'Log (debug) all received FTP commands'
         Caption = 'Received Commands'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 0
+        TabOrder = 1
       end
       object DebugDataCheckBox: TCheckBox
         Left = 7
-        Top = 59
+        Top = 82
         Width = 156
         Height = 19
         Hint = 'Log (debug) data channel operations'
         Caption = 'Data Channel Activity'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 2
+        TabOrder = 3
       end
       object LogFileCheckBox: TCheckBox
         Left = 7
-        Top = 83
+        Top = 106
         Width = 117
         Height = 20
-        Hint = 'Save log entries to a file (in your DATA directory)'
+        Hint = 'Save log entries to a file (in your DATA/LOGS directory)'
         Caption = 'Log to Disk'
         ParentShowHint = False
         ShowHint = True
+        TabOrder = 4
+      end
+      object MaxClientsErrorCheckBox: TCheckBox
+        Left = 7
+        Top = 10
+        Width = 156
+        Height = 20
+        Hint = 
+          'Log an error when a connection is refused because Max Clients wa' +
+          's reached'
+        ParentShowHint = False
+        ShowHint = True
+        Caption = 'Log Error When Full'
+        TabOrder = 0
+      end
+    end
+    object AdvancedTabSheet: TTabSheet
+      Caption = 'Advanced'
+      object MinFileSizeLabel: TLabel
+        Left = 7
+        Top = 10
+        Width = 78
+        Height = 20
+        AutoSize = False
+        Caption = 'Min Upload'
+      end
+      object MinFileSizeEdit: TEdit
+        Left = 85
+        Top = 10
+        Width = 45
+        Height = 21
+        Hint = 'Minimum size of an uploaded file'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 0
+      end
+      object MaxFileSizeLabel: TLabel
+        Left = 7
+        Top = 36
+        Width = 78
+        Height = 20
+        AutoSize = False
+        Caption = 'Max Upload'
+      end
+      object MaxFileSizeEdit: TEdit
+        Left = 85
+        Top = 36
+        Width = 45
+        Height = 21
+        Hint = 'Maximum size of an uploaded file (0=unlimited)'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 1
+      end
+      object FtpsCheckBox: TCheckBox
+        Left = 7
+        Top = 88
+        Width = 200
+        Height = 20
+        Hint = 
+          'Allow clients to encrypt sessions with AUTH TLS (explicit FTPS)'
+        ParentShowHint = False
+        ShowHint = True
+        Caption = 'TLS (FTPS) Support'
+        TabOrder = 4
+      end
+      object RateLimitButton: TButton
+        Left = 7
+        Top = 114
+        Width = 120
+        Height = 21
+        Hint = 'Configure request rate limits and auto-filtering'
+        ParentShowHint = False
+        ShowHint = True
+        Caption = 'Rate Limits...'
+        TabOrder = 5
+        OnClick = RateLimitButtonClick
+      end
+      object AutoIndexCheckBox: TCheckBox
+        Left = 7
+        Top = 62
+        Width = 78
+        Height = 19
+        Hint = 'Automatically generate index files for file descriptions'
+        Caption = 'Index File'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 2
+        OnClick = AutoIndexCheckBoxClick
+      end
+      object IndexFileNameEdit: TEdit
+        Left = 85
+        Top = 62
+        Width = 156
+        Height = 21
+        Hint = 'Name of ASCII index file (default=00index)'
+        ParentShowHint = False
+        ShowHint = True
         TabOrder = 3
+      end
+      object MinFileSizeUnitLabel: TLabel
+        Left = 135
+        Top = 10
+        Width = 40
+        Height = 20
+        AutoSize = False
+        Caption = 'bytes'
+      end
+      object MaxFileSizeUnitLabel: TLabel
+        Left = 135
+        Top = 36
+        Width = 40
+        Height = 20
+        AutoSize = False
+        Caption = 'bytes'
       end
     end
     object SoundTabSheet: TTabSheet
@@ -365,7 +471,7 @@ object FtpCfgDlg: TFtpCfgDlg
   end
   object OKBtn: TButton
     Left = 20
-    Top = 211
+    Top = 237
     Width = 76
     Height = 25
     Anchors = [akLeft, akBottom]
@@ -377,7 +483,7 @@ object FtpCfgDlg: TFtpCfgDlg
   end
   object CancelBtn: TButton
     Left = 104
-    Top = 211
+    Top = 237
     Width = 75
     Height = 25
     Anchors = [akLeft, akBottom]
@@ -388,7 +494,7 @@ object FtpCfgDlg: TFtpCfgDlg
   end
   object ApplyBtn: TButton
     Left = 189
-    Top = 211
+    Top = 237
     Width = 76
     Height = 25
     Anchors = [akLeft, akBottom]

@@ -367,7 +367,8 @@ void global_settings(void)
 					"\n"
 					PACKET_TYPE_HELP_TEXT
 					"\n"
-					"The suggested default packet type is `Type-2+`.\n"
+					"The suggested default packet type is `Type-2e`.  `Type-2+` packets sent\n"
+					"by a point are not interpreted correctly by some software (e.g. Squish).\n"
 				;
 				int k = cfg.default_packet_type;
 				k = uifc.list(WIN_RHT | WIN_SAV, 0, 0, 0, &k, 0, "Packet Type", pktTypeStringList);
@@ -1162,7 +1163,7 @@ USAGE:
 							"`Packet Type` is the type of outbound packet generated for this node.\n"
 							"    Incoming packet types are automatically detected from among the list\n"
 							"    of supported packet types (`2`, `2.2`, `2e`, and `2+`).\n"
-							"    The default outbound packet type is `2+`.\n"
+							"    The default outbound packet type is the global `Default Packet Type`.\n"
 							"\n"
 							"`Packet Password` is an optional password that may be added to outbound\n"
 							"    packets for this node.  Incoming packet passwords are compared with\n"
@@ -1370,7 +1371,7 @@ USAGE:
 								uifc.helpbuf =
 									"~ Packet Type ~\n\n"
 									"This is the packet header type that will be used in mail packets\n"
-									"created for this node.  SBBSecho defaults to creating `Type-2+` packets.\n"
+									"created for this node.  The default is the global `Default Packet Type`.\n"
 									"\n"
 									PACKET_TYPE_HELP_TEXT
 								;

@@ -20,9 +20,15 @@
  ****************************************************************************/
 
 #include "sbbs.h"
+#include "jsdocreg.h"
+
+#ifdef BUILD_JSDOCS
+static const char js_bbs_desc[] = "Controls the Terminal Server (traditional BBS) experience";
+#endif
 #include "js_request.h"
 #include "filedat.h"
 #include "readtext.h"
+
 
 #ifdef JAVASCRIPT
 
@@ -161,138 +167,6 @@ enum {
 	, BBS_PROP_OPTEXT
 };
 
-#ifdef BUILD_JSDOCS
-static const char* bbs_prop_desc[] = {
-	"System status bit-flags (see <tt>SS_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions)"
-	, "Startup options bit-flags (see <tt>BBS_OPT_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions)"
-	, "Answer time, in <i>time_t</i> format"
-	, "Logon time, in <i>time_t</i> format"
-	, "System logon number of the current user's logon, or 0 if the logon was not counted in the system statistics"
-	, "Time from which user's time left is calculated, in <i>time_t</i> format"
-	, "Current file new-scan time, in <i>time_t</i> format"
-	, "Previous file new-scan time, in <i>time_t</i> format"
-	, "Online (see <tt>ON_*</tt> in <tt>sbbsdefs.js</tt> for valid values)"
-	, "Time left (in seconds)"
-	, "Time of next exclusive event (in <i>time_t</i> format), or 0 if none"
-	, "Internal code of next exclusive event"
-
-	, "First node number (of this instance of Synchronet)"
-	, "Last node number (of this instance of Synchronet)"
-
-	, "Current node number"
-	, "Current node settings bit-flags (see <tt>NM_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions)"
-	, "Current node status value (see <tt>nodedefs.js</tt> for valid values)"
-	, "Current node error counter"
-	, "Current node action (see <tt>nodedefs.js</tt> for valid values)"
-	, "Current node user number (<i>useron</i> value)"
-	, "Current node connection type (see <tt>nodedefs.js</tt> for valid values)"
-	, "Current node misc value (see <tt>nodedefs.js</tt> for valid values)"
-	, "Current node aux value"
-	, "Current node extended aux (<i>extaux</i>) value"
-	, "Validation feedback user for this node (or 0 for no validation feedback required)"
-
-	, "Bytes uploaded during this session"
-	, "Bytes downloaded during this session"
-	, "Files uploaded during this session"
-	, "Files downloaded during this session"
-	, "Messages posted during this session"
-	, "E-mails sent during this session"
-	, "Feedback messages sent during this session"
-	, "Messages read during this session"
-
-	, "Menu subdirectory (overrides default)"
-	, "Menu file (overrides default)"
-	, "Total main menu commands received from user during this session"
-	, "Total file menu commands received from user during this session"
-
-	, "Current message group"
-	, "Current message sub-board"
-	, "Current message sub-board internal code"
-	, "Current file library"
-	, "Current file directory"
-	, "Current file directory internal code"
-
-	, "Remote connection type"
-	, "Login name given during RLogin negotiation"
-	, "Password specified during RLogin negotiation"
-	, "Terminal specified during RLogin negotiation"
-	, "Client name"
-
-	, "Error level returned from last executed external program"
-
-	/* READ ONLY */
-	, "Message group name of message being read"
-	, "Message group description of message being read"
-	, "Message group number of message being read"
-	, "Sub-board name of message being read"
-	, "Sub-board description of message being read"
-	, "Sub-board internal code of message being read"
-	, "Sub-board number of message being read"
-	, "Message base attributes"
-	, "Highest message number in message base"
-	, "Total number of messages in message base"
-	, "Number of messages loaded from message base"
-	, "Current message number in message base"
-
-	/* READ ONLY */
-	, "Message recipient name"
-	, "Message recipient extension"
-	, "Message recipient network address"
-	, "Message recipient agent type"
-	, "Message sender name"
-	, "Message sender extension"
-	, "Message sender network address"
-	, "Message sender BBS ID"
-	, "Message sender agent type"
-	, "Message reply-to name"
-	, "Message reply-to extension"
-	, "Message reply-to network address"
-	, "Message reply-to agent type"
-	, "Message subject"
-	, "Message date/time"
-	, "Message time zone"
-	, "Message date/time imported"
-	, "Message attributes"
-	, "Message auxiliary attributes"
-	, "Message network attributes"
-	, "Message header offset"
-	, "Message number (unique, monotonically incrementing)"
-	, "Message expiration"
-	, "Message forwarded"
-	, "Message thread identifier (0 if unknown)"
-	, "Message thread, back message number"
-	, "Message thread, next message number"
-	, "Message thread, message number of first reply to this message"
-	, "Message identifier"
-	, "Message replied-to identifier"
-	, "Message delivery attempt counter"
-
-	, "Message header displayed at top-of-screen"
-
-	, "File name"
-	, "File description"
-	, "File directory (number)"
-	, "File attribute flags"
-	, "File date"
-	, "File size (in bytes)"
-	, "File credit value"
-	, "File uploader (user name)"
-	, "File upload date"
-	, "File last-download date"
-	, "File download count"
-
-	, "Most recent file download rate (in characters/bytes per second)"
-	, "Number of files in batch upload queue"
-	, "Number of files in batch download queue"
-	, "Number of bytes in batch download queue"
-	, "Cost (in credits) to download all files in batch download queue"
-	, "Estimated time (in seconds) to download all files in batch download queue"
-
-	, "Current command shell/module <i>command string</i> value (see <tt>STR</tt> @-code)"
-	, "Optional text string to be displayed to user in a menu/text file (see <tt>OPTEXT</tt> @-code)"
-	, NULL
-};
-#endif
 
 extern JSClass js_bbs_class; // defined later
 static sbbs_t *js_GetPrivate(JSContext *cx, JSObject *obj)
@@ -1032,127 +906,239 @@ static JSBool js_bbs_set(JSContext *cx, JSObject *obj, jsid id, JSBool strict, j
 static jsSyncPropertySpec js_bbs_properties[] = {
 /*		 name				,tinyid					,flags				,ver	*/
 
-	{   "sys_status", BBS_PROP_SYS_STATUS, JSPROP_ENUMERATE, 310},
-	{   "startup_options", BBS_PROP_STARTUP_OPT, JSPROP_ENUMERATE, 310},
-	{   "answer_time", BBS_PROP_ANSWER_TIME, JSPROP_ENUMERATE, 310},
-	{   "logon_time", BBS_PROP_LOGON_TIME, JSPROP_ENUMERATE, 310},
-	{   "logon_number", BBS_PROP_LOGON_NUMBER, PROP_READONLY, 322},
-	{   "start_time", BBS_PROP_START_TIME, JSPROP_ENUMERATE, 314},
-	{   "new_file_time", BBS_PROP_NS_TIME, JSPROP_ENUMERATE, 310},
-	{   "last_new_file_time", BBS_PROP_LAST_NS_TIME, JSPROP_ENUMERATE, 310},
-	{   "online", BBS_PROP_ONLINE, JSPROP_ENUMERATE, 310},
-	{   "timeleft", BBS_PROP_TIMELEFT, JSPROP_READONLY, 310},                   /* alias */
-	{   "time_left", BBS_PROP_TIMELEFT, PROP_READONLY, 311},
-	{   "event_time", BBS_PROP_EVENT_TIME, PROP_READONLY, 311},
-	{   "event_code", BBS_PROP_EVENT_CODE, PROP_READONLY, 311},
-	{   "first_node", BBS_PROP_FIRST_NODE, PROP_READONLY, 320},
-	{   "last_node", BBS_PROP_LAST_NODE, PROP_READONLY, 320},
-	{   "node_num", BBS_PROP_NODE_NUM, PROP_READONLY, 310},
-	{   "node_settings", BBS_PROP_NODE_SETTINGS, JSPROP_ENUMERATE, 310},
-	{   "node_status", BBS_PROP_NODE_STATUS, PROP_READONLY, 31700},
-	{   "node_errors", BBS_PROP_NODE_ERRORS, PROP_READONLY, 31700},
-	{   "node_action", BBS_PROP_NODE_ACTION, JSPROP_ENUMERATE, 310},
-	{   "node_useron", BBS_PROP_NODE_USERON, PROP_READONLY, 31700},
-	{   "node_connection", BBS_PROP_NODE_CONNECTION, PROP_READONLY, 31700},
-	{   "node_misc", BBS_PROP_NODE_MISC, PROP_READONLY, 31700},
-	{   "node_aux", BBS_PROP_NODE_AUX, PROP_READONLY, 31700},
-	{   "node_extaux", BBS_PROP_NODE_EXTAUX, PROP_READONLY, 31700},
-	{   "node_val_user", BBS_PROP_NODE_VAL_USER, JSPROP_ENUMERATE, 310},
-	{   "logon_ulb", BBS_PROP_LOGON_ULB, JSPROP_ENUMERATE, 310},
-	{   "logon_dlb", BBS_PROP_LOGON_DLB, JSPROP_ENUMERATE, 310},
-	{   "logon_uls", BBS_PROP_LOGON_ULS, JSPROP_ENUMERATE, 310},
-	{   "logon_dls", BBS_PROP_LOGON_DLS, JSPROP_ENUMERATE, 310},
-	{   "logon_posts", BBS_PROP_LOGON_POSTS, JSPROP_ENUMERATE, 310},
-	{   "logon_emails", BBS_PROP_LOGON_EMAILS, JSPROP_ENUMERATE, 310},
-	{   "logon_fbacks", BBS_PROP_LOGON_FBACKS, JSPROP_ENUMERATE, 310},
-	{   "posts_read", BBS_PROP_POSTS_READ, JSPROP_ENUMERATE, 310},
-	{   "menu_dir", BBS_PROP_MENU_DIR, JSPROP_ENUMERATE, 310},
-	{   "menu_file", BBS_PROP_MENU_FILE, JSPROP_ENUMERATE, 310},
-	{   "main_cmds", BBS_PROP_MAIN_CMDS, JSPROP_ENUMERATE, 310},
-	{   "file_cmds", BBS_PROP_FILE_CMDS, JSPROP_ENUMERATE, 310},
-	{   "curgrp", BBS_PROP_CURGRP, JSPROP_ENUMERATE, 310},
-	{   "cursub", BBS_PROP_CURSUB, JSPROP_ENUMERATE, 310},
-	{   "cursub_code", BBS_PROP_CURSUB_CODE, JSPROP_ENUMERATE, 314},
-	{   "curlib", BBS_PROP_CURLIB, JSPROP_ENUMERATE, 310},
-	{   "curdir", BBS_PROP_CURDIR, JSPROP_ENUMERATE, 310},
-	{   "curdir_code", BBS_PROP_CURDIR_CODE, JSPROP_ENUMERATE, 314},
-	{   "connection", BBS_PROP_CONNECTION, PROP_READONLY, 310},
-	{   "rlogin_name", BBS_PROP_RLOGIN_NAME, JSPROP_ENUMERATE, 310},
-	{   "rlogin_password", BBS_PROP_RLOGIN_PASS, JSPROP_ENUMERATE, 315},
-	{   "rlogin_terminal", BBS_PROP_RLOGIN_TERM, JSPROP_ENUMERATE, 316},
-	{   "client_name", BBS_PROP_CLIENT_NAME, JSPROP_ENUMERATE, 310},
-	{   "errorlevel", BBS_PROP_ERRORLEVEL, PROP_READONLY, 312},
+	{   "sys_status", BBS_PROP_SYS_STATUS, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("System status bit-flags (see `SS_*` in `sbbsdefs.js` for bit definitions)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "startup_options", BBS_PROP_STARTUP_OPT, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Startup options bit-flags (see `BBS_OPT_*` in `sbbsdefs.js` for bit definitions)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "answer_time", BBS_PROP_ANSWER_TIME, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Answer time, in *time_t* format") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "logon_time", BBS_PROP_LOGON_TIME, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Logon time, in *time_t* format") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "logon_number", BBS_PROP_LOGON_NUMBER, PROP_READONLY, 322
+		, JSDOCSTR("System logon number of the current user's logon, or 0 if the logon was not counted in the system statistics") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "start_time", BBS_PROP_START_TIME, JSPROP_ENUMERATE, 314
+		, JSDOCSTR("Time from which user's time left is calculated, in *time_t* format") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "new_file_time", BBS_PROP_NS_TIME, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Current file new-scan time, in *time_t* format") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "last_new_file_time", BBS_PROP_LAST_NS_TIME, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Previous file new-scan time, in *time_t* format") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "online", BBS_PROP_ONLINE, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Online (see `ON_*` in `sbbsdefs.js` for valid values)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "timeleft", BBS_PROP_TIMELEFT, JSPROP_READONLY, 310, NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},                   /* alias */
+	{   "time_left", BBS_PROP_TIMELEFT, PROP_READONLY, 311
+		, JSDOCSTR("Time left (in seconds)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "event_time", BBS_PROP_EVENT_TIME, PROP_READONLY, 311
+		, JSDOCSTR("Time of next exclusive event (in *time_t* format), or 0 if none") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "event_code", BBS_PROP_EVENT_CODE, PROP_READONLY, 311
+		, JSDOCSTR("Internal code of next exclusive event") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "first_node", BBS_PROP_FIRST_NODE, PROP_READONLY, 320
+		, JSDOCSTR("First node number (of this instance of Synchronet)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "last_node", BBS_PROP_LAST_NODE, PROP_READONLY, 320
+		, JSDOCSTR("Last node number (of this instance of Synchronet)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "node_num", BBS_PROP_NODE_NUM, PROP_READONLY, 310
+		, JSDOCSTR("Current node number") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "node_settings", BBS_PROP_NODE_SETTINGS, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Current node settings bit-flags (see `NM_*` in `sbbsdefs.js` for bit definitions)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "node_status", BBS_PROP_NODE_STATUS, PROP_READONLY, 31700
+		, JSDOCSTR("Current node status value (see `nodedefs.js` for valid values)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "node_errors", BBS_PROP_NODE_ERRORS, PROP_READONLY, 31700
+		, JSDOCSTR("Current node error counter") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "node_action", BBS_PROP_NODE_ACTION, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Current node action (see `nodedefs.js` for valid values)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "node_useron", BBS_PROP_NODE_USERON, PROP_READONLY, 31700
+		, JSDOCSTR("Current node user number (*useron* value)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "node_connection", BBS_PROP_NODE_CONNECTION, PROP_READONLY, 31700
+		, JSDOCSTR("Current node connection type (see `nodedefs.js` for valid values)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "node_misc", BBS_PROP_NODE_MISC, PROP_READONLY, 31700
+		, JSDOCSTR("Current node misc value (see `nodedefs.js` for valid values)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "node_aux", BBS_PROP_NODE_AUX, PROP_READONLY, 31700
+		, JSDOCSTR("Current node aux value") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "node_extaux", BBS_PROP_NODE_EXTAUX, PROP_READONLY, 31700
+		, JSDOCSTR("Current node extended aux (*extaux*) value") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "node_val_user", BBS_PROP_NODE_VAL_USER, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Validation feedback user for this node (or 0 for no validation feedback required)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "logon_ulb", BBS_PROP_LOGON_ULB, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Bytes uploaded during this session") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "logon_dlb", BBS_PROP_LOGON_DLB, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Bytes downloaded during this session") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "logon_uls", BBS_PROP_LOGON_ULS, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Files uploaded during this session") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "logon_dls", BBS_PROP_LOGON_DLS, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Files downloaded during this session") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "logon_posts", BBS_PROP_LOGON_POSTS, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Messages posted during this session") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "logon_emails", BBS_PROP_LOGON_EMAILS, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("E-mails sent during this session") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "logon_fbacks", BBS_PROP_LOGON_FBACKS, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Feedback messages sent during this session") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "posts_read", BBS_PROP_POSTS_READ, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Messages read during this session") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "menu_dir", BBS_PROP_MENU_DIR, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Menu subdirectory (overrides default)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "menu_file", BBS_PROP_MENU_FILE, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Menu file (overrides default)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "main_cmds", BBS_PROP_MAIN_CMDS, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Total main menu commands received from user during this session") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "file_cmds", BBS_PROP_FILE_CMDS, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Total file menu commands received from user during this session") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "curgrp", BBS_PROP_CURGRP, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Current message group") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "cursub", BBS_PROP_CURSUB, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Current message sub-board") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "cursub_code", BBS_PROP_CURSUB_CODE, JSPROP_ENUMERATE, 314
+		, JSDOCSTR("Current message sub-board internal code") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "curlib", BBS_PROP_CURLIB, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Current file library") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "curdir", BBS_PROP_CURDIR, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Current file directory") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "curdir_code", BBS_PROP_CURDIR_CODE, JSPROP_ENUMERATE, 314
+		, JSDOCSTR("Current file directory internal code") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "connection", BBS_PROP_CONNECTION, PROP_READONLY, 310
+		, JSDOCSTR("Remote connection type") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "rlogin_name", BBS_PROP_RLOGIN_NAME, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Login name given during RLogin negotiation") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "rlogin_password", BBS_PROP_RLOGIN_PASS, JSPROP_ENUMERATE, 315
+		, JSDOCSTR("Password specified during RLogin negotiation") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "rlogin_terminal", BBS_PROP_RLOGIN_TERM, JSPROP_ENUMERATE, 316
+		, JSDOCSTR("Terminal specified during RLogin negotiation") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "client_name", BBS_PROP_CLIENT_NAME, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Client name") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "errorlevel", BBS_PROP_ERRORLEVEL, PROP_READONLY, 312
+		, JSDOCSTR("Error level returned from last executed external program") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 
-	{   "smb_group", BBS_PROP_SMB_GROUP, PROP_READONLY, 310},
-	{   "smb_group_desc", BBS_PROP_SMB_GROUP_DESC, PROP_READONLY, 310},
-	{   "smb_group_number", BBS_PROP_SMB_GROUP_NUM, PROP_READONLY, 310},
-	{   "smb_sub", BBS_PROP_SMB_SUB, PROP_READONLY, 310},
-	{   "smb_sub_desc", BBS_PROP_SMB_SUB_DESC, PROP_READONLY, 310},
-	{   "smb_sub_code", BBS_PROP_SMB_SUB_CODE, PROP_READONLY, 310},
-	{   "smb_sub_number", BBS_PROP_SMB_SUB_NUM, PROP_READONLY, 310},
-	{   "smb_attr", BBS_PROP_SMB_ATTR, PROP_READONLY, 310},
-	{   "smb_last_msg", BBS_PROP_SMB_LAST_MSG, PROP_READONLY, 310},
-	{   "smb_total_msgs", BBS_PROP_SMB_TOTAL_MSGS, PROP_READONLY, 310},
-	{   "smb_msgs", BBS_PROP_SMB_MSGS, PROP_READONLY, 310},
-	{   "smb_curmsg", BBS_PROP_SMB_CURMSG, JSPROP_ENUMERATE, 310},
+	{   "smb_group", BBS_PROP_SMB_GROUP, PROP_READONLY, 310
+		, JSDOCSTR("Message group name of message being read") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "smb_group_desc", BBS_PROP_SMB_GROUP_DESC, PROP_READONLY, 310
+		, JSDOCSTR("Message group description of message being read") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "smb_group_number", BBS_PROP_SMB_GROUP_NUM, PROP_READONLY, 310
+		, JSDOCSTR("Message group number of message being read") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "smb_sub", BBS_PROP_SMB_SUB, PROP_READONLY, 310
+		, JSDOCSTR("Sub-board name of message being read") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "smb_sub_desc", BBS_PROP_SMB_SUB_DESC, PROP_READONLY, 310
+		, JSDOCSTR("Sub-board description of message being read") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "smb_sub_code", BBS_PROP_SMB_SUB_CODE, PROP_READONLY, 310
+		, JSDOCSTR("Sub-board internal code of message being read") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "smb_sub_number", BBS_PROP_SMB_SUB_NUM, PROP_READONLY, 310
+		, JSDOCSTR("Sub-board number of message being read") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "smb_attr", BBS_PROP_SMB_ATTR, PROP_READONLY, 310
+		, JSDOCSTR("Message base attributes") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "smb_last_msg", BBS_PROP_SMB_LAST_MSG, PROP_READONLY, 310
+		, JSDOCSTR("Highest message number in message base") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "smb_total_msgs", BBS_PROP_SMB_TOTAL_MSGS, PROP_READONLY, 310
+		, JSDOCSTR("Total number of messages in message base") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "smb_msgs", BBS_PROP_SMB_MSGS, PROP_READONLY, 310
+		, JSDOCSTR("Number of messages loaded from message base") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "smb_curmsg", BBS_PROP_SMB_CURMSG, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Current message number in message base") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 
-	{   "msg_to", BBS_PROP_MSG_TO, PROP_READONLY, 310},
-	{   "msg_to_ext", BBS_PROP_MSG_TO_EXT, PROP_READONLY, 310},
-	{   "msg_to_net", BBS_PROP_MSG_TO_NET, PROP_READONLY, 310},
-	{   "msg_to_agent", BBS_PROP_MSG_TO_AGENT, PROP_READONLY, 310},
-	{   "msg_from", BBS_PROP_MSG_FROM, PROP_READONLY, 310},
-	{   "msg_from_ext", BBS_PROP_MSG_FROM_EXT, PROP_READONLY, 310},
-	{   "msg_from_net", BBS_PROP_MSG_FROM_NET, PROP_READONLY, 310},
-	{   "msg_from_bbsid", BBS_PROP_MSG_FROM_BBSID, PROP_READONLY, 31802},
-	{   "msg_from_agent", BBS_PROP_MSG_FROM_AGENT, PROP_READONLY, 310},
-	{   "msg_replyto", BBS_PROP_MSG_REPLYTO, PROP_READONLY, 310},
-	{   "msg_replyto_ext", BBS_PROP_MSG_REPLYTO_EXT, PROP_READONLY, 310},
-	{   "msg_replyto_net", BBS_PROP_MSG_REPLYTO_NET, PROP_READONLY, 310},
-	{   "msg_replyto_agent", BBS_PROP_MSG_REPLYTO_AGENT, PROP_READONLY, 310},
-	{   "msg_subject", BBS_PROP_MSG_SUBJECT, PROP_READONLY, 310},
-	{   "msg_date", BBS_PROP_MSG_DATE, PROP_READONLY, 310},
-	{   "msg_timezone", BBS_PROP_MSG_TIMEZONE, PROP_READONLY, 310},
-	{   "msg_date_imported", BBS_PROP_MSG_DATE_IMPORTED, PROP_READONLY, 310},
-	{   "msg_attr", BBS_PROP_MSG_ATTR, PROP_READONLY, 310},
-	{   "msg_auxattr", BBS_PROP_MSG_AUXATTR, PROP_READONLY, 310},
-	{   "msg_netattr", BBS_PROP_MSG_NETATTR, PROP_READONLY, 310},
-	{   "msg_offset", BBS_PROP_MSG_OFFSET, PROP_READONLY, 310},
-	{   "msg_number", BBS_PROP_MSG_NUMBER, JSPROP_ENUMERATE, 310},
-	{   "msg_expiration", BBS_PROP_MSG_EXPIRATION, PROP_READONLY, 310},
-	{   "msg_forwarded", BBS_PROP_MSG_FORWARDED, PROP_READONLY, 310},
-	{   "msg_thread_id", BBS_PROP_MSG_THREAD_BACK, PROP_READONLY, 316},
-	{   "msg_thread_back", BBS_PROP_MSG_THREAD_BACK, PROP_READONLY, 312},
-	{   "msg_thread_orig", BBS_PROP_MSG_THREAD_BACK, JSPROP_READONLY, 310},     /* alias */
-	{   "msg_thread_next", BBS_PROP_MSG_THREAD_NEXT, PROP_READONLY, 310},
-	{   "msg_thread_first", BBS_PROP_MSG_THREAD_FIRST, PROP_READONLY, 310},
-	{   "msg_id", BBS_PROP_MSG_ID, PROP_READONLY, 310},
-	{   "msg_reply_id", BBS_PROP_MSG_REPLY_ID, PROP_READONLY, 310},
+	{   "msg_to", BBS_PROP_MSG_TO, PROP_READONLY, 310
+		, JSDOCSTR("Message recipient name") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "msg_to_ext", BBS_PROP_MSG_TO_EXT, PROP_READONLY, 310
+		, JSDOCSTR("Message recipient extension") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "msg_to_net", BBS_PROP_MSG_TO_NET, PROP_READONLY, 310
+		, JSDOCSTR("Message recipient network address") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "msg_to_agent", BBS_PROP_MSG_TO_AGENT, PROP_READONLY, 310
+		, JSDOCSTR("Message recipient agent type") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_from", BBS_PROP_MSG_FROM, PROP_READONLY, 310
+		, JSDOCSTR("Message sender name") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "msg_from_ext", BBS_PROP_MSG_FROM_EXT, PROP_READONLY, 310
+		, JSDOCSTR("Message sender extension") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "msg_from_net", BBS_PROP_MSG_FROM_NET, PROP_READONLY, 310
+		, JSDOCSTR("Message sender network address") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "msg_from_bbsid", BBS_PROP_MSG_FROM_BBSID, PROP_READONLY, 31802
+		, JSDOCSTR("Message sender BBS ID") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "msg_from_agent", BBS_PROP_MSG_FROM_AGENT, PROP_READONLY, 310
+		, JSDOCSTR("Message sender agent type") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_replyto", BBS_PROP_MSG_REPLYTO, PROP_READONLY, 310
+		, JSDOCSTR("Message reply-to name") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "msg_replyto_ext", BBS_PROP_MSG_REPLYTO_EXT, PROP_READONLY, 310
+		, JSDOCSTR("Message reply-to extension") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "msg_replyto_net", BBS_PROP_MSG_REPLYTO_NET, PROP_READONLY, 310
+		, JSDOCSTR("Message reply-to network address") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "msg_replyto_agent", BBS_PROP_MSG_REPLYTO_AGENT, PROP_READONLY, 310
+		, JSDOCSTR("Message reply-to agent type") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_subject", BBS_PROP_MSG_SUBJECT, PROP_READONLY, 310
+		, JSDOCSTR("Message subject") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "msg_date", BBS_PROP_MSG_DATE, PROP_READONLY, 310
+		, JSDOCSTR("Message date/time") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_timezone", BBS_PROP_MSG_TIMEZONE, PROP_READONLY, 310
+		, JSDOCSTR("Message time zone") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_date_imported", BBS_PROP_MSG_DATE_IMPORTED, PROP_READONLY, 310
+		, JSDOCSTR("Message date/time imported") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_attr", BBS_PROP_MSG_ATTR, PROP_READONLY, 310
+		, JSDOCSTR("Message attributes") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_auxattr", BBS_PROP_MSG_AUXATTR, PROP_READONLY, 310
+		, JSDOCSTR("Message auxiliary attributes") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_netattr", BBS_PROP_MSG_NETATTR, PROP_READONLY, 310
+		, JSDOCSTR("Message network attributes") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_offset", BBS_PROP_MSG_OFFSET, PROP_READONLY, 310
+		, JSDOCSTR("Message header offset") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_number", BBS_PROP_MSG_NUMBER, JSPROP_ENUMERATE, 310
+		, JSDOCSTR("Message number (unique, monotonically incrementing)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_expiration", BBS_PROP_MSG_EXPIRATION, PROP_READONLY, 310
+		, JSDOCSTR("Message expiration") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_forwarded", BBS_PROP_MSG_FORWARDED, PROP_READONLY, 310
+		, JSDOCSTR("Message forwarded") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_thread_id", BBS_PROP_MSG_THREAD_BACK, PROP_READONLY, 316
+		, JSDOCSTR("Message thread identifier (0 if unknown)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_thread_back", BBS_PROP_MSG_THREAD_BACK, PROP_READONLY, 312
+		, JSDOCSTR("Message thread, back message number") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_thread_orig", BBS_PROP_MSG_THREAD_BACK, JSPROP_READONLY, 310, NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},     /* alias */
+	{   "msg_thread_next", BBS_PROP_MSG_THREAD_NEXT, PROP_READONLY, 310
+		, JSDOCSTR("Message thread, next message number") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_thread_first", BBS_PROP_MSG_THREAD_FIRST, PROP_READONLY, 310
+		, JSDOCSTR("Message thread, message number of first reply to this message") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "msg_id", BBS_PROP_MSG_ID, PROP_READONLY, 310
+		, JSDOCSTR("Message identifier") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "msg_reply_id", BBS_PROP_MSG_REPLY_ID, PROP_READONLY, 310
+		, JSDOCSTR("Message replied-to identifier") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "msg_delivery_attempts", BBS_PROP_MSG_DELIVERY_ATTEMPTS
-		, PROP_READONLY, 310},
+		, PROP_READONLY, 310
+		, JSDOCSTR("Message delivery attempt counter") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 
-	{   "msghdr_top_of_screen", BBS_PROP_MSGHDR_TOS, PROP_READONLY, 31702},
+	{   "msghdr_top_of_screen", BBS_PROP_MSGHDR_TOS, PROP_READONLY, 31702
+		, JSDOCSTR("Message header displayed at top-of-screen") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 
-	{   "file_name", BBS_PROP_FILE_NAME, PROP_READONLY, 317},
-	{   "file_description", BBS_PROP_FILE_DESC, PROP_READONLY, 317},
-	{   "file_dir_number", BBS_PROP_FILE_DIR, PROP_READONLY, 317},
-	{   "file_attr", BBS_PROP_FILE_ATTR, PROP_READONLY, 317},
-	{   "file_date", BBS_PROP_FILE_DATE, PROP_READONLY, 317},
-	{   "file_size", BBS_PROP_FILE_SIZE, PROP_READONLY, 317},
-	{   "file_credits", BBS_PROP_FILE_CREDITS, PROP_READONLY, 317},
-	{   "file_uploader", BBS_PROP_FILE_ULER, PROP_READONLY, 317},
-	{   "file_upload_date", BBS_PROP_FILE_DATE_ULED, PROP_READONLY, 317},
-	{   "file_download_date", BBS_PROP_FILE_DATE_DLED, PROP_READONLY, 317},
-	{   "file_download_count", BBS_PROP_FILE_TIMES_DLED, PROP_READONLY, 317},
+	{   "file_name", BBS_PROP_FILE_NAME, PROP_READONLY, 317
+		, JSDOCSTR("File name") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "file_description", BBS_PROP_FILE_DESC, PROP_READONLY, 317
+		, JSDOCSTR("File description") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "file_dir_number", BBS_PROP_FILE_DIR, PROP_READONLY, 317
+		, JSDOCSTR("File directory (number)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "file_attr", BBS_PROP_FILE_ATTR, PROP_READONLY, 317
+		, JSDOCSTR("File attribute flags") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "file_date", BBS_PROP_FILE_DATE, PROP_READONLY, 317
+		, JSDOCSTR("File date") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "file_size", BBS_PROP_FILE_SIZE, PROP_READONLY, 317
+		, JSDOCSTR("File size (in bytes)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "file_credits", BBS_PROP_FILE_CREDITS, PROP_READONLY, 317
+		, JSDOCSTR("File credit value") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "file_uploader", BBS_PROP_FILE_ULER, PROP_READONLY, 317
+		, JSDOCSTR("File uploader (user name)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "file_upload_date", BBS_PROP_FILE_DATE_ULED, PROP_READONLY, 317
+		, JSDOCSTR("File upload date") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "file_download_date", BBS_PROP_FILE_DATE_DLED, PROP_READONLY, 317
+		, JSDOCSTR("File last-download date") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "file_download_count", BBS_PROP_FILE_TIMES_DLED, PROP_READONLY, 317
+		, JSDOCSTR("File download count") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 
-	{   "download_cps", BBS_PROP_DOWNLOAD_CPS, PROP_READONLY, 320},
-	{   "batch_upload_total", BBS_PROP_BATCH_UPLOAD_TOTAL, PROP_READONLY, 310},
-	{   "batch_dnload_total", BBS_PROP_BATCH_DNLOAD_TOTAL, PROP_READONLY, 310},
-	{   "batch_dnload_bytes", BBS_PROP_BATCH_DNLOAD_BYTES, PROP_READONLY, 321},
-	{   "batch_dnload_cost" , BBS_PROP_BATCH_DNLOAD_COST , PROP_READONLY, 321},
-	{   "batch_dnload_time" , BBS_PROP_BATCH_DNLOAD_TIME , PROP_READONLY, 321},
+	{   "download_cps", BBS_PROP_DOWNLOAD_CPS, PROP_READONLY, 320
+		, JSDOCSTR("Most recent file download rate (in characters/bytes per second)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "batch_upload_total", BBS_PROP_BATCH_UPLOAD_TOTAL, PROP_READONLY, 310
+		, JSDOCSTR("Number of files in batch upload queue") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "batch_dnload_total", BBS_PROP_BATCH_DNLOAD_TOTAL, PROP_READONLY, 310
+		, JSDOCSTR("Number of files in batch download queue") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "batch_dnload_bytes", BBS_PROP_BATCH_DNLOAD_BYTES, PROP_READONLY, 321
+		, JSDOCSTR("Number of bytes in batch download queue") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "batch_dnload_cost" , BBS_PROP_BATCH_DNLOAD_COST , PROP_READONLY, 321
+		, JSDOCSTR("Cost (in credits) to download all files in batch download queue") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "batch_dnload_time" , BBS_PROP_BATCH_DNLOAD_TIME , PROP_READONLY, 321
+		, JSDOCSTR("Estimated time (in seconds) to download all files in batch download queue") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 
-	{   "command_str", BBS_PROP_COMMAND_STR, JSPROP_ENUMERATE, 314},
-	{   "optext", BBS_PROP_OPTEXT, JSPROP_ENUMERATE, 321},
+	{   "command_str", BBS_PROP_COMMAND_STR, JSPROP_ENUMERATE, 314
+		, JSDOCSTR("Current command shell/module *command string* value (see `STR` @-code)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "optext", BBS_PROP_OPTEXT, JSPROP_ENUMERATE, 321
+		, JSDOCSTR("Optional text string to be displayed to user in a menu/text file (see `OPTEXT` @-code)") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{0}
 };
 
@@ -1379,6 +1365,60 @@ js_exec(JSContext *cx, uintN argc, jsval *arglist)
 	free(cstr);
 	free(p_startup_dir);
 	JS_RESUMEREQUEST(cx, rc);
+
+	return JS_TRUE;
+}
+
+static JSBool
+js_exec_mod(JSContext *cx, uintN argc, jsval *arglist)
+{
+	jsval *    argv = JS_ARGV(cx, arglist);
+	sbbs_t*    sbbs;
+	jsrefcount rc;
+	char*      key;
+	char*      args = NULL;
+	bool       invoked = false;
+	int        result;
+
+	if ((sbbs = js_GetPrivate(cx, JS_THIS_OBJECT(cx, arglist))) == NULL)
+		return JS_FALSE;
+
+	JS_SET_RVAL(cx, arglist, JSVAL_FALSE);
+
+	if (js_argcIsInsufficient(cx, argc, 1))
+		return JS_FALSE;
+
+	JSVALUE_TO_MSTRING(cx, argv[0], key, NULL);
+	HANDLE_PENDING(cx, key);
+	if (key == NULL)
+		return JS_FALSE;
+
+	if (argc > 1 && !JSVAL_IS_VOID(argv[1]) && !JSVAL_IS_NULL(argv[1])) {
+		JSVALUE_TO_MSTRING(cx, argv[1], args, NULL);
+		if (args == NULL || JS_IsExceptionPending(cx)) {
+			free(args);
+			free(key);
+			return JS_FALSE;
+		}
+	}
+
+	struct loadable_module* mod = get_loadable_module(&sbbs->cfg, key);
+	free(key);
+	if (mod == NULL) {
+		free(args);
+		return JS_TRUE;
+	}
+
+	rc = JS_SUSPENDREQUEST(cx);
+	if (args != NULL && *args != '\0')
+		result = sbbs->exec_mod(mod, &invoked, "%s", args);
+	else
+		result = sbbs->exec_mod(mod, &invoked);
+	free(args);
+	JS_RESUMEREQUEST(cx, rc);
+
+	if (invoked)
+		JS_SET_RVAL(cx, arglist, INT_TO_JSVAL(result));
 
 	return JS_TRUE;
 }
@@ -1857,6 +1897,12 @@ js_expand_atcodes(JSContext* cx, uintN argc, jsval* arglist)
 	if (js_argcIsInsufficient(cx, argc, 1))
 		return JS_FALSE;
 
+	bool measure = false;
+	if (argc > 1 && JSVAL_IS_BOOLEAN(argv[argc - 1])) {
+		measure = JSVAL_TO_BOOLEAN(argv[argc - 1]);
+		argc--;
+	}
+
 	JSVALUE_TO_MSTRING(cx, argv[0], instr, NULL);
 	if (instr == NULL)
 		return JS_FALSE;
@@ -1905,7 +1951,7 @@ js_expand_atcodes(JSContext* cx, uintN argc, jsval* arglist)
 	file_t* saved_file = sbbs->current_file;
 	if (fileptr != nullptr)
 		sbbs->current_file = fileptr;
-	sbbs->expand_atcodes(instr, result, sizeof result, msg);
+	sbbs->expand_atcodes(instr, result, sizeof result, msg, /* pmode: */ NULL, measure);
 	sbbs->current_file = saved_file;
 	free(instr);
 	smb_freefilemem(&file);
@@ -5230,44 +5276,47 @@ js_matchuserdata(JSContext *cx, uintN argc, jsval *arglist)
 
 static jsSyncMethodSpec js_bbs_functions[] = {
 	{"atcode",          js_atcode,          1,  JSTYPE_STRING,  JSDOCSTR("code_string")
-	 , JSDOCSTR("Return @-code value, specified <i>code</i> string does not include @ character delimiters.")
+	 , JSDOCSTR("Return @-code value, specified *code* string does not include @ character delimiters.")
 	 , 310
 	},
-	{"expand_atcodes",  js_expand_atcodes,  1,  JSTYPE_STRING,  JSDOCSTR("string [,<i>object</i> msg_header] or string, <i>object</i> file, <i>string</i> dir_code")
-	 , JSDOCSTR("Return string with @-code expanded values (some formatting and @-codes are not supported), "
-		        "using optional <tt>msg_header</tt> for <tt>MSG_*</tt> codes, or a FileBase <tt>file</tt> "
-		        "metadata object in the directory with internal code <tt>dir_code</tt> for <tt>FILE_*</tt> codes.")
+	{"expand_atcodes",  js_expand_atcodes,  1,  JSTYPE_STRING,  JSDOCSTR("string text [,object msg_header] [,bool measure=false] or string text, object file, "
+"string dir_code [,bool measure=false]")
+	 , JSDOCSTR("Return string with @-code expanded values (some formatting and @-codes are not "
+		        "supported), using optional `msg_header` for `MSG_*` codes, or a FileBase `file` metadata "
+		        "object in the directory with internal code `dir_code` for `FILE_*` codes. With *measure* "
+		        "`true`, @-codes that act rather than print text (e.g. `CLS`, `PAUSE`, `HOT`, `EXEC:`) are "
+		        "skipped, returning only the text the string would print, e.g. to measure its width "
+		        "(*measure* argument added in v3.22)")
 	 , 320
 	},
 	/* text.dat */
-	{"text",            js_text,            1,  JSTYPE_STRING,  JSDOCSTR("<i>number</i> index or <i>string</i> id [,<i>bool</i> default_text=false]")
-	 , JSDOCSTR("Return current text string (specified via 1-based string index number or identifier string) "
-		        "from <tt>text.dat</tt>, <tt>text.ini</tt> or replacement text or <i>null</i> upon error"
-		        "<p>"
-		        "<i>New in v3.20:</i><br>"
-		        "Passing <i>string</i> identifier (<tt>id</tt>) for fast/cached look-up of text string by ID.<br>"
-		        "Use <tt>bbs.text.<i>ID</i></tt> to obtain a text string index number from its corresponding ID (name).<br>"
-		        "The <tt>default_text</tt> argument can be used to get a <i>default</i> language (i.e. <tt>text.dat</tt> file) string value."
+	{"text",            js_text,            1,  JSTYPE_STRING,  JSDOCSTR("number|string index_or_id [,bool default_text=false]")
+	 , JSDOCSTR("Return current text string (specified via 1-based string index number or identifier "
+		        "string) from `text.dat`, `text.ini` or replacement text or *null* upon error\n"
+		        "\n*New in v3.20:*\\\nPassing *string* identifier (`id`) for fast/cached look-up of text "
+		        "string by ID.\\\nUse `bbs.text.`*`ID`*`` to obtain a text string index number from its "
+		        "corresponding ID (name).\\\nThe `default_text` argument can be used to get a *default* "
+		        "language (i.e. `text.dat` file) string value."
 		        )
 	 , 310
 	},
-	{"replace_text",    js_replace_text,    2,  JSTYPE_BOOLEAN, JSDOCSTR("<i>number</i> index or <i>string</i> id, text")
-	 , JSDOCSTR("Replace specified <tt>text.dat</tt> or <tt>text.ini</tt> string in memory.")
+	{"replace_text",    js_replace_text,    2,  JSTYPE_BOOLEAN, JSDOCSTR("number|string index_or_id, text")
+	 , JSDOCSTR("Replace specified `text.dat` or `text.ini` string in memory.")
 	 , 310
 	},
-	{"revert_text",     js_revert_text,     1,  JSTYPE_BOOLEAN, JSDOCSTR("[<i>number</i> index or <i>string</i> id]")
-	 , JSDOCSTR("Revert specified text string to original <tt>text.dat</tt> or <tt>text.ini</tt> string; "
-		        "if <i>index</i> and <i>id</i> are unspecified, reverts all text strings.")
+	{"revert_text",     js_revert_text,     1,  JSTYPE_BOOLEAN, JSDOCSTR("[number|string index_or_id]")
+	 , JSDOCSTR("Revert specified text string to original `text.dat` or `text.ini` string; if *index* and "
+		        "*id* are unspecified, reverts all text strings.")
 	 , 310
 	},
 	{"load_text",       js_load_text,       1,  JSTYPE_BOOLEAN, JSDOCSTR("filename")
-	 , JSDOCSTR("Load alternate text strings (in <tt>text.dat</tt> or <tt>text.ini</tt> format) from a file in the ctrl directory."
-		 "A <tt>.dat</tt> extension is automatically added to the filename if no extension was specified.<br>"
-		 "Note: <tt>text.ini</tt> support added to this method in v3.20c.")
+	 , JSDOCSTR("Load alternate text strings (in `text.dat` or `text.ini` format) from a file in the ctrl "
+		 "directory.A `.dat` extension is automatically added to the filename if no extension was "
+		 "specified.\\\nNote: `text.ini` support added to this method in v3.20c.")
 	 , 310
 	},
 	{"load_user_text",  js_load_user_text,  0,  JSTYPE_BOOLEAN, JSDOCSTR("")
-	 , JSDOCSTR("Load text strings from the user's selected language (<tt>ctrl/text.*.ini</tt>) file.")
+	 , JSDOCSTR("Load text strings from the user's selected language (`ctrl/text.*.ini`) file.")
 	 , 320
 	},
 	/* procedures */
@@ -5276,8 +5325,9 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , 310
 	},
 	{"login",           js_login,           4,  JSTYPE_BOOLEAN, JSDOCSTR("user_name [,password_prompt] [,user_password] [,system_password]")
-	 , JSDOCSTR("Login with <i>user_name</i>, displaying <i>password_prompt</i> for user's password (if required), "
-		        "optionally supplying the user's password and the system password as arguments so as to not be prompted.")
+	 , JSDOCSTR("Login with *user_name*, displaying *password_prompt* for user's password (if required), "
+		        "optionally supplying the user's password and the system password as arguments so as to "
+		        "not be prompted.")
 	 , 310
 	},
 	{"logon",           js_logon,           0,  JSTYPE_BOOLEAN, JSDOCSTR("")
@@ -5285,8 +5335,9 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , 310
 	},
 	{"logoff",          js_logoff,          1,  JSTYPE_BOOLEAN, JSDOCSTR("[prompt=true]")
-	 , JSDOCSTR("Initiate interactive user-logoff procedure, pass <tt>false</tt> for <i>prompt</i> argument to avoid yes/no prompt, returns <tt>false</tt> if denied logoff, "
-		        "hangs-up (disconnects) upon completion of logoff.")
+	 , JSDOCSTR("Initiate interactive user-logoff procedure, pass `false` for *prompt* argument to avoid "
+		        "yes/no prompt, returns `false` if denied logoff, hangs-up (disconnects) upon completion "
+		        "of logoff.")
 	 , 315
 	},
 	{"logout",          js_logout,          0,  JSTYPE_VOID,    JSDOCSTR("")
@@ -5297,10 +5348,10 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , JSDOCSTR("Hang-up (disconnect) the connected user/client immediately.")
 	 , 310
 	},
-	{"node_sync",       js_nodesync,        1,  JSTYPE_ALIAS },
+	{"node_sync",       js_nodesync,        1,  JSTYPE_ALIAS , NULL, NULL, 31007},
 	{"nodesync",        js_nodesync,        1,  JSTYPE_VOID,    JSDOCSTR("[clear-line=false]")
 	 , JSDOCSTR("Synchronize with node database, checks for messages, interruption, etc. (AKA node_sync), "
-		        "clears the current console line if there's a message to print when <i>clear-line</i> is <tt>true</tt>.")
+		        "clears the current console line if there's a message to print when *clear-line* is `true`.")
 	 , 310
 	},
 	{"auto_msg",        js_automsg,         0,  JSTYPE_VOID,    JSDOCSTR("")
@@ -5320,15 +5371,14 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , 310
 	},
 	{"qwk_download",    js_qwk_download,    0,  JSTYPE_BOOLEAN, JSDOCSTR("")
-	 , JSDOCSTR("Pack and send a QWK packet of new messages to the user. "
-		        "Message scan pointers are advanced only if the packet is sent successfully. "
-		        "The node's temporary directory is cleared afterwards.<br>"
-		        "Returns <tt>true</tt> if the packet was sent.")
+	 , JSDOCSTR("Pack and send a QWK packet of new messages to the user. Message scan pointers are "
+		        "advanced only if the packet is sent successfully. The node's temporary directory is "
+		        "cleared afterwards.\\\nReturns `true` if the packet was sent.")
 	 , 322
 	},
 	{"qwk_upload",      js_qwk_upload,      0,  JSTYPE_BOOLEAN, JSDOCSTR("")
-	 , JSDOCSTR("Receive and import a QWK reply (REP) packet from the user.<br>"
-		        "Returns <tt>true</tt> if a REP packet was received and imported.")
+	 , JSDOCSTR("Receive and import a QWK reply (REP) packet from the user.\\\n"
+		        "Returns `true` if a REP packet was received and imported.")
 	 , 322
 	},
 	{"get_archive_formats", js_get_archive_formats, 0, JSTYPE_ARRAY, JSDOCSTR("")
@@ -5340,7 +5390,7 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , 310
 	},
 	{"xtrn_sec",        js_xtrn_sec,        0,  JSTYPE_VOID,    JSDOCSTR("[section]")
-	 , JSDOCSTR("Enter the external programs section (or go directly to the specified <i>section</i>).")
+	 , JSDOCSTR("Enter the external programs section (or go directly to the specified *section*).")
 	 , 310
 	},
 	{"chat_sec",        js_chat_sec,        0,  JSTYPE_VOID,    JSDOCSTR("")
@@ -5351,7 +5401,7 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , JSDOCSTR("Display the file transfer policy.")
 	 , 310
 	},
-	{"xfer_prot_menu",  js_xfer_prot_menu,  0,  JSTYPE_STRING,  JSDOCSTR("[<i>bool</i> upload=false] [,<i>bool</i> batch=false]")
+	{"xfer_prot_menu",  js_xfer_prot_menu,  0,  JSTYPE_STRING,  JSDOCSTR("[bool upload=false] [,bool batch=false]")
 	 , JSDOCSTR("Display file transfer protocol menu, returns protocol command keys.")
 	 , 320
 	},
@@ -5368,15 +5418,17 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , 310
 	},
 	{"batch_add_file",  js_batch_add_file,  2,  JSTYPE_BOOLEAN, JSDOCSTR("dir_code, filename")
-	 , JSDOCSTR("Add a file, in the directory with internal code <tt>dir_code</tt>, to the batch download queue, "
-		        "displaying the reason when it can't be added. Returns <tt>false</tt> if it wasn't added or there's no such file.")
+	 , JSDOCSTR("Add a file, in the directory with internal code `dir_code`, to the batch download queue, "
+		        "displaying the reason when it can't be added. Returns `false` if it wasn't added or "
+		        "there's no such file.")
 	 , 322
 	},
 	{"view_file_info",  js_view_file_info,  2,  JSTYPE_NUMBER,  JSDOCSTR("dir_code, filename [,extended=true] [,search]")
-	 , JSDOCSTR("Display a file's extended information (or, when <tt>extended</tt> is <tt>false</tt>, its contents) "
-		        "and prompt for an action, as the built-in file lister does. When <i>search</i> (a search expression) "
-		        "is specified, an Extended File Info module may highlight what it found. Returns -1 if the file was added to the "
-		        "batch download queue, 1 for next (also returned when there's no such file), -2 for previous, or 0 for quit.")
+	 , JSDOCSTR("Display a file's extended information (or, when `extended` is `false`, its contents) and "
+		        "prompt for an action, as the built-in file lister does. When *search* (a search "
+		        "expression) is specified, an Extended File Info module may highlight what it found. "
+		        "Returns -1 if the file was added to the batch download queue, 1 for next (also returned "
+		        "when there's no such file), -2 for previous, or 0 for quit.")
 	 , 322
 	},
 	{"remove_file",     js_remove_file,     2,  JSTYPE_BOOLEAN, JSDOCSTR("dir_code, filename [,delete_file=false] [,remove_credits=false]")
@@ -5395,9 +5447,9 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , 322
 	},
 	{"batch_dnload_list", js_batch_dnload_list, 0, JSTYPE_ARRAY, JSDOCSTR("")
-	 , JSDOCSTR("Get the files in the current user's batch download queue: an array of objects with "
-		        "<tt>name</tt> (the filename) and <tt>dir</tt> (the directory's internal code, when the "
-		        "directory still exists) properties")
+	 , JSDOCSTR("Get the files in the current user's batch download queue: an array of objects with `name` "
+		        "(the filename) and `dir` (the directory's internal code, when the directory still exists) "
+		        "properties")
 	 , 322
 	},
 	{"batch_sort",      js_batch_sort,      1,  JSTYPE_BOOLEAN, JSDOCSTR("[upload_queue=false]")
@@ -5408,7 +5460,7 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , JSDOCSTR("Clear the batch download or batch upload queue.")
 	 , 320
 	},
-	{"batch_remove",    js_batch_remove,    2,  JSTYPE_NUMBER,  JSDOCSTR("<i>bool</i> upload_queue, <i>string</i> filename_or_pattern or <i>number</i> index")
+	{"batch_remove",    js_batch_remove,    2,  JSTYPE_NUMBER,  JSDOCSTR("bool upload_queue, string filename_or_pattern or bool upload_queue, number index")
 	 , JSDOCSTR("Remove one or more files from the batch download or batch upload queue.")
 	 , 320
 	},
@@ -5417,17 +5469,17 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , 319
 	},
 	{"send_file",       js_sendfile,        1,  JSTYPE_BOOLEAN, JSDOCSTR("filename [,protocol] [,description] [,autohang=true]")
-	 , JSDOCSTR("Send specified filename (complete path) to user via user-prompted "
-		        "(or optionally specified) protocol.<br>"
-		        "The optional <i>description</i> string is used for logging purposes.<br>"
-		        "When <i>autohang</i> is <tt>true</tt>, disconnect after transfer based on user's default setting."
+	 , JSDOCSTR("Send specified filename (complete path) to user via user-prompted (or optionally "
+		        "specified) protocol.\\\nThe optional *description* string is used for logging "
+		        "purposes.\\\nWhen *autohang* is `true`, disconnect after transfer based on user's default "
+		        "setting."
 		        )
 	 , 314
 	},
 	{"receive_file",    js_recvfile,        1,  JSTYPE_BOOLEAN, JSDOCSTR("filename [,protocol] [,autohang=true]")
-	 , JSDOCSTR("Received specified filename (complete path) from user via user-prompted "
-		        "(or optionally specified) protocol.<br>"
-		        "When <i>autohang</i> is <tt>true</tt>, disconnect after transfer based on user's default setting."
+	 , JSDOCSTR("Received specified filename (complete path) from user via user-prompted (or optionally "
+		        "specified) protocol.\\\nWhen *autohang* is `true`, disconnect after transfer based on "
+		        "user's default setting."
 		        )
 	 , 314
 	},
@@ -5447,19 +5499,19 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , JSDOCSTR("Display system information.")
 	 , 310
 	},
-	{"sub_info",        js_sub_info,        1,  JSTYPE_VOID,    JSDOCSTR("[sub-board=<i>current</i>]")
-	 , JSDOCSTR("Display message sub-board information (current <i>sub-board</i>, if unspecified).")
+	{"sub_info",        js_sub_info,        1,  JSTYPE_VOID,    JSDOCSTR("[sub-board=*current*]")
+	 , JSDOCSTR("Display message sub-board information (current *sub-board*, if unspecified).")
 	 , 310
 	},
-	{"dir_info",        js_dir_info,        0,  JSTYPE_VOID,    JSDOCSTR("[directory=<i>current</i>]")
-	 , JSDOCSTR("Display file directory information (current <i>directory</i>, if unspecified).")
+	{"dir_info",        js_dir_info,        0,  JSTYPE_VOID,    JSDOCSTR("[directory=*current*]")
+	 , JSDOCSTR("Display file directory information (current *directory*, if unspecified).")
 	 , 310
 	},
 	{"user_info",       js_user_info,       0,  JSTYPE_VOID,    JSDOCSTR("")
 	 , JSDOCSTR("Display current user information.")
 	 , 310
 	},
-	{"ver",             js_ver,             0,  JSTYPE_VOID,    JSDOCSTR("[<i>number</i> p_mode=P_CENTER | P_80COLS] [,<i>bool</i> verbose=true]")
+	{"ver",             js_ver,             0,  JSTYPE_VOID,    JSDOCSTR("[number p_mode=P_CENTER | P_80COLS] [,bool verbose=true]")
 	 , JSDOCSTR("Display BBS software version information.")
 	 , 310
 	},
@@ -5467,116 +5519,118 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , JSDOCSTR("Display system statistics.")
 	 , 310
 	},
-	{"node_stats",      js_node_stats,      0,  JSTYPE_VOID,    JSDOCSTR("[<i>number</i> node=<i>current</i>]")
+	{"node_stats",      js_node_stats,      0,  JSTYPE_VOID,    JSDOCSTR("[number node=*current*]")
 	 , JSDOCSTR("Display current (or specified) node statistics.")
 	 , 310
 	},
 	{"list_users",      js_userlist,        0,  JSTYPE_VOID,    JSDOCSTR("[mode=UL_ALL]")
-	 , JSDOCSTR("Display user list"
-		        "(see <tt>UL_*</tt> in <tt>sbbsdefs.js</tt> for valid <i>mode</i> values).")
+	 , JSDOCSTR("Display user list(see `UL_*` in `sbbsdefs.js` for valid *mode* values).")
 	 , 310
 	},
-	{"edit_user",       js_useredit,        0,  JSTYPE_VOID,    JSDOCSTR("[<i>number</i> user=<i>current</i>]")
+	{"edit_user",       js_useredit,        0,  JSTYPE_VOID,    JSDOCSTR("[number user=*current*]")
 	 , JSDOCSTR("Enter the user editor.")
 	 , 310
 	},
-	{"change_user",     js_change_user,     0,  JSTYPE_BOOLEAN, JSDOCSTR("[username or number]")
-	 , JSDOCSTR("Change to a different user.<br>"
-		"Will prompt for user name or number when none is passed.")
+	{"change_user",     js_change_user,     0,  JSTYPE_BOOLEAN, JSDOCSTR("[string|number username_or_number]")
+	 , JSDOCSTR("Change to a different user.\\\nWill prompt for user name or number when none is passed.")
 	 , 310
 	},
-	{"matchuserdata",   js_matchuserdata,   2,  JSTYPE_NUMBER,  JSDOCSTR("field, data [,<i>bool</i> match_del=false] [,<i>number</i> usernumber, <i>bool</i> match_next=false]")
-	 , JSDOCSTR("Search user database for data in a specific field, with progress indication. See <tt>system.matchuserdata()</tt> for more details on usage.")
+	{"matchuserdata",   js_matchuserdata,   2,  JSTYPE_NUMBER,  JSDOCSTR("field, data [,bool match_del=false] [,number usernumber, bool match_next=false]")
+	 , JSDOCSTR("Search user database for data in a specific field, with progress indication. See "
+	            "`system.matchuserdata()` for more details on usage.")
 	 , 321
 	},
 	{"list_logons",     js_logonlist,       0,  JSTYPE_VOID,    JSDOCSTR("[arguments]")
 	 , JSDOCSTR("Display the logon list (optionally passing arguments to the logon list module).")
 	 , 310
 	},
-	{"read_mail",       js_readmail,        0,  JSTYPE_NUMBER,  JSDOCSTR("[<i>number</i> which=MAIL_YOUR] [,<i>number</i> user=<i>current</i>] [,<i>number</i> loadmail_mode=0] [,<i>bool</i> listmsgs=true")
-	 , JSDOCSTR("Read private e-mail"
-		        "(see <tt>MAIL_*</tt> in <tt>sbbsdefs.js</tt> for valid <i>which</i> values), returns user-modified loadmail_mode value.")
+	{"read_mail",       js_readmail,        0,  JSTYPE_NUMBER,  JSDOCSTR("[number which=MAIL_YOUR] [,number user=*current*] [,number loadmail_mode=0] [,bool "
+"listmsgs=true]")
+	 , JSDOCSTR("Read private e-mail(see `MAIL_*` in `sbbsdefs.js` for valid *which* values), returns "
+		        "user-modified loadmail_mode value.")
 	 , 310
 	},
-	{"email",           js_email,           1,  JSTYPE_BOOLEAN, JSDOCSTR("<i>number</i> to_user [,<i>number</i> mode=WM_EMAIL] [,<i>string</i> top=none] [,<i>string</i> subject=none] [,<i>object</i> reply_header]")
+	{"email",           js_email,           1,  JSTYPE_BOOLEAN, JSDOCSTR("number to_user [,number mode=WM_EMAIL] [,string top=none] [,string subject=none] [,object "
+"reply_header]")
 	 , JSDOCSTR("Send private e-mail to a local user.")
 	 , 310
 	},
-	{"netmail",         js_netmail,         1,  JSTYPE_BOOLEAN, JSDOCSTR("[<i>string</i> address or <i>array</i> of addresses] [,<i>number</i> mode=WM_NONE] [,<i>string</i> subject=none] [,<i>object</i> reply_header]")
+	{"netmail",         js_netmail,         1,  JSTYPE_BOOLEAN, JSDOCSTR("[string|array address_or_addresses] [,number mode=WM_NONE] [,string subject=none] "
+"[,object reply_header]")
 	 , JSDOCSTR("Send private netmail.")
 	 , 310
 	},
 	{"bulk_mail",       js_bulkmail,        0,  JSTYPE_VOID,    JSDOCSTR("[ars]")
-	 , JSDOCSTR("Send bulk private e-mail, if <i>ars</i> not specified, prompt for destination users.")
+	 , JSDOCSTR("Send bulk private e-mail, if *ars* not specified, prompt for destination users.")
 	 , 310
 	},
-	{"upload_file",     js_upload_file,     1,  JSTYPE_BOOLEAN, JSDOCSTR("[directory=<i>current</i>] [,<i>string</i> filename=undefined]")
-	 , JSDOCSTR("Upload file to file directory specified by number or internal code.<br>"
+	{"upload_file",     js_upload_file,     1,  JSTYPE_BOOLEAN, JSDOCSTR("[directory=*current*] [,string filename=undefined]")
+	 , JSDOCSTR("Upload file to file directory specified by number or internal code.\\\n"
 		        "Will prompt for filename when none is passed.")
 	 , 310
 	},
 	{"batch_upload",    js_batch_upload,        1,  JSTYPE_BOOLEAN, JSDOCSTR("")
-	 , JSDOCSTR("Start a batch upload of one or more files.<br>"
-		        "The user's batch upload queue must have one or more files or an 'Uploads' directory must be configured (<tt>file_area.upload_dir</tt> is not <tt>undefined</tt>).<br>"
-		        "Returns <tt>true</tt> if one or more blind-uploads were received and all files in the batch upload queue (if any) were received successfully.")
+	 , JSDOCSTR("Start a batch upload of one or more files.\\\n"
+		        "The user's batch upload queue must have one or more files or an 'Uploads' directory must "
+		        "be configured (`file_area.upload_dir` is not `undefined`).\\\n"
+		        "Returns `true` if one or more blind-uploads were received and all files in the batch "
+		        "upload queue (if any) were received successfully.")
 	 , 320
 	},
-	{"bulk_upload",     js_bulkupload,      1,  JSTYPE_BOOLEAN, JSDOCSTR("[directory=<i>current</i>]")
+	{"bulk_upload",     js_bulkupload,      1,  JSTYPE_BOOLEAN, JSDOCSTR("[directory=*current*]")
 	 , JSDOCSTR("Add files (already in local storage path) to file directory "
 		        "specified by number or internal code.")
 	 , 310
 	},
-	{"export_filelist", js_export_filelist, 2,  JSTYPE_NUMBER,  JSDOCSTR("filename [,<i>number</i> mode=FL_NONE]")
-	 , JSDOCSTR("Export list of files to a text file, optionally specifying a file list mode (e.g. <tt>FL_ULTIME</tt>), returning the number of files listed.")
+	{"export_filelist", js_export_filelist, 2,  JSTYPE_NUMBER,  JSDOCSTR("filename [,number mode=FL_NONE]")
+	 , JSDOCSTR("Export list of files to a text file, optionally specifying a file list mode (e.g. "
+	            "`FL_ULTIME`), returning the number of files listed.")
 	 , 319
 	},
-	{"list_files",      js_listfiles,       1,  JSTYPE_NUMBER,  JSDOCSTR("[directory=<i>current</i>] [,<i>string</i> filespec=\"*.*\" or search_string] [,<i>number</i> mode=FL_NONE]")
-	 , JSDOCSTR("List files in the specified file directory, "
-		        "optionally specifying a file specification (wildcards) or a description search string, "
-		        "and <i>mode</i> (bit-flags).")
+	{"list_files",      js_listfiles,       1,  JSTYPE_NUMBER,  JSDOCSTR("[directory=*current*] [,string filespec=\"*.*\"] [,number mode=FL_NONE]")
+	 , JSDOCSTR("List files in the specified file directory, optionally specifying a file specification "
+		        "(wildcards) or a description search string, and *mode* (bit-flags).")
 	 , 310
 	},
-	{"list_file_info",  js_listfileinfo,    1,  JSTYPE_NUMBER,  JSDOCSTR("[directory=<i>current</i>] [,<i>string</i> filespec=\"*.*\"] [,<i>number</i> mode=FI_INFO]")
+	{"list_file_info",  js_listfileinfo,    1,  JSTYPE_NUMBER,  JSDOCSTR("[directory=*current*] [,string filespec=\"*.*\"] [,number mode=FI_INFO]")
 	 , JSDOCSTR("List extended file information for files in the specified file directory.")
 	 , 310
 	},
-	{"post_msg",        js_post_msg,        1,  JSTYPE_BOOLEAN, JSDOCSTR("[sub-board=<i>current</i>] [,<i>number</i> mode=WM_NONE] [,<i>object</i> reply_header]")
-	 , JSDOCSTR("Post a message in the specified message sub-board (number or internal code) "
-		        "with optional <i>mode</i> (bit-flags)<br>"
-		        "If <i>reply_header</i> is specified (a header object returned from <i>MsgBase.get_msg_header()</i>), that header "
-		        "will be used for the in-reply-to header fields.")
+	{"post_msg",        js_post_msg,        1,  JSTYPE_BOOLEAN, JSDOCSTR("[sub-board=*current*] [,number mode=WM_NONE] [,object reply_header]")
+	 , JSDOCSTR("Post a message in the specified message sub-board (number or internal code) with optional "
+		        "*mode* (bit-flags)\\\nIf *reply_header* is specified (a header object returned from "
+		        "*MsgBase.get_msg_header()*), that header will be used for the in-reply-to header fields.")
 	 , 313
 	},
-	{"forward_msg",     js_forward_msg,     2,  JSTYPE_BOOLEAN, JSDOCSTR("<i>object</i> header, <i>string</i> to [,<i>string</i> subject] [,<i>string</i> comment]")
+	{"forward_msg",     js_forward_msg,     2,  JSTYPE_BOOLEAN, JSDOCSTR("object header, string to [,string subject] [,string comment]")
 	 , JSDOCSTR("Forward a message.")
 	 , 31802
 	},
-	{"edit_msg",        js_edit_msg,        1,  JSTYPE_BOOLEAN, JSDOCSTR("<i>object</i> header")
+	{"edit_msg",        js_edit_msg,        1,  JSTYPE_BOOLEAN, JSDOCSTR("object header")
 	 , JSDOCSTR("Edit a message.")
 	 , 31802
 	},
-	{"show_msg",        js_show_msg,        1,  JSTYPE_BOOLEAN, JSDOCSTR("<i>object</i> header [,<i>number</i> mode=P_NONE] ")
-	 , JSDOCSTR("Show a message's header and body (text) with optional print <i>mode</i> (bit-flags)<br>"
-		        "<i>header</i> must be a header object returned from <i>MsgBase.get_msg_header()</i>).")
+	{"show_msg",        js_show_msg,        1,  JSTYPE_BOOLEAN, JSDOCSTR("object header [,number mode=P_NONE] ")
+	 , JSDOCSTR("Show a message's header and body (text) with optional print *mode* (bit-flags)\\\n"
+		        "*header* must be a header object returned from *MsgBase.get_msg_header()*).")
 	 , 31702
 	},
-	{"show_msg_header", js_show_msg_header, 1,  JSTYPE_VOID,    JSDOCSTR("<i>object</i> header [,<i>string</i> subject] [,<i>string</i> from] [,<i>string</i> to]")
-	 , JSDOCSTR("Show a message's header (only)<br>"
-		        "<i>header</i> must be a header object returned from <i>MsgBase.get_msg_header()</i>).")
+	{"show_msg_header", js_show_msg_header, 1,  JSTYPE_VOID,    JSDOCSTR("object header [,string subject] [,string from] [,string to]")
+	 , JSDOCSTR("Show a message's header (only)\\\n*header* must be a header object returned from "
+		        "*MsgBase.get_msg_header()*).")
 	 , 31702
 	},
-	{"download_msg_attachments", js_download_msg_attachments, 1, JSTYPE_VOID, JSDOCSTR("<i>object</i> header")
-	 , JSDOCSTR("Prompt the user to download each of the message's file attachments (if there are any)<br>"
-		        "<i>header</i> must be a header object returned from <i>MsgBase.get_msg_header()</i>).")
+	{"download_msg_attachments", js_download_msg_attachments, 1, JSTYPE_VOID, JSDOCSTR("object header")
+	 , JSDOCSTR("Prompt the user to download each of the message's file attachments (if there are any)\\\n"
+		        "*header* must be a header object returned from *MsgBase.get_msg_header()*).")
 	 , 31702
 	},
-	{"change_msg_attr", js_change_msg_attr, 1, JSTYPE_NUMBER, JSDOCSTR("<i>object</i> header")
+	{"change_msg_attr", js_change_msg_attr, 1, JSTYPE_NUMBER, JSDOCSTR("object header")
 	 , JSDOCSTR("Prompt the user to modify the specified message header attributes.")
 	 , 31702
 	},
-	{"cfg_msg_scan",    js_msgscan_cfg,     0,  JSTYPE_VOID,    JSDOCSTR("[<i>number</i> type=SCAN_CFG_NEW]")
-	 , JSDOCSTR("Configure message scan "
-		        "(<i>type</i> is either <tt>SCAN_CFG_NEW</tt> or <tt>SCAN_CFG_TOYOU</tt>).")
+	{"cfg_msg_scan",    js_msgscan_cfg,     0,  JSTYPE_VOID,    JSDOCSTR("[number type=SCAN_CFG_NEW]")
+	 , JSDOCSTR("Configure message scan (*type* is either `SCAN_CFG_NEW` or `SCAN_CFG_TOYOU`).")
 	 , 310
 	},
 	{"cfg_msg_ptrs",    js_msgscan_ptrs,    0,  JSTYPE_VOID,    JSDOCSTR("")
@@ -5595,47 +5649,49 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , JSDOCSTR("Re-load message scan configuration and pointers from userbase.")
 	 , 320
 	},
-	{"scan_subs",       js_scansubs,        0,  JSTYPE_VOID,    JSDOCSTR("[<i>number</i> mode=SCAN_NEW] [,<i>bool</i> all=false]")
+	{"scan_subs",       js_scansubs,        0,  JSTYPE_VOID,    JSDOCSTR("[number mode=SCAN_NEW] [,bool all=false]")
 	 , JSDOCSTR("Scan sub-boards for messages.")
 	 , 310
 	},
-	{"scan_dirs",       js_scandirs,        0,  JSTYPE_VOID,    JSDOCSTR("[<i>number</i> mode=FL_NONE] [,<i>bool</i> all=false]")
+	{"scan_dirs",       js_scandirs,        0,  JSTYPE_VOID,    JSDOCSTR("[number mode=FL_NONE] [,bool all=false]")
 	 , JSDOCSTR("Scan directories for files.")
 	 , 310
 	},
-	{"scan_posts",      js_scanposts,       1,  JSTYPE_ALIAS },
-	{"scan_msgs",       js_scanposts,       1,  JSTYPE_BOOLEAN, JSDOCSTR("[sub-board=<i>current</i>] [,<i>number</i> mode=SCAN_READ] [,<i>string</i> find]")
+	{"scan_posts",      js_scanposts,       1,  JSTYPE_ALIAS , NULL, NULL, 31006},
+	{"scan_msgs",       js_scanposts,       1,  JSTYPE_BOOLEAN, JSDOCSTR("[sub-board=*current*] [,number mode=SCAN_READ] [,string find]")
 	 , JSDOCSTR("Scan messages in the specified message sub-board (number or internal code), "
 		        "optionally search for 'find' string (AKA scan_posts).")
 	 , 310
 	},
-	{"list_msgs",       js_listmsgs,        1,  JSTYPE_NUMBER,  JSDOCSTR("[sub-board=<i>current</i>] [,<i>number</i> mode=SCAN_INDEX] [,<i>number</i> message_number=0] [,<i>string</i> find]")
+	{"list_msgs",       js_listmsgs,        1,  JSTYPE_NUMBER,  JSDOCSTR("[sub-board=*current*] [,number mode=SCAN_INDEX] [,number message_number=0] [,string find]")
 	 , JSDOCSTR("List messages in the specified message sub-board (number or internal code), "
 		        "optionally search for 'find' string, returns number of messages listed.")
 	 , 314
 	},
 	/* menuing */
-	{"menu",            js_menu,            1,  JSTYPE_BOOLEAN, JSDOCSTR("base_filename [,<i>number</i> mode=P_NONE] [,<i>object</i> scope]")
-	 , JSDOCSTR("Display a menu file from the text/menu directory.<br>"
-		        "See <tt>P_*</tt> in <tt>sbbsdefs.js</tt> for <i>mode</i> flags.<br>"
-		        "When <i>scope</i> is specified, <tt>@JS:property@</tt> codes will expand the referenced property names.<br>"
-		        "To display a randomly-chosen menu file, including wild-card (* or ?) characters in the <tt>base_filename</tt>.")
+	{"menu",            js_menu,            1,  JSTYPE_BOOLEAN, JSDOCSTR("base_filename [,number mode=P_NONE] [,object scope]")
+	 , JSDOCSTR("Display a menu file from the text/menu directory.\\\n"
+		        "See `P_*` in `sbbsdefs.js` for *mode* flags.\\\n"
+		        "When *scope* is specified, `@JS:property@` codes will expand the referenced property "
+		        "names.\\\nTo display a randomly-chosen menu file, including wild-card (\\* or ?) "
+		        "characters in the `base_filename`.")
 	 , 310
 	},
 	{"menu_exists",     js_menu_exists,     1,  JSTYPE_BOOLEAN, JSDOCSTR("base_filename")
-	 , JSDOCSTR("Return <tt>true</tt> if the referenced menu file exists (i.e. in the text/menu directory).")
+	 , JSDOCSTR("Return `true` if the referenced menu file exists (i.e. in the text/menu directory).")
 	 , 31700
 	},
 	{"log_key",         js_logkey,          1,  JSTYPE_BOOLEAN, JSDOCSTR("key [,comma=false]")
-	 , JSDOCSTR("Log key to <tt>node.log</tt> file (comma optional).")
+	 , JSDOCSTR("Log key to `node.log` file (comma optional).")
 	 , 310
 	},
 	{"log_str",         js_logstr,          1,  JSTYPE_BOOLEAN, JSDOCSTR("text")
-	 , JSDOCSTR("Log string to <tt>node.log</tt> file.")
+	 , JSDOCSTR("Log string to `node.log` file.")
 	 , 310
 	},
 	{"logline",         js_logline,         2,  JSTYPE_BOOLEAN, JSDOCSTR("[level=LOG_INFO], code, text")
-	 , JSDOCSTR("Log string with a 1-2 character search code/prefix to <tt>node.log</tt> file, optionally specifying a priority level.")
+	 , JSDOCSTR("Log string with a 1-2 character search code/prefix to `node.log` file, optionally "
+	            "specifying a priority level.")
 	 , 321
 	},
 	/* users */
@@ -5644,49 +5700,59 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , 310
 	},
 	{"trashcan",        js_trashcan,        2,  JSTYPE_BOOLEAN, JSDOCSTR("base_filename, search_string")
-	 , JSDOCSTR("Search file for pseudo-regexp (search string) in trashcan file (<tt>text/<i>base_filename</i>.can</tt>).")
+	 , JSDOCSTR("Search file for pseudo-regexp (search string) in trashcan file "
+	            "(`text/`*`base_filename`*`.can`).")
 	 , 310
 	},
 	/* xtrn programs/modules */
-	{"exec",            js_exec,            2,  JSTYPE_NUMBER,  JSDOCSTR("cmdline [,<i>number</i> mode=EX_NONE] [,<i>string</i> startup_dir]")
-	 , JSDOCSTR("Execute a program, optionally changing current directory to <i>startup_dir</i> "
-		        "(see <tt>EX_*</tt> in <tt>sbbsdefs.js</tt> for valid <i>mode</i> flags.)")
+	{"exec",            js_exec,            2,  JSTYPE_NUMBER,  JSDOCSTR("cmdline [,number mode=EX_NONE] [,string startup_dir]")
+	 , JSDOCSTR("Execute a program, optionally changing current directory to *startup_dir* (see `EX_*` in "
+		        "`sbbsdefs.js` for valid *mode* flags.)")
 	 , 310
+	},
+	{"exec_mod",        js_exec_mod,        1,  JSTYPE_NUMBER,  JSDOCSTR("module_key [,string args]")
+	 , JSDOCSTR("Execute a loadable module by its `main.ini` `[module]` key (e.g. `\"msgavatar\"`), "
+		        "passing optional command-line *args*, returns the module's result or `false` if no module "
+		        "was executed (unknown key, none configured, user does not meet its access requirements, "
+		        "or already executing).")
+	 , 322
 	},
 	{"exec_xtrn",       js_exec_xtrn,       1,  JSTYPE_BOOLEAN, JSDOCSTR("xtrn_number_or_code")
 	 , JSDOCSTR("Execute external program by number or internal code.")
 	 , 310
 	},
 	{"user_event",      js_user_event,      1,  JSTYPE_BOOLEAN, JSDOCSTR("event_type")
-	 , JSDOCSTR("Execute user event by event type "
-		        "(see <tt>EVENT_*</tt> in <tt>sbbsdefs.js</tt> for valid values).")
+	 , JSDOCSTR("Execute user event by event type (see `EVENT_*` in `sbbsdefs.js` for valid values).")
 	 , 310
 	},
-	{"telnet_gate",     js_telnet_gate,     1,  JSTYPE_BOOLEAN, JSDOCSTR("address[:port] [,<i>number</i> mode=TG_NONE] [,<i>number</i> timeout=10] [,<i>array<i> send_strings]")
-	 , JSDOCSTR("External Telnet gateway (see <tt>TG_*</tt> in <tt>sbbsdefs.js</tt> for valid <i>mode</i> flags).")
+	{"telnet_gate",     js_telnet_gate,     1,  JSTYPE_BOOLEAN, JSDOCSTR("string address [,number mode=TG_NONE] [,number timeout=10] [,array send_strings]")
+	 , JSDOCSTR("External Telnet gateway to *address*, optionally with a port number (`address:port`) (see `TG_*` in `sbbsdefs.js` for valid *mode* flags).")
 	 , 310
 	},
 	{"rlogin_gate",     js_rlogin_gate,     1,  JSTYPE_BOOLEAN
-	 , JSDOCSTR("address[:port] [,<i>string</i> client-user-name=<i>user.alias</i>, <i>string</i> server-user-name=<i>user.name</i>, <i>string</i> terminal=<i>console.terminal</i>] [,<i>number</i> mode=TG_NONE]  [,<i>number</i> timeout=10]  [,<i>array<i> send_strings]")
-	 , JSDOCSTR("External RLogin gateway (see <tt>TG_*</tt> in <tt>sbbsdefs.js</tt> for valid <i>mode</i> flags).")
+	 , JSDOCSTR("string address [,string client-user-name=*user.alias*, string "
+"server-user-name=*user.name*, string terminal=*console.terminal*] [,number mode=TG_NONE] "
+"[,number timeout=10] [,array send_strings]")
+	 , JSDOCSTR("External RLogin gateway to *address*, optionally with a port number (`address:port`) (see `TG_*` in `sbbsdefs.js` for valid *mode* flags).  The *client-user-name*, *server-user-name* and *terminal* arguments are given together.")
 	 , 316
 	},
 	/* security */
 	{"check_filename",  js_checkfname,      1,  JSTYPE_BOOLEAN, JSDOCSTR("filename")
-	 , JSDOCSTR("Verify that the specified <i>filename</i> string is legal and allowed for upload "
-		        "(based on system configuration), returns <tt>true</tt> if the filename is allowed.<br>"
-		        "Note: Will display <tt>text/badfile.msg</tt> for matching filenames, if it exists.")
+	 , JSDOCSTR("Verify that the specified *filename* string is legal and allowed for upload (based on "
+		        "system configuration), returns `true` if the filename is allowed.\\\n"
+		        "Note: Will display `text/badfile.msg` for matching filenames, if it exists.")
 	 , 31902
 	},
 	{"check_syspass",   js_chksyspass,      0,  JSTYPE_BOOLEAN, JSDOCSTR("[sys_pw]")
 	 , JSDOCSTR("Verify system password, prompting for the password if not passed as an argument.")
 	 , 310
 	},
-	{"good_password",   js_chkpass,         1,  JSTYPE_ALIAS },
+	{"good_password",   js_chkpass,         1,  JSTYPE_ALIAS , NULL, NULL, 31011},
 	{"check_password",  js_chkpass,         1,  JSTYPE_BOOLEAN, JSDOCSTR("password, [forced_unique=false]")
-	 , JSDOCSTR("Check if requested user password meets minimum password requirements "
-		        "(length, uniqueness, etc.) (AKA good_password). Also checks the <tt>password.can</tt> filter file.<br>"
-		        "When <i>forced_unique</i> is <tt>true</tt>, the password must be substantially different from the user's current password.")
+	 , JSDOCSTR("Check if requested user password meets minimum password requirements (length, uniqueness, "
+		        "etc.) (AKA good_password). Also checks the `password.can` filter file.\\\n"
+		        "When *forced_unique* is `true`, the password must be substantially different from the "
+		        "user's current password.")
 	 , 310
 	},
 	{"check_name",      js_chkname,         1,  JSTYPE_BOOLEAN, JSDOCSTR("name/alias [,unique=true]")
@@ -5701,14 +5767,14 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	},
 	/* chat/node stuff */
 	{"page_sysop",      js_pagesysop,       0,  JSTYPE_BOOLEAN, JSDOCSTR("")
-	 , JSDOCSTR("Page the sysop for chat, returns <tt>false</tt> if the sysop could not be paged.")
+	 , JSDOCSTR("Page the sysop for chat, returns `false` if the sysop could not be paged.")
 	 , 310
 	},
 	{"page_guru",       js_pageguru,        0,  JSTYPE_BOOLEAN, JSDOCSTR("")
 	 , JSDOCSTR("Page the guru for chat.")
 	 , 310
 	},
-	{"multinode_chat",  js_multinode_chat,  0,  JSTYPE_VOID,    JSDOCSTR("[<i>number</i> channel=1]")
+	{"multinode_chat",  js_multinode_chat,  0,  JSTYPE_VOID,    JSDOCSTR("[number channel=1]")
 	 , JSDOCSTR("Enter multi-node chat.")
 	 , 310
 	},
@@ -5717,22 +5783,22 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , 310
 	},
 	{"private_chat",    js_private_chat,    0,  JSTYPE_VOID,    JSDOCSTR("[local=false]")
-	 , JSDOCSTR("Enter private inter-node chat, or local sysop chat (if <i>local</i>=<tt>true</tt>).")
+	 , JSDOCSTR("Enter private inter-node chat, or local sysop chat (if *local*=`true`).")
 	 , 310
 	},
-	{"get_node_message", js_get_node_message, 1,  JSTYPE_VOID,    JSDOCSTR("[<i>bool</i> clear-line=false]")
+	{"get_node_message", js_get_node_message, 1,  JSTYPE_VOID,    JSDOCSTR("[bool clear-line=false]")
 	 , JSDOCSTR("Receive and display an inter-node message.")
 	 , 310
 	},
-	{"put_node_message", js_put_node_message, 2,  JSTYPE_BOOLEAN, JSDOCSTR("[<i>number</i> node_number] [,text]")
-	 , JSDOCSTR("Send an inter-node message (specify a <i>node_number</i> value of <tt>-1</tt> for 'all active nodes').")
+	{"put_node_message", js_put_node_message, 2,  JSTYPE_BOOLEAN, JSDOCSTR("[number node_number] [,text]")
+	 , JSDOCSTR("Send an inter-node message (specify a *node_number* value of `-1` for 'all active nodes').")
 	 , 31700
 	},
-	{"get_telegram",    js_get_telegram,    2,  JSTYPE_VOID,    JSDOCSTR("[<i>number</i> user_number=<i>current</i>], [<i>bool</i> clear-line=false]")
+	{"get_telegram",    js_get_telegram,    2,  JSTYPE_VOID,    JSDOCSTR("[number user_number=*current*], [bool clear-line=false]")
 	 , JSDOCSTR("Receive and display waiting telegrams for specified (or current) user.")
 	 , 310
 	},
-	{"put_telegram",    js_put_telegram,    2,  JSTYPE_BOOLEAN, JSDOCSTR("[<i>number</i> user_number] [,text]")
+	{"put_telegram",    js_put_telegram,    2,  JSTYPE_BOOLEAN, JSDOCSTR("[number user_number] [,text]")
 	 , JSDOCSTR("Send a telegram (short multi-line stored message) to a useri.")
 	 , 31700
 	},
@@ -5744,12 +5810,12 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , JSDOCSTR("List active nodes only (who's online).")
 	 , 310
 	},
-	{"spy",             js_spy,             1,  JSTYPE_VOID,    JSDOCSTR("<i>number</i> node")
+	{"spy",             js_spy,             1,  JSTYPE_VOID,    JSDOCSTR("number node")
 	 , JSDOCSTR("Spy on a node.")
 	 , 310
 	},
 	/* misc */
-	{"cmdstr",          js_cmdstr,          1,  JSTYPE_STRING,  JSDOCSTR("command_string [,<i>string</i> fpath=\"\"] [,<i>string</i> fspec=\"\"]")
+	{"cmdstr",          js_cmdstr,          1,  JSTYPE_STRING,  JSDOCSTR("command_string [,string fpath=\"\"] [,string fspec=\"\"]")
 	 , JSDOCSTR("Return expanded command string using Synchronet command-line specifiers.")
 	 , 310
 	},
@@ -5758,30 +5824,31 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , JSDOCSTR("Return a file specification input by the user (optionally with wildcards).")
 	 , 310
 	},
-	{"get_newscantime", js_getnstime,       1,  JSTYPE_NUMBER,  JSDOCSTR("[<i>number</i> time=<i>current</i>]")
-	 , JSDOCSTR("Confirm or change a new-scan time, returns the new new-scan time value (<i>time_t</i> format).")
+	{"get_newscantime", js_getnstime,       1,  JSTYPE_NUMBER,  JSDOCSTR("[number time=*current*]")
+	 , JSDOCSTR("Confirm or change a new-scan time, returns the new new-scan time value (*time_t* format).")
 	 , 310
 	},
-	{"select_shell",    js_select_shell,    0,  JSTYPE_BOOLEAN, JSDOCSTR("[<i>User</i> user=<i>current</i>]")
+	{"select_shell",    js_select_shell,    0,  JSTYPE_BOOLEAN, JSDOCSTR("[User user=*current*]")
 	 , JSDOCSTR("Prompt user to select a new command shell.")
 	 , 310
 	},
-	{"select_editor",   js_select_editor,   0,  JSTYPE_BOOLEAN, JSDOCSTR("[<i>User</i> user=<i>current</i>]")
+	{"select_editor",   js_select_editor,   0,  JSTYPE_BOOLEAN, JSDOCSTR("[User user=*current*]")
 	 , JSDOCSTR("Prompt user to select a new external message editor.")
 	 , 310
 	},
 	{"get_time_left",   js_get_time_left,   0,  JSTYPE_NUMBER,  JSDOCSTR("")
-	 , JSDOCSTR("Check the user's available remaining time online and return the value, in seconds.<br>"
+	 , JSDOCSTR("Check the user's available remaining time online and return the value, in seconds.\\\n"
 		        "This method will inform (and disconnect) the user when they are out of time.")
 	 , 31401
 	},
 	{"compare_ars",     js_chk_ar,          1,  JSTYPE_BOOLEAN, JSDOCSTR("requirements")
-	 , JSDOCSTR("Verify and return <tt>true</tt> if the current user online meets the specified access <i>requirements</i> string.<br>"
-				"Always returns <tt>true</tt> when passed <tt>null</tt>, <tt>undefined</tt>, or an empty string.<br>")
+	 , JSDOCSTR("Verify and return `true` if the current user online meets the specified access "
+				"*requirements* string.\\\nAlways returns `true` when passed `null`, `undefined`, or an "
+				"empty string.")
 	 , 315
 	},
-	{"select_node",     js_select_node,     1,  JSTYPE_NUMBER,  JSDOCSTR("<i>bool</i> all_is_an_option=false")
-	 , JSDOCSTR("Choose an active node to interact with.<br>"
+	{"select_node",     js_select_node,     1,  JSTYPE_NUMBER,  JSDOCSTR("bool all_is_an_option=false")
+	 , JSDOCSTR("Choose an active node to interact with.\\\n"
 				"Returns the selected node number, 0 (for none) or -1 for 'All'.")
 	 , 31700
 	},
@@ -5848,13 +5915,24 @@ JSObject* js_CreateBbsObject(JSContext* cx, JSObject* parent)
 
 	js_CreateTextProperties(cx, obj);
 
-#ifdef BUILD_JSDOCS
-	js_DescribeSyncObject(cx, mods, "Global parent for stock or 3rd party persistently-stored load libraries and their data", 312);
-	js_DescribeSyncObject(cx, obj, "Controls the Terminal Server (traditional BBS) experience", 310);
-	js_CreateArrayOfStrings(cx, obj, "_property_desc_list", bbs_prop_desc, JSPROP_READONLY);
-#endif
 
 	return obj;
 }
+
+#ifdef BUILD_JSDOCS
+void js_register_bbs_docs(jsdoc_registry_t* reg)
+{
+	{
+		jsdoc_object_t obj = {"bbs", js_bbs_desc, 310, js_bbs_properties, js_bbs_functions, NULL, NULL, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"bbs.mods", "Global parent for stock or 3rd party persistently-stored load libraries and their data", 31200, NULL, NULL, NULL, NULL, NULL, 0, NULL};
+
+		jsdoc_registry_add(reg, &obj);
+	}
+}
+#endif
 
 #endif  /* JAVSCRIPT */

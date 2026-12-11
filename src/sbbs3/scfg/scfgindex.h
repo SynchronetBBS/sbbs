@@ -295,6 +295,26 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Access Requirements",
 		"Module",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements"
+	},
+	{
+		"Access Requirements",
+		"Module",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements"
+	},
+	{
+		"Access Requirements",
+		"Module",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements"
+	},
+	{
+		"Access Requirements",
+		"Module",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements"
+	},
+	{
+		"Access Requirements",
+		"Module",
 		"System > Loadable Modules... > Sync > Module > Access Requirements"
 	},
 	{
@@ -528,6 +548,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"System > Toggle Options > Allow Time Banking"
 	},
 	{
+		"Allow Uploaded Files Sized",
+		"FTP Server",
+		"Servers > FTP Server > Allow Uploaded Files Sized"
+	},
+	{
 		"Allow Uploads in E-mail",
 		"Message Options",
 		"Message Options > Allow Uploads in E-mail"
@@ -581,6 +606,21 @@ static const scfg_option_t scfg_option_index[] = {
 		"Apply Markup Codes",
 		"Toggle Options",
 		"Message Areas > Sub-boards > Sub-board > Toggle Options > Apply Markup Codes"
+	},
+	{
+		"Archive After",
+		"Dated Log File",
+		"System > Log Files... > Dated Files... > Dated Log File > Archive After"
+	},
+	{
+		"Archive Directory",
+		"Log Files...",
+		"System > Log Files... > Archive Directory"
+	},
+	{
+		"Archive Format",
+		"Dated Log File",
+		"System > Log Files... > Dated Files... > Dated Log File > Archive Format"
 	},
 	{
 		"Archive Format",
@@ -1200,6 +1240,26 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Clear Requirements",
 		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Clear Requirements"
+	},
+	{
+		"Clear Requirements",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Clear Requirements"
+	},
+	{
+		"Clear Requirements",
+		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Clear Requirements"
+	},
+	{
+		"Clear Requirements",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Clear Requirements"
+	},
+	{
+		"Clear Requirements",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Clear Requirements"
 	},
 	{
@@ -1498,6 +1558,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"Chat Features > Multinode Chat Actions > Chat Action Set > Configure Chat Actions..."
 	},
 	{
+		"Confirm Prompt",
+		"Loadable Modules",
+		"System > Loadable Modules > Confirm Prompt"
+	},
+	{
+		"Confirm Prompt",
+		"Loadable Modules...",
+		"System > Loadable Modules... > Confirm Prompt"
+	},
+	{
 		"Connect Timeout",
 		"SendMail Support...",
 		"Servers > Mail Server > SendMail Support... > Connect Timeout"
@@ -1668,6 +1738,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"File Areas > Directory Default Settings > Data Directory"
 	},
 	{
+		"Dated Files...",
+		"Log Files...",
+		"System > Log Files... > Dated Files..."
+	},
+	{
+		"Dated Log File",
+		"Dated Files...",
+		"System > Log Files... > Dated Files... > Dated Log File"
+	},
+	{
 		"Days of New Messages",
 		"New User Values",
 		"System > New User Values > Days of New Messages"
@@ -1733,6 +1813,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Networks > Default Tagline"
 	},
 	{
+		"Default Terminal Size",
+		"Terminal Server",
+		"Servers > Terminal Server > Default Terminal Size"
+	},
+	{
 		"Default Toggles...",
 		"New User Values",
 		"System > New User Values > Default Toggles..."
@@ -1778,6 +1863,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"System > Security Options... > Demand High Quality Password"
 	},
 	{
+		"Deny Prompt",
+		"Loadable Modules",
+		"System > Loadable Modules > Deny Prompt"
+	},
+	{
+		"Deny Prompt",
+		"Loadable Modules...",
+		"System > Loadable Modules... > Deny Prompt"
+	},
+	{
 		"Dhaka",
 		"Local Time Zone",
 		"System > Local Time Zone > Dhaka"
@@ -1796,6 +1891,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Directory",
 		"Directories",
 		"File Areas > Directories > Directory"
+	},
+	{
+		"Directory",
+		"Log Files...",
+		"System > Log Files... > Directory"
 	},
 	{
 		"Directory Default Settings",
@@ -1846,6 +1946,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"DKIM Signing",
 		"SendMail Support...",
 		"Servers > Mail Server > SendMail Support... > DKIM Signing"
+	},
+	{
+		"DNS Lookups via TCP",
+		"SendMail Support...",
+		"Servers > Mail Server > SendMail Support... > DNS Lookups via TCP"
 	},
 	{
 		"DNS-Blacklisted Servers",
@@ -2004,6 +2109,11 @@ static const scfg_option_t scfg_option_index[] = {
 	},
 	{
 		"Enabled",
+		"Events Thread...",
+		"Servers > Terminal Server > Events Thread... > Enabled"
+	},
+	{
+		"Enabled",
 		"Filebase Support...",
 		"Servers > Web Server > Filebase Support... > Enabled"
 	},
@@ -2148,19 +2258,14 @@ static const scfg_option_t scfg_option_index[] = {
 		"Nodes > Node Configuration > Event"
 	},
 	{
-		"Event Log File",
-		"Terminal Server",
-		"Servers > Terminal Server > Event Log File"
-	},
-	{
-		"Event Log Level",
-		"Terminal Server",
-		"Servers > Terminal Server > Event Log Level"
-	},
-	{
 		"Events",
 		"Fixed Events",
 		"External Programs > Fixed Events > Events"
+	},
+	{
+		"Events Thread...",
+		"Terminal Server",
+		"Servers > Terminal Server > Events Thread..."
 	},
 	{
 		"Exec Directory",
@@ -2171,16 +2276,6 @@ static const scfg_option_t scfg_option_index[] = {
 		"Execute on Event",
 		"Online Program",
 		"External Programs > Online Programs (Doors) > Online Programs... > Online Program > Execute on Event"
-	},
-	{
-		"Execute QWK-related Events",
-		"Terminal Server",
-		"Servers > Terminal Server > Execute QWK-related Events"
-	},
-	{
-		"Execute Timed Events",
-		"Terminal Server",
-		"Servers > Terminal Server > Execute Timed Events"
 	},
 	{
 		"Execution Cost",
@@ -2373,6 +2468,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"File Options > Extractable File Types"
 	},
 	{
+		"Facility",
+		"Syslog Forwarding...",
+		"Servers > Global Settings > Syslog Forwarding... > Facility"
+	},
+	{
 		"Failed Login Attempts...",
 		"FTP Server",
 		"Servers > FTP Server > Failed Login Attempts..."
@@ -2436,6 +2536,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"File Areas",
 		"",
 		"File Areas"
+	},
+	{
+		"File Avatar",
+		"Loadable Modules",
+		"System > Loadable Modules > File Avatar"
+	},
+	{
+		"File Avatar",
+		"Loadable Modules...",
+		"System > Loadable Modules... > File Avatar"
 	},
 	{
 		"File Directories...",
@@ -2658,6 +2768,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Servers > FTP Server"
 	},
 	{
+		"FTPS (TLS) Support",
+		"FTP Server",
+		"Servers > FTP Server > FTPS (TLS) Support"
+	},
+	{
 		"Gate Between Net Types",
 		"Network Options",
 		"Message Areas > Sub-boards > Sub-board > Network Options > Gate Between Net Types"
@@ -2803,6 +2918,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"System > Local Time Zone > Hong Kong"
 	},
 	{
+		"Host",
+		"Syslog Forwarding...",
+		"Servers > Global Settings > Syslog Forwarding... > Host"
+	},
+	{
 		"HTTP Support...",
 		"Web Server",
 		"Servers > Web Server > HTTP Support..."
@@ -2853,9 +2973,24 @@ static const scfg_option_t scfg_option_index[] = {
 		"Chat Features > External Sysop Chat Pagers > Sysop Chat Pager # > I/O Method"
 	},
 	{
+		"Identifier",
+		"Syslog Forwarding...",
+		"Servers > Global Settings > Syslog Forwarding... > Identifier"
+	},
+	{
 		"Identity",
 		"Message Queue Telemetry Transport",
 		"Networks > Message Queue Telemetry Transport > Identity"
+	},
+	{
+		"Idle Timeout",
+		"Keep-Alive Connections...",
+		"Servers > Web Server > Keep-Alive Connections... > Idle Timeout"
+	},
+	{
+		"Ignore In-Transit Attribute",
+		"SendMail Support...",
+		"Servers > Mail Server > SendMail Support... > Ignore In-Transit Attribute"
 	},
 	{
 		"Import Areas...",
@@ -3091,6 +3226,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Keep-alive",
 		"Message Queue Telemetry Transport",
 		"Networks > Message Queue Telemetry Transport > Keep-alive"
+	},
+	{
+		"Keep-Alive Connections...",
+		"Web Server",
+		"Servers > Web Server > Keep-Alive Connections..."
 	},
 	{
 		"Key",
@@ -3343,6 +3483,21 @@ static const scfg_option_t scfg_option_index[] = {
 		"Servers > Web Server > Log Error When Full"
 	},
 	{
+		"Log File",
+		"Events Thread...",
+		"Servers > Terminal Server > Events Thread... > Log File"
+	},
+	{
+		"Log Files...",
+		"System",
+		"System > Log Files..."
+	},
+	{
+		"Log Level",
+		"Events Thread...",
+		"Servers > Terminal Server > Events Thread... > Log Level"
+	},
+	{
 		"Log Level",
 		"FTP Server",
 		"Servers > FTP Server > Log Level"
@@ -3478,11 +3633,6 @@ static const scfg_option_t scfg_option_index[] = {
 		"System > Loadable Modules... > Logout"
 	},
 	{
-		"Logs Directory",
-		"Advanced Options",
-		"System > Advanced Options > Logs Directory"
-	},
-	{
 		"Long Name",
 		"Directory",
 		"File Areas > Directories > Directory > Long Name"
@@ -3563,11 +3713,6 @@ static const scfg_option_t scfg_option_index[] = {
 		"Servers > Mail Server > Mark Retrieved Mail as Read"
 	},
 	{
-		"Max Cached File Size",
-		"Advanced Options",
-		"System > Advanced Options > Max Cached File Size"
-	},
-	{
 		"Max Clients",
 		"FTP Server",
 		"Servers > FTP Server > Max Clients"
@@ -3611,6 +3756,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Max Dumb Login Inactivity",
 		"Terminal Server",
 		"Servers > Terminal Server > Max Dumb Login Inactivity"
+	},
+	{
+		"Max Duration",
+		"Keep-Alive Connections...",
+		"Servers > Web Server > Keep-Alive Connections... > Max Duration"
 	},
 	{
 		"Max Files in Batch DL Queue",
@@ -3658,19 +3808,14 @@ static const scfg_option_t scfg_option_index[] = {
 		"Servers > Mail Server > Max Recipients Per Message"
 	},
 	{
+		"Max Requests",
+		"Keep-Alive Connections...",
+		"Servers > Web Server > Keep-Alive Connections... > Max Requests"
+	},
+	{
 		"Max SFTP Inactivity",
 		"SSH Support...",
 		"Servers > Terminal Server > SSH Support... > Max SFTP Inactivity"
-	},
-	{
-		"Max Sound File Size",
-		"Advanced Options",
-		"System > Advanced Options > Max Sound File Size"
-	},
-	{
-		"Max Uploaded File Size",
-		"FTP Server",
-		"Servers > FTP Server > Max Uploaded File Size"
 	},
 	{
 		"Max User Inactivity",
@@ -3693,6 +3838,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Servers > Terminal Server > Max Concurrent Connections > Maximum (Unauthenticated)"
 	},
 	{
+		"Maximum Cached File Size",
+		"Advanced Options",
+		"System > Advanced Options > Maximum Cached File Size"
+	},
+	{
 		"Maximum Days of User Inactivity",
 		"Security Options...",
 		"System > Security Options... > Maximum Days of User Inactivity"
@@ -3706,11 +3856,6 @@ static const scfg_option_t scfg_option_index[] = {
 		"Maximum Inactivity",
 		"Online Program Time Options",
 		"External Programs > Online Programs (Doors) > Online Programs... > Online Program > Online Program Time Options > Maximum Inactivity"
-	},
-	{
-		"Maximum Log File Size",
-		"Advanced Options",
-		"System > Advanced Options > Maximum Log File Size"
 	},
 	{
 		"Maximum Messages",
@@ -3748,9 +3893,19 @@ static const scfg_option_t scfg_option_index[] = {
 		"Message Options > Maximum Retry Time"
 	},
 	{
+		"Maximum Sound File Size",
+		"Advanced Options",
+		"System > Advanced Options > Maximum Sound File Size"
+	},
+	{
 		"Maximum Time",
 		"Online Program Time Options",
 		"External Programs > Online Programs (Doors) > Online Programs... > Online Program > Online Program Time Options > Maximum Time"
+	},
+	{
+		"Maximum Undated File Size",
+		"Log Files...",
+		"System > Log Files... > Maximum Undated File Size"
 	},
 	{
 		"Maximum User Inactivity",
@@ -3763,9 +3918,24 @@ static const scfg_option_t scfg_option_index[] = {
 		"Message Areas"
 	},
 	{
+		"Message Avatar",
+		"Loadable Modules",
+		"System > Loadable Modules > Message Avatar"
+	},
+	{
+		"Message Avatar",
+		"Loadable Modules...",
+		"System > Loadable Modules... > Message Avatar"
+	},
+	{
 		"Message Editors",
 		"External Programs",
 		"External Programs > Message Editors"
+	},
+	{
+		"Message Format",
+		"Syslog Forwarding...",
+		"Servers > Global Settings > Syslog Forwarding... > Message Format"
 	},
 	{
 		"Message Options",
@@ -3791,11 +3961,6 @@ static const scfg_option_t scfg_option_index[] = {
 		"Military (24 hour) Time Format",
 		"Toggle Options",
 		"System > Toggle Options > Military (24 hour) Time Format"
-	},
-	{
-		"Min Uploaded File Size",
-		"FTP Server",
-		"Servers > FTP Server > Min Uploaded File Size"
 	},
 	{
 		"Minimum Free Disk Space",
@@ -3854,6 +4019,16 @@ static const scfg_option_t scfg_option_index[] = {
 	},
 	{
 		"Module",
+		"Confirm Prompt",
+		"System > Loadable Modules... > Confirm Prompt > Module"
+	},
+	{
+		"Module",
+		"Deny Prompt",
+		"System > Loadable Modules... > Deny Prompt > Module"
+	},
+	{
+		"Module",
 		"Email Section",
 		"System > Loadable Modules... > Email Section > Module"
 	},
@@ -3866,6 +4041,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Module",
 		"Ext File Info",
 		"System > Loadable Modules... > Ext File Info > Module"
+	},
+	{
+		"Module",
+		"File Avatar",
+		"System > Loadable Modules... > File Avatar > Module"
 	},
 	{
 		"Module",
@@ -3916,6 +4096,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Module",
 		"Logout",
 		"System > Loadable Modules... > Logout > Module"
+	},
+	{
+		"Module",
+		"Message Avatar",
+		"System > Loadable Modules... > Message Avatar > Module"
 	},
 	{
 		"Module",
@@ -4066,6 +4251,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Multiple File Numberings",
 		"Toggle Options...",
 		"File Areas > Directory Default Settings > Toggle Options... > Multiple File Numberings"
+	},
+	{
+		"MX Relay Hosts",
+		"Mail Server",
+		"Servers > Mail Server > MX Relay Hosts"
 	},
 	{
 		"Name",
@@ -4275,6 +4465,26 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Name / Command-line",
 		"Module",
+		"System > Loadable Modules... > Confirm Prompt > Module > Name / Command-line"
+	},
+	{
+		"Name / Command-line",
+		"Module",
+		"System > Loadable Modules... > Deny Prompt > Module > Name / Command-line"
+	},
+	{
+		"Name / Command-line",
+		"Module",
+		"System > Loadable Modules... > Message Avatar > Module > Name / Command-line"
+	},
+	{
+		"Name / Command-line",
+		"Module",
+		"System > Loadable Modules... > File Avatar > Module > Name / Command-line"
+	},
+	{
+		"Name / Command-line",
+		"Module",
 		"System > Loadable Modules... > Sync > Module > Name / Command-line"
 	},
 	{
@@ -4351,6 +4561,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Networks",
 		"",
 		"Networks"
+	},
+	{
+		"New Day Events",
+		"Events Thread...",
+		"Servers > Terminal Server > Events Thread... > New Day Events"
 	},
 	{
 		"New User",
@@ -4578,6 +4793,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Chat Features > Multinode Chat Channels > Chat Channel > Password Protection"
 	},
 	{
+		"Pattern",
+		"Dated Log File",
+		"System > Log Files... > Dated Files... > Dated Log File > Pattern"
+	},
+	{
 		"Permanent Operator Msgs",
 		"Toggle Options",
 		"Message Areas > Sub-boards > Sub-board > Toggle Options > Permanent Operator Msgs"
@@ -4656,6 +4876,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Port",
 		"Submission/TLS Support",
 		"Servers > Mail Server > Submission/TLS Support > Port"
+	},
+	{
+		"Port",
+		"Syslog Forwarding...",
+		"Servers > Global Settings > Syslog Forwarding... > Port"
 	},
 	{
 		"Port",
@@ -4823,14 +5048,9 @@ static const scfg_option_t scfg_option_index[] = {
 		"Message Areas > Sub-boards > Sub-board > Advanced Options > QWK Conference Number"
 	},
 	{
-		"QWK Message Packet Timeout",
+		"QWK Message Packets",
 		"FTP Server",
-		"Servers > FTP Server > QWK Message Packet Timeout"
-	},
-	{
-		"QWK Message Packet Transfers",
-		"FTP Server",
-		"Servers > FTP Server > QWK Message Packet Transfers"
+		"Servers > FTP Server > QWK Message Packets"
 	},
 	{
 		"QWK Name",
@@ -4856,6 +5076,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"QWK Section",
 		"Loadable Modules...",
 		"System > Loadable Modules... > QWK Section"
+	},
+	{
+		"QWK-related Events",
+		"Events Thread...",
+		"Servers > Terminal Server > Events Thread... > QWK-related Events"
 	},
 	{
 		"Rate Limiting",
@@ -4923,6 +5148,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"External Programs > Message Editors > Record Terminal Width"
 	},
 	{
+		"Relay Authentication via IP",
+		"Mail Server",
+		"Servers > Mail Server > Relay Authentication via IP"
+	},
+	{
 		"Relay Server Address",
 		"SendMail Support...",
 		"Servers > Mail Server > SendMail Support... > Relay Server Address"
@@ -4946,6 +5176,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Relay Server Username",
 		"SendMail Support...",
 		"Servers > Mail Server > SendMail Support... > Relay Server Username"
+	},
+	{
+		"Remove After",
+		"Dated Log File",
+		"System > Log Files... > Dated Files... > Dated Log File > Remove After"
 	},
 	{
 		"Requirements",
@@ -5395,6 +5630,26 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Age",
 		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Set Required Age"
+	},
+	{
+		"Set Required Age",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Age"
+	},
+	{
+		"Set Required Age",
+		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Set Required Age"
+	},
+	{
+		"Set Required Age",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Set Required Age"
+	},
+	{
+		"Set Required Age",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Age"
 	},
 	{
@@ -5746,6 +6001,26 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Day of Week",
 		"Access Requirements",
 		"System > Loadable Modules... > Select Item > Module > Access Requirements > Set Required Day of Week"
+	},
+	{
+		"Set Required Day of Week",
+		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Set Required Day of Week"
+	},
+	{
+		"Set Required Day of Week",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Day of Week"
+	},
+	{
+		"Set Required Day of Week",
+		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Set Required Day of Week"
+	},
+	{
+		"Set Required Day of Week",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Set Required Day of Week"
 	},
 	{
 		"Set Required Day of Week",
@@ -6105,6 +6380,26 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Gender",
 		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Set Required Gender"
+	},
+	{
+		"Set Required Gender",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Gender"
+	},
+	{
+		"Set Required Gender",
+		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Set Required Gender"
+	},
+	{
+		"Set Required Gender",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Set Required Gender"
+	},
+	{
+		"Set Required Gender",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Gender"
 	},
 	{
@@ -6456,6 +6751,26 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Number of Credits",
 		"Access Requirements",
 		"System > Loadable Modules... > Select Item > Module > Access Requirements > Set Required Number of Credits"
+	},
+	{
+		"Set Required Number of Credits",
+		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Set Required Number of Credits"
+	},
+	{
+		"Set Required Number of Credits",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Number of Credits"
+	},
+	{
+		"Set Required Number of Credits",
+		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Set Required Number of Credits"
+	},
+	{
+		"Set Required Number of Credits",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Set Required Number of Credits"
 	},
 	{
 		"Set Required Number of Credits",
@@ -6815,6 +7130,26 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Post/Call Ratio (percentage)",
 		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Set Required Post/Call Ratio (percentage)"
+	},
+	{
+		"Set Required Post/Call Ratio (percentage)",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Post/Call Ratio (percentage)"
+	},
+	{
+		"Set Required Post/Call Ratio (percentage)",
+		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Set Required Post/Call Ratio (percentage)"
+	},
+	{
+		"Set Required Post/Call Ratio (percentage)",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Set Required Post/Call Ratio (percentage)"
+	},
+	{
+		"Set Required Post/Call Ratio (percentage)",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Post/Call Ratio (percentage)"
 	},
 	{
@@ -7166,6 +7501,26 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Security Flag",
 		"Access Requirements",
 		"System > Loadable Modules... > Select Item > Module > Access Requirements > Set Required Security Flag"
+	},
+	{
+		"Set Required Security Flag",
+		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Set Required Security Flag"
+	},
+	{
+		"Set Required Security Flag",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Security Flag"
+	},
+	{
+		"Set Required Security Flag",
+		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Set Required Security Flag"
+	},
+	{
+		"Set Required Security Flag",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Set Required Security Flag"
 	},
 	{
 		"Set Required Security Flag",
@@ -7525,6 +7880,26 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Security Level",
 		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Set Required Security Level"
+	},
+	{
+		"Set Required Security Level",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Security Level"
+	},
+	{
+		"Set Required Security Level",
+		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Set Required Security Level"
+	},
+	{
+		"Set Required Security Level",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Set Required Security Level"
+	},
+	{
+		"Set Required Security Level",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Security Level"
 	},
 	{
@@ -7876,6 +8251,26 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Terminal Type/Capability",
 		"Access Requirements",
 		"System > Loadable Modules... > Select Item > Module > Access Requirements > Set Required Terminal Type/Capability"
+	},
+	{
+		"Set Required Terminal Type/Capability",
+		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Set Required Terminal Type/Capability"
+	},
+	{
+		"Set Required Terminal Type/Capability",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Terminal Type/Capability"
+	},
+	{
+		"Set Required Terminal Type/Capability",
+		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Set Required Terminal Type/Capability"
+	},
+	{
+		"Set Required Terminal Type/Capability",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Set Required Terminal Type/Capability"
 	},
 	{
 		"Set Required Terminal Type/Capability",
@@ -8235,6 +8630,26 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Time of Day",
 		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Set Required Time of Day"
+	},
+	{
+		"Set Required Time of Day",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Time of Day"
+	},
+	{
+		"Set Required Time of Day",
+		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Set Required Time of Day"
+	},
+	{
+		"Set Required Time of Day",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Set Required Time of Day"
+	},
+	{
+		"Set Required Time of Day",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Time of Day"
 	},
 	{
@@ -8586,6 +9001,26 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Time Remaining",
 		"Access Requirements",
 		"System > Loadable Modules... > Select Item > Module > Access Requirements > Set Required Time Remaining"
+	},
+	{
+		"Set Required Time Remaining",
+		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Set Required Time Remaining"
+	},
+	{
+		"Set Required Time Remaining",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Time Remaining"
+	},
+	{
+		"Set Required Time Remaining",
+		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Set Required Time Remaining"
+	},
+	{
+		"Set Required Time Remaining",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Set Required Time Remaining"
 	},
 	{
 		"Set Required Time Remaining",
@@ -8945,6 +9380,26 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Upload/Download Byte Ratio (percentage)",
 		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Set Required Upload/Download Byte Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download Byte Ratio (percentage)",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Upload/Download Byte Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download Byte Ratio (percentage)",
+		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Set Required Upload/Download Byte Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download Byte Ratio (percentage)",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Set Required Upload/Download Byte Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download Byte Ratio (percentage)",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Upload/Download Byte Ratio (percentage)"
 	},
 	{
@@ -9296,6 +9751,26 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Upload/Download File Ratio (percentage)",
 		"Access Requirements",
 		"System > Loadable Modules... > Select Item > Module > Access Requirements > Set Required Upload/Download File Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download File Ratio (percentage)",
+		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Set Required Upload/Download File Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download File Ratio (percentage)",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required Upload/Download File Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download File Ratio (percentage)",
+		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Set Required Upload/Download File Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download File Ratio (percentage)",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Set Required Upload/Download File Ratio (percentage)"
 	},
 	{
 		"Set Required Upload/Download File Ratio (percentage)",
@@ -9655,6 +10130,26 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required User Number",
 		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Set Required User Number"
+	},
+	{
+		"Set Required User Number",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required User Number"
+	},
+	{
+		"Set Required User Number",
+		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Set Required User Number"
+	},
+	{
+		"Set Required User Number",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Set Required User Number"
+	},
+	{
+		"Set Required User Number",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required User Number"
 	},
 	{
@@ -10006,6 +10501,26 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required User Type (e.g. Sysop, Guest)",
 		"Access Requirements",
 		"System > Loadable Modules... > Select Item > Module > Access Requirements > Set Required User Type (e.g. Sysop, Guest)"
+	},
+	{
+		"Set Required User Type (e.g. Sysop, Guest)",
+		"Access Requirements",
+		"System > Loadable Modules... > Confirm Prompt > Module > Access Requirements > Set Required User Type (e.g. Sysop, Guest)"
+	},
+	{
+		"Set Required User Type (e.g. Sysop, Guest)",
+		"Access Requirements",
+		"System > Loadable Modules... > Deny Prompt > Module > Access Requirements > Set Required User Type (e.g. Sysop, Guest)"
+	},
+	{
+		"Set Required User Type (e.g. Sysop, Guest)",
+		"Access Requirements",
+		"System > Loadable Modules... > Message Avatar > Module > Access Requirements > Set Required User Type (e.g. Sysop, Guest)"
+	},
+	{
+		"Set Required User Type (e.g. Sysop, Guest)",
+		"Access Requirements",
+		"System > Loadable Modules... > File Avatar > Module > Access Requirements > Set Required User Type (e.g. Sysop, Guest)"
 	},
 	{
 		"Set Required User Type (e.g. Sysop, Guest)",
@@ -10401,6 +10916,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Sync",
 		"Loadable Modules...",
 		"System > Loadable Modules... > Sync"
+	},
+	{
+		"Syslog Forwarding...",
+		"Global Settings",
+		"Servers > Global Settings > Syslog Forwarding..."
 	},
 	{
 		"Sysop Chat Override",

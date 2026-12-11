@@ -47,6 +47,7 @@ void __fastcall TPropertiesDlg::FormShow(TObject *Sender)
     PageControl->ActivePage=SettingsTabSheet;
     SourceComboBoxChange(Sender);
     LogLevelComboBoxChange(Sender);
+    SyslogHostEditChange(Sender);
 }
 //---------------------------------------------------------------------------
 
@@ -212,4 +213,17 @@ void __fastcall TPropertiesDlg::ConfigureSoundButtonClick(TObject *Sender)
 }
 //---------------------------------------------------------------------------
 
+void __fastcall TPropertiesDlg::SyslogHostEditChange(TObject *Sender)
+{
+    bool enabled = !SyslogHostEdit->Text.Trim().IsEmpty();
 
+    SyslogPortLabel->Enabled = enabled;
+    SyslogPortEdit->Enabled = enabled;
+    SyslogFacilityLabel->Enabled = enabled;
+    SyslogFacilityComboBox->Enabled = enabled;
+    SyslogIdentLabel->Enabled = enabled;
+    SyslogIdentEdit->Enabled = enabled;
+    SyslogFormatLabel->Enabled = enabled;
+    SyslogFormatComboBox->Enabled = enabled;
+}
+//---------------------------------------------------------------------------

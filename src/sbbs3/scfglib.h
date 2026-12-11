@@ -19,8 +19,8 @@
  * Note: If this box doesn't appear square, then you need to fix your tabs.	*
  ****************************************************************************/
 
-#ifndef _SCFGLIB_H
-#define _SCFGLIB_H
+#ifndef SCFGLIB_H_
+#define SCFGLIB_H_
 
 #include "scfgdefs.h"   /* scfg_t */
 #include "dllexport.h"
@@ -37,6 +37,9 @@ void read_dir_ini_section(scfg_t* cfg, str_list_t ini, const char* section, dir_
 
 DLLEXPORT bool  read_node_cfg(scfg_t* cfg, char* error, size_t);
 DLLEXPORT bool  read_main_cfg(scfg_t* cfg, char* error, size_t);
+DLLEXPORT struct loadable_module* get_loadable_module(scfg_t*, const char* key);
+DLLEXPORT const char* loadable_module_name(scfg_t*, const struct loadable_module*);
+DLLEXPORT const char* loadable_module_key(scfg_t*, const struct loadable_module*);
 DLLEXPORT bool  read_xtrn_cfg(scfg_t* cfg, char* error, size_t);
 DLLEXPORT bool  read_file_cfg(scfg_t* cfg, char* error, size_t);
 DLLEXPORT bool  read_msgs_cfg(scfg_t* cfg, char* error, size_t);

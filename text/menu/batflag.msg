@@ -8,7 +8,7 @@
 
 nhcBatch Flagging Commands:
 
-nhb[nhcBnhb]atch                 ncAdd file(s) to queue (and nhb[nhcDnhb]ownload immediatelync)
+nhb[nhc@HOT@Bnhb]atch                 ncAdd file(s) to queue (and nhb[nhcDnhb]ownload immediatelync)
 nhb[nhcVnhb]iew @FilesNoun@ @POS:25@ncView archive listing or contents of file(s)
 nhb[nhcEnhb]xtended InfoàncDisplay extended information on file(s)
 nhb[nhcTnhb]oggle Description    nc@Toggle@ Extended/Short @FileNoun@ Description Display
@@ -16,8 +16,9 @@
 nhb[nhcPnhb]reviousçncMove backwards through this directory
 nhb[nhcQnhb]uitëncStop listing files
 (
-nhcOperator Commands:
+@HOT:off@nhcOperator Commands:
 
-nhb[nhcRnhb]emove @FilesNoun@ @POS:25@ncDelete file(s) from disk and/or database
+nhb[nhc@HOT@Rnhb]emove @FilesNoun@ @POS:25@ncDelete file(s) from disk and/or database
 nhb[nhcMnhb]ove @FilesNoun@ @POS:25@ncMove file(s) to another directoryn
+nhb[nhcFnhb]ix Description @POS:25@ncEdit the one-line description of file(s)n
 )

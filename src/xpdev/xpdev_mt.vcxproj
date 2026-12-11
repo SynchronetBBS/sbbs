@@ -358,6 +358,7 @@
     <ClCompile Include="unicode.c" />
     <ClCompile Include="xpbeep.c" />
     <ClCompile Include="xpmap.c" />
+    <ClCompile Include="xp_syslog.c" />
     <ClCompile Include="xp_dl.c">
       <AdditionalIncludeDirectories Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalIncludeDirectories Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>

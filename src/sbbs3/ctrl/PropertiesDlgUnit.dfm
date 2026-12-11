@@ -3,7 +3,7 @@ object PropertiesDlg: TPropertiesDlg
   Top = 844
   BorderStyle = bsDialog
   Caption = 'Control Panel Properties'
-  ClientHeight = 270
+  ClientHeight = 300
   ClientWidth = 406
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
@@ -17,7 +17,7 @@ object PropertiesDlg: TPropertiesDlg
   OnShow = FormShow
   DesignSize = (
     406
-    270)
+    300)
   PixelsPerInch = 96
   TextHeight = 15
   object OKBtn: TButton
@@ -46,7 +46,7 @@ object PropertiesDlg: TPropertiesDlg
     Left = 8
     Top = 8
     Width = 293
-    Height = 255
+    Height = 285
     ActivePage = SecurityTabSheet
     Anchors = [akLeft, akTop, akBottom]
     TabIndex = 1
@@ -87,7 +87,7 @@ object PropertiesDlg: TPropertiesDlg
       end
       object PasswordLabel: TLabel
         Left = 8
-        Top = 193
+        Top = 196
         Width = 103
         Height = 23
         AutoSize = False
@@ -95,7 +95,7 @@ object PropertiesDlg: TPropertiesDlg
       end
       object Label10: TLabel
         Left = 8
-        Top = 129
+        Top = 132
         Width = 210
         Height = 22
         AutoSize = False
@@ -169,7 +169,7 @@ object PropertiesDlg: TPropertiesDlg
       end
       object TrayIconCheckBox: TCheckBox
         Left = 8
-        Top = 159
+        Top = 162
         Width = 263
         Height = 23
         Hint = 'Create tray icon when minimized'
@@ -181,7 +181,7 @@ object PropertiesDlg: TPropertiesDlg
       end
       object PasswordEdit: TEdit
         Left = 113
-        Top = 193
+        Top = 196
         Width = 158
         Height = 23
         Hint = 'Required password for restoring from system tray icon'
@@ -192,7 +192,7 @@ object PropertiesDlg: TPropertiesDlg
       end
       object SemFreqEdit: TEdit
         Left = 225
-        Top = 129
+        Top = 132
         Width = 23
         Height = 23
         Hint = 'Frequency of checks for signaled semaphore files'
@@ -203,8 +203,8 @@ object PropertiesDlg: TPropertiesDlg
       end
       object SemFreqUpDown: TUpDown
         Left = 248
-        Top = 129
-        Width = 17
+        Top = 132
+        Width = 19
         Height = 23
         Associate = SemFreqEdit
         Min = 1
@@ -334,6 +334,26 @@ object PropertiesDlg: TPropertiesDlg
           TabOrder = 6
         end
       end
+      object LoginArsLabel: TLabel
+        Left = 9
+        Top = 230
+        Width = 135
+        Height = 23
+        AutoSize = False
+        Caption = 'Login Requirements'
+      end
+      object LoginArsEdit: TEdit
+        Left = 148
+        Top = 230
+        Width = 121
+        Height = 23
+        Hint = 
+          'Access requirements a user must meet to log in to any server not' +
+          ' configured with its own'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 1
+      end
     end
     object CustomizeTabSheet: TTabSheet
       Caption = 'Customize'
@@ -420,7 +440,7 @@ object PropertiesDlg: TPropertiesDlg
         TabOrder = 6
         object LogLevelLabel: TLabel
           Left = 21
-          Top = 24
+          Top = 23
           Width = 106
           Height = 22
           Alignment = taRightJustify
@@ -564,6 +584,220 @@ object PropertiesDlg: TPropertiesDlg
         ParentShowHint = False
         ShowHint = True
         TabOrder = 5
+      end
+    end
+    object NetworkTabSheet: TTabSheet
+      Caption = 'Network'
+      object Outgoing4Label: TLabel
+        Left = 8
+        Top = 12
+        Width = 103
+        Height = 21
+        AutoSize = False
+        Caption = 'Outgoing IPv4'
+      end
+      object Outgoing4Edit: TEdit
+        Left = 113
+        Top = 12
+        Width = 158
+        Height = 23
+        Hint = 
+          'IPv4 address to make outgoing connections from (blank for any)'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 0
+      end
+      object TlsErrorLevelLabel: TLabel
+        Left = 8
+        Top = 42
+        Width = 103
+        Height = 21
+        AutoSize = False
+        Caption = 'TLS Error Level'
+      end
+      object TlsErrorLevelComboBox: TComboBox
+        Left = 113
+        Top = 42
+        Width = 100
+        Height = 23
+        Style = csDropDownList
+        ItemHeight = 15
+        Hint = 'Most severe level at which TLS errors are logged'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 1
+        Items.Strings = (
+          'Emergency'
+          'Alert'
+          'Critical'
+          'Error'
+          'Warning'
+          'Notice'
+          'Normal'
+          'Debug')
+      end
+      object BindRetryCountLabel: TLabel
+        Left = 8
+        Top = 72
+        Width = 103
+        Height = 21
+        AutoSize = False
+        Caption = 'Bind Retry Count'
+      end
+      object BindRetryCountEdit: TEdit
+        Left = 113
+        Top = 72
+        Width = 45
+        Height = 23
+        Hint = 
+          'How many more times to try binding a network port that is in use'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 2
+      end
+      object BindRetryDelayLabel: TLabel
+        Left = 8
+        Top = 102
+        Width = 103
+        Height = 21
+        AutoSize = False
+        Caption = 'Bind Retry Delay'
+      end
+      object BindRetryDelayEdit: TEdit
+        Left = 113
+        Top = 102
+        Width = 80
+        Height = 23
+        Hint = 
+          'How long to wait between attempts to bind a network port that is' +
+          ' in use'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 3
+      end
+      object SyslogGroupBox: TGroupBox
+        Left = 8
+        Top = 132
+        Width = 270
+        Height = 113
+        Caption = 'Syslog Forwarding'
+        TabOrder = 4
+        object SyslogHostLabel: TLabel
+          Left = 10
+          Top = 20
+          Width = 52
+          Height = 21
+          AutoSize = False
+          Caption = 'Host'
+        end
+        object SyslogHostEdit: TEdit
+          Left = 64
+          Top = 20
+          Width = 120
+          Height = 23
+          Hint = 
+            'Host name or IP address of a syslog server to send log messages ' +
+            'to (blank to disable)'
+          ParentShowHint = False
+          ShowHint = True
+          TabOrder = 0
+          OnChange = SyslogHostEditChange
+        end
+        object SyslogPortLabel: TLabel
+          Left = 192
+          Top = 20
+          Width = 30
+          Height = 21
+          AutoSize = False
+          Caption = 'Port'
+        end
+        object SyslogPortEdit: TEdit
+          Left = 224
+          Top = 20
+          Width = 38
+          Height = 23
+          Hint = 'UDP port of the syslog server (normally 514)'
+          ParentShowHint = False
+          ShowHint = True
+          TabOrder = 1
+        end
+        object SyslogFacilityLabel: TLabel
+          Left = 10
+          Top = 50
+          Width = 52
+          Height = 21
+          AutoSize = False
+          Caption = 'Facility'
+        end
+        object SyslogFacilityComboBox: TComboBox
+          Left = 64
+          Top = 50
+          Width = 82
+          Height = 23
+          Style = csDropDownList
+          ItemHeight = 15
+          Hint = 
+            'User or Local0-7: one facility for all servers, each message pre' +
+            'fixed with the server that logged it. Standard: each server uses' +
+            ' its own facility'
+          ParentShowHint = False
+          ShowHint = True
+          TabOrder = 2
+          Items.Strings = (
+            'User'
+            'Standard'
+            'Local0'
+            'Local1'
+            'Local2'
+            'Local3'
+            'Local4'
+            'Local5'
+            'Local6'
+            'Local7')
+        end
+        object SyslogIdentLabel: TLabel
+          Left = 152
+          Top = 50
+          Width = 34
+          Height = 21
+          AutoSize = False
+          Caption = 'Ident'
+        end
+        object SyslogIdentEdit: TEdit
+          Left = 188
+          Top = 50
+          Width = 74
+          Height = 23
+          Hint = 'Program name (tag) attached to each message'
+          ParentShowHint = False
+          ShowHint = True
+          TabOrder = 3
+        end
+        object SyslogFormatLabel: TLabel
+          Left = 10
+          Top = 80
+          Width = 52
+          Height = 21
+          AutoSize = False
+          Caption = 'Format'
+        end
+        object SyslogFormatComboBox: TComboBox
+          Left = 64
+          Top = 80
+          Width = 120
+          Height = 23
+          Style = csDropDownList
+          ItemHeight = 15
+          Hint = 
+            'RFC 3164 is understood by every syslog server; RFC 5424 adds the' +
+            ' year and a UTC time zone'
+          ParentShowHint = False
+          ShowHint = True
+          TabOrder = 4
+          Items.Strings = (
+            'RFC 3164 (BSD)'
+            'RFC 5424 (IETF)')
+        end
       end
     end
     object JavaScriptTabSheet: TTabSheet

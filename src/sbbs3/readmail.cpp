@@ -74,12 +74,12 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 {
 	char     str[256], str2[256], done = 0, domsg = 1;
 	char     tmp[512];
-	char     savepath[MAX_PATH + 1]{};
 	int      i;
 	int64_t  i64;
 	uint32_t u, v;
 	int      mismatches = 0, act;
 	int      unum;
+	int      replyto = 0;
 	int      l, last_mode;
 	uint     last;
 	bool     replied;
@@ -101,7 +101,7 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 		lm_mode |= LM_INCDEL;
 
 	bool invoked;
-	int result = exec_mod("read mail", cfg.readmail_mod, &invoked, "%d %u %u", which, usernumber, lm_mode);
+	int result = exec_mod(&cfg.readmail_mod, &invoked, "%d %u %u", which, usernumber, lm_mode);
 	if (invoked)
 		return result;
 
@@ -146,7 +146,7 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 	const char* order = (lm_mode & LM_REVERSE) ? "newest" : "oldest";
 	if (smb.msgs > 1 && listmsgs) {
 		if (which == MAIL_SENT)
-			bprintf(text[MailSentLstHdr], order);
+			bprintf(P_WORDWRAP, text[MailSentLstHdr], order);
 		else if (which == MAIL_ALL)
 			bprintf(text[MailOnSystemLstHdr], order);
 		else
@@ -300,11 +300,11 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 
 		sync();
 		if (which == MAIL_SENT)
-			bprintf(P_ATCODES, text[ReadingSentMail], smb.curmsg + 1, smb.msgs);
+			bprintf(P_ATCODES | P_WORDWRAP, text[ReadingSentMail], smb.curmsg + 1, smb.msgs);
 		else if (which == MAIL_ALL)
 			bprintf(P_ATCODES, text[ReadingAllMail], smb.curmsg + 1, smb.msgs);
 		else
-			bprintf(P_ATCODES, text[ReadingMail], smb.curmsg + 1, smb.msgs);
+			bprintf(P_ATCODES | P_WORDWRAP, text[ReadingMail], smb.curmsg + 1, smb.msgs);
 		snprintf(str, sizeof str, "ADFLNQRTW?<>[]{}()-+/!%c%c%c%c"
 		         , TERM_KEY_LEFT
 		         , TERM_KEY_RIGHT
@@ -347,7 +347,10 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 					break;
 				}
 
-				if (msg.from_net.addr == NULL)
+				replyto = local_replyto(&msg);
+				if (replyto)
+					username(&cfg, replyto, str);
+				else if (msg.from_net.addr == NULL)
 					SAFECOPY(str, msg.from);
 				else if (msg.from_net.type == NET_FIDO)    /* FidoNet type */
 					SAFEPRINTF2(str, "%s@%s", msg.from
@@ -381,8 +384,8 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 					SAFEPRINTF(str2, text[DeleteMailQ], msghdr_field(&msg, msg.from));
 				}
 				else {
-					if (text_num == Regarding && msg.idx.from)
-						replied = email(msg.idx.from, str2, msg.subj, WM_NONE, &smb, &msg);
+					if (text_num == Regarding && (replyto || msg.idx.from))
+						replied = email(replyto ? replyto : msg.idx.from, str2, msg.subj, WM_NONE, &smb, &msg);
 					else if (!stricmp(str, "SYSOP"))
 						replied = email(1, str2, msg.subj, WM_NONE, &smb, &msg);
 					else if ((i = finduser(str)) != 0)
@@ -498,7 +501,7 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 			case 'L':     /* List mail */
 				domsg = 0;
 				bool invoked;
-				exec_mod("list messages", cfg.listmsgs_mod, &invoked, "mail %d %u %u", which, usernumber, lm_mode);
+				exec_mod(&cfg.listmsgs_mod, &invoked, "mail %d %u %u", which, usernumber, lm_mode);
 				if(invoked)
 					break;
 
@@ -507,7 +510,7 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 					break;
 				i = (int)i64;
 				if (which == MAIL_SENT)
-					bprintf(text[MailSentLstHdr], order);
+					bprintf(P_WORDWRAP, text[MailSentLstHdr], order);
 				else if (which == MAIL_ALL)
 					bprintf(text[MailOnSystemLstHdr], order);
 				else
@@ -697,15 +700,7 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 				            if(!yesno(text[SaveMsgToFile]))
 				            	break;
 				*/
-				bputs(text[FileToWriteTo]);
-				{
-					const char* key = "savepath";
-					user_get_property(&cfg, useron.number, property_section, key, savepath, sizeof(savepath) - 1);
-					if (getstr(savepath, sizeof(savepath) - 1, K_EDIT | K_LINE | K_AUTODEL) > 0) {
-						if (msgtotxt(&smb, &msg, savepath, /* header: */ true, /* mode: */ GETMSGTXT_ALL))
-							user_set_property(&cfg, useron.number, property_section, key, savepath);
-					}
-				}
+				savemsgtotxt(&smb, &msg, property_section);
 				break;
 			case 'E':
 				editmsg(&smb, &msg);
@@ -720,7 +715,7 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 					v = smb.msgs;
 
 				if (which == MAIL_SENT)
-					bprintf(text[MailSentLstHdr], order);
+					bprintf(P_WORDWRAP, text[MailSentLstHdr], order);
 				else if (which == MAIL_ALL)
 					bprintf(text[MailOnSystemLstHdr], order);
 				else
@@ -905,7 +900,7 @@ int sbbs_t::searchmail(mail_t *mail, int start, int msgs, int which, const char 
 		if (expr != NULL && bool_expr_match_fields(expr, fields, 3)) {
 			if (!found) {
 				if (which == MAIL_SENT)
-					bprintf(text[MailSentLstHdr], order);
+					bprintf(P_WORDWRAP, text[MailSentLstHdr], order);
 				else if (which == MAIL_ALL)
 					bprintf(text[MailOnSystemLstHdr], order);
 				else

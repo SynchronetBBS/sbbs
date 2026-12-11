@@ -8,6 +8,7 @@
 
 require("sbbsdefs.js", 'SS_RLOGIN');
 require("nodedefs.js", 'NODE_QUIET');
+require("userdefs.js", 'USER_NETMAIL');
 if(!bbs.mods.avatar_lib)
 	bbs.mods.avatar_lib = load({}, 'avatar_lib.js');
 if(!bbs.mods.logonlist_lib)
@@ -32,6 +33,15 @@ if(options.guest_location === undefined || options.guest_location == true)
 	options.guest_location = "\x01y\x01hPlease enter your location (City, State): \x01w";
 if(options.guest_referral === undefined || options.guest_referral === true)
 	options.guest_referral = "\x01y\x01hWhere did you hear about this BBS?\r\n: \x01w";
+if(options.guest_skip_hint === undefined || options.guest_skip_hint === true)
+	options.guest_skip_hint = " \x01\\\x01+\x01n(or Enter to skip)\x01-";
+// Insert the hint ahead of the prompt's trailing colon/whitespace/Ctrl-A codes
+["guest_name", "guest_email", "guest_location", "guest_referral"].forEach(function(opt) {
+	if(options[opt] && options[opt + "_optional"] && options.guest_skip_hint) {
+		const m = options[opt].match(/^([\s\S]*?)((?:\s|:|\x01.)*)$/);
+		options[opt] = m[1] + options.guest_skip_hint + m[2];
+	}
+});
 if(options.sysop_available) {
 	var list = options.sysop_available.split(',');
 	bbs.replace_text(bbs.text.LiSysopAvailable, list[random(list.length)].trim());
@@ -82,20 +92,31 @@ if(user.security.restrictions&UREST_EDIT_DEFAULTS) {
 		prompts.get_terminal(user, guest_options);
 	}
 	while(options.guest_name && bbs.online) {
-		write(options.guest_name);
+		console.print(options.guest_name, P_WORDWRAP);
 		const name = console.getstr(LEN_NAME,K_UPRLWR);
-		if(!name || !name.length)
+		if(!name || !name.length) {
+			if(options.guest_name_optional) {
+				user.name = ""; // Don't keep a previous Guest's answer
+				break;
+			}
 			continue;
+		}
 		bbs.log_str("Guest: " + name);
 		user.name = name;
 		break;
 	}
 
 	while(options.guest_email&& bbs.online) {
-		write(options.guest_email);
+		console.print(options.guest_email, P_WORDWRAP);
 		const email = console.getstr(LEN_NETMAIL);
-		if(!email || !email.length)
+		if(!email || !email.length) {
+			if(options.guest_email_optional) {
+				user.netmail = "";
+				user.settings &= ~USER_NETMAIL;
+				break;
+			}
 			continue;
+		}
 		if(bbs.trashcan("email", email)) {
 			bbs.hangup();
 			exit();
@@ -107,10 +128,15 @@ if(user.security.restrictions&UREST_EDIT_DEFAULTS) {
 	}
 
 	while(options.guest_location && bbs.online) {
-		write(options.guest_location);
+		console.print(options.guest_location, P_WORDWRAP);
 		const location=console.getstr(LEN_LOCATION,K_UPRLWR);
-		if(!location || !location.length)
+		if(!location || !location.length) {
+			if(options.guest_location_optional) {
+				user.location = "";
+				break;
+			}
 			continue;
+		}
 		if(bbs.trashcan("location", location)) {
 			bbs.hangup();
 			exit();
@@ -124,10 +150,13 @@ if(user.security.restrictions&UREST_EDIT_DEFAULTS) {
 		if(bbs.online)
 			bbs.log_str("\r\n");
 		while(bbs.online) {
-			write(options.guest_referral);
+			console.print(options.guest_referral, P_WORDWRAP);
 			const ref=console.getstr(70);
-			if(!ref || !ref.length)
+			if(!ref || !ref.length) {
+				if(options.guest_referral_optional)
+					break;
 				continue;
+			}
 			bbs.log_str(ref + "\r\n");
 			break;
 		}

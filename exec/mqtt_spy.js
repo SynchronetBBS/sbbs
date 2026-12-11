@@ -37,6 +37,164 @@ function get_ansi_seq()
 	return null;
 }
 
+// The spied-upon node's output includes queries for its own terminal (e.g.
+// the logon's terminal detection). Our terminal would answer them too, and
+// the answers, read by nothing here when run by jsexec, fill the tty's input
+// queue until Ctrl-C is ignored, then spill into the shell (#1461). So drop
+// every sequence that asks the terminal for a reply.
+var query_filter = {
+	state: 'text',	// text, esc, csi, str (APC/DCS/OSC/PM/SOS), str_esc
+	seq: '',		// the escape sequence collected so far
+	str_type: '',	// '_' APC, 'P' DCS, ']' OSC, '^' PM, 'X' SOS
+	str_mode: '',	// collect (undecided), pass or drop
+	max_collect: 1024,
+
+	csi_is_query: function(seq) {
+		var body = seq.substring(2, seq.length - 1);	// parameters and intermediates
+		var fin = seq.charAt(seq.length - 1);
+		var prefix = body.charAt(0);
+		switch(fin) {
+			case 'c':	// device attributes (DA, DA2, DA3, CTerm)
+			case 'n':	// device status reports (cursor position, ...)
+			case 'x':	// DECREQTPARM
+				return true;
+			case 'q':	// XTVERSION
+				return prefix == '>';
+			case 'p':	// DECRQM
+				return body.charAt(body.length - 1) == '$';
+			case 'S':	// XTSMGRAPHICS
+			case 'u':	// kitty keyboard protocol flags
+				return prefix == '?';
+			case 't': {	// XTWINOPS: 11-21 are reports
+				var op = parseInt(body, 10);
+				return op >= 11 && op <= 21;
+			}
+			case '_':	// RIPscrip detection (ESC[!_)
+				return body == '!';
+		}
+		return false;
+	},
+
+	// Whether a string sequence (APC/DCS/OSC) asks for a reply; undefined
+	// when more of it is needed to tell
+	str_is_query: function(seq, complete) {
+		var body = seq.substring(2);
+		switch(this.str_type) {
+			case '_':	// APC: SyncTERM queries and commands, nothing to display
+				return true;
+			case 'P':	// DCS: DECRQSS, XTGETTCAP; anything else (e.g. sixel) passes
+				if(body.length < 2)
+					return complete ? false : undefined;
+				return body.substring(0, 2) == '$q' || body.substring(0, 2) == '+q';
+			case ']':	// OSC: color and clipboard queries end with '?'
+				if(!complete)
+					return undefined;
+				body = body.replace(/(\x07|\x1b\\)$/, '');
+				return body.charAt(body.length - 1) == '?';
+		}
+		return false;
+	},
+
+	// Adds ch (ended: the string's last) to a string sequence, returning what
+	// to display
+	str_char: function(ch, ended) {
+		var out = '';
+		if(this.str_mode == 'pass')
+			out = ch;
+		else {
+			this.seq += ch;
+			if(this.str_mode == 'collect') {
+				var query = this.str_is_query(this.seq, ended);
+				if(query === undefined && this.seq.length > this.max_collect)
+					query = false;
+				if(query === true)
+					this.str_mode = 'drop';
+				else if(query === false) {
+					this.str_mode = 'pass';
+					out = this.seq;
+				}
+			}
+		}
+		if(ended) {
+			this.state = 'text';
+			this.seq = '';
+		}
+		return out;
+	},
+
+	// Returns the part of str to display
+	filter: function(str) {
+		var out = '';
+		for(var i = 0; i < str.length; i++) {
+			var ch = str.charAt(i);
+			switch(this.state) {
+				case 'text':
+					if(ch == '\x1b') {
+						this.seq = ch;
+						this.state = 'esc';
+					}
+					else if(ch != '\x05')	// ENQ: answerback request
+						out += ch;
+					break;
+				case 'esc':
+					if(ch == '\x1b') {
+						out += this.seq;
+						break;
+					}
+					this.seq += ch;
+					if(ch == '[')
+						this.state = 'csi';
+					else if('_P]^X'.indexOf(ch) >= 0) {
+						this.state = 'str';
+						this.str_type = ch;
+						this.str_mode = 'collect';
+					}
+					else {
+						if(ch != 'Z')	// DECID
+							out += this.seq;
+						this.state = 'text';
+					}
+					break;
+				case 'csi':
+					if(ch == '\x1b') {	// malformed: a new sequence begins
+						out += this.seq;
+						this.seq = ch;
+						this.state = 'esc';
+						break;
+					}
+					this.seq += ch;
+					if(ch >= '@' && ch <= '~') {
+						if(!this.csi_is_query(this.seq))
+							out += this.seq;
+						this.state = 'text';
+					}
+					else if(ch < ' ' || this.seq.length > this.max_collect) {	// malformed
+						out += this.seq;
+						this.state = 'text';
+					}
+					break;
+				case 'str':
+					if(ch == '\x1b')
+						this.state = 'str_esc';
+					else
+						out += this.str_char(ch, ch == '\x07' && this.str_type == ']');
+					break;
+				case 'str_esc':
+					if(ch == '\\')
+						out += this.str_char('\x1b\\', /* ended: */ true);
+					else {	// the ESC cancelled the string and begins a new sequence
+						out += this.str_char('', /* ended: */ true);
+						this.seq = '\x1b';
+						this.state = 'esc';
+						i--;
+					}
+					break;
+			}
+		}
+		return out;
+	}
+};
+
 var my_charset = js.global.console ? console.charset : argv[1] || 'CP437';
 var node_charset;
 function output(str)
@@ -106,7 +264,7 @@ try {
 		var msg = mqtt.read(/* timeout: */10, /* verbose: */true);
 		if(msg) {
 			if(msg.topic == out_topic)
-				output(msg.data);
+				output(query_filter.filter(msg.data));
 			else if(msg.topic == status_topic) {
 				var new_status = parseInt(msg.data, 10);
 				if(new_status != node_status) {

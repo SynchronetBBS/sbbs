@@ -12,10 +12,20 @@ endif
 
 vpath %.c ../comio ../sbbs3
 
+# Optional MQTT support (publishes line state, caller and log to a broker)
+ifndef WITHOUT_MOSQUITTO
+ ifndef win
+  ifeq ($(shell pkg-config 'libmosquitto >= 1.6.9' --exists && echo "yes"),yes)
+   CFLAGS  += -DUSE_MOSQUITTO $(shell pkg-config libmosquitto --cflags)
+   MQTT_LIBS = $(shell pkg-config libmosquitto --libs)
+  endif
+ endif
+endif
+
 
 $(SEXPOTS): $(XPDEV_DEPS) git_branch.h git_hash.h $(OBJS)
 	@echo Linking $@
-	${QUIET}$(CC) $(LDFLAGS) $(MT_LDFLAGS) -o $@ $(OBJS) $(XPDEV-MT_LIBS)
+	${QUIET}$(CC) $(LDFLAGS) $(MT_LDFLAGS) -o $@ $(OBJS) $(XPDEV-MT_LIBS) $(MQTT_LIBS)
 
 ifneq ($(GIT), NO)
 git_hash.h: FORCE ../../.git

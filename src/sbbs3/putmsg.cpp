@@ -116,9 +116,14 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 				*wrapoff = 0;
 		}
 		char *wrapped;
-		if (org_cols < TERM_COLS_MIN)
-			org_cols = TERM_COLS_DEFAULT;
-		if ((wrapped = ::wordwrap((char*)str + l, cols - 1, org_cols - 1, /* handle_quotes: */ TRUE, mode)) == NULL)
+		int   org_len;
+		if (org_cols >= TERM_COLS_MIN)
+			org_len = org_cols - 1;
+		else if (cols > TERM_COLS_DEFAULT)
+			org_len = INT_MAX;  // Unknown original width: on a wide terminal, split long lines but don't join any
+		else
+			org_len = TERM_COLS_DEFAULT - 1;
+		if ((wrapped = ::wordwrap((char*)str + l, cols - 1, org_len, /* handle_quotes: */ TRUE, mode)) == NULL)
 			errormsg(WHERE, ERR_ALLOC, "wordwrap buffer", 0);
 		else {
 			truncsp_lines(wrapped);
@@ -155,8 +160,17 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 				if ((mode & P_INDENT) && term->column < col)
 					term->cursor_right(col - term->column);
 				else if ((mode & P_TRUNCATE) && term->column >= (cols - 1)) {
-					l++;
-					continue;
+					// An @-code past the margin still runs (e.g. @HOT@) and its value is
+					// clipped, but hot-spot and lightbar text would be displayed whole
+					if (str[l] != '@' || (mode & P_NOATCODES)) {
+						l++;
+						continue;
+					}
+					if (strchr("~`[", str[l + 1]) != NULL) {
+						const char* end = strchr(str + l + 1, '@');
+						l = (end == NULL) ? l + 1 : (uint)(end - str) + 1;
+						continue;
+					}
 				} else if (mode & P_WRAP) {
 					if (org_cols) {
 						if (term->column > (org_cols - 1)) {
@@ -443,7 +457,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 						else {
 							if ((!ansiParser.ansi_was_private) && ansiParser.ansi_ibs == "") {
 								if (strchr("AFkBEeHfJdu", ansiParser.ansi_final_byte) != nullptr)    /* ANSI anim */
-									term->lncntr = 0; /* so defeat pause */
+									reset_pause();
 							}
 							term_out(str + ansi_start, (l - ansi_start) + 1);
 						}
@@ -456,7 +470,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 				}
 			}
 			if (str[l] == '!' && str[l + 1] == '|' && term->supports(RIP)) /* RIP */
-				term->lncntr = 0;             /* so defeat pause */
+				reset_pause();
 			if (str[l] == '@' && !(mode & P_NOATCODES)) {
 				if (memcmp(str + l, "@EOF@", 5) == 0)
 					break;
@@ -517,10 +531,11 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 					l += 5;
 					continue;
 				}
-				if (memcmp(str + l, "@CLEAR@", 7) == 0) {
-					cls();
+				if (strncmp(str + l, "@CLEAR@", 7) == 0 || strncmp(str + l, "@CLEAR_NOPAUSE@", 15) == 0) {
+					bool autopause = str[l + 6] == '@';
+					cls(autopause);
 					clearabort();
-					l += 7;
+					l += autopause ? 7 : 15;
 					while (str[l] != 0 && (str[l] == '\r' || str[l] == '\n'))
 						l++;
 					continue;
@@ -673,6 +688,10 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 					clearabort();                /* Clear the abort flag (keep displaying the msg/file) */
 				if (i)                   /* if valid string, go to top */
 					continue;
+				if ((mode & P_TRUNCATE) && term->column >= (cols - 1)) {
+					l++;
+					continue;
+				}
 			}
 			if (mode & P_CPM_EOF && str[l] == CTRL_Z)
 				break;

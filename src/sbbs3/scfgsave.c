@@ -223,6 +223,7 @@ bool write_main_cfg(scfg_t* cfg)
 	iniSetUInteger(&ini, ROOT_SECTION, "min_password_length", cfg->min_pwlen, NULL);
 	iniSetBytes(&ini, ROOT_SECTION, "max_log_size", 1, cfg->max_log_size, NULL);
 	iniSetUInteger(&ini, ROOT_SECTION, "max_logs_kept", cfg->max_logs_kept, NULL);
+	iniSetBool(&ini, ROOT_SECTION, "timestamp_rotated_logs", cfg->timestamp_rotated_logs, NULL);
 	iniSetHexInt(&ini, ROOT_SECTION, "ctrlkey_passthru", cfg->ctrlkey_passthru, NULL);
 	iniSetDuration(&ini, ROOT_SECTION, "max_getkey_inactivity", cfg->max_getkey_inactivity, NULL);
 	iniSetUInteger(&ini, ROOT_SECTION, "inactivity_warn", cfg->inactivity_warn, NULL);
@@ -253,6 +254,9 @@ bool write_main_cfg(scfg_t* cfg)
 		iniSetString(&ini, name, "exec", cfg->exec_dir, &ini_style);
 		iniSetString(&ini, name, "mods", cfg->mods_dir, &ini_style);
 		iniSetString(&ini, name, "logs", cfg->logs_dir, &ini_style);
+		if (cfg->logs_archive_dir[0])
+			backslash(cfg->logs_archive_dir);
+		iniSetString(&ini, name, "logs_archive", cfg->logs_archive_dir, &ini_style);
 		iniSetString(&ini, name, "text", cfg->text_dir, &ini_style);
 	}
 
@@ -299,6 +303,10 @@ bool write_main_cfg(scfg_t* cfg)
 	write_loadable_module(&ini, "qwksec", cfg->qwksec_mod);
 	write_loadable_module(&ini, "tempxfer", cfg->tempxfer_mod);
 	write_loadable_module(&ini, "uselect", cfg->uselect_mod);
+	write_loadable_module(&ini, "confirm", cfg->confirm_mod);
+	write_loadable_module(&ini, "deny", cfg->deny_mod);
+	write_loadable_module(&ini, "msgavatar", cfg->msgavatar_mod);
+	write_loadable_module(&ini, "fileavatar", cfg->fileavatar_mod);
 
 	/* Command Shells */
 	strListPush(&ini, "");
@@ -308,6 +316,18 @@ bool write_main_cfg(scfg_t* cfg)
 		iniSetString(&section, name, "name", cfg->shell[i]->name, &ini_style);
 		iniSetString(&section, name, "ars", cfg->shell[i]->arstr, &ini_style);
 		iniSetHexInt(&section, name, "settings", cfg->shell[i]->misc, &ini_style);
+		strListMerge(&ini, section);
+		free(section);
+	}
+
+	/* Dated Log Files */
+	strListPush(&ini, "");
+	for (int i = 0; i < cfg->total_dated_logs; i++) {
+		SAFEPRINTF(name, "dated_log:%s", cfg->dated_log[i]->pattern);
+		str_list_t section = strListInit();
+		iniSetUInteger(&section, name, "archive", cfg->dated_log[i]->archive_days, &ini_style);
+		iniSetString(&section, name, "format", cfg->dated_log[i]->format, &ini_style);
+		iniSetUInteger(&section, name, "remove", cfg->dated_log[i]->remove_days, &ini_style);
 		strListMerge(&ini, section);
 		free(section);
 	}
@@ -542,7 +562,6 @@ bool write_msgs_cfg(scfg_t* cfg)
 				strlwr(path);
 				SAFECAT(smb.file, path);
 				if (smb_open(&smb) != SMB_SUCCESS) {
-					result = false;
 					continue;
 				}
 				if (!filelength(fileno(smb.shd_fp))) {

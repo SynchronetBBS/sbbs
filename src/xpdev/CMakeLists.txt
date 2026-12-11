@@ -78,6 +78,7 @@ set(SOURCE
     threadwrap.c
     unicode.c
     xp_dl.c
+    xp_syslog.c
     xpbeep.c
     xpdatetime.c
     xpmap.c
@@ -115,6 +116,7 @@ set(HEADER
 	unicode.h
 	wrapdll.h
 	xp_dl.h
+	xp_syslog.h
 	xpbeep.h
 	xpdatetime.h
 	xpendian.h

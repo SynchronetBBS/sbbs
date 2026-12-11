@@ -274,9 +274,9 @@ otherwise unaffected -- nothing is uploaded, nothing is rendered.
 client once each and thereafter played by name.
 
 **Music** is MoO1's 40-track soundtrack. Each track arrives as LBX-wrapped XMI;
-the door converts it to MIDI, and `termgfx` renders it through ADLMIDI, encodes
-OGG, and uploads it -- all on a worker thread, so a first play never stalls the
-frame loop. Tracks whose XMI carries no loop-start controller (the intro
+the door converts it to MIDI and sends it to SyncTERM for native playback
+when available. For clients with sampled audio only, a worker thread renders
+the MIDI through ADLMIDI and encodes it for upload. Tracks whose XMI carries no loop-start controller (the intro
 fanfare, the ending theme) play **once** and stop, rather than looping.
 
 Both kinds are **content-addressed**: the cache name is a hash of the bytes
@@ -313,7 +313,7 @@ file or key falls back to its default.
 
 | Section | Key | Meaning |
 |---------|-----|---------|
-| `[audio]` | `music_quality` | Ogg/Vorbis VBR quality (`0.0`..`1.0`) for encoded music tracks. Lower = smaller upload, softer sound. Default: the termgfx-wide default. |
+| `[audio]` | `music_quality` | Ogg/Vorbis VBR quality (`0.0`..`1.0`) for the rendered music fallback. Lower = smaller upload, softer sound. Default: the termgfx-wide default. |
 | `[debug]` | `wire` | Record both directions of the terminal conversation to `data/syncmoo1/syncmoo1_n<node>.wire` -- multi-MB per session, per node. Decode with `tools/wiredump.py`. Default `false`; only turn this on while actively debugging the door. |
 | `[debug]` | `hide_console` | **Windows only:** close the door's own console window as the session starts, so a BBS that spawns the door with `CREATE_NEW_CONSOLE` doesn't leave one window per player on the BBS machine. Default `true`. Under Synchronet the window is normally suppressed before it appears (`XTRN_NODISPLAY` on the xtrn entry); this covers any other BBS. Only a console the door owns is closed. Set `false`, or pass `-showconsole`, to watch its output while troubleshooting. |
 | `[text]` | `no_graphics` | One line replacing the wording shown to a caller whose terminal can draw neither sixel nor JXL, before the door exits. Default: the built-in notice. |

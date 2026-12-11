@@ -35,15 +35,24 @@ void sbbs_t::scansubs(int mode)
 	bool subj_only = false;
 
 	bool invoked;
-	exec_mod("scan sub-boards", cfg.scansubs_mod, &invoked, "0 %u", mode);
+	exec_mod(&cfg.scansubs_mod, &invoked, "0 %u", mode);
 	if (invoked)
 		return;
 
-	mnemonics(text[SubGroupOrAll]);
-	SAFEPRINTF2(keys, "%s%c\r", text[SubGroupKeys], all_key());
-	ch = (char)getkeys(keys, 0);
-	if (sys_status & SS_ABORT || ch == CR)
+	bool quit;
+	{
+		SAFEPRINTF2(keys, "%s%c", text[SubGroupKeys], all_key());
+		cmd_keys_scope keys_scope(this, keys);
+		add_quit_key(keys, sizeof keys);
+		mnemonics(text[SubGroupOrAll]);
+		SAFECAT(keys, "\r");
+		ch = (char)getkeys(keys, 0);
+		quit = is_quit_key(ch);
+	}
+	if (quit || sys_status & SS_ABORT)
 		return;
+	if (ch == CR) // [All] is the default
+		ch = all_key();
 
 	if (ch != all_key() && mode & (SCAN_FIND | SCAN_TOYOU)) {
 		if (text[DisplaySubjectsOnlyQ][0])
@@ -148,7 +157,7 @@ void sbbs_t::scanallsubs(int mode)
 	bool  subj_only = false;
 
 	bool invoked;
-	exec_mod("scan sub-boards", cfg.scansubs_mod, &invoked, "1 %u", mode);
+	exec_mod(&cfg.scansubs_mod, &invoked, "1 %u", mode);
 	if (invoked)
 		return;
 
@@ -252,7 +261,7 @@ void sbbs_t::new_scan_ptr_cfg()
 	uint     subs;
 
 	bool     invoked;
-	exec_mod("scan configuration", cfg.scancfg_mod, &invoked, "ptrs");
+	exec_mod(&cfg.scancfg_mod, &invoked, "ptrs");
 	if (invoked)
 		return;
 
@@ -344,7 +353,7 @@ void sbbs_t::new_scan_ptr_cfg()
 			mnemonics(text[WhichOrAll]);
 			s = getkeys(keys, usrsubs[i]);
 			if (sys_status & SS_ABORT) {
-				term->lncntr = 0;
+				reset_pause();
 				return;
 			}
 			if (s == -1 || !s || s == quit_key())
@@ -432,7 +441,7 @@ void sbbs_t::new_scan_cfg(uint misc)
 	uint t;
 
 	bool invoked;
-	exec_mod("scan configuration", cfg.scancfg_mod, &invoked, "cfg %u", misc);
+	exec_mod(&cfg.scancfg_mod, &invoked, "cfg %u", misc);
 	if (invoked)
 		return;
 
@@ -481,7 +490,7 @@ void sbbs_t::new_scan_cfg(uint misc)
 				mnemonics(text[SScanCfgWhichSub]);
 			s = getkeys(keys, usrsubs[i]);
 			if (sys_status & SS_ABORT) {
-				term->lncntr = 0;
+				reset_pause();
 				return;
 			}
 			if (!s || s == -1 || s == quit_key())

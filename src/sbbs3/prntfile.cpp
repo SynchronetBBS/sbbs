@@ -826,7 +826,11 @@ bool sbbs_t::random_menu(const char *name, int mode, JSObject* obj)
 	glob_t     g = {0};
 	str_list_t names = NULL;
 
-	SAFEPRINTF2(path, "%smenu/%s", cfg.text_dir, name);
+	char       stockpath[MAX_PATH + 1];
+	SAFEPRINTF2(stockpath, "%smenu/%s", cfg.text_dir, name);
+	// Resolve "menu/.." lexically, as printfile() will, not via a symlinked menu dir
+	if (FULLPATH(path, stockpath, sizeof path) == NULL)
+		SAFECOPY(path, stockpath);
 	if (cfg.mods_dir[0] != '\0') {
 		char modpath[MAX_PATH + 1];
 		char tmppath[MAX_PATH + 1];

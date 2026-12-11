@@ -40,6 +40,51 @@ char* sbbs_t::auto_utf8(const char* str, int& mode)
 }
 
 /****************************************************************************/
+/* For P_WORDWRAP: called at the start of a word (str), before printing it. */
+/* Starts a new line if the word won't fit on the rest of the current one   */
+/* but would fit on a new one. Ctrl-A codes take no columns; with mnemonic, */
+/* the '~' and '`' key markers take the columns of any key delimiters       */
+/* printed in their place. With atcodes, @-codes are measured by the text   */
+/* they print.                                                              */
+/****************************************************************************/
+void sbbs_t::wrap_before_word(const char* str, int mode, bool mnemonic, bool atcodes)
+{
+	if (term->column == 0)
+		return;
+	std::string word;
+	char        expanded[256];
+	for (const char* p = str; *p != '\0' && *p != ' ' && *p != '\t' && *p != '\r' && *p != '\n'; ++p) {
+		if (*p == CTRL_A) {
+			if (p[1] == '\0' || strchr("/\\[]LZ", p[1]) != NULL) // Line/screen control or EOF: the word ends
+				break;
+			++p;
+			continue;
+		}
+		if (mnemonic && (*p == '~' || *p == '`') && p[1] > ' ') {
+			// Printed as e.g. "(Q)" where the key can't be highlighted (see mnemonics())
+			const char* delims = text[*p == '~' ? MnemonicKeyDelimiters : MnemonicStrictKeyDelimiters];
+			if (!term->can_highlight() && strlen(delims) == 2) {
+				++p;
+				word += delims[0];
+				word += *p;
+				word += delims[1];
+			}
+			continue;
+		}
+		word += *p;
+	}
+	const char* cp = word.c_str();
+	if (atcodes && strchr(cp, '@') != NULL) { // Measure what the @-codes print, up to a space in it
+		cp = expand_atcodes(cp, expanded, sizeof expanded, /* msg: */ NULL, &mode, /* measure: */ true);
+		expanded[strcspn(expanded, " \t\r\n")] = '\0';
+	}
+	size_t width = term->bstrlen(cp, mode);
+	uint   cols = term->print_cols(mode);
+	if (width > 0 && width < cols && term->column + width > cols - 1)
+		term->newline();
+}
+
+/****************************************************************************/
 /* Outputs a NULL terminated string locally and remotely (if applicable)    */
 /* Handles ctrl-a codes, Telnet-escaping, column & line count, auto-pausing */
 /* Supported P_* mode flags:
@@ -49,6 +94,7 @@ char* sbbs_t::auto_utf8(const char* str, int& mode)
    P_NOATCODES
    P_TRUNCATE
    P_REMOTE
+   P_WORDWRAP (start a word that won't fit on the current line on a new one)
  ****************************************************************************/
 int sbbs_t::bputs(const char *str, int mode)
 {
@@ -70,6 +116,13 @@ int sbbs_t::bputs(const char *str, int mode)
 	}
 	str = auto_utf8(str, mode);
 	size_t len = strlen(str);
+	bool   word_start = true;
+	bool   atcodes = false; // @-codes in str will be expanded when printed
+	if ((mode & P_WORDWRAP) && !(mode & P_NOATCODES)) {
+		atcodes = (str == mnestr || (mode & P_ATCODES));
+		for (i = 0; !atcodes && i < TOTAL_TEXT; i++)
+			atcodes = (str == text[i]);
+	}
 	while (l < len && online) {
 		switch (str[l]) {
 			case '\b':
@@ -103,6 +156,15 @@ int sbbs_t::bputs(const char *str, int mode)
 			}
 			ctrl_a(str[l++]);
 			continue;
+		}
+		if (mode & P_WORDWRAP) {
+			if (str[l] == ' ' || str[l] == '\t' || str[l] == '\r' || str[l] == '\n')
+				word_start = true;
+			else {
+				if (word_start)
+					wrap_before_word(str + l, mode, /* mnemonic: */ false, atcodes);
+				word_start = false;
+			}
 		}
 		if (!(mode & P_NOATCODES) && str[l] == '@') {
 			if (str == mnestr          /* Mnemonic string or */
@@ -327,7 +389,7 @@ size_t sbbs_t::print_utf8_as_cp437(const char* str, size_t len)
 	char ch = unicode_to_cp437(codepoint);
 	if (ch)
 		outchar(ch);
-	else {
+	else if (width > 0) { // e.g. U+FE0F takes no column, as bstrlen() counts it
 		outchar(CP437_INVERTED_QUESTION_MARK);
 		char seq[32] = "";
 		for (size_t i = 0; i < len; i++)
@@ -350,7 +412,7 @@ size_t sbbs_t::print_utf8_as_cp437(const char* str, size_t len)
 size_t sbbs_t::rputs(const char *str, size_t len)
 {
 	unsigned oldlc = term->lncntr;
-	size_t ret = cp437_out(str, len ? len : SIZE_MAX);
+	size_t ret = cp437_out(str, len);
 	term->lncntr = oldlc;
 	return ret;
 }
@@ -792,7 +854,7 @@ int sbbs_t::outchar(char ch)
 
 	if (ch == FF) {
 		if (term->lncntr > 0 && term->row > 0) {
-			term->lncntr = 0;
+			reset_pause();
 			term->newline(); // Legacy behavior: FF does LF first, conditional-LF would have made more sense (but would be a behavior change)
 			if (!(sys_status & SS_PAUSEOFF)) { // Intentionally ignore UPAUSE here
 				pause();
@@ -808,6 +870,18 @@ int sbbs_t::outchar(char ch)
 	return 0;
 }
 
+int sbbs_t::cls(bool autopause)
+{
+	if (!autopause)
+		reset_pause();
+	return outchar(FF);
+}
+
+void sbbs_t::reset_pause()
+{
+	term->lncntr = 0;
+}
+
 bool sbbs_t::pause_enabled() {
 	return (((useron.misc ^ (console & CON_PAUSE)) & UPAUSE) || (sys_status & SS_PAUSEON))
 		&& !(sys_status & (SS_PAUSEOFF | SS_ABORT));
@@ -815,7 +889,7 @@ bool sbbs_t::pause_enabled() {
 
 bool sbbs_t::check_pause() {
 	if (term->lncntr == term->rows - 1 && pause_enabled()) {
-		term->lncntr = 0;
+		reset_pause();
 		pause();
 		return true;
 	}
@@ -956,7 +1030,7 @@ void sbbs_t::ctrl_a(char x)
 			pause();
 			break;
 		case 'Q':   /* Pause reset */
-			term->lncntr = 0;
+			reset_pause();
 			break;
 		case 'T':   /* Time */
 			bputs(time_as_hhmmss(&cfg, time(nullptr), tmp, sizeof tmp));
@@ -1142,7 +1216,7 @@ bool sbbs_t::msgabort(bool clear)
 void sbbs_t::clearabort()
 {
 	if (sys_status & SS_ABORT) {
-		term->lncntr = 0;
+		reset_pause();
 		sys_status &= ~SS_ABORT;
 	}
 }
