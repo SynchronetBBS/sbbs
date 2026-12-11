@@ -38,12 +38,15 @@ typedef struct termgfx_audio termgfx_audio_t;
 termgfx_audio_t *termgfx_audio_create(termgfx_audio_emit_fn emit, void *ctx);
 void             termgfx_audio_destroy(termgfx_audio_t *m);
 
-// Emit the capability query (SyncTERM:Q;libsndfile). Call once at startup.
+// Probe libsndfile sample decoding at startup.
 void termgfx_audio_probe(termgfx_audio_t *m);
 
-// Feed inbound terminal bytes so the probe reply can be parsed. Harmless to
-// pass all session input through it -- it only scans for the audio DSR and
-// stops looking once the tier is known.
+// Doors that play MIDI should call this before the sampled-audio probe so the
+// backend choice is known when the sampled-audio startup callback fires.
+void termgfx_audio_probe_midi(termgfx_audio_t *m);
+
+// Feed terminal input throughout playback for capability replies, cache listings
+// and channel-0 completion notifications for looping MIDI.
 void termgfx_audio_feed(termgfx_audio_t *m, const uint8_t *buf, int len);
 
 // Capability tier: -1 none/unknown (no audio APC reply yet), 0 tone-only
@@ -127,6 +130,17 @@ void termgfx_audio_set_music_quality(termgfx_audio_t *m, double quality);
 #define TERMGFX_MUSIC_RENDER 0   // not cached anywhere -> door renders + supplies
 #define TERMGFX_MUSIC_CACHED 1   // shipped from the door-side disk cache (no render; uploaded)
 #define TERMGFX_MUSIC_CLIENT 2   // client already had it (C;L hit): no render AND no upload
+
+// True once either native MIDI or sampled music playback is available.
+int termgfx_audio_music_available(const termgfx_audio_t *m);
+int termgfx_audio_midi_available(const termgfx_audio_t *m);
+
+// Native SyncTERM playback on channel 0, independent of the sampled audio tier.
+// Pass a type 0/1 Standard MIDI File, optionally wrapped in RIFF/RMID. Returns 1 when the track has been sent
+// for playback, 0 when the door should use its usual rendered music path.
+// Keep calling termgfx_audio_feed() for looping tracks. Stop and volume use
+// the ordinary music controls below.
+int termgfx_audio_music_midi(termgfx_audio_t *m, const void *smf, size_t len, float db, int loop);
 
 // Play music track `name` from a CACHE without rendering -- the client's own
 // persistent cache (C;L, queried at tier-ready) or the door-side OGG disk cache. `name`

@@ -1168,6 +1168,7 @@ void syncduke_present(void)
 		syncduke_out_puts("\x1b[c\x1b[<c");      /* DA1 + CTDA: detect sixel (DA1 param 4 / CTDA cap 4) + SyncTERM; a no-sixel reply (conhost) -> text tier */
 		syncduke_out_puts(termgfx_query_jxl);    /* Q;JXL: SyncTERM replies ESC[=1;{0,1}-n -> JXL/APC tier when supported */
 		syncduke_out_puts(termgfx_keymode_query_kitty);   /* kitty keyboard-protocol query: a CSI?<flags>u reply -> true key-up (hold-to-move) */
+		termgfx_audio_probe_midi(sd_audio);
 		termgfx_audio_probe(sd_audio);           /* Q;libsndfile: SyncTERM replies ESC[=7;100;{0,1}n -> digital-SFX tier */
 		syncduke_dsr_sent(syncduke_now_ms());    /* the probe's ESC[6n is a DSR too (keeps the RTT ring aligned) */
 		cleared    = 1;

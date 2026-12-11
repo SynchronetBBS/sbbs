@@ -356,6 +356,8 @@ Setup:
 - **Audio** — full sound: digital SFX and OPL/MIDI music (with 3-D positional
   panning) over SyncTERM's audio channel. **Requires SyncTERM v1.10+**; on a
   terminal without the audio channel the game is fully playable, just silent.
+  SyncDuke sends the GRP’s MIDI files directly to clients reporting MIDI support
+  and uses OPL-rendered music on clients with sampled audio only.
 - Save files are **64-bit-only** (the in-engine save/relocation code was widened
   to `intptr_t`); they are not interchangeable with a 32-bit Duke build.
 - **Cross-platform build** — Linux/Unix (GCC/Clang, `build.sh`) and Windows

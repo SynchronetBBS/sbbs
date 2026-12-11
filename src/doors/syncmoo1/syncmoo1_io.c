@@ -736,6 +736,7 @@ void sm_io_enter(void)
             termgfx_audio_set_music_cache_dir(g_audio, dir);
         }
     }
+    termgfx_audio_probe_midi(g_audio);
     termgfx_audio_probe(g_audio);
 
     sm_out_puts(termgfx_term_probe);    /* learn the terminal's pixel canvas; its ESC[999;999H+ESC[6n is the grid query */
@@ -762,6 +763,7 @@ void sm_io_leave(void)
     if (g_file_mode)
         return;   /* capture mode: no terminal on the other end */
 
+    termgfx_audio_music_stop(g_audio);
     sm_out_puts("\x1b[?1003l\x1b[?1006l\x1b[?1016l");   /* mouse tracking off */
     {
         /* Put the status line back the way we found it -- the BBS lent us this
