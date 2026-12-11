@@ -31,6 +31,7 @@ add_library(termgfx STATIC
     sgrmouse.c
     mouse.c
     focus.c
+    controller.c
     keymode.c
     pace.c
     idle.c

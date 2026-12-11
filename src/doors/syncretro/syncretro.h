@@ -289,10 +289,8 @@ int     sr_input_quit_requested(void);
  * row it reserves, captured from the DECRQSS reply at entry; -1 if the terminal
  * never answered (no status line, or no DECSSDT). sr_io_leave() restores it. */
 int     sr_input_status_type(void);
-/* Undo whatever key mode was negotiated (kitty flags / SyncTERM physical key
- * reports), so the BBS gets its terminal back as it lent it. Staged through the
- * out-buffer; called from sr_io_leave(). */
-void    sr_input_restore_keys(void);
+/* Stage keyboard and controller mode restores for sr_io_leave(). */
+void    sr_input_restore_modes(void);
 
 /* --- retro_bridge.c: install the four core callbacks on a core -------------
  * Wires video/audio/input onto sr_io_present()/sr_audio_feed()/sr_input_*.

@@ -185,6 +185,19 @@ Run `syncretro -help` for the full option list.
 
 ### Controls
 
+SyncRetro automatically enables joystick and gamepad input when SyncTERM
+advertises controller reporting. The first two attached devices take the two
+player ports in announcement order. If both ports were occupied when you
+plugged in a third controller, free a port and reconnect that controller to
+claim it. You can plug one in during play or use a
+controller and keyboard together. To change a physical binding, open
+**Program Settings → Controller Mapping** in SyncTERM.
+
+The face buttons follow the RetroPad layout (south = B, east = A, west = Y,
+north = X). Both sticks retain their analog range. The D-pad or first hat drives
+digital directions. On a joystick without either, moving the left stick halfway
+also presses a direction. Door commands such as pause and quit use the keyboard.
+
 See [Keys](#keys) below for the full key list.
 
 How well *holding* a direction works depends on your terminal, because a plain

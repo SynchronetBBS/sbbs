@@ -230,6 +230,19 @@ if(SYNCRETRO_TESTS)
     endif()
     add_test(NAME axis COMMAND test_axis)
 
+    # Exercise the standard termio entry point alongside SyncRetro's custom
+    # parser. The peer is a local socketpair playing back SyncTERM reports.
+    if(UNIX)
+        add_executable(test_controller_termio ../termgfx/test/test_termgfx_termio_controllers.c)
+        target_compile_options(test_controller_termio PRIVATE -UNDEBUG)
+        target_link_libraries(test_controller_termio termgfx xpdev m pthread)
+        if(NOT WITHOUT_JPEG_XL AND JPEG_XL_FOUND)
+            target_link_directories(test_controller_termio PRIVATE ${JPEG_XL_LIBRARY_DIRS})
+            target_link_libraries(test_controller_termio ${JPEG_XL_LIBRARIES})
+        endif()
+        add_test(NAME controller_termio COMMAND test_controller_termio)
+    endif()
+
     # test_disc -- the Intellivision's disc and keypad from a keyboard, through
     # the same real input module as test_axis: numpad digits by POSITION, and the
     # 16-way disc Shift reaches on the left stick. libm for the core's atan2.

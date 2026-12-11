@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "controller.h"
 #include "keymode.h"   // TERMGFX_MOD_* (input-event modifier bits)
 
 // termgfx_termio.h -- the shared terminal-session engine for termgfx game
@@ -101,6 +102,10 @@ void termgfx_termio_set_stats_extra(const char *s);
 // (mouse motion counts as activity) and waste the wire. Mouse-using doors leave
 // it at the default.
 void termgfx_termio_set_mouse(int enable);
+
+// Opt in before init(). The session and its device array must live through
+// shutdown(). pump() commits controller frames and runs the session callback.
+void termgfx_termio_set_controllers(termgfx_controllers_t *pads);
 
 // Was argv[idx] one that termgfx_termio_init() resolved itself (-s<fd>, a
 // DOOR32.SYS path, a capture flag)? A door's main() uses this to strip the
