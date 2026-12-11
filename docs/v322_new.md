@@ -1941,8 +1941,8 @@ BBS over MQTT 5.0 (TLS-PSK, TLS+CA, or mTLS).
   keep-alive limits and a single access log for all virtual hosts,
   FTP upload size limits, login requirements (per server and in
   Properties → Security), and
-  (Properties → Network) the outgoing IPv4 address and bind retries
-  (issue #1458)
+  (Properties → Network) the outgoing IPv4 address, bind retries
+  and syslog forwarding (issue #1458)
 - Host-specific semaphore files (`ctrl/shutdown.<host>`,
   `ctrl/recycle.<host>.ctrl`, etc.) are now honored; previously only
   the plain names worked, signaling every sbbsctrl sharing that

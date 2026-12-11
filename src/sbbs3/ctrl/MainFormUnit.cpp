@@ -3101,6 +3101,17 @@ void __fastcall TMainForm::PropertiesExecute(TObject *Sender)
     PropertiesDlg->BindRetryCountEdit->Text=IntToStr(global.bind_retry_count);
     PropertiesDlg->BindRetryDelayEdit->Text=duration_to_str(global.bind_retry_delay, str, sizeof str);
 
+    PropertiesDlg->SyslogHostEdit->Text=global.syslog.host;
+    PropertiesDlg->SyslogPortEdit->Text=IntToStr(global.syslog.port);
+    if(global.syslog.facility == 'S')
+        PropertiesDlg->SyslogFacilityComboBox->ItemIndex=1;
+    else if(global.syslog.facility >= '0' && global.syslog.facility <= '7')
+        PropertiesDlg->SyslogFacilityComboBox->ItemIndex=2 + (global.syslog.facility - '0');
+    else
+        PropertiesDlg->SyslogFacilityComboBox->ItemIndex=0;
+    PropertiesDlg->SyslogIdentEdit->Text=global.syslog.ident;
+    PropertiesDlg->SyslogFormatComboBox->ItemIndex=global.syslog.format == 1 ? 1 : 0;
+
     if(MaxLogLen==0)
 		PropertiesDlg->MaxLogLenEdit->Text="<unlimited>";
     else
@@ -3218,6 +3229,26 @@ void __fastcall TMainForm::PropertiesExecute(TObject *Sender)
         if(mail_startup.bind_retry_delay == bind_retry_delay)           mail_startup.bind_retry_delay = global.bind_retry_delay;
         if(services_startup.bind_retry_delay == bind_retry_delay)       services_startup.bind_retry_delay = global.bind_retry_delay;
         if(web_startup.bind_retry_delay == bind_retry_delay)            web_startup.bind_retry_delay = global.bind_retry_delay;
+
+        SAFECOPY(global.syslog.host, PropertiesDlg->SyslogHostEdit->Text.Trim().c_str());
+        int syslog_port = PropertiesDlg->SyslogPortEdit->Text.ToIntDef(0);
+        if(syslog_port >= 1 && syslog_port <= 65535)
+            global.syslog.port = (uint16_t)syslog_port;
+        int facility = PropertiesDlg->SyslogFacilityComboBox->ItemIndex;
+        if(facility == 1)
+            global.syslog.facility = 'S';
+        else if(facility >= 2)
+            global.syslog.facility = '0' + (facility - 2);
+        else
+            global.syslog.facility = 'U';
+        SAFECOPY(global.syslog.ident, PropertiesDlg->SyslogIdentEdit->Text.Trim().c_str());
+        if(PropertiesDlg->SyslogFormatComboBox->ItemIndex >= 0)
+            global.syslog.format = PropertiesDlg->SyslogFormatComboBox->ItemIndex;
+        bbs_startup.syslog = global.syslog;
+        ftp_startup.syslog = global.syslog;
+        mail_startup.syslog = global.syslog;
+        services_startup.syslog = global.syslog;
+        web_startup.syslog = global.syslog;
 
         MaxLogLen
         	=PropertiesDlg->MaxLogLenEdit->Text.ToIntDef(0);

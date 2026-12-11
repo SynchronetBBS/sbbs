@@ -675,6 +675,130 @@ object PropertiesDlg: TPropertiesDlg
         ShowHint = True
         TabOrder = 3
       end
+      object SyslogGroupBox: TGroupBox
+        Left = 8
+        Top = 132
+        Width = 270
+        Height = 113
+        Caption = 'Syslog Forwarding'
+        TabOrder = 4
+        object SyslogHostLabel: TLabel
+          Left = 10
+          Top = 20
+          Width = 52
+          Height = 21
+          AutoSize = False
+          Caption = 'Host'
+        end
+        object SyslogHostEdit: TEdit
+          Left = 64
+          Top = 20
+          Width = 120
+          Height = 23
+          Hint = 
+            'Host name or IP address of a syslog server to send log messages ' +
+            'to (blank to disable)'
+          ParentShowHint = False
+          ShowHint = True
+          TabOrder = 0
+          OnChange = SyslogHostEditChange
+        end
+        object SyslogPortLabel: TLabel
+          Left = 192
+          Top = 20
+          Width = 30
+          Height = 21
+          AutoSize = False
+          Caption = 'Port'
+        end
+        object SyslogPortEdit: TEdit
+          Left = 224
+          Top = 20
+          Width = 38
+          Height = 23
+          Hint = 'UDP port of the syslog server (normally 514)'
+          ParentShowHint = False
+          ShowHint = True
+          TabOrder = 1
+        end
+        object SyslogFacilityLabel: TLabel
+          Left = 10
+          Top = 50
+          Width = 52
+          Height = 21
+          AutoSize = False
+          Caption = 'Facility'
+        end
+        object SyslogFacilityComboBox: TComboBox
+          Left = 64
+          Top = 50
+          Width = 82
+          Height = 23
+          Style = csDropDownList
+          ItemHeight = 15
+          Hint = 
+            'User or Local0-7: one facility for all servers, each message pre' +
+            'fixed with the server that logged it. Standard: each server uses' +
+            ' its own facility'
+          ParentShowHint = False
+          ShowHint = True
+          TabOrder = 2
+          Items.Strings = (
+            'User'
+            'Standard'
+            'Local0'
+            'Local1'
+            'Local2'
+            'Local3'
+            'Local4'
+            'Local5'
+            'Local6'
+            'Local7')
+        end
+        object SyslogIdentLabel: TLabel
+          Left = 152
+          Top = 50
+          Width = 34
+          Height = 21
+          AutoSize = False
+          Caption = 'Ident'
+        end
+        object SyslogIdentEdit: TEdit
+          Left = 188
+          Top = 50
+          Width = 74
+          Height = 23
+          Hint = 'Program name (tag) attached to each message'
+          ParentShowHint = False
+          ShowHint = True
+          TabOrder = 3
+        end
+        object SyslogFormatLabel: TLabel
+          Left = 10
+          Top = 80
+          Width = 52
+          Height = 21
+          AutoSize = False
+          Caption = 'Format'
+        end
+        object SyslogFormatComboBox: TComboBox
+          Left = 64
+          Top = 80
+          Width = 120
+          Height = 23
+          Style = csDropDownList
+          ItemHeight = 15
+          Hint = 
+            'RFC 3164 is understood by every syslog server; RFC 5424 adds the' +
+            ' year and a UTC time zone'
+          ParentShowHint = False
+          ShowHint = True
+          TabOrder = 4
+          Items.Strings = (
+            'RFC 3164 (BSD)'
+            'RFC 5424 (IETF)')
+        end
+      end
     end
     object JavaScriptTabSheet: TTabSheet
       Caption = 'JavaScript'

@@ -81,6 +81,17 @@ __published:
 	TEdit *BindRetryCountEdit;
 	TLabel *BindRetryDelayLabel;
 	TEdit *BindRetryDelayEdit;
+	TGroupBox *SyslogGroupBox;
+	TLabel *SyslogHostLabel;
+	TEdit *SyslogHostEdit;
+	TLabel *SyslogPortLabel;
+	TEdit *SyslogPortEdit;
+	TLabel *SyslogFacilityLabel;
+	TComboBox *SyslogFacilityComboBox;
+	TLabel *SyslogIdentLabel;
+	TEdit *SyslogIdentEdit;
+	TLabel *SyslogFormatLabel;
+	TComboBox *SyslogFormatComboBox;
 	TCheckBox *UndockableCheckBox;
 	TLabel *Label10;
 	TEdit *SemFreqEdit;
@@ -140,6 +151,7 @@ __published:
     void __fastcall ErrorSoundButtonClick(TObject *Sender);
     void __fastcall HelpBtnClick(TObject *Sender);
     void __fastcall ConfigureSoundButtonClick(TObject *Sender);
+    void __fastcall SyslogHostEditChange(TObject *Sender);
 private:
 public:
 	virtual __fastcall TPropertiesDlg(TComponent* AOwner);
