@@ -118,6 +118,7 @@ include:
       has_valgrind: "yes"
       build_doors: "yes"
       valgrind_pre_exec: "setarch -L"
+      slow_system: 'yes'
   - local: '.gitlab-ci-unix.yml'
     inputs:
       os: "linux"
