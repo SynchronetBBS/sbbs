@@ -7406,7 +7406,7 @@ static void respond(http_session_t * session)
 	session->req.finished = true;
 }
 
-bool post_to_file(http_session_t *session, FILE*fp, size_t ch_len)
+bool post_to_file(http_session_t *session, FILE*fp, size_t ch_len, bool nul_terminate)
 {
 	char   buf[20 * 1024];
 	size_t k;
@@ -7425,11 +7425,13 @@ bool post_to_file(http_session_t *session, FILE*fp, size_t ch_len)
 		k += bytes_read;
 		session->req.post_len += bytes_read;
 	}
-	buf[0] = 0;
-	// Terminating NUL (needed by something?)
-	if (fwrite(buf, 1, 1, fp) != 1) {
-		send_error(session, __LINE__, error_500);
-		return false;
+	if (nul_terminate) {
+		buf[0] = 0;
+		// Terminating NUL (needed by something?)
+		if (fwrite(buf, 1, 1, fp) != 1) {
+			send_error(session, __LINE__, error_500);
+			return false;
+		}
 	}
 	return true;
 }
@@ -7517,7 +7519,7 @@ int read_post_data(http_session_t * session)
 						if (fp == NULL)
 							return false;
 					}
-					if (!post_to_file(session, fp, ch_len)) {
+					if (!post_to_file(session, fp, ch_len, false)) {
 						fclose(fp);
 						return false;
 					}
@@ -7542,12 +7544,23 @@ int read_post_data(http_session_t * session)
 						return false;
 					}
 					session->req.post_len += bytes_read;
-					/* Read chunk terminator */
-					if (sockreadline(session, ch_lstr, sizeof(ch_lstr) - 1) > 0)
-						send_error(session, __LINE__, error_500);
+				}
+				/* Read chunk terminator */
+				bytes_read = sockreadline(session, ch_lstr, sizeof(ch_lstr) - 1);
+				if (bytes_read != 0) {
+					if (bytes_read > 0)
+						send_error(session, __LINE__, "400 Bad Request");
+					FCLOSE_OPEN_FILE(fp);
+					return false;
 				}
 			}
 			if (fp) {
+				/* Terminating NUL (once, after the last chunk) */
+				if (fputc(0, fp) == EOF) {
+					send_error(session, __LINE__, error_500);
+					fclose(fp);
+					return false;
+				}
 				fclose(fp);
 				FREE_AND_NULL(session->req.post_data);
 				session->req.post_map = xpmap(session->req.cleanup_file[CLEANUP_POST_DATA], XPMAP_WRITE);
@@ -7573,7 +7586,7 @@ int read_post_data(http_session_t * session)
 				if (fp == NULL)
 					return false;
 				session->req.post_len = 0;
-				bool success = post_to_file(session, fp, s);
+				bool success = post_to_file(session, fp, s, true);
 				fclose(fp);
 				if (!success)
 					return false;
