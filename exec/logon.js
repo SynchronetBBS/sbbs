@@ -269,13 +269,16 @@ if (!(bbs.sys_status&SS_RLOGIN) || options.rlogin_xtrn_logon !== false) {
 	console.crlf();
 
 	if(options.show_avatar && console.term_supports(USER_ANSI)) {
-		if(options.draw_avatar_above || options.draw_avatar_right)
-			bbs.mods.avatar_lib.draw(user.number
-				, /* name: */null, /* netaddr: */null
-				, options.draw_avatar_above, options.draw_avatar_right
-				, /* top */false
-				, /* columns */ 80);
-		else
+		if(options.draw_avatar_above || options.draw_avatar_right) {
+			// Drawn at an absolute position beside/above the logon info: on a
+			// terminal narrower than 80 columns it would overlap that text
+			if(console.screen_columns >= 80)
+				bbs.mods.avatar_lib.draw(user.number
+					, /* name: */null, /* netaddr: */null
+					, options.draw_avatar_above, options.draw_avatar_right
+					, /* top */false
+					, /* columns */ 80);
+		} else
 			bbs.mods.avatar_lib.show(user.number);
 		console.attributes = 7;	// Clear the background attribute
 	}
