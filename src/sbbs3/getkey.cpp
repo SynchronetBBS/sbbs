@@ -741,10 +741,16 @@ int sbbs_t::getkeys(const char *keys, uint max, int mode)
 	}
 	// The command words of the mnemonics() prompt the cursor is still at the
 	// end of, unless the arrow keys are among this prompt's command keys
+	// With K_LIGHTBAR, the arrow keys keep their meaning as command keys of
+	// the prompt (or of the list it belongs to) until Tab moves the focus to
+	// the command words: Left, Right and Tab then select among them, Enter
+	// chooses the selected one and any other key returns the focus
+	bool                  focus_mode = (mode & K_LIGHTBAR) != 0;
+	mode &= ~K_LIGHTBAR;
 	std::vector<lightbar> bars;
 	int                   sel = -1;
 	if (term->row == term->mnebar_y && term->column == term->mnebar_x
-	    && strchr(str, TERM_KEY_LEFT) == NULL && strchr(str, TERM_KEY_RIGHT) == NULL) {
+	    && (focus_mode || (strchr(str, TERM_KEY_LEFT) == NULL && strchr(str, TERM_KEY_RIGHT) == NULL))) {
 		for (const auto& bar : term->mnebars) {
 			char cmd = bar.cmd[0];
 			if (mode & K_UPPER)
@@ -754,12 +760,42 @@ int sbbs_t::getkeys(const char *keys, uint max, int mode)
 				bars.push_back(bar);
 		}
 	}
-	term->mnebars.clear();
 	term->mnebar_sel = -1;
-	mnebar_select_default(bars, sel);
+	if (!focus_mode) {
+		term->mnebars.clear();
+		mnebar_select_default(bars, sel);
+	}
 	while (online) {
 		ch = getkey(mode);
-		if (!bars.empty() && n == 0) {
+		if (focus_mode && !bars.empty() && n == 0) {
+			if (ch == '\t' && !(cfg.ctrlkey_passthru & (1 << CTRL_I)) && !mnebar_has_cmd(bars, '\t')
+			    && strchr(str, '\t') == NULL) {
+				// The word after the [default] one, else the first
+				int dflt = -1;
+				for (size_t b = 0; b < bars.size(); ++b) {
+					if (bars[b].cmd[0] == CR)
+						dflt = (int)b;
+				}
+				if (sel >= 0)
+					mnebar_move(bars, sel, TERM_KEY_RIGHT);
+				else {
+					sel = (dflt + 1) % (int)bars.size();
+					mnebar_draw(bars[sel], true);
+				}
+				continue;
+			}
+			if (sel >= 0) {
+				if (ch == TERM_KEY_LEFT || ch == TERM_KEY_RIGHT) {
+					mnebar_move(bars, sel, ch);
+					continue;
+				}
+				if (ch != CR) {     // the focus returns to the caller's list
+					mnebar_draw(bars[sel], false);
+					sel = -1;
+				}
+			}
+			chosen = mnebar_choose(bars, sel, (char*)&ch, mode);
+		} else if (!bars.empty() && n == 0) {
 			if (ch == '\t' && !(cfg.ctrlkey_passthru & (1 << CTRL_I)) && !mnebar_has_cmd(bars, '\t') && strchr(str, '\t') == NULL)
 				ch = TERM_KEY_RIGHT;    // Tab acts as Right-arrow unless it is a command key
 			if (ch == TERM_KEY_LEFT || ch == TERM_KEY_RIGHT) {

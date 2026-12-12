@@ -1666,6 +1666,8 @@
 - New `K_LIGHTBAR` mode for `console.getkey()` and `console.inkey()`:
   Left/Right/Enter select a command word of the last `console.mnemonics()`
   prompt; Tab acts as Right unless Ctrl-I is set in `console.ctrlkey_passthru`
+  (in `console.getkeys()`, Tab first moves the focus from the caller's list to
+  the command words; Left, Right and Tab then select among them)
 - New `console.cterm_fork` property: the third component of a
   forked CTerm's (e.g. TERMinator's) version report, also written to the
   `BBSDEV.DRP` drop file; `console.cterm_version` still holds the

@@ -420,7 +420,7 @@ function select_item(opts)
 				break;
 			}
 		}
-		var key = console.getkeys(nav + back + fwd + cmds, count, K_UPPER | K_NOCRLF);
+		var key = console.getkeys(nav + back + fwd + cmds, count, K_UPPER | K_NOCRLF | K_LIGHTBAR);
 
 		if (typeof key === 'number')
 			return key > 0 ? key : -1;	// 0: aborted (Ctrl-C)

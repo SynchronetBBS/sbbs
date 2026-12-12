@@ -713,6 +713,7 @@ typedef enum {                       // Values for xtrn_t.event
 #define K_UTF8      (1 << 26)     // Don't translate UTF-8 input into CP437
 #define K_RIGHTEXIT (1 << 27)     // Allow exit by arrowing right
 #define K_LIGHTBAR  (1 << 28)     // Left/Right/Enter select a command word of the last mnemonics() prompt
+                                  // (getkeys(): Tab first moves the focus to the command words)
 #define K_LINEWRAP  (1 << 29)     // Allow string input to wrap the terminal
 #define K_EXTKEYS   (1 << 30)     // Like K_CTRLKEYS, but inkey() still performs extended (e.g. arrow) key translations
 
