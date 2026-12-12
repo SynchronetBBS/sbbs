@@ -535,6 +535,8 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 				if (memcmp(str + l, "@BAR@", 5) == 0) {
 					if (bar_open && bar.cmd.empty()) {
 						// no command (e.g. an @-code with no value): not an item
+					} else if (bar_open && (console & CON_ECHO_OFF)) {
+						// hidden from this user (e.g. within @SYSONLY@): not an item
 					} else if (bar_open && term->row == bar.y && term->column > bar.x) {
 						bar.width = term->column - bar.x;
 						bar.text.assign(str + bar_start, l - bar_start);
