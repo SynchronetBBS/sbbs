@@ -16,6 +16,10 @@ if (!options.option_fmt)
 if (!options.option_with_val_fmt)
 	options.option_with_val_fmt = "\x01v[\x01V%c\x01v] %s: \x01V%s";
 
+// The first item is highlighted at first, unless modopts.ini has highlight = false
+// (then Enter quits until the user moves the bar)
+var bar = new (load({}, "menubar.js").MenuBar)(options.highlight === false ? false : undefined);
+
 prompts.operation = "";
 
 function on_or_off(on)
@@ -39,7 +43,7 @@ function term_supports(x)
 }
 
 while(bbs.online && !js.terminated) {
-	var keys = 'Q\r';
+	var keys = '\r';
 	console.aborted = false;
 	if (user.number === js.global.user.number) {
 		js.global.user.settings = user.settings;
@@ -51,59 +55,63 @@ while(bbs.online && !js.terminated) {
 		+ (options.header || (gettext("Terminal Settings") + " " + gettext("for")))
 		+ format(options.user_fmt || " \x01V%s #%u\x01v:", user.alias, user.number));
 	console.newline(2);
-	console.print(format(options.option_with_val_fmt, 'T', gettext("Type")
+	bar.item('T', format(options.option_with_val_fmt, 'T', gettext("Type")
 				,termdesc.type(/* verbosity: */1, (bbs.sys_status & SS_USERON)
 					&& (user.number == js.global.user.number && !user.is_guest && false) ? undefined : user)));
 	keys += 'T';
-	console.add_hotspot('T');
-	console.newline();
 	
-	console.print(format(options.option_with_val_fmt, 'W', options.text_width || gettext("Width"), termdesc.columns(true, user)));
+	bar.item('W', format(options.option_with_val_fmt, 'W', options.text_width || gettext("Width"), termdesc.columns(true, user)));
 	keys += 'W';
-	console.add_hotspot('W');
-	console.newline();
 	
-	console.print(format(options.option_with_val_fmt, 'H', options.text_height || gettext("Height"), termdesc.rows(true, user)));
+	bar.item('H', format(options.option_with_val_fmt, 'H', options.text_height || gettext("Height"), termdesc.rows(true, user)));
 	keys += 'H';
-	console.add_hotspot('H');
-	console.newline();
 
 	if (term_supports(USER_ANSI)) {
-		console.print(format(options.option_with_val_fmt, 'C', options.text_color || gettext("Color")
+		bar.item('C', format(options.option_with_val_fmt, 'C', options.text_color || gettext("Color")
 			, (term_supports(USER_ICE_COLOR) ? bbs.text(bbs.text.TerminalIceColor) : "") + on_or_off(term_supports(USER_COLOR))));
 		keys += 'C';
-		console.add_hotspot('C');
-		console.newline();
 	}
 	if (term_supports(USER_ANSI) && bbs.text(bbs.text.MouseTerminalQ).length) {
-		console.print(format(options.option_with_val_fmt, 'M', options.text_mouse || gettext("Mouse"), on_or_off(term_supports(USER_MOUSE))));
+		bar.item('M', format(options.option_with_val_fmt, 'M', options.text_mouse || gettext("Mouse"), on_or_off(term_supports(USER_MOUSE))));
 		keys += 'M';
-		console.add_hotspot('M');
-		console.newline();
 	}
-	console.print(format(options.option_with_val_fmt, 'S', options.text_sound || gettext("Sound")
+	bar.item('S', format(options.option_with_val_fmt, 'S', options.text_sound || gettext("Sound")
 		, on_or_off(!(user.settings & USER_NO_SOUND))));
 	keys += 'S';
-	console.add_hotspot('S');
-	console.newline();
 	if (!term_supports(USER_PETSCII)) {
-		console.print(format(options.option_with_val_fmt, 'B', options.text_backspace || gettext("Backspace")
+		bar.item('B', format(options.option_with_val_fmt, 'B', options.text_backspace || gettext("Backspace")
 			, (user.settings & USER_SWAP_DELETE) ? options.text_del || gettext("DEL") : options.text_ctrl_h || gettext("Ctrl-H")));
 		keys += 'B';
-		console.add_hotspot('B');
-		console.newline();
 	}
 	if ((user.settings & (USER_AUTOTERM | USER_PETSCII)) != (USER_AUTOTERM | USER_PETSCII)) {
-		console.print(format(options.option_fmt, 'E', options.text_charset || gettext("Character Set/Encoding")));
+		bar.item('E', format(options.option_fmt, 'E', options.text_charset || gettext("Character Set/Encoding")));
 		keys += 'E';
-		console.add_hotspot('E');
-		console.newline();
 	}
+	bar.show();
 	console.newline();	
-	console.putmsg(options.prompt || "\x01v@Which@ or [\x01VQ\x01v] to @Quit@: \x01V", P_SAVEATR);
-	console.add_hotspot('Q');
+	var prompt = options.prompt || "\x01v@Which@ or \x01V~@QUITCHAR@\x01v to @Quit@: \x01V";
+	// A prompt with command words (~) is a lightbar too, and its Quit key is
+	// the one that doesn't collide with an item's
+	var mnemonic_prompt = (prompt.indexOf('~') >= 0);
+	var quit_key = 'Q';
+	if (mnemonic_prompt) {
+		console.cmd_keys = keys.replace('\r', '');
+		quit_key = console.quit_key;
+		console.mnemonics(prompt, P_SAVEATR);
+	} else {
+		console.putmsg(prompt, P_SAVEATR);
+		console.add_hotspot(quit_key);
+	}
+	keys += quit_key;
 	
-	switch(console.getkeys(keys, 0, K_UPPER)) {
+	// The arrow keys and Tab move a highlight bar, Enter chooses the
+	// highlighted item (and quits when none is highlighted)
+	var key = mnemonic_prompt ? bar.getkeys(keys) : bar.getkey(keys);
+	console.cmd_keys = "";
+	console.print(key == '\r' ? "" : key);
+	console.newline();
+	console.line_counter = 0;	// (nothing displayed so far is unread)
+	switch(key) {
 		case 'T':
 			console.newline();
 			if (confirm(bbs.text(bbs.text.AutoTerminalQ), user.settings & USER_AUTOTERM)) {
@@ -160,7 +168,7 @@ while(bbs.online && !js.terminated) {
 		case 'S':
 			user.settings ^= USER_NO_SOUND;
 			break;
-		case 'Q':
+		case quit_key:
 		case '\r':
 			console.clear_hotspots();
 			exit();

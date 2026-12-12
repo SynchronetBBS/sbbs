@@ -42,10 +42,14 @@ if (!options.option_with_date_fmt)
 	options.option_with_date_fmt = "\x01v[\x01V%c\x01v] %-9s (%s: \x01V%s\x01v)";
 var ssh_support = server.options & (1<< 12); // BBS_OPT_ALLOW_SSH
 
+// The first item is highlighted at first, unless modopts.ini has highlight = false
+// (then Enter quits until the user moves the bar)
+var bar = new (load({}, "menubar.js").MenuBar)(options.highlight === false ? false : undefined);
+
 prompts.operation = "";
 
 while(bbs.online && !js.terminated) {
-	var keys = 'Q\r';
+	var keys = '\r';
 	console.aborted = false;	
 	console.clear();
 	console.print((options.header_prefix || "\x01v")
@@ -53,81 +57,79 @@ while(bbs.online && !js.terminated) {
 		+ format(options.user_fmt || " \x01V%s #%u\x01v:", user.alias, user.number));
 	console.newline(2);
 	if (options.alias === true) {
-		console.print(format(options.option_with_val_fmt, 'A', options.text_alias || gettext("Alias"), user.alias));
+		bar.item('A', format(options.option_with_val_fmt, 'A', options.text_alias || gettext("Alias"), user.alias));
 		keys += 'A';
-		console.add_hotspot('A');
-		console.newline();
 	}
 	if (options.name === true) {
-		console.print(format(options.option_with_val_fmt, 'R', options.text_name || gettext("Real Name"), user.name));
+		bar.item('R', format(options.option_with_val_fmt, 'R', options.text_name || gettext("Real Name"), user.name));
 		keys += 'R';
-		console.add_hotspot('R');
-		console.newline();
 	}
 	if (options.handle === true) {
-		console.print(format(options.option_with_val_fmt, 'H', options.text_handle || gettext("Handle"), user.handle));
+		bar.item('H', format(options.option_with_val_fmt, 'H', options.text_handle || gettext("Handle"), user.handle));
 		keys += 'H';
-		console.add_hotspot('H');
-		console.newline();
 	}
 	if (options.netmail !== false) {
-		console.print(format(options.option_with_val_fmt, 'E', options.text_netmail || gettext("NetMail Address"), user.netmail));
+		bar.item('E', format(options.option_with_val_fmt, 'E', options.text_netmail || gettext("NetMail Address"), user.netmail));
 		keys += 'E';
-		console.add_hotspot('E');
-		console.newline();
 	}
 	if (options.phone === true) {
-		console.print(format(options.option_with_val_fmt, 'N', options.text_phone || gettext("Phone Number"), user.phone));
+		bar.item('N', format(options.option_with_val_fmt, 'N', options.text_phone || gettext("Phone Number"), user.phone));
 		keys += 'N';
-		console.add_hotspot('N');
-		console.newline();
 	}
 	if (options.location === true) {
 		var location = (system.newuser_questions & UQ_ADDRESS) ? user.address : "";
 		if (location) location += " ";
 		location += user.location;
-		console.print(format(options.option_with_val_fmt, 'L', options.text_location || gettext("Location"), location));
+		bar.item('L', format(options.option_with_val_fmt, 'L', options.text_location || gettext("Location"), location));
 		keys += 'L';
-		console.add_hotspot('L');
-		console.newline();
 	}
 	if (options.gender === true) {
-		console.print(format(options.option_with_val_fmt, 'G', options.text_gender || gettext("Gender"), user.gender));
+		bar.item('G', format(options.option_with_val_fmt, 'G', options.text_gender || gettext("Gender"), user.gender));
 		keys += 'G';
-		console.add_hotspot('G');
-		console.newline();
 	}
 	if (system.settings & SYS_PWEDIT) {
-		console.print(format(options.option_with_date_fmt, 'P', options.text_password || gettext("Password"), gettext("last changed")
+		bar.item('P', format(options.option_with_date_fmt, 'P', options.text_password || gettext("Password"), gettext("last changed")
 			, system.datestr(user.security.password_date)));
 		keys += 'P';
-		console.add_hotspot('P');
-		console.newline();
 	}
 	if (ssh_support) {
-		console.print(format(options.option_with_date_fmt, 'S', options.text_ssh_keys || gettext("SSH Keys"), gettext("last changed")
+		bar.item('S', format(options.option_with_date_fmt, 'S', options.text_ssh_keys || gettext("SSH Keys"), gettext("last changed")
 			, system.datestr(file_date(prompts.ssh_keys_filename(user)))));
 		keys += 'S';
-		console.add_hotspot('S');
-		console.newline();	
 	}
-	console.print(format(options.option_with_date_fmt, 'M', options.text_signature || gettext("Signature"), gettext("last changed")
+	bar.item('M', format(options.option_with_date_fmt, 'M', options.text_signature || gettext("Signature"), gettext("last changed")
 		, system.datestr(file_date(prompts.sig_filename(user)))));
 	keys += 'M';
-	console.add_hotspot('M');
-	console.newline();
 	if (load("mailsig.js").enabled()) {
-		console.print(format(options.option_with_date_fmt, 'I', options.text_mail_signature || gettext("Mail Signature"), gettext("last changed")
+		bar.item('I', format(options.option_with_date_fmt, 'I', options.text_mail_signature || gettext("Mail Signature"), gettext("last changed")
 			, system.datestr(file_date(prompts.mail_sig_filename(user)))));
 		keys += 'I';
-		console.add_hotspot('I');
-		console.newline();
 	}
+	bar.show();
 	console.newline();
-	console.print(options.prompt || "\x01v@Which@ or [\x01VQ\x01v] to @Quit@: \x01V", P_ATCODES);
-	console.add_hotspot('Q');
+	var prompt = options.prompt || "\x01v@Which@ or \x01V~@QUITCHAR@\x01v to @Quit@: \x01V";
+	// A prompt with command words (~) is a lightbar too, and its Quit key is
+	// the one that doesn't collide with an item's
+	var mnemonic_prompt = (prompt.indexOf('~') >= 0);
+	var quit_key = 'Q';
+	if (mnemonic_prompt) {
+		console.cmd_keys = keys.replace('\r', '');
+		quit_key = console.quit_key;
+		console.mnemonics(prompt, P_ATCODES);
+	} else {
+		console.print(prompt, P_ATCODES);
+		console.add_hotspot(quit_key);
+	}
+	keys += quit_key;
 
-	switch(console.getkeys(keys, 0, K_UPPER)) {
+	// The arrow keys and Tab move a highlight bar, Enter chooses the
+	// highlighted item (and quits when none is highlighted)
+	var key = mnemonic_prompt ? bar.getkeys(keys) : bar.getkey(keys);
+	console.cmd_keys = "";
+	console.print(key == '\r' ? "" : key);
+	console.newline();
+	console.line_counter = 0;	// (nothing displayed so far is unread)
+	switch(key) {
 		case 'A':
 			prompts.get_alias(user);
 			break;
@@ -165,7 +167,7 @@ while(bbs.online && !js.terminated) {
 		case 'S':
 			prompts.change_ssh_keys(user);
 			break;
-		case 'Q':
+		case quit_key:
 		case '\r':
 			console.clear_hotspots();
 			exit();

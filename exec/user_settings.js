@@ -22,7 +22,7 @@ function on_or_off(on)
 
 function display_menu(thisuser)
 {
-	var keys = 'Q\r';
+	var keys = '\r';
 
 	const curspin = (thisuser.settings & USER_SPIN) ? bbs.text(bbs.text.On)
 		: (thisuser.settings & USER_NOPAUSESPIN) ? bbs.text(bbs.text.Off) : gettext("Pause Prompt") + " " + bbs.text(bbs.text.Only);
@@ -49,129 +49,128 @@ function display_menu(thisuser)
 	console.print(format(bbs.text(bbs.text.UserDefaultsHdr),thisuser.alias,thisuser.number));
 	if (bbs.text(bbs.text.UserDefaultsTerminal).length) {
 		keys += 'T';
-		console.add_hotspot('T');
-		console.print(format(bbs.text(bbs.text.UserDefaultsTerminal)
+		bar.item('T', format(bbs.text(bbs.text.UserDefaultsTerminal)
 			,termdesc.type(/* verbosity: */2, (bbs.sys_status & SS_USERON)
 				&& (thisuser.number == user.number && !user_is_guest) ? undefined : thisuser)));
 	}
 	if (bbs.text(bbs.text.UserDefaultsCommandSet).length
 		&& main_cfg.shell.length > 1) {
 		keys += 'K';
-		console.add_hotspot('K');
-		console.print(format(bbs.text(bbs.text.UserDefaultsCommandSet), cmdshell));
+		bar.item('K', format(bbs.text(bbs.text.UserDefaultsCommandSet), cmdshell));
 	}
 	if (bbs.text(bbs.text.UserDefaultsLanguage).length && lang.count() > 1) {
 		keys += 'L';
-		console.add_hotspot('L');
-		console.print(format(bbs.text(bbs.text.UserDefaultsLanguage)
+		bar.item('L', format(bbs.text(bbs.text.UserDefaultsLanguage)
 			,bbs.text(bbs.text.Language), bbs.text(bbs.text.LANG)));
 	}
 	if (bbs.text(bbs.text.UserDefaultsXeditor).length
 		&& Object.getOwnPropertyNames(xtrn_area.editor).length > 0) {
 		keys += 'E';
-		console.add_hotspot('E');
-		console.print(format(bbs.text(bbs.text.UserDefaultsXeditor)
+		bar.item('E', format(bbs.text(bbs.text.UserDefaultsXeditor)
 			,(thisuser.editor && xtrn_area.editor[thisuser.editor])
 				? xtrn_area.editor[thisuser.editor].name : bbs.text(bbs.text.None)));
 	}
 	if (bbs.text(bbs.text.UserDefaultsArcType).length) {
 		keys += 'A';
-		console.add_hotspot('A');
-		console.print(format(bbs.text(bbs.text.UserDefaultsArcType)
+		bar.item('A', format(bbs.text(bbs.text.UserDefaultsArcType)
 			,thisuser.temp_file_ext));
 	}
 	if (bbs.text(bbs.text.UserDefaultsMenuMode).length) {
 		keys += 'X';
-		console.add_hotspot('X');
-		console.print(format(bbs.text(bbs.text.UserDefaultsMenuMode)
+		bar.item('X', format(bbs.text(bbs.text.UserDefaultsMenuMode)
 			,on_or_off(thisuser.settings & USER_EXPERT)));
 	}
 	if (bbs.text(bbs.text.UserDefaultsPause).length) {
 		keys += 'P';
-		console.add_hotspot('P');
-		console.print(format(bbs.text(bbs.text.UserDefaultsPause)
+		bar.item('P', format(bbs.text(bbs.text.UserDefaultsPause)
 			,on_or_off(thisuser.settings & USER_PAUSE)));
 	}
 	if (bbs.text(bbs.text.UserDefaultsHotKey).length) {
 		keys += 'H';
-		console.add_hotspot('H');
-		console.print(format(bbs.text(bbs.text.UserDefaultsHotKey)
+		bar.item('H', format(bbs.text(bbs.text.UserDefaultsHotKey)
 			,on_or_off(!(thisuser.settings & USER_COLDKEYS))));
 	}
 	if (bbs.text(bbs.text.UserDefaultsCursor).length) {
 		keys += 'S';
-		console.add_hotspot('S');
-		console.print(format(bbs.text(bbs.text.UserDefaultsCursor)
+		bar.item('S', format(bbs.text(bbs.text.UserDefaultsCursor)
 			,curspin));
 	}
 	if (bbs.text(bbs.text.UserDefaultsCLS).length) {
 		keys += 'C';
-		console.add_hotspot('C');
-		console.print(format(bbs.text(bbs.text.UserDefaultsCLS)
+		bar.item('C', format(bbs.text(bbs.text.UserDefaultsCLS)
 			,on_or_off(thisuser.settings & USER_CLRSCRN)));
 	}
 	if (bbs.text(bbs.text.UserDefaultsAskNScan).length) {
 		keys += 'N';
-		console.add_hotspot('N');
-		console.print(format(bbs.text(bbs.text.UserDefaultsAskNScan)
+		bar.item('N', format(bbs.text(bbs.text.UserDefaultsAskNScan)
 			,on_or_off(thisuser.settings & USER_ASK_NSCAN)));
 	}
 	if (bbs.text(bbs.text.UserDefaultsAskSScan).length) {
 		keys += 'Y';
-		console.add_hotspot('Y');
-		console.print(format(bbs.text(bbs.text.UserDefaultsAskSScan)
+		bar.item('Y', format(bbs.text(bbs.text.UserDefaultsAskSScan)
 			,on_or_off(thisuser.settings & USER_ASK_SSCAN)));
 	}
 	if (bbs.text(bbs.text.UserDefaultsANFS).length) {
 		keys += 'F';
-		console.add_hotspot('F');
-		console.print(format(bbs.text(bbs.text.UserDefaultsANFS)
+		bar.item('F', format(bbs.text(bbs.text.UserDefaultsANFS)
 			,on_or_off(thisuser.settings & USER_ANFSCAN)));
 	}
 	if (bbs.text(bbs.text.UserDefaultsRemember).length) {
 		keys += 'R';
-		console.add_hotspot('R');
-		console.print(format(bbs.text(bbs.text.UserDefaultsRemember)
+		bar.item('R', format(bbs.text(bbs.text.UserDefaultsRemember)
 			,on_or_off(thisuser.settings & USER_CURSUB)));
 	}
 	if (bbs.text(bbs.text.UserDefaultsBatFlag).length) {
 		keys += 'B';
-		console.add_hotspot('B');
-		console.print(format(bbs.text(bbs.text.UserDefaultsBatFlag)
+		bar.item('B', format(bbs.text(bbs.text.UserDefaultsBatFlag)
 			,on_or_off(thisuser.settings & USER_BATCHFLAG)));
 	}
 	if (bbs.text(bbs.text.UserDefaultsNetMail).length
 		&& (system.settings & SYS_FWDTONET)) {
 		keys += 'M';
-		console.add_hotspot('M');
-		console.print(format(bbs.text(bbs.text.UserDefaultsNetMail)
+		bar.item('M', format(bbs.text(bbs.text.UserDefaultsNetMail)
 			,on_or_off(thisuser.settings & USER_NETMAIL), thisuser.netmail));
 	}
 	if (bbs.text(bbs.text.UserDefaultsQuiet).length
 		&& (thisuser.security.exemptions & UEXEMPT_QUIET_NODE)) {
 		keys += 'D';
-		console.add_hotspot('D');
-		console.print(format(bbs.text(bbs.text.UserDefaultsQuiet)
+		bar.item('D', format(bbs.text(bbs.text.UserDefaultsQuiet)
 			,on_or_off(thisuser.settings & USER_QUIET)));
 	}
 	if (bbs.text(bbs.text.UserDefaultsProtocol).length) {
 		keys += 'Z';
-		console.add_hotspot('Z');
-		console.print(format(bbs.text(bbs.text.UserDefaultsProtocol)
+		bar.item('Z', format(bbs.text(bbs.text.UserDefaultsProtocol)
 			,protname + ' '
 			,autohang));
 	}
 	if (bbs.text(bbs.text.UserDefaultsPassword).length && !(user_is_guest)) {
 		keys += 'W';
-		console.add_hotspot('W');
-		console.print(bbs.text(bbs.text.UserDefaultsPassword));
+		bar.item('W', bbs.text(bbs.text.UserDefaultsPassword));
 	}
-	console.print(options.prompt || bbs.text(bbs.text.UserDefaultsWhich), P_ATCODES);
-	console.add_hotspot('Q');
+	bar.show();
+	var prompt = options.prompt || bbs.text(bbs.text.UserDefaultsWhich);
+	// A prompt with command words (~) is a lightbar too, and its Quit key is
+	// the one that doesn't collide with an item's
+	mnemonic_prompt = (prompt.indexOf('~') >= 0);
+	if (mnemonic_prompt) {
+		console.cmd_keys = keys.replace('\r', '');
+		quit_key = console.quit_key;
+		console.mnemonics(prompt);
+	} else {
+		quit_key = 'Q';
+		console.print(prompt, P_ATCODES);
+		console.add_hotspot(quit_key);
+	}
+	keys += quit_key;
 
 	return keys;
 }
 
+// The first item is highlighted at first, unless modopts.ini has highlight = false
+// (then Enter quits until the user moves the bar)
+var bar = new (load({}, "menubar.js").MenuBar)(options.highlight === false ? false : undefined);
+var quit_key = 'Q';
+var mnemonic_prompt = false;
 var cfglib = load({}, "cfglib.js");
 var file_cfg = file_area.protocol_list ? { protocol: file_area.protocol_list, compressor: file_area.compressor_list } : cfglib.read("file.ini");
 var main_cfg = cfglib.read("main.ini");
@@ -189,7 +188,14 @@ while (bbs.online && !js.terminated) {
 	}
 	var keys = display_menu(thisuser);
 
-	switch(console.getkeys(keys, 0, K_UPPER)) {
+	// The arrow keys and Tab move a highlight bar, Enter chooses the
+	// highlighted item (and quits when none is highlighted)
+	var key = mnemonic_prompt ? bar.getkeys(keys) : bar.getkey(keys);
+	console.cmd_keys = "";
+	console.print(key == '\r' ? "" : key);
+	console.newline();
+	console.line_counter = 0;	// (nothing displayed so far is unread)
+	switch(key) {
 		case 'A':
 			var defaultext = 0;
 			var archivetypes = Archive.supported_formats || [ "zip", "7z", "tgz" ];
@@ -286,7 +292,7 @@ while (bbs.online && !js.terminated) {
 		case 'Z':
 			prompts.get_protocol(thisuser, options);
 			break;
-		case 'Q':
+		case quit_key:
 		case '\r':
 			console.clear_hotspots();
 			exit();

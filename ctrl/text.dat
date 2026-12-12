@@ -615,7 +615,7 @@
 "\1n\1b[\1h\1wA\1n\1b] \1hTemporary/QWK Archive Type   \1n\1b: \1c%s\r\n"   492 UserDefaultsArcType
 "\1n\1b[\1h\1wZ\1n\1b] \1hDefault Download Protocol    \1n\1b\1\\: \1c%s "\ 493 UserDefaultsProtocol
     "\1b%s\r\n"
-"\r\n\1n\1h\1b@Which@ or [\1wQ\1b] to @Quit@: \1c"                          494 UserDefaultsWhich
+"\r\n\1n\1h\1b@Which@ or \1w~@QUITCHAR@\1b to @Quit@: \1c"                  494 UserDefaultsWhich
 "On"                                                                        495 On
 "Off"                                                                       496 Off
 "\1_\1b\1h[\1c@CHECKMARK@\1b] \1yTerminal rows "\                           497 HowManyRows

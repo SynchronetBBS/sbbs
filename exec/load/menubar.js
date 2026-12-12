@@ -80,6 +80,60 @@ MenuBar.prototype.refresh = function()
 	return this.items.length;
 };
 
+// For a script that displays its own items, rather than a display file with
+// @BAR codes: item() queues an item (its command and the text of its row,
+// which may have Ctrl-A codes and a trailing line break) and show() displays
+// the queued items one to a row, each as wide as the widest, so that a
+// selected item is a bar of even width. The items then work as those of a
+// display file do (the highlighted item of the last call, if any, is
+// highlighted again; the first at first, unless the MenuBar's cmd is false),
+// and each is a mouse hot-spot.
+MenuBar.prototype.item = function(cmd, text)
+{
+	if (!this.queue)
+		this.queue = [];
+	// (Ctrl-A line-continuation codes would break a redrawn item's row)
+	this.queue.push({ cmd: String(cmd), text: text.replace(/[\r\n]+$/, "").replace(/\x01[\\\/?]/g, "") });
+};
+
+MenuBar.prototype.show = function()
+{
+	var queue = this.queue || [];
+	var widest = 0;
+	var i, item, pad;
+
+	this.queue = [];
+	this.items = [];
+	this.attr = console.bar_attr || 0;
+	this.hot_attr = 0;
+	for (i = 0; i < queue.length; i++)
+		widest = Math.max(widest, strip_ctrl(queue[i].text).length);
+	widest = Math.min(widest, console.screen_columns - 1);
+	for (i = 0; i < queue.length; i++) {
+		item = queue[i];
+		pad = widest - strip_ctrl(item.text).length;
+		if (pad > 0)
+			item.text += "\x01n" + format("%*s", pad, "");
+		console.print("\x01n");	// (the colors a selected item reverses)
+		item = { cmd: item.cmd, x: console.current_column + 1, y: console.current_row + 1
+			, parts: [{ cmd: item.cmd, x: console.current_column + 1, y: console.current_row + 1
+				, attr: console.attributes, text: item.text, atcodes: false }] };
+		console.add_hotspot(item.cmd);
+		console.print(item.parts[0].text);
+		console.newline();
+		this.items.push(item);
+	}
+	// The item of the last call, else the first (unless this.cmd is false:
+	// nothing is highlighted until the user moves the bar)
+	this.current = (this.cmd === false || !this.items.length) ? -1 : 0;
+	for (i = 0; this.cmd !== false && this.cmd !== undefined && i < this.items.length; i++) {
+		if (this.items[i].cmd == this.cmd)
+			this.current = i;
+	}
+	this.draw(this.current, true);
+	return this.items.length;
+};
+
 // Without an @BARATTR code, a selected item is its own colors swapped
 function reversed(attr)
 {
@@ -115,7 +169,8 @@ MenuBar.prototype.print = function(part)
 			}
 		}
 	}
-	console.print(text, P_ATCODES);	// the display file's own @-codes
+	// A display file's own @-codes (but not those of a script's item text)
+	console.print(text, part.atcodes === false ? P_NONE : P_ATCODES);
 };
 
 MenuBar.prototype.draw = function(index, selected)
@@ -132,7 +187,7 @@ MenuBar.prototype.draw = function(index, selected)
 		console.gotoxy(part.x, part.y);
 		if (selected) {
 			console.attributes = this.attr || reversed(part.attr);
-			console.print(strip_ctrl_a(part.text), P_ATCODES);
+			console.print(strip_ctrl_a(part.text), part.atcodes === false ? P_NONE : P_ATCODES);
 		} else {
 			console.attributes = part.attr;
 			this.print(part);
@@ -240,6 +295,28 @@ MenuBar.prototype.handle = function(key)
 		}
 	}
 	return key;
+};
+
+// Like getkey(), for a prompt displayed with console.mnemonics(): the arrow
+// keys, Home and End move the bar until the user presses Tab, which moves the
+// focus to the prompt's command words (see K_LIGHTBAR in sbbsdefs.js). Keys
+// are not echoed.
+MenuBar.prototype.getkeys = function(keys)
+{
+	var key;
+	var nav = KEY_UP + KEY_DOWN + KEY_LEFT + KEY_RIGHT + KEY_HOME + KEY_END;
+
+	while (bbs.online && !js.terminated) {
+		key = console.getkeys(keys + nav, 0, K_UPPER | K_LIGHTBAR | K_NOCRLF | K_NOECHO);
+		if (typeof key !== 'string')	// Ctrl-C
+			return '';
+		key = this.handle(key);
+		if (key === '')
+			continue;
+		if (!keys || keys.indexOf(key) >= 0)
+			return key;
+	}
+	return '';
 };
 
 // Wait for one of 'keys' (any key when omitted), moving the bar meanwhile;

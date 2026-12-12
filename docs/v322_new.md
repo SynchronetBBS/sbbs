@@ -1402,6 +1402,11 @@
   same paging, navigation (plus Left/Right between two columns) and
   `modopts.ini` `[xtrn_sec]` options, plus `highlight_line` to
   highlight the whole item as a lightbar
+- The User Settings, Terminal Settings and Personal Information menus
+  (`user_settings.js`, `user_terminal.js`, `user_personal.js`) are lightbars:
+  arrow keys move the highlight (the first item at first), Enter
+  chooses, Tab moves to the prompt's Quit key, and `highlight = false` in
+  their `modopts.ini` sections starts with nothing highlighted, so Enter quits
 - A menu file displayed in place of one of those lists (e.g. `xtrn_sec`,
   `xtrn<n>`, `text_sec`) is a lightbar menu when it has `@BAR` items
 - Find in those lists (area selection, `uselect.js`, `text_sec.js`,
@@ -1662,6 +1667,9 @@
   `console.bar_default` properties and `load/menubar.js` library:
   arrow-key navigation of a
   display file's lightbar (`@BAR`) items
+- New `MenuBar.item()` and `MenuBar.show()` (`load/menubar.js`) make a
+  lightbar of items a script displays itself, and `MenuBar.getkeys()` reads a
+  mnemonics prompt below it
 - `console.getstr()` with `K_LEFTEXIT` or `K_RIGHTEXIT` returns on Ctrl-R,
   setting the new `CON_REDRAW` flag in `console.status`, for the caller to
   redraw its lines

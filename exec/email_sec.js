@@ -32,6 +32,7 @@ while(bbs.online) {
 		if(key !== '\r')
 			console.print(key);
 		console.newline();
+		console.line_counter = 0;	// (nothing displayed so far is unread)
 	} else
 		key = console.getkeys(cmdkeys, 0, K_UPPER);
 	switch(key) {
