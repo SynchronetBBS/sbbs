@@ -939,6 +939,7 @@ function menu_loop()
 	var bar = new (load({}, "menubar.js").MenuBar)();
 	var lightbar = false;	// the menu on the screen has lightbar (@BAR) items
 	var menu_shown = false;	// an expert user's '?' just displayed the menu
+	var bar_file;			// the menu file the bar's remembered item belongs to
 	var last_str_cmd = "";
 	var last_action = menu.node_action;	// No "enter" event for the initial menu
 
@@ -961,6 +962,10 @@ function menu_loop()
 		if(!(user.settings & USER_EXPERT)) {
 			if (menu.cls)
 				console.clear();
+			if(bar_file !== menu.file) {	// another menu: start at its first item
+				bar_file = menu.file;
+				bar.cmd = undefined;
+			}
 			bbs.menu(menu.file);
 			lightbar = bar.refresh() > 0;
 		}
