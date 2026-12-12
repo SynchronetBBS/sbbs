@@ -79,36 +79,50 @@ void sbbs_t::ver(int pmode, bool verbose)
 	char str[128], compiler[32], os[128], cpu[128];
 	char tmp[128];
 
+	// Prints "a" + "sep" + "b" as one line if it fits the terminal, otherwise as
+	// two lines (so a narrow terminal doesn't wrap in the middle of a word)
+	uint cols = term->print_cols(pmode);
+	auto put2 = [&](const char* a, const char* sep, const char* b) {
+		char line[256];
+		snprintf(line, sizeof line, "%s%s%s", a, sep, b);
+		if (strlen(line) < cols)
+			bputs(line, pmode);
+		else {
+			bputs(a, pmode);
+			term->newline();
+			bputs(b, pmode);
+		}
+	};
+
 	term->cond_blankline();
-	strcpy(str, VERSION_NOTICE);
 	if (verbose) {
 #if defined(_DEBUG)
-		strcat(str, "  Debug");
+		put2(VERSION_NOTICE, "  ", "Debug");
+#else
+		bputs(VERSION_NOTICE, pmode);
 #endif
-	} else
-		snprintf(str + strlen(str), sizeof(str) - strlen(str), "%c", REVISION);
-	bputs(str, pmode);
+	} else {
+		snprintf(str, sizeof str, "%s%c", VERSION_NOTICE, REVISION);
+		bputs(str, pmode);
+	}
 
 	if (verbose) {
 		term->cond_blankline();
 		DESCRIBE_COMPILER(compiler);
 
-		snprintf(str, sizeof str, "Revision %c%s %s  "
-				 "SMBLIB %s  %s"
+		snprintf(str, sizeof str, "Revision %c%s %s"
 				 , toupper(REVISION)
 				 , beta_version
-				 , git_date
-				 , smb_lib_ver(), compiler);
-
-		bputs(str, pmode);
+				 , git_date);
+		snprintf(tmp, sizeof tmp, "SMBLIB %s  %s", smb_lib_ver(), compiler);
+		put2(str, "  ", tmp);
 		term->cond_blankline();
 
-		bputs("https://gitlab.synchro.net - " GIT_BRANCH "/" GIT_HASH, pmode);
+		put2("https://gitlab.synchro.net", " - ", GIT_BRANCH "/" GIT_HASH);
 		term->cond_blankline();
 	} else
 		term->newline();
-	snprintf(str, sizeof str, "%s - http://synchro.net", COPYRIGHT_NOTICE);
-	bputs(str, pmode);
+	put2(COPYRIGHT_NOTICE, " - ", "http://synchro.net");
 
 	if (!verbose)
 		return;
@@ -150,8 +164,7 @@ void sbbs_t::ver(int pmode, bool verbose)
 		term->cond_blankline();
 	}
 
-	safe_snprintf(str, sizeof(str), "%s %s", os_version(os, sizeof(os)), os_cpuarch(cpu, sizeof(cpu)));
-	bputs(str, pmode);
+	put2(os_version(os, sizeof(os)), " ", os_cpuarch(cpu, sizeof(cpu)));
 	term->newline();
 }
 #endif
