@@ -1,4 +1,4 @@
-@TRUNCATE@N@CLS@HG@BBS-C39@
+@TRUNCATE@N@CLS@4HW@BBS-C39@>N
 WздNддддддддд©
 ЁH BListingsW NЁ
 юдддддддддHды
@@ -10,11 +10,11 @@
  @BAR:S@[CSB]earch for filenames@BAR@
  @BAR:V@[CVB]iew @FileNoun@ contents@BAR@
 N HB@BAR:R@[CRB]emove @FileNoun@@BAR@
-N▌HC@FileNoun@ @MenuNoun@
-WздNддддддддд©┌HM~~~~~~~~~N┐@BAR:I@HBGet [CIB]nfo@BAR@
+N4HW>@CENTER@@FileNoun@ @MenuNoun@N
+WздNддддддддд©┌         ┐@BAR:I@HBGet [CIB]nfo@BAR@
 NЁH B@Transfer@W NЁ @POS:29@@BAR:O@HBLog [COB]ff@BAR@
 NюдддддддддHдыN░HBorN HB@BAR:Q@[CQB]uit@BAR@
-W B@BAR:D@[CDB]ownload @FileNoun@(s)@BAR@N @POS:27@@SYSONLY@HBSysop [C!B]menuN@SYSONLY@
+W B@BAR:D@[CDB]ownload @FileNoun@(s)@BAR@N @POS:27@@SYSONLY@HB@BAR:!@Sysop [C!B]menu@BAR@N@SYSONLY@
  HB@BAR:U@[CUB]pload @FileNoun@(s)@BAR@C @POS:20@B@BAR:Z@[CZB]N HBto @Sysop@@BAR@
  @BAR:B@[CBB]atch @Transfer@ @MenuNoun@@BAR@
  @BAR:T@[CTB]emporary directory@BAR@
