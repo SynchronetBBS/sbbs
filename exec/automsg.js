@@ -103,6 +103,7 @@ function automsg()
 				break;
 			case '\r':
 				console.crlf();
+				console.line_counter = 0;	// (nothing displayed is unread: no pause before a menu's clear)
 				return;
 			case quit:
 				return;
