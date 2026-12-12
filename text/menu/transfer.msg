@@ -1,17 +1,17 @@
 @TRUNCATE@@INCLUDE:%zmenu/head.msg@hy@HOT@n
 4b0€€€€€4 hwList/Flag Files nb€€€€€€€4 hwFile Area Selection nb€€€€€€€€€4 hwFile Search  nb€€€€€€
 €ò€ò€ò€
-€  @BARATTR:K6@@BAR:L@hyL nc@List@ @FilesNoun@ in dir @BAR@@POS:27@b€ @BAR:J@hyJ ncJump to new @FileNoun@ @Area@ @BAR@b€ @POS:56@@BAR:F@hyF nc@Find@ @Text@ in descrip @BAR@b€
-€  @BAR:N@hyN nc@New@ @FileNoun@ scan @BAR@@POS:27@b€ƒƒƒƒƒƒƒƒƒƒƒƒƒƒƒƒƒƒƒƒƒƒƒƒƒ€ @POS:56@@BAR:S@hyS nc@Search@ for filename @BAR@@POS:79@b€
-€  @BAR:E@hyE ncExtended @FileNoun@ info @BAR@@POS:27@b€ @POS:34@hy* nc@List@ directories b€ @POS:79@€
+€  hyL @BARATTR:K6@@BAR:L@nc@List@ @FilesNoun@ in dir@BAR@ @POS:27@b€ hyJ @BAR:J@ncJump to new @FileNoun@ @Area@@BAR@ b€ @POS:56@hyF @BAR:F@nc@Find@ @Text@ in descrip@BAR@ b€
+€  hyN @BAR:N@nc@New@ @FileNoun@ scan@BAR@ @POS:27@b€ƒƒƒƒƒƒƒƒƒƒƒƒƒƒƒƒƒƒƒƒƒƒƒƒƒ€ @POS:56@hyS @BAR:S@nc@Search@ for filename@BAR@ @POS:79@b€
+€  hyE @BAR:E@ncExtended @FileNoun@ info@BAR@ @POS:27@b€ @POS:34@hy* nc@List@ directories b€ @POS:79@€
 €ò€Ñhy/* nc@List@ libraries @POS:53@b€€€€€€4 hwOther Commands nb€€€€€
 €€€€€4 hwUpload/Download nb€€€€€ hy{ }  c# nc@Select@ directory b€
- ò€ hy[ ] c/# nc@Select@ library @POS:53@b€ @POS:56@@BAR:&@hy& nc@FileNoun@ scan config@BAR@
-   @BAR:D@hyD nc@Download@ @FileNoun@ @BAR@@POS:27@b€ @POS:53@€ @POS:56@@BAR:R@hyR ncRemove/edit @FileNoun@@BAR@
-   @BAR:U@hyU nc@Upload@ @FileNoun@ @BAR@@POS:27@b€€€€€€€€€€4 hwGo to nb€€€€€€€€€€ @POS:56@@BAR:I@hyI ncInformation@BAR@
-  @BAR:/D@hy/D nc@Download@ from @UserNoun@ @BAR@@POS:27@b€ @POS:53@€ @POS:56@@BAR:V@hyV nc@View@ @FileNoun@ contents@BAR@
-  @BAR:/U@hy/U nc@Upload@ to @UserNoun@ @BAR@@POS:27@b€ @BAR:Q@hyQ nc@Main@/@MessageNoun@ @Section@ @BAR@@POS:53@b€ @BAR:/L@hy/L nc@Node@ activity@BAR@
-   @BAR:Z@hyZ nc@Upload@ to @Sysop@ @BAR@@POS:27@b€ @BAR:C@hyC ncChat @Section@ @BAR@@POS:53@b€ hy^K ncCtrl-key @MenuNoun@
-   @BAR:B@hyB ncBatch @Transfer@ @MenuNoun@ @BAR@@POS:27@b€ @BAR:T@hyT ncTemp dir/Archive cmds @BAR@b€  @BAR:O@hyO nc@Logoff@ BBS (or hy/Onc)@BAR@
+ ò€ hy[ ] c/# nc@Select@ library @POS:53@b€ @POS:56@hy& @BAR:&@nc@FileNoun@ scan config@BAR@
+   hyD @BAR:D@nc@Download@ @FileNoun@@BAR@ @POS:27@b€ @POS:53@€ @POS:56@hyR @BAR:R@ncRemove/edit @FileNoun@@BAR@
+   hyU @BAR:U@nc@Upload@ @FileNoun@@BAR@ @POS:27@b€€€€€€€€€€4 hwGo to nb€€€€€€€€€€ @POS:56@hyI @BAR:I@ncInformation@BAR@
+  hy/D @BAR:/D@nc@Download@ from @UserNoun@@BAR@ @POS:27@b€ @POS:53@€ @POS:56@hyV @BAR:V@nc@View@ @FileNoun@ contents@BAR@
+  hy/U @BAR:/U@nc@Upload@ to @UserNoun@@BAR@ @POS:27@b€ hyQ @BAR:Q@nc@Main@/@MessageNoun@ @Section@@BAR@ @POS:53@b€ hy/L @BAR:/L@nc@Node@ activity@BAR@
+   hyZ @BAR:Z@nc@Upload@ to @Sysop@@BAR@ @POS:27@b€ hyC @BAR:C@ncChat @Section@@BAR@ @POS:53@b€ hy^K ncCtrl-key @MenuNoun@
+   hyB @BAR:B@ncBatch @Transfer@ @MenuNoun@@BAR@ @POS:27@b€ hyT @BAR:T@ncTemp dir/Archive cmds@BAR@ b€  hyO @BAR:O@nc@Logoff@ BBS (or hy/Onc)@BAR@
 b ò€ò€  @SYSONLY@hy!nc @Sysop@ Menu@SYSONLY@
 @HOT:OFF@@INCLUDE:%zmenu/tail.msg@
