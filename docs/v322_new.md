@@ -1411,6 +1411,7 @@
   and File Configuration menus (`msgscancfg.js`,
   `filescancfg.js`) and the chat menu are lightbars, as is the e-mail menu
 - The QWK menu, QWK settings list, batch file transfer menu and the Classic shell main and file transfer menus are lightbars too (the arrow keys move the highlight; `[ ]` and `{ }` still change the group and sub-board)
+- The Synchronet (Novice) shell (`simple.js`) is a lightbar shell: arrow keys, Tab and Enter, or a highlighted letter that acts at once, with no `Command:` prompt; its menus show the BBS name, and `;` opens a prompt for string commands (typed command words such as `CHAT` and `BYE` are gone)
 - Lightbar menus can be turned off in `ctrl/modopts.ini`: `[menubar] lightbar = false` for all command shells, or `<shell code>_lightbar = false` for one (the menus then work as plain hot-key prompts)
 - A menu file displayed in place of one of those lists (e.g. `xtrn_sec`,
   `xtrn<n>`, `text_sec`) is a lightbar menu when it has `@BAR` items

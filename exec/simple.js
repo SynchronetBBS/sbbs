@@ -19,30 +19,59 @@ function run_script(name)
 	js.exec(script, {});
 }
 
-// Display a menu and return the command the user types
+// One MenuBar per screen, so a returning user finds the last item highlighted
+var bars = {};
+var MenuBar = load({}, "menubar.js").MenuBar;
+
+// Display a menu and return the command key the user chose: one key, acted
+// on at once (the arrow keys, Tab and Enter move and run the lightbar). A
+// ';' reads a string command (see str_cmds.js) and returns "".
 function get_command(menu)
 {
+	var keys = "";
+	var key;
+
+	for (key in menu.command)
+		keys += key;
+	if (menu.quit)
+		keys += menu.quit;
 	bbs.node_action = NODE_MAIN;
 	console.clear();
 	bbs.nodesync();
-	bbs.menu("simple/" + menu);
-	bbs.menu("simple/prompt");
-	console.print("\x01n");
-	var cmd = console.getstr(10, K_UPPER);
-	if (console.aborted) {
+	bbs.menu("simple/" + menu.file);
+	if (!bars[menu.file])
+		bars[menu.file] = new MenuBar();
+	if (bars[menu.file].refresh() > 0)
+		key = bars[menu.file].getkey(keys + ";");
+	else {	// no lightbar (turned off, or a terminal without cursor control)
+		console.print("\x01n\x01h\x01bYour choice: \x01n");
+		do {
+			key = console.getkey(K_UPPER);
+		} while (bbs.online && keys.indexOf(key) < 0 && key != ';');
+	}
+	if (!bbs.online)
+		return "";
+	if (key == ';') {
+		console.print(";");
+		var cmd = console.getstr(100, K_LINEWRAP);
 		console.aborted = false;
-		cmd = "";
+		console.newline();
+		console.line_counter = 0;
+		if (cmd) {
+			bbs.log_str(cmd);
+			load({}, "str_cmds.js", cmd);
+		}
+		return "";
 	}
 	console.newline();
 	console.line_counter = 0;
-	if (cmd)
-		bbs.log_str(cmd);
-	return cmd;
+	bbs.log_key(key);
+	return key;
 }
 
 function send_email()
 {
-	console.print("\r\n\x01b\x01hSend E-mail to (User name or number): \x01n");
+	console.putmsg("\r\n\x01b\x01hSend E-mail to (User name or number): \x01n", P_WORDWRAP);
 	var name = console.getstr(40, K_UPRLWR | K_TRIM);
 	if (!name)
 		return;
@@ -83,8 +112,8 @@ function list_area()
 
 function new_file_scan()
 {
-	console.putmsg("\r\n\x01b\x01hUse \x01c@NEWFILETIME@\x01b for new file scan ");
-	if (!console.yesno("date/time")) {
+	console.crlf();
+	if (!console.yesno("\x01b\x01hUse \x01c" + bbs.atcode("NEWFILETIME") + "\x01b for new file scan date/time", P_WORDWRAP)) {
 		var t = bbs.get_newscantime(bbs.new_file_time);
 		if (t === null)
 			return;
@@ -99,7 +128,7 @@ function download()
 		bbs.batch_download();
 		return;
 	}
-	console.print("\r\nEnter the filename or wildcard to download\r\n");
+	console.putmsg("\r\nEnter the filename or wildcard to download\r\n", P_WORDWRAP);
 	var spec = bbs.get_filespec();
 	if (spec)
 		shell.view_file_info(FI_DOWNLOAD, spec);
@@ -119,51 +148,46 @@ function logoff()
 function sub_menu(menu)
 {
 	while (bbs.online && !js.terminated) {
-		var cmd = get_command(menu.file);
-		if (cmd == "Q")
+		var key = get_command(menu);
+		if (key == menu.quit)
 			break;
-		if (menu.command[cmd])
-			menu.command[cmd]();
+		if (key && menu.command[key])
+			menu.command[key]();
 	}
 }
 
 var send_menu = {
 	file: "sendmsg",
+	quit: "Q",
 	command: {
 		E: send_email,
-		EMAIL: send_email,
 		P: post_message,
-		POST: post_message,
 		N: function () { shell.send_netmail(); },
-		NETMAIL: function () { shell.send_netmail(); },
 	},
 };
 
 var read_menu = {
 	file: "readmsg",
+	quit: "Q",
 	command: {
 		E: function () { bbs.read_mail(); },
-		EMAIL: function () { bbs.read_mail(); },
 		F: function () { bbs.read_mail(MAIL_SENT); },
 		A: read_area,
-		ALL: function () { bbs.scan_msgs(); },
 		B: function () { bbs.text_sec(); },
 		N: new_msg_scan,
-		NEW: new_msg_scan,
 		Y: your_msg_scan,
-		YOU: your_msg_scan,
-		YOUR: your_msg_scan,
 		C: function () { run_script("msgscancfg.js"); },
 	},
 };
 
 var file_menu = {
 	file: "filelist",
+	quit: "Q",
 	command: {
 		A: list_area,
 		N: new_file_scan,
 		F: function () {
-			console.print("\r\n\x01c\x01hFind Text in File Descriptions (no wildcards)\r\n");
+			console.putmsg("\r\n\x01c\x01hFind Text in File Descriptions (no wildcards)\r\n", P_WORDWRAP);
 			bbs.scan_dirs(FL_FINDDESC, /* all: */true);
 		},
 		S: function () {
@@ -174,26 +198,21 @@ var file_menu = {
 };
 
 var main_menu = {
-	C: function () { bbs.chat_sec(); },
-	CHAT: function () { bbs.chat_sec(); },
-	Q: function () { bbs.qwk_sec(); },
-	S: function () { sub_menu(send_menu); },
-	R: function () { sub_menu(read_menu); },
-	F: function () { sub_menu(file_menu); },
-	O: function () { bbs.xtrn_sec(); },
-	OPEN: function () { bbs.xtrn_sec(); },
-	DOOR: function () { bbs.xtrn_sec(); },
-	DOORS: function () { bbs.xtrn_sec(); },
-	A: function () { bbs.user_config(); exit(); },
-	P: function () { bbs.private_message(); console.line_counter = 0; },
-	L: function () { console.clear(); bbs.whos_online(); },
-	D: download,
-	U: upload,
-	G: logoff,
-	BYE: logoff,
-	GOODBYE: logoff,
-	OFF: logoff,
-	LOGOFF: logoff,
+	file: "main",
+	command: {
+		C: function () { bbs.chat_sec(); },
+		Q: function () { bbs.qwk_sec(); },
+		S: function () { sub_menu(send_menu); },
+		R: function () { sub_menu(read_menu); },
+		F: function () { sub_menu(file_menu); },
+		O: function () { bbs.xtrn_sec(); },
+		A: function () { bbs.user_config(); exit(); },
+		P: function () { bbs.private_message(); console.line_counter = 0; },
+		L: function () { console.clear(); bbs.whos_online(); },
+		D: download,
+		U: upload,
+		G: logoff,
+	},
 };
 
 // A friendlier pause prompt, restored when leaving this shell
@@ -201,9 +220,7 @@ bbs.replace_text("Pause", "\x01n\x01h\x01b{\x01w@ContinueQ@? @Yes@/@No@\x01b} ")
 js.on_exit("bbs.revert_text('Pause')");
 
 while (bbs.online && !js.terminated) {
-	var cmd = get_command("main");
-	if (main_menu[cmd])
-		main_menu[cmd]();
-	else if (cmd)	// Anything else is a string command (no ';' prefix needed)
-		load({}, "str_cmds.js", cmd);
+	var cmd = get_command(main_menu);
+	if (cmd && main_menu.command[cmd])
+		main_menu.command[cmd]();
 }
