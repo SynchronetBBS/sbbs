@@ -1035,7 +1035,7 @@ function menu_loop()
 		}
 		if(menu_cmd.ars === undefined || bbs.compare_ars(menu_cmd.ars)) {
 			if(menu_cmd.msg)
-				console.print(menu_cmd.msg);
+				console.putmsg(menu_cmd.msg, P_WORDWRAP);
 			if(menu_cmd.eval)
 				eval(menu_cmd.eval);
 			if(menu_cmd.exec) {

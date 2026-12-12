@@ -435,8 +435,8 @@ function filearea(filelib, filedir) {
 					break;
 					
 				case 'f':
-					console.print(typeof options.custom.finddesc_prompt !== "undefined" ?
-						options.custom.finddesc_prompt : "\r\n\x01c\x01hFind Text in File Descriptions (no wildcards)\r\n");
+					console.putmsg(typeof options.custom.finddesc_prompt !== "undefined" ?
+						options.custom.finddesc_prompt : "\r\n\x01c\x01hFind Text in File Descriptions (no wildcards)\r\n", P_WORDWRAP);
 					bbs.scan_dirs(FL_FINDDESC, false);
 					break;
 					
