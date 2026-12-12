@@ -74,6 +74,15 @@ function cleanup(spec)
 	return result;
 }
 
+var bar = new (load({}, "menubar.js").MenuBar)();
+
+// Displays the menu; true if it has lightbar (@BAR) items
+function show_menu()
+{
+	bbs.menu("tempxfer");
+	return bar.refresh() > 0;
+}
+
 var temp_fname = system.temp_dir + system.qwk_id + "." + (user.temp_file_ext || "zip");
 var file_fmt = "\x01c\x01h%-*s \x01n\x01c%10lu  \x01h\x01w%s";
 var file = {};
@@ -82,15 +91,27 @@ var dir_code;
 // Clear out the temp directory to begin with
 cleanup();
 
+var menu_shown = false;	// the menu is still on the screen (an expert user's '?')
 menu:
 while(bbs.online) {
 	
 	console.aborted = false;
+	var lightbar = menu_shown;
+	menu_shown = false;
 	if(!(user.settings & USER_EXPERT))
-		bbs.menu("tempxfer");
+		lightbar = show_menu();
 	console.putmsg(bbs.text(bbs.text.TempDirPrompt));
 	var keys = "ACDEFNILQRVX?";
-	switch(console.getkeys(keys, 0, K_UPPER)) {
+	var ch;
+	if(lightbar) {	// arrow keys, Tab and Enter select an item
+		ch = bar.getkey(keys);
+		if(ch !== '\r')
+			console.print(ch);
+		console.newline();
+		console.line_counter = 0;	// (nothing displayed so far is unread)
+	} else
+		ch = console.getkeys(keys, 0, K_UPPER);
+	switch(ch) {
 		case 'A': // Add (legacy)
 		case 'C': // Create temp archive
 			if(!checktemp())
@@ -300,7 +321,7 @@ while(bbs.online) {
 			break;
 		case '?':
 			if(user.settings & USER_EXPERT)
-				bbs.menu("tempxfer");
+				menu_shown = show_menu();
 			break;
 		default:
 			break menu;
