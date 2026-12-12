@@ -51,15 +51,39 @@ function name_field(fmt)
 	return { spec: m[0], width: m[1] ? parseInt(m[1], 10) : 0 };
 }
 
+// The most columns an item's name can take without the item (the number,
+// the prefix and what follows the name) wrapping on this terminal; 0 if the
+// format has no name field
+function name_cap(fmt, num, state)
+{
+	var field = name_field(fmt);
+	if(!field)
+		return 0;
+	// A state is at least as wide as "Off", so that the name field is the same
+	// width for On and Off items (and the states line up)
+	var state_cols = Math.max(strip_ctrl(String(state)).length, 3);
+	var bare = format(fmt.replace(field.spec, "%s"), num, "", new Array(state_cols + 1).join(" "), "").replace(/[\r\n]+$/, "");
+	// (the number's justification, as justify() pads it, makes the number's width the same for all)
+	var overhead = strip_ctrl(bare).length + (num < 10 ? 1 : 0) + (num < 100 ? 1 : 0) + (marked ? prefix_width() : 0);
+	return Math.max(console.screen_columns - 1 - overhead, 4);
+}
+
 function item_str(fmt, num, name, state, widest, is_default)
 {
-	var field = (is_default && options.selected_item_attr) ? name_field(fmt) : null;
+	var cap = name_cap(fmt, num, state);
+	var fixed = name_field(fmt);
+	var field = (is_default && options.selected_item_attr) ? fixed : null;
+	var fw = (fixed && fixed.width) ? Math.min(fixed.width, cap) : 0;	// the name field's width
+	if(cap && name.length > cap)
+		name = name.substr(0, cap);
 	if(field) {
 		name = options.selected_item_attr + format("%-*s", widest, name.substr(0, widest)) + "\x01n";
-		if(field.width > widest)
-			name += format("%*s", field.width - widest, "");
+		if(fw > widest)
+			name += format("%*s", fw - widest, "");
 		fmt = fmt.replace(field.spec, "%s");
 	}
+	else if(fixed && fw && fw < fixed.width)	// a fixed-width name field, narrowed to fit
+		fmt = fmt.replace(fixed.spec, "%-" + fw + "." + fw + "s");
 	// select_item() ends the line
 	return format(fmt, num, name, state, "").replace(/[\r\n]+$/, "");
 }
@@ -83,6 +107,9 @@ function select_from(list, lst)
 	var has_default = marked && Boolean(pw || bar || (options.selected_item_attr && field));
 	var name_max = (field && field.width) ? field.width
 		: Math.max(console.screen_columns - pw - 6, 1);
+	var cap = name_cap(lst.fmt, list.length, "");
+	if(cap)
+		name_max = Math.min(name_max, cap);
 	var widest = 0;
 	for(var i = 0; i < list.length; i++)
 		widest = Math.max(widest, Math.min(list[i].description.length, name_max));
