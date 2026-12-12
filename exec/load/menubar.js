@@ -32,6 +32,22 @@
 require("sbbsdefs.js", "K_UPPER");
 require("key_defs.js", "KEY_UP");
 
+// Lightbars may be turned off in ctrl/modopts.ini: "lightbar = false" in the
+// [menubar] section, or "<shell>_lightbar = false" for the command shell of the
+// current user (e.g. "default_lightbar = false"), which overrides "lightbar".
+// The menus then work as plain hot-key prompts.
+function lightbars_enabled()
+{
+	var opt = load("modopts.js", "menubar");
+	var shell = (typeof user == "object") ? user.command_shell : undefined;
+
+	if (!opt)
+		return true;
+	if (shell && opt[shell + "_lightbar"] !== undefined)
+		return !!opt[shell + "_lightbar"];
+	return opt.lightbar !== false;
+}
+
 // 'cmd' is the item to highlight first (default: the one the file names with
 // @BARDEFAULT:<cmd>@, else the first one in the file); pass false to highlight
 // nothing until the user presses a navigation key
@@ -42,6 +58,7 @@ function MenuBar(cmd)
 	this.cmd = cmd;
 	this.attr = 0;
 	this.hot_attr = 0;
+	this.enabled = lightbars_enabled();
 }
 
 // Collect the regions of the file(s) just displayed and highlight the current
@@ -52,6 +69,9 @@ MenuBar.prototype.refresh = function()
 	var i, j;
 
 	this.items = [];
+	this.current = -1;
+	if (!this.enabled)	// the file's @BAR codes display nothing
+		return 0;
 	for (i = 0; i < bars.length; i++) {
 		for (j = 0; j < this.items.length; j++) {
 			if (this.items[j].cmd == bars[i].cmd)
@@ -104,6 +124,14 @@ MenuBar.prototype.show = function()
 
 	this.queue = [];
 	this.items = [];
+	this.current = -1;
+	if (!this.enabled) {	// plain rows
+		for (i = 0; i < queue.length; i++) {
+			console.print(queue[i].text);
+			console.newline();
+		}
+		return 0;
+	}
 	this.attr = console.bar_attr || 0;
 	this.hot_attr = 0;
 	for (i = 0; i < queue.length; i++)
@@ -343,7 +371,7 @@ MenuBar.prototype.getkeys = function(keys)
 	var nav = KEY_UP + KEY_DOWN + KEY_LEFT + KEY_RIGHT + KEY_HOME + KEY_END;
 
 	while (bbs.online && !js.terminated) {
-		key = console.getkeys(keys + nav, 0, K_UPPER | K_LIGHTBAR | K_NOCRLF | K_NOECHO);
+		key = console.getkeys(keys + nav, 0, K_UPPER | (this.enabled ? K_LIGHTBAR : 0) | K_NOCRLF | K_NOECHO);
 		if (typeof key !== 'string')	// Ctrl-C
 			return '';
 		key = this.handle(key);
