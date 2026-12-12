@@ -313,10 +313,12 @@ MenuBar.prototype.handle = function(key)
 };
 
 // Leaves only the items whose command is one of 'keys' selectable (for a menu
-// that lists commands the user may not have), starting at the first of them
+// that lists commands the user may not have): the highlighted item stays
+// highlighted unless it is one of those removed, then the first one is
 MenuBar.prototype.restrict = function(keys)
 {
 	var i;
+	var cmd = this.items[this.current] ? this.items[this.current].cmd : undefined;
 
 	this.draw(this.current, false);
 	for (i = this.items.length - 1; i >= 0; i--) {
@@ -324,6 +326,10 @@ MenuBar.prototype.restrict = function(keys)
 			this.items.splice(i, 1);
 	}
 	this.current = this.items.length ? 0 : -1;
+	for (i = 0; cmd !== undefined && i < this.items.length; i++) {
+		if (this.items[i].cmd == cmd)
+			this.current = i;
+	}
 	this.draw(this.current, true);
 };
 

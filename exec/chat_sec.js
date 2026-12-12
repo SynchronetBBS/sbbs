@@ -111,6 +111,11 @@ while(bbs.online && !console.aborted) {
 		case 'I':
 			writeln("");
 			load({}, "sbbsimsg.js");
+			// The user quit it, leaving the cursor after the answer: end the
+			// line, so the menu's clear need not, and pause for the new line
+			if(console.current_column)
+				console.newline();
+			console.line_counter = 0;	// (nothing is unread)
 			break;
 		case 'R':
 		{
