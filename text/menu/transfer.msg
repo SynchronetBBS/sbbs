@@ -13,5 +13,5 @@
   hy/U @BAR:/U@nc@Upload@ to @UserNoun@@BAR@ @POS:27@b€ hyQ @BAR:Q@nc@Main@/@MessageNoun@ @Section@@BAR@ @POS:53@b€ hy/L @BAR:/L@nc@Node@ activity@BAR@
    hyZ @BAR:Z@nc@Upload@ to @Sysop@@BAR@ @POS:27@b€ hyC @BAR:C@ncChat @Section@@BAR@ @POS:53@b€ hy^K ncCtrl-key @MenuNoun@
    hyB @BAR:B@ncBatch @Transfer@ @MenuNoun@@BAR@ @POS:27@b€ hyT @BAR:T@ncTemp dir/Archive cmds@BAR@ b€  hyO @BAR:O@nc@Logoff@ BBS (or hy/Onc)@BAR@
-b ò€ò€  @SYSONLY@hy!nc @Sysop@ Menu@SYSONLY@
+b ò€ò€  @SYSONLY@hy!nc @BAR:!@@Sysop@ Menu@BAR@@SYSONLY@
 @HOT:OFF@@INCLUDE:%zmenu/tail.msg@

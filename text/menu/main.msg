@@ -13,5 +13,5 @@
 hbзnbдд©√Ё hcGnbЁ @BAR:G@w@Text@ @FileNoun@ @Section@@BAR@ @POS:56@bЁhc/LnbЁ @BAR:/L@w@Node@ activity@BAR@
 bЁ hcFnbЁ @BAR:F@w@Find@ @Text@ in @MessagesNoun@@BAR@ bЁ hcCnbЁ @BAR:C@wChat @Section@@BAR@ @POS:56@bЁhc^KnbЁ wCtrl-key @MenuNoun@
 bЁ hcSnbЁ @BAR:S@w@Scan@ for msgs to you@BAR@ @POS:28@bЁ hcXnbЁ @BAR:X@wExternal programs@BAR@ @POS:56@bЁ hcOnbЁ @BAR:O@w@Logoff@ BBS (or hc/On)@BAR@
-bюдды√юдды≈юдды @SYSONLY@nhc!n @Sysop@ Menu@SYSONLY@
+bюдды√юдды≈юдды @SYSONLY@nhc!n @BAR:!@@Sysop@ Menu@BAR@@SYSONLY@
 @HOT:OFF@@INCLUDE:%zmenu/tail.msg@
