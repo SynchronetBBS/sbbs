@@ -137,8 +137,8 @@ require("rip_scrollbar.js", "RIPScrollbar");
 
 
 // Reader version information
-var READER_VERSION = "1.98a";
-var READER_DATE = "2026-12-05";
+var READER_VERSION = "1.98b";
+var READER_DATE = "2026-12-12";
 
 // RIP scrollbar instance for the enhanced reader, or null when CP437 is in use.
 var gEnhReaderRIPScrollbar = null;
@@ -2061,10 +2061,7 @@ function DigDistMsgReader_SearchMsgScan(pSearchModeStr, pTxtToSearch, pSubCode)
 		scanScopeChar = "S";
 	}
 	else
-	{
-		console.mnemonics(bbs.text(SubGroupOrAll));
-		scanScopeChar = console.getkeys("SGAC").toString();
-	}
+		scanScopeChar = promptSubGroupOrAllScope();
 	if (pSubCode == "mail") // Searching personal email
 		this.SearchMessages(pSearchModeStr, pSubCode, null, pTxtToSearch, true); // Skip/ignore scan config checks
 	else if (scanScopeChar.length > 0)
@@ -2490,9 +2487,8 @@ function DigDistMsgReader_MessageAreaScan(pScanCfgOpt, pScanMode, pScanScopeChar
 		// Prompt the user to scan in the current sub-board, the current message group,
 		// or all.  Default to all.
 		console.attributes = "N";
-		console.mnemonics(bbs.text(SubGroupOrAll));
-		scanScopeChar = console.getkeys("SGAC").toString();
-		// If the user just pressed Enter without choosing anything, then abort and return.
+		scanScopeChar = promptSubGroupOrAllScope();
+		// User quit or aborted the scope prompt.
 		if (scanScopeChar.length == 0)
 		{
 			console.crlf();
@@ -26113,6 +26109,25 @@ function sortMessageHdrsByDateTime(msgHdrA, msgHdrB)
 			}
 		}
 	}
+}
+
+// Prompts for Sub-board / Group / Quit / All (text.dat SubGroupOrAll), matching
+// stock scansubs and exec/load/menu-command-helpers.js so mnemonic lightbar
+// left/right includes every option (getkeys must list each command key).
+//
+// Return value: "S", "G", or "A", or "" if the user quit/aborted
+function promptSubGroupOrAllScope()
+{
+	var scopeKeys = bbs.text(SubGroupKeys) + console.all_key;
+	console.cmd_keys = scopeKeys;
+	console.mnemonics(bbs.text(SubGroupOrAll));
+	var ch = console.getkeys(scopeKeys + "\r" + console.quit_key).toString();
+	console.cmd_keys = "";
+	if (ch.length == 0 || ch == console.quit_key)
+		return "";
+	if (ch == "\r") // [All] is the bracketed default
+		return "A";
+	return ch;
 }
 
 // Returns an array of internal sub-board codes to scan for a given scan scope.
