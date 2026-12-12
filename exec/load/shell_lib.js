@@ -490,17 +490,35 @@ function select_file_area()
 
 function main_info()
 {
+	var bar = new (load({}, "menubar.js").MenuBar)();
+	var menu_shown = false;	// the menu is still on the screen (an expert user's '?')
+	function show_menu()
+	{
+		bbs.menu("maininfo");
+		return bar.refresh() > 0;
+	}
 	while(bbs.online && !js.terminated) {
+		var lightbar = menu_shown;
+		menu_shown = false;
 		if(!(user.settings & USER_EXPERT))
-			bbs.menu("maininfo");
+			lightbar = show_menu();
 		bbs.nodesync();
 		console.print("\r\n\x01y\x01h"+ gettext("Main") + " " + gettext("Info") + ": \x01n");
-		var key = console.getkeys("?QISVY\r", 0);
+		var cmdkeys = "?QISVY\r";
+		var key;
+		if(lightbar) {	// arrow keys, Tab and Enter select an item
+			key = bar.getkey(cmdkeys);
+			if(key !== '\r')
+				console.print(key);
+			console.newline();
+			console.line_counter = 0;	// (nothing displayed so far is unread)
+		} else
+			key = console.getkeys(cmdkeys, 0, K_UPPER);
 		bbs.log_key(key);
 		switch(key) {
 		case '?':
 			if(user.settings & USER_EXPERT)
-				bbs.menu("maininfo");
+				menu_shown = show_menu();
 			break;
 		case 'I':
 			bbs.sys_info();
@@ -537,20 +555,37 @@ function enter_file_section()
 
 function file_info()
 {
+	var bar = new (load({}, "menubar.js").MenuBar)();
+	var menu_shown = false;	// the menu is still on the screen (an expert user's '?')
+	function show_menu()
+	{
+		bbs.menu("xferinfo");
+		return bar.refresh() > 0;
+	}
 	var key;
 
 	while(1) {
+		var lightbar = menu_shown;
+		menu_shown = false;
 		if(!(user.settings & USER_EXPERT))
-			bbs.menu("xferinfo");
+			lightbar = show_menu();
 		bbs.nodesync();
 		console.print("\r\n\x01y\x01h" + gettext("File") + " " + gettext("Info") + ": \x01n");
-		key=console.getkeys("?TYDVUQ\r", 0);
+		var cmdkeys = "?TYDVUQ\r";
+		if(lightbar) {	// arrow keys, Tab and Enter select an item
+			key = bar.getkey(cmdkeys);
+			if(key !== '\r')
+				console.print(key);
+			console.newline();
+			console.line_counter = 0;	// (nothing displayed so far is unread)
+		} else
+			key = console.getkeys(cmdkeys, 0, K_UPPER);
 		bbs.log_key(key);
 
 		switch(key) {
 			case '?':
 				if(user.settings & USER_EXPERT)
-					bbs.menu("xferinfo");
+					menu_shown = show_menu();
 				break;
 
 			case 'T':

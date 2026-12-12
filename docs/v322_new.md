@@ -1407,7 +1407,8 @@
   arrow keys move the highlight (the first item at first), Enter
   chooses, Tab moves to the prompt's Quit key, and `highlight = false` in
   their `modopts.ini` sections starts with nothing highlighted, so Enter quits
-- The Message Scan and File Configuration menus (`msgscancfg.js`,
+- The Main Info and File Info menus (`shell_lib.js`), and the Message Scan
+  and File Configuration menus (`msgscancfg.js`,
   `filescancfg.js`) are lightbars, as is the e-mail menu
 - A menu file displayed in place of one of those lists (e.g. `xtrn_sec`,
   `xtrn<n>`, `text_sec`) is a lightbar menu when it has `@BAR` items

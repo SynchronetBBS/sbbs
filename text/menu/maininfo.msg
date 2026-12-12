@@ -2,11 +2,11 @@
 4CÚÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄK¿
 C³ HY@Main@ @Section@ Information @MenuNoun@ N4K³
 CÀKÄ0Bßßßßßßßßßßßßßßßßßßßßßßßßßßßßßß4KÙ0BÜÜÜÜÜÜ
-ÛW HCY NCYour statisticsWBW‘BßÛ
-Û HCIY NCSystem informationWBWBÛ
-ÛW HCVY NCSynchronet version informationWBWƒBÛ
-Û HCSY NCInformation on current sub-boardBG  BÛ
+ÛW @BARATTR:K6@@BAR:Y@HCY NCYour statisticsWBW‘@BAR@BßÛ
+Û @BAR:I@HCIY NCSystem informationWBW@BAR@BÛ
+ÛW @BAR:V@HCVY NCSynchronet version informationWBWƒ@BAR@BÛ
+Û @BAR:S@HCSY NCInformation on current sub-boardBG  @BAR@BÛ
 Û²ÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄ²Û
-Û HCQ NC@Quit@ to @Main@ @MenuNoun@WBW @POS:39@BÛ
+Û @BAR:Q@HCQ NC@Quit@ to @Main@ @MenuNoun@WBW @POS:39@@BAR@BÛ
 ÛÛÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÛÛ
 Z
