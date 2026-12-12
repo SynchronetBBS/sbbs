@@ -583,8 +583,11 @@ function file_info()
 function list_users()
 {
 	console.print("\r\n\x01c\x01h" + "List Users" + "\r\n");
-	console.mnemonics("\r\n~" + gettext("Logons Today") + ", ~" + gettext("Yesterday") + ", ~" + gettext("Sub-board") + ", " + gettext("or") + " ~@All@: ");
-	switch(console.getkeys("LSY\r" + console.all_key, 0)) {
+	console.cmd_keys = "LYS" + console.all_key;
+	console.mnemonics("\r\n~" + gettext("Logons Today") + ", ~" + gettext("Yesterday") + ", ~" + gettext("Sub-board") + ", ~@All@, " + gettext("or") + " [~@Quit@]: ");
+	var key = console.getkeys("LSY\r" + console.all_key + console.quit_key, 0);
+	console.cmd_keys = "";
+	switch(key) {
 	case 'L':
 		bbs.list_logons();
 		break;

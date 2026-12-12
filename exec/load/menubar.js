@@ -98,7 +98,7 @@ MenuBar.prototype.print = function(part)
 	var text = part.text;
 	var i, attr;
 
-	if (this.hot_attr && part.cmd.length == 1) {
+	if (this.hot_attr && part.cmd.length == 1 && text.indexOf('@') < 0) {
 		for (i = 0; i < text.length; i++) {
 			if (text.charAt(i) == '\x01') {	// skip a Ctrl-A code
 				i++;
@@ -115,7 +115,7 @@ MenuBar.prototype.print = function(part)
 			}
 		}
 	}
-	console.print(text);
+	console.print(text, P_ATCODES);	// the display file's own @-codes
 };
 
 MenuBar.prototype.draw = function(index, selected)
@@ -132,7 +132,7 @@ MenuBar.prototype.draw = function(index, selected)
 		console.gotoxy(part.x, part.y);
 		if (selected) {
 			console.attributes = this.attr || reversed(part.attr);
-			console.print(strip_ctrl_a(part.text));
+			console.print(strip_ctrl_a(part.text), P_ATCODES);
 		} else {
 			console.attributes = part.attr;
 			this.print(part);
@@ -192,8 +192,9 @@ MenuBar.prototype.move = function(dx, dy)
 	return true;
 };
 
-// Returns '' for a key that moved the bar, the current item's command for
-// Enter, and any other key unchanged (a hot-key also moves the bar to its item)
+// Returns '' for a key that moved the bar (the arrow keys, Home, End and Tab),
+// the current item's command for Enter, and any other key unchanged (a
+// hot-key also moves the bar to its item)
 // Where the items are in a single column, the left and right arrow keys have
 // no item to move to: the right arrow key then returns the current item's
 // command, as Enter does, and the left arrow key is returned unchanged (for
@@ -217,6 +218,10 @@ MenuBar.prototype.handle = function(key)
 			if (this.move(1, 0))
 				return '';
 			return (this.current < 0) ? key : this.items[this.current].cmd;
+		case '\t':	// the next item: right, else down, wrapping at the ends
+			if (!this.move(1, 0) && !this.move(0, 1))
+				return key;
+			return '';
 		case KEY_HOME:
 			this.select(0);
 			return '';
