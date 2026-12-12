@@ -7,6 +7,15 @@
 require("sbbsdefs.js", "USER_RIP");
 require("file_size.js", "file_size_float");
 
+var bar = new (load({}, "menubar.js").MenuBar)();
+
+// Displays the menu; true if it has lightbar (@BAR) items
+function show_menu()
+{
+	bbs.menu("batchxfr");
+	return bar.refresh() > 0;
+}
+
 function batch_list_read(fname)
 {
 	var f = new File(fname);
@@ -47,19 +56,32 @@ function batchmenu()
 	console.cmd_keys = "CDLRU?";
 	if(console.term_supports(USER_RIP) && !(user.settings & USER_EXPERT))
 		bbs.menu("batchxfr");
+	var menu_shown = false;	// the menu is still on the screen (an expert user's '?')
 	while(bbs.online && (file_area.upload_dir !== undefined || bbs.batch_dnload_total || bbs.batch_upload_total)) {
+		var lightbar = menu_shown;
+		menu_shown = false;
 		if(!console.term_supports(USER_RIP) && !(user.settings & USER_EXPERT)) {
 			console.aborted = false;
-			bbs.menu("batchxfr");
+			lightbar = show_menu();
 		}
 		bbs.nodesync();
 		console.print(bbs.text(bbs.text.BatchMenuPrompt));
 		var keys = "CDLRU?\r" + console.quit_key;
-		var ch = console.getkeys(keys, 0);
+		var ch;
+		if(lightbar) {	// arrow keys, Tab and Enter select an item
+			ch = bar.getkey(keys);
+			if(ch !== '\r')
+				console.print(ch);
+			console.newline();
+			console.line_counter = 0;	// (nothing displayed so far is unread)
+		} else
+			ch = console.getkeys(keys, 0);
 		switch(ch) {
 			case '?':
-				if((user.settings & USER_EXPERT) || console.term_supports(USER_RIP))
+				if(console.term_supports(USER_RIP))
 					bbs.menu("batchxfr");
+				else if(user.settings & USER_EXPERT)
+					menu_shown = show_menu();
 				break;
 			case 'C':
 				if(bbs.batch_upload_total < 1) {
