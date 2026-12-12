@@ -96,6 +96,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 	struct lightbar      bar = {};
 	bool                 bar_open = false;
 	uint                 bar_start = 0;
+	uint                 clear_eol = UINT_MAX;  // the line break to drop after @CLEAR@ and the codes after it
 
 	hot_attr = 0;
 	hungry_hotspots = true;
@@ -144,6 +145,12 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 	}
 
 	while (l < len && (mode & P_NOABORT || !msgabort()) && online) {
+		if (l == clear_eol) {
+			while (str[l] == '\r' || str[l] == '\n')
+				l++;
+			clear_eol = UINT_MAX;
+			continue;
+		}
 		switch (str[l]) {
 			case '\r':
 			case '\n':
@@ -536,8 +543,34 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 					cls(autopause);
 					clearabort();
 					l += autopause ? 7 : 15;
-					while (str[l] != 0 && (str[l] == '\r' || str[l] == '\n'))
-						l++;
+					// The line break after @CLEAR@, or after the codes that
+					// display nothing (e.g. @BARATTR:...@, Ctrl-A) that follow it
+					for (const char* p = str + l;;) {
+						if (p[0] == '\r' || p[0] == '\n') {
+							clear_eol = (uint)(p - str);
+							break;
+						}
+						static const char* silent[] = { "@BARATTR@", "@BARATTR:", "@BARDEFAULT:", "@TRUNCATE@"
+							, "@TRUNCOFF@", "@80COLS@", "@QON@", "@STOP@", "@HOT@" };
+						bool               found = false;
+						if (p[0] == CTRL_A && p[1] != 0) {
+							p += 2;
+							continue;
+						}
+						for (size_t k = 0; k < sizeof(silent) / sizeof(silent[0]); ++k) {
+							size_t n = strlen(silent[k]);
+							if (strncmp(p, silent[k], n) == 0) {
+								const char* end = (silent[k][n - 1] == '@') ? p + n - 1 : strchr(p + n, '@');
+								if (end != NULL) {
+									p = end + 1;
+									found = true;
+								}
+								break;
+							}
+						}
+						if (!found)
+							break;
+					}
 					continue;
 				}
 				if (memcmp(str + l, "@80COLS@", 8) == 0) {

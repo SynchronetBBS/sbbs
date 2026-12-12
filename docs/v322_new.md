@@ -1133,6 +1133,8 @@
   shorthand `@[text]cmd@`) marks a selectable, clickable menu item and
   `@BARATTR:attr[:key-attr]@` sets the highlight and command-key colors,
   `@BARDEFAULT:cmd@` names the item highlighted first
+- `@CLEAR@` also drops the line break that follows codes which display
+  nothing after it on the same line (e.g. `@BARATTR@`, Ctrl-A codes)
 - New `mnebar` color in `ctrl/attr.ini`: a selected mnemonic command word
   (blank: the word's own colors, reversed)
 - Fix: the `progress_complete` color in `ctrl/attr.ini` had no effect
