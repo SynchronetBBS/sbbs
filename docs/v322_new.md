@@ -1409,7 +1409,7 @@
   their `modopts.ini` sections starts with nothing highlighted, so Enter quits
 - The Main Info and File Info menus (`shell_lib.js`), and the Message Scan
   and File Configuration menus (`msgscancfg.js`,
-  `filescancfg.js`) are lightbars, as is the e-mail menu
+  `filescancfg.js`) and the chat menu are lightbars, as is the e-mail menu
 - A menu file displayed in place of one of those lists (e.g. `xtrn_sec`,
   `xtrn<n>`, `text_sec`) is a lightbar menu when it has `@BAR` items
 - Find in those lists (area selection, `uselect.js`, `text_sec.js`,

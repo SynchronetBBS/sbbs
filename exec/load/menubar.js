@@ -149,7 +149,8 @@ function reversed(attr)
 // foreground color
 MenuBar.prototype.print = function(part)
 {
-	var text = part.text;
+	// (spaces, not skipped cells: the bar's colors are left in a skipped cell)
+	var text = skips_as_spaces(part.text);
 	var i, attr;
 
 	if (this.hot_attr && part.cmd.length == 1 && text.indexOf('@') < 0) {
@@ -173,6 +174,20 @@ MenuBar.prototype.print = function(part)
 	console.print(text, part.atcodes === false ? P_NONE : P_ATCODES);
 };
 
+// A Ctrl-A "move right" code (0x80 and up) as the spaces it skips, and the
+// text of an item without its attributes, for displaying it in the bar's colors
+function skips_as_spaces(text)
+{
+	return text.replace(/\x01([\x80-\xff])/g, function(match, code) {
+		return format("%*s", code.charCodeAt(0) - 0x7f, "");
+	});
+}
+
+function plain_text(text)
+{
+	return strip_ctrl_a(skips_as_spaces(text));
+}
+
 MenuBar.prototype.draw = function(index, selected)
 {
 	var item = this.items[index];
@@ -187,7 +202,7 @@ MenuBar.prototype.draw = function(index, selected)
 		console.gotoxy(part.x, part.y);
 		if (selected) {
 			console.attributes = this.attr || reversed(part.attr);
-			console.print(strip_ctrl_a(part.text), part.atcodes === false ? P_NONE : P_ATCODES);
+			console.print(plain_text(part.text), part.atcodes === false ? P_NONE : P_ATCODES);
 		} else {
 			console.attributes = part.attr;
 			this.print(part);
@@ -295,6 +310,21 @@ MenuBar.prototype.handle = function(key)
 		}
 	}
 	return key;
+};
+
+// Leaves only the items whose command is one of 'keys' selectable (for a menu
+// that lists commands the user may not have), starting at the first of them
+MenuBar.prototype.restrict = function(keys)
+{
+	var i;
+
+	this.draw(this.current, false);
+	for (i = this.items.length - 1; i >= 0; i--) {
+		if (keys.indexOf(this.items[i].cmd.toUpperCase()) < 0)
+			this.items.splice(i, 1);
+	}
+	this.current = this.items.length ? 0 : -1;
+	this.draw(this.current, true);
 };
 
 // Like getkey(), for a prompt displayed with console.mnemonics(): the arrow

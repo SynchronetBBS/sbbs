@@ -5,6 +5,7 @@
 require("sbbsdefs.js", 'USER_EXPERT');
 require("nodedefs.js", 'NODE_CHAT');
 var shell = load({}, "shell_lib.js");
+var bar = new (load({}, "menubar.js").MenuBar)();
 
 // Over-ride these default values by creating/modifying the [chat] section in your ctrl/modopts.ini file
 var options = load("modopts.js", "chat");
@@ -42,14 +43,25 @@ function on_or_off(on)
 	return bbs.text(on ? bbs.text.On : bbs.text.Off);
 }
 
+// Displays the menu; true if it has lightbar (@BAR) items
+function show_menu()
+{
+	bbs.menu("chat");
+	return bar.refresh() > 0;
+}
+
+var menu_shown = false;	// the menu is still on the screen (an expert user's '?')
+
 // Set continue point for main menu commands
 menu:
 while(bbs.online && !console.aborted) {
 	var str="";
 
 	// Display TEXT\MENU\CHAT.* if not in expert mode
+	var lightbar = menu_shown;
+	menu_shown = false;
 	if(!(user.settings & USER_EXPERT)) {
-		bbs.menu("chat");
+		lightbar = show_menu();
 	}
 
 	// Update node status
@@ -64,7 +76,17 @@ while(bbs.online && !console.aborted) {
 		keys += "R";
 	if(options.finger && (options.finger_requirements === undefined || user.compare_ars(options.finger_requirements)))
 		keys += "F";
-	switch(console.getkeys(keys, 0, K_UPPER)) {
+	var key;
+	if(lightbar) {	// arrow keys, Tab and Enter select an item
+		bar.restrict(keys);	// (not those the user may not use)
+		key = bar.getkey(keys);
+		if(key !== '\r')
+			console.print(key);
+		console.newline();
+		console.line_counter = 0;	// (nothing displayed so far is unread)
+	} else
+		key = console.getkeys(keys, 0, K_UPPER);
+	switch(key) {
 		case "S":
 			var val = user.chat_settings ^= CHAT_SPLITP;
 			write("\x01n\r\nPrivate split-screen chat is now: \x01h");
@@ -147,7 +169,7 @@ while(bbs.online && !console.aborted) {
 			break;
 		case '?':
 			if(user.settings & USER_EXPERT)
-				bbs.menu("chat");
+				menu_shown = show_menu();
 			break;
 		default:
 			break menu;
