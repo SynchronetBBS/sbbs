@@ -103,8 +103,9 @@ MenuBar.prototype.refresh = function()
 // For a script that displays its own items, rather than a display file with
 // @BAR codes: item() queues an item (its command and the text of its row,
 // which may have Ctrl-A codes and a trailing line break) and show() displays
-// the queued items one to a row, each as wide as the widest, so that a
-// selected item is a bar of even width. The items then work as those of a
+// the queued items one to a row. An item's text may start with its command
+// key column ("[K] "), which is not part of the item: the bar is the rest of
+// the text, up to its last visible character. The items then work as those of a
 // display file do (the highlighted item of the last call, if any, is
 // highlighted again; the first at first, unless the MenuBar's cmd is false),
 // and each is a mouse hot-spot.
@@ -113,41 +114,48 @@ MenuBar.prototype.item = function(cmd, text)
 	if (!this.queue)
 		this.queue = [];
 	// (Ctrl-A line-continuation codes would break a redrawn item's row)
-	this.queue.push({ cmd: String(cmd), text: text.replace(/[\r\n]+$/, "").replace(/\x01[\\\/?]/g, "") });
+	text = text.replace(/[\r\n]+$/, "").replace(/\x01[\\\/?]/g, "");
+	// The command key column ("[K] ") is displayed as is: the item (the bar)
+	// is what follows it, up to its last visible character
+	var key = String(cmd);
+	var m = text.match(new RegExp("^(?:\\x01.)*\\[(?:\\x01.)*" + key.replace(/[^\w]/g, "\\$&")
+		+ "(?:\\x01.)*\\](?:\\x01.)* ", "i"));
+	var prefix = m ? m[0] : "";
+	var body = text.substr(prefix.length);
+	var trail = body.match(/(?:\x01.| )+$/);
+	trail = (trail && trail.index > 0) ? trail[0] : "";
+	this.queue.push({ cmd: key, prefix: prefix, text: body.substr(0, body.length - trail.length), trail: trail });
 };
 
 MenuBar.prototype.show = function()
 {
 	var queue = this.queue || [];
-	var widest = 0;
-	var i, item, pad;
+	var i, item;
 
 	this.queue = [];
 	this.items = [];
 	this.current = -1;
 	if (!this.enabled) {	// plain rows
 		for (i = 0; i < queue.length; i++) {
-			console.print(queue[i].text);
+			console.print(queue[i].prefix + queue[i].text + queue[i].trail);
 			console.newline();
 		}
 		return 0;
 	}
 	this.attr = console.bar_attr || 0;
 	this.hot_attr = 0;
-	for (i = 0; i < queue.length; i++)
-		widest = Math.max(widest, strip_ctrl(queue[i].text).length);
-	widest = Math.min(widest, console.screen_columns - 1);
 	for (i = 0; i < queue.length; i++) {
 		item = queue[i];
-		pad = widest - strip_ctrl(item.text).length;
-		if (pad > 0)
-			item.text += "\x01n" + format("%*s", pad, "");
-		console.print("\x01n");	// (the colors a selected item reverses)
+		console.print("\x01n");
+		console.print(item.prefix);
+		// (the colors of the item as displayed, but a selected one is a bar
+		// of the normal colors reversed)
 		item = { cmd: item.cmd, x: console.current_column + 1, y: console.current_row + 1
 			, parts: [{ cmd: item.cmd, x: console.current_column + 1, y: console.current_row + 1
-				, attr: console.attributes, text: item.text, atcodes: false }] };
+				, attr: console.attributes, sel_attr: reversed(0x07), text: item.text, atcodes: false }] };
 		console.add_hotspot(item.cmd);
 		console.print(item.parts[0].text);
+		console.print(queue[i].trail);
 		console.newline();
 		this.items.push(item);
 	}
@@ -229,7 +237,7 @@ MenuBar.prototype.draw = function(index, selected)
 		part = item.parts[i];
 		console.gotoxy(part.x, part.y);
 		if (selected) {
-			console.attributes = this.attr || reversed(part.attr);
+			console.attributes = this.attr || part.sel_attr || reversed(part.attr);
 			console.print(plain_text(part.text), part.atcodes === false ? P_NONE : P_ATCODES);
 		} else {
 			console.attributes = part.attr;
