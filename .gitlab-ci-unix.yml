@@ -621,82 +621,6 @@ spec:
       when: never
     - !reference [.rules, rules]
 
-"$[[ inputs.os ]]-$[[ inputs.platform ]] [syncterm]":
-  extends:
-    - .$[[ inputs.os ]]-build
-  script:
-    - touch ${CI_PIPELINE_ID}.ci
-    - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/botan.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/ciolib.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/encode.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/hash.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/sftp.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/uifc.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/xpdev.tgz"
-    - cd src/syncterm
-    - touch botan
-    - touch depend
-    - touch xpdev
-    - touch xpdev-mt
-    - touch encode
-    - touch hash
-    - touch ciolib-mt
-    - touch uifc
-    - touch uifc-mt
-    - touch sftp-mt
-    - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
-    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
-  variables:
-    GIT_STRATEGY: fetch
-  artifacts:
-    name: "syncterm-$[[ inputs.os ]]-$[[ inputs.platform ]]"
-    paths:
-      - "src/syncterm/*.exe.release/*"
-  needs:
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [botan]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [ciolib]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [encode]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [hash]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [sftp]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [uifc]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [xpdev]"
-
-"$[[ inputs.os ]]-$[[ inputs.platform ]] [syncterm-cmake]":
-  extends:
-    - .$[[ inputs.os ]]-build
-  script:
-    - touch ${CI_PIPELINE_ID}.ci
-    # Reuse the vendored-Botan archive that the [botan] job already
-    # built for the gmake-side [syncterm] job.  The .pc file in the
-    # archive is relocatable, so pkg-config resolves it wherever it
-    # lands.  Without this the cmake ExternalProject rebuilds Botan
-    # from scratch in the build dir — duplicating 30+ s of CPU on
-    # platforms where the system probe fails (macOS).
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/botan.tgz"
-    # One match if vendored, zero if [botan] was a no-op (system Botan
-    # detected) — no-op extraction is fine either way.
-    - for d in 3rdp/*.release/botan/lib/pkgconfig; do [ -d "$d" ] && export PKG_CONFIG_PATH="$(pwd)/$d${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"; done
-    - cd src/syncterm
-    - mkdir build
-    - cd build
-    - cmake -DCMAKE_CXX_COMPILER_LAUNCHER="$(command -v ccache 2>/dev/null || true)" -DFIXED_FIXED_SEED=ON ..
-    - cmake --build .
-  variables:
-    GIT_STRATEGY: fetch
-  artifacts:
-    name: "syncterm-cmake-$[[ inputs.os ]]-$[[ inputs.platform ]]"
-    paths:
-      - "src/syncterm/build/syncterm*"
-  rules:
-    - if: '"$[[ inputs.cross_platform ]]" == "yes"'
-      when: never
-    - if: '"$[[ inputs.slow_system ]]" == "yes"'
-      when: never
-    - !reference [.rules, rules]
-  needs:
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [botan]"
-
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [syncview]":
   extends:
     - .$[[ inputs.os ]]-build
@@ -1576,8 +1500,7 @@ spec:
 # "termgfx: libsndfile ..." / "JPEG XL graphics tier" lines if an artifact
 # behaves differently than a local build.
 #
-# ccache matches the [syncterm-cmake] job's convention, and matters more here:
-# these trees vendor whole engines (Chocolate Duke, Vanilla Conquer).  It is set
+# ccache speeds up rebuilds of the vendored engines (Chocolate Duke, Vanilla Conquer).  It is set
 # via the CMAKE_<LANG>_COMPILER_LAUNCHER *environment* variables rather than
 # -D on the command line, because build.sh owns the cmake invocation for the
 # doors and takes no extra arguments; CMake initializes the cache entry from the

@@ -369,18 +369,6 @@ include:
     paths:
       - "src/vdmodem/Release/*.exe"
 
-"windows-x86 [syncterm-msvc]":
-  tags: [Windows]
-  stage: build
-  extends: [.rules, .windows-msbuild]
-  script:
-    - cd src/syncterm
-    - .\release.bat
-  artifacts:
-    name: syncterm-msvc
-    paths:
-      - "src/syncterm/msvc.build/Release/*.exe"
-
 ################
 # Win32 doors  #
 ################
