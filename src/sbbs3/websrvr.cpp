@@ -105,6 +105,7 @@ static char*        text[TOTAL_TEXT];
 #define MAX_HEADERS_SIZE        16384   /* Maximum total size of all headers (Including terminator) */
 #define MAX_REDIR_LOOPS         20      /* Max. times to follow internal redirects for a single request */
 #define MAX_POST_LEN            (4 * 1048576) /* Max size of body for POSTS */
+#define MAX_CHUNKED_POST_LEN    (256 * 1048576) /* Max total size of a chunked POST body */
 #define OUTBUF_LEN              (256 * 1024)  /* Size of output thread ring buffer */
 
 enum {
@@ -7480,7 +7481,21 @@ int read_post_data(http_session_t * session)
 			while (1) {
 				/* Read chunk length */
 				if (sockreadline(session, ch_lstr, sizeof(ch_lstr) - 1) > 0) {
-					ch_len = strtol(ch_lstr, NULL, 16);
+					char *endp = NULL;
+					if (!isxdigit((uchar)ch_lstr[0])) {
+						send_error(session, __LINE__, "400 Bad Request");
+						FCLOSE_OPEN_FILE(fp);
+						return false;
+					}
+					errno = 0;
+					unsigned long long ull = strtoull(ch_lstr, &endp, 16);
+					if (errno != 0 || ull > SIZE_MAX
+					    || (*endp != '\0' && *endp != ';' && *endp != ' ' && *endp != '\t' && *endp != '\r' && *endp != '\n')) {
+						send_error(session, __LINE__, "400 Bad Request");
+						FCLOSE_OPEN_FILE(fp);
+						return false;
+					}
+					ch_len = (size_t)ull;
 				}
 				else {
 					send_error(session, __LINE__, error_500);
@@ -7490,13 +7505,13 @@ int read_post_data(http_session_t * session)
 				if (ch_len == 0)
 					break;
 				/* Check size */
+				if (ch_len > MAX_CHUNKED_POST_LEN || s > MAX_CHUNKED_POST_LEN - ch_len) {
+					send_error(session, __LINE__, "413 Request entity too large");
+					FCLOSE_OPEN_FILE(fp);
+					return false;
+				}
 				s += ch_len;
 				if (s > MAX_POST_LEN) {
-					if (s > SIZE_MAX) {
-						send_error(session, __LINE__, "413 Request entity too large");
-						FCLOSE_OPEN_FILE(fp);
-						return false;
-					}
 					if (fp == NULL) {
 						fp = open_post_file(session);
 						if (fp == NULL)
