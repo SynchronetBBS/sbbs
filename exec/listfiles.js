@@ -1617,6 +1617,8 @@ Listing.prototype.list_pages = function (layout)
 			case CMD_QUIT:
 				if (ch !== "E" && ch !== "V")	// (their file info replaced the list)
 					leave();
+				if (layout instanceof LightbarLayout)
+					console.line_counter = 0;	// nothing is unread: the menu's clear need not pause
 				return -1;
 			case CMD_SKIP:
 				leave();
