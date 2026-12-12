@@ -936,6 +936,9 @@ function page_sysop()
 // From default.js
 function menu_loop()
 {
+	var bar = new (load({}, "menubar.js").MenuBar)();
+	var lightbar = false;	// the menu on the screen has lightbar (@BAR) items
+	var menu_shown = false;	// an expert user's '?' just displayed the menu
 	var last_str_cmd = "";
 	var last_action = menu.node_action;	// No "enter" event for the initial menu
 
@@ -953,10 +956,13 @@ function menu_loop()
 					eval(options[key + "_enter"]);
 			}
 		}
+		lightbar = menu_shown;
+		menu_shown = false;
 		if(!(user.settings & USER_EXPERT)) {
 			if (menu.cls)
 				console.clear();
 			bbs.menu(menu.file);
+			lightbar = bar.refresh() > 0;
 		}
 		if (menu.node_action !== undefined)
 			bbs.node_action = menu.node_action;
@@ -966,7 +972,11 @@ function menu_loop()
 		console.aborted = false;
 		// Printed (not putmsg) so the prompt word-wraps as it is displayed
 		console.print(menu.prompt, P_ATCODES | P_WORDWRAP | P_SAVEATR);
-		var cmd = console.getkey(K_UPPER);
+		var cmd;
+		if(lightbar) {	// the arrow keys and Tab move the highlight, Enter chooses it
+			cmd = bar.getkey(undefined, K_UPPER);
+		} else
+			cmd = console.getkey(K_UPPER);
 		if(cmd > ' ')
 			console.print(cmd);
 		if(cmd == ';') {
@@ -1005,6 +1015,7 @@ function menu_loop()
 				if (menu.cls)
 					console.clear();
 				bbs.menu(menu.file);
+				menu_shown = bar.refresh() > 0;
 			}
 			continue;
 		}
