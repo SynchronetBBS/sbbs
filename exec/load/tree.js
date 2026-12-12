@@ -151,16 +151,17 @@ function Tree(frame,text,tree) {
         } else {
 			return this.__values__.NOT_HANDLED;
         }
+		if(this.__properties__.items.length < 1)
+			return this.__values__.NOT_HANDLED;
 		var stop=this.__properties__.items.length-1;
-		if(this.depth == 0) {
+		if(this.depth == 0 && this.__properties__.index >= 0) {
 			stop=this.__properties__.index;
 		}
 		for(var i=this.__properties__.index+1;;i++) {
 			if(i >= this.__properties__.items.length)
 				i=0;
-			if(this.__properties__.items[i].status&this.__flags__.DISABLED)
-				continue;
-			if(this.__properties__.items[i].text.search(pattern) >= 0) {
+			if(!(this.__properties__.items[i].status&this.__flags__.DISABLED)
+				&& this.__properties__.items[i].text.search(pattern) >= 0) {
 				this.__properties__.index=i;
 				if(this.__properties__.items[i] instanceof Tree)
 					this.__properties__.items[i].index = -1;
