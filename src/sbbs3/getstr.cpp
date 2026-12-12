@@ -157,6 +157,15 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 				outchar(str1[from + n]);
 		}
 	};
+	// Writes 'n' spaces to blank vacated columns. Not outchar(): a password prompt (CON_PASSWORD)
+	// would echo each space as the password character instead of erasing it
+	auto   blank_cols = [&](size_t n) {
+		int saved_console = console;
+		console &= ~CON_PASSWORD;
+		for (size_t c = 0; c < n; ++c)
+			outchar(' ');
+		console = saved_console;
+	};
 	// Removes the bytes of str1 between byte-offsets 'from' and 'to', redrawing the remainder of the line
 	// The cursor must be at the display column of 'from' (which becomes the current position)
 	auto   delete_range = [&](size_t from, size_t to) {
@@ -166,8 +175,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 		i = from;
 		if (!(mode & K_NOECHO)) {
 			outbytes(i, l - i);
-			for (size_t n = 0; n < wdel; ++n) /* write over the vacated columns */
-				outchar(' ');
+			blank_cols(wdel); /* write over the vacated columns */
 			term->cursor_left(width(i, l) + wdel);
 		}
 	};
@@ -192,8 +200,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 			if (old != n || oldcols != newcols) { /* redraw the remainder of the line */
 				outbytes(i + n, l - (i + n));
 				size_t pad = oldcols > newcols ? oldcols - newcols : 0;
-				for (size_t p = 0; p < pad; ++p)
-					outchar(' ');
+				blank_cols(pad);
 				term->cursor_left(width(i + n, l) + pad);
 			}
 		}
