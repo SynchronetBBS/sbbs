@@ -516,6 +516,12 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 					if (end != NULL && end > str + l + 5 && end - (str + l + 5) < (ptrdiff_t)sizeof(tmp)) {
 						snprintf(tmp, sizeof tmp, "%.*s", (int)(end - (str + l + 5)), str + l + 5);
 						c_unescape_str(tmp);
+						if (tmp[0] == '=') {    // @BAR:=<@-code>@: the command is the code's value (e.g. a translated key)
+							char       val[64] = "";
+							int        atmode = mode;
+							const char* cp = atcode(tmp + 1, val, sizeof val, &atmode);
+							snprintf(tmp, sizeof tmp, "%s", cp == NULL ? "" : cp);
+						}
 						bar.cmd = tmp;
 						bar.x = term->column;
 						bar.y = term->row;
@@ -527,7 +533,9 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 					}
 				}
 				if (memcmp(str + l, "@BAR@", 5) == 0) {
-					if (bar_open && term->row == bar.y && term->column > bar.x) {
+					if (bar_open && bar.cmd.empty()) {
+						// no command (e.g. an @-code with no value): not an item
+					} else if (bar_open && term->row == bar.y && term->column > bar.x) {
 						bar.width = term->column - bar.x;
 						bar.text.assign(str + bar_start, l - bar_start);
 						term->bars.push_back(bar);
