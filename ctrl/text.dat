@@ -98,7 +98,7 @@
     "\1h%u\1n\1c): \1n\1~"
 "\r\nYou didn't post message #%d\r\n"                                       072 YouDidntPostMsgN
 "\1?Delete message #%u '%s'"                                                073 DeletePostQ
-"\1n\1b[\1h\1wI\1n\1b] \1hAutoLogon via IP address     "\                   074 UserDefaultsAutoLogon
+"\1n\1b[\1h\1wI\1n\1b] \1hAutoLogon       "\                                074 UserDefaultsAutoLogon
     "\1n\1b: \1c%s\r\n"
 "\1n\r\n\1m%s sent to \1h%s #%u\r\n"                                        075 MsgSentToUser
 "\1_\1\\\1y\1hText to search for (\1w?\1y=help)\1\\: "                      076 SearchStringPrompt
@@ -589,31 +589,31 @@
 "\1_\1y\1hAdjust Minutes (- to subtract, H = Hours)\1\\: \1n"               472 ModifyMinutes
 "\r\nDelete Questionnaire"                                                  473 DeleteQuestionaireQ
 "\1h\1bUser Settings for \1w%s #%d\1b:\r\n\r\n"                             474 UserDefaultsHdr
-"\1n\1b[\1h\1wT\1n\1b] \1hTerminal Mode                \1n\1b\1\\: "\       475 UserDefaultsTerminal
+"\1n\1b[\1h\1wT\1n\1b] \1hTerminal        \1n\1b: "\                        475 UserDefaultsTerminal
     "\1c%s\r\n"
-"\1n\1b[\1h\1wE\1n\1b] \1hExternal Editor              \1n\1b\1\\: "\       476 UserDefaultsXeditor
+"\1n\1b[\1h\1wE\1n\1b] \1hEditor          \1n\1b: "\                        476 UserDefaultsXeditor
     "\1c%s\r\n"
-"\1n\1b[\1h\1wL\1n\1b] \1hTerminal Dimensions          \1n\1b\1\\: "\       477 UserDefaultsRows
+"\1n\1b[\1h\1wL\1n\1b] \1hDimensions      \1n\1b: "\                        477 UserDefaultsRows
     "\1c%s, %s\r\n"
-"\1n\1b[\1h\1wX\1n\1b] \1hExpert Menu Mode             \1n\1b: \1c%s\r\n"   478 UserDefaultsMenuMode
-"\1n\1b[\1h\1wP\1n\1b] \1hScreen Pause                 \1n\1b: \1c%s\r\n"   479 UserDefaultsPause
+"\1n\1b[\1h\1wX\1n\1b] \1hExpert Mode     \1n\1b: \1c%s\r\n"                478 UserDefaultsMenuMode
+"\1n\1b[\1h\1wP\1n\1b] \1hScreen Pause    \1n\1b: \1c%s\r\n"                479 UserDefaultsPause
 ""                                                                          480 UserDefaultsHotKey
-"\1n\1b[\1h\1wS\1n\1b] \1hSpinning Cursor              \1n\1b\1\\: "\       481 UserDefaultsCursor
+"\1n\1b[\1h\1wS\1n\1b] \1hSpin Cursor     \1n\1b: "\                        481 UserDefaultsCursor
     "\1c%s\r\n"
-"\1n\1b[\1h\1wC\1n\1b] \1hClear Screen Between Messages\1n\1b: \1c%s\r\n"   482 UserDefaultsCLS
-"\1n\1b[\1h\1wN\1n\1b] \1hAsk For New Message/File Scan\1n\1b: \1c%s\r\n"   483 UserDefaultsAskNScan
-"\1n\1b[\1h\1wY\1n\1b] \1hAsk For Your Un-read Msg Scan\1n\1b: \1c%s\r\n"   484 UserDefaultsAskSScan
-"\1n\1b[\1h\1wF\1n\1b] \1hAutomatic New File Scan      \1n\1b: \1c%s\r\n"   485 UserDefaultsANFS
-"\1n\1b[\1h\1wR\1n\1b] \1hRemember Current Sub-board   \1n\1b: \1c%s\r\n"   486 UserDefaultsRemember
-"\1n\1b[\1h\1wB\1n\1b] \1hBatch Download File Flagging \1n\1b: \1c%s\r\n"   487 UserDefaultsBatFlag
-"\1n\1b[\1h\1wM\1n\1b] \1hForward Mail                 \1n\1b: \1c%s\1\\ "\ 488 UserDefaultsNetMail
+"\1n\1b[\1h\1wC\1n\1b] \1hClear Screen    \1n\1b: \1c%s\r\n"                482 UserDefaultsCLS
+"\1n\1b[\1h\1wN\1n\1b] \1hNew Scan Prompt \1n\1b: \1c%s\r\n"                483 UserDefaultsAskNScan
+"\1n\1b[\1h\1wY\1n\1b] \1hYour Scan Prompt\1n\1b: \1c%s\r\n"                484 UserDefaultsAskSScan
+"\1n\1b[\1h\1wF\1n\1b] \1hAuto File Scan  \1n\1b: \1c%s\r\n"                485 UserDefaultsANFS
+"\1n\1b[\1h\1wR\1n\1b] \1hRemember Sub    \1n\1b: \1c%s\r\n"                486 UserDefaultsRemember
+"\1n\1b[\1h\1wB\1n\1b] \1hBatch Flagging  \1n\1b: \1c%s\r\n"                487 UserDefaultsBatFlag
+"\1n\1b[\1h\1wM\1n\1b] \1hForward Mail    \1n\1b: \1c%s "\                  488 UserDefaultsNetMail
     "\1b(\1c%.37s\1b)\r\n"
-"\1n\1b[\1h\1wK\1n\1b] \1hCommand Shell                \1n\1b\1\\: "\       489 UserDefaultsCommandSet
+"\1n\1b[\1h\1wK\1n\1b] \1hShell           \1n\1b: "\                        489 UserDefaultsCommandSet
     "\1c%s\r\n"
-"\1n\1b[\1h\1wD\1n\1b] \1hDefault to Quiet Mode        \1n\1b: \1c%s\r\n"   490 UserDefaultsQuiet
-"\1n\1b[\1h\1wW\1n\1b] \1hChange Personal Information\r\n"                  491 UserDefaultsPassword
-"\1n\1b[\1h\1wA\1n\1b] \1hTemporary/QWK Archive Type   \1n\1b: \1c%s\r\n"   492 UserDefaultsArcType
-"\1n\1b[\1h\1wZ\1n\1b] \1hDefault Download Protocol    \1n\1b\1\\: \1c%s "\ 493 UserDefaultsProtocol
+"\1n\1b[\1h\1wD\1n\1b] \1hQuiet Mode      \1n\1b: \1c%s\r\n"                490 UserDefaultsQuiet
+"\1n\1b[\1h\1wW\1n\1b] \1hPersonal Info\r\n"                                491 UserDefaultsPassword
+"\1n\1b[\1h\1wA\1n\1b] \1hArchive Type    \1n\1b: \1c%s\r\n"                492 UserDefaultsArcType
+"\1n\1b[\1h\1wZ\1n\1b] \1hProtocol        \1n\1b: \1c%s"\                   493 UserDefaultsProtocol
     "\1b%s\r\n"
 "\r\n\1n\1h\1b@Which@ or \1w~@QUITCHAR@\1b to @Quit@: \1c"                  494 UserDefaultsWhich
 "On"                                                                        495 On
@@ -1079,7 +1079,7 @@
 "Quit"                                                                      869 Quit
 "Language"                                                                  870 Language
 "English"                                                                   871 LANG
-"\1n\1b[\1h\1wL\1n\1b] \1h%-29s\1n\1b\1\\: \1c%s\r\n"                       872 UserDefaultsLanguage
+"\1n\1b[\1h\1wL\1n\1b] \1h%-16s\1n\1b: \1c%s\r\n"                           872 UserDefaultsLanguage
 "*"                                                                         873 PasswordChar
 " via sftp"                                                                 874 NodeConnectionSFTP
 "\1n\1b[\1h\1wW\1n\1b] \1hWord-wrap Message Text       \1n\1b: \1c%s\r\n"   875 QWKSettingsWrapText

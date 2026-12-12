@@ -20,6 +20,17 @@ if (!options.option_with_val_fmt)
 // (then Enter quits until the user moves the bar)
 var bar = new (load({}, "menubar.js").MenuBar)(options.highlight === false ? false : undefined);
 
+// Adds an item "[key] label: value", cutting a long value to fit the width of
+// the terminal
+function val_item(key, label, value)
+{
+	var room = console.screen_columns - 1 - (4 + label.length + 2);
+	value = String(value);
+	if (room >= 4 && value.length > room)
+		value = value.substr(0, room - 1) + "~";
+	bar.item(key, format(options.option_with_val_fmt, key, label, value));
+}
+
 prompts.operation = "";
 
 function on_or_off(on)
@@ -30,9 +41,9 @@ function on_or_off(on)
 function confirm(text, yes)
 {
 	if (yes)
-		return console.yesno(text) && !console.aborted;
+		return console.yesno(text, P_WORDWRAP) && !console.aborted;
 	else
-		return !console.noyes(text);
+		return !console.noyes(text, P_WORDWRAP);
 }
 
 function term_supports(x)
@@ -55,9 +66,9 @@ while(bbs.online && !js.terminated) {
 		+ (options.header || (gettext("Terminal Settings") + " " + gettext("for")))
 		+ format(options.user_fmt || " \x01V%s #%u\x01v:", user.alias, user.number));
 	console.newline(2);
-	bar.item('T', format(options.option_with_val_fmt, 'T', gettext("Type")
+	val_item('T', gettext("Type")
 				,termdesc.type(/* verbosity: */1, (bbs.sys_status & SS_USERON)
-					&& (user.number == js.global.user.number && !user.is_guest && false) ? undefined : user)));
+					&& (user.number == js.global.user.number && !user.is_guest && false) ? undefined : user));
 	keys += 'T';
 	
 	bar.item('W', format(options.option_with_val_fmt, 'W', options.text_width || gettext("Width"), termdesc.columns(true, user)));
@@ -135,7 +146,7 @@ while(bbs.online && !js.terminated) {
 				break;
 			if (!(user.settings & USER_AUTOTERM)
 				&& (term_supports() & (USER_ANSI|USER_NO_EXASCII)) == USER_ANSI) {
-				if (!console.noyes(bbs.text(bbs.text.RipTerminalQ)) && !console.aborted)
+				if (!console.noyes(bbs.text(bbs.text.RipTerminalQ), P_WORDWRAP) && !console.aborted)
 					user.settings |= USER_RIP;
 				else
 					user.settings &= ~USER_RIP;

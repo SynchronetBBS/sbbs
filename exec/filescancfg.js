@@ -53,7 +53,7 @@ while(bbs.online && !js.terminated) {
 		case 'B':
 			user.settings ^= USER_BATCHFLAG;
 			if (user.settings & USER_EXPERT) {
-				console.print("\r\n" + gettext("Batch flagging in file listings is now") + ": \x01h");
+				console.print("\r\n" + gettext("Batch flagging in file listings is now") + ": \x01h", P_WORDWRAP);
 				console.print(bbs.text((user.settings & USER_BATCHFLAG) ? bbs.text.On : bbs.text.Off));
 				console.newline();
 			}
@@ -61,7 +61,7 @@ while(bbs.online && !js.terminated) {
 		case 'E':
 			user.settings ^= USER_EXTDESC;
 			if (user.settings & USER_EXPERT) {
-				console.print("\r\n" + gettext("Extended file description display is now") + ": \x01h");
+				console.print("\r\n" + gettext("Extended file description display is now") + ": \x01h", P_WORDWRAP);
 				console.print(bbs.text((user.settings & USER_EXTDESC) ? bbs.text.On : bbs.text.Off));
 				console.newline();
 			}

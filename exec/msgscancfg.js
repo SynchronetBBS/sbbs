@@ -55,11 +55,11 @@ while(bbs.online && !js.terminated) {
 			break;
 		case 'R':
 			bbs.reload_msg_scan();
-			console.print("\r\n" + gettext("Message scan configuration and pointers re-loaded.") + "\r\n");
+			console.print("\r\n" + gettext("Message scan configuration and pointers re-loaded.") + "\r\n", P_WORDWRAP);
 			break;
 		case 'W':
 			bbs.save_msg_scan();
-			console.print("\r\n" + gettext("Message scan configuration and pointers saved.") +  "\r\n");
+			console.print("\r\n" + gettext("Message scan configuration and pointers saved.") +  "\r\n", P_WORDWRAP);
 			break;
 		default:	// Quit
 			exit();

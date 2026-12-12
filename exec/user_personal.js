@@ -39,12 +39,24 @@ var options = load("modopts.js", "user_personal", {});
 if (!options.option_with_val_fmt)
 	options.option_with_val_fmt = "\x01v[\x01V%c\x01v] %s: \x01V%s";
 if (!options.option_with_date_fmt)
-	options.option_with_date_fmt = "\x01v[\x01V%c\x01v] %-9s (%s: \x01V%s\x01v)";
+	options.option_with_date_fmt = "\x01v[\x01V%c\x01v] %s (%s \x01V%s\x01v)";
 var ssh_support = server.options & (1<< 12); // BBS_OPT_ALLOW_SSH
 
 // The first item is highlighted at first, unless modopts.ini has highlight = false
 // (then Enter quits until the user moves the bar)
 var bar = new (load({}, "menubar.js").MenuBar)(options.highlight === false ? false : undefined);
+
+// Adds an item "[key] label: value", cutting a long value (a NetMail address,
+// a location) to fit the width of the terminal
+function val_item(key, label, value)
+{
+	var room = console.screen_columns - 1 - (4 + label.length + 2);
+	value = String(value);
+	if (room >= 4 && value.length > room)
+		value = value.substr(0, room - 1) + "~";
+	bar.item(key, format(options.option_with_val_fmt, key, label, value));
+}
+
 
 prompts.operation = "";
 
@@ -57,51 +69,51 @@ while(bbs.online && !js.terminated) {
 		+ format(options.user_fmt || " \x01V%s #%u\x01v:", user.alias, user.number));
 	console.newline(2);
 	if (options.alias === true) {
-		bar.item('A', format(options.option_with_val_fmt, 'A', options.text_alias || gettext("Alias"), user.alias));
+		val_item('A', options.text_alias || gettext("Alias"), user.alias);
 		keys += 'A';
 	}
 	if (options.name === true) {
-		bar.item('R', format(options.option_with_val_fmt, 'R', options.text_name || gettext("Real Name"), user.name));
+		val_item('R', options.text_name || gettext("Real Name"), user.name);
 		keys += 'R';
 	}
 	if (options.handle === true) {
-		bar.item('H', format(options.option_with_val_fmt, 'H', options.text_handle || gettext("Handle"), user.handle));
+		val_item('H', options.text_handle || gettext("Handle"), user.handle);
 		keys += 'H';
 	}
 	if (options.netmail !== false) {
-		bar.item('E', format(options.option_with_val_fmt, 'E', options.text_netmail || gettext("NetMail Address"), user.netmail));
+		val_item('E', options.text_netmail || gettext("NetMail"), user.netmail);
 		keys += 'E';
 	}
 	if (options.phone === true) {
-		bar.item('N', format(options.option_with_val_fmt, 'N', options.text_phone || gettext("Phone Number"), user.phone));
+		val_item('N', options.text_phone || gettext("Phone"), user.phone);
 		keys += 'N';
 	}
 	if (options.location === true) {
 		var location = (system.newuser_questions & UQ_ADDRESS) ? user.address : "";
 		if (location) location += " ";
 		location += user.location;
-		bar.item('L', format(options.option_with_val_fmt, 'L', options.text_location || gettext("Location"), location));
+		val_item('L', options.text_location || gettext("Location"), location);
 		keys += 'L';
 	}
 	if (options.gender === true) {
-		bar.item('G', format(options.option_with_val_fmt, 'G', options.text_gender || gettext("Gender"), user.gender));
+		val_item('G', options.text_gender || gettext("Gender"), user.gender);
 		keys += 'G';
 	}
 	if (system.settings & SYS_PWEDIT) {
-		bar.item('P', format(options.option_with_date_fmt, 'P', options.text_password || gettext("Password"), gettext("last changed")
+		bar.item('P', format(options.option_with_date_fmt, 'P', options.text_password || gettext("Password"), gettext("changed")
 			, system.datestr(user.security.password_date)));
 		keys += 'P';
 	}
 	if (ssh_support) {
-		bar.item('S', format(options.option_with_date_fmt, 'S', options.text_ssh_keys || gettext("SSH Keys"), gettext("last changed")
+		bar.item('S', format(options.option_with_date_fmt, 'S', options.text_ssh_keys || gettext("SSH Keys"), gettext("changed")
 			, system.datestr(file_date(prompts.ssh_keys_filename(user)))));
 		keys += 'S';
 	}
-	bar.item('M', format(options.option_with_date_fmt, 'M', options.text_signature || gettext("Signature"), gettext("last changed")
+	bar.item('M', format(options.option_with_date_fmt, 'M', options.text_signature || gettext("Signature"), gettext("changed")
 		, system.datestr(file_date(prompts.sig_filename(user)))));
 	keys += 'M';
 	if (load("mailsig.js").enabled()) {
-		bar.item('I', format(options.option_with_date_fmt, 'I', options.text_mail_signature || gettext("Mail Signature"), gettext("last changed")
+		bar.item('I', format(options.option_with_date_fmt, 'I', options.text_mail_signature || gettext("Mail Signature"), gettext("changed")
 			, system.datestr(file_date(prompts.mail_sig_filename(user)))));
 		keys += 'I';
 	}

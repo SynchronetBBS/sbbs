@@ -20,12 +20,38 @@ function on_or_off(on)
 	return bbs.text(on ? bbs.text.On : bbs.text.Off);
 }
 
+// Asks a yes/no question about an on/off setting: the default answer is the
+// current setting (Yes if it is on, No if it is off), so Enter keeps it
+function ask_setting(flag, question, inverted)
+{
+	var on = !!(thisuser.settings & flag) !== !!inverted;
+	var answer = on ? console.yesno(question, P_WORDWRAP) : !console.noyes(question, P_WORDWRAP);
+	if (console.aborted)
+		return;
+	if (answer !== !!inverted)
+		thisuser.settings |= flag;
+	else
+		thisuser.settings &= ~flag;
+}
+
+// Cuts a value to 'room' columns (a "~" marks the cut), dropping any
+// attribute codes, so that an item stays on one line of a narrow terminal
+function fit(value, room)
+{
+	value = String(value).replace(/\x01./g, "");
+	if (room >= 4 && value.length > room)
+		value = value.substr(0, room - 1) + "~";
+	return value;
+}
+
 function display_menu(thisuser)
 {
+	// Columns left for a value after "[X] Label           : "
+	var room = console.screen_columns - 1 - 22;
 	var keys = '\r';
 
-	const curspin = (thisuser.settings & USER_SPIN) ? bbs.text(bbs.text.On)
-		: (thisuser.settings & USER_NOPAUSESPIN) ? bbs.text(bbs.text.Off) : gettext("Pause Prompt") + " " + bbs.text(bbs.text.Only);
+	const curspin = fit((thisuser.settings & USER_SPIN) ? bbs.text(bbs.text.On)
+		: (thisuser.settings & USER_NOPAUSESPIN) ? bbs.text(bbs.text.Off) : gettext("Pause Prompt") + " " + bbs.text(bbs.text.Only), room);
 	var cmdshell;
 	for (var i = 0; i < main_cfg.shell.length; i++) {
 		if (main_cfg.shell[i].code === thisuser.command_shell.toUpperCase()) {
@@ -39,7 +65,7 @@ function display_menu(thisuser)
 		if (String(file_cfg.protocol[i].key) === String(thisuser.download_protocol)
 			&& thisuser.compare_ars(file_cfg.protocol[i].ars)) {
 			protname = file_cfg.protocol[i].name;
-			if (thisuser.settings & USER_AUTOHANG)
+			if (thisuser.settings & USER_AUTOHANG && console.screen_columns >= 80)
 				autohang = gettext("(Auto-Hangup)");
 			break;
 		}
@@ -47,28 +73,29 @@ function display_menu(thisuser)
 	console.clear();
 	console.aborted = false;
 	console.print(format(bbs.text(bbs.text.UserDefaultsHdr),thisuser.alias,thisuser.number));
+	console.line_counter = 0;	// (the menu is meant to fit one screen)
 	if (bbs.text(bbs.text.UserDefaultsTerminal).length) {
 		keys += 'T';
 		bar.item('T', format(bbs.text(bbs.text.UserDefaultsTerminal)
-			,termdesc.type(/* verbosity: */2, (bbs.sys_status & SS_USERON)
-				&& (thisuser.number == user.number && !user_is_guest) ? undefined : thisuser)));
+			,fit(termdesc.type(/* verbosity: */console.screen_columns < 80 ? 1 : 2, (bbs.sys_status & SS_USERON)
+				&& (thisuser.number == user.number && !user_is_guest) ? undefined : thisuser), room)));
 	}
 	if (bbs.text(bbs.text.UserDefaultsCommandSet).length
 		&& main_cfg.shell.length > 1) {
 		keys += 'K';
-		bar.item('K', format(bbs.text(bbs.text.UserDefaultsCommandSet), cmdshell));
+		bar.item('K', format(bbs.text(bbs.text.UserDefaultsCommandSet), fit(cmdshell, room)));
 	}
 	if (bbs.text(bbs.text.UserDefaultsLanguage).length && lang.count() > 1) {
 		keys += 'L';
 		bar.item('L', format(bbs.text(bbs.text.UserDefaultsLanguage)
-			,bbs.text(bbs.text.Language), bbs.text(bbs.text.LANG)));
+			,bbs.text(bbs.text.Language), fit(bbs.text(bbs.text.LANG), room)));
 	}
 	if (bbs.text(bbs.text.UserDefaultsXeditor).length
 		&& Object.getOwnPropertyNames(xtrn_area.editor).length > 0) {
 		keys += 'E';
 		bar.item('E', format(bbs.text(bbs.text.UserDefaultsXeditor)
-			,(thisuser.editor && xtrn_area.editor[thisuser.editor])
-				? xtrn_area.editor[thisuser.editor].name : bbs.text(bbs.text.None)));
+			,fit((thisuser.editor && xtrn_area.editor[thisuser.editor])
+				? xtrn_area.editor[thisuser.editor].name : bbs.text(bbs.text.None), room)));
 	}
 	if (bbs.text(bbs.text.UserDefaultsArcType).length) {
 		keys += 'A';
@@ -129,7 +156,8 @@ function display_menu(thisuser)
 		&& (system.settings & SYS_FWDTONET)) {
 		keys += 'M';
 		bar.item('M', format(bbs.text(bbs.text.UserDefaultsNetMail)
-			,on_or_off(thisuser.settings & USER_NETMAIL), thisuser.netmail));
+			,on_or_off(thisuser.settings & USER_NETMAIL)
+			,fit(thisuser.netmail, room - on_or_off(thisuser.settings & USER_NETMAIL).length - 3)));
 	}
 	if (bbs.text(bbs.text.UserDefaultsQuiet).length
 		&& (thisuser.security.exemptions & UEXEMPT_QUIET_NODE)) {
@@ -140,7 +168,7 @@ function display_menu(thisuser)
 	if (bbs.text(bbs.text.UserDefaultsProtocol).length) {
 		keys += 'Z';
 		bar.item('Z', format(bbs.text(bbs.text.UserDefaultsProtocol)
-			,protname + ' '
+			,fit(protname, room - (autohang ? autohang.length + 1 : 0)) + (autohang ? ' ' : '')
 			,autohang));
 	}
 	if (bbs.text(bbs.text.UserDefaultsPassword).length && !(user_is_guest)) {
@@ -216,17 +244,17 @@ while (bbs.online && !js.terminated) {
 				thisuser.temp_file_ext = archivetypes[i];
 			break;
 		case 'B':
-			thisuser.settings ^= USER_BATCHFLAG;
+			ask_setting(USER_BATCHFLAG, gettext("Offer to flag listed files for batch download"));
 			break;
 		case 'C':
-			thisuser.settings ^= USER_CLRSCRN;
+			ask_setting(USER_CLRSCRN, gettext("Clear the screen between messages"));
 			break;
 		case 'D':
-			thisuser.settings ^= USER_QUIET;
+			ask_setting(USER_QUIET, gettext("Start each call in quiet mode"));
 			break;
 		case 'E':
-			if ((!thisuser.editor && console.noyes(bbs.text(bbs.text.UseExternalEditorQ)))
-				|| (thisuser.editor && !console.yesno(bbs.text(bbs.text.UseExternalEditorQ)))) {
+			if ((!thisuser.editor && console.noyes(bbs.text(bbs.text.UseExternalEditorQ), P_WORDWRAP))
+				|| (thisuser.editor && !console.yesno(bbs.text(bbs.text.UseExternalEditorQ), P_WORDWRAP))) {
 				if (console.aborted)
 					break;
 				thisuser.editor = '';
@@ -243,10 +271,10 @@ while (bbs.online && !js.terminated) {
 				user.editor = thisuser.editor;
 			break;
 		case 'F':
-			thisuser.settings ^= USER_ANFSCAN;
+			ask_setting(USER_ANFSCAN, gettext("Scan for new files after a new message scan"));
 			break;
 		case 'H':
-			thisuser.settings ^= USER_COLDKEYS;
+			ask_setting(USER_COLDKEYS, gettext("Use hot keys (act on a key without Enter)"), /* inverted: */true);
 			break;
 		case 'K':
 			bbs.select_shell(thisuser);
@@ -260,18 +288,18 @@ while (bbs.online && !js.terminated) {
 			prompts.get_netmail_forwarding(thisuser);
 			break;
 		case 'N':
-			thisuser.settings ^= USER_ASK_NSCAN;
+			ask_setting(USER_ASK_NSCAN, gettext("Ask at logon whether to scan all groups for new messages"));
 			break;
 		case 'P':
-			thisuser.settings ^= USER_PAUSE;
+			ask_setting(USER_PAUSE, gettext("Pause after each screenful"));
 			break;
 		case 'R':
-			thisuser.settings ^= USER_CURSUB;
+			ask_setting(USER_CURSUB, gettext("Remember your current sub-board between calls"));
 			break;
 		case 'S':
-			thisuser.settings ^= USER_SPIN;
-			if (!(thisuser.settings & USER_SPIN)) {
-				if (console.yesno(bbs.text(bbs.text.SpinningCursorOnPauseQ)))
+			ask_setting(USER_SPIN, gettext("Use a spinning cursor while waiting for a key"));
+			if (!console.aborted && !(thisuser.settings & USER_SPIN)) {
+				if (console.yesno(bbs.text(bbs.text.SpinningCursorOnPauseQ), P_WORDWRAP))
 					thisuser.settings &= ~USER_NOPAUSESPIN;
 				else if (!console.aborted)
 					thisuser.settings |= USER_NOPAUSESPIN;
@@ -284,10 +312,10 @@ while (bbs.online && !js.terminated) {
 			js.exec("user_personal.js", { user: thisuser });
 			break;
 		case 'X':
-			thisuser.settings ^= USER_EXPERT;
+			ask_setting(USER_EXPERT, gettext("Use expert mode (menus are not displayed)"));
 			break;
 		case 'Y':
-			thisuser.settings ^= USER_ASK_SSCAN;
+			ask_setting(USER_ASK_SSCAN, gettext("Ask at logon whether to scan all groups for unread messages to you"));
 			break;
 		case 'Z':
 			prompts.get_protocol(thisuser, options);

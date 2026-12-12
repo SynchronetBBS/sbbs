@@ -20,19 +20,19 @@ var operation = this.argc ? argv[0] : "";
 function confirm(text, yes)
 {
 	if (yes)
-		return console.yesno(text) && !console.aborted;
+		return console.yesno(text, P_WORDWRAP) && !console.aborted;
 	else
-		return !console.noyes(text);
+		return !console.noyes(text, P_WORDWRAP);
 }
 
 function ask_to_cancel(msg)
 {
 	console.aborted = false;
 	if (msg) {
-		console.print(msg);
+		console.print(msg, P_WORDWRAP);
 		console.cond_newline();
 	}
-	if (operation && !console.yesno(gettext("Continue") + " " + gettext(operation)))
+	if (operation && !console.yesno(gettext("Continue") + " " + gettext(operation), P_WORDWRAP))
 		exit(1);
 }
 
@@ -40,7 +40,7 @@ function name_in_use(field, name)
 {
 	if (!bbs.matchuserdata(field, name))
 		return false;
-	console.print(bbs.text(bbs.text.NameAlreadyInUse));
+	console.print(bbs.text(bbs.text.NameAlreadyInUse), P_WORDWRAP);
 	return true;
 }
 
@@ -52,7 +52,7 @@ function get_lang(user)
 		return;
 	var lang = bbs.mods.lang || load(bbs.mods.lang = {}, "lang.js");
 	while (bbs.online) {
-		if (lang.count() && !console.noyes(gettext("Choose an alternate") + " " + bbs.text(bbs.text.Language).toLowerCase()))
+		if (lang.count() && !console.noyes(gettext("Choose an alternate") + " " + bbs.text(bbs.text.Language).toLowerCase(), P_WORDWRAP))
 			lang.select();
 		if (console.aborted) {
 			ask_to_cancel();
@@ -69,7 +69,7 @@ function get_autoterm(user)
 	if (!bbs.text(bbs.text.AutoTerminalQ))
 		return;
 	while (bbs.online) {
-		var autoterm = console.yesno(bbs.text(bbs.text.AutoTerminalQ));
+		var autoterm = console.yesno(bbs.text(bbs.text.AutoTerminalQ), P_WORDWRAP);
 		if (console.aborted) {
 			ask_to_cancel();
 			continue;
@@ -164,7 +164,7 @@ function get_charset(user)
 	if (!user)
 		user = js.global.user;
 	if (!(user.settings & USER_AUTOTERM)) {
-		if (!console.noyes(bbs.text(bbs.text.Utf8TerminalQ)))
+		if (!console.noyes(bbs.text(bbs.text.Utf8TerminalQ), P_WORDWRAP))
 			user.settings |= USER_UTF8;
 		else {
 			if (console.aborted)
@@ -173,7 +173,7 @@ function get_charset(user)
 			/***
 			if (!(user.settings & USER_UTF8)) {
 				user.settings &= ~(USER_ANSI | USER_COLOR | USER_ICE_COLOR);
-				if (!console.noyes(bbs.text(bbs.text.PetTerminalQ)))
+				if (!console.noyes(bbs.text(bbs.text.PetTerminalQ), P_WORDWRAP))
 					user.settings |= USER_PETSCII | USER_COLOR;
 				else if (!console.aborted)
 					user.settings &= ~USER_PETSCII;
@@ -224,7 +224,7 @@ function get_backspace(user)
 			break;
 		}
 		if (key == KEY_DEL) {
-			if (console.yesno(bbs.text(bbs.text.SwapDeleteKeyQ)))
+			if (console.yesno(bbs.text(bbs.text.SwapDeleteKeyQ), P_WORDWRAP))
 				set_settings(user.settings | USER_SWAP_DELETE);
 			decided = true;
 			break;
@@ -492,7 +492,7 @@ function get_phone(user)
 		return;
 	var usa = false;
 	if (bbs.text(bbs.text.CallingFromNorthAmericaQ))
-		usa = console.yesno(bbs.text(bbs.text.CallingFromNorthAmericaQ));
+		usa = console.yesno(bbs.text(bbs.text.CallingFromNorthAmericaQ), P_WORDWRAP);
 	while (bbs.online) {
 		console.putmsg(bbs.text(bbs.text.EnterYourPhoneNumber));
 		var phone;
@@ -682,13 +682,13 @@ function change_signature(user)
 	const userSigFilename = sig_filename(user);
 
 	if (!file_exists(userSigFilename)) {
-		if (console.yesno(gettext("Create signature")))
+		if (console.yesno(gettext("Create signature"), P_WORDWRAP))
 			console.editfile(userSigFilename);
 	} else {
 		console.printfile(userSigFilename);
-		if (!console.noyes(gettext("Edit signature")))
+		if (!console.noyes(gettext("Edit signature"), P_WORDWRAP))
 			console.editfile(userSigFilename);
-		if (!console.noyes(bbs.text(bbs.text.DeleteSignatureQ)))
+		if (!console.noyes(bbs.text(bbs.text.DeleteSignatureQ), P_WORDWRAP))
 			file_remove(userSigFilename);
 	}
 }
@@ -719,13 +719,13 @@ function change_mail_signature(user)
 	var cur = MailSig.get(user.number);
 	console.newline();
 	if (cur.source == "mail" && cur.text.length)
-		console.print(gettext("Mail uses your mail signature:"));
+		console.print(gettext("Mail uses your mail signature:"), P_WORDWRAP);
 	else if (cur.source == "mail")
-		console.print(gettext("Mail uses no signature."));
+		console.print(gettext("Mail uses no signature."), P_WORDWRAP);
 	else if (cur.source == "general")
-		console.print(gettext("Mail uses your general signature:"));
+		console.print(gettext("Mail uses your general signature:"), P_WORDWRAP);
 	else
-		console.print(gettext("Mail uses no signature."));
+		console.print(gettext("Mail uses no signature."), P_WORDWRAP);
 	console.newline();
 	if (cur.text.length) {
 		// MailSig text has "\n" line ends; the terminal needs "\r\n"
@@ -733,13 +733,13 @@ function change_mail_signature(user)
 		console.newline();
 	}
 	console.newline();
-	console.print(gettext("\x01h\x01wE\x01n)dit the mail signature, \x01h\x01wN\x01n)o signature on mail, use the \x01h\x01wG\x01n)eneral signature, or \x01h\x01wQ\x01n)uit: "));
+	console.print(gettext("\x01h\x01wE\x01n)dit the mail signature, \x01h\x01wN\x01n)o signature on mail, use the \x01h\x01wG\x01n)eneral signature, or \x01h\x01wQ\x01n)uit: "), P_WORDWRAP);
 	switch (console.getkeys("ENGQ", 0, K_UPPER)) {
 		case 'E':
 		{
 			var before = MailSig.to_terminal(cur.text, utf8);
 			if (!utf8 && MailSig.lossy(cur.text)) {
-				console.print(gettext("Your mail signature has characters this terminal cannot show; editing it here would damage them."));
+				console.print(gettext("Your mail signature has characters this terminal cannot show; editing it here would damage them."), P_WORDWRAP);
 				console.newline();
 				if (!confirm(gettext("Edit the mail signature anyway"), false))
 					break;
@@ -766,13 +766,13 @@ function change_mail_signature(user)
 				var typed = MailSig.from_editor(after, utf8);
 				MailSig.set(user.number, typed.text);
 				if (typed.stripped) {
-					console.print(gettext("Color and control codes were removed: a mail signature is plain text."));
+					console.print(gettext("Color and control codes were removed: a mail signature is plain text."), P_WORDWRAP);
 					console.newline();
 				}
-				console.print(typed.text.length ? gettext("Mail signature saved.") : gettext("Mail will have no signature."));
+				console.print(typed.text.length ? gettext("Mail signature saved.") : gettext("Mail will have no signature."), P_WORDWRAP);
 				console.newline();
 			} catch (e) {
-				console.print(mail_sig_error_text(e));
+				console.print(mail_sig_error_text(e), P_WORDWRAP);
 				console.newline();
 			}
 			break;
@@ -780,20 +780,20 @@ function change_mail_signature(user)
 		case 'N':
 			try {
 				MailSig.set(user.number, "");
-				console.print(gettext("Mail will have no signature."));
+				console.print(gettext("Mail will have no signature."), P_WORDWRAP);
 				console.newline();
 			} catch (e) {
-				console.print(mail_sig_error_text(e));
+				console.print(mail_sig_error_text(e), P_WORDWRAP);
 				console.newline();
 			}
 			break;
 		case 'G':
 			try {
 				MailSig.set(user.number, null);
-				console.print(gettext("Mail will use your general signature."));
+				console.print(gettext("Mail will use your general signature."), P_WORDWRAP);
 				console.newline();
 			} catch (e) {
-				console.print(mail_sig_error_text(e));
+				console.print(mail_sig_error_text(e), P_WORDWRAP);
 				console.newline();
 			}
 			break;
@@ -812,13 +812,13 @@ function change_ssh_keys(user)
 	const userSSHKeysFilename = ssh_keys_filename(user);
 
 	if (!file_exists(userSSHKeysFilename)) {
-		if (!console.noyes(gettext('Create SSH Keys')))
+		if (!console.noyes(gettext('Create SSH Keys'), P_WORDWRAP))
 			console.editfile(userSSHKeysFilename);
 	} else {
 		console.printfile(userSSHKeysFilename);
-		if (!console.noyes(gettext('Edit SSH Keys')))
+		if (!console.noyes(gettext('Edit SSH Keys'), P_WORDWRAP))
 			console.editfile(userSSHKeysFilename);
-		else if (!console.noyes(gettext('Delete SSH Keys')))
+		else if (!console.noyes(gettext('Delete SSH Keys'), P_WORDWRAP))
 			file_remove(userSSHKeysFilename);
 	}
 }
@@ -831,7 +831,7 @@ function get_protocol(user, options)
 		options = {};
 	console.newline();
 	console.print(options.choose_protocol_or_none
-		|| gettext("Choose a default file transfer protocol (or [ENTER] for None):", "choose_protocol_or_none"));
+		|| gettext("Choose a default file transfer protocol (or [ENTER] for None):", "choose_protocol_or_none"), P_WORDWRAP);
 	console.newline(2);
 	var keylist = bbs.xfer_prot_menu();
 	console.cmd_keys = keylist;
@@ -842,7 +842,7 @@ function get_protocol(user, options)
 	if ((quit && kp === quit) || console.aborted)
 		return false;
 	user.download_protocol = kp;
-	if (kp && console.yesno(options.HangUpAfterXferQ || bbs.text(bbs.text.HangUpAfterXferQ)))
+	if (kp && console.yesno(options.HangUpAfterXferQ || bbs.text(bbs.text.HangUpAfterXferQ), P_WORDWRAP))
 		user.settings |= USER_AUTOHANG;
 	else if (!console.aborted)
 		user.settings &= ~USER_AUTOHANG;
