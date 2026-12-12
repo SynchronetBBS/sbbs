@@ -80,6 +80,8 @@ char sbbs_t::getkey(int mode)
 		now = time(NULL);
 		if (ch) {
 			if ((mode & K_LIGHTBAR) && !term->mnebars.empty()) {
+				if (ch == '\t' && !(cfg.ctrlkey_passthru & (1 << CTRL_I)) && !mnebar_has_cmd(term->mnebars, '\t'))
+					ch = TERM_KEY_RIGHT;    // Tab acts as Right-arrow unless it is a command key
 				if (ch == TERM_KEY_LEFT || ch == TERM_KEY_RIGHT) {
 					if (mode & K_SPIN)
 						term->backspace();
@@ -544,6 +546,16 @@ void sbbs_t::mnebar_select_default(std::vector<lightbar>& bars, int& sel)
 	}
 }
 
+// Returns true if any command word of the bars has the specified command key
+bool sbbs_t::mnebar_has_cmd(const std::vector<lightbar>& bars, char key)
+{
+	for (const lightbar& bar : bars) {
+		if (!bar.cmd.empty() && bar.cmd[0] == key)
+			return true;
+	}
+	return false;
+}
+
 // Moves the selection for a Left or Right arrow key, wrapping at the ends
 void sbbs_t::mnebar_move(std::vector<lightbar>& bars, int& sel, char key)
 {
@@ -748,6 +760,8 @@ int sbbs_t::getkeys(const char *keys, uint max, int mode)
 	while (online) {
 		ch = getkey(mode);
 		if (!bars.empty() && n == 0) {
+			if (ch == '\t' && !(cfg.ctrlkey_passthru & (1 << CTRL_I)) && !mnebar_has_cmd(bars, '\t') && strchr(str, '\t') == NULL)
+				ch = TERM_KEY_RIGHT;    // Tab acts as Right-arrow unless it is a command key
 			if (ch == TERM_KEY_LEFT || ch == TERM_KEY_RIGHT) {
 				mnebar_move(bars, sel, ch);
 				continue;

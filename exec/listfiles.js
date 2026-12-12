@@ -1521,7 +1521,11 @@ Listing.prototype.list_pages = function (layout)
 			return total;
 		}
 		layout.draw_below();
+		// Tab is this list's own key (passthru: not Right-arrow in the lightbar)
+		var passthru = console.ctrlkey_passthru;
+		console.ctrlkey_passthru |= (1 << 9);
 		var ch = console.getkey(K_UPPER | K_NOCRLF | K_LIGHTBAR);
+		console.ctrlkey_passthru = passthru;
 		if (aborted()) {
 			leave();
 			return -1;

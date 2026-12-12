@@ -102,7 +102,7 @@ void sbbs_t::translate_input(uchar* buf, size_t len)
 /****************************************************************************/
 /* Returns character if a key has been hit remotely and responds			*/
 /* May return NOINP on timeout instead of '\0' when K_NUL mode is used.		*/
-/* With K_LIGHTBAR, Left/Right select a command word of the last			*/
+/* With K_LIGHTBAR, Left/Right (or Tab) select a command word of the last	*/
 /* mnemonics() prompt (returning no input) and Enter chooses it				*/
 /****************************************************************************/
 int sbbs_t::inkey(int mode, unsigned int timeout)
@@ -114,6 +114,8 @@ int sbbs_t::inkey(int mode, unsigned int timeout)
 	int ch = inkey_char(mode & ~K_LIGHTBAR, timeout);
 	if (ch == 0 || ch == NOINP)
 		return ch;
+	if (ch == '\t' && !(cfg.ctrlkey_passthru & (1 << CTRL_I)) && !mnebar_has_cmd(term->mnebars, '\t'))
+		ch = TERM_KEY_RIGHT;    // Tab acts as Right-arrow unless it is a command key
 	if (ch == TERM_KEY_LEFT || ch == TERM_KEY_RIGHT) {
 		mnebar_move(term->mnebars, term->mnebar_sel, ch);
 		return (mode & K_NUL) ? NOINP : 0;

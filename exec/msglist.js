@@ -1057,7 +1057,11 @@ function list_msgs(msgbase, list, current, preview, grp_name, sub_name)
 		bbs.node_action = node_action;
 		bbs.nodesync(/* clearline: */false);
 //		console.mouse_mode = 1<<1;
+		// Tab is this prompt's own key (passthru: not Right-arrow in the lightbar)
+		var passthru = console.ctrlkey_passthru;
+		console.ctrlkey_passthru |= (1 << 9);
 		var key = console.getkey(K_LIGHTBAR);
+		console.ctrlkey_passthru = passthru;
 		switch(key.toUpperCase()) {
 			case CTRL_A:
 				var flagged = true;
