@@ -366,6 +366,8 @@ function sd_muster_host(entry, port, ws, mode, skill, target) {
 	var oldctrl = console.ctrlkey_passthru;
 	console.ctrlkey_passthru = -1;
 	console.ctrlkey_passthru = "-P";
+	console.ctrlkey_passthru &= ~(1 << 27);      // ...and ESC, so arrow keys are translated
+	var bar = new (load({}, "menubar.js").MenuBar)();   // lightbar: Start / Page / Cancel
 	sd_panel_rows_prev = -1;
 	console.line_counter = 0;                    // the create prompts ran up the pager;
 	                                             // reset so the room's first draw doesn't
@@ -382,8 +384,16 @@ function sd_muster_host(entry, port, ws, mode, skill, target) {
 			console.print("   \1n\1w" + (wl[i].alias || ("node " + wl[i].node)) + "\1n\r\n");
 		var canstart = K >= 2;   // manual Start is only viable with 2+ assembled
 		var canpage = gl.page_targets(gl.door_ars(SD_DIR)).length > 0;
-		console.print("\r\n " + (canstart ? "\1hS\1n start   " : "")
-		    + "\1hQ\1n cancel" + (canpage ? "   \1hP\1n page nodes" : "") + "\r\n");
+		console.print("\r\n");
+		bar.cmd = bar.items[bar.current] ? bar.items[bar.current].cmd : undefined;
+		if (canstart)
+			bar.item("S", "\1n\1c[S] \1wStart the match now\1n ");
+		if (canpage)
+			bar.item("P", "\1n\1c[P] \1wPage nodes\1n ");
+		bar.item("Q", "\1n\1c[Q] \1wCancel\1n ");
+		if (!canstart && !canpage)
+			bar.cmd = false;     // Cancel alone: don't make a stray Enter cancel
+		bar.show();
 	};
 	// Reflect the wait in the whole-BBS node list ("waiting for N more players").
 	var update_status = function (n) {
@@ -428,6 +438,9 @@ function sd_muster_host(entry, port, ws, mode, skill, target) {
 			}
 			sd_draw_panel(bg);
 			var c = console.inkey(K_UPPER | K_NOECHO, 1000);
+			if (!c)
+				continue;
+			c = bar.handle(c);               // arrows move the lightbar, Enter picks its item
 			if (!c)
 				continue;
 			if (c == "Q")
@@ -636,7 +649,8 @@ function sd_multiplayer()
 		},
 		create: sd_create,
 		join: sd_join_selected,
-		external: sd_mp_external_offer
+		external: sd_mp_external_allowed() ? sd_join_external : null,
+		external_label: "Join an external server by address"
 	});
 }
 
@@ -653,13 +667,11 @@ function sd_join_selected(sel)
 	sd_muster_join(sel, ws);
 }
 
-// Offer external-by-address join, self-gated on the sysop opt-in ([net]
-// allow_external). Called by the shared flow when no/declined join+create.
-function sd_mp_external_offer()
+// External-by-address join is a sysop opt-in ([net] allow_external); the
+// [M]ultiplayer menu lists it only when enabled.
+function sd_mp_external_allowed()
 {
-	var allow = (cfg.net.allow_external === true || cfg.net.allow_external === "true");
-	if (allow && console.yesno("\r\nJoin an external server by address"))
-		sd_join_external();
+	return cfg.net.allow_external === true || cfg.net.allow_external === "true";
 }
 
 // Validate a selected mustering entry before joining: the game must still be

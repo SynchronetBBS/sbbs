@@ -367,13 +367,20 @@ function sd_lobby_wait() {
 // The waiting room's static background: title + what's being hosted + the key hints.
 // The live who's-online + activity panel (sd_draw_panel) paints below it and refreshes
 // each tick; this bg is redrawn only on entry and when the panel height changes.
-function sd_wait_bg(lev, modelabel) {
+function sd_wait_bg(lev, modelabel, bar) {
 	console.clear();
 	console.print("\1n\1h\1cSyncDuke \1y-\1n\1h\1c Waiting Room\1n\r\n\r\n");
 	console.print(" Hosting \1h\1wE1L" + lev.num + " " + lev.name + "\1n \1c(" + modelabel + ")\1n.\r\n");
 	console.print(" \1h\1yWaiting for a player to join...\1n\r\n");
 	var canpage = gl.page_targets(gl.door_ars(SD_DIR)).length > 0;
-	console.print("\r\n \1hQ\1n cancel" + (canpage ? "    \1hP\1n page nodes" : "") + "\r\n");
+	console.print("\r\n");
+	bar.cmd = bar.items[bar.current] ? bar.items[bar.current].cmd : undefined;
+	if (canpage)
+		bar.item("P", "\1n\1c[P] \1wPage nodes\1n ");
+	bar.item("Q", "\1n\1c[Q] \1wCancel game\1n ");
+	if (!canpage)
+		bar.cmd = false;             // Cancel alone: don't make a stray Enter cancel
+	bar.show();
 }
 
 // The master's waiting room: heartbeat the registry entry so joiners keep seeing it,
@@ -387,8 +394,10 @@ function sd_wait_room(entry, port, lev, mode, map) {
 	var oldctrl = console.ctrlkey_passthru;
 	console.ctrlkey_passthru = -1;
 	console.ctrlkey_passthru = "-P";          // keep Ctrl-P (paging) with the BBS
+	console.ctrlkey_passthru &= ~(1 << 27);   // ...and ESC, so arrow keys are translated
+	var bar = new (load({}, "menubar.js").MenuBar)();   // lightbar: Page / Cancel
 	sd_panel_rows_prev = -1;
-	var bg = function () { sd_wait_bg(lev, modelabel); };
+	var bg = function () { sd_wait_bg(lev, modelabel, bar); };
 	bg();
 	presence.set_node_ext_status("waiting for 1 more player (SyncDuke)");
 	try {
@@ -418,6 +427,9 @@ function sd_wait_room(entry, port, lev, mode, map) {
 			var c = console.inkey(K_UPPER | K_NOECHO, 1000);
 			if (!c)
 				continue;                    // timeout -> refresh
+			c = bar.handle(c);               // arrows move the lightbar, Enter picks its item
+			if (!c)
+				continue;
 			if (c == "Q")
 				return "cancel";
 			if (c == "P") {                  // page more nodes, then keep waiting
