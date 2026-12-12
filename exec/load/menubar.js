@@ -298,6 +298,31 @@ MenuBar.prototype.move = function(dx, dy)
 	return true;
 };
 
+// The index of the item after the current one when the items are taken row
+// by row, left to right (the first one, after the last), so that Tab reaches
+// every item of a menu with its items in more than one column
+MenuBar.prototype.next_in_order = function()
+{
+	var cur = this.items[this.current];
+	var best = -1, first = 0;
+	var i, it, b;
+
+	for (i = 0; i < this.items.length; i++) {
+		it = this.items[i];
+		b = this.items[first];
+		if (it.y < b.y || (it.y == b.y && it.x < b.x))
+			first = i;
+		if (!cur)
+			continue;
+		if (it.y < cur.y || (it.y == cur.y && it.x <= cur.x))
+			continue;
+		if (best < 0 || it.y < this.items[best].y
+			|| (it.y == this.items[best].y && it.x < this.items[best].x))
+			best = i;
+	}
+	return best >= 0 ? best : first;
+};
+
 // Returns '' for a key that moved the bar (the arrow keys, Home, End and Tab),
 // the current item's command for Enter, and any other key unchanged (a
 // hot-key also moves the bar to its item)
@@ -324,9 +349,10 @@ MenuBar.prototype.handle = function(key)
 			if (this.move(1, 0))
 				return '';
 			return (this.current < 0) ? key : this.items[this.current].cmd;
-		case '\t':	// the next item: right, else down, wrapping at the ends
-			if (!this.move(1, 0) && !this.move(0, 1))
+		case '\t':	// the next item in reading order (row by row), wrapping at the end
+			if (this.items.length < 2)
 				return key;
+			this.select(this.next_in_order());
 			return '';
 		case KEY_HOME:
 			this.select(0);
