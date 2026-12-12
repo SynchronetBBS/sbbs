@@ -90,6 +90,19 @@ function print_setting(key, text_id, value)
 	settings_bar.item(key, format(bbs.text(text_id), value));
 }
 
+// Asks a yes/no question about an on/off packet setting and returns the
+// settings with the flag changed accordingly. The default answer is the
+// current setting (Yes if it is on, No if it is off), so Enter keeps it.
+// 'inverted' is for a flag that means "No" when set (e.g. QWK_NOINDEX).
+function ask_setting(qwk, flag, question, inverted)
+{
+	var on = !!(qwk & flag) !== !!inverted;
+	var answer = on ? console.yesno(question, P_WORDWRAP) : !console.noyes(question, P_WORDWRAP);
+	if(console.aborted)
+		return qwk;
+	return (answer !== !!inverted) ? (qwk | flag) : (qwk & ~flag);
+}
+
 function select_archive_type()
 {
 	var formats = bbs.get_archive_formats();
@@ -143,15 +156,16 @@ function qwk_settings()
 			console.add_hotspot(quit);
 		}
 		// The arrow keys and Tab move the highlight, Enter changes the setting
-		var ch = mnemonic_prompt ? settings_bar.getkeys(setting_keys + quit)
-			: settings_bar.getkey(setting_keys + quit);
+		// ('\r' is returned for Enter when no item is highlighted: it quits)
+		var ch = mnemonic_prompt ? settings_bar.getkeys("\r" + setting_keys + quit)
+			: settings_bar.getkey("\r" + setting_keys + quit);
 		console.cmd_keys = "";
 		// The screen is redisplayed next: end the prompt's line first, so the
 		// clear need not, then forget the lines (nothing is unread)
 		if(console.current_column)
 			console.newline();
 		console.line_counter = 0;
-		if(console.aborted || typeof ch != "string" || ch === quit || !bbs.online)
+		if(console.aborted || typeof ch != "string" || ch === quit || ch === '\r' || !bbs.online)
 			break;
 		switch(ch) {
 			case 'A':
@@ -177,21 +191,21 @@ function qwk_settings()
 				else
 					qwk &= ~(QWK_EMAIL | QWK_ALLMAIL);
 				break;
-			case 'H': qwk ^= QWK_HEADERS; break;
-			case 'I': qwk ^= QWK_ATTACH; break;
-			case 'D': qwk ^= QWK_DELMAIL; break;
-			case 'F': qwk ^= QWK_FILES; break;
-			case 'N': qwk ^= QWK_NOINDEX; break;
-			case 'C': qwk ^= QWK_NOCTRL; break;
-			case 'Z': qwk ^= QWK_TZ; break;
-			case 'P': qwk ^= QWK_VIA; break;
-			case 'M': qwk ^= QWK_MSGID; break;
-			case 'Y': qwk ^= QWK_BYSELF; break;
-			case 'V': qwk ^= QWK_VOTING; break;
-			case 'U': qwk ^= QWK_UTF8; break;
-			case 'W': qwk ^= QWK_WORDWRAP; break;
-			case 'G': qwk ^= QWK_MIME; break;
-			case 'X': qwk ^= QWK_EXT; break;
+			case 'H': qwk = ask_setting(qwk, QWK_HEADERS, gettext("Include the HEADERS.DAT file")); break;
+			case 'I': qwk = ask_setting(qwk, QWK_ATTACH, gettext("Include file attachments in the packet")); break;
+			case 'D': qwk = ask_setting(qwk, QWK_DELMAIL, gettext("Delete your e-mail after it is packed")); break;
+			case 'F': qwk = ask_setting(qwk, QWK_FILES, gettext("Include a list of new files")); break;
+			case 'N': qwk = ask_setting(qwk, QWK_NOINDEX, gettext("Include index files"), /* inverted: */true); break;
+			case 'C': qwk = ask_setting(qwk, QWK_NOCTRL, gettext("Include control files"), /* inverted: */true); break;
+			case 'Z': qwk = ask_setting(qwk, QWK_TZ, gettext("Include the time zone (@TZ) of messages")); break;
+			case 'P': qwk = ask_setting(qwk, QWK_VIA, gettext("Include the message path (@VIA)")); break;
+			case 'M': qwk = ask_setting(qwk, QWK_MSGID, gettext("Include message and reply IDs")); break;
+			case 'Y': qwk = ask_setting(qwk, QWK_BYSELF, gettext("Include messages from you")); break;
+			case 'V': qwk = ask_setting(qwk, QWK_VOTING, gettext("Include the VOTING.DAT file")); break;
+			case 'U': qwk = ask_setting(qwk, QWK_UTF8, gettext("Allow UTF-8 characters in the packet")); break;
+			case 'W': qwk = ask_setting(qwk, QWK_WORDWRAP, gettext("Word-wrap message text")); break;
+			case 'G': qwk = ask_setting(qwk, QWK_MIME, gettext("Use MIME-encoded message text")); break;
+			case 'X': qwk = ask_setting(qwk, QWK_EXT, gettext("Use the extended (QWKE) packet format")); break;
 		}
 		user.qwk_settings = qwk;
 	}

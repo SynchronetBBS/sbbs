@@ -917,20 +917,20 @@
 " via ssh"                                                                  739 NodeConnectionSSH
 " at %ubps"                                                                 740 NodeConnectionModem
 "\1h\1bQWK Settings for \1w%s #%u\1b:\1n\r\n\r\n"                           741 QWKSettingsHdr
-"\1n\1b[\1h\1wA\1n\1b] \1hCtrl-A Color Codes           \1n\1b: \1c%s\r\n"   742 QWKSettingsCtrlA
-"\1n\1b[\1h\1wT\1n\1b] \1hArchive Type                 \1n\1b: \1c%s\r\n"   743 QWKSettingsArchive
-"\1n\1b[\1h\1wE\1n\1b] \1hInclude E-mail Messages      \1n\1b: \1c%s\r\n"   744 QWKSettingsEmail
-"\1n\1b[\1h\1wI\1n\1b] \1hInclude File Attachments     \1n\1b: \1c%s\r\n"   745 QWKSettingsAttach
-"\1n\1b[\1h\1wD\1n\1b] \1hDelete  E-mail Automatically \1n\1b: \1c%s\r\n"   746 QWKSettingsDeleteEmail
-"\1n\1b[\1h\1wF\1n\1b] \1hInclude New Files List       \1n\1b: \1c%s\r\n"   747 QWKSettingsNewFilesList
-"\1n\1b[\1h\1wN\1n\1b] \1hInclude Index Files          \1n\1b: \1c%s\r\n"   748 QWKSettingsIndex
-"\1n\1b[\1h\1wC\1n\1b] \1hInclude Control Files        \1n\1b: \1c%s\r\n"   749 QWKSettingsControl
-"\1n\1b[\1h\1wH\1n\1b] \1hInclude HEADERS.DAT File     \1n\1b: \1c%s\r\n"   750 QWKSettingsHeaders
-"\1n\1b[\1h\1wY\1n\1b] \1hInclude Messages from You    \1n\1b: \1c%s\r\n"   751 QWKSettingsBySelf
-"\1n\1b[\1h\1wZ\1n\1b] \1hInclude Time Zone (@TZ)      \1n\1b: \1c%s\r\n"   752 QWKSettingsTimeZone
-"\1n\1b[\1h\1wP\1n\1b] \1hInclude Message Path (@VIA)  \1n\1b: \1c%s\r\n"   753 QWKSettingsVIA
-"\1n\1b[\1h\1wM\1n\1b] \1hInclude Message/Reply IDs    \1n\1b: \1c%s\r\n"   754 QWKSettingsMsgID
-"\1n\1b[\1h\1wX\1n\1b] \1hExtended (QWKE) Packet Format\1n\1b: \1c%s\r\n"   755 QWKSettingsExtended
+"\1n\1b[\1h\1wA\1n\1b] \1hCtrl-A Codes    \1n\1b: \1c%s\r\n"                742 QWKSettingsCtrlA
+"\1n\1b[\1h\1wT\1n\1b] \1hArchive Type    \1n\1b: \1c%s\r\n"                743 QWKSettingsArchive
+"\1n\1b[\1h\1wE\1n\1b] \1hE-mail          \1n\1b: \1c%s\r\n"                744 QWKSettingsEmail
+"\1n\1b[\1h\1wI\1n\1b] \1hAttachments     \1n\1b: \1c%s\r\n"                745 QWKSettingsAttach
+"\1n\1b[\1h\1wD\1n\1b] \1hAuto-delete Mail\1n\1b: \1c%s\r\n"                746 QWKSettingsDeleteEmail
+"\1n\1b[\1h\1wF\1n\1b] \1hNew Files List  \1n\1b: \1c%s\r\n"                747 QWKSettingsNewFilesList
+"\1n\1b[\1h\1wN\1n\1b] \1hIndex Files     \1n\1b: \1c%s\r\n"                748 QWKSettingsIndex
+"\1n\1b[\1h\1wC\1n\1b] \1hControl Files   \1n\1b: \1c%s\r\n"                749 QWKSettingsControl
+"\1n\1b[\1h\1wH\1n\1b] \1hHEADERS.DAT     \1n\1b: \1c%s\r\n"                750 QWKSettingsHeaders
+"\1n\1b[\1h\1wY\1n\1b] \1hYour Messages   \1n\1b: \1c%s\r\n"                751 QWKSettingsBySelf
+"\1n\1b[\1h\1wZ\1n\1b] \1hTime Zone (@TZ) \1n\1b: \1c%s\r\n"                752 QWKSettingsTimeZone
+"\1n\1b[\1h\1wP\1n\1b] \1hPath (@VIA)     \1n\1b: \1c%s\r\n"                753 QWKSettingsVIA
+"\1n\1b[\1h\1wM\1n\1b] \1hMessage IDs     \1n\1b: \1c%s\r\n"                754 QWKSettingsMsgID
+"\1n\1b[\1h\1wX\1n\1b] \1hQWKE Format     \1n\1b: \1c%s\r\n"                755 QWKSettingsExtended
 "\r\n\1n\1h\1b@Which@ or \1w~@QUITCHAR@\1b to @Quit@: \1c"                  756 QWKSettingsWhich
 "\1n\r\nSorry, you can't edit this message.\r\n"                            757 CantEditMsg
 "\1n\r\nSorry, you can't delete message #%u.\r\n"                           758 CantDeleteMsg
@@ -979,7 +979,7 @@
 "\r\n\1h\1rSorry, voting is not allowed here.\r\n"                          779 VotingNotAllowed
 "\r\n\1h\1rSorry, you've already voted on this.\r\n"                        780 VotedAlready
 "\r\n\1h\1rSorry, you're not allowed to vote.\r\n"                          781 R_Voting
-"\1n\1b[\1h\1wV\1n\1b] \1hInclude VOTING.DAT File      \1n\1b: \1c%s\r\n"   782 QWKSettingsVoting
+"\1n\1b[\1h\1wV\1n\1b] \1hVOTING.DAT      \1n\1b: \1c%s\r\n"                782 QWKSettingsVoting
 "\r\nVote for message: ~Up, ~Down, or ~@Quit@: "                            783 VoteMsgUpDownOrQuit
 "\r\n\xb3 \1bMsg \1n\1b: \1h\1cVoted Up %u times%s and Down %u times%s "\   784 MsgVotes
     "(Score: %d)"
@@ -1030,7 +1030,7 @@
 "\r\n\xb3 \1bCC  \1n\1b: \1h\1c%.70s"                                       825 MsgCarbonCopyList
 "\1n\1hLogging on to @BBS@\1\\ as @ALIAS@@ELLIPSIS@\1n\r\n"\                826 LoggingOn
     "@RESETPAUSE@"
-"\1n\1b[\1h\1wU\1n\1b] \1hInclude UTF-8 Characters     \1n\1b: \1c%s\r\n"   827 QWKSettingsUtf8
+"\1n\1b[\1h\1wU\1n\1b] \1hUTF-8           \1n\1b: \1c%s\r\n"                827 QWKSettingsUtf8
 "\1n\1m\1h%s\1n\1m%.0s posted to you "\                                     828 MsgPostedToYouVia
     "on \1h%s \1n\1m%s\r\n"
 "unlimited"                                                                 829 Unlimited
@@ -1082,7 +1082,7 @@
 "\1n\1b[\1h\1wL\1n\1b] \1h%-16s\1n\1b: \1c%s\r\n"                           872 UserDefaultsLanguage
 "*"                                                                         873 PasswordChar
 " via sftp"                                                                 874 NodeConnectionSFTP
-"\1n\1b[\1h\1wW\1n\1b] \1hWord-wrap Message Text       \1n\1b: \1c%s\r\n"   875 QWKSettingsWrapText
+"\1n\1b[\1h\1wW\1n\1b] \1hWord-wrap       \1n\1b: \1c%s\r\n"                875 QWKSettingsWrapText
 "\1/Unknown uploader (%s) of file: %s"                                      876 UnknownUploader
 "FREE"                                                                      877 FREE
 "Sun"                                                                       878 Sun
@@ -1155,7 +1155,7 @@
 "\1n\1[\1-\1>"                                                              943 SeekingFileDone
 "\1+\1n\1r\1h%3d%% \1n\1c\xfe Viewing \1h%s \1n\1c"\                        944 SeekPrompt
     "(\1h\1`?\1n\1c=Help) \1>\1-"
-"\1n\1b[\1h\1wG\1n\1b] \1hMIME-encoded Message Text    "\                   945 QWKSettingsMIME
+"\1n\1b[\1h\1wG\1n\1b] \1hMIME Text       "\                                945 QWKSettingsMIME
     "\1n\1b: \1c%s\r\n"
 "\1n\1hString not found.\1n\1S\1.\1[\1>"                                    946 FindStringNotFound
 "\r\n\1+\1y\1hFile Viewing/Seeking\r\n"\                                    947 SeekHelp
