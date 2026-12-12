@@ -61,6 +61,9 @@ while(bbs.online && !js.terminated) {
 			bbs.save_msg_scan();
 			console.print("\r\n" + gettext("Message scan configuration and pointers saved.") +  "\r\n");
 			break;
+		default:	// Quit
+			exit();
 	}
-	break;
+	if(user.settings & USER_EXPERT)	// novice users return to the menu
+		break;
 }
