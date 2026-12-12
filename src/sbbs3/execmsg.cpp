@@ -305,7 +305,7 @@ int sbbs_t::exec_msg(csi_t *csi)
 			return 0;
 		case CS_MSG_PTRS_REINIT:
 			reinit_msg_ptrs();
-			bputs(text[MsgPtrsInitialized]);
+			bprintf(P_WORDWRAP, "%s", text[MsgPtrsInitialized]);
 			return 0;
 		case CS_MSG_NEW_SCAN_CFG:
 			new_scan_cfg(SUB_CFG_NSCAN);

@@ -4846,7 +4846,7 @@ js_msgscan_reinit(JSContext *cx, uintN argc, jsval *arglist)
 
 	rc = JS_SUSPENDREQUEST(cx);
 	sbbs->reinit_msg_ptrs();
-	sbbs->bputs(sbbs->text[MsgPtrsInitialized]);
+	sbbs->bprintf(P_WORDWRAP, "%s", sbbs->text[MsgPtrsInitialized]);
 	JS_RESUMEREQUEST(cx, rc);
 
 	return JS_TRUE;
