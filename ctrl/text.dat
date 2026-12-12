@@ -931,7 +931,7 @@
 "\1n\1b[\1h\1wP\1n\1b] \1hInclude Message Path (@VIA)  \1n\1b: \1c%s\r\n"   753 QWKSettingsVIA
 "\1n\1b[\1h\1wM\1n\1b] \1hInclude Message/Reply IDs    \1n\1b: \1c%s\r\n"   754 QWKSettingsMsgID
 "\1n\1b[\1h\1wX\1n\1b] \1hExtended (QWKE) Packet Format\1n\1b: \1c%s\r\n"   755 QWKSettingsExtended
-"\r\n\1n\1h\1b@Which@ or [\1wQ\1b]uit: \1c"                                 756 QWKSettingsWhich
+"\r\n\1n\1h\1b@Which@ or \1w~@QUITCHAR@\1b to @Quit@: \1c"                  756 QWKSettingsWhich
 "\1n\r\nSorry, you can't edit this message.\r\n"                            757 CantEditMsg
 "\1n\r\nSorry, you can't delete message #%u.\r\n"                           758 CantDeleteMsg
 "\1n\r\nSorry, you can't read messages on %s %s\r\n"                        759 CantReadSub

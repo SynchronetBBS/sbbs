@@ -7,6 +7,10 @@
 require("sbbsdefs.js", "SCAN_CFG_NEW");
 require("gettext.js", "gettext");
 
+var MenuBar = load({}, "menubar.js").MenuBar;
+var bar = new MenuBar();
+var settings_bar = new MenuBar();
+
 // The menu's command keys, from the (translatable) command-word text strings.
 // Keys that collide are logged for the sysop; the first command in this order
 // keeps the key. The Quit key is resolved against the others (#1242).
@@ -80,10 +84,10 @@ function print_text(text_id)
 		console.print(format.apply(js.global, [text].concat(Array.prototype.slice.call(arguments, 1))));
 }
 
+// Queues a setting's line as an item of the lightbar (see qwk_settings())
 function print_setting(key, text_id, value)
 {
-	console.add_hotspot(key);
-	print_text(text_id, value);
+	settings_bar.item(key, format(bbs.text(text_id), value));
 }
 
 function select_archive_type()
@@ -125,10 +129,29 @@ function qwk_settings()
 		print_setting('G', bbs.text.QWKSettingsMIME, yes_no(qwk & QWK_MIME));
 		print_setting('W', bbs.text.QWKSettingsWrapText, yes_no(qwk & QWK_WORDWRAP));
 		print_setting('X', bbs.text.QWKSettingsExtended, yes_no(qwk & QWK_EXT));
-		console.print(bbs.text(bbs.text.QWKSettingsWhich), P_ATCODES);
-		console.add_hotspot('Q');
-		var ch = console.getkeys("AEDFGHIOPQTUYMNCXZVW", 0);
-		if(console.aborted || typeof ch != "string" || ch == 'Q' || !bbs.online)
+		settings_bar.show();
+		var prompt = bbs.text(bbs.text.QWKSettingsWhich);
+		var setting_keys = "AEDFGHIOPTUYMNCXZVW";
+		var quit = 'Q';
+		var mnemonic_prompt = (prompt.indexOf('~') >= 0);
+		if(mnemonic_prompt) {	// Tab moves the focus from the settings to Quit
+			console.cmd_keys = setting_keys;
+			quit = console.quit_key;
+			console.mnemonics(prompt);
+		} else {
+			console.print(prompt, P_ATCODES);
+			console.add_hotspot(quit);
+		}
+		// The arrow keys and Tab move the highlight, Enter changes the setting
+		var ch = mnemonic_prompt ? settings_bar.getkeys(setting_keys + quit)
+			: settings_bar.getkey(setting_keys + quit);
+		console.cmd_keys = "";
+		// The screen is redisplayed next: end the prompt's line first, so the
+		// clear need not, then forget the lines (nothing is unread)
+		if(console.current_column)
+			console.newline();
+		console.line_counter = 0;
+		if(console.aborted || typeof ch != "string" || ch === quit || !bbs.online)
 			break;
 		switch(ch) {
 			case 'A':
@@ -174,19 +197,38 @@ function qwk_settings()
 	}
 }
 
+// Displays the menu; true if it has lightbar (@BAR) items
+function show_menu()
+{
+	bbs.menu("qwk");
+	return bar.refresh() > 0;
+}
+
 function qwk_menu()
 {
+	var menu_shown = false;	// the menu is still on the screen (an expert user's '?')
+
 	var keys = command_keys();
 	var cmd_keys = keys.cmd_keys;
 
 	while(bbs.online) {
+		var lightbar = menu_shown;
+		menu_shown = false;
 		if(menu_every_prompt())
-			bbs.menu("qwk");
+			lightbar = show_menu();
 		bbs.node_action = NODE_TQWK;
 		bbs.nodesync();
 		console.print(bbs.text(bbs.text.QWKPrompt), P_ATCODES);
 		var quit = keys.Quit;
-		var ch = console.getkeys(cmd_keys + "\r" + (quit || ""), 0);
+		var ch;
+		if(lightbar) {	// arrow keys, Tab and Enter select an item
+			ch = bar.getkey(cmd_keys + "\r" + (quit || ""));
+			if(ch !== '\r')
+				console.print(ch);
+			console.newline();
+			console.line_counter = 0;	// (nothing displayed so far is unread)
+		} else
+			ch = console.getkeys(cmd_keys + "\r" + (quit || ""), 0);
 		if(typeof ch == "string" && ch > ' ')
 			bbs.log_key(ch);
 		if(console.aborted || typeof ch != "string" || (quit && ch == quit) || ch == '\r' || !bbs.online)
@@ -195,7 +237,7 @@ function qwk_menu()
 			if((console.term_supports(USER_RIP) || !(user.settings & USER_EXPERT))
 				&& !is_qwk_node())
 				continue;
-			bbs.menu("qwk");
+			menu_shown = show_menu();
 		}
 		else if(ch == keys.Select) {
 			bbs.cfg_msg_scan(SCAN_CFG_NEW);

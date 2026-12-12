@@ -1410,6 +1410,7 @@
 - The Main Info and File Info menus (`shell_lib.js`), and the Message Scan
   and File Configuration menus (`msgscancfg.js`,
   `filescancfg.js`) and the chat menu are lightbars, as is the e-mail menu
+- The QWK menu and QWK settings list are lightbars too
 - A menu file displayed in place of one of those lists (e.g. `xtrn_sec`,
   `xtrn<n>`, `text_sec`) is a lightbar menu when it has `@BAR` items
 - Find in those lists (area selection, `uselect.js`, `text_sec.js`,
@@ -1670,6 +1671,8 @@
   `console.bar_default` properties and `load/menubar.js` library:
   arrow-key navigation of a
   display file's lightbar (`@BAR`) items
+- `@BAR:=<code>@` takes a lightbar item's command from an @-code (e.g.
+  `@BAR:=QUITCHAR@`), for menus whose command keys are translatable
 - New `MenuBar.item()` and `MenuBar.show()` (`load/menubar.js`) make a
   lightbar of items a script displays itself, and `MenuBar.getkeys()` reads a
   mnemonics prompt below it
