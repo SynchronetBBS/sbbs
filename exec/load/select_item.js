@@ -326,11 +326,23 @@ function select_item(opts)
 				prev = undefined;
 				continue;
 			}
-			if (choice == KEY_UP)
-				next--;
-			else if (choice == KEY_DOWN)
-				next++;
-			else if (choice == KEY_LEFT) {
+			if (choice == KEY_UP || choice == KEY_DOWN) {
+				var dir = (choice == KEY_UP) ? -1 : 1;
+				// A single column wraps from one end of the list to the other,
+				// columns (paged) from one end of the column to the other
+				var lo = 0, hi = count - 1;
+				if (cols > 1 && next >= top && next < top + visible) {
+					var col = Math.floor((next - top) / per_col);
+					lo = top + col * per_col;
+					hi = Math.min(lo + per_col, top + visible) - 1;
+				}
+				if (next + dir < lo)
+					next = hi;
+				else if (next + dir > hi)
+					next = lo;
+				else
+					next += dir;
+			} else if (choice == KEY_LEFT) {
 				if (next - per_col >= top)
 					next -= per_col;
 			} else if (choice == KEY_RIGHT) {
