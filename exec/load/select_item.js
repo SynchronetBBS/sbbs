@@ -336,7 +336,9 @@ function select_item(opts)
 					lo = top + col * per_col;
 					hi = Math.min(lo + per_col, top + visible) - 1;
 				}
-				if (next + dir < lo)
+				if (cur < 0)	// nothing highlighted yet: the first item, or the last
+					next = (dir < 0) ? hi : lo;
+				else if (next + dir < lo)
 					next = hi;
 				else if (next + dir > hi)
 					next = lo;

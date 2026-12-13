@@ -14,7 +14,7 @@ BBS users can play concurrently, they'll be playing their own maps with their
 choice of rules/difficulty.
 
 *Synchronet Utopia* can be played with a randomly-generated map or a predesigned
-map.  The game comes with a couple of maps and your sysop may have have added
+map.  The game comes with a couple of maps and your sysop may have added
 or created some of their own.  When starting the game, you are initially
 prompted to choose which map to play, if there are multiple to choose from:
 
@@ -86,7 +86,7 @@ the build menu, pausing the game (with the 'Q' key), or just slowing down the
 "clock" (with the '-' key) can make the same game take longer to play out.
 There is no penalty for pausing or slowing a game in progress.  At any time,
 the player can choose to quit a game and either "Save" for later resumption,
-"Abort" it, or "Finish" the game, recording their final calculated score in the
+"Abandon" it, or "Finish" the game, recording their final calculated score in the
 annals of Utopian history.  Getting disconnected while playing a game will
 automatically save that game for later continuance, when your little sister is
 off the phone.

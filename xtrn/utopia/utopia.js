@@ -14,10 +14,14 @@ var json_lines = (bbs.mods.json_lines || load(bbs.mods.json_lines = {}, "json_li
 var settings = {
 	intro_msg: js.exec_dir + "intro.msg",
 	tick_interval: 0.5,
+	font_slot: 250,
 	rules_list: []
 }
 
 const HELP_FILE = js.exec_dir + "help.msg";
+const SYSOP_HELP_FILE = js.exec_dir + "sysop.msg";
+// 8x16 CP437 font with the merchant (F1 F2) and pirate (F3 F0) ship glyphs
+const FONT_FILE = js.exec_dir + "utopia.f16";
 const SAVE_FILE = system.data_dir + format("user/%04u.utopia", user.number);
 const MAP_FILE = js.exec_dir + "map.json";
 const DEBUG_FILE = js.exec_dir + "debug.json";
@@ -124,7 +128,7 @@ var rules = {
 	wave_potential: 0.10,
 	wave_min_width: 7,
 	wave_increase_potential: 0.3,
-	wave_deccrease_potential: 0.3,
+	wave_decrease_potential: 0.3,
 
 	item: {
 		"C": { cost:  5, max_damage: 100, tax:  0.10, food_turn: 0.90, food_round: 1,   land: true,  sea: false },
@@ -141,34 +145,128 @@ var rules = {
 	}
 }
 
-var item_list = {};
-item_list[ITEM_CROPS]   ={ name: "Crops"    ,char: "\xB1", shadow: "Food & Materials", attr: LIGHTGREEN };
-item_list[ITEM_ANIMALS] ={ name: "Animals"  ,char: "\xB1", shadow: "Meat & Dairy", attr: BROWN };
-item_list[ITEM_TRAWLER] ={ name: "Trawler"  ,char: "\x1E", shadow: "Catch Fish", attr: YELLOW | HIGH };
-item_list[ITEM_PTBOAT]  ={ name: "PT Boat"  ,char: "\x1E", shadow: "Patrol & Protect", attr: MAGENTA | HIGH };
-item_list[ITEM_VILLAS]  ={ name: "Villas"   ,char: "\xF6", shadow: "Increase Population Cap" };
-item_list[ITEM_DOCK]    ={ name: "Dock"     ,char: "\xDB", shadow: "Build Boats & Trade", attr: CYAN | HIGH };
-item_list[ITEM_BRIDGE]  ={ name: "Bridge"   ,char: "\xCE", shadow: "Expand Land & Docks" };
-item_list[ITEM_INDUSTRY]={ name: "Industry" ,char: "\xDB", shadow: "Generate Income", attr: LIGHTGRAY };
-item_list[ITEM_SCHOOL]  ={ name: "School"   ,char: "\x15", shadow: "Reduce Rebels" };
-item_list[ITEM_HOSPITAL]={ name: "Hospital" ,char: "\xD8", shadow: "Promote Health & Births", attr: RED | BG_LIGHTGRAY };
-item_list[ITEM_FORT]    ={ name: "Fortress" ,char: "\xE3", shadow: "Defend Properties", attr: BLACK | HIGH };
+// Map glyphs: [CP437 character, utopia.f16 character]
+// utopia.f16 redraws codes that only the game screen's map uses, so the font
+// is active only while the game screen is displayed. Codes that more than one
+// map glyph shares in CP437 get a code of their own in the font.
+const GLYPHS = {
+	crops:         ["\xB1", "\xB1"],
+	animals:       ["\xB1", "\xE0"],
+	trawler:       ["\x1E", "\x1E"],
+	ptboat:        ["\x1E", "\xE2"],
+	villas:        ["\xF6", "\xF6"],
+	dock:          ["\xDB", "\xDB"],
+	bridge:        ["\xCE", "\xCE"],
+	industry:      ["\xDB", "\xE1"],
+	school:        ["\x15", "\x15"],
+	hospital:      ["\xD8", "\xD8"],
+	fort:          ["\xE3", "\xE3"],
+	water:         [" ",    " "   ],
+	wave:          ["~",    "\xEA"],
+	land:          [" ",    " "   ],
+	land_n:        ["\xDF", "\xDF"],
+	land_s:        ["\xDC", "\xDC"],
+	land_e:        ["\xDE", "\xDE"],
+	land_w:        ["\xDD", "\xDD"],
+	// Rounded coast, chosen by which neighbors are water (see landChar())
+	land_ne:       [" ",    "\xB3"],
+	land_nw:       [" ",    "\xB4"],
+	land_se:       [" ",    "\xB5"],
+	land_sw:       [" ",    "\xB6"],
+	land_cap_n:    [" ",    "\xB7"],
+	land_cap_s:    [" ",    "\xB8"],
+	land_cap_e:    [" ",    "\xBD"],
+	land_cap_w:    [" ",    "\xBE"],
+	land_islet:    [" ",    "\xBF"],
+	land_n_e:      ["\xDF", "\xC0"],
+	land_n_w:      ["\xDF", "\xC1"],
+	land_n_ew:     ["\xDF", "\xC2"],
+	land_s_e:      ["\xDC", "\xC3"],
+	land_s_w:      ["\xDC", "\xC4"],
+	land_s_ew:     ["\xDC", "\xC5"],
+	land_e_n:      ["\xDE", "\xC6"],
+	land_e_s:      ["\xDE", "\xC7"],
+	land_e_ns:     ["\xDE", "\xCF"],
+	land_w_n:      ["\xDD", "\xD0"],
+	land_w_s:      ["\xDD", "\xD1"],
+	land_w_ns:     ["\xDD", "\xD2"],
+	land_shore_n:  [" ",    "\xB2"],
+	land_shore_s:  [" ",    "\xD3"],
+	land_shore_e:  [" ",    "\xD4"],
+	land_shore_w:  [" ",    "\xD5"],
+	land_shore_ns: [" ",    "\xD6"],
+	land_shore_ew: [" ",    "\xD7"],
+	land_inner_ne: [" ",    "\xD9"],
+	land_inner_nw: [" ",    "\xDA"],
+	land_inner_se: [" ",    "\xEB"],
+	land_inner_sw: [" ",    "\xEC"],
+	land_step_n_e: [" ",    "\xED"],
+	land_step_n_w: [" ",    "\xEE"],
+	land_step_s_e: [" ",    "\xEF"],
+	land_step_s_w: [" ",    "\xF4"],
+	land_step_e_n: [" ",    "\xF5"],
+	land_step_e_s: [" ",    "\xF7"],
+	land_step_w_n: [" ",    "\xF8"],
+	land_step_w_s: [" ",    "\xFB"],
+	rocks:         ["\xB0", "\xB0"],
+	pirate:        ["\xF3", "\xF3"],
+	pirate_tail:   ["\xF0", "\xF0"],
+	merchant:      ["\xF2", "\xF2"],
+	merchant_tail: ["\xF1", "\xF1"],
+	fish:          ["\xFA", "\xFA"],
+	fish_school:   ["\xF9", "\xF9"],
+	cloud:         ["\xB1", "\xE4"],
+	cloud_w:       ["\xB1", "\x17"],	// the font's cloud has rounded ends
+	cloud_e:       ["\xB1", "\x1C"],
+	rain1:         ["\xB0", "\xE5"],
+	rain2:         ["\xB2", "\xE6"],
+	storm:         ["\xDB", "\xDB"],
+	storm_light:   ["\xB1", "\xB1"],
+	storm_dense:   ["\xB2", "\xB2"],
+	// The font's storm: a spiral over the 3x3 cells around its center, in
+	// two frames a quarter turn apart
+	storm_1_nw:    [" ",    "\xA6"],
+	storm_1_n:     [" ",    "\xA7"],
+	storm_1_ne:    [" ",    "\xA8"],
+	storm_1_w:     [" ",    "\xA9"],
+	storm_1_c:     [" ",    "\xAA"],
+	storm_1_e:     [" ",    "\xAB"],
+	storm_1_sw:    [" ",    "\xAC"],
+	storm_1_s:     [" ",    "\xAD"],
+	storm_1_se:    [" ",    "\xAE"],
+	storm_2_nw:    [" ",    "\xE7"],
+	storm_2_n:     [" ",    "\xE8"],
+	storm_2_ne:    [" ",    "\xE9"],
+	storm_2_w:     [" ",    "\xFC"],
+	storm_2_c:     [" ",    "\xFD"],
+	storm_2_e:     [" ",    "\x10"],
+	storm_2_sw:    [" ",    "\x12"],
+	storm_2_s:     [" ",    "\x14"],
+	storm_2_se:    [" ",    "\x16"],
+};
+var glyph = {};
 
-// Cosmetics
-var CHAR_WATER    = " "; //"\xF7";
-var CHAR_WAVE     = "~";
-var CHAR_LAND     = " ";
-var CHAR_LAND_N   = "\xDF";
-var CHAR_LAND_S   = "\xDC";
-var CHAR_LAND_E   = "\xDE";
-var CHAR_LAND_W   = "\xDD";
-var CHAR_ROCKS    = "\xB0";
-var CHAR_PIRATE   = "\xF3";
-var CHAR_PIRATAIL = "\xF0";
-var CHAR_FISH1    = "\xFA";
-var CHAR_FISH2    = "\xF9";
-var CHAR_MERCHANT = "\xF2";
-var CHAR_MERCTAIL = "\xF1";
+var item_list = {};
+item_list[ITEM_CROPS]   ={ name: "Crops"    ,glyph: "crops", shadow: "Food & Materials", attr: LIGHTGREEN };
+item_list[ITEM_ANIMALS] ={ name: "Animals"  ,glyph: "animals", shadow: "Meat & Dairy", attr: BROWN };
+item_list[ITEM_TRAWLER] ={ name: "Trawler"  ,glyph: "trawler", shadow: "Catch Fish", attr: YELLOW | HIGH };
+item_list[ITEM_PTBOAT]  ={ name: "PT Boat"  ,glyph: "ptboat", shadow: "Patrol & Protect", attr: MAGENTA | HIGH };
+item_list[ITEM_VILLAS]  ={ name: "Villas"   ,glyph: "villas", shadow: "Increase Population Cap" };
+item_list[ITEM_DOCK]    ={ name: "Dock"     ,glyph: "dock", shadow: "Build Boats & Trade", attr: CYAN | HIGH };
+item_list[ITEM_BRIDGE]  ={ name: "Bridge"   ,glyph: "bridge", shadow: "Expand Land & Docks" };
+item_list[ITEM_INDUSTRY]={ name: "Industry" ,glyph: "industry", shadow: "Generate Income", attr: LIGHTGRAY };
+item_list[ITEM_SCHOOL]  ={ name: "School"   ,glyph: "school", shadow: "Reduce Rebels" };
+item_list[ITEM_HOSPITAL]={ name: "Hospital" ,glyph: "hospital", shadow: "Promote Health & Births", attr: RED | BG_LIGHTGRAY };
+item_list[ITEM_FORT]    ={ name: "Fortress" ,glyph: "fort", shadow: "Defend Properties", attr: BLACK | HIGH };
+
+function selectGlyphs(use_font) {
+	for (var i in GLYPHS)
+		glyph[i] = GLYPHS[i][use_font ? 1 : 0];
+	glyph.font = use_font;
+	for (var i in item_list)
+		item_list[i].char = glyph[item_list[i].glyph];
+}
+selectGlyphs(false);
 var MAP_WIDTH = 60;
 var MAP_HEIGHT = 20;
 var MAP_LEFT_COL = 0;
@@ -255,8 +353,224 @@ function pushMsg(msg) {
 	}
 }
 
+var font = { cterm: null, slot: 0, saved: [0, 0, 0, 0], modes: false, active: false };
+// CTerm modes fontOn() sets and fontOff() restores: bright attribute selects
+// a font (31), blink attribute selects a font (34), blink disabled (35)
+const FONT_MODES = [31, 34, 35];
+
+// Send utopia.f16 to a SyncTERM/CTerm font slot. Other terminals, and
+// SyncTERM screen modes without 16-pixel characters, get the CP437 glyphs.
+function loadFont() {
+	var cterm = bbs.mods.cterm_lib || (bbs.mods.cterm_lib = load({}, "cterm_lib.js"));
+	if (cterm.supports_fonts() === false)
+		return false;
+	if (cterm.charheight(console.screen_rows) != 16)
+		return false;
+	var f = new File(FONT_FILE);
+	if (!f.open("rb"))
+		return false;
+	var data = f.read();
+	f.close();
+	cterm.query_fontstate();
+	var active = console.cterm_fonts_active;
+	if (active) {
+		for (var i = cterm.font_styles.normal; i <= cterm.font_styles.highblink; ++i)
+			font.saved[i] = parseInt(active[i], 10) || 0;
+	}
+	font.modes = cterm.query_mode();
+	if (!cterm.load_font(settings.font_slot, data, /* force: */true))
+		return false;
+	font.cterm = cterm;
+	font.slot = settings.font_slot;
+	js.on_exit("restoreFont()");
+	return true;
+}
+
+// Use the game font for all four attribute styles while the game screen is
+// displayed (ships are drawn bright, the cursor bright and blinking), with
+// blinking enabled
+function fontOn() {
+	if (!font.slot)
+		return false;
+	if (font.active)
+		return true;
+	var styles = font.cterm.font_styles;
+	var result = font.cterm.activate_font(styles.normal, font.slot, /* wantblink: */true);
+	if (result === false || typeof result == "number") {
+		log(LOG_WARNING, "UTOPIA: font activation failed (" + result + "), using CP437");
+		restoreFont();
+		return false;
+	}
+	for (var i = styles.high; i <= styles.highblink; ++i)
+		font.cterm.activate_font(i, font.slot, /* wantblink: */true);
+	// activate_font() only sets these modes when its record of which styles
+	// have fonts changes, which it doesn't when fonts.ini already set them
+	console.write("\x1b[?31h\x1b[?34h\x1b[?35l");
+	font.active = true;
+	return true;
+}
+
+// Return to the fonts and modes that were in use before the game screen
+function fontOff() {
+	if (!font.active)
+		return;
+	font.active = false;
+	if (!bbs.online)
+		return;
+	var styles = font.cterm.font_styles;
+	var blink = !(font.modes && font.modes.indexOf("35") >= 0);
+	for (var i = styles.highblink; i >= styles.normal; --i)
+		font.cterm.activate_font(i, font.saved[i], blink);
+	if (font.modes) {
+		var seq = "";
+		for (var i = 0; i < FONT_MODES.length; ++i)
+			seq += "\x1b[?" + FONT_MODES[i] + (font.modes.indexOf(String(FONT_MODES[i])) >= 0 ? "h" : "l");
+		console.write(seq);
+	}
+}
+
+function restoreFont() {
+	if (!font.slot)
+		return;
+	fontOff();
+	// The slot may be one ctrl/fonts.ini assigns another font to: make fonts.js reload it
+	console.cterm_fonts_loaded[font.slot] = false;
+	font.slot = 0;
+}
+
+// Sound effects, synthesized by SyncTERM (cterm_lib.js audio APC): no sound
+// files. Each effect is a run of notes, [waveform, Hz, ms], played in order.
+const SOUNDS = {
+	build:    [["SQ", 523, 40], ["SQ", 784, 60]],
+	demolish: [["SAW", 330, 60], ["SAW", 247, 60], ["SAW", 165, 90]],
+	error:    [["SQ", 147, 90], ["SILENCE", 0, 40], ["SQ", 147, 120]],
+	merchant: [["SQ", 523, 90], ["SQ", 659, 90], ["SQ", 784, 160]],
+	trade:    [["SQ", 1568, 40], ["SQ", 2093, 110]],
+	pirates:  [["SAW", 220, 180], ["SAW", 262, 180], ["SAW", 208, 320]],
+	sunk:     [["SAW", 196, 60], ["SAW", 147, 70], ["SAW", 110, 80], ["SAW", 82, 100], ["SAW", 62, 160]],
+	cannon:   [["SAW", 110, 50], ["SAW", 73, 120]],
+	plunder:  [["SQ", 392, 160], ["SQ", 370, 160], ["SQ", 349, 160], ["SQ", 330, 320]],
+	fish:     [["SIN", 1760, 40], ["SIN", 2349, 50]],
+	rain:     [["SIN", 2400, 15], ["SILENCE", 0, 50], ["SIN", 2700, 15], ["SILENCE", 0, 30], ["SIN", 1800, 15], ["SILENCE", 0, 30], ["SIN", 2400, 15], ["SILENCE", 0, 30], ["SIN", 3000, 15], ["SILENCE", 0, 50], ["SIN", 1800, 15], ["SILENCE", 0, 30], ["SIN", 2700, 15], ["SILENCE", 0, 90], ["SIN", 1800, 15], ["SILENCE", 0, 50], ["SIN", 1800, 15], ["SILENCE", 0, 90], ["SIN", 1800, 15], ["SILENCE", 0, 30]],
+	// Ambient, repeated while rain or a storm is on the map (weatherSounds())
+	patter:   [["SIN", 2400, 15], ["SILENCE", 0, 60], ["SIN", 1800, 15], ["SILENCE", 0, 90], ["SIN", 2700, 15],
+	           ["SILENCE", 0, 50], ["SIN", 2100, 15], ["SILENCE", 0, 70], ["SIN", 3000, 15]],
+	thunder:  [["SAW", 55, 120], ["SAW", 49, 200], ["SAW", 44, 250], ["SAW", 41, 300]],
+	storm:    [["SINE_HARM", 600, 150], ["SINE_HARM", 800, 150], ["SINE_HARM", 600, 150], ["SINE_HARM", 800, 150]],
+	lost:     [["SAW", 98, 140], ["SIN", 65, 160]],
+	surplus:  [["SINE_HARM", 523, 100], ["SINE_HARM", 659, 100], ["SINE_HARM", 784, 200]],
+	deficit:  [["SINE_HARM", 784, 100], ["SINE_HARM", 659, 100], ["SINE_HARM", 523, 200]],
+	rebels:   [["SQ", 80, 30], ["SILENCE", 0, 20], ["SQ", 80, 30], ["SILENCE", 0, 20], ["SQ", 80, 30],
+	           ["SILENCE", 0, 20], ["SQ", 80, 30], ["SILENCE", 0, 20], ["SQ", 70, 120]],
+	martial:  [["SQ", 392, 120], ["SQ", 523, 250]],
+	fanfare:  [["SQ", 392, 120], ["SQ", 523, 120], ["SQ", 659, 120], ["SQ", 784, 300], ["SILENCE", 0, 60],
+	           ["SQ", 659, 120], ["SQ", 784, 400]],
+};
+const SOUND_VOLUME = 40;
+const AMBIENT_VOLUME = 20;
+
+var audio = { cterm: null, why_not: "" };
+
+function initAudio() {
+	var cterm = bbs.mods.cterm_lib || (bbs.mods.cterm_lib = load({}, "cterm_lib.js"));
+	if (cterm.supports_audio())
+		audio.cterm = cterm;
+	else if (user.settings & USER_NO_SOUND)
+		audio.why_not = "sound is disabled in your user settings";
+	else
+		audio.why_not = "your terminal didn't report audio support";
+	log(LOG_DEBUG, "UTOPIA: audio " + (audio.cterm ? "available" : "unavailable: " + audio.why_not));
+}
+
+// Play a sound effect: its notes queued on one channel
+function sfx(name, vol) {
+	if (state.mute || !audio.cterm)
+		return;
+	var notes = SOUNDS[name];
+	var ch;
+	for (var i = 0; i < notes.length; ++i) {
+		var played = audio.cterm.play_tone(notes[i][1], notes[i][2]
+			, { shape: notes[i][0], vol: vol || SOUND_VOLUME, ch: ch });
+		ch = played.ch;
+	}
+}
+
+// Quiet rain patter and distant thunder while the weather is on the map
+// (called every tick)
+function weatherSounds() {
+	if (state.rain.active && tick % 4 == 0)
+		sfx("patter", AMBIENT_VOLUME);
+	if (state.storm.active && tick % 2 == 0 && random(3) == 0)
+		sfx("thunder", AMBIENT_VOLUME);
+}
+
+// The rest of a terminal key sequence (e.g. a function key) after an ESC,
+// which Synchronet passes through untranslated; "" for a lone ESC
+function readEscSequence() {
+	var seq = console.inkey(K_NOSPIN | K_NOECHO, 100);
+	if (seq === '[') {
+		var ch;
+		while ((ch = console.inkey(K_NOSPIN | K_NOECHO, 100)) !== "") {
+			seq += ch;
+			if (ch >= '@' && ch <= '~')
+				break;
+		}
+	} else if (seq === 'O')
+		seq += console.inkey(K_NOSPIN | K_NOECHO, 100);
+	return seq;
+}
+
+// Help in the user's own font, with the item legend's glyphs and the ships
+// (drawn with the blink attribute) in the game font, as the map draws them
+function showHelp() {
+	var f = new File(HELP_FILE);
+	if (!f.open("rb"))
+		return;
+	var text = f.read();
+	f.close();
+	f = new File(SYSOP_HELP_FILE);
+	if (user.is_sysop && f.open("rb")) {
+		text += f.read();
+		f.close();
+	}
+	var game_font = glyph.font;
+	fontOff();
+	if (game_font) {
+		var styles = font.cterm.font_styles;
+		font.cterm.activate_font(styles.blink, font.slot, /* wantblink: */false);
+		font.cterm.activate_font(styles.highblink, font.slot, /* wantblink: */false);
+		console.write("\x1b[?34h\x1b[?35h");
+		font.active = true; // for fontOff() on exit, should the user hang up here
+		for (var i in item_list)
+			text = text.replace(new RegExp("@X([0-7])([0-9A-F]).(@X1F " + item_list[i].name + ")")
+				, function (m, bg, fg, rest) {
+					return "@X" + (parseInt(bg, 16) | 8).toString(16).toUpperCase() + fg
+						+ item_list[i].char + rest;
+				});
+		text = text.replace(/@X([0-7])([0-9A-F])([\xF0-\xF3]+)/g, function (m, bg, fg, ship) {
+			return "@X" + (parseInt(bg, 16) | 8).toString(16).toUpperCase() + fg + ship;
+		});
+	}
+	// Through a file, for printfile()'s seekable viewer
+	f = new File(system.temp_dir + "utopia_help.msg");
+	if (f.open("wb")) {
+		f.write(text);
+		f.close();
+		console.clear();
+		console.printfile(f.name, P_SEEK | P_PCBOARD | P_MARKUP | P_HIDEMARKS);
+		file_remove(f.name);
+		console.attributes = LIGHTGRAY;
+		console.pause();
+	}
+	font.active = false; // fontOn() sets every style and mode again
+}
+
 function alarm() {
-	if (!state.mute)
+	if (state.mute)
+		return;
+	if (audio.cterm)
+		sfx("error");
+	else
 		console.beep();
 }
 
@@ -346,7 +660,8 @@ function itemDemoCost(item) {
 }
 
 function spawnFish() {
-	while (state.fishPool.length < rules.fish_pool_max
+	var tries = 0;
+	while (++tries < 1000 && state.fishPool.length < rules.fish_pool_max
 		&& (state.fishPool.length < rules.fish_pool_min || Math.random() < rules.fish_spawn_potential)) {
 		var x, y;
 		if (state.fishPool.length && Math.random() < rules.fish_school_potential) {
@@ -383,7 +698,8 @@ function assessItems(add_damage) {
 				if (damageMap[y][x] > rules.item[item].max_damage) {
 					var cause = "Age";
 					if (item == ITEM_CROPS)
-						cause = "Drought"
+						cause = "Drought";
+					sfx("lost");
 					alert(item_list[item].name + " Lost to Damage/" + cause);
 					drawCell(x, y, BLINK);
 					pendingUpdate.push({ x: x, y: y});
@@ -432,8 +748,11 @@ function refreshMap()
 }
 
 function refreshScreen(cls) {
-	if (cls === true)
+	if (cls === true) {
+		if (glyph.font && !fontOn())
+			selectGlyphs(false);
 		console.clear(LIGHTGRAY);
+	}
 	refreshMap();
 	drawUI(/* verbosity: */2);
 }
@@ -453,18 +772,90 @@ function cellFishCount(x, y) {
 	return count;
 }
 
-function landChar(char)
+// Water, or the edge of the map, at x,y
+function waterAt(x, y)
 {
-	switch (char) {
+	return !cellOnMap(x, y) || map[y][x] === WATER;
+}
+
+// Land with water on side d (n, s, e or w) only: a rough shore, stepping
+// down to a neighboring half-water cell on the same shore
+function shoreChar(d, x, y)
+{
+	const half = { n: LAND_N, s: LAND_S, e: LAND_E, w: LAND_W }[d];
+	const ends = (d === "n" || d === "s")
+		? [["e", x + 1, y], ["w", x - 1, y]]
+		: [["n", x, y - 1], ["s", x, y + 1]];
+	for (var i = 0; i < ends.length; ++i) {
+		var ex = ends[i][1], ey = ends[i][2];
+		if (cellOnMap(ex, ey) && map[ey][ex] === half)
+			return glyph["land_step_" + d + "_" + ends[i][0]];
+	}
+	return glyph["land_shore_" + d];
+}
+
+// Water, or the edge of the map, within r cells (in any direction) of x,y
+function waterWithin(x, y, r)
+{
+	for (var dy = -r; dy <= r; ++dy)
+		for (var dx = -r; dx <= r; ++dx)
+			if (waterAt(x + dx, y + dy))
+				return true;
+	return false;
+}
+
+// The land at x,y, with its corners rounded where it meets water on two or
+// more sides (the rounded glyphs are the plain ones in CP437)
+function landChar(ter, x, y)
+{
+	var n = waterAt(x, y - 1);
+	var s = waterAt(x, y + 1);
+	var e = waterAt(x + 1, y);
+	var w = waterAt(x - 1, y);
+	// The font's rocks have flat edges, so rocks at the water's edge (in a
+	// map file) are drawn as coast instead
+	if (ter === ROCKS && glyph.font && waterWithin(x, y, 1))
+		ter = LAND;
+	switch (ter) {
 		default:
-		case ROCKS:  return CHAR_ROCKS;
-		case LAND:   return CHAR_LAND;
-		case LAND_N: return CHAR_LAND_N;
-		case LAND_S: return CHAR_LAND_S;
-		case LAND_E: return CHAR_LAND_E;
-		case LAND_W: return CHAR_LAND_W;
+		case ROCKS:
+			return glyph.rocks;
+		case LAND:
+			switch (n + s + e + w) {
+				case 4:
+					return glyph.land_islet;
+				case 3:
+					return glyph["land_cap_" + (!s ? "n" : !n ? "s" : !w ? "e" : "w")];
+				case 2:
+					if (n != s)
+						return glyph["land_" + (n ? "n" : "s") + (e ? "e" : "w")];
+					return glyph[n ? "land_shore_ns" : "land_shore_ew"];
+				case 1:
+					return shoreChar(n ? "n" : s ? "s" : e ? "e" : "w", x, y);
+			}
+			// Water only diagonally: an inner corner of the coast
+			if (waterAt(x + 1, y - 1))
+				return glyph.land_inner_ne;
+			if (waterAt(x - 1, y - 1))
+				return glyph.land_inner_nw;
+			if (waterAt(x + 1, y + 1))
+				return glyph.land_inner_se;
+			if (waterAt(x - 1, y + 1))
+				return glyph.land_inner_sw;
+			return glyph.land;
+		case LAND_N:
+			return glyph["land_n" + (e && w ? "_ew" : e ? "_e" : w ? "_w" : "")];
+		case LAND_S:
+			return glyph["land_s" + (e && w ? "_ew" : e ? "_e" : w ? "_w" : "")];
+		case LAND_E:
+			return glyph["land_e" + (n && s ? "_ns" : n ? "_n" : s ? "_s" : "")];
+		case LAND_W:
+			return glyph["land_w" + (n && s ? "_ns" : n ? "_n" : s ? "_s" : "")];
 	}
 }
+
+// The storm's 3x3 cells, by row then column, for its glyph names
+const STORM_CELLS = ["nw", "n", "ne", "w", "c", "e", "sw", "s", "se"];
 
 function drawCell(x, y, more_attr, move_cursor) {
 	x = Math.floor(x);
@@ -477,13 +868,16 @@ function drawCell(x, y, more_attr, move_cursor) {
 	var homeland = isLand ? state.homeland && pathToHomeland(x, y) : true;
 	var bg_attr = isLand ? (homeland ? BG_GREEN : BG_CYAN) : BG_BLUE;
 	var attr = isLand ? (BLUE | bg_attr) : (LIGHTBLUE | bg_attr);
-	var char = isLand ? landChar(map[y][x]) : CHAR_WATER;
+	var char = isLand ? landChar(map[y][x], x, y) : glyph.water;
+	// The font's rocks are boulders, not a water-colored shade
+	if (glyph.font && char === glyph.rocks)
+		attr = LIGHTGRAY | bg_attr;
 	if (!isLand && onWave(x, y))
-		char = CHAR_WAVE;
+		char = glyph.wave;
 	// Check Fish Pool
 	var fish_count = cellFishCount(x, y);
 	if (fish_count > 0) {
-		char = fish_count <= rules.fish_avg_school ? CHAR_FISH1 : CHAR_FISH2;
+		char = fish_count <= rules.fish_avg_school ? glyph.fish : glyph.fish_school;
 		if ((x ^ state.turn) & 1)
 			attr = HIGH | BLACK | bg_attr;
 	}
@@ -491,7 +885,7 @@ function drawCell(x, y, more_attr, move_cursor) {
 		var front = Math.floor(state.merchant.x) === x && Math.floor(state.merchant.y) === y;
 		var tail = Math.floor(state.merchant.x) - 1 === x && Math.floor(state.merchant.y) === y && !isLand;
 		if (front || tail) {
-			char = front ? CHAR_MERCHANT : CHAR_MERCTAIL;
+			char = front ? glyph.merchant : glyph.merchant_tail;
 			attr = BG_BLUE | YELLOW | HIGH;
 		}
 	}
@@ -500,7 +894,7 @@ function drawCell(x, y, more_attr, move_cursor) {
 		var front = Math.floor(pirate.x) === x && Math.floor(pirate.y) === y;
 		var tail = Math.floor(pirate.x) + 1 === x && Math.floor(pirate.y) === y && !isLand;
 		if (front || tail) {
-			char = front ? CHAR_PIRATE : CHAR_PIRATAIL;
+			char = front ? glyph.pirate : glyph.pirate_tail;
 			attr = BG_BLUE | RED | HIGH;
 		}
 	}
@@ -575,52 +969,64 @@ function drawCell(x, y, more_attr, move_cursor) {
 		var rx = Math.floor(state.rain.x),
 			ry = Math.floor(state.rain.y);
 		if (y == ry && Math.abs(x - rx) <= 2) {
-			attr = HIGH | BG_LIGHTGRAY;
-			char = "\xB1";
+			if (glyph.font) { // a white cloud over the cell's own background
+				attr = WHITE | HIGH | bg_attr;
+				char = (x - rx == -2) ? glyph.cloud_w
+					: (x - rx == 2) ? glyph.cloud_e : glyph.cloud;
+			} else {
+				attr = HIGH | BG_LIGHTGRAY;
+				char = glyph.cloud;
+			}
 		} else if (y == ry + 1 && Math.abs(x - rx) <= 2) {
-			char = (tick & 1) ? "\xB0" : "\xB2";
+			char = (tick & 1) ? glyph.rain1 : glyph.rain2;
 			attr &= ~(HIGH | BLINK);
 			attr |= LIGHTGRAY;
-			if (tick & 1)
+			if ((tick & 1) && !glyph.font) // CP437 rain alternates shades
 				attr = (attr >> 4) | ((attr & 0x0f) << 4);
 		}
 	}
 	if (state.storm.active) {
 		var sx = Math.floor(state.storm.x),
 			sy = Math.floor(state.storm.y);
-		if (x === sx && y === sy) {
-			char = "\xDB";
+		if (glyph.font) {
+			if (Math.abs(y - sy) <= 1 && Math.abs(x - sx) <= 1) {
+				char = glyph["storm_" + ((tick & 1) + 1) + "_"
+					+ STORM_CELLS[(y - sy + 1) * 3 + (x - sx + 1)]];
+				attr |= WHITE | HIGH;
+			}
+		} else if (x === sx && y === sy) {
+			char = glyph.storm;
 			attr |= WHITE | HIGH;
 		} else if (Math.abs(y - sy) <= 1 && Math.abs(x - sx) <= 1) {
 //			char = "\xB0";
 			switch (tick % 4) {
 				case 0:
 					if (x === sx)
-						char = "\xB2";
+						char = glyph.storm_dense;
 					else if ((x === sx + 1 && y < sy)
 						|| (x === sx - 1 && y > sy))
-						char = "\xB1";
+						char = glyph.storm_light;
 					break;
 				case 1:
 					if ((x === sx - 1 && y < sy)
 						|| (x === sx + 1 && y > sy))
-						char = "\xB2";
+						char = glyph.storm_dense;
 					else if (x === sx)
-						char = "\xB1";
+						char = glyph.storm_light;
 					break;
 				case 2:
 					if (y === sy)
-						char = "\xB2";
+						char = glyph.storm_dense;
 					else if ((x === sx - 1 && y < sy)
 						|| (x === sx + 1 && y > sy))
-						char = "\xB1";
+						char = glyph.storm_light;
 					break;
 				case 3:
 					if ((x === sx + 1 && y < sy)
 						|| (x === sx - 1 && y > sy))
-						char = "\xB2";
+						char = glyph.storm_dense;
 					else if (y === sy)
-						char = "\xB1";
+						char = glyph.storm_light;
 					break;
 			}
 			attr |= WHITE | HIGH;
@@ -676,7 +1082,7 @@ function handleRainfall() {
 			var item = itemMap[y][x];
 			if (!item)
 				continue;
-			if (Math.abs(sx - x) <= 1 && Math.abs(sy - y) <= 1) {
+			if (state.storm.active && Math.abs(sx - x) <= 1 && Math.abs(sy - y) <= 1) {
 				var msg = "Storm Damage";
 				var dd = rules.storm_damage;
 				if (item == ITEM_CROPS || item == ITEM_ANIMALS) {
@@ -685,9 +1091,13 @@ function handleRainfall() {
 					if (!state.martialLaw)
 						state.gold += rules.rain_gold_value;
 				}
+				if (dd > 0) {
+					damageItem(x, y, "Storm", dd);
+					continue;
+				}
 				damageMap[y][x] = Math.max(0, damageMap[y][x] + dd);
 				alert(item_list[item].name + " received " + msg);
-			} else if (Math.abs(rx - x) <= 3 && Math.abs(ry - y) <= 1) {
+			} else if (state.rain.active && Math.abs(rx - x) <= 3 && Math.abs(ry - y) <= 1) {
 				if (item == ITEM_CROPS || item == ITEM_ANIMALS) {
 					damageMap[y][x] = Math.max(0, damageMap[y][x] - rules.rain_healing);
 					if (!state.martialLaw)
@@ -802,7 +1212,8 @@ function handleEconomics() {
 			poptax = Math.floor(state.pop * rules.pop_tax_multiple);
         state.rebels = Math.max(0, state.rebels - (item_list[ITEM_SCHOOL].count * rules.rebel_education_multiplier));
 		if (state.martialLaw) {
-			announce(format("\x01h\x01hMATIAL LAW \x01yRound costs: -\x01w$%u\x01y and +\x01w%u\x01y Food"
+			sfx("deficit");
+			announce(format("\x01h\x01rMARTIAL LAW \x01yRound costs: -\x01w$%u\x01y and +\x01w%u\x01y Food"
 				, costs, add_food));
 			state.gold -= costs;
 		} else {
@@ -810,17 +1221,23 @@ function handleEconomics() {
 			debugLog("Income $" + income + " Taxes: $" + taxes + " PopTax: $" +
 				poptax + " LandTax: $" + landtax + " and Costs: $" + costs);
 			var revenue = (income + taxes + poptax + landtax) - costs;
-			announce(format("\x01y\x01hRound surplus: +\x01w$%u\x01y and +\x01w%u\x01y Food"
-				, revenue, add_food));
+			// Upkeep (negative tax) can exceed income
+			sfx(revenue < 0 ? "deficit" : "surplus");
+			announce(format("\x01y\x01hRound %s: %s\x01w$%u\x01y and +\x01w%u\x01y Food"
+				, revenue < 0 ? "deficit" : "surplus", revenue < 0 ? "-" : "+"
+				, Math.abs(revenue), add_food));
 			state.gold += revenue;
 		}
         if (state.food < (state.pop / 2)) {
             state.rebels = Math.min(100, state.rebels + rules.rebel_starvation_increase);
+            sfx("rebels");
             alert("\x01h\x01rSTARVATION! Rebels rising ...");
         } else if (state.pop > state.popCap) {
             state.rebels = Math.min(100, state.rebels + rules.rebel_underhoused_increase);
+            sfx("rebels");
             alert("\x01h\x01rHOUSING CRISIS! Rebels rising ...");
 		} else if (state.pop > edu) {
+			sfx("rebels");
 			alert("\x01h\x01rUnder-educated youth are getting rebellious!");
 			state.rebels = Math.min(100, state.rebels + rules.rebel_undereducated_increase);
 		}
@@ -1071,6 +1488,7 @@ next_pirate:
 						var reward = 0;
 						if (pirate.gold > 0)
 							reward = Math.floor(pirate.gold * rules.sunk_pirate_reward_multiplier);
+						sfx("sunk");
 						announce("\x01h\x01bPirate ship sunk by PT Boat! Reward: \x01w$" + reward);
 						state.gold += reward;
 						pendingUpdate.push({ x: px, y: py});
@@ -1084,6 +1502,7 @@ next_pirate:
 							var plunder = Math.floor(rules.item[ITEM_PTBOAT].cost * (0.5 + (0.5 * health)));
 							pirate.gold += plunder;
 							state.stats[ITEM_PTBOAT].sunk++;
+							sfx("plunder");
 							announce("\x01h\x01rPirates plundered \x01w$" + plunder + "\x01r from " + item_list[item].name);
 						}
 					}
@@ -1093,12 +1512,14 @@ next_pirate:
 					continue;
 				if (state.merchant.active && cellIsSame(state.merchant, {x:x, y:y})) {
 					pirate.attack = true;
-					if (fort_protected)
-						alert("Pirate attack on Merchat ship thwarted by Fort defense!");
-					else {
+					if (fort_protected) {
+						sfx("cannon");
+						alert("Pirate attack on Merchant ship thwarted by Fort defense!");
+					} else {
 						state.merchant.active = false;
 						var plunder  = Math.floor(state.merchant.gold * rules.pirate_merchant_plunder_multiplier);
 						pirate.gold += plunder ;
+						sfx("plunder");
 						announce("\x01h\x01rMerchant ship sunk by Pirates!  Pirates plundered \x01w$" + plunder);
 						state.stats.merchantsSunk++;
 						forceScrub(Math.floor(state.merchant.x), Math.floor(state.merchant.y), 1);
@@ -1110,15 +1531,17 @@ next_pirate:
 				if (item == ITEM_TRAWLER || (state.turn - pirate.last_attack) >= rules.pirate_land_attack_interval) {
 					pirate.attack = true;
 					pirate.last_attack = state.turn;
-					if (fort_protected)
+					if (fort_protected) {
+						sfx("cannon");
 						alert("Pirate attack on " + item_list[item].name + " thwarted by Fort defense!");
-					else {
+					} else {
 						var damage = item == ITEM_TRAWLER ? rules.pirate_sea_attack_damage : rules.pirate_land_attack_damage;
 						var plunder = Math.floor(rules.item[item].cost * (0.5 + (0.5 * itemHealth({ x:x, y:y }))));
 						if (damageItem(x, y, "Pirate attack", damage)) {
 							pirate.gold += plunder
 							if (item == ITEM_TRAWLER)
 								state.stats[ITEM_TRAWLER].sunk++;
+							sfx("plunder");
 							announce("\x01h\x01rPirates plundered \x01w$" + plunder + "\x01r from " + item_list[item].name);
 						}
 					}
@@ -1151,14 +1574,15 @@ function moveTrawlers() {
 		var moved = false;
 		var f
 		while (f = fish.pop()) {
-//			debugLog("closest fish: " + JSON.stringify(f));q
+//			debugLog("closest fish: " + JSON.stringify(f));
 			if (f.dist < 2) { // We're catching fish here, don't move!
 				continue next_trawler;
 			}
 			var nx = trawler.x + (f.x > trawler.x ? 1 : (f.x < trawler.x ? -1 : 0)),
 				ny = trawler.y + (f.y > trawler.y ? 1 : (f.y < trawler.y ? -1 : 0));
-			if (cellOnMap(nx, ny) && !cellIsLand(nx, ny) && !cellIsOccupied(nx, ny))
-				moved = moveItem(trawler.x, trawler.y, nx, ny);
+			if (cellOnMap(nx, ny) && !cellIsLand(nx, ny) && !cellIsOccupied(nx, ny)
+				&& (moved = moveItem(trawler.x, trawler.y, nx, ny)))
+				break;
 		}
 		if (!moved)
 			moveItem1rand(trawler.x, trawler.y, WATER, /* diagonal */true);
@@ -1179,9 +1603,10 @@ function handleRebels() {
 			var boats = getArrayOfItems(ITEM_PTBOAT);
             if (boats.length > 0) {
                 var target = boats[Math.floor(Math.random() * boats.length)];
-				if (itemIsAdjacent(target, ITEM_FORT))
-					alert("\x01h\x01rATTEMPTED Rebel-MUTINTY of PT Boat thwarted by Fort Defenses!");
-				else {
+				if (itemIsAdjacent(target, ITEM_FORT)) {
+					sfx("cannon");
+					alert("\x01h\x01rATTEMPTED Rebel-MUTINY of PT Boat thwarted by Fort Defenses!");
+				} else {
 					// The Mutiny occurs
 					state.pirate.push({ x:target.x, y:target.y,
 						gold: Math.floor(rules.pirate_gold * (0.5 + (0.5 * itemHealth({ x:target.x, y:target.y })))),
@@ -1190,7 +1615,7 @@ function handleRebels() {
 						moves: {}
 					});
 					destroyItem(target.x, target.y);
-					alarm();
+					sfx("rebels");
 					announce("\x01h\x01rMUTINY! Rebels stole a PT Boat!");
 					state.stats.mutinies++;
 					// Visual update
@@ -1208,9 +1633,10 @@ function handleRebels() {
 			if (items.length) {
 				var target = items[random(items.length)];
 				if (cellIsLand(target) && itemAt(target) != ITEM_FORT) {
-					if (itemIsAdjacent(target, ITEM_FORT))
+					if (itemIsAdjacent(target, ITEM_FORT)) {
+						sfx("cannon");
 						alert("\x01h\x01rATTEMPTED Rebel attack of " + item_list[itemAt(target)].name + " thwarted by Fort Defenses!");
-					else
+					} else
 						damageItem(target.x, target.y, "Rebel attack", rules.rebel_attack_damage);
 				}
 			}
@@ -1220,7 +1646,7 @@ function handleRebels() {
 
 function spawnMerchant() {
 	var ry = Math.floor(Math.random() * 20);
-//	debugLog("trying totrying to spawn merchant at " + xy_str(0, ry));
+//	debugLog("trying to spawn merchant at " + xy_str(0, ry));
 	if (cellIsWater(0, ry)) { // What if cell is occupied by boat?
 		state.merchant = {
 			active: true,
@@ -1232,6 +1658,7 @@ function spawnMerchant() {
 		};
 		debugLog("Merchant spawned at row " + ry);
 		drawCell(0, ry);
+		sfx("merchant");
 		alert("\x01g\x01hMerchant voyage sighted in the West!");
 		return true;
 	}
@@ -1253,6 +1680,7 @@ function spawnPirate() {
 		});
 		debugLog("Pirate spawned at row " + ry);
 		drawCell(MAP_RIGHT_COL, ry);
+		sfx("pirates");
 		alert("\x01r\x01hArgh, be wary Matey!  Pirates spied in the East!");
 		return true;
 	}
@@ -1265,6 +1693,7 @@ function spawnStorm() {
 	state.storm.x = MAP_RIGHT_COL + 1;
 	state.storm.y = Math.floor((MAP_MID_ROW / 2) + (Math.random() * (MAP_HEIGHT * 0.60)));
 	state.storm.bias = (Math.random() - Math.random()) * 1.5;
+	sfx("storm");
 	alert("\x01n\x01hSevere storm warning!");
 	debugLog("storm spawned at row " + state.storm.y
 		+ " with bias " + state.storm.bias);
@@ -1272,6 +1701,7 @@ function spawnStorm() {
 
 function spawnRain() {
 	state.rain.active = true;
+	sfx("rain");
 	state.rain.y = -1;
 	state.rain.x = 3 + Math.floor(Math.random() * (MAP_WIDTH - 3));
 	state.rain.bias = (Math.random() - Math.random()) * 3.0;
@@ -1512,17 +1942,20 @@ function handleWeather() {
 			forceScrub(0, sy, 2);
 		}
 		else if (itemMap[sy][sx]) {
+			sfx("lost");
 			announce("\x01h\x01rStorm destroyed " + item_list[itemMap[sy][sx]].name + "!");
 			destroyItem(sx, sy);
 		}
 		else if (state.merchant.active
 			&& compareXY(state.merchant, state.storm) == 0) {
+			sfx("lost");
 			announce("\x01h\x01rStorm destroyed Merchant ship!");
 			state.merchant.active = false;
 		}
 		else {
 			for (var pi = state.pirate.length - 1; pi >= 0; --pi) {
 				if (compareXY(state.pirate[pi], state.storm) == 0) {
+					sfx("sunk");
 					announce("\x01h\x01gStorm destroyed Pirate ship!");
 					state.pirate.splice(pi, 1);
 				}
@@ -1631,6 +2064,7 @@ function moveFish() {
 			}
 		}
 		// Check for Trawlers nearby
+		trawler_check:
 		for (var dx = -1; dx <= 1; dx++) {
 			for (var dy = -1; dy <= 1; dy++) {
 				var tx = f.x + dx,
@@ -1643,11 +2077,13 @@ function moveFish() {
 							state.gold += Math.floor(rules.fish_gold_value * count);
 						drawCell(f.x, f.y, BLINK);
 						pendingUpdate.push(f);
+						sfx("fish");
 						alert("\x01h\x01gFish caught!");
 						f.count -= count;
-						if (f.count < 1)
+						if (f.count < 1) {
 							state.fishPool.splice(i, 1); // Fish is caught
-						else
+							break trawler_check;
+						} else
 							debugLog(JSON.stringify(f));
 					}
 				}
@@ -1663,6 +2099,7 @@ function moveMerchant()
 		y: Math.floor(state.merchant.y),
 		active: state.merchant.active
 	};
+	var docked = false;
 
 	// Merchant (West to East)
 	if (state.merchant.active) {
@@ -1688,6 +2125,7 @@ function moveMerchant()
 			state.merchant.active = false;
 			if (!state.martialLaw && state.merchant.gold > 0) {
 				state.gold += state.merchant.gold;
+				sfx("trade");
 				announce("\x01h\x01yInternational Trade Successful! +\x01w$" + state.merchant.gold);
 				state.stats.intlTrades++;
 			}
@@ -1700,17 +2138,15 @@ function moveMerchant()
 			if (!state.martialLaw && state.merchant.gold && state.turn - state.merchant.last_dock >= rules.merchant_dock_interval) {
 				var amt = Math.min(state.merchant.gold, rules.merchant_dock_bonus);
 				state.gold += amt;
-				announce("\x01h\x01yMerchant Docked and Traded Successfulfly! +\x01w$" + amt);
+				sfx("trade");
+				announce("\x01h\x01yMerchant Docked and Traded Successfully! +\x01w$" + amt);
 				state.stats.dockTrades++;
 				state.merchant.gold -= amt;
 				if (state.merchant.gold < 1) {
 					state.merchant.active = false;
 					forceScrub(mx, my, 1);
 				} else {
-					drawCell(mx, my, BLINK);
-					drawCell(mx - 1, my, BLINK);
-					pendingUpdate.push(state.merchant.x, state.merchant.y);
-					pendingUpdate.push(state.merchant.x - 1, state.merchant.y);
+					docked = true;
 					state.merchant.last_dock = state.turn;
 				}
 			}
@@ -1722,10 +2158,11 @@ function moveMerchant()
 			// Try to move up or down around a coast line
 			if (!avoidStuff(state.merchant, /* eastward: */true, itemMap)) {
 				debugLog("MERCHANT BEACHED at " + xy_str(state.merchant));
+				sfx("lost");
 				alert("Merchant ship run aground and sunk");
 				if (debug_enabled) console.getkey();
 				state.merchant.active = false;
-			} else {+
+			} else {
 				debugLog("Merchant successfully avoided stuff by moving from " 
 					+ xy_str(state.merchant) + " to " + xy_str(nx, ny));
 			}
@@ -1743,6 +2180,14 @@ function moveMerchant()
 
 	if (oldMerc.active) forceScrub(oldMerc.x, oldMerc.y, 1);
 	if (state.merchant.active) forceScrub(state.merchant.x, state.merchant.y, 1);
+	if (docked) {
+		var dx = Math.floor(state.merchant.x),
+			dy = Math.floor(state.merchant.y);
+		drawCell(dx, dy, BLINK);
+		drawCell(dx - 1, dy, BLINK);
+		pendingUpdate.push({ x: dx, y: dy });
+		pendingUpdate.push({ x: dx - 1, y: dy });
+	}
 }
 
 function movePirate() {
@@ -1838,6 +2283,7 @@ function movePirate() {
 				var penalty = Math.floor(pirate.gold * rules.pirate_escape_penalty_multiplier);
 				state.gold = Math.max(0, state.gold - penalty);
 				state.stats.piratesEscaped++;
+				sfx("plunder");
 				announce("\x01h\x01rPirates escaped with loot ($" + pirate.gold + ") penalized -\x01w$" + penalty);
 			}
 			state.pirate.splice(pi, 1);
@@ -1851,6 +2297,7 @@ function movePirate() {
 			// Try to move up or down around a coast line
 			if (!avoidStuff(pirate, /* eastward: */false)) {
 				debugLog("PIRATE BEACHED at " + xy_str(pirate) + " after moves " + JSON.stringify(pirate.moves));
+				sfx("sunk");
 				alert("Pirate ship run aground and sunk");
 				if (debug_enabled) console.getkey();
 				state.pirate.splice(pi, 1);
@@ -1862,7 +2309,7 @@ function movePirate() {
 			pirate.moves[move_key] = 1;
 			pirate.x = nx;
 			pirate.y = ny;
-			debugLog("pirate move succesfully to open water at " + xy_str(pirate));
+			debugLog("pirate moved successfully to open water at " + xy_str(pirate));
 		}
 
 		// Redraw
@@ -1942,6 +2389,57 @@ var last_pop;
 var last_cap;
 var last_reb;
 
+// The lightbar over the command list (toggled with Tab)
+var command = {
+	active: false,	// arrow keys move the lightbar, not the map cursor
+	index: 0,		// selected entry in list
+	key: undefined,	// selected entry's key, to follow it as the list changes
+	list: []		// { row, key, text } from drawUI(): the selectable commands
+};
+const COMMAND_WIDTH = 80 - LEGEND_COL;
+
+// Draw the command list in rows first..last-1, the selected command
+// highlighted when the lightbar is active (an entry without a key is shown
+// but can't be selected)
+function drawCommands(first, last, entries) {
+	var list = entries.filter(function(e) { return e.key !== undefined; });
+	var index = -1;
+	for (var i = 0; i < list.length; ++i)
+		if (list[i].key === command.key)
+			index = i;
+	if (index < 0)
+		index = Math.min(command.index, list.length - 1);
+	command.list = list;
+	command.index = index;
+	command.key = list[index].key;
+	for (var r = first; r < last; ++r) {
+		console.gotoxy(LEGEND_COL, r);
+		for (var i = 0; i < entries.length; ++i) {
+			if (entries[i].row !== r)
+				continue;
+			// The Tab hint shares the shortest entry's row
+			var hint = (entries[i].key !== 'H') ? ""
+				: command.active ? "  \x01n\x01h\x01k[Tab] Map" : "  \x01n\x01h\x01k[Tab] Menu";
+			if (command.active && entries[i] === list[index]) {
+				console.attributes = BG_CYAN | WHITE | HIGH;
+				console.print(format("%-*s", COMMAND_WIDTH - strip_ctrl(hint).length
+					, strip_ctrl(entries[i].text)));
+			} else
+				console.putmsg(entries[i].text);
+			console.putmsg(hint);
+		}
+		console.attributes = LIGHTGRAY;
+		cond_cleartoeol(); // a full-width entry has wrapped to the next row
+	}
+}
+
+// Move the lightbar by delta entries, wrapping at the ends
+function moveCommand(delta) {
+	var count = command.list.length;
+	command.index = (command.index + delta + count) % count;
+	command.key = command.list[command.index].key;
+}
+
 function drawUI(verbose) {
 	var lx = LEGEND_COL;
 	var ly = 1;
@@ -2012,39 +2510,38 @@ function drawUI(verbose) {
 		console.putmsg("  \x01g\x01hSigns of Fish");
 	cond_cleartoeol();
 
-	console.gotoxy(lx, ly++);
+	// Commands, one per row (a row is left blank when its command isn't
+	// available, so the others stay put)
+	var entries = [];
+	var row = ly;
+	var add = function(key, text) {
+		entries.push({ row: row, key: key, text: text });
+	};
 	if (state.in_progress && itemIsBoat(item_key))
-		console.putmsg("\x01n[\x01hL\x01n]" + (anchorMap[state.cursor.y][state.cursor.x] ? "ift" : "ower") + " Anchor");
+		add('L', "\x01n[\x01hL\x01n]" + (anchorMap[state.cursor.y][state.cursor.x] ? "ift" : "ower") + " Anchor");
 	else if (state.in_progress && item_key)
-		console.putmsg("\x01n[" + demo_attr + "Del\x01n] Demolish " + demo_cost);
+		add(KEY_DEL, "\x01n[" + demo_attr + "Del\x01n] Demolish " + demo_cost);
 	else if (!state.started || state.in_progress)
-		console.putmsg("\x01n[" + build_attr + "Enter\x01n] Build Item");
-	cond_cleartoeol();
-	console.gotoxy(lx, ly++);
+		add('\r', "\x01n[" + build_attr + "Enter\x01n] Build Item");
+	row++;
 	if (state.in_progress && !item_key && state.lastbuilt)
-		console.putmsg("\x01n[" + build_attr + "Spc\x01n] " + item_list[state.lastbuilt].name
+		add(' ', "\x01n[" + build_attr + "Spc\x01n] " + item_list[state.lastbuilt].name
 			+ " \x01y\x01h$" + rules.item[state.lastbuilt].cost);
-	cond_cleartoeol();
-	console.gotoxy(lx, ly++);
-
+	row++;
 	if (state.in_progress)
-		console.putmsg("\x01n[\x01h+\x01n/\x01h-\x01n] Adjust Speed");
-	console.cleartoeol();
-	console.gotoxy(lx, ly++);
+		add(undefined, "\x01n[\x01h+\x01n/\x01h-\x01n] Adjust Speed"); // two keys: not in the lightbar
+	row++;
 	if (state.log.length)
-		console.putmsg("\x01n[\x01hN\x01n]ews");
-	console.cleartoeol();
-	console.gotoxy(lx, ly++);
+		add('N', "\x01n[\x01hN\x01n]ews");
+	row++;
 	if (state.in_progress)
-		console.putmsg("\x01n[\x01hM\x01n]artial Law: " + (state.martialLaw > 0 ? ("\x01h\x01r" + state.martialLaw) : "\x01nOFF"));
-	console.cleartoeol();
-	console.gotoxy(lx, ly++);
-	console.putmsg("\x01n[\x01hH\x01n]elp\x01>");
-	console.gotoxy(lx, ly++);
-	console.putmsg("\x01n[\x01hQ\x01n]uit");
-	if (state.in_progress)
-		console.putmsg("/Pause Game");
-	console.cleartoeol();
+		add('M', "\x01n[\x01hM\x01n]artial Law: " + (state.martialLaw > 0 ? ("\x01h\x01r" + state.martialLaw) : "\x01nOFF"));
+	row++;
+	add('H', "\x01n[\x01hH\x01n]elp");
+	row++;
+	add('Q', "\x01n[\x01hQ\x01n]uit" + (state.in_progress ? "/Pause Game" : ""));
+	row++;
+	drawCommands(ly, row, entries);
 
 	if (verbose) {
 
@@ -2151,10 +2648,10 @@ function buildItem(type) {
 		return false;
 	}
 	if (type == ITEM_DOCK) {
-		if (map[state.cursor.y][state.cursor.x - 1] != WATER
-			&& map[state.cursor.y][state.cursor.x + 1] != WATER
-			&& map[state.cursor.y - 1][state.cursor.x] != WATER
-			&& map[state.cursor.y + 1][state.cursor.x] != WATER) {
+		if (!cellIsWater(state.cursor.x - 1, state.cursor.y)
+			&& !cellIsWater(state.cursor.x + 1, state.cursor.y)
+			&& !cellIsWater(state.cursor.x, state.cursor.y - 1)
+			&& !cellIsWater(state.cursor.x, state.cursor.y + 1)) {
 			alarm();
 			alert("Docks should be built near water");
 			return false;
@@ -2201,6 +2698,7 @@ function buildItem(type) {
 		assessHomeland();
 		refreshMap();
 	}
+	sfx("build");
 	alert(msg);
 	++state.stats[type].built;
 	if (itemIsBoat(type) && state.stats[type].built == 1)
@@ -2222,9 +2720,10 @@ function damageItem(x, y, cause, count) {
 		pendingUpdate.push({ x: x, y: y});
 		destroyed = destroyItem(x, y);
 	}
-	if (destroyed)
+	if (destroyed) {
+		sfx("lost");
 		announce("\x01r\x01h" + cause + " damaged and destroyed " + item_list[item].name + "!");
-	else
+	} else
 		alert(cause + " damaged " + item_list[item].name + "!");
 	return destroyed;
 }
@@ -2259,19 +2758,54 @@ function showBuildMenu() {
 	console.gotoxy(menuX + 2, menuY++);
 	console.putmsg(format("\x01h\x01b\xfe \x01wBuy and Build an Item \x01b\xfe \x01n\x01cRules: \x01h%-11.11s \x01w\xfe", rules.name));
 	menuY++
-	for (var i in item_list) {
-		var item = item_list[i];
-		console.gotoxy(menuX + 2, menuY++);
-		console.putmsg(format("\x01h\x01b(\x01w%s\x01b)\x01n %-10s \x01h\x01g$\x01w%3d \x01b\xAF \x01c%s"
-			, i, item.name, rules.item[i].cost, item.shadow));
-	}
+	var first = menuY;
+	var keys = Object.keys(item_list);
+	menuY += keys.length;
 	if (state.lastbuilt) {
 		console.gotoxy(menuX + 4, ++menuY);
 		console.putmsg("Last built: \x01h" + item_list[state.lastbuilt].name);
 		console.putmsg("\x01n (SPACE to build again)");
 	}
-	hideCursor();
-	var cmd = console.getkey(K_UPPER | K_NOSPIN);
+
+	// A lightbar (Up/Down and Enter) as well as the hotkeys, starting on
+	// the last item built
+	var index = Math.max(0, keys.indexOf(state.lastbuilt));
+	var cmd;
+	while (cmd === undefined && bbs.online && !js.terminated) {
+		for (var n = 0; n < keys.length; ++n) {
+			var i = keys[n];
+			var item = item_list[i];
+			var text = format("\x01h\x01b(\x01w%s\x01b)\x01n %-10s \x01h\x01g$\x01w%3d \x01b\xAF \x01c%s"
+				, i, item.name, rules.item[i].cost, item.shadow);
+			console.gotoxy(menuX + 2, first + n);
+			if (n === index) {
+				console.attributes = BG_CYAN | WHITE | HIGH;
+				console.print(format("%-46s", strip_ctrl(text)));
+			} else {
+				console.putmsg(text);
+				console.attributes = BG_BLACK | LIGHTGRAY;
+				console.write(format("%*s", Math.max(0, 46 - strip_ctrl(text).length), ""));
+			}
+		}
+		hideCursor();
+		var key = console.getkey(K_UPPER | K_NOSPIN | K_EXTKEYS);
+		switch (key) {
+			case '8':
+			case KEY_UP:
+				index = (index + keys.length - 1) % keys.length;
+				break;
+			case '2':
+			case KEY_DOWN:
+				index = (index + 1) % keys.length;
+				break;
+			case '\r':
+				cmd = keys[index];
+				break;
+			default:
+				cmd = key; // an item's key, Space, or anything else to cancel
+				break;
+		}
+	}
 	for (var y = 0; y < MAP_HEIGHT; y++)
 		drawRow(/* starting at x */0, y);
 	if (cmd == ' ')
@@ -2307,6 +2841,8 @@ function saveHighScore(title) {
 };
 
 function firstWord(str) {
+	if (!str)
+		return "";
 	var i = str.indexOf(' ');
 	if (i > 0)
 		return str.slice(0, i);
@@ -2314,6 +2850,7 @@ function firstWord(str) {
 }
 
 function showHighScores(return_to) {
+	fontOff();
 	console.aborted = false;
 	console.clear();
 	console.putmsg("\x01h\x01y--- Synchronet UTOPIA Hall Of Fame ---\r\n\r\n" +
@@ -2331,6 +2868,7 @@ function showHighScores(return_to) {
 };
 
 function finishGame() {
+	fontOff();
 	console.aborted = false;
 	state.in_progress = false;
 	var score = calculateScore();
@@ -2347,7 +2885,7 @@ function finishGame() {
 	console.putmsg("\x01h\x01c- Treasury Gold:       " + state.gold + "\r\n");
 	console.putmsg("\x01h\x01r- Rebel Unrest:        " + state.rebels + "%\r\n");
 	console.putmsg("\x01n\x01g- Dock Trades:         " + state.stats.dockTrades + "\r\n");
-	console.putmsg("\x01n\x01g- Internationl Trades: " + state.stats.intlTrades + "\r\n");
+	console.putmsg("\x01n\x01g- International Trades: " + state.stats.intlTrades + "\r\n");
 	console.putmsg("\x01n\x01g- Merchants Sunk:      " + state.stats.merchantsSunk + "\r\n");
 	console.putmsg("\x01h\x01m- Pirates Defeated:    " + state.stats.piratesSunk + "\r\n");
 	console.putmsg("\x01h\x01m- Pirates Absconded:   " + state.stats.piratesEscaped + "\r\n");
@@ -2516,33 +3054,55 @@ function handleQuit() {
 	console.gotoxy(LEGEND_COL, y++);
 	console.cleartoeol();
 
-	if (state.in_progress) {
-		console.gotoxy(LEGEND_COL, y++);
-		console.print("\x01c[\x01wS\x01c]ave");
-		console.cleartoeol();
-	}
-	if (state.started) {
-		console.gotoxy(LEGEND_COL, y++);
-		console.print("\x01c[\x01wF\x01c]inish");
-		console.cleartoeol();
-	}
-	console.gotoxy(LEGEND_COL, y++);
-	console.print("\x01r[\x01wA\x01r]bandon");
-	console.cleartoeol();
-	console.gotoxy(LEGEND_COL, y++);
-	console.print("\x01c[\x01wC\x01c]ontinue");
-	console.cleartoeol();
-	console.gotoxy(LEGEND_COL, y++);
-	console.print("\x01c[\x01wV\x01c]iew High Scores");
-	console.cleartoeol();
-
+	var choices = [];
+	if (state.in_progress)
+		choices.push({ key: 'S', text: "\x01c[\x01wS\x01c]ave" });
+	if (state.started)
+		choices.push({ key: 'F', text: "\x01c[\x01wF\x01c]inish" });
+	choices.push({ key: 'A', text: "\x01r[\x01wA\x01r]bandon" });
+	choices.push({ key: 'C', text: "\x01c[\x01wC\x01c]ontinue" });
+	choices.push({ key: 'V', text: "\x01c[\x01wV\x01c]iew High Scores" });
+	var first = y;
+	y += choices.length;
 	while (y <= MAP_BOTTOM_ROW + 1) {
 		console.gotoxy(LEGEND_COL, y++);
 		console.cleartoeol();
 	}
 
-	hideCursor();
-	var choice = console.getkey(K_UPPER | K_NOSPIN);
+	// A lightbar (Up/Down and Enter) as well as the hotkeys, starting on
+	// Continue
+	var index = choices.length - 2;
+	var choice;
+	while (choice === undefined && bbs.online && !js.terminated) {
+		for (var i = 0; i < choices.length; ++i) {
+			console.gotoxy(LEGEND_COL, first + i);
+			if (i === index) {
+				console.attributes = BG_CYAN | WHITE | HIGH;
+				console.print(format("%-*s", COMMAND_WIDTH, strip_ctrl(choices[i].text)));
+			} else
+				console.putmsg(choices[i].text);
+			console.attributes = LIGHTGRAY;
+			console.cleartoeol();
+		}
+		hideCursor();
+		var key = console.getkey(K_UPPER | K_NOSPIN | K_EXTKEYS);
+		switch (key) {
+			case '8':
+			case KEY_UP:
+				index = (index + choices.length - 1) % choices.length;
+				break;
+			case '2':
+			case KEY_DOWN:
+				index = (index + 1) % choices.length;
+				break;
+			case '\r':
+				choice = choices[index].key;
+				break;
+			default:
+				choice = key; // any other key continues, as before
+				break;
+		}
+	}
 	console.gotoxy(1, 24);
 	if (choice === 'S' && state.in_progress) {
 		console.putmsg("\r\x01n\x01hSee you next time, Governor!  Returning to " + system.name + " ...\x01n\x01>");
@@ -2631,7 +3191,9 @@ function genMap() {
 				case 0:
 					continue;
 				case 1:
-					if (terIsAdjacent(x, y, WATER))
+					// Rocks near the shore, but not on it: the font's
+					// coast glyphs can't round off a rock's edges
+					if (!terIsAdjacent(x, y, WATER) && waterWithin(x, y, 2))
 						map[y][x] = ROCKS;
 					continue;
 			}
@@ -2688,9 +3250,13 @@ function main () {
 			settings.intro_msg = js.exec_dir + ini.intro_msg;
 		if (ini.tick_interval)
 			settings.tick_interval = ini.tick_interval;
+		if (ini.font_slot)
+			settings.font_slot = parseInt(ini.font_slot, 10);
 	}
 
 	state.tick_interval = settings.tick_interval;
+	loadFont();
+	initAudio();
 
 	if (console.optimize_gotoxy !== undefined) {
 		js.on_exit("console.optimize_gotoxy = " + console.optimize_gotoxy);
@@ -2738,7 +3304,7 @@ function main () {
 				return;
 			if (choice < maps.length) {
 				map_file = js.exec_dir + maps[choice].filename;
-				state.map_name = maps[choice].name;
+				state.map_name = maps[choice].name || maps[choice].filename;
 			}
 		}
 		if (!map_file || !loadMap(map_file)) {
@@ -2782,6 +3348,7 @@ function main () {
 		pushMsg("\x01wBuild\x01c to claim your homeland!");
 	}
 	assessHomeland();
+	selectGlyphs(fontOn());
 	refreshScreen(true);
 	var lastTick = system.timer;
 	while (bbs.online && !js.terminated) {
@@ -2791,6 +3358,7 @@ function main () {
 				if (state.turn < rules.max_turns) {
 					handleWeather();
 					handleRainfall();
+					weatherSounds();
 					if (tick % rules.turn_interval == 0) {
 						state.turn++;
 						handlePendingUpdates();
@@ -2807,6 +3375,7 @@ function main () {
 					tick++;
 				}
 				else {
+					sfx("fanfare");
 					alert("\x01h\x01rYour term as Governor is over, [\x01wQ\x01r]uit to see your score.");
 					state.in_progress = false;
 					drawUI(/* verbosity */1);
@@ -2820,6 +3389,56 @@ function main () {
 		console.aborted = false;
 		var key = k.toUpperCase();
 		var cursor = { x: state.cursor.x, y: state.cursor.y };
+
+		if (key === '\t') {
+			command.active = !command.active;
+			drawUI();
+			continue;
+		}
+		if (key === '\x1b') {
+			var seq = readEscSequence();
+			if (seq === "[11~" || seq === "OP") // F1: SyncTERM, VT100/xterm
+				key = 'H';
+			else if (seq || !command.active)
+				continue; // not a control key for console.handle_ctrlkey()
+		}
+		if (command.active) {
+			switch (key) {
+				case '8':
+				case KEY_UP:
+					moveCommand(-1);
+					drawUI();
+					continue;
+				case '2':
+				case KEY_DOWN:
+					moveCommand(1);
+					drawUI();
+					continue;
+				case '\x1b':
+					command.active = false;
+					drawUI();
+					continue;
+				case '4':
+				case KEY_LEFT:
+				case '6':
+				case KEY_RIGHT:
+				case '1':
+				case '3':
+				case '7':
+				case '9':
+				case KEY_HOME:
+				case KEY_END:
+				case KEY_PAGEUP:
+				case KEY_PAGEDN:
+					continue; // the map cursor stays put
+				case '\r':
+					key = command.key;
+					// Commands on the map cell return to the map cursor
+					if (key === '\r' || key === ' ' || key === KEY_DEL || key === 'L')
+						command.active = false;
+					break;
+			}
+		}
 
 		switch (key) {
 			case KEY_HOME:
@@ -2883,7 +3502,10 @@ function main () {
 				break;
 			case CTRL_A:
 				state.mute = !state.mute;
-				alert("\x01n\x01cAudio is now: \x01h" + (state.mute ? "Muted" : "On"));
+				if (audio.cterm || state.mute)
+					alert("\x01n\x01cAudio is now: \x01h" + (state.mute ? "Muted" : "On"));
+				else
+					alert("\x01n\x01cAudio is on, but " + audio.why_not);
 				drawUI(1);
 				break;
 			case '0':
@@ -2908,10 +3530,12 @@ function main () {
 			case 'M':
 				if (state.in_progress && state.martialLaw === 0) {
 					state.martialLaw = rules.martial_law_length;
+					sfx("martial");
 					announce("MARTIAL LAW!");
 				}
 				break;
 			case 'N':
+				fontOff();
 				console.clear(LIGHTGRAY);
 				for (var i = state.log.length - 1; i >= 0  && !console.aborted; --i) {
 					var entry = state.log[i];
@@ -2922,12 +3546,7 @@ function main () {
 				break;
 			case '?':
 			case 'H':
-				if (file_exists(HELP_FILE)) {
-					console.clear();
-					console.printfile(HELP_FILE, P_SEEK | P_PCBOARD | P_MARKUP | P_HIDEMARKS);
-					console.attributes = LIGHTGRAY;
-					console.pause();
-				}
+				showHelp();
 				refreshScreen(true);
 				break;
 			case 'Q':
@@ -2941,6 +3560,7 @@ function main () {
 					var dc = itemDemoCost(itemMap[state.cursor.y][state.cursor.x]);
 					if (state.gold >= dc) {
 						state.gold -= dc;
+						sfx("demolish");
 						announce("\x01m\x01hDemolished "
 							+ item_list[itemMap[state.cursor.y][state.cursor.x]].name
 							+ " for $" + dc);
@@ -2976,8 +3596,10 @@ function main () {
 					drawUI(1);
 					break;
 				}
-				if (console.handle_ctrlkey(key)) {
-					console.pause();
+				if (key < ' ') {
+					fontOff();
+					if (console.handle_ctrlkey(key))
+						console.pause();
 					refreshScreen(true);
 				}
 				break;
@@ -2999,7 +3621,9 @@ try {
 } catch (e) {
 	console.newline();
 	console.cleartoeol();
-	js.global.alert("Utopia Error: " + e.message + " line " + e.lineNumber)
+	console.attributes = LIGHTGRAY;
+	console.print("Utopia Error: " + e.message + " line " + e.lineNumber + "\r\n");
+	console.pause();
 	js.global.log(LOG_WARNING, e.message + " line " + e.lineNumber);
 }
 if (state.in_progress)
