@@ -3407,9 +3407,12 @@ function main () {
 				}
 				else {
 					sfx("fanfare");
-					alert("\x01h\x01rYour term as Governor is over, [\x01wQ\x01r]uit to see your score.");
+					alert("\x01h\x01rYour term as Governor is over.");
 					state.in_progress = false;
 					drawUI(/* verbosity */1);
+					if (handleQuit())
+						return;
+					drawUI(2);
 				}
 			}
 			lastTick = system.timer;
