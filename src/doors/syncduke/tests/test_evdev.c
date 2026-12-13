@@ -7,9 +7,9 @@
  * Companion to test_kitty.c (kitty protocol) and test_keymap.c (legacy byte path).
  * Build + run:
  *
- *   cc -I../Game/src -I../../termgfx -o /tmp/test_evdev test_evdev.c \
+ *   cc -I../Game/src -I../../termgfx -I../../../xpdev -ffunction-sections -Wl,--gc-sections -o ../build/test_evdev test_evdev.c \
  *      ../syncduke_input.c ../../termgfx/caps.c ../../termgfx/keymode.c \
- *      ../../termgfx/sixel.c && /tmp/test_evdev
+ *      ../../termgfx/sixel.c ../../termgfx/controller.c ../../termgfx/termgfx_plat.c && ../build/test_evdev
  *
  * syncduke_door.c is NOT linked: it now reaches the door32/idle/config layers, which
  * would drag in xpdev for a key test. Its handful of entry points are stubbed below.
@@ -276,6 +276,21 @@ int main(void)
 		chk("hi-rtt turn release", syncduke_key_turn, 0);
 		g_test_rtt = 0;
 	}
+
+	/* Detect capability 9 beyond the first 16 parameters. Physical fire and
+	 * keyboard fire then have independent release edges. */
+	feed("\x1b[<0;8;10;11;12;13;14;15;16;17;18;19;20;21;22;23;9c\x1b[=1;42;2;1J\x1b[=2;42;1;288;0;1J\x1b[=4;42J");
+	syncduke_input_pump(pp[0], 31, 1);
+	feed("\x1b[=3;42;1;288;1J\x1b[=4;42J");
+	syncduke_input_pump(pp[0], 32, 1);
+	chk("joystick trigger fires", syncduke_input_pop_raw(), spc);
+	feed("\x1b[=57K\x1b[=57k");
+	syncduke_input_pump(pp[0], 33, 1);
+	chk("keyboard leaves pad held", syncduke_input_has_raw(), 0);
+	feed("\x1b[=5;42J");
+	syncduke_input_pump(pp[0], 34, 1);
+	chk("detach releases fire", syncduke_input_pop_raw(), spc | 0x80);
+	chk("controller mode restored", !strcmp(syncduke_controller_restore(), "\x1b[=6l"), 1);
 
 	printf(fails ? "\n%d FAILURE(S)\n" : "\nALL PASS\n", fails);
 	return fails != 0;

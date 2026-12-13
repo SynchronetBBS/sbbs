@@ -4,7 +4,8 @@
  * keyboard queue (host_kbd_*); the joystick is emulated from host_joy_read(). */
 #include "../mem.h"
 
-u16  input_poll_drive(void);        /* 0x5C24 direction/fire/hotkeys for driving and "press fire" waits */
+/* 0x5C24 driving controls. Optionally identify a joystick-supplied control word. */
+u16  input_poll_drive(bool *from_joystick);
 u16  getkey(void);                  /* 0x67E8 non-blocking menu key (dispatch on input_mode DS:6422) */
 u16  getkey_wait(void);             /* 0x67DD loops getkey until nonzero (pumps the host) */
 void kbd_flush(void);               /* 0x6939 */

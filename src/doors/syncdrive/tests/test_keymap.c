@@ -75,8 +75,7 @@ int main(void)
 	/* Ctrl letters: the game's Ctrl-P pause passes through. */
 	assert(DOWN('p', 0, TERMGFX_MOD_CTRL).bios == 0x1910);
 
-	/* F1 and Ctrl-K open the door's help card; neither reaches the game
-	 * (the game's Ctrl-K only leaves joystick mode, which is disabled). */
+	/* F1 and Ctrl-K open the door's help card. */
 	r = DOWN(TERMGFX_KEY_F1, 0, 0);
 	assert(r.bios == 0 && r.action == KEYMAP_ACT_HELP);
 	r = DOWN('k', 0, TERMGFX_MOD_CTRL);

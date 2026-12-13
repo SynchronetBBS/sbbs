@@ -42,6 +42,7 @@
 
 #include "geometry.h"   /* termgfx: TERMGFX_SIXEL_SAFE_MAX */
 #include "sixel.h"      /* termgfx: termgfx_sixel_vscale_verdict */
+#include "controller.h"
 #include "syncduke.h"
 #include "keyboard.h"   /* sc_* scancode constants (pure #defines) */
 #include "keymode.h"  /* termgfx: key-mode negotiation + kitty/evdev decode */
@@ -72,13 +73,21 @@ volatile int   syncduke_fast_turn;  /* -> syncduke_key_turn rate in this file */
 static uint8_t rawq[RAWQ_SZ];
 static int     rawq_head, rawq_tail;
 
-static void rawq_push(uint8_t b)
+static void rawq_emit(uint8_t b)
 {
 	int nt = (rawq_tail + 1) & (RAWQ_SZ - 1);
 	if (nt == rawq_head)
 		return;                 /* full: drop (never happens in practice) */
 	rawq[rawq_tail] = b;
 	rawq_tail = nt;
+}
+
+/* A keyboard release must leave a controller-held scancode down. */
+static uint8_t pad_down[128];
+static void rawq_push(uint8_t b)
+{
+	if (!pad_down[b & 127])
+		rawq_emit(b);
 }
 
 int syncduke_input_has_raw(void) { return rawq_head != rawq_tail; }
@@ -456,7 +465,7 @@ static uint32_t syncduke_in_now_ms(void)
 #endif
 }
 static char csi_intro;          /* '[' or 'O' */
-static char csi_par[40];        /* parameter bytes between intro and final */
+static char csi_par[96];        /* parameter bytes between intro and final */
 
 /* SyncTERM detected? A device-attributes reply to our ESC[<c (CTDA) query that
  * carries a '<' marker (CTDA) or a '=' "CTerm" version is SyncTERM-specific. Only
@@ -500,7 +509,7 @@ int syncduke_status_type(void) { return g_status_type; }
 static int g_have_sixel, g_probe_replied;
 int syncduke_have_sixel(void)    { return g_have_sixel; }
 int syncduke_probe_replied(void) { return g_probe_replied; }
-static int csi_len;
+static int csi_len, csi_truncated;
 
 /* --- terminal mouse (xterm SGR) steering, ala SyncDoom -----------------------------
  * A terminal can't warp the pointer or report relative motion (only ABSOLUTE, screen-
@@ -1113,6 +1122,60 @@ static void evdev_report(int down, int gameplay, int now)
 		evdev_edge(codes[i], down, gameplay, now);
 }
 
+static termgfx_controller_t controller;
+static int                  pad_gameplay;
+static termgfx_pad_input_t  controller_input;
+
+static void pad_scancode(int sc, int down)
+{
+	down = !!down;
+	if (pad_down[sc] == down)
+		return;
+	pad_down[sc] = (uint8_t)down;
+	if (!held[sc])
+		rawq_emit((uint8_t)(down ? sc : sc | 0x80));
+}
+
+static void apply_pad(void)
+{
+	int           active = !syncduke_node_composing();
+	int           play = active && pad_gameplay;
+	termgfx_pad_t pad = controller_input.state;
+	unsigned      b = pad.buttons & ~controller_input.blocked;
+	int           dual_stick = play && pad.has_rx;
+	int           turn = dual_stick ? pad.rx : pad.x;
+	pad_scancode(sc_UpArrow, active && pad.y < -12000);
+	pad_scancode(sc_DownArrow, active && pad.y > 12000);
+	pad_scancode(sc_LeftArrow, active && turn < -12000);
+	pad_scancode(sc_RightArrow, active && turn > 12000);
+	pad_scancode(sc_Comma, dual_stick && pad.x < -12000);
+	pad_scancode(sc_Period, dual_stick && pad.x > 12000);
+	pad_scancode(sc_kpad_9, play && pad.ry < -12000);
+	pad_scancode(sc_kpad_3, play && pad.ry > 12000);
+	pad_scancode(sc_LeftControl, play && (b & (TERMGFX_PAD_SOUTH | TERMGFX_PAD_R2)));
+	pad_scancode(sc_Space, active && (b & (play ? TERMGFX_PAD_EAST : TERMGFX_PAD_SOUTH)));
+	pad_scancode(sc_A, play && (b & TERMGFX_PAD_WEST));
+	pad_scancode(sc_Z, play && (b & TERMGFX_PAD_NORTH));
+	pad_scancode(sc_LeftShift, play && (b & (TERMGFX_PAD_L | TERMGFX_PAD_L2)));
+	pad_scancode(sc_Escape, active && ((b & TERMGFX_PAD_START) || (!play && (b & TERMGFX_PAD_EAST))));
+}
+
+static void controller_frame(void *ctx, termgfx_controller_event_t event, size_t slot,
+                             const termgfx_controller_t *device)
+{
+	termgfx_pad_update(ctx, event, slot, device);
+	apply_pad();
+}
+
+static termgfx_controllers_t controllers = {
+	.devices = &controller, .slots = 1, .notify = controller_frame, .user = &controller_input
+};
+
+const char *syncduke_controller_restore(void)
+{
+	return termgfx_controllers_restore(&controllers);
+}
+
 /* A CSI/SS3 sequence has terminated with final byte `fin`. */
 static void csi_final(char fin, int gameplay, int now)
 {
@@ -1120,6 +1183,10 @@ static void csi_final(char fin, int gameplay, int now)
 
 
 	switch (fin) {
+		case 'J':
+			if (!csi_truncated && csi_intro == '[')
+				termgfx_controllers_report(&controllers, csi_par, (size_t)csi_len, syncduke_idle_wake);
+			return;
 		case 'A':                                          /* up arrow   -> forward */
 		case 'B':                                          /* down arrow -> back    */
 		{       /* same in both modes; under kitty, hold until the explicit key-up */
@@ -1417,7 +1484,12 @@ static void csi_final(char fin, int gameplay, int now)
 				g_have_sixel  = 1;
 			}
 			{
-				int p[16], np = csi_params(p, 16), k;
+				int p[32], np = csi_params(p, sizeof(p) / sizeof(p[0])), k;
+				if (!csi_truncated && csi_intro == '[' && csi_len) {
+					const char *seq = termgfx_controllers_negotiate(&controllers, csi_par[0], p, np);
+					if (*seq)
+						syncduke_out_put(seq, strlen(seq));
+				}
 				for (k = 0; k < np; k++) {
 					if (p[k] == 4)
 						g_have_sixel = 1;
@@ -1521,6 +1593,13 @@ void syncduke_input_pump(int fd, int now, int gameplay)
 
 	if (fd < 0)
 		return;
+
+	if (pad_gameplay != gameplay) {
+		controller_input.blocked |= controller_input.state.buttons;  /* release before using the same button in a menu */
+		pad_gameplay = gameplay;
+	}
+	if (controller.ready)
+		apply_pad();
 
 	/* Relax mouse steering/fire if the pointer has gone quiet (runs every pump, even a
 	 * no-input one -- the report stream stops the instant the pointer stops moving). */
@@ -1634,7 +1713,7 @@ void syncduke_input_pump(int fd, int now, int gameplay)
 						handle_key(c, gameplay, now, 0);
 					break;
 				case P_ESC:
-					if (c == '[' || c == 'O') { pstate = P_CSI; csi_intro = (char)c; csi_len = 0; }
+					if (c == '[' || c == 'O') { pstate = P_CSI; csi_intro = (char)c; csi_len = csi_truncated = 0; }
 					/* String sequences -- APC (_), DCS (P), OSC (]), PM (^) -- end at ST (ESC \)
 					 * and carry no keys; swallow them. SyncTERM's C;L cache-list reply is an APC
 					 * literally containing "C;L", so passing it through typed stray letters. */
@@ -1655,6 +1734,8 @@ void syncduke_input_pump(int fd, int now, int gameplay)
 				case P_CSI:
 					if (c >= 0x40 && c <= 0x7e) { csi_final((char)c, gameplay, now); pstate = P_NORMAL; }
 					else if (csi_len < (int)sizeof(csi_par)) { csi_par[csi_len++] = (char)c; }
+					else
+						csi_truncated = 1;
 					break;
 			}
 		}
@@ -1737,6 +1818,8 @@ void syncduke_input_reset(void)
 	syncduke_key_turn   = 0;
 	syncduke_pitch_step = 0;
 	rawq_head = rawq_tail = 0;
+	memset(pad_down, 0, sizeof pad_down);
+	controller_input.blocked |= controller_input.state.buttons;
 	for (i = 0; i < 128; i++) {
 		held[i]       = 0;
 		release_at[i] = 0;

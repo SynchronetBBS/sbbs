@@ -221,13 +221,14 @@ static u16 held_controls(u8 taps)
     return 0;
 }
 
-static u16 input_poll_drive_bios(void);
+static u16 input_poll_drive_bios(bool *from_joystick);
 static u16 drive_key(u16 dx);
 
 /* 0x5C24 input_poll_drive */
-u16 input_poll_drive(void)
+u16 input_poll_drive(bool *from_joystick)
 {
-    if (!host_held_keys()) return input_poll_drive_bios();
+    if (from_joystick) *from_joystick = false;
+    if (!host_held_keys()) return input_poll_drive_bios(from_joystick);
     /* Drain the buffer; buffered repeats of the held keys are skipped so they cannot displace a real
      * keystroke ("last key wins" applies to the remaining keys). */
     u16 key, last = 0;
@@ -243,14 +244,15 @@ u16 input_poll_drive(void)
     }
     u16 held = held_controls(taps);
     if (held) return held;
-    return input_poll_drive_bios();              /* joystick path (no key buffered) */
+    return input_poll_drive_bios(from_joystick);              /* joystick path (no key buffered) */
 }
 
-static u16 input_poll_drive_bios(void)
+static u16 input_poll_drive_bios(bool *from_joystick)
 {
     if (!host_kbd_peek(NULL)) {
         u16 dx = 0;
         u16 j = joy_read_dx(&dx);
+        if (from_joystick) *from_joystick = j != 0;
         u16 r = DSB((u16)(DS_joy_dir_map + (j & 0x0F)));
         if (j & 0x30) r |= 0x10;
         return r;
@@ -313,7 +315,7 @@ static u16 drive_key(u16 dx)
 /* 0x95F4 joy_calibrate_screen (reduced) */
 static void joy_calibrate_screen(void)
 {
-    if (input_poll_drive() & 0x10) {                        /* fire held on entry -> cancel (0x97C2) */
+    if (input_poll_drive(NULL) & 0x10) {                        /* fire held on entry -> cancel (0x97C2) */
         DSB(DS_joy_enabled) = 0;
         return;
     }

@@ -24,6 +24,7 @@
 #include "jxl.h"                 // termgfx: JPEG XL frame encoder (RGB888 -> JXL)
 #include "caps.h"                // termgfx: cap-probe query + reply parsing (JXL)
 #include "term.h"                // termgfx: status-line (DECSSDT) hide/restore + reply parse
+#include "controller.h"
 #include "keymode.h"     // termgfx: key-mode negotiation + evdev decode (shared)
 #include "geometry.h"            // termgfx: shared image fit/center (shared with SyncDuke)
 #include "pace.h"                // termgfx: shared AIMD pipeline-depth controller
@@ -1717,7 +1718,8 @@ static enum { ST_NORMAL, ST_ESC, ST_CSI, ST_APC, ST_APC_ESC } s_pstate = ST_NORM
 static uint32_t s_esc_at_ms;
 static unsigned s_apc_len;   // bytes swallowed in the current APC/string seq (bail if unterminated)
 static char     s_csi_intro = 0;        // '[' or 'O' for the current CSI/SS3
-static char     s_csi_par[24];          // accumulated parameter bytes ("[<n>~", SGR mouse "[<b;c;r")
+static char     s_csi_par[96];          // accumulated parameter bytes ("[<n>~", SGR mouse "[<b;c;r")
+static int      s_csi_truncated;
 static int      s_csi_parlen = 0;
 
 // Kitty keyboard-protocol event fields, parsed from s_csi_par ("CSI key;mods:event ...").
@@ -1959,6 +1961,71 @@ static void evdev_report(int down)
 	}
 }
 
+static termgfx_controller_t  controller;
+static termgfx_pad_input_t   joystick;
+static termgfx_controllers_t controllers = {
+	.devices = &controller, .slots = 1, .notify = termgfx_pad_update, .user = &joystick
+};
+static int                   controller_probe_sent;
+
+int DG_GetJoystick(int *buttons, int *turn, int *forward, int *strafe)
+{
+	static int    was_ready;
+	if (!controller.ready && !was_ready)
+		return 0;
+	was_ready = controller.ready;  /* send one neutral event on unplug */
+	termgfx_pad_t joy = joystick.state;
+	unsigned      b = joy.buttons | joystick.pressed;
+	if ((joystick.pressed & TERMGFX_PAD_START) && !chat_on && !g_page_compose) {
+		keyq_push(1, KEY_ESCAPE);
+		keyq_push(0, KEY_ESCAPE);
+	}
+	joystick.pressed = 0;
+	/* Doom's four default joystick bindings are fire, strafe, run and use. */
+	*buttons = 0;
+	if (b & (TERMGFX_PAD_SOUTH | TERMGFX_PAD_R2))
+		*buttons |= 1;
+	if (b & TERMGFX_PAD_EAST)
+		*buttons |= 2;
+	if (b & (TERMGFX_PAD_NORTH | TERMGFX_PAD_L2))
+		*buttons |= 4;
+	if (b & TERMGFX_PAD_WEST)
+		*buttons |= 8;
+	int dual_stick = joy.has_rx && !menuactive;
+	int x = dual_stick ? joy.rx : joy.x;
+	*turn = (x > 12000) - (x < -12000);
+	*forward = (joy.y > 12000) - (joy.y < -12000);
+	*strafe = dual_stick ? (joy.x > 12000) - (joy.x < -12000) : 0;
+	if (g_page_compose || chat_on)
+		*buttons = *turn = *forward = *strafe = 0;
+	return 1;
+}
+
+static void controller_ctda(const char *p)
+{
+	int    params[32];
+	size_t count = 0;
+	if (!controller_probe_sent || *p++ != '<')
+		return;
+	for (;;) {
+		if (*p < '0' || *p > '9' || count == 32)
+			return;
+		char *end;
+		long  value = strtol(p, &end, 10);
+		if (value > 65535)
+			return;
+		params[count++] = (int)value;
+		if (*end == 0)
+			break;
+		if (*end != ';')
+			return;
+		p = end + 1;
+	}
+	const char *seq = termgfx_controllers_negotiate(&controllers, '<', params, count);
+	if (*seq)
+		emit_all(seq, strlen(seq));
+}
+
 static void parse_byte(unsigned char c)
 {
 	switch (s_pstate) {
@@ -1969,7 +2036,7 @@ static void parse_byte(unsigned char c)
 			return;
 		case ST_ESC:
 			if (c == '[' || c == 'O') {
-				s_csi_intro = c; s_csi_parlen = 0; s_pstate = ST_CSI; return;
+				s_csi_intro = c; s_csi_parlen = s_csi_truncated = 0; s_pstate = ST_CSI; return;
 			}
 			// String sequences -- APC (_), DCS (P), OSC (]), PM (^) -- are terminated
 			// by ST (ESC \) and carry no keystrokes; swallow them whole. (SyncTERM's
@@ -1998,6 +2065,8 @@ static void parse_byte(unsigned char c)
 			if (c >= 0x20 && c <= 0x3f) {
 				if (s_csi_parlen < (int)sizeof(s_csi_par) - 1)
 					s_csi_par[s_csi_parlen++] = (char)c;
+				else
+					s_csi_truncated = 1;
 				return;
 			}
 			if (c >= 0x40 && c <= 0x7e) {           // final byte
@@ -2020,6 +2089,14 @@ static void parse_byte(unsigned char c)
 					}
 				} else {                            // CSI '['
 					switch (c) {
+						case 'c':
+							if (!s_csi_truncated)
+								controller_ctda(s_csi_par);
+							break;
+						case 'J':
+							if (!s_csi_truncated)
+								termgfx_controllers_report(&controllers, s_csi_par, s_csi_parlen, sd_idle_wake);
+							break;
 						case 'A': k = KEY_UPARROW;    break;
 						case 'B': k = KEY_DOWNARROW;  break;
 						case 'C': k = KEY_RIGHTARROW; break;
@@ -2628,6 +2705,9 @@ static void terminal_restore(void)
 		termgfx_audio_music_stop(sd_audio);
 		out_drain_blocking();
 	}
+	const char *pad_off = termgfx_controllers_restore(&controllers);
+	if (*pad_off)
+		emit_all(pad_off, strlen(pad_off));
 	if (g_mouse_enabled)
 		emit_all("\x1b[?1003l\x1b[?1006l", 16);
 	{   // undo whichever key mode was negotiated (termgfx); nothing if none was
@@ -2994,6 +3074,9 @@ void DG_Init(void)
 	sd_audio = termgfx_audio_create(sd_audio_emit, NULL);
 	termgfx_audio_set_cache_prefix(sd_audio, "syncdoom");   // SyncTERM cache: syncdoom/music|sfx/..
 	termgfx_audio_set_music_quality(sd_audio, g_music_quality);   // syncdoom.ini [audio] music_quality
+	// Query input capabilities even when sixel probing was disabled.
+	controller_probe_sent = 1;
+	emit_all("\x1b[<c", 4);
 	termgfx_audio_probe_midi(sd_audio);
 	termgfx_audio_probe(sd_audio);
 	// Door-side music cache: shared OGG transcodes -> the MIDI->OPL render happens once

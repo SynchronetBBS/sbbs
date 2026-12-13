@@ -412,6 +412,14 @@ second, total wire bytes, average bytes per frame, and average throughput.
 
 ## In-game controls
 
+A SyncTERM gamepad or joystick can drive both the menus and the player. On a
+two-stick pad, the left stick moves and strafes and the right stick turns.
+On a single-stick joystick, horizontal movement turns. The D-pad substitutes
+for the left stick. With Doom's default joystick bindings, South or the right
+trigger fires, West uses, and East holds strafe. Always-run is on by
+default. With always-run off, hold North or the left trigger to run. Start
+opens the menu. In menus, South confirms and East goes back.
+
 Because a terminal can't send Ctrl/Alt/Shift on their own, the modifier-based
 DOOM defaults are remapped to a WASD scheme. A controls reference is available
 in-game with **F1**. Keys:

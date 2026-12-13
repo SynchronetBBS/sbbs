@@ -24,8 +24,38 @@ static void observe(void *user, termgfx_controller_event_t event, size_t slot, c
 	}
 }
 
+static void test_single_pad(void)
+{
+	termgfx_controller_t device = {.ready = 1, .count = 6, .controls = {
+									   {.type = TERMGFX_EV_ABS, .code = TERMGFX_ABS_X, .value = -21000, .known = 1},
+									   {.type = TERMGFX_EV_ABS, .code = TERMGFX_ABS_RX}, /* advertised but still unknown */
+									   {.type = TERMGFX_EV_ABS, .code = TERMGFX_ABS_HAT0Y, .value = -1, .known = 1},
+									   {.type = TERMGFX_EV_KEY, .code = TERMGFX_BTN_DPAD_RIGHT, .value = 1, .known = 1},
+									   {.type = TERMGFX_EV_KEY, .code = TERMGFX_BTN_TRIGGER, .value = 1, .known = 1},
+									   {.type = TERMGFX_EV_ABS, .code = TERMGFX_ABS_RZ, .value = 16383, .known = 1}
+								   }};
+	termgfx_pad_input_t  pad = {0};
+	termgfx_pad_update(&pad, TERMGFX_CONTROLLER_CONNECTED, 0, &device);
+	assert(pad.state.x == INT16_MAX && pad.state.y == INT16_MIN);
+	assert(pad.state.has_rx && !pad.state.rx && !pad.state.buttons && !pad.pressed);
+	device.controls[3].value = 0;
+	device.controls[4].value = 0;
+	termgfx_pad_update(&pad, TERMGFX_CONTROLLER_FRAME, 0, &device);
+	assert(pad.state.x == -21000);
+	device.controls[4].value = 1;
+	device.controls[5].value = 16384;
+	termgfx_pad_update(&pad, TERMGFX_CONTROLLER_FRAME, 0, &device);
+	assert(pad.state.buttons == (TERMGFX_PAD_SOUTH | TERMGFX_PAD_R2));
+	device.controls[4].value = device.controls[5].value = 0;
+	termgfx_pad_update(&pad, TERMGFX_CONTROLLER_FRAME, 0, &device);
+	assert(!pad.state.buttons && pad.pressed == (TERMGFX_PAD_SOUTH | TERMGFX_PAD_R2));
+	termgfx_pad_update(&pad, TERMGFX_CONTROLLER_REMOVED, 0, &device);
+	assert(!pad.pressed && !pad.state.x && !pad.state.y && !pad.state.has_rx);
+}
+
 int main(void)
 {
+	test_single_pad();
 	int sv[2];
 	char out[4096];
 	assert(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0);

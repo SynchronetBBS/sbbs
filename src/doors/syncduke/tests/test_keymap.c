@@ -4,9 +4,9 @@
  * syncduke_input.c is engine-independent, so this links it directly with no Duke/SDL
  * (plus termgfx/caps.c, which syncduke_input.c uses to parse the JXL cap-probe reply,
  * and termgfx/sixel.c for the sixel probe verdicts). Build+run:
- *   cc -I../Game/src -I../../termgfx -o /tmp/test_keymap test_keymap.c \
+ *   cc -I../Game/src -I../../termgfx -I../../../xpdev -ffunction-sections -Wl,--gc-sections -o ../build/test_keymap test_keymap.c \
  *      ../syncduke_input.c ../../termgfx/caps.c ../../termgfx/keymode.c \
- *      ../../termgfx/sixel.c && /tmp/test_keymap
+ *      ../../termgfx/sixel.c ../../termgfx/controller.c ../../termgfx/termgfx_plat.c && ../build/test_keymap
  *
  * syncduke_door.c is NOT linked: it now reaches the door32/idle/config layers, which
  * would drag in xpdev for a key test. Its handful of entry points are stubbed below.

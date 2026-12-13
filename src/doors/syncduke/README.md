@@ -49,6 +49,13 @@ round-trip time.
 
 ## Controls
 
+SyncTERM controller reports work alongside the keyboard. Use the left stick or
+D-pad to move and strafe, and the right stick to turn and look. A single-stick
+joystick turns when moved horizontally. South or the right trigger fires,
+East uses, West jumps, North crouches, and the left shoulder or trigger runs.
+Start opens the menu. Use the left stick or D-pad to navigate, South to
+confirm, and East to go back.
+
 Most terminals send key-*down* only (no mouse, no key-up), so the scheme mirrors
 [SyncDOOM](../syncdoom/) (see the in-game **Controls Help** screen — on the main
 menu, or **F1** during play). Terminals that provide **real key-up** — **SyncTERM

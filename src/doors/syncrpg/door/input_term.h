@@ -55,5 +55,6 @@ int input_term_map_key(const termgfx_input_event_t &ev,
  * Mirrors syncscumm's mouse-tap synthesis, adapted for a continuous rather
  * than edge-triggered consumer. */
 void input_term_pump(std::bitset<Input::Keys::KEYS_COUNT> &keys);
+void input_term_enable_controller();
 
 #endif /* SYNCRPG_INPUT_TERM_H_ */

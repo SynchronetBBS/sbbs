@@ -24,7 +24,10 @@
 /* Code addresses stored in the DGROUP jump tables: the TDCGA ISR is the TDEGA one moved down by 0xC8. */
 #define SIM_CS(a)             ((u16)((a) - EGA_CGA(0, 0xC8)))
 
-typedef struct { u16 ax, bx, cx, dx, si, di, bp; } Reg;
+typedef struct {
+    u16 ax, bx, cx, dx, si, di, bp;
+    bool joystick_input;
+} Reg;
 
 #define LO(w) ((u8)(w))
 #define HI(w) ((u8)((w) >> 8))
@@ -128,7 +131,7 @@ static Label sim_tick(Reg *r)
     DSW(DS_accel_mag) = r->cx;
     DSB(DS_throttle_in) = LO(r->cx);
     DSB(DS_steer_in) = LO(r->cx);
-    r->ax = input_poll_drive();
+    r->ax = input_poll_drive(&r->joystick_input);
     /* Q3: the original leaves the raw input word (joystick bits / BIOS key word) in DX, which the
      * fire-release clash test reads when sim_update_rpm returns early in neutral.
      * TODO(verify): modelled as the returned word; the joystick path of 0x5C24 also clobbers CX
@@ -142,6 +145,25 @@ static Label sim_tick(Reg *r)
     return L_CONTROLS;
 }
 
+static void align_gate_to_gear(Reg *r)
+{
+    r->ax = setlo(r->ax, DSB(DS_gear));
+    if (LO(r->ax) == 0) {
+        DSB(DS_gate_node) = 1;                     /* 0x3B98 */
+    } else {
+        r->cx = 0x10;                              /* repne scasb over DS:279B */
+        r->di = DS_car_node_gear;
+        while (r->cx != 0) {
+            r->cx--;
+            u8 b = DSB(r->di);
+            r->di++;
+            if (b == LO(r->ax)) break;
+        }
+        r->cx ^= 0xF;
+        DSB(DS_gate_node) = LO(r->cx);
+    }
+}
+
 /* 0x3BB4 sim_input_charkey — D and O keys */
 static Label sim_input_charkey(Reg *r)
 {
@@ -151,21 +173,7 @@ static Label sim_input_charkey(Reg *r)
     } else if (al == 0x6F || al == 0x4F) {
         DSB(DS_gate_shift_mode) ^= 1;
         if (DSB(DS_gate_shift_mode) != 0) {
-            r->ax = setlo(r->ax, DSB(DS_gear));
-            if (LO(r->ax) == 0) {
-                DSB(DS_gate_node) = 1;                     /* 0x3B98 */
-            } else {
-                r->cx = 0x10;                              /* repne scasb over DS:279B */
-                r->di = DS_car_node_gear;
-                while (r->cx != 0) {
-                    r->cx--;
-                    u8 b = DSB(r->di);
-                    r->di++;
-                    if (b == LO(r->ax)) break;
-                }
-                r->cx ^= 0xF;
-                DSB(DS_gate_node) = LO(r->cx);
-            }
+            align_gate_to_gear(r);
         }
     }
     r->ax = setlo(r->ax, 0);                               /* 0x3B9D */
@@ -228,7 +236,8 @@ static Label sim_input_direction(Reg *r)
     DSB(DS_fire_held) = 1;
     DSB(DS_gearbox_dirty) = 1;
     DSB(DS_dash_timer) = 0xD;
-    if (DSB(DS_gate_shift_mode) != 0 && DSB(DS_run_state) == 0 && DSB(DS_joy_enabled) == 1) {
+    if (DSB(DS_gate_shift_mode) != 0 && DSB(DS_run_state) == 0 && DSB(DS_joy_enabled) == 1
+        && (r->joystick_input || DSW(DS_demo_mode) != 0)) {
         r->dx = setlo(r->dx, 0);
         if (LO(r->bx) == 0) goto store_latch;
         r->dx = setlo(r->dx, 1);
@@ -253,6 +262,9 @@ static Label sim_input_direction(Reg *r)
     r->ax &= 0x00FF;
     DSB(DS_gear) = LO(r->ax);
     r->bx = r->ax;
+    /* A/Z advance one gear. Keep the H gate aligned for the next stick shift. */
+    if (DSB(DS_gate_shift_mode) && DSB(DS_run_state) == 0)
+        align_gate_to_gear(r);
 
 knob_target:                                               /* 0x3D3E */
     r->bx = (u16)(r->bx << 2);
@@ -1074,7 +1086,7 @@ static void sim_run_tick(Reg *r)
 /* 0x3B1F sim_timer_isr — 100 Hz: chain, rpm slew, engine divisor, 1/8 gate, clock */
 void sim_timer_isr(void)
 {
-    Reg r = { 0, 0, 0, 0, 0, 0, 0 };
+    Reg r = { 0 };
 
     timer_isr();                                           /* pushf; lcall cs:[3B18] */
     r.dx = DGROUP - LOAD_SEG;                              /* mov dx, 0C9Ah (relocated DGROUP) */

@@ -22,8 +22,17 @@
 #include <bitset>
 
 #include "input_term.h"
+#include "help_term.h"
+#include "video_term.h"
 
 extern "C" int termgfx_termio_test_feed(const char *bytes, size_t n);
+
+/* Door UI seam for the standalone input test. */
+static bool help_active;
+bool help_term_active() { return help_active; }
+void help_term_show() { help_active = true; }
+void help_term_dismiss() { help_active = false; }
+void video_term_cycle_resolution() {}
 
 using Input::Keys::InputKey;
 
@@ -154,14 +163,14 @@ int main(void)
 	input_term_pump(keys);
 	assert(!keys[Input::Keys::PGUP] && !keys[Input::Keys::KP9]);
 
-	/* Reserved door hotkeys (Ctrl-S stats, bare 'q' quit) never reach the
+	/* Reserved door hotkeys (Ctrl-S stats, Ctrl-Q quit) never reach the
 	 * FIFO -- termgfx swallows them before next_event() -- so they must
 	 * leave no trace in EasyRPG's key state either. */
 	drain_termgfx_events();
 	termgfx_termio_test_feed("\x13", 1);   /* Ctrl-S */
 	input_term_pump(keys);
 	assert(keys.none());
-	termgfx_termio_test_feed("q", 1);
+	termgfx_termio_test_feed("\x11", 1);
 	input_term_pump(keys);
 	assert(keys.none());
 
@@ -203,5 +212,32 @@ int main(void)
 	input_term_pump(keys);   /* repeats stop: releases like any other tap */
 	assert(!keys[Input::Keys::KP5]);
 
+	input_term_enable_controller();
+	const char attach[] = "\x1b[<0;9c\x1b[=1;7;2;1J\x1b[=2;7;1;288;0;1J\x1b[=4;7J";
+	termgfx_termio_test_feed(attach, sizeof attach - 1);
+	const char press[] = "\x1b[=3;7;1;288;1J\x1b[=4;7J";
+	termgfx_termio_test_feed(press, sizeof press - 1);
+	input_term_pump(keys);
+	assert(keys[Input::Keys::RETURN]);
+	input_term_pump(keys);
+	assert(keys[Input::Keys::RETURN]); /* held without keyboard repeat */
+	const char release[] = "\x1b[=3;7;1;288;0J\x1b[=4;7J";
+	termgfx_termio_test_feed(release, sizeof release - 1);
+	input_term_pump(keys);
+	assert(!keys[Input::Keys::RETURN]);
+	help_term_show();
+	termgfx_termio_test_feed(press, sizeof press - 1);
+	input_term_pump(keys);
+	assert(!help_term_active() && !keys[Input::Keys::RETURN]);
+	input_term_pump(keys);
+	assert(!keys[Input::Keys::RETURN]); /* dismissing button stays consumed */
+	termgfx_termio_test_feed(release, sizeof release - 1);
+	termgfx_termio_test_feed(press, sizeof press - 1);
+	input_term_pump(keys);
+	assert(keys[Input::Keys::RETURN]);
+	const char remove[] = "\x1b[=5;7J";
+	termgfx_termio_test_feed(remove, sizeof remove - 1);
+	input_term_pump(keys);
+	assert(!keys[Input::Keys::RETURN]);
 	return 0;
 }
