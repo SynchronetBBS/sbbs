@@ -211,7 +211,8 @@ ifdef SBBSEXEC
 endif
 .PHONY: setcap
 setcap: all $(filter install symlinks,$(MAKECMDGOALS))
-	sudo `whereis -b setcap | cut -d" " -f2` 'cap_net_bind_service=+ep' $(SETCAP_FILES)
+	sudo `whereis -b setcap | cut -d" " -f2` \
+		$(foreach f,$(SETCAP_FILES),'cap_net_bind_service=+ep' $(f))
 endif
 
 .PHONY: sexyz
