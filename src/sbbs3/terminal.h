@@ -27,6 +27,8 @@ struct lightbar {               // Display-file region marked with @BAR:cmd@ ...
 	unsigned    width;
 	uint        attr;               // attribute in effect at the start of the region
 	std::string text;               // the region's source text (may contain Ctrl-A codes)
+	bool        pad_left;           // a one-character command word with a space before it: highlight that space too
+	bool        pad_right;          // ... and/or after it
 };
 
 struct savedline {

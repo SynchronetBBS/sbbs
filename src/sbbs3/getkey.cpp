@@ -384,6 +384,7 @@ void sbbs_t::mnemonics(const char *instr, int mode)
 	size_t                     w = 0;
 	bool                       in_word = false;
 	lightbar                   bar{};
+	char                       last_text = 0;   // the last character of text displayed (0: a command key)
 
 	auto end_word = [&]() {
 		const mnemonic_word& word = words[w];
@@ -399,6 +400,23 @@ void sbbs_t::mnemonics(const char *instr, int mode)
 				bar.cmd = word.cmd;
 				bar.width = term->column - bar.x;
 				bar.text.assign(str + word.start, word.end - word.start);
+				// A lone command key (e.g. the Q of "or Q to Quit") is hard to
+				// see as a bar: include the spaces around it in the highlight
+				if (word.end - word.start != 2 || str[word.start] == CTRL_A)
+					bar.pad_left = false;
+				bar.pad_right = false;
+				for (size_t n = l; bar.pad_left && str[n] != '\0';) {
+					size_t nlen;
+					enum mnemonic_token nt = mnemonic_scan(str + n, &nlen);
+					if (nt == MNE_CTRL_A) {
+						n += nlen;
+						continue;
+					}
+					bar.pad_right = (nt == MNE_TEXT && str[n] == ' ');
+					break;
+				}
+				if (!bar.pad_right)
+					bar.pad_left = false;
 				term->mnebars.push_back(bar);
 			}
 		}
@@ -424,6 +442,7 @@ void sbbs_t::mnemonics(const char *instr, int mode)
 			bar.x = term->column;
 			bar.y = term->row;
 			bar.attr = curatr;
+			bar.pad_left = bar.x > 0 && last_text == ' ';
 		}
 		enum mnemonic_token token = mnemonic_scan(str + l, &len);
 		if (token == MNE_EOF)
@@ -454,6 +473,7 @@ void sbbs_t::mnemonics(const char *instr, int mode)
 					outchar(delims[1]);
 				if (!ctrl_a_codes)
 					attr(mneattr_low);
+				last_text = 0;
 				break;
 			}
 			case MNE_CTRL_A:
@@ -467,6 +487,7 @@ void sbbs_t::mnemonics(const char *instr, int mode)
 					else
 						l += print_utf8_as_cp437(str + l, strlen(str + l));
 				} else {
+					last_text = str[l];
 					outchar(str[l++]);
 				}
 				break;
@@ -499,11 +520,13 @@ void sbbs_t::mnebar_draw(const lightbar& bar, bool selected)
 	uint     saved_attr = curatr;
 	size_t   len;
 
-	term->gotoxy(bar.x + 1, bar.y + 1);
+	term->gotoxy(bar.x + (bar.pad_left ? 0 : 1), bar.y + 1);
 	if (selected)
 		attr(cfg.color[clr_mnebar] ? cfg.color[clr_mnebar] : reversed_attr(bar.attr));
 	else
 		attr(bar.attr);
+	if (bar.pad_left)
+		outchar(' ');
 	for (const char* p = bar.text.c_str(); *p != '\0'; p += len) {
 		switch (mnemonic_scan(p, &len)) {
 			case MNE_CTRL_A:
@@ -531,6 +554,8 @@ void sbbs_t::mnebar_draw(const lightbar& bar, bool selected)
 				break;
 		}
 	}
+	if (bar.pad_right)
+		outchar(' ');
 	term->gotoxy(x + 1, y + 1);
 	attr(saved_attr);
 }
