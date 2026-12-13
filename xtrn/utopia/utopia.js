@@ -3077,7 +3077,9 @@ function handleQuit() {
 	if (state.started)
 		choices.push({ key: 'F', text: "\x01c[\x01wF\x01c]inish" });
 	choices.push({ key: 'A', text: "\x01r[\x01wA\x01r]bandon" });
-	choices.push({ key: 'C', text: "\x01c[\x01wC\x01c]ontinue" });
+	var term_over = state.started && !state.in_progress;
+	if (!term_over) // there's nothing left to continue
+		choices.push({ key: 'C', text: "\x01c[\x01wC\x01c]ontinue" });
 	choices.push({ key: 'V', text: "\x01c[\x01wV\x01c]iew High Scores" });
 	var first = y;
 	y += choices.length;
@@ -3087,8 +3089,10 @@ function handleQuit() {
 	}
 
 	// A lightbar (Up/Down and Enter) as well as the hotkeys, starting on
-	// Continue
-	var index = choices.length - 2;
+	// Continue, or on Finish once the term is over
+	var index = 0;
+	while (choices[index].key !== (term_over ? 'F' : 'C'))
+		++index;
 	var choice;
 	while (choice === undefined && bbs.online && !js.terminated) {
 		for (var i = 0; i < choices.length; ++i) {
