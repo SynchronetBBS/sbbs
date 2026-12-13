@@ -105,7 +105,10 @@ function get_dir_num(str)
 function area_item_prefix(is_default)
 {
 	if(is_default)
-		return options.selected_item_prefix !== undefined ? options.selected_item_prefix : '*';
+		// (explicit colors: an item repainted in place, when the highlight bar
+		// moves, starts with whatever attribute was last set, not the one the
+		// list was first displayed with)
+		return options.selected_item_prefix !== undefined ? options.selected_item_prefix : "\x01n\x01h\x01g*";
 	return options.unselected_item_prefix !== undefined ? options.unselected_item_prefix : ' ';
 }
 

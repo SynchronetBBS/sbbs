@@ -105,6 +105,7 @@ static char*        text[TOTAL_TEXT];
 #define MAX_HEADERS_SIZE        16384   /* Maximum total size of all headers (Including terminator) */
 #define MAX_REDIR_LOOPS         20      /* Max. times to follow internal redirects for a single request */
 #define MAX_POST_LEN            (4 * 1048576) /* Max size of body for POSTS */
+#define MAX_CHUNKED_POST_LEN    (256 * 1048576) /* Max total size of a chunked POST body */
 #define OUTBUF_LEN              (256 * 1024)  /* Size of output thread ring buffer */
 
 enum {
@@ -7405,7 +7406,7 @@ static void respond(http_session_t * session)
 	session->req.finished = true;
 }
 
-bool post_to_file(http_session_t *session, FILE*fp, size_t ch_len)
+bool post_to_file(http_session_t *session, FILE*fp, size_t ch_len, bool nul_terminate)
 {
 	char   buf[20 * 1024];
 	size_t k;
@@ -7424,11 +7425,13 @@ bool post_to_file(http_session_t *session, FILE*fp, size_t ch_len)
 		k += bytes_read;
 		session->req.post_len += bytes_read;
 	}
-	buf[0] = 0;
-	// Terminating NUL (needed by something?)
-	if (fwrite(buf, 1, 1, fp) != 1) {
-		send_error(session, __LINE__, error_500);
-		return false;
+	if (nul_terminate) {
+		buf[0] = 0;
+		// Terminating NUL (needed by something?)
+		if (fwrite(buf, 1, 1, fp) != 1) {
+			send_error(session, __LINE__, error_500);
+			return false;
+		}
 	}
 	return true;
 }
@@ -7480,7 +7483,21 @@ int read_post_data(http_session_t * session)
 			while (1) {
 				/* Read chunk length */
 				if (sockreadline(session, ch_lstr, sizeof(ch_lstr) - 1) > 0) {
-					ch_len = strtol(ch_lstr, NULL, 16);
+					char *endp = NULL;
+					if (!isxdigit((uchar)ch_lstr[0])) {
+						send_error(session, __LINE__, "400 Bad Request");
+						FCLOSE_OPEN_FILE(fp);
+						return false;
+					}
+					errno = 0;
+					unsigned long long ull = strtoull(ch_lstr, &endp, 16);
+					if (errno != 0 || ull > SIZE_MAX
+					    || (*endp != '\0' && *endp != ';' && *endp != ' ' && *endp != '\t' && *endp != '\r' && *endp != '\n')) {
+						send_error(session, __LINE__, "400 Bad Request");
+						FCLOSE_OPEN_FILE(fp);
+						return false;
+					}
+					ch_len = (size_t)ull;
 				}
 				else {
 					send_error(session, __LINE__, error_500);
@@ -7490,19 +7507,19 @@ int read_post_data(http_session_t * session)
 				if (ch_len == 0)
 					break;
 				/* Check size */
+				if (ch_len > MAX_CHUNKED_POST_LEN || s > MAX_CHUNKED_POST_LEN - ch_len) {
+					send_error(session, __LINE__, "413 Request entity too large");
+					FCLOSE_OPEN_FILE(fp);
+					return false;
+				}
 				s += ch_len;
 				if (s > MAX_POST_LEN) {
-					if (s > SIZE_MAX) {
-						send_error(session, __LINE__, "413 Request entity too large");
-						FCLOSE_OPEN_FILE(fp);
-						return false;
-					}
 					if (fp == NULL) {
 						fp = open_post_file(session);
 						if (fp == NULL)
 							return false;
 					}
-					if (!post_to_file(session, fp, ch_len)) {
+					if (!post_to_file(session, fp, ch_len, false)) {
 						fclose(fp);
 						return false;
 					}
@@ -7527,12 +7544,23 @@ int read_post_data(http_session_t * session)
 						return false;
 					}
 					session->req.post_len += bytes_read;
-					/* Read chunk terminator */
-					if (sockreadline(session, ch_lstr, sizeof(ch_lstr) - 1) > 0)
-						send_error(session, __LINE__, error_500);
+				}
+				/* Read chunk terminator */
+				bytes_read = sockreadline(session, ch_lstr, sizeof(ch_lstr) - 1);
+				if (bytes_read != 0) {
+					if (bytes_read > 0)
+						send_error(session, __LINE__, "400 Bad Request");
+					FCLOSE_OPEN_FILE(fp);
+					return false;
 				}
 			}
 			if (fp) {
+				/* Terminating NUL (once, after the last chunk) */
+				if (fputc(0, fp) == EOF) {
+					send_error(session, __LINE__, error_500);
+					fclose(fp);
+					return false;
+				}
 				fclose(fp);
 				FREE_AND_NULL(session->req.post_data);
 				session->req.post_map = xpmap(session->req.cleanup_file[CLEANUP_POST_DATA], XPMAP_WRITE);
@@ -7558,7 +7586,7 @@ int read_post_data(http_session_t * session)
 				if (fp == NULL)
 					return false;
 				session->req.post_len = 0;
-				bool success = post_to_file(session, fp, s);
+				bool success = post_to_file(session, fp, s, true);
 				fclose(fp);
 				if (!success)
 					return false;

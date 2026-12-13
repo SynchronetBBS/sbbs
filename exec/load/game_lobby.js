@@ -762,55 +762,59 @@ function release_create_lock(dir) {
 // Sequential Y/N: join an existing game, else create; a second game while one
 // exists is the rarest path, reached only as a follow-up Y/N.
 function multiplayer_flow(opts) {
-	var games = opts.list();
+	var r = mp_menu(opts.list(), opts);
 
-	if (games.length == 0) {
-		if (console.yesno("No multiplayer games are waiting. Create one"))
-			mp_create(opts);
-		else if (opts.external)
-			opts.external();
+	if (!r)
 		return;
-	}
-
-	if (games.length == 1) {
-		if (console.yesno("Join " + opts.label(games[0]))) {
-			opts.join(games[0]);
-			return;
-		}
-		if (console.yesno("Create one")) {
-			mp_create(opts);
-			return;
-		}
-		if (opts.external)
-			opts.external();
-		return;
-	}
-
-	var sel = mp_pick(games, opts);       // >= 2 games
-	if (sel) {
-		opts.join(sel);
-		return;
-	}
-	if (console.yesno("Create one")) {
+	if (r.game)
+		opts.join(r.game);
+	else if (r.create)
 		mp_create(opts);
-		return;
-	}
-	if (opts.external)
+	else if (r.external)
 		opts.external();
 }
 
-// Numbered picker for >= 2 games. Returns the chosen game, or null to skip.
-function mp_pick(games, opts) {
-	var i;
-	console.print("\1h\1cMultiplayer games:\1n\r\n");
-	for (i = 0; i < games.length; i++)
-		console.print("  \1h\1w" + (i + 1) + "\1n) " + opts.label(games[i]) + "\r\n");
-	console.print("\r\nJoin which? [\1h1\1n-\1h" + games.length
-	    + "\1n], or \1hN\1n to skip: ");
-	var n = console.getnum(games.length);
-	if (n < 1 || n > games.length)
-		return null;
-	return games[n - 1];
+// One lightbar menu for the whole flow: the waiting games (first one
+// highlighted), "Create a new game", the external-join item when the door
+// offers one, and Cancel. Without a lightbar (see menubar.js) the same rows
+// are a plain hot-key menu. Returns { game: g }, { create: true },
+// { external: true }, or null to cancel.
+function mp_menu(games, opts) {
+	var MAX_GAMES = 9;                    // one digit hot-key each
+	var bar = new (load({}, "menubar.js").MenuBar)();
+	var n = Math.min(games.length, MAX_GAMES);
+	var keys = "CQ";
+	var i, k, r;
+
+	console.clear();
+	console.line_counter = 0;
+	if (n)
+		console.print("\1n\1h\1cMultiplayer games:\1n\r\n\r\n");
+	else
+		console.print("\1n\1h\1wNo multiplayer games are waiting.\1n\r\n\r\n");
+	for (i = 0; i < n; i++) {
+		bar.item(String(i + 1), "\1n\1c[" + (i + 1) + "] \1h\1w" + opts.label(games[i]) + "\1n ");
+		keys += String(i + 1);
+	}
+	bar.item("C", "\1n\1c[C] \1wCreate a new game\1n ");
+	if (opts.external && opts.external_label) {
+		bar.item("E", "\1n\1c[E] \1w" + opts.external_label + "\1n ");
+		keys += "E";
+	}
+	bar.item("Q", "\1n\1c[Q] \1wCancel\1n ");
+	bar.cmd = n ? "1" : "C";
+	bar.show();
+	console.print("\r\n");
+	r = bar.getkey(keys);
+	console.line_counter = 0;
+	if (r == "C")
+		return { create: true };
+	if (r == "E")
+		return { external: true };
+	k = parseInt(r, 10);
+	if (k >= 1 && k <= n)
+		return { game: games[k - 1] };
+	return null;
 }
 
 // Create under the setup-window lock; if another node holds it, poll instead.
