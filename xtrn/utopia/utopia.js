@@ -396,6 +396,7 @@ function fontOn() {
 	var styles = font.cterm.font_styles;
 	var result = font.cterm.activate_font(styles.normal, font.slot, /* wantblink: */true);
 	if (result === false || typeof result == "number") {
+		log(LOG_WARNING, "UTOPIA: font activation failed (" + result + "), using CP437");
 		restoreFont();
 		return false;
 	}
@@ -2215,6 +2216,57 @@ var last_pop;
 var last_cap;
 var last_reb;
 
+// The lightbar over the command list (toggled with Tab)
+var command = {
+	active: false,	// arrow keys move the lightbar, not the map cursor
+	index: 0,		// selected entry in list
+	key: undefined,	// selected entry's key, to follow it as the list changes
+	list: []		// { row, key, text } from drawUI(): the selectable commands
+};
+const COMMAND_WIDTH = 80 - LEGEND_COL;
+
+// Draw the command list in rows first..last-1, the selected command
+// highlighted when the lightbar is active (an entry without a key is shown
+// but can't be selected)
+function drawCommands(first, last, entries) {
+	var list = entries.filter(function(e) { return e.key !== undefined; });
+	var index = -1;
+	for (var i = 0; i < list.length; ++i)
+		if (list[i].key === command.key)
+			index = i;
+	if (index < 0)
+		index = Math.min(command.index, list.length - 1);
+	command.list = list;
+	command.index = index;
+	command.key = list[index].key;
+	for (var r = first; r < last; ++r) {
+		console.gotoxy(LEGEND_COL, r);
+		for (var i = 0; i < entries.length; ++i) {
+			if (entries[i].row !== r)
+				continue;
+			// The Tab hint shares the shortest entry's row
+			var hint = (entries[i].key !== 'H') ? ""
+				: command.active ? "  \x01n\x01h\x01k[Tab] Map" : "  \x01n\x01h\x01k[Tab] Menu";
+			if (command.active && entries[i] === list[index]) {
+				console.attributes = BG_CYAN | WHITE | HIGH;
+				console.print(format("%-*s", COMMAND_WIDTH - strip_ctrl(hint).length
+					, strip_ctrl(entries[i].text)));
+			} else
+				console.putmsg(entries[i].text);
+			console.putmsg(hint);
+		}
+		console.attributes = LIGHTGRAY;
+		cond_cleartoeol(); // a full-width entry has wrapped to the next row
+	}
+}
+
+// Move the lightbar by delta entries, wrapping at the ends
+function moveCommand(delta) {
+	var count = command.list.length;
+	command.index = (command.index + delta + count) % count;
+	command.key = command.list[command.index].key;
+}
+
 function drawUI(verbose) {
 	var lx = LEGEND_COL;
 	var ly = 1;
@@ -2285,39 +2337,38 @@ function drawUI(verbose) {
 		console.putmsg("  \x01g\x01hSigns of Fish");
 	cond_cleartoeol();
 
-	console.gotoxy(lx, ly++);
+	// Commands, one per row (a row is left blank when its command isn't
+	// available, so the others stay put)
+	var entries = [];
+	var row = ly;
+	var add = function(key, text) {
+		entries.push({ row: row, key: key, text: text });
+	};
 	if (state.in_progress && itemIsBoat(item_key))
-		console.putmsg("\x01n[\x01hL\x01n]" + (anchorMap[state.cursor.y][state.cursor.x] ? "ift" : "ower") + " Anchor");
+		add('L', "\x01n[\x01hL\x01n]" + (anchorMap[state.cursor.y][state.cursor.x] ? "ift" : "ower") + " Anchor");
 	else if (state.in_progress && item_key)
-		console.putmsg("\x01n[" + demo_attr + "Del\x01n] Demolish " + demo_cost);
+		add(KEY_DEL, "\x01n[" + demo_attr + "Del\x01n] Demolish " + demo_cost);
 	else if (!state.started || state.in_progress)
-		console.putmsg("\x01n[" + build_attr + "Enter\x01n] Build Item");
-	cond_cleartoeol();
-	console.gotoxy(lx, ly++);
+		add('\r', "\x01n[" + build_attr + "Enter\x01n] Build Item");
+	row++;
 	if (state.in_progress && !item_key && state.lastbuilt)
-		console.putmsg("\x01n[" + build_attr + "Spc\x01n] " + item_list[state.lastbuilt].name
+		add(' ', "\x01n[" + build_attr + "Spc\x01n] " + item_list[state.lastbuilt].name
 			+ " \x01y\x01h$" + rules.item[state.lastbuilt].cost);
-	cond_cleartoeol();
-	console.gotoxy(lx, ly++);
-
+	row++;
 	if (state.in_progress)
-		console.putmsg("\x01n[\x01h+\x01n/\x01h-\x01n] Adjust Speed");
-	console.cleartoeol();
-	console.gotoxy(lx, ly++);
+		add(undefined, "\x01n[\x01h+\x01n/\x01h-\x01n] Adjust Speed"); // two keys: not in the lightbar
+	row++;
 	if (state.log.length)
-		console.putmsg("\x01n[\x01hN\x01n]ews");
-	console.cleartoeol();
-	console.gotoxy(lx, ly++);
+		add('N', "\x01n[\x01hN\x01n]ews");
+	row++;
 	if (state.in_progress)
-		console.putmsg("\x01n[\x01hM\x01n]artial Law: " + (state.martialLaw > 0 ? ("\x01h\x01r" + state.martialLaw) : "\x01nOFF"));
-	console.cleartoeol();
-	console.gotoxy(lx, ly++);
-	console.putmsg("\x01n[\x01hH\x01n]elp\x01>");
-	console.gotoxy(lx, ly++);
-	console.putmsg("\x01n[\x01hQ\x01n]uit");
-	if (state.in_progress)
-		console.putmsg("/Pause Game");
-	console.cleartoeol();
+		add('M', "\x01n[\x01hM\x01n]artial Law: " + (state.martialLaw > 0 ? ("\x01h\x01r" + state.martialLaw) : "\x01nOFF"));
+	row++;
+	add('H', "\x01n[\x01hH\x01n]elp");
+	row++;
+	add('Q', "\x01n[\x01hQ\x01n]uit" + (state.in_progress ? "/Pause Game" : ""));
+	row++;
+	drawCommands(ly, row, entries);
 
 	if (verbose) {
 
@@ -2532,19 +2583,54 @@ function showBuildMenu() {
 	console.gotoxy(menuX + 2, menuY++);
 	console.putmsg(format("\x01h\x01b\xfe \x01wBuy and Build an Item \x01b\xfe \x01n\x01cRules: \x01h%-11.11s \x01w\xfe", rules.name));
 	menuY++
-	for (var i in item_list) {
-		var item = item_list[i];
-		console.gotoxy(menuX + 2, menuY++);
-		console.putmsg(format("\x01h\x01b(\x01w%s\x01b)\x01n %-10s \x01h\x01g$\x01w%3d \x01b\xAF \x01c%s"
-			, i, item.name, rules.item[i].cost, item.shadow));
-	}
+	var first = menuY;
+	var keys = Object.keys(item_list);
+	menuY += keys.length;
 	if (state.lastbuilt) {
 		console.gotoxy(menuX + 4, ++menuY);
 		console.putmsg("Last built: \x01h" + item_list[state.lastbuilt].name);
 		console.putmsg("\x01n (SPACE to build again)");
 	}
-	hideCursor();
-	var cmd = console.getkey(K_UPPER | K_NOSPIN);
+
+	// A lightbar (Up/Down and Enter) as well as the hotkeys, starting on
+	// the last item built
+	var index = Math.max(0, keys.indexOf(state.lastbuilt));
+	var cmd;
+	while (cmd === undefined && bbs.online && !js.terminated) {
+		for (var n = 0; n < keys.length; ++n) {
+			var i = keys[n];
+			var item = item_list[i];
+			var text = format("\x01h\x01b(\x01w%s\x01b)\x01n %-10s \x01h\x01g$\x01w%3d \x01b\xAF \x01c%s"
+				, i, item.name, rules.item[i].cost, item.shadow);
+			console.gotoxy(menuX + 2, first + n);
+			if (n === index) {
+				console.attributes = BG_CYAN | WHITE | HIGH;
+				console.print(format("%-46s", strip_ctrl(text)));
+			} else {
+				console.putmsg(text);
+				console.attributes = BG_BLACK | LIGHTGRAY;
+				console.write(format("%*s", Math.max(0, 46 - strip_ctrl(text).length), ""));
+			}
+		}
+		hideCursor();
+		var key = console.getkey(K_UPPER | K_NOSPIN | K_EXTKEYS);
+		switch (key) {
+			case '8':
+			case KEY_UP:
+				index = (index + keys.length - 1) % keys.length;
+				break;
+			case '2':
+			case KEY_DOWN:
+				index = (index + 1) % keys.length;
+				break;
+			case '\r':
+				cmd = keys[index];
+				break;
+			default:
+				cmd = key; // an item's key, Space, or anything else to cancel
+				break;
+		}
+	}
 	for (var y = 0; y < MAP_HEIGHT; y++)
 		drawRow(/* starting at x */0, y);
 	if (cmd == ' ')
@@ -2791,33 +2877,55 @@ function handleQuit() {
 	console.gotoxy(LEGEND_COL, y++);
 	console.cleartoeol();
 
-	if (state.in_progress) {
-		console.gotoxy(LEGEND_COL, y++);
-		console.print("\x01c[\x01wS\x01c]ave");
-		console.cleartoeol();
-	}
-	if (state.started) {
-		console.gotoxy(LEGEND_COL, y++);
-		console.print("\x01c[\x01wF\x01c]inish");
-		console.cleartoeol();
-	}
-	console.gotoxy(LEGEND_COL, y++);
-	console.print("\x01r[\x01wA\x01r]bandon");
-	console.cleartoeol();
-	console.gotoxy(LEGEND_COL, y++);
-	console.print("\x01c[\x01wC\x01c]ontinue");
-	console.cleartoeol();
-	console.gotoxy(LEGEND_COL, y++);
-	console.print("\x01c[\x01wV\x01c]iew High Scores");
-	console.cleartoeol();
-
+	var choices = [];
+	if (state.in_progress)
+		choices.push({ key: 'S', text: "\x01c[\x01wS\x01c]ave" });
+	if (state.started)
+		choices.push({ key: 'F', text: "\x01c[\x01wF\x01c]inish" });
+	choices.push({ key: 'A', text: "\x01r[\x01wA\x01r]bandon" });
+	choices.push({ key: 'C', text: "\x01c[\x01wC\x01c]ontinue" });
+	choices.push({ key: 'V', text: "\x01c[\x01wV\x01c]iew High Scores" });
+	var first = y;
+	y += choices.length;
 	while (y <= MAP_BOTTOM_ROW + 1) {
 		console.gotoxy(LEGEND_COL, y++);
 		console.cleartoeol();
 	}
 
-	hideCursor();
-	var choice = console.getkey(K_UPPER | K_NOSPIN);
+	// A lightbar (Up/Down and Enter) as well as the hotkeys, starting on
+	// Continue
+	var index = choices.length - 2;
+	var choice;
+	while (choice === undefined && bbs.online && !js.terminated) {
+		for (var i = 0; i < choices.length; ++i) {
+			console.gotoxy(LEGEND_COL, first + i);
+			if (i === index) {
+				console.attributes = BG_CYAN | WHITE | HIGH;
+				console.print(format("%-*s", COMMAND_WIDTH, strip_ctrl(choices[i].text)));
+			} else
+				console.putmsg(choices[i].text);
+			console.attributes = LIGHTGRAY;
+			console.cleartoeol();
+		}
+		hideCursor();
+		var key = console.getkey(K_UPPER | K_NOSPIN | K_EXTKEYS);
+		switch (key) {
+			case '8':
+			case KEY_UP:
+				index = (index + choices.length - 1) % choices.length;
+				break;
+			case '2':
+			case KEY_DOWN:
+				index = (index + 1) % choices.length;
+				break;
+			case '\r':
+				choice = choices[index].key;
+				break;
+			default:
+				choice = key; // any other key continues, as before
+				break;
+		}
+	}
 	console.gotoxy(1, 24);
 	if (choice === 'S' && state.in_progress) {
 		console.putmsg("\r\x01n\x01hSee you next time, Governor!  Returning to " + system.name + " ...\x01n\x01>");
@@ -3101,6 +3209,51 @@ function main () {
 		console.aborted = false;
 		var key = k.toUpperCase();
 		var cursor = { x: state.cursor.x, y: state.cursor.y };
+
+		if (key === '\t') {
+			command.active = !command.active;
+			drawUI();
+			continue;
+		}
+		if (key === '\x1b' && !command.active)
+			continue; // not a control key for console.handle_ctrlkey()
+		if (command.active) {
+			switch (key) {
+				case '8':
+				case KEY_UP:
+					moveCommand(-1);
+					drawUI();
+					continue;
+				case '2':
+				case KEY_DOWN:
+					moveCommand(1);
+					drawUI();
+					continue;
+				case '\x1b':
+					command.active = false;
+					drawUI();
+					continue;
+				case '4':
+				case KEY_LEFT:
+				case '6':
+				case KEY_RIGHT:
+				case '1':
+				case '3':
+				case '7':
+				case '9':
+				case KEY_HOME:
+				case KEY_END:
+				case KEY_PAGEUP:
+				case KEY_PAGEDN:
+					continue; // the map cursor stays put
+				case '\r':
+					key = command.key;
+					// Commands on the map cell return to the map cursor
+					if (key === '\r' || key === ' ' || key === KEY_DEL || key === 'L')
+						command.active = false;
+					break;
+			}
+		}
 
 		switch (key) {
 			case KEY_HOME:
