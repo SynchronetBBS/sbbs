@@ -437,8 +437,78 @@ function restoreFont() {
 	font.slot = 0;
 }
 
+// Sound effects, synthesized by SyncTERM (cterm_lib.js audio APC): no sound
+// files. Each effect is a run of notes, [waveform, Hz, ms], played in order.
+const SOUNDS = {
+	build:    [["SQ", 523, 40], ["SQ", 784, 60]],
+	demolish: [["SAW", 330, 60], ["SAW", 247, 60], ["SAW", 165, 90]],
+	error:    [["SQ", 147, 90], ["SILENCE", 0, 40], ["SQ", 147, 120]],
+	merchant: [["SQ", 523, 90], ["SQ", 659, 90], ["SQ", 784, 160]],
+	trade:    [["SQ", 1568, 40], ["SQ", 2093, 110]],
+	pirates:  [["SAW", 220, 180], ["SAW", 262, 180], ["SAW", 208, 320]],
+	sunk:     [["SAW", 196, 60], ["SAW", 147, 70], ["SAW", 110, 80], ["SAW", 82, 100], ["SAW", 62, 160]],
+	cannon:   [["SAW", 110, 50], ["SAW", 73, 120]],
+	plunder:  [["SQ", 392, 160], ["SQ", 370, 160], ["SQ", 349, 160], ["SQ", 330, 320]],
+	fish:     [["SIN", 1760, 40], ["SIN", 2349, 50]],
+	rain:     [["SIN", 2400, 15], ["SILENCE", 0, 50], ["SIN", 2700, 15], ["SILENCE", 0, 30], ["SIN", 1800, 15], ["SILENCE", 0, 30], ["SIN", 2400, 15], ["SILENCE", 0, 30], ["SIN", 3000, 15], ["SILENCE", 0, 50], ["SIN", 1800, 15], ["SILENCE", 0, 30], ["SIN", 2700, 15], ["SILENCE", 0, 90], ["SIN", 1800, 15], ["SILENCE", 0, 50], ["SIN", 1800, 15], ["SILENCE", 0, 90], ["SIN", 1800, 15], ["SILENCE", 0, 30]],
+	// Ambient, repeated while rain or a storm is on the map (weatherSounds())
+	patter:   [["SIN", 2400, 15], ["SILENCE", 0, 60], ["SIN", 1800, 15], ["SILENCE", 0, 90], ["SIN", 2700, 15],
+	           ["SILENCE", 0, 50], ["SIN", 2100, 15], ["SILENCE", 0, 70], ["SIN", 3000, 15]],
+	thunder:  [["SAW", 55, 120], ["SAW", 49, 200], ["SAW", 44, 250], ["SAW", 41, 300]],
+	storm:    [["SINE_HARM", 600, 150], ["SINE_HARM", 800, 150], ["SINE_HARM", 600, 150], ["SINE_HARM", 800, 150]],
+	lost:     [["SAW", 98, 140], ["SIN", 65, 160]],
+	surplus:  [["SINE_HARM", 523, 100], ["SINE_HARM", 659, 100], ["SINE_HARM", 784, 200]],
+	deficit:  [["SINE_HARM", 784, 100], ["SINE_HARM", 659, 100], ["SINE_HARM", 523, 200]],
+	rebels:   [["SQ", 80, 30], ["SILENCE", 0, 20], ["SQ", 80, 30], ["SILENCE", 0, 20], ["SQ", 80, 30],
+	           ["SILENCE", 0, 20], ["SQ", 80, 30], ["SILENCE", 0, 20], ["SQ", 70, 120]],
+	martial:  [["SQ", 392, 120], ["SQ", 523, 250]],
+	fanfare:  [["SQ", 392, 120], ["SQ", 523, 120], ["SQ", 659, 120], ["SQ", 784, 300], ["SILENCE", 0, 60],
+	           ["SQ", 659, 120], ["SQ", 784, 400]],
+};
+const SOUND_VOLUME = 40;
+const AMBIENT_VOLUME = 20;
+
+var audio = { cterm: null, why_not: "" };
+
+function initAudio() {
+	var cterm = bbs.mods.cterm_lib || (bbs.mods.cterm_lib = load({}, "cterm_lib.js"));
+	if (cterm.supports_audio())
+		audio.cterm = cterm;
+	else if (user.settings & USER_NO_SOUND)
+		audio.why_not = "sound is disabled in your user settings";
+	else
+		audio.why_not = "your terminal didn't report audio support";
+	log(LOG_DEBUG, "UTOPIA: audio " + (audio.cterm ? "available" : "unavailable: " + audio.why_not));
+}
+
+// Play a sound effect: its notes queued on one channel
+function sfx(name, vol) {
+	if (state.mute || !audio.cterm)
+		return;
+	var notes = SOUNDS[name];
+	var ch;
+	for (var i = 0; i < notes.length; ++i) {
+		var played = audio.cterm.play_tone(notes[i][1], notes[i][2]
+			, { shape: notes[i][0], vol: vol || SOUND_VOLUME, ch: ch });
+		ch = played.ch;
+	}
+}
+
+// Quiet rain patter and distant thunder while the weather is on the map
+// (called every tick)
+function weatherSounds() {
+	if (state.rain.active && tick % 4 == 0)
+		sfx("patter", AMBIENT_VOLUME);
+	if (state.storm.active && tick % 2 == 0 && random(3) == 0)
+		sfx("thunder", AMBIENT_VOLUME);
+}
+
 function alarm() {
-	if (!state.mute)
+	if (state.mute)
+		return;
+	if (audio.cterm)
+		sfx("error");
+	else
 		console.beep();
 }
 
@@ -565,7 +635,8 @@ function assessItems(add_damage) {
 				if (damageMap[y][x] > rules.item[item].max_damage) {
 					var cause = "Age";
 					if (item == ITEM_CROPS)
-						cause = "Drought"
+						cause = "Drought";
+					sfx("lost");
 					alert(item_list[item].name + " Lost to Damage/" + cause);
 					drawCell(x, y, BLINK);
 					pendingUpdate.push({ x: x, y: y});
@@ -1074,6 +1145,7 @@ function handleEconomics() {
 			poptax = Math.floor(state.pop * rules.pop_tax_multiple);
         state.rebels = Math.max(0, state.rebels - (item_list[ITEM_SCHOOL].count * rules.rebel_education_multiplier));
 		if (state.martialLaw) {
+			sfx("deficit");
 			announce(format("\x01h\x01hMATIAL LAW \x01yRound costs: -\x01w$%u\x01y and +\x01w%u\x01y Food"
 				, costs, add_food));
 			state.gold -= costs;
@@ -1083,6 +1155,7 @@ function handleEconomics() {
 				poptax + " LandTax: $" + landtax + " and Costs: $" + costs);
 			var revenue = (income + taxes + poptax + landtax) - costs;
 			// Upkeep (negative tax) can exceed income
+			sfx(revenue < 0 ? "deficit" : "surplus");
 			announce(format("\x01y\x01hRound %s: %s\x01w$%u\x01y and +\x01w%u\x01y Food"
 				, revenue < 0 ? "deficit" : "surplus", revenue < 0 ? "-" : "+"
 				, Math.abs(revenue), add_food));
@@ -1090,11 +1163,14 @@ function handleEconomics() {
 		}
         if (state.food < (state.pop / 2)) {
             state.rebels = Math.min(100, state.rebels + rules.rebel_starvation_increase);
+            sfx("rebels");
             alert("\x01h\x01rSTARVATION! Rebels rising ...");
         } else if (state.pop > state.popCap) {
             state.rebels = Math.min(100, state.rebels + rules.rebel_underhoused_increase);
+            sfx("rebels");
             alert("\x01h\x01rHOUSING CRISIS! Rebels rising ...");
 		} else if (state.pop > edu) {
+			sfx("rebels");
 			alert("\x01h\x01rUnder-educated youth are getting rebellious!");
 			state.rebels = Math.min(100, state.rebels + rules.rebel_undereducated_increase);
 		}
@@ -1345,6 +1421,7 @@ next_pirate:
 						var reward = 0;
 						if (pirate.gold > 0)
 							reward = Math.floor(pirate.gold * rules.sunk_pirate_reward_multiplier);
+						sfx("sunk");
 						announce("\x01h\x01bPirate ship sunk by PT Boat! Reward: \x01w$" + reward);
 						state.gold += reward;
 						pendingUpdate.push({ x: px, y: py});
@@ -1358,6 +1435,7 @@ next_pirate:
 							var plunder = Math.floor(rules.item[ITEM_PTBOAT].cost * (0.5 + (0.5 * health)));
 							pirate.gold += plunder;
 							state.stats[ITEM_PTBOAT].sunk++;
+							sfx("plunder");
 							announce("\x01h\x01rPirates plundered \x01w$" + plunder + "\x01r from " + item_list[item].name);
 						}
 					}
@@ -1367,12 +1445,14 @@ next_pirate:
 					continue;
 				if (state.merchant.active && cellIsSame(state.merchant, {x:x, y:y})) {
 					pirate.attack = true;
-					if (fort_protected)
+					if (fort_protected) {
+						sfx("cannon");
 						alert("Pirate attack on Merchat ship thwarted by Fort defense!");
-					else {
+					} else {
 						state.merchant.active = false;
 						var plunder  = Math.floor(state.merchant.gold * rules.pirate_merchant_plunder_multiplier);
 						pirate.gold += plunder ;
+						sfx("plunder");
 						announce("\x01h\x01rMerchant ship sunk by Pirates!  Pirates plundered \x01w$" + plunder);
 						state.stats.merchantsSunk++;
 						forceScrub(Math.floor(state.merchant.x), Math.floor(state.merchant.y), 1);
@@ -1384,15 +1464,17 @@ next_pirate:
 				if (item == ITEM_TRAWLER || (state.turn - pirate.last_attack) >= rules.pirate_land_attack_interval) {
 					pirate.attack = true;
 					pirate.last_attack = state.turn;
-					if (fort_protected)
+					if (fort_protected) {
+						sfx("cannon");
 						alert("Pirate attack on " + item_list[item].name + " thwarted by Fort defense!");
-					else {
+					} else {
 						var damage = item == ITEM_TRAWLER ? rules.pirate_sea_attack_damage : rules.pirate_land_attack_damage;
 						var plunder = Math.floor(rules.item[item].cost * (0.5 + (0.5 * itemHealth({ x:x, y:y }))));
 						if (damageItem(x, y, "Pirate attack", damage)) {
 							pirate.gold += plunder
 							if (item == ITEM_TRAWLER)
 								state.stats[ITEM_TRAWLER].sunk++;
+							sfx("plunder");
 							announce("\x01h\x01rPirates plundered \x01w$" + plunder + "\x01r from " + item_list[item].name);
 						}
 					}
@@ -1453,9 +1535,10 @@ function handleRebels() {
 			var boats = getArrayOfItems(ITEM_PTBOAT);
             if (boats.length > 0) {
                 var target = boats[Math.floor(Math.random() * boats.length)];
-				if (itemIsAdjacent(target, ITEM_FORT))
+				if (itemIsAdjacent(target, ITEM_FORT)) {
+					sfx("cannon");
 					alert("\x01h\x01rATTEMPTED Rebel-MUTINTY of PT Boat thwarted by Fort Defenses!");
-				else {
+				} else {
 					// The Mutiny occurs
 					state.pirate.push({ x:target.x, y:target.y,
 						gold: Math.floor(rules.pirate_gold * (0.5 + (0.5 * itemHealth({ x:target.x, y:target.y })))),
@@ -1464,7 +1547,7 @@ function handleRebels() {
 						moves: {}
 					});
 					destroyItem(target.x, target.y);
-					alarm();
+					sfx("rebels");
 					announce("\x01h\x01rMUTINY! Rebels stole a PT Boat!");
 					state.stats.mutinies++;
 					// Visual update
@@ -1482,9 +1565,10 @@ function handleRebels() {
 			if (items.length) {
 				var target = items[random(items.length)];
 				if (cellIsLand(target) && itemAt(target) != ITEM_FORT) {
-					if (itemIsAdjacent(target, ITEM_FORT))
+					if (itemIsAdjacent(target, ITEM_FORT)) {
+						sfx("cannon");
 						alert("\x01h\x01rATTEMPTED Rebel attack of " + item_list[itemAt(target)].name + " thwarted by Fort Defenses!");
-					else
+					} else
 						damageItem(target.x, target.y, "Rebel attack", rules.rebel_attack_damage);
 				}
 			}
@@ -1506,6 +1590,7 @@ function spawnMerchant() {
 		};
 		debugLog("Merchant spawned at row " + ry);
 		drawCell(0, ry);
+		sfx("merchant");
 		alert("\x01g\x01hMerchant voyage sighted in the West!");
 		return true;
 	}
@@ -1527,6 +1612,7 @@ function spawnPirate() {
 		});
 		debugLog("Pirate spawned at row " + ry);
 		drawCell(MAP_RIGHT_COL, ry);
+		sfx("pirates");
 		alert("\x01r\x01hArgh, be wary Matey!  Pirates spied in the East!");
 		return true;
 	}
@@ -1539,6 +1625,7 @@ function spawnStorm() {
 	state.storm.x = MAP_RIGHT_COL + 1;
 	state.storm.y = Math.floor((MAP_MID_ROW / 2) + (Math.random() * (MAP_HEIGHT * 0.60)));
 	state.storm.bias = (Math.random() - Math.random()) * 1.5;
+	sfx("storm");
 	alert("\x01n\x01hSevere storm warning!");
 	debugLog("storm spawned at row " + state.storm.y
 		+ " with bias " + state.storm.bias);
@@ -1546,6 +1633,7 @@ function spawnStorm() {
 
 function spawnRain() {
 	state.rain.active = true;
+	sfx("rain");
 	state.rain.y = -1;
 	state.rain.x = 3 + Math.floor(Math.random() * (MAP_WIDTH - 3));
 	state.rain.bias = (Math.random() - Math.random()) * 3.0;
@@ -1786,17 +1874,20 @@ function handleWeather() {
 			forceScrub(0, sy, 2);
 		}
 		else if (itemMap[sy][sx]) {
+			sfx("lost");
 			announce("\x01h\x01rStorm destroyed " + item_list[itemMap[sy][sx]].name + "!");
 			destroyItem(sx, sy);
 		}
 		else if (state.merchant.active
 			&& compareXY(state.merchant, state.storm) == 0) {
+			sfx("lost");
 			announce("\x01h\x01rStorm destroyed Merchant ship!");
 			state.merchant.active = false;
 		}
 		else {
 			for (var pi = state.pirate.length - 1; pi >= 0; --pi) {
 				if (compareXY(state.pirate[pi], state.storm) == 0) {
+					sfx("sunk");
 					announce("\x01h\x01gStorm destroyed Pirate ship!");
 					state.pirate.splice(pi, 1);
 				}
@@ -1917,6 +2008,7 @@ function moveFish() {
 							state.gold += Math.floor(rules.fish_gold_value * count);
 						drawCell(f.x, f.y, BLINK);
 						pendingUpdate.push(f);
+						sfx("fish");
 						alert("\x01h\x01gFish caught!");
 						f.count -= count;
 						if (f.count < 1)
@@ -1962,6 +2054,7 @@ function moveMerchant()
 			state.merchant.active = false;
 			if (!state.martialLaw && state.merchant.gold > 0) {
 				state.gold += state.merchant.gold;
+				sfx("trade");
 				announce("\x01h\x01yInternational Trade Successful! +\x01w$" + state.merchant.gold);
 				state.stats.intlTrades++;
 			}
@@ -1974,6 +2067,7 @@ function moveMerchant()
 			if (!state.martialLaw && state.merchant.gold && state.turn - state.merchant.last_dock >= rules.merchant_dock_interval) {
 				var amt = Math.min(state.merchant.gold, rules.merchant_dock_bonus);
 				state.gold += amt;
+				sfx("trade");
 				announce("\x01h\x01yMerchant Docked and Traded Successfulfly! +\x01w$" + amt);
 				state.stats.dockTrades++;
 				state.merchant.gold -= amt;
@@ -1996,6 +2090,7 @@ function moveMerchant()
 			// Try to move up or down around a coast line
 			if (!avoidStuff(state.merchant, /* eastward: */true, itemMap)) {
 				debugLog("MERCHANT BEACHED at " + xy_str(state.merchant));
+				sfx("lost");
 				alert("Merchant ship run aground and sunk");
 				if (debug_enabled) console.getkey();
 				state.merchant.active = false;
@@ -2112,6 +2207,7 @@ function movePirate() {
 				var penalty = Math.floor(pirate.gold * rules.pirate_escape_penalty_multiplier);
 				state.gold = Math.max(0, state.gold - penalty);
 				state.stats.piratesEscaped++;
+				sfx("plunder");
 				announce("\x01h\x01rPirates escaped with loot ($" + pirate.gold + ") penalized -\x01w$" + penalty);
 			}
 			state.pirate.splice(pi, 1);
@@ -2125,6 +2221,7 @@ function movePirate() {
 			// Try to move up or down around a coast line
 			if (!avoidStuff(pirate, /* eastward: */false)) {
 				debugLog("PIRATE BEACHED at " + xy_str(pirate) + " after moves " + JSON.stringify(pirate.moves));
+				sfx("sunk");
 				alert("Pirate ship run aground and sunk");
 				if (debug_enabled) console.getkey();
 				state.pirate.splice(pi, 1);
@@ -2525,6 +2622,7 @@ function buildItem(type) {
 		assessHomeland();
 		refreshMap();
 	}
+	sfx("build");
 	alert(msg);
 	++state.stats[type].built;
 	if (itemIsBoat(type) && state.stats[type].built == 1)
@@ -2546,9 +2644,10 @@ function damageItem(x, y, cause, count) {
 		pendingUpdate.push({ x: x, y: y});
 		destroyed = destroyItem(x, y);
 	}
-	if (destroyed)
+	if (destroyed) {
+		sfx("lost");
 		announce("\x01r\x01h" + cause + " damaged and destroyed " + item_list[item].name + "!");
-	else
+	} else
 		alert(cause + " damaged " + item_list[item].name + "!");
 	return destroyed;
 }
@@ -3079,6 +3178,7 @@ function main () {
 
 	state.tick_interval = settings.tick_interval;
 	loadFont();
+	initAudio();
 
 	if (console.optimize_gotoxy !== undefined) {
 		js.on_exit("console.optimize_gotoxy = " + console.optimize_gotoxy);
@@ -3180,6 +3280,7 @@ function main () {
 				if (state.turn < rules.max_turns) {
 					handleWeather();
 					handleRainfall();
+					weatherSounds();
 					if (tick % rules.turn_interval == 0) {
 						state.turn++;
 						handlePendingUpdates();
@@ -3196,6 +3297,7 @@ function main () {
 					tick++;
 				}
 				else {
+					sfx("fanfare");
 					alert("\x01h\x01rYour term as Governor is over, [\x01wQ\x01r]uit to see your score.");
 					state.in_progress = false;
 					drawUI(/* verbosity */1);
@@ -3317,7 +3419,10 @@ function main () {
 				break;
 			case CTRL_A:
 				state.mute = !state.mute;
-				alert("\x01n\x01cAudio is now: \x01h" + (state.mute ? "Muted" : "On"));
+				if (audio.cterm || state.mute)
+					alert("\x01n\x01cAudio is now: \x01h" + (state.mute ? "Muted" : "On"));
+				else
+					alert("\x01n\x01cAudio is on, but " + audio.why_not);
 				drawUI(1);
 				break;
 			case '0':
@@ -3342,6 +3447,7 @@ function main () {
 			case 'M':
 				if (state.in_progress && state.martialLaw === 0) {
 					state.martialLaw = rules.martial_law_length;
+					sfx("martial");
 					announce("MARTIAL LAW!");
 				}
 				break;
@@ -3377,6 +3483,7 @@ function main () {
 					var dc = itemDemoCost(itemMap[state.cursor.y][state.cursor.x]);
 					if (state.gold >= dc) {
 						state.gold -= dc;
+						sfx("demolish");
 						announce("\x01m\x01hDemolished "
 							+ item_list[itemMap[state.cursor.y][state.cursor.x]].name
 							+ " for $" + dc);
