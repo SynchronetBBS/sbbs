@@ -217,9 +217,29 @@ const GLYPHS = {
 	cloud:         ["\xB1", "\xE4"],
 	rain1:         ["\xB0", "\xE5"],
 	rain2:         ["\xB2", "\xE6"],
-	storm:         ["\xDB", "\xE7"],
-	storm_light:   ["\xB1", "\xE8"],
-	storm_dense:   ["\xB2", "\xE9"],
+	storm:         ["\xDB", "\xDB"],
+	storm_light:   ["\xB1", "\xB1"],
+	storm_dense:   ["\xB2", "\xB2"],
+	// The font's storm: a spiral over the 3x3 cells around its center, in
+	// two frames a quarter turn apart
+	storm_1_nw:    [" ",    "\xA6"],
+	storm_1_n:     [" ",    "\xA7"],
+	storm_1_ne:    [" ",    "\xA8"],
+	storm_1_w:     [" ",    "\xA9"],
+	storm_1_c:     [" ",    "\xAA"],
+	storm_1_e:     [" ",    "\xAB"],
+	storm_1_sw:    [" ",    "\xAC"],
+	storm_1_s:     [" ",    "\xAD"],
+	storm_1_se:    [" ",    "\xAE"],
+	storm_2_nw:    [" ",    "\xE7"],
+	storm_2_n:     [" ",    "\xE8"],
+	storm_2_ne:    [" ",    "\xE9"],
+	storm_2_w:     [" ",    "\xFC"],
+	storm_2_c:     [" ",    "\xFD"],
+	storm_2_e:     [" ",    "\x10"],
+	storm_2_sw:    [" ",    "\x12"],
+	storm_2_s:     [" ",    "\x14"],
+	storm_2_se:    [" ",    "\x16"],
 };
 var glyph = {};
 
@@ -697,6 +717,9 @@ function landChar(ter, x, y)
 	}
 }
 
+// The storm's 3x3 cells, by row then column, for its glyph names
+const STORM_CELLS = ["nw", "n", "ne", "w", "c", "e", "sw", "s", "se"];
+
 function drawCell(x, y, more_attr, move_cursor) {
 	x = Math.floor(x);
 	y = Math.floor(y);
@@ -822,7 +845,13 @@ function drawCell(x, y, more_attr, move_cursor) {
 	if (state.storm.active) {
 		var sx = Math.floor(state.storm.x),
 			sy = Math.floor(state.storm.y);
-		if (x === sx && y === sy) {
+		if (glyph.font) {
+			if (Math.abs(y - sy) <= 1 && Math.abs(x - sx) <= 1) {
+				char = glyph["storm_" + ((tick & 1) + 1) + "_"
+					+ STORM_CELLS[(y - sy + 1) * 3 + (x - sx + 1)]];
+				attr |= WHITE | HIGH;
+			}
+		} else if (x === sx && y === sy) {
 			char = glyph.storm;
 			attr |= WHITE | HIGH;
 		} else if (Math.abs(y - sy) <= 1 && Math.abs(x - sx) <= 1) {
