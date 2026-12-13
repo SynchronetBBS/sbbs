@@ -14,10 +14,13 @@ var json_lines = (bbs.mods.json_lines || load(bbs.mods.json_lines = {}, "json_li
 var settings = {
 	intro_msg: js.exec_dir + "intro.msg",
 	tick_interval: 0.5,
+	font_slot: 250,
 	rules_list: []
 }
 
 const HELP_FILE = js.exec_dir + "help.msg";
+// 8x16 CP437 font with the merchant (F1 F2) and pirate (F3 F0) ship glyphs
+const FONT_FILE = js.exec_dir + "utopia.f16";
 const SAVE_FILE = system.data_dir + format("user/%04u.utopia", user.number);
 const MAP_FILE = js.exec_dir + "map.json";
 const DEBUG_FILE = js.exec_dir + "debug.json";
@@ -141,34 +144,106 @@ var rules = {
 	}
 }
 
-var item_list = {};
-item_list[ITEM_CROPS]   ={ name: "Crops"    ,char: "\xB1", shadow: "Food & Materials", attr: LIGHTGREEN };
-item_list[ITEM_ANIMALS] ={ name: "Animals"  ,char: "\xB1", shadow: "Meat & Dairy", attr: BROWN };
-item_list[ITEM_TRAWLER] ={ name: "Trawler"  ,char: "\x1E", shadow: "Catch Fish", attr: YELLOW | HIGH };
-item_list[ITEM_PTBOAT]  ={ name: "PT Boat"  ,char: "\x1E", shadow: "Patrol & Protect", attr: MAGENTA | HIGH };
-item_list[ITEM_VILLAS]  ={ name: "Villas"   ,char: "\xF6", shadow: "Increase Population Cap" };
-item_list[ITEM_DOCK]    ={ name: "Dock"     ,char: "\xDB", shadow: "Build Boats & Trade", attr: CYAN | HIGH };
-item_list[ITEM_BRIDGE]  ={ name: "Bridge"   ,char: "\xCE", shadow: "Expand Land & Docks" };
-item_list[ITEM_INDUSTRY]={ name: "Industry" ,char: "\xDB", shadow: "Generate Income", attr: LIGHTGRAY };
-item_list[ITEM_SCHOOL]  ={ name: "School"   ,char: "\x15", shadow: "Reduce Rebels" };
-item_list[ITEM_HOSPITAL]={ name: "Hospital" ,char: "\xD8", shadow: "Promote Health & Births", attr: RED | BG_LIGHTGRAY };
-item_list[ITEM_FORT]    ={ name: "Fortress" ,char: "\xE3", shadow: "Defend Properties", attr: BLACK | HIGH };
+// Map glyphs: [CP437 character, utopia.f16 character]
+// utopia.f16 redraws codes that only the game screen's map uses, so the font
+// is active only while the game screen is displayed. Codes that more than one
+// map glyph shares in CP437 get a code of their own in the font.
+const GLYPHS = {
+	crops:         ["\xB1", "\xB1"],
+	animals:       ["\xB1", "\xE0"],
+	trawler:       ["\x1E", "\x1E"],
+	ptboat:        ["\x1E", "\xE2"],
+	villas:        ["\xF6", "\xF6"],
+	dock:          ["\xDB", "\xDB"],
+	bridge:        ["\xCE", "\xCE"],
+	industry:      ["\xDB", "\xE1"],
+	school:        ["\x15", "\x15"],
+	hospital:      ["\xD8", "\xD8"],
+	fort:          ["\xE3", "\xE3"],
+	water:         [" ",    " "   ],
+	wave:          ["~",    "\xEA"],
+	land:          [" ",    " "   ],
+	land_n:        ["\xDF", "\xDF"],
+	land_s:        ["\xDC", "\xDC"],
+	land_e:        ["\xDE", "\xDE"],
+	land_w:        ["\xDD", "\xDD"],
+	// Rounded coast, chosen by which neighbors are water (see landChar())
+	land_ne:       [" ",    "\xB3"],
+	land_nw:       [" ",    "\xB4"],
+	land_se:       [" ",    "\xB5"],
+	land_sw:       [" ",    "\xB6"],
+	land_cap_n:    [" ",    "\xB7"],
+	land_cap_s:    [" ",    "\xB8"],
+	land_cap_e:    [" ",    "\xBD"],
+	land_cap_w:    [" ",    "\xBE"],
+	land_islet:    [" ",    "\xBF"],
+	land_n_e:      ["\xDF", "\xC0"],
+	land_n_w:      ["\xDF", "\xC1"],
+	land_n_ew:     ["\xDF", "\xC2"],
+	land_s_e:      ["\xDC", "\xC3"],
+	land_s_w:      ["\xDC", "\xC4"],
+	land_s_ew:     ["\xDC", "\xC5"],
+	land_e_n:      ["\xDE", "\xC6"],
+	land_e_s:      ["\xDE", "\xC7"],
+	land_e_ns:     ["\xDE", "\xCF"],
+	land_w_n:      ["\xDD", "\xD0"],
+	land_w_s:      ["\xDD", "\xD1"],
+	land_w_ns:     ["\xDD", "\xD2"],
+	land_shore_n:  [" ",    "\xB2"],
+	land_shore_s:  [" ",    "\xD3"],
+	land_shore_e:  [" ",    "\xD4"],
+	land_shore_w:  [" ",    "\xD5"],
+	land_shore_ns: [" ",    "\xD6"],
+	land_shore_ew: [" ",    "\xD7"],
+	land_inner_ne: [" ",    "\xD9"],
+	land_inner_nw: [" ",    "\xDA"],
+	land_inner_se: [" ",    "\xEB"],
+	land_inner_sw: [" ",    "\xEC"],
+	land_step_n_e: [" ",    "\xED"],
+	land_step_n_w: [" ",    "\xEE"],
+	land_step_s_e: [" ",    "\xEF"],
+	land_step_s_w: [" ",    "\xF4"],
+	land_step_e_n: [" ",    "\xF5"],
+	land_step_e_s: [" ",    "\xF7"],
+	land_step_w_n: [" ",    "\xF8"],
+	land_step_w_s: [" ",    "\xFB"],
+	rocks:         ["\xB0", "\xB0"],
+	pirate:        ["\xF3", "\xF3"],
+	pirate_tail:   ["\xF0", "\xF0"],
+	merchant:      ["\xF2", "\xF2"],
+	merchant_tail: ["\xF1", "\xF1"],
+	fish:          ["\xFA", "\xFA"],
+	fish_school:   ["\xF9", "\xF9"],
+	cloud:         ["\xB1", "\xE4"],
+	rain1:         ["\xB0", "\xE5"],
+	rain2:         ["\xB2", "\xE6"],
+	storm:         ["\xDB", "\xE7"],
+	storm_light:   ["\xB1", "\xE8"],
+	storm_dense:   ["\xB2", "\xE9"],
+};
+var glyph = {};
 
-// Cosmetics
-var CHAR_WATER    = " "; //"\xF7";
-var CHAR_WAVE     = "~";
-var CHAR_LAND     = " ";
-var CHAR_LAND_N   = "\xDF";
-var CHAR_LAND_S   = "\xDC";
-var CHAR_LAND_E   = "\xDE";
-var CHAR_LAND_W   = "\xDD";
-var CHAR_ROCKS    = "\xB0";
-var CHAR_PIRATE   = "\xF3";
-var CHAR_PIRATAIL = "\xF0";
-var CHAR_FISH1    = "\xFA";
-var CHAR_FISH2    = "\xF9";
-var CHAR_MERCHANT = "\xF2";
-var CHAR_MERCTAIL = "\xF1";
+var item_list = {};
+item_list[ITEM_CROPS]   ={ name: "Crops"    ,glyph: "crops", shadow: "Food & Materials", attr: LIGHTGREEN };
+item_list[ITEM_ANIMALS] ={ name: "Animals"  ,glyph: "animals", shadow: "Meat & Dairy", attr: BROWN };
+item_list[ITEM_TRAWLER] ={ name: "Trawler"  ,glyph: "trawler", shadow: "Catch Fish", attr: YELLOW | HIGH };
+item_list[ITEM_PTBOAT]  ={ name: "PT Boat"  ,glyph: "ptboat", shadow: "Patrol & Protect", attr: MAGENTA | HIGH };
+item_list[ITEM_VILLAS]  ={ name: "Villas"   ,glyph: "villas", shadow: "Increase Population Cap" };
+item_list[ITEM_DOCK]    ={ name: "Dock"     ,glyph: "dock", shadow: "Build Boats & Trade", attr: CYAN | HIGH };
+item_list[ITEM_BRIDGE]  ={ name: "Bridge"   ,glyph: "bridge", shadow: "Expand Land & Docks" };
+item_list[ITEM_INDUSTRY]={ name: "Industry" ,glyph: "industry", shadow: "Generate Income", attr: LIGHTGRAY };
+item_list[ITEM_SCHOOL]  ={ name: "School"   ,glyph: "school", shadow: "Reduce Rebels" };
+item_list[ITEM_HOSPITAL]={ name: "Hospital" ,glyph: "hospital", shadow: "Promote Health & Births", attr: RED | BG_LIGHTGRAY };
+item_list[ITEM_FORT]    ={ name: "Fortress" ,glyph: "fort", shadow: "Defend Properties", attr: BLACK | HIGH };
+
+function selectGlyphs(use_font) {
+	for (var i in GLYPHS)
+		glyph[i] = GLYPHS[i][use_font ? 1 : 0];
+	glyph.font = use_font;
+	for (var i in item_list)
+		item_list[i].char = glyph[item_list[i].glyph];
+}
+selectGlyphs(false);
 var MAP_WIDTH = 60;
 var MAP_HEIGHT = 20;
 var MAP_LEFT_COL = 0;
@@ -253,6 +328,90 @@ function pushMsg(msg) {
 		while(state.msg.length > MAX_MSGS)
 			state.msg.shift();
 	}
+}
+
+var font = { cterm: null, slot: 0, saved: [0, 0, 0, 0], modes: false, active: false };
+// CTerm modes fontOn() sets and fontOff() restores: bright attribute selects
+// a font (31), blink attribute selects a font (34), blink disabled (35)
+const FONT_MODES = [31, 34, 35];
+
+// Send utopia.f16 to a SyncTERM/CTerm font slot. Other terminals, and
+// SyncTERM screen modes without 16-pixel characters, get the CP437 glyphs.
+function loadFont() {
+	var cterm = bbs.mods.cterm_lib || (bbs.mods.cterm_lib = load({}, "cterm_lib.js"));
+	if (cterm.supports_fonts() === false)
+		return false;
+	if (cterm.charheight(console.screen_rows) != 16)
+		return false;
+	var f = new File(FONT_FILE);
+	if (!f.open("rb"))
+		return false;
+	var data = f.read();
+	f.close();
+	cterm.query_fontstate();
+	var active = console.cterm_fonts_active;
+	if (active) {
+		for (var i = cterm.font_styles.normal; i <= cterm.font_styles.highblink; ++i)
+			font.saved[i] = parseInt(active[i], 10) || 0;
+	}
+	font.modes = cterm.query_mode();
+	if (!cterm.load_font(settings.font_slot, data, /* force: */true))
+		return false;
+	font.cterm = cterm;
+	font.slot = settings.font_slot;
+	js.on_exit("restoreFont()");
+	return true;
+}
+
+// Use the game font for all four attribute styles while the game screen is
+// displayed (ships are drawn bright, the cursor bright and blinking), with
+// blinking enabled
+function fontOn() {
+	if (!font.slot)
+		return false;
+	if (font.active)
+		return true;
+	var styles = font.cterm.font_styles;
+	var result = font.cterm.activate_font(styles.normal, font.slot, /* wantblink: */true);
+	if (result === false || typeof result == "number") {
+		restoreFont();
+		return false;
+	}
+	for (var i = styles.high; i <= styles.highblink; ++i)
+		font.cterm.activate_font(i, font.slot, /* wantblink: */true);
+	// activate_font() only sets these modes when its record of which styles
+	// have fonts changes, which it doesn't when fonts.ini already set them
+	console.write("\x1b[?31h\x1b[?34h\x1b[?35l");
+	font.active = true;
+	return true;
+}
+
+// Return to the fonts and modes that were in use before the game screen
+function fontOff() {
+	if (!font.active)
+		return;
+	font.active = false;
+	if (!bbs.online)
+		return;
+	var styles = font.cterm.font_styles;
+	var blink = !(font.modes && font.modes.indexOf("35") >= 0);
+	for (var i = styles.highblink; i >= styles.normal; --i)
+		font.cterm.activate_font(i, font.saved[i], blink);
+	if (font.modes) {
+		var seq = "";
+		for (var i = 0; i < FONT_MODES.length; ++i)
+			seq += "\x1b[?" + FONT_MODES[i] + (font.modes.indexOf(String(FONT_MODES[i])) >= 0 ? "h" : "l");
+		console.write(seq);
+	}
+}
+
+function restoreFont() {
+	if (!font.slot)
+		return;
+	fontOff();
+	// The slot may be one ctrl/fonts.ini assigns another font to: make fonts.js reload it
+	console.cterm_fonts_loaded[font.slot] = false;
+	font.slot = 0;
 }
 
 function alarm() {
@@ -432,8 +591,11 @@ function refreshMap()
 }
 
 function refreshScreen(cls) {
-	if (cls === true)
+	if (cls === true) {
+		if (glyph.font && !fontOn())
+			selectGlyphs(false);
 		console.clear(LIGHTGRAY);
+	}
 	refreshMap();
 	drawUI(/* verbosity: */2);
 }
@@ -453,16 +615,85 @@ function cellFishCount(x, y) {
 	return count;
 }
 
-function landChar(char)
+// Water, or the edge of the map, at x,y
+function waterAt(x, y)
 {
-	switch (char) {
+	return !cellOnMap(x, y) || map[y][x] === WATER;
+}
+
+// Land with water on side d (n, s, e or w) only: a rough shore, stepping
+// down to a neighboring half-water cell on the same shore
+function shoreChar(d, x, y)
+{
+	const half = { n: LAND_N, s: LAND_S, e: LAND_E, w: LAND_W }[d];
+	const ends = (d === "n" || d === "s")
+		? [["e", x + 1, y], ["w", x - 1, y]]
+		: [["n", x, y - 1], ["s", x, y + 1]];
+	for (var i = 0; i < ends.length; ++i) {
+		var ex = ends[i][1], ey = ends[i][2];
+		if (cellOnMap(ex, ey) && map[ey][ex] === half)
+			return glyph["land_step_" + d + "_" + ends[i][0]];
+	}
+	return glyph["land_shore_" + d];
+}
+
+// Water, or the edge of the map, within r cells (in any direction) of x,y
+function waterWithin(x, y, r)
+{
+	for (var dy = -r; dy <= r; ++dy)
+		for (var dx = -r; dx <= r; ++dx)
+			if (waterAt(x + dx, y + dy))
+				return true;
+	return false;
+}
+
+// The land at x,y, with its corners rounded where it meets water on two or
+// more sides (the rounded glyphs are the plain ones in CP437)
+function landChar(ter, x, y)
+{
+	var n = waterAt(x, y - 1);
+	var s = waterAt(x, y + 1);
+	var e = waterAt(x + 1, y);
+	var w = waterAt(x - 1, y);
+	// The font's rocks have flat edges, so rocks at the water's edge (in a
+	// map file) are drawn as coast instead
+	if (ter === ROCKS && glyph.font && waterWithin(x, y, 1))
+		ter = LAND;
+	switch (ter) {
 		default:
-		case ROCKS:  return CHAR_ROCKS;
-		case LAND:   return CHAR_LAND;
-		case LAND_N: return CHAR_LAND_N;
-		case LAND_S: return CHAR_LAND_S;
-		case LAND_E: return CHAR_LAND_E;
-		case LAND_W: return CHAR_LAND_W;
+		case ROCKS:
+			return glyph.rocks;
+		case LAND:
+			switch (n + s + e + w) {
+				case 4:
+					return glyph.land_islet;
+				case 3:
+					return glyph["land_cap_" + (!s ? "n" : !n ? "s" : !w ? "e" : "w")];
+				case 2:
+					if (n != s)
+						return glyph["land_" + (n ? "n" : "s") + (e ? "e" : "w")];
+					return glyph[n ? "land_shore_ns" : "land_shore_ew"];
+				case 1:
+					return shoreChar(n ? "n" : s ? "s" : e ? "e" : "w", x, y);
+			}
+			// Water only diagonally: an inner corner of the coast
+			if (waterAt(x + 1, y - 1))
+				return glyph.land_inner_ne;
+			if (waterAt(x - 1, y - 1))
+				return glyph.land_inner_nw;
+			if (waterAt(x + 1, y + 1))
+				return glyph.land_inner_se;
+			if (waterAt(x - 1, y + 1))
+				return glyph.land_inner_sw;
+			return glyph.land;
+		case LAND_N:
+			return glyph["land_n" + (e && w ? "_ew" : e ? "_e" : w ? "_w" : "")];
+		case LAND_S:
+			return glyph["land_s" + (e && w ? "_ew" : e ? "_e" : w ? "_w" : "")];
+		case LAND_E:
+			return glyph["land_e" + (n && s ? "_ns" : n ? "_n" : s ? "_s" : "")];
+		case LAND_W:
+			return glyph["land_w" + (n && s ? "_ns" : n ? "_n" : s ? "_s" : "")];
 	}
 }
 
@@ -477,13 +708,16 @@ function drawCell(x, y, more_attr, move_cursor) {
 	var homeland = isLand ? state.homeland && pathToHomeland(x, y) : true;
 	var bg_attr = isLand ? (homeland ? BG_GREEN : BG_CYAN) : BG_BLUE;
 	var attr = isLand ? (BLUE | bg_attr) : (LIGHTBLUE | bg_attr);
-	var char = isLand ? landChar(map[y][x]) : CHAR_WATER;
+	var char = isLand ? landChar(map[y][x], x, y) : glyph.water;
+	// The font's rocks are boulders, not a water-colored shade
+	if (glyph.font && char === glyph.rocks)
+		attr = LIGHTGRAY | bg_attr;
 	if (!isLand && onWave(x, y))
-		char = CHAR_WAVE;
+		char = glyph.wave;
 	// Check Fish Pool
 	var fish_count = cellFishCount(x, y);
 	if (fish_count > 0) {
-		char = fish_count <= rules.fish_avg_school ? CHAR_FISH1 : CHAR_FISH2;
+		char = fish_count <= rules.fish_avg_school ? glyph.fish : glyph.fish_school;
 		if ((x ^ state.turn) & 1)
 			attr = HIGH | BLACK | bg_attr;
 	}
@@ -491,7 +725,7 @@ function drawCell(x, y, more_attr, move_cursor) {
 		var front = Math.floor(state.merchant.x) === x && Math.floor(state.merchant.y) === y;
 		var tail = Math.floor(state.merchant.x) - 1 === x && Math.floor(state.merchant.y) === y && !isLand;
 		if (front || tail) {
-			char = front ? CHAR_MERCHANT : CHAR_MERCTAIL;
+			char = front ? glyph.merchant : glyph.merchant_tail;
 			attr = BG_BLUE | YELLOW | HIGH;
 		}
 	}
@@ -500,7 +734,7 @@ function drawCell(x, y, more_attr, move_cursor) {
 		var front = Math.floor(pirate.x) === x && Math.floor(pirate.y) === y;
 		var tail = Math.floor(pirate.x) + 1 === x && Math.floor(pirate.y) === y && !isLand;
 		if (front || tail) {
-			char = front ? CHAR_PIRATE : CHAR_PIRATAIL;
+			char = front ? glyph.pirate : glyph.pirate_tail;
 			attr = BG_BLUE | RED | HIGH;
 		}
 	}
@@ -576,12 +810,12 @@ function drawCell(x, y, more_attr, move_cursor) {
 			ry = Math.floor(state.rain.y);
 		if (y == ry && Math.abs(x - rx) <= 2) {
 			attr = HIGH | BG_LIGHTGRAY;
-			char = "\xB1";
+			char = glyph.cloud;
 		} else if (y == ry + 1 && Math.abs(x - rx) <= 2) {
-			char = (tick & 1) ? "\xB0" : "\xB2";
+			char = (tick & 1) ? glyph.rain1 : glyph.rain2;
 			attr &= ~(HIGH | BLINK);
 			attr |= LIGHTGRAY;
-			if (tick & 1)
+			if ((tick & 1) && !glyph.font) // CP437 rain alternates shades
 				attr = (attr >> 4) | ((attr & 0x0f) << 4);
 		}
 	}
@@ -589,38 +823,38 @@ function drawCell(x, y, more_attr, move_cursor) {
 		var sx = Math.floor(state.storm.x),
 			sy = Math.floor(state.storm.y);
 		if (x === sx && y === sy) {
-			char = "\xDB";
+			char = glyph.storm;
 			attr |= WHITE | HIGH;
 		} else if (Math.abs(y - sy) <= 1 && Math.abs(x - sx) <= 1) {
 //			char = "\xB0";
 			switch (tick % 4) {
 				case 0:
 					if (x === sx)
-						char = "\xB2";
+						char = glyph.storm_dense;
 					else if ((x === sx + 1 && y < sy)
 						|| (x === sx - 1 && y > sy))
-						char = "\xB1";
+						char = glyph.storm_light;
 					break;
 				case 1:
 					if ((x === sx - 1 && y < sy)
 						|| (x === sx + 1 && y > sy))
-						char = "\xB2";
+						char = glyph.storm_dense;
 					else if (x === sx)
-						char = "\xB1";
+						char = glyph.storm_light;
 					break;
 				case 2:
 					if (y === sy)
-						char = "\xB2";
+						char = glyph.storm_dense;
 					else if ((x === sx - 1 && y < sy)
 						|| (x === sx + 1 && y > sy))
-						char = "\xB1";
+						char = glyph.storm_light;
 					break;
 				case 3:
 					if ((x === sx + 1 && y < sy)
 						|| (x === sx - 1 && y > sy))
-						char = "\xB2";
+						char = glyph.storm_dense;
 					else if (y === sy)
-						char = "\xB1";
+						char = glyph.storm_light;
 					break;
 			}
 			attr |= WHITE | HIGH;
@@ -2314,6 +2548,7 @@ function firstWord(str) {
 }
 
 function showHighScores(return_to) {
+	fontOff();
 	console.aborted = false;
 	console.clear();
 	console.putmsg("\x01h\x01y--- Synchronet UTOPIA Hall Of Fame ---\r\n\r\n" +
@@ -2331,6 +2566,7 @@ function showHighScores(return_to) {
 };
 
 function finishGame() {
+	fontOff();
 	console.aborted = false;
 	state.in_progress = false;
 	var score = calculateScore();
@@ -2631,7 +2867,9 @@ function genMap() {
 				case 0:
 					continue;
 				case 1:
-					if (terIsAdjacent(x, y, WATER))
+					// Rocks near the shore, but not on it: the font's
+					// coast glyphs can't round off a rock's edges
+					if (!terIsAdjacent(x, y, WATER) && waterWithin(x, y, 2))
 						map[y][x] = ROCKS;
 					continue;
 			}
@@ -2688,9 +2926,12 @@ function main () {
 			settings.intro_msg = js.exec_dir + ini.intro_msg;
 		if (ini.tick_interval)
 			settings.tick_interval = ini.tick_interval;
+		if (ini.font_slot)
+			settings.font_slot = parseInt(ini.font_slot, 10);
 	}
 
 	state.tick_interval = settings.tick_interval;
+	loadFont();
 
 	if (console.optimize_gotoxy !== undefined) {
 		js.on_exit("console.optimize_gotoxy = " + console.optimize_gotoxy);
@@ -2782,6 +3023,7 @@ function main () {
 		pushMsg("\x01wBuild\x01c to claim your homeland!");
 	}
 	assessHomeland();
+	selectGlyphs(fontOn());
 	refreshScreen(true);
 	var lastTick = system.timer;
 	while (bbs.online && !js.terminated) {
@@ -2912,6 +3154,7 @@ function main () {
 				}
 				break;
 			case 'N':
+				fontOff();
 				console.clear(LIGHTGRAY);
 				for (var i = state.log.length - 1; i >= 0  && !console.aborted; --i) {
 					var entry = state.log[i];
@@ -2923,6 +3166,7 @@ function main () {
 			case '?':
 			case 'H':
 				if (file_exists(HELP_FILE)) {
+					fontOff();
 					console.clear();
 					console.printfile(HELP_FILE, P_SEEK | P_PCBOARD | P_MARKUP | P_HIDEMARKS);
 					console.attributes = LIGHTGRAY;
@@ -2976,8 +3220,10 @@ function main () {
 					drawUI(1);
 					break;
 				}
-				if (console.handle_ctrlkey(key)) {
-					console.pause();
+				if (key < ' ') {
+					fontOff();
+					if (console.handle_ctrlkey(key))
+						console.pause();
 					refreshScreen(true);
 				}
 				break;
