@@ -759,8 +759,8 @@ function release_create_lock(dir) {
 
 // ---- shared [M]ultiplayer lobby flow (both doors). Interactive; parameterized by
 // the door via `opts` (games_dir, list(), label(g), create(), join(g), external?).
-// Sequential Y/N: join an existing game, else create; a second game while one
-// exists is the rarest path, reached only as a follow-up Y/N.
+// One menu (mp_menu) to join a waiting game, create one, or join an external
+// server (when the door offers it).
 function multiplayer_flow(opts) {
 	var r = mp_menu(opts.list(), opts);
 
@@ -804,6 +804,9 @@ function mp_menu(games, opts) {
 	bar.item("Q", "\1n\1c[Q] \1wCancel\1n ");
 	bar.cmd = n ? "1" : "C";
 	bar.show();
+	if (games.length > n)
+		console.print("\r\n\1n\1c" + (games.length - n) + " more waiting game"
+		    + (games.length - n == 1 ? "" : "s") + " not shown\1n\r\n");
 	console.print("\r\n");
 	r = bar.getkey(keys);
 	console.line_counter = 0;
