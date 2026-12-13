@@ -1,8 +1,9 @@
 /* Digital Distortion Audio Player is a lightbar audio player door for
  * Synchronet.  It browses MIDI, tracker module, M3U playlist, and PCM audio
- * files in one or more configured library subdirectories and plays them
- * with SyncTERM 2.0 audio APCs.  RIP/RIPScrip terminals use RIP graphics,
- * RIPLightbarMenu, and a RIP scrollbar when a list does not fit.
+ * files in one or more configured library subdirectories, including nested
+ * folders and soft links to directories, and plays them with SyncTERM 2.0 audio
+ * APCs.  RIP/RIPScrip terminals use RIP graphics, RIPLightbarMenu, and a
+ * RIP scrollbar when a list does not fit.
  *
  * Author: Eric Oulashin (AKA Nightfox)
  * BBS: Digital Distortion
@@ -63,8 +64,8 @@ catch (e)
 	gSyncTERMCache = null;
 }
 
-var AUDIO_PLAYER_VERSION = "1.00";
-var AUDIO_PLAYER_DATE = "2026-12-12";
+var AUDIO_PLAYER_VERSION = "1.01";
+var AUDIO_PLAYER_DATE = "2026-12-13";
 var AUDIO_PLAYER_NAME = "Digital Distortion Audio Player";
 var AUDIO_PLAYER_SHORT_NAME = "DD Audio Player";
 
@@ -1574,6 +1575,10 @@ function FormatLibraryMenuItem(pLibrary, pWidth)
 }
 
 // Displays the file list for the current library and plays a chosen file.
+// Subdirectories are listed in the same menu.  Selecting a subdirectory
+// opens that folder.  While browsing a nested folder, B goes back one
+// directory, H returns to the library's first directory, and Q returns
+// to the main menu.
 //
 // Return value: MAIN_MENU, SHOW_FILES, or SHOW_LIBRARIES.
 function DoShowFiles()
@@ -1600,98 +1605,166 @@ function DoShowFiles()
 		return FileListBackState();
 	}
 
-	var files = ListLibraryFiles(gCurrentLibrary);
-	if (files.length == 0)
+	gCurrentLibrary.dir = GetLibraryDir(gCurrentLibrary.name);
+	var homeDir = gCurrentLibrary.dir;
+	if (!file_isdir(homeDir))
 	{
-		if (gUsingRIP)
-		{
-			ShowRIPMessage([
-				"No playable audio files were found in this library.",
-				"This terminal can play: " + SupportedTypeListText(),
-				"Configured formats: " + ConfiguredFormatListText(),
-				"The file list shows only configured formats this terminal can play."
-			]);
-		}
-		else
-		{
-			console.clear("N");
-			DisplayTopScreenBorder();
-			console.crlf();
-			console.print("\x01n\x01h\x01yNo playable audio files were found in this library.\x01n");
-			console.crlf();
-			console.print("\x01cThis terminal can play: \x01w" + SupportedTypeListText() + "\x01n");
-			console.crlf();
-			console.print("\x01cConfigured formats: \x01w" + ConfiguredFormatListText() + "\x01n");
-			console.crlf();
-			console.print("\x01cThe file list shows only configured formats this terminal can play.\x01n");
-			console.crlf();
-			console.crlf();
-			console.pause();
-		}
+		ShowNoPlayableFilesInLibraryMsg();
 		return FileListBackState();
 	}
 
-	var chosenIdx = null;
+	var browseDir = homeDir;
+	while (bbs.online && !js.terminated)
+	{
+		var items = ListLibraryDirContents(gCurrentLibrary, browseDir);
+		var inSubdir = !SameBrowseDir(browseDir, homeDir);
+		if (items.length == 0)
+		{
+			if (inSubdir)
+			{
+				ShowEmptyBrowseDirMsg();
+				browseDir = ParentBrowseDir(browseDir, homeDir);
+				continue;
+			}
+			ShowNoPlayableFilesInLibraryMsg();
+			return FileListBackState();
+		}
+
+		var title = FileListTitle(gCurrentLibrary, browseDir, homeDir);
+		var hintRIP = (inSubdir ? "Enter=Select  /=Search  N=Next  B=Back  Q=Menu" : "Enter=Play  /=Search  N=Next  Q/ESC=Back");
+		var hintANSI = (inSubdir ? "\x01n\x01bEnter\x01h=\x01n\x01cSelect  \x01b/\x01h=\x01n\x01cSearch  \x01bN\x01h=\x01n\x01cNext  \x01bB\x01h=\x01n\x01cBack  \x01bQ\x01h=\x01n\x01cMenu\x01n" : "\x01n\x01bEnter\x01h=\x01n\x01cPlay  \x01b/\x01h=\x01n\x01cSearch  \x01bN\x01h=\x01n\x01cNext  \x01bQ/ESC\x01h=\x01n\x01cBack\x01n");
+		var bottomHint = (inSubdir ? " Enter=Select  /=Search  N=Next  B/H/Q " : " Enter=Play  /=Search  N=Next  Q/ESC=Back ");
+		var browseKey = BrowseIndexKey(gCurrentLibrary.name, browseDir, homeDir);
+		var menuResult = RunFileListMenu(items, title, hintRIP, hintANSI, bottomHint, browseKey);
+		var chosenIdx = menuResult.chosenIdx;
+		var lastInput = menuResult.lastInput;
+
+		if (chosenIdx == null)
+		{
+			var navKey = FileListNavKey(lastInput);
+			if (navKey == "Q")
+				return (inSubdir ? MAIN_MENU : FileListBackState());
+			if (navKey == "H")
+			{
+				browseDir = homeDir;
+				continue;
+			}
+			if ((navKey == "B" || navKey == "ESC") && inSubdir)
+			{
+				browseDir = ParentBrowseDir(browseDir, homeDir);
+				continue;
+			}
+			return FileListBackState();
+		}
+
+		gLastFileIdxByLibrary[browseKey] = chosenIdx;
+		var chosenItem = items[chosenIdx];
+		if (chosenItem != null && chosenItem.isDir)
+		{
+			if (PathIsInsideDir(chosenItem.path, homeDir) || SameBrowseDir(chosenItem.path, homeDir))
+				browseDir = backslash(StripTrailingSlash(chosenItem.path));
+			continue;
+		}
+
+		PlayChosenFile(chosenItem);
+		DrainPendingInput(250);
+	}
+	return FileListBackState();
+}
+
+// Shows the message used when a library has no playable audio files.
+function ShowNoPlayableFilesInLibraryMsg()
+{
 	if (gUsingRIP)
 	{
-		DrawRIPListHeader(gCurrentLibrary.description, "Enter=Play   Q/ESC=Back");
-		var fileMenuRIP = new RIPLightbarMenu(gRIP.MENU_X, gRIP.MENU_Y, gRIP.MENU_W, gRIP.MENU_H, true);
-		fileMenuRIP.hotkeyCaseSensitive = false;
-		fileMenuRIP.AddAdditionalQuitKeys("qQ");
-		var ripItemWidth = Math.floor((gRIP.MENU_W - 28) / 8);
-		for (var ri = 0; ri < files.length; ++ri)
-			fileMenuRIP.Add(FormatFileMenuItem(files[ri], ripItemWidth), ri);
-		var lastRIPFileIdx = gLastFileIdxByLibrary[gCurrentLibrary.name];
-		if (typeof(lastRIPFileIdx) === "number" && lastRIPFileIdx >= 0 && lastRIPFileIdx < files.length)
-			fileMenuRIP.selectedItemIdx = lastRIPFileIdx;
-		DrainPendingInput(200);
-		chosenIdx = fileMenuRIP.GetVal();
+		ShowRIPMessage([
+			"No playable audio files were found in this library.",
+			"This terminal can play: " + SupportedTypeListText(),
+			"Configured formats: " + ConfiguredFormatListText(),
+			"The file list shows only configured formats this terminal can play."
+		]);
+		return;
 	}
-	else
+	console.clear("N");
+	DisplayTopScreenBorder();
+	console.crlf();
+	console.print("\x01n\x01h\x01yNo playable audio files were found in this library.\x01n");
+	console.crlf();
+	console.print("\x01cThis terminal can play: \x01w" + SupportedTypeListText() + "\x01n");
+	console.crlf();
+	console.print("\x01cConfigured formats: \x01w" + ConfiguredFormatListText() + "\x01n");
+	console.crlf();
+	console.print("\x01cThe file list shows only configured formats this terminal can play.\x01n");
+	console.crlf();
+	console.crlf();
+	console.pause();
+}
+
+// Shows a short message when a nested folder has no playable files.
+function ShowEmptyBrowseDirMsg()
+{
+	if (gUsingRIP)
 	{
-		console.clear("N");
-		DisplayTopScreenBorder();
-		console.gotoxy(1, 2);
-		console.print(CenterText("\x01n\x01h\x01c" + CP437_BEAMED_EIGHTH_NOTES + "  " + gCurrentLibrary.description + "  " + CP437_EIGHTH_NOTE + "\x01n", console.screen_columns));
-		console.gotoxy(1, 3);
-		console.print(CenterText("\x01n\x01bEnter\x01h=\x01n\x01cPlay   \x01bQ/ESC\x01h=\x01n\x01cBack\x01n", console.screen_columns));
-
-		var menuY = 5;
-		var menuHeight = gBottomBorderRow - menuY - 1;
-		var menuWidth = 62;
-		var menuX = 8;
-		var fileMenu = new DDLightbarMenu(menuX, menuY, menuWidth, menuHeight);
-		fileMenu.hotkeyCaseSensitive = false;
-		fileMenu.ampersandHotkeysInItems = false;
-		fileMenu.scrollbarEnabled = true;
-		fileMenu.borderEnabled = true;
-		fileMenu.topBorderText = " Filename ";
-		fileMenu.bottomBorderText = " Enter=Play  Q/ESC=Back ";
-		fileMenu.AddAdditionalQuitKeys("qQ");
-		fileMenu.colors.itemColor = "\x01n\x01c";
-		fileMenu.colors.selectedItemColor = "\x01n\x01" + "4\x01w\x01h";
-		fileMenu.colors.borderColor = "\x01n\x01b\x01h";
-
-		for (var i = 0; i < files.length; ++i)
-			fileMenu.Add(FormatFileMenuItem(files[i], menuWidth - 2), i);
-
-		var lastFileIdx = gLastFileIdxByLibrary[gCurrentLibrary.name];
-		if (typeof(lastFileIdx) === "number" && lastFileIdx >= 0 && lastFileIdx < files.length)
-			fileMenu.selectedItemIdx = lastFileIdx;
-
-		console.gotoxy(1, gBottomBorderRow);
-		DisplayBottomScreenBorder();
-
-		DrainPendingInput(200);
-		chosenIdx = fileMenu.GetVal(true);
+		ShowRIPMessage(["No playable audio files were found in this folder."]);
+		return;
 	}
-	if (chosenIdx == null)
-		return FileListBackState();
+	console.clear("N");
+	console.crlf();
+	console.print("\x01n\x01h\x01yNo playable audio files were found in this folder.\x01n");
+	console.crlf();
+	console.pause();
+}
 
-	gLastFileIdxByLibrary[gCurrentLibrary.name] = chosenIdx;
-	PlayChosenFile(files[chosenIdx]);
-	DrainPendingInput(250);
-	return SHOW_FILES;
+// Builds the file-list title, including the nested folder path when the
+// user is browsing below the library's first directory.
+//
+// Parameters:
+//  pLibrary: The current library object.
+//  pBrowseDir: The directory currently being listed.
+//  pHomeDir: The library's first directory.
+//
+// Return value: The title text.
+function FileListTitle(pLibrary, pBrowseDir, pHomeDir)
+{
+	var title = String(pLibrary != null ? pLibrary.description : "");
+	var rel = RelativeBrowsePath(pBrowseDir, pHomeDir);
+	if (rel.length > 0)
+		title += " / " + rel;
+	return title;
+}
+
+// Builds the saved-highlight key for a library directory.
+//
+// Parameters:
+//  pLibraryName: The library subdirectory name.
+//  pBrowseDir: The directory currently being listed.
+//  pHomeDir: The library's first directory.
+//
+// Return value: The key used in gLastFileIdxByLibrary.
+function BrowseIndexKey(pLibraryName, pBrowseDir, pHomeDir)
+{
+	var rel = RelativeBrowsePath(pBrowseDir, pHomeDir);
+	if (rel.length == 0)
+		return String(pLibraryName);
+	return String(pLibraryName) + "|" + rel;
+}
+
+// Converts a file-list keypress into a navigation name.
+//
+// Parameters:
+//  pInput: The last keypress from the lightbar menu.
+//
+// Return value: "ESC", an uppercase letter, or the original key text.
+function FileListNavKey(pInput)
+{
+	if (pInput == null)
+		return "";
+	var key = String(pInput);
+	if (key == KEY_ESC || key == "\x1b")
+		return "ESC";
+	if (key.length == 1)
+		return key.toUpperCase();
+	return key;
 }
 
 // Drops leftover playback keys and SyncTERM status replies so they cannot
@@ -1715,6 +1788,21 @@ function DrainPendingInput(pWaitMs)
 	console.aborted = false;
 }
 
+// Formats one file-list menu item.  A subdirectory is marked with a
+// trailing slash and DIR in the type column.
+//
+// Parameters:
+//  pItem: The file or directory object to display.
+//  pWidth: The menu item width.
+//
+// Return value: The formatted menu item text.
+function FormatBrowseMenuItem(pItem, pWidth, pScrollOffset)
+{
+	if (pItem != null && pItem.isDir)
+		return FormatDirMenuItem(pItem, pWidth, pScrollOffset);
+	return FormatFileMenuItem(pItem, pWidth, pScrollOffset);
+}
+
 // Formats one file-list menu item with the filename, type, and size.
 //
 // Parameters:
@@ -1722,48 +1810,611 @@ function DrainPendingInput(pWaitMs)
 //  pWidth: The menu item width.
 //
 // Return value: The formatted menu item text.
-function FormatFileMenuItem(pFile, pWidth)
+function FormatFileMenuItem(pFile, pWidth, pScrollOffset)
 {
 	var typeStr = pFile.type;
 	var sizeStr = FileSizeText(pFile.size);
-	var nameWidth = pWidth - 14;
-	if (nameWidth < 12)
-		nameWidth = 12;
-	var name = pFile.name;
-	if (name.length > nameWidth)
-		name = name.substr(0, nameWidth - 1) + "\x1b";
+	var nameWidth = FileListNameWidth(pWidth);
+	var name = ScrolledMenuName(pFile.name, nameWidth, pScrollOffset);
 	return format("%-" + nameWidth + "s %-4s %6s", name, typeStr, sizeStr);
 }
 
-// Lists the playable files in a library.  Filename matching is
-// case-insensitive.  The returned objects keep the real on-disk names.
+// Formats one subdirectory menu item so the folder is easy to see.
 //
 // Parameters:
-//  pLibrary: The library object whose directory should be listed.
+//  pDir: The directory object to display.
+//  pWidth: The menu item width.
 //
-// Return value: An array of file objects with name, path, type, size, and
-//               time properties.
-function ListLibraryFiles(pLibrary)
+// Return value: The formatted menu item text.
+function FormatDirMenuItem(pDir, pWidth, pScrollOffset)
 {
-	var files = [];
+	var nameWidth = FileListNameWidth(pWidth);
+	var name = ScrolledMenuName(String(pDir.name) + "/", nameWidth, pScrollOffset);
+	return format("%-" + nameWidth + "s %-4s %6s", name, "DIR", "");
+}
+
+// Returns the filename column width used by a file-list menu item.
+//
+// Parameters:
+//  pWidth: The menu item width.
+//
+// Return value: The name column width.
+function FileListNameWidth(pWidth)
+{
+	var nameWidth = pWidth - 14;
+	if (nameWidth < 12)
+		nameWidth = 12;
+	return nameWidth;
+}
+
+// Shortens a menu name to a fixed width.  A long name ends with a visible
+// ">" marker.  The earlier truncation marker was the CP437 left arrow,
+// which is the ESC character.  The lightbar menu strips that character,
+// so the type column moved one place to the left.
+//
+// Parameters:
+//  pName: The filename or directory name to show.
+//  pWidth: The name column width.
+//
+// Return value: The name, truncated to pWidth characters when needed.
+function TruncateMenuName(pName, pWidth)
+{
+	return ScrolledMenuName(pName, pWidth, 0);
+}
+
+// Returns the visible window of a menu name at a scroll offset.  A name
+// that fits is returned unchanged.  A long name keeps a ">" marker while
+// more characters remain to the right, and a "<" marker after the name
+// has been scrolled away from the start.
+//
+// Parameters:
+//  pName: The filename or directory name to show.
+//  pWidth: The name column width.
+//  pOffset: The number of characters to scroll to the right.
+//
+// Return value: The name text that fits in the column.
+function ScrolledMenuName(pName, pWidth, pOffset)
+{
+	var name = String(pName);
+	var width = (typeof(pWidth) === "number" ? pWidth : 0);
+	if (width < 1)
+		return "";
+	if (name.length <= width)
+		return name;
+
+	var offset = (typeof(pOffset) === "number" && pOffset > 0 ? Math.floor(pOffset) : 0);
+	var maxOffset = MaxMenuNameScrollOffset(name, width);
+	if (offset > maxOffset)
+		offset = maxOffset;
+	if (offset <= 0)
+		return name.substr(0, width - 1) + ">";
+
+	var rest = name.substr(offset);
+	if (rest.length <= width - 1)
+		return "<" + rest;
+	return "<" + rest.substr(0, width - 2) + ">";
+}
+
+// Returns the farthest right scroll offset for a long menu name.
+//
+// Parameters:
+//  pName: The filename or directory name.
+//  pWidth: The name column width.
+//
+// Return value: The maximum scroll offset, or 0 if the name already fits.
+function MaxMenuNameScrollOffset(pName, pWidth)
+{
+	var name = String(pName);
+	var width = (typeof(pWidth) === "number" ? pWidth : 0);
+	if (width < 2 || name.length <= width)
+		return 0;
+	var maxOffset = name.length - (width - 1);
+	if (maxOffset < 1)
+		maxOffset = 1;
+	return maxOffset;
+}
+
+// Lets Left and Right scroll the highlighted file-list name.  Only that
+// one name moves.  Moving to another item restores the start of the name.
+//
+// Parameters:
+//  pMenu: The ANSI or RIP file-list menu.
+//  pItems: The directory and file objects shown in the menu.
+//  pItemWidth: The menu item width used to format each row.
+//  pRIP: Boolean - true when the menu is a RIPLightbarMenu.
+function EnableFileListNameScroll(pMenu, pItems, pItemWidth, pRIP)
+{
+	if (pMenu == null)
+		return;
+
+	pMenu.fileListItems = pItems;
+	pMenu.fileListItemWidth = pItemWidth;
+	pMenu.fileListNameOffset = 0;
+	pMenu.fileListScrollItemIdx = pMenu.selectedItemIdx;
+	pMenu.fileListNameScrollRIP = (pRIP === true);
+
+	var originalGetItem = pMenu.GetItem;
+	pMenu.GetItem = function(pIdx) {
+		SyncFileListNameScroll(this);
+		var item = originalGetItem.call(this, pIdx);
+		if (item == null)
+			return null;
+		if (pIdx != this.selectedItemIdx || this.fileListNameOffset <= 0)
+			return item;
+		var srcItem = (this.fileListItems != null ? this.fileListItems[pIdx] : null);
+		if (srcItem == null)
+			return item;
+		var scrolledItem = {};
+		for (var key in item)
+			scrolledItem[key] = item[key];
+		scrolledItem.text = FormatBrowseMenuItem(srcItem, this.fileListItemWidth, this.fileListNameOffset);
+		return scrolledItem;
+	};
+
+	if (pRIP === true)
+	{
+		pMenu.noHorizontalScrollbar = true;
+		return;
+	}
+
+	pMenu.scrollUpAlternateKey = "";
+	pMenu.scrollDownAlternateKey = "";
+	pMenu.OnCustomKey = function(pKey) {
+		if (pKey != KEY_LEFT && pKey != KEY_RIGHT)
+			return false;
+		ScrollSelectedFileListName(this, pKey == KEY_RIGHT ? 1 : -1);
+		return true;
+	};
+}
+
+// Resets filename scrolling when the highlighted file-list item changes.
+//
+// Parameters:
+//  pMenu: The file-list menu.
+function SyncFileListNameScroll(pMenu)
+{
+	if (pMenu == null)
+		return;
+	if (pMenu.selectedItemIdx != pMenu.fileListScrollItemIdx)
+	{
+		pMenu.fileListNameOffset = 0;
+		pMenu.fileListScrollItemIdx = pMenu.selectedItemIdx;
+	}
+}
+
+// Scrolls the highlighted file-list name left or right by one character.
+//
+// Parameters:
+//  pMenu: The file-list menu.
+//  pDelta: 1 to scroll right, -1 to scroll left.
+function ScrollSelectedFileListName(pMenu, pDelta)
+{
+	if (pMenu == null || (pDelta !== 1 && pDelta !== -1))
+		return;
+
+	SyncFileListNameScroll(pMenu);
+	var items = pMenu.fileListItems;
+	var idx = pMenu.selectedItemIdx;
+	if (items == null || idx < 0 || idx >= items.length)
+		return;
+
+	var srcItem = items[idx];
+	var fullName = (srcItem != null && srcItem.isDir ? String(srcItem.name) + "/" : String(srcItem != null ? srcItem.name : ""));
+	var nameWidth = FileListNameWidth(pMenu.fileListItemWidth);
+	var maxOffset = MaxMenuNameScrollOffset(fullName, nameWidth);
+	if (maxOffset <= 0)
+		return;
+
+	var newOffset = pMenu.fileListNameOffset + pDelta;
+	if (newOffset < 0)
+		newOffset = 0;
+	if (newOffset > maxOffset)
+		newOffset = maxOffset;
+	if (newOffset == pMenu.fileListNameOffset)
+		return;
+
+	pMenu.fileListNameOffset = newOffset;
+	if (pMenu.fileListNameScrollRIP)
+	{
+		if (typeof(pMenu._buildItemRIP) === "function" && typeof(pMenu._sendRIP) === "function")
+		{
+			var rip = pMenu._buildItemRIP(idx, true);
+			if (typeof(RIPGotoXYNumeric) === "function")
+				rip += RIPGotoXYNumeric(0, 0);
+			pMenu._sendRIP(rip);
+		}
+		return;
+	}
+	if (typeof(pMenu.WriteItemAtItsLocation) === "function")
+		pMenu.WriteItemAtItsLocation(idx, true, false);
+}
+
+// Shows the file-list menu and handles / search and N for the next match.
+// Search stays in the current directory listing, matching the area chooser
+// lightbar search: / asks for text, the first match from the highlighted
+// item is selected, and the search wraps to the start if needed.
+//
+// Parameters:
+//  pItems: The directory and file objects shown in the menu.
+//  pTitle: The screen title.
+//  pHintRIP: The RIP hotkey hint.
+//  pHintANSI: The ANSI hotkey hint.
+//  pBottomHint: The ANSI menu bottom-border hint.
+//  pBrowseKey: The saved-highlight key for this directory.
+//
+// Return value: An object with chosenIdx and lastInput.
+function RunFileListMenu(pItems, pTitle, pHintRIP, pHintANSI, pBottomHint, pBrowseKey)
+{
+	var items = (pItems != null ? pItems : []);
+	var menu = null;
+	var itemWidth = 60;
+	if (gUsingRIP)
+	{
+		DrawRIPListHeader(pTitle, pHintRIP);
+		menu = new RIPLightbarMenu(gRIP.MENU_X, gRIP.MENU_Y, gRIP.MENU_W, gRIP.MENU_H, true);
+		menu.hotkeyCaseSensitive = false;
+		menu.AddAdditionalQuitKeys("bBhHqQ/nN");
+		itemWidth = Math.floor((gRIP.MENU_W - 28) / 8);
+		for (var ri = 0; ri < items.length; ++ri)
+			menu.Add(FormatBrowseMenuItem(items[ri], itemWidth), ri);
+	}
+	else
+	{
+		var menuY = 5;
+		var menuHeight = gBottomBorderRow - menuY - 1;
+		var menuWidth = 62;
+		var menuX = 8;
+		itemWidth = menuWidth - 2;
+		menu = new DDLightbarMenu(menuX, menuY, menuWidth, menuHeight);
+		menu.hotkeyCaseSensitive = false;
+		menu.ampersandHotkeysInItems = false;
+		menu.scrollbarEnabled = true;
+		menu.borderEnabled = true;
+		menu.topBorderText = " Filename ";
+		menu.bottomBorderText = pBottomHint;
+		menu.AddAdditionalQuitKeys("bBhHqQ/nN");
+		menu.colors.itemColor = "\x01n\x01c";
+		menu.colors.selectedItemColor = "\x01n\x01" + "4\x01w\x01h";
+		menu.colors.borderColor = "\x01n\x01b\x01h";
+		for (var i = 0; i < items.length; ++i)
+			menu.Add(FormatBrowseMenuItem(items[i], itemWidth), i);
+	}
+
+	var lastFileIdx = gLastFileIdxByLibrary[pBrowseKey];
+	if (typeof(lastFileIdx) === "number" && lastFileIdx >= 0 && lastFileIdx < items.length)
+		menu.selectedItemIdx = lastFileIdx;
+	EnableFileListNameScroll(menu, items, itemWidth, gUsingRIP);
+
+	DrawFileListScreen(pTitle, pHintRIP, pHintANSI);
+	DrainPendingInput(200);
+
+	var lastSearchText = "";
+	var lastSearchFoundIdx = -1;
+	var chosenIdx = null;
+	var lastInput = null;
+	var drawMenu = true;
+	while (bbs.online && !js.terminated)
+	{
+		chosenIdx = GetFileListMenuVal(menu, gUsingRIP, drawMenu);
+		lastInput = menu.lastUserInput;
+		drawMenu = true;
+		if (chosenIdx != null)
+			break;
+
+		var navKey = FileListNavKey(lastInput);
+		if (navKey == "/")
+		{
+			var searchText = PromptFileListSearch(lastSearchText);
+			if (typeof(searchText) === "string")
+				lastSearchText = searchText;
+			if (typeof(searchText) === "string" && searchText.length > 0)
+			{
+				var foundIdx = FindFileListIdxFromText(items, searchText, menu.selectedItemIdx);
+				if (foundIdx < 0)
+					foundIdx = FindFileListIdxFromText(items, searchText, 0);
+				lastSearchFoundIdx = foundIdx;
+				if (foundIdx > -1)
+					SelectFileListSearchMatch(menu, foundIdx);
+				else
+					ShowFileListSearchMsg("Not found");
+			}
+			DrawFileListScreen(pTitle, pHintRIP, pHintANSI);
+			continue;
+		}
+		if (navKey == "N")
+		{
+			if (lastSearchText.length > 0 && lastSearchFoundIdx > -1)
+			{
+				var nextIdx = FindFileListIdxFromText(items, lastSearchText, lastSearchFoundIdx + 1);
+				if (nextIdx < 0)
+					nextIdx = FindFileListIdxFromText(items, lastSearchText, 0);
+				lastSearchFoundIdx = nextIdx;
+				if (nextIdx > -1)
+					SelectFileListSearchMatch(menu, nextIdx);
+				else
+					ShowFileListSearchMsg("Not found");
+			}
+			else
+				ShowFileListSearchMsg("There is no previous search");
+			DrawFileListScreen(pTitle, pHintRIP, pHintANSI);
+			continue;
+		}
+		break;
+	}
+
+	return { chosenIdx: chosenIdx, lastInput: lastInput };
+}
+
+// Draws the file-list title, hint, and borders around the menu.
+//
+// Parameters:
+//  pTitle: The screen title.
+//  pHintRIP: The RIP hotkey hint.
+//  pHintANSI: The ANSI hotkey hint.
+function DrawFileListScreen(pTitle, pHintRIP, pHintANSI)
+{
+	if (gUsingRIP)
+	{
+		DrawRIPListHeader(pTitle, pHintRIP);
+		return;
+	}
+	console.clear("N");
+	DisplayTopScreenBorder();
+	console.gotoxy(1, 2);
+	console.print(CenterText("\x01n\x01h\x01c" + CP437_BEAMED_EIGHTH_NOTES + "  " + pTitle + "  " + CP437_EIGHTH_NOTE + "\x01n", console.screen_columns));
+	console.gotoxy(1, 3);
+	console.print(CenterText(pHintANSI, console.screen_columns));
+	console.gotoxy(1, gBottomBorderRow);
+	DisplayBottomScreenBorder();
+}
+
+// Asks for file-list search text.  The previous search text is offered as
+// the default, matching the area chooser search prompt.
+//
+// Parameters:
+//  pLastSearchText: The previous search text, or an empty string.
+//
+// Return value: The entered search text, or an empty string if cancelled.
+function PromptFileListSearch(pLastSearchText)
+{
+	var lastSearchText = (typeof(pLastSearchText) === "string" ? pLastSearchText : "");
+	if (gUsingRIP)
+		return PromptFileListSearchRIP(lastSearchText);
+
+	console.gotoxy(1, console.screen_rows);
+	console.cleartoeol("\x01n");
+	console.gotoxy(1, console.screen_rows);
+	var promptText = "Search: ";
+	console.print("\x01n\x01c" + promptText + "\x01h\x01w");
+	var maxLen = console.screen_columns - promptText.length - 1;
+	if (maxLen < 1)
+		maxLen = 1;
+	var searchText = console.getstr(lastSearchText, maxLen, K_UPPER | K_NOCRLF | K_GETSTR | K_NOSPIN | K_LINE);
+	if (typeof(searchText) !== "string")
+		return "";
+	return searchText;
+}
+
+// Asks for RIP file-list search text on the bottom of the RIP screen.
+//
+// Parameters:
+//  pInitial: The previous search text, or an empty string.
+//
+// Return value: The entered search text, or an empty string if cancelled.
+function PromptFileListSearchRIP(pInitial)
+{
+	var maxLen = 40;
+	var text = (typeof(pInitial) === "string" ? pInitial : "");
+	if (text.length > maxLen)
+		text = text.substr(0, maxLen);
+
+	function redrawSearchPrompt()
+	{
+		var shown = FitRIPTextToWidth("Search: " + text + "_", RIP_FONT_DEFAULT, 1, 620);
+		var rip = RIPFillStyleNumeric(1, RIP_COLOR_BLUE);
+		rip += RIPBarNumeric(0, gRIP.BOTTOM_BAR_Y - 18, gRIP.SCREEN_W - 1, gRIP.BOTTOM_BAR_Y - 1);
+		rip += RIPFontStyleNumeric(RIP_FONT_DEFAULT, 0, 1, 0);
+		rip += RIPColorNumeric(RIP_COLOR_WHITE);
+		rip += RIPTextXYNumeric(8, gRIP.BOTTOM_BAR_Y - 14, shown);
+		if (typeof(RIPGotoXYNumeric) === "function")
+			rip += RIPGotoXYNumeric(0, 0);
+		SendRIP(rip + RIPNoMore());
+	}
+
+	redrawSearchPrompt();
+	while (bbs.online && !js.terminated)
+	{
+		var key = console.getkey(K_NOCRLF | K_NOECHO | K_NOSPIN);
+		if (key == "\r" || key == "\n")
+			return text;
+		if (key == KEY_ESC || key == "\x1b")
+			return "";
+		if (key == "\x08" || key == "\x7f")
+		{
+			if (text.length > 0)
+				text = text.substr(0, text.length - 1);
+			redrawSearchPrompt();
+			continue;
+		}
+		if (typeof(key) === "string" && key.length == 1 && key.charCodeAt(0) >= 32 && text.length < maxLen)
+		{
+			text += key.toUpperCase();
+			redrawSearchPrompt();
+		}
+	}
+	return text;
+}
+
+// Shows a short file-list search message, then waits briefly.
+//
+// Parameters:
+//  pMsg: The message to show.
+function ShowFileListSearchMsg(pMsg)
+{
+	var msg = String(pMsg);
+	if (gUsingRIP)
+	{
+		var rip = RIPFillStyleNumeric(1, RIP_COLOR_BLUE);
+		rip += RIPBarNumeric(0, gRIP.BOTTOM_BAR_Y - 18, gRIP.SCREEN_W - 1, gRIP.BOTTOM_BAR_Y - 1);
+		rip += RIPFontStyleNumeric(RIP_FONT_DEFAULT, 0, 1, 0);
+		rip += RIPColorNumeric(RIP_COLOR_YELLOW);
+		rip += RIPTextXYNumeric(8, gRIP.BOTTOM_BAR_Y - 14, FitRIPTextToWidth(msg, RIP_FONT_DEFAULT, 1, 620));
+		if (typeof(RIPGotoXYNumeric) === "function")
+			rip += RIPGotoXYNumeric(0, 0);
+		SendRIP(rip + RIPNoMore());
+		mswait(1500);
+		return;
+	}
+	console.gotoxy(1, console.screen_rows);
+	console.cleartoeol("\x01n");
+	console.gotoxy(1, console.screen_rows);
+	console.print("\x01n\x01h\x01y" + msg + "\x01n");
+	mswait(1500);
+}
+
+// Finds a file-list item whose name contains the search text.  Matching is
+// case-insensitive, and the search starts at the given item index.
+//
+// Parameters:
+//  pItems: The directory and file objects to search.
+//  pSearchText: The text to look for.
+//  pStartItemIdx: The item index to start at.  Defaults to 0.
+//
+// Return value: The matching item index, or -1 if no match is found.
+function FindFileListIdxFromText(pItems, pSearchText, pStartItemIdx)
+{
+	if (pItems == null || typeof(pSearchText) !== "string")
+		return -1;
+
+	var startIdx = (typeof(pStartItemIdx) === "number" ? pStartItemIdx : 0);
+	if (startIdx < 0 || startIdx > pItems.length)
+		startIdx = 0;
+
+	var searchTextUpper = pSearchText.toUpperCase();
+	for (var i = startIdx; i < pItems.length; ++i)
+	{
+		var name = (pItems[i] != null && pItems[i].name != null ? String(pItems[i].name) : "");
+		if (name.toUpperCase().indexOf(searchTextUpper) > -1)
+			return i;
+	}
+	return -1;
+}
+
+// Moves the file-list highlight to a search match and keeps that item
+// visible on the current page.
+//
+// Parameters:
+//  pMenu: The file-list menu.
+//  pIdx: The matching item index.
+function SelectFileListSearchMatch(pMenu, pIdx)
+{
+	if (pMenu == null || typeof(pIdx) !== "number")
+		return;
+	if (typeof(pMenu.SetSelectedItemIdx) === "function")
+		pMenu.SetSelectedItemIdx(pIdx);
+	else
+		pMenu.selectedItemIdx = pIdx;
+	pMenu.fileListNameOffset = 0;
+	pMenu.fileListScrollItemIdx = pMenu.selectedItemIdx;
+}
+
+// Shows a file-list menu.  On a RIP terminal, Left and Right are handled
+// here because RIPLightbarMenu has no custom-key callback.
+//
+// Parameters:
+//  pMenu: The file-list menu.
+//  pRIP: Boolean - true when the menu is a RIPLightbarMenu.
+//
+// Return value: The chosen item index, or null if the user left the menu.
+function GetFileListMenuVal(pMenu, pRIP, pDraw)
+{
+	var drawMenu = (typeof(pDraw) === "boolean" ? pDraw : true);
+	if (pRIP !== true)
+		return pMenu.GetVal(drawMenu);
+
+	var originalGetKey = console.getkey;
+	console.getkey = function() {
+		var key = originalGetKey.apply(console, arguments);
+		if (key == KEY_LEFT || key == KEY_RIGHT)
+		{
+			ScrollSelectedFileListName(pMenu, key == KEY_RIGHT ? 1 : -1);
+			return "";
+		}
+		return key;
+	};
+	try
+	{
+		return pMenu.GetVal();
+	}
+	finally
+	{
+		console.getkey = originalGetKey;
+	}
+}
+
+// Lists the playable files and nested folders in one library directory.
+// Filename matching is case-insensitive.  The returned objects keep the
+// real on-disk names.  A subdirectory, including a soft link to a
+// directory, is included only when it contains at least one playable
+// file, either in that folder or in a folder below it.
+//
+// Parameters:
+//  pLibrary: The library object whose format list and sorting should be
+//            used.
+//  pDir: The directory to list.  If this is empty, the library directory
+//        is used.
+//
+// Return value: An array of directory and file objects.  Directory objects
+//               have isDir true.  File objects have name, path, type,
+//               size, and time properties.
+function ListLibraryDirContents(pLibrary, pDir)
+{
+	var items = [];
 	if (pLibrary == null)
-		return files;
+		return items;
 
-	pLibrary.dir = GetLibraryDir(pLibrary.name);
-	if (!file_isdir(pLibrary.dir))
-		return files;
+	if (pLibrary.dir == null || String(pLibrary.dir).length == 0)
+		pLibrary.dir = GetLibraryDir(pLibrary.name);
+	var listDir = (typeof(pDir) === "string" && pDir.length > 0 ? pDir : pLibrary.dir);
+	listDir = backslash(StripTrailingSlash(listDir));
+	if (!file_isdir(listDir) && !file_isdir(StripTrailingSlash(listDir)))
+		return items;
+	if (!SameBrowseDir(listDir, pLibrary.dir) && !PathIsInsideDir(listDir, pLibrary.dir))
+		return items;
 
+	var dirs = [];
+	var files = [];
 	// directory() returns an array of path/filenames.  Use "*" so the glob is
 	// not limited by extension case, then keep the real names directory()
 	// returned for display and playback.
-	var entries = ListDirectory(pLibrary.dir + "*");
+	var entries = ListDirectory(listDir + "*");
 	for (var i = 0; i < entries.length; ++i)
 	{
 		var fullPath = entries[i];
+		var cleanPath = StripTrailingSlash(fullPath);
+		var name = file_getname(cleanPath);
+		if (name == "." || name == "..")
+			continue;
+		if (EntryIsDirectory(fullPath))
+		{
+			if (!PathIsInsideDir(cleanPath, pLibrary.dir))
+				continue;
+			if (!DirectoryHasPlayableFiles(cleanPath, pLibrary))
+				continue;
+			dirs.push({
+				isDir: true,
+				name: name,
+				path: backslash(cleanPath),
+				type: "DIR",
+				size: 0,
+				time: file_date(cleanPath)
+			});
+			continue;
+		}
 		if (!FileIsPlayableInLibrary(fullPath, pLibrary))
 			continue;
-		var name = file_getname(fullPath);
 		files.push({
+			isDir: false,
 			name: name,
 			path: fullPath,
 			type: ClassifyFile(name),
@@ -1772,14 +2423,36 @@ function ListLibraryFiles(pLibrary)
 		});
 	}
 
+	SortLibraryDirs(dirs);
 	SortLibraryFiles(files, pLibrary.sorting);
 	if (pLibrary.maxNumFiles > 0 && files.length > pLibrary.maxNumFiles)
 		files = files.slice(0, pLibrary.maxNumFiles);
+	return dirs.concat(files);
+}
+
+// Lists the playable files in a library's first directory.  Nested folders
+// are listed by ListLibraryDirContents().
+//
+// Parameters:
+//  pLibrary: The library object whose directory should be listed.
+//
+// Return value: An array of file objects with name, path, type, size, and
+//               time properties.
+function ListLibraryFiles(pLibrary)
+{
+	var items = ListLibraryDirContents(pLibrary, pLibrary != null ? pLibrary.dir : "");
+	var files = [];
+	for (var i = 0; i < items.length; ++i)
+	{
+		if (!items[i].isDir)
+			files.push(items[i]);
+	}
 	return files;
 }
 
 // Returns whether a library contains at least one audio file this terminal
-// can play.  Filename matching is case-insensitive.
+// can play, including files in nested folders.  Filename matching is
+// case-insensitive.
 //
 // Parameters:
 //  pLibrary: The library object to check.
@@ -1794,13 +2467,225 @@ function LibraryHasPlayableFiles(pLibrary)
 	if (!file_isdir(pLibrary.dir))
 		return false;
 
-	var entries = ListDirectory(pLibrary.dir + "*");
+	return DirectoryHasPlayableFiles(pLibrary.dir, pLibrary);
+}
+
+// Returns whether a directory, or a folder below it, contains at least one
+// playable audio file for a library.
+//
+// Parameters:
+//  pDir: The directory to search.
+//  pLibrary: The library object whose format list should be used.
+//  pVisited: Optional object of already-searched real paths, used to avoid
+//            following a folder loop.
+//  pDepth: Optional current search depth.
+//
+// Return value: Boolean - true if a playable file was found.
+function DirectoryHasPlayableFiles(pDir, pLibrary, pVisited, pDepth)
+{
+	var depth = (typeof(pDepth) === "number" ? pDepth : 0);
+	if (depth > 32 || pLibrary == null)
+		return false;
+
+	var dir = backslash(StripTrailingSlash(pDir));
+	if (!file_isdir(dir) && !file_isdir(StripTrailingSlash(dir)))
+		return false;
+	if (!SameBrowseDir(dir, pLibrary.dir) && !PathIsInsideDir(dir, pLibrary.dir))
+		return false;
+
+	var visited = pVisited;
+	if (visited == null)
+		visited = {};
+	var visitKey = AbsoluteLocalPath(StripTrailingSlash(dir));
+	if (visitKey.length == 0)
+		visitKey = StripTrailingSlash(dir);
+	if (visited[visitKey] === true)
+		return false;
+	visited[visitKey] = true;
+
+	var entries = ListDirectory(dir + "*");
 	for (var i = 0; i < entries.length; ++i)
 	{
-		if (FileIsPlayableInLibrary(entries[i], pLibrary))
+		var fullPath = entries[i];
+		var cleanPath = StripTrailingSlash(fullPath);
+		var name = file_getname(cleanPath);
+		if (name == "." || name == "..")
+			continue;
+		if (EntryIsDirectory(fullPath))
+		{
+			if (DirectoryHasPlayableFiles(cleanPath, pLibrary, visited, depth + 1))
+				return true;
+			continue;
+		}
+		if (FileIsPlayableInLibrary(fullPath, pLibrary))
 			return true;
 	}
 	return false;
+}
+
+// Returns whether a directory() entry is a folder.  A soft link is treated
+// as a folder when the link target is a directory.
+//
+// Parameters:
+//  pPath: The path returned by directory().
+//
+// Return value: Boolean - true if the entry is a directory.
+function EntryIsDirectory(pPath)
+{
+	var cleanPath = StripTrailingSlash(pPath);
+	if (file_isdir(pPath) || file_isdir(cleanPath))
+		return true;
+	if (typeof(file_islink) === "function" && file_islink(cleanPath))
+	{
+		if (typeof(file_realpath) === "function")
+		{
+			var real = file_realpath(cleanPath);
+			if (typeof(real) === "string" && real.length > 0 && file_isdir(real))
+				return true;
+		}
+		return file_isdir(cleanPath + "/");
+	}
+	return false;
+}
+
+// Sorts subdirectory entries by folder name, without regard to case.
+//
+// Parameters:
+//  pDirs: The array of directory objects to sort.
+function SortLibraryDirs(pDirs)
+{
+	pDirs.sort(function(a, b) {
+		var an = String(a.name).toUpperCase();
+		var bn = String(b.name).toUpperCase();
+		if (an < bn)
+			return -1;
+		if (an > bn)
+			return 1;
+		return 0;
+	});
+}
+
+// Returns an absolute path without resolving soft links.  Browse paths
+// keep the library folder names, including a soft link's own name.
+//
+// Parameters:
+//  pPath: The path to convert.
+//
+// Return value: The absolute logical path, or an empty string if pPath is
+//               empty.
+function LogicalLocalPath(pPath)
+{
+	var path = String(pPath);
+	if (path.length == 0)
+		return "";
+	if (typeof(fullpath) === "function")
+	{
+		var abs = fullpath(path);
+		if (typeof(abs) === "string" && abs.length > 0)
+			path = abs;
+	}
+	return path;
+}
+
+// Returns whether two directory paths name the same folder.  Soft links
+// are compared by the path used to reach them, not by the link target.
+//
+// Parameters:
+//  pDirA: The first directory path.
+//  pDirB: The second directory path.
+//
+// Return value: Boolean - true if the paths name the same folder.
+function SameBrowseDir(pDirA, pDirB)
+{
+	var a = LogicalLocalPath(StripTrailingSlash(pDirA));
+	var b = LogicalLocalPath(StripTrailingSlash(pDirB));
+	if (a.length == 0)
+		a = StripTrailingSlash(pDirA);
+	if (b.length == 0)
+		b = StripTrailingSlash(pDirB);
+	a = String(a).replace(/\\/g, "/");
+	b = String(b).replace(/\\/g, "/");
+	return (a == b);
+}
+
+// Returns whether a path is inside a library directory.  A soft link
+// under the library is treated as inside that library, even when the
+// link target is stored somewhere else.
+//
+// Parameters:
+//  pPath: The path to check.
+//  pRootDir: The library directory.
+//
+// Return value: Boolean - true if pPath is the library directory or a
+//               folder or file under it.
+function PathIsInsideDir(pPath, pRootDir)
+{
+	var path = LogicalLocalPath(StripTrailingSlash(pPath));
+	var root = LogicalLocalPath(StripTrailingSlash(pRootDir));
+	if (path.length == 0)
+		path = StripTrailingSlash(pPath);
+	if (root.length == 0)
+		root = StripTrailingSlash(pRootDir);
+	path = String(path).replace(/\\/g, "/");
+	root = String(root).replace(/\\/g, "/");
+	if (path == root)
+		return true;
+	if (root.length == 0)
+		return false;
+	if (root.charAt(root.length - 1) != "/")
+		root += "/";
+	return (path.indexOf(root) == 0);
+}
+
+// Returns the parent directory of a browse path, staying inside the
+// library's first directory.
+//
+// Parameters:
+//  pDir: The current browse directory.
+//  pHomeDir: The library's first directory.
+//
+// Return value: The parent directory path, ending with a slash.
+function ParentBrowseDir(pDir, pHomeDir)
+{
+	if (SameBrowseDir(pDir, pHomeDir))
+		return backslash(StripTrailingSlash(pHomeDir));
+	var path = StripTrailingSlash(pDir).replace(/\\/g, "/");
+	var slash = path.lastIndexOf("/");
+	if (slash < 0)
+		return backslash(StripTrailingSlash(pHomeDir));
+	var parent = path.substr(0, slash);
+	if (parent.length == 0)
+		return backslash(StripTrailingSlash(pHomeDir));
+	if (!SameBrowseDir(parent, pHomeDir) && !PathIsInsideDir(parent, pHomeDir))
+		return backslash(StripTrailingSlash(pHomeDir));
+	return backslash(parent);
+}
+
+// Returns the nested folder path below a library's first directory.
+//
+// Parameters:
+//  pBrowseDir: The directory currently being listed.
+//  pHomeDir: The library's first directory.
+//
+// Return value: The relative folder path, or an empty string at the
+//               library's first directory.
+function RelativeBrowsePath(pBrowseDir, pHomeDir)
+{
+	if (SameBrowseDir(pBrowseDir, pHomeDir))
+		return "";
+	var browse = LogicalLocalPath(StripTrailingSlash(pBrowseDir));
+	var home = LogicalLocalPath(StripTrailingSlash(pHomeDir));
+	if (browse.length == 0)
+		browse = StripTrailingSlash(pBrowseDir);
+	if (home.length == 0)
+		home = StripTrailingSlash(pHomeDir);
+	browse = String(browse).replace(/\\/g, "/");
+	home = String(home).replace(/\\/g, "/");
+	if (home.length > 0 && home.charAt(home.length - 1) != "/")
+		home += "/";
+	if (browse.indexOf(home) == 0)
+		return browse.substr(home.length);
+	return file_getname(StripTrailingSlash(pBrowseDir));
 }
 
 // Returns whether a listed path is a playable audio file for a library.
@@ -2151,6 +3036,7 @@ function CacheNameForFile(pFile)
 }
 
 // Converts a local path to an absolute path when Synchronet can do so.
+// Soft links are resolved so playback can open the real file.
 //
 // Parameters:
 //  pPath: The local path to convert.
@@ -4110,11 +4996,20 @@ function GetHelpText(pContext)
 		lines.push("");
 	}
 	lines.push("\x01n\x01h\x01yFile list\x01n");
-	lines.push("\x01n\x01h\x01cEnter\x01n\x01c              Play the highlighted file");
+	lines.push("\x01n\x01h\x01cEnter\x01n\x01c              Play a file, or open a subdirectory");
+	lines.push("\x01n\x01h\x01cLeft / Right\x01n\x01c       Scroll the highlighted filename");
+	lines.push("\x01n\x01h\x01c/\x01n\x01c                  Search for a filename or directory name");
+	lines.push("\x01n\x01h\x01cN\x01n\x01c                  Find the next search match");
+	lines.push("\x01n\x01cA subdirectory is shown with a trailing slash and DIR.");
+	lines.push("\x01n\x01cA long name ends with > until it is scrolled into view.");
+	lines.push("\x01n\x01h\x01cB\x01n\x01c                  Go back one directory");
+	lines.push("\x01n\x01h\x01cH\x01n\x01c                  Return to the library's first directory");
 	if (HasMultipleLibraries())
-		lines.push("\x01n\x01h\x01cQ\x01n\x01c / ESC            Return to the library list");
+		lines.push("\x01n\x01h\x01cQ\x01n\x01c / ESC            Return to the library list from the first directory");
 	else
-		lines.push("\x01n\x01h\x01cQ\x01n\x01c / ESC            Return to the main menu");
+		lines.push("\x01n\x01h\x01cQ\x01n\x01c / ESC            Return to the main menu from the first directory");
+	lines.push("\x01n\x01h\x01cQ\x01n\x01c                  Return to the main menu from a subdirectory");
+	lines.push("\x01n\x01h\x01cESC\x01n\x01c                Go back one directory from a subdirectory");
 	lines.push("");
 	lines.push("\x01n\x01h\x01yPlayback\x01n");
 	lines.push("\x01n\x01h\x01cUp / Down\x01n\x01c          Raise or lower the volume by 10");

@@ -1,6 +1,6 @@
                         Digital Distortion Audio Player
-                                 Version 1.00
-                           Release date: 2026-12-12
+                                 Version 1.01
+                           Release date: 2026-12-13
 
                                      by
 
