@@ -434,7 +434,8 @@ long import_msg_areas(enum import_list_type type, FILE* stream, int grpnum
 			break;
 		}
 
-		if (j == cfg.total_subs) {
+		bool created = (j == cfg.total_subs);
+		if (created) {
 			if (!new_sub(j, grpnum, /* pasted_sub: */ NULL, new_sub_misc)) {
 				ported = -3;
 				break;
@@ -461,6 +462,9 @@ long import_msg_areas(enum import_list_type type, FILE* stream, int grpnum
 			SAFECOPY(sub->post_arstr, tmpsub.post_arstr);
 			SAFECOPY(sub->op_arstr, tmpsub.op_arstr);
 			SAFECOPY(sub->mod_arstr, tmpsub.mod_arstr);
+			/* subs.txt carries the sub's flags (applied next) but not its print modes */
+			if (created && type == IMPORT_LIST_TYPE_SUBS_TXT && (tmpsub.misc & SUB_NETWORKED))
+				sub_networked_defaults(sub, tmpsub.misc & SUB_NETWORKED);
 			sub->misc = tmpsub.misc;
 			SAFECOPY(sub->tagline, tmpsub.tagline);
 			SAFECOPY(sub->origline, tmpsub.origline);

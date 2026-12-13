@@ -244,6 +244,7 @@ int  bits(long l);
 void getar(const char *desc, char *ar, const char* helpbuf);
 void* new_item(void* list, size_t size, int index, int* total);
 bool new_sub(int new_subnum, int group_num, sub_t* pasted_sub, long misc);
+void sub_networked_defaults(sub_t*, uint32_t net);
 bool new_qhub_sub(qhub_t*, int qsubnum, sub_t*, unsigned confnum);
 void remove_sub(scfg_t*, int subnum, bool cut);
 void sort_subs(int grpnum);

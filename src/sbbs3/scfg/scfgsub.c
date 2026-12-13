@@ -22,6 +22,15 @@
 
 static sub_t** cut_qhub_sub;
 
+/* Defaults for a sub-board that has just become networked via the "net" network(s) */
+void sub_networked_defaults(sub_t* sub, uint32_t net)
+{
+	sub->pmode |= P_NOATCODES;
+	sub->misc &= ~(SUB_PRIV | SUB_PONLY | SUB_ANON | SUB_AONLY);
+	if (net & (SUB_FIDO | SUB_INET))
+		sub->misc |= SUB_NOVOTING;
+}
+
 bool new_sub(int new_subnum, int group_num, sub_t* pasted_sub, long misc)
 {
 	sub_t* new_subboard;
@@ -35,8 +44,6 @@ bool new_sub(int new_subnum, int group_num, sub_t* pasted_sub, long misc)
 	/* ToDo: Define these defaults somewhere else: */
 	new_subboard->misc = (SUB_NSDEF | SUB_SSDEF | SUB_QUOTE | SUB_TOUSER | SUB_FAST);
 	new_subboard->misc |= misc;
-	if (new_subboard->misc & (SUB_FIDO | SUB_INET))
-		new_subboard->misc |= SUB_NOVOTING;
 	new_subboard->pmode = P_MARKUP | P_HIDEMARKS | P_NOATCODES;
 	new_subboard->maxmsgs = 500;
 
@@ -52,6 +59,8 @@ bool new_sub(int new_subnum, int group_num, sub_t* pasted_sub, long misc)
 				break;
 		}
 	}
+	if ((misc | new_subboard->misc) & SUB_NETWORKED)
+		sub_networked_defaults(new_subboard, (misc | new_subboard->misc) & SUB_NETWORKED);
 	/* Static QWK conference numbers must be unique: use the group's next */
 	if (new_subboard->qwkconf != 0) {
 		uint16_t confnum = 0;
@@ -696,10 +705,11 @@ void sub_cfg(int grpnum)
 							"\n"
 							"`Allow Private Posts`: whether users may flag a post as private (only\n"
 							"visible to the addressee).  `Only` forces every post on this sub to be\n"
-							"private.\n"
+							"private.  New networked sub-boards default to `No`.\n"
 							"\n"
 							"`Allow Anonymous Posts`: whether users with the `A` exemption may post\n"
-							"anonymously.  `Only` forces every post anonymous.\n"
+							"anonymously.  `Only` forces every post anonymous.  New networked\n"
+							"sub-boards default to `No`.\n"
 							"\n"
 							"`Post Using Real Names`: posts on this sub display the user's real\n"
 							"name rather than their alias.\n"
@@ -722,7 +732,8 @@ void sub_cfg(int grpnum)
 							"public listings (otherwise hidden for private/anonymous posts).\n"
 							"\n"
 							"`Allow Message Voting`: allow users to attach poll responses / votes\n"
-							"to messages.  Disable on subs where voting metadata isn't wanted.\n"
+							"to messages.  Disable on subs where voting metadata isn't wanted.  New\n"
+							"FidoNet or Internet networked sub-boards default to `No`.\n"
 							"\n"
 							"`Allow Message Quoting`: allow users to quote prior messages when\n"
 							"composing replies (uses the editor's quote facility).\n"
@@ -751,9 +762,9 @@ void sub_cfg(int grpnum)
 							"`Auto-detect UTF-8 Msgs`: detect UTF-8 encoded message bodies and\n"
 							"render them appropriately (otherwise treated as CP437).\n"
 							"\n"
-							"`Expand @-codes in Sysop Msgs`: process @-code substitutions (e.g.\n"
-							"`@USER@`) in posts authored by sysops.  Disabled by default for\n"
-							"safety on user-posted content.\n"
+							"`Expand @-codes in Sysop Msgs`: process @-codes (e.g. `@USER@`) in messages\n"
+							"posted on this system by the sysop (user #1).  New networked sub-boards\n"
+							"default to `No`.\n"
 							"\n"
 							"`Template for New Subs`: when copying / templating a new sub-board\n"
 							"from this one, carry the entire toggle set across.\n"
@@ -783,6 +794,10 @@ void sub_cfg(int grpnum)
 									"on this sub-board, set this value to `Yes`. Usually, E-mail is the\n"
 									"preferred method of private communication. If you want users to be able\n"
 									"to post private messages only on this sub-board, select `Only`.\n"
+									"\n"
+									"On a networked sub-board, a private post still goes to every system on\n"
+									"the network, where any sysop can read it (NNTP drops it instead), so\n"
+									"new networked sub-boards default to `No`.\n"
 								;
 								n = uifc.list(WIN_SAV | WIN_MID, 0, 0, 0, &n, 0
 								              , "Allow Private Posts", opt);
@@ -822,6 +837,8 @@ void sub_cfg(int grpnum)
 									"this sub-board, select `Yes`. If you want all posts on this sub-board to be\n"
 									"forced anonymous, select `Only`. If you do not want anonymous posts allowed\n"
 									"on this sub-board at all, select `No`.\n"
+									"\n"
+									"New networked sub-boards default to `No`.\n"
 								;
 								n = uifc.list(WIN_SAV | WIN_MID, 0, 0, 0, &n, 0
 								              , "Allow Anonymous Posts", opt);
@@ -1051,6 +1068,9 @@ void sub_cfg(int grpnum)
 									"\n"
 									"If you want users to be allowed to Up-Vote or Down-Vote messages on this\n"
 									"sub-board, set this option to `Yes`.\n"
+									"\n"
+									"Votes are carried by QWK networks but not by FidoNet or the Internet,\n"
+									"so new sub-boards networked those ways default to `No`.\n"
 								;
 								n = uifc.list(WIN_SAV | WIN_MID, 0, 0, 0, &n, 0
 								              , "Allow Message Voting", uifcYesNoOpts);
@@ -1336,6 +1356,11 @@ void sub_cfg(int grpnum)
 									"Set this option to `Yes` to enable the interpretation and expansion of\n"
 									"message variables (@-codes) in messages posted by the local sysop\n"
 									"(user #1).\n"
+									"\n"
+									"Set it to `No` on a networked sub-board: other systems receive the\n"
+									"sysop's @-codes as plain text, so readers there and here would see\n"
+									"different messages, and a post that mentions an @-code would lose it\n"
+									"here.  New networked sub-boards default to `No`.\n"
 								;
 								n = uifc.list(WIN_SAV | WIN_MID, 0, 0, 0, &n, 0
 								              , "Expand @-codes in Sysop-Posted Messages", uifcYesNoOpts);
@@ -1507,6 +1532,10 @@ void sub_cfg(int grpnum)
 									"posts on this sub-board will be limited to the QWK packet limitation of\n"
 									"25 characters. It also allows the `N`etwork restriction to function\n"
 									"properly.\n"
+									"\n"
+									"Setting this to `Yes` on a sub-board that is not yet networked also sets\n"
+									"`Allow Private Posts`, `Allow Anonymous Posts` and `Expand @-codes in\n"
+									"Sysop Msgs` to `No`.\n"
 								;
 								n = uifc.list(WIN_SAV | WIN_MID, 0, 0, 0, &n, 0
 								              , "Networked via QWK Packets", uifcYesNoOpts);
@@ -1514,6 +1543,8 @@ void sub_cfg(int grpnum)
 									break;
 								if (!n && !(cfg.sub[i]->misc & SUB_QNET)) {
 									uifc.changes = TRUE;
+									if (!(cfg.sub[i]->misc & SUB_NETWORKED))
+										sub_networked_defaults(cfg.sub[i], SUB_QNET);
 									cfg.sub[i]->misc |= SUB_QNET;
 									break;
 								}
@@ -1542,6 +1573,10 @@ void sub_cfg(int grpnum)
 									"option should be set to `Yes`.\n"
 									"\n"
 									"It will allow the `N`etwork user restriction to function properly.\n"
+									"\n"
+									"Setting this to `Yes` on a sub-board that is not yet networked also sets\n"
+									"`Allow Private Posts`, `Allow Anonymous Posts` and `Expand @-codes in\n"
+									"Sysop Msgs` to `No`, and `Allow Message Voting` to `No`.\n"
 								;
 								n = uifc.list(WIN_SAV | WIN_MID, 0, 0, 0, &n, 0
 								              , "Networked via Internet", uifcYesNoOpts);
@@ -1549,6 +1584,8 @@ void sub_cfg(int grpnum)
 									break;
 								if (!n && !(cfg.sub[i]->misc & SUB_INET)) {
 									uifc.changes = TRUE;
+									if (!(cfg.sub[i]->misc & SUB_NETWORKED))
+										sub_networked_defaults(cfg.sub[i], SUB_INET);
 									cfg.sub[i]->misc |= SUB_INET;
 									break;
 								}
@@ -1564,6 +1601,10 @@ void sub_cfg(int grpnum)
 									"\n"
 									"If this sub-board is networked with a FidoNet-technology Network (FTN)\n"
 									"EchoMail conference (public message area) set this option to `Yes`.\n"
+									"\n"
+									"Setting this to `Yes` on a sub-board that is not yet networked also sets\n"
+									"`Allow Private Posts`, `Allow Anonymous Posts` and `Expand @-codes in\n"
+									"Sysop Msgs` to `No`, and `Allow Message Voting` to `No`.\n"
 								;
 								n = uifc.list(WIN_SAV | WIN_MID, 0, 0, 0, &n, 0
 								              , "Networked via FidoNet EchoMail", uifcYesNoOpts);
@@ -1571,6 +1612,8 @@ void sub_cfg(int grpnum)
 									break;
 								if (!n && !(cfg.sub[i]->misc & SUB_FIDO)) {
 									uifc.changes = TRUE;
+									if (!(cfg.sub[i]->misc & SUB_NETWORKED))
+										sub_networked_defaults(cfg.sub[i], SUB_FIDO);
 									cfg.sub[i]->misc |= SUB_FIDO;
 									break;
 								}
