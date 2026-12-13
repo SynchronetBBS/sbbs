@@ -6,6 +6,7 @@
 #include <stdbool.h>
 
 const char *host_player_name(void);
+void        host_enable_controller(void);
 void        host_set_player_name(const char *alias);
 void        host_set_data_dir(const char *dir);
 void        host_scores_lock(void);

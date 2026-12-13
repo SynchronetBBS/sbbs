@@ -26,3 +26,6 @@
    qualifies, and saves, all under `host_scores_lock()`, so concurrent
    sessions do not overwrite each other. Without an alias the original editor
    is used.
+2. `src/platform/input.c` reports which device supplied the driving input.
+   In `src/game/sim.c`, keyboard A/Z shift one gear at a time and update the
+   gate position so the next joystick shift starts in the selected gear.

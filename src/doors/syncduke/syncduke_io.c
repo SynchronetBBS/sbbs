@@ -139,6 +139,9 @@ void syncduke_term_restore(void)
 	termgfx_audio_music_stop(sd_audio);   /* stop the looping music ... */
 	termgfx_audio_sfx_stop_all(sd_audio); /* ...and any looping ambient SFX (wind/machinery/etc.) */
 	syncduke_out_flush();                 /* drain the staged Flush APC now -- the buffered path is dropped at exit */
+	const char *pad_off = syncduke_controller_restore();
+	if (*pad_off)
+		(void)send(g_iosock, pad_off, (int)strlen(pad_off), 0);
 	(void)send(g_iosock, "\x1b[?1003l\x1b[?1006l", 16, 0);
 	{   /* undo whichever key mode was negotiated (termgfx); nothing if none was */
 		char   ks[TERMGFX_KEYMODE_SEQ_MAX];
@@ -159,6 +162,9 @@ void syncduke_term_restore(void)
 	termgfx_audio_music_stop(sd_audio);   /* stop the looping music ... */
 	termgfx_audio_sfx_stop_all(sd_audio); /* ...and any looping ambient SFX (wind/machinery/etc.) */
 	syncduke_out_flush();                 /* drain the staged Flush APC now -- the buffered path is dropped at exit */
+	const char *pad_off = syncduke_controller_restore();
+	if (*pad_off)
+		(void)write(g_fd, pad_off, strlen(pad_off));
 	(void)write(g_fd, "\x1b[?1003l\x1b[?1006l", 16);
 	{   /* undo whichever key mode was negotiated (termgfx); nothing if none was */
 		char   ks[TERMGFX_KEYMODE_SEQ_MAX];

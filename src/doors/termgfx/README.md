@@ -95,6 +95,12 @@ after moving 1/32 of its declared range from its last activity position.
 Games still receive small movements. A control used to dismiss the idle
 warning stays neutral until released or deliberately moved again.
 
+For a single-player door, set `slots = 1`, `notify = termgfx_pad_update`, and
+point `user` at a zero-initialized `termgfx_pad_input_t`. Its `state` combines
+stick, hat, and D-pad directions and maps a joystick trigger and thumb button
+to the primary and secondary face buttons. Its `pressed` mask preserves taps
+between game polls. Clear it after consuming those presses.
+
 Doors with their own CSI parser can use the same decoder directly. Pass the
 device attributes to `termgfx_controllers_negotiate()`, feed private CSI
 reports ending in `J` to `termgfx_controllers_report()`, and call

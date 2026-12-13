@@ -150,6 +150,9 @@ static void kbd_push(u16 key)
 	kbd_tail          = next;
 }
 
+static termgfx_controller_t controller;
+static termgfx_pad_input_t  pad;
+
 /* The help card: the game is frozen while it is up (no ticks, no frames), and
  * the tick and frame clocks skip the paused time so nothing catches up. */
 static void help_modal(void)
@@ -158,11 +161,14 @@ static void help_modal(void)
 	uint32_t              t0 = termgfx_plat_now_ms();
 	uint32_t              paused;
 
+	pad.pressed = 0;
 	help_card_show();
 	for (;;) {
 		termgfx_termio_pump();
 		if (termgfx_termio_hung_up() || termgfx_termio_quit_requested())
 			exit(0);
+		if (pad.pressed)
+			break;
 		if (termgfx_termio_next_event(&ev)) {
 			if (ev.type == TERMGFX_EV_KEY_DOWN)
 				break;
@@ -170,6 +176,8 @@ static void help_modal(void)
 		}
 		termgfx_plat_sleep_ms(10);
 	}
+	pad.blocked |= pad.state.buttons;
+	pad.state.buttons = pad.pressed = 0;
 	memset(held, 0, sizeof held);
 	paused          = termgfx_plat_now_ms() - t0;
 	clock_start_ms += paused;
@@ -224,6 +232,12 @@ static void poll_input(void)
 	termgfx_termio_pump();
 	if (termgfx_termio_hung_up() || termgfx_termio_quit_requested())
 		exit(0);          /* atexit runs termgfx_termio_shutdown() */
+	/* Wait until the game image is loaded before touching its data segment. */
+	static int joy_enabled;
+	if (joy_enabled != controller.ready) {
+		joy_enabled = controller.ready;
+		DSB(DS_joy_enabled) = joy_enabled;
+	}
 	while (termgfx_termio_next_event(&ev))
 		handle_key(&ev);
 	run_script(termgfx_plat_now_ms());
@@ -276,12 +290,23 @@ bool host_xt_key_down(u8 xt_scan)
 	return xt_scan < 128 && held[xt_scan];
 }
 
+void host_enable_controller(void)
+{
+	static termgfx_controllers_t controllers = {
+		.devices = &controller, .slots = 1, .notify = termgfx_pad_update, .user = &pad
+	};
+	termgfx_termio_set_controllers(&controllers);
+}
+
 bool host_joy_read(s16 *x, s16 *y, u8 *buttons)
 {
-	(void)x;
-	(void)y;
-	(void)buttons;
-	return false;
+	if (!controller.ready)
+		return false;
+	*x = pad.state.x;
+	*y = pad.state.y;
+	*buttons = (pad.state.buttons | pad.pressed) & (TERMGFX_PAD_SOUTH | TERMGFX_PAD_EAST);
+	pad.pressed = 0;
+	return true;
 }
 
 /* ------------------------------------------------------------ audio */

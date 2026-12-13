@@ -5,9 +5,9 @@
  *
  * Companion to test_keymap.c (which covers the legacy byte path).  Build + run:
  *
- *   cc -I../Game/src -I../../termgfx -o /tmp/test_kitty test_kitty.c \
+ *   cc -I../Game/src -I../../termgfx -I../../../xpdev -ffunction-sections -Wl,--gc-sections -o ../build/test_kitty test_kitty.c \
  *      ../syncduke_input.c ../../termgfx/caps.c ../../termgfx/keymode.c \
- *      ../../termgfx/sixel.c && /tmp/test_kitty
+ *      ../../termgfx/sixel.c ../../termgfx/controller.c ../../termgfx/termgfx_plat.c && ../build/test_kitty
  *
  * syncduke_door.c is NOT linked: it now reaches the door32/idle/config layers, which
  * would drag in xpdev for a key test. Its handful of entry points are stubbed below.

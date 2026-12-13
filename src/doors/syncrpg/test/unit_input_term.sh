@@ -37,17 +37,17 @@ XPDEV_INC="-I$DOOR/../../xpdev"
 EP_INC="-I$DOOR/easyrpg/src -I$DOOR/easyrpg/lib/liblcf/src -DUSE_SDL=2"
 
 cc -c -DTERMGFX_TEST -I"$DOOR/door" -I"$DOOR/../termgfx" $XPDEV_INC \
-   -o /tmp/input_term_termio.o "$DOOR/../termgfx/termgfx_termio.c"
+   -o "$DOOR/build/input_term_termio.o" "$DOOR/../termgfx/termgfx_termio.c"
 
 c++ -std=c++17 -c $EP_INC -I"$DOOR/door" -I"$DOOR/../termgfx" \
-   -o /tmp/input_term.o "$DOOR/door/input_term.cpp"
+   -o "$DOOR/build/input_term.o" "$DOOR/door/input_term.cpp"
 
 c++ -std=c++17 -c $EP_INC -I"$DOOR/door" -I"$DOOR/../termgfx" \
-   -o /tmp/test_input_term.o "$HERE/test_input_term.cpp"
+   -o "$DOOR/build/test_input_term.o" "$HERE/test_input_term.cpp"
 
-c++ -o /tmp/test_input_term \
-   /tmp/test_input_term.o /tmp/input_term.o /tmp/input_term_termio.o \
+c++ -o "$DOOR/build/test_input_term" \
+   "$DOOR/build/test_input_term.o" "$DOOR/build/input_term.o" "$DOOR/build/input_term_termio.o" \
    "$DOOR/build/libs/termgfx/libtermgfx.a" "$DOOR/build/libs/libxpdev_static.a" \
    -lpthread -lm $JXL_LIBS $SNDFILE_LIBS
 
-/tmp/test_input_term && echo "test_input_term: PASS"
+"$DOOR/build/test_input_term" && echo "test_input_term: PASS"

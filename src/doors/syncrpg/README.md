@@ -53,6 +53,11 @@ graphical door in this tree use), each rung degrading to the next:
   support) or **DECSIXEL** (the near-universal graphics tier, via a
   median-cut quantizer). Frames are integer-scaled to the viewport. A
   terminal with *neither* tier cannot play.
+- **SyncTERM gamepad or joystick.** The left stick or D-pad moves, South
+  confirms, and East cancels or opens the in-game menu. In Yume Nikki,
+  West and North send 1 and 3 for effect actions, the left shoulder sends
+  5 to drop an effect, and the right shoulder sends 9 to wake up.
+
 - **Mouse — not used.** RPG Maker 2000/2003 games are keyboard-driven;
   termgfx's mouse decoding stays available to the shared library but this
   door does not wire it up.

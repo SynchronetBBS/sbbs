@@ -194,3 +194,76 @@ int termgfx_controllers_report(termgfx_controllers_t *pads, const char *params, 
 	}
 	return commit_frame(pads, i, wake);
 }
+
+termgfx_pad_t termgfx_controller_pad(const termgfx_controller_t *device)
+{
+	termgfx_pad_t pad = {0};
+	int           left = 0, right = 0, up = 0, down = 0;
+	if (!device || !device->ready)
+		return pad;
+	for (size_t i = 0; i < device->count; ++i) {
+		const termgfx_control_t *c = &device->controls[i];
+		if (c->type == TERMGFX_EV_ABS && c->code == TERMGFX_ABS_RX)
+			pad.has_rx = 1;
+		if (!c->known || c->wake_blocked)
+			continue;
+		if (c->type == TERMGFX_EV_ABS) {
+			if (c->value < INT16_MIN || c->value > INT16_MAX)
+				continue;
+			switch (c->code) {
+				case TERMGFX_ABS_X: pad.x = (int16_t)c->value; break;
+				case TERMGFX_ABS_Y: pad.y = (int16_t)c->value; break;
+				case TERMGFX_ABS_RX: pad.rx = (int16_t)c->value; break;
+				case TERMGFX_ABS_RY: pad.ry = (int16_t)c->value; break;
+				case TERMGFX_ABS_Z: if (c->value >= 16384)
+						pad.buttons |= TERMGFX_PAD_L2; break;
+				case TERMGFX_ABS_RZ: if (c->value >= 16384)
+						pad.buttons |= TERMGFX_PAD_R2; break;
+				case TERMGFX_ABS_HAT0X: left |= c->value < 0; right |= c->value > 0; break;
+				case TERMGFX_ABS_HAT0Y: up |= c->value < 0; down |= c->value > 0; break;
+			}
+		} else if (c->type == TERMGFX_EV_KEY && c->value) {
+			switch (c->code) {
+				case TERMGFX_BTN_TRIGGER: case TERMGFX_BTN_SOUTH: pad.buttons |= TERMGFX_PAD_SOUTH; break;
+				case TERMGFX_BTN_THUMB: case TERMGFX_BTN_EAST: pad.buttons |= TERMGFX_PAD_EAST; break;
+				case TERMGFX_BTN_THUMB2: case TERMGFX_BTN_WEST: pad.buttons |= TERMGFX_PAD_WEST; break;
+				case TERMGFX_BTN_TOP: case TERMGFX_BTN_NORTH: pad.buttons |= TERMGFX_PAD_NORTH; break;
+				case TERMGFX_BTN_TL: pad.buttons |= TERMGFX_PAD_L; break;
+				case TERMGFX_BTN_TR: pad.buttons |= TERMGFX_PAD_R; break;
+				case TERMGFX_BTN_TL2: pad.buttons |= TERMGFX_PAD_L2; break;
+				case TERMGFX_BTN_TR2: pad.buttons |= TERMGFX_PAD_R2; break;
+				case TERMGFX_BTN_START: pad.buttons |= TERMGFX_PAD_START; break;
+				case TERMGFX_BTN_SELECT: pad.buttons |= TERMGFX_PAD_SELECT; break;
+				case TERMGFX_BTN_DPAD_LEFT: left = 1; break;
+				case TERMGFX_BTN_DPAD_RIGHT: right = 1; break;
+				case TERMGFX_BTN_DPAD_UP: up = 1; break;
+				case TERMGFX_BTN_DPAD_DOWN: down = 1; break;
+			}
+		}
+	}
+	if (left || right)
+		pad.x = left == right ? 0 : left ? INT16_MIN : INT16_MAX;
+	if (up || down)
+		pad.y = up == down ? 0 : up ? INT16_MIN : INT16_MAX;
+	return pad;
+}
+
+void termgfx_pad_update(void *user, termgfx_controller_event_t event, size_t slot,
+                        const termgfx_controller_t *device)
+{
+	termgfx_pad_input_t *input = user;
+	(void)slot;
+	if (event == TERMGFX_CONTROLLER_INVENTORY)
+		return;
+	if (event == TERMGFX_CONTROLLER_REMOVED) {
+		memset(input, 0, sizeof(*input));
+		return;
+	}
+	termgfx_pad_t next = termgfx_controller_pad(device);
+	if (event == TERMGFX_CONTROLLER_CONNECTED)
+		input->blocked = next.buttons;
+	input->blocked &= next.buttons;
+	next.buttons &= ~input->blocked;
+	input->pressed |= next.buttons & ~input->state.buttons;
+	input->state = next;
+}

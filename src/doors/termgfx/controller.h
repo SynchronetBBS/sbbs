@@ -49,12 +49,39 @@ typedef struct {
 	termgfx_control_t controls[TERMGFX_CONTROLLER_MAX_CONTROLS];
 } termgfx_controller_t;
 
+/* Common single-player layout. The first hat or digital pad overrides the
+ * primary stick on each active axis. Joystick trigger/thumb buttons occupy
+ * the same positions as the first gamepad face buttons. */
+enum {
+	TERMGFX_PAD_SOUTH = 1, TERMGFX_PAD_EAST = 2, TERMGFX_PAD_WEST = 4, TERMGFX_PAD_NORTH = 8,
+	TERMGFX_PAD_L = 16, TERMGFX_PAD_R = 32, TERMGFX_PAD_START = 64, TERMGFX_PAD_SELECT = 128,
+	TERMGFX_PAD_L2 = 256, TERMGFX_PAD_R2 = 512
+};
+typedef struct {
+	int16_t x, y, rx, ry; /* full signed range, center zero */
+	unsigned buttons;
+	int has_rx;  /* distinguishes a centered second stick from a single-stick joystick */
+} termgfx_pad_t;
+
+termgfx_pad_t termgfx_controller_pad(const termgfx_controller_t *device);
+
 typedef enum {
 	TERMGFX_CONTROLLER_CONNECTED,   /* first committed frame, including capabilities */
 	TERMGFX_CONTROLLER_FRAME,       /* subsequent frame with changed values */
 	TERMGFX_CONTROLLER_REMOVED,     /* last snapshot, about to be cleared */
 	TERMGFX_CONTROLLER_INVENTORY    /* initial enumeration complete, device is NULL */
 } termgfx_controller_event_t;
+
+/* Single-slot callback for a door that polls a pad between terminal reads.
+ * pressed latches button taps until the door clears them. blocked masks a
+ * button held at attach (or consumed by a door overlay) until release. */
+typedef struct {
+	termgfx_pad_t state;
+	unsigned pressed, blocked;
+} termgfx_pad_input_t;
+
+void termgfx_pad_update(void *input, termgfx_controller_event_t event, size_t slot,
+                        const termgfx_controller_t *device);
 
 typedef void (*termgfx_controller_fn)(void *user, termgfx_controller_event_t event,
                                       size_t slot, const termgfx_controller_t *device);

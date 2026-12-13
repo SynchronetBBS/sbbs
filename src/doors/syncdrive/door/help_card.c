@@ -51,7 +51,9 @@ void help_card_show(void)
 	help_row(r++, keyc,  "Ctrl-Q         quit to the BBS");
 	help_row(r++, keyc,  "F1 / Ctrl-K    this card (the game waits)");
 	help_row(r++, body,  "");
-	help_row(r++, title, "press any key");
+	help_row(r++, keyc,  "Pad or stick   steer, accelerate, brake");
+	help_row(r++, keyc,  "Fire + stick   shift gear");
+	help_row(r++, title, "press a key or controller button");
 	termgfx_termio_flush();
 }
 

@@ -59,6 +59,10 @@ spec:
 
 ".$[[ inputs.os ]]":
   extends: .rules
+  variables:
+    # Runner cleans its own worktree after uploading artifacts and caches,
+    # while the job still owns its slot. Fetch jobs keep their Git checkout.
+    FF_ENABLE_JOB_CLEANUP: "$CLEAN_UNIX_FORK_WORKTREE"
   tags:
     - "$[[ inputs.tagname ]]"
 
@@ -83,7 +87,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/sbbs-build${EXTRA_FILENAME}.tgz"
   variables:
     GIT_STRATEGY: fetch
@@ -115,7 +118,6 @@ spec:
   needs:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [botan]"
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/botan.tgz"
     - for d in 3rdp/*.release/botan/lib/pkgconfig; do [ -d "$d" ] && export PKG_CONFIG_PATH="$(pwd)/$d${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"; done
     - |
@@ -191,7 +193,6 @@ spec:
     paths:
       - qtmonitor-vcpkg-configure.log
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - |
       if [ "$(uname -s)" = "Darwin" ]; then
         export VCPKG_ROOT="$CI_PROJECT_DIR/.vcpkg"
@@ -229,7 +230,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/cryptlib.tgz"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/encode.tgz"
@@ -269,7 +269,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/cryptlib.tgz"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/xpdev.tgz"
@@ -308,7 +307,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/spidermonkey.tgz"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/cryptlib.tgz"
@@ -347,7 +345,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/cryptlib.tgz"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/xpdev.tgz"
@@ -383,7 +380,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/spidermonkey.tgz"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/cryptlib.tgz"
@@ -456,7 +452,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/spidermonkey.tgz"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/cryptlib.tgz"
@@ -526,7 +521,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/ciolib.tgz"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/cryptlib.tgz"
@@ -568,7 +562,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/cryptlib.tgz"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/xpdev.tgz"
@@ -593,7 +586,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/ciolib.tgz"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/cryptlib.tgz"
@@ -625,7 +617,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/ciolib.tgz"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/cryptlib.tgz"
@@ -665,7 +656,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/ciolib.tgz"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/cryptlib.tgz"
@@ -711,7 +701,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/ciolib.tgz"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/cryptlib.tgz"
@@ -751,7 +740,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/ciolib.tgz"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/cryptlib.tgz"
@@ -798,7 +786,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - cd src/conio
     - touch depend
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
@@ -812,7 +799,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - cd 3rdp/build
     - touch depend
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] FIXED_FIXED_SEED=1 $BUILD_ARGS cryptlib
@@ -832,7 +818,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - cd 3rdp/build
     - touch depend
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS botan
@@ -852,7 +837,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - cd src/encode
     - touch depend
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
@@ -866,7 +850,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - cd src/sbbs3
     - touch depend
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS gitinfo
@@ -880,7 +863,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - cd src/hash
     - touch depend
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
@@ -894,7 +876,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - cd src/odoors
     - touch depend
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
@@ -914,7 +895,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - cd src/sftp
     - touch depend
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
@@ -928,7 +908,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - cd src/smblib
     - touch depend
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
@@ -942,7 +921,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - cd 3rdp/build
     - touch depend
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS libmozjs
@@ -960,7 +938,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/cryptlib.tgz"
     - cd src/uifc
@@ -980,7 +957,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - cd src/xpdev
     - touch depend
@@ -1005,7 +981,6 @@ spec:
   # run goes under the leak checker (--error-exitcode=1). Skipped on
   # cross-compiled targets, whose foreign-arch binary this runner cannot run.
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - cd src/xpdev
     - touch depend
     - if [ "$[[ inputs.has_valgrind ]]" = "yes" ]; then VG="$[[ inputs.valgrind_pre_exec ]] valgrind --leak-check=full --error-exitcode=1 --num-callers=20 --track-origins=yes"; else VG=""; fi
@@ -1028,7 +1003,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/odoors.tgz"
     - cd src/doors/clans-src
@@ -1053,7 +1027,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/odoors.tgz"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/xpdev.tgz"
@@ -1083,7 +1056,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/ciolib.tgz"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/odoors.tgz"
@@ -1117,7 +1089,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/cryptlib.tgz"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/gamesdk.tgz"
@@ -1156,7 +1127,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/cryptlib.tgz"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/gamesdk.tgz"
@@ -1195,7 +1165,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/cryptlib.tgz"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/gamesdk.tgz"
@@ -1234,7 +1203,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/cryptlib.tgz"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/odoors.tgz"
@@ -1267,7 +1235,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/ciolib.tgz"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/cryptlib.tgz"
@@ -1325,7 +1292,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-more-door
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - cd src/doors/knkgen
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
   artifacts:
@@ -1339,7 +1305,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-more-door
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - cd src/doors/oxgen
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
   artifacts:
@@ -1354,7 +1319,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-more-door
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/odoors.tgz"
     - cd src/doors/sde
@@ -1376,7 +1340,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-more-door
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/ciolib.tgz"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/odoors.tgz"
@@ -1405,7 +1368,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-more-door
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - cd src/doors/timeport
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
   artifacts:
@@ -1429,7 +1391,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-more-door
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/odoors.tgz"
     - cd src/doors/top
@@ -1450,7 +1411,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-more-door
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/odoors.tgz"
     - cd src/doors/vbbs/src
@@ -1469,7 +1429,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-more-door
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - cd src/doors/ytgen
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
   artifacts:
@@ -1523,7 +1482,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-termgfx-door
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - cd src/doors/termgfx
     # TERMGFX_TESTS is OFF by default so a consuming door never builds the
     # tests; this is the one job that turns them on and runs them.
@@ -1544,7 +1502,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-termgfx-door
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - cd src/doors/syncdoom
     - ./build.sh
   artifacts:
@@ -1556,7 +1513,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-termgfx-door
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - cd src/doors/syncduke
     - ./build.sh
   artifacts:
@@ -1568,7 +1524,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-termgfx-door
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - cd src/doors/syncretro
     - ./build.sh
     # test_audio_bytes is the only guard on the PCM streaming state machine
@@ -1595,7 +1550,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-termgfx-door
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - cd src/doors/syncmoo1
     - ./build.sh
   artifacts:
@@ -1609,7 +1563,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-termgfx-door
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - cd src/doors/syncconquer
     - ./build.sh
   artifacts:
@@ -1634,7 +1587,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-termgfx-door
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - cd src/doors/syncrpg
     - ./build.sh
   artifacts:
@@ -1646,7 +1598,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-termgfx-door
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - cd src/doors/syncscumm
     - ./build.sh
   artifacts:
@@ -1667,7 +1618,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-test
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/spidermonkey.tgz"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/cryptlib.tgz"
@@ -1750,11 +1700,17 @@ spec:
         - exec/jsobjs_*.js
         - exec/jsdocs_diff.js
 
+".$[[ inputs.os ]]-archive-test":
+  extends: .$[[ inputs.os ]]-test
+  variables:
+    GIT_STRATEGY: none
+  after_script:
+    - rm -rf "${CI_PROJECT_DIR:?}/ci-test"
+
 "$[[ inputs.os ]]-$[[ inputs.platform ]] jsexec-testsuite":
   extends:
-    - .$[[ inputs.os ]]-test
+    - .$[[ inputs.os ]]-archive-test
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - rm -rf ci-test
     - mkdir ci-test
@@ -1782,10 +1738,6 @@ spec:
         done
       fi
       [ "$rc" -eq 0 ]
-    - cd ..
-    - rm -rf ci-test
-  variables:
-    GIT_STRATEGY: none
   needs:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [sbbs-build]"
       artifacts: false
@@ -1798,9 +1750,8 @@ spec:
 
 "$[[ inputs.os ]]-$[[ inputs.platform ]] jsexec-testsuite-valgrind":
   extends:
-    - .$[[ inputs.os ]]-test
+    - .$[[ inputs.os ]]-archive-test
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - rm -rf ci-test
     - mkdir ci-test
@@ -1809,10 +1760,6 @@ spec:
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/ctrl_exec${EXTRA_FILENAME}.tgz"
     - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
     - "SBBSCTRL=./ctrl $[[ inputs.valgrind_pre_exec ]] valgrind --leak-check=full --error-exitcode=1 --num-callers=64 --track-origins=yes --read-var-info=yes --read-inline-info=yes --suppressions=src/sbbs3/suppressions.vg src/sbbs3/*.exe.release/jsexec -U -S -f exec/tests/test.js"
-    - cd ..
-    - rm -rf ci-test
-  variables:
-    GIT_STRATEGY: none
   needs:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [sbbs-build]"
       artifacts: false
@@ -1827,9 +1774,8 @@ spec:
 
 "$[[ inputs.os ]]-$[[ inputs.platform ]] jsdoor-testsuite":
   extends:
-    - .$[[ inputs.os ]]-test
+    - .$[[ inputs.os ]]-archive-test
   script:
-    - touch ${CI_PIPELINE_ID}.ci
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - rm -rf ci-test
     - mkdir ci-test
@@ -1838,10 +1784,6 @@ spec:
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/ctrl_exec${EXTRA_FILENAME}.tgz"
     - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
     - "SBBSCTRL=./ctrl src/sbbs3/*.exe.release/jsdoor -S -f exec/tests/test.js"
-    - cd ..
-    - rm -rf ci-test
-  variables:
-    GIT_STRATEGY: none
   needs:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [sbbs-build]"
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [jsdoor]"
@@ -1861,10 +1803,8 @@ spec:
   extends:
     - .$[[ inputs.os ]]-cleanup
   script:
-    - touch ${CI_PIPELINE_ID}.ci
-    - rm -rf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}"
-    - cd ../../..
-    - if [ "${CI_PROJECT_NAMESPACE}" != "main" ]; then for dir in */${CI_PROJECT_NAMESPACE}; do if [ -f $dir/${CI_PROJECT_NAME}/${CI_PIPELINE_ID}.ci ]; then rm -rf $dir/; fi; done; fi
+    # Only this platform and pipeline own these intermediate archives.
+    - rm -rf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID:?}"
   variables:
     GIT_STRATEGY: none
   dependencies: []

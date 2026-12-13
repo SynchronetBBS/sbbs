@@ -5,8 +5,13 @@ as a Synchronet / SyncTERM BBS door via
 [kylofon/test-drive-sdl3](https://github.com/kylofon/test-drive-sdl3)
 (`tdport/`), a faithful C reimplementation of the original DOS EGA release
 (`TDEGA.EXE`), and the shared `../termgfx` rendering library -- the same
-architecture as `../syncmoo1` and `../syncconquer`. Single player, keyboard
-only.
+architecture as `../syncmoo1` and `../syncconquer`. Single player, with keyboard
+and SyncTERM controller support.
+The first joystick or gamepad automatically enables Test Drive's joystick
+controls. Steer with the stick or D-pad, push up to accelerate and down to
+brake. Use either of the first two buttons with a direction to shift gears,
+or press one to confirm a menu choice. A and Z shift up and down one gear
+even with the controller connected.
 
 See [DESIGN.md](DESIGN.md) for the full design (architecture, the host
 backend, input, high scores, BBS integration), [PROVENANCE.md](PROVENANCE.md)

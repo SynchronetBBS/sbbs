@@ -68,6 +68,7 @@
 #if defined(USE_TERMGFX_DRIVER)
 
 #include "common/events.h"
+#include "backends/keymapper/hardware-input.h"
 // Filesystem backend is platform-specific: ScummVM compiles fs/windows/* under
 // WIN32 and fs/posix/* under POSIX (backends/module.mk), and only one of the
 // factory .cpp files is in the link -- so the header we pull and the factory we
@@ -115,6 +116,7 @@ public:
 
 	void initBackend() override;
 	bool pollEvent(Common::Event &event) override;
+	Common::HardwareInputSet *getHardwareInputSet() override;
 	Common::MutexInternal *createMutex() override;
 	uint32 getMillis(bool skipRecord = false) override;
 	void delayMillis(uint msecs) override;
@@ -317,6 +319,72 @@ static void syncscumm_fit_save(void)
 		remove(g_fit_flag);
 }
 
+Common::HardwareInputSet *OSystem_Termgfx::getHardwareInputSet() {
+	auto *inputs = new Common::CompositeHardwareInputSet();
+	inputs->addHardwareInputSet(new Common::KeyboardHardwareInputSet(Common::defaultKeys, Common::defaultModifiers));
+	inputs->addHardwareInputSet(new Common::MouseHardwareInputSet(Common::defaultMouseButtons));
+	inputs->addHardwareInputSet(new Common::JoystickHardwareInputSet(Common::defaultJoystickButtons, Common::defaultJoystickAxes));
+	return inputs;
+}
+
+static termgfx_pad_input_t controllerInput;
+
+static bool pollController(Common::Event &event) {
+	static const struct {
+		unsigned mask;
+		Common::JoystickButton button;
+	} buttons[] = {
+		{TERMGFX_PAD_SOUTH, Common::JOYSTICK_BUTTON_A}, {TERMGFX_PAD_EAST, Common::JOYSTICK_BUTTON_B},
+		{TERMGFX_PAD_WEST, Common::JOYSTICK_BUTTON_X}, {TERMGFX_PAD_NORTH, Common::JOYSTICK_BUTTON_Y},
+		{TERMGFX_PAD_L, Common::JOYSTICK_BUTTON_LEFT_SHOULDER}, {TERMGFX_PAD_R, Common::JOYSTICK_BUTTON_RIGHT_SHOULDER},
+		{TERMGFX_PAD_START, Common::JOYSTICK_BUTTON_START}, {TERMGFX_PAD_SELECT, Common::JOYSTICK_BUTTON_BACK}
+	};
+	static unsigned sentButtons;
+	static int16 sentAxes[6];
+	termgfx_pad_t &pad = controllerInput.state;
+	bool help = help_term_active();
+	if (help) {
+		if (controllerInput.pressed)
+			help_term_dismiss();
+		controllerInput.blocked |= pad.buttons;
+		pad.buttons = controllerInput.pressed = 0;
+	}
+	unsigned buttonsDown = pad.buttons | controllerInput.pressed;
+	int16 axes[] = {pad.x, pad.y, pad.rx, pad.ry,
+	                (int16)((buttonsDown & TERMGFX_PAD_L2) ? 32767 : 0),
+	                (int16)((buttonsDown & TERMGFX_PAD_R2) ? 32767 : 0)};
+	for (unsigned i = 0; i < ARRAYSIZE(axes); ++i) {
+		// The keymapper takes the absolute value in a signed 16-bit field.
+		int16 value = help ? 0 : MAX<int16>(-32767, axes[i]);
+		unsigned axis = Common::JOYSTICK_AXIS_LEFT_STICK_X + i;
+		// pollEvent returns one event at a time. Consume each trigger tap
+		// only when its axis is reached, even if both were tapped together.
+		if (axis == Common::JOYSTICK_AXIS_LEFT_TRIGGER)
+			controllerInput.pressed &= ~TERMGFX_PAD_L2;
+		if (axis == Common::JOYSTICK_AXIS_RIGHT_TRIGGER)
+			controllerInput.pressed &= ~TERMGFX_PAD_R2;
+		if (sentAxes[i] != value) {
+			sentAxes[i] = value;
+			event.type = Common::EVENT_JOYAXIS_MOTION;
+			event.joystick.axis = axis;
+			event.joystick.position = value;
+			return true;
+		}
+	}
+	for (const auto &b : buttons) {
+		unsigned next = (pad.buttons | controllerInput.pressed) & b.mask;
+		if ((sentButtons & b.mask) != next) {
+			sentButtons ^= b.mask;
+			controllerInput.pressed &= ~b.mask;
+			event.type = next ? Common::EVENT_JOYBUTTON_DOWN : Common::EVENT_JOYBUTTON_UP;
+			event.joystick.button = b.button;
+			return true;
+		}
+		controllerInput.pressed &= ~b.mask;
+	}
+	return false;
+}
+
 bool OSystem_Termgfx::pollEvent(Common::Event &event) {
 	((DefaultTimerManager *)getTimerManager())->checkTimers();
 	((SyncscummMixerManager *)_mixerManager)->tick();
@@ -463,7 +531,7 @@ bool OSystem_Termgfx::pollEvent(Common::Event &event) {
 			break;
 		}
 	}
-	return false;
+	return pollController(event);
 }
 
 Common::MutexInternal *OSystem_Termgfx::createMutex() {
@@ -521,6 +589,9 @@ int main(int argc, char *argv[]) {
 	// and its diagnostic paths from, rather than letting it fall back to
 	// argv[0]'s basename -- the sysop's ini keeps working if the binary is
 	// renamed.
+	static termgfx_controller_t device;
+	static termgfx_controllers_t session = { &device, 1, termgfx_pad_update, &controllerInput, 0, 0 };
+	termgfx_termio_set_controllers(&session);
 	termgfx_termio_set_app_name("syncscumm");
 	termgfx_termio_init(argc, argv);
 	atexit(termgfx_termio_shutdown);   /* quit()'s exit(0) still restores the terminal */

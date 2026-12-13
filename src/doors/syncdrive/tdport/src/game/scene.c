@@ -24,7 +24,7 @@ void wait_fire_button(void)
     for (;;) {
         if (DSW(DS_demo_mode) != 0) return;
         host_pump();                          /* PORT: busy-wait loop pumps the host */
-        u16 ax = input_poll_drive();
+        u16 ax = input_poll_drive(NULL);
         if ((u8)ax == 0xFF) return;
         if ((u8)(ax >> 8) == 0xFF) return;
         if (ax & 0x10) return;
@@ -145,7 +145,7 @@ void dealership_ending(void)
     blit_copy_own(scene_ds_far(DS_spr_note));
 #endif
     for (;;) {                                                           /* wait for fire release */
-        if (!(input_poll_drive() & 0x10)) break;
+        if (!(input_poll_drive(NULL) & 0x10)) break;
         host_pump();                                                     /* PORT: busy-wait pumps the host */
     }
     wait_fire_button();

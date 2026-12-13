@@ -10,7 +10,7 @@ Software's *Test Drive* (1987), EGA build (`TDEGA.EXE`).
 
 SyncDrive renders the faithful Test Drive port to a BBS caller's terminal
 through termgfx's shared session engine (`termgfx_termio`), the way SyncRPG and
-SyncSCUMM do. Single player, keyboard only.
+SyncSCUMM do. Single player, with keyboard and joystick input.
 
 ## 1. Goals / non-goals
 
@@ -31,7 +31,7 @@ SyncSCUMM do. Single player, keyboard only.
   process). Possible later as a sysop option at a low `--res-scale`; it hooks in
   through `gfx_set_overlay()` and does not change the engine.
 - The `sbbs_node` who's-online / paging overlay.
-- Mouse and joystick input.
+- Mouse input.
 - The JPEG XL tier. termgfx encodes JXL lossy (distance 2.0) from the
   upscaled RGB frame, which smears the hard edges and 1-pixel text of 16-color
   pixel art; sixel is lossless for this content, and with dirty-rectangle
@@ -149,7 +149,7 @@ on the caller's screen for a moment, and exits with status 3 like the original.
 
 ## 7. Input
 
-Keyboard only: `termgfx_termio_set_mouse(0)` before init, so mouse motion
+The door calls `termgfx_termio_set_mouse(0)` before init, so mouse motion
 neither costs bandwidth nor resets the idle clock.
 
 | Terminal key | Engine key word |
@@ -163,10 +163,10 @@ neither costs bandwidth nor resets the idle clock.
 
 - termgfx reserves Ctrl-S (stats bar) and Ctrl-Q / Ctrl-C (quit), so the game's
   own sound keys cannot reach it; F2 replaces them.
-- Ctrl-J (the game's switch to joystick control) is dropped: `host_joy_read()`
-  always reports no joystick. Ctrl-K (the game's switch back to keyboard
-  control) would do nothing with the joystick disabled, so it opens the help
-  card instead.
+- The first SyncTERM controller feeds the game's joystick input. The door
+  sets joystick mode according to the device's presence when polling input.
+  A/Z always shift one gear, including while a controller is attached.
+  Ctrl-J is unnecessary and Ctrl-K continues to open the door's help card.
 - Ctrl-P (the game's pause) passes through; termio does not reserve it.
 - **Held keys.** `host_xt_key_down()` answers from a held-key table fed by
   KEY_DOWN / KEY_UP events. The door starts in the original key-repeat mode
@@ -175,7 +175,7 @@ neither costs bandwidth nor resets the idle clock.
   reporting do. A terminal without release events keeps the original behavior
   for the whole session.
 
-## 8. High scores: the one engine patch
+## 8. High scores
 
 Upstream `high_scores()` loads `SCORES`, waits while the player types a name,
 then writes the whole table back. On a BBS that has two problems: two nodes
@@ -262,9 +262,9 @@ and `[game] frame_rate = 8`.
 tdport is a copied, frozen snapshot of upstream `tdport/src` at a recorded
 commit, not a submodule. `PROVENANCE.md` lists the upstream commit and date,
 the MIT license, the files omitted (`host.c`, `main.c`), the compat shim, and
-the single local patch (sec. 8). The reverse-engineering specs and tools stay
-upstream (`port/`, `tools/`); `PORTING.md` and `FORMATS.md` are copied for
-reference. `CLAUDE.md` in the door dir states the ours-vs-vendored rule.
+the local input and high-score patches (secs. 7 and 8). The reverse-engineering specs and
+tools stay upstream (`port/`, `tools/`); `PORTING.md` and `FORMATS.md` are
+copied for reference. `CLAUDE.md` in the door dir states the ours-vs-vendored rule.
 
 ## 13. Open questions for planning
 

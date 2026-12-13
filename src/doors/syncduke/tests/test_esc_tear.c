@@ -10,9 +10,9 @@
  *
  * Companion to test_kitty.c / test_keymap.c.  Build + run:
  *
- *   cc -I../Game/src -I../../termgfx -o /tmp/test_esc_tear test_esc_tear.c \
+ *   cc -I../Game/src -I../../termgfx -I../../../xpdev -ffunction-sections -Wl,--gc-sections -o ../build/test_esc_tear test_esc_tear.c \
  *      ../syncduke_input.c ../../termgfx/caps.c ../../termgfx/keymode.c \
- *      ../../termgfx/sixel.c && /tmp/test_esc_tear
+ *      ../../termgfx/sixel.c ../../termgfx/controller.c ../../termgfx/termgfx_plat.c && ../build/test_esc_tear
  *
  * syncduke_door.c is NOT linked: it now reaches the door32/idle/config layers, which
  * would drag in xpdev for a key test. Its handful of entry points are stubbed below.

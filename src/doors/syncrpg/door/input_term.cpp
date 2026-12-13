@@ -133,6 +133,44 @@ int input_term_map_key(const termgfx_input_event_t &ev, InputKey out[INPUT_TERM_
  * BaseUi_termgfx per process. */
 static std::bitset<Input::Keys::KEYS_COUNT> g_pending;
 
+using KeyBits = std::bitset<Input::Keys::KEYS_COUNT>;
+static KeyBits pad_keys, pad_pressed, pad_blocked;
+
+static void controller_frame(void *, termgfx_controller_event_t event, size_t,
+                             const termgfx_controller_t *device)
+{
+	if (event == TERMGFX_CONTROLLER_INVENTORY)
+		return;
+	termgfx_pad_t p = termgfx_controller_pad(event == TERMGFX_CONTROLLER_REMOVED ? nullptr : device);
+	KeyBits next;
+	using namespace Input::Keys;
+	next[LEFT] = p.x < -12000;
+	next[RIGHT] = p.x > 12000;
+	next[UP] = p.y < -12000;
+	next[DOWN] = p.y > 12000;
+	next[RETURN] = p.buttons & TERMGFX_PAD_SOUTH;
+	next[ESCAPE] = p.buttons & TERMGFX_PAD_EAST;
+	next[N1] = p.buttons & TERMGFX_PAD_WEST;
+	next[N3] = p.buttons & TERMGFX_PAD_NORTH;
+	next[N5] = p.buttons & TERMGFX_PAD_L;
+	next[N9] = p.buttons & TERMGFX_PAD_R;
+	if (event == TERMGFX_CONTROLLER_CONNECTED)
+		pad_blocked = next;   // wait for release of controls held at attach
+	pad_blocked &= next;
+	next &= ~pad_blocked;
+	pad_pressed |= next & ~pad_keys;
+	pad_keys = next;
+	if (event == TERMGFX_CONTROLLER_REMOVED)
+		pad_pressed.reset();
+}
+
+void input_term_enable_controller()
+{
+	static termgfx_controller_t device;
+	static termgfx_controllers_t session = { &device, 1, controller_frame, nullptr, 0, 0 };
+	termgfx_termio_set_controllers(&session);
+}
+
 void input_term_pump(std::bitset<Input::Keys::KEYS_COUNT> &keys)
 {
 	for (size_t i = 0; i < Input::Keys::KEYS_COUNT; i++) {
@@ -181,4 +219,14 @@ void input_term_pump(std::bitset<Input::Keys::KEYS_COUNT> &keys)
 			g_pending[mapped[i]] = down;
 		}
 	}
+	if (help_term_active()) {
+		if (pad_pressed.any())
+			help_term_dismiss();
+		pad_blocked |= pad_keys;
+		pad_keys.reset();
+	} else {
+		keys |= pad_keys | pad_pressed;
+		g_pending |= pad_keys | pad_pressed;
+	}
+	pad_pressed.reset();
 }

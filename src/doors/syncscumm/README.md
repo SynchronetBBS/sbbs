@@ -81,6 +81,11 @@ Capabilities are probed at connect through the shared
   **DECSIXEL** (the near-universal graphics tier). Frames are diffed to dirty
   rectangles and integer-scaled to the viewport (2× on an 80-column SyncTERM →
   640×400). A terminal with *neither* tier cannot play.
+- **SyncTERM gamepad or joystick.** The left stick or D-pad moves ScummVM’s
+  virtual mouse. Face buttons use the active engine’s gamepad bindings
+  (usually South for the primary click). Hold the right shoulder for fine
+  cursor movement. Start opens ScummVM’s global menu.
+
 - **Mouse — recommended, optional.** The natural input for point-and-click,
   probed as a three-rung ladder but never required (a keyboard cursor is always
   available): **DECSET 1016** (SGR *pixel* mouse — exact game coordinates; CTerm

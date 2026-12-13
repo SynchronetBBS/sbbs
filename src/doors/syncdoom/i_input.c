@@ -324,6 +324,12 @@ void I_GetEvent(void)
     }
 
 
+    if (DG_GetJoystick(&event.data1, &event.data2, &event.data3, &event.data4))
+    {
+        event.type = ev_joystick;
+        D_PostEvent(&event);
+    }
+
     // Terminal mouse: the door parses xterm SGR mouse reports and projects them
     // to a Doom mouse event (buttons + turn dx + forward/back dy). Posted once per
     // tic so the steer model can sustain a turn from the pointer's last position.

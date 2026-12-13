@@ -78,6 +78,7 @@ int main(int argc, char **argv)
 	}
 
 	termgfx_termio_set_app_name("syncdrive");
+	host_enable_controller();
 	termgfx_termio_set_mouse(0);
 	termgfx_termio_init(argc, argv);
 	atexit(termgfx_termio_shutdown);
