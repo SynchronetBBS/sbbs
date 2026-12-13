@@ -45,7 +45,7 @@ if(console.question.substring(0, 2) == "\x01\?") {
 	console.question = console.question.substring(2);
 }
 
-console.putmsg(prompt + "@CLEAR_HOT@", mode | P_NOABORT);
+console.putmsg(prompt + "@CLEAR_HOT@", (mode & ~P_WORDWRAP) | P_NOABORT);
 var affirm = (default_answer != CONFIRM_NO);
 while(bbs.online && !js.terminated) {
 	var str;
