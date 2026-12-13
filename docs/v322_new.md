@@ -849,6 +849,8 @@
 - Fix: IMAP `SEARCH` with `FROM`, `OR` or `NOT` no longer goes
   unanswered, `UID SEARCH` is no longer limited to three words of
   criteria, and invalid search criteria get a `BAD` reply instead of none
+- Fix: IMAP `SEARCH CHARSET` accepts the keyword and `US-ASCII` in any
+  letter case
 - NNTP: `XOVER`/`XHDR` read only the messages in the requested range
   instead of looking up every article number in it (far faster on
   sparsely numbered groups and the mail group), and `XHDR` now accepts

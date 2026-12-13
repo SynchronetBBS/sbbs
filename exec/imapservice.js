@@ -3076,8 +3076,8 @@ var selected_command_handlers = {
 			var tag=args[0];
 
 			// TODO: Support (or ignore) CHARSET in search commands
-			if(args[1]=='CHARSET') {
-				if (args[2] != 'US-ASCII') {
+			if(String(args[1]).toUpperCase()=='CHARSET') {
+				if (String(args[2]).toUpperCase() != 'US-ASCII') {
 					tagged(tag, "NO", "[BADCHARSET (US-ASCII)] I don't support CHARSET in SEARCH.");
 					return;
 				}
@@ -3195,8 +3195,8 @@ var selected_command_handlers = {
 					break;
 				case 'SEARCH':
 					// TODO: Support (or ignore) CHARSET in SEARCH
-					if(args[2]=='CHARSET') {
-						if (args[3] != 'US-ASCII') {
+					if(String(args[2]).toUpperCase()=='CHARSET') {
+						if (String(args[3]).toUpperCase() != 'US-ASCII') {
 							tagged(tag, "NO", "[BADCHARSET (US-ASCII)] I don't support CHARSET in SEARCH.");
 							return;
 						}
