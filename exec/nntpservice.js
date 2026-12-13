@@ -36,6 +36,7 @@ var tagline	=  format(" *  %s - %s - telnet://%s\r\n"
 load("sbbsdefs.js");
 load("newsutil.js");
 load("mailutil.js");
+require("text.js", 'Anonymous');
 
 "use strict";
 
@@ -109,12 +110,26 @@ function getReferenceTo(hdr) {
 						continue;
 					}
 				    var hdr2 = mb.get_msg_header(hdr.reply_id);
-				    if (hdr2 != null) to = hdr2.from;
+				    if (hdr2 != null)
+						to = (hdr2.attr&MSG_ANONYMOUS) ? system.text(Anonymous) : hdr2.from;
 				    mb.close();
 				    if (to != "All") return to;
 			    }
 
 	return to; //no match
+}
+
+// Only the sysop, the sub-board's operators and the sender of an e-mail see
+// who sent an anonymous message
+function hide_anonymous_sender(hdr)
+{
+	if(!(hdr.attr&MSG_ANONYMOUS) || user.is_sysop || selected.is_operator)
+		return;
+	if((msgbase.attributes & SMB_EMAIL) && hdr.from_ext == user.number)
+		return;
+	hdr.from = system.text(Anonymous);
+	hdr.from_net_addr = null;
+	hdr.replyto = undefined;
 }
 
 // Generate an Xref header
@@ -662,6 +677,7 @@ while(client.socket.is_connected && !quit) {
 					if(hdr.to_ext != user.number && hdr.from_ext != user.number)
 						return;
 				}
+				hide_anonymous_sender(hdr);
 				writeln(format("%u\t%s\t%s\t%s\t%s\t%s\t%u\t%u\tXref:%s"
 					,hdr.number
 					,get_news_subject(hdr)
@@ -707,6 +723,7 @@ while(client.socket.is_connected && !quit) {
 					if(hdr.to_ext != user.number && hdr.from_ext != user.number)
 						return;
 				}
+				hide_anonymous_sender(hdr);
 				var field="";
 				switch(cmd[1].toLowerCase()) {	/* header */
 					case "to":
@@ -801,6 +818,7 @@ while(client.socket.is_connected && !quit) {
 			}
 
 			current_article=hdr.number;
+			hide_anonymous_sender(hdr);
 
 /* Eliminate dupe loops
 			if(user.security.restrictions&UREST_QWK_NODE && hdr!=null)
