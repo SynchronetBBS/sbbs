@@ -1,5 +1,6 @@
 require('sbbsdefs.js', 'MSG_DELETE');
 require('xjs.js', 'xjs_compile');
+require('text.js', 'Anonymous');
 load(settings.web_lib + 'mime-decode.js');
 load(settings.web_lib + 'avatars.js');
 
@@ -41,6 +42,17 @@ function listSubs(group) {
     });
 }
 
+// Only the sysop and the sub-board's operators see who sent an anonymous
+// message.  Never save a header after passing it to this.
+function hide_anonymous_sender(sub, header) {
+    if (!(header.attr&MSG_ANONYMOUS) || user.is_sysop) return;
+    if (sub !== 'mail' && msg_area.sub[sub] !== undefined && msg_area.sub[sub].is_operator) return;
+    header.from = strip_ctrl(system.text(Anonymous));
+    header.from_ext = undefined;
+    header.from_net_type = NET_NONE;
+    header.from_net_addr = undefined;
+}
+
 function getNewestMessageInSub(sub) {
 
     var mb;
@@ -56,6 +68,7 @@ function getNewestMessageInSub(sub) {
     for (var m = mb.last_msg; m >= mb.first_msg; m--) {
         h = mb.get_msg_header(m);
         if (h === null) continue;
+        hide_anonymous_sender(mb.cfg.code, h);
         ret = {
             from: h.from,
             subject: h.subject,
@@ -370,6 +383,7 @@ function getMailHeaders(sent, ascending) {
         var h = mail[m];
         if ((sent !== undefined && sent) && h.from_ext != user.number) continue;
         if ((sent === undefined || !sent) && h.to_ext != user.number) continue;
+        if (sent === undefined || !sent) hide_anonymous_sender('mail', h);
         headers.push(h);
     }
     msgBase.close();
@@ -409,6 +423,11 @@ function get_mail_headers(filter, ascending) {
         }
     }
     msg_base.close();
+    if (filter != 'sent') {
+        ret.headers.forEach(function (h) {
+            hide_anonymous_sender('mail', h);
+        });
+    }
     if (ascending) ret.headers.reverse();
     return ret;
 }
@@ -622,8 +641,12 @@ function postReply(sub, body, pid) {
         var pHeader = msgBase.get_msg_header(pid);
         msgBase.close();
         if (pHeader === null) return ret;
+        // As in the Terminal Server, only the sysop may reply to anonymous mail
+        if (sub === 'mail' && pHeader.attr&MSG_ANONYMOUS && !user.is_sysop) return ret;
+        const own = pHeader.from == user.alias;
+        hide_anonymous_sender(sub, pHeader);
         var header = {
-            to: pHeader.from == user.alias ? pHeader.to : pHeader.from,
+            to: own ? pHeader.to : pHeader.from,
             from: user.alias,
             from_ext: user.number,
             subject: pHeader.subject,
@@ -958,11 +981,13 @@ function setScanCfg(sub, cfg) {
 }
 
 // Bump when the structure built by buildMessageThreads() changes
-var THREAD_CACHE_VERSION = 1;
+var THREAD_CACHE_VERSION = 2;
 
 // A sub's threads are cached in data/webv4/threads/<code>.json, keyed on
 // the state of the message base files: the first line is the key, the rest
-// is the threads object. Nothing per-user is cached (see countUnread()).
+// is the threads object. Nothing per-user is cached (see countUnread()), so
+// anonymous senders are hidden after the threads are read (see
+// getMessageThreads()).
 function threadCache(sub, max) {
     const base = msg_area.sub[sub].data_dir + msg_area.sub[sub].code.toLowerCase();
     const dir = system.data_dir + 'webv4/threads/';
@@ -1055,6 +1080,11 @@ function getMessageThreads(sub, max) {
         cache.write(threads);
     }
     countUnread(sub, threads);
+    for (var t in threads.thread) {
+        for (var m in threads.thread[t].messages) {
+            hide_anonymous_sender(sub, threads.thread[t].messages[m]);
+        }
+    }
     lastMessageThreads = { sub: sub, max: max, threads: threads };
     return threads;
 
@@ -1095,7 +1125,7 @@ function buildMessageThreads(sub, max) {
             attr: header.attr,
             auxattr: header.auxattr,
             number: header.number,
-            from: (header.attr&MSG_ANONYMOUS) ? "Anonymous" : (header.is_utf8 ? header.from : utf8_encode(header.from)),
+            from: header.is_utf8 ? header.from : utf8_encode(header.from),
             from_ext: header.from_ext,
             from_net_addr: header.from_net_addr,
             to: header.is_utf8 ? header.to : utf8_encode(header.to),
@@ -1362,6 +1392,7 @@ var forum = {
         for (var h in headers) {
             if (headers[h] === null) continue; // Unnecessary? Does get_all_message_headers exclude empty slots?
             if (headers[h].attr&MSG_DELETE) continue;
+            hide_anonymous_sender(sub, headers[h]);
             s = cleanSubject(headers[h].subject);
             // If we don't yet have a thread for this message's thread_id:
             if (threads[headers[h].thread_id] === undefined) {
@@ -1411,6 +1442,7 @@ var forum = {
 
             if (headers[h] === null) continue; // Unnecessary? Does get_all_message_headers exclude empty slots?
             if (headers[h].attr&MSG_DELETE) continue;
+            hide_anonymous_sender(sub, headers[h]);
 
             s = cleanSubject(headers[h].subject);
             if (headers[h].thread_id !== id && messages.indexOf(headers[h].thread_id) < 0 && subjects.indexOf(s) < 0) continue;

@@ -607,6 +607,10 @@
 - webv4 forum thread lists and thread views are cached per sub in
   `data/webv4/threads/` and rebuilt only when the sub changes, instead of
   reading every message header in the sub on each page view
+- Fix: webv4 revealed anonymous senders: the forum gave out their user
+  number and avatar, and the newest-post summary, the inbox and replies
+  their name. Now only the sysop and sub-board operators see the sender,
+  and only the sysop can reply to anonymous mail, as in the Terminal Server
 - New `[dir]` section in `ctrl/web_alias.ini` serves a directory outside
   the web root at a request path (e.g. `/webmail/ = ../webmail/root/`),
   without a link or a copy; requests stay confined to that directory and

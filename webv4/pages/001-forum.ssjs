@@ -195,7 +195,7 @@ if (typeof http_request.query.sub !== 'undefined' &&
         if (typeof header.from_net_addr != 'undefined') {
             avatars.get_netuser(header.from, header.from_net_addr);
             writeln(format(strings.message.header.details.avatar, header.from + '@' + header.from_net_addr));
-        } else {
+        } else if (header.from_ext !== undefined) {
             avatars.get_localuser(header.from_ext);
             writeln(format(strings.message.header.details.avatar, header.from_ext));
         }
