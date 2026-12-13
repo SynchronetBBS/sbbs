@@ -420,7 +420,7 @@ bool sbbs_t::logon_process()
 	}
 
 	if (sys_status & SS_EVENT)
-		bprintf(text[ReducedTime], timestr(event_time));
+		bprintf(P_WORDWRAP, text[ReducedTime], timestr(event_time));
 	if (getnodedat(cfg.node_num, &thisnode, true)) {
 		thisnode.misc &= ~(NODE_AOFF | NODE_POFF);
 		if (useron.chat & CHAT_NOACT)

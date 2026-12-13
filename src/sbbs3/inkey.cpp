@@ -345,7 +345,7 @@ char sbbs_t::handle_ctrlkey(char ch, int mode)
 			bprintf(text[TiTimeLeft]
 			        , sectostr(timeleft, tmp));
 			if (sys_status & SS_EVENT)
-				bprintf(text[ReducedTime], timestr(event_time));
+				bprintf(P_WORDWRAP, text[ReducedTime], timestr(event_time));
 			sync();
 			term->restoreline();
 			reset_pause();

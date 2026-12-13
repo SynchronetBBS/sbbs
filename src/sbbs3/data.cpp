@@ -226,7 +226,7 @@ uint sbbs_t::gettimeleft(bool handle_out_of_time)
 			logline(LOG_NOTICE, nulstr, "Ran out of time");
 			term->saveline();
 			if (sys_status & SS_EVENT)
-				bprintf(text[ReducedTime], timestr(event_time));
+				bprintf(P_WORDWRAP, text[ReducedTime], timestr(event_time));
 			bputs(text[TimesUp]);
 			if (!(sys_status & (SS_EVENT | SS_USERON)) && useron.cdt >= 100L * 1024L
 			    && !(cfg.sys_misc & SM_NOCDTCVT)) {
