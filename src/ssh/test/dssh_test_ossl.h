@@ -144,6 +144,7 @@ struct dssh_test_wait_probe {
 	bool complete_real;
 	bool until_timeout;
 	bool timed;
+	struct timespec deadline; /* First timed wait. */
 };
 void dssh_test_wait_probe(struct dssh_test_wait_probe *probe);
 

@@ -1893,7 +1893,15 @@ dssh_add_output_test(dssh_kex_io_arguments dssh_test_transport
 	"1 tests: 1 passed, 0 failed, 0 skipped" --exact release/kex_io_arguments)
 set_tests_properties(dssh_kex_io_arguments PROPERTIES TIMEOUT 120
 	ENVIRONMENT "${DSSH_TEST_KEY_ENV}" FIXTURES_REQUIRED dssh_cached_keys)
-foreach(part IN ITEMS expansion context_replacement auth_cleanup sensitive_failure teardown_cleanup queued_rekey scratch_failures replay_cleanup callbacks newkeys_framing mac_before_decode zlib_bounds gather_slots rekey_reuse transform_failures provider_changes setup_failures registration zlib zlib_allocations)
+dssh_add_output_test(dssh_transport_compression_kex_capacity dssh_test_transport
+	"1 tests: 1 passed, 0 failed, 0 skipped" --exact compression/kex_capacity)
+set_tests_properties(dssh_transport_compression_kex_capacity PROPERTIES
+	ENVIRONMENT "${DSSH_TEST_KEY_ENV};DSSH_TEST_KEX=mlkem" FIXTURES_REQUIRED dssh_cached_keys)
+dssh_add_output_test(dssh_transport_compression_dhgex_capacity dssh_test_transport
+	"1 tests: 1 passed, 0 failed, 0 skipped" --exact compression/kex_capacity)
+set_tests_properties(dssh_transport_compression_dhgex_capacity PROPERTIES
+	ENVIRONMENT "${DSSH_TEST_KEY_ENV};DSSH_TEST_KEX=dh-gex" FIXTURES_REQUIRED dssh_cached_keys)
+foreach(part IN ITEMS kex_language_capacity expansion context_replacement auth_cleanup sensitive_failure teardown_cleanup queued_rekey scratch_failures replay_cleanup callbacks newkeys_framing mac_before_decode zlib_bounds gather_slots rekey_reuse transform_failures provider_changes setup_failures registration zlib zlib_allocations)
 	add_test(NAME dssh_transport_compression_${part}
 		COMMAND dssh_test_transport --exact compression/${part})
 	set_tests_properties(dssh_transport_compression_${part} PROPERTIES
@@ -2310,8 +2318,15 @@ set_tests_properties(dssh_conn_compression_test-growth_window_rekey PROPERTIES
 	ENVIRONMENT "${DSSH_TEST_KEY_ENV};DSSH_TEST_COMPRESSION=test-growth"
 	FIXTURES_REQUIRED dssh_cached_keys
 	TIMEOUT 60)
+foreach(case rekey_unusable rekey_smaller)
+	dssh_add_output_test(dssh_conn_stream_${case} dssh_test_conn
+		"1 tests: 1 passed, 0 failed, 0 skipped" --exact stream/${case})
+	set_tests_properties(dssh_conn_stream_${case} PROPERTIES TIMEOUT 60
+		ENVIRONMENT "${DSSH_TEST_KEY_ENV};DSSH_TEST_COMPRESSION=test-growth" FIXTURES_REQUIRED dssh_cached_keys)
+endforeach()
 set(CONN_TESTS
 	release/callback_incoming_lifetime
+	release/cross_session_close_reservation
 	queue_retry/packet_stream_callback queue_retry/gather_stream_callback
 	queue_retry/packet_ordinary queue_retry/packet_key_refusal queue_retry/packet_size_refusal queue_retry/packet_key_partial queue_retry/packet_size_partial queue_retry/packet_phase_pause queue_retry/packet_concurrent_key queue_retry/packet_channel_key_partial queue_retry/packet_window_size queue_retry/packet_concurrent_size queue_retry/packet_key_rekey queue_retry/packet_size_rekey queue_retry/packet_key_probe_send queue_retry/packet_key_probe_write queue_retry/packet_key_probe_slot queue_retry/packet_key_probe_rekey queue_retry/packet_size_probe_send queue_retry/packet_size_probe_write queue_retry/packet_size_probe_slot queue_retry/packet_size_probe_rekey queue_retry/gather_ordinary queue_retry/gather_key_refusal queue_retry/gather_size_refusal queue_retry/gather_key_partial queue_retry/gather_size_partial queue_retry/gather_phase_pause queue_retry/gather_concurrent_key queue_retry/gather_channel_key_partial queue_retry/gather_window_size queue_retry/gather_concurrent_size queue_retry/gather_key_rekey queue_retry/gather_size_rekey queue_retry/gather_key_probe_send queue_retry/gather_key_probe_write queue_retry/gather_key_probe_slot queue_retry/gather_key_probe_rekey queue_retry/gather_size_probe_send queue_retry/gather_size_probe_write queue_retry/gather_size_probe_slot queue_retry/gather_size_probe_rekey
 	control_frame/wire_normal_window control_frame/wire_normal_eof control_frame/wire_normal_close control_frame/wire_normal_success control_frame/wire_normal_failure control_frame/wire_setup_window control_frame/wire_setup_eof control_frame/wire_setup_close control_frame/wire_setup_success control_frame/wire_setup_failure control_frame/wire_pending_success control_frame/wire_pending_failure
@@ -2362,6 +2377,8 @@ set(CONN_TESTS
 	test_read_event_empty test_signal_interleave_read
 	test_signal_interleave_read_ext test_truncated_channel_open
 	test_truncated_channel_request test_demux_short_payload
+	stream/sender_isolation stream/resize_race stream/resize_close stream/cancel_queued_resize
+	stream/resize_queue_failure stream/resize_wait_failure stream/admission_wake_failure stream/interrupted_drain stream/close_linger stream/credit_after_linger stream/write_poll_reservation stream/drain_at_deadline stream/poll_drained stream/eof_retry stream/eof_key_exhausted stream/peer_close_poll stream/local_close_poll stream/final_packet_poll stream/control_prefix stream/demux_control stream/pending_credit_shrink stream/control_poll
 	test_session_poll_read_empty test_session_write_window_zero
 	test_session_write_ext_window_zero test_accept_timeout_negative
 	test_setup_exec_rejected_by_callback test_truncated_open_confirmation
@@ -2394,7 +2411,7 @@ set(CONN_TESTS
 	chanreq/parse_truncated_type_len chanreq/parse_truncated_type
 	chanreq/parse_truncated_want_reply
 	zc/open_client zc/cancel null/zc_open
-	event/overflow_request_notification event/overflow_eof_notification event/overflow_close_notification event/overflow_request_close_failure event/overflow_eof_close_failure event/overflow_close_close_failure event/overflow_request_normal event/overflow_eof_normal event/overflow_close_normal
+	event/overflow_request_notification event/overflow_eof_notification event/overflow_close_notification event/overflow_request_close_failure event/overflow_eof_close_failure event/overflow_close_close_failure event/overflow_resize event/overflow_request_normal event/overflow_eof_normal event/overflow_close_normal
 	framing/name_byte_and_boolean
 	framing/setup_short_length framing/setup_short_name framing/setup_short_reply framing/setup_empty framing/setup_nonascii framing/setup_zero framing/setup_comma framing/setup_long framing/normal_short_length framing/normal_short_name framing/normal_short_reply framing/normal_empty framing/normal_nonascii framing/normal_zero framing/normal_comma framing/normal_long framing/break_short framing/break_trailer framing/shell_reply framing/shell_no_reply framing/setup_unknown framing/normal_unknown framing/event_lengths_stream framing/event_lengths_zc
 	params/stream_sync params/zc_sync
@@ -2422,7 +2439,7 @@ set(CONN_TESTS
 dssh_add_individual_tests(dssh_test_conn dssh_conn CONN_TESTS)
 get_property(queue_retry_tests DIRECTORY PROPERTY TESTS)
 foreach(case IN LISTS queue_retry_tests)
-	if(case MATCHES "^dssh_conn_queue_retry/")
+	if(case MATCHES "^dssh_conn_(queue_retry/|stream/eof_retry($|_))")
 		set_property(TEST "${case}" APPEND PROPERTY ENVIRONMENT "DSSH_TEST_COMPRESSION=test-growth")
 	endif()
 endforeach()

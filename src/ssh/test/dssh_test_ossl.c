@@ -1406,8 +1406,11 @@ condition_wait(cnd_t *cond, mtx_t *mtx, const struct timespec *ts)
 	if (probe != NULL) {
 		unsigned calls = atomic_load(&probe->calls);
 		first = calls == 0;
-		if (first)
+		if (first) {
 			probe->timed = ts != NULL;
+			if (ts != NULL)
+				probe->deadline = *ts;
+		}
 		if (calls < UINT_MAX)
 			atomic_store(&probe->calls, calls + 1);
 		if (first && !probe->complete_real)

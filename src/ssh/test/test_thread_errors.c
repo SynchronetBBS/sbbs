@@ -897,23 +897,25 @@ test_recv_sweep(void)
 /* ================================================================
  * session_start() init failure tests
  *
- * dssh_session_start() calls mtx_init × 2, cnd_init × 1,
- * thrd_create × 1.  These go through the ossl countdown
+ * dssh_session_start() calls mtx_init × 2, cnd_init × 2,
+ * thrd_create × 2.  These go through the ossl countdown
  * (not the thrd countdown), so we use dssh_test_ossl_fail_after.
  * We handshake first with no injection, then arm before start().
  * ================================================================ */
 
 /*
- * Sweep all 4 init/create calls in dssh_session_start().
+ * Sweep all 6 init/create calls in dssh_session_start().
  * n=0: mtx_init(&channel_mtx) fails
  * n=1: mtx_init(&accept_mtx) fails
  * n=2: cnd_init(&accept_cnd) fails
- * n=3: thrd_create() fails
+ * n=3: cnd_init(&resize_cnd) fails
+ * n=4: sender creation fails
+ * n=5: demux creation fails after sender startup
  */
 static int
 test_start_init_sweep(void)
 {
-	for (int n = 0; n < 4; n++) {
+	for (int n = 0; n < 6; n++) {
 		struct handshake_ctx ctx;
 		if (authenticated_setup(&ctx) < 0) {
 			handshake_cleanup(&ctx);
@@ -927,8 +929,8 @@ test_start_init_sweep(void)
 
 		ASSERT_ERR(res, DSSH_ERROR_INIT);
 
-		/* session_start failed, so no demux thread to stop.
-		 * Close pipes and clean up. */
+		/* A worker creation failure leaves the authenticated session retryable. */
+		ASSERT_OK(dssh_session_start(ctx.client));
 		mock_io_close_c2s(&ctx.io);
 		mock_io_close_s2c(&ctx.io);
 		handshake_cleanup(&ctx);

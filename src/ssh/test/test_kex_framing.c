@@ -437,6 +437,7 @@ framing_case_options(const struct hybrid_pq_params *p, bool client, unsigned fau
 	memcpy(ka->name, "framing-key", sizeof("framing-key"));
 	ka->pubkey = host_pubkey;
 	ka->sign = host_sign;
+	ka->max_signature_len = 8;
 	ka->verify = host_verify;
 	bool valid = true;
 	unsigned shapes = fault == 0 ? 3 : 1;
@@ -511,8 +512,10 @@ framing_case_options(const struct hybrid_pq_params *p, bool client, unsigned fau
 		}
 		else if (shape == 0) {
 			const struct framing_answer *answer = framing_answer(p);
+			size_t server_public_size = p == NULL ? 32 : p->q_s_len;
 			matched = matched && ret == 0 && answer != NULL && output.lease.release != NULL
 			    && output.shared_secret.data != NULL && output.exchange_hash.data != NULL
+			    && output.rekey_payload_needed == (client ? 0U : 14U + server_public_size + ka->max_signature_len)
 			    && output.shared_secret.len == answer->length && output.exchange_hash.len == answer->length
 			    && memcmp(output.shared_secret.data, answer->secret, answer->length) == 0
 			    && memcmp(output.exchange_hash.data, answer->hash[client ? 1 : 0], answer->length) == 0

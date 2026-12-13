@@ -5,6 +5,7 @@
 #include "deucessh-kex.h"
 #include "deucessh.h"
 #include "workspace.h"
+#include "signed-reply.h"
 #include "dh-gex-sha256-ops.h"
 #ifdef DSSH_TESTING
  #include "ssh-internal.h"
@@ -359,7 +360,7 @@ dhgex_handler_impl(const struct dssh_kex_context *ctx, struct dssh_kex_result *o
 	if (ctx == NULL || ctx->state == NULL || out == NULL
 	    || out->shared_secret.data != NULL || out->shared_secret.len != 0
 	    || out->exchange_hash.data != NULL || out->exchange_hash.len != 0
-	    || out->lease.release != NULL || out->lease.owner != NULL)
+	    || out->lease.release != NULL || out->lease.owner != NULL || out->rekey_payload_needed != 0)
 		return DSSH_ERROR_INVALID;
 	struct dhgex_state *state = ctx->state;
 	if (state->ops != ops || state->client != ctx->client || state->hash_dirty || state->fingerprint_dirty)
@@ -372,6 +373,7 @@ dhgex_handler_impl(const struct dssh_kex_context *ctx, struct dssh_kex_result *o
 	uint8_t *group_packet = NULL, *public_packet = NULL, *reply = NULL;
 	uint8_t *payload = NULL, *raw_public = NULL, *raw_secret = NULL, *hash = NULL;
 	size_t payload_len = 0, pos = 1, public_len = 0, secret_len = 0;
+	size_t rekey_payload_needed = 0;
 	uint8_t type;
 	uint32_t request[3] = {GEX_MIN, GEX_N, GEX_MAX};
 	int ret, drop;
@@ -541,6 +543,9 @@ dhgex_handler_impl(const struct dssh_kex_context *ctx, struct dssh_kex_result *o
 	/* p may have belonged to the released producer. Only its validated length
 	 * is used after import; no released provider/payload byte is read again. */
 	size_t secret_capacity = p.len;
+	/* A new public value can occupy the full modulus width and may
+	 * require an SSH sign byte even when this exchange's value is short. */
+	rekey_payload_needed = 5 + modulus.len + ((modulus.data[0] & DSSH_MPINT_SIGN_BIT) != 0);
 	if (ctx->client) {
 		ret = ctx->send(public_message, 1 + public_wire.len, ctx->io_ctx);
 		if (ret != 0)
@@ -635,24 +640,18 @@ dhgex_handler_impl(const struct dssh_kex_context *ctx, struct dssh_kex_result *o
 		ret = key->sign(&signature, hash, state->hash_len, key->ctx);
 		if (ret != 0)
 			goto done;
-		if (signature.lease.release == NULL || signature.bytes.data == NULL
-		    || signature.bytes.len == 0 || signature.bytes.len > UINT32_MAX) {
-			ret = DSSH_ERROR_INVALID;
-			goto done;
-		}
 		/* Reserve the maximum canonical public mpint for this group, so the
 		 * random sign bit/leading zeros do not trigger warmed reallocations. */
-		size_t capacity = 14 + secret_capacity; /* At most 1038. */
+		size_t capacity = 8 + rekey_payload_needed; /* Two string lengths; at most 1038. */
 		if (host.len > SIZE_MAX - capacity) {
 			ret = DSSH_ERROR_INVALID;
 			goto done;
 		}
 		capacity += host.len;
-		if (signature.bytes.len > SIZE_MAX - capacity) {
-			ret = DSSH_ERROR_INVALID;
+		ret = dssh_kex_signed_reply_sizes(capacity, &signature, key->max_signature_len,
+		    &capacity, &rekey_payload_needed);
+		if (ret < 0)
 			goto done;
-		}
-		capacity += signature.bytes.len;
 		ret = dssh_kex_workspace_get(state->workspace, GEX_REPLY, capacity, &reply);
 		if (ret < 0)
 			goto done;
@@ -688,6 +687,7 @@ done:
 	else {
 		out->shared_secret = secret;
 		out->exchange_hash = (struct dssh_bytes){hash, state->hash_len};
+		out->rekey_payload_needed = rekey_payload_needed;
 	}
 	return ret;
 }

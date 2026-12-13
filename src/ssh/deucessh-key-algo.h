@@ -60,6 +60,9 @@ typedef struct dssh_key_algo_s {
 	 * local context; the library does not also call cleanup on it. */
 	dssh_key_algo_ctx      *ctx;
 	uint32_t                flags;
+	/* Maximum complete SSH signature blob length for variable-length signers.
+	 * Zero declares that the blob length is fixed for each individual key. */
+	uint32_t                max_signature_len;
 	char                    name[];
 } *dssh_key_algo;
 

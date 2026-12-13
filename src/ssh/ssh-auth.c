@@ -1945,6 +1945,7 @@ auth_publickey_impl(struct dssh_session_s *sess, const char *username, const cha
 	sig_buf = signature.bytes.data;
 	sig_len = signature.bytes.len;
 	if (signature.lease.release == NULL || sig_buf == NULL || sig_len == 0 || (sig_len > UINT32_MAX)
+	    || (ka->max_signature_len != 0 && sig_len > ka->max_signature_len)
 	    || (sig_len > SIZE_MAX - AUTH_PUBLICKEY_FIXED - ulen - alen - pubkey_len)) {
 		free(sign_data);
 		dssh_result_release(&signature.lease);

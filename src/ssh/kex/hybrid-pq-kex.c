@@ -7,6 +7,7 @@
 #include "deucessh-kex.h"
 #include "deucessh.h"
 #include "workspace.h"
+#include "signed-reply.h"
 #include "hybrid-pq-kex-ops.h"
 #ifdef DSSH_TESTING
  #include "ssh-internal.h"
@@ -243,7 +244,7 @@ hybrid_pq_handler_impl(const struct dssh_kex_context *ctx, struct dssh_kex_resul
 	if (ctx == NULL || ctx->state == NULL || out == NULL
 	    || out->shared_secret.data != NULL || out->shared_secret.len != 0
 	    || out->exchange_hash.data != NULL || out->exchange_hash.len != 0
-	    || out->lease.release != NULL || out->lease.owner != NULL)
+	    || out->lease.release != NULL || out->lease.owner != NULL || out->rekey_payload_needed != 0)
 		return DSSH_ERROR_INVALID;
 	struct hybrid_state *state = ctx->state;
 	if (state->params != p || state->ops != ops || state->client != ctx->client
@@ -256,6 +257,7 @@ hybrid_pq_handler_impl(const struct dssh_kex_context *ctx, struct dssh_kex_resul
 	uint8_t *public = NULL, *reply = NULL, *raw_key = NULL, *pq_secret = NULL, *classical = NULL;
 	uint8_t *secret = NULL, *hash = NULL, *payload = NULL;
 	void *private_key = NULL, *pq_key = NULL;
+	size_t rekey_payload_needed = 0;
 	size_t length = 0, pos = 1;
 	uint8_t type;
 	int ret, drop;
@@ -429,11 +431,6 @@ hybrid_pq_handler_impl(const struct dssh_kex_context *ctx, struct dssh_kex_resul
 		ret = ka->sign(&signature, hash, p->digest_len, ka->ctx);
 		if (ret != 0)
 			goto done;
-		if (signature.lease.release == NULL || signature.bytes.data == NULL || signature.bytes.len == 0
-		    || signature.bytes.len > UINT32_MAX) {
-			ret = DSSH_ERROR_INVALID;
-			goto done;
-		}
 		size_t size = 1 + 4 + 4 + 4;
 		if (hostkey.len > SIZE_MAX - size) {
 			ret = DSSH_ERROR_INVALID;
@@ -445,11 +442,10 @@ hybrid_pq_handler_impl(const struct dssh_kex_context *ctx, struct dssh_kex_resul
 			goto done;
 		}
 		size += our_public.len;
-		if (signature.bytes.len > SIZE_MAX - size) {
-			ret = DSSH_ERROR_INVALID;
+		ret = dssh_kex_signed_reply_sizes(size, &signature, ka->max_signature_len,
+		    &size, &rekey_payload_needed);
+		if (ret < 0)
 			goto done;
-		}
-		size += signature.bytes.len;
 		ret = dssh_kex_workspace_get(state->workspace, HYBRID_REPLY, size, &reply);
 		if (ret < 0)
 			goto done;
@@ -489,6 +485,7 @@ done:
 	else {
 		out->shared_secret = (struct dssh_bytes){secret, p->digest_len};
 		out->exchange_hash = (struct dssh_bytes){hash, p->digest_len};
+		out->rekey_payload_needed = rekey_payload_needed;
 	}
 	return ret;
 }

@@ -25,19 +25,21 @@ typedef struct dssh_channel_s *dssh_channel;
 /* Poll event flags */
 #define DSSH_POLL_READ    0x01 /* stdout data, EOF, or retained read error */
 #define DSSH_POLL_READEXT 0x02 /* stderr data, EOF, or retained read error */
-#define DSSH_POLL_WRITE   0x04 /* send window has space */
+#define DSSH_POLL_WRITE   0x04 /* a nonempty stream write can accept data or report an error */
 /* 0x08 reserved */
+#define DSSH_POLL_DRAINED 0x20 /* no stream data or requested EOF left to transmit */
+#define DSSH_POLL_CONTROL 0x40 /* synchronous signal, window-change or BREAK readiness */
 
 /*
- * Start the demux thread.  Call after handshake and auth are complete.
+ * Start the demux and stream sender threads after handshake and authentication.
  */
 DSSH_PUBLIC int dssh_session_start(dssh_session sess) DSSH_ABI(dssh_session_start);
 
 /*
- * Stop the demux thread and free all channel/demux resources.
+ * Stop both connection threads and free channel resources.
  * Called automatically by dssh_session_cleanup(). Stop application threads
  * using the session or channels first, and serialize lifecycle calls.
- * A failed join of the valid joinable demux is an unrecoverable internal
+ * A failed join of a valid joinable connection thread is an unrecoverable internal
  * ownership failure and calls abort(). Calls from the session's
  * callbacks or a thread owning its zero-copy TX reservation only request
  * termination; call stop again outside that context to release resources.
@@ -107,7 +109,7 @@ struct dssh_chan_params {
 	/* 4-byte */
 	enum dssh_chan_type type;
 	uint32_t            flags;
-	uint32_t            max_window; /* 0 = library default (2 MiB) */
+	uint32_t            max_window; /* Local RX window in bytes (0 = 2 MiB), per-ring capacity in stream mode. */
 	uint32_t            cols, rows;
 	uint32_t            wpx, hpx;
 
@@ -233,7 +235,7 @@ struct dssh_chan_accept_result {
 	void           *zc_cbdata;
 
 	/* 4-byte */
-	uint32_t max_window; /* 0 = default */
+	uint32_t max_window; /* Local RX window in bytes (0 = 2 MiB), per-ring capacity in stream mode. */
 };
 
 /* ---- Channel I/O API ---- */
@@ -242,6 +244,20 @@ struct dssh_chan_accept_result {
  * CHANNEL_OPEN, env, pty-req, shell/exec/subsystem, WINDOW_ADJUST.
  * Returns the channel on success, NULL on failure. */
 DSSH_PUBLIC dssh_channel dssh_chan_open(dssh_session sess, const struct dssh_chan_params *params) DSSH_ABI(dssh_chan_open);
+
+/* Zero TX bytes selects the channel's initial local receive window. */
+DSSH_PUBLIC dssh_channel dssh_chan_open_with_tx_buffer(dssh_session sess, const struct dssh_chan_params *params,
+    uint32_t tx_bytes) DSSH_ABI(dssh_chan_open_with_tx_buffer);
+/* Live stream sizes are positive. TX size can also be selected by the
+ * server terminal request callback before stream storage is allocated.
+ * Growth needs storage for the full limit. On shrink, the limit applies
+ * immediately even if reclaiming storage fails. Repeat the setter to retry.
+ * A concurrent setter can supersede an in-progress resize (DSSH_ERROR_TOOLATE).
+ * Either live setter returns DSSH_ERROR_TERMINATED if closure interrupts its
+ * resize. Wait for setter calls to return before beginning ordinary close.
+ * The library may finish a deferred shrink after the setter returns. */
+DSSH_PUBLIC int dssh_chan_set_tx_buffer_size(dssh_channel ch, uint32_t bytes) DSSH_ABI(dssh_chan_set_tx_buffer_size);
+DSSH_PUBLIC int dssh_chan_set_rx_window(dssh_channel ch, uint32_t bytes) DSSH_ABI(dssh_chan_set_rx_window);
 
 /* Stream I/O.  stream: 0=stdout/stdin, 1=stderr.
  *
@@ -261,13 +277,15 @@ DSSH_PUBLIC dssh_channel dssh_chan_open(dssh_session sess, const struct dssh_cha
  *   including when the stream buffer is empty. Release another session's
  *   same-thread TX reservation before reading data; peeks remain available.
  *
- *   write returns bytes sent (>0), 0 only when bufsz == 0,
- *   DSSH_ERROR_NOMORE when the remote window is full (would-block
- *   analog of -1/EAGAIN), and other negative DSSH_ERROR_* on error.
+ *   write returns bytes accepted by the session sender (>0), 0 for an empty
+ *   write, DSSH_ERROR_NOMORE for a full local TX queue, or a negative error.
+ *   The caller may reuse the accepted bytes immediately. Local capacity
+ *   includes in-flight bytes until the transport callback completes. A later
+ *   I/O failure terminates the session. The peer may currently have zero credit.
  *
- * Readiness is a snapshot. Another caller may consume buffered data
- * or send-window credit after poll returns, so the next read/write
- * must still handle DSSH_ERROR_NOMORE.
+ * Other channels cannot consume this channel's writable capacity.
+ * Serialize writers and size changes on the same channel when relying
+ * on a writable poll result. Concurrent readers can consume readable data.
  *
  * Peek: dssh_chan_read(ch, stream, NULL, 0) returns available bytes
  * (always >= 0; never NOMORE). */
@@ -280,6 +298,29 @@ DSSH_PUBLIC int64_t dssh_chan_write(dssh_channel ch, int stream, const uint8_t *
  * Returns the bitwise-OR of fired event flags.  0 means "no events
  * fired before the timeout" -- the caller should poll again.
  *
+ * Each returned bit describes an independent choice from the same snapshot.
+ * Recheck after an operation or concurrent state change.
+ *
+ * DSSH_POLL_CONTROL is ready when a control can acquire the packet engine
+ * without waiting for earlier stream data or rekey, or report an immediate
+ * error. The transport I/O callback itself can block. CONTROL alone can also
+ * be polled on a zero-copy channel.
+ *
+ * DSSH_POLL_DRAINED is level-triggered. It is ready when no local stream
+ * transmission remains pending. Closure or session termination abandons
+ * unsendable bytes and EOF. A send already in flight stays pending until
+ * it returns. New writes can clear DRAINED.
+ *
+ * DSSH_POLL_WRITE is ready if a valid nonempty stream write by this thread
+ * could accept bytes or report an error other than DSSH_ERROR_NOMORE.
+ * An outstanding zero-copy TX reservation on this thread makes WRITE ready
+ * because the write would immediately return DSSH_ERROR_INVALID.
+ * A sealed write side or peer CLOSE sets DSSH_POLL_WRITE. A nonempty write
+ * then returns DSSH_ERROR_TERMINATED, even while accepted bytes are draining.
+ * Receiving peer EOF alone leaves the write side open.
+ * A peer maximum channel packet size of zero also sets DSSH_POLL_WRITE.
+ * On an open write side, every nonempty stream write then returns DSSH_ERROR_TOOLONG.
+ *
  * Session termination behaves like POSIX POLLHUP: every requested
  * data flag (DSSH_POLL_READ, DSSH_POLL_READEXT, DSSH_POLL_WRITE) is
  * surfaced as ready, regardless of buffer state.  The caller's next
@@ -290,7 +331,8 @@ DSSH_PUBLIC int64_t dssh_chan_write(dssh_channel ch, int stream, const uint8_t *
  * a 0 return.  DSSH_POLL_EVENT is not affected by termination --
  * use the data flags or the terminate callback to detect it.
  *
- * Returns DSSH_ERROR_INVALID for a NULL or non-stream channel.
+ * Returns DSSH_ERROR_INVALID for a NULL channel, stream flags on a zero-copy channel, an unknown
+ * event bit, or a callback context that prohibits channel polling.
  */
 DSSH_PUBLIC int     dssh_chan_poll(dssh_channel ch, int events, int timeout_ms) DSSH_ABI(dssh_chan_poll);
 
@@ -300,18 +342,37 @@ DSSH_PUBLIC int     dssh_chan_poll(dssh_channel ch, int events, int timeout_ms) 
  * until the next dssh_chan_read_event or dssh_chan_poll call. */
 DSSH_PUBLIC int dssh_chan_read_event(dssh_channel ch, struct dssh_chan_event *event) DSSH_ABI(dssh_chan_read_event);
 
-/* Half-close: send EOF, keep reading. */
+/* Seal a stream channel for writing and queue one EOF after accepted bytes.
+ * Returns on admission. Repeated calls are idempotent. Poll DSSH_POLL_DRAINED
+ * to wait until no local transmission remains pending. The read side stays open.
+ * On zero-copy channels EOF is sent synchronously. */
 DSSH_PUBLIC int dssh_chan_shutwr(dssh_channel ch) DSSH_ABI(dssh_chan_shutwr);
+
+/* Set the total time a full close may wait for queued stream data to drain.
+ * Set this on an open or accepted stream channel before close. The default
+ * is 5000 milliseconds. Zero skips the wait, even with queued data. Negative
+ * values return DSSH_ERROR_INVALID. */
+DSSH_PUBLIC int dssh_chan_set_close_linger(dssh_channel ch, int linger_ms) DSSH_ABI(dssh_chan_set_close_linger);
 
 /* Close and consume the channel handle. On a server, exit_code in
  * [0, UINT32_MAX] selects an exit-status packet. Every other int64_t value
  * means omit status and still close; a client does not send exit-status.
  * No exit_code value returns DSSH_ERROR_INVALID or prevents channel disposal.
  * NULL/forbidden callback or TX-reservation contexts return DSSH_ERROR_INVALID.
- * Finish or cancel the caller's same-session TX reservation before closing.
+ * A demux callback during rekey, or one that would need to wait for stream
+ * data to drain, receives DSSH_ERROR_INVALID and retains the handle.
+ * Before an ordinary close, wait for other application calls on ch to return,
+ * including buffer-size and receive-window setters. Finish or cancel any
+ * zero-copy TX reservation held by the calling thread, including one on
+ * another session.
  * An ordinary close consumes ch on every return; do not retry or reuse it.
  * A previously committed local CLOSE emits no further channel packets.
  * Otherwise attempt the selected exit-status, EOF and CLOSE in that order.
+ * Use the channel's close linger interval for the stream drain.
+ * If linger expires or peer CLOSE interrupts a pending drain, discard queued
+ * output and skip any pending EOF. A packet already claimed by the sender
+ * may finish. If the stream is already drained when peer CLOSE arrives,
+ * ordinary close still attempts EOF before the reciprocal CLOSE.
  * Detachment failure returns DSSH_ERROR_TERMINATED: the terminated session
  * retains the storage until cleanup; the application must not retry ch.
  * Packet sends are best effort: return 0 for completed local retirement,
@@ -321,7 +382,10 @@ DSSH_PUBLIC int dssh_chan_shutwr(dssh_channel ch) DSSH_ABI(dssh_chan_shutwr);
  * physical retirement is deferred until the callback returns. See below. */
 DSSH_PUBLIC int dssh_chan_close(dssh_channel ch, int64_t exit_code) DSSH_ABI(dssh_chan_close);
 
-/* Control: signal, window-change, break (RFC 4335). */
+/* Signal, window-change and break wait for the previously accepted stream prefix
+ * while peer credit is available. Later writes do not extend that prefix.
+ * Success reports synchronous local transmission. A demux callback whose
+ * own rekey must finish first receives DSSH_ERROR_NOMORE. */
 DSSH_PUBLIC int dssh_chan_send_signal(dssh_channel ch, const char *signal_name) DSSH_ABI(dssh_chan_send_signal);
 DSSH_PUBLIC int dssh_chan_send_window_change(dssh_channel ch, uint32_t cols, uint32_t rows, uint32_t wpx,
     uint32_t hpx) DSSH_ABI(dssh_chan_send_window_change);

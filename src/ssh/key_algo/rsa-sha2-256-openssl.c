@@ -503,6 +503,7 @@ dssh_register_rsa_sha2_256(void)
 	ka->key_bits = key_bits;
 	ka->ctx      = NULL;
 	ka->flags    = DSSH_KEY_ALGO_FLAG_SIGNATURE_CAPABLE;
+	ka->max_signature_len = 0;
 	memcpy(ka->name, RSA_SHA2_256_NAME, RSA_SHA2_256_NAME_LEN + 1);
 	int ret = dssh_transport_register_key_algo(ka);
 	if (ret < 0)

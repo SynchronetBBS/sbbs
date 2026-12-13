@@ -1122,10 +1122,8 @@ connection_done:
 	if (ch != NULL) {
 		if (!log_message("Channel closed.\n"))
 			status = 1;
-		int closed = dssh_chan_close(ch, status);
+		status = example_channel_close(sess, ch, status);
 		ch = NULL;
-		if (closed != 0)
-			status = 1;
 	}
 	if (sess != NULL) {
 		dssh_session_cleanup(sess);

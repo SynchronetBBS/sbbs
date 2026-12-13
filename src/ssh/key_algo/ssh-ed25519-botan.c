@@ -49,6 +49,7 @@ dssh_register_ssh_ed25519(void)
 	ka->key_bits = key_bits;
 	ka->ctx      = NULL;
 	ka->flags    = DSSH_KEY_ALGO_FLAG_SIGNATURE_CAPABLE;
+	ka->max_signature_len = 0;
 	memcpy(ka->name, ED25519_NAME, ED25519_NAME_LEN + 1);
 	int ret = dssh_transport_register_key_algo(ka);
 	if (ret < 0)

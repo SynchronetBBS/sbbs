@@ -57,6 +57,9 @@ DSSH_TESTABLE struct dssh_transport_global_config gconf = {
 
 static _Thread_local struct dssh_session_s *io_callback_session;
 static _Thread_local struct dssh_session_s *tx_owned_session;
+/* An unchanged pre-wire refusal needs a subsequent, independent transport
+ * release or window update. Do not wake the sender on its own refusal. */
+static _Thread_local bool stream_wait_for_progress;
 
 /* Only the packet-engine owner stages a batch. Queued slot buffers can be
  * reused by producers as soon as they are retired, so retain their wire bytes
@@ -1555,6 +1558,7 @@ drain_one_wa_slot(struct dssh_session_s *sess, struct dssh_channel_s *ch, bool *
 		dssh_mtx_unlock(&ch->buf_mtx);
 		return 0;
 	}
+	uint32_t original_target = ch->io_model == DSSH_IO_STREAM ? ch->window_max : 0;
 	uint32_t bytes = discard ? 0 : ch->window_adjust_pending;
 	uint32_t remote_id = ch->remote_id;
 	ch->window_adjust_pending = 0;
@@ -1593,10 +1597,10 @@ drain_one_wa_slot(struct dssh_session_s *sess, struct dssh_channel_s *ch, bool *
 		if (refused) {
 			ch->window_adjust_pending = window_add(ch->window_adjust_pending, bytes);
 			atomic_store(&ch->wa_slot.ready, true);
+			if (ch->io_model == DSSH_IO_STREAM && ch->window_max < original_target)
+				trim_stream_credit_locked(ch);
 		}
-		int br = cnd_broadcast(&ch->poll_cnd);
-		dssh_mtx_unlock(&ch->buf_mtx);
-		if (br != thrd_success)
+		if (channel_publish_buffer_state(ch) < 0)
 			ret = DSSH_ERROR_TERMINATED;
 	}
 	else
@@ -1677,7 +1681,48 @@ drain_tx_slots(struct dssh_session_s *sess)
 	return sess->terminate ? DSSH_ERROR_TERMINATED : result;
 }
 
-DSSH_TESTABLE void
+/* Channel polls can combine transport readiness with RX and event flags.
+ * Wake interested channels on their usual condition, pinning one at a time.
+ * Detach swaps the last registry entry down, so a backwards scan cannot skip
+ * a surviving, as-yet-unvisited channel when the registry changes. */
+static void
+wake_control_polls(struct dssh_session_s *sess)
+{
+	size_t cursor = SIZE_MAX;
+	while (cursor != 0) {
+		int lr = mtx_lock(&sess->channel_mtx);
+		if (lr != thrd_success) {
+			dssh_thrd_check(sess, lr);
+			return;
+		}
+		if (cursor > sess->channel_count)
+			cursor = sess->channel_count;
+		struct dssh_channel_s *ch = NULL;
+		while (cursor != 0) {
+			struct dssh_channel_s *candidate = sess->channels[--cursor];
+			if (atomic_exchange(&candidate->control_poll_armed, false)) {
+				ch = candidate;
+				atomic_fetch_add(&ch->tx_refs, 1);
+				break;
+			}
+		}
+		dssh_mtx_unlock(&sess->channel_mtx);
+		if (ch != NULL) {
+			lr = mtx_lock(&ch->buf_mtx);
+			if (lr == thrd_success) {
+				lr = cnd_broadcast(&ch->poll_cnd);
+				dssh_mtx_unlock(&ch->buf_mtx);
+			}
+			atomic_fetch_sub(&ch->tx_refs, 1);
+			if (lr != thrd_success) {
+				dssh_thrd_check(sess, lr);
+				return;
+			}
+		}
+	}
+}
+
+DSSH_PRIVATE void
 tx_wake_owners(struct dssh_session_s *sess)
 {
 	int lr = mtx_lock(&sess->trans.tx_mtx);
@@ -1686,6 +1731,10 @@ tx_wake_owners(struct dssh_session_s *sess)
 		dssh_thrd_check(sess, lr);
 		return;
 	}
+	bool notify_controls = !sess->trans.tx_owner_active && !sess->trans.rekey_in_progress
+	    && atomic_exchange(&sess->control_poll_armed, false);
+	if (!stream_wait_for_progress && atomic_load(&sess->queued_streams))
+		sess->sender_work = true;
 	int br = cnd_broadcast(&sess->trans.rekey_cnd);
 	int ur = dssh_mtx_unlock(&sess->trans.tx_mtx);
 
@@ -1693,6 +1742,8 @@ tx_wake_owners(struct dssh_session_s *sess)
 		dssh_thrd_check_unlock(sess, ur);
 	else if (br != thrd_success)
 		dssh_thrd_check(sess, br);
+	else if (notify_controls && sess->conn_initialized)
+		wake_control_polls(sess);
 }
 
 /* Acquire exclusive ownership of the packet engine.  tx_mtx is only held
@@ -1780,7 +1831,7 @@ tx_slot_context_allowed(struct dssh_session_s *sess)
 /* Try the engine predicate without waiting for ownership. Acquire the short
  * state mutex normally so transient mutex contention cannot strand a slot
  * with no engine owner to drain it. Caller holds no physical lock. */
-static int
+DSSH_PRIVATE int
 tx_try_acquire(struct dssh_session_s *sess, uint8_t msg_type)
 {
 	if (tx_owned_session == sess)
@@ -1799,6 +1850,14 @@ tx_try_acquire(struct dssh_session_s *sess, uint8_t msg_type)
 	}
 	dssh_mtx_unlock(&sess->trans.tx_mtx);
 	return ret;
+}
+
+/* The writer reserved the packet under tx_mtx without borrowing the
+ * writer thread's TLS ownership. Only the session sender can adopt it. */
+DSSH_PRIVATE void
+tx_adopt_stream_packet(struct dssh_session_s *sess)
+{
+	tx_owned_session = sess;
 }
 
 DSSH_PRIVATE bool
@@ -1940,6 +1999,14 @@ tx_unlock_with_slots(struct dssh_session_s *sess)
 		tx_wake_owners(sess);
 		return;
 	}
+}
+
+DSSH_PRIVATE void
+tx_release_stream_packet(struct dssh_session_s *sess, bool refused)
+{
+	stream_wait_for_progress = refused;
+	tx_unlock_with_slots(sess);
+	stream_wait_for_progress = false;
 }
 
 /* Report failures that occur while releasing ownership or draining replies. */
@@ -3181,6 +3248,17 @@ append_registry_namelist(uint8_t *buf, size_t bufsz,
 	return 0;
 }
 
+/* Two language string lengths, first_kex_packet_follows and reserved. */
+#define KEXINIT_TRAILER_SIZE (4 + 4 + 1 + 4)
+
+/* Caller holds sess->mtx for the snapshot of both language fields. */
+static bool
+language_fields_fit(struct dssh_session_s *sess, size_t available)
+{
+	size_t first = sess->local_languages[0].len;
+	return first <= available && sess->local_languages[1].len <= available - first;
+}
+
 /* Capture both configured fields together in the retained local transcript. */
 static int
 append_language_fields(struct dssh_session_s *sess, uint8_t *buf, size_t capacity, size_t *pos)
@@ -3190,12 +3268,8 @@ append_language_fields(struct dssh_session_s *sess, uint8_t *buf, size_t capacit
 		session_set_terminate(sess);
 		return DSSH_ERROR_TERMINATED;
 	}
-	size_t first = sess->local_languages[0].len;
-	size_t second = sess->local_languages[1].len;
-	/* Reserve both length prefixes and the KEXINIT Boolean/reserved tail. */
-	if (!dssh_buffer_has(capacity, *pos, 13)
-	    || first > capacity - *pos - 13
-	    || second > capacity - *pos - 13 - first) {
+	if (!dssh_buffer_has(capacity, *pos, KEXINIT_TRAILER_SIZE)
+	    || !language_fields_fit(sess, capacity - *pos - KEXINIT_TRAILER_SIZE)) {
 		dssh_mtx_unlock(&sess->mtx);
 		return DSSH_ERROR_TOOLONG;
 	}
@@ -3298,6 +3372,7 @@ build_kexinit_packet(struct dssh_session_s *sess, uint8_t **buf_out, size_t *pos
 			return ret; \
 		} \
 	} while (0)
+	size_t initial_only = 0;
 	OFFER(gconf.kex_head, struct dssh_kex_s, kex, sess->kex_filter, false);
 	if (sess->trans.session_id == NULL) {
 		const char *indicator = sess->trans.client ? "ext-info-c" : "ext-info-s";
@@ -3306,6 +3381,7 @@ build_kexinit_packet(struct dssh_session_s *sess, uint8_t **buf_out, size_t *pos
 			free(buf);
 			return DSSH_ERROR_TOOLONG;
 		}
+		initial_only = 1 + length;
 		buf[pos++] = ',';
 		memcpy(&buf[pos], indicator, length);
 		pos += length;
@@ -3328,6 +3404,7 @@ build_kexinit_packet(struct dssh_session_s *sess, uint8_t **buf_out, size_t *pos
 	OFFER(gconf.comp_head, struct dssh_comp_s, comp, sess->comp_filter, false);
 	OFFER(gconf.comp_head, struct dssh_comp_s, comp, sess->comp_filter, false);
 #undef OFFER
+	size_t rekey_prefix = pos - initial_only;
 	ret = append_language_fields(sess, buf, bufsz, &pos);
 	if (ret < 0) {
 		free(buf);
@@ -3337,6 +3414,9 @@ build_kexinit_packet(struct dssh_session_s *sess, uint8_t **buf_out, size_t *pos
 	DSSH_PUT_U32(0, buf, &pos);
 	*buf_out = buf;
 	*pos_out = pos;
+	/* append_language_fields checked space for the full fixed trailer. */
+	sess->trans.rekey_offer_fixed = rekey_prefix + KEXINIT_TRAILER_SIZE;
+	sess->trans.rekey_method_payload_needed = 0;
 	return 0;
 }
 
@@ -3590,7 +3670,10 @@ kex_send_wrapper(const uint8_t *payload, size_t len, void *io_ctx)
 	if (io_ctx == NULL || payload == NULL || len == 0)
 		return DSSH_ERROR_INVALID;
 	struct dssh_session_s *sess = io_ctx;
-	return send_packet(sess, payload, len, NULL);
+	int ret = send_packet(sess, payload, len, NULL);
+	if (ret == 0 && len > sess->trans.rekey_method_payload_needed)
+		sess->trans.rekey_method_payload_needed = len;
+	return ret;
 }
 
 static int
@@ -3609,6 +3692,7 @@ kex_release_result(struct dssh_session_s *sess)
 	 * before release so a callback cannot observe stale consumer metadata. */
 	sess->trans.kex_result.shared_secret = (struct dssh_bytes){0};
 	sess->trans.kex_result.exchange_hash = (struct dssh_bytes){0};
+	sess->trans.kex_result.rekey_payload_needed = 0;
 	dssh_result_release(&sess->trans.kex_result.lease);
 }
 
@@ -3697,6 +3781,8 @@ kex(struct dssh_session_s *sess)
 	}
 	if (res == 0 && atomic_load_explicit(&sess->terminate, memory_order_acquire))
 		res = DSSH_ERROR_TERMINATED;
+	if (res == 0 && out->rekey_payload_needed > sess->trans.rekey_method_payload_needed)
+		sess->trans.rekey_method_payload_needed = out->rekey_payload_needed;
 	if (res < 0)
 		kex_cleanup_state(sess);
 	return res;
@@ -3925,6 +4011,23 @@ apply_compression(struct dssh_session_s *sess)
 		ret = compression_input_limit(sess, tx, tx_ctx, &input_limit);
 		if (ret < 0)
 			goto done;
+	}
+	/* KEX messages must fit in one packet. Validate the local offer and
+	 * method packets before publishing this direction's new capacity. */
+	if (input_limit < sess->trans.rekey_method_payload_needed || input_limit < sess->trans.rekey_offer_fixed) {
+		ret = DSSH_ERROR_TOOLONG;
+		goto done;
+	}
+	/* Language preferences may have changed since this exchange's offer. */
+	if (mtx_lock(&sess->mtx) != thrd_success) {
+		ret = DSSH_ERROR_TERMINATED;
+		goto done;
+	}
+	bool fits = language_fields_fit(sess, input_limit - sess->trans.rekey_offer_fixed);
+	dssh_mtx_unlock(&sess->mtx);
+	if (!fits) {
+		ret = DSSH_ERROR_TOOLONG;
+		goto done;
 	}
 	if (sess->terminate) {
 		ret = DSSH_ERROR_TERMINATED;
@@ -4518,6 +4621,7 @@ dssh_session_init(bool client, size_t max_packet_size)
 	atomic_init(&sess->initialized, false);
 	atomic_init(&sess->terminate, false);
 	atomic_init(&sess->demux_running, false);
+	atomic_init(&sess->sender_started, false);
 	atomic_init(&sess->conn_initialized, false);
 	atomic_init(&sess->log_level, DSSH_LOG_ERROR);
 	atomic_init(&sess->termination_logged, false);
@@ -4541,6 +4645,8 @@ dssh_session_init(bool client, size_t max_packet_size)
 #endif
 	atomic_init(&sess->trans.rekey_read, DSSH_REKEY_READ_IDLE);
 	atomic_init(&sess->trans.tx_owner_active, false);
+	atomic_init(&sess->queued_streams, 0);
+	atomic_init(&sess->control_poll_armed, false);
 	/* TX slots remain empty until newkeys allocates their byte buffers. */
 	atomic_init(&sess->trans.global_reply_slot.ready, false);
 	atomic_init(&sess->trans.open_fail_slot.ready, false);

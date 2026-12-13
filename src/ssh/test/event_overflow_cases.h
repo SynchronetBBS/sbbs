@@ -8,6 +8,7 @@ struct overflow_job {
 	unsigned notify_hits;
 	unsigned rejected_unlocks;
 	atomic_bool done;
+	struct dssh_test_wait_probe wait;
 };
 
 static int
@@ -15,6 +16,7 @@ overflow_worker(void *opaque)
 {
 	struct overflow_job *job = opaque;
 	struct dssh_channel_s *ch = job->fixture->open.server_ch;
+	dssh_test_wait_probe(&job->wait);
 	if (job->mode < 2)
 		dssh_test_wake_condition(&ch->poll_cnd, 1, job->mode == 1, false);
 	else if (job->mode == 2)
@@ -39,6 +41,11 @@ overflow_case(int type, unsigned mode)
 	dssh_session sess = fixture.ctx.server;
 	struct overflow_job job = {.fixture = &fixture, .type = type, .mode = mode};
 	atomic_init(&job.done, false);
+	job.wait.condition = &sess->trans.rekey_cnd;
+	job.wait.mutex = &sess->trans.tx_mtx;
+	job.wait.complete_real = true;
+	job.wait.result = thrd_success;
+	atomic_init(&job.wait.release, true);
 	struct flow_fixture flow;
 	flow_init(&flow, &fixture.ctx, NULL, NULL);
 	ASSERT_TRUE(storage_checkpoint(ST_OVERFLOW_PREPARED));
@@ -48,26 +55,27 @@ overflow_case(int type, unsigned mode)
 	flow.tx.session = sess;
 	flow.tx.held = true;
 	ASSERT_TRUE(storage_checkpoint(ST_OVERFLOW_HELD));
-	atomic_bool *waiting = dssh_test_thrd_watch_condition(&sess->trans.rekey_cnd);
-	flow.watching = true;
 	ASSERT_EQ(channel_worker_start(&flow.workers, 0, overflow_worker, &job), 0);
 	ASSERT_TRUE(storage_checkpoint(ST_OVERFLOW_STARTED));
 	struct timespec start;
 	ASSERT_EQ(clock_gettime(CLOCK_MONOTONIC, &start), 0);
 	bool valid = true;
-	while (!atomic_load(&job.done) && !atomic_load(waiting)) {
+	while (!atomic_load(&job.done) && atomic_load(&job.wait.native_calls) == 0) {
 		if (!dssh_test_wait_tick(&start)) {
 			valid = false;
 			break;
 		}
 	}
 	bool done = atomic_load(&job.done);
-	bool blocked = atomic_load(waiting);
+	bool blocked = atomic_load(&job.wait.native_calls) != 0;
 	bool terminated = dssh_session_is_terminated(sess);
 	if (mode == 3) {
 		valid = valid && !done && blocked && !terminated;
 		ASSERT_TRUE(valid);
-		ASSERT_TRUE(conn_actor_waiting(waiting, &sess->trans.tx_mtx));
+		/* The probe records entry under tx_mtx. Acquiring it proves the
+		 * overflow worker has released it in the native wait. */
+		ASSERT_EQ(mtx_lock(&sess->trans.tx_mtx), thrd_success);
+		ASSERT_EQ(mtx_unlock(&sess->trans.tx_mtx), thrd_success);
 		ASSERT_TRUE(storage_checkpoint(ST_OVERFLOW_WAITING));
 	}
 	else {
@@ -129,6 +137,40 @@ OVERFLOW_TEST(test_overflow_request_normal, DSSH_EVENT_SIGNAL, 3)
 OVERFLOW_TEST(test_overflow_eof_normal, DSSH_EVENT_EOF, 3)
 OVERFLOW_TEST(test_overflow_close_normal, DSSH_EVENT_CLOSE, 3)
 #undef OVERFLOW_TEST
+
+static void
+overflow_during_ring_alloc(void *opaque)
+{
+	struct overflow_job *job = opaque;
+	job->result = event_send(job->fixture, DSSH_EVENT_SIGNAL, true);
+}
+
+/* Close locally in the interval where the RX setter allocates without
+ * buf_mtx. The application still owns both channel handles. */
+static int
+test_overflow_resize(void)
+{
+	struct event_fixture fixture = {0};
+	ASSERT_TRUE(event_setup(&fixture, NULL, false));
+	dssh_channel ch = fixture.open.server_ch;
+	uint32_t window = ch->window_max;
+	ASSERT_TRUE(window < UINT32_MAX);
+	ASSERT_OK(dssh_chan_set_max_events(ch, 1));
+	ASSERT_OK(event_send(&fixture, DSSH_EVENT_SIGNAL, true));
+	struct overflow_job job = {.fixture = &fixture, .result = DSSH_ERROR_INIT};
+	ASSERT_OK(arm_ring_alloc(ch, overflow_during_ring_alloc, &job));
+	ASSERT_EQ(dssh_chan_set_rx_window(ch, window + 1), DSSH_ERROR_TERMINATED);
+	ASSERT_OK(job.result);
+	ASSERT_FALSE(ch->open);
+	ASSERT_FALSE(ch->close_received);
+	ASSERT_EQ_U(ch->buf.stdout_buf.capacity, window);
+	ASSERT_EQ_U(ch->window_max, window);
+	ASSERT_EQ(dssh_chan_set_rx_window(ch, 4), DSSH_ERROR_TERMINATED);
+	ASSERT_EQ(dssh_chan_set_tx_buffer_size(ch, 4), DSSH_ERROR_TERMINATED);
+	ASSERT_FALSE(dssh_session_is_terminated(fixture.ctx.server));
+	conn_cleanup(&fixture.ctx);
+	return TEST_PASS;
+}
 
 static int
 test_overflow_request_notification(void)

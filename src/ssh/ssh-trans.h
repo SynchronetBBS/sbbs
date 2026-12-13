@@ -58,11 +58,8 @@ struct dssh_tx_iov; /* full definition in deucessh.h */
 #define SSH_DISCONNECT_ILLEGAL_USER_NAME              DSSH_DISCONNECT_ILLEGAL_USER_NAME
 
 /*
- * RFC 4253 s6.1: implementations MUST be able to process packets with
- * an uncompressed payload length of 32768 bytes or less.
- * Total packet = 4 (length) + 1 (padding_length) + payload + padding.
- * With max padding of 255 bytes, minimum buffer = 32768 + 260 = 33028.
- * We round up for alignment.
+ * Library minimum for per-session wire buffers. The outbound payload
+ * capacity also depends on framing, padding, MAC and compression.
  */
 #define SSH_BPP_PACKET_SIZE_MIN 33280
 #define SSH_BPP_PACKET_SIZE_MAX (UINT32_C(64) * UINT32_C(1024) * UINT32_C(1024)) /* 64 MiB */
@@ -171,6 +168,9 @@ struct dssh_transport_state_s {
 	struct dssh_kex_result  kex_result;
 	size_t                 session_id_sz;
 	uint8_t               *session_id;
+	/* KEXINIT bytes excluding language text and the initial ext-info marker. */
+	size_t                 rekey_offer_fixed;
+	size_t                 rekey_method_payload_needed;
 	size_t                 our_kexinit_sz;
 	uint8_t               *our_kexinit;
 	size_t                 peer_kexinit_sz;
@@ -273,7 +273,7 @@ struct dssh_transport_state_s {
 /* register_kex/key_algo/enc/mac/comp are now in their public headers */
 /*
  * Initialize transport state for a session.  Allocates packet buffers
- * sized to max_packet_size (pass 0 for the RFC minimum of 33280 bytes).
+ * sized to max_packet_size (pass 0 for the library default of 33280 bytes).
  * Locks the algorithm registry on first call.  Returns 0 on success.
  */
 /* Public transport functions declared in deucessh.h:

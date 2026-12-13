@@ -81,7 +81,7 @@ struct dssh_log_record {
 /*
  * Optional per-session diagnostic callback.  The record and its strings
  * are immutable snapshots valid only for the duration of the callback.
- * The callback can run on an API caller thread or the demux thread, and
+ * The callback can run on an API caller, demux, or sender thread, and
  * callbacks for one session may overlap.  It MUST NOT call a dssh_*
  * function on the same session.
  *
@@ -250,8 +250,8 @@ DSSH_PUBLIC int dssh_serialize_uint32(uint32_t val, uint8_t *buf, size_t bufsz, 
  * follows that module's concurrency contract. */
 /*
  * Create a new session.  Allocates all internal state including
- * packet buffers sized to max_packet_size (pass 0 for the RFC
- * minimum of 33280 bytes).  Returns NULL on failure.
+ * packet buffers sized to max_packet_size (pass 0 for the library
+ * default of 33280 bytes).  Returns NULL on failure.
  */
 DSSH_PUBLIC dssh_session dssh_session_init(bool client, size_t max_packet_size) DSSH_ABI(dssh_session_init);
 
@@ -273,7 +273,7 @@ DSSH_PUBLIC bool dssh_session_is_terminated(dssh_session sess) DSSH_ABI(dssh_ses
  * Clean up and free all session resources.  Calls terminate if needed.
  * Before calling, stop and join all application threads using this session
  * or its channels. Serialize start, stop, and cleanup calls externally.
- * Cleanup waits for the library's demux thread; I/O callbacks must return
+ * Cleanup waits for the library's worker threads; I/O callbacks must return
  * promptly after termination (see dssh_terminate_cb).
  * A failed join of the valid joinable demux is an unrecoverable internal
  * ownership failure and calls abort(); it does not return a retry request.

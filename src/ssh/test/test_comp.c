@@ -22,12 +22,19 @@ static atomic_uint live;
 static atomic_uint compressions;
 static atomic_uint decompressions;
 static atomic_uint bounds;
+static atomic_size_t input_limit = SIZE_MAX;
 static atomic_uint owner_errors;
 static _Atomic enum dssh_test_comp_stage fault_stage;
 static atomic_int fault_result;
 static _Atomic(dssh_test_comp_observer) callback_observer;
 static atomic_bool replace_on_reset;
 static void growth_cleanup(dssh_comp_ctx *ctx, unsigned owner);
+
+void
+dssh_test_comp_set_input_limit(size_t bytes)
+{
+	input_limit = bytes;
+}
 
 void
 dssh_test_comp_replace_on_reset(bool replace)
@@ -60,6 +67,7 @@ dssh_test_comp_reset(void)
 	atomic_store(&compressions, 0);
 	atomic_store(&decompressions, 0);
 	atomic_store(&bounds, 0);
+	input_limit = SIZE_MAX;
 	atomic_store(&owner_errors, 0);
 	atomic_store(&fault_stage, DSSH_TEST_COMP_NONE);
 	atomic_store(&replace_on_reset, false);
@@ -157,7 +165,7 @@ growth_bound(size_t input_len, size_t *output_bound, dssh_comp_ctx *ctx)
 	int result;
 	if (fault(DSSH_TEST_COMP_BOUND, &result))
 		return result;
-	if (input_len > SIZE_MAX - 9)
+	if (input_len > input_limit || input_len > SIZE_MAX - 9)
 		return DSSH_ERROR_TOOLONG;
 	*output_bound = input_len + 9;
 	return 0;

@@ -48,6 +48,7 @@ struct setup_callback_scope {
 	const struct dssh_chan_params *params;
 	struct setup_callback_scope *previous;
 	bool cancelled;
+	bool terminal;
 };
 
 static _Thread_local struct setup_callback_scope *active_setup_callback;
@@ -106,7 +107,7 @@ call_setup_terminal(struct dssh_channel_s *ch, const struct dssh_chan_params *pa
     void *data, bool *cancelled)
 {
 	struct setup_callback_scope scope = {.sess = ch->sess, .ch = ch,
-	    .params = params, .previous = active_setup_callback};
+	    .params = params, .previous = active_setup_callback, .terminal = true};
 	active_setup_callback = &scope;
 	int ret = callback(ch, params, result, data);
 	active_setup_callback = scope.previous;
@@ -240,6 +241,136 @@ DSSH_TESTABLE size_t
 bytebuf_free_space(const struct dssh_bytebuf *b)
 {
 	return b->capacity - b->used;
+}
+
+/* TX uses a packed stream bit for each payload position. Both regions
+ * occupy one allocation. */
+static size_t
+tag_bytes(size_t payload)
+{
+	return payload / 8 + (payload % 8 != 0);
+}
+
+static unsigned
+ring_tag(const struct dssh_bytebuf *b, size_t index)
+{
+	return (b->data[b->capacity + index / 8] >> (index % 8)) & 1U;
+}
+
+static void
+ring_set_tag(struct dssh_bytebuf *b, size_t index, unsigned tag)
+{
+	uint8_t *byte = &b->data[b->capacity + index / 8];
+	uint8_t mask = (uint8_t)(1U << (index % 8));
+	if (tag)
+		*byte |= mask;
+	else
+		*byte &= (uint8_t)~mask;
+}
+
+/* Set a contiguous range, touching the two partial bytes bitwise. */
+static void
+set_tag_run(struct dssh_bytebuf *b, size_t pos, size_t len, unsigned tag)
+{
+	while (len && pos % 8) {
+		ring_set_tag(b, pos++, tag);
+		len--;
+	}
+	size_t whole = len / 8;
+	if (whole) {
+		memset(b->data + b->capacity + pos / 8, tag ? 0xff : 0, whole);
+		pos += whole * 8;
+		len %= 8;
+	}
+	while (len) {
+		ring_set_tag(b, pos++, tag);
+		len--;
+	}
+}
+
+static void
+set_ring_tags(struct dssh_bytebuf *b, size_t pos, size_t len, unsigned tag)
+{
+	size_t first = b->capacity - pos;
+	if (first > len)
+		first = len;
+	set_tag_run(b, pos, first, tag);
+	set_tag_run(b, 0, len - first, tag);
+}
+
+static size_t
+tag_run(const struct dssh_bytebuf *b, size_t pos, size_t limit, unsigned tag)
+{
+	size_t count = 0;
+	while (count < limit) {
+		size_t run = 1;
+		if (pos % 8 == 0 && b->capacity - pos >= 8 && limit - count >= 8
+		    && b->data[b->capacity + pos / 8] == (tag ? 0xff : 0))
+			run = 8;
+		else if (ring_tag(b, pos) != tag)
+			break;
+		pos = dssh_ring_advance(pos, run, b->capacity);
+		count += run;
+	}
+	return count;
+}
+
+/* Allocate privately. The allocation and its eventual free run without a
+ * channel lock. The live install itself only copies bytes and metadata. */
+static int
+allocate_ring(struct dssh_bytebuf *ring, size_t size, bool tagged)
+{
+	size_t tags = tagged ? tag_bytes(size) : 0;
+	if (!size || size > SIZE_MAX - tags)
+		return DSSH_ERROR_INVALID;
+	ring->data = malloc(size + tags);
+	if (ring->data == NULL)
+		return DSSH_ERROR_ALLOC;
+	ring->capacity = size;
+	if (tags)
+		memset(ring->data + size, 0, tags);
+	return 0;
+}
+
+static void
+install_ring(struct dssh_bytebuf *live, struct dssh_bytebuf *replacement, bool tagged)
+{
+	size_t used = live->used;
+	if (tagged) {
+		size_t pos = live->head;
+		for (size_t i = 0; i < used;) {
+			unsigned tag = ring_tag(live, pos);
+			size_t run = tag_run(live, pos, used - i, tag);
+			set_tag_run(replacement, i, run, tag);
+			i += run;
+			pos = dssh_ring_advance(pos, run, live->capacity);
+		}
+	}
+	bytebuf_read(live, replacement->data, used, 0);
+	replacement->used = used;
+	replacement->tail = used == replacement->capacity ? 0 : used;
+	replacement->total = live->total;
+	struct dssh_bytebuf retired = *live;
+	*live = *replacement;
+	*replacement = retired;
+}
+
+/* Initial setup has exclusive ownership. Tests also exercise the same install
+ * with every wrapped layout used by the live resize path. */
+DSSH_TESTABLE int
+bytebuf_resize(struct dssh_bytebuf *b, size_t capacity, bool tagged)
+{
+	if (!capacity || capacity < b->used)
+		return DSSH_ERROR_INVALID;
+	if (b->capacity == capacity)
+		return 0;
+	struct dssh_bytebuf replacement = {0};
+	int ret = allocate_ring(&replacement, capacity, tagged);
+	if (ret == 0) {
+		install_ring(b, &replacement, tagged);
+		free(replacement.data);
+	}
+	return ret;
 }
 
 /* ---- Accept queue ---- */
@@ -970,6 +1101,12 @@ fail:
 /* window-change extra data: cols + rows + wpx + hpx */
 #define WINDOW_CHANGE_FIXED (4 + 4 + 4 + 4)
 
+static size_t
+stream_header_size(bool extended)
+{
+	return extended ? CHAN_EXT_DATA_FIXED : CHAN_DATA_FIXED;
+}
+
 static const char str_signal[]          = "signal";
 static const char str_exit_status[]     = "exit-status";
 static const char str_window_change[]   = "window-change";
@@ -1531,6 +1668,16 @@ dssh_conn_send_exit_status(struct dssh_session_s *sess, struct dssh_channel_s *c
 	return send_channel_packet(sess, ch, msg, pos);
 }
 
+/* The caller owns the packet engine and has checked its payload capacity. */
+static int
+commit_eof(struct dssh_session_s *sess, uint8_t *packet, uint32_t remote)
+{
+	size_t pos = 0;
+	packet[pos++] = SSH_MSG_CHANNEL_EOF;
+	DSSH_PUT_U32(remote, packet, &pos);
+	return send_commit_held(sess, pos);
+}
+
 DSSH_TESTABLE int
 send_eof(struct dssh_session_s *sess, struct dssh_channel_s *ch)
 {
@@ -1553,18 +1700,21 @@ send_eof(struct dssh_session_s *sess, struct dssh_channel_s *ch)
 	uint32_t remote = ch->remote_id;
 	dssh_mtx_unlock(&ch->buf_mtx);
 
-	size_t pos = 0;
-	packet[pos++] = SSH_MSG_CHANNEL_EOF;
-	DSSH_PUT_U32(remote, packet, &pos);
-	ret = send_commit_held(sess, pos);
+	ret = commit_eof(sess, packet, remote);
 	if (ret == 0) {
 		if (dssh_thrd_check(sess, mtx_lock(&ch->buf_mtx)) != thrd_success)
 			return tx_unlock_with_result(sess, DSSH_ERROR_TERMINATED);
 		ch->eof_sent = true;
+		ch->eof_pending = false;
+		int br = cnd_broadcast(&ch->poll_cnd);
 		dssh_mtx_unlock(&ch->buf_mtx);
+		if (br != thrd_success)
+			dssh_thrd_check(sess, br);
 	}
 	return tx_unlock_with_result(sess, ret);
 }
+
+static void discard_queued_stream(struct dssh_channel_s *ch);
 
 DSSH_TESTABLE int
 conn_close(struct dssh_session_s *sess, struct dssh_channel_s *ch)
@@ -1578,8 +1728,12 @@ conn_close(struct dssh_session_s *sess, struct dssh_channel_s *ch)
 	}
 	ch->close_sent = true;
 	ch->open       = false;
-	if (dssh_thrd_check_unlock(sess, dssh_mtx_unlock(&ch->buf_mtx)) != thrd_success)
+	if (ch->io_model == DSSH_IO_STREAM)
+		discard_queued_stream(ch);
+	if (channel_publish_buffer_state(ch) < 0) {
+		session_set_terminate(sess);
 		return DSSH_ERROR_TERMINATED;
+	}
 
 	return channel_id_close(sess, ch->protocol_id, false);
 }
@@ -1768,27 +1922,23 @@ release_channel_locked(struct dssh_session_s *sess, struct dssh_channel_s *ch)
 	return 0;
 }
 
-static int
-publish_and_release_channel(struct dssh_session_s *sess, struct dssh_channel_s *ch)
-{
-	int ret = cnd_broadcast(&ch->poll_cnd);
-	int release_ret = release_channel_locked(sess, ch);
-
-	if (release_ret < 0)
-		return DSSH_ERROR_TERMINATED;
-	if (ret != thrd_success) {
-		dssh_thrd_check(sess, ret);
-		return DSSH_ERROR_TERMINATED;
-	}
-	return 0;
-}
-
 static void
 release_channel_unlocked(struct dssh_session_s *sess, struct dssh_channel_s *ch)
 {
 	(void)sess;
 	atomic_store_explicit(&ch->dispatch_state, DSSH_CHANNEL_DISPATCH_IDLE,
 	    memory_order_release);
+}
+
+/* Publish buffer changes before releasing the active dispatch. */
+static int
+publish_and_release_channel(struct dssh_session_s *sess, struct dssh_channel_s *ch)
+{
+	int ret = channel_publish_buffer_state(ch);
+	release_channel_unlocked(sess, ch);
+	if (ret < 0)
+		session_set_terminate(sess);
+	return ret;
 }
 
 /* Dispatch remains active while buf_mtx is dropped around callbacks or I/O. */
@@ -1824,20 +1974,44 @@ static int
 finish_event_overflow(struct dssh_session_s *sess, struct dssh_channel_s *ch)
 {
 	ch->open = false;
-	int broadcast_ret = cnd_broadcast(&ch->poll_cnd);
-	if (dispatch_unlock_channel(sess, ch) < 0)
-		return DSSH_ERROR_TERMINATED;
-	if (broadcast_ret != thrd_success) {
+	int ret = channel_publish_buffer_state(ch);
+	if (ret < 0) {
 		release_channel_unlocked(sess, ch);
 		session_set_terminate(sess);
 		return DSSH_ERROR_TERMINATED;
 	}
-	int ret = conn_close(sess, ch);
+	ret = conn_close(sess, ch);
 	if (ret < 0) {
 		release_channel_unlocked(sess, ch);
 		return ret;
 	}
 	return 1;
+}
+
+static void
+mark_stream_queued(struct dssh_channel_s *ch, bool queued)
+{
+	if (atomic_exchange(&ch->tx_queued, queued) != queued) {
+		if (queued)
+			atomic_fetch_add(&ch->sess->queued_streams, 1);
+		else
+			atomic_fetch_sub(&ch->sess->queued_streams, 1);
+	}
+}
+
+/* Keep only a packet the sender is actually transmitting. A direct packet
+ * published by a writer but not yet claimed will be skipped by the sender. */
+static void
+discard_queued_stream(struct dssh_channel_s *ch)
+{
+	if (ch->tx_packet_active)
+		ch->tx_outstanding -= ch->tx_buf.used;
+	else
+		ch->tx_outstanding = 0;
+	ch->tx_buf.used = 0;
+	ch->tx_buf.head = ch->tx_buf.tail;
+	ch->eof_pending = false;
+	mark_stream_queued(ch, false);
 }
 
 static void
@@ -1848,6 +2022,11 @@ apply_event_state(struct dssh_channel_s *ch, const struct dssh_event_entry *entr
 			ch->eof_received = true;
 			break;
 		case DSSH_EVENT_CLOSE:
+			if (ch->io_model == DSSH_IO_STREAM) {
+				if (ch->tx_outstanding || ch->eof_pending)
+					ch->drain_interrupted = true;
+				discard_queued_stream(ch);
+			}
 			ch->close_received = true;
 			break;
 		case DSSH_EVENT_EXIT_STATUS:
@@ -1963,6 +2142,15 @@ publish_channel_event(struct dssh_session_s *sess, struct dssh_channel_s *ch,
 	if (cb == NULL)
 		return publish_polled_event(sess, ch, entry);
 	apply_event_state(ch, entry);
+	/* A CLOSE callback can wait for the application's write poller. */
+	if (entry->type == DSSH_EVENT_CLOSE) {
+		ret = cnd_broadcast(&ch->poll_cnd);
+		if (ret != thrd_success) {
+			release_channel_locked(sess, ch);
+			dssh_thrd_check(sess, ret);
+			return DSSH_ERROR_TERMINATED;
+		}
+	}
 	if (dispatch_unlock_channel(sess, ch) < 0)
 		return DSSH_ERROR_TERMINATED;
 	if (!sess->terminate && !atomic_load(&ch->closing)) {
@@ -1994,8 +2182,23 @@ channel_unlock_lifecycle(struct dssh_session_s *sess, struct dssh_channel_s *ch)
 	return 0;
 }
 
-/* Remove a channel from demux lookup and wait for every dispatch that
- * already found it to finish, including intervals where it drops buf_mtx. */
+/* Queue membership and the worker's active channel use channel_mtx. */
+static void
+unlink_resize_locked(struct dssh_session_s *sess, struct dssh_channel_s *ch,
+    struct dssh_channel_s *prev)
+{
+	if (prev)
+		prev->resize_next = ch->resize_next;
+	else
+		sess->resize_head = ch->resize_next;
+	if (sess->resize_tail == ch)
+		sess->resize_tail = prev;
+	ch->resize_next = NULL;
+	ch->resize_queued = false;
+}
+
+/* Cancel deferred work and wait for admitted resizes. A failed wait leaves
+ * the registry owning the channel for session cleanup. */
 DSSH_TESTABLE int
 detach_channel(struct dssh_session_s *sess, struct dssh_channel_s *ch)
 {
@@ -2005,6 +2208,20 @@ detach_channel(struct dssh_session_s *sess, struct dssh_channel_s *ch)
 	if (ret != thrd_success) {
 		dssh_thrd_check(sess, ret);
 		return DSSH_ERROR_TERMINATED;
+	}
+	if (ch->resize_queued) {
+		struct dssh_channel_s *prev = NULL;
+		for (struct dssh_channel_s *item = sess->resize_head; item != ch; item = item->resize_next)
+			prev = item;
+		unlink_resize_locked(sess, ch, prev);
+	}
+	while (atomic_load(&ch->resize_refs) || sess->resize_active == ch) {
+		ret = cnd_wait(&sess->resize_cnd, &sess->channel_mtx);
+		if (ret != thrd_success) {
+			dssh_mtx_unlock(&sess->channel_mtx);
+			dssh_thrd_check(sess, ret);
+			return DSSH_ERROR_TERMINATED;
+		}
 	}
 	for (size_t i = 0; i < sess->channel_count; i++) {
 		if (sess->channels[i] == ch) {
@@ -2020,20 +2237,20 @@ detach_channel(struct dssh_session_s *sess, struct dssh_channel_s *ch)
 	if (ret != thrd_success)
 		dssh_thrd_check_unlock(sess, ret);
 
-	int state;
-	do {
-		state = atomic_load_explicit(&ch->dispatch_state, memory_order_acquire);
+	for (;;) {
+		bool dispatch = atomic_load_explicit(&ch->dispatch_state, memory_order_acquire)
+		    == DSSH_CHANNEL_DISPATCH_ACTIVE;
+		if (!dispatch && atomic_load_explicit(&ch->tx_refs, memory_order_acquire) == 0)
+			break;
 #ifdef DSSH_TESTING
-		if (state == DSSH_CHANNEL_DISPATCH_ACTIVE && detach_wait_observer != NULL) {
+		if (dispatch && detach_wait_observer != NULL) {
 			atomic_store_explicit(detach_wait_observer, true, memory_order_release);
 			detach_wait_observer = NULL;
 		}
 #endif
-		if (state == DSSH_CHANNEL_DISPATCH_ACTIVE
-		    || atomic_load_explicit(&ch->tx_refs, memory_order_acquire) != 0)
-			thrd_yield();
-	} while (state == DSSH_CHANNEL_DISPATCH_ACTIVE
-	    || atomic_load_explicit(&ch->tx_refs, memory_order_acquire) != 0);
+		thrd_yield();
+	}
+	mark_stream_queued(ch, false);
 
 	return 0;
 }
@@ -2087,6 +2304,8 @@ assign_incoming_channel_id(struct dssh_session_s *sess, struct dssh_channel_id *
 	return 0;
 }
 
+#define DEFAULT_CLOSE_LINGER_MS 5000
+
 /* Only for a fresh, unpublished channel: native objects are constructed below
  * and atomic initialization must precede every operation/publication. */
 static struct dssh_channel_s *
@@ -2108,6 +2327,13 @@ new_channel(struct dssh_session_s *sess, struct dssh_channel_id *id)
 	atomic_init(&ch->closing, false);
 	atomic_init(&ch->terminate_woken, false);
 	atomic_init(&ch->tx_refs, 0);
+	atomic_init(&ch->resize_refs, 0);
+	atomic_init(&ch->close_linger_ms, DEFAULT_CLOSE_LINGER_MS);
+	atomic_init(&ch->tx_queued, false);
+	atomic_init(&ch->control_poll_armed, false);
+#ifdef DSSH_TESTING
+	atomic_init(&ch->test_stream_refused, false);
+#endif
 	atomic_init(&ch->dispatch_state, DSSH_CHANNEL_DISPATCH_IDLE);
 	atomic_init(&ch->read_error, 0);
 	atomic_init(&ch->read_error_terminal, false);
@@ -2189,6 +2415,7 @@ cleanup_channel_buffers(struct dssh_channel_s *ch)
 	if (ch->chan_type == DSSH_CHAN_SESSION) {
 		bytebuf_free(&ch->buf.stdout_buf);
 		bytebuf_free(&ch->buf.stderr_buf);
+		bytebuf_free(&ch->tx_buf);
 	}
 	free(ch->setup_payload);
 	ch->setup_payload = NULL;
@@ -2209,6 +2436,370 @@ cleanup_channel_buffers(struct dssh_channel_s *ch)
  * Window replenishment -- called after reads drain buffer
  * ================================================================ */
 
+static uint32_t
+stream_credit_locked(struct dssh_channel_s *ch, bool force, uint32_t limit)
+{
+	if (ch->eof_received || ch->close_received)
+		return 0;
+	uint32_t outstanding = window_add(ch->local_window, ch->window_adjust_pending);
+	outstanding = window_add(outstanding, ch->window_adjust_inflight);
+	if (outstanding >= ch->window_max)
+		return 0;
+	if (!force && outstanding != 0 && outstanding >= ch->window_max / 2)
+		return 0;
+	uint32_t add = ch->window_max - outstanding;
+	if (ch->chan_type == DSSH_CHAN_SESSION) {
+		size_t space = bytebuf_free_space(&ch->buf.stdout_buf);
+		size_t ext_space = bytebuf_free_space(&ch->buf.stderr_buf);
+		if (space > ext_space)
+			space = ext_space;
+		size_t used = ch->buf.stdout_buf.used;
+		if (used < ch->buf.stderr_buf.used)
+			used = ch->buf.stderr_buf.used;
+		if (outstanding >= space || used >= add)
+			return 0;
+		space -= outstanding;
+		add -= (uint32_t)used;
+		if (space < add)
+			add = (uint32_t)space;
+		if (ch->rx_dispatch_bytes >= add)
+			return 0;
+		add -= ch->rx_dispatch_bytes;
+	}
+	return queue_window_adjust_locked(ch, add < limit ? add : limit);
+}
+
+/* Re-evaluate a queued grant against the current target without touching
+ * advertised credit or the transport's in-flight grant. Caller holds BUF. */
+DSSH_PRIVATE void
+trim_stream_credit_locked(struct dssh_channel_s *ch)
+{
+	uint32_t pending = ch->window_adjust_pending;
+	ch->window_adjust_pending = 0;
+	atomic_store(&ch->wa_slot.ready, false);
+	(void)stream_credit_locked(ch, true, pending);
+}
+
+static bool
+rx_fits(struct dssh_channel_s *ch, size_t size)
+{
+	uint32_t owed = ch->rx_dispatch_bytes;
+	if (!ch->eof_received && !ch->close_received) {
+		owed = window_add(owed, ch->local_window);
+		owed = window_add(owed, ch->window_adjust_pending);
+		owed = window_add(owed, ch->window_adjust_inflight);
+	}
+	return owed <= size && ch->buf.stdout_buf.used <= size - owed
+	    && ch->buf.stderr_buf.used <= size - owed;
+}
+
+/* Publish the logical size and reserve any newly available peer credit. */
+static uint32_t
+set_stream_limit(struct dssh_channel_s *ch, bool tx, size_t size)
+{
+	if (tx) {
+		ch->tx_limit = size;
+		return 0;
+	}
+	/* All sizes originate from uint32_t setters. */
+	uint32_t window = (uint32_t)size;
+	uint32_t previous = ch->window_max;
+	ch->window_max = window;
+	if (window < previous)
+		trim_stream_credit_locked(ch);
+	return window > previous ? stream_credit_locked(ch, true, UINT32_MAX) : 0;
+}
+
+static int stream_resize_worker(void *arg);
+
+/* An unlocked resize must retire its request and storage even if the first
+ * reacquisition fails. Terminate normally, then reacquire for cleanup. */
+static int
+resize_relock(struct dssh_session_s *sess, mtx_t *mutex)
+{
+	int lr = mtx_lock(mutex);
+	if (lr == thrd_success)
+		return 0;
+	dssh_thrd_check(sess, lr);
+	dssh_thrd_require(mtx_lock(mutex));
+	return DSSH_ERROR_TERMINATED;
+}
+
+/* A failed notification must not strand a worker or a closing channel.
+ * Complete the required wake before reporting the error without the lock. */
+static int
+resize_unlock(struct dssh_session_s *sess, bool notify)
+{
+	int br = notify ? cnd_broadcast(&sess->resize_cnd) : thrd_success;
+	if (br != thrd_success)
+		dssh_thrd_require(cnd_broadcast(&sess->resize_cnd));
+	dssh_mtx_unlock(&sess->channel_mtx);
+	if (br != thrd_success) {
+		dssh_thrd_check(sess, br);
+		return DSSH_ERROR_TERMINATED;
+	}
+	return 0;
+}
+
+/* Only a setter can start the worker. The first deferred shrink pays for
+ * startup. Other channels can keep using their rings during thrd_create. */
+static int
+start_resize_worker(struct dssh_session_s *sess)
+{
+	int lr = mtx_lock(&sess->channel_mtx);
+	if (lr != thrd_success) {
+		dssh_thrd_check(sess, lr);
+		return DSSH_ERROR_TERMINATED;
+	}
+	while (sess->resize_starting && lr == thrd_success)
+		lr = cnd_wait(&sess->resize_cnd, &sess->channel_mtx);
+	if (sess->resize_started || sess->terminate || lr != thrd_success) {
+		dssh_mtx_unlock(&sess->channel_mtx);
+		if (lr != thrd_success)
+			dssh_thrd_check(sess, lr);
+		return sess->terminate ? DSSH_ERROR_TERMINATED : 0;
+	}
+	sess->resize_starting = true;
+	dssh_mtx_unlock(&sess->channel_mtx);
+	int created = thrd_create(&sess->resize_thread, stream_resize_worker, sess);
+	int ret = resize_relock(sess, &sess->channel_mtx);
+	sess->resize_started = created == thrd_success;
+	sess->resize_starting = false;
+	if (resize_unlock(sess, true) < 0 || ret < 0)
+		return DSSH_ERROR_TERMINATED;
+	return created == thrd_success ? 0 : DSSH_ERROR_INIT;
+}
+
+/* Coalesce both directions into one entry. Detach can unlink it until the
+ * worker transfers it to resize_active under the same mutex. */
+static int
+queue_stream_resize(struct dssh_channel_s *ch)
+{
+	struct dssh_session_s *sess = ch->sess;
+	int lr = mtx_lock(&sess->channel_mtx);
+	if (lr != thrd_success) {
+		dssh_thrd_check(sess, lr);
+		return DSSH_ERROR_TERMINATED;
+	}
+	bool enqueue = sess->resize_started && !ch->resize_queued && !ch->closing && !sess->terminate;
+	if (enqueue) {
+		ch->resize_queued = true;
+		if (sess->resize_tail)
+			sess->resize_tail->resize_next = ch;
+		else
+			sess->resize_head = ch;
+		sess->resize_tail = ch;
+	}
+	if (resize_unlock(sess, enqueue) < 0)
+		return DSSH_ERROR_TERMINATED;
+	return sess->terminate ? DSSH_ERROR_TERMINATED : 0;
+}
+
+static bool
+shrink_ready(struct dssh_channel_s *ch, bool tx)
+{
+	if (ch->resize_retiring)
+		return false;
+	if (tx)
+		return ch->tx_shrink_pending && !ch->tx_resize_owner && ch->tx_outstanding <= ch->tx_limit;
+	return ch->rx_shrink_pending && !ch->rx_resize_owner && rx_fits(ch, ch->window_max);
+}
+
+struct stream_resize {
+	struct dssh_channel_s *ch;
+	size_t size;
+	const void **owner;
+	bool tx;
+	bool deferred;
+	struct dssh_bytebuf storage[2]; /* new until installed, then retired */
+};
+
+static int
+resize_status(const struct stream_resize *request)
+{
+	struct dssh_channel_s *ch = request->ch;
+	if (ch->sess->terminate || ch->closing || ch->resize_retiring ||
+	    (!request->deferred && (!ch->open || ch->close_received || (request->tx && ch->tx_sealed))))
+		return DSSH_ERROR_TERMINATED;
+	return *request->owner == request ? 0 : DSSH_ERROR_TOOLATE;
+}
+
+/* Enter and leave with buf_mtx. Only the private destination escapes the
+ * mutex. Read the live ring and its indices afresh when installing it. */
+static int
+replace_live_ring(struct stream_resize *request, struct dssh_bytebuf *ring, unsigned index)
+{
+	struct dssh_channel_s *ch = request->ch;
+	struct dssh_bytebuf *storage = &request->storage[index];
+	bool shrinking = ring->capacity > request->size;
+#ifdef DSSH_TESTING
+	void (*observe)(void *) = ch->test_before_ring_alloc;
+	void *opaque = ch->test_ring_alloc_data;
+	ch->test_before_ring_alloc = NULL;
+#endif
+	dssh_mtx_unlock(&ch->buf_mtx);
+#ifdef DSSH_TESTING
+	if (observe)
+		observe(opaque);
+#endif
+	int ret = allocate_ring(storage, request->size, request->tx);
+	int status = resize_relock(ch->sess, &ch->buf_mtx);
+	if (status == 0)
+		status = resize_status(request);
+	if (status < 0)
+		return status;
+	if (ret < 0)
+		return ret;
+	if (shrinking && (request->tx ? ch->tx_outstanding > request->size : !rx_fits(ch, request->size)))
+		return 0;
+	install_ring(ring, storage, request->tx);
+	return 0;
+}
+
+/* A new setter supersedes an unlocked request. Its unique stack address
+ * is valid until it retires under buf_mtx. Deferred work only claims idle
+ * directions and rechecks the current logical target on dequeue. */
+static int
+resize_stream_locked(struct dssh_channel_s *ch, size_t size, bool tx, bool deferred)
+{
+	struct dssh_session_s *sess = ch->sess;
+	struct dssh_bytebuf *rings[] = {tx ? &ch->tx_buf : &ch->buf.stdout_buf, &ch->buf.stderr_buf};
+	unsigned count = tx ? 1 : 2;
+	bool *pending = tx ? &ch->tx_shrink_pending : &ch->rx_shrink_pending;
+	struct stream_resize request = {.ch = ch, .size = size, .tx = tx, .deferred = deferred,
+	    .owner = tx ? &ch->tx_resize_owner : &ch->rx_resize_owner};
+	*request.owner = &request;
+	uint32_t add = 0;
+	int ret = resize_status(&request);
+	if (ret == 0 && tx && !deferred && ch->tx_error) {
+		ret = ch->tx_error;
+		ch->tx_error = 0;
+	}
+	for (unsigned i = 0; ret == 0 && i < count; i++) {
+		if (rings[i]->capacity < size)
+			ret = replace_live_ring(&request, rings[i], i);
+	}
+	if (ret == 0) {
+		add = set_stream_limit(ch, tx, size);
+		*pending = rings[0]->capacity > size || (!tx && rings[1]->capacity > size);
+		if (*pending && (tx ? ch->tx_outstanding <= size : rx_fits(ch, size))) {
+			for (unsigned i = 0; ret == 0 && i < count; i++) {
+				if (rings[i]->capacity > size)
+					ret = replace_live_ring(&request, rings[i], i);
+			}
+			if (*request.owner == &request)
+				*pending = ret == 0 && (rings[0]->capacity > size || (!tx && rings[1]->capacity > size));
+		}
+	}
+	/* A failed grow can reveal a still-pending earlier shrink. Ensure a
+	 * worker exists before a ready notification can enqueue the channel. */
+	if (*request.owner == &request && *pending && !deferred && !ch->resize_retiring
+	    && !ch->closing && !sess->terminate) {
+		dssh_mtx_unlock(&ch->buf_mtx);
+		int started = start_resize_worker(sess);
+		int status = resize_relock(sess, &ch->buf_mtx);
+		if (status == 0)
+			status = resize_status(&request);
+		if (status < 0)
+			ret = status;
+		else if (started < 0) {
+			*pending = false;
+			ret = started;
+		}
+	}
+	bool queue = false;
+	if (*request.owner == &request) {
+		*request.owner = NULL;
+		queue = shrink_ready(ch, tx) && !ch->closing && !sess->terminate;
+		if (deferred && ret == DSSH_ERROR_ALLOC) {
+			if (tx)
+				ch->tx_error = ret;
+			else {
+				int expected = 0;
+				atomic_compare_exchange_strong(&ch->read_error, &expected, ret);
+			}
+		}
+	}
+	int br = cnd_broadcast(&ch->poll_cnd);
+	dssh_mtx_unlock(&ch->buf_mtx);
+	for (unsigned i = 0; i < count; i++)
+		free(request.storage[i].data);
+	if (br != thrd_success) {
+		dssh_thrd_check(sess, br);
+		return DSSH_ERROR_TERMINATED;
+	}
+	if (queue && queue_stream_resize(ch) < 0)
+		return DSSH_ERROR_TERMINATED;
+	if (add) {
+		int scheduled = schedule_wa_slot(sess);
+		if (scheduled < 0)
+			return scheduled;
+	}
+	return ret;
+}
+
+static int
+stream_resize_worker(void *arg)
+{
+	struct dssh_session_s *sess = arg;
+#ifdef DSSH_TESTING
+	dssh_test_ossl_exclude_thread();
+	if (dssh_test_alloc_new_threads_excluded())
+		dssh_test_alloc_exclude_thread();
+#endif
+	struct dssh_session_scope scope;
+	session_scope_enter(&scope, sess);
+	for (;;) {
+		(void)resize_relock(sess, &sess->channel_mtx);
+		int lr = thrd_success;
+		while (!sess->resize_head && !sess->resize_stopping && lr == thrd_success)
+			lr = cnd_wait(&sess->resize_cnd, &sess->channel_mtx);
+		if (lr != thrd_success) {
+			/* Empty the queue before exiting. */
+			sess->resize_stopping = true;
+			dssh_mtx_unlock(&sess->channel_mtx);
+			session_set_terminate(sess);
+			continue;
+		}
+		struct dssh_channel_s *ch = sess->resize_head;
+		if (ch) {
+			unlink_resize_locked(sess, ch, NULL);
+			sess->resize_active = ch;
+		}
+		dssh_mtx_unlock(&sess->channel_mtx);
+		if (!ch)
+			break;
+		for (unsigned direction = 0; direction < 2; direction++) {
+			bool tx = direction != 0;
+			lr = mtx_lock(&ch->buf_mtx);
+			if (lr != thrd_success) {
+				dssh_thrd_check(sess, lr);
+				break;
+			}
+			if (!ch->closing && !sess->terminate && shrink_ready(ch, tx))
+				(void)resize_stream_locked(ch, tx ? ch->tx_limit : ch->window_max, tx, true);
+			else
+				dssh_mtx_unlock(&ch->buf_mtx);
+		}
+		(void)resize_relock(sess, &sess->channel_mtx);
+		sess->resize_active = NULL;
+		(void)resize_unlock(sess, ch->closing);
+	}
+	session_scope_leave(&scope);
+	return 0;
+}
+
+DSSH_PRIVATE int
+channel_publish_buffer_state(struct dssh_channel_s *ch)
+{
+	bool queue = shrink_ready(ch, false) || shrink_ready(ch, true);
+	int br = cnd_broadcast(&ch->poll_cnd);
+	dssh_mtx_unlock(&ch->buf_mtx);
+	if (br != thrd_success)
+		return DSSH_ERROR_TERMINATED;
+	return queue ? queue_stream_resize(ch) : 0;
+}
+
 DSSH_TESTABLE int
 maybe_replenish_window(struct dssh_session_s *sess, struct dssh_channel_s *ch)
 {
@@ -2217,47 +2808,81 @@ maybe_replenish_window(struct dssh_session_s *sess, struct dssh_channel_s *ch)
 		dssh_thrd_check(sess, ret);
 		return DSSH_ERROR_TERMINATED;
 	}
-
-	/* No point replenishing if peer is done sending */
-	if (ch->eof_received || ch->close_received || sess->terminate) {
-		return channel_unlock_lifecycle(sess, ch);
+	if (sess->terminate) {
+		dssh_mtx_unlock(&ch->buf_mtx);
+		return 0;
 	}
-
-	/* Replenish when advertised + queued credit drops below half the target.
-         * Cap by free buffer space so we never grant more window
-         * than the buffers can absorb. */
-	uint32_t add = 0;
-	uint32_t outstanding = window_add(ch->local_window, ch->window_adjust_pending);
-
-	outstanding = window_add(outstanding, ch->window_adjust_inflight);
-
-	if (outstanding < ch->window_max / 2) {
-		add = ch->window_max - outstanding;
-		if (ch->chan_type == DSSH_CHAN_SESSION) {
-			size_t buf_free = bytebuf_free_space(&ch->buf.stdout_buf);
-			size_t err_free = bytebuf_free_space(&ch->buf.stderr_buf);
-			if (err_free < buf_free)
-				buf_free = err_free;
-			uint32_t buf_cap = buf_free > UINT32_MAX ? UINT32_MAX : (uint32_t)buf_free;
-			/* Advertised and queued credit can still arrive.  Reserve
-			 * its space before promising any additional bytes. */
-			uint32_t available = buf_cap > outstanding ? buf_cap - outstanding : 0;
-			if (add > available)
-				add = available;
-		}
-		add = queue_window_adjust_locked(ch, add);
-	}
-
-	if (channel_unlock_lifecycle(sess, ch) < 0)
+	uint32_t add = stream_credit_locked(ch, false, UINT32_MAX);
+	bool queue = shrink_ready(ch, false);
+	dssh_mtx_unlock(&ch->buf_mtx);
+	if (queue && queue_stream_resize(ch) < 0)
 		return DSSH_ERROR_TERMINATED;
+	return add ? schedule_wa_slot(sess) : 0;
+}
 
-	if (add > 0)
-		/* Schedule the pre-reserved wa_slot without waiting for the engine,
-		 * so the WINDOW_ADJUST can follow a bulk-data sender — matters under heavy
-		 * bidirectional channel load.  Keeps stream-mode parity
-		 * with ZC mode, which has always used wa_slot. */
-		return schedule_wa_slot(sess);
-	return 0;
+static int
+set_stream_size_inner(struct dssh_channel_s *ch, size_t size, bool tx)
+{
+	if (channel_api_forbidden(ch))
+		return DSSH_ERROR_INVALID;
+	if (tx) {
+		struct setup_callback_scope *scope = setup_scope_for_channel(ch);
+		if (scope && scope->terminal) {
+			ch->tx_limit = size;
+			return 0;
+		}
+	}
+	struct dssh_session_s *sess = ch->sess;
+	if (!size || dssh_setup_callback_active(sess) || ch->io_model != DSSH_IO_STREAM
+	    || (!tx && !tx_slot_context_allowed(sess)))
+		return DSSH_ERROR_INVALID;
+	int ret = mtx_lock(&ch->buf_mtx);
+	if (ret != thrd_success) {
+		dssh_thrd_check(sess, ret);
+		return DSSH_ERROR_TERMINATED;
+	}
+	return resize_stream_locked(ch, size, tx, false);
+}
+
+static int
+set_stream_size(struct dssh_channel_s *ch, uint32_t bytes, bool tx)
+{
+	if (ch == NULL || in_zc_rx)
+		return DSSH_ERROR_INVALID;
+#if SIZE_MAX < UINT32_MAX
+	if (bytes > SIZE_MAX)
+		return DSSH_ERROR_INVALID;
+#endif
+	size_t size = (size_t)bytes;
+	if (tx && size > SIZE_MAX - tag_bytes(size))
+		return DSSH_ERROR_INVALID;
+
+	/* Pin before inspecting the handle or waiting for buf_mtx. Detach
+	 * waits until all setters finish their last unlocked channel access. */
+	size_t refs = 0;
+	do {
+		if (refs == SIZE_MAX)
+			return DSSH_ERROR_TOOMANY;
+	} while (!atomic_compare_exchange_weak(&ch->resize_refs, &refs, refs + 1));
+	int ret = set_stream_size_inner(ch, size, tx);
+	struct dssh_session_s *sess = ch->sess;
+	int lr = resize_relock(sess, &sess->channel_mtx);
+	size_t previous = atomic_fetch_sub(&ch->resize_refs, 1);
+	if (resize_unlock(sess, previous == 1 && ch->closing) < 0 || lr < 0)
+		return DSSH_ERROR_TERMINATED;
+	return ret;
+}
+
+DSSH_PUBLIC int
+dssh_chan_set_rx_window(struct dssh_channel_s *ch, uint32_t bytes)
+{
+	return set_stream_size(ch, bytes, false);
+}
+
+DSSH_PUBLIC int
+dssh_chan_set_tx_buffer_size(struct dssh_channel_s *ch, uint32_t bytes)
+{
+	return set_stream_size(ch, bytes, true);
 }
 
 /* ================================================================
@@ -2609,6 +3234,8 @@ handle_channel_data(struct dssh_session_s *sess, struct dssh_channel_s *ch, cons
 	if (!discard) {
 		dssh_chan_zc_cb cb = ch->zc_cb;
 		void *cbdata = ch->zc_cbdata;
+		if (ch->io_model == DSSH_IO_STREAM)
+			ch->rx_dispatch_bytes = delivered;
 		if (dispatch_unlock_channel(sess, ch) < 0)
 			return DSSH_ERROR_TERMINATED;
 		in_zc_rx = true;
@@ -2637,7 +3264,10 @@ handle_channel_data(struct dssh_session_s *sess, struct dssh_channel_s *ch, cons
 	/* Buffered stream bytes are replenished after reads. Discarded data
 	 * occupies no application buffer, so refund it for either I/O model. */
 	if ((discard || ch->io_model == DSSH_IO_ZC) && credit > 0) {
-		credit = queue_window_adjust_locked(ch, credit);
+		if (discard && ch->io_model == DSSH_IO_STREAM)
+			credit = stream_credit_locked(ch, true, credit);
+		else
+			credit = queue_window_adjust_locked(ch, credit);
 		if (dispatch_unlock_channel(sess, ch) < 0)
 			return DSSH_ERROR_TERMINATED;
 		int ret = credit > 0 ? schedule_wa_slot(sess) : 0;
@@ -2866,7 +3496,18 @@ demux_dispatch(struct dssh_session_s *sess, uint8_t msg_type, uint8_t *payload, 
 			break;
 
 		case SSH_MSG_CHANNEL_WINDOW_ADJUST:
-			window_atomic_add(&ch->remote_window, DSSH_GET_U32(&payload[5]));
+			{
+				uint32_t credit = DSSH_GET_U32(&payload[5]);
+				if (credit == 0)
+					break;
+				window_atomic_add(&ch->remote_window, credit);
+				if (ch->tx_buf.used) {
+					mark_stream_queued(ch, true);
+					int ret = publish_and_release_channel(sess, ch);
+					tx_wake_owners(sess);
+					return ret;
+				}
+			}
 			break;
 
 		case SSH_MSG_CHANNEL_EOF:
@@ -3355,6 +3996,8 @@ demux_thread_func(void *arg)
 	return 0;
 }
 
+static int stream_sender(void *arg);
+
 DSSH_PUBLIC int
 dssh_session_start(struct dssh_session_s *sess)
 {
@@ -3387,6 +4030,13 @@ dssh_session_start(struct dssh_session_s *sess)
 		return DSSH_ERROR_INIT;
 	}
 
+	if (cnd_init(&sess->resize_cnd) != thrd_success) {
+		cnd_destroy(&sess->accept_cnd);
+		mtx_destroy(&sess->accept_mtx);
+		mtx_destroy(&sess->channel_mtx);
+		return DSSH_ERROR_INIT;
+	}
+
 	sess->channels         = NULL;
 	sess->channel_count    = 0;
 	sess->channel_capacity = 0;
@@ -3397,19 +4047,31 @@ dssh_session_start(struct dssh_session_s *sess)
 	acceptqueue_init(&sess->accept_queue);
 	sess->conn_initialized = true;
 
+	/* Start the worker with no external I/O first. Startup failure can
+	 * retire it without waiting for an application's receive callback. */
+	atomic_store(&sess->sender_started, true);
+	if (thrd_create(&sess->sender_thread, stream_sender, sess) != thrd_success) {
+		atomic_store(&sess->sender_started, false);
+		goto start_failed;
+	}
 	sess->demux_running = true;
 	if (thrd_create(&sess->demux_thread, demux_thread_func, sess) != thrd_success) {
 		sess->demux_running = false;
-		sess->conn_initialized = false;
-		cnd_destroy(&sess->accept_cnd);
-		mtx_destroy(&sess->accept_mtx);
-		mtx_destroy(&sess->channel_mtx);
-		DSSH_LOGF(sess, DSSH_LOG_ERROR, DSSH_ERROR_INIT, "Failed to create connection demultiplexer thread");
-		return DSSH_ERROR_INIT;
+		atomic_store(&sess->sender_started, false);
+		tx_wake_owners(sess);
+		dssh_thrd_require(thrd_join(sess->sender_thread, NULL));
+		goto start_failed;
 	}
-
 	DSSH_LOGF(sess, DSSH_LOG_DEBUG, DSSH_ERROR_NONE, "Connection demultiplexer started");
 	return 0;
+start_failed:
+	sess->conn_initialized = false;
+	cnd_destroy(&sess->resize_cnd);
+	cnd_destroy(&sess->accept_cnd);
+	mtx_destroy(&sess->accept_mtx);
+	mtx_destroy(&sess->channel_mtx);
+	DSSH_LOGF(sess, DSSH_LOG_ERROR, DSSH_ERROR_INIT, "Failed to create connection worker thread");
+	return DSSH_ERROR_INIT;
 }
 
 DSSH_PRIVATE void
@@ -3431,6 +4093,22 @@ session_stop_inner(struct dssh_session_s *sess)
 	 * callback diagnostics, cleanup nor caller retry is a recovery contract. */
 	if (ret != thrd_success)
 		abort();
+
+	if (sess->sender_started) {
+		if (thrd_join(sess->sender_thread, NULL) != thrd_success)
+			abort();
+		sess->sender_started = false;
+	}
+
+	if (sess->resize_started) {
+		dssh_thrd_require(mtx_lock(&sess->channel_mtx));
+		sess->resize_stopping = true;
+		dssh_thrd_require(cnd_broadcast(&sess->resize_cnd));
+		dssh_mtx_unlock(&sess->channel_mtx);
+		dssh_thrd_require(thrd_join(sess->resize_thread, NULL));
+		sess->resize_started = false;
+	}
+	cnd_destroy(&sess->resize_cnd);
 
 	/* Clean up registered channels */
 	if (sess->channels != NULL) {
@@ -4079,7 +4757,7 @@ zc_getbuf_inner(struct dssh_channel_s *ch, int stream, uint8_t **buf, size_t *ma
 	}
 
 	/* Channel header size: CHANNEL_DATA = 9, CHANNEL_EXTENDED_DATA = 13 */
-	size_t chan_hdr = (stream == 0) ? CHAN_DATA_FIXED : CHAN_EXT_DATA_FIXED;
+	size_t chan_hdr = stream_header_size(stream != 0);
 
 	/* Cap by transport buffer capacity:
 	 * tx_packet layout: [seq(4)][pkt_len(4)][pad_len(1)][payload][pad][mac]
@@ -4106,26 +4784,12 @@ zc_getbuf_inner(struct dssh_channel_s *ch, int stream, uint8_t **buf, size_t *ma
 	return 0;
 }
 
-/*
- * Fill the header, debit credit before I/O, refund errors and release TX ownership.
- * Caller MUST have called zc_getbuf_inner first.
- */
+/* Caller owns the engine through the final transport callback. */
 static int
-zc_send_inner(struct dssh_channel_s *ch, size_t len)
+send_channel_payload(struct dssh_channel_s *ch, int stream, size_t len)
 {
-	struct dssh_session_s *sess     = ch->sess;
-	if (!tx_owner_is_current(sess) || zc_reserved_channel != ch)
-		return DSSH_ERROR_INVALID;
-	if (len > zc_reserved_capacity) {
-		zc_reserved_channel = NULL;
-		zc_reserved_capacity = 0;
-		tx_unlock_with_slots(sess);
-		return DSSH_ERROR_TOOLONG;
-	}
-	zc_reserved_channel = NULL;
-	zc_reserved_capacity = 0;
-	int                    stream   = ch->zc_stream;
-	size_t                 chan_hdr = (stream == 0) ? CHAN_DATA_FIXED : CHAN_EXT_DATA_FIXED;
+	struct dssh_session_s *sess = ch->sess;
+	size_t                 chan_hdr = stream_header_size(stream != 0);
 
 	/* The reservation capacity was bounded by uint32 peer credit. */
 	uint32_t len_u32 = (uint32_t)len;
@@ -4165,6 +4829,24 @@ zc_send_inner(struct dssh_channel_s *ch, size_t len)
 	if ((ret < 0) && (ret != DSSH_ERROR_TOOLONG) && (ret != DSSH_ERROR_REKEY_NEEDED))
 		session_set_terminate(sess);
 
+	return ret;
+}
+
+static int
+zc_send_inner(struct dssh_channel_s *ch, size_t len)
+{
+	struct dssh_session_s *sess = ch->sess;
+	if (!tx_owner_is_current(sess) || zc_reserved_channel != ch)
+		return DSSH_ERROR_INVALID;
+	if (len > zc_reserved_capacity) {
+		zc_reserved_channel = NULL;
+		zc_reserved_capacity = 0;
+		tx_unlock_with_slots(sess);
+		return DSSH_ERROR_TOOLONG;
+	}
+	zc_reserved_channel = NULL;
+	zc_reserved_capacity = 0;
+	int ret = send_channel_payload(ch, ch->zc_stream, len);
 	return tx_unlock_with_result(sess, ret);
 }
 
@@ -4207,6 +4889,7 @@ stream_zc_cb(dssh_channel ch, int stream, const uint8_t *data, size_t len, void 
 
 	struct dssh_bytebuf *bb      = (stream == 0) ? &ch->buf.stdout_buf : &ch->buf.stderr_buf;
 	size_t               written = bytebuf_write(bb, data, len);
+	ch->rx_dispatch_bytes = 0;
 
 	ret = cnd_broadcast(&ch->poll_cnd);
 	if (channel_unlock_lifecycle(sess, ch) < 0)
@@ -4392,8 +5075,8 @@ chan_send_terminal_request(struct dssh_session_s *sess, struct dssh_channel_s *c
 	}
 }
 
-DSSH_PUBLIC struct dssh_channel_s *
-dssh_chan_open(struct dssh_session_s *sess, const struct dssh_chan_params *params)
+static struct dssh_channel_s *
+open_stream(struct dssh_session_s *sess, const struct dssh_chan_params *params, uint32_t tx_bytes)
 {
 	if (sess == NULL || params == NULL)
 		return NULL;
@@ -4461,6 +5144,17 @@ dssh_chan_open(struct dssh_session_s *sess, const struct dssh_chan_params *param
 	if (res < 0)
 		goto fail_events;
 
+	if (tx_bytes == 0)
+		tx_bytes = winsz;
+#if SIZE_MAX < UINT32_MAX
+	if (tx_bytes > SIZE_MAX)
+		goto fail_buffers;
+#endif
+	ch->tx_limit = (size_t)tx_bytes;
+	res = bytebuf_resize(&ch->tx_buf, ch->tx_limit, true);
+	if (res < 0)
+		goto fail_buffers;
+
 	/* CHANNEL_OPEN with initial_window=0 */
 	res = open_session_channel(sess, ch, &registered);
 	if (res < 0) {
@@ -4510,6 +5204,7 @@ fail_close:
 	if (detach_channel(sess, ch) < 0)
 		return NULL;
 fail_buffers:
+	bytebuf_free(&ch->tx_buf);
 	bytebuf_free(&ch->buf.stdout_buf);
 	bytebuf_free(&ch->buf.stderr_buf);
 fail_events:
@@ -4523,6 +5218,18 @@ fail_sync:
 	mtx_destroy(&ch->buf_mtx);
 	free_channel(ch);
 	return NULL;
+}
+
+DSSH_PUBLIC dssh_channel
+dssh_chan_open(struct dssh_session_s *sess, const struct dssh_chan_params *params)
+{
+	return open_stream(sess, params, 0);
+}
+
+DSSH_PUBLIC dssh_channel
+dssh_chan_open_with_tx_buffer(struct dssh_session_s *sess, const struct dssh_chan_params *params, uint32_t bytes)
+{
+	return open_stream(sess, params, bytes);
 }
 
 /* Store before attempting notification: a failed acquisition must not replace
@@ -4629,54 +5336,392 @@ dssh_chan_read(struct dssh_channel_s *ch, int stream, uint8_t *buf, size_t bufsz
 	return (int64_t)n;
 }
 
+/* Both poll and nonempty writes inspect these states under buf_mtx. */
+static int
+stream_write_error(const struct dssh_channel_s *ch)
+{
+	if (!ch->open || ch->close_received || ch->eof_sent || ch->tx_sealed)
+		return DSSH_ERROR_TERMINATED;
+	if (ch->remote_max_packet == 0)
+		return DSSH_ERROR_TOOLONG;
+	return 0;
+}
+
+static size_t
+stream_room(struct dssh_channel_s *ch)
+{
+	if (bytebuf_free_space(&ch->tx_buf) == 0 || ch->tx_outstanding >= ch->tx_limit)
+		return 0;
+	return ch->tx_limit - ch->tx_outstanding;
+}
+
+static size_t
+stream_packet_capacity(struct dssh_channel_s *ch, int stream)
+{
+	size_t header = stream_header_size(stream != 0);
+	size_t packet = tx_payload_capacity(ch->sess);
+	if (packet <= header)
+		return 0;
+	size_t size = packet - header;
+	uint_least32_t credit = atomic_load(&ch->remote_window);
+	if (credit > ch->remote_max_packet)
+		credit = ch->remote_max_packet;
+	if (credit < size)
+		size = (size_t)credit;
+	return size;
+}
+
+/* The channel lock protects admission/order. Only try the transport lock:
+ * the owner flag then protects the packet through publication to the sender. */
+static size_t
+publish_direct_packet(struct dssh_channel_s *ch, int stream, const uint8_t *buf, size_t len, int *status)
+{
+	struct dssh_session_s *sess = ch->sess;
+	if (ch->tx_outstanding || !atomic_load(&ch->remote_window))
+		return 0;
+	int lr = mtx_trylock(&sess->trans.tx_mtx);
+	if (lr != thrd_success) {
+		if (lr != thrd_busy)
+			*status = lr;
+		return 0;
+	}
+	size_t size = 0;
+	if (!sess->trans.tx_owner_active && !sess->trans.rekey_in_progress && !sess->terminate
+	    && !atomic_load(&sess->queued_streams)) {
+		size = stream_packet_capacity(ch, stream);
+		if (size > len)
+			size = len;
+		if (size) {
+			size_t header = stream_header_size(stream != 0);
+			atomic_store(&sess->trans.tx_owner_active, true);
+			memcpy(sess->trans.tx_packet + 9 + header, buf, size);
+			atomic_fetch_add(&ch->tx_refs, 1);
+			ch->tx_outstanding = size;
+			sess->direct_channel = ch;
+			sess->direct_stream = stream;
+			sess->direct_len = size;
+			sess->sender_work = true;
+			*status = cnd_broadcast(&sess->trans.rekey_cnd);
+		}
+	}
+	dssh_mtx_unlock(&sess->trans.tx_mtx);
+	return size;
+}
+
+static bool
+stream_write_context_allowed(struct dssh_session_s *sess)
+{
+	return tx_slot_context_allowed(sess) && !tx_owner_is_current(sess);
+}
+
 DSSH_PUBLIC int64_t
 dssh_chan_write(struct dssh_channel_s *ch, int stream, const uint8_t *buf, size_t bufsz)
 {
-	if (ch == NULL || buf == NULL || stream < 0 || stream > 1)
-		return DSSH_ERROR_INVALID;
-	if (channel_io_forbidden(ch))
-		return DSSH_ERROR_INVALID;
-	if (ch->io_model != DSSH_IO_STREAM)
+	if (ch == NULL || buf == NULL || stream < 0 || stream > 1
+	    || channel_io_forbidden(ch) || in_zc_rx || ch->io_model != DSSH_IO_STREAM)
 		return DSSH_ERROR_INVALID;
 	if (bufsz == 0)
 		return 0;
+	struct dssh_session_s *sess = ch->sess;
+	if (!stream_write_context_allowed(sess))
+		return DSSH_ERROR_INVALID;
+	int lr = mtx_lock(&ch->buf_mtx);
+	if (lr != thrd_success) {
+		dssh_thrd_check(sess, lr);
+		return DSSH_ERROR_TERMINATED;
+	}
+	int64_t result;
+	bool queued = false;
+	size_t len = stream_room(ch);
+	if (len > bufsz)
+		len = bufsz;
+	int error = sess->terminate ? DSSH_ERROR_TERMINATED : stream_write_error(ch);
+	if (error)
+		result = error;
+	else if (ch->tx_error) {
+		result = ch->tx_error;
+		ch->tx_error = 0;
+	}
+	else if (len == 0)
+		result = DSSH_ERROR_NOMORE;
+	else {
+		size_t direct = publish_direct_packet(ch, stream, buf, len, &lr);
+		if (direct)
+			result = (int64_t)direct;
+		else if (lr != thrd_success)
+			result = DSSH_ERROR_TERMINATED;
+		else {
+			unsigned tag = (unsigned)stream;
+			set_ring_tags(&ch->tx_buf, ch->tx_buf.tail, len, tag);
+			len = bytebuf_write(&ch->tx_buf, buf, len);
+			ch->tx_outstanding += len; /* bounded by stream_room() */
+			result = (int64_t)len; /* limited by uint32-sized tx_limit */
+			queued = atomic_load(&ch->remote_window) != 0;
+			mark_stream_queued(ch, queued);
+		}
+	}
+	dssh_mtx_unlock(&ch->buf_mtx);
+	/* Notify after admission. A wake failure terminates the session, but
+	 * the caller still owns the positive count for the admitted prefix. */
+	if (lr != thrd_success)
+		dssh_thrd_check(sess, lr);
+	else if (queued)
+		tx_wake_owners(sess);
+	return result;
+}
 
-	uint8_t *zbuf;
-	size_t   max_len;
-	int      ret;
+/* Registry references protect a selected channel across unlocked callbacks. */
+static struct dssh_channel_s *
+next_stream(struct dssh_session_s *sess, bool retry_refusals)
+{
+	int lr = mtx_lock(&sess->channel_mtx);
+	if (lr != thrd_success) {
+		dssh_thrd_check(sess, lr);
+		return NULL;
+	}
+	struct dssh_channel_s *ch = NULL;
+	if (retry_refusals) {
+		for (size_t i = 0; i < sess->channel_count; i++)
+			sess->channels[i]->sender_refused = false;
+	}
+	size_t pos = sess->sender_cursor;
+	if (pos >= sess->channel_count)
+		pos = 0;
+	for (size_t i = 0; i < sess->channel_count; i++) {
+		struct dssh_channel_s *candidate = sess->channels[pos];
+		pos = dssh_ring_advance(pos, 1, sess->channel_count);
+		if (!candidate->sender_refused && atomic_load(&candidate->tx_queued)
+		    && !atomic_load(&candidate->closing)) {
+			ch = candidate;
+			sess->sender_cursor = pos;
+			atomic_fetch_add(&ch->tx_refs, 1);
+			break;
+		}
+	}
+	dssh_mtx_unlock(&sess->channel_mtx);
+	return ch;
+}
 
-	ret = zc_getbuf_inner(ch, stream, &zbuf, &max_len);
-	if (ret < 0)
-		return ret; /* NOMORE for window-full, other negatives for error */
+static bool
+send_stream_packet(struct dssh_channel_s *ch, int stream, size_t len)
+{
+	struct dssh_session_s *sess = ch->sess;
+	int lr = mtx_lock(&ch->buf_mtx);
+	if (lr != thrd_success) {
+		session_set_terminate_no_wake(sess);
+		tx_unlock_with_slots(sess);
+		return false;
+	}
+	bool eof = ch->eof_pending && ch->tx_outstanding == 0;
+	if (!ch->open || ch->close_received || atomic_load(&ch->closing) || sess->terminate
+	    || (!len && !ch->tx_buf.used && !eof)) {
+		mark_stream_queued(ch, false);
+		dssh_mtx_unlock(&ch->buf_mtx);
+		tx_unlock_with_slots(sess);
+		return false;
+	}
+	if (!len && ch->tx_buf.used) {
+		struct dssh_bytebuf *b = &ch->tx_buf;
+		stream = (int)ring_tag(b, b->head);
+		size_t limit = stream_packet_capacity(ch, stream);
+		if (limit > b->used)
+			limit = b->used;
+		unsigned tag = (unsigned)stream;
+		len = tag_run(b, b->head, limit, tag);
+		size_t header = stream_header_size(stream != 0);
+		len = bytebuf_read(b, sess->trans.tx_packet + 9 + header, len, 0);
+		mark_stream_queued(ch, b->used != 0);
+	}
+	ch->tx_packet_active = len != 0 || eof;
+	dssh_mtx_unlock(&ch->buf_mtx);
+	int ret = len || (eof && tx_payload_capacity(sess) >= 5) ? 0 : DSSH_ERROR_TOOLONG;
+	if (ret == 0 && !tx_gather_enabled())
+		ret = drain_tx_slots(sess);
+	if (ret == 0)
+		ret = eof ? commit_eof(sess, sess->trans.tx_packet + 9, ch->remote_id) : send_channel_payload(ch, stream, len);
+	/* KEXINIT needs a packet under the active key too. At the hard limit
+	 * a later transport wake cannot recover an accepted stream send. */
+	bool retry = !sess->terminate && (ret == DSSH_ERROR_TOOLONG || ret == DSSH_ERROR_REKEY_NEEDED)
+	    && atomic_load(&sess->trans.tx_since_rekey) < DSSH_REKEY_HARD_LIMIT;
+	bool fatal = ret < 0 && !retry;
+	if (fatal)
+		session_set_terminate_no_wake(sess);
+	lr = mtx_lock(&ch->buf_mtx);
+	if (lr != thrd_success) {
+		session_set_terminate_no_wake(sess);
+		/* Retire the claimed packet and wake waiters even on failure. */
+		dssh_thrd_require(mtx_lock(&ch->buf_mtx));
+		retry = false;
+	}
+	ch->tx_packet_active = false;
+	retry = retry && ch->open && !ch->close_received;
+	if (retry && len) {
+		/* Restore the refused packet ahead of later writes while the
+		 * sender still owns the packet engine and its payload. */
+		struct dssh_bytebuf *b = &ch->tx_buf;
+		size_t head = dssh_ring_advance(b->head, b->capacity - len, b->capacity);
+		size_t first = b->capacity - head;
+		if (first > len)
+			first = len;
+		size_t header = stream_header_size(stream != 0);
+		const uint8_t *data = sess->trans.tx_packet + 9 + header;
+		memcpy(b->data + head, data, first);
+		memcpy(b->data, data + first, len - first);
+		unsigned tag = (unsigned)stream;
+		set_ring_tags(b, head, len, tag);
+		b->head = head;
+		b->used += len;
+	}
+	if (ret < 0 && !retry && (ch->close_received || !ch->open))
+		ch->tx_outstanding -= len;
+	if (ret == 0 && eof) {
+		ch->eof_pending = false;
+		ch->eof_sent = true;
+	}
+	else if (ret == 0) {
+		/* The packet is an accepted prefix, including on the direct path. */
+		ch->tx_outstanding -= len;
+		for (struct dssh_stream_drain *d = ch->tx_drains; d != NULL; d = d->next)
+			d->remaining -= len < d->remaining ? len : d->remaining;
+	}
+#ifdef DSSH_TESTING
+	if (retry)
+		atomic_store(&ch->test_stream_refused, true);
+#endif
+	mark_stream_queued(ch, (ch->tx_buf.used && atomic_load(&ch->remote_window))
+	    || (ch->eof_pending && !ch->tx_outstanding));
+	bool reclaim = shrink_ready(ch, true);
+	int br = cnd_broadcast(&ch->poll_cnd);
+	if (br != thrd_success) {
+		session_set_terminate_no_wake(sess);
+		dssh_thrd_require(cnd_broadcast(&ch->poll_cnd));
+	}
+	dssh_mtx_unlock(&ch->buf_mtx);
+	/* Publish completion before release can enter unrelated callbacks.
+	 * The sender retains its channel reference through reclamation. */
+	tx_release_stream_packet(sess, retry);
+	if (fatal)
+		DSSH_LOGF(sess, DSSH_LOG_ERROR, ret, "Stream %s transmission failed: %s",
+		    eof ? "EOF" : "data", dssh_strerror(ret));
+	if (reclaim && queue_stream_resize(ch) < 0)
+		return false;
+	return retry;
+}
 
-	size_t len = bufsz < max_len ? bufsz : max_len;
+static int
+stream_sender(void *arg)
+{
+	struct dssh_session_s *sess = arg;
+	struct dssh_session_scope scope;
+#ifdef DSSH_TESTING
+	dssh_test_ossl_exclude_thread();
+	if (dssh_test_alloc_new_threads_excluded())
+		dssh_test_alloc_exclude_thread();
+#endif
+	session_scope_enter(&scope, sess);
+	bool scan_remaining = false;
+	bool have_refusals = false;
+	for (;;) {
+		int lr = mtx_lock(&sess->trans.tx_mtx);
+		if (lr != thrd_success) {
+			dssh_thrd_check(sess, lr);
+			break;
+		}
+		while (!scan_remaining && !sess->sender_work && !sess->terminate && atomic_load(&sess->sender_started)) {
+			lr = cnd_wait(&sess->trans.rekey_cnd, &sess->trans.tx_mtx);
+			if (lr != thrd_success)
+				break;
+		}
+		bool retry_refusals = have_refusals && sess->sender_work;
+		sess->sender_work = false;
+		scan_remaining = false;
+		struct dssh_channel_s *ch = sess->direct_channel;
+		int stream = sess->direct_stream;
+		size_t len = sess->direct_len;
+		sess->direct_channel = NULL;
+		bool stop = sess->terminate || !atomic_load(&sess->sender_started);
+		dssh_mtx_unlock(&sess->trans.tx_mtx);
+		if (lr != thrd_success)
+			dssh_thrd_check(sess, lr);
+		if (ch)
+			tx_adopt_stream_packet(sess);
+		else {
+			if (stop || lr != thrd_success)
+				break;
+			ch = next_stream(sess, retry_refusals);
+			if (retry_refusals)
+				have_refusals = false;
+			if (!ch)
+				continue;
+			lr = tx_try_acquire(sess, SSH_MSG_CHANNEL_DATA);
+			if (lr != thrd_success) {
+				atomic_fetch_sub(&ch->tx_refs, 1);
+				if (lr != thrd_busy)
+					dssh_thrd_check(sess, lr);
+				continue;
+			}
+			len = 0;
+		}
+		if (send_stream_packet(ch, stream, len)) {
+			/* Try each other channel once before sleeping. An independent
+			 * transport wake starts a fresh pass through refused channels. */
+			ch->sender_refused = true;
+			have_refusals = true;
+			scan_remaining = true;
+		}
+		atomic_fetch_sub(&ch->tx_refs, 1);
+		if (stop)
+			break;
+	}
+	/* A sender mutex failure may coincide with an already published
+	 * direct packet. Termination bars new publishers before we retire it. */
+	dssh_thrd_require(mtx_lock(&sess->trans.tx_mtx));
+	struct dssh_channel_s *abandoned = sess->direct_channel;
+	sess->direct_channel = NULL;
+	if (abandoned)
+		atomic_store(&sess->trans.tx_owner_active, false);
+	dssh_mtx_unlock(&sess->trans.tx_mtx);
+	if (abandoned)
+		atomic_fetch_sub(&abandoned->tx_refs, 1);
+	session_scope_leave(&scope);
+	return 0;
+}
 
-	memcpy(zbuf, buf, len);
-	ret = zc_send_inner(ch, len);
-	if (ret < 0)
-		return ret;
-	return (int64_t)len;
+/* Under buf_mtx, controls track a snapshot of preceding writes. A full
+ * stream drain includes an EOF already requested by the application. */
+static bool
+stream_drain_pending(const struct dssh_channel_s *ch, const struct dssh_stream_drain *prefix)
+{
+	return prefix != NULL ? prefix->remaining != 0 : ch->tx_outstanding != 0 || ch->eof_pending;
+}
+
+/* Control sends skip their data prefix when the peer has exhausted its credit. */
+static bool
+control_prefix_pending(const struct dssh_channel_s *ch, size_t remaining)
+{
+	return remaining != 0 && atomic_load(&ch->remote_window) != 0;
+}
+
+static bool
+control_engine_busy(const struct dssh_session_s *sess)
+{
+	return atomic_load(&sess->trans.tx_owner_active) || atomic_load(&sess->trans.rekey_in_progress);
 }
 
 DSSH_PUBLIC int
 dssh_chan_poll(struct dssh_channel_s *ch, int events, int timeout_ms)
 {
-	if (ch == NULL || (events & ~(DSSH_POLL_READ | DSSH_POLL_READEXT | DSSH_POLL_WRITE | DSSH_POLL_EVENT)))
+	if (ch == NULL || (events & ~(DSSH_POLL_READ | DSSH_POLL_READEXT | DSSH_POLL_WRITE | DSSH_POLL_EVENT | DSSH_POLL_DRAINED | DSSH_POLL_CONTROL)))
 		return DSSH_ERROR_INVALID;
 	if (in_zc_rx || channel_io_forbidden(ch))
 		return DSSH_ERROR_INVALID;
-	if (ch->io_model != DSSH_IO_STREAM)
+	if (ch->io_model != DSSH_IO_STREAM && (ch->io_model != DSSH_IO_ZC || events != DSSH_POLL_CONTROL))
 		return DSSH_ERROR_INVALID;
 	struct dssh_session_s *sess = ch->sess;
 	struct timespec        ts;
-	int ret = 0;
-	if (timeout_ms > 0) {
-		ret = dssh_deadline_from_ms(&ts, timeout_ms);
-		if (ret < 0) {
-			return ret;
-		}
-	}
-	ret = mtx_lock(&ch->buf_mtx);
+	bool tx_forbidden = (events & (DSSH_POLL_WRITE | DSSH_POLL_CONTROL)) && !stream_write_context_allowed(sess);
+	int deadline_ret = timeout_ms > 0 ? dssh_deadline_from_ms(&ts, timeout_ms) : 0;
+	int ret = mtx_lock(&ch->buf_mtx);
 	if (ret != thrd_success) {
 		dssh_thrd_check(sess, ret);
 		return DSSH_ERROR_TERMINATED;
@@ -4699,9 +5744,7 @@ dssh_chan_poll(struct dssh_channel_s *ch, int events, int timeout_ms)
 		        || terminated || read_failed))
 			ready |= DSSH_POLL_READEXT;
 		if ((events & DSSH_POLL_WRITE)
-		    && (terminated
-		        || ((atomic_load_explicit(&ch->remote_window, memory_order_acquire) > 0) && ch->open
-		            && !ch->close_received && !ch->eof_sent && ch->remote_max_packet > 0)))
+		    && (tx_forbidden || terminated || stream_write_error(ch) || ch->tx_error || stream_room(ch) > 0))
 			ready |= DSSH_POLL_WRITE;
 		if ((events & DSSH_POLL_EVENT) && (ch->events.count > 0 || ch->events.has_frozen)) {
 			if (!ch->events.has_frozen) {
@@ -4716,23 +5759,45 @@ dssh_chan_poll(struct dssh_channel_s *ch, int events, int timeout_ms)
 			if (ch->events.has_frozen)
 				ready |= DSSH_POLL_EVENT;
 		}
-		if (ready || terminated) {
-			if (channel_unlock_lifecycle(sess, ch) < 0)
-				return DSSH_ERROR_TERMINATED;
-			return ready;
+		bool can_wait = !terminated;
+		if (events & DSSH_POLL_DRAINED) {
+			/* Closure retires queued output. A packet already claimed
+			 * by the sender remains pending until its send returns. */
+			if (ch->tx_packet_active)
+				can_wait = true;
+			else if (terminated || !ch->open || ch->close_received || !stream_drain_pending(ch, NULL))
+				ready |= DSSH_POLL_DRAINED;
 		}
-		if (timeout_ms == 0) {
+		if (events & DSSH_POLL_CONTROL) {
+			if (tx_forbidden || terminated || !ch->open || ch->close_received)
+				ready |= DSSH_POLL_CONTROL;
+			else if (!control_prefix_pending(ch, ch->tx_outstanding)) {
+				/* Arm before the final observation so an engine release
+				 * cannot fall between the predicate and the wait. */
+				bool busy = control_engine_busy(sess);
+				if (busy && !ready && timeout_ms && deadline_ret == 0) {
+					atomic_store(&ch->control_poll_armed, true);
+					atomic_store(&sess->control_poll_armed, true);
+					busy = control_engine_busy(sess);
+				}
+				if (!busy)
+					ready |= DSSH_POLL_CONTROL;
+			}
+		}
+		if (ready || !can_wait || timeout_ms == 0 || deadline_ret < 0) {
 			if (channel_unlock_lifecycle(sess, ch) < 0)
 				return DSSH_ERROR_TERMINATED;
-			return 0;
+			return ready || !can_wait ? ready : deadline_ret;
 		}
 		ret = timeout_ms < 0 ? cnd_wait(&ch->poll_cnd, &ch->buf_mtx)
 		    : cnd_timedwait(&ch->poll_cnd, &ch->buf_mtx, &ts);
+		if (ret == thrd_timedout) {
+			timeout_ms = 0; /* Recheck readiness under the reacquired mutex. */
+			continue;
+		}
 		if (ret != thrd_success) {
 			if (channel_unlock_lifecycle(sess, ch) < 0)
 				return DSSH_ERROR_TERMINATED;
-			if (ret == thrd_timedout)
-				return 0;
 			dssh_thrd_check(sess, ret);
 			return DSSH_ERROR_TERMINATED;
 		}
@@ -4765,6 +5830,123 @@ dssh_chan_read_event(struct dssh_channel_s *ch, struct dssh_chan_event *event)
 }
 
 DSSH_PUBLIC int
+dssh_chan_set_close_linger(struct dssh_channel_s *ch, int linger_ms)
+{
+	if (ch == NULL || linger_ms < 0 || in_zc_rx || channel_io_forbidden(ch)
+	    || ch->io_model != DSSH_IO_STREAM)
+		return DSSH_ERROR_INVALID;
+	atomic_store(&ch->close_linger_ms, linger_ms);
+	return 0;
+}
+
+enum stream_drain_mode {
+	DRAIN_CONTROL,
+	DRAIN_CLOSE
+};
+
+/* EOF drains all accepted data. Other controls follow sendable data,
+ * but may pass queued bytes once the peer exhausts its window. */
+static int
+drain_stream(struct dssh_channel_s *ch, enum stream_drain_mode mode)
+{
+	bool seal = mode == DRAIN_CLOSE;
+	if (seal && ch->io_model != DSSH_IO_STREAM)
+		return 0;
+	struct dssh_session_s *sess = ch->sess;
+	if (!tx_slot_context_allowed(sess) || tx_owner_is_current(sess))
+		return DSSH_ERROR_INVALID;
+	struct dssh_stream_drain control;
+	int ret = mtx_lock(&ch->buf_mtx);
+	if (ret != thrd_success) {
+		dssh_thrd_check(sess, ret);
+		return DSSH_ERROR_TERMINATED;
+	}
+	ret = 0;
+	bool closed = !ch->open || ch->close_received || sess->terminate;
+	if (!seal && closed) {
+		dssh_mtx_unlock(&ch->buf_mtx);
+		return DSSH_ERROR_TERMINATED;
+	}
+	/* Only the demux can finish its active key exchange. Outside rekey
+	 * the sender runs independently and needs no new credit for this wait. */
+	if (!seal && session_on_demux_thread(sess) && atomic_load(&sess->trans.rekey_in_progress)) {
+		dssh_mtx_unlock(&ch->buf_mtx);
+		return DSSH_ERROR_NOMORE;
+	}
+	const struct dssh_stream_drain *prefix = seal ? NULL : &control;
+	control.remaining = ch->tx_outstanding;
+	intmax_t timeout_ms = seal ? atomic_load(&ch->close_linger_ms) : sess->timeout_ms;
+	bool expired = seal && timeout_ms == 0;
+	bool wait = !closed && (seal ? stream_drain_pending(ch, NULL) : control_prefix_pending(ch, control.remaining));
+	if (seal && wait && !expired && session_on_demux_thread(sess)) {
+		dssh_mtx_unlock(&ch->buf_mtx);
+		return DSSH_ERROR_INVALID;
+	}
+	if (seal)
+		ch->resize_retiring = true;
+	if (seal && !ch->tx_sealed) {
+		ch->tx_sealed = true;
+		/* Future writes already fail, even while this drain waits for credit. */
+		int br = cnd_broadcast(&ch->poll_cnd);
+		if (br != thrd_success) {
+			dssh_mtx_unlock(&ch->buf_mtx);
+			dssh_thrd_check(sess, br);
+			return DSSH_ERROR_TERMINATED;
+		}
+	}
+	if (!wait) {
+		if ((stream_drain_pending(ch, prefix) || ch->drain_interrupted) && closed)
+			ret = DSSH_ERROR_TERMINATED;
+		dssh_mtx_unlock(&ch->buf_mtx);
+		return ret;
+	}
+	/* Each caller owns its record until it unlinks it under this mutex. */
+	if (!seal) {
+		control.next = ch->tx_drains;
+		ch->tx_drains = &control;
+	}
+	struct timespec deadline;
+	bool timed = timeout_ms > 0;
+	ret = timed ? dssh_deadline_from_ms(&deadline, timeout_ms) : 0;
+	while (ret == 0 && stream_drain_pending(ch, prefix) && ch->open && !ch->close_received && !sess->terminate
+	    && (seal || atomic_load(&ch->remote_window) != 0)) {
+		/* The sender may have completed the drain while the timed wait
+		 * was reacquiring buf_mtx. Only time out if we still need to wait. */
+		if (expired) {
+			ret = DSSH_ERROR_TIMEOUT;
+			break;
+		}
+		int wr = timed ? cnd_timedwait(&ch->poll_cnd, &ch->buf_mtx, &deadline)
+		    : cnd_wait(&ch->poll_cnd, &ch->buf_mtx);
+		if (wr == thrd_timedout)
+			expired = true;
+		else if (wr != thrd_success)
+			ret = DSSH_ERROR_TERMINATED;
+	}
+	bool wait_failed = ret < 0 && ret != DSSH_ERROR_TIMEOUT;
+	if ((!seal || stream_drain_pending(ch, prefix) || ch->drain_interrupted) && (!ch->open || ch->close_received || sess->terminate))
+		ret = DSSH_ERROR_TERMINATED;
+	if (seal && ret == DSSH_ERROR_TIMEOUT) {
+		/* Stop the sender before exit-status can release the engine
+		 * to it. Only a packet the sender already claimed may finish. */
+		ch->open = false;
+		discard_queued_stream(ch);
+	}
+	if (!seal) {
+		struct dssh_stream_drain **link = &ch->tx_drains;
+		while (*link != &control)
+			link = &(*link)->next;
+		*link = control.next;
+	}
+	dssh_mtx_unlock(&ch->buf_mtx);
+	if (wait_failed) {
+		session_set_terminate(sess);
+		return DSSH_ERROR_TERMINATED;
+	}
+	return ret;
+}
+
+DSSH_PUBLIC int
 dssh_chan_shutwr(struct dssh_channel_s *ch)
 {
 	if (ch == NULL)
@@ -4773,7 +5955,38 @@ dssh_chan_shutwr(struct dssh_channel_s *ch)
 		return DSSH_ERROR_INVALID;
 	if (in_zc_rx)
 		return DSSH_ERROR_INVALID;
-	return send_eof(ch->sess, ch);
+	struct dssh_session_s *sess = ch->sess;
+	if (ch->io_model != DSSH_IO_STREAM)
+		return send_eof(sess, ch);
+	if (!tx_slot_context_allowed(sess) || tx_owner_is_current(sess))
+		return DSSH_ERROR_INVALID;
+	int lr = mtx_lock(&ch->buf_mtx);
+	if (lr != thrd_success) {
+		dssh_thrd_check(sess, lr);
+		return DSSH_ERROR_TERMINATED;
+	}
+	if (ch->eof_sent || ch->close_sent) {
+		dssh_mtx_unlock(&ch->buf_mtx);
+		return 0;
+	}
+	if (!ch->open || ch->close_received || sess->terminate) {
+		dssh_mtx_unlock(&ch->buf_mtx);
+		return DSSH_ERROR_TERMINATED;
+	}
+	ch->tx_sealed = true;
+	ch->eof_pending = true;
+	bool queue = ch->tx_outstanding == 0;
+	if (queue)
+		mark_stream_queued(ch, true);
+	lr = cnd_broadcast(&ch->poll_cnd);
+	dssh_mtx_unlock(&ch->buf_mtx);
+	if (lr != thrd_success) {
+		dssh_thrd_check(sess, lr);
+		return DSSH_ERROR_TERMINATED;
+	}
+	if (queue)
+		tx_wake_owners(sess);
+	return sess->terminate ? DSSH_ERROR_TERMINATED : 0;
 }
 
 /* Status/EOF are best effort during disposal. Their helpers already apply
@@ -4804,16 +6017,25 @@ dssh_chan_close(struct dssh_channel_s *ch, int64_t exit_code)
 		scope->cancelled = true;
 		return 0;
 	}
-	if (channel_io_forbidden(ch))
+	if (!tx_slot_context_allowed(sess))
 		return DSSH_ERROR_INVALID;
-	int ret;
+	/* Even an idle channel needs the packet engine to send CLOSE.
+	 * The demux must return from its callback to complete its rekey. */
+	if (session_on_demux_thread(sess) && atomic_load(&sess->trans.rekey_in_progress))
+		return DSSH_ERROR_INVALID;
+	int ret = drain_stream(ch, DRAIN_CLOSE);
+	if (ret == DSSH_ERROR_INVALID)
+		return ret;
+	bool drained = ret == 0;
 	if (!sess->trans.client && exit_code >= 0 && exit_code <= UINT32_MAX) {
 		uint32_t ec = (uint32_t)exit_code;
 		ret = dssh_conn_send_exit_status(sess, ch, ec);
 		close_optional_packet_result(sess, ret);
 	}
-	ret = send_eof(sess, ch);
-	close_optional_packet_result(sess, ret);
+	if (drained) {
+		ret = send_eof(sess, ch);
+		close_optional_packet_result(sess, ret);
+	}
 	ret = conn_close(sess, ch);
 	if (ret < 0)
 		session_set_terminate(sess);
@@ -4823,6 +6045,25 @@ dssh_chan_close(struct dssh_channel_s *ch, int64_t exit_code)
 	event_queue_free(&ch->events);
 	cleanup_channel_buffers(ch);
 	free_channel(ch);
+	return 0;
+}
+
+/* Recheck the channel after the prefix drain and packet-engine wait. */
+static int
+begin_channel_control(struct dssh_channel_s *ch, size_t length, uint8_t **msg)
+{
+	int ret = drain_stream(ch, DRAIN_CONTROL);
+	if (ret < 0)
+		return ret;
+	ret = begin_channel_packet(ch->sess, ch, SSH_MSG_CHANNEL_REQUEST, length, msg);
+	if (ret != 0)
+		return ret < 0 ? ret : DSSH_ERROR_TERMINATED;
+	bool closed = ch->close_received || !ch->open;
+	dssh_mtx_unlock(&ch->buf_mtx);
+	if (closed) {
+		send_cancel(ch->sess);
+		return DSSH_ERROR_TERMINATED;
+	}
 	return 0;
 }
 
@@ -4842,10 +6083,9 @@ dssh_chan_send_signal(struct dssh_channel_s *ch, const char *signal_name)
 	if (slen > UINT32_MAX || slen > SIZE_MAX - fixed)
 		return DSSH_ERROR_INVALID;
 	uint8_t *msg;
-	int ret = begin_channel_packet(sess, ch, SSH_MSG_CHANNEL_REQUEST, fixed + slen, &msg);
-	if (ret != 0)
-		return ret < 0 ? ret : DSSH_ERROR_TERMINATED;
-	dssh_mtx_unlock(&ch->buf_mtx);
+	int ret = begin_channel_control(ch, fixed + slen, &msg);
+	if (ret < 0)
+		return ret;
 	size_t pos = 0;
 	msg[pos++] = SSH_MSG_CHANNEL_REQUEST;
 	DSSH_PUT_U32(ch->remote_id, msg, &pos);
@@ -4878,11 +6118,10 @@ dssh_chan_send_window_change(struct dssh_channel_s *ch, uint32_t cols, uint32_t 
 	size_t rtlen = sizeof(str_window_change) - 1;
 	size_t total = CHAN_REQUEST_FIXED + rtlen + sizeof(extra);
 	uint8_t *msg;
-	int ret = begin_channel_packet(sess, ch, SSH_MSG_CHANNEL_REQUEST, total, &msg);
-	if (ret != 0)
-		return ret < 0 ? ret : DSSH_ERROR_TERMINATED;
+	int ret = begin_channel_control(ch, total, &msg);
+	if (ret < 0)
+		return ret;
 	uint32_t remote = ch->remote_id;
-	dssh_mtx_unlock(&ch->buf_mtx);
 	size_t pos = 0;
 	msg[pos++] = SSH_MSG_CHANNEL_REQUEST;
 	DSSH_PUT_U32(remote, msg, &pos);
@@ -4910,11 +6149,10 @@ dssh_chan_send_break(struct dssh_channel_s *ch, uint32_t length)
 	size_t rtlen = sizeof("break") - 1;
 	size_t total = CHAN_REQUEST_FIXED + rtlen + sizeof(extra);
 	uint8_t *msg;
-	int ret = begin_channel_packet(sess, ch, SSH_MSG_CHANNEL_REQUEST, total, &msg);
-	if (ret != 0)
-		return ret < 0 ? ret : DSSH_ERROR_TERMINATED;
+	int ret = begin_channel_control(ch, total, &msg);
+	if (ret < 0)
+		return ret;
 	uint32_t remote = ch->remote_id;
-	dssh_mtx_unlock(&ch->buf_mtx);
 	size_t pos = 0;
 	msg[pos++] = SSH_MSG_CHANNEL_REQUEST;
 	DSSH_PUT_U32(remote, msg, &pos);
@@ -5155,7 +6393,7 @@ dssh_session_set_event_cb(struct dssh_session_s *sess, dssh_chan_event_cb cb, vo
 		return DSSH_ERROR_INVALID;
 	if (connection_api_forbidden(sess))
 		return DSSH_ERROR_INVALID;
-	if (sess->demux_running)
+	if (sess->conn_initialized)
 		return DSSH_ERROR_TOOLATE;
 	sess->default_event_cb     = cb;
 	sess->default_event_cbdata = cbdata;
@@ -5182,7 +6420,7 @@ dssh_session_set_break_cb(struct dssh_session_s *sess, dssh_chan_break_cb cb, vo
 {
 	if (sess == NULL || connection_api_forbidden(sess))
 		return DSSH_ERROR_INVALID;
-	if (sess->demux_running)
+	if (sess->conn_initialized)
 		return DSSH_ERROR_TOOLATE;
 	sess->default_break_cb = cb;
 	sess->default_break_cbdata = cbdata;
@@ -5196,7 +6434,7 @@ dssh_session_set_max_events(struct dssh_session_s *sess, size_t max_events)
 		return DSSH_ERROR_INVALID;
 	if (connection_api_forbidden(sess))
 		return DSSH_ERROR_INVALID;
-	if (sess->demux_running)
+	if (sess->conn_initialized)
 		return DSSH_ERROR_TOOLATE;
 	sess->default_max_events = max_events;
 	return 0;
@@ -5695,6 +6933,11 @@ chan_accept_inner(struct dssh_session_s *sess, const struct dssh_chan_accept_cbs
 			res = bytebuf_init(&stderr_buffer, buffer_size);
 			if (res < 0)
 				goto accept_storage_failure;
+			if (ch->tx_limit == 0)
+				ch->tx_limit = buffer_size;
+			res = bytebuf_resize(&ch->tx_buf, ch->tx_limit, true);
+			if (res < 0)
+				goto accept_storage_failure;
 		}
 		res = mtx_lock(&ch->buf_mtx);
 		if (res != thrd_success) {
@@ -5742,6 +6985,7 @@ chan_accept_inner(struct dssh_session_s *sess, const struct dssh_chan_accept_cbs
 		return ch;
 
 accept_storage_failure:
+		bytebuf_free(&ch->tx_buf);
 		bytebuf_free(&stdout_buffer);
 		bytebuf_free(&stderr_buffer);
 		/* A validated terminal request is still occupied and has not yet

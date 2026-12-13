@@ -242,6 +242,49 @@ close_reservation_case(unsigned role, unsigned gather, unsigned same, unsigned s
 }
 
 static int
+test_cross_session_close_reservation(void)
+{
+	struct conn_ctx ctx;
+	ASSERT_OK(conn_setup(&ctx));
+	struct close_reservation_open client = {0}, server = {0};
+	ASSERT_TRUE(close_reservation_pair(&ctx, &client, 0));
+	ASSERT_TRUE(close_reservation_pair(&ctx, &server, 1));
+	dssh_channel owner = client.channels.client_ch;
+	dssh_channel target = server.channels.server_ch;
+	ASSERT_TRUE(close_reservation_credit(owner));
+
+	uint8_t *buffer = NULL;
+	size_t capacity = 0;
+	ASSERT_OK(dssh_chan_zc_getbuf(owner, 0, &buffer, &capacity));
+	if (buffer == NULL || capacity < sizeof(close_reservation_bytes)) {
+		ASSERT_OK(dssh_chan_zc_cancel(owner));
+		conn_cleanup(&ctx);
+		return TEST_FAIL;
+	}
+	memcpy(buffer, close_reservation_bytes, sizeof(close_reservation_bytes));
+	struct close_outcome_lifetime watch = {.handle = target};
+	dssh_test_alloc_observe_frees(close_outcome_observe_free, &watch);
+	int closed = dssh_chan_close(target, 0);
+	dssh_test_alloc_observe_frees(NULL, NULL);
+	int sent = dssh_chan_zc_send(owner, sizeof(close_reservation_bytes));
+	ASSERT_EQ(closed, DSSH_ERROR_INVALID);
+	ASSERT_EQ_U(watch.frees, 0);
+	ASSERT_OK(sent);
+	ASSERT_FALSE(dssh_session_is_terminated(ctx.server));
+
+	uint8_t received[sizeof(close_reservation_bytes)];
+	ASSERT_TRUE(stream_body_read_all(client.channels.server_ch, 0, received, sizeof(received)));
+	ASSERT_MEM_EQ(received, close_reservation_bytes, sizeof(received));
+	ASSERT_OK(dssh_chan_close(target, 0));
+	ASSERT_EQ(dssh_chan_poll(server.channels.client_ch, DSSH_POLL_READ, 5000), DSSH_POLL_READ);
+	ASSERT_EQ(dssh_chan_read(server.channels.client_ch, 0, received, sizeof(received)), 0);
+	ASSERT_FALSE(dssh_session_is_terminated(ctx.client));
+	ASSERT_FALSE(dssh_session_is_terminated(ctx.server));
+	conn_cleanup(&ctx);
+	return TEST_PASS;
+}
+
+static int
 test_close_reservation(void)
 {
 	unsigned cases = 0;

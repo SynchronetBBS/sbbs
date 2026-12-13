@@ -670,16 +670,17 @@ auth_sign(struct dssh_bytes_result *output_result, const uint8_t *data, size_t d
 		*len = 1;
 		return test_auth_output_finish(output_result, fixture_output, fixture_length, 0);
 	}
-	*out = test_auth_output_alloc(output_result, 1);
+	size_t blob_len = active->stage == 14 ? 2 : 1;
+	*out = test_auth_output_alloc(output_result, blob_len);
 	if (*out == NULL)
 		return test_auth_output_finish(output_result, fixture_output, fixture_length, DSSH_ERROR_ALLOC);
-	(*out)[0] = 7;
+	memset(*out, 7, blob_len);
 	struct test_auth_output *owner = output_result->lease.owner;
 	owner->observe_release = observe_signature_release;
 	owner->observe_data = active;
 	active->signature_watched = true;
 	if (active->stage != 9)
-		*len = active->stage == 11 ? SIZE_MAX : 1;
+		*len = active->stage == 11 ? SIZE_MAX : blob_len;
 	return test_auth_output_finish(output_result, fixture_output, fixture_length, active->stage == 2 ? active->result : 0);
 }
 
@@ -716,6 +717,7 @@ register_auth_module(void)
 	memcpy(ka->name, "contract-key", sizeof("contract-key"));
 	ka->pubkey = auth_pubkey;
 	ka->sign = auth_sign;
+	ka->max_signature_len = 1;
 	ka->verify = auth_verify;
 	ka->haskey = auth_haskey;
 	ka->flags = DSSH_KEY_ALGO_FLAG_SIGNATURE_CAPABLE;
@@ -729,7 +731,7 @@ register_auth_module(void)
 static int
 test_auth_client_results(void)
 {
-	const unsigned stages[] = { 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 };
+	const unsigned stages[] = { 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 };
 	const int results[] = { DSSH_ERROR_INIT, 1 };
 	for (size_t i = 0; i < sizeof(stages) / sizeof(stages[0]); i++) {
 #if SIZE_MAX <= UINT32_MAX
@@ -763,7 +765,7 @@ test_auth_client_results(void)
 				}
 			}
 			dssh_session_cleanup(sess);
-			if (stages[i] >= 12)
+			if (stages[i] == 12 || stages[i] == 13)
 				valid = valid && fixture.signature_storage == 7;
 			if (fixture.signature_watched)
 				valid = fixture.signature_released && fixture.signature_cleared && valid;

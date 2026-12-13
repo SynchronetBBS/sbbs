@@ -104,6 +104,7 @@ void dssh_test_detach_observe(atomic_bool *waiting);
 /*
  * Channel buffer primitives from ssh-conn.c (DSSH_TESTABLE).
  */
+int bytebuf_resize(struct dssh_bytebuf *b, size_t capacity, bool tagged);
 int bytebuf_init(struct dssh_bytebuf *b, size_t capacity);
 void bytebuf_free(struct dssh_bytebuf *b);
 size_t bytebuf_write(struct dssh_bytebuf *b,

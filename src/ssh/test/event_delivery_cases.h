@@ -264,7 +264,10 @@ event_peer_case(bool zc)
 	uint8_t data[] = {1, 2, 3};
 	ASSERT_EQ(dssh_chan_write(fixture.open.client_ch, 0, data, 3), 3);
 	ASSERT_EQ(dssh_chan_write(fixture.open.client_ch, 1, data, 2), 2);
-	for (size_t i = 0; i < sizeof(types) / sizeof(types[0]); i++)
+	/* The public signal orders both accepted writes before the first event.
+	 * Subsequent raw packets exercise the peer-only request encodings. */
+	ASSERT_EQ(dssh_chan_send_signal(fixture.open.client_ch, "TERM"), 0);
+	for (size_t i = 1; i < sizeof(types) / sizeof(types[0]); i++)
 		ASSERT_EQ(event_send(&fixture, types[i], false), 0);
 	bool delivered = dssh_test_wait_int(&capture.count, 6);
 	conn_cleanup(&fixture.ctx);

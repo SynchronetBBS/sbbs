@@ -11,7 +11,7 @@ A from-scratch SSH library in standard C17 implementing the core SSH protocol:
 - RFC 4419 — Diffie-Hellman Group Exchange
 - RFC 6668 — SHA-2 Data Integrity Verification
 - RFC 8160 — IUTF8 Terminal Mode
-- RFC 8308 — Base extension negotiation and `server-sig-algs` ([scope](docs/release-1.0-evidence/ext-info-implementation.md))
+- [RFC 8308](standards/rfc8308.txt) — Base extension negotiation and `server-sig-algs`
 - RFC 8332 — RSA SHA-256 and SHA-512 Signature Algorithms
 - RFC 8709 — Ed25519 Host Key Algorithm
 - RFC 8731 — curve25519-sha256 Key Exchange
@@ -56,9 +56,9 @@ cmake --build build -j8
 ```
 
 Produces `libdeucessh.a` (static) and `libdeucessh.so` (shared).
-The v1.0 package version is 1.0.0 and the shared-library ABI major is 1.
-All public functions have interface version 1.0: ELF uses `DEUCESSH_1.0`;
-macOS and Windows bind to names ending in `_v1_0`. Ordinary C calls keep their
+The package version is 1.0.0 and the shared-library ABI major is 1.
+All public functions use the `DEUCESSH_1.0` symbol version on ELF and
+the `_v1_0` suffix on macOS and Windows. Ordinary C calls keep their
 existing spelling through the public headers. Install `deucessh-abi.h` with
 the other headers, and rebuild pre-1.0 consumers. Link DeuceSSH explicitly at
 the final consumer link so its ABI requirements are recorded. See the
@@ -931,7 +931,10 @@ handshake_with_language_preferences(dssh_session sess, char *peer, size_t capaci
 `dssh_session_get_languages()` reads a configured local field. Setters can
 update that configuration during a session. Both local fields are captured
 together when an outgoing KEXINIT is built, and a later update applies to a
-subsequent offer. Peer getters report the latest validated peer KEXINIT,
+subsequent offer. Either list can grow between exchanges. The complete
+KEXINIT must fit in one packet using the compression and keys already in
+effect. If a later update makes that offer too large to send, rekey fails
+and the session terminates. Peer getters report the latest validated peer KEXINIT,
 including rekey updates. The application chooses how to use the preferences.
 
 ## Custom Algorithm Modules
@@ -1063,8 +1066,15 @@ The transport uses each old context through NEWKEYS before resetting it.
 
 `bound` supplies a nondecreasing maximum compressed length, including flush
 overhead, valid for every input and all future states of that context.
-Compression may increase payload length. The transport computes a safe input
-capacity from this bound before exposing writable packet buffers. Return
+Compression may increase payload length. For each new outbound compression
+context, the transport finds the largest uncompressed input whose bound fits
+the wire buffer after framing, padding, and MAC. A compressor can therefore
+lower the usable payload capacity even when the buffer stays the same size.
+Key setup checks that this capacity can carry the local rekey offer using both
+language lists configured at NEWKEYS. It also checks the largest local method
+packet from this exchange and the method's reported rekey requirement.
+Finite-field DH reserves room for a full-width public value and any SSH sign
+byte for the negotiated group. Return
 `DSSH_ERROR_TOOLONG` if the bound cannot be represented in `size_t`.
 
 Transforms receive disjoint library buffers borrowed only for that call. They
@@ -1190,6 +1200,7 @@ int register_my_key_algo(void)
     ka->key_bits = my_key_bits; /* NULL ok: 0 passed to verify cb */
     ka->ctx = NULL;     /* set by generate/load */
     ka->flags = DSSH_KEY_ALGO_FLAG_SIGNATURE_CAPABLE;
+    ka->max_signature_len = 0; /* fixed blob length for a given key */
     memcpy(ka->name, name, sizeof(name));
     int ret = dssh_transport_register_key_algo(ka);
     if (ret < 0)
@@ -1202,7 +1213,10 @@ The `struct dssh_key_algo_s` (typedef `dssh_key_algo`) is defined in
 `deucessh-key-algo.h`.  Key blobs and signature blobs use the SSH wire
 format defined in the relevant RFC for the algorithm.  Use
 `dssh_key_algo_set_ctx()` (from `deucessh-algorithms.h`) to store key
-material on the registration entry.
+material on the registration entry. Signers whose encoded SSH signature length
+can vary for the same key must set `max_signature_len` to an upper bound on the
+complete signature blob. Built-in server KEX methods use it to check whether a
+future signed reply fits the negotiated outbound packet capacity.
 
 Signature results start zeroed and remain immutable until their release callback.
 The producer knows its actual capacities and clears owned storage before freeing
@@ -1438,7 +1452,7 @@ dssh_chan_params_free(&cp);
 |----------|---------|
 | `dssh_chan_params_init(p, type)` | Set type and defaults |
 | `dssh_chan_params_free(p)` | Release heap storage |
-| `dssh_chan_params_set_max_window(p, max)` | Max window size (0 = 2 MiB default) |
+| `dssh_chan_params_set_max_window(p, max)` | Local receive window in bytes (0 = 2 MiB default). See [Windowing](#windowing). |
 | `dssh_chan_params_set_pty(p, enable)` | Enable/disable PTY |
 | `dssh_chan_params_set_accept_early_data(p, enable)` | Accept pre-setup data from broken servers (see below) |
 | `dssh_chan_params_set_term(p, term)` | Terminal type string |
@@ -1589,16 +1603,16 @@ int64_t w = dssh_chan_write(ch, 1, buf, len);
 ```
 
 Return values follow non-blocking POSIX semantics:
-- `> 0`: bytes transferred
+- `> 0`: bytes read, or bytes accepted for asynchronous transmission
 - `0`: read — EOF (peer sent `CHANNEL_EOF` / `CHANNEL_CLOSE`, or
   the session has terminated and the bytebuf is drained).
   Write — only when `bufsz == 0`.
 - `DSSH_ERROR_NOMORE`: would block (analogous to POSIX
   `-1/EAGAIN`).  Read returns this when the bytebuf is empty but
-  no EOF has arrived; write returns it when the remote send
-  window is full. Readiness is a snapshot: another caller can consume data
-  or send-window credit after poll returns, so the next operation must
-  still handle `DSSH_ERROR_NOMORE`.
+  no EOF has arrived. Write returns it when the local TX queue is full.
+  Other channels cannot consume the capacity reported by a writable poll.
+  Writers and size changes on the same channel require application serialization
+  when relying on that result.
 - `< 0` (other): `DSSH_ERROR_*`
 
 The peek form (`buf == NULL, bufsz == 0`) always returns the
@@ -1620,20 +1634,59 @@ until its owner finishes or cancels it.
 |------|---------|
 | `DSSH_POLL_READ` | stdout data, EOF, or a retained read error available |
 | `DSSH_POLL_READEXT` | stderr data, EOF, or a retained read error available |
-| `DSSH_POLL_WRITE` | send window has space |
+| `DSSH_POLL_WRITE` | a nonempty write on this thread can accept bytes or report an error other than `DSSH_ERROR_NOMORE` |
+| `DSSH_POLL_CONTROL` | a signal, window-change, or BREAK can acquire the packet engine immediately or report an immediate error |
+| `DSSH_POLL_DRAINED` | no local stream data or requested EOF remains to transmit |
 | `DSSH_POLL_EVENT` | event ready (signal, window-change, etc.) |
 
-`dssh_chan_poll()` returns the bitwise-OR of fired flags; 0 means
-"no events before timeout".  When the session is terminated
-(`dssh_session_is_terminated()` is true), every requested data flag
-is surfaced as ready — POSIX `POLLHUP` semantics — so the caller's
-next `dssh_chan_read` returns 0 (EOF) once the bytebuf is drained
-and any retained read error has been reported,
-and `dssh_chan_write` returns a negative error.  A poll loop
-therefore exits naturally through the subsequent read/write rather
-than spinning on a 0 return.  `DSSH_POLL_EVENT` is unaffected by
-termination; use the data flags or the terminate callback to
-detect it.
+`dssh_chan_poll(ch, events, timeout_ms)` waits for any flag in `events`.
+Pass one flag or combine several with `|`. A positive timeout gives the
+whole call one deadline in milliseconds, zero checks once, and a negative
+timeout waits indefinitely. A positive result contains all requested flags
+that are ready. Each bit is an independent choice from the same snapshot.
+Performing one operation can change readiness for the others. For example,
+when WRITE and CONTROL are both ready, a write can put data ahead of a
+subsequent signal. Poll again after the write if the signal must avoid a wait.
+Check for a negative error before testing the bits.
+
+If a nonempty write returns `DSSH_ERROR_NOMORE`, poll for `DSSH_POLL_WRITE`
+to wait for room in the local TX queue. If the write would immediately
+report another error, poll returns `DSSH_POLL_WRITE` even with a full queue.
+The subsequent write reports the error. For example, a thread holding a
+zero-copy TX reservation gets `DSSH_POLL_WRITE` because its own stream write
+would return `DSSH_ERROR_INVALID`.
+
+If the peer advertises a maximum channel packet size of zero, an open stream
+channel reports `DSSH_POLL_WRITE` immediately. Every nonempty write exceeds
+that fixed limit and returns `DSSH_ERROR_TOOLONG`. Reads and channel controls
+remain available.
+
+`DSSH_POLL_DRAINED` is ready when this channel has no data or requested EOF
+left to send. Data waiting for peer credit is still pending. If the channel
+closes or the session terminates, discarded output ceases to be pending.
+A send already in flight stays pending until it returns. Both successful
+transmission and discarding the last queued bytes can therefore make the
+same flag ready.
+
+For example, a poll for `DSSH_POLL_WRITE | DSSH_POLL_DRAINED` returns both
+flags if the peer closes while all remaining output is queued. If a send is
+still in flight, the same poll returns `DSSH_POLL_WRITE` immediately. The
+caller can then poll for `DSSH_POLL_DRAINED` alone to wait for that send.
+
+On session termination, each requested read or write flag becomes ready.
+Reads report any retained error, deliver buffered bytes, then return zero
+for EOF. A nonempty write returns a negative error. An event-only poll
+returns `DSSH_POLL_EVENT` for a queued event or zero if none remains.
+
+In a callback that permits polling on the demux thread, waiting delays
+incoming window adjustments until the callback returns. An outstanding
+zero-copy TX reservation keeps the session sender from transmitting queued
+bytes until the owner sends or cancels it.
+
+A local half-close wakes write pollers as soon as it seals the write side.
+A peer CLOSE also wakes them. A nonempty write then returns
+`DSSH_ERROR_TERMINATED` while the session can continue serving other channels.
+Peer EOF alone leaves the local write side open.
 
 ### Channel getters
 
@@ -1660,6 +1713,36 @@ dssh_chan_close(ch, 0);
 dssh_chan_close(ch, -1);
 ```
 
+On a stream channel, `dssh_chan_shutwr()` seals further writes, queues EOF
+behind accepted bytes and returns. The channel remains readable. Use
+`dssh_chan_poll(ch, DSSH_POLL_DRAINED, timeout_ms)` to wait until the sender has no more
+work on this channel. This flag is also ready on an idle open channel.
+Subsequent writes can clear it. See [Poll events](#poll-events) for mixed
+waits and drain outcomes during closure.
+
+Full close gives the drain five seconds by default. Set the total wait with
+`dssh_chan_set_close_linger(ch, milliseconds)` before closing. Zero skips the
+wait. If linger expires or peer CLOSE interrupts a pending drain, full close
+discards queued bytes and skips the queued EOF. A packet already claimed by
+the sender may finish. If all prior output was sent before peer CLOSE
+arrives, ordinary close still attempts EOF before the reciprocal CLOSE.
+The example servers wait up to five seconds for output to drain before
+sending exit status 0. If the wait expires, they close with exit status 1.
+
+Calling full close from a demux callback during rekey returns
+`DSSH_ERROR_INVALID` and retains the handle, even on an idle channel.
+The same applies when the callback would have to wait for stream data to drain.
+
+Signal, window-change, and BREAK return success once the local transport has
+sent the request. They wait for earlier writes while the peer has credit and
+can pass bytes stalled on a zero window. Later writes do not extend that wait.
+Use `DSSH_POLL_CONTROL` to check whether any one of these requests can proceed
+without waiting for earlier writes, another sender, or rekey. The transport
+I/O callback can still block. Zero-copy channels support CONTROL alone.
+An otherwise permitted demux callback gets `DSSH_ERROR_NOMORE` if its own
+active rekey must finish first. Use a zero-timeout poll in that callback and
+return so the exchange can finish.
+
 An ordinary `dssh_chan_close()` consumes the channel handle on every return;
 do not retry or reuse it after an error. Packet sends are best effort: zero
 reports local disposal, including when sending fails or the session was already
@@ -1671,8 +1754,9 @@ On a server, `exit_code` in `[0, UINT32_MAX]` selects the status packet. All oth
 exit-status. No status argument produces an invalid-argument error.
 
 Calls forbidden by callback or TX-reservation context return
-`DSSH_ERROR_INVALID` without consuming the handle. Finish or cancel the caller's
-same-session zero-copy reservation before closing a channel. The existing
+`DSSH_ERROR_INVALID` without consuming the handle. Before an ordinary close,
+finish or cancel any zero-copy TX reservation held by the calling thread,
+including one on another session. The existing
 server setup callback exception records cancellation and defers retirement
 until that callback returns. Stop other application use before ordinary close.
 
@@ -1735,11 +1819,82 @@ the handler unset.
 
 ### Windowing
 
-The library manages flow control automatically.  The max window size
-is set per-channel via `dssh_chan_params_set_max_window()` (default
-2 MiB).  WINDOW_ADJUST messages are sent automatically when the
-application drains read buffers.  Window arithmetic is clamped at
-2^32-1.
+`max_window` sets how many bytes the peer may send on this channel before
+it needs more credit. Ordinary data and stderr share one receive window.
+The peer sets its own receive window for data you send. Set the local window
+with `dssh_chan_params_set_max_window()` when opening a channel or with
+`result->max_window` in the server's terminal request callback. Zero selects
+the 2 MiB default.
+
+In stream mode, the peer can spend the entire window on either stream, so
+DeuceSSH allocates two receive rings, each the size of the window. A 64 KiB
+window costs 128 KiB of receive storage per channel. A larger window lets the
+peer send more while a credit update is in transit and costs more memory
+for every open stream channel.
+
+As the application drains the rings, DeuceSSH sends `WINDOW_ADJUST` when
+outstanding credit falls below half the target and both rings have space
+for the additional credit. If the reader stalls, the peer eventually uses
+up that channel's credit. The receive thread can keep dispatching packets
+for other channels. Window arithmetic is clamped at 2^32-1.
+
+### Stream transmit capacity and live sizing
+
+Each stream channel has a bounded TX queue shared by its ordinary and stderr
+writes. A successful write accepts a prefix that the application may immediately
+reuse. The session sender transmits those bytes in order when the peer grants
+credit. Queued and in-flight bytes count against the local limit until the
+transport callback completes. A blocked send or rekey allows other stream
+channels to continue accepting writes into their own queues. When the packet
+engine is idle, an eligible write copies directly into the transport packet.
+The sender completes both paths. If a data or EOF transmission fails fatally,
+the session terminates and the diagnostic callback receives the send error code.
+If the active key reaches its hard packet limit and refuses a stream send,
+the session terminates and wakes drain waiters.
+After a successful rekey, the sender splits queued data to fit the new packet
+capacity and the available peer credit.
+Serialize competing writers and size changes on the same channel when relying
+on a poll result.
+
+The public zero-copy calls reserve the packet engine and complete the send on
+the calling thread.
+
+The initial TX limit inherits the effective local RX window. An application
+can select a different initial limit with `dssh_chan_open_with_tx_buffer()`
+or call `dssh_chan_set_tx_buffer_size()` inside a server terminal request
+callback. Stream storage is allocated at setup. Budget for two receive rings,
+one TX ring, and one stream-identification bit per TX payload byte.
+
+On a live stream channel, `dssh_chan_set_tx_buffer_size(ch, bytes)` and
+`dssh_chan_set_rx_window(ch, bytes)` take independent positive byte counts.
+If this thread holds a buffer from `dssh_chan_zc_getbuf(a, ...)`, it can call
+`dssh_chan_set_rx_window(b, bytes)` when both channels were opened or accepted
+with the same `dssh_session` handle. If you used different handles, first call
+`dssh_chan_zc_send(a, len)` or `dssh_chan_zc_cancel(a)`. Each successful
+`dssh_session_init()` call creates a separate handle, even for the same host.
+The existing rings stay usable while the library allocates new storage. Under
+the channel's buffer mutex it copies the currently queued bytes in order and
+installs the new ring. During a resize, budget for both allocations.
+A larger limit takes effect once the TX ring or both RX rings have sufficient
+storage. If the second RX allocation fails, the previous window and buffered
+data remain valid. Retrying reuses the first ring's additional space.
+A concurrent setter that supersedes an allocation in progress causes the
+earlier setter to return `DSSH_ERROR_TOOLATE`.
+
+A smaller TX limit restricts new writes immediately. A smaller RX target
+reduces an unsent window adjustment to fit the new target. Credit already
+advertised or in flight remains committed.
+If outstanding obligations prevent immediate reclamation, a per-session worker
+shrinks the rings once their contents and obligations fit. The session starts
+this worker on the first deferred shrink. A quiet peer can defer an RX shrink
+until the peer spends that credit or sends EOF or CLOSE. After a deferred
+allocation failure, the next applicable stream operation reports the error.
+An immediate failure to reclaim storage is reported by the setter. In both
+cases the smaller limit still applies and repeating the setter retries reclamation.
+Before an ordinary `dssh_chan_close()`, wait for all other application calls
+on the channel, including both size setters, to return. A setter can return while
+the library still has a deferred shrink to perform. Close cancels queued
+shrinks and waits for any shrink the library worker has already started.
 
 ### Demux thread
 
@@ -1755,7 +1910,7 @@ demux thread also handles:
 - Data after peer EOF/CLOSE — discarded
 - Rekeying, global requests, IGNORE/DEBUG/UNIMPLEMENTED — transparent
 
-`dssh_session_stop()` requests termination, joins the demux thread and
+`dssh_session_stop()` requests termination, joins the demux and stream sender threads and
 frees channel resources. `dssh_session_cleanup()` also stops the session
 before freeing its transport state. First stop and join application threads
 using the session or its channels, and serialize start, stop and cleanup calls.
@@ -1790,6 +1945,9 @@ queued and pulled independently.
 ```c
 int ev = dssh_chan_poll(ch,
     DSSH_POLL_READ | DSSH_POLL_READEXT | DSSH_POLL_EVENT, -1);
+
+if (ev < 0)
+    return ev;
 
 if (ev & DSSH_POLL_EVENT) {
     struct dssh_chan_event event;
@@ -1948,10 +2106,8 @@ my_shell_cb(dssh_channel ch,
     const struct dssh_chan_params *params,
     struct dssh_chan_accept_result *result, void *cbdata)
 {
-    /* result is pre-filled with defaults:
-     *   max_window = 0 (2 MiB default)
-     *   zc_cb = NULL (stream mode)
-     * Set zc_cb for zero-copy mode. */
+    /* Budget 4 KiB for each RX ring and 4 KiB of TX payload for this shell. */
+    result->max_window = 4096;
     return 0;  /* accept */
 }
 ```
@@ -2035,11 +2191,11 @@ wakes waiters.  Transport sends use a short state mutex to hand off exclusive
 packet-engine ownership; packet construction, cryptographic callbacks, and
 application I/O callbacks run after that mutex is released.
 
-During rekeying, application-layer sends (message type >= 50) are
-blocked until NEWKEYS completes.
+During rekey, channel data stays queued until NEWKEYS completes. Direct ZC
+callers reserve the session packet engine and send synchronously.
 
-Failure to release a valid owned internal mutex, or to join the valid joinable
-owned demux under the lifecycle preconditions, calls `abort()`. These internal
+Failure to release a valid owned internal mutex, or to join an owned demux or
+sender thread under the lifecycle preconditions, calls `abort()`. These internal
 ownership failures have no retry or partial-cleanup contract. Ordinary resource,
 I/O, acquisition and timeout errors retain their documented error handling.
 
@@ -2129,7 +2285,7 @@ dssh_session_set_log_cb(sess, my_log, my_log_state);
 dssh_session_set_log_level(sess, DSSH_LOG_WARNING);
 ```
 
-The callback runs synchronously on the API caller or demux thread that
+The callback runs synchronously on the API caller, demux, or sender thread that
 owns the event, with no library mutex held.  Calls for one session may
 overlap, so applications retaining a shared list must synchronize their
 own storage.  The callback must be quick, must copy retained strings, and
@@ -2196,10 +2352,11 @@ and never returned to the caller.
 ## Packet Buffer Size
 
 `dssh_session_init()` takes a `max_packet_size` parameter that
-controls the per-session packet buffer allocation.  Pass 0 for the
-RFC minimum (33280 bytes), which accommodates the RFC-required
-32768-byte uncompressed payload with room for headers and padding.
-Pass a larger value to support bigger payloads.
+controls the per-session packet buffer allocation. Pass 0 for DeuceSSH's
+default of 33,280 bytes, or a larger value to support bigger packets.
+RFC 4253 requires receivers to process packets with an uncompressed payload
+of at most 32,768 bytes and a total wire size of at most 35,000 bytes.
+A sender may use smaller packets. [RFC 4253 §6.1](https://www.rfc-editor.org/rfc/rfc4253#section-6.1)
 
 ## Limits
 
@@ -2238,8 +2395,9 @@ configuration. Complete diagnostics and actual process exits remain in the
 build tree's `test/openssh-evidence/` directory; private keys are removed.
 
 Optional RFC 8308 delayed compression, flow-control and elevation extensions
-are not advertised. Current release requirements, validation scopes and residual
-limitations are in the [release checklist](docs/release-1.0-checklist.md).
+are not advertised. See the [connection API overview](docs/api-design-4254.md)
+for supported channel operations and the
+[ABI policy](docs/audit-dsohowto.md#symbol-versioning-plan) for linking constraints.
 
 ## Debugging
 

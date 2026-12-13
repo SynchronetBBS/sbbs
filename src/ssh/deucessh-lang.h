@@ -16,7 +16,9 @@ extern "C" {
  * copies the strings. names == NULL or count == 0 clears the field. Tags use
  * RFC 3066 syntax. An empty field is the default. The two directions are
  * independent. A replacement applies to the next KEXINIT whose fields have
- * not yet been captured, including subsequent rekey offers.
+ * not yet been captured, including subsequent rekey offers. Either list
+ * may grow. If the resulting offer exceeds the active outbound payload
+ * capacity, the rekey fails and the session terminates.
  * Return zero or a negative error. Failed replacement preserves the field.
  * Calls after termination return DSSH_ERROR_TERMINATED. */
 DSSH_PUBLIC int dssh_session_set_languages(dssh_session sess,

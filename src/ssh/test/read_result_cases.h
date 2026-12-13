@@ -177,8 +177,12 @@ read_result_case(enum read_result_kind kind, bool reverse, int stream,
 				valid = conn_zc_tick(&start, 5);
 		}
 	}
-	if (kind == RR_TERMINATED)
+	if (kind == RR_TERMINATED) {
+		/* Eight bytes of credit remain. After the first partial read,
+		 * the remaining buffered data and that credit fit in 24 bytes. */
+		valid = valid && dssh_chan_set_rx_window(reader, 24) == 0;
 		dssh_session_terminate(session);
+	}
 	if (valid) {
 		if (kind == RR_TX)
 			setup_tx_test_hook = read_result_fail_tx;
@@ -392,6 +396,9 @@ read_result_reservation_case(bool other, bool reverse, int stream, bool gather)
 	    && owned_after_read && buffer[0] == 0x7a
 	    && dssh_chan_read(reader, stream, NULL, 0) == (other ? 24 : 0);
 	if (other) {
+		valid = valid && dssh_chan_set_rx_window(reader, 64) == DSSH_ERROR_INVALID
+		    && reader->window_max == 32 && reader->buf.stdout_buf.capacity == 32
+		    && reader->buf.stderr_buf.capacity == 32 && !atomic_load(&reader->wa_slot.ready);
 		for (size_t i = 0; i < sizeof(output); i++)
 			valid = valid && output[i] == 0xa5;
 	}
@@ -406,6 +413,9 @@ read_result_reservation_case(bool other, bool reverse, int stream, bool gather)
 		    && read_result_bytes(output, sizeof(output), 0);
 	valid = valid && window_credit_ready(writer, 32)
 	    && !dssh_session_is_terminated(reader->sess) && !dssh_session_is_terminated(writer->sess);
+	if (other)
+		valid = valid && dssh_chan_set_rx_window(reader, 64) == 0
+		    && window_credit_ready(writer, 64);
 	if (!valid && fprintf(stderr, "read reservation other=%u reverse=%u stream=%d gather=%u acquired=%u capacity=%zu read=%lld owner=%u stamp=%d cancel=%d window=%ju terminated=%u\n",
 	    other ? 1U : 0U, reverse ? 1U : 0U, stream, gather ? 1U : 0U,
 	    acquired ? 1U : 0U, capacity, (long long)ret, owned_after_read ? 1U : 0U,

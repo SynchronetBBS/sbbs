@@ -34,7 +34,7 @@ static atomic_bool bounded;
 static bool cap_channel_writes;
 static unsigned application_writes;
 enum exchange_case {
-	EXEC_NATIVE, EXEC_CAPPED, SHELL_LINES, SHELL_CRLF, SHELL_LF,
+	EXEC_NATIVE, EXEC_CAPPED, EXEC_DRAIN_TIMEOUT, SHELL_LINES, SHELL_CRLF, SHELL_LF,
 	SHELL_PARTIAL, SHELL_LONG, SHELL_BINARY, SHELL_READ_ERROR,
 	SHELL_POLL_ERROR, SHELL_NOMORE, SHELL_POLL_ZERO, SHELL_BAD_EXTENT,
 	SHELL_PARENT, SHELL_PARENT_ERROR,
@@ -431,7 +431,7 @@ game_roundtrip(enum exchange_case which)
 	exchange = which;
 	bool capped = which == EXEC_CAPPED;
 	bool shell = which >= SHELL_LINES;
-	bool failure = which == SHELL_READ_ERROR || which == SHELL_POLL_ERROR || which == SHELL_BAD_EXTENT || which == SHELL_PARENT_ERROR;
+	bool failure = which == EXEC_DRAIN_TIMEOUT || which == SHELL_READ_ERROR || which == SHELL_POLL_ERROR || which == SHELL_BAD_EXTENT || which == SHELL_PARENT_ERROR;
 	cap_channel_writes = capped;
 	application_reads = application_polls = application_signals = 0;
 	signal_arguments_valid = true;
@@ -479,6 +479,8 @@ game_roundtrip(enum exchange_case which)
 	if (valid) {
 		params_owned = dssh_chan_params_init(&params, shell ? DSSH_CHAN_SHELL : DSSH_CHAN_EXEC) == 0;
 		valid = params_owned && (shell || dssh_chan_params_set_command(&params, "ping") == 0);
+		if (valid && (capped || which == EXEC_DRAIN_TIMEOUT))
+			valid = dssh_chan_params_set_max_window(&params, 1) == 0;
 	}
 	if (valid) {
 		channel = dssh_chan_open(sess, &params);
@@ -547,8 +549,11 @@ game_roundtrip(enum exchange_case which)
 		 * Sending commands here races that close and can fail legitimately;
 		 * this case checks the server's prompt, error status and EOF instead. */
 		if (which != SHELL_POLL_ERROR)
-			valid = example_channel_write(channel, 0, bytes, length) == 0
-			    && dssh_chan_shutwr(channel) == 0;
+			valid = example_channel_write(channel, 0, bytes, length) == 0;
+		/* Only the partial line requires EOF. The other commands or injected
+		 * errors close the server immediately, including its socket. */
+		if (valid && which == SHELL_PARTIAL)
+			valid = dssh_chan_shutwr(channel) == 0;
 		size_t used = 0;
 		bool eof = false;
 		for (unsigned attempt = 0; attempt < 32768 && valid && !eof; attempt++) {
@@ -567,24 +572,10 @@ game_roundtrip(enum exchange_case which)
 			}
 		}
 		valid &= eof && used == answer_length && memcmp(output, answer, answer_length) == 0;
-		bool exit_seen = false;
-		for (unsigned attempt = 0; attempt < 20 && !exit_seen && valid; attempt++) {
-			int events = dssh_chan_poll(channel, DSSH_POLL_EVENT, 100);
-			valid = events >= 0;
-			if ((events & DSSH_POLL_EVENT) != 0) {
-				struct dssh_chan_event event;
-				valid = dssh_chan_read_event(channel, &event) == 0;
-				if (valid && event.type == DSSH_EVENT_EXIT_STATUS) {
-					exit_seen = true;
-					valid = event.exit_status.exit_code == (failure ? 1u : 0u);
-				}
-			}
-		}
-		valid &= exit_seen;
-		printf("server_io_shell example=%s profile=%d input=%zu output=%zu expected=%zu eof=%d exit=%d valid=%d\n",
-		    EXAMPLE_NAME, which, length, used, answer_length, eof, exit_seen, valid);
+		printf("server_io_shell example=%s profile=%d input=%zu output=%zu expected=%zu eof=%d valid=%d\n",
+		    EXAMPLE_NAME, which, length, used, answer_length, eof, valid);
 	}
-	for (int stream = 0; stream < 2 && valid && !shell; stream++) {
+	for (int stream = 0; stream < 2 && valid && !shell && which != EXEC_DRAIN_TIMEOUT; stream++) {
 		uint8_t output[5];
 		size_t used = 0;
 		for (unsigned attempt = 0; attempt < 50 && used < sizeof(output) && valid; attempt++) {
@@ -604,6 +595,22 @@ game_roundtrip(enum exchange_case which)
 		}
 		valid &= used == sizeof(output) && memcmp(output, stream == 0 ? "pong\n" : "gnop\n", sizeof(output)) == 0;
 	}
+	/* The timeout peer never reads stream data, so its one byte of initial
+	 * credit must cover the entire exchange until the server reports failure. */
+	bool exit_seen = false;
+	for (unsigned attempt = 0; attempt < 100 && !exit_seen && valid; attempt++) {
+		int events = dssh_chan_poll(channel, DSSH_POLL_EVENT, 100);
+		valid = events >= 0;
+		if (valid && (events & DSSH_POLL_EVENT) != 0) {
+			struct dssh_chan_event event;
+			valid = dssh_chan_read_event(channel, &event) == 0;
+			if (valid && event.type == DSSH_EVENT_EXIT_STATUS) {
+				exit_seen = true;
+				valid = event.exit_status.exit_code == (failure ? 1u : 0u);
+			}
+		}
+	}
+	valid &= exit_seen;
 	if (params_owned)
 		dssh_chan_params_free(&params);
 	if (channel != NULL) {

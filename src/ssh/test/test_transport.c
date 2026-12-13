@@ -20,6 +20,7 @@
 #include "dssh_test_ossl.h"
 #include "deucessh.h"
 #include "deucessh-algorithms.h"
+#include "deucessh-lang.h"
 #include "kex/dh-gex-sha256.h"
 #include "kex/dh-gex-groups.h"
 #include "kex/dh-gex-sha256-ops.h"
@@ -825,16 +826,14 @@ test_filter_setter_replace(void)
 	return TEST_PASS;
 }
 
-/* Setter returns TOOLATE once demux_running is set (post-start). */
+/* Filters stay frozen after the demux exits and before session stop. */
 static int
 test_filter_setter_toolate(void)
 {
 	dssh_session sess = dssh_session_init(true, 0);
 	ASSERT_NOT_NULL(sess);
 
-	/* Simulate a started session.  We don't run a real handshake;
-	 * the TOOLATE check looks at sess->demux_running directly. */
-	atomic_store(&sess->demux_running, true);
+	atomic_store(&sess->conn_initialized, true);
 
 	const char *names[] = { "aes256-ctr" };
 
@@ -849,8 +848,7 @@ test_filter_setter_toolate(void)
 	ASSERT_EQ(dssh_session_set_comp_filter(sess, names, 1),
 	    DSSH_ERROR_TOOLATE);
 
-	/* Reset so cleanup doesn't try to join a non-existent thread. */
-	atomic_store(&sess->demux_running, false);
+	atomic_store(&sess->conn_initialized, false);
 	dssh_session_cleanup(sess);
 	return TEST_PASS;
 }
@@ -6904,6 +6902,8 @@ static struct dssh_test_entry tests[] = {
 	{ "compression/gather_slots", test_compression_gather_slots },
 	{ "compression/provider_changes", test_compression_provider_changes },
 	{ "compression/setup_failures", test_compression_setup_failures },
+	{ "compression/kex_capacity", test_compression_kex_capacity },
+	{ "compression/kex_language_capacity", test_compression_kex_language_capacity },
 	{ "compression/registration", test_compression_registration },
 	{ "compression/zlib_allocations", test_compression_zlib_allocations },
 	{ "compression/rekey_reuse", test_compression_rekey_reuse },

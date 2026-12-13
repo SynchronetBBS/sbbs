@@ -254,10 +254,12 @@ stream_body_run(enum stream_body_kind kind)
 		    && dssh_chan_write(reader, 0, message, 0) == 0;
 		if (!valid)
 			goto done;
-		uint_fast32_t saved = atomic_exchange(&reader->remote_window, 0);
-		int64_t refused = dssh_chan_write(reader, 0, message, length);
-		atomic_store(&reader->remote_window, saved);
-		valid = refused == DSSH_ERROR_NOMORE;
+		uint32_t saved = (uint32_t)atomic_exchange(&reader->remote_window, 0);
+		valid = dssh_chan_set_tx_buffer_size(reader, 1) == 0
+		    && dssh_chan_write(reader, 0, message, length) == 1
+		    && dssh_chan_write(reader, 0, message, length) == DSSH_ERROR_NOMORE
+		    && send_window_adjust(writer->sess, writer, saved) == 0
+		    && stream_body_read_all(writer, 0, output, 1) && output[0] == message[0];
 		if (!valid)
 			goto done;
 	}
