@@ -70,9 +70,11 @@ MenuBar.prototype.refresh = function()
 
 	this.items = [];
 	this.current = -1;
+	this.nbars = bars.length;
 	if (!this.enabled)	// the file's @BAR codes display nothing
 		return 0;
 	for (i = 0; i < bars.length; i++) {
+		bars[i].index = i;
 		for (j = 0; j < this.items.length; j++) {
 			if (this.items[j].cmd == bars[i].cmd)
 				break;
@@ -224,6 +226,47 @@ function plain_text(text)
 	return strip_ctrl_a(skips_as_spaces(text));
 }
 
+// The regions' rows as of now: when the screen scrolls (e.g. a node or
+// telegram message is displayed after the menu), the terminal moves the
+// regions up with it and drops those that scrolled off the top, so
+// console.bars is then a tail of the list collected by refresh().
+// The items that scrolled off are removed.
+MenuBar.prototype.sync = function()
+{
+	var bars, lost, i, j, item, part, cmd;
+
+	if (!this.nbars)	// not collected from console.bars (see show())
+		return;
+	bars = console.bars || [];
+	lost = this.nbars - bars.length;
+	if (lost < 0)
+		lost = this.nbars;
+	cmd = this.items[this.current] ? this.items[this.current].cmd : undefined;
+	for (i = this.items.length - 1; i >= 0; i--) {
+		item = this.items[i];
+		for (j = item.parts.length - 1; j >= 0; j--) {
+			part = item.parts[j];
+			if (part.index < lost || !bars[part.index - lost])
+				item.parts.splice(j, 1);
+			else {
+				part.x = bars[part.index - lost].x;
+				part.y = bars[part.index - lost].y;
+			}
+		}
+		if (!item.parts.length)
+			this.items.splice(i, 1);
+		else {
+			item.x = item.parts[0].x;
+			item.y = item.parts[0].y;
+		}
+	}
+	this.current = this.items.length ? 0 : -1;
+	for (i = 0; cmd !== undefined && i < this.items.length; i++) {
+		if (this.items[i].cmd == cmd)
+			this.current = i;
+	}
+};
+
 MenuBar.prototype.draw = function(index, selected)
 {
 	var item = this.items[index];
@@ -334,6 +377,7 @@ MenuBar.prototype.handle = function(key)
 {
 	var i;
 
+	this.sync();
 	if (!key || !this.items.length)
 		return key;
 	switch (key) {
@@ -380,8 +424,10 @@ MenuBar.prototype.handle = function(key)
 MenuBar.prototype.restrict = function(keys)
 {
 	var i;
-	var cmd = this.items[this.current] ? this.items[this.current].cmd : undefined;
+	var cmd;
 
+	this.sync();
+	cmd = this.items[this.current] ? this.items[this.current].cmd : undefined;
 	this.draw(this.current, false);
 	for (i = this.items.length - 1; i >= 0; i--) {
 		if (keys.indexOf(this.items[i].cmd.toUpperCase()) < 0)
@@ -404,10 +450,27 @@ MenuBar.prototype.getkeys = function(keys)
 	var key;
 	var nav = KEY_UP + KEY_DOWN + KEY_LEFT + KEY_RIGHT + KEY_HOME + KEY_END;
 
+	var mode = K_UPPER | (this.enabled ? K_LIGHTBAR : 0) | K_NOCRLF | K_NOECHO;
+
 	while (bbs.online && !js.terminated) {
-		key = console.getkeys(keys + nav, 0, K_UPPER | (this.enabled ? K_LIGHTBAR : 0) | K_NOCRLF | K_NOECHO);
+		// Tab is handled here (not by the terminal server) while the items
+		// have the focus, so that the item can be un-highlighted when the
+		// focus moves to the prompt's command words
+		key = console.getkeys(keys + nav + (this.enabled && this.items.length ? "\t" : ""), 0, mode);
 		if (typeof key !== 'string')	// Ctrl-C
 			return '';
+		if (key == '\t') {
+			// the prompt's command words get the focus (the terminal server
+			// takes this Tab), and the current item is no longer highlighted
+			this.draw(this.current, false);
+			console.ungetkeys('\t', true);
+			key = console.getkeys(keys + nav, 0, mode);
+			if (typeof key !== 'string')
+				return '';
+			if (keys && keys.indexOf(key) >= 0)
+				return key;
+			this.draw(this.current, true);	// any other key: the focus is back on the items
+		}
 		key = this.handle(key);
 		if (key === '')
 			continue;
