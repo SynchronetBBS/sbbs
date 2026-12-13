@@ -19,6 +19,7 @@ var settings = {
 }
 
 const HELP_FILE = js.exec_dir + "help.msg";
+const SYSOP_HELP_FILE = js.exec_dir + "sysop.msg";
 // 8x16 CP437 font with the merchant (F1 F2) and pirate (F3 F0) ship glyphs
 const FONT_FILE = js.exec_dir + "utopia.f16";
 const SAVE_FILE = system.data_dir + format("user/%04u.utopia", user.number);
@@ -501,6 +502,67 @@ function weatherSounds() {
 		sfx("patter", AMBIENT_VOLUME);
 	if (state.storm.active && tick % 2 == 0 && random(3) == 0)
 		sfx("thunder", AMBIENT_VOLUME);
+}
+
+// The rest of a terminal key sequence (e.g. a function key) after an ESC,
+// which Synchronet passes through untranslated; "" for a lone ESC
+function readEscSequence() {
+	var seq = console.inkey(K_NOSPIN | K_NOECHO, 100);
+	if (seq === '[') {
+		var ch;
+		while ((ch = console.inkey(K_NOSPIN | K_NOECHO, 100)) !== "") {
+			seq += ch;
+			if (ch >= '@' && ch <= '~')
+				break;
+		}
+	} else if (seq === 'O')
+		seq += console.inkey(K_NOSPIN | K_NOECHO, 100);
+	return seq;
+}
+
+// Help in the user's own font, with the item legend's glyphs and the ships
+// (drawn with the blink attribute) in the game font, as the map draws them
+function showHelp() {
+	var f = new File(HELP_FILE);
+	if (!f.open("rb"))
+		return;
+	var text = f.read();
+	f.close();
+	f = new File(SYSOP_HELP_FILE);
+	if (user.is_sysop && f.open("rb")) {
+		text += f.read();
+		f.close();
+	}
+	var game_font = glyph.font;
+	fontOff();
+	if (game_font) {
+		var styles = font.cterm.font_styles;
+		font.cterm.activate_font(styles.blink, font.slot, /* wantblink: */false);
+		font.cterm.activate_font(styles.highblink, font.slot, /* wantblink: */false);
+		console.write("\x1b[?34h\x1b[?35h");
+		font.active = true; // for fontOff() on exit, should the user hang up here
+		for (var i in item_list)
+			text = text.replace(new RegExp("@X([0-7])([0-9A-F]).(@X1F " + item_list[i].name + ")")
+				, function (m, bg, fg, rest) {
+					return "@X" + (parseInt(bg, 16) | 8).toString(16).toUpperCase() + fg
+						+ item_list[i].char + rest;
+				});
+		text = text.replace(/@X([0-7])([0-9A-F])([\xF0-\xF3]+)/g, function (m, bg, fg, ship) {
+			return "@X" + (parseInt(bg, 16) | 8).toString(16).toUpperCase() + fg + ship;
+		});
+	}
+	// Through a file, for printfile()'s seekable viewer
+	f = new File(system.temp_dir + "utopia_help.msg");
+	if (f.open("wb")) {
+		f.write(text);
+		f.close();
+		console.clear();
+		console.printfile(f.name, P_SEEK | P_PCBOARD | P_MARKUP | P_HIDEMARKS);
+		file_remove(f.name);
+		console.attributes = LIGHTGRAY;
+		console.pause();
+	}
+	font.active = false; // fontOn() sets every style and mode again
 }
 
 function alarm() {
@@ -3333,8 +3395,13 @@ function main () {
 			drawUI();
 			continue;
 		}
-		if (key === '\x1b' && !command.active)
-			continue; // not a control key for console.handle_ctrlkey()
+		if (key === '\x1b') {
+			var seq = readEscSequence();
+			if (seq === "[11~" || seq === "OP") // F1: SyncTERM, VT100/xterm
+				key = 'H';
+			else if (seq || !command.active)
+				continue; // not a control key for console.handle_ctrlkey()
+		}
 		if (command.active) {
 			switch (key) {
 				case '8':
@@ -3479,13 +3546,7 @@ function main () {
 				break;
 			case '?':
 			case 'H':
-				if (file_exists(HELP_FILE)) {
-					fontOff();
-					console.clear();
-					console.printfile(HELP_FILE, P_SEEK | P_PCBOARD | P_MARKUP | P_HIDEMARKS);
-					console.attributes = LIGHTGRAY;
-					console.pause();
-				}
+				showHelp();
 				refreshScreen(true);
 				break;
 			case 'Q':
