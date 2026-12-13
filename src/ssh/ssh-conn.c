@@ -5588,7 +5588,8 @@ send_stream_packet(struct dssh_channel_s *ch, int stream, size_t len)
 	if (retry)
 		atomic_store(&ch->test_stream_refused, true);
 #endif
-	mark_stream_queued(ch, (ch->tx_buf.used && atomic_load(&ch->remote_window))
+	uint_least32_t credit = atomic_load(&ch->remote_window);
+	mark_stream_queued(ch, (ch->tx_buf.used && credit != 0)
 	    || (ch->eof_pending && !ch->tx_outstanding));
 	bool reclaim = shrink_ready(ch, true);
 	int br = cnd_broadcast(&ch->poll_cnd);
