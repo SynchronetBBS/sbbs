@@ -22,6 +22,8 @@ struct allocation {
 
 struct gex_fixture {
 	uint8_t signature_storage;
+	uint8_t signature_len;
+	uint32_t signature_bound;
 	struct allocation owned[24];
 	unsigned count;
 	unsigned live;
@@ -318,14 +320,15 @@ host_sign(struct dssh_bytes_result *output_result, const uint8_t *data, size_t d
 		*length = 1;
 		return test_auth_output_finish(output_result, fixture_output, fixture_length, 0);
 	}
-	*out = tracked_new(1, false);
+	size_t blob_len = active->signature_len ? active->signature_len : 1;
+	*out = tracked_new(blob_len, false);
 	if (*out == NULL)
 		return test_auth_output_finish(output_result, fixture_output, fixture_length, DSSH_ERROR_ALLOC);
-	(*out)[0] = 7;
+	memset(*out, 7, blob_len);
 	output_result->lease.release = release_host_signature;
 	output_result->lease.owner = fixture_output;
 	if (active->host_fault != 9)
-		*length = active->host_fault == 11 ? SIZE_MAX : 1;
+		*length = active->host_fault == 11 ? SIZE_MAX : blob_len;
 	return test_auth_output_finish(output_result, fixture_output, fixture_length, active->host_fault == 2 ? active->host_result : 0);
 }
 
@@ -348,6 +351,8 @@ fixture_send(const uint8_t *message, size_t length, void *data)
 	uint8_t expected = f->client
 	    ? (call == 0 ? SSH_MSG_KEX_DH_GEX_REQUEST : SSH_MSG_KEX_DH_GEX_INIT)
 	    : (call == 0 ? SSH_MSG_KEX_DH_GEX_GROUP : SSH_MSG_KEX_DH_GEX_REPLY);
+	if (!f->client && call == 1 && f->signature_len && length != 15U + f->signature_len)
+		f->bad = true;
 	if ((!f->client && f->group_releases != 1)
 	    || length == 0 || message[0] != expected || call > 1)
 		f->bad = true;
@@ -560,6 +565,7 @@ run_case(struct gex_fixture *f, int expected)
 	memcpy(key->name, "gex-contract-key", sizeof("gex-contract-key"));
 	key->pubkey = host_pubkey;
 	key->sign = host_sign;
+	key->max_signature_len = f->signature_bound;
 	key->verify = host_verify;
 	struct dssh_dh_gex_provider provider = { group_provider, f };
 	const uint8_t ic[] = { 20, 1, 2 }, is[] = { 20, 3, 4 };
@@ -579,8 +585,13 @@ run_case(struct gex_fixture *f, int expected)
 	};
 	int ret = dhgex_handler_impl(&ctx, &output, &ops);
 	bool valid = ret == expected && !f->bad;
+	/* keygen returns the single byte 2. A fresh public value for this
+	 * 256-byte modulus can need 257 mpint bytes. The server also sends
+	 * a one-byte host key and a signature with the declared bound. */
+	size_t signature_limit = f->signature_bound ? f->signature_bound : 1;
 	if (expected == 0)
-		valid = valid && output.shared_secret.data != NULL
+		valid = valid && output.rekey_payload_needed == (f->client ? 262U : 271U + signature_limit)
+		    && output.shared_secret.data != NULL
 		    && output.shared_secret.len == (f->secret_shape == 9 ? 256U : (f->secret_shape == 12 ? 2U : 1U))
 		    && secret_correct(f, &output.shared_secret)
 		    && output.exchange_hash.data != NULL && output.exchange_hash.len == 32
@@ -727,6 +738,14 @@ test_host_outputs(void)
 		if (fault >= 12)
 			valid = valid && f.signature_storage == 7;
 	}
+	/* The same bound must cover short and full-sized replies. */
+	struct gex_fixture short_sig = {.signature_len = 1, .signature_bound = 8};
+	struct gex_fixture full_sig = {.signature_len = 8, .signature_bound = 8};
+	struct gex_fixture oversized = {.signature_len = 9, .signature_bound = 8};
+	ASSERT_TRUE(run_case(&short_sig, 0));
+	ASSERT_TRUE(run_case(&full_sig, 0));
+	ASSERT_TRUE(run_case(&oversized, DSSH_ERROR_INVALID));
+	ASSERT_EQ_U(oversized.sends, 1); /* Only the group was sent. */
 	ASSERT_TRUE(valid);
 	return TEST_PASS;
 }

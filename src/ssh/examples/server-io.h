@@ -178,4 +178,33 @@ example_channel_write(dssh_channel channel, int stream, const uint8_t *bytes, si
 	return 0;
 }
 
+/* Called after the application's last write. A peer CLOSE or session failure
+ * can also make DRAINED ready by abandoning queued bytes. These servers
+ * leave channel events in the poll queue and only use them here. */
+static inline bool
+example_output_drained(dssh_session session, dssh_channel channel)
+{
+	if (dssh_chan_poll(channel, DSSH_POLL_DRAINED, 5000) != DSSH_POLL_DRAINED)
+		return false;
+	int ready;
+	while ((ready = dssh_chan_poll(channel, DSSH_POLL_EVENT, 0)) == DSSH_POLL_EVENT) {
+		struct dssh_chan_event event;
+		if (dssh_chan_read_event(channel, &event) < 0 || event.type == DSSH_EVENT_CLOSE)
+			return false;
+	}
+	return ready == 0 && !dssh_session_is_terminated(session);
+}
+
+static inline int
+example_channel_close(dssh_session session, dssh_channel channel, int status)
+{
+	if (status == 0) {
+		/* The explicit drain owns the wait budget. Close must be able to
+		 * report failure immediately if the peer never grants credit. */
+		if (dssh_chan_set_close_linger(channel, 0) < 0 || !example_output_drained(session, channel))
+			status = 1;
+	}
+	return dssh_chan_close(channel, status) == 0 ? status : 1;
+}
+
 #endif

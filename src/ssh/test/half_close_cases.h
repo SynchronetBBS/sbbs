@@ -1,3 +1,5 @@
+/* Exercise the synchronous EOF transaction used by full close and zero-copy
+ * channels. Stream half-close admission and completion use stream/poll_drained. */
 /* Actual channel handles and native peer packets, after post_close_cases.h. */
 static bool
 half_close_algorithms(struct conn_ctx *ctx)
@@ -154,11 +156,11 @@ test_half_close_retry(void)
 				uint_fast32_t saved = atomic_load(&ctx.server->trans.tx_since_rekey);
 				if (refusal != 0)
 					atomic_store(&ctx.server->trans.tx_since_rekey, DSSH_REKEY_HARD_LIMIT);
-				int first = dssh_chan_shutwr(ch);
+				int first = send_eof(ch->sess, ch);
 				atomic_store(&ctx.server->trans.tx_since_rekey, saved);
 				bool published = half_close_sent(ch);
-				int retry = dssh_chan_shutwr(ch);
-				int repeated = dssh_chan_shutwr(ch);
+				int retry = send_eof(ch->sess, ch);
+				int repeated = send_eof(ch->sess, ch);
 				int wire = half_close_count_wire(ctx.client, number);
 				bool valid = first == (refusal != 0 ? DSSH_ERROR_REKEY_NEEDED : 0)
 				    && published == (refusal == 0) && retry == 0 && repeated == 0
@@ -179,6 +181,72 @@ test_half_close_retry(void)
 	ASSERT_TRUE(printf("half_close_retry cases=%u mismatches=%u\n", cases, mismatches) >= 0);
 	ASSERT_EQ_U(cases, 8);
 	ASSERT_EQ_U(mismatches, 0);
+	return TEST_PASS;
+}
+
+/* A stream sender retains a refused EOF and retries it on a transport wake.
+ * A peer-side protocol barrier detects duplicate EOF packets. */
+static int
+test_stream_eof_retry(void)
+{
+	struct conn_ctx ctx;
+	ASSERT_OK(conn_setup_mode(&ctx, false));
+	ASSERT_OK(dssh_session_start(ctx.server));
+	uint32_t number = 23;
+	dssh_channel ch = half_close_accept(&ctx, number);
+	ASSERT_NOT_NULL(ch);
+	ASSERT_TRUE(ctx.server->trans.comp_s2c_active != NULL
+	    && strcmp(ctx.server->trans.comp_s2c_active->name, "none") != 0);
+	ASSERT_OK(tx_acquire(ctx.server, SSH_MSG_IGNORE));
+	size_t saved = ctx.server->trans.comp_tx_payload_limit;
+	ctx.server->trans.comp_tx_payload_limit = 4; /* EOF needs five bytes. */
+	tx_unlock_with_slots(ctx.server);
+	int first = dssh_chan_shutwr(ch);
+	bool refused = dssh_test_wait_bool(&ch->test_stream_refused, true);
+	int pending = dssh_chan_poll(ch, DSSH_POLL_DRAINED, 0);
+	ASSERT_OK(tx_acquire(ctx.server, SSH_MSG_IGNORE));
+	ctx.server->trans.comp_tx_payload_limit = saved;
+	tx_unlock_with_slots(ctx.server);
+	ASSERT_OK(first);
+	ASSERT_TRUE(refused);
+	ASSERT_EQ(pending, 0);
+	ASSERT_EQ(dssh_chan_poll(ch, DSSH_POLL_DRAINED, 5000), DSSH_POLL_DRAINED);
+	ASSERT_OK(dssh_chan_shutwr(ch));
+	ASSERT_EQ(half_close_count_wire(ctx.client, number), 1);
+	conn_cleanup(&ctx);
+	return TEST_PASS;
+}
+
+/* An admitted EOF and a blocked drain waiter both precede the last
+ * owner's release. Only the stream sender can discover the exhausted key. */
+static int
+test_stream_eof_key_exhausted(void)
+{
+	struct conn_ctx ctx;
+	ASSERT_OK(conn_setup_mode(&ctx, false));
+	ASSERT_OK(dssh_session_start(ctx.server));
+	dssh_channel ch = half_close_accept(&ctx, 23);
+	ASSERT_NOT_NULL(ch);
+	struct channel_workers workers;
+	channel_workers_init(&workers, &ctx);
+	struct tx_hold_state gate = {.sess = ctx.server};
+	workers.resource = &gate;
+	workers.release = conn_actor_release_tx;
+	workers.retire = conn_actor_unwatch;
+	ASSERT_OK(channel_worker_start(&workers, 0, hold_tx_until_released, &gate));
+	ASSERT_TRUE(dssh_test_wait_bool(&gate.locked, true));
+	atomic_store(&ctx.server->trans.tx_since_rekey, DSSH_REKEY_HARD_LIMIT);
+	ASSERT_OK(dssh_chan_shutwr(ch));
+	atomic_bool *waiting = dssh_test_thrd_watch_condition(&ch->poll_cnd);
+	ASSERT_OK(channel_worker_start(&workers, 1, wait_for_stream_drain, ch));
+	ASSERT_TRUE(conn_actor_waiting(waiting, &ch->buf_mtx));
+	conn_actor_release_tx(&gate);
+	ASSERT_TRUE(dssh_test_wait_bool(&ctx.server->terminate, true));
+	channel_workers_finish(&workers);
+	ASSERT_OK(workers.results[0]);
+	ASSERT_OK(workers.results[1]);
+	ASSERT_FALSE(half_close_sent(ch));
+	conn_cleanup(&ctx);
 	return TEST_PASS;
 }
 
@@ -207,7 +275,7 @@ half_close_worker(void *opaque)
 		half_close_active = job;
 		window_tx_return_test_hook = half_close_pause_tx;
 	}
-	job->result = dssh_chan_shutwr(job->channel);
+	job->result = send_eof(job->channel->sess, job->channel);
 	window_tx_return_test_hook = NULL;
 	half_close_active = NULL;
 	atomic_store(&job->finished, true);
@@ -310,14 +378,14 @@ half_close_failure_run(struct conn_ctx *ctx, unsigned role, unsigned gather, boo
 	}
 	else
 		setup_tx_test_hook = half_close_fail_tx;
-	int first = dssh_chan_shutwr(ch);
+	int first = send_eof(ch->sess, ch);
 	setup_tx_test_hook = NULL;
 	window_tx_return_test_hook = NULL;
 	half_close_publication_channel = NULL;
 	unsigned unowned_unlocks = dssh_test_mtx_rejected_unlocks();
 	dssh_test_thrd_reset();
 	bool published = half_close_sent(ch);
-	int repeated = dssh_chan_shutwr(ch);
+	int repeated = send_eof(ch->sess, ch);
 	/* End native output, decode any expected EOF packet, then require actual
 	 * native EOF rather than accepting a negative parser status. */
 	if (ctx->server->trans.client)

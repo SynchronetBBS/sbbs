@@ -467,6 +467,8 @@ session_api_forbidden(struct dssh_session_s *sess)
 	return sess != NULL && dssh_io_callback_active(sess);
 }
 
+/* Worker creation publishes callback state. Keep it fixed until stop has
+ * joined all connection workers, including a sender still completing I/O. */
 DSSH_PUBLIC int
 dssh_session_set_cbdata(struct dssh_session_s *sess, void *tx_cbdata, void *rx_cbdata, void *rx_line_cbdata,
     void *extra_line_cbdata)
@@ -475,7 +477,7 @@ dssh_session_set_cbdata(struct dssh_session_s *sess, void *tx_cbdata, void *rx_c
 		return DSSH_ERROR_INVALID;
 	if (session_api_forbidden(sess))
 		return DSSH_ERROR_INVALID;
-	if (sess->demux_running)
+	if (sess->conn_initialized)
 		return DSSH_ERROR_TOOLATE;
 	sess->tx_cbdata         = tx_cbdata;
 	sess->rx_cbdata         = rx_cbdata;
@@ -484,11 +486,6 @@ dssh_session_set_cbdata(struct dssh_session_s *sess, void *tx_cbdata, void *rx_c
 	return 0;
 }
 
-/* Callback setters below must be called before dssh_session_start().
- * The thrd_create in dssh_session_start() provides the C11
- * happens-before guarantee that makes these writes visible to the
- * demux thread.  Returns DSSH_ERROR_TOOLATE if called after start. */
-
 DSSH_PUBLIC int
 dssh_session_set_debug_cb(struct dssh_session_s *sess, dssh_debug_cb cb, void *cbdata)
 {
@@ -496,7 +493,7 @@ dssh_session_set_debug_cb(struct dssh_session_s *sess, dssh_debug_cb cb, void *c
 		return DSSH_ERROR_INVALID;
 	if (session_api_forbidden(sess))
 		return DSSH_ERROR_INVALID;
-	if (sess->demux_running)
+	if (sess->conn_initialized)
 		return DSSH_ERROR_TOOLATE;
 	sess->debug_cb     = cb;
 	sess->debug_cbdata = cbdata;
@@ -510,7 +507,7 @@ dssh_session_set_log_cb(struct dssh_session_s *sess, dssh_log_cb cb, void *cbdat
 		return DSSH_ERROR_INVALID;
 	if (session_api_forbidden(sess))
 		return DSSH_ERROR_INVALID;
-	if (sess->demux_running)
+	if (sess->conn_initialized)
 		return DSSH_ERROR_TOOLATE;
 	if (cb != NULL && sess->log_forward == NULL) {
 		struct dssh_log_forward_queue *queue = malloc(sizeof(*queue));
@@ -551,7 +548,7 @@ dssh_session_set_unimplemented_cb(struct dssh_session_s *sess, dssh_unimplemente
 		return DSSH_ERROR_INVALID;
 	if (session_api_forbidden(sess))
 		return DSSH_ERROR_INVALID;
-	if (sess->demux_running)
+	if (sess->conn_initialized)
 		return DSSH_ERROR_TOOLATE;
 	sess->unimplemented_cb     = cb;
 	sess->unimplemented_cbdata = cbdata;
@@ -565,7 +562,7 @@ dssh_session_set_banner_cb(struct dssh_session_s *sess, dssh_auth_banner_cb cb, 
 		return DSSH_ERROR_INVALID;
 	if (session_api_forbidden(sess))
 		return DSSH_ERROR_INVALID;
-	if (sess->demux_running)
+	if (sess->conn_initialized)
 		return DSSH_ERROR_TOOLATE;
 	sess->banner_cb     = cb;
 	sess->banner_cbdata = cbdata;
@@ -579,7 +576,7 @@ dssh_session_set_global_request_cb(struct dssh_session_s *sess, dssh_global_requ
 		return DSSH_ERROR_INVALID;
 	if (session_api_forbidden(sess))
 		return DSSH_ERROR_INVALID;
-	if (sess->demux_running)
+	if (sess->conn_initialized)
 		return DSSH_ERROR_TOOLATE;
 	sess->global_request_cb     = cb;
 	sess->global_request_cbdata = cbdata;
@@ -593,7 +590,7 @@ dssh_session_set_terminate_cb(struct dssh_session_s *sess, dssh_terminate_cb cb,
 		return DSSH_ERROR_INVALID;
 	if (session_api_forbidden(sess))
 		return DSSH_ERROR_INVALID;
-	if (sess->demux_running)
+	if (sess->conn_initialized)
 		return DSSH_ERROR_TOOLATE;
 	sess->terminate_cb     = cb;
 	sess->terminate_cbdata = cbdata;
@@ -607,7 +604,7 @@ dssh_session_set_hostkey_verify_cb(struct dssh_session_s *sess, dssh_hostkey_ver
 		return DSSH_ERROR_INVALID;
 	if (session_api_forbidden(sess))
 		return DSSH_ERROR_INVALID;
-	if (sess->demux_running)
+	if (sess->conn_initialized)
 		return DSSH_ERROR_TOOLATE;
 	sess->hostkey_verify_cb     = cb;
 	sess->hostkey_verify_cbdata = cbdata;
@@ -621,7 +618,7 @@ dssh_session_set_timeout(struct dssh_session_s *sess, int timeout_ms)
 		return DSSH_ERROR_INVALID;
 	if (session_api_forbidden(sess))
 		return DSSH_ERROR_INVALID;
-	if (sess->demux_running)
+	if (sess->conn_initialized)
 		return DSSH_ERROR_TOOLATE;
 	sess->timeout_ms = timeout_ms;
 	return 0;
@@ -885,7 +882,7 @@ dssh_session_set_kex_filter(struct dssh_session_s *sess, const char * const *nam
 		return DSSH_ERROR_INVALID;
 	if (session_api_forbidden(sess))
 		return DSSH_ERROR_INVALID;
-	if (sess->demux_running)
+	if (sess->conn_initialized)
 		return DSSH_ERROR_TOOLATE;
 	char *new_csv = NULL;
 	int   ret     = build_filter_csv(names, count, &new_csv);
@@ -904,7 +901,7 @@ dssh_session_set_key_algo_filter(struct dssh_session_s *sess, const char * const
 		return DSSH_ERROR_INVALID;
 	if (session_api_forbidden(sess))
 		return DSSH_ERROR_INVALID;
-	if (sess->demux_running)
+	if (sess->conn_initialized)
 		return DSSH_ERROR_TOOLATE;
 	char *new_csv = NULL;
 	int   ret     = build_filter_csv(names, count, &new_csv);
@@ -923,7 +920,7 @@ dssh_session_set_enc_filter(struct dssh_session_s *sess, const char * const *nam
 		return DSSH_ERROR_INVALID;
 	if (session_api_forbidden(sess))
 		return DSSH_ERROR_INVALID;
-	if (sess->demux_running)
+	if (sess->conn_initialized)
 		return DSSH_ERROR_TOOLATE;
 	char *new_csv = NULL;
 	int   ret     = build_filter_csv(names, count, &new_csv);
@@ -942,7 +939,7 @@ dssh_session_set_mac_filter(struct dssh_session_s *sess, const char * const *nam
 		return DSSH_ERROR_INVALID;
 	if (session_api_forbidden(sess))
 		return DSSH_ERROR_INVALID;
-	if (sess->demux_running)
+	if (sess->conn_initialized)
 		return DSSH_ERROR_TOOLATE;
 	char *new_csv = NULL;
 	int   ret     = build_filter_csv(names, count, &new_csv);
@@ -961,7 +958,7 @@ dssh_session_set_comp_filter(struct dssh_session_s *sess, const char * const *na
 		return DSSH_ERROR_INVALID;
 	if (session_api_forbidden(sess))
 		return DSSH_ERROR_INVALID;
-	if (sess->demux_running)
+	if (sess->conn_initialized)
 		return DSSH_ERROR_TOOLATE;
 	char *new_csv = NULL;
 	int   ret     = build_filter_csv(names, count, &new_csv);

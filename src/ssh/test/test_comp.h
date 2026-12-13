@@ -2,6 +2,7 @@
 #define DSSH_TEST_COMP_H
 
 #include <stdbool.h>
+#include <stddef.h>
 
 struct dssh_test_comp_stats {
 	unsigned allocations;
@@ -26,6 +27,7 @@ enum dssh_test_comp_stage {
 typedef void (*dssh_test_comp_observer)(enum dssh_test_comp_stage stage);
 void dssh_test_comp_observe(dssh_test_comp_observer observer);
 void dssh_test_comp_replace_on_reset(bool replace);
+void dssh_test_comp_set_input_limit(size_t bytes);
 int dssh_test_comp_reset(void);
 void dssh_test_comp_stats(struct dssh_test_comp_stats *out);
 void dssh_test_comp_fail(enum dssh_test_comp_stage stage, int result);

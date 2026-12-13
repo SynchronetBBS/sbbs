@@ -82,6 +82,16 @@ window_credit_fail_send(dssh_session sess)
 	return DSSH_ERROR_INIT;
 }
 
+static void
+window_credit_arm_send(void *data)
+{
+	window_credit_current = data;
+	if (window_credit_current->mode == 4)
+		setup_tx_test_hook = window_credit_fail_send;
+	else
+		window_tx_return_test_hook = window_credit_after_send;
+}
+
 static int
 window_credit_terminal(dssh_channel ch, const struct dssh_chan_params *params,
     struct dssh_chan_accept_result *result, void *opaque)
@@ -248,12 +258,10 @@ window_credit_case(bool zc, int stream, bool gather, bool large, unsigned mode, 
 		else {
 			uint8_t bytes[10];
 			memset(bytes, 0x6d, sizeof(bytes));
-			window_credit_current = &f;
-			if (mode == 4)
-				setup_tx_test_hook = window_credit_fail_send;
-			else
-				window_tx_return_test_hook = window_credit_after_send;
+			observe_sender(sending_session, window_credit_arm_send, &f);
 			result = dssh_chan_write(actor, stream, bytes, sizeof(bytes));
+			valid = result == 10 && wait_stream_sent(actor);
+			atomic_store(&armed_sender, NULL);
 		}
 		window_tx_return_test_hook = NULL;
 		setup_tx_test_hook = NULL;
@@ -268,7 +276,7 @@ window_credit_case(bool zc, int stream, bool gather, bool large, unsigned mode, 
 		ASSERT_EQ(flow.workers.results[1], 0);
 	valid = valid && !atomic_load(&f.bad) && atomic_load(&actor->remote_window) == expected;
 	if (mode == 4)
-		valid = valid && result == DSSH_ERROR_INIT && f.failures == 1
+		valid = valid && result == (zc ? DSSH_ERROR_INIT : 10) && f.failures == 1
 		    && dssh_session_is_terminated(sending_session) && !atomic_load(&f.data_seen);
 	else
 		valid = valid && result == (zc ? 0 : 10) && f.marker_result == 0

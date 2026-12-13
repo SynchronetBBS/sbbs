@@ -1,4 +1,5 @@
 #include <deucessh.h>
+#include <deucessh-conn.h>
 #include <deucessh-crypto.h>
 #include <deucessh-algorithms.h>
 
@@ -25,6 +26,10 @@ consumer_entry(void)
 	};
 	static const uint8_t input[] = { 'a', 'b', 'c' };
 	uint8_t digest[32];
+	if (dssh_chan_set_close_linger(NULL, 0) != DSSH_ERROR_INVALID
+	    || dssh_chan_poll(NULL, DSSH_POLL_WRITE, 0) != DSSH_ERROR_INVALID
+	    || dssh_chan_write(NULL, 0, input, sizeof(input)) != DSSH_ERROR_INVALID)
+		return 1;
 	if (dssh_hash_oneshot("SHA-256", input, sizeof(input), digest, sizeof(digest)) != 0)
 		return 1;
 	if (memcmp(digest, expected, sizeof(expected)) != 0 || dssh_register_ssh_ed25519() != 0)

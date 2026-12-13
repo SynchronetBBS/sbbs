@@ -116,8 +116,49 @@ while it remains pending, including when their buffers are empty. A subsequent
 read can retry queued credit without another application data send. After
 termination, reads report a retained error and drain buffered data before EOF.
 
-Poll readiness is a snapshot. Another reader or writer may consume data or
-send-window credit before the next operation, which must still handle NOMORE.
+A stream poll waits for any requested flag and returns the bitwise OR of
+those ready. A positive timeout sets one deadline for the entire call, zero
+checks immediately, and a negative timeout waits indefinitely. A timed wait
+returns zero if its deadline expires without a ready flag. If the clock
+cannot supply the deadline, poll still returns flags that are already ready.
+Check for a negative result before testing the flags.
+
+A writable stream poll reports space in this channel's local TX queue, even
+with zero peer credit. A retained write error, local write shutdown, peer CLOSE,
+or session termination also makes a write poll ready. A thread holding a
+zero-copy TX reservation gets write readiness even on a full queue because
+its own nonempty stream write would return `DSSH_ERROR_INVALID`.
+An advertised peer maximum packet size of zero also makes an open channel
+write-ready because every nonempty stream write returns `DSSH_ERROR_TOOLONG`.
+Successful writes return the number of bytes the caller can reuse.
+The sender transmits them in order and releases capacity on completion. Other
+channels cannot consume that capacity. Applications serialize competing writers
+and resizing on the same channel when relying on a poll result.
+
+Signal, window-change, and BREAK complete on local transmission. Their shared
+`DSSH_POLL_CONTROL` bit covers earlier sendable stream data and packet-engine
+availability, including rekey. A transport callback can still block.
+Each returned poll bit describes one operation from the observed state.
+Recheck readiness after taking an action that can change it.
+
+Use `DSSH_POLL_WRITE` alone to wait for the next write, or
+`DSSH_POLL_DRAINED` alone to wait until the channel has no pending local
+transmissions. Either can be combined with other flags. A lack of peer
+credit leaves queued data pending. Closure or session termination abandons
+any output that can no longer be sent, including a queued EOF. A send already
+in flight keeps the drain pending until it returns, whether it succeeds or
+fails. A closed channel can therefore report both WRITE and DRAINED even
+if some accepted bytes were never transmitted.
+
+The initial TX limit defaults to the local RX window. Set a different limit at
+open with `dssh_chan_open_with_tx_buffer()` or in the terminal accept callback
+with `dssh_chan_set_tx_buffer_size()`. Live channels support that TX setter
+and `dssh_chan_set_rx_window()`. Growth takes effect once storage covers the new
+limit on every affected ring. Shrinkage limits future admission or credit grants
+immediately, including reductions to a pending unsent window adjustment.
+A per-session worker reclaims storage when queued bytes and
+previously advertised credit fit. Live rings remain usable during allocation.
+Only the FIFO copy and swap need exclusive access to the channel.
 
 `DSSH_POLL_EVENT` exposes ordered events through `dssh_chan_read_event()`. Event
 text uses complete borrowed byte views, including exact lengths and peer
@@ -169,14 +210,24 @@ finishes rejection/retirement after the callback returns. Do not use the handle
 after recording cancellation. A successful accept transfers the established
 handle to the caller.
 
-`dssh_chan_shutwr()` sends EOF while retaining the read side. Close optionally
-sends an exit status, then EOF/CLOSE and consumes the handle. Keep application
-workers and in-flight callbacks within the lifetime rules before session cleanup.
+`dssh_chan_shutwr()` seals a stream's writes and queues EOF after accepted
+bytes. The sender transmits them asynchronously while the channel is open.
+The application can poll `DSSH_POLL_DRAINED` to wait until the sender is idle
+on this channel while retaining the read side.
+A full close from a demux callback during rekey or while a stream drain
+would require a wait returns `DSSH_ERROR_INVALID` and retains the channel.
+An ordinary close uses the channel's linger interval for the stream drain.
+The default is five seconds. Set the interval in milliseconds with
+`dssh_chan_set_close_linger()`, using zero to skip the wait. Close optionally
+sends the exit status, attempts EOF if all prior output was sent, then sends CLOSE
+and consumes the handle. Linger expiry discards queued data and EOF. A packet
+already claimed by the sender may finish. Keep application workers and
+in-flight callbacks within the lifetime rules before session cleanup.
 Library window adjustment, rekey and transport dispatch preserve the channel
 abstraction; the application still handles short I/O, errors and termination.
 
 X11 and TCP forwarding channels are outside the implemented channel set.
 Subsystem payload interpretation and terminal policy belong to the application.
-This overview does not establish complete protocol or release conformance;
-current evidence and remaining review are tracked in
-[the release audit](release-1.0-audit.md).
+This overview describes the public connection contract. Exact declarations and
+callback restrictions are in [deucessh-conn.h](../deucessh-conn.h); source and
+regression history remain in Git.

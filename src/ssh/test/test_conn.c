@@ -17,6 +17,7 @@
 
 #include "dssh_test.h"
 #include "dssh_test_wait.h"
+#include "selftest_rekey.h"
 #include "deucessh.h"
 #include "deucessh-algorithms.h"
 #include "deucessh-auth.h"
@@ -46,10 +47,36 @@ static bool window_test_gather;
 static int (*conn_mac_registration)(void);
 static _Thread_local int (*gather_vector_test_hook)(const struct dssh_tx_iov *, size_t, dssh_session);
 
+/* Arm a one-shot callback on the actual packet sender. Publication follows
+ * channel setup, and cleanup joins the sender before releasing test data. */
+static _Atomic(dssh_session) armed_sender;
+static _Thread_local bool sender_observer_thread;
+static void (*arm_sender_callback)(void *);
+static void *sender_callback_data;
+
+static void
+observe_sender(dssh_session sess, void (*arm)(void *), void *data)
+{
+	sender_observer_thread = true;
+	arm_sender_callback = arm;
+	sender_callback_data = data;
+	atomic_store(&armed_sender, sess);
+}
+
 static int
 mock_tx_dispatch(uint8_t *buf, size_t bufsz,
     dssh_session sess, void *cbdata)
 {
+	if (atomic_load(&armed_sender) == sess && !session_on_demux_thread(sess)) {
+		/* During this gate the application's only call on this session
+		 * is a stream write. A callback there would violate admission. */
+		if (sender_observer_thread)
+			return DSSH_ERROR_INIT;
+		void (*arm)(void *) = arm_sender_callback;
+		void *data = sender_callback_data;
+		atomic_store(&armed_sender, NULL);
+		arm(data);
+	}
 	if (accept_phase_test_hook != NULL) {
 		int ret = accept_phase_test_hook(sess);
 		if (ret < 0)
@@ -522,10 +549,58 @@ wait_stream_writable(dssh_channel ch)
 	if (ch->io_model != DSSH_IO_STREAM)
 		return 0;
 	int ev = channel_fixture_poll(ch, DSSH_POLL_WRITE, 5000);
-	return ev == DSSH_POLL_WRITE ? 0 : -1;
+	if (ev != DSSH_POLL_WRITE)
+		return -1;
+	/* Fixtures which manipulate peer credit require setup's asynchronous
+	 * initial grant to have arrived before they take their snapshot. */
+	struct timespec start;
+	if (!dssh_test_wait_clock(&start))
+		return -1;
+	while (atomic_load(&ch->remote_window) == 0) {
+		if (!dssh_test_wait_tick(&start))
+			return -1;
+	}
+	return 0;
+}
+
+static bool
+wait_stream_sent(dssh_channel ch)
+{
+	struct timespec start;
+	if (!dssh_test_wait_clock(&start))
+		return false;
+	for (;;) {
+		if (mtx_lock(&ch->buf_mtx) != thrd_success)
+			return false;
+		bool done = ch->tx_outstanding == 0;
+		if (mtx_unlock(&ch->buf_mtx) != thrd_success)
+			abort();
+		if (done || !dssh_test_wait_tick(&start))
+			return done;
+	}
+}
+
+/* Check deferred reclamation under the same lock as publication. */
+static bool
+wait_ring_capacity(dssh_channel ch, size_t size, bool tx)
+{
+	struct timespec start;
+	if (!dssh_test_wait_clock(&start))
+		return false;
+	for (;;) {
+		if (mtx_lock(&ch->buf_mtx) != thrd_success)
+			return false;
+		bool done = tx ? ch->tx_buf.capacity == size
+		    : ch->buf.stdout_buf.capacity == size && ch->buf.stderr_buf.capacity == size;
+		if (mtx_unlock(&ch->buf_mtx) != thrd_success)
+			abort();
+		if (done || !dssh_test_wait_tick(&start))
+			return done;
+	}
 }
 
 struct open_exec_ctx {
+	uint32_t tx_bytes;
 	dssh_session client;
 	dssh_session server;
 	dssh_channel client_ch;
@@ -538,7 +613,7 @@ struct open_exec_ctx {
 /* A successful builder may produce a NULL handle when the peer rejects. */
 static int
 conn_client_open(dssh_session session, enum dssh_chan_type type,
-    const char *command, dssh_channel *channel)
+    const char *command, uint32_t tx_bytes, dssh_channel *channel)
 {
 	*channel = NULL;
 	struct dssh_chan_params params;
@@ -550,7 +625,8 @@ conn_client_open(dssh_session session, enum dssh_chan_type type,
 	if (ret == 0)
 		ret = dssh_chan_params_set_pty(&params, false);
 	if (ret == 0)
-		*channel = dssh_chan_open(session, &params);
+		*channel = tx_bytes ? dssh_chan_open_with_tx_buffer(session, &params, tx_bytes)
+		    : dssh_chan_open(session, &params);
 	dssh_chan_params_free(&params);
 	return ret;
 }
@@ -559,7 +635,7 @@ static int
 client_open_exec_thread(void *arg)
 {
 	struct open_exec_ctx *ctx = arg;
-	int ret = conn_client_open(ctx->client, DSSH_CHAN_EXEC, ctx->command, &ctx->client_ch);
+	int ret = conn_client_open(ctx->client, DSSH_CHAN_EXEC, ctx->command, ctx->tx_bytes, &ctx->client_ch);
 	return ret == 0 ? wait_stream_writable(ctx->client_ch) : ret;
 }
 
@@ -567,7 +643,7 @@ static int
 client_open_rejected_thread(void *arg)
 {
 	struct open_exec_ctx *ctx = arg;
-	int ret = conn_client_open(ctx->client, DSSH_CHAN_EXEC, ctx->command, &ctx->client_ch);
+	int ret = conn_client_open(ctx->client, DSSH_CHAN_EXEC, ctx->command, ctx->tx_bytes, &ctx->client_ch);
 	return ret == 0 && ctx->client_ch == NULL ? 0 : -1;
 }
 
@@ -1339,9 +1415,9 @@ test_two_channels(void)
 	ASSERT_EQ(channel_worker_start(&workers, 0, server_accept_two_channels, &sctx), 0);
 	ASSERT_TRUE(conn_actor_checkpoint());
 	dssh_channel c1, c2;
-	ASSERT_EQ(conn_client_open(ctx.client, DSSH_CHAN_EXEC, "cmd1", &c1), 0);
+	ASSERT_EQ(conn_client_open(ctx.client, DSSH_CHAN_EXEC, "cmd1", 0, &c1), 0);
 	ASSERT_NOT_NULL(c1);
-	ASSERT_EQ(conn_client_open(ctx.client, DSSH_CHAN_EXEC, "cmd2", &c2), 0);
+	ASSERT_EQ(conn_client_open(ctx.client, DSSH_CHAN_EXEC, "cmd2", 0, &c2), 0);
 	ASSERT_NOT_NULL(c2);
 	channel_workers_finish(&workers);
 	ASSERT_EQ(workers.results[0], 0);
@@ -1398,11 +1474,11 @@ test_accept_reject(void)
 	ASSERT_EQ(channel_worker_start(&workers, 0, server_accept_loops_on_reject, &sctx), 0);
 	ASSERT_TRUE(conn_actor_checkpoint());
 	dssh_channel rejected, accepted;
-	ASSERT_EQ(conn_client_open(ctx.client, DSSH_CHAN_EXEC, "rejected", &rejected), 0);
+	ASSERT_EQ(conn_client_open(ctx.client, DSSH_CHAN_EXEC, "rejected", 0, &rejected), 0);
 	ASSERT_NULL(rejected);
 	ASSERT_EQ_U(atomic_load(&reject_exec_calls), 1);
 	ASSERT_FALSE(dssh_session_is_terminated(ctx.client));
-	ASSERT_EQ(conn_client_open(ctx.client, DSSH_CHAN_SHELL, NULL, &accepted), 0);
+	ASSERT_EQ(conn_client_open(ctx.client, DSSH_CHAN_SHELL, NULL, 0, &accepted), 0);
 	ASSERT_NOT_NULL(accepted);
 	channel_workers_finish(&workers);
 	ASSERT_EQ(workers.results[0], 0);
@@ -1427,9 +1503,9 @@ test_channel_independence(void)
 	ASSERT_EQ(channel_worker_start(&workers, 0, server_accept_two_channels, &sctx), 0);
 	ASSERT_TRUE(conn_actor_checkpoint());
 	dssh_channel c1, c2;
-	ASSERT_EQ(conn_client_open(ctx.client, DSSH_CHAN_EXEC, "cmd1", &c1), 0);
+	ASSERT_EQ(conn_client_open(ctx.client, DSSH_CHAN_EXEC, "cmd1", 0, &c1), 0);
 	ASSERT_NOT_NULL(c1);
-	ASSERT_EQ(conn_client_open(ctx.client, DSSH_CHAN_EXEC, "cmd2", &c2), 0);
+	ASSERT_EQ(conn_client_open(ctx.client, DSSH_CHAN_EXEC, "cmd2", 0, &c2), 0);
 	ASSERT_NOT_NULL(c2);
 	channel_workers_finish(&workers);
 	ASSERT_EQ(workers.results[0], 0);
@@ -2165,17 +2241,17 @@ test_channel_io_validation(void)
 	ASSERT_FALSE(dssh_session_is_terminated(ctx.client));
 	ASSERT_TRUE(dssh_chan_poll(oc.client_ch, DSSH_POLL_WRITE, 0) & DSSH_POLL_WRITE);
 	ASSERT_EQ(mtx_lock(&oc.client_ch->buf_mtx), thrd_success);
-	uint32_t original_max = oc.client_ch->remote_max_packet;
 	oc.client_ch->remote_max_packet = 0;
 	ASSERT_EQ(mtx_unlock(&oc.client_ch->buf_mtx), thrd_success);
-	ASSERT_EQ(dssh_chan_poll(oc.client_ch, DSSH_POLL_WRITE, 0), 0);
-	ASSERT_EQ(dssh_chan_write(oc.client_ch, 0, &byte, 1), DSSH_ERROR_NOMORE);
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, DSSH_POLL_WRITE, 0), DSSH_POLL_WRITE);
+	ASSERT_EQ(dssh_chan_write(oc.client_ch, 0, &byte, 1), DSSH_ERROR_TOOLONG);
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, DSSH_POLL_WRITE, 100), DSSH_POLL_WRITE);
+	ASSERT_EQ(dssh_chan_write(oc.client_ch, 1, &byte, 1), DSSH_ERROR_TOOLONG);
+	ASSERT_EQ(dssh_chan_write(oc.client_ch, 0, &byte, 0), 0);
 	ASSERT_FALSE(tx_owner_is_current(ctx.client));
-	ASSERT_EQ(mtx_lock(&oc.client_ch->buf_mtx), thrd_success);
-	oc.client_ch->remote_max_packet = original_max;
-	ASSERT_EQ(mtx_unlock(&oc.client_ch->buf_mtx), thrd_success);
+	ASSERT_OK(dssh_chan_send_signal(oc.client_ch, "INT"));
 	ASSERT_OK(dssh_chan_shutwr(oc.client_ch));
-	ASSERT_EQ(dssh_chan_poll(oc.client_ch, DSSH_POLL_WRITE, 0), 0);
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, DSSH_POLL_WRITE, 0), DSSH_POLL_WRITE);
 	ASSERT_EQ(dssh_chan_write(oc.client_ch, 0, &byte, 1), DSSH_ERROR_TERMINATED);
 	ASSERT_FALSE(tx_owner_is_current(ctx.client));
 	conn_cleanup(&ctx);
@@ -2328,7 +2404,9 @@ test_request_tx_sync_sweep(void)
 			ASSERT_FALSE(owner);
 			if (calls > n) {
 				ASSERT_TRUE(terminated);
-				ASSERT_EQ(ret, DSSH_ERROR_TERMINATED);
+				/* Channel lock failure precedes admission. Later wake
+				 * failures retain the byte count on both write paths. */
+				ASSERT_EQ(ret, operation == 0 && n > 0 ? 1 : DSSH_ERROR_TERMINATED);
 			}
 			else {
 				ASSERT_FALSE(terminated);
@@ -3147,6 +3225,1251 @@ test_session_poll_read_empty(void)
  * Coverage: write with window=0 and max_packet clamping
  * ================================================================ */
 
+struct stream_send_gate {
+	struct stream_send_gate *next;
+	bool fail;
+	atomic_bool entered;
+	atomic_bool release;
+};
+static _Thread_local struct stream_send_gate *stream_gate;
+
+static int
+pause_stream_callback(dssh_session sess)
+{
+	(void)sess;
+	atomic_store(&stream_gate->entered, true);
+	if (!dssh_test_wait_bool(&stream_gate->release, true))
+		return DSSH_ERROR_TIMEOUT;
+	if (stream_gate->fail)
+		return DSSH_ERROR_INIT;
+	if (stream_gate->next != NULL) {
+		stream_gate = stream_gate->next;
+		window_tx_return_test_hook = pause_stream_callback;
+	}
+	return 0;
+}
+
+static void
+arm_stream_pause(void *data)
+{
+	stream_gate = data;
+	window_tx_return_test_hook = pause_stream_callback;
+}
+
+/* Capture the actual error on the sender; a later generic termination
+ * diagnostic from another thread cannot satisfy this observation. */
+static dssh_log_action
+capture_stream_error(const struct dssh_log_record *record, void *opaque)
+{
+	atomic_int *error = opaque;
+	if (stream_gate && record->level == DSSH_LOG_ERROR && record->source == DSSH_LOG_SOURCE_LIBRARY
+	    && record->error_code != DSSH_ERROR_TERMINATED)
+		atomic_store(error, record->error_code);
+	return DSSH_LOG_LOCAL_ONLY;
+}
+
+static int
+accept_sized_stream(dssh_channel ch, const struct dssh_chan_params *params,
+    struct dssh_chan_accept_result *result, void *data)
+{
+	(void)params;
+	(void)data;
+	result->max_window = 8;
+	return dssh_chan_set_tx_buffer_size(ch, 4);
+}
+
+struct stream_control_probe {
+	dssh_channel ch;
+	struct dssh_test_wait_probe engine_wait;
+	atomic_bool done;
+};
+
+static int
+send_stream_control(void *opaque)
+{
+	struct stream_control_probe *probe = opaque;
+	dssh_test_wait_probe(&probe->engine_wait);
+	int ret = dssh_chan_send_signal(probe->ch, "INT");
+	dssh_test_wait_probe(NULL);
+	atomic_store(&probe->done, true);
+	return ret;
+}
+
+static int
+test_stream_control_prefix(void)
+{
+	struct conn_ctx ctx;
+	ASSERT_OK(conn_setup(&ctx));
+	struct open_exec_ctx oc = {.client = ctx.client, .server = ctx.server,
+	    .command = "prefix", .cbs = &accept_cbs_all, .tx_bytes = 8, .accept_timeout = 5000};
+	ASSERT_OK(open_exec_channel(&ctx, &oc));
+	const int idle = DSSH_POLL_WRITE | DSSH_POLL_DRAINED | DSSH_POLL_CONTROL;
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, DSSH_POLL_CONTROL, 5000), DSSH_POLL_CONTROL);
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, idle, 0), idle);
+	struct stream_send_gate later = {0}, first = {.next = &later};
+	struct stream_control_probe control = {.ch = oc.client_ch,
+	    .engine_wait = {.condition = &ctx.client->trans.rekey_cnd, .mutex = &ctx.client->trans.tx_mtx,
+	        .complete_real = true, .result = thrd_success}};
+	atomic_init(&control.engine_wait.release, true);
+	struct channel_workers workers;
+	channel_workers_init(&workers, &ctx);
+	observe_sender(ctx.client, arm_stream_pause, &first);
+	uint8_t byte = 42;
+	ASSERT_EQ(dssh_chan_write(oc.client_ch, 0, &byte, 1), 1);
+	ASSERT_TRUE(dssh_test_wait_bool(&first.entered, true));
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, idle, 0), DSSH_POLL_WRITE);
+	atomic_bool *waiting = dssh_test_thrd_watch_condition(&oc.client_ch->poll_cnd);
+	workers.retire = conn_actor_unwatch;
+	ASSERT_OK(channel_worker_start(&workers, 0, send_stream_control, &control));
+	ASSERT_TRUE(conn_actor_waiting(waiting, &oc.client_ch->buf_mtx));
+	ASSERT_EQ(dssh_chan_write(oc.client_ch, 1, &byte, 1), 1);
+	struct stream_control_probe second = {.ch = oc.client_ch,
+	    .engine_wait = {.condition = &ctx.client->trans.rekey_cnd, .mutex = &ctx.client->trans.tx_mtx,
+	        .complete_real = true, .result = thrd_success}};
+	atomic_init(&second.engine_wait.release, true);
+	waiting = dssh_test_thrd_watch_condition(&oc.client_ch->poll_cnd);
+	dssh_test_malloc_fail_size(sizeof(struct dssh_stream_drain));
+	ASSERT_OK(channel_worker_start(&workers, 1, send_stream_control, &second));
+	bool valid = conn_actor_waiting(waiting, &oc.client_ch->buf_mtx) && !dssh_test_malloc_size_failed();
+	dssh_test_alloc_reset();
+	atomic_store(&first.release, true);
+	valid = valid && dssh_test_wait_bool(&later.entered, true);
+	/* While the later write owns the packet engine, the request must
+	 * already have finished its drain and reached ordinary TX acquisition,
+	 * or have sent its packet before the later writer acquired the engine. */
+	struct timespec start;
+	valid = valid && dssh_test_wait_clock(&start);
+	while (valid && !atomic_load(&control.done) && !atomic_load(&control.engine_wait.native_calls))
+		valid = dssh_test_wait_tick(&start);
+	/* The second request includes the delayed stderr byte in its prefix. */
+	valid = valid && !atomic_load(&second.done) && !atomic_load(&second.engine_wait.native_calls);
+	atomic_store(&later.release, true);
+	channel_workers_finish(&workers);
+	ASSERT_TRUE(valid);
+	ASSERT_OK(workers.results[0]);
+	ASSERT_OK(workers.results[1]);
+	ASSERT_EQ(dssh_chan_poll(oc.server_ch, DSSH_POLL_EVENT, 5000), DSSH_POLL_EVENT);
+	struct dssh_chan_event event;
+	ASSERT_OK(dssh_chan_read_event(oc.server_ch, &event));
+	ASSERT_EQ(event.type, DSSH_EVENT_SIGNAL);
+	ASSERT_EQ_U(event.stdout_pos, 1);
+	conn_cleanup(&ctx);
+	return TEST_PASS;
+}
+
+struct demux_control_probe {
+	_Atomic(dssh_channel) channel;
+	atomic_bool done;
+	int ready;
+	int sent;
+	int rekey_ready;
+	int rekey_send;
+	int rekey_close;
+	atomic_bool verified;
+};
+
+static dssh_hostkey_decision
+control_during_hostkey_verify(const char *name, unsigned int bits, const uint8_t *hash,
+    const uint8_t *blob, size_t length, void *opaque)
+{
+	struct demux_control_probe *probe = opaque;
+	dssh_channel ch = atomic_load(&probe->channel);
+	probe->rekey_ready = dssh_chan_poll(ch, DSSH_POLL_CONTROL, 0);
+	probe->rekey_send = dssh_chan_send_break(ch, 1);
+	probe->rekey_close = dssh_chan_close(ch, -1);
+	atomic_store(&probe->verified, true);
+	return dssh_test_accept_hostkey(name, bits, hash, blob, length, NULL);
+}
+
+static int
+signal_in_global_request(const uint8_t *name, size_t name_len, bool reply,
+    const uint8_t *data, size_t length, void *opaque)
+{
+	(void)name;
+	(void)name_len;
+	(void)reply;
+	(void)data;
+	(void)length;
+	struct demux_control_probe *probe = opaque;
+	dssh_channel ch = atomic_load(&probe->channel);
+	probe->ready = dssh_chan_poll(ch, DSSH_POLL_CONTROL, 0);
+	probe->sent = dssh_chan_send_signal(ch, "TERM");
+	atomic_store(&probe->done, true);
+	return 0;
+}
+
+static int
+test_stream_demux_control(void)
+{
+	struct conn_ctx ctx;
+	ASSERT_OK(conn_setup_mode(&ctx, false));
+	struct demux_control_probe probe = {0};
+	ASSERT_OK(dssh_session_set_hostkey_verify_cb(ctx.client, control_during_hostkey_verify, &probe));
+	ASSERT_OK(dssh_session_set_global_request_cb(ctx.client, signal_in_global_request, &probe));
+	ASSERT_OK(dssh_session_start(ctx.client));
+	ASSERT_OK(dssh_session_start(ctx.server));
+	struct open_exec_ctx oc = {.client = ctx.client, .server = ctx.server,
+	    .command = "signal", .cbs = &accept_cbs_all, .accept_timeout = 5000};
+	ASSERT_OK(open_exec_channel(&ctx, &oc));
+	atomic_store(&probe.channel, oc.client_ch);
+	struct stream_send_gate gate = {0};
+	observe_sender(ctx.client, arm_stream_pause, &gate);
+	uint8_t byte = 42;
+	ASSERT_EQ(dssh_chan_write(oc.client_ch, 0, &byte, 1), 1);
+	ASSERT_TRUE(dssh_test_wait_bool(&gate.entered, true));
+	uint8_t request[] = {SSH_MSG_GLOBAL_REQUEST, 0, 0, 0, 1, 'x', 0};
+	atomic_bool *waiting = dssh_test_thrd_watch_condition(&oc.client_ch->poll_cnd);
+	bool blocked = send_packet(ctx.server, request, sizeof(request), NULL) == 0
+	    && conn_actor_waiting(waiting, &oc.client_ch->buf_mtx);
+	dssh_test_thrd_watch_condition(NULL);
+	atomic_store(&gate.release, true);
+	ASSERT_TRUE(blocked);
+	ASSERT_TRUE(dssh_test_wait_bool(&probe.done, true));
+	ASSERT_EQ(probe.ready, 0);
+	ASSERT_OK(probe.sent);
+	struct dssh_chan_event event;
+	ASSERT_EQ(dssh_chan_poll(oc.server_ch, DSSH_POLL_EVENT, 5000), DSSH_POLL_EVENT);
+	ASSERT_OK(dssh_chan_read_event(oc.server_ch, &event));
+	ASSERT_EQ(event.type, DSSH_EVENT_SIGNAL);
+	ASSERT_EQ_U(event.stdout_pos, 1);
+	/* The same demux now owns an active rekey. A control cannot wait in
+	 * its host-key callback, but an application thread can wait and retry. */
+	dssh_test_arm_rx_bytes_before_count(ctx.client, ctx.client->trans.enc_s2c_selected->bytes_per_key);
+	ASSERT_EQ(dssh_chan_write(oc.server_ch, 0, &byte, 1), 1);
+	ASSERT_TRUE(dssh_test_wait_bool(&probe.verified, true));
+	ASSERT_EQ(probe.rekey_ready, 0);
+	ASSERT_EQ(probe.rekey_send, DSSH_ERROR_NOMORE);
+	ASSERT_EQ(probe.rekey_close, DSSH_ERROR_INVALID);
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, DSSH_POLL_CONTROL, 5000), DSSH_POLL_CONTROL);
+	ASSERT_OK(dssh_chan_send_break(oc.client_ch, 1));
+	ASSERT_EQ(dssh_chan_write(oc.client_ch, 0, &byte, 1), 1);
+	ASSERT_OK(dssh_chan_close(oc.client_ch, -1));
+	conn_cleanup(&ctx);
+	return TEST_PASS;
+}
+
+struct demux_drain_probe {
+	_Atomic(dssh_channel) ch;
+	atomic_bool done;
+	int write_peek;
+	int write_wait;
+	int drain_wait;
+	int sealed_write;
+	int half_close;
+	int full_close;
+};
+
+static int
+half_close_in_global_request(const uint8_t *name, size_t name_len, bool reply,
+    const uint8_t *data, size_t length, void *opaque)
+{
+	(void)name;
+	(void)name_len;
+	(void)reply;
+	(void)data;
+	(void)length;
+	struct demux_drain_probe *probe = opaque;
+	dssh_channel ch = atomic_load(&probe->ch);
+	probe->write_peek = dssh_chan_poll(ch, DSSH_POLL_WRITE, 0);
+	probe->write_wait = dssh_chan_poll(ch, DSSH_POLL_WRITE, 5000);
+	probe->drain_wait = dssh_chan_poll(ch, DSSH_POLL_DRAINED, 1);
+	probe->half_close = dssh_chan_shutwr(ch);
+	probe->sealed_write = dssh_chan_poll(ch, DSSH_POLL_WRITE, -1);
+	probe->full_close = dssh_chan_close(ch, -1);
+	atomic_store(&probe->done, true);
+	return 0;
+}
+
+static int
+wait_for_stream_drain(void *opaque)
+{
+	return dssh_chan_poll(opaque, DSSH_POLL_DRAINED, -1) == DSSH_POLL_DRAINED ? 0 : -1;
+}
+
+static int
+test_stream_close_linger(void)
+{
+	struct conn_ctx ctx;
+	ASSERT_OK(conn_setup_mode(&ctx, false));
+	ASSERT_OK(dssh_session_set_timeout(ctx.client, 0));
+	ASSERT_OK(dssh_session_start(ctx.client));
+	ASSERT_OK(dssh_session_start(ctx.server));
+	ASSERT_EQ(dssh_chan_set_close_linger(NULL, 0), DSSH_ERROR_INVALID);
+	struct dssh_chan_accept_cbs cbs = {.exec = accept_sized_stream};
+	const int intervals[] = {1250, 0};
+	for (size_t i = 0; i < sizeof(intervals) / sizeof(intervals[0]); i++) {
+		struct open_exec_ctx oc = {.client = ctx.client, .server = ctx.server,
+		    .command = "close", .cbs = &cbs, .tx_bytes = 8, .accept_timeout = 5000};
+		ASSERT_OK(open_exec_channel(&ctx, &oc));
+		ASSERT_OK(dssh_chan_set_close_linger(oc.client_ch, intervals[i]));
+		ASSERT_EQ(dssh_chan_set_close_linger(oc.client_ch, -1), DSSH_ERROR_INVALID);
+		uint8_t bytes[8] = {0};
+		ASSERT_EQ(dssh_chan_write(oc.client_ch, 0, bytes, sizeof(bytes)), 8);
+		ASSERT_TRUE(wait_stream_sent(oc.client_ch));
+		ASSERT_EQ_U(atomic_load(&oc.client_ch->remote_window), 0);
+		ASSERT_EQ(dssh_chan_write(oc.client_ch, 1, bytes, 2), 2);
+		ASSERT_OK(dssh_chan_set_tx_buffer_size(oc.client_ch, 1));
+
+		/* The probe also ends an unexpected untimed wait without hanging. */
+		struct timespec now = {.tv_sec = 100, .tv_nsec = 123};
+		struct dssh_test_wait_probe timeout = {.condition = &oc.client_ch->poll_cnd,
+		    .mutex = &oc.client_ch->buf_mtx, .result = thrd_timedout};
+		atomic_init(&timeout.release, true);
+		dssh_test_clock_set(now);
+		dssh_test_wait_probe(&timeout);
+		/* Discarding those two bytes makes the shrink fit during close. */
+		dssh_test_wake_condition(&ctx.client->resize_cnd, 1, false, false);
+		int result = dssh_chan_close(oc.client_ch, -1);
+		unsigned resize_wakes = dssh_test_wake_hits();
+		dssh_test_wake_condition(NULL, 0, false, false);
+		dssh_test_wait_probe(NULL);
+		dssh_test_clock_reset();
+		ASSERT_OK(result);
+		ASSERT_EQ_U(resize_wakes, 0);
+		if (intervals[i] == 0)
+			ASSERT_EQ_U(atomic_load(&timeout.calls), 0);
+		else {
+			ASSERT_TRUE(timeout.timed && timeout.deadline.tv_sec == 101);
+			ASSERT_EQ(timeout.deadline.tv_nsec, 250000123L);
+		}
+		ASSERT_FALSE(dssh_session_is_terminated(ctx.client));
+		ASSERT_OK(dssh_chan_close(oc.server_ch, -1));
+	}
+	conn_cleanup(&ctx);
+	return TEST_PASS;
+}
+
+static void
+send_on_drain_wait(void *opaque)
+{
+	(void)dssh_test_wait_bool(opaque, true);
+}
+
+static int
+test_stream_drain_at_deadline(void)
+{
+	struct conn_ctx ctx;
+	ASSERT_OK(conn_setup(&ctx));
+	struct open_exec_ctx oc = {.client = ctx.client, .server = ctx.server,
+	    .command = "drain", .cbs = &accept_cbs_all, .accept_timeout = 5000};
+	ASSERT_OK(open_exec_channel(&ctx, &oc));
+	/* Wake close at its deadline, after the final data callback returns.
+	 * It must observe completion, then send EOF before CLOSE. */
+	struct dssh_test_wait_probe timeout = {.condition = &oc.client_ch->poll_cnd,
+	    .mutex = &oc.client_ch->buf_mtx, .complete_real = true, .result = thrd_timedout};
+	atomic_init(&timeout.release, true);
+	atomic_bool *waiting = dssh_test_thrd_watch_condition(timeout.condition);
+	observe_sender(ctx.client, send_on_drain_wait, waiting);
+	uint8_t byte = 42;
+	int64_t written = dssh_chan_write(oc.client_ch, 0, &byte, 1);
+	dssh_test_wait_probe(&timeout);
+	int result = dssh_chan_close(oc.client_ch, -1);
+	dssh_test_wait_probe(NULL);
+	dssh_test_thrd_watch_condition(NULL);
+	atomic_store(&armed_sender, NULL);
+	ASSERT_EQ(written, 1);
+	ASSERT_OK(result);
+	ASSERT_TRUE(timeout.timed && atomic_load(&timeout.native_calls) == 1);
+	uint8_t received;
+	ASSERT_TRUE(stream_body_read_all(oc.server_ch, 0, &received, 1));
+	ASSERT_EQ(received, byte);
+	struct dssh_chan_event event;
+	ASSERT_EQ(dssh_chan_poll(oc.server_ch, DSSH_POLL_EVENT, 5000), DSSH_POLL_EVENT);
+	ASSERT_OK(dssh_chan_read_event(oc.server_ch, &event));
+	ASSERT_EQ(event.type, DSSH_EVENT_EOF);
+	conn_cleanup(&ctx);
+	return TEST_PASS;
+}
+
+static int
+test_stream_poll_drained(void)
+{
+	struct conn_ctx ctx;
+	atomic_int send_error = 0;
+	ASSERT_OK(conn_setup_mode(&ctx, false));
+	ASSERT_OK(dssh_session_set_log_cb(ctx.server, capture_stream_error, &send_error));
+	ASSERT_TRUE(compression_fixture_selected(ctx.client, ctx.server));
+	ASSERT_OK(dssh_session_start(ctx.client));
+	ASSERT_OK(dssh_session_start(ctx.server));
+	struct dssh_chan_accept_cbs cbs = {.exec = accept_sized_stream};
+	struct open_exec_ctx oc = {.client = ctx.client, .server = ctx.server,
+	    .command = "drain", .cbs = &cbs, .accept_timeout = 5000};
+	ASSERT_OK(open_exec_channel(&ctx, &oc));
+
+	/* Hold the data callback and then the EOF callback. Both are in flight
+	 * after the ring is empty, and neither may make DRAINED ready early. */
+	int drained = DSSH_POLL_DRAINED;
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, drained, 0), drained);
+	struct stream_send_gate eof = {0}, data = {.next = &eof};
+	observe_sender(ctx.client, arm_stream_pause, &data);
+	uint8_t bytes[8] = {42};
+	bool valid = dssh_chan_write(oc.client_ch, 0, bytes, sizeof(bytes)) == 8
+	    && dssh_test_wait_bool(&data.entered, true)
+	    && dssh_chan_poll(oc.client_ch, drained | DSSH_POLL_WRITE, 0) == DSSH_POLL_WRITE
+	    && dssh_chan_shutwr(oc.client_ch) == 0
+	    && dssh_chan_write(oc.client_ch, 0, bytes, 1) == DSSH_ERROR_TERMINATED;
+	atomic_store(&data.release, true);
+	valid = valid && dssh_test_wait_bool(&eof.entered, true)
+	    && atomic_load(&oc.client_ch->remote_window) == 0
+	    && dssh_chan_shutwr(oc.client_ch) == 0
+	    && dssh_chan_poll(oc.client_ch, drained, 1) == 0;
+	atomic_store(&eof.release, true);
+	ASSERT_TRUE(valid);
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, drained, 5000), drained);
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, drained, 0), drained);
+	uint8_t received[8];
+	ASSERT_TRUE(stream_body_read_all(oc.server_ch, 0, received, sizeof(received)));
+	ASSERT_MEM_EQ(received, bytes, sizeof(bytes));
+	ASSERT_EQ(dssh_chan_poll(oc.server_ch, DSSH_POLL_READ, 5000), DSSH_POLL_READ);
+	ASSERT_EQ(dssh_chan_read(oc.server_ch, 0, received, 1), 0);
+	/* A failed EOF retires the last send and terminates the session. */
+	struct stream_send_gate failure = {.fail = true};
+	observe_sender(ctx.server, arm_stream_pause, &failure);
+	int half = dssh_chan_shutwr(oc.server_ch);
+	bool started = dssh_test_wait_bool(&failure.entered, true);
+	int pending = dssh_chan_poll(oc.server_ch, drained, 0);
+	atomic_store(&failure.release, true);
+	ASSERT_OK(half);
+	ASSERT_TRUE(started);
+	ASSERT_EQ(pending, 0);
+	ASSERT_EQ(dssh_chan_poll(oc.server_ch, drained, 5000), drained);
+	ASSERT_TRUE(dssh_session_is_terminated(ctx.server));
+	ASSERT_TRUE(dssh_test_wait_int(&send_error, DSSH_ERROR_INIT));
+	conn_cleanup(&ctx);
+	return TEST_PASS;
+}
+
+struct closed_write_poll {
+	dssh_channel channel;
+	atomic_bool write_failed;
+	atomic_bool callback_saw_write;
+};
+
+static int
+poll_for_closed_write(void *opaque)
+{
+	struct closed_write_poll *p = opaque;
+	uint8_t byte = 0;
+	bool failed = dssh_chan_poll(p->channel, DSSH_POLL_WRITE, 5000) == DSSH_POLL_WRITE
+	    && dssh_chan_write(p->channel, 0, &byte, 1) == DSSH_ERROR_TERMINATED;
+	atomic_store(&p->write_failed, failed);
+	return failed ? 0 : -1;
+}
+
+static void
+wait_for_close_poller(dssh_channel ch, const struct dssh_chan_event *event, void *opaque)
+{
+	(void)ch;
+	struct closed_write_poll *p = opaque;
+	if (event->type == DSSH_EVENT_CLOSE)
+		atomic_store(&p->callback_saw_write, dssh_test_wait_bool(&p->write_failed, true));
+}
+
+static int
+test_stream_peer_close_poll(void)
+{
+	struct conn_ctx ctx;
+	ASSERT_OK(conn_setup(&ctx));
+	struct dssh_chan_accept_cbs cbs = {.exec = accept_sized_stream};
+	struct open_exec_ctx oc = {.client = ctx.client, .server = ctx.server,
+	    .command = "close", .cbs = &cbs, .tx_bytes = 8, .accept_timeout = 5000};
+	ASSERT_OK(open_exec_channel(&ctx, &oc));
+	struct closed_write_poll poll = {.channel = oc.client_ch};
+	ASSERT_OK(dssh_chan_set_event_cb(oc.client_ch, wait_for_close_poller, &poll));
+	uint8_t bytes[8] = {0};
+	ASSERT_EQ(dssh_chan_write(oc.client_ch, 0, bytes, sizeof(bytes)), 8);
+	ASSERT_TRUE(wait_stream_sent(oc.client_ch));
+	ASSERT_EQ(dssh_chan_write(oc.client_ch, 1, bytes, sizeof(bytes)), 8);
+	ASSERT_OK(dssh_chan_set_tx_buffer_size(oc.client_ch, 2));
+	/* A control can pass all eight bytes stalled on zero peer credit. */
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, DSSH_POLL_CONTROL, 5000), DSSH_POLL_CONTROL);
+	ASSERT_OK(dssh_chan_shutwr(oc.server_ch));
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, DSSH_POLL_READ, 5000), DSSH_POLL_READ);
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, DSSH_POLL_WRITE, 0), 0);
+	ASSERT_EQ(dssh_chan_write(oc.client_ch, 0, bytes, 1), DSSH_ERROR_NOMORE);
+
+	struct channel_workers workers;
+	channel_workers_init(&workers, &ctx);
+	workers.retire = conn_actor_unwatch;
+	atomic_bool *waiting = dssh_test_thrd_watch_condition(&oc.client_ch->poll_cnd);
+	ASSERT_OK(channel_worker_start(&workers, 0, poll_for_closed_write, &poll));
+	ASSERT_TRUE(conn_actor_waiting(waiting, &oc.client_ch->buf_mtx));
+	ASSERT_OK(dssh_chan_close(oc.server_ch, -1));
+	channel_workers_finish(&workers);
+	ASSERT_OK(workers.results[0]);
+	ASSERT_TRUE(dssh_test_wait_bool(&poll.callback_saw_write, true));
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, DSSH_POLL_WRITE, 0), DSSH_POLL_WRITE);
+	ASSERT_TRUE(wait_ring_capacity(oc.client_ch, 2, true));
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, DSSH_POLL_CONTROL, 0), DSSH_POLL_CONTROL);
+	ASSERT_EQ(dssh_chan_send_break(oc.client_ch, 1), DSSH_ERROR_TERMINATED);
+	ASSERT_FALSE(dssh_session_is_terminated(ctx.client));
+	conn_cleanup(&ctx);
+	return TEST_PASS;
+}
+
+static int
+test_stream_local_close_poll(void)
+{
+	struct conn_ctx ctx;
+	ASSERT_OK(conn_setup(&ctx));
+	struct dssh_chan_accept_cbs cbs = {.exec = accept_sized_stream};
+	struct open_exec_ctx oc = {.client = ctx.client, .server = ctx.server,
+	    .command = "local-close", .cbs = &cbs, .tx_bytes = 8, .accept_timeout = 5000};
+	ASSERT_OK(open_exec_channel(&ctx, &oc));
+	uint8_t bytes[8] = {0};
+	ASSERT_EQ(dssh_chan_write(oc.client_ch, 0, bytes, sizeof(bytes)), 8);
+	ASSERT_TRUE(wait_stream_sent(oc.client_ch));
+	ASSERT_EQ_U(atomic_load(&oc.client_ch->remote_window), 0);
+	ASSERT_EQ(dssh_chan_write(oc.client_ch, 0, bytes, sizeof(bytes)), 8);
+	ASSERT_OK(dssh_chan_set_tx_buffer_size(oc.client_ch, 2));
+	ASSERT_OK(dssh_chan_shutwr(oc.client_ch));
+	ASSERT_OK(dssh_chan_set_max_events(oc.client_ch, 1));
+	struct channel_workers workers;
+	channel_workers_init(&workers, &ctx);
+	workers.retire = conn_actor_unwatch;
+	atomic_bool *waiting = dssh_test_thrd_watch_condition(&oc.client_ch->poll_cnd);
+	ASSERT_OK(channel_worker_start(&workers, 0, wait_for_stream_drain, oc.client_ch));
+	ASSERT_TRUE(conn_actor_waiting(waiting, &oc.client_ch->buf_mtx));
+	/* Overflow closes the client channel before the peer reciprocates. */
+	ASSERT_OK(dssh_chan_send_signal(oc.server_ch, "INT"));
+	ASSERT_OK(dssh_chan_send_signal(oc.server_ch, "TERM"));
+	channel_workers_finish(&workers);
+	ASSERT_OK(workers.results[0]);
+	ASSERT_TRUE(wait_ring_capacity(oc.client_ch, 2, true));
+	struct dssh_chan_event event;
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, DSSH_POLL_EVENT, 0), DSSH_POLL_EVENT);
+	ASSERT_OK(dssh_chan_read_event(oc.client_ch, &event));
+	ASSERT_EQ(event.type, DSSH_EVENT_SIGNAL);
+	int drain = DSSH_POLL_DRAINED;
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, drain, -1), drain);
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, drain | DSSH_POLL_READ, 1), drain);
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, drain | DSSH_POLL_READEXT, 1), drain);
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, drain | DSSH_POLL_WRITE, 0), drain | DSSH_POLL_WRITE);
+
+	ASSERT_OK(conn_close(ctx.server, oc.server_ch));
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, DSSH_POLL_EVENT, 5000), DSSH_POLL_EVENT);
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, drain | DSSH_POLL_EVENT, 0), drain | DSSH_POLL_EVENT);
+	ASSERT_OK(dssh_chan_read_event(oc.client_ch, &event));
+	ASSERT_EQ(event.type, DSSH_EVENT_CLOSE);
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, drain | DSSH_POLL_EVENT, -1), drain);
+	conn_cleanup(&ctx);
+	return TEST_PASS;
+}
+
+static int
+test_stream_final_packet_poll(void)
+{
+	for (int eof = 0; eof <= 1; eof++) {
+		struct conn_ctx ctx;
+		ASSERT_OK(conn_setup(&ctx));
+		struct open_exec_ctx oc = {.client = ctx.client, .server = ctx.server,
+		    .command = "last-packet", .cbs = &accept_cbs_all, .accept_timeout = 5000};
+		ASSERT_OK(open_exec_channel(&ctx, &oc));
+		struct stream_send_gate gate = {0};
+		observe_sender(ctx.client, arm_stream_pause, &gate);
+		uint8_t byte = 1;
+		bool admitted = eof ? dssh_chan_shutwr(oc.client_ch) == 0
+		    : dssh_chan_write(oc.client_ch, 0, &byte, 1) == 1;
+		struct dssh_chan_event event;
+		bool closed = admitted && dssh_test_wait_bool(&gate.entered, true)
+		    && (eof || (dssh_chan_write(oc.client_ch, 0, &byte, 1) == 1
+		        && dssh_chan_shutwr(oc.client_ch) == 0))
+		    && conn_close(ctx.server, oc.server_ch) == 0
+		    && dssh_chan_poll(oc.client_ch, DSSH_POLL_EVENT, 5000) == DSSH_POLL_EVENT
+		    && dssh_chan_read_event(oc.client_ch, &event) == 0 && event.type == DSSH_EVENT_CLOSE;
+		if (closed && !eof) {
+			dssh_thrd_require(mtx_lock(&oc.client_ch->buf_mtx));
+			closed = oc.client_ch->tx_outstanding == 1 && oc.client_ch->tx_buf.used == 0;
+			dssh_thrd_require(mtx_unlock(&oc.client_ch->buf_mtx));
+		}
+		int pending = dssh_chan_poll(oc.client_ch, DSSH_POLL_DRAINED, 1);
+		/* A successful callback may still publish completion after the
+		 * session's one-shot termination wake has run. */
+		if (eof)
+			dssh_session_terminate(ctx.client);
+		int after_termination = dssh_chan_poll(oc.client_ch, DSSH_POLL_DRAINED, 0);
+		atomic_store(&gate.release, true);
+		ASSERT_TRUE(closed);
+		ASSERT_EQ(pending, 0);
+		ASSERT_EQ(after_termination, 0);
+		ASSERT_EQ(dssh_chan_poll(oc.client_ch, DSSH_POLL_DRAINED, 5000), DSSH_POLL_DRAINED);
+		conn_cleanup(&ctx);
+	}
+	return TEST_PASS;
+}
+
+static int
+test_stream_interrupted_drain(void)
+{
+	struct conn_ctx ctx;
+	ASSERT_OK(conn_setup_mode(&ctx, false));
+	struct demux_drain_probe probe = {0};
+	ASSERT_OK(dssh_session_set_global_request_cb(ctx.client, half_close_in_global_request, &probe));
+	ASSERT_OK(dssh_session_start(ctx.client));
+	ASSERT_OK(dssh_session_start(ctx.server));
+	struct dssh_chan_accept_cbs cbs = {.exec = accept_sized_stream};
+	struct open_exec_ctx oc = {.client = ctx.client, .server = ctx.server,
+	    .command = "drain", .cbs = &cbs, .tx_bytes = 8, .accept_timeout = 5000};
+	ASSERT_OK(open_exec_channel(&ctx, &oc));
+	atomic_store(&probe.ch, oc.client_ch);
+	uint8_t bytes[8] = {0};
+	ASSERT_EQ(dssh_chan_write(oc.client_ch, 0, bytes, sizeof(bytes)), 8);
+	ASSERT_TRUE(wait_stream_sent(oc.client_ch));
+	ASSERT_EQ_U(atomic_load(&oc.client_ch->remote_window), 0);
+	ASSERT_EQ(dssh_chan_write(oc.client_ch, 0, bytes, sizeof(bytes)), sizeof(bytes));
+	uint8_t request[] = {SSH_MSG_GLOBAL_REQUEST, 0, 0, 0, 1, 'x', 0};
+	atomic_bool *waiting = dssh_test_thrd_watch_condition(&oc.client_ch->poll_cnd);
+	ASSERT_OK(send_packet(ctx.server, request, sizeof(request), NULL));
+	/* Local capacity can become writable while the demux is inside poll.
+	 * The queued bytes still need peer credit, so the drain wait expires. */
+	bool blocked = conn_actor_waiting(waiting, &oc.client_ch->buf_mtx);
+	dssh_test_thrd_watch_condition(NULL);
+	ASSERT_TRUE(blocked);
+	ASSERT_OK(dssh_chan_set_tx_buffer_size(oc.client_ch, sizeof(bytes) + 1));
+	ASSERT_TRUE(dssh_test_wait_bool(&probe.done, true));
+	ASSERT_EQ(probe.write_peek, 0);
+	ASSERT_EQ(probe.write_wait, DSSH_POLL_WRITE);
+	ASSERT_EQ(probe.drain_wait, 0);
+	ASSERT_OK(probe.half_close);
+	ASSERT_EQ(probe.sealed_write, DSSH_POLL_WRITE);
+	ASSERT_EQ(probe.full_close, DSSH_ERROR_INVALID);
+	ASSERT_EQ(dssh_chan_write(oc.client_ch, 0, bytes, 4), DSSH_ERROR_TERMINATED);
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, DSSH_POLL_DRAINED, 0), 0);
+
+	struct channel_workers workers;
+	channel_workers_init(&workers, &ctx);
+	waiting = dssh_test_thrd_watch_condition(&oc.client_ch->poll_cnd);
+	workers.retire = conn_actor_unwatch;
+	ASSERT_OK(channel_worker_start(&workers, 0, wait_for_stream_drain, oc.client_ch));
+	ASSERT_TRUE(conn_actor_waiting(waiting, &oc.client_ch->buf_mtx));
+	ASSERT_FALSE(dssh_session_is_terminated(ctx.client));
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, DSSH_POLL_WRITE, 0), DSSH_POLL_WRITE);
+	ASSERT_OK(dssh_chan_close(oc.server_ch, -1));
+	channel_workers_finish(&workers);
+	ASSERT_OK(workers.results[0]);
+	ASSERT_EQ(dssh_chan_shutwr(oc.client_ch), DSSH_ERROR_TERMINATED);
+	ASSERT_FALSE(dssh_session_is_terminated(ctx.client));
+	ASSERT_OK(dssh_chan_close(oc.client_ch, -1));
+	conn_cleanup(&ctx);
+	return TEST_PASS;
+}
+
+static void
+observe_resize_allocation(size_t count, size_t size, void *opaque)
+{
+	(void)count;
+	(void)size;
+	bool *locked = opaque;
+	if (dssh_test_mtx_ownership())
+		*locked = true;
+}
+
+static int
+test_stream_sender_isolation(void)
+{
+	struct conn_ctx ctx;
+	atomic_int send_error = 0;
+	ASSERT_OK(conn_setup_mode(&ctx, false));
+	ASSERT_OK(dssh_session_set_log_cb(ctx.client, capture_stream_error, &send_error));
+	ASSERT_TRUE(compression_fixture_selected(ctx.client, ctx.server));
+	ASSERT_OK(dssh_session_start(ctx.client));
+	ASSERT_OK(dssh_session_start(ctx.server));
+	struct dssh_chan_accept_cbs cbs = {.exec = accept_sized_stream};
+	struct open_exec_ctx a = {.client = ctx.client, .server = ctx.server,
+	    .command = "a", .cbs = &cbs, .tx_bytes = 4, .accept_timeout = 5000};
+	struct open_exec_ctx b = a;
+	ASSERT_OK(open_exec_channel(&ctx, &a));
+	ASSERT_OK(open_exec_channel(&ctx, &b));
+	ASSERT_EQ_U(a.server_ch->tx_limit, 4);
+	ASSERT_EQ_U(a.client_ch->tx_buf.capacity, 4);
+	ASSERT_EQ_U(b.client_ch->tx_buf.capacity, 4);
+	ASSERT_OK(dssh_chan_set_rx_window(b.server_ch, 3));
+	ASSERT_EQ_U(b.server_ch->buf.stderr_buf.capacity, 8);
+	struct stream_send_gate gate = {0};
+	observe_sender(ctx.client, arm_stream_pause, &gate);
+	bool valid = dssh_chan_write(a.client_ch, 0, (const uint8_t *)"abcd", 4) == 4
+	    && dssh_test_wait_bool(&gate.entered, true)
+	    && dssh_chan_set_tx_buffer_size(a.client_ch, 2) == 0
+	    && dssh_chan_poll(a.client_ch, DSSH_POLL_WRITE, 0) == 0
+	    && dssh_chan_poll(b.client_ch, DSSH_POLL_WRITE, 0) == DSSH_POLL_WRITE
+	    && dssh_chan_write(b.client_ch, 1, (const uint8_t *)"XYZ", 3) == 3
+	    && dssh_chan_write(b.client_ch, 0, (const uint8_t *)"mn", 2) == 1
+	    && dssh_chan_write(b.client_ch, 0, (const uint8_t *)"n", 1) == DSSH_ERROR_NOMORE
+	    && dssh_chan_set_tx_buffer_size(b.client_ch, 6) == 0
+	    && dssh_chan_write(b.client_ch, 0, (const uint8_t *)"no", 2) == 2
+	    && b.client_ch->tx_buf.total == 6;
+	/* Queue an unrelated grant while A's data callback owns the engine.
+	 * Its release will drain that grant and pause in the next callback. */
+	struct stream_send_gate grant = {0};
+	valid = valid && dssh_chan_set_rx_window(b.client_ch, b.client_ch->window_max + 1) == 0;
+	observe_sender(ctx.client, arm_stream_pause, &grant);
+	atomic_store(&gate.release, true);
+	valid = valid && dssh_test_wait_bool(&grant.entered, true)
+	    && dssh_chan_poll(a.client_ch, DSSH_POLL_WRITE, 0) == DSSH_POLL_WRITE;
+	atomic_store(&grant.release, true);
+	atomic_store(&armed_sender, NULL);
+	ASSERT_TRUE(valid);
+	ASSERT_TRUE(wait_stream_sent(a.client_ch));
+	ASSERT_TRUE(wait_stream_sent(b.client_ch));
+	ASSERT_TRUE(wait_ring_capacity(a.client_ch, 2, true));
+	uint8_t data[4];
+	ASSERT_EQ(dssh_chan_poll(a.server_ch, DSSH_POLL_READ, 5000), DSSH_POLL_READ);
+	ASSERT_EQ(dssh_chan_read(a.server_ch, 0, data, 4), 4);
+	ASSERT_MEM_EQ(data, "abcd", 4);
+	ASSERT_EQ(dssh_chan_poll(b.server_ch, DSSH_POLL_READ, 5000), DSSH_POLL_READ);
+	ASSERT_EQ(dssh_chan_read(b.server_ch, 0, data, 3), 3);
+	ASSERT_MEM_EQ(data, "mno", 3);
+	ASSERT_EQ_U(b.server_ch->buf.stdout_buf.capacity, 8);
+	ASSERT_EQ(dssh_chan_read(b.server_ch, 1, data, 3), 3);
+	ASSERT_MEM_EQ(data, "XYZ", 3);
+	ASSERT_TRUE(wait_ring_capacity(b.server_ch, 3, false));
+	/* A partial RX growth preserves both streams and the advertised credit. */
+	ASSERT_EQ(dssh_chan_write(b.client_ch, 0, (const uint8_t *)"P", 1), 1);
+	ASSERT_EQ(dssh_chan_write(b.client_ch, 1, (const uint8_t *)"Q", 1), 1);
+	ASSERT_EQ(dssh_chan_poll(b.server_ch, DSSH_POLL_READ, 5000), DSSH_POLL_READ);
+	ASSERT_EQ(dssh_chan_poll(b.server_ch, DSSH_POLL_READEXT, 5000), DSSH_POLL_READEXT);
+	ASSERT_TRUE(wait_stream_sent(b.client_ch));
+	uint_least32_t credit = atomic_load(&b.client_ch->remote_window);
+	bool locked = false;
+	dssh_test_mtx_watch_ownership(&b.server_ch->buf_mtx);
+	dssh_test_alloc_observe_allocations(observe_resize_allocation, &locked);
+	dssh_test_alloc_fail_after(1);
+	int resize = dssh_chan_set_rx_window(b.server_ch, 20);
+	int calls = dssh_test_alloc_count();
+	dssh_test_alloc_reset();
+	ASSERT_EQ(resize, DSSH_ERROR_ALLOC);
+	ASSERT_EQ(calls, 2);
+	ASSERT_EQ_U(b.server_ch->window_max, 3);
+	ASSERT_FALSE(locked);
+	ASSERT_EQ_U(atomic_load(&b.client_ch->remote_window), credit);
+	ASSERT_EQ_U(b.server_ch->buf.stdout_buf.capacity, 20);
+	ASSERT_EQ_U(b.server_ch->buf.stderr_buf.capacity, 3);
+	/* Only stderr still needs an allocation. */
+	dssh_test_alloc_fail_after(1);
+	resize = dssh_chan_set_rx_window(b.server_ch, 20);
+	calls = dssh_test_alloc_count();
+	dssh_test_alloc_reset();
+	ASSERT_OK(resize);
+	ASSERT_EQ(calls, 1);
+	ASSERT_EQ(dssh_chan_read(b.server_ch, 0, data, 1), 1);
+	ASSERT_EQ(data[0], 'P');
+	ASSERT_EQ(dssh_chan_read(b.server_ch, 1, data, 1), 1);
+	ASSERT_EQ(data[0], 'Q');
+	ASSERT_EQ_U(b.server_ch->buf.stdout_buf.capacity, 20);
+	ASSERT_EQ_U(b.server_ch->buf.stderr_buf.capacity, 20);
+	locked = false;
+	dssh_test_mtx_watch_ownership(&a.client_ch->buf_mtx);
+	dssh_test_alloc_observe_allocations(observe_resize_allocation, &locked);
+	dssh_test_alloc_fail_after(0);
+	resize = dssh_chan_set_tx_buffer_size(a.client_ch, 6);
+	dssh_test_alloc_reset();
+	ASSERT_EQ(resize, DSSH_ERROR_ALLOC);
+	dssh_test_mtx_watch_ownership(NULL);
+	ASSERT_FALSE(locked);
+	ASSERT_EQ_U(a.client_ch->tx_limit, 2);
+	dssh_test_alloc_fail_after(0);
+	resize = dssh_chan_set_tx_buffer_size(a.client_ch, 1);
+	dssh_test_alloc_reset();
+	ASSERT_EQ(resize, DSSH_ERROR_ALLOC);
+	ASSERT_EQ_U(a.client_ch->tx_limit, 1);
+	ASSERT_EQ_U(a.client_ch->tx_buf.capacity, 2);
+	ASSERT_OK(dssh_chan_set_tx_buffer_size(a.client_ch, 1));
+	ASSERT_EQ_U(a.client_ch->tx_buf.capacity, 1);
+	ASSERT_EQ(dssh_chan_set_tx_buffer_size(a.client_ch, 0), DSSH_ERROR_INVALID);
+	ASSERT_EQ(dssh_chan_set_rx_window(b.server_ch, 0), DSSH_ERROR_INVALID);
+	/* The write succeeds while the sender is in I/O. Its subsequent I/O
+	 * error wakes pollers and is observed as session termination. */
+	struct stream_send_gate failure = {.fail = true};
+	observe_sender(ctx.client, arm_stream_pause, &failure);
+	valid = dssh_chan_write(a.client_ch, 0, data, 1) == 1
+	    && dssh_test_wait_bool(&failure.entered, true)
+	    && !dssh_session_is_terminated(ctx.client);
+	atomic_store(&failure.release, true);
+	atomic_store(&armed_sender, NULL);
+	ASSERT_TRUE(valid);
+	ASSERT_TRUE(dssh_test_wait_bool(&ctx.client->terminate, true));
+	ASSERT_EQ(dssh_chan_poll(a.client_ch, DSSH_POLL_WRITE, 0), DSSH_POLL_WRITE);
+	ASSERT_EQ(dssh_chan_write(a.client_ch, 0, data, 1), DSSH_ERROR_TERMINATED);
+	ASSERT_TRUE(dssh_test_wait_int(&send_error, DSSH_ERROR_INIT));
+	conn_cleanup(&ctx);
+	return TEST_PASS;
+}
+
+struct stream_resize_job {
+	dssh_channel ch;
+	atomic_bool entered;
+	atomic_bool release;
+	atomic_bool finished;
+	bool engine_owned;
+	bool tx;
+	size_t fail_size;
+	int expected_status;
+};
+
+static void
+pause_ring_alloc(void *opaque)
+{
+	struct stream_resize_job *job = opaque;
+	job->engine_owned = tx_owner_is_current(job->ch->sess);
+	atomic_store(&job->entered, true);
+	if (dssh_test_wait_bool(&job->release, true)) {
+		if (job->fail_size)
+			dssh_test_malloc_fail_size(job->fail_size);
+		atomic_store(&job->finished, true);
+	}
+}
+
+static int
+arm_ring_alloc(dssh_channel ch, void (*observe)(void *), void *data)
+{
+	if (mtx_lock(&ch->buf_mtx) != thrd_success)
+		return -1;
+	ch->test_before_ring_alloc = observe;
+	ch->test_ring_alloc_data = data;
+	return mtx_unlock(&ch->buf_mtx) == thrd_success ? 0 : -1;
+}
+
+static int
+grow_stream_ring(void *opaque)
+{
+	struct stream_resize_job *job = opaque;
+	int ret = job->tx ? dssh_chan_set_tx_buffer_size(job->ch, 20) : dssh_chan_set_rx_window(job->ch, 20);
+	return ret == job->expected_status ? 0 : -1;
+}
+
+/* Ordinary close consumes the handle while the setter is outside buf_mtx. */
+static int
+test_stream_resize_close(void)
+{
+	struct conn_ctx ctx;
+	ASSERT_OK(conn_setup(&ctx));
+	struct dssh_chan_accept_cbs cbs = {.exec = accept_sized_stream};
+	for (unsigned direction = 0; direction < 2; direction++) {
+		struct open_exec_ctx oc = {.client = ctx.client, .server = ctx.server,
+		    .command = "resize-close", .cbs = &cbs, .accept_timeout = 5000};
+		ASSERT_OK(open_exec_channel(&ctx, &oc));
+		/* Exhaustion must leave the reference count intact for close. */
+		atomic_store(&oc.server_ch->resize_refs, SIZE_MAX);
+		int limited = direction == 0 ? dssh_chan_set_rx_window(oc.server_ch, 20)
+		    : dssh_chan_set_tx_buffer_size(oc.server_ch, 20);
+		size_t refs = atomic_exchange(&oc.server_ch->resize_refs, 0);
+		ASSERT_EQ(limited, DSSH_ERROR_TOOMANY);
+		ASSERT_EQ_U(refs, SIZE_MAX);
+		struct stream_resize_job job = {.ch = oc.server_ch, .tx = direction != 0,
+		    .expected_status = DSSH_ERROR_TERMINATED};
+		struct close_channel_ctx close = {0};
+		struct channel_workers workers;
+		channel_workers_init(&workers, &ctx);
+		workers.release = callback_release_flag;
+		workers.resource = &job.release;
+		ASSERT_OK(arm_ring_alloc(job.ch, pause_ring_alloc, &job));
+		ASSERT_OK(channel_worker_start(&workers, 1, grow_stream_ring, &job));
+		ASSERT_TRUE(dssh_test_wait_bool(&job.entered, true));
+		ASSERT_EQ_U(atomic_load(&job.ch->resize_refs), 1);
+		workers.retire = conn_actor_unwatch;
+		atomic_bool *waiting = dssh_test_thrd_watch_condition(&ctx.server->resize_cnd);
+		ASSERT_OK(callback_start_close(&workers, &close, &oc.server_ch));
+		ASSERT_TRUE(dssh_test_wait_bool(waiting, true));
+		ASSERT_FALSE(atomic_load(&close.done));
+		atomic_store(&job.release, true);
+		channel_workers_finish(&workers);
+		ASSERT_TRUE(atomic_load(&job.finished));
+		ASSERT_OK(workers.results[1]);
+		ASSERT_OK(workers.results[0]);
+		ASSERT_FALSE(dssh_session_is_terminated(ctx.server));
+		ASSERT_OK(dssh_chan_close(oc.client_ch, -1));
+	}
+	conn_cleanup(&ctx);
+	return TEST_PASS;
+}
+
+/* B must retire while the only resize worker is still allocating for A.
+ * Closing A itself must wait until the worker releases its storage. */
+static int
+test_stream_cancel_queued_resize(void)
+{
+	struct conn_ctx ctx;
+	ASSERT_OK(conn_setup(&ctx));
+	struct dssh_chan_accept_cbs cbs = {.exec = accept_sized_stream};
+	struct open_exec_ctx a = {.client = ctx.client, .server = ctx.server,
+	    .command = "resize", .cbs = &cbs, .accept_timeout = 5000};
+	struct open_exec_ctx b = a;
+	ASSERT_OK(open_exec_channel(&ctx, &a));
+	ASSERT_OK(open_exec_channel(&ctx, &b));
+	ASSERT_OK(dssh_chan_set_rx_window(a.server_ch, 4));
+	ASSERT_OK(dssh_chan_set_rx_window(b.server_ch, 4));
+
+	struct stream_resize_job job = {.ch = a.server_ch};
+	struct channel_workers workers;
+	channel_workers_init(&workers, &ctx);
+	workers.release = callback_release_flag;
+	workers.resource = &job.release;
+	ASSERT_OK(arm_ring_alloc(a.server_ch, pause_ring_alloc, &job));
+	ASSERT_OK(dssh_chan_shutwr(a.client_ch));
+	ASSERT_TRUE(dssh_test_wait_bool(&job.entered, true));
+	ASSERT_OK(dssh_chan_shutwr(b.client_ch));
+	struct timespec start;
+	ASSERT_TRUE(dssh_test_wait_clock(&start));
+	for (;;) {
+		ASSERT_EQ(mtx_lock(&ctx.server->channel_mtx), thrd_success);
+		bool queued = b.server_ch->resize_queued;
+		ASSERT_EQ(mtx_unlock(&ctx.server->channel_mtx), thrd_success);
+		if (queued)
+			break;
+		ASSERT_TRUE(dssh_test_wait_tick(&start));
+	}
+	ASSERT_OK(dssh_chan_close(b.server_ch, -1));
+	struct close_channel_ctx close = {0};
+	workers.retire = conn_actor_unwatch;
+	atomic_bool *waiting = dssh_test_thrd_watch_condition(&ctx.server->resize_cnd);
+	ASSERT_OK(callback_start_close(&workers, &close, &a.server_ch));
+	ASSERT_TRUE(dssh_test_wait_bool(waiting, true));
+	ASSERT_FALSE(atomic_load(&close.done));
+	atomic_store(&job.release, true);
+	channel_workers_finish(&workers);
+	ASSERT_TRUE(atomic_load(&job.finished));
+	ASSERT_OK(close.result);
+	ASSERT_FALSE(dssh_session_is_terminated(ctx.server));
+	conn_cleanup(&ctx);
+	return TEST_PASS;
+}
+
+/* B has just granted sixteen bytes. Spend twelve to make the four-byte
+ * target eligible, then use the remaining credit during worker allocation. */
+static int
+test_deferred_rx_allocation(struct open_exec_ctx *a, struct open_exec_ctx *b)
+{
+	struct stream_resize_job shrink = {.ch = b->server_ch, .fail_size = 4};
+	ASSERT_OK(arm_ring_alloc(shrink.ch, pause_ring_alloc, &shrink));
+	ASSERT_OK(dssh_chan_set_rx_window(b->server_ch, 4));
+	uint8_t data[4];
+	for (unsigned i = 0; i < 3; i++) {
+		ASSERT_TRUE(stream_body_write_all(b->client_ch, 0, (const uint8_t *)"abcd", 4));
+		ASSERT_TRUE(stream_body_read_all(b->server_ch, 0, data, 4));
+		ASSERT_MEM_EQ(data, "abcd", 4);
+	}
+	ASSERT_TRUE(dssh_test_wait_bool(&shrink.entered, true));
+	bool valid = stream_body_write_all(b->client_ch, 1, (const uint8_t *)"old", 3)
+	    && dssh_chan_poll(b->server_ch, DSSH_POLL_READEXT, 5000) == DSSH_POLL_READEXT
+	    && stream_body_write_all(a->client_ch, 0, (const uint8_t *)"A", 1)
+	    && stream_body_read_all(a->server_ch, 0, data, 1) && data[0] == 'A';
+	atomic_store(&shrink.release, true);
+	bool failed = dssh_test_wait_int(&b->server_ch->read_error, DSSH_ERROR_ALLOC);
+	dssh_test_alloc_reset();
+	ASSERT_TRUE(valid && failed);
+	ASSERT_EQ(dssh_chan_read(b->server_ch, 1, data, 3), DSSH_ERROR_ALLOC);
+	ASSERT_EQ(dssh_chan_read(b->server_ch, 1, data, 3), 3);
+	ASSERT_MEM_EQ(data, "old", 3);
+	ASSERT_EQ_U(b->server_ch->window_max, 4);
+	ASSERT_EQ_U(b->server_ch->buf.stderr_buf.capacity, 16);
+	ASSERT_OK(dssh_chan_set_rx_window(b->server_ch, 4));
+	ASSERT_TRUE(wait_ring_capacity(b->server_ch, 4, false));
+	return TEST_PASS;
+}
+
+struct resize_eof_probe {
+	struct open_exec_ctx *channels;
+	atomic_bool armed;
+	atomic_bool *setter_paused;
+};
+
+static int
+send_eof_during_resize(void *opaque)
+{
+	struct resize_eof_probe *probe = opaque;
+	bool ready = dssh_test_wait_bool(&probe->armed, true) && dssh_test_wait_bool(probe->setter_paused, true)
+	    && dssh_chan_shutwr(probe->channels->client_ch) == 0
+	    && dssh_chan_poll(probe->channels->server_ch, DSSH_POLL_READ, 5000) == DSSH_POLL_READ;
+	dssh_test_thrd_resume_mutex();
+	return ready ? 0 : -1;
+}
+
+static int
+test_stream_resize_queue_failure(void)
+{
+	struct conn_ctx ctx;
+	ASSERT_OK(conn_setup(&ctx));
+	struct dssh_chan_accept_cbs cbs = {.exec = accept_sized_stream};
+	struct open_exec_ctx ch = {.client = ctx.client, .server = ctx.server,
+	    .command = "resize", .cbs = &cbs, .accept_timeout = 5000};
+	ASSERT_OK(open_exec_channel(&ctx, &ch));
+	/* Eight bytes are already promised. Start the worker with a first shrink,
+	 * then let EOF retire that obligation while the second setter is unlocked. */
+	ASSERT_OK(dssh_chan_set_rx_window(ch.server_ch, 6));
+	struct channel_workers workers;
+	channel_workers_init(&workers, &ctx);
+	struct resize_eof_probe probe = {.channels = &ch};
+	ASSERT_OK(channel_worker_start(&workers, 0, send_eof_during_resize, &probe));
+	probe.setter_paused = dssh_test_thrd_pause_mutex_after(&ctx.server->channel_mtx, 0);
+	atomic_store(&probe.armed, true);
+	dssh_test_wake_condition(&ctx.server->resize_cnd, 1, false, false);
+	int result = dssh_chan_set_rx_window(ch.server_ch, 4);
+	unsigned failures = dssh_test_wake_hits();
+	channel_workers_finish(&workers);
+	ASSERT_OK(workers.results[0]);
+	ASSERT_EQ_U(failures, 1);
+	ASSERT_EQ(result, DSSH_ERROR_TERMINATED);
+	ASSERT_TRUE(dssh_session_is_terminated(ctx.server));
+	conn_cleanup(&ctx);
+	return TEST_PASS;
+}
+
+static void
+arm_resize_wait_error(void *opaque)
+{
+	dssh_test_wait_probe(opaque);
+}
+
+static int
+test_stream_resize_wait_failure(void)
+{
+	struct conn_ctx ctx;
+	ASSERT_OK(conn_setup(&ctx));
+	struct dssh_chan_accept_cbs cbs = {.exec = accept_sized_stream};
+	struct open_exec_ctx a = {.client = ctx.client, .server = ctx.server,
+	    .command = "resize", .cbs = &cbs, .accept_timeout = 5000};
+	struct open_exec_ctx b = a;
+	ASSERT_OK(open_exec_channel(&ctx, &a));
+	ASSERT_OK(open_exec_channel(&ctx, &b));
+	ASSERT_OK(dssh_chan_set_rx_window(a.server_ch, 4));
+	ASSERT_OK(dssh_chan_set_rx_window(b.server_ch, 4));
+
+	/* A's EOF makes its shrink eligible. Arm the worker's next wait,
+	 * then enqueue B so a real wake reacquires the mutex with work pending. */
+	struct dssh_test_wait_probe probe = {.condition = &ctx.server->resize_cnd,
+	    .mutex = &ctx.server->channel_mtx, .complete_real = true, .result = thrd_error};
+	atomic_init(&probe.release, true);
+	ASSERT_OK(arm_ring_alloc(a.server_ch, arm_resize_wait_error, &probe));
+	ASSERT_OK(dssh_chan_shutwr(a.client_ch));
+	struct timespec start;
+	ASSERT_TRUE(dssh_test_wait_clock(&start));
+	while (!atomic_load(&probe.native_calls))
+		ASSERT_TRUE(dssh_test_wait_tick(&start));
+	ASSERT_OK(dssh_chan_shutwr(b.client_ch));
+	ASSERT_TRUE(dssh_test_wait_bool(&ctx.server->terminate, true));
+	ASSERT_EQ(mtx_lock(&ctx.server->channel_mtx), thrd_success);
+	bool stopping = ctx.server->resize_stopping;
+	ASSERT_EQ(mtx_unlock(&ctx.server->channel_mtx), thrd_success);
+	ASSERT_TRUE(stopping);
+	/* Close retires B whether it is queued or already held by the worker. */
+	ASSERT_OK(dssh_chan_close(b.server_ch, -1));
+	conn_cleanup(&ctx);
+	ASSERT_EQ_U(atomic_load(&probe.calls), 1);
+	return TEST_PASS;
+}
+
+static int
+test_stream_resize_race(void)
+{
+	struct conn_ctx ctx;
+	ASSERT_OK(conn_setup(&ctx));
+	struct dssh_chan_accept_cbs cbs = {.exec = accept_sized_stream};
+	struct open_exec_ctx a = {.client = ctx.client, .server = ctx.server,
+	    .command = "resize", .cbs = &cbs, .tx_bytes = 4, .accept_timeout = 5000};
+	struct open_exec_ctx b = a;
+	ASSERT_OK(open_exec_channel(&ctx, &a));
+	ASSERT_OK(open_exec_channel(&ctx, &b));
+
+	/* The worker allocates for A while both the sender and demux deliver
+	 * B's queued stream data. A also admits writes under its smaller limit. */
+	uint8_t data[4];
+	ASSERT_EQ(dssh_chan_write(b.client_ch, 0, (const uint8_t *)"0123", 4), 4);
+	ASSERT_TRUE(wait_stream_sent(b.client_ch));
+	ASSERT_EQ(dssh_chan_write(b.client_ch, 0, (const uint8_t *)"4567", 4), 4);
+	ASSERT_TRUE(wait_stream_sent(b.client_ch));
+	ASSERT_EQ_U(atomic_load(&b.client_ch->remote_window), 0);
+	struct stream_send_gate send = {0};
+	observe_sender(ctx.client, arm_stream_pause, &send);
+	ASSERT_EQ(dssh_chan_write(a.client_ch, 0, (const uint8_t *)"abcd", 4), 4);
+	ASSERT_TRUE(dssh_test_wait_bool(&send.entered, true));
+	struct stream_resize_job tx = {.ch = a.client_ch};
+	dssh_test_ossl_fail_after(0);
+	int failed = dssh_chan_set_tx_buffer_size(a.client_ch, 2);
+	dssh_test_ossl_reset();
+	ASSERT_EQ(failed, DSSH_ERROR_INIT);
+	ASSERT_EQ_U(a.client_ch->tx_limit, 2);
+	ASSERT_OK(arm_ring_alloc(tx.ch, pause_ring_alloc, &tx));
+	ASSERT_OK(dssh_chan_set_tx_buffer_size(a.client_ch, 2));
+	ASSERT_EQ(dssh_chan_write(b.client_ch, 1, (const uint8_t *)"X", 1), 1);
+	atomic_store(&send.release, true);
+	ASSERT_TRUE(dssh_test_wait_bool(&tx.entered, true));
+	bool valid = !tx.engine_owned
+	    && dssh_chan_write(b.client_ch, 0, (const uint8_t *)"Y", 1) == 1
+	    && stream_body_read_all(b.server_ch, 0, data, 4) && memcmp(data, "0123", 4) == 0
+	    && stream_body_read_all(b.server_ch, 0, data, 4) && memcmp(data, "4567", 4) == 0
+	    && stream_body_read_all(b.server_ch, 0, data, 1) && data[0] == 'Y'
+	    && stream_body_read_all(b.server_ch, 1, data, 1) && data[0] == 'X'
+	    && dssh_chan_write(a.client_ch, 1, (const uint8_t *)"efg", 3) == 2;
+	atomic_store(&tx.release, true);
+	ASSERT_TRUE(valid);
+	ASSERT_TRUE(wait_ring_capacity(a.client_ch, 2, true));
+	ASSERT_TRUE(atomic_load(&tx.finished));
+	ASSERT_TRUE(stream_body_read_all(a.server_ch, 0, data, 4));
+	ASSERT_MEM_EQ(data, "abcd", 4);
+	ASSERT_TRUE(stream_body_read_all(a.server_ch, 1, data, 2));
+	ASSERT_MEM_EQ(data, "ef", 2);
+	/* The peer can read "ef" before the sender releases its two TX bytes. */
+	ASSERT_TRUE(wait_stream_sent(a.client_ch));
+
+	/* Pausing an RX grow leaves already-granted credit usable. Both data
+	 * for A and a subsequent packet for B reach the server before release. */
+	struct stream_resize_job rx = {.ch = a.server_ch};
+	ASSERT_OK(arm_ring_alloc(rx.ch, pause_ring_alloc, &rx));
+	struct channel_workers workers;
+	channel_workers_init(&workers, &ctx);
+	ASSERT_OK(channel_worker_start(&workers, 0, grow_stream_ring, &rx));
+	ASSERT_TRUE(dssh_test_wait_bool(&rx.entered, true));
+	valid = dssh_chan_write(a.client_ch, 0, (const uint8_t *)"pq", 2) == 2
+	    && dssh_chan_poll(a.server_ch, DSSH_POLL_READ, 5000) == DSSH_POLL_READ
+	    && dssh_chan_write(b.client_ch, 0, (const uint8_t *)"Z", 1) == 1
+	    && stream_body_read_all(b.server_ch, 0, data, 1) && data[0] == 'Z';
+	atomic_store(&rx.release, true);
+	channel_workers_finish(&workers);
+	ASSERT_TRUE(valid && atomic_load(&rx.finished));
+	ASSERT_OK(workers.results[0]);
+	ASSERT_TRUE(stream_body_read_all(a.server_ch, 0, data, 2));
+	ASSERT_MEM_EQ(data, "pq", 2);
+
+	/* Superseding an unlocked request retires its private allocation. */
+	struct stream_resize_job older = {.ch = b.server_ch, .expected_status = DSSH_ERROR_TOOLATE};
+	channel_workers_init(&workers, &ctx);
+	ASSERT_OK(arm_ring_alloc(older.ch, pause_ring_alloc, &older));
+	ASSERT_OK(channel_worker_start(&workers, 0, grow_stream_ring, &older));
+	ASSERT_TRUE(dssh_test_wait_bool(&older.entered, true));
+	int newer = dssh_chan_set_rx_window(b.server_ch, 16);
+	atomic_store(&older.release, true);
+	channel_workers_finish(&workers);
+	ASSERT_OK(newer);
+	ASSERT_OK(workers.results[0]);
+	ASSERT_TRUE(wait_ring_capacity(b.server_ch, 16, false));
+	ASSERT_EQ(test_deferred_rx_allocation(&a, &b), TEST_PASS);
+	conn_cleanup(&ctx);
+	return TEST_PASS;
+}
+
+static int
+trigger_stream_rekey(struct conn_ctx *ctx, size_t limit)
+{
+	dssh_test_comp_set_input_limit(limit);
+	dssh_test_arm_rx_bytes_before_count(ctx->server, ctx->server->trans.enc_c2s_selected->bytes_per_key);
+	uint8_t ignore[] = {SSH_MSG_IGNORE, 0, 0, 0, 0};
+	return send_packet(ctx->client, ignore, sizeof(ignore), NULL);
+}
+
+static int
+test_stream_rekey_capacity(bool usable)
+{
+	const char *method = getenv("DSSH_TEST_COMPRESSION");
+	if (method == NULL || strcmp(method, "test-growth") != 0)
+		return TEST_SKIP;
+	struct conn_ctx ctx;
+	ASSERT_OK(conn_setup_mode(&ctx, false));
+	ASSERT_OK(dssh_session_set_timeout(ctx.client, 0));
+	ASSERT_OK(dssh_session_start(ctx.client));
+	ASSERT_OK(dssh_session_start(ctx.server));
+	struct dssh_chan_accept_cbs cbs = {.exec = accept_sized_stream};
+	uint8_t data[8192], received[sizeof(data)];
+	for (size_t i = 0; i < sizeof(data); i++)
+		data[i] = (uint8_t)(i % 251);
+	struct open_exec_ctx oc = {.client = ctx.client, .server = ctx.server,
+	    .command = "rekey", .cbs = &cbs, .tx_bytes = sizeof(data) + 1, .accept_timeout = 5000};
+	ASSERT_OK(open_exec_channel(&ctx, &oc));
+	const uint8_t prefix[] = "12345678";
+	ASSERT_EQ(dssh_chan_write(oc.client_ch, 0, prefix, 8), 8);
+	ASSERT_TRUE(wait_stream_sent(oc.client_ch));
+	ASSERT_EQ_U(oc.client_ch->remote_window, 0);
+	ASSERT_EQ(dssh_chan_write(oc.client_ch, 1, data, sizeof(data)), sizeof(data));
+	ASSERT_EQ(dssh_chan_write(oc.client_ch, 0, prefix + 8, 1), 1);
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, DSSH_POLL_WRITE, 0), 0);
+
+	if (usable) {
+		/* The second rekey sends the offer and method packets through
+		 * the smaller compressor installed by the first. */
+		for (int round = 0; round < 2; round++) {
+			unsigned before[2];
+			ASSERT_TRUE(selftest_rekey_snapshot(ctx.client, ctx.server, before));
+			ASSERT_OK(trigger_stream_rekey(&ctx, 4096));
+			ASSERT_TRUE(selftest_rekey_wait(ctx.client, ctx.server, before));
+			ASSERT_EQ_U(ctx.client->trans.comp_tx_payload_limit, 4096);
+			ASSERT_EQ(dssh_chan_poll(oc.client_ch, DSSH_POLL_WRITE, 0), 0);
+			ASSERT_EQ(dssh_chan_write(oc.client_ch, 1, data, 1), DSSH_ERROR_NOMORE);
+		}
+		/* Grant exactly enough credit for stderr. Its body needs several
+		 * packets. The trailing stdout byte must wait for the next grant. */
+		ASSERT_OK(dssh_chan_set_rx_window(oc.server_ch, sizeof(data) + 8));
+		struct timespec start;
+		ASSERT_TRUE(dssh_test_wait_clock(&start));
+		while (dssh_chan_read(oc.server_ch, 1, NULL, 0) != sizeof(data))
+			ASSERT_TRUE(dssh_test_wait_tick(&start));
+		ASSERT_EQ(dssh_chan_read(oc.server_ch, 0, NULL, 0), 8);
+		ASSERT_EQ(dssh_chan_poll(oc.client_ch, DSSH_POLL_WRITE, 5000), DSSH_POLL_WRITE);
+		ASSERT_TRUE(stream_body_read_all(oc.server_ch, 1, received, sizeof(received)));
+		ASSERT_MEM_EQ(received, data, sizeof(data));
+		ASSERT_TRUE(stream_body_read_all(oc.server_ch, 0, received, sizeof(prefix)));
+		ASSERT_MEM_EQ(received, prefix, sizeof(prefix));
+	}
+	else {
+		struct channel_workers workers;
+		channel_workers_init(&workers, &ctx);
+		atomic_bool *waiting = dssh_test_thrd_watch_condition(&oc.client_ch->poll_cnd);
+		workers.retire = conn_actor_unwatch;
+		ASSERT_OK(channel_worker_start(&workers, 0, wait_for_stream_drain, oc.client_ch));
+		ASSERT_TRUE(conn_actor_waiting(waiting, &oc.client_ch->buf_mtx));
+		ASSERT_OK(trigger_stream_rekey(&ctx, 13));
+		channel_workers_finish(&workers);
+		ASSERT_OK(workers.results[0]);
+		ASSERT_TRUE(dssh_session_is_terminated(ctx.client));
+		ASSERT_EQ_U(dssh_test_rekeys_completed(ctx.client), 0);
+		ASSERT_EQ(dssh_chan_poll(oc.client_ch, DSSH_POLL_WRITE, 0), DSSH_POLL_WRITE);
+		ASSERT_EQ(dssh_chan_write(oc.client_ch, 1, data, 1), DSSH_ERROR_TERMINATED);
+	}
+	conn_cleanup(&ctx);
+	dssh_test_comp_set_input_limit(SIZE_MAX);
+	return TEST_PASS;
+}
+
+static int
+test_stream_rekey_unusable(void)
+{
+	return test_stream_rekey_capacity(false);
+}
+
+static int
+test_stream_rekey_smaller(void)
+{
+	return test_stream_rekey_capacity(true);
+}
+
+/* Exercise the ring path even on an idle connection by holding the first
+ * packet in the transport callback. Fail the wake for the second admission. */
+static int
+test_stream_admission_wake_failure(void)
+{
+	struct conn_ctx ctx;
+	ASSERT_OK(conn_setup(&ctx));
+	struct open_exec_ctx oc = {.client = ctx.client, .server = ctx.server,
+	    .command = "wake-failure", .cbs = &accept_cbs_all, .tx_bytes = 2, .accept_timeout = 5000};
+	ASSERT_OK(open_exec_channel(&ctx, &oc));
+	struct stream_send_gate gate = {0};
+	observe_sender(ctx.client, arm_stream_pause, &gate);
+	uint8_t byte = 0x72;
+	bool entered = dssh_chan_write(oc.client_ch, 0, &byte, 1) == 1
+	    && dssh_test_wait_bool(&gate.entered, true);
+	int64_t result = DSSH_ERROR_INIT;
+	if (entered) {
+		dssh_test_wake_condition(&ctx.client->trans.rekey_cnd, 1, false, false);
+		result = dssh_chan_write(oc.client_ch, 1, &byte, 1);
+	}
+	atomic_store(&gate.release, true);
+	atomic_store(&armed_sender, NULL);
+	ASSERT_TRUE(entered);
+	ASSERT_EQ_U(dssh_test_wake_hits(), 1);
+	ASSERT_EQ(result, 1);
+	ASSERT_EQ(dssh_chan_write(oc.client_ch, 1, &byte, 1), DSSH_ERROR_TERMINATED);
+	conn_cleanup(&ctx);
+	return TEST_PASS;
+}
+
 static int
 test_session_write_window_zero(void)
 {
@@ -3167,22 +4490,48 @@ test_session_write_window_zero(void)
 	}
 
 	oc.client_ch->remote_window = 0;
-	int64_t w = dssh_chan_write(oc.client_ch, 0,
-	    (const uint8_t *)"data", 4);
-	ASSERT_EQ(w, DSSH_ERROR_NOMORE);
+	ASSERT_OK(dssh_chan_set_tx_buffer_size(oc.client_ch, 4));
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, DSSH_POLL_WRITE, 0), DSSH_POLL_WRITE);
+	ASSERT_EQ(dssh_chan_write(oc.client_ch, 0, (const uint8_t *)"data", 4), 4);
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, DSSH_POLL_WRITE, 0), 0);
+	ASSERT_EQ(dssh_chan_write(oc.client_ch, 0, (const uint8_t *)"x", 1), DSSH_ERROR_NOMORE);
 
-	oc.client_ch->remote_window = 2;
-	w = dssh_chan_write(oc.client_ch, 0,
-	    (const uint8_t *)"data", 4);
-	ASSERT_EQ(w, 2);
+	/* Synchronous dispatch lets us inspect the scheduler after the empty grant. */
+	uint8_t adjust[9] = {SSH_MSG_CHANNEL_WINDOW_ADJUST};
+	size_t pos = 1;
+	DSSH_PUT_U32(oc.client_ch->local_id, adjust, &pos);
+	DSSH_PUT_U32(0, adjust, &pos);
+	ASSERT_OK(dssh_test_demux_dispatch(ctx.client, adjust[0], adjust, pos));
+	ASSERT_FALSE(atomic_load(&oc.client_ch->tx_queued));
+	ASSERT_EQ_U(atomic_load(&ctx.client->queued_streams), 0);
 
-	oc.client_ch->remote_window = 1000;
-	uint32_t orig_max = oc.client_ch->remote_max_packet;
-	oc.client_ch->remote_max_packet = 3;
-	w = dssh_chan_write(oc.client_ch, 0,
-	    (const uint8_t *)"data", 4);
-	ASSERT_EQ(w, 3);
-	oc.client_ch->remote_max_packet = orig_max;
+	/* Requests must reach the peer while the queued data has no credit. */
+	ASSERT_OK(dssh_chan_send_signal(oc.client_ch, "INT"));
+	ASSERT_OK(dssh_chan_send_window_change(oc.client_ch, 80, 24, 0, 0));
+	ASSERT_OK(dssh_chan_send_break(oc.client_ch, 500));
+	ASSERT_EQ(dssh_chan_poll(oc.server_ch, DSSH_POLL_EVENT, 5000), DSSH_POLL_EVENT);
+	struct dssh_chan_event signal;
+	ASSERT_OK(dssh_chan_read_event(oc.server_ch, &signal));
+	ASSERT_EQ(signal.type, DSSH_EVENT_SIGNAL);
+	ASSERT_EQ_U(signal.stdout_pos, 0);
+
+	/* Deliver two real SSH grants; the sender must split the queued write. */
+	ASSERT_OK(send_window_adjust(oc.server_ch->sess, oc.server_ch, 2));
+	uint8_t bytes[4];
+	int event = DSSH_POLL_READ;
+	ASSERT_EQ(dssh_chan_poll(oc.server_ch, event, 5000), event);
+	ASSERT_EQ(dssh_chan_read(oc.server_ch, 0, bytes, 2), 2);
+	ASSERT_OK(send_window_adjust(oc.server_ch->sess, oc.server_ch, 2));
+	ASSERT_EQ(dssh_chan_poll(oc.server_ch, event, 5000), event);
+	ASSERT_EQ(dssh_chan_read(oc.server_ch, 0, bytes + 2, 2), 2);
+	ASSERT_MEM_EQ(bytes, "data", 4);
+
+	/* The peer still holds unused credit. EOF retires that obligation. */
+	ASSERT_OK(dssh_chan_set_rx_window(oc.server_ch, 1));
+	ASSERT_TRUE(oc.server_ch->buf.stdout_buf.capacity > 1);
+	ASSERT_OK(dssh_chan_shutwr(oc.client_ch));
+	ASSERT_EQ(dssh_chan_poll(oc.server_ch, DSSH_POLL_READ, 5000), DSSH_POLL_READ);
+	ASSERT_TRUE(wait_ring_capacity(oc.server_ch, 1, false));
 
 	dssh_chan_close(oc.server_ch, 0);
 	dssh_chan_close(oc.client_ch, 0);
@@ -3210,24 +4559,50 @@ test_session_write_ext_window_zero(void)
 	}
 
 	oc.server_ch->remote_window = 0;
-	int64_t w = dssh_chan_write(oc.server_ch, 1,
-	    (const uint8_t *)"data", 4);
-	ASSERT_EQ(w, DSSH_ERROR_NOMORE);
+	ASSERT_OK(dssh_chan_set_tx_buffer_size(oc.server_ch, 4));
+	ASSERT_EQ(dssh_chan_write(oc.server_ch, 1, (const uint8_t *)"data", 4), 4);
+	ASSERT_EQ(dssh_chan_poll(oc.server_ch, DSSH_POLL_WRITE, 0), 0);
+	ASSERT_EQ(dssh_chan_write(oc.server_ch, 1, (const uint8_t *)"x", 1), DSSH_ERROR_NOMORE);
 
-	oc.server_ch->remote_window = 2;
-	w = dssh_chan_write(oc.server_ch, 1,
-	    (const uint8_t *)"data", 4);
-	ASSERT_EQ(w, 2);
+	/* Deliver two real SSH grants; the sender must split the queued write. */
+	ASSERT_OK(send_window_adjust(oc.client_ch->sess, oc.client_ch, 2));
+	uint8_t bytes[4];
+	int event = DSSH_POLL_READEXT;
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, event, 5000), event);
+	ASSERT_EQ(dssh_chan_read(oc.client_ch, 1, bytes, 2), 2);
+	ASSERT_OK(send_window_adjust(oc.client_ch->sess, oc.client_ch, 2));
+	ASSERT_EQ(dssh_chan_poll(oc.client_ch, event, 5000), event);
+	ASSERT_EQ(dssh_chan_read(oc.client_ch, 1, bytes + 2, 2), 2);
+	ASSERT_MEM_EQ(bytes, "data", 4);
 
-	oc.server_ch->remote_window = 1000;
-	uint32_t orig_max = oc.server_ch->remote_max_packet;
-	oc.server_ch->remote_max_packet = 3;
-	w = dssh_chan_write(oc.server_ch, 1,
-	    (const uint8_t *)"data", 4);
-	ASSERT_EQ(w, 3);
-	oc.server_ch->remote_max_packet = orig_max;
-
-	dssh_chan_close(oc.server_ch, 0);
+	/* Half-close preserves bytes stalled on credit. A full close can
+	 * abandon them and retire this channel while both sessions stay live. */
+	ASSERT_TRUE(wait_stream_sent(oc.server_ch));
+	ASSERT_EQ(dssh_chan_write(oc.server_ch, 1, bytes, 4), 4);
+	struct dssh_test_wait_probe timeout = {.condition = &oc.server_ch->poll_cnd,
+	    .mutex = &oc.server_ch->buf_mtx, .result = thrd_timedout};
+	atomic_init(&timeout.release, true);
+	dssh_test_wait_probe(&timeout);
+	int half = dssh_chan_shutwr(oc.server_ch);
+	dssh_test_wait_probe(NULL);
+	ASSERT_OK(half);
+	ASSERT_EQ_U(atomic_load(&timeout.calls), 0);
+	ASSERT_EQ(dssh_chan_poll(oc.server_ch, DSSH_POLL_DRAINED, 0), 0);
+	ASSERT_FALSE(dssh_session_is_terminated(ctx.server));
+	atomic_store(&timeout.calls, 0);
+	timeout.complete_real = true;
+	timeout.until_timeout = true;
+	struct timespec now = {.tv_sec = 200};
+	dssh_test_clock_set(now);
+	dssh_test_wait_probe(&timeout);
+	int closed = dssh_chan_close(oc.server_ch, 0);
+	dssh_test_wait_probe(NULL);
+	dssh_test_clock_reset();
+	ASSERT_OK(closed);
+	ASSERT_EQ(atomic_load(&timeout.native_result), thrd_timedout);
+	ASSERT_TRUE(timeout.timed && timeout.deadline.tv_sec == 205);
+	ASSERT_EQ(timeout.deadline.tv_nsec, now.tv_nsec);
+	ASSERT_FALSE(dssh_session_is_terminated(ctx.server));
 	dssh_chan_close(oc.client_ch, 0);
 	conn_cleanup(&ctx);
 	return TEST_PASS;
@@ -4222,7 +5597,9 @@ test_dispatch_sync_failures(void)
 static int
 test_detach_sync_failures(void)
 {
-	for (int n = 0; n < 2; n++) {
+	struct dssh_chan_accept_cbs sized = {.exec = accept_sized_stream};
+	enum { FAIL_LOCK, DETACH_OK, FAIL_RESIZE_WAIT };
+	for (int scenario = FAIL_LOCK; scenario <= FAIL_RESIZE_WAIT; scenario++) {
 		struct conn_ctx ctx;
 		if (conn_setup(&ctx) < 0)
 			return TEST_FAIL;
@@ -4231,7 +5608,7 @@ test_detach_sync_failures(void)
 			.client = ctx.client,
 			.server = ctx.server,
 			.command = "detach-sync-failure",
-			.cbs = &accept_cbs_all,
+			.cbs = &sized,
 			.accept_timeout = 30000,
 		};
 		if (open_exec_channel(&ctx, &oc) < 0 || oc.client_ch == NULL || oc.server_ch == NULL) {
@@ -4239,20 +5616,41 @@ test_detach_sync_failures(void)
 			return TEST_FAIL;
 		}
 
-		if (n == 0)
+		struct stream_resize_job job = {.ch = oc.server_ch, .expected_status = DSSH_ERROR_TERMINATED};
+		struct channel_workers workers;
+		struct dssh_test_wait_probe failure = {.condition = &ctx.server->resize_cnd,
+		    .mutex = &ctx.server->channel_mtx, .result = thrd_error};
+		if (scenario == FAIL_RESIZE_WAIT) {
+			channel_workers_init(&workers, &ctx);
+			workers.release = callback_release_flag;
+			workers.resource = &job.release;
+			ASSERT_OK(arm_ring_alloc(job.ch, pause_ring_alloc, &job));
+			ASSERT_OK(channel_worker_start(&workers, 0, grow_stream_ring, &job));
+			ASSERT_TRUE(dssh_test_wait_bool(&job.entered, true));
+			atomic_init(&failure.release, true);
+			dssh_test_wait_probe(&failure);
+		}
+		else if (scenario == FAIL_LOCK)
 			dssh_test_thrd_fail_after(0);
 		int ret = detach_channel(ctx.server, oc.server_ch);
-
+		if (scenario == FAIL_RESIZE_WAIT) {
+			dssh_test_wait_probe(NULL);
+			atomic_store(&job.release, true);
+			channel_workers_finish(&workers);
+			ASSERT_OK(workers.results[0]);
+			ASSERT_EQ_U(atomic_load(&failure.calls), 1);
+			ASSERT_TRUE(atomic_load(&job.finished));
+		}
 		dssh_test_thrd_reset();
-		if (n == 0)
+		if (scenario != DETACH_OK)
 			ASSERT_ERR(ret, DSSH_ERROR_TERMINATED);
 		else
 			ASSERT_OK(ret);
-		ASSERT_EQ(dssh_session_is_terminated(ctx.server), n == 0);
+		ASSERT_EQ(dssh_session_is_terminated(ctx.server), scenario != DETACH_OK);
 		/* A successful detach made this channel unreachable by demux, so
 		 * close the detached handle before session cleanup.  A failed detach
 		 * leaves it registered for session_stop() to free after joining demux. */
-		if (n == 1)
+		if (scenario == DETACH_OK)
 			ASSERT_OK(dssh_chan_close(oc.server_ch, -1));
 		conn_cleanup(&ctx);
 	}
@@ -6145,15 +7543,43 @@ test_lifecycle_join_once(void)
 		.command = "join-once", .cbs = &accept_cbs_all, .accept_timeout = 30000,
 	};
 	ASSERT_OK(open_exec_channel(&ctx, &oc));
+	/* Keep one sender callback in flight across the demux's exit. */
+	struct stream_send_gate gate = {0};
+	observe_sender(ctx.client, arm_stream_pause, &gate);
+	uint8_t byte = 42;
+	ASSERT_EQ(dssh_chan_write(oc.client_ch, 0, &byte, 1), 1);
+	ASSERT_TRUE(dssh_test_wait_bool(&gate.entered, true));
 	dssh_session_terminate(ctx.client);
 	mock_io_close_c2s(&ctx.io);
 	mock_io_close_s2c(&ctx.io);
 	ASSERT_TRUE(dssh_test_wait_bool(&ctx.client->demux_running, false));
+	int cbdata = dssh_session_set_cbdata(ctx.client, NULL, NULL, NULL, NULL);
+	int log_cb = dssh_session_set_log_cb(ctx.client, NULL, NULL);
+	int kex_filter = dssh_session_set_kex_filter(ctx.client, NULL, 0);
+	int timeout = dssh_session_set_timeout(ctx.client, 1000);
+	int max_events = dssh_session_set_max_events(ctx.client, 1);
+	atomic_store(&gate.release, true);
+	ASSERT_EQ(kex_filter, DSSH_ERROR_TOOLATE);
+	ASSERT_EQ(timeout, DSSH_ERROR_TOOLATE);
+	ASSERT_EQ(max_events, DSSH_ERROR_TOOLATE);
+	ASSERT_EQ(cbdata, DSSH_ERROR_TOOLATE);
+	ASSERT_EQ(log_cb, DSSH_ERROR_TOOLATE);
+	ASSERT_EQ(dssh_session_set_debug_cb(ctx.client, NULL, NULL), DSSH_ERROR_TOOLATE);
+	ASSERT_EQ(dssh_session_set_unimplemented_cb(ctx.client, NULL, NULL), DSSH_ERROR_TOOLATE);
+	ASSERT_EQ(dssh_session_set_banner_cb(ctx.client, NULL, NULL), DSSH_ERROR_TOOLATE);
+	ASSERT_EQ(dssh_session_set_global_request_cb(ctx.client, NULL, NULL), DSSH_ERROR_TOOLATE);
+	ASSERT_EQ(dssh_session_set_terminate_cb(ctx.client, NULL, NULL), DSSH_ERROR_TOOLATE);
+	ASSERT_EQ(dssh_session_set_hostkey_verify_cb(ctx.client, NULL, NULL), DSSH_ERROR_TOOLATE);
+	ASSERT_EQ(dssh_session_set_event_cb(ctx.client, NULL, NULL), DSSH_ERROR_TOOLATE);
+	ASSERT_EQ(dssh_session_set_break_cb(ctx.client, NULL, NULL), DSSH_ERROR_TOOLATE);
 	dssh_test_thrd_reset();
 	dssh_session_stop(ctx.client);
-	ASSERT_EQ(dssh_test_join_count(), 1);
+	ASSERT_EQ(dssh_test_join_count(), 2);
 	ASSERT_FALSE(ctx.client->conn_initialized);
 	ASSERT_NULL(ctx.client->channels);
+	ASSERT_OK(dssh_session_set_kex_filter(ctx.client, NULL, 0));
+	ASSERT_OK(dssh_session_set_timeout(ctx.client, 1000));
+	ASSERT_OK(dssh_session_set_max_events(ctx.client, 1));
 	dssh_test_join_fail_next();
 	dssh_session_stop(ctx.client);
 	int calls = dssh_test_join_count();
@@ -6394,6 +7820,11 @@ test_clock_poll_accept(void)
 	ASSERT_ERR(ret, DSSH_ERROR_INIT);
 	ASSERT_FALSE(dssh_session_is_terminated(ctx.client));
 	ASSERT_EQ(dssh_chan_poll(oc.client_ch, DSSH_POLL_READ, 0), 0);
+
+	dssh_test_clock_fail_after(0);
+	ret = dssh_chan_poll(oc.client_ch, DSSH_POLL_READ | DSSH_POLL_WRITE, 5000);
+	dssh_test_clock_reset();
+	ASSERT_EQ(ret, DSSH_POLL_WRITE);
 
 	struct dssh_incoming_open inc;
 	dssh_test_clock_fail_after(0);
@@ -6809,9 +8240,17 @@ test_compression_window_rekey(void)
 	}
 	/* The peer has received no credit while the old compression stream is
 	 * paused. Release it, require both new epochs, then observe real credit. */
-	valid = valid && atomic_load(&oc.client_ch->remote_window) == 2;
+	const uint8_t queued[] = {9, 8, 7, 6, 5, 4, 3, 2};
+	valid = valid && atomic_load(&oc.client_ch->remote_window) == 2
+	    && dssh_chan_poll(oc.server_ch, DSSH_POLL_CONTROL, 0) == 0
+	    && dssh_chan_poll(oc.server_ch, DSSH_POLL_WRITE, 0) == DSSH_POLL_WRITE
+	    && dssh_chan_write(oc.server_ch, 1, queued, sizeof(queued)) == 8
+	    && dssh_chan_poll(oc.server_ch, DSSH_POLL_WRITE, 0) == 0;
 	atomic_store(&gate.release, true);
-	valid = valid && compression_fixture_wait_reset(resets_before);
+	valid = valid && compression_fixture_wait_reset(resets_before)
+	    && dssh_chan_poll(oc.client_ch, DSSH_POLL_READEXT, 5000) == DSSH_POLL_READEXT
+	    && dssh_chan_read(oc.client_ch, 1, received, sizeof(received)) == 8
+	    && memcmp(received, queued, sizeof(queued)) == 0;
 	struct timespec start;
 	if (valid)
 		valid = clock_gettime(CLOCK_MONOTONIC, &start) == 0;
@@ -6879,6 +8318,228 @@ test_compression_window_rekey(void)
 #include "stream_body_cases.h"
 #include "event_body_cases.h"
 #include "gather_full_cases.h"
+
+struct credit_shrink_race {
+	dssh_channel ch;
+	atomic_bool *paused;
+};
+
+static int
+shrink_during_credit_refusal(void *opaque)
+{
+	struct credit_shrink_race *race = opaque;
+	int ret = dssh_test_wait_bool(race->paused, true) ? dssh_chan_set_rx_window(race->ch, 56) : -1;
+	dssh_test_thrd_resume_mutex();
+	return ret;
+}
+
+static int
+test_stream_pending_credit_shrink(void)
+{
+	struct read_result_fixture f = {0};
+	ASSERT_TRUE(read_result_setup(&f, false));
+	dssh_channel zc = read_result_reservation_channel(&f, f.ctx.client);
+	ASSERT_NOT_NULL(zc);
+	uint8_t *buffer;
+	size_t capacity;
+	ASSERT_OK(dssh_chan_zc_getbuf(zc, 0, &buffer, &capacity));
+	ASSERT_OK(dssh_chan_set_rx_window(f.client, 128));
+	ASSERT_OK(dssh_chan_set_rx_window(f.client, 32));
+	ASSERT_FALSE(atomic_load(&f.client->wa_slot.ready));
+	ASSERT_TRUE(wait_ring_capacity(f.client, 32, false));
+	ASSERT_OK(dssh_chan_set_rx_window(f.client, 128));
+	ASSERT_OK(dssh_chan_set_rx_window(f.client, 48));
+	ASSERT_TRUE(atomic_load(&f.client->wa_slot.ready));
+	ASSERT_TRUE(wait_ring_capacity(f.client, 48, false));
+	ASSERT_EQ_U(atomic_load(&f.server->remote_window), 32);
+	ASSERT_OK(dssh_chan_zc_cancel(zc));
+	ASSERT_TRUE(window_credit_ready(f.server, 48));
+	ASSERT_EQ_U(atomic_load(&f.server->remote_window), 48);
+
+	/* Hold a new 80-byte grant in flight until a smaller target has been
+	 * published. A pre-wire refusal must restore only eight of those bytes. */
+	ASSERT_OK(dssh_chan_zc_getbuf(zc, 0, &buffer, &capacity));
+	ASSERT_OK(dssh_chan_set_rx_window(f.client, 128));
+	struct channel_workers workers;
+	channel_workers_init(&workers, &f.ctx);
+	struct credit_shrink_race race = {.ch = f.client,
+	    .paused = dssh_test_thrd_pause_mutex_after(&f.client->buf_mtx, 1)};
+	ASSERT_OK(channel_worker_start(&workers, 0, shrink_during_credit_refusal, &race));
+	uint_fast32_t count = atomic_exchange(&f.ctx.client->trans.tx_since_rekey, DSSH_REKEY_HARD_LIMIT);
+	bool progress = false;
+	int refused = drain_one_wa_slot(f.ctx.client, f.client, &progress, false);
+	atomic_store(&f.ctx.client->trans.tx_since_rekey, count);
+	channel_workers_finish(&workers);
+	(void)dssh_test_thrd_pause_mutex_after(NULL, 0);
+	ASSERT_EQ(refused, DSSH_ERROR_REKEY_NEEDED);
+	ASSERT_FALSE(progress);
+	ASSERT_OK(workers.results[0]);
+	ASSERT_TRUE(wait_ring_capacity(f.client, 56, false));
+	ASSERT_OK(dssh_chan_zc_cancel(zc));
+	ASSERT_TRUE(window_credit_ready(f.server, 56));
+	ASSERT_EQ_U(atomic_load(&f.server->remote_window), 56);
+	conn_cleanup(&f.ctx);
+	return TEST_PASS;
+}
+
+struct control_poll_waiter {
+	dssh_channel ch;
+	atomic_bool done;
+};
+
+static int
+poll_for_control(void *opaque)
+{
+	struct control_poll_waiter *waiter = opaque;
+	int ready = dssh_chan_poll(waiter->ch, DSSH_POLL_READ | DSSH_POLL_CONTROL, -1);
+	atomic_store(&waiter->done, true);
+	return ready == DSSH_POLL_CONTROL ? 0 : -1;
+}
+
+static int
+test_stream_control_poll(void)
+{
+	struct read_result_fixture f = {0};
+	ASSERT_TRUE(read_result_setup(&f, false));
+	dssh_channel zc = read_result_reservation_channel(&f, f.ctx.client);
+	ASSERT_NOT_NULL(zc);
+	ASSERT_EQ(dssh_chan_poll(zc, DSSH_POLL_CONTROL, 5000), DSSH_POLL_CONTROL);
+	uint8_t *buffer;
+	size_t capacity;
+	ASSERT_OK(dssh_chan_zc_getbuf(zc, 0, &buffer, &capacity));
+	struct channel_workers workers;
+	channel_workers_init(&workers, &f.ctx);
+	workers.retire = conn_actor_unwatch;
+	atomic_bool *waiting = dssh_test_thrd_watch_condition(&f.client->poll_cnd);
+	struct control_poll_waiter waiter = {.ch = f.client};
+	ASSERT_OK(channel_worker_start(&workers, 0, poll_for_control, &waiter));
+	bool blocked = conn_actor_waiting(waiting, &f.client->buf_mtx);
+	int owner = dssh_chan_poll(f.client, DSSH_POLL_CONTROL, 0);
+	int refused = dssh_chan_send_break(f.client, 1);
+	ASSERT_OK(dssh_chan_zc_cancel(zc));
+	bool woke = dssh_test_wait_bool(&waiter.done, true);
+	if (!woke)
+		channel_workers_cancel(&workers);
+	channel_workers_finish(&workers);
+	ASSERT_TRUE(blocked);
+	ASSERT_TRUE(woke);
+	ASSERT_EQ(owner, DSSH_POLL_CONTROL);
+	ASSERT_EQ(refused, DSSH_ERROR_INVALID);
+	ASSERT_OK(workers.results[0]);
+	ASSERT_OK(dssh_chan_send_window_change(f.client, 80, 24, 0, 0));
+	struct dssh_chan_event event;
+	ASSERT_EQ(dssh_chan_poll(f.server, DSSH_POLL_EVENT, 5000), DSSH_POLL_EVENT);
+	ASSERT_OK(dssh_chan_read_event(f.server, &event));
+	ASSERT_EQ(event.type, DSSH_EVENT_WINDOW_CHANGE);
+	conn_cleanup(&f.ctx);
+	return TEST_PASS;
+}
+
+static int
+fill_stream_queue(void *opaque)
+{
+	uint8_t byte = 42;
+	if (dssh_chan_write(opaque, 0, &byte, 1) != 1)
+		return -1;
+	return dssh_chan_poll(opaque, DSSH_POLL_WRITE, 1) == 0
+	    && dssh_chan_write(opaque, 0, &byte, 1) == DSSH_ERROR_NOMORE ? 0 : -1;
+}
+
+static int
+test_stream_write_poll_reservation(void)
+{
+	struct read_result_fixture f = {0};
+	ASSERT_TRUE(read_result_setup(&f, false));
+	dssh_channel zc = read_result_reservation_channel(&f, f.ctx.client);
+	ASSERT_NOT_NULL(zc);
+	ASSERT_OK(dssh_chan_set_tx_buffer_size(f.client, 1));
+	uint8_t *buffer;
+	size_t capacity;
+	ASSERT_OK(dssh_chan_zc_getbuf(zc, 0, &buffer, &capacity));
+	ASSERT_EQ(dssh_chan_poll(f.client, DSSH_POLL_WRITE, -1), DSSH_POLL_WRITE);
+	struct channel_workers workers;
+	channel_workers_init(&workers, &f.ctx);
+	ASSERT_OK(channel_worker_start(&workers, 0, fill_stream_queue, f.client));
+	channel_workers_finish(&workers);
+	/* The owner can observe its write error even with a full queue. */
+	int peek = dssh_chan_poll(f.client, DSSH_POLL_WRITE, 0);
+	int poll = dssh_chan_poll(f.client, DSSH_POLL_WRITE, 1);
+	int drained = dssh_chan_poll(f.client, DSSH_POLL_DRAINED, 1);
+	uint8_t byte = 0;
+	int64_t written = dssh_chan_write(f.client, 0, &byte, 1);
+	ASSERT_OK(dssh_chan_zc_cancel(zc));
+	ASSERT_OK(workers.results[0]);
+	ASSERT_EQ(peek, DSSH_POLL_WRITE);
+	ASSERT_EQ(poll, DSSH_POLL_WRITE);
+	ASSERT_EQ(written, DSSH_ERROR_INVALID);
+	ASSERT_EQ(drained, 0);
+	ASSERT_EQ(dssh_chan_poll(f.client, DSSH_POLL_WRITE, 5000), DSSH_POLL_WRITE);
+	uint8_t received;
+	ASSERT_TRUE(stream_body_read_all(f.server, 0, &received, 1));
+	ASSERT_EQ(received, 42);
+	conn_cleanup(&f.ctx);
+	return TEST_PASS;
+}
+
+struct linger_status {
+	dssh_channel channel;
+	struct stream_send_gate gate;
+};
+
+static int
+close_with_paused_status(void *opaque)
+{
+	struct linger_status *status = opaque;
+	arm_stream_pause(&status->gate);
+	return dssh_chan_close(status->channel, 42);
+}
+
+static int
+test_stream_credit_after_linger(void)
+{
+	struct read_result_fixture f = {0};
+	ASSERT_TRUE(read_result_setup(&f, false));
+	uint8_t bytes[32] = {0};
+	ASSERT_EQ(dssh_chan_write(f.server, 0, bytes, sizeof(bytes)), 32);
+	ASSERT_TRUE(wait_stream_sent(f.server));
+	ASSERT_EQ_U(atomic_load(&f.server->remote_window), 0);
+	ASSERT_EQ(dssh_chan_write(f.server, 1, bytes, 1), 1);
+	ASSERT_OK(dssh_chan_shutwr(f.server));
+	ASSERT_OK(dssh_chan_set_close_linger(f.server, 0));
+
+	/* Return credit after expiry, while exit-status still owns the packet
+	 * engine. Observe the sender's work flag after WINDOW_ADJUST dispatch. */
+	struct linger_status status = {.channel = f.server};
+	struct channel_workers workers;
+	channel_workers_init(&workers, &f.ctx);
+	workers.release = callback_release_flag;
+	workers.resource = &status.gate.release;
+	ASSERT_OK(channel_worker_start(&workers, 0, close_with_paused_status, &status));
+	bool credited = dssh_test_wait_bool(&status.gate.entered, true)
+	    && stream_body_read_all(f.client, 0, bytes, sizeof(bytes))
+	    && window_credit_ready(f.server, 32);
+	bool queued = true;
+	if (credited && mtx_lock(&f.server->buf_mtx) == thrd_success) {
+		queued = atomic_load(&f.server->tx_queued) || f.server->eof_pending;
+		dssh_thrd_require(mtx_unlock(&f.server->buf_mtx));
+	}
+	atomic_store(&status.gate.release, true);
+	channel_workers_finish(&workers);
+	ASSERT_TRUE(credited);
+	ASSERT_FALSE(queued);
+	ASSERT_OK(workers.results[0]);
+	struct dssh_chan_event event;
+	ASSERT_EQ(dssh_chan_poll(f.client, DSSH_POLL_EVENT, 5000), DSSH_POLL_EVENT);
+	ASSERT_OK(dssh_chan_read_event(f.client, &event));
+	ASSERT_EQ(event.type, DSSH_EVENT_EXIT_STATUS);
+	ASSERT_EQ_U(event.exit_status.exit_code, 42);
+	ASSERT_EQ(dssh_chan_poll(f.client, DSSH_POLL_EVENT, 5000), DSSH_POLL_EVENT);
+	ASSERT_OK(dssh_chan_read_event(f.client, &event));
+	ASSERT_EQ(event.type, DSSH_EVENT_CLOSE);
+	ASSERT_EQ(dssh_chan_read(f.client, 1, bytes, sizeof(bytes)), 0);
+	conn_cleanup(&f.ctx);
+	return TEST_PASS;
+}
 
 static struct dssh_test_entry tests[] = {
 	{ "event_body/controls", test_event_body_controls },
@@ -6958,6 +8619,7 @@ static struct dssh_test_entry tests[] = {
 	{ "release/close_disposal_send", test_close_disposal_send },
 	{ "release/close_disposal_retirement", test_close_disposal_retirement },
 	{ "release/close_reservation", test_close_reservation },
+	{ "release/cross_session_close_reservation", test_cross_session_close_reservation },
 	{ "release/close_termination_callback", test_close_termination_callback },
 	{ "release/control_wire", test_channel_control_wire },
 	{ "release/control_after_eof", test_channel_control_after_eof },
@@ -7245,6 +8907,7 @@ static struct dssh_test_entry tests[] = {
 	{ "event/overflow_request_close_failure", test_overflow_request_close_failure },
 	{ "event/overflow_eof_close_failure", test_overflow_eof_close_failure },
 	{ "event/overflow_close_close_failure", test_overflow_close_close_failure },
+	{ "event/overflow_resize", test_overflow_resize },
 	{ "event/overflow_request_normal", test_overflow_request_normal },
 	{ "event/overflow_eof_normal", test_overflow_eof_normal },
 	{ "event/overflow_close_normal", test_overflow_close_normal },
@@ -7427,6 +9090,30 @@ static struct dssh_test_entry tests[] = {
 	{ "test_truncated_channel_request",     test_truncated_channel_request },
 	{ "test_demux_short_payload",           test_demux_short_payload },
 	{ "test_session_poll_read_empty",       test_session_poll_read_empty },
+	{ "stream/sender_isolation", test_stream_sender_isolation },
+	{ "stream/rekey_unusable", test_stream_rekey_unusable },
+	{ "stream/rekey_smaller", test_stream_rekey_smaller },
+	{ "stream/resize_race", test_stream_resize_race },
+	{ "stream/resize_close", test_stream_resize_close },
+	{ "stream/cancel_queued_resize", test_stream_cancel_queued_resize },
+	{ "stream/resize_queue_failure", test_stream_resize_queue_failure },
+	{ "stream/resize_wait_failure", test_stream_resize_wait_failure },
+	{ "stream/interrupted_drain", test_stream_interrupted_drain },
+	{ "stream/close_linger", test_stream_close_linger },
+	{ "stream/credit_after_linger", test_stream_credit_after_linger },
+	{ "stream/write_poll_reservation", test_stream_write_poll_reservation },
+	{ "stream/drain_at_deadline", test_stream_drain_at_deadline },
+	{ "stream/poll_drained", test_stream_poll_drained },
+	{ "stream/eof_retry", test_stream_eof_retry },
+	{ "stream/eof_key_exhausted", test_stream_eof_key_exhausted },
+	{ "stream/peer_close_poll", test_stream_peer_close_poll },
+	{ "stream/local_close_poll", test_stream_local_close_poll },
+	{ "stream/final_packet_poll", test_stream_final_packet_poll },
+	{ "stream/demux_control", test_stream_demux_control },
+	{ "stream/pending_credit_shrink", test_stream_pending_credit_shrink },
+	{ "stream/control_poll", test_stream_control_poll },
+	{ "stream/control_prefix", test_stream_control_prefix },
+	{ "stream/admission_wake_failure", test_stream_admission_wake_failure },
 	{ "test_session_write_window_zero",     test_session_write_window_zero },
 	{ "test_session_write_ext_window_zero", test_session_write_ext_window_zero },
 	{ "test_accept_timeout_negative",       test_accept_timeout_negative },

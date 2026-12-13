@@ -59,7 +59,16 @@ only for that invocation. Copy bytes needed beyond those intervals.
   clients do not send exit status. Finish/cancel a TX reservation before closing.
   Calling close in a server setup callback records cancellation, which the
   acceptor completes after that callback returns.
-- Readiness is a snapshot: handle `DSSH_ERROR_NOMORE` even after poll. A read
+- A successful stream write accepts bytes for asynchronous transmission. After
+  a short write or `DSSH_ERROR_NOMORE`, poll for `DSSH_POLL_WRITE` to wait
+  for local queue space or an immediate write error. Use `DSSH_POLL_DRAINED`
+  to wait until the sender has no work left for the channel. Closure can
+  abandon queued output while a send already in flight finishes. See the
+  [poll contract](../README.md#poll-events).
+- Poll `DSSH_POLL_CONTROL` for synchronous signal, window-change, or BREAK
+  readiness. When several bits are ready, choose any one operation and recheck
+  before relying on another bit.
+- Handle `DSSH_ERROR_NOMORE` even after poll. A read
   returns bytes already delivered before reporting a later receive-credit error
   on a subsequent positive-capacity read. Peeks do not consume retained errors;
   requested read directions poll ready while an error awaits reporting.
@@ -89,7 +98,10 @@ only for that invocation. Copy bytes needed beyond those intervals.
   ephemeral material. Cleanup releases session state, not global configuration.
   All three callbacks are required. See [deucessh-kex.h](../deucessh-kex.h).
 - **Signing:** change the signer output to `dssh_bytes_result` with a producer
-  release lease. See [deucessh-key-algo.h](../deucessh-key-algo.h).
+  release lease. Set `max_signature_len` to zero if the SSH signature blob has
+  a fixed length for each key. If its length can vary for the same key, set
+  `max_signature_len` to an upper bound on the complete encoded blob in bytes.
+  See [deucessh-key-algo.h](../deucessh-key-algo.h).
 - **Custom DH-GEX groups:** use `dssh_dh_gex_provider` and return unsigned
   big-endian group values in a leased `dssh_dh_gex_group_result`.
 - **Compression:** implement directional init/reset, an expansion-bound callback
@@ -108,7 +120,7 @@ contexts remain the fallback and server host keys.
 
 Builds that list library sources manually must add `key_algo/client-key.c`.
 
-All 138 public functions now use interface version 1.0. Rebuild and explicitly
+All public functions use interface version 1.0. Rebuild and explicitly
 link consumers with the matching headers and library. Ordinary C function names
 stay the same. ELF references record `DEUCESSH_1.0`; macOS/Windows external names
 end in `_v1_0`, including static definitions on those platforms. Code using

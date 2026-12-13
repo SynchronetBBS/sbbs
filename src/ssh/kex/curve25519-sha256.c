@@ -8,6 +8,7 @@
 #include "deucessh-kex.h"
 #include "deucessh.h"
 #include "workspace.h"
+#include "signed-reply.h"
 #ifdef DSSH_TESTING
  #include "ssh-internal.h"
 #endif
@@ -231,7 +232,7 @@ curve25519_handler_impl(const struct dssh_kex_context *ctx, struct dssh_kex_resu
 	if (ctx == NULL || ctx->state == NULL || out == NULL
 	    || out->shared_secret.data != NULL || out->shared_secret.len != 0
 	    || out->exchange_hash.data != NULL || out->exchange_hash.len != 0
-	    || out->lease.release != NULL || out->lease.owner != NULL)
+	    || out->lease.release != NULL || out->lease.owner != NULL || out->rekey_payload_needed != 0)
 		return DSSH_ERROR_INVALID;
 	struct curve_state *state = ctx->state;
 	if (state->ops != ops || state->client != ctx->client || state->hash_dirty || state->backend_dirty)
@@ -243,6 +244,7 @@ curve25519_handler_impl(const struct dssh_kex_context *ctx, struct dssh_kex_resu
 	uint8_t our_public[DSSH_X25519_LEN];
 	uint8_t *raw = NULL, *hash = NULL, *mpint = NULL, *reply = NULL;
 	uint8_t *payload = NULL;
+	size_t rekey_payload_needed = 0;
 	size_t length = 0, pos = 1, mpint_len = 0;
 	uint8_t type;
 	int ret, drop;
@@ -372,22 +374,16 @@ curve25519_handler_impl(const struct dssh_kex_context *ctx, struct dssh_kex_resu
 		ret = ka->sign(&signature, hash, SHA256_DIGEST_LEN, ka->ctx);
 		if (ret != 0)
 			goto done;
-		if (signature.lease.release == NULL || signature.bytes.data == NULL || signature.bytes.len == 0
-		    || signature.bytes.len > UINT32_MAX) {
-			ret = DSSH_ERROR_INVALID;
-			goto done;
-		}
 		size_t size = 1 + 4 + 4 + DSSH_X25519_LEN + 4;
 		if (hostkey.len > SIZE_MAX - size) {
 			ret = DSSH_ERROR_INVALID;
 			goto done;
 		}
 		size += hostkey.len;
-		if (signature.bytes.len > SIZE_MAX - size) {
-			ret = DSSH_ERROR_INVALID;
+		ret = dssh_kex_signed_reply_sizes(size, &signature, ka->max_signature_len,
+		    &size, &rekey_payload_needed);
+		if (ret < 0)
 			goto done;
-		}
-		size += signature.bytes.len;
 		ret = dssh_kex_workspace_get(state->workspace, CURVE_REPLY, size, &reply);
 		if (ret < 0)
 			goto done;
@@ -428,6 +424,7 @@ done:
 	else {
 		out->shared_secret = secret;
 		out->exchange_hash = (struct dssh_bytes){hash, SHA256_DIGEST_LEN};
+		out->rekey_payload_needed = rekey_payload_needed;
 	}
 	return ret;
 }

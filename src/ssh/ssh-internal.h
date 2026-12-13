@@ -333,6 +333,12 @@ enum dssh_channel_dispatch_state {
 	DSSH_CHANNEL_DISPATCH_ACTIVE,
 };
 
+/* Control requests track the unsent prefix present when they start waiting. */
+struct dssh_stream_drain {
+	struct dssh_stream_drain *next;
+	size_t remaining;
+};
+
 struct dssh_channel_s {
 	/* Pointers and size_t (pointer-sized) */
 	struct dssh_session_s *sess; /* back-pointer (new API takes ch only) */
@@ -349,15 +355,19 @@ struct dssh_channel_s {
 
 	/* C11 synchronization (platform-dependent size).
 	 * TX slot draining uses tx_mtx -> channel_mtx -> buf_mtx.
-	 * Callers must release buf_mtx before acquiring tx_mtx. */
+	 * Callers must release buf_mtx before waiting for tx_mtx. The stream
+	 * writer may try the state mutex once to publish an idle packet. */
 	mtx_t       buf_mtx;
 	mtx_t       cb_mtx;  /* protects callback function pointer + cbdata pairs */
 	cnd_t       poll_cnd;
 	atomic_bool closing; /* set by close functions before cleanup */
 	atomic_bool terminate_woken;
+	atomic_bool control_poll_armed; /* transport release must wake poll_cnd */
 	/* Keeps embedded TX slots alive while a transport owner drains them
 	 * without channel_mtx held. */
 	atomic_uint tx_refs;
+	/* Application setters retain the channel across allocation and scheduling. */
+	atomic_size_t resize_refs;
 	/* A session has one demux thread, so at most one dispatch can own a
 	 * channel. ACTIVE keeps the channel alive while that dispatch drops
 	 * buf_mtx for callbacks or I/O. */
@@ -380,6 +390,31 @@ struct dssh_channel_s {
 	atomic_uint_least32_t remote_window;
 	uint32_t              remote_max_packet;
 	uint32_t              window_max;
+	uint32_t              rx_dispatch_bytes;
+	bool                  rx_shrink_pending;
+	const void           *rx_resize_owner; /* current stack request, under buf_mtx */
+	const void           *tx_resize_owner;
+	struct dssh_channel_s *resize_next; /* session resize queue under channel_mtx */
+	bool                  resize_queued;
+	bool                  resize_retiring; /* ordinary close has admitted the drain, under buf_mtx */
+	struct dssh_bytebuf   tx_buf; /* Stream tags follow the payload ring in this allocation. */
+	size_t                tx_limit;
+	size_t                tx_outstanding; /* accepted bytes without a successful transport completion */
+	bool                  tx_packet_active; /* sender has claimed data or EOF, under buf_mtx */
+	bool                  sender_refused; /* accessed only by the session sender */
+	struct dssh_stream_drain *tx_drains; /* protected by buf_mtx */
+#if defined(DSSH_TESTING) || defined(DSSH_TEST_LAYOUT)
+	atomic_bool           test_stream_refused;
+	void (*test_before_ring_alloc)(void *);
+	void *test_ring_alloc_data;
+#endif
+	bool                  tx_shrink_pending;
+	bool                  tx_sealed;
+	bool                  drain_interrupted; /* peer CLOSE interrupted data or requested EOF */
+	bool                  eof_pending; /* requested by stream shutwr, cleared on transport commit */
+	atomic_int            close_linger_ms;
+	int                   tx_error;
+	atomic_bool           tx_queued;
 	uint32_t              exit_code;
 	int                   chan_type;
 	int                   io_model;  /* DSSH_IO_STREAM or DSSH_IO_ZC */
@@ -433,6 +468,9 @@ struct dssh_channel_s {
 	} buf;
 };
 
+/* Wake pollers, release buf_mtx and schedule any eligible deferred shrink. */
+DSSH_PRIVATE int channel_publish_buffer_state(struct dssh_channel_s *ch);
+DSSH_PRIVATE void trim_stream_credit_locked(struct dssh_channel_s *ch);
 DSSH_PRIVATE void channel_defer_read_error(struct dssh_session_s *sess,
 	struct dssh_channel_s *ch, int error);
 
@@ -545,6 +583,24 @@ struct dssh_session_s {
 	mtx_t  accept_mtx;
 	cnd_t  accept_cnd;
 	thrd_t demux_thread;
+	thrd_t sender_thread;
+	/* Deferred stream reclamation. Queue and startup use channel_mtx. */
+	thrd_t resize_thread;
+	cnd_t resize_cnd;
+	bool resize_starting;
+	bool resize_started;
+	bool resize_stopping;
+	struct dssh_channel_s *resize_head;
+	struct dssh_channel_s *resize_tail;
+	struct dssh_channel_s *resize_active; /* worker owns this channel until it clears the pointer */
+	atomic_bool sender_started; /* cleared to retire the sender if demux startup fails */
+	bool sender_work; /* protected by trans.tx_mtx, with rekey_cnd */
+	struct dssh_channel_s *direct_channel;
+	int direct_stream;
+	size_t direct_len;
+	size_t sender_cursor;
+	atomic_size_t queued_streams;
+	atomic_bool control_poll_armed; /* at least one channel may need a transport wake */
 
 	/* Counters and millisecond intervals */
 	uint32_t next_channel_id;
@@ -637,6 +693,10 @@ DSSH_PRIVATE int transport_disconnect_inner(struct dssh_session_s *sess, uint32_
 DSSH_PRIVATE int transport_disconnect_result(struct dssh_session_s *sess, uint32_t reason,
     const char *description, int result);
 
+DSSH_PRIVATE int tx_try_acquire(struct dssh_session_s *sess, uint8_t msg_type);
+DSSH_PRIVATE void tx_release_stream_packet(struct dssh_session_s *sess, bool refused);
+DSSH_PRIVATE void tx_adopt_stream_packet(struct dssh_session_s *sess);
+DSSH_PRIVATE void tx_wake_owners(struct dssh_session_s *sess);
 DSSH_PRIVATE int dssh_clock_read(struct timespec *ts);
 
 /* Convert a positive timeout, preserving the caller's output on failure. */

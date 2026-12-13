@@ -391,6 +391,125 @@ test_compression_setup_failures(void)
 	return TEST_PASS;
 }
 
+/* Model a signer that returns 83 bytes now and permits 84 on the next KEX. */
+static int
+register_bounded_host_signature(void)
+{
+	dssh_key_algo key = find_key_algo("ssh-ed25519");
+	if (key == NULL)
+		return DSSH_ERROR_INIT;
+	key->max_signature_len = 84;
+	return dssh_test_register_growth_comp();
+}
+
+struct rekey_language_change {
+	struct handshake_ctx *pair;
+	const char *names[256];
+	size_t count;
+};
+
+static bool
+set_rekey_languages(struct rekey_language_change *change)
+{
+	return dssh_session_set_languages(change->pair->client, DSSH_CLIENT_TO_SERVER,
+	    change->names, change->count) == 0
+	    && dssh_session_set_languages(change->pair->client, DSSH_SERVER_TO_CLIENT,
+	    change->names, change->count) == 0;
+}
+
+static dssh_hostkey_decision
+verify_and_change_languages(const char *name, unsigned int bits, const uint8_t *hash,
+    const uint8_t *blob, size_t length, void *data)
+{
+	if (!set_rekey_languages(data))
+		return DSSH_HOSTKEY_REJECT;
+	return dssh_test_accept_hostkey(name, bits, hash, blob, length, NULL);
+}
+
+static int
+test_compression_kex_language_capacity(void)
+{
+	ASSERT_OK(dssh_test_comp_reset());
+	struct handshake_ctx ctx;
+	struct rekey_language_change change = { .pair = &ctx };
+	handshake_verify_callback = verify_and_change_languages;
+	handshake_verify_data = &change;
+	int ret = compression_handshake(&ctx);
+	handshake_verify_callback = NULL;
+	handshake_verify_data = NULL;
+
+	/* Each 2815-byte field fits alongside the fixed offer under a 4096-byte
+	 * limit. Both together fit only under the original compressor limit. */
+	change.count = sizeof(change.names) / sizeof(change.names[0]);
+	for (size_t i = 0; i < change.count; i++)
+		change.names[i] = "zh-Hant-TW";
+	bool configured = ret == 0 && set_rekey_languages(&change);
+	dssh_test_comp_set_input_limit(4096);
+	change.count = 0;
+	bool shrank = configured && compression_rekey_pair(&ctx)
+	    && ctx.client->trans.comp_tx_payload_limit == 4096 && compression_rekey_pair(&ctx);
+
+	change.count = sizeof(change.names) / sizeof(change.names[0]);
+	int client_result = 0, server_result = 0;
+	bool refused = shrank && !compression_rekey_results(&ctx, &client_result, &server_result, NULL)
+	    && client_result == DSSH_ERROR_TOOLONG;
+	handshake_cleanup(&ctx);
+	dssh_test_comp_set_input_limit(SIZE_MAX);
+	ASSERT_TRUE(shrank);
+	ASSERT_TRUE(refused);
+	return TEST_PASS;
+}
+
+/* Check the exact usable boundary with either fixed-size ML-KEM packets
+ * or the maximum DH reply for the fixture's group and Ed25519 host key. */
+static int
+test_compression_kex_capacity(void)
+{
+	if (!test_using_mlkem() && !test_using_dhgex())
+		return TEST_SKIP;
+	ASSERT_OK(dssh_test_comp_reset());
+	struct handshake_ctx ctx;
+	int ret = compression_handshake(&ctx);
+	size_t needed = 0;
+	if (ret == 0) {
+		needed = ctx.client->trans.rekey_method_payload_needed;
+		if (needed < ctx.server->trans.rekey_method_payload_needed)
+			needed = ctx.server->trans.rekey_method_payload_needed;
+	}
+	handshake_cleanup(&ctx);
+	ASSERT_OK(ret);
+	if (test_using_dhgex() && !test_using_rsa()) {
+		/* type, three string lengths, padded 4096-bit public value,
+		 * Ed25519 public key blob and signature blob */
+		ASSERT_EQ_U(needed, 1 + 12 + 513 + 51 + 83);
+	}
+	ASSERT_TRUE(needed > (test_using_mlkem() ? 1024U : 512U) && needed < 32768);
+
+	dssh_test_comp_set_input_limit(needed);
+	ret = compression_handshake(&ctx);
+	bool rekeyed = ret == 0 && compression_rekey_pair(&ctx);
+	handshake_cleanup(&ctx);
+	dssh_test_comp_set_input_limit(needed - 1);
+	ret = compression_handshake(&ctx);
+	bool refused = ret < 0 && (ctx.client_result == DSSH_ERROR_TOOLONG || ctx.server_result == DSSH_ERROR_TOOLONG);
+	handshake_cleanup(&ctx);
+	if (test_using_dhgex() && !test_using_rsa()) {
+		dssh_test_comp_set_input_limit(needed);
+		ret = compression_handshake_with(&ctx, register_bounded_host_signature);
+		refused = refused && ret < 0 && ctx.server_result == DSSH_ERROR_TOOLONG;
+		handshake_cleanup(&ctx);
+		dssh_test_comp_set_input_limit(needed + 1);
+		ret = compression_handshake_with(&ctx, register_bounded_host_signature);
+		rekeyed = rekeyed && ret == 0 && ctx.server->trans.rekey_method_payload_needed == needed + 1
+		    && compression_rekey_pair(&ctx);
+		handshake_cleanup(&ctx);
+	}
+	dssh_test_comp_set_input_limit(SIZE_MAX);
+	ASSERT_TRUE(rekeyed);
+	ASSERT_TRUE(refused);
+	return TEST_PASS;
+}
+
 static int
 test_compression_registration(void)
 {

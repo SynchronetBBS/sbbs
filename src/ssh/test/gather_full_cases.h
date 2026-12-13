@@ -173,7 +173,8 @@ gather_full_exchange(struct gather_full_fixture *f, unsigned channels,
 	/* Complete opposite-direction sends before reserving this thread's client
 	 * engine. Engine ownership excludes nested acquisition on any session. */
 	for (unsigned i = 0; i < channels && valid; i++)
-		valid = dssh_chan_write(f->pairs[i].server_ch, 0, data, sizeof(data)) == sizeof(data);
+		valid = dssh_chan_write(f->pairs[i].server_ch, 0, data, sizeof(data)) == sizeof(data)
+		    && wait_stream_sent(f->pairs[i].server_ch);
 	uint8_t barrier[32];
 	size_t barrier_length = gather_full_marker(barrier, "gather-data");
 	if (valid)

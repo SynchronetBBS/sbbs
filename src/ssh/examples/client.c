@@ -778,8 +778,9 @@ main(int argc, char **argv)
 		goto done;
 	}
 	if (command != NULL) {
-		/* Exec mode has no stdin worker, so publish its empty input now. */
-		if (dssh_chan_shutwr(channel) != 0)
+		/* A command may already have closed with output waiting to be read. */
+		ret = dssh_chan_shutwr(channel);
+		if (ret != 0 && ret != DSSH_ERROR_TERMINATED)
 			goto done;
 	}
 	else {
@@ -794,22 +795,15 @@ main(int argc, char **argv)
 	int requested = DSSH_POLL_READ | DSSH_POLL_READEXT | DSSH_POLL_EVENT;
 	bool closed = false;
 	for (;;) {
-		if ((requested & (DSSH_POLL_READ | DSSH_POLL_READEXT)) == 0) {
-			if (closed) {
-				status = 0;
-				break;
-			}
-			if (dssh_session_is_terminated(sess))
-				goto done;
+		if (closed && requested == DSSH_POLL_EVENT) {
+			status = 0;
+			break;
 		}
-		int events = dssh_chan_poll(channel, requested, 1000);
-		if (events < 0)
+		/* Termination wakes poll. After both streams reach EOF, an
+		 * event-only poll returns queued events before returning zero. */
+		int events = dssh_chan_poll(channel, requested, -1);
+		if (events <= 0)
 			goto done;
-		if (events == 0) {
-			if (dssh_session_is_terminated(sess))
-				goto done;
-			continue;
-		}
 		if ((events & DSSH_POLL_EVENT) != 0) {
 			struct dssh_chan_event event;
 			if (dssh_chan_read_event(channel, &event) != 0)

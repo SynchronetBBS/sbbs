@@ -110,6 +110,15 @@ run_callback_probe(dssh_session sess, enum callback_probe_kind kind)
 	    dssh_session_set_rekey_seconds(atomic_load(&callback_probe_other_sess), 1));
 	atomic_store(&callback_probe_terminate_result, dssh_session_terminate(sess));
 	int lock_result = mtx_trylock(&sess->trans.tx_mtx);
+	/* The stream sender can briefly hold this mutex on another thread.
+	 * A mutex held across this callback stays busy for the whole probe. */
+	if (lock_result == thrd_busy) {
+		struct timespec start;
+		if (dssh_test_wait_clock(&start)) {
+			while (lock_result == thrd_busy && dssh_test_wait_tick(&start))
+				lock_result = mtx_trylock(&sess->trans.tx_mtx);
+		}
+	}
 
 	atomic_store(&callback_probe_lock_result, lock_result);
 	if (lock_result == thrd_success && mtx_unlock(&sess->trans.tx_mtx) != thrd_success)
@@ -1306,6 +1315,9 @@ test_self_window_adjust_race(void)
 		return TEST_FAIL;
 	atomic_store(&delayed_tx_sess, ctx.server);
 	atomic_store(&delayed_tx_release, false);
+	/* OPEN_CONFIRMATION, exec SUCCESS, then the initial WINDOW_ADJUST.
+	 * Hold that grant after the wire write and before the peer sends data. */
+	atomic_store(&delayed_tx_countdown, 3);
 	ASSERT_EQ(dssh_session_start(ctx.client), 0);
 	ASSERT_EQ(dssh_session_start(ctx.server), 0);
 	struct server_echo_arg arg = { .ctx = &ctx };
@@ -1314,10 +1326,9 @@ test_self_window_adjust_race(void)
 	ASSERT_NOT_NULL(ch);
 	const uint8_t first[] = "window-race";
 	const uint8_t second[] = "-while-tx-active";
-	atomic_store(&delayed_tx_countdown, 1);
-	ASSERT_TRUE(selftest_write_all(ch, first, sizeof(first) - 1, 5000));
 	ASSERT_TRUE(dssh_test_wait_bool(&delayed_tx_seen, true));
 	ASSERT_FALSE(atomic_load(&delayed_tx_done));
+	ASSERT_TRUE(selftest_write_all(ch, first, sizeof(first) - 1, 5000));
 	ASSERT_TRUE(selftest_write_all(ch, second, sizeof(second) - 1, 5000));
 	ASSERT_TRUE(dssh_test_wait_bool(&delayed_rx_seen, true));
 	ASSERT_FALSE(atomic_load(&delayed_tx_release));

@@ -122,6 +122,11 @@ struct dssh_kex_result {
 	struct dssh_bytes shared_secret;
 	struct dssh_bytes exchange_hash;
 	struct dssh_result_lease lease;
+	/* Outbound payload capacity required for variable-length method packets
+	 * on rekey with the same parameters. For signed replies, include the
+	 * host key module's maximum signature length. Zero uses observed packet
+	 * lengths. */
+	size_t rekey_payload_needed;
 };
 
 /* Init/reset receives NULL initially, or this creator's previous session state

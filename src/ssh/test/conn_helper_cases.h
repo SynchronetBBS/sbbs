@@ -259,9 +259,9 @@ conn_setup_ownership_case(bool start)
 		    : control == CONN_SETUP_START_SERVER ? 1 : 2;
 		valid = valid && probe.create_calls == expected_creates && probe.created == expected_created
 		    && probe.start_calls == expected_starts && probe.started == expected_started;
-		/* The library counter includes at most two native demux joins;
+		/* Each started session joins its native demux and sender;
 		 * this test TU uses native C11 calls for its own fixture workers. */
-		int expected_joins = (int)probe.started;
+		int expected_joins = (int)probe.started * 2;
 		int native_joins = dssh_test_join_count();
 		valid = valid && probe.joined == probe.created && native_joins == expected_joins;
 		if (control <= CONN_SETUP_START_SERVER)

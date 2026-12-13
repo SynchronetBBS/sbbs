@@ -16,6 +16,68 @@
  * Bytebuf -- circular byte buffer
  * ================================================================ */
 
+/* Check payload and tags across wraparound, including reads and writes
+ * after an unsuccessful realloc of an already repacked ring. */
+static int
+test_bytebuf_resize_layouts(void)
+{
+	uint8_t input[66], output[33], expected[33];
+	for (size_t i = 0; i < sizeof(input); i++)
+		input[i] = (uint8_t)(i + 1);
+	for (size_t cap = 1; cap <= 24; cap++) {
+		for (size_t head = 0; head < cap; head++) {
+			for (size_t used = 0; used <= cap; used++) {
+				for (size_t target = 1; target <= 33; target++) {
+					for (unsigned mode = 0; mode < 4; mode++) {
+						bool tagged = (mode & 1U) != 0;
+						bool fail = (mode & 2U) != 0;
+						struct dssh_bytebuf b = {0};
+						ASSERT_OK(bytebuf_resize(&b, cap, tagged));
+						ASSERT_EQ_U(bytebuf_write(&b, input, head), head);
+						ASSERT_EQ_U(bytebuf_read(&b, output, head, 0), head);
+						ASSERT_EQ_U(bytebuf_write(&b, input, used), used);
+						if (tagged) {
+							/* Dirty unused bits too, including the partial final byte. */
+							memset(b.data + cap, 0xff, (cap + 7) / 8);
+							for (size_t i = 0; i < used; i++) {
+								size_t pos = (head + i) % cap;
+								if ((i % 3) != 1)
+									b.data[cap + pos / 8] &= (uint8_t)~(1U << (pos % 8));
+							}
+						}
+						dssh_test_alloc_fail_after(fail ? 0 : 1);
+						int ret = bytebuf_resize(&b, target, tagged);
+						int allocations = dssh_test_alloc_count();
+						dssh_test_alloc_reset();
+						ASSERT_EQ(allocations, target >= used && target != cap ? 1 : 0);
+						int want = target < used ? DSSH_ERROR_INVALID
+						    : fail && target != cap ? DSSH_ERROR_ALLOC : 0;
+						ASSERT_EQ(ret, want);
+						size_t final = want < 0 ? cap : target;
+						ASSERT_EQ_U(b.capacity, final);
+						ASSERT_EQ_U(b.used, used);
+						ASSERT_EQ_U(b.total, head + used);
+						if (tagged) {
+							for (size_t i = 0; i < used; i++) {
+								size_t pos = (b.head + i) % final;
+								ASSERT_EQ_U((b.data[final + pos / 8] >> (pos % 8)) & 1U,
+								    (i % 3) == 1);
+							}
+						}
+						memcpy(expected, input, used);
+						memcpy(expected + used, input + 33, final - used);
+						ASSERT_EQ_U(bytebuf_write(&b, input + 33, final - used), final - used);
+						ASSERT_EQ_U(bytebuf_read(&b, output, final, 0), final);
+						ASSERT_MEM_EQ(output, expected, final);
+						bytebuf_free(&b);
+					}
+				}
+			}
+		}
+	}
+	return TEST_PASS;
+}
+
 static int test_bytebuf_init_free(void)
 {
 	struct chan_unit_fixture fixture;
@@ -2047,6 +2109,7 @@ test_params_copy_failure(void)
 static struct dssh_test_entry tests[] = {
 	{ "params_copy_failure", test_params_copy_failure },
 	/* Bytebuf */
+	{ "bytebuf_resize_layouts", test_bytebuf_resize_layouts },
 	{ "bytebuf_ring_positions", test_bytebuf_ring_positions },
 	{ "bytebuf_init_free",                test_bytebuf_init_free },
 	{ "bytebuf_write_read_basic",         test_bytebuf_write_read_basic },

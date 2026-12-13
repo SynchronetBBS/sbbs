@@ -9,6 +9,7 @@ struct queue_retry_fixture {
 	atomic_bool flush_ready;
 	atomic_bool peer_done;
 	bool peer_valid;
+	bool expect_stream_data;
 	unsigned kind;
 	atomic_bool second_entered;
 	atomic_bool second_release;
@@ -283,8 +284,18 @@ queue_retry_peer(void *opaque)
 		    && DSSH_GET_U32(message + 1) == 42 && DSSH_GET_U32(message + 5) == (queue_retry_merge_kind(f->kind) ? 32U : 24U);
 	}
 	if (valid)
-		valid = queue_retry_receive(sess, SSH_MSG_CHANNEL_FAILURE, 42, NULL)
-		    && queue_retry_receive(sess, SSH_MSG_CHANNEL_SUCCESS, 42, NULL);
+		valid = queue_retry_receive(sess, SSH_MSG_CHANNEL_FAILURE, 42, NULL);
+	if (valid && f->expect_stream_data) {
+		uint8_t type;
+		uint8_t *message;
+		size_t length;
+		valid = recv_packet(sess, &type, &message, &length) == 0
+		    && type == SSH_MSG_CHANNEL_DATA && length == 10
+		    && DSSH_GET_U32(message + 1) == 42 && DSSH_GET_U32(message + 5) == 1
+		    && message[9] == SSH_MSG_IGNORE;
+	}
+	if (valid)
+		valid = queue_retry_receive(sess, SSH_MSG_CHANNEL_SUCCESS, 42, NULL);
 	f->peer_valid = valid;
 	atomic_store(&f->peer_done, true);
 	if (!valid) {
@@ -319,7 +330,7 @@ queue_retry_release(void *data)
 static int
 queue_retry_case(unsigned kind, bool gather, unsigned probe)
 {
-	struct queue_retry_fixture f = {.kind = kind, .rekey_result = DSSH_ERROR_INIT};
+	struct queue_retry_fixture f = {.kind = kind, .expect_stream_data = probe == 2, .rekey_result = DSSH_ERROR_INIT};
 	atomic_init(&f.accepted, false);
 	atomic_init(&f.peer_ready, false);
 	atomic_init(&f.owner_ready, false);
@@ -459,20 +470,41 @@ queue_retry_case(unsigned kind, bool gather, unsigned probe)
 		    && f.channel->window_adjust_pending == pending && f.channel->window_adjust_inflight == 0;
 		if (mtx_unlock(&f.channel->buf_mtx) != thrd_success)
 			abort();
+		if (valid && kind == 1 && probe == 2) {
+			/* The sender encounters the exhausted key while draining earlier
+			 * controls. No packet, including KEXINIT, can use this key. */
+			uint8_t byte = SSH_MSG_IGNORE;
+			ASSERT_EQ(dssh_chan_write(f.channel, 0, &byte, 1), 1);
+			ASSERT_EQ(dssh_chan_poll(f.channel, DSSH_POLL_DRAINED, 5000), DSSH_POLL_DRAINED);
+			ASSERT_TRUE(dssh_session_is_terminated(f.ctx.server));
+			ASSERT_EQ_U(queue_retry_mask(&f), wanted);
+			ASSERT_EQ_U(atomic_load(&f.channel->remote_window), 1024);
+			ASSERT_TRUE(flow_checkpoint(FLOW_QUEUE_REFUSED));
+			conn_cleanup(&f.ctx);
+			return TEST_PASS;
+		}
 		if (valid && probe != 0) {
 			int64_t result;
 			uint8_t ignored[] = {SSH_MSG_IGNORE, 0, 0, 0, 0};
 			if (probe == 1)
 				result = send_packet(f.ctx.server, ignored, sizeof(ignored), NULL);
-			else if (probe == 2)
+			else if (probe == 2) {
 				result = dssh_chan_write(f.channel, 0, ignored, 1);
+				/* Observe the attempted packet and refund, then hold the
+				 * engine across the snapshot and removal of the fault. */
+				valid = result == 1 && dssh_test_wait_bool(&f.channel->test_stream_refused, true);
+				if (valid) {
+					flow.tx.held = tx_acquire(f.ctx.server, SSH_MSG_IGNORE) == 0;
+					valid = flow.tx.held;
+				}
+			}
 			else if (probe == 3) {
 				uint8_t reply = SSH_MSG_REQUEST_SUCCESS;
 				result = send_to_slot(f.ctx.server, &f.ctx.server->trans.global_reply_slot, &reply, 1);
 			}
 			else
 				result = rekey(f.ctx.server);
-			valid = result == (kind == 1 ? DSSH_ERROR_REKEY_NEEDED : DSSH_ERROR_TOOLONG)
+			valid = valid && result == (f.expect_stream_data ? 1 : kind == 1 ? DSSH_ERROR_REKEY_NEEDED : DSSH_ERROR_TOOLONG)
 			    && queue_retry_mask(&f) == wanted && !dssh_session_is_terminated(f.ctx.server)
 			    && !atomic_load(&f.ctx.server->trans.rekey_in_progress)
 			    && atomic_load(&f.channel->remote_window) == 1024;
@@ -496,6 +528,8 @@ queue_retry_case(unsigned kind, bool gather, unsigned probe)
 	atomic_store(&f.flush_ready, true);
 	ASSERT_TRUE(valid);
 	callback_release_tx(&flow.tx);
+	if (valid && f.expect_stream_data)
+		valid = wait_stream_sent(f.channel);
 	if (f.channel != NULL && !dssh_session_is_terminated(f.ctx.server)) {
 		uint8_t done[5];
 		size_t pos = 0;

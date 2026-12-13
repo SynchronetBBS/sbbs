@@ -178,8 +178,7 @@ close_outcome_run(struct conn_ctx *ctx, unsigned kind, unsigned role, unsigned g
 	if (kind == 10)
 		ASSERT_EQ(post_close_receive_close(ctx, ch), TEST_PASS);
 	if (kind == 14 || kind == 15) {
-		/* With local CLOSE already committed, the next close(-1) has exactly
-		 * two ordinary BUF acquisitions before its registry detach. */
+		/* With local CLOSE committed, close(-1) reaches detach without sending. */
 		ASSERT_EQ(conn_close(ctx->server, ch), 0);
 		ASSERT_TRUE(peer_id_receive_control(ctx->client, SSH_MSG_CHANNEL_CLOSE, 5, 42));
 	}
@@ -210,7 +209,7 @@ close_outcome_run(struct conn_ctx *ctx, unsigned kind, unsigned role, unsigned g
 		atomic_store(&ctx->server->trans.tx_since_rekey, DSSH_REKEY_HARD_LIMIT);
 	ASSERT_TRUE(consume_checkpoint(CO_CLOSE_PREPARED));
 	if (kind == 14)
-		dssh_test_thrd_fail_after(2);
+		dssh_test_mtx_reject_once(&ctx->server->channel_mtx);
 
 	int result = dssh_chan_close(ch, exit_code);
 	/* ch is never inspected or used again. On detach failure the registry
@@ -218,7 +217,6 @@ close_outcome_run(struct conn_ctx *ctx, unsigned kind, unsigned role, unsigned g
 	setup_tx_test_hook = NULL;
 	window_tx_return_test_hook = NULL;
 	close_outcome_publication_session = NULL;
-	int thread_calls = kind == 14 ? dssh_test_thrd_count() : 0;
 	unsigned unowned_unlocks = dssh_test_mtx_rejected_unlocks();
 	dssh_test_thrd_reset();
 	ASSERT_TRUE(consume_checkpoint(CO_CLOSE_CONSUMED));
@@ -259,14 +257,12 @@ close_outcome_run(struct conn_ctx *ctx, unsigned kind, unsigned role, unsigned g
 	    && (!expect_status || wire.exit_code == expected_code) && watch->frees == expected_frees
 	    && close_outcome_packets == wire.status + wire.eof + wire.close
 	    && unowned_unlocks == 0 && !atomic_load(&ctx->server->trans.tx_owner_active);
-	if (kind == 14)
-		valid = valid && thread_calls >= 3;
 	intmax_t input_wide = exit_code;
 	uintmax_t code_wide = wire.exit_code;
-	ASSERT_TRUE(printf("close_outcome name=%s role=%u gather=%u input=%jd result=%d registered=%zu retired=%zu terminated=%u callbacks=%u status=%u code=%ju eof=%u close=%u end=%d thread_calls=%d immediate_frees=%u valid=%u\n",
+	ASSERT_TRUE(printf("close_outcome name=%s role=%u gather=%u input=%jd result=%d registered=%zu retired=%zu terminated=%u callbacks=%u status=%u code=%ju eof=%u close=%u end=%d immediate_frees=%u valid=%u\n",
 	    close_outcome_names[kind], role, gather, input_wide, result, registered,
 	    retired, terminated ? 1U : 0U, close_outcome_packets, wire.status,
-	    code_wide, wire.eof, wire.close, wire.end, thread_calls, watch->frees, valid ? 1U : 0U) >= 0);
+	    code_wide, wire.eof, wire.close, wire.end, watch->frees, valid ? 1U : 0U) >= 0);
 	ASSERT_TRUE(valid);
 	ASSERT_TRUE(consume_checkpoint(CO_CLOSE_CHECKED));
 	flow_finish(&flow);
