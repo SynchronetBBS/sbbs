@@ -6,8 +6,10 @@ Revision History (change log)
 Version  Date         Description
 -------  ----         -----------
 1.98b    2026-12-12   Fix: For the newer Sub/Group/Quit/All prompt text for
-                      scanning messages, do not skip "Quit". Requires a recent
-                      text.dat.
+                      scanning messages, do not skip "Quit". On Synchronet 3.21
+                      and earlier, the previous Sub-board/Group/All prompt is
+                      still used. Localized SubGroupKeys/All keys are mapped to
+                      S/G/A, and abort from getkeys() is treated as a cancel.
 1.98a    2026-12-05   Local private-mail replies now honor Reply-To when it is
                       local only (replyto/replyto_ext, no network reply-to);
                       the reply goes to that user instead of always using the

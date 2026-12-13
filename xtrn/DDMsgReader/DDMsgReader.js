@@ -26111,23 +26111,67 @@ function sortMessageHdrsByDateTime(msgHdrA, msgHdrB)
 	}
 }
 
-// Prompts for Sub-board / Group / Quit / All (text.dat SubGroupOrAll), matching
-// stock scansubs and exec/load/menu-command-helpers.js so mnemonic lightbar
-// left/right includes every option (getkeys must list each command key).
+// Prompts for the message scan/search scope.
 //
-// Return value: "S", "G", or "A", or "" if the user quit/aborted
+// Synchronet 3.21 and earlier used text.dat SubGroupOrAll as
+// "~Sub-board, ~Group, or ~All", and DDMsgReader prompted with
+// console.mnemonics() plus console.getkeys("SGAC"). Those methods have
+// been available since well before 3.21, so that prompt still works
+// when console.cmd_keys is missing. Enter returns an empty string and
+// aborts, matching the earlier DDMsgReader behavior.
+//
+// Synchronet 3.22 changed SubGroupOrAll to include Quit and made All
+// the default. That prompt uses console.cmd_keys so Quit does not
+// collide with the other command keys, lists every command key in
+// getkeys() so mnemonic lightbar left/right includes Quit, and treats
+// Enter as All.
+//
+// Return value: "S", "G", or "A", or "" if the user quit/aborted.
+// On 3.21 and earlier, "C" may also be returned, matching the previous
+// getkeys("SGAC") prompt.
+// console.getkeys() returns the number 0 on abort (Ctrl-C or hang-up).
 function promptSubGroupOrAllScope()
 {
-	var scopeKeys = bbs.text(SubGroupKeys) + console.all_key;
+	var rawKey;
+
+	// console.cmd_keys was added in Synchronet 3.22
+	if (typeof(console.cmd_keys) !== "string")
+	{
+		console.mnemonics(bbs.text(SubGroupOrAll));
+		rawKey = console.getkeys("SGAC");
+		if (typeof(rawKey) !== "string" || console.aborted)
+			return "";
+		return rawKey.toString();
+	}
+
+	var subGroupKeys = bbs.text(SubGroupKeys);
+	if (typeof(subGroupKeys) !== "string" || subGroupKeys.length < 2)
+		subGroupKeys = "SG";
+	else
+		subGroupKeys = subGroupKeys.toUpperCase();
+
+	var allKey = "A";
+	if (typeof(console.all_key) === "string" && console.all_key.length > 0)
+		allKey = console.all_key.toUpperCase();
+
+	var scopeKeys = subGroupKeys + allKey;
 	console.cmd_keys = scopeKeys;
 	console.mnemonics(bbs.text(SubGroupOrAll));
-	var ch = console.getkeys(scopeKeys + "\r" + console.quit_key).toString();
+	rawKey = console.getkeys(scopeKeys + "\r" + console.quit_key);
 	console.cmd_keys = "";
+	if (typeof(rawKey) !== "string" || console.aborted)
+		return "";
+
+	var ch = rawKey.toString();
 	if (ch.length == 0 || ch == console.quit_key)
 		return "";
-	if (ch == "\r") // [All] is the bracketed default
+	if (ch == "\r" || ch == allKey) // [All] is the bracketed default
 		return "A";
-	return ch;
+	if (ch == subGroupKeys.charAt(0))
+		return "S";
+	if (ch == subGroupKeys.charAt(1))
+		return "G";
+	return "";
 }
 
 // Returns an array of internal sub-board codes to scan for a given scan scope.
