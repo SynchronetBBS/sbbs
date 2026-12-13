@@ -172,7 +172,7 @@ occasions, you will be rewarded handsomely.
 ù Moving the cursor over a Merchant or Pirate ship will show its purse value
 ù PT Boats and Trawlers are anchored when they are built, use the 'L' key to
   lift (weigh) the anchor and set sail; the anchor can be (L)owered again later
-ù Most items can be built immediately by pressing the corresponding build menu
+ù Any item can be built immediately by pressing the corresponding build menu
   key (e.g. 'V' for Villas), without needing to pull up the Build Item menu
 ù The SPACE BAR will repeat an attempt of the previously successful item-build
   and move the cursor to the right - useful for fast build-outs
@@ -187,6 +187,7 @@ occasions, you will be rewarded handsomely.
   the build menu
 ù The '.' key may also be used to demolish an item
 ù The Ctrl-R key can be used to refresh the screen if needed
+ù The '?' or F1 key brings up this help
 ù The Ctrl-A key can be used to mute and un-mute audio from the game
 
 #Credits#

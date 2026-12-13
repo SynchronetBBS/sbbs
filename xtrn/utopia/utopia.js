@@ -2429,14 +2429,21 @@ function drawCommands(first, last, entries) {
 	command.list = list;
 	command.index = index;
 	command.key = list[index].key;
+	// The Tab hint shares the row of the shortest entry it fits beside
+	var tab_hint = command.active ? "  \x01n\x01h\x01k[Tab] Map" : "  \x01n\x01h\x01k[Tab] Menu";
+	var hint_entry;
+	for (var i = 0; i < entries.length; ++i) {
+		var len = strip_ctrl(entries[i].text).length;
+		if (len + strip_ctrl(tab_hint).length <= COMMAND_WIDTH
+			&& (!hint_entry || len < strip_ctrl(hint_entry.text).length))
+			hint_entry = entries[i];
+	}
 	for (var r = first; r < last; ++r) {
 		console.gotoxy(LEGEND_COL, r);
 		for (var i = 0; i < entries.length; ++i) {
 			if (entries[i].row !== r)
 				continue;
-			// The Tab hint shares the shortest entry's row
-			var hint = (entries[i].key !== 'H') ? ""
-				: command.active ? "  \x01n\x01h\x01k[Tab] Map" : "  \x01n\x01h\x01k[Tab] Menu";
+			var hint = (entries[i] === hint_entry) ? tab_hint : "";
 			if (command.active && entries[i] === list[index]) {
 				console.attributes = BG_CYAN | WHITE | HIGH;
 				console.print(format("%-*s", COMMAND_WIDTH - strip_ctrl(hint).length
@@ -2554,7 +2561,7 @@ function drawUI(verbose) {
 	if (state.in_progress)
 		add('M', "\x01n[\x01hM\x01n]artial Law: " + (state.martialLaw > 0 ? ("\x01h\x01r" + state.martialLaw) : "\x01nOFF"));
 	row++;
-	add('H', "\x01n[\x01hH\x01n]elp");
+	add('?', "\x01n[\x01h?\x01n] Help");
 	row++;
 	add('Q', "\x01n[\x01hQ\x01n]uit" + (state.in_progress ? "/Pause Game" : ""));
 	row++;
@@ -3432,7 +3439,7 @@ function main () {
 		if (key === '\x1b') {
 			var seq = readEscSequence();
 			if (seq === "[11~" || seq === "OP") // F1: SyncTERM, VT100/xterm
-				key = 'H';
+				key = '?';
 			else if (seq || !command.active)
 				continue; // not a control key for console.handle_ctrlkey()
 		}
@@ -3583,7 +3590,6 @@ function main () {
 				refreshScreen(true);
 				break;
 			case '?':
-			case 'H':
 				showHelp();
 				refreshScreen(true);
 				break;
