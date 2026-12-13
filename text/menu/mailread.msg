@@ -1,7 +1,7 @@
 @TRUNCATE@N@CLEAR@HC@HOT@
-N4CÚÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄK¿
-C³  HYReading @MailNoun@ @MenuNoun@ @POS:25@N4K³
-CÀKÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÙ0BÜÜÜÜÜÜÜÜÜÜÜÜÜÜ
+N4CÚÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄK¿
+C³  HYReading @MailNoun@ @POS:18@N4K³
+CÀKÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÙ0BÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜ
 ÛßWB³WBßÛ
 ÛHC<CR> NC@Next@ msgW @POS:20@B³C - @POS:25@Previous msgW @POS:39@BÛ
 Û HC[ ]NC @Search@ ToW @POS:20@B³HC{ }Y NC@Search@ FromW @POS:39@BÛ
@@ -12,6 +12,6 @@
 Û  HCDNB  C@Delete@ msgW @POS:20@B³ HCKNC @POS:25@@Delete@ allW @POS:39@BÛ
 Û  HCFNB  C@Forward@ msg @POS:20@B³W HC#NC @POS:25@GoW Cto msg num BÛ
 Û  HCWNW  CWide toggle  B³W HCQNC  @Quit@ reading @POS:39@BÛ
-ÛÜ HCVNB  C@View@ SPAMW @POS:20@B³ @POS:38@ÜÛ
-ÛÛH4YAnytime: W^UCsers online  W^PCrivate msg 
+Û  HCVNB  C@View@ SPAMW @POS:20@B³ @POS:39@Û
+NBÛÛÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÛÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÛÛ
 Z
