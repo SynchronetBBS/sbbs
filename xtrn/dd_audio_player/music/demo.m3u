@@ -1,0 +1,5 @@
+#EXTM3U
+#EXTINF:-1,Demo MIDI
+demo.mid
+#EXTINF:-1,Demo MOD
+demo.mod
