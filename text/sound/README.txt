@@ -49,6 +49,12 @@ music somewhere a pause is expected, such as the logon sequence, and the
 matching @MUSIC: will start instantly. A file larger than
 max_sound_file_size plays only once it has been preloaded this way.
 
+Credits
+-------
+utopia_pirate.ogg (Synchronet UTOPIA background music): "Pirate Game
+Tune", composed in 2015 by Tozan (CC0 License or Public Domain),
+https://opengameart.org/content/pirate-game-tune
+
 Who hears it
 ------------
 Nothing is sent to a terminal that cannot play it: support is detected

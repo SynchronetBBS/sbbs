@@ -189,6 +189,11 @@ occasions, you will be rewarded handsomely.
 ù The Ctrl-R key can be used to refresh the screen if needed
 ù The Ctrl-A key can be used to mute and un-mute audio from the game
 
+#Credits#
+
+Background music: "Pirate Game Tune", composed in 2015 by Tozan (CC0 License
+or Public Domain).
+
 #Finally#
 
 So now that you're prepared to take office as governor, what say you, girl or

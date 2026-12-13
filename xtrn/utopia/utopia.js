@@ -15,6 +15,8 @@ var settings = {
 	intro_msg: js.exec_dir + "intro.msg",
 	tick_interval: 0.5,
 	font_slot: 250,
+	music: "utopia_pirate.ogg",	// in text/sound
+	music_volume: "-6dB",
 	rules_list: []
 }
 
@@ -493,6 +495,21 @@ function sfx(name, vol) {
 			, { shape: notes[i][0], vol: vol || SOUND_VOLUME, ch: ch });
 		ch = played.ch;
 	}
+}
+
+// Looping background music, on terminals that can play audio files. The
+// file is sent ahead (cache_sound() allows a larger file than play_music()
+// sends) and kept there, so later games start it at once.
+function startMusic() {
+	if (!settings.music || state.mute || typeof console.play_music != "function")
+		return;
+	if (console.cache_sound(settings.music))
+		console.play_music(settings.music, settings.music_volume);
+}
+
+function stopMusic(fade_ms) {
+	if (settings.music && typeof console.stop_music == "function")
+		console.stop_music(fade_ms);
 }
 
 // Quiet rain patter and distant thunder while the weather is on the map
@@ -3252,6 +3269,10 @@ function main () {
 			settings.tick_interval = ini.tick_interval;
 		if (ini.font_slot)
 			settings.font_slot = parseInt(ini.font_slot, 10);
+		if (ini.music !== undefined) // blank for none
+			settings.music = ini.music;
+		if (ini.music_volume)
+			settings.music_volume = ini.music_volume;
 	}
 
 	state.tick_interval = settings.tick_interval;
@@ -3350,6 +3371,8 @@ function main () {
 	assessHomeland();
 	selectGlyphs(fontOn());
 	refreshScreen(true);
+	startMusic();
+	js.on_exit("stopMusic(1000)");
 	var lastTick = system.timer;
 	while (bbs.online && !js.terminated) {
 		console.aborted = false;
@@ -3502,6 +3525,10 @@ function main () {
 				break;
 			case CTRL_A:
 				state.mute = !state.mute;
+				if (state.mute)
+					stopMusic(500);
+				else
+					startMusic();
 				if (audio.cterm || state.mute)
 					alert("\x01n\x01cAudio is now: \x01h" + (state.mute ? "Muted" : "On"));
 				else
