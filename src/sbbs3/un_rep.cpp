@@ -508,7 +508,7 @@ bool sbbs_t::unpack_rep(char* repfile)
 				            , cfg.grp[cfg.sub[n]->grp]->sname, cfg.sub[n]->lname);
 				signal_sub_sem(&cfg, n);
 				int destuser = lookup_user(&cfg, &user_list, msg.to);
-				if (destuser > 0) {
+				if (destuser > 0 && !(msg.hdr.attr & MSG_ANONYMOUS)) {
 					SAFEPRINTF4(str, text[MsgPostedToYouVia]
 					            , msg.from
 					            , (useron.rest & UREST_QWK_NODE) ? useron.alias : "QWK"

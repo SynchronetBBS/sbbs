@@ -461,6 +461,9 @@
   the old pattern never matched, so they accumulated
 - Fix: empty inbound QWKnet packets in `data/` are removed after a minute
   instead of being re-checked on every pass
+- Fix: an anonymous post imported from a REP packet or a QWKnet hub (on an
+  anonymous-only sub-board) no longer sends its recipient a telegram naming
+  the poster; as with anonymous posts made on-line, no telegram is sent
 - `?script` archiver commands are not supported for packets created
   outside a terminal session (FTP, Web, scripts and the event thread's
   sweeps); use a native archiver or a built-in format

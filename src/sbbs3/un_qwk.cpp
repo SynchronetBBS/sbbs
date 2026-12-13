@@ -347,7 +347,7 @@ bool sbbs_t::unpack_qwk(char *packet, uint hubnum)
 			msgs++;
 			tmsgs++;
 			int destuser = lookup_user(&cfg, &user_list, msg.to);
-			if (destuser > 0) {
+			if (destuser > 0 && !(msg.hdr.attr & MSG_ANONYMOUS)) {
 				SAFEPRINTF4(str, text[MsgPostedToYouVia]
 				            , msg.from
 				            , cfg.qhub[hubnum]->id
