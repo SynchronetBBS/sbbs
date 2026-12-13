@@ -217,6 +217,8 @@ const GLYPHS = {
 	merchant_tail: ["\xF1", "\xF1"],
 	fish:          ["\xFA", "\xFA"],
 	fish_school:   ["\xF9", "\xF9"],
+	fish_e:        ["\xFA", "\x1D"],	// facing east
+	fish_school_e: ["\xF9", "\x1F"],
 	cloud:         ["\xB1", "\xE4"],
 	cloud_w:       ["\xB1", "\x17"],	// the font's cloud has rounded ends
 	cloud_e:       ["\xB1", "\x1C"],
@@ -705,7 +707,7 @@ function spawnFish() {
 		if (cellIsWater(x, y)
 			&& !cellIsOccupied(x, y)
 			&& pathBetween({x:x, y:y}, {x:0, y:0}, WATER))
-			state.fishPool.push({ x: x, y: y, count: 1 + random(rules.fish_avg_school * 2) });
+			state.fishPool.push({ x: x, y: y, count: 1 + random(rules.fish_avg_school * 2), east: random(2) === 1 });
 	}
 };
 
@@ -784,6 +786,15 @@ function refreshScreen(cls) {
 	}
 	refreshMap();
 	drawUI(/* verbosity: */2);
+}
+
+// Whether the (first) school of fish in a cell faces east
+function cellFishEast(x, y) {
+	for (var i = 0; i < state.fishPool.length; i++) {
+		if (state.fishPool[i].x === x && state.fishPool[i].y === y)
+			return Boolean(state.fishPool[i].east);
+	}
+	return false;
 }
 
 function cellFishCount(x, y) {
@@ -906,7 +917,10 @@ function drawCell(x, y, more_attr, move_cursor) {
 	// Check Fish Pool
 	var fish_count = cellFishCount(x, y);
 	if (fish_count > 0) {
-		char = fish_count <= rules.fish_avg_school ? glyph.fish : glyph.fish_school;
+		if (cellFishEast(x, y))
+			char = fish_count <= rules.fish_avg_school ? glyph.fish_e : glyph.fish_school_e;
+		else
+			char = fish_count <= rules.fish_avg_school ? glyph.fish : glyph.fish_school;
 		if ((x ^ state.turn) & 1)
 			attr = HIGH | BLACK | bg_attr;
 	}
@@ -2086,6 +2100,8 @@ function moveFish() {
 			// Move if target is water
 //			debugLog("trying to move fish to " + xy_str(nx, ny));
 			if (cellIsWater(nx, ny)) {
+				if (nx !== f.x) // face the way it swims
+					f.east = nx > f.x;
 				f.x = nx;
 				f.y = ny;
 				drawCell(oldX, oldY);
