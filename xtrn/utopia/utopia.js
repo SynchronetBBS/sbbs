@@ -1073,8 +1073,10 @@ function handleEconomics() {
 			debugLog("Income $" + income + " Taxes: $" + taxes + " PopTax: $" +
 				poptax + " LandTax: $" + landtax + " and Costs: $" + costs);
 			var revenue = (income + taxes + poptax + landtax) - costs;
-			announce(format("\x01y\x01hRound surplus: +\x01w$%u\x01y and +\x01w%u\x01y Food"
-				, revenue, add_food));
+			// Upkeep (negative tax) can exceed income
+			announce(format("\x01y\x01hRound %s: %s\x01w$%u\x01y and +\x01w%u\x01y Food"
+				, revenue < 0 ? "deficit" : "surplus", revenue < 0 ? "-" : "+"
+				, Math.abs(revenue), add_food));
 			state.gold += revenue;
 		}
         if (state.food < (state.pop / 2)) {
