@@ -22,7 +22,8 @@ Scripts can do the same with console.play_sound(), play_music(),
 cache_sound(), music_volume(), stop_music() and stop_sound(), and the
 command shells and external programs section can play a sound or music
 upon entering a section (see the *_sound and *_music keys in
-ctrl/modopts.ini).
+ctrl/modopts.ini). Scripts may also give play_sound(), play_music() and
+cache_sound() a path to a file elsewhere, such as a door's own directory.
 
 Formats
 -------

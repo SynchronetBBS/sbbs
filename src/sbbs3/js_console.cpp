@@ -1609,7 +1609,7 @@ js_play_audio(JSContext *cx, uintN argc, jsval *arglist, bool music)
 	    && !js_audio_volume_arg(cx, argv[1], &db))
 		return JS_FALSE;
 	rc = JS_SUSPENDREQUEST(cx);
-	result = sbbs->play_sound(fname, music, db);
+	result = sbbs->play_sound(fname, music, db, /* any_path: */ true);
 	JS_RESUMEREQUEST(cx, rc);
 	JS_SET_RVAL(cx, arglist, BOOLEAN_TO_JSVAL(result));
 	return JS_TRUE;
@@ -1645,7 +1645,7 @@ js_cache_sound(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_TRUE;
 	JSVALUE_TO_STRBUF(cx, argv[0], fname, sizeof(fname), NULL);
 	rc = JS_SUSPENDREQUEST(cx);
-	result = sbbs->cache_sound(fname);
+	result = sbbs->cache_sound(fname, /* any_path: */ true);
 	JS_RESUMEREQUEST(cx, rc);
 	JS_SET_RVAL(cx, arglist, BOOLEAN_TO_JSVAL(result));
 	return JS_TRUE;
@@ -3122,23 +3122,23 @@ static jsSyncMethodSpec js_console_functions[] = {
 	 , 311
 	},
 	{"play_sound",      js_play_sound,      1, JSTYPE_BOOLEAN,  JSDOCSTR("filename [,volume=100]")
-	 , JSDOCSTR("Play a sound effect file (a bare filename in the `text/sound` directory) on the user's "
-		        "terminal, uploading it to the terminal's audio file cache first, if necessary. *volume* "
+	 , JSDOCSTR("Play a sound effect file (a bare filename in the `text/sound` directory, or a path) on the "
+		        "user's terminal, uploading it to the terminal's audio file cache first, if necessary. *volume* "
 		        "is a percentage or a string with a `dB` suffix (e.g. `\"-6dB\"`).\\\n"
 		        "Returns `false` if the terminal cannot play audio files, the user has disabled sound, or "
 		        "the file is unusable.")
 	 , 322
 	},
 	{"play_music",      js_play_music,      1, JSTYPE_BOOLEAN,  JSDOCSTR("filename [,volume=100]")
-	 , JSDOCSTR("Play a music file (a bare filename in the `text/sound` directory) as looping background "
-		        "music on the user's terminal, replacing any other music playing (music already playing "
+	 , JSDOCSTR("Play a music file (a bare filename in the `text/sound` directory, or a path) as looping "
+		        "background music on the user's terminal, replacing any other music playing (music already playing "
 		        "the same file is not restarted; only its volume is set). Arguments and return value as "
 		        "for `play_sound()`")
 	 , 322
 	},
 	{"cache_sound",     js_cache_sound,     1, JSTYPE_BOOLEAN,  JSDOCSTR("filename")
-	 , JSDOCSTR("Upload a sound or music file (a bare filename in the `text/sound` directory) to the "
-		        "user's terminal audio file cache without playing it, so a later `play_sound()` or "
+	 , JSDOCSTR("Upload a sound or music file (a bare filename in the `text/sound` directory, or a path) to "
+		        "the user's terminal audio file cache without playing it, so a later `play_sound()` or "
 		        "`play_music()` of a large file starts without delay")
 	 , 322
 	},

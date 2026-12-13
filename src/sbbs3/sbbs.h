@@ -833,8 +833,9 @@ public:
 	void audio_flush_all(void);
 	void audio_flush_music(unsigned fade_ms);
 	void audio_music_volume(float db);
-	bool play_sound(const char* fname, bool music, float db);
-	bool cache_sound(const char* fname);
+	bool sound_path(const char* fname, bool any_path, char* path, size_t size);
+	bool play_sound(const char* fname, bool music, float db, bool any_path = false);
+	bool cache_sound(const char* fname, bool any_path = false);
 	void	clearvars(csi_t *bin);
 	void	freevars(csi_t *bin);
 	char**	getstrvar(csi_t *bin, uint32_t name);

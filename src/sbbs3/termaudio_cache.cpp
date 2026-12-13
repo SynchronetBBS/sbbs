@@ -266,20 +266,37 @@ bool sbbs_t::audio_cache_file(const char* path, char* cachename, size_t cnsz
 }
 
 /****************************************************************************/
-/* Plays fname, a bare filename in text/sound/, as a sound effect or as		*/
-/* looping background music, uploading it first if the client lacks it.		*/
+/* Resolves fname to the file to send: a bare filename is in text/sound/.	*/
+/* Only when any_path is set (a caller that can already read any file,		*/
+/* i.e. a script) may fname instead be a path, used as given. @-codes never	*/
+/* set it: their argument may come from text the sysop did not write.		*/
+/****************************************************************************/
+bool sbbs_t::sound_path(const char* fname, bool any_path, char* path, size_t size)
+{
+	if (any_path && getfname(fname) != fname) {
+		if (strlen(fname) >= size)
+			return false;
+		strcpy(path, fname);
+		return true;
+	}
+	return termaudio_resolve_sound(cfg.text_dir, fname, path, size);
+}
+
+/****************************************************************************/
+/* Plays fname (see sound_path()) as a sound effect or as looping			*/
+/* background music, uploading it first if the client lacks it.				*/
 /* Music already looping on the music channel is not restarted; only its	*/
 /* volume is set. Returns false if nothing was played: the terminal cannot	*/
 /* decode audio files, the user has set NO_SOUND, or the file is unusable.	*/
 /****************************************************************************/
-bool sbbs_t::play_sound(const char* fname, bool music, float db)
+bool sbbs_t::play_sound(const char* fname, bool music, float db, bool any_path)
 {
 	char path[MAX_PATH + 1];
 	char cachename[TERMAUDIO_MAX_CACHE_NAME];
 
 	if (!term->audio_files || (useron.misc & NO_SOUND))
 		return false;
-	if (!termaudio_resolve_sound(cfg.text_dir, fname, path, sizeof(path)))
+	if (!sound_path(fname, any_path, path, sizeof(path)))
 		return false;
 	if (!audio_cache_file(path, cachename, sizeof(cachename)
 	                      , cfg.max_sound_file_size))
@@ -293,17 +310,17 @@ bool sbbs_t::play_sound(const char* fname, bool music, float db)
 }
 
 /****************************************************************************/
-/* Uploads fname, a bare filename in text/sound/, to the client's cache		*/
-/* without playing it, subject to the larger max_cache_file_size limit.		*/
+/* Uploads fname (see sound_path()) to the client's cache without playing	*/
+/* it, subject to the larger max_cache_file_size limit.						*/
 /****************************************************************************/
-bool sbbs_t::cache_sound(const char* fname)
+bool sbbs_t::cache_sound(const char* fname, bool any_path)
 {
 	char path[MAX_PATH + 1];
 	char cachename[TERMAUDIO_MAX_CACHE_NAME];
 
 	if (!term->audio_files || (useron.misc & NO_SOUND))
 		return false;
-	if (!termaudio_resolve_sound(cfg.text_dir, fname, path, sizeof(path)))
+	if (!sound_path(fname, any_path, path, sizeof(path)))
 		return false;
 	return audio_cache_file(path, cachename, sizeof(cachename)
 	                        , cfg.max_cache_file_size);
