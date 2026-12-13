@@ -1,6 +1,6 @@
                       Digital Distortion Message Reader
-                                 Version 1.98a
-                           Release date: 2026-12-05
+                                 Version 1.98b
+                           Release date: 2026-12-12
 
                                      by
 
@@ -1436,35 +1436,41 @@ Distortion Message Reader (1.00) requires version 1.27 or newer of SlyEdit in
 order for SlyEdit to properly get the correct message from the message lister.
 
 10. text.dat lines used in Digital Distortion Message Reader
-===========================================================
+============================================================
 This message reader uses the following lines from Synchronet's text.dat file
 (located in the sbbs/ctrl directory):
-10 (Email)
-30 (Aborted)
-54 (DeleteMailQ)
-117 (MessageScanComplete)
-390 (UnknownUser)
-501 (SelectItemHdr)
-503 (SelectItemWhich)
-563 (Pause)
-558 (CallBackWhenYoureThere)
-578 (QWKNoNewMessages)
-603 SubInfoHdr
-604 SubInfoLongName
-605 SubInfoShortName
-606 SubInfoQWKName
-607 SubInfoMaxMsgs
-608 SubInfoTagLine
-621 (SubGroupOrAll)
-662 (DownloadAttachedFileQ)
-759 (CantReadSub)
-779 (VotingNotAllowed)
-780 (VotedAlready)
-781 (R_Voting)
-783 (VoteMsgUpDownOrQuit)
-787 (PollVoteNotice)
+Number  Description
+------  -----------
+10      Email
+21      SubjectPrompt
+30      Aborted
+54      DeleteMailQ
+117     MessageScanComplete
+390     UnknownUser
+503     SelectItemWhich
+558     CallBackWhenYoureThere
+563     Pause
+578     QWKNoNewMessages
+603     SubInfoHdr
+604     SubInfoLongName
+605     SubInfoShortName
+606     SubInfoQWKName
+607     SubInfoMaxMsgs
+608     SubInfoTagLine
+621     SubGroupOrAll
+668     AreYouThere (see note below)
+759     CantReadSub
+779     VotingNotAllowed
+780     VotedAlready
+781     R_Voting
+783     VoteMsgUpDownOrQuit
+787     PollVoteNotice
+791     BallotHdr
+852     SubGroupKeys
 
+The numbers are the text.dat line indexes used with bbs.text() (as defined
+in exec/load/text.js).
 
-When using the scrollable/lightbra interface, DDMsgReader replaces the
-following with its own:
-668 (AreYouThere)
+When using the scrollable/lightbar interface, DDMsgReader temporarily replaces
+line 668 (AreYouThere) with a @JS handler for its own idle warning, then
+reverts it when done.

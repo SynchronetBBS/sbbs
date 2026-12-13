@@ -137,8 +137,8 @@ require("rip_scrollbar.js", "RIPScrollbar");
 
 
 // Reader version information
-var READER_VERSION = "1.98a";
-var READER_DATE = "2026-12-05";
+var READER_VERSION = "1.98b";
+var READER_DATE = "2026-12-12";
 
 // RIP scrollbar instance for the enhanced reader, or null when CP437 is in use.
 var gEnhReaderRIPScrollbar = null;
@@ -2061,10 +2061,7 @@ function DigDistMsgReader_SearchMsgScan(pSearchModeStr, pTxtToSearch, pSubCode)
 		scanScopeChar = "S";
 	}
 	else
-	{
-		console.mnemonics(bbs.text(SubGroupOrAll));
-		scanScopeChar = console.getkeys("SGAC").toString();
-	}
+		scanScopeChar = promptSubGroupOrAllScope();
 	if (pSubCode == "mail") // Searching personal email
 		this.SearchMessages(pSearchModeStr, pSubCode, null, pTxtToSearch, true); // Skip/ignore scan config checks
 	else if (scanScopeChar.length > 0)
@@ -2490,9 +2487,8 @@ function DigDistMsgReader_MessageAreaScan(pScanCfgOpt, pScanMode, pScanScopeChar
 		// Prompt the user to scan in the current sub-board, the current message group,
 		// or all.  Default to all.
 		console.attributes = "N";
-		console.mnemonics(bbs.text(SubGroupOrAll));
-		scanScopeChar = console.getkeys("SGAC").toString();
-		// If the user just pressed Enter without choosing anything, then abort and return.
+		scanScopeChar = promptSubGroupOrAllScope();
+		// User quit or aborted the scope prompt.
 		if (scanScopeChar.length == 0)
 		{
 			console.crlf();
@@ -26113,6 +26109,69 @@ function sortMessageHdrsByDateTime(msgHdrA, msgHdrB)
 			}
 		}
 	}
+}
+
+// Prompts for the message scan/search scope.
+//
+// Synchronet 3.21 and earlier used text.dat SubGroupOrAll as
+// "~Sub-board, ~Group, or ~All", and DDMsgReader prompted with
+// console.mnemonics() plus console.getkeys("SGAC"). Those methods have
+// been available since well before 3.21, so that prompt still works
+// when console.cmd_keys is missing. Enter returns an empty string and
+// aborts, matching the earlier DDMsgReader behavior.
+//
+// Synchronet 3.22 changed SubGroupOrAll to include Quit and made All
+// the default. That prompt uses console.cmd_keys so Quit does not
+// collide with the other command keys, lists every command key in
+// getkeys() so mnemonic lightbar left/right includes Quit, and treats
+// Enter as All.
+//
+// Return value: "S", "G", or "A", or "" if the user quit/aborted.
+// On 3.21 and earlier, "C" may also be returned, matching the previous
+// getkeys("SGAC") prompt.
+// console.getkeys() returns the number 0 on abort (Ctrl-C or hang-up).
+function promptSubGroupOrAllScope()
+{
+	var rawKey;
+
+	// console.cmd_keys was added in Synchronet 3.22
+	if (typeof(console.cmd_keys) !== "string")
+	{
+		console.mnemonics(bbs.text(SubGroupOrAll));
+		rawKey = console.getkeys("SGAC");
+		if (typeof(rawKey) !== "string" || console.aborted)
+			return "";
+		return rawKey.toString();
+	}
+
+	var subGroupKeys = bbs.text(SubGroupKeys);
+	if (typeof(subGroupKeys) !== "string" || subGroupKeys.length < 2)
+		subGroupKeys = "SG";
+	else
+		subGroupKeys = subGroupKeys.toUpperCase();
+
+	var allKey = "A";
+	if (typeof(console.all_key) === "string" && console.all_key.length > 0)
+		allKey = console.all_key.toUpperCase();
+
+	var scopeKeys = subGroupKeys + allKey;
+	console.cmd_keys = scopeKeys;
+	console.mnemonics(bbs.text(SubGroupOrAll));
+	rawKey = console.getkeys(scopeKeys + "\r" + console.quit_key);
+	console.cmd_keys = "";
+	if (typeof(rawKey) !== "string" || console.aborted)
+		return "";
+
+	var ch = rawKey.toString();
+	if (ch.length == 0 || ch == console.quit_key)
+		return "";
+	if (ch == "\r" || ch == allKey) // [All] is the bracketed default
+		return "A";
+	if (ch == subGroupKeys.charAt(0))
+		return "S";
+	if (ch == subGroupKeys.charAt(1))
+		return "G";
+	return "";
 }
 
 // Returns an array of internal sub-board codes to scan for a given scan scope.
