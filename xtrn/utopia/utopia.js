@@ -215,6 +215,8 @@ const GLYPHS = {
 	fish:          ["\xFA", "\xFA"],
 	fish_school:   ["\xF9", "\xF9"],
 	cloud:         ["\xB1", "\xE4"],
+	cloud_w:       ["\xB1", "\x17"],	// the font's cloud has rounded ends
+	cloud_e:       ["\xB1", "\x1C"],
 	rain1:         ["\xB0", "\xE5"],
 	rain2:         ["\xB2", "\xE6"],
 	storm:         ["\xDB", "\xDB"],
@@ -832,8 +834,14 @@ function drawCell(x, y, more_attr, move_cursor) {
 		var rx = Math.floor(state.rain.x),
 			ry = Math.floor(state.rain.y);
 		if (y == ry && Math.abs(x - rx) <= 2) {
-			attr = HIGH | BG_LIGHTGRAY;
-			char = glyph.cloud;
+			if (glyph.font) { // a white cloud over the cell's own background
+				attr = WHITE | HIGH | bg_attr;
+				char = (x - rx == -2) ? glyph.cloud_w
+					: (x - rx == 2) ? glyph.cloud_e : glyph.cloud;
+			} else {
+				attr = HIGH | BG_LIGHTGRAY;
+				char = glyph.cloud;
+			}
 		} else if (y == ry + 1 && Math.abs(x - rx) <= 2) {
 			char = (tick & 1) ? glyph.rain1 : glyph.rain2;
 			attr &= ~(HIGH | BLINK);
