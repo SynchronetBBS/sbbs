@@ -5511,7 +5511,11 @@ ulong export_echomail(const char* sub_code, const nodecfg_t* nodecfg, uint32_t r
 				hdr.attr |= FIDO_PRIVATE;
 
 			bool to_ascii = (scfg.sub[subnum]->misc & SUB_ASCII) && smb_msg_is_utf8(&msg);
-			copy_hfield(hdr.from, sizeof hdr.from, msg.from, hfields_are_utf8(&msg), to_ascii);
+			bool anonymous = (msg.hdr.attr & MSG_ANONYMOUS) != 0;
+			if (anonymous)
+				strlcpy(hdr.from, text[Anonymous], sizeof hdr.from);
+			else
+				copy_hfield(hdr.from, sizeof hdr.from, msg.from, hfields_are_utf8(&msg), to_ascii);
 			copy_hfield(hdr.to, sizeof hdr.to, msg.to, hfields_are_utf8(&msg), to_ascii);
 			copy_hfield(hdr.subj, sizeof hdr.subj, msg.subj, hfields_are_utf8(&msg), to_ascii);
 
@@ -5602,7 +5606,7 @@ ulong export_echomail(const char* sub_code, const nodecfg_t* nodecfg, uint32_t r
 
 			if (!to_ascii) {
 				const char* ucs;
-				if ((ucs = ucs_kludge_value(&msg, "UCSFROM:", msg.from, sizeof hdr.from)) != NULL)
+				if (!anonymous && (ucs = ucs_kludge_value(&msg, "UCSFROM:", msg.from, sizeof hdr.from)) != NULL)
 					f += sprintf(fmsgbuf + f, "\1UCSFROM: %s\r", ucs);
 				if ((ucs = ucs_kludge_value(&msg, "UCSTO:", msg.to, sizeof hdr.to)) != NULL)
 					f += sprintf(fmsgbuf + f, "\1UCSTO: %s\r", ucs);

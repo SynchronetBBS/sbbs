@@ -41,6 +41,7 @@ var global_flags = "";	// global flags  - area flags applied to all areas
 
 load("sbbsdefs.js");
 load("newsutil.js");	// write_news_header() and parse_news_header()
+require("text.js", 'Anonymous');
 
 var debug = false;
 var slave = false;
@@ -520,6 +521,8 @@ for(sub in area) {
 			break;
 		}
 
+		if(hdr.attr&MSG_ANONYMOUS)
+			hdr.from = system.text(Anonymous);
 		if(!email_addresses)
 			writeln(format("From: %s@%s",hdr.from,newsgroup));
 		else if(hdr.from.indexOf('@')!=-1)
