@@ -11,6 +11,7 @@ require('sbbsdefs.js', 'SCAN_CFG_NEW');
 require('smbdefs.js', 'MSG_READ');
 load("822header.js");
 load("mime.js");
+require("text.js", 'Anonymous');
 
 var sepchar="|";
 var debug_exceptions = false;
@@ -157,6 +158,23 @@ MsgBase.HeaderPrototype.get_envelope=function (force)
 };
 
 
+// Only the sysop and the sub-board's operators see who sent an anonymous
+// message.  Never save a header after passing it to this.
+function hide_anonymous_sender(hdr)
+{
+	if(hdr == undefined || !(hdr.attr&MSG_ANONYMOUS) || user.is_sysop)
+		return;
+	if(base.cfg !== undefined && msg_area.sub[base.cfg.code].is_operator)
+		return;
+	hdr.from = system.text(Anonymous);
+	hdr.from_ext = null;
+	hdr.from_net_type = NET_NONE;
+	hdr.from_net_addr = null;
+	hdr.from_org = null;
+	hdr.replyto = undefined;
+	hdr.replyto_list = undefined;
+}
+
 /***********************/
 /* Debugging Functions */
 /***********************/
@@ -293,8 +311,10 @@ function send_fetch_response(msgnum, fmat, uid)
 	 * Most of these functions just diddle variables in this function
 	 */
 	function get_header() {
-		if(hdr == undefined)
+		if(hdr == undefined) {
 			hdr=base.get_msg_header(true, idx.offset, /* expand_fields: */false);
+			hide_anonymous_sender(hdr);
+		}
 		/* If that didn't work, make up a minimal useless header */
 		if (hdr == undefined) {
 			hdr = Object.create(MsgBase.HeaderPrototype);
@@ -360,10 +380,15 @@ function send_fetch_response(msgnum, fmat, uid)
 		if(base.subnum==-1) {
 			get_header();
 			if(!(hdr.attr & MSG_READ)) {
-				hdr.attr |= MSG_READ;
-				base.put_msg_header(true, idx.offset, hdr);
+				// Not hdr: its anonymous sender may be hidden
+				var stored=base.get_msg_header(true, idx.offset, /* expand_fields: */false);
+				if(stored != null) {
+					stored.attr |= MSG_READ;
+					base.put_msg_header(true, idx.offset, stored);
+				}
 				index=read_index(base);
 				hdr=base.get_msg_header(true, idx.offset, /* expand_fields: */false);
+				hide_anonymous_sender(hdr);
 				if(hdr.attr & MSG_READ)
 					seen_changed=true;
 			}
@@ -2193,6 +2218,7 @@ function search_get_headers(msg)
 	if (msg.headers != undefined)
 		return true;
 	msg.headers = base.get_msg_header(true, msg.idx.offset, /* expand_fields: */false);
+	hide_anonymous_sender(msg.headers);
 	if (msg.headers == undefined) {
 		if (msg.errors === undefined)
 			msg.errors = [];
@@ -2944,6 +2970,7 @@ function do_search(args, uid)
 			}
 			if(search_set.hdr.length > 0 || search_set.all.length > 0) {
 				hdr=base.get_msg_header(true, idx.offset, /* expand_fields: */false);
+				hide_anonymous_sender(hdr);
 				if(hdr==null) {
 					log(LOG_DEBUG, "Unable to get header for idx.number");
 					continue;

@@ -812,6 +812,8 @@
 - Fix: NNTP readers saw the real name of anonymous posters; now only the
   sysop and sub-board operators do, and a reply posted over NNTP to an
   anonymous post is no longer addressed to its poster by name
+- Fix: IMAP clients saw the real name and user number of anonymous
+  senders; now only the sysop and sub-board operators do
 - Fix: shutdown no longer waits for a service script's blocking
   socket read to time out (an idle NNTP session could hold it for five
   minutes, past systemd's stop timeout): `Socket.recvline()` and
