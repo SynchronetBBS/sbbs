@@ -2897,17 +2897,21 @@ function finishGame() {
 	console.newline();
 
 	console.putmsg("\x01h\x01wSTATISTICS:\r\n");
-	console.putmsg("\x01h\x01w- Final Population:    " + state.pop + "\r\n");
-	console.putmsg("\x01h\x01g- Final Food Store:    " + state.food + "\r\n");
-	console.putmsg("\x01h\x01c- Treasury Gold:       " + state.gold + "\r\n");
-	console.putmsg("\x01h\x01r- Rebel Unrest:        " + state.rebels + "%\r\n");
-	console.putmsg("\x01n\x01g- Dock Trades:         " + state.stats.dockTrades + "\r\n");
-	console.putmsg("\x01n\x01g- International Trades: " + state.stats.intlTrades + "\r\n");
-	console.putmsg("\x01n\x01g- Merchants Sunk:      " + state.stats.merchantsSunk + "\r\n");
-	console.putmsg("\x01h\x01m- Pirates Defeated:    " + state.stats.piratesSunk + "\r\n");
-	console.putmsg("\x01h\x01m- Pirates Absconded:   " + state.stats.piratesEscaped + "\r\n");
-	console.putmsg("\x01n\x01m- PT Boats Lost:       " + (state.stats[ITEM_PTBOAT].sunk + state.stats.mutinies) + "\r\n");
-	console.putmsg("\x01n\x01m- Trawlers Lost:       " + state.stats[ITEM_TRAWLER].sunk + "\r\n");
+	var report = [
+		["\x01h\x01w", "Final Population", state.pop],
+		["\x01h\x01g", "Final Food Store", state.food],
+		["\x01h\x01c", "Treasury Gold", state.gold],
+		["\x01h\x01r", "Rebel Unrest", state.rebels + "%"],
+		["\x01n\x01g", "Dock Trades", state.stats.dockTrades],
+		["\x01n\x01g", "International Trades", state.stats.intlTrades],
+		["\x01n\x01g", "Merchants Sunk", state.stats.merchantsSunk],
+		["\x01h\x01m", "Pirates Defeated", state.stats.piratesSunk],
+		["\x01h\x01m", "Pirates Absconded", state.stats.piratesEscaped],
+		["\x01n\x01m", "PT Boats Lost", (state.stats[ITEM_PTBOAT].sunk + state.stats.mutinies)],
+		["\x01n\x01m", "Trawlers Lost", state.stats[ITEM_TRAWLER].sunk]
+	];
+	for (var i = 0; i < report.length; ++i)
+		console.putmsg(format("%s- %-21s %s\r\n", report[i][0], report[i][1] + ":", report[i][2]));
 	console.newline();
 
 	console.putmsg("\x01h\x01wPress any key for High Scores...");
