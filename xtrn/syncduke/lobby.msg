@@ -11,8 +11,8 @@
 NW0 NY0‹NHR3‹NHR3EﬂNHY3€€€€ﬂNY0      €€  ∞ ≤NHR0ﬂNHR7≤≤NHR3‹NHR0‹NY0‹NHR0‹NHR3≤NW3ﬂNY0 ±≤€€NHY3∞€€‹NY0‹‹     ‹‹‹€€€€NHY0 NY0≤€   NW0 NY0ﬂNHK0ﬂNY0 NHK0‹  NY0±NK3±NHK0≤≤€NY0≤NW0ﬂNHK0ﬂN
 NY0±€NHR3E≤±NHY3≤≤≤ﬂNY0     ∞∞±€€ ± ∞€NHR3€NY0ﬂNHW0‹‹NW0‹NY0ﬂNHR3∞NY0 ∞±≤≤€€≤NHY3±≤≤≤∞∞NY0€€€€€€€NHY3∞∞NY0€≤€≤∞∞N
 NY0±NHY3∞∞∞∞∞NY0€NW0      NY0±±≤€€    ﬂNHR3ﬂ€€‹‹NY0€€   NHK0‹NW0‹‹‹NHK0‹NY0 €€ﬂﬂﬂﬂﬂﬂﬂ€€€€€€€NHR0∞NHW0‹‹‹‹‹‹‹‹‹‹‹‹‹‹‹‹‹‹‹‹‹‹‹N
-NW0 NY0≤≤≤≤NW0        NY0≤≤€€€NW0 ›NW3‹NY0‹  ﬂﬂﬂﬂﬂ  ±  ‹‹NHK0‹‹NY0  ‹NW3ﬂﬂﬂﬂﬂNW0‹NY0  ﬂ€€€€ﬂ NK7@BAR:M@ MULTI-PLAYER GAME     @BAR@N
-NW0 NY0±±NW0    NY0∞∞   ±ﬂﬂﬂﬂ  NW0±NHR3ﬂNY0≤±∞    ‹NHR3∞NY0›   NHK0€NHK7≤≤NHK0ﬂNY0 ∞±≤€NHR3ﬂ€€€NHR7‹NW0‹NY0  ﬂNW0    NK7@BAR:S@ SINGLE-PLAYER GAME    @BAR@N
+NW0 NY0≤≤≤≤NW0        NY0≤≤€€€NW0 ›NW3‹NY0‹  ﬂﬂﬂﬂﬂ  ±  ‹‹NHK0‹‹NY0  ‹NW3ﬂﬂﬂﬂﬂNW0‹NY0  ﬂ€€€€ﬂ NK7@BAR:S@ SINGLE-PLAYER GAME    @BAR@N
+NW0 NY0±±NW0    NY0∞∞   ±ﬂﬂﬂﬂ  NW0±NHR3ﬂNY0≤±∞    ‹NHR3∞NY0›   NHK0€NHK7≤≤NHK0ﬂNY0 ∞±≤€NHR3ﬂ€€€NHR7‹NW0‹NY0  ﬂNW0    NK7@BAR:M@ MULTI-PLAYER GAME     @BAR@N
 NY0∞∞NW0    NY0±±  ‹ﬂ  NHK0ﬂNW0ﬂNHK0ﬂNR0  NY0‹‹‹ ‹‹‹‹‹‹ﬂ NR0∞ NW0‹‹‹NHK0‹NY0 NHR3‹€ﬂNY0€€€€NHR3€€€€NHR7‹NY0‹     NK7@BAR:H@ HELP / CONTROLS       @BAR@N
 NW0     NY0≤≤NW0     NHK0‹NHK7≤ﬂNHK0  NY0‹NW3‹NHR7≤NHR3ﬂNY0 NW3‹NHR7±≤NHR3€≤∞NY0ﬂ NR0±NY0  NW0ﬂNHK0ﬂﬂﬂNY0 €NHR3∞∞NY0‹≤€€NHR3ﬁNHR7≤≤≤NHR3€±NY0≤    NK7@BAR:L@ LOG OF ACTIVITY       @BAR@N
 NW0    NY0€€NW0     NHK0‹‹NW0‹NHK0  NHR3‹≤≤ﬂNY0 NHR7 ∞≤€NHR3€ﬂNY0ﬂNR0 ≤NY0 NHK7≤NW0EﬂﬂNHK0€ﬁNY0  ≤€€ ≤€€NHR3≤≤≤€€±NY0≤    NK7@BAR:Q@ QUIT                  @BAR@N
