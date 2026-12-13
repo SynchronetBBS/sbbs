@@ -48,6 +48,9 @@
   off, `MOUSE` when the terminal supports mouse hot-spots (issue #1292)
 - The `GUEST` ARS keyword now also matches a not-logged-in user (e.g. an
   unauthenticated web request), so `NOT GUEST` requires a login
+- New `SUBOP` and `DIROP` ARS keywords: true when the user is a sub-board
+  or file directory operator (sysops included) of the current sub or
+  directory, so a menu can show operator-only commands to sub-ops (#1474)
 
 - Optional **internal MQTT 5.0 broker** built into Synchronet (no
   external libmosquitto dependency)

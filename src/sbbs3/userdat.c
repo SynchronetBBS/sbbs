@@ -2500,6 +2500,18 @@ static bool ar_exp(scfg_t* cfg, uchar **ptrptr, user_t* user, client_t* client)
 				else
 					result = !not;
 				break;
+			case AR_SUBOP:
+				if (user == NULL || !user_is_subop(cfg, getsubnum(cfg, user->cursub), user, client))
+					result = not;
+				else
+					result = !not;
+				break;
+			case AR_DIROP:
+				if (user == NULL || !user_is_dirop(cfg, getdirnum(cfg, user->curdir), user, client))
+					result = not;
+				else
+					result = !not;
+				break;
 			case AR_GUEST:
 				if (!user_is_guest(user))
 					result = not;

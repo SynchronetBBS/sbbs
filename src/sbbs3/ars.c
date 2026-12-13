@@ -324,6 +324,10 @@ uchar* arstr(ushort* count, const char* str, scfg_t* cfg, uchar* ar_buf)
 				artype = AR_IP;
 				i++;
 			}
+			else if (!strnicmp(str + i, "SUBOP", 5)) {
+				artype = AR_SUBOP;
+				i += 4;
+			}
 			else if (!strnicmp(str + i, "SUBCODE", 7)) {
 				artype = AR_SUBCODE;
 				i += 6;
@@ -335,6 +339,10 @@ uchar* arstr(ushort* count, const char* str, scfg_t* cfg, uchar* ar_buf)
 			else if (!strnicmp(str + i, "LIB", 3)) {
 				artype = AR_LIB;
 				i += 2;
+			}
+			else if (!strnicmp(str + i, "DIROP", 5)) {
+				artype = AR_DIROP;
+				i += 4;
 			}
 			else if (!strnicmp(str + i, "DIRCODE", 7)) {
 				artype = AR_DIRCODE;
@@ -1084,6 +1092,24 @@ char *decompile_ars(uchar *ars, int len)
 				not = 0;
 				*out = 0;
 				strcat(out, "QNODE");
+				out = strchr(out, 0);
+
+				break;
+			case AR_SUBOP:
+				if (not)
+					*(out++) = '!';
+				not = 0;
+				*out = 0;
+				strcat(out, "SUBOP");
+				out = strchr(out, 0);
+
+				break;
+			case AR_DIROP:
+				if (not)
+					*(out++) = '!';
+				not = 0;
+				*out = 0;
+				strcat(out, "DIROP");
 				out = strchr(out, 0);
 
 				break;

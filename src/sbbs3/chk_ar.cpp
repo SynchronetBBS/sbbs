@@ -265,6 +265,18 @@ bool sbbs_t::ar_exp(const uchar **ptrptr, user_t* user, client_t* client)
 				else
 					result = _not;
 				break;
+			case AR_SUBOP:
+				if (!user_is_subop(&cfg, cursubnum, user, client))
+					result = _not;
+				else
+					result = !_not;
+				break;
+			case AR_DIROP:
+				if (!user_is_dirop(&cfg, curdirnum, user, client))
+					result = _not;
+				else
+					result = !_not;
+				break;
 			case AR_GUEST:
 				if (!user_is_guest(user))
 					result = _not;

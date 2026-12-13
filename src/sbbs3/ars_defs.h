@@ -121,6 +121,8 @@ enum {                              /* Access requirement binaries */
 	, AR_PROP   // User (Boolean) Property
 	, AR_SOUND  // Terminal can play audio files and user allows BBS-initiated sound
 	, AR_MOUSE  // Mouse supported terminal
+	, AR_SUBOP  // User is a sub-board operator (of the current sub)
+	, AR_DIROP  // User is a file directory operator (of the current dir)
 };
 
 enum ar_type { // Access requirement argument types
@@ -152,6 +154,8 @@ static inline enum ar_type ar_type(int artype)
 		case AR_DELETED:
 		case AR_EXPERT:
 		case AR_SYSOP:
+		case AR_SUBOP:
+		case AR_DIROP:
 		case AR_GUEST:
 		case AR_QNODE:
 		case AR_QUIET:
