@@ -7491,9 +7491,14 @@ int read_post_data(http_session_t * session)
 					}
 					errno = 0;
 					unsigned long long ull = strtoull(ch_lstr, &endp, 16);
-					if (errno != 0 || ull > SIZE_MAX
+					if (errno != 0
 					    || (*endp != '\0' && *endp != ';' && *endp != ' ' && *endp != '\t' && *endp != '\r' && *endp != '\n')) {
 						send_error(session, __LINE__, "400 Bad Request");
+						FCLOSE_OPEN_FILE(fp);
+						return false;
+					}
+					if (ull > MAX_CHUNKED_POST_LEN) {
+						send_error(session, __LINE__, "413 Request entity too large");
 						FCLOSE_OPEN_FILE(fp);
 						return false;
 					}
@@ -7507,7 +7512,7 @@ int read_post_data(http_session_t * session)
 				if (ch_len == 0)
 					break;
 				/* Check size */
-				if (ch_len > MAX_CHUNKED_POST_LEN || s > MAX_CHUNKED_POST_LEN - ch_len) {
+				if (s > MAX_CHUNKED_POST_LEN - ch_len) {
 					send_error(session, __LINE__, "413 Request entity too large");
 					FCLOSE_OPEN_FILE(fp);
 					return false;
