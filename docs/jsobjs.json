@@ -4,8 +4,8 @@
  "generator": "jsdocdump",
  "sbbs_version": "3.22a",
  "git_branch": "master",
- "git_hash": "e16b5e45d2",
- "git_date": "Dec 10 2026 00:05",
+ "git_hash": "759ede0fdf",
+ "git_date": "Dec 13 2026 03:46",
  "libraries": [
   {
    "name": "libsbbs",
@@ -10304,7 +10304,7 @@
        }
       ]
      ],
-     "desc": "Play a sound effect file (a bare filename in the `text/sound` directory) on the user's terminal, uploading it to the terminal's audio file cache first, if necessary. *volume* is a percentage or a string with a `dB` suffix (e.g. `\"-6dB\"`).\\\nReturns `false` if the terminal cannot play audio files, the user has disabled sound, or the file is unusable.",
+     "desc": "Play a sound effect file (a bare filename in the `text/sound` directory, or a path) on the user's terminal, uploading it to the terminal's audio file cache first, if necessary. *volume* is a percentage or a string with a `dB` suffix (e.g. `\"-6dB\"`).\\\nReturns `false` if the terminal cannot play audio files, the user has disabled sound, or the file is unusable.",
      "ver": 32200
     },
     {
@@ -10330,7 +10330,7 @@
        }
       ]
      ],
-     "desc": "Play a music file (a bare filename in the `text/sound` directory) as looping background music on the user's terminal, replacing any other music playing (music already playing the same file is not restarted; only its volume is set). Arguments and return value as for `play_sound()`",
+     "desc": "Play a music file (a bare filename in the `text/sound` directory, or a path) as looping background music on the user's terminal, replacing any other music playing (music already playing the same file is not restarted; only its volume is set). Arguments and return value as for `play_sound()`",
      "ver": 32200
     },
     {
@@ -10348,7 +10348,7 @@
        }
       ]
      ],
-     "desc": "Upload a sound or music file (a bare filename in the `text/sound` directory) to the user's terminal audio file cache without playing it, so a later `play_sound()` or `play_music()` of a large file starts without delay",
+     "desc": "Upload a sound or music file (a bare filename in the `text/sound` directory, or a path) to the user's terminal audio file cache without playing it, so a later `play_sound()` or `play_music()` of a large file starts without delay",
      "ver": 32200
     },
     {

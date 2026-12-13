@@ -1,6 +1,6 @@
 # Synchronet JavaScript Object Model Reference
 
-Generated for **Synchronet v3.22a**, master/e16b5e45d2 (Dec 10 2026 00:05)
+Generated for **Synchronet v3.22a**, master/759ede0fdf (Dec 13 2026 03:46)
 
 - Property and method version numbers (when available) indicate the Synchronet version when the item was added or modified.
 - Optional method arguments are specified in `[brackets]` in the usage.
@@ -2305,20 +2305,20 @@ Beep for *count* number of times (default count is 1)
 
 Returns `boolean`. Since v3.22.
 
-Play a sound effect file (a bare filename in the `text/sound` directory) on the user's terminal, uploading it to the terminal's audio file cache first, if necessary. *volume* is a percentage or a string with a `dB` suffix (e.g. `"-6dB"`).\
+Play a sound effect file (a bare filename in the `text/sound` directory, or a path) on the user's terminal, uploading it to the terminal's audio file cache first, if necessary. *volume* is a percentage or a string with a `dB` suffix (e.g. `"-6dB"`).\
 Returns `false` if the terminal cannot play audio files, the user has disabled sound, or the file is unusable.
 
 #### `play_music(filename [,volume=100])`
 
 Returns `boolean`. Since v3.22.
 
-Play a music file (a bare filename in the `text/sound` directory) as looping background music on the user's terminal, replacing any other music playing (music already playing the same file is not restarted; only its volume is set). Arguments and return value as for `play_sound()`
+Play a music file (a bare filename in the `text/sound` directory, or a path) as looping background music on the user's terminal, replacing any other music playing (music already playing the same file is not restarted; only its volume is set). Arguments and return value as for `play_sound()`
 
 #### `cache_sound(filename)`
 
 Returns `boolean`. Since v3.22.
 
-Upload a sound or music file (a bare filename in the `text/sound` directory) to the user's terminal audio file cache without playing it, so a later `play_sound()` or `play_music()` of a large file starts without delay
+Upload a sound or music file (a bare filename in the `text/sound` directory, or a path) to the user's terminal audio file cache without playing it, so a later `play_sound()` or `play_music()` of a large file starts without delay
 
 #### `music_volume(volume)`
 
