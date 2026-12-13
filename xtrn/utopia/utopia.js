@@ -15,7 +15,7 @@ var settings = {
 	intro_msg: js.exec_dir + "intro.msg",
 	tick_interval: 0.5,
 	font_slot: 250,
-	music: "utopia_pirate.ogg",	// in text/sound
+	music: "utopia_pirate.ogg",
 	music_volume: "-6dB",
 	rules_list: []
 }
@@ -497,14 +497,26 @@ function sfx(name, vol) {
 	}
 }
 
+// The music file: a path, relative to this directory, or a bare filename
+// found here or else in text/sound
+function musicFile() {
+	var m = settings.music;
+	if (/^([A-Za-z]:)?[\/\\]/.test(m))
+		return m;
+	if (file_getname(m) != m || file_exists(js.exec_dir + m))
+		return js.exec_dir + m;
+	return m;
+}
+
 // Looping background music, on terminals that can play audio files. The
 // file is sent ahead (cache_sound() allows a larger file than play_music()
 // sends) and kept there, so later games start it at once.
 function startMusic() {
 	if (!settings.music || state.mute || typeof console.play_music != "function")
 		return;
-	if (console.cache_sound(settings.music))
-		console.play_music(settings.music, settings.music_volume);
+	var music = musicFile();
+	if (console.cache_sound(music))
+		console.play_music(music, settings.music_volume);
 }
 
 function stopMusic(fade_ms) {
