@@ -846,6 +846,9 @@
   *Display/Log Passwords Locally* is enabled in SCFG
 - Fix: IMAP now includes a FidoNet message's tosser ID (`X-FTN-TID`) with
   its other `X-FTN-*` header fields
+- Fix: IMAP `SEARCH` with `FROM`, `OR` or `NOT` no longer goes
+  unanswered, `UID SEARCH` is no longer limited to three words of
+  criteria, and invalid search criteria get a `BAD` reply instead of none
 - NNTP: `XOVER`/`XHDR` read only the messages in the requested range
   instead of looking up every article number in it (far faster on
   sparsely numbered groups and the mail group), and `XHDR` now accepts

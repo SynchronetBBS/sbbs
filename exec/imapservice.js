@@ -2282,7 +2282,7 @@ var search_operators = {
 					return false;
 			}
 			if (gotundef)
-				return undef;
+				return undefined;
 			return true;
 		}
 	},
@@ -2367,7 +2367,7 @@ var search_operators = {
 	},
 	'FROM': {
 		children: 0,
-		args: [],
+		args: ['string'],
 		handler:function(msg, arg) {
 			if (search_get_headers(msg)) {
 				if (msg.headers.get_from().toUpperCase().indexOf(arg[0]) != -1)
@@ -2479,7 +2479,7 @@ var search_operators = {
 					return true;
 			}
 			if (gotundef)
-				return undef;
+				return undefined;
 			return false;
 		}
 	},
@@ -2668,68 +2668,73 @@ function parse_arg(str, type)
 	}
 }
 
-function new_search_expr(args)
+// Consumes one search key, with its arguments and child keys, from args
+function new_search_key(args)
 {
-	var ret = [];
 	var i;
 	var arg;
 	var uc;
 	var op;
 	var one;
 	var c;
-	var tmp;
 	var comma;
+	var offsets;
 
-	while (args.length) {
-		arg = args.shift();
-		if (typeof(arg) == 'object') {
-			ret.push(new_search_expr(arg));
-		}
-		else if (typeof(arg) == 'string') {
-			uc = arg.toUpperCase();
-			if (search_operators.hasOwnProperty(uc) && ((!search_operators[uc].hasOwnProperty('implied')) || (!search_operators[uc].implied))) {
-				op = search_operators[uc];
-				one = 'search_operators.'+uc+'.handler(msg';
-				if (op.children > 0)
-					one += ', [';
-				comma = false;
-				for (c = op.children; c > 0; c--) {
-					if (comma)
-						one += ', ';
-					else
-						comma = true;
-					tmp = args.shift();
-					one += new_search_expr([tmp]);
-				}
-				if (op.children > 0)
-					one += ']';
-				if (op.args.length > 0)
-					one += ', [';
-				comma = false;
-				for (i in op.args) {
-					if (comma)
-						one += ', ';
-					else
-						comma = true;
-					tmp = args.shift();
-					one += parse_arg(tmp, op.args[i]);
-				}
-				if (op.args.length > 0)
-					one += ']';
-				one += ')';
-				ret.push(one);
-			}
-			else if (arg.search(/^(?:(?:[0-9]+|\*)(?::(?:[0-9]+|\*))?,)*(?:(?:[0-9]+|\*)(?::(?:[0-9]+|\*))?)$/) == 0) {
-				offsets=parse_seq_set(arg, false);
-				ret.push('search_operators.MSGOFF.handler(msg, [' + JSON.stringify(offsets) + '])');
-			}
+	arg = args.shift();
+	if (typeof(arg) == 'object')
+		return '(' + new_search_expr(arg) + ')';
+	if (typeof(arg) != 'string')
+		throw new Error("Unhandled type: '"+typeof(arg)+"'");
+	uc = arg.toUpperCase();
+	if (search_operators.hasOwnProperty(uc) && ((!search_operators[uc].hasOwnProperty('implied')) || (!search_operators[uc].implied))) {
+		op = search_operators[uc];
+		one = 'search_operators.'+uc+'.handler(msg';
+		if (op.children > 0)
+			one += ', [';
+		comma = false;
+		for (c = op.children; c > 0; c--) {
+			if (comma)
+				one += ', ';
 			else
-				throw new Error("Unhandled parameter: '"+uc+"'");
+				comma = true;
+			if (args.length == 0)
+				throw new Error("Missing search key after '"+uc+"'");
+			one += new_search_key(args);
 		}
-		else {
-			throw new Error("Unhandled type: '"+typeof(arg)+"'");
+		if (op.children > 0)
+			one += ']';
+		if (op.args.length > 0)
+			one += ', [';
+		comma = false;
+		for (i in op.args) {
+			if (comma)
+				one += ', ';
+			else
+				comma = true;
+			if (args.length == 0)
+				throw new Error("Missing argument to '"+uc+"'");
+			one += parse_arg(args.shift(), op.args[i]);
 		}
+		if (op.args.length > 0)
+			one += ']';
+		one += ')';
+		return one;
 	}
+	if (arg.search(/^(?:(?:[0-9]+|\*)(?::(?:[0-9]+|\*))?,)*(?:(?:[0-9]+|\*)(?::(?:[0-9]+|\*))?)$/) == 0) {
+		offsets=parse_seq_set(arg, false);
+		return 'search_operators.MSGOFF.handler(msg, [' + JSON.stringify(offsets) + '])';
+	}
+	throw new Error("Unhandled parameter: '"+uc+"'");
+}
+
+function new_search_expr(args)
+{
+	var ret = [];
+
+	while (args.length)
+		ret.push(new_search_key(args));
+	if (ret.length == 0)
+		throw new Error("Empty search criteria");
 
 	return ret.join(' && ');
 }
@@ -2744,7 +2749,12 @@ function new_search(args, uid)
 	var idx;
 	var result = [];
 
-	seval = new_search_expr(argscpy);
+	try {
+		seval = new_search_expr(argscpy);
+	} catch(error) {
+		log(LOG_NOTICE, "Invalid search criteria: " + error);
+		return false;
+	}
 	try {
 		s = eval('(function(msg) { return('+seval+'); })');
 		for (i in index.offsets) {
@@ -2759,6 +2769,7 @@ function new_search(args, uid)
 			throw error;
 	}
 	untagged("SEARCH "+result.join(" "));
+	return true;
 }
 
 function do_search(args, uid)
@@ -3072,7 +3083,10 @@ var selected_command_handlers = {
 				}
 				args.splice(1, 2);
 			}
-			new_search(args.slice(1), false);
+			if (!new_search(args.slice(1), false)) {
+				tagged(tag, "BAD", "Invalid search criteria.");
+				return;
+			}
 			//do_search(args.slice(1), false);
 			tagged(tag, "OK", "And that was your results.");
 		}
@@ -3129,9 +3143,7 @@ var selected_command_handlers = {
 	},
 	UID:{
 		arguments_valid:function(count) {
-			if(count==2 || count==3 || count==4)
-				return(true);
-			return(false);
+			return(count >= 2);
 		},
 		handler:function(args) {
 			var tag=args[0];
@@ -3190,7 +3202,10 @@ var selected_command_handlers = {
 						}
 						args.splice(2, 2);
 					}
-					new_search(args.slice(2), true);
+					if (!new_search(args.slice(2), true)) {
+						tagged(tag, "BAD", "Invalid search criteria.");
+						return;
+					}
 					//do_search(args.slice(2), true);
 					tagged(tag, "OK", "And that was your results.");
 					break;
