@@ -1,0 +1,8 @@
+This file lists all of the changes made for each release of the Digital
+Distortion Audio Player.
+
+Version History (change log)
+============================
+Version  Date         Description
+-------  ----         -----------
+1.00     2026-12-12   Initial release.
