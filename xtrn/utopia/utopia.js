@@ -127,7 +127,7 @@ var rules = {
 	wave_potential: 0.10,
 	wave_min_width: 7,
 	wave_increase_potential: 0.3,
-	wave_deccrease_potential: 0.3,
+	wave_decrease_potential: 0.3,
 
 	item: {
 		"C": { cost:  5, max_damage: 100, tax:  0.10, food_turn: 0.90, food_round: 1,   land: true,  sea: false },
@@ -598,7 +598,8 @@ function itemDemoCost(item) {
 }
 
 function spawnFish() {
-	while (state.fishPool.length < rules.fish_pool_max
+	var tries = 0;
+	while (++tries < 1000 && state.fishPool.length < rules.fish_pool_max
 		&& (state.fishPool.length < rules.fish_pool_min || Math.random() < rules.fish_spawn_potential)) {
 		var x, y;
 		if (state.fishPool.length && Math.random() < rules.fish_school_potential) {
@@ -1019,7 +1020,7 @@ function handleRainfall() {
 			var item = itemMap[y][x];
 			if (!item)
 				continue;
-			if (Math.abs(sx - x) <= 1 && Math.abs(sy - y) <= 1) {
+			if (state.storm.active && Math.abs(sx - x) <= 1 && Math.abs(sy - y) <= 1) {
 				var msg = "Storm Damage";
 				var dd = rules.storm_damage;
 				if (item == ITEM_CROPS || item == ITEM_ANIMALS) {
@@ -1028,9 +1029,13 @@ function handleRainfall() {
 					if (!state.martialLaw)
 						state.gold += rules.rain_gold_value;
 				}
+				if (dd > 0) {
+					damageItem(x, y, "Storm", dd);
+					continue;
+				}
 				damageMap[y][x] = Math.max(0, damageMap[y][x] + dd);
 				alert(item_list[item].name + " received " + msg);
-			} else if (Math.abs(rx - x) <= 3 && Math.abs(ry - y) <= 1) {
+			} else if (state.rain.active && Math.abs(rx - x) <= 3 && Math.abs(ry - y) <= 1) {
 				if (item == ITEM_CROPS || item == ITEM_ANIMALS) {
 					damageMap[y][x] = Math.max(0, damageMap[y][x] - rules.rain_healing);
 					if (!state.martialLaw)
@@ -1146,7 +1151,7 @@ function handleEconomics() {
         state.rebels = Math.max(0, state.rebels - (item_list[ITEM_SCHOOL].count * rules.rebel_education_multiplier));
 		if (state.martialLaw) {
 			sfx("deficit");
-			announce(format("\x01h\x01hMATIAL LAW \x01yRound costs: -\x01w$%u\x01y and +\x01w%u\x01y Food"
+			announce(format("\x01h\x01rMARTIAL LAW \x01yRound costs: -\x01w$%u\x01y and +\x01w%u\x01y Food"
 				, costs, add_food));
 			state.gold -= costs;
 		} else {
@@ -1447,7 +1452,7 @@ next_pirate:
 					pirate.attack = true;
 					if (fort_protected) {
 						sfx("cannon");
-						alert("Pirate attack on Merchat ship thwarted by Fort defense!");
+						alert("Pirate attack on Merchant ship thwarted by Fort defense!");
 					} else {
 						state.merchant.active = false;
 						var plunder  = Math.floor(state.merchant.gold * rules.pirate_merchant_plunder_multiplier);
@@ -1507,14 +1512,15 @@ function moveTrawlers() {
 		var moved = false;
 		var f
 		while (f = fish.pop()) {
-//			debugLog("closest fish: " + JSON.stringify(f));q
+//			debugLog("closest fish: " + JSON.stringify(f));
 			if (f.dist < 2) { // We're catching fish here, don't move!
 				continue next_trawler;
 			}
 			var nx = trawler.x + (f.x > trawler.x ? 1 : (f.x < trawler.x ? -1 : 0)),
 				ny = trawler.y + (f.y > trawler.y ? 1 : (f.y < trawler.y ? -1 : 0));
-			if (cellOnMap(nx, ny) && !cellIsLand(nx, ny) && !cellIsOccupied(nx, ny))
-				moved = moveItem(trawler.x, trawler.y, nx, ny);
+			if (cellOnMap(nx, ny) && !cellIsLand(nx, ny) && !cellIsOccupied(nx, ny)
+				&& (moved = moveItem(trawler.x, trawler.y, nx, ny)))
+				break;
 		}
 		if (!moved)
 			moveItem1rand(trawler.x, trawler.y, WATER, /* diagonal */true);
@@ -1537,7 +1543,7 @@ function handleRebels() {
                 var target = boats[Math.floor(Math.random() * boats.length)];
 				if (itemIsAdjacent(target, ITEM_FORT)) {
 					sfx("cannon");
-					alert("\x01h\x01rATTEMPTED Rebel-MUTINTY of PT Boat thwarted by Fort Defenses!");
+					alert("\x01h\x01rATTEMPTED Rebel-MUTINY of PT Boat thwarted by Fort Defenses!");
 				} else {
 					// The Mutiny occurs
 					state.pirate.push({ x:target.x, y:target.y,
@@ -1578,7 +1584,7 @@ function handleRebels() {
 
 function spawnMerchant() {
 	var ry = Math.floor(Math.random() * 20);
-//	debugLog("trying totrying to spawn merchant at " + xy_str(0, ry));
+//	debugLog("trying to spawn merchant at " + xy_str(0, ry));
 	if (cellIsWater(0, ry)) { // What if cell is occupied by boat?
 		state.merchant = {
 			active: true,
@@ -1996,6 +2002,7 @@ function moveFish() {
 			}
 		}
 		// Check for Trawlers nearby
+		trawler_check:
 		for (var dx = -1; dx <= 1; dx++) {
 			for (var dy = -1; dy <= 1; dy++) {
 				var tx = f.x + dx,
@@ -2011,9 +2018,10 @@ function moveFish() {
 						sfx("fish");
 						alert("\x01h\x01gFish caught!");
 						f.count -= count;
-						if (f.count < 1)
+						if (f.count < 1) {
 							state.fishPool.splice(i, 1); // Fish is caught
-						else
+							break trawler_check;
+						} else
 							debugLog(JSON.stringify(f));
 					}
 				}
@@ -2029,6 +2037,7 @@ function moveMerchant()
 		y: Math.floor(state.merchant.y),
 		active: state.merchant.active
 	};
+	var docked = false;
 
 	// Merchant (West to East)
 	if (state.merchant.active) {
@@ -2068,17 +2077,14 @@ function moveMerchant()
 				var amt = Math.min(state.merchant.gold, rules.merchant_dock_bonus);
 				state.gold += amt;
 				sfx("trade");
-				announce("\x01h\x01yMerchant Docked and Traded Successfulfly! +\x01w$" + amt);
+				announce("\x01h\x01yMerchant Docked and Traded Successfully! +\x01w$" + amt);
 				state.stats.dockTrades++;
 				state.merchant.gold -= amt;
 				if (state.merchant.gold < 1) {
 					state.merchant.active = false;
 					forceScrub(mx, my, 1);
 				} else {
-					drawCell(mx, my, BLINK);
-					drawCell(mx - 1, my, BLINK);
-					pendingUpdate.push(state.merchant.x, state.merchant.y);
-					pendingUpdate.push(state.merchant.x - 1, state.merchant.y);
+					docked = true;
 					state.merchant.last_dock = state.turn;
 				}
 			}
@@ -2094,7 +2100,7 @@ function moveMerchant()
 				alert("Merchant ship run aground and sunk");
 				if (debug_enabled) console.getkey();
 				state.merchant.active = false;
-			} else {+
+			} else {
 				debugLog("Merchant successfully avoided stuff by moving from " 
 					+ xy_str(state.merchant) + " to " + xy_str(nx, ny));
 			}
@@ -2112,6 +2118,14 @@ function moveMerchant()
 
 	if (oldMerc.active) forceScrub(oldMerc.x, oldMerc.y, 1);
 	if (state.merchant.active) forceScrub(state.merchant.x, state.merchant.y, 1);
+	if (docked) {
+		var dx = Math.floor(state.merchant.x),
+			dy = Math.floor(state.merchant.y);
+		drawCell(dx, dy, BLINK);
+		drawCell(dx - 1, dy, BLINK);
+		pendingUpdate.push({ x: dx, y: dy });
+		pendingUpdate.push({ x: dx - 1, y: dy });
+	}
 }
 
 function movePirate() {
@@ -2233,7 +2247,7 @@ function movePirate() {
 			pirate.moves[move_key] = 1;
 			pirate.x = nx;
 			pirate.y = ny;
-			debugLog("pirate move succesfully to open water at " + xy_str(pirate));
+			debugLog("pirate moved successfully to open water at " + xy_str(pirate));
 		}
 
 		// Redraw
@@ -2572,10 +2586,10 @@ function buildItem(type) {
 		return false;
 	}
 	if (type == ITEM_DOCK) {
-		if (map[state.cursor.y][state.cursor.x - 1] != WATER
-			&& map[state.cursor.y][state.cursor.x + 1] != WATER
-			&& map[state.cursor.y - 1][state.cursor.x] != WATER
-			&& map[state.cursor.y + 1][state.cursor.x] != WATER) {
+		if (!cellIsWater(state.cursor.x - 1, state.cursor.y)
+			&& !cellIsWater(state.cursor.x + 1, state.cursor.y)
+			&& !cellIsWater(state.cursor.x, state.cursor.y - 1)
+			&& !cellIsWater(state.cursor.x, state.cursor.y + 1)) {
 			alarm();
 			alert("Docks should be built near water");
 			return false;
@@ -2765,6 +2779,8 @@ function saveHighScore(title) {
 };
 
 function firstWord(str) {
+	if (!str)
+		return "";
 	var i = str.indexOf(' ');
 	if (i > 0)
 		return str.slice(0, i);
@@ -2807,7 +2823,7 @@ function finishGame() {
 	console.putmsg("\x01h\x01c- Treasury Gold:       " + state.gold + "\r\n");
 	console.putmsg("\x01h\x01r- Rebel Unrest:        " + state.rebels + "%\r\n");
 	console.putmsg("\x01n\x01g- Dock Trades:         " + state.stats.dockTrades + "\r\n");
-	console.putmsg("\x01n\x01g- Internationl Trades: " + state.stats.intlTrades + "\r\n");
+	console.putmsg("\x01n\x01g- International Trades: " + state.stats.intlTrades + "\r\n");
 	console.putmsg("\x01n\x01g- Merchants Sunk:      " + state.stats.merchantsSunk + "\r\n");
 	console.putmsg("\x01h\x01m- Pirates Defeated:    " + state.stats.piratesSunk + "\r\n");
 	console.putmsg("\x01h\x01m- Pirates Absconded:   " + state.stats.piratesEscaped + "\r\n");
@@ -3226,7 +3242,7 @@ function main () {
 				return;
 			if (choice < maps.length) {
 				map_file = js.exec_dir + maps[choice].filename;
-				state.map_name = maps[choice].name;
+				state.map_name = maps[choice].name || maps[choice].filename;
 			}
 		}
 		if (!map_file || !loadMap(map_file)) {
@@ -3544,7 +3560,9 @@ try {
 } catch (e) {
 	console.newline();
 	console.cleartoeol();
-	js.global.alert("Utopia Error: " + e.message + " line " + e.lineNumber)
+	console.attributes = LIGHTGRAY;
+	console.print("Utopia Error: " + e.message + " line " + e.lineNumber + "\r\n");
+	console.pause();
 	js.global.log(LOG_WARNING, e.message + " line " + e.lineNumber);
 }
 if (state.in_progress)
