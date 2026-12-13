@@ -4,7 +4,8 @@ variables:
   # Retry a failed checkout rather than failing the job: a burst of jobs
   # starting at once on one runner host occasionally has a fetch refused.
   GET_SOURCES_ATTEMPTS: "3"
-  CLEAN_UNIX_FORK_WORKTREE: "false"
+  GIT_STRATEGY: fetch
+  FF_ENABLE_JOB_CLEANUP: "false"
 
 # Every job's checkout counts against gitlab.synchro.net's per-IP git rate
 # limit, and several runners share one NAT address.  A merge request event
@@ -14,9 +15,12 @@ workflow:
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       when: never
-    - if: '$CI_PROJECT_NAMESPACE != "main"'
+    # Runner removes a clone after uploading artifacts and caches, while it
+    # still owns the slot. Keep reusable checkouts only for main/sbbs.
+    - if: '$CI_PROJECT_PATH != "main/sbbs"'
       variables:
-        CLEAN_UNIX_FORK_WORKTREE: "true"
+        GIT_STRATEGY: clone
+        FF_ENABLE_JOB_CLEANUP: "true"
     - when: always
 
 stages:
@@ -49,8 +53,6 @@ stages:
 # extraction, cmake -S deucegate -B build works from its top level.
 "deucegate [source]":
   extends: .linux-build
-  variables:
-    GIT_STRATEGY: fetch
   needs:
     - job: "linux-x64 [botan]"
   script:

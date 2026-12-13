@@ -59,10 +59,6 @@ spec:
 
 ".$[[ inputs.os ]]":
   extends: .rules
-  variables:
-    # Runner cleans its own worktree after uploading artifacts and caches,
-    # while the job still owns its slot. Fetch jobs keep their Git checkout.
-    FF_ENABLE_JOB_CLEANUP: "$CLEAN_UNIX_FORK_WORKTREE"
   tags:
     - "$[[ inputs.tagname ]]"
 
@@ -88,8 +84,6 @@ spec:
     - .$[[ inputs.os ]]-build
   script:
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/sbbs-build${EXTRA_FILENAME}.tgz"
-  variables:
-    GIT_STRATEGY: fetch
   artifacts:
     name: "sbbs-$[[ inputs.os ]]-$[[ inputs.platform ]]"
     paths:
@@ -113,8 +107,6 @@ spec:
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [deucegate]":
   extends:
     - .$[[ inputs.os ]]-build
-  variables:
-    GIT_STRATEGY: fetch
   needs:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [botan]"
   script:
@@ -156,8 +148,6 @@ spec:
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [deucegate-tests]":
   extends:
     - .$[[ inputs.os ]]-test
-  variables:
-    GIT_STRATEGY: fetch
   needs:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [deucegate]"
   script:
@@ -180,7 +170,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   variables:
-    GIT_STRATEGY: fetch
     QTMONITOR_VCPKG_REF: "2026.06.01"
   needs: []
   cache:
@@ -246,8 +235,6 @@ spec:
     - touch xpdev-mt
     - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
-  variables:
-    GIT_STRATEGY: fetch
   artifacts:
     name: "gtkchat-$[[ inputs.os ]]-$[[ inputs.platform ]]"
     paths:
@@ -284,8 +271,6 @@ spec:
     - touch js
     - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
-  variables:
-    GIT_STRATEGY: fetch
   artifacts:
     name: "gtkmonitor-$[[ inputs.os ]]-$[[ inputs.platform ]]"
     paths:
@@ -322,8 +307,6 @@ spec:
     - touch js
     - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
-  variables:
-    GIT_STRATEGY: fetch
   artifacts:
     name: "gtkuseredit-$[[ inputs.os ]]-$[[ inputs.platform ]]"
     paths:
@@ -358,8 +341,6 @@ spec:
     - touch cl
     - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
-  variables:
-    GIT_STRATEGY: fetch
   artifacts:
     name: "gtkuserlist-$[[ inputs.os ]]-$[[ inputs.platform ]]"
     paths:
@@ -423,8 +404,6 @@ spec:
     - mkdir -p "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}"
     - cd ../..
     - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/jsdoor.tgz" src/sbbs3/*.exe.release/jsdoor
-  variables:
-    GIT_STRATEGY: fetch
   artifacts:
     expire_in: 30 mins
     name: "jsdoor-$[[ inputs.os ]]-$[[ inputs.platform ]]"
@@ -497,8 +476,6 @@ spec:
     - cd ../..
     - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/sbbs-build${EXTRA_FILENAME}.tgz" src/sbbs3/*.exe.release* src/sbbs3/*.obj.release*/*.o* src/sbbs3/*.lib.release/* src/sbbs3/*/*.exe.release/* src/sbbs3/suppressions.vg
     - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/ctrl_exec${EXTRA_FILENAME}.tgz" ctrl exec webmail
-  variables:
-    GIT_STRATEGY: fetch
   needs:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [spidermonkey]"
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [cryptlib]"
@@ -546,8 +523,6 @@ spec:
     - mkdir -p "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}"
     - cd ../../..
     - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/scfg.tgz" src/sbbs3/scfg/*.exe.release* src/sbbs3/scfg/*.obj.release*/*.o*
-  variables:
-    GIT_STRATEGY: fetch
   needs:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [ciolib]"
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [cryptlib]"
@@ -572,8 +547,6 @@ spec:
     - touch xpdev-mt
     - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
-  variables:
-    GIT_STRATEGY: fetch
   artifacts:
     name: "sexpots-$[[ inputs.os ]]-$[[ inputs.platform ]]"
     paths:
@@ -598,8 +571,6 @@ spec:
     - touch ciolib-mt
     - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
-  variables:
-    GIT_STRATEGY: fetch
   artifacts:
     name: "syncdraw-$[[ inputs.os ]]-$[[ inputs.platform ]]"
     paths:
@@ -633,8 +604,6 @@ spec:
     - touch xpdev-mt
     - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
-  variables:
-    GIT_STRATEGY: fetch
   artifacts:
     name: "syncview-$[[ inputs.os ]]-$[[ inputs.platform ]]"
     paths:
@@ -681,8 +650,6 @@ spec:
     - mkdir -p "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}"
     - cd ../../..
     - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/uedit.tgz" src/sbbs3/uedit/*.exe.release* src/sbbs3/uedit/*.obj.release*/*.o*
-  variables:
-    GIT_STRATEGY: fetch
   needs:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [ciolib]"
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [cryptlib]"
@@ -725,8 +692,6 @@ spec:
     - mkdir -p "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}"
     - cd ../../..
     - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/umonitor.tgz" src/sbbs3/umonitor/*.exe.release* src/sbbs3/umonitor/*.obj.release*/*.o*
-  variables:
-    GIT_STRATEGY: fetch
   needs:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [ciolib]"
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [cryptlib]"
@@ -765,8 +730,6 @@ spec:
     - mkdir -p "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}"
     - cd ../..
     - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/utils.tgz" src/sbbs3/*.exe.release* src/sbbs3/*.obj.release*/*.o*
-  variables:
-    GIT_STRATEGY: fetch
   needs:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [ciolib]"
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [cryptlib]"
@@ -792,8 +755,6 @@ spec:
     - mkdir -p "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}"
     - cd ../..
     - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/ciolib.tgz" src/conio/*.lib.release* src/conio/*.obj.release*/*.o*
-  variables:
-    GIT_STRATEGY: fetch
 
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [cryptlib]":
   extends:
@@ -805,8 +766,6 @@ spec:
     - mkdir -p "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}"
     - cd ../..
     - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/cryptlib.tgz" 3rdp/*.release/cl
-  variables:
-    GIT_STRATEGY: fetch
 
 # Vendored Botan.  The `botan` target in 3rdp/build is a no-op unless
 # Common.gmake's probe decided USE_VENDORED_BOTAN — so this job is
@@ -830,8 +789,6 @@ spec:
     - mkdir -p 3rdp/empty.release/botan
     - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/botan.tgz" 3rdp/*.release/botan
     - rm -rf 3rdp/empty.release
-  variables:
-    GIT_STRATEGY: fetch
 
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [encode]":
   extends:
@@ -843,8 +800,6 @@ spec:
     - mkdir -p "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}"
     - cd ../..
     - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/encode.tgz" src/encode/*.lib.release* src/encode/*.obj.release*/*.o*
-  variables:
-    GIT_STRATEGY: fetch
 
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [gitinfo]":
   extends:
@@ -856,8 +811,6 @@ spec:
     - mkdir -p "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}"
     - cd ../..
     - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/gitinfo.tgz" src/sbbs3/git_*.h
-  variables:
-    GIT_STRATEGY: fetch
 
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [hash]":
   extends:
@@ -869,8 +822,6 @@ spec:
     - mkdir -p "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}"
     - cd ../..
     - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/hash.tgz" src/hash/*.lib.release* src/hash/*.obj.release*/*.o*
-  variables:
-    GIT_STRATEGY: fetch
 
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [odoors]":
   extends:
@@ -882,8 +833,6 @@ spec:
     - mkdir -p "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}"
     - cd ../..
     - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/odoors.tgz" src/odoors/libs-* src/odoors/*.h src/odoors/FILE_ID.DIZ src/odoors/*.TXT src/odoors/*.txt
-  variables:
-    GIT_STRATEGY: fetch
   needs:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [xpdev]"
   rules:
@@ -901,8 +850,6 @@ spec:
     - mkdir -p "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}"
     - cd ../..
     - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/sftp.tgz" src/sftp/*.lib.release* src/sftp/*.obj.release*/*.o*
-  variables:
-    GIT_STRATEGY: fetch
 
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [smblib]":
   extends:
@@ -914,8 +861,6 @@ spec:
     - mkdir -p "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}"
     - cd ../..
     - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/smblib.tgz" src/smblib/*.lib.release* src/smblib/*.obj.release*/*.o*
-  variables:
-    GIT_STRATEGY: fetch
 
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [spidermonkey]":
   extends:
@@ -927,8 +872,6 @@ spec:
     - mkdir -p "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}"
     - cd ../..
     - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/spidermonkey.tgz" 3rdp/*.*.*.release/mozjs
-  variables:
-    GIT_STRATEGY: fetch
   rules:
     - if: '"$[[ inputs.has_javascript ]]" == "no"'
       when: never
@@ -948,8 +891,6 @@ spec:
     - mkdir -p "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}"
     - cd ../..
     - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/uifc.tgz" src/uifc/*.lib.release* src/uifc/*.obj.release*/*.o*
-  variables:
-    GIT_STRATEGY: fetch
   needs:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [cryptlib]"
 
@@ -965,8 +906,6 @@ spec:
     - mkdir -p "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}"
     - cd ../..
     - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/xpdev.tgz" src/xpdev/*.lib.release* src/xpdev/*.obj.release*/*.o*
-  variables:
-    GIT_STRATEGY: fetch
   needs:
 
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [xpdev-test]":
@@ -985,8 +924,6 @@ spec:
     - touch depend
     - if [ "$[[ inputs.has_valgrind ]]" = "yes" ]; then VG="$[[ inputs.valgrind_pre_exec ]] valgrind --leak-check=full --error-exitcode=1 --num-callers=20 --track-origins=yes"; else VG=""; fi
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS test VALGRIND="$VG"
-  variables:
-    GIT_STRATEGY: fetch
   needs:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [xpdev]"
       artifacts: false
@@ -1010,8 +947,6 @@ spec:
     - touch odoors
     - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS installer devkit-installer
-  variables:
-    GIT_STRATEGY: fetch
   artifacts:
     name: "clans-$[[ inputs.os ]]-$[[ inputs.platform ]]"
     paths:
@@ -1036,8 +971,6 @@ spec:
     - touch odoors
     - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
-  variables:
-    GIT_STRATEGY: fetch
   artifacts:
     name: "dgnlance-$[[ inputs.os ]]-$[[ inputs.platform ]]"
     paths:
@@ -1067,8 +1000,6 @@ spec:
     - touch odoors
     - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
-  variables:
-    GIT_STRATEGY: fetch
   artifacts:
     name: "freevote-$[[ inputs.os ]]-$[[ inputs.platform ]]"
     paths:
@@ -1101,8 +1032,6 @@ spec:
     - touch odoors
     - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
-  variables:
-    GIT_STRATEGY: fetch
   artifacts:
     name: "gac_bj-$[[ inputs.os ]]-$[[ inputs.platform ]]"
     paths:
@@ -1139,8 +1068,6 @@ spec:
     - touch odoors
     - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
-  variables:
-    GIT_STRATEGY: fetch
   artifacts:
     name: "gac_fc-$[[ inputs.os ]]-$[[ inputs.platform ]]"
     paths:
@@ -1177,8 +1104,6 @@ spec:
     - touch odoors
     - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
-  variables:
-    GIT_STRATEGY: fetch
   artifacts:
     name: "gac_wh-$[[ inputs.os ]]-$[[ inputs.platform ]]"
     paths:
@@ -1216,8 +1141,6 @@ spec:
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
     - cd ../../../..
     - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/gamesdk.tgz" src/doors/gac/gamesdk/*.exe.release* src/doors/gac/gamesdk/*.obj.release*
-  variables:
-    GIT_STRATEGY: fetch
   artifacts:
     name: "gac_bj-$[[ inputs.os ]]-$[[ inputs.platform ]]"
     paths:
@@ -1248,8 +1171,6 @@ spec:
     - touch odoors
     - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
-  variables:
-    GIT_STRATEGY: fetch
   artifacts:
     name: "freevote-$[[ inputs.os ]]-$[[ inputs.platform ]]"
     paths:
@@ -1279,8 +1200,6 @@ spec:
 ".$[[ inputs.os ]]-more-door":
   extends:
     - .$[[ inputs.os ]]-build
-  variables:
-    GIT_STRATEGY: fetch
   rules:
     - if: '"$[[ inputs.build_more_doors ]]" == "no"'
       when: never
@@ -1469,7 +1388,6 @@ spec:
   extends:
     - .$[[ inputs.os ]]-build
   variables:
-    GIT_STRATEGY: fetch
     CMAKE_C_COMPILER_LAUNCHER: ccache
     CMAKE_CXX_COMPILER_LAUNCHER: ccache
   needs: []
@@ -1675,8 +1593,6 @@ spec:
         "$BIN/jsexec" -U -S -f exec/tests/jsdocs/$t.js || rc=1
       done
       [ "$rc" -eq 0 ]
-  variables:
-    GIT_STRATEGY: fetch
   needs:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [spidermonkey]"
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [cryptlib]"
@@ -1706,6 +1622,12 @@ spec:
     GIT_STRATEGY: none
   after_script:
     - rm -rf "${CI_PROJECT_DIR:?}/ci-test"
+    # GIT_STRATEGY=none skips Runner's checkout cleanup. These jobs have
+    # no artifacts to upload and can retire their own directory here.
+    - &remove_fork_project_dir |
+      if [ "${CI_PROJECT_PATH:?}" != "main/sbbs" ]; then
+        rm -rf "${CI_PROJECT_DIR:?}"
+      fi
 
 "$[[ inputs.os ]]-$[[ inputs.platform ]] jsexec-testsuite":
   extends:
@@ -1807,5 +1729,7 @@ spec:
     - rm -rf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID:?}"
   variables:
     GIT_STRATEGY: none
+  after_script:
+    - *remove_fork_project_dir
   dependencies: []
   when: always
