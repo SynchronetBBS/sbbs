@@ -4,6 +4,7 @@
 
 load("sbbsdefs.js");
 load("mailproc_util.js");	// import parse_msg_header() and get_msg_body()
+require("text.js", 'Anonymous');
 
 var REVISION = "1.47";
 var user_list_ext = ".list.sub";
@@ -327,6 +328,17 @@ for(var l in list_array) {
 		log(LOG_INFO,format("%s Sending message #%lu from %s to %lu recipients: %s"
 			,list.name.toUpperCase(), ptr, hdr.from, rcpt_list.length, hdr.subject));
 
+		if(hdr.attr&MSG_ANONYMOUS) {
+			hdr.from = system.text(Anonymous);
+			hdr.from_ext = null;
+			hdr.from_net_type = NET_NONE;
+			hdr.from_net_addr = null;
+			hdr.from_ip_addr = null;
+			hdr.from_host_name = null;
+			hdr.from_protocol = null;
+			hdr.from_port = null;
+			hdr.sender_userid = null;
+		}
 		hdr.replyto_net_type = NET_INTERNET;
 		hdr.replyto_net_addr = list.address;
 		hdr.from_agent = AGENT_PROCESS;

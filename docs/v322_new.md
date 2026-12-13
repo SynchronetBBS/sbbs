@@ -1203,6 +1203,9 @@
 - Fix: `newslink.js` exported anonymous posts with the poster's real name
   in the From header; it is now the `Anonymous` text string
   ("ANONYMOUS"), as in QWK network exports
+- Fix: `listserver.js` sent anonymous posts to list subscribers with the
+  poster's name, user number, IP address and host name; they are now sent
+  from the `Anonymous` text string with none of those
 - Fix: `mqtt_spy.js` passed the spied node's terminal queries (such as the
   logon's terminal detection) to the spying terminal; run with `jsexec`, the
   unread replies piled up until Ctrl-C no longer worked and then spilled
