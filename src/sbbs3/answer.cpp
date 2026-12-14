@@ -655,7 +655,6 @@ bool sbbs_t::answer()
 			        "\x1b[<0c"  /* Request CTerm device attributes (CTDA) */
 			        "\x1b_SyncTERM:Q;libsndfile\x1b\\"  /* Query terminal audio-file support */
 			        "\x1b_SyncTERM:Q;JXL\x1b\\"  /* Query terminal JPEG XL support */
-			        "\x1b_SyncTERM:Q;midi\x1b\\"  /* Query terminal MIDI playback support */
 			        "\x1b[255B" /* locate cursor as far down as possible */
 			        "\x1b[255C" /* locate cursor as far right as possible */
 			        "\x1b[30;40m" // black on black
@@ -715,7 +714,6 @@ bool sbbs_t::answer()
 					int      x, y;
 					unsigned fork = 0;
 					unsigned jxl_state;
-					unsigned midi_state;
 
 					if (terminal[0] == 0)
 						SAFECOPY(terminal, "ANSI");
@@ -747,9 +745,6 @@ bool sbbs_t::answer()
 					} else if (sscanf(p, "[=1;%u", &jxl_state) == 1 && strcmp(lastchar(p) - 1, "-n") == 0) {
 						lprintf(LOG_DEBUG, "received terminal JPEG XL support report: %u", jxl_state);
 						term->jxl = (jxl_state == 1);
-					} else if (sscanf(p, "[=7;102;%u", &midi_state) == 1 && *lastchar(p) == 'n') {
-						lprintf(LOG_DEBUG, "received terminal MIDI support report: %u", midi_state);
-						term->midi = (midi_state == 1);
 					} else if (da_reply_has_attr(p, '?', 4)) {
 						lprintf(LOG_DEBUG, "received device attributes report: Sixel supported");
 						term->sixel = true;

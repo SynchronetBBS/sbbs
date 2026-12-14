@@ -196,7 +196,7 @@ static JSBool js_console_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 			*vp = BOOLEAN_TO_JSVAL(sbbs->term->jxl);
 			return JS_TRUE;
 		case CON_PROP_MIDI:
-			*vp = BOOLEAN_TO_JSVAL(sbbs->term->midi);
+			*vp = BOOLEAN_TO_JSVAL(sbbs->term_midi());
 			return JS_TRUE;
 		case CON_PROP_MAX_GETKEY_INACTIVITY:
 			val = sbbs->cfg.max_getkey_inactivity;
@@ -569,7 +569,7 @@ static jsSyncPropertySpec js_console_properties[] = {
 	{   "jxl", CON_PROP_JXL, JSPROP_ENUMERATE | JSPROP_READONLY, 322
 		, JSDOCSTR("Terminal can display JPEG XL images using SyncTERM's APC commands, as reported during logon terminal detection") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "midi", CON_PROP_MIDI, JSPROP_ENUMERATE | JSPROP_READONLY, 322
-		, JSDOCSTR("Terminal can play MIDI files using SyncTERM's APC audio commands (a MIDI backend is selected in the terminal), as reported during logon terminal detection") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+		, JSDOCSTR("Terminal can play MIDI files using SyncTERM's APC audio commands (a MIDI backend is selected in the terminal). The terminal (CTerm 1.333 or later) is asked the first time this is read, or the `MIDI` ARS keyword is checked, in a session") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "max_getkey_inactivity", CON_PROP_MAX_GETKEY_INACTIVITY, CON_PROP_FLAGS, 320
 		, JSDOCSTR("Number of seconds before disconnection due to user/keyboard inactivity (in getkey/getstr)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "inactivity_hangup", CON_PROP_MAX_GETKEY_INACTIVITY, 0, 31401, NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},                  // alias

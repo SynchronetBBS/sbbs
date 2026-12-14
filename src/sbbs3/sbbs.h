@@ -823,8 +823,11 @@ public:
 	/* Cache name of the music looping on the music channel, empty if none
 	   (or unknown, e.g. after a door that may have changed it) */
 	char       audio_music_name[TERMAUDIO_MAX_CACHE_NAME]{};
+	bool       midi_queried{false};   /* see term_midi() */
+	bool       midi_available{false};
 
 	bool recv_apc_reply(char* buf, size_t bufsz, size_t* len, unsigned timeout_ms);
+	bool term_midi(void);
 	void audio_warn_once(const char* path, const char* reason);
 	void audio_cache_list(void);
 	bool audio_cache_file(const char* path, char* cachename, size_t cnsz

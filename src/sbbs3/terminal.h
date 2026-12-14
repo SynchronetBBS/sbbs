@@ -80,7 +80,6 @@ public:
 	bool     sixel{false};	   /* Terminal reported Sixel graphics support */
 	bool     ppm{false};	   /* Terminal can display PPM images via SyncTERM's APC commands */
 	bool     jxl{false};	   /* Terminal can display JPEG XL images */
-	bool     midi{false};	   /* Terminal can play MIDI files (a MIDI backend is selected) */
 	unsigned lncntr{0};                /* Line Counter - for PAUSE */
 	unsigned latr{ANSI_NORMAL};        /* Starting attribute of line buffer */
 	uint32_t curatr{ANSI_NORMAL};      /* Current Text Attributes Always */
@@ -187,7 +186,7 @@ public:
 	Terminal(Terminal *t) : row{t->row}, column{t->column},
 	    rows{t->rows}, cols{t->cols}, tabstop{t->tabstop}, lastcrcol{t->lastcrcol}, 
 	    cterm_version{t->cterm_version}, cterm_fork{t->cterm_fork}, audio_apc{t->audio_apc},
-	    audio_files{t->audio_files}, sixel{t->sixel}, ppm{t->ppm}, jxl{t->jxl}, midi{t->midi}, lncntr{t->lncntr}, latr{t->latr}, curatr{t->curatr},
+	    audio_files{t->audio_files}, sixel{t->sixel}, ppm{t->ppm}, jxl{t->jxl}, lncntr{t->lncntr}, latr{t->latr}, curatr{t->curatr},
 	    lbuflen{t->lbuflen}, mouse_mode{t->mouse_mode}, pause_hotspot{t->pause_hotspot},
 	    suspend_lbuf{t->suspend_lbuf},
 	    mouse_hotspots{t->mouse_hotspots}, sbbs{t->sbbs}, flags_{get_flags(t->sbbs)},
@@ -218,7 +217,7 @@ public:
 	Terminal(sbbs_t *sbbsptr, Terminal *t) : row{t->row}, column{t->column},
 	    rows{t->rows}, cols{t->cols}, tabstop{t->tabstop}, lastcrcol{t->lastcrcol}, 
 	    cterm_version{t->cterm_version}, cterm_fork{t->cterm_fork}, audio_apc{t->audio_apc},
-	    audio_files{t->audio_files}, sixel{t->sixel}, ppm{t->ppm}, jxl{t->jxl}, midi{t->midi}, lncntr{t->lncntr}, latr{t->latr}, curatr{t->curatr},
+	    audio_files{t->audio_files}, sixel{t->sixel}, ppm{t->ppm}, jxl{t->jxl}, lncntr{t->lncntr}, latr{t->latr}, curatr{t->curatr},
 	    lbuflen{t->lbuflen}, mouse_mode{t->mouse_mode}, pause_hotspot{t->pause_hotspot},
 	    suspend_lbuf{t->suspend_lbuf},
 	    mouse_hotspots{listPtrInit(0)}, sbbs{sbbsptr}, flags_{get_flags(t->sbbs)},

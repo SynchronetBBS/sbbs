@@ -62,6 +62,48 @@ bool sbbs_t::recv_apc_reply(char* buf, size_t bufsz, size_t* len, unsigned timeo
 }
 
 /****************************************************************************/
+/* Returns whether the terminal can play MIDI files, asking it the first		*/
+/* time (CTerm 1.333 and later answer). Answering may start the terminal's	*/
+/* synthesizer or open a MIDI device until it disconnects, so this is not	*/
+/* part of the logon terminal detection.									*/
+/****************************************************************************/
+bool sbbs_t::term_midi(void)
+{
+	termaudio_report_scan_t sc;
+	bool                    done = false;
+	int                     ch;
+	size_t                  i;
+
+	if (midi_queried)
+		return midi_available;
+	midi_queried = true;
+	if (online != ON_REMOTE || term->cterm_version < 1333)
+		return false;
+
+	term->suspend_output_rate();
+	term_out("\x1b_SyncTERM:Q;midi\x1b\\");
+	termaudio_report_scan_init(&sc, "\x1b[=7;102;", 'n');
+	time_t deadline = time(NULL) + 5;
+	while (!done && online && !(sys_status & SS_ABORT) && time(NULL) <= deadline) {
+		if ((ch = incom(3000)) == NOINP)
+			break;
+		done = termaudio_report_scan_feed(&sc, (unsigned char)ch);
+	}
+	term->restore_output_rate();
+	if (!done)
+		termaudio_report_scan_finish(&sc);
+	for (i = 0; i < sc.npush; i++)
+		ungetkey((char)sc.pushback[i]);
+	if (!done) {
+		lprintf(LOG_DEBUG, "no MIDI support report from terminal");
+		return false;
+	}
+	lprintf(LOG_DEBUG, "received terminal MIDI support report: %u", sc.value);
+	midi_available = (sc.value == 1);
+	return midi_available;
+}
+
+/****************************************************************************/
 /* Logs at most one complaint per path per session. A display file naming a	*/
 /* missing sound would otherwise log on every redraw.						*/
 /****************************************************************************/

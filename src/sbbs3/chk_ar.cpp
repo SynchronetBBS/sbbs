@@ -189,7 +189,7 @@ bool sbbs_t::ar_exp(const uchar **ptrptr, user_t* user, client_t* client)
 				}
 				break;
 			case AR_MIDI:
-				if (!term->midi || (user->misc & NO_SOUND))
+				if ((user->misc & NO_SOUND) || !term_midi())
 					result = _not;
 				else
 					result = !_not;

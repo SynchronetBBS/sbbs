@@ -754,7 +754,6 @@ bool sbbs_t::update_nodeterm(void)
 	iniSetBool(&ini, ROOT_SECTION, "sixel", term->sixel, NULL);
 	iniSetBool(&ini, ROOT_SECTION, "ppm", term->ppm, NULL);
 	iniSetBool(&ini, ROOT_SECTION, "jxl", term->jxl, NULL);
-	iniSetBool(&ini, ROOT_SECTION, "midi", term->midi, NULL);
 
 	char  path[MAX_PATH + 1];
 	SAFEPRINTF(path, "%sterminal.ini", cfg.node_dir);
