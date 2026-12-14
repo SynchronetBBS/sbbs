@@ -62,21 +62,25 @@ function file_size_str(size, bytes, precision)
 }
 
 // ported from xpdev/genwrap.c byte_estimate_to_str()
+// A value that rounds up to 1024 of a unit is expressed in the next larger
+// unit instead (e.g. "1.0M", not "1024.0K")
 function file_size_float(size, unit, precision)
 {
-	const one_tebibyte = 1024.0*1024.0*1024.0*1024.0;
-	const one_gibibyte = 1024.0*1024.0*1024.0;
-	const one_mebibyte = 1024.0*1024.0;
-	const one_kibibyte = 1024.0;
+	var suffix = "KMGT";
+	var divisor = Math.pow(1024, suffix.length);
+	var i;
 
-	if(size >= one_tebibyte)
-		return format("%1.*fT", precision, size/one_tebibyte);
-	if(size >= one_gibibyte || unit == one_gibibyte)
-		return format("%1.*fG", precision, size/one_gibibyte);
-	if(size >= one_mebibyte || unit == one_mebibyte)
-		return format("%1.*fM", precision, size/one_mebibyte);
-	else if(size >= one_kibibyte || unit == one_kibibyte)
-		return format("%1.*fK", precision, size/one_kibibyte);
-	else
+	for(i = suffix.length - 1; i >= 0; i--, divisor /= 1024) {
+		if(size >= divisor || unit == divisor)
+			break;
+	}
+	if(i < 0)
 		return format("%ld", size);
+	var str = format("%1.*f", precision, size / divisor);
+	if(i < suffix.length - 1 && parseFloat(str) >= 1024) {
+		i++;
+		divisor *= 1024;
+		str = format("%1.*f", precision, size / divisor);
+	}
+	return str + suffix.charAt(i);
 }

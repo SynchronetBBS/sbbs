@@ -27,6 +27,8 @@ check("file time none", extfileinfo_file_time(0), 0);
 check("estimate K", extfileinfo_byte_estimate(1024), "1.0K");
 check("estimate M", extfileinfo_byte_estimate(825824634), "787.6M");
 check("estimate G", extfileinfo_byte_estimate(1825361100), "1.7G");
+check("estimate rounding up to M", extfileinfo_byte_estimate(1048575), "1.0M");
+check("estimate rounding up to G", extfileinfo_byte_estimate(1073741823), "1.0G");
 
 // text.dat strings: @-codes expanded only in one with no % (as bprintf() does)
 check("text without %: printed as is, @-codes expanded", extfileinfo_text("File: @FILE_NAME@", ["x"]), { str: "File: @FILE_NAME@", atcodes: true });

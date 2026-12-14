@@ -79,8 +79,15 @@ function formatBytes(bytes) {
         gettext("TB", "unit_tb")
     ];
     var i = Math.floor(Math.log(bytes) / Math.log(k));
-    if (i < 1) i = 1; 
-    return (bytes / Math.pow(k, i)).toFixed(2) + ' ' + sizes[i];
+    if (i < 1) i = 1;
+    if (i > sizes.length - 1) i = sizes.length - 1;
+    var str = (bytes / Math.pow(k, i)).toFixed(2);
+    // e.g. "1.00 MB", not "1024.00 KB"
+    if (parseFloat(str) >= k && i < sizes.length - 1) {
+        i++;
+        str = (bytes / Math.pow(k, i)).toFixed(2);
+    }
+    return str + ' ' + sizes[i];
 }
 
 function displayTopStats() {

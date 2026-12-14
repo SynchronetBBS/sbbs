@@ -587,20 +587,22 @@ ExternalMenus.prototype.getSpecial = function(menutype, title, itemcount) {
 						var msPerDay = msPerHour * 24;
 						var msPerMon = msPerDay * 30;
 						var msPerYear = msPerDay * 365;
-						if (elapsedtime < msPerMin) {
-							stats = Math.round(elapsedtime/1000) + ' sec ago';
-						} else if (elapsedtime < msPerHour) {
-							stats = Math.round(elapsedtime/msPerMin) + ' min ago';
-						} else if (elapsedtime < msPerDay) {
-							var stat = Math.round(elapsedtime/msPerHour)
-							stats = Math.round(elapsedtime/msPerHour) + ' hr ago';
-						} else if (elapsedtime < msPerMon) {
-							stats = Math.round(elapsedtime/msPerDay) + ' day ago';
-						} else if (elapsedtime < msPerYear) {
-							stats = Math.round(elapsedtime/msPerMon) + ' mon ago';
-						} else {
-							stats = Math.round(elapsedtime/msPerYear) + ' yr ago';
-						}
+						// [upper limit, divisor, units]
+						var tier = [
+							[msPerMin, 1000, 'sec'],
+							[msPerHour, msPerMin, 'min'],
+							[msPerDay, msPerHour, 'hr'],
+							[msPerMon, msPerDay, 'day'],
+							[msPerYear, msPerMon, 'mon'],
+							[Infinity, msPerYear, 'yr']
+						];
+						var t;
+						for (t = 0; elapsedtime >= tier[t][0]; t++)
+							;
+						// e.g. "1 hr ago", not "60 min ago"
+						if (Math.round(elapsedtime/tier[t][1]) * tier[t][1] >= tier[t][0])
+							t++;
+						stats = Math.round(elapsedtime/tier[t][1]) + ' ' + tier[t][2] + ' ago';
 						break;
 					default:
 						stats = jsonData[doorid].toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");;

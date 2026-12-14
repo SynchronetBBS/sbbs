@@ -161,10 +161,24 @@ function _find_xtrn_section(query) {
  * in chat output).  Pre-rendering as "3.92 GB" sidesteps that. */
 function _human_bytes(n) {
     n = parseInt(n, 10) || 0;
-    if (n >= 1024 * 1024 * 1024 * 1024) return (n / (1024 * 1024 * 1024 * 1024)).toFixed(2) + ' TiB';
-    if (n >= 1024 * 1024 * 1024)        return (n / (1024 * 1024 * 1024)).toFixed(2) + ' GiB';
-    if (n >= 1024 * 1024)               return (n / (1024 * 1024)).toFixed(1) + ' MiB';
-    if (n >= 1024)                      return (n / 1024).toFixed(0) + ' KiB';
+    // [divisor, decimal places, unit], largest first
+    var units = [
+        [1024 * 1024 * 1024 * 1024, 2, 'TiB'],
+        [1024 * 1024 * 1024,        2, 'GiB'],
+        [1024 * 1024,               1, 'MiB'],
+        [1024,                      0, 'KiB']
+    ];
+    for (var i = 0; i < units.length; i++) {
+        if (n < units[i][0])
+            continue;
+        var str = (n / units[i][0]).toFixed(units[i][1]);
+        // e.g. "1.0 MiB", not "1024 KiB"
+        if (i > 0 && parseFloat(str) >= 1024) {
+            i--;
+            str = (n / units[i][0]).toFixed(units[i][1]);
+        }
+        return str + ' ' + units[i][2];
+    }
     return n + ' B';
 }
 

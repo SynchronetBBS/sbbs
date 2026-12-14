@@ -30,8 +30,13 @@ function extfileinfo_byte_estimate(bytes)
 	var units = ["P", "T", "G", "M", "K"];
 	for (var i = 0; i < units.length; i++) {
 		var unit = Math.pow(1024, units.length - i);
-		if (bytes >= unit)
-			return (bytes / unit).toFixed(1) + units[i];
+		if (bytes >= unit) {
+			var str = (bytes / unit).toFixed(1);
+			// e.g. "1.0M", not "1024.0K"
+			if (i > 0 && parseFloat(str) >= 1024)
+				return (bytes / (unit * 1024)).toFixed(1) + units[i - 1];
+			return str + units[i];
+		}
 	}
 	return (bytes / 1024).toFixed(1) + "K";
 }
