@@ -5696,18 +5696,26 @@ stream_drain_pending(const struct dssh_channel_s *ch, const struct dssh_stream_d
 	return prefix != NULL ? prefix->remaining != 0 : ch->tx_outstanding != 0 || ch->eof_pending;
 }
 
+/* Apple Clang 10 rejects atomic_load through a const pointer. */
+#if defined(__APPLE__) && defined(__apple_build_version__) && __clang_major__ <= 10
+#define DSSH_ATOMIC_LOAD_CONST
+#else
+#define DSSH_ATOMIC_LOAD_CONST const
+#endif
+
 /* Control sends skip their data prefix when the peer has exhausted its credit. */
 static bool
-control_prefix_pending(const struct dssh_channel_s *ch, size_t remaining)
+control_prefix_pending(DSSH_ATOMIC_LOAD_CONST struct dssh_channel_s *ch, size_t remaining)
 {
 	return remaining != 0 && atomic_load(&ch->remote_window) != 0;
 }
 
 static bool
-control_engine_busy(const struct dssh_session_s *sess)
+control_engine_busy(DSSH_ATOMIC_LOAD_CONST struct dssh_session_s *sess)
 {
 	return atomic_load(&sess->trans.tx_owner_active) || atomic_load(&sess->trans.rekey_in_progress);
 }
+#undef DSSH_ATOMIC_LOAD_CONST
 
 DSSH_PUBLIC int
 dssh_chan_poll(struct dssh_channel_s *ch, int events, int timeout_ms)
