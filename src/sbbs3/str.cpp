@@ -1518,10 +1518,24 @@ bool sbbs_t::change_user(const char* username)
 /* 't' value must be adjusted for timezone offset */
 char* sbbs_t::age_of_posted_item(char* buf, size_t max, time_t t)
 {
-	time_t now = time(NULL) - (xpTimeZone_local() * 60);
-	char*  past = text[InThePast];
-	char*  units = text[Years];
-	char   value[128];
+	static const struct {
+		double limit;   // seconds (unused in the last tier)
+		double divisor; // seconds
+		int precision;
+		enum text units;
+	} tier[] = {
+		{ 60,                     1,                           0, Seconds },
+		{ 60 * 60,                60.0,                        0, Minutes },
+		{ 60 * 60 * 24,           60.0 * 60.0,                 1, Hours },
+		{ 60 * 60 * 24 * 30,      60.0 * 60.0 * 24.0,          1, Days },
+		{ 60 * 60 * 24 * 365,     60.0 * 60.0 * 24.0 * 30.0,   1, Months },
+		{ 0,                      60.0 * 60.0 * 24.0 * 365.25, 1, Years },
+	};
+	const size_t last = sizeof tier / sizeof tier[0] - 1;
+	time_t       now = time(NULL) - (xpTimeZone_local() * 60);
+	char*        past = text[InThePast];
+	char         value[128];
+	size_t       i;
 
 	double diff = difftime(now, t);
 	if (diff < 0) {
@@ -1529,25 +1543,16 @@ char* sbbs_t::age_of_posted_item(char* buf, size_t max, time_t t)
 		diff = -diff;
 	}
 
-	if (diff < 60) {
-		snprintf(value, sizeof value, "%.0f", diff);
-		units = text[Seconds];
-	} else if (diff < 60 * 60) {
-		snprintf(value, sizeof value, "%.0f", diff / 60.0);
-		units = text[Minutes];
-	} else if (diff < 60 * 60 * 24) {
-		snprintf(value, sizeof value, "%.1f", diff / (60.0 * 60.0));
-		units = text[Hours];
-	} else if (diff < 60 * 60 * 24 * 30) {
-		snprintf(value, sizeof value, "%.1f", diff / (60.0 * 60.0 * 24.0));
-		units = text[Days];
-	} else if (diff < 60 * 60 * 24 * 365) {
-		snprintf(value, sizeof value, "%.1f", diff / (60.0 * 60.0 * 24.0 * 30.0));
-		units = text[Months];
-	} else
-		snprintf(value, sizeof value, "%.1f", diff / (60.0 * 60.0 * 24.0 * 365.25));
+	for (i = 0; i < last && diff >= tier[i].limit; i++)
+		;
+	snprintf(value, sizeof value, "%.*f", tier[i].precision, diff / tier[i].divisor);
+	// e.g. 3599 seconds is 1 hour, not 60 minutes
+	if (i < last && strtod(value, NULL) * tier[i].divisor >= tier[i].limit) {
+		i++;
+		snprintf(value, sizeof value, "%.*f", tier[i].precision, diff / tier[i].divisor);
+	}
 	remove_end_substr(value, ".0");
-	safe_snprintf(buf, max, text[AgeOfPostedItem], value, units, past);
+	safe_snprintf(buf, max, text[AgeOfPostedItem], value, text[tier[i].units], past);
 	return buf;
 }
 
