@@ -1,18 +1,19 @@
 require('text.js', 'Years');
 
 // Ported from src/sbbs3/str.cpp, sbbs_t::age_of_posted_item()
-function seconds(t, adjust_for_zone)
+// Seconds since 't', negative when 't' is in the future
+function elapsed(t, adjust_for_zone)
 {
 	var	now = time();
 	if(adjust_for_zone)
 		now += new Date().getTimezoneOffset() * 60
 
-	var diff = now - Number(t);
-	if(diff < 0) {
-		past = system.text(InTheFuture);
-		diff = -diff;
-	}
-	return diff;
+	return now - Number(t);
+}
+
+function seconds(t, adjust_for_zone)
+{
+	return Math.abs(elapsed(t, adjust_for_zone));
 }
 
 function minutes(t, adjust_for_zone)
@@ -42,8 +43,9 @@ function years(t, adjust_for_zone)
 
 function string(t, adjust_for_zone)
 {
-	var	past = system.text(InThePast);
-	var diff = seconds(t, adjust_for_zone);
+	var diff = elapsed(t, adjust_for_zone);
+	var	past = system.text(diff < 0 ? InTheFuture : InThePast);
+	diff = Math.abs(diff);
 	// [upper limit (seconds), divisor (seconds), format, units]
 	var tier = [
 		[60,                  1,                            "%.0f", Seconds],
