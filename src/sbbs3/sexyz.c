@@ -1045,10 +1045,10 @@ void zmodem_progress(void* cbdata, int64_t current_pos)
 		l -= t;                               /* now, it's est time left */
 		if (l < 0)
 			l = 0;
-		fprintf(statfp, "\rKByte: %" PRId64 "/%" PRId64 "  %u/CRC-%u  "
+		fprintf(statfp, "\rByte: %" PRId64 "/%" PRId64 "  %u/CRC-%u  "
 		        "Time: %s/%s  %u cps  %lu%% "
-		        , current_pos / 1024
-		        , zm.current_file_size / 1024
+		        , current_pos
+		        , zm.current_file_size
 		        , zm.block_size
 		        , mode & RECV ? (zm.receive_32bit_data ? 32:16) :
 		        (zm.can_fcs_32 && !zm.want_fcs_16) ? 32:16
@@ -1064,6 +1064,7 @@ void zmodem_progress(void* cbdata, int64_t current_pos)
 
 static int send_files(char** fname, uint fnames)
 {
+	char     size_str[64];
 	char     tmp[64];
 	char     path[MAX_PATH + 1];
 	uint     fnum;
@@ -1093,8 +1094,8 @@ static int send_files(char** fname, uint fnames)
 		return -1;
 	}
 	if (xm.total_files > 1)
-		lprintf(LOG_INFO, "Sending %lu files (%" PRId64 " KB total)"
-		        , xm.total_files, xm.total_bytes / 1024);
+		lprintf(LOG_INFO, "Sending %lu files, %s total"
+		        , xm.total_files, byte_count_to_vstr(xm.total_bytes, size_str, sizeof size_str));
 
 	zm.files_remaining = xm.total_files;
 	zm.bytes_remaining = xm.total_bytes;
@@ -1118,9 +1119,10 @@ static int send_files(char** fname, uint fnames)
 
 		startfile = time(NULL);
 
-		lprintf(LOG_INFO, "Sending %s (%" PRId64 " KB) via %cMODEM"
-			    , path, fsize / 1024
-			    , mode & XMODEM ? 'X' : mode & YMODEM ? 'Y' : 'Z');
+		lprintf(LOG_INFO, "Sending %s via %cMODEM: %s"
+		        , path
+		        , mode & XMODEM ? 'X' : mode & YMODEM ? 'Y' : 'Z'
+		        , byte_count_to_vstr(fsize, size_str, sizeof size_str));
 
 		if (mode & ZMODEM)
 			success = zmodem_send_file(&zm, path, fp, /* ZRQINIT? */ xm.sent_files == 0, &startfile, &sent_bytes);
@@ -1144,10 +1146,10 @@ static int send_files(char** fname, uint fnames)
 						, cps);
 
 			if (xm.total_files - xm.sent_files)
-				lprintf(LOG_INFO, "Remaining - Time: %s  Files: %lu  KBytes: %" PRId64
+				lprintf(LOG_INFO, "Remaining - Time: %s  Files: %lu  Size: %s"
 					    , seconds_to_str((uint)((xm.total_bytes - xm.sent_bytes) / cps), tmp)
 					    , xm.total_files - xm.sent_files
-					    , (xm.total_bytes - xm.sent_bytes) / 1024
+					    , byte_count_to_vstr(xm.total_bytes - xm.sent_bytes, size_str, sizeof size_str)
 					    );
 		} else
 			lprintf(LOG_WARNING, "File Transfer %s", zm.local_abort ? "Aborted" : "Failure");
@@ -1209,15 +1211,17 @@ static int send_files(char** fname, uint fnames)
 		t = time(NULL) - startall;
 		if (!t)
 			t = 1;
-		lprintf(LOG_INFO, "Overall - Time %s  KBytes: %" PRIu64 "  CPS: %" PRIu64
+		lprintf(LOG_INFO, "Overall - Time %s  Size: %s  CPS: %" PRIu64
 		        , seconds_to_str((uint)t, tmp)
-			    , total_bytes / 1024, total_bytes / t);
+		        , byte_count_to_vstr(total_bytes, size_str, sizeof size_str), total_bytes / t);
 	}
 	return 0;  /* success */
 }
 
 static int receive_files(char** fname_list, int fnames)
 {
+	char      size_str[64];
+	char      size_str2[64];
 	char      tmp[64];
 	char      str[MAX_PATH + 1];
 	char      fname[MAX_PATH + 1];
@@ -1362,9 +1366,10 @@ static int receive_files(char** fname_list, int fnames)
 					}
 				}
 			}
-			fprintf(statfp, "File size: %" PRId64 " bytes\n", file_bytes);
+			fprintf(statfp, "File size: %s\n", byte_count_to_vstr(file_bytes, size_str, sizeof size_str));
 			if (total_files > 1)
-				fprintf(statfp, "Remaining: %" PRId64 " bytes in %u files\n", total_bytes, total_files);
+				fprintf(statfp, "Remaining: %s in %u files\n"
+				        , byte_count_to_vstr(total_bytes, size_str, sizeof size_str), total_files);
 		}
 
 		lprintf(LOG_DEBUG, "Receiving: %.64s ", str);
@@ -1388,7 +1393,9 @@ static int receive_files(char** fname_list, int fnames)
 		}
 
 		if (!(mode & XMODEM) && max_file_size != 0 && file_bytes > max_file_size) {
-			lprintf(LOG_WARNING, "%s file size (%" PRId64 ") exceeds specified maximum: %" PRId64 " bytes", str, file_bytes, max_file_size);
+			lprintf(LOG_WARNING, "%s file size of %s exceeds specified maximum of %s", str
+			        , byte_count_to_vstr(file_bytes, size_str, sizeof size_str)
+			        , byte_count_to_vstr(max_file_size, size_str2, sizeof size_str2));
 			if (mode & ZMODEM) {
 				zmodem_send_zskip(&zm);
 				continue;
@@ -1418,11 +1425,11 @@ static int receive_files(char** fname_list, int fnames)
 			        , mode & GMODE ? "-G" : ""
 			        , mode & CRC ? "CRC-16":"Checksum");
 		else
-			lprintf(LOG_INFO, "Receiving %s (%" PRId64 " KB) via %s %s"
+			lprintf(LOG_INFO, "Receiving %s via %s%s: %s"
 			        , str
-			        , file_bytes / 1024
 			        , mode & YMODEM ? mode & GMODE ? "YMODEM-G" : "YMODEM" :"ZMODEM"
-			        , mode & ZMODEM ? "" : (mode & CRC ? "CRC-16" : "Checksum"));
+			        , mode & ZMODEM ? "" : (mode & CRC ? " CRC-16" : " Checksum")
+			        , byte_count_to_vstr(file_bytes, size_str, sizeof size_str));
 
 		startfile = time(NULL);
 		success = FALSE;
@@ -1441,8 +1448,8 @@ static int receive_files(char** fname_list, int fnames)
 			while (is_connected(NULL)) {
 				off_t pos = ftello(fp);
 				if (max_file_size != 0 && pos >= max_file_size) {
-					lprintf(LOG_WARNING, "Specified maximum file size (%" PRId64 " bytes) reached at offset %" PRId64
-					        , max_file_size, pos);
+					lprintf(LOG_WARNING, "Specified maximum file size of %s reached at offset %" PRId64
+					        , byte_count_to_vstr(max_file_size, size_str, sizeof size_str), (int64_t)pos);
 					break;
 				}
 				xmodem_progress(NULL, block_num, pos, file_bytes, startfile);
@@ -1487,8 +1494,8 @@ static int receive_files(char** fname_list, int fnames)
 				if (wr > (uint)file_bytes_left)
 					wr = (uint)file_bytes_left;
 				if (fwrite(block, 1, wr, fp) != wr) {
-					lprintf(LOG_ERR, "ERROR %d writing %u bytes at file offset %" PRIu64
-					        , errno, wr, (uint64_t)ftello(fp));
+					lprintf(LOG_ERR, "ERROR %d writing %u bytes at file offset %" PRId64
+					        , errno, wr, (int64_t)ftello(fp));
 					fclose(fp);
 					xmodem_cancel(&xm);
 					return 1;
@@ -1504,7 +1511,8 @@ static int receive_files(char** fname_list, int fnames)
 		else {
 			fflush(fp);
 			if (file_bytes < filelength(fileno(fp))) {
-				lprintf(LOG_INFO, "Truncating file to %" PRIu64 " bytes", file_bytes);
+				lprintf(LOG_INFO, "Truncating file to %s"
+				        , byte_count_to_vstr(file_bytes, size_str, sizeof size_str));
 				if (chsize(fileno(fp), (off_t)file_bytes) != 0)
 					lprintf(LOG_ERR, "ERROR %d setting file size", errno);
 			} else
@@ -1559,10 +1567,10 @@ static int receive_files(char** fname_list, int fnames)
 		total_files--;
 		total_bytes -= file_bytes;
 		if (total_files > 1 && total_bytes)
-			lprintf(LOG_INFO, "Remaining - Time: %s  Files: %u  KBytes: %" PRIu64
+			lprintf(LOG_INFO, "Remaining - Time: %s  Files: %u  Size: %s"
 			        , seconds_to_str((uint)(total_bytes / cps), tmp)
 			        , total_files
-			        , total_bytes / 1024
+			        , byte_count_to_vstr(total_bytes, size_str, sizeof size_str)
 			        );
 	}
 	return !success;   /* 0=success */
@@ -1682,6 +1690,7 @@ int main(int argc, char **argv)
 	char       str[MAX_PATH + 1];
 	char       fname[MAX_PATH + 1];
 	char       ini_fname[MAX_PATH + 1];
+	char       size_str[64];
 	char*      p;
 	char*      arg;
 	int        i;
@@ -2034,7 +2043,7 @@ int main(int argc, char **argv)
 #endif
 
 	if (max_file_size)
-		fprintf(statfp, "Maximum receive file size: %" PRIi64 "\n", max_file_size);
+		fprintf(statfp, "Maximum receive file size: %s\n", byte_count_to_vstr(max_file_size, size_str, sizeof size_str));
 
 	if (!(mode & (SEND | RECV))) {
 		fprintf(statfp, "!No command specified\n\n");
