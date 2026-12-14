@@ -191,7 +191,7 @@ void x11_mouse_thread(void *data)
 	SetThreadName("X11 Mouse");
 	while(1) {
 		if(mouse_wait())
-			write(key_pipe[1], &key, 2);
+			IGNORE_RESULT(write(key_pipe[1], &key, 2));
 	}
 }
 
@@ -202,7 +202,7 @@ void x11_key_thread(void *data)
 	SetThreadName("X11 Key");
 	while (1) {
 		if (ciokey_wait())
-			write(key_pipe[1], &key, 2);
+			IGNORE_RESULT(write(key_pipe[1], &key, 2));
 	}
 }
 

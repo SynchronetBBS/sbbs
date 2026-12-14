@@ -2370,7 +2370,6 @@ cterm_write_display(struct cterminal *cterm, const void *vbuf, int buflen,
     int *speed, bool *changed)
 {
 	const unsigned char *buf = (unsigned char *)vbuf;
-	unsigned char ch[2];
 	/* Alias the struct-resident print-batch buffer so the unified
 	 * accumulator signature (which touches cterm->print_buf / print_pos)
 	 * can share the batch with the still-inline normal-char path. */
@@ -2430,7 +2429,6 @@ cterm_write_display(struct cterminal *cterm, const void *vbuf, int buflen,
 	textattr(cterm->attr);
 	setcolour(cterm->fg_color, cterm->bg_color);
 	ciolib_setcursortype(cterm->cursor);
-	ch[1]=0;
 	switch(buflen) {
 		case 0:
 			break;
