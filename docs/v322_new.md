@@ -36,7 +36,8 @@
   paths (SCFG, scripts, hand editing)
 - New `@SOUND:`, `@MUSIC:`, `@MUSICVOL:`, `@MUSICOFF@`, `@SOUNDOFF@` and
   `@CACHE_AUDIO:` @-codes play sound effects and background music in the
-  user's terminal, from files in `text/sound` (see the README there).
+  user's terminal, from files in `text/sound` or elsewhere (see the README
+  there).
   Terminals that cannot decode audio are detected when the user connects
   and are sent nothing at all. Bounded by `max_sound_file_size` and
   `max_cache_file_size` in `ctrl/main.ini`

@@ -47,7 +47,6 @@ static bool near(float a, float b)
 
 int main(void)
 {
-	char  path[512];
 	char  name[TERMAUDIO_MAX_CACHE_NAME];
 	float db;
 
@@ -81,51 +80,33 @@ int main(void)
 	(void)termaudio_parse_volume("abc", &db);
 	CHECK(near(db, 1234.0f), "rejected parse leaves *db untouched");
 
-	/* --- path resolution, good input --- */
-	CHECK(termaudio_resolve_path("/sbbs/text/", "beep.wav", false, path, sizeof(path))
-	      && strcmp(path, "/sbbs/text/beep.wav") == 0, "bare filename");
-	CHECK(termaudio_resolve_path("/sbbs/text/", "sound/theme.ogg", true, path, sizeof(path))
-	      && strcmp(path, "/sbbs/text/sound/theme.ogg") == 0, "subdir allowed");
+	/* --- volume split from a @SOUND:/@MUSIC: argument --- */
+	{
+		char arg[64];
 
-	/* --- Review Focus 4: escaping paths --- */
-	CHECK(!termaudio_resolve_path("/sbbs/text/", "../../ctrl/sbbs.ini", true, path, sizeof(path)),
-	      "dot-dot rejected");
-	CHECK(!termaudio_resolve_path("/sbbs/text/", "/etc/passwd", true, path, sizeof(path)),
-	      "absolute rejected");
-	CHECK(!termaudio_resolve_path("/sbbs/text/", "sound\\..\\x", true, path, sizeof(path)),
-	      "backslash rejected");
-	CHECK(!termaudio_resolve_path("/sbbs/text/", "sound/x.wav", false, path, sizeof(path)),
-	      "subdir rejected when not allowed");
-	CHECK(!termaudio_resolve_path("/sbbs/text/", "", true, path, sizeof(path)),
-	      "empty rejected");
-	CHECK(!termaudio_resolve_path("/sbbs/text/", "a/../b.wav", true, path, sizeof(path)),
-	      "embedded dot-dot rejected");
-	CHECK(!termaudio_resolve_path("/sbbs/text/", "/x.wav", true, path, sizeof(path)),
-	      "leading slash rejected");
-	CHECK(!termaudio_resolve_path("/sbbs/text/", "a//b.wav", true, path, sizeof(path)),
-	      "doubled separator rejected");
-	CHECK(!termaudio_resolve_path("/sbbs/text/", "a/", true, path, sizeof(path)),
-	      "trailing separator rejected");
-	CHECK(!termaudio_resolve_path("/sbbs/text/", "c:x.wav", true, path, sizeof(path)),
-	      "drive letter rejected");
-	CHECK(!termaudio_resolve_path("/sbbs/text/", "x.wav", true, path, 8),
-	      "too-small output buffer rejected, not truncated");
-
-	/* --- sound-file resolution, shared by @SOUND:, @MUSIC: and @CACHE_AUDIO:
-	   so a file cached ahead of time is the same file the others play --- */
-	CHECK(termaudio_resolve_sound("/sbbs/text/", "theme.ogg", path, sizeof(path))
-	      && strcmp(path, "/sbbs/text/sound/theme.ogg") == 0,
-	      "bare name resolves under text/sound, got '%s'", path);
-	CHECK(!termaudio_resolve_sound("/sbbs/text/", "music/theme.ogg", path, sizeof(path)),
-	      "subdirectory rejected");
-	CHECK(!termaudio_resolve_sound("/sbbs/text/", "../theme.ogg", path, sizeof(path)),
-	      "dot-dot rejected");
-	CHECK(!termaudio_resolve_sound("/sbbs/text/", "/etc/passwd", path, sizeof(path)),
-	      "absolute rejected");
-	CHECK(!termaudio_resolve_sound("/sbbs/text/", "", path, sizeof(path)),
-	      "empty rejected");
-	CHECK(!termaudio_resolve_sound("/sbbs/text/", "theme.ogg", path, 12),
-	      "too-small output buffer rejected, not truncated");
+		strcpy(arg, "beep.wav:50");
+		db = 1234.0f;
+		CHECK(termaudio_split_volume(arg, &db) && strcmp(arg, "beep.wav") == 0
+		      && near(db, termaudio_db_from_pct(50)), "file and percent volume");
+		strcpy(arg, "beep.wav");
+		db = 1234.0f;
+		CHECK(!termaudio_split_volume(arg, &db) && strcmp(arg, "beep.wav") == 0
+		      && near(db, 1234.0f), "no volume: arg and *db untouched");
+		strcpy(arg, "beep.wav:loud");
+		db = 1234.0f;
+		CHECK(termaudio_split_volume(arg, &db) && strcmp(arg, "beep.wav") == 0
+		      && near(db, 1234.0f), "bad volume dropped, *db untouched");
+		strcpy(arg, "C:\\sounds\\x.ogg");
+		CHECK(!termaudio_split_volume(arg, &db) && strcmp(arg, "C:\\sounds\\x.ogg") == 0,
+		      "drive letter is not a volume");
+		strcpy(arg, "C:/sounds/x.ogg:-6dB");
+		CHECK(termaudio_split_volume(arg, &db) && strcmp(arg, "C:/sounds/x.ogg") == 0
+		      && near(db, -6.0f), "path with drive letter, and a volume");
+		strcpy(arg, "a:50");
+		CHECK(termaudio_split_volume(arg, &db) && strcmp(arg, "a") == 0,
+		      "one-letter name with a volume");
+		CHECK(!termaudio_split_volume(NULL, &db), "NULL arg");
+	}
 
 	/* --- cache naming --- */
 	{

@@ -81,54 +81,19 @@ bool termaudio_parse_volume(const char* arg, float* db)
 	return true;
 }
 
-bool termaudio_resolve_path(const char* text_dir, const char* arg
-                            , bool allow_subdir, char* out, size_t outsz)
+bool termaudio_split_volume(char* arg, float* db)
 {
-	size_t      dlen;
-	size_t      alen;
-	const char* p;
+	char* p;
 
-	if (text_dir == NULL || arg == NULL || out == NULL || outsz == 0)
+	if (arg == NULL)
 		return false;
-	if (*arg == '\0')
+	p = strrchr(arg, ':');
+	if (p == NULL || (p == arg + 1 && isalpha((unsigned char)*arg)
+	                  && (p[1] == '\\' || p[1] == '/')))
 		return false;
-	if (*arg == '/' || *arg == '\\')
-		return false;
-	if (strchr(arg, '\\') != NULL)
-		return false;
-	if (strstr(arg, "..") != NULL)
-		return false;
-	if (strchr(arg, ':') != NULL)       /* drive letters, and a stray arg split */
-		return false;
-	if (!allow_subdir && strchr(arg, '/') != NULL)
-		return false;
-
-	/* Reject a leading, doubled, or trailing separator even when subdirectories
-	   are allowed, so the result is always an ordinary relative file path. */
-	for (p = arg; *p != '\0'; p++) {
-		if (*p == '/' && (p == arg || p[1] == '/' || p[1] == '\0'))
-			return false;
-	}
-
-	dlen = strlen(text_dir);
-	alen = strlen(arg);
-	if (dlen + alen + 1 > outsz)
-		return false;
-	memcpy(out, text_dir, dlen);
-	memcpy(out + dlen, arg, alen + 1);
+	*p = '\0';
+	(void)termaudio_parse_volume(p + 1, db);
 	return true;
-}
-
-bool termaudio_resolve_sound(const char* text_dir, const char* arg
-                             , char* out, size_t outsz)
-{
-	char rel[256];
-
-	/* The first stage refuses any separator, so the prefix cannot be escaped;
-	   the second joins the result to text_dir. */
-	if (!termaudio_resolve_path("sound/", arg, /* allow_subdir: */ false, rel, sizeof(rel)))
-		return false;
-	return termaudio_resolve_path(text_dir, rel, /* allow_subdir: */ true, out, outsz);
 }
 
 void termaudio_cache_name(const uint8_t md5[16], const char* ext

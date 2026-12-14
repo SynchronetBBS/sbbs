@@ -1609,7 +1609,7 @@ js_play_audio(JSContext *cx, uintN argc, jsval *arglist, bool music)
 	    && !js_audio_volume_arg(cx, argv[1], &db))
 		return JS_FALSE;
 	rc = JS_SUSPENDREQUEST(cx);
-	result = sbbs->play_sound(fname, music, db, /* any_path: */ true);
+	result = sbbs->play_sound(fname, music, db);
 	JS_RESUMEREQUEST(cx, rc);
 	JS_SET_RVAL(cx, arglist, BOOLEAN_TO_JSVAL(result));
 	return JS_TRUE;
@@ -1645,7 +1645,7 @@ js_cache_sound(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_TRUE;
 	JSVALUE_TO_STRBUF(cx, argv[0], fname, sizeof(fname), NULL);
 	rc = JS_SUSPENDREQUEST(cx);
-	result = sbbs->cache_sound(fname, /* any_path: */ true);
+	result = sbbs->cache_sound(fname);
 	JS_RESUMEREQUEST(cx, rc);
 	JS_SET_RVAL(cx, arglist, BOOLEAN_TO_JSVAL(result));
 	return JS_TRUE;
