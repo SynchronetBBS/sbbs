@@ -123,6 +123,9 @@ enum {                              /* Access requirement binaries */
 	, AR_MOUSE  // Mouse supported terminal
 	, AR_SUBOP  // User is a sub-board operator (of the current sub)
 	, AR_DIROP  // User is a file directory operator (of the current dir)
+	, AR_SIXEL  // Terminal reported Sixel graphics support
+	, AR_MIDI   // Terminal can play MIDI files and user allows BBS-initiated sound
+	, AR_JXL    // Terminal can display JPEG XL images
 };
 
 enum ar_type { // Access requirement argument types
@@ -139,6 +142,9 @@ static inline enum ar_type ar_type(int artype)
 		case AR_ANSI:
 		case AR_SOUND:
 		case AR_MOUSE:
+		case AR_SIXEL:
+		case AR_MIDI:
+		case AR_JXL:
 		case AR_PETSCII:
 		case AR_ASCII:
 		case AR_UTF8:

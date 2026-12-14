@@ -162,7 +162,7 @@ static bool bbsdev_write(FILE* fp, const char* const line[], size_t count)
 }
 
 /****************************************************************************/
-/* DOORDROP.INI 1.0 (docs/doordrop_ini.md) value formatting					*/
+/* DOORDROP.INI 1.1 (docs/doordrop_ini.md) value formatting					*/
 /****************************************************************************/
 #define DOORDROP_MAX_LINE   255
 
@@ -1373,7 +1373,7 @@ bool sbbs_t::xtrndat(const char *name, const char *dropdir, uchar type, uint tle
 		}
 	}
 
-	else if (type == XTRN_DOORDROP) { /* DOORDROP.INI 1.0 */
+	else if (type == XTRN_DOORDROP) { /* DOORDROP.INI 1.1 */
 		bool        utf8 = (misc & XTRN_UTF8) != 0;
 		const char* comm_type;
 		SOCKET      sock = INVALID_SOCKET;
@@ -1558,6 +1558,14 @@ bool sbbs_t::xtrndat(const char *name, const char *dropdir, uchar type, uint tle
 			doordrop_put(fp, "TERM_BRIGHT_BG", "1");
 		if (term->supports(MOUSE))
 			doordrop_put(fp, "TERM_MOUSE", "1");
+		if (term->sixel)
+			doordrop_put(fp, "TERM_SIXEL", "1");
+		if (term->ppm)
+			doordrop_put(fp, "TERM_PPM", "1");
+		if (term->jxl)
+			doordrop_put(fp, "TERM_JXL", "1");
+		if (term->midi)
+			doordrop_put(fp, "TERM_MIDI", "1");
 		if (term->audio_files)
 			doordrop_put(fp, "TERM_SNDFILE", "1");
 

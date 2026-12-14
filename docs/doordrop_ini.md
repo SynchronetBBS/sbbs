@@ -1,12 +1,12 @@
 # DOORDROP.INI: a named-value door drop file
 
-Version 1.0 · 2026-10-31 · Rob Swindell
+Version 1.1 · 2026-12-13 · Rob Swindell
 
-**This is version 1.0.** Later versions add keys under the rules in Extensions and versioning, so a door written for this version keeps working; Open questions lists the candidates. An implementation of a draft before 1.0 needs rework, since names, keys and rules changed between drafts. Review comments are still welcome.
+**This is version 1.1.** It adds `TERM_MIDI` to version 1.0 (2026-10-31), under the rules in Extensions and versioning, so a door written for 1.0 keeps working. Later versions add keys the same way; Open questions lists the candidates. An implementation of a draft before 1.0 needs rework, since names, keys and rules changed between drafts. Review comments are still welcome.
 
 ## Status and goals
 
-DOORDROP.INI hands a door the details of a caller's session as named `KEY=value` lines, so a door reads only the keys it needs and new keys need no central registry. In this spec, the **host** is the BBS or other system that runs the door and writes the file. This is version 1.0. Through draft 0.6 the file was called DROPFILE.INI and the variable `DROPFILE_INI`; the name changed to avoid confusion with the `DROPFILE.###` of DTS-0001 (see Why INI), and an implementation written against an earlier draft uses the old names. The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as described in BCP 14 [RFC2119] [RFC8174] when they appear in capitals.
+DOORDROP.INI hands a door the details of a caller's session as named `KEY=value` lines, so a door reads only the keys it needs and new keys need no central registry. In this spec, the **host** is the BBS or other system that runs the door and writes the file. This is version 1.1. Through draft 0.6 the file was called DROPFILE.INI and the variable `DROPFILE_INI`; the name changed to avoid confusion with the `DROPFILE.###` of DTS-0001 (see Why INI), and an implementation written against an earlier draft uses the old names. The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as described in BCP 14 [RFC2119] [RFC8174] when they appear in capitals.
 
 Goals:
 
@@ -292,6 +292,7 @@ Capabilities the host detected. The source column names the query each comes fro
 | `TERM_DOORWAY` | bool | DoorWay mode (`CSI = 255 h`) | No query exists: the terminal's identity (every CTerm supports it) or a user setting |
 | `TERM_JXL` | bool | JPEG XL images | `APC SyncTERM:Q;JXL` |
 | `TERM_SNDFILE` | bool | Audio files can be played (libsndfile present); doors query specific formats with `APC SyncTERM:Q;libsndfileFormat` | `APC SyncTERM:Q;libsndfile` |
+| `TERM_MIDI` | bool | MIDI files can be played with `APC SyncTERM:A;QueueMIDI`: a MIDI method the terminal's user enabled, such as a built-in synthesizer or a MIDI device, can start for this session. The terminal reports `0` when its user has made the session quiet | `APC SyncTERM:Q;midi` (reply `CSI = 7 ; 102 ; 1 n`) |
 | `TERM_STATUS_CONTROL` | bool | The terminal's status line can be hidden or given to the host | Status display type (`DECSSDT`) request |
 | `TERM_PIXEL_COLS` | int | Width of the sixel graphics area in pixels, which isn't necessarily the character area | `CSI ? 2 ; 1 S` (XTSMGRAPHICS) [XTERM] |
 | `TERM_PIXEL_ROWS` | int | Height of the sixel graphics area in pixels | `CSI ? 2 ; 1 S` (XTSMGRAPHICS) |
@@ -626,7 +627,8 @@ DOORDROP.INI would be one more drop file type that the sysop selects in SCFG for
   - `TERM_CTERM` from the CTerm revision Synchronet detected, including a fork's third field (`console.cterm_fork`, #1250).
   - `TERM_TYPE` from the user's terminal type, the same value Synchronet writes as `type` in the node's `terminal.ini`, in lowercase and with `RIP` written as `ansi`; never `avatar` or `atascii`, which Synchronet doesn't detect or support; `TERM_RIP` when that type is `RIP`, with the version from the logon detection reply, or `unknown` when RIP was set manually; and `TERM_BRIGHT_BG` from `ICE_COLOR`, whether auto-detected or set manually, and `TERM_MONO=1` when the settings have `ANSI` without `COLOR` (XTRN.DAT's `Mono`).
   - `TERM_DOORWAY` when the terminal identified itself as CTerm.
-  - `TERM_SIXEL` for CTerm from its device attribute 4, as Synchronet's JavaScript library `cterm_lib.js` already does. Synchronet sends `CSI c` at logon but parses only CTerm's reply, so other terminals get the key only after a to-do below.
+  - `TERM_SIXEL` when the device attributes reply to `CSI c`, or for CTerm the CTerm device attributes reply to `CSI < c`, lists 4; Synchronet sends both at logon (#1406). `TERM_PPM` when CTerm's list includes 4 and its revision is 1.316 or later.
+  - `TERM_JXL` and `TERM_MIDI` from the replies to `APC SyncTERM:Q;JXL` and `APC SyncTERM:Q;midi`, which Synchronet also sends at logon.
   - `TERM_MOUSE` from the mouse capability detected for the session: `2` when the terminal answered the DECRQM request for mode 1016, or is a CTerm recent enough to report pixels; `1` when it answered for mode 1006 or set CTerm device attribute 7, or when detection was silent and the user's mouse setting is on; otherwise left out. `PREF_MOUSE=0` when the user's mouse setting (`MOUSE`) is off. Today that setting is Synchronet's only record of mouse support, answering "Does your terminal support mouse reporting"; the to-do below separates capability from consent.
   - `TIME_LEFT` from the user's remaining time in this session, which Synchronet already shortens for an upcoming timed event, plus the door's extra time, and capped at the door's maximum time; omitted for the sysop, who has no time limit. For a door with free time (`XTRN_FREETIME`), where the user's clock stops while in it, the value is the lesser of the door's maximum time and the time until the next timed event, and is omitted when neither applies, since the user's remaining time would make the door exit when Synchronet wouldn't have.
   - `IDLE_LIMIT` from the door's maximum inactivity setting when nonzero, otherwise the Terminal Server's; omitted when both are zero.
@@ -709,7 +711,7 @@ Doors and message editors both have the "Support UTF-8 Encoding" toggle (`XTRN_U
 
 Work Synchronet needs beyond writing the file itself, before every key above can be filled in:
 
-- [ ] **`TERM_SIXEL` for terminals other than CTerm:** parse the standard device attributes reply (`CSI ? <params> c`) in `answer.cpp`, which today drops it, and store whether it lists 4 on `Terminal`.
+- [x] **`TERM_SIXEL` for terminals other than CTerm:** parse the standard device attributes reply (`CSI ? <params> c`) in `answer.cpp` and store whether it lists 4 on `Terminal` (#1406).
 - [x] **`TERM_CTERM` for forked CTerms:** store a fork's third revision field (#1250).
 - [ ] **`TERM_MOUSE` and `PREF_MOUSE`:** detect mouse capability once per session (CTerm device attribute 7; DECRQM requests for modes 1006 and 1016 on other terminals) and keep it on the `Terminal` object, like the audio capabilities, never in `autoterm`: `Terminal::get_flags()` merges the user's manual flags into the detected ones with OR, so a detected `MOUSE` flag would override a user's "no". The user's `MOUSE` setting then means consent ("use the mouse"), not capability: reword the new-user and Terminal Settings question to match, default the answer from detection, and skip it when detection says the terminal can't. Hot-spots and mouse scrolling need both the setting and the capability.
 - [ ] **`TERM_RIP`:** keep the RIPscrip version from the logon detection reply (`RIPSCRIP015400`), which Synchronet logs today but doesn't store.

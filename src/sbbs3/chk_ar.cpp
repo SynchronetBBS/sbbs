@@ -188,6 +188,36 @@ bool sbbs_t::ar_exp(const uchar **ptrptr, user_t* user, client_t* client)
 					noaccess_val = MOUSE;
 				}
 				break;
+			case AR_MIDI:
+				if (!term->midi || (user->misc & NO_SOUND))
+					result = _not;
+				else
+					result = !_not;
+				if (!result) {
+					noaccess_str = text[NoAccessTerminal];
+					noaccess_val = 0;
+				}
+				break;
+			case AR_JXL:
+				if (!term->jxl)
+					result = _not;
+				else
+					result = !_not;
+				if (!result) {
+					noaccess_str = text[NoAccessTerminal];
+					noaccess_val = 0;
+				}
+				break;
+			case AR_SIXEL:
+				if (!term->sixel)
+					result = _not;
+				else
+					result = !_not;
+				if (!result) {
+					noaccess_str = text[NoAccessTerminal];
+					noaccess_val = 0;
+				}
+				break;
 			case AR_WIP:
 				result = _not;
 				if (!result) {

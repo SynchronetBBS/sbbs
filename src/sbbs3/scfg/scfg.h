@@ -95,6 +95,8 @@
 		"`Boolean parameters` (no value):\n"                                          \
 		"SYSOP             Sysop (level 90+ or temporary sysop)\n"                    \
 		"GUEST             Guest (G restriction) or not logged-in\n"                  \
+		"SUBOP             Operator of the current sub-board, or a sysop\n"           \
+		"DIROP             Operator of the current file directory, or a sysop\n"      \
 		"QNODE             QWK network node (Q restriction)\n"                        \
 		"EXPERT            Expert menu mode\n"                                        \
 		"QUIET             Quiet mode\n"                                              \
@@ -103,6 +105,9 @@
 		"RIP        $*     RIPscrip terminal\n"                                       \
 		"SOUND             Terminal plays sounds and the user allows them\n"          \
 		"MOUSE             Terminal supports mouse hot-spots\n"                       \
+		"SIXEL             Terminal supports Sixel graphics\n"                        \
+		"JXL               Terminal displays JPEG XL images\n"                        \
+		"MIDI              Terminal plays MIDI files and the user allows sounds\n"    \
 		"ACTIVE INACTIVE DELETED     User account status\n"                           \
 		"PETSCII ASCII CP437 UTF8    Terminal character set\n"                        \
 		"DOS OS2 WIN32 UNIX LINUX    Operating system the BBS is running on\n"        \

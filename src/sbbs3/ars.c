@@ -516,6 +516,18 @@ uchar* arstr(ushort* count, const char* str, scfg_t* cfg, uchar* ar_buf)
 				artype = AR_MOUSE;
 				i += 4;
 			}
+			else if (!strnicmp(str + i, "SIXEL", 5)) {
+				artype = AR_SIXEL;
+				i += 4;
+			}
+			else if (!strnicmp(str + i, "MIDI", 4)) {
+				artype = AR_MIDI;
+				i += 3;
+			}
+			else if (!strnicmp(str + i, "JXL", 3)) {
+				artype = AR_JXL;
+				i += 2;
+			}
 
 			if (n != i)        /* one of the above */
 			{

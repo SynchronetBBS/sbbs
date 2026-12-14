@@ -96,6 +96,25 @@ check_pubkey(scfg_t *cfg, int unum, char *pkey, size_t pksz)
 	return false;
 }
 
+// Does a device attributes reply, e.g. "[?62;4;22c" (DA1) or "[<0;1;4c" (CTDA),
+// list attr? The first parameter (DA1's terminal class, CTDA's 0) is skipped.
+static bool
+da_reply_has_attr(const char* p, char intro, unsigned long attr)
+{
+	if (p[0] != '[' || p[1] != intro || *lastchar(p) != 'c')
+		return false;
+	p += 2;
+	p += strspn(p, "0123456789");
+	while (*p == ';') {
+		char*         end;
+		unsigned long val = strtoul(++p, &end, 10);
+		if (end != p && val == attr)
+			return true;
+		p = end;
+	}
+	return false;
+}
+
 bool sbbs_t::answer()
 {
 	char      str[MAX_PATH + 1], str2[MAX_PATH + 1], c;
@@ -632,8 +651,11 @@ bool sbbs_t::answer()
 			 */
 			term_out( "\r\n"      /* locate cursor at column 1 */
 			        "\x1b[s"    /* save cursor position (necessary for HyperTerm auto-ANSI) */
-			        "\x1b[0c"   /* Request CTerm version */
+			        "\x1b[0c"   /* Request CTerm version, or device attributes (DA1) */
+			        "\x1b[<0c"  /* Request CTerm device attributes (CTDA) */
 			        "\x1b_SyncTERM:Q;libsndfile\x1b\\"  /* Query terminal audio-file support */
+			        "\x1b_SyncTERM:Q;JXL\x1b\\"  /* Query terminal JPEG XL support */
+			        "\x1b_SyncTERM:Q;midi\x1b\\"  /* Query terminal MIDI playback support */
 			        "\x1b[255B" /* locate cursor as far down as possible */
 			        "\x1b[255C" /* locate cursor as far right as possible */
 			        "\x1b[30;40m" // black on black
@@ -688,9 +710,12 @@ bool sbbs_t::answer()
 				char*    tokenizer = NULL;
 				char*    p = strtok_r(str, "\x1b", &tokenizer);
 				unsigned cursor_pos_report = 0;
+				bool     ctda_pixelops = false;
 				while (p != NULL) {
 					int      x, y;
 					unsigned fork = 0;
+					unsigned jxl_state;
+					unsigned midi_state;
 
 					if (terminal[0] == 0)
 						SAFECOPY(terminal, "ANSI");
@@ -719,6 +744,19 @@ bool sbbs_t::answer()
 							lprintf(LOG_INFO, "received CTerm version report: %u.%u", x, y);
 						term->cterm_version = (x * 1000) + y;
 						term->cterm_fork = fork;
+					} else if (sscanf(p, "[=1;%u", &jxl_state) == 1 && strcmp(lastchar(p) - 1, "-n") == 0) {
+						lprintf(LOG_DEBUG, "received terminal JPEG XL support report: %u", jxl_state);
+						term->jxl = (jxl_state == 1);
+					} else if (sscanf(p, "[=7;102;%u", &midi_state) == 1 && *lastchar(p) == 'n') {
+						lprintf(LOG_DEBUG, "received terminal MIDI support report: %u", midi_state);
+						term->midi = (midi_state == 1);
+					} else if (da_reply_has_attr(p, '?', 4)) {
+						lprintf(LOG_DEBUG, "received device attributes report: Sixel supported");
+						term->sixel = true;
+					} else if (da_reply_has_attr(p, '<', 4)) {
+						lprintf(LOG_DEBUG, "received CTerm device attributes report: pixel operations supported");
+						term->sixel = true;
+						ctda_pixelops = true;
 					} else {
 						int audio_state = termaudio_parse_audio_state(p);
 						if (audio_state >= 0) {
@@ -730,6 +768,8 @@ bool sbbs_t::answer()
 					}
 					p = strtok_r(NULL, "\x1b", &tokenizer);
 				}
+				// SyncTERM's APC PPM commands arrived in CTerm 1.316
+				term->ppm = ctda_pixelops && term->cterm_version >= 1316;
 			}
 
 			rioctl(IOFI); /* flush left-over or late response chars */

@@ -52,6 +52,12 @@
 - New `SUBOP` and `DIROP` ARS keywords: true when the user is a sub-board
   or file directory operator (sysops included) of the current sub or
   directory, so a menu can show operator-only commands to sub-ops (#1474)
+- New `SIXEL`, `JXL` and `MIDI` ARS keywords: `SIXEL` is true when the
+  user's terminal reported Sixel graphics support at logon, for any
+  Sixel-capable terminal (e.g. xterm, foot, WezTerm, Windows Terminal),
+  not just SyncTERM; `JXL` when it can display JPEG XL images; `MIDI`
+  when it can play MIDI files and the user has not turned sound off
+  (#1406)
 
 - Optional **internal MQTT 5.0 broker** built into Synchronet (no
   external libmosquitto dependency)
@@ -1731,6 +1737,10 @@
   forked CTerm's (e.g. TERMinator's) version report, also written to the
   `BBSDEV.DRP` drop file; `console.cterm_version` still holds the
   CTerm version the fork was based on
+- New `console.sixel`, `console.ppm`, `console.jxl` and `console.midi`
+  properties: the terminal's Sixel, PPM and JPEG XL image support and
+  MIDI playback, as detected at logon; `cterm_lib.js` `supports_sixel()`
+  and `supports_jpegxl()` use them
 - New `system.qwk_pack()` and `system.qwk_unpack()` methods create or
   import a QWK/REP packet for a user (by number) or a QWKnet hub (by ID)
 - `console.ansi()` renamed `console.attrstr()` (`ansi()` remains as an
