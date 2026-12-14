@@ -4,7 +4,7 @@
  *
  * Author: Eric Oulashin (AKA Nightfox)
  * BBS: Digital Distortion
- * BBS address: digdist.bbsindex.com
+ * BBS address: digitaldistortionbbs.com (or digdist.synchro.net)
  *
  */
 
@@ -33,9 +33,10 @@ load(js.exec_dir + "dd_arc_viewer_cleanup.js");
 
 
 // Version information
-var gDDArcViewerVersion = "1.07";
-var gDDArcViewerVerDate = "2026-03-07";
+var gDDArcViewerVersion = "1.08";
+var gDDArcViewerVerDate = "2026-12-14";
 var gDDArcViewerProgName = "Digital Distortion Archive Viewer";
+var gThisScriptFilename = "dd_arc_viewer.js";
 
 
 // Keyboard keys
@@ -59,6 +60,9 @@ var gArchiveClassIsAvailable = (typeof(Archive) === "function");
 // (strings), and the values will be the OS command to view the file.
 var gViewableFileTypes = {
 };
+// Wildcard viewable-file patterns from file.ini, in configuration order.
+// Exact extensions are stored directly in gViewableFileTypes.
+var gSCFGFileTypePatterns = [];
 
 // General configuration
 var gGenConfig = {
@@ -202,6 +206,10 @@ function ViewableFile(pExtension, pViewCmd, pExtractCmd)
 	// If isText is true, then the file is a text file; otherwise,
 	// treat it as a compressed archive.
 	this.isText = false;
+	// When true, view the file by running the Synchronet view command
+	// interactively.  This is used for viewable file types imported from
+	// file.ini, such as audio and image viewers.
+	this.interactiveView = false;
 
 	// If pExtension, pViewCmd, or pExtractCmd are valid, then use them to set
 	// the object parameters.
@@ -285,9 +293,15 @@ function ReadConfig()
 				// Only use the view command if it doesn't run this script
 				var viewCmdUpper = SCFGFileCmds[SCFGFilenameExt].viewCmd.toUpperCase();
 				if (viewCmdUpper.indexOf(gThisScriptFilename.toUpperCase()) < 0)
+				{
 					viewableFile.viewCmd = SCFGFileCmds[SCFGFilenameExt].viewCmd;
+					// A Synchronet viewable file type with no extractor is a
+					// file the archive viewer should open with that view command.
+					if (viewableFile.extractCmd.length == 0)
+						viewableFile.interactiveView = true;
+				}
 			}
-			gViewableFileTypes[filenameExt] = viewableFile;
+			gViewableFileTypes[SCFGFilenameExt] = viewableFile;
 		}
 	}
 
@@ -381,8 +395,12 @@ function sizeStrToBytes(pSizeStr)
 	numBytes = Math.floor(numBytes);
 	return numBytes;
 }
-// Returns an object of filename extensions and their extract and commands
-// (if any) as configured in SCFG > File Options > Extractable Files.
+// Returns an object of filename extensions and their extract and view
+// commands, as configured in SCFG > File Options.  Current Synchronet
+// systems store this in ctrl/file.ini.  Older systems used file.cnf.
+//
+// A viewable or extractable entry may list more than one extension,
+// separated by commas.  Each extension is stored as its own key.
 //
 // Return value: An object where the properties are filename extensions and
 //               the values are objects containing the following properties,
@@ -391,38 +409,200 @@ function sizeStrToBytes(pSizeStr)
 //               viewCmd: The configured view command for the file type
 function getFileExtractAndViewCmdsFromSCFG()
 {
-	var fileCmds = {};
+	var fileIniCmds = ReadFileIniExtractAndViewCmds();
+	if (fileIniCmds != null)
+		return fileIniCmds;
+	return ReadFileCnfExtractAndViewCmds();
+}
 
-	// See exportcfg.js for an example of using cnflib.js
-	var cnflib = load({}, "cnflib.js");
-	var file_cnf = cnflib.read("file.cnf");
-	if (typeof(file_cnf) === "object")
+// Reads extractable and viewable file types from ctrl/file.ini.
+//
+// Return value: The command object, or null if file.ini cannot be read.
+function ReadFileIniExtractAndViewCmds()
+{
+	var iniFilename = system.ctrl_dir + "file.ini";
+	var iniFile = new File(iniFilename);
+	if (!iniFile.open("r"))
+		return null;
+
+	var fileCmds = {};
+	var sections = iniFile.iniGetAllObjects();
+	iniFile.close();
+	if (sections == null)
+		return fileCmds;
+
+	for (var i = 0; i < sections.length; ++i)
 	{
-		// File extract commands
-		for (var i = 0; i < file_cnf.fextr.length; ++i)
+		var sectionName = String(sections[i].name == null ? "" : sections[i].name);
+		var sectionUpper = sectionName.toUpperCase();
+		var isExtractor = (sectionUpper.indexOf("EXTRACTOR:") == 0);
+		var isViewer = (sectionUpper.indexOf("VIEWER:") == 0);
+		if (!isExtractor && !isViewer)
+			continue;
+		if (!UserCanUseFileTypeCmd(sections[i].ars))
+			continue;
+
+		var extensions = SplitFileTypeExtensions(sections[i].extension);
+		for (var extIdx = 0; extIdx < extensions.length; ++extIdx)
 		{
-			// If the current user has access to the command, then add it.
-			if (bbs.compare_ars(file_cnf.fextr[i].ars))
+			var filenameExt = extensions[extIdx];
+			if (!fileCmds.hasOwnProperty(filenameExt))
+				fileCmds[filenameExt] = {};
+			// Synchronet uses the first matching entry, so keep the first
+			// command found for each extension.
+			if (isExtractor && !fileCmds[filenameExt].hasOwnProperty("extractCmd") && typeof(sections[i].cmd) === "string")
+				fileCmds[filenameExt].extractCmd = sections[i].cmd;
+			if (isViewer && !fileCmds[filenameExt].hasOwnProperty("viewCmd") && typeof(sections[i].cmd) === "string")
 			{
-				var filenameExt = file_cnf.fextr[i].extension.toUpperCase();
-				if (!fileCmds.hasOwnProperty(filenameExt)) fileCmds[filenameExt] = {};
-				fileCmds[filenameExt].extractCmd = file_cnf.fextr[i].cmd;
-			}
-		}
-		// File view commands
-		for (var i = 0; i < file_cnf.fview.length; ++i)
-		{
-			// If the current user has access to the command, then add it.
-			if (bbs.compare_ars(file_cnf.fview[i].ars))
-			{
-				var filenameExt = file_cnf.fview[i].extension.toUpperCase();
-				if (!fileCmds.hasOwnProperty(filenameExt)) fileCmds[filenameExt] = {};
-				fileCmds[filenameExt].viewCmd = file_cnf.fview[i].cmd;
+				fileCmds[filenameExt].viewCmd = sections[i].cmd;
+				if (filenameExt.indexOf("*") >= 0 || filenameExt.indexOf("?") >= 0)
+					gSCFGFileTypePatterns.push(filenameExt);
 			}
 		}
 	}
 
 	return fileCmds;
+}
+
+// Reads extractable and viewable file types from the older file.cnf file.
+//
+// Return value: An object of filename extensions and their commands.
+function ReadFileCnfExtractAndViewCmds()
+{
+	var fileCmds = {};
+
+	// See exportcfg.js for an example of using cnflib.js
+	var cnflib = load({}, "cnflib.js");
+	var file_cnf = cnflib.read("file.cnf");
+	if (typeof(file_cnf) === "object" && file_cnf != null)
+	{
+		// File extract commands
+		if (file_cnf.fextr != null)
+		{
+			for (var i = 0; i < file_cnf.fextr.length; ++i)
+			{
+				if (UserCanUseFileTypeCmd(file_cnf.fextr[i].ars))
+				{
+					var extractExts = SplitFileTypeExtensions(file_cnf.fextr[i].extension);
+					for (var extractIdx = 0; extractIdx < extractExts.length; ++extractIdx)
+					{
+						var extractExt = extractExts[extractIdx];
+						if (!fileCmds.hasOwnProperty(extractExt))
+							fileCmds[extractExt] = {};
+						if (!fileCmds[extractExt].hasOwnProperty("extractCmd"))
+							fileCmds[extractExt].extractCmd = file_cnf.fextr[i].cmd;
+					}
+				}
+			}
+		}
+		// File view commands
+		if (file_cnf.fview != null)
+		{
+			for (var viewIdx = 0; viewIdx < file_cnf.fview.length; ++viewIdx)
+			{
+				if (UserCanUseFileTypeCmd(file_cnf.fview[viewIdx].ars))
+				{
+					var viewExts = SplitFileTypeExtensions(file_cnf.fview[viewIdx].extension);
+					for (var viewExtIdx = 0; viewExtIdx < viewExts.length; ++viewExtIdx)
+					{
+						var viewExt = viewExts[viewExtIdx];
+						if (!fileCmds.hasOwnProperty(viewExt))
+							fileCmds[viewExt] = {};
+						if (!fileCmds[viewExt].hasOwnProperty("viewCmd"))
+						{
+							fileCmds[viewExt].viewCmd = file_cnf.fview[viewIdx].cmd;
+							if (viewExt.indexOf("*") >= 0 || viewExt.indexOf("?") >= 0)
+								gSCFGFileTypePatterns.push(viewExt);
+						}
+					}
+				}
+			}
+		}
+	}
+
+	return fileCmds;
+}
+
+// Splits a Synchronet file-type extension list into uppercase extensions.
+// Commas separate extensions.  A leading dot is removed.
+//
+// Parameters:
+//  pExtensionList: One extension, or a comma-separated list.
+//
+// Return value: An array of extension strings.
+function SplitFileTypeExtensions(pExtensionList)
+{
+	var extensions = [];
+	var parts = String(pExtensionList == null ? "" : pExtensionList).split(",");
+	for (var i = 0; i < parts.length; ++i)
+	{
+		var ext = parts[i].replace(/^\s+|\s+$/g, "").toUpperCase();
+		if (ext.charAt(0) == ".")
+			ext = ext.substr(1);
+		if (ext.length > 0)
+			extensions.push(ext);
+	}
+	return extensions;
+}
+
+// Returns whether the current user meets a file-type ARS string.
+//
+// Parameters:
+//  pARS: The configured access requirements string.
+//
+// Return value: Boolean.
+function UserCanUseFileTypeCmd(pARS)
+{
+	if (typeof(bbs) === "undefined" || bbs == null || typeof(bbs.compare_ars) !== "function")
+		return true;
+	return bbs.compare_ars(pARS == null ? "" : String(pARS));
+}
+
+// Returns whether a filename extension matches a configured extension.
+// Matching is case-insensitive.  The configured extension may contain
+// Synchronet wildcards.
+//
+// Parameters:
+//  pFilenameExt: The extension from the filename, without a leading dot.
+//  pConfiguredExt: The configured extension or wildcard pattern.
+//
+// Return value: Boolean.
+function FileExtensionMatches(pFilenameExt, pConfiguredExt)
+{
+	var filenameExt = String(pFilenameExt == null ? "" : pFilenameExt).toUpperCase();
+	var configuredExt = String(pConfiguredExt == null ? "" : pConfiguredExt).toUpperCase();
+	if (filenameExt.length == 0 || configuredExt.length == 0)
+		return false;
+	if (filenameExt == configuredExt)
+		return true;
+	if (typeof(wildmatch) === "function")
+		return wildmatch("FILE." + filenameExt, "*." + configuredExt, false, false);
+	return false;
+}
+
+// Returns the viewable-file configuration for a filename extension.
+// An exact match is used first.  If none is found, wildcard patterns from
+// file.ini are checked in configuration order.
+//
+// Parameters:
+//  pFilenameExt: The filename extension, without a leading dot.
+//
+// Return value: The ViewableFile object, or null if none matches.
+function GetViewableFileType(pFilenameExt)
+{
+	var filenameExt = String(pFilenameExt == null ? "" : pFilenameExt).toUpperCase();
+	if (filenameExt.length == 0)
+		return null;
+	if (gViewableFileTypes.hasOwnProperty(filenameExt) && typeof(gViewableFileTypes[filenameExt]) === "object")
+		return gViewableFileTypes[filenameExt];
+
+	for (var i = 0; i < gSCFGFileTypePatterns.length; ++i)
+	{
+		var pattern = gSCFGFileTypePatterns[i];
+		if (FileExtensionMatches(filenameExt, pattern) && gViewableFileTypes.hasOwnProperty(pattern) && typeof(gViewableFileTypes[pattern]) === "object")
+			return gViewableFileTypes[pattern];
+	}
+	return null;
 }
 
 // Given a filename (without full path), this returns a fully-pathed configuration filename.
@@ -560,7 +740,8 @@ function extractArchiveWithExernalArc(pArchiveFilename, pFilespec, pDestDir)
 
 	// Make sure there is an external archiver command for this file type
 	var filenameExt = getFilenameExtension(arcFilename).toUpperCase();
-	if (!gViewableFileTypes.hasOwnProperty(filenameExt) || gViewableFileTypes[filenameExt].extractCmd.length == 0)
+	var archiveFileType = GetViewableFileType(filenameExt);
+	if (archiveFileType == null || archiveFileType.extractCmd.length == 0)
 	{
 		retObj.success = false;
 		console.attributes = "N";
@@ -576,7 +757,7 @@ function extractArchiveWithExernalArc(pArchiveFilename, pFilespec, pDestDir)
 	// Build the extract command, and then execute it.
 	// Note: This puts double-quotes around the filename and destination dir
 	// to deal with spaces.
-	var extractCmd = gViewableFileTypes[filenameExt].extractCmd;
+	var extractCmd = archiveFileType.extractCmd;
 	var command = extractCmd.replace("%FILENAME%", "\"" + arcFilename + "\"");
 	if (typeof(pFilespec) === "string" && pFilespec.length > 0)
 		command = command.replace("%FILESPEC%", "\"" + pFilespec + "\"");
@@ -632,8 +813,9 @@ function viewFile(pFilename, pWorkDir)
 		{
 		}
 	}
+	var viewableFileType = GetViewableFileType(filenameExt);
 	// If the filename extension is unknown, then output an error and exit.
-	if (!libarchiveRecognizesFile && !(gViewableFileTypes.hasOwnProperty(filenameExt) && typeof(gViewableFileTypes[filenameExt]) === "object"))
+	if (!libarchiveRecognizesFile && viewableFileType == null)
 	{
 		console.print("\x01n\x01c\x01hError: \x01n\x01cThe filename extension (" + filenameExt + ") is unknown.\r\n\x01p");
 		retObj.errorCode = 4;
@@ -643,13 +825,16 @@ function viewFile(pFilename, pWorkDir)
 	// Get the filename without the full path in front.
 	var justFilename = file_getname(pFilename);
 
-	// If the file is a text file, then view it using the VIEW command.
-	// Otherwise, treat it as an archive: Extract it and list the files.
-	if (!libarchiveRecognizesFile && gViewableFileTypes[filenameExt].isText)
+	// If the file is a text file, or a Synchronet viewable file type,
+	// then view it with the configured view command.  Otherwise, treat
+	// it as an archive: Extract it and list the files.
+	if (!libarchiveRecognizesFile && viewableFileType != null && (viewableFileType.isText || viewableFileType.interactiveView))
 	{
 		// If file size limit is in effect and the file is too big, then refuse
-		// to view it.
-		if ((gGenConfig.maxTextFileSize > 0) && (file_size(pFilename) > gGenConfig.maxTextFileSize))
+		// to view it.  This limit applies to text files from the archive
+		// viewer configuration.  Synchronet viewable file types use their
+		// own viewer limits.
+		if (viewableFileType.isText && (gGenConfig.maxTextFileSize > 0) && (file_size(pFilename) > gGenConfig.maxTextFileSize))
 		{
 			console.print("\x01n\x01c\x01hError: \x01n\x01cThe file is too big to view.\r\n\x01p");
 			retObj.errorCode = 8;
@@ -672,7 +857,7 @@ function viewFile(pFilename, pWorkDir)
 		// If the Archive class isn't available (added in Synchronet 3.19) and there
 		// is no extract command specified for the archive type, then output an error
 		// and exit.
-		if (!gArchiveClassIsAvailable && (!gViewableFileTypes.hasOwnProperty(filenameExt) || gViewableFileTypes[filenameExt].extractCmd.length == 0))
+		if (!gArchiveClassIsAvailable && (viewableFileType == null || viewableFileType.extractCmd.length == 0))
 		{
 			console.print("\x01n\x01c\x01hError: \x01n\x01cNo extract command is defined for " +
 			              filenameExt + " files.\r\n\x01p");
@@ -1127,8 +1312,23 @@ function viewUsingVIEWCmd(pFilename, pFilenameExt)
 	// Make sure all the slashes in the filename are correct for the platform.
 	//var filename = fixPathSlashes(pFilename);
 
-	// Get the view command with %FILENAME% replaced by the actual filename.
-	var viewCmd = gViewableFileTypes[pFilenameExt].viewCmd.replace("%FILENAME%", pFilename);
+	var viewableFileType = GetViewableFileType(pFilenameExt);
+	if (viewableFileType == null || viewableFileType.viewCmd.length == 0)
+	{
+		console.print("\x01n\x01c\x01hError: \x01n\x01cNo view command is defined for " + pFilenameExt + " files.\r\n\x01p");
+		return;
+	}
+
+	// Get the view command with the filename placeholders replaced.
+	var viewCmd = BuildConfiguredViewCommand(viewableFileType.viewCmd, pFilename);
+	// Synchronet view commands, including JavaScript and Baja viewers, need
+	// to run on the user's terminal.  Capturing their output would hide an
+	// interactive viewer such as the audio player.
+	if (viewableFileType.interactiveView || viewCmd.charAt(0) == "?" || viewCmd.charAt(0) == "*")
+	{
+		bbs.exec(viewCmd);
+		return;
+	}
 	// Execute the view command, get its output, and display the output.
 	var outputArray = execCmdWithOutput(viewCmd);
 	if (outputArray.length > 0)
@@ -1643,6 +1843,27 @@ function trimSpaces(pString, pLeading, pMultiple, pTrailing)
 		pString = pString.replace(/(\s*$)/gi,"");
 
 	return pString;
+}
+
+// Builds a view command by replacing Synchronet and archive-viewer filename
+// placeholders with the file path.
+//
+// Parameters:
+//  pCommand: The configured view command.
+//  pFilename: The full path of the file to view.
+//
+// Return value: The command line to execute.
+function BuildConfiguredViewCommand(pCommand, pFilename)
+{
+	var filename = String(pFilename == null ? "" : pFilename);
+	if (/[\s"]/.test(filename))
+		filename = "\"" + filename.replace(/"/g, "") + "\"";
+
+	var command = String(pCommand == null ? "" : pCommand);
+	command = command.replace(/%FILENAME%/gi, filename);
+	command = command.replace(/%f/gi, filename);
+	command = command.replace(/%s/gi, filename);
+	return command;
 }
 
 // Returns a filename's extension in uppercase.  Always returns a string.
