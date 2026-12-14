@@ -1124,8 +1124,9 @@
   - `CONNECT` (= `CONN`)
   - `ID` (= `QWKID`)
   - `ENTER` (approximate alias of `PAUSE`)
-- New Wildcat!-style conditional display @-codes
-  (issue #941): `@IFSEC=ars@` / `@ELSE@` / `@ENDIF@`
+- New conditional display @-codes: `@IF:ars@` / `@ELSEIF:ars@` /
+  `@ELSE@` / `@ENDIF@`, with `@IFSEC=ars@` as the Wildcat!-compatible
+  alias of `@IF:ars@` (issues #941, #1491)
 - `FILE_NAME` and `FILE_WEB_PATH` now expand to `<sys_id>.QWK` by
   default (issue #1133)
 - New text.dat strings:

@@ -707,6 +707,7 @@ public:
 	char	terminal[TELNET_TERM_MAXLEN+1]{};	// <- answer() writes to this
 	uint	line_delay=0;	/* Delay duration (ms) after each line sent */
 	uint	console = 0;	/* Defines current Console settings */
+	bool	cond_taken = false;	// An @IF@/@ELSEIF@ branch was taken in the current block
 	char 	wordwrap[TERM_COLS_MAX + 1]{};	/* Word wrap buffer */
 	time_t	now=0,			/* Used to store current time in Unix format */
 			last_sysop_auth=0,/* Time sysop was last authenticated */

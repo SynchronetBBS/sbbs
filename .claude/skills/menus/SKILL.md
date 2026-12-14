@@ -278,6 +278,7 @@ Example: `@DATE:%Y-%m-%d\x20%H:%M:%S@` → `2026-05-17 12:34:56`.
 `@SYSONLY@` — toggle off/on for non-sysops
 `@SHOW:ars@` — show following only if user matches ARS (e.g. `@SHOW:LEVEL40@`)
 `@SHOW@` — turn display back on for all users
+`@IF:ars@` … `@ELSEIF:ars@` … `@ELSE@` … `@ENDIF@` — multi-way conditional block; first matching branch shows (e.g. `Good @IF:!TIME12:00@morning@ELSEIF:!TIME18:00@afternoon@ELSE@evening@ENDIF@`). `=` may replace `:` (`@IF=ars@`, `@ELSEIF=ars@`); `@IFSEC=ars@` is the Wildcat!-compatible alias of `@IF:ars@`. No white-space inside the code (write `!TIME12:00`, `&` for AND; not `NOT TIME 12:00`). Blocks do **not** nest; display is restored when the file finishes.
 `@ONOFF:ars@` — emit "On" or "Off" by ARS
 `@YESNO:ars@` — emit "Yes" or "No" by ARS
 

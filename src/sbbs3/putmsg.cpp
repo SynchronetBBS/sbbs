@@ -40,6 +40,7 @@ char sbbs_t::putmsg(const char *buf, int mode, int org_cols, JSObject* obj)
 	uint             tmpatr;
 	uint             org_line_delay = line_delay;
 	uint             orgcon = console;
+	bool             org_cond_taken = cond_taken;
 	uint             sys_status_sav = sys_status;
 	enum output_rate output_rate = term->cur_output_rate;
 
@@ -51,7 +52,9 @@ char sbbs_t::putmsg(const char *buf, int mode, int org_cols, JSObject* obj)
 		sys_status |= SS_PAUSEOFF;
 
 	ansiParser.reset();
+	cond_taken = false;
 	char ret = putmsgfrag(buf, mode, org_cols, obj);
+	cond_taken = org_cond_taken;
 	hot_attr = 0;
 	if (ansiParser.current_state() != ansiState_none)
 		lprintf(LOG_DEBUG, "Incomplete ANSI stripped from end");
@@ -612,38 +615,60 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 					l += 9;
 					continue;
 				}
-				// Wildcat!-style conditional display blocks: @IFSEC=ars@ ... @ELSE@ ... @ENDIF@
+				// Conditional display blocks: @IF:ars@ ... @ELSEIF:ars@ ... @ELSE@ ... @ENDIF@
+				// (or '=' in place of ':'). @IFSEC=ars@ is the Wildcat!-compatible alias of @IF:ars@.
 				// The argument is a Synchronet Access Requirement String (e.g. SYSOP, LEVEL40),
 				// not a Wildcat! security-profile name. As in Wildcat!, these do not nest; the
 				// output-suppression flag is restored when this msg/file finishes rendering.
-				if (memcmp(str + l, "@IFSEC=", 7) == 0 || memcmp(str + l, "@IFSEC:", 7) == 0) {
-					char* end = strchr(str + l + 7, '@');
-					if (end != NULL) {
-						char arsbuf[128];
-						size_t arslen = end - (str + l + 7);
-						if (arslen >= sizeof(arsbuf))
-							arslen = sizeof(arsbuf) - 1;
-						memcpy(arsbuf, str + l + 7, arslen);
-						arsbuf[arslen] = 0;
-						uchar* ar = arstr(NULL, arsbuf, &cfg, NULL);
-						if (ar != NULL) {
-							if (!chk_ar(ar, &useron, &client))
-								console |= CON_ECHO_OFF;
-							else
-								console &= ~CON_ECHO_OFF;
-							free(ar);
+				{
+					size_t prefix = 0;
+					bool   elseif = false;
+					if (memcmp(str + l, "@IF:", 4) == 0 || memcmp(str + l, "@IF=", 4) == 0)
+						prefix = 4;
+					else if (memcmp(str + l, "@IFSEC=", 7) == 0 || memcmp(str + l, "@IFSEC:", 7) == 0)
+						prefix = 7;
+					else if (memcmp(str + l, "@ELSEIF:", 8) == 0 || memcmp(str + l, "@ELSEIF=", 8) == 0) {
+						prefix = 8;
+						elseif = true;
+					}
+					char* end = prefix ? strchr(str + l + prefix, '@') : NULL;
+					// Like other @-codes, no white-space allowed before the terminating '@'
+					if (end != NULL && strcspn(str + l + prefix, " \t\r\n") >= (size_t)(end - (str + l + prefix))) {
+						if (elseif && cond_taken)
+							console |= CON_ECHO_OFF;
+						else {
+							char   arsbuf[128];
+							size_t arslen = end - (str + l + prefix);
+							if (arslen >= sizeof(arsbuf))
+								arslen = sizeof(arsbuf) - 1;
+							memcpy(arsbuf, str + l + prefix, arslen);
+							arsbuf[arslen] = 0;
+							uchar* ar = arstr(NULL, arsbuf, &cfg, NULL);
+							if (ar != NULL) {
+								if (!chk_ar(ar, &useron, &client))
+									console |= CON_ECHO_OFF;
+								else
+									console &= ~CON_ECHO_OFF;
+								free(ar);
+							}
+							cond_taken = !(console & CON_ECHO_OFF);
 						}
 						l = (end - str) + 1;
 						continue;
 					}
 				}
-				if (memcmp(str + l, "@ELSE@", 6) == 0) {   // Wildcat! - invert the current @IFSEC@ condition
-					console ^= CON_ECHO_OFF;
+				if (memcmp(str + l, "@ELSE@", 6) == 0) {   // Display only if no prior @IF@/@ELSEIF@ branch was taken
+					if (cond_taken)
+						console |= CON_ECHO_OFF;
+					else
+						console &= ~CON_ECHO_OFF;
+					cond_taken = true;
 					l += 6;
 					continue;
 				}
-				if (memcmp(str + l, "@ENDIF@", 7) == 0) {  // Wildcat! - end conditional, resume display for all
+				if (memcmp(str + l, "@ENDIF@", 7) == 0) {  // End conditional, resume display for all
 					console &= ~CON_ECHO_OFF;
+					cond_taken = false;
 					l += 7;
 					continue;
 				}
