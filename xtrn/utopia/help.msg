@@ -169,6 +169,8 @@ occasions, you will be rewarded handsomely.
 #Gameplay Tips#
 
 ù Moving the cursor over an item will show its current health in the legend
+ù An item near the end of its life (to age, drought or damage) turns red on
+  the map, Animals turn gray, and Crops wither until Rain revives them
 ù Moving the cursor over a Merchant or Pirate ship will show its purse value
 ù PT Boats and Trawlers are anchored when they are built, use the 'L' key to
   lift (weigh) the anchor and set sail; the anchor can be (L)owered again later
@@ -194,6 +196,14 @@ occasions, you will be rewarded handsomely.
 
 Background music: "Pirate Game Tune", composed in 2015 by Tozan (CC0 License
 or Public Domain).
+
+Hawaiian Islands music: "Hawaiian Sea" by alanajordan (Pixabay Content
+License).
+
+Rebel uprising music: "Dream Raid Part I", music by Matthew Pablo,
+www.matthewpablo.com (CC-BY 3.0 License).
+
+End of term music: "Final Stand" by iamoneabe (CC0 License or Public Domain).
 
 #Finally#
 

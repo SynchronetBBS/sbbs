@@ -863,6 +863,7 @@ void js_register_com_docs(jsdoc_registry_t* reg)
 {
 	{
 		jsdoc_object_t obj = {"COM", js_com_desc, 31501, js_com_properties, js_com_functions, NULL, js_com_desc_ctor, NULL, 0, NULL};
+		obj.kind = JSDOC_KIND_CLASS;
 
 		jsdoc_registry_add(reg, &obj);
 	}

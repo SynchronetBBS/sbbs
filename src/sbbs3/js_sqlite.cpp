@@ -4316,6 +4316,7 @@ void js_register_sqlite_docs(jsdoc_registry_t* reg)
 {
 	{
 		jsdoc_object_t obj = {"SQLite", js_sqlite_desc, 32200, js_sqlite_conn_properties, js_sqlite_conn_functions, NULL, js_sqlite_desc_ctor, NULL, 0, NULL};
+		obj.kind = JSDOC_KIND_CLASS;
 
 		jsdoc_registry_add(reg, &obj);
 	}
@@ -4331,31 +4332,37 @@ void js_register_sqlite_docs(jsdoc_registry_t* reg)
 	}
 	{
 		jsdoc_object_t obj = {"SQLiteStatement", js_sqlitestmt_desc, 32200, js_sqlite_stmt_properties, js_sqlite_stmt_functions, NULL, NULL, NULL, 0, NULL};
+		obj.kind = JSDOC_KIND_CLASS;
 
 		jsdoc_registry_add(reg, &obj);
 	}
 	{
 		jsdoc_object_t obj = {"SQLiteRow", js_sqliterow_desc, 32200, js_sqlite_row_properties, NULL, NULL, NULL, NULL, 0, NULL};
+		obj.kind = JSDOC_KIND_CLASS;
 
 		jsdoc_registry_add(reg, &obj);
 	}
 	{
 		jsdoc_object_t obj = {"SQLiteValue", js_sqlitevalue_desc, 32200, js_sqlite_value_properties, js_sqlite_value_functions, NULL, NULL, NULL, 0, NULL};
+		obj.kind = JSDOC_KIND_CLASS;
 
 		jsdoc_registry_add(reg, &obj);
 	}
 	{
 		jsdoc_object_t obj = {"SQLiteTable", js_sqlitetable_desc, 32200, js_sqlite_table_properties, js_sqlite_table_functions, NULL, NULL, NULL, 0, NULL};
+		obj.kind = JSDOC_KIND_CLASS;
 
 		jsdoc_registry_add(reg, &obj);
 	}
 	{
 		jsdoc_object_t obj = {"SQLiteTable.columns", NULL, 0, NULL, NULL, NULL, NULL, NULL, 0, js_sqlitetable_columns_doc_properties};
+		obj.kind = JSDOC_KIND_ARRAY;
 
 		jsdoc_registry_add(reg, &obj);
 	}
 	{
 		jsdoc_object_t obj = {"SQLiteRecord", js_sqliterecord_desc, 32200, NULL, js_sqlite_record_functions, NULL, NULL, NULL, 0};
+		obj.kind = JSDOC_KIND_CLASS;
 
 		jsdoc_registry_add(reg, &obj);
 	}

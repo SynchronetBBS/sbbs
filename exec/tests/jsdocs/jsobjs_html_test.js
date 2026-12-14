@@ -52,16 +52,18 @@ function fixture()
 			{ name: "User.stats", desc: "Statistics", ver: 31100, ctor: null,
 			  properties: [{ name: "logons", readonly: true, enumerable: true, ver: 31100, type: "number", desc: "Logons" }],
 			  methods: [], constants: [] },
-			{ name: "Bare", desc: "Nothing to show but names and types", ver: 0, ctor: "To create a new Bare object: `var b = new Bare()`",
+			{ name: "Bare", kind: "class", desc: "Nothing to show but names and types", ver: 0, ctor: "To create a new Bare object: `var b = new Bare()`",
 			  properties: [
 				{ name: "bare_a", readonly: false, enumerable: true, ver: 0, type: "number", desc: null },
 				{ name: "bare_b", readonly: false, enumerable: true, ver: 0, type: "string", desc: "" }],
 			  methods: [{ name: "bare_m", nargs: 0, returns: "", args: "", desc: null, ver: 0 }], constants: [] },
-			{ name: "Plain", desc: "Descriptions only", ver: 0, ctor: "To create a new Plain object: `var p = new Plain(a)`\n\n- *a* (optional) = the first\n- *b* (optional) = the second",
+			{ name: "Plain", kind: "array", desc: "Descriptions only", ver: 0, ctor: "To create a new Plain object: `var p = new Plain(a)`\n\n- *a* (optional) = the first\n- *b* (optional) = the second",
 			  properties: [{ name: "plain_a", readonly: false, enumerable: true, ver: 0, desc: "First" },
 				{ name: "plain_old", readonly: false, enumerable: true, ver: 0, desc: null, alias_of: "plain_a" }],
 			  methods: [{ name: "plain_m", nargs: 0, returns: "", args: "", desc: "Does it", ver: 0 },
 				{ name: "plain_m_old", nargs: 0, returns: "alias", args: null, desc: null, ver: 0, alias_of: "plain_m" }], constants: [] },
+			{ name: "Widget (class)", desc: "A class with a method", ver: 0, ctor: null, properties: [],
+			  methods: [{ name: "spin", nargs: 1, returns: "number", args: "[number turns=1]", signatures: [[{ name: "turns", type: "number", optional: true, default: "1", placeholder: false, rest: false }]], desc: "Spin it", ver: 31100 }], constants: [] },
 			{ name: "Hollow (class)", desc: null, ver: 0, ctor: null, properties: [], methods: [], constants: [] },
 			{ name: "Empty", desc: "Header only", ver: 0, ctor: null, properties: [], methods: [], constants: [] },
 			{ name: "Orphan.child", desc: "Parent not registered", ver: 0, ctor: null, properties: [], methods: [], constants: [{ name: "PLAIN_A" }, { name: "PLAIN_B" }] },
@@ -83,7 +85,10 @@ check(version_text(undefined) === "", "version_text(undefined) is empty");
 var page = render(fixture());
 
 // one section per object, unique anchors
-check(count(page, "<h2 id=") === 7, "one h2 per object");
+check(count(page, "<h2 id=") === 8, "one h2 per object");
+check(page.indexOf('<h2 id="Bare">Bare class') >= 0 && page.indexOf('<h2 id="Plain">Plain array') >= 0 && page.indexOf('<h2 id="Empty">Empty object') >= 0, "a heading names the object's kind");
+check(page.indexOf('<h2 id="Widget__class_">Widget class object') >= 0, "a (class) object is the class object");
+check(page.indexOf('<a href="#Bare">Bare class</a>') >= 0 && page.indexOf('<a href="#global">global object</a>') >= 0, "the sidebar names the kind too");
 check(page.indexOf("Hollow") < 0, "an object with no description and nothing to list is left off the page and out of the index");
 check(anchor_id("User.stats") !== anchor_id("User"), "dotted name has its own anchor");
 var ids = {}, m, re = /<h2 id="([^"]*)"/g, dup = false;
@@ -104,7 +109,10 @@ check(page.indexOf("a&lt;b") >= 0, "method name is escaped");
 check(page.indexOf("(<i>number</i> x&amp;y)") >= 0, "a method usage is rendered from its signature, escaped, with the type in italics");
 check(page.indexOf("<tt>ok</tt> and 1 &lt; 2 &amp; 3") >= 0, "a description is rendered from Markdown and its prose is escaped");
 check(page.indexOf("a<b") < 0, "no unescaped method name");
-check(page.indexOf("<tt>sigs([<i>bool</i> a=false] <i>string|number</i> b [,c=<i>current</i>] [,d...] or <i>object</i> o)</tt>") >= 0, "a usage with optionals, a union, a placeholder default, a rest argument and an overload");
+check(page.indexOf("<td><tt>sigs</tt></td><td></td><td><tt>User.sigs(") >= 0, "a method row has a name-only cell followed by the usage cell");
+check(page.indexOf("<tt>Widget.spin([<i>number</i> turns=1])</tt>") >= 0, "a class method's usage is prefixed with the class name, without \" (class)\"");
+check(page.indexOf("<tt>exit()</tt>") >= 0 && page.indexOf("global.exit") < 0, "a global function's usage has no object prefix");
+check(page.indexOf("<tt>User.sigs([<i>bool</i> a=false] <i>string|number</i> b [,c=<i>current</i>] [,d...] or <i>object</i> o)</tt>") >= 0, "a usage with optionals, a union, a placeholder default, a rest argument and an overload");
 check(page.indexOf("ignored text") < 0, "the usage comes from the signatures, not the args text");
 
 // a header-only object has no tables of its own
@@ -127,8 +135,8 @@ check(user_sect.indexOf("Properties (all read-only)") < 0, "a mixed table's head
 check(page.indexOf("read-only</span>") < 0, "no 'read-only' tag beside property names");
 check(page.indexOf("Fixed value</td>") >= 0, "the READ ONLY suffix is dropped from a read-only property's description");
 check(page.indexOf("Odd flag, <i>emphasized</i> and <b>strong</b> with a <a href=\"#User\">link</a>") >= 0, "inline Markdown in a property description is rendered");
-check(user_sect.indexOf("<th>Name</th><th>Type</th><th class=\"ro\">R/O</th><th>Description</th><th>Since</th>") >= 0, "a mixed table's header is Name, Type, R/O, Description, Since");
-check(stats_sect.indexOf("<th>Name</th><th>Type</th><th>Description</th><th>Since</th>") >= 0, "an all-read-only table's header is Name, Type, Description, Since");
+check(user_sect.indexOf("<th>Name</th><th>Type</th><th class=\"ro\">R/O</th><th>Since</th><th>Description</th>") >= 0, "a mixed table's header is Name, Type, R/O, Since, Description");
+check(stats_sect.indexOf("<th>Name</th><th>Type</th><th>Since</th><th>Description</th>") >= 0, "an all-read-only table's header is Name, Type, Since, Description");
 check(user_sect.indexOf("<tt>ro_text</tt></td><td>string</td>") >= 0, "a typed property shows its type in the second cell");
 check(user_sect.indexOf("<tt>rw_text</tt></td><td>number</td>") >= 0, "a second typed property shows its type");
 check(user_sect.indexOf("<tt>nodesc</tt></td><td></td>") >= 0, "an untyped property has an empty type cell");
@@ -173,17 +181,17 @@ check(section_of(page, "Bare").indexOf("<p>To create a new Bare object: <tt>var 
 var al = section_of(page, "Plain");
 check(al.indexOf("<td><tt>plain_old</tt>") < 0 && al.indexOf("<td><tt>plain_m_old(") < 0, "alias members have no rows of their own");
 check(al.indexOf('<tt>plain_a</tt><br><span class="also">also <tt>plain_old</tt></span>') >= 0, "a property row names its alias");
-check(al.indexOf('<tt>plain_m()</tt><br><span class="also">also <tt>plain_m_old()</tt></span>') >= 0, "a method row names its alias");
+check(al.indexOf('<tt>plain_m</tt><br><span class="also">also <tt>plain_m_old()</tt></span>') >= 0, "a method row names its alias");
 // a column whose cells are all blank is left out
 var bare_sect = section_of(page, "Bare");
 var plain_sect = page.substring(page.indexOf('<h2 id="Plain"'));
 plain_sect = plain_sect.substring(0, plain_sect.indexOf("</section>"));
 check(bare_sect.indexOf("<tr><th>Name</th><th>Type</th></tr>") >= 0, "a property table with no descriptions or versions has only Name and Type");
 check(bare_sect.indexOf("<th>Description</th>") < 0 && bare_sect.indexOf("<th>Since</th>") < 0, "its blank Description and Since columns are gone");
-check(bare_sect.indexOf("<tr><th>Method</th></tr>") >= 0, "a method table with no returns, descriptions or versions has only the Method column");
+check(bare_sect.indexOf("<tr><th>Name</th><th>Usage</th></tr>") >= 0, "a method table with no returns, descriptions or versions has only the Name and Usage columns");
 check(bare_sect.indexOf("<tr><td><tt>bare_a</tt></td><td>number</td></tr>") >= 0, "a row has only the cells of the remaining columns");
 check(plain_sect.indexOf("<tr><th>Name</th><th>Description</th></tr>") >= 0, "a property table with no types or versions has only Name and Description");
-check(plain_sect.indexOf("<tr><th>Method</th><th>Description</th></tr>") >= 0, "a method table with only descriptions has Method and Description");
+check(plain_sect.indexOf("<tr><th>Name</th><th>Usage</th><th>Description</th></tr>") >= 0, "a method table with only descriptions has Name, Usage and Description");
 check(user_sect.indexOf("<th>Type</th>") >= 0 && user_sect.indexOf("<th>Since</th>") >= 0, "a table with values in every column keeps them all");
 // since column and constants
 check(page.indexOf("v3.11b") >= 0, "method version v3.11b is shown");
@@ -201,11 +209,11 @@ check(page.indexOf('<h2 id="User"') < page.indexOf('<h2 id="Bare"') && page.inde
 // sidebar
 var nav = page.substring(page.indexOf('<nav id="sidebar">'), page.indexOf("</nav>")).replace(/\n/g, "");
 check(nav.indexOf('<nav id="sidebar">') === 0, "page has a sidebar");
-check(count(nav, '<a href="#') - count(nav, 'class="sec"') === 14, "sidebar links every object once in each of its two orders");
+check(count(nav, '<a href="#') - count(nav, 'class="sec"') === 16, "sidebar links every object once in each of its two orders");
 var nav_logical = nav.substring(nav.indexOf('<ul id="nav-logical">'), nav.indexOf('<ul id="nav-alpha">'));
 var nav_alpha = nav.substring(nav.indexOf('<ul id="nav-alpha">'));
 check(nav.indexOf('<ul id="nav-logical">') > 0 && nav.indexOf('<ul id="nav-logical">') < nav.indexOf('<ul id="nav-alpha">'), "the sidebar has a logical list followed by an alphabetical one");
-check(count(nav_logical, '<a href="#') - count(nav_logical, 'class="sec"') === 7 && count(nav_alpha, '<a href="#') - count(nav_alpha, 'class="sec"') === 7, "each sidebar list links every object once");
+check(count(nav_logical, '<a href="#') - count(nav_logical, 'class="sec"') === 8 && count(nav_alpha, '<a href="#') - count(nav_alpha, 'class="sec"') === 8, "each sidebar list links every object once");
 check(nav_logical.indexOf('href="#User"') < nav_logical.indexOf('href="#Bare"') && nav_logical.indexOf('href="#Bare"') < nav_logical.indexOf('href="#global"'),
     "the logical list follows the order of the JSON");
 var alpha_order = [ "global", "Bare", "Empty", "Orphan.child", "Plain", "User" ], alpha_pos = -1, alpha_ok = true;
@@ -395,7 +403,7 @@ function parse_new(text, doc)
 		kind = undefined;
 		for (j = 1; j < rows.length; j++) {
 			r = rows[j];
-			if (r.indexOf("<th>Method</th>") === 0)
+			if (r.indexOf("<th>Usage</th>") >= 0)
 				kind = "methods";
 			else if (r.indexOf("<th>Name</th>") === 0)
 				kind = "properties";

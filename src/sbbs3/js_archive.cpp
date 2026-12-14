@@ -740,6 +740,7 @@ void js_register_archive_docs(jsdoc_registry_t* reg)
 {
 	{
 		jsdoc_object_t obj = {"Archive", js_archive_desc, 31900, NULL, js_archive_functions, NULL, js_archive_desc_ctor, NULL, 0, js_archive_doc_properties};
+		obj.kind = JSDOC_KIND_CLASS;
 
 		jsdoc_registry_add(reg, &obj);
 	}

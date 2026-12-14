@@ -161,11 +161,30 @@ function legacy_anchors(name, suffix)
 	return r;
 }
 
+// The name the page shows for an object, with its kind: "bbs object",
+// "User class", "msg_area.grp_list array"; the static part of a class,
+// registered as "X (class)", is "X class object".
+function object_label(ob)
+{
+	if (/ \(class\)$/.test(ob.name))
+		return ob.name.replace(/ \(class\)$/, ' class object');
+	return ob.name + ' ' + (ob.kind === 'class' || ob.kind === 'array' ? ob.kind : 'object');
+}
+
+// What a usage is prefixed with: the object name ("Socket.connect(...)"),
+// minus a "(class)" or server qualifier; none for a global function.
+function usage_prefix(name)
+{
+	var base = String(name).replace(/ \(.*\)$/, '');
+
+	return base === 'global' ? '' : base + '.';
+}
+
 function render_object(ob, out)
 {
-	var j, p, m, since, nro, all_ro, mixed, names, has_type, has_desc, has_ver, parts, lines, props, meths, pal, mal;
+	var j, p, m, since, nro, all_ro, mixed, names, has_type, has_desc, has_ver, parts, lines, props, meths, pal, mal, prefix;
 
-	out.push('<section>' + legacy_anchors(ob.name, '') + '<h2 id="' + anchor_id(ob.name) + '">' + esc(ob.name)
+	out.push('<section>' + legacy_anchors(ob.name, '') + '<h2 id="' + anchor_id(ob.name) + '">' + esc(object_label(ob))
 	    + (ob.ver ? ' <span class="since">(since ' + version_text(ob.ver) + ')</span>' : '') + '</h2>');
 	if (ob.desc)
 		out.push(md_block(ob.desc));
@@ -191,14 +210,12 @@ function render_object(ob, out)
 				has_ver = true;
 		}
 		out.push(legacy_anchors(ob.name, '_properties') + '<h3 id="' + anchor_id(ob.name) + '-properties">Properties' + (all_ro ? ' (all read-only)' : '') + '</h3><table><tr><th>Name</th>'
-		    + (has_type ? '<th>Type</th>' : '') + (mixed ? '<th class="ro">R/O</th>' : '') + (has_desc ? '<th>Description</th>' : '')
-		    + (has_ver ? '<th>Since</th>' : '') + '</tr>');
+		    + (has_type ? '<th>Type</th>' : '') + (mixed ? '<th class="ro">R/O</th>' : '') + (has_ver ? '<th>Since</th>' : '') + (has_desc ? '<th>Description</th>' : '') + '</tr>');
 		for (j = 0; j < props.length; j++) {
 			p = props[j];
 			out.push('<tr><td><tt>' + esc(p.name) + '</tt>' + also(pal[p.name], '') + '</td>' + (has_type ? '<td>' + esc(p.type || '') + '</td>' : '')
 			    + (mixed ? '<td class="ro">' + (p.readonly ? '&bull;' : '') + '</td>' : '')
-			    + (has_desc ? '<td>' + md(p.desc) + '</td>' : '')
-			    + (has_ver ? '<td>' + version_text(p.ver) + '</td>' : '') + '</tr>');
+			    + (has_ver ? '<td>' + version_text(p.ver) + '</td>' : '') + (has_desc ? '<td>' + md(p.desc) + '</td>' : '') + '</tr>');
 		}
 		out.push('</table>');
 	}
@@ -213,12 +230,14 @@ function render_object(ob, out)
 			if (version_text(m.ver) !== '')
 				has_ver = true;
 		}
-		out.push(legacy_anchors(ob.name, '_methods') + '<h3 id="' + anchor_id(ob.name) + '-methods">Methods</h3><table><tr><th>Method</th>' + (has_type ? '<th>Returns</th>' : '') + (has_desc ? '<th>Description</th>' : '')
-		    + (has_ver ? '<th>Since</th>' : '') + '</tr>');
+		out.push(legacy_anchors(ob.name, '_methods') + '<h3 id="' + anchor_id(ob.name) + '-methods">Methods</h3><table><tr><th>Name</th>' + (has_type ? '<th>Returns</th>' : '') + '<th>Usage</th>'
+		    + (has_ver ? '<th>Since</th>' : '') + (has_desc ? '<th>Description</th>' : '') + '</tr>');
+		prefix = usage_prefix(ob.name);
 		for (j = 0; j < meths.length; j++) {
 			m = meths[j];
-			out.push('<tr><td><tt>' + esc(m.name) + '(' + usage_html(m) + ')</tt>' + also(mal[m.name], '()') + '</td>' + (has_type ? '<td>' + esc(m.returns || '') + '</td>' : '')
-			    + (has_desc ? '<td>' + md(m.desc) + '</td>' : '') + (has_ver ? '<td>' + version_text(m.ver) + '</td>' : '') + '</tr>');
+			out.push('<tr><td><tt>' + esc(m.name) + '</tt>' + also(mal[m.name], '()') + '</td>' + (has_type ? '<td>' + esc(m.returns || '') + '</td>' : '')
+			    + '<td><tt>' + esc(prefix) + esc(m.name) + '(' + usage_html(m) + ')</tt></td>'
+			    + (has_ver ? '<td>' + version_text(m.ver) + '</td>' : '') + (has_desc ? '<td>' + md(m.desc) + '</td>' : '') + '</tr>');
 		}
 		out.push('</table>');
 	}
@@ -284,9 +303,9 @@ function nav_entry(name, children, by_name, out)
 
 	if (kids !== undefined || secs.length)
 		out.push('<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle ' + esc(name) + '"></button><a href="#'
-		    + id + '">' + esc(name) + '</a>');
+		    + id + '">' + esc(object_label(by_name[name])) + '</a>');
 	else
-		out.push('<li><a href="#' + id + '">' + esc(name) + '</a>');
+		out.push('<li><a href="#' + id + '">' + esc(object_label(by_name[name])) + '</a>');
 	if (kids !== undefined || secs.length) {
 		out.push('<ul>');
 		for (i = 0; i < secs.length; i++)

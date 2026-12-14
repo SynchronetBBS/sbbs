@@ -816,11 +816,13 @@ void js_register_file_area_docs(jsdoc_registry_t* reg)
 	}
 	{
 		jsdoc_object_t obj = {"file_area.protocol_list", "File Transfer Protocols (all configured)", 32200, NULL, NULL, NULL, NULL, NULL, 0, js_file_area_protocol_list_doc_properties};
+		obj.kind = JSDOC_KIND_ARRAY;
 
 		jsdoc_registry_add(reg, &obj);
 	}
 	{
 		jsdoc_object_t obj = {"file_area.compressor_list", "Compressible File Types (all configured)", 32200, NULL, NULL, NULL, NULL, NULL, 0, js_file_area_compressor_list_doc_properties};
+		obj.kind = JSDOC_KIND_ARRAY;
 
 		jsdoc_registry_add(reg, &obj);
 	}
@@ -836,11 +838,13 @@ void js_register_file_area_docs(jsdoc_registry_t* reg)
 	}
 	{
 		jsdoc_object_t obj = {"file_area.lib_list", "File Transfer Libraries (current user has access to)", 31000, NULL, NULL, NULL, NULL, NULL, 0, js_file_area_lib_list_doc_properties};
+		obj.kind = JSDOC_KIND_ARRAY;
 
 		jsdoc_registry_add(reg, &obj);
 	}
 	{
 		jsdoc_object_t obj = {"file_area.lib_list.dir_list", "File Transfer Directories  (current user has access to)", 31000, NULL, NULL, NULL, NULL, NULL, 0, js_file_area_lib_list_dir_list_doc_properties};
+		obj.kind = JSDOC_KIND_ARRAY;
 
 		jsdoc_registry_add(reg, &obj);
 	}

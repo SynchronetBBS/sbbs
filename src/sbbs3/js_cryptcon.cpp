@@ -1189,6 +1189,7 @@ void js_register_cryptcon_docs(jsdoc_registry_t* reg)
 {
 	{
 		jsdoc_object_t obj = {"CryptContext", js_cryptcon_desc, 31601, js_cryptcon_properties, js_cryptcon_functions, NULL, js_cryptcon_desc_ctor, NULL, 0, NULL};
+		obj.kind = JSDOC_KIND_CLASS;
 
 		jsdoc_registry_add(reg, &obj);
 	}

@@ -130,6 +130,13 @@ function main(tool)
 	for (i = 0; i < doc.objects.length; i++)
 		check(doc.objects[i].ctor === null || typeof doc.objects[i].ctor === "string", doc.objects[i].name + ".ctor is string or null");
 
+	for (i = 0; i < doc.objects.length; i++)
+		check(["object", "class", "array"].indexOf(doc.objects[i].kind) >= 0, doc.objects[i].name + ".kind is object, class or array");
+	check(find(doc.objects, "bbs").kind === "object", "bbs is an object");
+	check(find(doc.objects, "User").kind === "class", "User is a class");
+	check(find(doc.objects, "msg_area.grp_list").kind === "array", "msg_area.grp_list is an array");
+	check(find(doc.objects, "system.node_list").kind === "array", "system.node_list is an array");
+
 	// objects only the terminal server instantiates are registered too (the
 	// equivalence test cannot compare them under jsexec)
 	var names = ["js", "system", "system.stats", "system.node_list", "server", "client", "bbs", "console", "uifc", "conio",

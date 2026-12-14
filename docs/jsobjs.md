@@ -1,6 +1,6 @@
 # Synchronet JavaScript Object Model Reference
 
-Generated for **Synchronet v3.22a**, master/759ede0fdf (Dec 13 2026 03:46)
+Generated for **Synchronet v3.22a**, master/~80e0556b9a (Dec 13 2026 18:19)
 
 - Property and method version numbers (when available) indicate the Synchronet version when the item was added or modified.
 - Optional method arguments are specified in `[brackets]` in the usage.

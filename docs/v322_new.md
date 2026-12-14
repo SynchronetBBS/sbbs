@@ -68,6 +68,9 @@
   `ctrl/clear` and `ctrl/clear.<svc>` semaphore files also added
 - Fix: a node's MQTT status (`node/<N>`) no longer names the previously
   run external program when a door starts
+- Windows: libmosquitto updated to 2.1.4 and built with OpenSSL 3, so
+  MQTT over TLS (CA, mTLS and PSK) now works on Windows; the install
+  adds `libssl-3.dll`
 - `getHostNameByAddr()` now supports IPv6
 - Windows: `system.name_servers` now includes the system's IPv6 name servers —
   on a host with IPv6-only DNS the list was empty, which broke `dns.js` (and

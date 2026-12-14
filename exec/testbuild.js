@@ -146,6 +146,13 @@ var win32_dist
 		"s:/sbbs/exec/dosxtrn.exe"
 	];
 
+// vcpkg DLLs: OpenSSL 3 is required by mosquitto.dll (and so sbbs.dll),
+// sqlite3 only by builds with the SQLite class
+var vcpkg_bin = "c:/vcpkg/installed/x86-windows/bin/";
+win32_dist.push(vcpkg_bin + "libssl-3.dll", vcpkg_bin + "libcrypto-3.dll");
+if(file_exists(vcpkg_bin + "sqlite3.dll"))
+	win32_dist.push(vcpkg_bin + "sqlite3.dll");
+
 var nix_dist
 	= [ "README.TXT",
 		"FILE_ID.DIZ",

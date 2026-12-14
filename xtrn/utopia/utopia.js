@@ -16,6 +16,9 @@ var settings = {
 	tick_interval: 0.5,
 	font_slot: 250,
 	music: "utopia_pirate.ogg",
+	music_unrest: "utopia_uprising.ogg",
+	music_finale: "utopia_finale.ogg",
+	music_unrest_rebels: undefined, // rebel level that starts music_unrest (default: attack threshold)
 	music_volume: "-6dB",
 	rules_list: []
 }
@@ -153,6 +156,7 @@ var rules = {
 // map glyph shares in CP437 get a code of their own in the font.
 const GLYPHS = {
 	crops:         ["\xB1", "\xB1"],
+	crops_dying:   ["\xB0", "\xA0"],
 	animals:       ["\xB1", "\xE0"],
 	trawler:       ["\x1E", "\x1E"],
 	ptboat:        ["\x1E", "\xE2"],
@@ -295,6 +299,7 @@ var state = {
 	started: false,
 	in_progress: false,
 	mute: false,
+	speed: 0, // tick_interval is halved for each step above 0, doubled below
 	turn: 0,
 	gold: 0,
 	food: 0,
@@ -499,10 +504,33 @@ function sfx(name, vol) {
 	}
 }
 
-// The music file: a path, relative to this directory, or a bare filename
-// found here or else in text/sound
-function musicFile() {
-	var m = settings.music;
+// Background music has a mood: "finale" in the last tenth of the term,
+// "unrest" while the rebels reach music_unrest_rebels (by default, the level
+// at which they attack) or martial law is in force, and
+// otherwise "normal". Each mood has its own music setting (music_unrest,
+// music_finale), blank for the normal music, which a map's settings
+// override.
+var MUSIC_MIN_SECONDS = 20;	// least time a mood plays before unrest changes
+var MUSIC_UNREST_EASE = 15;	// rebel level below music_unrest_rebels that ends unrest
+var music = { mood: "normal", file: "", since: 0, pending: false };
+
+// The music setting (e.g. "music_unrest") for the map being played
+function musicSetting(key) {
+	var maps = settings.map_list || [];
+	for (var i = 0; i < maps.length; ++i) {
+		if (state.map_file ? maps[i].filename == state.map_file
+			: (maps[i].name || maps[i].filename) == state.map_name) {
+			if (maps[i][key] !== undefined)
+				return maps[i][key];
+			break;
+		}
+	}
+	return settings[key];
+}
+
+// A music file setting: a path, relative to this directory, or a bare
+// filename found here or else in text/sound
+function musicPath(m) {
 	if (/^([A-Za-z]:)?[\/\\]/.test(m))
 		return m;
 	if (file_getname(m) != m || file_exists(js.exec_dir + m))
@@ -510,20 +538,77 @@ function musicFile() {
 	return m;
 }
 
-// Looping background music, on terminals that can play audio files. The
-// file is sent ahead (cache_sound() allows a larger file than play_music()
-// sends) and kept there, so later games start it at once.
+// The music file for mood, falling back to the normal music; blank for none
+function musicFile(mood) {
+	var m = mood != "normal" ? musicSetting("music_" + mood) : "";
+	if (!m)
+		m = musicSetting("music");
+	return m ? musicPath(m) : "";
+}
+
+function musicMood() {
+	if (state.started && state.turn >= rules.max_turns * 0.9)
+		return "finale";
+	if (!state.in_progress)
+		return music.mood == "finale" ? "normal" : music.mood;
+	var unrest = parseInt(musicSetting("music_unrest_rebels"), 10);
+	if (isNaN(unrest))
+		unrest = rules.rebel_attack_threshold;
+	if (state.martialLaw > 0 || state.rebels >= unrest)
+		return "unrest";
+	if (music.mood == "unrest" && state.rebels >= unrest - MUSIC_UNREST_EASE)
+		return "unrest";
+	return "normal";
+}
+
+// Looping background music, on terminals that can play audio files. Files
+// are sent ahead (cache_sound() allows a larger file than play_music()
+// sends) and kept there, so later games start them at once.
 function startMusic() {
-	if (!settings.music || state.mute || typeof console.play_music != "function")
+	if (state.mute || typeof console.play_music != "function")
 		return;
-	var music = musicFile();
-	if (console.cache_sound(music))
-		console.play_music(music, settings.music_volume);
+	music.mood = musicMood();
+	music.file = musicFile(music.mood);
+	music.since = system.timer;
+	music.pending = false;
+	if (music.file && console.cache_sound(music.file))
+		console.play_music(music.file, musicSetting("music_volume"));
+	else
+		music.file = "";
+	// The other moods' music, sent now rather than in mid-game
+	var moods = ["normal", "unrest", "finale"];
+	for (var i in moods) {
+		var file = musicFile(moods[i]);
+		if (file && file != music.file)
+			console.cache_sound(file);
+	}
 }
 
 function stopMusic(fade_ms) {
-	if (settings.music && typeof console.stop_music == "function")
+	if (music.file && typeof console.stop_music == "function")
 		console.stop_music(fade_ms);
+	music.file = "";
+}
+
+// Change the music when the mood of the game changes: the old music fades
+// out, and the new music starts when this is next called (each turn)
+function updateMusic() {
+	if (state.mute || typeof console.play_music != "function")
+		return;
+	if (music.pending) {
+		startMusic();
+		return;
+	}
+	var mood = musicMood();
+	if (mood == music.mood)
+		return;
+	if (mood != "finale" && system.timer - music.since < MUSIC_MIN_SECONDS)
+		return;
+	music.mood = mood;
+	if (musicFile(mood) == music.file)
+		return;
+	stopMusic(1500);
+	music.pending = true;
 }
 
 // Quiet rain patter and distant thunder while the weather is on the map
@@ -603,6 +688,29 @@ function alarm() {
 		sfx("error");
 	else
 		console.beep();
+}
+
+// Double or halve the game speed (step +1 or -1), up to 8 times faster or
+// slower than the configured tick_interval
+function adjustSpeed(step) {
+	var speed = state.speed + step;
+	if (speed > 3 || speed < -3) {
+		alarm();
+		alert("\x01n\x01cGame speed is already at its " + (step > 0 ? "fastest" : "slowest")
+			+ ": \x01h" + speedText());
+		return;
+	}
+	state.speed = speed;
+	state.tick_interval = settings.tick_interval / Math.pow(2, speed);
+	alert("\x01n\x01cGame speed is now: \x01h" + speedText());
+}
+
+function speedText() {
+	if (state.speed > 0)
+		return Math.pow(2, state.speed) + "x faster";
+	if (state.speed < 0)
+		return Math.pow(2, -state.speed) + "x slower";
+	return "Normal";
 }
 
 function alert(msg) {
@@ -723,9 +831,8 @@ function assessItems(add_damage) {
 			if (!item)
 				continue;
 			if (add_damage) {
-				damageMap[y][x]++; // age/drought
-				if (item == ITEM_TRAWLER && onWave(x, y))
-					damageMap[y][x]++;
+				setDamage(x, y, damageMap[y][x] + 1 // age/drought
+					+ (item == ITEM_TRAWLER && onWave(x, y) ? 1 : 0));
 				if (damageMap[y][x] > rules.item[item].max_damage) {
 					var cause = "Age";
 					if (item == ITEM_CROPS)
@@ -943,8 +1050,9 @@ function drawCell(x, y, more_attr, move_cursor) {
 	}
 	if (itemMap[y][x]) {
 		var item = item_list[itemMap[y][x]];
+		var dying = itemDying(x, y);
 		if ((itemMap[y][x] == ITEM_INDUSTRY) && map[y][x] !== LAND) {
-			attr = (item.attr << 4) | BLUE;
+			attr = (item.attr << 4) | (dying ? RED : BLUE);
 		} else {
 			char = item.char;
 			if (item.attr)
@@ -952,6 +1060,23 @@ function drawCell(x, y, more_attr, move_cursor) {
 			else
 				attr = WHITE | HIGH;
 			attr |= bg_attr;
+			if (dying) {
+				switch (itemMap[y][x]) {
+					case ITEM_CROPS:
+						char = glyph.crops_dying;
+						attr = BROWN | bg_attr;
+						break;
+					case ITEM_ANIMALS:
+						attr = BLACK | HIGH | bg_attr;
+						break;
+					case ITEM_HOSPITAL:
+						attr = WHITE | HIGH | BG_RED;
+						break;
+					default:
+						attr = RED | HIGH | bg_attr;
+						break;
+				}
+			}
 		}
 		if (itemMap[y][x] == ITEM_BRIDGE) {
 			var BIT_NORTH = (1<<0);
@@ -1138,11 +1263,11 @@ function handleRainfall() {
 					damageItem(x, y, "Storm", dd);
 					continue;
 				}
-				damageMap[y][x] = Math.max(0, damageMap[y][x] + dd);
+				setDamage(x, y, Math.max(0, damageMap[y][x] + dd));
 				alert(item_list[item].name + " received " + msg);
 			} else if (state.rain.active && Math.abs(rx - x) <= 3 && Math.abs(ry - y) <= 1) {
 				if (item == ITEM_CROPS || item == ITEM_ANIMALS) {
-					damageMap[y][x] = Math.max(0, damageMap[y][x] - rules.rain_healing);
+					setDamage(x, y, Math.max(0, damageMap[y][x] - rules.rain_healing));
 					if (!state.martialLaw)
 						state.gold += rules.rain_gold_value;
 					alert(item_list[item].name + " received Rainfall");
@@ -1150,6 +1275,24 @@ function handleRainfall() {
 			}
 		}
 	}
+}
+
+// Items this close to their end (to age/drought or damage) look different on
+// the map: the item list's health figure blinks below the same level
+var DYING_HEALTH = 0.15;
+
+function itemDying(x, y) {
+	return Boolean(itemMap[y][x]) && rules.item[itemMap[y][x]].max_damage > 0
+		&& itemHealth({ x: x, y: y }) < DYING_HEALTH;
+}
+
+// Change the damage of the item at x, y and redraw it if that moves it across
+// the DYING_HEALTH level
+function setDamage(x, y, damage) {
+	var dying = itemDying(x, y);
+	damageMap[y][x] = damage;
+	if (itemDying(x, y) != dying)
+		drawCell(x, y);
 }
 
 // Returns the health of item as fraction (1.0 = 100%)
@@ -2766,7 +2909,7 @@ function damageItem(x, y, cause, count) {
 	var destroyed = false;
 	debugLog(cause + " damaging item at " + xy_str(x, y));
 	var item = itemAt(x,y);
-	damageMap[y][x] += (count || 1);
+	setDamage(x, y, damageMap[y][x] + (count || 1));
 	if (damageMap[y][x] > rules.item[item].max_damage) {
 		drawCell(x, y, BLINK);
 		pendingUpdate.push({ x: x, y: y});
@@ -3314,6 +3457,12 @@ function main () {
 			settings.font_slot = parseInt(ini.font_slot, 10);
 		if (ini.music !== undefined) // blank for none
 			settings.music = ini.music;
+		if (ini.music_unrest)
+			settings.music_unrest = ini.music_unrest;
+		if (ini.music_finale)
+			settings.music_finale = ini.music_finale;
+		if (ini.music_unrest_rebels !== undefined)
+			settings.music_unrest_rebels = ini.music_unrest_rebels;
 		if (ini.music_volume)
 			settings.music_volume = ini.music_volume;
 	}
@@ -3339,6 +3488,9 @@ function main () {
 				itemMap = s.itemMap;
 				anchorMap = s.anchorMap;
 				damageMap = s.damageMap;
+				if (typeof state.speed != "number")
+					state.speed = 0;
+				state.tick_interval = settings.tick_interval / Math.pow(2, state.speed);
 				game_restored = true;
 			}
 		} catch(e) {
@@ -3368,11 +3520,13 @@ function main () {
 				return;
 			if (choice < maps.length) {
 				map_file = js.exec_dir + maps[choice].filename;
+				state.map_file = maps[choice].filename;
 				state.map_name = maps[choice].name || maps[choice].filename;
 			}
 		}
 		if (!map_file || !loadMap(map_file)) {
 			state.map_name = "Random Islands";
+			state.map_file = "";
 			genMap();
 		}
 		if (settings.rules_list && settings.rules_list.length) {
@@ -3431,6 +3585,7 @@ function main () {
 						handleEconomics();
 						moveEntities();
 						drawUI(/* verbosity */1);
+						updateMusic();
 						last_gold = state.gold;
 						last_food = state.food;
 						last_pop = state.pop;
@@ -3654,10 +3809,9 @@ function main () {
 				}
 				break;
 			case '+':
-				state.tick_interval /= 2;
-				break;
 			case '-':
-				state.tick_interval *= 2;
+				adjustSpeed(key == '+' ? 1 : -1);
+				drawUI(1);
 				break;
 			default:
 				if (user.is_sysop)

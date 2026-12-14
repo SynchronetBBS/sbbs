@@ -72,6 +72,7 @@ static bool emit_object(jsonw_t* w, const jsdoc_object_t* o, const char** member
 	ok = ok && jsonw_key(w, "name") && jsonw_string(w, o->name);
 	ok = ok && jsonw_key(w, "desc") && jsonw_string(w, o->desc);
 	ok = ok && jsonw_key(w, "ver") && jsonw_int(w, jsdoc_normalize_ver(o->ver));
+	ok = ok && jsonw_key(w, "kind") && jsonw_string(w, o->kind == JSDOC_KIND_CLASS ? "class" : o->kind == JSDOC_KIND_ARRAY ? "array" : "object");
 	ok = ok && jsonw_key(w, "ctor") && jsonw_string(w, o->ctor);
 
 	ok = ok && jsonw_key(w, "desc_slots") && jsonw_int(w, (int64_t)jsdoc_desc_slots(o));

@@ -755,12 +755,14 @@ void js_register_msg_area_docs(jsdoc_registry_t* reg)
 	}
 	{
 		jsdoc_object_t obj = {"msg_area.grp_list", "Message Groups (current user has access to)", 31000, NULL, NULL, NULL, NULL, NULL, 0, js_msg_area_grp_list_doc_properties};
+		obj.kind = JSDOC_KIND_ARRAY;
 
 		jsdoc_registry_add(reg, &obj);
 	}
 	{
 		jsdoc_object_t obj = {"msg_area.grp_list.sub_list", "Message Sub-boards (current user has access to)(all properties are READ ONLY except for "
 		"*scan_ptr*, *scan_cfg*, and *last_read*)", 31000, NULL, NULL, NULL, NULL, NULL, 0, js_msg_area_grp_list_sub_list_doc_properties};
+		obj.kind = JSDOC_KIND_ARRAY;
 
 		jsdoc_registry_add(reg, &obj);
 	}

@@ -1026,6 +1026,7 @@ void js_register_mqtt_docs(jsdoc_registry_t* reg)
 {
 	{
 		jsdoc_object_t obj = {"MQTT", js_mqtt_desc, 320, js_mqtt_properties, js_mqtt_functions, NULL, js_mqtt_desc_ctor, NULL, 0, NULL};
+		obj.kind = JSDOC_KIND_CLASS;
 
 		jsdoc_registry_add(reg, &obj);
 	}
