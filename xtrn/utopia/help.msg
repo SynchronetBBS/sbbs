@@ -197,6 +197,14 @@ occasions, you will be rewarded handsomely.
 Background music: "Pirate Game Tune", composed in 2015 by Tozan (CC0 License
 or Public Domain).
 
+Hawaiian Islands music: "Hawaiian Sea" by alanajordan (Pixabay Content
+License).
+
+Rebel uprising music: "Dream Raid Part I", music by Matthew Pablo,
+www.matthewpablo.com (CC-BY 3.0 License).
+
+End of term music: "Final Stand" by iamoneabe (CC0 License or Public Domain).
+
 #Finally#
 
 So now that you're prepared to take office as governor, what say you, girl or

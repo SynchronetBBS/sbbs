@@ -16,6 +16,8 @@ var settings = {
 	tick_interval: 0.5,
 	font_slot: 250,
 	music: "utopia_pirate.ogg",
+	music_unrest: "utopia_uprising.ogg",
+	music_finale: "utopia_finale.ogg",
 	music_volume: "-6dB",
 	rules_list: []
 }
@@ -501,10 +503,32 @@ function sfx(name, vol) {
 	}
 }
 
-// The music file: a path, relative to this directory, or a bare filename
-// found here or else in text/sound
-function musicFile() {
-	var m = settings.music;
+// Background music has a mood: "finale" in the last tenth of the term,
+// "unrest" while the rebels threaten attack or martial law is in force, and
+// otherwise "normal". Each mood has its own music setting (music_unrest,
+// music_finale), blank for the normal music, which a map's settings
+// override.
+var MUSIC_MIN_SECONDS = 20;	// least time a mood plays before unrest changes
+var MUSIC_UNREST_EASE = 15;	// rebel level below the attack level that ends unrest
+var music = { mood: "normal", file: "", since: 0, pending: false };
+
+// The music setting (e.g. "music_unrest") for the map being played
+function musicSetting(key) {
+	var maps = settings.map_list || [];
+	for (var i = 0; i < maps.length; ++i) {
+		if (state.map_file ? maps[i].filename == state.map_file
+			: (maps[i].name || maps[i].filename) == state.map_name) {
+			if (maps[i][key] !== undefined)
+				return maps[i][key];
+			break;
+		}
+	}
+	return settings[key];
+}
+
+// A music file setting: a path, relative to this directory, or a bare
+// filename found here or else in text/sound
+function musicPath(m) {
 	if (/^([A-Za-z]:)?[\/\\]/.test(m))
 		return m;
 	if (file_getname(m) != m || file_exists(js.exec_dir + m))
@@ -512,20 +536,74 @@ function musicFile() {
 	return m;
 }
 
-// Looping background music, on terminals that can play audio files. The
-// file is sent ahead (cache_sound() allows a larger file than play_music()
-// sends) and kept there, so later games start it at once.
+// The music file for mood, falling back to the normal music; blank for none
+function musicFile(mood) {
+	var m = mood != "normal" ? musicSetting("music_" + mood) : "";
+	if (!m)
+		m = musicSetting("music");
+	return m ? musicPath(m) : "";
+}
+
+function musicMood() {
+	if (state.started && state.turn >= rules.max_turns * 0.9)
+		return "finale";
+	if (!state.in_progress)
+		return music.mood == "finale" ? "normal" : music.mood;
+	if (state.martialLaw > 0 || state.rebels >= rules.rebel_attack_threshold)
+		return "unrest";
+	if (music.mood == "unrest" && state.rebels >= rules.rebel_attack_threshold - MUSIC_UNREST_EASE)
+		return "unrest";
+	return "normal";
+}
+
+// Looping background music, on terminals that can play audio files. Files
+// are sent ahead (cache_sound() allows a larger file than play_music()
+// sends) and kept there, so later games start them at once.
 function startMusic() {
-	if (!settings.music || state.mute || typeof console.play_music != "function")
+	if (state.mute || typeof console.play_music != "function")
 		return;
-	var music = musicFile();
-	if (console.cache_sound(music))
-		console.play_music(music, settings.music_volume);
+	music.mood = musicMood();
+	music.file = musicFile(music.mood);
+	music.since = system.timer;
+	music.pending = false;
+	if (music.file && console.cache_sound(music.file))
+		console.play_music(music.file, musicSetting("music_volume"));
+	else
+		music.file = "";
+	// The other moods' music, sent now rather than in mid-game
+	var moods = ["normal", "unrest", "finale"];
+	for (var i in moods) {
+		var file = musicFile(moods[i]);
+		if (file && file != music.file)
+			console.cache_sound(file);
+	}
 }
 
 function stopMusic(fade_ms) {
-	if (settings.music && typeof console.stop_music == "function")
+	if (music.file && typeof console.stop_music == "function")
 		console.stop_music(fade_ms);
+	music.file = "";
+}
+
+// Change the music when the mood of the game changes: the old music fades
+// out, and the new music starts when this is next called (each turn)
+function updateMusic() {
+	if (state.mute || typeof console.play_music != "function")
+		return;
+	if (music.pending) {
+		startMusic();
+		return;
+	}
+	var mood = musicMood();
+	if (mood == music.mood)
+		return;
+	if (mood != "finale" && system.timer - music.since < MUSIC_MIN_SECONDS)
+		return;
+	music.mood = mood;
+	if (musicFile(mood) == music.file)
+		return;
+	stopMusic(1500);
+	music.pending = true;
 }
 
 // Quiet rain patter and distant thunder while the weather is on the map
@@ -3374,6 +3452,10 @@ function main () {
 			settings.font_slot = parseInt(ini.font_slot, 10);
 		if (ini.music !== undefined) // blank for none
 			settings.music = ini.music;
+		if (ini.music_unrest)
+			settings.music_unrest = ini.music_unrest;
+		if (ini.music_finale)
+			settings.music_finale = ini.music_finale;
 		if (ini.music_volume)
 			settings.music_volume = ini.music_volume;
 	}
@@ -3431,11 +3513,13 @@ function main () {
 				return;
 			if (choice < maps.length) {
 				map_file = js.exec_dir + maps[choice].filename;
+				state.map_file = maps[choice].filename;
 				state.map_name = maps[choice].name || maps[choice].filename;
 			}
 		}
 		if (!map_file || !loadMap(map_file)) {
 			state.map_name = "Random Islands";
+			state.map_file = "";
 			genMap();
 		}
 		if (settings.rules_list && settings.rules_list.length) {
@@ -3494,6 +3578,7 @@ function main () {
 						handleEconomics();
 						moveEntities();
 						drawUI(/* verbosity */1);
+						updateMusic();
 						last_gold = state.gold;
 						last_food = state.food;
 						last_pop = state.pop;
