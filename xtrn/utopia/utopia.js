@@ -153,6 +153,7 @@ var rules = {
 // map glyph shares in CP437 get a code of their own in the font.
 const GLYPHS = {
 	crops:         ["\xB1", "\xB1"],
+	crops_dying:   ["\xB0", "\xA0"],
 	animals:       ["\xB1", "\xE0"],
 	trawler:       ["\x1E", "\x1E"],
 	ptboat:        ["\x1E", "\xE2"],
@@ -747,9 +748,8 @@ function assessItems(add_damage) {
 			if (!item)
 				continue;
 			if (add_damage) {
-				damageMap[y][x]++; // age/drought
-				if (item == ITEM_TRAWLER && onWave(x, y))
-					damageMap[y][x]++;
+				setDamage(x, y, damageMap[y][x] + 1 // age/drought
+					+ (item == ITEM_TRAWLER && onWave(x, y) ? 1 : 0));
 				if (damageMap[y][x] > rules.item[item].max_damage) {
 					var cause = "Age";
 					if (item == ITEM_CROPS)
@@ -967,8 +967,9 @@ function drawCell(x, y, more_attr, move_cursor) {
 	}
 	if (itemMap[y][x]) {
 		var item = item_list[itemMap[y][x]];
+		var dying = itemDying(x, y);
 		if ((itemMap[y][x] == ITEM_INDUSTRY) && map[y][x] !== LAND) {
-			attr = (item.attr << 4) | BLUE;
+			attr = (item.attr << 4) | (dying ? RED : BLUE);
 		} else {
 			char = item.char;
 			if (item.attr)
@@ -976,6 +977,23 @@ function drawCell(x, y, more_attr, move_cursor) {
 			else
 				attr = WHITE | HIGH;
 			attr |= bg_attr;
+			if (dying) {
+				switch (itemMap[y][x]) {
+					case ITEM_CROPS:
+						char = glyph.crops_dying;
+						attr = BROWN | bg_attr;
+						break;
+					case ITEM_ANIMALS:
+						attr = BLACK | HIGH | bg_attr;
+						break;
+					case ITEM_HOSPITAL:
+						attr = WHITE | HIGH | BG_RED;
+						break;
+					default:
+						attr = RED | HIGH | bg_attr;
+						break;
+				}
+			}
 		}
 		if (itemMap[y][x] == ITEM_BRIDGE) {
 			var BIT_NORTH = (1<<0);
@@ -1162,11 +1180,11 @@ function handleRainfall() {
 					damageItem(x, y, "Storm", dd);
 					continue;
 				}
-				damageMap[y][x] = Math.max(0, damageMap[y][x] + dd);
+				setDamage(x, y, Math.max(0, damageMap[y][x] + dd));
 				alert(item_list[item].name + " received " + msg);
 			} else if (state.rain.active && Math.abs(rx - x) <= 3 && Math.abs(ry - y) <= 1) {
 				if (item == ITEM_CROPS || item == ITEM_ANIMALS) {
-					damageMap[y][x] = Math.max(0, damageMap[y][x] - rules.rain_healing);
+					setDamage(x, y, Math.max(0, damageMap[y][x] - rules.rain_healing));
 					if (!state.martialLaw)
 						state.gold += rules.rain_gold_value;
 					alert(item_list[item].name + " received Rainfall");
@@ -1174,6 +1192,24 @@ function handleRainfall() {
 			}
 		}
 	}
+}
+
+// Items this close to their end (to age/drought or damage) look different on
+// the map: the item list's health figure blinks below the same level
+var DYING_HEALTH = 0.15;
+
+function itemDying(x, y) {
+	return Boolean(itemMap[y][x]) && rules.item[itemMap[y][x]].max_damage > 0
+		&& itemHealth({ x: x, y: y }) < DYING_HEALTH;
+}
+
+// Change the damage of the item at x, y and redraw it if that moves it across
+// the DYING_HEALTH level
+function setDamage(x, y, damage) {
+	var dying = itemDying(x, y);
+	damageMap[y][x] = damage;
+	if (itemDying(x, y) != dying)
+		drawCell(x, y);
 }
 
 // Returns the health of item as fraction (1.0 = 100%)
@@ -2790,7 +2826,7 @@ function damageItem(x, y, cause, count) {
 	var destroyed = false;
 	debugLog(cause + " damaging item at " + xy_str(x, y));
 	var item = itemAt(x,y);
-	damageMap[y][x] += (count || 1);
+	setDamage(x, y, damageMap[y][x] + (count || 1));
 	if (damageMap[y][x] > rules.item[item].max_damage) {
 		drawCell(x, y, BLINK);
 		pendingUpdate.push({ x: x, y: y});
