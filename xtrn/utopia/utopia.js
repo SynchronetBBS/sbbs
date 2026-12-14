@@ -18,6 +18,7 @@ var settings = {
 	music: "utopia_pirate.ogg",
 	music_unrest: "utopia_uprising.ogg",
 	music_finale: "utopia_finale.ogg",
+	music_unrest_rebels: undefined, // rebel level that starts music_unrest (default: attack threshold)
 	music_volume: "-6dB",
 	rules_list: []
 }
@@ -504,12 +505,13 @@ function sfx(name, vol) {
 }
 
 // Background music has a mood: "finale" in the last tenth of the term,
-// "unrest" while the rebels threaten attack or martial law is in force, and
+// "unrest" while the rebels reach music_unrest_rebels (by default, the level
+// at which they attack) or martial law is in force, and
 // otherwise "normal". Each mood has its own music setting (music_unrest,
 // music_finale), blank for the normal music, which a map's settings
 // override.
 var MUSIC_MIN_SECONDS = 20;	// least time a mood plays before unrest changes
-var MUSIC_UNREST_EASE = 15;	// rebel level below the attack level that ends unrest
+var MUSIC_UNREST_EASE = 15;	// rebel level below music_unrest_rebels that ends unrest
 var music = { mood: "normal", file: "", since: 0, pending: false };
 
 // The music setting (e.g. "music_unrest") for the map being played
@@ -549,9 +551,12 @@ function musicMood() {
 		return "finale";
 	if (!state.in_progress)
 		return music.mood == "finale" ? "normal" : music.mood;
-	if (state.martialLaw > 0 || state.rebels >= rules.rebel_attack_threshold)
+	var unrest = parseInt(musicSetting("music_unrest_rebels"), 10);
+	if (isNaN(unrest))
+		unrest = rules.rebel_attack_threshold;
+	if (state.martialLaw > 0 || state.rebels >= unrest)
 		return "unrest";
-	if (music.mood == "unrest" && state.rebels >= rules.rebel_attack_threshold - MUSIC_UNREST_EASE)
+	if (music.mood == "unrest" && state.rebels >= unrest - MUSIC_UNREST_EASE)
 		return "unrest";
 	return "normal";
 }
@@ -3456,6 +3461,8 @@ function main () {
 			settings.music_unrest = ini.music_unrest;
 		if (ini.music_finale)
 			settings.music_finale = ini.music_finale;
+		if (ini.music_unrest_rebels !== undefined)
+			settings.music_unrest_rebels = ini.music_unrest_rebels;
 		if (ini.music_volume)
 			settings.music_volume = ini.music_volume;
 	}
