@@ -362,6 +362,7 @@ static char* minutes(uint min, char* str, size_t maxlen, char fmt, char deflt)
 #define BYTE_COUNT_MB			'M' // e.g. "1.5"
 #define BYTE_COUNT_GB			'G' // e.g. "0.01"
 #define BYTE_COUNT_VERBAL		'V' // e.g. "1.5M"
+#define BYTE_COUNT_WORDS		'W' // e.g. "1.5M (1572864)"
 
 static char* byte_count(int64_t bytes, char* str, size_t maxlen, char fmt, char deflt)
 {
@@ -377,6 +378,12 @@ static char* byte_count(int64_t bytes, char* str, size_t maxlen, char fmt, char 
 			return str;
 		case BYTE_COUNT_VERBAL:
 			return byte_estimate_to_str(bytes, str, maxlen, /* unit: */ 1, /* precision: */ 1);
+		case BYTE_COUNT_WORDS:
+			if (bytes < 0) {
+				safe_snprintf(str, maxlen, "%" PRId64, bytes);
+				return str;
+			}
+			return byte_estimate_and_count_to_str(bytes, str, maxlen, /* separator: */ '\0');
 		case BYTE_COUNT_BYTES:
 			snprintf(str, maxlen, "%" PRId64, bytes);
 			return str;

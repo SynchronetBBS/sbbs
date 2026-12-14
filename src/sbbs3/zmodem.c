@@ -2207,8 +2207,8 @@ int zmodem_recv_files(zmodem_t* zm, const char* download_dir, uint64_t* bytes_re
 	zm->current_file_num = 1;
 	while (zmodem_recv_init(zm) == ZFILE) {
 		bytes = zm->current_file_size;
-		lprintf(zm, LOG_INFO, "Downloading %s via ZMODEM: %s", zm->current_file_name
-		        , byte_count_to_vstr(bytes, size_str, sizeof size_str));
+		lprintf(zm, LOG_INFO, "Downloading %s via ZMODEM: %s bytes", zm->current_file_name
+		        , byte_estimate_and_count_to_str(bytes, size_str, sizeof size_str, ','));
 
 		do {    /* try */
 			skip = TRUE;
@@ -2218,11 +2218,11 @@ int zmodem_recv_files(zmodem_t* zm, const char* download_dir, uint64_t* bytes_re
 			lprintf(zm, LOG_DEBUG, "fpath=%s", fpath);
 			if (fexist(fpath)) {
 				l = flength(fpath);
-				lprintf(zm, LOG_WARNING, "%s already exists: %s", fpath
-				        , byte_count_to_vstr(l, size_str, sizeof size_str));
+				lprintf(zm, LOG_WARNING, "%s already exists: %s bytes", fpath
+				        , byte_estimate_and_count_to_str(l, size_str, sizeof size_str, ','));
 				if (l >= bytes) {
-					lprintf(zm, LOG_WARNING, "Local file size >= remote file size: %s"
-					        , byte_count_to_vstr(bytes, size_str, sizeof size_str));
+					lprintf(zm, LOG_WARNING, "Local file size >= remote file size: %s bytes"
+					        , byte_estimate_and_count_to_str(bytes, size_str, sizeof size_str, ','));
 					if (zm->duplicate_filename == NULL)
 						break;
 					else {
@@ -2250,8 +2250,8 @@ int zmodem_recv_files(zmodem_t* zm, const char* download_dir, uint64_t* bytes_re
 				lprintf(zm, LOG_NOTICE, "Calculating CRC of: %s", fpath);
 				crc = fcrc32(fp, (uint32_t)l); /* Warning: 4GB limit! */
 				fclose(fp);
-				lprintf(zm, LOG_INFO, "CRC of first %s of %s: %08X"
-				        , byte_count_to_vstr(l, size_str, sizeof size_str), getfname(fpath), crc);
+				lprintf(zm, LOG_INFO, "CRC of first %s bytes of %s: %08X"
+				        , byte_estimate_and_count_to_str(l, size_str, sizeof size_str, ','), getfname(fpath), crc);
 				lprintf(zm, LOG_NOTICE, "Waiting for CRC of remote file: %s", zm->current_file_name);
 				if (!zmodem_recv_crc(zm, &rcrc)) {
 					lprintf(zm, LOG_ERR, "Failed to get CRC of remote file");
@@ -2300,9 +2300,9 @@ int zmodem_recv_files(zmodem_t* zm, const char* download_dir, uint64_t* bytes_re
 			}
 			else {
 				if (l != bytes) {
-					lprintf(zm, LOG_WARNING, "Incomplete download: received %s, expected %s"
-					        , byte_count_to_vstr(l, size_str, sizeof size_str)
-					        , byte_count_to_vstr(bytes, size_str2, sizeof size_str2));
+					lprintf(zm, LOG_WARNING, "Incomplete download: received %s bytes, expected %s bytes"
+					        , byte_estimate_and_count_to_str(l, size_str, sizeof size_str, ',')
+					        , byte_estimate_and_count_to_str(bytes, size_str2, sizeof size_str2, ','));
 					return files_received;
 				} else {
 					if ((t = time(NULL) - zm->transfer_start_time) <= 0)
@@ -2310,8 +2310,8 @@ int zmodem_recv_files(zmodem_t* zm, const char* download_dir, uint64_t* bytes_re
 					b = l - start_bytes;
 					if ((cps = (unsigned)(b / t)) == 0)
 						cps = 1;
-					lprintf(zm, LOG_INFO, "Received %s successfully (%u CPS)"
-					        , byte_count_to_vstr(b, size_str, sizeof size_str), cps);
+					lprintf(zm, LOG_INFO, "Received %s bytes successfully (%u CPS)"
+					        , byte_estimate_and_count_to_str(b, size_str, sizeof size_str, ','), cps);
 					files_received++;
 					if (bytes_received != NULL)
 						*bytes_received += b;
@@ -2496,8 +2496,8 @@ unsigned zmodem_recv_file_data(zmodem_t* zm, FILE* fp, int64_t offset)
 			zm->current_file_size = pos;
 
 		if (zm->max_file_size != 0 && pos >= zm->max_file_size) {
-			lprintf(zm, LOG_ERR, "%" PRId64 " Specified maximum file size reached: %s"
-			        , (int64_t)pos, byte_count_to_vstr(zm->max_file_size, size_str, sizeof size_str));
+			lprintf(zm, LOG_ERR, "%" PRId64 " Specified maximum file size reached: %s bytes"
+			        , (int64_t)pos, byte_estimate_and_count_to_str(zm->max_file_size, size_str, sizeof size_str, ','));
 			zmodem_send_pos_header(zm, ZFERR, (uint32_t)pos, /* Hex? */ TRUE);
 			++errors;
 			break;

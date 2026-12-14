@@ -414,11 +414,11 @@ char* byte_estimate_to_str(uint64_t bytes, char* str, size_t size, uint64_t unit
 	return str;
 }
 
-/* Convert a byte count to a verbose string: the exact count when less than
-   1K (e.g. "700 bytes"), else an estimate followed by the exact count with
-   thousands separators (e.g. "1.0M (1,048,576) bytes").
+/* Convert a byte count to a string with no unit: the exact count when less
+   than 1K (e.g. "700"), else an estimate followed by the exact count (e.g.
+   "1.0M (1048576)"), its thousands separated by 'sep' unless that is '\0'.
 */
-char* byte_count_to_vstr(uint64_t bytes, char* str, size_t size)
+char* byte_estimate_and_count_to_str(uint64_t bytes, char* str, size_t size, char sep)
 {
 	char est[32];
 	char digits[32];
@@ -428,17 +428,17 @@ char* byte_count_to_vstr(uint64_t bytes, char* str, size_t size)
 	int  j = 0;
 
 	if (bytes < 1024) {
-		safe_snprintf(str, size, "%" PRIu64 " byte%s", bytes, bytes == 1 ? "" : "s");
+		safe_snprintf(str, size, "%" PRIu64, bytes);
 		return str;
 	}
 	len = snprintf(digits, sizeof digits, "%" PRIu64, bytes);
 	for (i = 0; i < len; i++) {
-		if (i > 0 && (len - i) % 3 == 0)
-			exact[j++] = ',';
+		if (sep != '\0' && i > 0 && (len - i) % 3 == 0)
+			exact[j++] = sep;
 		exact[j++] = digits[i];
 	}
 	exact[j] = '\0';
-	safe_snprintf(str, size, "%s (%s) bytes"
+	safe_snprintf(str, size, "%s (%s)"
 	              , byte_estimate_to_str(bytes, est, sizeof est, 1, 1), exact);
 	return str;
 }

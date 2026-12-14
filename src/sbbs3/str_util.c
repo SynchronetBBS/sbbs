@@ -932,24 +932,39 @@ unsupported:
 	return fmt;
 }
 
+// Separates the thousands of the last whole number in 'src' (a digit run
+// that follows a '.' is a fraction, not a whole number)
 char* separate_thousands(const char* src, char *dest, size_t maxlen, char sep)
 {
-	if (strlen(src) * 1.3 > maxlen)
-		return (char*)src;
-	const char* tail = src;
-	while (*tail && IS_DIGIT(*tail))
-		tail++;
-	if (tail == src)
-		return (char*)src;
-	size_t digits = tail - src;
-	char*  d = dest;
-	for (size_t i = 0; i < digits; d++, i++) {
-		*d = src[i];
-		if (i + 3 < digits && (digits - (i + 1)) % 3 == 0)
-			*(++d) = sep;
+	const char* p;
+	const char* tail;
+	const char* run = NULL;
+	size_t      digits = 0;
+	size_t      i;
+	char*       d = dest;
+
+	for (p = src; *p != '\0'; p = tail) {
+		for (tail = p; IS_DIGIT(*tail); tail++)
+			;
+		if (tail == p) {
+			tail++;
+			continue;
+		}
+		if (p == src || p[-1] != '.') {
+			run = p;
+			digits = tail - p;
+		}
 	}
-	*d = 0;
-	strcpy(d, tail);
+	if (run == NULL || strlen(src) + (digits - 1) / 3 >= maxlen)
+		return (char*)src;
+	memcpy(d, src, run - src);
+	d += run - src;
+	for (i = 0; i < digits; i++) {
+		*d++ = run[i];
+		if (i + 1 < digits && (digits - (i + 1)) % 3 == 0)
+			*d++ = sep;
+	}
+	strcpy(d, run + digits);
 	return dest;
 }
 

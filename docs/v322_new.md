@@ -1099,6 +1099,11 @@
   rate and protocol of the most recent file transfer (#1158)
 - `@CPS@` and `@FREESPACE@` now accept a byte-count format, e.g. `@CPS:V@`
   (`15.2K`) or `@FREESPACE:V@` (`27.8G`)
+- New `W` byte-count format (e.g. `@ULB:W@`): an estimate and the exact count,
+  e.g. `1.5M (1572864)`; with the `T` modifier (`@ULB:W|T@`),
+  `1.5M (1,572,864)`
+- The `T` @-code format modifier (`@CODE|T@` or `@CODE-T@`) now separates the
+  thousands of the last whole number in the expanded value, not the first
 - Fix: on Linux and other Unix-like systems, `@FREESPACEG@`, `@FREESPACET@`
   and the JavaScript `disk_free()`/`disk_size()` with a large unit reported 0,
   and kibibyte/mebibyte free space figures were rounded down to the
@@ -1926,6 +1931,12 @@
   `rz` and lrzsz's `lrz` accept it, including the sender's request
   for control-character escaping. Shared with SyncTERM's built-in
   transfers (issue #1230)
+- File sizes are logged the same way in every message, as an estimate and
+  the exact byte count (e.g. `3.3M (3,456,789) bytes`), instead of a mix of
+  rounded-down kilobytes ("0 KB" for a small file) and raw byte counts
+- Fixed: receiving into a directory named without a trailing slash (e.g.
+  `sexyz rz /tmp/in`) saved files with the directory name prefixed to their
+  names (`/tmp/infoo.zip`)
 
 ## SFTP Server
 

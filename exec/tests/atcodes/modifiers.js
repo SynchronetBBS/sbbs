@@ -77,6 +77,12 @@ try {
 	check("CREDITS|TR12", "   1,234,567");
 	user.security.credits = 999;
 	check("CREDITS|T", "999");
+	// Only the last whole number is separated; a fraction is not a whole number
+	user.security.credits = 1572864;
+	check("CREDITS:W|T", "1.5M (1,572,864)");
+	user.security.credits = 1048575000;
+	check("CREDITS:W|T", "1000.0M (1,048,575,000)");
+	check("CREDITS:V|T", "1,000.0M");
 } finally {
 	user.note = saved_note;
 	user.security.credits = saved_credits;
