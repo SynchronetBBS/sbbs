@@ -1,10 +1,11 @@
-; Synchronet UTOPIA font glyphs, built into utopia.f16 by mkfont.js
-;   jsexec ../xtrn/utopia/mkfont.js
+; Synchronet UTOPIA font glyphs, built into utopia.f16 by exec/mkfont.js
+;   jsexec mkfont.js ../xtrn/utopia/utopia_font.txt
 ; Each glyph is a "<hex code> <name>" line followed by 16 rows of 8 pixels
 ; ('#' = foreground, '.' = background). Codes not listed keep the base font's
 ; glyph. The GLYPHS table in utopia.js maps game objects to these codes.
-; A "copy <font> <code>[-<code>] ..." line copies glyphs from a font in
-; ctrl/fonts.
+
+base 25.f16
+output utopia.f16
 
 ; Digits and letters from the LORE font
 copy lorefont.f16 30-39 41-5A 61-7A
