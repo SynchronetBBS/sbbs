@@ -4,8 +4,8 @@
  "generator": "jsdocdump",
  "sbbs_version": "3.22a",
  "git_branch": "master",
- "git_hash": "~80e0556b9a",
- "git_date": "Dec 13 2026 18:19",
+ "git_hash": "18682369c7",
+ "git_date": "Dec 13 2026 21:56",
  "libraries": [
   {
    "name": "libsbbs",
@@ -9386,6 +9386,42 @@
      "doc_only": false,
      "ver": 32200,
      "desc": "Terminal can decode audio files (libsndfile present in the client)",
+     "type": "boolean"
+    },
+    {
+     "name": "sixel",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": false,
+     "ver": 32200,
+     "desc": "Terminal reported Sixel graphics support (attribute 4 in its device attributes or CTerm device attributes reply) during logon terminal detection",
+     "type": "boolean"
+    },
+    {
+     "name": "ppm",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": false,
+     "ver": 32200,
+     "desc": "Terminal can display PPM images using SyncTERM's APC commands (CTerm 1.316 or later with pixel operations)",
+     "type": "boolean"
+    },
+    {
+     "name": "jxl",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": false,
+     "ver": 32200,
+     "desc": "Terminal can display JPEG XL images using SyncTERM's APC commands, as reported during logon terminal detection",
+     "type": "boolean"
+    },
+    {
+     "name": "midi",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": false,
+     "ver": 32200,
+     "desc": "Terminal can play MIDI files using SyncTERM's APC audio commands (a MIDI backend is selected in the terminal), as reported during logon terminal detection",
      "type": "boolean"
     },
     {

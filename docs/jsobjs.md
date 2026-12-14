@@ -1,6 +1,6 @@
 # Synchronet JavaScript Object Model Reference
 
-Generated for **Synchronet v3.22a**, master/~80e0556b9a (Dec 13 2026 18:19)
+Generated for **Synchronet v3.22a**, master/18682369c7 (Dec 13 2026 21:56)
 
 - Property and method version numbers (when available) indicate the Synchronet version when the item was added or modified.
 - Optional method arguments are specified in `[brackets]` in the usage.
@@ -2115,6 +2115,10 @@ Controls the remote terminal
 - `cterm_version` (number, v3.17): Detected CTerm (SyncTERM) version as an integer > 1000 where major version is cterm_version / 1000 and minor version is cterm_version % 1000 (for a forked CTerm, this is the version of CTerm it was forked from; see `cterm_fork`)
 - `cterm_fork` (number, v3.22): Detected CTerm fork revision: the third component of a forked CTerm's version report (e.g. 4 for a reported version of 1.332.4), or 0 if the terminal is not a CTerm fork
 - `audio_files` (boolean, read-only, v3.22): Terminal can decode audio files (libsndfile present in the client)
+- `sixel` (boolean, read-only, v3.22): Terminal reported Sixel graphics support (attribute 4 in its device attributes or CTerm device attributes reply) during logon terminal detection
+- `ppm` (boolean, read-only, v3.22): Terminal can display PPM images using SyncTERM's APC commands (CTerm 1.316 or later with pixel operations)
+- `jxl` (boolean, read-only, v3.22): Terminal can display JPEG XL images using SyncTERM's APC commands, as reported during logon terminal detection
+- `midi` (boolean, read-only, v3.22): Terminal can play MIDI files using SyncTERM's APC audio commands (a MIDI backend is selected in the terminal), as reported during logon terminal detection
 - `max_getkey_inactivity` (number, v3.20, also `inactivity_hangup`): Number of seconds before disconnection due to user/keyboard inactivity (in getkey/getstr)
 - `getkey_inactivity_warning` (number, read-only, v3.20c, also `inactivity_warning`): Number of seconds before warning the user of pending disconnection due to user/keyboard inactivity (or 0 if disabled)
 - `last_getkey_activity` (number, v3.20, also `timeout`): User/keyboard inactivity timeout reference value (time_t format)
