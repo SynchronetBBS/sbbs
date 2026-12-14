@@ -421,6 +421,9 @@
   named `KEY=value` session details (user, terminal capabilities,
   time left, preferences) passed to the door via the `DOORDROP_INI`
   environment variable and `%F`
+- The node's `terminal.ini` now also records the terminal capabilities
+  detected at logon (`cterm` as in the drop files, e.g. `1.332`, plus
+  `audio_files`, `sixel`, `ppm`, `jxl`, `midi`), for doors to read
 - Configuration changes now reach new callers without waiting for
   every node to disconnect: when a recycle is signaled (the
   `ctrl/recycle` semaphore, an MQTT recycle, `SIGHUP` /

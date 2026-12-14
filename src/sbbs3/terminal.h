@@ -657,6 +657,7 @@ public:
 	bool supports_any(unsigned cmp_flags);
 	uint32_t charset();
 	const char *charset_str();
+	char *cterm_version_str(char *str, size_t strsz);
 	list_node_t *find_hotspot(unsigned x, unsigned y);
 	uint32_t flags(bool raw = false);
 	void insert_indicator();

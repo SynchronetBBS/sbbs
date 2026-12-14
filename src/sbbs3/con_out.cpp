@@ -746,6 +746,15 @@ bool sbbs_t::update_nodeterm(void)
 	iniSetHexInt(&ini, ROOT_SECTION, "flags", term->flags(), NULL);
 	iniSetHexInt(&ini, ROOT_SECTION, "mouse", mouse_mode, NULL);
 	iniSetHexInt(&ini, ROOT_SECTION, "console", console, NULL);
+	if (term->cterm_version != 0) {
+		char cterm[32];
+		iniSetString(&ini, ROOT_SECTION, "cterm", term->cterm_version_str(cterm, sizeof cterm), NULL);
+	}
+	iniSetBool(&ini, ROOT_SECTION, "audio_files", term->audio_files, NULL);
+	iniSetBool(&ini, ROOT_SECTION, "sixel", term->sixel, NULL);
+	iniSetBool(&ini, ROOT_SECTION, "ppm", term->ppm, NULL);
+	iniSetBool(&ini, ROOT_SECTION, "jxl", term->jxl, NULL);
+	iniSetBool(&ini, ROOT_SECTION, "midi", term->midi, NULL);
 
 	char  path[MAX_PATH + 1];
 	SAFEPRINTF(path, "%sterminal.ini", cfg.node_dir);
