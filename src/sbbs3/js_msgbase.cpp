@@ -4627,6 +4627,7 @@ void js_register_msgbase_docs(jsdoc_registry_t* reg)
 {
 	{
 		jsdoc_object_t obj = {"MsgBase", js_msgbase_desc, 310, js_msgbase_properties, js_msgbase_functions, NULL, js_msgbase_desc_ctor, NULL, 0, NULL};
+		obj.kind = JSDOC_KIND_CLASS;
 
 		jsdoc_registry_add(reg, &obj);
 	}

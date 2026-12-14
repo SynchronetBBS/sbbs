@@ -4563,6 +4563,7 @@ void js_register_cryptcert_docs(jsdoc_registry_t* reg)
 {
 	{
 		jsdoc_object_t obj = {"CryptCert", js_cryptcert_desc, 31601, js_cryptcert_properties, js_cryptcert_functions, NULL, js_cryptcert_desc_ctor, NULL, 0};
+		obj.kind = JSDOC_KIND_CLASS;
 
 		jsdoc_registry_add(reg, &obj);
 	}

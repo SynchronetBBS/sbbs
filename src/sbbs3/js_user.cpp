@@ -2075,6 +2075,7 @@ void js_register_user_docs(jsdoc_registry_t* reg)
 {
 	{
 		jsdoc_object_t obj = {"User", js_user_desc, 310, js_user_properties, js_user_functions, NULL, js_user_desc_ctor, NULL, 0, NULL};
+		obj.kind = JSDOC_KIND_CLASS;
 
 		jsdoc_registry_add(reg, &obj);
 	}

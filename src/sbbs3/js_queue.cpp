@@ -500,6 +500,7 @@ void js_register_queue_docs(jsdoc_registry_t* reg)
 {
 	{
 		jsdoc_object_t obj = {"Queue", js_queue_desc, 312, js_queue_properties, js_queue_functions, NULL, js_queue_desc_ctor, NULL, 0, NULL};
+		obj.kind = JSDOC_KIND_CLASS;
 
 		jsdoc_registry_add(reg, &obj);
 	}

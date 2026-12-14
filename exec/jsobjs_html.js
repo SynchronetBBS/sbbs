@@ -161,6 +161,16 @@ function legacy_anchors(name, suffix)
 	return r;
 }
 
+// The name the page shows for an object, with its kind: "bbs object",
+// "User class", "msg_area.grp_list array"; the static part of a class,
+// registered as "X (class)", is "X class object".
+function object_label(ob)
+{
+	if (/ \(class\)$/.test(ob.name))
+		return ob.name.replace(/ \(class\)$/, ' class object');
+	return ob.name + ' ' + (ob.kind === 'class' || ob.kind === 'array' ? ob.kind : 'object');
+}
+
 // What a usage is prefixed with: the object name ("Socket.connect(...)"),
 // minus a "(class)" or server qualifier; none for a global function.
 function usage_prefix(name)
@@ -174,7 +184,7 @@ function render_object(ob, out)
 {
 	var j, p, m, since, nro, all_ro, mixed, names, has_type, has_desc, has_ver, parts, lines, props, meths, pal, mal, prefix;
 
-	out.push('<section>' + legacy_anchors(ob.name, '') + '<h2 id="' + anchor_id(ob.name) + '">' + esc(ob.name)
+	out.push('<section>' + legacy_anchors(ob.name, '') + '<h2 id="' + anchor_id(ob.name) + '">' + esc(object_label(ob))
 	    + (ob.ver ? ' <span class="since">(since ' + version_text(ob.ver) + ')</span>' : '') + '</h2>');
 	if (ob.desc)
 		out.push(md_block(ob.desc));
@@ -293,9 +303,9 @@ function nav_entry(name, children, by_name, out)
 
 	if (kids !== undefined || secs.length)
 		out.push('<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle ' + esc(name) + '"></button><a href="#'
-		    + id + '">' + esc(name) + '</a>');
+		    + id + '">' + esc(object_label(by_name[name])) + '</a>');
 	else
-		out.push('<li><a href="#' + id + '">' + esc(name) + '</a>');
+		out.push('<li><a href="#' + id + '">' + esc(object_label(by_name[name])) + '</a>');
 	if (kids !== undefined || secs.length) {
 		out.push('<ul>');
 		for (i = 0; i < secs.length; i++)

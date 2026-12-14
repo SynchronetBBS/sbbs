@@ -27,6 +27,14 @@ typedef struct {
 	const char* const*  names;
 } jsdoc_const_group_t;
 
+/* How the page names an object: "x object", "X class" (instances made with
+ * new) or "x array". Left at 0 (an object) unless set. */
+typedef enum {
+	JSDOC_KIND_OBJECT = 0,
+	JSDOC_KIND_CLASS,
+	JSDOC_KIND_ARRAY
+} jsdoc_kind_t;
+
 typedef struct {
 	const char*         name;
 	const char*         desc;
@@ -40,6 +48,7 @@ typedef struct {
 	jsSyncPropertySpec* doc_props;       /* documentation-only properties, or NULL */
 	jsSyncMethodSpec*   doc_methods;     /* documentation-only methods (func may be NULL), or NULL */
 	const jsdoc_const_group_t* const_groups;  /* grouping of consts (ends with a NULL title), or NULL */
+	jsdoc_kind_t        kind;            /* set after the initializer; see jsdoc_kind_t */
 } jsdoc_object_t;
 
 typedef struct jsdoc_registry jsdoc_registry_t;

@@ -102,6 +102,26 @@ static void test_registry_objects(void)
 	jsdoc_registry_free(reg);
 }
 
+static void test_kind(void)
+{
+	jsdoc_registry_t*     reg = jsdoc_registry_new();
+	jsdoc_object_t        a = {"a", NULL, 0, NULL, NULL, NULL, NULL, NULL, 0};
+	jsdoc_object_t        b = {"b", NULL, 0, NULL, NULL, NULL, NULL, NULL, 0};
+	jsdoc_object_t        c = {"c", NULL, 0, NULL, NULL, NULL, NULL, NULL, 0};
+	size_t                n = 0;
+	const jsdoc_object_t* objs;
+
+	b.kind = JSDOC_KIND_CLASS;
+	c.kind = JSDOC_KIND_ARRAY;
+	jsdoc_registry_add(reg, &a);
+	jsdoc_registry_add(reg, &b);
+	jsdoc_registry_add(reg, &c);
+	objs = jsdoc_registry_objects(reg, &n);
+	check(n == 3 && objs[0].kind == JSDOC_KIND_OBJECT, "kind: an object that sets none is a plain object");
+	check(n == 3 && objs[1].kind == JSDOC_KIND_CLASS && objs[2].kind == JSDOC_KIND_ARRAY, "kind: class and array are kept");
+	jsdoc_registry_free(reg);
+}
+
 static jsSyncPropertySpec props_real[] = {
 	{"a", 0, JSPROP_ENUMERATE, 310, "real a"},
 	{0}
@@ -284,6 +304,7 @@ int main(void)
 	test_no_array_is_null();
 	test_duplicate_name_rejected();
 	test_registry_objects();
+	test_kind();
 	printf("checks run: %d, failures: %d\n", checks, failures);
 	return failures != 0;
 }

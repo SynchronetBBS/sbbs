@@ -2,70 +2,70 @@
 <html lang="en"><head><meta charset="utf-8"><title>Synchronet JavaScript Object Model Reference</title><style>body{font:14px sans-serif;margin:1em}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:3px 6px;vertical-align:top;text-align:left}h2{border-top:2px solid #888;margin-top:2em}.since,.ro{color:#777;font-size:90%}th.ro,td.ro{text-align:center}th.ro{white-space:nowrap}.also{color:#777;font-size:90%}ul.params{margin-left:1.5em}ul.params li{margin:2px 0}#sidebar{position:fixed;top:0;left:0;bottom:0;width:15em;overflow:auto;padding:.5em;background:#f4f4f4;font-size:90%}#sidebar .order{margin:.5em 0}#sidebar li{list-style:none;position:relative;padding-left:1.3em}#sidebar .tg{position:absolute;left:0;top:.15em;width:1.3em;height:1.3em;border:0;background:none;cursor:pointer;padding:0}#sidebar .tg::before{content:"";position:absolute;left:.35em;top:.3em;border-left:.45em solid #555;border-top:.3em solid transparent;border-bottom:.3em solid transparent}#sidebar li:not(.collapsed)>.tg::before{transform:rotate(90deg)}#sidebar .tg:hover::before{border-left-color:#000}#sidebar .expand button{border:0;background:none;color:#00e;text-decoration:underline;cursor:pointer;padding:0;font:inherit}#sidebar li.collapsed>ul{display:none}#sidebar.filtering li.collapsed>ul{display:block}#sidebar ul{list-style:none;padding-left:.4em;margin:0}#sidebar>ul{padding-left:0}#filter{width:100%;box-sizing:border-box}main{margin-left:16em}</style></head><body>
 <nav id="sidebar"><input id="filter" type="search" placeholder="Filter" autocomplete="off"><p class="order">Order: <select id="order"><option value="logical">Logical</option><option value="alpha">A-Z</option></select></p><p class="expand"><button type="button" id="expand-all">Expand all</button> <button type="button" id="collapse-all">Collapse all</button></p>
 <ul id="nav-logical">
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle global"></button><a href="#global">global</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle global"></button><a href="#global">global object</a>
 <ul>
 <li class="sec"><a href="#global-properties">Properties</a></li>
 <li class="sec"><a href="#global-methods">Methods</a></li>
 <li class="sec"><a href="#global-constants">Constants</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle js"></button><a href="#js">js</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle js"></button><a href="#js">js object</a>
 <ul>
 <li class="sec"><a href="#js-properties">Properties</a></li>
 <li class="sec"><a href="#js-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle system"></button><a href="#system">system</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle system"></button><a href="#system">system object</a>
 <ul>
 <li class="sec"><a href="#system-properties">Properties</a></li>
 <li class="sec"><a href="#system-methods">Methods</a></li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle system.stats"></button><a href="#system.stats">system.stats</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle system.stats"></button><a href="#system.stats">system.stats object</a>
 <ul>
 <li class="sec"><a href="#system.stats-properties">Properties</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle system.node_list"></button><a href="#system.node_list">system.node_list</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle system.node_list"></button><a href="#system.node_list">system.node_list array</a>
 <ul>
 <li class="sec"><a href="#system.node_list-properties">Properties</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle server"></button><a href="#server">server</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle server"></button><a href="#server">server object</a>
 <ul>
 <li class="sec"><a href="#server-properties">Properties</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle client"></button><a href="#client">client</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle client"></button><a href="#client">client object</a>
 <ul>
 <li class="sec"><a href="#client-properties">Properties</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle bbs"></button><a href="#bbs">bbs</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle bbs"></button><a href="#bbs">bbs object</a>
 <ul>
 <li class="sec"><a href="#bbs-properties">Properties</a></li>
 <li class="sec"><a href="#bbs-methods">Methods</a></li>
-<li><a href="#bbs.mods">bbs.mods</a>
+<li><a href="#bbs.mods">bbs.mods object</a>
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle console"></button><a href="#console">console</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle console"></button><a href="#console">console object</a>
 <ul>
 <li class="sec"><a href="#console-properties">Properties</a></li>
 <li class="sec"><a href="#console-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle msg_area"></button><a href="#msg_area">msg_area</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle msg_area"></button><a href="#msg_area">msg_area object</a>
 <ul>
 <li class="sec"><a href="#msg_area-properties">Properties</a></li>
-<li><a href="#msg_area.grp">msg_area.grp</a>
+<li><a href="#msg_area.grp">msg_area.grp object</a>
 </li>
-<li><a href="#msg_area.sub">msg_area.sub</a>
+<li><a href="#msg_area.sub">msg_area.sub object</a>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle msg_area.grp_list"></button><a href="#msg_area.grp_list">msg_area.grp_list</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle msg_area.grp_list"></button><a href="#msg_area.grp_list">msg_area.grp_list array</a>
 <ul>
 <li class="sec"><a href="#msg_area.grp_list-properties">Properties</a></li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle msg_area.grp_list.sub_list"></button><a href="#msg_area.grp_list.sub_list">msg_area.grp_list.sub_list</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle msg_area.grp_list.sub_list"></button><a href="#msg_area.grp_list.sub_list">msg_area.grp_list.sub_list array</a>
 <ul>
 <li class="sec"><a href="#msg_area.grp_list.sub_list-properties">Properties</a></li>
 </ul>
@@ -74,27 +74,27 @@
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle file_area"></button><a href="#file_area">file_area</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle file_area"></button><a href="#file_area">file_area object</a>
 <ul>
 <li class="sec"><a href="#file_area-properties">Properties</a></li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle file_area.protocol_list"></button><a href="#file_area.protocol_list">file_area.protocol_list</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle file_area.protocol_list"></button><a href="#file_area.protocol_list">file_area.protocol_list array</a>
 <ul>
 <li class="sec"><a href="#file_area.protocol_list-properties">Properties</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle file_area.compressor_list"></button><a href="#file_area.compressor_list">file_area.compressor_list</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle file_area.compressor_list"></button><a href="#file_area.compressor_list">file_area.compressor_list array</a>
 <ul>
 <li class="sec"><a href="#file_area.compressor_list-properties">Properties</a></li>
 </ul>
 </li>
-<li><a href="#file_area.lib">file_area.lib</a>
+<li><a href="#file_area.lib">file_area.lib object</a>
 </li>
-<li><a href="#file_area.dir">file_area.dir</a>
+<li><a href="#file_area.dir">file_area.dir object</a>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle file_area.lib_list"></button><a href="#file_area.lib_list">file_area.lib_list</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle file_area.lib_list"></button><a href="#file_area.lib_list">file_area.lib_list array</a>
 <ul>
 <li class="sec"><a href="#file_area.lib_list-properties">Properties</a></li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle file_area.lib_list.dir_list"></button><a href="#file_area.lib_list.dir_list">file_area.lib_list.dir_list</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle file_area.lib_list.dir_list"></button><a href="#file_area.lib_list.dir_list">file_area.lib_list.dir_list array</a>
 <ul>
 <li class="sec"><a href="#file_area.lib_list.dir_list-properties">Properties</a></li>
 </ul>
@@ -103,284 +103,284 @@
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle xtrn_area"></button><a href="#xtrn_area">xtrn_area</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle xtrn_area"></button><a href="#xtrn_area">xtrn_area object</a>
 <ul>
-<li><a href="#xtrn_area.sec">xtrn_area.sec</a>
+<li><a href="#xtrn_area.sec">xtrn_area.sec object</a>
 </li>
-<li><a href="#xtrn_area.prog">xtrn_area.prog</a>
+<li><a href="#xtrn_area.prog">xtrn_area.prog object</a>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle xtrn_area.sec_list"></button><a href="#xtrn_area.sec_list">xtrn_area.sec_list</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle xtrn_area.sec_list"></button><a href="#xtrn_area.sec_list">xtrn_area.sec_list array</a>
 <ul>
 <li class="sec"><a href="#xtrn_area.sec_list-properties">Properties</a></li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle xtrn_area.sec_list.prog_list"></button><a href="#xtrn_area.sec_list.prog_list">xtrn_area.sec_list.prog_list</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle xtrn_area.sec_list.prog_list"></button><a href="#xtrn_area.sec_list.prog_list">xtrn_area.sec_list.prog_list array</a>
 <ul>
 <li class="sec"><a href="#xtrn_area.sec_list.prog_list-properties">Properties</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle xtrn_area.event"></button><a href="#xtrn_area.event">xtrn_area.event</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle xtrn_area.event"></button><a href="#xtrn_area.event">xtrn_area.event object</a>
 <ul>
 <li class="sec"><a href="#xtrn_area.event-properties">Properties</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle xtrn_area.editor"></button><a href="#xtrn_area.editor">xtrn_area.editor</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle xtrn_area.editor"></button><a href="#xtrn_area.editor">xtrn_area.editor object</a>
 <ul>
 <li class="sec"><a href="#xtrn_area.editor-properties">Properties</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle User"></button><a href="#User">User</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle User"></button><a href="#User">User class</a>
 <ul>
 <li class="sec"><a href="#User-properties">Properties</a></li>
 <li class="sec"><a href="#User-methods">Methods</a></li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle User.stats"></button><a href="#User.stats">User.stats</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle User.stats"></button><a href="#User.stats">User.stats object</a>
 <ul>
 <li class="sec"><a href="#User.stats-properties">Properties</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle User.security"></button><a href="#User.security">User.security</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle User.security"></button><a href="#User.security">User.security object</a>
 <ul>
 <li class="sec"><a href="#User.security-properties">Properties</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle User.limits"></button><a href="#User.limits">User.limits</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle User.limits"></button><a href="#User.limits">User.limits object</a>
 <ul>
 <li class="sec"><a href="#User.limits-properties">Properties</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle MsgBase"></button><a href="#MsgBase">MsgBase</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle MsgBase"></button><a href="#MsgBase">MsgBase class</a>
 <ul>
 <li class="sec"><a href="#MsgBase-properties">Properties</a></li>
 <li class="sec"><a href="#MsgBase-methods">Methods</a></li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle MsgBase.cfg"></button><a href="#MsgBase.cfg">MsgBase.cfg</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle MsgBase.cfg"></button><a href="#MsgBase.cfg">MsgBase.cfg object</a>
 <ul>
 <li class="sec"><a href="#MsgBase.cfg-properties">Properties</a></li>
 </ul>
 </li>
-<li><a href="#MsgBase.IndexPrototype">MsgBase.IndexPrototype</a>
+<li><a href="#MsgBase.IndexPrototype">MsgBase.IndexPrototype object</a>
 </li>
-<li><a href="#MsgBase.HeaderPrototype">MsgBase.HeaderPrototype</a>
+<li><a href="#MsgBase.HeaderPrototype">MsgBase.HeaderPrototype object</a>
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle FileBase"></button><a href="#FileBase">FileBase</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle FileBase"></button><a href="#FileBase">FileBase class</a>
 <ul>
 <li class="sec"><a href="#FileBase-properties">Properties</a></li>
 <li class="sec"><a href="#FileBase-methods">Methods</a></li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle FileBase.DETAIL"></button><a href="#FileBase.DETAIL">FileBase.DETAIL</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle FileBase.DETAIL"></button><a href="#FileBase.DETAIL">FileBase.DETAIL object</a>
 <ul>
 <li class="sec"><a href="#FileBase.DETAIL-properties">Properties</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle FileBase.SORT"></button><a href="#FileBase.SORT">FileBase.SORT</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle FileBase.SORT"></button><a href="#FileBase.SORT">FileBase.SORT object</a>
 <ul>
 <li class="sec"><a href="#FileBase.SORT-properties">Properties</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle File"></button><a href="#File">File</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle File"></button><a href="#File">File class</a>
 <ul>
 <li class="sec"><a href="#File-properties">Properties</a></li>
 <li class="sec"><a href="#File-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle Archive"></button><a href="#Archive">Archive</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle Archive"></button><a href="#Archive">Archive class</a>
 <ul>
 <li class="sec"><a href="#Archive-properties">Properties</a></li>
 <li class="sec"><a href="#Archive-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle Archive (class)"></button><a href="#Archive__class_">Archive (class)</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle Archive (class)"></button><a href="#Archive__class_">Archive class object</a>
 <ul>
 <li class="sec"><a href="#Archive__class_-properties">Properties</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle Queue"></button><a href="#Queue">Queue</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle Queue"></button><a href="#Queue">Queue class</a>
 <ul>
 <li class="sec"><a href="#Queue-properties">Properties</a></li>
 <li class="sec"><a href="#Queue-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle Socket"></button><a href="#Socket">Socket</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle Socket"></button><a href="#Socket">Socket class</a>
 <ul>
 <li class="sec"><a href="#Socket-properties">Properties</a></li>
 <li class="sec"><a href="#Socket-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle Socket (class)"></button><a href="#Socket__class_">Socket (class)</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle Socket (class)"></button><a href="#Socket__class_">Socket class object</a>
 <ul>
 <li class="sec"><a href="#Socket__class_-properties">Properties</a></li>
 </ul>
 </li>
-<li><a href="#ConnectedSocket">ConnectedSocket</a>
+<li><a href="#ConnectedSocket">ConnectedSocket class</a>
 </li>
-<li><a href="#ListeningSocket">ListeningSocket</a>
+<li><a href="#ListeningSocket">ListeningSocket class</a>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle MQTT"></button><a href="#MQTT">MQTT</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle MQTT"></button><a href="#MQTT">MQTT class</a>
 <ul>
 <li class="sec"><a href="#MQTT-properties">Properties</a></li>
 <li class="sec"><a href="#MQTT-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLite"></button><a href="#SQLite">SQLite</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLite"></button><a href="#SQLite">SQLite class</a>
 <ul>
 <li class="sec"><a href="#SQLite-properties">Properties</a></li>
 <li class="sec"><a href="#SQLite-methods">Methods</a></li>
-<li><a href="#SQLite.table">SQLite.table</a>
+<li><a href="#SQLite.table">SQLite.table object</a>
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLite (class)"></button><a href="#SQLite__class_">SQLite (class)</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLite (class)"></button><a href="#SQLite__class_">SQLite class object</a>
 <ul>
 <li class="sec"><a href="#SQLite__class_-properties">Properties</a></li>
 <li class="sec"><a href="#SQLite__class_-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLiteStatement"></button><a href="#SQLiteStatement">SQLiteStatement</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLiteStatement"></button><a href="#SQLiteStatement">SQLiteStatement class</a>
 <ul>
 <li class="sec"><a href="#SQLiteStatement-properties">Properties</a></li>
 <li class="sec"><a href="#SQLiteStatement-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLiteRow"></button><a href="#SQLiteRow">SQLiteRow</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLiteRow"></button><a href="#SQLiteRow">SQLiteRow class</a>
 <ul>
 <li class="sec"><a href="#SQLiteRow-properties">Properties</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLiteValue"></button><a href="#SQLiteValue">SQLiteValue</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLiteValue"></button><a href="#SQLiteValue">SQLiteValue class</a>
 <ul>
 <li class="sec"><a href="#SQLiteValue-properties">Properties</a></li>
 <li class="sec"><a href="#SQLiteValue-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLiteTable"></button><a href="#SQLiteTable">SQLiteTable</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLiteTable"></button><a href="#SQLiteTable">SQLiteTable class</a>
 <ul>
 <li class="sec"><a href="#SQLiteTable-properties">Properties</a></li>
 <li class="sec"><a href="#SQLiteTable-methods">Methods</a></li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLiteTable.columns"></button><a href="#SQLiteTable.columns">SQLiteTable.columns</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLiteTable.columns"></button><a href="#SQLiteTable.columns">SQLiteTable.columns array</a>
 <ul>
 <li class="sec"><a href="#SQLiteTable.columns-properties">Properties</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLiteRecord"></button><a href="#SQLiteRecord">SQLiteRecord</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLiteRecord"></button><a href="#SQLiteRecord">SQLiteRecord class</a>
 <ul>
 <li class="sec"><a href="#SQLiteRecord-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle COM"></button><a href="#COM">COM</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle COM"></button><a href="#COM">COM class</a>
 <ul>
 <li class="sec"><a href="#COM-properties">Properties</a></li>
 <li class="sec"><a href="#COM-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle conio"></button><a href="#conio">conio</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle conio"></button><a href="#conio">conio object</a>
 <ul>
 <li class="sec"><a href="#conio-properties">Properties</a></li>
 <li class="sec"><a href="#conio-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptContext"></button><a href="#CryptContext">CryptContext</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptContext"></button><a href="#CryptContext">CryptContext class</a>
 <ul>
 <li class="sec"><a href="#CryptContext-properties">Properties</a></li>
 <li class="sec"><a href="#CryptContext-methods">Methods</a></li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptContext.ALGO"></button><a href="#CryptContext.ALGO">CryptContext.ALGO</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptContext.ALGO"></button><a href="#CryptContext.ALGO">CryptContext.ALGO object</a>
 <ul>
 <li class="sec"><a href="#CryptContext.ALGO-properties">Properties</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptContext.MODE"></button><a href="#CryptContext.MODE">CryptContext.MODE</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptContext.MODE"></button><a href="#CryptContext.MODE">CryptContext.MODE object</a>
 <ul>
 <li class="sec"><a href="#CryptContext.MODE-properties">Properties</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptKeyset"></button><a href="#CryptKeyset">CryptKeyset</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptKeyset"></button><a href="#CryptKeyset">CryptKeyset class</a>
 <ul>
 <li class="sec"><a href="#CryptKeyset-methods">Methods</a></li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptKeyset.KEYOPT"></button><a href="#CryptKeyset.KEYOPT">CryptKeyset.KEYOPT</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptKeyset.KEYOPT"></button><a href="#CryptKeyset.KEYOPT">CryptKeyset.KEYOPT object</a>
 <ul>
 <li class="sec"><a href="#CryptKeyset.KEYOPT-properties">Properties</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptCert"></button><a href="#CryptCert">CryptCert</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptCert"></button><a href="#CryptCert">CryptCert class</a>
 <ul>
 <li class="sec"><a href="#CryptCert-properties">Properties</a></li>
 <li class="sec"><a href="#CryptCert-methods">Methods</a></li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptCert.CURSOR"></button><a href="#CryptCert.CURSOR">CryptCert.CURSOR</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptCert.CURSOR"></button><a href="#CryptCert.CURSOR">CryptCert.CURSOR object</a>
 <ul>
 <li class="sec"><a href="#CryptCert.CURSOR-properties">Properties</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptCert.TYPE"></button><a href="#CryptCert.TYPE">CryptCert.TYPE</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptCert.TYPE"></button><a href="#CryptCert.TYPE">CryptCert.TYPE object</a>
 <ul>
 <li class="sec"><a href="#CryptCert.TYPE-properties">Properties</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptCert.FORMAT"></button><a href="#CryptCert.FORMAT">CryptCert.FORMAT</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptCert.FORMAT"></button><a href="#CryptCert.FORMAT">CryptCert.FORMAT object</a>
 <ul>
 <li class="sec"><a href="#CryptCert.FORMAT-properties">Properties</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptCert.ATTR"></button><a href="#CryptCert.ATTR">CryptCert.ATTR</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptCert.ATTR"></button><a href="#CryptCert.ATTR">CryptCert.ATTR object</a>
 <ul>
 <li class="sec"><a href="#CryptCert.ATTR-properties">Properties</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle uifc"></button><a href="#uifc">uifc</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle uifc"></button><a href="#uifc">uifc object</a>
 <ul>
 <li class="sec"><a href="#uifc-properties">Properties</a></li>
 <li class="sec"><a href="#uifc-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle http_request"></button><a href="#http_request">http_request</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle http_request"></button><a href="#http_request">http_request object</a>
 <ul>
 <li class="sec"><a href="#http_request-properties">Properties</a></li>
-<li><a href="#http_request.query">http_request.query</a>
+<li><a href="#http_request.query">http_request.query object</a>
 </li>
-<li><a href="#http_request.header">http_request.header</a>
+<li><a href="#http_request.header">http_request.header object</a>
 </li>
-<li><a href="#http_request.cookie">http_request.cookie</a>
+<li><a href="#http_request.cookie">http_request.cookie object</a>
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle http_reply"></button><a href="#http_reply">http_reply</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle http_reply"></button><a href="#http_reply">http_reply object</a>
 <ul>
 <li class="sec"><a href="#http_reply-properties">Properties</a></li>
-<li><a href="#http_reply.header">http_reply.header</a>
+<li><a href="#http_reply.header">http_reply.header object</a>
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle global (web server)"></button><a href="#global__web_server_">global (web server)</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle global (web server)"></button><a href="#global__web_server_">global (web server) object</a>
 <ul>
 <li class="sec"><a href="#global__web_server_-properties">Properties</a></li>
 <li class="sec"><a href="#global__web_server_-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle global (mail server)"></button><a href="#global__mail_server_">global (mail server)</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle global (mail server)"></button><a href="#global__mail_server_">global (mail server) object</a>
 <ul>
 <li class="sec"><a href="#global__mail_server_-properties">Properties</a></li>
 <li class="sec"><a href="#global__mail_server_-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle global (services)"></button><a href="#global__services_">global (services)</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle global (services)"></button><a href="#global__services_">global (services) object</a>
 <ul>
 <li class="sec"><a href="#global__services_-properties">Properties</a></li>
 <li class="sec"><a href="#global__services_-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle server (services)"></button><a href="#server__services_">server (services)</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle server (services)"></button><a href="#server__services_">server (services) object</a>
 <ul>
 <li class="sec"><a href="#server__services_-properties">Properties</a></li>
 <li class="sec"><a href="#server__services_-methods">Methods</a></li>
@@ -388,382 +388,382 @@
 </li>
 </ul>
 <ul id="nav-alpha">
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle global"></button><a href="#global">global</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle global"></button><a href="#global">global object</a>
 <ul>
 <li class="sec"><a href="#global-properties">Properties</a></li>
 <li class="sec"><a href="#global-methods">Methods</a></li>
 <li class="sec"><a href="#global-constants">Constants</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle Archive"></button><a href="#Archive">Archive</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle Archive"></button><a href="#Archive">Archive class</a>
 <ul>
 <li class="sec"><a href="#Archive-properties">Properties</a></li>
 <li class="sec"><a href="#Archive-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle Archive (class)"></button><a href="#Archive__class_">Archive (class)</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle Archive (class)"></button><a href="#Archive__class_">Archive class object</a>
 <ul>
 <li class="sec"><a href="#Archive__class_-properties">Properties</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle bbs"></button><a href="#bbs">bbs</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle bbs"></button><a href="#bbs">bbs object</a>
 <ul>
 <li class="sec"><a href="#bbs-properties">Properties</a></li>
 <li class="sec"><a href="#bbs-methods">Methods</a></li>
-<li><a href="#bbs.mods">bbs.mods</a>
+<li><a href="#bbs.mods">bbs.mods object</a>
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle client"></button><a href="#client">client</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle client"></button><a href="#client">client object</a>
 <ul>
 <li class="sec"><a href="#client-properties">Properties</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle COM"></button><a href="#COM">COM</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle COM"></button><a href="#COM">COM class</a>
 <ul>
 <li class="sec"><a href="#COM-properties">Properties</a></li>
 <li class="sec"><a href="#COM-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle conio"></button><a href="#conio">conio</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle conio"></button><a href="#conio">conio object</a>
 <ul>
 <li class="sec"><a href="#conio-properties">Properties</a></li>
 <li class="sec"><a href="#conio-methods">Methods</a></li>
 </ul>
 </li>
-<li><a href="#ConnectedSocket">ConnectedSocket</a>
+<li><a href="#ConnectedSocket">ConnectedSocket class</a>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle console"></button><a href="#console">console</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle console"></button><a href="#console">console object</a>
 <ul>
 <li class="sec"><a href="#console-properties">Properties</a></li>
 <li class="sec"><a href="#console-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptCert"></button><a href="#CryptCert">CryptCert</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptCert"></button><a href="#CryptCert">CryptCert class</a>
 <ul>
 <li class="sec"><a href="#CryptCert-properties">Properties</a></li>
 <li class="sec"><a href="#CryptCert-methods">Methods</a></li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptCert.ATTR"></button><a href="#CryptCert.ATTR">CryptCert.ATTR</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptCert.ATTR"></button><a href="#CryptCert.ATTR">CryptCert.ATTR object</a>
 <ul>
 <li class="sec"><a href="#CryptCert.ATTR-properties">Properties</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptCert.CURSOR"></button><a href="#CryptCert.CURSOR">CryptCert.CURSOR</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptCert.CURSOR"></button><a href="#CryptCert.CURSOR">CryptCert.CURSOR object</a>
 <ul>
 <li class="sec"><a href="#CryptCert.CURSOR-properties">Properties</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptCert.FORMAT"></button><a href="#CryptCert.FORMAT">CryptCert.FORMAT</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptCert.FORMAT"></button><a href="#CryptCert.FORMAT">CryptCert.FORMAT object</a>
 <ul>
 <li class="sec"><a href="#CryptCert.FORMAT-properties">Properties</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptCert.TYPE"></button><a href="#CryptCert.TYPE">CryptCert.TYPE</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptCert.TYPE"></button><a href="#CryptCert.TYPE">CryptCert.TYPE object</a>
 <ul>
 <li class="sec"><a href="#CryptCert.TYPE-properties">Properties</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptContext"></button><a href="#CryptContext">CryptContext</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptContext"></button><a href="#CryptContext">CryptContext class</a>
 <ul>
 <li class="sec"><a href="#CryptContext-properties">Properties</a></li>
 <li class="sec"><a href="#CryptContext-methods">Methods</a></li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptContext.ALGO"></button><a href="#CryptContext.ALGO">CryptContext.ALGO</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptContext.ALGO"></button><a href="#CryptContext.ALGO">CryptContext.ALGO object</a>
 <ul>
 <li class="sec"><a href="#CryptContext.ALGO-properties">Properties</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptContext.MODE"></button><a href="#CryptContext.MODE">CryptContext.MODE</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptContext.MODE"></button><a href="#CryptContext.MODE">CryptContext.MODE object</a>
 <ul>
 <li class="sec"><a href="#CryptContext.MODE-properties">Properties</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptKeyset"></button><a href="#CryptKeyset">CryptKeyset</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptKeyset"></button><a href="#CryptKeyset">CryptKeyset class</a>
 <ul>
 <li class="sec"><a href="#CryptKeyset-methods">Methods</a></li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptKeyset.KEYOPT"></button><a href="#CryptKeyset.KEYOPT">CryptKeyset.KEYOPT</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle CryptKeyset.KEYOPT"></button><a href="#CryptKeyset.KEYOPT">CryptKeyset.KEYOPT object</a>
 <ul>
 <li class="sec"><a href="#CryptKeyset.KEYOPT-properties">Properties</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle File"></button><a href="#File">File</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle File"></button><a href="#File">File class</a>
 <ul>
 <li class="sec"><a href="#File-properties">Properties</a></li>
 <li class="sec"><a href="#File-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle file_area"></button><a href="#file_area">file_area</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle file_area"></button><a href="#file_area">file_area object</a>
 <ul>
 <li class="sec"><a href="#file_area-properties">Properties</a></li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle file_area.compressor_list"></button><a href="#file_area.compressor_list">file_area.compressor_list</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle file_area.compressor_list"></button><a href="#file_area.compressor_list">file_area.compressor_list array</a>
 <ul>
 <li class="sec"><a href="#file_area.compressor_list-properties">Properties</a></li>
 </ul>
 </li>
-<li><a href="#file_area.dir">file_area.dir</a>
+<li><a href="#file_area.dir">file_area.dir object</a>
 </li>
-<li><a href="#file_area.lib">file_area.lib</a>
+<li><a href="#file_area.lib">file_area.lib object</a>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle file_area.lib_list"></button><a href="#file_area.lib_list">file_area.lib_list</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle file_area.lib_list"></button><a href="#file_area.lib_list">file_area.lib_list array</a>
 <ul>
 <li class="sec"><a href="#file_area.lib_list-properties">Properties</a></li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle file_area.lib_list.dir_list"></button><a href="#file_area.lib_list.dir_list">file_area.lib_list.dir_list</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle file_area.lib_list.dir_list"></button><a href="#file_area.lib_list.dir_list">file_area.lib_list.dir_list array</a>
 <ul>
 <li class="sec"><a href="#file_area.lib_list.dir_list-properties">Properties</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle file_area.protocol_list"></button><a href="#file_area.protocol_list">file_area.protocol_list</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle file_area.protocol_list"></button><a href="#file_area.protocol_list">file_area.protocol_list array</a>
 <ul>
 <li class="sec"><a href="#file_area.protocol_list-properties">Properties</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle FileBase"></button><a href="#FileBase">FileBase</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle FileBase"></button><a href="#FileBase">FileBase class</a>
 <ul>
 <li class="sec"><a href="#FileBase-properties">Properties</a></li>
 <li class="sec"><a href="#FileBase-methods">Methods</a></li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle FileBase.DETAIL"></button><a href="#FileBase.DETAIL">FileBase.DETAIL</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle FileBase.DETAIL"></button><a href="#FileBase.DETAIL">FileBase.DETAIL object</a>
 <ul>
 <li class="sec"><a href="#FileBase.DETAIL-properties">Properties</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle FileBase.SORT"></button><a href="#FileBase.SORT">FileBase.SORT</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle FileBase.SORT"></button><a href="#FileBase.SORT">FileBase.SORT object</a>
 <ul>
 <li class="sec"><a href="#FileBase.SORT-properties">Properties</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle global (mail server)"></button><a href="#global__mail_server_">global (mail server)</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle global (mail server)"></button><a href="#global__mail_server_">global (mail server) object</a>
 <ul>
 <li class="sec"><a href="#global__mail_server_-properties">Properties</a></li>
 <li class="sec"><a href="#global__mail_server_-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle global (services)"></button><a href="#global__services_">global (services)</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle global (services)"></button><a href="#global__services_">global (services) object</a>
 <ul>
 <li class="sec"><a href="#global__services_-properties">Properties</a></li>
 <li class="sec"><a href="#global__services_-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle global (web server)"></button><a href="#global__web_server_">global (web server)</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle global (web server)"></button><a href="#global__web_server_">global (web server) object</a>
 <ul>
 <li class="sec"><a href="#global__web_server_-properties">Properties</a></li>
 <li class="sec"><a href="#global__web_server_-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle http_reply"></button><a href="#http_reply">http_reply</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle http_reply"></button><a href="#http_reply">http_reply object</a>
 <ul>
 <li class="sec"><a href="#http_reply-properties">Properties</a></li>
-<li><a href="#http_reply.header">http_reply.header</a>
+<li><a href="#http_reply.header">http_reply.header object</a>
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle http_request"></button><a href="#http_request">http_request</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle http_request"></button><a href="#http_request">http_request object</a>
 <ul>
 <li class="sec"><a href="#http_request-properties">Properties</a></li>
-<li><a href="#http_request.cookie">http_request.cookie</a>
+<li><a href="#http_request.cookie">http_request.cookie object</a>
 </li>
-<li><a href="#http_request.header">http_request.header</a>
+<li><a href="#http_request.header">http_request.header object</a>
 </li>
-<li><a href="#http_request.query">http_request.query</a>
+<li><a href="#http_request.query">http_request.query object</a>
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle js"></button><a href="#js">js</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle js"></button><a href="#js">js object</a>
 <ul>
 <li class="sec"><a href="#js-properties">Properties</a></li>
 <li class="sec"><a href="#js-methods">Methods</a></li>
 </ul>
 </li>
-<li><a href="#ListeningSocket">ListeningSocket</a>
+<li><a href="#ListeningSocket">ListeningSocket class</a>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle MQTT"></button><a href="#MQTT">MQTT</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle MQTT"></button><a href="#MQTT">MQTT class</a>
 <ul>
 <li class="sec"><a href="#MQTT-properties">Properties</a></li>
 <li class="sec"><a href="#MQTT-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle msg_area"></button><a href="#msg_area">msg_area</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle msg_area"></button><a href="#msg_area">msg_area object</a>
 <ul>
 <li class="sec"><a href="#msg_area-properties">Properties</a></li>
-<li><a href="#msg_area.grp">msg_area.grp</a>
+<li><a href="#msg_area.grp">msg_area.grp object</a>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle msg_area.grp_list"></button><a href="#msg_area.grp_list">msg_area.grp_list</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle msg_area.grp_list"></button><a href="#msg_area.grp_list">msg_area.grp_list array</a>
 <ul>
 <li class="sec"><a href="#msg_area.grp_list-properties">Properties</a></li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle msg_area.grp_list.sub_list"></button><a href="#msg_area.grp_list.sub_list">msg_area.grp_list.sub_list</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle msg_area.grp_list.sub_list"></button><a href="#msg_area.grp_list.sub_list">msg_area.grp_list.sub_list array</a>
 <ul>
 <li class="sec"><a href="#msg_area.grp_list.sub_list-properties">Properties</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li><a href="#msg_area.sub">msg_area.sub</a>
+<li><a href="#msg_area.sub">msg_area.sub object</a>
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle MsgBase"></button><a href="#MsgBase">MsgBase</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle MsgBase"></button><a href="#MsgBase">MsgBase class</a>
 <ul>
 <li class="sec"><a href="#MsgBase-properties">Properties</a></li>
 <li class="sec"><a href="#MsgBase-methods">Methods</a></li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle MsgBase.cfg"></button><a href="#MsgBase.cfg">MsgBase.cfg</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle MsgBase.cfg"></button><a href="#MsgBase.cfg">MsgBase.cfg object</a>
 <ul>
 <li class="sec"><a href="#MsgBase.cfg-properties">Properties</a></li>
 </ul>
 </li>
-<li><a href="#MsgBase.HeaderPrototype">MsgBase.HeaderPrototype</a>
+<li><a href="#MsgBase.HeaderPrototype">MsgBase.HeaderPrototype object</a>
 </li>
-<li><a href="#MsgBase.IndexPrototype">MsgBase.IndexPrototype</a>
+<li><a href="#MsgBase.IndexPrototype">MsgBase.IndexPrototype object</a>
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle Queue"></button><a href="#Queue">Queue</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle Queue"></button><a href="#Queue">Queue class</a>
 <ul>
 <li class="sec"><a href="#Queue-properties">Properties</a></li>
 <li class="sec"><a href="#Queue-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle server"></button><a href="#server">server</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle server"></button><a href="#server">server object</a>
 <ul>
 <li class="sec"><a href="#server-properties">Properties</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle server (services)"></button><a href="#server__services_">server (services)</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle server (services)"></button><a href="#server__services_">server (services) object</a>
 <ul>
 <li class="sec"><a href="#server__services_-properties">Properties</a></li>
 <li class="sec"><a href="#server__services_-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle Socket"></button><a href="#Socket">Socket</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle Socket"></button><a href="#Socket">Socket class</a>
 <ul>
 <li class="sec"><a href="#Socket-properties">Properties</a></li>
 <li class="sec"><a href="#Socket-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle Socket (class)"></button><a href="#Socket__class_">Socket (class)</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle Socket (class)"></button><a href="#Socket__class_">Socket class object</a>
 <ul>
 <li class="sec"><a href="#Socket__class_-properties">Properties</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLite"></button><a href="#SQLite">SQLite</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLite"></button><a href="#SQLite">SQLite class</a>
 <ul>
 <li class="sec"><a href="#SQLite-properties">Properties</a></li>
 <li class="sec"><a href="#SQLite-methods">Methods</a></li>
-<li><a href="#SQLite.table">SQLite.table</a>
+<li><a href="#SQLite.table">SQLite.table object</a>
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLite (class)"></button><a href="#SQLite__class_">SQLite (class)</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLite (class)"></button><a href="#SQLite__class_">SQLite class object</a>
 <ul>
 <li class="sec"><a href="#SQLite__class_-properties">Properties</a></li>
 <li class="sec"><a href="#SQLite__class_-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLiteRecord"></button><a href="#SQLiteRecord">SQLiteRecord</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLiteRecord"></button><a href="#SQLiteRecord">SQLiteRecord class</a>
 <ul>
 <li class="sec"><a href="#SQLiteRecord-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLiteRow"></button><a href="#SQLiteRow">SQLiteRow</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLiteRow"></button><a href="#SQLiteRow">SQLiteRow class</a>
 <ul>
 <li class="sec"><a href="#SQLiteRow-properties">Properties</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLiteStatement"></button><a href="#SQLiteStatement">SQLiteStatement</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLiteStatement"></button><a href="#SQLiteStatement">SQLiteStatement class</a>
 <ul>
 <li class="sec"><a href="#SQLiteStatement-properties">Properties</a></li>
 <li class="sec"><a href="#SQLiteStatement-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLiteTable"></button><a href="#SQLiteTable">SQLiteTable</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLiteTable"></button><a href="#SQLiteTable">SQLiteTable class</a>
 <ul>
 <li class="sec"><a href="#SQLiteTable-properties">Properties</a></li>
 <li class="sec"><a href="#SQLiteTable-methods">Methods</a></li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLiteTable.columns"></button><a href="#SQLiteTable.columns">SQLiteTable.columns</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLiteTable.columns"></button><a href="#SQLiteTable.columns">SQLiteTable.columns array</a>
 <ul>
 <li class="sec"><a href="#SQLiteTable.columns-properties">Properties</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLiteValue"></button><a href="#SQLiteValue">SQLiteValue</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle SQLiteValue"></button><a href="#SQLiteValue">SQLiteValue class</a>
 <ul>
 <li class="sec"><a href="#SQLiteValue-properties">Properties</a></li>
 <li class="sec"><a href="#SQLiteValue-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle system"></button><a href="#system">system</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle system"></button><a href="#system">system object</a>
 <ul>
 <li class="sec"><a href="#system-properties">Properties</a></li>
 <li class="sec"><a href="#system-methods">Methods</a></li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle system.node_list"></button><a href="#system.node_list">system.node_list</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle system.node_list"></button><a href="#system.node_list">system.node_list array</a>
 <ul>
 <li class="sec"><a href="#system.node_list-properties">Properties</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle system.stats"></button><a href="#system.stats">system.stats</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle system.stats"></button><a href="#system.stats">system.stats object</a>
 <ul>
 <li class="sec"><a href="#system.stats-properties">Properties</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle uifc"></button><a href="#uifc">uifc</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle uifc"></button><a href="#uifc">uifc object</a>
 <ul>
 <li class="sec"><a href="#uifc-properties">Properties</a></li>
 <li class="sec"><a href="#uifc-methods">Methods</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle User"></button><a href="#User">User</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle User"></button><a href="#User">User class</a>
 <ul>
 <li class="sec"><a href="#User-properties">Properties</a></li>
 <li class="sec"><a href="#User-methods">Methods</a></li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle User.limits"></button><a href="#User.limits">User.limits</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle User.limits"></button><a href="#User.limits">User.limits object</a>
 <ul>
 <li class="sec"><a href="#User.limits-properties">Properties</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle User.security"></button><a href="#User.security">User.security</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle User.security"></button><a href="#User.security">User.security object</a>
 <ul>
 <li class="sec"><a href="#User.security-properties">Properties</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle User.stats"></button><a href="#User.stats">User.stats</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle User.stats"></button><a href="#User.stats">User.stats object</a>
 <ul>
 <li class="sec"><a href="#User.stats-properties">Properties</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle xtrn_area"></button><a href="#xtrn_area">xtrn_area</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle xtrn_area"></button><a href="#xtrn_area">xtrn_area object</a>
 <ul>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle xtrn_area.editor"></button><a href="#xtrn_area.editor">xtrn_area.editor</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle xtrn_area.editor"></button><a href="#xtrn_area.editor">xtrn_area.editor object</a>
 <ul>
 <li class="sec"><a href="#xtrn_area.editor-properties">Properties</a></li>
 </ul>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle xtrn_area.event"></button><a href="#xtrn_area.event">xtrn_area.event</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle xtrn_area.event"></button><a href="#xtrn_area.event">xtrn_area.event object</a>
 <ul>
 <li class="sec"><a href="#xtrn_area.event-properties">Properties</a></li>
 </ul>
 </li>
-<li><a href="#xtrn_area.prog">xtrn_area.prog</a>
+<li><a href="#xtrn_area.prog">xtrn_area.prog object</a>
 </li>
-<li><a href="#xtrn_area.sec">xtrn_area.sec</a>
+<li><a href="#xtrn_area.sec">xtrn_area.sec object</a>
 </li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle xtrn_area.sec_list"></button><a href="#xtrn_area.sec_list">xtrn_area.sec_list</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle xtrn_area.sec_list"></button><a href="#xtrn_area.sec_list">xtrn_area.sec_list array</a>
 <ul>
 <li class="sec"><a href="#xtrn_area.sec_list-properties">Properties</a></li>
-<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle xtrn_area.sec_list.prog_list"></button><a href="#xtrn_area.sec_list.prog_list">xtrn_area.sec_list.prog_list</a>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle xtrn_area.sec_list.prog_list"></button><a href="#xtrn_area.sec_list.prog_list">xtrn_area.sec_list.prog_list array</a>
 <ul>
 <li class="sec"><a href="#xtrn_area.sec_list.prog_list-properties">Properties</a></li>
 </ul>
@@ -775,9 +775,9 @@
 </ul>
 </nav>
 <main><h1>Synchronet JavaScript Object Model Reference</h1>
-<p>Generated for <b>Synchronet v3.22a</b>, master/759ede0fdf (Dec 13 2026 03:46)</p>
+<p>Generated for <b>Synchronet v3.22a</b>, master/~80e0556b9a (Dec 13 2026 18:19)</p>
 <ul class="legend"><li>Property and method version numbers (when available) in the Since columns indicate the Synchronet version when the item was added or modified.<li>Optional method arguments are specified in <tt>[brackets]</tt> in the usage.<li>Method argument <i>types</i> (e.g. bool, string, number, object), when significant, are specified in <tt><i>italics</i></tt> in the usage.<li>Methods documented as returning 'void' will always return <tt>undefined</tt>.<li>Methods documented as returning 'undefined' may return one of multiple value types.</ul>
-<section><a name="global_object"></a><a name="global_class"></a><a name="global_array"></a><h2 id="global">global <span class="since">(since v3.10)</span></h2>
+<section><a name="global_object"></a><a name="global_class"></a><a name="global_array"></a><h2 id="global">global object <span class="since">(since v3.10)</span></h2>
 <p>Top-level functions and properties (common to all servers, services, and <i>JSexec</i>)</p>
 <a name="global_object_properties"></a><a name="global_class_properties"></a><a name="global_array_properties"></a><h3 id="global-properties">Properties (all read-only)</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>errno</tt></td><td>number</td><td>v3.10h</td><td>Last system error number</td></tr>
@@ -893,7 +893,7 @@
 <h4>Log levels</h4><p>Severity values for <tt>log()</tt>, most severe first</p><p class="consts"><tt>LOG_EMERG</tt>, <tt>LOG_ALERT</tt>, <tt>LOG_CRIT</tt>, <tt>LOG_ERR</tt>, <tt>LOG_ERROR</tt>, <tt>LOG_WARNING</tt>, <tt>LOG_NOTICE</tt>, <tt>LOG_INFO</tt>, <tt>LOG_DEBUG</tt></p>
 <h4>Other</h4><p>Other global constants</p><p class="consts"><tt>INVALID_SOCKET</tt></p>
 </section>
-<section><a name="js_object"></a><a name="js_class"></a><a name="js_array"></a><h2 id="js">js <span class="since">(since v3.11)</span></h2>
+<section><a name="js_object"></a><a name="js_class"></a><a name="js_array"></a><h2 id="js">js object <span class="since">(since v3.11)</span></h2>
 <p>JavaScript engine internal control object</p>
 <a name="js_object_properties"></a><a name="js_class_properties"></a><a name="js_array_properties"></a><h3 id="js-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th class="ro">R/O</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>version</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.11</td><td>JavaScript engine version information (AKA system.js_version)</td></tr>
@@ -935,7 +935,7 @@
 <tr><td><tt>setImmediate</tt></td><td>void</td><td><tt>js.setImmediate(callback [,thisObj])</tt></td><td>v3.19</td><td>Add <tt>callback</tt> to the end of the run queue. Queued callbacks, ready sockets and due timers take turns</td></tr>
 </table>
 </section>
-<section><a name="system_object"></a><a name="system_class"></a><a name="system_array"></a><h2 id="system">system <span class="since">(since v3.10)</span></h2>
+<section><a name="system_object"></a><a name="system_class"></a><a name="system_array"></a><h2 id="system">system object <span class="since">(since v3.10)</span></h2>
 <p>Global system-related properties and methods</p>
 <a name="system_object_properties"></a><a name="system_class_properties"></a><a name="system_array_properties"></a><h3 id="system-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th class="ro">R/O</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>name</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.10</td><td>BBS name</td></tr>
@@ -1080,7 +1080,7 @@
 <tr><td><tt>text</tt></td><td>string</td><td><tt>system.text(<i>number|string</i> index_or_id)</tt></td><td>v3.18c</td><td>Return specified text string (see <tt>bbs.text()</tt> for details) or <tt>null</tt> if invalid <i>index</i> or <i>id</i> specified.<br>The <i>string id</i> support was added in v3.20.</td></tr>
 </table>
 </section>
-<section><a name="system.stats_object"></a><a name="system.stats_class"></a><a name="system.stats_array"></a><h2 id="system.stats">system.stats <span class="since">(since v3.10)</span></h2>
+<section><a name="system.stats_object"></a><a name="system.stats_class"></a><a name="system.stats_array"></a><h2 id="system.stats">system.stats object <span class="since">(since v3.10)</span></h2>
 <p>System statistics</p>
 <a name="system.stats_object_properties"></a><a name="system.stats_class_properties"></a><a name="system.stats_array_properties"></a><h3 id="system.stats-properties">Properties (all read-only)</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>total_logons</tt></td><td>number</td><td>v3.10</td><td>Total logons</td></tr>
@@ -1103,7 +1103,7 @@
 <tr><td><tt>node_gets</tt></td><td>number</td><td>v3.17c</td><td></td></tr>
 </table>
 </section>
-<section><a name="system.node_list_object"></a><a name="system.node_list_class"></a><a name="system.node_list_array"></a><h2 id="system.node_list">system.node_list <span class="since">(since v3.10)</span></h2>
+<section><a name="system.node_list_object"></a><a name="system.node_list_class"></a><a name="system.node_list_array"></a><h2 id="system.node_list">system.node_list array <span class="since">(since v3.10)</span></h2>
 <p>Terminal Server node listing</p>
 <a name="system.node_list_object_properties"></a><a name="system.node_list_class_properties"></a><a name="system.node_list_array_properties"></a><h3 id="system.node_list-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th class="ro">R/O</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>status</tt></td><td>number</td><td class="ro"></td><td>v3.10</td><td>Status (see <tt>nodedefs.js</tt> for valid values)</td></tr>
@@ -1119,7 +1119,7 @@
 <tr><td><tt>dir</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.15</td><td>Node directory</td></tr>
 </table>
 </section>
-<section><a name="server_object"></a><a name="server_class"></a><a name="server_array"></a><h2 id="server">server <span class="since">(since v3.10)</span></h2>
+<section><a name="server_object"></a><a name="server_class"></a><a name="server_array"></a><h2 id="server">server object <span class="since">(since v3.10)</span></h2>
 <p>Server-specific properties</p>
 <a name="server_object_properties"></a><a name="server_class_properties"></a><a name="server_array_properties"></a><h3 id="server-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th class="ro">R/O</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>version</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.10</td><td>Server name and version number</td></tr>
@@ -1131,7 +1131,7 @@
 <tr><td><tt>interface_ip_addr_list</tt></td><td>array</td><td class="ro">&bull;</td><td>v3.17</td><td>Array of IP addresses of bound network interface (<tt>0.0.0.0</tt> = <i>ANY</i>)</td></tr>
 </table>
 </section>
-<section><a name="client_object"></a><a name="client_class"></a><a name="client_array"></a><h2 id="client">client <span class="since">(since v3.10)</span></h2>
+<section><a name="client_object"></a><a name="client_class"></a><a name="client_array"></a><h2 id="client">client object <span class="since">(since v3.10)</span></h2>
 <p>Represents a TCP/IP client session</p>
 <a name="client_object_properties"></a><a name="client_class_properties"></a><a name="client_array_properties"></a><h3 id="client-properties">Properties (all read-only)</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>ip_address</tt></td><td>string</td><td>v3.10</td><td>Client's IPv4 or IPv6 address</td></tr>
@@ -1144,7 +1144,7 @@
 <tr><td><tt>socket</tt></td><td>object</td><td>v3.10</td><td>Instance of <a href="#Socket">Socket class</a> representing client's TCP/IP connection</td></tr>
 </table>
 </section>
-<section><a name="bbs_object"></a><a name="bbs_class"></a><a name="bbs_array"></a><h2 id="bbs">bbs <span class="since">(since v3.10)</span></h2>
+<section><a name="bbs_object"></a><a name="bbs_class"></a><a name="bbs_array"></a><h2 id="bbs">bbs object <span class="since">(since v3.10)</span></h2>
 <p>Controls the Terminal Server (traditional BBS) experience</p>
 <a name="bbs_object_properties"></a><a name="bbs_class_properties"></a><a name="bbs_array_properties"></a><h3 id="bbs-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th class="ro">R/O</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>sys_status</tt></td><td>number</td><td class="ro"></td><td>v3.10</td><td>System status bit-flags (see <tt>SS_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions)</td></tr>
@@ -1385,10 +1385,10 @@
 <tr><td><tt>select_user</tt></td><td>number</td><td><tt>bbs.select_user()</tt></td><td>v3.17</td><td>Choose a user to interact with.</td></tr>
 </table>
 </section>
-<section><a name="bbs.mods_object"></a><a name="bbs.mods_class"></a><a name="bbs.mods_array"></a><h2 id="bbs.mods">bbs.mods <span class="since">(since v3.12)</span></h2>
+<section><a name="bbs.mods_object"></a><a name="bbs.mods_class"></a><a name="bbs.mods_array"></a><h2 id="bbs.mods">bbs.mods object <span class="since">(since v3.12)</span></h2>
 <p>Global parent for stock or 3rd party persistently-stored load libraries and their data</p>
 </section>
-<section><a name="console_object"></a><a name="console_class"></a><a name="console_array"></a><h2 id="console">console <span class="since">(since v3.10)</span></h2>
+<section><a name="console_object"></a><a name="console_class"></a><a name="console_array"></a><h2 id="console">console object <span class="since">(since v3.10)</span></h2>
 <p>Controls the remote terminal</p>
 <a name="console_object_properties"></a><a name="console_class_properties"></a><a name="console_array_properties"></a><h3 id="console-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th class="ro">R/O</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>status</tt></td><td>number</td><td class="ro"></td><td>v3.10</td><td>Status bit-field (see <tt>CON_*</tt> in <tt>sbbsdefs.js</tt> for bit definitions)</td></tr>
@@ -1529,7 +1529,7 @@
 <tr><td><tt>flush</tt></td><td>void</td><td><tt>console.flush()</tt></td><td>v3.19c</td><td>Flushes the output buffer</td></tr>
 </table>
 </section>
-<section><a name="msg_area_object"></a><a name="msg_area_class"></a><a name="msg_area_array"></a><h2 id="msg_area">msg_area <span class="since">(since v3.10)</span></h2>
+<section><a name="msg_area_object"></a><a name="msg_area_class"></a><a name="msg_area_array"></a><h2 id="msg_area">msg_area object <span class="since">(since v3.10)</span></h2>
 <p>Message Areas</p>
 <a name="msg_area_object_properties"></a><a name="msg_area_class_properties"></a><a name="msg_area_array_properties"></a><h3 id="msg_area-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>settings</tt></td><td>number</td><td>v3.10g</td><td>Message area settings (bit-flags) - see <tt>MM_*</tt> in <tt>sbbsdefs.js</tt> for details</td></tr>
@@ -1539,13 +1539,13 @@
 <tr><td><tt>inet_netmail_cost</tt></td><td>number</td><td>v3.22</td><td>Credits charged per recipient to send an Internet NetMail message</td></tr>
 </table>
 </section>
-<section><a name="msg_area.grp_object"></a><a name="msg_area.grp_class"></a><a name="msg_area.grp_array"></a><h2 id="msg_area.grp">msg_area.grp <span class="since">(since v3.12)</span></h2>
+<section><a name="msg_area.grp_object"></a><a name="msg_area.grp_class"></a><a name="msg_area.grp_array"></a><h2 id="msg_area.grp">msg_area.grp object <span class="since">(since v3.12)</span></h2>
 <p>Associative array of all groups (use name as index)</p>
 </section>
-<section><a name="msg_area.sub_object"></a><a name="msg_area.sub_class"></a><a name="msg_area.sub_array"></a><h2 id="msg_area.sub">msg_area.sub <span class="since">(since v3.11)</span></h2>
+<section><a name="msg_area.sub_object"></a><a name="msg_area.sub_class"></a><a name="msg_area.sub_array"></a><h2 id="msg_area.sub">msg_area.sub object <span class="since">(since v3.11)</span></h2>
 <p>Associative array of all sub-boards (use internal code as index)</p>
 </section>
-<section><a name="msg_area.grp_list_object"></a><a name="msg_area.grp_list_class"></a><a name="msg_area.grp_list_array"></a><h2 id="msg_area.grp_list">msg_area.grp_list <span class="since">(since v3.10)</span></h2>
+<section><a name="msg_area.grp_list_object"></a><a name="msg_area.grp_list_class"></a><a name="msg_area.grp_list_array"></a><h2 id="msg_area.grp_list">msg_area.grp_list array <span class="since">(since v3.10)</span></h2>
 <p>Message Groups (current user has access to)</p>
 <a name="msg_area.grp_list_object_properties"></a><a name="msg_area.grp_list_class_properties"></a><a name="msg_area.grp_list_array_properties"></a><h3 id="msg_area.grp_list-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>index</tt></td><td>number</td><td>v3.12</td><td>Index into grp_list array (or -1 if not in array)</td></tr>
@@ -1557,7 +1557,7 @@
 <tr><td><tt>code_prefix</tt></td><td>string</td><td>v3.18c</td><td>Internal code prefix (for sub-boards)</td></tr>
 </table>
 </section>
-<section><a name="msg_area.grp_list.sub_list_object"></a><a name="msg_area.grp_list.sub_list_class"></a><a name="msg_area.grp_list.sub_list_array"></a><h2 id="msg_area.grp_list.sub_list">msg_area.grp_list.sub_list <span class="since">(since v3.10)</span></h2>
+<section><a name="msg_area.grp_list.sub_list_object"></a><a name="msg_area.grp_list.sub_list_class"></a><a name="msg_area.grp_list.sub_list_array"></a><h2 id="msg_area.grp_list.sub_list">msg_area.grp_list.sub_list array <span class="since">(since v3.10)</span></h2>
 <p>Message Sub-boards (current user has access to)(all properties are READ ONLY except for <i>scan_ptr</i>, <i>scan_cfg</i>, and <i>last_read</i>)</p>
 <a name="msg_area.grp_list.sub_list_object_properties"></a><a name="msg_area.grp_list.sub_list_class_properties"></a><a name="msg_area.grp_list.sub_list_array_properties"></a><h3 id="msg_area.grp_list.sub_list-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th class="ro">R/O</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>index</tt></td><td>number</td><td class="ro">&bull;</td><td>v3.12</td><td>Index into sub_list array (or -1 if not in array)</td></tr>
@@ -1599,7 +1599,7 @@
 <tr><td><tt>posts</tt></td><td>number</td><td class="ro">&bull;</td><td>v3.18c</td><td>Number of messages currently posted to this sub-board</td></tr>
 </table>
 </section>
-<section><a name="file_area_object"></a><a name="file_area_class"></a><a name="file_area_array"></a><h2 id="file_area">file_area <span class="since">(since v3.10)</span></h2>
+<section><a name="file_area_object"></a><a name="file_area_class"></a><a name="file_area_array"></a><h2 id="file_area">file_area object <span class="since">(since v3.10)</span></h2>
 <p>File Transfer Areas</p>
 <a name="file_area_object_properties"></a><a name="file_area_class_properties"></a><a name="file_area_array_properties"></a><h3 id="file_area-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>min_diskspace</tt></td><td>number</td><td>v3.10k</td><td>Minimum amount of available disk space (in bytes) required for user uploads to be allowed</td></tr>
@@ -1608,7 +1608,7 @@
 <tr><td><tt>web_vpath_prefix</tt></td><td>string</td><td>v3.19c</td><td>Web file virtual path prefix</td></tr>
 </table>
 </section>
-<section><a name="file_area.protocol_list_object"></a><a name="file_area.protocol_list_class"></a><a name="file_area.protocol_list_array"></a><h2 id="file_area.protocol_list">file_area.protocol_list <span class="since">(since v3.22)</span></h2>
+<section><a name="file_area.protocol_list_object"></a><a name="file_area.protocol_list_class"></a><a name="file_area.protocol_list_array"></a><h2 id="file_area.protocol_list">file_area.protocol_list array <span class="since">(since v3.22)</span></h2>
 <p>File Transfer Protocols (all configured)</p>
 <a name="file_area.protocol_list_object_properties"></a><a name="file_area.protocol_list_class_properties"></a><a name="file_area.protocol_list_array_properties"></a><h3 id="file_area.protocol_list-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>key</tt></td><td>string</td><td>v3.22</td><td>Key (letter) used to select this protocol</td></tr>
@@ -1621,7 +1621,7 @@
 <tr><td><tt>settings</tt></td><td>number</td><td>v3.22</td><td>Settings (bit-flags) - see <tt>PROT_*</tt> in <tt>sbbsdefs.js</tt> for details</td></tr>
 </table>
 </section>
-<section><a name="file_area.compressor_list_object"></a><a name="file_area.compressor_list_class"></a><a name="file_area.compressor_list_array"></a><h2 id="file_area.compressor_list">file_area.compressor_list <span class="since">(since v3.22)</span></h2>
+<section><a name="file_area.compressor_list_object"></a><a name="file_area.compressor_list_class"></a><a name="file_area.compressor_list_array"></a><h2 id="file_area.compressor_list">file_area.compressor_list array <span class="since">(since v3.22)</span></h2>
 <p>Compressible File Types (all configured)</p>
 <a name="file_area.compressor_list_object_properties"></a><a name="file_area.compressor_list_class_properties"></a><a name="file_area.compressor_list_array_properties"></a><h3 id="file_area.compressor_list-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>extension</tt></td><td>string</td><td>v3.22</td><td>File extension (type) created</td></tr>
@@ -1630,13 +1630,13 @@
 <tr><td><tt>settings</tt></td><td>number</td><td>v3.22</td><td>Execution options (bit-flags) - see <tt>EX_*</tt> in <tt>sbbsdefs.js</tt> for details</td></tr>
 </table>
 </section>
-<section><a name="file_area.lib_object"></a><a name="file_area.lib_class"></a><a name="file_area.lib_array"></a><h2 id="file_area.lib">file_area.lib <span class="since">(since v3.12)</span></h2>
+<section><a name="file_area.lib_object"></a><a name="file_area.lib_class"></a><a name="file_area.lib_array"></a><h2 id="file_area.lib">file_area.lib object <span class="since">(since v3.12)</span></h2>
 <p>Associative array of all libraries (use name as index)</p>
 </section>
-<section><a name="file_area.dir_object"></a><a name="file_area.dir_class"></a><a name="file_area.dir_array"></a><h2 id="file_area.dir">file_area.dir <span class="since">(since v3.11)</span></h2>
+<section><a name="file_area.dir_object"></a><a name="file_area.dir_class"></a><a name="file_area.dir_array"></a><h2 id="file_area.dir">file_area.dir object <span class="since">(since v3.11)</span></h2>
 <p>Associative array of all directories (use internal code as index)</p>
 </section>
-<section><a name="file_area.lib_list_object"></a><a name="file_area.lib_list_class"></a><a name="file_area.lib_list_array"></a><h2 id="file_area.lib_list">file_area.lib_list <span class="since">(since v3.10)</span></h2>
+<section><a name="file_area.lib_list_object"></a><a name="file_area.lib_list_class"></a><a name="file_area.lib_list_array"></a><h2 id="file_area.lib_list">file_area.lib_list array <span class="since">(since v3.10)</span></h2>
 <p>File Transfer Libraries (current user has access to)</p>
 <a name="file_area.lib_list_object_properties"></a><a name="file_area.lib_list_class_properties"></a><a name="file_area.lib_list_array_properties"></a><h3 id="file_area.lib_list-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>index</tt></td><td>number</td><td>v3.12</td><td>Index into lib_list array (or -1 if not in array)</td></tr>
@@ -1649,7 +1649,7 @@
 <tr><td><tt>code_prefix</tt></td><td>string</td><td>v3.18c</td><td>Internal code prefix (for directories)</td></tr>
 </table>
 </section>
-<section><a name="file_area.lib_list.dir_list_object"></a><a name="file_area.lib_list.dir_list_class"></a><a name="file_area.lib_list.dir_list_array"></a><h2 id="file_area.lib_list.dir_list">file_area.lib_list.dir_list <span class="since">(since v3.10)</span></h2>
+<section><a name="file_area.lib_list.dir_list_object"></a><a name="file_area.lib_list.dir_list_class"></a><a name="file_area.lib_list.dir_list_array"></a><h2 id="file_area.lib_list.dir_list">file_area.lib_list.dir_list array <span class="since">(since v3.10)</span></h2>
 <p>File Transfer Directories  (current user has access to)</p>
 <a name="file_area.lib_list.dir_list_object_properties"></a><a name="file_area.lib_list.dir_list_class_properties"></a><a name="file_area.lib_list.dir_list_array_properties"></a><h3 id="file_area.lib_list.dir_list-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>index</tt></td><td>number</td><td>v3.12</td><td>Index into dir_list array (or -1 if not in array)</td></tr>
@@ -1692,16 +1692,16 @@
 <tr><td><tt>is_sysop</tt></td><td>boolean</td><td>v3.14</td><td>Directory is for uploads to sysop only</td></tr>
 </table>
 </section>
-<section><a name="xtrn_area_object"></a><a name="xtrn_area_class"></a><a name="xtrn_area_array"></a><h2 id="xtrn_area">xtrn_area <span class="since">(since v3.10)</span></h2>
+<section><a name="xtrn_area_object"></a><a name="xtrn_area_class"></a><a name="xtrn_area_array"></a><h2 id="xtrn_area">xtrn_area object <span class="since">(since v3.10)</span></h2>
 <p>External Program Areas</p>
 </section>
-<section><a name="xtrn_area.sec_object"></a><a name="xtrn_area.sec_class"></a><a name="xtrn_area.sec_array"></a><h2 id="xtrn_area.sec">xtrn_area.sec <span class="since">(since v3.12)</span></h2>
+<section><a name="xtrn_area.sec_object"></a><a name="xtrn_area.sec_class"></a><a name="xtrn_area.sec_array"></a><h2 id="xtrn_area.sec">xtrn_area.sec object <span class="since">(since v3.12)</span></h2>
 <p>Associative array of all external program sections (use internal code as index)</p>
 </section>
-<section><a name="xtrn_area.prog_object"></a><a name="xtrn_area.prog_class"></a><a name="xtrn_area.prog_array"></a><h2 id="xtrn_area.prog">xtrn_area.prog <span class="since">(since v3.11)</span></h2>
+<section><a name="xtrn_area.prog_object"></a><a name="xtrn_area.prog_class"></a><a name="xtrn_area.prog_array"></a><h2 id="xtrn_area.prog">xtrn_area.prog object <span class="since">(since v3.11)</span></h2>
 <p>Associative array of all external programs (use internal code as index)</p>
 </section>
-<section><a name="xtrn_area.sec_list_object"></a><a name="xtrn_area.sec_list_class"></a><a name="xtrn_area.sec_list_array"></a><h2 id="xtrn_area.sec_list">xtrn_area.sec_list <span class="since">(since v3.10)</span></h2>
+<section><a name="xtrn_area.sec_list_object"></a><a name="xtrn_area.sec_list_class"></a><a name="xtrn_area.sec_list_array"></a><h2 id="xtrn_area.sec_list">xtrn_area.sec_list array <span class="since">(since v3.10)</span></h2>
 <p>Online Program (door) Sections (current user has access to)</p>
 <a name="xtrn_area.sec_list_object_properties"></a><a name="xtrn_area.sec_list_class_properties"></a><a name="xtrn_area.sec_list_array_properties"></a><h3 id="xtrn_area.sec_list-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>index</tt></td><td>number</td><td>v3.12</td><td>Index into sec_list array (or -1 if not in index)</td></tr>
@@ -1712,7 +1712,7 @@
 <tr><td><tt>can_access</tt></td><td>boolean</td><td>v3.15</td><td>User has sufficient access to enter this section</td></tr>
 </table>
 </section>
-<section><a name="xtrn_area.sec_list.prog_list_object"></a><a name="xtrn_area.sec_list.prog_list_class"></a><a name="xtrn_area.sec_list.prog_list_array"></a><h2 id="xtrn_area.sec_list.prog_list">xtrn_area.sec_list.prog_list <span class="since">(since v3.10)</span></h2>
+<section><a name="xtrn_area.sec_list.prog_list_object"></a><a name="xtrn_area.sec_list.prog_list_class"></a><a name="xtrn_area.sec_list.prog_list_array"></a><h2 id="xtrn_area.sec_list.prog_list">xtrn_area.sec_list.prog_list array <span class="since">(since v3.10)</span></h2>
 <p>Online External Programs (doors) (current user has access to)</p>
 <a name="xtrn_area.sec_list.prog_list_object_properties"></a><a name="xtrn_area.sec_list.prog_list_class_properties"></a><a name="xtrn_area.sec_list.prog_list_array_properties"></a><h3 id="xtrn_area.sec_list.prog_list-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>index</tt></td><td>number</td><td>v3.12</td><td>Index into prog_list array (or -1 if not in index)</td></tr>
@@ -1737,7 +1737,7 @@
 <tr><td><tt>can_run</tt></td><td>boolean</td><td>v3.10j</td><td>User has sufficient access to run this program</td></tr>
 </table>
 </section>
-<section><a name="xtrn_area.event_object"></a><a name="xtrn_area.event_class"></a><a name="xtrn_area.event_array"></a><h2 id="xtrn_area.event">xtrn_area.event <span class="since">(since v3.11)</span></h2>
+<section><a name="xtrn_area.event_object"></a><a name="xtrn_area.event_class"></a><a name="xtrn_area.event_array"></a><h2 id="xtrn_area.event">xtrn_area.event object <span class="since">(since v3.11)</span></h2>
 <p>Associative array of all timed events (use internal code as index)</p>
 <a name="xtrn_area.event_object_properties"></a><a name="xtrn_area.event_class_properties"></a><a name="xtrn_area.event_array_properties"></a><h3 id="xtrn_area.event-properties">Properties (all read-only)</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>cmd</tt></td><td>string</td><td>v3.11</td><td>Command-line</td></tr>
@@ -1754,7 +1754,7 @@
 <tr><td><tt>settings</tt></td><td>number</td><td>v3.11</td><td>Toggle options (bit-flags)</td></tr>
 </table>
 </section>
-<section><a name="xtrn_area.editor_object"></a><a name="xtrn_area.editor_class"></a><a name="xtrn_area.editor_array"></a><h2 id="xtrn_area.editor">xtrn_area.editor <span class="since">(since v3.11)</span></h2>
+<section><a name="xtrn_area.editor_object"></a><a name="xtrn_area.editor_class"></a><a name="xtrn_area.editor_array"></a><h2 id="xtrn_area.editor">xtrn_area.editor object <span class="since">(since v3.11)</span></h2>
 <p>Associative array of all external editors (use internal code as index)</p>
 <a name="xtrn_area.editor_object_properties"></a><a name="xtrn_area.editor_class_properties"></a><a name="xtrn_area.editor_array_properties"></a><h3 id="xtrn_area.editor-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>name</tt></td><td>string</td><td>v3.11</td><td>Name</td></tr>
@@ -1764,7 +1764,7 @@
 <tr><td><tt>type</tt></td><td>number</td><td>v3.11</td><td>Drop file type</td></tr>
 </table>
 </section>
-<section><a name="User_object"></a><a name="User_class"></a><a name="User_array"></a><h2 id="User">User <span class="since">(since v3.10)</span></h2>
+<section><a name="User_object"></a><a name="User_class"></a><a name="User_array"></a><h2 id="User">User class <span class="since">(since v3.10)</span></h2>
 <p>Class used to represent a user of the system.  See also the <a href="#global-properties">global <tt>user</tt> object</a>, representing current user online.</p>
 <p>To create a new user object: <tt>var u = new User;</tt> or: <tt>var u = new User(</tt><i><tt>number</tt></i><tt>);</tt></p>
 <a name="User_object_properties"></a><a name="User_class_properties"></a><a name="User_array_properties"></a><h3 id="User-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
@@ -1830,7 +1830,7 @@
 <tr><td><tt>close</tt></td><td>void</td><td><tt>User.close()</tt></td><td>v3.22</td><td>Does nothing; retained for backward compatibility. As of v3.22, the <tt>user.tab</tt> file is no longer held open by a User object, so there is nothing to close.</td></tr>
 </table>
 </section>
-<section><a name="User.stats_object"></a><a name="User.stats_class"></a><a name="User.stats_array"></a><h2 id="User.stats">User.stats <span class="since">(since v3.10)</span></h2>
+<section><a name="User.stats_object"></a><a name="User.stats_class"></a><a name="User.stats_array"></a><h2 id="User.stats">User.stats object <span class="since">(since v3.10)</span></h2>
 <p>User statistics (all READ ONLY)</p>
 <a name="User.stats_object_properties"></a><a name="User.stats_class_properties"></a><a name="User.stats_array_properties"></a><h3 id="User.stats-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>laston_date</tt></td><td>number</td><td>v3.10</td><td>Date of previous logon (time_t format)</td></tr>
@@ -1860,7 +1860,7 @@
 <tr><td><tt>mail_pending</tt></td><td>number</td><td>v3.12</td><td>Number of e-mail messages sent, currently pending deletion</td></tr>
 </table>
 </section>
-<section><a name="User.security_object"></a><a name="User.security_class"></a><a name="User.security_array"></a><h2 id="User.security">User.security <span class="since">(since v3.10)</span></h2>
+<section><a name="User.security_object"></a><a name="User.security_class"></a><a name="User.security_array"></a><h2 id="User.security">User.security object <span class="since">(since v3.10)</span></h2>
 <p>User security settings</p>
 <a name="User.security_object_properties"></a><a name="User.security_class_properties"></a><a name="User.security_array_properties"></a><h3 id="User.security-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>password</tt></td><td>string</td><td>v3.10</td><td>Password</td></tr>
@@ -1880,7 +1880,7 @@
 <tr><td><tt>deletion_date</tt></td><td>number</td><td>v3.20c</td><td>Deletion date/time (time_t format) - READ ONLY</td></tr>
 </table>
 </section>
-<section><a name="User.limits_object"></a><a name="User.limits_class"></a><a name="User.limits_array"></a><h2 id="User.limits">User.limits <span class="since">(since v3.11)</span></h2>
+<section><a name="User.limits_object"></a><a name="User.limits_class"></a><a name="User.limits_array"></a><h2 id="User.limits">User.limits object <span class="since">(since v3.11)</span></h2>
 <p>User limitations based on security level (all READ ONLY)</p>
 <a name="User.limits_object_properties"></a><a name="User.limits_class_properties"></a><a name="User.limits_array_properties"></a><h3 id="User.limits-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>time_per_logon</tt></td><td>number</td><td>v3.11</td><td>Time (in minutes) per logon</td></tr>
@@ -1893,7 +1893,7 @@
 <tr><td><tt>file_downloads_per_day</tt></td><td>number</td><td>v3.21</td><td>File downloads per day (0=Unlimited)</td></tr>
 </table>
 </section>
-<section><a name="MsgBase_object"></a><a name="MsgBase_class"></a><a name="MsgBase_array"></a><h2 id="MsgBase">MsgBase <span class="since">(since v3.10)</span></h2>
+<section><a name="MsgBase_object"></a><a name="MsgBase_class"></a><a name="MsgBase_array"></a><h2 id="MsgBase">MsgBase class <span class="since">(since v3.10)</span></h2>
 <p>Class used for accessing message bases</p>
 <p>To create a new MsgBase object: <tt>var msgbase = new MsgBase(</tt><i><tt>string</tt></i><tt> code_or_path, [</tt><i><tt>bool</tt></i><tt> is_path=false], [</tt><i><tt>bool</tt></i><tt> is_email=false])</tt><br>where <i>code_or_path</i> is a sub-board internal code, or <tt>'mail'</tt> for the e-mail message base.<br>When <i>is_path</i> is <tt>true</tt>, the string parameter specifies the path to a message base (not an internal code) - new behavior in v3.21.<br>When <i>is_path</i> and <i>is_email</i> are both <tt>true</tt>, <tt>open()</tt> creates a new message base as an e-mail base (index records hold user numbers, duplicate messages are allowed) and fails if an existing message base is not an e-mail base - new behavior in v3.22.</p>
 <p>The MsgBase retrieval methods that accept a <tt>by_offset</tt> argument as their optional first boolean argument will interpret the following <i>number</i> argument as either a 1-based unique message number (by_offset=<tt>false</tt>) or a 0-based message index-offset (by_offset=<tt>true</tt>). Retrieving messages by offset is faster than by number or message-id (string). Passing an existing message <i>header object</i> to the retrieval methods that support it (e.g. <tt>get_msg_body()</tt>) is even faster. </p>
@@ -1952,7 +1952,7 @@
 <tr><td><tt>dump_msg_header</tt></td><td>array</td><td><tt>MsgBase.dump_msg_header(<i>object</i> header)</tt></td><td>v3.17c</td><td>Dump a message header object to an array of strings for diagnostic uses</td></tr>
 </table>
 </section>
-<section><a name="MsgBase.cfg_object"></a><a name="MsgBase.cfg_class"></a><a name="MsgBase.cfg_array"></a><h2 id="MsgBase.cfg">MsgBase.cfg <span class="since">(since v3.10)</span></h2>
+<section><a name="MsgBase.cfg_object"></a><a name="MsgBase.cfg_class"></a><a name="MsgBase.cfg_array"></a><h2 id="MsgBase.cfg">MsgBase.cfg object <span class="since">(since v3.10)</span></h2>
 <p>Configuration parameters for this message area (<i>sub-boards only</i>) - READ ONLY</p>
 <a name="MsgBase.cfg_object_properties"></a><a name="MsgBase.cfg_class_properties"></a><a name="MsgBase.cfg_array_properties"></a><h3 id="MsgBase.cfg-properties">Properties (all read-only)</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>index</tt></td><td>number</td><td>v3.12</td><td>Index into sub_list array (or -1 if not in array)</td></tr>
@@ -1985,13 +1985,13 @@
 <tr><td><tt>print_mode_neg</tt></td><td>number</td><td>v3.17c</td><td>Print mode flags to <i>negate</i> when printing messages - see <tt>P_*</tt> in <tt>sbbsdefs.js</tt> for details</td></tr>
 </table>
 </section>
-<section><a name="MsgBase.IndexPrototype_object"></a><a name="MsgBase.IndexPrototype_class"></a><a name="MsgBase.IndexPrototype_array"></a><h2 id="MsgBase.IndexPrototype">MsgBase.IndexPrototype <span class="since">(since v3.17)</span></h2>
+<section><a name="MsgBase.IndexPrototype_object"></a><a name="MsgBase.IndexPrototype_class"></a><a name="MsgBase.IndexPrototype_array"></a><h2 id="MsgBase.IndexPrototype">MsgBase.IndexPrototype object <span class="since">(since v3.17)</span></h2>
 <p>Prototype for all index objects.  Can be used to extend these objects.</p>
 </section>
-<section><a name="MsgBase.HeaderPrototype_object"></a><a name="MsgBase.HeaderPrototype_class"></a><a name="MsgBase.HeaderPrototype_array"></a><h2 id="MsgBase.HeaderPrototype">MsgBase.HeaderPrototype <span class="since">(since v3.17)</span></h2>
+<section><a name="MsgBase.HeaderPrototype_object"></a><a name="MsgBase.HeaderPrototype_class"></a><a name="MsgBase.HeaderPrototype_array"></a><h2 id="MsgBase.HeaderPrototype">MsgBase.HeaderPrototype object <span class="since">(since v3.17)</span></h2>
 <p>Prototype for all header objects.  Can be used to extend these objects.</p>
 </section>
-<section><a name="FileBase_object"></a><a name="FileBase_class"></a><a name="FileBase_array"></a><h2 id="FileBase">FileBase <span class="since">(since v3.19)</span></h2>
+<section><a name="FileBase_object"></a><a name="FileBase_class"></a><a name="FileBase_array"></a><h2 id="FileBase">FileBase class <span class="since">(since v3.19)</span></h2>
 <p>Class used for accessing file databases</p>
 <p>To create a new FileBase object: <tt>var filebase = new FileBase(</tt><i><tt>string</tt></i><tt> code_or_path, [</tt><i><tt>bool</tt></i><tt> is_path=false])</tt><br>where <i>code_or_path</i> is a file directory internal code, or ...<br>when <i>is_path</i> is <tt>true</tt>, the string parameter specifies the path to a file base (not an internal code) - new behavior in v3.21.</p>
 <a name="FileBase_object_properties"></a><a name="FileBase_class_properties"></a><a name="FileBase_array_properties"></a><h3 id="FileBase-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th class="ro">R/O</th><th>Since</th><th>Description</th></tr>
@@ -2034,7 +2034,7 @@
 <tr><td><tt>format_name</tt></td><td>string</td><td><tt>FileBase.format_name(path/filename [,<i>number</i> size=12] [,<i>bool</i> pad=false])</tt></td><td>v3.19</td><td>Return formatted (e.g. shortened) version of filename without path (file base does not have to be open) for display (also available as a class method)</td></tr>
 </table>
 </section>
-<section><a name="FileBase.DETAIL_object"></a><a name="FileBase.DETAIL_class"></a><a name="FileBase.DETAIL_array"></a><h2 id="FileBase.DETAIL">FileBase.DETAIL</h2>
+<section><a name="FileBase.DETAIL_object"></a><a name="FileBase.DETAIL_class"></a><a name="FileBase.DETAIL_array"></a><h2 id="FileBase.DETAIL">FileBase.DETAIL object</h2>
 <p>Detail level numeric constants (in increasing verbosity)</p>
 <a name="FileBase.DETAIL_object_properties"></a><a name="FileBase.DETAIL_class_properties"></a><a name="FileBase.DETAIL_array_properties"></a><h3 id="FileBase.DETAIL-properties">Properties (all read-only)</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>MIN</tt></td><td>number</td><td>v3.19</td><td>Include indexed-filenames only</td></tr>
@@ -2044,7 +2044,7 @@
 <tr><td><tt>MAX</tt></td><td>number</td><td>v3.19</td><td>Maximum file detail, include undefined/null property values</td></tr>
 </table>
 </section>
-<section><a name="FileBase.SORT_object"></a><a name="FileBase.SORT_class"></a><a name="FileBase.SORT_array"></a><h2 id="FileBase.SORT">FileBase.SORT</h2>
+<section><a name="FileBase.SORT_object"></a><a name="FileBase.SORT_class"></a><a name="FileBase.SORT_array"></a><h2 id="FileBase.SORT">FileBase.SORT object</h2>
 <p>Sort order numeric constants</p>
 <a name="FileBase.SORT_object_properties"></a><a name="FileBase.SORT_class_properties"></a><a name="FileBase.SORT_array_properties"></a><h3 id="FileBase.SORT-properties">Properties (all read-only)</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>NATURAL</tt></td><td>number</td><td>v3.19</td><td>Natural/index order (no sorting)</td></tr>
@@ -2058,7 +2058,7 @@
 <tr><td><tt>SIZE_D</tt></td><td>number</td><td>v3.19c</td><td>File size in bytes, descending sort order</td></tr>
 </table>
 </section>
-<section><a name="File_object"></a><a name="File_class"></a><a name="File_array"></a><h2 id="File">File <span class="since">(since v3.10)</span></h2>
+<section><a name="File_object"></a><a name="File_class"></a><a name="File_array"></a><h2 id="File">File class <span class="since">(since v3.10)</span></h2>
 <p>Class used for opening, creating, reading, or writing files on the local file system</p>
 <p>Special features include:</p>
 <ul><li>Exclusive-access files (default) or shared files<ul><li>optional record-locking</li><li>buffered or non-buffered I/O</li></ul></li><li>Support for binary files<ul><li>native or network byte order (endian)</li><li>automatic Unix-to-Unix (<i>UUE</i>), yEncode (<i>yEnc</i>) or Base64 encoding/decoding</li></ul></li><li>Support for ASCII text files<ul><li>supports line-based I/O<ul><li>entire file may be read or written as an array of strings</li><li>individual lines may be read or written one line at a time</li></ul></li><li>supports fixed-length records<ul><li>optional end-of-text (<i>etx</i>) character for automatic record padding/termination</li><li>Synchronet <tt>.dat</tt> files use an <i>etx</i> value of 3 (Ctrl-C)</li></ul></li><li>supports <tt>.ini</tt> formatted configuration files</li></ul></li><li>Dynamically-calculated industry standard checksums (e.g. CRC-16, CRC-32, MD5)</li></ul>
@@ -2135,7 +2135,7 @@
 <tr><td><tt>iniReadAll</tt></td><td>array</td><td><tt>File.iniReadAll()</tt></td><td>v3.18c</td><td>Read entire <tt>.ini</tt> file into an array of strings (with <tt>!include</tt>ed files).</td></tr>
 </table>
 </section>
-<section><a name="Archive_object"></a><a name="Archive_class"></a><a name="Archive_array"></a><h2 id="Archive">Archive <span class="since">(since v3.19)</span></h2>
+<section><a name="Archive_object"></a><a name="Archive_class"></a><a name="Archive_array"></a><h2 id="Archive">Archive class <span class="since">(since v3.19)</span></h2>
 <p>Class used for creating, reading, or extracting archive files on the local file system<br>Note: cannot be used to update (e.g. add/remove/replace files in) an existing archive.</p>
 <p>To create a new Archive object: <tt>var a = new Archive(</tt><i><tt>filename</tt></i><tt>)</tt></p>
 <a name="Archive_object_properties"></a><a name="Archive_class_properties"></a><a name="Archive_array_properties"></a><h3 id="Archive-properties">Properties (all read-only)</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
@@ -2152,12 +2152,12 @@
 <p>When the <tt>hash</tt> parameter is <tt>true</tt>, calculates and returns hash/digest values of files in stored archive.</p></td></tr>
 </table>
 </section>
-<section><a name="Archive_class_object"></a><a name="Archive_class_class"></a><a name="Archive_class_array"></a><h2 id="Archive__class_">Archive (class)</h2>
+<section><a name="Archive_class_object"></a><a name="Archive_class_class"></a><a name="Archive_class_array"></a><h2 id="Archive__class_">Archive class object</h2>
 <a name="Archive_class_object_properties"></a><a name="Archive_class_class_properties"></a><a name="Archive_class_array_properties"></a><h3 id="Archive__class_-properties">Properties (all read-only)</h3><table><tr><th>Name</th><th>Type</th><th>Since</th></tr>
 <tr><td><tt>supported_formats</tt></td><td>object</td><td>v3.20c</td></tr>
 </table>
 </section>
-<section><a name="Queue_object"></a><a name="Queue_class"></a><a name="Queue_array"></a><h2 id="Queue">Queue <span class="since">(since v3.12)</span></h2>
+<section><a name="Queue_object"></a><a name="Queue_class"></a><a name="Queue_array"></a><h2 id="Queue">Queue class <span class="since">(since v3.12)</span></h2>
 <p>Class for bi-directional message queues. Used for inter-thread/module communications.</p>
 <p>To create a new (named) Queue object: <tt>var q = new Queue(</tt><i><tt>name</tt></i><tt>)</tt></p>
 <a name="Queue_object_properties"></a><a name="Queue_class_properties"></a><a name="Queue_array_properties"></a><h3 id="Queue-properties">Properties (all read-only)</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
@@ -2175,7 +2175,7 @@
 <tr><td><tt>write</tt></td><td>boolean</td><td><tt>Queue.write(value [,name=<i>none</i>])</tt></td><td>v3.12</td><td>Write a value (optionally named) to the queue</td></tr>
 </table>
 </section>
-<section><a name="Socket_object"></a><a name="Socket_class"></a><a name="Socket_array"></a><h2 id="Socket">Socket <span class="since">(since v3.10)</span></h2>
+<section><a name="Socket_object"></a><a name="Socket_class"></a><a name="Socket_array"></a><h2 id="Socket">Socket class <span class="since">(since v3.10)</span></h2>
 <p>Class used for TCP/IP socket communications</p>
 <p>To create a new Socket object: <tt>load('sockdefs.js'); var s = new Socket(</tt><i><tt>type</tt></i><tt>, </tt><i><tt>protocol</tt></i><tt> ,</tt><i><tt>ipv6</tt></i><tt>=false)</tt><br>where <i>type</i> = <tt>SOCK_STREAM</tt> for TCP (default) or <tt>SOCK_DGRAM</tt> for UDP<br>and <i>protocol</i> (optional) = the name of the protocol or service the socket is to be used for<br>To create a socket from an existing socket descriptor: <tt>var s = new Socket(true, </tt><i><tt>descriptor</tt></i><tt>)</tt><br>where <i>descriptor</i> is the numerical value of an existing valid socket descriptor</p>
 <a name="Socket_object_properties"></a><a name="Socket_class_properties"></a><a name="Socket_array_properties"></a><h3 id="Socket-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th class="ro">R/O</th><th>Since</th><th>Description</th></tr>
@@ -2237,7 +2237,7 @@
 <tr><td><tt>clearOnce</tt></td><td>number</td><td><tt>Socket.clearOnce(<i>string</i> event, id)</tt></td><td>v3.19</td><td>Remove callback installed by Socket.once() for <i>event</i> (<tt>'read'</tt> or <tt>'write'</tt>)</td></tr>
 </table>
 </section>
-<section><a name="Socket_class_object"></a><a name="Socket_class_class"></a><a name="Socket_class_array"></a><h2 id="Socket__class_">Socket (class)</h2>
+<section><a name="Socket_class_object"></a><a name="Socket_class_class"></a><a name="Socket_class_array"></a><h2 id="Socket__class_">Socket class object</h2>
 <a name="Socket_class_object_properties"></a><a name="Socket_class_class_properties"></a><a name="Socket_class_array_properties"></a><h3 id="Socket__class_-properties">Properties (all read-only)</h3><table><tr><th>Name</th><th>Type</th><th>Since</th></tr>
 <tr><td><tt>AF_INET</tt></td><td>number</td><td>v3.18</td></tr>
 <tr><td><tt>AF_INET6</tt></td><td>number</td><td>v3.18</td></tr>
@@ -2249,15 +2249,15 @@
 <tr><td><tt>SOCK_STREAM</tt></td><td>number</td><td>v3.20c</td></tr>
 </table>
 </section>
-<section><a name="ConnectedSocket_object"></a><a name="ConnectedSocket_class"></a><a name="ConnectedSocket_array"></a><h2 id="ConnectedSocket">ConnectedSocket <span class="since">(since v3.17)</span></h2>
+<section><a name="ConnectedSocket_object"></a><a name="ConnectedSocket_class"></a><a name="ConnectedSocket_array"></a><h2 id="ConnectedSocket">ConnectedSocket class <span class="since">(since v3.17)</span></h2>
 <p>Class used for outgoing TCP/IP socket communications</p>
 <p>To create a new ConnectedSocket object: <tt>load('sockdefs.js'); var s = new ConnectedSocket(</tt><i><tt>hostname</tt></i><tt>, </tt><i><tt>port</tt></i><tt>, {domain:</tt><i><tt>domain</tt></i><tt>, proto:</tt><i><tt>proto</tt></i><tt> ,type:</tt><i><tt>type</tt></i><tt>, protocol:</tt><i><tt>protocol</tt></i><tt>, timeout:</tt><i><tt>timeout</tt></i><tt>, bindport:</tt><i><tt>port</tt></i><tt>, bindaddrs:</tt><i><tt>bindaddrs</tt></i><tt>})</tt><br>where <i>domain</i> (optional) = <tt>PF_UNSPEC</tt> (default) for IPv4 or IPv6, <tt>PF_INET</tt> for IPv4, or <tt>PF_INET6</tt> for IPv6<br><i>proto</i> (optional) = <tt>IPPROTO_IP</tt> (default)<br><i>type</i> (optional) = <tt>SOCK_STREAM</tt> for TCP (default) or <tt>SOCK_DGRAM</tt> for UDP<br><i>protocol</i> (optional) = the name of the protocol or service the socket is to be used for<br><i>timeout</i> (optional) = 10 (default) the number of seconds to wait for each connect() call to complete.<br><i>bindport</i> (optional) = the name or number of the source port to bind to<br><i>bindaddrs</i> (optional) = the name or number of the source addresses to bind to.  The first of each IPv4 or IPv6 type is used for that family.</p>
 </section>
-<section><a name="ListeningSocket_object"></a><a name="ListeningSocket_class"></a><a name="ListeningSocket_array"></a><h2 id="ListeningSocket">ListeningSocket <span class="since">(since v3.17)</span></h2>
+<section><a name="ListeningSocket_object"></a><a name="ListeningSocket_class"></a><a name="ListeningSocket_array"></a><h2 id="ListeningSocket">ListeningSocket class <span class="since">(since v3.17)</span></h2>
 <p>Class used for incoming TCP/IP socket communications</p>
 <p>To create a new ListeningSocket object: <tt>load('sockdefs.js'); var s = new ListeningSocket(</tt><i><tt>interface</tt></i><tt>, </tt><i><tt>port</tt></i><tt> ,</tt><i><tt>protocol</tt></i><tt>, {domain:</tt><i><tt>domain</tt></i><tt>, type:</tt><i><tt>type</tt></i><tt>, proto:</tt><i><tt>proto</tt></i><tt>, retry_count:</tt><i><tt>retry_count</tt></i><tt>, retry_delay:</tt><i><tt>retry_delay</tt></i><tt>})</tt><br>where <i>interface</i> = A array or strings or a single string of hostnames or address optionally including a :port suffix<br><i>port</i> = a port to use when the interface doesn't specify one<br><i>protocol</i> = protocol name, used for socket options and logging.<br><i>domain</i> (optional) = <tt>PF_UNSPEC</tt> (default) for IPv4 or IPv6, <tt>AF_INET</tt> for IPv4, or <tt>AF_INET6</tt> for IPv6<br><i>proto</i> (optional) = <tt>IPPROTO_IP</tt> (default)<br><i>type</i> (optional) = <tt>SOCK_STREAM</tt> for TCP (default) or <tt>SOCK_DGRAM</tt> for UDP<br><i>retry_count</i> (optional) = <tt>0</tt> (default) number of times to retry binding<br>and <i>retry_delay</i> (optional) = <tt>15</tt> (default) seconds to wait before a retry</p>
 </section>
-<section><a name="MQTT_object"></a><a name="MQTT_class"></a><a name="MQTT_array"></a><h2 id="MQTT">MQTT <span class="since">(since v3.20)</span></h2>
+<section><a name="MQTT_object"></a><a name="MQTT_class"></a><a name="MQTT_array"></a><h2 id="MQTT">MQTT class <span class="since">(since v3.20)</span></h2>
 <p>Class used for MQTT communications</p>
 <p>To create a new MQTT object: <tt>var mqtt = new MQTT([</tt><i><tt>client_id</tt></i><tt>])</tt></p>
 <a name="MQTT_object_properties"></a><a name="MQTT_class_properties"></a><a name="MQTT_array_properties"></a><h3 id="MQTT-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th class="ro">R/O</th><th>Since</th><th>Description</th></tr>
@@ -2290,7 +2290,7 @@
 <tr><td><tt>read</tt></td><td>string</td><td><tt>MQTT.read([<i>number</i> timeout=0] [,<i>bool</i> verbose=false])</tt></td><td>v3.20</td><td>Read next message, optionally waiting for <i>timeout</i> milliseconds, returns an object instead of a string when <i>verbose</i> is <tt>true</tt>. Returns <tt>false</tt> when no message is available.</td></tr>
 </table>
 </section>
-<section><a name="SQLite_object"></a><a name="SQLite_class"></a><a name="SQLite_array"></a><h2 id="SQLite">SQLite <span class="since">(since v3.22)</span></h2>
+<section><a name="SQLite_object"></a><a name="SQLite_class"></a><a name="SQLite_array"></a><h2 id="SQLite">SQLite class <span class="since">(since v3.22)</span></h2>
 <p>SQLite database connection. Use prepare()+bind() (or query()/run() with a params arg) to pass values into SQL safely; never concatenate values into SQL strings.</p>
 <p>To open a database: <tt>var db = new SQLite(</tt><i><tt>path</tt></i><tt> [, </tt><i><tt>mode</tt></i><tt>])</tt>. Mode is "r", "rw", or "rwc" (default).</p>
 <a name="SQLite_object_properties"></a><a name="SQLite_class_properties"></a><a name="SQLite_array_properties"></a><h3 id="SQLite-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th class="ro">R/O</th><th>Since</th><th>Description</th></tr>
@@ -2316,10 +2316,10 @@
 <tr><td><tt>backup</tt></td><td>boolean</td><td><tt>SQLite.backup(destPath)</tt></td><td>v3.22</td><td>Atomically copy the live database to a new file using SQLite's online backup API. Returns true on success; throws on error.</td></tr>
 </table>
 </section>
-<section><a name="SQLite.table_object"></a><a name="SQLite.table_class"></a><a name="SQLite.table_array"></a><h2 id="SQLite.table">SQLite.table <span class="since">(since v3.22)</span></h2>
+<section><a name="SQLite.table_object"></a><a name="SQLite.table_class"></a><a name="SQLite.table_array"></a><h2 id="SQLite.table">SQLite.table object <span class="since">(since v3.22)</span></h2>
 <p>Table accessor: <tt>db.table.</tt><i><tt>name</tt></i><tt></tt> resolves to a SQLiteTable on first access (case-insensitive). Tables that don't exist return <tt>undefined</tt>. Bracket form (<tt>db.table["with-dash"]</tt>) works for names that aren't valid JS identifiers. Schema is cached per connection for the lifetime of the database handle: DDL such as <tt>ALTER TABLE</tt>, <tt>DROP TABLE</tt>, or <tt>CREATE TABLE</tt> issued after first access is not reflected here, so scripts that need to see post-DDL schema changes must reopen the connection.</p>
 </section>
-<section><a name="SQLite_class_object"></a><a name="SQLite_class_class"></a><a name="SQLite_class_array"></a><h2 id="SQLite__class_">SQLite (class)</h2>
+<section><a name="SQLite_class_object"></a><a name="SQLite_class_class"></a><a name="SQLite_class_array"></a><h2 id="SQLite__class_">SQLite class object</h2>
 <a name="SQLite_class_object_properties"></a><a name="SQLite_class_class_properties"></a><a name="SQLite_class_array_properties"></a><h3 id="SQLite__class_-properties">Properties (all read-only)</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>OK</tt></td><td>number</td><td>v3.22</td><td>Result code: success</td></tr>
 <tr><td><tt>ROW</tt></td><td>number</td><td>v3.22</td><td>Result code from step(): a row is available</td></tr>
@@ -2346,7 +2346,7 @@
 <tr><td><tt>set_log</tt></td><td>undefined</td><td><tt>SQLite.set_log(<i>function|null|undefined</i> fn)</tt></td><td>v3.22</td><td>Install a handler for SQLite's process-global log stream. Pass a function to receive <tt>fn(rc, msg)</tt>; pass <tt>null</tt> to silence the log entirely; pass <tt>undefined</tt> (or no argument) to restore the default lprintf routing. Returns the previously installed handler so it can be saved and restored around an expected-error region. Custom JS callbacks fire only on the thread that installed them; messages raised from other threads (rare: WAL recovery, async checkpointing) are dropped — use the default lprintf path if you need to capture those.</td></tr>
 </table>
 </section>
-<section><a name="SQLiteStatement_object"></a><a name="SQLiteStatement_class"></a><a name="SQLiteStatement_array"></a><h2 id="SQLiteStatement">SQLiteStatement <span class="since">(since v3.22)</span></h2>
+<section><a name="SQLiteStatement_object"></a><a name="SQLiteStatement_class"></a><a name="SQLiteStatement_array"></a><h2 id="SQLiteStatement">SQLiteStatement class <span class="since">(since v3.22)</span></h2>
 <p>Prepared SQL statement. Obtained from db.prepare(sql); not directly constructible. Bind parameters before stepping; never concatenate untrusted values into the SQL.</p>
 <a name="SQLiteStatement_object_properties"></a><a name="SQLiteStatement_class_properties"></a><a name="SQLiteStatement_array_properties"></a><h3 id="SQLiteStatement-properties">Properties (all read-only)</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>sql</tt></td><td>string</td><td>v3.22</td><td>Original SQL text passed to prepare()</td></tr>
@@ -2375,7 +2375,7 @@
 <tr><td><tt>forEach</tt></td><td>number</td><td><tt>SQLiteStatement.forEach(<i>function</i> callback)</tt></td><td>v3.22</td><td>Call function for each row, passing the row and its index as <tt>callback(row, index)</tt>. Returns the row count.</td></tr>
 </table>
 </section>
-<section><a name="SQLiteRow_object"></a><a name="SQLiteRow_class"></a><a name="SQLiteRow_array"></a><h2 id="SQLiteRow">SQLiteRow <span class="since">(since v3.22)</span></h2>
+<section><a name="SQLiteRow_object"></a><a name="SQLiteRow_class"></a><a name="SQLiteRow_array"></a><h2 id="SQLiteRow">SQLiteRow class <span class="since">(since v3.22)</span></h2>
 <p>One row of a result set. Access columns by zero-based index (<tt>row[0]</tt>) or by column name (<tt>row["name"]</tt> or <tt>row.name</tt>); both return a SQLiteValue. Each access creates a fresh SQLiteValue instance, so <tt>row[0] !== row[0]</tt>; assign to a local if you intend to reference the same Value object more than once. Static metadata properties use a $ prefix to avoid colliding with real column names. The Row is a live view of the statement's current row and is invalidated by the next step()/reset()/close(); SQLiteValue objects obtained from it are eager snapshots that survive.</p>
 <a name="SQLiteRow_object_properties"></a><a name="SQLiteRow_class_properties"></a><a name="SQLiteRow_array_properties"></a><h3 id="SQLiteRow-properties">Properties (all read-only)</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>$length</tt></td><td>number</td><td>v3.22</td><td>Number of columns in the row</td></tr>
@@ -2383,7 +2383,7 @@
 <tr><td><tt>$valid</tt></td><td>boolean</td><td>v3.22</td><td>false once the underlying statement has been step()ed past this row, reset, or closed</td></tr>
 </table>
 </section>
-<section><a name="SQLiteValue_object"></a><a name="SQLiteValue_class"></a><a name="SQLiteValue_array"></a><h2 id="SQLiteValue">SQLiteValue <span class="since">(since v3.22)</span></h2>
+<section><a name="SQLiteValue_object"></a><a name="SQLiteValue_class"></a><a name="SQLiteValue_array"></a><h2 id="SQLiteValue">SQLiteValue class <span class="since">(since v3.22)</span></h2>
 <p>A single column value from a result row. Eagerly snapshotted at row[col] time; outlives step()/reset()/close().</p>
 <a name="SQLiteValue_object_properties"></a><a name="SQLiteValue_class_properties"></a><a name="SQLiteValue_array_properties"></a><h3 id="SQLiteValue-properties">Properties (all read-only)</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>type</tt></td><td>string</td><td>v3.22</td><td>Storage class name: "integer", "real", "text", "blob", or "null"</td></tr>
@@ -2401,7 +2401,7 @@
 <tr><td><tt>valueOf</tt><br><span class="also">also </span></td><td>undefined</td><td><tt>SQLiteValue.valueOf()</tt></td><td>v3.22</td><td>Return the column value as its natural primitive: Number for INTEGER/REAL, String for TEXT, null for NULL, the value object itself for BLOB. Called implicitly by ToPrimitive (arithmetic, equality, etc.).</td></tr>
 </table>
 </section>
-<section><a name="SQLiteTable_object"></a><a name="SQLiteTable_class"></a><a name="SQLiteTable_array"></a><h2 id="SQLiteTable">SQLiteTable <span class="since">(since v3.22)</span></h2>
+<section><a name="SQLiteTable_object"></a><a name="SQLiteTable_class"></a><a name="SQLiteTable_array"></a><h2 id="SQLiteTable">SQLiteTable class <span class="since">(since v3.22)</span></h2>
 <p>Table-scoped accessor obtained via <tt>db.table.</tt><i><tt>name</tt></i><tt></tt>. Schema (columns, primary key, foreign keys) is loaded at first access and cached for the connection's lifetime. Use the methods below to construct, fetch, and query SQLiteRecord instances.</p>
 <a name="SQLiteTable_object_properties"></a><a name="SQLiteTable_class_properties"></a><a name="SQLiteTable_array_properties"></a><h3 id="SQLiteTable-properties">Properties (all read-only)</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>name</tt></td><td>string</td><td>v3.22</td><td>Canonical table name as recorded in the schema</td></tr>
@@ -2415,7 +2415,7 @@
 <tr><td><tt>select</tt></td><td>array</td><td><tt>SQLiteTable.select(where_sql [,params])</tt></td><td>v3.22</td><td>Return an array of SQLiteRecord rows matching the WHERE clause. <tt>where_sql</tt> is a string SQL fragment without the leading <i>WHERE</i> keyword, or <tt>null</tt> for all rows. If the fragment contains placeholders (<tt>?</tt>, <tt>:name</tt>, <tt>@name</tt>, <tt>$name</tt>), <tt>params</tt> is required (array for positional, object for named).</td></tr>
 </table>
 </section>
-<section><a name="SQLiteTable.columns_object"></a><a name="SQLiteTable.columns_class"></a><a name="SQLiteTable.columns_array"></a><h2 id="SQLiteTable.columns">SQLiteTable.columns</h2>
+<section><a name="SQLiteTable.columns_object"></a><a name="SQLiteTable.columns_class"></a><a name="SQLiteTable.columns_array"></a><h2 id="SQLiteTable.columns">SQLiteTable.columns array</h2>
 <a name="SQLiteTable.columns_object_properties"></a><a name="SQLiteTable.columns_class_properties"></a><a name="SQLiteTable.columns_array_properties"></a><h3 id="SQLiteTable.columns-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>cid</tt></td><td>number</td><td>v3.22</td><td>Column index (zero-based)</td></tr>
 <tr><td><tt>name</tt></td><td>string</td><td>v3.22</td><td>Column name</td></tr>
@@ -2425,7 +2425,7 @@
 <tr><td><tt>pk</tt></td><td>number</td><td>v3.22</td><td>0 if the column is not part of the primary key, otherwise its 1-based position in the (possibly compound) primary key</td></tr>
 </table>
 </section>
-<section><a name="SQLiteRecord_object"></a><a name="SQLiteRecord_class"></a><a name="SQLiteRecord_array"></a><h2 id="SQLiteRecord">SQLiteRecord <span class="since">(since v3.22)</span></h2>
+<section><a name="SQLiteRecord_object"></a><a name="SQLiteRecord_class"></a><a name="SQLiteRecord_array"></a><h2 id="SQLiteRecord">SQLiteRecord class <span class="since">(since v3.22)</span></h2>
 <p>A row of a specific table. Column values are read/written as properties (<tt>r.email = "..."</tt>); typos to non-existent column names throw on write so they surface at the call site. Created by <tt>db.table.X.new_row()</tt> (empty, defaults filled in), <tt>db.table.X.row(pk)</tt> (loaded from the database), or <tt>db.table.X.select(...)</tt> (array of records). The <tt>$insert</tt> / <tt>$update</tt> / <tt>$remove</tt> / <tt>$toObject</tt> methods are <tt>$</tt>-prefixed so they don't shadow any column with the same name. Pass a record directly to <tt>stmt.bind()</tt> or <tt>db.run()</tt> with named placeholders to use its values in a query.</p>
 <a name="SQLiteRecord_object_methods"></a><a name="SQLiteRecord_class_methods"></a><a name="SQLiteRecord_array_methods"></a><h3 id="SQLiteRecord-methods">Methods</h3><table><tr><th>Name</th><th>Returns</th><th>Usage</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>$insert</tt></td><td>object</td><td><tt>SQLiteRecord.$insert()</tt></td><td>v3.22</td><td>Insert the record's defined columns as a new row in its table. Undefined columns are omitted so SQLite applies the declared DEFAULT (use <tt>null</tt> if you want to write NULL explicitly). If the table has a single INTEGER PRIMARY KEY column and the script didn't set it, the auto-assigned rowid is back-filled onto the record. Returns the record itself for chaining.</td></tr>
@@ -2434,7 +2434,7 @@
 <tr><td><tt>$toObject</tt></td><td>object</td><td><tt>SQLiteRecord.$toObject()</tt></td><td>v3.22</td><td>Return a plain JS object with the record's defined column values. Suitable for binding into other queries via bind() and for external serialization. Undefined columns are omitted.</td></tr>
 </table>
 </section>
-<section><a name="COM_object"></a><a name="COM_class"></a><a name="COM_array"></a><h2 id="COM">COM <span class="since">(since v3.15b)</span></h2>
+<section><a name="COM_object"></a><a name="COM_class"></a><a name="COM_array"></a><h2 id="COM">COM class <span class="since">(since v3.15b)</span></h2>
 <p>Class used for serial port communications</p>
 <p>To create a new COM object: <tt>var c = new COM(</tt><i><tt>device</tt></i><tt>)</tt><br>where <i>device</i> = <tt>COMx</tt> (e.g. COM1) for Win32 or <tt>/dev/ttyXY</tt> for *nix (e.g. /dev/ttyu0)</p>
 <a name="COM_object_properties"></a><a name="COM_class_properties"></a><a name="COM_array_properties"></a><h3 id="COM-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th class="ro">R/O</th><th>Since</th><th>Description</th></tr>
@@ -2462,7 +2462,7 @@
 <tr><td><tt>recvBin</tt><br><span class="also">also <tt>readBin()</tt></span></td><td>number</td><td><tt>COM.recvBin([bytes=4] [,timeout=30])</tt></td><td>v3.15</td><td>Receive a binary integer from the port, default number of bytes is 4 (32-bits), default timeout is 30 seconds</td></tr>
 </table>
 </section>
-<section><a name="conio_object"></a><a name="conio_class"></a><a name="conio_array"></a><h2 id="conio">conio <span class="since">(since v3.15)</span></h2>
+<section><a name="conio_object"></a><a name="conio_class"></a><a name="conio_array"></a><h2 id="conio">conio object <span class="since">(since v3.15)</span></h2>
 <p>Console Input/Output Object (DOS conio library functionality for jsexec)</p>
 <a name="conio_object_properties"></a><a name="conio_class_properties"></a><a name="conio_array_properties"></a><h3 id="conio-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th class="ro">R/O</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>wscroll</tt></td><td>boolean</td><td class="ro"></td><td>v3.15</td><td>Allows windows to scroll</td></tr>
@@ -2526,7 +2526,7 @@
 <tr><td><tt>gettext</tt></td><td>array</td><td><tt>conio.gettext(start_x, start_y, end_x, end_y)</tt></td><td>v3.15</td><td>Return an array containing the characters and attributes for the specified rectangle.</td></tr>
 </table>
 </section>
-<section><a name="CryptContext_object"></a><a name="CryptContext_class"></a><a name="CryptContext_array"></a><h2 id="CryptContext">CryptContext <span class="since">(since v3.16b)</span></h2>
+<section><a name="CryptContext_object"></a><a name="CryptContext_class"></a><a name="CryptContext_array"></a><h2 id="CryptContext">CryptContext class <span class="since">(since v3.16b)</span></h2>
 <p>Class used for encryption/decryption</p>
 <p>To create a new CryptContext object: <tt>var c = new CryptContext(</tt><i><tt>algorithm</tt></i><tt>)</tt><br>where <i>algorithm</i> is a property of CryptContext.ALGO</p>
 <a name="CryptContext_object_properties"></a><a name="CryptContext_class_properties"></a><a name="CryptContext_array_properties"></a><h3 id="CryptContext-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
@@ -2553,7 +2553,7 @@
 <tr><td><tt>create_signature</tt></td><td>string</td><td><tt>CryptContext.create_signature(sigContext)</tt></td><td>v3.16</td><td>Create a signature signed with the sigContext CryptContext object.</td></tr>
 </table>
 </section>
-<section><a name="CryptContext.ALGO_object"></a><a name="CryptContext.ALGO_class"></a><a name="CryptContext.ALGO_array"></a><h2 id="CryptContext.ALGO">CryptContext.ALGO <span class="since">(since v3.18)</span></h2>
+<section><a name="CryptContext.ALGO_object"></a><a name="CryptContext.ALGO_class"></a><a name="CryptContext.ALGO_array"></a><h2 id="CryptContext.ALGO">CryptContext.ALGO object <span class="since">(since v3.18)</span></h2>
 <p>Associative array of crypto algorithm constants</p>
 <a name="CryptContext.ALGO_object_properties"></a><a name="CryptContext.ALGO_class_properties"></a><a name="CryptContext.ALGO_array_properties"></a><h3 id="CryptContext.ALGO-properties">Properties (all read-only)</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>None</tt></td><td>number</td><td>v3.18</td><td>No encryption</td></tr>
@@ -2592,7 +2592,7 @@
 <tr><td><tt>Poly1305</tt></td><td>number</td><td>v3.20</td><td>Poly1305 is a universal hash family designed for use in cryptography.</td></tr>
 </table>
 </section>
-<section><a name="CryptContext.MODE_object"></a><a name="CryptContext.MODE_class"></a><a name="CryptContext.MODE_array"></a><h2 id="CryptContext.MODE">CryptContext.MODE <span class="since">(since v3.18)</span></h2>
+<section><a name="CryptContext.MODE_object"></a><a name="CryptContext.MODE_class"></a><a name="CryptContext.MODE_array"></a><h2 id="CryptContext.MODE">CryptContext.MODE object <span class="since">(since v3.18)</span></h2>
 <p>Associative array of crypto mode constants</p>
 <a name="CryptContext.MODE_object_properties"></a><a name="CryptContext.MODE_class_properties"></a><a name="CryptContext.MODE_array_properties"></a><h3 id="CryptContext.MODE-properties">Properties (all read-only)</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>None</tt></td><td>number</td><td>v3.18</td><td>No encryption mode</td></tr>
@@ -2602,7 +2602,7 @@
 <tr><td><tt>GCM</tt></td><td>number</td><td>v3.18</td><td>GCM</td></tr>
 </table>
 </section>
-<section><a name="CryptKeyset_object"></a><a name="CryptKeyset_class"></a><a name="CryptKeyset_array"></a><h2 id="CryptKeyset">CryptKeyset <span class="since">(since v3.16b)</span></h2>
+<section><a name="CryptKeyset_object"></a><a name="CryptKeyset_class"></a><a name="CryptKeyset_array"></a><h2 id="CryptKeyset">CryptKeyset class <span class="since">(since v3.16b)</span></h2>
 <p>Class used for storing CryptContext keys</p>
 <p>To create a new CryptKeyset object: <tt>var c = new CryptKeyset(</tt><i><tt>filename</tt></i><tt> [ </tt><i><tt>opts = CryptKeyset.KEYOPT.NONE</tt></i><tt> ])</tt><br> where <i>filename</i> is the name of the file to create, and <i>opts</i> is a value from CryptKeyset.KEYOPT</p>
 <a name="CryptKeyset_object_methods"></a><a name="CryptKeyset_class_methods"></a><a name="CryptKeyset_array_methods"></a><h3 id="CryptKeyset-methods">Methods</h3><table><tr><th>Name</th><th>Returns</th><th>Usage</th><th>Since</th><th>Description</th></tr>
@@ -2614,7 +2614,7 @@
 <tr><td><tt>get_public_key</tt></td><td>object</td><td><tt>CryptKeyset.get_public_key(label)</tt></td><td>v3.16</td><td>Return a CryptCert from the public key with &lt;label&gt;.</td></tr>
 </table>
 </section>
-<section><a name="CryptKeyset.KEYOPT_object"></a><a name="CryptKeyset.KEYOPT_class"></a><a name="CryptKeyset.KEYOPT_array"></a><h2 id="CryptKeyset.KEYOPT">CryptKeyset.KEYOPT <span class="since">(since v3.18)</span></h2>
+<section><a name="CryptKeyset.KEYOPT_object"></a><a name="CryptKeyset.KEYOPT_class"></a><a name="CryptKeyset.KEYOPT_array"></a><h2 id="CryptKeyset.KEYOPT">CryptKeyset.KEYOPT object <span class="since">(since v3.18)</span></h2>
 <p>Associative array of keyset option constants</p>
 <a name="CryptKeyset.KEYOPT_object_properties"></a><a name="CryptKeyset.KEYOPT_class_properties"></a><a name="CryptKeyset.KEYOPT_array_properties"></a><h3 id="CryptKeyset.KEYOPT-properties">Properties (all read-only)</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>NONE</tt></td><td>number</td><td>v3.18</td><td>No special access options (this option implies read/write access).</td></tr>
@@ -2623,7 +2623,7 @@
 <tr><td><tt>CREATE</tt></td><td>number</td><td>v3.18</td><td>Create a new keyset. This option is only valid for writeable keyset types, which includes keysets implemented as databases and cryptlib key files.</td></tr>
 </table>
 </section>
-<section><a name="CryptCert_object"></a><a name="CryptCert_class"></a><a name="CryptCert_array"></a><h2 id="CryptCert">CryptCert <span class="since">(since v3.16b)</span></h2>
+<section><a name="CryptCert_object"></a><a name="CryptCert_class"></a><a name="CryptCert_array"></a><h2 id="CryptCert">CryptCert class <span class="since">(since v3.16b)</span></h2>
 <p>Class used for Certificates</p>
 <p>To create a new CryptCert object: <tt>var c = new CryptCert(type | cert)</tt><br>where <i>type</i> is a value from <tt>CryptCert.TYPE</tt> and <i>cert</i> is a DER encoded certificate string</p>
 <a name="CryptCert_object_properties"></a><a name="CryptCert_class_properties"></a><a name="CryptCert_array_properties"></a><h3 id="CryptCert-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th>Since</th></tr>
@@ -2962,7 +2962,7 @@
 <tr><td><tt>sign</tt></td><td>void</td><td><tt>CryptCert.sign(key)</tt></td><td>v3.16</td><td>Signs the certificate with the specified CryptContext</td></tr>
 </table>
 </section>
-<section><a name="CryptCert.CURSOR_object"></a><a name="CryptCert.CURSOR_class"></a><a name="CryptCert.CURSOR_array"></a><h2 id="CryptCert.CURSOR">CryptCert.CURSOR <span class="since">(since v3.18)</span></h2>
+<section><a name="CryptCert.CURSOR_object"></a><a name="CryptCert.CURSOR_class"></a><a name="CryptCert.CURSOR_array"></a><h2 id="CryptCert.CURSOR">CryptCert.CURSOR object <span class="since">(since v3.18)</span></h2>
 <p>Associative array of cursor constants</p>
 <a name="CryptCert.CURSOR_object_properties"></a><a name="CryptCert.CURSOR_class_properties"></a><a name="CryptCert.CURSOR_array_properties"></a><h3 id="CryptCert.CURSOR-properties">Properties (all read-only)</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>FIRST</tt></td><td>number</td><td>v3.18</td><td>Move the cursor to the first group or attribute.</td></tr>
@@ -2975,7 +2975,7 @@
 <tr><td><tt>CURRENT_CERTIFICATE</tt></td><td>number</td><td>v3.18</td><td></td></tr>
 </table>
 </section>
-<section><a name="CryptCert.TYPE_object"></a><a name="CryptCert.TYPE_class"></a><a name="CryptCert.TYPE_array"></a><h2 id="CryptCert.TYPE">CryptCert.TYPE <span class="since">(since v3.18)</span></h2>
+<section><a name="CryptCert.TYPE_object"></a><a name="CryptCert.TYPE_class"></a><a name="CryptCert.TYPE_array"></a><h2 id="CryptCert.TYPE">CryptCert.TYPE object <span class="since">(since v3.18)</span></h2>
 <p>Associative array of certificate type constants</p>
 <a name="CryptCert.TYPE_object_properties"></a><a name="CryptCert.TYPE_class_properties"></a><a name="CryptCert.TYPE_array_properties"></a><h3 id="CryptCert.TYPE-properties">Properties (all read-only)</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>NONE</tt></td><td>number</td><td>v3.18</td><td>No certificate type</td></tr>
@@ -2994,7 +2994,7 @@
 <tr><td><tt>PKIUSER</tt></td><td>number</td><td>v3.18</td><td>PKI user information.</td></tr>
 </table>
 </section>
-<section><a name="CryptCert.FORMAT_object"></a><a name="CryptCert.FORMAT_class"></a><a name="CryptCert.FORMAT_array"></a><h2 id="CryptCert.FORMAT">CryptCert.FORMAT <span class="since">(since v3.18)</span></h2>
+<section><a name="CryptCert.FORMAT_object"></a><a name="CryptCert.FORMAT_class"></a><a name="CryptCert.FORMAT_array"></a><h2 id="CryptCert.FORMAT">CryptCert.FORMAT object <span class="since">(since v3.18)</span></h2>
 <p>Associative array of certificate format constants</p>
 <a name="CryptCert.FORMAT_object_properties"></a><a name="CryptCert.FORMAT_class_properties"></a><a name="CryptCert.FORMAT_array_properties"></a><h3 id="CryptCert.FORMAT-properties">Properties (all read-only)</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>NONE</tt></td><td>number</td><td>v3.18</td><td>No certificate format</td></tr>
@@ -3006,7 +3006,7 @@
 <tr><td><tt>XML_CERTCHAIN</tt></td><td>number</td><td>v3.18</td><td>XML wrapped certchain</td></tr>
 </table>
 </section>
-<section><a name="CryptCert.ATTR_object"></a><a name="CryptCert.ATTR_class"></a><a name="CryptCert.ATTR_array"></a><h2 id="CryptCert.ATTR">CryptCert.ATTR <span class="since">(since v3.18)</span></h2>
+<section><a name="CryptCert.ATTR_object"></a><a name="CryptCert.ATTR_class"></a><a name="CryptCert.ATTR_array"></a><h2 id="CryptCert.ATTR">CryptCert.ATTR object <span class="since">(since v3.18)</span></h2>
 <p>Associative array of certificate attribute constants</p>
 <a name="CryptCert.ATTR_object_properties"></a><a name="CryptCert.ATTR_class_properties"></a><a name="CryptCert.ATTR_array_properties"></a><h3 id="CryptCert.ATTR-properties">Properties (all read-only)</h3><table><tr><th>Name</th><th>Type</th><th>Since</th></tr>
 <tr><td><tt>SELFSIGNED</tt></td><td>number</td><td>v3.18</td></tr>
@@ -3331,7 +3331,7 @@
 <tr><td><tt>CMS_SPCOPUSINFO_URL</tt></td><td>number</td><td>v3.18</td></tr>
 </table>
 </section>
-<section><a name="uifc_object"></a><a name="uifc_class"></a><a name="uifc_array"></a><h2 id="uifc">uifc <span class="since">(since v3.14)</span></h2>
+<section><a name="uifc_object"></a><a name="uifc_class"></a><a name="uifc_array"></a><h2 id="uifc">uifc object <span class="since">(since v3.14)</span></h2>
 <p>User InterFaCe object - Text User Interface (TUI) menu system for JSexec</p>
 <a name="uifc_object_properties"></a><a name="uifc_class_properties"></a><a name="uifc_array_properties"></a><h3 id="uifc-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th class="ro">R/O</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>initialized</tt></td><td>boolean</td><td class="ro">&bull;</td><td>v3.14</td><td>UIFC library has been successfully initialized</td></tr>
@@ -3366,7 +3366,7 @@
 <tr><td><tt>getstrxy</tt></td><td>string</td><td><tt>uifc.getstrxy(<i>number</i> left, <i>number</i> top, <i>number</i> width, <i>number</i> max, <i>number</i> mode [,<i>string</i> original] [,<i>uifc.getstrxy.CTX</i> ctx])</tt></td><td>v3.18c</td><td>String input/exit box at a specified positionThe context object can be created using <tt>new uifc.showbuf.CTX</tt> and if the same object is passed, allows <tt>WIN_SAV</tt> to work correctly.<br>The context object has the following properties: <i>number</i> <tt>lastkey</tt></td></tr>
 </table>
 </section>
-<section><a name="http_request_object"></a><a name="http_request_class"></a><a name="http_request_array"></a><h2 id="http_request">http_request <span class="since">(since v3.10j)</span></h2>
+<section><a name="http_request_object"></a><a name="http_request_class"></a><a name="http_request_array"></a><h2 id="http_request">http_request object <span class="since">(since v3.10j)</span></h2>
 <p>The HTTP request that the script is serving (server-side JavaScript pages and modules only)</p>
 <a name="http_request_object_properties"></a><a name="http_request_class_properties"></a><a name="http_request_array_properties"></a><h3 id="http_request-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th class="ro">R/O</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>path_info</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.11</td><td>Path information that follows the script's name in the URL (e.g. <tt>/foo</tt> for <tt>/script.ssjs/foo</tt>)</td></tr>
@@ -3387,26 +3387,26 @@
 <tr><td><tt>dir</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.19c</td><td>Internal code of the file directory being indexed (dynamic file indexing only)</td></tr>
 </table>
 </section>
-<section><a name="http_request.query_object"></a><a name="http_request.query_class"></a><a name="http_request.query_array"></a><h2 id="http_request.query">http_request.query <span class="since">(since v3.10m)</span></h2>
+<section><a name="http_request.query_object"></a><a name="http_request.query_class"></a><a name="http_request.query_array"></a><h2 id="http_request.query">http_request.query object <span class="since">(since v3.10m)</span></h2>
 <p>The fields of the query string and of a POST form, one property per field name. Each value is an array of strings, one element per occurrence of the field.</p>
 </section>
-<section><a name="http_request.header_object"></a><a name="http_request.header_class"></a><a name="http_request.header_array"></a><h2 id="http_request.header">http_request.header <span class="since">(since v3.10m)</span></h2>
+<section><a name="http_request.header_object"></a><a name="http_request.header_class"></a><a name="http_request.header_array"></a><h2 id="http_request.header">http_request.header object <span class="since">(since v3.10m)</span></h2>
 <p>The request's header fields, one property per header, named in lower case (e.g. <tt>user-agent</tt>). Each value is a string.</p>
 </section>
-<section><a name="http_request.cookie_object"></a><a name="http_request.cookie_class"></a><a name="http_request.cookie_array"></a><h2 id="http_request.cookie">http_request.cookie <span class="since">(since v3.14)</span></h2>
+<section><a name="http_request.cookie_object"></a><a name="http_request.cookie_class"></a><a name="http_request.cookie_array"></a><h2 id="http_request.cookie">http_request.cookie object <span class="since">(since v3.14)</span></h2>
 <p>The request's cookies, one property per cookie name. Each value is an array of strings, one element per occurrence of the cookie.</p>
 </section>
-<section><a name="http_reply_object"></a><a name="http_reply_class"></a><a name="http_reply_array"></a><h2 id="http_reply">http_reply <span class="since">(since v3.10m)</span></h2>
+<section><a name="http_reply_object"></a><a name="http_reply_class"></a><a name="http_reply_array"></a><h2 id="http_reply">http_reply object <span class="since">(since v3.10m)</span></h2>
 <p>The HTTP response that the script is building</p>
 <a name="http_reply_object_properties"></a><a name="http_reply_class_properties"></a><a name="http_reply_array_properties"></a><h3 id="http_reply-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>fast</tt></td><td>boolean</td><td>v3.12b</td><td>Set to <tt>true</tt> to send the headers on the first output and close the connection after the response (no keep-alive); for streaming output</td></tr>
 <tr><td><tt>status</tt></td><td>string</td><td>v3.10m</td><td>Response status line (e.g. <tt>200 OK</tt>); change it to set the status sent to the client</td></tr>
 </table>
 </section>
-<section><a name="http_reply.header_object"></a><a name="http_reply.header_class"></a><a name="http_reply.header_array"></a><h2 id="http_reply.header">http_reply.header <span class="since">(since v3.10m)</span></h2>
+<section><a name="http_reply.header_object"></a><a name="http_reply.header_class"></a><a name="http_reply.header_array"></a><h2 id="http_reply.header">http_reply.header object <span class="since">(since v3.10m)</span></h2>
 <p>The response header fields, one property per header name (e.g. <tt>Content-Type</tt>, which defaults to <tt>text/html</tt>). Each value is a string.</p>
 </section>
-<section><a name="global__web_server__object"></a><a name="global__web_server__class"></a><a name="global__web_server__array"></a><h2 id="global__web_server_">global (web server) <span class="since">(since v3.10j)</span></h2>
+<section><a name="global__web_server__object"></a><a name="global__web_server__class"></a><a name="global__web_server__array"></a><h2 id="global__web_server_">global (web server) object <span class="since">(since v3.10j)</span></h2>
 <p>Functions and properties that the web server adds to the global object of a server-side JavaScript page (in addition to the common global functions)</p>
 <a name="global__web_server__object_properties"></a><a name="global__web_server__class_properties"></a><a name="global__web_server__array_properties"></a><h3 id="global__web_server_-properties">Properties (all read-only)</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>web_root_dir</tt></td><td>string</td><td>v3.12b</td><td>Root directory of the web server's document tree</td></tr>
@@ -3422,7 +3422,7 @@
 <tr><td><tt>set_cookie</tt></td><td>void</td><td><tt>set_cookie(<i>string</i> name, <i>string</i> value [,<i>number</i> expires] [,<i>string</i> domain] [,<i>string</i> path] [,<i>bool</i> secure=false])</tt></td><td>v3.14</td><td>Add a <tt>Set-Cookie</tt> header to the response (<i>expires</i> is a <tt>time_t</tt>; 0 or omitted for a session cookie)</td></tr>
 </table>
 </section>
-<section><a name="global__mail_server__object"></a><a name="global__mail_server__class"></a><a name="global__mail_server__array"></a><h2 id="global__mail_server_">global (mail server) <span class="since">(since v3.11)</span></h2>
+<section><a name="global__mail_server__object"></a><a name="global__mail_server__class"></a><a name="global__mail_server__array"></a><h2 id="global__mail_server_">global (mail server) object <span class="since">(since v3.11)</span></h2>
 <p>Functions and properties that the mail server adds to the global object of a JavaScript mail processing script (a <tt>mailproc.ini</tt> <tt>eval</tt> expression or script; in addition to the common global functions)</p>
 <a name="global__mail_server__object_properties"></a><a name="global__mail_server__class_properties"></a><a name="global__mail_server__array_properties"></a><h3 id="global__mail_server_-properties">Properties (all read-only)</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>message_text_filename</tt></td><td>string</td><td>v3.11</td><td>Name of the file containing the message text (header and body) being processed</td></tr>
@@ -3443,7 +3443,7 @@
 <tr><td><tt>alert</tt></td><td>void</td><td><tt>alert(<i>string</i> text)</tt></td><td>v3.17</td><td>Add a line of text to the mail server log as an error</td></tr>
 </table>
 </section>
-<section><a name="global__services__object"></a><a name="global__services__class"></a><a name="global__services__array"></a><h2 id="global__services_">global (services) <span class="since">(since v3.10f)</span></h2>
+<section><a name="global__services__object"></a><a name="global__services__class"></a><a name="global__services__array"></a><h2 id="global__services_">global (services) object <span class="since">(since v3.10f)</span></h2>
 <p>Functions and properties that the services server adds to the global object of a service script (in addition to the common global functions)</p>
 <a name="global__services__object_properties"></a><a name="global__services__class_properties"></a><a name="global__services__array_properties"></a><h3 id="global__services_-properties">Properties</h3><table><tr><th>Name</th><th>Type</th><th class="ro">R/O</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>argv</tt></td><td>array</td><td class="ro">&bull;</td><td>v3.10f</td><td>Array of the arguments following the script name in the <tt>Command</tt> setting of the service's <tt>services.ini</tt> section</td></tr>
@@ -3461,7 +3461,7 @@
 <tr><td><tt>logout</tt></td><td>boolean</td><td><tt>logout()</tt></td><td>v3.10f</td><td>Log out the currently logged-in user; returns <tt>true</tt> if a user was logged out</td></tr>
 </table>
 </section>
-<section><a name="server__services__object"></a><a name="server__services__class"></a><a name="server__services__array"></a><h2 id="server__services_">server (services) <span class="since">(since v3.11)</span></h2>
+<section><a name="server__services__object"></a><a name="server__services__class"></a><a name="server__services__array"></a><h2 id="server__services_">server (services) object <span class="since">(since v3.11)</span></h2>
 <p>Methods that the services server adds to the <tt>server</tt> object</p>
 <a name="server__services__object_properties"></a><a name="server__services__class_properties"></a><a name="server__services__array_properties"></a><h3 id="server__services_-properties">Properties (all read-only)</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>socket</tt></td><td>object</td><td>v3.10j</td><td>The service's listening socket (static services only)</td></tr>

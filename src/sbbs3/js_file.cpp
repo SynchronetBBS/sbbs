@@ -3284,6 +3284,7 @@ void js_register_file_docs(jsdoc_registry_t* reg)
 {
 	{
 		jsdoc_object_t obj = {"File", js_file_desc, 310, js_file_properties, js_file_functions, NULL, js_file_desc_ctor, NULL, 0, NULL};
+		obj.kind = JSDOC_KIND_CLASS;
 
 		jsdoc_registry_add(reg, &obj);
 	}

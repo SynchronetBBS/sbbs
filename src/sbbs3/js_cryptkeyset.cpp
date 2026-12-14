@@ -519,6 +519,7 @@ void js_register_cryptkeyset_docs(jsdoc_registry_t* reg)
 {
 	{
 		jsdoc_object_t obj = {"CryptKeyset", js_cryptkeyset_desc, 31601, js_cryptkeyset_properties, js_cryptkeyset_functions, NULL, js_cryptkeyset_desc_ctor, NULL, 0, NULL};
+		obj.kind = JSDOC_KIND_CLASS;
 
 		jsdoc_registry_add(reg, &obj);
 	}

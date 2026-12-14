@@ -4492,6 +4492,7 @@ void js_register_socket_docs(jsdoc_registry_t* reg)
 {
 	{
 		jsdoc_object_t obj = {"Socket", js_socket_desc, 310, js_socket_properties, js_socket_functions, NULL, js_socket_desc_ctor, NULL, 0, js_socket_doc_properties};
+		obj.kind = JSDOC_KIND_CLASS;
 
 		jsdoc_registry_add(reg, &obj);
 	}
@@ -4502,11 +4503,13 @@ void js_register_socket_docs(jsdoc_registry_t* reg)
 	}
 	{
 		jsdoc_object_t obj = {"ConnectedSocket", js_connsocket_desc, 317, NULL, NULL, NULL, js_connsocket_desc_ctor, NULL, 0};
+		obj.kind = JSDOC_KIND_CLASS;
 
 		jsdoc_registry_add(reg, &obj);
 	}
 	{
 		jsdoc_object_t obj = {"ListeningSocket", js_listensocket_desc, 317, NULL, NULL, NULL, js_listensocket_desc_ctor, NULL, 0};
+		obj.kind = JSDOC_KIND_CLASS;
 
 		jsdoc_registry_add(reg, &obj);
 	}

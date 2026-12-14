@@ -52,12 +52,12 @@ function fixture()
 			{ name: "User.stats", desc: "Statistics", ver: 31100, ctor: null,
 			  properties: [{ name: "logons", readonly: true, enumerable: true, ver: 31100, type: "number", desc: "Logons" }],
 			  methods: [], constants: [] },
-			{ name: "Bare", desc: "Nothing to show but names and types", ver: 0, ctor: "To create a new Bare object: `var b = new Bare()`",
+			{ name: "Bare", kind: "class", desc: "Nothing to show but names and types", ver: 0, ctor: "To create a new Bare object: `var b = new Bare()`",
 			  properties: [
 				{ name: "bare_a", readonly: false, enumerable: true, ver: 0, type: "number", desc: null },
 				{ name: "bare_b", readonly: false, enumerable: true, ver: 0, type: "string", desc: "" }],
 			  methods: [{ name: "bare_m", nargs: 0, returns: "", args: "", desc: null, ver: 0 }], constants: [] },
-			{ name: "Plain", desc: "Descriptions only", ver: 0, ctor: "To create a new Plain object: `var p = new Plain(a)`\n\n- *a* (optional) = the first\n- *b* (optional) = the second",
+			{ name: "Plain", kind: "array", desc: "Descriptions only", ver: 0, ctor: "To create a new Plain object: `var p = new Plain(a)`\n\n- *a* (optional) = the first\n- *b* (optional) = the second",
 			  properties: [{ name: "plain_a", readonly: false, enumerable: true, ver: 0, desc: "First" },
 				{ name: "plain_old", readonly: false, enumerable: true, ver: 0, desc: null, alias_of: "plain_a" }],
 			  methods: [{ name: "plain_m", nargs: 0, returns: "", args: "", desc: "Does it", ver: 0 },
@@ -86,6 +86,9 @@ var page = render(fixture());
 
 // one section per object, unique anchors
 check(count(page, "<h2 id=") === 8, "one h2 per object");
+check(page.indexOf('<h2 id="Bare">Bare class') >= 0 && page.indexOf('<h2 id="Plain">Plain array') >= 0 && page.indexOf('<h2 id="Empty">Empty object') >= 0, "a heading names the object's kind");
+check(page.indexOf('<h2 id="Widget__class_">Widget class object') >= 0, "a (class) object is the class object");
+check(page.indexOf('<a href="#Bare">Bare class</a>') >= 0 && page.indexOf('<a href="#global">global object</a>') >= 0, "the sidebar names the kind too");
 check(page.indexOf("Hollow") < 0, "an object with no description and nothing to list is left off the page and out of the index");
 check(anchor_id("User.stats") !== anchor_id("User"), "dotted name has its own anchor");
 var ids = {}, m, re = /<h2 id="([^"]*)"/g, dup = false;

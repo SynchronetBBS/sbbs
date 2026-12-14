@@ -656,11 +656,13 @@ void js_register_xtrn_area_docs(jsdoc_registry_t* reg)
 	}
 	{
 		jsdoc_object_t obj = {"xtrn_area.sec_list", "Online Program (door) Sections (current user has access to)", 31000, NULL, NULL, NULL, NULL, NULL, 0, js_xtrn_area_sec_list_doc_properties};
+		obj.kind = JSDOC_KIND_ARRAY;
 
 		jsdoc_registry_add(reg, &obj);
 	}
 	{
 		jsdoc_object_t obj = {"xtrn_area.sec_list.prog_list", "Online External Programs (doors) (current user has access to)", 31000, NULL, NULL, NULL, NULL, NULL, 0, js_xtrn_area_sec_list_prog_list_doc_properties};
+		obj.kind = JSDOC_KIND_ARRAY;
 
 		jsdoc_registry_add(reg, &obj);
 	}

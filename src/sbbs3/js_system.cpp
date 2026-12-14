@@ -3446,6 +3446,7 @@ void js_register_system_docs(jsdoc_registry_t* reg)
 	}
 	{
 		jsdoc_object_t obj = {"system.node_list", js_node_desc, 310, js_node_properties, NULL, NULL, NULL, NULL, 0, NULL};
+		obj.kind = JSDOC_KIND_ARRAY;
 
 		jsdoc_registry_add(reg, &obj);
 	}

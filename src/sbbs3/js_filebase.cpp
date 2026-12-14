@@ -2132,6 +2132,7 @@ void js_register_filebase_docs(jsdoc_registry_t* reg)
 {
 	{
 		jsdoc_object_t obj = {"FileBase", js_filebase_desc, 31900, js_filebase_properties, js_filebase_functions, NULL, js_filebase_desc_ctor, NULL, 0, NULL};
+		obj.kind = JSDOC_KIND_CLASS;
 
 		jsdoc_registry_add(reg, &obj);
 	}
