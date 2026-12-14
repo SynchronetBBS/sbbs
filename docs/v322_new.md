@@ -1104,6 +1104,12 @@
   `1.5M (1,572,864)`
 - The `T` @-code format modifier (`@CODE|T@` or `@CODE-T@`) now separates the
   thousands of the last whole number in the expanded value, not the first
+- Fix: a size or duration estimate just under the next unit was shown as
+  `1024.0K`, `60m`, `24h` or `365d` (e.g. `@ULB:V@`, `@FILE_SIZE@`,
+  `@TLEFT:C@`, the batch/temp transfer menus, message ages in msglist)
+  instead of `1.0M`, `1h`, `1d` or `1y`
+- Fix: the external programs menu's "recent" stats failed for a program
+  last run one to twelve months ago
 - Fix: on Linux and other Unix-like systems, `@FREESPACEG@`, `@FREESPACET@`
   and the JavaScript `disk_free()`/`disk_size()` with a large unit reported 0,
   and kibibyte/mebibyte free space figures were rounded down to the

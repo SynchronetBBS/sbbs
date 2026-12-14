@@ -395,22 +395,30 @@ char* byte_count_to_str(uint64_t bytes, char* str, size_t size)
 /* Convert a rounded byte count to a string with a floating point value
    with a single decimal place and a single letter multiplier/suffix.
    'unit' is the smallest divisor used.
+   A value that rounds up to 1024 of a unit is expressed in the next larger
+   unit instead (e.g. "1.0M", not "1024.0K").
 */
 char* byte_estimate_to_str(uint64_t bytes, char* str, size_t size, uint64_t unit, int precision)
 {
-	if (bytes >= one_pebibyte)
-		safe_snprintf(str, size, "%1.*fP", precision, bytes / one_pebibyte);
-	else if (bytes >= one_tebibyte || unit == one_tebibyte)
-		safe_snprintf(str, size, "%1.*fT", precision, bytes / one_tebibyte);
-	else if (bytes >= one_gibibyte || unit == one_gibibyte)
-		safe_snprintf(str, size, "%1.*fG", precision, bytes / one_gibibyte);
-	else if (bytes >= one_mebibyte || unit == one_mebibyte)
-		safe_snprintf(str, size, "%1.*fM", precision, bytes / one_mebibyte);
-	else if (bytes >= one_kibibyte || unit == one_kibibyte)
-		safe_snprintf(str, size, "%1.*fK", precision, bytes / one_kibibyte);
-	else
-		safe_snprintf(str, size, "%" PRIi64, bytes);
+	static const char suffix[] = "KMGTP";
+	double            divisor = one_pebibyte;
+	int               i;
 
+	for (i = 4; i >= 0; i--, divisor /= 1024.0) {
+		if (bytes >= divisor || unit == divisor)
+			break;
+	}
+	if (i < 0) {
+		safe_snprintf(str, size, "%" PRIi64, bytes);
+		return str;
+	}
+	safe_snprintf(str, size, "%1.*f", precision, bytes / divisor);
+	if (i < 4 && strtod(str, NULL) >= 1024.0) {
+		i++;
+		divisor *= 1024.0;
+		safe_snprintf(str, size, "%1.*f", precision, bytes / divisor);
+	}
+	safe_snprintf(str + strlen(str), size - strlen(str), "%c", suffix[i]);
 	return str;
 }
 
@@ -547,31 +555,47 @@ static void add_suffix(char* str, size_t size, const char* suffix)
  * with a single letter multiplier/suffix:
  * (y)ears, (w)eeks, (d)ays, (h)ours, (m)inutes, or (s)econds
  */
+static const double duration_unit[] = { 60.0, 60.0 * 60.0, 24.0 * 60.0 * 60.0, 365.0 * 24.0 * 60.0 * 60.0 };
+
+/* Index (into duration_unit[]) of the unit a duration estimate is expressed
+   in, or -1 for seconds: the largest unit not exceeding 'value' (at least
+   'unit'), or the next larger one when the value rounds up to it (e.g. 3599
+   seconds is "1h", not "60m").
+*/
+static int duration_estimate_unit(double value, double unit, int precision)
+{
+	char tmp[64];
+	int  i;
+
+	for (i = 3; i >= 0; i--) {
+		if (value >= duration_unit[i] || unit == duration_unit[i])
+			break;
+	}
+	if (i >= 0 && i < 3) {
+		snprintf(tmp, sizeof tmp, "%1.*f", precision, value / duration_unit[i]);
+		if (strtod(tmp, NULL) * duration_unit[i] >= duration_unit[i + 1])
+			i++;
+	}
+	return i;
+}
+
 char* duration_estimate_to_str(double value, char* str, size_t size, double unit, int precision)
 {
-	if (value >= one_year || unit == one_year) {
-		safe_snprintf(str, size, "%1.*f", precision, value / one_year);
-		add_suffix(str, size, "y");
-	}
-	else if (unit == one_week) { // prefer "90 days" over "12.9 weeks"
+	static const char* suffix[] = { "m", "h", "d", "y" };
+	int                i;
+
+	if (unit == one_week && value < one_year) { // prefer "90 days" over "12.9 weeks"
 		safe_snprintf(str, size, "%1.*f", precision, value / one_week);
 		add_suffix(str, size, "w");
+		return str;
 	}
-	else if (value >= one_day || unit == one_day) {
-		safe_snprintf(str, size, "%1.*f", precision, value / one_day);
-		add_suffix(str, size, "d");
-	}
-	else if (value >= one_hour || unit == one_hour) {
-		safe_snprintf(str, size, "%1.*f", precision, value / one_hour);
-		add_suffix(str, size, "h");
-	}
-	else if (value >= one_minute || unit == one_minute) {
-		safe_snprintf(str, size, "%1.*f", precision, value / one_minute);
-		add_suffix(str, size, "m");
-	}
-	else
+	i = duration_estimate_unit(value, unit, precision);
+	if (i < 0)
 		safe_snprintf(str, size, "%gs", value);
-
+	else {
+		safe_snprintf(str, size, "%1.*f", precision, value / duration_unit[i]);
+		add_suffix(str, size, suffix[i]);
+	}
 	return str;
 }
 
@@ -581,34 +605,21 @@ char* duration_estimate_to_str(double value, char* str, size_t size, double unit
  */
 char* duration_estimate_to_vstr(double value, char* str, size_t size, double unit, int precision)
 {
-	if (value >= one_year || unit == one_year) {
-		value /= one_year;
-		snprintf(str, size, "%1.*f", precision, value);
-		add_suffix(str, size, "year");
-	}
-	else if (unit == one_week) { // prefer "90 days" over "12.9 weeks"
-		value /= one_week;
-		snprintf(str, size, "%1.*f", precision, value);
-		add_suffix(str, size, "week");
-	}
-	else if (value >= one_day || unit == one_day) {
-		value /= one_day;
-		snprintf(str, size, "%1.*f", precision, value);
-		add_suffix(str, size, "day");
-	}
-	else if (value >= one_hour || unit == one_hour) {
-		value /= one_hour;
-		snprintf(str, size, "%1.*f", precision, value);
-		add_suffix(str, size, "hour");
-	}
-	else if (value >= one_minute || unit == one_minute) {
-		value /= one_minute;
-		snprintf(str, size, "%1.*f", precision, value);
-		add_suffix(str, size, "minute");
-	}
-	else
-		snprintf(str, size, "%g second%s", value, value == 1 ? "":"s");
+	static const char* suffix[] = { "minute", "hour", "day", "year" };
+	int                i;
 
+	if (unit == one_week && value < one_year) { // prefer "90 days" over "12.9 weeks"
+		snprintf(str, size, "%1.*f", precision, value / one_week);
+		add_suffix(str, size, "week");
+		return str;
+	}
+	i = duration_estimate_unit(value, unit, precision);
+	if (i < 0)
+		snprintf(str, size, "%g second%s", value, value == 1 ? "":"s");
+	else {
+		snprintf(str, size, "%1.*f", precision, value / duration_unit[i]);
+		add_suffix(str, size, suffix[i]);
+	}
 	return str;
 }
 
