@@ -4,8 +4,8 @@
  "generator": "jsdocdump",
  "sbbs_version": "3.22a",
  "git_branch": "master",
- "git_hash": "18682369c7",
- "git_date": "Dec 13 2026 21:56",
+ "git_hash": "4b16003b07",
+ "git_date": "Dec 13 2026 22:25",
  "libraries": [
   {
    "name": "libsbbs",
@@ -9421,7 +9421,7 @@
      "enumerable": true,
      "doc_only": false,
      "ver": 32200,
-     "desc": "Terminal can play MIDI files using SyncTERM's APC audio commands (a MIDI backend is selected in the terminal), as reported during logon terminal detection",
+     "desc": "Terminal can play MIDI files using SyncTERM's APC audio commands (a MIDI backend is selected in the terminal). The terminal (CTerm 1.333 or later) is asked the first time this is read, or the `MIDI` ARS keyword is checked, in a session",
      "type": "boolean"
     },
     {
