@@ -597,7 +597,7 @@ ExternalMenus.prototype.getSpecial = function(menutype, title, itemcount) {
 						} else if (elapsedtime < msPerMon) {
 							stats = Math.round(elapsedtime/msPerDay) + ' day ago';
 						} else if (elapsedtime < msPerYear) {
-							stats = Math.round(elapsedtime/msPerMonth) + ' mon ago';
+							stats = Math.round(elapsedtime/msPerMon) + ' mon ago';
 						} else {
 							stats = Math.round(elapsedtime/msPerYear) + ' yr ago';
 						}
