@@ -161,6 +161,7 @@ static void background_thread(void* arg)
 	msgQueueAttach(bg->msg_queue);
 	JS_SetContextThread(bg->cx);
 	JS_BEGINREQUEST(bg->cx);
+	js_SetStackQuota(bg->cx);
 	if (!JS_ExecuteScriptInScope(bg->cx, bg->obj, bg->script, &result)
 	    && JS_GetProperty(bg->cx, bg->obj, "exit_code", &exit_code))
 		result = exit_code;

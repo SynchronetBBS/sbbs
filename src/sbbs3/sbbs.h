@@ -1668,6 +1668,7 @@ extern "C" {
 	DLLEXPORT void		js_EvalOnExit(JSContext*, JSObject*, js_callback_t*);
 	DLLEXPORT JSObject*	js_CompileFile(JSContext*, JSObject*, const char* path);
 	DLLEXPORT void		js_PrepareToExecute(JSContext*, JSObject*, const char *filename, const char* startup_dir, JSObject *);
+	DLLEXPORT void		js_SetStackQuota(JSContext*);
 	DLLEXPORT JSBool	js_IsTerminated(JSContext*, JSObject*);
 	DLLEXPORT char*		js_getstring(JSContext *cx, JSString *str);
 	DLLEXPORT JSBool	js_handle_events(JSContext *cx, js_callback_t *cb, volatile bool *terminated);

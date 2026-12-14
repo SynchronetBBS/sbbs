@@ -1799,6 +1799,10 @@
   `FILE_ANON`, `CON_R_ECHOX`, `CON_L_ECHOX`, `XTRN_IO_INTS`, `EX_OUTR`
   and `EX_INR`, plus `NODE_LAST_STATUS` from `nodedefs.js`. No stock
   script used them; a third-party script that does must define its own
+- Fix: a script that recursed through native code (e.g. a script that
+  `load()`s itself, or a sort comparator that sorts) crashed the server
+  or `jsexec` with a stack overflow; it now gets an `InternalError: too
+  much recursion` exception, like ordinary recursion
 
 ## JSexec
 

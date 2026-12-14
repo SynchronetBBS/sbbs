@@ -34,6 +34,10 @@ static const char js_internal_desc[] = "JavaScript engine internal control objec
 #include <jsdbgapi.h>
 #endif
 
+#if defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__DragonFly__)
+	#include <pthread_np.h>
+#endif
+
 enum {
 	PROP_VERSION
 	, PROP_TERMINATED
@@ -615,6 +619,7 @@ js_eval(JSContext *parent_cx, uintN argc, jsval *arglist)
 	/* Use the operation callback from the parent context */
 	JS_SetContextPrivate(cx, JS_GetContextPrivate(parent_cx));
 	JS_SetOperationCallback(cx, JS_GetOperationCallback(parent_cx));
+	js_SetStackQuota(cx);
 
 	if ((obj = JS_NewCompartmentAndGlobalObject(cx, &eval_class, NULL)) == NULL
 	    || !JS_InitStandardClasses(cx, obj)) {
@@ -1856,6 +1861,56 @@ JSObject* js_CompileFile(JSContext* cx, JSObject* obj, const char* path)
 	return script;
 }
 
+// Size of the calling thread's stack, or 0 if unknown
+static size_t thread_stack_size(void)
+{
+#if defined(_WIN32)
+	MEMORY_BASIC_INFORMATION mbi;
+	NT_TIB*                  tib = (NT_TIB*)NtCurrentTeb();
+
+	if (VirtualQuery(&mbi, &mbi, sizeof mbi) == 0)
+		return 0;
+	return (char*)tib->StackBase - (char*)mbi.AllocationBase;
+#elif defined(__APPLE__)
+	return pthread_get_stacksize_np(pthread_self());
+#elif defined(__OpenBSD__)
+	stack_t ss;
+
+	if (pthread_stackseg_np(pthread_self(), &ss) != 0)
+		return 0;
+	return ss.ss_size;
+#elif defined(__linux__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__DragonFly__)
+	pthread_attr_t attr;
+	size_t         size = 0;
+
+	pthread_attr_init(&attr);
+#if defined(__linux__)
+	if (pthread_getattr_np(pthread_self(), &attr) == 0)
+#else
+	if (pthread_attr_get_np(pthread_self(), &attr) == 0)
+#endif
+		pthread_attr_getstacksize(&attr, &size);
+	pthread_attr_destroy(&attr);
+	return size;
+#else
+	return 0;
+#endif
+}
+
+/* Have the JS engine report "too much recursion" before a script that
+   recurses through native code (e.g. a script that load()s itself) overflows
+   the native stack. Must be called on the thread that will run 'cx'. */
+void js_SetStackQuota(JSContext* cx)
+{
+	size_t size = thread_stack_size();
+	size_t reserve = size / 8;
+
+	if (reserve < 64 * 1024)
+		reserve = 64 * 1024;
+	if (size > reserve * 2)
+		JS_SetNativeStackQuota(cx, size - reserve);
+}
+
 void js_PrepareToExecute(JSContext *cx, JSObject *obj, const char *filename, const char* startup_dir, JSObject *scope)
 {
 	JSString* str;
@@ -1891,6 +1946,7 @@ void js_PrepareToExecute(JSContext *cx, JSObject *obj, const char *filename, con
 	}
 	JS_DefineProperty(cx, scope, "exit_code", JSVAL_VOID
 	                  , NULL, NULL, JSPROP_ENUMERATE | JSPROP_PERMANENT);
+	js_SetStackQuota(cx);
 #if defined(_MSC_VER)
 	_set_invalid_parameter_handler(msvc_invalid_parameter_handler);
 #endif
