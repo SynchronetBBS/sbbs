@@ -3143,6 +3143,7 @@ void event_thread(void* arg)
 						sbbs->cfg.event[i]->last = (time32_t)now;
 					} else {    // Exclusive event to run on a node under our control
 						sbbs->lprintf(LOG_INFO, "Waiting for all nodes to become inactive before running timed event");
+						bool warned_unacked = false;
 						lastnodechk = 0;
 						start = time(NULL);
 						while (!sbbs->terminated) {
@@ -3183,6 +3184,14 @@ void event_thread(void* arg)
 							snprintf(node_status, sizeof node_status, "status=%d, misc=0x%X, action=%d, useron=%d, aux=%d"
 								, node.status, node.misc, node.action, node.useron, node.aux);
 							sbbs->lprintf(LOG_DEBUG, "Waiting for node %d (%s)", j, node_status);
+							// WFC outside our range: no instance has moved it to limbo (or ever will, if none serves it)
+							if (!warned_unacked && now - start > (5 * 60) && node.status == NODE_WFC
+							    && (j < first_node || j > last_node)) {
+								sbbs->lprintf(LOG_WARNING, "!Node %d is idle and outside this instance's node range (%d-%d)"
+								              ", no instance has acknowledged the event. If no instance serves node %d, set it offline"
+								              , j, first_node, last_node, j);
+								warned_unacked = true;
+							}
 							if (now - start > (30 * 60) && !(node.misc & NODE_INTR)) {
 								sbbs->lprintf(LOG_NOTICE, "!Interrupting node %d (%s)", j, node_status);
 								if (!set_node_interrupt(&sbbs->cfg, j, true))
