@@ -434,6 +434,7 @@ DLLEXPORT char*		duration_estimate_to_str(double value, char* str, size_t size, 
 DLLEXPORT char*		duration_estimate_to_vstr(double value, char* str, size_t size, double unit, int precision);
 DLLEXPORT char*		byte_count_to_str(uint64_t bytes, char* str, size_t size);
 DLLEXPORT char*		byte_estimate_to_str(uint64_t bytes, char* str, size_t size, uint64_t unit, int precision);
+DLLEXPORT char*		byte_count_to_vstr(uint64_t bytes, char* str, size_t size);
 
 /* Microsoft (e.g. DOS/Win32) real-time system clock API (ticks since process started) */
 typedef		clock_t				xp_msclock_t;

@@ -695,8 +695,8 @@ int zmodem_send_data_subpkt(zmodem_t* zm, uchar subpkt_type, unsigned char* data
 int zmodem_send_data(zmodem_t* zm, uchar subpkt_type, unsigned char* data, size_t len)
 {
 	if (!zm->frame_in_transit)   { /* Start of frame, include ZDATA header */
-		lprintf(zm, LOG_DEBUG, "%lu %s Start of frame: %s"
-		        , (ulong)zm->current_file_pos, __FUNCTION__, chr(subpkt_type));
+		lprintf(zm, LOG_DEBUG, "%" PRId64 " %s Start of frame: %s"
+		        , zm->current_file_pos, __FUNCTION__, chr(subpkt_type));
 		zmodem_send_pos_header(zm, ZDATA, (uint32_t)zm->current_file_pos, /* Hex? */ FALSE);
 	}
 
@@ -707,7 +707,7 @@ int zmodem_send_pos_header(zmodem_t* zm, int type, uint32_t pos, BOOL hex)
 {
 	uchar header[5];
 
-	lprintf(zm, LOG_DEBUG, "%lu %s %s", (ulong)pos, __FUNCTION__, chr(type));
+	lprintf(zm, LOG_DEBUG, "%" PRId64 " %s %s", (int64_t)pos, __FUNCTION__, chr(type));
 	header[0]   = type;
 	header[ZP0] = (uchar) (pos        & 0xff);
 	header[ZP1] = (uchar)((pos >>  8) & 0xff);
@@ -735,25 +735,25 @@ int zmodem_send_zfin(zmodem_t* zm)
 
 int zmodem_send_zabort(zmodem_t* zm)
 {
-	lprintf(zm, LOG_WARNING, "%lu Aborting Transfer (Sending ZABORT)", (ulong)zm->current_file_pos);
+	lprintf(zm, LOG_WARNING, "%" PRId64 " Aborting Transfer (Sending ZABORT)", zm->current_file_pos);
 	return zmodem_send_pos_header(zm, ZABORT, 0, /* Hex? */ TRUE);
 }
 
 int zmodem_send_znak(zmodem_t* zm)
 {
-	lprintf(zm, LOG_INFO, "%lu Sending ZNAK", (ulong)zm->current_file_pos);
+	lprintf(zm, LOG_INFO, "%" PRId64 " Sending ZNAK", zm->current_file_pos);
 	return zmodem_send_pos_header(zm, ZNAK, 0, /* Hex? */ TRUE);
 }
 
 int zmodem_send_zskip(zmodem_t* zm)
 {
-	lprintf(zm, LOG_INFO, "%lu Sending ZSKIP", (ulong)zm->current_file_pos);
+	lprintf(zm, LOG_INFO, "%" PRId64 " Sending ZSKIP", zm->current_file_pos);
 	return zmodem_send_pos_header(zm, ZSKIP, 0L, /* Hex? */ TRUE);
 }
 
 int zmodem_send_zeof(zmodem_t* zm)
 {
-	lprintf(zm, LOG_INFO, "%lu Sending End-of-File (ZEOF) frame", (ulong)zm->current_file_pos);
+	lprintf(zm, LOG_INFO, "%" PRId64 " Sending End-of-File (ZEOF) frame", zm->current_file_pos);
 	return zmodem_send_pos_header(zm, ZEOF, (uint32_t)zm->current_file_pos, /* Hex? */ TRUE);
 }
 
@@ -783,8 +783,8 @@ int zmodem_recv_raw(zmodem_t* zm)
 		        , __FUNCTION__, attempt + 1, zm->recv_timeout);
 	}
 	if (attempt >= zm->recv_timeout) {
-		lprintf(zm, LOG_WARNING, "%lu %s TIMEOUT (%u seconds)"
-		        , (ulong)zm->current_file_pos, __FUNCTION__, attempt);
+		lprintf(zm, LOG_WARNING, "%" PRId64 " %s TIMEOUT (%u seconds)"
+		        , zm->current_file_pos, __FUNCTION__, attempt);
 		return TIMEOUT;
 	}
 
@@ -792,7 +792,7 @@ int zmodem_recv_raw(zmodem_t* zm)
 		zm->n_cans++;
 		if (zm->n_cans == 5) {
 			zm->cancelled = TRUE;
-			lprintf(zm, LOG_WARNING, "%lu Canceled remotely", (ulong)zm->current_file_pos);
+			lprintf(zm, LOG_WARNING, "%" PRId64 " Canceled remotely", zm->current_file_pos);
 /*			return(TIMEOUT);	removed June-12-2005 */
 		}
 	}
@@ -834,8 +834,8 @@ int zmodem_rx(zmodem_t* zm)
 				case XON | 0x80:
 				case XOFF:
 				case XOFF | 0x80:
-					lprintf(zm, LOG_WARNING, "%lu Dropping flow ctrl char: %s"
-					        , (ulong)zm->current_file_pos, chr(c));
+					lprintf(zm, LOG_WARNING, "%" PRId64 " Dropping flow ctrl char: %s"
+					        , zm->current_file_pos, chr(c));
 					continue;
 				default:
 					if (c < 0)
@@ -845,8 +845,8 @@ int zmodem_rx(zmodem_t* zm)
 					 * this one wasn't then its spurious and should be dropped.
 					 */
 					if (zm->escape_ctrl_chars && (c >= 0) && (c & 0x60) == 0) {
-						lprintf(zm, LOG_WARNING, "%lu Dropping unescaped ctrl char: %s"
-						        , (ulong)zm->current_file_pos, chr(c));
+						lprintf(zm, LOG_WARNING, "%" PRId64 " Dropping unescaped ctrl char: %s"
+						        , zm->current_file_pos, chr(c));
 						continue;
 					}
 					/*
@@ -870,8 +870,8 @@ int zmodem_rx(zmodem_t* zm)
 				case XOFF:
 				case XOFF | 0x80:
 				case ZDLE:
-					lprintf(zm, LOG_WARNING, "%lu Dropping escaped flow ctrl char: %s"
-					        , (ulong)zm->current_file_pos, chr(c));
+					lprintf(zm, LOG_WARNING, "%" PRId64 " Dropping escaped flow ctrl char: %s"
+					        , zm->current_file_pos, chr(c));
 					continue;
 				/*
 				 * these four are really nasty.
@@ -899,8 +899,8 @@ int zmodem_rx(zmodem_t* zm)
 						 * a not escaped control character; probably
 						 * something from a network. just drop it.
 						 */
-						lprintf(zm, LOG_WARNING, "%lu Dropping unescaped ctrl char: %s"
-						        , (ulong)zm->current_file_pos, chr(c));
+						lprintf(zm, LOG_WARNING, "%" PRId64 " Dropping unescaped ctrl char: %s"
+						        , zm->current_file_pos, chr(c));
 						continue;
 					}
 					/*
@@ -910,8 +910,8 @@ int zmodem_rx(zmodem_t* zm)
 					if ((c & 0x60) == 0x40) {
 						return c ^ 0x40;
 					}
-					lprintf(zm, LOG_WARNING, "%lu Illegal sequence: ZDLE %s"
-					        , (ulong)zm->current_file_pos, chr(c));
+					lprintf(zm, LOG_WARNING, "%" PRId64 " Illegal sequence: ZDLE %s"
+					        , zm->current_file_pos, chr(c));
 					break;
 			}
 			break;
@@ -978,7 +978,7 @@ int zmodem_recv_data32(zmodem_t* zm, unsigned char * p, unsigned maxlen, unsigne
 			break;
 
 		if (*len >= maxlen) {
-			lprintf(zm, LOG_ERR, "%lu Subpacket OVERFLOW (%u >= %u)", (ulong)zm->ack_file_pos, *len, maxlen);
+			lprintf(zm, LOG_ERR, "%" PRId64 " Subpacket OVERFLOW (%u >= %u)", (int64_t)zm->ack_file_pos, *len, maxlen);
 			return SUBPKTOVERFLOW;
 		}
 		crc = ucrc32(c, crc);
@@ -999,8 +999,8 @@ int zmodem_recv_data32(zmodem_t* zm, unsigned char * p, unsigned maxlen, unsigne
 	rxd_crc |= zmodem_rx(zm) << 24;
 
 	if (rxd_crc != crc) {
-		lprintf(zm, LOG_DEBUG, "%lu %s CRC ERROR (%08X, expected: %08X) Bytes=%u, subpacket type=%s"
-		        , (ulong)zm->ack_file_pos, __FUNCTION__, rxd_crc, crc, *len, chr(subpkt_type));
+		lprintf(zm, LOG_DEBUG, "%" PRId64 " %s CRC ERROR (%08X, expected: %08X) Bytes=%u, subpacket type=%s"
+		        , (int64_t)zm->ack_file_pos, __FUNCTION__, rxd_crc, crc, *len, chr(subpkt_type));
 		return CRCFAILED;
 	}
 //	lprintf(zm,LOG_DEBUG, "%lu %s GOOD CRC: %08lX (Bytes=%u, subpacket type=%s)"
@@ -1054,8 +1054,8 @@ int zmodem_recv_data16(zmodem_t* zm, register unsigned char* p, unsigned maxlen,
 	rxd_crc |= c;
 
 	if (rxd_crc != crc) {
-		lprintf(zm, LOG_DEBUG, "%lu %s CRC ERROR (%04hX, expected: %04hX) Bytes=%u, subpacket type=%s"
-		        , (ulong)zm->ack_file_pos, __FUNCTION__, rxd_crc, crc, *len, chr(subpkt_type));
+		lprintf(zm, LOG_DEBUG, "%" PRId64 " %s CRC ERROR (%04hX, expected: %04hX) Bytes=%u, subpacket type=%s"
+		        , (int64_t)zm->ack_file_pos, __FUNCTION__, rxd_crc, crc, *len, chr(subpkt_type));
 		return CRCFAILED;
 	}
 //	lprintf(zm,LOG_DEBUG, "%lu %s GOOD CRC: %04hX (Bytes=%d, subpacket type=%s)"
@@ -1095,8 +1095,8 @@ int zmodem_recv_data(zmodem_t* zm, unsigned char* buf, size_t maxlen, unsigned* 
 		return subpkt_type;
 	}
 
-	lprintf(zm, LOG_DEBUG, "%lu Successful receipt of subpacket type: %s (%u bytes)"
-	        , (ulong)zm->ack_file_pos, chr(subpkt_type), *len);
+	lprintf(zm, LOG_DEBUG, "%" PRId64 " Successful receipt of subpacket type: %s (%u bytes)"
+	        , (int64_t)zm->ack_file_pos, chr(subpkt_type), *len);
 
 	switch (subpkt_type)  {
 		/*
@@ -1125,8 +1125,8 @@ int zmodem_recv_data(zmodem_t* zm, unsigned char* buf, size_t maxlen, unsigned* 
 			return ENDOFFRAME;
 	}
 
-	lprintf(zm, LOG_WARNING, "%lu INVALID subpacket type: %s (%u bytes)"
-	        , (ulong)zm->ack_file_pos, chr(subpkt_type), *len);
+	lprintf(zm, LOG_WARNING, "%" PRId64 " INVALID subpacket type: %s (%u bytes)"
+	        , (int64_t)zm->ack_file_pos, chr(subpkt_type), *len);
 
 	return INVALIDSUBPKT;
 }
@@ -1138,8 +1138,8 @@ BOOL zmodem_recv_subpacket(zmodem_t* zm, BOOL ack, int* type)
 
 	result = zmodem_recv_data(zm, zm->rx_data_subpacket, sizeof(zm->rx_data_subpacket), &len, ack, type);
 	if (result != FRAMEOK && result != ENDOFFRAME) {
-		lprintf(zm, LOG_DEBUG, "%lu %s ERROR: %s (subpacket type: %s, %u bytes)"
-		        , (ulong)zm->ack_file_pos, __FUNCTION__, chr(result), chr(*type), len);
+		lprintf(zm, LOG_DEBUG, "%" PRId64 " %s ERROR: %s (subpacket type: %s, %u bytes)"
+		        , (int64_t)zm->ack_file_pos, __FUNCTION__, chr(result), chr(*type), len);
 		zmodem_send_znak(zm);
 		return FALSE;
 	}
@@ -1223,8 +1223,8 @@ BOOL zmodem_recv_bin16_header(zmodem_t* zm)
 	for (n = 0; n < HDRLEN; n++) {
 		c = zmodem_rx(zm);
 		if (c < 0) {
-			lprintf(zm, LOG_WARNING, "%lu %s ERROR: %s"
-			        , (ulong)zm->current_file_pos, __FUNCTION__, chr(c));
+			lprintf(zm, LOG_WARNING, "%" PRId64 " %s ERROR: %s"
+			        , zm->current_file_pos, __FUNCTION__, chr(c));
 			return FALSE;
 		}
 		crc = ucrc16(c, crc);
@@ -1235,8 +1235,8 @@ BOOL zmodem_recv_bin16_header(zmodem_t* zm)
 	rxd_crc |= zmodem_rx(zm);
 
 	if (rxd_crc != crc) {
-		lprintf(zm, LOG_WARNING, "%lu %s CRC ERROR: 0x%hX, expected: 0x%hX"
-		        , (ulong)zm->ack_file_pos, __FUNCTION__, rxd_crc, crc);
+		lprintf(zm, LOG_WARNING, "%" PRId64 " %s CRC ERROR: 0x%hX, expected: 0x%hX"
+		        , (int64_t)zm->ack_file_pos, __FUNCTION__, rxd_crc, crc);
 		return FALSE;
 	}
 //	lprintf(zm,LOG_DEBUG, "%lu %s GOOD CRC: %04hX", __FUNCTION__
@@ -1357,8 +1357,8 @@ BOOL zmodem_recv_bin32_header(zmodem_t* zm)
 	rxd_crc |= zmodem_rx(zm) << 24;
 
 	if (rxd_crc != crc) {
-		lprintf(zm, LOG_WARNING, "%lu %s CRC ERROR (%08X, expected: %08X)"
-		        , (ulong)zm->ack_file_pos, __FUNCTION__, rxd_crc, crc);
+		lprintf(zm, LOG_WARNING, "%" PRId64 " %s CRC ERROR (%08X, expected: %08X)"
+		        , (int64_t)zm->ack_file_pos, __FUNCTION__, rxd_crc, crc);
 		return FALSE;
 	}
 //	lprintf(zm,LOG_DEBUG, "%lu %s GOOD CRC: %08lX", (ulong)zm->ack_file_pos, __FUNCTION__, crc);
@@ -1434,15 +1434,15 @@ int zmodem_recv_header_raw(zmodem_t* zm)
 				break;
 			default:
 				if (c < 0) {
-					lprintf(zm, LOG_WARNING, "%lu %s ERROR: %s"
-					        , (ulong)zm->current_file_pos, __FUNCTION__, chr(c));
+					lprintf(zm, LOG_WARNING, "%" PRId64 " %s ERROR: %s"
+					        , zm->current_file_pos, __FUNCTION__, chr(c));
 					return c;
 				}
 				/*
 				 * unrecognized header style
 				 */
-				lprintf(zm, LOG_ERR, "%lu %s UNRECOGNIZED header: %s"
-				        , (ulong)zm->current_file_pos, __FUNCTION__, chr(c));
+				lprintf(zm, LOG_ERR, "%" PRId64 " %s UNRECOGNIZED header: %s"
+				        , zm->current_file_pos, __FUNCTION__, chr(c));
 				continue;
 		}
 
@@ -1508,8 +1508,8 @@ int zmodem_recv_header(zmodem_t* zm)
 			lprintf(zm, LOG_WARNING, "%s detected an INVALID HEADER", __FUNCTION__);
 			break;
 		default:
-			lprintf(zm, LOG_DEBUG, "%lu %s frame: %s"
-			        , (ulong)frame_pos(zm, ret), __FUNCTION__, frame_desc(ret));
+			lprintf(zm, LOG_DEBUG, "%" PRId64 " %s frame: %s"
+			        , (int64_t)frame_pos(zm, ret), __FUNCTION__, frame_desc(ret));
 			if (ret == ZCAN)
 				zm->cancelled = TRUE;
 			else if (ret == ZRINIT)
@@ -1532,13 +1532,13 @@ BOOL zmodem_recv_crc(zmodem_t* zm, uint32_t* crc)
 	int type;
 
 	if (!is_data_waiting(zm, zm->crc_timeout)) {
-		lprintf(zm, LOG_ERR, "%lu %s Timeout waiting for response (%u seconds)"
-		        , (ulong)zm->current_file_pos, __FUNCTION__, zm->crc_timeout);
+		lprintf(zm, LOG_ERR, "%" PRId64 " %s Timeout waiting for response (%u seconds)"
+		        , zm->current_file_pos, __FUNCTION__, zm->crc_timeout);
 		return FALSE;
 	}
 	if ((type = zmodem_recv_header(zm)) != ZCRC) {
-		lprintf(zm, LOG_ERR, "%lu %s Received %s instead of ZCRC"
-		        , (ulong)zm->current_file_pos, __FUNCTION__, frame_desc(type));
+		lprintf(zm, LOG_ERR, "%" PRId64 " %s Received %s instead of ZCRC"
+		        , zm->current_file_pos, __FUNCTION__, frame_desc(type));
 		return FALSE;
 	}
 	if (crc != NULL)
@@ -1683,26 +1683,26 @@ BOOL zmodem_handle_zrpos(zmodem_t* zm, uint64_t* pos, unsigned purge_timeout)
 		if (*pos != zm->rxd_header_pos) {
 			*pos = zm->rxd_header_pos;
 			zm->ack_file_pos = (uint32_t)*pos;
-			lprintf(zm, LOG_INFO, "%lu Resuming transfer from offset: %" PRIu64
-			        , (ulong)zm->current_file_pos, *pos);
+			lprintf(zm, LOG_INFO, "%" PRId64 " Resuming transfer from offset: %" PRId64
+			        , zm->current_file_pos, (int64_t)*pos);
 		}
 		zmodem_recv_purge(zm, purge_timeout);
 		return TRUE;
 	}
-	lprintf(zm, LOG_WARNING, "%lu Received INVALID ZRPOS offset: %u"
-	        , (ulong)zm->current_file_pos, zm->rxd_header_pos);
+	lprintf(zm, LOG_WARNING, "%" PRId64 " Received INVALID ZRPOS offset: %" PRId64
+	        , zm->current_file_pos, (int64_t)zm->rxd_header_pos);
 	return FALSE;
 }
 
 BOOL zmodem_handle_zack(zmodem_t* zm, uint32_t min, uint32_t max)
 {
 	if (zm->rxd_header_pos >= min && zm->rxd_header_pos <= max) {
-		lprintf(zm, LOG_DEBUG, "%lu Received valid ZACK", (ulong)zm->rxd_header_pos);
+		lprintf(zm, LOG_DEBUG, "%" PRId64 " Received valid ZACK", (int64_t)zm->rxd_header_pos);
 		zm->ack_file_pos = zm->rxd_header_pos;
 		return TRUE;
 	}
-	lprintf(zm, LOG_WARNING, "%lu Received INVALID ZACK, offset: %u"
-	        , (ulong)zm->current_file_pos, zm->rxd_header_pos);
+	lprintf(zm, LOG_WARNING, "%" PRId64 " Received INVALID ZACK, offset: %" PRId64
+	        , zm->current_file_pos, (int64_t)zm->rxd_header_pos);
 	return FALSE;
 }
 
@@ -1737,13 +1737,13 @@ int zmodem_send_from(zmodem_t* zm, FILE* fp, uint64_t pos, uint64_t* sent)
 	unsigned backchannel_wait = 0;
 	time_t   start = time(NULL);
 
-	lprintf(zm, LOG_DEBUG, "%lu %s", (ulong)pos, __FUNCTION__);
+	lprintf(zm, LOG_DEBUG, "%" PRId64 " %s", (int64_t)pos, __FUNCTION__);
 	if (sent != NULL)
 		*sent = 0;
 
 	if (fseeko(fp, (off_t)pos, SEEK_SET) != 0) {
-		lprintf(zm, LOG_ERR, "%s ERROR %d seeking to file offset %" PRIu64
-		        , __FUNCTION__, errno, pos);
+		lprintf(zm, LOG_ERR, "%s ERROR %d seeking to file offset %" PRId64
+		        , __FUNCTION__, errno, (int64_t)pos);
 		zmodem_send_pos_header(zm, ZFERR, (uint32_t)pos, /* Hex? */ TRUE);
 		return ZFERR;
 	}
@@ -1774,12 +1774,12 @@ int zmodem_send_from(zmodem_t* zm, FILE* fp, uint64_t pos, uint64_t* sent)
 				lprintf(zm, LOG_DEBUG, "Received back-channel data: %s", chr(rx_type));
 				if (rx_type == ZACK && zmodem_handle_zack(zm, zm->ack_file_pos, (uint32_t)zm->current_file_pos)) {
 					zm->current_window_size = zm->current_file_pos - zm->ack_file_pos;
-					lprintf(zm, LOG_DEBUG, "%lu Asynchronous acknowledgment (ZACK) of %lu bytes, new window: %lu"
-					        , (ulong)zm->current_file_pos, (ulong)zm->ack_file_pos, (ulong)zm->current_window_size);
+					lprintf(zm, LOG_DEBUG, "%" PRId64 " Asynchronous acknowledgment (ZACK) of %" PRId64 " bytes, new window: %" PRId64
+					        , zm->current_file_pos, (int64_t)zm->ack_file_pos, zm->current_window_size);
 					if (zm->max_window_size && zm->target_window_size) {
 						zm->max_window_size = new_window_size(zm, start, zm->rxd_header_pos);
-						lprintf(zm, LOG_DEBUG, "%lu New window size: %lu (%u seconds of data)"
-						        , (ulong)zm->current_file_pos, (ulong)zm->max_window_size, zm->target_window_size);
+						lprintf(zm, LOG_DEBUG, "%" PRId64 " New window size: %" PRId64 " (%u seconds of data)"
+						        , zm->current_file_pos, zm->max_window_size, zm->target_window_size);
 					}
 					continue;
 				}
@@ -1800,8 +1800,8 @@ int zmodem_send_from(zmodem_t* zm, FILE* fp, uint64_t pos, uint64_t* sent)
 		 */
 		pos = zm->current_file_pos;
 		if (zm->max_window_size && zm->current_window_size >= zm->max_window_size) {
-			lprintf(zm, LOG_WARNING, "%lu Transmit-Window management: %lu >= %lu"
-			        , (ulong)zm->current_file_pos, (ulong)zm->current_window_size, (ulong)zm->max_window_size);
+			lprintf(zm, LOG_WARNING, "%" PRId64 " Transmit-Window management: %" PRId64 " >= %" PRId64
+			        , zm->current_file_pos, zm->current_window_size, zm->max_window_size);
 			backchannel_wait = 1;
 			continue;
 		}
@@ -1847,8 +1847,8 @@ int zmodem_send_from(zmodem_t* zm, FILE* fp, uint64_t pos, uint64_t* sent)
 			}
 		}
 
-		lprintf(zm, LOG_DEBUG, "%lu Sending %s data subpacket (%lu bytes) window: %lu / %lu"
-		        , (ulong)pos, chr(tx_type), len, (ulong)zm->current_window_size, (ulong)zm->max_window_size);
+		lprintf(zm, LOG_DEBUG, "%" PRId64 " Sending %s data subpacket (%u bytes) window: %" PRId64 " / %" PRId64
+		        , (int64_t)pos, chr(tx_type), (unsigned)len, zm->current_window_size, zm->max_window_size);
 		if (zmodem_send_data(zm, tx_type, zm->tx_data_subpacket, len) != SEND_SUCCESS) {
 			zm->consecutive_errors++;
 			continue;
@@ -1861,9 +1861,9 @@ int zmodem_send_from(zmodem_t* zm, FILE* fp, uint64_t pos, uint64_t* sent)
 		subpkts_sent++;
 
 		if (zmodem_end_of_frame(tx_type)) {
-			lprintf(zm, LOG_DEBUG, "%lu Sent end-of-frame (%s subpacket)", (ulong)pos, chr(tx_type));
+			lprintf(zm, LOG_DEBUG, "%" PRId64 " Sent end-of-frame (%s subpacket)", (int64_t)pos, chr(tx_type));
 			if (tx_type == ZCRCW) {  /* ZACK expected */
-				lprintf(zm, LOG_DEBUG, "%lu Waiting for ZACK", (ulong)pos);
+				lprintf(zm, LOG_DEBUG, "%" PRId64 " Waiting for ZACK", (int64_t)pos);
 				while (is_connected(zm)) {
 					int ack;
 					if ((ack = zmodem_recv_header(zm)) != ZACK)
@@ -1886,7 +1886,7 @@ int zmodem_send_from(zmodem_t* zm, FILE* fp, uint64_t pos, uint64_t* sent)
 		buf_sent += len;
 
 		if (len < zm->block_size) {
-			lprintf(zm, LOG_DEBUG, "%lu End of file (or read error) reached", (ulong)zm->current_file_pos);
+			lprintf(zm, LOG_DEBUG, "%" PRId64 " End of file (or read error) reached", zm->current_file_pos);
 			zmodem_send_zeof(zm);
 			return zmodem_recv_header(zm);  /* If this is ZRINIT, Success */
 		}
@@ -2117,7 +2117,7 @@ BOOL zmodem_send_file(zmodem_t* zm, char* fname, FILE* fp, BOOL request_init, ti
 	zm->errors = 0;
 	zm->consecutive_errors = 0;
 
-	lprintf(zm, LOG_DEBUG, "%lu Sending %s", (ulong)pos, fname);
+	lprintf(zm, LOG_DEBUG, "%" PRId64 " Sending %s", (int64_t)pos, fname);
 	do {
 		/*
 		 * and start sending
@@ -2135,7 +2135,7 @@ BOOL zmodem_send_file(zmodem_t* zm, char* fname, FILE* fp, BOOL request_init, ti
 
 		if (type == ZSKIP) {
 			zm->file_skipped = TRUE;
-			lprintf(zm, LOG_WARNING, "File skipped by receiver at offset: %" PRIu64, pos + sent_bytes);
+			lprintf(zm, LOG_WARNING, "File skipped by receiver at offset: %" PRId64, (int64_t)(pos + sent_bytes));
 			/* ZOC sends a ZRINIT after mid-file ZSKIP, so consume the ZRINIT here */
 			zmodem_recv_header(zm);
 			return TRUE;
@@ -2156,7 +2156,7 @@ BOOL zmodem_send_file(zmodem_t* zm, char* fname, FILE* fp, BOOL request_init, ti
 		/* Error of some kind */
 
 		zm->errors++;
-		lprintf(zm, LOG_ERR, "%lu ERROR #%d: %s", (ulong)zm->current_file_pos, zm->errors, chr(type));
+		lprintf(zm, LOG_ERR, "%" PRId64 " ERROR #%d: %s", zm->current_file_pos, zm->errors, chr(type));
 
 		if (zm->block_size == zm->max_block_size && zm->max_block_size > ZBLOCKLEN)
 			zm->max_block_size /= 2;
@@ -2193,7 +2193,8 @@ int zmodem_recv_files(zmodem_t* zm, const char* download_dir, uint64_t* bytes_re
 	uint32_t crc;
 	uint32_t rcrc;
 	int64_t  bytes;
-	int64_t  kbytes;
+	char     size_str[64];
+	char     size_str2[64];
 	int64_t  start_bytes;
 	unsigned files_received = 0;
 	time_t   t;
@@ -2206,10 +2207,8 @@ int zmodem_recv_files(zmodem_t* zm, const char* download_dir, uint64_t* bytes_re
 	zm->current_file_num = 1;
 	while (zmodem_recv_init(zm) == ZFILE) {
 		bytes = zm->current_file_size;
-		kbytes = bytes / 1024;
-		if (kbytes < 1)
-			kbytes = 0;
-		lprintf(zm, LOG_INFO, "Downloading %s (%" PRId64 " KBytes) via ZMODEM", zm->current_file_name, kbytes);
+		lprintf(zm, LOG_INFO, "Downloading %s via ZMODEM: %s", zm->current_file_name
+		        , byte_count_to_vstr(bytes, size_str, sizeof size_str));
 
 		do {    /* try */
 			skip = TRUE;
@@ -2219,10 +2218,11 @@ int zmodem_recv_files(zmodem_t* zm, const char* download_dir, uint64_t* bytes_re
 			lprintf(zm, LOG_DEBUG, "fpath=%s", fpath);
 			if (fexist(fpath)) {
 				l = flength(fpath);
-				lprintf(zm, LOG_WARNING, "%s already exists (%" PRId64 " bytes)", fpath, l);
+				lprintf(zm, LOG_WARNING, "%s already exists: %s", fpath
+				        , byte_count_to_vstr(l, size_str, sizeof size_str));
 				if (l >= bytes) {
-					lprintf(zm, LOG_WARNING, "Local file size >= remote file size (%" PRId64 ")"
-					        , bytes);
+					lprintf(zm, LOG_WARNING, "Local file size >= remote file size: %s"
+					        , byte_count_to_vstr(bytes, size_str, sizeof size_str));
 					if (zm->duplicate_filename == NULL)
 						break;
 					else {
@@ -2250,8 +2250,8 @@ int zmodem_recv_files(zmodem_t* zm, const char* download_dir, uint64_t* bytes_re
 				lprintf(zm, LOG_NOTICE, "Calculating CRC of: %s", fpath);
 				crc = fcrc32(fp, (uint32_t)l); /* Warning: 4GB limit! */
 				fclose(fp);
-				lprintf(zm, LOG_INFO, "CRC of %s (%lu bytes): %08X"
-				        , getfname(fpath), (ulong)l, crc);
+				lprintf(zm, LOG_INFO, "CRC of first %s of %s: %08X"
+				        , byte_count_to_vstr(l, size_str, sizeof size_str), getfname(fpath), crc);
 				lprintf(zm, LOG_NOTICE, "Waiting for CRC of remote file: %s", zm->current_file_name);
 				if (!zmodem_recv_crc(zm, &rcrc)) {
 					lprintf(zm, LOG_ERR, "Failed to get CRC of remote file");
@@ -2300,8 +2300,9 @@ int zmodem_recv_files(zmodem_t* zm, const char* download_dir, uint64_t* bytes_re
 			}
 			else {
 				if (l != bytes) {
-					lprintf(zm, LOG_WARNING, "Incomplete download (%" PRId64 " bytes received, expected %" PRId64 ")"
-					        , l, bytes);
+					lprintf(zm, LOG_WARNING, "Incomplete download: received %s, expected %s"
+					        , byte_count_to_vstr(l, size_str, sizeof size_str)
+					        , byte_count_to_vstr(bytes, size_str2, sizeof size_str2));
 					return files_received;
 				} else {
 					if ((t = time(NULL) - zm->transfer_start_time) <= 0)
@@ -2309,7 +2310,8 @@ int zmodem_recv_files(zmodem_t* zm, const char* download_dir, uint64_t* bytes_re
 					b = l - start_bytes;
 					if ((cps = (unsigned)(b / t)) == 0)
 						cps = 1;
-					lprintf(zm, LOG_INFO, "Received %" PRIu64 " bytes successfully (%u CPS)", b, cps);
+					lprintf(zm, LOG_INFO, "Received %s successfully (%u CPS)"
+					        , byte_count_to_vstr(b, size_str, sizeof size_str), cps);
 					files_received++;
 					if (bytes_received != NULL)
 						*bytes_received += b;
@@ -2465,6 +2467,7 @@ unsigned zmodem_recv_file_data(zmodem_t* zm, FILE* fp, int64_t offset)
 	unsigned errors = 0;
 	off_t    pos = (off_t)offset;
 	off_t    error_pos = -1;            /* file position of the last error */
+	char     size_str[64];
 
 	zm->current_file_pos = pos;
 	zm->transfer_start_pos = offset;
@@ -2493,8 +2496,8 @@ unsigned zmodem_recv_file_data(zmodem_t* zm, FILE* fp, int64_t offset)
 			zm->current_file_size = pos;
 
 		if (zm->max_file_size != 0 && pos >= zm->max_file_size) {
-			lprintf(zm, LOG_ERR, "%lu Specified maximum file size (%" PRId64 " bytes) reached"
-			        , (ulong)pos, zm->max_file_size);
+			lprintf(zm, LOG_ERR, "%" PRId64 " Specified maximum file size reached: %s"
+			        , (int64_t)pos, byte_count_to_vstr(zm->max_file_size, size_str, sizeof size_str));
 			zmodem_send_pos_header(zm, ZFERR, (uint32_t)pos, /* Hex? */ TRUE);
 			++errors;
 			break;
@@ -2505,23 +2508,23 @@ unsigned zmodem_recv_file_data(zmodem_t* zm, FILE* fp, int64_t offset)
 		if (pos > error_pos)
 			errors = 0;                 /* progressed since the last error */
 		if (result == ENDOFFRAME) {
-			lprintf(zm, LOG_DEBUG, "%lu Complete data frame received (type: %s)", (ulong)pos, chr(type));
+			lprintf(zm, LOG_DEBUG, "%" PRId64 " Complete data frame received (type: %s)", (int64_t)pos, chr(type));
 			continue;
 		}
 		if (result == ZEOF || result == ZFIN) {
-			lprintf(zm, LOG_INFO, "%lu Received: %s", (ulong)pos, chr(result));
+			lprintf(zm, LOG_INFO, "%" PRId64 " Received: %s", (int64_t)pos, chr(result));
 			break;
 		}
 		errors++;
 		error_pos = pos;
-		lprintf(zm, LOG_WARNING, "%lu ERROR #%d: %s (type: %s)", (ulong)pos, errors, chr(result), chr(type));
+		lprintf(zm, LOG_WARNING, "%" PRId64 " ERROR #%d: %s (type: %s)", (int64_t)pos, errors, chr(result), chr(type));
 		if (errors > zm->max_errors) {
-			lprintf(zm, LOG_ERR, "%lu Maximum errors (%u) exceeded", (ulong)pos, zm->max_errors);
+			lprintf(zm, LOG_ERR, "%" PRId64 " Maximum errors (%u) exceeded", (int64_t)pos, zm->max_errors);
 			break;
 		}
 		if (zmodem_waits_for_ack(type))
 			zmodem_recv_purge(zm, /* timeout: */ 1);
-		lprintf(zm, LOG_NOTICE, "%lu Repositioning sender (sending ZRPOS)", (ulong)pos);
+		lprintf(zm, LOG_NOTICE, "%" PRId64 " Repositioning sender (sending ZRPOS)", (int64_t)pos);
 		zmodem_send_pos_header(zm, ZRPOS, (uint32_t)pos, /* Hex? */ TRUE);
 	}
 
@@ -2551,8 +2554,8 @@ int zmodem_recv_file_frame(zmodem_t* zm, FILE* fp, int* type)
 				*/
 				if (zm->rxd_header_pos == (uint32_t)ftello(fp))
 					return result;
-				lprintf(zm, LOG_WARNING, "Ignoring ZEOF as all bytes (%u) have not been received"
-				        , zm->rxd_header_pos);
+				lprintf(zm, LOG_WARNING, "Ignoring ZEOF at offset %" PRId64 " as all bytes have not been received"
+				        , (int64_t)zm->rxd_header_pos);
 				continue;
 			case ZFIN:
 			case TIMEOUT:
@@ -2564,12 +2567,12 @@ int zmodem_recv_file_frame(zmodem_t* zm, FILE* fp, int* type)
 		if (result == ZDATA)
 			break;
 
-		lprintf(zm, LOG_WARNING, "%lu Received %s instead of ZDATA frame", (ulong)ftello(fp), frame_desc(result));
+		lprintf(zm, LOG_WARNING, "%" PRId64 " Received %s instead of ZDATA frame", (int64_t)ftello(fp), frame_desc(result));
 	}
 
 	if (zm->rxd_header_pos != (uint32_t)ftello(fp)) {
-		lprintf(zm, LOG_WARNING, "%lu Received ZDATA frame with invalid position: %lu"
-		        , (ulong)ftello(fp), (ulong)zm->rxd_header_pos);
+		lprintf(zm, LOG_WARNING, "%" PRId64 " Received ZDATA frame with invalid position: %" PRId64
+		        , (int64_t)ftello(fp), (int64_t)zm->rxd_header_pos);
 		return FALSE;
 	}
 
@@ -2581,8 +2584,8 @@ int zmodem_recv_file_frame(zmodem_t* zm, FILE* fp, int* type)
 */
 		if (result == ENDOFFRAME || result == FRAMEOK) {
 			if (fwrite(zm->rx_data_subpacket, sizeof(uint8_t), len, fp) != len) {
-				lprintf(zm, LOG_ERR, "ERROR %d writing %u bytes at file offset %" PRIu64
-				        , errno, len, (uint64_t)ftello(fp));
+				lprintf(zm, LOG_ERR, "ERROR %d writing %u bytes at file offset %" PRId64
+				        , errno, len, (int64_t)ftello(fp));
 				zmodem_send_pos_header(zm, ZFERR, (uint32_t)ftello(fp), /* Hex? */ TRUE);
 				return FALSE;
 			}

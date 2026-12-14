@@ -414,7 +414,36 @@ char* byte_estimate_to_str(uint64_t bytes, char* str, size_t size, uint64_t unit
 	return str;
 }
 
-static const double one_year   = 365.0 * 24.0 * 60.0 * 60.0; // Actually, 365.2425
+/* Convert a byte count to a verbose string: the exact count when less than
+   1K (e.g. "700 bytes"), else an estimate followed by the exact count with
+   thousands separators (e.g. "1.0M (1,048,576) bytes").
+*/
+char* byte_count_to_vstr(uint64_t bytes, char* str, size_t size)
+{
+	char est[32];
+	char digits[32];
+	char exact[48];
+	int  len;
+	int  i;
+	int  j = 0;
+
+	if (bytes < 1024) {
+		safe_snprintf(str, size, "%" PRIu64 " byte%s", bytes, bytes == 1 ? "" : "s");
+		return str;
+	}
+	len = snprintf(digits, sizeof digits, "%" PRIu64, bytes);
+	for (i = 0; i < len; i++) {
+		if (i > 0 && (len - i) % 3 == 0)
+			exact[j++] = ',';
+		exact[j++] = digits[i];
+	}
+	exact[j] = '\0';
+	safe_snprintf(str, size, "%s (%s) bytes"
+	              , byte_estimate_to_str(bytes, est, sizeof est, 1, 1), exact);
+	return str;
+}
+
+static const double one_year  = 365.0 * 24.0 * 60.0 * 60.0; // Actually, 365.2425
 static const double one_week   =   7.0 * 24.0 * 60.0 * 60.0;
 static const double one_day    =       24.0 * 60.0 * 60.0;
 static const double one_hour   =            60.0 * 60.0;
