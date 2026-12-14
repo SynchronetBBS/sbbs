@@ -5,6 +5,14 @@
  * APCs.  RIP/RIPScrip terminals use RIP graphics, RIPLightbarMenu, and a
  * RIP scrollbar when a list does not fit.
  *
+ * The same script can also be used as a Synchronet viewable file type.
+ * When a filename is given on the command line, the script plays that one
+ * file and then exits back to the file listing.
+ *
+ * Command-line arguments:
+ *  1 (argv[0]): Optional.  The path of one audio file to play.  Synchronet
+ *               viewable file types should pass this as %f.
+ *
  * Author: Eric Oulashin (AKA Nightfox)
  * BBS: Digital Distortion
  * BBS address: digitaldistortionbbs.com (or digdist.synchro.net)
@@ -65,7 +73,7 @@ catch (e)
 }
 
 var AUDIO_PLAYER_VERSION = "1.01";
-var AUDIO_PLAYER_DATE = "2026-12-13";
+var AUDIO_PLAYER_DATE = "2026-12-14";
 var AUDIO_PLAYER_NAME = "Digital Distortion Audio Player";
 var AUDIO_PLAYER_SHORT_NAME = "DD Audio Player";
 
@@ -162,17 +170,27 @@ var gPlaybackPaused = false;
 var gActivePlayType = "";
 var gLastFileIdxByLibrary = {};
 var gLastLibraryIdx = 0;
+var gViewerFilePath = ViewerFilePathFromArgs();
 
 main();
 exit(0);
 
 
-// Runs the Digital Distortion Audio Player door.  Checks terminal audio
-// support, whether any configured library has a file this terminal can
-// play, and library access, then runs the main menu, library list, and
-// file list until the user quits.
+// Runs Digital Distortion Audio Player.  If a filename was given on the
+// command line, this plays that one file as a Synchronet viewable file
+// type and then exits.  Otherwise it checks terminal audio support,
+// whether any configured library has a file this terminal can play, and
+// library access, then runs the main menu, library list, and file list
+// until the user quits.
 function main()
 {
+	if (gViewerFilePath != "")
+	{
+		PlayViewerFile(gViewerFilePath);
+		FinishPlayerSession();
+		return;
+	}
+
 	if (!CheckAudioSupport())
 		return;
 
@@ -215,10 +233,159 @@ function main()
 		}
 	}
 
+	FinishPlayerSession();
+}
+
+// Stops any playback still running, restores a text screen after RIP, and
+// clears the terminal so the BBS can redraw the previous screen.
+function FinishPlayerSession()
+{
 	StopAllPlayback();
 	if (gUsingRIP)
 		RestoreRIPTextScreen();
 	console.clear("N");
+}
+
+// Returns the filename given on the command line, or an empty string when
+// the script was started as a door with no file argument.
+//
+// Return value: The file path from argv, with surrounding quotes removed.
+function ViewerFilePathFromArgs()
+{
+	if (typeof(argv) === "undefined" || argv == null || argv.length == 0)
+		return "";
+
+	var parts = [];
+	for (var i = 0; i < argv.length; ++i)
+	{
+		if (argv[i] != null && String(argv[i]).length > 0)
+			parts.push(String(argv[i]));
+	}
+	if (parts.length == 0)
+		return "";
+
+	var path = parts.join(" ").replace(/^\s+|\s+$/g, "");
+	if (path.length >= 2 && path.charAt(0) == "\"" && path.charAt(path.length - 1) == "\"")
+		path = path.substr(1, path.length - 2);
+	return path;
+}
+
+// Plays one file that Synchronet passed in as a viewable file type.
+// Viewer mode uses the global audio_formats list.  It does not open the
+// door's library menus.
+//
+// Parameters:
+//  pPath: The file path from the command line.
+function PlayViewerFile(pPath)
+{
+	if (!CheckAudioSupport())
+		return;
+
+	var realPath = ResolveViewerFile(pPath);
+	if (realPath == "")
+	{
+		ShowViewerError("Unable to find that file.");
+		return;
+	}
+
+	var name = file_getname(realPath);
+	var type = ClassifyFile(name);
+	if (type == "" || !IsGlobalAudioFormat(name))
+	{
+		ShowViewerError("That file is not a supported audio format.");
+		return;
+	}
+	if (!CanPlayType(type))
+	{
+		ShowViewerError("This terminal cannot play " + type + " files.");
+		return;
+	}
+	if (type == FILE_TYPE_M3U && ParseM3U(realPath, { filetypes: gSettings.audioFormats }).length == 0)
+	{
+		ShowViewerError("That playlist has no playable MIDI, module, or PCM files.");
+		return;
+	}
+
+	gCurrentLibrary = {
+		name: "",
+		filetypes: gSettings.audioFormats
+	};
+	PlayChosenFile({
+		name: name,
+		path: realPath,
+		type: type,
+		size: file_size(realPath),
+		time: file_date(realPath)
+	});
+}
+
+// Finds the real path of a file named on the command line.  Matching is
+// case-insensitive when the directory can be listed.
+//
+// Parameters:
+//  pPath: The requested path/filename.
+//
+// Return value: The real path, or an empty string if the file is missing
+//               or is a directory.
+function ResolveViewerFile(pPath)
+{
+	if (typeof(pPath) !== "string" || pPath.length == 0)
+		return "";
+
+	var path = String(pPath).replace(/\\/g, "/");
+	var found = FindFileByDirectoryListing(path);
+	if (found != "" && !file_isdir(found))
+		return found;
+	if (file_exists(path) && !file_isdir(path))
+		return path;
+	if (typeof(fullpath) === "function")
+	{
+		var abs = String(fullpath(path)).replace(/\\/g, "/");
+		found = FindFileByDirectoryListing(abs);
+		if (found != "" && !file_isdir(found))
+			return found;
+		if (file_exists(abs) && !file_isdir(abs))
+			return abs;
+	}
+	return "";
+}
+
+// Returns whether a filename's extension is in the global audio_formats
+// list.
+//
+// Parameters:
+//  pName: The filename to check.
+//
+// Return value: Boolean - true if the extension is configured.
+function IsGlobalAudioFormat(pName)
+{
+	var ext = String(file_getext(pName)).toLowerCase();
+	if (ext.charAt(0) == ".")
+		ext = ext.substr(1);
+	return (ext.length > 0 && gSettings.audioFormats[ext] === true);
+}
+
+// Displays a viewer-mode error before playback starts, then pauses.
+//
+// Parameters:
+//  pMsg: The error message to display.
+function ShowViewerError(pMsg)
+{
+	if (gUsingRIP)
+	{
+		ShowRIPMessage([pMsg]);
+		return;
+	}
+	console.attributes = "N";
+	console.clear("N");
+	console.crlf();
+	console.print("\x01n\x01h\x01y" + AUDIO_PLAYER_NAME + "\x01n");
+	console.crlf();
+	console.crlf();
+	console.print("\x01n\x01w" + pMsg + "\x01n");
+	console.crlf();
+	console.crlf();
+	console.pause();
 }
 
 // Returns the directory containing this script, with a trailing slash.

@@ -1,6 +1,6 @@
                         Digital Distortion Audio Player
                                  Version 1.01
-                           Release date: 2026-12-13
+                           Release date: 2026-12-14
 
                                      by
 
@@ -23,11 +23,13 @@ Contents
 4. Installation & Setup
    - Online program setup
    - Background: Running JavaScript scripts in Synchronet
+   - Viewable file type setup
 5. Configuration file
    - [GENERAL] settings
    - [library:name] settings
 6. Audio libraries
 7. Using the door
+8. Viewable file types
 
 
 1. Disclaimer
@@ -47,6 +49,9 @@ rip_enable setting in the configuration file.
 
 Users can browse the files in one or more configured library
 subdirectories, choose a file, and play it on a SyncTERM 2.0 terminal.
+The same script can also be used as a Synchronet viewable file type.
+When a user views a supported audio file from a file listing, the
+player plays that one file and then returns to the listing.
 The door can play MIDI files, tracker modules, and PCM audio files such
 as WAV.  If a sysop adds m3u or m3u8 to a format list, the door can also
 read those playlist files and play the listed tracks in order.  While a
@@ -207,6 +212,49 @@ In a JavaScript script, you can use the bbs.exec() function to run a
 JavaScript script, as in the following example:
 bbs.exec("?../xtrn/dd_audio_player/dd_audio_player.js");
 
+Viewable file type setup
+------------------------
+Digital Distortion Audio Player can play a supported audio file from a
+Synchronet file listing.  This uses Synchronet's Viewable File Types
+feature.  Documentation for that feature is at:
+https://wiki.synchro.net/config:file_options#viewable_file_types
+
+The supported audio extensions are:
+- MIDI: MID, MIDI, RMI, KAR
+- Tracker modules: MOD, S3M, XM, IT, MTM, 669
+- PCM audio: WAV, MP3, OGG, OGA, FLAC, AIFF, AIF, AU, VOC
+
+In SCFG, choose File Options, then Viewable Files, and add an entry like
+this:
+     File Extensions       MID,MIDI,RMI,KAR,MOD,S3M,XM,IT,MTM,669,WAV,MP3,OGG,OGA,FLAC,AIFF,AIF,AU,VOC
+     Command Line          ?../xtrn/DigDist/dd_audio_player/dd_audio_player.js %f
+     Access Requirements
+
+Use %f so Synchronet quotes the file path.  Adjust the command line if
+the script is installed in a different directory.  The extensions should
+match the formats this player supports.  When a user views one of those
+files, the player plays that one file and then returns to the file
+listing.  Q or ESC leaves the playback screen.
+
+The same entry can be added to sbbs/ctrl/file.ini:
+[viewer:N]
+	extension=MID,MIDI,RMI,KAR,MOD,S3M,XM,IT,MTM,669,WAV,MP3,OGG,OGA,FLAC,AIFF,AIF,AU,VOC
+	cmd=?../xtrn/DigDist/dd_audio_player/dd_audio_player.js %f
+	ars=
+	ex_mode=0xb
+
+Replace N with the next unused viewer number.  On this BBS, that entry
+is already present as [viewer:21] in sbbs/ctrl/file.ini.  If a catch-all
+viewer such as * is already configured, place this audio entry above it.
+Synchronet uses only the first matching viewable file type.  After
+changing file.ini, recycle the BBS or reload the file configuration so
+the new viewable type is used.
+
+M3U and M3U8 playlists are left out of this viewable-file list, because
+the shipped audio_formats list does not include them.  If a sysop adds
+those playlist extensions to audio_formats and to the viewable file
+types, the player can also open a playlist from a file listing.
+
 
 5. Configuration file
 =====================
@@ -257,6 +305,10 @@ audio_formats
     list is empty.
 
     A library can override this list with its own filetypes setting.
+
+    When the player is started as a viewable file type, it uses this
+    global audio_formats list.  Library filetypes are used only while
+    browsing a door library.
 
     The shipped configuration, and the built-in default list, include only
     formats SyncTERM can play:
@@ -526,4 +578,32 @@ While a file is playing:
 - When a file or playlist finishes, the playback screen stays up.  The
   status changes to FINISHED, and the help line shows Q/ESC=Back.  The
   door returns to the file list only after the user presses Q or ESC
+
+
+8. Viewable file types
+======================
+When Digital Distortion Audio Player is started with a filename on the
+command line, it plays that one file instead of opening the door menus.
+This is how Synchronet viewable file types start the player.  A user
+opens a file listing, chooses View, and selects a supported audio file.
+Synchronet then runs the player with that file's path.
+
+The player accepts the same audio formats listed in section 4, as long
+as those extensions are also in the global audio_formats list.  Matching
+is case-insensitive, so SONG.MID and tune.mp3 both work.  If the file is
+missing, is not a supported audio format, or the terminal cannot play
+that format, the player shows a message, pauses, and then returns to
+the file listing.
+
+Viewer mode uses the same playback screen and hotkeys as the door.
+While the file is playing, the user can change volume, pause, seek, and
+open help.  When the file finishes, the playback screen stays up until
+the user presses Q or ESC.  Q or ESC then returns to the file listing.
+
+Viewer mode uses the global audio_formats list from the configuration
+file.  Library filetypes, library ARS, and the door's library
+subdirectories are used only by the door menus.  The terminal still
+needs ANSI and SyncTERM audio support, the same as the door.  If BBS
+sound is turned off, or the terminal cannot play SyncTERM audio, the
+player shows the same unsupported-audio message used by the door.
 
