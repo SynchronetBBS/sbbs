@@ -1342,9 +1342,11 @@ static int receive_files(char** fname_list, int fnames)
 
 			lprintf(LOG_DEBUG, "Incoming filename: %.64s ", fname);
 
-			if (mode & RECVDIR)
-				SAFEPRINTF2(str, "%s%s", fname_list[0], getfname(fname));
-			else {
+			if (mode & RECVDIR) {
+				SAFECOPY(str, fname_list[0]);
+				backslash(str);
+				SAFECAT(str, getfname(fname));
+			} else {
 				SAFECOPY(str, getfname(fname));
 				for (i = 0; i < fnames; i++) {
 					if (!fname_list[i][0])   /* name blank or already used */
@@ -2087,10 +2089,6 @@ int main(int argc, char **argv)
 		zm.escape_telnet_iac = FALSE;
 
 	zm.max_file_size = max_file_size;
-
-	/* Code disabled.  Why?  ToDo */
-/*	if(mode&RECVDIR)
-		backslash(fname[0]); */
 
 	if (!winsock_startup())
 		bail(-1);
