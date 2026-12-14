@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cctype>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <optional>
@@ -421,27 +422,6 @@ xp_key_delete_private_pem_file(const char *path)
 	return XP_CA_OK;
 }
 
-extern "C" int
-xp_key_load_private_pem_file(xp_key_t *out, const char *path, const char *password)
-{
-	if (out == nullptr)
-		return XP_CA_ERR;
-	*out = nullptr;
-	if (path == nullptr || password == nullptr || password[0] == '\0')
-		return XP_CA_ERR;
-	try {
-		Botan::DataSource_Stream source(path);
-		auto                     key = std::make_unique<xp_key>();
-		key->native = Botan::PKCS8::load_key(source, password);
-		if (!supported_key(key->native.get()))
-			return fail(XP_CA_ERR_FORMAT, "unsupported private key algorithm");
-		*out = key.release();
-		return XP_CA_OK;
-	} catch (const std::exception& e) {
-		return fail(XP_CA_ERR, e.what());
-	}
-}
-
 static int
 password_value(xp_ca_password_callback_t callback, void *context,
 	           std::string& value)
@@ -526,11 +506,15 @@ xp_key_import_private_pem(xp_key_t *out, const void *pem, size_t len,
 			std::string label;
 			auto decoded = Botan::PEM_Code::decode(
 				std::string_view(static_cast<const char *>(pem), len), label);
-			if (label != "RSA PRIVATE KEY")
+			auto bits = std::span<const uint8_t>(decoded.data(), decoded.size());
+			if (label == "RSA PRIVATE KEY")
+				native = std::make_unique<Botan::RSA_PrivateKey>(
+				    Botan::AlgorithmIdentifier("RSA", Botan::AlgorithmIdentifier::USE_NULL_PARAM), bits);
+			else if (label == "EC PRIVATE KEY")
+				native = std::make_unique<Botan::ECDSA_PrivateKey>(
+				    Botan::AlgorithmIdentifier("ECDSA", Botan::AlgorithmIdentifier::USE_EMPTY_PARAM), bits);
+			else
 				throw;
-			native = std::make_unique<Botan::RSA_PrivateKey>(
-				Botan::AlgorithmIdentifier("RSA", Botan::AlgorithmIdentifier::USE_NULL_PARAM),
-				std::span<const uint8_t>(decoded.data(), decoded.size()));
 		}
 		if (!supported_key(native.get()))
 			return XP_CA_ERR_FORMAT;
@@ -1094,11 +1078,13 @@ xp_ca_cert_chain_import_pem(xp_ca_cert_t **out, size_t *count,
 		}
 		if (items.empty())
 			return XP_CA_ERR_FORMAT;
-		auto result = std::make_unique<xp_ca_cert_t[]>(items.size());
+		auto *result = static_cast<xp_ca_cert_t *>(std::calloc(items.size(), sizeof(xp_ca_cert_t)));
+		if (result == nullptr)
+			return XP_CA_ERR;
 		for (size_t i = 0; i < items.size(); i++)
 			result[i] = items[i].release();
 		*count = items.size();
-		*out = result.release();
+		*out = result;
 		return XP_CA_OK;
 	} catch (const std::exception& e) {
 		return fail(XP_CA_ERR_FORMAT, e.what());
@@ -1139,7 +1125,7 @@ xp_ca_cert_chain_free(xp_ca_cert_t *certs, size_t count)
 {
 	if (certs != nullptr) {
 		for (size_t i = 0; i < count; i++) delete certs[i];
-		delete[] certs;
+		std::free(certs);
 	}
 }
 
@@ -1213,7 +1199,7 @@ xp_ca_cert_bundle_import(xp_ca_cert_t **out, size_t *count,
 	if (encoding == XP_CA_ENCODING_DER) {
 		xp_ca_cert_t cert = nullptr; int status = xp_ca_cert_import_der(&cert, data, len);
 		if (status != XP_CA_OK) return status;
-		auto result = new (std::nothrow) xp_ca_cert_t[1];
+		auto *result = static_cast<xp_ca_cert_t *>(std::malloc(sizeof(xp_ca_cert_t)));
 		if (result == nullptr) { xp_ca_cert_free(cert); return XP_CA_ERR; }
 		result[0] = cert; *out = result; *count = 1; return XP_CA_OK;
 	}
@@ -1230,16 +1216,17 @@ xp_ca_cert_bundle_import(xp_ca_cert_t **out, size_t *count,
 		else der.assign(static_cast<const uint8_t *>(data),
 			static_cast<const uint8_t *>(data) + len);
 		auto values = pkcs7_decode(der);
-		auto result = std::make_unique<xp_ca_cert_t[]>(values.size());
-		std::fill(result.get(), result.get() + values.size(), nullptr);
+		auto *result = static_cast<xp_ca_cert_t *>(std::calloc(values.size(), sizeof(xp_ca_cert_t)));
+		if (result == nullptr)
+			return XP_CA_ERR;
 		for (size_t i = 0; i < values.size(); i++) {
 			int status = xp_ca_cert_import_der(&result[i], values[i].data(), values[i].size());
 			if (status != XP_CA_OK) {
-				for (size_t j = 0; j < values.size(); j++) delete result[j];
+				xp_ca_cert_chain_free(result, i);
 				return status;
 			}
 		}
-		*out = result.release(); *count = values.size(); return XP_CA_OK;
+		*out = result; *count = values.size(); return XP_CA_OK;
 	} catch (const std::exception& e) { return fail(XP_CA_ERR_FORMAT, e.what()); }
 }
 
@@ -1325,9 +1312,12 @@ xp_ca_cert_get_info(xp_ca_cert_t cert, struct xp_ca_cert_info *info)
 		if (usage.includes(Botan::Key_Constraints::NonRepudiation)) info->key_usage |= XP_CA_KEY_USE_NON_REPUDIATION;
 		if (usage.includes(Botan::Key_Constraints::EncipherOnly)) info->key_usage |= XP_CA_KEY_USE_ENCIPHER_ONLY;
 		if (usage.includes(Botan::Key_Constraints::DecipherOnly)) info->key_usage |= XP_CA_KEY_USE_DECIPHER_ONLY;
+		info->has_extended_key_usage = cert->native->v3_extensions().extension_set(
+		    Botan::Cert_Extension::Extended_Key_Usage::static_oid());
 		for (const auto& oid : cert->native->extended_key_usage()) {
 			auto value = oid.to_string();
-			if (value == "1.3.6.1.5.5.7.3.1") info->extended_key_usage |= XP_CA_EKU_SERVER_AUTH;
+			if (value == "2.5.29.37.0") info->any_extended_key_usage = true;
+			else if (value == "1.3.6.1.5.5.7.3.1") info->extended_key_usage |= XP_CA_EKU_SERVER_AUTH;
 			else if (value == "1.3.6.1.5.5.7.3.2") info->extended_key_usage |= XP_CA_EKU_CLIENT_AUTH;
 			else if (value == "1.3.6.1.5.5.7.3.3") info->extended_key_usage |= XP_CA_EKU_CODE_SIGNING;
 			else if (value == "1.3.6.1.5.5.7.3.4") info->extended_key_usage |= XP_CA_EKU_EMAIL_PROTECTION;
@@ -1945,7 +1935,11 @@ xp_ca_cert_validate(xp_ca_cert_t leaf, const xp_ca_cert_t *chain, size_t chain_c
 		auto                                when = policy != nullptr && policy->validation_time != 0
 		    ? std::chrono::system_clock::from_time_t(policy->validation_time)
 		    : std::chrono::system_clock::now();
-		Botan::Path_Validation_Restrictions restrictions(false);
+		Botan::Path_Validation_Restrictions restrictions;
+		if (policy && policy->allow_partial_chain)
+			restrictions = Botan::Path_Validation_Restrictions(false,
+			    restrictions.minimum_key_strength(), false, restrictions.max_ocsp_age(),
+			    nullptr, false, false);
 		auto result = Botan::x509_path_validate(path, restrictions, store,
 			"", Botan::Usage_Type::UNSPECIFIED, when);
 		if (!result.successful_validation())
@@ -2523,4 +2517,46 @@ xp_key_provider_destroy_stored(const struct xp_key_store_config *store,
 	xp_ca_scrub_memory(actual, sizeof(actual));
 	xp_key_release(key);
 	return status;
+}
+
+extern "C" int
+xp_key_recover_private(xp_key_t *out, xp_key_t pub,
+    const unsigned char *first, size_t first_len, const unsigned char *second, size_t second_len)
+{
+	*out = nullptr;
+	try {
+		Botan::AutoSeeded_RNG rng;
+		auto result = std::make_unique<xp_key>();
+		const auto *original = public_key(pub);
+		Botan::BigInt a(std::span{first, first_len});
+		if (const auto *rsa = dynamic_cast<const Botan::RSA_PublicKey *>(original)) {
+			if (!second_len) return XP_CRYPTO_ERR_FORMAT;
+			Botan::BigInt b(std::span{second, second_len});
+			result->native = std::make_unique<Botan::RSA_PrivateKey>(a, b, rsa->get_e());
+		} else if (const auto *ec = dynamic_cast<const Botan::ECDSA_PublicKey *>(original)) {
+			if (second_len) return XP_CRYPTO_ERR_FORMAT;
+			result->native = std::make_unique<Botan::ECDSA_PrivateKey>(rng, ec->domain(), a);
+		} else {
+			return XP_CRYPTO_ERR_UNSUPPORTED;
+		}
+		if (!result->native->check_key(rng, true)
+		    || Botan::X509::BER_encode(*original) != Botan::X509::BER_encode(*result->native))
+			return XP_CRYPTO_ERR_VERIFY;
+		*out = result.release();
+		return XP_CRYPTO_OK;
+	} catch (const std::exception& e) {
+		return fail(XP_CRYPTO_ERR_FORMAT, e.what());
+	}
+}
+
+extern "C" int
+xp_ca_cert_check_issuer(xp_ca_cert_t cert, xp_ca_cert_t issuer)
+{
+	try {
+		if (cert->native->issuer_dn() != issuer->native->subject_dn())
+			return XP_CRYPTO_ERR_VERIFY;
+		return xp_ca_cert_verify_signature(cert, issuer);
+	} catch (...) {
+		return XP_CRYPTO_ERR_VERIFY;
+	}
 }

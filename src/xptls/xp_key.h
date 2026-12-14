@@ -91,6 +91,7 @@ DLLEXPORT int xp_key_import_private_pem(
 DLLEXPORT int xp_key_export_private_pem(
 	xp_key_t key, xp_crypto_secret_callback_t password,
 	void *password_context, void *out, size_t *len);
+/* A NULL password loads an unencrypted PEM without prompting. */
 DLLEXPORT int xp_key_load_private_pem_file(
 	xp_key_t *out, const char *path, const char *password);
 DLLEXPORT int xp_key_save_private_pem_file(

@@ -77,6 +77,9 @@ public:
 	unsigned cterm_fork{0};	   /* Third component of a forked CTerm's version report, 0 if not a fork */
 	bool     audio_apc{false};	   /* Terminal answered the audio feature query */
 	bool     audio_files{false};	   /* Terminal can decode audio files (libsndfile) */
+	bool     sixel{false};	   /* Terminal reported Sixel graphics support */
+	bool     ppm{false};	   /* Terminal can display PPM images via SyncTERM's APC commands */
+	bool     jxl{false};	   /* Terminal can display JPEG XL images */
 	unsigned lncntr{0};                /* Line Counter - for PAUSE */
 	unsigned latr{ANSI_NORMAL};        /* Starting attribute of line buffer */
 	uint32_t curatr{ANSI_NORMAL};      /* Current Text Attributes Always */
@@ -183,7 +186,7 @@ public:
 	Terminal(Terminal *t) : row{t->row}, column{t->column},
 	    rows{t->rows}, cols{t->cols}, tabstop{t->tabstop}, lastcrcol{t->lastcrcol}, 
 	    cterm_version{t->cterm_version}, cterm_fork{t->cterm_fork}, audio_apc{t->audio_apc},
-	    audio_files{t->audio_files}, lncntr{t->lncntr}, latr{t->latr}, curatr{t->curatr},
+	    audio_files{t->audio_files}, sixel{t->sixel}, ppm{t->ppm}, jxl{t->jxl}, lncntr{t->lncntr}, latr{t->latr}, curatr{t->curatr},
 	    lbuflen{t->lbuflen}, mouse_mode{t->mouse_mode}, pause_hotspot{t->pause_hotspot},
 	    suspend_lbuf{t->suspend_lbuf},
 	    mouse_hotspots{t->mouse_hotspots}, sbbs{t->sbbs}, flags_{get_flags(t->sbbs)},
@@ -214,7 +217,7 @@ public:
 	Terminal(sbbs_t *sbbsptr, Terminal *t) : row{t->row}, column{t->column},
 	    rows{t->rows}, cols{t->cols}, tabstop{t->tabstop}, lastcrcol{t->lastcrcol}, 
 	    cterm_version{t->cterm_version}, cterm_fork{t->cterm_fork}, audio_apc{t->audio_apc},
-	    audio_files{t->audio_files}, lncntr{t->lncntr}, latr{t->latr}, curatr{t->curatr},
+	    audio_files{t->audio_files}, sixel{t->sixel}, ppm{t->ppm}, jxl{t->jxl}, lncntr{t->lncntr}, latr{t->latr}, curatr{t->curatr},
 	    lbuflen{t->lbuflen}, mouse_mode{t->mouse_mode}, pause_hotspot{t->pause_hotspot},
 	    suspend_lbuf{t->suspend_lbuf},
 	    mouse_hotspots{listPtrInit(0)}, sbbs{sbbsptr}, flags_{get_flags(t->sbbs)},
@@ -653,6 +656,7 @@ public:
 	bool supports_any(unsigned cmp_flags);
 	uint32_t charset();
 	const char *charset_str();
+	char *cterm_version_str(char *str, size_t strsz);
 	list_node_t *find_hotspot(unsigned x, unsigned y);
 	uint32_t flags(bool raw = false);
 	void insert_indicator();

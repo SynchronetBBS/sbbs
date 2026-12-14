@@ -299,3 +299,66 @@ void termaudio_apc_scan_finish(termaudio_apc_scan_t* sc)
 	if (sc->buf != NULL && sc->bufsz > 0 && sc->state != TERMAUDIO_SCAN_DONE)
 		sc->buf[sc->len < sc->bufsz ? sc->len : sc->bufsz - 1] = '\0';
 }
+
+void termaudio_report_scan_init(termaudio_report_scan_t* sc, const char* prefix, char final)
+{
+	memset(sc, 0, sizeof(*sc));
+	sc->prefix = prefix;
+	sc->final = final;
+}
+
+static void termaudio_report_push(termaudio_report_scan_t* sc, unsigned char ch)
+{
+	if (sc->npush < TERMAUDIO_PUSHBACK_MAX)
+		sc->pushback[sc->npush++] = ch;
+}
+
+bool termaudio_report_scan_feed(termaudio_report_scan_t* sc, unsigned char ch)
+{
+	size_t plen = strlen(sc->prefix);
+	size_t i;
+
+	if (sc->done) {
+		termaudio_report_push(sc, ch);
+		return true;
+	}
+	if (sc->matched < sizeof(sc->held)) {
+		if (sc->matched < plen) {
+			if (ch == (unsigned char)sc->prefix[sc->matched]) {
+				sc->held[sc->matched++] = ch;
+				return false;
+			}
+		}
+		else if (ch >= '0' && ch <= '9') {
+			if (sc->value <= (UINT_MAX - 9) / 10) {
+				sc->value = sc->value * 10 + (ch - '0');
+				sc->held[sc->matched++] = ch;
+				return false;
+			}
+		}
+		else if (ch == (unsigned char)sc->final && sc->matched > plen) {
+			sc->matched = 0;
+			sc->done = true;
+			return true;
+		}
+	}
+	/* Not the report: what was held belongs to a key */
+	for (i = 0; i < sc->matched; i++)
+		termaudio_report_push(sc, sc->held[i]);
+	sc->matched = 0;
+	sc->value = 0;
+	if (plen > 0 && ch == (unsigned char)sc->prefix[0])
+		sc->held[sc->matched++] = ch;
+	else
+		termaudio_report_push(sc, ch);
+	return false;
+}
+
+void termaudio_report_scan_finish(termaudio_report_scan_t* sc)
+{
+	size_t i;
+
+	for (i = 0; i < sc->matched; i++)
+		termaudio_report_push(sc, sc->held[i]);
+	sc->matched = 0;
+}

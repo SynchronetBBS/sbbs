@@ -217,8 +217,12 @@ main(void)
 	CHECK(xp_ca_cert_issue(&child, intermediate_key, intermediate, csr,
 	                       &request) == XP_CA_OK);
 	struct xp_ca_cert_info cert_info;
+	CHECK(xp_ca_cert_get_info(root, &cert_info) == XP_CA_OK);
+	CHECK(!cert_info.has_extended_key_usage && !cert_info.any_extended_key_usage
+	      && cert_info.extended_key_usage == XP_CA_EKU_NONE);
 	CHECK(xp_ca_cert_get_info(child, &cert_info) == XP_CA_OK);
 	CHECK(cert_info.version == 3 && !cert_info.is_ca
+	      && cert_info.has_extended_key_usage && !cert_info.any_extended_key_usage
 	      && (cert_info.key_usage & XP_CA_KEY_USE_SIGN)
 	      && (cert_info.extended_key_usage & XP_CA_EKU_SERVER_AUTH));
 	size_t value_count = 0, value_len = 0;
@@ -238,7 +242,7 @@ main(void)
 		fingerprint, &fingerprint_len) == XP_CA_OK && fingerprint_len == 64);
 
 	const xp_ca_cert_t chain[] = { intermediate };
-	const xp_ca_cert_t bundle[] = { child, intermediate, root };
+	const xp_ca_cert_t bundle[] = { root, child, intermediate };
 	encoded_len = 0;
 	CHECK(xp_ca_cert_bundle_export(bundle, 3, XP_CA_ENCODING_PKCS7_DER,
 		NULL, &encoded_len) == XP_CA_OK);
@@ -249,11 +253,27 @@ main(void)
 	xp_ca_cert_t *imported_bundle = NULL; size_t imported_bundle_count = 0;
 	CHECK(xp_ca_cert_bundle_import(&imported_bundle, &imported_bundle_count,
 		XP_CA_ENCODING_PKCS7_DER, pkcs7, encoded_len) == XP_CA_OK);
+	CHECK(imported_bundle_count == 3);
+	xp_ca_cert_chain_free(imported_bundle, imported_bundle_count);
+	CHECK(xp_ca_cert_chain_import_for_key(&imported_bundle, &imported_bundle_count,
+		alternate_root_key, pkcs7, encoded_len) == XP_CA_ERR_VERIFY);
+	CHECK(imported_bundle == NULL && imported_bundle_count == 0);
+	CHECK(xp_ca_cert_chain_import_for_key(&imported_bundle, &imported_bundle_count,
+		root_key, pkcs7, encoded_len) == XP_CRYPTO_ERR_CONFLICT);
+	CHECK(imported_bundle == NULL && imported_bundle_count == 0);
+	CHECK(xp_ca_cert_chain_import_for_key(&imported_bundle, &imported_bundle_count,
+		child_key, pkcs7, encoded_len) == XP_CA_OK);
 	free(pkcs7);
 	CHECK(imported_bundle_count == 3);
+	CHECK(xp_ca_cert_validate(imported_bundle[0], imported_bundle + 1, 1,
+		imported_bundle[2], NULL, 0, NULL) == XP_CA_OK);
 	xp_ca_cert_chain_free(imported_bundle, imported_bundle_count);
 
 	CHECK(xp_ca_cert_validate(child, chain, 1, root, NULL, 0, NULL) == XP_CA_OK);
+	struct xp_ca_validation_policy partial = {.allow_partial_chain = true};
+	CHECK(xp_ca_cert_validate(child, NULL, 0, intermediate, NULL, 0, NULL) == XP_CA_ERR_VERIFY);
+	CHECK(xp_ca_cert_validate(child, NULL, 0, intermediate, NULL, 0, &partial) == XP_CA_OK);
+	CHECK(xp_ca_cert_validate(child, NULL, 0, alternate_root, NULL, 0, &partial) == XP_CA_ERR_VERIFY);
 	CHECK(xp_ca_cert_validate(child, chain, 1, alternate_root, NULL, 0, NULL)
 	      == XP_CA_ERR_VERIFY);
 	der_len = sizeof(der);

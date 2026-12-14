@@ -20,6 +20,7 @@
 #include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/pem.h>
+#include <openssl/param_build.h>
 #include <openssl/pkcs7.h>
 #include <openssl/rand.h>
 #include <openssl/rsa.h>
@@ -441,34 +442,6 @@ xp_key_generate(xp_key_t *out, const struct xp_key_spec *spec)
 	*out = result;
 	return XP_CA_OK;
 }
-int
-xp_key_load_private_pem_file(xp_key_t * out, const char *path, const char *pass)
-{
-	if (!out) {
-		return XP_CA_ERR;
-	}
-	*out = NULL;
-	if (!path || !pass || pass[0] == '\0') {
-		return XP_CA_ERR;
-	}
-	FILE *    f = fopen(path, "rb");
-	EVP_PKEY *p = f ? PEM_read_PrivateKey(f, 0, 0, (void *)pass) : 0;
-	if (f) {
-		fclose(f);
-	}
-	if (!supported_key(p)) {
-		EVP_PKEY_free(p);
-		return fail(XP_CA_ERR, "private key load failed");
-	}
-	xp_key_t result = key_new(p);
-	if (result == NULL) {
-		EVP_PKEY_free(p);
-		return fail(XP_CA_ERR, "out of memory");
-	}
-	*out = result;
-	return XP_CA_OK;
-}
-
 static int
 password_value(xp_ca_password_callback_t callback, void *context,
                unsigned char **out, size_t *len)
@@ -525,6 +498,22 @@ xp_key_get_info(xp_key_t key, struct xp_key_info *info)
 	return XP_CA_OK;
 }
 
+struct pem_secret {
+	const unsigned char *bytes;
+	size_t len;
+};
+
+static int
+copy_pem_secret(char *buf, int size, int writing, void *arg)
+{
+	const struct pem_secret *secret = arg;
+	(void)writing;
+	if (secret->bytes == NULL || size < 0 || secret->len > (size_t)size)
+		return -1;
+	memcpy(buf, secret->bytes, secret->len);
+	return (int)secret->len;
+}
+
 int
 xp_key_import_private_pem(xp_key_t *out, const void *pem, size_t len,
                      xp_ca_password_callback_t password, void *context)
@@ -539,8 +528,9 @@ xp_key_import_private_pem(xp_key_t *out, const void *pem, size_t len,
 	if (password_value(password, context, &pass, &pass_len) != XP_CA_OK)
 		return XP_CA_ERR;
 	BIO *bio = BIO_new_mem_buf(pem, (int)len);
+	struct pem_secret secret = {pass, pass_len};
 	EVP_PKEY *native = bio == NULL ? NULL
-		: PEM_read_bio_PrivateKey(bio, NULL, NULL, pass);
+		: PEM_read_bio_PrivateKey(bio, NULL, copy_pem_secret, &secret);
 	BIO_free(bio);
 	if (pass != NULL) {
 		xp_ca_scrub_memory(pass, pass_len + 1);
@@ -1173,19 +1163,11 @@ issue(
 	}
 	X509 *        x = X509_new();
 	EVP_PKEY *    p = csr ? X509_REQ_get_pubkey(csr->native) : key->native;
-	unsigned char s[20];
-	int random_ok = RAND_bytes(s, sizeof s);
-	if (random_ok == 1) {
-		s[0] &= 0x7f;
-		bool all_zero = true;
-		for (size_t i = 0; i < sizeof(s); i++)
-			all_zero &= s[i] == 0;
-		if (all_zero)
-			s[sizeof(s) - 1] = 1;
-	}
-	if (!x || !p || random_ok != 1
-	    || !X509_set_version(x, 2)
-	    || !ASN1_STRING_set(X509_get_serialNumber(x), s, sizeof s)
+	BIGNUM *serial = BN_new();
+	int serial_ok = x && serial && BN_rand(serial, 159, BN_RAND_TOP_ONE, BN_RAND_BOTTOM_ANY)
+	    && BN_to_ASN1_INTEGER(serial, X509_get_serialNumber(x)) != NULL;
+	BN_free(serial);
+	if (!serial_ok || !p || !X509_set_version(x, 2)
 	    || !ASN1_TIME_set(X509_getm_notBefore(x), request->not_before)
 	    || !ASN1_TIME_set(X509_getm_notAfter(x), request->not_after)
 	    || !X509_set_pubkey(x, p)
@@ -1326,8 +1308,8 @@ xp_ca_cert_chain_import_pem(xp_ca_cert_t **out, size_t *count,
 			return XP_CA_ERR_FORMAT;
 		}
 		xp_ca_cert_t item = calloc(1, sizeof(*item));
-		xp_ca_cert_t *grown = realloc(items, (used + 1) * sizeof(*items));
-		if (item == NULL || grown == NULL) {
+		xp_ca_cert_t *grown = item == NULL ? NULL : realloc(items, (used + 1) * sizeof(*items));
+		if (grown == NULL) {
 			free(item);
 			X509_free(native);
 			xp_ca_cert_chain_free(items, used);
@@ -1458,7 +1440,8 @@ xp_ca_cert_bundle_export(const xp_ca_cert_t *certs, size_t count,
 		return XP_CRYPTO_ERR_INVALID;
 	PKCS7 *p7 = PKCS7_new();
 	int ok = p7 != NULL && PKCS7_set_type(p7, NID_pkcs7_signed) == 1
-		&& PKCS7_content_new(p7, NID_pkcs7_data) == 1;
+		&& PKCS7_content_new(p7, NID_pkcs7_data) == 1
+		&& PKCS7_set_detached(p7, 1) == 1;
 	for (size_t i = 0; ok && i < count; i++)
 		ok = certs[i] != NULL && PKCS7_add_certificate(p7, certs[i]->native) == 1;
 	BIO *bio = ok ? BIO_new(BIO_s_mem()) : NULL;
@@ -1542,7 +1525,10 @@ xp_ca_cert_get_info(xp_ca_cert_t cert, struct xp_ca_cert_info *info)
 		if (bc->pathlen != NULL) info->path_length = (int)ASN1_INTEGER_get(bc->pathlen);
 		BASIC_CONSTRAINTS_free(bc);
 	}
-	uint32_t usage = X509_get_key_usage(cert->native);
+	uint32_t flags = X509_get_extension_flags(cert->native);
+	if (flags & EXFLAG_INVALID)
+		return XP_CA_ERR_FORMAT;
+	uint32_t usage = (flags & EXFLAG_KUSAGE) ? X509_get_key_usage(cert->native) : 0;
 	if (usage & KU_DIGITAL_SIGNATURE) info->key_usage |= XP_CA_KEY_USE_SIGN;
 	if (usage & KU_KEY_CERT_SIGN) info->key_usage |= XP_CA_KEY_USE_CERT_SIGN;
 	if (usage & KU_CRL_SIGN) info->key_usage |= XP_CA_KEY_USE_CRL_SIGN;
@@ -1552,7 +1538,9 @@ xp_ca_cert_get_info(xp_ca_cert_t cert, struct xp_ca_cert_info *info)
 	if (usage & KU_NON_REPUDIATION) info->key_usage |= XP_CA_KEY_USE_NON_REPUDIATION;
 	if (usage & KU_ENCIPHER_ONLY) info->key_usage |= XP_CA_KEY_USE_ENCIPHER_ONLY;
 	if (usage & KU_DECIPHER_ONLY) info->key_usage |= XP_CA_KEY_USE_DECIPHER_ONLY;
-	uint32_t eku = X509_get_extended_key_usage(cert->native);
+	info->has_extended_key_usage = (flags & EXFLAG_XKUSAGE) != 0;
+	uint32_t eku = info->has_extended_key_usage ? X509_get_extended_key_usage(cert->native) : 0;
+	info->any_extended_key_usage = (eku & XKU_ANYEKU) != 0;
 	if (eku & XKU_SSL_SERVER) info->extended_key_usage |= XP_CA_EKU_SERVER_AUTH;
 	if (eku & XKU_SSL_CLIENT) info->extended_key_usage |= XP_CA_EKU_CLIENT_AUTH;
 	if (eku & XKU_CODE_SIGN) info->extended_key_usage |= XP_CA_EKU_CODE_SIGNING;
@@ -2335,6 +2323,8 @@ xp_ca_cert_validate(xp_ca_cert_t leaf, const xp_ca_cert_t *chain, size_t count,
 		return fail(XP_CA_ERR, "validation allocation failed");
 	}
 	int ok = X509_STORE_add_cert(s, root->native) == 1;
+	if (policy && policy->allow_partial_chain && X509_STORE_set_flags(s, X509_V_FLAG_PARTIAL_CHAIN) != 1)
+		ok = 0;
 	for (size_t i = 0; i < count; i++) {
 		if (chain[i] == NULL || !sk_X509_push(u, chain[i]->native))
 			ok = 0;
@@ -2360,4 +2350,98 @@ xp_ca_cert_validate(xp_ca_cert_t leaf, const xp_ca_cert_t *chain, size_t count,
 	X509_STORE_free(s);
 	return ok && certificate_matches_policy(leaf->native, policy)
 	    ? XP_CA_OK : XP_CA_ERR_VERIFY;
+}
+
+/* Reconstruct the standard RSA private exponent and CRT parameters from
+ * the two stored primes. All intermediate private values use a secure BN_CTX. */
+static int
+recover_rsa_params(OSSL_PARAM_BLD *bld, EVP_PKEY *pub, BN_CTX *ctx,
+    BIGNUM *p, BIGNUM *q, BIGNUM **modulus, BIGNUM **exponent)
+{
+	BIGNUM *pm = BN_CTX_get(ctx), *qm = BN_CTX_get(ctx), *phi = BN_CTX_get(ctx);
+	BIGNUM *d = BN_CTX_get(ctx), *dp = BN_CTX_get(ctx), *dq = BN_CTX_get(ctx);
+	BIGNUM *iq = BN_CTX_get(ctx), *n = BN_CTX_get(ctx);
+	if (!n || !q || BN_cmp(p, BN_value_one()) <= 0 || BN_cmp(q, BN_value_one()) <= 0
+	    || !EVP_PKEY_get_bn_param(pub, OSSL_PKEY_PARAM_RSA_N, modulus)
+	    || !EVP_PKEY_get_bn_param(pub, OSSL_PKEY_PARAM_RSA_E, exponent)
+	    || !BN_mul(n, p, q, ctx) || BN_cmp(n, *modulus) != 0
+	    || !BN_sub(pm, p, BN_value_one()) || !BN_sub(qm, q, BN_value_one())
+	    || !BN_mul(phi, pm, qm, ctx) || !BN_mod_inverse(d, *exponent, phi, ctx)
+	    || !BN_mod(dp, d, pm, ctx) || !BN_mod(dq, d, qm, ctx) || !BN_mod_inverse(iq, q, p, ctx))
+		return 0;
+	return OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_N, *modulus)
+	    && OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_E, *exponent)
+	    && OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_D, d)
+	    && OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_FACTOR1, p)
+	    && OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_FACTOR2, q)
+	    && OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_EXPONENT1, dp)
+	    && OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_EXPONENT2, dq)
+	    && OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_COEFFICIENT1, iq);
+}
+
+int
+xp_key_recover_private(xp_key_t *out, xp_key_t pub,
+    const unsigned char *first, size_t first_len, const unsigned char *second, size_t second_len)
+{
+	*out = NULL;
+	BN_CTX *ctx = BN_CTX_secure_new();
+	if (!ctx) return XP_CRYPTO_ERR;
+	BN_CTX_start(ctx);
+	BIGNUM *a = BN_CTX_get(ctx), *b = BN_CTX_get(ctx), *n = NULL, *e = NULL;
+	OSSL_PARAM_BLD *bld = OSSL_PARAM_BLD_new();
+	OSSL_PARAM *params = NULL;
+	EVP_PKEY_CTX *from = NULL, *check = NULL;
+	EVP_PKEY *native = NULL;
+	int status = XP_CRYPTO_ERR_FORMAT;
+	char group[80];
+	unsigned char point[140]; size_t len;
+	if (!b || !bld || first_len > 1024 || second_len > 1024
+	    || !BN_bin2bn(first, (int)first_len, a))
+		goto done;
+	if (EVP_PKEY_is_a(pub->native, "RSA") && second_len) {
+		if (!BN_bin2bn(second, (int)second_len, b) || !recover_rsa_params(bld, pub->native, ctx, a, b, &n, &e))
+			goto done;
+	} else if (EVP_PKEY_is_a(pub->native, "EC") && !second_len) {
+		if (!EVP_PKEY_get_group_name(pub->native, group, sizeof(group), NULL)
+		    || !EVP_PKEY_get_octet_string_param(pub->native, OSSL_PKEY_PARAM_PUB_KEY, point, sizeof(point), &len)
+		    || !OSSL_PARAM_BLD_push_utf8_string(bld, OSSL_PKEY_PARAM_GROUP_NAME, group, 0)
+		    || !OSSL_PARAM_BLD_push_octet_string(bld, OSSL_PKEY_PARAM_PUB_KEY, point, len)
+		    || !OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_PRIV_KEY, a))
+			goto done;
+	} else {
+		status = XP_CRYPTO_ERR_UNSUPPORTED;
+		goto done;
+	}
+	params = OSSL_PARAM_BLD_to_param(bld);
+	from = EVP_PKEY_CTX_new_from_name(NULL, EVP_PKEY_get0_type_name(pub->native), NULL);
+	if (!params || !from || EVP_PKEY_fromdata_init(from) != 1
+	    || EVP_PKEY_fromdata(from, &native, EVP_PKEY_KEYPAIR, params) != 1)
+		goto done;
+	check = EVP_PKEY_CTX_new_from_pkey(NULL, native, NULL);
+	if (!check || EVP_PKEY_pairwise_check(check) != 1 || EVP_PKEY_eq(native, pub->native) != 1) {
+		status = XP_CRYPTO_ERR_VERIFY;
+		goto done;
+	}
+	*out = key_new(native);
+	if (*out) native = NULL;
+	status = *out ? XP_CRYPTO_OK : XP_CRYPTO_ERR;
+done:
+	EVP_PKEY_free(native);
+	EVP_PKEY_CTX_free(check);
+	EVP_PKEY_CTX_free(from);
+	OSSL_PARAM_free(params);
+	OSSL_PARAM_BLD_free(bld);
+	BN_free(n); BN_free(e);
+	BN_CTX_end(ctx);
+	BN_CTX_free(ctx);
+	return status;
+}
+
+int
+xp_ca_cert_check_issuer(xp_ca_cert_t cert, xp_ca_cert_t issuer)
+{
+	if (X509_NAME_cmp(X509_get_issuer_name(cert->native),
+	    X509_get_subject_name(issuer->native)) != 0)
+		return XP_CRYPTO_ERR_VERIFY;
+	return xp_ca_cert_verify_signature(cert, issuer);
 }

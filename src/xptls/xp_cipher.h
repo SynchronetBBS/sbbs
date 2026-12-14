@@ -26,6 +26,7 @@ enum xp_cipher_mode {
 	XP_CIPHER_MODE_CFB,
 	XP_CIPHER_MODE_GCM,
 	XP_CIPHER_MODE_STREAM,
+	XP_CIPHER_MODE_ECB, /* AES whole blocks, no IV or padding. */
 };
 
 enum xp_cipher_direction {

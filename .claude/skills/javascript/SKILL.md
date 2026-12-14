@@ -49,7 +49,11 @@ from the script / CWD), so it never goes stale against the checkout. If the
 file is missing, regenerate it with `make jsdocs` in `src/sbbs3` (needs
 `BUILD_JSDOCS=1` in `src/build/localdefs.mk`; it rewrites `docs/jsobjs.json`,
 `.html` and `.md`). `docs/jsobjs.md` is the same reference as one Markdown
-file, handy for reading or retrieval. Falling back: grep the
+file, handy for reading or retrieval. A new object registered in a
+`js_register_*_docs()` function (`jsdoc_object_t obj = {...};`) is documented
+as a plain object; set `obj.kind = JSDOC_KIND_CLASS;` (instances made with
+`new`) or `JSDOC_KIND_ARRAY;` after the initializer so the page headings read
+"X class" / "X array". Falling back: grep the
 authoritative C++ bindings directly — `grep '"name"' src/sbbs3/js_global.cpp`
 for globals, or `src/sbbs3/js_<obj>.c*` for a class.
 

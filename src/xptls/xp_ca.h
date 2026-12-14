@@ -123,6 +123,8 @@ struct xp_ca_cert_info {
 	int path_length;
 	unsigned key_usage;
 	unsigned extended_key_usage;
+	bool has_extended_key_usage; /* Includes unknown purpose OIDs. */
+	bool any_extended_key_usage; /* anyExtendedKeyUsage (2.5.29.37.0). */
 };
 
 struct xp_ca_certificate_policy {
@@ -149,6 +151,7 @@ struct xp_ca_validation_policy {
 	const struct xp_ca_certificate_policy *required_policy;
 	time_t validation_time; /* Zero selects the current time. */
 	bool require_crl; /* Require applicable CRLs throughout the chain. */
+	bool allow_partial_chain; /* The explicit trust anchor may be an intermediate. */
 };
 
 struct xp_ca_crl_info {
@@ -223,6 +226,10 @@ DLLEXPORT int xp_ca_cert_export_der(
 DLLEXPORT int xp_ca_cert_bundle_import(
 	xp_ca_cert_t **out, size_t *count, enum xp_ca_encoding encoding,
 	const void *data, size_t len);
+/* Import a leaf DER certificate, leaf-first PEM chain or unordered PKCS#7
+ * certificate bag. A bag must contain exactly one chain for key. */
+DLLEXPORT int xp_ca_cert_chain_import_for_key(xp_ca_cert_t **out, size_t *count,
+    xp_key_t key, const void *data, size_t len);
 DLLEXPORT int xp_ca_cert_bundle_export(
 	const xp_ca_cert_t *certs, size_t count, enum xp_ca_encoding encoding,
 	void *out, size_t *len);

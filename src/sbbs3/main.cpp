@@ -4203,6 +4203,9 @@ void sbbs_t::reset_logon_vars(void)
 		term->cterm_fork = 0;
 		term->audio_apc = false;
 		term->audio_files = false;
+		term->sixel = false;
+		term->ppm = false;
+		term->jxl = false;
 		term->lbuflen = 0;
 		term->cur_output_rate = output_rate_unlimited;
 	}

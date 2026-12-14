@@ -276,6 +276,10 @@ bool transfer_and_inspect(xp_tls_t client, xp_tls_t server)
 	REQUIRE(xp_tls_push_timeout(client, request, sizeof(request) - 1,
 	                            &copied, 1000) == XP_TLS_OK);
 	REQUIRE(copied == sizeof(request) - 1);
+	REQUIRE(xp_tls_peek_timeout(server, buffer.data(), 3, &copied, 1000) == XP_TLS_OK);
+	REQUIRE(copied == 3 && std::memcmp(buffer.data(), request, copied) == 0);
+	REQUIRE(xp_tls_peek_timeout(server, buffer.data(), 2, &copied, 0) == XP_TLS_OK);
+	REQUIRE(copied == 2 && std::memcmp(buffer.data(), request, copied) == 0);
 	REQUIRE(xp_tls_pop_timeout(server, buffer.data(), 1, &copied, 1000) ==
 	        XP_TLS_OK);
 	REQUIRE(copied == 1 && buffer[0] == request[0]);
@@ -480,6 +484,8 @@ bool certificate_session(enum xp_tls_version version, bool permissive)
 	client_config.server_name = "localhost";
 	client_config.server_auth = permissive ? XP_TLS_SERVER_AUTH_NONE
 	                                     : XP_TLS_SERVER_AUTH_CERTIFICATE;
+	if (permissive)
+		client_config.leaf_checks = XP_TLS_CHECK_NAME | XP_TLS_CHECK_VALIDITY | XP_TLS_CHECK_SERVER_USAGE;
 	client_config.trusted_cert_file = permissive ? nullptr
 	                                             : certificate_file.path();
 	client_config.min_version = version;
@@ -708,6 +714,22 @@ bool version_range_is_rejected()
 	     server_log.has(XP_TLS_LOG_ERROR, XP_TLS_LOG_SOURCE_LIBRARY));
 }
 
+bool client_handshake_honors_timeout()
+{
+	SocketPair sockets;
+	REQUIRE(connected_sockets(sockets));
+	struct xp_tls_client_config config{};
+	config.server_auth = XP_TLS_SERVER_AUTH_NONE;
+	config.handshake_timeout_ms = 100;
+	const auto start = std::chrono::steady_clock::now();
+	Session client;
+	client.value = xp_tls_client_open_config(sockets.client, &config);
+	const auto elapsed = std::chrono::steady_clock::now() - start;
+	REQUIRE(client.value == nullptr);
+	REQUIRE(std::strstr(xp_tls_last_err(), "timed out") != nullptr);
+	return elapsed >= std::chrono::milliseconds(75) && elapsed < std::chrono::seconds(5);
+}
+
 bool close_during_handshake_is_bounded()
 {
 	PskState state;
@@ -804,6 +826,9 @@ bool client_certificate_session(enum xp_tls_client_auth auth_mode)
 	identity.private_key = server_key;
 	REQUIRE(xp_tls_server_credentials_load(&credentials, &identity) ==
 	        XP_CRYPTO_OK);
+	TempFile trust_file("tls-server-trust");
+	const xp_ca_cert_t trusted[] = {root_cert, server_cert};
+	REQUIRE(write_certificates(trust_file.path(), trusted, 2));
 	SocketPair sockets;
 	REQUIRE(connected_sockets(sockets));
 	struct xp_tls_server_config server_config{};
@@ -820,7 +845,7 @@ bool client_certificate_session(enum xp_tls_client_auth auth_mode)
 	struct xp_tls_client_config client_config{};
 	client_config.server_name = "localhost";
 	client_config.server_auth = XP_TLS_SERVER_AUTH_CERTIFICATE;
-	client_config.trusted_cert_file = server_file.path();
+	client_config.trusted_cert_file = trust_file.path();
 	client_config.client_cert_file = client_file.path();
 	client_config.client_key_file = client_key_file.path();
 	client_config.private_key_password = password_callback;
@@ -883,6 +908,13 @@ bool client_certificate_session(enum xp_tls_client_auth auth_mode)
 		return false;
 	}
 	Session stored_server_session{stored_server.session};
+	REQUIRE(xp_tls_peer_certificate_count(stored_server_session.value) >= 1);
+	size_t leaf_len = 0;
+	REQUIRE(xp_ca_cert_export_der(client_cert, nullptr, &leaf_len) == XP_CRYPTO_OK);
+	std::vector<uint8_t> expected_leaf(leaf_len), actual_leaf(leaf_len);
+	REQUIRE(xp_ca_cert_export_der(client_cert, expected_leaf.data(), &leaf_len) == XP_CRYPTO_OK);
+	REQUIRE(xp_tls_peer_certificate_der(stored_server_session.value, 0, actual_leaf.data(), &leaf_len) == XP_CRYPTO_OK);
+	REQUIRE(leaf_len == expected_leaf.size() && actual_leaf == expected_leaf);
 	xp_key_release(client_key);
 	client_key = nullptr;
 	REQUIRE(transfer_and_inspect(stored_client.value,
@@ -947,6 +979,7 @@ int main()
 	                      XP_TLS_PSK_POLICY_MODERN) &&
 	          unknown_psk_is_rejected() &&
 	          version_range_is_rejected() &&
+	          client_handshake_honors_timeout() &&
 	          close_during_handshake_is_bounded() &&
 	          client_certificate_session(XP_TLS_CLIENT_AUTH_REQUEST_UNVERIFIED) &&
 	          client_certificate_session(XP_TLS_CLIENT_AUTH_REQUIRE_VALID);

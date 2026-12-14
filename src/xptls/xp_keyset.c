@@ -1,4 +1,5 @@
 #include "xp_keyset.h"
+#include "xp_keyset_lock.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -11,8 +12,14 @@
 #include "xp_cipher.h"
 #include "xp_digest.h"
 #include "xp_kdf.h"
+#include "xp_pkcs15.h"
 
 #define MANIFEST_HEADER "xptls-keyset-manifest-v1\n"
+#if defined(__linux__) && defined(__USE_GNU) && defined(__GLIBC_PREREQ)
+#if __GLIBC_PREREQ(2, 28)
+#define HAVE_GLIBC_RENAMEAT2
+#endif
+#endif
 #define KEYSET_LIMIT (16u * 1024u * 1024u)
 
 struct keyset_entry {
@@ -20,6 +27,7 @@ struct keyset_entry {
 	unsigned char *private_data;
 	size_t private_len;
 	bool private_reference;
+	xp_key_t imported_key;
 	xp_ca_cert_t *certs;
 	size_t cert_count;
 };
@@ -32,6 +40,7 @@ struct xp_keyset {
 	void *password_context;
 	const struct xp_key_store_config *key_store;
 	FILE *lock_file;
+	bool defer_commit;
 	struct keyset_entry *entries;
 	size_t entry_count;
 };
@@ -88,6 +97,7 @@ free_entry(struct keyset_entry *entry) {
 	if (entry == NULL)
 		return;
 	free(entry->label);
+	xp_key_release(entry->imported_key);
 	if (entry->private_data != NULL) {
 		xp_ca_scrub_memory(entry->private_data, entry->private_len);
 		free(entry->private_data);
@@ -251,8 +261,17 @@ read_file(const char *path, unsigned char **out, size_t *len) {
 	*out = NULL;
 	*len = 0;
 	FILE *file = fopen(path, "rb");
-	if (file == NULL)
+	if (file == NULL) {
+		if (errno != ENOENT)
+			return XP_CRYPTO_ERR_IO;
+#ifndef _WIN32
+		/* A dangling credential symlink must never trigger key generation. */
+		struct stat entry;
+		if (lstat(path, &entry) == 0 || errno != ENOENT)
+			return XP_CRYPTO_ERR_IO;
+#endif
 		return XP_CRYPTO_ERR_NOT_FOUND;
+	}
 	if (fseek(file, 0, SEEK_END) != 0) {
 		fclose(file);
 		return XP_CRYPTO_ERR_IO;
@@ -296,25 +315,6 @@ selected_format(const struct xp_keyset_config *config) {
 }
 
 static int
-acquire_lock(xp_keyset_t keyset) {
-	size_t size = strlen(keyset->path) + 6;
-	char * path = malloc(size);
-	if (path == NULL)
-		return XP_CRYPTO_ERR;
-	snprintf(path, size, "%s.lock", keyset->path);
-	keyset->lock_file = fopen(path, "a+b");
-	free(path);
-	if (keyset->lock_file == NULL)
-		return XP_CRYPTO_ERR_IO;
-	if (xp_lockfile(fileno(keyset->lock_file), 0, 1, false) != 0) {
-		fclose(keyset->lock_file);
-		keyset->lock_file = NULL;
-		return XP_CRYPTO_ERR_BUSY;
-	}
-	return XP_CRYPTO_OK;
-}
-
-static int
 encrypted_pem_to_der(const unsigned char *pem, size_t len,
                      unsigned char **out, size_t *out_len) {
 	const char begin[] = "-----BEGIN ENCRYPTED PRIVATE KEY-----";
@@ -326,7 +326,15 @@ encrypted_pem_to_der(const unsigned char *pem, size_t len,
 	text[len] = 0;
 	const char *first = strstr(text, begin);
 	const char *last = strstr(text, end);
-	if (first == NULL || last == NULL || last <= first) {
+	/* Accept one encrypted object, including the optional final NUL used
+	 * by PEM exporters. Never discard another object during migration. */
+	const char *finish = text + len;
+	while (finish > text && (isspace((unsigned char)finish[-1]) || finish[-1] == 0))
+		--finish;
+	const char *start = text;
+	while (start < finish && isspace((unsigned char)*start))
+		++start;
+	if (first != start || !last || last <= first || last + sizeof(end) - 1 != finish) {
 		xp_ca_scrub_memory(text, len + 1);
 		free(text);
 		return XP_CRYPTO_ERR_FORMAT;
@@ -529,8 +537,37 @@ write_manifest(xp_keyset_t keyset, FILE *file) {
 	return XP_CRYPTO_OK;
 }
 
+/* A PKCS#8 file has neither certificate bags nor friendly names. Refuse
+ * to publish a partial migration when the source contains more objects. */
 static int
-commit_keyset(xp_keyset_t keyset) {
+write_private_pem(xp_keyset_t set, FILE *file)
+{
+	if (set->entry_count != 1)
+		return XP_CRYPTO_ERR_CONFLICT;
+	const struct keyset_entry *entry = &set->entries[0];
+	if (strcmp(entry->label, "default") != 0 || !entry->private_data
+	    || entry->private_reference || entry->cert_count)
+		return XP_CRYPTO_ERR_CONFLICT;
+	unsigned char *pem = NULL;
+	size_t len = 0;
+	int status = encrypted_der_to_pem(entry->private_data, entry->private_len, &pem, &len);
+	if (status == XP_CRYPTO_OK && fwrite(pem, 1, len, file) != len)
+		status = XP_CRYPTO_ERR_IO;
+	free(pem);
+	return status;
+}
+
+static int
+read_private_pem(xp_keyset_t set, const unsigned char *data, size_t len)
+{
+	struct keyset_entry *entry = add_entry(set, "default");
+	if (!entry)
+		return XP_CRYPTO_ERR;
+	return encrypted_pem_to_der(data, len, &entry->private_data, &entry->private_len);
+}
+
+static int
+write_keyset(xp_keyset_t keyset, bool create_only, bool group_readable) {
 	char  temporary[MAX_PATH + 1];
 	FILE *file = xp_ca_open_private_temporary(keyset->path, temporary, sizeof(temporary));
 	if (file == NULL)
@@ -538,6 +575,8 @@ commit_keyset(xp_keyset_t keyset) {
 	int   status = XP_CRYPTO_OK;
 	if (keyset->format == XP_KEYSET_FORMAT_MANIFEST)
 		status = write_manifest(keyset, file);
+	else if (keyset->format == XP_KEYSET_FORMAT_PKCS8_PEM)
+		status = write_private_pem(keyset, file);
 	else {
 		struct keyset_entry *identity = NULL;
 		for (size_t i = 0; i < keyset->entry_count; i++) if (keyset->entries[i].private_data
@@ -573,16 +612,81 @@ commit_keyset(xp_keyset_t keyset) {
 		}
 		xp_key_release(key);
 	}
+#ifndef _WIN32
+	if (status == XP_CRYPTO_OK && group_readable && fchmod(fileno(file), 0640) != 0)
+		status = XP_CRYPTO_ERR_IO;
+#else
+	(void)group_readable;
+#endif
 	if (status != XP_CRYPTO_OK) {
 		xp_ca_discard_private_temporary(file, temporary);
+		return status;
+	}
+	if (create_only) {
+		int result = xp_ca_sync_file(file);
+		if (fclose(file) != 0)
+			result = -1;
+		if (result == 0 && xp_ca_install_new_file(temporary, keyset->path) == 0) {
+			xp_ca_sync_parent_directory(keyset->path);
+			return XP_CRYPTO_OK;
+		}
+		status = result == 0 && errno == EEXIST ? XP_CRYPTO_ERR_CONFLICT : XP_CRYPTO_ERR_IO;
+		remove(temporary);
 		return status;
 	}
 	return xp_ca_commit_private_temporary(file, temporary, keyset->path) == 0
 	       ? XP_CRYPTO_OK : XP_CRYPTO_ERR_IO;
 }
 
-int
-xp_keyset_open(xp_keyset_t *out, const struct xp_keyset_config *config) {
+static int
+commit_keyset(xp_keyset_t keyset) {
+	if (keyset->defer_commit)
+		return XP_CRYPTO_OK;
+	int status = write_keyset(keyset, keyset->mode == XP_KEYSET_CREATE, false);
+	if (status == XP_CRYPTO_OK)
+		keyset->mode = XP_KEYSET_READ_WRITE;
+	return status;
+}
+
+static int keyset_secret(xp_crypto_secret_callback_t callback, void *context,
+                         unsigned char **out, size_t *out_len);
+
+struct legacy_keyset {
+	xp_keyset_t set;
+	const unsigned char *data;
+	size_t size;
+	unsigned char *password;
+	size_t password_len;
+};
+
+static int
+read_legacy_entry(const char *label, void *arg)
+{
+	struct legacy_keyset *input = arg;
+	if (!valid_utf8_label(label) || find_entry(input->set, label) != NULL)
+		return XP_CRYPTO_ERR_FORMAT;
+	struct keyset_entry *entry = add_entry(input->set, label);
+	if (entry == NULL)
+		return XP_CRYPTO_ERR;
+	return xp_pkcs15_import_identity(input->data, input->size, label, input->password,
+	    input->password_len, &entry->imported_key, &entry->certs, &entry->cert_count);
+}
+
+static int
+read_legacy_keyset(xp_keyset_t set, const unsigned char *data, size_t len)
+{
+	struct legacy_keyset input = {.set = set, .data = data, .size = len};
+	int status = keyset_secret(set->password, set->password_context, &input.password, &input.password_len);
+	if (status == XP_CRYPTO_OK)
+		status = xp_pkcs15_visit(data, len, read_legacy_entry, NULL, &input);
+	xp_ca_scrub_memory(input.password, input.password_len);
+	free(input.password);
+	return status;
+}
+
+static int
+open_keyset(xp_keyset_t *out, const struct xp_keyset_config *config, bool defer_commit,
+            const unsigned char *snapshot, size_t snapshot_len) {
 	if (out == NULL || config == NULL || config->path == NULL || config->path[0] == 0 ||
 	    config->mode < XP_KEYSET_CREATE || config->mode > XP_KEYSET_READ_ONLY)
 		return XP_CRYPTO_ERR_INVALID;
@@ -594,17 +698,18 @@ xp_keyset_open(xp_keyset_t *out, const struct xp_keyset_config *config) {
 		return XP_CRYPTO_ERR;
 	keyset->path = copy_string(config->path);
 	keyset->mode = config->mode;
+	keyset->defer_commit = defer_commit;
 	keyset->format = selected_format(config);
 	keyset->password = config->password;
 	keyset->password_context = config->password_context;
 	keyset->key_store = config->key_store;
 	if (keyset->path == NULL || (keyset->format != XP_KEYSET_FORMAT_MANIFEST &&
-	                             keyset->format != XP_KEYSET_FORMAT_PKCS12)) {
+	                             keyset->format != XP_KEYSET_FORMAT_PKCS12 && keyset->format != XP_KEYSET_FORMAT_PKCS8_PEM)) {
 		xp_keyset_close(keyset);
 		return XP_CRYPTO_ERR_INVALID;
 	}
 	if (config->mode != XP_KEYSET_READ_ONLY) {
-		int status = acquire_lock(keyset);
+		int status = xp_keyset_writer_lock(keyset->path, &keyset->lock_file);
 		if (status != XP_CRYPTO_OK) {
 			xp_keyset_close(keyset);
 			return status;
@@ -612,7 +717,21 @@ xp_keyset_open(xp_keyset_t *out, const struct xp_keyset_config *config) {
 	}
 	unsigned char *data = NULL;
 	size_t         len = 0;
-	int            status = read_file(config->path, &data, &len);
+	int            status;
+	if (snapshot == NULL)
+		status = read_file(config->path, &data, &len);
+	else {
+		/* The manifest parser edits its input. Retain the original for the archive check. */
+		len = snapshot_len;
+		data = malloc(len + 1);
+		if (data == NULL) {
+			xp_keyset_close(keyset);
+			return XP_CRYPTO_ERR;
+		}
+		memcpy(data, snapshot, len);
+		data[len] = 0;
+		status = XP_CRYPTO_OK;
+	}
 	if (config->mode == XP_KEYSET_CREATE) {
 		if (status == XP_CRYPTO_OK) {
 			free(data);
@@ -623,17 +742,25 @@ xp_keyset_open(xp_keyset_t *out, const struct xp_keyset_config *config) {
 			xp_keyset_close(keyset);
 			return status;
 		}
-		if (keyset->format == XP_KEYSET_FORMAT_MANIFEST && commit_keyset(keyset) != XP_CRYPTO_OK) {
-			xp_keyset_close(keyset);
-			return XP_CRYPTO_ERR_IO;
+		if (keyset->format == XP_KEYSET_FORMAT_MANIFEST) {
+			status = commit_keyset(keyset);
+			if (status != XP_CRYPTO_OK) {
+				xp_keyset_close(keyset);
+				return status;
+			}
 		}
 	} else {
 		if (status != XP_CRYPTO_OK) {
 			xp_keyset_close(keyset);
 			return status;
 		}
-		if (keyset->format == XP_KEYSET_FORMAT_MANIFEST)
+		if (xp_pkcs15_recognized(data, len))
+			status = config->mode == XP_KEYSET_READ_ONLY
+			    ? read_legacy_keyset(keyset, data, len) : XP_CRYPTO_ERR_MIGRATION_REQUIRED;
+		else if (keyset->format == XP_KEYSET_FORMAT_MANIFEST)
 			status = parse_manifest(keyset, data, len);
+		else if (keyset->format == XP_KEYSET_FORMAT_PKCS8_PEM)
+			status = read_private_pem(keyset, data, len);
 		else {
 			xp_key_t      key = NULL;
 			char *        label = NULL;
@@ -698,6 +825,317 @@ xp_keyset_open(xp_keyset_t *out, const struct xp_keyset_config *config) {
 	}
 	*out = keyset;
 	return XP_CRYPTO_OK;
+}
+
+int
+xp_keyset_open(xp_keyset_t *out, const struct xp_keyset_config *config) {
+	return open_keyset(out, config, false, NULL, 0);
+}
+
+int
+xp_keyset_store_identity(const struct xp_keyset_config *config, const char *label, xp_key_t key,
+               const xp_ca_cert_t *chain, size_t count, bool group_readable)
+{
+	if (!config || (config->mode != XP_KEYSET_CREATE && config->mode != XP_KEYSET_READ_WRITE)
+	    || !valid_utf8_label(label) || !key || (count != 0 && !chain))
+		return XP_CRYPTO_ERR_INVALID;
+	xp_keyset_t keyset = NULL;
+	int status = open_keyset(&keyset, config, true, NULL, 0);
+	if (status != XP_CRYPTO_OK)
+		return status;
+	if (config->mode == XP_KEYSET_READ_WRITE) {
+		status = xp_keyset_delete(keyset, label, XP_KEYSET_PRIVATE_KEY | XP_KEYSET_CERTIFICATE_CHAIN);
+		if (status == XP_CRYPTO_ERR_NOT_FOUND)
+			status = XP_CRYPTO_OK;
+	}
+	if (status == XP_CRYPTO_OK)
+		status = xp_keyset_add_private_key(keyset, label, key);
+	if (status == XP_CRYPTO_OK && count)
+		status = xp_keyset_add_certificate_chain(keyset, label, chain, count);
+	if (status == XP_CRYPTO_OK)
+		status = write_keyset(keyset, config->mode == XP_KEYSET_CREATE, group_readable);
+	xp_keyset_close(keyset);
+	return status;
+}
+
+int
+xp_keyset_create_identity(const struct xp_keyset_config *config, const char *label,
+                          xp_key_t key, const xp_ca_cert_t *chain, size_t count)
+{
+	if (!config || config->mode != XP_KEYSET_CREATE || !count)
+		return XP_CRYPTO_ERR_INVALID;
+	return xp_keyset_store_identity(config, label, key, chain, count, false);
+}
+
+int
+xp_keyset_sole_key_label(xp_keyset_t set, const char **label)
+{
+	if (!set || !label)
+		return XP_CRYPTO_ERR_INVALID;
+	*label = NULL;
+	const struct keyset_entry *found = NULL;
+	for (size_t i = 0; i < set->entry_count; ++i) {
+		const struct keyset_entry *entry = &set->entries[i];
+		if (entry->private_data || entry->imported_key) {
+			if (found)
+				return XP_CRYPTO_ERR_CONFLICT;
+			found = entry;
+		}
+	}
+	if (!found)
+		return XP_CRYPTO_ERR_NOT_FOUND;
+	*label = found->label;
+	return XP_CRYPTO_OK;
+}
+
+/* Verify the identity and every certificate after reading back the new file.
+ * This also allows an interrupted import to resume without replacing keys. */
+static int
+compare_identity(xp_keyset_t previous, struct keyset_entry *entry, xp_keyset_t current,
+                 const char *label)
+{
+	struct keyset_entry *other = find_entry(current, label);
+	if (other == NULL || entry->cert_count != other->cert_count)
+		return XP_CRYPTO_ERR_CONFLICT;
+	bool has_key = entry->private_data != NULL || entry->imported_key != NULL;
+	if (has_key != (other->private_data != NULL || other->imported_key != NULL)
+	    || entry->private_reference != other->private_reference)
+		return XP_CRYPTO_ERR_CONFLICT;
+	unsigned char first[32], second[32];
+	size_t len = sizeof(first), len2 = sizeof(second);
+	int status = XP_CRYPTO_OK;
+	if (entry->private_reference) {
+		if (entry->private_len != other->private_len
+		    || memcmp(entry->private_data, other->private_data, entry->private_len))
+			return XP_CRYPTO_ERR_CONFLICT;
+	} else if (has_key) {
+		xp_key_t a = NULL, b = NULL;
+		status = xp_keyset_get_private_key(&a, previous, entry->label);
+		if (status == XP_CRYPTO_OK)
+			status = xp_keyset_get_private_key(&b, current, label);
+		if (status == XP_CRYPTO_OK)
+			status = xp_key_fingerprint_sha256(a, first, &len);
+		if (status == XP_CRYPTO_OK)
+			status = xp_key_fingerprint_sha256(b, second, &len2);
+		xp_key_release(a);
+		xp_key_release(b);
+		if (status == XP_CRYPTO_OK && (len != sizeof(first) || len2 != len || memcmp(first, second, len)))
+			status = XP_CRYPTO_ERR_CONFLICT;
+	}
+	for (size_t i = 0; status == XP_CRYPTO_OK && i < entry->cert_count; ++i) {
+		len = sizeof(first);
+		len2 = sizeof(second);
+		status = xp_ca_cert_get_fingerprint(entry->certs[i], XP_DIGEST_SHA256, first, &len);
+		if (status == XP_CRYPTO_OK)
+			status = xp_ca_cert_get_fingerprint(other->certs[i], XP_DIGEST_SHA256, second, &len2);
+		if (status == XP_CRYPTO_OK && (len != sizeof(first) || len2 != len || memcmp(first, second, len)))
+			status = XP_CRYPTO_ERR_CONFLICT;
+	}
+	return status;
+}
+
+static int
+copy_identities(xp_keyset_t previous, xp_keyset_t target, const char *old_label, const char *new_label)
+{
+	int status = XP_CRYPTO_OK;
+	for (size_t i = 0; status == XP_CRYPTO_OK && i < previous->entry_count; ++i) {
+		struct keyset_entry *entry = &previous->entries[i];
+		const char *label = old_label && strcmp(entry->label, old_label) == 0 ? new_label : entry->label;
+		if (entry->private_reference) {
+			if (target->format != XP_KEYSET_FORMAT_MANIFEST || find_entry(target, label))
+				return XP_CRYPTO_ERR_CONFLICT;
+			struct keyset_entry *copy = add_entry(target, label);
+			if (!copy || !(copy->private_data = malloc(entry->private_len)))
+				return XP_CRYPTO_ERR;
+			memcpy(copy->private_data, entry->private_data, entry->private_len);
+			copy->private_len = entry->private_len;
+			copy->private_reference = true;
+		} else if (entry->private_data || entry->imported_key) {
+			xp_key_t key = NULL;
+			status = xp_keyset_get_private_key(&key, previous, entry->label);
+			if (status == XP_CRYPTO_OK)
+				status = xp_keyset_add_private_key(target, label, key);
+			xp_key_release(key);
+		}
+		if (status == XP_CRYPTO_OK && entry->cert_count)
+			status = xp_keyset_add_certificate_chain(target, label, entry->certs, entry->cert_count);
+	}
+	return status;
+}
+
+static int
+verify_copy(xp_keyset_t previous, const struct xp_keyset_config *config,
+            const char *old_label, const char *new_label)
+{
+	struct xp_keyset_config readback = *config;
+	readback.mode = XP_KEYSET_READ_ONLY;
+	xp_keyset_t verified = NULL;
+	int status = xp_keyset_open(&verified, &readback);
+	if (status == XP_CRYPTO_OK && verified->entry_count != previous->entry_count)
+		status = XP_CRYPTO_ERR_CONFLICT;
+	for (size_t i = 0; status == XP_CRYPTO_OK && i < previous->entry_count; ++i) {
+		struct keyset_entry *entry = &previous->entries[i];
+		const char *label = old_label && strcmp(entry->label, old_label) == 0 ? new_label : entry->label;
+		status = compare_identity(previous, entry, verified, label);
+	}
+	xp_keyset_close(verified);
+	return status;
+}
+
+int
+xp_keyset_reencrypt_copy(xp_keyset_t source, const struct xp_keyset_config *destination,
+                         bool group_readable)
+{
+	if (!source || !destination || destination->mode != XP_KEYSET_CREATE || !destination->password)
+		return XP_CRYPTO_ERR_INVALID;
+	xp_keyset_t target = NULL;
+	int status = open_keyset(&target, destination, true, NULL, 0);
+	if (status == XP_CRYPTO_OK)
+		status = copy_identities(source, target, NULL, NULL);
+	if (status == XP_CRYPTO_OK)
+		status = write_keyset(target, true, group_readable);
+	if (status == XP_CRYPTO_OK) {
+		status = verify_copy(source, destination, NULL, NULL);
+		if (status != XP_CRYPTO_OK && remove(destination->path) != 0)
+			status = XP_CRYPTO_ERR_IO;
+	}
+	xp_keyset_close(target);
+	return status;
+}
+
+static int
+check_migrated_object(bool certificate, const unsigned char expected[32], void *context)
+{
+	xp_keyset_t set = context;
+	for (size_t i = 0; i < set->entry_count; ++i) {
+		struct keyset_entry *entry = &set->entries[i];
+		size_t count = certificate ? entry->cert_count : 1;
+		for (size_t j = 0; j < count; ++j) {
+			unsigned char actual[32];
+			size_t len = sizeof(actual);
+			int status = certificate
+			    ? xp_ca_cert_get_fingerprint(entry->certs[j], XP_DIGEST_SHA256, actual, &len)
+			    : xp_key_fingerprint_sha256(entry->imported_key, actual, &len);
+			if (status != XP_CRYPTO_OK)
+				return status;
+			if (len == sizeof(actual) && memcmp(actual, expected, len) == 0)
+				return XP_CRYPTO_OK;
+		}
+	}
+	return XP_CRYPTO_ERR_UNSUPPORTED;
+}
+
+static int
+same_file_bytes(const char *path, const unsigned char *expected, size_t expected_len)
+{
+	unsigned char *data = NULL;
+	size_t len = 0;
+	int status = read_file(path, &data, &len);
+	if (status == XP_CRYPTO_OK && (len != expected_len || memcmp(data, expected, len) != 0))
+		status = XP_CRYPTO_ERR_CONFLICT;
+	free(data);
+	return status;
+}
+
+static int
+archive_keyset(const char *source, const char *backup, const unsigned char *data, size_t len)
+{
+	int status = same_file_bytes(source, data, len);
+	if (status == XP_CRYPTO_ERR_NOT_FOUND)
+		return same_file_bytes(backup, data, len);
+	if (status != XP_CRYPTO_OK)
+		return status;
+#if defined(_WIN32)
+	if (!MoveFileExA(source, backup, MOVEFILE_WRITE_THROUGH)) {
+		DWORD error = GetLastError();
+		return error == ERROR_ALREADY_EXISTS || error == ERROR_FILE_EXISTS
+		    ? XP_CRYPTO_ERR_CONFLICT : XP_CRYPTO_ERR_IO;
+	}
+#elif defined(RENAME_NOREPLACE) && (defined(__FreeBSD__) || defined(HAVE_GLIBC_RENAMEAT2))
+	if (renameat2(AT_FDCWD, source, AT_FDCWD, backup, RENAME_NOREPLACE) != 0)
+		return errno == EEXIST ? XP_CRYPTO_ERR_CONFLICT : XP_CRYPTO_ERR_IO;
+#elif defined(__APPLE__) && defined(RENAME_EXCL)
+	if (renamex_np(source, backup, RENAME_EXCL) != 0)
+		return errno == EEXIST ? XP_CRYPTO_ERR_CONFLICT : XP_CRYPTO_ERR_IO;
+#else
+	/* On systems without an exclusive rename, publish the hard link first.
+	 * A retry after interruption finishes a move only for the same inode. */
+	if (link(source, backup) != 0 && errno != EEXIST)
+		return XP_CRYPTO_ERR_IO;
+	struct stat a, b;
+	if (lstat(source, &a) != 0 || lstat(backup, &b) != 0 ||
+	    a.st_dev != b.st_dev || a.st_ino != b.st_ino)
+		return XP_CRYPTO_ERR_CONFLICT;
+	xp_ca_sync_parent_directory(backup);
+	if (unlink(source) != 0)
+		return XP_CRYPTO_ERR_IO;
+#endif
+	xp_ca_sync_parent_directory(backup);
+	status = same_file_bytes(backup, data, len);
+	return status;
+}
+
+int
+xp_keyset_migrate(const struct xp_keyset_config *config, const char *previous_path,
+                  const char *old_label, const char *new_label)
+{
+	if (config == NULL || config->path == NULL || !previous_path || !previous_path[0]
+	    || config->mode != XP_KEYSET_CREATE || strcmp(config->path, previous_path) == 0
+	    || (old_label == NULL) != (new_label == NULL)
+	    || (old_label && (!valid_utf8_label(old_label) || !valid_utf8_label(new_label))))
+		return XP_CRYPTO_ERR_INVALID;
+	char backup[MAX_PATH + 1];
+	int written = snprintf(backup, sizeof(backup), "%s.cryptlib", previous_path);
+	if (written < 0 || (size_t)written >= sizeof(backup) || strcmp(config->path, backup) == 0)
+		return XP_CRYPTO_ERR_INVALID;
+	unsigned char *original = NULL;
+	size_t len = 0;
+	int status = read_file(previous_path, &original, &len);
+	if (status == XP_CRYPTO_ERR_NOT_FOUND) {
+		struct stat st;
+		if (stat(config->path, &st) == 0)
+			return XP_CRYPTO_ERR_NOT_FOUND;
+		if (errno != ENOENT)
+			return XP_CRYPTO_ERR_IO;
+		if (stat(backup, &st) == 0)
+			return XP_CRYPTO_ERR_CONFLICT;
+		return errno == ENOENT ? XP_CRYPTO_ERR_NOT_FOUND : XP_CRYPTO_ERR_IO;
+	}
+	if (status != XP_CRYPTO_OK)
+		return status;
+
+	struct xp_keyset_config source = *config;
+	source.path = previous_path;
+	source.mode = XP_KEYSET_READ_ONLY;
+	source.format = XP_KEYSET_FORMAT_AUTO;
+	xp_keyset_t previous = NULL, target = NULL;
+	status = open_keyset(&previous, &source, false, original, len);
+	if (status == XP_CRYPTO_OK && xp_pkcs15_recognized(original, len))
+		status = xp_pkcs15_visit(original, len, NULL, check_migrated_object, previous);
+	if (status == XP_CRYPTO_OK && (previous->entry_count == 0
+	    || (old_label && !find_entry(previous, old_label))))
+		status = XP_CRYPTO_ERR_FORMAT;
+	if (status == XP_CRYPTO_OK) {
+		status = open_keyset(&target, config, true, NULL, 0);
+		if (status == XP_CRYPTO_OK) {
+			status = copy_identities(previous, target, old_label, new_label);
+			if (status == XP_CRYPTO_OK)
+				status = write_keyset(target, true, false);
+		} else if (status == XP_CRYPTO_ERR_CONFLICT) {
+			/* Hold the ordinary writer lock while completing an interrupted migration. */
+			struct xp_keyset_config existing = *config;
+			existing.mode = XP_KEYSET_READ_WRITE;
+			status = xp_keyset_open(&target, &existing);
+		}
+	}
+	if (status == XP_CRYPTO_OK)
+		status = verify_copy(previous, config, old_label, new_label);
+	if (status == XP_CRYPTO_OK)
+		status = archive_keyset(previous_path, backup, original, len);
+	xp_keyset_close(target);
+	xp_keyset_close(previous);
+	free(original);
+	return status == XP_CRYPTO_ERR_NOT_FOUND ? XP_CRYPTO_ERR_CONFLICT : status;
 }
 
 int
@@ -785,6 +1223,11 @@ xp_keyset_get_private_key(xp_key_t *out, xp_keyset_t keyset, const char *label) 
 		return XP_CRYPTO_ERR_INVALID;
 	*out = NULL;
 	struct keyset_entry *entry = find_entry(keyset, label);
+	if (entry != NULL && entry->imported_key != NULL) {
+		xp_key_retain(entry->imported_key);
+		*out = entry->imported_key;
+		return XP_CRYPTO_OK;
+	}
 	if (entry == NULL || entry->private_data == NULL)
 		return XP_CRYPTO_ERR_NOT_FOUND;
 	if (entry->private_reference) {
@@ -1075,38 +1518,14 @@ static int
 hmac_sha256(const unsigned char *key, size_t key_len,
             const void *data, size_t data_len,
             unsigned char output[PFX_SHA256_SIZE]) {
-	unsigned char normalized[PFX_SHA256_SIZE];
-	unsigned char inner[PFX_SHA256_SIZE];
-	unsigned char ipad[PFX_SHA256_BLOCK_SIZE];
-	unsigned char opad[PFX_SHA256_BLOCK_SIZE];
-	if (key_len > PFX_SHA256_BLOCK_SIZE) {
-		struct bytes key_part = {(unsigned char *)key, key_len};
-		int          status = sha256_parts(&key_part, 1, normalized);
-		if (status != XP_CRYPTO_OK)
-			return status;
-		key = normalized;
-		key_len = sizeof(normalized);
-	}
-	memset(ipad, 0x36, sizeof(ipad));
-	memset(opad, 0x5c, sizeof(opad));
-	for (size_t i = 0; i < key_len; i++) {
-		ipad[i] ^= key[i];
-		opad[i] ^= key[i];
-	}
-	struct bytes inner_parts[] = {
-		{ipad, sizeof(ipad)}, {(unsigned char *)data, data_len},
-	};
-	int          status = sha256_parts(inner_parts, 2, inner);
-	if (status == XP_CRYPTO_OK) {
-		struct bytes outer_parts[] = {
-			{opad, sizeof(opad)}, {inner, sizeof(inner)},
-		};
-		status = sha256_parts(outer_parts, 2, output);
-	}
-	xp_ca_scrub_memory(normalized, sizeof(normalized));
-	xp_ca_scrub_memory(inner, sizeof(inner));
-	xp_ca_scrub_memory(ipad, sizeof(ipad));
-	xp_ca_scrub_memory(opad, sizeof(opad));
+	xp_digest_t mac = xp_hmac_create(XP_DIGEST_SHA256, key, key_len);
+	if (!mac)
+		return XP_CRYPTO_ERR;
+	size_t len = PFX_SHA256_SIZE;
+	int status = xp_digest_update(mac, data, data_len);
+	if (status == XP_CRYPTO_OK)
+		status = xp_digest_final(mac, output, &len);
+	xp_digest_free(mac);
 	return status;
 }
 

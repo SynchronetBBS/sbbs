@@ -43,6 +43,9 @@ cipher_name(enum xp_cipher_algorithm algorithm, enum xp_cipher_mode mode,
 		case XP_CIPHER_AES:
 			if (key_len != 16 && key_len != 24 && key_len != 32)
 				return NULL;
+			if (mode == XP_CIPHER_MODE_ECB)
+				return key_len == 16 ? "AES-128-ECB"
+					: key_len == 24 ? "AES-192-ECB" : "AES-256-ECB";
 			if (mode == XP_CIPHER_MODE_CBC)
 				return key_len == 16 ? "AES-128-CBC"
 					: key_len == 24 ? "AES-192-CBC" : "AES-256-CBC";
@@ -167,8 +170,8 @@ xp_cipher_create(xp_cipher_t *out, const struct xp_cipher_config *config)
 		return XP_CRYPTO_ERR_POLICY;
 	if ((config->algorithm == XP_CIPHER_CHACHA20 && config->iv_len != 12)
 	    || (config->algorithm == XP_CIPHER_RC4 && config->iv_len != 0)
-	    || ((config->algorithm == XP_CIPHER_AES
-	         && config->mode != XP_CIPHER_MODE_GCM) && config->iv_len != 16)
+	    || (config->algorithm == XP_CIPHER_AES && config->mode != XP_CIPHER_MODE_GCM
+	        && config->iv_len != (config->mode == XP_CIPHER_MODE_ECB ? 0 : 16))
 	    || ((config->algorithm == XP_CIPHER_3DES
 	         || config->algorithm == XP_CIPHER_CAST128) && config->iv_len != 8))
 		return XP_CRYPTO_ERR_POLICY;

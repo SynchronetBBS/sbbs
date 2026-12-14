@@ -53,6 +53,19 @@ typedef struct {
 	size_t npush;                 /* bytes that were not part of the reply */
 } termaudio_apc_scan_t;
 
+/* Scans received bytes for one numeric control sequence report: a fixed
+   prefix (e.g. "\x1b[=7;102;"), a decimal value, and a final byte. */
+typedef struct {
+	const char* prefix;
+	char final;
+	size_t matched;               /* bytes of prefix and value held so far */
+	unsigned char held[24];
+	unsigned value;
+	bool done;
+	unsigned char pushback[TERMAUDIO_PUSHBACK_MAX];
+	size_t npush;                 /* bytes that were not part of the report */
+} termaudio_report_scan_t;
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -102,6 +115,18 @@ bool termaudio_apc_scan_feed(termaudio_apc_scan_t* sc, unsigned char ch);
 /* Call when giving up before the reply completes: returns a held ESC to
    pushback[]. */
 void termaudio_apc_scan_finish(termaudio_apc_scan_t* sc);
+
+void termaudio_report_scan_init(termaudio_report_scan_t* sc, const char* prefix, char final);
+
+/* Feed one received byte; returns true once the report is complete, with its
+   value in sc->value. Bytes that are not part of the report, such as keys
+   (including a key's own escape sequence) typed while waiting, collect in
+   pushback[] for the caller to return to the input stream. */
+bool termaudio_report_scan_feed(termaudio_report_scan_t* sc, unsigned char ch);
+
+/* Call when giving up before the report completes: returns held bytes to
+   pushback[]. */
+void termaudio_report_scan_finish(termaudio_report_scan_t* sc);
 
 #ifdef __cplusplus
 }

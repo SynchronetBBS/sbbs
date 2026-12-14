@@ -2028,6 +2028,9 @@ void getar(const char *desc, char *inar, const char* helpbuf)
 				snprintf(opt[i++], MAX_OPLN, "UTF8");
 				snprintf(opt[i++], MAX_OPLN, "SOUND");
 				snprintf(opt[i++], MAX_OPLN, "MOUSE");
+				snprintf(opt[i++], MAX_OPLN, "SIXEL");
+				snprintf(opt[i++], MAX_OPLN, "MIDI");
+				snprintf(opt[i++], MAX_OPLN, "JXL");
 				opt[i][0] = 0;
 				i = 0;
 				uifc.helpbuf =
@@ -2052,6 +2055,14 @@ void getar(const char *desc, char *inar, const char* helpbuf)
 					"BBS-initiated sound.\n"
 					"\n"
 					"`MOUSE`: Terminal supports mouse hot-spots.\n"
+					"\n"
+					"`SIXEL`: Terminal reported support for Sixel graphics when the user\n"
+					"connected.\n"
+					"\n"
+					"`MIDI`: Terminal can play MIDI files and the user has not turned off\n"
+					"BBS-initiated sound.\n"
+					"\n"
+					"`JXL`: Terminal can display JPEG XL images.\n"
 				;
 				static int term_cur;
 				i = uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &term_cur, 0, "Select Terminal Flag", opt);

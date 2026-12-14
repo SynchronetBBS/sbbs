@@ -83,6 +83,20 @@ static int check_digest(void)
 		"ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a"
 		"2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"));
 	xp_digest_free(context);
+
+	/* RFC 4231, case 1, including a short-buffer retry. */
+	unsigned char key[20];
+	memset(key, 0x0b, sizeof(key));
+	context = xp_hmac_create(XP_DIGEST_SHA256, key, sizeof(key));
+	CHECK(context != NULL);
+	CHECK(xp_digest_update(context, "Hi ", 3) == 0);
+	CHECK(xp_digest_update(context, "There", 5) == 0);
+	length = 1;
+	CHECK(xp_digest_final(context, actual, &length) != 0 && length == 32);
+	CHECK(xp_digest_final(context, actual, &length) == 0 && length == 32);
+	CHECK(matches_hex(actual, length, "b0344c61d8db38535ca8afceaf0bf12b"
+	    "881dc200c9833da726e9376c2e32cff7"));
+	xp_digest_free(context);
 	return 0;
 }
 
@@ -222,6 +236,27 @@ static int check_cipher(void)
 	length = sizeof(output);
 	CHECK(xp_cipher_final(cipher, output, &length) == XP_CRYPTO_OK && length == 0);
 	xp_cipher_free(cipher);
+
+	/* ECB has no IV. Both providers must retain an incomplete block and
+	 * reject finalization if the caller never supplies its remaining bytes. */
+	config.mode = XP_CIPHER_MODE_ECB;
+	CHECK(xp_cipher_create(&cipher, &config) == XP_CRYPTO_ERR_POLICY);
+	config.iv = NULL;
+	config.iv_len = 0;
+	CHECK(xp_cipher_supported(XP_CIPHER_AES, config.mode, XP_CIPHER_ENCRYPT));
+	CHECK(xp_cipher_create(&cipher, &config) == XP_CRYPTO_OK);
+	length = sizeof(output);
+	CHECK(xp_cipher_update(cipher, plaintext, 3, output, &length) == XP_CRYPTO_OK && length == 0);
+	length = sizeof(output);
+	CHECK(xp_cipher_update(cipher, plaintext + 3, 13, output, &length) == XP_CRYPTO_OK && length == 16);
+	CHECK(matches_hex(output, length, "3ad77bb40d7a3660a89ecaf32466ef97"));
+	length = sizeof(output);
+	CHECK(xp_cipher_update(cipher, plaintext, 7, output, &length) == XP_CRYPTO_OK && length == 0);
+	length = sizeof(output);
+	CHECK(xp_cipher_final(cipher, output, &length) < 0);
+	xp_cipher_free(cipher);
+	config.iv = iv;
+	config.iv_len = sizeof(iv);
 
 	static const unsigned char cfb_expected[16] = {
 		0x3b,0x3f,0xd9,0x2e,0xb7,0x2d,0xad,0x20,

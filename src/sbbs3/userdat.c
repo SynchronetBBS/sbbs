@@ -2421,6 +2421,7 @@ static bool ar_exp(scfg_t* cfg, uchar **ptrptr, user_t* user, client_t* client)
 					result = !not;
 				break;
 			case AR_SOUND:
+			case AR_MIDI:
 				if (user == NULL || (user->misc & NO_SOUND))
 					result = not;
 				else
@@ -2433,6 +2434,8 @@ static bool ar_exp(scfg_t* cfg, uchar **ptrptr, user_t* user, client_t* client)
 					result = !not;
 				break;
 			case AR_WIP:
+			case AR_SIXEL:  /* no live terminal */
+			case AR_JXL:
 				result = not;
 				break;
 			case AR_OS2:

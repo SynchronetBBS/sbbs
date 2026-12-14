@@ -265,6 +265,58 @@ int main(void)
 #undef FEED
 	}
 
+	/* --- Numeric report scanning (the MIDI feature query reply). As above,
+	   anything that is not the report is a key and is handed back intact. --- */
+	{
+		termaudio_report_scan_t sc;
+		const char*             in;
+		bool                    done = false;
+		const char*             midi = "\x1b[=7;102;";
+
+#define FEED(str) do { done = false; for (in = (str); *in != '\0' && !done; in++) \
+					   done = termaudio_report_scan_feed(&sc, (unsigned char)*in); \
+} while (0)
+
+		termaudio_report_scan_init(&sc, midi, 'n');
+		FEED("\x1b[=7;102;1n");
+		CHECK(done && sc.value == 1 && sc.npush == 0, "clean report: available");
+
+		termaudio_report_scan_init(&sc, midi, 'n');
+		FEED("\x1b[=7;102;0n");
+		CHECK(done && sc.value == 0 && sc.npush == 0, "clean report: unavailable");
+
+		termaudio_report_scan_init(&sc, midi, 'n');
+		FEED("ab\x1b[A\x1b[=7;102;1n");
+		CHECK(done && sc.value == 1, "report found after typed keys");
+		CHECK(sc.npush == 5 && memcmp(sc.pushback, "ab\x1b[A", 5) == 0,
+		      "keys and the arrow key's sequence handed back, got %u bytes", (unsigned)sc.npush);
+
+		termaudio_report_scan_init(&sc, midi, 'n');
+		FEED("\x1b[=7;100;1n\x1b[=7;102;1n");
+		CHECK(done && sc.value == 1 && sc.npush == 11
+		      && memcmp(sc.pushback, "\x1b[=7;100;1n", 11) == 0,
+		      "a different report is handed back, not taken for this one");
+
+		termaudio_report_scan_init(&sc, midi, 'n');
+		FEED("\x1b\x1b[=7;102;1n");
+		CHECK(done && sc.npush == 1 && sc.pushback[0] == '\x1b', "a lone ESC before the report handed back");
+
+		termaudio_report_scan_init(&sc, midi, 'n');
+		FEED("\x1b[=7;102;n");
+		CHECK(!done && sc.npush == 10, "no value: not the report, all handed back");
+
+		termaudio_report_scan_init(&sc, midi, 'n');
+		FEED("\x1b[=7;102;99999999999n");
+		CHECK(!done && sc.npush == 21, "an overflowing value is not the report");
+
+		termaudio_report_scan_init(&sc, midi, 'n');
+		FEED("q\x1b[=7;1");
+		termaudio_report_scan_finish(&sc);
+		CHECK(!done && sc.npush == 7 && memcmp(sc.pushback, "q\x1b[=7;1", 7) == 0,
+		      "giving up returns the held partial report along with earlier keys");
+#undef FEED
+	}
+
 	printf("%d tests run, %d failed\n", tests_run, tests_failed);
 	return tests_failed == 0 ? 0 : 1;
 }

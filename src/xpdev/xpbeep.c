@@ -93,7 +93,9 @@
 
 #ifdef WITH_COREAUDIO
 #include <AudioToolbox/AudioToolbox.h>
-#include "semwrap.h"
+#ifndef XPDEV_THREAD_SAFE
+#include <pthread.h>
+#endif
 #endif
 
 #include "genwrap.h"
@@ -409,20 +411,30 @@ static snd_pcm_hw_params_t * hw_params = NULL;
  * initial-silence priming short. */
 #define CA_BUF_SIZE (1024 * XPBEEP_FRAMESIZE)
 static AudioQueueRef         ca_queue;
-static AudioQueueBufferRef   ca_bufs[CA_NUM_BUFS];
-static sem_t                 ca_buf_sem;
-static bool                  ca_initialized = false;
 #ifdef XPDEV_THREAD_SAFE
 /* Frames enqueued into the AudioQueue. Paired with AudioQueueGetCurrentTime
  * (queue's own sample timeline, starting at 0) to derive enqueued-but-not-
  * yet-played latency in xp_device_latency_ms. */
 static uint64_t              ca_frames_enqueued;
-#endif
 
-#ifdef XPDEV_THREAD_SAFE
 /* The CoreAudio output callback calls the mixer pull; forward-declare
  * here because the full mixer declaration sits further down the file. */
 size_t xp_mixer_pull(int16_t *out, size_t frames);
+#else
+/* Even synchronous playback receives buffers on CoreAudio's callback thread. */
+static pthread_mutex_t       ca_buf_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t        ca_buf_ready = PTHREAD_COND_INITIALIZER;
+static AudioQueueBufferRef   ca_free_bufs[CA_NUM_BUFS];
+static unsigned              ca_free_count;
+
+static void
+ca_return_buffer(AudioQueueBufferRef buf)
+{
+	pthread_mutex_lock(&ca_buf_lock);
+	ca_free_bufs[ca_free_count++] = buf;
+	pthread_cond_signal(&ca_buf_ready);
+	pthread_mutex_unlock(&ca_buf_lock);
+}
 #endif
 
 static void
@@ -436,8 +448,7 @@ ca_output_callback(void *userdata, AudioQueueRef queue, AudioQueueBufferRef buf)
 		ca_frames_enqueued += frames;
 #else
 	(void)queue; (void)userdata;
-	buf->mAudioDataByteSize = 0;
-	sem_post(&ca_buf_sem);
+	ca_return_buffer(buf);
 #endif
 }
 #endif
@@ -1168,51 +1179,43 @@ xptone_open_locked(void)
 			fmt.mChannelsPerFrame = S_CHANNELS;
 			fmt.mBitsPerChannel = 16;
 
-			if (!ca_initialized) {
-				sem_init(&ca_buf_sem, 0, CA_NUM_BUFS);
-				ca_initialized = true;
-			}
 			if (AudioQueueNewOutput(&fmt, ca_output_callback, NULL,
 			    NULL, NULL, 0, &ca_queue) == noErr) {
+				unsigned primed;
 #ifdef XPDEV_THREAD_SAFE
 				ca_frames_enqueued = 0;
+#else
+				/* Priming submits every buffer before playback starts. */
+				ca_free_count = 0;
 #endif
-				for (int i = 0; i < CA_NUM_BUFS; i++) {
+				for (primed = 0; primed < CA_NUM_BUFS; primed++) {
+					AudioQueueBufferRef buf;
 					if (AudioQueueAllocateBuffer(ca_queue,
-					    CA_BUF_SIZE, &ca_bufs[i]) != noErr) {
-						coreaudio_device_open_failed = true;
-						AudioQueueDispose(ca_queue, true);
-						ca_queue = NULL;
+					    CA_BUF_SIZE, &buf) != noErr)
 						break;
-					}
 					/* Prime each buffer with silence and enqueue it.
 					 * AudioQueueStart needs enqueued buffers to play;
 					 * without this the queue has nothing to consume,
 					 * the callback never fires, the mixer is never
 					 * pulled, and xp_audio_append blocks forever
 					 * waiting for ring-buffer space. */
-					memset(ca_bufs[i]->mAudioData, 0, CA_BUF_SIZE);
-					ca_bufs[i]->mAudioDataByteSize = CA_BUF_SIZE;
-					if (AudioQueueEnqueueBuffer(ca_queue, ca_bufs[i], 0, NULL) == noErr) {
+					memset(buf->mAudioData, 0, CA_BUF_SIZE);
+					buf->mAudioDataByteSize = CA_BUF_SIZE;
+					if (AudioQueueEnqueueBuffer(ca_queue, buf, 0, NULL) != noErr)
+						break;
 #ifdef XPDEV_THREAD_SAFE
-						ca_frames_enqueued += CA_BUF_SIZE / S_FRAMESIZE;
+					ca_frames_enqueued += CA_BUF_SIZE / S_FRAMESIZE;
 #endif
-					}
 				}
-				if (!coreaudio_device_open_failed) {
-					if (AudioQueueStart(ca_queue, NULL) == noErr) {
-						handle_type = SOUND_DEVICE_COREAUDIO;
-						handle_rc++;
-						return true;
-					}
-					coreaudio_device_open_failed = true;
-					AudioQueueDispose(ca_queue, true);
-					ca_queue = NULL;
+				if (primed == CA_NUM_BUFS && AudioQueueStart(ca_queue, NULL) == noErr) {
+					handle_type = SOUND_DEVICE_COREAUDIO;
+					handle_rc++;
+					return true;
 				}
+				AudioQueueDispose(ca_queue, true);
+				ca_queue = NULL;
 			}
-			else {
-				coreaudio_device_open_failed = true;
-			}
+			coreaudio_device_open_failed = true;
 		}
 	}
 #endif
@@ -1784,10 +1787,10 @@ xptone_complete_locked(void)
 
 #ifdef WITH_COREAUDIO
 	if (handle_type == SOUND_DEVICE_COREAUDIO) {
-		for (int i = 0; i < CA_NUM_BUFS; i++)
-			sem_wait(&ca_buf_sem);
-		for (int i = 0; i < CA_NUM_BUFS; i++)
-			sem_post(&ca_buf_sem);
+		pthread_mutex_lock(&ca_buf_lock);
+		while (ca_free_count < CA_NUM_BUFS)
+			pthread_cond_wait(&ca_buf_ready, &ca_buf_lock);
+		pthread_mutex_unlock(&ca_buf_lock);
 	}
 #endif
 
@@ -2070,24 +2073,20 @@ do_xp_play_sample(unsigned char *sampo, size_t sz, int *freed)
 	if (handle_type == SOUND_DEVICE_COREAUDIO) {
 		size_t offset = 0;
 		while (offset < sz) {
-			sem_wait(&ca_buf_sem);
-			AudioQueueBufferRef buf = NULL;
-			for (int i = 0; i < CA_NUM_BUFS; i++) {
-				if (ca_bufs[i]->mAudioDataByteSize == 0) {
-					buf = ca_bufs[i];
-					break;
-				}
-			}
-			if (!buf) {
-				sem_post(&ca_buf_sem);
-				continue;
-			}
+			pthread_mutex_lock(&ca_buf_lock);
+			while (ca_free_count == 0)
+				pthread_cond_wait(&ca_buf_ready, &ca_buf_lock);
+			AudioQueueBufferRef buf = ca_free_bufs[--ca_free_count];
+			pthread_mutex_unlock(&ca_buf_lock);
 			size_t chunk = sz - offset;
 			if (chunk > CA_BUF_SIZE)
 				chunk = CA_BUF_SIZE;
 			memcpy(buf->mAudioData, samp + offset, chunk);
 			buf->mAudioDataByteSize = chunk;
-			AudioQueueEnqueueBuffer(ca_queue, buf, 0, NULL);
+			if (AudioQueueEnqueueBuffer(ca_queue, buf, 0, NULL) != noErr) {
+				ca_return_buffer(buf);
+				return false;
+			}
 			offset += chunk;
 		}
 		return true;

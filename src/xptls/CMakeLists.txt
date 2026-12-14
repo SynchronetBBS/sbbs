@@ -121,7 +121,7 @@ endif()
 
 set(XPTLS_SOURCES
 	${XPTLS_PROVIDER_SOURCES}
-	xp_crypto_common.c xp_key_store.c xp_keyset.c xp_tls_credentials.c
+	xp_crypto_common.c xp_ca_chain.c xp_key_store.c xp_pkcs15.c xp_keyset.c xp_tls_credentials.c
 	xp_tls_log.c)
 
 add_library(xptls_static STATIC ${XPTLS_SOURCES})
@@ -246,6 +246,7 @@ if(BUILD_TESTING AND NOT XP_CRYPTO_BACKEND STREQUAL "none")
 	add_test(NAME xptls_crypto_test COMMAND xptls_crypto_test)
 
 	add_executable(xptls_keyset_test test_xp_keyset.c)
+	target_compile_definitions(xptls_keyset_test PRIVATE TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/testdata")
 	target_link_libraries(xptls_keyset_test PRIVATE xptls::static)
 	set_property(TARGET xptls_keyset_test PROPERTY C_STANDARD 11)
 	set_property(TARGET xptls_keyset_test PROPERTY C_STANDARD_REQUIRED ON)

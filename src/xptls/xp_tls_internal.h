@@ -20,6 +20,16 @@ int xp_ca_cert_tls_server_usable(xp_ca_cert_t certificate);
 int xp_tls_client_identity_validate(
 	const struct xp_tls_client_identity *identity);
 
+static inline bool xp_tls_leaf_checks_valid(const struct xp_tls_client_config *cfg,
+    bool have_psk)
+{
+	if (!cfg->leaf_checks)
+		return true;
+	return cfg->server_auth == XP_TLS_SERVER_AUTH_NONE && !have_psk
+	    && !(cfg->leaf_checks & ~(XP_TLS_CHECK_NAME | XP_TLS_CHECK_VALIDITY | XP_TLS_CHECK_SERVER_USAGE))
+	    && (!(cfg->leaf_checks & XP_TLS_CHECK_NAME) || (cfg->server_name && cfg->server_name[0]));
+}
+
 struct xp_tls_logger {
 	xp_tls_log_cb callback;
 	void *arg;

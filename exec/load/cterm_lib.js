@@ -358,6 +358,8 @@ function supports_palettes()
 
 function supports_sixel()
 {
+	if(console.sixel)	// detected at logon, for any terminal (v3.22+)
+		return true;
 	if(console.cterm_version == undefined || console.cterm_version < cterm_version_supports_sixel)
 		return false;
 	return query_ctda(cterm_device_attributes.pixelops_supported);
@@ -365,6 +367,8 @@ function supports_sixel()
 
 function supports_jpegxl()
 {
+	if(console.jxl)	// detected at logon (v3.22+)
+		return true;
 	if(console.cterm_version == undefined || console.cterm_version < cterm_version_supports_jpegxl)
 		return false;
 	var res = query_fb('\x1b_SyncTERM:Q;JXL\x1b\\', '-n');

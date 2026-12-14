@@ -322,6 +322,19 @@ const char * Terminal::charset_str()
 	}
 }
 
+// "<major>.<minor>", or "<major>.<minor>.<fork>" from a forked CTerm, as the
+// drop files write it; an empty string when the terminal isn't a CTerm
+char * Terminal::cterm_version_str(char *str, size_t strsz)
+{
+	if (cterm_version == 0)
+		*str = '\0';
+	else if (cterm_fork != 0)
+		snprintf(str, strsz, "%u.%u.%u", cterm_version / 1000, cterm_version % 1000, cterm_fork);
+	else
+		snprintf(str, strsz, "%u.%u", cterm_version / 1000, cterm_version % 1000);
+	return str;
+}
+
 list_node_t *Terminal::find_hotspot(unsigned x, unsigned y)
 {
 	list_node_t *node;

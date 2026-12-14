@@ -56,6 +56,10 @@ enum {
 	, CON_PROP_CTERM_VERSION
 	, CON_PROP_CTERM_FORK
 	, CON_PROP_AUDIO_FILES
+	, CON_PROP_SIXEL
+	, CON_PROP_PPM
+	, CON_PROP_JXL
+	, CON_PROP_MIDI
 	, CON_PROP_WORDWRAP
 	, CON_PROP_QUESTION
 	, CON_PROP_MAX_GETKEY_INACTIVITY
@@ -181,6 +185,18 @@ static JSBool js_console_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 			break;
 		case CON_PROP_AUDIO_FILES:
 			*vp = BOOLEAN_TO_JSVAL(sbbs->term->audio_files);
+			return JS_TRUE;
+		case CON_PROP_SIXEL:
+			*vp = BOOLEAN_TO_JSVAL(sbbs->term->sixel);
+			return JS_TRUE;
+		case CON_PROP_PPM:
+			*vp = BOOLEAN_TO_JSVAL(sbbs->term->ppm);
+			return JS_TRUE;
+		case CON_PROP_JXL:
+			*vp = BOOLEAN_TO_JSVAL(sbbs->term->jxl);
+			return JS_TRUE;
+		case CON_PROP_MIDI:
+			*vp = BOOLEAN_TO_JSVAL(sbbs->term_midi());
 			return JS_TRUE;
 		case CON_PROP_MAX_GETKEY_INACTIVITY:
 			val = sbbs->cfg.max_getkey_inactivity;
@@ -546,6 +562,14 @@ static jsSyncPropertySpec js_console_properties[] = {
 		, JSDOCSTR("Detected CTerm fork revision: the third component of a forked CTerm's version report (e.g. 4 for a reported version of 1.332.4), or 0 if the terminal is not a CTerm fork") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "audio_files", CON_PROP_AUDIO_FILES, JSPROP_ENUMERATE | JSPROP_READONLY, 322
 		, JSDOCSTR("Terminal can decode audio files (libsndfile present in the client)") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "sixel", CON_PROP_SIXEL, JSPROP_ENUMERATE | JSPROP_READONLY, 322
+		, JSDOCSTR("Terminal reported Sixel graphics support (attribute 4 in its device attributes or CTerm device attributes reply) during logon terminal detection") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "ppm", CON_PROP_PPM, JSPROP_ENUMERATE | JSPROP_READONLY, 322
+		, JSDOCSTR("Terminal can display PPM images using SyncTERM's APC commands (CTerm 1.316 or later with pixel operations)") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "jxl", CON_PROP_JXL, JSPROP_ENUMERATE | JSPROP_READONLY, 322
+		, JSDOCSTR("Terminal can display JPEG XL images using SyncTERM's APC commands, as reported during logon terminal detection") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "midi", CON_PROP_MIDI, JSPROP_ENUMERATE | JSPROP_READONLY, 322
+		, JSDOCSTR("Terminal can play MIDI files using SyncTERM's APC audio commands (a MIDI backend is selected in the terminal). The terminal (CTerm 1.333 or later) is asked the first time this is read, or the `MIDI` ARS keyword is checked, in a session") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "max_getkey_inactivity", CON_PROP_MAX_GETKEY_INACTIVITY, CON_PROP_FLAGS, 320
 		, JSDOCSTR("Number of seconds before disconnection due to user/keyboard inactivity (in getkey/getstr)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "inactivity_hangup", CON_PROP_MAX_GETKEY_INACTIVITY, 0, 31401, NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},                  // alias

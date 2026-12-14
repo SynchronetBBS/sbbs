@@ -11,6 +11,7 @@
 #include <time.h>
 
 #include "xp_ca.h"
+#include "xp_key_internal.h"
 
 struct xp_tls_server_credentials {
 	atomic_size_t references;
@@ -89,31 +90,52 @@ xp_tls_server_credentials_load(xp_tls_server_credentials_t *out,
 	*out = NULL;
 	if (config == NULL || config->certificate_chain_file == NULL
 	    || config->private_key == NULL) return XP_CRYPTO_ERR_INVALID;
-	struct xp_key_info key_info;
-	int status = xp_key_get_info(config->private_key, &key_info);
-	if (status != XP_CRYPTO_OK)
-		return status;
-	if (!key_info.has_private)
-		return XP_CRYPTO_ERR_POLICY;
-	unsigned char *pem = NULL; size_t pem_len = 0;
-	status = read_file(config->certificate_chain_file, &pem, &pem_len);
-	xp_ca_cert_t *chain = NULL; size_t count = 0;
+	if (strcmp(xp_crypto_provider_name(), "none") == 0)
+		return XP_CRYPTO_ERR_DISABLED;
+	unsigned char *pem = NULL;
+	size_t pem_len = 0;
+	int status = read_file(config->certificate_chain_file, &pem, &pem_len);
+	xp_ca_cert_t *chain = NULL;
+	size_t count = 0;
 	if (status == XP_CRYPTO_OK)
 		status = xp_ca_cert_chain_import_pem(&chain, &count, pem, pem_len);
-	if (status != XP_CRYPTO_OK || count == 0) {
-		free(pem);
-		xp_ca_cert_chain_free(chain, count);
-		return status == XP_CRYPTO_OK ? XP_CRYPTO_ERR_FORMAT : status;
-	}
+	free(pem);
+	if (status == XP_CRYPTO_OK)
+		status = xp_tls_server_credentials_create(out, chain, count, config->private_key);
+	xp_ca_cert_chain_free(chain, count);
+	return status;
+}
+
+int
+xp_tls_server_credentials_create(xp_tls_server_credentials_t *out,
+    const xp_ca_cert_t *chain, size_t count, xp_key_t key)
+{
+	if (out == NULL)
+		return XP_CRYPTO_ERR_INVALID;
+	*out = NULL;
+	if (chain == NULL || count == 0 || key == NULL)
+		return XP_CRYPTO_ERR_INVALID;
+	struct xp_key_info info;
+	int status = xp_key_get_info(key, &info);
+	if (status != XP_CRYPTO_OK)
+		return status;
+	if (!info.has_private)
+		return XP_CRYPTO_ERR_POLICY;
 	time_t from = 0, to = 0, now = time(NULL);
 	if (xp_ca_cert_get_validity(chain[0], &from, &to) != XP_CRYPTO_OK
 	    || now < from || now > to) status = XP_CRYPTO_ERR_POLICY;
 	if (status == XP_CRYPTO_OK)
 		status = xp_ca_cert_tls_server_usable(chain[0]);
-	if (status == XP_CRYPTO_OK && count > 1)
+	for (size_t i = 1; status == XP_CRYPTO_OK && i < count; ++i)
+		status = chain[i] ? xp_ca_cert_check_issuer(chain[i - 1], chain[i]) : XP_CRYPTO_ERR_INVALID;
+	if (status == XP_CRYPTO_OK && count > 1) {
+		/* A configured presentation chain normally omits the self-signed
+		 * root. Check the supplied path up to its last issuer. */
+		struct xp_ca_validation_policy policy = {.allow_partial_chain = true};
 		status = xp_ca_cert_validate(chain[0],
 			count > 2 ? chain + 1 : NULL, count > 2 ? count - 2 : 0,
-			chain[count - 1], NULL, 0, NULL);
+			chain[count - 1], NULL, 0, &policy);
+	}
 	xp_key_t public_key = NULL;
 	unsigned char first[32], second[32]; size_t first_len = 32, second_len = 32;
 	if (status == XP_CRYPTO_OK)
@@ -121,20 +143,46 @@ xp_tls_server_credentials_load(xp_tls_server_credentials_t *out,
 	if (status == XP_CRYPTO_OK)
 		status = xp_key_fingerprint_sha256(public_key, first, &first_len);
 	if (status == XP_CRYPTO_OK)
-		status = xp_key_fingerprint_sha256(config->private_key, second, &second_len);
+		status = xp_key_fingerprint_sha256(key, second, &second_len);
 	if (status == XP_CRYPTO_OK && memcmp(first, second, 32) != 0)
 		status = XP_CRYPTO_ERR_CONFLICT;
 	xp_key_release(public_key);
-	xp_ca_cert_chain_free(chain, count);
-	if (status != XP_CRYPTO_OK) { free(pem); return status; }
+	if (status != XP_CRYPTO_OK)
+		return status;
+	size_t len = 0;
+	status = xp_ca_cert_chain_export_pem(chain, count, NULL, &len);
+	if (status != XP_CRYPTO_OK)
+		return status;
 	xp_tls_server_credentials_t value = calloc(1, sizeof(*value));
-	if (value == NULL) { free(pem); return XP_CRYPTO_ERR; }
+	if (value == NULL)
+		return XP_CRYPTO_ERR;
+	value->chain_pem = malloc(len);
+	if (value->chain_pem == NULL) {
+		free(value);
+		return XP_CRYPTO_ERR;
+	}
+	status = xp_ca_cert_chain_export_pem(chain, count, value->chain_pem, &len);
+	if (status != XP_CRYPTO_OK) {
+		free(value->chain_pem);
+		free(value);
+		return status;
+	}
 	atomic_init(&value->references, 1);
-	value->chain_pem = pem;
-	value->chain_pem_len = pem_len;
-	value->key = config->private_key;
+	value->chain_pem_len = len;
+	value->key = key;
 	xp_key_retain(value->key);
 	*out = value;
+	return XP_CRYPTO_OK;
+}
+
+int xp_tls_credentials_client_identity(xp_tls_server_credentials_t value,
+    struct xp_tls_client_identity *identity)
+{
+	if (value == NULL || identity == NULL)
+		return XP_CRYPTO_ERR_INVALID;
+	identity->certificate_chain_pem = value->chain_pem;
+	identity->certificate_chain_pem_len = value->chain_pem_len;
+	identity->private_key = value->key;
 	return XP_CRYPTO_OK;
 }
 
