@@ -539,7 +539,8 @@ ifeq ($(os),darwin)
  CFLAGS +=  -mmacosx-version-min=$(MIN_MAC_OSX_VERSION)
  LDFLAGS += -mmacosx-version-min=$(MIN_MAC_OSX_VERSION)
  ifdef CODESIGN_IDENTITY
-  CODESIGN = codesign --force --sign "$(CODESIGN_IDENTITY)" $(CODESIGN_FLAGS) $@
+  # On failure, remove the unsigned target so the next make relinks and re-signs it
+  CODESIGN = codesign --force --sign "$(CODESIGN_IDENTITY)" $(CODESIGN_FLAGS) $@ || { rm -f $@; false; }
  endif
  ifneq (,$(shell which brew))
   CFLAGS += -I$(shell brew --prefix)/include
