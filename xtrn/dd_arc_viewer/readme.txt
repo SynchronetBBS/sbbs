@@ -1,6 +1,6 @@
                     Digital Distortion Archive Viewer
-                              Version 1.07
-                        Release date: 2026-03-07
+                              Version 1.08
+                        Release date: 2026-12-14
 
                                   by
 
@@ -37,7 +37,8 @@ Windows.
 ===============
 Digital Distortion Archive Viewer is a script for Synchronet that allows
 the user to list files inside of an archive (zip, rar, etc.), view files
-inside the archive (including text files and other archive files), and
+inside the archive (including text files, other archive files, and files
+whose extensions are configured as Synchronet viewable file types), and
 download files from inside the archive.  The list of files for an archive
 can be navigated backward and forward, with either a lightbar interface
 or a more traditional interface.
@@ -357,10 +358,20 @@ highlightedFile                      Selected files in lightbar mode
 =======================================
 The configuration file dd_arc_viewer_file_types.cfg defines the files that
 you want to be viewable by the archive viewer.  Viewable file types are
-specified by their extension in square brackets.  Each archive file type
-must have a view command and an extract command.  Text files must have only
-a view command and an IsText=Yes setting.  The general format for each file
-type is as follows:
+specified by their extension in square brackets.
+
+The archive viewer also reads Synchronet viewable file types from
+sbbs/ctrl/file.ini.  A viewable file type may list more than one
+extension, separated by commas.  Each extension in that list is matched
+separately.  When a file inside an archive has one of those extensions,
+the archive viewer runs the configured view command for that file.  For
+example, a MID file inside a ZIP file can be opened with the audio
+player configured for MID files.  An extension already defined in
+dd_arc_viewer_file_types.cfg keeps that configuration file's settings.
+
+Each archive file type must have a view command and an extract command.
+Text files must have only a view command and an IsText=Yes setting.  The
+general format for each file type is as follows:
 
 [EXTENSION]
 VIEW=command

@@ -2,6 +2,11 @@ Revision History for Digital Distortion Archive Viewer
 ======================================================
 Version  Date         Description
 -------  ----         -----------
+1.08     2026-12-14   Viewable file types are now read from ctrl/file.ini.
+                      A comma-separated extension list, such as the audio
+                      and image viewer entries, is matched one extension
+                      at a time.  Files inside an archive can then be
+                      opened with the configured Synchronet view command.
 1.07     2026-03-07   Fix for error about workDir variable not being declared
 1.06     2025-08-17   Now supports .example.cfg configuration filenames. Also
                       allows reading the configuration file from sbbs/mods or
