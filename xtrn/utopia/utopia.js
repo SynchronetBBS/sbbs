@@ -295,6 +295,7 @@ var state = {
 	started: false,
 	in_progress: false,
 	mute: false,
+	speed: 0, // tick_interval is halved for each step above 0, doubled below
 	turn: 0,
 	gold: 0,
 	food: 0,
@@ -603,6 +604,29 @@ function alarm() {
 		sfx("error");
 	else
 		console.beep();
+}
+
+// Double or halve the game speed (step +1 or -1), up to 8 times faster or
+// slower than the configured tick_interval
+function adjustSpeed(step) {
+	var speed = state.speed + step;
+	if (speed > 3 || speed < -3) {
+		alarm();
+		alert("\x01n\x01cGame speed is already at its " + (step > 0 ? "fastest" : "slowest")
+			+ ": \x01h" + speedText());
+		return;
+	}
+	state.speed = speed;
+	state.tick_interval = settings.tick_interval / Math.pow(2, speed);
+	alert("\x01n\x01cGame speed is now: \x01h" + speedText());
+}
+
+function speedText() {
+	if (state.speed > 0)
+		return Math.pow(2, state.speed) + "x faster";
+	if (state.speed < 0)
+		return Math.pow(2, -state.speed) + "x slower";
+	return "Normal";
 }
 
 function alert(msg) {
@@ -3339,6 +3363,9 @@ function main () {
 				itemMap = s.itemMap;
 				anchorMap = s.anchorMap;
 				damageMap = s.damageMap;
+				if (typeof state.speed != "number")
+					state.speed = 0;
+				state.tick_interval = settings.tick_interval / Math.pow(2, state.speed);
 				game_restored = true;
 			}
 		} catch(e) {
@@ -3654,10 +3681,9 @@ function main () {
 				}
 				break;
 			case '+':
-				state.tick_interval /= 2;
-				break;
 			case '-':
-				state.tick_interval *= 2;
+				adjustSpeed(key == '+' ? 1 : -1);
+				drawUI(1);
 				break;
 			default:
 				if (user.is_sysop)
