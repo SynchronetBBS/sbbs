@@ -826,6 +826,42 @@ function remove_extra_blank_lines(list)
 	}
 }
 
+// Done with the list, as listfiles.js leaves its lightbar list: the
+// messages on the screen redrawn without the highlight or flagged markers
+// (a record of what was listed), everything below them (the preview pane
+// and the prompt) cleared, and the cursor on the row after the last message
+function leave_list(list, top, pagesize, digits, sort, exclude, is_operator)
+{
+	var first_row = 3;	// (below the area name and the column headings)
+	var shown = Math.max(0, Math.min(pagesize, list.length - top));
+	console.clear_hotspots();
+	for(var i = 0; i < shown; i++) {
+		var msg = list[top + i];
+		console.gotoxy(1, first_row + i);
+		console.line_counter = 0;
+		console.attributes = LIGHTGRAY;
+		if(msg !== undefined && msg !== null) {
+			msg.flagged = false;	// (the list is discarded)
+			list_msg(msg, digits, /* selected: */false, sort, /* msg_ctrl: */false, exclude, is_operator);
+		}
+		console.attributes = LIGHTGRAY;
+		console.cleartoeol();
+	}
+	var last_row = first_row + shown - 1;
+	console.attributes = LIGHTGRAY;
+	for(var r = last_row + 1; r <= console.screen_rows; r++) {
+		console.gotoxy(1, r);
+		console.cleartoeol();
+	}
+	// To the start of the row after the last message by a carriage return
+	// from the last message's row (no new line: one blank line follows the
+	// list whether what follows starts with a new line or a conditional
+	// blank line)
+	console.gotoxy(2, last_row);
+	console.crlf();
+	console.line_counter = 0;	// nothing is unread: a following clear need not pause
+}
+
 function list_msgs(msgbase, list, current, preview, grp_name, sub_name)
 {
 	var mail = (msgbase.attributes & SMB_EMAIL);	
@@ -1288,7 +1324,7 @@ function list_msgs(msgbase, list, current, preview, grp_name, sub_name)
 				bbs.download_msg_attachments(list[current]);
 				continue;
 			case 'Q':
-				console.clear();
+				leave_list(list, top, pagesize, digits, sort, exclude_heading, is_operator);
 				return false;
 			case CTRL_R:				
 				return true;
