@@ -1,6 +1,7 @@
 #include "xp_cipher.h"
 
 #include <botan/aead.h>
+#include <botan/block_cipher.h>
 #include <botan/cipher_mode.h>
 #include <botan/exceptn.h>
 #include <botan/secmem.h>
@@ -21,6 +22,8 @@ struct xp_cipher_context {
 	Botan::secure_vector<uint8_t> pending;
 	std::vector<uint8_t> aad;
 	std::unique_ptr<Botan::Cipher_Mode> mode;
+	std::unique_ptr<Botan::BlockCipher> block;
+	size_t feedback_pos = 0;
 	std::unique_ptr<Botan::StreamCipher> stream;
 	bool started{false};
 	bool text_started{false};
@@ -65,9 +68,9 @@ cipher_name(const struct xp_cipher_config& config)
 			return base + "/CBC/NoPadding";
 	}
 	else if (config.algorithm == XP_CIPHER_AES
-	    && config.mode == XP_CIPHER_MODE_CFB
+	    && (config.mode == XP_CIPHER_MODE_ECB || config.mode == XP_CIPHER_MODE_CFB)
 	    && config.padding == XP_CIPHER_PADDING_NONE)
-		return base + "/CFB";
+		return base;
 	else if (config.algorithm == XP_CIPHER_AES
 	    && config.mode == XP_CIPHER_MODE_GCM
 	    && config.padding == XP_CIPHER_PADDING_NONE) {
@@ -96,6 +99,8 @@ can_create(enum xp_cipher_algorithm algorithm, enum xp_cipher_mode mode,
 	std::string name = cipher_name(config);
 	if (name.empty())
 		return false;
+	if (mode == XP_CIPHER_MODE_ECB || mode == XP_CIPHER_MODE_CFB)
+		return Botan::BlockCipher::create(name) != nullptr;
 	if (algorithm == XP_CIPHER_CHACHA20 || algorithm == XP_CIPHER_RC4)
 		return Botan::StreamCipher::create(name) != nullptr;
 	return Botan::Cipher_Mode::create(name,
@@ -118,7 +123,7 @@ xp_cipher_supported(enum xp_cipher_algorithm algorithm,
 static int
 start_mode(xp_cipher_t context)
 {
-	if (context->started)
+	if (context->block || context->started)
 		return XP_CRYPTO_OK;
 	try {
 		if (context->config.mode == XP_CIPHER_MODE_GCM) {
@@ -157,7 +162,8 @@ xp_cipher_create(xp_cipher_t *out, const struct xp_cipher_config *config)
 	if ((config->algorithm == XP_CIPHER_CHACHA20 && config->iv_len != 12)
 	    || (config->algorithm == XP_CIPHER_RC4 && config->iv_len != 0)
 	    || (config->algorithm == XP_CIPHER_AES
-	        && config->mode != XP_CIPHER_MODE_GCM && config->iv_len != 16)
+	        && config->mode != XP_CIPHER_MODE_GCM
+	        && config->iv_len != (config->mode == XP_CIPHER_MODE_ECB ? 0 : 16))
 	    || ((config->algorithm == XP_CIPHER_3DES
 	         || config->algorithm == XP_CIPHER_CAST128) && config->iv_len != 8))
 		return XP_CRYPTO_ERR_POLICY;
@@ -194,6 +200,12 @@ xp_cipher_create(xp_cipher_t *out, const struct xp_cipher_config *config)
 				context->stream->seek(static_cast<uint64_t>(
 				    config->initial_counter) * 64);
 		}
+		else if (config->mode == XP_CIPHER_MODE_ECB || config->mode == XP_CIPHER_MODE_CFB) {
+			context->block = Botan::BlockCipher::create(name);
+			if (!context->block)
+				return XP_CRYPTO_ERR_UNSUPPORTED;
+			context->block->set_key(context->key);
+		}
 		else {
 			context->mode = Botan::Cipher_Mode::create(name,
 			    config->direction == XP_CIPHER_ENCRYPT
@@ -228,7 +240,7 @@ xp_cipher_aad(xp_cipher_t context, const void *data, size_t len)
 static size_t
 processable(xp_cipher_t context, size_t total)
 {
-	size_t granularity = context->mode->update_granularity();
+	size_t granularity = context->block ? context->block->block_size() : context->mode->update_granularity();
 	size_t reserve = 0;
 	if (context->config.padding == XP_CIPHER_PADDING_PKCS7
 	    && context->config.direction == XP_CIPHER_DECRYPT)
@@ -236,6 +248,25 @@ processable(xp_cipher_t context, size_t total)
 	if (total <= reserve)
 		return 0;
 	return ((total - reserve) / granularity) * granularity;
+}
+
+/* CFB128 returns every byte immediately. Botan's Cipher_Mode interface
+ * buffers partial feedback blocks until finish(), so retain the position
+ * in the encrypted feedback register across updates. */
+static void
+cfb_update(xp_cipher_t context, const uint8_t *input, uint8_t *out, size_t len)
+{
+	auto& feedback = context->iv;
+	auto& pos = context->feedback_pos;
+	for (size_t i = 0; i < len; ++i) {
+		if (pos == 0)
+			context->block->encrypt(feedback.data());
+		const uint8_t byte = input[i];
+		out[i] = byte ^ feedback[pos];
+		feedback[pos] = context->config.direction == XP_CIPHER_ENCRYPT ? out[i] : byte;
+		if (++pos == feedback.size())
+			pos = 0;
+	}
 }
 
 extern "C" int
@@ -261,14 +292,18 @@ xp_cipher_update(xp_cipher_t context, const void *input, size_t input_len,
 			return XP_CRYPTO_ERR;
 		}
 	}
-	if (context->stream) {
+	if (context->stream || context->config.mode == XP_CIPHER_MODE_CFB) {
 		if (out == nullptr || *out_len < input_len) {
 			*out_len = input_len;
 			return XP_CRYPTO_ERR_BUFFER_TOO_SMALL;
 		}
 		try {
-			context->stream->cipher(static_cast<const uint8_t *>(input),
-			    static_cast<uint8_t *>(out), input_len);
+			const auto *src = static_cast<const uint8_t *>(input);
+			auto *dst = static_cast<uint8_t *>(out);
+			if (context->stream)
+				context->stream->cipher(src, dst, input_len);
+			else
+				cfb_update(context, src, dst, input_len);
 			if (input_len != 0)
 				context->text_started = true;
 			*out_len = input_len;
@@ -299,13 +334,23 @@ xp_cipher_update(xp_cipher_t context, const void *input, size_t input_len,
 			*out_len = 0;
 			return XP_CRYPTO_OK;
 		}
-		Botan::secure_vector<uint8_t> chunk(context->pending.begin(),
-		    context->pending.begin() + count);
-		context->mode->update(chunk);
-		std::memcpy(out, chunk.data(), chunk.size());
+		if (context->block) {
+			const size_t blocks = count / context->block->block_size();
+			auto *dst = static_cast<uint8_t *>(out);
+			if (context->config.direction == XP_CIPHER_ENCRYPT)
+				context->block->encrypt_n(context->pending.data(), dst, blocks);
+			else
+				context->block->decrypt_n(context->pending.data(), dst, blocks);
+			*out_len = count;
+		} else {
+			Botan::secure_vector<uint8_t> chunk(context->pending.begin(),
+			    context->pending.begin() + count);
+			context->mode->update(chunk);
+			std::memcpy(out, chunk.data(), chunk.size());
+			*out_len = chunk.size();
+		}
 		context->pending.erase(context->pending.begin(),
 		    context->pending.begin() + count);
-		*out_len = chunk.size();
 		return XP_CRYPTO_OK;
 	}
 	catch (const std::exception& e) {
@@ -332,7 +377,7 @@ xp_cipher_final(xp_cipher_t context, void *out, size_t *out_len)
 {
 	if (context == nullptr || out_len == nullptr || context->finalized)
 		return XP_CRYPTO_ERR_INVALID;
-	if (context->stream) {
+	if (context->stream || context->config.mode == XP_CIPHER_MODE_CFB) {
 		context->finalized = true;
 		*out_len = 0;
 		return XP_CRYPTO_OK;
@@ -346,6 +391,10 @@ xp_cipher_final(xp_cipher_t context, void *out, size_t *out_len)
 		context->finalized = true;
 		*out_len = 0;
 		return XP_CRYPTO_OK;
+	}
+	if (context->config.mode == XP_CIPHER_MODE_ECB) {
+		context->err = "Incomplete AES block";
+		return XP_CRYPTO_ERR;
 	}
 	size_t input_size = context->pending.size()
 	    + (gcm && decrypt ? context->tag.size() : 0);

@@ -37,6 +37,8 @@ enum xp_keyset_format {
 	XP_KEYSET_FORMAT_AUTO = 0,
 	XP_KEYSET_FORMAT_MANIFEST,
 	XP_KEYSET_FORMAT_PKCS12,
+	/* One software private key labelled "default", in encrypted PKCS#8 PEM. */
+	XP_KEYSET_FORMAT_PKCS8_PEM,
 };
 
 enum xp_keyset_object {
@@ -59,6 +61,28 @@ struct xp_keyset_config {
 
 DLLEXPORT int xp_keyset_open(
 	xp_keyset_t *out, const struct xp_keyset_config *config);
+/* Publish a new keyset only after its key and matching chain are complete. */
+DLLEXPORT int xp_keyset_create_identity(
+	const struct xp_keyset_config *config, const char *label, xp_key_t key,
+	const xp_ca_cert_t *chain, size_t count);
+/* Atomically store a private key and optional matching chain. CREATE requires
+ * an absent destination. READ_WRITE replaces only the selected label in an
+ * existing store. On Unix group_readable publishes mode 0640 (otherwise 0600). */
+DLLEXPORT int xp_keyset_store_identity(
+	const struct xp_keyset_config *config, const char *label, xp_key_t key,
+	const xp_ca_cert_t *chain, size_t count, bool group_readable);
+/* Create a separate encrypted copy with the destination password. Reopen and
+ * verify every labelled key and certificate before returning success. */
+DLLEXPORT int xp_keyset_reencrypt_copy(xp_keyset_t source,
+    const struct xp_keyset_config *destination, bool group_readable);
+/* Borrow the sole private-key label until mutation or close. */
+DLLEXPORT int xp_keyset_sole_key_label(xp_keyset_t set, const char **label);
+/* Import all identities from previous_path into a new store, optionally
+ * renaming one label. Reopen and verify each key and its entire certificate
+ * chain before archiving the source as previous_path.cryptlib. A different
+ * existing destination or backup is a conflict. config->mode must be CREATE. */
+DLLEXPORT int xp_keyset_migrate(const struct xp_keyset_config *config,
+    const char *previous_path, const char *old_label, const char *new_label);
 DLLEXPORT int xp_keyset_close(xp_keyset_t keyset);
 
 DLLEXPORT int xp_keyset_add_private_key(

@@ -44,6 +44,7 @@
 #include <openssl/err.h>
 #include <openssl/pem.h>
 #include <openssl/ssl.h>
+#include <openssl/x509v3.h>
 
 /* ------------------------------------------------------------ last-err */
 
@@ -94,6 +95,8 @@ struct xp_tls_ctx {
 	SSL_CTX       *sslctx;
 	SSL           *ssl;
 	char           err[256];
+	unsigned       leaf_checks;
+	char          *expected_name;
 	/* PSK config: copies owned by the ctx so the OpenSSL callback can
 	   read them at handshake time without holding pointers into the
 	   caller's stack.  identity is NUL-terminated; psk is raw bytes. */
@@ -471,6 +474,64 @@ set_expected_peer_name(SSL *ssl, const char *name)
 	return SSL_set1_host(ssl, name);
 }
 
+/* The application-managed profile accepts anyExtendedKeyUsage for a TLS
+ * server. OpenSSL's SSL-server purpose requires a specific EKU when one is
+ * present. Retain its other end-entity usage checks for the wildcard case. */
+static bool
+server_leaf_usage(X509 *cert)
+{
+	uint32_t flags = X509_get_extension_flags(cert);
+	if (flags & EXFLAG_INVALID)
+		return false;
+	if (X509_check_purpose(cert, X509_PURPOSE_SSL_SERVER, 0) == 1)
+		return true;
+	if (!(flags & EXFLAG_XKUSAGE) || !(X509_get_extended_key_usage(cert) & XKU_ANYEKU))
+		return false;
+	if ((flags & EXFLAG_KUSAGE) && !(X509_get_key_usage(cert)
+	    & (KU_DIGITAL_SIGNATURE | KU_KEY_ENCIPHERMENT | KU_KEY_AGREEMENT)))
+		return false;
+	if (flags & EXFLAG_NSCERT) {
+		ASN1_BIT_STRING *type = X509_get_ext_d2i(cert, NID_netscape_cert_type, NULL, NULL);
+		bool server = type && ASN1_BIT_STRING_get_bit(type, 1); /* sslServer */
+		ASN1_BIT_STRING_free(type);
+		return server;
+	}
+	return true;
+}
+
+/* Installed only for application-managed issuer trust. */
+static int
+check_server_leaf(X509_STORE_CTX *store, void *arg)
+{
+	const struct xp_tls_ctx *ctx = arg;
+	X509 *cert = X509_STORE_CTX_get0_cert(store);
+	int error = X509_V_OK;
+	if (!cert)
+		error = X509_V_ERR_APPLICATION_VERIFICATION;
+	else if ((ctx->leaf_checks & XP_TLS_CHECK_VALIDITY)
+	    && X509_cmp_current_time(X509_get0_notBefore(cert)) >= 0)
+		error = X509_V_ERR_CERT_NOT_YET_VALID;
+	else if ((ctx->leaf_checks & XP_TLS_CHECK_VALIDITY)
+	    && X509_cmp_current_time(X509_get0_notAfter(cert)) <= 0)
+		error = X509_V_ERR_CERT_HAS_EXPIRED;
+	else if ((ctx->leaf_checks & XP_TLS_CHECK_SERVER_USAGE)
+	    && !server_leaf_usage(cert))
+		error = X509_V_ERR_INVALID_PURPOSE;
+	else if (ctx->leaf_checks & XP_TLS_CHECK_NAME) {
+		unsigned char address[16];
+		const char *name = ctx->expected_name;
+		int match;
+		if (inet_pton(AF_INET, name, address) == 1 || inet_pton(AF_INET6, name, address) == 1)
+			match = X509_check_ip_asc(cert, name, 0);
+		else
+			match = X509_check_host(cert, name, 0, X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS, NULL);
+		if (match != 1)
+			error = X509_V_ERR_HOSTNAME_MISMATCH;
+	}
+	X509_STORE_CTX_set_error(store, error);
+	return error == X509_V_OK;
+}
+
 static int
 native_version(enum xp_tls_version version)
 {
@@ -793,6 +854,18 @@ client_open_inner(SOCKET sock, const struct xp_tls_client_config *config)
 		}
 		SSL_CTX_set_verify(ctx->sslctx, SSL_VERIFY_PEER, NULL);
 	}
+	else if (config->leaf_checks) {
+		ctx->leaf_checks = config->leaf_checks;
+		if (ctx->leaf_checks & XP_TLS_CHECK_NAME) {
+			ctx->expected_name = strdup(sni);
+			if (!ctx->expected_name) {
+				set_last_err("Copying expected TLS peer name: out of memory");
+				goto fail;
+			}
+		}
+		SSL_CTX_set_verify(ctx->sslctx, SSL_VERIFY_PEER, NULL);
+		SSL_CTX_set_cert_verify_callback(ctx->sslctx, check_server_leaf, ctx);
+	}
 	else
 		SSL_CTX_set_verify(ctx->sslctx, SSL_VERIFY_NONE, NULL);
 
@@ -867,7 +940,8 @@ client_open_inner(SOCKET sock, const struct xp_tls_client_config *config)
 		goto fail;
 	}
 
-	rc = drive_handshake(ctx, false, 30000);
+	rc = drive_handshake(ctx, false, config->handshake_timeout_ms > 0
+	    ? config->handshake_timeout_ms : 30000);
 	if (rc != 1) {
 		if (ctx->psk == NULL &&
 		    SSL_get_verify_result(ctx->ssl) != X509_V_OK)
@@ -949,6 +1023,10 @@ client_open_config_inner(SOCKET sock,
 	if (!have_psk &&
 	    (unsigned)config->server_auth > XP_TLS_SERVER_AUTH_UNTRUSTED) {
 		set_last_err("xp_tls_client_open_config: invalid server authentication mode");
+		return NULL;
+	}
+	if (!xp_tls_leaf_checks_valid(config, have_psk)) {
+		set_last_err("Invalid TLS leaf certificate checks or missing expected name");
 		return NULL;
 	}
 	if (!have_psk && config->server_auth == XP_TLS_SERVER_AUTH_CERTIFICATE &&
@@ -1210,9 +1288,9 @@ xp_tls_used_psk(xp_tls_t ctx)
 	return ctx != NULL && ctx->ssl != NULL && (ctx->psk != NULL || ctx->psk_used);
 }
 
-int
-xp_tls_pop_timeout(xp_tls_t ctx, void *buf, size_t n, size_t *copied,
-	int timeout_ms)
+static int
+read_timeout(xp_tls_t ctx, void *buf, size_t n, size_t *copied,
+	int timeout_ms, bool peek)
 {
 	if (copied != NULL)
 		*copied = 0;
@@ -1231,7 +1309,8 @@ xp_tls_pop_timeout(xp_tls_t ctx, void *buf, size_t n, size_t *copied,
 			break;
 		}
 		size_t read = 0;
-		int result = SSL_read_ex(ctx->ssl, buf, n, &read);
+		int result = peek ? SSL_peek_ex(ctx->ssl, buf, n, &read)
+		                  : SSL_read_ex(ctx->ssl, buf, n, &read);
 		if (result == 1) {
 			if (copied != NULL) *copied = read;
 			status = read > 0 ? XP_TLS_OK : XP_TLS_ERR;
@@ -1250,6 +1329,20 @@ xp_tls_pop_timeout(xp_tls_t ctx, void *buf, size_t n, size_t *copied,
 	}
 	pthread_mutex_unlock(&ctx->read_lock);
 	return status;
+}
+
+int
+xp_tls_pop_timeout(xp_tls_t ctx, void *buf, size_t n, size_t *copied,
+	int timeout_ms)
+{
+	return read_timeout(ctx, buf, n, copied, timeout_ms, false);
+}
+
+int
+xp_tls_peek_timeout(xp_tls_t ctx, void *buf, size_t n, size_t *copied,
+	int timeout_ms)
+{
+	return read_timeout(ctx, buf, n, copied, timeout_ms, true);
 }
 
 int
@@ -1368,7 +1461,11 @@ xp_tls_peer_certificate_count(xp_tls_t ctx)
 	if (ctx == NULL || ctx->ssl == NULL)
 		return 0;
 	STACK_OF(X509) *chain = SSL_get_peer_cert_chain(ctx->ssl);
-	return chain == NULL ? 0 : (size_t)sk_X509_num(chain);
+	size_t count = chain == NULL ? 0 : (size_t)sk_X509_num(chain);
+	/* On a server OpenSSL exposes the peer leaf separately from this stack. */
+	if (SSL_is_server(ctx->ssl) && SSL_get0_peer_certificate(ctx->ssl) != NULL)
+		++count;
+	return count;
 }
 
 int
@@ -1376,10 +1473,20 @@ xp_tls_peer_certificate_der(xp_tls_t ctx, size_t index, void *out, size_t *len)
 {
 	if (ctx == NULL || ctx->ssl == NULL || len == NULL)
 		return XP_CRYPTO_ERR_INVALID;
-	STACK_OF(X509) *chain = SSL_get_peer_cert_chain(ctx->ssl);
-	if (chain == NULL || index >= (size_t)sk_X509_num(chain))
-		return XP_CRYPTO_ERR_NOT_FOUND;
-	X509 *certificate = sk_X509_value(chain, (int)index);
+	X509 *certificate = NULL;
+	if (SSL_is_server(ctx->ssl)) {
+		certificate = SSL_get0_peer_certificate(ctx->ssl);
+		if (certificate != NULL && index > 0) {
+			certificate = NULL;
+			--index;
+		}
+	}
+	if (certificate == NULL) {
+		STACK_OF(X509) *chain = SSL_get_peer_cert_chain(ctx->ssl);
+		if (chain == NULL || index >= (size_t)sk_X509_num(chain))
+			return XP_CRYPTO_ERR_NOT_FOUND;
+		certificate = sk_X509_value(chain, (int)index);
+	}
 	int required = i2d_X509(certificate, NULL);
 	if (required <= 0)
 		return XP_CRYPTO_ERR;
@@ -1399,6 +1506,31 @@ xp_tls_peer_certificate_der(xp_tls_t ctx, size_t index, void *out, size_t *len)
 }
 
 /* ------------------------------------------------------------- close */
+
+int
+xp_tls_shutdown_timeout(xp_tls_t ctx, int timeout_ms)
+{
+	if (ctx == NULL || ctx->terminating || SSL_pending(ctx->ssl))
+		return XP_TLS_ERR;
+	struct operation_deadline deadline = deadline_start(timeout_ms);
+	for (;;) {
+		ERR_clear_error();
+		int result = SSL_shutdown(ctx->ssl);
+		if (result == 1)
+			return XP_TLS_OK;
+		/* After sending our alert OpenSSL returns zero. Call again to
+		 * consume any peer alert already buffered by the record layer. */
+		if (result < 0) {
+			int want = SSL_get_error(ctx->ssl, result);
+			if (want != SSL_ERROR_WANT_READ && want != SSL_ERROR_WANT_WRITE)
+				return XP_TLS_ERR;
+			if (!wait_for_ssl(ctx, want, &deadline))
+				return XP_TLS_TIMEOUT;
+		}
+		if (timeout_ms > 0 && deadline_remaining(&deadline) == 0)
+			return XP_TLS_TIMEOUT;
+	}
+}
 
 int
 xp_tls_terminate(xp_tls_t ctx)
@@ -1452,6 +1584,7 @@ xp_tls_close(xp_tls_t ctx, bool close_socket)
 		OPENSSL_cleanse(ctx->psk_identity, ctx->psk_identity_len);
 		free(ctx->psk_identity);
 	}
+	free(ctx->expected_name);
 	if (ctx->locks_initialized) {
 		pthread_mutex_destroy(&ctx->provider_lock);
 		pthread_mutex_destroy(&ctx->write_lock);

@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32"><Configuration>Debug</Configuration><Platform>Win32</Platform></ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32"><Configuration>Release</Configuration><Platform>Win32</Platform></ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{753796F0-3661-4636-BF54-8DDA9615FC35}</ProjectGuid>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v143</PlatformToolset>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="..\build\xptls.props" />
+  <Import Project="..\build\target_winver.props" />
+  <Import Project="..\xpdev\xpdev_mt.props" />
+  <PropertyGroup>
+    <IntDir>msvc.$(Platform).obj.$(Configuration)\$(CRYPTO_BACKEND)\</IntDir>
+    <OutDir>msvc.$(Platform).lib.$(Configuration)\$(CRYPTO_BACKEND)\</OutDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <RuntimeLibrary Condition="'$(Configuration)' == 'Debug'">MultiThreadedDebug</RuntimeLibrary>
+      <RuntimeLibrary Condition="'$(Configuration)' == 'Release'">MultiThreadedDLL</RuntimeLibrary>
+      <PreprocessorDefinitions>_WIN32;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="xp_crypto_common.c;xp_ca_chain.c;xp_key_store.c;xp_pkcs15.c;xp_keyset.c;xp_tls_log.c" />
+    <ClCompile Include="xp_tls_credentials.c">
+      <AdditionalOptions>/experimental:c11atomics /U__STDC_NO_ATOMICS__ %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+  </ItemGroup>
+  <ItemDefinitionGroup Condition="'$(CRYPTO_BACKEND)' == 'OpenSSL'">
+    <ClCompile><AdditionalIncludeDirectories>$(OpenSSLRoot)\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories></ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup Condition="'$(CRYPTO_BACKEND)' == 'OpenSSL'">
+    <ClCompile Include="xp_tls_openssl.c;xp_crypto_openssl.c;xp_cipher_openssl.c;xp_digest_openssl.c;xp_kdf_openssl.c;xp_key_pkcs11_openssl.c" />
+    <ClCompile Include="xp_ca_openssl.c">
+      <AdditionalOptions>/experimental:c11atomics /U__STDC_NO_ATOMICS__ %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+  </ItemGroup>
+  <ItemDefinitionGroup Condition="'$(CRYPTO_BACKEND)' == 'Botan'">
+    <ClCompile><AdditionalIncludeDirectories>$(BotanRoot)\include\botan-3;$(BotanRoot)\include\botan-3\botan;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories></ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup Condition="'$(CRYPTO_BACKEND)' == 'Botan'">
+    <ClCompile Include="xp_tls_botan3.cpp;xp_crypto_botan3.cpp;xp_cipher_botan3.cpp;xp_digest_botan3.cpp;xp_kdf_botan3.cpp;xp_ca_botan3.cpp" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(CRYPTO_BACKEND)' == 'none'">
+    <ClCompile Include="xp_tls_none.c;xp_crypto_none.c;xp_cipher_none.c;xp_digest_none.c;xp_kdf_none.c;xp_ca_none.c" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

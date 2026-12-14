@@ -3,9 +3,10 @@
 #include <memory>
 
 #include <botan/hash.h>
+#include <botan/mac.h>
 
 struct xp_digest_context {
-	std::unique_ptr<Botan::HashFunction> native;
+	std::unique_ptr<Botan::Buffered_Computation> native;
 };
 
 static const char *
@@ -41,6 +42,26 @@ xp_digest_create(enum xp_digest_algorithm algorithm)
 			return nullptr;
 		auto result = std::make_unique<xp_digest_context>();
 		result->native = std::move(hash);
+		return result.release();
+	} catch (...) {
+		return nullptr;
+	}
+}
+
+extern "C" xp_digest_t
+xp_hmac_create(enum xp_digest_algorithm algorithm, const void *key, size_t key_len)
+{
+	try {
+		const char *name = algorithm_name(algorithm);
+		if (name == nullptr || (key == nullptr && key_len))
+			return nullptr;
+		auto mac = Botan::MessageAuthenticationCode::create(std::string("HMAC(") + name + ")");
+		if (!mac)
+			return nullptr;
+		const uint8_t empty = 0;
+		mac->set_key(key ? static_cast<const uint8_t *>(key) : &empty, key_len);
+		auto result = std::make_unique<xp_digest_context>();
+		result->native = std::move(mac);
 		return result.release();
 	} catch (...) {
 		return nullptr;

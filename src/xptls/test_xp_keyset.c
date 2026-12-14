@@ -2,9 +2,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <sys/stat.h>
 
 #include "genwrap.h"
 #include "xp_keyset.h"
+#include "xp_sign.h"
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "%s:%d: %s (%s)\n", \
 										  __FILE__, __LINE__, #x, xp_crypto_status_string(status)); goto fail; } } while (0)
@@ -37,11 +39,8 @@ exercise(const char *path, enum xp_keyset_format format,
 	size_t                  chain_count = 0;
 	unsigned char           first[32], second[32];
 	size_t                  first_len = sizeof(first), second_len = sizeof(second);
-	CHECK((status = xp_keyset_open(&set, &config)) == XP_CRYPTO_OK);
-	CHECK((status = xp_keyset_add_private_key(set, "identity", key)) == XP_CRYPTO_OK);
-	CHECK((status = xp_keyset_add_certificate_chain(set, "identity", &cert, 1)) == XP_CRYPTO_OK);
-	CHECK((status = xp_keyset_close(set)) == XP_CRYPTO_OK);
-	set = NULL;
+	CHECK((status = xp_keyset_create_identity(&config, "identity", key, &cert, 1)) == XP_CRYPTO_OK);
+	CHECK((status = xp_keyset_create_identity(&config, "other", key, &cert, 1)) == XP_CRYPTO_ERR_CONFLICT);
 	if (format == XP_KEYSET_FORMAT_PKCS12) {
 		config.mode = XP_KEYSET_READ_ONLY;
 		config.password_context = (void *)"wrong password";
@@ -121,6 +120,155 @@ fail:
 	return 1;
 }
 
+static bool
+expected_sha256(const unsigned char digest[32], const char *expected)
+{
+	char text[65];
+	for (size_t i = 0; i < 32; ++i)
+		snprintf(text + 2 * i, 3, "%02x", (unsigned)digest[i]);
+	return strcmp(text, expected) == 0;
+}
+
+/* Synthetic fixtures written by the old server and ACME keyset APIs. */
+static int
+exercise_pkcs15(const char *path, const char *label, const char *fingerprint,
+                enum xp_sign_algorithm algorithm, const char **certificates, size_t count)
+{
+	struct xp_keyset_config config = {.path = path, .mode = XP_KEYSET_READ_ONLY,
+	    .password = secret, .password_context = (void *)"wrong password"};
+	xp_keyset_t set = NULL;
+	xp_key_t key = NULL;
+	xp_ca_cert_t *chain = NULL;
+	size_t loaded_count = 0;
+	int status = xp_keyset_open(&set, &config);
+	CHECK(status == XP_CRYPTO_ERR_AUTHORIZATION && set == NULL);
+	config.password_context = (void *)"TestSystem";
+	CHECK((status = xp_keyset_open(&set, &config)) == XP_CRYPTO_OK);
+	CHECK((status = xp_keyset_get_private_key(&key, set, label)) == XP_CRYPTO_OK);
+	unsigned char digest[32], signature[512];
+	size_t len = sizeof(digest), signature_len = sizeof(signature);
+	CHECK(xp_key_fingerprint_sha256(key, digest, &len) == XP_CRYPTO_OK);
+	CHECK(len == sizeof(digest) && expected_sha256(digest, fingerprint));
+	CHECK(xp_sign(key, algorithm, XP_SIGNATURE_ENCODING_STANDARD, "migration", 9, signature, &signature_len) == XP_CRYPTO_OK);
+	CHECK(xp_verify(key, algorithm, XP_SIGNATURE_ENCODING_STANDARD, "migration", 9, signature, signature_len) == XP_CRYPTO_OK);
+	status = xp_keyset_get_certificate_chain(&chain, &loaded_count, set, label);
+	CHECK(status == (count ? XP_CRYPTO_OK : XP_CRYPTO_ERR_NOT_FOUND));
+	CHECK(count == loaded_count);
+	for (size_t i = 0; i < loaded_count; ++i) {
+		len = sizeof(digest);
+		CHECK(xp_ca_cert_get_fingerprint(chain[i], XP_DIGEST_SHA256, digest, &len) == XP_CRYPTO_OK);
+		CHECK(len == sizeof(digest) && expected_sha256(digest, certificates[i]));
+	}
+	status = XP_CRYPTO_OK;
+	xp_ca_cert_chain_free(chain, loaded_count);
+	xp_key_release(key);
+	xp_keyset_close(set);
+	return 0;
+fail:
+	xp_ca_cert_chain_free(chain, loaded_count);
+	xp_key_release(key);
+	xp_keyset_close(set);
+	return 1;
+}
+
+static int
+copy_fixture(const char *source, const char *dest)
+{
+	FILE *in = fopen(source, "rb");
+	if (in == NULL) return 1;
+	FILE *out = fopen(dest, "wb");
+	if (out == NULL) { fclose(in); return 1; }
+	unsigned char buffer[4096];
+	size_t len;
+	bool ok = true;
+	while ((len = fread(buffer, 1, sizeof(buffer), in)) != 0) {
+		if (fwrite(buffer, 1, len, out) != len) { ok = false; break; }
+	}
+	ok = !ferror(in) && ok;
+	fclose(in);
+	return fclose(out) != 0 || !ok;
+}
+
+static int
+exercise_migration(void)
+{
+	char previous[128], dest[128], backup[160], lock[160];
+	snprintf(previous, sizeof(previous), "xptls-legacy-%ld.key", (long)getpid());
+	snprintf(dest, sizeof(dest), "xptls-tls-%ld.keys", (long)getpid());
+	snprintf(backup, sizeof(backup), "%s.cryptlib", previous);
+	snprintf(lock, sizeof(lock), "%s.lock", dest);
+	const char *fixture = TEST_DATA "/tls-ecdsa-chain.p15";
+	int status = 0, result = 1;
+	struct xp_keyset_config config = {.path = dest, .mode = XP_KEYSET_CREATE,
+	    .password = secret, .password_context = (void *)"wrong password"};
+	CHECK(copy_fixture(fixture, previous) == 0);
+	CHECK((status = xp_keyset_migrate(&config, previous, "ssl_cert", "tls")) == XP_CRYPTO_ERR_AUTHORIZATION);
+	CHECK(access(previous, F_OK) == 0 && access(dest, F_OK) != 0 && access(backup, F_OK) != 0);
+	config.password_context = (void *)"TestSystem";
+	/* An occupied backup must survive. Completing the import is retryable. */
+	CHECK(copy_fixture(TEST_DATA "/ssh-rsa.p15", backup) == 0);
+	CHECK((status = xp_keyset_migrate(&config, previous, "ssl_cert", "tls")) == XP_CRYPTO_ERR_CONFLICT);
+	CHECK(access(previous, F_OK) == 0);
+	CHECK(remove(backup) == 0);
+	CHECK((status = xp_keyset_migrate(&config, previous, "ssl_cert", "tls")) == XP_CRYPTO_OK);
+	CHECK(access(previous, F_OK) != 0 && access(backup, F_OK) == 0);
+	struct xp_keyset_config reopened = config;
+	reopened.mode = XP_KEYSET_READ_ONLY;
+	xp_keyset_t set = NULL;
+	CHECK((status = xp_keyset_open(&set, &reopened)) == XP_CRYPTO_OK);
+	xp_key_t key = NULL;
+	status = xp_keyset_get_private_key(&key, set, "tls");
+	xp_keyset_close(set);
+	xp_key_release(key);
+	CHECK(status == XP_CRYPTO_OK);
+	/* The same path with a different key must never replace the committed identity. */
+	CHECK(copy_fixture(TEST_DATA "/ssh-rsa.p15", previous) == 0);
+	CHECK((status = xp_keyset_migrate(&config, previous, "ssh_server", "tls")) == XP_CRYPTO_ERR_CONFLICT);
+	CHECK(access(previous, F_OK) == 0);
+	result = 0;
+fail:
+	remove(previous);
+	remove(dest);
+	remove(backup);
+	remove(lock);
+	return result;
+}
+
+static int
+exercise_ssh_migration(void)
+{
+	char previous[128], dest[128], backup[160], lock[160];
+	snprintf(previous, sizeof(previous), "xptls-ssh-%ld.key", (long)getpid());
+	snprintf(dest, sizeof(dest), "xptls-ssh-%ld.pem", (long)getpid());
+	snprintf(backup, sizeof(backup), "%s.cryptlib", previous);
+	snprintf(lock, sizeof(lock), "%s.lock", dest);
+	struct xp_keyset_config config = {.path = dest, .mode = XP_KEYSET_CREATE,
+	    .format = XP_KEYSET_FORMAT_PKCS8_PEM, .password = secret, .password_context = (void *)"TestSystem"};
+	xp_key_t key = NULL;
+	int result = 1, status = 0;
+	CHECK(copy_fixture(TEST_DATA "/tls-ecdsa-chain.p15", previous) == 0);
+	CHECK((status = xp_keyset_migrate(&config, previous, "ssl_cert", "default")) == XP_CRYPTO_ERR_CONFLICT);
+	CHECK(access(previous, F_OK) == 0 && access(dest, F_OK) != 0 && access(backup, F_OK) != 0);
+	CHECK(copy_fixture(TEST_DATA "/ssh-rsa.p15", previous) == 0);
+	CHECK((status = xp_keyset_migrate(&config, previous, "ssh_server", "default")) == XP_CRYPTO_OK);
+	CHECK(access(previous, F_OK) != 0 && access(backup, F_OK) == 0);
+	CHECK((status = xp_key_load_private_pem_file(&key, dest, "wrong password")) != XP_CRYPTO_OK);
+	CHECK((status = xp_key_load_private_pem_file(&key, dest, "TestSystem")) == XP_CRYPTO_OK);
+	unsigned char fingerprint[32];
+	size_t len = sizeof(fingerprint);
+	CHECK((status = xp_key_fingerprint_sha256(key, fingerprint, &len)) == XP_CRYPTO_OK);
+	CHECK(len == sizeof(fingerprint) && expected_sha256(fingerprint,
+	    "23ca9aa1e530da4ca59f429f422908cb2ddc03c05e42851524730d8875a07cf2"));
+	result = 0;
+fail:
+	xp_key_release(key);
+	remove(previous);
+	remove(backup);
+	remove(dest);
+	remove(lock);
+	return result;
+}
+
 static int
 exercise_fixture(const char *path) {
 	const char *            password = getenv("XPTLS_PKCS12_FIXTURE_PASSWORD");
@@ -156,6 +304,140 @@ exercise_fixture(const char *path) {
 }
 
 static int
+exercise_rotation(const char *path, xp_key_t first, xp_ca_cert_t cert, xp_key_t next, xp_ca_cert_t next_cert)
+{
+	struct xp_keyset_config cfg = {.path = path, .mode = XP_KEYSET_CREATE,
+	    .password = secret, .password_context = (void *)"renewal"};
+	int status = 0, result = 1;
+	xp_keyset_t set = NULL;
+	xp_ca_cert_t *chain = NULL;
+	size_t count = 0;
+	const char *label = NULL;
+	CHECK((status = xp_keyset_store_identity(&cfg, "tls", first, &cert, 1, false)) == XP_CRYPTO_OK);
+	cfg.mode = XP_KEYSET_READ_WRITE;
+	CHECK((status = xp_keyset_open(&set, &cfg)) == XP_CRYPTO_OK);
+	CHECK(xp_keyset_sole_key_label(set, &label) == XP_CRYPTO_OK && !strcmp(label, "tls"));
+	CHECK((status = xp_keyset_add_private_key(set, "other", first)) == XP_CRYPTO_OK);
+	CHECK(xp_keyset_sole_key_label(set, &label) == XP_CRYPTO_ERR_CONFLICT && label == NULL);
+	xp_keyset_close(set);
+	set = NULL;
+	CHECK((status = xp_keyset_store_identity(&cfg, "tls", next, &cert, 1, true)) == XP_CRYPTO_ERR_VERIFY);
+	CHECK((status = xp_keyset_open(&set, &cfg)) == XP_CRYPTO_OK);
+	CHECK((status = xp_keyset_get_certificate_chain(&chain, &count, set, "tls")) == XP_CRYPTO_OK && count == 1);
+	unsigned char hash[32], expected[32];
+	size_t len = sizeof(hash), size = sizeof(expected);
+	CHECK(xp_ca_cert_get_fingerprint(chain[0], XP_DIGEST_SHA256, hash, &len) == XP_CRYPTO_OK);
+	CHECK(xp_ca_cert_get_fingerprint(cert, XP_DIGEST_SHA256, expected, &size) == XP_CRYPTO_OK);
+	CHECK(len == size && memcmp(hash, expected, size) == 0);
+	xp_ca_cert_chain_free(chain, count);
+	chain = NULL;
+	xp_keyset_close(set);
+	set = NULL;
+	CHECK((status = xp_keyset_store_identity(&cfg, "tls", next, &next_cert, 1, true)) == XP_CRYPTO_OK);
+#ifndef _WIN32
+	struct stat st;
+	CHECK(stat(path, &st) == 0 && (st.st_mode & 0777) == 0640);
+#endif
+	CHECK((status = xp_keyset_open(&set, &cfg)) == XP_CRYPTO_OK);
+	CHECK(xp_keyset_sole_key_label(set, &label) == XP_CRYPTO_ERR_CONFLICT);
+	CHECK((status = xp_keyset_get_certificate_chain(&chain, &count, set, "tls")) == XP_CRYPTO_OK && count == 1);
+	CHECK(xp_ca_cert_get_fingerprint(chain[0], XP_DIGEST_SHA256, hash, &len) == XP_CRYPTO_OK);
+	CHECK(xp_ca_cert_get_fingerprint(next_cert, XP_DIGEST_SHA256, expected, &size) == XP_CRYPTO_OK);
+	CHECK(len == size && memcmp(hash, expected, size) == 0);
+	result = 0;
+fail:
+	xp_ca_cert_chain_free(chain, count);
+	xp_keyset_close(set);
+	remove(path);
+	char lock[512];
+	snprintf(lock, sizeof(lock), "%s.lock", path);
+	remove(lock);
+	return result;
+}
+
+static int
+exercise_password_change(const char *path, xp_key_t key, xp_ca_cert_t cert, xp_key_t pending)
+{
+	char copy[256], lock[280];
+	snprintf(copy, sizeof(copy), "%s.next", path);
+	struct xp_keyset_config cfg = {path, XP_KEYSET_CREATE, XP_KEYSET_FORMAT_MANIFEST,
+	    secret, (void *)"original password", NULL};
+	struct xp_keyset_config next = cfg;
+	next.path = copy;
+	next.password_context = (void *)"new password";
+	xp_keyset_t source = NULL, reopened = NULL;
+	xp_key_t loaded = NULL;
+	int result = 1;
+	int status = xp_keyset_create_identity(&cfg, "tls", key, &cert, 1);
+	CHECK(status == XP_CRYPTO_OK);
+	cfg.mode = XP_KEYSET_READ_WRITE;
+	CHECK((status = xp_keyset_open(&source, &cfg)) == XP_CRYPTO_OK);
+	CHECK((status = xp_keyset_add_private_key(source, "pending", pending)) == XP_CRYPTO_OK);
+	CHECK((status = xp_keyset_add_certificate_chain(source, "trusted", &cert, 1)) == XP_CRYPTO_OK);
+	CHECK((status = xp_keyset_reencrypt_copy(source, &next, true)) == XP_CRYPTO_OK);
+	CHECK(xp_keyset_reencrypt_copy(source, &next, true) == XP_CRYPTO_ERR_CONFLICT);
+	next.mode = XP_KEYSET_READ_ONLY;
+	CHECK((status = xp_keyset_open(&reopened, &next)) == XP_CRYPTO_OK);
+	CHECK((status = xp_keyset_get_private_key(&loaded, reopened, "pending")) == XP_CRYPTO_OK);
+	unsigned char expect[32], actual[32];
+	size_t n = sizeof(expect), m = sizeof(actual);
+	CHECK(xp_key_fingerprint_sha256(pending, expect, &n) == XP_CRYPTO_OK);
+	CHECK(xp_key_fingerprint_sha256(loaded, actual, &m) == XP_CRYPTO_OK);
+	CHECK(n == sizeof(expect) && m == n && !memcmp(expect, actual, n));
+	xp_keyset_close(reopened);
+	reopened = NULL;
+	next.password_context = cfg.password_context;
+	CHECK(xp_keyset_open(&reopened, &next) != XP_CRYPTO_OK && reopened == NULL);
+#ifndef _WIN32
+	struct stat st;
+	CHECK(stat(copy, &st) == 0 && (st.st_mode & 0777) == 0640);
+#endif
+	result = 0;
+fail:
+	xp_key_release(loaded);
+	xp_keyset_close(reopened);
+	xp_keyset_close(source);
+	remove(copy);
+	snprintf(lock, sizeof(lock), "%s.lock", copy);
+	remove(lock);
+	remove(path);
+	snprintf(lock, sizeof(lock), "%s.lock", path);
+	remove(lock);
+	return result;
+}
+
+/* A PKCS#8 file cannot be published until the caller supplies the key. */
+static int
+exercise_create_conflict(const char *path, xp_key_t key)
+{
+	struct xp_keyset_config cfg = {path, XP_KEYSET_CREATE, XP_KEYSET_FORMAT_PKCS8_PEM,
+	    secret, (void *)"test password", NULL};
+	xp_keyset_t set = NULL;
+	FILE *file = NULL;
+	int status = xp_keyset_open(&set, &cfg);
+	int result = 1;
+	CHECK(status == XP_CRYPTO_OK);
+	file = fopen(path, "wb");
+	CHECK(file && fputc('X', file) != EOF);
+	int closed = fclose(file);
+	file = NULL;
+	CHECK(closed == 0);
+	CHECK((status = xp_keyset_add_private_key(set, "default", key)) == XP_CRYPTO_ERR_CONFLICT);
+	file = fopen(path, "rb");
+	CHECK(file && fgetc(file) == 'X' && fgetc(file) == EOF && !ferror(file));
+	result = 0;
+fail:
+	if (file)
+		fclose(file);
+	xp_keyset_close(set);
+	remove(path);
+	char lock[512];
+	snprintf(lock, sizeof(lock), "%s.lock", path);
+	remove(lock);
+	return result;
+}
+
+static int
 exercise_mismatch(const char *path, xp_key_t key,
                   xp_ca_cert_t wrong_certificate) {
 	const char *            password = "keyset test password";
@@ -167,7 +449,10 @@ exercise_mismatch(const char *path, xp_key_t key,
 		.password_context = (void *)password,
 	};
 	xp_keyset_t             set = NULL;
-	int                     status = xp_keyset_open(&set, &config);
+	int                     status = xp_keyset_create_identity(&config, "identity", key, &wrong_certificate, 1);
+	if (status != XP_CRYPTO_ERR_VERIFY || access(path, F_OK) == 0)
+		return 1;
+	status = xp_keyset_open(&set, &config);
 	if (status == XP_CRYPTO_OK)
 		status = xp_keyset_add_private_key(set, "identity", key);
 	if (status == XP_CRYPTO_OK
@@ -217,6 +502,21 @@ main(void) {
 	CHECK(exercise(manifest, XP_KEYSET_FORMAT_MANIFEST, key, cert) == 0);
 	CHECK(exercise(p12, XP_KEYSET_FORMAT_PKCS12, key, cert) == 0);
 	CHECK(exercise_mismatch(mismatch, key, wrong_cert) == 0);
+	CHECK(exercise_password_change(manifest, key, cert, wrong_key) == 0);
+	CHECK(exercise_create_conflict(mismatch, key) == 0);
+	CHECK(exercise_rotation(manifest, key, cert, wrong_key, wrong_cert) == 0);
+	CHECK(exercise_migration() == 0);
+	CHECK(exercise_ssh_migration() == 0);
+	CHECK(exercise_pkcs15(TEST_DATA "/ssh-rsa.p15", "ssh_server",
+	    "23ca9aa1e530da4ca59f429f422908cb2ddc03c05e42851524730d8875a07cf2",
+	    XP_SIGN_RSA_PKCS1_SHA256, NULL, 0) == 0);
+	const char *certificates[] = {
+	    "189b728842a927d95e865ca01ff22cf24c384bbb9797cbce73c824572cb584eb",
+	    "a843aa710d85c34eedbd6590d27154bf1cf8b518cfcc87a427e0cfb0ad972db8",
+	};
+	CHECK(exercise_pkcs15(TEST_DATA "/tls-ecdsa-chain.p15", "ssl_cert",
+	    "cf69c59e7b3cfc50d5c3b566b739bdc11bb7a65af3e182d36627e6802cda16a3",
+	    XP_SIGN_ECDSA_SHA256, certificates, 2) == 0);
 	const char *fixture = getenv("XPTLS_PKCS12_FIXTURE");
 	if (fixture != NULL)
 		CHECK(exercise_fixture(fixture) == 0);

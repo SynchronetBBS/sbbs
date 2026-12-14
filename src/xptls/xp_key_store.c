@@ -351,6 +351,32 @@ done:
 	return status;
 }
 
+static int
+pem_file_password(void *context, void *out, size_t capacity, size_t *len)
+{
+	const char *password = *(const char *const *)context;
+	*len = strlen(password);
+	if (out != NULL) {
+		if (capacity < *len)
+			return XP_CRYPTO_ERR_BUFFER_TOO_SMALL;
+		memcpy(out, password, *len);
+	}
+	return XP_CRYPTO_OK;
+}
+
+int
+xp_key_load_private_pem_file(xp_key_t *out, const char *path, const char *password)
+{
+	if (out == NULL)
+		return XP_CRYPTO_ERR_INVALID;
+	*out = NULL;
+	if (strcmp(xp_crypto_provider_name(), "none") == 0)
+		return XP_CRYPTO_ERR_DISABLED;
+	if (password != NULL && password[0] == 0)
+		return XP_CRYPTO_ERR_INVALID;
+	return read_private_key(out, path, password ? pem_file_password : NULL, &password);
+}
+
 int
 xp_key_store_query(const struct xp_key_store_config *store,
 	const struct xp_key_spec *spec,

@@ -34,7 +34,7 @@
 
 #include "sockwrap.h"	/* SOCKET */
 #include "wrapdll.h"
-#include "xp_key.h"
+#include "xp_ca.h"
 
 #if defined(__cplusplus)
 extern "C" {
@@ -80,6 +80,13 @@ enum xp_tls_server_auth {
 	XP_TLS_SERVER_AUTH_WEB_PKI,
 	XP_TLS_SERVER_AUTH_CERTIFICATE,
 	XP_TLS_SERVER_AUTH_UNTRUSTED,
+};
+
+/* Checks on the end-entity certificate for application-managed trust. */
+enum xp_tls_leaf_check {
+	XP_TLS_CHECK_NAME = 1,
+	XP_TLS_CHECK_VALIDITY = 2,
+	XP_TLS_CHECK_SERVER_USAGE = 4,
 };
 
 enum xp_tls_version {
@@ -177,7 +184,7 @@ typedef void (*xp_tls_peer_chain_cb)(void *arg,
  *                     still reporting the presented chain. NONE permits an
  *                     unauthenticated certificate session for opportunistic
  *                     protocols and compatibility callers.
- * trusted_cert_file — PEM trust anchor for CERTIFICATE mode. A leaf
+ * trusted_cert_file — PEM trust anchors for CERTIFICATE mode. A leaf
  *                     certificate is accepted as the explicit trust anchor.
  * client_cert_file  — PEM certificate or chain presented to the server.
  * client_key_file   — matching unencrypted PEM private key.
@@ -212,6 +219,12 @@ struct xp_tls_client_config {
 	xp_tls_log_cb log_cb;
 	void *log_cb_arg;
 	enum xp_tls_log_level log_level;
+	/* Handshake deadline in milliseconds. Nonpositive values use 30 seconds. */
+	int handshake_timeout_ms;
+	/* Only with SERVER_AUTH_NONE, for certificate sessions. Checked during
+	 * the handshake before sending any requested client certificate. These
+	 * checks do not establish trust in the certificate's issuer. */
+	unsigned leaf_checks;
 };
 
 /*
@@ -232,6 +245,15 @@ struct xp_tls_client_config {
 DLLEXPORT xp_tls_t xp_tls_client_open_config(SOCKET sock,
                                               const struct xp_tls_client_config *config);
 
+/* Construct from the leaf-first chain in a keyset. The caller retains
+ * ownership of the input handles. */
+DLLEXPORT int xp_tls_server_credentials_create(
+	xp_tls_server_credentials_t *out, const xp_ca_cert_t *chain,
+	size_t count, xp_key_t key);
+/* Borrow the local identity for an outbound connection. Keep credentials
+ * alive through xp_tls_client_open_config(). */
+DLLEXPORT int xp_tls_credentials_client_identity(xp_tls_server_credentials_t credentials,
+	struct xp_tls_client_identity *identity);
 DLLEXPORT int xp_tls_server_credentials_load(
 	xp_tls_server_credentials_t *out,
 	const struct xp_tls_server_credentials_config *config);
@@ -267,6 +289,9 @@ DLLEXPORT bool xp_tls_used_psk(xp_tls_t ctx);
  * indefinitely. These calls never change socket timeout options. */
 DLLEXPORT int xp_tls_pop_timeout(
 	xp_tls_t ctx, void *buf, size_t n, size_t *copied, int timeout_ms);
+/* The same read and timeout semantics as pop, retaining plaintext for the next reader. */
+DLLEXPORT int xp_tls_peek_timeout(
+	xp_tls_t ctx, void *buf, size_t n, size_t *copied, int timeout_ms);
 DLLEXPORT int xp_tls_push_timeout(
 	xp_tls_t ctx, const void *buf, size_t n, size_t *copied, int timeout_ms);
 DLLEXPORT int xp_tls_flush_timeout(xp_tls_t ctx, int timeout_ms);
@@ -275,9 +300,15 @@ DLLEXPORT enum xp_tls_auth_method xp_tls_authentication_method(xp_tls_t ctx);
 /* Counted selected PSK identity. out == NULL queries the required size. */
 DLLEXPORT int xp_tls_psk_identity(
 	xp_tls_t ctx, void *out, size_t *len);
+/* Presented peer chain in wire order, starting with the leaf on either endpoint. */
 DLLEXPORT size_t xp_tls_peer_certificate_count(xp_tls_t ctx);
 DLLEXPORT int xp_tls_peer_certificate_der(
 	xp_tls_t ctx, size_t index, void *out, size_t *len);
+
+/* Exchange close_notify before returning a socket to a cleartext protocol.
+ * The caller must have stopped all other session I/O. Only XP_TLS_OK permits
+ * cleartext use. Release the session with xp_tls_close(ctx, false) afterward. */
+DLLEXPORT int xp_tls_shutdown_timeout(xp_tls_t ctx, int timeout_ms);
 
 /* Mark the protocol session terminating and make a nonblocking best-effort
  * attempt to send close_notify. This never shuts down or closes the socket.

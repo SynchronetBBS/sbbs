@@ -65,6 +65,11 @@ int xp_tls_pop_timeout(xp_tls_t ctx, void *buf, size_t n, size_t *copied, int ti
 	if (copied != NULL) *copied = 0;
 	return XP_TLS_ERR_CLOSED;
 }
+int xp_tls_peek_timeout(xp_tls_t ctx, void *buf, size_t n, size_t *copied,
+	int timeout_ms)
+{
+	return xp_tls_pop_timeout(ctx, buf, n, copied, timeout_ms);
+}
 int xp_tls_push_timeout(xp_tls_t ctx, const void *buf, size_t n, size_t *copied, int timeout_ms)
 {
 	(void)ctx; (void)buf; (void)n; (void)timeout_ms;
@@ -89,6 +94,13 @@ int xp_tls_peer_certificate_der(xp_tls_t ctx, size_t index, void *out, size_t *l
 {
 	(void)ctx; (void)index; (void)out; (void)len; return XP_CRYPTO_ERR_DISABLED;
 }
+int xp_tls_shutdown_timeout(xp_tls_t ctx, int timeout_ms)
+{
+	(void)ctx;
+	(void)timeout_ms;
+	return XP_TLS_ERR;
+}
+
 int xp_tls_terminate(xp_tls_t ctx)
 {
 	(void)ctx; return XP_TLS_ERR;

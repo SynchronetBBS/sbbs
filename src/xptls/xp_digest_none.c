@@ -12,6 +12,12 @@ xp_digest_create(enum xp_digest_algorithm algorithm)
 	(void)algorithm;
 	return NULL;
 }
+xp_digest_t
+xp_hmac_create(enum xp_digest_algorithm algorithm, const void *key, size_t key_len)
+{
+	(void)algorithm; (void)key; (void)key_len;
+	return NULL;
+}
 int
 xp_digest_update(xp_digest_t context, const void *data, size_t len)
 {

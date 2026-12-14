@@ -14,16 +14,6 @@ xp_key_generate(xp_key_t *out, const struct xp_key_spec *spec)
 }
 
 int
-xp_key_load_private_pem_file(xp_key_t *out, const char *path, const char *password)
-{
-	if (out != NULL)
-		*out = NULL;
-	(void)path;
-	(void)password;
-	return XP_CA_ERR_DISABLED;
-}
-
-int
 xp_key_save_private_pem_file(xp_key_t key, const char *path, const char *password)
 {
 	(void)key;
@@ -546,5 +536,21 @@ int
 xp_ca_cert_tls_server_usable(xp_ca_cert_t certificate)
 {
 	(void)certificate;
+	return XP_CRYPTO_ERR_DISABLED;
+}
+
+int xp_key_recover_private(xp_key_t *out, xp_key_t public_key,
+    const unsigned char *first, size_t first_len, const unsigned char *second, size_t second_len)
+{
+	(void)public_key; (void)first; (void)first_len; (void)second; (void)second_len;
+	*out = NULL;
+	return XP_CRYPTO_ERR_DISABLED;
+}
+
+int
+xp_ca_cert_check_issuer(xp_ca_cert_t cert, xp_ca_cert_t issuer)
+{
+	(void)cert;
+	(void)issuer;
 	return XP_CRYPTO_ERR_DISABLED;
 }

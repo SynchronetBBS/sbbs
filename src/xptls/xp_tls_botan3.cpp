@@ -63,6 +63,9 @@
 #include <botan/certstor_system.h>
 #include <botan/credentials_manager.h>
 #include <botan/data_src.h>
+#include <botan/dns_name.h>
+#include <botan/ipv4_address.h>
+#include <botan/ipv6_address.h>
 #include <botan/pkcs8.h>
 #include <botan/pem.h>
 #include <botan/secmem.h>
@@ -134,10 +137,13 @@ public:
 		if (server_auth == XP_TLS_SERVER_AUTH_WEB_PKI)
 			system_store_ = std::make_unique<Botan::System_Certificate_Store>();
 		else if (server_auth == XP_TLS_SERVER_AUTH_CERTIFICATE) {
-			custom_trust_cert_.emplace(trusted_cert_file);
-			custom_store_ =
-			    std::make_unique<Botan::Certificate_Store_In_Memory>(
-			        *custom_trust_cert_);
+			Botan::DataSource_Stream source(trusted_cert_file);
+			custom_store_ = std::make_unique<Botan::Certificate_Store_In_Memory>();
+			if (!Botan::PEM_Code::matches(source))
+				throw std::runtime_error("TLS trust file contains no PEM certificate");
+			do {
+				custom_store_->add_certificate(Botan::X509_Certificate(source));
+			} while (Botan::PEM_Code::matches(source));
 		}
 		if (client_cert_file != nullptr && client_cert_file[0] != 0) {
 			Botan::DataSource_Stream cert_source(client_cert_file);
@@ -192,11 +198,6 @@ public:
 		client_key_.reset();
 		if (client_key_handle_ != nullptr)
 			xp_key_release(client_key_handle_);
-	}
-
-	const Botan::X509_Certificate *custom_trust_certificate() const
-	{
-		return custom_trust_cert_ ? &*custom_trust_cert_ : nullptr;
 	}
 
 	std::vector<Botan::Certificate_Store *>
@@ -278,7 +279,6 @@ private:
 	Botan::secure_vector<uint8_t> psk_secret_;
 	std::unique_ptr<Botan::System_Certificate_Store> system_store_;
 	std::unique_ptr<Botan::Certificate_Store_In_Memory> custom_store_;
-	std::optional<Botan::X509_Certificate> custom_trust_cert_;
 	std::vector<Botan::X509_Certificate> client_chain_;
 	std::shared_ptr<Botan::Private_Key> client_key_;
 	xp_key_t client_key_handle_ = nullptr;
@@ -477,12 +477,11 @@ private:
 		Botan::secure_vector<uint8_t> value(1024);
 		size_t length = value.size();
 		if (psk_lookup_(psk_arg_, identity.data(), identity.size(),
-		                value.data(), &length) != 0 || length > value.size())
+		                value.data(), &length) != 0 || length == 0 || length > value.size())
 			throw std::runtime_error("unknown PSK identity");
-		value.resize(length);
 		if (selected_identity_ != nullptr)
 			*selected_identity_ = identity;
-		return value;
+		return {value.begin(), value.begin() + length};
 	}
 
 	std::vector<Botan::X509_Certificate> server_chain_;
@@ -566,6 +565,7 @@ private:
 struct xp_tls_ctx {
 	SOCKET                                   sock;
 	std::string                              sni;
+	unsigned                                 leaf_checks{};
 	char                                     err[256];
 	std::deque<uint8_t>                      plaintext;	/* decrypted data awaiting pop() */
 	std::vector<uint8_t>                     pending_tx;	/* ciphertext waiting to go out */
@@ -595,11 +595,21 @@ struct xp_tls_ctx {
 	struct xp_tls_logger                       logger{};
 };
 
+static bool matches_peer_name(const Botan::X509_Certificate& leaf, const std::string& name)
+{
+	if (auto address = Botan::IPv4Address::from_string(name))
+		return leaf.matches_ip(*address);
+	if (auto address = Botan::IPv6Address::from_string(name))
+		return leaf.matches_ip(*address);
+	auto dns = Botan::DNSName::from_string(name);
+	return dns && leaf.matches_dns_name(*dns);
+}
+
 class XpTlsCallbacks : public Botan::TLS::Callbacks {
 public:
 	XpTlsCallbacks(xp_tls_ctx *c, bool verify,
-	               const Botan::X509_Certificate *pinned)
-	    : ctx(c), verify_peer(verify), pinned_cert(pinned) {}
+	               bool allow_partial_chain)
+	    : ctx(c), verify_peer(verify), partial_chain(allow_partial_chain) {}
 
 	void tls_session_established(const Botan::TLS::Session_Summary &s) override
 	{
@@ -662,9 +672,25 @@ public:
 		ctx->peer_chain_der.clear();
 		for (const auto& certificate : cert_chain)
 			ctx->peer_chain_der.push_back(certificate.BER_encode());
-		if (verify_peer) {
-			try {
-			if (pinned_cert != nullptr) {
+		if (!verify_peer && !ctx->leaf_checks)
+			return;
+		try {
+			if (ctx->leaf_checks) {
+				if (cert_chain.empty())
+					throw std::runtime_error("Missing TLS server certificate");
+				const auto& leaf = cert_chain.front();
+				if ((ctx->leaf_checks & XP_TLS_CHECK_NAME) && !matches_peer_name(leaf, ctx->sni))
+					throw std::runtime_error("TLS server certificate name mismatch");
+				if (ctx->leaf_checks & XP_TLS_CHECK_VALIDITY) {
+					const auto now = std::chrono::system_clock::now();
+					if (now < leaf.not_before().to_std_timepoint() || now > leaf.not_after().to_std_timepoint())
+						throw std::runtime_error("TLS server certificate outside its validity period");
+				}
+				if ((ctx->leaf_checks & XP_TLS_CHECK_SERVER_USAGE) && !leaf.allowed_usage(usage))
+					throw std::runtime_error("Certificate does not permit TLS server authentication");
+				return;
+			}
+			if (partial_chain) {
 				/* Explicit per-connection trust deliberately permits a leaf or
 				   intermediate as the terminal anchor, matching OpenSSL's
 				   X509_V_FLAG_PARTIAL_CHAIN. All certificates below the anchor,
@@ -686,11 +712,10 @@ public:
 			}
 			Botan::TLS::Callbacks::tls_verify_cert_chain(cert_chain,
 			    ocsp_responses, trusted_roots, usage, hostname, policy);
-			}
-			catch (...) {
-				report_peer_chain(cert_chain);
-				throw;
-			}
+		}
+		catch (...) {
+			report_peer_chain(cert_chain);
+			throw;
 		}
 	}
 
@@ -740,7 +765,7 @@ private:
 
 	xp_tls_ctx *ctx;
 	bool verify_peer;
-	const Botan::X509_Certificate *pinned_cert;
+	bool partial_chain;
 };
 
 /* --------------------------------------------------- socket helpers */
@@ -827,12 +852,12 @@ flush_pending(xp_tls_ctx *ctx, OperationDeadline& deadline)
  * with no data, XP_TLS_ERR_CLOSED on clean close, XP_TLS_ERR otherwise.
  */
 static int
-pump_recv(xp_tls_ctx *ctx, OperationDeadline& deadline)
+pump_recv(xp_tls_ctx *ctx, OperationDeadline& deadline, size_t limit = 4096)
 {
 	if (!socket_readable(ctx->sock, deadline.remaining()))
 		return XP_TLS_TIMEOUT;
 	uint8_t buf[4096];
-	ssize_t n = recv(ctx->sock, reinterpret_cast<char *>(buf), sizeof(buf), 0);
+	ssize_t n = recv(ctx->sock, reinterpret_cast<char *>(buf), std::min(limit, sizeof(buf)), 0);
 	if (n < 0) {
 		if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)
 			return XP_TLS_TIMEOUT;
@@ -903,11 +928,11 @@ client_open_inner(SOCKET sock, const struct xp_tls_client_config *config)
 	                           config->log_level, "Botan"};
 	if (sni != nullptr && sni[0] != 0)
 		ctx->sni = sni;
+	ctx->leaf_checks = config->leaf_checks;
 	if (psk_identity != nullptr)
 		ctx->selected_psk_identity = psk_identity;
 
 	try {
-		const Botan::X509_Certificate *pinned = nullptr;
 		ctx->rng       = std::make_shared<Botan::AutoSeeded_RNG>();
 		ctx->sess_mgr  = std::make_shared<Botan::TLS::Session_Manager_Noop>();
 		if (psk_identity != nullptr && psk != nullptr && psk_len > 0) {
@@ -930,7 +955,6 @@ client_open_inner(SOCKET sock, const struct xp_tls_client_config *config)
 			    config->client_identity,
 			    config->private_key_password,
 			    config->private_key_password_arg);
-			pinned = client_creds->custom_trust_certificate();
 			ctx->creds = std::move(client_creds);
 			auto minimum = config->min_version == XP_TLS_VERSION_UNKNOWN
 			    ? XP_TLS_VERSION_1_2 : config->min_version;
@@ -940,7 +964,7 @@ client_open_inner(SOCKET sock, const struct xp_tls_client_config *config)
 		ctx->callbacks = std::make_shared<XpTlsCallbacks>(ctx,
 		    psk_identity == nullptr &&
 		        config->server_auth != XP_TLS_SERVER_AUTH_NONE,
-		    pinned);
+		    config->server_auth == XP_TLS_SERVER_AUTH_CERTIFICATE);
 
 		Botan::TLS::Server_Information server_info(ctx->sni);
 		Botan::TLS::Protocol_Version offer =
@@ -966,7 +990,8 @@ client_open_inner(SOCKET sock, const struct xp_tls_client_config *config)
 	 * responses until the session is active. The handshake has one monotonic
 	 * deadline and never modifies timeout state on the caller-owned socket.
 	 */
-	OperationDeadline deadline(30000);
+	OperationDeadline deadline(config->handshake_timeout_ms > 0
+	    ? config->handshake_timeout_ms : 30000);
 	while (!ctx->channel->is_active()) {
 		int rc = flush_pending(ctx, deadline);
 		if (rc == XP_TLS_TIMEOUT) {
@@ -1060,6 +1085,10 @@ client_open_config_inner(SOCKET sock,
 	if (!have_psk &&
 	    static_cast<unsigned>(config->server_auth) > XP_TLS_SERVER_AUTH_UNTRUSTED) {
 		set_last_err("xp_tls_client_open_config: invalid server authentication mode");
+		return nullptr;
+	}
+	if (!xp_tls_leaf_checks_valid(config, have_psk)) {
+		set_last_err("Invalid TLS leaf certificate checks or missing expected name");
 		return nullptr;
 	}
 	if (!have_psk && config->server_auth == XP_TLS_SERVER_AUTH_CERTIFICATE &&
@@ -1166,7 +1195,7 @@ provider_server_open_inner(SOCKET socket, const void *chain_pem,
 		    config->max_version, config->client_auth,
 		    config->psk_lookup != nullptr, config->psk_policy);
 		ctx->callbacks = std::make_shared<XpTlsCallbacks>(ctx,
-		    config->client_auth == XP_TLS_CLIENT_AUTH_REQUIRE_VALID, nullptr);
+		    config->client_auth == XP_TLS_CLIENT_AUTH_REQUIRE_VALID, false);
 		ctx->channel = std::make_unique<Botan::TLS::Server>(
 		    ctx->callbacks, ctx->sess_mgr, ctx->creds, ctx->policy, ctx->rng);
 	}
@@ -1227,9 +1256,9 @@ xp_tls_provider_server_open(SOCKET socket, const void *chain_pem,
 
 /* ---------------------------------------------------------- push */
 
-extern "C" int
-xp_tls_pop_timeout(xp_tls_t ctx, void *buf, size_t n, size_t *copied,
-	int timeout_ms)
+static int
+read_timeout(xp_tls_t ctx, void *buf, size_t n, size_t *copied,
+	int timeout_ms, bool peek)
 {
 	if (copied != nullptr) *copied = 0;
 	if (ctx == nullptr || (buf == nullptr && n != 0)) return XP_TLS_ERR;
@@ -1269,13 +1298,26 @@ xp_tls_pop_timeout(xp_tls_t ctx, void *buf, size_t n, size_t *copied,
 	{
 		std::lock_guard<std::mutex> provider_guard(ctx->provider_lock);
 		take = std::min(n, ctx->plaintext.size());
-		for (size_t i = 0; i < take; ++i) {
-			static_cast<uint8_t *>(buf)[i] = ctx->plaintext.front();
-			ctx->plaintext.pop_front();
-		}
+		std::copy_n(ctx->plaintext.begin(), take, static_cast<uint8_t *>(buf));
+		if (!peek)
+			ctx->plaintext.erase(ctx->plaintext.begin(), ctx->plaintext.begin() + take);
 	}
 	if (copied != nullptr) *copied = take;
 	return XP_TLS_OK;
+}
+
+extern "C" int
+xp_tls_pop_timeout(xp_tls_t ctx, void *buf, size_t n, size_t *copied,
+	int timeout_ms)
+{
+	return read_timeout(ctx, buf, n, copied, timeout_ms, false);
+}
+
+extern "C" int
+xp_tls_peek_timeout(xp_tls_t ctx, void *buf, size_t n, size_t *copied,
+	int timeout_ms)
+{
+	return read_timeout(ctx, buf, n, copied, timeout_ms, true);
 }
 
 extern "C" int
@@ -1382,6 +1424,34 @@ xp_tls_used_psk(xp_tls_t ctx)
 }
 
 /* --------------------------------------------------------- close */
+
+extern "C" int
+xp_tls_shutdown_timeout(xp_tls_t ctx, int timeout_ms)
+{
+	if (ctx == nullptr || ctx->terminating || !ctx->plaintext.empty())
+		return XP_TLS_ERR;
+	OperationDeadline deadline(timeout_ms);
+	try {
+		if (!ctx->channel->is_closed_for_writing())
+			ctx->channel->close();
+		int status = flush_pending(ctx, deadline);
+		while (status == XP_TLS_OK && !ctx->peer_closed) {
+			/* Only the peer's final alert remains. Do not read ahead into
+			 * a cleartext command in the same TCP segment. */
+			status = pump_recv(ctx, deadline, 1);
+			if (!ctx->plaintext.empty() || ctx->fatal_alert)
+				return XP_TLS_ERR;
+			if (status == XP_TLS_ERR_CLOSED && ctx->peer_closed)
+				status = XP_TLS_OK;
+			if (!ctx->peer_closed && timeout_ms > 0 && deadline.remaining() == 0)
+				return XP_TLS_TIMEOUT;
+		}
+		return status;
+	} catch (const std::exception& e) {
+		snprintf(ctx->err, sizeof(ctx->err), "TLS shutdown: %s", e.what());
+		return XP_TLS_ERR;
+	}
+}
 
 extern "C" int
 xp_tls_terminate(xp_tls_t ctx)

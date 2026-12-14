@@ -27,7 +27,7 @@ xp_ca_scrub_memory(void *memory, size_t size)
 		*byte++ = 0;
 }
 
-static FILE *
+static inline FILE *
 xp_ca_open_private_temporary(const char *path, char *temporary,
                              size_t temporary_size)
 {
@@ -94,6 +94,24 @@ xp_ca_replace_file(const char *temporary, const char *path)
 #endif
 }
 
+/* Publish a completed file only if the destination is still absent. */
+static inline int
+xp_ca_install_new_file(const char *temporary, const char *path)
+{
+#if defined(_WIN32)
+	if (MoveFileExA(temporary, path, MOVEFILE_WRITE_THROUGH))
+		return 0;
+	DWORD error = GetLastError();
+	errno = error == ERROR_FILE_EXISTS || error == ERROR_ALREADY_EXISTS ? EEXIST : EIO;
+	return -1;
+#else
+	if (link(temporary, path) != 0)
+		return -1;
+	(void)unlink(temporary);
+	return 0;
+#endif
+}
+
 static void
 xp_ca_sync_parent_directory(const char *path)
 {
@@ -121,7 +139,7 @@ xp_ca_sync_parent_directory(const char *path)
 #endif
 }
 
-static int
+static inline int
 xp_ca_commit_private_temporary(FILE *file, const char *temporary,
                                const char *path)
 {
@@ -137,7 +155,7 @@ xp_ca_commit_private_temporary(FILE *file, const char *temporary,
 	return result;
 }
 
-static void
+static inline void
 xp_ca_discard_private_temporary(FILE *file, const char *temporary)
 {
 	if (file != NULL)
