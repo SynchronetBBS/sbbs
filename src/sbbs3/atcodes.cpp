@@ -961,24 +961,22 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 	if (strcmp(sp, "SOUND") == 0)
 		return (useron.misc & NO_SOUND) ? text[Off] : text[On];
 
+	// A bare filename is in text/sound, anything else a path, as for @TYPE:
 	if (strncmp(sp, "SOUND:", 6) == 0 || strncmp(sp, "MUSIC:", 6) == 0) {
 		bool  music = (*sp == 'M');
-		char  arg[128];
+		char  arg[MAX_PATH + 1];
 		float db = TERMAUDIO_DB_UNITY;
-		char* vol;
 
-		SAFECOPY(arg, sp + 6);
-		if ((vol = strchr(arg, ':')) != NULL) {
-			*vol = '\0';
-			if (!termaudio_parse_volume(vol + 1, &db))
-				db = TERMAUDIO_DB_UNITY;
-		}
+		cmdstr(sp + 6, nulstr, nulstr, arg, sizeof arg, EX_UNSPECIFIED);
+		(void)termaudio_split_volume(arg, &db);
 		(void)play_sound(arg, music, db);
 		return nulstr;
 	}
 
 	if (strncmp(sp, "CACHE_AUDIO:", 12) == 0) {
-		(void)cache_sound(sp + 12);
+		char arg[MAX_PATH + 1];
+
+		(void)cache_sound(cmdstr(sp + 12, nulstr, nulstr, arg, sizeof arg, EX_UNSPECIFIED));
 		return nulstr;
 	}
 

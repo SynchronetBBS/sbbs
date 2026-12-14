@@ -2779,6 +2779,34 @@ static bool is_time_to_run(time_t now, const qhub_t* hub)
 	return true;
 }
 
+static void run_node_daily_event(sbbs_t* sbbs, int node_num)
+{
+	node_t node;
+
+	if (sbbs->getnodedat(node_num, &node, true)) {
+		node.status = NODE_EVENT_RUNNING;
+		sbbs->putnodedat(node_num, &node);
+	}
+	if (sbbs->cfg.node_daily_cmd[0] && !(sbbs->cfg.node_daily_misc & EVENT_DISABLED)) {
+		sbbs->cfg.node_num = node_num;
+		SAFECOPY(sbbs->cfg.node_dir, sbbs->cfg.node_path[node_num - 1]);
+
+		sbbs->lprintf(LOG_INFO, "Running node %d daily event", node_num);
+		sbbs->online = ON_LOCAL;
+		sbbs->logentry("!:", "Run node daily event");
+		const char* cmd = sbbs->cmdstr(sbbs->cfg.node_daily_cmd, nulstr, nulstr, NULL, sbbs->cfg.node_daily_misc);
+		int result = sbbs->external(cmd, EX_OFFLINE | sbbs->cfg.node_daily_misc);
+		sbbs->lprintf(result ? LOG_ERR : LOG_INFO, "Node daily event: '%s' returned %d", cmd, result);
+		sbbs->online = false;
+	}
+	if (sbbs->getnodedat(node_num, &node, true)) {
+		node.misc &= ~NODE_EVENT;
+		node.status = NODE_WFC;
+		node.useron = 0;
+		sbbs->putnodedat(node_num, &node);
+	}
+}
+
 void event_thread(void* arg)
 {
 	char str[MAX_PATH + 1];
@@ -2944,30 +2972,8 @@ void event_thread(void* arg)
 				node.status = NODE_INVALID_STATUS;
 				if (!sbbs->getnodedat(i, &node))
 					continue;
-				if (node.misc & NODE_EVENT && node.status == NODE_WFC) {
-					if (sbbs->getnodedat(i, &node, true)) {
-						node.status = NODE_EVENT_RUNNING;
-						sbbs->putnodedat(i, &node);
-					}
-					if (sbbs->cfg.node_daily_cmd[0] && !(sbbs->cfg.node_daily_misc & EVENT_DISABLED)) {
-						sbbs->cfg.node_num = i;
-						SAFECOPY(sbbs->cfg.node_dir, sbbs->cfg.node_path[i - 1]);
-
-						sbbs->lprintf(LOG_INFO, "Running node %d daily event", i);
-						sbbs->online = ON_LOCAL;
-						sbbs->logentry("!:", "Run node daily event");
-						const char* cmd = sbbs->cmdstr(sbbs->cfg.node_daily_cmd, nulstr, nulstr, NULL, sbbs->cfg.node_daily_misc);
-						int result = sbbs->external(cmd, EX_OFFLINE | sbbs->cfg.node_daily_misc);
-						sbbs->lprintf(result ? LOG_ERR : LOG_INFO, "Node daily event: '%s' returned %d", cmd, result);
-						sbbs->online = false;
-					}
-					if (sbbs->getnodedat(i, &node, true)) {
-						node.misc &= ~NODE_EVENT;
-						node.status = NODE_WFC;
-						node.useron = 0;
-						sbbs->putnodedat(i, &node);
-					}
-				}
+				if (node.misc & NODE_EVENT && node.status == NODE_WFC)
+					run_node_daily_event(sbbs, i);
 			}
 			sbbs->event_code = nulstr;
 
@@ -4526,24 +4532,14 @@ void node_thread(void* arg)
 		sbbs->daily_maint();
 	}
 
-#if 0   /* this is handled in the event_thread now */
-	// Node Daily Event
-	sbbs->getnodedat(sbbs->cfg.node_num, &node, 0);
-	if (node.misc & NODE_EVENT) {
-		sbbs->getnodedat(sbbs->cfg.node_num, &node, 1);
-		node.status = NODE_EVENT_RUNNING;
-		sbbs->putnodedat(sbbs->cfg.node_num, &node);
-		if (sbbs->cfg.node_daily[0]) {
-			sbbs->logentry("!:", "Run node daily event");
-			sbbs->external(
-				sbbs->cmdstr(sbbs->cfg.node_daily, nulstr, nulstr, NULL)
-				, EX_OFFLINE);
+	// Without an events thread, nothing else will run this node's daily event
+	if (startup->options & BBS_OPT_NO_EVENTS) {
+		if (sbbs->getnodedat(sbbs->cfg.node_num, &node) && (node.misc & NODE_EVENT)) {
+			sbbs->event_code = "DAILY";
+			run_node_daily_event(sbbs, sbbs->cfg.node_num);
+			sbbs->event_code = nulstr;
 		}
-		sbbs->getnodedat(sbbs->cfg.node_num, &node, 1);
-		node.misc &= ~NODE_EVENT;
-		sbbs->putnodedat(sbbs->cfg.node_num, &node);
 	}
-#endif
 
 	// Wait for all node threads to terminate
 	if (sbbs->input_thread_running || sbbs->output_thread_running

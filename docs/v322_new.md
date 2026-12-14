@@ -36,7 +36,8 @@
   paths (SCFG, scripts, hand editing)
 - New `@SOUND:`, `@MUSIC:`, `@MUSICVOL:`, `@MUSICOFF@`, `@SOUNDOFF@` and
   `@CACHE_AUDIO:` @-codes play sound effects and background music in the
-  user's terminal, from files in `text/sound` (see the README there).
+  user's terminal, from files in `text/sound` or elsewhere (see the README
+  there).
   Terminals that cannot decode audio are detected when the user connects
   and are sent nothing at all. Bounded by `max_sound_file_size` and
   `max_cache_file_size` in `ctrl/main.ini`
@@ -207,6 +208,9 @@
   recycled. To recycle those as a non-root user, give the `sbbs` binary
   the port-binding capability instead (on Linux: build with `libcap-dev`
   installed, then run `make setcap`)
+- New `CODESIGN_IDENTITY` macOS build option signs `sbbs` and `jsexec` with
+  a keychain code-signing identity after linking, so privacy grants such
+  as Full Disk Access (needed for network volumes) survive rebuilds
 
 ## Terminal Server
 
@@ -480,6 +484,9 @@
 - Fix: a recycle or shutdown no longer aborts a running timed event or
   daily maintenance; the server waits for it to finish (up to a minute on
   shutdown)
+- Fix: on an instance with the events thread disabled (`NO_EVENTS`), the
+  node daily event now runs when a node's session ends; the node's
+  "event pending" flag ([E]) was otherwise never cleared
 - Fix: the `%~` command-line specifier (Windows) passed a filename
   containing spaces unquoted when the file has no 8.3 short name
 - Fix: e-mail attachments sent "inline" with a filename (e.g. a photo sent
