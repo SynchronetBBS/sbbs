@@ -604,7 +604,7 @@
 "\1n\1b[\1h\1wN\1n\1b] \1hNew Scan Prompt \1n\1b: \1c%s\r\n"                483 UserDefaultsAskNScan
 "\1n\1b[\1h\1wY\1n\1b] \1hYour Scan Prompt\1n\1b: \1c%s\r\n"                484 UserDefaultsAskSScan
 "\1n\1b[\1h\1wF\1n\1b] \1hAuto File Scan  \1n\1b: \1c%s\r\n"                485 UserDefaultsANFS
-"\1n\1b[\1h\1wR\1n\1b] \1hRemember Sub    \1n\1b: \1c%s\r\n"                486 UserDefaultsRemember
+"\1n\1b[\1h\1wR\1n\1b] \1hRemember Area   \1n\1b: \1c%s\r\n"                486 UserDefaultsRemember
 "\1n\1b[\1h\1wB\1n\1b] \1hBatch Flagging  \1n\1b: \1c%s\r\n"                487 UserDefaultsBatFlag
 "\1n\1b[\1h\1wM\1n\1b] \1hForward Mail    \1n\1b: \1c%s "\                  488 UserDefaultsNetMail
     "\1b(\1c%.37s\1b)\r\n"
