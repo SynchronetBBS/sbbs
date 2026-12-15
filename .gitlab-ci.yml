@@ -121,10 +121,20 @@ include:
       tagname: 'RaspberryPi'
       build_flags: 'CC="ccache cc" CXX="ccache c++" RELEASE=1 NO_ABSOLUTE_RPATH=1'
       has_gtk: "yes"
+      build_doors: "yes"
+      slow_system: 'yes'
+  # Debian arm64 VM (Lima) on a Mac: runs the arm64 valgrind jobs, which
+  # are too slow on the Pi.  Like the Pi, plain char is unsigned here.
+  - local: '.gitlab-ci-unix.yml'
+    inputs:
+      os: 'debian'
+      platform: 'arm64'
+      tagname: 'Linux-aarch64'
+      build_flags: 'CC="ccache cc" CXX="ccache c++" RELEASE=1 NO_ABSOLUTE_RPATH=1'
+      has_gtk: "yes"
       has_valgrind: "yes"
       build_doors: "yes"
       valgrind_pre_exec: "setarch -L"
-      slow_system: 'yes'
   - local: '.gitlab-ci-unix.yml'
     inputs:
       os: "linux"

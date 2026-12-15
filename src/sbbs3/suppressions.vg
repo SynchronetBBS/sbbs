@@ -115,6 +115,13 @@
    obj:*/libpulse*.so*
 }
 {
+   ALSA
+   Memcheck:Leak
+   match-leak-kinds: possible,definite
+   ...
+   obj:*/libasound.so*
+}
+{
    NSPR
    Memcheck:Leak
    match-leak-kinds: definite
