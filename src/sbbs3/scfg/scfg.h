@@ -108,6 +108,7 @@
 		"SIXEL             Terminal supports Sixel graphics\n"                        \
 		"JXL               Terminal displays JPEG XL images\n"                        \
 		"MIDI              Terminal plays MIDI files and the user allows sounds\n"    \
+		"DUMB              Terminal can't move the cursor (no ANSI or PETSCII)\n"     \
 		"ACTIVE INACTIVE DELETED     User account status\n"                           \
 		"PETSCII ASCII CP437 UTF8    Terminal character set\n"                        \
 		"DOS OS2 WIN32 UNIX LINUX    Operating system the BBS is running on\n"        \

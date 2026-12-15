@@ -126,6 +126,7 @@ enum {                              /* Access requirement binaries */
 	, AR_SIXEL  // Terminal reported Sixel graphics support
 	, AR_MIDI   // Terminal can play MIDI files and user allows BBS-initiated sound
 	, AR_JXL    // Terminal can display JPEG XL images
+	, AR_DUMB   // Terminal can't move the cursor (neither ANSI nor PETSCII)
 };
 
 enum ar_type { // Access requirement argument types
@@ -145,6 +146,7 @@ static inline enum ar_type ar_type(int artype)
 		case AR_SIXEL:
 		case AR_MIDI:
 		case AR_JXL:
+		case AR_DUMB:
 		case AR_PETSCII:
 		case AR_ASCII:
 		case AR_UTF8:

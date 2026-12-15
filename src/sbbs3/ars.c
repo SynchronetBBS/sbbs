@@ -528,6 +528,10 @@ uchar* arstr(ushort* count, const char* str, scfg_t* cfg, uchar* ar_buf)
 				artype = AR_JXL;
 				i += 2;
 			}
+			else if (!strnicmp(str + i, "DUMB", 4)) {
+				artype = AR_DUMB;
+				i += 3;
+			}
 
 			if (n != i)        /* one of the above */
 			{

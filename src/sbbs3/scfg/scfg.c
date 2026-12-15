@@ -2026,6 +2026,7 @@ void getar(const char *desc, char *inar, const char* helpbuf)
 				snprintf(opt[i++], MAX_OPLN, "ASCII");
 				snprintf(opt[i++], MAX_OPLN, "CP437");
 				snprintf(opt[i++], MAX_OPLN, "UTF8");
+				snprintf(opt[i++], MAX_OPLN, "DUMB");
 				snprintf(opt[i++], MAX_OPLN, "SOUND");
 				snprintf(opt[i++], MAX_OPLN, "MOUSE");
 				snprintf(opt[i++], MAX_OPLN, "SIXEL");
@@ -2050,6 +2051,9 @@ void getar(const char *desc, char *inar, const char* helpbuf)
 					"`CP437`: Terminal supports the IBM PC (CP437) character set.\n"
 					"\n"
 					"`UTF8`: Terminal supports Unicode with UTF-8 encoding.\n"
+					"\n"
+					"`DUMB`: Terminal can't move the cursor (neither ANSI nor PETSCII),\n"
+					"so has no lightbar menus.\n"
 					"\n"
 					"`SOUND`: Terminal can play sound files and the user has not turned off\n"
 					"BBS-initiated sound.\n"

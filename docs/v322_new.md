@@ -58,6 +58,9 @@
   can display JPEG XL images; `MIDI` when it can play MIDI files and the
   user has not turned sound off, asking SyncTERM the first time it's
   checked (#1406)
+- New `DUMB` ARS keyword: true when the user's terminal can't move the
+  cursor (neither ANSI nor PETSCII), e.g. `@IF:!DUMB@` to show content
+  meant only for lightbar menus
 
 - Optional **internal MQTT 5.0 broker** built into Synchronet (no
   external libmosquitto dependency)

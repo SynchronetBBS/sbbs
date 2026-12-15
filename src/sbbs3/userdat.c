@@ -2433,6 +2433,12 @@ static bool ar_exp(scfg_t* cfg, uchar **ptrptr, user_t* user, client_t* client)
 				else
 					result = !not;
 				break;
+			case AR_DUMB:   /* the settings for which a session gets a plain Terminal */
+				if (user == NULL || (user->misc & ANSI) || (user->misc & CHARSET_FLAGS) == CHARSET_PETSCII)
+					result = not;
+				else
+					result = !not;
+				break;
 			case AR_WIP:
 			case AR_SIXEL:  /* no live terminal */
 			case AR_JXL:
