@@ -3782,7 +3782,8 @@ static bool smtp_client_thread(smtp_t* smtp)
 			fprintf(spy, "%s\n", buf);
 		if (relay_user.number == 0 && dnsbl_result.s_addr && startup->options & MAIL_OPT_DNSBL_THROTTLE)
 			mswait(DNSBL_THROTTLE_VALUE);
-		if (smb_islocked(&smb)) {
+		/* Not per line of message text: each check is a file system lookup */
+		if ((state < SMTP_STATE_DATA_HEADER || strcmp(buf, ".") == 0) && smb_islocked(&smb)) {
 			lprintf(LOG_WARNING, "%04d %-5s %s !MAIL BASE LOCKED: %s"
 					, socket, client.protocol, client_id, smb.last_error);
 			sockprintf(socket, client.protocol, session, smtp_error, "mail base locked");
