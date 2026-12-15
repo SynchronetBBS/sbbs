@@ -66,7 +66,7 @@ while(bbs.online && !js.terminated) {
 	console.clear();
 	console.print((options.header_prefix || "\x01v")
 		+ (options.header || (gettext("Personal Information") + " " + gettext("for")))
-		+ format(options.user_fmt || " \x01V%s #%u\x01v:", user.alias, user.number));
+		+ format(options.user_fmt || " \x01V%s\x01v:", user.alias, user.number), P_WORDWRAP);
 	console.newline(2);
 	if (options.alias === true) {
 		val_item('A', options.text_alias || gettext("Alias"), user.alias);

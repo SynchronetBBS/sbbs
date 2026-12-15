@@ -9,5 +9,5 @@
 Û HYU @BAR:U@NC@UsersNoun@ with access to current dir@BAR@BG @POS:39@BÛ
 ÛÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÛ
 Û HYQ @BAR:Q@NC@Quit@ to @FileNoun@ @Transfer@ @MenuNoun@@BAR@W @POS:39@BÛ
-ÛÛÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÛÛ
+BÛÛN4HW@HINTHERE|C35@NBÛÛN
 Z

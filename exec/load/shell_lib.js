@@ -563,6 +563,18 @@ function file_info()
 	function show_menu()
 	{
 		bbs.menu("xferinfo");
+		// The hints (after the menu, which clears any from before it)
+		var hints = {
+			Y: gettext("Your uploads, downloads and credits"),
+			T: gettext("Download limits and credit awards"),
+			D: gettext("About the current file directory"),
+			V: gettext("BBS software and version details"),
+			U: gettext("Who can access this directory"),
+		};
+		if(typeof console.add_hint == "function") {
+			for(var h in hints)
+				console.add_hint(h, hints[h]);
+		}
 		return bar.refresh() > 0;
 	}
 	var key;
@@ -573,7 +585,7 @@ function file_info()
 		if(!(user.settings & USER_EXPERT))
 			lightbar = show_menu();
 		bbs.nodesync();
-		console.print("\r\n\x01y\x01h" + gettext("File") + " " + gettext("Info") + ": \x01n");
+		console.print("\r\n\x01y\x01h" + gettext("File Transfer Info") + ": \x01n");
 		var cmdkeys = "?TYDVUQ\r";
 		if(lightbar) {	// arrow keys, Tab and Enter select an item
 			key = bar.getkey(cmdkeys);

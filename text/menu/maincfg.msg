@@ -8,7 +8,11 @@
 Û HCI @BAR:I@NCReinitialize new-scan pointers@BAR@WƒBÛ
 Û HCR @BAR:R@NCReload new-scan config & pointers@BAR@ WBÛ
 Û HCW @BAR:W@NCSave new-scan config & pointers@BAR@   WBÛ
+Û²ÄÄÄÄÄÄÄÄÄÄÄÄßÛH4WTogglesNBÛßÄÄÄÄÄÄÄÄÄÄÄÄ²Û
+Û HCCY @BAR:C@NCClear screen per msg @POS:28@state: HY@MSGCLS|L3@@BAR@NB@POS:39@Û
+Û HCAY @BAR:A@NCAsk new scan at logon @POS:28@state: HY@ASKNSCAN|L3@@BAR@NB@POS:39@Û
+Û HCYY @BAR:Y@NCAsk your scan at logon @POS:28@state: HY@ASKSSCAN|L3@@BAR@NB@POS:39@Û
 Û²ÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄ²Û
 Û HCQ @BAR:Q@NC@Quit@ to @Main@/@MessageNoun@ @MenuNoun@@BAR@ @POS:39@WBÛ
-ÛÛÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÜÛÛ
+BÛÛN4HW@HINTHERE|C35@NBÛÛN
 Z

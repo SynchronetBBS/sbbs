@@ -13,6 +13,10 @@ var prompts = bbs.mods.prompts || load(bbs.mods.prompts = {}, "user_info_prompts
 var termdesc = bbs.mods.termdesc || load(bbs.mods.termdesc = {}, "termdesc.js");
 var lang = bbs.mods.lang || load(bbs.mods.lang = {}, "lang.js");
 var options = load("modopts.js", "user_settings", {});
+// show_batch_flagging and show_auto_file_scan (default: false) add those
+// settings, which the File List Config menu (filescancfg.js) also has;
+// show_clear_screen, show_new_scan_prompt and show_your_scan_prompt (default:
+// false) likewise for the Message Scan Config menu's (msgscancfg.js)
 
 prompts.operation = "";
 
@@ -23,33 +27,42 @@ function on_or_off(on)
 
 // Each item's hint: for an on/off setting, the yes/no question that changing
 // it asks (so the one string, and its translation, serves both), with the
-// setting's flag. Built anew for each display of the menu, so the text.dat
-// strings follow a change of language.
+// setting's flag, and a short form for a screen the hint won't fit. Built anew
+// for each display of the menu, so the text.dat strings follow a change of
+// language.
 function item_info()
 {
 	return {
-		A: { hint: gettext("Archive type for QWK packets and batch downloads") },
-		B: { hint: gettext("Prompt for file operations while listing directories"), flag: USER_BATCHFLAG },
+		A: { hint: gettext("Archive type for QWK packets and batch downloads"), short: gettext("Archive type for QWK and downloads") },
+		B: { hint: gettext("Prompt for file operations while listing directories"), flag: USER_BATCHFLAG, short: gettext("Prompt for file actions in listings") },
 		C: { hint: gettext("Clear the screen between messages"), flag: USER_CLRSCRN },
 		D: { hint: gettext("Start each call in quiet mode"), flag: USER_QUIET },
 		E: { hint: bbs.text(bbs.text.UseExternalEditorQ) },
-		F: { hint: gettext("Scan for new files after a new message scan"), flag: USER_ANFSCAN },
-		H: { hint: gettext("Use hot keys (act on a key without Enter)"), flag: USER_COLDKEYS, inverted: true },
+		F: { hint: gettext("Scan for new files after a new message scan"), flag: USER_ANFSCAN, short: gettext("New file scan after new msg scan") },
+		H: { hint: gettext("Use hot keys (act on a key without Enter)"), flag: USER_COLDKEYS, inverted: true, short: gettext("Act on a key without Enter") },
 		K: { hint: gettext("Choose your command shell (menu set)") },
 		L: { hint: gettext("Choose your language") },
-		M: { hint: bbs.text(bbs.text.ForwardMailQ) },
-		N: { hint: gettext("Ask at logon whether to scan all groups for new messages"), flag: USER_ASK_NSCAN },
+		M: { hint: bbs.text(bbs.text.ForwardMailQ), short: gettext("Forward e-mail to a network address") },
+		N: { hint: gettext("Ask at logon whether to scan all groups for new messages"), flag: USER_ASK_NSCAN, short: gettext("Ask at logon: scan for new msgs?") },
 		P: { hint: gettext("Pause after each screenful"), flag: USER_PAUSE },
-		R: { hint: gettext("Remember your current message and file area between calls"), flag: USER_CURSUB },
-		S: { hint: gettext("Use a spinning cursor while waiting for a key"), flag: USER_SPIN },
-		T: { hint: gettext("Your terminal type, size and character set") },
-		W: { hint: gettext("Change your password and personal information") },
-		X: { hint: gettext("Use expert mode (menus are not displayed automatically)"), flag: USER_EXPERT },
-		Y: { hint: gettext("Ask at logon whether to scan all groups for unread messages to you"), flag: USER_ASK_SSCAN },
-		Z: { hint: gettext("Choose your default file transfer protocol") }
+		R: { hint: gettext("Remember your current message and file area between calls"), flag: USER_CURSUB, short: gettext("Remember your areas between calls") },
+		S: { hint: gettext("Use a spinning cursor while waiting for a key"), flag: USER_SPIN, short: gettext("Spinning cursor while waiting") },
+		T: { hint: gettext("Your terminal type, size and character set"), short: gettext("Terminal type, size and charset") },
+		W: { hint: gettext("Change your password and personal information"), short: gettext("Password and personal information") },
+		X: { hint: gettext("Use expert mode (menus are not displayed automatically)"), flag: USER_EXPERT, short: gettext("Expert: no automatic menus") },
+		Y: { hint: gettext("Ask at logon whether to scan all groups for unread messages to you"), flag: USER_ASK_SSCAN, short: gettext("Ask at logon: scan for msgs to you?") },
+		Z: { hint: gettext("Choose your default file transfer protocol"), short: gettext("Default protocol for downloads") }
 	};
 }
 var info;
+
+// An item's hint for the menu: its short form if the hint won't fit the screen
+function hint(item)
+{
+	if (item.short && item.hint.length >= console.screen_columns)
+		return item.short;
+	return item.hint;
+}
 
 // Asks a yes/no question about an on/off setting: the default answer is the
 // current setting (Yes if it is on, No if it is off), so Enter keeps it
@@ -106,110 +119,114 @@ function display_menu(thisuser)
 	}
 	console.clear();
 	console.aborted = false;
-	console.print(format(bbs.text(bbs.text.UserDefaultsHdr),thisuser.alias,thisuser.number));
+	console.print(format(bbs.text(bbs.text.UserDefaultsHdr),thisuser.alias,thisuser.number), P_WORDWRAP);
 	console.line_counter = 0;	// (the menu is meant to fit one screen)
 	if (bbs.text(bbs.text.UserDefaultsTerminal).length) {
 		keys += 'T';
 		bar.item('T', format(bbs.text(bbs.text.UserDefaultsTerminal)
 			,fit(termdesc.type(/* verbosity: */console.screen_columns < 80 ? 1 : 2, (bbs.sys_status & SS_USERON)
-				&& (thisuser.number == user.number && !user_is_guest) ? undefined : thisuser), room)), info.T.hint);
+				&& (thisuser.number == user.number && !user_is_guest) ? undefined : thisuser), room)), hint(info.T));
 	}
 	if (bbs.text(bbs.text.UserDefaultsCommandSet).length
 		&& main_cfg.shell.length > 1) {
 		keys += 'K';
-		bar.item('K', format(bbs.text(bbs.text.UserDefaultsCommandSet), fit(cmdshell, room)), info.K.hint);
+		bar.item('K', format(bbs.text(bbs.text.UserDefaultsCommandSet), fit(cmdshell, room)), hint(info.K));
 	}
 	if (bbs.text(bbs.text.UserDefaultsLanguage).length && lang.count() > 1) {
 		keys += 'L';
 		bar.item('L', format(bbs.text(bbs.text.UserDefaultsLanguage)
-			,bbs.text(bbs.text.Language), fit(bbs.text(bbs.text.LANG), room)), info.L.hint);
+			,bbs.text(bbs.text.Language), fit(bbs.text(bbs.text.LANG), room)), hint(info.L));
 	}
 	if (bbs.text(bbs.text.UserDefaultsXeditor).length
 		&& Object.getOwnPropertyNames(xtrn_area.editor).length > 0) {
 		keys += 'E';
 		bar.item('E', format(bbs.text(bbs.text.UserDefaultsXeditor)
 			,fit((thisuser.editor && xtrn_area.editor[thisuser.editor])
-				? xtrn_area.editor[thisuser.editor].name : bbs.text(bbs.text.None), room)), info.E.hint);
+				? xtrn_area.editor[thisuser.editor].name : bbs.text(bbs.text.None), room)), hint(info.E));
 	}
 	if (bbs.text(bbs.text.UserDefaultsArcType).length) {
 		keys += 'A';
 		bar.item('A', format(bbs.text(bbs.text.UserDefaultsArcType)
-			,thisuser.temp_file_ext), info.A.hint);
+			,thisuser.temp_file_ext), hint(info.A));
 	}
 	if (bbs.text(bbs.text.UserDefaultsMenuMode).length) {
 		keys += 'X';
 		bar.item('X', format(bbs.text(bbs.text.UserDefaultsMenuMode)
-			,on_or_off(thisuser.settings & USER_EXPERT)), info.X.hint);
+			,on_or_off(thisuser.settings & USER_EXPERT)), hint(info.X));
 	}
 	if (bbs.text(bbs.text.UserDefaultsPause).length) {
 		keys += 'P';
 		bar.item('P', format(bbs.text(bbs.text.UserDefaultsPause)
-			,on_or_off(thisuser.settings & USER_PAUSE)), info.P.hint);
+			,on_or_off(thisuser.settings & USER_PAUSE)), hint(info.P));
 	}
 	if (bbs.text(bbs.text.UserDefaultsHotKey).length) {
 		keys += 'H';
 		bar.item('H', format(bbs.text(bbs.text.UserDefaultsHotKey)
-			,on_or_off(!(thisuser.settings & USER_COLDKEYS))), info.H.hint);
+			,on_or_off(!(thisuser.settings & USER_COLDKEYS))), hint(info.H));
 	}
 	if (bbs.text(bbs.text.UserDefaultsCursor).length) {
 		keys += 'S';
 		bar.item('S', format(bbs.text(bbs.text.UserDefaultsCursor)
-			,curspin), info.S.hint);
+			,curspin), hint(info.S));
 	}
-	if (bbs.text(bbs.text.UserDefaultsCLS).length) {
+	if (options.show_clear_screen && bbs.text(bbs.text.UserDefaultsCLS).length) {
 		keys += 'C';
 		bar.item('C', format(bbs.text(bbs.text.UserDefaultsCLS)
-			,on_or_off(thisuser.settings & USER_CLRSCRN)), info.C.hint);
+			,on_or_off(thisuser.settings & USER_CLRSCRN)), hint(info.C));
 	}
-	if (bbs.text(bbs.text.UserDefaultsAskNScan).length) {
+	if (options.show_new_scan_prompt && bbs.text(bbs.text.UserDefaultsAskNScan).length) {
 		keys += 'N';
 		bar.item('N', format(bbs.text(bbs.text.UserDefaultsAskNScan)
-			,on_or_off(thisuser.settings & USER_ASK_NSCAN)), info.N.hint);
+			,on_or_off(thisuser.settings & USER_ASK_NSCAN)), hint(info.N));
 	}
-	if (bbs.text(bbs.text.UserDefaultsAskSScan).length) {
+	if (options.show_your_scan_prompt && bbs.text(bbs.text.UserDefaultsAskSScan).length) {
 		keys += 'Y';
 		bar.item('Y', format(bbs.text(bbs.text.UserDefaultsAskSScan)
-			,on_or_off(thisuser.settings & USER_ASK_SSCAN)), info.Y.hint);
+			,on_or_off(thisuser.settings & USER_ASK_SSCAN)), hint(info.Y));
 	}
-	if (bbs.text(bbs.text.UserDefaultsANFS).length) {
+	if (options.show_auto_file_scan && bbs.text(bbs.text.UserDefaultsANFS).length) {
 		keys += 'F';
 		bar.item('F', format(bbs.text(bbs.text.UserDefaultsANFS)
-			,on_or_off(thisuser.settings & USER_ANFSCAN)), info.F.hint);
+			,on_or_off(thisuser.settings & USER_ANFSCAN)), hint(info.F));
 	}
 	if (bbs.text(bbs.text.UserDefaultsRemember).length) {
 		keys += 'R';
 		bar.item('R', format(bbs.text(bbs.text.UserDefaultsRemember)
-			,on_or_off(thisuser.settings & USER_CURSUB)), info.R.hint);
+			,on_or_off(thisuser.settings & USER_CURSUB)), hint(info.R));
 	}
-	if (bbs.text(bbs.text.UserDefaultsBatFlag).length) {
+	if (options.show_batch_flagging && bbs.text(bbs.text.UserDefaultsBatFlag).length) {
 		keys += 'B';
 		bar.item('B', format(bbs.text(bbs.text.UserDefaultsBatFlag)
-			,on_or_off(thisuser.settings & USER_BATCHFLAG)), info.B.hint);
+			,on_or_off(thisuser.settings & USER_BATCHFLAG)), hint(info.B));
 	}
 	if (bbs.text(bbs.text.UserDefaultsNetMail).length
 		&& (system.settings & SYS_FWDTONET)) {
 		keys += 'M';
 		bar.item('M', format(bbs.text(bbs.text.UserDefaultsNetMail)
 			,on_or_off(thisuser.settings & USER_NETMAIL)
-			,fit(thisuser.netmail, room - on_or_off(thisuser.settings & USER_NETMAIL).length - 3)), info.M.hint);
+			,fit(thisuser.netmail, room - on_or_off(thisuser.settings & USER_NETMAIL).length - 3)), hint(info.M));
 	}
 	if (bbs.text(bbs.text.UserDefaultsQuiet).length
 		&& (thisuser.security.exemptions & UEXEMPT_QUIET_NODE)) {
 		keys += 'D';
 		bar.item('D', format(bbs.text(bbs.text.UserDefaultsQuiet)
-			,on_or_off(thisuser.settings & USER_QUIET)), info.D.hint);
+			,on_or_off(thisuser.settings & USER_QUIET)), hint(info.D));
 	}
 	if (bbs.text(bbs.text.UserDefaultsProtocol).length) {
 		keys += 'Z';
 		bar.item('Z', format(bbs.text(bbs.text.UserDefaultsProtocol)
 			,fit(protname, room - (autohang ? autohang.length + 1 : 0)) + (autohang ? ' ' : '')
-			,autohang), info.Z.hint);
+			,autohang), hint(info.Z));
 	}
 	if (bbs.text(bbs.text.UserDefaultsPassword).length && !(user_is_guest)) {
 		keys += 'W';
-		bar.item('W', bbs.text(bbs.text.UserDefaultsPassword), info.W.hint);
+		bar.item('W', bbs.text(bbs.text.UserDefaultsPassword), hint(info.W));
 	}
 	bar.show();
+	if (bar.hint_row && console.screen_columns < 80) {	// a blank row between the items and the hint
+		console.newline();
+		bar.hint_row = console.current_row + 1;
+	}
 	var prompt = options.prompt || bbs.text(bbs.text.UserDefaultsWhich);
 	// A prompt with command words (~) is a lightbar too, and its Quit key is
 	// the one that doesn't collide with an item's

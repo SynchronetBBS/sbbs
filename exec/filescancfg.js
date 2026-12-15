@@ -16,6 +16,18 @@ var bar = new (load({}, "menubar.js").MenuBar)();
 function show_menu()
 {
 	bbs.menu(menufile);
+	// The hints (after the menu, which clears any from before it)
+	var hints = {
+		P: gettext("Change the new-scan date/time"),
+		Z: gettext("Default protocol for downloads"),
+		B: gettext("Prompt for file actions in listings"),
+		E: gettext("Show long descriptions in listings"),
+		A: gettext("New file scan after new msg scan"),
+	};
+	if (typeof console.add_hint == "function") {
+		for (var key in hints)
+			console.add_hint(key, hints[key]);
+	}
 	return bar.refresh() > 0;
 }
 
@@ -27,8 +39,8 @@ while(bbs.online && !js.terminated) {
 	if(!(user.settings & USER_EXPERT))
 		lightbar = show_menu();
 	bbs.nodesync();
-	console.print(options.prompt || ("\r\n\x01y\x01h" + gettext("File") + " " + gettext("Config") + ": \x01n"), P_ATCODES);
-	var cmdkeys = "?QBEPZ\r";
+	console.print(options.prompt || ("\r\n\x01y\x01h" + gettext("File List Config") + ": \x01n"), P_ATCODES);
+	var cmdkeys = "?QABEPZ\r";
 	var key;
 	if(lightbar) {	// arrow keys, Tab and Enter select an item
 		key = bar.getkey(cmdkeys);
@@ -63,6 +75,14 @@ while(bbs.online && !js.terminated) {
 			if (user.settings & USER_EXPERT) {
 				console.print("\r\n" + gettext("Extended file description display is now") + ": \x01h", P_WORDWRAP);
 				console.print(bbs.text((user.settings & USER_EXTDESC) ? bbs.text.On : bbs.text.Off));
+				console.newline();
+			}
+			break;
+		case 'A':
+			user.settings ^= USER_ANFSCAN;
+			if (user.settings & USER_EXPERT) {
+				console.print("\r\n" + gettext("Automatic new file scan is now") + ": \x01h", P_WORDWRAP);
+				console.print(bbs.text((user.settings & USER_ANFSCAN) ? bbs.text.On : bbs.text.Off));
 				console.newline();
 			}
 			break;

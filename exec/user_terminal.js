@@ -64,7 +64,7 @@ while(bbs.online && !js.terminated) {
 	console.clear();
 	console.print((options.header_prefix || "\x01v")
 		+ (options.header || (gettext("Terminal Settings") + " " + gettext("for")))
-		+ format(options.user_fmt || " \x01V%s #%u\x01v:", user.alias, user.number));
+		+ format(options.user_fmt || " \x01V%s\x01v:", user.alias, user.number), P_WORDWRAP);
 	console.newline(2);
 	val_item('T', gettext("Type")
 				,termdesc.type(/* verbosity: */1, (bbs.sys_status & SS_USERON)
