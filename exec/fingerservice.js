@@ -261,7 +261,10 @@ if(request.charAt(0)=='?' || request.charAt(0)=='.') {	// Handle "special" reque
 			break;
 
 		case "auto.msg":
-			send_file(system.data_dir + "msgs/auto.msg");
+			var automsg = load({}, "automsg_lib.js").automsg_lib;
+			var info = automsg.read();
+			if(info)
+				write(automsg.heading(info) + strip_ctrl(info.text));
 			break;
 
 		case "sockopts":

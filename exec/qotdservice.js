@@ -24,33 +24,10 @@ function done()
 	exit();
 }
 
-automsg=new File(system.data_dir+"msgs/auto.msg");
-if(!automsg.open("r",true)) {
-	log("Error opening "+system.data_dir+"msgs/auto.msg for read");
+var automsg = load({}, "automsg_lib.js").automsg_lib;
+var info = automsg.read();
+if(!info)
 	write("No AutoMessage set\r\n");
-	done();
-}
-
-while(1) {
-	if(!client.socket.is_connected)
-		done();
-	b=automsg.readBin(1);
-	if(automsg.eof)
-		done();
-	if(b==1) {	// CTRL-A... eat it
-		b=automsg.readBin(1);
-		if(b!=1)
-			continue;
-	}
-	if(b < 32) {
-		switch(b) {
-			case 9:
-			case 10:
-			case 13:
-				break;
-			default:
-				continue;
-		}
-	}
-	write(ascii(b));
-}
+else
+	write(automsg.heading(info) + strip_ctrl(info.text));
+done();

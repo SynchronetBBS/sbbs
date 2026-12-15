@@ -259,13 +259,10 @@ if (!(bbs.sys_status&SS_RLOGIN) || options.rlogin_xtrn_logon !== false) {
 		bbs.mods.logonlist_lib.add();
 
 	// Auto-message
-	const auto_msg = system.data_dir + "msgs/auto.msg"
-	if(file_size(auto_msg)>0) {
-		var pmode = P_NOATCODES|P_WORDWRAP;
-		if(options.center_automsg)
-			pmode |= P_CENTER;
-		console.printfile(auto_msg, pmode);
-	}
+	var pmode = P_NOATCODES|P_WORDWRAP;
+	if(options.center_automsg)
+		pmode |= P_CENTER;
+	load({}, "automsg_lib.js").automsg_lib.show(pmode, options.center_automsg_heading);
 	console.crlf();
 
 	if(options.show_avatar && console.term_supports(USER_ANSI)) {

@@ -5,8 +5,6 @@
 //   prompt
 //   sysop_prompt
 //   intro
-//   header_fmt
-//   user_fmt
 //   line_fmt
 //   max_line_len
 //   backup_level
@@ -17,6 +15,7 @@
 
 require("userdefs.js", 'UFLAG_W');
 require("sbbsdefs.js", 'P_NOABORT');
+require("automsg_lib.js", "automsg_lib");
 
 var options = load('modopts.js', "automsg");
 if(!options)
@@ -35,7 +34,6 @@ if(options.meme) {
 function automsg()
 {
 	const fmt = options.line_fmt || " > %.79s\r\n";
-	var automsg = system.data_dir + "msgs/auto.msg";
 	while(bbs.online && !js.termiated && !console.aborted) {
 		bbs.nodesync();
 		console.cmd_keys = "RWD";
@@ -49,7 +47,7 @@ function automsg()
 		console.cmd_keys = "";
 		switch(ch) {
 			case 'R':
-				console.printfile(automsg,P_NOABORT|P_NOATCODES|P_WORDWRAP|P_NOERROR);
+				automsg_lib.show(P_NOABORT|P_NOATCODES|P_WORDWRAP|P_NOERROR);
 				break;
 			case 'W':
 				if(user.security.restrictions&UREST_AUTO_MESSAGE) {
@@ -81,25 +79,13 @@ function automsg()
 						if(!console.noyes(bbs.text(bbs.text.AnonymousQ)))
 							anon = true;
 					}
-					if(typeof options.backup_level == "number")
-						file_backup(automsg, Number(options.backup_level));
-					var file = new File(automsg);
-					if(!file.open("w")) {
-						alert("Error " + file.error + " opening " + file.name);
+					if(!automsg_lib.write(buf, anon, typeof options.backup_level == "number" ? Number(options.backup_level) : undefined))
 						return;
-					}
-					var tmp = format(options.user_fmt || "%s #%d", user.alias, user.number);
-					if(anon)
-						tmp = bbs.text(bbs.text.Anonymous);
-					str = format(options.header_fmt || bbs.text(bbs.text.AutoMsgBy), tmp, system.timestr());
-					file.write(str);
-					file.write(buf);
-					file.close();
 				}
 				break;
 			case 'D':
-				if(user.is_sysop && !console.noyes(format(bbs.text(bbs.text.DeleteTextFileQ), automsg)))
-					file_remove(automsg);
+				if(user.is_sysop && !console.noyes(format(bbs.text(bbs.text.DeleteTextFileQ), automsg_lib.msg_file)))
+					automsg_lib.remove();
 				break;
 			case '\r':
 				console.crlf();

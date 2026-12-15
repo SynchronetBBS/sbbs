@@ -214,7 +214,10 @@ switch(request) {
 		break;
 
 	case "automsg":
-		send_file(system.data_dir + "msgs/auto.msg");
+		var automsg = load({}, "automsg_lib.js").automsg_lib;
+		var info = automsg.read();
+		if(info)
+			write(automsg.heading(info) + strip_ctrl(info.text));
 		break;
 
 	case "ver":
