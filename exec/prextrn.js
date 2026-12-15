@@ -65,6 +65,15 @@ function exec_xtrn_pre(prog)
 		eval(options.eval_before_exec);
 	}
 
+	// Looping ambience while the program runs ([xtrn:code] section only)
+	var prog_options = load("modopts.js", "xtrn:" + prog.code);
+	if (prog_options && prog_options.music) {
+		// play_music() only uploads files up to max_sound_file_size; larger
+		// ones (up to max_cache_file_size) must be preloaded into the cache
+		console.cache_sound(prog_options.music);
+		console.play_music(prog_options.music, prog_options.music_volume);
+	}
+
 	load('fonts.js', 'xtrn:' + prog.code);
 }
 
