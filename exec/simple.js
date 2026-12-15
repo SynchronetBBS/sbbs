@@ -63,15 +63,16 @@ function get_command(menu)
 		}
 		return "";
 	}
-	console.newline();
-	console.line_counter = 0;
+	// The menu can't be used once a command is chosen: start it on a clear
+	// screen (without a pause, as nothing past the menu is unread)
+	console.clear(false);
 	bbs.log_key(key);
 	return key;
 }
 
 function send_email()
 {
-	console.putmsg("\r\n\x01b\x01hSend E-mail to (User name or number): \x01n", P_WORDWRAP);
+	console.putmsg("\x01/\x01b\x01hSend E-mail to (User name or number): \x01n", P_WORDWRAP);
 	var name = console.getstr(40, K_UPRLWR | K_TRIM);
 	if (!name)
 		return;
@@ -98,6 +99,12 @@ function new_msg_scan()
 	bbs.scan_subs(SCAN_NEW, /* all: */true);
 }
 
+function text_msg_scan()
+{
+	console.print("\x01l\x01b\x01hSearching for text in messages...\r\n");
+	bbs.scan_subs(SCAN_FIND, /* all: */true);
+}
+
 function your_msg_scan()
 {
 	console.print("\x01l\x01b\x01hScanning for your messages...\r\n");
@@ -112,10 +119,9 @@ function list_area()
 
 function new_file_scan()
 {
-	console.crlf();
 	if (!console.yesno("\x01b\x01hUse \x01c" + bbs.atcode("NEWFILETIME") + "\x01b for new file scan date/time", P_WORDWRAP)) {
 		var t = bbs.get_newscantime(bbs.new_file_time);
-		if (t === null)
+		if (typeof t != "number")	// not changed
 			return;
 		bbs.new_file_time = t;
 	}
@@ -128,7 +134,7 @@ function download()
 		bbs.batch_download();
 		return;
 	}
-	console.putmsg("\r\nEnter the filename or wildcard to download\r\n", P_WORDWRAP);
+	console.putmsg("\x01/Enter the filename or wildcard to download\r\n", P_WORDWRAP);
 	var spec = bbs.get_filespec();
 	if (spec)
 		shell.view_file_info(FI_DOWNLOAD, spec);
@@ -166,6 +172,7 @@ var send_menu = {
 		E: send_email,
 		P: post_message,
 		N: function () { shell.send_netmail(); },
+		A: function () { bbs.auto_msg(); },
 	},
 };
 
@@ -179,6 +186,7 @@ var read_menu = {
 		B: function () { bbs.text_sec(); },
 		N: new_msg_scan,
 		Y: your_msg_scan,
+		S: text_msg_scan,
 		C: function () { run_script("msgscancfg.js"); },
 	},
 };
@@ -189,14 +197,20 @@ var file_menu = {
 	command: {
 		A: list_area,
 		N: new_file_scan,
+		P: function () {	// the menu's new-scan date/time, not shown as a key
+			var t = bbs.get_newscantime(bbs.new_file_time);
+			if (typeof t == "number")
+				bbs.new_file_time = t;
+		},
 		F: function () {
-			console.putmsg("\r\n\x01c\x01hFind Text in File Descriptions (no wildcards)\r\n", P_WORDWRAP);
+			console.putmsg("\x01/\x01c\x01hFind Text in File Descriptions (no wildcards)\r\n", P_WORDWRAP);
 			bbs.scan_dirs(FL_FINDDESC, /* all: */true);
 		},
 		S: function () {
-			console.print("\r\n\x01c\x01hSearch for Filename(s)\r\n");
+			console.print("\x01/\x01c\x01hSearch for Filename(s)\r\n");
 			bbs.scan_dirs(FL_NO_HDR, /* all: */true);
 		},
+		C: function () { run_script("filescancfg.js"); },
 	},
 };
 
