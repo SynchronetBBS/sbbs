@@ -452,7 +452,7 @@ bool sbbs_t::pack_qwk(char *packet, uint *msgcnt, bool prepack, enum qwkjob_resu
 					if (subscan[usrsub[i][j]].last > lastmsg)
 						subscan[usrsub[i][j]].last = lastmsg;
 					if (online == ON_REMOTE)
-						bprintf(text[NScanStatusFmt]
+						bprintf(text[term->cols < TERM_COLS_DEFAULT ? NScanStatusNarrowFmt : NScanStatusFmt]
 						        , cfg.grp[cfg.sub[usrsub[i][j]]->grp]->sname
 						        , cfg.sub[usrsub[i][j]]->lname, 0L, msgs);
 					continue;
@@ -477,7 +477,7 @@ bool sbbs_t::pack_qwk(char *packet, uint *msgcnt, bool prepack, enum qwkjob_resu
 				post = loadposts(&posts, usrsub[i][j], subscan[usrsub[i][j]].ptr, k, NULL);
 
 				if (online == ON_REMOTE)
-					bprintf(text[NScanStatusFmt]
+					bprintf(text[term->cols < TERM_COLS_DEFAULT ? NScanStatusNarrowFmt : NScanStatusFmt]
 					        , cfg.grp[cfg.sub[usrsub[i][j]]->grp]->sname
 					        , cfg.sub[usrsub[i][j]]->lname, posts, msgs);
 				if (!posts)  { /* no new messages */

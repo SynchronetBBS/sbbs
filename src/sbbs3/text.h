@@ -1032,6 +1032,15 @@ enum text {
 	,NoMessageToQuote
 	,FileInfoOpPrompt
 	,ContinuePrompt
+	,MailWaitingLstNarrowFmt
+	,MsgLstNarrowHdr
+	,NScanStatusNarrowFmt
+	,SearchSubNarrowFmt
+	,SubMsgLstNarrowFmt
+	,BoxHdrLibNarrow
+	,BoxHdrDirNarrow
+	,BoxHdrFilesNarrow
+	,UserListNarrowFmt
 
 	,TOTAL_TEXT
 };

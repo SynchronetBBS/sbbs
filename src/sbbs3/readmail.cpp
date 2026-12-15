@@ -148,7 +148,7 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 		if (which == MAIL_SENT)
 			bprintf(P_WORDWRAP, text[MailSentLstHdr], order);
 		else if (which == MAIL_ALL)
-			bprintf(text[MailOnSystemLstHdr], order);
+			bprintf(text[term->cols < TERM_COLS_DEFAULT ? MsgLstNarrowHdr : MailOnSystemLstHdr], order);
 		else
 			bprintf(text[MailWaitingLstHdr], order);
 
@@ -160,7 +160,7 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 			if (loadmsg(&msg, mail[smb.curmsg].number) < 1)
 				continue;
 			smb_unlockmsghdr(&smb, &msg);
-			list_msg(&msg, MailWaitingLstFmt, smb.curmsg + 1
+			list_msg(&msg, term->cols < TERM_COLS_DEFAULT ? MailWaitingLstNarrowFmt : MailWaitingLstFmt, smb.curmsg + 1
 			         , which == MAIL_SENT ? msg_to(&msg) : msg.from, NULL
 			         , mail_listing_flag(&msg)
 			         , which != MAIL_SENT && (msg.hdr.attr & MSG_ANONYMOUS) && !useron_is_sysop());
@@ -512,7 +512,7 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 				if (which == MAIL_SENT)
 					bprintf(P_WORDWRAP, text[MailSentLstHdr], order);
 				else if (which == MAIL_ALL)
-					bprintf(text[MailOnSystemLstHdr], order);
+					bprintf(text[term->cols < TERM_COLS_DEFAULT ? MsgLstNarrowHdr : MailOnSystemLstHdr], order);
 				else
 					bprintf(text[MailWaitingLstHdr], order);
 				for (u = i; u < smb.msgs && !msgabort(); u++) {
@@ -524,11 +524,11 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 						continue;
 					smb_unlockmsghdr(&smb, &msg);
 					if (which == MAIL_ALL)
-						list_msg(&msg, MailOnSystemLstFmt
+						list_msg(&msg, term->cols < TERM_COLS_DEFAULT ? SubMsgLstNarrowFmt : MailOnSystemLstFmt
 						         , u + 1, msg.from, msg_to(&msg)
 						         , mail_listing_flag(&msg));
 					else
-						list_msg(&msg, MailWaitingLstFmt, u + 1
+						list_msg(&msg, term->cols < TERM_COLS_DEFAULT ? MailWaitingLstNarrowFmt : MailWaitingLstFmt, u + 1
 						         , which == MAIL_SENT ? msg_to(&msg) : msg.from, NULL
 						         , mail_listing_flag(&msg)
 						         , which != MAIL_SENT && (msg.hdr.attr & MSG_ANONYMOUS) && !useron_is_sysop());
@@ -710,14 +710,15 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 				u = smb.curmsg;
 				if (u)
 					u++;
-				v = u + 10;
+				// The narrow list formats take 2 lines a message; a header and the prompt
+				v = u + list_fit(10, term->cols < TERM_COLS_DEFAULT ? 2 : 1, 7);
 				if (v > smb.msgs)
 					v = smb.msgs;
 
 				if (which == MAIL_SENT)
 					bprintf(P_WORDWRAP, text[MailSentLstHdr], order);
 				else if (which == MAIL_ALL)
-					bprintf(text[MailOnSystemLstHdr], order);
+					bprintf(text[term->cols < TERM_COLS_DEFAULT ? MsgLstNarrowHdr : MailOnSystemLstHdr], order);
 				else
 					bprintf(text[MailWaitingLstHdr], order);
 				for (; u < v; u++) {
@@ -729,11 +730,11 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 						continue;
 					smb_unlockmsghdr(&smb, &msg);
 					if (which == MAIL_ALL)
-						list_msg(&msg, MailOnSystemLstFmt
+						list_msg(&msg, term->cols < TERM_COLS_DEFAULT ? SubMsgLstNarrowFmt : MailOnSystemLstFmt
 						         , u + 1, msg.from, msg_to(&msg)
 						         , mail_listing_flag(&msg));
 					else
-						list_msg(&msg, MailWaitingLstFmt, u + 1
+						list_msg(&msg, term->cols < TERM_COLS_DEFAULT ? MailWaitingLstNarrowFmt : MailWaitingLstFmt, u + 1
 						         , which == MAIL_SENT ? msg_to(&msg) : msg.from, NULL
 						         , mail_listing_flag(&msg)
 						         , which != MAIL_SENT && (msg.hdr.attr & MSG_ANONYMOUS) && !useron_is_sysop());
@@ -902,16 +903,16 @@ int sbbs_t::searchmail(mail_t *mail, int start, int msgs, int which, const char 
 				if (which == MAIL_SENT)
 					bprintf(P_WORDWRAP, text[MailSentLstHdr], order);
 				else if (which == MAIL_ALL)
-					bprintf(text[MailOnSystemLstHdr], order);
+					bprintf(text[term->cols < TERM_COLS_DEFAULT ? MsgLstNarrowHdr : MailOnSystemLstHdr], order);
 				else
 					bprintf(text[MailWaitingLstHdr], order);
 			}
 			if (which == MAIL_ALL)
-				list_msg(&msg, MailOnSystemLstFmt
+				list_msg(&msg, term->cols < TERM_COLS_DEFAULT ? SubMsgLstNarrowFmt : MailOnSystemLstFmt
 				         , l + 1, msg.from, msg_to(&msg)
 				         , mail_listing_flag(&msg));
 			else
-				list_msg(&msg, MailWaitingLstFmt, l + 1
+				list_msg(&msg, term->cols < TERM_COLS_DEFAULT ? MailWaitingLstNarrowFmt : MailWaitingLstFmt, l + 1
 				         , which == MAIL_SENT ? msg_to(&msg) : msg.from, NULL
 				         , mail_listing_flag(&msg)
 				         , which != MAIL_SENT && (msg.hdr.attr & MSG_ANONYMOUS) && !useron_is_sysop());

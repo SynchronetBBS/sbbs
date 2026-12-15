@@ -1039,15 +1039,34 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 		return str;
 	}
 
-	if (!strcmp(sp, "DATETIME"))
-		return timestr(time(NULL));
-
-	if (!strcmp(sp, "DATETIME_UTC"))
-		return timestr(time(NULL) - (xpTimeZone_local() * 60));
-
-	if (!strcmp(sp, "DATETIMEZONE")) {
-		char zone[32];
-		safe_snprintf(str, maxlen, "%s %s", timestr(time(NULL)), smb_zonestr(sys_timezone(&cfg), zone));
+	if (code_match(sp, "DATETIME", &param) || code_match(sp, "DATETIME_UTC", &param)
+	    || code_match(sp, "DATETIMEZONE", &param)) {
+		char        zonebuf[32];
+		const char* zone = "";
+		now = time(NULL);
+		if (strncmp(sp, "DATETIME_UTC", 12) == 0)
+			now -= xpTimeZone_local() * 60;
+		else if (strncmp(sp, "DATETIMEZONE", 12) == 0)
+			zone = smb_zonestr(sys_timezone(&cfg), zonebuf);
+		safe_snprintf(str, maxlen, "%s%s%s", timestr(now), *zone ? " " : "", zone);
+		// :A (auto-fit): the short date and hh:mm if the full date/time would reach the last column
+		struct tm tm;
+		if (toupper(param) == 'A' && term->column + term->bstrlen(str) >= cols && localtime_r(&now, &tm) != NULL) {
+			// "pm" (without the space), shortened to "p" if that won't fit either
+			char ampm[32] = "";
+			if (!(cfg.sys_misc & SM_MILITARY))
+				SAFECOPY(ampm, text[tm.tm_hour >= 12 ? PM : AM]);
+			truncsp(ampm);
+			const char* p = ampm;
+			SKIP_WHITESPACE(p);
+			for (int len = strlen(p); ; len = 1) {
+				safe_snprintf(str, maxlen, "%s %02u:%02u%.*s%s%s", datestr(now)
+				              , (cfg.sys_misc & SM_MILITARY) ? tm.tm_hour : tm.tm_hour % 12 == 0 ? 12 : tm.tm_hour % 12
+				              , tm.tm_min, len, p, *zone ? " " : "", zone);
+				if (len <= 1 || term->column + term->bstrlen(str) < cols)
+					break;
+			}
+		}
 		return str;
 	}
 

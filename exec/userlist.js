@@ -20,7 +20,10 @@ function aborted()
 function print_user(u)
 {
 	var name = format("%s #%u", u.alias, u.number);
-	console.print(format(bbs.text(UserListFmt)
+	var fmt = bbs.text(UserListFmt);
+	if(console.screen_columns < 80 && typeof UserListNarrowFmt == "number" && bbs.text(UserListNarrowFmt))
+		fmt = bbs.text(UserListNarrowFmt);
+	console.print(format(fmt
 		,name
 		,system.settings & SYS_LISTLOC ? u.location : u.note
 		,system.datestr(u.stats.laston_date)
@@ -28,7 +31,7 @@ function print_user(u)
 	));
 }
 
-console.mnemonics("Sort by User ~Name, ~Last-on Date or [#]: ");
+console.mnemonics("Sort by ~Name, ~Last-on Date or [#]: ");
 var sort = console.getkeys("NL#\r", 0);
 if(sort == '\r')
 	console.newline();

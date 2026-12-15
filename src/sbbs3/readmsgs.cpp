@@ -80,8 +80,8 @@ int sbbs_t::listmsgs(int subnum, int mode, post_t *post, int start, int posts, b
 			break;
 		smb_unlockmsghdr(&smb, &msg);
 		if (listed == 0)
-			bputs(text[MailOnSystemLstHdr]);
-		list_msg(&msg, SubMsgLstFmt, reading ? (i + 1) : post[i].num
+			bputs(text[term->cols < TERM_COLS_DEFAULT ? MsgLstNarrowHdr : MailOnSystemLstHdr]);
+		list_msg(&msg, term->cols < TERM_COLS_DEFAULT ? SubMsgLstNarrowFmt : SubMsgLstFmt, reading ? (i + 1) : post[i].num
 		         , msg.from, msg.to
 		         , msg_listing_flag(subnum, &msg, &post[i])
 		         , (msg.hdr.attr & MSG_ANONYMOUS) && !sub_op(subnum));
@@ -91,6 +91,19 @@ int sbbs_t::listmsgs(int subnum, int mode, post_t *post, int start, int posts, b
 	}
 
 	return listed;
+}
+
+/****************************************************************************/
+/* The number of list entries (up to max), each item_lines tall, that fit   */
+/* on the screen with other_lines (headers and prompts) also shown          */
+/****************************************************************************/
+int sbbs_t::list_fit(int max, int item_lines, int other_lines)
+{
+	int fit = ((int)term->rows - other_lines) / item_lines;
+
+	if (fit < 1)
+		fit = 1;
+	return fit < max ? fit : max;
 }
 
 void sbbs_t::dump_msghdr(smbmsg_t* msg)
@@ -470,7 +483,7 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 		reset_pause();
 	if ((msgs = getlastmsg(subnum, &last, 0)) == 0) {
 		if (mode & (SCAN_NEW | SCAN_TOYOU))
-			bprintf(text[NScanStatusFmt]
+			bprintf(text[term->cols < TERM_COLS_DEFAULT ? NScanStatusNarrowFmt : NScanStatusFmt]
 			        , cfg.grp[cfg.sub[subnum]->grp]->sname, cfg.sub[subnum]->lname, 0L, 0L);
 		else if (!(mode & SCAN_POLLS))
 			bprintf(text[NoMsgsOnSub]
@@ -482,7 +495,7 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 			subscan[subnum].ptr = last;
 		if (subscan[subnum].last > last)
 			subscan[subnum].last = last;
-		bprintf(text[NScanStatusFmt]
+		bprintf(text[term->cols < TERM_COLS_DEFAULT ? NScanStatusNarrowFmt : NScanStatusFmt]
 		        , cfg.grp[cfg.sub[subnum]->grp]->sname, cfg.sub[subnum]->lname, 0L, msgs);
 		return 0;
 	}
@@ -517,7 +530,7 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 			if (subscan[subnum].ptr < post[smb.curmsg].idx.number)
 				break;
 		reset_pause();
-		bprintf(text[NScanStatusFmt]
+		bprintf(text[term->cols < TERM_COLS_DEFAULT ? NScanStatusNarrowFmt : NScanStatusFmt]
 		        , cfg.grp[cfg.sub[subnum]->grp]->sname, cfg.sub[subnum]->lname, smb.msgs - smb.curmsg, msgs);
 		if (!smb.msgs) {       /* no messages at all */
 			smb_close(&smb);
@@ -539,7 +552,7 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 		term->cleartoeol();
 		reset_pause();
 		if (mode & SCAN_TOYOU)
-			bprintf(text[NScanStatusFmt]
+			bprintf(text[term->cols < TERM_COLS_DEFAULT ? NScanStatusNarrowFmt : NScanStatusFmt]
 			        , cfg.grp[cfg.sub[subnum]->grp]->sname, cfg.sub[subnum]->lname, smb.msgs, msgs);
 		if (!smb.msgs) {
 			if (!(mode & (SCAN_TOYOU | SCAN_POLLS)))
@@ -550,7 +563,7 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 			return 0;
 		}
 		if (mode & SCAN_FIND) {
-			bprintf(text[SearchSubFmt]
+			bprintf(text[term->cols < TERM_COLS_DEFAULT ? SearchSubNarrowFmt : SearchSubFmt]
 			        , cfg.grp[cfg.sub[subnum]->grp]->sname, cfg.sub[subnum]->lname, smb.msgs);
 			domsg = 1;
 			smb.curmsg = 0;
@@ -1131,7 +1144,8 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 					done = 1;
 					break;
 				}
-				u = smb.curmsg + 11;
+				// The narrow list format takes 2 lines a message; the prompt follows
+				u = smb.curmsg + 1 + list_fit(10, term->cols < TERM_COLS_DEFAULT ? 2 : 1, 4);
 				if (u > smb.msgs)
 					u = smb.msgs;
 				listmsgs(subnum, 0, post, smb.curmsg + 1, u);
@@ -1740,7 +1754,7 @@ int sbbs_t::listsub(int subnum, int mode, int start, const char* search)
 	uint usub = getusrsub(subnum);
 	SAFEPRINTF4(grp, "%*s[%u] %s", DEC_DIGITS(usrgrps) - DEC_DIGITS(ugrp), "", ugrp, cfg.grp[cfg.sub[subnum]->grp]->sname);
 	SAFEPRINTF4(sub, "%*s[%u] %s", DEC_DIGITS(usrsubs[ugrp - 1]) - DEC_DIGITS(usub), "", usub, cfg.sub[subnum]->lname);
-	bprintf(text[SearchSubFmt], grp, sub, total);
+	bprintf(text[term->cols < TERM_COLS_DEFAULT ? SearchSubNarrowFmt : SearchSubFmt], grp, sub, total);
 	if (posts) {
 		if (mode & SCAN_FIND)
 			displayed = searchposts(subnum, post, start, posts, search);
@@ -1793,8 +1807,8 @@ int sbbs_t::searchposts(int subnum, post_t *post, int start, int posts
 		const char* fields[3] = { buf, msg.subj, msg.tags };
 		if (expr != NULL && bool_expr_match_fields(expr, fields, 3)) {
 			if (!found)
-				bputs(text[MailOnSystemLstHdr]);
-			list_msg(&msg, SubMsgLstFmt, l + 1
+				bputs(text[term->cols < TERM_COLS_DEFAULT ? MsgLstNarrowHdr : MailOnSystemLstHdr]);
+			list_msg(&msg, term->cols < TERM_COLS_DEFAULT ? SubMsgLstNarrowFmt : SubMsgLstFmt, l + 1
 			         , msg.from, msg.to
 			         , msg_listing_flag(subnum, &msg, &post[l])
 			         , (msg.hdr.attr & MSG_ANONYMOUS) && !sub_op(subnum));
@@ -1846,9 +1860,9 @@ int sbbs_t::showposts_toyou(int subnum, post_t *post, uint start, int posts, int
 		if ((useron.number == 1 && !stricmp(msg.to, "sysop") && !msg.from_net.type)
 		    || !stricmp(msg.to, useron.alias) || !stricmp(msg.to, useron.name)) {
 			if (!found)
-				bputs(text[MailOnSystemLstHdr]);
+				bputs(text[term->cols < TERM_COLS_DEFAULT ? MsgLstNarrowHdr : MailOnSystemLstHdr]);
 			found++;
-			list_msg(&msg, SubMsgLstFmt, l + 1
+			list_msg(&msg, term->cols < TERM_COLS_DEFAULT ? SubMsgLstNarrowFmt : SubMsgLstFmt, l + 1
 			         , msg.from, msg.to
 			         , msg_listing_flag(subnum, &msg, &post[l])
 			         , (msg.hdr.attr & MSG_ANONYMOUS) && !useron_is_sysop());

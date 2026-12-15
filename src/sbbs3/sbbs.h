@@ -1211,6 +1211,7 @@ public:
 	bool	scanposts_inside = false;
 	int		listsub(int subnum, int mode, int start, const char* search);
 	int		listmsgs(int subnum, int mode, post_t* post, int start, int posts, bool reading = true);
+	int		list_fit(int max, int item_lines, int other_lines);
 	int		searchposts(int subnum, post_t* post, int start, int msgs, const char* find);
 	int		showposts_toyou(int subnum, post_t* post, uint start, int posts, int mode=0);
 	void	show_thread(uint32_t msgnum, post_t* post, unsigned curmsg, int thread_depth = 0, uint64_t reply_mask = 0);

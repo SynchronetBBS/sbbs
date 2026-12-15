@@ -257,7 +257,10 @@ if(!mqtt.subscribe(terminal_topic)) {
 	alert(format("Subscribe to '%s' error: %s", terminal_topic, mqtt.error_str));
 	exit(1);
 }
-printf("on node " + node_num + ": Ctrl-C to Abort ***\r\n");
+if(js.global.console && console.screen_columns < 80)
+	printf("on node %u ***\r\nCtrl-C to Abort\r\n", node_num);
+else
+	printf("on node %u: Ctrl-C to Abort ***\r\n", node_num);
 
 try {
 	while(!js.terminated) {

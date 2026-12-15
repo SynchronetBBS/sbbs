@@ -633,6 +633,14 @@ bool sbbs_t::answer()
 		}
 		rioctl(IOFI);       /* flush input buffer */
 		safe_snprintf(str, sizeof(str), "%s  %s", VERSION_NOTICE, COPYRIGHT_NOTICE);
+		// The width is known here only when the client reported it (e.g. Telnet NAWS)
+		auto show_notice = [&]() {
+			if (term->cols < TERM_COLS_DEFAULT) {
+				term->center(VERSION_NOTICE);
+				term->center(COPYRIGHT_NOTICE);
+			} else
+				term->center(str, P_80COLS);
+		};
 		if (strcmp(terminal, "PETSCII") == 0) {
 			autoterm |= PETSCII;
 			update_terminal(this);
@@ -641,7 +649,7 @@ bool sbbs_t::answer()
 			SAFECOPY(terminal, "PETSCII");
 			reset_pause();
 			cls();
-			term->center(str, P_80COLS);
+			show_notice();
 		} else {    /* ANSI+ terminal detection */
 			/*
 			 * TODO: Once this merges, it would be good to split the "ANSI detection"
@@ -674,7 +682,7 @@ bool sbbs_t::answer()
 			i = l = 0;
 			term->row = 0;
 			reset_pause();
-			term->center(str, P_80COLS);
+			show_notice();
 
 			while (i++ < 50 && l < (int)sizeof(str) - 1) {     /* wait up to 5 seconds for response */
 				c = incom(100) & 0x7f;

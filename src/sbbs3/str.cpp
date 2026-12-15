@@ -254,14 +254,14 @@ void sbbs_t::userlist(int mode)
 				return;
 			}
 			snprintf(name, sizeof name, "%s #%d", user.alias, i);
-			snprintf(line[j], 128, text[UserListFmt], name
+			snprintf(line[j], 128, text[term->cols < TERM_COLS_DEFAULT ? UserListNarrowFmt : UserListFmt], name
 			         , cfg.sys_misc & SM_LISTLOC ? user.location : user.note
 			         , datestr(user.laston, tmp)
 			         , user.connection);
 		}
 		else {
 			snprintf(name, sizeof name, "%s #%u", user.alias, i);
-			bprintf(text[UserListFmt], name
+			bprintf(text[term->cols < TERM_COLS_DEFAULT ? UserListNarrowFmt : UserListFmt], name
 			        , cfg.sys_misc & SM_LISTLOC ? user.location : user.note
 			        , datestr(user.laston, tmp)
 			        , user.connection);
@@ -830,6 +830,16 @@ bool sbbs_t::inputnstime(time_t *dt)
 	int       hour;
 	struct tm tm;
 	char      str[256];
+	// Each field's prompt, on a new line (without its leading spaces) if the
+	// prompt and a field of 'width' wouldn't fit on this one
+	auto      prompt = [this](int id, int width) {
+		const char* p = text[id];
+		if (term->column + term->bstrlen(p) + width >= term->cols) {
+			term->newline();
+			SKIP_WHITESPACE(p);
+		}
+		bputs(p);
+	};
 
 	bputs(text[NScanDate]);
 	bputs(timestr(*dt));
@@ -839,7 +849,7 @@ bool sbbs_t::inputnstime(time_t *dt)
 		return FALSE;
 	}
 
-	bputs(text[NScanYear]);
+	prompt(NScanYear, 4);
 	ultoa(tm.tm_year + 1900, str, 10);
 	if (!getstr(str, 4, K_EDIT | K_AUTODEL | K_NUMBER | K_NOCRLF) || sys_status & SS_ABORT) {
 		term->newline();
@@ -852,7 +862,7 @@ bool sbbs_t::inputnstime(time_t *dt)
 	}
 	tm.tm_year -= 1900;   /* tm_year is years since 1900 */
 
-	bputs(text[NScanMonth]);
+	prompt(NScanMonth, 2);
 	ultoa(tm.tm_mon + 1, str, 10);
 	if (!getstr(str, 2, K_EDIT | K_AUTODEL | K_NUMBER | K_NOCRLF) || sys_status & SS_ABORT) {
 		term->newline();
@@ -865,7 +875,7 @@ bool sbbs_t::inputnstime(time_t *dt)
 	}
 	tm.tm_mon--;        /* tm_mon is zero-based */
 
-	bputs(text[NScanDay]);
+	prompt(NScanDay, 2);
 	ultoa(tm.tm_mday, str, 10);
 	if (!getstr(str, 2, K_EDIT | K_AUTODEL | K_NUMBER | K_NOCRLF) || sys_status & SS_ABORT) {
 		term->newline();
@@ -876,8 +886,8 @@ bool sbbs_t::inputnstime(time_t *dt)
 		term->newline();
 		return false;
 	}
-	bputs(text[NScanHour]);
 	bool military = (cfg.sys_misc & SM_MILITARY) != 0;
+	prompt(NScanHour, military ? 2 : 12);
 	if (military)
 		snprintf(str, sizeof str, "%d", tm.tm_hour);
 	else {
@@ -910,7 +920,7 @@ bool sbbs_t::inputnstime(time_t *dt)
 			SAFECOPY(str, orig);
 	}
 
-	bputs(text[NScanMinute]);
+	prompt(NScanMinute, 2);
 	ultoa(tm.tm_min, str, 10);
 	if (!getstr(str, 2, K_EDIT | K_AUTODEL | K_NUMBER | K_NOCRLF) || sys_status & SS_ABORT) {
 		term->newline();
@@ -952,15 +962,15 @@ void sbbs_t::subinfo(int subnum)
 
 	if (!menu("subinfo", P_NOERROR)) {
 		bputs(text[SubInfoHdr]);
-		bprintf(text[SubInfoLongName], cfg.sub[subnum]->lname);
+		bprintf(P_WORDWRAP | P_INDENT, text[SubInfoLongName], cfg.sub[subnum]->lname);
 		bprintf(text[SubInfoShortName], cfg.sub[subnum]->sname);
 		bprintf(text[SubInfoQWKName], cfg.sub[subnum]->qwkname);
 		if (cfg.sub[subnum]->maxmsgs)
 			bprintf(text[SubInfoMaxMsgs], cfg.sub[subnum]->maxmsgs);
 		if (cfg.sub[subnum]->misc & SUB_QNET)
-			bprintf(text[SubInfoTagLine], cfg.sub[subnum]->tagline);
+			bprintf(P_WORDWRAP | P_INDENT, text[SubInfoTagLine], cfg.sub[subnum]->tagline);
 		if (cfg.sub[subnum]->misc & SUB_FIDO)
-			bprintf(text[SubInfoFidoNet]
+			bprintf(P_WORDWRAP | P_INDENT, text[SubInfoFidoNet]
 					, cfg.sub[subnum]->origline
 					, smb_faddrtoa(&cfg.sub[subnum]->faddr, str));
 	}
@@ -978,7 +988,7 @@ void sbbs_t::dirinfo(int dirnum)
 
 	if (!menu("dirinfo", P_NOERROR)) {
 		bputs(text[DirInfoHdr]);
-		bprintf(text[DirInfoLongName], cfg.dir[dirnum]->lname);
+		bprintf(P_WORDWRAP | P_INDENT, text[DirInfoLongName], cfg.dir[dirnum]->lname);
 		bprintf(text[DirInfoShortName], cfg.dir[dirnum]->sname);
 		if (cfg.dir[dirnum]->exts[0])
 			bprintf(text[DirInfoAllowedExts], cfg.dir[dirnum]->exts);
@@ -1095,7 +1105,7 @@ void sbbs_t::sys_info()
 		bprintf(text[SiLogonsToday], ultoac(stats.ltoday, tmp));
 		bprintf(text[SiTotalTime], ultoac(stats.timeon, tmp));
 		bprintf(text[SiTimeToday], ultoac(stats.ttoday, tmp));
-		ver(P_80COLS);
+		ver(P_80COLS | (term->cols < TERM_COLS_DEFAULT ? P_CENTER : 0));
 		term->newline();
 	}
 	const char* fname = "../system";

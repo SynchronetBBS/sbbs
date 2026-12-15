@@ -1022,8 +1022,17 @@ var EditorCommandPrefix=1012;
 var NoMessageToQuote=1013;
 var FileInfoOpPrompt=1014;
 var ContinuePrompt=1015;
+var MailWaitingLstNarrowFmt=1016;
+var MsgLstNarrowHdr=1017;
+var NScanStatusNarrowFmt=1018;
+var SearchSubNarrowFmt=1019;
+var SubMsgLstNarrowFmt=1020;
+var BoxHdrLibNarrow=1021;
+var BoxHdrDirNarrow=1022;
+var BoxHdrFilesNarrow=1023;
+var UserListNarrowFmt=1024;
 
-var TOTAL_TEXT=1015;
+var TOTAL_TEXT=1024;
 
 /* Former names of renamed strings */
 var NScanPmQ=406;

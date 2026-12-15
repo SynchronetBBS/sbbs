@@ -259,29 +259,48 @@ int sbbs_t::listfiles(const int dirnum, const char *filespec, FILE* tofile, cons
 						bputs(text[FileListBatchCommands]);
 					else {
 						cls();
-						d = strlen(cfg.lib[usrlib[i]]->lname) > strlen(cfg.dir[dirnum]->lname) ?
-						    strlen(cfg.lib[usrlib[i]]->lname) + 17
-						    : strlen(cfg.dir[dirnum]->lname) + 17;
-						if (i > 8 || j > 8)
-							d++;
+						// The narrow strings (Lib:, Dir:) on a narrow screen
+						bool narrow = term->cols < TERM_COLS_DEFAULT;
+						int  lib_id = narrow ? BoxHdrLibNarrow : BoxHdrLib;
+						int  dir_id = narrow ? BoxHdrDirNarrow : BoxHdrDir;
+						int  files_id = narrow ? BoxHdrFilesNarrow : BoxHdrFiles;
+						snprintf(hdr, sizeof hdr, text[lib_id], i + 1, cfg.lib[usrlib[i]]->lname);
+						d = term->bstrlen(hdr);
+						snprintf(hdr, sizeof hdr, text[dir_id], j + 1, cfg.dir[dirnum]->lname);
+						if ((int)term->bstrlen(hdr) > d)
+							d = term->bstrlen(hdr);
+						snprintf(hdr, sizeof hdr, text[files_id], file_count);
+						if ((int)term->bstrlen(hdr) > d)
+							d = term->bstrlen(hdr);
+						d++;    // a space before the right border
+						if (d > (int)term->cols - 4)   // the box's 3 border columns, the last column left blank
+							d = term->cols - 4;
+						// A line of the box, with its name shortened to fit
+						auto box_line = [&](int id, int num, const char* name) {
+							snprintf(hdr, sizeof hdr, text[id], num, "");
+							int  room = d - (int)term->bstrlen(hdr);
+							char shortname[LEN_GLNAME + 1];
+							snprintf(shortname, sizeof shortname, "%.*s", room > 0 ? room : 0, name);
+							snprintf(hdr, sizeof hdr, text[id], num, shortname);
+						};
 						attr(cfg.color[clr_filelsthdrbox]);
 						bputs("\xc9\xcd");            /* use to start with \r\n */
 						for (c = 0; c < d; c++)
 							outchar('\xcd');
 						bputs("\xbb\r\n\xba ");
-						snprintf(hdr, sizeof hdr, text[BoxHdrLib], i + 1, cfg.lib[usrlib[i]]->lname);
+						box_line(lib_id, i + 1, cfg.lib[usrlib[i]]->lname);
 						bputs(hdr);
 						for (c = term->bstrlen(hdr); c < d; c++)
 							outchar(' ');
 						attr(cfg.color[clr_filelsthdrbox]);
 						bputs("\xba\r\n\xba ");
-						snprintf(hdr, sizeof hdr, text[BoxHdrDir], j + 1, cfg.dir[dirnum]->lname);
+						box_line(dir_id, j + 1, cfg.dir[dirnum]->lname);
 						bputs(hdr);
 						for (c = term->bstrlen(hdr); c < d; c++)
 							outchar(' ');
 						attr(cfg.color[clr_filelsthdrbox]);
 						bputs("\xba\r\n\xba ");
-						snprintf(hdr, sizeof hdr, text[BoxHdrFiles], file_count);
+						snprintf(hdr, sizeof hdr, text[files_id], file_count);
 						bputs(hdr);
 						for (c = term->bstrlen(hdr); c < d; c++)
 							outchar(' ');
@@ -318,6 +337,8 @@ int sbbs_t::listfiles(const int dirnum, const char *filespec, FILE* tofile, cons
 				else {
 					term->newline();
 					attr(cfg.color[clr_filelstline]);
+					if (c > (int)term->cols - 1)
+						c = term->cols - 1;
 					while (c--)
 						outchar('\xC4');
 					term->newline();
@@ -424,6 +445,7 @@ bool sbbs_t::listfile(file_t* f, const int dirnum, const char *search, const cha
 	bool  exist = true;
 	char* ext = NULL;
 	char  path[MAX_PATH + 1];
+	bool  narrow = term->cols < TERM_COLS_DEFAULT; // extended description below, not indented
 	int   i, j;
 	off_t cdt;
 	int   size_attr = clr_filecdt;
@@ -436,7 +458,7 @@ bool sbbs_t::listfile(file_t* f, const int dirnum, const char *search, const cha
 			FREE_AND_NULL(ext);
 			if (ch != '\0') {
 				ext = f->extdesc;
-				if ((useron.misc & BATCHFLAG) && term->lncntr + extdesclines(ext) >= term->rows - 2 && letter != 'A')
+				if ((useron.misc & BATCHFLAG) && term->lncntr + extdesclines(ext) + narrow >= term->rows - 2 && letter != 'A')
 					return false;
 			}
 		}
@@ -525,7 +547,12 @@ bool sbbs_t::listfile(file_t* f, const int dirnum, const char *search, const cha
 		       || strnicmp(ext, "\0010", 2) == 0
 		       || strnicmp(ext, "\001W", 2) == 0)
 			ext += 2;
-		putmsg(ext, P_INDENT | P_NOATCODES | P_CPM_EOF | P_TRUNCATE | P_AUTO_UTF8);
+		if (narrow) {
+			term->newline();
+			putmsg(ext, P_NOATCODES | P_CPM_EOF | P_TRUNCATE | P_AUTO_UTF8);
+		}
+		else
+			putmsg(ext, P_INDENT | P_NOATCODES | P_CPM_EOF | P_TRUNCATE | P_AUTO_UTF8);
 	}
 	return true;
 }
