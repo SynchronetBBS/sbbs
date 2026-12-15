@@ -125,6 +125,8 @@ int sbbs_t::inkey(int mode, unsigned int timeout)
 	char key = ch;
 	if (mnebar_choose(term->mnebars, term->mnebar_sel, &key, mode))
 		return key;
+	if (!term->click_sounded && mnebar_has_cmd(term->mnebars, toupper(ch)))
+		lightbar_sound(LightbarHotKeySound);
 	return ch;
 }
 
@@ -134,6 +136,17 @@ int sbbs_t::inkey_char(int mode, unsigned int timeout)
 	const int no_input = (mode & K_NUL) ? NOINP : 0; // distinguish between timeout and '\0'
 
 	ch = kbincom(timeout);
+	// Played here, after the mouse report is parsed: the first sound of a
+	// session can wait for a reply from the terminal
+	if (term->hotspot_clicked) {
+		term->hotspot_clicked = false;
+		lightbar_sound(LightbarChooseSound);
+	}
+	term->click_sounded = false;
+	if (ch != NOINP && term->click_keys > 0) {
+		term->click_keys--;
+		term->click_sounded = true;
+	}
 
 	if (sys_status & SS_SYSPAGE)
 		sbbs_beep(400 + sbbs_random(800), ch == NOINP ? 100 : 10);

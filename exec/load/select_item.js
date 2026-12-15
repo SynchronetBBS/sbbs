@@ -68,6 +68,7 @@
 
 require("sbbsdefs.js", "K_NOCRLF");
 require("key_defs.js", "KEY_HOVER");
+require("lightbar_sound.js", "lightbar_sound");
 require("gettext.js", "gettext");
 
 // The last expression searched for (see opts.search), offered as the default
@@ -289,6 +290,7 @@ function select_item(opts)
 			if (choice.hover != cur) {
 				prev = cur;	// (only it and the new default item need repainting)
 				cur = choice.hover;
+				lightbar_sound("hover");
 			}
 			continue;
 		}
@@ -376,14 +378,19 @@ function select_item(opts)
 			// If the page didn't change, only the previous and new default
 			// items (and the prompt) need repainting
 			prev = (top == old_top) ? cur : undefined;
+			if (next != cur)
+				lightbar_sound("move");
 			cur = next;
 			continue;
 		}
 		console.clear_hotspots();
 		if (choice < 0)
 			return -1;
-		if (choice == 0)
+		if (choice == 0) {
+			if (cur >= 0 && !bar)
+				lightbar_sound("choose");
 			return (cur < 0) ? -2 : cur;
+		}
 		return choice - 1;
 	}
 	return -1;

@@ -124,6 +124,9 @@ public:
 	bool        hover_pos_known{false}; // the pointer position (hover_x, hover_y) has been reported since tracking began
 	unsigned    hover_x{0};
 	unsigned    hover_y{0};
+	bool        hotspot_clicked{false};  // a mouse hot-spot was clicked (its sound is yet to be played)
+	unsigned    click_keys{0};           // keys put in the input by a hot-spot click, yet to be read
+	bool        click_sounded{false};    // the key just read is from a hot-spot click (whose sound was played)
 	const std::vector<lightbar>* hover_words{nullptr}; // the prompt's command words being read (default: mnebars)
 
 protected:

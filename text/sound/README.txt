@@ -25,6 +25,16 @@ command shells and external programs section can play a sound or music
 upon entering a section (see the *_sound and *_music keys in
 ctrl/modopts.ini).
 
+Lightbar sounds
+---------------
+lightbar_move.wav clicks when a lightbar's highlight moves (quieter when
+the mouse pointer moved it) and lightbar_choose.wav sounds when an item
+is chosen with Enter, a mouse click or its own key. They are played by
+the LightbarMoveSound, LightbarHoverSound, LightbarChooseSound (Enter or
+a click) and LightbarHotKeySound (an item's key) text strings, which can
+name other files or volumes, or be set to "" (in ctrl/text.ini) for
+silence.
+
 Formats
 -------
 The user's terminal decodes these, not the BBS. WAV, VOC, OGG and FLAC

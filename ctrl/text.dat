@@ -1248,3 +1248,7 @@
 "\1n\1cDir: (%u) %s\1y\1h"                                                 1022 BoxHdrDirNarrow
 "\1n\1cFiles: %u\1y\1h"                                                    1023 BoxHdrFilesNarrow
 "\1n\1h%-18.18s \1n\1m%-11.11s \1h%-8.8s%.0s\r\n"                          1024 UserListNarrowFmt
+"@SOUND:lightbar_move.wav@"                                                 1025 LightbarMoveSound
+"@SOUND:lightbar_move.wav:-9dB@"                                            1026 LightbarHoverSound
+"@SOUND:lightbar_choose.wav@"                                               1027 LightbarChooseSound
+"@SOUND:lightbar_choose.wav@"                                               1028 LightbarHotKeySound

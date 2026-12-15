@@ -31,6 +31,7 @@
 
 require("sbbsdefs.js", "K_UPPER");
 require("key_defs.js", "KEY_HOVER");
+require("lightbar_sound.js", "lightbar_sound");
 require("cga_defs.js", "LIGHTGRAY");
 
 // Lightbars may be turned off in ctrl/modopts.ini: "lightbar = false" in the
@@ -341,6 +342,16 @@ MenuBar.prototype.unhighlight = function()
 	this.draw(this.current, false);
 };
 
+// The index of the item with the hot-key 'key' (-1: none)
+MenuBar.prototype.find_key = function(key)
+{
+	for (var i = 0; i < this.items.length; i++) {
+		if (this.items[i].cmd.toUpperCase() == key.toUpperCase())
+			return i;
+	}
+	return -1;
+};
+
 // The index of the item with the command 'cmd' (-1: none)
 MenuBar.prototype.find = function(cmd)
 {
@@ -434,6 +445,24 @@ MenuBar.prototype.next_in_order = function()
 // command, as Enter does, and the left arrow key is returned unchanged (for
 // the caller to back out of the menu with, if it has somewhere to go)
 MenuBar.prototype.handle = function(key)
+{
+	var before = this.current;
+	var ret = this.handle_key(key);
+
+	if (this.current != before) {
+		if (key == KEY_HOVER)
+			lightbar_sound("hover");
+		else if (ret === '')
+			lightbar_sound("move");
+	} else if (ret && before >= 0 && (key == '\r' || key == KEY_RIGHT)
+		&& ret == this.items[before].cmd)
+		lightbar_sound("choose");
+	if (ret && ret === key && this.find_key(key) >= 0)	// an item's hot-key
+		lightbar_sound("hotkey");
+	return ret;
+};
+
+MenuBar.prototype.handle_key = function(key)
 {
 	var i;
 

@@ -13,6 +13,7 @@ require("sbbsdefs.js", "P_NOABORT");
 require("attr_option.js", "attr_options");
 require("cga_defs.js", "LIGHTGRAY");
 require("key_defs.js", "KEY_HOVER");
+require("lightbar_sound.js", "lightbar_sound");
 
 "use strict";
 
@@ -93,26 +94,34 @@ while(bbs.online && !js.terminated) {
 	console.print("\x01n\x01h\x01>");
 	if(console.aborted)
 		break;
-	if(key == '\r')
+	if(key == '\r') {
+		lightbar_sound("choose");
 		break;
+	}
 	if(key == yes_key) {
 		affirm = true;
+		lightbar_sound("hotkey");
 		break;
 	}
 	if(key == no_key) {
 		affirm = false;
+		lightbar_sound("hotkey");
 		break;
 	}
 	if(key == KEY_HOVER) {
 		var hover = (typeof console.get_hover == "function") ? console.get_hover().toUpperCase() : "";
+		var was = affirm;
 		if(hover == yes_key.toUpperCase())
 			affirm = true;
 		else if(hover == no_key.toUpperCase())
 			affirm = false;
+		if(affirm != was)
+			lightbar_sound("hover");
 		if(hover)	// (else typed: toggles, as any other key)
 			continue;
 	}
 	affirm = !affirm;
+	lightbar_sound("move");
 }
 if(hover_tracking && (console.mouse_mode & MOUSE_MODE_ANY))
 	console.mouse_mode &= ~MOUSE_MODE_ANY;

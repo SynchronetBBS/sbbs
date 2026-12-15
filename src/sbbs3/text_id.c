@@ -1025,4 +1025,8 @@ const char* const text_id[]={
 	,"BoxHdrDirNarrow"
 	,"BoxHdrFilesNarrow"
 	,"UserListNarrowFmt"
+	,"LightbarMoveSound"
+	,"LightbarHoverSound"
+	,"LightbarChooseSound"
+	,"LightbarHotKeySound"
 };

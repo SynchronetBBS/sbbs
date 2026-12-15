@@ -841,6 +841,7 @@ public:
 	void audio_music_volume(float db);
 	bool sound_path(const char* fname, char* path, size_t size);
 	bool play_sound(const char* fname, bool music, float db);
+	void lightbar_sound(int text_id);
 	bool cache_sound(const char* fname);
 	void	clearvars(csi_t *bin);
 	void	freevars(csi_t *bin);

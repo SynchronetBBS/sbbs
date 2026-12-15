@@ -1031,8 +1031,12 @@ var BoxHdrLibNarrow=1021;
 var BoxHdrDirNarrow=1022;
 var BoxHdrFilesNarrow=1023;
 var UserListNarrowFmt=1024;
+var LightbarMoveSound=1025;
+var LightbarHoverSound=1026;
+var LightbarChooseSound=1027;
+var LightbarHotKeySound=1028;
 
-var TOTAL_TEXT=1024;
+var TOTAL_TEXT=1028;
 
 /* Former names of renamed strings */
 var NScanPmQ=406;

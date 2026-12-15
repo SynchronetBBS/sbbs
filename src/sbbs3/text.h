@@ -1041,6 +1041,10 @@ enum text {
 	,BoxHdrDirNarrow
 	,BoxHdrFilesNarrow
 	,UserListNarrowFmt
+	,LightbarMoveSound
+	,LightbarHoverSound
+	,LightbarChooseSound
+	,LightbarHotKeySound
 
 	,TOTAL_TEXT
 };

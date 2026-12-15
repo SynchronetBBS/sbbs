@@ -1030,6 +1030,8 @@ bool ANSI_Terminal::handle_left_press(unsigned x, unsigned y, char& ch, bool& re
 	list_node_t* node = find_hotspot(x, y);
 	if (node != NULL) {
 		struct mouse_hotspot* spot = (struct mouse_hotspot*)node->data;
+		hotspot_clicked = true;
+		click_keys = (unsigned)strlen(spot->cmd) + ((sbbs->pause_inside && spot != pause_hotspot) ? 1 : 0);
 #ifdef _DEBUG
 		{
 			char dbg[128];

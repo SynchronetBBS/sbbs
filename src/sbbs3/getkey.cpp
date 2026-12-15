@@ -127,6 +127,8 @@ char sbbs_t::getkey(int mode)
 						term->backspace();
 					return ch;
 				}
+				if (!term->click_sounded && mnebar_has_cmd(term->mnebars, ch))
+					lightbar_sound(LightbarHotKeySound);
 			}
 			if (mode & K_NUMBER && IS_PRINTABLE(ch) && !IS_DIGIT(ch))
 				continue;
@@ -609,7 +611,7 @@ void sbbs_t::mnebar_select_default(std::vector<lightbar>& bars, int& sel)
 bool sbbs_t::mnebar_has_cmd(const std::vector<lightbar>& bars, char key)
 {
 	for (const lightbar& bar : bars) {
-		if (!bar.cmd.empty() && bar.cmd[0] == key)
+		if (!bar.cmd.empty() && toupper(bar.cmd[0]) == toupper(key))
 			return true;
 	}
 	return false;
@@ -624,11 +626,14 @@ void sbbs_t::mnebar_move(std::vector<lightbar>& bars, int& sel, char key)
 		sel = -1;
 	if (sel >= 0)
 		mnebar_draw(bars[sel], false);
+	int was = sel;
 	if (sel < 0)
 		sel = (key == TERM_KEY_LEFT) ? count - 1 : 0;
 	else
 		sel = (sel + ((key == TERM_KEY_LEFT) ? count - 1 : 1)) % count;
 	mnebar_draw(bars[sel], true);
+	if (sel != was)
+		lightbar_sound(LightbarMoveSound);
 }
 
 // Any other key clears the selection, except that a navigation key leaves
@@ -649,6 +654,7 @@ bool sbbs_t::mnebar_hover(std::vector<lightbar>& bars, int& sel)
 				mnebar_draw(bars[sel], false);
 			sel = (int)b;
 			mnebar_draw(bars[sel], true);
+			lightbar_sound(LightbarHoverSound);
 		}
 		term->hover_cmd.clear();
 		term->hover_word = false;
@@ -683,6 +689,8 @@ bool sbbs_t::mnebar_choose(std::vector<lightbar>& bars, int& sel, char* ch, int 
 		if (mode & K_UPPER)
 			*ch = toupper(*ch);
 		chosen = true;
+		if (!term->click_sounded)
+			lightbar_sound(LightbarChooseSound);
 	}
 	sel = -1;
 	return chosen;
@@ -876,6 +884,7 @@ int sbbs_t::getkeys(const char *keys, uint max, int mode)
 				else {
 					sel = (dflt + 1) % (int)bars.size();
 					mnebar_draw(bars[sel], true);
+					lightbar_sound(LightbarMoveSound);
 				}
 				continue;
 			}
@@ -910,6 +919,8 @@ int sbbs_t::getkeys(const char *keys, uint max, int mode)
 			return -1;
 		}
 		if (ch && !n && ((keys == NULL && !IS_DIGIT(ch)) || (strchr(str, ch)))) {  /* return character if in string */
+			if (!chosen && !term->click_sounded && mnebar_has_cmd(bars, ch))
+				lightbar_sound(LightbarHotKeySound);
 			if (ch > ' ') {
 				if (!(mode & K_NOECHO))
 					outchar(ch);
@@ -945,8 +956,11 @@ int sbbs_t::getkeys(const char *keys, uint max, int mode)
 				term->newline();
 			}
 			reset_pause();
-			if (n)
+			if (n) {
+				if (!bars.empty() && !term->click_sounded)
+					lightbar_sound(LightbarHotKeySound);
 				return i | 0x80000000L;    /* return number plus high bit */
+			}
 			return 0;
 		}
 		if ((ch == BS || ch == DEL) && n) {
@@ -967,6 +981,8 @@ int sbbs_t::getkeys(const char *keys, uint max, int mode)
 					term->newline();
 				}
 				reset_pause();
+				if (!bars.empty() && !term->click_sounded)
+					lightbar_sound(LightbarHotKeySound);
 				return i | 0x80000000L;
 			}
 		}

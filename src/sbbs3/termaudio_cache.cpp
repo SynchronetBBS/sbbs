@@ -358,6 +358,17 @@ bool sbbs_t::play_sound(const char* fname, bool music, float db)
 }
 
 /****************************************************************************/
+/* Plays the sound of a lightbar event: a text string (LightbarMoveSound,	*/
+/* LightbarHoverSound or LightbarChooseSound) with an @SOUND: code			*/
+/****************************************************************************/
+void sbbs_t::lightbar_sound(int text_id)
+{
+	if (!term->audio_files || (useron.misc & NO_SOUND) || text[text_id][0] == '\0')
+		return;
+	putmsg(text[text_id], P_SAVEATR | P_NOABORT | P_NOPAUSE);
+}
+
+/****************************************************************************/
 /* Uploads fname (see sound_path()) to the client's cache without playing	*/
 /* it, subject to the larger max_cache_file_size limit.						*/
 /****************************************************************************/
