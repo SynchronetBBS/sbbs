@@ -142,7 +142,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 	}
 	if (mode & P_CENTER) {
 		size_t widest = widest_line(str + l);
-		if (widest < cols && term->column == 0) {
+		if (widest > 0 && widest < cols && term->column == 0) {
 			term->cursor_right((cols - widest) / 2);
 			mode |= P_INDENT;
 		}
