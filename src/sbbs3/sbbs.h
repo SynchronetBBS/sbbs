@@ -1029,6 +1029,7 @@ public:
 	/* con_out.cpp */
 	int		bputs(const char *str, int mode = 0);	/* BBS puts function */
 	void	wrap_before_word(const char *str, int mode, bool mnemonic = false, bool atcodes = false);
+	unsigned wrap_indent = 0;	// P_WORDWRAP: the column a wrapped line starts at
 	int		bputs(int mode, const char* str) { return bputs(str, mode); }
 	size_t	rputs(const char *str, size_t len = SIZE_MAX);	/* BBS raw puts function */
 	int		bprintf(const char *fmt, ...)			/* BBS printf function */

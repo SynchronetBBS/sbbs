@@ -80,8 +80,11 @@ void sbbs_t::wrap_before_word(const char* str, int mode, bool mnemonic, bool atc
 	}
 	size_t width = term->bstrlen(cp, mode);
 	uint   cols = term->print_cols(mode);
-	if (width > 0 && width < cols && term->column + width > cols - 1)
+	if (width > 0 && width < cols && term->column + width > cols - 1) {
 		term->newline();
+		if (wrap_indent > 0 && wrap_indent + width < cols)
+			term->cursor_right(wrap_indent);
+	}
 }
 
 /****************************************************************************/
@@ -158,9 +161,15 @@ int sbbs_t::bputs(const char *str, int mode)
 			continue;
 		}
 		if (mode & P_WORDWRAP) {
-			if (str[l] == ' ' || str[l] == '\t' || str[l] == '\r' || str[l] == '\n')
+			if (str[l] == ' ' || str[l] == '\t' || str[l] == '\r' || str[l] == '\n') {
 				word_start = true;
-			else {
+				// Not into the last column, where the cursor would wrap to column 0
+				// (unindented) before the next word is measured
+				if ((str[l] == ' ' || str[l] == '\t') && term->column >= cols - 1) {
+					l++;
+					continue;
+				}
+			} else {
 				if (word_start)
 					wrap_before_word(str + l, mode, /* mnemonic: */ false, atcodes);
 				word_start = false;
@@ -624,13 +633,25 @@ int sbbs_t::bprintf(int mode, const char *fmt, ...)
 
 	if (strchr(fmt, '%') == NULL)
 		return bputs(fmt, mode);
+	unsigned saved_wrap_indent = wrap_indent;
+	if ((mode & (P_WORDWRAP | P_INDENT)) == (P_WORDWRAP | P_INDENT)) {
+		// Wrapped lines start at the column of the first formatted value
+		std::string prefix(fmt, strcspn(fmt, "%"));
+		size_t      nl = prefix.find_last_of('\n');
+		if (nl == std::string::npos)
+			wrap_indent = term->column + term->bstrlen(prefix.c_str(), mode);
+		else
+			wrap_indent = term->bstrlen(prefix.c_str() + nl + 1, mode);
+	}
 	va_start(argptr, fmt);
 	if (mode & P_UTF8)
 		fmt = fmt_col_widths(fbuf, sizeof fbuf, fmt, argptr, bstrlen_cb, term);
 	vsnprintf(sbuf, sizeof(sbuf), fmt, argptr);
 	sbuf[sizeof(sbuf) - 1] = 0; /* force termination */
 	va_end(argptr);
-	return bputs(sbuf, mode);
+	int result = bputs(sbuf, mode);
+	wrap_indent = saved_wrap_indent;
+	return result;
 }
 
 /****************************************************************************/

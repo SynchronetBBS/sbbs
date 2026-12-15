@@ -16,7 +16,7 @@ require("attr_option.js", "attr_options");
 
 var options = attr_options(load("modopts.js", "yesnobar") || {});
 var prompt = (typeof options.prompt == "string") ? options.prompt
-	: "\x01n\x01b\x01h[\x01c@CHECKMARK@\x01b] \x01y@QUESTION->@? ";
+	: "\x01n\x01b\x01h[\x01c@CHECKMARK@\x01b] \x01y@QUESTION|I>@? ";
 var selected_attr = options.selected_attr || "\x01h\x014\x01w\x01e";
 var unselected_attr = options.unselected_attr || "\x01n\x01b\x01h";
 
@@ -45,7 +45,16 @@ if(console.question.substring(0, 2) == "\x01\?") {
 	console.question = console.question.substring(2);
 }
 
-console.putmsg(prompt + "@CLEAR_HOT@", (mode & ~P_WORDWRAP) | P_NOABORT);
+// The question's column: a bar that won't fit after the prompt goes under it
+var pmode = (mode & ~P_WORDWRAP) | P_NOABORT;
+var indent = 0;
+var qpos = prompt.indexOf("@QUESTION");
+if(qpos > 0) {
+	console.putmsg(prompt.substring(0, qpos), pmode);
+	indent = console.current_column;
+	pmode |= P_SAVEATR;
+}
+console.putmsg(prompt.substring(Math.max(qpos, 0)) + "@CLEAR_HOT@", pmode);
 var affirm = (default_answer != CONFIRM_NO);
 while(bbs.online && !js.terminated) {
 	var str;
@@ -57,8 +66,11 @@ while(bbs.online && !js.terminated) {
 	else
 		str = format("%s \x01~%s %s[\x01~%s]", unselected_attr, first, selected_attr, second);
 	// The bar is redrawn in place, so it must not be split across lines
-	if(console.current_column + console.strlen(str) > console.screen_columns - 1)
+	if(console.current_column + console.strlen(str) > console.screen_columns - 1) {
 		console.crlf();
+		if(indent + console.strlen(str) <= console.screen_columns - 1)
+			console.right(indent);
+	}
 	console.print(str);
 	var key = console.getkey(0).toUpperCase();
 	console.backspace(console.strlen(str));

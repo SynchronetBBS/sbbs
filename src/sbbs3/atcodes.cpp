@@ -182,6 +182,9 @@ int sbbs_t::show_atcode(const char *instr, uint cols, JSObject* obj)
 	               && strlen(cp) < sizeof(mouse_hotspot::cmd) && strcspn(cp, " \t\r\n") == strlen(cp);
 	unsigned hot_col = term->column;
 	unsigned hot_row = term->row;
+	unsigned saved_wrap_indent = wrap_indent;
+	if (fmt.hanging)
+		wrap_indent = term->column;
 
 	if (fmt.align == fmt.left)
 		bprintf(pmode, "%-*.*s", fmt.disp_len, fmt.disp_len, cp);
@@ -207,6 +210,7 @@ int sbbs_t::show_atcode(const char *instr, uint cols, JSObject* obj)
 			bprintf(pmode, "%.*s", fmt.disp_len, cp);
 	} else
 		bprintf(pmode, "%.*s", fmt.disp_len, cp);
+	wrap_indent = saved_wrap_indent;
 
 	if (hot && term->row == hot_row && term->column > hot_col)
 		term->add_hotspot(cp, hungry_hotspots, hot_col, term->column - 1, hot_row);

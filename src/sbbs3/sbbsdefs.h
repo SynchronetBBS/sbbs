@@ -740,7 +740,7 @@ typedef enum {                       // Values for xtrn_t.event
 #define P_MARKUP    (1 << 16)     // Support StyleCodes/Rich/StructuredText
 #define P_HIDEMARKS (1 << 17)     // Hide the mark-up characters
 #define P_REMOTE    (1 << 18)     // Only print when online == ON_REMOTE
-#define P_INDENT    (1 << 19)     // Indent lines to current cursor column
+#define P_INDENT    (1 << 19)     // Indent lines to current cursor column (bprintf() with P_WORDWRAP: to the first value's)
 #define P_ATCODES   (1 << 20)     // Trusted @-codes in formatted string
 #define P_MODS      (1 << 21)     // Display from mods/text dir, if file is there
 #define P_CENTER    (1 << 22)     // Center the output based on widest line

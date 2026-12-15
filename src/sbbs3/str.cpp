@@ -1078,16 +1078,16 @@ void sbbs_t::sys_info()
 
 		bputs(text[SiHdr]);
 		getstats_cached(&cfg, 0, &stats);
-		bprintf(P_WORDWRAP, text[SiSysName], cfg.sys_name);
+		bprintf(P_WORDWRAP | P_INDENT, text[SiSysName], cfg.sys_name);
 		bprintf(text[SiSysID], cfg.sys_id);  /* QWK ID */
 		for (i = 0; i < cfg.total_faddrs; i++)
 			bprintf(text[SiSysFaddr], smb_faddrtoa(&cfg.faddr[i], tmp));
 		if (cfg.sys_location[0])
-			bprintf(P_WORDWRAP, text[SiSysLocation], cfg.sys_location);
+			bprintf(P_WORDWRAP | P_INDENT, text[SiSysLocation], cfg.sys_location);
 		const char* zone = smb_zonestr(sys_timezone(&cfg), NULL);
 		bprintf(text[TiNow], timestr_fit(now, text[TiNow], zone), zone);
 		if (cfg.sys_op[0])
-			bprintf(P_WORDWRAP, text[SiSysop], cfg.sys_op);
+			bprintf(P_WORDWRAP | P_INDENT, text[SiSysop], cfg.sys_op);
 		bprintf(text[SiSysNodes], cfg.sys_nodes);
 		if (cfg.node_phone[0])
 			bprintf(text[SiNodePhone], cfg.node_phone);
