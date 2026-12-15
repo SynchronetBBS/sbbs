@@ -11,6 +11,7 @@
 
 require("sbbsdefs.js", "P_NOABORT");
 require("attr_option.js", "attr_options");
+require("cga_defs.js", "LIGHTGRAY");
 
 "use strict";
 
@@ -46,15 +47,19 @@ if(console.question.substring(0, 2) == "\x01\?") {
 }
 
 // The question's column: a bar that won't fit after the prompt goes under it
-var pmode = (mode & ~P_WORDWRAP) | P_NOABORT;
+// (printed in two parts that keep the attributes set by the first, and
+// then restored as a single putmsg() would)
+var pmode = (mode & ~P_WORDWRAP) | P_NOABORT | P_SAVEATR;
 var indent = 0;
+var org_attr = console.attributes;
 var qpos = prompt.indexOf("@QUESTION");
+console.attributes = LIGHTGRAY;
 if(qpos > 0) {
 	console.putmsg(prompt.substring(0, qpos), pmode);
 	indent = console.current_column;
-	pmode |= P_SAVEATR;
 }
 console.putmsg(prompt.substring(Math.max(qpos, 0)) + "@CLEAR_HOT@", pmode);
+console.attributes = org_attr;
 var affirm = (default_answer != CONFIRM_NO);
 while(bbs.online && !js.terminated) {
 	var str;
