@@ -750,35 +750,35 @@ FORCE:
 -include $(SRCODIR)/*.d
 
 $(XPDEV_LIB): xpdev
-xpdev:
+xpdev: | $(CRYPT_DEPS)
 	$(MAKE) -C $(XPDEV_SRC) lib
 
 $(XPDEV-MT_LIB): xpdev-mt
-xpdev-mt:
+xpdev-mt: | $(CRYPT_DEPS)
 	$(MAKE) -C $(XPDEV_SRC) mtlib
 
 $(ENCODE_LIB): encode
-encode:
+encode: | $(CRYPT_DEPS)
 	$(MAKE) -C $(ENCODE_SRC) lib
 
 $(HASH_LIB): hash
-hash:
+hash: | $(CRYPT_DEPS)
 	$(MAKE) -C $(HASH_SRC) lib
 
 $(SMBLIB): smblib
-smblib:
+smblib: | $(CRYPT_DEPS)
 	$(MAKE) -C $(SMBLIB_SRC) lib
 
 $(CIOLIB-MT): ciolib-mt
-ciolib-mt:
+ciolib-mt: | $(CRYPT_DEPS)
 	$(MAKE) -C $(CIOLIB_SRC) mtlib
 
 $(UIFCLIB): uifc
-uifc:
+uifc: | $(CRYPT_DEPS)
 	$(MAKE) -C $(UIFC_SRC) lib
 
 $(UIFCLIB-MT): uifc-mt
-uifc-mt:
+uifc-mt: | $(CRYPT_DEPS)
 	$(MAKE) -C $(UIFC_SRC) mtlib
 
 $(JS_LIB):  $(JS_DEPS)
@@ -790,5 +790,5 @@ cl:
 	$(MAKE) -C $(3RDPBUILDDIR) cryptlib
 
 $(SFTPLIB-MT): sftp-mt
-sftp-mt:
+sftp-mt: | $(CRYPT_DEPS)
 	$(MAKE) -C $(SFTP_SRC) mtlib
