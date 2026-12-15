@@ -686,11 +686,17 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 				// The argument is a Synchronet Access Requirement String (e.g. SYSOP, LEVEL40),
 				// not a Wildcat! security-profile name. As in Wildcat!, these do not nest; the
 				// output-suppression flag is restored when this msg/file finishes rendering.
+				// @IFSET:code@ in place of @IF:ars@ tests that @code@ isn't blank.
 				{
 					size_t prefix = 0;
 					bool   elseif = false;
+					bool   isset = false;
 					if (memcmp(str + l, "@IF:", 4) == 0 || memcmp(str + l, "@IF=", 4) == 0)
 						prefix = 4;
+					else if (memcmp(str + l, "@IFSET:", 7) == 0) {
+						prefix = 7;
+						isset = true;
+					}
 					else if (memcmp(str + l, "@IFSEC=", 7) == 0 || memcmp(str + l, "@IFSEC:", 7) == 0)
 						prefix = 7;
 					else if (memcmp(str + l, "@ELSEIF:", 8) == 0 || memcmp(str + l, "@ELSEIF=", 8) == 0) {
@@ -709,6 +715,23 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 								arslen = sizeof(arsbuf) - 1;
 							memcpy(arsbuf, str + l + prefix, arslen);
 							arsbuf[arslen] = 0;
+							if (isset) {
+								char code[sizeof arsbuf + 2];
+								snprintf(code, sizeof code, "@%s@", arsbuf);
+								const char* val = expand_atcodes(code, tmp2, sizeof tmp2);
+								while (*val != '\0' && (IS_WHITESPACE(*val) || *val == CTRL_A)) {
+									if (*val == CTRL_A && val[1] != '\0')
+										++val;
+									++val;
+								}
+								if (*val == '\0')
+									console |= CON_ECHO_OFF;
+								else
+									console &= ~CON_ECHO_OFF;
+								cond_taken = !(console & CON_ECHO_OFF);
+								l = (end - str) + 1;
+								continue;
+							}
 							uchar* ar = arstr(NULL, arsbuf, &cfg, NULL);
 							if (ar != NULL) {
 								if (!chk_ar(ar, &useron, &client))
