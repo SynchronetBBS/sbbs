@@ -3,9 +3,9 @@
  "markup": "markdown",
  "generator": "jsdocdump",
  "sbbs_version": "3.22a",
- "git_branch": "master",
- "git_hash": "4b16003b07",
- "git_date": "Dec 13 2026 22:25",
+ "git_branch": "HEAD",
+ "git_hash": "efcab9c724",
+ "git_date": "Dec 14 2026 19:15",
  "libraries": [
   {
    "name": "libsbbs",
@@ -9820,8 +9820,26 @@
      "enumerable": true,
      "doc_only": true,
      "ver": 32200,
-     "desc": "Array of lightbar regions marked with `@BAR:cmd@` ... `@BAR@` codes in the displayed file(s), each with `cmd`, `x`, `y` (1-based), `width`, `attr` and `text` properties; emptied when the screen is cleared",
+     "desc": "Array of lightbar regions marked with `@BAR:cmd@` ... `@BAR@` codes in the displayed file(s), each with `cmd`, `x`, `y` (1-based), `width`, `attr` and `text` properties, and a `hint` property when the command has a hint; emptied when the screen is cleared",
      "type": "array"
+    },
+    {
+     "name": "hints",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": true,
+     "ver": 32200,
+     "desc": "Object of lightbar hints, by command, set by `@HINT:cmd@text` lines in the displayed file(s) or `add_hint()` (raw text: Ctrl-A and @-codes not expanded); emptied when the screen is cleared",
+     "type": "object"
+    },
+    {
+     "name": "hint_field",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": true,
+     "ver": 32200,
+     "desc": "Where lightbar hints are drawn, as set by an `@HINTHERE@` code in the displayed file(s): an object with `x`, `y` (1-based), `width`, `align` and `attr` properties, or *undefined* (none, or the terminal can't move the cursor); cleared when the screen is cleared",
+     "type": "object"
     }
    ],
    "methods": [
@@ -11517,6 +11535,54 @@
      ],
      "desc": "Adds a mouse hot-spot (a click-able screen area that generates keyboard input)",
      "ver": 31800
+    },
+    {
+     "name": "add_hint",
+     "nargs": 2,
+     "returns": "boolean",
+     "args": "cmd, text",
+     "signatures": [
+      [
+       {
+        "name": "cmd",
+        "type": "",
+        "optional": false,
+        "rest": false
+       },
+       {
+        "name": "text",
+        "type": "",
+        "optional": false,
+        "rest": false
+       }
+      ]
+     ],
+     "desc": "Sets the hint of the lightbar with the command *cmd*, as an `@HINT:cmd@text` line in a displayed file does: *text* may contain Ctrl-A and @-codes, expanded when it is drawn. Returns *false* (and sets nothing) when the terminal can't move the cursor",
+     "ver": 32200
+    },
+    {
+     "name": "show_hint",
+     "nargs": 1,
+     "returns": "boolean",
+     "args": "cmd [,object field]",
+     "signatures": [
+      [
+       {
+        "name": "cmd",
+        "type": "",
+        "optional": false,
+        "rest": false
+       },
+       {
+        "name": "field",
+        "type": "object",
+        "optional": true,
+        "rest": false
+       }
+      ]
+     ],
+     "desc": "Draws the hint of the lightbar with the command *cmd* in the hint *field* (an object with `x`, `y` (1-based), `width` and optional `align` (`\"left\"`, `\"right\"` or `\"center\"`) and `attr` properties; default: `hint_field`), padded to its width, leaving the cursor and attributes as they were. A command with no hint blanks the field. Returns *false* (and draws nothing) with no field or when the terminal can't move the cursor",
+     "ver": 32200
     },
     {
      "name": "clear_hotspots",

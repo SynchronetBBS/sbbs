@@ -1,6 +1,6 @@
 # Synchronet JavaScript Object Model Reference
 
-Generated for **Synchronet v3.22a**, master/4b16003b07 (Dec 13 2026 22:25)
+Generated for **Synchronet v3.22a**, HEAD/efcab9c724 (Dec 14 2026 19:15)
 
 - Property and method version numbers (when available) indicate the Synchronet version when the item was added or modified.
 - Optional method arguments are specified in `[brackets]` in the usage.
@@ -2163,7 +2163,9 @@ Controls the remote terminal
 - `bar_default` (string, read-only, v3.22): Command of the lightbar to select first, as set by an `@BARDEFAULT:cmd@` code in the last-displayed file (empty = not specified)
 - `color_list` (array, read-only, v3.10l): Array of text colors (in IBM CGA attribute format), as configured in the `attr.ini` file
 - `uselect_items` (array, read-only, v3.21b): Array of items (each with a `name` and `num` property) enqueued via the `uselect()` method for user selection
-- `bars` (array, read-only, v3.22): Array of lightbar regions marked with `@BAR:cmd@` ... `@BAR@` codes in the displayed file(s), each with `cmd`, `x`, `y` (1-based), `width`, `attr` and `text` properties; emptied when the screen is cleared
+- `bars` (array, read-only, v3.22): Array of lightbar regions marked with `@BAR:cmd@` ... `@BAR@` codes in the displayed file(s), each with `cmd`, `x`, `y` (1-based), `width`, `attr` and `text` properties, and a `hint` property when the command has a hint; emptied when the screen is cleared
+- `hints` (object, read-only, v3.22): Object of lightbar hints, by command, set by `@HINT:cmd@text` lines in the displayed file(s) or `add_hint()` (raw text: Ctrl-A and @-codes not expanded); emptied when the screen is cleared
+- `hint_field` (object, read-only, v3.22): Where lightbar hints are drawn, as set by an `@HINTHERE@` code in the displayed file(s): an object with `x`, `y` (1-based), `width`, `align` and `attr` properties, or *undefined* (none, or the terminal can't move the cursor); cleared when the screen is cleared
 
 ### Methods
 
@@ -2577,6 +2579,18 @@ Sends an unprocessed byte value to the remote terminal
 Returns `void`. Since v3.18.
 
 Adds a mouse hot-spot (a click-able screen area that generates keyboard input)
+
+#### `add_hint(cmd, text)`
+
+Returns `boolean`. Since v3.22.
+
+Sets the hint of the lightbar with the command *cmd*, as an `@HINT:cmd@text` line in a displayed file does: *text* may contain Ctrl-A and @-codes, expanded when it is drawn. Returns *false* (and sets nothing) when the terminal can't move the cursor
+
+#### `show_hint(cmd [,object field])`
+
+Returns `boolean`. Since v3.22.
+
+Draws the hint of the lightbar with the command *cmd* in the hint *field* (an object with `x`, `y` (1-based), `width` and optional `align` (`"left"`, `"right"` or `"center"`) and `attr` properties; default: `hint_field`), padded to its width, leaving the cursor and attributes as they were. A command with no hint blanks the field. Returns *false* (and draws nothing) with no field or when the terminal can't move the cursor
 
 #### `clear_hotspots()`
 
