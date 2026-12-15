@@ -1884,6 +1884,10 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 			else
 				SAFEPRINTF(term_env, "TERM=%s", startup->xtrn_term_dumb);
 			putenv(term_env);
+			if (term->supports(ANSI) && term->colors >= 16777216)
+				setenv("COLORTERM", "truecolor", /* overwrite: */ 1);
+			else
+				unsetenv("COLORTERM");
 		}
 #ifdef __FreeBSD__
 		if (!native)

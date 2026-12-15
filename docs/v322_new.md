@@ -335,6 +335,11 @@
   reporting: where it says no, mouse reporting isn't used even if the
   user enabled it, and the user isn't asked about it; the question is
   now "Enable mouse support" (`MouseTerminalQ`)
+- Terminal detection now finds terminals that support 256 or 24-bit
+  colors (SyncTERM's extended palette, a terminal's report of its color
+  state, or a terminal type name such as `xterm-256color`), passed on to
+  doors as `TERM_COLORS` in `DOORDROP.INI` (and, for a 24-bit terminal,
+  `COLORTERM=truecolor` in a native Unix door's environment)
 - Fix: the `[Hit a key]` pause prompt couldn't be clicked when other mouse
   hot-spots were on the screen (e.g. a node message received at a menu)
 - UTF-8 terminal detection now probes with U+2060 (Word Joiner)
@@ -432,7 +437,7 @@
   environment variable and `%F`
 - The node's `terminal.ini` now also records the terminal capabilities
   detected at logon (`cterm` as in the drop files, e.g. `1.332`, plus
-  `audio_files`, `sixel`, `ppm`, `jxl`), for node spy and monitoring
+  `audio_files`, `sixel`, `ppm`, `jxl`, `colors`), for node spy and monitoring
   programs (and doors) to read
 - Configuration changes now reach new callers without waiting for
   every node to disconnect: when a recycle is signaled (the
@@ -1825,6 +1830,8 @@
   `hint_attr`), for lightbar hints
 - New `console.mouse_detected`: the terminal's reply at logon about mouse
   reporting support (`1` yes, `0` no, `-1` no reply)
+- New `console.colors`: the number of colors the terminal was detected to
+  support (`16`, `256` or `16777216`)
 - New `console.key_clicked`: the last key read was put in the input by a
   mouse click on a hot-spot
 - New `console.get_hover()` and `KEY_HOVER` (`load/key_defs.js`): while

@@ -59,6 +59,7 @@ enum {
 	, CON_PROP_AUDIO_FILES
 	, CON_PROP_SIXEL
 	, CON_PROP_MOUSE_DETECTED
+	, CON_PROP_COLORS
 	, CON_PROP_KEY_CLICKED
 	, CON_PROP_PPM
 	, CON_PROP_JXL
@@ -191,6 +192,9 @@ static JSBool js_console_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 			return JS_TRUE;
 		case CON_PROP_KEY_CLICKED:
 			*vp = BOOLEAN_TO_JSVAL(sbbs->term->click_sounded);
+			return JS_TRUE;
+		case CON_PROP_COLORS:
+			*vp = UINT_TO_JSVAL(sbbs->term->colors);
 			return JS_TRUE;
 		case CON_PROP_MOUSE_DETECTED:
 			*vp = INT_TO_JSVAL(sbbs->mouse_detected);
@@ -573,6 +577,9 @@ static jsSyncPropertySpec js_console_properties[] = {
 		, JSDOCSTR("Terminal can decode audio files (libsndfile present in the client)") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "key_clicked", CON_PROP_KEY_CLICKED, JSPROP_ENUMERATE | JSPROP_READONLY, 322
 		, JSDOCSTR("The last key read was input by a mouse click on a hot-spot (which played the `LightbarChooseSound` text string's sound)") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "colors", CON_PROP_COLORS, JSPROP_ENUMERATE | JSPROP_READONLY, 322
+		, JSDOCSTR("Number of colors the terminal was detected, during logon terminal detection, to support: "
+		    "`16` (the default, not detected), `256` (SGR `38;5` and `48;5`) or `16777216` (24-bit color: SGR `38;2` and `48;2` too)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "mouse_detected", CON_PROP_MOUSE_DETECTED, JSPROP_ENUMERATE | JSPROP_READONLY, 322
 		, JSDOCSTR("Terminal's reply, during logon terminal detection, to a query of its mouse tracking mode support: "
 		    "`1` (supported), `0` (not supported) or `-1` (no reply). With auto-detection, mouse reporting is used "

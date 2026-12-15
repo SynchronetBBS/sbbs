@@ -1549,6 +1549,10 @@ bool sbbs_t::xtrndat(const char *name, const char *dropdir, uchar type, uint tle
 		}
 		if (term->supports(ICE_COLOR))
 			doordrop_put(fp, "TERM_BRIGHT_BG", "1");
+		if (term->palette_ext)
+			doordrop_put(fp, "TERM_PALETTE_EXT", "1");
+		if (term->colors > 16)
+			doordrop_put_uint(fp, "TERM_COLORS", term->colors);
 		if (term->supports(MOUSE))
 			doordrop_put(fp, "TERM_MOUSE", "1");
 		if (term->sixel)
