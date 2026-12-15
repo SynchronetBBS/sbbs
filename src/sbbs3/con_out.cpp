@@ -893,6 +893,11 @@ bool sbbs_t::pause_enabled() {
 		&& !(sys_status & (SS_PAUSEOFF | SS_ABORT));
 }
 
+bool sbbs_t::pause_due_off_line() {
+	return term->lncntr == term->rows - 1 && term->column > 0 && pause_enabled()
+	       && term->column + term->bstrlen(pause_prompt(/* more: */ true)) >= term->cols;
+}
+
 bool sbbs_t::check_pause() {
 	if (term->lncntr == term->rows - 1 && pause_enabled()) {
 		reset_pause();

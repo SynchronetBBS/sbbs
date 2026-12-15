@@ -325,6 +325,15 @@ public:
 			sbbs->attr(LIGHTGRAY);
 		}
 		for (unsigned i = 0; i < count; i++) {
+			// The Pause prompt goes after a line's text, but on a line of its
+			// own when it won't fit there (e.g. after a line cut at the margin)
+			if (sbbs->pause_due_off_line()) {
+				carriage_return();
+				line_feed();
+				lncntr = rows - 1;
+				sbbs->check_pause();
+				continue;
+			}
 			sbbs->check_pause();
 			carriage_return();
 			line_feed();

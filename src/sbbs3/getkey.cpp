@@ -974,9 +974,14 @@ cmd_keys_scope::~cmd_keys_scope()
 /* 'more' is true for the pause before more output on a full screen         */
 /* Returns false if aborted by user											*/
 /****************************************************************************/
+const char* sbbs_t::pause_prompt(bool more)
+{
+	return (more && *text[ContinuePrompt]) ? text[ContinuePrompt] : text[Pause];
+}
+
 bool sbbs_t::pause(bool set_abort, bool more)
 {
-	const char* prompt = (more && *text[ContinuePrompt]) ? text[ContinuePrompt] : text[Pause];
+	const char* prompt = pause_prompt(more);
 	char   ch;
 	uint   tempattrs = term->curatr; /* was lclatr(-1) */
 	int    l = K_UPPER;
