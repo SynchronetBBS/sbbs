@@ -242,7 +242,7 @@
 "\1n\1c(\1h%u\1n\1c) %s"                                                    196 ShortHdrDir
 "\1r\1hFilenames, specs, or flags [None]: \1m\1h\1~"                        197 BatchDlFlags
 "\r\n\7\1r\1h\1iBatch download queue is full.\1n\r\n"                       198 BatchDlQueueIsFull
-"\1_\1?\1y\1hFilespec [\1wAll Files\1y]: \1n"                               199 FileSpecStarDotStar
+"\1_\1?\1y\1hFilespec [\1wAll Files\1y]: \1n\1~"                            199 FileSpecStarDotStar
 "\1?\1r\1h\1iNot enough free disk space.\1n\r\n"\                           200 LowDiskSpace
     "\r\n\1hThe sysop has been notified.\1n\r\n"
 "\r\n%s bytes free\r\n\r\n"                                                 201 DiskNBytesFree
