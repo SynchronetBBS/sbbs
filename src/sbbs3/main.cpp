@@ -4210,6 +4210,7 @@ void sbbs_t::reset_logon_vars(void)
 		term->cur_output_rate = output_rate_unlimited;
 	}
 	autoterm = 0;
+	mouse_detected = -1;
 	timeleft_warn = 0;
 	keybufbot = keybuftop = 0;
 	usrgrps = usrlibs = 0;
@@ -5837,6 +5838,7 @@ NO_SSH:
 
 			// Initialize term state
 			sbbs->autoterm = 0;
+			sbbs->mouse_detected = -1;
 			if (sbbs->term)
 				delete sbbs->term;
 			sbbs->term = new Terminal(sbbs);
@@ -6278,6 +6280,7 @@ NO_PASSTHRU:
 			uint32_t client_count = protected_uint32_adjust_fetch(&node_threads_running, 1);
 			new_node->input_thread_running = true;
 			new_node->autoterm = sbbs->autoterm;
+			new_node->mouse_detected = sbbs->mouse_detected;
 			update_terminal(new_node, sbbs->term);
 			new_node->term->cols = sbbs->term->cols;
 			new_node->input_thread = (HANDLE)_beginthread(input_thread, 0, new_node);

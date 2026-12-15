@@ -138,14 +138,40 @@ function get_color(user)
 	}
 }
 
+// What the terminal of the current session reported about mouse reporting
+// support (1 = supported, 0 = not supported, -1 = no report), when the
+// user's terminal settings are auto-detected
+function mouse_detected(user)
+{
+	if (!user)
+		user = js.global.user;
+	if (user.number != js.global.user.number || !(user.settings & USER_AUTOTERM)
+		|| console.mouse_detected === undefined)
+		return -1;
+	return console.mouse_detected;
+}
+
+// The question to ask about mouse reporting ("" when there's none to ask:
+// the terminal reported it isn't supported)
+function mouse_question(user)
+{
+	if (mouse_detected(user) == 0)
+		return "";
+	return bbs.text(bbs.text.MouseTerminalQ);
+}
+
 function get_mouse(user)
 {
 	if (!user)
 		user = js.global.user;
-	if (!bbs.text(bbs.text.MouseTerminalQ))
+	var question = mouse_question(user);
+	if (!question)
 		return;
+	var dflt = user.settings & USER_MOUSE;
+	if ((bbs.sys_status & SS_NEWUSER) && mouse_detected(user) > 0)
+		dflt = true;
 	while (bbs.online) {
-		var mouse = confirm(bbs.text(bbs.text.MouseTerminalQ), user.settings & USER_MOUSE);
+		var mouse = confirm(question, dflt);
 		if (console.aborted) {
 			ask_to_cancel();
 			continue;

@@ -331,6 +331,10 @@
 - Fixed double-counting of terminal columns for Unicode output on
   UTF-8 terminals, which made word-wrap, right-margin truncation
   and centering wrap early (regression from v3.21, issue #1200)
+- Terminal detection now asks the terminal whether it supports mouse
+  reporting: where it says no, mouse reporting isn't used even if the
+  user enabled it, and the user isn't asked about it; the question is
+  now "Enable mouse support" (`MouseTerminalQ`)
 - UTF-8 terminal detection now probes with U+2060 (Word Joiner)
   instead of the obsolete U+FEFF, which a terminal may draw as a
   wide "unsupported character" glyph and so go undetected
@@ -1816,6 +1820,8 @@
   `console.show_hint()`, a `hint` property of `console.bars` items, and a
   hint argument to `MenuBar.item()` (placed by `MenuBar.hint_align` and
   `hint_attr`), for lightbar hints
+- New `console.mouse_detected`: the terminal's reply at logon about mouse
+  reporting support (`1` yes, `0` no, `-1` no reply)
 - New `console.get_hover()` and `KEY_HOVER` (`load/key_defs.js`): while
   any-event mouse tracking (`MOUSE_MODE_ANY`) is on, moving the pointer
   onto a hot-spot is input (`KEY_HOVER`), and `get_hover()` returns the

@@ -90,7 +90,7 @@ while(bbs.online && !js.terminated) {
 			,gettext("Colors, and bright (iCE) backgrounds"));
 		keys += 'C';
 	}
-	if (term_supports(USER_ANSI) && bbs.text(bbs.text.MouseTerminalQ).length) {
+	if (term_supports(USER_ANSI) && prompts.mouse_question(user)) {
 		bar.item('M', format(options.option_with_val_fmt, 'M', options.text_mouse || gettext("Mouse"), on_or_off(term_supports(USER_MOUSE)))
 			,gettext("Click menu items with the mouse"));
 		keys += 'M';

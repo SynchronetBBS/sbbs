@@ -177,6 +177,9 @@ public:
 			if (sbbsptr->useron.misc & AUTOTERM) {
 				flags = sbbsptr->autoterm;
 				flags |= sbbsptr->useron.misc & (NO_EXASCII | SWAP_DELETE | COLOR | ICE_COLOR | MOUSE);
+				// The user's MOUSE flag allows mouse reporting, where the terminal hasn't said it can't
+				if (sbbsptr->mouse_detected == 0)
+					flags &= ~MOUSE;
 			}
 			else
 				flags = sbbsptr->useron.misc;

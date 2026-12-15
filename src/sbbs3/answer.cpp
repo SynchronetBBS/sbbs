@@ -661,6 +661,7 @@ bool sbbs_t::answer()
 			        "\x1b[s"    /* save cursor position (necessary for HyperTerm auto-ANSI) */
 			        "\x1b[0c"   /* Request CTerm version, or device attributes (DA1) */
 			        "\x1b[<0c"  /* Request CTerm device attributes (CTDA) */
+			        "\x1b[?1000$p" // Request mouse tracking mode (DECRQM)
 			        "\x1b_SyncTERM:Q;libsndfile\x1b\\"  /* Query terminal audio-file support */
 			        "\x1b_SyncTERM:Q;JXL\x1b\\"  /* Query terminal JPEG XL support */
 			        "\x1b[255B" /* locate cursor as far down as possible */
@@ -722,6 +723,7 @@ bool sbbs_t::answer()
 					int      x, y;
 					unsigned fork = 0;
 					unsigned jxl_state;
+					unsigned mouse_mode_state;
 
 					if (terminal[0] == 0)
 						SAFECOPY(terminal, "ANSI");
@@ -753,6 +755,10 @@ bool sbbs_t::answer()
 					} else if (sscanf(p, "[=1;%u", &jxl_state) == 1 && strcmp(lastchar(p) - 1, "-n") == 0) {
 						lprintf(LOG_DEBUG, "received terminal JPEG XL support report: %u", jxl_state);
 						term->jxl = (jxl_state == 1);
+					} else if (sscanf(p, "[?1000;%u$y", &mouse_mode_state) == 1) {
+						// 0 = mode not recognized, 1/2 = set/reset, 3/4 = permanently set/reset
+						lprintf(LOG_DEBUG, "received mouse tracking mode report: %u", mouse_mode_state);
+						mouse_detected = (mouse_mode_state >= 1 && mouse_mode_state <= 3);
 					} else if (da_reply_has_attr(p, '?', 4)) {
 						lprintf(LOG_DEBUG, "received device attributes report: Sixel supported");
 						term->sixel = true;
