@@ -307,10 +307,13 @@ function open() {
 
 /* shutdown service */
 function close() {
+	log(LOG_INFO,"terminating dicewarz2 background service");
+	/* when the JSON service is shutting down, it has already disconnected us */
+	if(!client.socket.is_connected)
+		return;
 	try {
 		client.unsubscribe(game_id,"games");
 		client.unsubscribe(game_id,"players");
-		log(LOG_INFO,"terminating dicewarz2 background service");
 	}
 	catch(e) {
 		log(LOG_ERROR,e);
