@@ -121,7 +121,9 @@ MenuBar.prototype.item = function(cmd, text, hint)
 {
 	if (!this.queue)
 		this.queue = [];
-	if (hint !== undefined && this.enabled)
+	// (console.add_hint() is missing from builds older than this script)
+	if (hint !== undefined && this.enabled
+		&& typeof console.add_hint == "function")
 		console.add_hint(String(cmd), hint);
 	// (Ctrl-A line-continuation codes would break a redrawn item's row)
 	text = text.replace(/[\r\n]+$/, "").replace(/\x01[\\\/?]/g, "");
@@ -313,7 +315,7 @@ MenuBar.prototype.show_hint = function(index)
 {
 	var item = this.items[index];
 
-	if (!this.enabled)
+	if (!this.enabled || typeof console.show_hint != "function")
 		return false;
 	return console.show_hint(item ? item.cmd : "", this.hint_field || console.hint_field);
 };
