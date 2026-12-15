@@ -129,9 +129,8 @@ expected_sha256(const unsigned char digest[32], const char *expected)
 	return strcmp(text, expected) == 0;
 }
 
-/* Synthetic fixtures written by the old server and ACME keyset APIs. */
 static int
-exercise_pkcs15(const char *path, const char *label, const char *fingerprint,
+exercise_pkcs15(const char *path, const char *label, const char *password, const char *fingerprint,
                 enum xp_sign_algorithm algorithm, const char **certificates, size_t count)
 {
 	struct xp_keyset_config config = {.path = path, .mode = XP_KEYSET_READ_ONLY,
@@ -142,7 +141,7 @@ exercise_pkcs15(const char *path, const char *label, const char *fingerprint,
 	size_t loaded_count = 0;
 	int status = xp_keyset_open(&set, &config);
 	CHECK(status == XP_CRYPTO_ERR_AUTHORIZATION && set == NULL);
-	config.password_context = (void *)"TestSystem";
+	config.password_context = (void *)password;
 	CHECK((status = xp_keyset_open(&set, &config)) == XP_CRYPTO_OK);
 	CHECK((status = xp_keyset_get_private_key(&key, set, label)) == XP_CRYPTO_OK);
 	unsigned char digest[32], signature[512];
@@ -507,14 +506,29 @@ main(void) {
 	CHECK(exercise_rotation(manifest, key, cert, wrong_key, wrong_cert) == 0);
 	CHECK(exercise_migration() == 0);
 	CHECK(exercise_ssh_migration() == 0);
-	CHECK(exercise_pkcs15(TEST_DATA "/ssh-rsa.p15", "ssh_server",
+	/* From Cryptlib 3.4.2 test/keys/{ssh1,server1}.p15. Only the SSH
+	 * object's two display labels were changed to the Synchronet label. */
+	CHECK(exercise_pkcs15(TEST_DATA "/ssh-rsa-342.p15", "ssh_server", "test",
+	    "02bde2ba15c9eca82a6083110952489f0fcfcf27416811030aa827d053e06536",
+	    XP_SIGN_RSA_PKCS1_SHA256, NULL, 0) == 0);
+	const char *old_chain[] = {
+	    "1e4596c8f817b49ddfd5ba9fc0d332ec94c37fe8946e5c60d707b48d719a8bd3",
+	    "fd1f3ac2107f8ba0373ae9733fd551971f7d1d9fe03bb88fc8f3e4ca29cf3cdd",
+	};
+	CHECK(exercise_pkcs15(TEST_DATA "/tls-rsa-342.p15", "Test user key", "test",
+	    "baa8906960b3b0b5b1480872bb0822e78a2c2fa926eff7c704eef4c79c8dd62b",
+	    XP_SIGN_RSA_PKCS1_SHA256, old_chain, 2) == 0);
+	CHECK(exercise_pkcs15(TEST_DATA "/ssh-rsa-345.p15", "ssh_server", "TestSystem",
+	    "29183e8a2b1a5000381b71bd3cd77ccf15d28a1daaaf6f3f0045e88352794c05",
+	    XP_SIGN_RSA_PKCS1_SHA256, NULL, 0) == 0);
+	CHECK(exercise_pkcs15(TEST_DATA "/ssh-rsa.p15", "ssh_server", "TestSystem",
 	    "23ca9aa1e530da4ca59f429f422908cb2ddc03c05e42851524730d8875a07cf2",
 	    XP_SIGN_RSA_PKCS1_SHA256, NULL, 0) == 0);
 	const char *certificates[] = {
 	    "189b728842a927d95e865ca01ff22cf24c384bbb9797cbce73c824572cb584eb",
 	    "a843aa710d85c34eedbd6590d27154bf1cf8b518cfcc87a427e0cfb0ad972db8",
 	};
-	CHECK(exercise_pkcs15(TEST_DATA "/tls-ecdsa-chain.p15", "ssl_cert",
+	CHECK(exercise_pkcs15(TEST_DATA "/tls-ecdsa-chain.p15", "ssl_cert", "TestSystem",
 	    "cf69c59e7b3cfc50d5c3b566b739bdc11bb7a65af3e182d36627e6802cda16a3",
 	    XP_SIGN_ECDSA_SHA256, certificates, 2) == 0);
 	const char *fixture = getenv("XPTLS_PKCS12_FIXTURE");

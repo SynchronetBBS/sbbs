@@ -94,40 +94,61 @@ integer_is(struct span* in, uint32_t expected)
 }
 
 static bool
-sha256_prf(struct span* in)
+read_hmac(struct span* in, enum xp_digest_algorithm *digest)
 {
-	struct span alg, null;
-	return take(in, 0x30, &alg) && OID(&alg, HMAC_SHA256)
-	    && (!alg.n || (take(&alg, 5, &null) && !null.n && !alg.n));
+	struct span alg, id, null;
+	if (!take(in, 0x30, &alg) || !take(&alg, 6, &id)
+	    || (alg.n && (!take(&alg, 5, &null) || null.n || alg.n)))
+		return false;
+	static const unsigned char sha256[] = HMAC_SHA256;
+	static const unsigned char sha1[] = "\x2b\x06\x01\x05\x05\x08\x01\x02";
+	if (same(id, (struct span){sha256, sizeof(sha256) - 1}))
+		*digest = XP_DIGEST_SHA256;
+	else if (same(id, (struct span){sha1, sizeof(sha1) - 1}))
+		*digest = XP_DIGEST_SHA1;
+	else
+		return false;
+	return true;
 }
 
 struct kdf {
 	struct span salt;
 	uint32_t iterations;
+	enum xp_digest_algorithm digest;
 };
 
 static bool
 read_kdf(struct span* in, struct kdf* kdf)
 {
 	struct span alg, params;
+	kdf->digest = XP_DIGEST_SHA1; /* PBKDF2's default PRF. */
 	return take(in, 0xa0, &alg) && OID(&alg, PBKDF2) && take(&alg, 0x30, &params) && !alg.n
-	    && take(&params, 4, &kdf->salt) && uint_value(&params, &kdf->iterations) && sha256_prf(&params)
+	    && take(&params, 4, &kdf->salt) && uint_value(&params, &kdf->iterations)
+	    && (!params.n || read_hmac(&params, &kdf->digest))
 	    && !params.n;
 }
 
 struct cbc {
+	enum xp_cipher_algorithm algorithm;
 	struct span iv;
 	size_t key_len;
 };
 
 static bool
-read_aes(struct span* in, struct cbc* cipher)
+read_cbc(struct span* in, struct cbc* cipher)
 {
 	struct span alg, id;
-	if (!take(in, 0x30, &alg) || !take(&alg, 6, &id) || id.n != 9
-	    || memcmp(id.p, "\x60\x86\x48\x01\x65\x03\x04\x01", 8) != 0 || !take(&alg, 4, &cipher->iv)
-	    || cipher->iv.n != 16 || alg.n)
+	if (!take(in, 0x30, &alg) || !take(&alg, 6, &id) || !take(&alg, 4, &cipher->iv) || alg.n)
 		return false;
+	static const unsigned char des3[] = "\x2a\x86\x48\x86\xf7\x0d\x03\x07";
+	if (same(id, (struct span){des3, sizeof(des3) - 1})) {
+		cipher->algorithm = XP_CIPHER_3DES;
+		cipher->key_len = 24;
+		return cipher->iv.n == 8;
+	}
+	if (id.n != 9 || memcmp(id.p, "\x60\x86\x48\x01\x65\x03\x04\x01", 8) != 0 || cipher->iv.n != 16)
+		return false;
+	cipher->algorithm = XP_CIPHER_AES;
 	switch (id.p[8]) {
 	case 2:
 		cipher->key_len = 16;
@@ -145,16 +166,16 @@ read_aes(struct span* in, struct cbc* cipher)
 
 static int
 cbc_decrypt(
-    const unsigned char* key, size_t key_len, const unsigned char* iv, struct span input, unsigned char* out)
+    const struct cbc *params, const unsigned char* key, const unsigned char* iv, struct span input, unsigned char* out)
 {
 	struct xp_cipher_config config = {
-		.algorithm = XP_CIPHER_AES,
+		.algorithm = params->algorithm,
 		.mode = XP_CIPHER_MODE_CBC,
 		.direction = XP_CIPHER_DECRYPT,
 		.key = key,
-		.key_len = key_len,
+		.key_len = params->key_len,
 		.iv = iv,
-		.iv_len = 16,
+		.iv_len = params->iv.n,
 	};
 	xp_cipher_t cipher = NULL;
 	int st = xp_cipher_create(&cipher, &config);
@@ -181,22 +202,22 @@ unwrap(struct span recipient, struct span password, unsigned char secret[64], si
 	struct span alg, wrapped;
 	if (!integer_is(&recipient, 0) || !read_kdf(&recipient, &kdf) || !kdf.salt.n || !kdf.iterations
 	    || kdf.iterations > 10000000 || !take(&recipient, 0x30, &alg)
-	    || !OID(&alg, PKCS "\x09\x10\x03\x09") || !read_aes(&alg, &cipher) || alg.n
-	    || !take(&recipient, 4, &wrapped) || recipient.n || wrapped.n < 32 || wrapped.n > 80
-	    || wrapped.n % 16)
+	    || !OID(&alg, PKCS "\x09\x10\x03\x09") || !read_cbc(&alg, &cipher) || alg.n
+	    || !take(&recipient, 4, &wrapped) || recipient.n || wrapped.n < 2 * cipher.iv.n || wrapped.n > 80
+	    || wrapped.n % cipher.iv.n)
 		return XP_CRYPTO_ERR_FORMAT;
 	unsigned char key[32], last[32], inner[96], plain[96];
-	int st = xp_kdf_pbkdf2(XP_DIGEST_SHA256, password.p, password.n, kdf.salt.p, kdf.salt.n,
+	int st = xp_kdf_pbkdf2(kdf.digest, password.p, password.n, kdf.salt.p, kdf.salt.n,
 	    kdf.iterations, key, cipher.key_len);
-	size_t prefix = wrapped.n - 16;
+	size_t block = cipher.iv.n, prefix = wrapped.n - block;
 	if (st == XP_CRYPTO_OK)
-		st = cbc_decrypt(key, cipher.key_len, wrapped.p + prefix - 16,
-		    (struct span) { wrapped.p + prefix, 16 }, last);
+		st = cbc_decrypt(&cipher, key, wrapped.p + prefix - block,
+		    (struct span) { wrapped.p + prefix, block }, last);
 	if (st == XP_CRYPTO_OK)
-		st = cbc_decrypt(key, cipher.key_len, last, (struct span) { wrapped.p, prefix }, inner);
+		st = cbc_decrypt(&cipher, key, last, (struct span) { wrapped.p, prefix }, inner);
 	if (st == XP_CRYPTO_OK) {
-		memcpy(inner + prefix, last, 16);
-		st = cbc_decrypt(key, cipher.key_len, cipher.iv.p, (struct span) { inner, wrapped.n }, plain);
+		memcpy(inner + prefix, last, block);
+		st = cbc_decrypt(&cipher, key, cipher.iv.p, (struct span) { inner, wrapped.n }, plain);
 	}
 	if (st == XP_CRYPTO_OK) {
 		if (plain[0] < 8 || plain[0] > 64 || plain[0] > wrapped.n - 4
@@ -214,15 +235,14 @@ unwrap(struct span recipient, struct span password, unsigned char secret[64], si
 	return st;
 }
 
-/* HMAC-SHA256 for the two spans covered by the authenticated envelope. */
+/* Authenticate both the encoded algorithm parameters and the ciphertext. */
 static int
-verify_mac(const unsigned char key[32], struct span params, struct span ciphertext, struct span expected)
+verify_mac(enum xp_digest_algorithm algorithm, const unsigned char *key, struct span params,
+    struct span ciphertext, struct span expected)
 {
 	unsigned char digest[32];
 	size_t len = sizeof(digest);
-	if (expected.n != len)
-		return XP_CRYPTO_ERR_FORMAT;
-	xp_digest_t mac = xp_hmac_create(XP_DIGEST_SHA256, key, 32);
+	xp_digest_t mac = xp_hmac_create(algorithm, key, expected.n);
 	if (!mac)
 		return XP_CRYPTO_ERR;
 	int status = xp_digest_update(mac, params.p, params.n);
@@ -233,7 +253,7 @@ verify_mac(const unsigned char key[32], struct span params, struct span cipherte
 	xp_digest_free(mac);
 	if (status == XP_CRYPTO_OK) {
 		unsigned diff = 0;
-		for (size_t i = 0; i < sizeof(digest); ++i)
+		for (size_t i = 0; i < expected.n; ++i)
 			diff |= digest[i] ^ expected.p[i];
 		if (len != expected.n || diff)
 			status = XP_CRYPTO_ERR_VERIFY;
@@ -243,19 +263,25 @@ verify_mac(const unsigned char key[32], struct span params, struct span cipherte
 }
 
 static int
-restore_components(struct span clear, xp_key_t pub, xp_key_t* key)
+restore_components(struct span data, bool legacy, xp_key_t pub, xp_key_t* key)
 {
-	struct span data, binding, hash, first, second = { 0 };
-	unsigned char actual[32];
-	size_t len = sizeof(actual);
-	if (!take(&clear, 0x30, &data) || clear.n || !take(&data, 0x30, &binding) || !take(&binding, 4, &hash)
-	    || binding.n || hash.n != len)
-		return XP_CRYPTO_ERR_FORMAT;
-	int st = xp_key_fingerprint_sha256(pub, actual, &len);
-	if (st != XP_CRYPTO_OK)
-		return st;
-	if (!same(hash, (struct span) { actual, len }))
-		return XP_CRYPTO_ERR_VERIFY;
+	struct span first, second = { 0 };
+	/* 3.4.5 stored the bare RSA components or EC scalar. In both formats
+	 * xp_key_recover_private checks the reconstructed key against pub. */
+	if (!legacy) {
+		struct span wrapper, binding, hash;
+		unsigned char actual[32];
+		size_t len = sizeof(actual);
+		if (!take(&data, 0x30, &wrapper) || data.n || !take(&wrapper, 0x30, &binding)
+		    || !take(&binding, 4, &hash) || binding.n || hash.n != len)
+			return XP_CRYPTO_ERR_FORMAT;
+		int st = xp_key_fingerprint_sha256(pub, actual, &len);
+		if (st != XP_CRYPTO_OK)
+			return st;
+		if (!same(hash, (struct span) { actual, len }))
+			return XP_CRYPTO_ERR_VERIFY;
+		data = wrapper;
+	}
 	if (data.n && data.p[0] == 0x30) {
 		struct span rsa;
 		if (!take(&data, 0x30, &rsa) || data.n || !take(&rsa, 0x83, &first)
@@ -283,14 +309,21 @@ decrypt_identity(struct span envelope, struct span password, xp_key_t pub, xp_ke
 	struct span set, recipient, content, params, ciphertext, mac;
 	struct element auth;
 	struct cbc cipher;
-	struct kdf kdf;
+	struct kdf kdf = { .digest = XP_DIGEST_SHA1 };
+	enum xp_digest_algorithm mac_algorithm;
 	if (!integer_is(&envelope, 2) || !take(&envelope, 0x31, &set) || !take(&set, 0xa3, &recipient)
-	    || set.n || !take(&envelope, 0x30, &content) || !take(&envelope, 4, &mac) || mac.n != 32
+	    || set.n || !take(&envelope, 0x30, &content) || !take(&envelope, 4, &mac)
 	    || envelope.n || !OID(&content, PKCS "\x07\x01") || !next(&content, &auth) || auth.tag != 0x30
 	    || !take(&content, 0x80, &ciphertext) || content.n || !ciphertext.n || ciphertext.n > 16384
-	    || ciphertext.n % 16 || !OID(&auth.body, PKCS "\x09\x10\x03\x0f")
-	    || !take(&auth.body, 0x30, &params) || auth.body.n || !read_kdf(&params, &kdf) || kdf.salt.n
-	    || kdf.iterations != 1 || !read_aes(&params, &cipher) || !sha256_prf(&params) || params.n)
+	    || !OID(&auth.body, PKCS "\x09\x10\x03\x0f")
+	    || !take(&auth.body, 0x30, &params) || auth.body.n || !params.n)
+		return XP_CRYPTO_ERR_UNSUPPORTED;
+	bool default_prf = params.p[0] != 0xa0;
+	if (!default_prf && (!read_kdf(&params, &kdf) || kdf.salt.n || kdf.iterations != 1))
+		return XP_CRYPTO_ERR_UNSUPPORTED;
+	if (!read_cbc(&params, &cipher) || ciphertext.n % cipher.iv.n
+	    || !read_hmac(&params, &mac_algorithm) || params.n
+	    || mac.n != (mac_algorithm == XP_DIGEST_SHA1 ? 20u : 32u))
 		return XP_CRYPTO_ERR_UNSUPPORTED;
 
 	unsigned char secret[64], mac_key[32], enc_key[32];
@@ -298,27 +331,25 @@ decrypt_identity(struct span envelope, struct span password, xp_key_t pub, xp_ke
 	unsigned char* clear = NULL;
 	int st = unwrap(recipient, password, secret, &secret_len);
 	if (st == XP_CRYPTO_OK)
-		st = xp_kdf_pbkdf2(
-		    XP_DIGEST_SHA256, secret, secret_len, "authentication", 14, 1, mac_key, sizeof(mac_key));
+		st = xp_kdf_pbkdf2(kdf.digest, secret, secret_len, "authentication", 14, 1, mac_key, mac.n);
 	if (st == XP_CRYPTO_OK)
-		st = verify_mac(mac_key, auth.encoded, ciphertext, mac);
+		st = verify_mac(mac_algorithm, mac_key, auth.encoded, ciphertext, mac);
 	if (st == XP_CRYPTO_OK)
-		st = xp_kdf_pbkdf2(
-		    XP_DIGEST_SHA256, secret, secret_len, "encryption", 10, 1, enc_key, cipher.key_len);
+		st = xp_kdf_pbkdf2(kdf.digest, secret, secret_len, "encryption", 10, 1, enc_key, cipher.key_len);
 	if (st == XP_CRYPTO_OK) {
 		clear = malloc(ciphertext.n + 16);
-		st = clear ? cbc_decrypt(enc_key, cipher.key_len, cipher.iv.p, ciphertext, clear)
+		st = clear ? cbc_decrypt(&cipher, enc_key, cipher.iv.p, ciphertext, clear)
 			   : XP_CRYPTO_ERR;
 	}
 	if (st == XP_CRYPTO_OK) {
 		size_t pad = clear[ciphertext.n - 1];
-		if (!pad || pad > 16)
+		if (!pad || pad > cipher.iv.n)
 			st = XP_CRYPTO_ERR_FORMAT;
 		for (size_t i = 0; st == XP_CRYPTO_OK && i < pad; i++)
 			if (clear[ciphertext.n - 1 - i] != pad)
 				st = XP_CRYPTO_ERR_FORMAT;
 		if (st == XP_CRYPTO_OK)
-			st = restore_components((struct span) { clear, ciphertext.n - pad }, pub, key);
+			st = restore_components((struct span) { clear, ciphertext.n - pad }, default_prf, pub, key);
 	}
 	if (clear) {
 		xp_ca_scrub_memory(clear, ciphertext.n + 16);

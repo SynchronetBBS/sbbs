@@ -14,6 +14,7 @@ algorithm_name(enum xp_digest_algorithm algorithm)
 {
 	switch (algorithm) {
 		case XP_DIGEST_SHA256: return "SHA-256";
+		case XP_DIGEST_SHA1: return "SHA-1";
 		case XP_DIGEST_SHA384: return "SHA-384";
 		case XP_DIGEST_SHA512: return "SHA-512";
 		default: return nullptr;

@@ -12,6 +12,7 @@ static const EVP_MD *digest_algorithm(enum xp_digest_algorithm algorithm)
 {
 	switch (algorithm) {
 		case XP_DIGEST_SHA256: return EVP_sha256();
+		case XP_DIGEST_SHA1: return EVP_sha1();
 		case XP_DIGEST_SHA384: return EVP_sha384();
 		case XP_DIGEST_SHA512: return EVP_sha512();
 		default: return NULL;

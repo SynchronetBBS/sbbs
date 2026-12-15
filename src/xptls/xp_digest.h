@@ -12,6 +12,7 @@ enum xp_digest_algorithm {
 	XP_DIGEST_SHA256 = 1,
 	XP_DIGEST_SHA384,
 	XP_DIGEST_SHA512,
+	XP_DIGEST_SHA1, /* Legacy keyset compatibility. */
 };
 
 typedef struct xp_digest_context *xp_digest_t;
