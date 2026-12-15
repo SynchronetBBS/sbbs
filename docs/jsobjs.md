@@ -1,6 +1,6 @@
 # Synchronet JavaScript Object Model Reference
 
-Generated for **Synchronet v3.22a**, HEAD/efcab9c724 (Dec 14 2026 19:15)
+Generated for **Synchronet v3.22a**, master/e2bdc8ffec (Dec 15 2026 02:34)
 
 - Property and method version numbers (when available) indicate the Synchronet version when the item was added or modified.
 - Optional method arguments are specified in `[brackets]` in the usage.
@@ -404,11 +404,11 @@ Returns `string`. Since v3.11.
 
 Return a decoded HTML-encoded text string, translating HTML character entities into CP437 character equivalents
 
-#### `word_wrap(text [,line_length=79] [,orig_line_length=79] [,bool handle_quotes=true] [,number pmode=0])`
+#### `word_wrap(text [,line_length=79] [,orig_line_length=79] [,bool handle_quotes=true] [,number pmode=0] [,number indent=0])`
 
 Returns `string`. Since v3.11.
 
-Return a word-wrapped version of the *text* string argument optionally handing quotes magically, *line_length* defaults to *79*, *orig_line_length* defaults to `79`, *handle_quotes* defaults to `true`, *pmode* defaults to `0`, `P_UTF8` and `P_RENEGADE` *pmode* bit-flags are supported and may be optionally specified as a set of *bool* values.
+Return a word-wrapped version of the *text* string argument optionally handing quotes magically, *line_length* defaults to *79*, *orig_line_length* defaults to `79`, *handle_quotes* defaults to `true`, *pmode* defaults to `0`, `P_UTF8` and `P_RENEGADE` *pmode* bit-flags are supported and may be optionally specified as a set of *bool* values. *indent* is the number of columns each paragraph's wrapped (continuation) lines are indented, after any quote prefix.
 
 Note: if the original text does not contain any carriage-return (CR) characters, lines are wrapped with sole line-feed (LF) characters.
 

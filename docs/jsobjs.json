@@ -3,9 +3,9 @@
  "markup": "markdown",
  "generator": "jsdocdump",
  "sbbs_version": "3.22a",
- "git_branch": "HEAD",
- "git_hash": "efcab9c724",
- "git_date": "Dec 14 2026 19:15",
+ "git_branch": "master",
+ "git_hash": "e2bdc8ffec",
+ "git_date": "Dec 15 2026 02:34",
  "libraries": [
   {
    "name": "libsbbs",
@@ -1528,7 +1528,7 @@
      "name": "word_wrap",
      "nargs": 1,
      "returns": "string",
-     "args": "text [,line_length=79] [,orig_line_length=79] [,bool handle_quotes=true] [,number pmode=0]",
+     "args": "text [,line_length=79] [,orig_line_length=79] [,bool handle_quotes=true] [,number pmode=0] [,number indent=0]",
      "signatures": [
       [
        {
@@ -1568,10 +1568,18 @@
         "default": "0",
         "placeholder": false,
         "rest": false
+       },
+       {
+        "name": "indent",
+        "type": "number",
+        "optional": true,
+        "default": "0",
+        "placeholder": false,
+        "rest": false
        }
       ]
      ],
-     "desc": "Return a word-wrapped version of the *text* string argument optionally handing quotes magically, *line_length* defaults to *79*, *orig_line_length* defaults to `79`, *handle_quotes* defaults to `true`, *pmode* defaults to `0`, `P_UTF8` and `P_RENEGADE` *pmode* bit-flags are supported and may be optionally specified as a set of *bool* values.\n\nNote: if the original text does not contain any carriage-return (CR) characters, lines are wrapped with sole line-feed (LF) characters.",
+     "desc": "Return a word-wrapped version of the *text* string argument optionally handing quotes magically, *line_length* defaults to *79*, *orig_line_length* defaults to `79`, *handle_quotes* defaults to `true`, *pmode* defaults to `0`, `P_UTF8` and `P_RENEGADE` *pmode* bit-flags are supported and may be optionally specified as a set of *bool* values. *indent* is the number of columns each paragraph's wrapped (continuation) lines are indented, after any quote prefix.\n\nNote: if the original text does not contain any carriage-return (CR) characters, lines are wrapped with sole line-feed (LF) characters.",
      "ver": 31100
     },
     {
