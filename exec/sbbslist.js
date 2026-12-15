@@ -2518,6 +2518,8 @@ function main()
 				break;
 			case "list":
 				for(i in list) {
+					if(console.aborted)
+						break;
 					if(exclude.indexOf(list[i].name) >= 0)
 						continue;
 					if(filter) {
