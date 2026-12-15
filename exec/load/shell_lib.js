@@ -995,6 +995,7 @@ function menu_loop()
 		var cmd;
 		if(lightbar) {	// the arrow keys and Tab move the highlight, Enter chooses it
 			cmd = bar.getkey(undefined, K_UPPER);
+			bar.unhighlight();	// (the command may not clear the screen)
 		} else
 			cmd = console.getkey(K_UPPER);
 		if(cmd > ' ')
