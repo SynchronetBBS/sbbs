@@ -2,8 +2,10 @@
  * Synchronet.  It browses MIDI, tracker module, M3U playlist, and PCM audio
  * files in one or more configured library subdirectories, including nested
  * folders and soft links to directories, and plays them with SyncTERM 2.0 audio
- * APCs.  RIP/RIPScrip terminals use RIP graphics, RIPLightbarMenu, and a
- * RIP scrollbar when a list does not fit.
+ * APCs.  The main menu also opens a virtual MIDI keyboard.  That screen draws
+ * a piano that fits the terminal, in ANSI/CP437 or RIP, and plays notes
+ * through SyncTERM MIDI.  RIP/RIPScrip terminals use RIP graphics,
+ * RIPLightbarMenu, and a RIP scrollbar when a list does not fit.
  *
  * The same script can also be used as a Synchronet viewable file type.
  * When a filename is given on the command line, the script plays that one
@@ -72,19 +74,21 @@ catch (e)
 	gSyncTERMCache = null;
 }
 
-var AUDIO_PLAYER_VERSION = "1.01";
-var AUDIO_PLAYER_DATE = "2026-12-14";
+var AUDIO_PLAYER_VERSION = "1.02";
+var AUDIO_PLAYER_DATE = "2026-12-15";
 var AUDIO_PLAYER_NAME = "Digital Distortion Audio Player";
 var AUDIO_PLAYER_SHORT_NAME = "DD Audio Player";
 
 var MAIN_MENU = 0;
 var SHOW_FILES = 1;
 var SHOW_LIBRARIES = 2;
+var MIDI_KEYBOARD = 3;
 var EXIT_PLAYER = 999;
 
 var SHOW_FILES_OPT = 0;
-var HELP_OPT = 1;
-var QUIT_OPT = 2;
+var MIDI_KEYBOARD_OPT = 1;
+var HELP_OPT = 2;
+var QUIT_OPT = 3;
 var DEFAULT_VOLUME = 50;
 var VOLUME_STEP = 10;
 var PAGE_VOLUME_STEP = 20;
@@ -127,7 +131,7 @@ var gRIP = {
 	MAIN_MENU_X: 48,
 	MAIN_MENU_Y: 196,
 	MAIN_MENU_W: 230,
-	MAIN_MENU_H: 72
+	MAIN_MENU_H: 80
 };
 var gRIPPlayDraw = {
 	leftHeights: [],
@@ -223,6 +227,9 @@ function main()
 				break;
 			case SHOW_LIBRARIES:
 				gProgramState = DoShowLibraries();
+				break;
+			case MIDI_KEYBOARD:
+				gProgramState = DoVirtualKeyboard();
 				break;
 			case EXIT_PLAYER:
 				continueRunning = false;
@@ -1330,6 +1337,7 @@ function DoMainMenu()
 				gMainMenuRIP.Add("Show libraries", SHOW_FILES_OPT, "S");
 			else
 				gMainMenuRIP.Add("Show files", SHOW_FILES_OPT, "S");
+			gMainMenuRIP.Add("Virtual MIDI Keyboard", MIDI_KEYBOARD_OPT, "V");
 			gMainMenuRIP.Add("Help", HELP_OPT, "H");
 			gMainMenuRIP.AddItemHotkey(HELP_OPT, "?");
 			gMainMenuRIP.Add("Quit", QUIT_OPT, "Q");
@@ -1343,12 +1351,13 @@ function DoMainMenu()
 		var mainScrRetObj = DisplayMainScreen(false);
 		if (gMainMenu == null)
 		{
-			gMainMenu = new DDLightbarMenu(mainScrRetObj.optMenuX, mainScrRetObj.optMenuY, 18, 3);
+			gMainMenu = new DDLightbarMenu(mainScrRetObj.optMenuX, mainScrRetObj.optMenuY, 24, 4);
 			gMainMenu.hotkeyCaseSensitive = false;
 			if (HasMultipleLibraries())
 				gMainMenu.Add("&Show libraries", SHOW_FILES_OPT, "S");
 			else
 				gMainMenu.Add("&Show files", SHOW_FILES_OPT, "S");
+			gMainMenu.Add("&Virtual MIDI Keyboard", MIDI_KEYBOARD_OPT, "V");
 			gMainMenu.Add("&Help", HELP_OPT, "H");
 			gMainMenu.AddItemHotkey(HELP_OPT, "?");
 			gMainMenu.Add("&Quit", QUIT_OPT, "Q");
@@ -1369,6 +1378,8 @@ function DoMainMenu()
 			nextState = SHOW_FILES;
 		}
 	}
+	else if (userChoice == MIDI_KEYBOARD_OPT)
+		nextState = MIDI_KEYBOARD;
 	else if (userChoice == HELP_OPT || lastInput == "?")
 	{
 		ShowHelpScreen("main");
@@ -1427,7 +1438,7 @@ function DisplayMainScreen(pClearScr)
 
 	var curPos = { x: 7, y: 13 };
 	var retObj = { optMenuX: curPos.x + 4, optMenuY: curPos.y };
-	for (var optNum = 1; optNum <= 3; ++optNum)
+	for (var optNum = 1; optNum <= 4; ++optNum)
 	{
 		console.gotoxy(curPos.x, curPos.y++);
 		console.print("\x01" + "7\x01h\x01w" + CP437_LEFT_HALF_BLOCK + "\x01n\x01k\x01" + "7" + optNum + "\x01n\x01" + "7\x01k\x01h" + CP437_RIGHT_HALF_BLOCK + "\x01n");
@@ -1466,7 +1477,7 @@ function DisplayMainScreenRIP()
 	DrawRIPCenteredBoxText(AUDIO_PLAYER_SHORT_NAME + " v" + AUDIO_PLAYER_VERSION, 360, 156, 250, RIP_COLOR_WHITE);
 	DrawRIPCenteredBoxText(String(system.operator), 360, 186, 250, RIP_COLOR_YELLOW);
 	DrawRIPCenteredBoxText(String(system.name), 360, 210, 250, RIP_COLOR_LT_CYAN);
-	DrawRIPText("S  Show    H/?  Help    Q  Quit", 48, 280, RIP_FONT_DEFAULT, 1, RIP_COLOR_LT_GRAY);
+	DrawRIPText("S  Show    V  Keyboard    H/?  Help    Q  Quit", 48, 292, RIP_FONT_DEFAULT, 1, RIP_COLOR_LT_GRAY);
 }
 
 // Draws centered RIP text inside a box.
@@ -5152,8 +5163,29 @@ function GetHelpText(pContext)
 		lines.push("\x01n\x01h\x01cS\x01n\x01c / Show libraries List the audio libraries you can open");
 	else
 		lines.push("\x01n\x01h\x01cS\x01n\x01c / Show files     List the files this terminal can play");
+	lines.push("\x01n\x01h\x01cV\x01n\x01c / Virtual MIDI Keyboard");
+	lines.push("\x01n\x01cPlay notes on a piano drawn for this terminal");
 	lines.push("\x01n\x01h\x01cH\x01n\x01c / Help / \x01h?\x01n\x01c      Show this help screen");
 	lines.push("\x01n\x01h\x01cQ\x01n\x01c / ESC            Quit " + AUDIO_PLAYER_SHORT_NAME);
+	lines.push("");
+	lines.push("\x01n\x01h\x01yVirtual MIDI Keyboard\x01n");
+	lines.push("\x01n\x01cThe keyboard screen draws a horizontal piano that fits");
+	lines.push("this terminal.  ANSI terminals use CP437 keys.  RIP terminals");
+	lines.push("use RIP piano keys.  Each key is labeled with the keyboard");
+	lines.push("key that plays it.  White keys start with A S D F G H J.");
+	lines.push("Black keys start with W E T Y U.  The sound starts as");
+	lines.push("Acoustic Grand Piano.  Played keys are shown in a different");
+	lines.push("color until the note ends.  Notes are sent to SyncTERM as");
+	lines.push("MIDI, on the music channel.");
+	lines.push("\x01n\x01h\x01c/\x01n\x01c                  Choose a MIDI sound from the list");
+	lines.push("\x01n\x01h\x01c[ and ]\x01n\x01c            Previous or next MIDI sound");
+	lines.push("\x01n\x01h\x01cLeft / Right\x01n\x01c       Shift the piano by one octave");
+	lines.push("\x01n\x01h\x01cHome\x01n\x01c               Return the piano to C4");
+	lines.push("\x01n\x01h\x01cUp / Down\x01n\x01c          Raise or lower the volume by 10");
+	lines.push("\x01n\x01h\x01cPgUp / PgDn\x01n\x01c        Raise or lower the volume by 20");
+	lines.push("\x01n\x01h\x01cV\x01n\x01c                  Restore the default volume (50%)");
+	lines.push("\x01n\x01h\x01c?\x01n\x01c                  Show this help screen");
+	lines.push("\x01n\x01h\x01cQ\x01n\x01c / ESC            Return to the main menu");
 	lines.push("");
 	if (HasMultipleLibraries())
 	{
@@ -5833,6 +5865,1567 @@ function FileSizeText(pSize)
 		return pSize + "B";
 	return Math.round(pSize / 1024) + "K";
 }
+
+// Runs the virtual MIDI keyboard until the user leaves it.
+//
+// Return value: MAIN_MENU.
+function DoVirtualKeyboard()
+{
+	if (!gAudioCaps.midi)
+	{
+		ShowKeyboardNeedsMidi();
+		return MAIN_MENU;
+	}
+
+	StopAllPlayback();
+	var oldPassthru = console.ctrlkey_passthru;
+	console.ctrlkey_passthru = -1;
+	console.line_counter = 0;
+	var state = {
+		program: 0,
+		baseNote: 60,
+		lastText: ""
+	};
+	var model = null;
+	var layoutKey = "";
+	var fullDraw = true;
+
+	while (bbs.online && !js.terminated && !console.aborted)
+	{
+		var whiteCount = KeyboardWhiteKeyCount();
+		state.baseNote = ClampKeyboardBase(state.baseNote, whiteCount);
+		var nextLayout = (gUsingRIP ? "rip:" : "ansi:")
+			+ console.screen_columns + "x" + console.screen_rows + ":"
+			+ whiteCount + ":" + state.baseNote;
+		if (model == null || nextLayout != layoutKey)
+		{
+			model = BuildKeyboardModel(state.baseNote, whiteCount);
+			layoutKey = nextLayout;
+			fullDraw = true;
+		}
+		if (fullDraw)
+		{
+			DrawKeyboardScreen(model, state);
+			fullDraw = false;
+		}
+		ReleaseExpiredKeyboardKeys(model);
+
+		var actions = ReadKeyboardActions(40, model);
+		var actionIdx;
+		for (actionIdx = 0; actionIdx < actions.length; ++actionIdx)
+		{
+			var action = actions[actionIdx];
+			if (action == "quit")
+			{
+				StopAllPlayback();
+				console.ctrlkey_passthru = oldPassthru;
+				return MAIN_MENU;
+			}
+			if (action == "help")
+			{
+				ShowHelpScreen("main");
+				console.ctrlkey_passthru = -1;
+				fullDraw = true;
+				break;
+			}
+			if (action == "volume-up")
+				AdjustPlaybackVolume(MUSIC_CHAN, VOLUME_STEP);
+			else if (action == "volume-down")
+				AdjustPlaybackVolume(MUSIC_CHAN, -VOLUME_STEP);
+			else if (action == "volume-page-up")
+				AdjustPlaybackVolume(MUSIC_CHAN, PAGE_VOLUME_STEP);
+			else if (action == "volume-page-down")
+				AdjustPlaybackVolume(MUSIC_CHAN, -PAGE_VOLUME_STEP);
+			else if (action == "volume-default")
+			{
+				gPlaybackVolume = DEFAULT_VOLUME;
+				SetChannelVolume(MUSIC_CHAN, gPlaybackVolume);
+			}
+			else if (action == "sound-prev")
+			{
+				state.program -= 1;
+				if (state.program < 0)
+					state.program = GMInstrumentCount() - 1;
+			}
+			else if (action == "sound-next")
+			{
+				state.program += 1;
+				if (state.program >= GMInstrumentCount())
+					state.program = 0;
+			}
+			else if (action == "sound-menu")
+			{
+				ChooseKeyboardSound(model, state);
+				break;
+			}
+			else if (action == "octave-down")
+				state.baseNote -= 12;
+			else if (action == "octave-up")
+				state.baseNote += 12;
+			else if (action == "octave-home")
+				state.baseNote = 60;
+			else if (action != null && action.type == "note")
+				PressKeyboardKey(model, state, action.key);
+
+			if (action == "octave-down" || action == "octave-up" || action == "octave-home")
+			{
+				fullDraw = true;
+				break;
+			}
+			if (action == "volume-up" || action == "volume-down"
+				|| action == "volume-page-up" || action == "volume-page-down"
+				|| action == "volume-default" || action == "sound-prev"
+				|| action == "sound-next")
+				DrawKeyboardStatus(model, state);
+		}
+	}
+
+	StopAllPlayback();
+	console.ctrlkey_passthru = oldPassthru;
+	return MAIN_MENU;
+}
+
+// Opens a lightbar list of General MIDI sounds.  The list covers the lower
+// part of the piano.  After the user chooses a sound or cancels, the rows
+// from the list downward are drawn again.  The title above the list stays.
+//
+// Parameters:
+//  pModel: The keyboard model.
+//  pState: The keyboard session state.  Its program is updated when the
+//          user chooses a sound.
+function ChooseKeyboardSound(pModel, pState)
+{
+	var place = KeyboardSoundMenuPlace();
+	var oldPassthru = console.ctrlkey_passthru;
+	console.line_counter = 0;
+	// Let Synchronet translate arrow keys for the lightbar menu.  The piano
+	// screen passes those keys through so it can read them itself.
+	console.ctrlkey_passthru = 0;
+	PrintCenteredRow(place.promptRow, "\x01n\x01h\x01cChoose a sound    \x01n\x01cEnter selects    ESC cancels");
+
+	var menu = new DDLightbarMenu(place.x, place.topRow, place.width, place.height);
+	menu.scrollbarEnabled = true;
+	menu.ampersandHotkeysInItems = false;
+	menu.colors.itemColor = "\x01n\x01w";
+	menu.colors.selectedItemColor = "\x01n\x01" + "4\x01w\x01h";
+	var program;
+	var soundCount = GMInstrumentCount();
+	for (program = 0; program < soundCount; ++program)
+		menu.Add(GMInstrumentName(program), program);
+	menu.SetSelectedItemIdx(pState.program);
+	menu.AddAdditionalQuitKeys("qQ");
+	var choice = menu.GetVal(true);
+	console.ctrlkey_passthru = oldPassthru;
+	if (typeof(choice) === "number")
+		pState.program = choice;
+	RestoreKeyboardFromRow(pModel, pState, place.promptRow);
+}
+
+// Chooses where the sound list is drawn.  It starts under the status lines
+// and stays short of the last screen row.
+//
+// Return value: An object with x, width, promptRow, topRow, height, and
+//               bottomRow.  Rows and x are 1-based.
+function KeyboardSoundMenuPlace()
+{
+	var cols = console.screen_columns;
+	if (typeof(cols) !== "number" || cols < 20)
+		cols = 80;
+	var rows = console.screen_rows;
+	if (typeof(rows) !== "number" || rows < 8)
+		rows = 24;
+	var nameWidth = 0;
+	var program;
+	var soundCount = GMInstrumentCount();
+	for (program = 0; program < soundCount; ++program)
+	{
+		var nameLen = GMInstrumentName(program).length;
+		if (nameLen > nameWidth)
+			nameWidth = nameLen;
+	}
+	var width = nameWidth + 1;
+	if (width > cols - 2)
+		width = cols - 2;
+	if (width < 16)
+		width = 16;
+	var x = Math.floor((cols - width) / 2) + 1;
+	if (x < 1)
+		x = 1;
+	var promptRow = 5;
+	var topRow = promptRow + 1;
+	var height = rows - topRow;
+	if (height > 14)
+		height = 14;
+	if (height < 4)
+	{
+		height = rows - 3;
+		if (height < 3)
+			height = 3;
+		topRow = rows - height;
+		promptRow = topRow - 1;
+		if (promptRow < 1)
+			promptRow = 1;
+	}
+	return {
+		x: x,
+		width: width,
+		promptRow: promptRow,
+		topRow: topRow,
+		height: height,
+		bottomRow: topRow + height - 1
+	};
+}
+
+// Draws the keyboard again from one row downward, after the sound list
+// closes.  Rows above that stay as they are.  The sound and volume lines
+// are updated because the selected sound may have changed.
+//
+// Parameters:
+//  pModel: The keyboard model.
+//  pState: The keyboard session state.
+//  pTopRow: The first 1-based row to draw again.
+function RestoreKeyboardFromRow(pModel, pState, pTopRow)
+{
+	if (gUsingRIP)
+	{
+		RestoreRIPKeyboardFromRow(pModel, pState, pTopRow);
+		return;
+	}
+	var rows = console.screen_rows;
+	var y;
+	for (y = pTopRow; y <= rows; ++y)
+	{
+		console.gotoxy(1, y);
+		console.cleartoeol("\x01n");
+	}
+	DrawAnsiPiano(pModel, pTopRow);
+	DrawAnsiKeyboardHelp(pModel);
+	DrawKeyboardStatus(pModel, pState);
+}
+
+// Fills the RIP area from one text row downward and draws the piano keys,
+// help, and status that belong in that area.
+//
+// Parameters:
+//  pModel: The keyboard model.
+//  pState: The keyboard session state.
+//  pTopRow: The first 1-based text row to draw again.
+function RestoreRIPKeyboardFromRow(pModel, pState, pTopRow)
+{
+	var row;
+	var rowCount = console.screen_rows;
+	if (typeof(rowCount) !== "number" || rowCount < pTopRow)
+		rowCount = pTopRow;
+	for (row = pTopRow; row <= rowCount; ++row)
+	{
+		console.gotoxy(1, row);
+		console.cleartoeol("\x01n");
+	}
+	var cellH = KeyboardRIPCellHeight();
+	var y0 = (pTopRow - 1) * cellH;
+	if (y0 < 36)
+		y0 = 36;
+	var y1 = gRIP.BOTTOM_BAR_Y - 1;
+	SendRIP(RIPKillMouseFields()
+		+ RIPViewportNumeric(0, 0, gRIP.SCREEN_W - 1, gRIP.SCREEN_H - 1)
+		+ RIPWriteMode(0)
+		+ RIPFillStyleNumeric(1, RIP_COLOR_BLACK)
+		+ RIPBarNumeric(0, y0, gRIP.SCREEN_W - 1, y1)
+		+ RIPNoMore());
+	var i;
+	for (i = 0; i < pModel.whiteKeys.length; ++i)
+	{
+		if (pModel.whiteKeys[i].y1 >= y0)
+			DrawRIPKeyboardKey(pModel.whiteKeys[i]);
+	}
+	for (i = 0; i < pModel.blackKeys.length; ++i)
+	{
+		if (pModel.blackKeys[i].y1 >= y0 && pModel.blackKeys[i].y0 <= y1)
+			DrawRIPKeyboardKey(pModel.blackKeys[i]);
+	}
+	if ((286 + 8) >= y0)
+		DrawRIPCenteredText("/ Sound    Left/Right Octave    Up/Down Volume    PgUp/PgDn Volume", 286, RIP_FONT_DEFAULT, 1, RIP_COLOR_YELLOW);
+	if ((302 + 8) >= y0)
+		DrawRIPCenteredText("V Default volume    ? Help    Q/ESC Back    Labeled keys play notes", 302, RIP_FONT_DEFAULT, 1, RIP_COLOR_LT_GRAY);
+	DrawRIPKeyboardStatus(pModel, pState);
+}
+
+// Returns the RIP text-cell height for the 640x350 screen.
+//
+// Return value: The cell height in pixels.
+function KeyboardRIPCellHeight()
+{
+	var rows = console.screen_rows;
+	if (typeof(rows) !== "number" || rows < 1)
+		rows = 25;
+	var cellH = Math.floor(gRIP.SCREEN_H / rows);
+	if (cellH < 8)
+		cellH = 8;
+	return cellH;
+}
+
+// Tells the user this terminal cannot play the virtual keyboard.
+function ShowKeyboardNeedsMidi()
+{
+	if (gUsingRIP)
+	{
+		ShowRIPMessage([
+			"Virtual MIDI Keyboard needs SyncTERM MIDI.",
+			"This terminal did not report MIDI support."
+		]);
+		return;
+	}
+	console.attributes = "N";
+	console.clear("N");
+	console.crlf();
+	console.print("\x01n\x01h\x01yVirtual MIDI Keyboard\x01n");
+	console.crlf();
+	console.crlf();
+	console.print("\x01n\x01wThis screen plays notes through SyncTERM MIDI.\x01n");
+	console.crlf();
+	console.print("\x01n\x01wThis terminal did not report MIDI support.\x01n");
+	console.crlf();
+	console.crlf();
+	console.pause();
+}
+
+// Highlights one piano key and plays its MIDI note.
+//
+// Parameters:
+//  pModel: The keyboard model.
+//  pState: The keyboard session state.
+//  pKey: The piano key to play.
+function PressKeyboardKey(pModel, pState, pKey)
+{
+	pKey.litUntil = system.timer + 0.5;
+	RedrawKeyboardKey(pModel, pKey);
+	pState.lastText = pKey.noteName;
+	DrawKeyboardStatus(pModel, pState);
+	if (!PlayKeyboardNote(pState.program, pKey.midi))
+	{
+		pState.lastText = pKey.noteName + " (not played)";
+		DrawKeyboardStatus(pModel, pState);
+	}
+}
+
+// Restores piano keys whose highlight time has passed.
+//
+// Parameters:
+//  pModel: The keyboard model.
+function ReleaseExpiredKeyboardKeys(pModel)
+{
+	var now = system.timer;
+	var i;
+	for (i = 0; i < pModel.keys.length; ++i)
+	{
+		var key = pModel.keys[i];
+		if (key.litUntil > 0 && key.litUntil <= now)
+		{
+			key.litUntil = 0;
+			RedrawKeyboardKey(pModel, key);
+		}
+	}
+}
+
+// Draws the whole keyboard screen for the active terminal type.
+//
+// Parameters:
+//  pModel: The keyboard model.
+//  pState: The keyboard session state.
+function DrawKeyboardScreen(pModel, pState)
+{
+	if (gUsingRIP)
+		DrawRIPKeyboardScreen(pModel, pState);
+	else
+		DrawAnsiKeyboardScreen(pModel, pState);
+}
+
+// Redraws the sound, volume, range, and last-note lines.
+//
+// Parameters:
+//  pModel: The keyboard model.
+//  pState: The keyboard session state.
+function DrawKeyboardStatus(pModel, pState)
+{
+	if (gUsingRIP)
+		DrawRIPKeyboardStatus(pModel, pState);
+	else
+	{
+		PrintCenteredRow(2, KeyboardSoundText(pState));
+		PrintCenteredRow(3, KeyboardInfoText(pModel, pState));
+	}
+}
+
+// Redraws one piano key in its current highlight color.  On RIP, a white
+// key is redrawn first and any black key that overlaps it is drawn again
+// so the black key stays on top.
+//
+// Parameters:
+//  pModel: The keyboard model.
+//  pKey: The piano key to redraw.
+function RedrawKeyboardKey(pModel, pKey)
+{
+	if (gUsingRIP)
+	{
+		DrawRIPKeyboardKey(pKey);
+		if (!pKey.black)
+		{
+			var i;
+			for (i = 0; i < pModel.blackKeys.length; ++i)
+			{
+				var black = pModel.blackKeys[i];
+				if (black.x0 <= pKey.x1 && black.x1 >= pKey.x0)
+					DrawRIPKeyboardKey(black);
+			}
+		}
+		return;
+	}
+	DrawAnsiKeyboardKey(pKey);
+}
+
+// Draws the ANSI/CP437 keyboard screen.
+//
+// Parameters:
+//  pModel: The keyboard model.
+//  pState: The keyboard session state.
+function DrawAnsiKeyboardScreen(pModel, pState)
+{
+	console.clear("N");
+	PrintCenteredRow(1, "\x01n\x01h\x01cVirtual MIDI Keyboard");
+	DrawKeyboardStatus(pModel, pState);
+	DrawAnsiPiano(pModel);
+	DrawAnsiKeyboardHelp(pModel);
+}
+
+// Draws the two help lines at the bottom of the ANSI keyboard screen.
+//
+// Parameters:
+//  pModel: The keyboard model.  The piano position keeps the help below it.
+function DrawAnsiKeyboardHelp(pModel)
+{
+	var helpY = console.screen_rows - 1;
+	if (pModel != null && helpY < pModel.originY + pModel.pianoRows)
+		helpY = pModel.originY + pModel.pianoRows;
+	if (helpY >= console.screen_rows)
+		helpY = console.screen_rows - 1;
+	if (helpY < 1)
+		helpY = 1;
+	PrintCenteredRow(helpY, "\x01n\x01h\x01c/\x01n\x01c Sound   \x01hLeft/Right\x01n\x01c Octave   \x01hUp/Dn\x01n\x01c Volume   \x01hPgUp/PgDn\x01n\x01c Volume");
+	if (helpY + 1 <= console.screen_rows)
+		PrintCenteredRow(helpY + 1, "\x01n\x01h\x01cV\x01n\x01c Default volume   \x01h?\x01n\x01c Help   \x01hQ/ESC\x01n\x01c Back   Play the labeled keys");
+}
+
+// Draws the RIP keyboard screen.
+//
+// Parameters:
+//  pModel: The keyboard model.
+//  pState: The keyboard session state.
+function DrawRIPKeyboardScreen(pModel, pState)
+{
+	ClearRIPScreen();
+	DrawRIPScreenBars();
+	DrawRIPCenteredLabel("Virtual MIDI Keyboard", 16, 22, RIP_FONT_COMPLEX, 1, RIP_COLOR_LT_CYAN);
+	DrawRIPKeyboardStatus(pModel, pState);
+	var i;
+	for (i = 0; i < pModel.whiteKeys.length; ++i)
+		DrawRIPKeyboardKey(pModel.whiteKeys[i]);
+	for (i = 0; i < pModel.blackKeys.length; ++i)
+		DrawRIPKeyboardKey(pModel.blackKeys[i]);
+	DrawRIPCenteredText("/ Sound    Left/Right Octave    Up/Down Volume    PgUp/PgDn Volume", 286, RIP_FONT_DEFAULT, 1, RIP_COLOR_YELLOW);
+	DrawRIPCenteredText("V Default volume    ? Help    Q/ESC Back    Labeled keys play notes", 302, RIP_FONT_DEFAULT, 1, RIP_COLOR_LT_GRAY);
+}
+
+// Clears and redraws the RIP sound and volume lines.
+//
+// Parameters:
+//  pModel: The keyboard model.
+//  pState: The keyboard session state.
+function DrawRIPKeyboardStatus(pModel, pState)
+{
+	SendRIP(RIPWriteMode(0)
+		+ RIPFillStyleNumeric(1, RIP_COLOR_BLACK)
+		+ RIPBarNumeric(8, 38, 631, 70)
+		+ RIPNoMore());
+	DrawRIPCenteredText(KeyboardSoundPlain(pState), 42, RIP_FONT_DEFAULT, 1, RIP_COLOR_LT_CYAN);
+	DrawRIPCenteredText(KeyboardInfoPlain(pModel, pState), 56, RIP_FONT_DEFAULT, 1, RIP_COLOR_WHITE);
+}
+
+// Draws one RIP piano key.  A played white key is yellow.  A played black
+// key is light red with a yellow edge.
+//
+// Parameters:
+//  pKey: The piano key to draw.
+function DrawRIPKeyboardKey(pKey)
+{
+	var lit = (pKey.litUntil > system.timer);
+	var rip = RIPWriteMode(0);
+	if (pKey.black)
+	{
+		var border = (lit ? RIP_COLOR_YELLOW : RIP_COLOR_DK_GRAY);
+		var fill = (lit ? RIP_COLOR_LT_RED : RIP_COLOR_BLACK);
+		rip += RIPFillStyleNumeric(1, border);
+		rip += RIPBarNumeric(pKey.x0, pKey.y0, pKey.x1, pKey.y1);
+		if ((pKey.x1 - pKey.x0) > 2 && (pKey.y1 - pKey.y0) > 2)
+		{
+			rip += RIPFillStyleNumeric(1, fill);
+			rip += RIPBarNumeric(pKey.x0 + 1, pKey.y0 + 1, pKey.x1 - 1, pKey.y1 - 1);
+		}
+	}
+	else
+	{
+		var whiteFill = (lit ? RIP_COLOR_YELLOW : RIP_COLOR_WHITE);
+		var edge = (lit ? RIP_COLOR_BROWN : RIP_COLOR_LT_GRAY);
+		rip += RIPFillStyleNumeric(1, whiteFill);
+		rip += RIPBarNumeric(pKey.x0, pKey.y0, pKey.bodyX1, pKey.y1);
+		if (pKey.x1 > pKey.bodyX1)
+		{
+			rip += RIPFillStyleNumeric(1, edge);
+			rip += RIPBarNumeric(pKey.bodyX1 + 1, pKey.y0, pKey.x1, pKey.y1);
+		}
+	}
+
+	rip += RIPFontStyleNumeric(RIP_FONT_DEFAULT, 0, 1, 0);
+	if (pKey.black)
+		rip += RIPColorNumeric(lit ? RIP_COLOR_YELLOW : RIP_COLOR_WHITE);
+	else
+		rip += RIPColorNumeric(RIP_COLOR_BLACK);
+
+	var bodyLeft = pKey.x0 + (pKey.black ? 1 : 0);
+	var bodyRight = (pKey.black ? pKey.x1 - 1 : pKey.bodyX1);
+	var bodyW = bodyRight - bodyLeft + 1;
+	if (bodyW < 8)
+		bodyW = 8;
+	var note = RIPSafeText(pKey.noteName);
+	var label = RIPSafeText(pKey.keyLabel);
+	if (bodyW >= (note.length * 8))
+	{
+		var noteX = bodyLeft + Math.floor((bodyW - (note.length * 8)) / 2);
+		var noteY = pKey.y1 - (pKey.black ? 20 : 22);
+		if (noteY < pKey.y0 + 2)
+			noteY = pKey.y0 + 2;
+		rip += RIPTextXYNumeric(noteX, noteY, note);
+	}
+	if (bodyW >= (label.length * 8))
+	{
+		var labelX = bodyLeft + Math.floor((bodyW - (label.length * 8)) / 2);
+		var labelY = pKey.y1 - 10;
+		if (labelY < pKey.y0 + 2)
+			labelY = pKey.y0 + 2;
+		rip += RIPTextXYNumeric(labelX, labelY, label);
+	}
+	SendRIP(rip + RIPNoMore());
+}
+
+// Draws the ANSI/CP437 piano from the model's character grid.
+//
+// Parameters:
+//  pModel: The keyboard model.
+//  pMinRow: Optional 1-based screen row.  Piano rows above this are left
+//           alone so a closed menu does not redraw the whole piano.
+function DrawAnsiPiano(pModel, pMinRow)
+{
+	var minRow = (typeof(pMinRow) === "number" ? pMinRow : 1);
+	var gapAttr = "\x01n\x010";
+	var r;
+	var c;
+	for (r = 0; r < pModel.pianoRows; ++r)
+	{
+		if ((pModel.originY + r) < minRow)
+			continue;
+		console.gotoxy(pModel.originX, pModel.originY + r);
+		var runAttr = "";
+		var runText = "";
+		for (c = 0; c < pModel.gridW; ++c)
+		{
+			var cell = pModel.grid[r][c];
+			var attr;
+			var ch;
+			if (cell == null)
+			{
+				attr = gapAttr;
+				ch = " ";
+			}
+			else
+			{
+				attr = AnsiKeyboardAttr(cell.key.black, cell.key.litUntil > system.timer);
+				ch = cell.ch;
+			}
+			if (attr != runAttr)
+			{
+				if (runText.length > 0)
+					console.print(runAttr + runText);
+				runAttr = attr;
+				runText = "";
+			}
+			runText += ch;
+		}
+		if (runText.length > 0)
+			console.print(runAttr + runText);
+	}
+	console.attributes = "N";
+}
+
+// Redraws one ANSI/CP437 piano key.
+//
+// Parameters:
+//  pKey: The piano key to draw.
+function DrawAnsiKeyboardKey(pKey)
+{
+	var attr = AnsiKeyboardAttr(pKey.black, pKey.litUntil > system.timer);
+	var i = 0;
+	while (i < pKey.cells.length)
+	{
+		var y = pKey.cells[i].y;
+		var x = pKey.cells[i].x;
+		var text = "";
+		while (i < pKey.cells.length && pKey.cells[i].y == y && pKey.cells[i].x == (x + text.length))
+		{
+			text += pKey.cells[i].ch;
+			++i;
+		}
+		console.gotoxy(x, y);
+		console.print(attr + text);
+	}
+	console.attributes = "N";
+}
+
+// Returns the Synchronet attribute string for one piano key.
+//
+// Parameters:
+//  pBlack: Boolean - true for a black key.
+//  pLit: Boolean - true while the key is being played.
+//
+// Return value: The attribute string.
+function AnsiKeyboardAttr(pBlack, pLit)
+{
+	// Played black keys use a red background.  Played white keys use a
+	// yellow background.  Resting keys stay black and white.
+	if (pBlack)
+		return (pLit ? "\x01n\x01h\x011\x01w" : "\x01n\x01h\x010\x01w");
+	return (pLit ? "\x01n\x01h\x013\x01k" : "\x01n\x017\x01k");
+}
+
+// Prints one centered screen row.  The rest of the row is cleared so a
+// shorter status line does not leave the previous text behind.
+//
+// Parameters:
+//  pY: The 1-based row.
+//  pText: The text to print, including Synchronet attribute codes.
+function PrintCenteredRow(pY, pText)
+{
+	var cols = console.screen_columns;
+	if (typeof(cols) !== "number" || cols < 1)
+		cols = 80;
+	var text = pText;
+	var visible = strip_ctrl(text).length;
+	var field = cols - 1;
+	if (field < 1)
+		field = cols;
+	if (visible > field)
+	{
+		text = "\x01n\x01h\x01c" + strip_ctrl(text).substr(0, field);
+		visible = field;
+	}
+	var left = Math.floor((cols - visible) / 2);
+	if (left < 1)
+		left = 1;
+	console.gotoxy(1, pY);
+	console.cleartoeol("\x01n");
+	console.gotoxy(left, pY);
+	console.print(text);
+}
+
+// Builds the ANSI sound line.
+//
+// Parameters:
+//  pState: The keyboard session state.
+//
+// Return value: The sound line, including Synchronet attribute codes.
+function KeyboardSoundText(pState)
+{
+	var text = "\x01n\x01h\x01cSound: \x01w" + GMInstrumentName(pState.program) + "  \x01c/\x01n\x01c choose";
+	if (strip_ctrl(text).length > console.screen_columns)
+		text = "\x01n\x01h\x01cSound: \x01w" + GMInstrumentName(pState.program);
+	return text;
+}
+
+// Builds the ANSI volume and range line.
+//
+// Parameters:
+//  pModel: The keyboard model.
+//  pState: The keyboard session state.
+//
+// Return value: The info line, including Synchronet attribute codes.
+function KeyboardInfoText(pModel, pState)
+{
+	var last = (pState.lastText == "" ? "--" : pState.lastText);
+	return "\x01n\x01h\x01cVolume: \x01w" + gPlaybackVolume
+		+ "%  \x01cRange: \x01w" + MidiNoteName(pModel.low) + "-" + MidiNoteName(pModel.high)
+		+ "  \x01cLast: \x01w" + last;
+}
+
+// Builds the RIP sound line.
+//
+// Parameters:
+//  pState: The keyboard session state.
+//
+// Return value: The plain sound line.
+function KeyboardSoundPlain(pState)
+{
+	return "Sound: " + GMInstrumentName(pState.program) + "    / choose";
+}
+
+// Builds the RIP volume and range line.
+//
+// Parameters:
+//  pModel: The keyboard model.
+//  pState: The keyboard session state.
+//
+// Return value: The plain info line.
+function KeyboardInfoPlain(pModel, pState)
+{
+	var last = (pState.lastText == "" ? "--" : pState.lastText);
+	return "Volume: " + gPlaybackVolume + "%    Range: " + MidiNoteName(pModel.low)
+		+ "-" + MidiNoteName(pModel.high) + "    Last: " + last;
+}
+
+// Builds the piano, key map, and on-screen layout for one octave window.
+//
+// Parameters:
+//  pBaseNote: The MIDI note number of the leftmost white key.
+//  pWhiteCount: The number of white keys to show.
+//
+// Return value: The keyboard model.
+function BuildKeyboardModel(pBaseNote, pWhiteCount)
+{
+	var whiteChars = "asdfghjkl;'zxcbnm,.ri";
+	var blackChars = "wetyuop23567890";
+	var whiteCount = pWhiteCount;
+	if (whiteCount > whiteChars.length)
+		whiteCount = whiteChars.length;
+	if (whiteCount < 1)
+		whiteCount = 1;
+	var base = ClampKeyboardBase(pBaseNote, whiteCount);
+	var whiteKeys = [];
+	var blackKeys = [];
+	var keys = [];
+	var byChar = {};
+	var i;
+	for (i = 0; i < whiteCount; ++i)
+	{
+		var midi = base + WhiteKeyMidiOffset(i);
+		var ch = whiteChars.charAt(i);
+		var key = MakeKeyboardKey(midi, false, i, ch);
+		whiteKeys.push(key);
+		keys.push(key);
+		RememberKeyboardChar(byChar, ch, key);
+	}
+	var blackOrdinal = 0;
+	for (i = 0; i < whiteCount; ++i)
+	{
+		if (!WhiteKeyHasBlack(i, whiteCount))
+			continue;
+		if (blackOrdinal >= blackChars.length)
+			break;
+		var blackChar = blackChars.charAt(blackOrdinal);
+		blackOrdinal += 1;
+		var blackMidi = whiteKeys[i].midi + 1;
+		var blackKey = MakeKeyboardKey(blackMidi, true, i, blackChar);
+		blackKeys.push(blackKey);
+		keys.push(blackKey);
+		RememberKeyboardChar(byChar, blackChar, blackKey);
+	}
+
+	var model = {
+		base: base,
+		whiteCount: whiteCount,
+		whiteKeys: whiteKeys,
+		blackKeys: blackKeys,
+		keys: keys,
+		byChar: byChar,
+		low: whiteKeys[0].midi,
+		high: whiteKeys[whiteKeys.length - 1].midi
+	};
+	if (gUsingRIP)
+		LayoutRIPKeyboard(model);
+	else
+		LayoutAnsiKeyboard(model);
+	return model;
+}
+
+// Creates one piano-key object.
+//
+// Parameters:
+//  pMidi: The MIDI note number.
+//  pBlack: Boolean - true for a black key.
+//  pWhiteIndex: The white-key index this key belongs to.  For a black key
+//               this is the white key to its left.
+//  pChar: The keyboard character that plays the key.
+//
+// Return value: The key object.
+function MakeKeyboardKey(pMidi, pBlack, pWhiteIndex, pChar)
+{
+	var label = pChar;
+	if (pChar >= "a" && pChar <= "z")
+		label = pChar.toUpperCase();
+	return {
+		midi: pMidi,
+		black: pBlack,
+		whiteIndex: pWhiteIndex,
+		noteName: MidiNoteName(pMidi),
+		keyChar: pChar,
+		keyLabel: label,
+		cells: [],
+		litUntil: 0
+	};
+}
+
+// Records a keyboard character, and its uppercase letter, in the key map.
+//
+// Parameters:
+//  pMap: The character-to-key map.
+//  pChar: The character to record.
+//  pKey: The piano key that character plays.
+function RememberKeyboardChar(pMap, pChar, pKey)
+{
+	pMap[pChar] = pKey;
+	if (pChar >= "a" && pChar <= "z")
+		pMap[pChar.toUpperCase()] = pKey;
+}
+
+// Lays out CP437 piano cells.  White keys are four columns wide with a
+// one-column gap.  Black keys sit across that gap.
+//
+// Parameters:
+//  pModel: The keyboard model to update.
+function LayoutAnsiKeyboard(pModel)
+{
+	var pianoRows = 7;
+	if (typeof(console.screen_rows) !== "number" || console.screen_rows < 20)
+		pianoRows = 6;
+	var inner = 4;
+	var stride = 5;
+	var gridW = inner;
+	if (pModel.whiteCount > 1)
+		gridW = ((pModel.whiteCount - 1) * stride) + inner;
+	var cols = console.screen_columns;
+	if (typeof(cols) !== "number" || cols < 1)
+		cols = 80;
+	var originX = Math.floor((cols - gridW) / 2) + 1;
+	if (originX < 1)
+		originX = 1;
+	var helpTop = console.screen_rows - 1;
+	if (typeof(helpTop) !== "number" || helpTop < 6)
+		helpTop = 23;
+	var originY = 5;
+	if ((originY + pianoRows) >= helpTop)
+		originY = helpTop - pianoRows - 1;
+	if (originY < 4)
+		originY = 4;
+
+	var grid = [];
+	var r;
+	var c;
+	for (r = 0; r < pianoRows; ++r)
+	{
+		grid[r] = [];
+		for (c = 0; c < gridW; ++c)
+			grid[r][c] = null;
+	}
+	pModel.grid = grid;
+	pModel.originX = originX;
+	pModel.originY = originY;
+	pModel.gridW = gridW;
+	pModel.pianoRows = pianoRows;
+
+	var nameRow = pianoRows - 3;
+	var charRow = pianoRows - 2;
+	if (nameRow < 0)
+		nameRow = 0;
+	if (charRow >= pianoRows)
+		charRow = pianoRows - 1;
+
+	function PutKeyboardCell(pRelX, pRelY, pCh, pKey)
+	{
+		if (pRelX < 0 || pRelX >= gridW || pRelY < 0 || pRelY >= pianoRows)
+			return;
+		var absX = originX + pRelX;
+		var absY = originY + pRelY;
+		var existing = grid[pRelY][pRelX];
+		if (existing != null && existing.key != pKey)
+		{
+			var oldCells = existing.key.cells;
+			var ci;
+			for (ci = oldCells.length - 1; ci >= 0; --ci)
+			{
+				if (oldCells[ci].x == absX && oldCells[ci].y == absY)
+					oldCells.splice(ci, 1);
+			}
+		}
+		grid[pRelY][pRelX] = { ch: pCh, key: pKey };
+		pKey.cells.push({ x: absX, y: absY, ch: pCh });
+	}
+
+	var i;
+	for (i = 0; i < pModel.whiteKeys.length; ++i)
+	{
+		var key = pModel.whiteKeys[i];
+		var x0 = i * stride;
+		var nameChars = CenterKeyboardLabel(inner, key.noteName);
+		var charChars = CenterKeyboardLabel(inner, key.keyLabel);
+		for (r = 0; r < pianoRows; ++r)
+		{
+			for (c = 0; c < inner; ++c)
+			{
+				var ch = " ";
+				if (r == nameRow)
+					ch = nameChars[c];
+				else if (r == charRow)
+					ch = charChars[c];
+				PutKeyboardCell(x0 + c, r, ch, key);
+			}
+		}
+	}
+	var blackRows = (pianoRows >= 6 ? 3 : 2);
+	for (i = 0; i < pModel.blackKeys.length; ++i)
+	{
+		var black = pModel.blackKeys[i];
+		var gapCol = (black.whiteIndex * stride) + inner;
+		var bx = gapCol - 1;
+		var noteChars = CenterKeyboardLabel(3, black.noteName);
+		var keyChars = CenterKeyboardLabel(3, black.keyLabel);
+		var br;
+		var bc;
+		for (br = 0; br < blackRows; ++br)
+		{
+			for (bc = 0; bc < 3; ++bc)
+			{
+				var bch = " ";
+				if (br == 0)
+					bch = noteChars[bc];
+				else if (br == 1)
+					bch = keyChars[bc];
+				PutKeyboardCell(bx + bc, br, bch, black);
+			}
+		}
+	}
+}
+
+// Lays out RIP piano rectangles across the 640-pixel RIP screen.
+//
+// Parameters:
+//  pModel: The keyboard model to update.
+function LayoutRIPKeyboard(pModel)
+{
+	var margin = 16;
+	var avail = gRIP.SCREEN_W - (margin * 2);
+	var keyW = Math.floor(avail / pModel.whiteCount);
+	if (keyW < 8)
+		keyW = 8;
+	var pianoW = keyW * pModel.whiteCount;
+	var origin = Math.floor((gRIP.SCREEN_W - pianoW) / 2);
+	var top = 78;
+	var bottom = 268;
+	var blackBottom = top + Math.floor((bottom - top) * 0.58);
+	var gap = (keyW >= 16 ? 2 : 1);
+	var i;
+	for (i = 0; i < pModel.whiteKeys.length; ++i)
+	{
+		var key = pModel.whiteKeys[i];
+		key.x0 = origin + (i * keyW);
+		key.x1 = key.x0 + keyW - 1;
+		key.y0 = top;
+		key.y1 = bottom;
+		key.bodyX1 = key.x1 - gap;
+		if (key.bodyX1 <= key.x0)
+			key.bodyX1 = key.x1;
+	}
+	for (i = 0; i < pModel.blackKeys.length; ++i)
+	{
+		var black = pModel.blackKeys[i];
+		var boundary = origin + ((black.whiteIndex + 1) * keyW);
+		var blackW = Math.floor(keyW * 0.62);
+		if (blackW < 6)
+			blackW = 6;
+		if (blackW > keyW - 2)
+			blackW = keyW - 2;
+		black.x0 = boundary - Math.floor(blackW / 2);
+		black.x1 = black.x0 + blackW - 1;
+		black.y0 = top;
+		black.y1 = blackBottom;
+		black.bodyX1 = black.x1;
+	}
+}
+
+// Centers a label in a character cell and returns one character per column.
+//
+// Parameters:
+//  pWidth: The number of columns.
+//  pText: The label.
+//
+// Return value: An array of single-character strings.
+function CenterKeyboardLabel(pWidth, pText)
+{
+	var text = String(pText);
+	if (text.length > pWidth)
+		text = text.substr(0, pWidth);
+	var chars = [];
+	var i;
+	for (i = 0; i < pWidth; ++i)
+		chars.push(" ");
+	var left = Math.floor((pWidth - text.length) / 2);
+	for (i = 0; i < text.length; ++i)
+		chars[left + i] = text.charAt(i);
+	return chars;
+}
+
+// Returns how many white keys fit.  The count is rounded down to a whole
+// octave plus the ending C when that still fits: 8, 15, or 21 keys.
+//
+// Return value: The white-key count.
+function KeyboardWhiteKeyCount()
+{
+	var count;
+	if (gUsingRIP)
+		count = 21;
+	else
+	{
+		var cols = console.screen_columns;
+		if (typeof(cols) !== "number" || cols < 5)
+			cols = 80;
+		count = Math.floor(cols / 5);
+	}
+	if (count >= 21)
+		return 21;
+	if (count >= 15)
+		return 15;
+	if (count >= 8)
+		return 8;
+	if (count < 1)
+		return 1;
+	return count;
+}
+
+// Keeps the left edge of the piano on a C, inside the MIDI piano range.
+//
+// Parameters:
+//  pBaseNote: The requested MIDI note for the leftmost white key.
+//  pWhiteCount: The number of white keys on screen.
+//
+// Return value: The clamped MIDI note number.
+function ClampKeyboardBase(pBaseNote, pWhiteCount)
+{
+	var base = parseInt(pBaseNote, 10);
+	if (isNaN(base))
+		base = 60;
+	var maxOffset = WhiteKeyMidiOffset(pWhiteCount - 1);
+	var maxBase = 108 - maxOffset;
+	if (maxBase < 0)
+		maxBase = 0;
+	maxBase = maxBase - (maxBase % 12);
+	if (base < 24)
+		base = 24;
+	base = base - (base % 12);
+	if (base > maxBase)
+		base = maxBase;
+	if (base < 0)
+		base = 0;
+	return base;
+}
+
+// Returns the semitone offset of a white key from the leftmost C.
+//
+// Parameters:
+//  pWhiteIndex: The zero-based white-key index.
+//
+// Return value: The semitone offset.
+function WhiteKeyMidiOffset(pWhiteIndex)
+{
+	var semitone = [0, 2, 4, 5, 7, 9, 11];
+	var octave = Math.floor(pWhiteIndex / 7);
+	var degree = pWhiteIndex % 7;
+	return (octave * 12) + semitone[degree];
+}
+
+// Returns whether a black key sits to the right of a white key.
+//
+// Parameters:
+//  pWhiteIndex: The zero-based white-key index.
+//  pWhiteCount: The number of white keys on screen.
+//
+// Return value: Boolean - true when the next key is a black key.
+function WhiteKeyHasBlack(pWhiteIndex, pWhiteCount)
+{
+	if (pWhiteIndex < 0 || pWhiteIndex >= (pWhiteCount - 1))
+		return false;
+	var degree = pWhiteIndex % 7;
+	return (degree != 2 && degree != 6);
+}
+
+// Returns the note name for a MIDI note number.  Middle C is C4.
+//
+// Parameters:
+//  pNote: The MIDI note number.
+//
+// Return value: The note name, such as "C4" or "F#5".
+function MidiNoteName(pNote)
+{
+	var names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+	var note = parseInt(pNote, 10);
+	if (isNaN(note))
+		note = 60;
+	var pitch = note % 12;
+	if (pitch < 0)
+		pitch += 12;
+	var octave = Math.floor(note / 12) - 1;
+	return names[pitch] + octave;
+}
+
+// Returns one General MIDI instrument name.  Program 0 is Acoustic Grand
+// Piano, which is the keyboard's initial sound.
+//
+// Parameters:
+//  pProgram: The zero-based General MIDI program number.
+//
+// Return value: The instrument name.
+function GMInstrumentName(pProgram)
+{
+	if (typeof(GMInstrumentName.names) === "undefined")
+	{
+		GMInstrumentName.names = [
+			"Acoustic Grand Piano",
+			"Bright Acoustic Piano",
+			"Electric Grand Piano",
+			"Honky-tonk Piano",
+			"Electric Piano 1",
+			"Electric Piano 2",
+			"Harpsichord",
+			"Clavinet",
+			"Celesta",
+			"Glockenspiel",
+			"Music Box",
+			"Vibraphone",
+			"Marimba",
+			"Xylophone",
+			"Tubular Bells",
+			"Dulcimer",
+			"Drawbar Organ",
+			"Percussive Organ",
+			"Rock Organ",
+			"Church Organ",
+			"Reed Organ",
+			"Accordion",
+			"Harmonica",
+			"Tango Accordion",
+			"Acoustic Guitar (nylon)",
+			"Acoustic Guitar (steel)",
+			"Electric Guitar (jazz)",
+			"Electric Guitar (clean)",
+			"Electric Guitar (muted)",
+			"Overdriven Guitar",
+			"Distortion Guitar",
+			"Guitar Harmonics",
+			"Acoustic Bass",
+			"Electric Bass (finger)",
+			"Electric Bass (pick)",
+			"Fretless Bass",
+			"Slap Bass 1",
+			"Slap Bass 2",
+			"Synth Bass 1",
+			"Synth Bass 2",
+			"Violin",
+			"Viola",
+			"Cello",
+			"Contrabass",
+			"Tremolo Strings",
+			"Pizzicato Strings",
+			"Orchestral Harp",
+			"Timpani",
+			"String Ensemble 1",
+			"String Ensemble 2",
+			"Synth Strings 1",
+			"Synth Strings 2",
+			"Choir Aahs",
+			"Voice Oohs",
+			"Synth Voice",
+			"Orchestra Hit",
+			"Trumpet",
+			"Trombone",
+			"Tuba",
+			"Muted Trumpet",
+			"French Horn",
+			"Brass Section",
+			"Synth Brass 1",
+			"Synth Brass 2",
+			"Soprano Sax",
+			"Alto Sax",
+			"Tenor Sax",
+			"Baritone Sax",
+			"Oboe",
+			"English Horn",
+			"Bassoon",
+			"Clarinet",
+			"Piccolo",
+			"Flute",
+			"Recorder",
+			"Pan Flute",
+			"Blown Bottle",
+			"Shakuhachi",
+			"Whistle",
+			"Ocarina",
+			"Lead 1 (square)",
+			"Lead 2 (sawtooth)",
+			"Lead 3 (calliope)",
+			"Lead 4 (chiff)",
+			"Lead 5 (charang)",
+			"Lead 6 (voice)",
+			"Lead 7 (fifths)",
+			"Lead 8 (bass + lead)",
+			"Pad 1 (new age)",
+			"Pad 2 (warm)",
+			"Pad 3 (polysynth)",
+			"Pad 4 (choir)",
+			"Pad 5 (bowed)",
+			"Pad 6 (metallic)",
+			"Pad 7 (halo)",
+			"Pad 8 (sweep)",
+			"FX 1 (rain)",
+			"FX 2 (soundtrack)",
+			"FX 3 (crystal)",
+			"FX 4 (atmosphere)",
+			"FX 5 (brightness)",
+			"FX 6 (goblins)",
+			"FX 7 (echoes)",
+			"FX 8 (sci-fi)",
+			"Sitar",
+			"Banjo",
+			"Shamisen",
+			"Koto",
+			"Kalimba",
+			"Bag Pipe",
+			"Fiddle",
+			"Shanai",
+			"Tinkle Bell",
+			"Agogo",
+			"Steel Drums",
+			"Woodblock",
+			"Taiko Drum",
+			"Melodic Tom",
+			"Synth Drum",
+			"Reverse Cymbal",
+			"Guitar Fret Noise",
+			"Breath Noise",
+			"Seashore",
+			"Bird Tweet",
+			"Telephone Ring",
+			"Helicopter",
+			"Applause",
+			"Gunshot"
+		];
+	}
+	var program = parseInt(pProgram, 10);
+	if (isNaN(program) || program < 0 || program >= GMInstrumentName.names.length)
+		program = 0;
+	return GMInstrumentName.names[program];
+}
+
+// Returns how many General MIDI sounds the keyboard can select.
+//
+// Return value: The instrument count.
+function GMInstrumentCount()
+{
+	GMInstrumentName(0);
+	return GMInstrumentName.names.length;
+}
+
+// Plays one MIDI note on SyncTERM music channel 0.  The note is a short
+// Standard MIDI File with a program change, so the selected sound is used.
+// The previous note is flushed first so the new note starts immediately.
+//
+// Parameters:
+//  pProgram: The zero-based General MIDI program number.
+//  pNote: The MIDI note number.
+//
+// Return value: Boolean - true if the note was sent.
+function PlayKeyboardNote(pProgram, pNote)
+{
+	if (!gAudioCaps.midi)
+		return false;
+	if (gPlaybackVolume <= 0)
+		return true;
+	if (!SendKeyboardNoteToCache(pProgram, pNote))
+		return false;
+	var cacheName = KeyboardCacheName(pProgram, pNote);
+	console.write("\x1b_SyncTERM:A;Flush;C=" + MUSIC_CHAN + "\x1b\\");
+	SetChannelVolume(MUSIC_CHAN, gPlaybackVolume);
+	console.write("\x1b_SyncTERM:A;QueueMIDI;" + cacheName + "\x1b\\");
+	return true;
+}
+
+// Writes one note to the SyncTERM cache when that note is not already there.
+//
+// Parameters:
+//  pProgram: The zero-based General MIDI program number.
+//  pNote: The MIDI note number.
+//
+// Return value: Boolean - true if the cache file is ready to queue.
+function SendKeyboardNoteToCache(pProgram, pNote)
+{
+	var cacheName = KeyboardCacheName(pProgram, pNote);
+	if (gUploadedCacheNames[cacheName] === true)
+		return true;
+	if (gSyncTERMCache == null || !gSyncTERMCache.supported)
+		return false;
+	var path = KeyboardNoteTempPath();
+	var data = BuildKeyboardNoteSMF(pProgram, pNote, 112);
+	if (data == null || !WriteBinaryFile(path, data))
+		return false;
+	var f = new File(AbsoluteLocalPath(path));
+	if (!f.open("rb", true))
+		return false;
+	f.base64 = true;
+	console.write("\x1b_SyncTERM:C;S;" + cacheName + ";");
+	while (!js.terminated && bbs.online)
+	{
+		var space = console.output_buffer_space;
+		var rdlen = 768;
+		if (typeof(space) === "number")
+		{
+			if (space < 4)
+			{
+				mswait(1);
+				continue;
+			}
+			rdlen = parseInt(space / 4, 10) * 3;
+			if (rdlen < 3)
+				rdlen = 3;
+		}
+		var buf = f.read(rdlen);
+		if (buf == null || buf.length === 0)
+			break;
+		console.write(buf);
+	}
+	console.write("\x1b\\");
+	f.close();
+	gUploadedCacheNames[cacheName] = true;
+	return true;
+}
+
+// Builds the SyncTERM cache filename for one keyboard note.
+//
+// Parameters:
+//  pProgram: The zero-based General MIDI program number.
+//  pNote: The MIDI note number.
+//
+// Return value: The cache filename.
+function KeyboardCacheName(pProgram, pNote)
+{
+	return "mp_kb_" + KeyboardPad3(pProgram) + "_" + KeyboardPad3(pNote) + ".mid";
+}
+
+// Formats a number as three digits.
+//
+// Parameters:
+//  pNumber: The number to format.
+//
+// Return value: The three-digit text.
+function KeyboardPad3(pNumber)
+{
+	var text = String(parseInt(pNumber, 10));
+	if (text == "NaN")
+		text = "0";
+	while (text.length < 3)
+		text = "0" + text;
+	return text;
+}
+
+// Returns the local path used while sending a keyboard note to the cache.
+//
+// Return value: The temporary MIDI path.
+function KeyboardNoteTempPath()
+{
+	var dir = "/tmp";
+	if (typeof(system.temp_dir) === "string" && system.temp_dir.length > 0)
+		dir = system.temp_dir;
+	if (dir.charAt(dir.length - 1) != "/" && dir.charAt(dir.length - 1) != "\\")
+		dir += "/";
+	return dir + "dd_audio_key.mid";
+}
+
+// Builds a one-note Standard MIDI File.  The file selects the requested
+// program, plays the note for a quarter note at 120 beats per minute, and
+// then releases it.
+//
+// Parameters:
+//  pProgram: The zero-based General MIDI program number.
+//  pNote: The MIDI note number.
+//  pVelocity: The note velocity, from 1 to 127.
+//
+// Return value: The MIDI file as a binary string.
+function BuildKeyboardNoteSMF(pProgram, pNote, pVelocity)
+{
+	var program = parseInt(pProgram, 10);
+	var note = parseInt(pNote, 10);
+	var velocity = parseInt(pVelocity, 10);
+	if (isNaN(program) || program < 0)
+		program = 0;
+	if (program > 127)
+		program = 127;
+	if (isNaN(note) || note < 0)
+		note = 60;
+	if (note > 127)
+		note = 127;
+	if (isNaN(velocity) || velocity < 1)
+		velocity = 1;
+	if (velocity > 127)
+		velocity = 127;
+
+	var track = [];
+	PushVLQ(track, 0);
+	track.push(0xff, 0x51, 0x03, 0x07, 0xa1, 0x20);
+	PushVLQ(track, 0);
+	track.push(0xc0, program);
+	PushVLQ(track, 0);
+	track.push(0x90, note, velocity);
+	PushVLQ(track, 480);
+	track.push(0x80, note, 0);
+	PushVLQ(track, 0);
+	track.push(0xff, 0x2f, 0x00);
+
+	var out = [];
+	out.push(0x4d, 0x54, 0x68, 0x64);
+	PushU32BE(out, 6);
+	PushU16BE(out, 0);
+	PushU16BE(out, 1);
+	PushU16BE(out, 480);
+	out.push(0x4d, 0x54, 0x72, 0x6b);
+	PushU32BE(out, track.length);
+	var i;
+	for (i = 0; i < track.length; ++i)
+		out.push(track[i]);
+	return BytesToBinaryString(out);
+}
+
+// Reads one keyboard action, including an arrow-key sequence.
+//
+// Parameters:
+//  pTimeoutMs: How long to wait for the first key, in milliseconds.
+//  pModel: The keyboard model used to match note keys.
+//
+// Return value: An array of action strings, or note action objects.
+function ReadKeyboardActions(pTimeoutMs, pModel)
+{
+	var chunk = console.inkey(K_NOECHO | K_NOSPIN, pTimeoutMs);
+	if (chunk == null || chunk === "")
+		return [];
+	var buf = String(chunk);
+	if (buf.indexOf("\x1b") >= 0)
+	{
+		var extra = console.inkey(K_NOECHO | K_NOSPIN, 30);
+		if (extra != null && extra !== "")
+			buf += String(extra);
+		if (/\x1b\[[0-9;]*$/.test(buf) || /\x1b$/.test(buf) || /\x1bO$/.test(buf))
+		{
+			extra = console.inkey(K_NOECHO | K_NOSPIN, 30);
+			if (extra != null && extra !== "")
+				buf += String(extra);
+		}
+	}
+	return ParseKeyboardActions(buf, pModel);
+}
+
+// Turns keyboard input into keyboard actions.
+//
+// Parameters:
+//  pBuf: The input text.
+//  pModel: The keyboard model used to match note keys.
+//
+// Return value: An array of action strings, or note action objects.
+function ParseKeyboardActions(pBuf, pModel)
+{
+	var actions = [];
+	var i = 0;
+	while (i < pBuf.length)
+	{
+		var ch = pBuf.charAt(i);
+		if (ch == "\x1b")
+		{
+			var rest = pBuf.substr(i);
+			var seq = rest.match(/^\x1b(?:\[[0-9;]*[A-Za-z~]|O[A-DH])/);
+			if (seq != null)
+			{
+				var mapped = MapKeyboardSequence(seq[0]);
+				if (mapped != "")
+					actions.push(mapped);
+				i += seq[0].length;
+				continue;
+			}
+			if (rest.length == 1)
+			{
+				actions.push("quit");
+				++i;
+				continue;
+			}
+			break;
+		}
+		if (ch == KEY_UP)
+			actions.push("volume-up");
+		else if (ch == KEY_DOWN)
+			actions.push("volume-down");
+		else if (ch == KEY_LEFT)
+			actions.push("octave-down");
+		else if (ch == KEY_RIGHT)
+			actions.push("octave-up");
+		else if (ch == KEY_PAGEUP)
+			actions.push("volume-page-up");
+		else if (ch == KEY_PAGEDN)
+			actions.push("volume-page-down");
+		else if (ch == KEY_HOME)
+			actions.push("octave-home");
+		else if (ch == "q" || ch == "Q")
+			actions.push("quit");
+		else if (ch == "[")
+			actions.push("sound-prev");
+		else if (ch == "]")
+			actions.push("sound-next");
+		else if (ch == "/")
+			actions.push("sound-menu");
+		else if (ch == "v" || ch == "V")
+			actions.push("volume-default");
+		else if (ch == "?")
+			actions.push("help");
+		else if (pModel.byChar[ch] != null)
+			actions.push({ type: "note", key: pModel.byChar[ch] });
+		++i;
+	}
+	return actions;
+}
+
+// Maps one terminal cursor sequence to a keyboard action.
+//
+// Parameters:
+//  pSeq: The escape sequence.
+//
+// Return value: The action name, or an empty string if it is not used.
+function MapKeyboardSequence(pSeq)
+{
+	if (/^\x1b(\[|O)A$/.test(pSeq))
+		return "volume-up";
+	if (/^\x1b(\[|O)B$/.test(pSeq))
+		return "volume-down";
+	if (/^\x1b(\[|O)C$/.test(pSeq))
+		return "octave-up";
+	if (/^\x1b(\[|O)D$/.test(pSeq))
+		return "octave-down";
+	if (/^\x1b\[[0-9;]*H$/.test(pSeq) || pSeq == "\x1b[OH" || pSeq == "\x1bOH")
+		return "octave-home";
+	if (/^\x1b\[[0-9;]*V$/.test(pSeq) || /^\x1b\[5(;[0-9]+)?~$/.test(pSeq))
+		return "volume-page-up";
+	if (/^\x1b\[[0-9;]*U$/.test(pSeq) || /^\x1b\[6(;[0-9]+)?~$/.test(pSeq))
+		return "volume-page-down";
+	return "";
+}
+
 
 // Converts a boolean value to Yes or No.
 //
