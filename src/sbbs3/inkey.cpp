@@ -114,6 +114,8 @@ int sbbs_t::inkey(int mode, unsigned int timeout)
 	int ch = inkey_char(mode & ~K_LIGHTBAR, timeout);
 	if (ch == 0 || ch == NOINP)
 		return ch;
+	if (ch == TERM_KEY_HOVER && mnebar_hover(term->mnebars, term->mnebar_sel))
+		return (mode & K_NUL) ? NOINP : 0;
 	if (ch == '\t' && !(cfg.ctrlkey_passthru & (1 << CTRL_I)) && !mnebar_has_cmd(term->mnebars, '\t'))
 		ch = TERM_KEY_RIGHT;    // Tab acts as Right-arrow unless it is a command key
 	if (ch == TERM_KEY_LEFT || ch == TERM_KEY_RIGHT) {

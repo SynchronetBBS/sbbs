@@ -67,7 +67,7 @@
 //               supported (where the list is on the screen isn't known)
 
 require("sbbsdefs.js", "K_NOCRLF");
-require("key_defs.js", "KEY_UP");
+require("key_defs.js", "KEY_HOVER");
 require("gettext.js", "gettext");
 
 // The last expression searched for (see opts.search), offered as the default
@@ -285,6 +285,13 @@ function select_item(opts)
 			end_prompt_line(prompt, prompt_col);
 		}
 		var choice = get_choice();
+		if (typeof choice === 'object' && choice.hover !== undefined) {
+			if (choice.hover != cur) {
+				prev = cur;	// (only it and the new default item need repainting)
+				cur = choice.hover;
+			}
+			continue;
+		}
 		if (typeof choice !== 'string')
 			end_prompt();
 		if (typeof choice === 'object') {
@@ -383,7 +390,26 @@ function select_item(opts)
 
 	// Returns an item number, 0 for Enter, -1 for the quit key or Ctrl-C, a
 	// navigation key (a string) or one of the caller's command keys as { key: }
+	// Moving the mouse pointer onto a lightbar item selects it meanwhile.
 	function get_choice()
+	{
+		var hover = false;
+		if (bar)
+			hover = bar.hover_on();
+		else if (typeof console.get_hover == "function" && !opts.no_default
+			&& console.mouse_mode && !(console.mouse_mode & MOUSE_MODE_ANY)) {
+			console.mouse_mode |= MOUSE_MODE_ANY;
+			hover = true;
+		}
+		try {
+			return get_choice_key();
+		} finally {
+			if (hover && (console.mouse_mode & MOUSE_MODE_ANY))
+				console.mouse_mode &= ~MOUSE_MODE_ANY;
+		}
+	}
+
+	function get_choice_key()
 	{
 		var nav = drawn ? nav_keys : "";
 		var cmds = console.quit_key + (opts.keys || "");
@@ -434,7 +460,52 @@ function select_item(opts)
 				break;
 			}
 		}
-		var key = console.getkeys(nav + back + fwd + cmds, count, K_UPPER | K_NOCRLF | K_LIGHTBAR);
+		// Moving the mouse pointer onto a listed item makes it the default
+		// (highlighted) one; onto a command word of the prompt, the focus
+		// moves there (as with Tab) and it is selected
+		var hover_key = (typeof console.get_hover == "function" && !opts.no_default) ? KEY_HOVER : "";
+		// Tab moves the focus to the prompt's command words (the terminal
+		// server selects them), and the default item is un-highlighted
+		// meanwhile: until a key returns the focus to the list
+		var tab = (cmds.indexOf('\t') < 0 && !opts.no_default) ? '\t' : "";
+		var prompt_focus = false;
+		var key;
+		var handed_off;	// a hover passed to the prompt (once: not if it comes back)
+		while (bbs.online && !js.terminated) {
+			key = console.getkeys(nav + back + fwd + cmds + hover_key + (prompt_focus ? "" : tab)
+				, count, K_UPPER | K_NOCRLF | K_LIGHTBAR);
+			if (tab && key === '\t' && !prompt_focus) {
+				paint_default(false);
+				prompt_focus = true;
+				console.ungetkeys('\t', /* insert: */true);	// (for the terminal server)
+				continue;
+			}
+			if (prompt_focus && typeof key === 'string' && key !== ""
+				&& (key == KEY_HOVER || nav.indexOf(key) >= 0 || back.indexOf(key) >= 0)) {
+				paint_default(true);	// the focus is back on the list
+				prompt_focus = false;
+			}
+			if (!hover_key || key !== KEY_HOVER)
+				break;
+			var hover = console.get_hover(/* peek: */true);
+			var num = /^\d+\r?$/.test(hover) ? parseInt(hover, 10) : 0;
+			if (num >= 1 && num <= count) {
+				console.get_hover();
+				return { hover: num - 1 };
+			}
+			if (hover && hover !== handed_off
+				&& (hover == '\r' || (nav + cmds).indexOf(hover.toUpperCase()) >= 0)) {
+				handed_off = hover;
+				if (tab) {
+					paint_default(false);
+					prompt_focus = true;
+				}
+				console.ungetkeys(KEY_HOVER + '\t', /* insert: */true);	// (read in reverse)
+				continue;
+			}
+			handed_off = undefined;
+			console.get_hover();
+		}
 
 		if (typeof key === 'number')
 			return key > 0 ? key : -1;	// 0: aborted (Ctrl-C)
@@ -457,6 +528,20 @@ function select_item(opts)
 	{
 		var result = { index: -1, redraw: false };
 
+		// While the search string is prompted for, no item is highlighted or
+		// can be clicked (the list is redisplayed after, with its hot-spots)
+		if (ask) {
+			if (bar)
+				bar.unhighlight();
+			else if (cur >= 0 && item_row[cur] !== undefined && prompt_line && prompt_line.row >= 0
+				&& goto_line(item_row[cur], item_col[cur])) {
+				opts.print_item(cur, false, true);
+				end_item(cur);
+				goto_line(prompt_line.row, 0);
+			}
+			console.clear_hotspots();
+			result.redraw = true;
+		}
 		while (ask && bbs.online && !js.terminated) {
 			console.print("\r\x01n");
 			console.cleartoeol();
@@ -634,6 +719,22 @@ function select_item(opts)
 			end_item(cur);
 		}
 		return repaint_prompt(cur + 1);
+	}
+
+	// Repaint the default item highlighted or not, leaving the cursor (at the
+	// end of the prompt) and attributes as they were
+	function paint_default(highlighted)
+	{
+		if (cur < 0 || item_row[cur] === undefined)
+			return;
+		var attr = console.attributes;
+		console.pushxy();
+		if (goto_line(item_row[cur], item_col[cur])) {
+			opts.print_item(cur, highlighted, true);
+			end_item(cur);
+		}
+		console.popxy();
+		console.attributes = attr;
 	}
 
 	// The prompt with its find hint, @-codes expanded (without acting on any)

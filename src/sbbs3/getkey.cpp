@@ -27,6 +27,31 @@
 /* and hangs up if inactive for 4 minutes. Returns key hit, or uppercase of */
 /* key hit if mode&K_UPPER or key out of KEY BUFFER. Does not print key.    */
 /* Called from functions all over the place.                                */
+// While a mnemonics prompt's command words are read: the terminal reports
+// mouse movement (any-event tracking, if mouse reporting is on and that isn't
+// already), so that moving the pointer onto a word selects it (see
+// sbbs_t::mnebar_hover())
+struct hover_tracking {
+	Terminal*                    term;
+	bool                         on{false};
+	const std::vector<lightbar>* saved_words;
+	hover_tracking(Terminal* t, const std::vector<lightbar>* words, bool active = true) : term(t), saved_words(t->hover_words) {
+		if (!active)
+			return;
+		if (term->mouse_mode != MOUSE_MODE_OFF && !(term->mouse_mode & MOUSE_MODE_ANY)) {
+			term->set_mouse(term->mouse_mode | MOUSE_MODE_ANY);
+			on = true;
+		}
+		term->hover_words = words;
+	}
+	~hover_tracking() {
+		term->hover_words = saved_words;
+		if (on && (term->mouse_mode & MOUSE_MODE_ANY))
+			term->set_mouse(term->mouse_mode & ~MOUSE_MODE_ANY);
+	}
+};
+
+/****************************************************************************/
 /****************************************************************************/
 char sbbs_t::getkey(int mode)
 {
@@ -49,6 +74,7 @@ char sbbs_t::getkey(int mode)
 	getkey_last_activity = time(NULL);
 	if ((mode & K_LIGHTBAR) && term->mnebar_sel < 0)
 		mnebar_select_default(term->mnebars, term->mnebar_sel);
+	hover_tracking hover(term, nullptr, (mode & K_LIGHTBAR) && !term->mnebars.empty());
 #if !defined SPINNING_CURSOR_OVER_HARDWARE_CURSOR
 	if (mode & K_SPIN)
 		outchar(' ');
@@ -79,6 +105,14 @@ char sbbs_t::getkey(int mode)
 			continue;   // erase the spinning cursor (above) before returning
 		now = time(NULL);
 		if (ch) {
+			if (ch == TERM_KEY_HOVER && !term->hover_cmd.empty()) {
+				if ((mode & K_LIGHTBAR) && mnebar_hover(term->mnebars, term->mnebar_sel))
+					continue;
+				if (hover.on) {    // (reported only for this prompt)
+					term->hover_cmd.clear();
+					continue;
+				}
+			}
 			if ((mode & K_LIGHTBAR) && !term->mnebars.empty()) {
 				if (ch == '\t' && !(cfg.ctrlkey_passthru & (1 << CTRL_I)) && !mnebar_has_cmd(term->mnebars, '\t'))
 					ch = TERM_KEY_RIGHT;    // Tab acts as Right-arrow unless it is a command key
@@ -601,6 +635,28 @@ void sbbs_t::mnebar_move(std::vector<lightbar>& bars, int& sel, char key)
 // the [default] word selected (the caller is likely to stay at, or
 // redisplay, the same prompt: unselecting it would flash); Enter becomes
 // the selected word's command key (returns true)
+// For TERM_KEY_HOVER: when the mouse pointer moved onto one of the command
+// words, selects it (returns true)
+bool sbbs_t::mnebar_hover(std::vector<lightbar>& bars, int& sel)
+{
+	if (!term->hover_word)
+		return false;
+	for (size_t b = 0; b < bars.size(); ++b) {
+		if (bars[b].cmd != term->hover_cmd)
+			continue;
+		if (sel != (int)b) {
+			if (sel >= 0 && sel < (int)bars.size())
+				mnebar_draw(bars[sel], false);
+			sel = (int)b;
+			mnebar_draw(bars[sel], true);
+		}
+		term->hover_cmd.clear();
+		term->hover_word = false;
+		return true;
+	}
+	return false;
+}
+
 bool sbbs_t::mnebar_choose(std::vector<lightbar>& bars, int& sel, char* ch, int mode)
 {
 	bool chosen = false;
@@ -617,6 +673,7 @@ bool sbbs_t::mnebar_choose(std::vector<lightbar>& bars, int& sel, char* ch, int 
 			case TERM_KEY_END:
 			case TERM_KEY_PAGEUP:
 			case TERM_KEY_PAGEDN:
+			case TERM_KEY_HOVER:
 				return false;
 		}
 	}
@@ -790,8 +847,21 @@ int sbbs_t::getkeys(const char *keys, uint max, int mode)
 		term->mnebars.clear();
 		mnebar_select_default(bars, sel);
 	}
+	hover_tracking hover(term, &bars, !bars.empty());
 	while (online) {
 		ch = getkey(mode);
+		if (ch == TERM_KEY_HOVER && !term->hover_cmd.empty()) {
+			// A command word: selected, unless the focus is on a caller's list
+			// that takes hover keys itself (to move the focus first, as with Tab)
+			if (!bars.empty() && n == 0
+			    && (!focus_mode || sel >= 0 || strchr(str, TERM_KEY_HOVER) == NULL)
+			    && mnebar_hover(bars, sel))
+				continue;
+			if (!focus_mode || strchr(str, ch) == NULL) {
+				term->hover_cmd.clear();
+				continue;
+			}
+		}
 		if (focus_mode && !bars.empty() && n == 0) {
 			if (ch == '\t' && !(cfg.ctrlkey_passthru & (1 << CTRL_I)) && !mnebar_has_cmd(bars, '\t')
 			    && strchr(str, '\t') == NULL) {

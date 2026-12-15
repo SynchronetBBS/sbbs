@@ -16,6 +16,8 @@ var KEY_PAGEUP	= '\x10';	/* ctrl-p (Page Up)							*/
 var KEY_PAGEDN	= '\x0e';	/* ctrl-n (Page Down)						*/
 							/********************************************/
 var KEY_ABORT	= '\x03';	/* ctrl-c (cancel/abort/break)				*/
+var KEY_HOVER	= '\x1f';	/* ctrl-_ (mouse moved onto a hot-spot:		*/
+							/* console.get_hover() returns its command)	*/
 							/********************************************/
 
 var CTRL_A		= '\x01';

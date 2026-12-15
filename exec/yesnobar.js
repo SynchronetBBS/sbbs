@@ -12,6 +12,7 @@
 require("sbbsdefs.js", "P_NOABORT");
 require("attr_option.js", "attr_options");
 require("cga_defs.js", "LIGHTGRAY");
+require("key_defs.js", "KEY_HOVER");
 
 "use strict";
 
@@ -61,6 +62,10 @@ if(qpos > 0) {
 console.putmsg(prompt.substring(Math.max(qpos, 0)) + "@CLEAR_HOT@", pmode);
 console.attributes = org_attr;
 var affirm = (default_answer != CONFIRM_NO);
+// Moving the mouse pointer onto Yes or No selects it, where the terminal
+// reports mouse movement (any-event tracking, on while the bar waits: from
+// when the bar's hot-spots are first displayed, as the mouse is off until then)
+var hover_tracking;
 while(bbs.online && !js.terminated) {
 	var str;
 	// The default answer is listed first
@@ -77,6 +82,12 @@ while(bbs.online && !js.terminated) {
 			console.right(indent);
 	}
 	console.print(str);
+	if(hover_tracking === undefined) {
+		hover_tracking = (typeof console.get_hover == "function")
+			&& console.mouse_mode && !(console.mouse_mode & MOUSE_MODE_ANY);
+		if(hover_tracking)
+			console.mouse_mode |= MOUSE_MODE_ANY;
+	}
 	var key = console.getkey(0).toUpperCase();
 	console.backspace(console.strlen(str));
 	console.print("\x01n\x01h\x01>");
@@ -92,8 +103,19 @@ while(bbs.online && !js.terminated) {
 		affirm = false;
 		break;
 	}
+	if(key == KEY_HOVER) {
+		var hover = (typeof console.get_hover == "function") ? console.get_hover().toUpperCase() : "";
+		if(hover == yes_key.toUpperCase())
+			affirm = true;
+		else if(hover == no_key.toUpperCase())
+			affirm = false;
+		if(hover)	// (else typed: toggles, as any other key)
+			continue;
+	}
 	affirm = !affirm;
 }
+if(hover_tracking && (console.mouse_mode & MOUSE_MODE_ANY))
+	console.mouse_mode &= ~MOUSE_MODE_ANY;
 
 // An abort needs no answer
 if(!console.aborted) {

@@ -583,6 +583,8 @@ void ANSI_Terminal::set_mouse(unsigned flags) {
 			ansi_mouse(sbbs, ANSI_MOUSE_EXT, false);
 
 		mode = flags & ~mouse_mode;
+		if (mode & MOUSE_MODE_ANY)  // (see handle_mouse_move())
+			hover_pos_known = false;
 		if (mode & MOUSE_MODE_X10)
 			ansi_mouse(sbbs, ANSI_MOUSE_X10, true);
 		if (mode & MOUSE_MODE_NORM)
@@ -1110,6 +1112,8 @@ bool ANSI_Terminal::handle_non_SGR_mouse_sequence(char& ch, ANSI_Parser& ansi)
 		return false;
 	}
 	int y = ch - '!';
+	if (move && (mouse_mode & MOUSE_MODE_ANY))
+		return handle_mouse_move(x, y, ch);
 	sbbs->lprintf(LOG_DEBUG, "X10 Mouse button-%s (0x%02X) reported at: %u x %u", release ? "release" : (move ? "move" : "press"), button, x, y);
 	if (button == 0 && release == false && move == false) {
 		bool retval{false};
@@ -1163,6 +1167,9 @@ bool ANSI_Terminal::handle_SGR_mouse_sequence(char& ch, ANSI_Parser& ansi, bool 
 	}
 	x--;
 	y--;
+	// (the motion bit is tested first: e.g. 96 and 97 are motion, not the wheel)
+	if (move && (mouse_mode & MOUSE_MODE_ANY))
+		return handle_mouse_move(x, y, ch);
 	if (button == 0 && release == true && move == false) {
 		bool retval{false};
 		if (handle_left_press(x, y, ch, retval))

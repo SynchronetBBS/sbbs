@@ -1525,6 +1525,7 @@
 - The Synchronet (Novice) shell (`simple.js`) is a lightbar shell: arrow keys, Tab and Enter, or a highlighted letter that acts at once, with no `Command:` prompt; its menus show the BBS name, and `;` opens a prompt for string commands (typed command words such as `CHAT` and `BYE` are gone)
 - The User Settings, Terminal Settings and Personal Information menus and the Synchronet (Novice) shell's menus show a hint for the highlighted item (an on/off setting's hint is its yes/no question), and the "Remember Sub" setting is now "Remember Area"
 - The user settings menu (`user_settings.js`), its Terminal Settings and Personal Information screens and the QWK settings menu fit a 40-column terminal: option names are shorter (edit the `UserDefaults*` strings in `ctrl/text.dat`), long prompts word-wrap, and an on/off setting asks a yes/no question (defaulting to the current setting) instead of flipping at once
+- Moving the mouse pointer onto a lightbar item, a command word of a mnemonic prompt, or the Yes or No of the Yes/No bar (`yesnobar.js`) selects it, where the terminal reports mouse movement (e.g. SyncTERM); clicking still chooses
 - Lightbar menus can be turned off in `ctrl/modopts.ini`: `[menubar] lightbar = false` for all command shells, or `<shell code>_lightbar = false` for one (the menus then work as plain hot-key prompts)
 - A menu file displayed in place of one of those lists (e.g. `xtrn_sec`,
   `xtrn<n>`, `text_sec`) is a lightbar menu when it has `@BAR` items
@@ -1815,6 +1816,11 @@
   `console.show_hint()`, a `hint` property of `console.bars` items, and a
   hint argument to `MenuBar.item()` (placed by `MenuBar.hint_align` and
   `hint_attr`), for lightbar hints
+- New `console.get_hover()` and `KEY_HOVER` (`load/key_defs.js`): while
+  any-event mouse tracking (`MOUSE_MODE_ANY`) is on, moving the pointer
+  onto a hot-spot is input (`KEY_HOVER`), and `get_hover()` returns the
+  hot-spot's command; `MenuBar.getkey()` and `getkeys()` select the item
+  it is over
 - `console.getstr()` with `K_LEFTEXIT` or `K_RIGHTEXIT` returns on Ctrl-R,
   setting the new `CON_REDRAW` flag in `console.status`, for the caller to
   redraw its lines

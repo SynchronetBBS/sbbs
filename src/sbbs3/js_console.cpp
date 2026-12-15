@@ -902,6 +902,25 @@ js_add_hint(JSContext *cx, uintN argc, jsval *arglist)
 	return JS_TRUE;
 }
 
+static JSBool
+js_get_hover(JSContext *cx, uintN argc, jsval *arglist)
+{
+	jsval * argv = JS_ARGV(cx, arglist);
+	sbbs_t* sbbs;
+	bool    peek = argc > 0 && argv[0] == JSVAL_TRUE;
+
+	if ((sbbs = (sbbs_t*)js_GetClassPrivate(cx, JS_THIS_OBJECT(cx, arglist), &js_console_class)) == NULL)
+		return JS_FALSE;
+
+	JSString* js_str = JS_NewStringCopyN(cx, sbbs->term->hover_cmd.c_str(), sbbs->term->hover_cmd.length());
+	if (js_str == NULL)
+		return JS_FALSE;
+	if (!peek)
+		sbbs->term->hover_cmd.clear();
+	JS_SET_RVAL(cx, arglist, STRING_TO_JSVAL(js_str));
+	return JS_TRUE;
+}
+
 static const char* hint_align_name(int align)
 {
 	if (align == atcode_format::right)
@@ -3490,6 +3509,14 @@ static jsSyncMethodSpec js_console_functions[] = {
 	 , JSDOCSTR("Sets the hint of the lightbar with the command *cmd*, as an `@HINT:cmd@text` line in a "
 	            "displayed file does: *text* may contain Ctrl-A and @-codes, expanded when it is drawn. "
 	            "Returns *false* (and sets nothing) when the terminal can't move the cursor")
+	 , 32200
+	},
+	{"get_hover",       js_get_hover,       0,  JSTYPE_STRING, JSDOCSTR("[bool peek=false]")
+	 , JSDOCSTR("Returns (and, unless *peek* is `true`, clears) the command of the mouse hot-spot "
+	            "(or command word of a mnemonics prompt) the pointer last moved onto, "
+	            "reported as the input key `KEY_HOVER` (Ctrl-_) while any-event mouse tracking "
+	            "(`MOUSE_MODE_ANY` in `mouse_mode`) is enabled; an empty string when there is none "
+	            "(e.g. Ctrl-_ was typed)")
 	 , 32200
 	},
 	{"show_hint",       js_show_hint,       1,  JSTYPE_BOOLEAN, JSDOCSTR("cmd [,object field]")

@@ -115,6 +115,16 @@ public:
 	unsigned mnebar_x{0};               // cursor position at the end of that prompt
 	unsigned mnebar_y{0};
 	int      mnebar_sel{-1};            // selected command word for getkey(K_LIGHTBAR)
+	// With any-event mouse tracking (MOUSE_MODE_ANY) enabled, the pointer
+	// moving onto a hot-spot is input: TERM_KEY_HOVER, with the hot-spot's
+	// command in hover_cmd (until taken, e.g. by console.get_hover())
+	std::string hover_cmd;
+	bool        hover_word{false};      // hover_cmd is a command word of the mnemonics prompt being read
+	std::string hover_last;             // what is under the pointer (empty: nothing)
+	bool        hover_pos_known{false}; // the pointer position (hover_x, hover_y) has been reported since tracking began
+	unsigned    hover_x{0};
+	unsigned    hover_y{0};
+	const std::vector<lightbar>* hover_words{nullptr}; // the prompt's command words being read (default: mnebars)
 
 protected:
 	sbbs_t* sbbs;
@@ -682,6 +692,7 @@ public:
 	const char *charset_str();
 	char *cterm_version_str(char *str, size_t strsz);
 	list_node_t *find_hotspot(unsigned x, unsigned y);
+	bool handle_mouse_move(unsigned x, unsigned y, char& ch);
 	uint32_t flags(bool raw = false);
 	void insert_indicator();
 	char *attrstr(unsigned newattr, char *str, size_t strsz);

@@ -1112,6 +1112,7 @@ public:
 	bool	mnebar_has_cmd(const std::vector<lightbar>&, char key);
 	void	mnebar_move(std::vector<lightbar>&, int& sel, char key);
 	bool	mnebar_choose(std::vector<lightbar>&, int& sel, char* ch, int mode);
+	bool	mnebar_hover(std::vector<lightbar>&, int& sel);
 
 	/* inkey.cpp */
 	bool last_inkey_was_esc{false}; // Used by auto-ANSI detection

@@ -639,6 +639,7 @@ typedef enum {                       // Values for xtrn_t.event
 #define TERM_KEY_ABORT  CTRL_C
 #define TERM_KEY_PAGEUP CTRL_P
 #define TERM_KEY_PAGEDN CTRL_N
+#define TERM_KEY_HOVER  CTRL_UNDERSCORE // The mouse pointer moved onto a hot-spot (see Terminal::hover_cmd)
 
 // Return value of sbbs_t::getnum() when a navigation key was hit (navkey != nullptr)
 #define GETNUM_NAVKEY   -2

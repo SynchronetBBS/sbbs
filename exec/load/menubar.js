@@ -30,7 +30,7 @@
 // and getkey() behaves like a plain hot-key prompt.
 
 require("sbbsdefs.js", "K_UPPER");
-require("key_defs.js", "KEY_UP");
+require("key_defs.js", "KEY_HOVER");
 require("cga_defs.js", "LIGHTGRAY");
 
 // Lightbars may be turned off in ctrl/modopts.ini: "lightbar = false" in the
@@ -341,6 +341,16 @@ MenuBar.prototype.unhighlight = function()
 	this.draw(this.current, false);
 };
 
+// The index of the item with the command 'cmd' (-1: none)
+MenuBar.prototype.find = function(cmd)
+{
+	for (var i = 0; i < this.items.length; i++) {
+		if (this.items[i].cmd == cmd)
+			return i;
+	}
+	return -1;
+};
+
 MenuBar.prototype.select = function(index)
 {
 	if (index == this.current || !this.items[index])
@@ -454,6 +464,13 @@ MenuBar.prototype.handle = function(key)
 		case KEY_END:
 			this.select(this.items.length - 1);
 			return '';
+		case KEY_HOVER:	// the mouse pointer moved onto a hot-spot: an item's is selected
+			var hover = (typeof console.get_hover == "function") ? console.get_hover() : "";
+			if (!hover)	// (typed)
+				break;
+			if (this.find(hover) >= 0)
+				this.select(this.find(hover));
+			return '';
 		case '\r':
 			if (this.current < 0)
 				return key;
@@ -491,6 +508,26 @@ MenuBar.prototype.restrict = function(keys)
 	this.draw(this.current, true);
 };
 
+// While waiting for a key: moving the mouse pointer onto an item selects it,
+// where the terminal reports mouse movement (any-event tracking) and
+// console.get_hover() exists. Returns whether this turned the tracking on.
+MenuBar.prototype.hover_on = function()
+{
+	if (!this.enabled || !this.items.length || typeof console.get_hover != "function")
+		return false;
+	var mode = console.mouse_mode;
+	if (!mode || (mode & MOUSE_MODE_ANY))	// no mouse (hot-spots), or already on
+		return false;
+	console.mouse_mode = mode | MOUSE_MODE_ANY;
+	return true;
+};
+
+MenuBar.prototype.hover_off = function(was_off)
+{
+	if (was_off && (console.mouse_mode & MOUSE_MODE_ANY))
+		console.mouse_mode &= ~MOUSE_MODE_ANY;
+};
+
 // Like getkey(), for a prompt displayed with console.mnemonics(): the arrow
 // keys, Home and End move the bar until the user presses Tab, which moves the
 // focus to the prompt's command words (see K_LIGHTBAR in sbbsdefs.js). Keys
@@ -503,6 +540,18 @@ MenuBar.prototype.getkeys = function(keys)
 	var mode = K_UPPER | (this.enabled ? K_LIGHTBAR : 0) | K_NOCRLF | K_NOECHO;
 
 	this.adopt_hint_row();
+	var hover = this.hover_on();
+	if (hover)
+		nav += KEY_HOVER;
+	key = this.getkeys_loop(keys, nav, mode);
+	this.hover_off(hover);
+	return key;
+};
+
+MenuBar.prototype.getkeys_loop = function(keys, nav, mode)
+{
+	var key;
+
 	while (bbs.online && !js.terminated) {
 		// Tab is handled here (not by the terminal server) while the items
 		// have the focus, so that the item can be un-highlighted when the
@@ -510,6 +559,17 @@ MenuBar.prototype.getkeys = function(keys)
 		key = console.getkeys(keys + nav + (this.enabled && this.items.length ? "\t" : ""), 0, mode);
 		if (typeof key !== 'string')	// Ctrl-C
 			return '';
+		// The mouse pointer moved onto a command word of the prompt (one of
+		// 'keys' that isn't an item's): the focus moves to the prompt, as
+		// with Tab, and the terminal server selects that word
+		if (key == KEY_HOVER && this.enabled && this.items.length) {
+			var hover = console.get_hover(/* peek: */true);
+			if (hover && this.find(hover) < 0
+				&& (hover == '\r' || (keys && keys.indexOf(hover.toUpperCase()) >= 0))) {
+				console.ungetkeys(KEY_HOVER, true);	// (after the Tab, below)
+				key = '\t';
+			}
+		}
 		if (key == '\t') {
 			// the prompt's command words get the focus (the terminal server
 			// takes this Tab), and the current item is no longer highlighted
@@ -535,17 +595,19 @@ MenuBar.prototype.getkeys = function(keys)
 // returns '' on disconnect
 MenuBar.prototype.getkey = function(keys, mode)
 {
-	var key;
+	var key = '';
 
 	this.adopt_hint_row();
+	var hover = this.hover_on();
 	while (bbs.online && !js.terminated) {
 		key = this.handle(console.getkey(mode === undefined ? K_UPPER : mode));
 		if (key === '')
 			continue;
 		if (!keys || keys.indexOf(key) >= 0)
-			return key;
+			break;
 	}
-	return '';
+	this.hover_off(hover);
+	return key;
 };
 
 this;

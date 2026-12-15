@@ -13,6 +13,9 @@ void Terminal::clear_hotspots(void)
 	bar_default.clear();
 	hints.clear();
 	hint_field_set = false;
+	hover_cmd.clear();
+	hover_word = false;
+	hover_last.clear();
 	if (!(flags_ & MOUSE))
 		return;
 	int spots = listCountNodes(mouse_hotspots);
@@ -91,7 +94,7 @@ struct mouse_hotspot* Terminal::add_hotspot(struct mouse_hotspot* spot)
 	list_node_t* node = listInsertNodeData(mouse_hotspots, spot, sizeof(*spot));
 	if (node == nullptr)
 		return nullptr;
-	set_mouse(MOUSE_MODE_ON);
+	set_mouse(mouse_mode | MOUSE_MODE_ON);  // (keeping any-event tracking, if on)
 	return (struct mouse_hotspot*)node->data;
 }
 
@@ -362,6 +365,53 @@ list_node_t *Terminal::find_hotspot(unsigned x, unsigned y)
 	}
 
 	return node;
+}
+
+// The mouse pointer moved to (x, y): when it moves onto a different command
+// word of the mnemonics prompt being read (where its lightbar is drawn) or
+// hot-spot (with any-event tracking enabled), returns true with ch =
+// TERM_KEY_HOVER and its command in hover_cmd; otherwise the report is ignored
+bool Terminal::handle_mouse_move(unsigned x, unsigned y, char& ch)
+{
+	// A terminal may report the pointer's position when the tracking is
+	// enabled, or again where it already was: only a move selects anything
+	bool moved = hover_pos_known && (x != hover_x || y != hover_y);
+	hover_pos_known = true;
+	hover_x = x;
+	hover_y = y;
+	std::string cmd;
+	bool        word = false;
+	bool        prompt_row = false; // the pointer is on the row of the prompt's command words
+	for (const lightbar& bar : hover_words != nullptr ? *hover_words : mnebars) {
+		unsigned left = bar.x - ((bar.pad_left && bar.x > 0) ? 1 : 0);
+		unsigned right = bar.x + bar.width - 1 + (bar.pad_right ? 1 : 0);
+		if (y == bar.y)
+			prompt_row = true;
+		if (bar.width > 0 && y == bar.y && x >= left && x <= right) {
+			cmd = bar.cmd;
+			word = true;
+			break;
+		}
+	}
+	// (not between the words: the hot-spots of their command keys extend
+	// past them)
+	if (!word && !prompt_row) {
+		list_node_t* node = find_hotspot(x, y);
+		if (node != nullptr)
+			cmd = ((struct mouse_hotspot*)node->data)->cmd;
+	}
+	std::string target = (word ? "word:" : "spot:") + cmd;
+	if (cmd.empty())
+		target.clear();
+	if (target == hover_last)
+		return false;
+	hover_last = target;
+	if (cmd.empty() || !moved)
+		return false;
+	hover_cmd = cmd;
+	hover_word = word;
+	ch = TERM_KEY_HOVER;
+	return true;
 }
 
 uint32_t Terminal::flags(bool raw)
