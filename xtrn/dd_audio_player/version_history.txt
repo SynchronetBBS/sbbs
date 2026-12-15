@@ -5,4 +5,14 @@ Version History (change log)
 ============================
 Version  Date         Description
 -------  ----         -----------
+1.01     2026-12-14   Added the capability to browse library subdirectories
+                      recursively.
+                      If a filename is too long to fully display on the
+                      menu, the left & right arrow keys can be used to
+                      scroll the filename.
+                      Searching can now be done in the menu of files
+                      using the / key.
+                      It can also now be used in Synchronet viewable
+                      file type configurations for supported audio
+                      formats.
 1.00     2026-12-12   Initial release.
