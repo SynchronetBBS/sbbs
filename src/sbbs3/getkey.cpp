@@ -1071,8 +1071,8 @@ bool sbbs_t::pause(bool set_abort, bool more)
 		l |= K_SPIN;
 	ch = getkey(l);
 	if (term->pause_hotspot) {
-		term->clear_hotspots();
-		term->pause_hotspot = false;
+		term->remove_hotspot(term->pause_hotspot);
+		term->pause_hotspot = nullptr;
 	}
 	bool aborted = (ch == no_key() || ch == quit_key() || (sys_status & SS_ABORT));
 	if (set_abort && aborted)

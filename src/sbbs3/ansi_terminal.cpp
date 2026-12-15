@@ -1039,7 +1039,7 @@ bool ANSI_Terminal::handle_left_press(unsigned x, unsigned y, char& ch, bool& re
 #endif
 		// The command is input, as though typed: a control key in it (e.g. Ctrl-U)
 		// is then handled like one typed, not returned as a decoded key
-		if (sbbs->pause_inside && !pause_hotspot) {
+		if (sbbs->pause_inside && spot != pause_hotspot) {
 			// Abort the pause then send command
 			ch = TERM_KEY_ABORT;
 			stuff_str(ch, spot->cmd, /* skipctlcheck: */ true);

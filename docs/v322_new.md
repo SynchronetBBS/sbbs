@@ -335,6 +335,8 @@
   reporting: where it says no, mouse reporting isn't used even if the
   user enabled it, and the user isn't asked about it; the question is
   now "Enable mouse support" (`MouseTerminalQ`)
+- Fix: the `[Hit a key]` pause prompt couldn't be clicked when other mouse
+  hot-spots were on the screen (e.g. a node message received at a menu)
 - UTF-8 terminal detection now probes with U+2060 (Word Joiner)
   instead of the obsolete U+FEFF, which a terminal may draw as a
   wide "unsupported character" glyph and so go undetected

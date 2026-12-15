@@ -98,7 +98,7 @@ public:
 	enum output_rate saved_output_rate{output_rate_unlimited};
 	bool     rate_suspended{false};
 	unsigned mouse_mode{MOUSE_MODE_OFF};            // Mouse reporting mode flags
-	bool pause_hotspot{false};
+	struct mouse_hotspot* pause_hotspot{nullptr};   // the [Hit a key] prompt's, while it is displayed
 	bool optimize_gotoxy{false};
 	bool suspend_lbuf{0};
 	unsigned lbuf_seq_start{0};         // lbuflen when the current sequence began
@@ -679,7 +679,8 @@ public:
 	struct mouse_hotspot* add_hotspot(int num, bool hungry = true, unsigned minx = HOTSPOT_CURRENT_X, unsigned maxx = HOTSPOT_CURRENT_X, unsigned y = HOTSPOT_CURRENT_Y);
 	struct mouse_hotspot* add_hotspot(uint num, bool hungry = true, unsigned minx = HOTSPOT_CURRENT_X, unsigned maxx = HOTSPOT_CURRENT_X, unsigned y = HOTSPOT_CURRENT_Y);
 	struct mouse_hotspot* add_hotspot(const char* cmd, bool hungry = true, unsigned minx = HOTSPOT_CURRENT_X, unsigned maxx = HOTSPOT_CURRENT_X, unsigned y = HOTSPOT_CURRENT_Y);
-	bool add_pause_hotspot(char cmd);
+	struct mouse_hotspot* add_pause_hotspot(char cmd);
+	void remove_hotspot(const struct mouse_hotspot*);
 	void inc_row(unsigned count = 1);
 	void inc_column(unsigned count = 1);
 	void dec_row(unsigned count = 1);

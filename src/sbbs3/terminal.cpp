@@ -111,21 +111,31 @@ struct mouse_hotspot* Terminal::add_hotspot(char cmd, bool hungry, unsigned minx
 	return add_hotspot(&spot);
 }
 
-bool Terminal::add_pause_hotspot(char cmd)
+// Added along with any hot-spots already displayed (e.g. a menu's, when a
+// node message pauses at its prompt): remove only this one afterwards
+struct mouse_hotspot* Terminal::add_pause_hotspot(char cmd)
 {
 	if (!(flags_ & MOUSE))
-		return false;
-	if (mouse_hotspots->first != nullptr)
-		return false;
+		return nullptr;
 	struct mouse_hotspot spot = {};
 	spot.cmd[0] = cmd;
 	spot.minx = column;
 	spot.maxx = column;
 	spot.y = HOTSPOT_CURRENT_Y;
 	spot.hungry = true;
-	if (add_hotspot(&spot) != nullptr)
-		return true;
-	return false;
+	return add_hotspot(&spot);
+}
+
+void Terminal::remove_hotspot(const struct mouse_hotspot* spot)
+{
+	for (list_node_t* node = mouse_hotspots->first; node != nullptr; node = node->next) {
+		if (node->data != spot)
+			continue;
+		listRemoveNode(mouse_hotspots, node, /* free_data: */ true);
+		if (mouse_hotspots->first == nullptr && !(sbbs->console & CON_MOUSE_SCROLL))
+			set_mouse(MOUSE_MODE_OFF);
+		break;
+	}
 }
 
 struct mouse_hotspot* Terminal::add_hotspot(int num, bool hungry, unsigned minx, unsigned maxx, unsigned y)
