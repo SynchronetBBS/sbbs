@@ -283,6 +283,27 @@ static char* minutes(uint min, char* str, size_t maxlen, char fmt, char deflt)
 	return duration(min * 60, str, maxlen, fmt, deflt);
 }
 
+// Date/time output formats (@CODE:x@), examples:
+#define DATETIME_FULL                  'F' // Mon Dec 14 2026 11:55 pm
+#define DATETIME_AUTO                  'A' // F, or S if F would reach the right edge
+#define DATETIME_SHORT                 'S' // Dec14'26 11:55pm (the configured date format)
+#define DATETIME_DATE                  'D' // Dec14'26
+#define DATETIME_TIME                  'T' // 11:55 pm
+#define DATETIME_RELATIVE              'R' // 2.5 days ago
+#define DATETIME_ISO                   'I' // 2026-12-14 23:55
+#define DATETIME_UNIX                  'U' // 1797321300
+#define DATETIME_FORMATS               "FASDTRIU"
+
+// The parameter of a date/time code (@CODE:param@): a format letter
+// (DATETIME_FORMATS) or a strftime() format; NULL if 'str' isn't one
+static const char* datetime_code(const char* str, const char* code)
+{
+	size_t len = strlen(code);
+	if (strncmp(str, code, len) != 0 || str[len] != ':' || str[len + 1] == '\0')
+		return NULL;
+	return str + len + 1;
+}
+
 #define BYTE_COUNT_BYTES		'B' // e.g. "1572864"
 #define BYTE_COUNT_KB			'K' // e.g. "1536"
 #define BYTE_COUNT_MB			'M' // e.g. "1.5"
@@ -486,6 +507,67 @@ static bool atcode_acts(const char* sp)
 	return strncmp(sp, "NODE", 4) == 0 && IS_DIGIT(sp[4]);
 }
 
+// Date/time 't' in the format of 'param' (a DATETIME_* letter or a strftime()
+// format), with 'zone' after a time
+const char* sbbs_t::datetime_str(time_t t, const char* param, char* str, size_t maxlen, uint cols, const char* zone)
+{
+	struct tm   tm;
+	char        tmp[64];
+	const char* sep = (zone != nullptr && *zone != '\0') ? " " : "";
+	char        fmt = (param[0] != '\0' && param[1] == '\0' && strchr(DATETIME_FORMATS, param[0]) != NULL) ? param[0] : '\0';
+
+	if (zone == nullptr)
+		zone = "";
+	if (fmt == DATETIME_UNIX) {
+		safe_snprintf(str, maxlen, "%" PRId64, (int64_t)t);
+		return str;
+	}
+	if (t <= 0 || localtime_r(&t, &tm) == NULL)
+		return text[Never];
+	switch (fmt) {
+		case '\0':
+		{
+			char pattern[128];
+			SAFECOPY(pattern, param);
+			c_unescape_str(pattern);
+			strftime(str, maxlen, pattern, &tm);
+			return str;
+		}
+		case DATETIME_DATE:
+			return datestr(t, str);
+		case DATETIME_TIME:
+			safe_snprintf(str, maxlen, "%s%s%s", time_as_hhmmss(&cfg, t, tmp, sizeof tmp), sep, zone);
+			return str;
+		case DATETIME_RELATIVE:
+			return age_of_posted_item(str, maxlen, t - (xpTimeZone_local() * 60));
+		case DATETIME_ISO:
+			strftime(str, maxlen, "%Y-%m-%d %H:%M", &tm);
+			return str;
+		case DATETIME_FULL:
+		case DATETIME_AUTO:
+			safe_snprintf(str, maxlen, "%s%s%s", timestr(t), sep, zone);
+			if (fmt == DATETIME_FULL || term->column + term->bstrlen(str) < cols)
+				return str;
+			break;
+	}
+	// Short: the date and hh:mm with "pm" (without the space), shortened to
+	// "p" when auto-fitting and that won't fit either
+	char ampm[32] = "";
+	if (!(cfg.sys_misc & SM_MILITARY))
+		SAFECOPY(ampm, text[tm.tm_hour >= 12 ? PM : AM]);
+	truncsp(ampm);
+	const char* p = ampm;
+	SKIP_WHITESPACE(p);
+	for (int len = strlen(p); ; len = 1) {
+		safe_snprintf(str, maxlen, "%s %02u:%02u%.*s%s%s", datestr(t, tmp)
+		              , (cfg.sys_misc & SM_MILITARY) ? tm.tm_hour : tm.tm_hour % 12 == 0 ? 12 : tm.tm_hour % 12
+		              , tm.tm_min, len, p, sep, zone);
+		if (fmt != DATETIME_AUTO || len <= 1 || term->column + term->bstrlen(str) < cols)
+			break;
+	}
+	return str;
+}
+
 // With 'measure', returns the text the code would print without acting on it
 const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode, bool centered, uint cols, JSObject* obj, bool measure)
 {
@@ -496,6 +578,7 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 	uint       usub;
 	long       l;
 	char       param;
+	const char* dtparam;    // a date/time code's parameter
 	node_t     node;
 	struct  tm tm{};
 
@@ -1002,6 +1085,17 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 	if (!strcmp(sp, "QWKID") || !strcmp(sp, "ID")) // ID (Wildcat!)
 		return cfg.sys_id;
 
+	if ((dtparam = datetime_code(sp, "TIME")) != NULL || (dtparam = datetime_code(sp, "SYSTIME")) != NULL
+	    || (dtparam = datetime_code(sp, "DATE")) != NULL || (dtparam = datetime_code(sp, "SYSDATE")) != NULL)
+		return datetime_str(time(NULL), dtparam, str, maxlen, cols);
+
+	if ((dtparam = datetime_code(sp, "TIME_UTC")) != NULL || (dtparam = datetime_code(sp, "DATE_UTC")) != NULL) {
+		now = time(NULL);
+		if (strcmp(dtparam, "U") != 0)
+			now -= xpTimeZone_local() * 60;
+		return datetime_str(now, dtparam, str, maxlen, cols);
+	}
+
 	if (!strcmp(sp, "TIME") || !strcmp(sp, "SYSTIME") || !strcmp(sp, "TIME_UTC")) {
 		now = time(NULL);
 		if (strcmp(sp, "TIME_UTC") == 0)
@@ -1021,15 +1115,6 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 		return datestr(now);
 	}
 
-	if (strncmp(sp, "DATE:", 5) == 0 || strncmp(sp, "TIME:", 5) == 0) {
-		SAFECOPY(tmp, sp + 5);
-		c_unescape_str(tmp);
-		now = time(NULL);
-		localtime_r(&now, &tm);
-		strftime(str, maxlen, tmp, &tm);
-		return str;
-	}
-
 	if (strncmp(sp, "UTC:", 4) == 0) {
 		SAFECOPY(tmp, sp + 4);
 		c_unescape_str(tmp);
@@ -1039,35 +1124,19 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 		return str;
 	}
 
-	if (code_match(sp, "DATETIME", &param) || code_match(sp, "DATETIME_UTC", &param)
-	    || code_match(sp, "DATETIMEZONE", &param)) {
+	if (code_match(sp, "DATETIME", NULL) || code_match(sp, "DATETIME_UTC", NULL)
+	    || code_match(sp, "DATETIMEZONE", NULL)) {
 		char        zonebuf[32];
 		const char* zone = "";
+		const char* fmt = strchr(sp, ':');
+		fmt = (fmt == NULL || fmt[1] == '\0') ? "F" : fmt + 1;
 		now = time(NULL);
-		if (strncmp(sp, "DATETIME_UTC", 12) == 0)
-			now -= xpTimeZone_local() * 60;
-		else if (strncmp(sp, "DATETIMEZONE", 12) == 0)
+		if (strncmp(sp, "DATETIME_UTC", 12) == 0) {
+			if (strcmp(fmt, "U") != 0)
+				now -= xpTimeZone_local() * 60;
+		} else if (strncmp(sp, "DATETIMEZONE", 12) == 0)
 			zone = smb_zonestr(sys_timezone(&cfg), zonebuf);
-		safe_snprintf(str, maxlen, "%s%s%s", timestr(now), *zone ? " " : "", zone);
-		// :A (auto-fit): the short date and hh:mm if the full date/time would reach the last column
-		struct tm tm;
-		if (toupper(param) == 'A' && term->column + term->bstrlen(str) >= cols && localtime_r(&now, &tm) != NULL) {
-			// "pm" (without the space), shortened to "p" if that won't fit either
-			char ampm[32] = "";
-			if (!(cfg.sys_misc & SM_MILITARY))
-				SAFECOPY(ampm, text[tm.tm_hour >= 12 ? PM : AM]);
-			truncsp(ampm);
-			const char* p = ampm;
-			SKIP_WHITESPACE(p);
-			for (int len = strlen(p); ; len = 1) {
-				safe_snprintf(str, maxlen, "%s %02u:%02u%.*s%s%s", datestr(now)
-				              , (cfg.sys_misc & SM_MILITARY) ? tm.tm_hour : tm.tm_hour % 12 == 0 ? 12 : tm.tm_hour % 12
-				              , tm.tm_min, len, p, *zone ? " " : "", zone);
-				if (len <= 1 || term->column + term->bstrlen(str) < cols)
-					break;
-			}
-		}
-		return str;
+		return datetime_str(now, fmt, str, maxlen, cols, zone);
 	}
 
 	if (strcmp(sp, "DATEFMT") == 0) {
@@ -1246,14 +1315,8 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 
 	if (strcmp(sp, "LASTCALL") == 0)  // Wildcat "Last call to this node Date/Time"
 		return timestr(laston_time);
-
-	if (strncmp(sp, "LASTCALL:", 9) == 0) {
-		SAFECOPY(tmp, sp + 9);
-		c_unescape_str(tmp);
-		localtime_r(&laston_time, &tm);
-		strftime(str, maxlen, tmp, &tm);
-		return str;
-	}
+	if ((dtparam = datetime_code(sp, "LASTCALL")) != NULL)
+		return datetime_str(laston_time, dtparam, str, maxlen, cols);
 
 	if (!strcmp(sp, "CLS") || !strcmp(sp, "CLEAR")) {
 		cls();
@@ -1402,6 +1465,11 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 			return "<none>";
 		return timestr(event_time);
 	}
+	if ((dtparam = datetime_code(sp, "EVENT")) != NULL) {
+		if (event_time == 0)
+			return "<none>";
+		return datetime_str(event_time, dtparam, str, maxlen, cols);
+	}
 
 	if (strcmp(sp, "NODE_USER") == 0)
 		return thisnode.misc & NODE_ANON ? text[UNKNOWN_USER] : useron.alias;
@@ -1510,15 +1578,8 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 
 	if (strcmp(sp, "PWDATE") == 0 || strcmp(sp, "MEMO") == 0)
 		return datestr(useron.pwmod);
-
-	if (strncmp(sp, "PWDATE:", 7) == 0) {
-		SAFECOPY(tmp, sp + 7);
-		c_unescape_str(tmp);
-		time_t date = useron.pwmod;
-		localtime_r(&date, &tm);
-		strftime(str, maxlen, tmp, &tm);
-		return str;
-	}
+	if ((dtparam = datetime_code(sp, "PWDATE")) != NULL)
+		return datetime_str(useron.pwmod, dtparam, str, maxlen, cols);
 
 	if (!strcmp(sp, "SEC") || !strcmp(sp, "SECURITY")) {
 		safe_snprintf(str, maxlen, "%u", useron.level);
@@ -1527,15 +1588,8 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 
 	if (!strcmp(sp, "SINCE"))
 		return datestr(useron.firston);
-
-	if (strncmp(sp, "SINCE:", 6) == 0) {
-		SAFECOPY(tmp, sp + 6);
-		c_unescape_str(tmp);
-		time_t date = useron.firston;
-		localtime_r(&date, &tm);
-		strftime(str, maxlen, tmp, &tm);
-		return str;
-	}
+	if ((dtparam = datetime_code(sp, "SINCE")) != NULL)
+		return datetime_str(useron.firston, dtparam, str, maxlen, cols);
 
 	// ----------------------------------------------------------------------
 	// Time "used" this call (doesn't count time earned uploading, etc.)
@@ -1603,36 +1657,22 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 
 	if (!strcmp(sp, "LASTON"))
 		return timestr(useron.laston);
+	if ((dtparam = datetime_code(sp, "LASTON")) != NULL)
+		return datetime_str(useron.laston, dtparam, str, maxlen, cols);
 
 	if (!strcmp(sp, "LASTDATEON")) // PCBoard "Last date the caller called the system."
 		return datestr(useron.laston);
-
-	if (strncmp(sp, "LASTON:", 7) == 0) {
-		SAFECOPY(tmp, sp + 7);
-		c_unescape_str(tmp);
-		time_t date = useron.laston;
-		localtime_r(&date, &tm);
-		strftime(str, maxlen, tmp, &tm);
-		return str;
-	}
 
 	if (!strcmp(sp, "LASTTIMEON")) // PCBoard "Last time the caller called the system."
 		return time_as_hhmmss(&cfg, useron.laston, str, maxlen);
 
 	if (!strcmp(sp, "FIRSTON"))
 		return timestr(useron.firston);
+	if ((dtparam = datetime_code(sp, "FIRSTON")) != NULL)
+		return datetime_str(useron.firston, dtparam, str, maxlen, cols);
 
 	if (!strcmp(sp, "FIRSTDATEON"))
 		return datestr(useron.firston);
-
-	if (strncmp(sp, "FIRSTON:", 8) == 0) {
-		SAFECOPY(tmp, sp + 8);
-		c_unescape_str(tmp);
-		time_t date = useron.firston;
-		localtime_r(&date, &tm);
-		strftime(str, maxlen, tmp, &tm);
-		return str;
-	}
 
 	if (!strcmp(sp, "FIRSTTIMEON"))
 		return time_as_hhmmss(&cfg, useron.firston, str, maxlen);
@@ -1831,15 +1871,8 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 
 	if (!strcmp(sp, "LASTNEW"))
 		return datestr(ns_time);
-
-	if (strncmp(sp, "LASTNEW:", 8) == 0) {
-		SAFECOPY(tmp, sp + 8);
-		c_unescape_str(tmp);
-		time_t date = ns_time;
-		localtime_r(&date, &tm);
-		strftime(str, maxlen, tmp, &tm);
-		return str;
-	}
+	if ((dtparam = datetime_code(sp, "LASTNEW")) != NULL || (dtparam = datetime_code(sp, "NEWFILETIME")) != NULL)
+		return datetime_str(ns_time, dtparam, str, maxlen, cols);
 
 	if (!strcmp(sp, "NEWFILETIME"))
 		return timestr(ns_time);
@@ -1912,16 +1945,10 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 
 	if (!strcmp(sp, "EXDATE") || !strcmp(sp, "EXPDATE"))
 		return datestr(useron.expire);
-
-	if (strncmp(sp, "EXPDATE:", 8) == 0) {
+	if ((dtparam = datetime_code(sp, "EXPDATE")) != NULL) {
 		if (!useron.expire)
 			return nulstr;
-		SAFECOPY(tmp, sp + 8);
-		c_unescape_str(tmp);
-		time_t date = useron.expire;
-		localtime_r(&date, &tm);
-		strftime(str, maxlen, tmp, &tm);
-		return str;
+		return datetime_str(useron.expire, dtparam, str, maxlen, cols);
 	}
 
 	if (!strcmp(sp, "EXPDAYS")) {
@@ -2520,6 +2547,18 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 		return timestr(smb_time(current_msg->hdr.when_written) - (smb_tzutc(current_msg->hdr.when_written.zone) * 60));
 	if (!strcmp(sp, "MSG_IMP_DATE") && current_msg != NULL)
 		return timestr(current_msg->hdr.when_imported.time);
+	if (current_msg != NULL) {
+		if ((dtparam = datetime_code(sp, "MSG_DATE")) != NULL)
+			return datetime_str(smb_time(current_msg->hdr.when_written), dtparam, str, maxlen, cols);
+		if ((dtparam = datetime_code(sp, "MSG_DATE_UTC")) != NULL) {
+			time_t t = smb_time(current_msg->hdr.when_written);
+			if (strcmp(dtparam, "U") != 0)
+				t -= smb_tzutc(current_msg->hdr.when_written.zone) * 60;
+			return datetime_str(t, dtparam, str, maxlen, cols);
+		}
+		if ((dtparam = datetime_code(sp, "MSG_IMP_DATE")) != NULL)
+			return datetime_str(current_msg->hdr.when_imported.time, dtparam, str, maxlen, cols);
+	}
 	if (!strcmp(sp, "MSG_AGE") && current_msg != NULL)
 		return age_of_posted_item(str, maxlen
 		                          , smb_time(current_msg->hdr.when_written) - (smb_tzutc(current_msg->hdr.when_written.zone) * 60));
@@ -2823,6 +2862,12 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 			return datestr(current_file->hdr.when_imported.time);
 		if (strcmp(sp, "FILE_DATE_DLED") == 0)
 			return datestr(current_file->hdr.last_downloaded);
+		if ((dtparam = datetime_code(sp, "FILE_TIME")) != NULL || (dtparam = datetime_code(sp, "FILE_DATE")) != NULL)
+			return datetime_str(getfiletime(&cfg, current_file), dtparam, str, maxlen, cols);
+		if ((dtparam = datetime_code(sp, "FILE_TIME_ULED")) != NULL || (dtparam = datetime_code(sp, "FILE_DATE_ULED")) != NULL)
+			return datetime_str(current_file->hdr.when_imported.time, dtparam, str, maxlen, cols);
+		if ((dtparam = datetime_code(sp, "FILE_TIME_DLED")) != NULL || (dtparam = datetime_code(sp, "FILE_DATE_DLED")) != NULL)
+			return datetime_str(current_file->hdr.last_downloaded, dtparam, str, maxlen, cols);
 
 		if (strcmp(sp, "FILE_TIMES_DLED") == 0) {
 			safe_snprintf(str, maxlen, "%lu", (ulong)current_file->hdr.times_downloaded);
