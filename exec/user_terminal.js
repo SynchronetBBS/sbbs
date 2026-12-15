@@ -8,6 +8,7 @@
 require("sbbsdefs.js", 'P_SAVEATR');
 require("userdefs.js", 'USER_ANSI');
 require("gettext.js", 'gettext');
+require("cga_defs.js", 'LIGHTCYAN');
 var prompts = bbs.mods.prompts || load(bbs.mods.prompts = {}, "user_info_prompts.js");
 var termdesc = bbs.mods.termdesc || load(bbs.mods.termdesc = {}, "termdesc.js");
 var options = load("modopts.js", "user_terminal", {});
@@ -19,16 +20,19 @@ if (!options.option_with_val_fmt)
 // The first item is highlighted at first, unless modopts.ini has highlight = false
 // (then Enter quits until the user moves the bar)
 var bar = new (load({}, "menubar.js").MenuBar)(options.highlight === false ? false : undefined);
+// The highlighted item's hint is shown in the blank row above the prompt
+bar.hint_align = "center";
+bar.hint_attr = LIGHTCYAN;
 
 // Adds an item "[key] label: value", cutting a long value to fit the width of
-// the terminal
-function val_item(key, label, value)
+// the terminal, with its hint
+function val_item(key, label, value, hint)
 {
 	var room = console.screen_columns - 1 - (4 + label.length + 2);
 	value = String(value);
 	if (room >= 4 && value.length > room)
 		value = value.substr(0, room - 1) + "~";
-	bar.item(key, format(options.option_with_val_fmt, key, label, value));
+	bar.item(key, format(options.option_with_val_fmt, key, label, value), hint);
 }
 
 prompts.operation = "";
@@ -68,38 +72,50 @@ while(bbs.online && !js.terminated) {
 	console.newline(2);
 	val_item('T', gettext("Type")
 				,termdesc.type(/* verbosity: */1, (bbs.sys_status & SS_USERON)
-					&& (user.number == js.global.user.number && !user.is_guest && false) ? undefined : user));
+					&& (user.number == js.global.user.number && !user.is_guest && false) ? undefined : user)
+				,gettext("Detect or choose your terminal type"));
 	keys += 'T';
 	
-	bar.item('W', format(options.option_with_val_fmt, 'W', options.text_width || gettext("Width"), termdesc.columns(true, user)));
+	bar.item('W', format(options.option_with_val_fmt, 'W', options.text_width || gettext("Width"), termdesc.columns(true, user))
+		,gettext("Columns: detected or a fixed number"));
 	keys += 'W';
 	
-	bar.item('H', format(options.option_with_val_fmt, 'H', options.text_height || gettext("Height"), termdesc.rows(true, user)));
+	bar.item('H', format(options.option_with_val_fmt, 'H', options.text_height || gettext("Height"), termdesc.rows(true, user))
+		,gettext("Rows: detected or a fixed number"));
 	keys += 'H';
 
 	if (term_supports(USER_ANSI)) {
 		bar.item('C', format(options.option_with_val_fmt, 'C', options.text_color || gettext("Color")
-			, (term_supports(USER_ICE_COLOR) ? bbs.text(bbs.text.TerminalIceColor) : "") + on_or_off(term_supports(USER_COLOR))));
+			, (term_supports(USER_ICE_COLOR) ? bbs.text(bbs.text.TerminalIceColor) : "") + on_or_off(term_supports(USER_COLOR)))
+			,gettext("Colors, and bright (iCE) backgrounds"));
 		keys += 'C';
 	}
 	if (term_supports(USER_ANSI) && bbs.text(bbs.text.MouseTerminalQ).length) {
-		bar.item('M', format(options.option_with_val_fmt, 'M', options.text_mouse || gettext("Mouse"), on_or_off(term_supports(USER_MOUSE))));
+		bar.item('M', format(options.option_with_val_fmt, 'M', options.text_mouse || gettext("Mouse"), on_or_off(term_supports(USER_MOUSE)))
+			,gettext("Click menu items with the mouse"));
 		keys += 'M';
 	}
 	bar.item('S', format(options.option_with_val_fmt, 'S', options.text_sound || gettext("Sound")
-		, on_or_off(!(user.settings & USER_NO_SOUND))));
+		, on_or_off(!(user.settings & USER_NO_SOUND)))
+		,gettext("Allow beeps and other sounds"));
 	keys += 'S';
 	if (!term_supports(USER_PETSCII)) {
 		bar.item('B', format(options.option_with_val_fmt, 'B', options.text_backspace || gettext("Backspace")
-			, (user.settings & USER_SWAP_DELETE) ? options.text_del || gettext("DEL") : options.text_ctrl_h || gettext("Ctrl-H")));
+			, (user.settings & USER_SWAP_DELETE) ? options.text_del || gettext("DEL") : options.text_ctrl_h || gettext("Ctrl-H"))
+			,gettext("What your Backspace key sends"));
 		keys += 'B';
 	}
 	if ((user.settings & (USER_AUTOTERM | USER_PETSCII)) != (USER_AUTOTERM | USER_PETSCII)) {
-		bar.item('E', format(options.option_fmt, 'E', options.text_charset || gettext("Character Set/Encoding")));
+		bar.item('E', format(options.option_fmt, 'E', options.text_charset || gettext("Character Set/Encoding"))
+			,gettext("Choose your character set (encoding)"));
 		keys += 'E';
 	}
 	bar.show();
-	console.newline();	
+	if (bar.hint_row && console.screen_columns < 80) {	// a blank row between the items and the hint
+		console.newline();
+		bar.hint_row = console.current_row + 1;
+	}
+	console.newline();
 	var prompt = options.prompt || "\x01v@Which@ or \x01V~@QUITCHAR@\x01v to @Quit@: \x01V";
 	// A prompt with command words (~) is a lightbar too, and its Quit key is
 	// the one that doesn't collide with an item's
