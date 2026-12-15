@@ -96,6 +96,9 @@ function listfiles_defaults()
 		// description follows)
 		// The full filename, first in the pane when the list shows it cut short
 		preview_name_fmt: "\x01n\x01cName \x01h@FILE_NAME@\x01n\r\n",
+		// The label before the whole description, shown when the list cuts it
+		// short (its wrapped lines are indented to the label's width)
+		preview_desc_label: "\x01n\x01cDesc \x01h",
 		// The file's details, with the uploader clause in place of %s (left
 		// out for a file with no uploader)
 		preview_info_fmt: "\x01n\x01cSize \x01h@FILE_BYTES-T@\x01n\x01c bytes, uploaded \x01h@FILE_DATE_ULED@%s\r\n"

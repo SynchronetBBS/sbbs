@@ -187,7 +187,7 @@ Listing.prototype.print_header = function ()
 		console.print(hdr);
 		len += console.strlen(hdr);
 		console.newline();
-		console.print(opt_attr(opts, "hdr_line_attr", ATTR_FILELSTLINE) + repeat(opts.short_hdr_underline, len));
+		console.print(opt_attr(opts, "hdr_line_attr", ATTR_FILELSTLINE) + repeat(opts.short_hdr_underline, Math.min(len, console.screen_columns - 1)));
 		console.newline();
 		return false;
 	}
@@ -207,15 +207,29 @@ Listing.prototype.print_header = function ()
 		return true;
 	}
 	console.clear();
-	var width = Math.max(this.lib.description.length, this.dir.description.length) + 17;
-	if (libnum > 9 || dirnum > 9)
-		width++;
-	var box = opt_attr(opts, "hdr_box_attr", ATTR_FILELSTHDRBOX);
+	// The narrow strings (Lib:, Dir:) on a narrow screen, when available
+	var narrow = console.screen_columns < 80 && bbs.text(BoxHdrLibNarrow);
+	var ids = narrow ? [BoxHdrLibNarrow, BoxHdrDirNarrow, BoxHdrFilesNarrow]
+		: [BoxHdrLib, BoxHdrDir, BoxHdrFiles];
 	var lines = [
-		format(bbs.text(BoxHdrLib), libnum, this.lib.description),
-		format(bbs.text(BoxHdrDir), dirnum, this.dir.description),
-		format(bbs.text(BoxHdrFiles), this.total)
+		format(bbs.text(ids[0]), libnum, this.lib.description),
+		format(bbs.text(ids[1]), dirnum, this.dir.description),
+		format(bbs.text(ids[2]), this.total)
 	];
+	var width = 0;
+	for (var i = 0; i < lines.length; i++)
+		width = Math.max(width, console.strlen(lines[i]) + 1);
+	// No wider than the screen (the box's 3 border columns, the last column
+	// left blank), the names shortened to fit
+	if (width > console.screen_columns - 4) {
+		width = console.screen_columns - 4;
+		var names = [this.lib.description, this.dir.description];
+		for (var i = 0; i < names.length; i++) {
+			var room = width - console.strlen(format(bbs.text(ids[i]), i ? dirnum : libnum, ""));
+			lines[i] = format(bbs.text(ids[i]), i ? dirnum : libnum, names[i].substr(0, Math.max(0, room)));
+		}
+	}
+	var box = opt_attr(opts, "hdr_box_attr", ATTR_FILELSTHDRBOX);
 	var out = box + opts.box_top_left + repeat(opts.box_horizontal, width + 1) + opts.box_top_right + "\r\n";
 	for (var i = 0; i < lines.length; i++) {
 		var pad = width - console.strlen(lines[i]);
@@ -380,13 +394,35 @@ Listing.prototype.show_file = function (f, letter, text, max_lines)
 	print_extdesc(ext, max_lines);
 };
 
+// Whether an extended description goes on the lines below its file's line,
+// at the left margin, rather than beside it (on a screen too narrow for that)
+function extdesc_below()
+{
+	return console.screen_columns < 80;
+}
+
+// The screen lines of a file with extended description 'ext' (its line too)
+function extdesc_rows(ext)
+{
+	return listfiles_extdesc_lines(ext).length + (extdesc_below() ? 1 : 0);
+}
+
 // Display an extended description beside (indented to) the cursor column,
-// clipped to 'max_lines' lines if specified. Returns the lines displayed.
+// or below it on a narrow screen, clipped to 'max_lines' lines if specified.
+// Returns the lines displayed.
 function print_extdesc(ext, max_lines)
 {
+	var below = extdesc_below();
 	var lines = listfiles_extdesc_lines(ext);
+	if (below && max_lines !== undefined)
+		max_lines--;
 	if (max_lines !== undefined && lines.length > max_lines)
 		lines.length = Math.max(1, max_lines);
+	if (below) {
+		console.newline();
+		console.putmsg(lines.join("\r\n"), P_NOATCODES | P_CPM_EOF | P_TRUNCATE | P_AUTO_UTF8);
+		return lines.length + 1;
+	}
 	console.putmsg(lines.join("\r\n"), P_INDENT | P_NOATCODES | P_CPM_EOF | P_TRUNCATE | P_AUTO_UTF8);
 	return lines.length;
 }
@@ -707,7 +743,7 @@ Listing.prototype.list_letters = function ()
 				console.print(bbs.text(FileListBatchCommands));
 			var ext = this.extdesc(f);
 			if (ext !== null && page.length
-				&& console.line_counter + listfiles_extdesc_lines(ext).length >= rows - 2) {
+				&& console.line_counter + extdesc_rows(ext) >= rows - 2) {
 				full = true;
 			} else {
 				if (!page.length)
@@ -819,7 +855,7 @@ ClassicLayout.prototype.begin = function ()
 ClassicLayout.prototype.height = function (i)
 {
 	var ext = this.listing.extdesc(this.listing.files[i]);
-	return ext === null ? 1 : listfiles_extdesc_lines(ext).length;
+	return ext === null ? 1 : extdesc_rows(ext);
 };
 
 // File i's line, highlighted when it's the current file
@@ -846,21 +882,22 @@ ClassicLayout.prototype.draw_file = function (i, row, max_lines, current, tagged
 	var lines = 1;
 	var ext = this.listing.extdesc(this.listing.files[i]);
 	if (ext !== null) {
-		var col = console.current_column;
+		var below = extdesc_below() ? 1 : 0;	// on the lines below, at the margin
+		var col = below ? 0 : console.current_column;
 		var ext_lines = listfiles_extdesc_lines(ext);
-		if (ext_lines.length > max_lines)
-			ext_lines.length = Math.max(1, max_lines);
+		if (ext_lines.length > max_lines - below)
+			ext_lines.length = Math.max(1, max_lines - below);
 		for (var k = 0; k < ext_lines.length; k++) {
-			if (k) {	// blank the line up to the description column too
+			if (k || below) {	// blank the line up to the description column too
 				clear_to_eol();
-				console.gotoxy(1, row + k + 1);
+				console.gotoxy(1, row + k + below + 1);
 				var attr = console.attributes;
 				console.print("\x01n" + format("%*s", col, ""));
 				console.attributes = attr;
 			}
 			console.putmsg(ext_lines[k], P_NOATCODES | P_CPM_EOF | P_TRUNCATE | P_AUTO_UTF8);
 		}
-		lines = ext_lines.length;
+		lines = ext_lines.length + below;
 	}
 	clear_to_eol();
 	console.attributes = LIGHTGRAY;	// (the current file's background mustn't fill what's cleared next)
@@ -1168,10 +1205,23 @@ LightbarLayout.prototype.pane_lines = function (i)
 	var listing = this.listing;
 	var f = listing.files[i];
 	var fmt = listfiles_preview_info_fmt(this.opts, f);
-	if (listfiles_pane_shows_name(f.name, f.desc, listing.name_width()))
+	var named = listfiles_pane_shows_name(f.name, f.desc, listing.name_width());
+	if (named)
 		fmt = this.opts.preview_name_fmt + fmt;
 	var lines = bbs.expand_atcodes(fmt, f, listing.code)
 		.replace(/(\r?\n)+$/, "").split(/\r?\n/);
+	// The whole description, when the list's row for the file cut it short
+	var width = console.screen_columns - 1;
+	if (f.desc && listfiles_strip_colors(listing.file_line(f, "", this.opts.line_fmt_lightbar, { tag: " " })).length > width) {
+		// After its label, its wrapped lines indented to the label's width
+		var label = this.opts.preview_desc_label;
+		var attr = (label.match(/\x01./g) || []).join("");	// (each line is drawn on its own)
+		var text = label + listing.highlight(f.desc, attr);
+		var desc = word_wrap(text, width, text.length, /* handle_quotes: */false, /* pmode: */0, console.strlen(label))
+			.replace(/(\r?\n)+$/, "").split(/\r?\n/);
+		var at = named ? 1 : 0;	// after the full name, if shown
+		lines = lines.slice(0, at).concat(desc.map(function (line) { return attr + line; }), lines.slice(at));
+	}
 	if (f.extdesc && strip_ctrl(f.extdesc).replace(/\s+$/, "") !== "") {
 		var attr = this.opts.preview_extdesc_attr;
 		lines = lines.concat(listfiles_extdesc_lines(listing.highlight(f.extdesc, attr)).map(function (line) { return attr + line; }));
