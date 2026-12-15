@@ -149,8 +149,11 @@ function sub_menu(menu)
 {
 	while (bbs.online && !js.terminated) {
 		var key = get_command(menu);
-		if (key == menu.quit)
+		if (key == menu.quit) {
+			// Next time, highlight the screen's default, not its quit item
+			delete bars[menu.file];
 			break;
+		}
 		if (key && menu.command[key])
 			menu.command[key]();
 	}
