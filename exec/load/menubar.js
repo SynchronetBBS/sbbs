@@ -334,6 +334,13 @@ MenuBar.prototype.adopt_hint_row = function()
 	this.show_hint(this.current);
 };
 
+// Draws the highlighted item (if any) as it is when not selected, and blanks
+// its hint: e.g. for a menu left on the screen when the user quits it
+MenuBar.prototype.unhighlight = function()
+{
+	this.draw(this.current, false);
+};
+
 MenuBar.prototype.select = function(index)
 {
 	if (index == this.current || !this.items[index])
