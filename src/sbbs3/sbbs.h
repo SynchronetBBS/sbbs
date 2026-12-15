@@ -1055,6 +1055,7 @@ public:
 	int		cls(bool autopause = true);	// Clear the screen
 	bool	pause_enabled();		// Check if screen pausing is enabled
 	bool	check_pause();			// Check line counter (lncntr) and pause() if appropriate
+	bool	aborted_at_pause(char ch);	// Pause before output of 'ch' on a full screen: true if aborted there
 	void	reset_pause();			// Reset line counter: next auto-pause is a full screen away
 	int		outcp(enum unicode_codepoint, char cp437_fallback);
 	int		outcp(enum unicode_codepoint, const char* cp437_fallback = NULL);
@@ -1098,7 +1099,7 @@ public:
 	bool	noyes(const char *str, int mode = 0);
 	bool	confirm(const char* str, bool dflt, int mode = 0) { return dflt ? yesno(str, mode) : !noyes(str, mode); };
 	bool	pause_inside = false;
-	bool	pause(bool set_abort = true);
+	bool	pause(bool set_abort = true, bool more = false);
 	const char*	mnestr = nullptr;
 	void	mnemonics(const char *str, int mode = 0);
 	void	mnebar_draw(const lightbar&, bool selected);

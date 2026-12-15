@@ -869,6 +869,8 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 				term->newline(1, /* no_bg_attr */(mode & P_WRAP));
 				++lines_printed;
 			} else {
+				if (!(mode & P_NOABORT) && aborted_at_pause(str[l]))
+					continue;
 				uint atr = curatr;
 				outchar(str[l]);
 				if (curatr != atr)   // We assume the attributes are retained between lines

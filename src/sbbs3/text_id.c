@@ -1015,4 +1015,5 @@ const char* const text_id[]={
 	,"EditorCommandPrefix"
 	,"NoMessageToQuote"
 	,"FileInfoOpPrompt"
+	,"ContinuePrompt"
 };

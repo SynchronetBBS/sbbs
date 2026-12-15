@@ -851,7 +851,7 @@ int sbbs_t::outchar(char ch)
 	 * When line counter overflows, pause on the next pause-eligible line
 	 * and log a debug message
 	 */
-	if (term->lncntr >= term->rows - 1 && term->column == 0) {
+	if (term->lncntr >= term->rows - 1 && term->column == 0 && ch != '\r' && ch != FF) {
 		unsigned lost = term->lncntr - (term->rows - 1);
 		term->lncntr = term->rows -1;
 		if (check_pause()) {
@@ -873,8 +873,6 @@ int sbbs_t::outchar(char ch)
 	}
 
 	cp437_out(ch);
-
-	check_pause();
 	return 0;
 }
 
@@ -898,10 +896,22 @@ bool sbbs_t::pause_enabled() {
 bool sbbs_t::check_pause() {
 	if (term->lncntr == term->rows - 1 && pause_enabled()) {
 		reset_pause();
-		pause();
+		pause(/* set_abort: */ true, /* more: */ true);
 		return true;
 	}
 	return false;
+}
+
+// For a caller about to output 'ch': pauses first if the screen is full and
+// 'ch' would print or scroll, so it isn't output after an abort. A form feed
+// is left to outchar(), which pauses before clearing with the Pause prompt.
+bool sbbs_t::aborted_at_pause(char ch) {
+	if (ch == '\r' || ch == FF)
+		return false;
+	if (term->lncntr < term->rows - 1 || term->column != 0)
+		return false;
+	term->lncntr = term->rows - 1;
+	return check_pause() && (sys_status & SS_ABORT);
 }
 
 int sbbs_t::outcp(enum unicode_codepoint codepoint, const char* cp437_fallback)

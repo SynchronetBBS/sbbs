@@ -218,9 +218,11 @@ var main_menu = {
 	},
 };
 
-// A friendlier pause prompt, restored when leaving this shell
-bbs.replace_text("Pause", "\x01n\x01h\x01b{\x01w@ContinueQ@? @Yes@/@No@\x01b} ");
-js.on_exit("bbs.revert_text('Pause')");
+// A Yes/No prompt for the pause before more output on a full screen
+// (every pause, on builds without ContinuePrompt), restored on exit
+var pause_text = system.text.ContinuePrompt || system.text.Pause;
+bbs.replace_text(pause_text, "\x01n\x01h\x01b{\x01w@ContinueQ@? @Yes@/@No@\x01b} ");
+js.on_exit("bbs.revert_text(" + pause_text + ")");
 
 while (bbs.online && !js.terminated) {
 	var cmd = get_command(main_menu);

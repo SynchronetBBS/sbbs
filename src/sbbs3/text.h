@@ -1031,6 +1031,7 @@ enum text {
 	,EditorCommandPrefix
 	,NoMessageToQuote
 	,FileInfoOpPrompt
+	,ContinuePrompt
 
 	,TOTAL_TEXT
 };

@@ -971,10 +971,12 @@ cmd_keys_scope::~cmd_keys_scope()
 
 /****************************************************************************/
 /* Prints PAUSE message and waits for a key stoke                           */
+/* 'more' is true for the pause before more output on a full screen         */
 /* Returns false if aborted by user											*/
 /****************************************************************************/
-bool sbbs_t::pause(bool set_abort)
+bool sbbs_t::pause(bool set_abort, bool more)
 {
+	const char* prompt = (more && *text[ContinuePrompt]) ? text[ContinuePrompt] : text[Pause];
 	char   ch;
 	uint   tempattrs = term->curatr; /* was lclatr(-1) */
 	int    l = K_UPPER;
@@ -987,8 +989,8 @@ bool sbbs_t::pause(bool set_abort)
 	if (online == ON_REMOTE)
 		rioctl(IOFI);
 	term->pause_hotspot = term->add_pause_hotspot('\r');
-	bputs(text[Pause]);
-	len = term->bstrlen(text[Pause]);
+	bputs(prompt);
+	len = term->bstrlen(prompt);
 	if (sys_status & SS_USERON && !(useron.misc & (NOPAUSESPIN))
 	    && cfg.spinning_pause_prompt)
 		l |= K_SPIN;
@@ -1000,7 +1002,7 @@ bool sbbs_t::pause(bool set_abort)
 	bool aborted = (ch == no_key() || ch == quit_key() || (sys_status & SS_ABORT));
 	if (set_abort && aborted)
 		sys_status |= SS_ABORT;
-	if (text[Pause][0] != '@')
+	if (prompt[0] != '@')
 		term->backspace(len);
 	getnodedat(cfg.node_num, &thisnode);
 	nodesync();

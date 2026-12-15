@@ -325,9 +325,9 @@ public:
 			sbbs->attr(LIGHTGRAY);
 		}
 		for (unsigned i = 0; i < count; i++) {
+			sbbs->check_pause();
 			carriage_return();
 			line_feed();
-			sbbs->check_pause();
 		}
 		sbbs->attr(saved_attr);
 	}
