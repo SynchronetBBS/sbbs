@@ -532,6 +532,24 @@
   terminals narrower than 80 columns are removed (text.dat), and long group,
   sub-board, library and directory names in the shell prompts now wrap
   rather than being cut off
+- Better layouts on a terminal narrower than 80 columns (#1474):
+  - Message and mail lists show the subject on a second line, and `T`
+    (list the next ten) lists only as many as fit on the screen
+  - The user list, new-scan status lines, message search results and
+    the file list header box have narrow forms
+  - Sub-board, directory and system information wrap long values under
+    their first column, and System Information centers the version and
+    copyright lines
+  - The connect banner shows the version and copyright on two centered
+    lines when the client has reported its screen size (e.g. Telnet
+    NAWS)
+  - Yes/No questions wrap under the question's first word
+- The screen-full pause waits for more output, so a listing that ends on
+  the last line no longer pauses; its prompt starts a new line when the
+  last line reaches the right edge, instead of wrapping
+- Fix: a file displayed both word-wrapped and centered (e.g. the
+  auto-message, with `center_automsg`) showed a blank line after its
+  first line
 - Fix: on a terminal wider than 80 columns, message text with no recorded
   line width (e.g. from FidoNet or QWK) is no longer re-joined, which ran
   rules and table rows together
@@ -1096,8 +1114,9 @@
   expanded value, the counterpart of `U`
 - The wrap @-code format modifier (`@CODE->@` or `@CODE|>@`) now wraps the
   expanded value at word boundaries. The stock yes/no prompts use
-  `@QUESTION->@`; a custom `prompt` in the `[yesnobar]` section of
-  `modopts.ini` should too, or long questions are cut off at the screen edge
+  `@QUESTION|I>@`; a custom `prompt` in the `[yesnobar]` section of
+  `modopts.ini` should use it (or `@QUESTION->@`) too, or long questions are
+  cut off at the screen edge
 - New `@XFER_TIME@`, `@XFER_CPS@` and `@XFER_PROT@` @-codes: the duration,
   rate and protocol of the most recent file transfer (#1158)
 - `@CPS@` and `@FREESPACE@` now accept a byte-count format, e.g. `@CPS:V@`
@@ -1142,6 +1161,19 @@
 - New conditional display @-codes: `@IF:ars@` / `@ELSEIF:ars@` /
   `@ELSE@` / `@ENDIF@`, with `@IFSEC=ars@` as the Wildcat!-compatible
   alias of `@IF:ars@` (issues #941, #1491)
+- New `@IFSET:code@` ... `@ELSE@` ... `@ENDIF@` conditional block: shown
+  only when `@code@` expands to something besides spaces and color codes,
+  e.g. to leave out the line of an empty message header field
+- New `I` @-code format modifier (`@CODE|I@` or `@CODE-I@`): word-wrap the
+  value as `>` does, starting each continued line at the column where the
+  value began (a hanging indent); `@CODE|I>@` wraps on older versions too
+- The date and time @-codes (`@DATE@`, `@TIME@`, `@DATETIME@`,
+  `@LASTON@`, `@MSG_DATE@`, `@FILE_DATE@` and the rest) accept a format
+  letter, like the duration and byte-count codes: `F` (full), `A`
+  (full, or short if it won't fit), `S` (short), `D` (date), `T`
+  (time), `R` (relative, e.g. "2.5 days ago"), `I` (ISO 8601) and `U`
+  (Unix time), e.g. `@LASTON:R@`; any other parameter is a `strftime()`
+  format, now for every one of these codes
 - `FILE_NAME` and `FILE_WEB_PATH` now expand to `<sys_id>.QWK` by
   default (issue #1133)
 - New text.dat strings:
@@ -1179,6 +1211,11 @@
   - `TextReplaced` (count reported by the message editor's `/R`)
   - `EditorCommandPrefix` (the message editor's command prefix, `/`)
   - `NoMessageToQuote` (the message editor's `/Q` with no message to quote)
+  - `ContinuePrompt` (the screen-full pause's prompt; blank: `Pause`)
+  - `MailWaitingLstNarrowFmt`, `MsgLstNarrowHdr`, `SubMsgLstNarrowFmt`,
+    `NScanStatusNarrowFmt`, `SearchSubNarrowFmt`, `UserListNarrowFmt`,
+    `BoxHdrLibNarrow`, `BoxHdrDirNarrow`, `BoxHdrFilesNarrow` (used
+    instead of their 80-column counterparts on a narrower screen)
 - The stock menu files display their most common command words and nouns
   from the text strings (e.g. `@List@ files in dir`), so a word translated
   in `text.<lang>.ini` appears in every menu and a language needs few or no
@@ -1213,7 +1250,7 @@
   the `AM`/`PM` text strings
 - Changed text.dat strings:
   - `YesNoQuestion` and `NoYesQuestion` are plain prompts again (as
-    through v2.20, with `@QUESTION@`; a `%s` override still works),
+    through v2.20, with `@QUESTION|I>@`; a `%s` override still works),
     displayed when no Confirm/Deny Prompt module is run
   - `MsgHdrBodySeparator` and `FileHdrDescSeparator` run the Message and
     File Avatar modules (`@MOD:`) instead of their scripts (`@EXEC:`)
@@ -1229,6 +1266,11 @@
   - `EnterMsgNow` no longer includes the "Type /? ..." hint (now
     `EditorMenuHint`); remove it from a customized `EnterMsgNow`, or it
     is shown twice
+  - Many strings that began with `\r\n` begin with a conditional blank
+    line (`\1?`) or continue on the next line only on a narrow screen
+    (`\1\`), so they don't leave extra blank lines or break mid-word
+- `text/menu/allmail.msg` (the Reading All Mail menu) replaces
+  `allmail.asc` and fits a 40-column terminal
 - New display file: `text/menu/textsrch.msg` — boolean-search
   quick reference, displayed when `?` is entered at a search
   prompt
@@ -1584,6 +1626,26 @@
   just hitting Enter (`guest_name_optional`, `guest_email_optional`,
   `guest_location_optional`, `guest_referral_optional`); `guest_skip_hint`
   sets the "(or Enter to skip)" text added to those prompts
+- The auto-message (`automsg.js`, `logon.js`) is saved without its
+  heading, with the author and date in `data/msgs/automsg.ini`, and the
+  heading is drawn to fit the screen (or by a `text/menu/automsghdr`
+  display file); new `logon.js` option `center_automsg_heading`
+- The Message Scan Config and File List Config menus have new toggles
+  (auto new-file scan, clear screen between messages, new and your scan
+  at logon) with hints, and those settings leave the Default Settings
+  menu unless its new `[user_settings]` `show_*` options are set
+- The Synchronet (Novice) shell's main, reading, sending and file
+  listing menus are boxed menus at 40 and 80 columns, with new commands:
+  text search, auto-message, file listing configuration and the new-scan
+  date/time
+- A program's `[xtrn:<code>]` section of `modopts.ini` may set `music`
+  (and `music_volume`): a sound file played while the program runs
+- `nodelist.js`, `listfiles.js`, `mqtt_spy.js`, the logoff screen and
+  the system list at logoff fit a 40-column terminal
+- The `yesnobar` prompt wraps a long question under its first word and
+  puts the Yes/No bar that won't fit after it below the question
+- Fix: the system list displayed at logoff (`sbbslist-logoff.js`) kept
+  going after the user answered No at a pause
 
 ## JavaScript
 
@@ -1821,6 +1883,8 @@
   `load()`s itself, or a sort comparator that sorts) crashed the server
   or `jsexec` with a stack overflow; it now gets an `InternalError: too
   much recursion` exception, like ordinary recursion
+- `word_wrap()` takes a new last argument: the number of columns to indent
+  each paragraph's continued lines
 
 ## JSexec
 
