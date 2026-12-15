@@ -1612,11 +1612,6 @@ spec:
     - if: '"$[[ inputs.has_javascript ]]" == "no"'
       when: never
     - !reference [.rules, rules]
-    # The generators and the committed docs are not under .rules' paths
-    - changes:
-        - docs/jsobjs.*
-        - exec/jsobjs_*.js
-        - exec/jsdocs_diff.js
 
 ".$[[ inputs.os ]]-archive-test":
   extends: .$[[ inputs.os ]]-test
