@@ -1883,6 +1883,9 @@
   `load()`s itself, or a sort comparator that sorts) crashed the server
   or `jsexec` with a stack overflow; it now gets an `InternalError: too
   much recursion` exception, like ordinary recursion
+- Fix: `console.mouse_mode` always read 0 (as did the mouse mode in the
+  node's `terminal.ini` and MQTT `terminal` topic); it now returns the
+  terminal's mouse reporting mode
 - `word_wrap()` takes a new last argument: the number of columns to indent
   each paragraph's continued lines
 

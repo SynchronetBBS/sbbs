@@ -478,7 +478,7 @@ bool sbbs_t::answer()
 								term->cols = 0;
 								term->rows = 0;
 								SAFECOPY(terminal, "sftp");
-								mouse_mode = MOUSE_MODE_OFF;
+								term->mouse_mode = MOUSE_MODE_OFF;
 								autoterm = 0;
 								sys_status |= SS_USERON;
 								SAFECOPY(client.protocol, "SFTP");

@@ -128,7 +128,7 @@ static JSBool js_console_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 			val = sbbs->console;
 			break;
 		case CON_PROP_MOUSE_MODE:
-			val = sbbs->mouse_mode;
+			val = sbbs->term->mouse_mode;
 			break;
 		case CON_PROP_LNCNTR:
 			val = sbbs->term->lncntr;

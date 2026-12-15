@@ -765,7 +765,7 @@ bool sbbs_t::update_nodeterm(void)
 	iniSetString(&ini, ROOT_SECTION, "type", term_type(), NULL);
 	iniSetString(&ini, ROOT_SECTION, "chars", term->charset_str(), NULL);
 	iniSetHexInt(&ini, ROOT_SECTION, "flags", term->flags(), NULL);
-	iniSetHexInt(&ini, ROOT_SECTION, "mouse", mouse_mode, NULL);
+	iniSetHexInt(&ini, ROOT_SECTION, "mouse", term->mouse_mode, NULL);
 	iniSetHexInt(&ini, ROOT_SECTION, "console", console, NULL);
 	if (term->cterm_version != 0) {
 		char cterm[32];
@@ -797,7 +797,7 @@ bool sbbs_t::update_nodeterm(void)
 		         , term_type()
 		         , term->charset_str()
 		         , term->flags()
-		         , mouse_mode
+		         , term->mouse_mode
 		         , console
 		         );
 		mqtt_pub_strval(mqtt, TOPIC_BBS, topic, str);
