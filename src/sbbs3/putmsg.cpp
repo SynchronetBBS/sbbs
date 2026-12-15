@@ -20,6 +20,7 @@
  ****************************************************************************/
 
 #include "sbbs.h"
+#include "atcode_format.h"
 #include "wordwrap.h"
 #include "utf8.h"
 #include "zmodem.h"
@@ -514,6 +515,71 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 						continue;
 					}
 				}
+				// @HINTHERE[|<width-modifiers>]@: where lightbar hints are drawn. With a width it
+				// displays that many spaces (so text after it, e.g. a box border, stays in place).
+				// Where hints can't be drawn, alone on its line it displays nothing, break included.
+				if (memcmp(str + l, "@HINTHERE", 9) == 0 && (str[l + 9] == '@' || str[l + 9] == '|')) {
+					const char* code = str + l + 1;
+					const char* end = strchr(code, '@');
+					if (end != NULL && end - code < (ptrdiff_t)sizeof(tmp) && strcspn(code, " \t\r\n") >= (size_t)(end - code)) {
+						snprintf(tmp, sizeof tmp, "%.*s", (int)(end - code), code);
+						atcode_format fmt;
+						fmt.parse(tmp);
+						unsigned room = cols > term->column ? cols - term->column : 0;
+						unsigned width;
+						if (fmt.width_specified)
+							width = fmt.disp_len < 0 ? 0 : ((unsigned)fmt.disp_len < room ? (unsigned)fmt.disp_len : room);
+						else
+							width = room > 0 ? room - 1 : 0;
+						l = (uint)(end - str) + 1;
+						if (term->can_move()) {
+							if (!(console & CON_ECHO_OFF)) {
+								term->hintfield = { term->column, term->row, width, fmt.align, curatr };
+								term->hint_field_set = true;
+							}
+						} else if (term->column == 0) {
+							const char* p = str + l;
+							while (*p == ' ' || *p == '\t' || (*p == CTRL_A && p[1] != '\0'))
+								p += (*p == CTRL_A) ? 2 : 1;
+							if (*p == '\r' || *p == '\n' || *p == '\0') {
+								l = (uint)(p - str);
+								if (str[l] == '\r')
+									l++;
+								if (str[l] == '\n')
+									l++;
+								continue;
+							}
+						}
+						if (fmt.width_specified) {
+							for (unsigned n = 0; n < width; ++n)
+								outchar(' ');
+						}
+						continue;
+					}
+				}
+				// @HINT:<cmd>@<text>: the hint of the lightbar with that command; the text runs to
+				// the end of the line, and the whole line (break included) displays nothing
+				if (memcmp(str + l, "@HINT:", 6) == 0) {
+					const char* cmd = str + l + 6;
+					const char* end = strchr(cmd, '@');
+					if (end != NULL && end - cmd < (ptrdiff_t)sizeof(tmp) && strcspn(cmd, "\r\n") > (size_t)(end - cmd)) {
+						snprintf(tmp, sizeof tmp, "%.*s", (int)(end - cmd), cmd);
+						c_unescape_str(tmp);
+						const char* text = end + 1;
+						size_t      len = strcspn(text, "\r\n");
+						if (*tmp != '\0' && !(console & CON_ECHO_OFF) && term->can_move()) {
+							std::string hint(text, len);
+							hint.erase(hint.find_last_not_of(" \t") + 1);
+							term->hints[tmp] = std::move(hint);
+						}
+						l = (uint)(text + len - str);
+						if (str[l] == '\r')
+							l++;
+						if (str[l] == '\n')
+							l++;
+						continue;
+					}
+				}
 				if (memcmp(str + l, "@BAR:", 5) == 0) {
 					const char* end = strchr(str + l + 5, '@');
 					if (end != NULL && end > str + l + 5 && end - (str + l + 5) < (ptrdiff_t)sizeof(tmp)) {
@@ -563,7 +629,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 							clear_eol = (uint)(p - str);
 							break;
 						}
-						static const char* silent[] = { "@BARATTR@", "@BARATTR:", "@BARDEFAULT:", "@TRUNCATE@"
+						static const char* silent[] = { "@BARATTR@", "@BARATTR:", "@BARDEFAULT:", "@HINTHERE@", "@TRUNCATE@"
 							, "@TRUNCOFF@", "@80COLS@", "@QON@", "@STOP@", "@HOT@" };
 						bool               found = false;
 						if (p[0] == CTRL_A && p[1] != 0) {

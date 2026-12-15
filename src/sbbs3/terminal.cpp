@@ -11,6 +11,8 @@ void Terminal::clear_hotspots(void)
 	bar_attr = 0;
 	bar_hot_attr = 0;
 	bar_default.clear();
+	hints.clear();
+	hint_field_set = false;
 	if (!(flags_ & MOUSE))
 		return;
 	int spots = listCountNodes(mouse_hotspots);

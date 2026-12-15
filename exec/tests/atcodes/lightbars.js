@@ -1,8 +1,9 @@
-// Lightbar @-codes: @BAR:cmd@ ... @BAR@, the @[text]cmd@ shorthand and
-// @BARATTR@ and @BARDEFAULT@. These only record menu items for a script to
-// navigate (see load/menubar.js), so the test displays a line of items and
-// checks what console.bars, console.bar_attr, console.bar_hot_attr and
-// console.bar_default report.
+// Lightbar @-codes: @BAR:cmd@ ... @BAR@, the @[text]cmd@ shorthand,
+// @BARATTR@, @BARDEFAULT@, @HINT:cmd@ and @HINTHERE@. These only record menu
+// items, their hints and where hints go, for a script to navigate (see
+// load/menubar.js), so the test displays a line of items and checks what
+// console.bars, console.bar_attr, console.bar_hot_attr, console.bar_default,
+// console.hints and console.hint_field report.
 // Each line it displays is erased again.
 
 require("sbbsdefs.js", "P_SAVEATR");
@@ -132,6 +133,76 @@ display("@BARATTR:WH1:R@@BARDEFAULT:M@@BAR:M@Menu@BAR@", function(row) {
 	check("console.bar_default", console.bar_default, "");
 	check("console.bar_attr", console.bar_attr, 0);
 	check("console.bar_hot_attr", console.bar_hot_attr, 0);
+});
+
+// @HINT:cmd@text registers the hint of the item with that command: the text
+// (to the end of the line, trailing white-space trimmed, @-codes kept for
+// expanding when drawn) displays nothing, and its line takes no row
+display("@HINT:R@Read new messages: in all @SUBS@  \r\n@BAR:R@Read@BAR@", function(row) {
+	check("console.hints.R", console.hints.R, "Read new messages: in all @SUBS@");
+	check_bar(0, { cmd: "R", y: row, hint: "Read new messages: in all @SUBS@" });
+});
+display("@HINT:Q@one\n@HINT:Q@two\n@BAR:Q@Quit@BAR@", function(row) {
+	check("last registration wins", console.bars[0].hint, "two");
+	check_bar(0, { y: row });
+});
+display("@HINT:\\r@Enter key\r\n", function(row) {
+	check("C-escaped command", console.hints["\r"], "Enter key");
+	check("console.current_column", console.current_column, 0);
+});
+display("@BAR:N@None@BAR@", function(row) {
+	check("no hint", console.bars[0].hint, undefined);
+});
+// Hidden text (here a false @IF@ block) registers nothing
+display("@IF:DUMB@@HINT:S@secret\r\n@ENDIF@", function(row) {
+	check("hidden hint", console.hints.S, undefined);
+});
+// A script registers into the same store; clear_hotspots() forgets it
+display("", function(row) {
+	check("console.add_hint()", console.add_hint("X", "from JS"), true);
+	check("console.hints.X", console.hints.X, "from JS");
+	console.clear_hotspots();
+	check("cleared", console.hints.X, undefined);
+});
+
+// @HINTHERE@ marks where hints are drawn. With a width it displays that many
+// spaces, so text after it (e.g. a box border) stays in its column
+display("ab@HINTHERE|L20@cd", function(row) {
+	var f = console.hint_field;
+	check("hint_field.x", f && f.x, 3);
+	check("hint_field.y", f && f.y, row);
+	check("hint_field.width", f && f.width, 20);
+	check("hint_field.align", f && f.align, "left");
+	check("displays its width", console.current_column, 24);
+});
+display("|@HINTHERE|L10@|", function(row) {
+	check("hint_field.x", console.hint_field.x, 2);
+	check("border column", console.current_column, 12);
+});
+// With no width it displays nothing and runs to the column before the margin
+display("ab@HINTHERE@", function(row) {
+	check("displays nothing", console.current_column, 2);
+	check("default width", console.hint_field.width, console.screen_columns - 3);
+});
+display("\x01h\x01c@HINTHERE@", function(row) {
+	check("hint_field.attr", console.hint_field.attr, LIGHTCYAN);
+});
+display("@HINTHERE|C30@", function(row) {
+	check("center", console.hint_field.align, "center");
+});
+display("@BAR:M@Menu@BAR@", function(row) {
+	check("no field", console.hint_field, undefined);
+	check("show_hint() with no field", console.show_hint("M"), false);
+});
+// show_hint() draws in the field and leaves the cursor where it was
+display("@HINTHERE|L5@xy", function(row) {
+	console.add_hint("T", "\x01rab\x01gcdefgh");
+	check("show_hint()", console.show_hint("T"), true);
+	check("cursor column kept", console.current_column, 7);
+	check("cursor row kept", console.current_row + 1, row);
+	check("blanking", console.show_hint("none"), true);
+	check("explicit field", console.show_hint("T", { x: 10, y: row, width: 3, align: "right" }), true);
+	check("cursor column kept", console.current_column, 7);
 });
 
 if (failures.length)

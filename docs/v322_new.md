@@ -1193,6 +1193,9 @@
   shorthand `@[text]cmd@`) marks a selectable, clickable menu item and
   `@BARATTR:attr[:key-attr]@` sets the highlight and command-key colors,
   `@BARDEFAULT:cmd@` names the item highlighted first
+- New lightbar hint @-codes: an `@HINT:cmd@text` line gives the item with
+  that command a hint, and `@HINTHERE@` marks where the highlighted item's
+  hint is shown (e.g. `@HINTHERE|L40@` for a 40-column field in a box)
 - `@CLEAR@` also drops the line break that follows codes which display
   nothing after it on the same line (e.g. `@BARATTR@`, Ctrl-A codes)
 - New `mnebar` color in `ctrl/attr.ini`: a selected mnemonic command word
@@ -1745,6 +1748,10 @@
 - New `MenuBar.item()` and `MenuBar.show()` (`load/menubar.js`) make a
   lightbar of items a script displays itself, and `MenuBar.getkeys()` reads a
   mnemonics prompt below it
+- New `console.hints`, `console.hint_field`, `console.add_hint()` and
+  `console.show_hint()`, a `hint` property of `console.bars` items, and a
+  hint argument to `MenuBar.item()` (placed by `MenuBar.hint_align` and
+  `hint_attr`), for lightbar hints
 - `console.getstr()` with `K_LEFTEXIT` or `K_RIGHTEXIT` returns on Ctrl-R,
   setting the new `CON_REDRAW` flag in `console.status`, for the caller to
   redraw its lines

@@ -20,6 +20,7 @@
  ****************************************************************************/
 
 #include "sbbs.h"
+#include "atcode_format.h"
 #include "jsdocreg.h"
 
 #ifdef BUILD_JSDOCS
@@ -677,8 +678,17 @@ static jsSyncPropertySpec js_console_doc_properties[] = {
 	               "method for user selection") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
 	{   "bars",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	322
 	    , JSDOCSTR("Array of lightbar regions marked with `@BAR:cmd@` ... `@BAR@` codes in the displayed "
-		    "file(s), each with `cmd`, `x`, `y` (1-based), `width`, `attr` and `text` properties; "
+		    "file(s), each with `cmd`, `x`, `y` (1-based), `width`, `attr` and `text` properties, "
+		    "and a `hint` property when the command has a hint; "
 		    "emptied when the screen is cleared") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
+	{   "hints",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	32200
+	    , JSDOCSTR("Object of lightbar hints, by command, set by `@HINT:cmd@text` lines in the displayed "
+		    "file(s) or `add_hint()` (raw text: Ctrl-A and @-codes not expanded); "
+		    "emptied when the screen is cleared") JSDOCTYPE(JSDOC_TYPE_OBJECT)},
+	{   "hint_field",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	32200
+	    , JSDOCSTR("Where lightbar hints are drawn, as set by an `@HINTHERE@` code in the displayed file(s): "
+		    "an object with `x`, `y` (1-based), `width`, `align` and `attr` properties, or *undefined* "
+		    "(none, or the terminal can't move the cursor); cleared when the screen is cleared") JSDOCTYPE(JSDOC_TYPE_OBJECT)},
 	{0}
 };
 #endif
@@ -854,6 +864,103 @@ js_add_hotspot(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	sbbs->term->add_hotspot(p, hungry, min_x, max_x, y);
 	free(p);
+	return JS_TRUE;
+}
+
+static JSBool
+js_add_hint(JSContext *cx, uintN argc, jsval *arglist)
+{
+	jsval * argv = JS_ARGV(cx, arglist);
+	sbbs_t* sbbs;
+
+	JS_SET_RVAL(cx, arglist, JSVAL_FALSE);
+
+	if ((sbbs = (sbbs_t*)js_GetClassPrivate(cx, JS_THIS_OBJECT(cx, arglist), &js_console_class)) == NULL)
+		return JS_FALSE;
+
+	if (argc < 2) {
+		JS_ReportError(cx, "Invalid number of arguments to function");
+		return JS_FALSE;
+	}
+	if (!sbbs->term->can_move())
+		return JS_TRUE;
+
+	char* cmd = NULL;
+	JSVALUE_TO_MSTRING(cx, argv[0], cmd, NULL);
+	if (cmd == NULL)
+		return JS_FALSE;
+	char* text = NULL;
+	JSVALUE_TO_MSTRING(cx, argv[1], text, NULL);
+	if (text == NULL) {
+		free(cmd);
+		return JS_FALSE;
+	}
+	sbbs->term->hints[cmd] = text;
+	free(cmd);
+	free(text);
+	JS_SET_RVAL(cx, arglist, JSVAL_TRUE);
+	return JS_TRUE;
+}
+
+static const char* hint_align_name(int align)
+{
+	if (align == atcode_format::right)
+		return "right";
+	if (align == atcode_format::center)
+		return "center";
+	return "left";
+}
+
+static JSBool
+js_show_hint(JSContext *cx, uintN argc, jsval *arglist)
+{
+	jsval *    argv = JS_ARGV(cx, arglist);
+	sbbs_t*    sbbs;
+	hint_field field{};
+	bool       have_field = false;
+
+	JS_SET_RVAL(cx, arglist, JSVAL_FALSE);
+
+	if ((sbbs = (sbbs_t*)js_GetClassPrivate(cx, JS_THIS_OBJECT(cx, arglist), &js_console_class)) == NULL)
+		return JS_FALSE;
+
+	char* cmd = NULL;
+	if (argc > 0 && !JSVAL_NULL_OR_VOID(argv[0])) {
+		JSVALUE_TO_MSTRING(cx, argv[0], cmd, NULL);
+		if (cmd == NULL)
+			return JS_FALSE;
+	}
+	if (argc > 1 && JSVAL_IS_OBJECT(argv[1]) && !JSVAL_IS_NULL(argv[1])) {
+		JSObject* obj = JSVAL_TO_OBJECT(argv[1]);
+		jsval     val;
+		int32     i;
+		field.attr = sbbs->curatr;
+		if (JS_GetProperty(cx, obj, "x", &val) && JS_ValueToInt32(cx, val, &i) && i > 0)
+			field.x = i - 1;
+		if (JS_GetProperty(cx, obj, "y", &val) && JS_ValueToInt32(cx, val, &i) && i > 0)
+			field.y = i - 1;
+		if (JS_GetProperty(cx, obj, "width", &val) && JS_ValueToInt32(cx, val, &i) && i > 0)
+			field.width = i;
+		if (JS_GetProperty(cx, obj, "attr", &val) && JSVAL_IS_NUMBER(val) && JS_ValueToInt32(cx, val, &i))
+			field.attr = i;
+		if (JS_GetProperty(cx, obj, "align", &val) && JSVAL_IS_STRING(val)) {
+			char* align = NULL;
+			JSVALUE_TO_MSTRING(cx, val, align, NULL);
+			if (align != NULL) {
+				if (strcmp(align, "right") == 0)
+					field.align = atcode_format::right;
+				else if (strcmp(align, "center") == 0)
+					field.align = atcode_format::center;
+				free(align);
+			}
+		}
+		have_field = true;
+	}
+	jsrefcount rc = JS_SUSPENDREQUEST(cx);
+	bool       result = sbbs->show_hint(cmd, have_field ? &field : nullptr);
+	JS_RESUMEREQUEST(cx, rc);
+	free(cmd);
+	JS_SET_RVAL(cx, arglist, BOOLEAN_TO_JSVAL(result));
 	return JS_TRUE;
 }
 
@@ -3379,6 +3486,20 @@ static jsSyncMethodSpec js_console_functions[] = {
 	 , JSDOCSTR("Adds a mouse hot-spot (a click-able screen area that generates keyboard input)")
 	 , 31800
 	},
+	{"add_hint",        js_add_hint,        2,  JSTYPE_BOOLEAN, JSDOCSTR("cmd, text")
+	 , JSDOCSTR("Sets the hint of the lightbar with the command *cmd*, as an `@HINT:cmd@text` line in a "
+	            "displayed file does: *text* may contain Ctrl-A and @-codes, expanded when it is drawn. "
+	            "Returns *false* (and sets nothing) when the terminal can't move the cursor")
+	 , 32200
+	},
+	{"show_hint",       js_show_hint,       1,  JSTYPE_BOOLEAN, JSDOCSTR("cmd [,object field]")
+	 , JSDOCSTR("Draws the hint of the lightbar with the command *cmd* in the hint *field* (an object with "
+	            "`x`, `y` (1-based), `width` and optional `align` (`\"left\"`, `\"right\"` or `\"center\"`) "
+	            "and `attr` properties; default: `hint_field`), padded to its width, leaving the cursor and "
+	            "attributes as they were. A command with no hint blanks the field. Returns *false* (and draws "
+	            "nothing) with no field or when the terminal can't move the cursor")
+	 , 32200
+	},
 	{"clear_hotspots",  js_clear_hotspots,      0,  JSTYPE_VOID,    JSDOCSTR("")
 	 , JSDOCSTR("Clear all current mouse hot-spots")
 	 , 31800
@@ -3497,6 +3618,60 @@ static JSBool bars_getter(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 		if ((js_str = JS_NewStringCopyN(cx, bar.text.c_str(), bar.text.length())) == nullptr)
 			return JS_FALSE;
 		JS_DefineProperty(cx, item, "text", STRING_TO_JSVAL(js_str), NULL, NULL, JSPROP_ENUMERATE);
+		auto hint = sbbs->term->hints.find(bar.cmd);
+		if (hint != sbbs->term->hints.end()) {
+			if ((js_str = JS_NewStringCopyN(cx, hint->second.c_str(), hint->second.length())) == nullptr)
+				return JS_FALSE;
+			JS_DefineProperty(cx, item, "hint", STRING_TO_JSVAL(js_str), NULL, NULL, JSPROP_ENUMERATE);
+		}
+	}
+	return JS_TRUE;
+}
+
+static JSBool hint_field_getter(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
+{
+	sbbs_t* sbbs;
+
+	if ((sbbs = (sbbs_t*)JS_GetContextPrivate(cx)) == nullptr)
+		return JS_FALSE;
+
+	*vp = JSVAL_VOID;
+	if (!sbbs->term->hint_field_set)
+		return JS_TRUE;
+	const hint_field& field = sbbs->term->hintfield;
+	JSObject*         fobj;
+	if ((fobj = JS_NewObject(cx, NULL, NULL, obj)) == nullptr)
+		return JS_FALSE;
+	*vp = OBJECT_TO_JSVAL(fobj);    // root the object while it's populated
+	JSString* js_str = JS_NewStringCopyZ(cx, hint_align_name(field.align));
+	if (js_str == nullptr)
+		return JS_FALSE;
+	JS_DefineProperty(cx, fobj, "x", INT_TO_JSVAL(field.x + 1), NULL, NULL, JSPROP_ENUMERATE);
+	JS_DefineProperty(cx, fobj, "y", INT_TO_JSVAL(field.y + 1), NULL, NULL, JSPROP_ENUMERATE);
+	JS_DefineProperty(cx, fobj, "width", INT_TO_JSVAL(field.width), NULL, NULL, JSPROP_ENUMERATE);
+	JS_DefineProperty(cx, fobj, "align", STRING_TO_JSVAL(js_str), NULL, NULL, JSPROP_ENUMERATE);
+	JS_DefineProperty(cx, fobj, "attr", INT_TO_JSVAL(field.attr), NULL, NULL, JSPROP_ENUMERATE);
+	return JS_TRUE;
+}
+
+static JSBool hints_getter(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
+{
+	sbbs_t* sbbs;
+
+	if ((sbbs = (sbbs_t*)JS_GetContextPrivate(cx)) == nullptr)
+		return JS_FALSE;
+
+	JSObject* hints;
+	if ((hints = JS_NewObject(cx, NULL, NULL, obj)) == nullptr)
+		return JS_FALSE;
+	*vp = OBJECT_TO_JSVAL(hints);   // root the object while it's populated
+	for (const auto& hint : sbbs->term->hints) {
+		JSString* js_str = JS_NewStringCopyN(cx, hint.second.c_str(), hint.second.length());
+		if (js_str == nullptr)
+			return JS_FALSE;
+		jsval val = STRING_TO_JSVAL(js_str);
+		if (!JS_SetProperty(cx, hints, hint.first.c_str(), &val))
+			return JS_FALSE;
 	}
 	return JS_TRUE;
 }
@@ -3558,6 +3733,14 @@ JSObject* js_CreateConsoleObject(JSContext* cx, JSObject* parent)
 		return NULL;
 	if (!JS_DefineProperty(cx, obj, "bars", OBJECT_TO_JSVAL(array)
 	                       , bars_getter, NULL, JSPROP_ENUMERATE | JSPROP_READONLY))
+		return NULL;
+
+	if (!JS_DefineProperty(cx, obj, "hints", JSVAL_VOID
+	                       , hints_getter, NULL, JSPROP_ENUMERATE | JSPROP_READONLY))
+		return NULL;
+
+	if (!JS_DefineProperty(cx, obj, "hint_field", JSVAL_VOID
+	                       , hint_field_getter, NULL, JSPROP_ENUMERATE | JSPROP_READONLY))
 		return NULL;
 
 

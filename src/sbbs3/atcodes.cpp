@@ -20,6 +20,7 @@
  ****************************************************************************/
 
 #include "sbbs.h"
+#include "atcode_format.h"
 #include "termaudio.h"
 
 #include "cmdshell.h"
@@ -37,85 +38,6 @@ extern WSADATA WSAData;
 #else
 	#define SOCKLIB_DESC NULL
 #endif
-
-struct atcode_format {
-	int disp_len;
-	enum {
-		none,
-		left,
-		right,
-		center
-	} align = none;
-	bool zero_padded = false;
-	bool truncated = true;
-	bool doubled = false;
-	bool thousep = false;       // thousands-separated
-	bool uppercase = false;
-	bool lowercase = false;
-	bool width_specified = false;
-	char* parse(char* sp) {
-		char* p;
-
-		disp_len = strlen(sp) + 2;
-		if ((p = strchr(sp, '|')) != NULL) {
-			if (strchr(p, 'T') != NULL)
-				thousep = true;
-			if (strchr(p, 'U') != NULL)
-				uppercase = true;
-			if (strchr(p, 'D') != NULL)
-				lowercase = true;
-			if (strchr(p, 'L') != NULL)
-				align = left;
-			else if (strchr(p, 'R') != NULL)
-				align = right;
-			else if (strchr(p, 'C') != NULL)
-				align = center;
-			else if (strchr(p, 'W') != NULL)
-				doubled = true;
-			else if (strchr(p, 'Z') != NULL)
-				zero_padded = true;
-			else if (strchr(p, '>') != NULL)
-				truncated = false;
-		}
-		else if (strchr(sp, ':') != NULL)
-			p = NULL;
-		else if ((p = strstr(sp, "-L")) != NULL)
-			align = left;
-		else if ((p = strstr(sp, "-R")) != NULL)
-			align = right;
-		else if ((p = strstr(sp, "-C")) != NULL)
-			align = center;
-		else if ((p = strstr(sp, "-W")) != NULL)  /* wide */
-			doubled = true;
-		else if ((p = strstr(sp, "-Z")) != NULL)
-			zero_padded = true;
-		else if ((p = strstr(sp, "-T")) != NULL)
-			thousep = true;
-		else if ((p = strstr(sp, "-U")) != NULL)
-			uppercase = true;
-		else if ((p = strstr(sp, "-D")) != NULL)
-			lowercase = true;
-		else if ((p = strstr(sp, "->")) != NULL)  /* wrap */
-			truncated = false;
-		if (p != NULL) {
-			char* lp = p;
-			lp++;   // skip the '|' or '-'
-			while (*lp == '>' || IS_ALPHA(*lp))
-				lp++;
-			if (*lp)
-				width_specified = true;
-			while (*lp && !IS_DIGIT(*lp))
-				lp++;
-			if (*lp && IS_DIGIT(*lp)) {
-				disp_len = atoi(lp);
-				width_specified = true;
-			}
-			*p = 0;
-		}
-
-		return p;
-	}
-};
 
 /****************************************************************************/
 /* Returns 0 if invalid @ code. Returns length of @ code if valid.          */

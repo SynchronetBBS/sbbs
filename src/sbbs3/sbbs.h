@@ -422,6 +422,7 @@ typedef struct js_callback {
 
 class Terminal;
 struct lightbar;
+struct hint_field;
 
 enum sftp_dir_tree {
 	SFTP_DTREE_FULL,
@@ -1102,6 +1103,7 @@ public:
 	void	mnemonics(const char *str, int mode = 0);
 	void	mnebar_draw(const lightbar&, bool selected);
 	void	mnebar_select_default(std::vector<lightbar>&, int& sel);
+	bool	show_hint(const char* cmd, const hint_field* field = nullptr);
 	bool	mnebar_has_cmd(const std::vector<lightbar>&, char key);
 	void	mnebar_move(std::vector<lightbar>&, int& sel, char key);
 	bool	mnebar_choose(std::vector<lightbar>&, int& sel, char* ch, int mode);

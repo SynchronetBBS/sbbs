@@ -31,6 +31,7 @@
 
 require("sbbsdefs.js", "K_UPPER");
 require("key_defs.js", "KEY_UP");
+require("cga_defs.js", "LIGHTGRAY");
 
 // Lightbars may be turned off in ctrl/modopts.ini: "lightbar = false" in the
 // [menubar] section, or "<shell>_lightbar = false" for the command shell of the
@@ -59,6 +60,9 @@ function MenuBar(cmd)
 	this.attr = 0;
 	this.hot_attr = 0;
 	this.enabled = lightbars_enabled();
+	// The alignment and colors of the hint in the row show() leaves for it
+	this.hint_align = "left";	// "left", "right" or "center"
+	this.hint_attr = LIGHTGRAY;
 }
 
 // Collect the regions of the file(s) just displayed and highlight the current
@@ -71,6 +75,8 @@ MenuBar.prototype.refresh = function()
 	this.items = [];
 	this.current = -1;
 	this.nbars = bars.length;
+	this.hint_row = undefined;	// the file's @HINTHERE@ (if any) is the hint field
+	this.hint_field = undefined;
 	if (!this.enabled)	// the file's @BAR codes display nothing
 		return 0;
 	for (i = 0; i < bars.length; i++) {
@@ -111,10 +117,12 @@ MenuBar.prototype.refresh = function()
 // display file do (the highlighted item of the last call, if any, is
 // highlighted again; the first at first, unless the MenuBar's cmd is false),
 // and each is a mouse hot-spot.
-MenuBar.prototype.item = function(cmd, text)
+MenuBar.prototype.item = function(cmd, text, hint)
 {
 	if (!this.queue)
 		this.queue = [];
+	if (hint !== undefined && this.enabled)
+		console.add_hint(String(cmd), hint);
 	// (Ctrl-A line-continuation codes would break a redrawn item's row)
 	text = text.replace(/[\r\n]+$/, "").replace(/\x01[\\\/?]/g, "");
 	// The command key column ("[K] ") is displayed as is: the item (the bar)
@@ -161,6 +169,10 @@ MenuBar.prototype.show = function()
 		console.newline();
 		this.items.push(item);
 	}
+	// The row after the items: the hint field, if the script's prompt leaves
+	// it blank (see adopt_hint_row())
+	this.hint_row = console.current_row + 1;
+	this.hint_field = undefined;
 	// The item of the last call, else the first (unless this.cmd is false:
 	// nothing is highlighted until the user moves the bar)
 	this.current = (this.cmd === false || !this.items.length) ? -1 : 0;
@@ -289,6 +301,35 @@ MenuBar.prototype.draw = function(index, selected)
 	}
 	console.popxy();
 	console.attributes = attr;
+	if (selected)
+		this.show_hint(index);
+	else if (index == this.current)
+		this.show_hint(-1);
+};
+
+// Draws the hint of item 'index' (none: blank) where the display file's
+// @HINTHERE@ code was, or in the row a script-drawn menu left for it
+MenuBar.prototype.show_hint = function(index)
+{
+	var item = this.items[index];
+
+	if (!this.enabled)
+		return false;
+	return console.show_hint(item ? item.cmd : "", this.hint_field || console.hint_field);
+};
+
+// For items displayed by show(): at the first wait for a key (once the
+// script's prompt is displayed), the row after the items becomes the hint
+// field if the prompt began with a line break and so left it blank
+MenuBar.prototype.adopt_hint_row = function()
+{
+	if (!this.hint_row || this.hint_field || console.hint_field)
+		return;
+	if (console.current_row + 1 > this.hint_row)
+		this.hint_field = { x: 1, y: this.hint_row, width: console.screen_columns - 1
+			, align: this.hint_align, attr: this.hint_attr };
+	this.hint_row = undefined;
+	this.show_hint(this.current);
 };
 
 MenuBar.prototype.select = function(index)
@@ -452,6 +493,7 @@ MenuBar.prototype.getkeys = function(keys)
 
 	var mode = K_UPPER | (this.enabled ? K_LIGHTBAR : 0) | K_NOCRLF | K_NOECHO;
 
+	this.adopt_hint_row();
 	while (bbs.online && !js.terminated) {
 		// Tab is handled here (not by the terminal server) while the items
 		// have the focus, so that the item can be un-highlighted when the
@@ -486,6 +528,7 @@ MenuBar.prototype.getkey = function(keys, mode)
 {
 	var key;
 
+	this.adopt_hint_row();
 	while (bbs.online && !js.terminated) {
 		key = this.handle(console.getkey(mode === undefined ? K_UPPER : mode));
 		if (key === '')

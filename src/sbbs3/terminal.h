@@ -5,6 +5,7 @@
 #include "utf8.h"
 #include "unicode.h"
 #ifdef __cplusplus
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -29,6 +30,14 @@ struct lightbar {               // Display-file region marked with @BAR:cmd@ ...
 	std::string text;               // the region's source text (may contain Ctrl-A codes)
 	bool        pad_left;           // a one-character command word with a space before it: highlight that space too
 	bool        pad_right;          // ... and/or after it
+};
+
+struct hint_field {              // Where lightbar hints are drawn: an @HINTHERE@ code or a script's choice
+	unsigned x;                     // 0-based
+	unsigned y;                     // 0-based
+	unsigned width;
+	int      align;                 // atcode_format::align: none (= left), left, right or center
+	uint     attr;
 };
 
 struct savedline {
@@ -99,6 +108,9 @@ public:
 	uint bar_attr{0};                   // attribute of a selected lightbar (0 = unspecified)
 	uint bar_hot_attr{0};               // attribute of a lightbar's command key (0 = unspecified)
 	std::string bar_default;            // command of the lightbar to select first (empty = unspecified)
+	std::map<std::string, std::string> hints; // lightbar command -> hint text (raw: Ctrl-A and @-codes unexpanded)
+	struct hint_field hintfield{};
+	bool hint_field_set{false};
 	std::vector<lightbar> mnebars;      // command words of the last mnemonics() prompt
 	unsigned mnebar_x{0};               // cursor position at the end of that prompt
 	unsigned mnebar_y{0};
@@ -198,6 +210,9 @@ public:
 		bar_attr = t->bar_attr;
 		bar_hot_attr = t->bar_hot_attr;
 		bar_default = std::move(t->bar_default);
+		hints = std::move(t->hints);
+		hintfield = t->hintfield;
+		hint_field_set = t->hint_field_set;
 		mnebars = std::move(t->mnebars);
 		mnebar_x = t->mnebar_x;
 		mnebar_y = t->mnebar_y;

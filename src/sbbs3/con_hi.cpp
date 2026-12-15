@@ -20,6 +20,7 @@
  ****************************************************************************/
 
 #include "sbbs.h"
+#include "atcode_format.h"
 
 int sbbs_t::uselect(bool add, uint num, const char *title, const char *name, const uchar *ar)
 {
@@ -143,5 +144,47 @@ bool sbbs_t::chksyspass(const char* sys_pw)
 		return false;
 	}
 	last_sysop_auth = time(NULL);
+	return true;
+}
+
+// Draws the hint of the lightbar with command 'cmd' in 'field' (default: where @HINTHERE@ was
+// displayed), padded to the field's width; a command with no hint blanks the field
+bool sbbs_t::show_hint(const char* cmd, const hint_field* field)
+{
+	if (field == nullptr) {
+		if (!term->hint_field_set)
+			return false;
+		field = &term->hintfield;
+	}
+	if (!term->can_move())
+		return false;
+
+	char buf[1024] = "";
+	if (cmd != nullptr) {
+		auto hint = term->hints.find(cmd);
+		if (hint != term->hints.end())
+			expand_atcodes(hint->second.c_str(), buf, sizeof buf);
+	}
+	size_t bytes = 0;
+	size_t len = term->bstrlen(buf, P_NONE, field->width, &bytes);
+	buf[bytes] = '\0';
+	unsigned pad = field->width > len ? field->width - (unsigned)len : 0;
+	unsigned left = 0;
+	if (field->align == atcode_format::center)
+		left = pad / 2;
+	else if (field->align == atcode_format::right)
+		left = pad;
+
+	unsigned col = term->column;
+	unsigned row = term->row;
+	uint     atr = curatr;
+	term->gotoxy(field->x + 1, field->y + 1);
+	attr(field->attr);
+	bprintf("%*s", (int)left, "");
+	bputs(buf);
+	attr(field->attr);
+	bprintf("%*s", (int)(pad - left), "");
+	term->gotoxy(col + 1, row + 1);
+	attr(atr);
 	return true;
 }
