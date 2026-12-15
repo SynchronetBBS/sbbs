@@ -290,6 +290,8 @@ static struct section_len get_word_len(char *buf, int maxlen, int mode)
 			ret.bytes++;
 			if (buf[ret.bytes] == '\\')
 				break;
+			if (buf[ret.bytes] == '<' && ret.len > 0)   /* cursor left */
+				ret.len--;
 			continue;
 		}
 		else if ((csi_len = ansi_csi_len(buf + ret.bytes)) > 0) {
@@ -650,11 +652,13 @@ fail_return:
 
 /*
  * Wraps a set of infinite line length paragraphs to the specified length
- * optionally prepending the prefixes.
+ * optionally prepending the prefixes, and indenting each paragraph's
+ * continuation lines by 'indent' columns (after any prefix).
  *
  * Returns a malloc()ed string.
  */
-static char *wrap_paragraphs(struct paragraph *paragraph, size_t outlen, bool handle_quotes, bool has_crs, int mode)
+static char *wrap_paragraphs(struct paragraph *paragraph, size_t outlen, bool handle_quotes, bool has_crs, int mode
+                             , size_t indent)
 {
 	int                outcol;
 	char *             outbuf = NULL;
@@ -666,6 +670,7 @@ static char *wrap_paragraphs(struct paragraph *paragraph, size_t outlen, bool ha
 	char *             inp;
 	struct section_len ws_len;
 	struct section_len word_len;
+	size_t             line_indent;
 
 	outbuf = (char *)malloc(outbuf_size);
 	outp = outbuf;
@@ -700,6 +705,7 @@ static char *wrap_paragraphs(struct paragraph *paragraph, size_t outlen, bool ha
 			else
 				outbuf_append(&outbuf, &outp, "\n", 1, &outbuf_size);
 		}
+		line_indent = 0;
 		while (*inp) {
 			outcol = 0;
 			// First, add the prefix...
@@ -707,6 +713,10 @@ static char *wrap_paragraphs(struct paragraph *paragraph, size_t outlen, bool ha
 				outbuf_append(&outbuf, &outp, prefix_copy, prefix_bytes, &outbuf_size);
 				outcol = prefix_cols;
 			}
+			// ...then the indent (on a continuation line)
+			for (size_t i = 0; i < line_indent; i++)
+				outbuf_append(&outbuf, &outp, " ", 1, &outbuf_size);
+			outcol += line_indent;
 			// Now add words until the line is full...
 			while (1) {
 				if (*inp == 0)
@@ -714,7 +724,7 @@ static char *wrap_paragraphs(struct paragraph *paragraph, size_t outlen, bool ha
 				ws_len = get_ws_len(inp, outcol);
 				word_len = get_word_len(inp + ws_len.bytes, -1, mode);
 				// Do we need to chop a long word?
-				if (word_len.len > (outlen - prefix_cols))
+				if (word_len.len > (outlen - prefix_cols - line_indent))
 					word_len = get_word_len(inp + ws_len.bytes, outlen - ws_len.bytes - outcol, mode);
 				if (outcol + ws_len.len + word_len.len > outlen) {
 					inp += ws_len.bytes;
@@ -731,6 +741,7 @@ static char *wrap_paragraphs(struct paragraph *paragraph, size_t outlen, bool ha
 				outbuf_append(&outbuf, &outp, "\r\n", 2, &outbuf_size);
 			else
 				outbuf_append(&outbuf, &outp, "\n", 1, &outbuf_size);
+			line_indent = indent;
 		}
 		paragraph++;
 	}
@@ -739,6 +750,11 @@ static char *wrap_paragraphs(struct paragraph *paragraph, size_t outlen, bool ha
 }
 
 char* wordwrap(char* inbuf, int len, int oldlen, bool handle_quotes, int mode)
+{
+	return wordwrap_indent(inbuf, len, oldlen, handle_quotes, mode, /* indent: */ 0);
+}
+
+char* wordwrap_indent(char* inbuf, int len, int oldlen, bool handle_quotes, int mode, int indent)
 {
 	char*             outbuf;
 	struct paragraph *paragraphs;
@@ -754,7 +770,9 @@ char* wordwrap(char* inbuf, int len, int oldlen, bool handle_quotes, int mode)
 		fprintf(stderr, "PREFIX: '%s'\nTEXT: '%s'\n\n", paragraphs[i].prefix.bytes, paragraphs[i].text);
 #endif
 
-	outbuf = wrap_paragraphs(paragraphs, len, handle_quotes, has_crs, mode);
+	if (indent < 0 || indent > len / 2)
+		indent = 0;
+	outbuf = wrap_paragraphs(paragraphs, len, handle_quotes, has_crs, mode, indent);
 	free_paragraphs(paragraphs, -1);
 	free(paragraphs);
 	return outbuf;

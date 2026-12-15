@@ -1362,6 +1362,7 @@ js_word_wrap(JSContext *cx, uintN argc, jsval *arglist)
 	int32      oldlen = 79;
 	JSBool     handle_quotes = JS_TRUE;
 	int32_t    mode = 0;
+	int32      indent = 0;
 	char*      inbuf = NULL;
 	char*      outbuf;
 	JSString*  js_str;
@@ -1409,10 +1410,16 @@ js_word_wrap(JSContext *cx, uintN argc, jsval *arglist)
 				mode |= P_RENEGADE;
 		}
 	}
+	if (argc > 5 && JSVAL_IS_NUMBER(argv[5])) {
+		if (!JS_ValueToInt32(cx, argv[5], &indent)) {
+			free(inbuf);
+			return JS_FALSE;
+		}
+	}
 
 	rc = JS_SUSPENDREQUEST(cx);
 
-	outbuf = wordwrap(inbuf, len, oldlen, handle_quotes, mode);
+	outbuf = wordwrap_indent(inbuf, len, oldlen, handle_quotes, mode, indent);
 	free(inbuf);
 
 	JS_RESUMEREQUEST(cx, rc);
@@ -5488,12 +5495,13 @@ static jsSyncMethodSpec js_global_functions[] = {
 	{"html_decode",     js_html_decode,     1,  JSTYPE_STRING,  JSDOCSTR("html")
 	 , JSDOCSTR("Return a decoded HTML-encoded text string, translating HTML character entities into CP437 character equivalents")
 	 , 311},
-	{"word_wrap",       js_word_wrap,       1,  JSTYPE_STRING,  JSDOCSTR("text [,line_length=79 [,orig_line_length=79 [,bool handle_quotes=true [,number pmode=0]]]]")
+	{"word_wrap",       js_word_wrap,       1,  JSTYPE_STRING,  JSDOCSTR("text [,line_length=79 [,orig_line_length=79 [,bool handle_quotes=true [,number pmode=0 [,number indent=0]]]]]")
 	 , JSDOCSTR("Return a word-wrapped version of the *text* string argument optionally handing quotes "
 		        "magically, *line_length* defaults to *79*, *orig_line_length* defaults to `79`, "
 		        "*handle_quotes* defaults to `true`, *pmode* defaults to `0`, `P_UTF8` and `P_RENEGADE` "
 		        "*pmode* bit-flags are supported and may be optionally specified as a set of *bool* "
-		        "values.\n\nNote: if the original text does not contain any carriage-return (CR) "
+		        "values. *indent* is the number of columns each paragraph's wrapped "
+		        "(continuation) lines are indented, after any quote prefix.\n\nNote: if the original text does not contain any carriage-return (CR) "
 		        "characters, lines are wrapped with sole line-feed (LF) characters.")
 	 , 311},
 	{"quote_msg",       js_quote_msg,       1,  JSTYPE_STRING,  JSDOCSTR("text [,line_length=79] [,prefix=\" > \"]")

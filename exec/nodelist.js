@@ -82,10 +82,12 @@ do {
 			console.clear();
 		console.putmsg(bbs.text(NodeLstHdr));
 	}
-	var output = presence.nodelist(/* print: */true, active, listself, is_sysop, options);
-	for(var i in output)
-		writeln(output[i]);
-	if(js.global.bbs && active && !output)
+	var output = presence.nodelist(/* print: */false, active, listself, is_sysop, options);
+	for(var i = 0; i < output.length; i++)
+		writeln(js.global.console ? wrap_line(output[i]) : output[i]);
+	// The other nodes listed (all but this one, which is in use)
+	var others = output.length - ((js.global.bbs && listself) ? 1 : 0);
+	if(js.global.bbs && active && !others)
 		console.putmsg(bbs.text(NoOtherActiveNodes));
 	if(!loop)
 		break;
@@ -96,3 +98,15 @@ do {
 	} else
 		mswait(delay * 1000);
 } while(!js.terminated && (!js.global.console || !console.aborted));
+
+// A line too long for the screen, word-wrapped with its continuation lines
+// indented to the status column (after the node number)
+function wrap_line(line)
+{
+	var width = console.screen_columns - 1;
+	if(console.strlen(line) <= width)
+		return line;
+	var indent = console.strlen(format(options.format, 0, ""));
+	return word_wrap(line, width, line.length, /* handle_quotes: */false, /* pmode: */0, indent)
+		.replace(/\s+$/, "").replace(/\r?\n/g, "\r\n");	// (word_wrap() ends lines with LF alone)
+}

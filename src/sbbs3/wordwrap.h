@@ -17,14 +17,16 @@
  * Note: If this box doesn't appear square, then you need to fix your tabs.	*
  ****************************************************************************/
 
-#ifndef _WORDWRAP_H_
-#define _WORDWRAP_H_
+#ifndef WORDWRAP_H_
+#define WORDWRAP_H_
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 char* wordwrap(char* inbuf, int len, int oldlen, bool handle_quotes, int mode);
+// The same, with each paragraph's wrapped (continuation) lines indented
+char* wordwrap_indent(char* inbuf, int len, int oldlen, bool handle_quotes, int mode, int indent);
 bool  ansi_is_wrappable(const char* text);
 
 #ifdef __cplusplus
