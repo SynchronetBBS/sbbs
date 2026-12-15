@@ -60,6 +60,7 @@ enum {
 	, MODE_CONN
 	, MODE_AUX
 	, MODE_EXTAUX
+	, MODE_WAIT
 };
 
 char tmp[256];
@@ -458,10 +459,78 @@ void printnodedat(int number, node_t node)
 		printf(" %d error%c", node.errors, node.errors > 1 ? 's' : '\0' );
 }
 
+/****************************************************************************/
+/* Returns true if the node has a client connected (including at the logon	*/
+/* prompt), is networking, or is running an event							*/
+/****************************************************************************/
+static bool node_in_use(const node_t* node)
+{
+	return NODE_CLIENT_CONNECTED(node->status)
+	       || node->status == NODE_NETTING
+	       || node->status == NODE_EVENT_RUNNING;
+}
+
+/****************************************************************************/
+/* Waits until none of the included nodes (all nodes, if none included) is	*/
+/* in use, listing the in-use nodes whenever that set changes				*/
+/****************************************************************************/
+static void wait_for_idle(int sys_nodes, const bool* include)
+{
+	bool*  busy = calloc(sys_nodes + 1, sizeof *busy);
+	bool*  prev = calloc(sys_nodes + 1, sizeof *prev);
+	bool   all = true;
+	node_t node;
+	int    i;
+
+	if (busy == NULL || prev == NULL) {
+		printf("!Error allocating memory\n");
+		exit(1);
+	}
+	for (i = 1; i <= sys_nodes; i++) {
+		if (include[i])
+			all = false;
+	}
+	while (1) {
+		int in_use = 0;
+		for (i = 1; i <= sys_nodes; i++) {
+			busy[i] = false;
+			if (!all && !include[i])
+				continue;
+			getnodedat(i, &node, /* lockit: */ 0);
+			if (node_in_use(&node)) {
+				busy[i] = true;
+				in_use++;
+			}
+		}
+		if (in_use == 0)
+			break;
+		if (memcmp(busy, prev, (sys_nodes + 1) * sizeof *busy) != 0) {
+			printf("Waiting for %d node%s to become inactive:\n"
+			       , in_use, in_use > 1 ? "s" : "");
+			for (i = 1; i <= sys_nodes; i++) {
+				if (!busy[i])
+					continue;
+				getnodedat(i, &node, /* lockit: */ 0);
+				printf("    ");
+				printnodedat(i, node);
+				printf("\n");
+			}
+			fflush(stdout);
+			memcpy(prev, busy, (sys_nodes + 1) * sizeof *busy);
+		}
+		SLEEP(1000);
+	}
+	printf("%s inactive\n", all ? "All nodes" : "Node(s)");
+	free(busy);
+	free(prev);
+}
+
 void usage()
 {
 	printf("usage: node [-v[key]] [-debug] <action [on|off]> [node numbers] [...]"
 	       "\n\n");
+	printf("node numbers may be single (e.g. 3) or ranges (e.g. 11-15), "
+	       "default: all nodes\n\n");
 	printf("actions:\n\n");
 	printf("    list        = list status\n");
 	printf("    anon        = anonymous user\n");
@@ -472,6 +541,8 @@ void usage()
 	printf("    event       = run event\n");
 	printf("    nopage      = page disable\n");
 	printf("    noalerts    = activity alerts disable\n");
+	printf("    wait        = wait until the nodes are not in use (exits when\n");
+	printf("                  no client is connected, at logon prompt included)\n");
 	printf("    status=#    = set status value\n");
 	printf("                  %d = Waiting for connection\n", NODE_WFC);
 	printf("                  %d = Offline\n", NODE_OFFLINE);
@@ -498,7 +569,7 @@ void usage()
 int main(int argc, char **argv)
 {
 	char       str[256], ctrl_dir[MAX_PATH + 1], debug = 0;
-	int        sys_nodes, node_num = 0, onoff = 0;
+	int        sys_nodes, node_num = 0, node_last = 0, onoff = 0;
 	int        i, j, mode = -1, misc;
 	int        modify = 0;
 	int        loop = 0;
@@ -507,6 +578,7 @@ int main(int argc, char **argv)
 	node_t     node;
 	bool       verbose = false;
 	str_list_t key_list = strListInit();
+	bool*      wait_list;
 
 	printf("\nSynchronet Node Display/Control Utility v%s\n\n", VERSION);
 
@@ -539,6 +611,10 @@ int main(int argc, char **argv)
 		printf("%s reflects 0 nodes!\n", str);
 		exit(1);
 	}
+	if ((wait_list = calloc(sys_nodes + 1, sizeof *wait_list)) == NULL) {
+		printf("!Error allocating memory\n");
+		exit(1);
+	}
 
 	for (i = 1; i < argc; i++) {
 		if (isdigit(argv[i][0])) {
@@ -546,7 +622,17 @@ int main(int argc, char **argv)
 				puts("An action must be specified before node numbers");
 				usage();
 			}
-			node_num = atoi(argv[i]);
+			char* p;
+			node_num = strtol(argv[i], &p, 10);
+			node_last = node_num;
+			if (*p == '-')
+				node_last = strtol(p + 1, &p, 10);
+			if (*p != '\0' || node_num < 1 || node_last < node_num
+			    || node_last > sys_nodes) {
+				printf("Invalid node number or range (1-%d): %s\n"
+				       , sys_nodes, argv[i]);
+				return 1;
+			}
 		}
 		else {
 			node_num = onoff = value = 0;
@@ -586,6 +672,8 @@ int main(int argc, char **argv)
 				mode = MODE_NOPAGE;
 			else if (!stricmp(argv[i], "NOALERTS"))
 				mode = MODE_NOALERTS;
+			else if (!stricmp(argv[i], "WAIT"))
+				mode = MODE_WAIT;
 			else if (!stricmp(argv[i], "ON"))
 				onoff = 1;
 			else if (!stricmp(argv[i], "OFF"))
@@ -634,13 +722,23 @@ int main(int argc, char **argv)
 			puts("No action specified");
 			usage();
 		}
+		if (mode == MODE_WAIT) {
+			for (j = node_num; node_num && j <= node_last; j++)
+				wait_list[j] = true;
+			if (i + 1 < argc && isdigit(argv[i + 1][0]))
+				continue;   /* collect all the node numbers first */
+			if (node_num || i + 1 == argc)
+				wait_for_idle(sys_nodes, wait_list);
+			memset(wait_list, 0, (sys_nodes + 1) * sizeof *wait_list);
+			continue;
+		}
 		if (mode != MODE_LIST)
 			modify = 1;
 
 		if (node_num || i + 1 == argc)
 			while (1) {
 				for (j = 1; j <= sys_nodes; j++)
-					if (!node_num || j == node_num) {
+					if (!node_num || (j >= node_num && j <= node_last)) {
 						getnodedat(j, &node, modify);
 						misc = 0;
 						switch (mode) {
@@ -761,5 +859,6 @@ int main(int argc, char **argv)
 	}
 
 	close(nodefile);
+	free(wait_list);
 	return 0;
 }

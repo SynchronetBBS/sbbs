@@ -1873,6 +1873,14 @@
   blocks shared by two messages (one overwrote the other) and blocks
   allocated to no message (leaked space)
 
+## node
+
+- New `wait` action waits until the given nodes (default: all) are not
+  in use, a caller at the logon prompt included, e.g. before stopping
+  the BBS from a script: `node wait 1-4`
+- Node numbers may be given as ranges (e.g. `node list 11-15`); an
+  invalid node number or range is now reported instead of misread
+
 ## sexyz (X/Y/ZMODEM file transfer)
 
 - Much faster ZMODEM streaming sends. The send path now buffers
