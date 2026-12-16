@@ -45,7 +45,9 @@ Socket.prototype.recvJSON = function() {
 			}
 		}
 		catch(e) {
-			log(LOG_ERROR,format("recvJSON(%s): %s '%s'", this.descriptor, e, packet));
+			/* a line cut short by the peer disconnecting mid-send is expected */
+			log(this.is_connected ? LOG_ERROR : LOG_DEBUG
+				,format("recvJSON(%s): %s '%s'", this.descriptor, e, packet));
 		}
 	}
 	return packet;
