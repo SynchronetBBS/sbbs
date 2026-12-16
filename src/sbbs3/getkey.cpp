@@ -67,8 +67,9 @@ struct spin_frame {
 /* UTF-8 when the string is valid UTF-8), with @U+code@ for a Unicode		*/
 /* character, optionally with a CP437 fallback as in display files			*/
 /* (@U+code:c@, @U+code,hex@ or @U+code!hex@).								*/
-/* A leading @SPIN:ms[:fallback_ms]@ sets the time per frame (fallback_ms:	*/
-/* when the terminal shows a CP437 fallback instead of a Unicode frame).	*/
+/* A leading @SPINDELAY:ms[:fallback_ms]@ sets the time per frame		*/
+/* (fallback_ms: when the terminal shows a CP437 fallback instead of a		*/
+/* Unicode frame).															*/
 /* Returns 0 when a frame can't be shown in one column of the terminal.		*/
 /****************************************************************************/
 static size_t spin_frames(const char* str, bool utf8, spin_frame* frame, size_t max, unsigned* ms)
@@ -79,9 +80,9 @@ static size_t spin_frames(const char* str, bool utf8, spin_frame* frame, size_t 
 	unsigned fallback_ms = 0;
 	size_t   n = 0;
 
-	if (strncmp(str, "@SPIN:", 6) == 0) {
+	if (strncmp(str, "@SPINDELAY:", 11) == 0) {
 		char* tp;
-		frame_ms = strtoul(str + 6, &tp, 10);
+		frame_ms = strtoul(str + 11, &tp, 10);
 		if (*tp == ':')
 			fallback_ms = strtoul(tp + 1, &tp, 10);
 		if (*tp != '@')

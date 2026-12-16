@@ -94,8 +94,8 @@
   included
 - Spinning cursor styles (text.dat `SpinningCursor0`-`9`) may use Unicode
   characters, as `@U+code@` (optionally with a CP437 fallback, as in
-  display files) or UTF-8, and a leading `@SPIN:ms[:fallback_ms]@` sets
-  a style's speed; a style a user's terminal can't show is skipped, and
+  display files) or UTF-8, and a leading `@SPINDELAY:ms[:fallback_ms]@`
+  sets a style's speed; a style a user's terminal can't show is skipped, and
   a blank one is never used. Five stock styles now use braille, arc,
   quadrant and circle characters on UTF-8 terminals
 - New `SOUND` and `MOUSE` ARS keywords: `SOUND` is true when the user's
