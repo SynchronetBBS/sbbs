@@ -1,6 +1,6 @@
 # Synchronet JavaScript Object Model Reference
 
-Generated for **Synchronet v3.22a**, master/e2bdc8ffec (Dec 15 2026 02:34)
+Generated for **Synchronet v3.22a**, master/d960291ad0 (Dec 16 2026 04:09)
 
 - Property and method version numbers (when available) indicate the Synchronet version when the item was added or modified.
 - Optional method arguments are specified in `[brackets]` in the usage.
@@ -2115,6 +2115,11 @@ Controls the remote terminal
 - `cterm_version` (number, v3.17): Detected CTerm (SyncTERM) version as an integer > 1000 where major version is cterm_version / 1000 and minor version is cterm_version % 1000 (for a forked CTerm, this is the version of CTerm it was forked from; see `cterm_fork`)
 - `cterm_fork` (number, v3.22): Detected CTerm fork revision: the third component of a forked CTerm's version report (e.g. 4 for a reported version of 1.332.4), or 0 if the terminal is not a CTerm fork
 - `audio_files` (boolean, read-only, v3.22): Terminal can decode audio files (libsndfile present in the client)
+- `key_clicked` (boolean, read-only, v3.22): The last key read was input by a mouse click on a hot-spot (which played the `LightbarChooseSound` text string's sound)
+- `colors` (number, read-only, v3.22): Number of colors the terminal was detected, during logon terminal detection, to support: `16` (the default, not detected), `256` (SGR `38;5` and `48;5`) or `16777216` (24-bit color: SGR `38;2` and `48;2` too)
+- `palette` (boolean, read-only, v3.22): The terminal's palette of 16 colors can be changed, for `fade_in()` and `fade_out()`
+- `screen_colors` (number, read-only, v3.22): The colors on the screen: bit *N* is set when attribute color *N* (0-15, e.g. `YELLOW`) has been displayed, as a foreground or background color, on a row that hasn't since been cleared or scrolled off the screen
+- `mouse_detected` (number, read-only, v3.22): Terminal's reply, during logon terminal detection, to a query of its mouse tracking mode support: `1` (supported), `0` (not supported) or `-1` (no reply). With auto-detection, mouse reporting is used only if the user allows it (`USER_MOUSE`) and this isn't `0`
 - `sixel` (boolean, read-only, v3.22): Terminal reported Sixel graphics support (attribute 4 in its device attributes or CTerm device attributes reply) during logon terminal detection
 - `ppm` (boolean, read-only, v3.22): Terminal can display PPM images using SyncTERM's APC commands (CTerm 1.316 or later with pixel operations)
 - `jxl` (boolean, read-only, v3.22): Terminal can display JPEG XL images using SyncTERM's APC commands, as reported during logon terminal detection
@@ -2161,6 +2166,7 @@ Controls the remote terminal
 - `bar_attr` (number, read-only, v3.22): Attribute for the selected lightbar, as set by an `@BARATTR@` code in the last-displayed file (0 = not specified)
 - `bar_hot_attr` (number, read-only, v3.22): Attribute (foreground) for the command key of each lightbar, as set by an `@BARATTR:attr:key-attr@` code in the last-displayed file (0 = not specified)
 - `bar_default` (string, read-only, v3.22): Command of the lightbar to select first, as set by an `@BARDEFAULT:cmd@` code in the last-displayed file (empty = not specified)
+- `glint_attr` (number, read-only, v3.22): Color of the glint on a selected lightbar, the `glint` value in `attr.ini` (0 = no glint on lightbars)
 - `color_list` (array, read-only, v3.10l): Array of text colors (in IBM CGA attribute format), as configured in the `attr.ini` file
 - `uselect_items` (array, read-only, v3.21b): Array of items (each with a `name` and `num` property) enqueued via the `uselect()` method for user selection
 - `bars` (array, read-only, v3.22): Array of lightbar regions marked with `@BAR:cmd@` ... `@BAR@` codes in the displayed file(s), each with `cmd`, `x`, `y` (1-based), `width`, `attr` and `text` properties, and a `hint` property when the command has a hint; emptied when the screen is cleared
@@ -2306,6 +2312,49 @@ Passing `false` for the *set_abort* argument will prevent the ''console.aborted'
 Returns `void`. Since v3.11.
 
 Beep for *count* number of times (default count is 1)
+
+#### `fade_out([milliseconds=500])`
+
+Returns `boolean`. Since v3.22.
+
+Fade the terminal's 16 colors to black, by changing its palette (see `palette`). Draw the next screen and then call `fade_in()`; the colors are also restored before waiting for a key.\
+Returns `false` if the terminal's palette cannot be changed, or the user has turned Animation off.
+
+#### `fade_in([milliseconds=500])`
+
+Returns `boolean`. Since v3.22.
+
+Fade the terminal's 16 colors in from black (after `fade_out()`), to the colors the user's terminal had at logon (at once if the user has turned Animation off).\
+Returns `false` if the terminal's palette cannot be changed.
+
+#### `pulse([color] [,milliseconds=1500])`
+
+Returns `boolean`. Since v3.22.
+
+Pulse one of the terminal's 16 colors (see `palette`) while waiting for a key, from full brightness to about a third and back, once every *milliseconds*. *color* is a foreground color as an attribute string, as in `ctrl/attr.ini` (e.g. `"HM"` for bright magenta), or a number (0-15). Every character on screen in that color pulses. A clear screen stops the pulse, as does `pulse(false)`.\
+Without a *color* (or with `true`), picks a color that isn't on the screen (bright colors first), switches the text to it and pulses it, as `@PULSE@` does, and returns that color (attribute number), or `false` if every color is in use. With `"next"`, does the same but tries the colors starting after the one it picked last time, as `@PULSE:NEXT@` does, so successive calls rotate through them. Nothing pulses if the user has turned Animation off.\
+Returns `false` if the terminal's palette cannot be changed.
+
+#### `marquee(text [,width] [,milliseconds=150] [,hold=1000] [,bounce=false])`
+
+Returns `boolean`. Since v3.22.
+
+Display *text* (which may contain Ctrl-A attribute codes) in a field *width* columns wide at the cursor (default: to the end of the line), scrolling it right to left, one column every *milliseconds*, while waiting for a key, as the `@MARQ@` @-code does. Each time the start of the text is at the left of the field, it stays there for *hold* milliseconds. With *bounce* `true`, the text slides back and forth between its start and its end instead, staying at each for *hold* milliseconds, as the `@BOUNCE@` @-code does. *bounce* can be given in any position after *text* (e.g. `marquee(text, true)`). Text that fits in the field doesn't move. A clear screen ends the scrolling, as does scrolling the field off the screen, printing over it, or `marquee(false)`.\
+Returns `true` if the text scrolls: it is wider than the field and the terminal can move its cursor (ANSI or PETSCII) at 9600 bps or faster, and the user hasn't turned Animation off.
+
+#### `glint_start()`
+
+Returns `boolean`. Since v3.22.
+
+Start recording the characters printed at the cursor, to glint them with `glint_end()`, as the `@GLINT@` @-code does.\
+Returns `false` if a recording is already under way.
+
+#### `glint_end([milliseconds=60] [,hold=3000] [,attr])`
+
+Returns `boolean`. Since v3.22.
+
+End the recording `glint_start()` began: while waiting for a key, a highlight in color *attr* (a number, or attribute letters as in `attr.ini`, e.g. `"YH"`; default: `glint_attr`, or bright white) then moves across the characters printed, one every *milliseconds*, every *hold* milliseconds. The glint ends as a marquee does.\
+Returns `true` if the characters glint: they were printed on one row, a column each, and the terminal can move its cursor (ANSI or PETSCII) at 9600 bps or faster, and the user hasn't turned Animation off.
 
 #### `play_sound(filename [,volume=100])`
 
@@ -2585,6 +2634,12 @@ Adds a mouse hot-spot (a click-able screen area that generates keyboard input)
 Returns `boolean`. Since v3.22.
 
 Sets the hint of the lightbar with the command *cmd*, as an `@HINT:cmd@text` line in a displayed file does: *text* may contain Ctrl-A and @-codes, expanded when it is drawn. Returns *false* (and sets nothing) when the terminal can't move the cursor
+
+#### `get_hover([bool peek=false])`
+
+Returns `string`. Since v3.22.
+
+Returns (and, unless *peek* is `true`, clears) the command of the mouse hot-spot (or command word of a mnemonics prompt) the pointer last moved onto, reported as the input key `KEY_HOVER` (Ctrl-_) while any-event mouse tracking (`MOUSE_MODE_ANY` in `mouse_mode`) is enabled; an empty string when there is none (e.g. Ctrl-_ was typed)
 
 #### `show_hint(cmd [,object field])`
 

@@ -4,8 +4,8 @@
  "generator": "jsdocdump",
  "sbbs_version": "3.22a",
  "git_branch": "master",
- "git_hash": "e2bdc8ffec",
- "git_date": "Dec 15 2026 02:34",
+ "git_hash": "d960291ad0",
+ "git_date": "Dec 16 2026 04:09",
  "libraries": [
   {
    "name": "libsbbs",
@@ -9397,6 +9397,51 @@
      "type": "boolean"
     },
     {
+     "name": "key_clicked",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": false,
+     "ver": 32200,
+     "desc": "The last key read was input by a mouse click on a hot-spot (which played the `LightbarChooseSound` text string's sound)",
+     "type": "boolean"
+    },
+    {
+     "name": "colors",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": false,
+     "ver": 32200,
+     "desc": "Number of colors the terminal was detected, during logon terminal detection, to support: `16` (the default, not detected), `256` (SGR `38;5` and `48;5`) or `16777216` (24-bit color: SGR `38;2` and `48;2` too)",
+     "type": "number"
+    },
+    {
+     "name": "palette",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": false,
+     "ver": 32200,
+     "desc": "The terminal's palette of 16 colors can be changed, for `fade_in()` and `fade_out()`",
+     "type": "boolean"
+    },
+    {
+     "name": "screen_colors",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": false,
+     "ver": 32200,
+     "desc": "The colors on the screen: bit *N* is set when attribute color *N* (0-15, e.g. `YELLOW`) has been displayed, as a foreground or background color, on a row that hasn't since been cleared or scrolled off the screen",
+     "type": "number"
+    },
+    {
+     "name": "mouse_detected",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": false,
+     "ver": 32200,
+     "desc": "Terminal's reply, during logon terminal detection, to a query of its mouse tracking mode support: `1` (supported), `0` (not supported) or `-1` (no reply). With auto-detection, mouse reporting is used only if the user allows it (`USER_MOUSE`) and this isn't `0`",
+     "type": "number"
+    },
+    {
      "name": "sixel",
      "readonly": true,
      "enumerable": true,
@@ -9803,6 +9848,15 @@
      "ver": 32200,
      "desc": "Command of the lightbar to select first, as set by an `@BARDEFAULT:cmd@` code in the last-displayed file (empty = not specified)",
      "type": "string"
+    },
+    {
+     "name": "glint_attr",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": false,
+     "ver": 32200,
+     "desc": "Color of the glint on a selected lightbar, the `glint` value in `attr.ini` (0 = no glint on lightbars)",
+     "type": "number"
     },
     {
      "name": "color_list",
@@ -10352,6 +10406,165 @@
      ],
      "desc": "Beep for *count* number of times (default count is 1)",
      "ver": 31100
+    },
+    {
+     "name": "fade_out",
+     "nargs": 0,
+     "returns": "boolean",
+     "args": "[milliseconds=500]",
+     "signatures": [
+      [
+       {
+        "name": "milliseconds",
+        "type": "",
+        "optional": true,
+        "default": "500",
+        "placeholder": false,
+        "rest": false
+       }
+      ]
+     ],
+     "desc": "Fade the terminal's 16 colors to black, by changing its palette (see `palette`). Draw the next screen and then call `fade_in()`; the colors are also restored before waiting for a key.\\\nReturns `false` if the terminal's palette cannot be changed, or the user has turned Animation off.",
+     "ver": 32200
+    },
+    {
+     "name": "fade_in",
+     "nargs": 0,
+     "returns": "boolean",
+     "args": "[milliseconds=500]",
+     "signatures": [
+      [
+       {
+        "name": "milliseconds",
+        "type": "",
+        "optional": true,
+        "default": "500",
+        "placeholder": false,
+        "rest": false
+       }
+      ]
+     ],
+     "desc": "Fade the terminal's 16 colors in from black (after `fade_out()`), to the colors the user's terminal had at logon (at once if the user has turned Animation off).\\\nReturns `false` if the terminal's palette cannot be changed.",
+     "ver": 32200
+    },
+    {
+     "name": "pulse",
+     "nargs": 0,
+     "returns": "boolean",
+     "args": "[color] [,milliseconds=1500]",
+     "signatures": [
+      [
+       {
+        "name": "color",
+        "type": "",
+        "optional": true,
+        "rest": false
+       },
+       {
+        "name": "milliseconds",
+        "type": "",
+        "optional": true,
+        "default": "1500",
+        "placeholder": false,
+        "rest": false
+       }
+      ]
+     ],
+     "desc": "Pulse one of the terminal's 16 colors (see `palette`) while waiting for a key, from full brightness to about a third and back, once every *milliseconds*. *color* is a foreground color as an attribute string, as in `ctrl/attr.ini` (e.g. `\"HM\"` for bright magenta), or a number (0-15). Every character on screen in that color pulses. A clear screen stops the pulse, as does `pulse(false)`.\\\nWithout a *color* (or with `true`), picks a color that isn't on the screen (bright colors first), switches the text to it and pulses it, as `@PULSE@` does, and returns that color (attribute number), or `false` if every color is in use. With `\"next\"`, does the same but tries the colors starting after the one it picked last time, as `@PULSE:NEXT@` does, so successive calls rotate through them. Nothing pulses if the user has turned Animation off.\\\nReturns `false` if the terminal's palette cannot be changed.",
+     "ver": 32200
+    },
+    {
+     "name": "marquee",
+     "nargs": 1,
+     "returns": "boolean",
+     "args": "text [,width] [,milliseconds=150] [,hold=1000] [,bounce=false]",
+     "signatures": [
+      [
+       {
+        "name": "text",
+        "type": "",
+        "optional": false,
+        "rest": false
+       },
+       {
+        "name": "width",
+        "type": "",
+        "optional": true,
+        "rest": false
+       },
+       {
+        "name": "milliseconds",
+        "type": "",
+        "optional": true,
+        "default": "150",
+        "placeholder": false,
+        "rest": false
+       },
+       {
+        "name": "hold",
+        "type": "",
+        "optional": true,
+        "default": "1000",
+        "placeholder": false,
+        "rest": false
+       },
+       {
+        "name": "bounce",
+        "type": "",
+        "optional": true,
+        "default": "false",
+        "placeholder": false,
+        "rest": false
+       }
+      ]
+     ],
+     "desc": "Display *text* (which may contain Ctrl-A attribute codes) in a field *width* columns wide at the cursor (default: to the end of the line), scrolling it right to left, one column every *milliseconds*, while waiting for a key, as the `@MARQ@` @-code does. Each time the start of the text is at the left of the field, it stays there for *hold* milliseconds. With *bounce* `true`, the text slides back and forth between its start and its end instead, staying at each for *hold* milliseconds, as the `@BOUNCE@` @-code does. *bounce* can be given in any position after *text* (e.g. `marquee(text, true)`). Text that fits in the field doesn't move. A clear screen ends the scrolling, as does scrolling the field off the screen, printing over it, or `marquee(false)`.\\\nReturns `true` if the text scrolls: it is wider than the field and the terminal can move its cursor (ANSI or PETSCII) at 9600 bps or faster, and the user hasn't turned Animation off.",
+     "ver": 32200
+    },
+    {
+     "name": "glint_start",
+     "nargs": 0,
+     "returns": "boolean",
+     "args": "",
+     "signatures": [
+      []
+     ],
+     "desc": "Start recording the characters printed at the cursor, to glint them with `glint_end()`, as the `@GLINT@` @-code does.\\\nReturns `false` if a recording is already under way.",
+     "ver": 32200
+    },
+    {
+     "name": "glint_end",
+     "nargs": 0,
+     "returns": "boolean",
+     "args": "[milliseconds=60] [,hold=3000] [,attr]",
+     "signatures": [
+      [
+       {
+        "name": "milliseconds",
+        "type": "",
+        "optional": true,
+        "default": "60",
+        "placeholder": false,
+        "rest": false
+       },
+       {
+        "name": "hold",
+        "type": "",
+        "optional": true,
+        "default": "3000",
+        "placeholder": false,
+        "rest": false
+       },
+       {
+        "name": "attr",
+        "type": "",
+        "optional": true,
+        "rest": false
+       }
+      ]
+     ],
+     "desc": "End the recording `glint_start()` began: while waiting for a key, a highlight in color *attr* (a number, or attribute letters as in `attr.ini`, e.g. `\"YH\"`; default: `glint_attr`, or bright white) then moves across the characters printed, one every *milliseconds*, every *hold* milliseconds. The glint ends as a marquee does.\\\nReturns `true` if the characters glint: they were printed on one row, a column each, and the terminal can move its cursor (ANSI or PETSCII) at 9600 bps or faster, and the user hasn't turned Animation off.",
+     "ver": 32200
     },
     {
      "name": "play_sound",
@@ -11566,6 +11779,26 @@
       ]
      ],
      "desc": "Sets the hint of the lightbar with the command *cmd*, as an `@HINT:cmd@text` line in a displayed file does: *text* may contain Ctrl-A and @-codes, expanded when it is drawn. Returns *false* (and sets nothing) when the terminal can't move the cursor",
+     "ver": 32200
+    },
+    {
+     "name": "get_hover",
+     "nargs": 0,
+     "returns": "string",
+     "args": "[bool peek=false]",
+     "signatures": [
+      [
+       {
+        "name": "peek",
+        "type": "bool",
+        "optional": true,
+        "default": "false",
+        "placeholder": false,
+        "rest": false
+       }
+      ]
+     ],
+     "desc": "Returns (and, unless *peek* is `true`, clears) the command of the mouse hot-spot (or command word of a mnemonics prompt) the pointer last moved onto, reported as the input key `KEY_HOVER` (Ctrl-_) while any-event mouse tracking (`MOUSE_MODE_ANY` in `mouse_mode`) is enabled; an empty string when there is none (e.g. Ctrl-_ was typed)",
      "ver": 32200
     },
     {
