@@ -1003,9 +1003,8 @@ js_alert(JSContext *cx, uintN argc, jsval *arglist)
 	else {
 		sbbs->term->cond_newline();
 		uint atr = sbbs->cfg.color[clr_err];
-		// Pulse the alert's color, if it isn't on the screen already, instead of blinking
-		// (unless the blink attribute selects an alternate font)
-		if (!(sbbs->term->colors_used() & (1 << (atr & 0x0f))) && sbbs->palette_pulse(atr & 0x0f)
+		// Pulse the alert's color instead of blinking (unless blink selects an alternate font)
+		if (sbbs->palette_pulse(atr & 0x0f)
 		    && !(sbbs->console & ((atr & HIGH) ? CON_HBLINK_FONT : CON_BLINK_FONT)))
 			atr &= ~BLINK;
 		sbbs->attr(atr);
