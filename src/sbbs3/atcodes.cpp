@@ -1011,11 +1011,7 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 	// while waiting for a key; PULSE:OFF stops it
 	// PULSE alone switches to a color not on the screen and pulses it (if any)
 	if (strcmp(sp, "PULSE") == 0) {
-		int color;
-		if (term->palette && term->supports(ANSI) && (color = unused_color()) >= 0) {
-			attr((curatr & ~0x0f) | color);
-			palette_pulse(color);
-		}
+		pulse_unused_color();
 		return nulstr;
 	}
 

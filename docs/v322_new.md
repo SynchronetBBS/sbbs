@@ -53,9 +53,10 @@
   `@PULSE:HM@` for bright magenta), while waiting for a key, on the same
   terminals; every character in that color pulses. A clear screen or
   `@PULSE:OFF@` stops it
-- `@PULSE@` alone picks a color that isn't on the screen (bright colors
-  first), switches to it and pulses it, or does nothing if every color is
-  in use; the stock `[Hit a key]` pause prompt uses it
+- `@PULSE@` alone picks a color that isn't on the screen, switches to it
+  and pulses it, or does nothing if every color is in use; the stock
+  `[Hit a key]` pause prompt uses it. The colors it tries, in order, are
+  the new `pulse` list in `ctrl/attr.ini` (bright colors first by default)
 - New user setting (Terminal settings in the user defaults menu) to
   suppress BBS-initiated sound, covering both the terminal bell and the
   new audio @-codes
@@ -1849,7 +1850,10 @@
   support (`16`, `256` or `16777216`)
 - New `console.palette`, `console.fade_in()`, `console.fade_out()` and
   `console.pulse()`: fade the screen or pulse a color by changing the
-  terminal's palette, where it can be changed
+  terminal's palette, where it can be changed; `console.pulse()` without a
+  color picks one that isn't on the screen, as `@PULSE@` does
+- New `console.screen_colors`: which of the 16 colors have been displayed
+  since the screen was last cleared (a bit for each attribute color)
 - New `console.key_clicked`: the last key read was put in the input by a
   mouse click on a hot-spot
 - New `console.get_hover()` and `KEY_HOVER` (`load/key_defs.js`): while

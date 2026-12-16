@@ -1436,19 +1436,30 @@ void sbbs_t::palette_pulse_step(void)
 }
 
 /****************************************************************************/
-/* Returns an attribute color (bright ones first) that isn't on the screen	*/
+/* Returns the first of attr.ini's "pulse" colors that isn't on the screen	*/
 /* (since the last clear screen), or -1 if they're all in use				*/
 /****************************************************************************/
 int sbbs_t::unused_color(void)
 {
-	static const int order[] = {
-		YELLOW, LIGHTCYAN, LIGHTMAGENTA, LIGHTGREEN, LIGHTRED, WHITE, LIGHTBLUE,
-		BROWN, CYAN, MAGENTA, GREEN, RED, LIGHTGRAY, BLUE,
-	};
-
-	for (int color : order) {
+	for (size_t i = 0; i < sizeof cfg.pulse_colors / sizeof cfg.pulse_colors[0] && cfg.pulse_colors[i]; i++) {
+		int color = cfg.pulse_colors[i] & 0x0f;
 		if (!(term->colors_used & (1 << color)))
 			return color;
 	}
 	return -1;
+}
+
+/****************************************************************************/
+/* Switches the foreground to a color that isn't on the screen and pulses	*/
+/* it. Returns the color, or -1 if there's none (or the palette is fixed)	*/
+/****************************************************************************/
+int sbbs_t::pulse_unused_color(unsigned period_ms)
+{
+	int color;
+
+	if (!term->palette || !term->supports(ANSI) || (color = unused_color()) < 0)
+		return -1;
+	attr((curatr & ~0x0f) | color);
+	palette_pulse(color, period_ms);
+	return color;
 }

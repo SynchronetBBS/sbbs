@@ -847,6 +847,7 @@ public:
 	bool palette_pulse(int color, unsigned period_ms = 1500);
 	void palette_pulse_step(void);
 	int  unused_color(void);
+	int  pulse_unused_color(unsigned period_ms = 1500);
 	unsigned putmsg_depth = 0;
 	bool pause_on_until_input = false;  // getkey() clears SS_PAUSEON
 	bool cache_sound(const char* fname);
