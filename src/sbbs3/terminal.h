@@ -44,6 +44,8 @@ struct marquee {                // Text scrolling through a field of one row whi
 	size_t   offset;                // the character in the field's first column
 	bool     bounce;                // back and forth, between the text's start and its end, instead of round
 	bool     back;                  // bouncing back toward the start
+	bool     glint;                 // not scrolling: a highlight sweeps across the text (at 'offset')
+	uint     glint_attr;            // the highlight's foreground color
 	uint64_t last_step;
 };
 

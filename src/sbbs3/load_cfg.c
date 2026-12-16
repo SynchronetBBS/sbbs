@@ -543,6 +543,12 @@ bool read_attr_cfg(scfg_t* cfg, char* error, size_t maxerrlen)
 	cfg->color[clr_mnebar]          = strtoattr(cfg, value, &endptr);
 	if (*value == '\0' || endptr == value)
 		cfg->color[clr_mnebar] = 0;
+	/* blank (0): no glint on a selected command word */
+	iniGetString(ini, ROOT_SECTION, "glint", "WH", value);
+	endptr = NULL;
+	cfg->color[clr_glint]           = strtoattr(cfg, value, &endptr);
+	if (*value == '\0' || endptr == value)
+		cfg->color[clr_glint] = 0;
 	cfg->color[clr_inputline]       = strtoattr(cfg, iniGetString(ini, ROOT_SECTION, "inputline", "WH4E", value), /* endptr: */ NULL);
 	cfg->color[clr_err]             = strtoattr(cfg, iniGetString(ini, ROOT_SECTION, "error", "RH", value), /* endptr: */ NULL);
 	cfg->color[clr_nodenum]         = strtoattr(cfg, iniGetString(ini, ROOT_SECTION, "nodenum", "WH", value), /* endptr: */ NULL);

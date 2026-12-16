@@ -500,6 +500,11 @@ size_t sbbs_t::cp437_out(int ich)
 			return 1;
 	}
 
+	if (glint_capturing && !term->marquee_drawing && ch != '\a') {
+		glint_text += (char)ch;
+		glint_attrs.push_back(curatr);
+	}
+
 	// UTF-8 Note that CP437 0x7C maps to U+00A6 so we can't just do
 	//       everything below 0x80 this way.
 	if (term->charset() == CHARSET_UTF8) {
@@ -1398,6 +1403,13 @@ void sbbs_t::palette_settle(void)
 /* key, or stops the pulse (and restores it) when 'color' is negative		*/
 /* Returns false if the terminal's palette can't be changed					*/
 /****************************************************************************/
+// Is this foreground color (attribute bits) the one palette_pulse() is pulsing?
+bool sbbs_t::pulsing(uint fg)
+{
+	static const int ansi[8] = { 0, 4, 2, 6, 1, 5, 3, 7 };    // attribute -> palette entry
+	return term->pulse_color >= 0 && term->pulse_color == (ansi[fg & 7] | (int)(fg & 8));
+}
+
 bool sbbs_t::palette_pulse(int color, unsigned period_ms)
 {
 	if (!term->palette || !term->supports(ANSI))
@@ -1448,6 +1460,9 @@ void sbbs_t::palette_pulse_step(void)
 #define MARQUEE_PERIOD_DEFAULT  150
 #define MARQUEE_PERIOD_MIN      50
 #define MARQUEE_HOLD_DEFAULT    1000
+#define GLINT_PERIOD_DEFAULT    60
+#define GLINT_HOLD_DEFAULT      3000
+#define GLINT_FIRST_DELAY       500     // before the first sweep
 #define MARQUEE_GAP             "   "
 
 /****************************************************************************/
@@ -1526,6 +1541,58 @@ bool sbbs_t::marquee(const char* text, unsigned width, unsigned period, int hold
 }
 
 /****************************************************************************/
+/* Starts recording the characters displayed at the cursor, to glint them	*/
+/* (with glint_end()). Returns false if a recording is already under way.	*/
+/****************************************************************************/
+bool sbbs_t::glint_start(void)
+{
+	if (glint_capturing)
+		return false;
+	glint_capturing = true;
+	glint_x = term->column;
+	glint_y = term->row;
+	glint_text.clear();
+	glint_attrs.clear();
+	return true;
+}
+
+/****************************************************************************/
+/* Ends the recording glint_start() began: a highlight in 'glint_attr''s	*/
+/* foreground color then sweeps across those characters, one every 'period'	*/
+/* milliseconds (0 = default), every 'hold' milliseconds (-1 = default),	*/
+/* while waiting for a key. Returns true if it does.						*/
+/****************************************************************************/
+bool sbbs_t::glint_end(uint glint_attr, unsigned period, int hold)
+{
+	struct marquee m{};
+
+	if (!glint_capturing)
+		return false;
+	glint_capturing = false;
+	// Only what was drawn on one row, a column per character (e.g. not UTF-8 text sent as is)
+	if (glint_text.empty() || term->row != glint_y || term->column < glint_x
+	    || term->column - glint_x != glint_text.size() || !marquee_animates())
+		return false;
+	m.glint = true;
+	m.glint_attr = glint_attr;
+	m.text = glint_text;
+	m.attrs = glint_attrs;
+	m.x = glint_x;
+	m.y = glint_y;
+	m.width = (unsigned)glint_text.size();
+	m.offset = m.width + 1;     // between sweeps
+	if (period == 0)
+		period = GLINT_PERIOD_DEFAULT;
+	m.period = (period < MARQUEE_PERIOD_MIN) ? MARQUEE_PERIOD_MIN : period;
+	m.hold = (hold < 0) ? GLINT_HOLD_DEFAULT : hold;
+	m.last_step = xp_timer64();
+	if (m.hold > GLINT_FIRST_DELAY)
+		m.last_step -= m.hold - GLINT_FIRST_DELAY;
+	term->marquees.push_back(m);
+	return true;
+}
+
+/****************************************************************************/
 /* Steps each marquee whose step is due, leaving the cursor, attribute and	*/
 /* line counter as they were												*/
 /****************************************************************************/
@@ -1556,7 +1623,10 @@ static bool marquee_due(const struct marquee& m, uint64_t now)
 {
 	unsigned wait = m.period;
 	bool     at_end = m.bounce && m.offset + m.width >= m.text.size();
-	if ((m.offset == 0 || at_end) && m.hold > wait)
+	if (m.glint) {
+		if (m.offset > m.width && m.hold > wait)    // between sweeps
+			wait = m.hold;
+	} else if ((m.offset == 0 || at_end) && m.hold > wait)
 		wait = m.hold;
 	return now - m.last_step >= wait;
 }
@@ -1589,6 +1659,36 @@ void sbbs_t::marquee_step(void)
 		if (!marquee_due(m, now))
 			continue;
 		m.last_step = now;
+		if (m.glint) {
+			// The highlight at 'offset', its neighbors bright: redraw the cells it changes
+			m.offset = (m.offset > m.width) ? 0 : m.offset + 1;
+			size_t first = (m.offset >= 2) ? m.offset - 2 : 0;
+			size_t last = (m.offset + 1 < m.width) ? m.offset + 1 : m.width - 1;
+			if (first > last)
+				continue;
+			marquee_move(term, m.x + (unsigned)first, m.y);
+			for (size_t i = first; i <= last; ++i) {
+				uint a = m.attrs[i];
+				uint bg = (a >> 4) & 0x07;
+				if (i == m.offset) {
+					// The first of these that shows: not the background, nor pulsing like the text
+					const uint choices[] = { m.glint_attr & 0x0f, WHITE | HIGH, YELLOW | HIGH, BLACK };
+					uint       fg = choices[0];
+					for (uint c : choices) {
+						fg = c;
+						if ((c & 0x07) != bg && !pulsing(c))
+							break;
+					}
+					a = (a & ~0x0f) | fg;
+				}
+				else if ((i + 1 == m.offset || i == m.offset + 1)
+				         && ((a ^ HIGH) & 0x0f) != bg)     // e.g. not dark gray dimmed to black on black
+					a ^= HIGH;  // brightened, or dimmed if already bright
+				attr(a);
+				cp437_out(m.text[i]);
+			}
+			continue;
+		}
 		if (m.bounce) {
 			if (m.offset == 0)
 				m.back = false;

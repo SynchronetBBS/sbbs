@@ -849,6 +849,18 @@ public:
 	bool marquee_animates(void);
 	bool marquee(const char* text, unsigned width, unsigned period = 0, int hold = -1, bool bounce = false, bool utf8 = false);
 	void marquee_step(void);
+	// Recording the characters drawn (in CP437) and their attributes, for a glint
+	bool        glint_capturing = false;
+	unsigned    glint_x = 0;
+	unsigned    glint_y = 0;
+	std::string glint_text;
+	std::vector<uint> glint_attrs;
+	unsigned    glint_period = 0;       // of an @GLINT@ block being recorded
+	int         glint_hold = -1;
+	uint        glint_color(void) { return cfg.color[clr_glint] ? cfg.color[clr_glint] : (WHITE | HIGH); }
+	bool glint_start(void);
+	bool pulsing(uint fg);
+	bool glint_end(uint glint_attr, unsigned period = 0, int hold = -1);
 	int  unused_color(bool next = false);
 	int  pulse_unused_color(unsigned period_ms = 1500, bool next = false);
 	unsigned pulse_next = 0;    // pulse_colors[] index unused_color(next) starts from

@@ -191,6 +191,7 @@ int sbbs_t::show_atcode(const char *instr, uint cols, JSObject* obj)
 	unsigned saved_wrap_indent = wrap_indent;
 	if (fmt.hanging)
 		wrap_indent = term->column;
+	bool glint = fmt.glint && glint_start();
 
 	if (fmt.align == fmt.left)
 		bprintf(pmode, "%-*.*s", fmt.disp_len, fmt.disp_len, cp);
@@ -217,6 +218,8 @@ int sbbs_t::show_atcode(const char *instr, uint cols, JSObject* obj)
 	} else
 		bprintf(pmode, "%.*s", fmt.disp_len, cp);
 	wrap_indent = saved_wrap_indent;
+	if (glint)
+		glint_end(glint_color());
 
 	if (hot && term->row == hot_row && term->column > hot_col)
 		term->add_hotspot(cp, hungry_hotspots, hot_col, term->column - 1, hot_row);
@@ -494,12 +497,14 @@ static bool atcode_acts(const char* sp)
 		"PAUSE", "MORE", "ENTER", "RESETPAUSE", "NOPAUSE", "POFF", "PON", "AUTOMORE",
 		"WHO", "HANGUP", "LOGOFF", "PUSHXY", "POPXY", "HOME",
 		"CLRLINE", "CLR2EOL", "CLREOL", "CLR2EOS", "FADEIN", "FADEOUT", "PULSE",
+		"GLINT",
 	};
 	static const char* const prefixes[] = {
 		"SHOW:", "HOT:", "MNE:", "RAINBOW:", "SOUND:", "MUSIC:", "CACHE_AUDIO:",
 		"MUSICVOL:", "MUSICOFF:", "WAIT:", "FILL:", "POS:", "DELAY:", "BPS:",
 		"SETSTR:", "EXEC:", "MOD:", "EXEC_XTRN:", "MENU:", "CONDMENU:", "TYPE:",
 		"INCLUDE:", "UP:", "DOWN:", "LEFT:", "RIGHT:", "GOTOXY:", "FADEIN:", "FADEOUT:", "PULSE:",
+		"GLINT:",
 	};
 
 	for (const char* code : codes) {
@@ -1019,8 +1024,9 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 
 	// PULSE:<attr>[:ms] pulses that foreground color (attr.ini letters, e.g. "HM")
 	// while waiting for a key; PULSE:OFF stops it
-	// PULSE alone switches to a color not on the screen and pulses it (if any);
-	// PULSE:NEXT does too, trying the colors from the one after its last pick
+	// PULSE alone (or PULSE:UNUSED[:ms]) switches to a color not on the screen and
+	// pulses it (if any); PULSE:NEXT[:ms] does too, trying the colors from the one
+	// after its last pick
 	if (strcmp(sp, "PULSE") == 0) {
 		pulse_unused_color();
 		return nulstr;
@@ -1029,13 +1035,34 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 	if (strncmp(sp, "PULSE:", 6) == 0) {
 		if (stricmp(sp + 6, "OFF") == 0)
 			palette_pulse(-1);
-		else if (stricmp(sp + 6, "NEXT") == 0)
-			pulse_unused_color(1500, /* next: */ true);
+		else if (strnicmp(sp + 6, "NEXT", 4) == 0 && (sp[10] == '\0' || sp[10] == ':'))
+			pulse_unused_color(sp[10] == ':' && atoi(sp + 11) > 0 ? (unsigned)atoi(sp + 11) : 1500, /* next: */ true);
+		else if (strnicmp(sp + 6, "UNUSED", 6) == 0 && (sp[12] == '\0' || sp[12] == ':'))
+			pulse_unused_color(sp[12] == ':' && atoi(sp + 13) > 0 ? (unsigned)atoi(sp + 13) : 1500);
 		else {
 			char*    endptr;
 			uint     atr = strtoattr(&cfg, sp + 6, &endptr);
 			unsigned ms = (*endptr == ':') ? (unsigned)strtoul(endptr + 1, NULL, 10) : 1500;
 			palette_pulse(atr & 0x0f, ms ? ms : 1500);
+		}
+		return nulstr;
+	}
+
+	// GLINT[:ms[:hold-ms]] ... GLINT: a highlight sweeps across the text between them
+	if (strcmp(sp, "GLINT") == 0 && glint_capturing) {
+		glint_end(glint_color(), glint_period, glint_hold);
+		return nulstr;
+	}
+	if (strcmp(sp, "GLINT") == 0 || strncmp(sp, "GLINT:", 6) == 0) {
+		if (glint_start()) {
+			glint_period = 0;
+			glint_hold = -1;
+			if (sp[5] == ':') {
+				char* p;
+				glint_period = strtoul(sp + 6, &p, 10);
+				if (*p == ':')
+					glint_hold = strtoul(p + 1, NULL, 10);
+			}
 		}
 		return nulstr;
 	}

@@ -62,6 +62,9 @@
 - `@PULSE:NEXT@` does the same, but tries the colors starting after the
   one it picked last, so successive prompts rotate through them; the stock
   `[Continue? Yes/no]` screen-full pause prompt uses it
+- `@PULSE:UNUSED:ms@` (the long form of `@PULSE@`) and `@PULSE:NEXT:ms@`
+  set how long each pulse takes; the stock pause prompts pulse over 3
+  seconds
 - New marquee: text scrolls right to left through a field of the screen
   while waiting for a key, on ANSI and PETSCII terminals (9600 bps and
   up). `@MARQ:width[:step-ms[:hold-ms]]@text@MARQ@` scrolls text from a
@@ -72,6 +75,12 @@
   forth between its start and its end instead. Also `console.marquee()`
   for scripts. A clear screen, scrolling off the screen, or other text
   drawn over a marquee stops it
+- New glint: a highlight sweeps across text every few seconds while
+  waiting for a key. `@GLINT@text@GLINT@` or the `G` format modifier
+  (e.g. `@ALIAS|G@`) apply it to any text; the selected command of a
+  mnemonics prompt lightbar glints in the `glint` color of `attr.ini`
+  (blank for none), and the stock `[Hit a key]` and `[Continue? Yes/no]`
+  pause prompts glint
 - New user setting (Terminal settings in the user defaults menu) to
   suppress BBS-initiated sound, covering both the terminal bell and the
   new audio @-codes

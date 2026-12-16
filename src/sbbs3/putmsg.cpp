@@ -60,6 +60,8 @@ char sbbs_t::putmsg(const char *buf, int mode, int org_cols, JSObject* obj)
 	cond_taken = org_cond_taken;
 	if (putmsg_depth == 0 && term->fade_in_ms)
 		palette_settle();   // @FADEIN@: the whole display is drawn
+	if (putmsg_depth == 0)
+		glint_capturing = false;    // an @GLINT@ without its end
 	hot_attr = 0;
 	if (ansiParser.current_state() != ansiState_none)
 		lprintf(LOG_DEBUG, "Incomplete ANSI stripped from end");
