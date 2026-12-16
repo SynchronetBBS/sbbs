@@ -296,6 +296,9 @@ public:
 		return str;
 	}
 
+	// Records the current colors as on the screen (when a character is drawn, if 'fg')
+	virtual void mark_colors_used(bool fg) {}
+
 	virtual bool getdims() {
 		return false;
 	}

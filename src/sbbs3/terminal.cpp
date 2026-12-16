@@ -492,6 +492,7 @@ bool Terminal::utf8_increment(unsigned char ch)
 				codepoint |= (ch & 0x3f);
 				if (utf8_remain)
 					return true;
+				mark_colors_used(true);
 				inc_column(unicode_width(static_cast<enum unicode_codepoint>(codepoint), sbbs->unicode_zerowidth));
 				codepoint = 0;
 				return true;
