@@ -21,6 +21,8 @@
 
 #include "sbbs.h"
 #include "telnet.h" // TELNET_GA
+#include "unicode.h"
+#include "utf8.h"
 
 /****************************************************************************/
 /* Waits for remote or local user to hit a key. Inactivity timer is checked */
@@ -51,6 +53,90 @@ struct hover_tracking {
 	}
 };
 
+#define SPIN_STYLES     (SpinningCursor9 - SpinningCursor0 + 1)
+#define SPIN_FRAMES_MAX 64
+#define SPIN_MS         200    // default time per frame
+
+struct spin_frame {
+	char cp437;
+	char utf8[UTF8_MAX_LEN + 1];    // empty: send the CP437 character
+};
+
+/****************************************************************************/
+/* The frames of a spinning cursor: each character of 'str' (CP437, or		*/
+/* UTF-8 when the string is valid UTF-8), with @U+code@ for a Unicode		*/
+/* character, optionally with a CP437 fallback as in display files			*/
+/* (@U+code:c@, @U+code,hex@ or @U+code!hex@).								*/
+/* A leading @SPIN:ms[:fallback_ms]@ sets the time per frame (fallback_ms:	*/
+/* when the terminal shows a CP437 fallback instead of a Unicode frame).	*/
+/* Returns 0 when a frame can't be shown in one column of the terminal.		*/
+/****************************************************************************/
+static size_t spin_frames(const char* str, bool utf8, spin_frame* frame, size_t max, unsigned* ms)
+{
+	bool     is_utf8 = !str_is_ascii(str) && utf8_str_is_valid(str);
+	bool     fallback = false;
+	unsigned frame_ms = SPIN_MS;
+	unsigned fallback_ms = 0;
+	size_t   n = 0;
+
+	if (strncmp(str, "@SPIN:", 6) == 0) {
+		char* tp;
+		frame_ms = strtoul(str + 6, &tp, 10);
+		if (*tp == ':')
+			fallback_ms = strtoul(tp + 1, &tp, 10);
+		if (*tp != '@')
+			return 0;
+		str = tp + 1;
+	}
+	if (frame_ms < 20 || frame_ms > 2000)
+		frame_ms = SPIN_MS;
+	if (fallback_ms < 20 || fallback_ms > 2000)
+		fallback_ms = frame_ms;
+
+	while (*str != '\0' && n < max) {
+		enum unicode_codepoint codepoint = UNICODE_UNDEFINED;
+		char                   cp437 = 0;
+		if (strncmp(str, "@U+", 3) == 0) {
+			char* tp;
+			codepoint = (enum unicode_codepoint)strtoul(str + 3, &tp, 16);
+			if (*tp == ':' && tp[1] != '\0' && tp[1] != '@') {
+				cp437 = tp[1];
+				tp += 2;
+			} else if (*tp == ',' || *tp == '!') {
+				bool equivalent = (*tp == '!');
+				cp437 = (char)strtoul(tp + 1, &tp, 16);
+				if (equivalent && unicode_to_cp437(codepoint) != 0)
+					cp437 = unicode_to_cp437(codepoint);
+			} else
+				cp437 = unicode_to_cp437(codepoint);
+			if (*tp != '@')
+				return 0;
+			str = tp + 1;
+		} else if (is_utf8 && (*str & 0x80)) {
+			int len = utf8_getc(str, strlen(str), &codepoint);
+			if (len < 1)
+				return 0;
+			cp437 = unicode_to_cp437(codepoint);
+			str += len;
+		} else
+			cp437 = *str++;
+		spin_frame& f = frame[n++];
+		f = {};
+		f.cp437 = cp437;
+		if (utf8 && codepoint != UNICODE_UNDEFINED) {
+			if (unicode_width(codepoint, 0) != 1
+			    || utf8_putc(f.utf8, sizeof f.utf8 - 1, codepoint) < 1)
+				return 0;
+		} else if (cp437 == 0)
+			return 0;
+		else if (codepoint != UNICODE_UNDEFINED)
+			fallback = true;
+	}
+	if (ms != NULL)
+		*ms = fallback ? fallback_ms : frame_ms;
+	return n;
+}
+
 /****************************************************************************/
 /****************************************************************************/
 char sbbs_t::getkey(int mode)
@@ -63,7 +149,17 @@ char sbbs_t::getkey(int mode)
 				break;  // moving a lightbar: the same spinning cursor
 		// fall-through
 		default:
-			spin_style = sbbs_random(10);
+		{   // a style this terminal can show; an empty one is not used
+			spin_frame frame[SPIN_FRAMES_MAX];
+			int        style[SPIN_STYLES];
+			int        styles = 0;
+			bool       utf8 = (term->charset() == CHARSET_UTF8);
+			for (int i = 0; i < SPIN_STYLES; ++i) {
+				if (spin_frames(text[SpinningCursor0 + i], utf8, frame, SPIN_FRAMES_MAX, NULL) > 0)
+					style[styles++] = i;
+			}
+			spin_style = styles > 0 ? style[sbbs_random(styles)] : -1;
+		}
 	}
 	getkey_last = getkey_wait(mode);
 	return getkey_last;
@@ -74,8 +170,10 @@ char sbbs_t::getkey_wait(int mode)
 	uchar  ch, coldkey;
 	uint   c = sbbs_random(5);
 	time_t last_telnet_cmd = 0;
-	char*  cursor = text[SpinningCursor0  + spin_style];
-	size_t cursors = strlen(cursor);
+
+	spin_frame frame[SPIN_FRAMES_MAX];
+	size_t     frames = 0;
+	unsigned   spin_ms = SPIN_MS;
 
 	if (term->fade_in_ms || term->palette_level < 256)
 		palette_settle();   // never wait for a key with the screen faded out
@@ -93,45 +191,89 @@ char sbbs_t::getkey_wait(int mode)
 	clearabort();
 	if ((sys_status & SS_USERON || action == NODE_DFLT) && !(mode & (K_GETSTR | K_NOSPIN)))
 		mode |= (useron.misc & SPIN);
+	if (mode & K_SPIN) {
+		if (spin_style >= 0)
+			frames = spin_frames(text[SpinningCursor0 + spin_style], term->charset() == CHARSET_UTF8
+			                     , frame, SPIN_FRAMES_MAX, &spin_ms);
+		if (frames == 0)
+			mode &= ~K_SPIN;
+	}
+	// A terminal may draw a Unicode frame wider than one column (as its font
+	// has it), so return to the spinner's column rather than backspacing
+	bool     spin_moves = false;
+	unsigned spin_x = 0;
+	for (size_t i = 0; i < frames; ++i) {
+		if (frame[i].utf8[0] != '\0')
+			spin_moves = term->can_move();
+	}
+	auto spin_goto = [&](unsigned x) {
+		bool optimize_gotoxy = term->optimize_gotoxy;
+		term->optimize_gotoxy = false;  // the cursor isn't where it's tracked after a wide frame
+		term->gotoxy(x + 1, term->row + 1);
+		term->optimize_gotoxy = optimize_gotoxy;
+	};
+	auto spin_erase = [&]() {
+		if (spin_moves) {
+			spin_goto(spin_x);
+			// and the next column, should the frame have been wide
+			bputs(spin_x + 2 < term->cols ? "  " : " ");
+			spin_goto(spin_x);
+			return;
+		}
+#if defined SPINNING_CURSOR_OVER_HARDWARE_CURSOR
+		bputs(" \b");
+#else
+		term->backspace();
+#endif
+	};
 	reset_pause();
 	getkey_last_activity = time(NULL);
 	if ((mode & K_LIGHTBAR) && term->mnebar_sel < 0)
 		mnebar_select_default(term->mnebars, term->mnebar_sel);
 	hover_tracking hover(term, nullptr, (mode & K_LIGHTBAR) && !term->mnebars.empty());
+	spin_x = term->column;
 #if !defined SPINNING_CURSOR_OVER_HARDWARE_CURSOR
 	if (mode & K_SPIN)
 		outchar(' ');
 #endif
 	do {
 		if (sys_status & SS_ABORT) {
-			if (mode & K_SPIN) {
-#if defined SPINNING_CURSOR_OVER_HARDWARE_CURSOR
-				bputs(" \b");
-#else
-				term->backspace();
-#endif
-			}
+			if (mode & K_SPIN)
+				spin_erase();
 			return 0;
 		}
 
 		if (mode & K_SPIN) {
+			const spin_frame& f = frame[(c++) % frames];
+			if (spin_moves)
+				spin_goto(spin_x);
 #if !defined SPINNING_CURSOR_OVER_HARDWARE_CURSOR
-			outchar('\b');
+			else
+				outchar('\b');
 #endif
-			outchar(cursor[(c++) % cursors]);
+			if (*f.utf8 != '\0')
+				term_out(f.utf8);
+			else
+				outchar(f.cp437);
 #if defined SPINNING_CURSOR_OVER_HARDWARE_CURSOR
-			outchar('\b');
+			if (spin_moves)
+				spin_goto(spin_x);
+			else
+				outchar('\b');
+#else
+			if (spin_moves)
+				spin_goto(spin_x + 1);
 #endif
 		}
 		if (term->pulse_color >= 0 || !term->marquees.empty()) {
-			uint64_t until = xp_timer64() + (mode & K_SPIN ? 200 : 1000);
+			uint64_t until = xp_timer64() + (mode & K_SPIN ? spin_ms : 1000);
 			do {
 				palette_pulse_step();
 				marquee_step();
 				ch = inkey(mode & ~K_LIGHTBAR, 50);
 			} while (ch == 0 && online && !(sys_status & SS_ABORT) && xp_timer64() < until);
 		} else
-			ch = inkey(mode & ~K_LIGHTBAR, mode & K_SPIN ? 200:1000);
+			ch = inkey(mode & ~K_LIGHTBAR, mode & K_SPIN ? spin_ms : 1000);
 		if (sys_status & SS_ABORT)
 			continue;   // erase the spinning cursor (above) before returning
 		now = time(NULL);
@@ -149,13 +291,13 @@ char sbbs_t::getkey_wait(int mode)
 					ch = TERM_KEY_RIGHT;    // Tab acts as Right-arrow unless it is a command key
 				if (ch == TERM_KEY_LEFT || ch == TERM_KEY_RIGHT) {
 					if (mode & K_SPIN)
-						term->backspace();
+						spin_erase();
 					mnebar_move(term->mnebars, term->mnebar_sel, ch);
 					continue;
 				}
 				if (mnebar_choose(term->mnebars, term->mnebar_sel, (char*)&ch, mode)) {
 					if (mode & K_SPIN)
-						term->backspace();
+						spin_erase();
 					return ch;
 				}
 				if (!term->click_sounded && mnebar_has_cmd(term->mnebars, ch))
@@ -167,13 +309,8 @@ char sbbs_t::getkey_wait(int mode)
 				continue;
 			if (mode & K_NOEXASC && ch & 0x80)
 				continue;
-			if (mode & K_SPIN) {
-#if defined SPINNING_CURSOR_OVER_HARDWARE_CURSOR
-				bputs(" \b");
-#else
-				term->backspace();
-#endif
-			}
+			if (mode & K_SPIN)
+				spin_erase();
 			if (mode & K_COLD && ch > ' ' && useron.misc & COLDKEYS) {
 				if (mode & K_UPPER)
 					outchar(toupper(ch));

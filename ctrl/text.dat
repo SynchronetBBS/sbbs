@@ -1038,15 +1038,18 @@
 "Enable mouse support"                                                      831 MouseTerminalQ
 "(mouse) "                                                                  832 TerminalMouse
 "->)\xb3(<-<(\xb3)>"                                                        833 SpinningCursor0
-"\xb3/\xc4\\"                                                               834 SpinningCursor1
-"\xb3\\\xc4/"                                                               835 SpinningCursor2
+"@U+2801:\xb3@@U+2808:/@@U+2810:\xc4@@U+2820:\\@"\                          834 SpinningCursor1
+    "@U+2880:\xb3@@U+2840:/@@U+2804:\xc4@@U+2802:\\@"
+"@U+2801:\xb3@@U+2802:\\@@U+2804:\xc4@@U+2840:/@"\                          835 SpinningCursor2
+    "@U+2880:\xb3@@U+2820:\\@@U+2810:\xc4@@U+2808:/@"
 "\xb0\xb1\xb2\xdb\xb2\xb1"                                                  836 SpinningCursor3
 "-=\xf0="                                                                   837 SpinningCursor4
-"\xda\xc0\xd9\xbf"                                                          838 SpinningCursor5
-"\xda\xbf\xd9\xc0"                                                          839 SpinningCursor6
-"\xdc\xde\xdf\xdd"                                                          840 SpinningCursor7
-"\xdc\xdd\xdf\xde"                                                          841 SpinningCursor8
-"\xfa\xf9\xfe\xf9"                                                          842 SpinningCursor9
+"@U+25DC:\xda@@U+25DF:\xc0@@U+25DE:\xd9@@U+25DD:\xbf@"                      838 SpinningCursor5
+"@U+25DC:\xda@@U+25DD:\xbf@@U+25DE:\xd9@@U+25DF:\xc0@"                      839 SpinningCursor6
+"@U+2596:\xdc@@U+2597:\xde@@U+259D:\xdf@@U+2598:\xdd@"                      840 SpinningCursor7
+"@U+2597:\xdc@@U+2596:\xdd@@U+2598:\xdf@@U+259D:\xde@"                      841 SpinningCursor8
+"@U+00B7:\xfa@@U+2218:\xf9@@U+25CB:\xfe@@U+25CE:\xf9@"\                     842 SpinningCursor9
+    "@U+25CF:\xfa@@U+25CE:\xf9@@U+25CB:\xfe@@U+2218:\xf9@"
 "\1_\1b\1h[\1c@CHECKMARK@\1b] \1yTerminal columns "\                        843 HowManyColumns
     "[\1wAuto\1y]: \1n"
 "\1[\1n\1mInternet mail sent to \1h%s\1n\r\n"                               844 InternetMailSent
