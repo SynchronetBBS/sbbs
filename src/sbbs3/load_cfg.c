@@ -566,7 +566,7 @@ bool read_attr_cfg(scfg_t* cfg, char* error, size_t maxerrlen)
 	memset(cfg->rainbow, 0, sizeof cfg->rainbow);
 	parse_attr_str_list(cfg, cfg->rainbow, LEN_RAINBOW, value);
 
-	iniGetString(ini, ROOT_SECTION, "pulse", "YH,CH,MH,GH,RH,WH,BH,Y,C,M,G,R,W,B", value);
+	iniGetString(ini, ROOT_SECTION, "pulse", "YH,CH,MH,GH,RH,WH,BH,Y,C,M,G,R,W", value);
 	memset(cfg->pulse_colors, 0, sizeof cfg->pulse_colors);
 	parse_attr_str_list(cfg, cfg->pulse_colors, (int)(sizeof cfg->pulse_colors / sizeof cfg->pulse_colors[0]) - 1, value);
 	iniFreeStringList(ini);
