@@ -1006,9 +1006,13 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 		if (in) {
 			if (palette_fade(0, 0))
 				term->fade_in_ms = ms ? ms : 1;
-		} else if (palette_fade(0, ms)) {
-			term->fade_cleared = true;
-			reset_pause();  // nothing visible to read: a clear screen needn't pause
+		} else {
+			if (term->fade_in_ms)
+				palette_settle();   // fade in what's displayed so far, then out
+			if (palette_fade(0, ms)) {
+				term->fade_cleared = true;
+				reset_pause();  // nothing visible to read: a clear screen needn't pause
+			}
 		}
 		return nulstr;
 	}
@@ -1441,6 +1445,8 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 	}
 
 	if (strncmp(sp, "DELAY:", 6) == 0) { // PCBoard
+		if (term->fade_in_ms)
+			palette_settle();   // the delay is for seeing what's displayed so far
 		mswait(atoi(sp + 6) * 100);
 		return nulstr;
 	}

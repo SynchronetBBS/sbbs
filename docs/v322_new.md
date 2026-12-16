@@ -47,7 +47,9 @@
   xterm): `@FADEIN@` blacks out the colors and fades them in once the rest
   of the file is displayed. `@FADEOUT@` doesn't pause (precede it with
   `@PAUSE@` for that), nor does a clear screen after it. The user's own
-  colors are read at logon and restored at the next clear screen or prompt
+  colors are read at logon and restored at the next clear screen or prompt.
+  A pending fade-in finishes first at a `@FADEOUT@` or `@DELAY:n@`, so
+  `@FADEIN@`...`@DELAY:30@@FADEOUT@` shows a screen for 3 seconds
 - New `@PULSE:<color>@` @-code (optionally `:milliseconds`, 1500 by
   default) pulses the brightness of one color, given as in `attr.ini` (e.g.
   `@PULSE:HM@` for bright magenta), while waiting for a key, on the same
