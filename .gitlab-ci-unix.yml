@@ -7,6 +7,15 @@ spec:
     os:
     platform:
     tagname:
+    # Runner 16.8 lacks the empty strategy. Its fork jobs use a native clone
+    # from the platform's local repository instead.
+    source_strategy:
+      default: "$SBBS_PIPELINE_CHECKOUT"
+    package_strategy:
+      default: empty
+    storage_sensitive:
+      type: boolean
+      default: false
     cross_platform:
       default: 'no'
     build_flags:
@@ -61,10 +70,100 @@ spec:
   extends: .rules
   tags:
     - "$[[ inputs.tagname ]]"
+  variables:
+    SBBS_PIPELINE_DIR: "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}"
+    GIT_STRATEGY: "$[[ inputs.source_strategy ]]"
+  hooks:
+    pre_get_sources_script:
+      - |
+        if [ "$GIT_STRATEGY" = clone ] && [ "${CI_PROJECT_PATH:?}" != main/sbbs ]; then
+          # Limit the rewrite to Runner's source stage. Its normal checkout,
+          # artifact ordering and end-of-job clone removal remain in effect.
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="url.file://${SBBS_PIPELINE_DIR:?}/git.insteadOf"
+          export GIT_CONFIG_VALUE_0="${CI_REPOSITORY_URL:?}"
+          export GIT_ALLOW_PROTOCOL=file
+          # Let fetch and checkout read the shared objects directly. Otherwise
+          # upload-pack creates a second full pack in each concurrent slot.
+          export GIT_ALTERNATE_OBJECT_DIRECTORIES="$SBBS_PIPELINE_DIR/git/objects"
+        fi
+  before_script:
+    - |
+      if [ "$GIT_STRATEGY" = empty ]; then
+        # Runner has already restored caches and artifacts in this worktree.
+        # Give each job its own index and preserve files supplied by dependencies.
+        git init --quiet
+        printf '%s\n' "${SBBS_PIPELINE_DIR:?}/git/objects" > .git/objects/info/alternates
+        if [ -f "$SBBS_PIPELINE_DIR/git/shallow" ]; then cp "$SBBS_PIPELINE_DIR/git/shallow" .git/shallow; fi
+        cp "$SBBS_PIPELINE_DIR/git/packed-refs" .git/packed-refs
+        git remote add origin "${CI_PROJECT_URL:?}.git"
+        git update-ref --no-deref HEAD "${CI_COMMIT_SHA:?}"
+        git read-tree HEAD
+        git ls-files --deleted -z | git checkout-index -z --stdin
+      elif [ "$GIT_STRATEGY" = clone ] && [ "${CI_PROJECT_PATH:?}" != main/sbbs ]; then
+        # The source hook's environment ends before the build script starts.
+        printf '%s\n' "${SBBS_PIPELINE_DIR:?}/git/objects" > .git/objects/info/alternates
+        if [ "${GIT_CHECKOUT:-true}" = false ]; then
+          # The native BSD library jobs only build from src and 3rdp. Avoid
+          # materializing the door sources and prebuilt Windows SDKs in each slot.
+          git update-ref --no-deref HEAD "${CI_COMMIT_SHA:?}"
+          git config core.sparseCheckout true
+          mkdir -p .git/info
+          printf '%s\n' '/*' '!/*/' '/src/' '!/src/doors/' '/3rdp/' '!/3rdp/win*.release/' > .git/info/sparse-checkout
+          git read-tree -mu HEAD
+        fi
+      fi
+      if [ "${CI_PROJECT_PATH:?}" != main/sbbs ] && [ "$[[ inputs.storage_sensitive ]]" = true ]; then
+        export CCACHE_READONLY=1 CCACHE_NOSTATS=1 CCACHE_TEMPDIR="$CI_PROJECT_DIR/.ccache-tmp"
+        mkdir -p "$CCACHE_TEMPDIR"
+      fi
+
+# The platform already shares its pipeline archives between runner slots.
+# Publish Git objects there once, without copying remote credentials or hooks.
+"$[[ inputs.os ]]-$[[ inputs.platform ]] [checkout]":
+  extends: .$[[ inputs.os ]]
+  stage: build
+  variables:
+    GIT_STRATEGY: clone
+    GIT_CHECKOUT: "false"
+  hooks:
+    pre_get_sources_script: []
+  before_script: []
+  script:
+    - |
+      git cat-file -e "${CI_COMMIT_SHA:?}^{commit}"
+      if [ ! -d "${SBBS_PIPELINE_DIR:?}/git" ]; then
+        mkdir -p "$SBBS_PIPELINE_DIR"
+        staging=$(mktemp -d "$SBBS_PIPELINE_DIR/git.XXXXXX")
+        git pack-refs --all
+        cp .git/packed-refs "$staging/"
+        if [ -f .git/shallow ]; then cp .git/shallow "$staging/"; fi
+        mv .git/objects "$staging/"
+        git init --bare --quiet --template= "$staging"
+        git --git-dir="$staging" update-ref --no-deref HEAD "$CI_COMMIT_SHA"
+        git --git-dir="$staging" update-ref "refs/pipelines/${CI_PIPELINE_ID:?}" "$CI_COMMIT_SHA"
+        if [ -n "${CI_COMMIT_BRANCH:-}" ]; then
+          git --git-dir="$staging" update-ref "refs/heads/$CI_COMMIT_BRANCH" "$CI_COMMIT_SHA"
+        fi
+        mv "$staging" "$SBBS_PIPELINE_DIR/git"
+      fi
+  rules:
+    - if: '$CI_PROJECT_PATH == "main/sbbs"'
+      when: never
+    - !reference [.rules, rules]
 
 ".$[[ inputs.os ]]-build":
   stage: build
   extends: .$[[ inputs.os ]]
+  needs:
+    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [checkout]"
+      optional: true
+      artifacts: false
+
+".$[[ inputs.os ]]-library":
+  extends: .$[[ inputs.os ]]-build
+  variables:
+    GIT_CHECKOUT: "$SBBS_RUNNER_CHECKOUT"
 
 ".$[[ inputs.os ]]-test":
   stage: test
@@ -82,6 +181,11 @@ spec:
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [sbbs]":
   extends:
     - .$[[ inputs.os ]]-build
+  variables:
+    GIT_STRATEGY: "$[[ inputs.package_strategy ]]"
+    GIT_CHECKOUT: "$SBBS_RUNNER_CHECKOUT"
+    FF_ENABLE_JOB_CLEANUP: "true"
+  before_script: []
   script:
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/sbbs-build${EXTRA_FILENAME}.tgz"
   artifacts:
@@ -171,7 +275,6 @@ spec:
     - .$[[ inputs.os ]]-build
   variables:
     QTMONITOR_VCPKG_REF: "2026.06.01"
-  needs: []
   cache:
     key: "qtmonitor-vcpkg-$CI_JOB_NAME_SLUG"
     paths:
@@ -747,7 +850,7 @@ spec:
 
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [ciolib]":
   extends:
-    - .$[[ inputs.os ]]-build
+    - .$[[ inputs.os ]]-library
   script:
     - cd src/conio
     - touch depend
@@ -775,7 +878,7 @@ spec:
 # then a no-op and pkg-config resolves the system library instead).
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [botan]":
   extends:
-    - .$[[ inputs.os ]]-build
+    - .$[[ inputs.os ]]-library
   script:
     - cd 3rdp/build
     - touch depend
@@ -792,7 +895,7 @@ spec:
 
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [encode]":
   extends:
-    - .$[[ inputs.os ]]-build
+    - .$[[ inputs.os ]]-library
   script:
     - cd src/encode
     - touch depend
@@ -803,7 +906,7 @@ spec:
 
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [gitinfo]":
   extends:
-    - .$[[ inputs.os ]]-build
+    - .$[[ inputs.os ]]-library
   script:
     - cd src/sbbs3
     - touch depend
@@ -814,7 +917,7 @@ spec:
 
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [hash]":
   extends:
-    - .$[[ inputs.os ]]-build
+    - .$[[ inputs.os ]]-library
   script:
     - cd src/hash
     - touch depend
@@ -825,7 +928,7 @@ spec:
 
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [odoors]":
   extends:
-    - .$[[ inputs.os ]]-build
+    - .$[[ inputs.os ]]-library
   script:
     - cd src/odoors
     - touch depend
@@ -842,7 +945,7 @@ spec:
 
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [sftp]":
   extends:
-    - .$[[ inputs.os ]]-build
+    - .$[[ inputs.os ]]-library
   script:
     - cd src/sftp
     - touch depend
@@ -853,7 +956,7 @@ spec:
 
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [smblib]":
   extends:
-    - .$[[ inputs.os ]]-build
+    - .$[[ inputs.os ]]-library
   script:
     - cd src/smblib
     - touch depend
@@ -864,7 +967,7 @@ spec:
 
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [spidermonkey]":
   extends:
-    - .$[[ inputs.os ]]-build
+    - .$[[ inputs.os ]]-library
   script:
     - cd 3rdp/build
     - touch depend
@@ -879,7 +982,7 @@ spec:
 
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [uifc]":
   extends:
-    - .$[[ inputs.os ]]-build
+    - .$[[ inputs.os ]]-library
   script:
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/cryptlib.tgz"
@@ -896,7 +999,7 @@ spec:
 
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [xpdev]":
   extends:
-    - .$[[ inputs.os ]]-build
+    - .$[[ inputs.os ]]-library
   script:
     - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
     - cd src/xpdev
@@ -906,7 +1009,6 @@ spec:
     - mkdir -p "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}"
     - cd ../..
     - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/xpdev.tgz" src/xpdev/*.lib.release* src/xpdev/*.obj.release*/*.o*
-  needs:
 
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [xpdev-test]":
   extends:
@@ -1217,7 +1319,6 @@ spec:
     name: "knkgen-$[[ inputs.os ]]-$[[ inputs.platform ]]"
     paths:
       - "src/doors/knkgen/knkgen"
-  needs: []
 
 # Iron Ox registration key generator.
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [oxgen]":
@@ -1230,7 +1331,6 @@ spec:
     name: "oxgen-$[[ inputs.os ]]-$[[ inputs.platform ]]"
     paths:
       - "src/doors/oxgen/oxgen"
-  needs: []
 
 # Space Dynasty Elite.  The job is named for the directory; the binary the
 # makefile builds is "dynasty".
@@ -1301,7 +1401,6 @@ spec:
       - "src/doors/timeport/timeport"
       - "src/doors/timeport/tp-event"
       - "src/doors/timeport/twenties"
-  needs: []
 
 # The Online Pub.  Its output is suffixed with `uname` (top.Linux,
 # top.FreeBSD, ...), so the globs below also pick up the tracked top.cfg and
@@ -1354,16 +1453,14 @@ spec:
     name: "ytgen-$[[ inputs.os ]]-$[[ inputs.platform ]]"
     paths:
       - "src/doors/ytgen/ytgen"
-  needs: []
 
 ##################
 # termgfx  doors #
 ##################
 # libtermgfx and the doors that link it.  Unlike the ODoors-based doors above,
 # these are CMake projects that build their own dependencies (xpdev, termgfx,
-# and each door's vendored engine) as sub-targets, so they need no *.tgz
-# artifact from the library jobs -- hence `needs: []`, letting them start
-# immediately rather than waiting on the gmake library stage.
+# and each door's vendored engine) as sub-targets. They can start as soon as
+# their platform has source available.
 #
 # Each door is driven through its own build.sh, which is the documented entry
 # point and encodes the door's CMake flags (e.g. syncconquer's
@@ -1390,7 +1487,6 @@ spec:
   variables:
     CMAKE_C_COMPILER_LAUNCHER: ccache
     CMAKE_CXX_COMPILER_LAUNCHER: ccache
-  needs: []
   rules:
     - if: '"$[[ inputs.build_termgfx_doors ]]" == "no"'
       when: never

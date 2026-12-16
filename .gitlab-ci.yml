@@ -5,6 +5,9 @@ variables:
   # starting at once on one runner host occasionally has a fetch refused.
   GET_SOURCES_ATTEMPTS: "3"
   GIT_STRATEGY: fetch
+  SBBS_NATIVE_CHECKOUT: fetch
+  SBBS_RUNNER_CHECKOUT: "true"
+  SBBS_PIPELINE_CHECKOUT: fetch
   FF_ENABLE_JOB_CLEANUP: "false"
 
 # Every job's checkout counts against gitlab.synchro.net's per-IP git rate
@@ -15,11 +18,13 @@ workflow:
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       when: never
-    # Runner removes a clone after uploading artifacts and caches, while it
-    # still owns the slot. Keep reusable checkouts only for main/sbbs.
+    # Runner removes clone and empty job directories after uploading artifacts.
     - if: '$CI_PROJECT_PATH != "main/sbbs"'
       variables:
         GIT_STRATEGY: clone
+        SBBS_NATIVE_CHECKOUT: clone
+        SBBS_RUNNER_CHECKOUT: "false"
+        SBBS_PIPELINE_CHECKOUT: empty
         FF_ENABLE_JOB_CLEANUP: "true"
     - when: always
 
@@ -94,6 +99,9 @@ include:
   - local: '.gitlab-ci-unix.yml'
     inputs:
       os: 'openbsd'
+      source_strategy: "$SBBS_NATIVE_CHECKOUT"
+      package_strategy: "$SBBS_NATIVE_CHECKOUT"
+      storage_sensitive: true
       platform: 'amd64'
       tagname: 'OpenBSD'
       build_flags: 'CC="ccache cc" CXX="ccache c++" RELEASE=1 NO_ABSOLUTE_RPATH=1'
@@ -102,6 +110,9 @@ include:
   - local: '.gitlab-ci-unix.yml'
     inputs:
       os: 'netbsd'
+      source_strategy: "$SBBS_NATIVE_CHECKOUT"
+      package_strategy: "$SBBS_NATIVE_CHECKOUT"
+      storage_sensitive: true
       platform: 'amd64'
       tagname: 'NetBSD'
       build_flags: 'CC="ccache cc" CXX="ccache c++" RELEASE=1 USE_SYSTEM_CURSES=1 NO_ABSOLUTE_RPATH=1'
@@ -117,6 +128,7 @@ include:
   - local: '.gitlab-ci-unix.yml'
     inputs:
       os: 'raspberrypi'
+      storage_sensitive: true
       platform: 'arm64'
       tagname: 'RaspberryPi'
       build_flags: 'CC="ccache cc" CXX="ccache c++" RELEASE=1 NO_ABSOLUTE_RPATH=1'
@@ -150,6 +162,7 @@ include:
   - local: '.gitlab-ci-unix.yml'
     inputs:
       os: "alpine-linux"
+      storage_sensitive: true
       platform: "x64"
       tagname: "alpine-linux"
       build_flags: 'CC="ccache cc" CXX="ccache c++" RELEASE=1 NO_ABSOLUTE_RPATH=1'
@@ -178,6 +191,7 @@ include:
   - local: '.gitlab-ci-unix.yml'
     inputs:
       os: 'darwin-aarch64'
+      storage_sensitive: true
       platform: 'aarch64'
       tagname: 'macOS-aarch64'
       gnu_make: 'make'
@@ -188,6 +202,7 @@ include:
   - local: '.gitlab-ci-unix.yml'
     inputs:
       os: 'darwin-x86'
+      storage_sensitive: true
       platform: 'x86'
       tagname: 'macOS-x86'
       gnu_make: 'make'
@@ -199,7 +214,7 @@ include:
   tags: [Linux]
   image: gcc
   stage: test
-  extends: .rules
+  extends: .linux-test
   script:
     - cd src/sbbs3
     - export LD_LIBRARY_PATH=$(realpath *.lib.release)
@@ -210,12 +225,11 @@ include:
   tags: [Linux]
   image: gcc
   stage: test
-  extends: .rules
+  extends: .linux-build
   script:
     - mkdir sbbs
     - cd sbbs
     - make -f ../install/install-sbbs.mk NOCAP=1 REPODIR=$(realpath ..) CC="ccache cc" CXX="ccache c++"
-  needs: []
 
 # Settings shared by every Windows job below, all of which drive MSBuild.
 #
