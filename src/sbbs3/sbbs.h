@@ -844,6 +844,8 @@ public:
 	void lightbar_sound(int text_id);
 	bool palette_fade(unsigned level, unsigned ms);
 	void palette_settle(void);
+	bool palette_pulse(int color, unsigned period_ms = 1500);
+	void palette_pulse_step(void);
 	unsigned putmsg_depth = 0;
 	bool cache_sound(const char* fname);
 	void	clearvars(csi_t *bin);

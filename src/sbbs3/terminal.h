@@ -98,6 +98,10 @@ public:
 	unsigned palette_level{256}; // the 16 colors' brightness now: 0 (black) to 256 (the user's colors)
 	unsigned fade_in_ms{0};      // a fade-in (@FADEIN@) to run when the display ends
 	bool     fade_cleared{false}; // restore the palette at the next clear screen (@FADEOUT@)
+	int      pulse_color{-1};    // palette entry (0-15, ANSI order) pulsing while waiting for a key, or -1
+	unsigned pulse_period{1500}; // milliseconds per pulse cycle
+	uint64_t pulse_start{0};
+	uint64_t pulse_last{0};
 	unsigned lncntr{0};                /* Line Counter - for PAUSE */
 	unsigned latr{ANSI_NORMAL};        /* Starting attribute of line buffer */
 	uint32_t curatr{ANSI_NORMAL};      /* Current Text Attributes Always */
@@ -227,7 +231,8 @@ public:
 	    colors{t->colors}, palette_ext{t->palette_ext},
 	    palette{t->palette}, palette_known{t->palette_known}, palette_rgb{t->palette_rgb},
 	    palette_level{t->palette_level}, fade_in_ms{t->fade_in_ms},
-	    fade_cleared{t->fade_cleared}, lncntr{t->lncntr}, latr{t->latr}, curatr{t->curatr},
+	    fade_cleared{t->fade_cleared}, pulse_color{t->pulse_color}, pulse_period{t->pulse_period},
+	    pulse_start{t->pulse_start}, pulse_last{t->pulse_last}, lncntr{t->lncntr}, latr{t->latr}, curatr{t->curatr},
 	    lbuflen{t->lbuflen}, mouse_mode{t->mouse_mode}, pause_hotspot{t->pause_hotspot},
 	    suspend_lbuf{t->suspend_lbuf},
 	    mouse_hotspots{t->mouse_hotspots}, sbbs{t->sbbs}, flags_{get_flags(t->sbbs)},
@@ -265,7 +270,8 @@ public:
 	    colors{t->colors}, palette_ext{t->palette_ext},
 	    palette{t->palette}, palette_known{t->palette_known}, palette_rgb{t->palette_rgb},
 	    palette_level{t->palette_level}, fade_in_ms{t->fade_in_ms},
-	    fade_cleared{t->fade_cleared}, lncntr{t->lncntr}, latr{t->latr}, curatr{t->curatr},
+	    fade_cleared{t->fade_cleared}, pulse_color{t->pulse_color}, pulse_period{t->pulse_period},
+	    pulse_start{t->pulse_start}, pulse_last{t->pulse_last}, lncntr{t->lncntr}, latr{t->latr}, curatr{t->curatr},
 	    lbuflen{t->lbuflen}, mouse_mode{t->mouse_mode}, pause_hotspot{t->pause_hotspot},
 	    suspend_lbuf{t->suspend_lbuf},
 	    mouse_hotspots{listPtrInit(0)}, sbbs{sbbsptr}, flags_{get_flags(t->sbbs)},

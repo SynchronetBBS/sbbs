@@ -477,6 +477,8 @@ void ANSI_Terminal::clearscreen()
 	clear_hotspots();
 	sbbs->term_out("\x1b[2J\x1b[H");    /* clear screen, home cursor */
 	lastcrcol = 0;
+	if (pulse_color >= 0)
+		sbbs->palette_pulse(-1);
 	if (fade_cleared && !fade_in_ms)
 		sbbs->palette_fade(256, 0);    // after @FADEOUT@: the screen is blank now
 }

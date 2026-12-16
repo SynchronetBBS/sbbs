@@ -24,6 +24,7 @@
 #include "unicode.h"
 #include "petdefs.h"
 #include "cp437defs.h"
+#include <math.h>
 
 char* sbbs_t::auto_utf8(const char* str, int& mode)
 {
@@ -1316,15 +1317,31 @@ void sbbs_t::progress(const char* text, int count, int total, int interval)
 /* 'level' (0 = black, 256 = the user's colors) over 'ms' milliseconds		*/
 /* Returns false if the terminal's palette can't be changed					*/
 /****************************************************************************/
-bool sbbs_t::palette_fade(unsigned level, unsigned ms)
+// The user's color (0xRRGGBB) for palette entry 'i' (0-15), as reported at logon,
+// else the CGA color. Palette entries are in ANSI (SGR 30-37) order, not attribute order.
+static uint32_t palette_color(Terminal* term, unsigned i)
 {
-	// The CGA colors for any entry the terminal didn't report. Palette entries
-	// are in ANSI (SGR 30-37) order, not attribute order.
 	static const uint32_t cga[16] = {
 		0x000000, 0xAA0000, 0x00AA00, 0xAA5500, 0x0000AA, 0xAA00AA, 0x00AAAA, 0xAAAAAA,
 		0x555555, 0xFF5555, 0x55FF55, 0xFFFF55, 0x5555FF, 0xFF55FF, 0x55FFFF, 0xFFFFFF,
 	};
 
+	return (term->palette_known & (1 << i)) ? term->palette_rgb[i] : cga[i & 15];
+}
+
+// Appends ";<i>;rgb:RR/GG/BB" for palette entry 'i' at brightness 'level' (0-256)
+static int palette_entry_str(Terminal* term, unsigned i, int level, char* str, size_t size)
+{
+	uint32_t rgb = palette_color(term, i);
+
+	return snprintf(str, size, ";%u;rgb:%02x/%02x/%02x", i
+	                , ((rgb >> 16) & 0xff) * level / 256
+	                , ((rgb >> 8) & 0xff) * level / 256
+	                , (rgb & 0xff) * level / 256);
+}
+
+bool sbbs_t::palette_fade(unsigned level, unsigned ms)
+{
 	if (!term->palette || !term->supports(ANSI))
 		return false;
 	if (level > 256)
@@ -1342,13 +1359,8 @@ bool sbbs_t::palette_fade(unsigned level, unsigned ms)
 		int  lvl = from + (((int)level - from) * (int)step) / (int)steps;
 		char seq[512];
 		int  len = snprintf(seq, sizeof seq, "\x1b]4");
-		for (unsigned i = 0; i < 16; i++) {
-			uint32_t rgb = (term->palette_known & (1 << i)) ? term->palette_rgb[i] : cga[i];
-			len += snprintf(seq + len, sizeof seq - len, ";%u;rgb:%02x/%02x/%02x", i
-			                , ((rgb >> 16) & 0xff) * lvl / 256
-			                , ((rgb >> 8) & 0xff) * lvl / 256
-			                , (rgb & 0xff) * lvl / 256);
-		}
+		for (unsigned i = 0; i < 16; i++)
+			len += palette_entry_str(term, i, lvl, seq + len, sizeof seq - len);
 		snprintf(seq + len, sizeof seq - len, "\x1b\\");
 		term_out(seq);
 		if (step < steps)
@@ -1371,4 +1383,56 @@ void sbbs_t::palette_settle(void)
 	term->fade_in_ms = 0;
 	if (term->palette_level < 256)
 		palette_fade(256, ms);
+}
+
+/****************************************************************************/
+/* Pulses foreground attribute color 'color' (0-15) while waiting for a	*/
+/* key, or stops the pulse (and restores it) when 'color' is negative		*/
+/* Returns false if the terminal's palette can't be changed					*/
+/****************************************************************************/
+bool sbbs_t::palette_pulse(int color, unsigned period_ms)
+{
+	if (!term->palette || !term->supports(ANSI))
+		return false;
+	if (color >= 0) {
+		static const int ansi[8] = { 0, 4, 2, 6, 1, 5, 3, 7 };    // attribute -> palette entry
+		color = ansi[color & 7] | (color & 8);
+	}
+	int old = term->pulse_color;
+	term->pulse_color = -1;
+	if (old >= 0 && old != color) {
+		char seq[64];
+		int  len = snprintf(seq, sizeof seq, "\x1b]4");
+		len += palette_entry_str(term, old, term->palette_level, seq + len, sizeof seq - len);
+		snprintf(seq + len, sizeof seq - len, "\x1b\\");
+		term_out(seq);
+	}
+	if (color >= 0) {
+		term->pulse_color = color;
+		term->pulse_period = period_ms < 200 ? 200 : period_ms;
+		if (old != term->pulse_color)
+			term->pulse_start = xp_timer64();
+	}
+	return true;
+}
+
+/****************************************************************************/
+/* Steps a pulse (palette_pulse) along, if one is due						*/
+/****************************************************************************/
+void sbbs_t::palette_pulse_step(void)
+{
+	if (term->pulse_color < 0 || term->palette_level < 256)
+		return;
+	uint64_t now = xp_timer64();
+	if (now - term->pulse_last < 50)
+		return;
+	term->pulse_last = now;
+	// Brightness follows a cosine from 100% down to 35% and back
+	double phase = (double)((now - term->pulse_start) % term->pulse_period) / term->pulse_period;
+	int    level = (int)(256 * (0.675 + 0.325 * cos(2 * 3.14159265358979 * phase)));
+	char   seq[64];
+	int    len = snprintf(seq, sizeof seq, "\x1b]4");
+	len += palette_entry_str(term, term->pulse_color, level, seq + len, sizeof seq - len);
+	snprintf(seq + len, sizeof seq - len, "\x1b\\");
+	term_out(seq);
 }

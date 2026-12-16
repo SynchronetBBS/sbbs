@@ -48,6 +48,11 @@
   of the file is displayed. `@FADEOUT@` doesn't pause (precede it with
   `@PAUSE@` for that), nor does a clear screen after it. The user's own
   colors are read at logon and restored at the next clear screen or prompt
+- New `@PULSE:<color>@` @-code (optionally `:milliseconds`, 1500 by
+  default) pulses the brightness of one color, given as in `attr.ini` (e.g.
+  `@PULSE:HM@` for bright magenta), while waiting for a key, on the same
+  terminals; every character in that color pulses. A clear screen or
+  `@PULSE:OFF@` stops it
 - New user setting (Terminal settings in the user defaults menu) to
   suppress BBS-initiated sound, covering both the terminal bell and the
   new audio @-codes
@@ -1839,8 +1844,9 @@
   reporting support (`1` yes, `0` no, `-1` no reply)
 - New `console.colors`: the number of colors the terminal was detected to
   support (`16`, `256` or `16777216`)
-- New `console.palette`, `console.fade_in()` and `console.fade_out()`: fade
-  the screen by changing the terminal's palette, where it can be changed
+- New `console.palette`, `console.fade_in()`, `console.fade_out()` and
+  `console.pulse()`: fade the screen or pulse a color by changing the
+  terminal's palette, where it can be changed
 - New `console.key_clicked`: the last key read was put in the input by a
   mouse click on a hot-spot
 - New `console.get_hover()` and `KEY_HOVER` (`load/key_defs.js`): while

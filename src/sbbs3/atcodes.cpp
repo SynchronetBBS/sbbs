@@ -493,7 +493,7 @@ static bool atcode_acts(const char* sp)
 		"SHOW:", "HOT:", "MNE:", "RAINBOW:", "SOUND:", "MUSIC:", "CACHE_AUDIO:",
 		"MUSICVOL:", "MUSICOFF:", "WAIT:", "FILL:", "POS:", "DELAY:", "BPS:",
 		"SETSTR:", "EXEC:", "MOD:", "EXEC_XTRN:", "MENU:", "CONDMENU:", "TYPE:",
-		"INCLUDE:", "UP:", "DOWN:", "LEFT:", "RIGHT:", "GOTOXY:", "FADEIN:", "FADEOUT:",
+		"INCLUDE:", "UP:", "DOWN:", "LEFT:", "RIGHT:", "GOTOXY:", "FADEIN:", "FADEOUT:", "PULSE:",
 	};
 
 	for (const char* code : codes) {
@@ -1002,6 +1002,20 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 				term->fade_in_ms = ms ? ms : 1;
 		} else if (palette_fade(0, ms))
 			term->fade_cleared = true;
+		return nulstr;
+	}
+
+	// PULSE:<attr>[:ms] pulses that foreground color (attr.ini letters, e.g. "HM")
+	// while waiting for a key; PULSE:OFF stops it
+	if (strncmp(sp, "PULSE:", 6) == 0) {
+		if (stricmp(sp + 6, "OFF") == 0)
+			palette_pulse(-1);
+		else {
+			char*    endptr;
+			uint     atr = strtoattr(&cfg, sp + 6, &endptr);
+			unsigned ms = (*endptr == ':') ? (unsigned)strtoul(endptr + 1, NULL, 10) : 1500;
+			palette_pulse(atr & 0x0f, ms ? ms : 1500);
+		}
 		return nulstr;
 	}
 

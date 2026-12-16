@@ -103,7 +103,14 @@ char sbbs_t::getkey(int mode)
 			outchar('\b');
 #endif
 		}
-		ch = inkey(mode & ~K_LIGHTBAR, mode & K_SPIN ? 200:1000);
+		if (term->pulse_color >= 0) {
+			uint64_t until = xp_timer64() + (mode & K_SPIN ? 200 : 1000);
+			do {
+				palette_pulse_step();
+				ch = inkey(mode & ~K_LIGHTBAR, 50);
+			} while (ch == 0 && online && !(sys_status & SS_ABORT) && xp_timer64() < until);
+		} else
+			ch = inkey(mode & ~K_LIGHTBAR, mode & K_SPIN ? 200:1000);
 		if (sys_status & SS_ABORT)
 			continue;   // erase the spinning cursor (above) before returning
 		now = time(NULL);
