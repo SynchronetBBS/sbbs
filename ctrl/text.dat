@@ -53,10 +53,10 @@
     "\1h%s\1n\r\n"
 "\1n\1m\r\nMail forwarded to \1h%s\1n\r\n"                                  041 Forwarded
 "\1b\1hAuto message by: \1c%s\1b on %s\1n\r\n\r\n"                          042 AutoMsgBy
-"\1?Auto Message ~Read, ~Write, or [~@Quit@]: "                            043 AutoMsg
+"\1?Auto Message ~Read, ~Write, or [~@Quit@]: "                             043 AutoMsg
 "\1n\r\nYou can't write to the auto-message.\r\n"                           044 R_AutoMsg
-"\1n\1?You have no %s.\r\n"                                                045 NoMailWaiting
-"\1_\1?\1q\1UMail Waiting (%s first):\r\n\r\n"                             046 MailWaitingLstHdr
+"\1n\1?You have no %s.\r\n"                                                 045 NoMailWaiting
+"\1_\1?\1q\1UMail Waiting (%s first):\r\n\r\n"                              046 MailWaitingLstHdr
 "\1U%4d \1u%-25.25s \1U%c\1u %s\r\n"                                        047 MailWaitingLstFmt
 "\1_\r\n\1y\1hStart with number [\1w%u\1y]: \1w"                            048 StartWithN
 "\r\n\1n\1c\xfe \1b\1hReading E-mail \1n\1c\xfe \1b\1h(\1w\1`?\1b=Menu)"\   049 ReadingMail
@@ -75,7 +75,7 @@
 "\r\n\1_\1b\1hForward mail to\1\\: \1w"                                     056 ForwardMailTo
 "Save/Append message to another file"                                       057 SaveMsgToFile
 "\1_\1y\1hPath/Filename to write to\1\\: \1n"                               058 FileToWriteTo
-"\1n\1?You have no sent messages pending.\r\n"                             059 NoMailSent
+"\1n\1?You have no sent messages pending.\r\n"                              059 NoMailSent
 "\r\n\1q\1UMail that you've sent still pending (%s first):"\                060 MailSentLstHdr
     "\r\n\r\n\1n"
 "\1n\r\n\1c\xfe \1h\1bReading Sent E-mail \1n\1c\xfe \1h\1b"\               061 ReadingSentMail
@@ -151,7 +151,7 @@
 "\r\n\1w\1hMessage Scan "                                                   116 MessageScan
 "\1n\1c(\1h%u \1n\1csub-boards)\1h\1w complete.\r\n"                        117 MessageScanComplete
 "\1r\1iaborted.\1n\r\n"                                                     118 MessageScanAborted
-"\1?Log off"                                                               119 LogOffQ
+"\1?Log off"                                                                119 LogOffQ
 "\r\nYou can't post on this sub.\r\n"                                       120 CantPostOnSub
 "\1n\1?\1mSending message to \1h%s\r\n"                                     121 SendingMessageToUser
 "\r\n\1r\1hNo other active nodes.\1n\r\n"                                   122 NoOtherActiveNodes
@@ -492,9 +492,9 @@
 "\r\n\1m\1hChecking Slots@ELLIPSIS@"                                        395 CheckingSlots
 "\1n\1h%-32.32s\1n\1m%-30.30s\1h%-8.8s \1n\1m%-8.8s\r\n"                    396 UserListFmt
 "\1[\1h\1w%d\1b total users.        \r\n"                                   397 NTotalUsers
-"\1w%d \1busers with access \1\\to current sub-board.\r\n"                   398 NUsersOnCurSub
-"\1w%d \1busers with access \1\\to current directory.\r\n"                   399 NUsersOnCurDir
-"\1?\1-\1cCurrent New-Scan date/time\1\\: \1h"                             400 NScanDate
+"\1w%d \1busers with access \1\\to current sub-board.\r\n"                  398 NUsersOnCurSub
+"\1w%d \1busers with access \1\\to current directory.\r\n"                  399 NUsersOnCurDir
+"\1?\1-\1cCurrent New-Scan date/time\1\\: \1h"                              400 NScanDate
 "\1y\1hYear: \1w"                                                           401 NScanYear
 "  \1yMonth: \1w"                                                           402 NScanMonth
 "  \1yDay: \1w"                                                             403 NScanDay
@@ -775,7 +775,7 @@
 "\1?\1UDirectory Information:\r\n\r\n\1n"                                   611 DirInfoHdr
 "\1n\1h\1bDescription \1n\1b:\1h \1c%s\r\n"                                 612 DirInfoLongName
 "\1n\1h\1bName        \1n\1b:\1h \1c%s\r\n"                                 613 DirInfoShortName
-"\1n\1h\1bFile Types  \1n\1b:\1h \1\\\1c%s\r\n"                              614 DirInfoAllowedExts
+"\1n\1h\1bFile Types  \1n\1b:\1h \1\\\1c%s\r\n"                             614 DirInfoAllowedExts
 "\1n\1h\1bMax Files   \1n\1b:\1h \1c%u\r\n"                                 615 DirInfoMaxFiles
 ""                                                                          616 DirInfoViewFileQ
 "\1n\r\nNo NetMail allowed.\r\n"                                            617 NoNetMailAllowed
@@ -788,7 +788,7 @@
 "\r\n~Directory: @DIR@, ~Library: @LIB@, ~@Quit@, or [~@All@]: "            622 DirLibOrAll
 "\r\n\1_\1y\1hEnter path\1\\: "                                             623 EnterPath
 "\1?Display extended file information"                                      624 DisplayExtendedFileInfoQ
-"\1?Display Subjects Only"                                                 625 DisplaySubjectsOnlyQ
+"\1?Display Subjects Only"                                                  625 DisplaySubjectsOnlyQ
 "\r\nEcho is now %s \r\n"                                                   626 EchoIsNow
 "\r\n\1n\1y\1hPrivate Chat - \1bCtrl-C to Quit\1n\r\n\r\n"                  627 WelcomeToPrivateChat
 "\r\n\1uUploading \1h%s.REP\r\n"                                            628 UploadingREP
@@ -811,7 +811,7 @@
 "\1[\1>"                                                                    643 SearchedForDupes
 "\1n\1hYour account will expire in \1r\1i%d\1n\1h days.\r\n"                644 AccountWillExpireInNDays
 "\1n\1r\1h\1iYour account has expired!\1n\r\n"                              645 AccountHasExpired
-"\1?Download files in batch queue now"                                     646 DownloadBatchQ
+"\1?Download files in batch queue now"                                      646 DownloadBatchQ
 "\1_\1r\1h\r\nWaiting for Slow Media Device #%u..."                         647 WaitingForDeviceN
 "\1n\1y\1h%s\1n\1c sent you E-mail.\r\n"                                    648 UserSentYouMail
 "\1n\1y\1h%s\1n\1c sent you a file: \1h%s\r\n"                              649 UserSentYouFile
@@ -1239,16 +1239,16 @@
     "\1w~E\1ydit/\1w~D\1yesc, \1w~M\1yove, \1w~R\1yemove, "\
     "\1w~V\1yiew, \1w~Q\1yuit, \1w~P\1yrev or [~Next]: \1w"
 "\1_\1r\1h[@PULSE@@ContinueQ@? @Yes@/@No|D@\1h\1r] "                       1015 ContinuePrompt
-"\1U%4d \1u%.34s\r\n     \1U%c\1u %s\r\n"                                   1016 MailWaitingLstNarrowFmt
+"\1U%4d \1u%.34s\r\n     \1U%c\1u %s\r\n"                                  1016 MailWaitingLstNarrowFmt
 "\1_\1/"                                                                   1017 MsgLstNarrowHdr
 "\1-\r\n\1c%-8.8s \1y\1h%-18.18s \1n\1c\1h%4u\1n\1c/%u"                    1018 NScanStatusNarrowFmt
-"\1-\r\n\1c%-8.8s \1y\1h%-23.23s \1n\1c%5u"                              1019 SearchSubNarrowFmt
+"\1-\r\n\1c%-8.8s \1y\1h%-23.23s \1n\1c%5u"                                1019 SearchSubNarrowFmt
 "\1U%5u\1u %.13s \1n\1c->\1u %.13s\r\n     \1U%c\1u %s\r\n"                1020 SubMsgLstNarrowFmt
 "\1n\1cLib: (%u) %s\1y\1h"                                                 1021 BoxHdrLibNarrow
 "\1n\1cDir: (%u) %s\1y\1h"                                                 1022 BoxHdrDirNarrow
 "\1n\1cFiles: %u\1y\1h"                                                    1023 BoxHdrFilesNarrow
 "\1n\1h%-18.18s \1n\1m%-11.11s \1h%-8.8s%.0s\r\n"                          1024 UserListNarrowFmt
-"@SOUND:lightbar_move.wav@"                                                 1025 LightbarMoveSound
-"@SOUND:lightbar_move.wav:-9dB@"                                            1026 LightbarHoverSound
-"@SOUND:lightbar_choose.wav@"                                               1027 LightbarChooseSound
-"@SOUND:lightbar_choose.wav@"                                               1028 LightbarHotKeySound
+"@SOUND:lightbar_move.wav@"                                                1025 LightbarMoveSound
+"@SOUND:lightbar_move.wav:-9dB@"                                           1026 LightbarHoverSound
+"@SOUND:lightbar_choose.wav@"                                              1027 LightbarChooseSound
+"@SOUND:lightbar_choose.wav@"                                              1028 LightbarHotKeySound
