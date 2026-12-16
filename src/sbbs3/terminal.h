@@ -41,8 +41,9 @@ struct marquee {                // Text scrolling through a field of one row whi
 	unsigned hold;                  // milliseconds to wait each time the text starts at the field's left
 	std::string text;               // CP437 characters, with the gap before the text repeats
 	std::vector<uint> attrs;        // the attribute of each character
-	size_t   offset;                // the character in the field's first column
+	size_t   offset;                // the character in the field's first column (text shorter than the field: the blank columns left of it)
 	bool     bounce;                // back and forth, between the text's start and its end, instead of round
+	uint     pad_attr;              // the attribute of the blanks around text shorter than the field
 	bool     back;                  // bouncing back toward the start
 	bool     glint;                 // not scrolling: a highlight sweeps across the text (at 'offset')
 	uint     glint_attr;            // the highlight's foreground color

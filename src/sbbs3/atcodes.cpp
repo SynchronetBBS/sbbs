@@ -155,6 +155,7 @@ int sbbs_t::show_atcode(const char *instr, uint cols, JSObject* obj)
 		cp = lower;
 	}
 
+	int marquee_align = fmt.align;  // where a marquee's text, when it fits, stays
 	if (fmt.marquee && fmt.align == fmt.none)   // the field is as wide as the code, unless a width is given
 		fmt.align = fmt.left;
 	if (p == NULL || fmt.truncated == false || (fmt.width_specified == false && fmt.align == fmt.none))
@@ -174,7 +175,7 @@ int sbbs_t::show_atcode(const char *instr, uint cols, JSObject* obj)
 		}
 	}
 	if (fmt.marquee) {
-		marquee(cp, fmt.disp_len, /* period: */ 0, /* hold: */ -1, fmt.bounce, (pmode & P_UTF8) != 0);
+		marquee(cp, fmt.disp_len, /* period: */ 0, /* hold: */ -1, fmt.bounce, (pmode & P_UTF8) != 0, marquee_align);
 		return len;
 	}
 	if ((pmode & P_UTF8) && fmt.disp_len > 0) {  // Never split a multi-byte sequence

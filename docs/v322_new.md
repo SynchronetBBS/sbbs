@@ -72,7 +72,9 @@
   second (by default) each time the text starts over, and the new `M`
   format modifier scrolls any @-code's value (e.g. `@OPTEXT|M60@`).
   `@BOUNCE:...@text@BOUNCE@` and the `B` modifier slide the text back and
-  forth between its start and its end instead. Also `console.marquee()`
+  forth between its start and its end instead, and bounce text shorter
+  than the field between its edges (`BL`, `BR` or `BC` keep short text
+  still, aligned). Also `console.marquee()`
   for scripts. A clear screen, scrolling off the screen, or other text
   drawn over a marquee stops it
 - New glint: a highlight sweeps across text every few seconds while

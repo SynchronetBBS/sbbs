@@ -847,7 +847,7 @@ public:
 	bool palette_pulse(int color, unsigned period_ms = 1500);
 	void palette_pulse_step(void);
 	bool marquee_animates(void);
-	bool marquee(const char* text, unsigned width, unsigned period = 0, int hold = -1, bool bounce = false, bool utf8 = false);
+	bool marquee(const char* text, unsigned width, unsigned period = 0, int hold = -1, bool bounce = false, bool utf8 = false, int align = 0);
 	void marquee_step(void);
 	// Recording the characters drawn (in CP437) and their attributes, for a glint
 	bool        glint_capturing = false;

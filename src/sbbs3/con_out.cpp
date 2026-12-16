@@ -24,6 +24,7 @@
 #include "unicode.h"
 #include "petdefs.h"
 #include "cp437defs.h"
+#include "atcode_format.h"
 #include <math.h>
 
 char* sbbs_t::auto_utf8(const char* str, int& mode)
@@ -1490,10 +1491,12 @@ bool sbbs_t::marquee_animates(void)
 /* 'period' is the milliseconds per step (0 = default), 'hold' the			*/
 /* milliseconds to wait when the text starts at the left (-1 = default).	*/
 /* With 'bounce', the text slides back and forth between its start and its	*/
-/* end (waiting at each) instead of round.									*/
-/* Returns true if it scrolls.												*/
+/* end (waiting at each) instead of round, and text shorter than the field	*/
+/* bounces between the field's edges. 'align' (an atcode_format alignment)	*/
+/* places text shorter than the field instead, without moving it.			*/
+/* Returns true if it moves.												*/
 /****************************************************************************/
-bool sbbs_t::marquee(const char* text, unsigned width, unsigned period, int hold, bool bounce, bool utf8)
+bool sbbs_t::marquee(const char* text, unsigned width, unsigned period, int hold, bool bounce, bool utf8, int align)
 {
 	struct marquee m{};
 	uint           atr = curatr;
@@ -1522,15 +1525,30 @@ bool sbbs_t::marquee(const char* text, unsigned width, unsigned period, int hold
 		width = 0;
 	else if (width > (term->cols - 1) - term->column)
 		width = (term->cols - 1) - term->column;
+	size_t lead = 0;    // blank columns left of text shorter than the field
+	if (m.text.size() < width) {
+		if (align == atcode_format::right)
+			lead = width - m.text.size();
+		else if (align == atcode_format::center)
+			lead = (width - m.text.size()) / 2;
+	}
 	for (unsigned i = 0; i < width; ++i) {
-		attr(i < m.attrs.size() ? m.attrs[i] : atr);
-		outchar(i < m.text.size() ? m.text[i] : ' ');
+		if (i >= lead && i - lead < m.text.size()) {
+			attr(m.attrs[i - lead]);
+			outchar(m.text[i - lead]);
+		} else {
+			attr(atr);
+			outchar(' ');
+		}
 	}
 	attr(atr);
-	if (width < 1 || m.text.size() <= width || !marquee_animates()
+	if (width < 1 || m.text.empty() || m.text.size() == width || !marquee_animates()
 	    || term->column < width)
 		return false;
+	if (m.text.size() < width && (!bounce || align != atcode_format::none))
+		return false;
 	m.bounce = bounce;
+	m.pad_attr = atr;
 	if (!bounce) {
 		m.text += MARQUEE_GAP;
 		m.attrs.insert(m.attrs.end(), strlen(MARQUEE_GAP), atr);
@@ -1635,10 +1653,16 @@ static void marquee_move(Terminal* term, unsigned x, unsigned y)
 	term->gotoxy(x + 1, y + 1);
 }
 
+// How far a bouncing marquee's text moves: to show its end, or to reach the field's right edge
+static size_t marquee_travel(const struct marquee& m)
+{
+	return (m.text.size() > m.width) ? m.text.size() - m.width : m.width - m.text.size();
+}
+
 static bool marquee_due(const struct marquee& m, uint64_t now)
 {
 	unsigned wait = m.period;
-	bool     at_end = m.bounce && m.offset + m.width >= m.text.size();
+	bool     at_end = m.bounce && m.offset >= marquee_travel(m);
 	if (m.glint) {
 		if (m.offset > m.width && m.hold > wait)    // between sweeps
 			wait = m.hold;
@@ -1708,9 +1732,24 @@ void sbbs_t::marquee_step(void)
 		if (m.bounce) {
 			if (m.offset == 0)
 				m.back = false;
-			else if (m.offset + m.width >= m.text.size())
+			else if (m.offset >= marquee_travel(m))
 				m.back = true;
 			m.offset += m.back ? -1 : 1;
+			if (m.text.size() < m.width) {
+				// Redraw the text and the column it left
+				size_t first = m.back ? m.offset : m.offset - 1;
+				marquee_move(term, m.x + (unsigned)first, m.y);
+				for (size_t i = first; i <= first + m.text.size(); ++i) {
+					if (i >= m.offset && i - m.offset < m.text.size()) {
+						attr(m.attrs[i - m.offset]);
+						cp437_out(m.text[i - m.offset]);
+					} else {
+						attr(m.pad_attr);
+						cp437_out(' ');
+					}
+				}
+				continue;
+			}
 		} else
 			m.offset = (m.offset + 1) % m.text.size();
 		marquee_move(term, m.x, m.y);
