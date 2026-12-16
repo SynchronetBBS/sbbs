@@ -1238,7 +1238,7 @@
 "\1n\1?\1U%s\1y: \1w~B\1yatch DL, "\                                       1014 FileInfoOpPrompt
     "\1w~E\1ydit/\1w~D\1yesc, \1w~M\1yove, \1w~R\1yemove, "\
     "\1w~V\1yiew, \1w~Q\1yuit, \1w~P\1yrev or [~Next]: \1w"
-"\1_\1r\1h[@PULSE@Hit a key\1h\1r, \1w@NOCHAR@\1r to abort] "                  1015 ContinuePrompt
+"\1_\1r\1h[@PULSE@@ContinueQ@? @Yes@/@No|D@\1h\1r] "                       1015 ContinuePrompt
 "\1U%4d \1u%.34s\r\n     \1U%c\1u %s\r\n"                                   1016 MailWaitingLstNarrowFmt
 "\1_\1/"                                                                   1017 MsgLstNarrowHdr
 "\1-\r\n\1c%-8.8s \1y\1h%-18.18s \1n\1c\1h%4u\1n\1c/%u"                    1018 NScanStatusNarrowFmt
