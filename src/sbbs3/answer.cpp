@@ -723,43 +723,45 @@ bool sbbs_t::answer()
 			        "\xC"       /* clear screen (in case not ANSI) */
 			        "\r"        /* Move cursor left (in case previous char printed) */
 			        );
+			char resp[2048];
+			char resp_esc[sizeof(resp) * 4];
 			i = l = 0;
 			term->row = 0;
 			reset_pause();
 			show_notice();
 
-			while (i++ < 50 && l < (int)sizeof(str) - 1) {     /* wait up to 5 seconds for response */
+			while (i++ < 50 && l < (int)sizeof(resp) - 1) {     /* wait up to 5 seconds for response */
 				c = incom(100) & 0x7f;
 				if (c == 0)
 					continue;
 				i = 0;
 				if (l == 0 && c != ESC)  // response must begin with escape char
 					continue;
-				str[l++] = c;
+				resp[l++] = c;
 				if (c == 'R') {   /* break immediately if ANSI response */
 					mswait(500);
 					break;
 				}
 			}
 
-			while ((c = (incom(100) & 0x7f)) != 0 && l < (int)sizeof(str) - 1)
-				str[l++] = c;
-			str[l] = 0;
+			while ((c = (incom(100) & 0x7f)) != 0 && l < (int)sizeof(resp) - 1)
+				resp[l++] = c;
+			resp[l] = 0;
 
 			if (l) {
-				truncsp(str);
-				c_escape_str(str, tmp, sizeof(tmp) - 1, true);
-				lprintf(LOG_DEBUG, "received terminal auto-detection response: '%s'", tmp);
+				truncsp(resp);
+				c_escape_str(resp, resp_esc, sizeof(resp_esc) - 1, true);
+				lprintf(LOG_DEBUG, "received terminal auto-detection response: '%s'", resp_esc);
 
-				if (strstr(str, "RIPSCRIP")) {
+				if (strstr(resp, "RIPSCRIP")) {
 					if (terminal[0] == 0)
 						SAFECOPY(terminal, "RIP");
-					logline("@R", strstr(str, "RIPSCRIP"));
+					logline("@R", strstr(resp, "RIPSCRIP"));
 					autoterm |= (RIP | COLOR | ANSI);
 				}
 
 				char*    tokenizer = NULL;
-				char*    p = strtok_r(str, "\x1b", &tokenizer);
+				char*    p = strtok_r(resp, "\x1b", &tokenizer);
 				unsigned cursor_pos_report = 0;
 				bool     ctda_pixelops = false;
 				while (p != NULL) {
@@ -866,9 +868,9 @@ bool sbbs_t::answer()
 
 			if (!autoterm) {
 				autoterm |= NO_EXASCII;
-				if (str[0]) {
-					c_escape_str(str, tmp, sizeof(tmp) - 1, true);
-					lprintf(LOG_NOTICE, "terminal auto-detection failed, response: '%s'", tmp);
+				if (resp[0]) {
+					c_escape_str(resp, resp_esc, sizeof(resp_esc) - 1, true);
+					lprintf(LOG_NOTICE, "terminal auto-detection failed, response: '%s'", resp_esc);
 				}
 			}
 			if (terminal[0])
