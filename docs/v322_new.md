@@ -95,7 +95,9 @@
   off have Animation off
 - SCFG's "Spinning Cursor at Pause Prompts" toggle is now "Terminal
   Animations": No turns off animation for all users, spinning cursors
-  included
+  included, and hides the users' own Animation setting. A new
+  Animation toggle in the new user default toggle options sets it for
+  new users
 - Spinning cursor styles (text.dat `SpinningCursor0`-`9`) may use Unicode
   characters, as `@U+code@` (optionally with a CP437 fallback, as in
   display files) or UTF-8, and a leading `@SPINDELAY:ms[:fallback_ms]@`

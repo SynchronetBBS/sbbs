@@ -192,7 +192,7 @@ char sbbs_t::getkey_wait(int mode)
 	clearabort();
 	if ((sys_status & SS_USERON || action == NODE_DFLT) && !(mode & (K_GETSTR | K_NOSPIN)))
 		mode |= (useron.misc & SPIN);
-	if (!cfg.animation)
+	if (!animation())
 		mode &= ~K_SPIN;
 	if (mode & K_SPIN) {
 		if (spin_style >= 0)

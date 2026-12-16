@@ -167,7 +167,7 @@ function display_menu(thisuser)
 		bar.item('H', format(bbs.text(bbs.text.UserDefaultsHotKey)
 			,on_or_off(!(thisuser.settings & USER_COLDKEYS))), hint(info.H));
 	}
-	if (bbs.text(bbs.text.UserDefaultsCursor).length) {
+	if (animation && bbs.text(bbs.text.UserDefaultsCursor).length) {
 		keys += 'S';
 		bar.item('S', format(bbs.text(bbs.text.UserDefaultsCursor)
 			,curspin), hint(info.S));
@@ -258,6 +258,9 @@ var mnemonic_prompt = false;
 var cfglib = load({}, "cfglib.js");
 var file_cfg = file_area.protocol_list ? { protocol: file_area.protocol_list, compressor: file_area.compressor_list } : cfglib.read("file.ini");
 var main_cfg = cfglib.read("main.ini");
+// The sysop's Terminal Animations setting (formerly spinning_pause_prompt)
+var animation = (main_cfg.animation !== undefined) ? main_cfg.animation
+	: (main_cfg.spinning_pause_prompt !== false);
 
 var thisuser = new User(argv[0] || user.number);
 var user_is_guest = (thisuser.security.restrictions & UREST_EDIT_DEFAULTS);
