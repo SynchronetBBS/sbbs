@@ -51,8 +51,10 @@ function mouse_getkey(mode, timeout, enabled)
 			mouse_enable(false);
 
 		if (key === '' || key === undefined || key === null) {
+			// A lone ESC (no report followed it) is the Esc key
+			var esc = (ansi === '\x1b');
 			restuff();
-			return {key:'', mouse:null};
+			return {key:esc ? '\x1b' : '', mouse:null};
 		}
 
 		ansi += key;
