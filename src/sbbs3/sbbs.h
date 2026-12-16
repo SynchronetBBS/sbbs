@@ -848,6 +848,7 @@ public:
 	void palette_pulse_step(void);
 	int  unused_color(void);
 	unsigned putmsg_depth = 0;
+	bool pause_on_until_input = false;  // getkey() clears SS_PAUSEON
 	bool cache_sound(const char* fname);
 	void	clearvars(csi_t *bin);
 	void	freevars(csi_t *bin);

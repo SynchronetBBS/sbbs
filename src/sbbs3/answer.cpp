@@ -993,9 +993,14 @@ bool sbbs_t::answer()
 			rioctl(IOSM | PAUSE);
 			sys_status |= SS_PAUSEON;
 			menu("../answer");  // Should use P_NOABORT ?
-			sys_status &= ~SS_PAUSEON;
+			// Pausing stays forced on through the login prompt, until getkey()
+			pause_on_until_input = true;
 			if (online && (i = exec_mod(&cfg.login_mod)) != 0)
 				lprintf(LOG_ERR, "Error %d executing login module", i);
+			if (pause_on_until_input) {
+				pause_on_until_input = false;
+				sys_status &= ~SS_PAUSEON;
+			}
 		} else  /* auto login here */
 			logon();
 	}
