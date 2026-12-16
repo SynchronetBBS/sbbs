@@ -295,8 +295,13 @@ MenuBar.prototype.draw = function(index, selected)
 		part = item.parts[i];
 		console.gotoxy(part.x, part.y);
 		if (selected) {
+			// A highlight sweeps across the selected bar ('glint' in attr.ini)
+			var glint = console.glint_attr && typeof console.glint_start == "function"
+				&& console.glint_start();
 			console.attributes = this.attr || part.sel_attr || reversed(part.attr);
 			console.print(plain_text(part.text), part.atcodes === false ? P_NONE : P_ATCODES);
+			if (glint)
+				console.glint_end();
 		} else {
 			console.attributes = part.attr;
 			this.print(part);

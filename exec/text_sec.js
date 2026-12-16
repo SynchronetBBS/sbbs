@@ -17,6 +17,9 @@ require("attr_option.js", "attr_options");
 // - selected_item_attr: the default item's highlighted name's colors, as
 //   attribute letters (e.g. "WH4")
 // - more_fmt: the indicator shown when a list doesn't fit on the screen
+// - glint: the color (attribute letters) of the highlight that sweeps across
+//   the highlighted name, or false for none (default: the glint color of
+//   attr.ini, none when that is blank)
 // Without any of the first three, no default item is marked and the
 // navigation keys only scroll a list that is longer than the screen.
 var options = attr_options(load("modopts.js", "text_sec", {}));
@@ -170,7 +173,8 @@ while(bbs.online) {
 			if(i<9) console.print(' ');
 			if(!redraw)
 				add_hotspot(i + 1, usrsec.length);
-			console.print(item_str(bbs.text(TextSectionLstFmt), i + 1, usrsec[i].name, sec_widest, is_default));
+			select_item_print(item_str(bbs.text(TextSectionLstFmt), i + 1, usrsec[i].name, sec_widest, is_default)
+				, is_default && options.selected_item_attr, P_NONE, options.glint);
 		},
 		search: function(i) { return usrsec[i].name; },
 		menu: function() { return show_menu("text_sec"); },
@@ -208,7 +212,8 @@ while(bbs.online) {
 					console.print(item_prefix(is_default));
 					if(!redraw)
 						add_hotspot(i + 1, list.length);
-					console.print(item_str(bbs.text(TextFilesLstFmt), i + 1, list[i].desc, file_widest, is_default));
+					select_item_print(item_str(bbs.text(TextFilesLstFmt), i + 1, list[i].desc, file_widest, is_default)
+						, is_default && options.selected_item_attr, P_NONE, options.glint);
 				},
 				search: function(i) { return [list[i].desc, file_getname(list[i].name)]; },
 				menu: function() { return show_menu(menu); },

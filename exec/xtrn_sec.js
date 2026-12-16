@@ -112,7 +112,9 @@ function digits(n)
 // is marked and the navigation keys only page through a list that doesn't
 // fit on the screen. With highlight_line set to true, selected_item_attr
 // highlights the whole item (its number too) as a bar the width of the
-// list's widest item.
+// list's widest item. A highlight sweeps across the highlighted name (or bar)
+// in the 'glint' color of attr.ini, unless that is blank; the glint option
+// sets another color (e.g. "YH") or, set to false, turns it off.
 var marked = options.selected_item_prefix !== undefined
 	|| options.unselected_item_prefix !== undefined
 	|| Boolean(options.selected_item_attr);
@@ -239,10 +241,12 @@ function select_from(list, cur, lst)
 			var justify = lst.align ? format("%*s", max_digits - digits(i + 1), "") : ""; // right justifies the number
 			// Truncated short of the last column, which would wrap the line
 			if(bar && is_default)	// the item without its own colors, padded to the widest
-				console.print(options.selected_item_attr + format("%-*s", widest_item
-					, justify + strip_ctrl(item_str(fmt, i + 1, list[i], 0, false))) + "\x01n", P_TRUNCATE);
+				select_item_print(options.selected_item_attr + format("%-*s", widest_item
+					, justify + strip_ctrl(item_str(fmt, i + 1, list[i], 0, false))) + "\x01n"
+					, options.selected_item_attr, P_TRUNCATE, options.glint);
 			else
-				console.print(justify + item_str(fmt, i + 1, list[i], widest_name, is_default), P_TRUNCATE);
+				select_item_print(justify + item_str(fmt, i + 1, list[i], widest_name, is_default)
+					, is_default && options.selected_item_attr, P_TRUNCATE, options.glint);
 		},
 		search: function(i) { return [list[i].name, list[i].code]; },
 		more_fmt: options.more_fmt,

@@ -21,6 +21,9 @@ require("userdefs.js", "UREST_QWK_NODE");
 require("select_item.js", "select_item");
 require("attr_option.js", "attr_options");
 
+// modopts.ini [scancfg] glint option: the color (attribute letters) of the
+// highlight that sweeps across the highlighted item, or false for none
+// (default: the glint color of attr.ini, none when that is blank)
 var options = attr_options(load("modopts.js", "scancfg", {}));
 
 var marked = options.selected_item_prefix !== undefined
@@ -148,11 +151,12 @@ function select_from(list, lst)
 			if(!redraw)
 				console.add_hotspot((i + 1) * 10 <= list.length ? (i + 1) + "\r" : i + 1);
 			if(bar && is_default)
-				console.print(options.selected_item_attr
-					+ format("%-*s", widest_item, plain_item(i)) + "\x01n");
+				select_item_print(options.selected_item_attr
+					+ format("%-*s", widest_item, plain_item(i)) + "\x01n", options.selected_item_attr, P_NONE, options.glint);
 			else
-				console.print(justify(i)
-					+ item_str(lst.fmt, i + 1, list[i].description, state(i), widest, is_default));
+				select_item_print(justify(i)
+					+ item_str(lst.fmt, i + 1, list[i].description, state(i), widest, is_default)
+					, is_default && options.selected_item_attr, P_NONE, options.glint);
 		},
 		search: function(i) { return [list[i].description, list[i].name, list[i].code || ""]; },
 		more_fmt: options.more_fmt,

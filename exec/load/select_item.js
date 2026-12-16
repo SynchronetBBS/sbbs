@@ -141,6 +141,31 @@ function select_item_count_lines(str, cols)
 	return rows;
 }
 
+// Print a list item's text ('str'), with a highlight sweeping across the part
+// of it in the 'attr' colors (up to the normal-attribute code after it), for
+// a print_item() to show the highlighted item. 'glint' is a module's glint
+// option: false for none, or a color (attribute letters, e.g. "YH"); without
+// one, the 'glint' color of attr.ini (none when that is blank).
+function select_item_print(str, attr, mode, glint)
+{
+	if (mode === undefined)
+		mode = 0;	// (an undefined mode would be printed)
+	var color = (typeof glint == "string" && glint) ? glint : undefined;
+	var at = attr ? str.indexOf(attr) : -1;
+	var end = (at < 0) ? -1 : str.indexOf("\x01n", at + attr.length);
+	if (end < 0 || glint === false || (!color && !console.glint_attr)
+		|| typeof console.glint_start != "function") {
+		console.print(str, mode);
+		return;
+	}
+	console.print(str.substr(0, at), mode);
+	var glinting = console.glint_start();
+	console.print(str.substring(at, end), mode);
+	if (glinting)
+		console.glint_end(undefined, undefined, color);
+	console.print(str.substr(end), mode);
+}
+
 function select_item(opts)
 {
 	var count = opts.count;

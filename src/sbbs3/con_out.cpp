@@ -1573,13 +1573,22 @@ bool sbbs_t::glint_end(uint glint_attr, unsigned period, int hold)
 	if (glint_text.empty() || term->row != glint_y || term->column < glint_x
 	    || term->column - glint_x != glint_text.size() || !marquee_animates())
 		return false;
+	// Blanks with no background color at either end (e.g. a margin or padding) don't glint
+	size_t first = 0;
+	size_t end = glint_text.size();
+	while (first < end && glint_text[first] == ' ' && (glint_attrs[first] & 0x70) == 0)
+		++first;
+	while (end > first && glint_text[end - 1] == ' ' && (glint_attrs[end - 1] & 0x70) == 0)
+		--end;
+	if (first == end)
+		return false;
 	m.glint = true;
 	m.glint_attr = glint_attr;
-	m.text = glint_text;
-	m.attrs = glint_attrs;
-	m.x = glint_x;
+	m.text = glint_text.substr(first, end - first);
+	m.attrs.assign(glint_attrs.begin() + first, glint_attrs.begin() + end);
+	m.x = glint_x + (unsigned)first;
 	m.y = glint_y;
-	m.width = (unsigned)glint_text.size();
+	m.width = (unsigned)m.text.size();
 	m.offset = m.width + 1;     // between sweeps
 	if (period == 0)
 		period = GLINT_PERIOD_DEFAULT;

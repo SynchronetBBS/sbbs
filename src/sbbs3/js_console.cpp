@@ -104,6 +104,7 @@ enum {
 	, CON_PROP_BAR_ATTR
 	, CON_PROP_BAR_HOT_ATTR
 	, CON_PROP_BAR_DEFAULT
+	, CON_PROP_GLINT_ATTR
 
 	, CON_PROP_OUTPUT_RATE
 };
@@ -281,6 +282,9 @@ static JSBool js_console_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 		case CON_PROP_BAR_DEFAULT:
 			if ((js_str = JS_NewStringCopyZ(cx, sbbs->term->bar_default.c_str())) == NULL)
 				return JS_FALSE;
+			break;
+		case CON_PROP_GLINT_ATTR:
+			val = sbbs->cfg.color[clr_glint];
 			break;
 		case CON_PROP_KEYBUF_LEVEL:
 			val = sbbs->keybuf_level();
@@ -700,6 +704,9 @@ static jsSyncPropertySpec js_console_properties[] = {
 	{   "bar_default", CON_PROP_BAR_DEFAULT, JSPROP_ENUMERATE | JSPROP_READONLY, 32200
 		, JSDOCSTR("Command of the lightbar to select first, as set by an `@BARDEFAULT:cmd@` code in the "
 		    "last-displayed file (empty = not specified)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "glint_attr", CON_PROP_GLINT_ATTR, JSPROP_ENUMERATE | JSPROP_READONLY, 32200
+		, JSDOCSTR("Color of the glint on a selected lightbar, the `glint` value in `attr.ini` "
+		    "(0 = no glint on lightbars)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{0}
 };
 
@@ -1886,6 +1893,52 @@ js_pulse(JSContext *cx, uintN argc, jsval *arglist)
 	}
 	rc = JS_SUSPENDREQUEST(cx);
 	result = sbbs->palette_pulse(color, ms);
+	JS_RESUMEREQUEST(cx, rc);
+	JS_SET_RVAL(cx, arglist, BOOLEAN_TO_JSVAL(result));
+	return JS_TRUE;
+}
+
+static JSBool
+js_glint_start(JSContext *cx, uintN argc, jsval *arglist)
+{
+	sbbs_t* sbbs;
+
+	if ((sbbs = (sbbs_t*)js_GetClassPrivate(cx, JS_THIS_OBJECT(cx, arglist), &js_console_class)) == NULL)
+		return JS_FALSE;
+	JS_SET_RVAL(cx, arglist, BOOLEAN_TO_JSVAL(sbbs->glint_start()));
+	return JS_TRUE;
+}
+
+static JSBool
+js_glint_end(JSContext *cx, uintN argc, jsval *arglist)
+{
+	jsval *    argv = JS_ARGV(cx, arglist);
+	sbbs_t*    sbbs;
+	int32      ms = 0;
+	int32      hold = -1;
+	int32      attr = 0;
+	bool       result;
+	jsrefcount rc;
+
+	if ((sbbs = (sbbs_t*)js_GetClassPrivate(cx, JS_THIS_OBJECT(cx, arglist), &js_console_class)) == NULL)
+		return JS_FALSE;
+	if (argc > 0 && !JSVAL_IS_VOID(argv[0]) && !JSVAL_IS_NULL(argv[0]) && !JS_ValueToInt32(cx, argv[0], &ms))
+		return JS_FALSE;
+	if (argc > 1 && !JSVAL_IS_VOID(argv[1]) && !JSVAL_IS_NULL(argv[1]) && !JS_ValueToInt32(cx, argv[1], &hold))
+		return JS_FALSE;
+	if (argc > 2 && JSVAL_IS_STRING(argv[2])) {   // attribute letters, as in attr.ini
+		char* str = NULL;
+		JSVALUE_TO_MSTRING(cx, argv[2], str, NULL);
+		HANDLE_PENDING(cx, str);
+		if (str != NULL) {
+			attr = strtoattr(&sbbs->cfg, str, /* endptr: */ NULL);
+			free(str);
+		}
+	}
+	else if (argc > 2 && !JSVAL_IS_VOID(argv[2]) && !JSVAL_IS_NULL(argv[2]) && !JS_ValueToInt32(cx, argv[2], &attr))
+		return JS_FALSE;
+	rc = JS_SUSPENDREQUEST(cx);
+	result = sbbs->glint_end(attr ? (uint)attr : sbbs->glint_color(), ms < 0 ? 0 : ms, hold < 0 ? -1 : hold);
 	JS_RESUMEREQUEST(cx, rc);
 	JS_SET_RVAL(cx, arglist, BOOLEAN_TO_JSVAL(result));
 	return JS_TRUE;
@@ -3472,6 +3525,21 @@ static jsSyncMethodSpec js_console_functions[] = {
 		        "screen, printing over it, or `marquee(false)`.\\\n"
 		        "Returns `true` if the text scrolls: it is wider than the field and the terminal can move "
 		        "its cursor (ANSI or PETSCII) at 9600 bps or faster.")
+	 , 322
+	},
+	{"glint_start",     js_glint_start,     0, JSTYPE_BOOLEAN,  JSDOCSTR("")
+	 , JSDOCSTR("Start recording the characters printed at the cursor, to glint them with `glint_end()`, as "
+		        "the `@GLINT@` @-code does.\\\n"
+		        "Returns `false` if a recording is already under way.")
+	 , 322
+	},
+	{"glint_end",       js_glint_end,       0, JSTYPE_BOOLEAN,  JSDOCSTR("[milliseconds=60] [,hold=3000] [,attr]")
+	 , JSDOCSTR("End the recording `glint_start()` began: while waiting for a key, a highlight in color *attr* "
+		        "(a number, or attribute letters as in `attr.ini`, e.g. `\"YH\"`; default: `glint_attr`, "
+		        "or bright white) then moves across the characters printed, one every "
+		        "*milliseconds*, every *hold* milliseconds. The glint ends as a marquee does.\\\n"
+		        "Returns `true` if the characters glint: they were printed on one row, a column each, and the "
+		        "terminal can move its cursor (ANSI or PETSCII) at 9600 bps or faster.")
 	 , 322
 	},
 	{"play_sound",      js_play_sound,      1, JSTYPE_BOOLEAN,  JSDOCSTR("filename [,volume=100]")
