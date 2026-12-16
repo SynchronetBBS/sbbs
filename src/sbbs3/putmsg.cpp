@@ -588,13 +588,23 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 						continue;
 					}
 				}
-				// @MARQ:width[:ms[:hold-ms]]@text@MARQ@ or @BOUNCE:...@text@BOUNCE@
-				bool bounce = memcmp(str + l, "@BOUNCE:", 8) == 0;
-				if (bounce || memcmp(str + l, "@MARQ:", 6) == 0) {
-					const char* arg = str + l + (bounce ? 8 : 6);
+				// @MARQ:width[:ms[:hold-ms]]@text@MARQ@, @BOUNCE:...@text@BOUNCE@ or @TICKER:...@text@TICKER@
+				const char* marquee_code = NULL;
+				enum marquee_style style = MARQUEE_LOOP;
+				if (memcmp(str + l, "@MARQ:", 6) == 0)
+					marquee_code = "@MARQ";
+				else if (memcmp(str + l, "@BOUNCE:", 8) == 0) {
+					marquee_code = "@BOUNCE";
+					style = MARQUEE_BOUNCE;
+				} else if (memcmp(str + l, "@TICKER:", 8) == 0) {
+					marquee_code = "@TICKER";
+					style = MARQUEE_TICKER;
+				}
+				if (marquee_code != NULL) {
+					const char* arg = str + l + strlen(marquee_code) + 1;
 					const char* end = strchr(arg, '@');
 					if (end != NULL && IS_DIGIT(*arg)) {
-						const char* close_code = bounce ? "@BOUNCE@" : "@MARQ@";
+						std::string close_code = std::string(marquee_code) + "@";
 						char*       p;
 						unsigned    width = strtoul(arg, &p, 10);
 						unsigned    period = 0;
@@ -604,7 +614,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 							if (*p == ':')
 								hold = strtoul(p + 1, NULL, 10);
 						}
-						const char* close = strstr(end + 1, close_code);
+						const char* close = strstr(end + 1, close_code.c_str());
 						l = (uint)(end - str) + 1;
 						if (close != NULL) {
 							std::string body(str + l, close - (str + l));
@@ -613,8 +623,8 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 							expand_atcodes(body.c_str(), expanded, sizeof expanded, /* msg: */ NULL, &atmode);
 							if (width == 0 && term->column < term->cols - 1)
 								width = (term->cols - 1) - term->column;
-							marquee(expanded, width, period, hold, bounce, (atmode & P_UTF8) != 0);
-							l = (uint)(close - str) + strlen(close_code);
+							marquee(expanded, width, period, hold, style, (atmode & P_UTF8) != 0);
+							l = (uint)(close - str) + close_code.size();
 						}
 						continue;
 					}
@@ -623,7 +633,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 					l += 6;
 					continue;
 				}
-				if (memcmp(str + l, "@BOUNCE@", 8) == 0) {
+				if (memcmp(str + l, "@BOUNCE@", 8) == 0 || memcmp(str + l, "@TICKER@", 8) == 0) {
 					l += 8;
 					continue;
 				}

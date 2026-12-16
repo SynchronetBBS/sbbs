@@ -44,6 +44,7 @@ struct atcode_format {
 	bool hanging = false;       // wrapped, continuation lines indented to the first's column
 	bool marquee = false;       // scrolling through its field
 	bool bounce = false;        // ... back and forth
+	bool ticker = false;        // ... leaving the field before coming back in
 	bool glint = false;         // a highlight sweeping across it
 	char* parse(char* sp) {
 		char* p;
@@ -60,6 +61,8 @@ struct atcode_format {
 				marquee = true;
 			if (strchr(p, 'B') != NULL)
 				marquee = bounce = true;
+			if (strchr(p, 'K') != NULL)
+				marquee = ticker = true;
 			if (strchr(p, 'G') != NULL)
 				glint = true;
 			if (strchr(p, 'I') != NULL) {
@@ -101,6 +104,8 @@ struct atcode_format {
 			marquee = true;
 		else if ((p = strstr(sp, "-B")) != NULL)
 			marquee = bounce = true;
+		else if ((p = strstr(sp, "-K")) != NULL)
+			marquee = ticker = true;
 		else if ((p = strstr(sp, "-G")) != NULL)
 			glint = true;
 		else if ((p = strstr(sp, "->")) != NULL)  /* wrap */

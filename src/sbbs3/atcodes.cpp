@@ -175,7 +175,9 @@ int sbbs_t::show_atcode(const char *instr, uint cols, JSObject* obj)
 		}
 	}
 	if (fmt.marquee) {
-		marquee(cp, fmt.disp_len, /* period: */ 0, /* hold: */ -1, fmt.bounce, (pmode & P_UTF8) != 0, marquee_align);
+		marquee(cp, fmt.disp_len, /* period: */ 0, /* hold: */ -1
+		        , fmt.bounce ? MARQUEE_BOUNCE : fmt.ticker ? MARQUEE_TICKER : MARQUEE_LOOP
+		        , (pmode & P_UTF8) != 0, marquee_align);
 		return len;
 	}
 	if ((pmode & P_UTF8) && fmt.disp_len > 0) {  // Never split a multi-byte sequence

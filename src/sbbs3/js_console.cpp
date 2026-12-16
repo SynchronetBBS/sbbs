@@ -1956,7 +1956,7 @@ js_marquee(JSContext *cx, uintN argc, jsval *arglist)
 	int32      width = 0;
 	int32      ms = 0;
 	int32      hold = -1;
-	JSBool     bounce = JS_FALSE;
+	enum marquee_style style = MARQUEE_LOOP;
 	bool       result;
 	jsrefcount rc;
 
@@ -1968,12 +1968,27 @@ js_marquee(JSContext *cx, uintN argc, jsval *arglist)
 		JS_SET_RVAL(cx, arglist, JSVAL_FALSE);
 		return JS_TRUE;
 	}
-	// After the text: numbers are the width, milliseconds and hold, in that order; a boolean is 'bounce'
+	// After the text: numbers are the width, milliseconds and hold, in that order;
+	// a boolean is 'bounce', a string the style
 	int32* nums[] = { &width, &ms, &hold };
 	size_t num = 0;
 	for (uintN i = 1; i < argc; ++i) {
 		if (JSVAL_IS_BOOLEAN(argv[i]))
-			bounce = JSVAL_TO_BOOLEAN(argv[i]);
+			style = JSVAL_TO_BOOLEAN(argv[i]) ? MARQUEE_BOUNCE : MARQUEE_LOOP;
+		else if (JSVAL_IS_STRING(argv[i])) {
+			char* name = NULL;
+			JSVALUE_TO_MSTRING(cx, argv[i], name, NULL);
+			HANDLE_PENDING(cx, name);
+			if (name == NULL)
+				return JS_TRUE;
+			if (stricmp(name, "bounce") == 0)
+				style = MARQUEE_BOUNCE;
+			else if (stricmp(name, "ticker") == 0)
+				style = MARQUEE_TICKER;
+			else
+				style = MARQUEE_LOOP;
+			free(name);
+		}
 		else if (JSVAL_IS_VOID(argv[i]) || JSVAL_IS_NULL(argv[i]))
 			++num;
 		else if (num < sizeof nums / sizeof nums[0]) {
@@ -1988,7 +2003,7 @@ js_marquee(JSContext *cx, uintN argc, jsval *arglist)
 	rc = JS_SUSPENDREQUEST(cx);
 	if (width <= 0)
 		width = sbbs->term->column < sbbs->term->cols - 1 ? (sbbs->term->cols - 1) - sbbs->term->column : 0;
-	result = sbbs->marquee(text, width, ms < 0 ? 0 : ms, hold < 0 ? -1 : hold, bounce != JS_FALSE);
+	result = sbbs->marquee(text, width, ms < 0 ? 0 : ms, hold < 0 ? -1 : hold, style);
 	JS_RESUMEREQUEST(cx, rc);
 	free(text);
 	JS_SET_RVAL(cx, arglist, BOOLEAN_TO_JSVAL(result));
@@ -3518,17 +3533,19 @@ static jsSyncMethodSpec js_console_functions[] = {
 		        "Returns `false` if the terminal's palette cannot be changed.")
 	 , 322
 	},
-	{"marquee",         js_marquee,         1, JSTYPE_BOOLEAN,  JSDOCSTR("text [,width] [,milliseconds=150] [,hold=1000] [,bounce=false]")
+	{"marquee",         js_marquee,         1, JSTYPE_BOOLEAN,  JSDOCSTR("text [,width] [,milliseconds=150] [,hold=1000] [,bounce=false | style]")
 	 , JSDOCSTR("Display *text* (which may contain Ctrl-A attribute codes) in a field *width* columns wide "
 		        "at the cursor (default: to the end of the line), scrolling it right to left, one column every "
 		        "*milliseconds*, while waiting for a key, as the `@MARQ@` @-code does. Each time the start of "
 		        "the text is at the left of the field, it stays there for *hold* milliseconds. With *bounce* "
-		        "`true`, the text slides back and forth between its start and its end instead, staying at each "
-		        "for *hold* milliseconds, as the `@BOUNCE@` @-code does. *bounce* can be given in any position "
-		        "after *text* (e.g. `marquee(text, true)`). Text shorter than the field scrolls "
-		        "through it the same way, followed by blanks to the field's width, or with *bounce* `true`, "
-		        "slides back and forth between the field's edges, staying at each for *hold* milliseconds. "
-		        "Text exactly as wide as the field never moves. "
+		        "`true` (or *style* `\"bounce\"`), the text slides back and forth between its start and its end "
+		        "instead, staying at each for *hold* milliseconds, as the `@BOUNCE@` @-code does. With *style* "
+		        "`\"ticker\"`, the text scrolls out of the field before it comes back in at the right, as the "
+		        "`@TICKER@` @-code does. *bounce* or *style* can be given in any position "
+		        "after *text* (e.g. `marquee(text, true)` or `marquee(text, 40, \"ticker\")`). Text shorter than "
+		        "the field scrolls through it the same way, followed by blanks to the field's width, or when "
+		        "bouncing, slides back and forth between the field's edges, staying at each for *hold* "
+		        "milliseconds. Text exactly as wide as the field never moves. "
 		        "A clear screen ends the scrolling, as does scrolling the field off the "
 		        "screen, printing over it, or `marquee(false)`.\\\n"
 		        "Returns `true` if the text moves: it is not exactly as wide as the field, and the terminal can move "

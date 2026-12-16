@@ -1491,15 +1491,16 @@ bool sbbs_t::marquee_animates(void)
 /* animate it.																*/
 /* 'period' is the milliseconds per step (0 = default), 'hold' the			*/
 /* milliseconds to wait when the text starts at the left (-1 = default).	*/
-/* With 'bounce', the text slides back and forth between its start and its	*/
-/* end (waiting at each) instead of looping around (as a ticker does), and	*/
-/* text shorter than the field bounces between the field's edges. Looping	*/
-/* text shorter than the field is padded to the field's width. 'align' (an	*/
-/* atcode_format alignment) places text shorter than the field instead,		*/
-/* without moving it.														*/
+/* With MARQUEE_BOUNCE, the text slides back and forth between its start	*/
+/* and its end (waiting at each) instead of looping around, and text		*/
+/* shorter than the field bounces between the field's edges. Looping text	*/
+/* shorter than the field is padded to the field's width. With				*/
+/* MARQUEE_TICKER, the text leaves the field before it comes back in at		*/
+/* the right. 'align' (an atcode_format alignment) places text shorter		*/
+/* than the field instead, without moving it.								*/
 /* Returns true if it moves.												*/
 /****************************************************************************/
-bool sbbs_t::marquee(const char* text, unsigned width, unsigned period, int hold, bool bounce, bool utf8, int align)
+bool sbbs_t::marquee(const char* text, unsigned width, unsigned period, int hold, enum marquee_style style, bool utf8, int align)
 {
 	struct marquee m{};
 	uint           atr = curatr;
@@ -1550,12 +1551,14 @@ bool sbbs_t::marquee(const char* text, unsigned width, unsigned period, int hold
 		return false;
 	if (m.text.size() < width && align != atcode_format::none)
 		return false;
-	m.bounce = bounce;
+	m.bounce = (style == MARQUEE_BOUNCE);
 	m.pad_attr = atr;
-	if (!bounce) {
+	if (!m.bounce) {
 		// Text shorter than the field loops through it padded to the field's width
 		size_t gap = strlen(MARQUEE_GAP);
-		if (m.text.size() + gap < width)
+		if (style == MARQUEE_TICKER)
+			gap = width;
+		else if (m.text.size() + gap < width)
 			gap = width - m.text.size();
 		m.text.append(gap, ' ');
 		m.attrs.insert(m.attrs.end(), gap, atr);

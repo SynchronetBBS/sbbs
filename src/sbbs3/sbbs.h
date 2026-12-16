@@ -424,6 +424,12 @@ class Terminal;
 struct lightbar;
 struct hint_field;
 
+enum marquee_style {
+	MARQUEE_LOOP,       // right to left, the start following the end in after a gap
+	MARQUEE_BOUNCE,     // back and forth
+	MARQUEE_TICKER,     // right to left, leaving the field before coming back in at the right
+};
+
 enum sftp_dir_tree {
 	SFTP_DTREE_FULL,
 	SFTP_DTREE_SHORT,
@@ -847,7 +853,7 @@ public:
 	bool palette_pulse(int color, unsigned period_ms = 1500);
 	void palette_pulse_step(void);
 	bool marquee_animates(void);
-	bool marquee(const char* text, unsigned width, unsigned period = 0, int hold = -1, bool bounce = false, bool utf8 = false, int align = 0);
+	bool marquee(const char* text, unsigned width, unsigned period = 0, int hold = -1, enum marquee_style style = MARQUEE_LOOP, bool utf8 = false, int align = 0);
 	void marquee_step(void);
 	// Recording the characters drawn (in CP437) and their attributes, for a glint
 	bool        glint_capturing = false;
