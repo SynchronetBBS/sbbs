@@ -60,6 +60,7 @@ enum {
 	, CON_PROP_SIXEL
 	, CON_PROP_MOUSE_DETECTED
 	, CON_PROP_COLORS
+	, CON_PROP_PALETTE
 	, CON_PROP_KEY_CLICKED
 	, CON_PROP_PPM
 	, CON_PROP_JXL
@@ -192,6 +193,9 @@ static JSBool js_console_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 			return JS_TRUE;
 		case CON_PROP_KEY_CLICKED:
 			*vp = BOOLEAN_TO_JSVAL(sbbs->term->click_sounded);
+			return JS_TRUE;
+		case CON_PROP_PALETTE:
+			*vp = BOOLEAN_TO_JSVAL(sbbs->term->palette);
 			return JS_TRUE;
 		case CON_PROP_COLORS:
 			*vp = UINT_TO_JSVAL(sbbs->term->colors);
@@ -580,6 +584,8 @@ static jsSyncPropertySpec js_console_properties[] = {
 	{   "colors", CON_PROP_COLORS, JSPROP_ENUMERATE | JSPROP_READONLY, 322
 		, JSDOCSTR("Number of colors the terminal was detected, during logon terminal detection, to support: "
 		    "`16` (the default, not detected), `256` (SGR `38;5` and `48;5`) or `16777216` (24-bit color: SGR `38;2` and `48;2` too)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "palette", CON_PROP_PALETTE, JSPROP_ENUMERATE | JSPROP_READONLY, 322
+		, JSDOCSTR("The terminal's palette of 16 colors can be changed, for `fade_in()` and `fade_out()`") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "mouse_detected", CON_PROP_MOUSE_DETECTED, JSPROP_ENUMERATE | JSPROP_READONLY, 322
 		, JSDOCSTR("Terminal's reply, during logon terminal detection, to a query of its mouse tracking mode support: "
 		    "`1` (supported), `0` (not supported) or `-1` (no reply). With auto-detection, mouse reporting is used "
@@ -1796,6 +1802,42 @@ static JSBool
 js_play_music(JSContext *cx, uintN argc, jsval *arglist)
 {
 	return js_play_audio(cx, argc, arglist, /* music: */ true);
+}
+
+static JSBool
+js_palette_fade(JSContext *cx, uintN argc, jsval *arglist, unsigned level)
+{
+	jsval *    argv = JS_ARGV(cx, arglist);
+	sbbs_t*    sbbs;
+	int32      ms = 500;
+	bool       result;
+	jsrefcount rc;
+
+	if ((sbbs = (sbbs_t*)js_GetClassPrivate(cx, JS_THIS_OBJECT(cx, arglist), &js_console_class)) == NULL)
+		return JS_FALSE;
+
+	if (argc > 0 && !JS_ValueToInt32(cx, argv[0], &ms))
+		return JS_FALSE;
+	if (ms < 0)
+		ms = 0;
+	rc = JS_SUSPENDREQUEST(cx);
+	sbbs->term->fade_in_ms = 0;
+	result = sbbs->palette_fade(level, ms);
+	JS_RESUMEREQUEST(cx, rc);
+	JS_SET_RVAL(cx, arglist, BOOLEAN_TO_JSVAL(result));
+	return JS_TRUE;
+}
+
+static JSBool
+js_fade_in(JSContext *cx, uintN argc, jsval *arglist)
+{
+	return js_palette_fade(cx, argc, arglist, 256);
+}
+
+static JSBool
+js_fade_out(JSContext *cx, uintN argc, jsval *arglist)
+{
+	return js_palette_fade(cx, argc, arglist, 0);
 }
 
 static JSBool
@@ -3291,6 +3333,19 @@ static jsSyncMethodSpec js_console_functions[] = {
 	{"beep",            js_beep,            1, JSTYPE_VOID,     JSDOCSTR("[count=1]")
 	 , JSDOCSTR("Beep for *count* number of times (default count is 1)")
 	 , 311
+	},
+	{"fade_out",        js_fade_out,        0, JSTYPE_BOOLEAN,  JSDOCSTR("[milliseconds=500]")
+	 , JSDOCSTR("Fade the terminal's 16 colors to black, by changing its palette (see `palette`). "
+		        "Draw the next screen and then call `fade_in()`; the colors are also restored before waiting for "
+		        "a key. A clear screen after a fade-out doesn't pause first.\\\n"
+		        "Returns `false` if the terminal's palette cannot be changed.")
+	 , 322
+	},
+	{"fade_in",         js_fade_in,         0, JSTYPE_BOOLEAN,  JSDOCSTR("[milliseconds=500]")
+	 , JSDOCSTR("Fade the terminal's 16 colors in from black (after `fade_out()`), to the colors the user's "
+		        "terminal had at logon.\\\n"
+		        "Returns `false` if the terminal's palette cannot be changed.")
+	 , 322
 	},
 	{"play_sound",      js_play_sound,      1, JSTYPE_BOOLEAN,  JSDOCSTR("filename [,volume=100]")
 	 , JSDOCSTR("Play a sound effect file (a bare filename in the `text/sound` directory, or a path) on the "

@@ -776,6 +776,7 @@ bool sbbs_t::update_nodeterm(void)
 	iniSetBool(&ini, ROOT_SECTION, "ppm", term->ppm, NULL);
 	iniSetBool(&ini, ROOT_SECTION, "jxl", term->jxl, NULL);
 	iniSetUInteger(&ini, ROOT_SECTION, "colors", term->colors, NULL);
+	iniSetBool(&ini, ROOT_SECTION, "palette", term->palette, NULL);
 
 	char  path[MAX_PATH + 1];
 	SAFEPRINTF(path, "%sterminal.ini", cfg.node_dir);
@@ -1308,4 +1309,66 @@ void sbbs_t::progress(const char* text, int count, int total, int interval)
 	term->cond_newline();
 	term->cursor_left(backfill(str, pct, cfg.color[clr_progress_full], cfg.color[clr_progress_empty]));
 	last_progress = now;
+}
+
+/****************************************************************************/
+/* Fades the 16 colors' palette entries from their current brightness to	*/
+/* 'level' (0 = black, 256 = the user's colors) over 'ms' milliseconds		*/
+/* Returns false if the terminal's palette can't be changed					*/
+/****************************************************************************/
+bool sbbs_t::palette_fade(unsigned level, unsigned ms)
+{
+	// The CGA colors for any entry the terminal didn't report. Palette entries
+	// are in ANSI (SGR 30-37) order, not attribute order.
+	static const uint32_t cga[16] = {
+		0x000000, 0xAA0000, 0x00AA00, 0xAA5500, 0x0000AA, 0xAA00AA, 0x00AAAA, 0xAAAAAA,
+		0x555555, 0xFF5555, 0x55FF55, 0xFFFF55, 0x5555FF, 0xFF55FF, 0x55FFFF, 0xFFFFFF,
+	};
+
+	if (!term->palette || !term->supports(ANSI))
+		return false;
+	if (level > 256)
+		level = 256;
+	int from = term->palette_level;
+	if (from == (int)level)
+		return true;
+	unsigned steps = ms / 25;
+	if (steps < 1)
+		steps = 1;
+	if (steps > 64)
+		steps = 64;
+	flush_output(5000);    // what's displayed so far, before the first step
+	for (unsigned step = 1; step <= steps && online; step++) {
+		int  lvl = from + (((int)level - from) * (int)step) / (int)steps;
+		char seq[512];
+		int  len = snprintf(seq, sizeof seq, "\x1b]4");
+		for (unsigned i = 0; i < 16; i++) {
+			uint32_t rgb = (term->palette_known & (1 << i)) ? term->palette_rgb[i] : cga[i];
+			len += snprintf(seq + len, sizeof seq - len, ";%u;rgb:%02x/%02x/%02x", i
+			                , ((rgb >> 16) & 0xff) * lvl / 256
+			                , ((rgb >> 8) & 0xff) * lvl / 256
+			                , (rgb & 0xff) * lvl / 256);
+		}
+		snprintf(seq + len, sizeof seq - len, "\x1b\\");
+		term_out(seq);
+		if (step < steps)
+			mswait(ms / steps);
+	}
+	term->palette_level = level;
+	term->fade_cleared = false;
+	if (level == 0)
+		reset_pause();    // nothing visible to read: a clear screen needn't pause
+	return true;
+}
+
+/****************************************************************************/
+/* Runs a pending fade-in, or restores a faded palette at once				*/
+/****************************************************************************/
+void sbbs_t::palette_settle(void)
+{
+	unsigned ms = term->fade_in_ms;
+
+	term->fade_in_ms = 0;
+	if (term->palette_level < 256)
+		palette_fade(256, ms);
 }

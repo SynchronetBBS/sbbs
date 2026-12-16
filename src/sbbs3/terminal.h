@@ -5,6 +5,7 @@
 #include "utf8.h"
 #include "unicode.h"
 #ifdef __cplusplus
+#include <array>
 #include <map>
 #include <string>
 #include <utility>
@@ -91,6 +92,12 @@ public:
 	bool     jxl{false};	   /* Terminal can display JPEG XL images */
 	unsigned colors{16};       // Colors the terminal's SGR sequences reach: 16, 256 (38;5 and 48;5) or 16777216 (38;2 and 48;2 too)
 	bool     palette_ext{false}; // CTerm extended palette
+	bool     palette{false};     // the 16 colors' palette entries can be changed (OSC 4)
+	uint16_t palette_known{0};   // bit N: palette_rgb[N] was read from the terminal
+	std::array<uint32_t, 16> palette_rgb{}; // the user's 16 colors (0xRRGGBB)
+	unsigned palette_level{256}; // the 16 colors' brightness now: 0 (black) to 256 (the user's colors)
+	unsigned fade_in_ms{0};      // a fade-in (@FADEIN@) to run when the display ends
+	bool     fade_cleared{false}; // restore the palette at the next clear screen (@FADEOUT@)
 	unsigned lncntr{0};                /* Line Counter - for PAUSE */
 	unsigned latr{ANSI_NORMAL};        /* Starting attribute of line buffer */
 	uint32_t curatr{ANSI_NORMAL};      /* Current Text Attributes Always */
@@ -217,7 +224,10 @@ public:
 	    rows{t->rows}, cols{t->cols}, tabstop{t->tabstop}, lastcrcol{t->lastcrcol}, 
 	    cterm_version{t->cterm_version}, cterm_fork{t->cterm_fork}, audio_apc{t->audio_apc},
 	    audio_files{t->audio_files}, sixel{t->sixel}, ppm{t->ppm}, jxl{t->jxl},
-	    colors{t->colors}, palette_ext{t->palette_ext}, lncntr{t->lncntr}, latr{t->latr}, curatr{t->curatr},
+	    colors{t->colors}, palette_ext{t->palette_ext},
+	    palette{t->palette}, palette_known{t->palette_known}, palette_rgb{t->palette_rgb},
+	    palette_level{t->palette_level}, fade_in_ms{t->fade_in_ms},
+	    fade_cleared{t->fade_cleared}, lncntr{t->lncntr}, latr{t->latr}, curatr{t->curatr},
 	    lbuflen{t->lbuflen}, mouse_mode{t->mouse_mode}, pause_hotspot{t->pause_hotspot},
 	    suspend_lbuf{t->suspend_lbuf},
 	    mouse_hotspots{t->mouse_hotspots}, sbbs{t->sbbs}, flags_{get_flags(t->sbbs)},
@@ -252,7 +262,10 @@ public:
 	    rows{t->rows}, cols{t->cols}, tabstop{t->tabstop}, lastcrcol{t->lastcrcol}, 
 	    cterm_version{t->cterm_version}, cterm_fork{t->cterm_fork}, audio_apc{t->audio_apc},
 	    audio_files{t->audio_files}, sixel{t->sixel}, ppm{t->ppm}, jxl{t->jxl},
-	    colors{t->colors}, palette_ext{t->palette_ext}, lncntr{t->lncntr}, latr{t->latr}, curatr{t->curatr},
+	    colors{t->colors}, palette_ext{t->palette_ext},
+	    palette{t->palette}, palette_known{t->palette_known}, palette_rgb{t->palette_rgb},
+	    palette_level{t->palette_level}, fade_in_ms{t->fade_in_ms},
+	    fade_cleared{t->fade_cleared}, lncntr{t->lncntr}, latr{t->latr}, curatr{t->curatr},
 	    lbuflen{t->lbuflen}, mouse_mode{t->mouse_mode}, pause_hotspot{t->pause_hotspot},
 	    suspend_lbuf{t->suspend_lbuf},
 	    mouse_hotspots{listPtrInit(0)}, sbbs{sbbsptr}, flags_{get_flags(t->sbbs)},

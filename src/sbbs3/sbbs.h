@@ -842,6 +842,9 @@ public:
 	bool sound_path(const char* fname, char* path, size_t size);
 	bool play_sound(const char* fname, bool music, float db);
 	void lightbar_sound(int text_id);
+	bool palette_fade(unsigned level, unsigned ms);
+	void palette_settle(void);
+	unsigned putmsg_depth = 0;
 	bool cache_sound(const char* fname);
 	void	clearvars(csi_t *bin);
 	void	freevars(csi_t *bin);

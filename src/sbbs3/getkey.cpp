@@ -61,6 +61,9 @@ char sbbs_t::getkey(int mode)
 	char*  cursor = text[SpinningCursor0  + sbbs_random(10)];
 	size_t cursors = strlen(cursor);
 
+	if (term->fade_in_ms || term->palette_level < 256)
+		palette_settle();   // never wait for a key with the screen faded out
+
 	if (online == ON_REMOTE && !input_thread_running)
 		online = FALSE;
 	if (!online) {

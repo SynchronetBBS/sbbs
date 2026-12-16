@@ -41,6 +41,13 @@
   Terminals that cannot decode audio are detected when the user connects
   and are sent nothing at all. Bounded by `max_sound_file_size` and
   `max_cache_file_size` in `ctrl/main.ini`
+- New `@FADEIN@` and `@FADEOUT@` @-codes (optionally `:milliseconds`, 500
+  by default) fade a display file's screen in from black or out to black,
+  by changing the palette of terminals that allow it (e.g. SyncTERM,
+  xterm): `@FADEIN@` blacks out the colors and fades them in once the rest
+  of the file is displayed. `@FADEOUT@` doesn't pause (precede it with
+  `@PAUSE@` for that), nor does a clear screen after it. The user's own
+  colors are read at logon and restored at the next clear screen or prompt
 - New user setting (Terminal settings in the user defaults menu) to
   suppress BBS-initiated sound, covering both the terminal bell and the
   new audio @-codes
@@ -437,8 +444,8 @@
   environment variable and `%F`
 - The node's `terminal.ini` now also records the terminal capabilities
   detected at logon (`cterm` as in the drop files, e.g. `1.332`, plus
-  `audio_files`, `sixel`, `ppm`, `jxl`, `colors`), for node spy and monitoring
-  programs (and doors) to read
+  `audio_files`, `sixel`, `ppm`, `jxl`, `colors`, `palette`), for node spy
+  and monitoring programs (and doors) to read
 - Configuration changes now reach new callers without waiting for
   every node to disconnect: when a recycle is signaled (the
   `ctrl/recycle` semaphore, an MQTT recycle, `SIGHUP` /
@@ -1832,6 +1839,8 @@
   reporting support (`1` yes, `0` no, `-1` no reply)
 - New `console.colors`: the number of colors the terminal was detected to
   support (`16`, `256` or `16777216`)
+- New `console.palette`, `console.fade_in()` and `console.fade_out()`: fade
+  the screen by changing the terminal's palette, where it can be changed
 - New `console.key_clicked`: the last key read was put in the input by a
   mouse click on a hot-spot
 - New `console.get_hover()` and `KEY_HOVER` (`load/key_defs.js`): while
