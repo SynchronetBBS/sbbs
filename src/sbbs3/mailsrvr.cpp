@@ -5916,7 +5916,7 @@ bool bounce(SOCKET sock, smb_t* smb, smbmsg_t* msg, char* err, bool immediate)
 	if (msg->from_agent == AGENT_SMTPSYSMSG    /* don't bounce 'bounce messages' */
 	    || (msg->hdr.attr & MSG_NOREPLY)
 	    || (msg->idx.from == 0 && msg->from_net.type == NET_NONE)
-	    || (msg->reverse_path != NULL && *msg->reverse_path == 0)) {
+	    || (msg->reverse_path != NULL && (*msg->reverse_path == 0 || strcmp(msg->reverse_path, "<>") == 0))) {
 		lprintf(LOG_NOTICE, "%04d SEND !Deleted undeliverable message from %s", sock, msg->from);
 		return true;
 	}
@@ -6428,7 +6428,9 @@ static void sendmail_thread(void* arg)
 				smb_unlockmsghdr(&smb, &msg);
 				continue;
 			}
-			if (msg.from_net.type == NET_INTERNET && msg.reverse_path != NULL)
+			if (msg.from_agent == AGENT_SMTPSYSMSG)
+				SAFECOPY(fromaddr, "<>");  /* RFC 5321 6.1: delivery failure notification */
+			else if (msg.from_net.type == NET_INTERNET && msg.reverse_path != NULL)
 				angle_bracket(fromaddr, sizeof(fromaddr), msg.reverse_path);
 			else
 				angle_bracket(fromaddr, sizeof(fromaddr), usermailaddr(&scfg, str, msg.from));
