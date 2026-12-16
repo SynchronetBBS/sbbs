@@ -1464,6 +1464,9 @@ void sbbs_t::palette_pulse_step(void)
 #define GLINT_PERIOD_DEFAULT    60
 #define GLINT_HOLD_DEFAULT      3000
 #define GLINT_FIRST_DELAY       500     // before the first sweep
+#define SPARKLE_PERIOD_DEFAULT  150
+#define SPARKLE_HOLD_DEFAULT    4000
+#define SPARKLE_FRAMES          6       // of a twinkle; the last redraws the star as it was
 #define MARQUEE_GAP             "   "
 
 /****************************************************************************/
@@ -1584,10 +1587,41 @@ bool sbbs_t::glint_start(void)
 	if (glint_capturing)
 		return false;
 	glint_capturing = true;
+	sparkle_capturing = false; // (a glint, unless the caller says otherwise)
 	glint_x = term->column;
 	glint_y = term->row;
 	glint_text.clear();
 	glint_attrs.clear();
+	return true;
+}
+
+// Puts the characters glint_start() recorded, and where they are, in 'm', or
+// returns false if there are none to animate
+bool sbbs_t::glint_recorded(struct marquee& m, bool blanks)
+{
+	// Only what was drawn on one row, a column per character (e.g. not UTF-8 text sent as is)
+	if (glint_text.empty() || term->row != glint_y || term->column < glint_x
+	    || term->column - glint_x != glint_text.size() || !marquee_animates())
+		return false;
+	// Blanks with no background color at either end (e.g. a margin or padding) don't animate,
+	// unless 'blanks' and that's all there is
+	size_t first = 0;
+	size_t end = glint_text.size();
+	while (first < end && glint_text[first] == ' ' && (glint_attrs[first] & 0x70) == 0)
+		++first;
+	while (end > first && glint_text[end - 1] == ' ' && (glint_attrs[end - 1] & 0x70) == 0)
+		--end;
+	if (first == end) {
+		if (!blanks || glint_text.find_first_not_of(' ') != std::string::npos)
+			return false;
+		first = 0;
+		end = glint_text.size();
+	}
+	m.text = glint_text.substr(first, end - first);
+	m.attrs.assign(glint_attrs.begin() + first, glint_attrs.begin() + end);
+	m.x = glint_x + (unsigned)first;
+	m.y = glint_y;
+	m.width = (unsigned)m.text.size();
 	return true;
 }
 
@@ -1601,29 +1635,13 @@ bool sbbs_t::glint_end(uint glint_attr, unsigned period, int hold)
 {
 	struct marquee m{};
 
-	if (!glint_capturing)
+	if (!glint_capturing || sparkle_capturing)
 		return false;
 	glint_capturing = false;
-	// Only what was drawn on one row, a column per character (e.g. not UTF-8 text sent as is)
-	if (glint_text.empty() || term->row != glint_y || term->column < glint_x
-	    || term->column - glint_x != glint_text.size() || !marquee_animates())
-		return false;
-	// Blanks with no background color at either end (e.g. a margin or padding) don't glint
-	size_t first = 0;
-	size_t end = glint_text.size();
-	while (first < end && glint_text[first] == ' ' && (glint_attrs[first] & 0x70) == 0)
-		++first;
-	while (end > first && glint_text[end - 1] == ' ' && (glint_attrs[end - 1] & 0x70) == 0)
-		--end;
-	if (first == end)
+	if (!glint_recorded(m))
 		return false;
 	m.glint = true;
 	m.glint_attr = glint_attr;
-	m.text = glint_text.substr(first, end - first);
-	m.attrs.assign(glint_attrs.begin() + first, glint_attrs.begin() + end);
-	m.x = glint_x + (unsigned)first;
-	m.y = glint_y;
-	m.width = (unsigned)m.text.size();
 	m.offset = m.width + 1;     // between sweeps
 	if (period == 0)
 		period = GLINT_PERIOD_DEFAULT;
@@ -1634,6 +1652,70 @@ bool sbbs_t::glint_end(uint glint_attr, unsigned period, int hold)
 		m.last_step -= m.hold - GLINT_FIRST_DELAY;
 	term->marquees.push_back(m);
 	return true;
+}
+
+// A star-like character, which a sparkle can change the shape of
+static bool sparkle_shape(char ch)
+{
+	return ch == '.' || ch == '+' || ch == '*' || (uchar)ch == 0xF9 || (uchar)ch == 0xFA;
+}
+
+// A sparkle twinkles (as stars) when its text is all star-like characters, or all blanks
+static bool sparkle_twinkles(const std::string& text)
+{
+	for (char ch : text) {
+		if (ch != ' ' && !sparkle_shape(ch))
+			return false;
+	}
+	return !text.empty();
+}
+
+/****************************************************************************/
+/* Ends the recording glint_start() began, for a sparkle: now and then,		*/
+/* about every 'hold' milliseconds (-1 = default), a glint sweeps across	*/
+/* those characters from right to left, highlighted in 'sparkle_attr''s		*/
+/* foreground, a step every 'period' milliseconds (0 = default), while		*/
+/* waiting for a key. When they're all dots (or other star-like				*/
+/* characters) or all blanks, a star grows and shrinks at one of them		*/
+/* instead.																	*/
+/* Returns true if they do.													*/
+/****************************************************************************/
+bool sbbs_t::sparkle_end(uint sparkle_attr, unsigned period, int hold)
+{
+	struct marquee m{};
+
+	if (!glint_capturing || !sparkle_capturing)
+		return false;
+	glint_capturing = false;
+	sparkle_capturing = false;
+	if (!glint_recorded(m, /* blanks: */ true))
+		return false;
+	m.sparkle = true;
+	m.twinkle = sparkle_twinkles(m.text);
+	m.glint = !m.twinkle;
+	m.glint_attr = sparkle_attr;
+	if (m.glint)
+		m.offset = m.width + 1; // between sweeps
+	if (period == 0)
+		period = m.twinkle ? SPARKLE_PERIOD_DEFAULT : GLINT_PERIOD_DEFAULT;
+	m.period = (period < MARQUEE_PERIOD_MIN) ? MARQUEE_PERIOD_MIN : period;
+	m.hold = (hold < 0) ? SPARKLE_HOLD_DEFAULT : hold;
+	m.wait = sbbs_random(m.hold + 1);   // a random point in its cycle, so sparkles don't flash together
+	m.last_step = xp_timer64();
+	term->marquees.push_back(m);
+	return true;
+}
+
+// The first of these foreground colors that shows on background 'bg' and
+// isn't pulsing: 'color''s, bright white, bright yellow, black
+uint sbbs_t::highlight_fg(uint color, uint bg)
+{
+	const uint choices[] = { color & 0x0f, WHITE | HIGH, YELLOW | HIGH, BLACK };
+	for (uint c : choices) {
+		if ((c & 0x07) != bg && !pulsing(c))
+			return c;
+	}
+	return BLACK;
 }
 
 /****************************************************************************/
@@ -1663,6 +1745,40 @@ static void marquee_move(Terminal* term, unsigned x, unsigned y)
 	term->gotoxy(x + 1, y + 1);
 }
 
+// Draws the next frame of a twinkle, starting one (at a random star) when it is between twinkles
+void sbbs_t::sparkle_step(struct marquee& m)
+{
+	static const char star[SPARKLE_FRAMES - 1] = { '\xFA', '+', '*', '+', '\xFA' };
+
+	if (m.offset == 0) {
+		bool                blank = m.text.find_first_not_of(' ') == std::string::npos;
+		std::vector<size_t> can;
+		for (size_t i = 0; i < m.text.size(); ++i) {
+			if (blank || sparkle_shape(m.text[i]))
+				can.push_back(i);
+		}
+		m.spark = can[sbbs_random((int)can.size())];
+	}
+	++m.offset;
+	uint a = m.attrs[m.spark];
+	char ch = m.text[m.spark];
+	if (m.offset < SPARKLE_FRAMES) {    // (the last frame redraws it as it was)
+		uint bg = (a >> 4) & 0x07;
+		uint fg = highlight_fg(m.glint_attr, bg);
+		if (fg == (a & 0x0f))   // already that bright: white, or yellow if already white
+			fg = highlight_fg((fg == (WHITE | HIGH)) ? (YELLOW | HIGH) : (WHITE | HIGH), bg);
+		a = (a & ~0x0f) | fg;
+		ch = star[m.offset - 1];
+	}
+	marquee_move(term, m.x + (unsigned)m.spark, m.y);
+	attr(a);
+	cp437_out(ch);
+	if (m.offset >= SPARKLE_FRAMES) {
+		m.offset = 0;
+		m.wait = m.hold * 3 / 4 + sbbs_random(m.hold / 2 + 1);    // a little irregular
+	}
+}
+
 // How far a bouncing marquee's text moves: to show its end, or to reach the field's right edge
 static size_t marquee_travel(const struct marquee& m)
 {
@@ -1673,9 +1789,13 @@ static bool marquee_due(const struct marquee& m, uint64_t now)
 {
 	unsigned wait = m.period;
 	bool     at_end = m.bounce && m.offset >= marquee_travel(m);
-	if (m.glint) {
-		if (m.offset > m.width && m.hold > wait)    // between sweeps
-			wait = m.hold;
+	if (m.twinkle) {
+		if (m.offset == 0)  // between twinkles
+			wait = m.wait;
+	} else if (m.glint) {
+		unsigned between = m.sparkle ? m.wait : m.hold;
+		if (m.offset > m.width && between > wait)   // between sweeps
+			wait = between;
 	} else if ((m.offset == 0 || at_end) && m.hold > wait)
 		wait = m.hold;
 	return now - m.last_step >= wait;
@@ -1709,33 +1829,36 @@ void sbbs_t::marquee_step(void)
 		if (!marquee_due(m, now))
 			continue;
 		m.last_step = now;
+		if (m.twinkle) {
+			sparkle_step(m);
+			continue;
+		}
 		if (m.glint) {
 			// The highlight at 'offset', its neighbors bright: redraw the cells it changes
 			m.offset = (m.offset > m.width) ? 0 : m.offset + 1;
+			if (m.sparkle && m.offset > m.width)    // swept: rest a while, a little irregularly
+				m.wait = m.hold * 3 / 4 + sbbs_random(m.hold / 2 + 1);
 			size_t first = (m.offset >= 2) ? m.offset - 2 : 0;
 			size_t last = (m.offset + 1 < m.width) ? m.offset + 1 : m.width - 1;
 			if (first > last)
 				continue;
+			if (m.sparkle) {    // a sparkle sweeps from right to left: mirror the cells
+				size_t mirrored_first = m.width - 1 - last;
+				last = m.width - 1 - first;
+				first = mirrored_first;
+			}
 			marquee_move(term, m.x + (unsigned)first, m.y);
-			for (size_t i = first; i <= last; ++i) {
-				uint a = m.attrs[i];
-				uint bg = (a >> 4) & 0x07;
-				if (i == m.offset) {
-					// The first of these that shows: not the background, nor pulsing like the text
-					const uint choices[] = { m.glint_attr & 0x0f, WHITE | HIGH, YELLOW | HIGH, BLACK };
-					uint       fg = choices[0];
-					for (uint c : choices) {
-						fg = c;
-						if ((c & 0x07) != bg && !pulsing(c))
-							break;
-					}
-					a = (a & ~0x0f) | fg;
-				}
+			for (size_t cell = first; cell <= last; ++cell) {
+				size_t i = m.sparkle ? m.width - 1 - cell : cell; // the cell's place in the sweep
+				uint   a = m.attrs[cell];
+				uint   bg = (a >> 4) & 0x07;
+				if (i == m.offset)
+					a = (a & ~0x0f) | highlight_fg(m.glint_attr, bg);
 				else if ((i + 1 == m.offset || i == m.offset + 1)
 				         && ((a ^ HIGH) & 0x0f) != bg)     // e.g. not dark gray dimmed to black on black
 					a ^= HIGH;  // brightened, or dimmed if already bright
 				attr(a);
-				cp437_out(m.text[i]);
+				cp437_out(m.text[cell]);
 			}
 			continue;
 		}

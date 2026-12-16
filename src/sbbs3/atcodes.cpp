@@ -194,7 +194,9 @@ int sbbs_t::show_atcode(const char *instr, uint cols, JSObject* obj)
 	unsigned saved_wrap_indent = wrap_indent;
 	if (fmt.hanging)
 		wrap_indent = term->column;
-	bool glint = fmt.glint && glint_start();
+	bool glint = (fmt.glint || fmt.sparkle) && glint_start();
+	if (glint)
+		sparkle_capturing = fmt.sparkle && !fmt.glint;
 
 	if (fmt.align == fmt.left)
 		bprintf(pmode, "%-*.*s", fmt.disp_len, fmt.disp_len, cp);
@@ -221,8 +223,12 @@ int sbbs_t::show_atcode(const char *instr, uint cols, JSObject* obj)
 	} else
 		bprintf(pmode, "%.*s", fmt.disp_len, cp);
 	wrap_indent = saved_wrap_indent;
-	if (glint)
-		glint_end(glint_color());
+	if (glint) {
+		if (sparkle_capturing)
+			sparkle_end(sparkle_color());
+		else
+			glint_end(glint_color());
+	}
 
 	if (hot && term->row == hot_row && term->column > hot_col)
 		term->add_hotspot(cp, hungry_hotspots, hot_col, term->column - 1, hot_row);
@@ -500,14 +506,14 @@ static bool atcode_acts(const char* sp)
 		"PAUSE", "MORE", "ENTER", "RESETPAUSE", "NOPAUSE", "POFF", "PON", "AUTOMORE",
 		"WHO", "HANGUP", "LOGOFF", "PUSHXY", "POPXY", "HOME",
 		"CLRLINE", "CLR2EOL", "CLREOL", "CLR2EOS", "FADEIN", "FADEOUT", "PULSE",
-		"GLINT",
+		"GLINT", "SPARKLE",
 	};
 	static const char* const prefixes[] = {
 		"SHOW:", "HOT:", "MNE:", "RAINBOW:", "SOUND:", "MUSIC:", "CACHE_AUDIO:",
 		"MUSICVOL:", "MUSICOFF:", "WAIT:", "FILL:", "POS:", "DELAY:", "BPS:",
 		"SETSTR:", "EXEC:", "MOD:", "EXEC_XTRN:", "MENU:", "CONDMENU:", "TYPE:",
 		"INCLUDE:", "UP:", "DOWN:", "LEFT:", "RIGHT:", "GOTOXY:", "FADEIN:", "FADEOUT:", "PULSE:",
-		"GLINT:",
+		"GLINT:", "SPARKLE:",
 	};
 
 	for (const char* code : codes) {
@@ -1054,17 +1060,25 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 	}
 
 	// GLINT[:ms[:hold-ms]] ... GLINT: a highlight sweeps across the text between them
-	if (strcmp(sp, "GLINT") == 0 && glint_capturing) {
+	// SPARKLE[:ms[:hold-ms]] ... SPARKLE: now and then, a highlight sweeps back across it, or a star twinkles
+	bool sparkle = strcmp(sp, "SPARKLE") == 0 || strncmp(sp, "SPARKLE:", 8) == 0;
+	if (strcmp(sp, "GLINT") == 0 && glint_capturing && !sparkle_capturing) {
 		glint_end(glint_color(), glint_period, glint_hold);
 		return nulstr;
 	}
-	if (strcmp(sp, "GLINT") == 0 || strncmp(sp, "GLINT:", 6) == 0) {
+	if (strcmp(sp, "SPARKLE") == 0 && glint_capturing && sparkle_capturing) {
+		sparkle_end(sparkle_color(), glint_period, glint_hold);
+		return nulstr;
+	}
+	if (sparkle || strcmp(sp, "GLINT") == 0 || strncmp(sp, "GLINT:", 6) == 0) {
 		if (glint_start()) {
+			sparkle_capturing = sparkle;
 			glint_period = 0;
 			glint_hold = -1;
-			if (sp[5] == ':') {
+			size_t code_len = sparkle ? 7 : 5;
+			if (sp[code_len] == ':') {
 				char* p;
-				glint_period = strtoul(sp + 6, &p, 10);
+				glint_period = strtoul(sp + code_len + 1, &p, 10);
 				if (*p == ':')
 					glint_hold = strtoul(p + 1, NULL, 10);
 			}

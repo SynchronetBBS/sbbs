@@ -864,10 +864,16 @@ public:
 	unsigned    glint_period = 0;       // of an @GLINT@ block being recorded
 	int         glint_hold = -1;
 	uint        glint_color(void) { return cfg.color[clr_glint] ? cfg.color[clr_glint] : (WHITE | HIGH); }
+	bool        sparkle_capturing = false;  // the recording is for a sparkle
+	uint        sparkle_color(void) { return cfg.color[clr_sparkle] ? cfg.color[clr_sparkle] : (WHITE | HIGH); }
 	bool glint_start(void);
 	bool animation(void);
 	bool pulsing(uint fg);
+	uint highlight_fg(uint color, uint bg);
 	bool glint_end(uint glint_attr, unsigned period = 0, int hold = -1);
+	bool sparkle_end(uint sparkle_attr, unsigned period = 0, int hold = -1);
+	bool glint_recorded(struct marquee& m, bool blanks = false);
+	void sparkle_step(struct marquee& m);
 	int  unused_color(bool next = false);
 	int  pulse_unused_color(unsigned period_ms = 1500, bool next = false);
 	unsigned pulse_next = 0;    // pulse_colors[] index unused_color(next) starts from
