@@ -3375,6 +3375,7 @@ static void read_terminal_ini(void)
 	char        cs[INI_MAX_VALUE_LEN];
 	char        dsc[INI_MAX_VALUE_LEN];
 	int         cols, rows;
+	unsigned    colors;
 
 	if (g_term_path[0]) {
 		if (isdir(g_term_path))
@@ -3406,6 +3407,7 @@ static void read_terminal_ini(void)
 	rows = iniGetInteger(ini, ROOT_SECTION, "rows", 0);
 	iniGetString(ini, ROOT_SECTION, "chars", "", cs);
 	iniGetString(ini, ROOT_SECTION, "desc", "", dsc);   // TERM string, e.g. "xterm-256color"
+	colors = iniGetUInteger(ini, ROOT_SECTION, "colors", 0); // detected by the BBS (v3.22+)
 	strncpy(g_diag_desc, dsc, sizeof(g_diag_desc) - 1);
 	strListFree(&ini);
 
@@ -3418,9 +3420,14 @@ static void read_terminal_ini(void)
 	// through untranslated; an explicit -charset (parsed later) overrides this.
 	if (cs[0]) g_rt_charset = (stricmp(cs, "utf-8") == 0 || stricmp(cs, "utf8") == 0)
 		                     ? RT_UTF8 : RT_CP437;
-	// Synchronet doesn't track color depth directly, so infer it from the TERM
-	// string (desc): "...256color" -> 256, "truecolor"/"direct" -> 24-bit, else 16.
-	if (strstr(dsc, "truecolor") != NULL || strstr(dsc, "direct") != NULL)
+	// The color depth the BBS detected; from a BBS that doesn't write it, or
+	// detected nothing beyond 16, infer it from the TERM string (desc):
+	// "...256color" -> 256, "truecolor"/"direct" -> 24-bit, else 16.
+	if (colors >= 16777216)
+		g_colors = RT_24BIT;
+	else if (colors >= 256)
+		g_colors = RT_8BIT;
+	else if (strstr(dsc, "truecolor") != NULL || strstr(dsc, "direct") != NULL)
 		g_colors = RT_24BIT;
 	else if (strstr(dsc, "256color") != NULL)
 		g_colors = RT_8BIT;

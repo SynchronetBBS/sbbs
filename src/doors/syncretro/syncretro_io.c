@@ -1548,10 +1548,11 @@ void sr_io_present(const uint8_t *rgb, int w, int h)
 			trows--;
 
 		if (tcols != g_text_cols || trows != g_text_rows) {
-			/* 24-bit on SyncTERM (cterm speaks truecolor), 256 elsewhere -- the same
-			 * call the sibling doors make. */
+			/* 24-bit on SyncTERM (cterm speaks truecolor) and where the BBS detected
+			 * it (terminal.ini), 256 elsewhere -- the same call the sibling doors make. */
 			rt_config(tcols, trows, g_tiers[g_tier_i].rt,
-			          sr_input_is_syncterm() ? RT_24BIT : RT_8BIT,
+			          (sr_input_is_syncterm() || termgfx_client_colors() >= 16777216)
+			          ? RT_24BIT : RT_8BIT,
 			          g_tiers[g_tier_i].cs);
 			g_text_cols = tcols;
 			g_text_rows = trows;

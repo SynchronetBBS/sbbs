@@ -79,3 +79,30 @@ termgfx_charset_t termgfx_client_charset(void)
 		cs = TERMGFX_UTF8;
 	return cs;
 }
+
+unsigned termgfx_client_colors(void)
+{
+	static unsigned colors;
+	static int      known;
+	const char *    node;
+	char            path[512];
+	FILE *          f;
+	str_list_t      ini;
+
+	if (known)
+		return colors;
+	known = 1;
+
+	node = getenv("SBBSNODE");
+	if (node == NULL || *node == '\0')
+		return colors;
+	snprintf(path, sizeof path, "%s/terminal.ini", node);
+	if ((f = fopen(path, "r")) == NULL)
+		return colors;
+
+	ini = iniReadFile(f);
+	fclose(f);
+	colors = (unsigned)iniGetUInteger(ini, ROOT_SECTION, "colors", 0);
+	strListFree(&ini);
+	return colors;
+}

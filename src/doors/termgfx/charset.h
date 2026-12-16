@@ -31,6 +31,13 @@ typedef enum {
 // CP437 terminal draws as three pieces of line noise per corner.
 termgfx_charset_t termgfx_client_charset(void);
 
+// The colors the BBS detected the terminal's SGR sequences reach, from the
+// `colors` key of $SBBSNODE/terminal.ini: 16, 256 or 16777216 (24-bit). Read
+// once and cached. 0 when the BBS said nothing (no SBBSNODE, no file, or a BBS
+// too old to write the key). 16 means more wasn't detected, not that it's
+// unsupported: many terminals answer no color query.
+unsigned termgfx_client_colors(void);
+
 // One box-drawing set. Each field is a NUL-terminated string, not a char: a
 // glyph is one byte in CP437 and three in UTF-8, so the caller printf()s them
 // with %s and never has to know which.
