@@ -199,7 +199,7 @@ static JSBool js_console_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 			*vp = BOOLEAN_TO_JSVAL(sbbs->term->palette);
 			return JS_TRUE;
 		case CON_PROP_SCREEN_COLORS:
-			*vp = UINT_TO_JSVAL(sbbs->term->colors_used);
+			*vp = UINT_TO_JSVAL(sbbs->term->colors_used());
 			return JS_TRUE;
 		case CON_PROP_COLORS:
 			*vp = UINT_TO_JSVAL(sbbs->term->colors);
@@ -592,8 +592,8 @@ static jsSyncPropertySpec js_console_properties[] = {
 		, JSDOCSTR("The terminal's palette of 16 colors can be changed, for `fade_in()` and `fade_out()`") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "screen_colors", CON_PROP_SCREEN_COLORS, JSPROP_ENUMERATE | JSPROP_READONLY, 322
 		, JSDOCSTR("The colors on the screen: bit *N* is set when attribute color *N* (0-15, e.g. `YELLOW`) has been "
-		           "displayed, as a foreground or background color, since the screen was last cleared "
-		           "(text scrolled off the screen still counts)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		           "displayed, as a foreground or background color, on a row that hasn't since been cleared "
+		           "or scrolled off the screen") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "mouse_detected", CON_PROP_MOUSE_DETECTED, JSPROP_ENUMERATE | JSPROP_READONLY, 322
 		, JSDOCSTR("Terminal's reply, during logon terminal detection, to a query of its mouse tracking mode support: "
 		    "`1` (supported), `0` (not supported) or `-1` (no reply). With auto-detection, mouse reporting is used "

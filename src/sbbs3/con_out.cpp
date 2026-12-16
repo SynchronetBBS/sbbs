@@ -1437,13 +1437,13 @@ void sbbs_t::palette_pulse_step(void)
 
 /****************************************************************************/
 /* Returns the first of attr.ini's "pulse" colors that isn't on the screen	*/
-/* (since the last clear screen), or -1 if they're all in use				*/
+/* (on any row), or -1 if they're all in use									*/
 /****************************************************************************/
 int sbbs_t::unused_color(void)
 {
 	for (size_t i = 0; i < sizeof cfg.pulse_colors / sizeof cfg.pulse_colors[0] && cfg.pulse_colors[i]; i++) {
 		int color = cfg.pulse_colors[i] & 0x0f;
-		if (!(term->colors_used & (1 << color)))
+		if (!(term->colors_used() & (1 << color)))
 			return color;
 	}
 	return -1;

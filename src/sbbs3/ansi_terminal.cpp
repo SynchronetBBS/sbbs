@@ -753,14 +753,19 @@ void ANSI_Terminal::handle_SGR_sequence() {
 	}
 }
 
-// Records the current background color (and foreground, when a character is
-// drawn) as appearing on screen
-void ANSI_Terminal::mark_colors_used(bool fg) {
+// The current background color (and foreground, when a character is drawn)
+uint16_t ANSI_Terminal::attr_colors(bool fg) {
 	unsigned bg = (curatr & BG_UNKNOWN) ? BLACK : (((curatr >> 4) & 7) | ((curatr & BG_BRIGHT) ? 8 : 0));
+	uint16_t colors = (1 << bg);
 
-	colors_used |= (1 << bg);
 	if (fg)
-		colors_used |= (1 << ((curatr & FG_UNKNOWN) ? (LIGHTGRAY | (curatr & HIGH)) : (curatr & 0x0f)));
+		colors |= (1 << ((curatr & FG_UNKNOWN) ? (LIGHTGRAY | (curatr & HIGH)) : (curatr & 0x0f)));
+	return colors;
+}
+
+// Records the colors as appearing on the cursor's row
+void ANSI_Terminal::mark_colors_used(bool fg) {
+	mark_row_colors(attr_colors(fg));
 }
 
 void ANSI_Terminal::handle_control_sequence() {
@@ -842,9 +847,10 @@ void ANSI_Terminal::handle_control_sequence() {
 					if (ansiParser.get_pval(0, 0) == 2) {
 						set_row();
 						set_column();
-						colors_used = 0;
+						clear_row_colors(attr_colors(false));
 					}
-					mark_colors_used(false);
+					else
+						mark_colors_used(false);
 					break;
 				case 'K':	// Erase in Line
 					mark_colors_used(false);
@@ -989,14 +995,13 @@ bool ANSI_Terminal::parse_output(char ich) {
 			}
 			break;
 		case 10: // LF
-			mark_colors_used(false);
 			inc_row();
+			mark_colors_used(false);    // a scrolled-in row is erased to the background color
 			break;
 		case 12: // FF
 			set_row();
 			set_column();
-			colors_used = 0;
-			mark_colors_used(false);
+			clear_row_colors(attr_colors(false));
 			break;
 		case 13: // CR
 			lastcrcol = column;

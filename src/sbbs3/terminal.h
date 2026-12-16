@@ -102,7 +102,7 @@ public:
 	unsigned pulse_period{1500}; // milliseconds per pulse cycle
 	uint64_t pulse_start{0};
 	uint64_t pulse_last{0};
-	uint16_t colors_used{0};     // bit N: attribute color N drawn (or erased to) since the last clear screen
+	std::vector<uint16_t> row_colors; // per screen row, bit N: attribute color N drawn (or erased to) there
 	unsigned lncntr{0};                /* Line Counter - for PAUSE */
 	unsigned latr{ANSI_NORMAL};        /* Starting attribute of line buffer */
 	uint32_t curatr{ANSI_NORMAL};      /* Current Text Attributes Always */
@@ -233,7 +233,7 @@ public:
 	    palette{t->palette}, palette_known{t->palette_known}, palette_rgb{t->palette_rgb},
 	    palette_level{t->palette_level}, fade_in_ms{t->fade_in_ms},
 	    fade_cleared{t->fade_cleared}, pulse_color{t->pulse_color}, pulse_period{t->pulse_period},
-	    pulse_start{t->pulse_start}, pulse_last{t->pulse_last}, colors_used{t->colors_used}, lncntr{t->lncntr}, latr{t->latr}, curatr{t->curatr},
+	    pulse_start{t->pulse_start}, pulse_last{t->pulse_last}, row_colors{t->row_colors}, lncntr{t->lncntr}, latr{t->latr}, curatr{t->curatr},
 	    lbuflen{t->lbuflen}, mouse_mode{t->mouse_mode}, pause_hotspot{t->pause_hotspot},
 	    suspend_lbuf{t->suspend_lbuf},
 	    mouse_hotspots{t->mouse_hotspots}, sbbs{t->sbbs}, flags_{get_flags(t->sbbs)},
@@ -272,7 +272,7 @@ public:
 	    palette{t->palette}, palette_known{t->palette_known}, palette_rgb{t->palette_rgb},
 	    palette_level{t->palette_level}, fade_in_ms{t->fade_in_ms},
 	    fade_cleared{t->fade_cleared}, pulse_color{t->pulse_color}, pulse_period{t->pulse_period},
-	    pulse_start{t->pulse_start}, pulse_last{t->pulse_last}, colors_used{t->colors_used}, lncntr{t->lncntr}, latr{t->latr}, curatr{t->curatr},
+	    pulse_start{t->pulse_start}, pulse_last{t->pulse_last}, row_colors{t->row_colors}, lncntr{t->lncntr}, latr{t->latr}, curatr{t->curatr},
 	    lbuflen{t->lbuflen}, mouse_mode{t->mouse_mode}, pause_hotspot{t->pause_hotspot},
 	    suspend_lbuf{t->suspend_lbuf},
 	    mouse_hotspots{listPtrInit(0)}, sbbs{sbbsptr}, flags_{get_flags(t->sbbs)},
@@ -703,6 +703,10 @@ public:
 
 	void clear_hotspots(void);
 	void scroll_hotspots(unsigned count);
+	uint16_t colors_used() const;
+	void mark_row_colors(uint16_t colors);
+	void clear_row_colors(uint16_t colors = 0);
+	void scroll_row_colors(unsigned count);
 
 	struct mouse_hotspot* add_hotspot(struct mouse_hotspot* spot);
 	struct mouse_hotspot* add_hotspot(char cmd, bool hungry = true, unsigned minx = HOTSPOT_CURRENT_X, unsigned maxx = HOTSPOT_CURRENT_X, unsigned y = HOTSPOT_CURRENT_Y);

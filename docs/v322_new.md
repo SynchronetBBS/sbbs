@@ -1852,8 +1852,8 @@
   `console.pulse()`: fade the screen or pulse a color by changing the
   terminal's palette, where it can be changed; `console.pulse()` without a
   color picks one that isn't on the screen, as `@PULSE@` does
-- New `console.screen_colors`: which of the 16 colors have been displayed
-  since the screen was last cleared (a bit for each attribute color)
+- New `console.screen_colors`: which of the 16 colors are on the screen
+  (a bit for each attribute color)
 - New `console.key_clicked`: the last key read was put in the input by a
   mouse click on a hot-spot
 - New `console.get_hover()` and `KEY_HOVER` (`load/key_defs.js`): while

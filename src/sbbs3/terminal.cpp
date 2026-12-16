@@ -41,6 +41,39 @@ static void scroll_bars(std::vector<lightbar>& bars, unsigned count)
 	}
 }
 
+// The attribute colors (bit N for color N) on the screen's rows
+uint16_t Terminal::colors_used() const
+{
+	uint16_t colors = 0;
+
+	for (uint16_t c : row_colors)
+		colors |= c;
+	return colors;
+}
+
+void Terminal::mark_row_colors(uint16_t colors)
+{
+	if (row_colors.size() != rows)
+		row_colors.resize(rows);
+	if (row < row_colors.size())
+		row_colors[row] |= colors;
+}
+
+void Terminal::clear_row_colors(uint16_t colors)
+{
+	row_colors.assign(rows, colors);
+}
+
+void Terminal::scroll_row_colors(unsigned count)
+{
+	if (count >= row_colors.size()) {
+		clear_row_colors();
+		return;
+	}
+	row_colors.erase(row_colors.begin(), row_colors.begin() + count);
+	row_colors.insert(row_colors.end(), count, 0);
+}
+
 void Terminal::scroll_hotspots(unsigned count)
 {
 	scroll_bars(bars, count);
@@ -183,6 +216,7 @@ void Terminal::inc_row(unsigned count) {
 	row += count;
 	if (row >= rows) {
 		scroll_hotspots((row - rows) + 1);
+		scroll_row_colors((row - rows) + 1);
 		row = rows - 1;
 	}
 	if (lncntr || lastcrcol)
