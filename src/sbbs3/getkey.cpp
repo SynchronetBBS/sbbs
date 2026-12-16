@@ -1112,6 +1112,10 @@ bool sbbs_t::pause(bool set_abort, bool more)
 	int      pulse_color = term->pulse_color;
 	unsigned pulse_period = term->pulse_period;
 	len = pause_prompt_width(more);
+	// The prompt is erased, so its colors must not stay counted as on screen
+	// (where they'd steer the next @PULSE@ to another color)
+	unsigned prompt_row = term->row;
+	uint16_t prompt_row_colors = prompt_row < term->row_colors.size() ? term->row_colors[prompt_row] : 0;
 	bputs(prompt);
 	if (sys_status & SS_USERON && !(useron.misc & (NOPAUSESPIN))
 	    && cfg.spinning_pause_prompt)
@@ -1129,8 +1133,11 @@ bool sbbs_t::pause(bool set_abort, bool more)
 	bool aborted = (ch == no_key() || ch == quit_key() || (sys_status & SS_ABORT));
 	if (set_abort && aborted)
 		sys_status |= SS_ABORT;
-	if (prompt[0] != '@')
+	if (prompt[0] != '@') {
 		term->backspace(len);
+		if (term->row == prompt_row && prompt_row < term->row_colors.size())
+			term->row_colors[prompt_row] = prompt_row_colors;
+	}
 	getnodedat(cfg.node_num, &thisnode);
 	nodesync();
 	attr(tempattrs);
