@@ -847,7 +847,7 @@ public:
 	bool palette_pulse(int color, unsigned period_ms = 1500);
 	void palette_pulse_step(void);
 	bool marquee_animates(void);
-	bool marquee(const char* text, unsigned width, unsigned period = 0, int hold = -1, bool utf8 = false);
+	bool marquee(const char* text, unsigned width, unsigned period = 0, int hold = -1, bool bounce = false, bool utf8 = false);
 	void marquee_step(void);
 	int  unused_color(void);
 	int  pulse_unused_color(unsigned period_ms = 1500);

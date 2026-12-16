@@ -43,6 +43,7 @@ struct atcode_format {
 	bool width_specified = false;
 	bool hanging = false;       // wrapped, continuation lines indented to the first's column
 	bool marquee = false;       // scrolling through its field
+	bool bounce = false;        // ... back and forth
 	char* parse(char* sp) {
 		char* p;
 
@@ -56,6 +57,8 @@ struct atcode_format {
 				lowercase = true;
 			if (strchr(p, 'M') != NULL)
 				marquee = true;
+			if (strchr(p, 'B') != NULL)
+				marquee = bounce = true;
 			if (strchr(p, 'I') != NULL) {
 				hanging = true;
 				truncated = false;
@@ -93,6 +96,8 @@ struct atcode_format {
 			lowercase = true;
 		else if ((p = strstr(sp, "-M")) != NULL)
 			marquee = true;
+		else if ((p = strstr(sp, "-B")) != NULL)
+			marquee = bounce = true;
 		else if ((p = strstr(sp, "->")) != NULL)  /* wrap */
 			truncated = false;
 		else if ((p = strstr(sp, "-I")) != NULL) { /* wrap with a hanging indent */

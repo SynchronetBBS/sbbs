@@ -585,11 +585,15 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 						continue;
 					}
 				}
-				if (memcmp(str + l, "@MARQ:", 6) == 0) {    // @MARQ:width[:ms[:hold-ms]]@text@MARQ@
-					const char* end = strchr(str + l + 6, '@');
-					if (end != NULL && IS_DIGIT(str[l + 6])) {
+				// @MARQ:width[:ms[:hold-ms]]@text@MARQ@ or @BOUNCE:...@text@BOUNCE@
+				bool bounce = memcmp(str + l, "@BOUNCE:", 8) == 0;
+				if (bounce || memcmp(str + l, "@MARQ:", 6) == 0) {
+					const char* arg = str + l + (bounce ? 8 : 6);
+					const char* end = strchr(arg, '@');
+					if (end != NULL && IS_DIGIT(*arg)) {
+						const char* close_code = bounce ? "@BOUNCE@" : "@MARQ@";
 						char*       p;
-						unsigned    width = strtoul(str + l + 6, &p, 10);
+						unsigned    width = strtoul(arg, &p, 10);
 						unsigned    period = 0;
 						int         hold = -1;
 						if (*p == ':') {
@@ -597,7 +601,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 							if (*p == ':')
 								hold = strtoul(p + 1, NULL, 10);
 						}
-						const char* close = strstr(end + 1, "@MARQ@");
+						const char* close = strstr(end + 1, close_code);
 						l = (uint)(end - str) + 1;
 						if (close != NULL) {
 							std::string body(str + l, close - (str + l));
@@ -606,14 +610,18 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 							expand_atcodes(body.c_str(), expanded, sizeof expanded, /* msg: */ NULL, &atmode);
 							if (width == 0 && term->column < term->cols - 1)
 								width = (term->cols - 1) - term->column;
-							marquee(expanded, width, period, hold, (atmode & P_UTF8) != 0);
-							l = (uint)(close - str) + 6;
+							marquee(expanded, width, period, hold, bounce, (atmode & P_UTF8) != 0);
+							l = (uint)(close - str) + strlen(close_code);
 						}
 						continue;
 					}
 				}
 				if (memcmp(str + l, "@MARQ@", 6) == 0) {
 					l += 6;
+					continue;
+				}
+				if (memcmp(str + l, "@BOUNCE@", 8) == 0) {
+					l += 8;
 					continue;
 				}
 				if (memcmp(str + l, "@BAR:", 5) == 0) {

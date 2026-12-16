@@ -62,9 +62,11 @@
   up). `@MARQ:width[:step-ms[:hold-ms]]@text@MARQ@` scrolls text from a
   display file (`@MARQ:0@` for a field to the end of the line), pausing 1
   second (by default) each time the text starts over, and the new `M`
-  format modifier scrolls any @-code's value (e.g. `@OPTEXT|M60@`). Also
-  `console.marquee()` for scripts. A clear screen, scrolling off the
-  screen, or other text drawn over a marquee stops it
+  format modifier scrolls any @-code's value (e.g. `@OPTEXT|M60@`).
+  `@BOUNCE:...@text@BOUNCE@` and the `B` modifier slide the text back and
+  forth between its start and its end instead. Also `console.marquee()`
+  for scripts. A clear screen, scrolling off the screen, or other text
+  drawn over a marquee stops it
 - New user setting (Terminal settings in the user defaults menu) to
   suppress BBS-initiated sound, covering both the terminal bell and the
   new audio @-codes

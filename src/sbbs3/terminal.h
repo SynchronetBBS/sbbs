@@ -42,6 +42,8 @@ struct marquee {                // Text scrolling through a field of one row whi
 	std::string text;               // CP437 characters, with the gap before the text repeats
 	std::vector<uint> attrs;        // the attribute of each character
 	size_t   offset;                // the character in the field's first column
+	bool     bounce;                // back and forth, between the text's start and its end, instead of round
+	bool     back;                  // bouncing back toward the start
 	uint64_t last_step;
 };
 

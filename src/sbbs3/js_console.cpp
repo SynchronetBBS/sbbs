@@ -1898,6 +1898,7 @@ js_marquee(JSContext *cx, uintN argc, jsval *arglist)
 	int32      width = 0;
 	int32      ms = 0;
 	int32      hold = -1;
+	JSBool     bounce = JS_FALSE;
 	bool       result;
 	jsrefcount rc;
 
@@ -1909,12 +1910,19 @@ js_marquee(JSContext *cx, uintN argc, jsval *arglist)
 		JS_SET_RVAL(cx, arglist, JSVAL_FALSE);
 		return JS_TRUE;
 	}
-	if (argc > 1 && !JS_ValueToInt32(cx, argv[1], &width))
-		return JS_FALSE;
-	if (argc > 2 && !JS_ValueToInt32(cx, argv[2], &ms))
-		return JS_FALSE;
-	if (argc > 3 && !JSVAL_IS_VOID(argv[3]) && !JS_ValueToInt32(cx, argv[3], &hold))
-		return JS_FALSE;
+	// After the text: numbers are the width, milliseconds and hold, in that order; a boolean is 'bounce'
+	int32* nums[] = { &width, &ms, &hold };
+	size_t num = 0;
+	for (uintN i = 1; i < argc; ++i) {
+		if (JSVAL_IS_BOOLEAN(argv[i]))
+			bounce = JSVAL_TO_BOOLEAN(argv[i]);
+		else if (JSVAL_IS_VOID(argv[i]) || JSVAL_IS_NULL(argv[i]))
+			++num;
+		else if (num < sizeof nums / sizeof nums[0]) {
+			if (!JS_ValueToInt32(cx, argv[i], nums[num++]))
+				return JS_FALSE;
+		}
+	}
 	JSVALUE_TO_MSTRING(cx, argv[0], text, NULL);
 	HANDLE_PENDING(cx, text);
 	if (text == NULL)
@@ -1922,7 +1930,7 @@ js_marquee(JSContext *cx, uintN argc, jsval *arglist)
 	rc = JS_SUSPENDREQUEST(cx);
 	if (width <= 0)
 		width = sbbs->term->column < sbbs->term->cols - 1 ? (sbbs->term->cols - 1) - sbbs->term->column : 0;
-	result = sbbs->marquee(text, width, ms < 0 ? 0 : ms, hold < 0 ? -1 : hold);
+	result = sbbs->marquee(text, width, ms < 0 ? 0 : ms, hold < 0 ? -1 : hold, bounce != JS_FALSE);
 	JS_RESUMEREQUEST(cx, rc);
 	free(text);
 	JS_SET_RVAL(cx, arglist, BOOLEAN_TO_JSVAL(result));
@@ -3448,11 +3456,14 @@ static jsSyncMethodSpec js_console_functions[] = {
 		        "Returns `false` if the terminal's palette cannot be changed.")
 	 , 322
 	},
-	{"marquee",         js_marquee,         1, JSTYPE_BOOLEAN,  JSDOCSTR("text [,width] [,milliseconds=150] [,hold=1000]")
+	{"marquee",         js_marquee,         1, JSTYPE_BOOLEAN,  JSDOCSTR("text [,width] [,milliseconds=150] [,hold=1000] [,bounce=false]")
 	 , JSDOCSTR("Display *text* (which may contain Ctrl-A attribute codes) in a field *width* columns wide "
 		        "at the cursor (default: to the end of the line), scrolling it right to left, one column every "
 		        "*milliseconds*, while waiting for a key, as the `@MARQ@` @-code does. Each time the start of "
-		        "the text is at the left of the field, it stays there for *hold* milliseconds. Text that fits in the "
+		        "the text is at the left of the field, it stays there for *hold* milliseconds. With *bounce* "
+		        "`true`, the text slides back and forth between its start and its end instead, staying at each "
+		        "for *hold* milliseconds, as the `@BOUNCE@` @-code does. *bounce* can be given in any position "
+		        "after *text* (e.g. `marquee(text, true)`). Text that fits in the "
 		        "field doesn't move. A clear screen ends the scrolling, as does scrolling the field off the "
 		        "screen, printing over it, or `marquee(false)`.\\\n"
 		        "Returns `true` if the text scrolls: it is wider than the field and the terminal can move "

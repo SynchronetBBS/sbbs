@@ -1467,9 +1467,11 @@ bool sbbs_t::marquee_animates(void)
 /* the text is wider than the field and the terminal can animate it.		*/
 /* 'period' is the milliseconds per step (0 = default), 'hold' the			*/
 /* milliseconds to wait when the text starts at the left (-1 = default).	*/
+/* With 'bounce', the text slides back and forth between its start and its	*/
+/* end (waiting at each) instead of round.									*/
 /* Returns true if it scrolls.												*/
 /****************************************************************************/
-bool sbbs_t::marquee(const char* text, unsigned width, unsigned period, int hold, bool utf8)
+bool sbbs_t::marquee(const char* text, unsigned width, unsigned period, int hold, bool bounce, bool utf8)
 {
 	struct marquee m{};
 	uint           atr = curatr;
@@ -1506,8 +1508,11 @@ bool sbbs_t::marquee(const char* text, unsigned width, unsigned period, int hold
 	if (width < 1 || m.text.size() <= width || !marquee_animates()
 	    || term->column < width)
 		return false;
-	m.text += MARQUEE_GAP;
-	m.attrs.insert(m.attrs.end(), strlen(MARQUEE_GAP), atr);
+	m.bounce = bounce;
+	if (!bounce) {
+		m.text += MARQUEE_GAP;
+		m.attrs.insert(m.attrs.end(), strlen(MARQUEE_GAP), atr);
+	}
 	m.x = term->column - width;
 	m.y = term->row;
 	m.width = width;
@@ -1550,7 +1555,8 @@ static void marquee_move(Terminal* term, unsigned x, unsigned y)
 static bool marquee_due(const struct marquee& m, uint64_t now)
 {
 	unsigned wait = m.period;
-	if (m.offset == 0 && m.hold > wait)
+	bool     at_end = m.bounce && m.offset + m.width >= m.text.size();
+	if ((m.offset == 0 || at_end) && m.hold > wait)
 		wait = m.hold;
 	return now - m.last_step >= wait;
 }
@@ -1583,7 +1589,14 @@ void sbbs_t::marquee_step(void)
 		if (!marquee_due(m, now))
 			continue;
 		m.last_step = now;
-		m.offset = (m.offset + 1) % m.text.size();
+		if (m.bounce) {
+			if (m.offset == 0)
+				m.back = false;
+			else if (m.offset + m.width >= m.text.size())
+				m.back = true;
+			m.offset += m.back ? -1 : 1;
+		} else
+			m.offset = (m.offset + 1) % m.text.size();
 		marquee_move(term, m.x, m.y);
 		for (unsigned i = 0; i < m.width; ++i) {
 			size_t n = (m.offset + i) % m.text.size();
