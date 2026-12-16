@@ -55,10 +55,26 @@ struct hover_tracking {
 /****************************************************************************/
 char sbbs_t::getkey(int mode)
 {
+	switch (getkey_last) {
+		case TERM_KEY_UP: case TERM_KEY_DOWN: case TERM_KEY_LEFT: case TERM_KEY_RIGHT:
+		case TERM_KEY_HOME: case TERM_KEY_END: case TERM_KEY_PAGEUP: case TERM_KEY_PAGEDN:
+		case TERM_KEY_HOVER: case '\t':
+			if (spin_style >= 0)
+				break;  // moving a lightbar: the same spinning cursor
+		// fall-through
+		default:
+			spin_style = sbbs_random(10);
+	}
+	getkey_last = getkey_wait(mode);
+	return getkey_last;
+}
+
+char sbbs_t::getkey_wait(int mode)
+{
 	uchar  ch, coldkey;
 	uint   c = sbbs_random(5);
 	time_t last_telnet_cmd = 0;
-	char*  cursor = text[SpinningCursor0  + sbbs_random(10)];
+	char*  cursor = text[SpinningCursor0  + spin_style];
 	size_t cursors = strlen(cursor);
 
 	if (term->fade_in_ms || term->palette_level < 256)

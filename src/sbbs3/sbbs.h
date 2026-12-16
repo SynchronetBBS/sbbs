@@ -1121,6 +1121,9 @@ public:
 
 	/* getkey.cpp */
 	char	getkey(int mode = K_NONE);
+	char	getkey_wait(int mode);
+	int		spin_style = -1;		// the spinning cursor's text (SpinningCursor0 + n), kept while the user navigates
+	char	getkey_last = 0;		// the key getkey() last returned
 	int		getkeys(const char *str, uint max, int mode = K_UPPER);
 	bool	ungetkey(char ch, bool insert = false);		/* Places 'ch' into the input buffer    */
 	bool	ungetkeys(const char* str, bool insert = false);
