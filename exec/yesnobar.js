@@ -7,7 +7,7 @@
 // Run without arguments (by @EXEC:yesnobar@ in a text string), Yes is the
 // default (or yesnobar_default, set by noyesbar.js) and the answer key is
 // stuffed into the input buffer.
-// Its prompt and colors are modopts.ini [yesnobar] options.
+// Its prompt, colors and glint are modopts.ini [yesnobar] options.
 
 require("sbbsdefs.js", "P_NOABORT");
 require("attr_option.js", "attr_options");
@@ -22,6 +22,11 @@ var prompt = (typeof options.prompt == "string") ? options.prompt
 	: "\x01n\x01b\x01h[\x01c@CHECKMARK@\x01b] \x01y@QUESTION|I>@? ";
 var selected_attr = options.selected_attr || "\x01h\x014\x01w\x01e";
 var unselected_attr = options.unselected_attr || "\x01n\x01b\x01h";
+// A highlight sweeps across the highlighted choice: false for none, or a
+// color (attribute letters, e.g. "YH"); by default the attr.ini glint color
+var glint_color = (typeof options.glint == "string" && options.glint) ? options.glint : undefined;
+var glint = options.glint !== false && (glint_color || console.glint_attr)
+	&& typeof console.glint_start == "function";
 
 var default_answer = (typeof yesnobar_default != "undefined") ? yesnobar_default : CONFIRM_YES;
 var mode = P_NONE;
@@ -68,21 +73,28 @@ var affirm = (default_answer != CONFIRM_NO);
 // when the bar's hot-spots are first displayed, as the mouse is off until then)
 var hover_tracking;
 while(bbs.online && !js.terminated) {
-	var str;
-	// The default answer is listed first
+	// The default answer is listed first; the bar is printed in three parts:
+	// before, the highlighted choice, and after
 	var first = default_answer == CONFIRM_NO ? no_str : yes_str;
 	var second = default_answer == CONFIRM_NO ? yes_str : no_str;
+	var part;
 	if(affirm == (default_answer != CONFIRM_NO))
-		str = format("%s[\x01~%s]%s \x01~%s ", selected_attr, first, unselected_attr, second);
+		part = [ "", format("%s[\x01~%s]", selected_attr, first), format("%s \x01~%s ", unselected_attr, second) ];
 	else
-		str = format("%s \x01~%s %s[\x01~%s]", unselected_attr, first, selected_attr, second);
+		part = [ format("%s \x01~%s ", unselected_attr, first), format("%s[\x01~%s]", selected_attr, second), "" ];
+	var str = part.join("");
 	// The bar is redrawn in place, so it must not be split across lines
 	if(console.current_column + console.strlen(str) > console.screen_columns - 1) {
 		console.crlf();
 		if(indent + console.strlen(str) <= console.screen_columns - 1)
 			console.right(indent);
 	}
-	console.print(str);
+	console.print(part[0]);
+	var glinting = glint && console.glint_start();
+	console.print(part[1]);
+	if(glinting)
+		console.glint_end(undefined, undefined, glint_color);
+	console.print(part[2]);
 	if(hover_tracking === undefined) {
 		hover_tracking = (typeof console.get_hover == "function")
 			&& console.mouse_mode && !(console.mouse_mode & MOUSE_MODE_ANY);
