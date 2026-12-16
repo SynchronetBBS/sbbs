@@ -5,6 +5,7 @@
 #include "utf8.h"
 #include "unicode.h"
 #ifdef __cplusplus
+#include <array>
 #include <map>
 #include <string>
 #include <utility>
@@ -89,6 +90,19 @@ public:
 	bool     sixel{false};	   /* Terminal reported Sixel graphics support */
 	bool     ppm{false};	   /* Terminal can display PPM images via SyncTERM's APC commands */
 	bool     jxl{false};	   /* Terminal can display JPEG XL images */
+	unsigned colors{16};       // Colors the terminal's SGR sequences reach: 16, 256 (38;5 and 48;5) or 16777216 (38;2 and 48;2 too)
+	bool     palette_ext{false}; // CTerm extended palette
+	bool     palette{false};     // the 16 colors' palette entries can be changed (OSC 4)
+	uint16_t palette_known{0};   // bit N: palette_rgb[N] was read from the terminal
+	std::array<uint32_t, 16> palette_rgb{}; // the user's 16 colors (0xRRGGBB)
+	unsigned palette_level{256}; // the 16 colors' brightness now: 0 (black) to 256 (the user's colors)
+	unsigned fade_in_ms{0};      // a fade-in (@FADEIN@) to run when the display ends
+	bool     fade_cleared{false}; // restore the palette at the next clear screen (@FADEOUT@)
+	int      pulse_color{-1};    // palette entry (0-15, ANSI order) pulsing while waiting for a key, or -1
+	unsigned pulse_period{1500}; // milliseconds per pulse cycle
+	uint64_t pulse_start{0};
+	uint64_t pulse_last{0};
+	std::vector<uint16_t> row_colors; // per screen row, bit N: attribute color N drawn (or erased to) there
 	unsigned lncntr{0};                /* Line Counter - for PAUSE */
 	unsigned latr{ANSI_NORMAL};        /* Starting attribute of line buffer */
 	uint32_t curatr{ANSI_NORMAL};      /* Current Text Attributes Always */
@@ -214,7 +228,12 @@ public:
 	Terminal(Terminal *t) : row{t->row}, column{t->column},
 	    rows{t->rows}, cols{t->cols}, tabstop{t->tabstop}, lastcrcol{t->lastcrcol}, 
 	    cterm_version{t->cterm_version}, cterm_fork{t->cterm_fork}, audio_apc{t->audio_apc},
-	    audio_files{t->audio_files}, sixel{t->sixel}, ppm{t->ppm}, jxl{t->jxl}, lncntr{t->lncntr}, latr{t->latr}, curatr{t->curatr},
+	    audio_files{t->audio_files}, sixel{t->sixel}, ppm{t->ppm}, jxl{t->jxl},
+	    colors{t->colors}, palette_ext{t->palette_ext},
+	    palette{t->palette}, palette_known{t->palette_known}, palette_rgb{t->palette_rgb},
+	    palette_level{t->palette_level}, fade_in_ms{t->fade_in_ms},
+	    fade_cleared{t->fade_cleared}, pulse_color{t->pulse_color}, pulse_period{t->pulse_period},
+	    pulse_start{t->pulse_start}, pulse_last{t->pulse_last}, row_colors{t->row_colors}, lncntr{t->lncntr}, latr{t->latr}, curatr{t->curatr},
 	    lbuflen{t->lbuflen}, mouse_mode{t->mouse_mode}, pause_hotspot{t->pause_hotspot},
 	    suspend_lbuf{t->suspend_lbuf},
 	    mouse_hotspots{t->mouse_hotspots}, sbbs{t->sbbs}, flags_{get_flags(t->sbbs)},
@@ -248,7 +267,12 @@ public:
 	Terminal(sbbs_t *sbbsptr, Terminal *t) : row{t->row}, column{t->column},
 	    rows{t->rows}, cols{t->cols}, tabstop{t->tabstop}, lastcrcol{t->lastcrcol}, 
 	    cterm_version{t->cterm_version}, cterm_fork{t->cterm_fork}, audio_apc{t->audio_apc},
-	    audio_files{t->audio_files}, sixel{t->sixel}, ppm{t->ppm}, jxl{t->jxl}, lncntr{t->lncntr}, latr{t->latr}, curatr{t->curatr},
+	    audio_files{t->audio_files}, sixel{t->sixel}, ppm{t->ppm}, jxl{t->jxl},
+	    colors{t->colors}, palette_ext{t->palette_ext},
+	    palette{t->palette}, palette_known{t->palette_known}, palette_rgb{t->palette_rgb},
+	    palette_level{t->palette_level}, fade_in_ms{t->fade_in_ms},
+	    fade_cleared{t->fade_cleared}, pulse_color{t->pulse_color}, pulse_period{t->pulse_period},
+	    pulse_start{t->pulse_start}, pulse_last{t->pulse_last}, row_colors{t->row_colors}, lncntr{t->lncntr}, latr{t->latr}, curatr{t->curatr},
 	    lbuflen{t->lbuflen}, mouse_mode{t->mouse_mode}, pause_hotspot{t->pause_hotspot},
 	    suspend_lbuf{t->suspend_lbuf},
 	    mouse_hotspots{listPtrInit(0)}, sbbs{sbbsptr}, flags_{get_flags(t->sbbs)},
@@ -271,6 +295,9 @@ public:
 			str[0] = 0;
 		return str;
 	}
+
+	// Records the current colors as on the screen (when a character is drawn, if 'fg')
+	virtual void mark_colors_used(bool fg) {}
 
 	virtual bool getdims() {
 		return false;
@@ -676,6 +703,10 @@ public:
 
 	void clear_hotspots(void);
 	void scroll_hotspots(unsigned count);
+	uint16_t colors_used() const;
+	void mark_row_colors(uint16_t colors);
+	void clear_row_colors(uint16_t colors = 0);
+	void scroll_row_colors(unsigned count);
 
 	struct mouse_hotspot* add_hotspot(struct mouse_hotspot* spot);
 	struct mouse_hotspot* add_hotspot(char cmd, bool hungry = true, unsigned minx = HOTSPOT_CURRENT_X, unsigned maxx = HOTSPOT_CURRENT_X, unsigned y = HOTSPOT_CURRENT_Y);

@@ -24,6 +24,7 @@
 #include "unicode.h"
 #include "petdefs.h"
 #include "cp437defs.h"
+#include <math.h>
 
 char* sbbs_t::auto_utf8(const char* str, int& mode)
 {
@@ -775,6 +776,8 @@ bool sbbs_t::update_nodeterm(void)
 	iniSetBool(&ini, ROOT_SECTION, "sixel", term->sixel, NULL);
 	iniSetBool(&ini, ROOT_SECTION, "ppm", term->ppm, NULL);
 	iniSetBool(&ini, ROOT_SECTION, "jxl", term->jxl, NULL);
+	iniSetUInteger(&ini, ROOT_SECTION, "colors", term->colors, NULL);
+	iniSetBool(&ini, ROOT_SECTION, "palette", term->palette, NULL);
 
 	char  path[MAX_PATH + 1];
 	SAFEPRINTF(path, "%sterminal.ini", cfg.node_dir);
@@ -883,8 +886,10 @@ int sbbs_t::outchar(char ch)
 
 	if (ch == FF) {
 		if (term->lncntr > 0 && term->row > 0) {
+			bool bottom = term->row >= term->rows - 1 && term->column == 0;   // a LF would scroll
 			reset_pause();
-			term->newline(); // Legacy behavior: FF does LF first, conditional-LF would have made more sense (but would be a behavior change)
+			if (!bottom)
+				term->newline(); // Legacy behavior: FF does LF first, conditional-LF would have made more sense (but would be a behavior change)
 			if (!(sys_status & SS_PAUSEOFF)) { // Intentionally ignore UPAUSE here
 				pause();
 				while (term->lncntr && online && !(sys_status & SS_ABORT))
@@ -1307,4 +1312,156 @@ void sbbs_t::progress(const char* text, int count, int total, int interval)
 	term->cond_newline();
 	term->cursor_left(backfill(str, pct, cfg.color[clr_progress_full], cfg.color[clr_progress_empty]));
 	last_progress = now;
+}
+
+/****************************************************************************/
+/* Fades the 16 colors' palette entries from their current brightness to	*/
+/* 'level' (0 = black, 256 = the user's colors) over 'ms' milliseconds		*/
+/* Returns false if the terminal's palette can't be changed					*/
+/****************************************************************************/
+// The user's color (0xRRGGBB) for palette entry 'i' (0-15), as reported at logon,
+// else the CGA color. Palette entries are in ANSI (SGR 30-37) order, not attribute order.
+static uint32_t palette_color(Terminal* term, unsigned i)
+{
+	static const uint32_t cga[16] = {
+		0x000000, 0xAA0000, 0x00AA00, 0xAA5500, 0x0000AA, 0xAA00AA, 0x00AAAA, 0xAAAAAA,
+		0x555555, 0xFF5555, 0x55FF55, 0xFFFF55, 0x5555FF, 0xFF55FF, 0x55FFFF, 0xFFFFFF,
+	};
+
+	return (term->palette_known & (1 << i)) ? term->palette_rgb[i] : cga[i & 15];
+}
+
+// Appends ";<i>;rgb:RR/GG/BB" for palette entry 'i' at brightness 'level' (0-256)
+static int palette_entry_str(Terminal* term, unsigned i, int level, char* str, size_t size)
+{
+	uint32_t rgb = palette_color(term, i);
+
+	return snprintf(str, size, ";%u;rgb:%02x/%02x/%02x", i
+	                , ((rgb >> 16) & 0xff) * level / 256
+	                , ((rgb >> 8) & 0xff) * level / 256
+	                , (rgb & 0xff) * level / 256);
+}
+
+bool sbbs_t::palette_fade(unsigned level, unsigned ms)
+{
+	if (!term->palette || !term->supports(ANSI))
+		return false;
+	if (level > 256)
+		level = 256;
+	int from = term->palette_level;
+	if (from == (int)level)
+		return true;
+	unsigned steps = ms / 25;
+	if (steps < 1)
+		steps = 1;
+	if (steps > 64)
+		steps = 64;
+	flush_output(5000);    // what's displayed so far, before the first step
+	for (unsigned step = 1; step <= steps && online; step++) {
+		int  lvl = from + (((int)level - from) * (int)step) / (int)steps;
+		char seq[512];
+		int  len = snprintf(seq, sizeof seq, "\x1b]4");
+		for (unsigned i = 0; i < 16; i++)
+			len += palette_entry_str(term, i, lvl, seq + len, sizeof seq - len);
+		snprintf(seq + len, sizeof seq - len, "\x1b\\");
+		term_out(seq);
+		if (step < steps)
+			mswait(ms / steps);
+	}
+	term->palette_level = level;
+	term->fade_cleared = false;
+	return true;
+}
+
+/****************************************************************************/
+/* Runs a pending fade-in, or restores a faded palette at once				*/
+/****************************************************************************/
+void sbbs_t::palette_settle(void)
+{
+	unsigned ms = term->fade_in_ms;
+
+	term->fade_in_ms = 0;
+	if (term->palette_level < 256)
+		palette_fade(256, ms);
+}
+
+/****************************************************************************/
+/* Pulses foreground attribute color 'color' (0-15) while waiting for a	*/
+/* key, or stops the pulse (and restores it) when 'color' is negative		*/
+/* Returns false if the terminal's palette can't be changed					*/
+/****************************************************************************/
+bool sbbs_t::palette_pulse(int color, unsigned period_ms)
+{
+	if (!term->palette || !term->supports(ANSI))
+		return false;
+	if (color >= 0) {
+		static const int ansi[8] = { 0, 4, 2, 6, 1, 5, 3, 7 };    // attribute -> palette entry
+		color = ansi[color & 7] | (color & 8);
+	}
+	int old = term->pulse_color;
+	term->pulse_color = -1;
+	if (old >= 0 && old != color) {
+		char seq[64];
+		int  len = snprintf(seq, sizeof seq, "\x1b]4");
+		len += palette_entry_str(term, old, term->palette_level, seq + len, sizeof seq - len);
+		snprintf(seq + len, sizeof seq - len, "\x1b\\");
+		term_out(seq);
+	}
+	if (color >= 0) {
+		term->pulse_color = color;
+		term->pulse_period = period_ms < 200 ? 200 : period_ms;
+		if (old != term->pulse_color)
+			term->pulse_start = xp_timer64();
+	}
+	return true;
+}
+
+/****************************************************************************/
+/* Steps a pulse (palette_pulse) along, if one is due						*/
+/****************************************************************************/
+void sbbs_t::palette_pulse_step(void)
+{
+	if (term->pulse_color < 0 || term->palette_level < 256)
+		return;
+	uint64_t now = xp_timer64();
+	if (now - term->pulse_last < 50)
+		return;
+	term->pulse_last = now;
+	// Brightness follows a cosine from 100% down to 35% and back
+	double phase = (double)((now - term->pulse_start) % term->pulse_period) / term->pulse_period;
+	int    level = (int)(256 * (0.675 + 0.325 * cos(2 * 3.14159265358979 * phase)));
+	char   seq[64];
+	int    len = snprintf(seq, sizeof seq, "\x1b]4");
+	len += palette_entry_str(term, term->pulse_color, level, seq + len, sizeof seq - len);
+	snprintf(seq + len, sizeof seq - len, "\x1b\\");
+	term_out(seq);
+}
+
+/****************************************************************************/
+/* Returns the first of attr.ini's "pulse" colors that isn't on the screen	*/
+/* (on any row), or -1 if they're all in use									*/
+/****************************************************************************/
+int sbbs_t::unused_color(void)
+{
+	for (size_t i = 0; i < sizeof cfg.pulse_colors / sizeof cfg.pulse_colors[0] && cfg.pulse_colors[i]; i++) {
+		int color = cfg.pulse_colors[i] & 0x0f;
+		if (!(term->colors_used() & (1 << color)))
+			return color;
+	}
+	return -1;
+}
+
+/****************************************************************************/
+/* Switches the foreground to a color that isn't on the screen and pulses	*/
+/* it. Returns the color, or -1 if there's none (or the palette is fixed)	*/
+/****************************************************************************/
+int sbbs_t::pulse_unused_color(unsigned period_ms)
+{
+	int color;
+
+	if (!term->palette || !term->supports(ANSI) || (color = unused_color()) < 0)
+		return -1;
+	attr((curatr & ~0x0f) | color);
+	palette_pulse(color, period_ms);
+	return color;
 }

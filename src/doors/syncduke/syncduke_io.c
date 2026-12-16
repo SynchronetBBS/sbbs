@@ -46,6 +46,7 @@
 #include "jxl.h"        /* termgfx: JPEG XL frame encoder (RGB888 -> JXL) */
 #include "caps.h"       /* termgfx: termgfx_query_jxl (the Q;JXL cap-probe string) */
 #include "text.h"       /* termgfx: text/block render tiers (rt_config / rt_render_frame) */
+#include "charset.h"    /* termgfx: termgfx_client_colors (the BBS-detected color depth) */
 #include "geometry.h"   /* termgfx: shared image fit/center (shared with SyncDOOM) */
 #include "pace.h"       /* termgfx: shared AIMD pipeline-depth controller */
 #include "stats.h"      /* termgfx: shared Ctrl-S strip window + fields */
@@ -507,7 +508,8 @@ static size_t syncduke_emit_jxl(const uint8_t *fb, const uint8_t *pal, int w, in
  * Render the native framebuffer as ANSI block characters -- a SyncTERM-independent,
  * low-bandwidth fallback. cols/rows come from the terminal's pixel canvas (8x16 cells);
  * rt_render_frame cell-diffs internally, so after the first full repaint only changed
- * cells go on the wire. 24-bit color on SyncTERM (cterm truecolor), 256-color elsewhere.
+ * cells go on the wire. 24-bit color on SyncTERM (cterm truecolor) and where the BBS
+ * detected 24-bit (terminal.ini), 256-color elsewhere.
  * Charset follows the client (syncduke_term_is_utf8): native UTF-8 block/sub-cell glyphs on a
  * UTF-8 terminal, CP437 bytes on a CP437 terminal -- the door runs Translate-Character-Set-No
  * (EX_BIN), so whatever we emit reaches the terminal untranslated. */
@@ -526,7 +528,8 @@ static size_t syncduke_emit_text(const uint8_t *fb, const uint8_t *pal, rt_mode_
 	if (rows < 1)
 		rows = 1;
 	if ((int)mode != sd_rt_mode || cols != sd_rt_cols || rows != sd_rt_rows) {
-		rt_config(cols, rows, mode, syncduke_is_syncterm() ? RT_24BIT : RT_8BIT,
+		rt_config(cols, rows, mode,
+		          (syncduke_is_syncterm() || termgfx_client_colors() >= 16777216) ? RT_24BIT : RT_8BIT,
 		          syncduke_term_is_utf8() ? RT_UTF8 : RT_CP437);
 		sd_rt_mode = mode; sd_rt_cols = cols; sd_rt_rows = rows;
 	}

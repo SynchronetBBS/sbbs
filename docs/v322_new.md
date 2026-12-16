@@ -41,6 +41,22 @@
   Terminals that cannot decode audio are detected when the user connects
   and are sent nothing at all. Bounded by `max_sound_file_size` and
   `max_cache_file_size` in `ctrl/main.ini`
+- New `@FADEIN@` and `@FADEOUT@` @-codes (optionally `:milliseconds`, 500
+  by default) fade a display file's screen in from black or out to black,
+  by changing the palette of terminals that allow it (e.g. SyncTERM,
+  xterm): `@FADEIN@` blacks out the colors and fades them in once the rest
+  of the file is displayed. `@FADEOUT@` doesn't pause (precede it with
+  `@PAUSE@` for that), nor does a clear screen after it. The user's own
+  colors are read at logon and restored at the next clear screen or prompt
+- New `@PULSE:<color>@` @-code (optionally `:milliseconds`, 1500 by
+  default) pulses the brightness of one color, given as in `attr.ini` (e.g.
+  `@PULSE:HM@` for bright magenta), while waiting for a key, on the same
+  terminals; every character in that color pulses. A clear screen or
+  `@PULSE:OFF@` stops it
+- `@PULSE@` alone picks a color that isn't on the screen, switches to it
+  and pulses it, or does nothing if every color is in use; the stock
+  `[Hit a key]` pause prompt uses it. The colors it tries, in order, are
+  the new `pulse` list in `ctrl/attr.ini` (bright colors first by default)
 - New user setting (Terminal settings in the user defaults menu) to
   suppress BBS-initiated sound, covering both the terminal bell and the
   new audio @-codes
@@ -335,6 +351,11 @@
   reporting: where it says no, mouse reporting isn't used even if the
   user enabled it, and the user isn't asked about it; the question is
   now "Enable mouse support" (`MouseTerminalQ`)
+- Terminal detection now finds terminals that support 256 or 24-bit
+  colors (SyncTERM's extended palette, a terminal's report of its color
+  state, or a terminal type name such as `xterm-256color`), passed on to
+  doors as `TERM_COLORS` in `DOORDROP.INI` (and, for a 24-bit terminal,
+  `COLORTERM=truecolor` in a native Unix door's environment)
 - Fix: the `[Hit a key]` pause prompt couldn't be clicked when other mouse
   hot-spots were on the screen (e.g. a node message received at a menu)
 - UTF-8 terminal detection now probes with U+2060 (Word Joiner)
@@ -432,8 +453,8 @@
   environment variable and `%F`
 - The node's `terminal.ini` now also records the terminal capabilities
   detected at logon (`cterm` as in the drop files, e.g. `1.332`, plus
-  `audio_files`, `sixel`, `ppm`, `jxl`), for node spy and monitoring
-  programs (and doors) to read
+  `audio_files`, `sixel`, `ppm`, `jxl`, `colors`, `palette`), for node spy
+  and monitoring programs (and doors) to read
 - Configuration changes now reach new callers without waiting for
   every node to disconnect: when a recycle is signaled (the
   `ctrl/recycle` semaphore, an MQTT recycle, `SIGHUP` /
@@ -1825,6 +1846,14 @@
   `hint_attr`), for lightbar hints
 - New `console.mouse_detected`: the terminal's reply at logon about mouse
   reporting support (`1` yes, `0` no, `-1` no reply)
+- New `console.colors`: the number of colors the terminal was detected to
+  support (`16`, `256` or `16777216`)
+- New `console.palette`, `console.fade_in()`, `console.fade_out()` and
+  `console.pulse()`: fade the screen or pulse a color by changing the
+  terminal's palette, where it can be changed; `console.pulse()` without a
+  color picks one that isn't on the screen, as `@PULSE@` does
+- New `console.screen_colors`: which of the 16 colors are on the screen
+  (a bit for each attribute color)
 - New `console.key_clicked`: the last key read was put in the input by a
   mouse click on a hot-spot
 - New `console.get_hover()` and `KEY_HOVER` (`load/key_defs.js`): while

@@ -477,6 +477,10 @@ void ANSI_Terminal::clearscreen()
 	clear_hotspots();
 	sbbs->term_out("\x1b[2J\x1b[H");    /* clear screen, home cursor */
 	lastcrcol = 0;
+	if (pulse_color >= 0)
+		sbbs->palette_pulse(-1);
+	if (fade_cleared && !fade_in_ms)
+		sbbs->palette_fade(256, 0);    // after @FADEOUT@: the screen is blank now
 }
 
 void ANSI_Terminal::cleartoeos()
@@ -749,6 +753,21 @@ void ANSI_Terminal::handle_SGR_sequence() {
 	}
 }
 
+// The current background color (and foreground, when a character is drawn)
+uint16_t ANSI_Terminal::attr_colors(bool fg) {
+	unsigned bg = (curatr & BG_UNKNOWN) ? BLACK : (((curatr >> 4) & 7) | ((curatr & BG_BRIGHT) ? 8 : 0));
+	uint16_t colors = (1 << bg);
+
+	if (fg)
+		colors |= (1 << ((curatr & FG_UNKNOWN) ? (LIGHTGRAY | (curatr & HIGH)) : (curatr & 0x0f)));
+	return colors;
+}
+
+// Records the colors as appearing on the cursor's row
+void ANSI_Terminal::mark_colors_used(bool fg) {
+	mark_row_colors(attr_colors(fg));
+}
+
 void ANSI_Terminal::handle_control_sequence() {
 	unsigned pval;
 
@@ -828,7 +847,13 @@ void ANSI_Terminal::handle_control_sequence() {
 					if (ansiParser.get_pval(0, 0) == 2) {
 						set_row();
 						set_column();
+						clear_row_colors(attr_colors(false));
 					}
+					else
+						mark_colors_used(false);
+					break;
+				case 'K':	// Erase in Line
+					mark_colors_used(false);
 					break;
 				case 'Y':	// Line tab
 					// TODO: Track tabs
@@ -962,6 +987,7 @@ bool ANSI_Terminal::parse_output(char ich) {
 			dec_column();
 			break;
 		case 9:	// TAB
+			mark_colors_used(false);
 			if (column < (cols - 1)) {
 				inc_column();
 				while ((column < (cols - 1)) && (column % 8))
@@ -970,10 +996,12 @@ bool ANSI_Terminal::parse_output(char ich) {
 			break;
 		case 10: // LF
 			inc_row();
+			mark_colors_used(false);    // a scrolled-in row is erased to the background color
 			break;
 		case 12: // FF
 			set_row();
 			set_column();
+			clear_row_colors(attr_colors(false));
 			break;
 		case 13: // CR
 			lastcrcol = column;
@@ -989,6 +1017,7 @@ bool ANSI_Terminal::parse_output(char ich) {
 				break;
 			}
 			// Assume other CP427 control characters print a glyph.
+			mark_colors_used(true);
 			inc_column();
 			break;
 	}

@@ -700,6 +700,7 @@ typedef struct
 
 	uint 			color[NUM_COLORS];		/* Different colors for the BBS */
 	uint			rainbow[LEN_RAINBOW + 1];
+	uint			pulse_colors[16 + 1];	// @PULSE@'s choices, in order (zero-terminated)
 	uint32_t		ctrlkey_passthru;		/* Bits represent control keys NOT handled by inkey() */
 
 	uint			user_backup_level;

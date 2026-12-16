@@ -61,6 +61,13 @@ char sbbs_t::getkey(int mode)
 	char*  cursor = text[SpinningCursor0  + sbbs_random(10)];
 	size_t cursors = strlen(cursor);
 
+	if (term->fade_in_ms || term->palette_level < 256)
+		palette_settle();   // never wait for a key with the screen faded out
+	if (pause_on_until_input) {
+		pause_on_until_input = false;
+		sys_status &= ~SS_PAUSEON;
+	}
+
 	if (online == ON_REMOTE && !input_thread_running)
 		online = FALSE;
 	if (!online) {
@@ -100,7 +107,14 @@ char sbbs_t::getkey(int mode)
 			outchar('\b');
 #endif
 		}
-		ch = inkey(mode & ~K_LIGHTBAR, mode & K_SPIN ? 200:1000);
+		if (term->pulse_color >= 0) {
+			uint64_t until = xp_timer64() + (mode & K_SPIN ? 200 : 1000);
+			do {
+				palette_pulse_step();
+				ch = inkey(mode & ~K_LIGHTBAR, 50);
+			} while (ch == 0 && online && !(sys_status & SS_ABORT) && xp_timer64() < until);
+		} else
+			ch = inkey(mode & ~K_LIGHTBAR, mode & K_SPIN ? 200:1000);
 		if (sys_status & SS_ABORT)
 			continue;   // erase the spinning cursor (above) before returning
 		now = time(NULL);
@@ -1080,12 +1094,19 @@ bool sbbs_t::pause(bool set_abort, bool more)
 	if (online == ON_REMOTE)
 		rioctl(IOFI);
 	term->pause_hotspot = term->add_pause_hotspot('\r');
+	int      pulse_color = term->pulse_color;
+	unsigned pulse_period = term->pulse_period;
 	bputs(prompt);
 	len = term->bstrlen(prompt);
 	if (sys_status & SS_USERON && !(useron.misc & (NOPAUSESPIN))
 	    && cfg.spinning_pause_prompt)
 		l |= K_SPIN;
 	ch = getkey(l);
+	if (term->pulse_color != pulse_color) {   // the prompt's @PULSE@
+		palette_pulse(-1);
+		term->pulse_color = pulse_color;
+		term->pulse_period = pulse_period;
+	}
 	if (term->pause_hotspot) {
 		term->remove_hotspot(term->pause_hotspot);
 		term->pause_hotspot = nullptr;

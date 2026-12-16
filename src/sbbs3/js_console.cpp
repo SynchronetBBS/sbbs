@@ -59,6 +59,9 @@ enum {
 	, CON_PROP_AUDIO_FILES
 	, CON_PROP_SIXEL
 	, CON_PROP_MOUSE_DETECTED
+	, CON_PROP_COLORS
+	, CON_PROP_PALETTE
+	, CON_PROP_SCREEN_COLORS
 	, CON_PROP_KEY_CLICKED
 	, CON_PROP_PPM
 	, CON_PROP_JXL
@@ -191,6 +194,15 @@ static JSBool js_console_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 			return JS_TRUE;
 		case CON_PROP_KEY_CLICKED:
 			*vp = BOOLEAN_TO_JSVAL(sbbs->term->click_sounded);
+			return JS_TRUE;
+		case CON_PROP_PALETTE:
+			*vp = BOOLEAN_TO_JSVAL(sbbs->term->palette);
+			return JS_TRUE;
+		case CON_PROP_SCREEN_COLORS:
+			*vp = UINT_TO_JSVAL(sbbs->term->colors_used());
+			return JS_TRUE;
+		case CON_PROP_COLORS:
+			*vp = UINT_TO_JSVAL(sbbs->term->colors);
 			return JS_TRUE;
 		case CON_PROP_MOUSE_DETECTED:
 			*vp = INT_TO_JSVAL(sbbs->mouse_detected);
@@ -573,6 +585,15 @@ static jsSyncPropertySpec js_console_properties[] = {
 		, JSDOCSTR("Terminal can decode audio files (libsndfile present in the client)") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "key_clicked", CON_PROP_KEY_CLICKED, JSPROP_ENUMERATE | JSPROP_READONLY, 322
 		, JSDOCSTR("The last key read was input by a mouse click on a hot-spot (which played the `LightbarChooseSound` text string's sound)") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "colors", CON_PROP_COLORS, JSPROP_ENUMERATE | JSPROP_READONLY, 322
+		, JSDOCSTR("Number of colors the terminal was detected, during logon terminal detection, to support: "
+		    "`16` (the default, not detected), `256` (SGR `38;5` and `48;5`) or `16777216` (24-bit color: SGR `38;2` and `48;2` too)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "palette", CON_PROP_PALETTE, JSPROP_ENUMERATE | JSPROP_READONLY, 322
+		, JSDOCSTR("The terminal's palette of 16 colors can be changed, for `fade_in()` and `fade_out()`") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "screen_colors", CON_PROP_SCREEN_COLORS, JSPROP_ENUMERATE | JSPROP_READONLY, 322
+		, JSDOCSTR("The colors on the screen: bit *N* is set when attribute color *N* (0-15, e.g. `YELLOW`) has been "
+		           "displayed, as a foreground or background color, on a row that hasn't since been cleared "
+		           "or scrolled off the screen") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "mouse_detected", CON_PROP_MOUSE_DETECTED, JSPROP_ENUMERATE | JSPROP_READONLY, 322
 		, JSDOCSTR("Terminal's reply, during logon terminal detection, to a query of its mouse tracking mode support: "
 		    "`1` (supported), `0` (not supported) or `-1` (no reply). With auto-detection, mouse reporting is used "
@@ -1789,6 +1810,83 @@ static JSBool
 js_play_music(JSContext *cx, uintN argc, jsval *arglist)
 {
 	return js_play_audio(cx, argc, arglist, /* music: */ true);
+}
+
+static JSBool
+js_palette_fade(JSContext *cx, uintN argc, jsval *arglist, unsigned level)
+{
+	jsval *    argv = JS_ARGV(cx, arglist);
+	sbbs_t*    sbbs;
+	int32      ms = 500;
+	bool       result;
+	jsrefcount rc;
+
+	if ((sbbs = (sbbs_t*)js_GetClassPrivate(cx, JS_THIS_OBJECT(cx, arglist), &js_console_class)) == NULL)
+		return JS_FALSE;
+
+	if (argc > 0 && !JS_ValueToInt32(cx, argv[0], &ms))
+		return JS_FALSE;
+	if (ms < 0)
+		ms = 0;
+	rc = JS_SUSPENDREQUEST(cx);
+	sbbs->term->fade_in_ms = 0;
+	result = sbbs->palette_fade(level, ms);
+	JS_RESUMEREQUEST(cx, rc);
+	JS_SET_RVAL(cx, arglist, BOOLEAN_TO_JSVAL(result));
+	return JS_TRUE;
+}
+
+static JSBool
+js_fade_in(JSContext *cx, uintN argc, jsval *arglist)
+{
+	return js_palette_fade(cx, argc, arglist, 256);
+}
+
+static JSBool
+js_fade_out(JSContext *cx, uintN argc, jsval *arglist)
+{
+	return js_palette_fade(cx, argc, arglist, 0);
+}
+
+static JSBool
+js_pulse(JSContext *cx, uintN argc, jsval *arglist)
+{
+	jsval *    argv = JS_ARGV(cx, arglist);
+	sbbs_t*    sbbs;
+	int        color = -1;
+	int32      ms = 1500;
+	bool       result;
+	jsrefcount rc;
+
+	if ((sbbs = (sbbs_t*)js_GetClassPrivate(cx, JS_THIS_OBJECT(cx, arglist), &js_console_class)) == NULL)
+		return JS_FALSE;
+
+	if (argc > 1 && !JS_ValueToInt32(cx, argv[1], &ms))
+		return JS_FALSE;
+	if (ms <= 0)
+		ms = 1500;
+	if (argc < 1 || JSVAL_IS_VOID(argv[0]) || argv[0] == JSVAL_TRUE) {
+		rc = JS_SUSPENDREQUEST(cx);
+		color = sbbs->pulse_unused_color(ms);
+		JS_RESUMEREQUEST(cx, rc);
+		JS_SET_RVAL(cx, arglist, color < 0 ? JSVAL_FALSE : INT_TO_JSVAL(color));
+		return JS_TRUE;
+	}
+	if (JSVAL_IS_STRING(argv[0])) {
+		char str[64];
+		JSVALUE_TO_STRBUF(cx, argv[0], str, sizeof str, NULL);
+		color = strtoattr(&sbbs->cfg, str, /* endptr: */ NULL) & 0x0f;
+	} else if (JSVAL_IS_NUMBER(argv[0])) {
+		int32 i;
+		if (!JS_ValueToInt32(cx, argv[0], &i))
+			return JS_FALSE;
+		color = i & 0x0f;
+	}
+	rc = JS_SUSPENDREQUEST(cx);
+	result = sbbs->palette_pulse(color, ms);
+	JS_RESUMEREQUEST(cx, rc);
+	JS_SET_RVAL(cx, arglist, BOOLEAN_TO_JSVAL(result));
+	return JS_TRUE;
 }
 
 static JSBool
@@ -3284,6 +3382,31 @@ static jsSyncMethodSpec js_console_functions[] = {
 	{"beep",            js_beep,            1, JSTYPE_VOID,     JSDOCSTR("[count=1]")
 	 , JSDOCSTR("Beep for *count* number of times (default count is 1)")
 	 , 311
+	},
+	{"fade_out",        js_fade_out,        0, JSTYPE_BOOLEAN,  JSDOCSTR("[milliseconds=500]")
+	 , JSDOCSTR("Fade the terminal's 16 colors to black, by changing its palette (see `palette`). "
+		        "Draw the next screen and then call `fade_in()`; the colors are also restored before waiting for "
+		        "a key.\\\n"
+		        "Returns `false` if the terminal's palette cannot be changed.")
+	 , 322
+	},
+	{"fade_in",         js_fade_in,         0, JSTYPE_BOOLEAN,  JSDOCSTR("[milliseconds=500]")
+	 , JSDOCSTR("Fade the terminal's 16 colors in from black (after `fade_out()`), to the colors the user's "
+		        "terminal had at logon.\\\n"
+		        "Returns `false` if the terminal's palette cannot be changed.")
+	 , 322
+	},
+	{"pulse",           js_pulse,           0, JSTYPE_BOOLEAN,  JSDOCSTR("[color] [,milliseconds=1500]")
+	 , JSDOCSTR("Pulse one of the terminal's 16 colors (see `palette`) while waiting for a key, from full "
+		        "brightness to about a third and back, once every *milliseconds*. *color* is a foreground color "
+		        "as an attribute string, as in `ctrl/attr.ini` (e.g. `\"HM\"` for bright magenta), or a "
+		        "number (0-15). Every character on screen in that color pulses. A clear screen stops the "
+		        "pulse, as does `pulse(false)`.\\\n"
+		        "Without a *color* (or with `true`), picks a color that isn't on the screen (bright colors "
+		        "first), switches the text to it and pulses it, as `@PULSE@` does, and returns that color "
+		        "(attribute number), or `false` if every color is in use.\\\n"
+		        "Returns `false` if the terminal's palette cannot be changed.")
+	 , 322
 	},
 	{"play_sound",      js_play_sound,      1, JSTYPE_BOOLEAN,  JSDOCSTR("filename [,volume=100]")
 	 , JSDOCSTR("Play a sound effect file (a bare filename in the `text/sound` directory, or a path) on the "

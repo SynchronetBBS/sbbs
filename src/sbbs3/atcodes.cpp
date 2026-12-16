@@ -487,13 +487,13 @@ static bool atcode_acts(const char* sp)
 		"CLS", "CLEAR", "CLEAR_NOPAUSE", "GETDIM", "GETKEY", "CONTINUE",
 		"PAUSE", "MORE", "ENTER", "RESETPAUSE", "NOPAUSE", "POFF", "PON", "AUTOMORE",
 		"WHO", "HANGUP", "LOGOFF", "PUSHXY", "POPXY", "HOME",
-		"CLRLINE", "CLR2EOL", "CLREOL", "CLR2EOS",
+		"CLRLINE", "CLR2EOL", "CLREOL", "CLR2EOS", "FADEIN", "FADEOUT", "PULSE",
 	};
 	static const char* const prefixes[] = {
 		"SHOW:", "HOT:", "MNE:", "RAINBOW:", "SOUND:", "MUSIC:", "CACHE_AUDIO:",
 		"MUSICVOL:", "MUSICOFF:", "WAIT:", "FILL:", "POS:", "DELAY:", "BPS:",
 		"SETSTR:", "EXEC:", "MOD:", "EXEC_XTRN:", "MENU:", "CONDMENU:", "TYPE:",
-		"INCLUDE:", "UP:", "DOWN:", "LEFT:", "RIGHT:", "GOTOXY:",
+		"INCLUDE:", "UP:", "DOWN:", "LEFT:", "RIGHT:", "GOTOXY:", "FADEIN:", "FADEOUT:", "PULSE:",
 	};
 
 	for (const char* code : codes) {
@@ -986,6 +986,44 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 		cmdstr(sp + 6, nulstr, nulstr, arg, sizeof arg, EX_UNSPECIFIED);
 		(void)termaudio_split_volume(arg, &db);
 		(void)play_sound(arg, music, db);
+		return nulstr;
+	}
+
+	// Palette fades: FADEIN blacks out the colors now and fades them in when the
+	// display is complete; FADEOUT fades them to black now
+	if (strcmp(sp, "FADEIN") == 0 || strncmp(sp, "FADEIN:", 7) == 0
+	    || strcmp(sp, "FADEOUT") == 0 || strncmp(sp, "FADEOUT:", 8) == 0) {
+		bool        in = (sp[4] == 'I');
+		const char* arg = sp + (in ? 6 : 7);
+		unsigned    ms = (*arg == ':') ? (unsigned)strtoul(arg + 1, NULL, 10) : 500;
+
+		if (in) {
+			if (palette_fade(0, 0))
+				term->fade_in_ms = ms ? ms : 1;
+		} else if (palette_fade(0, ms)) {
+			term->fade_cleared = true;
+			reset_pause();  // nothing visible to read: a clear screen needn't pause
+		}
+		return nulstr;
+	}
+
+	// PULSE:<attr>[:ms] pulses that foreground color (attr.ini letters, e.g. "HM")
+	// while waiting for a key; PULSE:OFF stops it
+	// PULSE alone switches to a color not on the screen and pulses it (if any)
+	if (strcmp(sp, "PULSE") == 0) {
+		pulse_unused_color();
+		return nulstr;
+	}
+
+	if (strncmp(sp, "PULSE:", 6) == 0) {
+		if (stricmp(sp + 6, "OFF") == 0)
+			palette_pulse(-1);
+		else {
+			char*    endptr;
+			uint     atr = strtoattr(&cfg, sp + 6, &endptr);
+			unsigned ms = (*endptr == ':') ? (unsigned)strtoul(endptr + 1, NULL, 10) : 1500;
+			palette_pulse(atr & 0x0f, ms ? ms : 1500);
+		}
 		return nulstr;
 	}
 

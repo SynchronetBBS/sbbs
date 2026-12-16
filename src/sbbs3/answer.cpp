@@ -96,6 +96,46 @@ check_pubkey(scfg_t *cfg, int unum, char *pkey, size_t pksz)
 	return false;
 }
 
+// The colors (256 or 16777216) a terminal type name, e.g. "xterm-256color",
+// says the terminal supports (0: the name doesn't say)
+static unsigned
+term_name_colors(const char* name)
+{
+	char lwr[TELNET_TERM_MAXLEN + 1];
+	SAFECOPY(lwr, name);
+	strlwr(lwr);
+	if (strstr(lwr, "truecolor") != NULL || strstr(lwr, "24bit") != NULL || strstr(lwr, "-direct") != NULL)
+		return 16777216;
+	if (strstr(lwr, "256color") != NULL)
+		return 256;
+	return 0;
+}
+
+// Parses a palette entry report, e.g. "]4;1;rgb:00/00/aa" (or with 1 to 4
+// hex digits per component), into an index and 0xRRGGBB
+static bool
+parse_palette_report(const char* p, unsigned* index, uint32_t* rgb)
+{
+	char* end;
+
+	if (strncmp(p, "]4;", 3) != 0)
+		return false;
+	*index = strtoul(p + 3, &end, 10);
+	if (strncmp(end, ";rgb:", 5) != 0)
+		return false;
+	p = end + 5;
+	*rgb = 0;
+	for (int i = 0; i < 3; i++) {
+		unsigned long val = strtoul(p, &end, 16);
+		int           digits = (int)(end - p);
+		if (digits < 1 || digits > 4 || (i < 2 && *end != '/'))
+			return false;
+		*rgb = (*rgb << 8) | (uint32_t)(val * 255 / ((1UL << (digits * 4)) - 1));
+		p = end + 1;
+	}
+	return true;
+}
+
 // Does a device attributes reply, e.g. "[?62;4;22c" (DA1) or "[<0;1;4c" (CTDA),
 // list attr? The first parameter (DA1's terminal class, CTDA's 0) is skipped.
 static bool
@@ -664,6 +704,9 @@ bool sbbs_t::answer()
 			        "\x1b[?1000$p" // Request mouse tracking mode (DECRQM)
 			        "\x1b_SyncTERM:Q;libsndfile\x1b\\"  /* Query terminal audio-file support */
 			        "\x1b_SyncTERM:Q;JXL\x1b\\"  /* Query terminal JPEG XL support */
+			        "\x1b[38;2;1;2;3m" // a 24-bit color, reported back by the next request where supported
+			        "\x1bP$qm\x1b\\" // Request SGR state (DECRQSS)
+			        "\x1b]4;0;?;1;?;2;?;3;?;4;?;5;?;6;?;7;?;8;?;9;?;10;?;11;?;12;?;13;?;14;?;15;?\x1b\\" // Request palette (OSC 4)
 			        "\x1b[255B" /* locate cursor as far down as possible */
 			        "\x1b[255C" /* locate cursor as far right as possible */
 			        "\x1b[30;40m" // black on black
@@ -728,6 +771,30 @@ bool sbbs_t::answer()
 					if (terminal[0] == 0)
 						SAFECOPY(terminal, "ANSI");
 					autoterm |= (ANSI | COLOR);
+					unsigned palette_index;
+					uint32_t palette_rgb;
+					if (parse_palette_report(p, &palette_index, &palette_rgb)) {
+						term->palette = true;
+						if (palette_index < term->palette_rgb.size()) {
+							term->palette_rgb[palette_index] = palette_rgb;
+							term->palette_known |= (1 << palette_index);
+						}
+					}
+					if (da_reply_has_attr(p, '<', 3))
+						term->palette = true;
+					if (da_reply_has_attr(p, '<', 6)) {
+						lprintf(LOG_DEBUG, "received CTerm device attributes report: extended palette (256 and 24-bit colors)");
+						term->palette_ext = true;
+						term->colors = 16777216;
+					}
+					if (strncmp(p, "P1$r", 4) == 0 && *lastchar(p) == 'm') {   // DECRQSS reply: the SGR state
+						lprintf(LOG_DEBUG, "received SGR state report: '%s'", p + 4);
+						// Either separator: "38;2;1;2;3", "38:2:1:2:3" or "38:2::1:2:3" (with a color space)
+						if (strstr(p, "38;2;1;2;3") || strstr(p, "38:2:1:2:3") || strstr(p, "38:2::1:2:3"))
+							term->colors = 16777216;
+						else if ((strstr(p, "38;5;") || strstr(p, "38:5:")) && term->colors < 256)
+							term->colors = 256;  // converted to the nearest 256-color palette entry
+					}
 					if (sscanf(p, "[%u;%uR", &y, &x) == 2) {
 						cursor_pos_report++;
 						lprintf(LOG_DEBUG, "received ANSI cursor position report [%u]: %ux%u"
@@ -779,6 +846,20 @@ bool sbbs_t::answer()
 				}
 				// SyncTERM's APC PPM commands arrived in CTerm 1.316
 				term->ppm = ctda_pixelops && term->cterm_version >= 1316;
+				// Many terminals that answer neither request say it in their name
+				unsigned name_colors = MAX(term_name_colors(terminal), MAX(term_name_colors(telnet_terminal), term_name_colors(rlogin_term)));
+				if (name_colors > term->colors) {
+					lprintf(LOG_DEBUG, "terminal type name indicates %u colors", name_colors);
+					term->colors = name_colors;
+				}
+				if (term->colors > 16)
+					lprintf(LOG_DEBUG, "terminal supports %u colors", term->colors);
+				if (term->palette) {
+					int reported = 0;
+					for (unsigned i = 0; i < term->palette_rgb.size(); i++)
+						reported += (term->palette_known >> i) & 1;
+					lprintf(LOG_DEBUG, "terminal palette can be changed (%d of its 16 colors reported)", reported);
+				}
 			}
 
 			rioctl(IOFI); /* flush left-over or late response chars */
@@ -912,9 +993,14 @@ bool sbbs_t::answer()
 			rioctl(IOSM | PAUSE);
 			sys_status |= SS_PAUSEON;
 			menu("../answer");  // Should use P_NOABORT ?
-			sys_status &= ~SS_PAUSEON;
+			// Pausing stays forced on through the login prompt, until getkey()
+			pause_on_until_input = true;
 			if (online && (i = exec_mod(&cfg.login_mod)) != 0)
 				lprintf(LOG_ERR, "Error %d executing login module", i);
+			if (pause_on_until_input) {
+				pause_on_until_input = false;
+				sys_status &= ~SS_PAUSEON;
+			}
 		} else  /* auto login here */
 			logon();
 	}

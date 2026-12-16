@@ -226,7 +226,14 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 				// reposition the screen — 'less'-style: leave content where it is).
 				at_eof = true;
 			}
+			bool partial = false;   // a piece of a line longer than the buffer
 			if (!at_eof) {
+				size_t len = strlen(buf);
+				if (len == (size_t)length && buf[len - 1] != '\n') {
+					partial = true;
+					if (buf[len - 1] == CTRL_A && fseeko(stream, -1, SEEK_CUR) == 0)
+						buf[len - 1] = '\0';   // keep a Ctrl-A code whole
+				}
 				truncnl(buf);
 				if ((mode & P_SEEK) && line == lines) {
 					++lines;
@@ -240,6 +247,8 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 					utf8_normalize_str(buf);
 				if (putmsgfrag(buf, mode, org_cols, obj) != '\0') // early-EOF?
 					break;
+				if (partial)
+					continue;
 				if (term->bstrlen(buf, mode) < 1 || term->column > 0)
 					term->newline();
 				++lncntr;
