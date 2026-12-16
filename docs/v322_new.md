@@ -1406,6 +1406,10 @@
   by every caller. Builds and runs on both Linux and Windows
   (Win32). The original DOS game data is sysop-supplied, not
   shipped
+- **Sea-Battle** (`xtrn/seabattle`), Matt Johnson's multi-node
+  Battleship with chat, runs again: it now uses the JSON service
+  (one server can host the game for several BBS hosts), has an
+  installer, and supports the mouse
 - New: **Universal Viewer** (`xtrn/univiewer`, formerly SixelView) — a
   file library and viewer for SyncTERM in pure JavaScript: PDF, EPUB and
   HTML pages, pictures, ANSI art, text (with coloring for INI, JSON, XML,
