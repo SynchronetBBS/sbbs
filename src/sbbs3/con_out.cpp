@@ -1468,10 +1468,11 @@ void sbbs_t::palette_pulse_step(void)
 /****************************************************************************/
 /* Can text scroll through a marquee on this terminal and connection?		*/
 /****************************************************************************/
-// The user hasn't turned Animation off (the "no spinning cursor" setting)
+// Neither the system nor the user has turned Animation off (the user's is
+// the "no spinning cursor" setting)
 bool sbbs_t::animation(void)
 {
-	return !((sys_status & SS_USERON) && (useron.misc & NOPAUSESPIN));
+	return cfg.animation && !((sys_status & SS_USERON) && (useron.misc & NOPAUSESPIN));
 }
 
 bool sbbs_t::marquee_animates(void)

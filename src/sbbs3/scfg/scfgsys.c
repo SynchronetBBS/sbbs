@@ -2554,8 +2554,8 @@ void sys_cfg(void)
 					         , cfg.sys_misc & SM_NONODELIST ? "No" : "Yes");
 					snprintf(opt[i++], MAX_OPLN, "%-35s%s", "Mouse Hot-spots in Menus/Prompts"
 					         , cfg.sys_misc & SM_MOUSE_HOT ? "Yes" : "No");
-					snprintf(opt[i++], MAX_OPLN, "%-35s%s", "Spinning Cursor at Pause Prompts"
-					         , cfg.spinning_pause_prompt ? "Yes" : "No");
+					snprintf(opt[i++], MAX_OPLN, "%-35s%s", "Terminal Animations"
+					         , cfg.animation ? "Yes" : "No");
 					opt[i][0] = 0;
 					uifc.helpbuf =
 						"`System Toggle Options:`\n"
@@ -2721,17 +2721,18 @@ void sys_cfg(void)
 							}
 							break;
 						case 10:
-							i = cfg.spinning_pause_prompt ? 0:1;
+							i = cfg.animation ? 0:1;
 							uifc.helpbuf =
-								"`Spinning Cursor at Pause Prompts:`\n"
+								"`Terminal Animations:`\n"
 								"\n"
-								"If you want to display a spinning cursor at the [Hit a key] prompt,\n"
-								"set this option to `Yes`.\n"
+								"Set this option to `No` to turn off animations on users' terminals:\n"
+								"spinning cursors, and text that scrolls, fades, pulses or glints.\n"
+								"When set to `Yes`, each user chooses with their own Animation setting.\n"
 							;
 							i = uifc.list(WIN_MID | WIN_SAV, 0, 10, 0, &i, 0
-							              , "Spinning Cursor at Pause Prompts", uifcYesNoOpts);
+							              , "Terminal Animations", uifcYesNoOpts);
 							if (i >= 0)
-								cfg.spinning_pause_prompt = !cfg.spinning_pause_prompt;
+								cfg.animation = !cfg.animation;
 							break;
 
 					}

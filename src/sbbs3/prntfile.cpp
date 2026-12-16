@@ -192,7 +192,7 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 		char             find_str[128] = {0};
 		bool_expr_t*     find_expr = NULL; // compiled boolean expression for '/' search
 		int              kmode = 0; // case-sensitive: 'n' (next match) and 'N' (previous match)
-		if ((sys_status & SS_USERON) && !(useron.misc & (NOPAUSESPIN)) && cfg.spinning_pause_prompt)
+		if ((sys_status & SS_USERON) && !(useron.misc & (NOPAUSESPIN)))
 			kmode |= K_SPIN;
 
 		if (!pause_enabled())

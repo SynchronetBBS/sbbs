@@ -546,7 +546,7 @@ typedef struct
 	char			node_daily_cmd[LEN_CMD + 1]; // Node's daily event comamnd-line
 	uint32_t		node_daily_misc;	// Misc. bits for node's daily event
 	uint32_t		node_misc;			/* Misc bits for node setup */
-	bool			spinning_pause_prompt;
+	bool			animation;
 	uint16_t		valuser;			/* User validation mail goes to */
 	uint16_t		erruser;			/* User error messages goes to */
 	uchar			errlevel;			/* Log level threshold to notify user (erruser) */

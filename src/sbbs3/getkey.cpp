@@ -191,6 +191,8 @@ char sbbs_t::getkey_wait(int mode)
 	clearabort();
 	if ((sys_status & SS_USERON || action == NODE_DFLT) && !(mode & (K_GETSTR | K_NOSPIN)))
 		mode |= (useron.misc & SPIN);
+	if (!cfg.animation)
+		mode &= ~K_SPIN;
 	if (mode & K_SPIN) {
 		if (spin_style >= 0)
 			frames = spin_frames(text[SpinningCursor0 + spin_style], term->charset() == CHARSET_UTF8
@@ -1274,8 +1276,7 @@ bool sbbs_t::pause(bool set_abort, bool more)
 	unsigned prompt_col = term->column;
 	uint16_t prompt_row_colors = prompt_row < term->row_colors.size() ? term->row_colors[prompt_row] : 0;
 	bputs(prompt);
-	if (sys_status & SS_USERON && !(useron.misc & (NOPAUSESPIN))
-	    && cfg.spinning_pause_prompt)
+	if (sys_status & SS_USERON && !(useron.misc & (NOPAUSESPIN)))
 		l |= K_SPIN;
 	ch = getkey(l);
 	if (term->pulse_color != pulse_color) {   // the prompt's @PULSE@

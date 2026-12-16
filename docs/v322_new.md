@@ -89,6 +89,9 @@
   spinning cursor; On keeps them, with the spinning cursor at pause
   prompts, or at every prompt. Users who had turned the spinning cursor
   off have Animation off
+- SCFG's "Spinning Cursor at Pause Prompts" toggle is now "Terminal
+  Animations": No turns off animation for all users, spinning cursors
+  included
 - Spinning cursor styles (text.dat `SpinningCursor0`-`9`) may use Unicode
   characters, as `@U+code@` (optionally with a CP437 fallback, as in
   display files) or UTF-8, and a leading `@SPIN:ms[:fallback_ms]@` sets

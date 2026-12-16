@@ -10763,11 +10763,6 @@ static const scfg_option_t scfg_option_index[] = {
 		"Servers > Mail Server > Spammer IP-Filter Duration"
 	},
 	{
-		"Spinning Cursor at Pause Prompts",
-		"Toggle Options",
-		"System > Toggle Options > Spinning Cursor at Pause Prompts"
-	},
-	{
 		"SSH Support...",
 		"Terminal Server",
 		"Servers > Terminal Server > SSH Support..."
@@ -11041,6 +11036,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Temporary Ban Threshold",
 		"Failed Login Attempts...",
 		"Servers > Services Server > Failed Login Attempts... > Temporary Ban Threshold"
+	},
+	{
+		"Terminal Animations",
+		"Toggle Options",
+		"System > Toggle Options > Terminal Animations"
 	},
 	{
 		"Terminal Control",
