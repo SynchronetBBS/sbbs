@@ -57,6 +57,7 @@ function MenuBar(cmd)
 {
 	this.items = [];
 	this.current = -1;
+	this.lit = -1;	// the item drawn highlighted (-1: none)
 	this.cmd = cmd;
 	this.attr = 0;
 	this.hot_attr = 0;
@@ -75,6 +76,7 @@ MenuBar.prototype.refresh = function()
 
 	this.items = [];
 	this.current = -1;
+	this.lit = -1;
 	this.nbars = bars.length;
 	this.hint_row = undefined;	// the file's @HINTHERE@ (if any) is the hint field
 	this.hint_field = undefined;
@@ -148,6 +150,7 @@ MenuBar.prototype.show = function()
 	this.queue = [];
 	this.items = [];
 	this.current = -1;
+	this.lit = -1;
 	if (!this.enabled) {	// plain rows
 		for (i = 0; i < queue.length; i++) {
 			console.print(queue[i].prefix + queue[i].text + queue[i].trail);
@@ -309,6 +312,10 @@ MenuBar.prototype.draw = function(index, selected)
 	}
 	console.popxy();
 	console.attributes = attr;
+	if (selected)
+		this.lit = index;
+	else if (index == this.lit)
+		this.lit = -1;
 	if (selected)
 		this.show_hint(index);
 	else if (index == this.current)
@@ -562,6 +569,26 @@ MenuBar.prototype.hover_off = function(was_off)
 		console.mouse_mode &= ~MOUSE_MODE_ANY;
 };
 
+// The highlighted item is highlighted only while waiting for a key: once one
+// is returned, a menu left on the screen (e.g. when the user quits it) shows
+// no highlighted item. Waiting again highlights it again, when the menu came
+// from a display file that is still on the screen (a script's show() draws
+// the highlight itself).
+MenuBar.prototype.light = function()
+{
+	if (!this.nbars)
+		return;
+	this.sync();
+	if (this.current >= 0 && this.lit != this.current)
+		this.draw(this.current, true);
+};
+
+MenuBar.prototype.unlight = function()
+{
+	if (this.lit >= 0)
+		this.draw(this.lit, false);
+};
+
 // Like getkey(), for a prompt displayed with console.mnemonics(): the arrow
 // keys, Home and End move the bar until the user presses Tab, which moves the
 // focus to the prompt's command words (see K_LIGHTBAR in sbbsdefs.js). Keys
@@ -574,11 +601,13 @@ MenuBar.prototype.getkeys = function(keys)
 	var mode = K_UPPER | (this.enabled ? K_LIGHTBAR : 0) | K_NOCRLF | K_NOECHO;
 
 	this.adopt_hint_row();
+	this.light();
 	var hover = this.hover_on();
 	if (hover)
 		nav += KEY_HOVER;
 	key = this.getkeys_loop(keys, nav, mode);
 	this.hover_off(hover);
+	this.unlight();
 	return key;
 };
 
@@ -632,6 +661,7 @@ MenuBar.prototype.getkey = function(keys, mode)
 	var key = '';
 
 	this.adopt_hint_row();
+	this.light();
 	var hover = this.hover_on();
 	while (bbs.online && !js.terminated) {
 		key = this.handle(console.getkey(mode === undefined ? K_UPPER : mode));
@@ -641,6 +671,7 @@ MenuBar.prototype.getkey = function(keys, mode)
 			break;
 	}
 	this.hover_off(hover);
+	this.unlight();
 	return key;
 };
 

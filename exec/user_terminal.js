@@ -197,7 +197,6 @@ while(bbs.online && !js.terminated) {
 			break;
 		case quit_key:
 		case '\r':
-			bar.unhighlight();
 			console.clear_hotspots();
 			exit();
 	}
