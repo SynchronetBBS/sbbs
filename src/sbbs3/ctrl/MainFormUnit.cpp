@@ -1163,6 +1163,7 @@ void __fastcall TMainForm::FormClose(TObject *Sender, TCloseAction &Action)
 	StatusBar->Panels->Items[STATUSBAR_LAST_PANEL]->Text="Terminating servers...";
     time_t start=time(NULL);
 	str_list_t servers = strListInit();
+	TForm* AbortDlg = NULL;
 	while(1) {
 		strListFreeStrings(servers);
 		if(bbs_state != SERVER_STOPPED      && !bbsServiceEnabled())      strListPush(&servers, "Terminal");
@@ -1173,20 +1174,38 @@ void __fastcall TMainForm::FormClose(TObject *Sender, TCloseAction &Action)
 		int count = strListCount(servers);
 		if(count < 1)
 			break;
-        if(time(NULL)-start > 60) {
-			char tmp[256];
-			AnsiString Servers = AnsiString(" Server") + (count > 1 ? "s" : "");
-			if(Application->MessageBox(
-				 (AnsiString("Abort wait for ") + strListCombine(servers, tmp, sizeof tmp, ", ")
-					+ Servers + " to gracefully terminate?").c_str()
-				,(AnsiString(count) + " Synchronet" + Servers + " Still Running").c_str()
-				, MB_YESNO|MB_ICONSTOP) == IDYES)
+		char tmp[256];
+		AnsiString Servers = AnsiString(" Server") + (count > 1 ? "s" : "");
+		AnsiString Text = AnsiString("Abort wait for ") + strListCombine(servers, tmp, sizeof tmp, ", ")
+			+ Servers + " to gracefully terminate?";
+		AnsiString Caption = AnsiString(count) + " Synchronet" + Servers + " Still Running";
+		if(AbortDlg == NULL) {
+			if(time(NULL) - start > 60) {
+				/* Not modal, so the wait loop keeps running and can dismiss it */
+				AbortDlg = CreateMessageDialog(Text, mtError, TMsgDlgButtons() << mbYes << mbNo);
+				AbortDlg->Caption = Caption;
+				AbortDlg->FormStyle = fsStayOnTop;
+				AbortDlg->Show();
+			}
+		} else {
+			if(AbortDlg->ModalResult == mrYes)
 				break;
-			start = time(NULL);
+			if(AbortDlg->ModalResult != mrNone || !AbortDlg->Visible) {
+				delete AbortDlg;
+				AbortDlg = NULL;
+				start = time(NULL);
+			} else if(AbortDlg->Caption != Caption) {
+				AbortDlg->Caption = Caption;
+				TLabel* Message = dynamic_cast<TLabel*>(AbortDlg->FindComponent("Message"));
+				if(Message != NULL)
+					Message->Caption = Text;
+			}
 		}
         Application->ProcessMessages();
         YIELD();
     }
+	delete AbortDlg;
+	strListFree(&servers);
 	StatusBar->Panels->Items[STATUSBAR_LAST_PANEL]->Text="Closing...";
     Application->ProcessMessages();
     
