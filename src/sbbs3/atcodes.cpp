@@ -1008,6 +1008,8 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 		const char* arg = sp + (in ? 6 : 7);
 		unsigned    ms = (*arg == ':') ? (unsigned)strtoul(arg + 1, NULL, 10) : 500;
 
+		if (!animation())
+			return nulstr;
 		if (in) {
 			if (palette_fade(0, 0))
 				term->fade_in_ms = ms ? ms : 1;

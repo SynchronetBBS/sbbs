@@ -1412,7 +1412,7 @@ bool sbbs_t::pulsing(uint fg)
 
 bool sbbs_t::palette_pulse(int color, unsigned period_ms)
 {
-	if (!term->palette || !term->supports(ANSI))
+	if (!term->palette || !term->supports(ANSI) || (color >= 0 && !animation()))
 		return false;
 	if (color >= 0) {
 		static const int ansi[8] = { 0, 4, 2, 6, 1, 5, 3, 7 };    // attribute -> palette entry
@@ -1468,9 +1468,15 @@ void sbbs_t::palette_pulse_step(void)
 /****************************************************************************/
 /* Can text scroll through a marquee on this terminal and connection?		*/
 /****************************************************************************/
+// The user hasn't turned Animation off (the "no spinning cursor" setting)
+bool sbbs_t::animation(void)
+{
+	return !((sys_status & SS_USERON) && (useron.misc & NOPAUSESPIN));
+}
+
 bool sbbs_t::marquee_animates(void)
 {
-	if (!term->can_move())
+	if (!term->can_move() || !animation())
 		return false;
 	unsigned rate = term->cur_output_rate ? term->cur_output_rate : cur_rate;
 	return rate == 0 || rate >= 9600;

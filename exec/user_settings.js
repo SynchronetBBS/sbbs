@@ -46,7 +46,7 @@ function item_info()
 		N: { hint: gettext("Ask at logon whether to scan all groups for new messages"), flag: USER_ASK_NSCAN, short: gettext("Ask at logon: scan for new msgs?") },
 		P: { hint: gettext("Pause after each screenful"), flag: USER_PAUSE },
 		R: { hint: gettext("Remember your current message and file area between calls"), flag: USER_CURSUB, short: gettext("Remember your areas between calls") },
-		S: { hint: gettext("Use a spinning cursor while waiting for a key"), flag: USER_SPIN, short: gettext("Spinning cursor while waiting") },
+		S: { hint: gettext("Animation: text and colors that move, fade or pulse"), short: gettext("Animation: moving and fading text") },
 		T: { hint: gettext("Your terminal type, size and character set"), short: gettext("Terminal type, size and charset") },
 		W: { hint: gettext("Change your password and personal information"), short: gettext("Password and personal information") },
 		X: { hint: gettext("Use expert mode (menus are not displayed automatically)"), flag: USER_EXPERT, short: gettext("Expert: no automatic menus") },
@@ -97,8 +97,11 @@ function display_menu(thisuser)
 	var room = console.screen_columns - 1 - 22;
 	var keys = '\r';
 
-	const curspin = fit((thisuser.settings & USER_SPIN) ? bbs.text(bbs.text.On)
-		: (thisuser.settings & USER_NOPAUSESPIN) ? bbs.text(bbs.text.Off) : gettext("Pause Prompt") + " " + bbs.text(bbs.text.Only), room);
+	// Animation (off: the "no spinning cursor at pause prompts" setting), with
+	// a spinning cursor at every prompt, or only at pause prompts
+	const curspin = fit((thisuser.settings & USER_NOPAUSESPIN) ? bbs.text(bbs.text.Off)
+		: (thisuser.settings & USER_SPIN) ? bbs.text(bbs.text.On) + ", " + gettext("Spinning Cursor")
+		: bbs.text(bbs.text.On), room);
 	var cmdshell;
 	for (var i = 0; i < main_cfg.shell.length; i++) {
 		if (main_cfg.shell[i].code === thisuser.command_shell.toUpperCase()) {
@@ -350,15 +353,30 @@ while (bbs.online && !js.terminated) {
 		case 'R':
 			ask_setting('R');
 			break;
-		case 'S':
-			ask_setting('S');
-			if (!console.aborted && !(thisuser.settings & USER_SPIN)) {
-				if (console.yesno(bbs.text(bbs.text.SpinningCursorOnPauseQ), P_WORDWRAP))
-					thisuser.settings &= ~USER_NOPAUSESPIN;
-				else if (!console.aborted)
-					thisuser.settings |= USER_NOPAUSESPIN;
+		case 'S':	// Animation: off, on, or on with a spinning cursor at every prompt
+		{
+			var animated = !(thisuser.settings & USER_NOPAUSESPIN);
+			var question = info.S.hint;
+			var answer = animated ? console.yesno(question, P_WORDWRAP) : !console.noyes(question, P_WORDWRAP);
+			if (console.aborted)
+				break;
+			if (!answer) {
+				thisuser.settings |= USER_NOPAUSESPIN;
+				thisuser.settings &= ~USER_SPIN;
+				break;
 			}
+			thisuser.settings &= ~USER_NOPAUSESPIN;
+			question = gettext("Spinning cursor at every prompt");
+			answer = (thisuser.settings & USER_SPIN) ? console.yesno(question, P_WORDWRAP)
+				: !console.noyes(question, P_WORDWRAP);
+			if (console.aborted)
+				break;
+			if (answer)
+				thisuser.settings |= USER_SPIN;
+			else
+				thisuser.settings &= ~USER_SPIN;
 			break;
+		}
 		case 'T':
 			js.exec("user_terminal.js", { user: thisuser });
 			break;

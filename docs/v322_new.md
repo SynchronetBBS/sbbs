@@ -84,6 +84,11 @@
 - New user setting (Terminal settings in the user defaults menu) to
   suppress BBS-initiated sound, covering both the terminal bell and the
   new audio @-codes
+- The Spinning Cursor user setting is now Animation: Off turns off the
+  marquees, glints, pulses and fades (text is shown still) as well as the
+  spinning cursor; On keeps them, with the spinning cursor at pause
+  prompts, or at every prompt. Users who had turned the spinning cursor
+  off have Animation off
 - New `SOUND` and `MOUSE` ARS keywords: `SOUND` is true when the user's
   terminal can play the audio @-codes and the user has not turned sound
   off, `MOUSE` when the terminal supports mouse hot-spots (issue #1292)

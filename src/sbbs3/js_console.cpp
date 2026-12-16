@@ -1837,7 +1837,10 @@ js_palette_fade(JSContext *cx, uintN argc, jsval *arglist, unsigned level)
 		ms = 0;
 	rc = JS_SUSPENDREQUEST(cx);
 	sbbs->term->fade_in_ms = 0;
-	result = sbbs->palette_fade(level, ms);
+	if (sbbs->animation())
+		result = sbbs->palette_fade(level, ms);
+	else    // Animation off: no fade out, an immediate fade in
+		result = level > 0 && sbbs->palette_fade(level, 0);
 	JS_RESUMEREQUEST(cx, rc);
 	JS_SET_RVAL(cx, arglist, BOOLEAN_TO_JSVAL(result));
 	return JS_TRUE;
@@ -3490,12 +3493,13 @@ static jsSyncMethodSpec js_console_functions[] = {
 	 , JSDOCSTR("Fade the terminal's 16 colors to black, by changing its palette (see `palette`). "
 		        "Draw the next screen and then call `fade_in()`; the colors are also restored before waiting for "
 		        "a key.\\\n"
-		        "Returns `false` if the terminal's palette cannot be changed.")
+		        "Returns `false` if the terminal's palette cannot be changed, or the user has turned "
+		        "Animation off.")
 	 , 322
 	},
 	{"fade_in",         js_fade_in,         0, JSTYPE_BOOLEAN,  JSDOCSTR("[milliseconds=500]")
 	 , JSDOCSTR("Fade the terminal's 16 colors in from black (after `fade_out()`), to the colors the user's "
-		        "terminal had at logon.\\\n"
+		        "terminal had at logon (at once if the user has turned Animation off).\\\n"
 		        "Returns `false` if the terminal's palette cannot be changed.")
 	 , 322
 	},
@@ -3509,7 +3513,8 @@ static jsSyncMethodSpec js_console_functions[] = {
 		        "first), switches the text to it and pulses it, as `@PULSE@` does, and returns that color "
 		        "(attribute number), or `false` if every color is in use. With `\"next\"`, does the same "
 		        "but tries the colors starting after the one it picked last time, as `@PULSE:NEXT@` does, "
-		        "so successive calls rotate through them.\\\n"
+		        "so successive calls rotate through them. Nothing pulses if the user has turned Animation "
+		        "off.\\\n"
 		        "Returns `false` if the terminal's palette cannot be changed.")
 	 , 322
 	},
@@ -3524,7 +3529,7 @@ static jsSyncMethodSpec js_console_functions[] = {
 		        "field doesn't move. A clear screen ends the scrolling, as does scrolling the field off the "
 		        "screen, printing over it, or `marquee(false)`.\\\n"
 		        "Returns `true` if the text scrolls: it is wider than the field and the terminal can move "
-		        "its cursor (ANSI or PETSCII) at 9600 bps or faster.")
+		        "its cursor (ANSI or PETSCII) at 9600 bps or faster, and the user hasn't turned Animation off.")
 	 , 322
 	},
 	{"glint_start",     js_glint_start,     0, JSTYPE_BOOLEAN,  JSDOCSTR("")
@@ -3539,7 +3544,8 @@ static jsSyncMethodSpec js_console_functions[] = {
 		        "or bright white) then moves across the characters printed, one every "
 		        "*milliseconds*, every *hold* milliseconds. The glint ends as a marquee does.\\\n"
 		        "Returns `true` if the characters glint: they were printed on one row, a column each, and the "
-		        "terminal can move its cursor (ANSI or PETSCII) at 9600 bps or faster.")
+		        "terminal can move its cursor (ANSI or PETSCII) at 9600 bps or faster, and the user hasn't turned "
+		        "Animation off.")
 	 , 322
 	},
 	{"play_sound",      js_play_sound,      1, JSTYPE_BOOLEAN,  JSDOCSTR("filename [,volume=100]")

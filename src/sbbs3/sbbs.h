@@ -859,6 +859,7 @@ public:
 	int         glint_hold = -1;
 	uint        glint_color(void) { return cfg.color[clr_glint] ? cfg.color[clr_glint] : (WHITE | HIGH); }
 	bool glint_start(void);
+	bool animation(void);
 	bool pulsing(uint fg);
 	bool glint_end(uint glint_attr, unsigned period = 0, int hold = -1);
 	int  unused_color(bool next = false);
