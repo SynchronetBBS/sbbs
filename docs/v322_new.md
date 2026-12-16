@@ -90,8 +90,8 @@
   `@SPARKLE@text@SPARKLE@` or the `S` format modifier (e.g. `@BBS|S@`)
   apply it to any text, highlighted in the `sparkle` color of `attr.ini`.
   On dots (and other star-like characters) or blanks, a star twinkles at
-  one of them instead. The stock `head.msg` sparkles the BBS name, and
-  stars twinkle at two corners of its logo
+  one of them instead. In the stock `head.msg`, stars twinkle at two
+  corners of the logo, and the BBS name bounces
 - New user setting (Terminal settings in the user defaults menu) to
   suppress BBS-initiated sound, covering both the terminal bell and the
   new audio @-codes
