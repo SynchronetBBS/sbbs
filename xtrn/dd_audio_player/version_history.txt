@@ -5,7 +5,7 @@ Version History (change log)
 ============================
 Version  Date         Description
 -------  ----         -----------
-1.02     2026-12-15   Added a new virtual MIDI keyboard/piano screen
+1.02     2026-12-15   Added a new virtual MIDI keyboard/piano screen.
 1.01     2026-12-14   Added the capability to browse library subdirectories
                       recursively.
                       If a filename is too long to fully display on the

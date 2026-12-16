@@ -4,7 +4,8 @@
  * folders and soft links to directories, and plays them with SyncTERM 2.0 audio
  * APCs.  The main menu also opens a virtual MIDI keyboard.  That screen draws
  * a piano that fits the terminal, in ANSI/CP437 or RIP, and plays notes
- * through SyncTERM MIDI.  RIP/RIPScrip terminals use RIP graphics,
+ * through SyncTERM MIDI.  = switches that screen to the General MIDI drum
+ * channel and back.  RIP/RIPScrip terminals use RIP graphics,
  * RIPLightbarMenu, and a RIP scrollbar when a list does not fit.
  *
  * The same script can also be used as a Synchronet viewable file type.
@@ -103,6 +104,10 @@ var FILE_TYPE_M3U = "M3U";
 var FILE_TYPE_PCM = "PCM";
 
 var MUSIC_CHAN = 0;
+// General MIDI percussion is channel 10.  In a MIDI file that is channel 9.
+var KEYBOARD_DRUM_CHANNEL = 9;
+var KEYBOARD_HOME_NOTE = 60;
+var KEYBOARD_DRUM_HOME_NOTE = 36;
 var PCM_CHAN = 2;
 var PCM_SLOT = 0;
 var MAX_FILE_BYTES = 16 * 1024 * 1024;
@@ -5164,7 +5169,7 @@ function GetHelpText(pContext)
 	else
 		lines.push("\x01n\x01h\x01cS\x01n\x01c / Show files     List the files this terminal can play");
 	lines.push("\x01n\x01h\x01cV\x01n\x01c / Virtual MIDI Keyboard");
-	lines.push("\x01n\x01cPlay notes on a piano drawn for this terminal");
+	lines.push("\x01n\x01c                  Play notes on a piano drawn for this terminal");
 	lines.push("\x01n\x01h\x01cH\x01n\x01c / Help / \x01h?\x01n\x01c      Show this help screen");
 	lines.push("\x01n\x01h\x01cQ\x01n\x01c / ESC            Quit " + AUDIO_PLAYER_SHORT_NAME);
 	lines.push("");
@@ -5176,11 +5181,13 @@ function GetHelpText(pContext)
 	lines.push("Black keys start with W E T Y U.  The sound starts as");
 	lines.push("Acoustic Grand Piano.  Played keys are shown in a different");
 	lines.push("color until the note ends.  Notes are sent to SyncTERM as");
-	lines.push("MIDI, on the music channel.");
+	lines.push("MIDI, on the music channel.  = switches to the drum channel");
+	lines.push("and back.  Drum keys are labeled with short drum names.");
+	lines.push("\x01n\x01h\x01c=\x01n\x01c                  Switch to the drum channel and back");
 	lines.push("\x01n\x01h\x01c/\x01n\x01c                  Choose a MIDI sound from the list");
 	lines.push("\x01n\x01h\x01c[ and ]\x01n\x01c            Previous or next MIDI sound");
 	lines.push("\x01n\x01h\x01cLeft / Right\x01n\x01c       Shift the piano by one octave");
-	lines.push("\x01n\x01h\x01cHome\x01n\x01c               Return the piano to C4");
+	lines.push("\x01n\x01h\x01cHome\x01n\x01c               Return to C4, or the bass drum");
 	lines.push("\x01n\x01h\x01cUp / Down\x01n\x01c          Raise or lower the volume by 10");
 	lines.push("\x01n\x01h\x01cPgUp / PgDn\x01n\x01c        Raise or lower the volume by 20");
 	lines.push("\x01n\x01h\x01cV\x01n\x01c                  Restore the default volume (50%)");
@@ -5878,12 +5885,17 @@ function DoVirtualKeyboard()
 	}
 
 	StopAllPlayback();
+	ReadKeyboardActions.leftover = "";
+	ReadKeyboardActions.partialWaits = 0;
 	var oldPassthru = console.ctrlkey_passthru;
 	console.ctrlkey_passthru = -1;
 	console.line_counter = 0;
 	var state = {
 		program: 0,
-		baseNote: 60,
+		baseNote: KEYBOARD_HOME_NOTE,
+		melodicBase: KEYBOARD_HOME_NOTE,
+		drumBase: KEYBOARD_DRUM_HOME_NOTE,
+		drums: false,
 		lastText: ""
 	};
 	var model = null;
@@ -5896,10 +5908,11 @@ function DoVirtualKeyboard()
 		state.baseNote = ClampKeyboardBase(state.baseNote, whiteCount);
 		var nextLayout = (gUsingRIP ? "rip:" : "ansi:")
 			+ console.screen_columns + "x" + console.screen_rows + ":"
-			+ whiteCount + ":" + state.baseNote;
+			+ whiteCount + ":" + state.baseNote
+			+ (state.drums ? ":d" : ":m");
 		if (model == null || nextLayout != layoutKey)
 		{
-			model = BuildKeyboardModel(state.baseNote, whiteCount);
+			model = BuildKeyboardModel(state.baseNote, whiteCount, state.drums);
 			layoutKey = nextLayout;
 			fullDraw = true;
 		}
@@ -5958,12 +5971,25 @@ function DoVirtualKeyboard()
 				ChooseKeyboardSound(model, state);
 				break;
 			}
+			else if (action == "toggle-drums")
+			{
+				if (state.drums)
+					state.drumBase = state.baseNote;
+				else
+					state.melodicBase = state.baseNote;
+				state.drums = !state.drums;
+				state.baseNote = (state.drums ? state.drumBase : state.melodicBase);
+				state.lastText = "";
+				console.write("\x1b_SyncTERM:A;Flush;C=" + MUSIC_CHAN + "\x1b\\");
+				fullDraw = true;
+				break;
+			}
 			else if (action == "octave-down")
 				state.baseNote -= 12;
 			else if (action == "octave-up")
 				state.baseNote += 12;
 			else if (action == "octave-home")
-				state.baseNote = 60;
+				state.baseNote = (state.drums ? KEYBOARD_DRUM_HOME_NOTE : KEYBOARD_HOME_NOTE);
 			else if (action != null && action.type == "note")
 				PressKeyboardKey(model, state, action.key);
 
@@ -6144,7 +6170,7 @@ function RestoreRIPKeyboardFromRow(pModel, pState, pTopRow)
 			DrawRIPKeyboardKey(pModel.blackKeys[i]);
 	}
 	if ((286 + 8) >= y0)
-		DrawRIPCenteredText("/ Sound    Left/Right Octave    Up/Down Volume    PgUp/PgDn Volume", 286, RIP_FONT_DEFAULT, 1, RIP_COLOR_YELLOW);
+		DrawRIPCenteredText("= Drums    / Sound    Left/Right Octave    Up/Down Volume    PgUp/PgDn Volume", 286, RIP_FONT_DEFAULT, 1, RIP_COLOR_YELLOW);
 	if ((302 + 8) >= y0)
 		DrawRIPCenteredText("V Default volume    ? Help    Q/ESC Back    Labeled keys play notes", 302, RIP_FONT_DEFAULT, 1, RIP_COLOR_LT_GRAY);
 	DrawRIPKeyboardStatus(pModel, pState);
@@ -6199,11 +6225,14 @@ function PressKeyboardKey(pModel, pState, pKey)
 {
 	pKey.litUntil = system.timer + 0.5;
 	RedrawKeyboardKey(pModel, pKey);
-	pState.lastText = pKey.noteName;
+	var playedName = (pKey.playedName != null ? pKey.playedName : pKey.noteName);
+	pState.lastText = playedName;
 	DrawKeyboardStatus(pModel, pState);
-	if (!PlayKeyboardNote(pState.program, pKey.midi))
+	var program = (pState.drums ? 0 : pState.program);
+	var channel = (pState.drums ? KEYBOARD_DRUM_CHANNEL : 0);
+	if (!PlayKeyboardNote(program, pKey.midi, channel))
 	{
-		pState.lastText = pKey.noteName + " (not played)";
+		pState.lastText = playedName + " (not played)";
 		DrawKeyboardStatus(pModel, pState);
 	}
 }
@@ -6310,7 +6339,7 @@ function DrawAnsiKeyboardHelp(pModel)
 		helpY = console.screen_rows - 1;
 	if (helpY < 1)
 		helpY = 1;
-	PrintCenteredRow(helpY, "\x01n\x01h\x01c/\x01n\x01c Sound   \x01hLeft/Right\x01n\x01c Octave   \x01hUp/Dn\x01n\x01c Volume   \x01hPgUp/PgDn\x01n\x01c Volume");
+	PrintCenteredRow(helpY, "\x01n\x01h\x01c=\x01n\x01c Drums   \x01h/\x01n\x01c Sound   \x01hLeft/Right\x01n\x01c Octave   \x01hUp/Dn\x01n\x01c Volume   \x01hPgUp/PgDn\x01n\x01c Volume");
 	if (helpY + 1 <= console.screen_rows)
 		PrintCenteredRow(helpY + 1, "\x01n\x01h\x01cV\x01n\x01c Default volume   \x01h?\x01n\x01c Help   \x01hQ/ESC\x01n\x01c Back   Play the labeled keys");
 }
@@ -6331,7 +6360,7 @@ function DrawRIPKeyboardScreen(pModel, pState)
 		DrawRIPKeyboardKey(pModel.whiteKeys[i]);
 	for (i = 0; i < pModel.blackKeys.length; ++i)
 		DrawRIPKeyboardKey(pModel.blackKeys[i]);
-	DrawRIPCenteredText("/ Sound    Left/Right Octave    Up/Down Volume    PgUp/PgDn Volume", 286, RIP_FONT_DEFAULT, 1, RIP_COLOR_YELLOW);
+	DrawRIPCenteredText("= Drums    / Sound    Left/Right Octave    Up/Down Volume    PgUp/PgDn Volume", 286, RIP_FONT_DEFAULT, 1, RIP_COLOR_YELLOW);
 	DrawRIPCenteredText("V Default volume    ? Help    Q/ESC Back    Labeled keys play notes", 302, RIP_FONT_DEFAULT, 1, RIP_COLOR_LT_GRAY);
 }
 
@@ -6543,9 +6572,14 @@ function PrintCenteredRow(pY, pText)
 // Return value: The sound line, including Synchronet attribute codes.
 function KeyboardSoundText(pState)
 {
-	var text = "\x01n\x01h\x01cSound: \x01w" + GMInstrumentName(pState.program) + "  \x01c/\x01n\x01c choose";
+	var name = GMInstrumentName(pState.program);
+	var text;
+	if (pState.drums)
+		text = "\x01n\x01h\x01cSound: \x01wDrums  \x01c=\x01n\x01c " + name;
+	else
+		text = "\x01n\x01h\x01cSound: \x01w" + name + "  \x01c=\x01n\x01c drums  \x01h/\x01n\x01c choose";
 	if (strip_ctrl(text).length > console.screen_columns)
-		text = "\x01n\x01h\x01cSound: \x01w" + GMInstrumentName(pState.program);
+		text = "\x01n\x01h\x01cSound: \x01w" + (pState.drums ? "Drums" : name);
 	return text;
 }
 
@@ -6572,7 +6606,10 @@ function KeyboardInfoText(pModel, pState)
 // Return value: The plain sound line.
 function KeyboardSoundPlain(pState)
 {
-	return "Sound: " + GMInstrumentName(pState.program) + "    / choose";
+	var name = GMInstrumentName(pState.program);
+	if (pState.drums)
+		return "Sound: Drums    = " + name;
+	return "Sound: " + name + "    = drums    / choose";
 }
 
 // Builds the RIP volume and range line.
@@ -6594,9 +6631,11 @@ function KeyboardInfoPlain(pModel, pState)
 // Parameters:
 //  pBaseNote: The MIDI note number of the leftmost white key.
 //  pWhiteCount: The number of white keys to show.
+//  pDrums: Boolean - true when the keys play the drum channel.  Drum keys
+//          are labeled with short drum names.
 //
 // Return value: The keyboard model.
-function BuildKeyboardModel(pBaseNote, pWhiteCount)
+function BuildKeyboardModel(pBaseNote, pWhiteCount, pDrums)
 {
 	var whiteChars = "asdfghjkl;'zxcbnm,.ri";
 	var blackChars = "wetyuop23567890";
@@ -6616,6 +6655,7 @@ function BuildKeyboardModel(pBaseNote, pWhiteCount)
 		var midi = base + WhiteKeyMidiOffset(i);
 		var ch = whiteChars.charAt(i);
 		var key = MakeKeyboardKey(midi, false, i, ch);
+		ApplyDrumKeyName(key, pDrums);
 		whiteKeys.push(key);
 		keys.push(key);
 		RememberKeyboardChar(byChar, ch, key);
@@ -6631,6 +6671,7 @@ function BuildKeyboardModel(pBaseNote, pWhiteCount)
 		blackOrdinal += 1;
 		var blackMidi = whiteKeys[i].midi + 1;
 		var blackKey = MakeKeyboardKey(blackMidi, true, i, blackChar);
+		ApplyDrumKeyName(blackKey, pDrums);
 		blackKeys.push(blackKey);
 		keys.push(blackKey);
 		RememberKeyboardChar(byChar, blackChar, blackKey);
@@ -6673,6 +6714,7 @@ function MakeKeyboardKey(pMidi, pBlack, pWhiteIndex, pChar)
 		black: pBlack,
 		whiteIndex: pWhiteIndex,
 		noteName: MidiNoteName(pMidi),
+		playedName: MidiNoteName(pMidi),
 		keyChar: pChar,
 		keyLabel: label,
 		cells: [],
@@ -6879,8 +6921,12 @@ function CenterKeyboardLabel(pWidth, pText)
 	return chars;
 }
 
-// Returns how many white keys fit.  The count is rounded down to a whole
-// octave plus the ending C when that still fits: 8, 15, or 21 keys.
+// Returns how many white keys fit.  Each white key is five columns wide.
+// RIP screens and terminals of 105 columns or more show 21 keys, which is
+// three octaves ending on B.  75 to 104 columns show 15 keys, two octaves
+// plus the ending C.  40 to 74 columns show 8 keys, one octave plus the
+// ending C.  Narrower terminals show as many keys as fit, at least one,
+// so 32 to 39 columns show 6 or 7 keys.
 //
 // Return value: The white-key count.
 function KeyboardWhiteKeyCount()
@@ -6960,6 +7006,90 @@ function WhiteKeyHasBlack(pWhiteIndex, pWhiteCount)
 		return false;
 	var degree = pWhiteIndex % 7;
 	return (degree != 2 && degree != 6);
+}
+
+// Labels a key with its drum name when the drum channel is selected.
+//
+// Parameters:
+//  pKey: The piano key to label.
+//  pDrums: Boolean - true when the key plays the drum channel.
+function ApplyDrumKeyName(pKey, pDrums)
+{
+	if (!pDrums)
+		return;
+	var drum = DrumNoteInfo(pKey.midi);
+	if (drum == null)
+		return;
+	pKey.noteName = drum.label;
+	pKey.playedName = drum.name;
+}
+
+// Returns the General MIDI drum for a note on channel 10.  Notes outside
+// the standard kit have no drum name.
+//
+// Parameters:
+//  pNote: The MIDI note number.
+//
+// Return value: An object with label and name, or null.
+function DrumNoteInfo(pNote)
+{
+	if (typeof(DrumNoteInfo.notes) === "undefined")
+	{
+		DrumNoteInfo.notes = [
+			{ label: "ABD", name: "Acoustic Bass Drum" },
+			{ label: "BD1", name: "Bass Drum 1" },
+			{ label: "STK", name: "Side Stick" },
+			{ label: "ASN", name: "Acoustic Snare" },
+			{ label: "CLP", name: "Hand Clap" },
+			{ label: "ESN", name: "Electric Snare" },
+			{ label: "LFT", name: "Low Floor Tom" },
+			{ label: "CHH", name: "Closed Hi-Hat" },
+			{ label: "HFT", name: "High Floor Tom" },
+			{ label: "PHH", name: "Pedal Hi-Hat" },
+			{ label: "LTM", name: "Low Tom" },
+			{ label: "OHH", name: "Open Hi-Hat" },
+			{ label: "LMT", name: "Low-Mid Tom" },
+			{ label: "HMT", name: "Hi-Mid Tom" },
+			{ label: "CC1", name: "Crash Cymbal 1" },
+			{ label: "HTM", name: "High Tom" },
+			{ label: "RC1", name: "Ride Cymbal 1" },
+			{ label: "CHN", name: "Chinese Cymbal" },
+			{ label: "RBL", name: "Ride Bell" },
+			{ label: "TMB", name: "Tambourine" },
+			{ label: "SPL", name: "Splash Cymbal" },
+			{ label: "CWB", name: "Cowbell" },
+			{ label: "CC2", name: "Crash Cymbal 2" },
+			{ label: "VBS", name: "Vibraslap" },
+			{ label: "RC2", name: "Ride Cymbal 2" },
+			{ label: "HBG", name: "Hi Bongo" },
+			{ label: "LBG", name: "Low Bongo" },
+			{ label: "MHC", name: "Mute Hi Conga" },
+			{ label: "OHC", name: "Open Hi Conga" },
+			{ label: "LCG", name: "Low Conga" },
+			{ label: "HTB", name: "High Timbale" },
+			{ label: "LTB", name: "Low Timbale" },
+			{ label: "HAG", name: "High Agogo" },
+			{ label: "LAG", name: "Low Agogo" },
+			{ label: "CBS", name: "Cabasa" },
+			{ label: "MRC", name: "Maracas" },
+			{ label: "SWH", name: "Short Whistle" },
+			{ label: "LWH", name: "Long Whistle" },
+			{ label: "SGR", name: "Short Guiro" },
+			{ label: "LGR", name: "Long Guiro" },
+			{ label: "CLV", name: "Claves" },
+			{ label: "HWB", name: "Hi Wood Block" },
+			{ label: "LWB", name: "Low Wood Block" },
+			{ label: "MCU", name: "Mute Cuica" },
+			{ label: "OCU", name: "Open Cuica" },
+			{ label: "MTR", name: "Mute Triangle" },
+			{ label: "OTR", name: "Open Triangle" }
+		];
+	}
+	var note = parseInt(pNote, 10);
+	var index = note - 35;
+	if (index < 0 || index >= DrumNoteInfo.notes.length)
+		return null;
+	return DrumNoteInfo.notes[index];
 }
 
 // Returns the note name for a MIDI note number.  Middle C is C4.
@@ -7140,22 +7270,25 @@ function GMInstrumentCount()
 
 // Plays one MIDI note on SyncTERM music channel 0.  The note is a short
 // Standard MIDI File with a program change, so the selected sound is used.
-// The previous note is flushed first so the new note starts immediately.
+// Channel 0 plays queued music one item after another, so the previous
+// note is flushed first.  The keyboard is monophonic: a new key cuts the
+// previous note short, and chords are not played together.
 //
 // Parameters:
 //  pProgram: The zero-based General MIDI program number.
 //  pNote: The MIDI note number.
+//  pChannel: The MIDI channel, from 0 to 15.  Channel 9 is the drum channel.
 //
 // Return value: Boolean - true if the note was sent.
-function PlayKeyboardNote(pProgram, pNote)
+function PlayKeyboardNote(pProgram, pNote, pChannel)
 {
 	if (!gAudioCaps.midi)
 		return false;
 	if (gPlaybackVolume <= 0)
 		return true;
-	if (!SendKeyboardNoteToCache(pProgram, pNote))
+	if (!SendKeyboardNoteToCache(pProgram, pNote, pChannel))
 		return false;
-	var cacheName = KeyboardCacheName(pProgram, pNote);
+	var cacheName = KeyboardCacheName(pProgram, pNote, pChannel);
 	console.write("\x1b_SyncTERM:A;Flush;C=" + MUSIC_CHAN + "\x1b\\");
 	SetChannelVolume(MUSIC_CHAN, gPlaybackVolume);
 	console.write("\x1b_SyncTERM:A;QueueMIDI;" + cacheName + "\x1b\\");
@@ -7167,46 +7300,26 @@ function PlayKeyboardNote(pProgram, pNote)
 // Parameters:
 //  pProgram: The zero-based General MIDI program number.
 //  pNote: The MIDI note number.
+//  pChannel: The MIDI channel stored in the file.
 //
 // Return value: Boolean - true if the cache file is ready to queue.
-function SendKeyboardNoteToCache(pProgram, pNote)
+function SendKeyboardNoteToCache(pProgram, pNote, pChannel)
 {
-	var cacheName = KeyboardCacheName(pProgram, pNote);
+	var cacheName = KeyboardCacheName(pProgram, pNote, pChannel);
 	if (gUploadedCacheNames[cacheName] === true)
 		return true;
 	if (gSyncTERMCache == null || !gSyncTERMCache.supported)
 		return false;
-	var path = KeyboardNoteTempPath();
-	var data = BuildKeyboardNoteSMF(pProgram, pNote, 112);
-	if (data == null || !WriteBinaryFile(path, data))
+	if (typeof(base64_encode) !== "function")
 		return false;
-	var f = new File(AbsoluteLocalPath(path));
-	if (!f.open("rb", true))
+	var data = BuildKeyboardNoteSMF(pProgram, pNote, 112, pChannel);
+	if (data == null || data.length == 0)
 		return false;
-	f.base64 = true;
-	console.write("\x1b_SyncTERM:C;S;" + cacheName + ";");
-	while (!js.terminated && bbs.online)
-	{
-		var space = console.output_buffer_space;
-		var rdlen = 768;
-		if (typeof(space) === "number")
-		{
-			if (space < 4)
-			{
-				mswait(1);
-				continue;
-			}
-			rdlen = parseInt(space / 4, 10) * 3;
-			if (rdlen < 3)
-				rdlen = 3;
-		}
-		var buf = f.read(rdlen);
-		if (buf == null || buf.length === 0)
-			break;
-		console.write(buf);
-	}
-	console.write("\x1b\\");
-	f.close();
+	var encoded = base64_encode(data);
+	if (typeof(encoded) !== "string" || encoded.length == 0)
+		return false;
+	encoded = encoded.replace(/[\r\n]/g, "");
+	console.write("\x1b_SyncTERM:C;S;" + cacheName + ";" + encoded + "\x1b\\");
 	gUploadedCacheNames[cacheName] = true;
 	return true;
 }
@@ -7216,11 +7329,12 @@ function SendKeyboardNoteToCache(pProgram, pNote)
 // Parameters:
 //  pProgram: The zero-based General MIDI program number.
 //  pNote: The MIDI note number.
+//  pChannel: The MIDI channel stored in the file.
 //
 // Return value: The cache filename.
-function KeyboardCacheName(pProgram, pNote)
+function KeyboardCacheName(pProgram, pNote, pChannel)
 {
-	return "mp_kb_" + KeyboardPad3(pProgram) + "_" + KeyboardPad3(pNote) + ".mid";
+	return "mp_kb_" + KeyboardPad3(pChannel) + "_" + KeyboardPad3(pProgram) + "_" + KeyboardPad3(pNote) + ".mid";
 }
 
 // Formats a number as three digits.
@@ -7239,19 +7353,6 @@ function KeyboardPad3(pNumber)
 	return text;
 }
 
-// Returns the local path used while sending a keyboard note to the cache.
-//
-// Return value: The temporary MIDI path.
-function KeyboardNoteTempPath()
-{
-	var dir = "/tmp";
-	if (typeof(system.temp_dir) === "string" && system.temp_dir.length > 0)
-		dir = system.temp_dir;
-	if (dir.charAt(dir.length - 1) != "/" && dir.charAt(dir.length - 1) != "\\")
-		dir += "/";
-	return dir + "dd_audio_key.mid";
-}
-
 // Builds a one-note Standard MIDI File.  The file selects the requested
 // program, plays the note for a quarter note at 120 beats per minute, and
 // then releases it.
@@ -7260,13 +7361,15 @@ function KeyboardNoteTempPath()
 //  pProgram: The zero-based General MIDI program number.
 //  pNote: The MIDI note number.
 //  pVelocity: The note velocity, from 1 to 127.
+//  pChannel: The MIDI channel, from 0 to 15.  Channel 9 is the drum channel.
 //
 // Return value: The MIDI file as a binary string.
-function BuildKeyboardNoteSMF(pProgram, pNote, pVelocity)
+function BuildKeyboardNoteSMF(pProgram, pNote, pVelocity, pChannel)
 {
 	var program = parseInt(pProgram, 10);
 	var note = parseInt(pNote, 10);
 	var velocity = parseInt(pVelocity, 10);
+	var channel = parseInt(pChannel, 10);
 	if (isNaN(program) || program < 0)
 		program = 0;
 	if (program > 127)
@@ -7279,16 +7382,20 @@ function BuildKeyboardNoteSMF(pProgram, pNote, pVelocity)
 		velocity = 1;
 	if (velocity > 127)
 		velocity = 127;
+	if (isNaN(channel) || channel < 0)
+		channel = 0;
+	if (channel > 15)
+		channel = 15;
 
 	var track = [];
 	PushVLQ(track, 0);
 	track.push(0xff, 0x51, 0x03, 0x07, 0xa1, 0x20);
 	PushVLQ(track, 0);
-	track.push(0xc0, program);
+	track.push(0xc0 | channel, program);
 	PushVLQ(track, 0);
-	track.push(0x90, note, velocity);
+	track.push(0x90 | channel, note, velocity);
 	PushVLQ(track, 480);
-	track.push(0x80, note, 0);
+	track.push(0x80 | channel, note, 0);
 	PushVLQ(track, 0);
 	track.push(0xff, 0x2f, 0x00);
 
@@ -7306,7 +7413,12 @@ function BuildKeyboardNoteSMF(pProgram, pNote, pVelocity)
 	return BytesToBinaryString(out);
 }
 
-// Reads one keyboard action, including an arrow-key sequence.
+// Reads keyboard actions.  K_EXTKEYS asks Synchronet to translate arrow,
+// Home, PageUp, and PageDown sequences, including ESC [ 5 ~ and ESC [ 6 ~,
+// even while control keys are passed through.  Without that flag, an
+// unfinished escape sequence is kept until its final byte arrives.  A lone
+// ESC quits only after two empty reads, so a slow cursor sequence is not
+// treated as Escape.
 //
 // Parameters:
 //  pTimeoutMs: How long to wait for the first key, in milliseconds.
@@ -7315,23 +7427,54 @@ function BuildKeyboardNoteSMF(pProgram, pNote, pVelocity)
 // Return value: An array of action strings, or note action objects.
 function ReadKeyboardActions(pTimeoutMs, pModel)
 {
-	var chunk = console.inkey(K_NOECHO | K_NOSPIN, pTimeoutMs);
-	if (chunk == null || chunk === "")
-		return [];
-	var buf = String(chunk);
-	if (buf.indexOf("\x1b") >= 0)
+	if (typeof(ReadKeyboardActions.leftover) !== "string")
+		ReadKeyboardActions.leftover = "";
+	if (typeof(ReadKeyboardActions.partialWaits) !== "number")
+		ReadKeyboardActions.partialWaits = 0;
+	var mode = K_NOECHO | K_NOSPIN;
+	var extKeys = (typeof(K_EXTKEYS) === "number");
+	if (extKeys)
+		mode |= K_EXTKEYS;
+	var chunk = console.inkey(mode, pTimeoutMs);
+	var gotKey = (chunk != null && chunk !== "");
+	if (gotKey)
 	{
-		var extra = console.inkey(K_NOECHO | K_NOSPIN, 30);
-		if (extra != null && extra !== "")
-			buf += String(extra);
-		if (/\x1b\[[0-9;]*$/.test(buf) || /\x1b$/.test(buf) || /\x1bO$/.test(buf))
+		ReadKeyboardActions.leftover += String(chunk);
+		ReadKeyboardActions.partialWaits = 0;
+	}
+	if (ReadKeyboardActions.leftover.length == 0)
+		return [];
+
+	var parsed = ParseKeyboardActions(ReadKeyboardActions.leftover, pModel);
+	if (extKeys)
+	{
+		// inkey() already waited out an incomplete sequence.  A lone ESC
+		// that comes back is the Escape key.  The bytes after a sequence
+		// Synchronet did not translate are returned by the next inkey().
+		if (parsed.leftover == "\x1b")
+			parsed.actions.push("quit");
+		parsed.leftover = "";
+		ReadKeyboardActions.partialWaits = 0;
+	}
+	else if (parsed.leftover.length > 0 && !gotKey)
+	{
+		ReadKeyboardActions.partialWaits += 1;
+		// One extra empty read confirms Escape.  A longer fragment, such
+		// as ESC [ 5, is kept through several empty reads so the final
+		// byte is not played as its own key.
+		var limit = (parsed.leftover == "\x1b" ? 2 : 8);
+		if (ReadKeyboardActions.partialWaits >= limit)
 		{
-			extra = console.inkey(K_NOECHO | K_NOSPIN, 30);
-			if (extra != null && extra !== "")
-				buf += String(extra);
+			if (parsed.leftover == "\x1b")
+				parsed.actions.push("quit");
+			parsed.leftover = "";
+			ReadKeyboardActions.partialWaits = 0;
 		}
 	}
-	return ParseKeyboardActions(buf, pModel);
+	else if (parsed.leftover.length == 0)
+		ReadKeyboardActions.partialWaits = 0;
+	ReadKeyboardActions.leftover = parsed.leftover;
+	return parsed.actions;
 }
 
 // Turns keyboard input into keyboard actions.
@@ -7340,7 +7483,8 @@ function ReadKeyboardActions(pTimeoutMs, pModel)
 //  pBuf: The input text.
 //  pModel: The keyboard model used to match note keys.
 //
-// Return value: An array of action strings, or note action objects.
+// Return value: An object with an actions array and any unfinished escape
+//               sequence in leftover.
 function ParseKeyboardActions(pBuf, pModel)
 {
 	var actions = [];
@@ -7360,13 +7504,12 @@ function ParseKeyboardActions(pBuf, pModel)
 				i += seq[0].length;
 				continue;
 			}
-			if (rest.length == 1)
-			{
-				actions.push("quit");
-				++i;
-				continue;
-			}
-			break;
+			// ESC, ESC[, ESC[5, or ESC O can still grow into a cursor key.
+			if (/^\x1b(\[[0-9;]*|O)?$/.test(rest))
+				return { actions: actions, leftover: rest };
+			actions.push("quit");
+			++i;
+			continue;
 		}
 		if (ch == KEY_UP)
 			actions.push("volume-up");
@@ -7388,8 +7531,10 @@ function ParseKeyboardActions(pBuf, pModel)
 			actions.push("sound-prev");
 		else if (ch == "]")
 			actions.push("sound-next");
-		else if (ch == "/")
-			actions.push("sound-menu");
+	else if (ch == "/")
+		actions.push("sound-menu");
+	else if (ch == "=")
+		actions.push("toggle-drums");
 		else if (ch == "v" || ch == "V")
 			actions.push("volume-default");
 		else if (ch == "?")
@@ -7398,7 +7543,7 @@ function ParseKeyboardActions(pBuf, pModel)
 			actions.push({ type: "note", key: pModel.byChar[ch] });
 		++i;
 	}
-	return actions;
+	return { actions: actions, leftover: "" };
 }
 
 // Maps one terminal cursor sequence to a keyboard action.
@@ -7417,7 +7562,7 @@ function MapKeyboardSequence(pSeq)
 		return "octave-up";
 	if (/^\x1b(\[|O)D$/.test(pSeq))
 		return "octave-down";
-	if (/^\x1b\[[0-9;]*H$/.test(pSeq) || pSeq == "\x1b[OH" || pSeq == "\x1bOH")
+	if (/^\x1b\[[0-9;]*H$/.test(pSeq) || pSeq == "\x1b[OH" || pSeq == "\x1bOH" || /^\x1b\[1(;[0-9]+)?~$/.test(pSeq))
 		return "octave-home";
 	if (/^\x1b\[[0-9;]*V$/.test(pSeq) || /^\x1b\[5(;[0-9]+)?~$/.test(pSeq))
 		return "volume-page-up";

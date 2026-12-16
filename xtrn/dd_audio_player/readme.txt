@@ -517,16 +517,20 @@ Virtual MIDI Keyboard draws a horizontal piano that fits the terminal.
 ANSI terminals use CP437 keys.  RIP terminals use RIP piano keys.  Each
 key is labeled with the keyboard key that plays it.  White keys start
 with A S D F G H J, and black keys start with W E T Y U.  The MIDI sound
-starts as Acoustic Grand Piano.  / opens a lightbar list of General
-MIDI sounds.  Enter selects the highlighted sound, and ESC cancels.
-[ and ] still select the previous or next sound without the list.  Left
-and Right shift the piano by one octave, and
-Home returns it to C4.  Up and Down change the volume by 10.  PageUp and
+starts as Acoustic Grand Piano.  = switches to General MIDI channel 10,
+the drum channel, and back.  On the drum channel the same keys play the
+drum kit, the key labels are short drum names, and Home returns to the
+bass drum.  / opens a lightbar list of General MIDI sounds.  Enter
+selects the highlighted sound, and ESC cancels.  [ and ] still select
+the previous or next sound without the list.  That sound is what plays
+after switching back from the drum channel.  Left and Right shift the
+piano by one octave, and Home returns it to C4 while an instrument is
+selected.  Up and Down change the volume by 10.  PageUp and
 PageDown change the volume by 20.  V restores the default volume of 50%.
 Q or ESC returns to the main menu.  A played key is drawn in a different
 color until the note ends: yellow for a white key, and red for a black
 key.  The note is sent to SyncTERM as a short MIDI file on the music
-channel, using the selected sound.
+channel, using the selected sound or the drum kit.
 
 The main screen also shows the door version, the sysop name, the BBS name,
 and whether the terminal reported MIDI, module, and PCM support.  If the
