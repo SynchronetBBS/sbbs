@@ -1000,8 +1000,10 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 		if (in) {
 			if (palette_fade(0, 0))
 				term->fade_in_ms = ms ? ms : 1;
-		} else if (palette_fade(0, ms))
+		} else if (palette_fade(0, ms)) {
 			term->fade_cleared = true;
+			reset_pause();  // nothing visible to read: a clear screen needn't pause
+		}
 		return nulstr;
 	}
 

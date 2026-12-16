@@ -1368,8 +1368,6 @@ bool sbbs_t::palette_fade(unsigned level, unsigned ms)
 	}
 	term->palette_level = level;
 	term->fade_cleared = false;
-	if (level == 0)
-		reset_pause();    // nothing visible to read: a clear screen needn't pause
 	return true;
 }
 

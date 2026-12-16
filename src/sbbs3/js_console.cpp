@@ -3369,7 +3369,7 @@ static jsSyncMethodSpec js_console_functions[] = {
 	{"fade_out",        js_fade_out,        0, JSTYPE_BOOLEAN,  JSDOCSTR("[milliseconds=500]")
 	 , JSDOCSTR("Fade the terminal's 16 colors to black, by changing its palette (see `palette`). "
 		        "Draw the next screen and then call `fade_in()`; the colors are also restored before waiting for "
-		        "a key. A clear screen after a fade-out doesn't pause first.\\\n"
+		        "a key.\\\n"
 		        "Returns `false` if the terminal's palette cannot be changed.")
 	 , 322
 	},
