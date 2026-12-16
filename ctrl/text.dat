@@ -712,7 +712,7 @@
 "Yes"                                                                       560 Yes
 "No"                                                                        561 No
 "\1_\1b\1h[\1c@CHECKMARK@\1b] @QUESTION|I>@ (\1c@HOT@@YESCHAR|D@\1b/\1c@NOCHAR@@HOT:off@\1b) ? \1w" 562 NoYesQuestion
-"\1_\1r\1h[Hit a key] "                                                     563 Pause
+"\1_\1r\1h[@PULSE@Hit a key\1h\1r] "                                        563 Pause
 "Continue"                                                                  564 ContinueQ /* was Wait */
 "\1u\r\nSystem Statistics Log:\r\n\r\n\1n"                                  565 SysStatsLogHdr
 "\1u\r\nNode #%d Statistics Log:\r\n\r\n\1n"                                566 NodeStatsLogHdr

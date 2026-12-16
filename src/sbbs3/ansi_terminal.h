@@ -48,6 +48,7 @@ private:
 	void handle_control_code();
 	void handle_control_sequence();
 	void handle_SGR_sequence();
+	void mark_colors_used(bool fg);
 	bool stuff_unhandled(char &ch, ANSI_Parser& ansi);
 	bool stuff_str(char& ch, const char *str, bool skipctlcheck = false);
 	bool handle_non_SGR_mouse_sequence(char& ch, ANSI_Parser& ansi);

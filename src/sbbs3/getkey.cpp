@@ -1090,12 +1090,19 @@ bool sbbs_t::pause(bool set_abort, bool more)
 	if (online == ON_REMOTE)
 		rioctl(IOFI);
 	term->pause_hotspot = term->add_pause_hotspot('\r');
+	int      pulse_color = term->pulse_color;
+	unsigned pulse_period = term->pulse_period;
 	bputs(prompt);
 	len = term->bstrlen(prompt);
 	if (sys_status & SS_USERON && !(useron.misc & (NOPAUSESPIN))
 	    && cfg.spinning_pause_prompt)
 		l |= K_SPIN;
 	ch = getkey(l);
+	if (term->pulse_color != pulse_color) {   // the prompt's @PULSE@
+		palette_pulse(-1);
+		term->pulse_color = pulse_color;
+		term->pulse_period = pulse_period;
+	}
 	if (term->pause_hotspot) {
 		term->remove_hotspot(term->pause_hotspot);
 		term->pause_hotspot = nullptr;

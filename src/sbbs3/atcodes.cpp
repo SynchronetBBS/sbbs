@@ -487,7 +487,7 @@ static bool atcode_acts(const char* sp)
 		"CLS", "CLEAR", "CLEAR_NOPAUSE", "GETDIM", "GETKEY", "CONTINUE",
 		"PAUSE", "MORE", "ENTER", "RESETPAUSE", "NOPAUSE", "POFF", "PON", "AUTOMORE",
 		"WHO", "HANGUP", "LOGOFF", "PUSHXY", "POPXY", "HOME",
-		"CLRLINE", "CLR2EOL", "CLREOL", "CLR2EOS", "FADEIN", "FADEOUT",
+		"CLRLINE", "CLR2EOL", "CLREOL", "CLR2EOS", "FADEIN", "FADEOUT", "PULSE",
 	};
 	static const char* const prefixes[] = {
 		"SHOW:", "HOT:", "MNE:", "RAINBOW:", "SOUND:", "MUSIC:", "CACHE_AUDIO:",
@@ -1007,6 +1007,16 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 
 	// PULSE:<attr>[:ms] pulses that foreground color (attr.ini letters, e.g. "HM")
 	// while waiting for a key; PULSE:OFF stops it
+	// PULSE alone switches to a color not on the screen and pulses it (if any)
+	if (strcmp(sp, "PULSE") == 0) {
+		int color;
+		if (term->palette && term->supports(ANSI) && (color = unused_color()) >= 0) {
+			attr((curatr & ~0x0f) | color);
+			palette_pulse(color);
+		}
+		return nulstr;
+	}
+
 	if (strncmp(sp, "PULSE:", 6) == 0) {
 		if (stricmp(sp + 6, "OFF") == 0)
 			palette_pulse(-1);

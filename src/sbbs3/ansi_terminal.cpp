@@ -753,6 +753,16 @@ void ANSI_Terminal::handle_SGR_sequence() {
 	}
 }
 
+// Records the current background color (and foreground, when a character is
+// drawn) as appearing on screen
+void ANSI_Terminal::mark_colors_used(bool fg) {
+	unsigned bg = (curatr & BG_UNKNOWN) ? BLACK : (((curatr >> 4) & 7) | ((curatr & BG_BRIGHT) ? 8 : 0));
+
+	colors_used |= (1 << bg);
+	if (fg)
+		colors_used |= (1 << ((curatr & FG_UNKNOWN) ? (LIGHTGRAY | (curatr & HIGH)) : (curatr & 0x0f)));
+}
+
 void ANSI_Terminal::handle_control_sequence() {
 	unsigned pval;
 
@@ -832,7 +842,12 @@ void ANSI_Terminal::handle_control_sequence() {
 					if (ansiParser.get_pval(0, 0) == 2) {
 						set_row();
 						set_column();
+						colors_used = 0;
 					}
+					mark_colors_used(false);
+					break;
+				case 'K':	// Erase in Line
+					mark_colors_used(false);
 					break;
 				case 'Y':	// Line tab
 					// TODO: Track tabs
@@ -966,6 +981,7 @@ bool ANSI_Terminal::parse_output(char ich) {
 			dec_column();
 			break;
 		case 9:	// TAB
+			mark_colors_used(false);
 			if (column < (cols - 1)) {
 				inc_column();
 				while ((column < (cols - 1)) && (column % 8))
@@ -973,11 +989,14 @@ bool ANSI_Terminal::parse_output(char ich) {
 			}
 			break;
 		case 10: // LF
+			mark_colors_used(false);
 			inc_row();
 			break;
 		case 12: // FF
 			set_row();
 			set_column();
+			colors_used = 0;
+			mark_colors_used(false);
 			break;
 		case 13: // CR
 			lastcrcol = column;
@@ -993,6 +1012,7 @@ bool ANSI_Terminal::parse_output(char ich) {
 				break;
 			}
 			// Assume other CP427 control characters print a glyph.
+			mark_colors_used(true);
 			inc_column();
 			break;
 	}

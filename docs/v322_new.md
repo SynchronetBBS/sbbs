@@ -53,6 +53,9 @@
   `@PULSE:HM@` for bright magenta), while waiting for a key, on the same
   terminals; every character in that color pulses. A clear screen or
   `@PULSE:OFF@` stops it
+- `@PULSE@` alone picks a color that isn't on the screen (bright colors
+  first), switches to it and pulses it, or does nothing if every color is
+  in use; the stock `[Hit a key]` pause prompt uses it
 - New user setting (Terminal settings in the user defaults menu) to
   suppress BBS-initiated sound, covering both the terminal bell and the
   new audio @-codes

@@ -1436,3 +1436,21 @@ void sbbs_t::palette_pulse_step(void)
 	snprintf(seq + len, sizeof seq - len, "\x1b\\");
 	term_out(seq);
 }
+
+/****************************************************************************/
+/* Returns an attribute color (bright ones first) that isn't on the screen	*/
+/* (since the last clear screen), or -1 if they're all in use				*/
+/****************************************************************************/
+int sbbs_t::unused_color(void)
+{
+	static const int order[] = {
+		YELLOW, LIGHTCYAN, LIGHTMAGENTA, LIGHTGREEN, LIGHTRED, WHITE, LIGHTBLUE,
+		BROWN, CYAN, MAGENTA, GREEN, RED, LIGHTGRAY, BLUE,
+	};
+
+	for (int color : order) {
+		if (!(term->colors_used & (1 << color)))
+			return color;
+	}
+	return -1;
+}
