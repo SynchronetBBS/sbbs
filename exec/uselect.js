@@ -8,6 +8,8 @@
 // - unselected_item_fmt
 // - prompt_fmt
 // - more_fmt (shown when the items don't fit on one screen)
+// - glint (false for no highlight sweeping across the selected item's name,
+//   or a color, e.g. "YH"; when not set, the glint color of attr.ini)
 
 require("select_item.js", "select_item");
 
@@ -41,9 +43,20 @@ function print_item(i, is_default, redraw)
 		fmt = options.selected_item_fmt || "\x01U*\x01v%*s(\x01V%d\x01v) \x01U%s";
 	else
 		fmt = options.unselected_item_fmt || "\x01U \x01v%*s(\x01V%d\x01v) \x01U%s";
-	console.print(format(fmt
-		, digits(hotspot) - digits(items.length), ""
-		, hotspot, format("%-*s", widest, items[i].name)));
+	var pad = digits(hotspot) - digits(items.length);
+	var name = format("%-*s", widest, items[i].name);
+	var name_at = fmt.lastIndexOf("%s");
+	var color = (typeof options.glint == "string" && options.glint) ? options.glint : undefined;
+	if (is_default && name_at >= 0 && options.glint !== false && (color || console.glint_attr)
+		&& typeof console.glint_start == "function") {
+		console.print(format(fmt.substr(0, name_at), pad, "", hotspot));
+		var glinting = console.glint_start();
+		console.print(name);
+		if (glinting)
+			console.glint_end(undefined, undefined, color);
+		console.print(format(fmt.substr(name_at + 2)));
+	} else
+		console.print(format(fmt, pad, "", hotspot, name));
 	if(digits(hotspot) < digits(items.length))
 		hotspot += '\r';
 	if (!redraw)
