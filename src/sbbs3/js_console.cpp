@@ -3525,13 +3525,13 @@ static jsSyncMethodSpec js_console_functions[] = {
 		        "the text is at the left of the field, it stays there for *hold* milliseconds. With *bounce* "
 		        "`true`, the text slides back and forth between its start and its end instead, staying at each "
 		        "for *hold* milliseconds, as the `@BOUNCE@` @-code does. *bounce* can be given in any position "
-		        "after *text* (e.g. `marquee(text, true)`). Text shorter than the field doesn't move, "
-		        "unless *bounce* is `true`: then it slides back and forth between the field's edges, "
-		        "staying at each for *hold* milliseconds. Text exactly as wide as the field never moves. "
+		        "after *text* (e.g. `marquee(text, true)`). Text shorter than the field scrolls "
+		        "through it the same way, followed by blanks to the field's width, or with *bounce* `true`, "
+		        "slides back and forth between the field's edges, staying at each for *hold* milliseconds. "
+		        "Text exactly as wide as the field never moves. "
 		        "A clear screen ends the scrolling, as does scrolling the field off the "
 		        "screen, printing over it, or `marquee(false)`.\\\n"
-		        "Returns `true` if the text moves: it is not as wide as the field (and is wider, unless "
-		        "*bounce* is `true`), and the terminal can move "
+		        "Returns `true` if the text moves: it is not exactly as wide as the field, and the terminal can move "
 		        "its cursor (ANSI or PETSCII) at 9600 bps or faster, and the user hasn't turned Animation off.")
 	 , 322
 	},

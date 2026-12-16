@@ -1487,13 +1487,16 @@ bool sbbs_t::marquee_animates(void)
 /****************************************************************************/
 /* Displays 'text' (with Ctrl-A attribute codes) in a field 'width' columns	*/
 /* wide at the cursor, scrolling through it while waiting for a key when	*/
-/* the text is wider than the field and the terminal can animate it.		*/
+/* the text isn't exactly as wide as the field and the terminal can			*/
+/* animate it.																*/
 /* 'period' is the milliseconds per step (0 = default), 'hold' the			*/
 /* milliseconds to wait when the text starts at the left (-1 = default).	*/
 /* With 'bounce', the text slides back and forth between its start and its	*/
-/* end (waiting at each) instead of round, and text shorter than the field	*/
-/* bounces between the field's edges. 'align' (an atcode_format alignment)	*/
-/* places text shorter than the field instead, without moving it.			*/
+/* end (waiting at each) instead of looping around (as a ticker does), and	*/
+/* text shorter than the field bounces between the field's edges. Looping	*/
+/* text shorter than the field is padded to the field's width. 'align' (an	*/
+/* atcode_format alignment) places text shorter than the field instead,		*/
+/* without moving it.														*/
 /* Returns true if it moves.												*/
 /****************************************************************************/
 bool sbbs_t::marquee(const char* text, unsigned width, unsigned period, int hold, bool bounce, bool utf8, int align)
@@ -1545,13 +1548,17 @@ bool sbbs_t::marquee(const char* text, unsigned width, unsigned period, int hold
 	if (width < 1 || m.text.empty() || m.text.size() == width || !marquee_animates()
 	    || term->column < width)
 		return false;
-	if (m.text.size() < width && (!bounce || align != atcode_format::none))
+	if (m.text.size() < width && align != atcode_format::none)
 		return false;
 	m.bounce = bounce;
 	m.pad_attr = atr;
 	if (!bounce) {
-		m.text += MARQUEE_GAP;
-		m.attrs.insert(m.attrs.end(), strlen(MARQUEE_GAP), atr);
+		// Text shorter than the field loops through it padded to the field's width
+		size_t gap = strlen(MARQUEE_GAP);
+		if (m.text.size() + gap < width)
+			gap = width - m.text.size();
+		m.text.append(gap, ' ');
+		m.attrs.insert(m.attrs.end(), gap, atr);
 	}
 	m.x = term->column - width;
 	m.y = term->row;
