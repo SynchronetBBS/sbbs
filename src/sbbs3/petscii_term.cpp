@@ -438,8 +438,12 @@ bool PETSCII_Terminal::parse_output(char ch)
 		case 17: // Cursor down
 			inc_row();
 			return true;
-		case 19: // Home
 		case '\x93': // Clear
+			clear_row_colors();
+			set_row();
+			set_column();
+			return true;
+		case 19: // Home
 			set_row();
 			set_column();
 			return true;
@@ -548,6 +552,8 @@ bool PETSCII_Terminal::parse_output(char ch)
 
 		// Everything else is assumed one byte wide
 		default:
+			if (!marquees.empty())
+				drawn();
 			inc_column();
 			return true;
 	}

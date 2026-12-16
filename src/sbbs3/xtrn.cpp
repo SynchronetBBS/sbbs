@@ -348,6 +348,7 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 	}
 
 	term->clear_hotspots();
+	term->marquees.clear();  // the program draws on the screen without the BBS knowing where
 	if (drop_path != NULL && (*cmdline == '*' || *cmdline == '?')) {
 		lprintf(LOG_ERR, "%s cannot be passed to an in-process module: %s", drop_var, cmdline);
 		return -1;
@@ -1218,6 +1219,7 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 	lprintf(LOG_DEBUG, "Executing external: %s", cmdline);
 
 	term->clear_hotspots();
+	term->marquees.clear();  // the program draws on the screen without the BBS knowing where
 	if (drop_path != NULL && (*cmdline == '*' || *cmdline == '?')) {
 		lprintf(LOG_ERR, "%s cannot be passed to an in-process module: %s", drop_var, cmdline);
 		return -1;

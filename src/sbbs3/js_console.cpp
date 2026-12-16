@@ -1865,16 +1865,18 @@ js_pulse(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	if (ms <= 0)
 		ms = 1500;
-	if (argc < 1 || JSVAL_IS_VOID(argv[0]) || argv[0] == JSVAL_TRUE) {
+	char str[64] = "";
+	if (argc > 0 && JSVAL_IS_STRING(argv[0]))
+		JSVALUE_TO_STRBUF(cx, argv[0], str, sizeof str, NULL);
+	bool next = stricmp(str, "next") == 0;
+	if (argc < 1 || JSVAL_IS_VOID(argv[0]) || argv[0] == JSVAL_TRUE || next) {
 		rc = JS_SUSPENDREQUEST(cx);
-		color = sbbs->pulse_unused_color(ms);
+		color = sbbs->pulse_unused_color(ms, next);
 		JS_RESUMEREQUEST(cx, rc);
 		JS_SET_RVAL(cx, arglist, color < 0 ? JSVAL_FALSE : INT_TO_JSVAL(color));
 		return JS_TRUE;
 	}
 	if (JSVAL_IS_STRING(argv[0])) {
-		char str[64];
-		JSVALUE_TO_STRBUF(cx, argv[0], str, sizeof str, NULL);
 		color = strtoattr(&sbbs->cfg, str, /* endptr: */ NULL) & 0x0f;
 	} else if (JSVAL_IS_NUMBER(argv[0])) {
 		int32 i;
@@ -1885,6 +1887,54 @@ js_pulse(JSContext *cx, uintN argc, jsval *arglist)
 	rc = JS_SUSPENDREQUEST(cx);
 	result = sbbs->palette_pulse(color, ms);
 	JS_RESUMEREQUEST(cx, rc);
+	JS_SET_RVAL(cx, arglist, BOOLEAN_TO_JSVAL(result));
+	return JS_TRUE;
+}
+
+static JSBool
+js_marquee(JSContext *cx, uintN argc, jsval *arglist)
+{
+	jsval *    argv = JS_ARGV(cx, arglist);
+	sbbs_t*    sbbs;
+	char*      text = NULL;
+	int32      width = 0;
+	int32      ms = 0;
+	int32      hold = -1;
+	JSBool     bounce = JS_FALSE;
+	bool       result;
+	jsrefcount rc;
+
+	if ((sbbs = (sbbs_t*)js_GetClassPrivate(cx, JS_THIS_OBJECT(cx, arglist), &js_console_class)) == NULL)
+		return JS_FALSE;
+
+	if (argc < 1 || argv[0] == JSVAL_FALSE) {
+		sbbs->term->marquees.clear();
+		JS_SET_RVAL(cx, arglist, JSVAL_FALSE);
+		return JS_TRUE;
+	}
+	// After the text: numbers are the width, milliseconds and hold, in that order; a boolean is 'bounce'
+	int32* nums[] = { &width, &ms, &hold };
+	size_t num = 0;
+	for (uintN i = 1; i < argc; ++i) {
+		if (JSVAL_IS_BOOLEAN(argv[i]))
+			bounce = JSVAL_TO_BOOLEAN(argv[i]);
+		else if (JSVAL_IS_VOID(argv[i]) || JSVAL_IS_NULL(argv[i]))
+			++num;
+		else if (num < sizeof nums / sizeof nums[0]) {
+			if (!JS_ValueToInt32(cx, argv[i], nums[num++]))
+				return JS_FALSE;
+		}
+	}
+	JSVALUE_TO_MSTRING(cx, argv[0], text, NULL);
+	HANDLE_PENDING(cx, text);
+	if (text == NULL)
+		return JS_TRUE;
+	rc = JS_SUSPENDREQUEST(cx);
+	if (width <= 0)
+		width = sbbs->term->column < sbbs->term->cols - 1 ? (sbbs->term->cols - 1) - sbbs->term->column : 0;
+	result = sbbs->marquee(text, width, ms < 0 ? 0 : ms, hold < 0 ? -1 : hold, bounce != JS_FALSE);
+	JS_RESUMEREQUEST(cx, rc);
+	free(text);
 	JS_SET_RVAL(cx, arglist, BOOLEAN_TO_JSVAL(result));
 	return JS_TRUE;
 }
@@ -3404,8 +3454,24 @@ static jsSyncMethodSpec js_console_functions[] = {
 		        "pulse, as does `pulse(false)`.\\\n"
 		        "Without a *color* (or with `true`), picks a color that isn't on the screen (bright colors "
 		        "first), switches the text to it and pulses it, as `@PULSE@` does, and returns that color "
-		        "(attribute number), or `false` if every color is in use.\\\n"
+		        "(attribute number), or `false` if every color is in use. With `\"next\"`, does the same "
+		        "but tries the colors starting after the one it picked last time, as `@PULSE:NEXT@` does, "
+		        "so successive calls rotate through them.\\\n"
 		        "Returns `false` if the terminal's palette cannot be changed.")
+	 , 322
+	},
+	{"marquee",         js_marquee,         1, JSTYPE_BOOLEAN,  JSDOCSTR("text [,width] [,milliseconds=150] [,hold=1000] [,bounce=false]")
+	 , JSDOCSTR("Display *text* (which may contain Ctrl-A attribute codes) in a field *width* columns wide "
+		        "at the cursor (default: to the end of the line), scrolling it right to left, one column every "
+		        "*milliseconds*, while waiting for a key, as the `@MARQ@` @-code does. Each time the start of "
+		        "the text is at the left of the field, it stays there for *hold* milliseconds. With *bounce* "
+		        "`true`, the text slides back and forth between its start and its end instead, staying at each "
+		        "for *hold* milliseconds, as the `@BOUNCE@` @-code does. *bounce* can be given in any position "
+		        "after *text* (e.g. `marquee(text, true)`). Text that fits in the "
+		        "field doesn't move. A clear screen ends the scrolling, as does scrolling the field off the "
+		        "screen, printing over it, or `marquee(false)`.\\\n"
+		        "Returns `true` if the text scrolls: it is wider than the field and the terminal can move "
+		        "its cursor (ANSI or PETSCII) at 9600 bps or faster.")
 	 , 322
 	},
 	{"play_sound",      js_play_sound,      1, JSTYPE_BOOLEAN,  JSDOCSTR("filename [,volume=100]")

@@ -47,7 +47,9 @@
   xterm): `@FADEIN@` blacks out the colors and fades them in once the rest
   of the file is displayed. `@FADEOUT@` doesn't pause (precede it with
   `@PAUSE@` for that), nor does a clear screen after it. The user's own
-  colors are read at logon and restored at the next clear screen or prompt
+  colors are read at logon and restored at the next clear screen or prompt.
+  A pending fade-in finishes first at a `@FADEOUT@` or `@DELAY:n@`, so
+  `@FADEIN@`...`@DELAY:30@@FADEOUT@` shows a screen for 3 seconds
 - New `@PULSE:<color>@` @-code (optionally `:milliseconds`, 1500 by
   default) pulses the brightness of one color, given as in `attr.ini` (e.g.
   `@PULSE:HM@` for bright magenta), while waiting for a key, on the same
@@ -57,6 +59,19 @@
   and pulses it, or does nothing if every color is in use; the stock
   `[Hit a key]` pause prompt uses it. The colors it tries, in order, are
   the new `pulse` list in `ctrl/attr.ini` (bright colors first by default)
+- `@PULSE:NEXT@` does the same, but tries the colors starting after the
+  one it picked last, so successive prompts rotate through them; the stock
+  `[Continue? Yes/no]` screen-full pause prompt uses it
+- New marquee: text scrolls right to left through a field of the screen
+  while waiting for a key, on ANSI and PETSCII terminals (9600 bps and
+  up). `@MARQ:width[:step-ms[:hold-ms]]@text@MARQ@` scrolls text from a
+  display file (`@MARQ:0@` for a field to the end of the line), pausing 1
+  second (by default) each time the text starts over, and the new `M`
+  format modifier scrolls any @-code's value (e.g. `@OPTEXT|M60@`).
+  `@BOUNCE:...@text@BOUNCE@` and the `B` modifier slide the text back and
+  forth between its start and its end instead. Also `console.marquee()`
+  for scripts. A clear screen, scrolling off the screen, or other text
+  drawn over a marquee stops it
 - New user setting (Terminal settings in the user defaults menu) to
   suppress BBS-initiated sound, covering both the terminal bell and the
   new audio @-codes
@@ -1238,7 +1253,8 @@
   - `TextReplaced` (count reported by the message editor's `/R`)
   - `EditorCommandPrefix` (the message editor's command prefix, `/`)
   - `NoMessageToQuote` (the message editor's `/Q` with no message to quote)
-  - `ContinuePrompt` (the screen-full pause's prompt; blank: `Pause`)
+  - `ContinuePrompt` (the screen-full pause's prompt: Continue? Yes/no;
+    blank: `Pause`)
   - `MailWaitingLstNarrowFmt`, `MsgLstNarrowHdr`, `SubMsgLstNarrowFmt`,
     `NScanStatusNarrowFmt`, `SearchSubNarrowFmt`, `UserListNarrowFmt`,
     `BoxHdrLibNarrow`, `BoxHdrDirNarrow`, `BoxHdrFilesNarrow` (used
@@ -1393,6 +1409,10 @@
   by every caller. Builds and runs on both Linux and Windows
   (Win32). The original DOS game data is sysop-supplied, not
   shipped
+- **Sea-Battle** (`xtrn/seabattle`), Matt Johnson's multi-node
+  Battleship with chat, runs again: it now uses the JSON service
+  (one server can host the game for several BBS hosts), has an
+  installer, and supports the mouse
 - New: **Universal Viewer** (`xtrn/univiewer`, formerly SixelView) — a
   file library and viewer for SyncTERM in pure JavaScript: PDF, EPUB and
   HTML pages, pictures, ANSI art, text (with coloring for INI, JSON, XML,
@@ -1851,7 +1871,8 @@
 - New `console.palette`, `console.fade_in()`, `console.fade_out()` and
   `console.pulse()`: fade the screen or pulse a color by changing the
   terminal's palette, where it can be changed; `console.pulse()` without a
-  color picks one that isn't on the screen, as `@PULSE@` does
+  color picks one that isn't on the screen, as `@PULSE@` does (and
+  `console.pulse("next")` as `@PULSE:NEXT@` does)
 - New `console.screen_colors`: which of the 16 colors are on the screen
   (a bit for each attribute color)
 - New `console.key_clicked`: the last key read was put in the input by a

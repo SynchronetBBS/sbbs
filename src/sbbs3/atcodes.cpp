@@ -155,6 +155,8 @@ int sbbs_t::show_atcode(const char *instr, uint cols, JSObject* obj)
 		cp = lower;
 	}
 
+	if (fmt.marquee && fmt.align == fmt.none)   // the field is as wide as the code, unless a width is given
+		fmt.align = fmt.left;
 	if (p == NULL || fmt.truncated == false || (fmt.width_specified == false && fmt.align == fmt.none))
 		fmt.disp_len = strlen(cp);
 	if (fmt.truncated == false)  // "->" or "|>": wrap, at word boundaries
@@ -170,6 +172,10 @@ int sbbs_t::show_atcode(const char *instr, uint cols, JSObject* obj)
 			else
 				fmt.disp_len = (cols - 1) - term->column;
 		}
+	}
+	if (fmt.marquee) {
+		marquee(cp, fmt.disp_len, /* period: */ 0, /* hold: */ -1, fmt.bounce, (pmode & P_UTF8) != 0);
+		return len;
 	}
 	if ((pmode & P_UTF8) && fmt.disp_len > 0) {  // Never split a multi-byte sequence
 		if (term->charset() == CHARSET_UTF8)
@@ -1000,16 +1006,21 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 		if (in) {
 			if (palette_fade(0, 0))
 				term->fade_in_ms = ms ? ms : 1;
-		} else if (palette_fade(0, ms)) {
-			term->fade_cleared = true;
-			reset_pause();  // nothing visible to read: a clear screen needn't pause
+		} else {
+			if (term->fade_in_ms)
+				palette_settle();   // fade in what's displayed so far, then out
+			if (palette_fade(0, ms)) {
+				term->fade_cleared = true;
+				reset_pause();  // nothing visible to read: a clear screen needn't pause
+			}
 		}
 		return nulstr;
 	}
 
 	// PULSE:<attr>[:ms] pulses that foreground color (attr.ini letters, e.g. "HM")
 	// while waiting for a key; PULSE:OFF stops it
-	// PULSE alone switches to a color not on the screen and pulses it (if any)
+	// PULSE alone switches to a color not on the screen and pulses it (if any);
+	// PULSE:NEXT does too, trying the colors from the one after its last pick
 	if (strcmp(sp, "PULSE") == 0) {
 		pulse_unused_color();
 		return nulstr;
@@ -1018,6 +1029,8 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 	if (strncmp(sp, "PULSE:", 6) == 0) {
 		if (stricmp(sp + 6, "OFF") == 0)
 			palette_pulse(-1);
+		else if (stricmp(sp + 6, "NEXT") == 0)
+			pulse_unused_color(1500, /* next: */ true);
 		else {
 			char*    endptr;
 			uint     atr = strtoattr(&cfg, sp + 6, &endptr);
@@ -1435,6 +1448,8 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 	}
 
 	if (strncmp(sp, "DELAY:", 6) == 0) { // PCBoard
+		if (term->fade_in_ms)
+			palette_settle();   // the delay is for seeing what's displayed so far
 		mswait(atoi(sp + 6) * 100);
 		return nulstr;
 	}

@@ -1,69 +1,56 @@
-Sample configuration in Synchronet (SBBSCFG.EXE):
+SEA-BATTLE - SYSOP NOTES
 
-[Sea Battle]
- 1: Name                       Sea Battle
- 2: Internal Code              SEABATTL
- 3: Start-up Directory         
- 4: Command Line               *../xtrn/seabattle/seabattl.js
- 5: Clean-up Command Line      
- 6: Execution Cost             None
- 7: Access Requirements        
- 8: Execution Requirements     
- 9: Multiple Concurrent Users  Yes
-10: Intercept Standard I/O     No
-11: Native (32-bit) Executable No
-12: Use Shell to Execute       No
-13: Modify User Data           No
-14: Execute on Event           No
-15: Pause After Execution      No
-16: BBS Drop File Type         None
-17: Place Drop File In         Node Directory
-18: Time Options...
-	
-NOTE:	It is recommended that you check frequently for updates 
-		from the Synchronet CVS repository located at:
-		
-		http://cvs.synchro.net/cgi-bin/viewcvs.cgi/xtrn/seabattle/
-		
-		LINKS:
-		
-		http://cvs.synchro.net/cgi-bin/viewcvs.cgi/*checkout*/xtrn/seabattle/seabattl.js
-		http://cvs.synchro.net/cgi-bin/viewcvs.cgi/*checkout*/xtrn/seabattle/battle.js
-		http://cvs.synchro.net/cgi-bin/viewcvs.cgi/*checkout*/xtrn/seabattle/menu.js
-		http://cvs.synchro.net/cgi-bin/viewcvs.cgi/*checkout*/xtrn/seabattle/blarge.bin
-		http://cvs.synchro.net/cgi-bin/viewcvs.cgi/*checkout*/xtrn/seabattle/bsmall.bin
-		http://cvs.synchro.net/cgi-bin/viewcvs.cgi/*checkout*/xtrn/seabattle/exit.bin
-		http://cvs.synchro.net/cgi-bin/viewcvs.cgi/*checkout*/xtrn/seabattle/lobby.bin
-		http://cvs.synchro.net/cgi-bin/viewcvs.cgi/*checkout*/xtrn/seabattle/sysop.doc
-		http://cvs.synchro.net/cgi-bin/viewcvs.cgi/*checkout*/xtrn/seabattle/interbbs.doc
-		
-		Replace any outdated local copies with the latest releases from these links.
-		(by default, these files are to be located in your 'XTRN/SEABATTLE/' path)
-	
-*****UPDATING YOUR LOCAL LIBRARIES******
+Install with:
 
-Before you attempt to install the inter-BBS service, it is recommended that you
-update your relative 'EXEC/' and 'EXEC/LOAD/' paths 
-with the latest files from the Synchronet CVS repository at:
-	
-	http://cvs.synchro.net/cgi-bin/viewcvs.cgi/exec/load/
-	
-	RECOMMENDED UPDATES:
-	
-		http://cvs.synchro.net/cgi-bin/viewcvs.cgi/*checkout*/exec/load/funclib.js
-		http://cvs.synchro.net/cgi-bin/viewcvs.cgi/*checkout*/exec/load/calendar.js
-		http://cvs.synchro.net/cgi-bin/viewcvs.cgi/*checkout*/exec/load/clock.js
-		http://cvs.synchro.net/cgi-bin/viewcvs.cgi/*checkout*/exec/load/msgwndw.js
-		http://cvs.synchro.net/cgi-bin/viewcvs.cgi/*checkout*/exec/load/scrollbar.js
-		
-	NOTE:	Replace any outdated local copies with the latest releases from these links.
+	jsexec install-xtrn ../xtrn/seabattle
 
-Please report any bugs, issues or questions to: mcmlxxix at bbs dot thebrokenbubble dot com
+or, from the terminal server:
 
+	;exec ?install-xtrn ../xtrn/seabattle
 
+The installer adds the SEABATTL external program, the JSON service to
+ctrl/services.ini (if it is not already there), and a [seabattle] module to
+ctrl/json-service.ini. Restart (recycle) the Services server afterwards so the
+JSON service loads the new module.
 
+To configure it by hand instead:
 
+	ctrl/xtrn.ini (or SCFG):
+		Command Line               ?seabattl.js
+		Start-up Directory         ../xtrn/seabattle/
+		Multiple Concurrent Users  Yes
 
+	ctrl/json-service.ini:
+		[seabattle]
+		dir=../xtrn/seabattle/
 
+REQUIREMENTS
 
+Sea-Battle needs a JSON service (json-service.js, normally the [JSON] section
+of ctrl/services.ini) with a [seabattle] module. Players at a table exchange
+moves and chat through it, and the lobby chat uses its built-in "chat" module.
 
+The game connects to the service named by host and port in server.local.ini,
+which the installer copies from the distributed server.ini and sets to
+host = localhost. port defaults to the JSON service's Port in
+ctrl/services.ini.
+
+A BBS whose nodes run on several hosts sharing one xtrn/seabattle directory
+should point every host at the same JSON service, so that players on
+different hosts see each other's moves and chat. For example:
+
+	host = 192.168.1.2
+	port = 10088
+
+A server.<hostname>.ini, if present, overrides server.local.ini for that
+host.
+
+DATA FILES
+
+Games (*.bom, *.his), player win/loss records (players.ini), and the JSON
+module's database (seabattle.json) are kept in the game's directory.
+
+Sea-Battle is played between users of this BBS only. The inter-BBS league
+hub it once used is gone, and server.ini is no longer read.
+
+Please report bugs at https://gitlab.synchro.net/main/sbbs/-/issues

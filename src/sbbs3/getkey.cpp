@@ -107,10 +107,11 @@ char sbbs_t::getkey(int mode)
 			outchar('\b');
 #endif
 		}
-		if (term->pulse_color >= 0) {
+		if (term->pulse_color >= 0 || !term->marquees.empty()) {
 			uint64_t until = xp_timer64() + (mode & K_SPIN ? 200 : 1000);
 			do {
 				palette_pulse_step();
+				marquee_step();
 				ch = inkey(mode & ~K_LIGHTBAR, 50);
 			} while (ch == 0 && online && !(sys_status & SS_ABORT) && xp_timer64() < until);
 		} else
@@ -1076,7 +1077,21 @@ cmd_keys_scope::~cmd_keys_scope()
 /****************************************************************************/
 const char* sbbs_t::pause_prompt(bool more)
 {
-	return (more && *text[ContinuePrompt]) ? text[ContinuePrompt] : text[Pause];
+	// ContinuePrompt names the abort key: not for output that can't be aborted
+	return (more && !output_noabort && *text[ContinuePrompt]) ? text[ContinuePrompt] : text[Pause];
+}
+
+// The prompt's @-codes print other than their own length (e.g. @PULSE@ prints
+// nothing, @NOCHAR@ one character), so measure what they expand to
+size_t sbbs_t::pause_prompt_width(bool more)
+{
+	const char* prompt = pause_prompt(more);
+	char        expanded[256];
+	int         mode = 0;
+
+	if (strchr(prompt, '@') != NULL)
+		prompt = expand_atcodes(prompt, expanded, sizeof expanded, /* msg: */ NULL, &mode, /* measure: */ true);
+	return term->bstrlen(prompt, mode);
 }
 
 bool sbbs_t::pause(bool set_abort, bool more)
@@ -1096,8 +1111,12 @@ bool sbbs_t::pause(bool set_abort, bool more)
 	term->pause_hotspot = term->add_pause_hotspot('\r');
 	int      pulse_color = term->pulse_color;
 	unsigned pulse_period = term->pulse_period;
+	len = pause_prompt_width(more);
+	// The prompt is erased, so its colors must not stay counted as on screen
+	// (where they'd steer the next @PULSE@ to another color)
+	unsigned prompt_row = term->row;
+	uint16_t prompt_row_colors = prompt_row < term->row_colors.size() ? term->row_colors[prompt_row] : 0;
 	bputs(prompt);
-	len = term->bstrlen(prompt);
 	if (sys_status & SS_USERON && !(useron.misc & (NOPAUSESPIN))
 	    && cfg.spinning_pause_prompt)
 		l |= K_SPIN;
@@ -1114,8 +1133,11 @@ bool sbbs_t::pause(bool set_abort, bool more)
 	bool aborted = (ch == no_key() || ch == quit_key() || (sys_status & SS_ABORT));
 	if (set_abort && aborted)
 		sys_status |= SS_ABORT;
-	if (prompt[0] != '@')
+	if (prompt[0] != '@') {
 		term->backspace(len);
+		if (term->row == prompt_row && prompt_row < term->row_colors.size())
+			term->row_colors[prompt_row] = prompt_row_colors;
+	}
 	getnodedat(cfg.node_num, &thisnode);
 	nodesync();
 	attr(tempattrs);

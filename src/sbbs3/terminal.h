@@ -33,6 +33,20 @@ struct lightbar {               // Display-file region marked with @BAR:cmd@ ...
 	bool        pad_right;          // ... and/or after it
 };
 
+struct marquee {                // Text scrolling through a field of one row while waiting for a key
+	unsigned x;                     // 0-based
+	unsigned y;                     // 0-based
+	unsigned width;
+	unsigned period;                // milliseconds per one-column step
+	unsigned hold;                  // milliseconds to wait each time the text starts at the field's left
+	std::string text;               // CP437 characters, with the gap before the text repeats
+	std::vector<uint> attrs;        // the attribute of each character
+	size_t   offset;                // the character in the field's first column
+	bool     bounce;                // back and forth, between the text's start and its end, instead of round
+	bool     back;                  // bouncing back toward the start
+	uint64_t last_step;
+};
+
 struct hint_field {              // Where lightbar hints are drawn: an @HINTHERE@ code or a script's choice
 	unsigned x;                     // 0-based
 	unsigned y;                     // 0-based
@@ -126,6 +140,8 @@ public:
 	struct hint_field hintfield{};
 	bool hint_field_set{false};
 	std::vector<lightbar> mnebars;      // command words of the last mnemonics() prompt
+	std::vector<marquee> marquees;
+	bool     marquee_drawing{false};
 	unsigned mnebar_x{0};               // cursor position at the end of that prompt
 	unsigned mnebar_y{0};
 	int      mnebar_sel{-1};            // selected command word for getkey(K_LIGHTBAR)
@@ -249,6 +265,7 @@ public:
 		hintfield = t->hintfield;
 		hint_field_set = t->hint_field_set;
 		mnebars = std::move(t->mnebars);
+		marquees = std::move(t->marquees);
 		mnebar_x = t->mnebar_x;
 		mnebar_y = t->mnebar_y;
 		mnebar_sel = t->mnebar_sel;
@@ -707,6 +724,7 @@ public:
 	void mark_row_colors(uint16_t colors);
 	void clear_row_colors(uint16_t colors = 0);
 	void scroll_row_colors(unsigned count);
+	void drawn(unsigned width = 1);
 
 	struct mouse_hotspot* add_hotspot(struct mouse_hotspot* spot);
 	struct mouse_hotspot* add_hotspot(char cmd, bool hungry = true, unsigned minx = HOTSPOT_CURRENT_X, unsigned maxx = HOTSPOT_CURRENT_X, unsigned y = HOTSPOT_CURRENT_Y);

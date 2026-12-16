@@ -921,13 +921,13 @@ bool sbbs_t::pause_enabled() {
 
 bool sbbs_t::pause_due_off_line() {
 	return term->lncntr == term->rows - 1 && term->column > 0 && pause_enabled()
-	       && term->column + term->bstrlen(pause_prompt(/* more: */ true)) >= term->cols;
+	       && term->column + pause_prompt_width(/* more: */ true) >= term->cols;
 }
 
 bool sbbs_t::check_pause() {
 	if (term->lncntr == term->rows - 1 && pause_enabled()) {
 		reset_pause();
-		pause(/* set_abort: */ true, /* more: */ true);
+		pause(/* set_abort: */ !output_noabort, /* more: */ true);
 		return true;
 	}
 	return false;
@@ -998,7 +998,6 @@ void sbbs_t::getdimensions()
 /****************************************************************************/
 void sbbs_t::ctrl_a(char x)
 {
-	uint       atr = curatr;
 	char	   tmp[64];
 
 	if (x && (uchar)x <= CTRL_Z) {    /* Ctrl-A through Ctrl-Z for users with MF only */
@@ -1056,24 +1055,20 @@ void sbbs_t::ctrl_a(char x)
 	}
 	if (valid_ctrl_a_attr(x))
 		rainbow_index = -1;
-	if (IS_DIGIT(x)) {   /* background color */
-		atr &= (BG_BRIGHT | BLINK | 0x0f);
+	if (x != '-' || attr_sp == 0) {
+		uint atr = curatr;
+		if (ctrl_a_attr(x, atr)) {
+			attr(atr);
+			return;
+		}
 	}
 	switch (TO_UPPERCASE(x)) {
 		case '+':   /* push current attribute */
 			if (attr_sp < (int)(sizeof(attr_stack) / sizeof(attr_stack[0])))
 				attr_stack[attr_sp++] = curatr;
 			break;
-		case '-':   /* pop current attribute OR optimized "normal" */
-			if (attr_sp > 0)
-				attr(attr_stack[--attr_sp]);
-			else                                    /* turn off all attributes if */
-			if (atr & (HIGH | BLINK | BG_LIGHTGRAY)) /* high intensity, blink or */
-				attr(LIGHTGRAY);                    /* background bits are set */
-			break;
-		case '_':                               /* turn off all attributes if */
-			if (atr & (BLINK | BG_LIGHTGRAY))        /* blink or background is set */
-				attr(LIGHTGRAY);
+		case '-':   /* pop current attribute */
+			attr(attr_stack[--attr_sp]);
 			break;
 		case 'P':   /* Pause */
 			pause();
@@ -1137,93 +1132,106 @@ void sbbs_t::ctrl_a(char x)
 		case 'Z':   /* Ctrl-Z */
 			outchar(CTRL_Z);
 			break;
-		case 'H':   /* High intensity */
-			atr |= HIGH;
-			attr(atr);
-			break;
-		case 'I':
-			attr(atr | BLINK);
-			break;
-		case 'E': /* Bright Background */
-			attr(atr | BG_BRIGHT);
-			break;
-		case 'F':   /* Blink, only if alt Blink Font is loaded */
-			if (((atr & HIGH) && (console & CON_HBLINK_FONT)) || (!(atr & HIGH) && (console & CON_BLINK_FONT)))
-				attr(atr | BLINK);
-			else if (x == 'F' && !(atr & HIGH))    /* otherwise, set HIGH attribute (only if capital 'F') */
-				attr(atr | HIGH);
-			break;
-		case 'N':   /* Normal */
-			attr(LIGHTGRAY);
-			break;
-		case 'R':
-			atr = (atr & (BG_BRIGHT | 0xf8)) | RED;
-			attr(atr);
-			break;
-		case 'G':
-			atr = (atr & (BG_BRIGHT | 0xf8)) | GREEN;
-			attr(atr);
-			break;
-		case 'B':
-			atr = (atr & (BG_BRIGHT | 0xf8)) | BLUE;
-			attr(atr);
-			break;
-		case 'W':   /* White */
-			atr = (atr & (BG_BRIGHT | 0xf8)) | LIGHTGRAY;
-			attr(atr);
-			break;
-		case 'C':
-			atr = (atr & (BG_BRIGHT | 0xf8)) | CYAN;
-			attr(atr);
-			break;
-		case 'M':
-			atr = (atr & (BG_BRIGHT | 0xf8)) | MAGENTA;
-			attr(atr);
-			break;
-		case 'Y':   /* Yellow */
-			atr = (atr & (BG_BRIGHT | 0xf8)) | BROWN;
-			attr(atr);
-			break;
-		case 'K':   /* Black */
-			atr = (atr & (BG_BRIGHT | 0xf8)) | BLACK;
-			attr(atr);
-			break;
-		case '0':   /* Black Background */
-			attr(atr);
-			break;
-		case '1':   /* Red Background */
-			attr(atr | BG_RED);
-			break;
-		case '2':   /* Green Background */
-			attr(atr | BG_GREEN);
-			break;
-		case '3':   /* Yellow Background */
-			attr(atr | BG_BROWN);
-			break;
-		case '4':   /* Blue Background */
-			attr(atr | BG_BLUE);
-			break;
-		case '5':   /* Magenta Background */
-			attr(atr | BG_MAGENTA);
-			break;
-		case '6':   /* Cyan Background */
-			attr(atr | BG_CYAN);
-			break;
-		case '7':   /* White Background */
-			attr(atr | BG_LIGHTGRAY);
-			break;
-		case 'U':   /* User Theme */
-			attr(cfg.color[x == 'u' ? clr_userlow : clr_userhigh]);
-			break;
-		case 'V':   /* Mnemonics */
-			attr(cfg.color[x == 'v' ? clr_mnelow : clr_mnehigh]);
-			break;
 		case 'X':   // Rainbow
 			if (rainbow[rainbow_index + 1] != 0)
 				++rainbow_index;
 			rainbow_wrap = (x == 'X');
 			break;
 	}
+}
+
+/****************************************************************************/
+/* The attribute that Ctrl-A code 'x' selects, starting from 'atr'			*/
+/* Returns false if 'x' isn't an attribute code								*/
+/****************************************************************************/
+bool sbbs_t::ctrl_a_attr(char x, uint& atr)
+{
+	if (IS_DIGIT(x))    /* background color */
+		atr &= (BG_BRIGHT | BLINK | 0x0f);
+	switch (TO_UPPERCASE(x)) {
+		case '-':   /* optimized "normal" */
+			if (atr & (HIGH | BLINK | BG_LIGHTGRAY))
+				atr = LIGHTGRAY;
+			break;
+		case '_':
+			if (atr & (BLINK | BG_LIGHTGRAY))
+				atr = LIGHTGRAY;
+			break;
+		case 'H':   /* High intensity */
+			atr |= HIGH;
+			break;
+		case 'I':
+			atr |= BLINK;
+			break;
+		case 'E': /* Bright Background */
+			atr |= BG_BRIGHT;
+			break;
+		case 'F':   /* Blink, only if alt Blink Font is loaded */
+			if (((atr & HIGH) && (console & CON_HBLINK_FONT)) || (!(atr & HIGH) && (console & CON_BLINK_FONT)))
+				atr |= BLINK;
+			else if (x == 'F' && !(atr & HIGH))    /* otherwise, set HIGH attribute (only if capital 'F') */
+				atr |= HIGH;
+			break;
+		case 'N':   /* Normal */
+			atr = LIGHTGRAY;
+			break;
+		case 'R':
+			atr = (atr & (BG_BRIGHT | 0xf8)) | RED;
+			break;
+		case 'G':
+			atr = (atr & (BG_BRIGHT | 0xf8)) | GREEN;
+			break;
+		case 'B':
+			atr = (atr & (BG_BRIGHT | 0xf8)) | BLUE;
+			break;
+		case 'W':   /* White */
+			atr = (atr & (BG_BRIGHT | 0xf8)) | LIGHTGRAY;
+			break;
+		case 'C':
+			atr = (atr & (BG_BRIGHT | 0xf8)) | CYAN;
+			break;
+		case 'M':
+			atr = (atr & (BG_BRIGHT | 0xf8)) | MAGENTA;
+			break;
+		case 'Y':   /* Yellow */
+			atr = (atr & (BG_BRIGHT | 0xf8)) | BROWN;
+			break;
+		case 'K':   /* Black */
+			atr = (atr & (BG_BRIGHT | 0xf8)) | BLACK;
+			break;
+		case '0':   /* Black Background */
+			break;
+		case '1':   /* Red Background */
+			atr |= BG_RED;
+			break;
+		case '2':   /* Green Background */
+			atr |= BG_GREEN;
+			break;
+		case '3':   /* Yellow Background */
+			atr |= BG_BROWN;
+			break;
+		case '4':   /* Blue Background */
+			atr |= BG_BLUE;
+			break;
+		case '5':   /* Magenta Background */
+			atr |= BG_MAGENTA;
+			break;
+		case '6':   /* Cyan Background */
+			atr |= BG_CYAN;
+			break;
+		case '7':   /* White Background */
+			atr |= BG_LIGHTGRAY;
+			break;
+		case 'U':   /* User Theme */
+			atr = cfg.color[x == 'u' ? clr_userlow : clr_userhigh];
+			break;
+		case 'V':   /* Mnemonics */
+			atr = cfg.color[x == 'v' ? clr_mnelow : clr_mnehigh];
+			break;
+		default:
+			return false;
+	}
+	return true;
 }
 
 /****************************************************************************/
@@ -1437,16 +1445,195 @@ void sbbs_t::palette_pulse_step(void)
 	term_out(seq);
 }
 
+#define MARQUEE_PERIOD_DEFAULT  150
+#define MARQUEE_PERIOD_MIN      50
+#define MARQUEE_HOLD_DEFAULT    1000
+#define MARQUEE_GAP             "   "
+
+/****************************************************************************/
+/* Can text scroll through a marquee on this terminal and connection?		*/
+/****************************************************************************/
+bool sbbs_t::marquee_animates(void)
+{
+	if (!term->can_move())
+		return false;
+	unsigned rate = term->cur_output_rate ? term->cur_output_rate : cur_rate;
+	return rate == 0 || rate >= 9600;
+}
+
+/****************************************************************************/
+/* Displays 'text' (with Ctrl-A attribute codes) in a field 'width' columns	*/
+/* wide at the cursor, scrolling through it while waiting for a key when	*/
+/* the text is wider than the field and the terminal can animate it.		*/
+/* 'period' is the milliseconds per step (0 = default), 'hold' the			*/
+/* milliseconds to wait when the text starts at the left (-1 = default).	*/
+/* With 'bounce', the text slides back and forth between its start and its	*/
+/* end (waiting at each) instead of round.									*/
+/* Returns true if it scrolls.												*/
+/****************************************************************************/
+bool sbbs_t::marquee(const char* text, unsigned width, unsigned period, int hold, bool bounce, bool utf8)
+{
+	struct marquee m{};
+	uint           atr = curatr;
+	std::string    str = text;
+
+	if (console & CON_ECHO_OFF)
+		return false;
+	if (utf8)
+		utf8_to_cp437_inplace(&str[0]);
+	for (const char* p = str.c_str(); *p != '\0'; ++p) {
+		if (*p == CTRL_A) {
+			if (p[1] == '\0')
+				break;
+			ctrl_a_attr(*(++p), atr);
+			continue;
+		}
+		if (*p == '\r' || *p == '\n' || *p == '\t')
+			m.text += ' ';
+		else if ((uchar)*p < ' ')
+			continue;
+		else
+			m.text += *p;
+		m.attrs.push_back(atr);
+	}
+	if (term->column >= term->cols - 1)
+		width = 0;
+	else if (width > (term->cols - 1) - term->column)
+		width = (term->cols - 1) - term->column;
+	for (unsigned i = 0; i < width; ++i) {
+		attr(i < m.attrs.size() ? m.attrs[i] : atr);
+		outchar(i < m.text.size() ? m.text[i] : ' ');
+	}
+	attr(atr);
+	if (width < 1 || m.text.size() <= width || !marquee_animates()
+	    || term->column < width)
+		return false;
+	m.bounce = bounce;
+	if (!bounce) {
+		m.text += MARQUEE_GAP;
+		m.attrs.insert(m.attrs.end(), strlen(MARQUEE_GAP), atr);
+	}
+	m.x = term->column - width;
+	m.y = term->row;
+	m.width = width;
+	if (period == 0)
+		period = MARQUEE_PERIOD_DEFAULT;
+	m.period = (period < MARQUEE_PERIOD_MIN) ? MARQUEE_PERIOD_MIN : period;
+	m.hold = (hold < 0) ? MARQUEE_HOLD_DEFAULT : hold;
+	m.last_step = xp_timer64();
+	term->marquees.push_back(m);
+	return true;
+}
+
+/****************************************************************************/
+/* Steps each marquee whose step is due, leaving the cursor, attribute and	*/
+/* line counter as they were												*/
+/****************************************************************************/
+// Moves the cursor to 0-based column 'x' of row 'y'. PETSCII has no absolute
+// positioning: gotoxy() goes home, then down and right a byte per row and
+// column, so move from where the cursor is when that is shorter.
+static void marquee_move(Terminal* term, unsigned x, unsigned y)
+{
+	if (term->charset() == CHARSET_PETSCII) {
+		unsigned dy = (y > term->row) ? y - term->row : term->row - y;
+		unsigned dx = (x > term->column) ? x - term->column : term->column - x;
+		if (dy + dx <= 1 + y + x) {
+			if (y > term->row)
+				term->cursor_down(dy);
+			else if (y < term->row)
+				term->cursor_up(dy);
+			if (x > term->column)
+				term->cursor_right(dx);
+			else if (x < term->column)
+				term->cursor_left(dx);
+			return;
+		}
+	}
+	term->gotoxy(x + 1, y + 1);
+}
+
+static bool marquee_due(const struct marquee& m, uint64_t now)
+{
+	unsigned wait = m.period;
+	bool     at_end = m.bounce && m.offset + m.width >= m.text.size();
+	if ((m.offset == 0 || at_end) && m.hold > wait)
+		wait = m.hold;
+	return now - m.last_step >= wait;
+}
+
+void sbbs_t::marquee_step(void)
+{
+	if (term->marquees.empty())
+		return;
+	uint64_t now = xp_timer64();
+	bool     due = false;
+	for (const auto& m : term->marquees) {
+		if (marquee_due(m, now)) {
+			due = true;
+			break;
+		}
+	}
+	if (!due)
+		return;
+	unsigned row = term->row;
+	unsigned column = term->column;
+	unsigned lncntr = term->lncntr;
+	unsigned lastcrcol = term->lastcrcol;
+	uint     atr = curatr;
+	bool     suspend_lbuf = term->suspend_lbuf;
+	bool     optimize_gotoxy = term->optimize_gotoxy;
+	term->suspend_lbuf = true;
+	term->optimize_gotoxy = false;  // no CR or LF: they can clear or scroll
+	term->marquee_drawing = true;
+	for (auto& m : term->marquees) {
+		if (!marquee_due(m, now))
+			continue;
+		m.last_step = now;
+		if (m.bounce) {
+			if (m.offset == 0)
+				m.back = false;
+			else if (m.offset + m.width >= m.text.size())
+				m.back = true;
+			m.offset += m.back ? -1 : 1;
+		} else
+			m.offset = (m.offset + 1) % m.text.size();
+		marquee_move(term, m.x, m.y);
+		for (unsigned i = 0; i < m.width; ++i) {
+			size_t n = (m.offset + i) % m.text.size();
+			attr(m.attrs[n]);
+			cp437_out(m.text[n]);
+		}
+	}
+	marquee_move(term, column, row);
+	attr(atr);
+	term->lncntr = lncntr;
+	term->lastcrcol = lastcrcol;
+	term->marquee_drawing = false;
+	term->optimize_gotoxy = optimize_gotoxy;
+	term->suspend_lbuf = suspend_lbuf;
+}
+
 /****************************************************************************/
 /* Returns the first of attr.ini's "pulse" colors that isn't on the screen	*/
-/* (on any row), or -1 if they're all in use									*/
+/* (on any row), or -1 if they're all in use. With 'next', the search		*/
+/* starts after the color it last returned (wrapping), so successive calls	*/
+/* rotate through the list													*/
 /****************************************************************************/
-int sbbs_t::unused_color(void)
+int sbbs_t::unused_color(bool next)
 {
-	for (size_t i = 0; i < sizeof cfg.pulse_colors / sizeof cfg.pulse_colors[0] && cfg.pulse_colors[i]; i++) {
-		int color = cfg.pulse_colors[i] & 0x0f;
-		if (!(term->colors_used() & (1 << color)))
+	size_t count = 0;
+
+	while (count < sizeof cfg.pulse_colors / sizeof cfg.pulse_colors[0] && cfg.pulse_colors[count])
+		count++;
+	size_t start = next && count ? pulse_next % count : 0;
+	for (size_t n = 0; n < count; n++) {
+		size_t i = (start + n) % count;
+		int    color = cfg.pulse_colors[i] & 0x0f;
+		if (!(term->colors_used() & (1 << color))) {
+			if (next)
+				pulse_next = i + 1;
 			return color;
+		}
 	}
 	return -1;
 }
@@ -1455,11 +1642,11 @@ int sbbs_t::unused_color(void)
 /* Switches the foreground to a color that isn't on the screen and pulses	*/
 /* it. Returns the color, or -1 if there's none (or the palette is fixed)	*/
 /****************************************************************************/
-int sbbs_t::pulse_unused_color(unsigned period_ms)
+int sbbs_t::pulse_unused_color(unsigned period_ms, bool next)
 {
 	int color;
 
-	if (!term->palette || !term->supports(ANSI) || (color = unused_color()) < 0)
+	if (!term->palette || !term->supports(ANSI) || (color = unused_color(next)) < 0)
 		return -1;
 	attr((curatr & ~0x0f) | color);
 	palette_pulse(color, period_ms);

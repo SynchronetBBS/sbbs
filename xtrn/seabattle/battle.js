@@ -142,7 +142,6 @@ function GameData(gamefile)
 			}
 		}
 		gFile.close();
-		sendFiles(gFile.name);
 	}
 	this.storePlayer=function(id)
 	{
@@ -151,7 +150,6 @@ function GameData(gamefile)
 		var player=this.findPlayer(id);
 		gFile.iniSetValue("players",id,player.ready);
 		gFile.close();
-		sendFiles(gFile.name);
 	}
 	this.storePosition=function(id,x,y)
 	{
@@ -169,7 +167,6 @@ function GameData(gamefile)
 			gFile.iniSetValue(section,"orientation",contents.orientation);
 		}
 		gFile.close();
-		sendFiles(this.gamefile.name);
 	}
 	this.storeShot=function(coords,id)
 	{
@@ -179,7 +176,6 @@ function GameData(gamefile)
 		this.gamefile.iniSetValue(section,"shot",true);
 		this.gamefile.iniSetValue(null,"lastcpuhit",getBoardPosition(this.lastcpuhit));
 		this.gamefile.close();
-		sendFiles(this.gamefile.name);
 	}
 	this.storeGame=function()
 	{
@@ -196,7 +192,6 @@ function GameData(gamefile)
 		gFile.iniSetValue(null,"winner",this.winner);
 		gFile.iniSetValue(null,"singleplayer",this.singleplayer);
 		gFile.close();
-		sendFiles(gFile.name);
 	}
 	this.loadPlayers=function()
 	{
@@ -256,7 +251,6 @@ function GameData(gamefile)
 		var playerlist=this.gamefile.iniGetKeys("players");
 		for(var p in playerlist)	{
 			var player=playerlist[p]; 
-			log("loading player: " + player);
 			if(!players.players[player]) players.loadPlayer(player);
 			var ready=this.gamefile.iniGetValue("players",player);
 			this.loadPlayer(player,ready);
@@ -276,10 +270,10 @@ function GameData(gamefile)
 	}
 	this.notifyLoser=function(id)
 	{
-		if(!chat.findUser(id))
+		if(!chat.findUser(players.getAlias(id)))
 		{
-			var loser=players.players[id].name;
-			var unum=system.matchuser(loser);
+			var unum=system.matchuser(players.getAlias(id));
+			if(!unum) return;
 			var message="\1n\1gYour fleet has been destroyed in \1c\1hSea\1n\1c-\1hBattle\1n\1g game #\1h" + this.gameNumber + "\1n\1g!\r\n\r\n";
 			system.put_telegram(unum, message);
 		}
@@ -287,10 +281,13 @@ function GameData(gamefile)
 	this.notifyPlayer=function()
 	{
 		var currentplayer=this.findCurrentUser();
-		if(!chat.findUser(this.turn) && this.turn!=currentplayer.id)
+		if(currentplayer && this.turn==currentplayer.id) return;
+		var nextturn=this.findPlayer(this.turn);
+		if(!nextturn || nextturn.name=="CPU") return;
+		if(!chat.findUser(nextturn.name))
 		{
-			var nextturn=this.findPlayer(this.turn);
 			var unum=system.matchuser(nextturn.name);
+			if(!unum) return;
 			var message="\1n\1gIt is your turn in \1c\1hSea\1n\1c-\1hBattle\1n\1g\1g game #\1h" + this.gameNumber + "\r\n\r\n";
 			system.put_telegram(unum, message);
 			//TODO: make this handle interbbs games if possible
@@ -474,6 +471,15 @@ function GameBoard(x,y,hidden)
 					cruiser2,
 					destroyer];
 	}
+	/* the square drawn at a (1-based) screen position, or null; a click on
+	   the grid line left of or above a square counts as that square */
+	this.cellAt=function(sx,sy)
+	{
+		var x=Math.floor((sx-this.x+1)/2);
+		var y=Math.floor((sy-this.y+1)/2);
+		if(x<0 || x>9 || y<0 || y>9) return null;
+		return {"x":x,"y":y};
+	}
 	this.drawSelected=function(x,y)
 	{
 		this.getCoords(x,y);
@@ -584,8 +590,8 @@ function PlayerList()
 	this.storePlayer=function(id)
 	{
 		var player=this.players[id];
-		var pFile=new File(root + "players.dat");
-		pFile.open("r+",true); 
+		var pFile=new File(root + "players.ini");
+		pFile.open((file_exists(pFile.name) ? "r+":"w+"),true);
 		pFile.iniSetValue(id,"wins",player.wins);
 		pFile.iniSetValue(id,"losses",player.losses);
 		pFile.close();
@@ -619,17 +625,16 @@ function PlayerList()
 			this.players[players[player]]=pFile.iniGetObject(players[player]);
 		}
 		pFile.close();
-		if(update) {
-			sendFiles("players.ini");
-		}
 	}
 	this.loadPlayer=function(player_id)
 	{
+		/* a player missing from players.ini starts with no wins or losses */
+		this.players[player_id]=new Player(this.getAlias(player_id));
 		var pFile=new File(root + "players.ini");
-		if(!pFile.open("r",true)) return false; 
-		log("loading player data: " + player_id);
-		this.players[player_id]=pFile.iniGetObject(player_id);
-		debug(this.players[player_id]);
+		if(!pFile.open("r",true)) return false;
+		var record=pFile.iniGetObject(player_id);
+		pFile.close();
+		if(record) this.players[player_id]=record;
 	}
 	this.getAlias=function(fullname)
 	{

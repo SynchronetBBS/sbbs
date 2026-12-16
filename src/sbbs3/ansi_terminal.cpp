@@ -1018,6 +1018,8 @@ bool ANSI_Terminal::parse_output(char ich) {
 			}
 			// Assume other CP427 control characters print a glyph.
 			mark_colors_used(true);
+			if (!marquees.empty())
+				drawn();
 			inc_column();
 			break;
 	}

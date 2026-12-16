@@ -846,8 +846,12 @@ public:
 	void palette_settle(void);
 	bool palette_pulse(int color, unsigned period_ms = 1500);
 	void palette_pulse_step(void);
-	int  unused_color(void);
-	int  pulse_unused_color(unsigned period_ms = 1500);
+	bool marquee_animates(void);
+	bool marquee(const char* text, unsigned width, unsigned period = 0, int hold = -1, bool bounce = false, bool utf8 = false);
+	void marquee_step(void);
+	int  unused_color(bool next = false);
+	int  pulse_unused_color(unsigned period_ms = 1500, bool next = false);
+	unsigned pulse_next = 0;    // pulse_colors[] index unused_color(next) starts from
 	unsigned putmsg_depth = 0;
 	bool pause_on_until_input = false;  // getkey() clears SS_PAUSEON
 	bool cache_sound(const char* fname);
@@ -1087,6 +1091,7 @@ public:
 	size_t	print_utf8_as_cp437(const char*, size_t);
 	int		attr(uint);				/* Change text color/attributes */
 	void	ctrl_a(char);			/* Performs Ctrl-Ax attribute changes */
+	bool	ctrl_a_attr(char, uint&);
 	char*	auto_utf8(const char*, int& mode);
 	void	getdimensions();
 	size_t term_out(const char *str, size_t len = SIZE_MAX);
@@ -1112,8 +1117,10 @@ public:
 	bool	noyes(const char *str, int mode = 0);
 	bool	confirm(const char* str, bool dflt, int mode = 0) { return dflt ? yesno(str, mode) : !noyes(str, mode); };
 	bool	pause_inside = false;
+	bool	output_noabort = false;	// Displaying P_NOABORT output (e.g. by putmsg)
 	bool	pause(bool set_abort = true, bool more = false);
 	const char* pause_prompt(bool more);	// The Pause or ContinuePrompt text
+	size_t	pause_prompt_width(bool more);	// Columns it prints, @-codes expanded
 	const char*	mnestr = nullptr;
 	void	mnemonics(const char *str, int mode = 0);
 	void	mnebar_draw(const lightbar&, bool selected);
@@ -1494,6 +1501,16 @@ class cmd_keys_scope {
 public:
 	cmd_keys_scope(sbbs_t* sbbs, const char* keys);
 	~cmd_keys_scope();
+};
+
+// Marks the output displayed during its lifetime as (not) abortable by the
+// user, then restores the previous state
+class noabort_scope {
+	sbbs_t* sbbs;
+	bool    saved;
+public:
+	noabort_scope(sbbs_t* sbbs, bool noabort) : sbbs(sbbs), saved(sbbs->output_noabort) { sbbs->output_noabort = noabort; }
+	~noabort_scope() { sbbs->output_noabort = saved; }
 };
 
 #include "terminal.h"

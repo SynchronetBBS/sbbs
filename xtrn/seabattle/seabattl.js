@@ -1,37 +1,68 @@
 /*
-	JAVASCRIPT INTER-BBS SEA BATTLE (Battleship)
+	JAVASCRIPT SEA BATTLE (Battleship)
 	For Synchronet v3.15+
 	Matt Johnson(2009)
+
+	Multi-node play (game updates and chat) goes through the JSON service
+	named by host and port in server.local.ini (seeded by install-xtrn.ini),
+	which must have a [seabattle] module in its ctrl/json-service.ini.
+	The games themselves are files in this directory, so every host using
+	this directory must use the same service.
 */
-//$Id: seabattl.js,v 1.13 2010/10/01 14:31:59 mcmlxxix Exp $
-load("commclient.js");
+load("json-client.js");
 
 var root = js.exec_dir;
-var stream = new ServiceConnection("seabattle");
 
-var server_file=new File(root + "server.ini");
-if(file_exists(server_file.name)) {
-	server_file.open('r',true);
-	var update=server_file.iniGetValue("autoupdate");
-	server_file.close();
-	
-	if(update != true) {
-		if((user.compare_ars("SYSOP") || (bbs.sys_status&SS_TMPSYSOP)) 
-			&& console.yesno("Check for game updates?")) 
-			update=true;
+/* the local JSON service's port, from ctrl/services.ini */
+function json_service_port()
+{
+	var port = 10088;
+	var f = new File(system.ctrl_dir + "services.ini");
+	if(f.open("r")) {
+		var sections = [ "JSON", "JSON_DB", "JSON-DB" ];
+		for(var i in sections) {
+			var p = f.iniGetValue(sections[i], "Port");
+			if(p) {
+				port = p;
+				break;
+			}
+		}
+		f.close();
 	}
-	
-	if(update) {
-		console.putmsg("\r\n\1nChecking for updates...");
-		stream.recvfile("*.bin");
-		stream.recvfile("*.js");
-		stream.recvfile("interbbs.doc");
-		stream.recvfile("sysop.doc",true);
-	}
-	
-	console.putmsg("\r\n\1nSynchronizing data files...");
-	stream.recvfile("*.bom");
-	stream.recvfile("players.ini",true);
+	return port;
 }
 
-load(root + "game.js",stream);
+var server_file = new File(file_cfgname(root, "server.ini"));
+var serverAddr = "localhost";
+var serverPort;
+if(server_file.open("r", true)) {
+	serverAddr = server_file.iniGetValue(null, "host", serverAddr);
+	serverPort = server_file.iniGetValue(null, "port");
+	server_file.close();
+}
+if(!serverPort)
+	serverPort = json_service_port();
+
+var orig_mouse_mode = console.mouse_mode;
+
+var client;
+try {
+	client = new JSONClient(serverAddr, serverPort);
+	/* throws "Unknown module" if json-service.ini lacks [seabattle] */
+	client.read("seabattle", "tables", 1);
+} catch(e) {
+	log(LOG_ERR, "Sea-Battle: " + serverAddr + ":" + serverPort + ": " + e);
+	console.print("\r\n\1r\1hSea-Battle requires the JSON service at "
+		+ serverAddr + " port " + serverPort
+		+ ", with a [seabattle] module in its ctrl/json-service.ini.\r\n");
+	console.pause();
+	exit();
+}
+try {
+	load(root + "game.js");	/* uses the global client */
+} finally {
+	if(typeof chat == "object")
+		chat.exit();
+	console.clear_hotspots();
+	console.mouse_mode = orig_mouse_mode;
+}
