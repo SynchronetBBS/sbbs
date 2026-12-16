@@ -1116,8 +1116,10 @@ public:
 	bool	noyes(const char *str, int mode = 0);
 	bool	confirm(const char* str, bool dflt, int mode = 0) { return dflt ? yesno(str, mode) : !noyes(str, mode); };
 	bool	pause_inside = false;
+	bool	output_noabort = false;	// Displaying P_NOABORT output (e.g. by putmsg)
 	bool	pause(bool set_abort = true, bool more = false);
 	const char* pause_prompt(bool more);	// The Pause or ContinuePrompt text
+	size_t	pause_prompt_width(bool more);	// Columns it prints, @-codes expanded
 	const char*	mnestr = nullptr;
 	void	mnemonics(const char *str, int mode = 0);
 	void	mnebar_draw(const lightbar&, bool selected);
@@ -1498,6 +1500,16 @@ class cmd_keys_scope {
 public:
 	cmd_keys_scope(sbbs_t* sbbs, const char* keys);
 	~cmd_keys_scope();
+};
+
+// Marks the output displayed during its lifetime as (not) abortable by the
+// user, then restores the previous state
+class noabort_scope {
+	sbbs_t* sbbs;
+	bool    saved;
+public:
+	noabort_scope(sbbs_t* sbbs, bool noabort) : sbbs(sbbs), saved(sbbs->output_noabort) { sbbs->output_noabort = noabort; }
+	~noabort_scope() { sbbs->output_noabort = saved; }
 };
 
 #include "terminal.h"

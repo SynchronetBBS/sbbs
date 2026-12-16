@@ -921,13 +921,13 @@ bool sbbs_t::pause_enabled() {
 
 bool sbbs_t::pause_due_off_line() {
 	return term->lncntr == term->rows - 1 && term->column > 0 && pause_enabled()
-	       && term->column + term->bstrlen(pause_prompt(/* more: */ true)) >= term->cols;
+	       && term->column + pause_prompt_width(/* more: */ true) >= term->cols;
 }
 
 bool sbbs_t::check_pause() {
 	if (term->lncntr == term->rows - 1 && pause_enabled()) {
 		reset_pause();
-		pause(/* set_abort: */ true, /* more: */ true);
+		pause(/* set_abort: */ !output_noabort, /* more: */ true);
 		return true;
 	}
 	return false;

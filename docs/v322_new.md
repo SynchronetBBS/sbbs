@@ -1250,7 +1250,8 @@
   - `TextReplaced` (count reported by the message editor's `/R`)
   - `EditorCommandPrefix` (the message editor's command prefix, `/`)
   - `NoMessageToQuote` (the message editor's `/Q` with no message to quote)
-  - `ContinuePrompt` (the screen-full pause's prompt; blank: `Pause`)
+  - `ContinuePrompt` (the screen-full pause's prompt, naming the key that
+    stops the output; blank: `Pause`)
   - `MailWaitingLstNarrowFmt`, `MsgLstNarrowHdr`, `SubMsgLstNarrowFmt`,
     `NScanStatusNarrowFmt`, `SearchSubNarrowFmt`, `UserListNarrowFmt`,
     `BoxHdrLibNarrow`, `BoxHdrDirNarrow`, `BoxHdrFilesNarrow` (used

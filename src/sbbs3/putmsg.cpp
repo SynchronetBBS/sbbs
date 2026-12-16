@@ -105,6 +105,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 	bool                 bar_open = false;
 	uint                 bar_start = 0;
 	uint                 clear_eol = UINT_MAX;  // the line break to drop after @CLEAR@ and the codes after it
+	noabort_scope        noabort(this, (mode & P_NOABORT) != 0);
 
 	hot_attr = 0;
 	hungry_hotspots = true;
@@ -833,21 +834,25 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 				if (memcmp(str + l, "@QON@", 5) == 0) {    // Allow the file display to be aborted (PCBoard)
 					l += 5;
 					mode &= ~P_NOABORT;
+					output_noabort = false;
 					continue;
 				}
 				if (memcmp(str + l, "@STOP@", 6) == 0) {  // Wildcat!
 					l += 6;
 					mode &= ~P_NOABORT;
+					output_noabort = false;
 					continue;
 				}
 				if (memcmp(str + l, "@QOFF@", 6) == 0) {   // Do not allow the display of the file to be aborted (PCBoard)
 					l += 6;
 					mode |= P_NOABORT;
+					output_noabort = true;
 					continue;
 				}
 				if (memcmp(str + l, "@NOSTOP@", 8) == 0) { // Wildcat!
 					l += 8;
 					mode |= P_NOABORT;
+					output_noabort = true;
 					continue;
 				}
 				if (memcmp(str + l, "@NOCODE@", 8) == 0) { // Wildcat!

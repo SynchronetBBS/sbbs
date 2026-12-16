@@ -1077,7 +1077,21 @@ cmd_keys_scope::~cmd_keys_scope()
 /****************************************************************************/
 const char* sbbs_t::pause_prompt(bool more)
 {
-	return (more && *text[ContinuePrompt]) ? text[ContinuePrompt] : text[Pause];
+	// ContinuePrompt names the abort key: not for output that can't be aborted
+	return (more && !output_noabort && *text[ContinuePrompt]) ? text[ContinuePrompt] : text[Pause];
+}
+
+// The prompt's @-codes print other than their own length (e.g. @PULSE@ prints
+// nothing, @NOCHAR@ one character), so measure what they expand to
+size_t sbbs_t::pause_prompt_width(bool more)
+{
+	const char* prompt = pause_prompt(more);
+	char        expanded[256];
+	int         mode = 0;
+
+	if (strchr(prompt, '@') != NULL)
+		prompt = expand_atcodes(prompt, expanded, sizeof expanded, /* msg: */ NULL, &mode, /* measure: */ true);
+	return term->bstrlen(prompt, mode);
 }
 
 bool sbbs_t::pause(bool set_abort, bool more)
@@ -1097,8 +1111,8 @@ bool sbbs_t::pause(bool set_abort, bool more)
 	term->pause_hotspot = term->add_pause_hotspot('\r');
 	int      pulse_color = term->pulse_color;
 	unsigned pulse_period = term->pulse_period;
+	len = pause_prompt_width(more);
 	bputs(prompt);
-	len = term->bstrlen(prompt);
 	if (sys_status & SS_USERON && !(useron.misc & (NOPAUSESPIN))
 	    && cfg.spinning_pause_prompt)
 		l |= K_SPIN;
