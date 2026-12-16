@@ -160,7 +160,7 @@
 "\1uSub-boards of \1U%-60.60s \1uMsgs"\                                     125 SubLstHdr
     "\r\n\r\n\1h"
 "\1u[\1U%u\1u] %-60.60s %.0s\1U%11u\r\n"                                    126 SubLstFmt
-"\1?\1q\1UMessage Groups\1u          "\                                    127 GrpLstHdr
+"\1?\1q\1UMessage Groups\1u          "\                                     127 GrpLstHdr
     "                                           "\
     "Sub-boards\r\n\r\n\1h"
 "\1u[\1U%u\1u] %-60.60s %.0s\1U%8u\r\n"                                     128 GrpLstFmt
@@ -220,7 +220,7 @@
 "\1?You can't upload to the sysop.\r\n"                                     178 CantUploadToSysop
 "\1U%-73.73s \1uFiles\r\n\r\n\1h"                                           179 DirLstHdr
 "\1u(\1U%u\1u) %-60.60s %.0s\1U%11u\r\n"                                    180 DirLstFmt
-"\1?\1q\1_\1UFile Libraries \1u         "\                                 181 LibLstHdr
+"\1?\1q\1_\1UFile Libraries \1u         "\                                  181 LibLstHdr
     "                                           "\
     "Directories\r\n\r\n\1h"
 "\1u(\1U%u\1u) %-60.60s %.0s \1U%7u\r\n"                                    182 LibLstFmt
@@ -652,7 +652,7 @@
 "\r\nSysop page is now %s\r\n"                                              521 SysopPageIsNow
 "\r\n%s is not available.\r\n"                                              522 SysopIsNotAvailable
 "Chat with %s instead"                                                      523 ChatWithGuruInsteadQ
-"\1?\1b\1hPrivate: \1U~T\1uelegram, "\                                     524 PrivateMsgPrompt
+"\1?\1b\1hPrivate: \1U~T\1uelegram, "\                                      524 PrivateMsgPrompt
     "\1U~M\1uessage, \1U~C\1uhat, or [\1U~Q\1uuit]: \1c\1h"
 "\r\n\1h\1yNode, User name, \1w#\1yNumber, "\                               525 NodeToPrivateChat
     "\1w'\1yHandle, or \1w^U\1yser list: \1w\1h"

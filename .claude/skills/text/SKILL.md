@@ -86,6 +86,23 @@ A trailing `\` *after* the closing double-quote continues the string on the next
 
 The strings concatenate. **Max line length** is 255 chars; **max total string length** is 2000 chars.
 
+### Keep the ID and name columns aligned
+
+In the stock `text.dat`, every string line's trailing `<ID> <IdentifierName>` sits in fixed columns: the **identifier name starts at column 81**, with the ID right-aligned just before it (a 3-digit ID at column 77, a 4-digit ID at column 76), padded with **spaces, not tabs**. For a continued string the ID and name go on its **first** line, after the `"\`:
+
+```
+"\1_\1r\1h[@PULSE:NEXT:3000@@GLINT@"\                                      1015 ContinuePrompt
+    "@ContinueQ@? @Yes@/@No|D@@GLINT@\1h\1r] "
+```
+
+Whenever you add a string or change one's length, re-pad its line to those columns: compute the padding, don't copy a neighbor's spacing. If the string no longer fits before column 76, **continue it on the next line** (split it between two `"..."` fragments, at a boundary that doesn't cut an @-code or a `\1X` code) rather than leaving a single space before the ID. Check the whole file afterwards; this must print nothing (apart from long lines that were already there):
+
+```
+awk '/^"/ && match($0, /"\\?[ \t]+[0-9]+ [A-Za-z]/) { s=substr($0,RSTART+1); sub(/^\\/,"",s); sub(/^[ \t]+/,"",s); split(s,a," "); p=length($0)-length(s)+1+length(a[1])+1; if (p!=81) print NR": name at col "p }' ctrl/text.dat
+```
+
+Splitting a string doesn't change it: after regenerating with `textgen`, the compiled `text_defaults.c` string is the same, only wrapped differently.
+
 ### Mnemonics (`~`-prefix)
 
 A `~` before a character marks it as a command key. On ANSI terminals it gets highlighted; on non-ANSI it gets parenthesised:
