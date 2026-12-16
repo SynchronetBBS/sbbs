@@ -4,18 +4,46 @@
 	Matt Johnson(2009)
 */
 //$Id: game.js,v 1.1 2010/10/01 14:31:59 mcmlxxix Exp $
-load("chateng.js");
+load("sbbsdefs.js");
+load("funclib.js");
+load("graphic.js");
+load("scrollbar.js");
 //load("helpfile.js"); //TODO: write instructions!
 
 var root=js.exec_dir;
 
+load(root + "chatwin.js");
 load(root + "battle.js");
 load(root + "menu.js");
 
-var stream=argv[0];
 var players=new PlayerList();
-var chat=new ChatEngine(root);
+var chat=new ChatEngine(client,"seabattle");
 var oldpass=console.ctrl_key_passthru;
+/* how long the input loops wait for a key before checking for game and chat
+   updates (ms): a key ends the wait at once, so this only delays updates */
+var POLL_INTERVAL=250;
+
+require("mouse_getkey.js","mouse_getkey");
+var MOUSE_PASSTHRU=CON_MOUSE_CLK_PASSTHRU|CON_MOUSE_REL_PASSTHRU;
+
+/* wait up to POLL_INTERVAL for a key or a mouse click: returns {key,click},
+   click being a released left (button 0) or right (button 2) mouse button
+   with 1-based screen coordinates; clicks reach the game only during this
+   wait, the menus and prompts getting theirs as hot spots */
+function getInput()
+{
+	if(!console.mouse_mode)	/* off after the hot spots are cleared */
+		console.mouse_mode=true;
+	console.status|=MOUSE_PASSTHRU;
+	var mk=mouse_getkey(K_NOCRLF|K_NOSPIN|K_NOECHO,POLL_INTERVAL,true);
+	console.status&=~MOUSE_PASSTHRU;
+	var m=mk.mouse;
+	if(!m)
+		return {key:mk.key, click:null};
+	if(m.release && !m.motion && (m.button==0 || m.button==2))
+		return {key:"", click:m};
+	return {key:"", click:null};
+}
 
 function lobby()
 {
@@ -27,6 +55,7 @@ function lobby()
 	var scrollBar=new Scrollbar(3,24,37,"horizontal","\1y");
 	var scroll_index=0;
 	var last_table_number=0;
+	var last_scan=0;
 	var table_markers=[];
 	var tables=[];
 	var menu;
@@ -46,14 +75,18 @@ function lobby()
 	{
 		//TODO: DRAW AN ANSI SPLASH EXIT SCREEN
 		console.ctrlkey_passthru=oldpass;
-		bbs.sys_status&=~SS_MOFF;
-		bbs.sys_status&=~SS_PAUSEOFF;
 		console.attributes=ANSI_NORMAL;
 		console.clear();
 		
 		var splash_filename=root + "exit.bin";
-		if(!file_exists(splash_filename)) return;
-		
+		if(file_exists(splash_filename))
+			exitScreen(splash_filename);
+		/* not before now: a [Hit a key] pause could interrupt the screen */
+		bbs.sys_status&=~SS_MOFF;
+		bbs.sys_status&=~SS_PAUSEOFF;
+	}
+	function exitScreen(splash_filename)
+	{		
 		var splash_size=file_size(splash_filename);
 		splash_size/=2;		
 		splash_size/=80;	
@@ -63,14 +96,17 @@ function lobby()
 		
 		console.gotoxy(1,23);
 		console.center("\1n\1c[\1hPress any key to continue\1n\1c]");
-		while(console.inkey(K_NOECHO|K_NOSPIN)==="");
+		while(bbs.online) {	/* or click anywhere */
+			var input=getInput();
+			if(input.key || input.click) break;
+		}
 		console.clear();
 	}
 	function initChat()
 	{
 		chat.init(38,19,42,3);
 		chat.input_line.init(42,23,38,"","\1n");
-		chat.joinChan("sea-battle lobby",user.alias,user.name);
+		chat.joinChan("sea-battle lobby");
 	}
 	function initMenu()
 	{
@@ -109,6 +145,7 @@ function lobby()
 			console.down();
 			console.pushxy();
 		}
+		addMenuHotspots(menu,chat.chatroom);
 	}
 	function menuPrompt(msg)
 	{
@@ -116,6 +153,22 @@ function lobby()
 		console.down();
 		console.pushxy();
 		console.putmsg(msg);
+	}
+	/* ask a yes/no question, its "y" and "N" clickable: returns "Y", "N",
+	   ESC, or "" (Enter, i.e. No) */
+	function yesNo(question)
+	{
+		menuPrompt(question+"[\1hy\1n,\1hN\1n]: ");
+		var x=console.current_column;	/* hot spots are 0-based, too */
+		var y=console.current_row;
+		console.clear_hotspots();
+		console.add_hotspot("Y",false,x-7,x-6,y);	/* "[y" */
+		console.add_hotspot("N",false,x-5,x-3,y);	/* ",N]" */
+		var key=console.getkeys("\x1bYN");
+		console.clear_hotspots();
+		if(!bbs.online)	/* hung up: abort, don't take the default */
+			return "\x1b";
+		return key;
 	}
 	function refreshCommands()
 	{
@@ -241,9 +294,25 @@ function lobby()
 		redraw();
 		while(1)
 		{
-			if(updateTables()) drawTables();
+			if(time()-last_scan>=3) {	/* the directory may be on a network share */
+				last_scan=time();
+				if(updateTables()) drawTables();
+			}
 			chat.cycle();
-			var k=console.inkey(K_NOCRLF|K_NOSPIN|K_NOECHO,5);
+			var input=getInput();
+			var k=input.key;
+			if(input.click) {
+				if(input.click.button!=0) continue;
+				k=lobbyBarKey(input.click.x,input.click.y);
+				if(!k) {
+					var table=tableAt(input.click.x,input.click.y);
+					if(table!==undefined) {
+						if(joinTable(table)) initChat();
+						redraw();
+					}
+					continue;
+				}
+			}
 			if(k) {
 				var range=(tables.length%2==1?tables.length+1:tables.length);
 				if(clearinput) {
@@ -290,6 +359,7 @@ function lobby()
 		menuPrompt("\1nMake a selection: ");
 		
 		var k=console.getkey(K_NOCRLF|K_NOSPIN|K_NOECHO|K_UPPER);
+		console.clear_hotspots();
 		if(menu.items[k] && menu.items[k].enabled) 
 			switch(k.toUpperCase())
 			{
@@ -317,10 +387,39 @@ function lobby()
 	function showRankings()
 	{
 	}
+	/* the key for a click on the lobby's top line (lobby.bin):
+	   " ... [ESC]Exit [/]Menu [^,v,>,<]Scroll" */
+	function lobbyBarKey(x,y)
+	{
+		if(y!=1) return undefined;
+		if(x>=47 && x<=55) return "\x1b";
+		if(x>=57 && x<=63) return "/";
+		switch(x) {
+			case 66: return KEY_UP;
+			case 68: return KEY_DOWN;
+			case 70: return KEY_RIGHT;
+			case 72: return KEY_LEFT;
+		}
+		return undefined;
+	}
+	/* the number of the table drawn at a screen position, if any */
+	function tableAt(x,y)
+	{
+		var pointers=getTablePointers();
+		for(var i in table_markers) {
+			var m=table_markers[i];
+			if(x>=m.x && x<m.x+19 && y>=m.y && y<m.y+10)
+				return pointers[scroll_index+Number(i)];
+		}
+		return undefined;
+	}
 	function selectGame()
 	{
 		menuPrompt("\1nEnter Table \1h#: ");
-		var num=console.getkeys("\x1bQ\r",last_table_number);
+		return joinTable(console.getkeys("\x1bQ\r",last_table_number));
+	}
+	function joinTable(num)
+	{
 		if(tables[num])
 		{
 			if(tables[num].password)
@@ -339,8 +438,7 @@ function lobby()
 		var newgame=new GameData();
 		clearinput=true;
 
-		menuPrompt("\1nSingle Player Game? [\1hy\1n,\1hN\1n]: ");
-		var single=console.getkeys("\x1bYN");
+		var single=yesNo("\1nSingle Player Game? ");
 		switch(single)
 		{
 			case "Y":
@@ -356,8 +454,7 @@ function lobby()
 		
 		if(!newgame.singleplayer)
 		{
-			menuPrompt("\1nPrivate game? [\1hy\1n,\1hN\1n]: ");
-			var password=console.getkeys("\x1bYN");
+			var password=yesNo("\1nPrivate game? ");
 			switch(password)
 			{
 				case "Y":
@@ -379,8 +476,7 @@ function lobby()
 			}
 		}
 
-		menuPrompt("\1nAttacks equal to # of ships? [\1hy\1n,\1hN\1n]: ");
-		var multi=console.getkeys("\x1bYN");
+		var multi=yesNo("\1nAttacks equal to # of ships? ");
 		switch(multi)
 		{
 			case "Y":
@@ -394,8 +490,7 @@ function lobby()
 				break;
 		}
 		
-		menuPrompt("\1nBonus attack for each hit? [\1hy\1n,\1hN\1n]: ");
-		var bonus=console.getkeys("\x1bYN");
+		var bonus=yesNo("\1nBonus attack for each hit? ");
 		switch(bonus)
 		{
 			case "Y":
@@ -409,8 +504,7 @@ function lobby()
 				break;
 		}
 		
-		menuPrompt("\1nAllow spectators to see board? [\1hy\1n,\1hN\1n]: ");
-		var spectate=console.getkeys("\x1bYN");
+		var spectate=yesNo("\1nAllow spectators to see board? ");
 		switch(spectate)
 		{
 			case "Y":
@@ -438,6 +532,7 @@ function playGame(game,join)
 	var shots;
 	var menu;
 	var name;
+	var lastTarget={"x":0,"y":0};	/* the attack cursor starts on the last shot */
 	var infobar=true; //TOGGLE FOR GAME INFORMATION BAR AT TOP OF CHAT WINDOW (default: false)
 	
 	function initGame()
@@ -457,14 +552,19 @@ function playGame(game,join)
 	{
 		chat.init(35,16,45,6);
 		chat.input_line.init(45,23,35,"","\1n");
-		chat.partChan("sea-battle lobby",user.alias);
-		chat.joinChan("sea-battle table " + game.gameNumber,user.alias,user.name);
+		chat.partChan("sea-battle lobby");
+		chat.joinChan("sea-battle table " + game.gameNumber);
+		chat.subscribeTable("tables." + game.gameNumber);
+	}
+	function leaveTable()
+	{
+		chat.partChan("sea-battle table " + game.gameNumber);
+		chat.subscribeTable(undefined);
 	}
 	function initMenu()
 	{
 		menu=new Menu(		"\1n","\1c\1h");
 		var menu_items=[	"~Sit"							, 
-							"~New Game"						,
 							"~Place Ships"					,
 							"~Attack"						,
 							"~forfeit"						,
@@ -478,9 +578,26 @@ function playGame(game,join)
 	{
 		redraw();
 		updateStatus();
+		var aimed=false;	/* targeting was offered (and Esc'd) this turn */
 		while(1) {
 			cycle();
-			var k=console.inkey(K_NOCRLF|K_NOSPIN|K_NOECHO,5);
+			if(!myTurn())
+				aimed=false;
+			else if(!aimed && !attack())
+				aimed=true;
+			var input=getInput();
+			var k=input.key;
+			if(input.click) {
+				if(input.click.button!=0) continue;
+				k=infoBarKey(input.click.x,input.click.y);
+				if(!k) {
+					var opponent=game.findOpponent();
+					if(myTurn() && opponent
+						&& opponent.board.cellAt(input.click.x,input.click.y))
+						attack();
+					continue;
+				}
+			}
 			if(k) {
 				if(clearinput) {
 					chat.input_line.clear();
@@ -491,10 +608,10 @@ function playGame(game,join)
 					case KEY_DOWN:
 					case KEY_LEFT:
 					case KEY_RIGHT:
-						if(game.turn==currentplayer.id && !game.finished)
+						if(myTurn())
 							attack();
 						else if(!Chat(k,chat) && handleExit()) {
-							chat.partChan("sea-battle table " + game.gameNumber,user.alias);
+							leaveTable();
 							return true;
 						}
 						break;
@@ -503,19 +620,19 @@ function playGame(game,join)
 							gameMenu();
 						}
 						else if(!Chat(k,chat) && handleExit()) { 
-							chat.partChan("sea-battle table " + game.gameNumber,user.alias);
+							leaveTable();
 							return true;
 						}
 						break;
 					case "\x1b":	
 						if(handleExit()) {
-							chat.partChan("sea-battle table " + game.gameNumber,user.alias);
+							leaveTable();
 							return true;
 						}
 						break;
 					default:
 						if(!Chat(k,chat) && handleExit()) {
-							chat.partChan("sea-battle table " + game.gameNumber,user.alias);
+							leaveTable();
 							return true;
 						}
 						break;
@@ -566,6 +683,8 @@ function playGame(game,join)
 			{
 				if(file_exists(game.gamefile.name))
 					file_remove(game.gamefile.name);
+				client.remove("seabattle","tables." + game.gameNumber,2);
+				chat.clearHistory("sea-battle table " + game.gameNumber);
 				if(file_exists(root + name + ".his"))
 					file_remove(root + name + ".his");
 			}
@@ -580,8 +699,6 @@ function playGame(game,join)
 		if(currentplayer) menu.disable(["S"]);
 		else if(game.players.length==2) menu.disable(["S"]);
 		else menu.enable(["S"]);
-		if(!game.finished || !currentplayer) menu.disable(["N"]);
-		else menu.enable(["N"]);
 		if(!game.started || game.turn!=currentplayer.id || game.finished) 
 		{
 			menu.disable(["A"]);
@@ -600,6 +717,7 @@ function playGame(game,join)
 		menuPrompt("\1nMake a selection: ");
 		
 		var k=console.getkey(K_NOCRLF|K_NOSPIN|K_NOECHO|K_UPPER);
+		console.clear_hotspots();
 		clearAlert();
 		if(k) {
 			chat.chatroom.clear();
@@ -628,9 +746,6 @@ function playGame(game,join)
 				case "A":
 					attack();
 					break;
-				case "N":
-					Rematch();
-					break;
 				default:
 					break;
 				}
@@ -651,6 +766,16 @@ function playGame(game,join)
 			console.down();
 			console.pushxy();
 		}
+		addMenuHotspots(menu,chat.chatroom);
+	}
+	/* the key for a click on infoBar()'s "[Esc] return to lobby [/] menu" */
+	function infoBarKey(x,y)
+	{
+		var bar=chat.chatroom.x;
+		if(y!=1) return undefined;
+		if(x>=bar && x<=bar+20) return "\x1b";
+		if(x>=bar+22 && x<=bar+29) return "/";
+		return undefined;
 	}
 	function infoBar()
 	{
@@ -676,7 +801,6 @@ function playGame(game,join)
 	}
 	function processData(packet)
 	{
-		debug(packet);
 		if(packet.gameNumber != game.gameNumber) return false;
 		switch(packet.func.toUpperCase())
 		{
@@ -725,8 +849,8 @@ function playGame(game,join)
 	function cycle()
 	{
 		chat.cycle();
-		var packet=stream.receive();
-		if(packet)	processData(packet);
+		while(chat.packets.length)
+			processData(chat.packets.shift());
 	}
 	function redraw()
 	{
@@ -764,7 +888,7 @@ function playGame(game,join)
 	function send(data,func)
 	{
 		var d=packageData(data,func);
-		stream.send(d);
+		chat.send(d);
 	}
 	function clearAlert()
 	{
@@ -779,8 +903,15 @@ function playGame(game,join)
 	}
 
 /*	ATTACK FUNCTIONS	*/
+	/* only a seated player, in a game whose fleets are all placed */
+	function myTurn()
+	{
+		return currentplayer && game.started && !game.finished
+			&& game.turn==currentplayer.id;
+	}
 	function attack()
 	{
+		if(!myTurn()) return false;
 		var player=currentplayer;
 		var opponent=game.findOpponent();
 		if(!shots) shots=(game.multishot?countShips(player.id):1);
@@ -823,16 +954,26 @@ function playGame(game,join)
 		var letters="abcdefghij";
 		var selected;
 		var board=opponent.board;
-		selected={"x":0,"y":0};
+		selected={"x":lastTarget.x,"y":lastTarget.y};
 		board.drawSelected(selected.x,selected.y);
 		notify("\1nChoose target (\1hshots\1n: \1h" + shots + "\1n)");
 		while(1) {
 			cycle();
-			var key=console.inkey(K_NOECHO|K_NOCRLF|K_UPPER,50);
+			var input=getInput();
+			var key=input.key;
+			if(input.click) {
+				var cell=board.cellAt(input.click.x,input.click.y);
+				if(!cell || input.click.button!=0) continue;
+				board.unDrawSelected(selected.x,selected.y);
+				selected=cell;
+				board.drawSelected(selected.x,selected.y);
+				key="\r";	/* fire */
+			}
 			if(key) {
 				if(key=="\r") {
 					if(!board.shots[selected.x][selected.y]) {
 						board.unDrawSelected(selected.x,selected.y);
+						lastTarget={"x":selected.x,"y":selected.y};
 						return selected;
 					} else {
 						notify("\1r\1hInvalid Selection");
@@ -1029,7 +1170,25 @@ function playGame(game,join)
 		var xlimit=(ship.orientation=="horizontal"?ship.segments.length-1:0);
 		while(1) {
 			cycle();
-			var key=console.inkey(K_NOECHO|K_NOCRLF|K_UPPER,50);
+			var input=getInput();
+			var key=input.key;
+			if(input.click) {
+				if(input.click.button==2)
+					key=" ";	/* rotate */
+				else {
+					var cell=board.cellAt(input.click.x,input.click.y);
+					if(!cell) continue;
+					board.unDrawShip(selected.x,selected.y,ship);
+					if(interference) {
+						for(pos in interference)
+							board.drawSpace(interference[pos].x,interference[pos].y);
+					}
+					selected={"x":Math.min(cell.x,9-xlimit),"y":Math.min(cell.y,9-ylimit)};
+					board.drawShip(selected.x,selected.y,ship);
+					interference=checkInterference(selected,ship,board);
+					key="\r";	/* place */
+				}
+			}
 			if(key)	{
 				if(key=="\r") {
 					if(!interference) return selected;
@@ -1361,12 +1520,21 @@ function playGame(game,join)
 		computerPlacement();
 	}
 	
-	initGame();
 	initChat();
+	initGame();
 	initMenu();
 	main();
 }
 
+/* make each item line of a listed menu (drawn in the chat window, below its
+   heading) a mouse hot spot that types the item's hot key */
+function addMenuHotspots(menu,area)
+{
+	console.clear_hotspots();
+	var keys=menu.countEnabled();
+	for(var i=0;i<keys.length;i++)	/* hot spots are 0-based */
+		console.add_hotspot(keys[i],false,area.x-1,area.x+area.columns-2,area.y+i);
+}
 function notice(msg)
 {
 	chat.chatroom.notice(msg);
@@ -1375,10 +1543,6 @@ function notify(msg)
 {
 	chat.chatroom.alert(msg);
 	clearinput=true;
-}
-function sendFiles(filename)
-{
-	stream.sendfile(filename);
 }
 function getBoardPosition(position)
 {

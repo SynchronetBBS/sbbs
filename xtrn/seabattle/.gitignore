@@ -1,0 +1,8 @@
+# Generated at run time: games, player stats, and the JSON service module's
+# database.
+/*.bom
+/*.his
+/players.ini
+/seabattle.json
+# Live sysop-edited config, seeded from server.ini by install-xtrn.
+/server.local.ini
