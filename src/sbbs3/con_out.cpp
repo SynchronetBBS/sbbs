@@ -886,8 +886,10 @@ int sbbs_t::outchar(char ch)
 
 	if (ch == FF) {
 		if (term->lncntr > 0 && term->row > 0) {
+			bool bottom = term->row >= term->rows - 1 && term->column == 0;   // a LF would scroll
 			reset_pause();
-			term->newline(); // Legacy behavior: FF does LF first, conditional-LF would have made more sense (but would be a behavior change)
+			if (!bottom)
+				term->newline(); // Legacy behavior: FF does LF first, conditional-LF would have made more sense (but would be a behavior change)
 			if (!(sys_status & SS_PAUSEOFF)) { // Intentionally ignore UPAUSE here
 				pause();
 				while (term->lncntr && online && !(sys_status & SS_ABORT))
