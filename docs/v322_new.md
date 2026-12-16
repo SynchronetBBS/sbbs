@@ -59,6 +59,9 @@
   and pulses it, or does nothing if every color is in use; the stock
   `[Hit a key]` pause prompt uses it. The colors it tries, in order, are
   the new `pulse` list in `ctrl/attr.ini` (bright colors first by default)
+- `@PULSE:NEXT@` does the same, but tries the colors starting after the
+  one it picked last, so successive prompts rotate through them; the stock
+  `[Continue? Yes/no]` screen-full pause prompt uses it
 - New marquee: text scrolls right to left through a field of the screen
   while waiting for a key, on ANSI and PETSCII terminals (9600 bps and
   up). `@MARQ:width[:step-ms[:hold-ms]]@text@MARQ@` scrolls text from a
@@ -1868,7 +1871,8 @@
 - New `console.palette`, `console.fade_in()`, `console.fade_out()` and
   `console.pulse()`: fade the screen or pulse a color by changing the
   terminal's palette, where it can be changed; `console.pulse()` without a
-  color picks one that isn't on the screen, as `@PULSE@` does
+  color picks one that isn't on the screen, as `@PULSE@` does (and
+  `console.pulse("next")` as `@PULSE:NEXT@` does)
 - New `console.screen_colors`: which of the 16 colors are on the screen
   (a bit for each attribute color)
 - New `console.key_clicked`: the last key read was put in the input by a

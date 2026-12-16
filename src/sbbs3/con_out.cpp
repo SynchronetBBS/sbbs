@@ -1615,14 +1615,25 @@ void sbbs_t::marquee_step(void)
 
 /****************************************************************************/
 /* Returns the first of attr.ini's "pulse" colors that isn't on the screen	*/
-/* (on any row), or -1 if they're all in use									*/
+/* (on any row), or -1 if they're all in use. With 'next', the search		*/
+/* starts after the color it last returned (wrapping), so successive calls	*/
+/* rotate through the list													*/
 /****************************************************************************/
-int sbbs_t::unused_color(void)
+int sbbs_t::unused_color(bool next)
 {
-	for (size_t i = 0; i < sizeof cfg.pulse_colors / sizeof cfg.pulse_colors[0] && cfg.pulse_colors[i]; i++) {
-		int color = cfg.pulse_colors[i] & 0x0f;
-		if (!(term->colors_used() & (1 << color)))
+	size_t count = 0;
+
+	while (count < sizeof cfg.pulse_colors / sizeof cfg.pulse_colors[0] && cfg.pulse_colors[count])
+		count++;
+	size_t start = next && count ? pulse_next % count : 0;
+	for (size_t n = 0; n < count; n++) {
+		size_t i = (start + n) % count;
+		int    color = cfg.pulse_colors[i] & 0x0f;
+		if (!(term->colors_used() & (1 << color))) {
+			if (next)
+				pulse_next = i + 1;
 			return color;
+		}
 	}
 	return -1;
 }
@@ -1631,11 +1642,11 @@ int sbbs_t::unused_color(void)
 /* Switches the foreground to a color that isn't on the screen and pulses	*/
 /* it. Returns the color, or -1 if there's none (or the palette is fixed)	*/
 /****************************************************************************/
-int sbbs_t::pulse_unused_color(unsigned period_ms)
+int sbbs_t::pulse_unused_color(unsigned period_ms, bool next)
 {
 	int color;
 
-	if (!term->palette || !term->supports(ANSI) || (color = unused_color()) < 0)
+	if (!term->palette || !term->supports(ANSI) || (color = unused_color(next)) < 0)
 		return -1;
 	attr((curatr & ~0x0f) | color);
 	palette_pulse(color, period_ms);

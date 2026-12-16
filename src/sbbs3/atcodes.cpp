@@ -1019,7 +1019,8 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 
 	// PULSE:<attr>[:ms] pulses that foreground color (attr.ini letters, e.g. "HM")
 	// while waiting for a key; PULSE:OFF stops it
-	// PULSE alone switches to a color not on the screen and pulses it (if any)
+	// PULSE alone switches to a color not on the screen and pulses it (if any);
+	// PULSE:NEXT does too, trying the colors from the one after its last pick
 	if (strcmp(sp, "PULSE") == 0) {
 		pulse_unused_color();
 		return nulstr;
@@ -1028,6 +1029,8 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 	if (strncmp(sp, "PULSE:", 6) == 0) {
 		if (stricmp(sp + 6, "OFF") == 0)
 			palette_pulse(-1);
+		else if (stricmp(sp + 6, "NEXT") == 0)
+			pulse_unused_color(1500, /* next: */ true);
 		else {
 			char*    endptr;
 			uint     atr = strtoattr(&cfg, sp + 6, &endptr);

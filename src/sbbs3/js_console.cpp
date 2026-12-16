@@ -1865,16 +1865,18 @@ js_pulse(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	if (ms <= 0)
 		ms = 1500;
-	if (argc < 1 || JSVAL_IS_VOID(argv[0]) || argv[0] == JSVAL_TRUE) {
+	char str[64] = "";
+	if (argc > 0 && JSVAL_IS_STRING(argv[0]))
+		JSVALUE_TO_STRBUF(cx, argv[0], str, sizeof str, NULL);
+	bool next = stricmp(str, "next") == 0;
+	if (argc < 1 || JSVAL_IS_VOID(argv[0]) || argv[0] == JSVAL_TRUE || next) {
 		rc = JS_SUSPENDREQUEST(cx);
-		color = sbbs->pulse_unused_color(ms);
+		color = sbbs->pulse_unused_color(ms, next);
 		JS_RESUMEREQUEST(cx, rc);
 		JS_SET_RVAL(cx, arglist, color < 0 ? JSVAL_FALSE : INT_TO_JSVAL(color));
 		return JS_TRUE;
 	}
 	if (JSVAL_IS_STRING(argv[0])) {
-		char str[64];
-		JSVALUE_TO_STRBUF(cx, argv[0], str, sizeof str, NULL);
 		color = strtoattr(&sbbs->cfg, str, /* endptr: */ NULL) & 0x0f;
 	} else if (JSVAL_IS_NUMBER(argv[0])) {
 		int32 i;
@@ -3452,7 +3454,9 @@ static jsSyncMethodSpec js_console_functions[] = {
 		        "pulse, as does `pulse(false)`.\\\n"
 		        "Without a *color* (or with `true`), picks a color that isn't on the screen (bright colors "
 		        "first), switches the text to it and pulses it, as `@PULSE@` does, and returns that color "
-		        "(attribute number), or `false` if every color is in use.\\\n"
+		        "(attribute number), or `false` if every color is in use. With `\"next\"`, does the same "
+		        "but tries the colors starting after the one it picked last time, as `@PULSE:NEXT@` does, "
+		        "so successive calls rotate through them.\\\n"
 		        "Returns `false` if the terminal's palette cannot be changed.")
 	 , 322
 	},

@@ -849,8 +849,9 @@ public:
 	bool marquee_animates(void);
 	bool marquee(const char* text, unsigned width, unsigned period = 0, int hold = -1, bool bounce = false, bool utf8 = false);
 	void marquee_step(void);
-	int  unused_color(void);
-	int  pulse_unused_color(unsigned period_ms = 1500);
+	int  unused_color(bool next = false);
+	int  pulse_unused_color(unsigned period_ms = 1500, bool next = false);
+	unsigned pulse_next = 0;    // pulse_colors[] index unused_color(next) starts from
 	unsigned putmsg_depth = 0;
 	bool pause_on_until_input = false;  // getkey() clears SS_PAUSEON
 	bool cache_sound(const char* fname);
