@@ -1890,6 +1890,46 @@ js_pulse(JSContext *cx, uintN argc, jsval *arglist)
 }
 
 static JSBool
+js_marquee(JSContext *cx, uintN argc, jsval *arglist)
+{
+	jsval *    argv = JS_ARGV(cx, arglist);
+	sbbs_t*    sbbs;
+	char*      text = NULL;
+	int32      width = 0;
+	int32      ms = 0;
+	int32      hold = -1;
+	bool       result;
+	jsrefcount rc;
+
+	if ((sbbs = (sbbs_t*)js_GetClassPrivate(cx, JS_THIS_OBJECT(cx, arglist), &js_console_class)) == NULL)
+		return JS_FALSE;
+
+	if (argc < 1 || argv[0] == JSVAL_FALSE) {
+		sbbs->term->marquees.clear();
+		JS_SET_RVAL(cx, arglist, JSVAL_FALSE);
+		return JS_TRUE;
+	}
+	if (argc > 1 && !JS_ValueToInt32(cx, argv[1], &width))
+		return JS_FALSE;
+	if (argc > 2 && !JS_ValueToInt32(cx, argv[2], &ms))
+		return JS_FALSE;
+	if (argc > 3 && !JSVAL_IS_VOID(argv[3]) && !JS_ValueToInt32(cx, argv[3], &hold))
+		return JS_FALSE;
+	JSVALUE_TO_MSTRING(cx, argv[0], text, NULL);
+	HANDLE_PENDING(cx, text);
+	if (text == NULL)
+		return JS_TRUE;
+	rc = JS_SUSPENDREQUEST(cx);
+	if (width <= 0)
+		width = sbbs->term->column < sbbs->term->cols - 1 ? (sbbs->term->cols - 1) - sbbs->term->column : 0;
+	result = sbbs->marquee(text, width, ms < 0 ? 0 : ms, hold < 0 ? -1 : hold);
+	JS_RESUMEREQUEST(cx, rc);
+	free(text);
+	JS_SET_RVAL(cx, arglist, BOOLEAN_TO_JSVAL(result));
+	return JS_TRUE;
+}
+
+static JSBool
 js_cache_sound(JSContext *cx, uintN argc, jsval *arglist)
 {
 	jsval *    argv = JS_ARGV(cx, arglist);
@@ -3406,6 +3446,17 @@ static jsSyncMethodSpec js_console_functions[] = {
 		        "first), switches the text to it and pulses it, as `@PULSE@` does, and returns that color "
 		        "(attribute number), or `false` if every color is in use.\\\n"
 		        "Returns `false` if the terminal's palette cannot be changed.")
+	 , 322
+	},
+	{"marquee",         js_marquee,         1, JSTYPE_BOOLEAN,  JSDOCSTR("text [,width] [,milliseconds=150] [,hold=1000]")
+	 , JSDOCSTR("Display *text* (which may contain Ctrl-A attribute codes) in a field *width* columns wide "
+		        "at the cursor (default: to the end of the line), scrolling it right to left, one column every "
+		        "*milliseconds*, while waiting for a key, as the `@MARQ@` @-code does. Each time the start of "
+		        "the text is at the left of the field, it stays there for *hold* milliseconds. Text that fits in the "
+		        "field doesn't move. A clear screen ends the scrolling, as does scrolling the field off the "
+		        "screen, printing over it, or `marquee(false)`.\\\n"
+		        "Returns `true` if the text scrolls: it is wider than the field and the terminal can move "
+		        "its cursor (ANSI or PETSCII) at 9600 bps or faster.")
 	 , 322
 	},
 	{"play_sound",      js_play_sound,      1, JSTYPE_BOOLEAN,  JSDOCSTR("filename [,volume=100]")

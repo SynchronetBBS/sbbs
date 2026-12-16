@@ -155,6 +155,8 @@ int sbbs_t::show_atcode(const char *instr, uint cols, JSObject* obj)
 		cp = lower;
 	}
 
+	if (fmt.marquee && fmt.align == fmt.none)   // the field is as wide as the code, unless a width is given
+		fmt.align = fmt.left;
 	if (p == NULL || fmt.truncated == false || (fmt.width_specified == false && fmt.align == fmt.none))
 		fmt.disp_len = strlen(cp);
 	if (fmt.truncated == false)  // "->" or "|>": wrap, at word boundaries
@@ -170,6 +172,10 @@ int sbbs_t::show_atcode(const char *instr, uint cols, JSObject* obj)
 			else
 				fmt.disp_len = (cols - 1) - term->column;
 		}
+	}
+	if (fmt.marquee) {
+		marquee(cp, fmt.disp_len, /* period: */ 0, /* hold: */ -1, (pmode & P_UTF8) != 0);
+		return len;
 	}
 	if ((pmode & P_UTF8) && fmt.disp_len > 0) {  // Never split a multi-byte sequence
 		if (term->charset() == CHARSET_UTF8)

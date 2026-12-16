@@ -29,15 +29,15 @@ void Terminal::clear_hotspots(void)
 	}
 }
 
-static void scroll_bars(std::vector<lightbar>& bars, unsigned count)
+template <class T> static void scroll_regions(std::vector<T>& regions, unsigned count)
 {
-	for (auto it = bars.begin(); it != bars.end();) {
+	for (auto it = regions.begin(); it != regions.end();) {
 		if (it->y >= count) {
 			it->y -= count;
 			++it;
 		}
 		else
-			it = bars.erase(it);
+			it = regions.erase(it);
 	}
 }
 
@@ -59,15 +59,30 @@ void Terminal::mark_row_colors(uint16_t colors)
 		row_colors[row] |= colors;
 }
 
+// The screen has been cleared
 void Terminal::clear_row_colors(uint16_t colors)
 {
 	row_colors.assign(rows, colors);
+	marquees.clear();
+}
+
+// A character 'width' columns wide is being drawn at the cursor
+void Terminal::drawn(unsigned width)
+{
+	if (marquee_drawing)
+		return;
+	for (auto it = marquees.begin(); it != marquees.end();) {
+		if (it->y == row && column < it->x + it->width && column + width > it->x)
+			it = marquees.erase(it);
+		else
+			++it;
+	}
 }
 
 void Terminal::scroll_row_colors(unsigned count)
 {
 	if (count >= row_colors.size()) {
-		clear_row_colors();
+		row_colors.assign(rows, 0);
 		return;
 	}
 	row_colors.erase(row_colors.begin(), row_colors.begin() + count);
@@ -76,9 +91,9 @@ void Terminal::scroll_row_colors(unsigned count)
 
 void Terminal::scroll_hotspots(unsigned count)
 {
-	scroll_bars(bars, count);
+	scroll_regions(bars, count);
 	size_t mnebar_count = mnebars.size();
-	scroll_bars(mnebars, count);
+	scroll_regions(mnebars, count);
 	if (mnebars.size() != mnebar_count)
 		mnebar_sel = -1;
 	if (!(flags_ & MOUSE))
@@ -217,6 +232,7 @@ void Terminal::inc_row(unsigned count) {
 	if (row >= rows) {
 		scroll_hotspots((row - rows) + 1);
 		scroll_row_colors((row - rows) + 1);
+		scroll_regions(marquees, (row - rows) + 1);
 		row = rows - 1;
 	}
 	if (lncntr || lastcrcol)
@@ -527,6 +543,8 @@ bool Terminal::utf8_increment(unsigned char ch)
 				if (utf8_remain)
 					return true;
 				mark_colors_used(true);
+				if (!marquees.empty())
+					drawn(unicode_width(static_cast<enum unicode_codepoint>(codepoint), sbbs->unicode_zerowidth));
 				inc_column(unicode_width(static_cast<enum unicode_codepoint>(codepoint), sbbs->unicode_zerowidth));
 				codepoint = 0;
 				return true;

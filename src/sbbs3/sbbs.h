@@ -846,6 +846,9 @@ public:
 	void palette_settle(void);
 	bool palette_pulse(int color, unsigned period_ms = 1500);
 	void palette_pulse_step(void);
+	bool marquee_animates(void);
+	bool marquee(const char* text, unsigned width, unsigned period = 0, int hold = -1, bool utf8 = false);
+	void marquee_step(void);
 	int  unused_color(void);
 	int  pulse_unused_color(unsigned period_ms = 1500);
 	unsigned putmsg_depth = 0;
@@ -1087,6 +1090,7 @@ public:
 	size_t	print_utf8_as_cp437(const char*, size_t);
 	int		attr(uint);				/* Change text color/attributes */
 	void	ctrl_a(char);			/* Performs Ctrl-Ax attribute changes */
+	bool	ctrl_a_attr(char, uint&);
 	char*	auto_utf8(const char*, int& mode);
 	void	getdimensions();
 	size_t term_out(const char *str, size_t len = SIZE_MAX);

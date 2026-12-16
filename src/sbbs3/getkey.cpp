@@ -107,10 +107,11 @@ char sbbs_t::getkey(int mode)
 			outchar('\b');
 #endif
 		}
-		if (term->pulse_color >= 0) {
+		if (term->pulse_color >= 0 || !term->marquees.empty()) {
 			uint64_t until = xp_timer64() + (mode & K_SPIN ? 200 : 1000);
 			do {
 				palette_pulse_step();
+				marquee_step();
 				ch = inkey(mode & ~K_LIGHTBAR, 50);
 			} while (ch == 0 && online && !(sys_status & SS_ABORT) && xp_timer64() < until);
 		} else

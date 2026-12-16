@@ -57,6 +57,14 @@
   and pulses it, or does nothing if every color is in use; the stock
   `[Hit a key]` pause prompt uses it. The colors it tries, in order, are
   the new `pulse` list in `ctrl/attr.ini` (bright colors first by default)
+- New marquee: text scrolls right to left through a field of the screen
+  while waiting for a key, on ANSI and PETSCII terminals (9600 bps and
+  up). `@MARQ:width[:step-ms[:hold-ms]]@text@MARQ@` scrolls text from a
+  display file (`@MARQ:0@` for a field to the end of the line), pausing 1
+  second (by default) each time the text starts over, and the new `M`
+  format modifier scrolls any @-code's value (e.g. `@OPTEXT|M60@`). Also
+  `console.marquee()` for scripts. A clear screen, scrolling off the
+  screen, or other text drawn over a marquee stops it
 - New user setting (Terminal settings in the user defaults menu) to
   suppress BBS-initiated sound, covering both the terminal bell and the
   new audio @-codes

@@ -585,6 +585,37 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 						continue;
 					}
 				}
+				if (memcmp(str + l, "@MARQ:", 6) == 0) {    // @MARQ:width[:ms[:hold-ms]]@text@MARQ@
+					const char* end = strchr(str + l + 6, '@');
+					if (end != NULL && IS_DIGIT(str[l + 6])) {
+						char*       p;
+						unsigned    width = strtoul(str + l + 6, &p, 10);
+						unsigned    period = 0;
+						int         hold = -1;
+						if (*p == ':') {
+							period = strtoul(p + 1, &p, 10);
+							if (*p == ':')
+								hold = strtoul(p + 1, NULL, 10);
+						}
+						const char* close = strstr(end + 1, "@MARQ@");
+						l = (uint)(end - str) + 1;
+						if (close != NULL) {
+							std::string body(str + l, close - (str + l));
+							char        expanded[4096];
+							int         atmode = mode;
+							expand_atcodes(body.c_str(), expanded, sizeof expanded, /* msg: */ NULL, &atmode);
+							if (width == 0 && term->column < term->cols - 1)
+								width = (term->cols - 1) - term->column;
+							marquee(expanded, width, period, hold, (atmode & P_UTF8) != 0);
+							l = (uint)(close - str) + 6;
+						}
+						continue;
+					}
+				}
+				if (memcmp(str + l, "@MARQ@", 6) == 0) {
+					l += 6;
+					continue;
+				}
 				if (memcmp(str + l, "@BAR:", 5) == 0) {
 					const char* end = strchr(str + l + 5, '@');
 					if (end != NULL && end > str + l + 5 && end - (str + l + 5) < (ptrdiff_t)sizeof(tmp)) {
