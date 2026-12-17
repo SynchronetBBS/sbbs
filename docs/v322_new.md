@@ -74,9 +74,10 @@
   `@BOUNCE:...@text@BOUNCE@` and the `B` modifier slide the text back and
   forth between its start and its end instead. Text shorter than its
   field loops through it too, or bounces between its edges (`ML`, `BC`
-  and the like keep short text still, aligned). `@TICKER:...@text@TICKER@`
-  and the `K` modifier scroll the text out of the field before it comes
-  back in at the right, like a sign. Also `console.marquee()`
+  and the like keep short text still, aligned); with the `B` modifier, a
+  value more than twice the field's width scrolls instead of bouncing.
+  `@TICKER:...@text@TICKER@` and the `K` modifier scroll the text out of
+  the field before it comes back in at the right, like a sign. Also `console.marquee()`
   for scripts. A clear screen, scrolling off the screen, or other text
   drawn over a marquee stops it
 - New glint: a highlight sweeps across text every few seconds while

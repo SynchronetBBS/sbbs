@@ -175,9 +175,15 @@ int sbbs_t::show_atcode(const char *instr, uint cols, JSObject* obj)
 		}
 	}
 	if (fmt.marquee) {
-		marquee(cp, fmt.disp_len, /* period: */ 0, /* hold: */ -1
-		        , fmt.bounce ? MARQUEE_BOUNCE : fmt.ticker ? MARQUEE_TICKER : MARQUEE_LOOP
-		        , (pmode & P_UTF8) != 0, marquee_align);
+		enum marquee_style style = fmt.ticker ? MARQUEE_TICKER : MARQUEE_LOOP;
+		if (fmt.bounce) {
+			// Bouncing, text more than twice the field's width would show mostly its middle: it scrolls instead
+			size_t text_len = (pmode & P_UTF8)
+			                  ? utf8_str_count_width(cp, /* min: */ 1, /* max: */ 2, unicode_zerowidth) : strlen(cp);
+			if (text_len <= 2 * (size_t)fmt.disp_len)
+				style = MARQUEE_BOUNCE;
+		}
+		marquee(cp, fmt.disp_len, /* period: */ 0, /* hold: */ -1, style, (pmode & P_UTF8) != 0, marquee_align);
 		return len;
 	}
 	if ((pmode & P_UTF8) && fmt.disp_len > 0) {  // Never split a multi-byte sequence
