@@ -643,6 +643,10 @@
   (CP437) question's option as `exascii` in `[newuser_prompts]`, a key that
   no release has read; it is now `charset`, so `charset = false` turns the
   question off
+- An unknown user name typed at the `Login:` prompt is offered for new user
+  registration ("Create a new account named ...?", default No), unless
+  Always Prompt for Password is set or the system is closed to new users;
+  `offer_newuser = false` in `[login]` of `modopts.ini` turns it off
 - Fix: log-off now clears the shared Guest account's e-mail address and
   location (as it already did the name), so a Guest's answers are no longer
   shown for later Guests who skip or aren't asked those questions

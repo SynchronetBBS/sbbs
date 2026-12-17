@@ -80,6 +80,25 @@ for(var c=0; c < options.login_prompts; c++) {
 	console.clearkeybuffer();	// Clear pending input (e.g. mistyped system password)
 	bbs.rlogin_name='';		// Clear user/login name (if supplied via protocol)
 	var usernum = system.matchuser(str);
+	// Unknown user name: offer to register it, unless that would reveal which
+	// names exist (Always Prompt for Password)
+	if(!usernum && options.offer_newuser !== false
+		&& !(system.login_settings & LOGIN_PWPROMPT)
+		&& !(system.settings & SYS_CLOSED)
+		&& !/^\d+$/.test(str)
+		&& bbs.check_name(str)
+		&& !console.noyes(format(options.offer_newuser_prompt
+			|| "\x01n\x01c\x01hCreate a new account named \x01w%s\x01c", str))) {
+		bbs.rlogin_name = str;	// the default user name of the new account
+		if(bbs.newuser()) {
+			bbs.logon();
+			exit();
+		}
+		bbs.rlogin_name = '';
+		if(typeof bbs.logline == "function")
+			bbs.logline(LOG_NOTICE, "N-", "New user registration canceled");
+		continue;
+	}
 	if(usernum) {
 		system.put_telegram(usernum,
 			format("\x01n\x01h%s %s \x01rFailed login attempt\x01c\r\n" +
