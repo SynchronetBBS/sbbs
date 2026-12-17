@@ -23,8 +23,23 @@ var oldpass=console.ctrl_key_passthru;
    updates (ms): a key ends the wait at once, so this only delays updates */
 var POLL_INTERVAL=250;
 
-require("mouse_getkey.js","mouse_getkey");
-var MOUSE_PASSTHRU=CON_MOUSE_CLK_PASSTHRU|CON_MOUSE_REL_PASSTHRU;
+/* The mouse is optional: a Synchronet without mouse support (before v3.18)
+   gets keyboard-only play, the hot spot calls doing nothing. */
+var MOUSE=typeof require=="function"&&typeof console.add_hotspot=="function"
+	&&typeof CON_MOUSE_CLK_PASSTHRU!="undefined"
+	&&file_exists(system.exec_dir+"load/mouse_getkey.js");
+if(MOUSE)
+	require("mouse_getkey.js","mouse_getkey");
+function clear_hotspots()
+{
+	if(MOUSE)
+		console.clear_hotspots();
+}
+function add_hotspot(cmd,hungry,min_x,max_x,y)
+{
+	if(MOUSE)
+		console.add_hotspot(cmd,hungry,min_x,max_x,y);
+}
 
 /* wait up to POLL_INTERVAL for a key or a mouse click: returns {key,click},
    click being a released left (button 0) or right (button 2) mouse button
@@ -32,11 +47,14 @@ var MOUSE_PASSTHRU=CON_MOUSE_CLK_PASSTHRU|CON_MOUSE_REL_PASSTHRU;
    wait, the menus and prompts getting theirs as hot spots */
 function getInput()
 {
+	if(!MOUSE)
+		return {key:console.inkey(K_NOCRLF|K_NOSPIN|K_NOECHO,POLL_INTERVAL),click:null};
 	if(!console.mouse_mode)	/* off after the hot spots are cleared */
 		console.mouse_mode=true;
-	console.status|=MOUSE_PASSTHRU;
+	var passthru=CON_MOUSE_CLK_PASSTHRU|CON_MOUSE_REL_PASSTHRU;
+	console.status|=passthru;
 	var mk=mouse_getkey(K_NOCRLF|K_NOSPIN|K_NOECHO,POLL_INTERVAL,true);
-	console.status&=~MOUSE_PASSTHRU;
+	console.status&=~passthru;
 	var m=mk.mouse;
 	if(!m)
 		return {key:mk.key, click:null};
@@ -218,11 +236,11 @@ function lobby()
 		menuPrompt(question+"[\1hy\1n,\1hN\1n]: ");
 		var x=console.current_column;	/* hot spots are 0-based, too */
 		var y=console.current_row;
-		console.clear_hotspots();
-		console.add_hotspot("Y",false,x-7,x-6,y);	/* "[y" */
-		console.add_hotspot("N",false,x-5,x-3,y);	/* ",N]" */
+		clear_hotspots();
+		add_hotspot("Y",false,x-7,x-6,y);	/* "[y" */
+		add_hotspot("N",false,x-5,x-3,y);	/* ",N]" */
 		var key=console.getkeys("\x1bYN");
-		console.clear_hotspots();
+		clear_hotspots();
 		if(!bbs.online)	/* hung up: abort, don't take the default */
 			return "\x1b";
 		return key;
@@ -416,7 +434,7 @@ function lobby()
 		menuPrompt("\1nMake a selection: ");
 		
 		var k=console.getkey(K_NOCRLF|K_NOSPIN|K_NOECHO|K_UPPER);
-		console.clear_hotspots();
+		clear_hotspots();
 		if(menu.items[k] && menu.items[k].enabled) 
 			switch(k.toUpperCase())
 			{
@@ -775,7 +793,7 @@ function playGame(game,join)
 		menuPrompt("\1nMake a selection: ");
 		
 		var k=console.getkey(K_NOCRLF|K_NOSPIN|K_NOECHO|K_UPPER);
-		console.clear_hotspots();
+		clear_hotspots();
 		clearAlert();
 		if(k) {
 			chat.chatroom.clear();
@@ -1589,10 +1607,10 @@ function playGame(game,join)
    heading) a mouse hot spot that types the item's hot key */
 function addMenuHotspots(menu,area)
 {
-	console.clear_hotspots();
+	clear_hotspots();
 	var keys=menu.countEnabled();
 	for(var i=0;i<keys.length;i++)	/* hot spots are 0-based */
-		console.add_hotspot(keys[i],false,area.x-1,area.x+area.columns-2,area.y+i);
+		add_hotspot(keys[i],false,area.x-1,area.x+area.columns-2,area.y+i);
 }
 function notice(msg)
 {

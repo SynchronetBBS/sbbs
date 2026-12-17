@@ -18,19 +18,37 @@ var data = new GameData();
    a key ends the wait at once, so this only delays updates */
 var POLL_INTERVAL = 250;
 
-require("mouse_getkey.js","mouse_getkey");
-var MOUSE_PASSTHRU = CON_MOUSE_CLK_PASSTHRU|CON_MOUSE_REL_PASSTHRU;
+/* The mouse is optional: a Synchronet without mouse support (before v3.18)
+   gets keyboard-only play, the hot spot calls doing nothing. */
+var MOUSE = typeof require == "function" && typeof console.add_hotspot == "function"
+	&& typeof CON_MOUSE_CLK_PASSTHRU != "undefined"
+	&& file_exists(system.exec_dir + "load/mouse_getkey.js");
+if(MOUSE)
+	require("mouse_getkey.js","mouse_getkey");
+function clear_hotspots()
+{
+	if(MOUSE)
+		console.clear_hotspots();
+}
+function add_hotspot(cmd, hungry, min_x, max_x, y)
+{
+	if(MOUSE)
+		console.add_hotspot(cmd, hungry, min_x, max_x, y);
+}
 
 /* wait up to POLL_INTERVAL for a key or a mouse click: returns {key,click},
    click being a released left (button 0) or right (button 2) mouse button
    with 1-based screen coordinates; a click on a hot spot arrives as its key */
 function getInput()
 {
+	if(!MOUSE)
+		return {key:console.inkey(K_NOCRLF|K_NOSPIN|K_NOECHO, POLL_INTERVAL), click:null};
 	if(!console.mouse_mode)	/* off after the hot spots are cleared */
 		console.mouse_mode = true;
-	console.status |= MOUSE_PASSTHRU;
+	var passthru = CON_MOUSE_CLK_PASSTHRU|CON_MOUSE_REL_PASSTHRU;
+	console.status |= passthru;
 	var mk = mouse_getkey(K_NOCRLF|K_NOSPIN|K_NOECHO, POLL_INTERVAL, true);
-	console.status &= ~MOUSE_PASSTHRU;
+	console.status &= ~passthru;
 	var m = mk.mouse;
 	if(!m)
 		return {key:mk.key, click:null};
@@ -55,7 +73,7 @@ function addHotspot(line, label, key, x, y)
 {
 	var col = strip_ctrl(line).indexOf(label);
 	if(col >= 0)
-		console.add_hotspot(key, false, x - 1 + col, x - 1 + col + label.length - 1, y - 1);
+		add_hotspot(key, false, x - 1 + col, x - 1 + col + label.length - 1, y - 1);
 }
 
 /* cycle client and check for updates */
@@ -115,7 +133,7 @@ function close()
 	client.unsubscribe("uberblox","alltime");
 	data.storePlayer();
 	console.ctrlkey_passthru=oldpass;
-	console.clear_hotspots();
+	clear_hotspots();
 	console.clear();
 	var splash_filename=root + "exit.bin";
 	if(file_exists(splash_filename)) {
@@ -194,7 +212,7 @@ function blox()
 	function showInstructions()
 	{
 		console.clear(ANSI_NORMAL);
-		console.clear_hotspots();
+		clear_hotspots();
 		bbs.sys_status&=~SS_PAUSEOFF;
 		bbs.sys_status|=SS_PAUSEON;
 		var helpfile=root + "help.doc";
@@ -277,10 +295,10 @@ function blox()
 		lobby.draw(1,1);
 		showScores();
 		/* the GAME MENU in lobby.bin */
-		console.clear_hotspots();
+		clear_hotspots();
 		var items=["P","I","R","Q"];
 		for(var i in items)
-			console.add_hotspot(items[i],false,2,19,18+Number(i));
+			add_hotspot(items[i],false,2,19,18+Number(i));
 	}
 	/* a click on the field: select the tile's cluster, or remove the selected
 	   cluster when it's clicked again; a right-click cancels a selection */
@@ -398,7 +416,7 @@ function blox()
 		console.gotoxy(1,24);
 		var bar="\1nArrow keys : move \1k\1h[\1nENTER\1k\1h]\1n : select \1k\1h[\1nQ\1k\1h]\1n : quit \1k\1h[\1n?\1k\1h]\1n : help \1k\1h[\1nR\1k\1h]\1n : redraw";
 		console.putmsg(bar);
-		console.clear_hotspots();
+		clear_hotspots();
 		addHotspot(bar,"[Q] : quit","Q",1,24);
 		addHotspot(bar,"[?] : help","?",1,24);
 		addHotspot(bar,"[R] : redraw","R",1,24);

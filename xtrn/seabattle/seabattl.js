@@ -45,8 +45,9 @@ if(!serverPort)
 
 /* clean up even if the script is ended by exit() or a hang-up, which skip
    a finally block */
-js.on_exit("if(typeof chat == 'object') chat.exit(); console.clear_hotspots(); "
-	+ "console.mouse_mode = " + console.mouse_mode);
+js.on_exit("if(typeof chat == 'object') chat.exit()");
+if(typeof console.clear_hotspots == "function")	/* v3.18 and later */
+	js.on_exit("console.clear_hotspots(); console.mouse_mode = " + console.mouse_mode);
 
 var client;
 try {
