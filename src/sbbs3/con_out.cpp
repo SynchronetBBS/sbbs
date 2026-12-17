@@ -579,8 +579,10 @@ size_t sbbs_t::term_out(int ich)
 	// prevent \n from ending up at the start of the line buffer.
 	if (term->lbuflen < LINE_BUFSIZE && !term->suspend_lbuf
 	    && !term->in_control_string()) {
-		if (term->lbuflen == 0)
+		if (term->lbuflen == 0) {
 			term->latr = curatr;
+			term->lbuf_col = term->column;
+		}
 		// Historically, beeps don't go into lbuf
 		// hopefully nobody notices and cares, because this would mean
 		// that BEL *must* be part of any charset we support... and it's
@@ -878,15 +880,48 @@ int sbbs_t::outchar(char ch)
 		ch = *text[PasswordChar];
 
 	/*
-	 * When line counter overflows, pause on the next pause-eligible line
-	 * and log a debug message
+	 * Auto-pause: once a screenful has been output, pause before anything
+	 * scrolls the top line off the screen. Text printed on the last row
+	 * scrolls nothing, so a prompt there that waits for input (which resets
+	 * the line counter) isn't preceded by a needless pause.
 	 */
-	if (term->lncntr >= term->rows - 1 && term->column == 0 && ch != '\r' && ch != FF) {
-		unsigned lost = term->lncntr - (term->rows - 1);
-		term->lncntr = term->rows -1;
-		if (check_pause()) {
-			if (lost)
+	if (sys_status & SS_EARLYPAUSE) {
+		// Pause before output on the last row (pre-v3.22 behavior)
+		if (term->lncntr >= term->rows - 1 && term->column == 0 && ch != '\r' && ch != FF) {
+			unsigned lost = term->lncntr - (term->rows - 1);
+			term->lncntr = term->rows - 1;
+			if (check_pause() && lost)
 				lprintf(LOG_DEBUG, "line counter overflowed, %u lines scrolled", lost);
+		}
+	}
+	else if (term->lncntr > term->rows - 1 && term->column == 0 && ch != '\r' && ch != FF) {
+		// Already scrolled (e.g. a line wrapped at the right margin):
+		// pause on the next pause-eligible line and log a debug message
+		unsigned lost = term->lncntr - (term->rows - 1);
+		term->lncntr = term->rows - 1;
+		if (check_pause())
+			lprintf(LOG_DEBUG, "line counter overflowed, %u lines scrolled", lost);
+	}
+	else if (term->lncntr == term->rows - 1) {
+		if (ch == '\n') {
+			if (pause_after_newline || pause_before_newline()) {
+				pause_after_newline = false;
+				cp437_out(ch);
+				term->lncntr = term->rows - 1;
+				check_pause();
+				return 0;
+			}
+		}
+		else if (ch == '\r') {
+			// Presumably the end of the row's text, followed by a line feed:
+			// pause now, while that text is in the line buffer
+			if (term->column > 0)
+				pause_after_newline = pause_before_newline();
+		}
+		else if ((uchar)ch >= ' ' && term->column >= term->cols - 1 && term->parser_idle()) {
+			// This character wraps to a new line. If the row can't be redrawn,
+			// the pause follows the wrap (on the next character, above).
+			pause_before_newline();
 		}
 	}
 
@@ -918,6 +953,7 @@ int sbbs_t::cls(bool autopause)
 void sbbs_t::reset_pause()
 {
 	term->lncntr = 0;
+	pause_after_newline = false;
 }
 
 bool sbbs_t::pause_enabled() {
@@ -925,9 +961,50 @@ bool sbbs_t::pause_enabled() {
 		&& !(sys_status & (SS_PAUSEOFF | SS_ABORT));
 }
 
-bool sbbs_t::pause_due_off_line() {
-	return term->lncntr == term->rows - 1 && term->column > 0 && pause_enabled()
-	       && term->column + pause_prompt_width(/* more: */ true) >= term->cols;
+// Before a new-line on the last row, which would scroll the top line off the
+// screen: pause if due, with the prompt at the start of the row. Any text on
+// the row is erased for the prompt, then redrawn from the line buffer as it
+// was output, so nothing in it is expanded or interpreted again.
+// Returns true when the row can't be redrawn: the caller is to pause after
+// the new-line instead, on a line of its own.
+bool sbbs_t::pause_before_newline() {
+	if (term->lncntr != term->rows - 1 || !pause_enabled())
+		return false;
+	if (sys_status & SS_EARLYPAUSE) {
+		// Pre-v3.22: the prompt follows the row's text, if it fits
+		if (term->column > 0 && term->column + pause_prompt_width(/* more: */ true) >= term->cols)
+			return true;
+		check_pause();
+		return false;
+	}
+	if (term->column == 0) {
+		check_pause();
+		return false;
+	}
+	if (term->lbuflen == 0 || term->lbuflen >= LINE_BUFSIZE || term->lbuf_col != 0
+	    || term->lbuf_overwrite || memchr(term->lbuf, '\0', term->lbuflen) != nullptr
+	    || *pause_prompt(/* more: */ true) == '@') // a prompt that pause() doesn't erase
+		return true;
+	char line[LINE_BUFSIZE + 1];
+	snprintf(line, sizeof line, "%.*s", term->lbuflen, term->lbuf);
+	uint32_t beg_attr = term->latr;
+	uint32_t end_attr = term->curatr;
+	uint     requested_attr = curatr;
+	attr(LIGHTGRAY); // Don't let a background color bleed across the erased row
+	unsigned lastcrcol = term->lastcrcol;
+	term->carriage_return(); // not clearline(), which returns to the column on PETSCII
+	term->cleartoeol();
+	term->lastcrcol = lastcrcol;
+	unsigned row = term->row;
+	check_pause();
+	if (term->row != row || term->column != 0)
+		return false;
+	attr(beg_attr);
+	term->lbuflen = 0;
+	term_out(line);
+	term->curatr = end_attr;
+	curatr = requested_attr;
+	return false;
 }
 
 bool sbbs_t::check_pause() {
@@ -939,13 +1016,17 @@ bool sbbs_t::check_pause() {
 	return false;
 }
 
-// For a caller about to output 'ch': pauses first if the screen is full and
-// 'ch' would print or scroll, so it isn't output after an abort. A form feed
-// is left to outchar(), which pauses before clearing with the Pause prompt.
+// For a caller about to output 'ch': pauses first if the screen has already
+// scrolled past a screenful (see outchar()), so 'ch' isn't output after an
+// abort. Printing on the last row scrolls nothing, so doesn't pause by itself.
+// A form feed is left to outchar(), which pauses before clearing with the
+// Pause prompt.
 bool sbbs_t::aborted_at_pause(char ch) {
 	if (ch == '\r' || ch == FF)
 		return false;
-	if (term->lncntr < term->rows - 1 || term->column != 0)
+	if (term->column != 0)
+		return false;
+	if (term->lncntr < term->rows - 1 || (term->lncntr == term->rows - 1 && !(sys_status & SS_EARLYPAUSE)))
 		return false;
 	term->lncntr = term->rows - 1;
 	return check_pause() && (sys_status & SS_ABORT);

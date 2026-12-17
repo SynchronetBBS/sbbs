@@ -51,6 +51,8 @@ char sbbs_t::putmsg(const char *buf, int mode, int org_cols, JSObject* obj)
 		attr(LIGHTGRAY);
 	if (mode & P_NOPAUSE)
 		sys_status |= SS_PAUSEOFF;
+	if (mode & P_EARLYPAUSE)
+		sys_status |= SS_EARLYPAUSE;
 
 	ansiParser.reset();
 	cond_taken = false;
@@ -80,9 +82,9 @@ char sbbs_t::putmsg(const char *buf, int mode, int org_cols, JSObject* obj)
 
 	attr_sp = 0;  /* clear any saved attributes */
 
-	/* Restore original settings of Forced Pause On/Off */
-	sys_status &= ~(SS_PAUSEOFF | SS_PAUSEON);
-	sys_status |= (sys_status_sav & (SS_PAUSEOFF | SS_PAUSEON));
+	/* Restore original settings of Forced Pause On/Off and early pause */
+	sys_status &= ~(SS_PAUSEOFF | SS_PAUSEON | SS_EARLYPAUSE);
+	sys_status |= (sys_status_sav & (SS_PAUSEOFF | SS_PAUSEON | SS_EARLYPAUSE));
 
 	line_delay = org_line_delay;
 

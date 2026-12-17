@@ -510,6 +510,7 @@ static bool atcode_acts(const char* sp)
 		"SHOW", "HOT", "CLEAR_HOT", "RAINBOW", "PETGRFX", "MUSICOFF", "SOUNDOFF",
 		"CLS", "CLEAR", "CLEAR_NOPAUSE", "GETDIM", "GETKEY", "CONTINUE",
 		"PAUSE", "MORE", "ENTER", "RESETPAUSE", "NOPAUSE", "POFF", "PON", "AUTOMORE",
+		"EARLYPAUSE",
 		"WHO", "HANGUP", "LOGOFF", "PUSHXY", "POPXY", "HOME",
 		"CLRLINE", "CLR2EOL", "CLREOL", "CLR2EOS", "FADEIN", "FADEOUT", "PULSE",
 		"GLINT", "SPARKLE",
@@ -1470,6 +1471,11 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 
 	if (!strcmp(sp, "PON") || !strcmp(sp, "AUTOMORE")) {
 		sys_status ^= SS_PAUSEON;
+		return nulstr;
+	}
+
+	if (strcmp(sp, "EARLYPAUSE") == 0) {
+		sys_status ^= SS_EARLYPAUSE;
 		return nulstr;
 	}
 

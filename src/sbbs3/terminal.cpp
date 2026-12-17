@@ -239,6 +239,7 @@ void Terminal::inc_row(unsigned count) {
 		lncntr += count;
 	if (!suspend_lbuf)
 		lbuflen = 0;
+	lbuf_overwrite = false;
 }
 
 // TODO: ANSI does *not* specify what happens at the end of a line, and
@@ -317,6 +318,7 @@ void Terminal::dec_row(unsigned count) {
 	lncntr -= count;
 	if (!suspend_lbuf)
 		lbuflen = 0;
+	lbuf_overwrite = false;
 }
 
 void Terminal::dec_column(unsigned count) {
@@ -327,6 +329,7 @@ void Terminal::dec_column(unsigned count) {
 	if (column == 0) {
 		if (!suspend_lbuf)
 			lbuflen = 0;
+		lbuf_overwrite = true;
 	}
 }
 
@@ -337,6 +340,7 @@ void Terminal::set_row(unsigned val) {
 	lncntr = 0;
 	if (!suspend_lbuf)
 		lbuflen = 0;
+	lbuf_overwrite = false;
 }
 
 void Terminal::set_column(unsigned val) {

@@ -280,8 +280,12 @@ void PETSCII_Terminal::newline(unsigned count, bool no_bg_attr)
 		sbbs->attr(LIGHTGRAY);
 	}
 	for (unsigned i = 0; i < count; i++) {
-		sbbs->check_pause();
+		bool pause_after = sbbs->pause_before_newline();
 		sbbs->term_out('\r');
+		if (pause_after) {
+			lncntr = rows - 1;
+			sbbs->check_pause();
+		}
 	}
 	sbbs->attr(saved_attr);
 }

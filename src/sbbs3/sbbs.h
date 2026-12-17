@@ -1097,7 +1097,7 @@ public:
 	int		cls(bool autopause = true);	// Clear the screen
 	bool	pause_enabled();		// Check if screen pausing is enabled
 	bool	check_pause();			// Check line counter (lncntr) and pause() if appropriate
-	bool	pause_due_off_line();	// A pause is due and its prompt won't fit after the cursor
+	bool	pause_before_newline();	// Pause if due, before a new-line on the last row: true to pause after it
 	bool	aborted_at_pause(char ch);	// Pause before output of 'ch' on a full screen: true if aborted there
 	void	reset_pause();			// Reset line counter: next auto-pause is a full screen away
 	int		outcp(enum unicode_codepoint, char cp437_fallback);
@@ -1146,6 +1146,7 @@ public:
 	bool	noyes(const char *str, int mode = 0);
 	bool	confirm(const char* str, bool dflt, int mode = 0) { return dflt ? yesno(str, mode) : !noyes(str, mode); };
 	bool	pause_inside = false;
+	bool	pause_after_newline = false;	// pause_before_newline() deferred the pause
 	bool	output_noabort = false;	// Displaying P_NOABORT output (e.g. by putmsg)
 	bool	pause(bool set_abort = true, bool more = false);
 	const char* pause_prompt(bool more);	// The Pause or ContinuePrompt text

@@ -204,6 +204,8 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 			attr(LIGHTGRAY);
 		if (mode & P_NOPAUSE)
 			sys_status |= SS_PAUSEOFF;
+		if (mode & P_EARLYPAUSE)
+			sys_status |= SS_EARLYPAUSE;
 
 		if (length > PRINTFILE_MAX_LINE_LEN)
 			length = PRINTFILE_MAX_LINE_LEN;
@@ -516,9 +518,9 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 			term_out(PETSCII_UPPERLOWER);
 		attr_sp = 0;  /* clear any saved attributes */
 
-		/* Restore original settings of Forced Pause On/Off */
-		sys_status &= ~(SS_PAUSEOFF | SS_PAUSEON);
-		sys_status |= (sys_status_sav & (SS_PAUSEOFF | SS_PAUSEON));
+		/* Restore original settings of Forced Pause On/Off and early pause */
+		sys_status &= ~(SS_PAUSEOFF | SS_PAUSEON | SS_EARLYPAUSE);
+		sys_status |= (sys_status_sav & (SS_PAUSEOFF | SS_PAUSEON | SS_EARLYPAUSE));
 
 		line_delay = org_line_delay;
 	}

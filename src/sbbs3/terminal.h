@@ -126,6 +126,8 @@ public:
 	std::vector<uint16_t> row_colors; // per screen row, bit N: attribute color N drawn (or erased to) there
 	unsigned lncntr{0};                /* Line Counter - for PAUSE */
 	unsigned latr{ANSI_NORMAL};        /* Starting attribute of line buffer */
+	unsigned lbuf_col{0};              /* Starting column of line buffer */
+	bool     lbuf_overwrite{false};    /* Line buffer began after moving back to column 0 */
 	uint32_t curatr{ANSI_NORMAL};      /* Current Text Attributes Always */
 	unsigned lbuflen{0};               /* Number of characters in line buffer */
 	char     lbuf[LINE_BUFSIZE + 1]{}; /* Temp storage for each line output */
@@ -256,7 +258,7 @@ public:
 	    palette{t->palette}, palette_known{t->palette_known}, palette_rgb{t->palette_rgb},
 	    palette_level{t->palette_level}, fade_in_ms{t->fade_in_ms},
 	    fade_cleared{t->fade_cleared}, pulse_color{t->pulse_color}, pulse_period{t->pulse_period},
-	    pulse_start{t->pulse_start}, pulse_last{t->pulse_last}, row_colors{t->row_colors}, lncntr{t->lncntr}, latr{t->latr}, curatr{t->curatr},
+	    pulse_start{t->pulse_start}, pulse_last{t->pulse_last}, row_colors{t->row_colors}, lncntr{t->lncntr}, latr{t->latr}, lbuf_col{t->lbuf_col}, lbuf_overwrite{t->lbuf_overwrite}, curatr{t->curatr},
 	    lbuflen{t->lbuflen}, mouse_mode{t->mouse_mode}, pause_hotspot{t->pause_hotspot},
 	    suspend_lbuf{t->suspend_lbuf},
 	    mouse_hotspots{t->mouse_hotspots}, sbbs{t->sbbs}, flags_{get_flags(t->sbbs)},
@@ -296,7 +298,7 @@ public:
 	    palette{t->palette}, palette_known{t->palette_known}, palette_rgb{t->palette_rgb},
 	    palette_level{t->palette_level}, fade_in_ms{t->fade_in_ms},
 	    fade_cleared{t->fade_cleared}, pulse_color{t->pulse_color}, pulse_period{t->pulse_period},
-	    pulse_start{t->pulse_start}, pulse_last{t->pulse_last}, row_colors{t->row_colors}, lncntr{t->lncntr}, latr{t->latr}, curatr{t->curatr},
+	    pulse_start{t->pulse_start}, pulse_last{t->pulse_last}, row_colors{t->row_colors}, lncntr{t->lncntr}, latr{t->latr}, lbuf_col{t->lbuf_col}, lbuf_overwrite{t->lbuf_overwrite}, curatr{t->curatr},
 	    lbuflen{t->lbuflen}, mouse_mode{t->mouse_mode}, pause_hotspot{t->pause_hotspot},
 	    suspend_lbuf{t->suspend_lbuf},
 	    mouse_hotspots{listPtrInit(0)}, sbbs{sbbsptr}, flags_{get_flags(t->sbbs)},
@@ -392,18 +394,13 @@ public:
 			sbbs->attr(LIGHTGRAY);
 		}
 		for (unsigned i = 0; i < count; i++) {
-			// The Pause prompt goes after a line's text, but on a line of its
-			// own when it won't fit there (e.g. after a line cut at the margin)
-			if (sbbs->pause_due_off_line()) {
-				carriage_return();
-				line_feed();
-				lncntr = rows - 1;
-				sbbs->check_pause();
-				continue;
-			}
-			sbbs->check_pause();
+			bool pause_after = sbbs->pause_before_newline();
 			carriage_return();
 			line_feed();
+			if (pause_after) {
+				lncntr = rows - 1;
+				sbbs->check_pause();
+			}
 		}
 		sbbs->attr(saved_attr);
 	}

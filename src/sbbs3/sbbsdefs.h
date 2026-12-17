@@ -674,6 +674,7 @@ typedef enum {                       // Values for xtrn_t.event
 #define SS_PAUSEOFF     (1 << 18) // Pause off, overriding user default
 #define SS_IN_CTRLP     (1 << 19) // Inside ctrl-p send node message func
 #define SS_NEWUSER      (1 << 20) // New User online
+#define SS_EARLYPAUSE   (1 << 21) // Auto-pause before output on the last row (pre-v3.22)
 #define SS_NEST_PF      (1 << 22) // Nested in printfile function
 #define SS_SPLITP       (1 << 24) // Split-screen private chat
 #define SS_DATE_CHANGED (1 << 25) // Date changed while online
@@ -749,6 +750,7 @@ typedef enum {                       // Values for xtrn_t.event
 #define P_CENTER    (1 << 22)     // Center the output based on widest line
 #define P_80COLS    (1 << 23)     // Format output for 80-column display
 #define P_NOAPC     (1 << 24)     // Strip APC strings (e.g. SyncTERM commands) from untrusted text
+#define P_EARLYPAUSE (1 << 25)    // Auto-pause before output on the last row (pre-v3.22)
 
 #define P_XATTR_SHIFT 20
 #define P_WILDCAT   (SM_WILDCAT  << P_XATTR_SHIFT)
