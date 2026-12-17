@@ -4,8 +4,8 @@
  "generator": "jsdocdump",
  "sbbs_version": "3.22a",
  "git_branch": "master",
- "git_hash": "d960291ad0",
- "git_date": "Dec 16 2026 04:09",
+ "git_hash": "ec3369499e",
+ "git_date": "Dec 17 2026 03:27",
  "libraries": [
   {
    "name": "libsbbs",
@@ -4057,7 +4057,7 @@
      "name": "username",
      "nargs": 1,
      "returns": "string",
-     "args": "user_number",
+     "args": "user_number [,empty_if_deleted=false]",
      "signatures": [
       [
        {
@@ -4065,10 +4065,18 @@
         "type": "",
         "optional": false,
         "rest": false
+       },
+       {
+        "name": "empty_if_deleted",
+        "type": "",
+        "optional": true,
+        "default": "false",
+        "placeholder": false,
+        "rest": false
        }
       ]
      ],
-     "desc": "Return name of user in specified user record *number*, or empty string if not found",
+     "desc": "Return name of user in specified user record *number*, or empty string if not found. A deleted user's record returns `DELETED USER`, or an empty string if *empty_if_deleted* is `true` (*empty_if_deleted* argument added in v3.22)",
      "ver": 31100
     },
     {
@@ -10477,7 +10485,7 @@
      "name": "marquee",
      "nargs": 1,
      "returns": "boolean",
-     "args": "text [,width] [,milliseconds=150] [,hold=1000] [,bounce=false]",
+     "args": "text [,width] [,milliseconds=150] [,hold=1000] [,bounce=false | style]",
      "signatures": [
       [
        {
@@ -10512,13 +10520,13 @@
         "name": "bounce",
         "type": "",
         "optional": true,
-        "default": "false",
+        "default": "false | style",
         "placeholder": false,
         "rest": false
        }
       ]
      ],
-     "desc": "Display *text* (which may contain Ctrl-A attribute codes) in a field *width* columns wide at the cursor (default: to the end of the line), scrolling it right to left, one column every *milliseconds*, while waiting for a key, as the `@MARQ@` @-code does. Each time the start of the text is at the left of the field, it stays there for *hold* milliseconds. With *bounce* `true`, the text slides back and forth between its start and its end instead, staying at each for *hold* milliseconds, as the `@BOUNCE@` @-code does. *bounce* can be given in any position after *text* (e.g. `marquee(text, true)`). Text that fits in the field doesn't move. A clear screen ends the scrolling, as does scrolling the field off the screen, printing over it, or `marquee(false)`.\\\nReturns `true` if the text scrolls: it is wider than the field and the terminal can move its cursor (ANSI or PETSCII) at 9600 bps or faster, and the user hasn't turned Animation off.",
+     "desc": "Display *text* (which may contain Ctrl-A attribute codes) in a field *width* columns wide at the cursor (default: to the end of the line), scrolling it right to left, one column every *milliseconds*, while waiting for a key, as the `@MARQ@` @-code does. Each time the start of the text is at the left of the field, it stays there for *hold* milliseconds. With *bounce* `true` (or *style* `\"bounce\"`), the text slides back and forth between its start and its end instead, staying at each for *hold* milliseconds, as the `@BOUNCE@` @-code does. With *style* `\"ticker\"`, the text scrolls out of the field before it comes back in at the right, as the `@TICKER@` @-code does. *bounce* or *style* can be given in any position after *text* (e.g. `marquee(text, true)` or `marquee(text, 40, \"ticker\")`). Text shorter than the field scrolls through it the same way, followed by blanks to the field's width, or when bouncing, slides back and forth between the field's edges, staying at each for *hold* milliseconds. Text exactly as wide as the field never moves. A clear screen ends the scrolling, as does scrolling the field off the screen, printing over it, or `marquee(false)`.\\\nReturns `true` if the text moves: it is not exactly as wide as the field, and the terminal can move its cursor (ANSI or PETSCII) at 9600 bps or faster, and the user hasn't turned Animation off.",
      "ver": 32200
     },
     {

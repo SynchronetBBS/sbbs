@@ -1,6 +1,6 @@
 # Synchronet JavaScript Object Model Reference
 
-Generated for **Synchronet v3.22a**, master/d960291ad0 (Dec 16 2026 04:09)
+Generated for **Synchronet v3.22a**, master/ec3369499e (Dec 17 2026 03:27)
 
 - Property and method version numbers (when available) indicate the Synchronet version when the item was added or modified.
 - Optional method arguments are specified in `[brackets]` in the usage.
@@ -875,11 +875,11 @@ Global system-related properties and methods
 
 ### Methods
 
-#### `username(user_number)`
+#### `username(user_number [,empty_if_deleted=false])`
 
 Returns `string`. Since v3.11.
 
-Return name of user in specified user record *number*, or empty string if not found
+Return name of user in specified user record *number*, or empty string if not found. A deleted user's record returns `DELETED USER`, or an empty string if *empty_if_deleted* is `true` (*empty_if_deleted* argument added in v3.22)
 
 #### `alias(alias)`
 
@@ -2335,12 +2335,12 @@ Pulse one of the terminal's 16 colors (see `palette`) while waiting for a key, f
 Without a *color* (or with `true`), picks a color that isn't on the screen (bright colors first), switches the text to it and pulses it, as `@PULSE@` does, and returns that color (attribute number), or `false` if every color is in use. With `"next"`, does the same but tries the colors starting after the one it picked last time, as `@PULSE:NEXT@` does, so successive calls rotate through them. Nothing pulses if the user has turned Animation off.\
 Returns `false` if the terminal's palette cannot be changed.
 
-#### `marquee(text [,width] [,milliseconds=150] [,hold=1000] [,bounce=false])`
+#### `marquee(text [,width] [,milliseconds=150] [,hold=1000] [,bounce=false | style])`
 
 Returns `boolean`. Since v3.22.
 
-Display *text* (which may contain Ctrl-A attribute codes) in a field *width* columns wide at the cursor (default: to the end of the line), scrolling it right to left, one column every *milliseconds*, while waiting for a key, as the `@MARQ@` @-code does. Each time the start of the text is at the left of the field, it stays there for *hold* milliseconds. With *bounce* `true`, the text slides back and forth between its start and its end instead, staying at each for *hold* milliseconds, as the `@BOUNCE@` @-code does. *bounce* can be given in any position after *text* (e.g. `marquee(text, true)`). Text that fits in the field doesn't move. A clear screen ends the scrolling, as does scrolling the field off the screen, printing over it, or `marquee(false)`.\
-Returns `true` if the text scrolls: it is wider than the field and the terminal can move its cursor (ANSI or PETSCII) at 9600 bps or faster, and the user hasn't turned Animation off.
+Display *text* (which may contain Ctrl-A attribute codes) in a field *width* columns wide at the cursor (default: to the end of the line), scrolling it right to left, one column every *milliseconds*, while waiting for a key, as the `@MARQ@` @-code does. Each time the start of the text is at the left of the field, it stays there for *hold* milliseconds. With *bounce* `true` (or *style* `"bounce"`), the text slides back and forth between its start and its end instead, staying at each for *hold* milliseconds, as the `@BOUNCE@` @-code does. With *style* `"ticker"`, the text scrolls out of the field before it comes back in at the right, as the `@TICKER@` @-code does. *bounce* or *style* can be given in any position after *text* (e.g. `marquee(text, true)` or `marquee(text, 40, "ticker")`). Text shorter than the field scrolls through it the same way, followed by blanks to the field's width, or when bouncing, slides back and forth between the field's edges, staying at each for *hold* milliseconds. Text exactly as wide as the field never moves. A clear screen ends the scrolling, as does scrolling the field off the screen, printing over it, or `marquee(false)`.\
+Returns `true` if the text moves: it is not exactly as wide as the field, and the terminal can move its cursor (ANSI or PETSCII) at 9600 bps or faster, and the user hasn't turned Animation off.
 
 #### `glint_start()`
 
