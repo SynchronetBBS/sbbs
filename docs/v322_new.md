@@ -1379,6 +1379,9 @@
 
 ## Stock Modules
 
+- The display files shown to a new user before the password prompt
+  (`sbbs`, `system` and `newuser`) and their order are now set by `files`
+  in `[newuser_info]` of `modopts.ini`; empty shows none
 - Fix: `newslink.js` exported anonymous posts with the poster's real name
   in the From header; it is now the `Anonymous` text string
   ("ANONYMOUS"), as in QWK network exports
