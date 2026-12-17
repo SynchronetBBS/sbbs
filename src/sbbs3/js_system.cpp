@@ -958,6 +958,7 @@ js_username(JSContext *cx, uintN argc, jsval *arglist)
 	JSObject *           obj = JS_THIS_OBJECT(cx, arglist);
 	jsval *              argv = JS_ARGV(cx, arglist);
 	int32                val;
+	JSBool               empty_if_deleted = JS_FALSE;
 	char                 buf[128];
 	JSString*            js_str;
 	char*                cstr;
@@ -975,9 +976,14 @@ js_username(JSContext *cx, uintN argc, jsval *arglist)
 
 	val = 0;
 	JS_ValueToInt32(cx, argv[0], &val);
+	if (argc > 1)
+		JS_ValueToBoolean(cx, argv[1], &empty_if_deleted);
 
 	rc = JS_SUSPENDREQUEST(cx);
-	cstr = username(sys->cfg, val, buf);
+	if (empty_if_deleted)
+		cstr = getusername(sys->cfg, val, buf);
+	else
+		cstr = username(sys->cfg, val, buf);
 	JS_RESUMEREQUEST(cx, rc);
 	if ((js_str = JS_NewStringCopyZ(cx, cstr)) == NULL)
 		return JS_FALSE;
@@ -2643,8 +2649,10 @@ js_text(JSContext *cx, uintN argc, jsval *arglist)
 
 static jsSyncMethodSpec js_system_functions[] = {
 #ifndef JSDOOR
-	{"username",        js_username,        1,  JSTYPE_STRING,  JSDOCSTR("user_number")
-	 , JSDOCSTR("Return name of user in specified user record *number*, or empty string if not found")
+	{"username",        js_username,        1,  JSTYPE_STRING,  JSDOCSTR("user_number [,empty_if_deleted=false]")
+	 , JSDOCSTR("Return name of user in specified user record *number*, or empty string if not found. "
+	            "A deleted user's record returns `DELETED USER`, or an empty string if *empty_if_deleted* is `true` "
+	            "(*empty_if_deleted* argument added in v3.22)")
 	 , 311},
 	{"alias",           js_alias,           1,  JSTYPE_STRING,  JSDOCSTR("alias")
 	 , JSDOCSTR("Return name of user that matches alias (if found in `ctrl/alias.cfg`)")

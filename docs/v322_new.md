@@ -1805,6 +1805,9 @@
   Terminal Server's
 - `system.popen()` now works on Windows too (it previously
   required the calling process to have a console of its own)
+- `system.username()` accepts an optional second argument,
+  `empty_if_deleted`: when `true`, a deleted user's record returns an
+  empty string instead of "DELETED USER" (#1500)
 - `File.popen()` now works on Windows too, and its bidirectional
   (`'r+'`) mode — which glibc's `popen()` rejects — now works on
   Linux; `close()` waits for the command to exit
