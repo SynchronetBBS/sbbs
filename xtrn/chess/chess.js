@@ -43,6 +43,10 @@ if(server_file.open("r", true)) {
 if(!serverPort)
 	serverPort = json_service_port();
 
+/* leave the chat even if the script is ended by exit() or a hang-up, which
+   skip a finally block */
+js.on_exit("if(typeof chat == 'object') chat.exit()");
+
 var client;
 try {
 	client = new JSONClient(serverAddr, serverPort);
@@ -56,9 +60,4 @@ try {
 	console.pause();
 	exit();
 }
-try {
-	load(root + "game.js");	/* uses the global client */
-} finally {
-	if(typeof chat == "object")
-		chat.exit();
-}
+load(root + "game.js");	/* uses the global client */

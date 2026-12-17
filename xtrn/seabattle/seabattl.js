@@ -43,7 +43,10 @@ if(server_file.open("r", true)) {
 if(!serverPort)
 	serverPort = json_service_port();
 
-var orig_mouse_mode = console.mouse_mode;
+/* clean up even if the script is ended by exit() or a hang-up, which skip
+   a finally block */
+js.on_exit("if(typeof chat == 'object') chat.exit(); console.clear_hotspots(); "
+	+ "console.mouse_mode = " + console.mouse_mode);
 
 var client;
 try {
@@ -58,11 +61,4 @@ try {
 	console.pause();
 	exit();
 }
-try {
-	load(root + "game.js");	/* uses the global client */
-} finally {
-	if(typeof chat == "object")
-		chat.exit();
-	console.clear_hotspots();
-	console.mouse_mode = orig_mouse_mode;
-}
+load(root + "game.js");	/* uses the global client */
