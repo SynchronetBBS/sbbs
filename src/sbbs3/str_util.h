@@ -49,6 +49,8 @@ DLLEXPORT char *    replace_named_values(const char* src, char* buf, size_t bufl
                                          , bool case_sensitive);
 DLLEXPORT char *    replace_chars(char *str, char c1, char c2);
 DLLEXPORT char *    condense_whitespace(char* str);
+DLLEXPORT char      uprlwr_char(char prev, char ch);
+DLLEXPORT char *    uprlwr_str(char* str);
 DLLEXPORT char      exascii_to_ascii_char(uchar ch);
 DLLEXPORT char *    convert_ansi(const char* src, char* dest, size_t, int width, bool ice_color);
 DLLEXPORT char *    strip_ansi(char* str);

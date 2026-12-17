@@ -61,6 +61,34 @@ char* remove_ctrl_a(const char *str, char *dest)
 	return dest;
 }
 
+/****************************************************************************/
+/* Upper/lower case (K_UPRLWR): 'ch' in upper case when it starts a word	*/
+/* (follows 'prev' of '\0', space, '-', '.' or '_'), lower case otherwise	*/
+/* Characters above ASCII are left as is									*/
+/****************************************************************************/
+char uprlwr_char(char prev, char ch)
+{
+	if (ch & 0x80)
+		return ch;
+	if (prev == '\0' || prev == ' ' || prev == '-' || prev == '.' || prev == '_')
+		return toupper(ch);
+	return tolower(ch);
+}
+
+/****************************************************************************/
+/* Converts 'str' in place to upper/lower case, as uprlwr_char() does		*/
+/****************************************************************************/
+char* uprlwr_str(char* str)
+{
+	char prev = '\0';
+
+	for (char* p = str; *p != '\0'; ++p) {
+		*p = uprlwr_char(prev, *p);
+		prev = *p;
+	}
+	return str;
+}
+
 char* strip_ctrl(const char *str, char* dest)
 {
 	int i, j;

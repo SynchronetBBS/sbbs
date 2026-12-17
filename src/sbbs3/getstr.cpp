@@ -648,13 +648,8 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 				}
 				if (ch == ' ' && (mode & K_TRIM) && i && str1[i - 1] == ' ')
 					continue;
-				if ((mode & K_UPRLWR) && !(ch & 0x80)) {
-					if (!i || (i && (str1[i - 1] == ' ' || str1[i - 1] == '-'
-					                 || str1[i - 1] == '.' || str1[i - 1] == '_')))
-						seq[0] = toupper(ch);
-					else
-						seq[0] = tolower(ch);
-				}
+				if (mode & K_UPRLWR)
+					seq[0] = uprlwr_char(i ? str1[i - 1] : '\0', ch);
 				if (!insert_bytes(seq, seqlen, /* may_overwrite: */ true))
 					outchar(BEL);   /* Added at Angus McLeod's request */
 				break;

@@ -664,6 +664,10 @@
 - The logon questions (read your mail, search all groups for new messages
   or messages to you) are set off from what precedes them by one blank line,
   with no blank lines between them
+- Fix: a new user name offered from the `Login:` prompt (or supplied by the
+  SSH or RLogin client) kept its case when accepted, even with Force
+  Upper/Lower Case enabled; it is now converted (e.g. "the surgeon general"
+  becomes "The Surgeon General")
 - Fix: setting your real name to your own alias, or your alias to your own
   real name (or changing only its case), in your personal info was refused
   as a name already in use

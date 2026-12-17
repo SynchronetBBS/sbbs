@@ -78,6 +78,8 @@ bool sbbs_t::newuser()
 	}
 	SAFECOPY(useron.alias, rlogin_name);
 	truncsp(useron.alias);
+	if (!(cfg.uq & UQ_NOUPRLWR))
+		uprlwr_str(useron.alias);
 
 	/* Sets defaults per sysop config */
 	SAFECOPY(useron.host, client_name);  /* hostname or CID name */
