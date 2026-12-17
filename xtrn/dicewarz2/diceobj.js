@@ -240,6 +240,7 @@ function Menu(items,frame,hk_color,text_color)
 {								
 	this.items=[];
 	this.frame=frame;
+	this.hotspots=true;
 	this.hk_color=hk_color;
 	this.text_color=text_color;
 	
@@ -260,11 +261,22 @@ function Menu(items,frame,hk_color,text_color)
 	}
 	this.draw=function() {
 		var str="";
+		/* each item is a hot spot for its key, where it sits on the bar
+		   (not while chatting: a click would type the key) */
+		if(this.hotspots)
+			clearHotspots();
+		var x=this.frame.x;
 		for(var _i in this.items) {
 			var i = this.items[_i];
-			if(i.enabled==true) str+=i.text + " ";
-		this.frame.clear();
+			if(i.enabled==true) {
+				var len=console.strlen(i.text);
+				if(this.hotspots)
+					addHotspot(_i,x,x+len-1,this.frame.y);
+				x+=len+1;
+				str+=i.text + " ";
+			}
 		}
+		this.frame.clear();
 		this.frame.putmsg(str);
 	}
 	

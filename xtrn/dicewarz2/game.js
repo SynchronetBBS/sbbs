@@ -12,6 +12,85 @@ var promptFrame = new Frame(10,24,70,1,BG_BROWN|WHITE,frame);
 var input = new InputLine(inputFrame);
 var	chat = new JSONChat(user.number,undefined,serverAddr,serverPort);
 var useralias = user.alias.replace(/\./g,"_");
+var helpFrame = new Frame(1,1,80,24,BG_BLACK|LIGHTGRAY,frame);
+var helpInfoBar = new Frame(1,24,80,1,BG_BLUE|YELLOW,helpFrame);
+var HELP_BAR = "Commands: UP, DOWN, HOME, END, Q";
+/* how long the input loops wait for a key before checking for updates (ms):
+   a key ends the wait at once, so this only delays updates */
+var POLL_INTERVAL = 250;
+input.timeout = POLL_INTERVAL;
+
+/* The mouse is optional: a Synchronet without mouse support (before v3.18)
+   gets keyboard-only play, every hot spot call below doing nothing. */
+var MOUSE = typeof require == "function" && typeof console.add_hotspot == "function"
+	&& typeof CON_MOUSE_CLK_PASSTHRU != "undefined"
+	&& file_exists(system.exec_dir + "load/mouse_getkey.js");
+if(MOUSE)
+	require("mouse_getkey.js","mouse_getkey");
+var hotspots = [];
+
+function clearHotspots()
+{
+	hotspots = [];
+	if(MOUSE)
+		console.clear_hotspots();
+}
+/* a hot spot for key on row y, columns min_x through max_x (all 1-based) */
+function addHotspot(key, min_x, max_x, y)
+{
+	if(!MOUSE)
+		return;
+	hotspots.push({min_x:min_x, max_x:max_x, y:y});
+	console.add_hotspot(key, false, min_x - 1, max_x - 1, y - 1);
+}
+/* wait up to POLL_INTERVAL for a key or a mouse click: returns {key,click},
+   click being a released left (button 0) or right (button 2) mouse button
+   with 1-based screen coordinates; a click on a hot spot arrives as its key */
+function getInput()
+{
+	if(!MOUSE)
+		return {key:console.inkey(K_NOCRLF|K_NOSPIN|K_NOECHO, POLL_INTERVAL), click:null};
+	if(!console.mouse_mode)	/* off after the hot spots are cleared */
+		console.mouse_mode = true;
+	var passthru = CON_MOUSE_CLK_PASSTHRU|CON_MOUSE_REL_PASSTHRU;
+	console.status |= passthru;
+	var mk = mouse_getkey(K_NOCRLF|K_NOSPIN|K_NOECHO, POLL_INTERVAL, true);
+	console.status &= ~passthru;
+	var m = mk.mouse;
+	if(!m)
+		return {key:mk.key, click:null};
+	if(!m.release || m.motion || (m.button != 0 && m.button != 2))
+		return {key:"", click:null};
+	/* the release of a click on a hot spot is passed through as well as
+	   the hot spot's key: the key is what counts */
+	for(var i in hotspots) {
+		var h = hotspots[i];
+		if(m.y == h.y && m.x >= h.min_x && m.x <= h.max_x)
+			return {key:"", click:null};
+	}
+	return {key:"", click:m};
+}
+/* the next key for a menu loop: through getInput() for hot keys (a click
+   that isn't on a hot spot would otherwise arrive as ESC, i.e. quit), the
+   InputLine while chatting (the mouse is off then) */
+function getMenuKey(hotkeys)
+{
+	if(!hotkeys)
+		return input.getkey(false);
+	var key = getInput().key;
+	return key ? key : undefined;
+}
+/* wait for a key or a click */
+function waitInput()
+{
+	while(bbs.online && !js.terminated) {
+		var inp = getInput();
+		if(inp.key || inp.click)
+			return inp;
+		frame.cycle();
+	}
+	return {key:"", click:null};
+}
 
 function open() {
 	console.clear();
@@ -48,8 +127,57 @@ function splash(file) {
 		splash.gotoxy(1,24);
 		splash.center("\1n\1c[\1hPress any key to continue\1n\1c]");
 		splash.draw();
-		console.getkey(K_NOECHO|K_NOSPIN);
+		waitInput();
 		splash.delete();
+	}
+}
+function loadInstructions() {
+	helpInfoBar.putmsg(HELP_BAR);
+	var f=new File(root+settings.help_file);
+	if (!f.open("r", true)) {
+		log(LOG_INFO, "error opening help file: " + f.name);
+		return false;
+	}
+	var lines=f.readAll();
+	f.close();
+	while(lines.length > 0) {
+		helpFrame.putmsg(lines.shift() + "\r\n");
+	}
+}
+/* show the help (from the lobby or a game), then the menu's hot spots again */
+function viewInstructions(menu) {
+
+	helpFrame.scrollTo(0,0);
+	helpFrame.open();
+	clearHotspots();
+	var q = helpInfoBar.x + HELP_BAR.lastIndexOf("Q");
+	addHotspot("Q", q, q, helpInfoBar.y);
+	
+	while(!js.terminated && bbs.online) {
+		helpFrame.cycle();
+		var inp = getInput();
+		var cmd = inp.key.toUpperCase();
+		if(inp.click && inp.click.button == 0)
+			cmd = "Q";	/* a click closes it too */
+		switch(cmd) {
+			case KEY_UP:
+				helpFrame.scroll(0,-1);
+				break;
+			case KEY_DOWN:
+				helpFrame.scroll(0,1);
+				break;
+			case KEY_HOME:
+				helpFrame.pageup();
+				break;
+			case KEY_END:
+				helpFrame.pagedown();
+				break;
+			case "\x1b":
+			case "Q":
+				helpFrame.close();
+				menu.draw();
+				return;
+		}
 	}
 }
 function submitMessage(f,msg) {
@@ -71,8 +199,6 @@ function lobby() {
 	var chatFrame=new Frame(2,16,78,8,BG_BLACK|LIGHTGRAY,frame);
 	var scoreFrame=new Frame(5,5,70,15,BG_BLUE|YELLOW,frame);
 	var infoFrame=new Frame(20,8,40,10,BG_BLUE,frame);
-	var helpFrame = new Frame(1,1,80,24,BG_BLACK|LIGHTGRAY,frame);
-	var helpInfoBar = new Frame(1,24,80,1,BG_BLUE|YELLOW,helpFrame);
 	var channel="#dicewarz2";
 	var menu,menuFrame;
 
@@ -104,7 +230,7 @@ function lobby() {
 		var hotkeys=true;
 		while(!js.terminated) {
 			cycle();
-			var cmd=input.getkey(hotkeys);
+			var cmd=getMenuKey(hotkeys);
 			if(typeof cmd == "object") {
 				log(LOG_DEBUG,JSON.stringify(cmd));
 				cmd = cmd.key;
@@ -137,13 +263,15 @@ function lobby() {
 					selectGame();
 					break;
 				case "H":
-					viewInstructions();
+					viewInstructions(menu);
 					break;
 				case "B":
 					createNewGame();
 					break;
 				case "C":
 					input.frame.top();
+					menu.hotspots=false;
+					clearHotspots();
 					hotkeys=false;
 					break;
 				case "\x1b":
@@ -164,6 +292,8 @@ function lobby() {
 				}
 				else {
 					menu.frame.top();
+					menu.hotspots=true;
+					menu.draw();
 					hotkeys=true;
 				}
 			}
@@ -265,7 +395,7 @@ function lobby() {
 				scoreFrame.end();
 				scoreFrame.center("\1r\1h<SPACE to continue>");
 				scoreFrame.draw();
-				while(console.getkey(K_NOCRLF|K_NOECHO) !== " ");
+				waitSpace();
 				scoreFrame.clear();
 			}
 			if(count++%scores_per_page == 0) {
@@ -292,46 +422,14 @@ function lobby() {
 		scoreFrame.end();
 		scoreFrame.center("\1r\1h<SPACE to continue>");
 		scoreFrame.draw();
-		while(console.getkey(K_NOCRLF|K_NOECHO) !== " ");
+		waitSpace();
 	}
-	function loadInstructions() {
-		helpInfoBar.putmsg("Commands: UP, DOWN, HOME, END, Q");
-		var f=new File(root+settings.help_file);
-		if (!f.open("r", true)) {
-			log(LOG_INFO, "error opening help file: " + f.name);
-			return false;
-		}
-		var lines=f.readAll();
-		f.close();
-		while(lines.length > 0) {
-			helpFrame.putmsg(lines.shift() + "\r\n");
-		}
-	}
-	function viewInstructions() {
-
-		helpFrame.scrollTo(0,0);
-		helpFrame.open();
-		
-		while(!js.terminated) {
-			helpFrame.cycle();
-			var cmd = console.getkey(K_NOSPIN|K_NOECHO|K_UPPER);
-			switch(cmd) {
-				case KEY_UP:
-					helpFrame.scroll(0,-1);
-					break;
-				case KEY_DOWN:
-					helpFrame.scroll(0,1);
-					break;
-				case KEY_HOME:
-					helpFrame.pageup();
-					break;
-				case KEY_END:
-					helpFrame.pagedown();
-					break;
-				case "Q":
-					helpFrame.close();
-					return;
-			}
+	/* for SPACE or a click */
+	function waitSpace() {
+		while(bbs.online && !js.terminated) {
+			var inp=waitInput();
+			if(inp.key == " " || inp.click)
+				return;
 		}
 	}
 	function wrap(f,msg,lst) {
@@ -451,6 +549,7 @@ function lobby() {
 			if(data.games[num]) {
 				if(data.games[num].status>=0) {
 					playGame(num);
+					menu.draw();	/* the lobby's hot spots again */
 					return true;
 				} else {
 					infoFrame.open();
@@ -558,6 +657,7 @@ function lobby() {
 		
 		if(single_player) {
 			playGame(gameNumber);
+			menu.draw();	/* the lobby's hot spots again */
 			return true;
 		}
 		return false;
@@ -570,9 +670,25 @@ function lobby() {
 		promptFrame.putmsg(string);
 		promptFrame.draw();
 		
+		/* the answers in a "[y/N]" are hot spots */
+		clearHotspots();
+		var answers=strip_ctrl(string).match(/\[([yn])\/([yn])\]/i);
+		if(answers) {
+			var col=promptFrame.x+strip_ctrl(string).indexOf(answers[0])+1;
+			addHotspot(answers[1].toUpperCase(),col,col,promptFrame.y);
+			addHotspot(answers[2].toUpperCase(),col+2,col+2,promptFrame.y);
+		}
+		var any_key=/press any key/i.test(string);
 		var cmd="";
-		while(!js.terminated) {
-			var k = console.getkey(K_NOECHO|K_NOCRLF|K_UPPER|K_NOSPIN);
+		while(!js.terminated && bbs.online) {
+			var inp = getInput();
+			var k = inp.key.toUpperCase();
+			if(inp.click && any_key)
+				k = "\r";
+			if(!k) {
+				cycle();
+				continue;
+			}
 			if(hotkeys) { 
 				cmd = k;
 				break;
@@ -586,6 +702,7 @@ function lobby() {
 		}
 		if(!keepOpen)
 			promptFrame.close();
+		menu.draw();
 		return cmd;
 	}
 	function numberPrompt(string, append, keepOpen) {
@@ -595,6 +712,7 @@ function lobby() {
 			promptFrame.open();
 		promptFrame.putmsg(string);
 		promptFrame.draw();
+		clearHotspots();	/* mouse off: a click would type digits */
 		
 		var cmd=[];
 		while(!js.terminated) {
@@ -616,6 +734,7 @@ function lobby() {
 		}
 		if(!keepOpen)
 			promptFrame.close();
+		menu.draw();
 		return cmd.join("");
 	}	
 	open();
@@ -702,7 +821,7 @@ function playGame(gameNumber) {
 		
 		while(!js.terminated) {
 			cycle();
-			var cmd=input.getkey(hotkeys);
+			var cmd=getMenuKey(hotkeys);
 			if(cmd === undefined)
 				continue;
 			switch(cmd) {
@@ -722,8 +841,8 @@ function playGame(gameNumber) {
 			if(hotkeys) {
 				if(menu.items[cmd.toUpperCase()] && menu.items[cmd.toUpperCase()].enabled) {
 					switch(cmd.toUpperCase()) {
-					case "I":
-						viewInstructions();
+					case "H":
+						viewInstructions(menu);
 						break;
 					case "T":
 						takeTurn();
@@ -739,6 +858,8 @@ function playGame(gameNumber) {
 						break;
 					case "C":
 						input.frame.top();
+						menu.hotspots=false;
+						clearHotspots();
 						hotkeys=false;
 						break;
 					case "R":
@@ -757,6 +878,8 @@ function playGame(gameNumber) {
 				}
 				else {
 					menu.frame.top();
+					menu.hotspots=true;
+					menu.draw();
 					hotkeys=true;
 				}
 			}
@@ -1018,9 +1141,23 @@ function playGame(gameNumber) {
 		if(yoffset>0) 
 			cursor.move(0,1);
 		
-		while(1) {
+		while(bbs.online && !js.terminated) {
 			var xoffset=posx%2;
-			var cmd=console.inkey(K_NOCRLF|K_NOSPIN|K_NOECHO|K_UPPER,5);
+			var inp=getInput();
+			var cmd=inp.key.toUpperCase();
+			if(inp.click) {
+				/* a click picks a territory; a right-click stops attacking */
+				drawSector(map,posx,posy);
+				if(inp.click.button!=0)
+					return false;
+				var sector=sectorAt(inp.click.x,inp.click.y);
+				if(sector)
+					return new Coords(sector.x,sector.y,1);
+				coords=getxy(posx,posy);
+				cursor.moveTo(coords.x+2,coords.y+2+(yoffset>0?1:0));
+				cycle();
+				continue;
+			}
 			if(cmd) {
 				drawSector(map,posx,posy);
 				switch(cmd) {
@@ -1123,7 +1260,25 @@ function playGame(gameNumber) {
 			}
 			cycle();
 		}
-		
+		return false;
+	}
+	/* the land sector under screen position (sx,sy), if any (see getxy()) */
+	function sectorAt(sx,sy) {
+		var lx=sx-gameFrame.x;
+		var ly=sy-gameFrame.y;
+		if(lx<0 || ly<0)
+			return null;
+		/* a sector's center column is 2x+1; its sides are shared */
+		var candidates=(lx%2) ? [(lx-1)/2] : [lx/2, lx/2-1];
+		for(var c in candidates) {
+			var x=candidates[c];
+			if(x<0 || !map.grid[x])
+				continue;
+			var y=Math.floor((ly-(x%2))/2);
+			if(y>=0 && map.grid[x][y]!==undefined && map.grid[x][y]!==null)
+				return {x:x, y:y};
+		}
+		return null;
 	}
 
 	/* display shit */

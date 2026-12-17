@@ -12,6 +12,9 @@ server_file.close();
 
 var client=new JSONClient(serverAddr,serverPort);
 var oldpass = console.ctrlkey_passthru;
+/* restore the mouse even if the script is ended by exit() or a hang-up */
+if(typeof console.clear_hotspots == "function")
+	js.on_exit("console.clear_hotspots(); console.mouse_mode=" + console.mouse_mode);
 
 /*
 if(autoUpdate) {
