@@ -422,6 +422,7 @@ typedef struct js_callback {
 
 class Terminal;
 struct lightbar;
+struct marquee;
 struct hint_field;
 
 enum marquee_style {
