@@ -24,6 +24,7 @@
 #include "sbbs.h"
 #include "termaudio.h"
 #include "telnet.h"
+#include "petdefs.h"
 #include "ssl.h"
 
 extern "C" void client_on(SOCKET sock, client_t* client, BOOL update);
@@ -687,6 +688,7 @@ bool sbbs_t::answer()
 		}
 		if (autoterm & PETSCII) {
 			SAFECOPY(terminal, "PETSCII");
+			term_out(PETSCII_UPPERLOWER); // main.cpp sends it too soon for SSH
 			reset_pause();
 			cls();
 			show_notice();
