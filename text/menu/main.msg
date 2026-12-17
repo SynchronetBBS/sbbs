@@ -5,7 +5,7 @@
 b³ hcRnb³ @BAR:R@w@Read@ @MessageNoun@ prompt@BAR@ @POS:28@bÀÄÄÙ @POS:35@hc* n@List@ sub-boards @POS:56@bÀÄÄÙ
 ³ hcLnb³ @BAR:L@w@List@/@View@ @MessagesNoun@@BAR@ @POS:34@hc/* n@List@ groups @POS:57@bþhþ wOther Commands
 nb³ hcVnb³ @BAR:V@w@View@/Vote-in Polls@BAR@ @POS:30@hc{ } @POS:35@w# n@Select@ sub-board @POS:56@hbÚnbÄÄ¿
-³ hcQnb³ @BAR:Q@wQWK packet @Transfer@@BAR@ @POS:30@hc[ ] w/# n@Select@ group @POS:56@b³ hcDnb³ @BAR:D@wDefault @UserNoun@ config@BAR@
+³ hcQnb³ @BAR:Q@wQWK packet @Transfer@@BAR@ @POS:30@hc[ ] w/# n@Select@ group @POS:56@b³ hcDnb³ @BAR:D@w@UserNoun@ settings@BAR@
 b³ hcPnb³ @BAR:P@w@PostVerb@ msg@BAR@  @BAR:/P@hc/Pnoll@BAR@  @BAR:/M@hc/Mneme@BAR@ @POS:56@b³ hc&nb³ @BAR:&@w@MessageNoun@ scan config@BAR@
 b³ hcAnb³ @BAR:A@w@PostVerb@ auto-message@BAR@ @POS:29@bþhþ wGo to @POS:56@nb³ hcUnb³ @BAR:U@w@UserNoun@ lists@BAR@
 bÀÄÄÙ–hÚnbÄÄ¿—³ hcInb³ @BAR:I@wInformation@BAR@

@@ -17,5 +17,5 @@
 HB @BAR:X@[CXB]ternal programs@BAR@N@POS:26@@SYSONLY@HB@BAR:!@Sysop [C!B]menu@BAR@N@SYSONLY@
 HB @BAR:C@[CCB]hat @Section@@BAR@
 HB @BAR:G@[CGB]eneral @Text@ @FileNoun@ @Area@@BAR@
-HB @BAR:D@[CDB]isplay/change your configuration@BAR@
+HB @BAR:D@[CDB]isplay/change your settings@BAR@
 
