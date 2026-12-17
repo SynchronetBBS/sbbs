@@ -1242,9 +1242,15 @@ cd "<sbbs>/exec" && for f in *.js; do grep -qE '\b(bbs|console)\.' "$f" || echo 
 
 ## Writing tests in exec/tests/
 
-Synchronet ships a tiny harness at `exec/tests/test.js` (jsexec-only; no
-separate runner). Layout: `exec/tests/<category>/<name>.js`; `test.js` walks the
-tree depth-first and runs every `.js`.
+Synchronet ships a tiny harness at `exec/tests/test.js` (no separate runner).
+Layout: `exec/tests/<category>/<name>.js`; `test.js` walks the tree
+depth-first and runs every `.js`.
+
+**CI runs the whole tree under two runtimes, not one:** the
+`jsexec-testsuite` jobs (jsexec, Unix and Windows) and the
+`jsdoor-testsuite` jobs (**jsdoor**, the door runtime, every Unix platform).
+A test that passes under jsexec locally can still fail CI under jsdoor; see
+"Tests under jsdoor" below.
 
 - **Pass** = runs to completion without throwing. **Fail** = throws,
   `exit(nonzero)`, or returns an `instanceof Error`. No `assert()` framework —
@@ -1298,8 +1304,49 @@ the one an older install lacks.
 - Reproduce CI before pushing: copy `ctrl/` aside, point `[dir] exec=` in its
   `main.ini` at an older checkout (a `git worktree` of `origin/master`), create
   its `temp/`, and run `jsexec -c <that ctrl> -n exec/tests/<cat>/x.js`.
-  Stock-library bare names (`sbbsdefs.js`) are fine; only files new in the
-  change are at risk.
+  Under jsexec, stock-library bare names (`sbbsdefs.js`) are fine; only
+  files new in the change are at risk. **Under jsdoor no bare name resolves,
+  stock or new** (next section).
+
+### Tests under jsdoor: bare names fail, so skip terminal-server tests there
+
+The `jsdoor-testsuite` CI job runs `SBBSCTRL=./ctrl <build>/jsdoor -S -f
+exec/tests/test.js` from a fresh `ci-test` tree. jsdoor cannot resolve a
+library by bare name at all, so `require("sbbsdefs.js", ...)` or
+`load("smbdefs.js")` throws `can't open sbbsdefs.js: No such file or
+directory`. That includes the bare `require()`s **inside the module under
+test**: `login.js`, `newuser_info.js` and `load/user_info_prompts.js` all do
+it, so loading one of them by path from the test doesn't help.
+
+- A test of terminal-server code (login, new-user and logon modules, the
+  user-info prompts, anything driven by a stubbed `bbs`/`console`) gets a
+  `skipif` in its category containing `jsdoor_revision !== undefined`
+  (precedent: `system/`, `user/`, `select_item/`, `login/`, `newuser_info/`,
+  `user_info_prompts/`). Under jsexec `jsdoor_revision` is undeclared, the
+  `ReferenceError` is caught by `test.js`, and the tests run.
+- A test meant to run under both loads every library by path,
+  `js.exec_dir + "../../load/foo.js"` (e.g. `listfiles/lib.js`,
+  `confirm_prompt/upgrade.js`), and must not load a module that itself
+  requires by bare name.
+- Missed 2026-12-17: four new tests (`login/offer_newuser.js`,
+  `newuser_info/files.js`, `user_info_prompts/*.js`) passed every local
+  jsexec run, were pushed, and failed `debian-arm64 jsdoor-testsuite`.
+
+**Before pushing a new test category, run it under both runtimes from a copy
+of the tree laid out like CI** (cwd = tree root, relative `SBBSCTRL`):
+
+```bash
+T=<scratch>/ci && rm -rf $T && mkdir -p $T && cd $T
+cp -r ~/sbbs/ctrl ctrl && cp -rL ~/sbbs/exec exec
+B=~/sbbs/src/sbbs3/gcc.linux.x64.exe.debug   # a build dir with both jsexec and jsdoor
+SBBSCTRL=./ctrl $B/jsexec -U -S -f exec/tests/test.js <cat>
+SBBSCTRL=./ctrl $B/jsdoor -S -f exec/tests/test.js <cat>
+```
+
+`cp -rL` turns symlinks into files, so `file_islink.js` fails in that copy
+(and the socket-callback tests may too); only the category you are adding
+matters. Running from `~/sbbs/exec` with `SBBSCTRL=$HOME/sbbs/ctrl`, the
+usual local command, reproduces neither failure.
 
 ### Syntax-checking / testing a module that acts at load time
 
