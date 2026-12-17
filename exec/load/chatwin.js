@@ -1,12 +1,13 @@
 /*
-	Chess chat window and JSON service link
+	Chat window and JSON service link, for Sea-Battle and JS Chess
 
-	Provides the windowed chat API Chess was written against (the
+	Provides the windowed chat API those games were written against (the
 	long-gone chateng.js: chat.chatroom, chat.input_line, joinChan/partChan,
 	and the Chat(key,engine) keystroke handler), backed by a JSONClient
 	connection to the JSON service.  Chat messages use the service's
 	built-in "chat" scope, in the same format JSONChat uses; game packets
-	(scope "chess") are queued in engine.packets for the game to process.
+	(in the game's own scope, given to ChatEngine) are queued in
+	engine.packets for the game to process.
 */
 
 var CHATWIN_LOCAL_COLOR =	"\1n\1g";
@@ -25,8 +26,8 @@ function ChatEngine(client, scope)
 {
 	this.client = client;
 	this.scope = scope;
-	this.chatroom = new ChatRoom();
-	this.input_line = new InputLine();
+	this.chatroom = new ChatWinRoom();
+	this.input_line = new ChatWinInputLine();
 	this.channels = {};
 	this.packets = [];
 	this.table = undefined;		/* game location the user is subscribed to */
@@ -194,7 +195,7 @@ function ChatEngine(client, scope)
 	}
 }
 
-function ChatRoom()
+function ChatWinRoom()
 {
 	this.x = 1;
 	this.y = 1;
@@ -273,7 +274,7 @@ function ChatRoom()
 	this.redraw = this.draw;
 }
 
-function InputLine()
+function ChatWinInputLine()
 {
 	this.x = 1;
 	this.y = 1;

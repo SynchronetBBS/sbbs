@@ -12,7 +12,7 @@ load("scrollbar.js");
 //load("helpfile.js"); //TODO: write instructions
 var root=js.exec_dir;
 var chessroot=root;
-load(root + "chatwin.js");
+load("chatwin.js");
 load(root + "chessbrd.js");
 load(root + "menu.js");
 

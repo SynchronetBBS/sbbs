@@ -12,7 +12,7 @@ load("scrollbar.js");
 
 var root=js.exec_dir;
 
-load(root + "chatwin.js");
+load("chatwin.js");
 load(root + "battle.js");
 load(root + "menu.js");
 
