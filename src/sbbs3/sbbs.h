@@ -871,6 +871,8 @@ public:
 	bool animation(void);
 	bool pulsing(uint fg);
 	uint highlight_fg(uint color, uint bg);
+	uint glint_highlight(uint atr, uint color);
+	uint glint_neighbor(uint atr);
 	bool glint_end(uint glint_attr, unsigned period = 0, int hold = -1);
 	bool sparkle_end(uint sparkle_attr, unsigned period = 0, int hold = -1);
 	bool glint_recorded(struct marquee& m, bool blanks = false);

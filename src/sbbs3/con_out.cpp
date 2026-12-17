@@ -1799,6 +1799,41 @@ uint sbbs_t::highlight_fg(uint color, uint bg)
 	return BLACK;
 }
 
+// A PETSCII terminal shows a cell with a background color reversed, in that
+// color, without its foreground color: a glint has to change the background
+static bool shown_reversed(Terminal* term, uint a)
+{
+	return term->charset() == CHARSET_PETSCII && !(a & REVERSED) && (a & (0x70 | BG_BRIGHT));
+}
+
+// Cell attribute 'a', highlighted in 'color' (a foreground color)
+uint sbbs_t::glint_highlight(uint a, uint color)
+{
+	if (!shown_reversed(term, a))
+		return (a & ~0x0f) | highlight_fg(color, (a >> 4) & 0x07);
+	uint shown = ((a >> 4) & 0x07) | ((a & BG_BRIGHT) ? HIGH : 0);
+	const uint choices[] = { color & 0x0f, WHITE | HIGH, YELLOW | HIGH };
+	uint c = choices[0];
+	for (uint choice : choices) {
+		if (choice != shown && choice != BLACK) {
+			c = choice;
+			break;
+		}
+	}
+	return (a & ~(0x70 | BG_BRIGHT)) | ((c & 0x07) << 4) | ((c & HIGH) ? BG_BRIGHT : 0);
+}
+
+// Cell attribute 'a' brightened, or dimmed if already bright, next to a glint's highlight
+uint sbbs_t::glint_neighbor(uint a)
+{
+	if (shown_reversed(term, a)) {
+		if ((a ^ BG_BRIGHT) & (0x70 | BG_BRIGHT))   // not dimmed to black (no longer reversed)
+			a ^= BG_BRIGHT;
+	} else if (((a ^ HIGH) & 0x0f) != ((a >> 4) & 0x07))   // e.g. not dark gray dimmed to black on black
+		a ^= HIGH;
+	return a;
+}
+
 /****************************************************************************/
 /* Steps each marquee whose step is due, leaving the cursor, attribute and	*/
 /* line counter as they were												*/
@@ -1844,11 +1879,10 @@ void sbbs_t::sparkle_step(struct marquee& m)
 	uint a = m.attrs[m.spark];
 	char ch = m.text[m.spark];
 	if (m.offset < SPARKLE_FRAMES) {    // (the last frame redraws it as it was)
-		uint bg = (a >> 4) & 0x07;
-		uint fg = highlight_fg(m.glint_attr, bg);
-		if (fg == (a & 0x0f))   // already that bright: white, or yellow if already white
-			fg = highlight_fg((fg == (WHITE | HIGH)) ? (YELLOW | HIGH) : (WHITE | HIGH), bg);
-		a = (a & ~0x0f) | fg;
+		uint lit = glint_highlight(a, m.glint_attr);
+		if (lit == a)   // already that bright: white, or yellow if already white
+			lit = glint_highlight(a, ((a & 0x0f) == (WHITE | HIGH)) ? (YELLOW | HIGH) : (WHITE | HIGH));
+		a = lit;
 		ch = star[m.offset - 1];
 	}
 	marquee_move(term, m.x + (unsigned)m.spark, m.y);
@@ -1932,12 +1966,10 @@ void sbbs_t::marquee_step(void)
 			for (size_t cell = first; cell <= last; ++cell) {
 				size_t i = m.sparkle ? m.width - 1 - cell : cell; // the cell's place in the sweep
 				uint   a = m.attrs[cell];
-				uint   bg = (a >> 4) & 0x07;
 				if (i == m.offset)
-					a = (a & ~0x0f) | highlight_fg(m.glint_attr, bg);
-				else if ((i + 1 == m.offset || i == m.offset + 1)
-				         && ((a ^ HIGH) & 0x0f) != bg)     // e.g. not dark gray dimmed to black on black
-					a ^= HIGH;  // brightened, or dimmed if already bright
+					a = glint_highlight(a, m.glint_attr);
+				else if (i + 1 == m.offset || i == m.offset + 1)
+					a = glint_neighbor(a);
 				attr(a);
 				cp437_out(m.text[cell]);
 			}
