@@ -88,7 +88,7 @@ for(var c=0; c < options.login_prompts; c++) {
 		&& !/^\d+$/.test(str)
 		&& bbs.check_name(str)
 		&& !console.noyes(format(options.offer_newuser_prompt
-			|| "\x01?\x01n\x01c\x01hCreate a new account named \x01w%s\x01c", str))) {
+			|| "\x01?Create a new account with the login ID '%s'", str))) {
 		bbs.rlogin_name = str;	// the default user name of the new account
 		if(bbs.newuser()) {
 			bbs.logon();

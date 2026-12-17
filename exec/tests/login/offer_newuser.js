@@ -68,7 +68,7 @@ function run(opts)
 }
 
 var r = run({ names: ["Yumyum96"], answer_yes: true, newuser_ok: true });
-check("offer prompt", r.offers, ["Create a new account named Yumyum96"]);
+check("offer prompt", r.offers, ["Create a new account with the login ID 'Yumyum96'"]);
 check("registers with the typed name", r.newuser_names, ["Yumyum96"]);
 check("logs on after registering", r.logged_on, true);
 
