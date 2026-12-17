@@ -639,6 +639,10 @@
   turning off the Guest "Use automatic terminal type detection?" question
   (`autoterm = false` in `[logon:guest_prompts]` of `modopts.ini`) no longer
   brings up the "Does your terminal support ANSI?" question instead
+- Fix: the stock `modopts.ini` listed the new user IBM extended ASCII
+  (CP437) question's option as `exascii` in `[newuser_prompts]`, a key that
+  no release has read; it is now `charset`, so `charset = false` turns the
+  question off
 - Fix: log-off now clears the shared Guest account's e-mail address and
   location (as it already did the name), so a Guest's answers are no longer
   shown for later Guests who skip or aren't asked those questions
