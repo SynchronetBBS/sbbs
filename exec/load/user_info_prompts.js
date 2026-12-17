@@ -3,6 +3,7 @@
 
 require("userdefs.js", "USER_AUTOTERM");
 require("sbbsdefs.js", "UQ_ALIASES");
+require("smbdefs.js", "NET_INTERNET");
 require("key_defs.js", "KEY_DEL");
 require("gettext.js", "gettext");
 
@@ -608,6 +609,23 @@ function netmail_supported(user)
 		&& (typeof system.check_netmail_addr !== "function" || system.check_netmail_addr(user.netmail)));
 }
 
+// Why a network mail address can't be used, per the 'netmail_type'
+// option ([user_info_prompts] in modopts.ini): any (the default), supported
+// (a NetMail address format this system supports) or internet (an Internet
+// e-mail address); "" when it can be used
+function netmail_type_problem(netmail)
+{
+	var type = String(load("modopts.js", "user_info_prompts", "netmail_type", "any")).toLowerCase();
+	if (type == "internet") {
+		if (netaddr_type(netmail) != NET_INTERNET)
+			return gettext("An Internet e-mail address (user@domain) is required.") + "\r\n";
+	} else if (type == "supported") {
+		if (!system.check_netmail_addr(netmail))
+			return format(bbs.text(bbs.text.InvalidNetMailAddr), netmail);
+	}
+	return "";
+}
+
 function get_netmail(user)
 {
 	if (!user)
@@ -631,6 +649,11 @@ function get_netmail(user)
 			|| ((system.newuser_questions & UQ_DUPNETMAIL) && bbs.matchuserdata(U_NETMAIL, netmail)))
 			ask_to_cancel(bbs.text(bbs.text.YouCantUseThatNetmail));
 		else {
+			var problem = netmail_type_problem(netmail);
+			if (problem) {
+				ask_to_cancel(problem);
+				continue;
+			}
 			user.netmail = netmail;
 			break;
 		}

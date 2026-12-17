@@ -647,6 +647,10 @@
   registration ("Create a new account named ...?", default No), unless
   Always Prompt for Password is set or the system is closed to new users;
   `offer_newuser = false` in `[login]` of `modopts.ini` turns it off
+- New `netmail_type` option in `[user_info_prompts]` of `modopts.ini`:
+  `supported` accepts only NetMail address formats the system supports,
+  `internet` only Internet e-mail addresses, wherever a user enters their
+  network mail address (default `any`, as before)
 - Fix: log-off now clears the shared Guest account's e-mail address and
   location (as it already did the name), so a Guest's answers are no longer
   shown for later Guests who skip or aren't asked those questions
