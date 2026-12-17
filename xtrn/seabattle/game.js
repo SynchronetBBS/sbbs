@@ -45,6 +45,63 @@ function getInput()
 	return {key:"", click:null};
 }
 
+/* wait for a key or a click, keeping up with the chat meanwhile */
+function waitKey()
+{
+	console.putmsg("\r\n\1n\1c[\1hPress any key to continue\1n\1c]");
+	while(bbs.online) {
+		var input=getInput();
+		if(input.key || input.click) break;
+		chat.cycle();
+	}
+}
+function helpScreen()
+{
+	console.clear(ANSI_NORMAL);
+	console.putmsg(
+		"\1h\1cSEA-BATTLE\1n\r\n" +
+		"\1h\1yThe lobby\1n\r\n" +
+		"  Type to chat; \1h[Enter]\1n sends.  \1h[/]\1n opens the menu (on an empty chat line):\r\n" +
+		"  \1hSelect Game\1n sits at a table, by number   \1hNew Game\1n  opens a table\r\n" +
+		"  \1hRankings\1n    lists players' records        arrows    scroll the tables\r\n" +
+		"  Click a table to sit at it.  \1h[Esc]\1n leaves the game.\r\n\r\n" +
+		"\1h\1yPlaying\1n\r\n" +
+		"  Each fleet has a carrier (5 squares), a battleship (4), two cruisers (3)\r\n" +
+		"  and a destroyer (2).  \1hPlace Ships\1n: move a ship with the arrows or number\r\n" +
+		"  pad, \1h[Space]\1n turns it, \1h[Enter]\1n places it (or click; right-click turns).\r\n" +
+		"  Once both fleets are placed, take turns firing.  On your turn, aim with the\r\n" +
+		"  arrows, or a column number (\1h1\1n-\1h0\1n) and row letter (\1hA\1n-\1hJ\1n), and fire with\r\n" +
+		"  \1h[Enter]\1n (or click a square).  Sink the whole enemy fleet to win.\r\n" +
+		"  A new game can give one shot per ship you have afloat, a bonus shot after\r\n" +
+		"  each hit, and let spectators see the boards; \1hSingle Player\1n is against the\r\n" +
+		"  computer.  \1h[/]\1n menu: \1hSit\1n, \1hPlace Ships\1n, \1hAttack\1n, \1hForfeit\1n, Game \1hInfo\1n.\r\n" +
+		"  \1h[Esc]\1n returns to the lobby (the game waits for you).  Type to chat.\r\n\r\n" +
+		"\1h\1yRecords\1n\r\n" +
+		"  \1hW\1nins and \1hL\1nosses against other players and the computer.\r\n");
+	waitKey();
+}
+function rankingsScreen()
+{
+	players.loadPlayers();
+	var list=[];
+	for(var id in players.players) {
+		var p=players.players[id];
+		if(p && players.getAlias(id)!="CPU")
+			list.push(p);
+	}
+	list.sort(function(a,b) { return (b.wins-b.losses)-(a.wins-a.losses) || b.wins-a.wins; });
+	console.clear(ANSI_NORMAL);
+	console.putmsg("\1h\1cSEA-BATTLE RANKINGS\1n\r\n\r\n");
+	console.putmsg(format("\1h\1y%4s  %-25s %5s %6s\1n\r\n","","Player","Wins","Losses"));
+	var rows=console.screen_rows-6;
+	for(var i=0;i<list.length && i<rows;i++) {
+		var p=list[i];
+		console.putmsg(format("%s%3d.  %-25.25s %5d %6d\1n\r\n"
+			,p.name==user.alias?"\1h\1g":"\1n",i+1,p.name,p.wins,p.losses));
+	}
+	waitKey();
+}
+
 function lobby()
 {
 	var table_graphic=new Graphic(10,5);
@@ -370,7 +427,7 @@ function lobby()
 				showRankings();
 				break;
 			case "H":
-				//gamehelp.help("lobby");
+				help();
 				break;
 			case "S":
 				if(selectGame()) initChat();
@@ -382,10 +439,11 @@ function lobby()
 	}
 	function help()
 	{
-		//TODO: write help file
+		helpScreen();
 	}
 	function showRankings()
 	{
+		rankingsScreen();
 	}
 	/* the key for a click on the lobby's top line (lobby.bin):
 	   " ... [ESC]Exit [/]Menu [^,v,>,<]Scroll" */
@@ -729,7 +787,8 @@ function playGame(game,join)
 					joinGame();
 					break;
 				case "H":
-					//gamehelp.help("gameplay");
+					helpScreen();
+					redraw();
 					break;
 				case "D":
 					redraw();
