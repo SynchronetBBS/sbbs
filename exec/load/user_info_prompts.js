@@ -37,6 +37,12 @@ function ask_to_cancel(msg)
 		exit(1);
 }
 
+// What's said when a required question is answered with nothing
+function answer_required()
+{
+	return gettext("An answer is required.", "answer_required");
+}
+
 function name_in_use(field, name)
 {
 	if (!bbs.matchuserdata(field, name))
@@ -352,8 +358,10 @@ function get_alias(user)
 		var alias = console.getstr(user.alias, LEN_ALIAS, kmode);
 		if (!operation && (alias == user.alias || console.aborted))
 			return false;
-		if (console.aborted) {
-			ask_to_cancel();
+		if (console.aborted || !alias) {
+			ask_to_cancel(answer_required());
+			if (!operation)
+				return false;
 			continue;
 		}
 		if (!bbs.check_name(alias)
@@ -381,8 +389,10 @@ function get_name(user)
 			var name = console.getstr(user.name, LEN_NAME, kmode);
 			if (!operation && (name == user.name || console.aborted))
 				return false;
-			if (console.aborted) {
-				ask_to_cancel();
+			if (console.aborted || !name) {
+				ask_to_cancel(answer_required());
+				if (!operation)
+					return false;
 				continue;
 			}
 			if (!bbs.check_name(name, /* unique: */true)
@@ -420,13 +430,15 @@ function get_handle(user)
 		if (!operation && (handle == user.handle || console.aborted))
 			return false;
 		if (console.aborted) {
-			ask_to_cancel();
+			ask_to_cancel(answer_required());
+			continue;
+		}
+		if (!handle) {
+			ask_to_cancel(answer_required());
 			continue;
 		}
 		var reason = 0; // var is function-scoped: reset it for each attempt
-		if (!handle)
-			reason = bbs.text.NameTooShort;
-		else if (handle.indexOf('\xff') >= 0)
+		if (handle.indexOf('\xff') >= 0)
 			reason = bbs.text.NameHasInvalidChars;
 		else if (bbs.trashcan("name", handle))
 			reason = bbs.text.NameNotAllowed;
@@ -455,7 +467,7 @@ function get_address(user)
 		if (!operation && console.aborted)
 			return false;
 		if (console.aborted) {
-			ask_to_cancel();
+			ask_to_cancel(answer_required());
 			continue;
 		}
 		if (user.address)
@@ -476,7 +488,7 @@ function get_location(user)
 		if (!operation && (location == user.location || console.aborted))
 			return false;
 		if (console.aborted) {
-			ask_to_cancel();
+			ask_to_cancel(answer_required());
 			continue;
 		}
 		if (!(system.newuser_questions & UQ_NOCOMMAS) && location.indexOf(',') < 1)
@@ -485,6 +497,8 @@ function get_location(user)
 			user.location = location;
 			break;
 		}
+		else
+			ask_to_cancel(answer_required());
 	}
 }
 
@@ -500,14 +514,14 @@ function get_zipcode(user)
 		if (!operation && (zipcode == user.zipcode || console.aborted))
 			return false;
 		if (console.aborted) {
-			ask_to_cancel();
+			ask_to_cancel(answer_required());
 			continue;
 		}
 		if (zipcode) {
 			user.zipcode = zipcode;
 			break;
 		}
-		ask_to_cancel();
+		ask_to_cancel(answer_required());
 	}
 }
 
@@ -528,7 +542,7 @@ function get_phone(user)
 			if (!operation && (phone == user.phone || console.aborted))
 				return false;
 			if (console.aborted) {
-				ask_to_cancel();
+				ask_to_cancel(answer_required());
 				continue;
 			}
 			if (phone.length < 5) {
@@ -541,7 +555,7 @@ function get_phone(user)
 			if (!operation && (phone == user.phone || console.aborted))
 				return false;
 			if (console.aborted) {
-				ask_to_cancel();
+				ask_to_cancel(answer_required());
 				continue;
 			}
 			if (phone.length < system.phonenumber_template.length) {
@@ -569,14 +583,14 @@ function get_gender(user)
 		if (!operation && console.aborted)
 			return false;
 		if (console.aborted) {
-			ask_to_cancel();
+			ask_to_cancel(answer_required());
 			continue;
 		}
 		if (gender) {
 			user.gender = gender;
 			break;
 		}
-		ask_to_cancel();
+		ask_to_cancel(answer_required());
 	}
 }
 
@@ -590,11 +604,14 @@ function get_birthdate(user)
 		console.putmsg(format(bbs.text(bbs.text.EnterYourBirthday), system.birthdate_format), P_SAVEATR);
 		var birthdate = console.gettemplate(system.birthdate_template, bbs.atcode("BIRTH"), K_EDIT);
 		if (console.aborted) {
-			ask_to_cancel();
+			ask_to_cancel(answer_required());
 			continue;
 		}
-		if (birthdate.length != system.birthdate_template.length)
+		if (birthdate.length != system.birthdate_template.length) {
+			ask_to_cancel(format(gettext("Please enter your complete birthday (%s)", "incomplete_user_birth")
+				, system.birthdate_format));
 			continue;
+		}
 		if (typeof system.check_birthdate != "function" || system.check_birthdate(birthdate)) {
 			user.birthdate = birthdate;
 			break;
@@ -641,7 +658,7 @@ function get_netmail(user)
 				break;
 		}
 		if (console.aborted) {
-			ask_to_cancel();
+			ask_to_cancel(answer_required());
 			continue;
 		}
 		if (!netmail

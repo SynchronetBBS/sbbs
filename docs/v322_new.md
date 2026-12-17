@@ -651,6 +651,12 @@
   `supported` accepts only NetMail address formats the system supports,
   `internet` only Internet e-mail addresses, wherever a user enters their
   network mail address (default `any`, as before)
+- Fix: a new user who left their location empty (when no comma is
+  required) or entered an incomplete birthday was asked again with no
+  explanation and no way to cancel; both now say what's wrong and offer
+  to cancel registration as the other prompts do. An empty answer or
+  Ctrl-C at a required prompt now says "An answer is required." (an empty
+  name or handle said "That name is too short.")
 - Fix: log-off now clears the shared Guest account's e-mail address and
   location (as it already did the name), so a Guest's answers are no longer
   shown for later Guests who skip or aren't asked those questions
