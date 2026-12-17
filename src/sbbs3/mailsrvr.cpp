@@ -3112,8 +3112,7 @@ static int smtp_resolve_user(const char* name, bool aliased, char* matched, size
 		char str[128];
 		usernum = atoi(name);            /* RX by user number */
 		/* verify usernum */
-		username(&scfg, usernum, str);
-		if (!str[0] || stricmp(str, "DELETED USER") == 0)
+		if (getusername(&scfg, usernum, str)[0] == '\0')
 			usernum = 0;
 		if (matched != NULL && maxlen != 0)
 			safe_snprintf(matched, maxlen, "%s", str);

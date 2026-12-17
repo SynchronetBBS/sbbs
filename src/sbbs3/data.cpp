@@ -42,8 +42,7 @@ uint sbbs_t::finduser(const char* name, bool silent_failure)
 	SKIP_WHITESPACE(name);
 	i = atoi(name);
 	if (i > 0) {
-		username(&cfg, i, buf);
-		if (buf[0] && strcmp(buf, "DELETED USER"))
+		if (getusername(&cfg, i, buf)[0] != '\0')
 			return i;
 	}
 	SAFEPRINTF(path, "%suser/" USER_INDEX_FILENAME, cfg.data_dir);

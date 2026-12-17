@@ -109,6 +109,7 @@ DLLEXPORT char* format_birthdate(scfg_t*, const char* birthdate, char* out, size
 DLLEXPORT char* birthdate_format(scfg_t*, char* buf, size_t);
 DLLEXPORT char* birthdate_template(scfg_t*, char* buf, size_t);
 DLLEXPORT bool  birthdate_is_valid(scfg_t*, const char* birthdate);
+DLLEXPORT char* getusername(scfg_t*, int usernumber, char * str); // Empty if no such user
 DLLEXPORT char* username(scfg_t*, int usernumber, char * str);
 DLLEXPORT char* usermailaddr(scfg_t*, char* addr, const char* name);
 DLLEXPORT void  smtp_netmailaddr(scfg_t*, smbmsg_t*, char* name, size_t namelen, char* addr, size_t addrlen);

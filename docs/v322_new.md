@@ -29,6 +29,9 @@
   the utilities ran without any message, file, external program or chat
   areas when `msgs.ini`, `file.ini`, `xtrn.ini` or `chat.ini` could not be
   read; they again fail to load instead
+- Fix: a user whose alias was "DELETED USER" was taken for a deleted
+  account when looked up by user number, e.g. mail to `<number>@host` was
+  refused (#1500)
 - A configuration string value (in `ctrl/*.ini`, including the server
   settings in `sbbs.ini`) longer than the field that holds it was
   silently cut at load time; it is now logged as a warning naming the

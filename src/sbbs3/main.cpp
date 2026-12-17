@@ -4729,9 +4729,10 @@ void sbbs_t::daily_maint(void)
 		/***********************************************/
 		/* Fix name (name.dat and user.tab) mismatches */
 		/***********************************************/
-		username(&cfg, user.number, uname);
+		getusername(&cfg, user.number, uname);
 		if (user.misc & DELETED) {
-			if (strcmp(uname, "DELETED USER"))
+			/* Clear a name left in the slot, or add the slot to a short index */
+			if (uname[0] != '\0' || username(&cfg, user.number, uname)[0] == '\0')
 				putusername(&cfg, user.number, nulstr);
 			continue;
 		}

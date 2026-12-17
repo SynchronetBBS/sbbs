@@ -973,34 +973,26 @@ int putuserdat(scfg_t* cfg, user_t* user)
 }
 
 /****************************************************************************/
-/* Returns the username in 'str' that corresponds to the 'usernumber'       */
+/* Reads the name in slot 'usernumber' of the user index into 'name'.       */
+/* Returns true if the slot exists, even when it is empty (deleted user).   */
 /****************************************************************************/
-char* username(scfg_t* cfg, int usernumber, char *name)
+static bool read_username_slot(scfg_t* cfg, int usernumber, char *name)
 {
 	char str[256];
 	int  c;
 	int  file;
 
-	if (name == NULL)
-		return NULL;
-
-	if (!VALID_CFG(cfg) || !VALID_USER_NUMBER(usernumber)) {
-		name[0] = 0;
-		return name;
-	}
+	name[0] = 0;
+	if (!VALID_CFG(cfg) || !VALID_USER_NUMBER(usernumber))
+		return false;
 	useridx_filename(cfg, str, sizeof str);
-	if (flength(str) < 1L) {
-		name[0] = 0;
-		return name;
-	}
-	if ((file = nopen(str, O_RDONLY)) == -1) {
-		name[0] = 0;
-		return name;
-	}
+	if (flength(str) < 1L)
+		return false;
+	if ((file = nopen(str, O_RDONLY)) == -1)
+		return false;
 	if (filelength(file) < (long)((long)usernumber * (LEN_ALIAS + 2))) {
 		close(file);
-		name[0] = 0;
-		return name;
+		return false;
 	}
 	(void)lseek(file, (long)((long)(usernumber - 1) * (LEN_ALIAS + 2)), SEEK_SET);
 	if (read(file, name, LEN_ALIAS) != LEN_ALIAS)
@@ -1010,7 +1002,32 @@ char* username(scfg_t* cfg, int usernumber, char *name)
 		if (name[c] == ETX)
 			break;
 	name[c] = 0;
-	if (!c)
+	return true;
+}
+
+/****************************************************************************/
+/* Returns the username in 'name' that corresponds to the 'usernumber'.     */
+/* An empty string means there is no such user: an empty (deleted) slot,    */
+/* an invalid user number, or no user index file.                           */
+/****************************************************************************/
+char* getusername(scfg_t* cfg, int usernumber, char *name)
+{
+	if (name == NULL)
+		return NULL;
+	read_username_slot(cfg, usernumber, name);
+	return name;
+}
+
+/****************************************************************************/
+/* Like getusername(), for display: an empty slot reads "DELETED USER".     */
+/* Returns an empty string only when the slot does not exist: an invalid    */
+/* user number, a number past the end of the index, or no index file.       */
+/****************************************************************************/
+char* username(scfg_t* cfg, int usernumber, char *name)
+{
+	if (name == NULL)
+		return NULL;
+	if (read_username_slot(cfg, usernumber, name) && name[0] == '\0')
 		strcpy(name, "DELETED USER");
 	return name;
 }
