@@ -836,8 +836,8 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 		sync();
 		if (unvalidated < smb.curmsg)
 			bprintf(P_WORDWRAP, text[UnvalidatedWarning], unvalidated + 1);
-		if (term->lncntr >= term->rows - 2)
-			term->lncntr--;
+		if (term->lncntr >= term->rows - 2 && (sys_status & SS_EARLYPAUSE))
+			term->lncntr--; // Not a pause prompt on the Reading prompt's line
 		bprintf(P_WORDWRAP, text[ReadingSub], ugrp, cfg.grp[cfg.sub[subnum]->grp]->sname
 		        , usub, cfg.sub[subnum]->sname, smb.curmsg + 1, smb.msgs);
 		snprintf(str, sizeof str, "ABCDEFHILMNPQRTUVY?*<>[]{}-+()\b%c%c%c%c"
