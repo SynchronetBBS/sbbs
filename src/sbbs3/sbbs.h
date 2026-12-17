@@ -1099,7 +1099,12 @@ public:
 	int		cls(bool autopause = true);	// Clear the screen
 	bool	pause_enabled();		// Check if screen pausing is enabled
 	bool	check_pause();			// Check line counter (lncntr) and pause() if appropriate
-	bool	pause_before_newline();	// Pause if due, before a new-line on the last row: true to pause after it
+	enum newline_pause {
+		NEWLINE_PROCEED,		// Output the new-line (after a pause, if one was due)
+		NEWLINE_PAUSE_AFTER,	// Output the new-line, then pause
+		NEWLINE_ABORTED,		// Aborted at the pause: don't output the new-line
+	};
+	newline_pause pause_before_newline();	// Pause if due, before a new-line on the last row
 	bool	aborted_at_pause(char ch);	// Pause before output of 'ch' on a full screen: true if aborted there
 	void	reset_pause();			// Reset line counter: next auto-pause is a full screen away
 	int		outcp(enum unicode_codepoint, char cp437_fallback);

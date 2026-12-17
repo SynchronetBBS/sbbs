@@ -394,10 +394,12 @@ public:
 			sbbs->attr(LIGHTGRAY);
 		}
 		for (unsigned i = 0; i < count; i++) {
-			bool pause_after = sbbs->pause_before_newline();
+			sbbs_t::newline_pause np = sbbs->pause_before_newline();
+			if (np == sbbs_t::NEWLINE_ABORTED)
+				break;
 			carriage_return();
 			line_feed();
-			if (pause_after) {
+			if (np == sbbs_t::NEWLINE_PAUSE_AFTER) {
 				lncntr = rows - 1;
 				sbbs->check_pause();
 			}

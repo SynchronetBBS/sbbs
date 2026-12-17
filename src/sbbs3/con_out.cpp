@@ -904,8 +904,11 @@ int sbbs_t::outchar(char ch)
 	}
 	else if (term->lncntr == term->rows - 1) {
 		if (ch == '\n') {
-			if (pause_after_newline || pause_before_newline()) {
-				pause_after_newline = false;
+			newline_pause np = pause_after_newline ? NEWLINE_PAUSE_AFTER : pause_before_newline();
+			pause_after_newline = false;
+			if (np == NEWLINE_ABORTED)
+				return 0;
+			if (np == NEWLINE_PAUSE_AFTER) {
 				cp437_out(ch);
 				term->lncntr = term->rows - 1;
 				check_pause();
@@ -915,13 +918,18 @@ int sbbs_t::outchar(char ch)
 		else if (ch == '\r') {
 			// Presumably the end of the row's text, followed by a line feed:
 			// pause now, while that text is in the line buffer
-			if (term->column > 0)
-				pause_after_newline = pause_before_newline();
+			if (term->column > 0) {
+				newline_pause np = pause_before_newline();
+				if (np == NEWLINE_ABORTED)
+					return 0;
+				pause_after_newline = (np == NEWLINE_PAUSE_AFTER);
+			}
 		}
 		else if ((uchar)ch >= ' ' && term->column >= term->cols - 1 && term->parser_idle()) {
 			// This character wraps to a new line. If the row can't be redrawn,
 			// the pause follows the wrap (on the next character, above).
-			pause_before_newline();
+			if (pause_before_newline() == NEWLINE_ABORTED)
+				return 0;
 		}
 	}
 
@@ -965,26 +973,29 @@ bool sbbs_t::pause_enabled() {
 // screen: pause if due, with the prompt at the start of the row. Any text on
 // the row is erased for the prompt, then redrawn from the line buffer as it
 // was output, so nothing in it is expanded or interpreted again.
-// Returns true when the row can't be redrawn: the caller is to pause after
-// the new-line instead, on a line of its own.
-bool sbbs_t::pause_before_newline() {
+// Returns NEWLINE_PAUSE_AFTER when the row can't be redrawn: the caller is to
+// pause after the new-line instead, on a line of its own. Returns
+// NEWLINE_ABORTED when the user aborted at the pause: the row isn't redrawn,
+// and the caller is to drop the new-line, leaving the cursor at the start of
+// the row (as the pause before output on the last row did before v3.22).
+sbbs_t::newline_pause sbbs_t::pause_before_newline() {
 	if (term->lncntr != term->rows - 1 || !pause_enabled())
-		return false;
+		return NEWLINE_PROCEED;
 	if (sys_status & SS_EARLYPAUSE) {
 		// Pre-v3.22: the prompt follows the row's text, if it fits
 		if (term->column > 0 && term->column + pause_prompt_width(/* more: */ true) >= term->cols)
-			return true;
+			return NEWLINE_PAUSE_AFTER;
 		check_pause();
-		return false;
+		return NEWLINE_PROCEED;
 	}
 	if (term->column == 0) {
 		check_pause();
-		return false;
+		return (sys_status & SS_ABORT) ? NEWLINE_ABORTED : NEWLINE_PROCEED;
 	}
 	if (term->lbuflen == 0 || term->lbuflen >= LINE_BUFSIZE || term->lbuf_col != 0
 	    || term->lbuf_overwrite || memchr(term->lbuf, '\0', term->lbuflen) != nullptr
 	    || *pause_prompt(/* more: */ true) == '@') // a prompt that pause() doesn't erase
-		return true;
+		return NEWLINE_PAUSE_AFTER;
 	char line[LINE_BUFSIZE + 1];
 	snprintf(line, sizeof line, "%.*s", term->lbuflen, term->lbuf);
 	uint32_t beg_attr = term->latr;
@@ -997,14 +1008,18 @@ bool sbbs_t::pause_before_newline() {
 	term->lastcrcol = lastcrcol;
 	unsigned row = term->row;
 	check_pause();
+	if (sys_status & SS_ABORT) {
+		curatr = requested_attr;
+		return NEWLINE_ABORTED;
+	}
 	if (term->row != row || term->column != 0)
-		return false;
+		return NEWLINE_PROCEED;
 	attr(beg_attr);
 	term->lbuflen = 0;
 	term_out(line);
 	term->curatr = end_attr;
 	curatr = requested_attr;
-	return false;
+	return NEWLINE_PROCEED;
 }
 
 bool sbbs_t::check_pause() {
