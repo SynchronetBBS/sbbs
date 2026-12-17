@@ -224,7 +224,7 @@
     "                                           "\
     "Directories\r\n\r\n\1h"
 "\1u(\1U%u\1u) %-60.60s %.0s \1U%7u\r\n"                                    182 LibLstFmt
-"\1n\r\nInvalid NetMail address: \1h%s\1n\r\n"                              183 InvalidNetMailAddr
+"\1n\1?Invalid NetMail address: \1h%s\1n\r\n"                               183 InvalidNetMailAddr
 "\r\n\1U%s \1uTransfer Policy\r\n\r\n\1n"                                   184 TransferPolicyHdr
 "\1n\1h[\1y\1~%c\1w] \1b%-25s  "                                            185 TransferProtLstFmt
 "Initial uploads are rewarded with %d%% of the "\                           186 TpUpload

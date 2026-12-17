@@ -378,6 +378,7 @@ enum {
 	, clr_userhigh
 	, clr_mnebar
 	, clr_glint
+	, clr_sparkle
 	, NUM_COLORS
 };
 

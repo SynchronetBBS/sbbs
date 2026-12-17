@@ -74,9 +74,10 @@
   `@BOUNCE:...@text@BOUNCE@` and the `B` modifier slide the text back and
   forth between its start and its end instead. Text shorter than its
   field loops through it too, or bounces between its edges (`ML`, `BC`
-  and the like keep short text still, aligned). `@TICKER:...@text@TICKER@`
-  and the `K` modifier scroll the text out of the field before it comes
-  back in at the right, like a sign. Also `console.marquee()`
+  and the like keep short text still, aligned); with the `B` modifier, a
+  value more than twice the field's width scrolls instead of bouncing.
+  `@TICKER:...@text@TICKER@` and the `K` modifier scroll the text out of
+  the field before it comes back in at the right, like a sign. Also `console.marquee()`
   for scripts. A clear screen, scrolling off the screen, or other text
   drawn over a marquee stops it
 - New glint: a highlight sweeps across text every few seconds while
@@ -85,6 +86,13 @@
   mnemonics prompt lightbar glints in the `glint` color of `attr.ini`
   (blank for none), and the stock `[Hit a key]` and `[Continue? Yes/no]`
   pause prompts glint
+- New sparkle: now and then, at random times, a glint sweeps across the
+  text from right to left, while waiting for a key.
+  `@SPARKLE@text@SPARKLE@` or the `S` format modifier (e.g. `@BBS|S@`)
+  apply it to any text, highlighted in the `sparkle` color of `attr.ini`.
+  On dots (and other star-like characters) or blanks, a star twinkles at
+  one of them instead. In the stock `head.msg`, stars twinkle at two
+  corners of the logo, and the BBS name bounces
 - New user setting (Terminal settings in the user defaults menu) to
   suppress BBS-initiated sound, covering both the terminal bell and the
   new audio @-codes
@@ -95,7 +103,9 @@
   off have Animation off
 - SCFG's "Spinning Cursor at Pause Prompts" toggle is now "Terminal
   Animations": No turns off animation for all users, spinning cursors
-  included
+  included, and hides the users' own Animation setting. A new
+  Animation toggle in the new user default toggle options sets it for
+  new users
 - Spinning cursor styles (text.dat `SpinningCursor0`-`9`) may use Unicode
   characters, as `@U+code@` (optionally with a CP437 fallback, as in
   display files) or UTF-8, and a leading `@SPINDELAY:ms[:fallback_ms]@`

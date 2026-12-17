@@ -108,10 +108,10 @@ void sbbs_t::translate_input(uchar* buf, size_t len)
 int sbbs_t::inkey(int mode, unsigned int timeout)
 {
 	if (!(mode & K_LIGHTBAR) || term->mnebars.empty())
-		return inkey_char(mode, timeout);
+		return inkey_wait(mode, timeout);
 	if (term->mnebar_sel < 0)
 		mnebar_select_default(term->mnebars, term->mnebar_sel);
-	int ch = inkey_char(mode & ~K_LIGHTBAR, timeout);
+	int ch = inkey_wait(mode & ~K_LIGHTBAR, timeout);
 	if (ch == 0 || ch == NOINP)
 		return ch;
 	if (ch == TERM_KEY_HOVER && mnebar_hover(term->mnebars, term->mnebar_sel))
@@ -127,6 +127,35 @@ int sbbs_t::inkey(int mode, unsigned int timeout)
 		return key;
 	if (!term->click_sounded && mnebar_has_cmd(term->mnebars, toupper(ch)))
 		lightbar_sound(LightbarHotKeySound);
+	return ch;
+}
+
+// Waits up to 'timeout' milliseconds for a key, as inkey_char() does, while
+// pulsing colors and moving marquees and glints (e.g. for a script calling
+// console.inkey() in a loop, which getkey() would otherwise do)
+int sbbs_t::inkey_wait(int mode, unsigned int timeout)
+{
+	const unsigned slice = 50;
+	const int      no_input = (mode & K_NUL) ? NOINP : 0;
+
+	if (timeout <= slice || (term->pulse_color < 0 && term->marquees.empty()))
+		return inkey_char(mode, timeout);
+	uint64_t until = xp_timer64() + timeout;
+	int      ch;
+	do {
+		palette_pulse_step();
+		marquee_step();
+		uint64_t now = xp_timer64();
+		if (now >= until)
+			return no_input;
+		ch = inkey_char(mode, (until - now < slice) ? (unsigned)(until - now) : slice);
+	} while (ch == no_input && online && !(sys_status & SS_ABORT)
+	         && (term->pulse_color >= 0 || !term->marquees.empty()));
+	if (ch == no_input && online && !(sys_status & SS_ABORT)) {
+		uint64_t now = xp_timer64();
+		if (now < until)
+			ch = inkey_char(mode, (unsigned)(until - now));
+	}
 	return ch;
 }
 

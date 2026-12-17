@@ -3048,6 +3048,11 @@ void sys_cfg(void)
 								"new users on your system will have their defaults set according to the\n"
 								"settings on this menu.  The user can then change them to their liking.\n"
 								"\n"
+								"`Animation` is the user's Animation setting: text that scrolls, fades,\n"
+								"pulses or glints, and a spinning cursor at pause prompts.  `Spinning\n"
+								"Cursor` adds a spinning cursor at every key prompt, when Animation is\n"
+								"on.\n"
+								"\n"
 								"See the Synchronet User Manual (`http://synchro.net/docs/user.html`)\n"
 								"for more information on the individual options available.\n"
 							;
@@ -3060,6 +3065,9 @@ void sys_cfg(void)
 								snprintf(opt[i++], MAX_OPLN, "%-32.32s %-3.3s"
 								         , "Screen Pause"
 								         , cfg.new_misc & UPAUSE ? "Yes":"No");
+								snprintf(opt[i++], MAX_OPLN, "%-32.32s %-3.3s"
+								         , "Animation"
+								         , cfg.new_misc & NOPAUSESPIN ? "No":"Yes");
 								snprintf(opt[i++], MAX_OPLN, "%-32.32s %-3.3s"
 								         , "Spinning Cursor"
 								         , cfg.new_misc & SPIN ? "Yes":"No");
@@ -3118,48 +3126,51 @@ void sys_cfg(void)
 										cfg.new_misc ^= UPAUSE;
 										break;
 									case 2:
-										cfg.new_misc ^= SPIN;
+										cfg.new_misc ^= NOPAUSESPIN;
 										break;
 									case 3:
-										cfg.new_misc ^= CLRSCRN;
+										cfg.new_misc ^= SPIN;
 										break;
 									case 4:
-										cfg.new_misc ^= ASK_NSCAN;
+										cfg.new_misc ^= CLRSCRN;
 										break;
 									case 5:
-										cfg.new_misc ^= ASK_SSCAN;
+										cfg.new_misc ^= ASK_NSCAN;
 										break;
 									case 6:
-										cfg.new_misc ^= ANFSCAN;
+										cfg.new_misc ^= ASK_SSCAN;
 										break;
 									case 7:
-										cfg.new_misc ^= CURSUB;
+										cfg.new_misc ^= ANFSCAN;
 										break;
 									case 8:
-										cfg.new_misc ^= BATCHFLAG;
+										cfg.new_misc ^= CURSUB;
 										break;
 									case 9:
-										cfg.new_misc ^= EXTDESC;
+										cfg.new_misc ^= BATCHFLAG;
 										break;
 									case 10:
-										cfg.new_misc ^= MOUSE;
+										cfg.new_misc ^= EXTDESC;
 										break;
 									case 11:
-										cfg.new_misc ^= AUTOHANG;
+										cfg.new_misc ^= MOUSE;
 										break;
 									case 12:
-										cfg.new_chat ^= CHAT_ECHO;
+										cfg.new_misc ^= AUTOHANG;
 										break;
 									case 13:
-										cfg.new_chat ^= CHAT_ACTION;
+										cfg.new_chat ^= CHAT_ECHO;
 										break;
 									case 14:
-										cfg.new_chat ^= CHAT_NOPAGE;
+										cfg.new_chat ^= CHAT_ACTION;
 										break;
 									case 15:
-										cfg.new_chat ^= CHAT_NOACT;
+										cfg.new_chat ^= CHAT_NOPAGE;
 										break;
 									case 16:
+										cfg.new_chat ^= CHAT_NOACT;
+										break;
+									case 17:
 										cfg.new_chat ^= CHAT_SPLITP;
 										break;
 								}

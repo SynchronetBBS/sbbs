@@ -46,7 +46,11 @@ struct marquee {                // Text scrolling through a field of one row whi
 	uint     pad_attr;              // the attribute of the blanks around text shorter than the field
 	bool     back;                  // bouncing back toward the start
 	bool     glint;                 // not scrolling: a highlight sweeps across the text (at 'offset')
-	uint     glint_attr;            // the highlight's foreground color
+	uint     glint_attr;            // the highlight's (or a twinkling star's) foreground color
+	bool     sparkle;               // a glint from right to left now and then, or a twinkle
+	bool     twinkle;               // a sparkle of stars: one grows and shrinks now and then ('offset' is the frame, 0 between)
+	size_t   spark;                 // the star twinkling
+	unsigned wait;                  // milliseconds from a sparkle's last glint or twinkle to its next
 	uint64_t last_step;
 };
 

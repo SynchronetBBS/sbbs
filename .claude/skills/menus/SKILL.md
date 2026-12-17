@@ -105,7 +105,7 @@ A Ctrl-A code is a 2-byte sequence: the literal byte `0x01` (Ctrl-A) followed by
 > [substr]
 > \1g: \1m
 > ```
-> Then `touch ctrl/recycle.term` to load it. The `[substr]` substitution is applied to every string going out to a user, regardless of source (`.msg` file, `.ans` file, `text.dat` line, JS-built output) — so a single line reaches everywhere `^AG` appears. Repeat for `\1G`/`\1H\1G` if you want bright green → bright magenta too.
+> The Terminal Server loads it by itself once the file changes. The `[substr]` substitution is applied to every string going out to a user, regardless of source (`.msg` file, `.ans` file, `text.dat` line, JS-built output) — so a single line reaches everywhere `^AG` appears. Repeat for `\1G`/`\1H\1G` if you want bright green → bright magenta too.
 >
 > For the full `[substr]` traps (case-sensitive matches, the don't-substitute-short-tokens warning, the global-applies-to-*everything* implication) and the rest of `text.ini` — `[JS]` overrides, per-language overlays, the by-ID override section — see the **`text`** skill.
 
@@ -416,7 +416,7 @@ The runtime picks up `mods/text/menu/main.msg` before the stock one because `cfg
 
 ### Modifying `ctrl/text.dat`
 
-`ctrl/text.dat` is one record per line; lines that look like `"\1...string..."  NNN SymbolName` are records. The line count and ordering matter — the C side reads it by index via the `TOTAL_TEXT` enum from `src/sbbs3/text.h`, which is generated from `text.dat` by `textgen.exe`. **Don't add or remove records** unless you also regenerate `text.h` / `text_defaults.c` / `text_id.c` (and rebuild). You can freely edit the **string value** of an existing record without regenerating anything — the BBS picks it up on next reload of `text.dat`.
+`ctrl/text.dat` is one record per line; lines that look like `"\1...string..."  NNN SymbolName` are records. The line count and ordering matter — the C side reads it by index via the `TOTAL_TEXT` enum from `src/sbbs3/text.h`, which is generated from `text.dat` by `textgen.exe`. **Don't add or remove records** unless you also regenerate `text.h` / `text_defaults.c` / `text_id.c` (and rebuild). You can freely edit the **string value** of an existing record without regenerating anything: the Terminal Server watches `text.dat` and reloads it by itself when it changes (see the `text` skill).
 
 To rebuild after structural changes:
 ```bash
@@ -424,7 +424,7 @@ cd <sbbs>/src/sbbs3
 ./textgen           # or msbuild on the textgen vcxproj
 ```
 
-If a running BBS doesn't pick up a text.dat edit, restart sbbsctrl or call `bbs.reload_text()` from a JS console.
+No recycle or restart is needed for a `text.dat` edit to show: the Terminal Server reloads the file when it changes, even for users already online.
 
 ## Localization
 

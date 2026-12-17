@@ -46,6 +46,7 @@ struct atcode_format {
 	bool bounce = false;        // ... back and forth
 	bool ticker = false;        // ... leaving the field before coming back in
 	bool glint = false;         // a highlight sweeping across it
+	bool sparkle = false;       // a highlight sweeping back across it now and then
 	char* parse(char* sp) {
 		char* p;
 
@@ -65,6 +66,8 @@ struct atcode_format {
 				marquee = ticker = true;
 			if (strchr(p, 'G') != NULL)
 				glint = true;
+			if (strchr(p, 'S') != NULL)
+				sparkle = true;
 			if (strchr(p, 'I') != NULL) {
 				hanging = true;
 				truncated = false;
@@ -108,6 +111,8 @@ struct atcode_format {
 			marquee = ticker = true;
 		else if ((p = strstr(sp, "-G")) != NULL)
 			glint = true;
+		else if ((p = strstr(sp, "-S")) != NULL)
+			sparkle = true;
 		else if ((p = strstr(sp, "->")) != NULL)  /* wrap */
 			truncated = false;
 		else if ((p = strstr(sp, "-I")) != NULL) { /* wrap with a hanging indent */
