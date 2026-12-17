@@ -35,7 +35,9 @@ while(bbs.online && !js.terminated) {
 	if (!user.handle)
 		user.handle = user.alias;
 	user.handle = user.handle.trimRight();
-	if (system.newuser_questions & UQ_HANDLE)
+	if ((system.newuser_questions & UQ_DUPHAND) && bbs.matchuserdata(U_HANDLE, user.handle))
+		user.handle = "";
+	if ((system.newuser_questions & UQ_HANDLE) || user.handle === "")
 		prompts.get_handle();
 	if (system.newuser_questions & UQ_ADDRESS)
 		prompts.get_address();

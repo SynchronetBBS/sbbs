@@ -28,7 +28,7 @@ if(bbs.online && !user.address.length && user.number>1 && options.survey !== fal
 if(bbs.online && options.ask_qnet) {
 	if(options.qnet_name==undefined)
 		options.qnet_name="DOVE-Net";
-	if(!console.noyes(format("\r\nIs this account to be used for QWK Networking (%s)\1b", options.qnet_name))) {
+	if(!console.noyes(format("\1?Is this account to be used for QWK Networking (%s)\1b", options.qnet_name))) {
 		alert("\r\nThis account will ONLY be useful for QWK Networking activities!");
 		if(!console.noyes("\r\n\1bARE YOU \1wPOSITIVE\1n\1h\1b (If you're unsure, press '\1wN\1b')"))
 			qnet=true;
@@ -89,7 +89,7 @@ if(bbs.online && qnet) {
 }
 
 if(bbs.online && options.ask_sysop
-	&& !console.noyes("\r\n\1bAre you a sysop of a \1wSynchronet\1b BBS (unsure, hit '\1wN\1b')")) {
+	&& !console.noyes("\1?\1bAre you a sysop of a \1wSynchronet\1b BBS (unsure, hit '\1wN\1b')")) {
 	user.security.flags1|=UFLAG_S;
 	if(qnet) {
 		user.qwk_settings|=(QWK_RETCTLA|QWK_NOINDEX|QWK_NOCTRL|QWK_VIA|QWK_TZ|QWK_MSGID);
