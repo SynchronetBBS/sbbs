@@ -148,6 +148,11 @@
 #define UQ_DUPNETMAIL   (1 << 21) // Don't allow duplicate e-mail address
 #define UQ_NOSPACEREQ   (1 << 22) // Don't require space in real names
 
+// The questions that may be made optional (in scfg_t.uq_optional), by
+// their UQ_* bits; UQ_NONETMAIL's bit makes the e-mail address optional
+#define UQ_OPTIONAL_QS  (UQ_LOCATION | UQ_ADDRESS | UQ_PHONE | UQ_SEX | UQ_BIRTH | UQ_REALNAME \
+						 | UQ_NONETMAIL)
+
 #define DEFAULT_NEWUSER_QS (UQ_ALIASES | UQ_LOCATION | UQ_HANDLE | UQ_DUPHAND | UQ_SEX | UQ_BIRTH \
 							| UQ_REALNAME)
 

@@ -403,6 +403,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Networks > Additional Domains"
 	},
 	{
+		"Address and Zip Code",
+		"New User Questions/Prompts",
+		"System > New User Questions/Prompts > Address and Zip Code"
+	},
+	{
 		"Advanced Options",
 		"Directory",
 		"File Areas > Directories > Directory > Advanced Options"
@@ -461,6 +466,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Allow Credit Conversions",
 		"Toggle Options",
 		"System > Toggle Options > Allow Credit Conversions"
+	},
+	{
+		"Allow EX-ASCII in Answers",
+		"New User Questions/Prompts",
+		"System > New User Questions/Prompts > Allow EX-ASCII in Answers"
 	},
 	{
 		"Allow File Attachments",
@@ -888,6 +898,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Servers > Global Settings > Bind Retry Delay"
 	},
 	{
+		"Birth Date",
+		"New User Questions/Prompts",
+		"System > New User Questions/Prompts > Birth Date"
+	},
+	{
 		"Bogota",
 		"Local Time Zone",
 		"System > Local Time Zone > Bogota"
@@ -996,6 +1011,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Chat Features",
 		"",
 		"Chat Features"
+	},
+	{
+		"Chat Handle / Call Sign",
+		"New User Questions/Prompts",
+		"System > New User Questions/Prompts > Chat Handle / Call Sign"
 	},
 	{
 		"Chat Section",
@@ -1433,6 +1453,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"File Areas > Directory Default Settings > Clone Settings"
 	},
 	{
+		"Color Terminal",
+		"New User Questions/Prompts",
+		"System > New User Questions/Prompts > Color Terminal"
+	},
+	{
 		"Command Debug",
 		"Telnet Support...",
 		"Servers > Terminal Server > Telnet Support... > Command Debug"
@@ -1519,6 +1544,11 @@ static const scfg_option_t scfg_option_index[] = {
 	},
 	{
 		"Command Shell",
+		"New User Questions/Prompts",
+		"System > New User Questions/Prompts > Command Shell"
+	},
+	{
+		"Command Shell",
 		"New User Values",
 		"System > New User Values > Command Shell"
 	},
@@ -1526,6 +1556,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Command Shells",
 		"",
 		"Command Shells"
+	},
+	{
+		"Company Name",
+		"New User Questions/Prompts",
+		"System > New User Questions/Prompts > Company Name"
 	},
 	{
 		"Compress Messages (LZH)",
@@ -1808,6 +1843,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Servers > Mail Server > Default Recipient"
 	},
 	{
+		"Default Settings",
+		"New User Questions/Prompts",
+		"System > New User Questions/Prompts > Default Settings"
+	},
+	{
 		"Default Tagline",
 		"Networks",
 		"Networks > Default Tagline"
@@ -2076,6 +2116,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Email Section",
 		"Loadable Modules...",
 		"System > Loadable Modules... > Email Section"
+	},
+	{
+		"Email/NetMail Address",
+		"New User Questions/Prompts",
+		"System > New User Questions/Prompts > Email/NetMail Address"
 	},
 	{
 		"Enabled",
@@ -2433,6 +2478,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"File Areas > Directory Default Settings > Extensions Allowed"
 	},
 	{
+		"External Editor",
+		"New User Questions/Prompts",
+		"System > New User Questions/Prompts > External Editor"
+	},
+	{
 		"External Programs",
 		"",
 		"External Programs"
@@ -2683,6 +2733,31 @@ static const scfg_option_t scfg_option_index[] = {
 		"File Areas > Directory Default Settings > Toggle Options... > Force Content Ratings"
 	},
 	{
+		"Force Multi-word Real Name",
+		"New User Questions/Prompts",
+		"System > New User Questions/Prompts > Force Multi-word Real Name"
+	},
+	{
+		"Force Unique Email/NetMail Address",
+		"New User Questions/Prompts",
+		"System > New User Questions/Prompts > Force Unique Email/NetMail Address"
+	},
+	{
+		"Force Unique Handle / Call Sign",
+		"New User Questions/Prompts",
+		"System > New User Questions/Prompts > Force Unique Handle / Call Sign"
+	},
+	{
+		"Force Unique Real Name",
+		"New User Questions/Prompts",
+		"System > New User Questions/Prompts > Force Unique Real Name"
+	},
+	{
+		"Force Upper/Lower Case",
+		"New User Questions/Prompts",
+		"System > New User Questions/Prompts > Force Upper/Lower Case"
+	},
+	{
 		"Force Users Off-line",
 		"Timed Event",
 		"External Programs > Timed Events > Timed Event > Force Users Off-line"
@@ -2801,6 +2876,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"GC Interval",
 		"JavaScript Settings...",
 		"Servers > Services Server > JavaScript Settings... > GC Interval"
+	},
+	{
+		"Gender",
+		"New User Questions/Prompts",
+		"System > New User Questions/Prompts > Gender"
 	},
 	{
 		"Gender Options",
@@ -3451,6 +3531,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Local Time Zone",
 		"System",
 		"System > Local Time Zone"
+	},
+	{
+		"Location",
+		"New User Questions/Prompts",
+		"System > New User Questions/Prompts > Location"
 	},
 	{
 		"Location",
@@ -4618,6 +4703,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"System > New User Prompts..."
 	},
 	{
+		"New User Questions/Prompts",
+		"System",
+		"System > New User Questions/Prompts"
+	},
+	{
 		"New User Values",
 		"System",
 		"System > New User Values"
@@ -4801,6 +4891,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Permanent Operator Msgs",
 		"Toggle Options",
 		"Message Areas > Sub-boards > Sub-board > Toggle Options > Permanent Operator Msgs"
+	},
+	{
+		"Phone Number",
+		"New User Questions/Prompts",
+		"System > New User Questions/Prompts > Phone Number"
 	},
 	{
 		"Phone Number",
@@ -5128,6 +5223,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Message Areas > Sub-boards > Reading Requirements"
 	},
 	{
+		"Real Name",
+		"New User Questions/Prompts",
+		"System > New User Questions/Prompts > Real Name"
+	},
+	{
 		"Receive By Sysop Aliases",
 		"Mail Server",
 		"Servers > Mail Server > Receive By Sysop Aliases"
@@ -5181,6 +5281,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Remove After",
 		"Dated Log File",
 		"System > Log Files... > Dated Files... > Dated Log File > Remove After"
+	},
+	{
+		"Require Comma in Location",
+		"New User Questions/Prompts",
+		"System > New User Questions/Prompts > Require Comma in Location"
 	},
 	{
 		"Requirements",

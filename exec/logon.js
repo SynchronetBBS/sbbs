@@ -165,25 +165,28 @@ if(user.security.restrictions&UREST_EDIT_DEFAULTS) {
 else { // !Guest
 
 	// Replaces the 3.20 Logon user prompts
+	// (an optional question left unanswered is not asked again)
 	if(!user.name)
 		prompts.get_name();
 	if((system.newuser_questions & UQ_HANDLE) && !user.handle)
 		prompts.get_handle();
-	if((system.newuser_questions & UQ_ADDRESS) && !user.address)
+	if((system.newuser_questions & UQ_ADDRESS) && !user.address && !prompts.optional(UQ_ADDRESS))
 		prompts.get_address();
-	if((system.newuser_questions & (UQ_ADDRESS | UQ_LOCATION)) && !user.location)
+	if((system.newuser_questions & (UQ_ADDRESS | UQ_LOCATION)) && !user.location
+		&& !prompts.optional(prompts.location_bit()))
 		prompts.get_location();
-	if((system.newuser_questions & UQ_ADDRESS) && !user.zipcode)
+	if((system.newuser_questions & UQ_ADDRESS) && !user.zipcode && !prompts.optional(UQ_ADDRESS))
 		prompts.get_zipcode();
-	if((system.newuser_questions & UQ_PHONE) && !user.phone)
+	if((system.newuser_questions & UQ_PHONE) && !user.phone && !prompts.optional(UQ_PHONE))
 		prompts.get_phone();
-	if((system.newuser_questions & UQ_SEX) && !user.gender)
+	if((system.newuser_questions & UQ_SEX) && !prompts.has_gender(user) && !prompts.optional(UQ_SEX))
 		prompts.get_gender();
 	if((system.newuser_questions & UQ_BIRTH)
+		&& (user.birthdate || !prompts.optional(UQ_BIRTH))
 		&& typeof system.check_birthdate == "function"
 		&& !system.check_birthdate(user.birthdate))
 		prompts.get_birthdate();
-	if(!(system.newuser_questions & UQ_NONETMAIL) && !user.netmail)
+	if(!(system.newuser_questions & UQ_NONETMAIL) && !user.netmail && !prompts.optional(UQ_NONETMAIL))
 		prompts.get_netmail();
 }
 

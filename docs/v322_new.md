@@ -744,6 +744,8 @@
   Signups now must supply the fields set to Yes there, such as real name,
   location, gender and birthdate, may omit e-mail where it is disabled, and
   are refused an invalid birthdate
+- Fix: ecwebv3 new user registration never checked the e-mail address,
+  even when SCFG requires one
 - Fix: the webv4 mail page could take minutes to load on a large mail base;
   it now reads the mail index once instead of looking up every message number
 - Fix: webv4 forum unread counts could take minutes to compute, and were
@@ -1195,6 +1197,11 @@
 - Viewable File Types, Testable File Types and Download Events accept
   a comma-separated list of file extensions (e.g. `jpg,jpeg,png`), so
   one entry can cover every type a command handles
+- New User Prompts: Real Name, Email/NetMail Address, Gender, Birth Date,
+  Address and Zip Code, Location and Phone Number can each be set to `No`,
+  `Required` or `Optional`. An optional question is marked "(optional)",
+  may be left blank, and isn't asked again at logon; the terminal, webv4
+  and legacy web registration all honor it (#1331)
 
 ## Customization
 
@@ -1763,6 +1770,8 @@
 
 ## JavaScript
 
+- New `system.newuser_questions_optional` property: the new user questions
+  (`UQ_*` bits) that may be left unanswered
 - New `bbs.check_name()` and `bbs.check_realname()` methods: like their
   `system` counterparts, but display why a name is rejected
 - New global `bool_search(expression [,text] [,...])` function: the

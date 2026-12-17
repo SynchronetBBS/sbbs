@@ -849,7 +849,7 @@ bool format_userdat(scfg_t* cfg, user_t* user, char userdat[])
 	                   , user->zipcode
 	                   , user->phone
 	                   , user->birth
-	                   , user->gender ? user->gender : '?'
+	                   , user->gender ? user->gender : ' '
 	                   , user->comment
 	                   , user->connection
 	                   , user->misc
@@ -1326,6 +1326,11 @@ int getage(scfg_t* cfg, const char *birth)
 /****************************************************************************/
 char* parse_birthdate(scfg_t* cfg, const char* birthdate, char* out, size_t maxlen)
 {
+	if (*birthdate == '\0') {
+		if (maxlen > 0)
+			*out = '\0';
+		return out;
+	}
 	snprintf(out, maxlen, "%04u%02u%02u"
 	         , getbirthyear(cfg, birthdate), getbirthmonth(cfg, birthdate), getbirthday(cfg, birthdate));
 	return out;

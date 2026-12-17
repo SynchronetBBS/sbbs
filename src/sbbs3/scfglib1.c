@@ -401,6 +401,7 @@ bool read_main_cfg(scfg_t* cfg, char* error, size_t maxerrlen)
 	/*********************/
 	section = iniGetParsedSection(sections, "newuser", /* cut: */ true);
 	cfg->uq = iniGetUInteger(section, NULL, "questions", DEFAULT_NEWUSER_QS);
+	cfg->uq_optional = iniGetUInteger(section, NULL, "questions_optional", 0) & UQ_OPTIONAL_QS;
 
 	INI_GET_STR(cfg->new_genders, section, NULL, "gender_options", "MFX");
 	INI_GET_STR(cfg->new_pass, section, NULL, "password", "");

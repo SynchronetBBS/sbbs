@@ -2392,6 +2392,45 @@ static bool log_cfg(void)
 	}
 }
 
+// A new user question's setting: No, Required or Optional ('ask' is whether
+// it's asked at all, which for the e-mail address is the inverse of its bit)
+static const char* uq_state(int bit, bool ask)
+{
+	if (!ask)
+		return "No";
+	return (cfg.uq_optional & bit) ? "Optional" : "Required";
+}
+
+// Choose a new user question's setting: No, Required or Optional
+static void uq_state_cfg(const char* name, int bit, bool inverse)
+{
+	char* opts[] = { "No", "Required", "Optional", NULL };
+	bool  ask = inverse ? !(cfg.uq & bit) : (cfg.uq & bit);
+	int   cur = !ask ? 0 : (cfg.uq_optional & bit) ? 2 : 1;
+
+	uifc.helpbuf =
+		"`New User Question:`\n"
+		"\n"
+		"`No`: the question is not asked.\n"
+		"\n"
+		"`Required`: the question is asked and must be answered.\n"
+		"\n"
+		"`Optional`: the question is asked, but the user may leave it blank.  An\n"
+		"unanswered optional question is not asked again at logon.\n"
+	;
+	cur = uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &cur, NULL, name, opts);
+	if (cur < 0)
+		return;
+	if ((cur != 0) != inverse)
+		cfg.uq |= bit;
+	else
+		cfg.uq &= ~bit;
+	if (cur == 2)
+		cfg.uq_optional |= bit;
+	else
+		cfg.uq_optional &= ~bit;
+}
+
 void sys_cfg(void)
 {
 	static int sys_dflt, adv_dflt, tog_dflt, new_dflt;
@@ -3188,78 +3227,88 @@ void sys_cfg(void)
 					"\n"
 					"This menu allows you to decide which questions will be asked of a new\n"
 					"user.\n"
+					"\n"
+					"The personal information questions (`Real Name`, `Email/NetMail Address`,\n"
+					"`Gender`, `Birth Date`, `Address and Zip Code`, `Location` and `Phone Number`)\n"
+					"may each be set to `No` (not asked), `Required` (asked, and an answer is\n"
+					"required) or `Optional` (asked, but may be left blank).  A required\n"
+					"question left blank by an existing user is asked again at logon.\n"
+					"\n"
+					"The `Real Name` question is only asked when user aliases are allowed;\n"
+					"otherwise the user's name on the system is their real name, and it is\n"
+					"always required.\n"
 				;
 				j = 0;
 				while (1) {
 					i = 0;
-					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-3.3s"
+					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-8.8s"
 					         , "Real Name"
-					         , cfg.uq & UQ_REALNAME ? "Yes":"No");
-					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-3.3s"
+					         , uq_state(UQ_REALNAME, cfg.uq & UQ_REALNAME));
+					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-8.8s"
 					         , "Force Multi-word Real Name"
 					         , cfg.uq & UQ_NOSPACEREQ ? "No":"Yes");
-					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-3.3s"
+					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-8.8s"
 					         , "Force Unique Real Name"
 					         , cfg.uq & UQ_DUPREAL ? "Yes":"No");
-					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-3.3s"
+					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-8.8s"
 					         , "Force Upper/Lower Case"
 					         , cfg.uq & UQ_NOUPRLWR ? "No":"Yes");
-					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-3.3s"
+					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-8.8s"
 					         , "Company Name"
 					         , cfg.uq & UQ_COMPANY ? "Yes":"No");
-					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-3.3s"
+					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-8.8s"
 					         , "Chat Handle / Call Sign"
 					         , cfg.uq & UQ_HANDLE ? "Yes":"No");
-					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-3.3s"
+					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-8.8s"
 					         , "Force Unique Handle / Call Sign"
 					         , cfg.uq & UQ_DUPHAND ? "Yes":"No");
-					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-3.3s"
+					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-8.8s"
 					         , "Email/NetMail Address"
-					         , cfg.uq & UQ_NONETMAIL ? "No":"Yes");
-					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-3.3s"
+					         , uq_state(UQ_NONETMAIL, !(cfg.uq & UQ_NONETMAIL)));
+					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-8.8s"
 					         , "Force Unique Email/NetMail Address"
 					         , cfg.uq & UQ_DUPNETMAIL ? "Yes":"No");
-					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-3.3s"
+					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-8.8s"
 					         , "Gender"
-					         , cfg.uq & UQ_SEX ? "Yes":"No");
-					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-3.3s"
+					         , uq_state(UQ_SEX, cfg.uq & UQ_SEX));
+					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-8.8s"
 					         , "Birth Date"
-					         , cfg.uq & UQ_BIRTH ? "Yes":"No");
-					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-3.3s"
+					         , uq_state(UQ_BIRTH, cfg.uq & UQ_BIRTH));
+					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-8.8s"
 					         , "Address and Zip Code"
-					         , cfg.uq & UQ_ADDRESS ? "Yes":"No");
-					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-3.3s"
+					         , uq_state(UQ_ADDRESS, cfg.uq & UQ_ADDRESS));
+					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-8.8s"
 					         , "Location"
-					         , cfg.uq & UQ_LOCATION ? "Yes":"No");
-					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-3.3s"
+					         , uq_state(UQ_LOCATION, cfg.uq & UQ_LOCATION));
+					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-8.8s"
 					         , "Require Comma in Location"
 					         , cfg.uq & UQ_NOCOMMAS ? "No":"Yes");
-					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-3.3s"
+					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-8.8s"
 					         , "Phone Number"
-					         , cfg.uq & UQ_PHONE ? "Yes":"No");
-					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-3.3s"
+					         , uq_state(UQ_PHONE, cfg.uq & UQ_PHONE));
+					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-8.8s"
 					         , "Allow EX-ASCII in Answers"
 					         , cfg.uq & UQ_NOEXASC ? "No":"Yes");
-					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-3.3s"
+					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-8.8s"
 					         , "External Editor"
 					         , cfg.uq & UQ_XEDIT ? "Yes":"No");
-					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-3.3s"
+					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-8.8s"
 					         , "Command Shell"
 					         , cfg.uq & UQ_CMDSHELL ? "Yes":"No");
-					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-3.3s"
+					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-8.8s"
 					         , "Default Settings"
 					         , cfg.uq & UQ_NODEF ? "No":"Yes");
-					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-3.3s"
+					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-8.8s"
 					         , "Color Terminal"
 					         , cfg.uq & UQ_COLORTERM ? "Yes":"No");
 					opt[i][0] = 0;
-					j = uifc.list(WIN_BOT | WIN_RHT | WIN_SAV, 0, 0, 0, &uq_cur, &uq_bar
+					j = uifc.list(WIN_BOT | WIN_RHT | WIN_ACT | WIN_SAV, 0, 0, 0, &uq_cur, &uq_bar
 					              , "New User Questions/Prompts", opt);
 					if (j == -1)
 						break;
 					switch (j) {
 						case 0:
-							cfg.uq ^= UQ_REALNAME;
+							uq_state_cfg("Real Name", UQ_REALNAME, false);
 							break;
 						case 1:
 							cfg.uq ^= UQ_NOSPACEREQ;
@@ -3280,28 +3329,28 @@ void sys_cfg(void)
 							cfg.uq ^= UQ_DUPHAND;
 							break;
 						case 7:
-							cfg.uq ^= UQ_NONETMAIL;
+							uq_state_cfg("Email/NetMail Address", UQ_NONETMAIL, true);
 							break;
 						case 8:
 							cfg.uq ^= UQ_DUPNETMAIL;
 							break;
 						case 9:
-							cfg.uq ^= UQ_SEX;
+							uq_state_cfg("Gender", UQ_SEX, false);
 							break;
 						case 10:
-							cfg.uq ^= UQ_BIRTH;
+							uq_state_cfg("Birth Date", UQ_BIRTH, false);
 							break;
 						case 11:
-							cfg.uq ^= UQ_ADDRESS;
+							uq_state_cfg("Address and Zip Code", UQ_ADDRESS, false);
 							break;
 						case 12:
-							cfg.uq ^= UQ_LOCATION;
+							uq_state_cfg("Location", UQ_LOCATION, false);
 							break;
 						case 13:
 							cfg.uq ^= UQ_NOCOMMAS;
 							break;
 						case 14:
-							cfg.uq ^= UQ_PHONE;
+							uq_state_cfg("Phone Number", UQ_PHONE, false);
 							break;
 						case 15:
 							cfg.uq ^= UQ_NOEXASC;

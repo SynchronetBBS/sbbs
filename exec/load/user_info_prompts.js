@@ -37,9 +37,37 @@ function ask_to_cancel(msg)
 		exit(1);
 }
 
-// What's said when a required question is answered with nothing
-function answer_required()
+// Whether the question with the 'bit' (UQ_*) may be left unanswered
+function optional(bit)
 {
+	return Boolean((system.newuser_questions_optional || 0) & bit);
+}
+
+// The question 'text' (a prompt), marked as optional when it is
+function question(text, bit)
+{
+	if (!text || !optional(bit))
+		return text;
+	var i = text.indexOf("\x01\\"); // the conditional continuation before ":"
+	if (i < 0)
+		i = text.lastIndexOf(":");
+	if (i < 0)
+		return text;
+	return text.slice(0, i) + gettext(" (optional)", "optional_question") + text.slice(i);
+}
+
+// The UQ_* bit of the location question (also asked with the address)
+function location_bit()
+{
+	return (system.newuser_questions & UQ_LOCATION) ? UQ_LOCATION : UQ_ADDRESS;
+}
+
+// What's said when a question is answered with nothing (or Ctrl-C): nothing
+// when it's the optional question with the 'bit' (UQ_*)
+function answer_required(bit)
+{
+	if (bit && optional(bit))
+		return "";
 	return gettext("An answer is required.", "answer_required");
 }
 
@@ -385,12 +413,16 @@ function get_name(user)
 		user = js.global.user;
 	if ((system.newuser_questions & UQ_ALIASES) && (system.newuser_questions & UQ_REALNAME)) {
 		while (bbs.online && bbs.text(bbs.text.EnterYourRealName)) {
-			console.putmsg(bbs.text(bbs.text.EnterYourRealName), P_SAVEATR);
+			console.putmsg(question(bbs.text(bbs.text.EnterYourRealName), UQ_REALNAME), P_SAVEATR);
 			var name = console.getstr(user.name, LEN_NAME, kmode);
 			if (!operation && (name == user.name || console.aborted))
 				return false;
+			if (!name && !console.aborted && optional(UQ_REALNAME)) {
+				user.name = operation ? "" : user.alias; // a new user's blank name becomes their alias
+				break;
+			}
 			if (console.aborted || !name) {
-				ask_to_cancel(answer_required());
+				ask_to_cancel(answer_required(UQ_REALNAME));
 				if (!operation)
 					return false;
 				continue;
@@ -462,15 +494,15 @@ function get_address(user)
 	if (!bbs.text(bbs.text.EnterYourAddress))
 		return;
 	while (bbs.online) {
-		console.putmsg(bbs.text(bbs.text.EnterYourAddress), P_SAVEATR);
+		console.putmsg(question(bbs.text(bbs.text.EnterYourAddress), UQ_ADDRESS), P_SAVEATR);
 		user.address = console.getstr(user.address, LEN_ADDRESS, kmode)
 		if (!operation && console.aborted)
 			return false;
 		if (console.aborted) {
-			ask_to_cancel(answer_required());
+			ask_to_cancel(answer_required(UQ_ADDRESS));
 			continue;
 		}
-		if (user.address)
+		if (user.address || optional(UQ_ADDRESS))
 			break;
 		ask_to_cancel(gettext("Sorry, that address is not acceptable", "bad_user_address"));
 	}
@@ -483,13 +515,17 @@ function get_location(user)
 	if (!bbs.text(bbs.text.EnterYourCityState))
 		return;
 	while (bbs.online) {
-		console.putmsg(bbs.text(bbs.text.EnterYourCityState), P_SAVEATR);
+		console.putmsg(question(bbs.text(bbs.text.EnterYourCityState), location_bit()), P_SAVEATR);
 		var location = console.getstr(user.location, LEN_LOCATION, kmode)
 		if (!operation && (location == user.location || console.aborted))
 			return false;
 		if (console.aborted) {
-			ask_to_cancel(answer_required());
+			ask_to_cancel(answer_required(location_bit()));
 			continue;
+		}
+		if (!location && optional(location_bit())) {
+			user.location = location;
+			break;
 		}
 		if (!(system.newuser_questions & UQ_NOCOMMAS) && location.indexOf(',') < 1)
 			ask_to_cancel(bbs.text(bbs.text.CommaInLocationRequired));
@@ -498,7 +534,7 @@ function get_location(user)
 			break;
 		}
 		else
-			ask_to_cancel(answer_required());
+			ask_to_cancel(answer_required(location_bit()));
 	}
 }
 
@@ -509,19 +545,19 @@ function get_zipcode(user)
 	if (!bbs.text(bbs.text.EnterYourZipCode))
 		return;
 	while (bbs.online) {
-		console.putmsg(bbs.text(bbs.text.EnterYourZipCode), P_SAVEATR);
+		console.putmsg(question(bbs.text(bbs.text.EnterYourZipCode), UQ_ADDRESS), P_SAVEATR);
 		var zipcode = console.getstr(user.zipcode, LEN_ZIPCODE, kmode | K_UPPER);
 		if (!operation && (zipcode == user.zipcode || console.aborted))
 			return false;
 		if (console.aborted) {
-			ask_to_cancel(answer_required());
+			ask_to_cancel(answer_required(UQ_ADDRESS));
 			continue;
 		}
-		if (zipcode) {
+		if (zipcode || optional(UQ_ADDRESS)) {
 			user.zipcode = zipcode;
 			break;
 		}
-		ask_to_cancel(answer_required());
+		ask_to_cancel(answer_required(UQ_ADDRESS));
 	}
 }
 
@@ -535,15 +571,19 @@ function get_phone(user)
 	if (bbs.text(bbs.text.CallingFromNorthAmericaQ))
 		usa = console.yesno(bbs.text(bbs.text.CallingFromNorthAmericaQ), P_WORDWRAP);
 	while (bbs.online) {
-		console.putmsg(bbs.text(bbs.text.EnterYourPhoneNumber));
+		console.putmsg(question(bbs.text(bbs.text.EnterYourPhoneNumber), UQ_PHONE));
 		var phone;
 		if (!usa) {
 			phone = console.getstr(user.phone, LEN_PHONE, kmode | K_LINE);
 			if (!operation && (phone == user.phone || console.aborted))
 				return false;
 			if (console.aborted) {
-				ask_to_cancel(answer_required());
+				ask_to_cancel(answer_required(UQ_PHONE));
 				continue;
+			}
+			if (!phone && optional(UQ_PHONE)) {
+				user.phone = phone;
+				break;
 			}
 			if (phone.length < 5) {
 				ask_to_cancel(gettext("Sorry, that phone number is not acceptable", "bad_user_phone"));
@@ -555,8 +595,12 @@ function get_phone(user)
 			if (!operation && (phone == user.phone || console.aborted))
 				return false;
 			if (console.aborted) {
-				ask_to_cancel(answer_required());
+				ask_to_cancel(answer_required(UQ_PHONE));
 				continue;
+			}
+			if (!phone.replace(/[^0-9]/g, "") && optional(UQ_PHONE)) {
+				user.phone = "";
+				break;
 			}
 			if (phone.length < system.phonenumber_template.length) {
 				ask_to_cancel(gettext("Sorry, that phone number is not acceptable", "bad_user_phone"));
@@ -571,6 +615,15 @@ function get_phone(user)
 	}
 }
 
+// Whether the user's gender is one of the system's gender options (an unset
+// gender is stored as a space or '?')
+function has_gender(user)
+{
+	if (!user)
+		user = js.global.user;
+	return user.gender != "" && bbs.atcode("GENDERS").indexOf(user.gender) >= 0;
+}
+
 function get_gender(user)
 {
 	if (!user)
@@ -578,19 +631,26 @@ function get_gender(user)
 	if (!bbs.text(bbs.text.EnterYourGender))
 		return;
 	while (bbs.atcode("GENDERS") && bbs.online) {
-		console.putmsg(bbs.text(bbs.text.EnterYourGender));
-		var gender = console.getkeys(bbs.atcode("GENDERS"), 0);
+		console.putmsg(question(bbs.text(bbs.text.EnterYourGender), UQ_SEX));
+		var gender = console.getkeys(bbs.atcode("GENDERS") + (optional(UQ_SEX) ? "\r" : ""), 0);
 		if (!operation && console.aborted)
 			return false;
 		if (console.aborted) {
-			ask_to_cancel(answer_required());
+			ask_to_cancel(answer_required(UQ_SEX));
 			continue;
 		}
-		if (gender) {
+		if (gender == "\r") { // no answer (getkeys() doesn't echo it)
+			console.newline();
+			gender = "";
+			if (!operation && has_gender(user)
+				&& console.noyes(gettext("Clear your gender"), P_WORDWRAP))
+				return false;
+		}
+		if (gender || optional(UQ_SEX)) {
 			user.gender = gender;
 			break;
 		}
-		ask_to_cancel(answer_required());
+		ask_to_cancel(answer_required(UQ_SEX));
 	}
 }
 
@@ -601,11 +661,15 @@ function get_birthdate(user)
 	if (!bbs.text(bbs.text.EnterYourBirthday))
 		return;
 	while (bbs.online) {
-		console.putmsg(format(bbs.text(bbs.text.EnterYourBirthday), system.birthdate_format), P_SAVEATR);
-		var birthdate = console.gettemplate(system.birthdate_template, bbs.atcode("BIRTH"), K_EDIT);
+		console.putmsg(question(format(bbs.text(bbs.text.EnterYourBirthday), system.birthdate_format), UQ_BIRTH), P_SAVEATR);
+		var birthdate = console.gettemplate(system.birthdate_template, user.birthdate ? bbs.atcode("BIRTH") : "", K_EDIT);
 		if (console.aborted) {
-			ask_to_cancel(answer_required());
+			ask_to_cancel(answer_required(UQ_BIRTH));
 			continue;
+		}
+		if (!birthdate.replace(/[^0-9]/g, "") && optional(UQ_BIRTH)) {
+			user.birthdate = "";
+			break;
 		}
 		if (birthdate.length != system.birthdate_template.length) {
 			ask_to_cancel(format(gettext("Please enter your complete birthday (%s)", "incomplete_user_birth")
@@ -648,7 +712,7 @@ function get_netmail(user)
 	if (!user)
 		user = js.global.user;
 	while (bbs.online && bbs.text(bbs.text.EnterNetMailAddress)) {
-		console.putmsg(bbs.text(bbs.text.EnterNetMailAddress));
+		console.putmsg(question(bbs.text(bbs.text.EnterNetMailAddress), UQ_NONETMAIL));
 		var netmail = console.getstr(user.netmail, LEN_NETMAIL
 			, K_EDIT | K_AUTODEL | K_LINE | K_TRIM); // don't use kmode here
 		if (!operation) {
@@ -658,8 +722,12 @@ function get_netmail(user)
 				break;
 		}
 		if (console.aborted) {
-			ask_to_cancel(answer_required());
+			ask_to_cancel(answer_required(UQ_NONETMAIL));
 			continue;
+		}
+		if (!netmail && optional(UQ_NONETMAIL)) {
+			user.netmail = "";
+			break;
 		}
 		if (!netmail
 			|| bbs.trashcan("email", netmail)

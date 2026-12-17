@@ -112,13 +112,14 @@ bool sbbs_t::newuser()
 		return false;
 	}
 	truncsp(useron.name);
-	if (useron.name[0] == '\0') {
+	bool name_blank = useron.name[0] == '\0';
+	if (name_blank) {
 		lprintf(LOG_NOTICE, "New user name blank, using alias");
 		SAFECOPY(useron.name, useron.alias);
 	}
 	bool dupe_name = finduserstr(0, USER_NAME, useron.name) > 0;
 	if (!check_name(&cfg, useron.name, /* unique: */true, /* reason: */NULL)
-		|| !check_realname(&cfg, useron.name, /* reason: */NULL)
+		|| (!name_blank && !check_realname(&cfg, useron.name, /* reason: */NULL))
 		|| ((cfg.uq & UQ_ALIASES) && (cfg.uq & UQ_REALNAME) && (cfg.uq & UQ_DUPREAL) && dupe_name)) {
 		errormsg(WHERE, ERR_CHK, "New user name (invalid or duplicate)", 0, useron.name);
 		return false;

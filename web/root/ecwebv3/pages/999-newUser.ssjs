@@ -9,6 +9,13 @@ if(http_request.query.hasOwnProperty('font')) {
 	var failString = '';
 	var newUserObject = {};
 
+	// Whether the optional question with the UQ_* bit 'mask' was left
+	// unanswered in the form field named 'field'
+	function declined(mask, field) {
+		return ((system.newuser_questions_optional || 0)&mask)
+			&& (!http_request.query.hasOwnProperty(field) || http_request.query[field].toString().length < 1);
+	}
+
 	if(system.newuser_questions&UQ_ALIASES) {
 		if(!http_request.query.hasOwnProperty('alias') || http_request.query.alias.toString().length < 1)
 			failString = '- Alias not provided<br />';
@@ -33,7 +40,7 @@ if(http_request.query.hasOwnProperty('font')) {
 		newUserObject.password = http_request.query.password1.toString().toUpperCase();
 	}
 
-	if(system.newuser_questions&UQ_REALNAME) {
+	if(system.newuser_questions&UQ_REALNAME && !declined(UQ_REALNAME, 'realName')) {
 		if(!http_request.query.hasOwnProperty('realName') || http_request.query.realName.toString().length < 1)
 			failString += '- Real name not provided<br />';
 		else if(system.trashcan('name', http_request.query.realName))
@@ -55,21 +62,21 @@ if(http_request.query.hasOwnProperty('font')) {
 			newUserObject.handle = http_request.query.handle.toString();
 	}
 
-	if(system.newuser_questions&UQ_LOCATION) {
+	if(system.newuser_questions&UQ_LOCATION && !declined(UQ_LOCATION, 'location')) {
 		if(!http_request.query.hasOwnProperty('location') || http_request.query.location.toString().length < 1)
 			failString += '- Location not provided<br />';
 		else
 			newUserObject.location = http_request.query.location.toString();
 	}
 
-	if(system.newuser_questions&UQ_ADDRESS) {
+	if(system.newuser_questions&UQ_ADDRESS && !declined(UQ_ADDRESS, 'streetAddress')) {
 		if(!http_request.query.hasOwnProperty('streetAddress') || http_request.query.streetAddress.toString().length < 6)
 			failString += '- Address not provided<br />';
 		else
 			newUserObject.address = http_request.query.streetAddress.toString();
 	}
 
-	if(system.newuser_questions&UQ_PHONE) {
+	if(system.newuser_questions&UQ_PHONE && !declined(UQ_PHONE, 'phone')) {
 		if(!http_request.query.hasOwnProperty('phone') || http_request.query.phone.length < 1)
 			failString += '- Phone number not provided<br />';
 		else if(system.trashcan('phone', http_request.query.phone))
@@ -78,14 +85,14 @@ if(http_request.query.hasOwnProperty('font')) {
 			newUserObject.phone = http_request.query.phone.toString();
 	}
 
-	if(system.newuser_questions&UQ_SEX) {
+	if(system.newuser_questions&UQ_SEX && !declined(UQ_SEX, 'sex')) {
 		if(!http_request.query.hasOwnProperty('sex') || (http_request.query.sex.toString() != 'm' && http_request.query.sex.toString() != 'f'))
 			failString += '- Sex not provided (lol)<br />';
 		else
 			newUserObject.gender = http_request.query.sex.toString().toUpperCase();
 	}
 
-	if(system.newuser_questions&UQ_BIRTH) {
+	if(system.newuser_questions&UQ_BIRTH && !declined(UQ_BIRTH, 'birthDate')) {
 		if(!http_request.query.hasOwnProperty('birthDate') || http_request.query.birthDate.toString().match(/\d\d\/\d\d\/\d\d/) == null)
 			failString += '- Birthdate not provided<br />';
 		else
@@ -98,7 +105,7 @@ if(http_request.query.hasOwnProperty('font')) {
 		// Not sure if this value is actually used
 	}
 
-	if(system.newuser_questions&UQ_NONETMAIL == 0) {
+	if(!(system.newuser_questions&UQ_NONETMAIL) && !declined(UQ_NONETMAIL, 'netmail')) {
 		if(!http_request.query.hasOwnProperty('netmail') || !http_request.query.netmail.toString().match(/\w+\@\w+/))
 			failString += '- Invalid email/netmail address provided<br />';
 		else

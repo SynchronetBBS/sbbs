@@ -11,6 +11,12 @@ var send_password_via_email=true;
 
 /* These two strings *must* be different! */
 var required_str="*";
+// Whether the question with the UQ_* bit 'mask' is asked and must be answered
+function answer_required(mask)
+{
+    return (system.newuser_questions & mask)
+        && !((system.newuser_questions_optional || 0) & mask);
+}
 var optional_str="";
 
 var sub="";
@@ -73,14 +79,14 @@ if(system.newuser_questions & UQ_ALIASES) {
 else
     template.alias_required=optional_str;
 
-if(system.newuser_questions & UQ_LOCATION) {
+if(answer_required(UQ_LOCATION)) {
     required.push("location");
     template.loc_required=required_str;
 }
 else
     template.loc_required=optional_str;
 
-if(system.newuser_questions & UQ_ADDRESS) {
+if(answer_required(UQ_ADDRESS)) {
     required.push("zipcode");
     template.zip_required=required_str;
     required.push("address");
@@ -91,7 +97,7 @@ else {
     template.addr_required=optional_str;
 }
 
-if(system.newuser_questions & UQ_PHONE) {
+if(answer_required(UQ_PHONE)) {
     required.push("phone");
     template.ph_required=required_str;
 }
@@ -105,21 +111,21 @@ if(system.newuser_questions & UQ_HANDLE) {
 else
     template.handle_required=optional_str;
 
-if(system.newuser_questions & UQ_SEX) {
+if(answer_required(UQ_SEX)) {
     required.push("gender");
     template.sex_required=required_str;
 }
 else
     template.sex_required=optional_str;
 
-if(system.newuser_questions & UQ_BIRTH) {
+if(answer_required(UQ_BIRTH)) {
     required.push("birthdate");
     template.bd_required=required_str;
 }
 else
     template.bd_required=optional_str;
 
-if(system.newuser_questions & UQ_REALNAME) {
+if(answer_required(UQ_REALNAME)) {
     required.push("name");
     template.name_required=required_str;
 }
@@ -134,7 +140,8 @@ if(!(system.newuser_questions & UQ_ALIASES && system.newuser_questions & UQ_REAL
     }
 }
 
-if(system.newuser_questions & UQ_NONETMAIL)
+if((system.newuser_questions & UQ_NONETMAIL)
+    || ((system.newuser_questions_optional || 0) & UQ_NONETMAIL))
     template.email_required=optional_str;
 else {
     required.push("netmail");
@@ -143,7 +150,7 @@ else {
 
 /* Plain GET with no query, just display the sign-up page */
 if(http_request.method=='GET') {
-    if(system.newuser_questions & UQ_SEX)
+    if(answer_required(UQ_SEX))
         template.gender_list='<select name="gender">\n<option value="M">Male</option>\n<option value="F">Female</option>\n</select>';
     else
         template.gender_list='<select name="gender">\n<option value="">Unspecified</option>\n<option value="M">Male</option>\n<option value="F">Female</option>\n</select>';
@@ -155,7 +162,7 @@ else {
     if(http_request.query["gender"] != undefined)
         gender=http_request.query["gender"].toString().toUpperCase();
     template.gender_list='<select name="gender">\n';
-    if(!(system.newuser_questions & UQ_SEX))
+    if(!answer_required(UQ_SEX))
         template.gender_list+='<option value=""'+(gender==''?' selected':'')+'>Unspecified</option>\n';
     template.gender_list+='<option value="M"'+(gender=='M'?' selected':'')+'>Male</option>\n';
     template.gender_list+='<option value="F"'+(gender=='F'?' selected':'')+'>Female</option>\n</select>';
@@ -203,7 +210,8 @@ else {
     }
 
     if(system.newuser_questions & UQ_LOCATION && !(system.newuser_questions & UQ_NOCOMMAS)) {
-        if(http_request.query["location"][0].search(/,./)==-1) {
+        if((http_request.query["location"][0] != '' || answer_required(UQ_LOCATION))
+            && http_request.query["location"][0].search(/,./)==-1) {
             err=1;
             template.errs['location']='Format should be "City, State"';
             template.err_message+="Bad location format.\r\n";

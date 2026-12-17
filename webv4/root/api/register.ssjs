@@ -34,8 +34,13 @@ var prepUser = {
 	password : ''
 };
 
+// Whether the question with the UQ_* bit 'mask' may be left unanswered
+function optional(mask) {
+	return ((system.newuser_questions_optional || 0)&mask);
+}
+
 function required(mask) {
-	return (system.newuser_questions&mask);
+	return ((system.newuser_questions&mask) && !optional(mask));
 }
 
 function clean_param(param) {
@@ -110,11 +115,11 @@ if (!request.has_param('password1') || !request.has_param('password2') || clean_
 
 if (valid_param('netmail', MIN_NETMAIL, LEN_NETMAIL)) {
 	prepUser.netmail = clean_param('netmail');
-} else if (!required(UQ_NONETMAIL)) {
+} else if (!(system.newuser_questions&UQ_NONETMAIL) && !optional(UQ_NONETMAIL)) {
 	reply.errors.push(locale.strings.api_register.error_email_required);
 }
 
-if (valid_param('realname', MIN_REALNAME, LEN_NAME) && (!required(UQ_DUPREAL) || !is_dupe(U_NAME, clean_param('realname')))) {
+if (valid_param('realname', MIN_REALNAME, LEN_NAME) && (!(system.newuser_questions&UQ_DUPREAL) || !is_dupe(U_NAME, clean_param('realname')))) {
 	prepUser.name = clean_param('realname');
 } else if (required(UQ_REALNAME)) {
 	reply.errors.push(locale.strings.api_register.error_invalid_name);

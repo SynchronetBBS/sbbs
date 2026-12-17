@@ -360,6 +360,7 @@ bool write_main_cfg(scfg_t* cfg)
 	{
 		const char* name = "newuser";
 		iniSetHexInt(&ini, name, "questions", cfg->uq, &ini_style);
+		iniSetHexInt(&ini, name, "questions_optional", cfg->uq_optional, &ini_style);
 		iniSetString(&ini, name, "password", cfg->new_pass, &ini_style);
 		iniSetString(&ini, name, "magic_word", cfg->new_magic, &ini_style);
 		iniSetString(&ini, name, "sif", cfg->new_sif, &ini_style);

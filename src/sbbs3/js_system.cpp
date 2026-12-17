@@ -102,6 +102,7 @@ enum {
 	, SYS_PROP_NEW_PROT
 	, SYS_PROP_NEW_EXPIRE
 	, SYS_PROP_NEW_UQ
+	, SYS_PROP_NEW_UQ_OPTIONAL
 
 	, SYS_PROP_EXPIRED_LEVEL
 	, SYS_PROP_EXPIRED_FLAGS1
@@ -318,6 +319,9 @@ static JSBool js_system_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 			break;
 		case SYS_PROP_NEW_UQ:
 			*vp = UINT_TO_JSVAL(cfg->uq);
+			break;
+		case SYS_PROP_NEW_UQ_OPTIONAL:
+			*vp = UINT_TO_JSVAL(cfg->uq_optional);
 			break;
 
 		case SYS_PROP_EXPIRED_LEVEL:
@@ -581,6 +585,9 @@ static jsSyncPropertySpec js_system_properties[] = {
 		, JSDOCSTR("New user expiration days") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "newuser_questions",        SYS_PROP_NEW_UQ, SYSOBJ_RO_FLAGS,  310
 		, JSDOCSTR("New user questions/prompts (see `UQ_*` in `sbbsdefs.js` for bit definitions)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "newuser_questions_optional", SYS_PROP_NEW_UQ_OPTIONAL, SYSOBJ_RO_FLAGS,  322
+		, JSDOCSTR("New user questions that may be left unanswered, by their `UQ_*` bits "
+		           "(`UQ_NONETMAIL` for the e-mail address)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 
 	{   "expired_level",            SYS_PROP_EXPIRED_LEVEL, SYSOBJ_RO_FLAGS,  310
 		, JSDOCSTR("Expired user security level") JSDOCTYPE(JSDOC_TYPE_NUMBER)},

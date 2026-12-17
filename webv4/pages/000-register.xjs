@@ -19,12 +19,17 @@
 		exit();
 	}
 
+	// Whether the question with the UQ_* bit 'mask' may be left unanswered
+	function optional(mask) {
+		return ((system.newuser_questions_optional || 0)&mask);
+	}
+
 	function required(mask) {
-		return ((system.newuser_questions&mask) ? (' ' + locale.strings.page_register.stat_suffix_field_required) : '');
+		return ((system.newuser_questions&mask) && !optional(mask) ? (' ' + locale.strings.page_register.stat_suffix_field_required) : '');
 	}
 
 	function notRequired(mask) {
-		return ((system.newuser_questions&mask) ? '' : (' ' + locale.strings.page_register.stat_suffix_field_required));
+		return ((system.newuser_questions&mask) || optional(mask) ? '' : (' ' + locale.strings.page_register.stat_suffix_field_required));
 	}
 
 
