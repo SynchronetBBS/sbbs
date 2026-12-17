@@ -62,6 +62,13 @@ function location_bit()
 	return (system.newuser_questions & UQ_LOCATION) ? UQ_LOCATION : UQ_ADDRESS;
 }
 
+// Whether 'name' is the alias of the existing user 'user' (ignoring case),
+// so not a name already in use by someone else
+function own_alias(user, name)
+{
+	return user.number > 0 && name.toLowerCase() == String(user.alias).toLowerCase();
+}
+
 // What's said when a question is answered with nothing (or Ctrl-C): nothing
 // when it's the optional question with the 'bit' (UQ_*)
 function answer_required(bit)
@@ -71,9 +78,10 @@ function answer_required(bit)
 	return gettext("An answer is required.", "answer_required");
 }
 
-function name_in_use(field, name)
+// Whether 'name' is in use in 'field' by a user other than 'user'
+function name_in_use(field, name, user)
 {
-	if (!bbs.matchuserdata(field, name))
+	if (!bbs.matchuserdata(field, name, /* match_del: */false, user ? user.number : 0))
 		return false;
 	console.print(bbs.text(bbs.text.NameAlreadyInUse), P_WORDWRAP);
 	return true;
@@ -392,8 +400,8 @@ function get_alias(user)
 				return false;
 			continue;
 		}
-		if (!bbs.check_name(alias)
-			|| name_in_use(U_NAME, alias)
+		if (!bbs.check_name(alias, /* unique: */!own_alias(user, alias))
+			|| name_in_use(U_NAME, alias, user)
 			|| (!(system.newuser_questions & UQ_ALIASES) && !bbs.check_realname(alias))) {
 			bbs.logline(LOG_NOTICE, "N!", format("Invalid or duplicate user real name or alias: '%s'", alias));
 			ask_to_cancel();
@@ -427,10 +435,10 @@ function get_name(user)
 					return false;
 				continue;
 			}
-			if (!bbs.check_name(name, /* unique: */true)
+			if (!bbs.check_name(name, /* unique: */!own_alias(user, name))
 				|| !bbs.check_realname(name)
 				|| ((system.newuser_questions & UQ_DUPREAL)
-					&& name_in_use(U_NAME, name))) {
+					&& name_in_use(U_NAME, name, user))) {
 				bbs.logline(LOG_NOTICE, "N!", format("Invalid or duplicate user real name: '%s'", name));
 				ask_to_cancel();
 				if (!operation)
