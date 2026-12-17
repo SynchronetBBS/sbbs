@@ -31,6 +31,13 @@ ENTER KEY:
 	added to your score. Otherwise, simply move your position 
 	using the arrow keys and it will deselect the cluster.
 
+MOUSE:
+
+	Click a block to light up its cluster, then click the cluster
+	again to clear it. Click another block to pick another cluster
+	instead, or right-click to deselect. The menu choices and the
+	commands at the bottom of the screen can be clicked too.
+
 QUITTING:
 	
 	If you press "Q" or the ESCAPE key, your current game will be

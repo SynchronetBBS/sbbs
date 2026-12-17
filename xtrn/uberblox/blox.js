@@ -20,6 +20,9 @@ var serverPort=server_file.iniGetValue(null,"port",10088);
 server_file.close();
 
 var client=new JSONClient(serverAddr,serverPort);
+/* restore the mouse even if the script is ended by exit() or a hang-up,
+   which skip a finally block */
+js.on_exit("console.clear_hotspots(); console.mouse_mode=" + console.mouse_mode);
 
 /*
 if(autoUpdate) {

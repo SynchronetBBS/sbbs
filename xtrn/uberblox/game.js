@@ -14,6 +14,49 @@ load("funclib.js");
 var oldpass = console.ctrl_key_passthru;
 var useralias = user.alias.replace(/\./g,"_");
 var data = new GameData();
+/* how long the input loops wait for a key before checking for updates (ms):
+   a key ends the wait at once, so this only delays updates */
+var POLL_INTERVAL = 250;
+
+require("mouse_getkey.js","mouse_getkey");
+var MOUSE_PASSTHRU = CON_MOUSE_CLK_PASSTHRU|CON_MOUSE_REL_PASSTHRU;
+
+/* wait up to POLL_INTERVAL for a key or a mouse click: returns {key,click},
+   click being a released left (button 0) or right (button 2) mouse button
+   with 1-based screen coordinates; a click on a hot spot arrives as its key */
+function getInput()
+{
+	if(!console.mouse_mode)	/* off after the hot spots are cleared */
+		console.mouse_mode = true;
+	console.status |= MOUSE_PASSTHRU;
+	var mk = mouse_getkey(K_NOCRLF|K_NOSPIN|K_NOECHO, POLL_INTERVAL, true);
+	console.status &= ~MOUSE_PASSTHRU;
+	var m = mk.mouse;
+	if(!m)
+		return {key:mk.key, click:null};
+	if(m.release && !m.motion && (m.button == 0 || m.button == 2))
+		return {key:"", click:m};
+	return {key:"", click:null};
+}
+/* wait for a key or a click */
+function waitInput()
+{
+	while(bbs.online && !js.terminated) {
+		var input = getInput();
+		if(input.key || input.click)
+			return input;
+		cycle();
+	}
+	return {key:"", click:null};
+}
+/* make the text of a label, on screen at column x of row y (1-based) in a
+   line of text, a hot spot for key */
+function addHotspot(line, label, key, x, y)
+{
+	var col = strip_ctrl(line).indexOf(label);
+	if(col >= 0)
+		console.add_hotspot(key, false, x - 1 + col, x - 1 + col + label.length - 1, y - 1);
+}
 
 /* cycle client and check for updates */
 function cycle() {
@@ -60,7 +103,7 @@ function open()
 		splash.draw();
 		console.gotoxy(1,23);
 		console.center("\1n\1c[\1hPress any key to continue\1n\1c]");
-		console.getkey(K_NOECHO|K_NOSPIN);
+		waitInput();
 	}
 	console.clear();
 	client.subscribe("uberblox","players");
@@ -72,8 +115,7 @@ function close()
 	client.unsubscribe("uberblox","alltime");
 	data.storePlayer();
 	console.ctrlkey_passthru=oldpass;
-	bbs.sys_status&=~SS_MOFF;
-	bbs.sys_status&=~SS_PAUSEOFF;
+	console.clear_hotspots();
 	console.clear();
 	var splash_filename=root + "exit.bin";
 	if(file_exists(splash_filename)) {
@@ -83,9 +125,12 @@ function close()
 
 		console.gotoxy(1,23);
 		console.center("\1n\1c[\1hPress any key to continue\1n\1c]");
-		console.getkey(K_NOECHO|K_NOSPIN);
+		waitInput();
 	}
 	console.clear();
+	/* not before now: a [Hit a key] pause could interrupt the screen */
+	bbs.sys_status&=~SS_MOFF;
+	bbs.sys_status&=~SS_PAUSEOFF;
 }
 function blox()
 {
@@ -121,8 +166,8 @@ function blox()
 	function mainLobby()
 	{
 		drawLobby();
-		while(!js.terminated) {
-			var k=console.inkey(K_NOCRLF|K_NOSPIN|K_NOECHO,5);
+		while(!js.terminated && bbs.online) {
+			var k=getInput().key;
 			if(k) {
 				switch(k.toUpperCase())	{
 				case "\x1b":
@@ -149,6 +194,7 @@ function blox()
 	function showInstructions()
 	{
 		console.clear(ANSI_NORMAL);
+		console.clear_hotspots();
 		bbs.sys_status&=~SS_PAUSEOFF;
 		bbs.sys_status|=SS_PAUSEON;
 		var helpfile=root + "help.doc";
@@ -167,13 +213,16 @@ function blox()
 		gameover=false;
 		generateLevel();
 		redraw();
-		while(!js.terminated) {
+		while(!js.terminated && bbs.online) {
 			if(gameover) {
 				endGame();
-				console.getkey(K_NOECHO);
+				waitInput();
 				return;
 			}
-			var k=console.inkey(K_NOCRLF|K_NOSPIN|K_NOECHO,5);
+			var input=getInput();
+			var k=input.key;
+			if(input.click)
+				clickTile(input.click);
 			if(k) {
 				switch(k.toUpperCase()) {
 				case "W":
@@ -227,6 +276,41 @@ function blox()
 	{
 		lobby.draw(1,1);
 		showScores();
+		/* the GAME MENU in lobby.bin */
+		console.clear_hotspots();
+		var items=["P","I","R","Q"];
+		for(var i in items)
+			console.add_hotspot(items[i],false,2,19,18+Number(i));
+	}
+	/* a click on the field: select the tile's cluster, or remove the selected
+	   cluster when it's clicked again; a right-click cancels a selection */
+	function clickTile(click)
+	{
+		var col=click.x-2;
+		var row=22-click.y;
+		var x=Math.floor(col/3);
+		var y=row/2;
+		if(click.button!=0) {
+			if(selected) unselect();
+			showPosition();
+			return;
+		}
+		if(col<0 || col%3==2 || row<0 || row%2 || !current.grid[x] || !current.grid[x][y])
+			return;
+		if(selected) {
+			for(var s in selection) {
+				if(selection[s].x==x && selection[s].y==y) {
+					processSelection();	/* remove it */
+					return;
+				}
+			}
+			unselect();
+		}
+		current.grid[selx][sely].draw(false,selx,sely);
+		selx=x;
+		sely=y;
+		showPosition();
+		processSelection();	/* select it */
 	}
 	function levelUp()
 	{
@@ -312,7 +396,12 @@ function blox()
 		showLevel();
 		showTiles();
 		console.gotoxy(1,24);
-		console.putmsg("\1nArrow keys : move \1k\1h[\1nENTER\1k\1h]\1n : select \1k\1h[\1nQ\1k\1h]\1n : quit \1k\1h[\1n?\1k\1h]\1n : help \1k\1h[\1nR\1k\1h]\1n : redraw");
+		var bar="\1nArrow keys : move \1k\1h[\1nENTER\1k\1h]\1n : select \1k\1h[\1nQ\1k\1h]\1n : quit \1k\1h[\1n?\1k\1h]\1n : help \1k\1h[\1nR\1k\1h]\1n : redraw";
+		console.putmsg(bar);
+		console.clear_hotspots();
+		addHotspot(bar,"[Q] : quit","Q",1,24);
+		addHotspot(bar,"[?] : help","?",1,24);
+		addHotspot(bar,"[R] : redraw","R",1,24);
 	}
 	function movePosition(k)
 	{
