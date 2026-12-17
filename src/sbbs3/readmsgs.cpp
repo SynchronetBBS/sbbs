@@ -529,9 +529,9 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 		for (smb.curmsg = 0; smb.curmsg < smb.msgs; smb.curmsg++)
 			if (subscan[subnum].ptr < post[smb.curmsg].idx.number)
 				break;
-		reset_pause();
 		bprintf(text[term->cols < TERM_COLS_DEFAULT ? NScanStatusNarrowFmt : NScanStatusFmt]
 		        , cfg.grp[cfg.sub[subnum]->grp]->sname, cfg.sub[subnum]->lname, smb.msgs - smb.curmsg, msgs);
+		reset_pause();  // The sub-board's status line starts the page
 		if (!smb.msgs) {       /* no messages at all */
 			smb_close(&smb);
 			smb_stack(&smb, SMB_STACK_POP);
@@ -551,9 +551,11 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 	else {
 		term->cleartoeol();
 		reset_pause();
-		if (mode & SCAN_TOYOU)
+		if (mode & SCAN_TOYOU) {
 			bprintf(text[term->cols < TERM_COLS_DEFAULT ? NScanStatusNarrowFmt : NScanStatusFmt]
 			        , cfg.grp[cfg.sub[subnum]->grp]->sname, cfg.sub[subnum]->lname, smb.msgs, msgs);
+			reset_pause();  // The sub-board's status line starts the page
+		}
 		if (!smb.msgs) {
 			if (!(mode & (SCAN_TOYOU | SCAN_POLLS)))
 				bprintf(text[NoMsgsOnSub]
