@@ -1,0 +1,58 @@
+JS CHESS - SYSOP NOTES
+
+Install with:
+
+	jsexec install-xtrn ../xtrn/chess
+
+or, from the terminal server:
+
+	;exec ?install-xtrn ../xtrn/chess
+
+The installer adds the JSCHESS external program, the JSON service to
+ctrl/services.ini (if it is not already there), and a [chess] module to
+ctrl/json-service.ini. Restart (recycle) the Services server afterwards so the
+JSON service loads the new module.
+
+To configure it by hand instead:
+
+	ctrl/xtrn.ini (or SCFG):
+		Command Line               ?chess.js
+		Start-up Directory         ../xtrn/chess/
+		Multiple Concurrent Users  Yes
+
+	ctrl/json-service.ini:
+		[chess]
+		dir=../xtrn/chess/
+
+REQUIREMENTS
+
+Chess needs a JSON service (json-service.js, normally the [JSON] section of
+ctrl/services.ini) with a [chess] module. Players at a table exchange moves
+and chat through it, and the lobby chat uses its built-in "chat" module.
+
+The game connects to the service named by host and port in server.local.ini,
+which the installer copies from the distributed server.ini and sets to
+host = localhost. port defaults to the JSON service's Port in
+ctrl/services.ini.
+
+A BBS whose nodes run on several hosts sharing one xtrn/chess directory
+should point every host at the same JSON service, so that players on
+different hosts see each other's moves and chat. For example:
+
+	host = 192.168.1.2
+	port = 10088
+
+A server.<hostname>.ini, if present, overrides server.local.ini for that
+host.
+
+The game draws an 80x24 screen; the expanded board needs 50 rows.
+
+DATA FILES
+
+Games (*.chs), player ratings and records (players.ini), and the JSON
+module's database (chess.json) are kept in the game's directory.
+
+Chess is played between users of this BBS only. The inter-BBS league hub it
+once used is gone.
+
+Please report bugs at https://gitlab.synchro.net/main/sbbs/-/issues

@@ -1450,6 +1450,9 @@
   Battleship with chat, runs again: it now uses the JSON service
   (one server can host the game for several BBS hosts), has an
   installer, and supports the mouse
+- **JS Chess** (`xtrn/chess`), Matt Johnson's multi-node chess with
+  chat and Elo ratings, also runs again on the JSON service, with an
+  installer
 - New: **Universal Viewer** (`xtrn/univiewer`, formerly SixelView) — a
   file library and viewer for SyncTERM in pure JavaScript: PDF, EPUB and
   HTML pages, pictures, ANSI art, text (with coloring for INI, JSON, XML,

@@ -1,0 +1,7 @@
+# Generated at run time: games, player ratings, and the JSON service module's
+# database.
+/*.chs
+/players.ini
+/chess.json
+# Live sysop-edited config, seeded from server.ini by install-xtrn.
+/server.local.ini
