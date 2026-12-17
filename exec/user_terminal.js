@@ -137,10 +137,11 @@ while(bbs.online && !js.terminated) {
 	console.cmd_keys = "";
 	console.print(key == '\r' ? "" : key);
 	console.newline();
+	if (key != quit_key && key != '\r')
+		console.newline();	// a blank line before the item's prompts
 	console.line_counter = 0;	// (nothing displayed so far is unread)
 	switch(key) {
 		case 'T':
-			console.newline();
 			if (confirm(bbs.text(bbs.text.AutoTerminalQ), user.settings & USER_AUTOTERM)) {
 				user.settings |= USER_AUTOTERM;
 				user.settings &= ~(USER_ANSI | USER_RIP | USER_WIP | USER_HTML | USER_PETSCII | USER_UTF8);
@@ -169,31 +170,31 @@ while(bbs.online && !js.terminated) {
 			}
 			break;
 		case 'E':
-			console.newline();
 			prompts.get_charset(user);
 			break;
 		case 'B':
-			console.newline();
 			prompts.get_backspace(user);
 			break;
 		case 'C':
-			console.newline();
 			prompts.get_color(user);
 			break;
 		case 'W':
-			console.newline();
 			prompts.get_columns(user);
 			break;
 		case 'H':
-			console.newline();
 			prompts.get_rows(user);
 			break;
 		case 'M':
-			console.newline();
 			prompts.get_mouse(user);
 			break;
 		case 'S':
-			user.settings ^= USER_NO_SOUND;
+			var sound = confirm(gettext("Allow beeps and other sounds"), !(user.settings & USER_NO_SOUND));
+			if (console.aborted)
+				break;
+			if (sound)
+				user.settings &= ~USER_NO_SOUND;
+			else
+				user.settings |= USER_NO_SOUND;
 			break;
 		case quit_key:
 		case '\r':

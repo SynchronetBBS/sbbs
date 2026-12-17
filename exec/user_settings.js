@@ -282,6 +282,8 @@ while (bbs.online && !js.terminated) {
 	console.cmd_keys = "";
 	console.print(key == '\r' ? "" : key);
 	console.newline();
+	if (key != quit_key && key != '\r')
+		console.newline();	// a blank line before the item's prompts
 	console.line_counter = 0;	// (nothing displayed so far is unread)
 	switch(key) {
 		case 'A':

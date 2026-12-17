@@ -855,7 +855,7 @@ function get_protocol(user, options)
 		user = js.global.user;
 	if (!options)
 		options = {};
-	console.newline();
+	console.cond_blankline();
 	console.print(options.choose_protocol_or_none
 		|| gettext("Choose a default file transfer protocol (or [ENTER] for None):", "choose_protocol_or_none"), P_WORDWRAP);
 	console.newline(2);
