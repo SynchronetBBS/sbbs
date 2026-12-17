@@ -482,6 +482,10 @@ bool sbbs_t::logon_process()
 	sys_status &= ~SS_PAUSEON;    /* Turn off the pause override flag */
 	if (online == ON_REMOTE)
 		rioctl(IOSM | ABORT);   /* Turn abort ability on */
+	bool ask_nscan = usrgrps && (useron.misc & ASK_NSCAN) && text[NScanAllGrpsQ][0];
+	bool ask_sscan = usrgrps && (useron.misc & ASK_SSCAN) && text[SScanAllGrpsQ][0];
+	if (mailw || ask_nscan || ask_sscan)
+		term->cond_blankline();
 	if (mailw) {
 		uint32_t user_mail = useron.mail & ~MAIL_LM_MODE;
 		int result = useron.mail & MAIL_LM_MODE;
@@ -494,9 +498,9 @@ bool sbbs_t::logon_process()
 		if (user_mail != useron.mail)
 			putusermail(&cfg, useron.number, useron.mail = user_mail);
 	}
-	if (usrgrps && useron.misc & ASK_NSCAN && text[NScanAllGrpsQ][0] && yesno(text[NScanAllGrpsQ]))
+	if (ask_nscan && yesno(text[NScanAllGrpsQ]))
 		scanallsubs(SCAN_NEW);
-	if (usrgrps && useron.misc & ASK_SSCAN && text[SScanAllGrpsQ][0] && yesno(text[SScanAllGrpsQ]))
+	if (ask_sscan && yesno(text[SScanAllGrpsQ]))
 		scanallsubs(SCAN_TOYOU | SCAN_UNREAD);
 
 	user_login_state = user_logged_on; // notify other nodes upon (later) logoff

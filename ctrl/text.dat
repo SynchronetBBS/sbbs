@@ -126,8 +126,8 @@
 "\1_\r\n\1y\1hRemove @Which@: \1n"                                          091 RemoveWhichTextFile
 "Delete %s"                                                                 092 DeleteTextFileQ
 "\1_\r\n\1y\1hEdit @Which@: \1n"                                            093 EditWhichTextFile
-"\r\nSearch all groups for new messages"                                    094 NScanAllGrpsQ
-"\r\nSearch all groups for un-read messages to you"                         095 SScanAllGrpsQ
+"Search all groups for new messages"                                        094 NScanAllGrpsQ
+"Search all groups for un-read messages to you"                             095 SScanAllGrpsQ
 "\r\nAre you sure"                                                          096 AreYouSureQ
 "\r\n\r\nYou can't chat.\r\n"                                               097 R_Chat
 "RE: Feedback\r\n\r\n"                                                      098 ReFeedback

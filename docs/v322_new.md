@@ -661,6 +661,9 @@
   to cancel registration as the other prompts do. An empty answer or
   Ctrl-C at a required prompt now says "An answer is required." (an empty
   name or handle said "That name is too short.")
+- The logon questions (read your mail, search all groups for new messages
+  or messages to you) are set off from what precedes them by one blank line,
+  with no blank lines between them
 - Fix: setting your real name to your own alias, or your alias to your own
   real name (or changing only its case), in your personal info was refused
   as a name already in use
