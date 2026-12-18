@@ -460,6 +460,7 @@ bool PETSCII_Terminal::parse_output(char ch)
 			}
 			else
 				dec_column();
+			erased(row, column, UINT_MAX);  // the rest of the line shifts left
 			return true;
 		case 29: // Cursor right
 			inc_column();

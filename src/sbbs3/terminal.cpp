@@ -79,6 +79,20 @@ void Terminal::drawn(unsigned width)
 	}
 }
 
+// Columns 'from' through 'to' of row 'y' have been erased: a marquee there
+// would otherwise go on redrawing its text over whatever is printed later
+void Terminal::erased(unsigned y, unsigned from, unsigned to)
+{
+	if (marquee_drawing)
+		return;
+	for (auto it = marquees.begin(); it != marquees.end();) {
+		if (it->y == y && from < it->x + it->width && to >= it->x)
+			it = marquees.erase(it);
+		else
+			++it;
+	}
+}
+
 void Terminal::scroll_row_colors(unsigned count)
 {
 	if (count >= row_colors.size()) {

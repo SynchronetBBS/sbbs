@@ -731,6 +731,7 @@ public:
 	void clear_row_colors(uint16_t colors = 0);
 	void scroll_row_colors(unsigned count);
 	void drawn(unsigned width = 1);
+	void erased(unsigned y, unsigned from, unsigned to);
 
 	struct mouse_hotspot* add_hotspot(struct mouse_hotspot* spot);
 	struct mouse_hotspot* add_hotspot(char cmd, bool hungry = true, unsigned minx = HOTSPOT_CURRENT_X, unsigned maxx = HOTSPOT_CURRENT_X, unsigned y = HOTSPOT_CURRENT_Y);

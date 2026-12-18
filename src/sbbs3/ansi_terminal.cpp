@@ -849,11 +849,36 @@ void ANSI_Terminal::handle_control_sequence() {
 						set_column();
 						clear_row_colors(attr_colors(false));
 					}
-					else
+					else {
 						mark_colors_used(false);
+						switch (ansiParser.get_pval(0, 0)) {
+							case 0: // from the cursor
+								erased(row, column, UINT_MAX);
+								for (unsigned y = row + 1; y < rows; y++)
+									erased(y, 0, UINT_MAX);
+								break;
+							case 1: // to the cursor
+								for (unsigned y = 0; y < row; y++)
+									erased(y, 0, UINT_MAX);
+								erased(row, 0, column);
+								break;
+								// 3: the scrollback only (xterm), not the screen
+						}
+					}
 					break;
 				case 'K':	// Erase in Line
 					mark_colors_used(false);
+					switch (ansiParser.get_pval(0, 0)) {
+						case 0: // from the cursor
+							erased(row, column, UINT_MAX);
+							break;
+						case 1: // to the cursor
+							erased(row, 0, column);
+							break;
+						case 2: // the whole line
+							erased(row, 0, UINT_MAX);
+							break;
+					}
 					break;
 				case 'Y':	// Line tab
 					// TODO: Track tabs

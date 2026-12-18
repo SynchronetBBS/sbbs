@@ -1274,7 +1274,6 @@ bool sbbs_t::pause(bool set_abort, bool more)
 	// The prompt is erased, so its colors must not stay counted as on screen
 	// (where they'd steer the next @PULSE@ to another color)
 	unsigned prompt_row = term->row;
-	unsigned prompt_col = term->column;
 	uint16_t prompt_row_colors = prompt_row < term->row_colors.size() ? term->row_colors[prompt_row] : 0;
 	bputs(prompt);
 	if (sys_status & SS_USERON && !(useron.misc & (NOPAUSESPIN)))
@@ -1293,13 +1292,6 @@ bool sbbs_t::pause(bool set_abort, bool more)
 	if (set_abort && aborted)
 		sys_status |= SS_ABORT;
 	if (prompt[0] != '@') {
-		// A glint in the prompt: erasing it (e.g. with PETSCII DELETEs) needn't draw over it
-		for (auto it = term->marquees.begin(); it != term->marquees.end();) {
-			if (it->y == prompt_row && it->x >= prompt_col)
-				it = term->marquees.erase(it);
-			else
-				++it;
-		}
 		term->backspace(len);
 		if (term->row == prompt_row && prompt_row < term->row_colors.size())
 			term->row_colors[prompt_row] = prompt_row_colors;
