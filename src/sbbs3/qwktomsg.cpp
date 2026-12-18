@@ -478,6 +478,12 @@ bool sbbs_t::qwk_import_msg(FILE *qwk_fp, char *hdrblk, uint blocks
 	body[bodylen] = 0;
 	tail[taillen] = 0;
 
+	// Without "Utf8 = true", the text is CP437: exporters before #1504 converted
+	// UTF-8 text to CP437 but kept its X-FTN-CHRS
+	if (msg->ftn_charset != NULL && strncmp(msg->ftn_charset, "UTF-8", 5) == 0
+	    && !(msg->hdr.auxattr & MSG_HFIELDS_UTF8))
+		smb_hfield_replace_str(msg, FIDOCHARSET, FIDO_CHARSET_CP437);
+
 	if (msg->ftn_charset == NULL) {
 		if (!(msg->hdr.auxattr & MSG_HFIELDS_UTF8)
 		    && ((msg->to != NULL && !str_is_ascii(msg->to) && utf8_str_is_valid(msg->to))

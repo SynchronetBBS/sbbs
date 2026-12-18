@@ -215,8 +215,11 @@ int sbbs_t::msgtoqwk(smbmsg_t* msg, FILE *qwk_fp, int mode, smb_t* smb
 			fprintf(hdrs, "%s: %s\n", smb_hfieldtype(hfield_type), p);
 		if ((p = (char*)smb_get_hfield(msg, hfield_type = FIDOTID, NULL)) != NULL)
 			fprintf(hdrs, "%s: %s\n", smb_hfieldtype(hfield_type), p);
-		if ((p = (char*)smb_get_hfield(msg, hfield_type = FIDOCHARSET, NULL)) != NULL)
+		if ((p = (char*)smb_get_hfield(msg, hfield_type = FIDOCHARSET, NULL)) != NULL) {
+			if (smb_msg_is_utf8(msg) && !(mode & QM_UTF8))   // the text is exported as CP437
+				p = (char*)FIDO_CHARSET_CP437;
 			fprintf(hdrs, "%s: %s\n", smb_hfieldtype(hfield_type), p);
+		}
 		/* Misc. FTN-Kludge header fields: */
 		for (i = 0; i < msg->total_hfields; i++)
 			if (msg->hfield[i].type == FIDOCTRL)
