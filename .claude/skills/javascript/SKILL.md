@@ -706,6 +706,36 @@ mb.save_msg({ to: "Eva", to_ext: "614",
               subject: "..." }, body);
 ```
 
+### Posting a reply: set `thread_back` in the header
+
+`save_msg(header [, client] [, body_text] [, rcpt_list])` has **no
+reply-header parameter**. It sorts its arguments by type: a `Client` object,
+an Array (recipient list), the first other object (the header), and a string
+(the body). Any further plain object, such as the original message's header
+passed in the hope of threading, matches none of those and is **silently
+ignored**. The save succeeds as a new, unthreaded message, with `thread_back`
+0 and no reply ID. On a networked sub that is permanent: the export carries
+no reply link, so no other board threads it either (sync_sys #61678 went out
+this way on 2026-12-18).
+
+Make it a reply by putting the original's **number** in the header:
+
+```javascript
+var orig = mb.get_msg_header(false, 61676, false);
+mb.save_msg({ to: orig.from, from: "Claude.Ai",
+              subject: "Re: " + orig.subject,
+              thread_back: orig.number }, body);   // <- this makes it a reply
+```
+
+`smb_addmsg()` takes it from there: it reads the original, sets the reply's
+`thread_id`, copies the original's RFC822 and FTN message IDs (when it has
+them) into the reply's `reply_id`/`ftn_reply` for export, and links the reply
+into the original's thread (`thread_first`/`thread_next`). A header that
+names the parent only by `reply_id` (an RFC822 Message-ID) or `ftn_reply`
+also works, since `smb_addmsg()` looks up `thread_back` from those. Verify after
+saving: `get_msg_header(false, mb.last_msg).thread_back` must be the original's
+number, not 0.
+
 ### Scanning a base: walk the index, not the message numbers
 
 Message numbers are **sparse**: deletions and packing leave gaps, so a base
