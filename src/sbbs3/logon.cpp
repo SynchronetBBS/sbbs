@@ -261,43 +261,56 @@ bool sbbs_t::logon_process()
 		    && (ulong)logontime > (useron.pwmod + ((ulong)cfg.sys_pwdays * 24UL * 60UL * 60UL))) {
 			bprintf(text[TimeToChangePw], cfg.sys_pwdays);
 
-			c = 0;
-			while (c < MAX(RAND_PASS_LEN, cfg.min_pwlen)) {              /* Create random password */
-				str[c] = sbbs_random(43) + '0';
-				if (IS_ALPHANUMERIC(str[c]))
-					c++;
-			}
-			str[c] = 0;
+			random_password(str);
 			bprintf(text[YourPasswordIs], str);
 
-			if (cfg.sys_misc & SM_PWEDIT && yesno(text[NewPasswordQ]))
-				while (online) {
-					bprintf(text[NewPasswordPromptFmt], cfg.min_pwlen, LEN_PASS);
-					getstr(str, LEN_PASS, K_UPPER | K_LINE | K_TRIM);
-					truncsp(str);
-					if (chkpass(str, &useron, /* unique: */ true))
-						break;
-					term->newline();
-				}
-
 			while (online) {
-				if (cfg.sys_misc & SM_PWEDIT) {
-					term->newline();
-					bputs(text[VerifyPassword]);
+				if (cfg.sys_misc & SM_PWEDIT && yesno(text[NewPasswordQ])) {
+					while (online) {
+						bprintf(text[NewPasswordPromptFmt], cfg.min_pwlen, LEN_PASS);
+						console |= CON_PASSWORD | CON_PASSWORD_PEEK;
+						getstr(tmp, LEN_PASS, K_UPPER | K_LINE | K_TRIM);
+						console &= ~(CON_PASSWORD | CON_PASSWORD_PEEK);
+						truncsp(tmp);
+						if (tmp[0] == '\0') { // keep the generated password
+							term->newline();
+							bprintf(text[YourPasswordIs], str);
+							break;
+						}
+						if (chkpass(tmp, &useron, /* unique: */ true)) {
+							SAFECOPY(str, tmp);
+							break;
+						}
+						term->newline();
+					}
 				}
-				else {
-					if (!text[NewUserPasswordVerify][0])
+				bool ask_again = false; // an empty verification goes back to "Enter a different password?"
+				while (online) {
+					if (cfg.sys_misc & SM_PWEDIT) {
+						term->newline();
+						bputs(text[VerifyPassword]);
+					}
+					else {
+						if (!text[NewUserPasswordVerify][0])
+							break;
+						bputs(text[NewUserPasswordVerify]);
+					}
+					console |= CON_PASSWORD;
+					getstr(tmp, LEN_PASS * 2, K_UPPER);
+					console &= ~CON_PASSWORD;
+					if (tmp[0] == '\0' && (cfg.sys_misc & SM_PWEDIT)) {
+						ask_again = true;
 						break;
-					bputs(text[NewUserPasswordVerify]);
+					}
+					if (strcmp(str, tmp)) {
+						bputs(text[Wrong]); // Should be WrongPassword instead?
+						continue;
+					}
+					break;
 				}
-				console |= CON_PASSWORD;
-				getstr(tmp, LEN_PASS * 2, K_UPPER);
-				console &= ~CON_PASSWORD;
-				if (strcmp(str, tmp)) {
-					bputs(text[Wrong]); // Should be WrongPassword instead?
-					continue;
-				}
-				break;
+				if (!ask_again)
+					break;
+				bprintf(text[YourPasswordIs], str);
 			}
 			SAFECOPY(useron.pass, str);
 			useron.pwmod = time32(NULL);

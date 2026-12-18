@@ -504,8 +504,10 @@
 " am"                                                                       407 AM
 "\1r\1h\1iNot long enough!\1n"                                              408 PasswordTooShort
 "\1r\1h\1iThat's your current password!\1n"                                 409 PasswordNotChanged
-"\1r\1h\1iYou call that a password?\1n"                                     410 PasswordInvalid
-"\1r\1h\1iThat password is too obvious!\1n"                                 411 PasswordObvious
+"\1r\1h\1iToo simple: use more different characters, "\                     410 PasswordInvalid
+    "not runs like AAAA or 1234\1n"
+"\1r\1h\1iToo easy to guess: too close to your name or details, "\          411 PasswordObvious
+    "or this BBS's\1n"
 "UNUSED412"                                                                 412 Unused412
 "UNUSED413"                                                                 413 Unused413
 "UNUSED414"                                                                 414 Unused414
@@ -620,7 +622,7 @@
 "Off"                                                                       496 Off
 "\1_\1b\1h[\1c@CHECKMARK@\1b] \1yTerminal rows "\                           497 HowManyRows
     "[\1wAuto\1y]: \1n"
-"\r\n\1_\1y\1hCurrent Password: \1w"                                        498 CurrentPassword
+"\1?\1_\1y\1hCurrent Password: \1w"                                         498 CurrentPassword
 "Forward personal e-mail to network mail address"                           499 ForwardMailQ
 "\1_\1b\1h[\1c@CHECKMARK@\1b] \1yNetwork mail address\1\\ "\                500 EnterNetMailAddress
     "(Example: user@domain)\r\n : "

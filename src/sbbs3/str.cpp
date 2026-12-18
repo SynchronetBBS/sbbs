@@ -947,10 +947,24 @@ bool sbbs_t::chkpass(char *passwd, user_t* user, bool unique)
 	int reason = -1;
 	if (!check_pass(&cfg, passwd, user, unique, &reason)) {
 		if (reason >= 0)
-			bputs(text[reason]);
+			bputs(text[reason], P_WORDWRAP);
 		return false;
 	}
 	return !trashcan(passwd, "password");
+}
+
+/****************************************************************************/
+/* Generates a random password (of at least LEN_PASS + 1 bytes) of letters  */
+/* and digits, leaving out those easily mistaken for others (0/O, 1/I/L)    */
+/****************************************************************************/
+void sbbs_t::random_password(char* pass)
+{
+	static const char chars[] = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+	int               len = MIN(MAX(RAND_PASS_LEN, cfg.min_pwlen), LEN_PASS);
+
+	for (int i = 0; i < len; ++i)
+		pass[i] = chars[sbbs_random(sizeof chars - 1)];
+	pass[len] = '\0';
 }
 
 /****************************************************************************/

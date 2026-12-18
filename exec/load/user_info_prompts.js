@@ -805,7 +805,11 @@ function change_password(user)
 	}
 	console.putmsg(format(bbs.text(bbs.text.NewPasswordPromptFmt)
 		,system.min_password_length, system.max_password_length));
+	console.status |= CON_PASSWORD | CON_PASSWORD_PEEK;
 	str = console.getstr(LEN_PASS, K_UPPER | K_LINE | K_TRIM);
+	console.status &= ~(CON_PASSWORD | CON_PASSWORD_PEEK);
+	if (!str)
+		return false;
 	if (!bbs.good_password(str)) {
 		console.newline();
 		return false;

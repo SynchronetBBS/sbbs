@@ -22,6 +22,8 @@
 #include "sbbs.h"
 #include "utf8.h"
 
+#define PASSWORD_PEEK_MS 1000 // How long CON_PASSWORD_PEEK shows the last char typed (milliseconds)
+
 /****************************************************************************/
 /* Returns the display width (in terminal columns) of the first 'len' bytes */
 /* of 'str'. Every single-byte char counts as one column. When 'utf8' is    */
@@ -207,6 +209,37 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 		i += n;
 		return true;
 	};
+	// With CON_PASSWORD_PEEK, the char just typed into a password is shown as typed until the next
+	// key, or a pause, and then masked (as CON_PASSWORD masks every other char of the password)
+	const bool peek_ok = (console & CON_PASSWORD) && (console & CON_PASSWORD_PEEK) && !(mode & K_NOECHO) && !utf8;
+	bool       peeking = false; // the char before the cursor (str1[i - 1]) is shown unmasked
+	auto       peek = [&]() {
+		if (term->column < 1) // the char wrapped the line: the cursor can't simply step back onto it
+			return;
+		term->cursor_left();
+		int saved_console = console;
+		console &= ~CON_PASSWORD;
+		outchar(str1[i - 1]);
+		console = saved_console;
+		peeking = true;
+	};
+	auto       unpeek = [&]() {
+		if (!peeking)
+			return;
+		peeking = false;
+		term->cursor_left();
+		outchar(str1[i - 1]); // masked
+	};
+	// Waits until input is pending (without reading it) or the peek time has passed
+	auto       peek_wait = [&]() {
+		uint64_t until = xp_timer64() + PASSWORD_PEEK_MS;
+		while (online && !(sys_status & SS_ABORT) && keybuf_level() == 0 && RingBufFull(&inbuf) == 0) {
+			uint64_t now = xp_timer64();
+			if (now >= until)
+				break;
+			WaitForEvent(inbuf.data_event, (DWORD)MIN(until - now, 100));
+		}
+	};
 
 	console &= ~(CON_UPARROW | CON_DOWNARROW | CON_LEFTARROW | CON_RIGHTARROW | CON_BACKSPACE | CON_DELETELINE | CON_REDRAW);
 	getstr_wrapped = false;
@@ -301,6 +334,10 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 			break;
 		if (console & CON_UPARROW)
 			break;
+		if (peeking) {
+			peek_wait();
+			unpeek();
+		}
 		if ((ch = getkey(mode | K_GETSTR)) == CR)
 			break;
 		if (sys_status & SS_ABORT || !online)
@@ -652,6 +689,8 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 					seq[0] = uprlwr_char(i ? str1[i - 1] : '\0', ch);
 				if (!insert_bytes(seq, seqlen, /* may_overwrite: */ true))
 					outchar(BEL);   /* Added at Angus McLeod's request */
+				else if (peek_ok)
+					peek();
 				break;
 			}
 		}
@@ -660,6 +699,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 		if (mode & K_CHAT && !l)
 			return 0;
 	}
+	unpeek();
 	getstr_offset = i;
 	if (!online)
 		return 0;

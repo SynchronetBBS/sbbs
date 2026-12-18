@@ -674,6 +674,17 @@
 - Fix: log-off now clears the shared Guest account's e-mail address and
   location (as it already did the name), so a Guest's answers are no longer
   shown for later Guests who skip or aren't asked those questions
+- Fix: a new user (or a user whose password expired) who chose to enter a
+  different password couldn't change their mind; an empty answer now keeps
+  the generated password, and an empty answer at the password verification
+  asks again whether to enter a different one. A rejected password now says
+  why ("Too simple: ..." or "Too easy to guess: ...") instead of "You call
+  that a password?" or "That password is too obvious!"
+- A new or changed password is masked as it's typed, except for the last
+  character typed, which is shown until the next key or a one-second pause
+  (it was shown in full before)
+- A generated password no longer uses characters easily mistaken for others
+  (0, O, 1, I or L)
 
 ## Web Server
 
@@ -1784,6 +1795,9 @@
   (`UQ_*` bits) that may be left unanswered
 - New `system.newuser_gender_options` property: the gender choices offered
   to users (e.g. `MFX`)
+- New `CON_PASSWORD_PEEK` flag for `console.status`: with `CON_PASSWORD`,
+  `console.getstr()` shows the last character typed until the next key or a
+  one-second pause
 - New `bbs.check_name()` and `bbs.check_realname()` methods: like their
   `system` counterparts, but display why a name is rejected
 - New global `bool_search(expression [,text] [,...])` function: the

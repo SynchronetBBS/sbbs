@@ -181,51 +181,63 @@ bool sbbs_t::newuser()
 		}
 		lprintf(LOG_INFO, "Generating a random password for new user");
 		do {
-			c = 0;
-			while (c < MAX(RAND_PASS_LEN, cfg.min_pwlen)) {              /* Create random password */
-				useron.pass[c] = sbbs_random(43) + '0';
-				if (IS_ALPHANUMERIC(useron.pass[c]))
-					c++;
-			}
-			useron.pass[c] = 0;
+			random_password(useron.pass);
 		} while (!check_pass(&cfg, useron.pass, &useron, /* unique: */false, /* reason: */NULL));
 
 		bprintf(text[YourPasswordIs], useron.pass);
 
-		if (cfg.sys_misc & SM_PWEDIT && text[NewPasswordQ][0] && yesno(text[NewPasswordQ]))
-			while (online) {
-				bprintf(text[NewPasswordPromptFmt], cfg.min_pwlen, LEN_PASS);
-				getstr(str, LEN_PASS, K_UPPER | K_LINE | K_TRIM);
-				truncsp(str);
-				if (chkpass(str, &useron)) {
-					SAFECOPY(useron.pass, str);
+		bool pwedit = (cfg.sys_misc & SM_PWEDIT) && text[NewPasswordQ][0];
+		c = 0;
+		while (online) {
+			if (pwedit && yesno(text[NewPasswordQ])) {
+				while (online) {
+					bprintf(text[NewPasswordPromptFmt], cfg.min_pwlen, LEN_PASS);
+					console |= CON_PASSWORD | CON_PASSWORD_PEEK;
+					getstr(str, LEN_PASS, K_UPPER | K_LINE | K_TRIM);
+					console &= ~(CON_PASSWORD | CON_PASSWORD_PEEK);
+					truncsp(str);
+					if (str[0] == '\0') { // keep the generated password
+						term->newline();
+						bprintf(text[YourPasswordIs], useron.pass);
+						break;
+					}
+					if (chkpass(str, &useron)) {
+						SAFECOPY(useron.pass, str);
+						term->newline();
+						bprintf(text[YourPasswordIs], useron.pass);
+						break;
+					}
 					term->newline();
-					bprintf(text[YourPasswordIs], useron.pass);
+				}
+			}
+			bool ask_again = false; // an empty verification goes back to "Enter a different password?"
+			while (online && text[NewUserPasswordVerify][0]) {
+				bputs(text[NewUserPasswordVerify]);
+				console |= CON_PASSWORD;
+				str[0] = 0;
+				getstr(str, LEN_PASS * 2, K_UPPER);
+				console &= ~CON_PASSWORD;
+				if (str[0] == '\0' && pwedit) {
+					ask_again = true;
 					break;
 				}
-				term->newline();
+				if (!strcmp(str, useron.pass))
+					break;
+				if (cfg.sys_misc & SM_ECHO_PW)
+					llprintf(LOG_NOTICE, "N!", "FAILED Password verification: '%s' instead of '%s'"
+					            , str
+					            , useron.pass);
+				else
+					logline(LOG_NOTICE, "N!", "FAILED Password verification");
+				if (++c == 4) {
+					logline(LOG_NOTICE, "N!", "Couldn't figure out password.");
+					hangup();
+				}
+				bputs(text[IncorrectPassword]);
+				bprintf(text[YourPasswordIs], useron.pass);
 			}
-
-		c = 0;
-		while (online && text[NewUserPasswordVerify][0]) {
-			bputs(text[NewUserPasswordVerify]);
-			console |= CON_PASSWORD;
-			str[0] = 0;
-			getstr(str, LEN_PASS * 2, K_UPPER);
-			console &= ~CON_PASSWORD;
-			if (!strcmp(str, useron.pass))
+			if (!ask_again)
 				break;
-			if (cfg.sys_misc & SM_ECHO_PW)
-				llprintf(LOG_NOTICE, "N!", "FAILED Password verification: '%s' instead of '%s'"
-				            , str
-				            , useron.pass);
-			else
-				logline(LOG_NOTICE, "N!", "FAILED Password verification");
-			if (++c == 4) {
-				logline(LOG_NOTICE, "N!", "Couldn't figure out password.");
-				hangup();
-			}
-			bputs(text[IncorrectPassword]);
 			bprintf(text[YourPasswordIs], useron.pass);
 		}
 	}
