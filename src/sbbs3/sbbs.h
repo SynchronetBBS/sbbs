@@ -1002,6 +1002,7 @@ public:
 	/* putmsg.cpp */
 	char	putmsg(const char *str, int mode, int org_cols = 0, JSObject* obj = NULL);
 	char	putmsgfrag(const char* str, int& mode, unsigned org_cols = 0, JSObject* obj = NULL);
+	size_t	widest_line(const char* str, int mode);
 	bool	putnmsg(int node_num, const char*);
 	bool	putsmsg(int user_num, const char*);
 	ANSI_Parser ansiParser{};

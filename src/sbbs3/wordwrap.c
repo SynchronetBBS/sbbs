@@ -29,7 +29,7 @@
  * (e.g. "ESC[0;36m") at the beginning of buf, or 0 if there isn't one.
  * Such sequences occupy no columns in the output.
  */
-static size_t ansi_csi_len(const char* buf)
+size_t ansi_csi_len(const char* buf)
 {
 	size_t len = 2;
 

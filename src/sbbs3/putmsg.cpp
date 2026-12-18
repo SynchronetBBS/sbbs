@@ -91,6 +91,78 @@ char sbbs_t::putmsg(const char *buf, int mode, int org_cols, JSObject* obj)
 	return ret;
 }
 
+// The printed width of the @-code at 'at' (setting *bytes to its length), or
+// -1 if it isn't one: for wordwrap_atcodes() and widest_line()
+static int atcode_width(void* cbdata, const char* at, size_t* bytes)
+{
+	sbbs_t* sbbs = (sbbs_t*)cbdata;
+	char    code[32];
+	SAFECOPY(code, at + 1);
+	char*   end = strchr(code, '@');
+	if (end == NULL || end == code)
+		return -1;
+	*end = '\0';
+	for (const char* p = code; *p != '\0'; ++p) {
+		if ((uchar)*p <= ' ')
+			return -1;
+	}
+	char        tmp[256];
+	int         pmode = 0;
+	const char* p = sbbs->formatted_atcode(code, tmp, sizeof tmp, &pmode, /* measure: */ true);
+	if (p == NULL)
+		return -1;
+	*bytes = strlen(code) + 2;
+	return (int)sbbs->term->bstrlen(p, pmode);
+}
+
+// The printed width of the widest line of 'str', for P_CENTER: Ctrl-A codes
+// and ANSI sequences print nothing, and an @-code counts as what it prints
+size_t sbbs_t::widest_line(const char* str, int mode)
+{
+	size_t      widest = 0;
+	size_t      width = 0;
+	const char* end = str + strlen(str);
+
+	for (const char* p = str; p < end;) {
+		size_t len = 1;
+		size_t csi_len;
+		int    w;
+		if (*p == '\n') {
+			if (width > widest)
+				widest = width;
+			width = 0;
+		} else if (*p == '\r')
+			;
+		else if (*p == CTRL_A) {
+			if (p[1] == '\0' || p[1] == 'Z')
+				break;
+			if (p[1] == '<' && width > 0)  // non-destructive backspace
+				width--;
+			len = 2;
+		} else if (*p == ESC && (csi_len = ansi_csi_len(p)) > 0)
+			len = csi_len;
+		else if (*p == '@' && !(mode & P_NOATCODES)
+		         && (w = atcode_width(this, p, &len)) >= 0 && len > 0)
+			width += w;
+		else if ((mode & P_UTF8) && (*p & 0x80)) {
+			enum unicode_codepoint codepoint = UNICODE_UNDEFINED;
+			int                    n = utf8_getc(p, end - p, &codepoint);
+			if (n < 1) {  // not valid UTF-8: one column per byte
+				len = 1;
+				width++;
+			} else {
+				len = n;
+				width += unicode_width(codepoint, unicode_zerowidth);
+			}
+		} else
+			width++;
+		p += len;
+	}
+	if (width > widest)
+		return width;
+	return widest;
+}
+
 // Print a message fragment, doesn't save/restore any console states (e.g. attributes, auto-pause)
 char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject* obj)
 {
@@ -139,29 +211,8 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 			org_len = INT_MAX;  // Unknown original width: on a wide terminal, split long lines but don't join any
 		else
 			org_len = TERM_COLS_DEFAULT - 1;
-		// Each @-code is measured by what it prints
-		auto atcode_width = [](void* cbdata, const char* at, size_t* bytes) -> int {
-			sbbs_t* sbbs = (sbbs_t*)cbdata;
-			char    code[32];
-			SAFECOPY(code, at + 1);
-			char*   end = strchr(code, '@');
-			if (end == NULL || end == code)
-				return -1;
-			*end = '\0';
-			for (const char* p = code; *p != '\0'; ++p) {
-				if ((uchar)*p <= ' ')
-					return -1;
-			}
-			char        tmp[256];
-			int         pmode = 0;
-			const char* p = sbbs->formatted_atcode(code, tmp, sizeof tmp, &pmode, /* measure: */ true);
-			if (p == NULL)
-				return -1;
-			*bytes = strlen(code) + 2;
-			return (int)sbbs->term->bstrlen(p, pmode);
-		};
 		if ((wrapped = ::wordwrap_atcodes((char*)str + l, cols - 1, org_len, /* handle_quotes: */ TRUE, mode, /* indent: */ 0
-		                                  , (mode & P_NOATCODES) ? NULL : (wordwrap_atcode_width_t)atcode_width, this)) == NULL)
+		                                  , (mode & P_NOATCODES) ? NULL : atcode_width, this)) == NULL)
 			errormsg(WHERE, ERR_ALLOC, "wordwrap buffer", 0);
 		else {
 			truncsp_lines(wrapped);
@@ -174,7 +225,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 		}
 	}
 	if (mode & P_CENTER) {
-		size_t widest = widest_line(str + l);
+		size_t widest = widest_line(str + l, mode);
 		if (widest > 0 && widest < cols && term->column == 0) {
 			term->cursor_right((cols - widest) / 2);
 			col = term->column;

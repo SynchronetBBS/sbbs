@@ -635,6 +635,9 @@
 - Fix: a file displayed both word-wrapped and centered (e.g. the
   auto-message, with `center_automsg`) showed a blank line after its
   first line
+- Fix: centered text (e.g. the auto-message, with `center_automsg`) is
+  measured by what it prints: @-codes count as their values, UTF-8
+  characters as their columns, and ANSI sequences as nothing (issue #1505)
 - Fix: on a terminal wider than 80 columns, message text with no recorded
   line width (e.g. from FidoNet or QWK) is no longer re-joined, which ran
   rules and table rows together

@@ -72,7 +72,6 @@ DLLEXPORT bool      str_is_ascii(const char*);
 DLLEXPORT char *    utf8_to_cp437_inplace(char* str);
 DLLEXPORT char *    separate_thousands(const char* src, char *dest, size_t maxlen, char sep);
 DLLEXPORT char *    make_newsgroup_name(char* str);
-DLLEXPORT size_t	widest_line(const char* str);
 
 /* Measures 'str': returns the printed columns of no more than 'max_cols'
    columns' worth of it, reporting the bytes consumed through 'bytes' */

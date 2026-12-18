@@ -33,6 +33,8 @@ typedef int (*wordwrap_atcode_width_t)(void* cbdata, const char* str, size_t* by
 char* wordwrap_atcodes(char* inbuf, int len, int oldlen, bool handle_quotes, int mode, int indent
                        , wordwrap_atcode_width_t atcode_width, void* cbdata);
 bool  ansi_is_wrappable(const char* text);
+// The length (in bytes) of the ANSI CSI sequence at the start of 'buf', or 0
+size_t ansi_csi_len(const char* buf);
 
 #ifdef __cplusplus
 }
