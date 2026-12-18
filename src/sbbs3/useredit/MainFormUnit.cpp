@@ -39,6 +39,9 @@ __fastcall TMainForm::TMainForm(TComponent* Owner)
     user.number = 1;
     ZERO_VAR(cfg);
     cfg.size = sizeof(cfg);
+    HMODULE dll = GetModuleHandle("sbbs.dll");
+    if(dll == NULL || GetModuleFileName(dll, dll_path, sizeof dll_path) == 0)
+        SAFECOPY(dll_path, "sbbs.dll");
 }
 //---------------------------------------------------------------------------
 void __fastcall TMainForm::EditChange(TObject *Sender)
@@ -113,6 +116,20 @@ int __fastcall TMainForm::OpenUserData(bool for_modify)
 	}
     return file;
 }
+//---------------------------------------------------------------------------
+void __fastcall TMainForm::ReadUserError(int retval, int number)
+{
+    char msg[MAX_PATH * 3];
+
+    if(retval == USER_INVALID_ARG && number >= 1)
+        snprintf(msg, sizeof msg, "Error %d reading user #%d from user file: %s\n\n"
+            "%s does not match %s: install both from the same build"
+            ,retval, number, user_filename, dll_path, Application->ExeName.c_str());
+    else
+        snprintf(msg, sizeof msg, "Error %d reading user #%d from user file: %s"
+            ,retval, number, user_filename);
+    Application->MessageBox(msg, "Error", MB_OK | MB_ICONEXCLAMATION);
+}
 
 //---------------------------------------------------------------------------
 void __fastcall TMainForm::GetUserData(int number)
@@ -125,11 +142,9 @@ void __fastcall TMainForm::GetUserData(int number)
         return;
 
     int retval = readuserdat(&cfg, number, userdat, sizeof(userdat), file, /* leave_locked: */FALSE);
-    close(file);
+    closeuserdat(file);
 	if(retval != 0) {
-		Application->MessageBox("Error reading user file"
-			,user_filename
-			,MB_OK | MB_ICONEXCLAMATION);
+		ReadUserError(retval, number);
         return;
 	}
     user.number = number;
@@ -580,13 +595,14 @@ void __fastcall TMainForm::FindButtonClick(TObject *Sender)
         return;
 	}
     int found = 0;
+    int rd = 0;
     int usernumber = 1;
     if(Sender == FindNextButton)
         usernumber = ScrollBar->Position + 1;
     Screen->Cursor = crHourGlass;
     for(;;usernumber++) {
         char userdat[USER_RECORD_LINE_LEN];
-        int rd = readuserdat(&cfg, usernumber, userdat, sizeof(userdat), file, /* locked: */false);
+        rd = readuserdat(&cfg, usernumber, userdat, sizeof(userdat), file, /* locked: */false);
         if(rd != 0)
             break;
         TERMINATE(userdat);
@@ -595,8 +611,10 @@ void __fastcall TMainForm::FindButtonClick(TObject *Sender)
             break;
         }
     }
-    close(file);
+    closeuserdat(file);
     Screen->Cursor = crDefault;
+    if(rd != 0 && rd != USER_INVALID_NUM)
+        ReadUserError(rd, usernumber);
     if(found > 0)
         ScrollBar->Position = found;
 }

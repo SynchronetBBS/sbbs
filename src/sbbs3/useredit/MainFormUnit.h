@@ -155,6 +155,7 @@ __published:	// IDE-managed Components
     void __fastcall FormClose(TObject *Sender, TCloseAction &Action);
 private:	// User declarations
     int __fastcall OpenUserData(bool for_modify);
+    void __fastcall ReadUserError(int retval, int number);
     void __fastcall GetUserText(TEdit*, AnsiString);
     void __fastcall GetUserDate(TEdit*, time_t);
     void __fastcall GetUserFlags(TEdit*, uint32_t);
@@ -172,6 +173,7 @@ public:		// User declarations
     user_t user;
     unsigned int users;
 	char user_filename[MAX_PATH + 1];
+	char dll_path[MAX_PATH + 1];
 };
 //---------------------------------------------------------------------------
 extern PACKAGE TMainForm *MainForm;

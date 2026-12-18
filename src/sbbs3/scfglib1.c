@@ -326,6 +326,12 @@ bool read_main_cfg(scfg_t* cfg, char* error, size_t maxerrlen)
 	str_list_t  section;
 	const struct loadable_module_def* def;
 
+	if (cfg->size != sizeof(scfg_t)) {
+		safe_snprintf(error, maxerrlen, "cfg->size (%" PRIu32 ") != sizeof(scfg_t) (%" XP_PRIsize_t "d)"
+		              , cfg->size, sizeof(scfg_t));
+		return false;
+	}
+
 	const char* fname = "main.ini";
 	SAFEPRINTF2(cfg->filename, "%s%s", cfg->ctrl_dir, fname);
 	if ((fp = fnopen(NULL, cfg->filename, O_RDONLY)) == NULL) {

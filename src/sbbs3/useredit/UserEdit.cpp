@@ -39,7 +39,9 @@ WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR cmd, int)
          backslash(MainForm->cfg.ctrl_dir);
          char error[256];
          if(!read_main_cfg(&MainForm->cfg, error, sizeof(error))) {
-             Application->MessageBox(error, "Error Loading Configuration"
+             char msg[sizeof(error) + MAX_PATH + 16];
+             snprintf(msg, sizeof msg, "%s\n\nLibrary: %s", error, MainForm->dll_path);
+             Application->MessageBox(msg, "Error Loading Configuration"
                 ,MB_OK | MB_ICONEXCLAMATION);
          } else {
             if(cmd[0]) {
