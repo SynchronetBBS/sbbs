@@ -1,12 +1,9 @@
 @WORDWRAP@@CLEAR@
-nhInternet E-mail:
-ncYour Internet e-mail address here on h@BBS@nc is:
-<h@EMAILADDR@nc>
+nhYour Internet e-mail address
+ncIf @BBS@ exchanges e-mail with the Internet, mail sent to h@EMAILADDR@nc reaches your mailbox here.
 
-If your sysop (@SYSOP@) has enabled the Synchronet mail (SMTP)
-server, you may be able to send and receive Internet e-mail using this address,
-so you may want to make a note of it.
+nhAccount policies
+ncDays without a logon before an account is deleted: h@AUTODEL@
+ncDays between required password changes: h@PWDAYS@
 
-nhSystem Policies:
-ncMaximum inactivity before user account deletion: h@AUTODEL@ days
-ncMaximum interval of user password modifications: h@PWDAYS@ days
+ncNext you'll get (or set) a password; your account is saved once you confirm it.
