@@ -184,62 +184,7 @@ bool sbbs_t::newuser()
 			random_password(&cfg, useron.pass, sizeof useron.pass, 0);
 		} while (!check_pass(&cfg, useron.pass, &useron, /* unique: */false, /* reason: */NULL));
 
-		bprintf(text[YourPasswordIs], useron.pass);
-
-		bool pwedit = (cfg.sys_misc & SM_PWEDIT) && text[NewPasswordQ][0];
-		c = 0;
-		while (online) {
-			if (pwedit && yesno(text[NewPasswordQ])) {
-				while (online) {
-					bprintf(text[NewPasswordPromptFmt], cfg.min_pwlen, LEN_PASS);
-					console |= CON_PASSWORD | CON_PASSWORD_PEEK;
-					getstr(str, LEN_PASS, K_UPPER | K_LINE | K_TRIM);
-					console &= ~(CON_PASSWORD | CON_PASSWORD_PEEK);
-					truncsp(str);
-					if (str[0] == '\0') { // keep the generated password
-						term->newline();
-						bprintf(text[YourPasswordIs], useron.pass);
-						break;
-					}
-					if (chkpass(str, &useron)) {
-						SAFECOPY(useron.pass, str);
-						term->newline();
-						bprintf(text[YourPasswordIs], useron.pass);
-						break;
-					}
-					term->newline();
-				}
-			}
-			bool ask_again = false; // an empty verification goes back to "Enter a different password?"
-			while (online && text[NewUserPasswordVerify][0]) {
-				bputs(text[NewUserPasswordVerify]);
-				console |= CON_PASSWORD;
-				str[0] = 0;
-				getstr(str, LEN_PASS * 2, K_UPPER);
-				console &= ~CON_PASSWORD;
-				if (str[0] == '\0' && pwedit) {
-					ask_again = true;
-					break;
-				}
-				if (!strcmp(str, useron.pass))
-					break;
-				if (cfg.sys_misc & SM_ECHO_PW)
-					llprintf(LOG_NOTICE, "N!", "FAILED Password verification: '%s' instead of '%s'"
-					            , str
-					            , useron.pass);
-				else
-					logline(LOG_NOTICE, "N!", "FAILED Password verification");
-				if (++c == 4) {
-					logline(LOG_NOTICE, "N!", "Couldn't figure out password.");
-					hangup();
-				}
-				bputs(text[IncorrectPassword]);
-				bprintf(text[YourPasswordIs], useron.pass);
-			}
-			if (!ask_again)
-				break;
-			bprintf(text[YourPasswordIs], useron.pass);
-		}
+		choose_password(useron.pass, sizeof useron.pass, /* expired: */ false);
 	}
 
 	if (!online)
@@ -326,4 +271,80 @@ bool sbbs_t::newuser()
 	logline("N+", "New user registration completed");
 
 	return true;
+}
+
+/****************************************************************************/
+/* The password step of new user sign-up and of an expired password change:	*/
+/* shows the generated password in pass, lets the user enter a different	*/
+/* one (when the system allows it) and has them enter it again to confirm	*/
+/* it. Returns true with the chosen password in pass, false if the user		*/
+/* disconnected or failed the confirmation too many times (and was			*/
+/* disconnected).															*/
+/****************************************************************************/
+bool sbbs_t::choose_password(char* pass, size_t size, bool expired)
+{
+	char str[LEN_PASS * 2 + 1];
+	int  failures = 0;
+	bool pwedit = (cfg.sys_misc & SM_PWEDIT) && text[NewPasswordQ][0];
+	// The confirmation prompt: an expired password change with password
+	// editing allowed uses the shorter VerifyPassword
+	int  verify = (expired && (cfg.sys_misc & SM_PWEDIT)) ? VerifyPassword : NewUserPasswordVerify;
+
+	bprintf(text[YourPasswordIs], pass);
+	while (online) {
+		if (pwedit && yesno(text[NewPasswordQ])) {
+			while (online) {
+				bprintf(text[NewPasswordPromptFmt], cfg.min_pwlen, LEN_PASS);
+				console |= CON_PASSWORD | CON_PASSWORD_PEEK;
+				getstr(str, LEN_PASS, K_UPPER | K_LINE | K_TRIM);
+				console &= ~(CON_PASSWORD | CON_PASSWORD_PEEK);
+				truncsp(str);
+				if (str[0] == '\0') { // keep the generated password
+					term->newline();
+					bprintf(text[YourPasswordIs], pass);
+					break;
+				}
+				if (chkpass(str, &useron, /* unique: */ expired)) {
+					strlcpy(pass, str, size);
+					term->newline();
+					bprintf(text[YourPasswordIs], pass);
+					break;
+				}
+				term->newline();
+			}
+		}
+		bool ask_again = false; // an empty confirmation goes back to "Enter a different password?"
+		while (online && text[verify][0]) {
+			if (verify == VerifyPassword)
+				term->newline();
+			bputs(text[verify]);
+			console |= CON_PASSWORD;
+			str[0] = '\0';
+			getstr(str, sizeof str - 1, K_UPPER);
+			console &= ~CON_PASSWORD;
+			if (str[0] == '\0' && pwedit) {
+				ask_again = true;
+				break;
+			}
+			if (strcmp(str, pass) == 0)
+				break;
+			if (cfg.sys_misc & SM_ECHO_PW)
+				llprintf(LOG_NOTICE, "N!", "FAILED Password verification: '%s' instead of '%s'"
+				            , str
+				            , pass);
+			else
+				logline(LOG_NOTICE, "N!", "FAILED Password verification");
+			if (++failures == 4) {
+				logline(LOG_NOTICE, "N!", "Couldn't figure out password.");
+				hangup();
+				return false;
+			}
+			bputs(text[IncorrectPassword]);
+			bprintf(text[YourPasswordIs], pass);
+		}
+		if (!ask_again)
+			break;
+		bprintf(text[YourPasswordIs], pass);
+	}
+	return online;
 }

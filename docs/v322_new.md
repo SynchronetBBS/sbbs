@@ -689,6 +689,12 @@
   (it was shown in full before)
 - A generated password no longer uses characters easily mistaken for others
   (0, O, 1, I or L)
+- Fix: a user who disconnected right after changing an expired password
+  (e.g. at the pause after "Password changed") kept the old password, but
+  with its change date updated, so they weren't asked to change it again
+  until it next expired. A wrong confirmation at expiry now also shows
+  "Incorrect, try again" (not "Wrong!") and the fourth one disconnects, as
+  at sign-up
 
 ## Web Server
 

@@ -262,57 +262,10 @@ bool sbbs_t::logon_process()
 			bprintf(text[TimeToChangePw], cfg.sys_pwdays);
 
 			random_password(&cfg, str, sizeof str, 0);
-			bprintf(text[YourPasswordIs], str);
-
-			while (online) {
-				if (cfg.sys_misc & SM_PWEDIT && yesno(text[NewPasswordQ])) {
-					while (online) {
-						bprintf(text[NewPasswordPromptFmt], cfg.min_pwlen, LEN_PASS);
-						console |= CON_PASSWORD | CON_PASSWORD_PEEK;
-						getstr(tmp, LEN_PASS, K_UPPER | K_LINE | K_TRIM);
-						console &= ~(CON_PASSWORD | CON_PASSWORD_PEEK);
-						truncsp(tmp);
-						if (tmp[0] == '\0') { // keep the generated password
-							term->newline();
-							bprintf(text[YourPasswordIs], str);
-							break;
-						}
-						if (chkpass(tmp, &useron, /* unique: */ true)) {
-							SAFECOPY(str, tmp);
-							break;
-						}
-						term->newline();
-					}
-				}
-				bool ask_again = false; // an empty verification goes back to "Enter a different password?"
-				while (online) {
-					if (cfg.sys_misc & SM_PWEDIT) {
-						term->newline();
-						bputs(text[VerifyPassword]);
-					}
-					else {
-						if (!text[NewUserPasswordVerify][0])
-							break;
-						bputs(text[NewUserPasswordVerify]);
-					}
-					console |= CON_PASSWORD;
-					getstr(tmp, LEN_PASS * 2, K_UPPER);
-					console &= ~CON_PASSWORD;
-					if (tmp[0] == '\0' && (cfg.sys_misc & SM_PWEDIT)) {
-						ask_again = true;
-						break;
-					}
-					if (strcmp(str, tmp)) {
-						bputs(text[Wrong]); // Should be WrongPassword instead?
-						continue;
-					}
-					break;
-				}
-				if (!ask_again)
-					break;
-				bprintf(text[YourPasswordIs], str);
-			}
+			if (!choose_password(str, sizeof str, /* expired: */ true))
+				return false;
 			SAFECOPY(useron.pass, str);
+			putuserstr(useron.number, USER_PASS, useron.pass);
 			useron.pwmod = time32(NULL);
 			putuserdatetime(useron.number, USER_PWMOD, useron.pwmod);
 			bputs(text[PasswordChanged]);
