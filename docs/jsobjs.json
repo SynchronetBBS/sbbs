@@ -4,8 +4,8 @@
  "generator": "jsdocdump",
  "sbbs_version": "3.22a",
  "git_branch": "master",
- "git_hash": "ec3369499e",
- "git_date": "Dec 17 2026 03:27",
+ "git_hash": "b3a657febb",
+ "git_date": "Dec 18 2026 02:40",
  "libraries": [
   {
    "name": "libsbbs",
@@ -3620,6 +3620,24 @@
      "type": "number"
     },
     {
+     "name": "newuser_questions_optional",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": false,
+     "ver": 32200,
+     "desc": "New user questions that may be left unanswered, by their `UQ_*` bits (`UQ_NONETMAIL` for the e-mail address)",
+     "type": "number"
+    },
+    {
+     "name": "newuser_gender_options",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": false,
+     "ver": 32200,
+     "desc": "Gender choices offered to users, one character each (e.g. `MFX`)",
+     "type": "string"
+    },
+    {
      "name": "expired_level",
      "readonly": true,
      "enumerable": true,
@@ -4724,7 +4742,7 @@
        }
       ]
      ],
-     "desc": "Create a new user record, returns a new [User object](#User) representing the new user account, on success.\\\nreturns a numeric error code on failure",
+     "desc": "Create a new user record, returns a new [User object](#User) representing the new user account, on success.\\\nreturns a numeric error code on failure.\\\nThe user's chat handle defaults to their *name/alias* (truncated to 8 characters).",
      "ver": 31000
     },
     {
@@ -4878,6 +4896,32 @@
      ],
      "desc": "Check that the provided string is suitable for a new user password, returns `true` if it meets the system criteria for a user password.\\\nDoes **not** check the `password.can` file.",
      "ver": 32100
+    },
+    {
+     "name": "random_password",
+     "nargs": 0,
+     "returns": "string",
+     "args": "[length=8] [,user object]",
+     "signatures": [
+      [
+       {
+        "name": "length",
+        "type": "",
+        "optional": true,
+        "default": "8",
+        "placeholder": false,
+        "rest": false
+       },
+       {
+        "name": "object",
+        "type": "user",
+        "optional": true,
+        "rest": false
+       }
+      ]
+     ],
+     "desc": "Generate a password of the kind given to new users: letters and digits, leaving out those easily mistaken for others (0, O, 1, I and L). The *length* defaults to 8, but the password is at least the minimum and at most the maximum password length.\\\nThe password meets the system's password rules and, with a [User object](#User), is one that user could choose (e.g. not containing their name, alias or handle). A longer one is generated when needed (e.g. for high quality passwords with a high minimum length). Returns `null` if no acceptable password can be generated.",
+     "ver": 32200
     },
     {
      "name": "check_netmail_addr",

@@ -1,6 +1,6 @@
 # Synchronet JavaScript Object Model Reference
 
-Generated for **Synchronet v3.22a**, master/ec3369499e (Dec 17 2026 03:27)
+Generated for **Synchronet v3.22a**, master/b3a657febb (Dec 18 2026 02:40)
 
 - Property and method version numbers (when available) indicate the Synchronet version when the item was added or modified.
 - Optional method arguments are specified in `[brackets]` in the usage.
@@ -824,6 +824,8 @@ Global system-related properties and methods
 - `newuser_download_protocol` (string, read-only, v3.10): New user default file transfer protocol (command key)
 - `newuser_expiration_days` (number, read-only, v3.10): New user expiration days
 - `newuser_questions` (number, read-only, v3.10): New user questions/prompts (see `UQ_*` in `sbbsdefs.js` for bit definitions)
+- `newuser_questions_optional` (number, read-only, v3.22): New user questions that may be left unanswered, by their `UQ_*` bits (`UQ_NONETMAIL` for the e-mail address)
+- `newuser_gender_options` (string, read-only, v3.22): Gender choices offered to users, one character each (e.g. `MFX`)
 - `expired_level` (number, read-only, v3.10): Expired user security level
 - `expired_flags1` (number, read-only, v3.10): Expired user flag set #1
 - `expired_flags2` (number, read-only, v3.10): Expired user flag set #2
@@ -1019,7 +1021,8 @@ Import a QWK reply (REP) packet from the specified user, or a QWK packet from th
 Returns `object`. Since v3.10. Also `newuser()`.
 
 Create a new user record, returns a new [User object](#user) representing the new user account, on success.\
-returns a numeric error code on failure
+returns a numeric error code on failure.\
+The user's chat handle defaults to their *name/alias* (truncated to 8 characters).
 
 #### `del_user(user_number)`
 
@@ -1069,6 +1072,13 @@ Returns `boolean`. Since v3.21.
 
 Check that the provided string is suitable for a new user password, returns `true` if it meets the system criteria for a user password.\
 Does **not** check the `password.can` file.
+
+#### `random_password([length=8] [,user object])`
+
+Returns `string`. Since v3.22.
+
+Generate a password of the kind given to new users: letters and digits, leaving out those easily mistaken for others (0, O, 1, I and L). The *length* defaults to 8, but the password is at least the minimum and at most the maximum password length.\
+The password meets the system's password rules and, with a [User object](#user), is one that user could choose (e.g. not containing their name, alias or handle). A longer one is generated when needed (e.g. for high quality passwords with a high minimum length). Returns `null` if no acceptable password can be generated.
 
 #### `check_netmail_addr(address)`
 
