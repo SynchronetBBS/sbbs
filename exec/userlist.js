@@ -31,7 +31,7 @@ function print_user(u)
 	));
 }
 
-console.mnemonics("Sort by ~Name, ~Last-on Date or [#]: ");
+console.mnemonics("\x01?Sort by ~Name, ~Last-on Date or [~#]: ");
 var sort = console.getkeys("NL#\r", 0);
 if(sort == '\r')
 	console.newline();
