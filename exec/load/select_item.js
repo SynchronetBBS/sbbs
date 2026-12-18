@@ -544,6 +544,8 @@ function select_item(opts)
 			console.get_hover();
 		}
 
+		if (key === undefined)	// disconnected (or terminated): nothing was read
+			return -1;
 		if (typeof key === 'number')
 			return key > 0 ? key : -1;	// 0: aborted (Ctrl-C)
 		if (key === "" || (fwd && key == fwd))	// Enter
