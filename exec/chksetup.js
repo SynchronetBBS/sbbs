@@ -101,6 +101,21 @@ var tests = {
 	check_user_names: function(options)
 	{
 		var output = [];
+		var uq = system.newuser_questions;
+		var optional = system.newuser_questions_optional || 0;
+		// Whether the user's name is meant to be a real name: with aliases,
+		// it can instead be the alias (a declined optional real name, or
+		// none asked) or, with no real name asked, a company name
+		function realname_checked(usr)
+		{
+			if(!(uq & UQ_ALIASES))
+				return true;
+			if(!(uq & UQ_REALNAME))
+				return false;
+			if(!(optional & UQ_REALNAME))
+				return true;
+			return usr.name != "" && usr.name.toLowerCase() != usr.alias.toLowerCase();
+		}
 		var usr = new User;
 		var lastuser = system.lastuser;
 		for(var u = 1; u <= lastuser; u++) {
@@ -115,7 +130,8 @@ var tests = {
 					, options.verbose ? (': ' + usr.alias) : ''));
 			if(usr.security.restrictions & UREST_EDIT_DEFAULTS)
 				continue;
-			if(typeof system.check_realname === "function" && !system.check_realname(usr.name))
+			if(typeof system.check_realname === "function" && realname_checked(usr)
+				&& !system.check_realname(usr.name))
 				output.push(format("User #%-4u has a disallowed name%s"
 					, usr.number
 					, options.verbose ? (': ' + usr.name) : ''));

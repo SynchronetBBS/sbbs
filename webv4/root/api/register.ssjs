@@ -9,7 +9,6 @@ if (!settings.user_registration) exit();
 if (system.settings&SYS_CLOSED) exit();
 
 var MIN_ALIAS = 1,
-	MIN_REALNAME = 3,
 	MIN_NETMAIL = 6,
 	MIN_LOCATION = 4,
 	MIN_ADDRESS = 6,
@@ -119,10 +118,18 @@ if (valid_param('netmail', MIN_NETMAIL, LEN_NETMAIL)) {
 	reply.errors.push(locale.strings.api_register.error_email_required);
 }
 
-if (valid_param('realname', MIN_REALNAME, LEN_NAME) && (!(system.newuser_questions&UQ_DUPREAL) || !is_dupe(U_NAME, clean_param('realname')))) {
-	prepUser.name = clean_param('realname');
-} else if (required(UQ_REALNAME)) {
+var realname = clean_param('realname');
+// A real name that isn't required may be the alias (as in the terminal)
+var realname_is_alias = !required(UQ_REALNAME) && realname.toLowerCase() === prepUser.alias.toLowerCase();
+if (realname === '') {
+	if (required(UQ_REALNAME))
+		reply.errors.push(locale.strings.api_register.error_invalid_name);
+} else if (realname.length > LEN_NAME
+	|| (!realname_is_alias && !system.check_realname(realname))
+	|| ((system.newuser_questions&UQ_DUPREAL) && is_dupe(U_NAME, realname))) {
 	reply.errors.push(locale.strings.api_register.error_invalid_name);
+} else {
+	prepUser.name = realname;
 }
 
 // UQ_NOCOMMAS should be checked and acted on

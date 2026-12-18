@@ -119,9 +119,14 @@ bool sbbs_t::newuser()
 		lprintf(LOG_NOTICE, "New user name blank, using alias");
 		SAFECOPY(useron.name, useron.alias);
 	}
+	// The real name checks apply only to a real name that was asked for: not
+	// to the alias (which a blank optional real name becomes) or a company name
+	bool realname_asked = (cfg.uq & UQ_ALIASES) && (cfg.uq & UQ_REALNAME);
+	bool check_as_realname = realname_asked && !name_blank
+	                         && !((cfg.uq_optional & UQ_REALNAME) && stricmp(useron.name, useron.alias) == 0);
 	bool dupe_name = finduserstr(0, USER_NAME, useron.name) > 0;
 	if (!check_name(&cfg, useron.name, /* unique: */true, /* reason: */NULL)
-		|| (!name_blank && !check_realname(&cfg, useron.name, /* reason: */NULL))
+		|| (check_as_realname && !check_realname(&cfg, useron.name, /* reason: */NULL))
 		|| ((cfg.uq & UQ_ALIASES) && (cfg.uq & UQ_REALNAME) && (cfg.uq & UQ_DUPREAL) && dupe_name)) {
 		errormsg(WHERE, ERR_CHK, "New user name (invalid or duplicate)", 0, useron.name);
 		return false;

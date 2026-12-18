@@ -435,8 +435,12 @@ function get_name(user)
 					return false;
 				continue;
 			}
+			// When the real name is optional, the alias is accepted as it is
+			// (it's what a new user's blank answer becomes)
+			var as_alias = optional(UQ_REALNAME)
+				&& name.toLowerCase() == String(user.alias).toLowerCase();
 			if (!bbs.check_name(name, /* unique: */!own_alias(user, name))
-				|| !bbs.check_realname(name)
+				|| (!as_alias && !bbs.check_realname(name))
 				|| ((system.newuser_questions & UQ_DUPREAL)
 					&& name_in_use(U_NAME, name, user))) {
 				bbs.logline(LOG_NOTICE, "N!", format("Invalid or duplicate user real name: '%s'", name));
