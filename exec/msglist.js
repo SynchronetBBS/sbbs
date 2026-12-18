@@ -1236,7 +1236,13 @@ function list_msgs(msgbase, list, current, preview, grp_name, sub_name)
 							break;
 						case 'D':
 							console.clearline();
-							if(list[current].thread_id && !console.noyes("Download thread", P_NOCRLF)) {
+							var thread = false;
+							if(list[current].thread_id) {
+								thread = !console.noyes("Download thread", P_NOCRLF);
+								if(!thread)	// the next question replaces this one
+									console.clearline();
+							}
+							if(thread) {
 								if(!download_thread(list[current].thread_id, msgbase, console.yesno("Plain-text only")))
 									alert("failed");
 							}
