@@ -814,6 +814,8 @@ public:
 	int		exec_msg(csi_t *csi);
 	int		exec_file(csi_t *csi);
 	int		exec_bin(const char *mod, csi_t *csi, const char* startup_dir=NULL);
+	bool	find_module_file(const char* name, const char* startup_dir, bool js_only, char* path, size_t);
+	bool	module_exists(const char* cmdline);
 	int		exec_mod(const struct loadable_module*, bool* invoked = nullptr, const char* fmt = nullptr, ...)
 #if defined(__GNUC__)   // Catch printf-format errors
     __attribute__ ((format (printf, 4, 5)))

@@ -39,6 +39,7 @@ DLLEXPORT bool  read_node_cfg(scfg_t* cfg, char* error, size_t);
 DLLEXPORT bool  read_main_cfg(scfg_t* cfg, char* error, size_t);
 DLLEXPORT struct loadable_module* get_loadable_module(scfg_t*, const char* key);
 DLLEXPORT const char* loadable_module_name(scfg_t*, const struct loadable_module*);
+DLLEXPORT bool loadable_module_replaces_builtin(scfg_t*, const struct loadable_module*);
 DLLEXPORT const char* loadable_module_key(scfg_t*, const struct loadable_module*);
 DLLEXPORT bool  read_xtrn_cfg(scfg_t* cfg, char* error, size_t);
 DLLEXPORT bool  read_file_cfg(scfg_t* cfg, char* error, size_t);

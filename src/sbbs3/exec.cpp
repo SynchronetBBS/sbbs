@@ -581,23 +581,7 @@ int sbbs_t::js_execfile(const char *cmd, const char* startup_dir, JSObject* scop
 	}
 	fname = cmdline;
 
-	const char* js_ext = "";
-	if (getfext(fname) == NULL)
-		js_ext = ".js";
-	SAFEPRINTF2(path, "%s%s", fname, js_ext);
-	// A relative path is from the ctrl dir (the current directory) first
-	if (strcspn(fname, "/\\") == strlen(fname) || (!isfullpath(fname) && !fexistcase(path))) {
-		path[0] = 0;
-		if (startup_dir != NULL && *startup_dir)
-			SAFEPRINTF3(path, "%s%s%s", startup_dir, fname, js_ext);
-		if (path[0] == 0 || !fexistcase(path)) {
-			SAFEPRINTF3(path, "%s%s%s", cfg.mods_dir, fname, js_ext);
-			if (cfg.mods_dir[0] == 0 || !fexistcase(path))
-				SAFEPRINTF3(path, "%s%s%s", cfg.exec_dir, fname, js_ext);
-		}
-	}
-
-	if (!fexistcase(path)) {
+	if (!find_module_file(fname, startup_dir, /* js_only: */ true, path, sizeof path)) {
 		errormsg(WHERE, ERR_OPEN, path, O_RDONLY);
 		return -1;
 	}
@@ -797,6 +781,58 @@ int sbbs_t::js_execxtrn(const char *cmd, const char* startup_dir)
 #endif
 
 /* Execute a loadable module */
+// The file of a module or script 'name' (a command line's first word), as
+// exec_bin() and js_execfile() run it, in 'path'. Looked for as given when it's
+// a path to a JavaScript file (a relative one from the ctrl dir, the current
+// directory), then in the startup (JavaScript only), mods and exec directories.
+// With no extension, a .js file, or for exec_bin() (!js_only) a .bin file.
+// Returns false, with 'path' the last file looked for, when there's none
+bool sbbs_t::find_module_file(const char* name, const char* startup_dir, bool js_only, char* path, size_t size)
+{
+	const char* ext = getfext(name);
+	bool        js = js_only || (ext != nullptr && stricmp(ext, ".js") == 0);
+
+	path[0] = '\0';
+	if (js && strcspn(name, "/\\") < strlen(name)) {
+		snprintf(path, size, "%s%s", name, ext == nullptr ? ".js" : "");
+		if (isfullpath(name) || fexistcase(path))
+			return fexistcase(path);
+	}
+	const char* dirs[] = { startup_dir, cfg.mods_dir, cfg.exec_dir };
+	for (const char* dir : dirs) {
+		if (dir == nullptr || *dir == '\0')
+			continue;
+		bool startup = (dir == startup_dir);
+		if (ext == nullptr) {
+			snprintf(path, size, "%s%s.js", dir, name);
+			if (fexistcase(path))
+				return true;
+			if (js_only || startup)
+				continue;
+			snprintf(path, size, "%s%s.bin", dir, name);
+		} else if (js || !startup)
+			snprintf(path, size, "%s%s", dir, name);
+		else
+			continue;
+		if (fexistcase(path))
+			return true;
+	}
+	return false;
+}
+
+// Whether the module 'cmdline' (as exec_mod() runs it) has a file to run
+bool sbbs_t::module_exists(const char* cmdline)
+{
+	char name[MAX_PATH + 1];
+	char path[MAX_PATH + 1];
+
+	SAFECOPY(name, cmdline);
+	char* p = strchr(name, ' ');
+	if (p != nullptr)
+		*p = '\0';
+	return find_module_file(name, /* startup_dir: */ nullptr, /* js_only: */ false, path, sizeof path);
+}
+
 int sbbs_t::exec_mod(const struct loadable_module* mod, bool* invoked, const char* fmt, ...)
 {
 	va_list argptr;
@@ -838,6 +874,11 @@ int sbbs_t::exec_mod(const struct loadable_module* mod, bool* invoked, const cha
 		va_end(argptr);
 		snprintf(cmdline, sizeof cmdline, "%s %s", cmd, args);
 	}
+	// A missing module that replaces built-in code: the caller uses that instead
+	if (invoked != nullptr && loadable_module_replaces_builtin(&cfg, mod) && !module_exists(cmd)) {
+		lprintf(LOG_ERR, "%s module (%s) doesn't exist, using the built-in %s", name, cmd, name);
+		return -1;
+	}
 	lprintf(LOG_DEBUG, "Executing %s module: %s", name, cmdline);
 	strListPushPtr(&mod_callstack, name);
 	int i = exec_bin(cmdline, &main_csi);
@@ -854,7 +895,6 @@ int sbbs_t::exec_bin(const char *cmdline, csi_t *csi, const char* startup_dir)
 {
 	char  str[MAX_PATH + 1];
 	char  mod[MAX_PATH + 1];
-	char  modname[MAX_PATH + 1];
 	char* p;
 	int   file;
 	csi_t bin;
@@ -875,38 +915,15 @@ int sbbs_t::exec_bin(const char *cmdline, csi_t *csi, const char* startup_dir)
 #ifdef JAVASCRIPT
 	if ((p = getfext(mod)) != NULL && stricmp(p, ".js") == 0)
 		return js_execfile(cmdline, startup_dir);
-	if (p == NULL && startup_dir != NULL && *startup_dir) {
-		SAFEPRINTF2(str, "%s%s.js", startup_dir, mod);
-		if (fexistcase(str))
-			return js_execfile(cmdline, startup_dir);
-	}
-	if (cfg.mods_dir[0]) {
-		SAFEPRINTF2(str, "%s%s.js", cfg.mods_dir, mod);
-		if (fexistcase(str))
-			return js_execfile(cmdline, startup_dir);
-	}
 #endif
-
-	SAFECOPY(modname, mod);
-	if (!strchr(modname, '.'))
-		strcat(modname, ".bin");
-
-	SAFEPRINTF2(str, "%s%s", cfg.mods_dir, modname);
-	if (cfg.mods_dir[0] == 0 || !fexistcase(str)) {
-
-#ifdef JAVASCRIPT
-		SAFEPRINTF2(str, "%s%s.js", cfg.exec_dir, mod);
-		if (fexistcase(str))
-			return js_execfile(cmdline, startup_dir);
-#endif
-
-		SAFEPRINTF2(str, "%s%s", cfg.exec_dir, modname);
-		fexistcase(str);
-	}
-	if (!fexist(str)) {
+	if (!find_module_file(mod, startup_dir, /* js_only: */ false, str, sizeof str)) {
 		errormsg(WHERE, ERR_EXEC, mod, 0, "module doesn't exist");
 		return -1;
 	}
+#ifdef JAVASCRIPT
+	if ((p = getfext(str)) != NULL && stricmp(p, ".js") == 0)
+		return js_execfile(cmdline, startup_dir);
+#endif
 	if ((file = nopen(str, O_RDONLY)) == -1) {
 		errormsg(WHERE, ERR_OPEN, str, O_RDONLY);
 		return -1;

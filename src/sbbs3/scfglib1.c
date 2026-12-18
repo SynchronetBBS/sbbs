@@ -99,19 +99,21 @@ static void read_legacy_text_dir(scfg_t* cfg)
 	iniFreeStringList(ini);
 }
 
-/* The loadable modules: their main.ini [module] keys, names (in log messages)
-   and default command lines */
+/* The loadable modules: their main.ini [module] keys, names (in log messages),
+   default command lines and whether they replace built-in code (used instead
+   when the module's file is missing) */
 static const struct loadable_module_def {
 	const char* key;
 	const char* name;
 	const char* default_cmd;
 	size_t offset;
+	bool replaces_builtin;
 } loadable_module_defs[] = {
 	{ "logon",           "logon",                           "logon",            offsetof(scfg_t, logon_mod) },
 	{ "logoff",          "logoff",                          "",                 offsetof(scfg_t, logoff_mod) },
 	{ "newuser_prompts", "new user prompts",                "newuser_prompts",  offsetof(scfg_t, newuser_prompts_mod) },
 	{ "newuser_info",    "new user info",                   "newuser_info",     offsetof(scfg_t, newuser_info_mod) },
-	{ "setpassword",     "set password",                    "",                 offsetof(scfg_t, setpassword_mod) },
+	{ "setpassword",     "set password",                    "",                 offsetof(scfg_t, setpassword_mod), true },
 	{ "newuser",         "new user",                        "newuser",          offsetof(scfg_t, newuser_mod) },
 	{ "usercfg",         "user configuration",              "user_settings",    offsetof(scfg_t, usercfg_mod) },
 	{ "login",           "login",                           "login",            offsetof(scfg_t, login_mod) },
@@ -119,33 +121,33 @@ static const struct loadable_module_def {
 	{ "sync",            "sync",                            "",                 offsetof(scfg_t, sync_mod) },
 	{ "expire",          "expired user",                    "",                 offsetof(scfg_t, expire_mod) },
 	{ "emailsec",        "email section",                   "email_sec",        offsetof(scfg_t, emailsec_mod) },
-	{ "readmail",        "read mail",                       "",                 offsetof(scfg_t, readmail_mod) },
-	{ "scanposts",       "scan messages",                   "",                 offsetof(scfg_t, scanposts_mod) },
+	{ "readmail",        "read mail",                       "",                 offsetof(scfg_t, readmail_mod), true },
+	{ "scanposts",       "scan messages",                   "",                 offsetof(scfg_t, scanposts_mod), true },
 	{ "scansubs",        "scan sub-boards",                 "",                 offsetof(scfg_t, scansubs_mod) },
 	{ "scancfg",         "scan configuration",              "",                 offsetof(scfg_t, scancfg_mod) },
-	{ "listmsgs",        "list messages",                   "",                 offsetof(scfg_t, listmsgs_mod) },
+	{ "listmsgs",        "list messages",                   "",                 offsetof(scfg_t, listmsgs_mod), true },
 	{ "textsec",         "text section",                    "text_sec",         offsetof(scfg_t, textsec_mod) },
 	{ "chatsec",         "chat section",                    "chat_sec",         offsetof(scfg_t, chatsec_mod) },
 	{ "automsg",         "auto message",                    "automsg",          offsetof(scfg_t, automsg_mod) },
 	{ "feedback",        "send feedback",                   "",                 offsetof(scfg_t, feedback_mod) },
 	{ "xtrnsec",         "external program section",        "xtrn_sec",         offsetof(scfg_t, xtrnsec_mod) },
-	{ "nodelist",        "list nodes",                      "nodelist",         offsetof(scfg_t, nodelist_mod) },
+	{ "nodelist",        "list nodes",                      "nodelist",         offsetof(scfg_t, nodelist_mod), true },
 	{ "userlist",        "user list",                       "",                 offsetof(scfg_t, userlist_mod) },
-	{ "whosonline",      "who's online",                    "nodelist -active", offsetof(scfg_t, whosonline_mod) },
-	{ "privatemsg",      "private message",                 "privatemsg",       offsetof(scfg_t, privatemsg_mod) },
+	{ "whosonline",      "who's online",                    "nodelist -active", offsetof(scfg_t, whosonline_mod), true },
+	{ "privatemsg",      "private message",                 "privatemsg",       offsetof(scfg_t, privatemsg_mod), true },
 	{ "logonlist",       "list logons",                     "logonlist",        offsetof(scfg_t, logonlist_mod) },
 	{ "prextrn",         "pre external program execution",  "prextrn",          offsetof(scfg_t, prextrn_mod) },
 	{ "postxtrn",        "post external program execution", "postxtrn",         offsetof(scfg_t, postxtrn_mod) },
 	{ "scandirs",        "scan directories",                "",                 offsetof(scfg_t, scandirs_mod) },
-	{ "listfiles",       "list files",                      "",                 offsetof(scfg_t, listfiles_mod) },
-	{ "fileinfo",        "view file info",                  "",                 offsetof(scfg_t, fileinfo_mod) },
-	{ "extfileinfo",     "extended file info",              "",                 offsetof(scfg_t, extfileinfo_mod) },
+	{ "listfiles",       "list files",                      "",                 offsetof(scfg_t, listfiles_mod), true },
+	{ "fileinfo",        "view file info",                  "",                 offsetof(scfg_t, fileinfo_mod), true },
+	{ "extfileinfo",     "extended file info",              "",                 offsetof(scfg_t, extfileinfo_mod), true },
 	{ "batxfer",         "batch transfer",                  "batchxfer",        offsetof(scfg_t, batxfer_mod) },
 	{ "qwksec",          "QWK section",                     "qwk_sec",          offsetof(scfg_t, qwksec_mod) },
 	{ "tempxfer",        "temp transfer",                   "tempxfer",         offsetof(scfg_t, tempxfer_mod) },
-	{ "uselect",         "select item",                     "",                 offsetof(scfg_t, uselect_mod) },
-	{ "confirm",         "confirm prompt",                  "",                 offsetof(scfg_t, confirm_mod) },
-	{ "deny",            "deny prompt",                     "",                 offsetof(scfg_t, deny_mod) },
+	{ "uselect",         "select item",                     "",                 offsetof(scfg_t, uselect_mod), true },
+	{ "confirm",         "confirm prompt",                  "",                 offsetof(scfg_t, confirm_mod), true },
+	{ "deny",            "deny prompt",                     "",                 offsetof(scfg_t, deny_mod), true },
 	{ "msgavatar",       "message avatar",                  "showmsgavatar",    offsetof(scfg_t, msgavatar_mod) },
 	{ "fileavatar",      "file avatar",                     "showfileavatar",   offsetof(scfg_t, fileavatar_mod) },
 	{ NULL, NULL, NULL, 0 }
@@ -210,6 +212,19 @@ const char* loadable_module_key(scfg_t* cfg, const struct loadable_module* mod)
 
 /****************************************************************************/
 /* The name of loadable module 'mod' (one of cfg's), for log messages		*/
+/****************************************************************************/
+bool loadable_module_replaces_builtin(scfg_t* cfg, const struct loadable_module* mod)
+{
+	const struct loadable_module_def* def;
+
+	for (def = loadable_module_defs; def->key != NULL; ++def) {
+		if ((const char*)mod == (const char*)cfg + def->offset)
+			return def->replaces_builtin;
+	}
+	return false;
+}
+
+/****************************************************************************/
 /****************************************************************************/
 const char* loadable_module_name(scfg_t* cfg, const struct loadable_module* mod)
 {

@@ -367,6 +367,9 @@
   List Files loadable module for directories with no new or matching
   files, making them faster (issue #1359); likewise the View File Info
   module, when looking for a file to download or view across directories
+- A loadable module that takes the place of a built-in feature (e.g. Read
+  Mail, List Files, Set Password) whose file doesn't exist now logs an
+  error and runs the built-in feature, instead of failing
 - File listings: new operator command `F` (Fix description) at the
   batch flagging prompt edits the one-line description of the chosen
   file(s) in place
