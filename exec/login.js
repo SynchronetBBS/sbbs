@@ -79,7 +79,9 @@ for(var c=0; c < options.login_prompts; c++) {
 	}
 	console.clearkeybuffer();	// Clear pending input (e.g. mistyped system password)
 	bbs.rlogin_name='';		// Clear user/login name (if supplied via protocol)
-	var usernum = system.matchuser(str);
+	// The user this login ID names (alias, or real name or number when those
+	// logins are allowed), as bbs.login() found it
+	var usernum = system.find_login_id(str);
 	// Unknown user name: offer to register it, unless that would reveal which
 	// names exist (Always Prompt for Password)
 	if(!usernum && options.offer_newuser !== false

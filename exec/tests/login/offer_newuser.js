@@ -17,7 +17,7 @@ function check(desc, got, expect)
 // 'answer_yes' answers the offer, 'newuser_ok' is what bbs.newuser() returns
 function run(opts)
 {
-	var r = { offers: [], newuser_names: [], logged_on: false, hung_up: false };
+	var r = { offers: [], newuser_names: [], logged_on: false, hung_up: false, telegrams: [] };
 	var names = opts.names.slice();
 	var options = { login_prompts: names.length };
 	for (var k in opts.options)
@@ -38,8 +38,10 @@ function run(opts)
 			login_settings: opts.login_settings || 0,
 			settings: opts.settings || 0,
 			matchuser: function (name) { return name == "Known" ? 2 : 0; },
+			// as with logins by real name allowed: "Real Name" is user #3's
+			find_login_id: function (name) { return name == "Known" ? 2 : name == "Real Name" ? 3 : 0; },
 			trashcan: function () { return false; },
-			put_telegram: function () {},
+			put_telegram: function (usernum) { r.telegrams.push(usernum); },
 			timestr: function () { return ""; },
 			zonestr: function () { return ""; }
 		},
@@ -81,6 +83,9 @@ check("canceled registration: name cleared", r.rlogin_name, "");
 check("canceled registration: offered again", r.offers.length, 2);
 
 check("known user: no offer", run({ names: ["Known"], answer_yes: true }).offers, []);
+r = run({ names: ["Real Name"], answer_yes: true });
+check("known user's real name: no offer", r.offers, []);
+check("known user's real name: told of the failed login", r.telegrams, [3]);
 check("opted out", run({ names: ["Yumyum96"], answer_yes: true,
 	options: { offer_newuser: false } }).offers, []);
 check("Always Prompt for Password", run({ names: ["Yumyum96"], answer_yes: true,
