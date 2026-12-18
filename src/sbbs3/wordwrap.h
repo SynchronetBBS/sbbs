@@ -27,6 +27,11 @@ extern "C" {
 char* wordwrap(char* inbuf, int len, int oldlen, bool handle_quotes, int mode);
 // The same, with each paragraph's wrapped (continuation) lines indented
 char* wordwrap_indent(char* inbuf, int len, int oldlen, bool handle_quotes, int mode, int indent);
+// Returns the display width of the @-code at 'str' (setting *bytes to its length), or -1 if it isn't one
+typedef int (*wordwrap_atcode_width_t)(void* cbdata, const char* str, size_t* bytes);
+// The same, measuring each @-code by what it prints (with 'atcode_width')
+char* wordwrap_atcodes(char* inbuf, int len, int oldlen, bool handle_quotes, int mode, int indent
+                       , wordwrap_atcode_width_t atcode_width, void* cbdata);
 bool  ansi_is_wrappable(const char* text);
 
 #ifdef __cplusplus

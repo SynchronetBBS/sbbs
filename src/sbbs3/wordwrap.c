@@ -272,7 +272,12 @@ static struct section_len get_ws_len(char *buf, int col)
  * maxlen cols (used to find the number of bytes to fill a specific
  * number of columns).
  */
-static struct section_len get_word_len(char *buf, int maxlen, int mode)
+struct atcode_measure {
+	wordwrap_atcode_width_t width;
+	void*                   cbdata;
+};
+
+static struct section_len get_word_len(char *buf, int maxlen, int mode, const struct atcode_measure* atcodes)
 {
 	struct section_len ret = {0, 0};
 
@@ -306,6 +311,17 @@ static struct section_len get_word_len(char *buf, int maxlen, int mode)
 			// This doesn't handle BS the same way... bit it's kinda BS anyway.
 			ret.len--;
 			continue;
+		}
+		else if (buf[ret.bytes] == '@' && atcodes != NULL) {
+			size_t codelen = 0;
+			int    width = atcodes->width(atcodes->cbdata, buf + ret.bytes, &codelen);
+			if (width >= 0 && codelen > 0) { // An @-code: what it prints isn't split
+				if (maxlen > 0 && ret.len > 0 && ret.len + width > (size_t)maxlen)
+					break;
+				len = codelen;
+				ret.len += width;
+				continue;
+			}
 		}
 		if (maxlen > 0 && ret.len >= (size_t)maxlen)
 			break;
@@ -586,7 +602,7 @@ static struct paragraph *word_unwrap(char *inbuf, int oldlen, bool handle_quotes
 					}
 
 					// If the first word on the next line would have fit here, it's hard
-					next_word_len = get_word_len(inbuf + inpos + 1 + new_prefix_len, -1, mode).len;
+					next_word_len = get_word_len(inbuf + inpos + 1 + new_prefix_len, -1, mode, NULL).len;
 					if ((incol + next_word_len + 1 - 1) < oldlen) {
 						FREE_AND_NULL(new_prefix.bytes);
 						paragraph_done = true;
@@ -658,7 +674,7 @@ fail_return:
  * Returns a malloc()ed string.
  */
 static char *wrap_paragraphs(struct paragraph *paragraph, size_t outlen, bool handle_quotes, bool has_crs, int mode
-                             , size_t indent)
+                             , size_t indent, const struct atcode_measure* atcodes)
 {
 	int                outcol;
 	char *             outbuf = NULL;
@@ -681,7 +697,7 @@ static char *wrap_paragraphs(struct paragraph *paragraph, size_t outlen, bool ha
 				prefix_copy = paragraph->prefix.bytes + strlen(paragraph->prefix.bytes) - (outlen / 2);
 				while (*prefix_copy != ' ')
 					prefix_copy--;
-				word_len = get_word_len(prefix_copy, -1, mode);
+				word_len = get_word_len(prefix_copy, -1, mode, NULL);
 				prefix_cols = word_len.len;
 				prefix_bytes = word_len.bytes;
 			}
@@ -718,15 +734,17 @@ static char *wrap_paragraphs(struct paragraph *paragraph, size_t outlen, bool ha
 				outbuf_append(&outbuf, &outp, " ", 1, &outbuf_size);
 			outcol += line_indent;
 			// Now add words until the line is full...
+			int line_start_col = outcol;
 			while (1) {
 				if (*inp == 0)
 					break;
 				ws_len = get_ws_len(inp, outcol);
-				word_len = get_word_len(inp + ws_len.bytes, -1, mode);
+				word_len = get_word_len(inp + ws_len.bytes, -1, mode, atcodes);
 				// Do we need to chop a long word?
 				if (word_len.len > (outlen - prefix_cols - line_indent))
-					word_len = get_word_len(inp + ws_len.bytes, outlen - ws_len.bytes - outcol, mode);
-				if (outcol + ws_len.len + word_len.len > outlen) {
+					word_len = get_word_len(inp + ws_len.bytes, outlen - ws_len.bytes - outcol, mode, atcodes);
+				// (an @-code too wide for any line is left on a line of its own)
+				if (outcol + ws_len.len + word_len.len > outlen && !(atcodes != NULL && outcol == line_start_col)) {
 					inp += ws_len.bytes;
 					break;
 				}
@@ -756,6 +774,13 @@ char* wordwrap(char* inbuf, int len, int oldlen, bool handle_quotes, int mode)
 
 char* wordwrap_indent(char* inbuf, int len, int oldlen, bool handle_quotes, int mode, int indent)
 {
+	return wordwrap_atcodes(inbuf, len, oldlen, handle_quotes, mode, indent, /* atcode_width: */ NULL, /* cbdata: */ NULL);
+}
+
+char* wordwrap_atcodes(char* inbuf, int len, int oldlen, bool handle_quotes, int mode, int indent
+                       , wordwrap_atcode_width_t atcode_width, void* cbdata)
+{
+	struct atcode_measure atcodes = { atcode_width, cbdata };
 	char*             outbuf;
 	struct paragraph *paragraphs;
 	bool              has_crs;
@@ -772,7 +797,7 @@ char* wordwrap_indent(char* inbuf, int len, int oldlen, bool handle_quotes, int 
 
 	if (indent < 0 || indent > len / 2)
 		indent = 0;
-	outbuf = wrap_paragraphs(paragraphs, len, handle_quotes, has_crs, mode, indent);
+	outbuf = wrap_paragraphs(paragraphs, len, handle_quotes, has_crs, mode, indent, atcode_width == NULL ? NULL : &atcodes);
 	free_paragraphs(paragraphs, -1);
 	free(paragraphs);
 	return outbuf;

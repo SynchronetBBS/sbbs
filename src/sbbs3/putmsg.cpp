@@ -139,7 +139,29 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 			org_len = INT_MAX;  // Unknown original width: on a wide terminal, split long lines but don't join any
 		else
 			org_len = TERM_COLS_DEFAULT - 1;
-		if ((wrapped = ::wordwrap((char*)str + l, cols - 1, org_len, /* handle_quotes: */ TRUE, mode)) == NULL)
+		// Each @-code is measured by what it prints
+		auto atcode_width = [](void* cbdata, const char* at, size_t* bytes) -> int {
+			sbbs_t* sbbs = (sbbs_t*)cbdata;
+			char    code[32];
+			SAFECOPY(code, at + 1);
+			char*   end = strchr(code, '@');
+			if (end == NULL || end == code)
+				return -1;
+			*end = '\0';
+			for (const char* p = code; *p != '\0'; ++p) {
+				if ((uchar)*p <= ' ')
+					return -1;
+			}
+			char        tmp[256];
+			int         pmode = 0;
+			const char* p = sbbs->formatted_atcode(code, tmp, sizeof tmp, &pmode, /* measure: */ true);
+			if (p == NULL)
+				return -1;
+			*bytes = strlen(code) + 2;
+			return (int)sbbs->term->bstrlen(p, pmode);
+		};
+		if ((wrapped = ::wordwrap_atcodes((char*)str + l, cols - 1, org_len, /* handle_quotes: */ TRUE, mode, /* indent: */ 0
+		                                  , (mode & P_NOATCODES) ? NULL : (wordwrap_atcode_width_t)atcode_width, this)) == NULL)
 			errormsg(WHERE, ERR_ALLOC, "wordwrap buffer", 0);
 		else {
 			truncsp_lines(wrapped);

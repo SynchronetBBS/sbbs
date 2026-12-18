@@ -680,6 +680,10 @@
   asks again whether to enter a different one. A rejected password now says
   why ("Too simple: ..." or "Too easy to guess: ...") instead of "You call
   that a password?" or "That password is too obvious!"
+- Fix: a word-wrapped (`@WORDWRAP@`) display file measured each @-code by
+  its name rather than what it prints, so a line with e.g. `@BBS@` could
+  run past the edge of the screen and split a word; and a file printed a
+  line at a time (e.g. from a text section) word-wrapped only its first line
 - A new or changed password is masked as it's typed, except for the last
   character typed, which is shown until the next key or a one-second pause
   (it was shown in full before)

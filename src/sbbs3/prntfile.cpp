@@ -218,6 +218,7 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 		uint lncntr = 0; // term->lncntr doesn't increment for initial blank lines
 		ansiParser.reset();
 		int  cols = (mode & P_SEEK) ? term->cols : 0;
+		bool wordwrap = false; // each line after @WORDWRAP@ (and before @WRAPOFF@) is word-wrapped
 		while (!feof(stream) && !msgabort()) {
 			off_t o = ftello(stream);
 			bool  at_eof = false;
@@ -247,7 +248,23 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 				}
 				if ((mode & P_UTF8) && (term->charset() != CHARSET_UTF8))
 					utf8_normalize_str(buf);
-				if (putmsgfrag(buf, mode, org_cols, obj) != '\0') // early-EOF?
+				char result;
+				if (wordwrap && buf[0] != '\0') {
+					std::string wrap = std::string(buf) + "\r\n"; // wrapped lines end in CRLF
+					mode |= P_WORDWRAP;
+					result = putmsgfrag(wrap.data(), mode, org_cols, obj);
+					mode &= ~P_WORDWRAP;
+				} else
+					result = putmsgfrag(buf, mode, org_cols, obj);
+				if (!(mode & P_NOATCODES)) {
+					const char* on = strstr(buf, "@WORDWRAP@");
+					const char* off = strstr(buf, "@WRAPOFF@");
+					if (on != NULL && (off == NULL || off < on))
+						wordwrap = true;
+					else if (off != NULL)
+						wordwrap = false;
+				}
+				if (result != '\0') // early-EOF?
 					break;
 				if (partial)
 					continue;
