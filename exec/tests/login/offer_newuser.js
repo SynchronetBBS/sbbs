@@ -27,7 +27,6 @@ function run(opts)
 			sys_status: 0, online: true, node_num: 1, last_node: 2, rlogin_name: "",
 			nodesync: function () {},
 			login: function () { return false; },
-			check_name: function (name) { return opts.bad_name !== name; },
 			newuser: function () { r.newuser_names.push(scope.bbs.rlogin_name); return !!opts.newuser_ok; },
 			logon: function () { r.logged_on = true; throw "logged on"; },
 			hangup: function () { r.hung_up = true; },
@@ -38,6 +37,7 @@ function run(opts)
 			login_settings: opts.login_settings || 0,
 			settings: opts.settings || 0,
 			matchuser: function (name) { return name == "Known" ? 2 : 0; },
+			check_name: function (name) { return opts.bad_name !== name; }, // silent, unlike bbs.check_name()
 			// as with logins by real name allowed: "Real Name" is user #3's
 			find_login_id: function (name) { return name == "Known" ? 2 : name == "Real Name" ? 3 : 0; },
 			trashcan: function () { return false; },

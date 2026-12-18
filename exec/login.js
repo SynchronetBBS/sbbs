@@ -88,7 +88,7 @@ for(var c=0; c < options.login_prompts; c++) {
 		&& !(system.login_settings & LOGIN_PWPROMPT)
 		&& !(system.settings & SYS_CLOSED)
 		&& !/^\d+$/.test(str)
-		&& bbs.check_name(str)
+		&& system.check_name(str)	// (silent: bbs.check_name() prints the reason)
 		&& !console.noyes(format(options.offer_newuser_prompt
 			|| "\x01?Create a new account with the login ID '%s'", str))) {
 		bbs.rlogin_name = str;	// the default user name of the new account
