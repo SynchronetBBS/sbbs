@@ -2396,6 +2396,31 @@ js_chkpassword(JSContext *cx, uintN argc, jsval *arglist)
 }
 
 static JSBool
+js_random_password(JSContext *cx, uintN argc, jsval *arglist)
+{
+	JSObject * obj = JS_THIS_OBJECT(cx, arglist);
+	jsval *    argv = JS_ARGV(cx, arglist);
+	int32      len = 0;
+	char       pass[LEN_PASS + 1];
+	JSString*  js_str;
+
+	if (argc > 0 && !JSVAL_NULL_OR_VOID(argv[0])) {
+		if (!JS_ValueToInt32(cx, argv[0], &len))
+			return JS_FALSE;
+	}
+
+	js_system_private_t* sys;
+	if ((sys = (js_system_private_t*)js_GetClassPrivate(cx, obj, &js_system_class)) == NULL)
+		return JS_FALSE;
+
+	random_password(sys->cfg, pass, sizeof pass, len);
+	if ((js_str = JS_NewStringCopyZ(cx, pass)) == NULL)
+		return JS_FALSE;
+	JS_SET_RVAL(cx, arglist, STRING_TO_JSVAL(js_str));
+	return JS_TRUE;
+}
+
+static JSBool
 js_chkfname(JSContext *cx, uintN argc, jsval *arglist)
 {
 	JSObject * obj = JS_THIS_OBJECT(cx, arglist);
@@ -2793,6 +2818,11 @@ static jsSyncMethodSpec js_system_functions[] = {
 		        "meets the system criteria for a user password.\\\n"
 		        "Does **not** check the `password.can` file.")
 	 , 321},
+	{"random_password", js_random_password, 0,  JSTYPE_STRING, JSDOCSTR("[length=8]")
+	 , JSDOCSTR("Generate a password of the kind given to new users: letters and digits, leaving out "
+		        "those easily mistaken for others (0, O, 1, I and L). The *length* defaults to 8, "
+		        "but the password is at least the minimum and at most the maximum password length.")
+	 , 322},
 	{"check_netmail_addr", js_check_netmail_addr, 1, JSTYPE_BOOLEAN, JSDOCSTR("address")
 	 , JSDOCSTR("Check if the specified *address* is in a supported NetMail address format, returns `true` "
 				"if it is supported")

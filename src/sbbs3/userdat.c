@@ -4614,6 +4614,34 @@ bool check_realname(scfg_t* cfg, const char* name, int* reason)
 }
 
 /****************************************************************************/
+/* Generates a random password of letters and digits, leaving out those		*/
+/* easily mistaken for others (0/O, 1/I/L): len characters (RAND_PASS_LEN	*/
+/* when len is 0 or less), but at least the minimum password length and at	*/
+/* most LEN_PASS (and what fits in size bytes). Returns pass.				*/
+/****************************************************************************/
+char* random_password(scfg_t* cfg, char* pass, size_t size, int len)
+{
+	static const char chars[] = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+	int               max = LEN_PASS;
+	int               i;
+
+	if (size < 1)
+		return pass;
+	if ((size_t)max > size - 1)
+		max = (int)(size - 1);
+	if (len < 1)
+		len = RAND_PASS_LEN;
+	if (len < cfg->min_pwlen)
+		len = cfg->min_pwlen;
+	if (len > max)
+		len = max;
+	for (i = 0; i < len; ++i)
+		pass[i] = chars[xp_random(sizeof chars - 1)];
+	pass[len] = '\0';
+	return pass;
+}
+
+/****************************************************************************/
 /* Check a password for uniqueness and validity								*/
 /* Does *not* check the password.can file!									*/
 /****************************************************************************/

@@ -1799,6 +1799,8 @@
   (`UQ_*` bits) that may be left unanswered
 - New `system.newuser_gender_options` property: the gender choices offered
   to users (e.g. `MFX`)
+- New `system.random_password([length])` method: a password of the kind
+  given to new users
 - New `CON_PASSWORD_PEEK` flag for `console.status`: with `CON_PASSWORD`,
   `console.getstr()` shows the last character typed until the next key or a
   one-second pause

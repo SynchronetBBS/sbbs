@@ -25,6 +25,7 @@ var func_list = {
 	'popen': 1,
 	'put_node_message': 2,
 	'put_telegram': 2,
+	'random_password': 0,
 	'safest_filename': 0,
 	'secondstr': 1,
 	'spamlog': 1,
@@ -38,6 +39,7 @@ var func_list = {
 
 var noargs_required = [
 	'datestr',
+	'random_password',
 	'timestr',
 	'zonestr',
 ];

@@ -954,20 +954,6 @@ bool sbbs_t::chkpass(char *passwd, user_t* user, bool unique)
 }
 
 /****************************************************************************/
-/* Generates a random password (of at least LEN_PASS + 1 bytes) of letters  */
-/* and digits, leaving out those easily mistaken for others (0/O, 1/I/L)    */
-/****************************************************************************/
-void sbbs_t::random_password(char* pass)
-{
-	static const char chars[] = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
-	int               len = MIN(MAX(RAND_PASS_LEN, cfg.min_pwlen), LEN_PASS);
-
-	for (int i = 0; i < len; ++i)
-		pass[i] = chars[sbbs_random(sizeof chars - 1)];
-	pass[len] = '\0';
-}
-
-/****************************************************************************/
 /* Displays information about sub-board subnum								*/
 /****************************************************************************/
 void sbbs_t::subinfo(int subnum)

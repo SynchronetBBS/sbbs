@@ -261,7 +261,7 @@ bool sbbs_t::logon_process()
 		    && (ulong)logontime > (useron.pwmod + ((ulong)cfg.sys_pwdays * 24UL * 60UL * 60UL))) {
 			bprintf(text[TimeToChangePw], cfg.sys_pwdays);
 
-			random_password(str);
+			random_password(&cfg, str, sizeof str, 0);
 			bprintf(text[YourPasswordIs], str);
 
 			while (online) {

@@ -181,7 +181,7 @@ bool sbbs_t::newuser()
 		}
 		lprintf(LOG_INFO, "Generating a random password for new user");
 		do {
-			random_password(useron.pass);
+			random_password(&cfg, useron.pass, sizeof useron.pass, 0);
 		} while (!check_pass(&cfg, useron.pass, &useron, /* unique: */false, /* reason: */NULL));
 
 		bprintf(text[YourPasswordIs], useron.pass);
