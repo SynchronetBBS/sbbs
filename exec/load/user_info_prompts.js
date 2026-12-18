@@ -48,12 +48,15 @@ function question(text, bit)
 {
 	if (!text || !optional(bit))
 		return text;
-	var i = text.indexOf("\x01\\"); // the conditional continuation before ":"
-	if (i < 0)
-		i = text.lastIndexOf(":");
-	if (i < 0)
-		return text;
-	return text.slice(0, i) + gettext(" (optional)", "optional_question") + text.slice(i);
+	// Before the colon ending the question's first line (and the conditional
+	// continuation before it), else at the end of that line: after any example
+	var eol = text.indexOf("\r\n");
+	if (eol < 0)
+		eol = text.length;
+	var line = text.slice(0, eol);
+	var m = line.match(/(\x01\\)?:(\s|\x01.)*$/) || line.match(/(\s|\x01.)*$/);
+	var i = m.index;
+	return text.slice(0, i) + " " + gettext("(optional)", "optional_question") + text.slice(i);
 }
 
 // The UQ_* bit of the location question (also asked with the address)
