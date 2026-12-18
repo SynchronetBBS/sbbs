@@ -1,12 +1,43 @@
 // Message Scan Configuration menu
 
+// Each command is on unless turned off in modopts.ini [msgscancfg]
+// (e.g. "save = false", with no comment after the value):
+// new_scan          N  Choose areas for new-message scans
+// your_scan         S  Choose areas for to-you scans
+// pointers          P  Set where new scans start
+// reinit_pointers   I  Undo pointer changes made this call
+// reload            R  Discard unsaved scan changes
+// save              W  Save scan settings now
+// clear_screen      C  Clear the screen between messages
+// new_scan_prompt   A  Ask at logon for a new-message scan
+// your_scan_prompt  Y  Ask at logon for a to-you scan
+
 require("sbbsdefs.js", "USER_EXPERT");
 require("gettext.js", "gettext");
 
 "use strict";
 
+var options = load("modopts.js", "msgscancfg", {});
 var menufile = "maincfg";
 var bar = new (load({}, "menubar.js").MenuBar)();
+
+// The command keys, less those turned off in modopts.ini
+var commands = {
+	N: "new_scan",
+	S: "your_scan",
+	P: "pointers",
+	I: "reinit_pointers",
+	R: "reload",
+	W: "save",
+	C: "clear_screen",
+	A: "new_scan_prompt",
+	Y: "your_scan_prompt"
+};
+var cmdkeys = "?Q\r";
+for (var cmd in commands) {
+	if (options[commands[cmd]] !== false)
+		cmdkeys += cmd;
+}
 
 // Displays the menu; true if it has lightbar (@BAR) items
 function show_menu()
@@ -25,8 +56,10 @@ function show_menu()
 		Y: gettext("Ask at logon: scan for msgs to you?"),
 	};
 	if (typeof console.add_hint == "function") {
-		for (var key in hints)
-			console.add_hint(key, hints[key]);
+		for (var key in hints) {
+			if (cmdkeys.indexOf(key) >= 0)
+				console.add_hint(key, hints[key]);
+		}
 	}
 	return bar.refresh() > 0;
 }
@@ -51,9 +84,9 @@ while(bbs.online && !js.terminated) {
 		lightbar = show_menu();
 	bbs.nodesync();
 	console.print("\r\n\x01y\x01h" + gettext("Message Scan Config") + ": \x01n");
-	var cmdkeys = "?QNPISRWCAY\r";
 	var key;
 	if(lightbar) {	// arrow keys, Tab and Enter select an item
+		bar.restrict(cmdkeys);	// (not those turned off)
 		key = bar.getkey(cmdkeys);
 		if(key !== '\r')
 			console.print(key);

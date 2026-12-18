@@ -1,5 +1,13 @@
 // File Scan Configuration menu
 
+// Each command is on unless turned off in modopts.ini [filescancfg]
+// (e.g. "protocol = false", with no comment after the value):
+// new_scan_time   P  Change the new-scan date/time
+// batch_flagging  B  Prompt for file actions in listings
+// extended_desc   E  Show long descriptions in listings
+// auto_file_scan  A  New file scan after new msg scan
+// protocol        Z  Default protocol for downloads
+
 "use strict";
 
 require("sbbsdefs.js", "USER_EXPERT");
@@ -11,6 +19,20 @@ if (!options)
 
 var menufile = "xfercfg";
 var bar = new (load({}, "menubar.js").MenuBar)();
+
+// The command keys, less those turned off in modopts.ini
+var commands = {
+	P: "new_scan_time",
+	B: "batch_flagging",
+	E: "extended_desc",
+	A: "auto_file_scan",
+	Z: "protocol"
+};
+var cmdkeys = "?Q\r";
+for (var cmd in commands) {
+	if (options[commands[cmd]] !== false)
+		cmdkeys += cmd;
+}
 
 // Displays the menu; true if it has lightbar (@BAR) items
 function show_menu()
@@ -25,8 +47,10 @@ function show_menu()
 		A: gettext("New file scan after new msg scan"),
 	};
 	if (typeof console.add_hint == "function") {
-		for (var key in hints)
-			console.add_hint(key, hints[key]);
+		for (var key in hints) {
+			if (cmdkeys.indexOf(key) >= 0)
+				console.add_hint(key, hints[key]);
+		}
 	}
 	return bar.refresh() > 0;
 }
@@ -40,9 +64,9 @@ while(bbs.online && !js.terminated) {
 		lightbar = show_menu();
 	bbs.nodesync();
 	console.print(options.prompt || ("\r\n\x01y\x01h" + gettext("File List Config") + ": \x01n"), P_ATCODES);
-	var cmdkeys = "?QABEPZ\r";
 	var key;
 	if(lightbar) {	// arrow keys, Tab and Enter select an item
+		bar.restrict(cmdkeys);	// (not those turned off)
 		key = bar.getkey(cmdkeys);
 		if(key !== '\r')
 			console.print(key);

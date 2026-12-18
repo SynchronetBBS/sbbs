@@ -1690,6 +1690,9 @@
 - The Main Info and File Info menus (`shell_lib.js`), and the Message Scan
   and File Configuration menus (`msgscancfg.js`,
   `filescancfg.js`) and the chat menu are lightbars, as is the e-mail menu
+- Each command of the Message Scan and File Configuration menus (`&`) can be
+  turned off with `modopts.ini` `[msgscancfg]` and `[filescancfg]` options
+  (e.g. `save = false`); see the top of `msgscancfg.js` and `filescancfg.js`
 - The QWK menu, QWK settings list, batch file transfer menu and the Classic shell main and file transfer menus are lightbars too (the arrow keys move the highlight; `[ ]` and `{ }` still change the group and sub-board)
 - The Synchronet (Novice) shell (`simple.js`) is a lightbar shell: arrow keys, Tab and Enter, or a highlighted letter that acts at once, with no `Command:` prompt; its menus show the BBS name, and `;` opens a prompt for string commands (typed command words such as `CHAT` and `BYE` are gone)
 - The User Settings, Terminal Settings and Personal Information menus and the Synchronet (Novice) shell's menus show a hint for the highlighted item (an on/off setting's hint is its yes/no question), and the "Remember Sub" setting is now "Remember Area"
