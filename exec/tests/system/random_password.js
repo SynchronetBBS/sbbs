@@ -39,27 +39,37 @@ if (!valid.test(system.random_password(1000)))
 	failures.push("random_password(1000) has invalid characters");
 
 // With a User object: only passwords check_pass() accepts for that user,
-// e.g. none containing their alias or handle (an in-memory user, number 0)
+// e.g. none containing their handle (an in-memory user, number 0). A
+// handle or alias of 1 or 2 characters doesn't count: it would rule out
+// every password with that letter in it. Passwords of the maximum length,
+// so that about 25 in 20000 contain 'B2C' by chance
 var u = new User(0);
 u.alias = "A";
-u.handle = "A";
+u.handle = "B2C";
 var with_a = 0;
-for (var i = 0; i < 200; i++) {
-	var pw = system.random_password(0, u);
-	if (typeof pw !== "string" || !valid.test(pw) || pw.length !== min)
-		failures.push("random_password(0, user) = '" + pw + "'");
-	else if (pw.indexOf("A") >= 0)
+var with_handle = 0;
+for (var i = 0; i < 20000; i++) {
+	var pw = system.random_password(system.max_password_length, u);
+	if (typeof pw !== "string" || !valid.test(pw) || pw.length !== system.max_password_length) {
+		failures.push("random_password(system.max_password_length, user) = '" + pw + "'");
+		break;
+	}
+	if (pw.indexOf("A") >= 0)
 		with_a++;
+	if (pw.indexOf("B2C") >= 0)
+		with_handle++;
 }
-if (with_a)
-	failures.push(with_a + " of 200 random_password(0, user) contain the alias 'A'");
-// Without one, about a quarter contain an A
-var plain_a = 0;
-for (var i = 0; i < 200; i++)
-	if (system.random_password().indexOf("A") >= 0)
-		plain_a++;
-if (plain_a === 0)
-	failures.push("none of 200 random_password() contain an 'A'");
+if (with_a === 0)
+	failures.push("none of 20000 random_password(system.max_password_length, user) contain an 'A' (1-character alias)");
+if (with_handle)
+	failures.push(with_handle + " of 20000 random_password(system.max_password_length, user) contain the handle 'B2C'");
+// Without a user, some contain 'B2C'
+var plain_handle = 0;
+for (var i = 0; i < 20000; i++)
+	if (system.random_password(system.max_password_length).indexOf("B2C") >= 0)
+		plain_handle++;
+if (plain_handle === 0)
+	failures.push("none of 20000 random_password() contain 'B2C'");
 
 if (failures.length)
 	throw new Error(failures.length + " failure(s):\n" + failures.join("\n"));

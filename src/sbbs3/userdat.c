@@ -4641,6 +4641,19 @@ char* random_password(scfg_t* cfg, char* pass, size_t size, int len)
 	return pass;
 }
 
+/* A password containing 'value' (e.g. the user's alias), or contained in it,	*/
+/* is too easy to guess. A value of 1 or 2 characters (e.g. an alias of "A")	*/
+/* is too short to count: it would rule out every password with that letter	*/
+/* in it																		*/
+static bool pass_resembles(const char* pass, const char* value)
+{
+	size_t len = strlen(value);
+
+	if (len < 3)
+		return false;
+	return strcasestr(pass, value) != NULL || strcasestr(value, pass) != NULL;
+}
+
 /****************************************************************************/
 /* Check a password for uniqueness and validity								*/
 /* Does *not* check the password.can file!									*/
@@ -4695,16 +4708,12 @@ bool check_pass(scfg_t* cfg, const char *pass, user_t* user, bool unique, int* r
 			last[0] = 0;
 		if ((unique && user->pass[0]
 			 && (strcasestr(pass, user->pass) || strcasestr(user->pass, pass)))
-			|| (user->name[0]
-				&& (strcasestr(pass, user->name) || strcasestr(user->name, pass)))
-			|| strcasestr(pass, user->alias) || strcasestr(user->alias, pass)
-			|| strcasestr(pass, first) || strcasestr(first, pass)
-			|| (last[0]
-				&& (strcasestr(pass, last) || strcasestr(last, pass)))
-			|| (user->handle[0]
-				&& (strcasestr(pass, user->handle) || strcasestr(user->handle, pass)))
-			|| (user->zipcode[0]
-				&& (strcasestr(pass, user->zipcode) || strcasestr(user->zipcode, pass)))
+			|| pass_resembles(pass, user->name)
+			|| pass_resembles(pass, user->alias)
+			|| pass_resembles(pass, first)
+			|| pass_resembles(pass, last)
+			|| pass_resembles(pass, user->handle)
+			|| pass_resembles(pass, user->zipcode)
 			|| (user->phone[0] && strcasestr(user->phone, pass))
 			) {
 			*reason = PasswordObvious;
@@ -4713,12 +4722,9 @@ bool check_pass(scfg_t* cfg, const char *pass, user_t* user, bool unique, int* r
 	}
 
 	// Compare proposed password against system properties
-	if ((cfg->sys_name[0]
-	        && (strcasestr(pass, cfg->sys_name) || strcasestr(cfg->sys_name, pass)))
-	    || (cfg->sys_op[0]
-	        && (strcasestr(pass, cfg->sys_op) || strcasestr(cfg->sys_op, pass)))
-	    || (cfg->sys_id[0]
-	        && (strcasestr(pass, cfg->sys_id) || strcasestr(cfg->sys_id, pass)))
+	if (pass_resembles(pass, cfg->sys_name)
+	    || pass_resembles(pass, cfg->sys_op)
+	    || pass_resembles(pass, cfg->sys_id)
 	    || (cfg->node_phone[0] && strcasestr(pass, cfg->node_phone))
 	    ) {
 		*reason = PasswordObvious;

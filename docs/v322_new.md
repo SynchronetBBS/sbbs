@@ -691,6 +691,9 @@
   (0, O, 1, I or L)
 - Fix: a user with no handle (chat name) couldn't change their password:
   every password was rejected as too easy to guess
+- A password is no longer "too easy to guess" for containing a 1- or
+  2-character alias, handle, name, ZIP code, BBS name, sysop name or QWK ID
+  (e.g. any password with an A in it, for a user whose alias is "A")
 - Fix: a user who disconnected right after changing an expired password
   (e.g. at the pause after "Password changed") kept the old password, but
   with its change date updated, so they weren't asked to change it again
