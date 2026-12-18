@@ -689,6 +689,8 @@ static char *wrap_paragraphs(struct paragraph *paragraph, size_t outlen, bool ha
 	size_t             line_indent;
 
 	outbuf = (char *)malloc(outbuf_size);
+	if (outbuf == NULL)
+		return NULL;
 	outp = outbuf;
 	while (paragraph->text) {
 		if (handle_quotes) {

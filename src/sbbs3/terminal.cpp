@@ -483,10 +483,10 @@ bool Terminal::handle_mouse_move(unsigned x, unsigned y, char& ch)
 		target.clear();
 	if (target == hover_last)
 		return false;
-	hover_last = target;
+	hover_last = std::move(target);
 	if (cmd.empty() || !moved)
 		return false;
-	hover_cmd = cmd;
+	hover_cmd = std::move(cmd);
 	hover_word = word;
 	ch = TERM_KEY_HOVER;
 	return true;

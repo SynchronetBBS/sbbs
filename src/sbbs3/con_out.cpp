@@ -1670,7 +1670,7 @@ bool sbbs_t::marquee(const char* text, unsigned width, unsigned period, int hold
 	m.period = (period < MARQUEE_PERIOD_MIN) ? MARQUEE_PERIOD_MIN : period;
 	m.hold = (hold < 0) ? MARQUEE_HOLD_DEFAULT : hold;
 	m.last_step = xp_timer64();
-	term->marquees.push_back(m);
+	term->marquees.push_back(std::move(m));
 	return true;
 }
 
@@ -1746,7 +1746,7 @@ bool sbbs_t::glint_end(uint glint_attr, unsigned period, int hold)
 	m.last_step = xp_timer64();
 	if (m.hold > GLINT_FIRST_DELAY)
 		m.last_step -= m.hold - GLINT_FIRST_DELAY;
-	term->marquees.push_back(m);
+	term->marquees.push_back(std::move(m));
 	return true;
 }
 
@@ -1798,7 +1798,7 @@ bool sbbs_t::sparkle_end(uint sparkle_attr, unsigned period, int hold)
 	m.hold = (hold < 0) ? SPARKLE_HOLD_DEFAULT : hold;
 	m.wait = sbbs_random(m.hold + 1);   // a random point in its cycle, so sparkles don't flash together
 	m.last_step = xp_timer64();
-	term->marquees.push_back(m);
+	term->marquees.push_back(std::move(m));
 	return true;
 }
 

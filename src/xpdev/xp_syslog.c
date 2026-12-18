@@ -135,7 +135,12 @@ void xp_syslog_close(xp_syslog_t* log)
 
 bool xp_syslog_is_open(xp_syslog_t* log)
 {
-	return log->sock != INVALID_SOCKET;
+	bool open;
+
+	pthread_mutex_lock(&log->mutex);
+	open = log->sock != INVALID_SOCKET;
+	pthread_mutex_unlock(&log->mutex);
+	return open;
 }
 
 bool xp_syslog_send(xp_syslog_t* log, int priority, const char* msg)
@@ -150,12 +155,8 @@ bool xp_syslog_send(xp_syslog_t* log, int priority, const char* msg)
 	char*              p;
 	bool               result;
 
-	if (log->sock == INVALID_SOCKET || msg == NULL)
+	if (msg == NULL)
 		return false;
-
-	if ((priority & LOG_FACMASK) == 0)
-		priority |= log->facility;
-	priority &= (LOG_FACMASK | LOG_PRIMASK);
 	now = time(NULL);
 
 	pthread_mutex_lock(&log->mutex);
@@ -163,6 +164,9 @@ bool xp_syslog_send(xp_syslog_t* log, int priority, const char* msg)
 		pthread_mutex_unlock(&log->mutex);
 		return false;
 	}
+	if ((priority & LOG_FACMASK) == 0)
+		priority |= log->facility;
+	priority &= (LOG_FACMASK | LOG_PRIMASK);
 	if (log->format == XP_SYSLOG_RFC5424) {
 		max = sizeof buf;
 		if (gmtime_r(&now, &tm) == NULL)

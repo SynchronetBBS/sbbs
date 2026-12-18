@@ -2594,16 +2594,17 @@ static int sockreadline(http_session_t * session, char *buf, size_t length)
 	char  ch;
 	DWORD i;
 	DWORD chucked = 0;
-	time_t last_rx = time(NULL);
+	uint64_t last_rx = xp_timer64();   // monotonic: a clock step can't skew the idle time
 
 	for (i = 0; true;) {
 		if (session->socket == INVALID_SOCKET)
 			return -1;
 		if ((!session->is_tls) || (!session->tls_pending)) {
-			time_t idle = time(NULL) - last_rx;
-			bool   readable = false;
-			if (idle < startup->max_inactivity) {
-				unsigned timeout = (startup->max_inactivity - (unsigned)idle) * 1000;
+			uint64_t now = xp_timer64();
+			uint64_t idle_ms = now >= last_rx ? now - last_rx : 0;   // (a 32-bit Windows timer wraps)
+			bool     readable = false;
+			if (idle_ms < startup->max_inactivity * 1000ULL) {
+				unsigned timeout = (unsigned)(startup->max_inactivity * 1000ULL - idle_ms);
 				if (!session->is_tls)
 					readable = socket_readable(session->socket, timeout);
 				// cryptPopData() may decrypt nothing from a closed or reset
@@ -2646,7 +2647,7 @@ static int sockreadline(http_session_t * session, char *buf, size_t length)
 				close_session_socket(session);
 				return -1;
 		}
-		last_rx = time(NULL);
+		last_rx = xp_timer64();
 
 		if (ch == '\n')
 			break;
@@ -2747,7 +2748,7 @@ static int recvbufsocket(http_session_t *session, char *buf, long count)
 {
 	int    rd = 0;
 	int    i;
-	time_t last_rx = time(NULL);
+	uint64_t last_rx = xp_timer64();   // monotonic: a clock step can't skew the idle time
 
 	if (count < 1) {
 		errno = ERANGE;
@@ -2763,10 +2764,11 @@ static int recvbufsocket(http_session_t *session, char *buf, long count)
 		// record/segment timing, so this can bite on any platform (reported on
 		// Windows and Linux v3.22a).  Mirrors the guard sockreadline() uses.
 		if ((!session->is_tls) || (!session->tls_pending)) {
-			bool   readable = false;
-			time_t idle = time(NULL) - last_rx;
-			if (idle < startup->max_inactivity
-			    && !session_check(session, &readable, NULL, (startup->max_inactivity - (unsigned)idle) * 1000)) {
+			bool     readable = false;
+			uint64_t now = xp_timer64();
+			uint64_t idle_ms = now >= last_rx ? now - last_rx : 0;   // (a 32-bit Windows timer wraps)
+			if (idle_ms < startup->max_inactivity * 1000ULL
+			    && !session_check(session, &readable, NULL, (unsigned)(startup->max_inactivity * 1000ULL - idle_ms))) {
 				close_session_socket(session);
 				*buf = 0;
 				return 0;
@@ -2796,7 +2798,7 @@ static int recvbufsocket(http_session_t *session, char *buf, long count)
 		}
 
 		rd += i;
-		last_rx = time(NULL);
+		last_rx = xp_timer64();
 	}
 
 	if (rd == count)  {
