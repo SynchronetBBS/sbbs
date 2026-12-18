@@ -1,9 +1,21 @@
 // Chat Section for any/all Synchronet command shells
 
+// Each of these commands is on unless turned off in modopts.ini [chat_sec]
+// (or [chat]), e.g. "guru = false", with no comment after the value:
+// split_screen     S  Toggle split-screen private chat
+// activity_alerts  A  Toggle node activity alerts
+// availability     D  Toggle chat/messaging availability
+// multinode        J  Join multinode chat
+// private          P  Private chat with another node
+// page_sysop       C  Page the sysop
+// guru             T  Talk with the Guru
+// The imsg (I), irc (R) and finger (F) commands have their own options below
+
 "use strict";
 
 require("sbbsdefs.js", 'USER_EXPERT');
 require("nodedefs.js", 'NODE_CHAT');
+require("menu_cmds.js", "menu_cmd_keys");
 var shell = load({}, "shell_lib.js");
 var bar = new (load({}, "menubar.js").MenuBar)();
 
@@ -69,7 +81,15 @@ while(bbs.online && !console.aborted) {
 	bbs.nodesync();
 	write(bbs.text(bbs.text.ChatPrompt));
 
-	var keys = "ACDJPQST?\r";
+	var keys = menu_cmd_keys("Q?\r", {
+		S: "split_screen",
+		A: "activity_alerts",
+		D: "availability",
+		J: "multinode",
+		P: "private",
+		C: "page_sysop",
+		T: "guru"
+	}, options);
 	if(options.imsg && (options.imsg_requirements === undefined || user.compare_ars(options.imsg_requirements)))
 		keys += "I";
 	if(options.irc && (options.irc_requirements === undefined || user.compare_ars(options.irc_requirements)))

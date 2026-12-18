@@ -9,6 +9,7 @@ require("sbbsdefs.js", "USER_EXPERT");
 require("nodedefs.js", "NODE_MAIN");
 require("gettext.js", "gettext");
 require("select_item.js", "select_item");
+require("menu_cmds.js", "menu_cmd_keys");
 
 var options = load("modopts.js", "shell");
 if(!options)
@@ -491,6 +492,18 @@ function select_file_area()
 	return false;
 }
 
+// Each command of the Main Info and File Info menus is on unless turned off
+// in modopts.ini [shell] (e.g. "main_info_subs = false", with no comment
+// after the value):
+// main_info_system   I  System information
+// main_info_subs     S  Sub-board information
+// main_info_user     Y  Your statistics
+// main_info_version  V  Version information
+// file_info_policy   T  File transfer policy
+// file_info_user     Y  Your statistics
+// file_info_dirs     D  Directory information
+// file_info_version  V  Version information
+// file_info_users    U  Users with access to the directory
 function main_info()
 {
 	var bar = new (load({}, "menubar.js").MenuBar)();
@@ -500,6 +513,12 @@ function main_info()
 		bbs.menu("maininfo");
 		return bar.refresh() > 0;
 	}
+	var cmdkeys = menu_cmd_keys("?Q\r", {
+		I: "main_info_system",
+		S: "main_info_subs",
+		Y: "main_info_user",
+		V: "main_info_version"
+	}, options);
 	while(bbs.online && !js.terminated) {
 		var lightbar = menu_shown;
 		menu_shown = false;
@@ -507,9 +526,9 @@ function main_info()
 			lightbar = show_menu();
 		bbs.nodesync();
 		console.print("\r\n\x01y\x01h"+ gettext("Main") + " " + gettext("Info") + ": \x01n");
-		var cmdkeys = "?QISVY\r";
 		var key;
 		if(lightbar) {	// arrow keys, Tab and Enter select an item
+			bar.restrict(cmdkeys);	// (not those turned off)
 			key = bar.getkey(cmdkeys);
 			if(key !== '\r')
 				console.print(key);
@@ -572,12 +591,21 @@ function file_info()
 			U: gettext("Who can access this directory"),
 		};
 		if(typeof console.add_hint == "function") {
-			for(var h in hints)
-				console.add_hint(h, hints[h]);
+			for(var h in hints) {
+				if(cmdkeys.indexOf(h) >= 0)
+					console.add_hint(h, hints[h]);
+			}
 		}
 		return bar.refresh() > 0;
 	}
 	var key;
+	var cmdkeys = menu_cmd_keys("?Q\r", {
+		T: "file_info_policy",
+		Y: "file_info_user",
+		D: "file_info_dirs",
+		V: "file_info_version",
+		U: "file_info_users"
+	}, options);
 
 	while(1) {
 		var lightbar = menu_shown;
@@ -586,8 +614,8 @@ function file_info()
 			lightbar = show_menu();
 		bbs.nodesync();
 		console.print("\r\n\x01y\x01h" + gettext("File Transfer Info") + ": \x01n");
-		var cmdkeys = "?TYDVUQ\r";
 		if(lightbar) {	// arrow keys, Tab and Enter select an item
+			bar.restrict(cmdkeys);	// (not those turned off)
 			key = bar.getkey(cmdkeys);
 			if(key !== '\r')
 				console.print(key);

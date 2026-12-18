@@ -1,7 +1,19 @@
 // E-mail Section - Loadable Module
 
+// Each command is on unless turned off in modopts.ini [email_sec]
+// (e.g. "send_netmail = false", with no comment after the value):
+// list             L  List/read your mail
+// read             R  Read your mail
+// read_unread      U  Read your un-read mail
+// read_sent        K  Read/kill sent mail
+// send             S  Send mail
+// send_netmail     N  Send NetMail
+// send_attachment  A  Send a file attachment
+// feedback         F  Send feedback to the sysop
+
 require("sbbsdefs.js", "WM_NONE");
 require("userdefs.js", "USER_EXPERT");
+require("menu_cmds.js", "menu_cmd_keys");
 var shell = load({}, "shell_lib.js");
 var userprops = bbs.mods.userprops || load(bbs.mods.userprops = {}, "userprops.js");
 var options = load("modopts.js", "email_sec", {});
@@ -15,6 +27,17 @@ function show_menu()
 	return bar.refresh() > 0;
 }
 
+var cmdkeys = menu_cmd_keys("Q?\r", {
+	L: "list",
+	R: "read",
+	U: "read_unread",
+	K: "read_sent",
+	S: "send",
+	N: "send_netmail",
+	A: "send_attachment",
+	F: "feedback"
+}, options);
+
 var menu_shown = false;	// the menu is still on the screen (an expert user's '?')
 while(bbs.online) {
 	var lightbar = menu_shown;
@@ -25,9 +48,9 @@ while(bbs.online) {
 	console.newline();
 	console.print(options.prompt || "\x01_\x01y\x01hE-mail: \x01n");
 	var wm_mode = WM_NONE;
-	var cmdkeys = "LSARUFNKQ?\r";
 	var key;
 	if(lightbar) {	// arrow keys, Tab and Enter select an item
+		bar.restrict(cmdkeys);	// (not those turned off)
 		key = bar.getkey(cmdkeys);
 		if(key !== '\r')
 			console.print(key);

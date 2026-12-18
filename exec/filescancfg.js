@@ -12,6 +12,7 @@
 
 require("sbbsdefs.js", "USER_EXPERT");
 require("gettext.js", "gettext");
+require("menu_cmds.js", "menu_cmd_keys");
 var prompts = bbs.mods.prompts || load(bbs.mods.prompts = {}, "user_info_prompts.js");
 var options = load("modopts.js", "filescancfg");
 if (!options)
@@ -20,19 +21,13 @@ if (!options)
 var menufile = "xfercfg";
 var bar = new (load({}, "menubar.js").MenuBar)();
 
-// The command keys, less those turned off in modopts.ini
-var commands = {
+var cmdkeys = menu_cmd_keys("?Q\r", {
 	P: "new_scan_time",
 	B: "batch_flagging",
 	E: "extended_desc",
 	A: "auto_file_scan",
 	Z: "protocol"
-};
-var cmdkeys = "?Q\r";
-for (var cmd in commands) {
-	if (options[commands[cmd]] !== false)
-		cmdkeys += cmd;
-}
+}, options);
 
 // Displays the menu; true if it has lightbar (@BAR) items
 function show_menu()

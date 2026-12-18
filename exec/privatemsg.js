@@ -1,6 +1,14 @@
 // Private Message Module
 // Installed in SCFG->System->Loadable Modules->Private Msg
 
+// Each command is on unless turned off in modopts.ini [privatemsg]
+// (e.g. "interbbs = false", with no comment after the value):
+// telegram  T  Send a telegram
+// message   M  Send a message to another node
+// chat      C  Private chat with another node
+// interbbs  I  Inter-BBS instant message
+// view      V  View the messages received
+
 if(argc == 1 && argv[0] == "install") {
 	// Nothing to do
 	exit(0);
@@ -9,6 +17,17 @@ if(argc == 1 && argv[0] == "install") {
 require("sbbsdefs.js", 'SS_USERON');
 require("text.js", 'PrivateMsgPrompt');
 require("gettext.js", "gettext");
+require("menu_cmds.js", "menu_cmd_keys");
+
+var options = load("modopts.js", "privatemsg", {});
+var cmdkeys = menu_cmd_keys("", { T: "telegram", M: "message", C: "chat", I: "interbbs", V: "view" }, options);
+
+// The prompt: only the commands that are on
+var cmd_names = { T: "~Telegram", M: "~Message", C: "~Chat", I: "~InterBBS", V: "~View" };
+var cmd_prompt = "";
+for(var i = 0; i < cmdkeys.length; i++)
+	cmd_prompt += cmd_names[cmdkeys[i]] + ", ";
+cmd_prompt += (cmd_prompt ? "or " : "") + "[~@Quit@]: ";
 
 if(!(bbs.sys_status&SS_USERON))	// Don't allow use until logged-on
 	exit();
@@ -23,11 +42,11 @@ while(bbs.online && !(console.aborted)) {
 	}
 	bbs.nodesync();
 	console.print("\x01n\r\n\xfe \x01b\x01h" + gettext("Private") + " \x01n\xfe ");
-	console.cmd_keys = "TMCIV";
-	console.mnemonics("~Telegram, ~Message, ~Chat, ~InterBBS, ~View, or [~@Quit@]: ");
+	console.cmd_keys = cmdkeys;
+	console.mnemonics(cmd_prompt);
 	bbs.sys_status&=~SS_ABORT;
 	var ch;
-	var keys = "TMCIV\r" + console.quit_key;
+	var keys = cmdkeys + "\r" + console.quit_key;
 	while(bbs.online && !console.aborted) {  /* Watch for incoming messages */
 		ch=console.inkey(/* mode: */K_UPPER | K_LIGHTBAR, /* timeout: */1000);
 		if(ch && keys.indexOf(ch)>=0)

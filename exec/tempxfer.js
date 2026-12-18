@@ -1,11 +1,26 @@
 // Replaces the old (v3.18 and earlier) hard-coded temp/archive file menu
 
+// Each command is on unless turned off in modopts.ini [tempxfer]
+// (e.g. "extract_lib = false", with no comment after the value):
+// create         C  Create the temp archive (also A)
+// download       D  Download the temp archive
+// info           I  Information on an extracted file
+// list           L  List the files in the temp dir
+// remove         R  Remove files from the temp dir
+// view           V  View files in the temp dir
+// extract_lib    E  Extract from a file in the file libraries
+// extract        X  Extract from a file in the temp dir
+// file_list      F  Create a list of all files
+// new_file_list  N  Create a list of new files
+// Also: download_archive_only = true lets D download only the temp archive
+
 require("sbbsdefs.js", 'UFLAG_D');
 require("file_size.js", 'file_size_str');
+require("menu_cmds.js", "menu_cmd_keys");
 
 "use strict";
 
-var options = {};
+var options = load("modopts.js", "tempxfer", {});
 
 if(user.security.restrictions & UREST_DOWNLOAD) {
 	console.putmsg(bbs.text(bbs.text.R_Download));
@@ -101,9 +116,22 @@ while(bbs.online) {
 	if(!(user.settings & USER_EXPERT))
 		lightbar = show_menu();
 	console.putmsg(bbs.text(bbs.text.TempDirPrompt));
-	var keys = "ACDEFNILQRVX?";
+	var keys = menu_cmd_keys("Q?", {
+		A: "create",
+		C: "create",
+		D: "download",
+		I: "info",
+		L: "list",
+		R: "remove",
+		V: "view",
+		E: "extract_lib",
+		X: "extract",
+		F: "file_list",
+		N: "new_file_list"
+	}, options);
 	var ch;
 	if(lightbar) {	// arrow keys, Tab and Enter select an item
+		bar.restrict(keys);	// (not those turned off)
 		ch = bar.getkey(keys);
 		if(ch !== '\r')
 			console.print(ch);

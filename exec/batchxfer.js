@@ -4,8 +4,20 @@
 // The default system "Batch Transfer" loadable module for Synchronet v3.21
 // i.e. in SCFG->System->Loadable Modules->Batch Transfer
 
+// Each command is on unless turned off in modopts.ini [batchxfer]
+// (e.g. "upload = false", with no comment after the value):
+// clear     C  Clear the batch queue
+// download  D  Download the batch queue
+// list      L  List the batch queues
+// remove    R  Remove a file from a batch queue
+// upload    U  Upload the batch queue
+
 require("sbbsdefs.js", "USER_RIP");
 require("file_size.js", "file_size_float");
+require("menu_cmds.js", "menu_cmd_keys");
+
+var options = load("modopts.js", "batchxfer", {});
+var cmdkeys = menu_cmd_keys("", { C: "clear", D: "download", L: "list", R: "remove", U: "upload" }, options);
 
 var bar = new (load({}, "menubar.js").MenuBar)();
 
@@ -53,7 +65,7 @@ function batchmenu()
 		console.print(bbs.text(bbs.text.NoFilesInBatchQueue));
 		return;
 	}
-	console.cmd_keys = "CDLRU?";
+	console.cmd_keys = cmdkeys + "?";
 	if(console.term_supports(USER_RIP) && !(user.settings & USER_EXPERT))
 		bbs.menu("batchxfr");
 	var menu_shown = false;	// the menu is still on the screen (an expert user's '?')
@@ -66,9 +78,10 @@ function batchmenu()
 		}
 		bbs.nodesync();
 		console.print(bbs.text(bbs.text.BatchMenuPrompt));
-		var keys = "CDLRU?\r" + console.quit_key;
+		var keys = cmdkeys + "?\r" + console.quit_key;
 		var ch;
 		if(lightbar) {	// arrow keys, Tab and Enter select an item
+			bar.restrict(keys);	// (not those turned off)
 			ch = bar.getkey(keys);
 			if(ch !== '\r')
 				console.print(ch);

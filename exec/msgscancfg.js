@@ -14,6 +14,7 @@
 
 require("sbbsdefs.js", "USER_EXPERT");
 require("gettext.js", "gettext");
+require("menu_cmds.js", "menu_cmd_keys");
 
 "use strict";
 
@@ -21,8 +22,7 @@ var options = load("modopts.js", "msgscancfg", {});
 var menufile = "maincfg";
 var bar = new (load({}, "menubar.js").MenuBar)();
 
-// The command keys, less those turned off in modopts.ini
-var commands = {
+var cmdkeys = menu_cmd_keys("?Q\r", {
 	N: "new_scan",
 	S: "your_scan",
 	P: "pointers",
@@ -32,12 +32,7 @@ var commands = {
 	C: "clear_screen",
 	A: "new_scan_prompt",
 	Y: "your_scan_prompt"
-};
-var cmdkeys = "?Q\r";
-for (var cmd in commands) {
-	if (options[commands[cmd]] !== false)
-		cmdkeys += cmd;
-}
+}, options);
 
 // Displays the menu; true if it has lightbar (@BAR) items
 function show_menu()
