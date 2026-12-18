@@ -124,6 +124,8 @@ var realname_is_alias = !required(UQ_REALNAME) && realname.toLowerCase() === pre
 if (realname === '') {
 	if (required(UQ_REALNAME))
 		reply.errors.push(locale.strings.api_register.error_invalid_name);
+	else
+		prepUser.name = prepUser.alias; // as for a terminal sign-up
 } else if (realname.length > LEN_NAME
 	|| (!realname_is_alias && !system.check_realname(realname))
 	|| ((system.newuser_questions&UQ_DUPREAL) && is_dupe(U_NAME, realname))) {

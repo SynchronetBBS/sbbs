@@ -16,7 +16,7 @@ function check(desc, got, expect)
 
 // Answer the real name prompt of a new user with the alias 'alias' with each
 // of 'typed' in turn; return the name stored and the messages shown
-function run(alias, typed, optional_questions)
+function run(alias, typed, optional_questions, at_logon)
 {
 	var r = { messages: [] };
 	typed = typed.slice();
@@ -51,9 +51,11 @@ function run(alias, typed, optional_questions)
 			return load.apply(js.global, [scope].concat(Array.prototype.slice.call(arguments)));
 		}
 	};
-	scope.argc = 1;
-	scope.argv = ["new user registration"];
-	load(scope, js.exec_dir + "../../load/user_info_prompts.js", "new user registration");
+	// At logon (an existing user with no name yet), not during registration
+	var operation = at_logon ? [] : ["new user registration"];
+	scope.argc = operation.length;
+	scope.argv = operation;
+	load.apply(js.global, [scope, js.exec_dir + "../../load/user_info_prompts.js"].concat(operation));
 	var user = { number: 0, alias: alias, name: "", settings: 0 };
 	scope.get_name(user);
 	r.name = user.name;
@@ -63,6 +65,9 @@ function run(alias, typed, optional_questions)
 var r = run("A", [""], UQ_REALNAME);
 check("optional, blank: stored (newuser.cpp then uses the alias)", r.name, "");
 check("optional, blank: messages", r.messages, []);
+
+r = run("Some Alias", [""], UQ_REALNAME, /* at_logon: */ true);
+check("optional, blank at logon: the alias stored (not asked again)", r.name, "Some Alias");
 
 r = run("A", ["a"], UQ_REALNAME);
 check("optional, own alias typed: stored", r.name, "a");

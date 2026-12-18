@@ -426,10 +426,12 @@ function get_name(user)
 		while (bbs.online && bbs.text(bbs.text.EnterYourRealName)) {
 			console.putmsg(question(bbs.text(bbs.text.EnterYourRealName), UQ_REALNAME), P_SAVEATR);
 			var name = console.getstr(user.name, LEN_NAME, kmode);
-			if (!operation && (name == user.name || console.aborted))
+			// (at logon, a blank answer to an optional question still stores the alias)
+			if (!operation && ((name && name == user.name) || console.aborted))
 				return false;
 			if (!name && !console.aborted && optional(UQ_REALNAME)) {
-				user.name = operation ? "" : user.alias; // a new user's blank name becomes their alias
+				// A blank name becomes the alias: for a new user, newuser.cpp sets it
+				user.name = operation ? "" : user.alias;
 				break;
 			}
 			if (console.aborted || !name) {
