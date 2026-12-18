@@ -169,7 +169,8 @@ void sbbs_t::useredit(int usernumber)
 			user.number = l & ~0x80000000L;
 			continue;
 		}
-		if (IS_ALPHA(l) || strchr("~+*$/", l) != NULL)   // non-alpha commands that prompt
+		// (not Enter, which returns 0: strchr() would find the terminator)
+		if (IS_ALPHA(l) || (l != 0 && strchr("~+*$/", l) != NULL))   // non-alpha commands that prompt
 			term->newline();
 		switch (l) {
 			case 'A':
