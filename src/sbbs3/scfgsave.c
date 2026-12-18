@@ -272,6 +272,7 @@ bool write_main_cfg(scfg_t* cfg)
 	write_loadable_module(&ini, "logoff", cfg->logoff_mod);
 	write_loadable_module(&ini, "newuser_prompts", cfg->newuser_prompts_mod);
 	write_loadable_module(&ini, "newuser_info", cfg->newuser_info_mod);
+	write_loadable_module(&ini, "setpassword", cfg->setpassword_mod);
 	write_loadable_module(&ini, "newuser", cfg->newuser_mod);
 	write_loadable_module(&ini, "usercfg", cfg->usercfg_mod);
 	write_loadable_module(&ini, "login", cfg->login_mod);

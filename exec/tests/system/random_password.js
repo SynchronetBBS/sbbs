@@ -38,5 +38,28 @@ check("random_password(1).length", system.random_password(1).length
 if (!valid.test(system.random_password(1000)))
 	failures.push("random_password(1000) has invalid characters");
 
+// With a User object: only passwords check_pass() accepts for that user,
+// e.g. none containing their alias or handle (an in-memory user, number 0)
+var u = new User(0);
+u.alias = "A";
+u.handle = "A";
+var with_a = 0;
+for (var i = 0; i < 200; i++) {
+	var pw = system.random_password(0, u);
+	if (typeof pw !== "string" || !valid.test(pw) || pw.length !== min)
+		failures.push("random_password(0, user) = '" + pw + "'");
+	else if (pw.indexOf("A") >= 0)
+		with_a++;
+}
+if (with_a)
+	failures.push(with_a + " of 200 random_password(0, user) contain the alias 'A'");
+// Without one, about a quarter contain an A
+var plain_a = 0;
+for (var i = 0; i < 200; i++)
+	if (system.random_password().indexOf("A") >= 0)
+		plain_a++;
+if (plain_a === 0)
+	failures.push("none of 200 random_password() contain an 'A'");
+
 if (failures.length)
 	throw new Error(failures.length + " failure(s):\n" + failures.join("\n"));

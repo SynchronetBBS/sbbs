@@ -430,6 +430,7 @@ void free_cfg(scfg_t* cfg)
 	free_loadable_module(&cfg->logoff_mod);
 	free_loadable_module(&cfg->newuser_prompts_mod);
 	free_loadable_module(&cfg->newuser_info_mod);
+	free_loadable_module(&cfg->setpassword_mod);
 	free_loadable_module(&cfg->newuser_mod);
 	free_loadable_module(&cfg->login_mod);
 	free_loadable_module(&cfg->logout_mod);

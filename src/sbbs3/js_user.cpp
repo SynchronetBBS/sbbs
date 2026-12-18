@@ -1965,6 +1965,18 @@ JSClass js_user_class = {
 	, js_user_finalize       /* finalize		*/
 };
 
+// The user record of a User object (read from the user base if not yet),
+// or nullptr when obj isn't a User object
+user_t* js_GetUserRecord(JSContext* cx, JSObject* obj)
+{
+	user_private_t* p = (user_private_t*)JS_GetInstancePrivate(cx, obj, &js_user_class, NULL);
+
+	if (p == nullptr)
+		return nullptr;
+	p->getuserdat();
+	return p->user;
+}
+
 /* User Constructor (creates instance of user class) */
 
 static JSBool

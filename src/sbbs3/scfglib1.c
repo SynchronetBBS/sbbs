@@ -111,6 +111,7 @@ static const struct loadable_module_def {
 	{ "logoff",          "logoff",                          "",                 offsetof(scfg_t, logoff_mod) },
 	{ "newuser_prompts", "new user prompts",                "newuser_prompts",  offsetof(scfg_t, newuser_prompts_mod) },
 	{ "newuser_info",    "new user info",                   "newuser_info",     offsetof(scfg_t, newuser_info_mod) },
+	{ "setpassword",     "set password",                    "",                 offsetof(scfg_t, setpassword_mod) },
 	{ "newuser",         "new user",                        "newuser",          offsetof(scfg_t, newuser_mod) },
 	{ "usercfg",         "user configuration",              "user_settings",    offsetof(scfg_t, usercfg_mod) },
 	{ "login",           "login",                           "login",            offsetof(scfg_t, login_mod) },

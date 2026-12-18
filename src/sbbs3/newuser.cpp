@@ -184,7 +184,8 @@ bool sbbs_t::newuser()
 			random_password(&cfg, useron.pass, sizeof useron.pass, 0);
 		} while (!check_pass(&cfg, useron.pass, &useron, /* unique: */false, /* reason: */NULL));
 
-		choose_password(useron.pass, sizeof useron.pass, /* expired: */ false);
+		if (!set_password(useron.pass, sizeof useron.pass, /* expired: */ false))
+			return false;
 	}
 
 	if (!online)
@@ -289,6 +290,15 @@ bool sbbs_t::choose_password(char* pass, size_t size, bool expired)
 	// The confirmation prompt: an expired password change with password
 	// editing allowed uses the shorter VerifyPassword
 	int  verify = (expired && (cfg.sys_misc & SM_PWEDIT)) ? VerifyPassword : NewUserPasswordVerify;
+	// Count a wrong or empty answer (so that pressing only Enter can't go on
+	// forever); at the limit, hang up
+	auto give_up = [&]() {
+		if (++failures < 4)
+			return false;
+		logline(LOG_NOTICE, "N!", "Couldn't figure out password.");
+		hangup();
+		return true;
+	};
 
 	bprintf(text[YourPasswordIs], pass);
 	while (online) {
@@ -323,6 +333,8 @@ bool sbbs_t::choose_password(char* pass, size_t size, bool expired)
 			getstr(str, sizeof str - 1, K_UPPER);
 			console &= ~CON_PASSWORD;
 			if (str[0] == '\0' && pwedit) {
+				if (give_up())
+					return false;
 				ask_again = true;
 				break;
 			}
@@ -334,11 +346,8 @@ bool sbbs_t::choose_password(char* pass, size_t size, bool expired)
 				            , pass);
 			else
 				logline(LOG_NOTICE, "N!", "FAILED Password verification");
-			if (++failures == 4) {
-				logline(LOG_NOTICE, "N!", "Couldn't figure out password.");
-				hangup();
+			if (give_up())
 				return false;
-			}
 			bputs(text[IncorrectPassword]);
 			bprintf(text[YourPasswordIs], pass);
 		}
@@ -347,4 +356,47 @@ bool sbbs_t::choose_password(char* pass, size_t size, bool expired)
 		bprintf(text[YourPasswordIs], pass);
 	}
 	return online;
+}
+
+/****************************************************************************/
+/* The password step of new user sign-up and of an expired password change:	*/
+/* runs the Set Password loadable module ("new" or "expired") when one is	*/
+/* configured, else choose_password(). pass holds the generated password	*/
+/* (used only by choose_password()). Returns true with the new password in	*/
+/* pass (and useron.pass), false when the step was canceled, failed or left	*/
+/* no valid new password.													*/
+/****************************************************************************/
+bool sbbs_t::set_password(char* pass, size_t size, bool expired)
+{
+	char before[LEN_PASS + 1];
+	bool invoked;
+
+	SAFECOPY(before, useron.pass);
+	if (!expired) // a module chooses the password itself: none until it does
+		useron.pass[0] = '\0';
+	int result = exec_mod(&cfg.setpassword_mod, &invoked, "%s", expired ? "expired" : "new");
+	if (!invoked) {
+		if (!expired)
+			SAFECOPY(useron.pass, before);
+		return choose_password(pass, size, expired);
+	}
+	strupr(useron.pass); // passwords are stored in upper case
+	bool valid = result == 0 && online;
+	if (valid && (useron.pass[0] == '\0'
+	              || !check_pass(&cfg, useron.pass, &useron, /* unique: */ false, /* reason: */ NULL)
+	              || (expired && stricmp(useron.pass, before) == 0))) {
+		lprintf(LOG_WARNING, "%s module didn't set a valid new password"
+		        , loadable_module_name(&cfg, &cfg.setpassword_mod));
+		valid = false;
+	}
+	if (!valid) {
+		if (expired && strcmp(useron.pass, before) != 0) { // the module may have saved it
+			SAFECOPY(useron.pass, before);
+			putuserstr(useron.number, USER_PASS, useron.pass);
+		}
+		return false;
+	}
+	if (pass != useron.pass)
+		strlcpy(pass, useron.pass, size);
+	return true;
 }

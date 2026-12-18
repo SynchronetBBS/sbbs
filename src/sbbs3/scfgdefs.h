@@ -659,6 +659,7 @@ typedef struct
 	struct loadable_module logoff_mod;			/* Logoff module */
 	struct loadable_module newuser_prompts_mod;	/* New User Prompts Module */
 	struct loadable_module newuser_info_mod;	/* New User Info Module */
+	struct loadable_module setpassword_mod;	/* Set Password Module (new user or expired password) */
 	struct loadable_module newuser_mod; 		/* New User Module */
 	struct loadable_module login_mod;			/* Login module */
 	struct loadable_module logout_mod;			/* Logout module */

@@ -981,6 +981,7 @@ public:
 	bool	inputnstime(time_t *dt);
 	bool	chkpass(char *pass, user_t* user, bool unique = false);
 	bool	choose_password(char* pass, size_t size, bool expired);
+	bool	set_password(char* pass, size_t size, bool expired);
 	char *	cmdstr(const char *instr, const char *fpath, const char *fspec, char *outstr, size_t outlen, int mode);
 	char *	cmdstr(const char *instr, const char *fpath, const char *fspec, char *outstr, int mode = EX_UNSPECIFIED); // outstr, when not NULL, must hold sizeof(cmdstr_output)
 	char	cmdstr_output[512]{};
@@ -1766,6 +1767,7 @@ extern "C" {
 #endif
 	/* js_user.c */
 	DLLEXPORT JSObject*	js_CreateUserClass(JSContext* cx, JSObject* parent);
+	DLLEXPORT user_t*	js_GetUserRecord(JSContext* cx, JSObject* obj);
 	DLLEXPORT JSObject* js_CreateUserObject(JSContext* cx, JSObject* parent
 													,const char* name, user_t* user, client_t* client, bool global_user, struct mqtt*);
 	DLLEXPORT JSBool	js_CreateUserObjects(JSContext* cx, JSObject* parent, scfg_t* cfg

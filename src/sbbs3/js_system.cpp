@@ -2405,17 +2405,30 @@ js_random_password(JSContext *cx, uintN argc, jsval *arglist)
 	int32      len = 0;
 	char       pass[LEN_PASS + 1];
 	JSString*  js_str;
+	user_t*    user = nullptr;
 
 	if (argc > 0 && !JSVAL_NULL_OR_VOID(argv[0])) {
 		if (!JS_ValueToInt32(cx, argv[0], &len))
 			return JS_FALSE;
+	}
+	if (argc > 1 && JSVAL_IS_OBJECT(argv[1]) && !JSVAL_IS_NULL(argv[1])) {
+		if ((user = js_GetUserRecord(cx, JSVAL_TO_OBJECT(argv[1]))) == nullptr) {
+			JS_ReportError(cx, "Invalid User object");
+			return JS_FALSE;
+		}
 	}
 
 	js_system_private_t* sys;
 	if ((sys = (js_system_private_t*)js_GetClassPrivate(cx, obj, &js_system_class)) == NULL)
 		return JS_FALSE;
 
-	random_password(sys->cfg, pass, sizeof pass, len);
+	// For a user: one they could choose themselves (e.g. not containing
+	// their name), as the password generated for a new user is
+	for (int i = 0; i < 1000; ++i) {
+		random_password(sys->cfg, pass, sizeof pass, len);
+		if (user == nullptr || check_pass(sys->cfg, pass, user, /* unique: */ false, /* reason: */ NULL))
+			break;
+	}
 	if ((js_str = JS_NewStringCopyZ(cx, pass)) == NULL)
 		return JS_FALSE;
 	JS_SET_RVAL(cx, arglist, STRING_TO_JSVAL(js_str));
@@ -2821,10 +2834,12 @@ static jsSyncMethodSpec js_system_functions[] = {
 		        "meets the system criteria for a user password.\\\n"
 		        "Does **not** check the `password.can` file.")
 	 , 321},
-	{"random_password", js_random_password, 0,  JSTYPE_STRING, JSDOCSTR("[length=8]")
+	{"random_password", js_random_password, 0,  JSTYPE_STRING, JSDOCSTR("[length=8] [,user object]")
 	 , JSDOCSTR("Generate a password of the kind given to new users: letters and digits, leaving out "
 		        "those easily mistaken for others (0, O, 1, I and L). The *length* defaults to 8, "
-		        "but the password is at least the minimum and at most the maximum password length.")
+		        "but the password is at least the minimum and at most the maximum password length.\\\n"
+		        "With a [User object](#User), the password is also one that user could choose "
+		        "(e.g. not containing their name, alias or handle).")
 	 , 322},
 	{"check_netmail_addr", js_check_netmail_addr, 1, JSTYPE_BOOLEAN, JSDOCSTR("address")
 	 , JSDOCSTR("Check if the specified *address* is in a supported NetMail address format, returns `true` "

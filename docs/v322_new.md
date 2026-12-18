@@ -697,6 +697,10 @@
   until it next expired. A wrong confirmation at expiry now also shows
   "Incorrect, try again" (not "Wrong!") and the fourth one disconnects, as
   at sign-up
+- New Set Password loadable module (SCFG System->Loadable Modules), run in
+  place of the password step at sign-up and when a password expires; the
+  stock `setpassword.js` has `[setpassword]` options in `modopts.ini`
+  (`offer_change`, `require_choice`, `confirm`, `regenerate`, `length`)
 
 ## Web Server
 
@@ -1807,8 +1811,8 @@
   (`UQ_*` bits) that may be left unanswered
 - New `system.newuser_gender_options` property: the gender choices offered
   to users (e.g. `MFX`)
-- New `system.random_password([length])` method: a password of the kind
-  given to new users
+- New `system.random_password([length] [,user])` method: a password of the
+  kind given to new users (with a `User` object, one that user could choose)
 - `system.new_user()` now sets the new user's chat handle to their alias
   (truncated to 8 characters), as a terminal sign-up does; it was left empty
 - New `CON_PASSWORD_PEEK` flag for `console.status`: with `CON_PASSWORD`,

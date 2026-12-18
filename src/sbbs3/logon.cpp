@@ -262,7 +262,7 @@ bool sbbs_t::logon_process()
 			bprintf(text[TimeToChangePw], cfg.sys_pwdays);
 
 			random_password(&cfg, str, sizeof str, 0);
-			if (!choose_password(str, sizeof str, /* expired: */ true))
+			if (!set_password(str, sizeof str, /* expired: */ true))
 				return false;
 			SAFECOPY(useron.pass, str);
 			putuserstr(useron.number, USER_PASS, useron.pass);
