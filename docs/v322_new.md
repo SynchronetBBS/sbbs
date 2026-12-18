@@ -708,6 +708,9 @@
   user sign-up could hang generating a password that met the rules; a
   longer password is now generated when needed, and if none can be, the
   user is asked to enter one
+- Fix: changing your password in your user settings didn't restart its
+  expiration period (so you could be asked to change it again right away)
+  and accepted your current password as the new one
 
 ## Web Server
 

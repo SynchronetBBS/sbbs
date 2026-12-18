@@ -813,6 +813,11 @@ function change_password(user)
 	console.status &= ~(CON_PASSWORD | CON_PASSWORD_PEEK);
 	if (!str)
 		return false;
+	if (str === user.security.password.toUpperCase()) {
+		console.putmsg(bbs.text(bbs.text.PasswordNotChanged));
+		console.newline();
+		return false;
+	}
 	if (!bbs.good_password(str)) {
 		console.newline();
 		return false;
@@ -826,6 +831,7 @@ function change_password(user)
 		return false;
 	}
 	user.security.password = str;
+	user.security.password_date = time(); // the password expires counting from now
 	console.putmsg(bbs.text(bbs.text.PasswordChanged));
 	log(LOG_NOTICE, "changed password");
 	return true;
