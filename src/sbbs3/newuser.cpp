@@ -119,11 +119,14 @@ bool sbbs_t::newuser()
 		lprintf(LOG_NOTICE, "New user name blank, using alias");
 		SAFECOPY(useron.name, useron.alias);
 	}
-	// The real name checks apply only to a real name that was asked for: not
-	// to the alias (which a blank optional real name becomes) or a company name
+	// The real name checks apply to a real name that was asked for (not to the
+	// alias, which a blank optional real name becomes, or a company name), and
+	// to every name when aliases aren't allowed: then the login name is the
+	// user's real name
 	bool realname_asked = (cfg.uq & UQ_ALIASES) && (cfg.uq & UQ_REALNAME);
-	bool check_as_realname = realname_asked && !name_blank
-	                         && !((cfg.uq_optional & UQ_REALNAME) && stricmp(useron.name, useron.alias) == 0);
+	bool check_as_realname = !(cfg.uq & UQ_ALIASES)
+	                         || (realname_asked && !name_blank
+	                             && !((cfg.uq_optional & UQ_REALNAME) && stricmp(useron.name, useron.alias) == 0));
 	bool dupe_name = finduserstr(0, USER_NAME, useron.name) > 0;
 	if (!check_name(&cfg, useron.name, /* unique: */true, /* reason: */NULL)
 		|| (check_as_realname && !check_realname(&cfg, useron.name, /* reason: */NULL))
