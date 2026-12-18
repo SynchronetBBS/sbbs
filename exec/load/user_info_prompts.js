@@ -623,13 +623,21 @@ function get_phone(user)
 	}
 }
 
+// The system's gender options, one character each
+function gender_options()
+{
+	if (system.newuser_gender_options !== undefined)
+		return system.newuser_gender_options;
+	return bbs.atcode("GENDERS"); // builds before system.newuser_gender_options
+}
+
 // Whether the user's gender is one of the system's gender options (an unset
 // gender is stored as a space or '?')
 function has_gender(user)
 {
 	if (!user)
 		user = js.global.user;
-	return user.gender != "" && bbs.atcode("GENDERS").indexOf(user.gender) >= 0;
+	return user.gender != "" && gender_options().indexOf(user.gender) >= 0;
 }
 
 function get_gender(user)
@@ -638,9 +646,9 @@ function get_gender(user)
 		user = js.global.user;
 	if (!bbs.text(bbs.text.EnterYourGender))
 		return;
-	while (bbs.atcode("GENDERS") && bbs.online) {
+	while (gender_options() && bbs.online) {
 		console.putmsg(question(bbs.text(bbs.text.EnterYourGender), UQ_SEX));
-		var gender = console.getkeys(bbs.atcode("GENDERS") + (optional(UQ_SEX) ? "\r" : ""), 0);
+		var gender = console.getkeys(gender_options() + (optional(UQ_SEX) ? "\r" : ""), 0);
 		if (!operation && console.aborted)
 			return false;
 		if (console.aborted) {

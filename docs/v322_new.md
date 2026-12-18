@@ -1782,6 +1782,8 @@
 
 - New `system.newuser_questions_optional` property: the new user questions
   (`UQ_*` bits) that may be left unanswered
+- New `system.newuser_gender_options` property: the gender choices offered
+  to users (e.g. `MFX`)
 - New `bbs.check_name()` and `bbs.check_realname()` methods: like their
   `system` counterparts, but display why a name is rejected
 - New global `bool_search(expression [,text] [,...])` function: the

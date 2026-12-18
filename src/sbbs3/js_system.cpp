@@ -103,6 +103,7 @@ enum {
 	, SYS_PROP_NEW_EXPIRE
 	, SYS_PROP_NEW_UQ
 	, SYS_PROP_NEW_UQ_OPTIONAL
+	, SYS_PROP_NEW_GENDERS
 
 	, SYS_PROP_EXPIRED_LEVEL
 	, SYS_PROP_EXPIRED_FLAGS1
@@ -322,6 +323,9 @@ static JSBool js_system_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 			break;
 		case SYS_PROP_NEW_UQ_OPTIONAL:
 			*vp = UINT_TO_JSVAL(cfg->uq_optional);
+			break;
+		case SYS_PROP_NEW_GENDERS:
+			p = cfg->new_genders;
 			break;
 
 		case SYS_PROP_EXPIRED_LEVEL:
@@ -588,6 +592,8 @@ static jsSyncPropertySpec js_system_properties[] = {
 	{   "newuser_questions_optional", SYS_PROP_NEW_UQ_OPTIONAL, SYSOBJ_RO_FLAGS,  322
 		, JSDOCSTR("New user questions that may be left unanswered, by their `UQ_*` bits "
 		           "(`UQ_NONETMAIL` for the e-mail address)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "newuser_gender_options",   SYS_PROP_NEW_GENDERS, SYSOBJ_RO_FLAGS,  322
+		, JSDOCSTR("Gender choices offered to users, one character each (e.g. `MFX`)") JSDOCTYPE(JSDOC_TYPE_STRING)},
 
 	{   "expired_level",            SYS_PROP_EXPIRED_LEVEL, SYSOBJ_RO_FLAGS,  310
 		, JSDOCSTR("Expired user security level") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
