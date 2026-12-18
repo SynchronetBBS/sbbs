@@ -2129,6 +2129,8 @@ js_new_user(JSContext *cx, uintN argc, jsval *arglist)
 	}
 
 	SAFECOPY(user.alias, alias);
+	SAFECOPY(user.handle, alias); // as for a new user at logon (truncated to LEN_HANDLE)
+	truncsp(user.handle);
 	newuserdefaults(cfg, &user);
 	i = newuserdat(cfg, &user);
 	JS_RESUMEREQUEST(cx, rc);
@@ -2784,7 +2786,8 @@ static jsSyncMethodSpec js_system_functions[] = {
 	{"newuser",         js_new_user,        1,  JSTYPE_ALIAS , NULL, NULL, 31011},
 	{"new_user",        js_new_user,        1,  JSTYPE_OBJECT,  JSDOCSTR("name/alias [,client object]")
 	 , JSDOCSTR("Create a new user record, returns a new [User object](#User) representing the new user "
-		        "account, on success.\\\nreturns a numeric error code on failure")
+		        "account, on success.\\\nreturns a numeric error code on failure.\\\n"
+		        "The user's chat handle defaults to their *name/alias* (truncated to 8 characters).")
 	 , 310},
 	{"del_user",        js_del_user,        1,  JSTYPE_BOOLEAN, JSDOCSTR("user_number")
 	 , JSDOCSTR("Delete the specified user account")

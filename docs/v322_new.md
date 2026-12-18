@@ -689,6 +689,8 @@
   (it was shown in full before)
 - A generated password no longer uses characters easily mistaken for others
   (0, O, 1, I or L)
+- Fix: a user with no handle (chat name) couldn't change their password:
+  every password was rejected as too easy to guess
 - Fix: a user who disconnected right after changing an expired password
   (e.g. at the pause after "Password changed") kept the old password, but
   with its change date updated, so they weren't asked to change it again
@@ -1807,6 +1809,8 @@
   to users (e.g. `MFX`)
 - New `system.random_password([length])` method: a password of the kind
   given to new users
+- `system.new_user()` now sets the new user's chat handle to their alias
+  (truncated to 8 characters), as a terminal sign-up does; it was left empty
 - New `CON_PASSWORD_PEEK` flag for `console.status`: with `CON_PASSWORD`,
   `console.getstr()` shows the last character typed until the next key or a
   one-second pause

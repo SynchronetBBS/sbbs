@@ -4701,7 +4701,8 @@ bool check_pass(scfg_t* cfg, const char *pass, user_t* user, bool unique, int* r
 			|| strcasestr(pass, first) || strcasestr(first, pass)
 			|| (last[0]
 				&& (strcasestr(pass, last) || strcasestr(last, pass)))
-			|| strcasestr(pass, user->handle) || strcasestr(user->handle, pass)
+			|| (user->handle[0]
+				&& (strcasestr(pass, user->handle) || strcasestr(user->handle, pass)))
 			|| (user->zipcode[0]
 				&& (strcasestr(pass, user->zipcode) || strcasestr(user->zipcode, pass)))
 			|| (user->phone[0] && strcasestr(user->phone, pass))
