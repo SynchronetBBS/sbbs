@@ -704,6 +704,10 @@
   place of the password step at sign-up and when a password expires; the
   stock `setpassword.js` has `[setpassword]` options in `modopts.ini`
   (`offer_change`, `require_choice`, `confirm`, `regenerate`, `length`)
+- Fix: with high quality passwords and a high minimum password length, new
+  user sign-up could hang generating a password that met the rules; a
+  longer password is now generated when needed, and if none can be, the
+  user is asked to enter one
 
 ## Web Server
 
@@ -1815,7 +1819,9 @@
 - New `system.newuser_gender_options` property: the gender choices offered
   to users (e.g. `MFX`)
 - New `system.random_password([length] [,user])` method: a password of the
-  kind given to new users (with a `User` object, one that user could choose)
+  kind given to new users (with a `User` object, one that user could choose),
+  or `null` if no password the system's password rules accept can be
+  generated
 - `system.new_user()` now sets the new user's chat handle to their alias
   (truncated to 8 characters), as a terminal sign-up does; it was left empty
 - New `CON_PASSWORD_PEEK` flag for `console.status`: with `CON_PASSWORD`,

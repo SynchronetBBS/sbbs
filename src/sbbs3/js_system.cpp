@@ -2422,12 +2422,15 @@ js_random_password(JSContext *cx, uintN argc, jsval *arglist)
 	if ((sys = (js_system_private_t*)js_GetClassPrivate(cx, obj, &js_system_class)) == NULL)
 		return JS_FALSE;
 
-	// For a user: one they could choose themselves (e.g. not containing
-	// their name), as the password generated for a new user is
-	for (int i = 0; i < 1000; ++i) {
-		random_password(sys->cfg, pass, sizeof pass, len);
-		if (user == nullptr || check_pass(sys->cfg, pass, user, /* unique: */ false, /* reason: */ NULL))
-			break;
+	// One the system's password rules accept (and, for a user, one they could
+	// choose themselves: e.g. not containing their name), as the password
+	// generated for a new user is
+	jsrefcount rc = JS_SUSPENDREQUEST(cx);
+	bool       ok = random_valid_password(sys->cfg, pass, sizeof pass, len, user);
+	JS_RESUMEREQUEST(cx, rc);
+	if (!ok) {
+		JS_SET_RVAL(cx, arglist, JSVAL_NULL);
+		return JS_TRUE;
 	}
 	if ((js_str = JS_NewStringCopyZ(cx, pass)) == NULL)
 		return JS_FALSE;
@@ -2838,8 +2841,10 @@ static jsSyncMethodSpec js_system_functions[] = {
 	 , JSDOCSTR("Generate a password of the kind given to new users: letters and digits, leaving out "
 		        "those easily mistaken for others (0, O, 1, I and L). The *length* defaults to 8, "
 		        "but the password is at least the minimum and at most the maximum password length.\\\n"
-		        "With a [User object](#User), the password is also one that user could choose "
-		        "(e.g. not containing their name, alias or handle).")
+		        "The password meets the system's password rules and, with a [User object](#User), "
+		        "is one that user could choose (e.g. not containing their name, alias or handle). "
+		        "A longer one is generated when needed (e.g. for high quality passwords with a "
+		        "high minimum length). Returns `null` if no acceptable password can be generated.")
 	 , 322},
 	{"check_netmail_addr", js_check_netmail_addr, 1, JSTYPE_BOOLEAN, JSDOCSTR("address")
 	 , JSDOCSTR("Check if the specified *address* is in a supported NetMail address format, returns `true` "

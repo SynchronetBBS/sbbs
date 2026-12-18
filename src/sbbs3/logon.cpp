@@ -261,7 +261,9 @@ bool sbbs_t::logon_process()
 		    && (ulong)logontime > (useron.pwmod + ((ulong)cfg.sys_pwdays * 24UL * 60UL * 60UL))) {
 			bprintf(text[TimeToChangePw], cfg.sys_pwdays);
 
-			random_password(&cfg, str, sizeof str, 0);
+			if (!random_valid_password(&cfg, str, sizeof str, 0, &useron))
+				lprintf(LOG_ERR, "No acceptable random password could be generated (minimum length: %u)"
+				        , cfg.min_pwlen);
 			if (!set_password(str, sizeof str, /* expired: */ true))
 				return false;
 			SAFECOPY(useron.pass, str);

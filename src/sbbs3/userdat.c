@@ -4641,6 +4641,37 @@ char* random_password(scfg_t* cfg, char* pass, size_t size, int len)
 	return pass;
 }
 
+/****************************************************************************/
+/* A random password (as random_password()) that check_pass() accepts for	*/
+/* 'user' (may be NULL). When passwords of the requested length keep		*/
+/* failing (e.g. "high quality" passwords with a high minimum length),		*/
+/* longer ones are tried. Returns false (pass empty) if none was accepted.	*/
+/****************************************************************************/
+bool random_valid_password(scfg_t* cfg, char* pass, size_t size, int len, user_t* user)
+{
+	int max = LEN_PASS;
+
+	if (size < 1)
+		return false;
+	if ((size_t)max > size - 1)
+		max = (int)(size - 1);
+	if (len < 1)
+		len = RAND_PASS_LEN;
+	if (len < cfg->min_pwlen)
+		len = cfg->min_pwlen;
+	if (len > max)
+		len = max;
+	for (; len <= max; ++len) {
+		for (int i = 0; i < 100; ++i) {
+			random_password(cfg, pass, size, len);
+			if (check_pass(cfg, pass, user, /* unique: */ false, /* reason: */ NULL))
+				return true;
+		}
+	}
+	pass[0] = '\0';
+	return false;
+}
+
 /* A password containing 'value' (e.g. the user's alias), or contained in it,	*/
 /* is too easy to guess. A value of 1 or 2 characters (e.g. an alias of "A")	*/
 /* is too short to count: it would rule out every password with that letter	*/

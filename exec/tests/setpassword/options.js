@@ -17,7 +17,7 @@ function check(desc, got, expect)
 // Run setpassword.js with stub objects: answers are the user's replies, in
 // order (true/false for yes/no questions, strings for typed input); running
 // out of answers is a disconnect. Returns what happened.
-function run(mode, answers, options, settings)
+function run(mode, answers, options, settings, no_generated)
 {
 	var r = { out: "", prompts: [], code: undefined, password: undefined
 		, lengths: [], users: [], uniques: [], hungup: false, logged: [] };
@@ -67,6 +67,8 @@ function run(mode, answers, options, settings)
 			random_password: function (len, u) {
 				r.lengths.push(len);
 				r.users.push(u === scope.user);
+				if (no_generated) // none acceptable could be generated
+					return null;
 				// a different one each time after the first
 				return (r.lengths.length > 1 ? "NEWGENERATEDPW" + r.lengths.length
 					: "GENERATEDPASSWORD").substr(0, len || 8);
@@ -151,6 +153,13 @@ check("expired: same password refused", r.password, "GOODPW");
 r = run("expired", [false, GEN], undefined, 0);
 check("expired, no SYS_PWEDIT: verification prompt"
 	, r.out.indexOf("Enter it for verification") >= 0, true);
+
+r = run("new", ["", "GOODPW", "GOODPW"], undefined, undefined, /* no_generated: */ true);
+check("none generated: no password shown before the prompt", r.out.indexOf("Your password is null"), -1);
+check("none generated: not offered a change", r.prompts, []);
+check("none generated: the user's password", r.password, "GOODPW");
+check("none generated: exit", r.code, 0);
+check("none generated: logged", r.logged.length, 1);
 
 // regenerate: an empty confirmation shows a new generated password
 r = run("new", [false, "", false, "NEWGENER"], { regenerate: true });

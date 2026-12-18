@@ -93,8 +93,15 @@ function main(mode)
 
 	if (!require_choice) {
 		password = system.random_password(length, user);
-		generated = true;
-		show();
+		if (password === null) { // none acceptable could be generated: the user enters one
+			bbs.logline(LOG_WARNING, "N!", "No acceptable password could be generated");
+			password = "";
+			require_choice = true;
+			offer_change = false;
+		} else {
+			generated = true;
+			show();
+		}
 	}
 	while (bbs.online) {
 		if (require_choice) {
@@ -151,8 +158,11 @@ function main(mode)
 		}
 		if (!ask_again)
 			break;
-		if (regenerate && generated)
-			password = system.random_password(length, user);
+		if (regenerate && generated) {
+			var str = system.random_password(length, user);
+			if (str !== null)
+				password = str;
+		}
 		if (!require_choice)
 			show();
 	}

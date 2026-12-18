@@ -180,9 +180,9 @@ bool sbbs_t::newuser()
 				llprintf(LOG_NOTICE, "N!", "Rejected RLogin password for new user");
 		}
 		lprintf(LOG_INFO, "Generating a random password for new user");
-		do {
-			random_password(&cfg, useron.pass, sizeof useron.pass, 0);
-		} while (!check_pass(&cfg, useron.pass, &useron, /* unique: */false, /* reason: */NULL));
+		if (!random_valid_password(&cfg, useron.pass, sizeof useron.pass, 0, &useron))
+			lprintf(LOG_ERR, "No acceptable random password could be generated (minimum length: %u)"
+			        , cfg.min_pwlen);
 
 		if (!set_password(useron.pass, sizeof useron.pass, /* expired: */ false))
 			return false;
@@ -290,6 +290,8 @@ bool sbbs_t::choose_password(char* pass, size_t size, bool expired)
 	// The confirmation prompt: an expired password change with password
 	// editing allowed uses the shorter VerifyPassword
 	int  verify = (expired && (cfg.sys_misc & SM_PWEDIT)) ? VerifyPassword : NewUserPasswordVerify;
+	// No password could be generated: the user must enter one
+	bool must_choose = (pass[0] == '\0');
 	// Count a wrong or empty answer (so that pressing only Enter can't go on
 	// forever); at the limit, hang up
 	auto give_up = [&]() {
@@ -300,9 +302,15 @@ bool sbbs_t::choose_password(char* pass, size_t size, bool expired)
 		return true;
 	};
 
-	bprintf(text[YourPasswordIs], pass);
+	if (must_choose) {
+		if (!(cfg.sys_misc & SM_PWEDIT)) {
+			lprintf(LOG_ERR, "No password generated and users may not choose their own");
+			return false;
+		}
+	} else
+		bprintf(text[YourPasswordIs], pass);
 	while (online) {
-		if (pwedit && yesno(text[NewPasswordQ])) {
+		if (must_choose || (pwedit && yesno(text[NewPasswordQ]))) {
 			while (online) {
 				bprintf(text[NewPasswordPromptFmt], cfg.min_pwlen, LEN_PASS);
 				console |= CON_PASSWORD | CON_PASSWORD_PEEK;
@@ -310,12 +318,18 @@ bool sbbs_t::choose_password(char* pass, size_t size, bool expired)
 				console &= ~(CON_PASSWORD | CON_PASSWORD_PEEK);
 				truncsp(str);
 				if (str[0] == '\0') { // keep the generated password
+					if (must_choose) {
+						if (give_up())
+							return false;
+						continue;
+					}
 					term->newline();
 					bprintf(text[YourPasswordIs], pass);
 					break;
 				}
 				if (chkpass(str, &useron, /* unique: */ expired)) {
 					strlcpy(pass, str, size);
+					must_choose = false;
 					term->newline();
 					bprintf(text[YourPasswordIs], pass);
 					break;

@@ -243,6 +243,7 @@ DLLEXPORT time_t gettimeleft(scfg_t*, user_t*, time_t starttime);
 
 DLLEXPORT bool  check_pass(scfg_t*, const char *passwd, user_t* user, bool unique, int* reason);
 DLLEXPORT char* random_password(scfg_t*, char* pass, size_t size, int len);
+DLLEXPORT bool  random_valid_password(scfg_t*, char* pass, size_t size, int len, user_t*);
 DLLEXPORT bool  check_name(scfg_t*, const char* name, bool unique, int* reason);
 DLLEXPORT bool  check_realname(scfg_t*, const char* name, int* reason);
 DLLEXPORT bool  sysop_available(scfg_t*);
