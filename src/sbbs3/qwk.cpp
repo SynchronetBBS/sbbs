@@ -387,8 +387,10 @@ void sbbs_t::qwk_sec()
 	if (useron.rest & UREST_QWK_NODE)
 		getusrsubs();
 	delfiles(cfg.temp_dir, ALLFILES);
-	if (exec_mod(&cfg.qwksec_mod) != 0)
-		bprintf(text[DirectoryDoesNotExist], "QWK (module)");
+	bool invoked;
+	exec_mod(&cfg.qwksec_mod, &invoked);
+	if (!invoked)   // none configured, or no access
+		bputs(text[ModuleNotAvailable]);
 	delfiles(cfg.temp_dir, ALLFILES);
 }
 

@@ -26,5 +26,8 @@
 /****************************************************************************/
 void sbbs_t::text_sec()
 {
-	exec_mod(&cfg.textsec_mod);
+	bool invoked;
+	exec_mod(&cfg.textsec_mod, &invoked);
+	if (!invoked)   // none configured, or no access
+		bputs(text[ModuleNotAvailable]);
 }

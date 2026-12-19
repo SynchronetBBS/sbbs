@@ -138,9 +138,12 @@ static void write_loadable_module(str_list_t* ini, const char* name, struct load
 	int i;
 	int ars_count = strListCount(mod.ars);
 
-	if (mod.cmd == NULL)
+	if (mod.cmd == NULL || mod.cmd[0] == NULL) {   // None: a blank key, as a missing one means the default module
+		iniSetString(ini, section, name, "", &ini_style);
+		snprintf(ars_key, sizeof ars_key, "%s.ars", name);
+		iniSetString(ini, section, ars_key, "", &ini_style);
 		return;
-
+	}
 	for (i = 0; mod.cmd[i] != NULL; ++i) {
 		if (i < 1) {
 			SAFECOPY(cmd_key, name);

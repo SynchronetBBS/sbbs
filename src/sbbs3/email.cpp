@@ -346,5 +346,8 @@ bool sbbs_t::email(int usernumber, const char *top, const char *subj, int mode, 
 }
 
 void sbbs_t::email_sec() {
-	exec_mod(&cfg.emailsec_mod);
+	bool invoked;
+	exec_mod(&cfg.emailsec_mod, &invoked);
+	if (!invoked)   // none configured, or no access
+		bputs(text[ModuleNotAvailable]);
 }

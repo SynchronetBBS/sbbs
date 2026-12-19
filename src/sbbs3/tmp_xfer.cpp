@@ -27,8 +27,10 @@
 /*****************************************************************************/
 void sbbs_t::temp_xfer()
 {
-	if (exec_mod(&cfg.tempxfer_mod) != 0)
-		bprintf(text[DirectoryDoesNotExist], "temp (module)");
+	bool invoked;
+	exec_mod(&cfg.tempxfer_mod, &invoked);
+	if (!invoked)   // none configured, or no access
+		bputs(text[ModuleNotAvailable]);
 }
 
 /****************************************************************************/

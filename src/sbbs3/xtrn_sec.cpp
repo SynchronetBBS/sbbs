@@ -32,7 +32,10 @@
 /****************************************************************************/
 void sbbs_t::xtrn_sec(const char* section)
 {
-	exec_mod(&cfg.xtrnsec_mod, /* invoked */ nullptr, "%s", section);
+	bool invoked;
+	exec_mod(&cfg.xtrnsec_mod, &invoked, "%s", section);
+	if (!invoked)   // none configured, or no access
+		bputs(text[ModuleNotAvailable]);
 }
 
 const char *hungupstr = "\1n\1h%s\1n hung up on \1h%s\1n %s\r\n";

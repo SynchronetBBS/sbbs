@@ -1258,3 +1258,4 @@
 "@SOUND:lightbar_move.wav:-9dB@"                                           1026 LightbarHoverSound
 "@SOUND:lightbar_choose.wav@"                                              1027 LightbarChooseSound
 "@SOUND:lightbar_choose.wav@"                                              1028 LightbarHotKeySound
+"\1?That isn't available.\r\n"                                             1029 ModuleNotAvailable

@@ -2312,8 +2312,10 @@ bool sbbs_t::forwardmsg(smb_t* smb, smbmsg_t* orgmsg, const char* to, const char
 /****************************************************************************/
 void sbbs_t::automsg()
 {
-	if (exec_mod(&cfg.automsg_mod) != 0)
-		bputs(text[R_AutoMsg]);
+	bool invoked;
+	exec_mod(&cfg.automsg_mod, &invoked);
+	if (!invoked)   // none configured, or no access
+		bputs(text[ModuleNotAvailable]);
 }
 
 /****************************************************************************/

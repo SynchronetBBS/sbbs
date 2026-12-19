@@ -27,7 +27,10 @@
 /****************************************************************************/
 void sbbs_t::batchmenu()
 {
-	exec_mod(&cfg.batxfer_mod);
+	bool invoked;
+	exec_mod(&cfg.batxfer_mod, &invoked);
+	if (!invoked)   // none configured, or no access
+		bputs(text[ModuleNotAvailable]);
 }
 
 bool sbbs_t::batch_upload()

@@ -1890,6 +1890,14 @@ bool edit_loadable_module(const char* name, char* cmd, char* ars)
 	}
 }
 
+/* The loadable modules' command lines, or what is used when there are none */
+static const char* loadable_module_summary(struct loadable_module* mod, char* str, size_t size)
+{
+	if (mod->cmd == NULL || mod->cmd[0] == NULL)
+		return loadable_module_replaces_builtin(&cfg, mod) ? "<built-in>" : "<none>";
+	return strListCombine(mod->cmd, str, size, ", ");
+}
+
 bool cfg_loadable_modules(const char* name, struct loadable_module* mod, int top, int minimum_count)
 {
 	char title[128];
@@ -3982,48 +3990,47 @@ void sys_cfg(void)
 				done = 0;
 				while (!done) {
 					i = 0;
-					const char* list_sep = ", ";
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Login", strListCombine(cfg.login_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Logon", strListCombine(cfg.logon_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Logoff", strListCombine(cfg.logoff_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Logout", strListCombine(cfg.logout_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "New User Prompts", strListCombine(cfg.newuser_prompts_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "New User Info", strListCombine(cfg.newuser_info_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Set Password", strListCombine(cfg.setpassword_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "New User Created", strListCombine(cfg.newuser_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "User Config", strListCombine(cfg.usercfg_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Expired User", strListCombine(cfg.expire_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Auto Message", strListCombine(cfg.automsg_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Send Feedback", strListCombine(cfg.feedback_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Email Section", strListCombine(cfg.emailsec_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Chat Section", strListCombine(cfg.chatsec_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Text Section", strListCombine(cfg.textsec_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Xtrn Section", strListCombine(cfg.xtrnsec_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Pre Xtrn", strListCombine(cfg.prextrn_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Post Xtrn", strListCombine(cfg.postxtrn_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Read Mail", strListCombine(cfg.readmail_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Scan Msgs", strListCombine(cfg.scanposts_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Scan Subs", strListCombine(cfg.scansubs_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Scan Config", strListCombine(cfg.scancfg_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "List Msgs", strListCombine(cfg.listmsgs_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "List Logons", strListCombine(cfg.logonlist_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "List Users", strListCombine(cfg.userlist_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "List Nodes", strListCombine(cfg.nodelist_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Who's Online", strListCombine(cfg.whosonline_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Private Msg", strListCombine(cfg.privatemsg_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Scan Dirs", strListCombine(cfg.scandirs_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "List Files", strListCombine(cfg.listfiles_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "View File Info", strListCombine(cfg.fileinfo_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Ext File Info", strListCombine(cfg.extfileinfo_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Batch Transfer", strListCombine(cfg.batxfer_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Temp Transfer", strListCombine(cfg.tempxfer_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "QWK Section", strListCombine(cfg.qwksec_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Select Item", strListCombine(cfg.uselect_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Confirm Prompt", strListCombine(cfg.confirm_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Deny Prompt", strListCombine(cfg.deny_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Message Avatar", strListCombine(cfg.msgavatar_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "File Avatar", strListCombine(cfg.fileavatar_mod.cmd, str, sizeof str, list_sep));
-					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Sync", strListCombine(cfg.sync_mod.cmd, str, sizeof str, list_sep));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Login", loadable_module_summary(&cfg.login_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Logon", loadable_module_summary(&cfg.logon_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Logoff", loadable_module_summary(&cfg.logoff_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Logout", loadable_module_summary(&cfg.logout_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "New User Prompts", loadable_module_summary(&cfg.newuser_prompts_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "New User Info", loadable_module_summary(&cfg.newuser_info_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Set Password", loadable_module_summary(&cfg.setpassword_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "New User Created", loadable_module_summary(&cfg.newuser_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "User Config", loadable_module_summary(&cfg.usercfg_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Expired User", loadable_module_summary(&cfg.expire_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Auto Message", loadable_module_summary(&cfg.automsg_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Send Feedback", loadable_module_summary(&cfg.feedback_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Email Section", loadable_module_summary(&cfg.emailsec_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Chat Section", loadable_module_summary(&cfg.chatsec_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Text Section", loadable_module_summary(&cfg.textsec_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Xtrn Section", loadable_module_summary(&cfg.xtrnsec_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Pre Xtrn", loadable_module_summary(&cfg.prextrn_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Post Xtrn", loadable_module_summary(&cfg.postxtrn_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Read Mail", loadable_module_summary(&cfg.readmail_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Scan Msgs", loadable_module_summary(&cfg.scanposts_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Scan Subs", loadable_module_summary(&cfg.scansubs_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Scan Config", loadable_module_summary(&cfg.scancfg_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "List Msgs", loadable_module_summary(&cfg.listmsgs_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "List Logons", loadable_module_summary(&cfg.logonlist_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "List Users", loadable_module_summary(&cfg.userlist_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "List Nodes", loadable_module_summary(&cfg.nodelist_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Who's Online", loadable_module_summary(&cfg.whosonline_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Private Msg", loadable_module_summary(&cfg.privatemsg_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Scan Dirs", loadable_module_summary(&cfg.scandirs_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "List Files", loadable_module_summary(&cfg.listfiles_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "View File Info", loadable_module_summary(&cfg.fileinfo_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Ext File Info", loadable_module_summary(&cfg.extfileinfo_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Batch Transfer", loadable_module_summary(&cfg.batxfer_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Temp Transfer", loadable_module_summary(&cfg.tempxfer_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "QWK Section", loadable_module_summary(&cfg.qwksec_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Select Item", loadable_module_summary(&cfg.uselect_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Confirm Prompt", loadable_module_summary(&cfg.confirm_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Deny Prompt", loadable_module_summary(&cfg.deny_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Message Avatar", loadable_module_summary(&cfg.msgavatar_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "File Avatar", loadable_module_summary(&cfg.fileavatar_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Sync", loadable_module_summary(&cfg.sync_mod, str, sizeof str));
 					opt[i][0] = 0;
 					uifc.helpbuf =
 						"`Loadable Modules:`\n"
@@ -4081,6 +4088,12 @@ void sys_cfg(void)
 						"operation and either an error message will be displayed/logged or a\n"
 						"built-in/fallback function will be executed instead.\n"
 						"\n"
+						"When all of an operation's loadable modules are removed, its built-in\n"
+						"function is used if it has one (shown as `<built-in>`, e.g. `Set\n"
+						"Password`, `List Nodes`), otherwise nothing is run (shown as `<none>`,\n"
+						"e.g. `Logoff`, `Chat Section`).  `Login`, `Logon`, `New User Prompts`,\n"
+						"`Email Section` and `User Configuration` require at least one module.\n"
+						"\n"
 						"`Confirm Prompt` and `Deny Prompt` modules are passed the default answer\n"
 						"and the display mode, display the question (`console.question`), then\n"
 						"exit with the answer: `1` for Yes or `2` for No (`CONFIRM_YES` and\n"
@@ -4106,7 +4119,7 @@ void sys_cfg(void)
 							mods_changed |= cfg_loadable_modules("Login", &cfg.login_mod, mod_bar, 1);
 							break;
 						case 1:
-							mods_changed |= cfg_loadable_modules("Logon", &cfg.logon_mod, mod_bar, 0);
+							mods_changed |= cfg_loadable_modules("Logon", &cfg.logon_mod, mod_bar, 1);
 							break;
 						case 2:
 							mods_changed |= cfg_loadable_modules("Logoff", &cfg.logoff_mod, mod_bar, 0);
@@ -4142,13 +4155,13 @@ void sys_cfg(void)
 							mods_changed |= cfg_loadable_modules("Email Section", &cfg.emailsec_mod, mod_bar, 1);
 							break;
 						case 13:
-							mods_changed |= cfg_loadable_modules("Chat Section", &cfg.chatsec_mod, mod_bar, 1);
+							mods_changed |= cfg_loadable_modules("Chat Section", &cfg.chatsec_mod, mod_bar, 0);
 							break;
 						case 14:
-							mods_changed |= cfg_loadable_modules("Text File Section", &cfg.textsec_mod, mod_bar, 1);
+							mods_changed |= cfg_loadable_modules("Text File Section", &cfg.textsec_mod, mod_bar, 0);
 							break;
 						case 15:
-							mods_changed |= cfg_loadable_modules("External Program Section", &cfg.xtrnsec_mod, mod_bar, 1);
+							mods_changed |= cfg_loadable_modules("External Program Section", &cfg.xtrnsec_mod, mod_bar, 0);
 							break;
 						case 16:
 							mods_changed |= cfg_loadable_modules("Pre External Program", &cfg.prextrn_mod, mod_bar, 0);
@@ -4205,7 +4218,7 @@ void sys_cfg(void)
 							mods_changed |= cfg_loadable_modules("Temporary File Transfer", &cfg.tempxfer_mod, mod_bar, 0);
 							break;
 						case 34:
-							mods_changed |= cfg_loadable_modules("QWK Section", &cfg.qwksec_mod, mod_bar, 1);
+							mods_changed |= cfg_loadable_modules("QWK Section", &cfg.qwksec_mod, mod_bar, 0);
 							break;
 						case 35:
 							mods_changed |= cfg_loadable_modules("Select Item", &cfg.uselect_mod, mod_bar, 0);

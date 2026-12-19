@@ -615,7 +615,10 @@ bool sbbs_t::guru_page(void)
 /****************************************************************************/
 void sbbs_t::chatsection()
 {
-	exec_mod(&cfg.chatsec_mod);
+	bool invoked;
+	exec_mod(&cfg.chatsec_mod, &invoked);
+	if (!invoked)   // none configured, or no access
+		bputs(text[ModuleNotAvailable]);
 }
 
 /****************************************************************************/

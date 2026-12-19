@@ -1029,4 +1029,5 @@ const char* const text_id[]={
 	,"LightbarHoverSound"
 	,"LightbarChooseSound"
 	,"LightbarHotKeySound"
+	,"ModuleNotAvailable"
 };

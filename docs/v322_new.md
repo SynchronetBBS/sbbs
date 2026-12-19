@@ -709,7 +709,22 @@
 - New Set Password loadable module (SCFG System->Loadable Modules), run in
   place of the password step at sign-up and when a password expires; the
   stock `setpassword.js` has `[setpassword]` options in `modopts.ini`
-  (`offer_change`, `require_choice`, `confirm`, `regenerate`, `length`)
+  (`offer_change`, `require_choice`, `confirm`, `regenerate`, `length`).
+  It is used by default; remove it in SCFG to use the built-in prompts
+- Every loadable module except Login, Logon, New User Prompts, Email
+  Section and User Configuration can now be removed in SCFG (saved as a
+  blank value in `main.ini`; a missing key still means the stock module).
+  An operation with a built-in function (e.g. Set Password, List Nodes)
+  then uses it, shown as `<built-in>`; any other (e.g. New User Created,
+  Chat Section, QWK Section) runs nothing, shown as `<none>`. Before, a
+  blank value meant the stock module, and the section modules could not
+  be removed. A missing module file now also falls back to the built-in
+  List Logons, List Users, Scan Subs, Scan Dirs and Scan Config
+- A menu command whose section module is removed or that the user can't
+  access (Email, Text, Chat, Xtrn, QWK, Batch and Temp Transfer, Auto
+  Message, User Configuration) now says so (new `ModuleNotAvailable`
+  text string) instead of doing nothing or showing "Directory does not
+  exist"
 - Fix: with high quality passwords and a high minimum password length, new
   user sign-up could hang generating a password that met the rules; a
   longer password is now generated when needed, and if none can be, the

@@ -99,63 +99,72 @@ static void read_legacy_text_dir(scfg_t* cfg)
 	iniFreeStringList(ini);
 }
 
+/* What happens when no loadable module is run for an operation */
+enum loadmod_class {
+	LOADMOD_REQUIRED,   /* The BBS can't work without one: a blank value means the default module */
+	LOADMOD_OPTIONAL,   /* Nothing built in: a blank value means none (nothing is run) */
+	LOADMOD_BUILTIN     /* Replaces built-in code, used for a blank value or a missing module file */
+};
+
 /* The loadable modules: their main.ini [module] keys, names (in log messages),
-   default command lines and whether they replace built-in code (used instead
-   when the module's file is missing) */
+   default command lines (used when the key is missing) and classes */
 static const struct loadable_module_def {
 	const char* key;
 	const char* name;
 	const char* default_cmd;
 	size_t offset;
-	bool replaces_builtin;
+	enum loadmod_class mod_class;
 } loadable_module_defs[] = {
-	{ "logon",           "logon",                           "logon",            offsetof(scfg_t, logon_mod) },
-	{ "logoff",          "logoff",                          "",                 offsetof(scfg_t, logoff_mod) },
-	{ "newuser_prompts", "new user prompts",                "newuser_prompts",  offsetof(scfg_t, newuser_prompts_mod) },
-	{ "newuser_info",    "new user info",                   "newuser_info",     offsetof(scfg_t, newuser_info_mod) },
-	{ "setpassword",     "set password",                    "",                 offsetof(scfg_t, setpassword_mod), true },
-	{ "newuser",         "new user",                        "newuser",          offsetof(scfg_t, newuser_mod) },
-	{ "usercfg",         "user configuration",              "user_settings",    offsetof(scfg_t, usercfg_mod) },
-	{ "login",           "login",                           "login",            offsetof(scfg_t, login_mod) },
-	{ "logout",          "logout",                          "",                 offsetof(scfg_t, logout_mod) },
-	{ "sync",            "sync",                            "",                 offsetof(scfg_t, sync_mod) },
-	{ "expire",          "expired user",                    "",                 offsetof(scfg_t, expire_mod) },
-	{ "emailsec",        "email section",                   "email_sec",        offsetof(scfg_t, emailsec_mod) },
-	{ "readmail",        "read mail",                       "",                 offsetof(scfg_t, readmail_mod), true },
-	{ "scanposts",       "scan messages",                   "",                 offsetof(scfg_t, scanposts_mod), true },
-	{ "scansubs",        "scan sub-boards",                 "",                 offsetof(scfg_t, scansubs_mod) },
-	{ "scancfg",         "scan configuration",              "",                 offsetof(scfg_t, scancfg_mod) },
-	{ "listmsgs",        "list messages",                   "",                 offsetof(scfg_t, listmsgs_mod), true },
-	{ "textsec",         "text section",                    "text_sec",         offsetof(scfg_t, textsec_mod) },
-	{ "chatsec",         "chat section",                    "chat_sec",         offsetof(scfg_t, chatsec_mod) },
-	{ "automsg",         "auto message",                    "automsg",          offsetof(scfg_t, automsg_mod) },
-	{ "feedback",        "send feedback",                   "",                 offsetof(scfg_t, feedback_mod) },
-	{ "xtrnsec",         "external program section",        "xtrn_sec",         offsetof(scfg_t, xtrnsec_mod) },
-	{ "nodelist",        "list nodes",                      "nodelist",         offsetof(scfg_t, nodelist_mod), true },
-	{ "userlist",        "user list",                       "",                 offsetof(scfg_t, userlist_mod) },
-	{ "whosonline",      "who's online",                    "nodelist -active", offsetof(scfg_t, whosonline_mod), true },
-	{ "privatemsg",      "private message",                 "privatemsg",       offsetof(scfg_t, privatemsg_mod), true },
-	{ "logonlist",       "list logons",                     "logonlist",        offsetof(scfg_t, logonlist_mod) },
-	{ "prextrn",         "pre external program execution",  "prextrn",          offsetof(scfg_t, prextrn_mod) },
-	{ "postxtrn",        "post external program execution", "postxtrn",         offsetof(scfg_t, postxtrn_mod) },
-	{ "scandirs",        "scan directories",                "",                 offsetof(scfg_t, scandirs_mod) },
-	{ "listfiles",       "list files",                      "",                 offsetof(scfg_t, listfiles_mod), true },
-	{ "fileinfo",        "view file info",                  "",                 offsetof(scfg_t, fileinfo_mod), true },
-	{ "extfileinfo",     "extended file info",              "",                 offsetof(scfg_t, extfileinfo_mod), true },
-	{ "batxfer",         "batch transfer",                  "batchxfer",        offsetof(scfg_t, batxfer_mod) },
-	{ "qwksec",          "QWK section",                     "qwk_sec",          offsetof(scfg_t, qwksec_mod) },
-	{ "tempxfer",        "temp transfer",                   "tempxfer",         offsetof(scfg_t, tempxfer_mod) },
-	{ "uselect",         "select item",                     "",                 offsetof(scfg_t, uselect_mod), true },
-	{ "confirm",         "confirm prompt",                  "",                 offsetof(scfg_t, confirm_mod), true },
-	{ "deny",            "deny prompt",                     "",                 offsetof(scfg_t, deny_mod), true },
-	{ "msgavatar",       "message avatar",                  "showmsgavatar",    offsetof(scfg_t, msgavatar_mod) },
-	{ "fileavatar",      "file avatar",                     "showfileavatar",   offsetof(scfg_t, fileavatar_mod) },
+	{ "logon",           "logon",                           "logon",            offsetof(scfg_t, logon_mod), LOADMOD_REQUIRED },
+	{ "logoff",          "logoff",                          "",                 offsetof(scfg_t, logoff_mod), LOADMOD_OPTIONAL },
+	{ "newuser_prompts", "new user prompts",                "newuser_prompts",  offsetof(scfg_t, newuser_prompts_mod), LOADMOD_REQUIRED },
+	{ "newuser_info",    "new user info",                   "newuser_info",     offsetof(scfg_t, newuser_info_mod), LOADMOD_OPTIONAL },
+	{ "setpassword",     "set password",                    "setpassword",      offsetof(scfg_t, setpassword_mod), LOADMOD_BUILTIN },
+	{ "newuser",         "new user",                        "newuser",          offsetof(scfg_t, newuser_mod), LOADMOD_OPTIONAL },
+	{ "usercfg",         "user configuration",              "user_settings",    offsetof(scfg_t, usercfg_mod), LOADMOD_REQUIRED },
+	{ "login",           "login",                           "login",            offsetof(scfg_t, login_mod), LOADMOD_REQUIRED },
+	{ "logout",          "logout",                          "",                 offsetof(scfg_t, logout_mod), LOADMOD_OPTIONAL },
+	{ "sync",            "sync",                            "",                 offsetof(scfg_t, sync_mod), LOADMOD_OPTIONAL },
+	{ "expire",          "expired user",                    "",                 offsetof(scfg_t, expire_mod), LOADMOD_OPTIONAL },
+	{ "emailsec",        "email section",                   "email_sec",        offsetof(scfg_t, emailsec_mod), LOADMOD_REQUIRED },
+	{ "readmail",        "read mail",                       "",                 offsetof(scfg_t, readmail_mod), LOADMOD_BUILTIN },
+	{ "scanposts",       "scan messages",                   "",                 offsetof(scfg_t, scanposts_mod), LOADMOD_BUILTIN },
+	{ "scansubs",        "scan sub-boards",                 "",                 offsetof(scfg_t, scansubs_mod), LOADMOD_BUILTIN },
+	{ "scancfg",         "scan configuration",              "",                 offsetof(scfg_t, scancfg_mod), LOADMOD_BUILTIN },
+	{ "listmsgs",        "list messages",                   "",                 offsetof(scfg_t, listmsgs_mod), LOADMOD_BUILTIN },
+	{ "textsec",         "text section",                    "text_sec",         offsetof(scfg_t, textsec_mod), LOADMOD_OPTIONAL },
+	{ "chatsec",         "chat section",                    "chat_sec",         offsetof(scfg_t, chatsec_mod), LOADMOD_OPTIONAL },
+	{ "automsg",         "auto message",                    "automsg",          offsetof(scfg_t, automsg_mod), LOADMOD_OPTIONAL },
+	{ "feedback",        "send feedback",                   "",                 offsetof(scfg_t, feedback_mod), LOADMOD_OPTIONAL },
+	{ "xtrnsec",         "external program section",        "xtrn_sec",         offsetof(scfg_t, xtrnsec_mod), LOADMOD_OPTIONAL },
+	{ "nodelist",        "list nodes",                      "nodelist",         offsetof(scfg_t, nodelist_mod), LOADMOD_BUILTIN },
+	{ "userlist",        "user list",                       "",                 offsetof(scfg_t, userlist_mod), LOADMOD_BUILTIN },
+	{ "whosonline",      "who's online",                    "nodelist -active", offsetof(scfg_t, whosonline_mod), LOADMOD_BUILTIN },
+	{ "privatemsg",      "private message",                 "privatemsg",       offsetof(scfg_t, privatemsg_mod), LOADMOD_BUILTIN },
+	// The built-in List Logons shows data/logon.lst: when that file is retired, so is
+	// the built-in, and this module becomes LOADMOD_OPTIONAL
+	{ "logonlist",       "list logons",                     "logonlist",        offsetof(scfg_t, logonlist_mod), LOADMOD_BUILTIN },
+	{ "prextrn",         "pre external program execution",  "prextrn",          offsetof(scfg_t, prextrn_mod), LOADMOD_OPTIONAL },
+	{ "postxtrn",        "post external program execution", "postxtrn",         offsetof(scfg_t, postxtrn_mod), LOADMOD_OPTIONAL },
+	{ "scandirs",        "scan directories",                "",                 offsetof(scfg_t, scandirs_mod), LOADMOD_BUILTIN },
+	{ "listfiles",       "list files",                      "",                 offsetof(scfg_t, listfiles_mod), LOADMOD_BUILTIN },
+	{ "fileinfo",        "view file info",                  "",                 offsetof(scfg_t, fileinfo_mod), LOADMOD_BUILTIN },
+	{ "extfileinfo",     "extended file info",              "",                 offsetof(scfg_t, extfileinfo_mod), LOADMOD_BUILTIN },
+	{ "batxfer",         "batch transfer",                  "batchxfer",        offsetof(scfg_t, batxfer_mod), LOADMOD_OPTIONAL },
+	{ "qwksec",          "QWK section",                     "qwk_sec",          offsetof(scfg_t, qwksec_mod), LOADMOD_OPTIONAL },
+	{ "tempxfer",        "temp transfer",                   "tempxfer",         offsetof(scfg_t, tempxfer_mod), LOADMOD_OPTIONAL },
+	{ "uselect",         "select item",                     "",                 offsetof(scfg_t, uselect_mod), LOADMOD_BUILTIN },
+	{ "confirm",         "confirm prompt",                  "",                 offsetof(scfg_t, confirm_mod), LOADMOD_BUILTIN },
+	{ "deny",            "deny prompt",                     "",                 offsetof(scfg_t, deny_mod), LOADMOD_BUILTIN },
+	{ "msgavatar",       "message avatar",                  "showmsgavatar",    offsetof(scfg_t, msgavatar_mod), LOADMOD_OPTIONAL },
+	{ "fileavatar",      "file avatar",                     "showfileavatar",   offsetof(scfg_t, fileavatar_mod), LOADMOD_OPTIONAL },
 	{ NULL, NULL, NULL, 0 }
 };
 
 /****************************************************************************/
 /****************************************************************************/
-static struct loadable_module read_loadable_mod(scfg_t* cfg, str_list_t ini, const char* name, const char* default_cmd)
+static struct loadable_module read_loadable_mod(scfg_t* cfg, str_list_t ini, const char* name, const char* default_cmd
+                                                , enum loadmod_class mod_class)
 {
 	struct loadable_module mod = {};
 	uint count = 0;
@@ -164,6 +173,12 @@ static struct loadable_module read_loadable_mod(scfg_t* cfg, str_list_t ini, con
 	char ars_key[INI_MAX_VALUE_LEN];
 	char value[INI_MAX_VALUE_LEN];
 
+	// A missing key means the default module. A blank one means none (the
+	// built-in code, or nothing), unless the operation requires a module.
+	if (mod_class != LOADMOD_REQUIRED && iniKeyExists(ini, NULL, name))
+		default_cmd = "";
+	mod.cmd = strListInit();
+	mod.ars = strListInit();
 	while(1) {
 		if (count < 1) {
 			SAFECOPY(cmd_key, name);
@@ -175,9 +190,11 @@ static struct loadable_module read_loadable_mod(scfg_t* cfg, str_list_t ini, con
 		}
 		if ((cmd = iniGetString(ini, NULL, cmd_key, default_cmd, value)) == NULL)
 			break;
+		++count;
+		if (*cmd == '\0')   // none
+			continue;
 		strListPush(&mod.cmd, cmd);
 		strListPush(&mod.ars, iniGetString(ini, NULL, ars_key, "", value));
-		++count;
 	}
 	return mod;
 }
@@ -211,7 +228,7 @@ const char* loadable_module_key(scfg_t* cfg, const struct loadable_module* mod)
 }
 
 /****************************************************************************/
-/* The name of loadable module 'mod' (one of cfg's), for log messages		*/
+/* Whether loadable module 'mod' (one of cfg's) replaces built-in code		*/
 /****************************************************************************/
 bool loadable_module_replaces_builtin(scfg_t* cfg, const struct loadable_module* mod)
 {
@@ -219,12 +236,13 @@ bool loadable_module_replaces_builtin(scfg_t* cfg, const struct loadable_module*
 
 	for (def = loadable_module_defs; def->key != NULL; ++def) {
 		if ((const char*)mod == (const char*)cfg + def->offset)
-			return def->replaces_builtin;
+			return def->mod_class == LOADMOD_BUILTIN;
 	}
 	return false;
 }
 
 /****************************************************************************/
+/* The name of loadable module 'mod' (one of cfg's), for log messages		*/
 /****************************************************************************/
 const char* loadable_module_name(scfg_t* cfg, const struct loadable_module* mod)
 {
@@ -485,7 +503,7 @@ bool read_main_cfg(scfg_t* cfg, char* error, size_t maxerrlen)
 	/***********/
 	section = iniGetParsedSection(sections, "module", /* cut: */ true);
 	for (def = loadable_module_defs; def->key != NULL; ++def)
-		*(struct loadable_module*)((char*)cfg + def->offset) = read_loadable_mod(cfg, section, def->key, def->default_cmd);
+		*(struct loadable_module*)((char*)cfg + def->offset) = read_loadable_mod(cfg, section, def->key, def->default_cmd, def->mod_class);
 
 	/*******************/
 	/* Validation Sets */
