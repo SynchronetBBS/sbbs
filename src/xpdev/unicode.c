@@ -67,7 +67,7 @@ enum unicode_codepoint cp437_unicode_tbl[] =
 	/* 0x1D */ UNICODE_LEFT_RIGHT_ARROW,
 	/* 0x1E */ UNICODE_BLACK_UP_POINTING_TRIANGLE,
 	/* 0x1F */ UNICODE_BLACK_DOWN_POINTING_TRIANGLE,
-	/* 0x20-0x7C	(1:1 with US-ASCII and CP437) */
+	/* 0x20-0x7B	(1:1 with US-ASCII and CP437) */
 	0,
 	0,
 	0,
@@ -160,7 +160,7 @@ enum unicode_codepoint cp437_unicode_tbl[] =
 	0,
 	0,
 	0,
-	/* 0x7C */ UNICODE_BROKEN_BAR,
+	/* 0x7C */ 0, // a broken bar in the original IBM PC font, but ASCII's vertical line
 	/* 0x7D-0x7E	(1:1 with US-ASCII and CP437) */
 	0,
 	0,
@@ -262,15 +262,15 @@ enum unicode_codepoint cp437_unicode_tbl[] =
 	/* 0xDE */ 0x2590,
 	/* 0xDF */ UNICODE_UPPER_HALF_BLOCK,
 	/* 0xE0 */ UNICODE_GREEK_SMALL_LETTER_ALPHA,
-	/* 0xE1 */ UNICODE_GREEK_SMALL_LETTER_BETA, // or UNICODE_LATIN_SMALL_LETTER_SHARP_S
-	/* 0xE2 */ UNICODE_GREEK_SMALL_LETTER_GAMMA,
+	/* 0xE1 */ UNICODE_LATIN_SMALL_LETTER_SHARP_S, // also drawn as Greek small beta
+	/* 0xE2 */ UNICODE_GREEK_CAPITAL_LETTER_GAMMA,
 	/* 0xE3 */ UNICODE_GREEK_SMALL_LETTER_PI,
 	/* 0xE4 */ UNICODE_GREEK_CAPITAL_LETTER_SIGMA,
 	/* 0xE5 */ UNICODE_GREEK_SMALL_LETTER_SIGMA,
-	/* 0xE6 */ UNICODE_GREEK_SMALL_LETTER_MU, // or UNICODE_MICRO_SIGN
+	/* 0xE6 */ UNICODE_MICRO_SIGN, // also drawn as Greek small mu
 	/* 0xE7 */ UNICODE_GREEK_SMALL_LETTER_TAU,
 	/* 0xE8 */ UNICODE_GREEK_CAPITAL_LETTER_PHI,
-	/* 0xE9 */ UNICODE_GREEK_SMALL_LETTER_THETA, // or UNICODE_GREEK_CAPITAL_LETTER_THETA
+	/* 0xE9 */ UNICODE_GREEK_CAPITAL_LETTER_THETA,
 	/* 0xEA */ UNICODE_GREEK_CAPITAL_LETTER_OMEGA,
 	/* 0xEB */ UNICODE_GREEK_SMALL_LETTER_DELTA,
 	/* 0xEC */ UNICODE_INFINITY,
@@ -501,9 +501,8 @@ char unicode_to_cp437(enum unicode_codepoint codepoint)
 		case UNICODE_GREEK_PI_SYMBOL:                           return CP437_GREEK_SMALL_LETTER_PI;
 		case UNICODE_GREEK_CAPITAL_LETTER_RHO:                  return 'P';
 		case UNICODE_GREEK_CAPITAL_LETTER_SIGMA:                return CP437_GREEK_CAPITAL_LETTER_SIGMA;
-		case UNICODE_GREEK_CAPITAL_LETTER_TAU:
-		case UNICODE_GREEK_SMALL_LETTER_TAU:
-			return 'T';
+		case UNICODE_GREEK_CAPITAL_LETTER_TAU:                  return 'T';
+		case UNICODE_GREEK_SMALL_LETTER_TAU:                    return CP437_GREEK_SMALL_LETTER_TAU;
 		case UNICODE_GREEK_CAPITAL_LETTER_UPSILON:              return 'Y';
 		case UNICODE_GREEK_CAPITAL_LETTER_PHI:                  return CP437_GREEK_CAPITAL_LETTER_PHI;
 		case UNICODE_GREEK_CAPITAL_LETTER_CHI:                  return 'X';
@@ -515,7 +514,9 @@ char unicode_to_cp437(enum unicode_codepoint codepoint)
 			return CP437_LATIN_SMALL_LETTER_Y_WITH_DIAERESIS;
 		case UNICODE_GREEK_SMALL_LETTER_ALPHA:
 		case UNICODE_GREEK_SMALL_LETTER_ALPHA_WITH_TONOS:       return CP437_GREEK_SMALL_LETTER_ALPHA;
+		case UNICODE_LATIN_SMALL_LETTER_SHARP_S:
 		case UNICODE_GREEK_SMALL_LETTER_BETA:                   return CP437_GREEK_SMALL_LETTER_BETA;
+		case UNICODE_MICRO_SIGN:
 		case UNICODE_GREEK_SMALL_LETTER_MU:                     return CP437_GREEK_SMALL_LETTER_MU;
 		case UNICODE_GREEK_SMALL_LETTER_NU:                     return 'v';
 		case UNICODE_GREEK_SMALL_LETTER_OMICRON:                return 'o';

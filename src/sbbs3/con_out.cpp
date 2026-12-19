@@ -506,8 +506,8 @@ size_t sbbs_t::cp437_out(int ich)
 		glint_attrs.push_back(curatr);
 	}
 
-	// UTF-8 Note that CP437 0x7C maps to U+00A6 so we can't just do
-	//       everything below 0x80 this way.
+	// UTF-8 Note that CP437 control-range codes map to symbols (e.g. 0x01 to
+	//       U+263A), so characters below 0x80 go through the table too.
 	if (term->charset() == CHARSET_UTF8) {
 		// SO terminates ANSI music and must not become U+266B (#1344)
 		if (ch != '\a' && !(ch == '\x0e' && term->in_music_string())) {

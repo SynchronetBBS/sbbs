@@ -457,6 +457,9 @@
   text typed next overwrote it on screen
 - Fix: ANSI music did not play on UTF-8 terminals; the music string's
   terminating Ctrl-N was sent as a "♫" character (issue #1344)
+- Fix: on UTF-8 terminals, CP437 `ß`, `Γ`, `µ`, `Θ` and `|` are sent as
+  the standard Unicode characters (were `β`, `γ`, `μ`, `θ` and `¦`), and
+  typed `ß`, `µ`, `¥` and `τ` are no longer dropped or mistranslated
 - Goodbye messages and pre-login banners no longer log noisy
   "send failed" warnings when the client disconnects mid-message
 - Fix line-wrap divide-by-zero crash when an SFTP-only client
