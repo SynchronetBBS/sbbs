@@ -883,6 +883,20 @@ public:
 	int  pulse_unused_color(unsigned period_ms = 1500, bool next = false);
 	unsigned pulse_next = 0;    // pulse_colors[] index unused_color(next) starts from
 	unsigned putmsg_depth = 0;
+	// The layout of the text putmsg() is displaying, set by @COLS:n@, @MARGINS:l[,r]@,
+	// @ALIGN:...@ and @BLOCK:...@ (#1506)
+	struct putmsg_layout {
+		enum alignment { LEFT, CENTER, RIGHT, JUSTIFY };
+		uint      cols = 0;         // most columns of text, 0 = no limit
+		uint      margin_left = 0;
+		uint      margin_right = 0;
+		alignment align = LEFT;
+		bool      block_center = false;
+		size_t    block_width = 0;  // the widest line of the block measured so far
+		bool active() const {
+			return cols != 0 || margin_left != 0 || margin_right != 0 || align != LEFT || block_center;
+		}
+	} layout;
 	bool pause_on_until_input = false;  // getkey() clears SS_PAUSEON
 	bool cache_sound(const char* fname);
 	void	clearvars(csi_t *bin);
@@ -1003,6 +1017,9 @@ public:
 	char	putmsg(const char *str, int mode, int org_cols = 0, JSObject* obj = NULL);
 	char	putmsgfrag(const char* str, int& mode, unsigned org_cols = 0, JSObject* obj = NULL);
 	size_t	widest_line(const char* str, int mode);
+	uint	layout_width(uint cols, uint* left = nullptr, uint* area = nullptr);
+	char*	wrap_text(char* str, int mode, unsigned org_cols);
+	void	apply_layout_codes(const char* str, putmsg_layout* layout);
 	bool	putnmsg(int node_num, const char*);
 	bool	putsmsg(int user_num, const char*);
 	ANSI_Parser ansiParser{};

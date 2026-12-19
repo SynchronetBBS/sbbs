@@ -56,9 +56,13 @@ char sbbs_t::putmsg(const char *buf, int mode, int org_cols, JSObject* obj)
 
 	ansiParser.reset();
 	cond_taken = false;
+	putmsg_layout org_layout = layout;
+
+	layout = {};
 	putmsg_depth++;
 	char ret = putmsgfrag(buf, mode, org_cols, obj);
 	putmsg_depth--;
+	layout = org_layout;
 	cond_taken = org_cond_taken;
 	if (putmsg_depth == 0 && term->fade_in_ms)
 		palette_settle();   // @FADEIN@: the whole display is drawn
@@ -91,14 +95,78 @@ char sbbs_t::putmsg(const char *buf, int mode, int org_cols, JSObject* obj)
 	return ret;
 }
 
+// The length of the layout code (#1506) at 'p', or 0 if there isn't one there:
+// @COLS:n@, @MARGINS:l[,r]@, @ALIGN:LEFT|CENTER|RIGHT|JUSTIFY@ or @BLOCK:LEFT|CENTER@.
+// Applies it to 'layout', when not NULL.
+static size_t parse_layout_code(const char* p, sbbs_t::putmsg_layout* layout)
+{
+	char* end;
+
+	if (strncmp(p, "@COLS:", 6) == 0 && IS_DIGIT(p[6])) {
+		ulong n = strtoul(p + 6, &end, 10);
+		if (*end != '@')
+			return 0;
+		if (layout != NULL)
+			layout->cols = (uint)MIN(n, TERM_COLS_MAX);
+		return end + 1 - p;
+	}
+	if (strncmp(p, "@MARGINS:", 9) == 0 && IS_DIGIT(p[9])) {
+		ulong left = strtoul(p + 9, &end, 10);
+		ulong right = left;     // the right margin defaults to the left one
+		if (*end == ',') {
+			if (!IS_DIGIT(end[1]))
+				return 0;
+			right = strtoul(end + 1, &end, 10);
+		}
+		if (*end != '@')
+			return 0;
+		if (layout != NULL) {
+			layout->margin_left = (uint)MIN(left, TERM_COLS_MAX);
+			layout->margin_right = (uint)MIN(right, TERM_COLS_MAX);
+		}
+		return end + 1 - p;
+	}
+	static const struct {
+		const char* code;
+		bool block;
+		sbbs_t::putmsg_layout::alignment align;
+	} words[] = {
+		{ "@ALIGN:LEFT@",    false, sbbs_t::putmsg_layout::LEFT },
+		{ "@ALIGN:CENTER@",  false, sbbs_t::putmsg_layout::CENTER },
+		{ "@ALIGN:RIGHT@",   false, sbbs_t::putmsg_layout::RIGHT },
+		{ "@ALIGN:JUSTIFY@", false, sbbs_t::putmsg_layout::JUSTIFY },
+		{ "@BLOCK:LEFT@",    true,  sbbs_t::putmsg_layout::LEFT },
+		{ "@BLOCK:CENTER@",  true,  sbbs_t::putmsg_layout::CENTER },
+	};
+	for (size_t i = 0; i < sizeof words / sizeof words[0]; ++i) {
+		size_t len = strlen(words[i].code);
+		if (strncmp(p, words[i].code, len) != 0)
+			continue;
+		if (layout != NULL) {
+			if (words[i].block) {
+				layout->block_center = (words[i].align == sbbs_t::putmsg_layout::CENTER);
+				layout->block_width = 0;    // a new block: measured from here
+			} else
+				layout->align = words[i].align;
+		}
+		return len;
+	}
+	return 0;
+}
+
 // The printed width of the @-code at 'at' (setting *bytes to its length), or
 // -1 if it isn't one: for wordwrap_atcodes() and widest_line()
 static int atcode_width(void* cbdata, const char* at, size_t* bytes)
 {
 	sbbs_t* sbbs = (sbbs_t*)cbdata;
 	char    code[32];
+	size_t  len = parse_layout_code(at, NULL);
+	if (len > 0) {  // prints nothing
+		*bytes = len;
+		return 0;
+	}
 	SAFECOPY(code, at + 1);
-	char*   end = strchr(code, '@');
+	char* end = strchr(code, '@');
 	if (end == NULL || end == code)
 		return -1;
 	*end = '\0';
@@ -113,6 +181,128 @@ static int atcode_width(void* cbdata, const char* at, size_t* bytes)
 		return -1;
 	*bytes = strlen(code) + 2;
 	return (int)sbbs->term->bstrlen(p, pmode);
+}
+
+// Ctrl-A codes that start a new line: CR, CLS, home, and the conditional new-line
+// and blank-line (which follow printed text)
+static bool ctrl_a_line_break(char code)
+{
+	return strchr("[L'/?", TO_UPPERCASE(code)) != NULL;
+}
+
+// The length of the line at 'p': up to its line break, Ctrl-A ones included
+static size_t line_length(const char* p)
+{
+	const char* s = p;
+
+	while (*s != '\0' && *s != '\r' && *s != '\n') {
+		if (*s == CTRL_A && s[1] != '\0') {
+			if (ctrl_a_line_break(s[1]))
+				break;
+			s += 2;
+		} else
+			s++;
+	}
+	return s - p;
+}
+
+// The width of the text column on a 'cols'-wide screen, for the current layout:
+// the columns between the margins (the area, also returned in 'area'), at most
+// @COLS:n@ of them, and never the last column of the screen (where the terminal
+// would wrap). The left margin is returned in 'left'. Margins that would leave
+// fewer than 20 columns of text shrink.
+uint sbbs_t::layout_width(uint cols, uint* left, uint* area)
+{
+	const uint min_width = 20;
+	uint       l = layout.margin_left;
+	uint       r = layout.margin_right;
+
+	while (l + r > 0 && cols < l + r + min_width) {
+		if (l >= r)
+			l--;
+		else
+			r--;
+	}
+	uint avail = (cols > l + r) ? cols - l - r : 1;
+	uint width = avail;
+	if (l + width > cols - 1)
+		width = (cols - 1 > l) ? cols - 1 - l : 1;
+	if (layout.cols > 0 && width > layout.cols)
+		width = layout.cols;
+	if (left != nullptr)
+		*left = l;
+	if (area != nullptr)
+		*area = avail;
+	return width;
+}
+
+// The number of gaps between words in 'line' (one line, without its line break),
+// for ALIGN:JUSTIFY: an @-code counts as (part of) a word, and Ctrl-A codes, ANSI
+// sequences and layout codes as nothing
+static uint word_gaps(sbbs_t* sbbs, const char* line, int mode)
+{
+	uint gaps = 0;
+	bool in_word = false;
+	bool gap = false;
+
+	for (const char* p = line; *p != '\0';) {
+		size_t len = 1;
+		size_t n;
+		if (*p == CTRL_A) {
+			if (p[1] == '\0')
+				break;
+			len = 2;
+		} else if (*p == ESC && (n = ansi_csi_len(p)) > 0)
+			len = n;
+		else if (*p == '@' && !(mode & P_NOATCODES) && (n = parse_layout_code(p, NULL)) > 0)
+			len = n;
+		else if (*p == ' ') {
+			if (in_word)
+				gap = true;
+			in_word = false;
+		} else {
+			if (*p == '@' && !(mode & P_NOATCODES) && atcode_width(sbbs, p, &n) >= 0 && n > 0)
+				len = n;
+			if (gap)
+				gaps++;
+			gap = false;
+			in_word = true;
+		}
+		p += len;
+	}
+	return gaps;
+}
+
+// 'str' word-wrapped for @WORDWRAP@ (or P_WORDWRAP) to the width of the current
+// layout, in a new buffer to free(), or NULL on failure
+char* sbbs_t::wrap_text(char* str, int mode, unsigned org_cols)
+{
+	uint  cols = term->print_cols(mode);
+	int   org_len;
+	char* wrapped;
+
+	if (org_cols >= TERM_COLS_MIN)
+		org_len = org_cols - 1;
+	else if (cols > TERM_COLS_DEFAULT)
+		org_len = INT_MAX;  // Unknown original width: on a wide terminal, split long lines but don't join any
+	else
+		org_len = TERM_COLS_DEFAULT - 1;
+	if ((wrapped = ::wordwrap_atcodes(str, layout_width(cols), org_len, /* handle_quotes: */ TRUE, mode, /* indent: */ 0
+	                                  , (mode & P_NOATCODES) ? NULL : atcode_width, this)) == NULL)
+		errormsg(WHERE, ERR_ALLOC, "wordwrap buffer", 0);
+	else
+		truncsp_lines(wrapped);
+	return wrapped;
+}
+
+// Applies the layout codes in 'str' to 'layout', as displaying it would
+void sbbs_t::apply_layout_codes(const char* str, putmsg_layout* layout)
+{
+	for (const char* p = strchr(str, '@'); p != NULL; p = strchr(p + 1, '@')) {
+		size_t len = parse_layout_code(p, layout);
+		if (len > 0)
+			p += len - 1;
+	}
 }
 
 // The printed width of the widest line of 'str', for P_CENTER: Ctrl-A codes
@@ -138,6 +328,11 @@ size_t sbbs_t::widest_line(const char* str, int mode)
 				break;
 			if (p[1] == '<' && width > 0)  // non-destructive backspace
 				width--;
+			else if (ctrl_a_line_break(p[1])) {
+				if (width > widest)
+					widest = width;
+				width = 0;
+			}
 			len = 2;
 		} else if (*p == ESC && (csi_len = ansi_csi_len(p)) > 0)
 			len = csi_len;
@@ -184,6 +379,14 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 	uint                 bar_start = 0;
 	uint                 clear_eol = UINT_MAX;  // the line break to drop after @CLEAR@ and the codes after it
 	noabort_scope        noabort(this, (mode & P_NOABORT) != 0);
+	// Layout (#1506): a line is indented when its first printing character is reached
+	bool                 block_measured = false;    // this call's part of a @BLOCK:CENTER@ block
+	bool                 center_indent = false;     // P_INDENT was set for P_CENTER, below
+	bool                 justifying = false;        // the current line is being justified
+	bool                 just_in_word = false;
+	uint                 just_gap = 0;              // gaps between words printed so far
+	uint                 just_gaps = 0;             // gaps between words on the line
+	uint                 just_slack = 0;            // columns to add across the gaps
 
 	hot_attr = 0;
 	hungry_hotspots = true;
@@ -203,19 +406,8 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 			if (wrapoff != NULL)
 				*wrapoff = 0;
 		}
-		char *wrapped;
-		int   org_len;
-		if (org_cols >= TERM_COLS_MIN)
-			org_len = org_cols - 1;
-		else if (cols > TERM_COLS_DEFAULT)
-			org_len = INT_MAX;  // Unknown original width: on a wide terminal, split long lines but don't join any
-		else
-			org_len = TERM_COLS_DEFAULT - 1;
-		if ((wrapped = ::wordwrap_atcodes((char*)str + l, cols - 1, org_len, /* handle_quotes: */ TRUE, mode, /* indent: */ 0
-		                                  , (mode & P_NOATCODES) ? NULL : atcode_width, this)) == NULL)
-			errormsg(WHERE, ERR_ALLOC, "wordwrap buffer", 0);
-		else {
-			truncsp_lines(wrapped);
+		char* wrapped = wrap_text((char*)str + l, mode, org_cols);
+		if (wrapped != NULL) {
 			mode &= ~P_WORDWRAP;
 			putmsgfrag(wrapped, mode);
 			free(wrapped);
@@ -224,12 +416,13 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 				l += 9; // Skip "<NUL>WRAPOFF@"
 		}
 	}
-	if (mode & P_CENTER) {
+	if ((mode & P_CENTER) && !layout.active()) {
 		size_t widest = widest_line(str + l, mode);
 		if (widest > 0 && widest < cols && term->column == 0) {
 			term->cursor_right((cols - widest) / 2);
 			col = term->column;
 			mode |= P_INDENT;
+			center_indent = true;
 		}
 	}
 
@@ -253,6 +446,88 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 				}
 			// fallthrough
 			default: // printing char
+				// At the start of a line (after any kind of line break, but not the terminal's own
+				// wrap, where it ignores cursor movement): indent it for the layout, but after
+				// reading a code there that changes the layout or how the line is printed
+				if (term->column == 0 && term->lastcrcol != term->cols && layout.active()
+				    && (str[l] != '@' || (mode & P_NOATCODES)
+				        || (parse_layout_code(str + l, NULL) == 0 && strncmp(str + l, "@WORDWRAP@", 10) != 0
+				            && strncmp(str + l, "@WRAPOFF@", 9) != 0 && strncmp(str + l, "@80COLS@", 8) != 0
+				            && strncmp(str + l, "@CENTER@", 8) != 0))) {
+					justifying = false;
+					if (center_indent) {    // the layout replaces P_CENTER's indent
+						mode &= ~P_INDENT;
+						center_indent = false;
+					}
+					uint        left;
+					uint        area;
+					uint        width = layout_width(cols, &left, &area);
+					size_t      eol = line_length(str + l);
+					std::string line(str + l, eol);
+					uint        line_width = (uint)widest_line(line.c_str(), mode);
+					uint        start = left;
+					uint        column_width = width;
+					if (layout.block_center || (mode & P_CENTER)) {
+						if (!block_measured) {
+							// This call prints the block up to the next @BLOCK: code, or the
+							// @WORDWRAP@ that hands the rest to another call (which measures
+							// its own part, as do the calls for each line of printfile())
+							const char* end = NULL;
+							if (!(mode & P_NOATCODES)) {
+								end = strstr(str + l, "@BLOCK:");
+								const char* wrap = strstr(str + l, "@WORDWRAP@");
+								if (wrap != NULL && (end == NULL || wrap < end))
+									end = wrap;
+							}
+							std::string block(str + l, end == NULL ? strlen(str + l) : end - (str + l));
+							layout.block_width = MAX(layout.block_width, widest_line(block.c_str(), mode));
+							block_measured = true;
+						}
+						column_width = (uint)MIN(layout.block_width, width);
+						start = left + (area - column_width) / 2;
+					}
+					uint pad = 0;
+					if (line_width < column_width) {
+						switch (layout.align) {
+							case putmsg_layout::CENTER:
+								pad = (column_width - line_width) / 2;
+								break;
+							case putmsg_layout::RIGHT:
+								pad = column_width - line_width;
+								break;
+							case putmsg_layout::JUSTIFY:
+							{
+								// Not the last line of a paragraph (followed by a blank or
+								// indented line, or nothing), a quoted line or a short line
+								const char* next = str + l + eol;
+								if (*next == '\r')
+									next++;
+								if (*next == '\n')
+									next++;
+								const char* q = line.c_str();
+								SKIP_WHITESPACE(q);
+								const char* initials = q;
+								while (IS_ALPHA(*q) && q - initials < 3)
+									q++;
+								if (*next == '\0' || *next == '\r' || *next == '\n' || IS_WHITESPACE(*next)
+								    || *q == '>' || line_width * 3 < column_width * 2)
+									break;
+								just_gaps = word_gaps(this, line.c_str(), mode);
+								if (just_gaps > 0) {
+									justifying = true;
+									just_in_word = false;
+									just_gap = 0;
+									just_slack = column_width - line_width;
+								}
+								break;
+							}
+							default:
+								break;
+						}
+					}
+					if (start + pad > term->column)
+						term->cursor_right(start + pad - term->column);
+				}
 				if ((mode & P_INDENT) && term->column < col)
 					term->cursor_right(col - term->column);
 				else if ((mode & P_TRUNCATE) && term->column >= (cols - 1)) {
@@ -764,7 +1039,8 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 							break;
 						}
 						static const char* silent[] = { "@BARATTR@", "@BARATTR:", "@BARDEFAULT:", "@HINTHERE@", "@TRUNCATE@"
-							, "@TRUNCOFF@", "@80COLS@", "@QON@", "@STOP@", "@HOT@" };
+							, "@TRUNCOFF@", "@80COLS@", "@QON@", "@STOP@", "@HOT@"
+							, "@COLS:", "@MARGINS:", "@ALIGN:", "@BLOCK:" };
 						bool               found = false;
 						if (p[0] == CTRL_A && p[1] != 0) {
 							p += 2;
@@ -784,6 +1060,12 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 						if (!found)
 							break;
 					}
+					continue;
+				}
+				if ((i = (int)parse_layout_code(str + l, &layout)) > 0) {
+					if (strncmp(str + l, "@BLOCK:", 7) == 0)
+						block_measured = false;     // a new block
+					l += i;
 					continue;
 				}
 				if (memcmp(str + l, "@80COLS@", 8) == 0) {
@@ -981,8 +1263,10 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 				l += i;                   /* i is length of code string */
 				if (term->row > 0 && !was_tos && (sys_status & SS_ABORT) && !lines_printed)  /* Aborted at (auto) pause prompt (e.g. due to CLS)? */
 					clearabort();                /* Clear the abort flag (keep displaying the msg/file) */
-				if (i)                   /* if valid string, go to top */
+				if (i) {                 /* if valid string, go to top */
+					just_in_word = true;
 					continue;
+				}
 				if ((mode & P_TRUNCATE) && term->column >= (cols - 1)) {
 					l++;
 					continue;
@@ -1034,6 +1318,20 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 					continue;
 				uint atr = curatr;
 				outchar(str[l]);
+				if (justifying) {   // widen the gap after a word to fill the line
+					if (str[l] != ' ')
+						just_in_word = true;
+					else if (just_in_word) {
+						just_in_word = false;
+						if (just_gap < just_gaps) {
+							// spread evenly: gap n gets its share of the slack, rounded
+							uint extra = (just_gap + 1) * just_slack / just_gaps - just_gap * just_slack / just_gaps;
+							just_gap++;
+							for (uint n = 0; n < extra; ++n)
+								outchar(' ');
+						}
+					}
+				}
 				if (curatr != atr)   // We assume the attributes are retained between lines
 					attr(atr);
 			}

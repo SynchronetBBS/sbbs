@@ -54,7 +54,9 @@ char* sbbs_t::fgetline(char* s, size_t size, int cols, FILE* stream, int mode)
 		s[len++] = ch;
 		if (ch == '\n')
 			break;
-		if (cols && len >= (size_t)cols && (int)term->bstrlen(s, mode) >= cols) {
+		// An @-code is as wide as what it prints (a layout code: nothing)
+		if (cols && len >= (size_t)cols
+		    && ((mode & P_NOATCODES) ? term->bstrlen(s, mode) : widest_line(s, mode)) >= (size_t)cols) {
 			ch = fgetc(stream);
 			if (ch == '\r')
 				ch = fgetc(stream);
@@ -182,6 +184,7 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 		uint             org_line_delay = line_delay;
 		uint             tmpatr = curatr;
 		uint             orgcon = console;
+		putmsg_layout    org_layout = layout;   // each line is a putmsgfrag(): keep the file's layout between them
 
 		attr_sp = 0;    /* clear any saved attributes */
 		off_t*           offset = nullptr;
@@ -217,12 +220,53 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 
 		uint lncntr = 0; // term->lncntr doesn't increment for initial blank lines
 		ansiParser.reset();
+		layout = {};
 		int  cols = (mode & P_SEEK) ? term->cols : 0;
 		bool wordwrap = false; // each line after @WORDWRAP@ (and before @WRAPOFF@) is word-wrapped
+		// With P_SEEK, a line longer than the screen is read (and paged) a screen-width piece
+		// at a time, except a word-wrapped line, which is read whole to be wrapped as one.
+		// The display state at the start of each line in offset[] is kept, for seeking.
+		struct seek_state {
+			bool wordwrap;
+			putmsg_layout layout;
+		};
+		std::vector<seek_state> state;
+		auto wrap_toggle = [&](bool& ww, const char* s) {
+			if (mode & P_NOATCODES)
+				return;
+			const char* on = strstr(s, "@WORDWRAP@");
+			const char* off = strstr(s, "@WRAPOFF@");
+			if (on != NULL && (off == NULL || off < on))
+				ww = true;
+			else if (off != NULL)
+				ww = false;
+		};
+		// Reads the next line without displaying it, advancing 'st' past it
+		auto skip_line = [&](seek_state& st) {
+			if (fgetline(buf, (size_t)length + 1, st.wordwrap ? 0 : cols, stream, mode) == NULL)
+				return false;
+			if (!(mode & P_NOATCODES))
+				apply_layout_codes(buf, &st.layout);
+			wrap_toggle(st.wordwrap, buf);
+			return true;
+		};
+		// Records where line 'n' (the next to be added) starts, and the display state there
+		auto add_line = [&](size_t n, off_t pos, const seek_state& st) {
+			if (n != lines)     // known already (or not the next line)
+				return true;
+			++lines;
+			if ((offset = static_cast<off_t*>(realloc_or_free(offset, lines * sizeof *offset))) == nullptr) {
+				errormsg(WHERE, ERR_ALLOC, fpath, lines * sizeof *offset);
+				return false;
+			}
+			offset[n] = pos;
+			state.push_back(st);
+			return true;
+		};
 		while (!feof(stream) && !msgabort()) {
 			off_t o = ftello(stream);
 			bool  at_eof = false;
-			if (fgetline(buf, (size_t)length + 1, cols, stream, mode) == NULL) {
+			if (fgetline(buf, (size_t)length + 1, wordwrap ? 0 : cols, stream, mode) == NULL) {
 				if (!(mode & P_SEEK))
 					break;
 				// P_SEEK at EOF: fall through to the prompt (don't exit silently and don't
@@ -238,41 +282,61 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 						buf[len - 1] = '\0';   // keep a Ctrl-A code whole
 				}
 				truncnl(buf);
-				if ((mode & P_SEEK) && line == lines) {
-					++lines;
-					if ((offset = static_cast<off_t *>(realloc_or_free(offset, lines * sizeof *offset))) == nullptr) {
-						errormsg(WHERE, ERR_ALLOC, fpath, lines * sizeof *offset);
-						break;
-					}
-					offset[line] = o;
-				}
+				if ((mode & P_SEEK) && line == lines && !add_line(line, o, { wordwrap, layout }))
+					break;
 				if ((mode & P_UTF8) && (term->charset() != CHARSET_UTF8))
 					utf8_normalize_str(buf);
-				char result;
-				if (wordwrap && buf[0] != '\0') {
+				uint screen_lines = 1;
+				bool deferred = false;
+				if ((mode & P_SEEK) && wordwrap && buf[0] != '\0') {
+					// The screen lines the wrapped line takes: with too few left on this
+					// page, display it on the next one (after the prompt) instead
+					std::string text = std::string(buf) + "\r\n";
+					char*       wrapoff = (mode & P_NOATCODES) ? NULL : strstr(&text[0], "@WRAPOFF@");
+					if (wrapoff != NULL)
+						*wrapoff = '\0';
+					char*       wrapped = wrap_text(&text[0], mode, org_cols);
+					if (wrapped != NULL) {
+						screen_lines = 0;
+						for (const char* p = wrapped; *p != '\0'; ++p) {
+							if (*p == '\n')
+								++screen_lines;
+						}
+						if (wrapoff != NULL)
+							++screen_lines;
+						free(wrapped);
+					}
+					if (lncntr > 0 && lncntr + screen_lines > (uint)term->rows - 1) {
+						if (fseeko(stream, o, SEEK_SET) != 0) {
+							errormsg(WHERE, ERR_SEEK, fpath, static_cast<int>(o));
+							break;
+						}
+						--line;     // the line last displayed
+						deferred = true;
+					}
+				}
+				char result = '\0';
+				if (deferred)
+					lncntr = term->rows - 1;    // the page is full
+				else if (wordwrap && buf[0] != '\0') {
 					std::string wrap = std::string(buf) + "\r\n"; // wrapped lines end in CRLF
 					mode |= P_WORDWRAP;
 					result = putmsgfrag(wrap.data(), mode, org_cols, obj);
 					mode &= ~P_WORDWRAP;
 				} else
 					result = putmsgfrag(buf, mode, org_cols, obj);
-				if (!(mode & P_NOATCODES)) {
-					const char* on = strstr(buf, "@WORDWRAP@");
-					const char* off = strstr(buf, "@WRAPOFF@");
-					if (on != NULL && (off == NULL || off < on))
-						wordwrap = true;
-					else if (off != NULL)
-						wordwrap = false;
+				if (!deferred) {
+					wrap_toggle(wordwrap, buf);
+					if (result != '\0') // early-EOF?
+						break;
+					if (partial)
+						continue;
+					if (term->bstrlen(buf, mode) < 1 || term->column > 0)
+						term->newline();
+					lncntr += screen_lines;
 				}
-				if (result != '\0') // early-EOF?
-					break;
-				if (partial)
-					continue;
-				if (term->bstrlen(buf, mode) < 1 || term->column > 0)
-					term->newline();
-				++lncntr;
 			}
-			if ((mode & P_SEEK) && (at_eof || lncntr == term->rows - 1 || key == TERM_KEY_DOWN || key == '\r')) {
+			if ((mode & P_SEEK) && (at_eof || lncntr >= term->rows - 1 || key == TERM_KEY_DOWN || key == '\r')) {
 				size_t nextline = line;
 				bool   reprompt;
 				do {
@@ -317,22 +381,18 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 								errormsg(WHERE, ERR_SEEK, fpath, static_cast<int>(offset[lines - 1]));
 								break;
 							}
-							if (fgetline(buf, (size_t)length + 1, cols, stream, mode) == NULL)
+							seek_state st = state[lines - 1];
+							if (!skip_line(st))
 								break;
-							size_t lastline = lines - 1;
+							size_t     lastline = lines - 1;
 							while (!feof(stream) && !msgabort()) {
 								o = ftello(stream);
-								if (fgetline(buf, (size_t)length + 1, cols, stream, mode) == NULL)
+								seek_state at = st;
+								if (!skip_line(st))
 									break;
 								++lastline;
-								if (lastline >= lines) {
-									++lines;
-									if ((offset = static_cast<off_t*>(realloc_or_free(offset, lines * sizeof *offset))) == nullptr) {
-										errormsg(WHERE, ERR_ALLOC, fpath, lines * sizeof *offset);
-										break;
-									}
-									offset[lastline] = o;
-								}
+								if (!add_line(lastline, o, at))
+									break;
 							}
 							bputs(text[SeekingFileDone]);
 							if (lines <= term->rows - 1)
@@ -369,28 +429,24 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 							// line+1 if there's no prior match (e.g., user navigated manually since).
 							if (key == '/')
 								last_match = SIZE_MAX;
-							size_t scan_line = (key == '/') ? 0
+							size_t     scan_line = (key == '/') ? 0
 							                 : (last_match != SIZE_MAX) ? last_match + 1
 							                                            : line + 1;
 							bputs(text[SeekingFile]);
-							off_t  saved_pos = ftello(stream);
-							bool   found = false;
+							off_t      saved_pos = ftello(stream);
+							bool       found = false;
+							seek_state st = (scan_line < lines) ? state[scan_line] : seek_state{ wordwrap, layout };
 							if (scan_line < lines && fseeko(stream, offset[scan_line], SEEK_SET) != 0) {
 								errormsg(WHERE, ERR_SEEK, fpath, static_cast<int>(offset[scan_line]));
 								break;
 							}
 							while (!feof(stream) && !msgabort()) {
-								off_t scan_o = ftello(stream);
-								if (fgetline(buf, (size_t)length + 1, cols, stream, mode) == NULL)
+								off_t      scan_o = ftello(stream);
+								seek_state at = st;
+								if (!skip_line(st))
 									break;
-								if (scan_line >= lines) {
-									++lines;
-									if ((offset = static_cast<off_t*>(realloc_or_free(offset, lines * sizeof *offset))) == nullptr) {
-										errormsg(WHERE, ERR_ALLOC, fpath, lines * sizeof *offset);
-										break;
-									}
-									offset[scan_line] = scan_o;
-								}
+								if (!add_line(scan_line, scan_o, at))
+									break;
 								if (bool_expr_match(find_expr, buf)) {
 									found = true;
 									nextline = scan_line;
@@ -411,20 +467,14 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 								size_t target = scan_line;
 								bool   near_eof = false;
 								for (size_t i = 1; i < (size_t)(term->rows - 1); i++) {
-									off_t peek_o = ftello(stream);
-									if (fgetline(buf, (size_t)length + 1, cols, stream, mode) == NULL) {
+									off_t      peek_o = ftello(stream);
+									seek_state at = st;
+									if (!skip_line(st)) {
 										near_eof = true;
 										break;
 									}
-									size_t peek_line = scan_line + i;
-									if (peek_line >= lines) {
-										++lines;
-										if ((offset = static_cast<off_t*>(realloc_or_free(offset, lines * sizeof *offset))) == nullptr) {
-											errormsg(WHERE, ERR_ALLOC, fpath, lines * sizeof *offset);
-											break;
-										}
-										offset[peek_line] = peek_o;
-									}
+									if (!add_line(scan_line + i, peek_o, at))
+										break;
 								}
 								if (offset == nullptr)
 									break;
@@ -467,7 +517,8 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 									errormsg(WHERE, ERR_SEEK, fpath, static_cast<int>(offset[i]));
 									break;
 								}
-								if (fgetline(buf, (size_t)length + 1, cols, stream, mode) == NULL)
+								seek_state st = state[i];
+								if (!skip_line(st))
 									break;
 								if (strcasestr(buf, find_str) != NULL) {
 									found = true;
@@ -512,6 +563,8 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 						errormsg(WHERE, ERR_SEEK, fpath, static_cast<int>(offset[nextline]));
 						break;
 					}
+					wordwrap = state[nextline].wordwrap;
+					layout = state[nextline].layout;
 				}
 				line = nextline;
 			}
@@ -540,6 +593,7 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 		sys_status |= (sys_status_sav & (SS_PAUSEOFF | SS_PAUSEON | SS_EARLYPAUSE));
 
 		line_delay = org_line_delay;
+		layout = org_layout;
 	}
 
 	if ((mode & P_NOABORT || rip) && online == ON_REMOTE) {

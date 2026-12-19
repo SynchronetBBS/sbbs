@@ -689,7 +689,9 @@
 - Fix: a word-wrapped (`@WORDWRAP@`) display file measured each @-code by
   its name rather than what it prints, so a line with e.g. `@BBS@` could
   run past the edge of the screen and split a word; and a file printed a
-  line at a time (e.g. from a text section) word-wrapped only its first line
+  line at a time (e.g. from a text section) word-wrapped only its first line,
+  or when paged (e.g. with `;LIST`) wrapped each screen-wide piece of a long
+  line on its own and could scroll lines off the screen before the prompt
 - A new or changed password is masked as it's typed, except for the last
   character typed, which is shown until the next key or a one-second pause
   (it was shown in full before)
@@ -1410,6 +1412,10 @@
 - New lightbar hint @-codes: an `@HINT:cmd@text` line gives the item with
   that command a hint, and `@HINTHERE@` marks where the highlighted item's
   hint is shown (e.g. `@HINTHERE|L40@` for a 40-column field in a box)
+- New layout @-codes for display files: `@COLS:n@` (most columns of text),
+  `@MARGINS:left[,right]@`, `@ALIGN:LEFT|CENTER|RIGHT|JUSTIFY@` and
+  `@BLOCK:CENTER@` (center the text as a block); put them before
+  `@WORDWRAP@` to wrap to the narrower column (issue #1506)
 - `@CLEAR@` also drops the line break that follows codes which display
   nothing after it on the same line (e.g. `@BARATTR@`, Ctrl-A codes)
 - New `mnebar` color in `ctrl/attr.ini`: a selected mnemonic command word
