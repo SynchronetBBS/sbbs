@@ -217,8 +217,24 @@ object MainForm: TMainForm
           TabOrder = 5
           OnChange = EditChange
         end
+        object LanguageLabel: TLabel
+          Left = 312
+          Top = 168
+          Width = 53
+          Height = 21
+          AutoSize = False
+          Caption = 'Language'
+        end
+        object LanguageEdit: TEdit
+          Left = 368
+          Top = 168
+          Width = 57
+          Height = 21
+          TabOrder = 12
+          OnChange = EditChange
+        end
         object AddressGroupBox: TGroupBox
-          Left = 72
+          Left = 8
           Top = 160
           Width = 297
           Height = 73
@@ -899,7 +915,7 @@ object MainForm: TMainForm
             Left = 8
             Top = 24
             Width = 193
-            Height = 89
+            Height = 63
             OnClickCheck = EditChange
             Anchors = [akLeft, akTop, akRight]
             ItemHeight = 13
@@ -915,8 +931,30 @@ object MainForm: TMainForm
 			  'Mouse'
 			  'Delete/Backspace Swap'
               'Screen Pause'
-              'Spinning Cursor')
+              'Sound')
             TabOrder = 1
+          end
+          object AnimationLabel: TLabel
+            Left = 8
+            Top = 94
+            Width = 50
+            Height = 13
+            Caption = 'Animation'
+          end
+          object AnimationComboBox: TComboBox
+            Left = 64
+            Top = 90
+            Width = 137
+            Height = 21
+            Style = csDropDownList
+            Anchors = [akLeft, akTop, akRight]
+            ItemHeight = 13
+            Items.Strings = (
+              'Off'
+              'On'
+              'On, Spinning Cursor')
+            TabOrder = 2
+            OnChange = EditChange
           end
         end
         object LogonGroupBox: TGroupBox
@@ -1146,7 +1184,9 @@ object MainForm: TMainForm
               'Include Via/Routing Kludges'
 			  'Include Message-ID Kludges'
 			  'Include HEADERS.DAT File'
-			  'Include VOTING.DAT File')
+			  'Include VOTING.DAT File'
+              'Word-wrap Message Text'
+              'Include MIME-encoded Text')
             TabOrder = 0
           end
         end

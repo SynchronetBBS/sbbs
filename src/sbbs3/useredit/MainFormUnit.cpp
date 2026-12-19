@@ -174,6 +174,7 @@ void __fastcall TMainForm::GetUserData(int number)
     GetUserText(BirthDateEdit, user.birth);
 //    GetUserText(BirthDateEdit, format_birthdate(&cfg, user.birth, tmp, sizeof(tmp)));
     GetUserText(SexEdit, fields[USER_GENDER]);
+    GetUserText(LanguageEdit, user.lang);
 
     // Settings
     GetUserText(ProtocolEdit, fields[USER_PROT]);
@@ -198,8 +199,15 @@ void __fastcall TMainForm::GetUserData(int number)
 	TerminalCheckListBox->Checked[8] = user.misc & MOUSE;
 	TerminalCheckListBox->Checked[9] = user.misc & SWAP_DELETE;
     TerminalCheckListBox->Checked[10] = user.misc & UPAUSE;
-    TerminalCheckListBox->Checked[11] = user.misc & SPIN;
+    TerminalCheckListBox->Checked[11] = !(user.misc & NO_SOUND);
     TerminalCheckListBox->Tag = false;
+    if(user.misc & NOPAUSESPIN)
+        AnimationComboBox->ItemIndex = 0;   // Off
+    else if(user.misc & SPIN)
+        AnimationComboBox->ItemIndex = 2;   // On, Spinning Cursor
+    else
+        AnimationComboBox->ItemIndex = 1;   // On
+    AnimationComboBox->Tag = false;
 
     MessageCheckListBox->Checked[0] = user.misc & NETMAIL;
     MessageCheckListBox->Checked[1] = user.misc & CLRSCRN;
@@ -237,6 +245,8 @@ void __fastcall TMainForm::GetUserData(int number)
 	QWKCheckListBox->Checked[i++] = user.qwk & QWK_MSGID;
 	QWKCheckListBox->Checked[i++] = user.qwk & QWK_HEADERS;
 	QWKCheckListBox->Checked[i++] = user.qwk & QWK_VOTING;
+	QWKCheckListBox->Checked[i++] = user.qwk & QWK_WORDWRAP;
+	QWKCheckListBox->Checked[i++] = user.qwk & QWK_MIME;
     QWKCheckListBox->Tag = false;
 
     // Apply 'chat' bit-field
@@ -350,6 +360,7 @@ void __fastcall TMainForm::PutUserData(int number)
     PutUserText(BirthDateEdit, USER_BIRTH); // TODO
     PutUserText(ModemEdit, USER_CONNECTION);
     PutUserText(SexEdit, USER_GENDER);
+    PutUserText(LanguageEdit, USER_LANG);
     PutUserText(CommentEdit, USER_COMMENT);
 
 	PutUserText(ColsEdit, USER_COLS);
@@ -362,6 +373,7 @@ void __fastcall TMainForm::PutUserData(int number)
     if(ExpertCheckBox->Tag
         || LogonCheckListBox->Tag
         || TerminalCheckListBox->Tag
+        || AnimationComboBox->Tag
         || MessageCheckListBox->Tag
         || FileCheckListBox->Tag) {
         SetBit(ExpertCheckBox->Checked, user.misc, EXPERT);
@@ -377,7 +389,11 @@ void __fastcall TMainForm::PutUserData(int number)
 		SetBit( TerminalCheckListBox->Checked[8], user.misc, MOUSE);
 		SetBit( TerminalCheckListBox->Checked[9], user.misc, SWAP_DELETE);
         SetBit( TerminalCheckListBox->Checked[10], user.misc, UPAUSE);
-        SetBit( TerminalCheckListBox->Checked[11], user.misc, SPIN);
+        SetBit(!TerminalCheckListBox->Checked[11], user.misc, NO_SOUND);
+        if(AnimationComboBox->ItemIndex >= 0) {
+            SetBit(AnimationComboBox->ItemIndex == 0, user.misc, NOPAUSESPIN);
+            SetBit(AnimationComboBox->ItemIndex == 2, user.misc, SPIN);
+        }
 
         SetBit(MessageCheckListBox->Checked[0], user.misc, NETMAIL);
         SetBit(MessageCheckListBox->Checked[1], user.misc, CLRSCRN);
@@ -425,6 +441,8 @@ void __fastcall TMainForm::PutUserData(int number)
 		SetBit( QWKCheckListBox->Checked[i++], user.qwk, QWK_MSGID);
 		SetBit( QWKCheckListBox->Checked[i++], user.qwk, QWK_HEADERS);
 		SetBit( QWKCheckListBox->Checked[i++], user.qwk, QWK_VOTING);
+		SetBit( QWKCheckListBox->Checked[i++], user.qwk, QWK_WORDWRAP);
+		SetBit( QWKCheckListBox->Checked[i++], user.qwk, QWK_MIME);
 
         putuserqwk(&cfg, user.number, user.qwk);
     }
@@ -504,6 +522,7 @@ void __fastcall TMainForm::FormShow(TObject *Sender)
     CommentEdit->MaxLength = LEN_COMMENT;
     PasswordEdit->MaxLength = LEN_PASS;
     SexEdit->MaxLength = 1;
+    LanguageEdit->MaxLength = LEN_LANG;
 
     ScrollBar->Position = user.number;
     GetUserData(ScrollBar->Position);

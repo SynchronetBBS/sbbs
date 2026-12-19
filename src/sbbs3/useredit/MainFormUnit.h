@@ -113,6 +113,8 @@ __published:	// IDE-managed Components
     TGroupBox *TimeOnGroupBox;
     TCheckBox *ExpertCheckBox;
     TCheckListBox* TerminalCheckListBox;
+    TLabel* AnimationLabel;
+    TComboBox* AnimationComboBox;
     TCheckListBox* MessageCheckListBox;
     TCheckListBox* FileCheckListBox;
     TCheckListBox* LogonCheckListBox;
@@ -137,6 +139,8 @@ __published:	// IDE-managed Components
     TGroupBox *FileGroupBox;
     TGroupBox *QwkGroupBox;
     TGroupBox *AddressGroupBox;
+    TLabel *LanguageLabel;
+    TEdit *LanguageEdit;
     TStaticText *CreditsStaticText;
     TStaticText *FreeCreditsStaticText;
     TStaticText *UploadedBytesStaticText;
