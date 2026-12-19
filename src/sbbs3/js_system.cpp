@@ -710,9 +710,13 @@ static jsSyncPropertySpec js_system_doc_properties[] = {
 		    "additional domains in order; use `system.findstr(system.inet_domain_list, host)` to check "
 		    "whether a host name is one of this system's domains, and `User.can_send_from_domain()` to "
 		    "check whether a user may send from a domain") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
+	{   "shell",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	322
+	    , JSDOCSTR("Associative array of the configured command shells (read-only), using the internal "
+		    "code (as in `user.command_shell`) as index; the same objects as the elements of "
+		    "*shell_list*") JSDOCTYPE(JSDOC_TYPE_OBJECT)},
 	{   "shell_list",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	322
 	    , JSDOCSTR("Array of the configured command shells (read-only), in configuration order; "
-		    "see `system.shell_list` for the properties of each element") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
+		    "the same objects as the properties of *shell*") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
 	{0}
 };
 
@@ -3195,6 +3199,69 @@ static JSClass js_node_class = {
 			} \
 		}
 
+#ifndef JSDOOR
+// Defines system.shell (by internal code) and system.shell_list (in
+// configuration order), whose elements are the same objects
+static JSBool js_system_define_shells(JSContext* cx, JSObject* obj, scfg_t* cfg)
+{
+	JSBool    found;
+	JSObject* shell;
+	JSObject* shell_list;
+	jsval     val;
+
+	if (!JS_AlreadyHasOwnProperty(cx, obj, "shell_list", &found))
+		return JS_FALSE;
+	if (found)
+		return JS_TRUE;
+
+	if ((shell = JS_NewObject(cx, NULL, NULL, obj)) == NULL)
+		return JS_FALSE;
+	if ((shell_list = JS_NewArrayObject(cx, 0, NULL)) == NULL)
+		return JS_FALSE;
+	if (!JS_SetParent(cx, shell_list, obj))
+		return JS_FALSE;
+
+	for (int i = 0; i < cfg->total_shells; i++) {
+		shell_t*  cs = cfg->shell[i];
+		JSObject* shellobj;
+		JSString* js_code;
+		JSString* js_name;
+		JSString* js_ars;
+
+		if ((shellobj = JS_NewObject(cx, NULL, NULL, shell_list)) == NULL)
+			return JS_FALSE;
+		if ((js_code = JS_NewStringCopyZ(cx, cs->code)) == NULL
+		    || !JS_DefineProperty(cx, shellobj, "code", STRING_TO_JSVAL(js_code)
+		                          , NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY))
+			return JS_FALSE;
+		if ((js_name = JS_NewStringCopyZ(cx, cs->name)) == NULL
+		    || !JS_DefineProperty(cx, shellobj, "name", STRING_TO_JSVAL(js_name)
+		                          , NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY))
+			return JS_FALSE;
+		if ((js_ars = JS_NewStringCopyZ(cx, cs->arstr)) == NULL
+		    || !JS_DefineProperty(cx, shellobj, "ars", STRING_TO_JSVAL(js_ars)
+		                          , NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY))
+			return JS_FALSE;
+		if (!JS_DefineProperty(cx, shellobj, "settings", UINT_TO_JSVAL(cs->misc)
+		                       , NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY))
+			return JS_FALSE;
+		val = OBJECT_TO_JSVAL(shellobj);
+		if (!JS_SetElement(cx, shell_list, i, &val))
+			return JS_FALSE;
+		if (!JS_DefineProperty(cx, shell, cs->code, val
+		                       , NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY))
+			return JS_FALSE;
+	}
+	if (!JS_FreezeObject(cx, shell_list) || !JS_FreezeObject(cx, shell))
+		return JS_FALSE;
+	if (!JS_DefineProperty(cx, obj, "shell", OBJECT_TO_JSVAL(shell)
+	                       , NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY))
+		return JS_FALSE;
+	return JS_DefineProperty(cx, obj, "shell_list", OBJECT_TO_JSVAL(shell_list)
+	                         , NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY);
+}
+#endif
+
 static JSBool js_system_resolve(JSContext *cx, JSObject *obj, jsid id)
 {
 	char*     name = NULL;
@@ -3334,8 +3401,9 @@ static JSBool js_system_resolve(JSContext *cx, JSObject *obj, jsid id)
 			return JS_TRUE;
 	}
 
-	/* shell_list property */
-	if (name == NULL || strcmp(name, "shell_list") == 0) {
+	/* shell and shell_list properties, which share their elements */
+	if (name == NULL || strcmp(name, "shell") == 0 || strcmp(name, "shell_list") == 0) {
+		bool named = (name != NULL);
 		if (name)
 			free(name);
 
@@ -3343,47 +3411,9 @@ static JSBool js_system_resolve(JSContext *cx, JSObject *obj, jsid id)
 		if ((sys = (js_system_private_t*)js_GetClassPrivate(cx, obj, &js_system_class)) == NULL)
 			return JS_FALSE;
 
-		if ((newobj = JS_NewArrayObject(cx, 0, NULL)) == NULL)
+		if (!js_system_define_shells(cx, obj, sys->cfg))
 			return JS_FALSE;
-
-		if (!JS_SetParent(cx, newobj, obj))
-			return JS_FALSE;
-
-		if (!JS_DefineProperty(cx, obj, "shell_list", OBJECT_TO_JSVAL(newobj)
-		                       , NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY))
-			return JS_FALSE;
-
-		for (i = 0; i < sys->cfg->total_shells; i++) {
-			shell_t*  shell = sys->cfg->shell[i];
-			JSObject* shellobj;
-			JSString* js_code;
-			JSString* js_name;
-			JSString* js_ars;
-
-			if ((shellobj = JS_NewObject(cx, NULL, NULL, newobj)) == NULL)
-				return JS_FALSE;
-			if ((js_code = JS_NewStringCopyZ(cx, shell->code)) == NULL
-			    || !JS_DefineProperty(cx, shellobj, "code", STRING_TO_JSVAL(js_code)
-			                          , NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY))
-				return JS_FALSE;
-			if ((js_name = JS_NewStringCopyZ(cx, shell->name)) == NULL
-			    || !JS_DefineProperty(cx, shellobj, "name", STRING_TO_JSVAL(js_name)
-			                          , NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY))
-				return JS_FALSE;
-			if ((js_ars = JS_NewStringCopyZ(cx, shell->arstr)) == NULL
-			    || !JS_DefineProperty(cx, shellobj, "ars", STRING_TO_JSVAL(js_ars)
-			                          , NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY))
-				return JS_FALSE;
-			if (!JS_DefineProperty(cx, shellobj, "settings", UINT_TO_JSVAL(shell->misc)
-			                       , NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY))
-				return JS_FALSE;
-			val = OBJECT_TO_JSVAL(shellobj);
-			if (!JS_SetElement(cx, newobj, i, &val))
-				return JS_FALSE;
-		}
-		if (!JS_FreezeObject(cx, newobj))
-			return JS_FALSE;
-		if (name)
+		if (named)
 			return JS_TRUE;
 	}
 
@@ -3590,6 +3620,11 @@ void js_register_system_docs(jsdoc_registry_t* reg)
 	{
 		jsdoc_object_t obj = {"system.node_list", js_node_desc, 310, js_node_properties, NULL, NULL, NULL, NULL, 0, NULL};
 		obj.kind = JSDOC_KIND_ARRAY;
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"system.shell", "Associative array of the configured command shells (use internal code as index)", 322, NULL, NULL, NULL, NULL, NULL, 0, js_shell_doc_properties};
 
 		jsdoc_registry_add(reg, &obj);
 	}

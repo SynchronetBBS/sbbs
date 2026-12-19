@@ -2108,8 +2108,9 @@
   counted against the mailbox quota (issue #22)
 - New `User.can_send_from_domain()` method and `system.inet_domain_list`
   property (the system's Internet address, then the additional domains)
-- New `system.shell_list` property: the configured command shells
-  (`code`, `name`, `ars`, `settings`), in configuration order (issue #46)
+- New `system.shell` and `system.shell_list` properties: the configured
+  command shells (`code`, `name`, `ars`, `settings`) by internal code and
+  in configuration order (issue #46)
 - New read-only `server.max_inactivity` property: the server's idle
   limit in seconds (the terminal server's session limit; 0 for Services)
 - Fix: `MsgBase.save_msg()` and `save_msg_from_file()` given a recipient
