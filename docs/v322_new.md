@@ -1322,6 +1322,10 @@
   never displayed when the `text/menu` directory is a symbolic link
 - New `E` duration format (e.g. `@XFER_TIME:E@`, `@TLEFT:E@`): words down to
   the second, e.g. "1 minute 42 seconds"
+- New `H` duration format (e.g. `@TPERD:H@`): like `D`, but in hours at
+  most, e.g. "24 hours" rather than "1 day"
+- New `@INACTIVITY@` (with any duration format) shows how long a user may be
+  idle at a prompt before being disconnected, e.g. "15 minutes"
 - New `@CLEAR_NOPAUSE@` clears the screen without the automatic pause
   that `@CLS@` and `@CLEAR@` do when there is unread output on the screen
 - New `@RAINBOW:DEFAULT@` restores the configured rainbow colors after a

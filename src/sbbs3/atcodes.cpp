@@ -262,8 +262,23 @@ static const char* getpath(scfg_t* cfg, const char* path)
 #define DURATION_FULL_WORDS            'W' // 0 minutes   1 hour 30 minutes  4 days 4 hours 0 minutes
 #define DURATION_MINIMAL_WORDS         'D' // 0 minutes   1.5 hours          4.2 days
 #define DURATION_EXACT_WORDS           'E' // 0 seconds   1 hour 30 minutes  4 days 4 hours 0 minutes
+#define DURATION_HOURS_WORDS           'H' // 0 minutes   1.5 hours          100 hours
 #define DURATION_SECONDS               'S' // 0           5400               360000
 #define DURATION_MINUTES               'M' // 0           90                 6000
+
+// Minimal Words with hours as the largest unit (never days), e.g. "24 hours"
+static char* hours_words(uint minutes, char* str, size_t maxlen)
+{
+	if (minutes <= 60)
+		return minutes_to_str(minutes, str, maxlen, /* estimate: */ false, /* words: */ true);
+	char num[32];
+	snprintf(num, sizeof num, "%.1f", minutes / 60.0);
+	size_t len = strlen(num);
+	if (len > 2 && strcmp(num + len - 2, ".0") == 0)
+		num[len - 2] = '\0';
+	safe_snprintf(str, maxlen, "%s hour%s", num, strcmp(num, "1") == 0 ? "" : "s");
+	return str;
+}
 
 static char* duration(uint seconds, char* str, size_t maxlen, char fmt, char deflt)
 {
@@ -291,6 +306,8 @@ static char* duration(uint seconds, char* str, size_t maxlen, char fmt, char def
 			return minutes_to_str(seconds / 60, str, maxlen, /* estimate: */ true, /* words: */ true);
 		case DURATION_EXACT_WORDS:
 			return seconds_to_words(seconds, str, maxlen);
+		case DURATION_HOURS_WORDS:
+			return hours_words(seconds / 60, str, maxlen);
 		case DURATION_SECONDS:
 			snprintf(str, maxlen, "%u", seconds);
 			return str;
@@ -1745,6 +1762,9 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 	if (code_match(sp, "TPERC", &param))
 		return minutes(cfg.level_timepercall[useron.level], str, maxlen, param, DURATION_FULL_HHMM);
 	// ----------------------------------------------------------------------
+
+	if (code_match(sp, "INACTIVITY", &param))  // the user input inactivity hang-up
+		return duration(cfg.max_getkey_inactivity, str, maxlen, param, DURATION_EXACT_WORDS);
 
 	if (strcmp(sp, "MAXCALLS") == 0) {
 		safe_snprintf(str, maxlen, "%u", cfg.level_callsperday[useron.level]);
