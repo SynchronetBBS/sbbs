@@ -4478,9 +4478,14 @@ void node_thread(void* arg)
 					if (sbbs->cfg.mods_dir[0] == 0 || !fexistcase(str)) {
 						SAFEPRINTF2(str, "%s%s.bin", sbbs->cfg.exec_dir
 						            , sbbs->cfg.shell[sbbs->useron.shell]->code);
-						(void)fexistcase(str);
 					}
-					if ((file = sbbs->nopen(str, O_RDONLY)) == -1) {
+					if (!fexistcase(str)) { // neither .js nor .bin
+						SAFEPRINTF2(str, "%s%s.*", sbbs->cfg.exec_dir
+						            , sbbs->cfg.shell[sbbs->useron.shell]->code);
+						file = -1;
+					} else
+						file = sbbs->nopen(str, O_RDONLY);
+					if (file == -1) {
 						sbbs->errormsg(WHERE, ERR_OPEN, str, O_RDONLY);
 						sbbs->hangup();
 						break;
