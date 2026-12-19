@@ -96,7 +96,7 @@ char sbbs_t::putmsg(const char *buf, int mode, int org_cols, JSObject* obj)
 }
 
 // The length of the layout code (#1506) at 'p', or 0 if there isn't one there:
-// @WIDTH:n@, @MARGINS:l[,r]@, @ALIGN:LEFT|CENTER|RIGHT|JUSTIFY@ or @BLOCK:LEFT|CENTER@.
+// @WIDTH:n@, @MARGIN:l[,r]@, @ALIGN:LEFT|CENTER|RIGHT|JUSTIFY@ or @BLOCK:LEFT|CENTER@.
 // Applies it to 'layout', when not NULL.
 static size_t parse_layout_code(const char* p, sbbs_t::putmsg_layout* layout)
 {
@@ -110,8 +110,8 @@ static size_t parse_layout_code(const char* p, sbbs_t::putmsg_layout* layout)
 			layout->width = (uint)MIN(n, TERM_COLS_MAX);
 		return end + 1 - p;
 	}
-	if (strncmp(p, "@MARGINS:", 9) == 0 && IS_DIGIT(p[9])) {
-		ulong left = strtoul(p + 9, &end, 10);
+	if (strncmp(p, "@MARGIN:", 8) == 0 && IS_DIGIT(p[8])) {
+		ulong left = strtoul(p + 8, &end, 10);
 		ulong right = left;     // the right margin defaults to the left one
 		if (*end == ',') {
 			if (!IS_DIGIT(end[1]))
@@ -1040,7 +1040,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 						}
 						static const char* silent[] = { "@BARATTR@", "@BARATTR:", "@BARDEFAULT:", "@HINTHERE@", "@TRUNCATE@"
 							, "@TRUNCOFF@", "@80COLS@", "@QON@", "@STOP@", "@HOT@"
-							, "@WIDTH:", "@MARGINS:", "@ALIGN:", "@BLOCK:" };
+							, "@WIDTH:", "@MARGIN:", "@ALIGN:", "@BLOCK:" };
 						bool               found = false;
 						if (p[0] == CTRL_A && p[1] != 0) {
 							p += 2;

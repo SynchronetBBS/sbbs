@@ -883,7 +883,7 @@ public:
 	int  pulse_unused_color(unsigned period_ms = 1500, bool next = false);
 	unsigned pulse_next = 0;    // pulse_colors[] index unused_color(next) starts from
 	unsigned putmsg_depth = 0;
-	// The layout of the text putmsg() is displaying, set by @WIDTH:n@, @MARGINS:l[,r]@,
+	// The layout of the text putmsg() is displaying, set by @WIDTH:n@, @MARGIN:l[,r]@,
 	// @ALIGN:...@ and @BLOCK:...@ (#1506)
 	struct putmsg_layout {
 		enum alignment { LEFT, CENTER, RIGHT, JUSTIFY };
