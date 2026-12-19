@@ -324,6 +324,18 @@ if(novice_result.status == "added") {
 	if(novice_result.renamed)
 		printf("%s the SIMPLE command shell to Synchronet (Simple)\n"
 			, test ? "Would rename" : "Renamed");
+	require("userdefs.js", "USER_DELETED");
+	var simple_users = 0;
+	var last_user = system.lastuser;
+	for(var n = 1; n <= last_user; n++) {
+		var u = new User(n);
+		if(!(u.settings & USER_DELETED) && u.command_shell.toUpperCase() == "SIMPLE")
+			simple_users++;
+	}
+	if(simple_users)
+		printf("%u %s the SIMPLE command shell; to move them to NOVICE, run:\n"
+			+ "  jsexec allusers.js \"SHELL SIMPLE\" /SNOVICE\n"
+			, simple_users, simple_users == 1 ? "user has" : "users have");
 }
 else if(novice_result.status == "error")
 	alert(novice_result.message);
