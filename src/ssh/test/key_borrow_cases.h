@@ -97,7 +97,7 @@ key_borrow_case(bool authentication, bool reuse)
 		probe.reuse = reuse;
 		uint8_t success = SSH_MSG_USERAUTH_SUCCESS;
 		valid = send_packet(ctx.server, &success, 1, NULL) == 0;
-		int result = valid ? dssh_auth_publickey(ctx.client, "user", test_key_algo_name())
+		int result = valid ? dssh_auth_publickey(ctx.client, "user", test_key_algo_name(), false)
 		    : DSSH_ERROR_INIT;
 		valid = valid && result == DSSH_AUTH_SUCCESS;
 		uint8_t type = 0;

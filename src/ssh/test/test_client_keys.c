@@ -175,7 +175,7 @@ struct pair {
 	char expected[2][KEY_TEXT_SIZE];
 	dssh_key_algo_ctx contexts[2];
 	unsigned calls;
-	bool custom, fallback, valid;
+	bool custom, fallback, probe_first, valid;
 };
 
 static int
@@ -230,8 +230,13 @@ accept_key(const uint8_t *username, size_t user_length, const char *algorithm,
 {
 	struct pair *pair = opaque;
 	char actual[KEY_TEXT_SIZE];
-	unsigned attempt = pair->calls++;
-	if (attempt > 1 || !signed_request || user_length != 4 || memcmp(username, "user", 4) != 0
+	/* Reject the first key, then accept the replacement. In probe mode
+	 * only the replacement should ever arrive with a signature. */
+	unsigned call = pair->calls++;
+	unsigned attempt = call == 0 ? 0 : 1;
+	bool expect_signed = !pair->probe_first || call == 2;
+	if (call > (pair->probe_first ? 2U : 1U) || signed_request != expect_signed
+	    || user_length != 4 || memcmp(username, "user", 4) != 0
 	    || strcmp(algorithm, pair->algorithm) != 0 || !format_blob(actual, sizeof(actual), blob, length)
 	    || strcmp(actual, pair->expected[attempt]) != 0) {
 		pair->valid = false;
@@ -262,11 +267,18 @@ client_worker(void *opaque)
 	int ret = dssh_transport_handshake(sess);
 	if (ret == 0 && pair->custom) {
 		pair->contexts[0].fail_sign = true;
-		ret = dssh_auth_publickey(sess, "user", algorithm) == DSSH_ERROR_INIT ? 0 : -1;
+		ret = dssh_auth_publickey(sess, "user", algorithm, false) == DSSH_ERROR_INIT ? 0 : -1;
 		pair->contexts[0].fail_sign = false;
 	}
 	if (ret == 0)
-		ret = dssh_auth_publickey(sess, "user", algorithm) == DSSH_AUTH_CONTINUE ? 0 : -1;
+		ret = dssh_auth_publickey(sess, "user", algorithm, pair->probe_first);
+	if (ret == DSSH_AUTH_CONTINUE) {
+		char methods[16];
+		ret = dssh_auth_get_methods(sess, methods, sizeof(methods)) == sizeof("publickey")
+		    && strcmp(methods, "publickey") == 0 ? 0 : -1;
+	}
+	else
+		ret = -1;
 	if (ret == 0 && pair->custom) {
 		struct dssh_result_lease lease = { context_release, &pair->contexts[1] };
 		pair->contexts[1].bad_pub = true;
@@ -286,7 +298,7 @@ client_worker(void *opaque)
 		if (ret == 0 && strcmp(algorithm, "rsa-sha2-256") != 0) {
 			ret = dssh_session_clear_client_key(sess, algorithm);
 			if (ret == 0)
-				ret = dssh_auth_publickey(sess, "user", algorithm) == DSSH_ERROR_INIT ? 0 : -1;
+				ret = dssh_auth_publickey(sess, "user", algorithm, false) == DSSH_ERROR_INIT ? 0 : -1;
 		}
 		if (ret == 0)
 			ret = dssh_session_load_client_key_file(sess, algorithm, pair->replacement_file, NULL, NULL);
@@ -297,7 +309,7 @@ client_worker(void *opaque)
 			ret = dssh_session_clear_client_key(sess, algorithm);
 	}
 	if (ret == 0)
-		ret = dssh_auth_publickey(sess, "user", algorithm);
+		ret = dssh_auth_publickey(sess, "user", algorithm, pair->probe_first);
 	if (ret == 0)
 		ret = dssh_session_clear_client_key(sess, algorithm) == DSSH_ERROR_TOOLATE
 		    && dssh_session_generate_client_key(sess, algorithm, 256) == DSSH_ERROR_TOOLATE ? 0 : -1;
@@ -382,6 +394,7 @@ main(int argc, char **argv)
 	valid &= count >= 0 && (size_t)count < sizeof(public_file);
 	for (unsigned i = 0; i < 2 && valid; i++) {
 		ready[i] = init_pair(&pairs[i], algorithm, custom);
+		pairs[i].probe_first = i == 0 ? DSSH_AUTH_PUBLICKEY_DIRECT : DSSH_AUTH_PUBLICKEY_PROBE_FIRST;
 		valid = ready[i];
 		if (!valid)
 			break;
@@ -446,13 +459,14 @@ main(int argc, char **argv)
 	}
 	for (unsigned i = 0; i < 2; i++) {
 		if (ready[i]) {
-			valid &= pairs[i].valid && pairs[i].calls == 2;
+			valid &= pairs[i].valid && pairs[i].calls == (pairs[i].probe_first ? 3U : 2U);
 			dssh_session_cleanup(pairs[i].client);
 			dssh_session_cleanup(pairs[i].server);
 			mock_io_free(&pairs[i].io);
 			if (custom)
 				valid &= pairs[i].contexts[0].releases == 1 && pairs[i].contexts[1].releases == 1
-				    && pairs[i].contexts[0].signatures == 2 && pairs[i].contexts[1].signatures == 1
+				    && pairs[i].contexts[0].signatures == (pairs[i].probe_first ? 1U : 2U)
+				    && pairs[i].contexts[1].signatures == 1
 				    && pairs[i].contexts[0].valid && pairs[i].contexts[1].valid;
 		}
 		if (saved[i])

@@ -657,7 +657,7 @@ main(int argc, char **argv)
 		stage = "authentication";
 		struct dssh_auth_server_cbs callbacks = {
 		    .methods_str = "publickey", .publickey_cb = authorize, .cbdata = &auth };
-		ret = client ? dssh_auth_publickey(session, auth.user, "rsa-sha2-256") :
+		ret = client ? dssh_auth_publickey(session, auth.user, "rsa-sha2-256", false) :
 		    dssh_auth_server(session, &callbacks, NULL, NULL);
 		if (ret == 0 && !client && !auth.signed_auth)
 			ret = DSSH_ERROR_INVALID;

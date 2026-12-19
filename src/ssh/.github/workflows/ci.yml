@@ -135,9 +135,17 @@ jobs:
             --output-on-failure --no-tests=error
 
   windows:
-    name: Windows tests (OpenSSL)
+    name: Windows tests (${{ matrix.crypto }})
     runs-on: windows-2022
-    timeout-minutes: 30
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - crypto: OpenSSL
+            port: openssl
+          - crypto: Botan
+            port: botan
 
     steps:
       - name: Check out repository
@@ -154,13 +162,13 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: ${{ runner.temp }}\vcpkg-cache
-          key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ steps.vcpkg-version.outputs.commit }}-openssl-x64-windows
+          key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ steps.vcpkg-version.outputs.commit }}-${{ matrix.port }}-x64-windows
 
-      - name: Install OpenSSL
+      - name: Install ${{ matrix.crypto }}
         env:
           VCPKG_BINARY_SOURCES: 'clear;files,${{ runner.temp }}\vcpkg-cache,readwrite'
         run: |
-          vcpkg install openssl:x64-windows
+          vcpkg install ${{ matrix.port }}:x64-windows
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows/bin" |
             Out-File -FilePath $env:GITHUB_PATH -Append
@@ -170,13 +178,13 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: ${{ runner.temp }}\vcpkg-cache
-          key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ steps.vcpkg-version.outputs.commit }}-openssl-x64-windows
+          key: ${{ steps.cache-vcpkg.outputs.cache-primary-key }}
 
       - name: Configure
         run: >-
           cmake -S . -B build -A x64
           -DDEUCESSH_BUILD_TESTS=ON
-          -DDEUCESSH_CRYPTO_BACKEND=OpenSSL
+          -DDEUCESSH_CRYPTO_BACKEND=${{ matrix.crypto }}
           -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
 
       - name: Build
@@ -192,7 +200,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: windows-test-results
+          name: windows-test-results-${{ matrix.port }}
           path: |
             ${{ runner.temp }}/windows-tests.xml
             build/Testing/Temporary/LastTest.log

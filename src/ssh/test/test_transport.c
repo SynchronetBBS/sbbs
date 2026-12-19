@@ -6212,7 +6212,7 @@ test_auth_control_reply_errors(void)
 		else if (mode == 4)
 			ret = auth_kbi_impl(receiver, "user", unused_control_prompt, NULL);
 		else
-			ret = auth_publickey_impl(receiver, "user", test_key_algo_name());
+			ret = auth_publickey_impl(receiver, "user", test_key_algo_name(), false);
 		control_tx_failure = NULL;
 		ASSERT_ERR(ret, DSSH_ERROR_INIT);
 		ASSERT_EQ_U(failure.calls, failure.fail_at + 1);
@@ -6463,7 +6463,7 @@ test_auth_client_unknown_messages(void)
 		else if (method == 2)
 			ret = auth_kbi_impl(ctx.client, "user", unused_control_prompt, NULL);
 		else
-			ret = auth_publickey_impl(ctx.client, "user", test_key_algo_name());
+			ret = auth_publickey_impl(ctx.client, "user", test_key_algo_name(), false);
 		ASSERT_OK(ret);
 		ASSERT_FALSE(dssh_session_is_terminated(ctx.client));
 		ASSERT_TRUE(ctx.client->auth_service_requested);

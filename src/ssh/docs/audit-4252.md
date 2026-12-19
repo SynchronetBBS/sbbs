@@ -339,10 +339,11 @@ character filtering for display is the application's responsibility.
 > authentication.
 
 **CONFORMS** — `dssh_auth_publickey()` implements client-side
-public key authentication.  It signs the session-bound authentication
-data per RFC 4252 s7 (session_id + USERAUTH_REQUEST fields) using
-the key algorithm's `sign()` callback, and sends the signed request.
-Supports any registered key algorithm (`ssh-ed25519`, `rsa-sha2-256`).
+public key authentication. The caller can sign directly or send an unsigned
+offer first. In the latter case, the client requires an exact echo of the
+algorithm name and key blob in `SSH_MSG_USERAUTH_PK_OK` before signing.
+Both paths sign the session ID and USERAUTH_REQUEST fields with the signature
+flag set to TRUE. Only the signed request can complete authentication.
 
 ### 7-2
 > All implementations **MUST** support this method.
@@ -371,7 +372,9 @@ Supports any registered key algorithm (`ssh-ed25519`, `rsa-sha2-256`).
 > The server **MUST** respond to this message with either
 > SSH_MSG_USERAUTH_FAILURE or [SSH_MSG_USERAUTH_PK_OK].
 
-**APPLICATION** — Server-side responsibility.
+**CONFORMS** — For an unsigned offer, the server sends PK_OK with the
+offered algorithm and key when the application accepts the key. Rejection
+produces USERAUTH_FAILURE.
 
 ### 7-7
 > When the server receives this message, it **MUST** check whether the

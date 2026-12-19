@@ -337,6 +337,10 @@ DSSH_PUBLIC int dssh_auth_set_banner(dssh_session sess, const char *message, con
 /* ================================================================
  * Client-side authentication
  * ================================================================ */
+/* Optional names for the probe_first argument. */
+#define DSSH_AUTH_PUBLICKEY_DIRECT      false
+#define DSSH_AUTH_PUBLICKEY_PROBE_FIRST true
+
 /*
  * Authenticate with a public key (RFC 4252 s7).
  * Uses this session's key for algo_name, falling back to the registered global
@@ -347,10 +351,16 @@ DSSH_PUBLIC int dssh_auth_set_banner(dssh_session sess, const char *message, con
  * algorithm (e.g., "ssh-ed25519", "rsa-sha2-256"). The application selects
  * method/key order through explicit authentication calls; there is no implicit
  * none probe. It can replace/clear a local key between unsuccessful attempts.
+ *
+ * With probe_first false, sign and send the request immediately. With true,
+ * offer the public key without a signature first. Only a PK_OK echoing the
+ * offered algorithm and key triggers signing and a second request. A rejected
+ * offer returns DSSH_AUTH_CONTINUE without calling the signer.
  * Uses the common client authentication outcomes above. A refused credential
  * attempt returns DSSH_AUTH_CONTINUE; operation errors are negative.
  */
-DSSH_PUBLIC int dssh_auth_publickey(dssh_session sess, const char *username, const char *algo_name) DSSH_ABI(dssh_auth_publickey);
+DSSH_PUBLIC int dssh_auth_publickey(dssh_session sess, const char *username, const char *algo_name,
+    bool probe_first) DSSH_ABI(dssh_auth_publickey);
 
 #ifdef __cplusplus
 }

@@ -61,7 +61,7 @@ receive_entry_check(dssh_session sess, unsigned kind, bool scoped)
 			ret = dssh_auth_keyboard_interactive(sess, "u", receive_entry_kbi, NULL);
 			break;
 		case 4:
-			ret = dssh_auth_publickey(sess, "u", test_key_algo_name());
+			ret = dssh_auth_publickey(sess, "u", test_key_algo_name(), false);
 			break;
 		case 5:
 			ret = dssh_auth_server(sess, &cbs, username, &size);

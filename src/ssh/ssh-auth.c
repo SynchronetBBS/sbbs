@@ -1848,8 +1848,49 @@ dssh_auth_keyboard_interactive(struct dssh_session_s *sess, const char *username
 	return ret;
 }
 
+/* During a probe, zero means the server echoed both offered SSH strings.
+ * Only the final signed exchange can complete authentication. */
+static int
+recv_publickey_reply(struct dssh_session_s *sess, const uint8_t *offer, size_t offer_len)
+{
+	int res;
+	uint8_t  msg_type;
+	uint8_t *payload;
+	size_t   payload_len;
+
+	for (;;) {
+		res = recv_packet(sess, &msg_type, &payload, &payload_len);
+		if (res < 0)
+			return res;
+		if (msg_type == SSH_MSG_USERAUTH_BANNER) {
+			res = handle_banner(sess, payload, payload_len);
+			if (res < 0)
+				return res;
+			continue;
+		}
+		if (msg_type == SSH_MSG_USERAUTH_SUCCESS) {
+			if (offer != NULL)
+				return DSSH_ERROR_PARSE;
+			return auth_success_result(sess, payload_len);
+		}
+		if (msg_type == SSH_MSG_USERAUTH_PK_OK && offer != NULL) {
+			/* Compare the exact encoding, including both length fields. */
+			if (payload_len == 0 || payload_len - 1 != offer_len
+			    || memcmp(&payload[1], offer, offer_len) != 0)
+				return DSSH_ERROR_PARSE;
+			return 0;
+		}
+		if (msg_type == SSH_MSG_USERAUTH_FAILURE)
+			return auth_failure_result(sess, payload, payload_len);
+		res = send_unimplemented(sess, sess->trans.last_rx_seq);
+		if (res < 0)
+			return res;
+	}
+}
+
 DSSH_TESTABLE int
-auth_publickey_impl(struct dssh_session_s *sess, const char *username, const char *algo_name)
+auth_publickey_impl(struct dssh_session_s *sess, const char *username, const char *algo_name,
+    bool probe_first)
 {
 	{
 		int svc = ensure_auth_service(sess);
@@ -1921,13 +1962,29 @@ auth_publickey_impl(struct dssh_session_s *sess, const char *username, const cha
 	size_t request_start = sp;
 	sp += build_userauth_request(&sign_data[sp], username, ulen, method_publickey,
 	    DSSH_STRLEN(method_publickey));
-	sign_data[sp++] = 1; /* TRUE */
+	size_t signature_flag = sp;
+	sign_data[sp++] = probe_first ? 0 : 1;
 	DSSH_PUT_U32((uint32_t)alen, sign_data, &sp);
 	memcpy(&sign_data[sp], algo_name, alen);
 	sp += alen;
 	DSSH_PUT_U32((uint32_t)pubkey_len, sign_data, &sp);
 	memcpy(&sign_data[sp], pubkey_buf, pubkey_len);
 	sp += pubkey_len;
+
+	if (probe_first) {
+		/* Reuse the captured request, omitting the session ID. Only the
+		 * signature flag changes between the offer and the signed prefix. */
+		res = send_packet(sess, &sign_data[request_start], sp - request_start, NULL);
+		if (res == 0) {
+			size_t offer_start = signature_flag + 1;
+			res = recv_publickey_reply(sess, &sign_data[offer_start], sp - offer_start);
+		}
+		if (res != 0) {
+			free(sign_data);
+			return res;
+		}
+		sign_data[signature_flag] = 1;
+	}
 
 	/* Sign the data */
 	struct dssh_bytes_result signature = {0};
@@ -1987,33 +2044,12 @@ auth_publickey_impl(struct dssh_session_s *sess, const char *username, const cha
 	if (res < 0)
 		return res;
 
-	/* Wait for response */
-	uint8_t  msg_type;
-	uint8_t *payload;
-	size_t   payload_len;
-
-	for (;;) {
-		res = recv_packet(sess, &msg_type, &payload, &payload_len);
-		if (res < 0)
-			return res;
-		if (msg_type == SSH_MSG_USERAUTH_BANNER) {
-			res = handle_banner(sess, payload, payload_len);
-			if (res < 0)
-				return res;
-			continue;
-		}
-		if (msg_type == SSH_MSG_USERAUTH_SUCCESS)
-			return auth_success_result(sess, payload_len);
-		if (msg_type == SSH_MSG_USERAUTH_FAILURE)
-			return auth_failure_result(sess, payload, payload_len);
-		res = send_unimplemented(sess, sess->trans.last_rx_seq);
-		if (res < 0)
-			return res;
-	}
+	return recv_publickey_reply(sess, NULL, 0);
 }
 
 DSSH_PUBLIC int
-dssh_auth_publickey(struct dssh_session_s *sess, const char *username, const char *algo_name)
+dssh_auth_publickey(struct dssh_session_s *sess, const char *username, const char *algo_name,
+    bool probe_first)
 {
 	if (sess != NULL && (dssh_io_callback_active(sess) || dssh_setup_callback_active(sess)))
 		return DSSH_ERROR_INVALID;
@@ -2025,7 +2061,7 @@ dssh_auth_publickey(struct dssh_session_s *sess, const char *username, const cha
 	struct dssh_session_scope scope;
 
 	session_scope_enter(&scope, sess);
-	ret = auth_check_terminated(sess, auth_publickey_impl(sess, username, algo_name));
+	ret = auth_check_terminated(sess, auth_publickey_impl(sess, username, algo_name, probe_first));
 
 	if (ret == 0)
 		sess->auth_complete = true;

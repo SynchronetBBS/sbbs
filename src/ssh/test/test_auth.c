@@ -449,7 +449,7 @@ auth_client_thread(void *arg)
 		}
 		else if (a->do_publickey) {
 			a->result = dssh_auth_publickey(sess,
-			    a->username, a->algo_name);
+			    a->username, a->algo_name, false);
 			if (a->result == 0)
 				return 0;
 		}
@@ -2098,11 +2098,7 @@ test_auth_server_password_change(void)
  *
  * Client sends publickey with has_sig=FALSE (probe).
  * Server responds with PK_OK.
- * Client then sends the real signed request.
- *
- * The existing test_auth_server_publickey_accept uses
- * dssh_auth_publickey() which sends has_sig=TRUE directly.
- * This test manually sends the probe first.
+ * Inspect the banner and PK_OK independently of the client API.
  * ================================================================ */
 
 static const char publickey_probe_banner[] = "Public key accepted\r\n";
@@ -2231,9 +2227,7 @@ test_auth_server_publickey_probe(void)
 		ASSERT_EQ(msg_type, SSH_MSG_USERAUTH_PK_OK);
 	}
 
-	/* Now send the real signed request using dssh_auth_publickey.
-	 * But auth service is already requested so we need to set
-	 * the flag.  Instead, just close and verify probe was seen. */
+	/* End this exchange after the unsigned offer. */
 	mock_io_close_c2s(&ctx.io);
 	mock_io_close_s2c(&ctx.io);
 	thrd_join(st, NULL);
@@ -6666,7 +6660,7 @@ test_client_publickey_no_key(void)
 	/* Try publickey auth with an algo name that doesn't exist.
 	 * find_key_algo returns NULL -> line 971 */
 	int res = dssh_auth_publickey(ctx.client,
-	    "user", "nonexistent-algo");
+	    "user", "nonexistent-algo", false);
 	ASSERT_EQ(res, DSSH_ERROR_INIT);
 
 	mock_io_close_c2s(&ctx.io);
@@ -6723,7 +6717,7 @@ test_client_publickey_pubkey_fail(void)
 
 	ctx.client->auth_service_requested = true;
 
-	int res = dssh_auth_publickey(ctx.client, "user", algo);
+	int res = dssh_auth_publickey(ctx.client, "user", algo, false);
 
 	/* Restore */
 	ka->pubkey = saved_pubkey;
@@ -6759,7 +6753,7 @@ test_client_publickey_sign_fail(void)
 
 	ctx.client->auth_service_requested = true;
 
-	int res = dssh_auth_publickey(ctx.client, "user", algo);
+	int res = dssh_auth_publickey(ctx.client, "user", algo, false);
 
 	/* Restore */
 	ka->sign = saved_sign;
@@ -6807,7 +6801,7 @@ test_client_publickey_send_fail(void)
 	mock_io_close_c2s(&ctx.io);
 
 	int res = dssh_auth_publickey(ctx.client, "user",
-	    test_key_algo_name());
+	    test_key_algo_name(), false);
 	ASSERT_TRUE(res < 0);
 
 	mock_io_close_s2c(&ctx.io);
@@ -6890,7 +6884,7 @@ test_client_publickey_recv_fail(void)
 	ASSERT_EQ(mres, DSSH_AUTH_CONTINUE);
 
 	int res = dssh_auth_publickey(ctx.client, "user",
-	    test_key_algo_name());
+	    test_key_algo_name(), false);
 
 	mock_io_close_c2s(&ctx.io);
 	mock_io_close_s2c(&ctx.io);
@@ -6998,7 +6992,7 @@ test_client_publickey_banner(void)
 	ASSERT_EQ(mres, DSSH_AUTH_CONTINUE);
 
 	int res = dssh_auth_publickey(ctx.client, "user",
-	    test_key_algo_name());
+	    test_key_algo_name(), false);
 
 	mock_io_close_c2s(&ctx.io);
 	mock_io_close_s2c(&ctx.io);
@@ -7717,7 +7711,7 @@ test_server_send_fail_pk_success(void)
 
 	/* Client: publickey auth -- server will close pipe before responding */
 	int res = dssh_auth_publickey(ctx.client, "user",
-	    test_key_algo_name());
+	    test_key_algo_name(), false);
 
 	mock_io_close_c2s(&ctx.io);
 	mock_io_close_s2c(&ctx.io);
@@ -9468,7 +9462,7 @@ test_dclient_pk_no_sign(void)
 	}
 
 	int res = auth_publickey_impl(ctx.client, "user",
-	    "nonexistent-algo-name");
+	    "nonexistent-algo-name", false);
 	ASSERT_EQ(res, DSSH_ERROR_INIT);
 
 	mock_io_close_c2s(&ctx.io);
@@ -9503,7 +9497,7 @@ test_dclient_pk_alloc_fail(void)
 		}
 
 		dssh_test_alloc_fail_after(n);
-		int res = auth_publickey_impl(ctx.client, "user", algo);
+		int res = auth_publickey_impl(ctx.client, "user", algo, false);
 		dssh_test_alloc_reset();
 
 		mock_io_close_c2s(&ctx.io);
@@ -9580,7 +9574,7 @@ pk_client_thread(void *arg)
 {
 	struct pk_client_arg *a = arg;
 	dssh_test_alloc_exclude_thread();
-	a->result = dssh_auth_publickey(a->client, "user", a->algo);
+	a->result = dssh_auth_publickey(a->client, "user", a->algo, false);
 	return 0;
 }
 
@@ -10796,11 +10790,11 @@ test_auth_kbi_null(void)
 static int
 test_auth_publickey_null(void)
 {
-	ASSERT_EQ(dssh_auth_publickey(NULL, NULL, NULL),
+	ASSERT_EQ(dssh_auth_publickey(NULL, NULL, NULL, false),
 	    DSSH_ERROR_INVALID);              /* algo_name == NULL */
-	ASSERT_EQ(dssh_auth_publickey(NULL, NULL, "ssh-ed25519"),
+	ASSERT_EQ(dssh_auth_publickey(NULL, NULL, "ssh-ed25519", false),
 	    DSSH_ERROR_INVALID);              /* username == NULL */
-	ASSERT_EQ(dssh_auth_publickey(NULL, "user", "ssh-ed25519"),
+	ASSERT_EQ(dssh_auth_publickey(NULL, "user", "ssh-ed25519", false),
 	    DSSH_ERROR_INVALID);              /* sess == NULL */
 	return TEST_PASS;
 }
@@ -11498,7 +11492,7 @@ test_dclient_pk_no_key(void)
 	const char *no_key_algo = test_using_rsa()
 	    ? "ssh-ed25519" : "rsa-sha2-256";
 
-	int res = auth_publickey_impl(ctx.client, "user", no_key_algo);
+	int res = auth_publickey_impl(ctx.client, "user", no_key_algo, false);
 	ASSERT_EQ(res, DSSH_ERROR_INIT);
 
 	mock_io_close_c2s(&ctx.io);
@@ -11601,7 +11595,7 @@ test_dclient_pk_banner_in_response(void)
 		return TEST_FAIL;
 	}
 
-	int res = auth_publickey_impl(ctx.client, "user", algo);
+	int res = auth_publickey_impl(ctx.client, "user", algo, false);
 	ASSERT_EQ(res, 0);
 
 	mock_io_close_c2s(&ctx.io);
@@ -11700,7 +11694,7 @@ test_dclient_pk_banner_parse_error(void)
 		return TEST_FAIL;
 	}
 
-	int res = auth_publickey_impl(ctx.client, "user", algo);
+	int res = auth_publickey_impl(ctx.client, "user", algo, false);
 	/* Reject incomplete framing even when no banner callback is set. */
 	ASSERT_EQ(res, DSSH_ERROR_PARSE);
 
@@ -12642,6 +12636,7 @@ static struct dssh_test_entry tests[] = {
 	{ "auth/server/request_results", test_auth_request_results },
 	{ "auth/post_success/direct", test_auth_post_success_direct },
 	{ "auth/post_success/wire", test_auth_post_success_wire },
+	{ "auth/publickey/probe_replies", test_auth_publickey_probe_replies },
 	{ "auth/continuation/snapshots", test_auth_continuation_snapshots },
 	{ "auth/continuation/storage", test_auth_continuation_storage },
 	{ "auth/kbi/prompt_counts", test_kbi_prompt_counts },

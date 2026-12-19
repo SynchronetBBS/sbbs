@@ -1273,7 +1273,8 @@ ssh_connect(struct bbslist *bbs)
 	struct kbi_ctx kctx = { .bbs = bbs, .used_saved_pw = false };
 	auth_rc = dssh_auth_begin(ssh_session, username);
 	if (auth_offers_method(&auth_rc, "publickey"))
-		auth_rc = dssh_auth_publickey(ssh_session, username, "ssh-ed25519");
+		auth_rc = dssh_auth_publickey(ssh_session, username, "ssh-ed25519",
+		    DSSH_AUTH_PUBLICKEY_DIRECT);
 	if (password[0] && auth_offers_method(&auth_rc, "password"))
 		auth_rc = dssh_auth_password(ssh_session, username, password, NULL, NULL);
 	for (int tries = 0; tries < 3 && auth_offers_method(&auth_rc, "password"); tries++) {

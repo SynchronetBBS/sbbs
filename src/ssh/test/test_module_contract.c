@@ -756,7 +756,7 @@ test_auth_client_results(void)
 					sess->trans.session_id_sz = 1;
 					sess->handshake_complete = true;
 					sess->auth_service_requested = true;
-					int ret = dssh_auth_publickey(sess, "user", "contract-key");
+					int ret = dssh_auth_publickey(sess, "user", "contract-key", false);
 					int expected = stages[i] <= 2 && variant == 0 ? DSSH_ERROR_INIT : DSSH_ERROR_INVALID;
 					unsigned signatures = stages[i] == 2 || stages[i] >= 8 ? 1U : 0U;
 					valid = ret == expected && fixture.writes == 0

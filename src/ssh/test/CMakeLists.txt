@@ -1,3 +1,11 @@
+# Windows tests are C-only, but linking the static Botan backend selects
+# the C++ linker. Visual Studio then evaluates target-wide COMPILE_LANGUAGE
+# expressions as CXX, dropping the C11 atomics option from these C sources.
+if(CMAKE_C_COMPILER_ID STREQUAL "MSVC" AND CMAKE_GENERATOR MATCHES "^Visual Studio"
+    AND DEUCESSH_CRYPTO_BACKEND STREQUAL "Botan")
+	add_compile_options(/experimental:c11atomics)
+endif()
+
 # Keep exit status authoritative while also requiring the fixture's result text.
 function(dssh_add_output_test name target required_output)
 	set(command "$<TARGET_FILE:${target}>" ${ARGN})
@@ -1939,6 +1947,7 @@ target_link_libraries(dssh_test_auth PRIVATE dssh_mock_io dssh_mock_comp)
 target_sources(dssh_test_auth PRIVATE password_result_provider.c kbi_result_provider.c signature_result_provider.c)
 set(AUTH_TESTS
 	auth/post_success/direct auth/post_success/wire
+	auth/publickey/probe_replies
 	auth/continuation/snapshots
 	auth/continuation/storage
 	auth/kbi/prompt_counts

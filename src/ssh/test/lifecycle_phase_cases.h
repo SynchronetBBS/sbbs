@@ -37,7 +37,7 @@ lifecycle_phase_call(dssh_session sess, unsigned operation)
 	case 3:
 		return dssh_auth_keyboard_interactive(sess, "user", test_kbi_prompt_cb, &kbi);
 	case 4:
-		return dssh_auth_publickey(sess, "user", "ssh-ed25519");
+		return dssh_auth_publickey(sess, "user", "ssh-ed25519", false);
 	case 5:
 		return dssh_auth_server(sess, &cbs, NULL, NULL);
 	default:
@@ -222,7 +222,7 @@ test_lifecycle_progression(void)
 				}
 			}
 			else if (mode == 2)
-				ret = dssh_auth_publickey(ctx.client, "user", test_key_algo_name());
+				ret = dssh_auth_publickey(ctx.client, "user", test_key_algo_name(), false);
 			else {
 				struct test_kbi_cbdata kbi = { .response = "answer" };
 				ret = dssh_auth_keyboard_interactive(ctx.client, "user", test_kbi_prompt_cb, &kbi);

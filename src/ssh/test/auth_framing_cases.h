@@ -134,7 +134,7 @@ auth_frame_client(unsigned method, const uint8_t *packet, size_t length, struct 
 		else if (method == 2)
 			ret = auth_kbi_impl(ctx.client, "user", auth_frame_prompt, probe);
 		else
-			ret = auth_publickey_impl(ctx.client, "user", test_key_algo_name());
+			ret = auth_publickey_impl(ctx.client, "user", test_key_algo_name(), false);
 	}
 	probe->output_preserved = strcmp(methods, "unchanged") == 0;
 	probe->tx_released = !tx_owner_is_current(ctx.client);

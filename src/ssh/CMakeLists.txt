@@ -28,14 +28,30 @@ set(DEUCESSH_CRYPTO_BACKEND "" CACHE STRING
 set_property(CACHE DEUCESSH_CRYPTO_BACKEND
 	PROPERTY STRINGS "" "Botan" "OpenSSL")
 
-if(DEUCESSH_CRYPTO_BACKEND STREQUAL "")
-	# Auto-detect: try Botan first, then OpenSSL
+# A parent may supply an imported target before Botan is installed.
+# Otherwise keep pkg-config discovery and fall back to the shared library's
+# CMake package, which vcpkg provides on Windows without a pkg-config tool.
+set(DSSH_BOTAN_TARGET "${BOTAN3_VENDORED_TARGET}")
+if((DEUCESSH_CRYPTO_BACKEND STREQUAL "" OR DEUCESSH_CRYPTO_BACKEND STREQUAL "Botan")
+    AND NOT DSSH_BOTAN_TARGET)
 	find_package(PkgConfig QUIET)
 	if(PkgConfig_FOUND)
 		pkg_check_modules(DEUCESSH_BOTAN QUIET IMPORTED_TARGET
 			"botan-3>=${DEUCESSH_BOTAN_MIN_VERSION}")
 	endif()
-	if(DEUCESSH_BOTAN_FOUND)
+	if(DEUCESSH_BOTAN_FOUND AND TARGET PkgConfig::DEUCESSH_BOTAN)
+		set(DSSH_BOTAN_TARGET PkgConfig::DEUCESSH_BOTAN)
+	else()
+		find_package(Botan ${DEUCESSH_BOTAN_MIN_VERSION} CONFIG QUIET)
+		if(Botan_FOUND AND TARGET botan::botan)
+			set(DSSH_BOTAN_TARGET botan::botan)
+			message(STATUS "Found Botan ${Botan_VERSION} via ${Botan_CONFIG}")
+		endif()
+	endif()
+endif()
+
+if(DEUCESSH_CRYPTO_BACKEND STREQUAL "")
+	if(DSSH_BOTAN_TARGET)
 		set(DEUCESSH_CRYPTO_BACKEND "Botan")
 		message(STATUS "Auto-detected crypto backend: Botan")
 	else()
@@ -51,13 +67,8 @@ if(DEUCESSH_CRYPTO_BACKEND STREQUAL "")
 		endif()
 	endif()
 elseif(DEUCESSH_CRYPTO_BACKEND STREQUAL "Botan")
-	# Parent project may pre-create an IMPORTED target (e.g. when Botan
-	# is built via ExternalProject and its pkg-config file doesn't exist
-	# at configure time).  BOTAN3_VENDORED_TARGET is the cache hint.
-	if(NOT BOTAN3_VENDORED_TARGET)
-		find_package(PkgConfig REQUIRED)
-		pkg_check_modules(DEUCESSH_BOTAN REQUIRED IMPORTED_TARGET
-			"botan-3>=${DEUCESSH_BOTAN_MIN_VERSION}")
+	if(NOT DSSH_BOTAN_TARGET)
+		message(FATAL_ERROR "Botan ${DEUCESSH_BOTAN_MIN_VERSION}+ required via pkg-config or a shared Botan CMake package")
 	endif()
 elseif(DEUCESSH_CRYPTO_BACKEND STREQUAL "OpenSSL")
 	find_package(OpenSSL 3.0 REQUIRED)
@@ -68,24 +79,24 @@ else()
 endif()
 
 if(DEUCESSH_CRYPTO_BACKEND STREQUAL "Botan")
-	if(BOTAN3_VENDORED_TARGET)
-		set(DSSH_CRYPTO_LIB_PRIVATE ${BOTAN3_VENDORED_TARGET})
-		set(DSSH_CRYPTO_LIB_INTERFACE
-			$<BUILD_INTERFACE:${BOTAN3_VENDORED_TARGET}>
-			$<INSTALL_INTERFACE:PkgConfig::DEUCESSH_BOTAN_BINARY>)
-		get_target_property(DSSH_CRYPTO_INCLUDE
-		    ${BOTAN3_VENDORED_TARGET} INTERFACE_INCLUDE_DIRECTORIES)
+	set(DSSH_CRYPTO_LIB_PRIVATE ${DSSH_BOTAN_TARGET})
+	# Installed consumers need a compatible provider ABI. Keep the API floor
+	# for both discovery paths without pinning an exact release.
+	if(DSSH_BOTAN_TARGET STREQUAL "botan::botan" AND NOT BOTAN3_VENDORED_TARGET)
+		set(DSSH_CRYPTO_LIB_INTERFACE ${DSSH_BOTAN_TARGET})
+		set(DSSH_CONFIG_FIND_DEPENDENCY "find_dependency(Botan ${DEUCESSH_BOTAN_MIN_VERSION} CONFIG)")
 	else()
-		set(DSSH_CRYPTO_LIB_PRIVATE PkgConfig::DEUCESSH_BOTAN)
 		set(DSSH_CRYPTO_LIB_INTERFACE
-			$<BUILD_INTERFACE:PkgConfig::DEUCESSH_BOTAN>
+			$<BUILD_INTERFACE:${DSSH_BOTAN_TARGET}>
 			$<INSTALL_INTERFACE:PkgConfig::DEUCESSH_BOTAN_BINARY>)
+		set(DSSH_CONFIG_FIND_DEPENDENCY "find_dependency(PkgConfig)\npkg_check_modules(DEUCESSH_BOTAN_BINARY REQUIRED IMPORTED_TARGET \"botan-3>=${DEUCESSH_BOTAN_MIN_VERSION}\")")
+	endif()
+	if(DSSH_BOTAN_TARGET STREQUAL "PkgConfig::DEUCESSH_BOTAN")
 		set(DSSH_CRYPTO_INCLUDE ${DEUCESSH_BOTAN_INCLUDE_DIRS})
+	else()
+		get_target_property(DSSH_CRYPTO_INCLUDE ${DSSH_BOTAN_TARGET} INTERFACE_INCLUDE_DIRECTORIES)
 	endif()
 	set(DSSH_CRYPTO_IMPL crypto/botan.cpp)
-	# Keep the API floor; compatible Botan releases need no exact version pin.
-	# Precompiled consumers still require a compatible provider ABI.
-	set(DSSH_CONFIG_FIND_DEPENDENCY "find_dependency(PkgConfig)\npkg_check_modules(DEUCESSH_BOTAN_BINARY REQUIRED IMPORTED_TARGET \"botan-3>=${DEUCESSH_BOTAN_MIN_VERSION}\")")
 	set(DSSH_PC_REQUIRES_PRIVATE "botan-3 >= ${DEUCESSH_BOTAN_MIN_VERSION}")
 elseif(DEUCESSH_CRYPTO_BACKEND STREQUAL "OpenSSL")
 	set(DSSH_CRYPTO_LIB_PRIVATE OpenSSL::Crypto)

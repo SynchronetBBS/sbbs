@@ -117,7 +117,7 @@ accept_callback_request(dssh_channel ch, const struct dssh_chan_params *params, 
 	    && memcmp(methods, "sentinel", sizeof(methods)) == 0
 	    && dssh_auth_password(f->ctx.server, "u", "p", NULL, NULL) == DSSH_ERROR_INVALID
 	    && dssh_auth_keyboard_interactive(f->ctx.server, "u", NULL, NULL) == DSSH_ERROR_INVALID
-	    && dssh_auth_publickey(f->ctx.server, "u", "ssh-ed25519") == DSSH_ERROR_INVALID
+	    && dssh_auth_publickey(f->ctx.server, "u", "ssh-ed25519", false) == DSSH_ERROR_INVALID
 	    && dssh_auth_set_banner(f->ctx.server, "setup", "") == DSSH_ERROR_INVALID
 	    && dssh_auth_server(f->ctx.server, NULL, NULL, NULL) == DSSH_ERROR_INVALID;
 	if (f->kind == 0)

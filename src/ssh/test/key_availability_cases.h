@@ -22,7 +22,7 @@ test_key_availability_auth(void)
 		if (matched) {
 			sess->handshake_complete = true;
 			sess->auth_service_requested = true;
-			int ret = dssh_auth_publickey(sess, "user", "contract-key");
+			int ret = dssh_auth_publickey(sess, "user", "contract-key", false);
 			int expected = available < 0 ? available : (available == 0 ? DSSH_ERROR_INIT : DSSH_ERROR_INVALID);
 			matched = ret == expected && f.availability_calls == (i == count ? 0U : 1U)
 			    && f.pubkey_calls == (available > 0 ? 1U : 0U) && f.writes == 0;

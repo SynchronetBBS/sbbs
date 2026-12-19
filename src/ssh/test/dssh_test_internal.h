@@ -265,7 +265,7 @@ int auth_kbi_impl(dssh_session sess,
     const char *username,
     dssh_auth_kbi_prompt_cb prompt_cb, void *cbdata);
 int auth_publickey_impl(dssh_session sess,
-    const char *username, const char *algo_name);
+    const char *username, const char *algo_name, bool probe_first);
 int handle_auth_publickey(dssh_session sess,
     const struct dssh_auth_server_cbs *cbs, const uint8_t *user,
     size_t user_len, const uint8_t *payload, size_t payload_len, size_t rpos);

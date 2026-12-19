@@ -48,7 +48,7 @@ auth_callback_peer_thread(void *arg)
 {
 	struct auth_callback_peer *peer = arg;
 	if (peer->signed_client) {
-		peer->result = auth_publickey_impl(peer->ctx->client, "u", test_key_algo_name());
+		peer->result = auth_publickey_impl(peer->ctx->client, "u", test_key_algo_name(), false);
 		mock_io_close_c2s_write(&peer->ctx->io);
 		return 0;
 	}

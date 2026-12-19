@@ -250,7 +250,7 @@ test_auth_continuation_snapshots(void)
 			int ret;
 			if (step == 0)
 				ret = direct == 3 ? dssh_auth_keyboard_interactive(ctx.client, "user", auth_continuation_prompt, &state)
-				    : direct == 2 ? dssh_auth_publickey(ctx.client, "user", test_key_algo_name())
+				    : direct == 2 ? dssh_auth_publickey(ctx.client, "user", test_key_algo_name(), false)
 				    : direct ? dssh_auth_password(ctx.client, "user", "password", NULL, NULL)
 				    : dssh_auth_begin(ctx.client, "user");
 			else if (step == 1)
@@ -259,7 +259,7 @@ test_auth_continuation_snapshots(void)
 			else if (step == 2)
 				ret = dssh_auth_keyboard_interactive(ctx.client, "user", auth_continuation_prompt, &state);
 			else
-				ret = dssh_auth_publickey(ctx.client, "user", test_key_algo_name());
+				ret = dssh_auth_publickey(ctx.client, "user", test_key_algo_name(), false);
 			int expected = step == 0 ? DSSH_AUTH_CONTINUE : step == 3 ? DSSH_AUTH_SUCCESS : DSSH_AUTH_PARTIAL;
 			state.valid &= ret == expected && ctx.client->auth_complete == (step == 3);
 			if (ret < 0)
