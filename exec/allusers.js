@@ -115,15 +115,10 @@ writeln("\nALLUSERS - Bulk User Editor for Synchronet User Database\n");
 
     /* return the configured command shell code matching str (any case) */
     function shellCode(str) {
-        var f = new File(system.ctrl_dir + "main.ini");
-        if(!str || !f.open("r"))
-            return undefined;
-        var sections = f.iniGetSections("shell:") || [];
-        f.close();
-        for(var i = 0; i < sections.length; i++) {
-            var code = sections[i].substr(6);
-            if(code.toUpperCase() == str.toUpperCase())
-                return code;
+        var shells = system.shell_list;
+        for(var i = 0; i < shells.length; i++) {
+            if(shells[i].code.toUpperCase() == str.toUpperCase())
+                return shells[i].code;
         }
         return undefined;
     }

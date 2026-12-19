@@ -1860,6 +1860,9 @@
   puts the Yes/No bar that won't fit after it below the question
 - Fix: the system list displayed at logoff (`sbbslist-logoff.js`) kept
   going after the user answered No at a pause
+- `allusers.js` has a new `/S<code>` edit rule that sets the command
+  shell, e.g. `jsexec allusers.js "SHELL SIMPLE" /SNOVICE`
+- Fix: `allusers.js` never matched or edited the last user record
 
 ## JavaScript
 
