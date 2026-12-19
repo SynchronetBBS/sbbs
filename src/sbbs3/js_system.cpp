@@ -710,6 +710,22 @@ static jsSyncPropertySpec js_system_doc_properties[] = {
 		    "additional domains in order; use `system.findstr(system.inet_domain_list, host)` to check "
 		    "whether a host name is one of this system's domains, and `User.can_send_from_domain()` to "
 		    "check whether a user may send from a domain") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
+	{   "shell_list",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	322
+	    , JSDOCSTR("Array of the configured command shells (read-only), in configuration order; "
+		    "see `system.shell_list` for the properties of each element") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
+	{0}
+};
+
+static jsSyncPropertySpec js_shell_doc_properties[] = {
+/*		 name,		tinyid,	flags,								ver	*/
+	{   "code",		0,	JSPROP_ENUMERATE | JSPROP_READONLY,	322
+	    , JSDOCSTR("Internal code, as in `user.command_shell`") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "name",		0,	JSPROP_ENUMERATE | JSPROP_READONLY,	322
+	    , JSDOCSTR("Name") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "ars",		0,	JSPROP_ENUMERATE | JSPROP_READONLY,	322
+	    , JSDOCSTR("Access requirements (see `User.compare_ars()`)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "settings",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	322
+	    , JSDOCSTR("Toggle options (bit-flags)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{0}
 };
 #endif
@@ -3318,6 +3334,59 @@ static JSBool js_system_resolve(JSContext *cx, JSObject *obj, jsid id)
 			return JS_TRUE;
 	}
 
+	/* shell_list property */
+	if (name == NULL || strcmp(name, "shell_list") == 0) {
+		if (name)
+			free(name);
+
+		js_system_private_t* sys;
+		if ((sys = (js_system_private_t*)js_GetClassPrivate(cx, obj, &js_system_class)) == NULL)
+			return JS_FALSE;
+
+		if ((newobj = JS_NewArrayObject(cx, 0, NULL)) == NULL)
+			return JS_FALSE;
+
+		if (!JS_SetParent(cx, newobj, obj))
+			return JS_FALSE;
+
+		if (!JS_DefineProperty(cx, obj, "shell_list", OBJECT_TO_JSVAL(newobj)
+		                       , NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY))
+			return JS_FALSE;
+
+		for (i = 0; i < sys->cfg->total_shells; i++) {
+			shell_t*  shell = sys->cfg->shell[i];
+			JSObject* shellobj;
+			JSString* js_code;
+			JSString* js_name;
+			JSString* js_ars;
+
+			if ((shellobj = JS_NewObject(cx, NULL, NULL, newobj)) == NULL)
+				return JS_FALSE;
+			if ((js_code = JS_NewStringCopyZ(cx, shell->code)) == NULL
+			    || !JS_DefineProperty(cx, shellobj, "code", STRING_TO_JSVAL(js_code)
+			                          , NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY))
+				return JS_FALSE;
+			if ((js_name = JS_NewStringCopyZ(cx, shell->name)) == NULL
+			    || !JS_DefineProperty(cx, shellobj, "name", STRING_TO_JSVAL(js_name)
+			                          , NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY))
+				return JS_FALSE;
+			if ((js_ars = JS_NewStringCopyZ(cx, shell->arstr)) == NULL
+			    || !JS_DefineProperty(cx, shellobj, "ars", STRING_TO_JSVAL(js_ars)
+			                          , NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY))
+				return JS_FALSE;
+			if (!JS_DefineProperty(cx, shellobj, "settings", UINT_TO_JSVAL(shell->misc)
+			                       , NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY))
+				return JS_FALSE;
+			val = OBJECT_TO_JSVAL(shellobj);
+			if (!JS_SetElement(cx, newobj, i, &val))
+				return JS_FALSE;
+		}
+		if (!JS_FreezeObject(cx, newobj))
+			return JS_FALSE;
+		if (name)
+			return JS_TRUE;
+	}
+
 	if (name == NULL || strcmp(name, "stats") == 0) {
 		if (name)
 			free(name);
@@ -3520,6 +3589,12 @@ void js_register_system_docs(jsdoc_registry_t* reg)
 	}
 	{
 		jsdoc_object_t obj = {"system.node_list", js_node_desc, 310, js_node_properties, NULL, NULL, NULL, NULL, 0, NULL};
+		obj.kind = JSDOC_KIND_ARRAY;
+
+		jsdoc_registry_add(reg, &obj);
+	}
+	{
+		jsdoc_object_t obj = {"system.shell_list", "Array of the configured command shells", 322, NULL, NULL, NULL, NULL, NULL, 0, js_shell_doc_properties};
 		obj.kind = JSDOC_KIND_ARRAY;
 
 		jsdoc_registry_add(reg, &obj);
