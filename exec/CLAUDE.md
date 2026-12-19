@@ -69,9 +69,15 @@ usually needs the equivalent change in the others (check all of them).
   - `lbshell.js` — lightbar shell. **No modal info sub-sections**; it builds
     inline lightbar `typemenu`s on the fly. Don't try to mirror the
     Baja/Classic `:file_info` structure here.
-  - `simple.js` — Synchronet (Novice): word commands typed at a prompt
-    (`getstr`, not hot keys) under `text/menu/simple/*` menus; anything
-    unrecognized at the main menu goes to `str_cmds.js` with no `;` prefix.
+  - `novice.js` — Synchronet (Novice): lightbar menus (`menubar.js`) under
+    `text/menu/novice/*`, one hot key per command; `;` opens a prompt for
+    string commands.
+  - `simple.js` — legacy (v3.21) novice shell, kept for existing
+    configurations and not in the stock `main.ini`: word commands typed at
+    a prompt (`getstr`, not hot keys) under the v3.21 `text/menu/simple/*`
+    menus; anything unrecognized at the main menu goes to `str_cmds.js`
+    with no `;` prefix. Runs a sysop's `mods/simple.bin` instead, if any.
+    Don't restyle its menus: they must keep matching v3.21 installs.
   - `sdos.js` — MS-DOS COMMAND.COM look-alike: typed command lines, not
     hot keys. Its "directory listings" are generated from a virtual drive
     C: in the script (the BBS functions are `.EXE`/`.COM` entries, doors

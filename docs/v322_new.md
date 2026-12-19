@@ -1679,10 +1679,11 @@
   as `ftpclient.js` (the new name avoids shadowing the `load/ftp.js`
   library for scripts that `require('ftp.js')`); sysops with an external
   program or command that ran `?ftp` should change it to `?ftpclient`
-- The Synchronet (Novice) shell is now JavaScript (`simple.js`),
-  completing the port of the stock command shells from Baja; a customized
-  `mods/simple.bin` (or `mods/sdos.bin`) is no longer used, since a shell's
-  `.js` in `exec/` takes precedence over a `.bin` in `mods/`
+- The `SIMPLE` shell is now JavaScript (`simple.js`, with the same
+  `text/menu/simple/*` menus and typed commands), completing the port of
+  the stock command shells from Baja; a customized `mods/simple.bin` still
+  runs in its place, but a customized `mods/sdos.bin` is no longer used,
+  since a shell's `.js` in `exec/` takes precedence over a `.bin` in `mods/`
 - `shell_lib.send_email()` / `send_netmail()` accept a `to` /
   `address` argument; the email-menu **A**ttachment command
   works again (regression from a v3.21 refactor)
@@ -1733,7 +1734,7 @@
 - Fix: `tempxfer.js` never read its `download_archive_only` option
   (`[tempxfer]` of `modopts.ini`)
 - The QWK menu, QWK settings list, batch file transfer menu and the Classic shell main and file transfer menus are lightbars too (the arrow keys move the highlight; `[ ]` and `{ }` still change the group and sub-board)
-- The Synchronet (Novice) shell (`simple.js`) is a lightbar shell: arrow keys, Tab and Enter, or a highlighted letter that acts at once, with no `Command:` prompt; its menus show the BBS name, and `;` opens a prompt for string commands (typed command words such as `CHAT` and `BYE` are gone)
+- New Synchronet (Novice) shell (`novice.js`, shell code `NOVICE`, menus in `text/menu/novice/`) replaces `SIMPLE` in the stock configuration; `update.js` adds it to an existing configuration (renaming a stock-named `SIMPLE` to "Synchronet (Simple)"), and users stay on `SIMPLE` until moved. It is a lightbar shell: arrow keys, Tab and Enter, or a highlighted letter that acts at once, with no `Command:` prompt; its menus show the BBS name, and `;` opens a prompt for string commands (typed command words such as `CHAT` and `BYE` are gone)
 - The User Settings, Terminal Settings and Personal Information menus and the Synchronet (Novice) shell's menus show a hint for the highlighted item (an on/off setting's hint is its yes/no question), and the "Remember Sub" setting is now "Remember Area"
 - The user settings menu (`user_settings.js`), its Terminal Settings and Personal Information screens and the QWK settings menu fit a 40-column terminal: option names are shorter (edit the `UserDefaults*` strings in `ctrl/text.dat`), long prompts word-wrap, and an on/off setting asks a yes/no question (defaulting to the current setting) instead of flipping at once
 - Lightbars click when the highlight moves and make a "kerchunk" sound when an item is chosen (with Enter, a mouse click or its own key), on terminals that can play audio files (e.g. SyncTERM); the sounds (`text/sound/lightbar_*.wav`) are set by the new `LightbarMoveSound`, `LightbarHoverSound`, `LightbarChooseSound` and `LightbarHotKeySound` text strings
@@ -1847,10 +1848,10 @@
   (auto new-file scan, clear screen between messages, new and your scan
   at logon) with hints, and those settings leave the Default Settings
   menu unless its new `[user_settings]` `show_*` options are set
-- The Synchronet (Novice) shell's main, reading, sending and file
-  listing menus are boxed menus at 40 and 80 columns, with new commands:
-  text search, auto-message, file listing configuration and the new-scan
-  date/time
+- The Synchronet (Novice) shell's (`novice.js`) main, reading, sending
+  and file listing menus are boxed menus at 40 and 80 columns, with new
+  commands: text search, auto-message, file listing configuration and the
+  new-scan date/time
 - A program's `[xtrn:<code>]` section of `modopts.ini` may set `music`
   (and `music_volume`): a sound file played while the program runs
 - `nodelist.js`, `listfiles.js`, `mqtt_spy.js`, the logoff screen and

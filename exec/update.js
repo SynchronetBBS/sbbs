@@ -316,6 +316,18 @@ if(dated_log_result.status == "added")
 else if(dated_log_result.status == "error")
 	alert(dated_log_result.message);
 
+require("novice_shell_upgrade.js", "upgrade_novice_shell");
+var novice_result = upgrade_novice_shell(system.ctrl_dir, test);
+if(novice_result.status == "added") {
+	printf("%s the Synchronet (Novice) command shell (NOVICE, %smain.ini)\n"
+		, test ? "Would install" : "Installed", system.ctrl_dir);
+	if(novice_result.renamed)
+		printf("%s the SIMPLE command shell to Synchronet (Simple)\n"
+			, test ? "Would rename" : "Renamed");
+}
+else if(novice_result.status == "error")
+	alert(novice_result.message);
+
 var sbbsecho_cfg = system.ctrl_dir + "sbbsecho.cfg";
 var sbbsecho_ini = system.ctrl_dir + "sbbsecho.ini";
 if(file_exists(sbbsecho_cfg) && !file_exists(sbbsecho_ini)) {
