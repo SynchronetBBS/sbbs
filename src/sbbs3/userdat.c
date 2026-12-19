@@ -2204,6 +2204,7 @@ char* readsmsg(scfg_t* cfg, int usernumber)
 	close(file);
 	buf[length] = 0;
 	strip_invalid_attr(buf);
+	length = strlen(buf);  // stripping shortens the text in place
 
 	SAFEPRINTF2(str, "%smsgs/%4.4u.last.msg", cfg->data_dir, usernumber);
 	backup(str, 19, /* rename: */ true);
