@@ -15,7 +15,8 @@ writeln("\nALLUSERS - Bulk User Editor for Synchronet User Database\n");
             4:undefined},
         level:undefined,
         restrictions:undefined,
-        exemptions:undefined
+        exemptions:undefined,
+        shell:undefined
     }
     
     /* display command usage */
@@ -30,6 +31,7 @@ writeln("\nALLUSERS - Bulk User Editor for Synchronet User Database\n");
         writeln('    F#[+|-]<flags>         add or remove flags from flag set #');
         writeln('    E[+|-]<flags>          add or remove exemption flags');
         writeln('    R[+|-]<flags>          add or remove restriction flags');
+        writeln('    S<code>                change command shell to <code>');
         writeln();
         writeln('examples: jsexec allusers.js ..');
         writeln();
@@ -38,6 +40,9 @@ writeln("\nALLUSERS - Bulk User Editor for Synchronet User Database\n");
         writeln('    F2B /E-P               remove "P" exemption for all users with FLAG "2B"');
         writeln('    "60$XA" /R+W           add "W" restriction for all level 60+ users');
         writeln('                           with exemption "A"');
+        writeln('    "SHELL SIMPLE" /SNOVICE');
+        writeln('                           change the command shell of all SIMPLE shell');
+        writeln('                           users to NOVICE');
         writeln();
         writeln('NOTE: multi-word ARS strings or ARS strings with special characters');
         writeln('      must be enclosed in "quotes"');
@@ -53,6 +58,7 @@ writeln("\nALLUSERS - Bulk User Editor for Synchronet User Database\n");
         var flags = undefined;
         var exemptions = undefined;
         var restrictions = undefined;
+        var shell = undefined;
 
         switch(str[0].toUpperCase()) {
             case "L":
@@ -72,6 +78,13 @@ writeln("\nALLUSERS - Bulk User Editor for Synchronet User Database\n");
                 break;
             case "R":
                 restrictions = str.substr(1);
+                break;
+            case "S":
+                shell = shellCode(str.substr(1));
+                if(!shell) {
+                    writeln("* Invalid command shell: " + str.substr(1));
+                    error = true;
+                }
                 break;
             default:
                 writeln("* Invalid edit rule: " + str);
@@ -96,6 +109,18 @@ writeln("\nALLUSERS - Bulk User Editor for Synchronet User Database\n");
             edit_rule.restrictions = parseFlags(restrictions);
         if(exemptions && !edit_rule.exemptions)
             edit_rule.exemptions = parseFlags(exemptions);
+        if(shell && !edit_rule.shell)
+            edit_rule.shell = shell;
+    }
+
+    /* return the configured command shell code matching str (any case) */
+    function shellCode(str) {
+        var shells = system.shell_list;
+        for(var i = 0; i < shells.length; i++) {
+            if(shells[i].code.toUpperCase() == str.toUpperCase())
+                return shells[i].code;
+        }
+        return undefined;
     }
 
     /* parse a +/- flag string and return a flag set/unset object */
@@ -130,8 +155,9 @@ writeln("\nALLUSERS - Bulk User Editor for Synchronet User Database\n");
     /* return a list of users that fit the match rule */
     function matchUsers() {
         var matches = [];
+        var lastuser = system.lastuser;
         user_loop:
-        for(var u = 1; u < system.lastuser; u++) {
+        for(var u = 1; u <= lastuser; u++) {
             var usr = new User(u);
             for(var _m in match_rules) {
             	var m = match_rules[_m];
@@ -167,6 +193,9 @@ writeln("\nALLUSERS - Bulk User Editor for Synchronet User Database\n");
                 m.security.restrictions |= rule.restrictions.set;
                 m.security.restrictions &= ~rule.restrictions.unset;
             }
+
+            if(rule.shell)
+                m.command_shell = rule.shell;
             
             writeln("Modified user record #" + m.number);
         }

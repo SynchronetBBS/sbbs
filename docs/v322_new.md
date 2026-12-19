@@ -1860,6 +1860,9 @@
   puts the Yes/No bar that won't fit after it below the question
 - Fix: the system list displayed at logoff (`sbbslist-logoff.js`) kept
   going after the user answered No at a pause
+- `allusers.js` has a new `/S<code>` edit rule that sets the command
+  shell, e.g. `jsexec allusers.js "SHELL SIMPLE" /SNOVICE`
+- Fix: `allusers.js` never matched or edited the last user record
 
 ## JavaScript
 
@@ -2105,6 +2108,8 @@
   counted against the mailbox quota (issue #22)
 - New `User.can_send_from_domain()` method and `system.inet_domain_list`
   property (the system's Internet address, then the additional domains)
+- New `system.shell_list` property: the configured command shells
+  (`code`, `name`, `ars`, `settings`), in configuration order (issue #46)
 - New read-only `server.max_inactivity` property: the server's idle
   limit in seconds (the terminal server's session limit; 0 for Services)
 - Fix: `MsgBase.save_msg()` and `save_msg_from_file()` given a recipient
