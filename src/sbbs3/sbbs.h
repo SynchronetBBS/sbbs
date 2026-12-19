@@ -883,18 +883,18 @@ public:
 	int  pulse_unused_color(unsigned period_ms = 1500, bool next = false);
 	unsigned pulse_next = 0;    // pulse_colors[] index unused_color(next) starts from
 	unsigned putmsg_depth = 0;
-	// The layout of the text putmsg() is displaying, set by @COLS:n@, @MARGINS:l[,r]@,
+	// The layout of the text putmsg() is displaying, set by @WIDTH:n@, @MARGINS:l[,r]@,
 	// @ALIGN:...@ and @BLOCK:...@ (#1506)
 	struct putmsg_layout {
 		enum alignment { LEFT, CENTER, RIGHT, JUSTIFY };
-		uint      cols = 0;         // most columns of text, 0 = no limit
+		uint      width = 0;        // most columns of text, 0 = no limit
 		uint      margin_left = 0;
 		uint      margin_right = 0;
 		alignment align = LEFT;
 		bool      block_center = false;
 		size_t    block_width = 0;  // the widest line of the block measured so far
 		bool active() const {
-			return cols != 0 || margin_left != 0 || margin_right != 0 || align != LEFT || block_center;
+			return width != 0 || margin_left != 0 || margin_right != 0 || align != LEFT || block_center;
 		}
 	} layout;
 	bool pause_on_until_input = false;  // getkey() clears SS_PAUSEON

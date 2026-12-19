@@ -96,18 +96,18 @@ char sbbs_t::putmsg(const char *buf, int mode, int org_cols, JSObject* obj)
 }
 
 // The length of the layout code (#1506) at 'p', or 0 if there isn't one there:
-// @COLS:n@, @MARGINS:l[,r]@, @ALIGN:LEFT|CENTER|RIGHT|JUSTIFY@ or @BLOCK:LEFT|CENTER@.
+// @WIDTH:n@, @MARGINS:l[,r]@, @ALIGN:LEFT|CENTER|RIGHT|JUSTIFY@ or @BLOCK:LEFT|CENTER@.
 // Applies it to 'layout', when not NULL.
 static size_t parse_layout_code(const char* p, sbbs_t::putmsg_layout* layout)
 {
 	char* end;
 
-	if (strncmp(p, "@COLS:", 6) == 0 && IS_DIGIT(p[6])) {
-		ulong n = strtoul(p + 6, &end, 10);
+	if (strncmp(p, "@WIDTH:", 7) == 0 && IS_DIGIT(p[7])) {
+		ulong n = strtoul(p + 7, &end, 10);
 		if (*end != '@')
 			return 0;
 		if (layout != NULL)
-			layout->cols = (uint)MIN(n, TERM_COLS_MAX);
+			layout->width = (uint)MIN(n, TERM_COLS_MAX);
 		return end + 1 - p;
 	}
 	if (strncmp(p, "@MARGINS:", 9) == 0 && IS_DIGIT(p[9])) {
@@ -208,7 +208,7 @@ static size_t line_length(const char* p)
 
 // The width of the text column on a 'cols'-wide screen, for the current layout:
 // the columns between the margins (the area, also returned in 'area'), at most
-// @COLS:n@ of them, and never the last column of the screen (where the terminal
+// @WIDTH:n@ of them, and never the last column of the screen (where the terminal
 // would wrap). The left margin is returned in 'left'. Margins that would leave
 // fewer than 20 columns of text shrink.
 uint sbbs_t::layout_width(uint cols, uint* left, uint* area)
@@ -227,8 +227,8 @@ uint sbbs_t::layout_width(uint cols, uint* left, uint* area)
 	uint width = avail;
 	if (l + width > cols - 1)
 		width = (cols - 1 > l) ? cols - 1 - l : 1;
-	if (layout.cols > 0 && width > layout.cols)
-		width = layout.cols;
+	if (layout.width > 0 && width > layout.width)
+		width = layout.width;
 	if (left != nullptr)
 		*left = l;
 	if (area != nullptr)
@@ -1040,7 +1040,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 						}
 						static const char* silent[] = { "@BARATTR@", "@BARATTR:", "@BARDEFAULT:", "@HINTHERE@", "@TRUNCATE@"
 							, "@TRUNCOFF@", "@80COLS@", "@QON@", "@STOP@", "@HOT@"
-							, "@COLS:", "@MARGINS:", "@ALIGN:", "@BLOCK:" };
+							, "@WIDTH:", "@MARGINS:", "@ALIGN:", "@BLOCK:" };
 						bool               found = false;
 						if (p[0] == CTRL_A && p[1] != 0) {
 							p += 2;

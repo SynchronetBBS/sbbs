@@ -1412,7 +1412,7 @@
 - New lightbar hint @-codes: an `@HINT:cmd@text` line gives the item with
   that command a hint, and `@HINTHERE@` marks where the highlighted item's
   hint is shown (e.g. `@HINTHERE|L40@` for a 40-column field in a box)
-- New layout @-codes for display files: `@COLS:n@` (most columns of text),
+- New layout @-codes for display files: `@WIDTH:n@` (most columns of text),
   `@MARGINS:left[,right]@`, `@ALIGN:LEFT|CENTER|RIGHT|JUSTIFY@` and
   `@BLOCK:CENTER@` (center the text as a block); put them before
   `@WORDWRAP@` to wrap to the narrower column (issue #1506)
