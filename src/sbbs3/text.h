@@ -495,9 +495,9 @@ enum text {
 	,UserDefaultsXeditor
 	,UserDefaultsRows
 	,UserDefaultsMenuMode
-	,UserDefaultsPause
+	,Unused479
 	,UserDefaultsHotKey
-	,UserDefaultsCursor
+	,Unused481
 	,UserDefaultsCLS
 	,UserDefaultsAskNScan
 	,UserDefaultsAskSScan
