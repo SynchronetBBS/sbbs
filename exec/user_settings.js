@@ -95,13 +95,7 @@ function display_menu(thisuser)
 	var room = console.screen_columns - 1 - 22;
 	var keys = '\r';
 
-	var cmdshell;
-	for (var i = 0; i < main_cfg.shell.length; i++) {
-		if (main_cfg.shell[i].code === thisuser.command_shell.toUpperCase()) {
-			cmdshell = main_cfg.shell[i].name;
-			break;
-		}
-	}
+	var cmdshell = shell[thisuser.command_shell] ? shell[thisuser.command_shell].name : thisuser.command_shell;
 	var protname = bbs.text(bbs.text.None);
 	var autohang = '';
 	for (var i = 0; i < file_cfg.protocol.length; i++) {
@@ -124,7 +118,7 @@ function display_menu(thisuser)
 				&& (thisuser.number == user.number && !user_is_guest) ? undefined : thisuser), room)), hint(info.T));
 	}
 	if (bbs.text(bbs.text.UserDefaultsCommandSet).length
-		&& main_cfg.shell.length > 1) {
+		&& (options.show_shell || shells_offered(thisuser) > 1)) {
 		keys += 'SK';	// K: the old key, which a customized UserDefaultsCommandSet may show
 		bar.item('S', format(bbs.text(bbs.text.UserDefaultsCommandSet), fit(cmdshell, room)), hint(info.S));
 	}
@@ -240,7 +234,26 @@ var quit_key = 'Q';
 var mnemonic_prompt = false;
 var cfglib = load({}, "cfglib.js");
 var file_cfg = file_area.protocol_list ? { protocol: file_area.protocol_list, compressor: file_area.compressor_list } : cfglib.read("file.ini");
-var main_cfg = cfglib.read("main.ini");
+var shell = system.shell;
+var shell_list = system.shell_list;
+if (!shell_list) {	// older Synchronet, without system.shell_list
+	shell_list = cfglib.read("main.ini").shell;
+	shell = {};
+	for (var i = 0; i < shell_list.length; i++)
+		shell[shell_list[i].code.toLowerCase()] = shell_list[i];
+}
+
+// The number of command shells bbs.select_shell() offers for thisuser:
+// those the current user has access to, or every shell for another user
+function shells_offered(thisuser)
+{
+	var count = 0;
+	for (var i = 0; i < shell_list.length; i++) {
+		if (thisuser.number != user.number || thisuser.compare_ars(shell_list[i].ars))
+			count++;
+	}
+	return count;
+}
 
 var thisuser = new User(argv[0] || user.number);
 var user_is_guest = (thisuser.security.restrictions & UREST_EDIT_DEFAULTS);

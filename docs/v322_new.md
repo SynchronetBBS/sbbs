@@ -1863,6 +1863,9 @@
 - `allusers.js` has a new `/S<code>` edit rule that sets the command
   shell, e.g. `jsexec allusers.js "SHELL SIMPLE" /SNOVICE`
 - Fix: `allusers.js` never matched or edited the last user record
+- User Settings shows the Shell item only when the user has access to
+  more than one command shell, unless `[user_settings]` `show_shell` is
+  set in `modopts.ini`
 
 ## JavaScript
 
