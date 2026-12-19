@@ -99,11 +99,13 @@
 - New user setting (Terminal settings in the user defaults menu) to
   suppress BBS-initiated sound, covering both the terminal bell and the
   new audio @-codes
-- The Spinning Cursor user setting is now Animation: Off turns off the
-  marquees, glints, pulses and fades (text is shown still) as well as the
-  spinning cursor; On keeps them, with the spinning cursor at pause
-  prompts, or at every prompt. Users who had turned the spinning cursor
-  off have Animation off
+- The Spinning Cursor user setting is now Animation, in Terminal
+  Settings: Off turns off the marquees, glints, pulses and fades (text is
+  shown still) as well as the spinning cursor; On keeps them, with the
+  spinning cursor at pause prompts, or at every prompt. Users who had
+  turned the spinning cursor off have Animation off
+- Screen Pause moved from the user settings menu to Terminal Settings
+- The user settings menu's Shell item is now [S] (K still works)
 - SCFG's "Spinning Cursor at Pause Prompts" toggle is now "Terminal
   Animations": No turns off animation for all users, spinning cursors
   included, and hides the users' own Animation setting. A new

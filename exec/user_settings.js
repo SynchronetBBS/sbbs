@@ -40,13 +40,11 @@ function item_info()
 		E: { hint: bbs.text(bbs.text.UseExternalEditorQ) },
 		F: { hint: gettext("Scan for new files after a new message scan"), flag: USER_ANFSCAN, short: gettext("New file scan after new msg scan") },
 		H: { hint: gettext("Use hot keys (act on a key without Enter)"), flag: USER_COLDKEYS, inverted: true, short: gettext("Act on a key without Enter") },
-		K: { hint: gettext("Choose your command shell (menu set)") },
 		L: { hint: gettext("Choose your language") },
 		M: { hint: bbs.text(bbs.text.ForwardMailQ), short: gettext("Forward e-mail to a network address") },
 		N: { hint: gettext("Ask at logon whether to scan all groups for new messages"), flag: USER_ASK_NSCAN, short: gettext("Ask at logon: scan for new msgs?") },
-		P: { hint: gettext("Pause after each screenful"), flag: USER_PAUSE },
 		R: { hint: gettext("Remember your current message and file area between calls"), flag: USER_CURSUB, short: gettext("Remember your areas between calls") },
-		S: { hint: gettext("Animation: text and colors that move, fade or pulse"), short: gettext("Animation: moving and fading text") },
+		S: { hint: gettext("Choose your command shell (menu set)") },
 		T: { hint: gettext("Your terminal type, size and character set"), short: gettext("Terminal type, size and charset") },
 		W: { hint: gettext("Change your password and personal information"), short: gettext("Password and personal information") },
 		X: { hint: gettext("Use expert mode (menus are not displayed automatically)"), flag: USER_EXPERT, short: gettext("Expert: no automatic menus") },
@@ -97,11 +95,6 @@ function display_menu(thisuser)
 	var room = console.screen_columns - 1 - 22;
 	var keys = '\r';
 
-	// Animation (off: the "no spinning cursor at pause prompts" setting), with
-	// a spinning cursor at every prompt, or only at pause prompts
-	const curspin = fit((thisuser.settings & USER_NOPAUSESPIN) ? bbs.text(bbs.text.Off)
-		: (thisuser.settings & USER_SPIN) ? bbs.text(bbs.text.On) + ", " + gettext("Spinning Cursor")
-		: bbs.text(bbs.text.On), room);
 	var cmdshell;
 	for (var i = 0; i < main_cfg.shell.length; i++) {
 		if (main_cfg.shell[i].code === thisuser.command_shell.toUpperCase()) {
@@ -132,8 +125,8 @@ function display_menu(thisuser)
 	}
 	if (bbs.text(bbs.text.UserDefaultsCommandSet).length
 		&& main_cfg.shell.length > 1) {
-		keys += 'K';
-		bar.item('K', format(bbs.text(bbs.text.UserDefaultsCommandSet), fit(cmdshell, room)), hint(info.K));
+		keys += 'SK';	// K: the old key, which a customized UserDefaultsCommandSet may show
+		bar.item('S', format(bbs.text(bbs.text.UserDefaultsCommandSet), fit(cmdshell, room)), hint(info.S));
 	}
 	if (bbs.text(bbs.text.UserDefaultsLanguage).length && lang.count() > 1) {
 		keys += 'L';
@@ -157,20 +150,10 @@ function display_menu(thisuser)
 		bar.item('X', format(bbs.text(bbs.text.UserDefaultsMenuMode)
 			,on_or_off(thisuser.settings & USER_EXPERT)), hint(info.X));
 	}
-	if (bbs.text(bbs.text.UserDefaultsPause).length) {
-		keys += 'P';
-		bar.item('P', format(bbs.text(bbs.text.UserDefaultsPause)
-			,on_or_off(thisuser.settings & USER_PAUSE)), hint(info.P));
-	}
 	if (bbs.text(bbs.text.UserDefaultsHotKey).length) {
 		keys += 'H';
 		bar.item('H', format(bbs.text(bbs.text.UserDefaultsHotKey)
 			,on_or_off(!(thisuser.settings & USER_COLDKEYS))), hint(info.H));
-	}
-	if (animation && bbs.text(bbs.text.UserDefaultsCursor).length) {
-		keys += 'S';
-		bar.item('S', format(bbs.text(bbs.text.UserDefaultsCursor)
-			,curspin), hint(info.S));
 	}
 	if (options.show_clear_screen && bbs.text(bbs.text.UserDefaultsCLS).length) {
 		keys += 'C';
@@ -258,9 +241,6 @@ var mnemonic_prompt = false;
 var cfglib = load({}, "cfglib.js");
 var file_cfg = file_area.protocol_list ? { protocol: file_area.protocol_list, compressor: file_area.compressor_list } : cfglib.read("file.ini");
 var main_cfg = cfglib.read("main.ini");
-// The sysop's Terminal Animations setting (formerly spinning_pause_prompt)
-var animation = (main_cfg.animation !== undefined) ? main_cfg.animation
-	: (main_cfg.spinning_pause_prompt !== false);
 
 var thisuser = new User(argv[0] || user.number);
 var user_is_guest = (thisuser.security.restrictions & UREST_EDIT_DEFAULTS);
@@ -339,6 +319,7 @@ while (bbs.online && !js.terminated) {
 			ask_setting('H');
 			break;
 		case 'K':
+		case 'S':
 			bbs.select_shell(thisuser);
 			if (thisuser.number === user.number && user_is_guest)
 				user.command_shell = thisuser.command_shell;
@@ -352,36 +333,9 @@ while (bbs.online && !js.terminated) {
 		case 'N':
 			ask_setting('N');
 			break;
-		case 'P':
-			ask_setting('P');
-			break;
 		case 'R':
 			ask_setting('R');
 			break;
-		case 'S':	// Animation: off, on, or on with a spinning cursor at every prompt
-		{
-			var animated = !(thisuser.settings & USER_NOPAUSESPIN);
-			var question = info.S.hint;
-			var answer = animated ? console.yesno(question, P_WORDWRAP) : !console.noyes(question, P_WORDWRAP);
-			if (console.aborted)
-				break;
-			if (!answer) {
-				thisuser.settings |= USER_NOPAUSESPIN;
-				thisuser.settings &= ~USER_SPIN;
-				break;
-			}
-			thisuser.settings &= ~USER_NOPAUSESPIN;
-			question = gettext("Spinning cursor at every prompt");
-			answer = (thisuser.settings & USER_SPIN) ? console.yesno(question, P_WORDWRAP)
-				: !console.noyes(question, P_WORDWRAP);
-			if (console.aborted)
-				break;
-			if (answer)
-				thisuser.settings |= USER_SPIN;
-			else
-				thisuser.settings &= ~USER_SPIN;
-			break;
-		}
 		case 'T':
 			js.exec("user_terminal.js", { user: thisuser });
 			break;

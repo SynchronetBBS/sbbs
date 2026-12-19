@@ -610,7 +610,7 @@
 "\1n\1b[\1h\1wB\1n\1b] \1hBatch Flagging  \1n\1b: \1c%s\r\n"                487 UserDefaultsBatFlag
 "\1n\1b[\1h\1wM\1n\1b] \1hForward Mail    \1n\1b: \1c%s "\                  488 UserDefaultsNetMail
     "\1b(\1c%.37s\1b)\r\n"
-"\1n\1b[\1h\1wK\1n\1b] \1hShell           \1n\1b: "\                        489 UserDefaultsCommandSet
+"\1n\1b[\1h\1wS\1n\1b] \1hShell           \1n\1b: "\                        489 UserDefaultsCommandSet
     "\1c%s\r\n"
 "\1n\1b[\1h\1wD\1n\1b] \1hQuiet Mode      \1n\1b: \1c%s\r\n"                490 UserDefaultsQuiet
 "\1n\1b[\1h\1wW\1n\1b] \1hPersonal Info\r\n"                                491 UserDefaultsPassword

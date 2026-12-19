@@ -35,6 +35,11 @@ function val_item(key, label, value, hint)
 	bar.item(key, format(options.option_with_val_fmt, key, label, value), hint);
 }
 
+// The sysop's Terminal Animations setting (formerly spinning_pause_prompt)
+var main_cfg = load({}, "cfglib.js").read("main.ini");
+var animation = (main_cfg.animation !== undefined) ? main_cfg.animation
+	: (main_cfg.spinning_pause_prompt !== false);
+
 prompts.operation = "";
 
 function on_or_off(on)
@@ -84,6 +89,11 @@ while(bbs.online && !js.terminated) {
 		,gettext("Rows: detected or a fixed number"));
 	keys += 'H';
 
+	bar.item('P', format(options.option_with_val_fmt, 'P', options.text_pause || gettext("Screen Pause")
+		, on_or_off(user.settings & USER_PAUSE))
+		,gettext("Pause after each screenful"));
+	keys += 'P';
+
 	if (term_supports(USER_ANSI)) {
 		bar.item('C', format(options.option_with_val_fmt, 'C', options.text_color || gettext("Color")
 			, (term_supports(USER_ICE_COLOR) ? bbs.text(bbs.text.TerminalIceColor) : "") + on_or_off(term_supports(USER_COLOR)))
@@ -99,6 +109,16 @@ while(bbs.online && !js.terminated) {
 		, on_or_off(!(user.settings & USER_NO_SOUND)))
 		,gettext("Allow beeps and other sounds"));
 	keys += 'S';
+	if (animation) {
+		// Off (the "no spinning cursor at pause prompts" setting), on with a
+		// spinning cursor at every prompt, or on (only at pause prompts)
+		val_item('A', options.text_animation || gettext("Animation")
+			, (user.settings & USER_NOPAUSESPIN) ? bbs.text(bbs.text.Off)
+			: (user.settings & USER_SPIN) ? bbs.text(bbs.text.On) + ", " + gettext("Spinning Cursor")
+			: bbs.text(bbs.text.On)
+			, gettext("Text and colors that move, fade or pulse"));
+		keys += 'A';
+	}
 	if (!term_supports(USER_PETSCII)) {
 		bar.item('B', format(options.option_with_val_fmt, 'B', options.text_backspace || gettext("Backspace")
 			, (user.settings & USER_SWAP_DELETE) ? options.text_del || gettext("DEL") : options.text_ctrl_h || gettext("Ctrl-H"))
@@ -195,6 +215,34 @@ while(bbs.online && !js.terminated) {
 				user.settings &= ~USER_NO_SOUND;
 			else
 				user.settings |= USER_NO_SOUND;
+			break;
+		case 'P':
+			var pause = confirm(gettext("Pause after each screenful"), user.settings & USER_PAUSE);
+			if (console.aborted)
+				break;
+			if (pause)
+				user.settings |= USER_PAUSE;
+			else
+				user.settings &= ~USER_PAUSE;
+			break;
+		case 'A':	// Animation: off, on, or on with a spinning cursor at every prompt
+			var animated = confirm(gettext("Text and colors that move, fade or pulse")
+				, !(user.settings & USER_NOPAUSESPIN));
+			if (console.aborted)
+				break;
+			if (!animated) {
+				user.settings |= USER_NOPAUSESPIN;
+				user.settings &= ~USER_SPIN;
+				break;
+			}
+			user.settings &= ~USER_NOPAUSESPIN;
+			var spin = confirm(gettext("Spinning cursor at every prompt"), user.settings & USER_SPIN);
+			if (console.aborted)
+				break;
+			if (spin)
+				user.settings |= USER_SPIN;
+			else
+				user.settings &= ~USER_SPIN;
 			break;
 		case quit_key:
 		case '\r':
