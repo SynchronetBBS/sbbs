@@ -87,6 +87,7 @@ var Kit = (function () {
 		var first = file_date(path);
 		while (time() <= first)
 			mswait(20);
+		mswait(250);	// past the file system's coarser clock (see summary.js)
 		f.write("b");
 		f.flush();
 		var open = file_date(path);

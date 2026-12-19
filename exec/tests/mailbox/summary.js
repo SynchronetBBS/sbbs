@@ -19,11 +19,15 @@ var mb = null;
 var real_get = null;
 
 // Wait until the clock is in a later second than 'since', so a write made
-// after this lands in a new mtime second
+// after this lands in a new mtime second.  The margin after time() turns
+// over is needed: file systems date writes by a coarser clock, updated once
+// per kernel tick (OpenBSD's FFS, Linux; later still on a loaded VM), so a
+// write made just as time() moves on can still get the old second.
 function next_second(since)
 {
 	while (time() <= since)
 		mswait(20);
+	mswait(250);
 }
 
 function save(hdr, body)
