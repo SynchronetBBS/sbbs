@@ -216,7 +216,7 @@ int do_cmd(char *cmd)
  *       RIP
  *       Screen Pause
  *       Hot Keys
- *       Spinning Cursor
+ *       Animation
  *       Number of Rows
  */
 int edit_terminal(scfg_t *cfg, user_t *user)
@@ -246,7 +246,8 @@ int edit_terminal(scfg_t *cfg, user_t *user)
 		sprintf(opt[i++],"Mouse            %s",user->misc & MOUSE?"Yes":"No");
 		sprintf(opt[i++],"Del/Bckspc Swap  %s",user->misc & SWAP_DELETE?"Yes":"No");
 		sprintf(opt[i++],"Screen Pause     %s",user->misc & UPAUSE?"Yes":"No");
-		sprintf(opt[i++],"Spinning Cursor  %s",user->misc & SPIN?"Yes":"No");
+		sprintf(opt[i++],"Animation        %s",user->misc & NOPAUSESPIN ? "Off"
+			: user->misc & SPIN ? "On, Spinning Cursor" : "On");
 		sprintf(str,"%u",user->cols);
 		sprintf(opt[i++],"Screen Columns   %s",user->cols?str:"Auto");
 		sprintf(str,"%u",user->rows);
@@ -306,10 +307,20 @@ int edit_terminal(scfg_t *cfg, user_t *user)
 				putusermisc(cfg, user->number, user->misc);
 				break;
 			case 11:
-				/* Spinning Cursor */
-				user->misc ^= SPIN;
+			{
+				/* Animation: off, on, or on with a spinning cursor at every prompt */
+				char* anim_opt[] = { "Off", "On", "On, Spinning Cursor", "" };
+				int   anim = user->misc & NOPAUSESPIN ? 0 : user->misc & SPIN ? 2 : 1;
+				if(uifc.list(WIN_MID|WIN_SAV,0,0,0,&anim,0,"Animation",anim_opt) < 0)
+					break;
+				user->misc &= ~(NOPAUSESPIN | SPIN);
+				if(anim == 0)
+					user->misc |= NOPAUSESPIN;
+				else if(anim == 2)
+					user->misc |= SPIN;
 				putusermisc(cfg, user->number, user->misc);
 				break;
+			}
 			case 12:
 				/* Columns */
 				SAFEPRINTF(str,"%u",user->cols);
