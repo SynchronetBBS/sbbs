@@ -225,7 +225,11 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 		ansiParser.reset();
 		layout = {};
 		int  cols = (mode & P_SEEK) ? term->cols : 0;
-		bool wordwrap = false; // each line after @WORDWRAP@ (and before @WRAPOFF@) is word-wrapped
+		// Each line after @WORDWRAP@ (and before @WRAPOFF@) is word-wrapped, or from
+		// the start with P_WORDWRAP. Not left in 'mode': putmsgfrag() clears it there
+		// (by reference) after the first line it wraps.
+		bool wordwrap = (mode & P_WORDWRAP) != 0;
+		mode &= ~P_WORDWRAP;
 		// With P_SEEK, a line longer than the screen is read (and paged) a screen-width piece
 		// at a time, except a word-wrapped line, which is read whole to be wrapped as one.
 		// The display state at the start of each line in offset[] is kept, for seeking.
