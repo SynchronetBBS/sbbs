@@ -36,6 +36,7 @@ tree.colors.bg = BG_BLACK;
 tree.colors.lfg = WHITE;
 tree.colors.lbg = BG_CYAN;
 tree.colors.kfg = LIGHTCYAN;
+tree.glint = true;
 
 function find_startup_dir(dir)
 {

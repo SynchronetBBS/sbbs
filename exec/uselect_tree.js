@@ -14,6 +14,8 @@
 // - attr_lfg
 // - attr_lbg
 // - attr_kfg
+// - glint (false for no highlight sweeping across the highlighted item,
+//   or a color, e.g. "YH"; when not set, the glint color of attr.ini)
 
 require("sbbsdefs.js", "SS_MOFF");
 load('frame.js');
@@ -51,6 +53,8 @@ tree.colors.bg = eval(options.attr_bg || "BG_BLACK");
 tree.colors.lfg = eval(options.attr_lfg || "WHITE");
 tree.colors.lbg = eval(options.attr_lbg || "BG_CYAN");
 tree.colors.kfg = eval(options.attr_kfg || "LIGHTCYAN");
+if (options.glint !== false)
+	tree.glint = (typeof options.glint == "string" && options.glint) ? options.glint : true;
 
 for(var i = 0; i < items.length; ++i ) {
 	if (items.length <= options.hex_hotkey_threshold || 15)

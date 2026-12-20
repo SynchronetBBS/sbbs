@@ -442,6 +442,7 @@ function CollectionLister(dir, parent_frame) {
 		state.tree.colors.lfg = WHITE;
 		state.tree.colors.lbg = BG_BLUE;
 		state.tree.colors.kfg = LIGHTCYAN;
+		state.tree.glint = true;
 		var first_collection = null;
 		directory(dir + '/*.bin').forEach(
 			function (e) {
@@ -747,6 +748,7 @@ function MainMenu(parent_frame) {
 		state.tree.colors.lfg = WHITE;
 		state.tree.colors.lbg = BG_BLUE;
 		state.tree.colors.kfg = LIGHTCYAN;
+		state.tree.glint = true;
 		state.tree.addItem('Select an avatar', function () {
 			state.tree.close();
 			state.cl = new CollectionLister(avatar_lib.local_library(), frames.parent);
@@ -868,7 +870,7 @@ function init() {
 	js.on_exit("bbs.sys_status = " + bbs.sys_status + ";");
 	js.on_exit("console.status = " + console.status);
 	js.on_exit("console.attributes = " + console.attributes + ";");
-	js.on_exit("console.clear();");
+	js.on_exit("console.clear(LIGHTGRAY);");	// (the first handler run)
 	console.ctrlkey_passthru|=(1<<11);      // Disable Ctrl-K handling in sbbs
 	console.ctrlkey_passthru|=(1<<16);      // Disable Ctrl-P handling in sbbs
 	console.ctrlkey_passthru|=(1<<20);      // Disable Ctrl-T handling in sbbs
@@ -890,7 +892,8 @@ function main() {
 	const menu = new MainMenu(frame);
 	menu.open();
 	while (true) {
-		var i = mouse_getkey(K_NONE, 5, /* Mouse already enabled: */true);
+		// Longer than inkey()'s 50ms slice, for the glint to move while waiting
+		var i = mouse_getkey(K_NONE, 100, /* Mouse already enabled: */true);
 		if ((i.key != '' || (i.mouse && i.mouse.release)) && !menu.getcmd(i)) break;
 		menu.cycle();
 		if (frame.cycle()) bury_cursor();

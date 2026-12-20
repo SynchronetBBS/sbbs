@@ -32,6 +32,7 @@ tree.colors.bg = BG_BLACK;
 tree.colors.lfg = WHITE;
 tree.colors.lbg = BG_CYAN;
 tree.colors.kfg = LIGHTCYAN;
+tree.glint = true;
 
 var longest = 0;
 var f = new File(system.exec_dir + 'init-fidonet.ini');
