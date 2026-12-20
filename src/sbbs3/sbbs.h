@@ -1127,6 +1127,7 @@ public:
 	unsigned wrap_indent = 0;	// P_WORDWRAP: the column a wrapped line starts at
 	int		bputs(int mode, const char* str) { return bputs(str, mode); }
 	size_t	rputs(const char *str, size_t len = SIZE_MAX);	/* BBS raw puts function */
+	size_t	xtrn_out(const char *str, size_t len);	/* External program output */
 	int		bprintf(const char *fmt, ...)			/* BBS printf function */
 #if defined(__GNUC__)   // Catch printf-format errors
     __attribute__ ((format (printf, 2, 3)))			// 1 is 'this'

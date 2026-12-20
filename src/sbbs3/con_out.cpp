@@ -428,6 +428,51 @@ size_t sbbs_t::rputs(const char *str, size_t len)
 	return ret;
 }
 
+/****************************************************************************/
+/* Translated (non-binary) external program output: like rputs(), but a		*/
+/* TAB or FF is only translated for terminals that would not otherwise		*/
+/* interpret it as the (CP437/ANSI-BBS) program intended (#1513)			*/
+/****************************************************************************/
+size_t sbbs_t::xtrn_out(const char *str, size_t len)
+{
+	unsigned oldlc = term->lncntr;
+	size_t   l;
+	for (l = 0; l < len && online; l++) {
+		size_t sent;
+		switch (str[l]) {
+			case '\t':
+				if (term->charset() == CHARSET_PETSCII) {
+					// No HT in PETSCII: expand to the 8-column stops the program expects
+					sent = 1;
+					if ((int)term->column < (int)term->cols - 1) {
+						do {
+							if (term_out(' ') != 1) {
+								sent = 0;
+								break;
+							}
+						} while ((int)term->column < (int)term->cols - 1 && term->column % 8);
+					}
+				} else
+					sent = term_out(str[l]);
+				break;
+			case FF:
+				if (term->charset() == CHARSET_CP437) {
+					term->clear_hotspots();
+					sent = term_out(str[l]);
+				} else
+					sent = cp437_out(str[l]);
+				break;
+			default:
+				sent = cp437_out(str[l]);
+				break;
+		}
+		if (sent == 0)
+			break;
+	}
+	term->lncntr = oldlc;
+	return l;
+}
+
 /*
  * Translates from CP437 to the current encoding and passes the result
  * to term_out()

@@ -494,6 +494,10 @@
   emit output already encoded for the remote terminal (its own
   UTF-8 or raw graphics), with no CP437-to-UTF-8 translation or
   bare-LF-to-CRLF expansion applied by the BBS
+- A door's TAB and form-feed (Ctrl-L) characters now reach a CP437
+  terminal as sent, rather than as spaces and a clear-screen
+  sequence; they're translated only for terminals that need it
+  (issue #1513)
 - New option to **clear the screen before running** a door or a
   Logon/New User fixed event, pausing first if the user may not
   have seen text still on the screen (e.g. for a logon program

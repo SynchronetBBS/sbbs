@@ -872,7 +872,7 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 				if (mode & EX_BIN)
 					RingBufWrite(&outbuf, bp, rd);
 				else
-					rputs((char*)bp, rd);
+					xtrn_out((char*)bp, rd);
 			}
 #if defined(_DEBUG) && 0
 			if (rd > 1) {
@@ -2132,7 +2132,7 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 				}
 				RingBufWrite(&outbuf, bp, output_len);
 			} else
-				rputs((char*)bp, output_len);
+				xtrn_out((char*)bp, output_len);
 
 		}
 

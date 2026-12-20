@@ -2409,7 +2409,7 @@ void passthru_thread(void* arg)
 				break;
 			}
 		} else {
-			sbbs->rputs(inbuf, rd);
+			sbbs->xtrn_out(inbuf, rd);
 		}
 	}
 	if (sbbs->passthru_socket != INVALID_SOCKET) {
