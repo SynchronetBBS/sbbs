@@ -454,10 +454,11 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 					bputs(text[NoMessagesFound]);
 					break;
 				}
-				snprintf(tmp, sizeof tmp, "%s (%u %s)", text[All], count, text[E_Mails]);
+				snprintf(tmp, sizeof tmp, "%s (%u %s)", text[All], count, text[count == 1 ? E_Mail : E_Mails]);
 				snprintf(str, sizeof str, text[DeleteMailQ], tmp);
 				if (!noyes(str)) {
-					bprintf(P_ATCODES, text[DeletedNumberItems], delallmail(usernumber, which, /* permanent: */ false, lm_mode), text[E_Mails]);
+					int deleted = delallmail(usernumber, which, /* permanent: */ false, lm_mode);
+					bprintf(P_ATCODES, text[DeletedNumberItems], deleted, text[deleted == 1 ? E_Mail : E_Mails]);
 					reload = true;
 				}
 				break;

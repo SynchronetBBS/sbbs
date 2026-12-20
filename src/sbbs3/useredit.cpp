@@ -765,6 +765,7 @@ bool sbbs_t::purgeuser(int usernumber)
 	}
 	SAFEPRINTF2(str, "Purged %s #%u", user.alias, usernumber);
 	logentry("!*", str);
-	bprintf(P_ATCODES, text[DeletedNumberItems], delallmail(usernumber, MAIL_ANY), text[E_Mails]);
+	int deleted = delallmail(usernumber, MAIL_ANY);
+	bprintf(P_ATCODES, text[DeletedNumberItems], deleted, text[deleted == 1 ? E_Mail : E_Mails]);
 	return true;
 }
