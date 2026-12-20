@@ -196,6 +196,39 @@ function valid_shared_file(filename)
     return true;
 }
 
+// Returns the path of a collection in the local library with the same contents
+// as the file at 'path' (e.g. one BBS re-sharing another's collection), not
+// counting the collection named 'filename' itself (a sender's own update)
+function duplicate_collection(path, filename)
+{
+	var size = file_size(path);
+	var data;
+	var list = directory(lib.local_library() + "*.bin");
+	for(var i in list) {
+		if(list[i].search(EXCLUDE_FILES) >= 0)
+			continue;
+		if(file_getname(list[i]).toLowerCase() == filename.toLowerCase())
+			continue;
+		if(file_size(list[i]) != size)
+			continue;
+		if(data === undefined) {
+			var file = new File(path);
+			if(!file.open("rb"))
+				return null;
+			data = file.read();
+			file.close();
+		}
+		var f = new File(list[i]);
+		if(!f.open("rb"))
+			continue;
+		var other = f.read();
+		f.close();
+		if(other == data)
+			return list[i];
+	}
+	return null;
+}
+
 function import_shared_file(hdr, body)
 {
 	var data = parse_file_msg(body);
@@ -230,6 +263,11 @@ function import_shared_file(hdr, body)
 	print(file.name + " created successfully");
 	if(!valid_shared_file(file.name))
 	    return false;
+	var dupe = duplicate_collection(file.name, filename);
+	if(dupe) {
+		print(filename + " is the same as " + file_getname(dupe) + ", not installed");
+		return true;
+	}
 	var new_path = format("%s%s", lib.local_library(), filename);
 	var result = file_copy(file.name, new_path);
 	if(!result)
