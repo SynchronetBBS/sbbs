@@ -2812,6 +2812,133 @@ static void run_node_daily_event(sbbs_t* sbbs, int node_num)
 	}
 }
 
+struct excl_event_wait {
+	int index{-1};
+	bool have_last{};
+	time32_t last{};
+	time_t start{};
+	time_t lastchk{};
+};
+
+static bool read_event_last_run(scfg_t* cfg, const event_t* event, time32_t* last)
+{
+	char path[MAX_PATH + 1];
+
+	SAFEPRINTF(path, "%stime.ini", cfg->ctrl_dir);
+	FILE* fp = iniOpenFile(path, /* for modify: */ false);
+	if (fp == nullptr)
+		return false;
+	*last = (time32_t)iniReadDateTime(fp, eventIniSection, event->code, 0);
+	iniCloseFile(fp);
+	return true;
+}
+
+// Pass last as NULL when time.ini could not be read
+static void excl_event_wait_begin(sbbs_t* sbbs, struct excl_event_wait* wait, int i, const time32_t* last)
+{
+	char code[LEN_CODE + 1];
+
+	wait->index = i;
+	wait->have_last = (last != nullptr);
+	wait->last = (last != nullptr) ? *last : 0;
+	wait->start = time(NULL);
+	wait->lastchk = 0;
+	SAFECOPY(code, sbbs->cfg.event[i]->code);
+	sbbs->lprintf(LOG_INFO, "Waiting for node %d to run timed event: %s", sbbs->cfg.event[i]->node, strupr(code));
+}
+
+// Holds this instance's idle nodes in limbo while another instance runs an
+// exclusive timed event. Returns true (and restores them) when the wait is over.
+static bool excl_event_wait_check(sbbs_t* sbbs, struct excl_event_wait* wait)
+{
+	char   path[MAX_PATH + 1];
+	char   code[LEN_CODE + 1];
+	node_t node;
+	time_t now = time(NULL);
+
+	wait->lastchk = now;
+	event_t* ev = sbbs->cfg.event[wait->index];
+	time32_t last;
+	bool done = false;
+	bool running = fexist(sbbs->event_running_filename(path, sizeof path, wait->index));
+	if (!read_event_last_run(&sbbs->cfg, ev, &last))
+		sbbs->errormsg(WHERE, ERR_OPEN, "time.ini", O_RDONLY);
+	else if (!wait->have_last) {
+		wait->last = last;
+		wait->have_last = true;
+	} else
+		done = (last != wait->last && !running);
+	bool timeout = (!done && !running && now - wait->start > (90 * 60));
+
+	for (int j = first_node; j <= last_node; j++) {
+		if (!sbbs->getnodedat(j, &node, true))
+			continue;
+		if (done || timeout) {
+			if (node.status == NODE_EVENT_LIMBO)
+				node.status = NODE_WFC;
+		} else if (node.status == NODE_WFC) {
+			node.status = NODE_EVENT_LIMBO;
+			node.aux = ev->node;
+		}
+		sbbs->putnodedat(j, &node);
+	}
+	if (!done && !timeout)
+		return false;
+	SAFECOPY(code, ev->code);
+	if (timeout)
+		sbbs->lprintf(LOG_WARNING, "!TIMEOUT waiting for node %d to run timed event: %s", ev->node, strupr(code));
+	else
+		sbbs->lprintf(LOG_INFO, "Node %d finished timed event: %s", ev->node, strupr(code));
+	SAFEPRINTF2(path, "%s%s.now", sbbs->cfg.data_dir, ev->code);
+	if (fexistcase(path))
+		sbbs->fremove(WHERE, path);
+	ev->last = (time32_t)now;
+	wait->index = -1;
+	return true;
+}
+
+// Without an events thread, nothing else notices another instance's
+// exclusive event, which would then wait on this instance's idle nodes (#1519)
+static void excl_event_poll(sbbs_t* sbbs, struct excl_event_wait* wait)
+{
+	char   path[MAX_PATH + 1];
+	time_t now = time(NULL);
+
+	if (now - wait->lastchk < startup->sem_chk_freq)
+		return;
+	wait->lastchk = now;
+
+	if (wait->index < 0) {
+		for (int i = 0; i < sbbs->cfg.total_events; i++) {
+			const event_t* ev = sbbs->cfg.event[i];
+			if (ev->node == NODE_ANY || !(ev->misc & EVENT_EXCL) || (ev->misc & EVENT_DISABLED))
+				continue;
+			if (ev->node > sbbs->cfg.sys_nodes)
+				continue;
+			if (ev->node >= first_node && ev->node <= last_node)
+				continue;   // ours, and nothing here runs events
+			event_t e = *ev;    // last is -1 when signaled via MQTT
+			time32_t last;
+			if (!read_event_last_run(&sbbs->cfg, ev, &last))
+				return;
+			if (e.last != -1 && last > e.last)
+				e.last = last;
+			SAFEPRINTF2(path, "%s%s.now", sbbs->cfg.data_dir, ev->code);
+			if (!fexistcase(path) && !is_time_to_run(now, &e)) {
+				// Started after our last wait for it ended (e.g. timed out)?
+				time_t started = fdate(sbbs->event_running_filename(path, sizeof path, i));
+				if (started == -1 || started <= ev->last)
+					continue;
+			}
+			excl_event_wait_begin(sbbs, wait, i, &last);
+			break;
+		}
+		if (wait->index < 0)
+			return;
+	}
+	excl_event_wait_check(sbbs, wait);
+}
+
 void event_thread(void* arg)
 {
 	char str[MAX_PATH + 1];
@@ -3111,47 +3238,22 @@ void event_thread(void* arg)
 
 					if (sbbs->cfg.event[i]->node<first_node
 					                             || sbbs->cfg.event[i]->node>last_node) {
-						sbbs->lprintf(LOG_INFO, "Waiting for node %d to run timed event: %s"
-						              , sbbs->cfg.event[i]->node, event_code);
+						struct excl_event_wait wait;
+						time32_t last = 0;
+						bool have_last = read_event_last_run(&sbbs->cfg, sbbs->cfg.event[i], &last);
+						excl_event_wait_begin(sbbs, &wait, i, have_last ? &last : nullptr);
 						sbbs->lprintf(LOG_DEBUG, "event last run: %s (0x%08x)"
-						              , sbbs->timestr(sbbs->cfg.event[i]->last)
-						              , sbbs->cfg.event[i]->last);
-						lastnodechk = 0;   /* really last event time check */
-						start = time(NULL);
-						while (!sbbs->terminated) {
-							mswait(1000);
+						              , sbbs->timestr(last)
+						              , last);
+						while (!sbbs->terminated && !sbbs->event_thread_stop) {
 							now = time(NULL);
-							if (now - start > 10 && now - lastnodechk < 10)
-								continue;
-							for (j = first_node; j <= last_node; j++) {
-								if (!sbbs->getnodedat(j, &node, true))
-									continue;
-								if (node.status == NODE_WFC)
-									node.status = NODE_EVENT_LIMBO;
-								node.aux = sbbs->cfg.event[i]->node;
-								sbbs->putnodedat(j, &node);
-							}
-
-							lastnodechk = now;
-							SAFEPRINTF(str, "%stime.ini", sbbs->cfg.ctrl_dir);
-							if ((fp = iniOpenFile(str, /* for modify: */ false)) == NULL) {
-								sbbs->errormsg(WHERE, ERR_OPEN, str, O_RDONLY);
-								sbbs->cfg.event[i]->last = (time32_t)now;
-								continue;
-							}
-							sbbs->cfg.event[i]->last = (time32_t)iniReadDateTime(fp, eventIniSection, sbbs->cfg.event[i]->code, 0);
-							iniCloseFile(fp);
-							if (now - sbbs->cfg.event[i]->last < (60 * 60))    /* event is done */
+							if ((now - wait.start <= 10 || now - wait.lastchk >= 10)
+							    && excl_event_wait_check(sbbs, &wait))
 								break;
-							if (now - start > (90 * 60)) {
-								sbbs->lprintf(LOG_WARNING, "!TIMEOUT waiting for event to complete");
-								break;
-							}
+							mswait(1000);
 						}
-						SAFEPRINTF2(str, "%s%s.now", sbbs->cfg.data_dir, sbbs->cfg.event[i]->code);
-						if (fexistcase(str))
-							sbbs->fremove(WHERE, str);
-						sbbs->cfg.event[i]->last = (time32_t)now;
+						if (wait.index >= 0)    // interrupted: resume the wait when restarted
+							continue;
 					} else {    // Exclusive event to run on a node under our control
 						sbbs->lprintf(LOG_INFO, "Waiting for all nodes to become inactive before running timed event");
 						bool warned_unacked = false;
@@ -3233,16 +3335,7 @@ void event_thread(void* arg)
 #endif
 				if (sbbs->cfg.event[i]->node != NODE_ANY
 				    && (sbbs->cfg.event[i]->node<first_node || sbbs->cfg.event[i]->node>last_node)) {
-					sbbs->lprintf(LOG_NOTICE, "Changing node status for nodes %d through %d to WFC"
-					              , first_node, last_node);
 					sbbs->cfg.event[i]->last = (time32_t)now;
-					for (j = first_node; j <= last_node; j++) {
-						node.status = NODE_INVALID_STATUS;
-						if (!sbbs->getnodedat(j, &node, true))
-							continue;
-						node.status = NODE_WFC;
-						sbbs->putnodedat(j, &node);
-					}
 				}
 				else {
 					if (sbbs->cfg.event[i]->node == NODE_ANY)
@@ -5575,6 +5668,7 @@ NO_SSH:
 		mqtt_client_max(&mqtt, (last_node - first_node) + 1);
 
 		bool recycle_pending = false;
+		struct excl_event_wait excl_wait;
 		while (!terminate_server) {
 			YIELD();
 			/* check for re-run flags and recycle/shutdown sem files */
@@ -5663,6 +5757,9 @@ NO_SSH:
 			}
 
 			max_clients_check(&capacity_episode, lprintf);
+
+			if (startup->options & BBS_OPT_NO_EVENTS)
+				excl_event_poll(sbbs, &excl_wait);
 
 			/* now wait for connection */
 			client_addr_len = sizeof(client_addr);
