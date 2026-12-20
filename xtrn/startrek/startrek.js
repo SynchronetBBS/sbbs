@@ -1,3 +1,10 @@
+if (console.screen_columns < 80 || console.screen_rows < 24) {
+	alert(format("Star Trek requires an 80x24 terminal (yours is %ux%u)",
+		console.screen_columns, console.screen_rows));
+	console.pause();
+	exit();
+}
+
 load("sbbsdefs.js");
 load("json-client.js");
 load("event-timer.js");

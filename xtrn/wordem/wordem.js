@@ -2,6 +2,13 @@
 // InterBBS Scrabble for Synchronet BBS 3.16+
 // echicken -at- bbs.electronicchicken.com
 
+if (console.screen_columns < 80 || console.screen_rows < 24) {
+	alert(format("Wordem requires an 80x24 terminal (yours is %ux%u)",
+		console.screen_columns, console.screen_rows));
+	console.pause();
+	exit();
+}
+
 load("sbbsdefs.js");
 load("frame.js");
 load("tree.js");

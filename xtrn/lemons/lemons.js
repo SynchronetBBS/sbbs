@@ -91,7 +91,7 @@ function mouse_enable(enable) {
 }
 
 function init() {
-	js.on_exit('frame.delete();');
+	js.on_exit('if (frame) frame.delete();');
 	js.on_exit('bbs.sys_status = ' + bbs.sys_status + ';');
 	js.on_exit('console.clear(' + console.attributes + ');');
 	js.on_exit('mouse_enable(false);'); // Should probably depend on whether it's already enabled
@@ -200,5 +200,11 @@ function main() {
 
 }
 
+if (console.screen_columns < 80 || console.screen_rows < 24) {
+	alert(format("Lemons requires an 80x24 terminal (yours is %ux%u)",
+		console.screen_columns, console.screen_rows));
+	console.pause();
+	exit();
+}
 init();
 main();

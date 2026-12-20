@@ -1,5 +1,12 @@
 /* $Id: dice2.js,v 1.13 2014/01/05 10:44:45 rswindell Exp $ */
 
+if (console.screen_columns < 80 || console.screen_rows < 24) {
+	alert(format("Dice Warz ][ requires an 80x24 terminal (yours is %ux%u)",
+		console.screen_columns, console.screen_rows));
+	console.pause();
+	exit();
+}
+
 load("json-client.js");
 var root = js.exec_dir;
 
