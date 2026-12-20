@@ -5,6 +5,15 @@ Revision History (change log)
 =============================
 Version  Date         Description
 -------  ----         -----------
+1.98c    2026-12-19   Bug fixes reported by Accession:
+                      UTF-8 messages are now word-wrapped by character rather
+                      than by byte (line-drawing characters were mangled).
+                      With a custom enhMsgHeader .asc file, cursor movement
+                      codes in it are no longer corrupted for UTF-8 messages
+                      (it caused a stray character and wrapped header lines).
+                      UTF-8 header fields are now sized by displayed width.
+                      Colors in a message or signature no longer carry over to
+                      the tear line & origin line.
 1.98b    2026-12-12   Fix: For the newer Sub/Group/Quit/All prompt text for
                       scanning messages, do not skip "Quit". On Synchronet 3.21
                       and earlier, the previous Sub-board/Group/All prompt is
