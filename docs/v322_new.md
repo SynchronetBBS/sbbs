@@ -1712,6 +1712,9 @@
   and `more_fmt` mark and highlight the default item, as for the area
   selection lists. The stock `modopts.ini` uses `->` and a highlighted
   name; an existing one keeps the v3.21 look
+- Reading a text file no longer makes the next file the default (what
+  Enter reads) unless the section's `data/text/<code>.ini` sets
+  `auto_advance = true`
 - The external program section and program lists (`xtrn_sec.js`) get the
   same paging, navigation (plus Left/Right between two columns) and
   `modopts.ini` `[xtrn_sec]` options, plus `highlight_line` to

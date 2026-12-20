@@ -10,6 +10,7 @@ require("cga_defs.js", 'LIGHTGRAY');
 require("sbbsdefs.js", 'P_CPM_EOF');
 require("select_item.js", "select_item");
 require("attr_option.js", "attr_options");
+require("gettext.js", "gettext");
 
 // modopts.ini [text_sec] options:
 // - selected_item_prefix, unselected_item_prefix: what marks the default item
@@ -58,26 +59,31 @@ function read_list(sec)
 	return list;
 }
 
-function read_mode(sec)
+// A section-wide setting, from the root section of the section's .ini file
+function read_setting(sec, key, dflt)
 {
-	var dflt = "P_CPM_EOF";
 	var f = new File(txtsec_data(sec) + ".ini");
 	if(!f.open("r"))
 		return dflt;
-	var mode = f.iniGetValue(null, "mode", dflt);
+	var value = f.iniGetValue(null, key, dflt);
 	f.close();
-	return mode;
+	return value;
+}
+
+function read_mode(sec)
+{
+	return read_setting(sec, "mode", "P_CPM_EOF");
 }
 
 function read_cols(sec)
 {
-	var dflt = undefined;
-	var f = new File(txtsec_data(sec) + ".ini");
-	if(!f.open("r"))
-		return dflt;
-	var cols = f.iniGetValue(null, "cols", dflt);
-	f.close();
-	return cols;
+	return read_setting(sec, "cols", undefined);
+}
+
+// After a file is read, the next one is the default (what Enter reads)
+function read_auto_advance(sec)
+{
+	return read_setting(sec, "auto_advance", false);
 }
 
 function write_list(sec, list)
@@ -189,6 +195,7 @@ while(bbs.online) {
 		var list = read_list(usrsec[cursec]);
 		var menu = "text" + (cursec + 1);
 		var cmd;
+		var selected = -1;	// the highlighted item when a command key was hit
 		console.aborted = false;
 		var keys = user.is_sysop ? "?ARED" : "?";
 		console.cmd_keys = keys;
@@ -227,8 +234,11 @@ while(bbs.online) {
 				cmd = "";
 			else if(typeof cmd == "number")
 				cmd++;
-			else
+			else {
 				curfile = sel.current;
+				if(file_marked)	// else nothing shows which item is selected
+					selected = sel.current;
+			}
 		}
 		if(cmd == console.quit_key || (!cmd && !prev))
 			break;
@@ -269,7 +279,7 @@ while(bbs.online) {
 					path = backslash(txtsec_data(usrsec[cursec])) + fname;
 				if(!file_exists(path)) {
 					console.print(format(bbs.text(FileDoesNotExist), path));
-					if(confirm("Create it"))
+					if(confirm(gettext("Create it")))
 						if(!(console.editfile(path)))
 							break;
 				}
@@ -284,11 +294,17 @@ while(bbs.online) {
 				break;
 			}
 			case 'R':
-				console.putmsg(bbs.text(RemoveWhichTextFile));
-				var i = console.getnum(list.length);
-				if(i < 1)
-					break;
-				i--;
+				var i = selected;
+				if(i >= 0) {
+					if(console.noyes(format(gettext("Remove %s", "remove_file"), list[i].desc)))
+						break;
+				} else {
+					console.putmsg(bbs.text(RemoveWhichTextFile));
+					i = console.getnum(list.length);
+					if(i < 1)
+						break;
+					i--;
+				}
 				var fpath = get_fpath(usrsec[cursec], list[i].name);
 				list.splice(i, 1);
 				if(write_list(usrsec[cursec], list) == true) {
@@ -297,12 +313,15 @@ while(bbs.online) {
 				}
 				break;
 			case 'E':
-				console.putmsg(bbs.text(EditWhichTextFile));
-				var i = console.getnum(list.length);
-				if(i < 1)
-					break;
-				i--;
-				console.print("Desc: ");
+				var i = selected;
+				if(i < 0) {
+					console.putmsg(bbs.text(EditWhichTextFile));
+					i = console.getnum(list.length);
+					if(i < 1)
+						break;
+					i--;
+				}
+				console.print(gettext(bbs.text(AddTextFileDesc), "file_desc"));
 				{
 					var str = console.getstr(list[i].desc, 75, K_EDIT|K_LINE|K_AUTODEL|K_TRIM);
 					if(str && !console.aborted) {
@@ -312,19 +331,22 @@ while(bbs.online) {
 				}
 				var fpath = get_fpath(usrsec[cursec], list[i].name);
 				if(!console.aborted
-					&& !console.noyes("Edit " + fpath))
+					&& !console.noyes(format(gettext("Edit %s", "edit_file"), fpath)))
 					console.editfile(fpath);
 				break;
 			default:
 				if(!cmd && typeof(prev) == "number")
 					cmd = prev + 1;
 				if(typeof(cmd) == "number" && cmd <= list.length) {
-					prev = cmd;
-					curfile = cmd;	// the next file is the new default
+					if(read_auto_advance(usrsec[cursec])) {
+						prev = cmd;
+						curfile = cmd;	// the next file is the new default
+					} else
+						curfile = cmd - 1;
 					cmd--;
 					console.attributes = LIGHTGRAY;
 					if(list[cmd].ars !== undefined && !bbs.compare_ars(list[cmd].ars)) {
-						alert("Sorry, you can't read that file");
+						alert(gettext("Sorry, you can't read that file"));
 						break;
 					}
 					var mode = list[cmd].mode || read_mode(usrsec[cursec]);
