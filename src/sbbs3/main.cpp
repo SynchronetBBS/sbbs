@@ -1008,7 +1008,7 @@ js_alert(JSContext *cx, uintN argc, jsval *arglist)
 		    && !(sbbs->console & ((atr & HIGH) ? CON_HBLINK_FONT : CON_BLINK_FONT)))
 			atr &= ~BLINK;
 		sbbs->attr(atr);
-		sbbs->bputs(cstr);
+		sbbs->bputs(cstr, P_WORDWRAP);
 		sbbs->attr(LIGHTGRAY);
 		sbbs->bputs(crlf);
 	}
@@ -1170,7 +1170,7 @@ static jsSyncMethodSpec js_global_functions[] = {
 	 , 310
 	},
 	{"alert",           js_alert,           1,  JSTYPE_VOID,    JSDOCSTR("value")
-	 , JSDOCSTR("Send an alert message (ala client-side JS) to the output stream")
+	 , JSDOCSTR("Send an alert message (ala client-side JS) to the output stream, word-wrapped to the terminal width")
 	 , 310
 	},
 	{"prompt",          js_prompt,          1,  JSTYPE_STRING,  JSDOCSTR("[string text] [,string value] [,number k_mode=K_EDIT]")
