@@ -2086,11 +2086,11 @@
   (a bit for each attribute color)
 - New `console.key_clicked`: the last key read was put in the input by a
   mouse click on a hot-spot
+- New `system.lightbar_sounds`: the sysop has turned on lightbar sounds
 - New `console.get_hover()` and `KEY_HOVER` (`load/key_defs.js`): while
   any-event mouse tracking (`MOUSE_MODE_ANY`) is on, moving the pointer
   onto a hot-spot is input (`KEY_HOVER`), and `get_hover()` returns the
   hot-spot's command; `MenuBar.getkey()` and `getkeys()` select the item
-- New `system.lightbar_sounds`: the sysop has turned on lightbar sounds
   it is over
 - `console.getstr()` with `K_LEFTEXIT` or `K_RIGHTEXIT` returns on Ctrl-R,
   setting the new `CON_REDRAW` flag in `console.status`, for the caller to
