@@ -151,8 +151,9 @@ bool load_cfg(scfg_t* cfg, char* text[], size_t total_text, bool prep, bool req_
 
 		named_string_t** str_list = NULL;
 		named_string_t** substr_list = NULL;
-		SAFEPRINTF(str, "%stext.ini", cfg->ctrl_dir);
-		if ((fp = fnopen(NULL, str, O_RDONLY)) != NULL) {
+		char             ini_path[MAX_PATH + 1];
+		SAFEPRINTF(ini_path, "%stext.ini", cfg->ctrl_dir);
+		if ((fp = fnopen(NULL, ini_path, O_RDONLY)) != NULL) {
 			str_list_t       ini = iniReadFiles(fp, /* includes: */ true);
 			fclose(fp);
 			str_list = iniGetNamedStringList(ini, ROOT_SECTION);
@@ -187,7 +188,7 @@ bool load_cfg(scfg_t* cfg, char* text[], size_t total_text, bool prep, bool req_
 			int n = get_text_num(str_list[i]->name);
 			if (n >= TOTAL_TEXT) {
 				safe_snprintf(error, maxerrlen, "%s text ID (%s) not recognized"
-					            , str
+					            , ini_path
 					            , str_list[i]->name);
 				continue;
 			}
