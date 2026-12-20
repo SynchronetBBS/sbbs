@@ -55,7 +55,8 @@ function initJson() {
 	} else {
 		var ini = { 'host' : "127.0.0.1", 'port' : 10088 };
 	}
-	jsonClient = new JSONClient(ini.host, ini.port);
+	// Runs inside the JSON service; commands.js only accepts its writes from 127.0.0.1
+	jsonClient = new JSONClient("127.0.0.1", ini.port);
 	jsonClient.subscribe(dbName, "SCORES.LATEST");
 	if (!jsonClient.read(dbName, "SCORES", 1)) {
 		jsonClient.write(dbName, "SCORES", { 'LATEST' : {}, 'HIGH' : [] }, 2);

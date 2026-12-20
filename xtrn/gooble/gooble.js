@@ -843,6 +843,8 @@ var Level = function(stats) {
 }
 
 var pushScore = function(stats) {
+	if (!jsonClient)
+		return;
 	try {
 		jsonClient.write(
 			dbName,
@@ -884,7 +886,14 @@ var highScores = function() {
 	scoreFrame.center("< Press any key to continue >");
 	scoreFrame.open();
 	scoreSubFrame.putmsg(format("\1h\1c%-55s Level %16s\r\n\1h\1w", "Player", "Score"));
-	var hs = jsonClient.read(dbName, "SCORES.HIGH", 1);
+	var hs;
+	if (jsonClient) {
+		try {
+			hs = jsonClient.read(dbName, "SCORES.HIGH", 1);
+		} catch (err) {
+			log(LOG_ERR, err);
+		}
+	}
 	for(var s in hs) {
 		scoreSubFrame.putmsg(
 			format(
