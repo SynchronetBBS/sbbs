@@ -409,13 +409,13 @@ function select_item(opts)
 			continue;
 		}
 		console.clear_hotspots();
-		if (choice < 0) {	// quit: the list stays on the screen, nothing highlighted
-			if (bar)
-				bar.unhighlight();
-			else
-				paint_default(false);
+		// The list stays on the screen, with nothing highlighted (or glinting)
+		if (bar)
+			bar.unhighlight();
+		else
+			paint_default(false);
+		if (choice < 0)
 			return -1;
-		}
 		if (choice == 0) {
 			if (cur >= 0 && !bar)
 				lightbar_sound("choose");
