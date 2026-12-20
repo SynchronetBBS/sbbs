@@ -515,7 +515,9 @@ static int getmsgidx(smb_t* smb, smbmsg_t* msg)
 	top = total;
 	l = total / 2; /* Start at middle index */
 	while (1) {
-		if (l >= total) {
+		/* l == total reads past the length read above: the index may have
+		 * grown since (or that length may be stale) */
+		if (l > total) {
 			safe_snprintf(smb->last_error, sizeof(smb->last_error), "%s msg %u not found"
 			              , __FUNCTION__, (uint)msg->hdr.number);
 			return SMB_ERR_NOT_FOUND;
@@ -528,12 +530,20 @@ static int getmsgidx(smb_t* smb, smbmsg_t* msg)
 			return SMB_ERR_SEEK;
 		}
 		if (smb_fread(smb, &idx, idxreclen, smb->sid_fp) != idxreclen) {
+			if (l == total) { /* nothing (whole) appended */
+				safe_snprintf(smb->last_error, sizeof(smb->last_error), "%s msg %u not found"
+				              , __FUNCTION__, (uint)msg->hdr.number);
+				return SMB_ERR_NOT_FOUND;
+			}
 			safe_snprintf(smb->last_error, sizeof(smb->last_error)
 			              , "%s reading index at offset %u (byte %u)", __FUNCTION__
 			              , l, (uint)(l * idxreclen));
 			return SMB_ERR_READ;
 		}
-		if (bot == top - 1 && idx.idx.number != msg->hdr.number) {
+		if (l == total) /* appended since the length was read */
+			top = ++total;
+		if (bot == top - 1 && idx.idx.number != msg->hdr.number
+		    && (top < total || idx.idx.number > msg->hdr.number)) {
 			safe_snprintf(smb->last_error, sizeof(smb->last_error), "%s msg %u not found"
 			              , __FUNCTION__, (uint)msg->hdr.number);
 			return SMB_ERR_NOT_FOUND;

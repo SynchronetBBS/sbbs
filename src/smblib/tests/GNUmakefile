@@ -27,7 +27,8 @@ TESTS = $(EXEODIR)$(DIRSEP)smbidxtest \
         $(EXEODIR)$(DIRSEP)smbfiletest \
         $(EXEODIR)$(DIRSEP)smbfilenametest \
         $(EXEODIR)$(DIRSEP)smballoctest \
-        $(EXEODIR)$(DIRSEP)smbupdatetest
+        $(EXEODIR)$(DIRSEP)smbupdatetest \
+        $(EXEODIR)$(DIRSEP)smbgetidxtest
 
 .PHONY: all test
 all: $(TESTS)
@@ -54,3 +55,9 @@ $(EXEODIR)$(DIRSEP)smballoctest: smballoctest.c $(CUTEST_SRC)$(DIRSEP)CuTest.c $
 $(EXEODIR)$(DIRSEP)smbupdatetest: smbupdatetest.c $(CUTEST_SRC)$(DIRSEP)CuTest.c $(TEST_DEPS) | $(EXEODIR)
 	@echo Linking $@
 	$(QUIET)$(CC) $(CFLAGS) smbupdatetest.c $(CUTEST_SRC)$(DIRSEP)CuTest.c -o $@ $(LDFLAGS) $(TEST_LIBS)
+
+# smbgetidxtest includes ../smblib.c itself (to wrap filelength()), so the
+# library's copy of those functions is not linked
+$(EXEODIR)$(DIRSEP)smbgetidxtest: smbgetidxtest.c ../smblib.c $(CUTEST_SRC)$(DIRSEP)CuTest.c $(TEST_DEPS) | $(EXEODIR)
+	@echo Linking $@
+	$(QUIET)$(CC) $(CFLAGS) smbgetidxtest.c $(CUTEST_SRC)$(DIRSEP)CuTest.c -o $@ $(LDFLAGS) $(TEST_LIBS)
