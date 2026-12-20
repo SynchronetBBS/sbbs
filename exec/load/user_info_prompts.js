@@ -324,6 +324,8 @@ function get_terminal(user, options)
 {
 	if (console.autoterm && options.autoterm !== false)
 		get_autoterm();
+	else if (user.settings & USER_AUTOTERM)
+		user.settings |= console.autoterm;
 	if (!(user.settings & USER_PETSCII)) {
 		if (options.backspace !== false)
 			get_backspace();
