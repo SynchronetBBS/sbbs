@@ -206,7 +206,7 @@ Frame.prototype.__defineSetter__("x", function(x) {
 	if(x == undefined)
 		return;
 	if(!this.__checkX__(x))
-		throw new Error("invalid Frame x coordinate: " + x);
+		throw this.__boundsError__("x coordinate", x);
 	this.__properties__.x = Number(x);
 });
 Frame.prototype.__defineGetter__("y", function() {
@@ -218,7 +218,7 @@ Frame.prototype.__defineSetter__("y", function(y) {
 	if(y == undefined)
 		return;
 	if(!this.__checkY__(y))
-		throw new Error("invalid Frame y coordinate: " + y);
+		throw this.__boundsError__("y coordinate", y);
 	this.__properties__.y = Number(y);
 });
 Frame.prototype.__defineGetter__("width", function() {
@@ -230,7 +230,7 @@ Frame.prototype.__defineSetter__("width", function(width) {
 	if(width == undefined)
 		return;
 	if(!this.__checkWidth__(this.x,Number(width)))
-		throw new Error("invalid Frame width: " + width);
+		throw this.__boundsError__("width", width, "x", this.x);
 	this.__properties__.width = Number(width);
 });
 Frame.prototype.__defineGetter__("height", function() {
@@ -242,7 +242,7 @@ Frame.prototype.__defineSetter__("height", function(height) {
 	if(height == undefined)
 		return;
 	if(!this.__checkHeight__(this.y,Number(height)))
-		throw new Error("invalid Frame height: " + height);
+		throw this.__boundsError__("height", height, "y", this.y);
 	this.__properties__.height = Number(height);
 });
 
@@ -1393,6 +1393,22 @@ Frame.prototype.__checkHeight__ = function(y,height) {
 		return false;
 	return true;
 }
+/* a value that is not a usable number is an Error; one that does not fit
+   within the display (e.g. the terminal is too small) is a RangeError */
+Frame.prototype.__boundsError__ = function(name, value, pos_name, pos) {
+	var n = Number(value);
+	if(isNaN(n) || ((name == "width" || name == "height") && n < 1))
+		return new Error("invalid Frame " + name + ": " + value);
+	var d = this.__properties__.display;
+	var vertical = (name == "height" || name == "y coordinate");
+	var first = vertical ? d.y : d.x;
+	var last = first + (vertical ? d.height : d.width) - 1;
+	return new RangeError(format("invalid Frame %s: %s%s %s the display's %s %u-%u (terminal is %ux%u)"
+		,name, value, pos_name === undefined ? "" : format(" at %s=%s", pos_name, pos)
+		,pos_name === undefined ? "is outside" : "does not fit in"
+		,vertical ? "rows" : "columns", first, last
+		,console.screen_columns, console.screen_rows));
+}
 Frame.prototype.__validateCursor__ = function(x,y) {
 	if(x >= this.width)
 		return false;
@@ -1540,8 +1556,11 @@ Display.prototype.__defineGetter__("y", function() {
 Display.prototype.__defineSetter__("y", function(y) {
 	if(y == undefined)
 		this.__properties__.y = 1;
-	else if(isNaN(y) || y < 1 || y > console.screen_rows)
+	else if(isNaN(y))
 		throw new Error("invalid Display y coordinate: " + y);
+	else if(y < 1 || y > console.screen_rows)
+		throw new RangeError(format("invalid Display y coordinate: %s is outside the %ux%u terminal"
+			,y, console.screen_columns, console.screen_rows));
 	else
 		this.__properties__.y = Number(y);
 });
@@ -1551,8 +1570,11 @@ Display.prototype.__defineGetter__("width", function() {
 Display.prototype.__defineSetter__("width", function(width) {
 	if(width == undefined)
 		this.__properties__.width = console.screen_columns;
-	else if(isNaN(width) || (this.x + Number(width) - 1) > (console.screen_columns))
+	else if(isNaN(width))
 		throw new Error("invalid Display width: " + width);
+	else if((this.x + Number(width) - 1) > (console.screen_columns))
+		throw new RangeError(format("invalid Display width: %s at x=%s does not fit in the %ux%u terminal"
+			,width, this.x, console.screen_columns, console.screen_rows));
 	else
 		this.__properties__.width = Number(width);
 });
@@ -1562,8 +1584,11 @@ Display.prototype.__defineGetter__("height", function() {
 Display.prototype.__defineSetter__("height", function(height) {
 	if(height == undefined)
 		this.__properties__.height = console.screen_rows;
-	else if(isNaN(height) || (this.y + Number(height) - 1) > (console.screen_rows))
+	else if(isNaN(height))
 		throw new Error("invalid Display height: " + height);
+	else if((this.y + Number(height) - 1) > (console.screen_rows))
+		throw new RangeError(format("invalid Display height: %s at y=%s does not fit in the %ux%u terminal"
+			,height, this.y, console.screen_columns, console.screen_rows));
 	else
 		this.__properties__.height = Number(height);
 });
