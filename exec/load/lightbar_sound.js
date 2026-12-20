@@ -1,8 +1,8 @@
 // Sounds of lightbar events, played on terminals that can play audio files
-// (e.g. SyncTERM), unless the user has turned sound off: the
-// LightbarMoveSound, LightbarHoverSound, LightbarChooseSound and
-// LightbarHotKeySound text strings (customizable in ctrl/text.ini; an empty
-// string is silent)
+// (e.g. SyncTERM), if the sysop has turned them on (system.lightbar_sounds)
+// and the user hasn't turned sound off: the LightbarMoveSound,
+// LightbarHoverSound, LightbarChooseSound and LightbarHotKeySound text
+// strings (customizable in ctrl/text.ini; an empty string is silent)
 
 require("sbbsdefs.js", "P_SAVEATR");
 
@@ -12,7 +12,7 @@ require("sbbsdefs.js", "P_SAVEATR");
 // which played its own sound already
 function lightbar_sound(event)
 {
-	if (console.audio_files !== true)
+	if (system.lightbar_sounds !== true || console.audio_files !== true)
 		return;
 	if ((event == "choose" || event == "hotkey") && console.key_clicked === true)
 		return;

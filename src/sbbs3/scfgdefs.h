@@ -715,6 +715,7 @@ typedef struct
 	uint			totals_interval;	// Message/file re-count interval in seconds (0=disabled)
 	uint32_t		max_sound_file_size;	// @SOUND:/@MUSIC:, sent during a display file
 	uint32_t		max_cache_file_size;	// @CACHE_AUDIO:, preloaded deliberately
+	bool			lightbar_sounds;		// Lightbar*Sound text strings are played
 
 	// Run-time state information (not configuration)
 

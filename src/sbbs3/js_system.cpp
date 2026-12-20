@@ -84,6 +84,7 @@ enum {
 	, SYS_PROP_LASTNODE
 
 	, SYS_PROP_MQTT_ENABLED
+	, SYS_PROP_LIGHTBAR_SOUNDS
 
 	, SYS_PROP_NEW_PASS
 	, SYS_PROP_NEW_MAGIC
@@ -225,6 +226,9 @@ static JSBool js_system_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 			break;
 		case SYS_PROP_MQTT_ENABLED:
 			*vp = BOOLEAN_TO_JSVAL(cfg->mqtt.enabled);
+			break;
+		case SYS_PROP_LIGHTBAR_SOUNDS:
+			*vp = BOOLEAN_TO_JSVAL(cfg->lightbar_sounds);
 			break;
 		case SYS_PROP_PWDAYS:
 			*vp = INT_TO_JSVAL(cfg->sys_pwdays);
@@ -554,6 +558,8 @@ static jsSyncPropertySpec js_system_properties[] = {
 
 	{   "mqtt_enabled",             SYS_PROP_MQTT_ENABLED,  SYSOBJ_RO_FLAGS,   320
 		, JSDOCSTR("MQTT support (connection to MQTT broker) is enabled") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "lightbar_sounds",          SYS_PROP_LIGHTBAR_SOUNDS, SYSOBJ_RO_FLAGS, 322
+		, JSDOCSTR("Lightbars play the `Lightbar*Sound` text strings' sounds") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 
 	{   "newuser_password",         SYS_PROP_NEW_PASS, SYSOBJ_RO_FLAGS,  310
 		, JSDOCSTR("New user password (NUP, optional)") JSDOCTYPE(JSDOC_TYPE_STRING)},

@@ -388,6 +388,7 @@ bool read_main_cfg(scfg_t* cfg, char* error, size_t maxerrlen)
 	cfg->inactivity_warn = (uchar)iniGetUInteger(ini, ROOT_SECTION, "inactivity_warn", 75);
 	cfg->animation = iniGetBool(ini, ROOT_SECTION, "animation"
 	                            , iniGetBool(ini, ROOT_SECTION, "spinning_pause_prompt", true));
+	cfg->lightbar_sounds = iniGetBool(ini, ROOT_SECTION, "lightbar_sounds", false);
 	cfg->create_self_signed_cert = iniGetBool(ini, ROOT_SECTION, "create_self_signed_cert", true);
 
 	cfg->user_backup_level = iniGetUInteger(ini, ROOT_SECTION, "user_backup_level", 5);

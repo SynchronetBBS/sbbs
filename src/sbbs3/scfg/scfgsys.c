@@ -2603,6 +2603,8 @@ void sys_cfg(void)
 					         , cfg.sys_misc & SM_MOUSE_HOT ? "Yes" : "No");
 					snprintf(opt[i++], MAX_OPLN, "%-35s%s", "Terminal Animations"
 					         , cfg.animation ? "Yes" : "No");
+					snprintf(opt[i++], MAX_OPLN, "%-35s%s", "Terminal Lightbar Sounds"
+					         , cfg.lightbar_sounds ? "Yes" : "No");
 					opt[i][0] = 0;
 					uifc.helpbuf =
 						"`System Toggle Options:`\n"
@@ -2780,6 +2782,26 @@ void sys_cfg(void)
 							              , "Terminal Animations", uifcYesNoOpts);
 							if (i >= 0)
 								cfg.animation = !cfg.animation;
+							break;
+						case 11:
+							i = cfg.lightbar_sounds ? 0:1;
+							uifc.helpbuf =
+								"`Terminal Lightbar Sounds:`\n"
+								"\n"
+								"Set this option to `Yes` to play sounds on users' terminals that can\n"
+								"play audio files (e.g. SyncTERM) when a lightbar's highlight moves and\n"
+								"when an item is chosen, unless the user has turned sound off.\n"
+								"\n"
+								"The sounds are the `LightbarMoveSound`, `LightbarHoverSound`,\n"
+								"`LightbarChooseSound` and `LightbarHotKeySound` text strings, which play\n"
+								"files in `text/sound` and can be changed in `ctrl/text.ini`.\n"
+							;
+							i = uifc.list(WIN_MID | WIN_SAV, 0, 10, 0, &i, 0
+							              , "Terminal Lightbar Sounds", uifcYesNoOpts);
+							if (i == 0)
+								cfg.lightbar_sounds = true;
+							else if (i == 1)
+								cfg.lightbar_sounds = false;
 							break;
 
 					}

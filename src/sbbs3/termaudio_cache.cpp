@@ -363,7 +363,8 @@ bool sbbs_t::play_sound(const char* fname, bool music, float db)
 /****************************************************************************/
 void sbbs_t::lightbar_sound(int text_id)
 {
-	if (!term->audio_files || (useron.misc & NO_SOUND) || text[text_id][0] == '\0')
+	if (!cfg.lightbar_sounds || !term->audio_files || (useron.misc & NO_SOUND)
+	    || text[text_id][0] == '\0')
 		return;
 	putmsg(text[text_id], P_SAVEATR | P_NOABORT | P_NOPAUSE);
 }

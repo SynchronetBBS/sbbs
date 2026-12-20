@@ -11253,6 +11253,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"External Programs > Online Programs (Doors) > Online Programs... > Online Program > Terminal Control"
 	},
 	{
+		"Terminal Lightbar Sounds",
+		"Toggle Options",
+		"System > Toggle Options > Terminal Lightbar Sounds"
+	},
+	{
 		"Terminal Server",
 		"Servers",
 		"Servers > Terminal Server"

@@ -232,6 +232,7 @@ bool write_main_cfg(scfg_t* cfg)
 	iniSetUInteger(&ini, ROOT_SECTION, "inactivity_warn", cfg->inactivity_warn, NULL);
 	iniSetBool(&ini, ROOT_SECTION, "animation", cfg->animation, NULL);
 	iniRemoveKey(&ini, ROOT_SECTION, "spinning_pause_prompt");
+	iniSetBool(&ini, ROOT_SECTION, "lightbar_sounds", cfg->lightbar_sounds, NULL);
 	iniSetBool(&ini, ROOT_SECTION, "create_self_signed_cert", cfg->create_self_signed_cert, NULL);
 	iniSetUInteger(&ini, ROOT_SECTION, "user_backup_level", cfg->user_backup_level, NULL);
 	iniSetUInteger(&ini, ROOT_SECTION, "mail_backup_level", cfg->mail_backup_level, NULL);
