@@ -670,6 +670,21 @@ bool sbbs_t::answer()
 					mswait(100);    // Allow some time for Telnet negotiation
 				}
 				lprintf(LOG_DEBUG, "Telnet terminal negotiation wait complete (%u loops)", loops);
+			} else if (autoterm & PETSCII) {
+				// A PETSCII port skips the terminal detection that gives a
+				// Telnet client time to report its window size (e.g. 80x24
+				// with SyncTERM's status line shown)
+				unsigned loops = 0;
+				while (online && loops < 10) {
+					uchar naws = telnet_remote_option[TELNET_NEGOTIATE_WINDOW_SIZE];
+					if (naws == TELNET_WONT || (naws == TELNET_WILL && telnet_rows != 0))
+						break;
+					if (naws == 0 && telnet_cmds_received == 0 && loops >= 5)
+						break;
+					mswait(100);
+					++loops;
+				}
+				lprintf(LOG_DEBUG, "Telnet window size negotiation wait complete (%u loops)", loops);
 			}
 		}
 		rioctl(IOFI);       /* flush input buffer */

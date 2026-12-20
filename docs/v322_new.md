@@ -468,6 +468,9 @@
   connects (no terminal dimensions negotiated, issue #1120)
 - SSH: out-of-range terminal width/height reported by the client is
   now ignored, as for Telnet (issue #1368)
+- Fix: the PETSCII ports use the screen size a Telnet client reports
+  (e.g. 80x24 for SyncTERM with its status line), else 25 rows; they
+  always used the 24-row default (#1474)
 - Fix: an over-long SSH terminal type could overwrite a node's
   inactivity timeout, letting a client tie up nodes indefinitely
   (CVE-2026-133646, affects v3.20b through v3.21e)
