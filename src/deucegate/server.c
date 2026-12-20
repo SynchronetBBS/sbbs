@@ -756,6 +756,7 @@ init_ssh(const dg_config_t *cfg)
 	    dssh_register_curve25519_sha256() != 0 ||
 	    dssh_register_ssh_ed25519() != 0 ||
 	    dssh_register_rsa_sha2_256() != 0 || dssh_register_rsa_sha2_512() != 0 ||
+	    dssh_register_aead_aes_256_gcm() != 0 ||
 	    dssh_register_aes256_ctr() != 0 || dssh_register_hmac_sha2_256() != 0 ||
 	    dssh_register_hmac_sha2_512() != 0 || dssh_register_none_comp() != 0) {
 		dg_log(DG_LOG_ERROR, "failed to initialize DeuceSSH algorithms");
