@@ -65,6 +65,7 @@ static services_startup_t* startup = NULL;
 static scfg_t              scfg;
 static char*               text[TOTAL_TEXT];
 static bool                terminated = false;
+static link_list_t         client_sockets; /* per-connection client sockets, tagged by descriptor */
 static time_t              uptime = 0;
 static ulong               served = 0;
 static volatile uint32_t   client_highwater = 0;
@@ -280,6 +281,29 @@ static void client_off(SOCKET sock)
 	if (startup != NULL && startup->client_on != NULL)
 		startup->client_on(startup->cbdata, false, sock, NULL, false);
 	mqtt_client_on(&mqtt, false, sock, NULL, false);
+}
+
+static void client_socket_add(SOCKET sock, const char* desc)
+{
+	listAddNodeData(&client_sockets, desc, strlen(desc) + 1, sock, LAST_NODE);
+}
+
+/* Must be called before the descriptor is closed, so a reused descriptor is never shut down */
+static void client_socket_remove(SOCKET sock)
+{
+	listRemoveTaggedNode(&client_sockets, sock, /* free_data */ true);
+}
+
+/* Shutdown (don't close) every per-connection client socket, waking its thread
+ * from a blocking send or receive (e.g. to a peer that has stopped reading) */
+static void shutdown_client_sockets(void)
+{
+	listLock(&client_sockets);
+	for (list_node_t* node = listFirstNode(&client_sockets); node != NULL; node = listNextNode(node)) {
+		lprintf(LOG_NOTICE, "%04d %s Shutting down client socket", node->tag, (char*)node->data);
+		shutdown(node->tag, SHUT_RDWR);
+	}
+	listUnlock(&client_sockets);
 }
 
 static void thread_up(bool setuid)
@@ -1240,6 +1264,7 @@ static bool handle_crypt_call(int status, service_client_t *service_client, cons
 
 static void js_service_failure_cleanup(service_t *service, SOCKET socket)
 {
+	client_socket_remove(socket);
 	close_socket(socket);
 	protected_uint32_adjust(service->clients, -1);
 	thread_down();
@@ -1282,6 +1307,10 @@ static void js_service_thread(void* arg)
 	sbbs_srand();   /* Seed random number generator */
 	protected_uint32_adjust(&threads_pending_start, -1);
 
+	char desc[128];
+	snprintf(desc, sizeof desc, "%s [%s]", service->protocol, client.addr);
+	client_socket_add(socket, desc);
+
 	/* Host name lookup and filtering */
 	SAFECOPY(host_name, STR_NO_HOSTNAME);
 	if (!(service->options & BBS_OPT_NO_HOST_LOOKUP)
@@ -1300,9 +1329,7 @@ static void js_service_thread(void* arg)
 				lprintf(LOG_NOTICE, "%04d %s [%s] !CLIENT BLOCKED in %s: %s %s"
 						, socket, service->protocol, client.addr, host_can.fname, host_name, trash_details(&trash, details, sizeof details));
 			}
-			close_socket(socket);
-			protected_uint32_adjust(service->clients, -1);
-			thread_down();
+			js_service_failure_cleanup(service, socket);
 			return;
 		}
 	}
@@ -1382,6 +1409,7 @@ static void js_service_thread(void* arg)
 			        , socket, js_runtime == NULL ? "creating runtime" : "initializing context", service->protocol);
 		if (service_client.tls_sess != -1)
 			destroy_session(lprintf, service_client.tls_sess);
+		client_socket_remove(socket);
 		client_off(socket);
 		close_socket(socket);
 		protected_uint32_adjust(service->clients, -1);
@@ -1467,6 +1495,7 @@ static void js_service_thread(void* arg)
 	}
 	FREE_AND_NULL(service_client.subscan);
 
+	client_socket_remove(socket);
 	ulong remain = protected_uint32_adjust_fetch(service->clients, -1);
 	update_clients();
 
@@ -1782,6 +1811,9 @@ static void native_service_thread(void* arg)
 
 	/* Initialize client display */
 	client_on(socket, &client, false /* update */);
+	char desc[128];
+	snprintf(desc, sizeof desc, "%s [%s]", service->protocol, client.addr);
+	client_socket_add(socket, desc);
 
 	if (startup->login_attempt.throttle
 	    /* loginAttempts acquires and releases list->mutex internally — the mutex
@@ -1806,6 +1838,7 @@ static void native_service_thread(void* arg)
 		errprintf(LOG_ERR, WHERE, "%04d %s '%s' returned %d"
 		          , socket, service->protocol, fullcmd, result);
 
+	client_socket_remove(socket);
 	ulong remain = protected_uint32_adjust_fetch(service->clients, -1);
 	update_clients();
 
@@ -1964,6 +1997,7 @@ static void cleanup(int code)
 		SLEEP(1000);
 	}
 	protected_uint32_destroy(threads_pending_start);
+	listFree(&client_sockets);
 
 	for (unsigned i = 0; i < services; i++) {
 		protected_uint32_destroy(*service[i].clients);
@@ -2195,6 +2229,7 @@ void services_thread(void* arg)
 		lprintf(LOG_INFO, "Compiled %s/%s %s with %s", GIT_BRANCH, GIT_HASH, GIT_DATE, compiler);
 
 		protected_uint32_init(&threads_pending_start, 0);
+		listInit(&client_sockets, LINK_LIST_MUTEX);
 
 		if (!winsock_startup()) {
 			cleanup(1);
@@ -2809,6 +2844,7 @@ void services_thread(void* arg)
 							lprintf(LOG_NOTICE, "0000 %s still has %lu client%s connected"
 							        , service[i].protocol, count, count == 1 ? "" : "s");
 					}
+					shutdown_client_sockets();
 					last_report = time(NULL);
 				}
 			}
