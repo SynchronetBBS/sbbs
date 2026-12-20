@@ -74,7 +74,7 @@ bool sbbs_t::ar_exp(const uchar **ptrptr, user_t* user, client_t* client)
 			(*ptrptr)++;
 
 		n = (**ptrptr);
-		i = (*(short *)*ptrptr);
+		i = ar_uint16(*ptrptr);
 		switch (artype) {
 			case AR_LEVEL:
 				if ((equal && user->level != n) || (!equal && user->level < n))

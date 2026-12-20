@@ -1141,7 +1141,7 @@ char *decompile_ars(uchar *ars, int len)
 					*(out++) = '=';
 				not = equals = 0;
 				in++;
-				n = *((short *)in);
+				n = ar_uint16(in);
 				in++;
 				out += sprintf(out, "%02d:%02d", n / 60, n % 60);
 				break;
@@ -1178,9 +1178,9 @@ char *decompile_ars(uchar *ars, int len)
 					*(out++) = '=';
 				not = equals = 0;
 				in++;
-				n = *((short *)in);
+				n = ar_uint16(in);
 				in++;
-				out += sprintf(out, "%d", n);
+				out += sprintf(out, "%u", n);
 				break;
 			case AR_GROUP:
 			case AR_LIB:
@@ -1192,10 +1192,10 @@ char *decompile_ars(uchar *ars, int len)
 					*(out++) = '=';
 				not = equals = 0;
 				in++;
-				n = *((short *)in);
+				n = ar_uint16(in);
 				n++;              /* convert from to 0 base */
 				in++;
-				out += sprintf(out, "%d", n);
+				out += sprintf(out, "%u", n);
 				break;
 			case AR_SUBCODE:
 			case AR_DIRCODE:

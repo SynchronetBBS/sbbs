@@ -182,4 +182,9 @@ static inline enum ar_type ar_type(int artype)
 	return AR_NUM;
 }
 
+static inline uint16_t ar_uint16(const uchar* p)
+{
+	return p[0] | (p[1] << 8);
+}
+
 #endif      /* Don't add anything after this line */
