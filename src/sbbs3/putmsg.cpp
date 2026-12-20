@@ -57,12 +57,16 @@ char sbbs_t::putmsg(const char *buf, int mode, int org_cols, JSObject* obj)
 	ansiParser.reset();
 	cond_taken = false;
 	putmsg_layout org_layout = layout;
+	putmsg_box    org_box = box;
 
 	layout = {};
+	box = {};
 	putmsg_depth++;
 	char ret = putmsgfrag(buf, mode, org_cols, obj);
+	box_close_shown();  // a box without its @BOX:OFF@ ends with the text, even in a hidden block
 	putmsg_depth--;
 	layout = org_layout;
+	box = org_box;
 	cond_taken = org_cond_taken;
 	if (putmsg_depth == 0 && term->fade_in_ms)
 		palette_settle();   // @FADEIN@: the whole display is drawn
@@ -144,14 +148,182 @@ static size_t parse_layout_code(const char* p, sbbs_t::putmsg_layout* layout)
 			continue;
 		if (layout != NULL) {
 			if (words[i].block) {
-				layout->block_center = (words[i].align == sbbs_t::putmsg_layout::CENTER);
-				layout->block_width = 0;    // a new block: measured from here
+				if (layout->frame_cols == 0) {  // ignored in a box
+					layout->block_center = (words[i].align == sbbs_t::putmsg_layout::CENTER);
+					layout->block_width = 0;    // a new block: measured from here
+					layout->block_set = true;
+				}
 			} else
 				layout->align = words[i].align;
 		}
 		return len;
 	}
 	return 0;
+}
+
+// The border characters of each @BOX:style@ (#1507), in CP437. A corner can be
+// more than one character; a style without sides (or a top or bottom line) draws
+// spaces there.
+enum {
+	BOX_PATTERN_NONE,
+	BOX_PATTERN_ALTERNATE,  // the characters in turn by (row + column): a checkerboard or diagonal stripes
+	BOX_PATTERN_SCATTER,    // a character chosen at random for each cell
+};
+
+struct box_style {
+	const char* name;
+	const char* top_left;
+	char        top;
+	const char* top_right;
+	char        left;
+	char        right;
+	const char* bottom_left;
+	char        bottom;
+	const char* bottom_right;
+	int         pattern;                    // pattern styles draw every border cell from 'chars'
+	const char* chars;                      // the pattern's characters (the default, for a custom style)
+	bool        custom;                     // the code may give its own characters: @BOX:style:chars@
+};
+
+static const box_style box_styles[] = {
+	{ "SINGLE",  "\xDA",         '\xC4', "\xBF",         '\xB3', '\xB3', "\xC0",         '\xC4', "\xD9", BOX_PATTERN_NONE,      nullptr, false },
+	{ "DOUBLE",  "\xC9",         '\xCD', "\xBB",         '\xBA', '\xBA', "\xC8",         '\xCD', "\xBC", BOX_PATTERN_NONE,      nullptr, false },
+	{ "VDOUBLE", "\xD6",         '\xC4', "\xB7",         '\xBA', '\xBA', "\xD3",         '\xC4', "\xBD", BOX_PATTERN_NONE,      nullptr, false },
+	{ "HDOUBLE", "\xD5",         '\xCD', "\xB8",         '\xB3', '\xB3', "\xD4",         '\xCD', "\xBE", BOX_PATTERN_NONE,      nullptr, false },
+	{ "SHADOW",  "\xDA",         '\xC4', "\xB7",         '\xB3', '\xBA', "\xD4",         '\xCD', "\xBC", BOX_PATTERN_NONE,      nullptr, false },
+	{ "CROSSES", "\xC4\xC5\xC4", ' ',    "\xC4\xC5\xC4", ' ',    ' ',    "\xC4\xC5\xC4", ' ',    "\xC4\xC5\xC4", BOX_PATTERN_NONE,      nullptr, false },
+	{ "CORNERS", "\xDA\xC4",     ' ',    "\xC4\xBF",     ' ',    ' ',    "\xC0\xC4",     ' ',    "\xC4\xD9", BOX_PATTERN_NONE,      nullptr, false },
+	{ "ORNATE",  "\xC9\xC4",     ' ',    "\xC4\xBB",     '\xB3', '\xB3', "\xC8\xC4",     ' ',    "\xC4\xBC", BOX_PATTERN_NONE,      nullptr, false },
+	{ "CAPS",    "\xC9",         '\xC4', "\xBB",         ' ',    ' ',    "\xC8",         '\xC4', "\xBC", BOX_PATTERN_NONE,      nullptr, false },
+	{ "BLOCK",   "\xDC",         '\xDC', "\xDC",         '\xDB', '\xDB', "\xDF",         '\xDF', "\xDF", BOX_PATTERN_NONE,      nullptr, false },
+	{ "CHECKER", " ", ' ', " ", ' ', ' ', " ", ' ', " ", BOX_PATTERN_ALTERNATE, "\xDB\xB0", false },
+	{ "SHADE",   " ", ' ', " ", ' ', ' ', " ", ' ', " ", BOX_PATTERN_ALTERNATE, "\xB2\xB0", false },
+	{ "NOISE",   " ", ' ', " ", ' ', ' ', " ", ' ', " ", BOX_PATTERN_SCATTER,   "\xB0\xB1\xB2", false },
+	// Upper and lower half blocks and a light shade in turn: brick and mortar in two colors (e.g. dark gray on red)
+	{ "BRICK",   " ", ' ', " ", ' ', ' ', " ", ' ', " ", BOX_PATTERN_ALTERNATE, "\xDF\xDC\xB0", false },
+	// BRICK's characters scattered
+	{ "RUBBLE",  " ", ' ', " ", ' ', ' ', " ", ' ', " ", BOX_PATTERN_SCATTER,   "\xDF\xDC\xB0", false },
+	{ "NONE",    " ",            ' ',    " ",            ' ',    ' ',    " ",            ' ',    " ", BOX_PATTERN_NONE,      nullptr, false },
+	// After NONE: not chosen by @BOX:RANDOM@ (which picks from the styles before NONE)
+	{ "ALTERNATE", " ", ' ', " ", ' ', ' ', " ", ' ', " ", BOX_PATTERN_ALTERNATE, "\xDB\xB0", true },
+	{ "SCATTER",   " ", ' ', " ", ' ', ' ', " ", ' ', " ", BOX_PATTERN_SCATTER,   "\xB0\xB1\xB2", true },
+};
+
+// The number of styles @BOX:RANDOM@ chooses from: those before NONE
+static int box_random_styles(void)
+{
+	int i = 0;
+	while (strcmp(box_styles[i].name, "NONE") != 0)
+		++i;
+	return i;
+}
+
+#define BOX_STYLE_RANDOM -2 // @BOX:RANDOM@: any style before NONE, chosen when the box opens
+
+// The length of the box code (#1507) at 'p', or 0 if there isn't one there:
+// @BOX@, @BOX:style@, @BOX:style:padding@, @BOX::padding@ or @BOX:OFF@; a custom pattern
+// style may give its characters (C escapes allowed, empty for the default) before the padding:
+// @BOX:ALTERNATE:\xDB\xB0:2@. Sets 'chars' to them ("" if none given).
+static size_t parse_box_code(const char* p, int* style, uint* padding, bool* off, char* chars = nullptr, size_t chars_size = 0
+                             , char* inside = nullptr, size_t inside_size = 0)
+{
+	char  pattern[BOX_PATTERN_MAX + 1] = "";
+	char  inside_codes[BOX_INSIDE_MAX + 1] = "";
+	int   s = 0;
+	ulong pad = 1;
+	bool  is_off = false;
+
+	if (strncmp(p, "@BOX", 4) != 0)
+		return 0;
+	const char* q = p + 4;
+	if (*q == ':') {
+		q++;
+		if (strncmp(q, "OFF@", 4) == 0) {
+			is_off = true;
+			q += 3;
+		} else {
+			if (strncmp(q, "RANDOM", 6) == 0 && (q[6] == '@' || q[6] == ':')) {
+				s = BOX_STYLE_RANDOM;
+				q += 6;
+			} else if (*q != ':') {
+				s = -1;
+				for (size_t i = 0; i < sizeof box_styles / sizeof box_styles[0]; ++i) {
+					size_t len = strlen(box_styles[i].name);
+					if (strncmp(q, box_styles[i].name, len) == 0 && (q[len] == '@' || q[len] == ':')) {
+						s = (int)i;
+						q += len;
+						break;
+					}
+				}
+				if (s < 0)
+					return 0;
+				if (box_styles[s].custom && *q == ':') {  // the pattern's characters
+					size_t len = strcspn(q + 1, ":@\r\n");
+					char   tmp[64];
+					if (len >= sizeof tmp)
+						return 0;
+					snprintf(tmp, sizeof tmp, "%.*s", (int)len, q + 1);
+					c_unescape_str(tmp);
+					if (strlen(tmp) > BOX_PATTERN_MAX)
+						return 0;
+					for (const char* c = tmp; *c != '\0'; ++c) {
+						if ((uchar)*c < ' ' || *c == '\x7f')  // each must print in one column
+							return 0;
+					}
+					SAFECOPY(pattern, tmp);
+					q += 1 + len;
+				}
+			}
+			if (*q == ':') {
+				if (q[1] == ':')    // no padding given, but an inside attribute follows
+					q++;
+				else {
+					char* end;
+					if (!IS_DIGIT(q[1]))
+						return 0;
+					pad = strtoul(q + 1, &end, 10);
+					q = end;
+				}
+			}
+			if (*q == ':') {    // the inside attribute, as Ctrl-A attribute codes: @BOX::1:N@
+				size_t len = strcspn(q + 1, ":@\r\n");
+				if (len < 1 || len > BOX_INSIDE_MAX)
+					return 0;
+				for (size_t i = 1; i <= len; ++i) {
+					if (q[i] == '\0' || strchr("KRGYBMCWHIEFN01234567", TO_UPPERCASE(q[i])) == NULL)
+						return 0;
+				}
+				snprintf(inside_codes, sizeof inside_codes, "%.*s", (int)len, q + 1);
+				q += 1 + len;
+			}
+		}
+	}
+	if (*q != '@')
+		return 0;
+	if (style != NULL)
+		*style = s;
+	if (padding != NULL)
+		*padding = (uint)MIN(pad, TERM_COLS_MAX);
+	if (off != NULL)
+		*off = is_off;
+	if (chars != NULL && chars_size > 0)
+		strlcpy(chars, pattern, chars_size);
+	if (inside != NULL && inside_size > 0)
+		strlcpy(inside, inside_codes, inside_size);
+	return q + 1 - p;
+}
+
+// A border line of the box from 'left' to 'right', 'width' columns, in 'atr'
+static void box_rule(sbbs_t* sbbs, const char* left, char fill, const char* right, uint width, uint atr)
+{
+	size_t ends = strlen(left) + strlen(right);
+	sbbs->attr(atr);
+	for (const char* p = left; *p != '\0'; ++p)
+		sbbs->box_border_char(*p);
+	for (size_t i = ends; i < width; ++i)
+		sbbs->box_border_char(fill);
+	for (const char* p = right; *p != '\0'; ++p)
+		sbbs->box_border_char(*p);
 }
 
 // The printed width of the @-code at 'at' (setting *bytes to its length), or
@@ -161,6 +333,8 @@ static int atcode_width(void* cbdata, const char* at, size_t* bytes)
 	sbbs_t* sbbs = (sbbs_t*)cbdata;
 	char    code[32];
 	size_t  len = parse_layout_code(at, NULL);
+	if (len == 0)
+		len = parse_box_code(at, NULL, NULL, NULL);
 	if (len > 0) {  // prints nothing
 		*bytes = len;
 		return 0;
@@ -210,22 +384,25 @@ static size_t line_length(const char* p)
 // the columns between the margins (the area, also returned in 'area'), at most
 // @WIDTH:n@ of them, and never the last column of the screen (where the terminal
 // would wrap). The left margin is returned in 'left'. Margins that would leave
-// fewer than 20 columns of text shrink.
+// fewer than 20 columns of text shrink. In a box, the inner column takes the
+// place of the screen, and its margins shrink only to leave a column of text
+// (the box is sized to fit its text).
 uint sbbs_t::layout_width(uint cols, uint* left, uint* area)
 {
-	const uint min_width = 20;
+	const uint min_width = layout.frame_cols ? 1 : 20;
+	const uint screen = layout.frame_cols ? layout.frame_cols : cols;
 	uint       l = layout.margin_left;
 	uint       r = layout.margin_right;
 
-	while (l + r > 0 && cols < l + r + min_width) {
+	while (l + r > 0 && screen < l + r + min_width) {
 		if (l >= r)
 			l--;
 		else
 			r--;
 	}
-	uint avail = (cols > l + r) ? cols - l - r : 1;
+	uint avail = (screen > l + r) ? screen - l - r : 1;
 	uint width = avail;
-	if (l + width > cols - 1)
+	if (layout.frame_cols == 0 && l + width > cols - 1)
 		width = (cols - 1 > l) ? cols - 1 - l : 1;
 	if (layout.width > 0 && width > layout.width)
 		width = layout.width;
@@ -358,6 +535,358 @@ size_t sbbs_t::widest_line(const char* str, int mode)
 	return widest;
 }
 
+// Whether the @-code at 'p' prints nothing and is read before a line is indented
+// or its box border is drawn
+static bool silent_line_start_code(const char* p)
+{
+	static const char* codes[] = { "@WORDWRAP@", "@WRAPOFF@", "@WRAP@", "@80COLS@", "@TRUNCATE@", "@TRUNCOFF@"
+		                           , "@IF:", "@IF=", "@IFSET:", "@IFSEC=", "@IFSEC:", "@ELSEIF:", "@ELSEIF=", "@ELSE@", "@ENDIF@" };
+	if (parse_layout_code(p, NULL) > 0 || parse_box_code(p, NULL, NULL, NULL) > 0)
+		return true;
+	for (size_t i = 0; i < sizeof codes / sizeof codes[0]; ++i) {
+		if (strncmp(p, codes[i], strlen(codes[i])) == 0)
+			return true;
+	}
+	return false;
+}
+
+// The length of the conditional display code at 'p', or 0 if there isn't one
+// there, updating whether the text after it is hidden (*hide) and whether a
+// branch of the current @IF@ was taken (*taken):
+// @IF:ars@ ... @ELSEIF:ars@ ... @ELSE@ ... @ENDIF@ (or '=' in place of ':').
+// @IFSEC=ars@ is the Wildcat!-compatible alias of @IF:ars@. The argument is a
+// Synchronet Access Requirement String (e.g. SYSOP, LEVEL40), not a Wildcat!
+// security-profile name. As in Wildcat!, these do not nest; the output-suppression
+// flag is restored when this msg/file finishes rendering.
+// @IFSET:code@ in place of @IF:ars@ tests that @code@ isn't blank.
+// @SYSONLY@ toggles hiding for a user who isn't a sysop.
+size_t sbbs_t::conditional_code(const char* p, bool* hide, bool* taken)
+{
+	char tmp[256];
+
+	if (memcmp(p, "@SYSONLY@", 9) == 0) {
+		if (!useron_is_sysop())
+			*hide = !*hide;
+		return 9;
+	}
+	size_t prefix = 0;
+	bool   elseif = false;
+	bool   isset = false;
+	if (memcmp(p, "@IF:", 4) == 0 || memcmp(p, "@IF=", 4) == 0)
+		prefix = 4;
+	else if (memcmp(p, "@IFSET:", 7) == 0) {
+		prefix = 7;
+		isset = true;
+	}
+	else if (memcmp(p, "@IFSEC=", 7) == 0 || memcmp(p, "@IFSEC:", 7) == 0)
+		prefix = 7;
+	else if (memcmp(p, "@ELSEIF:", 8) == 0 || memcmp(p, "@ELSEIF=", 8) == 0) {
+		prefix = 8;
+		elseif = true;
+	}
+	const char* end = prefix ? strchr(p + prefix, '@') : NULL;
+	// Like other @-codes, no white-space allowed before the terminating '@'
+	if (end != NULL && strcspn(p + prefix, " \t\r\n") >= (size_t)(end - (p + prefix))) {
+		if (elseif && *taken)
+			*hide = true;
+		else {
+			char   arsbuf[128];
+			size_t arslen = end - (p + prefix);
+			if (arslen >= sizeof(arsbuf))
+				arslen = sizeof(arsbuf) - 1;
+			memcpy(arsbuf, p + prefix, arslen);
+			arsbuf[arslen] = 0;
+			if (isset) {
+				char code[sizeof arsbuf + 2];
+				snprintf(code, sizeof code, "@%s@", arsbuf);
+				const char* val = expand_atcodes(code, tmp, sizeof tmp);
+				while (*val != '\0' && (IS_WHITESPACE(*val) || *val == CTRL_A)) {
+					if (*val == CTRL_A && val[1] != '\0')
+						++val;
+					++val;
+				}
+				*hide = (*val == '\0');
+				*taken = !*hide;
+				return (end - p) + 1;
+			}
+			uchar* ar = arstr(NULL, arsbuf, &cfg, NULL);
+			if (ar != NULL) {
+				*hide = !chk_ar(ar, &useron, &client);
+				free(ar);
+			}
+			*taken = !*hide;
+		}
+		return (end - p) + 1;
+	}
+	if (memcmp(p, "@ELSE@", 6) == 0) {   // Display only if no prior @IF@/@ELSEIF@ branch was taken
+		*hide = *taken;
+		*taken = true;
+		return 6;
+	}
+	if (memcmp(p, "@ENDIF@", 7) == 0) {  // End conditional, resume display for all
+		*hide = false;
+		*taken = false;
+		return 7;
+	}
+	return 0;
+}
+
+// Whether the text to put in a box has something a box can't be drawn around:
+// cursor movement, a pause, or another file displayed
+static bool box_unboxable(const char* p, size_t len, int mode)
+{
+	static const char* codes[] = { "@CLS@", "@CLEAR@", "@CLEAR_NOPAUSE@", "@HOME@", "@GOTOXY:", "@POS:"
+		                           , "@UP:", "@DOWN:", "@LEFT:", "@RIGHT:", "@PUSHXY@", "@POPXY@", "@CLR2EOS@"
+		                           , "@PAUSE@", "@MORE@", "@ENTER@"
+		                           , "@INCLUDE:", "@MENU:", "@CONDMENU:", "@TYPE:", "@EXEC:", "@EXEC_XTRN:", "@MOD:" };
+	const char*        end = p + len;
+
+	for (const char* s = p; s < end; ++s) {
+		if (*s == '\t')    // to a tab stop: a screen column
+			return true;
+		if (*s == CTRL_A && s + 1 < end) {
+			if (strchr("L'[]P", TO_UPPERCASE(s[1])) != NULL)  // CLS, home, CR, LF, pause
+				return true;
+			if ((uchar)s[1] >= 0x80)    // cursor right
+				return true;
+			++s;
+		} else if (*s == ESC) {
+			size_t n = ansi_csi_len(s);
+			if (n > 0 && strchr("ABCDEFGHJdfsu", s[n - 1]) != NULL)
+				return true;
+		} else if (*s == '@' && !(mode & P_NOATCODES)) {
+			for (size_t i = 0; i < sizeof codes / sizeof codes[0]; ++i) {
+				if (strncmp(s, codes[i], strlen(codes[i])) == 0)
+					return true;
+			}
+		}
+	}
+	return false;
+}
+
+// The first box code in 'p', or NULL
+static const char* find_box_code(const char* p)
+{
+	const char* code = strstr(p, "@BOX");
+	while (code != NULL && parse_box_code(code, NULL, NULL, NULL) == 0)
+		code = strstr(code + 1, "@BOX");
+	return code;
+}
+
+// Starts a box (#1507) around 'text', up to the next box code or its end, when
+// it has something to put in one and there's room: draws the top border, on a
+// line of its own, and makes the box's inner column the layout's frame
+bool sbbs_t::box_open(const char* text, int style, uint padding, int mode)
+{
+	const uint  min_inner = 20;
+	if (box.disabled)
+		return false;
+	const char* end = (mode & P_NOATCODES) ? NULL : find_box_code(text);
+	// The text in the box, without what its conditional display codes hide
+	std::string body;
+	bool        hide = false;
+	bool        taken = cond_taken;
+	for (const char* p = text; *p != '\0' && p != end;) {
+		size_t n;
+		if (*p == '@' && !(mode & P_NOATCODES) && (n = conditional_code(p, &hide, &taken)) > 0) {
+			p += n;
+			continue;
+		}
+		n = (*p == CTRL_A && p[1] != '\0') ? 2 : 1;
+		if (!hide)
+			body.append(p, n);
+		p += n;
+	}
+	if (box_unboxable(body.c_str(), body.size(), mode))
+		return false;
+	uint        cols = term->print_cols(mode);
+	uint        left;
+	uint        area;
+	layout_width(cols, &left, &area);
+	// The widest box the margins (and the screen's last column) leave room for;
+	// the padding shrinks to give its text at least 'min_inner' columns
+	uint max_box = MIN(area, cols - 1 > left ? cols - 1 - left : 0);
+	while (padding > 0 && max_box < 2 * (1 + padding) + min_inner)
+		padding--;
+	if (max_box < 2 * (1 + padding) + min_inner)
+		return false;
+	uint max_inner = max_box - 2 * (1 + padding);
+
+	// Measure the text as it will be displayed in the box: with its layout codes
+	// (relative to the inner column) applied, and the parts to @WORDWRAP@ wrapped
+	putmsg_layout outer = layout;
+	layout = {};
+	layout.width = outer.width;
+	layout.frame_cols = max_inner;
+	size_t widest = 0;  // the widest line of text
+	uint   inner = 0;   // the inner column that fits every line, with its margins
+	uint   lines = 0;
+	bool   continued = false;   // the last segment's last line continues in the next segment
+	size_t carried = 0;         // the width of that line so far
+	bool   wrapping = (mode & P_WORDWRAP) != 0;
+	for (const char* p = body.c_str();;) {
+		const char* code = wrapping ? "@WRAPOFF@" : "@WORDWRAP@";
+		const char* seg_end = (mode & P_NOATCODES) ? NULL : strstr(p, code);
+		std::string seg(p, seg_end == NULL ? strlen(p) : seg_end - p);
+		if (wrapping && !seg.empty()) {
+			char* wrapped = wrap_text(&seg[0], mode & ~P_WORDWRAP, /* org_cols: */ 0);
+			if (wrapped != NULL) {
+				seg = wrapped;
+				free(wrapped);
+			}
+		}
+		for (size_t pos = 0; pos < seg.size();) {
+			size_t      eol = seg.find('\n', pos);
+			std::string line = seg.substr(pos, eol == std::string::npos ? std::string::npos : eol - pos);
+			bool        joined = (pos == 0 && continued);
+			pos = (eol == std::string::npos) ? seg.size() : eol + 1;
+			if (!joined)
+				lines++;
+			if (!(mode & P_NOATCODES)) {
+				apply_layout_codes(line.c_str(), &layout);
+				for (size_t c; (c = line.find("@CENTER@")) != std::string::npos;)
+					line.erase(c, 8);
+			}
+			size_t lw = widest_line(line.c_str(), mode);
+			if (joined)
+				lw += carried;
+			if (pos == seg.size()) {
+				continued = (eol == std::string::npos);
+				carried = continued ? lw : 0;
+			}
+			uint   l;
+			uint   a;
+			layout_width(cols, &l, &a);
+			uint   r = (max_inner > l + a) ? max_inner - l - a : 0;
+			widest = MAX(widest, lw);
+			inner = MAX(inner, l + (uint)lw + r);
+		}
+		if (seg_end == NULL)
+			break;
+		p = seg_end + strlen(code);
+		wrapping = !wrapping;
+	}
+	layout = outer;
+	if (widest == 0 || inner > max_inner || lines + 2 > term->rows - 1)
+		return false;
+
+	uint width = inner + 2 * (1 + padding);
+	uint start = left;
+	if (!layout.block_set || layout.block_center)
+		start = left + (area - width) / 2;
+	if (start + width > cols - 1)
+		start = cols - 1 - width;
+	if (term->column != 0)
+		term->newline(1, /* no_bg_attr: */ true);
+	if (term->lncntr + lines + 2 > term->rows - 1 && pause_enabled()) {   // not split by a pause
+		term->lncntr = term->rows - 1;
+		check_pause();
+	}
+	box.active = true;
+	box.style = style;
+	if (box_styles[style].pattern != BOX_PATTERN_NONE && *box.chars == '\0')
+		SAFECOPY(box.chars, box_styles[style].chars);
+	box.padding = padding;
+	box.left = start;
+	box.width = width;
+	box.attr = curatr;
+	box.inside_attr = curatr;
+	box.line_open = false;
+	box.last_blank = false;
+	box.row = 0;
+	box.outer = layout;
+	layout = {};
+	layout.width = box.outer.width;
+	layout.frame_left = start + 1 + padding;
+	layout.frame_cols = inner;
+	const box_style& bs = box_styles[style];
+	term->cursor_right(box.left);
+	box_rule(this, bs.top_left, bs.top, bs.top_right, box.width, box.attr);
+	term->newline(1, /* no_bg_attr: */ true);
+	box.row++;
+	return true;
+}
+
+// A border cell of the box: the style's character, or the pattern's character for this cell
+void sbbs_t::box_border_char(char ch)
+{
+	int    pattern = box_styles[box.style].pattern;
+	size_t n = strlen(box.chars);
+	if (pattern == BOX_PATTERN_ALTERNATE && n > 0)
+		ch = box.chars[(box.row + term->column) % n];   // the screen row stops counting once it scrolls
+	else if (pattern == BOX_PATTERN_SCATTER && n > 0)
+		ch = box.chars[sbbs_random((int)n)];
+	outchar(ch);
+}
+
+// The left border and padding of a line in the box
+void sbbs_t::box_line_start(void)
+{
+	if (!box.active || box.line_open)
+		return;
+	uint atr = curatr;
+	if (term->column < box.left)
+		term->cursor_right(box.left - term->column);
+	attr(box.attr);
+	box_border_char(box_styles[box.style].left);
+	attr(box.inside_attr);
+	for (uint i = 0; i < box.padding; ++i)
+		outchar(' ');
+	attr(atr);
+	box.line_open = true;
+}
+
+// The rest of a line in the box: spaces to the right border, and the border
+void sbbs_t::box_line_end(void)
+{
+	if (!box.active)
+		return;
+	bool blank = !box.line_open;
+	box_line_start();
+	uint atr = curatr;
+	uint right = box.left + box.width - 1;
+	attr(box.inside_attr);
+	while (term->column < right)
+		outchar(' ');
+	attr(box.attr);
+	box_border_char(box_styles[box.style].right);
+	attr(atr);
+	box.line_open = false;
+	box.last_blank = blank;
+	box.row++;
+}
+
+// Ends the box: its bottom border, on a line of its own
+// Close the box, drawing its bottom border even where the text is hidden (@IF@ ... without @ENDIF@)
+void sbbs_t::box_close_shown(void)
+{
+	if (!box.active)
+		return;
+	int echo_off = console & CON_ECHO_OFF;
+	console &= ~CON_ECHO_OFF;
+	box_close();
+	console |= echo_off;
+}
+
+void sbbs_t::box_close(void)
+{
+	if (!box.active)
+		return;
+	uint atr = curatr;  // the attribute set before the code that closed the box, kept for what follows
+	if (box.line_open) {
+		box_line_end();
+		term->newline(1, /* no_bg_attr: */ true);
+	} else if (term->column != 0)
+		term->newline(1, /* no_bg_attr: */ true);
+	const box_style& bs = box_styles[box.style];
+	term->cursor_right(box.left);
+	box_rule(this, bs.bottom_left, bs.bottom, bs.bottom_right, box.width, box.attr);
+	term->newline(1, /* no_bg_attr: */ true);
+	box.active = false;
+	layout = box.outer;
+	attr(atr);
+}
+
 // Print a message fragment, doesn't save/restore any console states (e.g. attributes, auto-pause)
 char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject* obj)
 {
@@ -401,19 +930,34 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 	}
 	if (mode & P_WORDWRAP) {
 		char* wrapoff = NULL;
+		char* box_code = NULL;  // a box code before any @WRAPOFF@: the text after it wraps to a new width
 		if (!(mode & P_NOATCODES)) {
 			wrapoff = strstr((char*)str + l, "@WRAPOFF@");
-			if (wrapoff != NULL)
-				*wrapoff = 0;
+			box_code = (char*)find_box_code(str + l);
+			if (box_code != NULL && (wrapoff == NULL || box_code < wrapoff)) {
+				wrapoff = NULL;
+				*box_code = 0;
+			} else {
+				box_code = NULL;
+				if (wrapoff != NULL)
+					*wrapoff = 0;
+			}
 		}
 		char* wrapped = wrap_text((char*)str + l, mode, org_cols);
+		if (box_code != NULL)
+			*box_code = '@';
 		if (wrapped != NULL) {
 			mode &= ~P_WORDWRAP;
 			putmsgfrag(wrapped, mode);
 			free(wrapped);
-			l = strlen(str);
-			if (wrapoff != NULL)
-				l += 9; // Skip "<NUL>WRAPOFF@"
+			if (box_code != NULL) {     // continue at the box code, still wrapping
+				l = (uint)(box_code - str);
+				mode |= P_WORDWRAP;
+			} else {
+				l = strlen(str);
+				if (wrapoff != NULL)
+					l += 9; // Skip "<NUL>WRAPOFF@"
+			}
 		}
 	}
 	if ((mode & P_CENTER) && !layout.active()) {
@@ -446,12 +990,24 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 				}
 			// fallthrough
 			default: // printing char
+			{
 				// At the start of a line (after any kind of line break, but not the terminal's own
-				// wrap, where it ignores cursor movement): indent it for the layout, but after
-				// reading a code there that changes the layout or how the line is printed
-				if (term->column == 0 && term->lastcrcol != term->cols && layout.active()
+				// wrap, where it ignores cursor movement), or in a box, just after its left border
+				bool line_start = (term->column == 0 && term->lastcrcol != term->cols);
+				if (box.active) {
+					line_start = false;
+					if (!box.line_open && !(console & CON_ECHO_OFF)
+					    && (str[l] != '@' || (mode & P_NOATCODES) || !silent_line_start_code(str + l))) {
+						box_line_start();
+						line_start = true;
+					}
+				}
+				// Indent the line for the layout, but after reading a code there that changes the
+				// layout or how the line is printed
+				if (line_start && layout.active()
 				    && (str[l] != '@' || (mode & P_NOATCODES)
-				        || (parse_layout_code(str + l, NULL) == 0 && strncmp(str + l, "@WORDWRAP@", 10) != 0
+				        || (parse_layout_code(str + l, NULL) == 0 && parse_box_code(str + l, NULL, NULL, NULL) == 0
+				            && strncmp(str + l, "@WORDWRAP@", 10) != 0
 				            && strncmp(str + l, "@WRAPOFF@", 9) != 0 && strncmp(str + l, "@80COLS@", 8) != 0
 				            && strncmp(str + l, "@CENTER@", 8) != 0))) {
 					justifying = false;
@@ -467,7 +1023,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 					uint        line_width = (uint)widest_line(line.c_str(), mode);
 					uint        start = left;
 					uint        column_width = width;
-					if (layout.block_center || (mode & P_CENTER)) {
+					if (layout.frame_cols == 0 && (layout.block_center || (mode & P_CENTER))) {
 						if (!block_measured) {
 							// This call prints the block up to the next @BLOCK: code, or the
 							// @WORDWRAP@ that hands the rest to another call (which measures
@@ -486,6 +1042,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 						column_width = (uint)MIN(layout.block_width, width);
 						start = left + (area - column_width) / 2;
 					}
+					start += layout.frame_left;
 					uint pad = 0;
 					if (line_width < column_width) {
 						switch (layout.align) {
@@ -556,6 +1113,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 					}
 				}
 				break;
+			}
 		}
 		if (mode & P_MARKUP) {
 			const char* marks = "*/_#";
@@ -630,6 +1188,25 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 			}
 			else if (str[l + 1] == '`' && str[l + 2] >= ' ') {
 				term->add_hotspot(str[l + 2], /* hungry: */ false);
+				l += 2;
+			}
+			else if (box.active && TO_UPPERCASE(str[l + 1]) == 'N') {    // normal: the box's inside attribute
+				attr(box.inside_attr);
+				l += 2;
+			}
+			else if (box.active && (str[l + 1] == '/' || str[l + 1] == '?')) {  // conditional new/blank line
+				if (!(console & CON_ECHO_OFF)) {
+					if (box.line_open) {
+						box_line_end();
+						term->newline(1, /* no_bg_attr: */ true);
+						++lines_printed;
+					}
+					if (str[l + 1] == '?' && !box.last_blank) {
+						box_line_end();
+						term->newline(1, /* no_bg_attr: */ true);
+						++lines_printed;
+					}
+				}
 				l += 2;
 			}
 			else {
@@ -845,6 +1422,47 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 			if (str[l] == '@' && !(mode & P_NOATCODES)) {
 				if (memcmp(str + l, "@EOF@", 5) == 0)
 					break;
+				{   // @BOX...@ (#1507): ends a box, and unless it's @BOX:OFF@ starts another
+					int    style;
+					uint   padding;
+					bool   off;
+					char   chars[BOX_PATTERN_MAX + 1];
+					char   inside[BOX_INSIDE_MAX + 1];
+					size_t box_len = parse_box_code(str + l, &style, &padding, &off, chars, sizeof chars, inside, sizeof inside);
+					if (box_len > 0) {
+						l += box_len;
+						if (str[l] == '\r')     // the line break after the code
+							l++;
+						if (str[l] == '\n')
+							l++;
+						box_close_shown();  // measured as ending here, hidden or not
+						if (!(console & CON_ECHO_OFF)) {
+							if (style == BOX_STYLE_RANDOM)
+								style = sbbs_random(box_random_styles());
+							if (!off) {
+								// The inside attribute: from the code, else from the Ctrl-A attribute
+								// codes right after it, else the border's
+								uint inside_attr = curatr;
+								if (*inside != '\0') {
+									for (const char* c = inside; *c != '\0'; ++c)
+										ctrl_a_attr(*c, inside_attr);
+								} else {
+									for (const char* c = str + l; *c == CTRL_A && c[1] != '\0'
+									     && strchr("KRGYBMCWHIEFN01234567", TO_UPPERCASE(c[1])) != NULL; c += 2)
+										ctrl_a_attr(c[1], inside_attr);
+								}
+								SAFECOPY(box.chars, chars);
+								if (box_open(str + l, style, padding, mode)) {
+									box.inside_attr = inside_attr;
+									attr(inside_attr);
+								}
+							}
+						}
+						if (mode & P_WORDWRAP)  // the text after the code wraps to the new width
+							return putmsgfrag(str + l, mode, org_cols);
+						continue;
+					}
+				}
 				if (memcmp(str + l, "@BARATTR@", 9) == 0) {
 					term->bar_attr = curatr;
 					l += 9;
@@ -1040,7 +1658,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 						}
 						static const char* silent[] = { "@BARATTR@", "@BARATTR:", "@BARDEFAULT:", "@HINTHERE@", "@TRUNCATE@"
 							, "@TRUNCOFF@", "@80COLS@", "@QON@", "@STOP@", "@HOT@"
-							, "@WIDTH:", "@MARGIN:", "@ALIGN:", "@BLOCK:" };
+							, "@WIDTH:", "@MARGIN:", "@ALIGN:", "@BLOCK:", "@BOX@", "@BOX:" };
 						bool               found = false;
 						if (p[0] == CTRL_A && p[1] != 0) {
 							p += 2;
@@ -1084,98 +1702,33 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 					truncsp(tmp);
 					int cmode = mode;
 					const char* cstr = expand_atcodes(tmp, tmp2, sizeof tmp2, /* msg: */ NULL, &cmode);
-					term->center(cstr, cmode);
+					if (box.active && !(console & CON_ECHO_OFF)) {  // centered in the box
+						box_line_start();
+						size_t width = term->bstrlen(cstr, cmode & P_UTF8);
+						if (width < layout.frame_cols)
+							term->cursor_right(layout.frame_left + (layout.frame_cols - (uint)width) / 2 - term->column);
+						bputs(cstr, cmode);
+						box_line_end();
+						term->newline(1, /* no_bg_attr: */ true);
+					} else
+						term->center(cstr, cmode);
 					if (str[l] == '\r')
 						l++;
 					if (str[l] == '\n')
 						l++;
 					continue;
 				}
-				if (memcmp(str + l, "@SYSONLY@", 9) == 0) {
-					if (!useron_is_sysop())
-						console ^= CON_ECHO_OFF;
-					l += 9;
-					continue;
-				}
-				// Conditional display blocks: @IF:ars@ ... @ELSEIF:ars@ ... @ELSE@ ... @ENDIF@
-				// (or '=' in place of ':'). @IFSEC=ars@ is the Wildcat!-compatible alias of @IF:ars@.
-				// The argument is a Synchronet Access Requirement String (e.g. SYSOP, LEVEL40),
-				// not a Wildcat! security-profile name. As in Wildcat!, these do not nest; the
-				// output-suppression flag is restored when this msg/file finishes rendering.
-				// @IFSET:code@ in place of @IF:ars@ tests that @code@ isn't blank.
 				{
-					size_t prefix = 0;
-					bool   elseif = false;
-					bool   isset = false;
-					if (memcmp(str + l, "@IF:", 4) == 0 || memcmp(str + l, "@IF=", 4) == 0)
-						prefix = 4;
-					else if (memcmp(str + l, "@IFSET:", 7) == 0) {
-						prefix = 7;
-						isset = true;
-					}
-					else if (memcmp(str + l, "@IFSEC=", 7) == 0 || memcmp(str + l, "@IFSEC:", 7) == 0)
-						prefix = 7;
-					else if (memcmp(str + l, "@ELSEIF:", 8) == 0 || memcmp(str + l, "@ELSEIF=", 8) == 0) {
-						prefix = 8;
-						elseif = true;
-					}
-					char* end = prefix ? strchr(str + l + prefix, '@') : NULL;
-					// Like other @-codes, no white-space allowed before the terminating '@'
-					if (end != NULL && strcspn(str + l + prefix, " \t\r\n") >= (size_t)(end - (str + l + prefix))) {
-						if (elseif && cond_taken)
+					bool   hide = (console & CON_ECHO_OFF) != 0;
+					size_t cond_len = conditional_code(str + l, &hide, &cond_taken);
+					if (cond_len > 0) {
+						if (hide)
 							console |= CON_ECHO_OFF;
-						else {
-							char   arsbuf[128];
-							size_t arslen = end - (str + l + prefix);
-							if (arslen >= sizeof(arsbuf))
-								arslen = sizeof(arsbuf) - 1;
-							memcpy(arsbuf, str + l + prefix, arslen);
-							arsbuf[arslen] = 0;
-							if (isset) {
-								char code[sizeof arsbuf + 2];
-								snprintf(code, sizeof code, "@%s@", arsbuf);
-								const char* val = expand_atcodes(code, tmp2, sizeof tmp2);
-								while (*val != '\0' && (IS_WHITESPACE(*val) || *val == CTRL_A)) {
-									if (*val == CTRL_A && val[1] != '\0')
-										++val;
-									++val;
-								}
-								if (*val == '\0')
-									console |= CON_ECHO_OFF;
-								else
-									console &= ~CON_ECHO_OFF;
-								cond_taken = !(console & CON_ECHO_OFF);
-								l = (end - str) + 1;
-								continue;
-							}
-							uchar* ar = arstr(NULL, arsbuf, &cfg, NULL);
-							if (ar != NULL) {
-								if (!chk_ar(ar, &useron, &client))
-									console |= CON_ECHO_OFF;
-								else
-									console &= ~CON_ECHO_OFF;
-								free(ar);
-							}
-							cond_taken = !(console & CON_ECHO_OFF);
-						}
-						l = (end - str) + 1;
+						else
+							console &= ~CON_ECHO_OFF;
+						l += cond_len;
 						continue;
 					}
-				}
-				if (memcmp(str + l, "@ELSE@", 6) == 0) {   // Display only if no prior @IF@/@ELSEIF@ branch was taken
-					if (cond_taken)
-						console |= CON_ECHO_OFF;
-					else
-						console &= ~CON_ECHO_OFF;
-					cond_taken = true;
-					l += 6;
-					continue;
-				}
-				if (memcmp(str + l, "@ENDIF@", 7) == 0) {  // End conditional, resume display for all
-					console &= ~CON_ECHO_OFF;
-					cond_taken = false;
-					l += 7;
-					continue;
 				}
 				if (memcmp(str + l, "@WRAP@", 6) == 0) {
 					l += 6;
@@ -1300,18 +1853,22 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 					skip = print_utf8_as_cp437(str + l, len - l);
 			} else if (str[l] == '\r' && str[l + 1] == '\n') {
 				if (exatr) {
-					attr(LIGHTGRAY);
+					attr(box.active ? box.inside_attr : (uint)LIGHTGRAY);
 					exatr = false;
 				}
-				term->newline(1, /* no_bg_attr */(mode & P_WRAP));
+				if (box.active && !(console & CON_ECHO_OFF))
+					box_line_end();
+				term->newline(1, /* no_bg_attr */ box.active || (mode & P_WRAP));
 				++lines_printed;
 				skip++;
 			} else if (str[l] == '\n') {
 				if (exatr) {
-					attr(LIGHTGRAY);
+					attr(box.active ? box.inside_attr : (uint)LIGHTGRAY);
 					exatr = false;
 				}
-				term->newline(1, /* no_bg_attr */(mode & P_WRAP));
+				if (box.active && !(console & CON_ECHO_OFF))
+					box_line_end();
+				term->newline(1, /* no_bg_attr */ box.active || (mode & P_WRAP));
 				++lines_printed;
 			} else {
 				if (!(mode & P_NOABORT) && aborted_at_pause(str[l]))

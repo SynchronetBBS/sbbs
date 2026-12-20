@@ -893,10 +893,33 @@ public:
 		alignment align = LEFT;
 		bool      block_center = false;
 		size_t    block_width = 0;  // the widest line of the block measured so far
+		bool      block_set = false; // an @BLOCK:...@ was read (@BLOCK:LEFT@ places a box at the left)
+		uint      frame_left = 0;   // inside a box (#1507): the screen column of its inner column
+		uint      frame_cols = 0;   // inside a box: the inner column's width, 0 = not in a box
 		bool active() const {
-			return width != 0 || margin_left != 0 || margin_right != 0 || align != LEFT || block_center;
+			return width != 0 || margin_left != 0 || margin_right != 0 || align != LEFT || block_center
+			       || frame_cols != 0;
 		}
 	} layout;
+#define BOX_PATTERN_MAX 16 // the most characters in a @BOX@ border pattern
+#define BOX_INSIDE_MAX 8 // the most Ctrl-A attribute codes in a @BOX@ inside attribute
+	// The box putmsg() is drawing around its text, set by @BOX[:style[:padding]]@
+	// and ended by @BOX:OFF@ (#1507)
+	struct putmsg_box {
+		bool          active = false;
+		int           style = 0;        // index into the box styles
+		uint          padding = 1;      // columns between each side and the text
+		uint          left = 0;         // the screen column of the left border
+		uint          width = 0;        // the box's columns, borders included
+		uint          attr = LIGHTGRAY; // the border attribute
+		uint          inside_attr = LIGHTGRAY; // the fill, padding and normal text attribute
+		bool          line_open = false; // the current line's left border is drawn
+		bool          last_blank = false; // the last line ended was blank, for Ctrl-A ?
+		bool          disabled = false; // no box can be drawn (printfile()'s line-at-a-time display)
+		char          chars[BOX_PATTERN_MAX + 1] = ""; // a pattern style's border characters
+		uint          row = 0;          // the box's current row, its top border being 0
+		putmsg_layout outer;            // the layout outside the box
+	} box;
 	bool pause_on_until_input = false;  // getkey() clears SS_PAUSEON
 	bool cache_sound(const char* fname);
 	void	clearvars(csi_t *bin);
@@ -1020,6 +1043,13 @@ public:
 	uint	layout_width(uint cols, uint* left = nullptr, uint* area = nullptr);
 	char*	wrap_text(char* str, int mode, unsigned org_cols);
 	void	apply_layout_codes(const char* str, putmsg_layout* layout);
+	bool	box_open(const char* text, int style, uint padding, int mode);
+	void	box_border_char(char);
+	void	box_close_shown(void);
+	void	box_line_start(void);
+	void	box_line_end(void);
+	void	box_close(void);
+	size_t	conditional_code(const char* p, bool* hide, bool* taken);
 	bool	putnmsg(int node_num, const char*);
 	bool	putsmsg(int user_num, const char*);
 	ANSI_Parser ansiParser{};

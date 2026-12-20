@@ -217,6 +217,9 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 			errormsg(WHERE, ERR_ALLOC, fpath, (int)length + 1L);
 			return false;
 		}
+		putmsg_box org_box = box;
+		box = {};
+		box.disabled = true;    // a box can't be measured a line at a time
 
 		uint lncntr = 0; // term->lncntr doesn't increment for initial blank lines
 		ansiParser.reset();
@@ -594,6 +597,7 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 
 		line_delay = org_line_delay;
 		layout = org_layout;
+		box = org_box;
 	}
 
 	if ((mode & P_NOABORT || rip) && online == ON_REMOTE) {
