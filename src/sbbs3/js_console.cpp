@@ -1879,9 +1879,10 @@ js_pulse(JSContext *cx, uintN argc, jsval *arglist)
 	if (argc > 0 && JSVAL_IS_STRING(argv[0]))
 		JSVALUE_TO_STRBUF(cx, argv[0], str, sizeof str, NULL);
 	bool next = stricmp(str, "next") == 0;
-	if (argc < 1 || JSVAL_IS_VOID(argv[0]) || argv[0] == JSVAL_TRUE || next) {
+	bool unused = stricmp(str, "unused") == 0;
+	if (argc < 1 || JSVAL_IS_VOID(argv[0]) || argv[0] == JSVAL_TRUE || next || unused) {
 		rc = JS_SUSPENDREQUEST(cx);
-		color = sbbs->pulse_unused_color(ms, next);
+		color = sbbs->pulse_unused_color(ms, next, /* current: */ !next && !unused);
 		JS_RESUMEREQUEST(cx, rc);
 		JS_SET_RVAL(cx, arglist, color < 0 ? JSVAL_FALSE : INT_TO_JSVAL(color));
 		return JS_TRUE;
@@ -3524,13 +3525,15 @@ static jsSyncMethodSpec js_console_functions[] = {
 		        "as an attribute string, as in `ctrl/attr.ini` (e.g. `\"HM\"` for bright magenta), or a "
 		        "number (0-15). Every character on screen in that color pulses. A clear screen stops the "
 		        "pulse, as does `pulse(false)`.\\\n"
-		        "Without a *color* (or with `true`), switches the text to a color that isn't on the screen "
-		        "and pulses it, as `@PULSE@` does, and returns that color (attribute number), or `false` if "
-		        "there's none. On a 256-color terminal, the text is drawn in a spare palette entry that looks "
-		        "like the first color in `ctrl/attr.ini`'s `pulse` list; otherwise it gets the first color in "
-		        "that list that isn't on the screen (bright colors first). With `\"next\"`, does the same "
-		        "but starts after the color it picked last time, as `@PULSE:NEXT@` does, so successive calls "
-		        "rotate through them. Nothing pulses if the user has turned Animation off.\\\n"
+		        "Without a *color* (or with `true`), pulses the text that follows in the current color, as "
+		        "`@PULSE@` does, without pulsing anything else on the screen, and returns the color "
+		        "(attribute number), or `false` if it can't. On a 256-color terminal, the text is drawn in a "
+		        "spare palette entry that looks like the current color; otherwise the text switches to the "
+		        "first color in `ctrl/attr.ini`'s `pulse` list that isn't on the screen (bright colors "
+		        "first). With "
+		        "`\"unused\"`, uses a color from that list (as `@PULSE:UNUSED@` does); with `\"next\"`, does "
+		        "the same but starts after the color it picked last time, as `@PULSE:NEXT@` does, so "
+		        "successive calls rotate through them. Nothing pulses if the user has turned Animation off.\\\n"
 		        "Returns `false` if the terminal's palette cannot be changed.")
 	 , 322
 	},

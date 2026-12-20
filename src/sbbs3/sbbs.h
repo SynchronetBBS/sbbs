@@ -881,7 +881,7 @@ public:
 	bool glint_recorded(struct marquee& m, bool blanks = false);
 	void sparkle_step(struct marquee& m);
 	int  unused_color(bool next = false);
-	int  pulse_unused_color(unsigned period_ms = 1500, bool next = false);
+	int  pulse_unused_color(unsigned period_ms = 1500, bool next = false, bool current = false);
 	unsigned pulse_next = 0;    // pulse_colors[] index unused_color(next) starts from
 	unsigned putmsg_depth = 0;
 	// The layout of the text putmsg() is displaying, set by @WIDTH:n@, @MARGIN:l[,r]@,

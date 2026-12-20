@@ -1059,17 +1059,20 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 
 	// PULSE:<attr>[:ms] pulses that foreground color (attr.ini letters, e.g. "HM")
 	// while waiting for a key; PULSE:OFF stops it
-	// PULSE alone (or PULSE:UNUSED[:ms]) switches to a color not on the screen and
-	// pulses it (if any); PULSE:NEXT[:ms] does too, trying the colors from the one
-	// after its last pick
+	// PULSE alone (or PULSE::ms) pulses the text that follows in the current color,
+	// alone on the screen (see pulse_unused_color()); PULSE:UNUSED[:ms] switches to
+	// a pulse color not on the screen and pulses it (if any); PULSE:NEXT[:ms] does
+	// too, trying the colors from the one after its last pick
 	if (strcmp(sp, "PULSE") == 0) {
-		pulse_unused_color();
+		pulse_unused_color(1500, /* next: */ false, /* current: */ true);
 		return nulstr;
 	}
 
 	if (strncmp(sp, "PULSE:", 6) == 0) {
 		if (stricmp(sp + 6, "OFF") == 0)
 			palette_pulse(-1);
+		else if (sp[6] == ':')
+			pulse_unused_color(atoi(sp + 7) > 0 ? (unsigned)atoi(sp + 7) : 1500, /* next: */ false, /* current: */ true);
 		else if (strnicmp(sp + 6, "NEXT", 4) == 0 && (sp[10] == '\0' || sp[10] == ':'))
 			pulse_unused_color(sp[10] == ':' && atoi(sp + 11) > 0 ? (unsigned)atoi(sp + 11) : 1500, /* next: */ true);
 		else if (strnicmp(sp + 6, "UNUSED", 6) == 0 && (sp[12] == '\0' || sp[12] == ':'))

@@ -2119,33 +2119,37 @@ int sbbs_t::unused_color(bool next)
 }
 
 /****************************************************************************/
-/* Switches the foreground to a color that isn't on the screen and pulses	*/
-/* it. A 256-color terminal's text is drawn in a spare palette entry,		*/
-/* made to look like the first color in attr.ini's pulse list (or the		*/
-/* next, with 'next'), which pulses instead. Other terminals get the first	*/
-/* color in the list that isn't on the screen.								*/
+/* Pulses the text that follows, in a color that nothing else on the		*/
+/* screen is drawn in. A 256-color terminal's text is drawn in a spare		*/
+/* palette entry, which pulses instead: with 'current', made to look like	*/
+/* the current foreground color, else like the first color in attr.ini's	*/
+/* pulse list (or the next, with 'next'). Other terminals switch to the		*/
+/* first color in the list that isn't on the screen (even with 'current':	*/
+/* text after it in the current color would pulse too).						*/
 /* Returns the color, or -1 if there's none (or the palette is fixed,	*/
 /* or animations are off)													*/
 /****************************************************************************/
-int sbbs_t::pulse_unused_color(unsigned period_ms, bool next)
+int sbbs_t::pulse_unused_color(unsigned period_ms, bool next, bool current)
 {
-	int color;
+	int color = curatr & 0x0f;
 
 	if (!term->palette || !term->supports(ANSI) || !animation())
 		return -1;
 	size_t count = pulse_color_count(cfg);
 	int    entry = term->colors >= 256 ? term->unused_ext_color() : -1;
-	if (entry < 0 || count < 1) {
+	if (entry < 0 || (!current && count < 1)) {
 		if ((color = unused_color(next)) < 0)
 			return -1;
 		attr((curatr & ~(0x0f | FG_PULSE)) | color);
 		palette_pulse(color, period_ms);
 		return color;
 	}
-	size_t i = next ? pulse_next % count : 0;
-	if (next)
-		pulse_next = i + 1;
-	color = cfg.pulse_colors[i] & 0x0f;
+	if (!current) {
+		size_t i = next ? pulse_next % count : 0;
+		if (next)
+			pulse_next = i + 1;
+		color = cfg.pulse_colors[i] & 0x0f;
+	}
 	term->pulse_entry = entry;
 	term->pulse_rgb = palette_color(term, attr_palette_entry(color));
 	char seq[64];    // the entry's color before the text is drawn in it

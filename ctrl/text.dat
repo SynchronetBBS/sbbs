@@ -709,7 +709,7 @@
 "Yes"                                                                       560 Yes
 "No"                                                                        561 No
 "\1_\1b\1h[\1c@CHECKMARK@\1b] @QUESTION|I>@ (\1c@HOT@@YESCHAR|D@\1b/\1c@NOCHAR@@HOT:off@\1b) ? \1w" 562 NoYesQuestion
-"\1_\1r\1h[@PULSE:UNUSED:3000@@GLINT@Hit a key@GLINT@\1h\1r] "              563 Pause
+"\1_\1r\1h[@PULSE::3000@@GLINT@Hit a key@GLINT@\1h\1r] "                    563 Pause
 "Continue"                                                                  564 ContinueQ /* was Wait */
 "UNUSED565"                                                                 565 Unused565
 "UNUSED566"                                                                 566 Unused566
@@ -1235,8 +1235,7 @@
 "\1n\1?\1U%s\1y: \1w~B\1yatch DL, "\                                       1014 FileInfoOpPrompt
     "\1w~E\1ydit/\1w~D\1yesc, \1w~M\1yove, \1w~R\1yemove, "\
     "\1w~V\1yiew, \1w~Q\1yuit, \1w~P\1yrev or [~Next]: \1w"
-"\1_\1r\1h[@PULSE:NEXT:3000@@GLINT@"\                                      1015 ContinuePrompt
-    "@ContinueQ@? @Yes@/@No|D@@GLINT@\1h\1r] "
+"\1_\1r\1h[@PULSE::3000@@GLINT@@ContinueQ@? @Yes@/@No|D@@GLINT@\1h\1r] "   1015 ContinuePrompt
 "\1U%4d \1u%.34s\r\n     \1U%c\1u %s\r\n"                                  1016 MailWaitingLstNarrowFmt
 "\1_\1/"                                                                   1017 MsgLstNarrowHdr
 "\1-\r\n\1c%-8.8s \1y\1h%-18.18s \1n\1c\1h%4u\1n\1c/%u"                    1018 NScanStatusNarrowFmt

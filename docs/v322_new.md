@@ -58,18 +58,20 @@
   `@PULSE:HM@` for bright magenta), while waiting for a key, on the same
   terminals; every character in that color pulses. A clear screen or
   `@PULSE:OFF@` stops it
-- `@PULSE@` alone switches to a color that isn't on the screen and pulses
-  it; the stock `[Hit a key]` pause prompt uses it. On 256-color terminals
-  (e.g. SyncTERM) the text gets a spare palette entry that looks like the
-  first color in the new `pulse` list in `ctrl/attr.ini`; on others, the
-  first color in that list that isn't on the screen, or nothing if every
-  color is in use (bright colors first by default)
+- `@PULSE@` alone pulses the text that follows, in the current color, up
+  to the next color change, without pulsing anything else on the screen.
+  On 256-color terminals (e.g. SyncTERM) the text gets a spare palette
+  entry that looks like the current color; on others, the text switches to
+  the first color in the new `pulse` list in `ctrl/attr.ini` that isn't on
+  the screen (bright colors first by default); `@PULSE::ms@` sets how long
+  each pulse takes (1500 milliseconds by default). The stock `[Hit a key]`
+  and `[Continue? Yes/no]` pause prompts use `@PULSE::3000@`
+- `@PULSE:UNUSED@` switches to a color from that list and pulses it (a
+  spare palette entry that looks like the first color in the list, on
+  256-color terminals)
 - `@PULSE:NEXT@` does the same, but starts after the color it picked last,
-  so successive prompts rotate through them; the stock
-  `[Continue? Yes/no]` screen-full pause prompt uses it
-- `@PULSE:UNUSED:ms@` (the long form of `@PULSE@`) and `@PULSE:NEXT:ms@`
-  set how long each pulse takes; the stock pause prompts pulse over 3
-  seconds
+  so successive prompts rotate through them
+- `@PULSE:UNUSED:ms@` and `@PULSE:NEXT:ms@` set how long each pulse takes
 - New marquee: text scrolls right to left through a field of the screen
   while waiting for a key, on ANSI and PETSCII terminals (9600 bps and
   up). `@MARQ:width[:step-ms[:hold-ms]]@text@MARQ@` scrolls text from a
@@ -2082,8 +2084,9 @@
 - New `console.palette`, `console.fade_in()`, `console.fade_out()` and
   `console.pulse()`: fade the screen or pulse a color by changing the
   terminal's palette, where it can be changed; `console.pulse()` without a
-  color picks one that isn't on the screen, as `@PULSE@` does (and
-  `console.pulse("next")` as `@PULSE:NEXT@` does)
+  color pulses the text that follows, as `@PULSE@` does (and
+  `console.pulse("unused")` and `console.pulse("next")` as
+  `@PULSE:UNUSED@` and `@PULSE:NEXT@` do)
 - New `console.screen_colors`: which of the 16 colors are on the screen
   (a bit for each attribute color)
 - New `console.key_clicked`: the last key read was put in the input by a
