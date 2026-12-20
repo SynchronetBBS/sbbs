@@ -21,7 +21,15 @@
 require('sbbsdefs.js', 'SYS_CLOSED');
 require('hmac.js', 'hmac_sha1');
 var options = load('modopts.js', 'github_notify');
-load(system.exec_dir + '../webv4/lib/init.js');
+
+if (http_request.method !== 'POST' || typeof http_request.header['x-hub-signature'] !== 'string') {
+	log(LOG_DEBUG, 'Not a GitHub webhook request');
+	http_reply.status = '400 Bad Request';
+	exit();
+}
+
+var settings = load('modopts.js', 'web') || { web_directory: '../webv4' };
+load(settings.web_directory + '/lib/init.js');
 
 function b2h(str) {
 	return str.split('').map(function (e) {
@@ -37,7 +45,7 @@ function verify_signature(key, payload, hash) {
 try {
 	var hash = http_request.header['x-hub-signature'].split('=')[1];
 	var payload = JSON.parse(http_request.post_data);
-	if (typeof options[payload.repository.name] === 'undefined') {
+	if (!options || typeof options[payload.repository.name] === 'undefined') {
 		throw 'Unknown repository ' + payload.repository.name;
 	}
 	var subs = options[payload.repository.name].split(',');

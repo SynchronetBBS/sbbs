@@ -43,6 +43,7 @@ var defaults = {
 	files_inline_blacklist: {
 		default: [ "htm", "html" ],
 		parse: function (v) {
+			if (Array.isArray(v)) return v; // init.js already ran on this connection
 			if (typeof v !== 'string') return new Error('Invalid files_inline_blacklist setting ' + v);
 			return v.split(',');
 		}
