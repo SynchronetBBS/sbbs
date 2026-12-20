@@ -2,6 +2,7 @@
 #include <deucessh-conn.h>
 #include <deucessh-crypto.h>
 #include <deucessh-algorithms.h>
+#include <deucessh-aead.h>
 
 #include <string.h>
 
@@ -48,7 +49,9 @@ consumer_entry(void)
 		return 1;
 	if (dssh_hash_oneshot("SHA-256", input, sizeof(input), digest, sizeof(digest)) != 0)
 		return 1;
-	if (memcmp(digest, expected, sizeof(expected)) != 0 || dssh_register_ssh_ed25519() != 0)
+	if (memcmp(digest, expected, sizeof(expected)) != 0 || dssh_register_ssh_ed25519() != 0
+	    || dssh_transport_register_aead(NULL) != DSSH_ERROR_INVALID
+	    || dssh_register_aead_aes_256_gcm() != 0)
 		return 1;
 	char fingerprint[DSSH_SHA256_FINGERPRINT_SIZE];
 	if (dssh_format_sha256_fingerprint(digest, sizeof(digest), fingerprint, sizeof(fingerprint)) != 0

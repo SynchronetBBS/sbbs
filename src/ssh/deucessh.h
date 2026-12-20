@@ -411,7 +411,9 @@ DSSH_PUBLIC int dssh_session_set_rekey_seconds(dssh_session sess, uint32_t secon
  * a single category to the listed names, in the listed order
  * (filter order becomes negotiation preference order).  count == 0
  * or names == NULL clears any previous filter on that category,
- * restoring "use everything registered, in registration order".
+ * restoring the default order. Both filters must permit an explicit
+ * AEAD name such as AEAD_AES_256_GCM. Only the cipher filter controls
+ * an implicit-MAC name such as aes256-gcm@openssh.com.
  *
  * Names not registered globally are silently skipped.  Names
  * containing commas are rejected with DSSH_ERROR_INVALID.  The
@@ -508,6 +510,7 @@ DSSH_PUBLIC const char *dssh_transport_get_hostkey_name(dssh_session sess) DSSH_
  * must coordinate handle use with session cleanup. */
 DSSH_PUBLIC const char *dssh_transport_get_enc_name(dssh_session sess,
     enum dssh_direction direction) DSSH_ABI(dssh_transport_get_enc_name);
+/* Returns "<implicit>" for an AEAD cipher with an implicit MAC. */
 DSSH_PUBLIC const char *dssh_transport_get_mac_name(dssh_session sess,
     enum dssh_direction direction) DSSH_ABI(dssh_transport_get_mac_name);
 DSSH_PUBLIC const char *dssh_transport_get_comp_name(dssh_session sess,

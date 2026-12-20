@@ -550,12 +550,14 @@ main(int argc, char **argv)
 	const char *cipher = getenv("DSSH_TEST_ENC");
 	if (cipher == NULL)
 		cipher = "aes256-ctr";
-	if (strcmp(cipher, "aes256-ctr") != 0 && strcmp(cipher, "aes128-cbc") != 0)
+	bool gcm = strcmp(cipher, "aes256-gcm@openssh.com") == 0;
+	if (!gcm && strcmp(cipher, "aes256-ctr") != 0 && strcmp(cipher, "aes128-cbc") != 0)
 		return 2;
 	const char *cipher_s2c = getenv("DSSH_TEST_ENC_S2C");
 	if (cipher_s2c == NULL)
 		cipher_s2c = cipher;
-	if (strcmp(cipher_s2c, "aes256-ctr") != 0 && strcmp(cipher_s2c, "aes128-cbc") != 0)
+	if (gcm ? strcmp(cipher_s2c, cipher) != 0
+	    : strcmp(cipher_s2c, "aes256-ctr") != 0 && strcmp(cipher_s2c, "aes128-cbc") != 0)
 		return 2;
 	bool swap_rekey = getenv("DSSH_TEST_REKEY_SWAP") != NULL;
 	const char *mac = getenv("DSSH_TEST_MAC");
@@ -598,13 +600,20 @@ main(int argc, char **argv)
 		ret = dssh_register_sntrup761x25519_sha512();
 	else if (strcmp(argv[2], "mlkem768x25519-sha256") == 0)
 		ret = dssh_register_mlkem768x25519_sha256();
-	if (ret == 0)
+	if (ret == 0 && gcm)
+		ret = dssh_register_aead_aes_256_gcm();
+	else if (ret == 0)
 		ret = strcmp(cipher, "aes128-cbc") == 0
 		    ? dssh_register_aes128_cbc() : dssh_register_aes256_ctr();
 	if (ret == 0 && strcmp(cipher, cipher_s2c) != 0)
 		ret = strcmp(cipher_s2c, "aes128-cbc") == 0
 		    ? dssh_register_aes128_cbc() : dssh_register_aes256_ctr();
-	if (ret == 0)
+	/* For GCM leave the two peers with disjoint MAC offers. */
+	if (gcm) {
+		mac = "<implicit>";
+		mac_s2c = mac;
+	}
+	else if (ret == 0)
 		ret = strcmp(mac, "hmac-sha2-512") == 0
 		    ? dssh_register_hmac_sha2_512() : dssh_register_hmac_sha2_256();
 	if (ret == 0 && strcmp(mac, mac_s2c) != 0)

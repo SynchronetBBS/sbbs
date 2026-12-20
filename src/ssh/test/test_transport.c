@@ -5439,6 +5439,9 @@ negotiation_setup(void)
 	return TEST_PASS;
 }
 
+#include "transport_gcm_cases.h"
+#include "transport_aead_cases.h"
+
 static int
 add_test_kex(const char *name, uint32_t flags)
 {
@@ -7079,6 +7082,19 @@ static struct dssh_test_entry tests[] = {
 	{ "release/registration_rejection", test_registration_rejection },
 	{ "release/offer_haskey_error", test_offer_haskey_error },
 	{ "release/full_negotiation_offers", test_negotiation_full_offers },
+	{ "aead/registration", test_aead_registration },
+	{ "aead/preferences", test_aead_preferences },
+	{ "aead/packet", test_aead_packet },
+	{ "aead/rekey", test_aead_rekey },
+	{ "gcm/registration", test_gcm_registration },
+	{ "gcm/vectors", test_gcm_vectors },
+	{ "gcm/preferences", test_gcm_preferences },
+	{ "gcm/packet", test_gcm_packet },
+	{ "gcm/capacity", test_gcm_capacity },
+#ifdef DSSH_CRYPTO_OPENSSL
+	{ "gcm/provider_errors", test_gcm_provider_errors },
+#endif
+	{ "gcm/rekey", test_gcm_rekey },
 	{ "kexinit/alias_offers", test_kex_alias_offers },
 	{ "kexinit/alias_guess", test_kex_alias_guess },
 	{ "kexinit/alias_handshake", test_kex_alias_handshake },

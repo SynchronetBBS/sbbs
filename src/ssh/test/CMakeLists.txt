@@ -3507,6 +3507,15 @@ if(DEUCESSH_TEST_OPENSSH)
 					--evidence ${CMAKE_CURRENT_BINARY_DIR}/openssh-evidence/${mac_name})
 				set_tests_properties(${mac_name} PROPERTIES TIMEOUT 210 LABELS openssh
 					ENVIRONMENT "DSSH_TEST_MAC=hmac-sha2-512")
+				set(gcm_name dssh_openssh_${form}_${role}_aes256-gcm)
+				add_test(NAME ${gcm_name} COMMAND ${Python3_EXECUTABLE}
+					${CMAKE_CURRENT_SOURCE_DIR}/openssh_interop.py run
+					--peer $<TARGET_FILE:dssh_openssh_${form}> --role ${role} --algorithm curve25519-sha256
+					--ssh ${DSSH_OPENSSH_EXECUTABLE} --sshd ${DSSH_OPENSSH_DAEMON}
+					--keygen ${DSSH_OPENSSH_KEYGEN}
+					--evidence ${CMAKE_CURRENT_BINARY_DIR}/openssh-evidence/${gcm_name})
+				set_tests_properties(${gcm_name} PROPERTIES TIMEOUT 210 LABELS openssh
+					ENVIRONMENT "DSSH_TEST_ENC=aes256-gcm@openssh.com")
 			endforeach()
 			foreach(role IN ITEMS client server)
 				set(language_name dssh_openssh_${form}_${role}_languages)

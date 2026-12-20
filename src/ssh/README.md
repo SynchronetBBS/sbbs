@@ -11,6 +11,7 @@ A from-scratch SSH library in standard C17 implementing the core SSH protocol:
 - RFC 4256 — Generic Message Exchange Authentication (keyboard-interactive)
 - RFC 4335 — SSH Session Channel Break Extension
 - RFC 4419 — Diffie-Hellman Group Exchange
+- [RFC 5647](standards/rfc5647.txt) — AES-256-GCM authenticated encryption
 - RFC 6668 — SHA-2 Data Integrity Verification
 - RFC 8160 — IUTF8 Terminal Mode
 - [RFC 8308](standards/rfc8308.txt) — Base extension negotiation and `server-sig-algs`
@@ -21,8 +22,8 @@ A from-scratch SSH library in standard C17 implementing the core SSH protocol:
 - [RFC 9941](standards/rfc9941.txt) — sntrup761x25519-sha512 Key Exchange
 - [RFC 10042](standards/rfc10042.txt) — mlkem768x25519-sha256 Hybrid Key Exchange
 
-Built-in algorithms use standardized names. Two key exchange methods also
-accept the [compatibility aliases](#key-exchange-aliases) documented in their RFCs.
+Built-in algorithms use standardized names. Two [key exchange methods](#key-exchange-aliases)
+and [AES-256-GCM](#aes-256-gcm) also support RFC-documented compatibility names.
 
 ## Dependencies
 
@@ -95,8 +96,8 @@ Use `-S . -B build` to prevent cmake from discovering the parent
 |----------|-----------|
 | Key Exchange | `mlkem768x25519-sha256`, `sntrup761x25519-sha512`, `curve25519-sha256`, `diffie-hellman-group-exchange-sha256`, `diffie-hellman-group16-sha512`, `diffie-hellman-group14-sha256` |
 | Host Key | `ssh-ed25519`, `rsa-sha2-256`, `rsa-sha2-512` |
-| Encryption | `aes256-ctr`, `aes128-cbc`*, `none` |
-| MAC | `hmac-sha2-256`, `hmac-sha2-512`, `none` |
+| Encryption | `AEAD_AES_256_GCM`, `aes256-gcm@openssh.com`, `aes256-ctr`, `aes128-cbc`*, `none` |
+| MAC | `AEAD_AES_256_GCM`, `hmac-sha2-256`, `hmac-sha2-512`, `none` |
 | Compression | `none` |
 
 All algorithms support both client and server side.
@@ -861,8 +862,9 @@ callback as the first call.
 ## Algorithm Registration
 
 Call `dssh_register_*()` functions before any session is created.
-Registration order determines negotiation preference — first registered
-is most preferred.
+By default, authenticated encryption (AEAD) modules precede conventional
+ciphers and MACs. Registration order determines preference within each
+group. Each AEAD module lists its wire names in preference order.
 
 ```c
 /* Order = preference: post-quantum hybrid first, then classical.
@@ -897,7 +899,7 @@ calling the corresponding `dssh_transport_register_*()` function.
 - Call `dssh_register_*()` before any `dssh_session_init()`.
 - After the first session init, registration is locked (`DSSH_ERROR_TOOLATE`).
 - Names must be 1–64 printable ASCII characters (no spaces, no control chars).
-- The `next` pointer must be NULL (the library manages the linked list).
+- For descriptors with a `next` pointer, set it to NULL before registration.
 - Registered descriptors, names, configuration and callback code remain borrowed
   for process lifetime; keep their storage and code alive. Do not modify registered
   records or names directly. Use configuration setters before the first session;
@@ -905,7 +907,27 @@ calling the corresponding `dssh_transport_register_*()` function.
   Mutable producer state referenced through configuration follows its module's
   concurrency and lifetime contract. Successful registration neither transfers
   allocation ownership nor copies the descriptor.
-- Registration order determines negotiation preference.
+
+### AES-256-GCM
+
+Call `dssh_register_aead_aes_256_gcm()` once before creating sessions.
+The call registers both forms together or leaves the registry unchanged.
+The RFC name precedes the OpenSSH spelling by default.
+
+| Negotiated cipher | MAC query result | Selection rule |
+|---|---|---|
+| `AEAD_AES_256_GCM` | `AEAD_AES_256_GCM` | The first common cipher and first common MAC must both select this name. |
+| `aes256-gcm@openssh.com` | `<implicit>` | Selecting this cipher skips MAC negotiation for that direction, even with empty or disjoint MAC lists. |
+
+Both forms authenticate the cleartext packet length and use a 16-byte tag.
+See [RFC 5647 §5.1](https://www.rfc-editor.org/rfc/rfc5647.html#section-5.1)
+and [RFC 9212 §5](https://www.rfc-editor.org/rfc/rfc9212.html#section-5).
+
+Explicit filters retain their order. Both the cipher and MAC filters must
+allow the RFC name for it to appear in either list. Selecting it on only
+one side of a cipher/MAC pair fails key exchange. The cipher filter alone
+controls the OpenSSH spelling. To restrict a session to CTR and HMAC, set
+the cipher filter to `aes256-ctr` as well as setting the MAC filter.
 
 ### Key Exchange Aliases
 
@@ -945,7 +967,7 @@ DSSH_PUBLIC int dssh_session_set_comp_filter(dssh_session sess,
 
 - Filter order = negotiation preference order.
 - `count == 0` or `names == NULL` clears any prior filter (= use
-  every registered algorithm in registration order).
+  the default order described above).
 - KEX filters select exact names. Listing only the official name excludes its
   alias. List both in the desired order to allow both spellings.
 - Unavailable names are silently skipped.
@@ -1023,7 +1045,7 @@ including rekey updates. The application chooses how to use the preferences.
 
 ## Custom Algorithm Modules
 
-You can implement custom encryption, MAC, compression, host key, or
+You can implement custom encryption, AEAD, MAC, compression, host key, or
 key exchange algorithms by filling in the appropriate struct and
 calling the registration function.  Each module type has its own
 public header with the struct definitions and registration API.
@@ -1080,6 +1102,42 @@ int register_my_enc(void)
 ```
 
 The `struct dssh_enc_s` (typedef `dssh_enc`) is defined in `deucessh-enc.h`.
+
+### AEAD Module
+
+Use [deucessh-aead.h](deucessh-aead.h) and register a single
+`struct dssh_aead_s` with `dssh_transport_register_aead()`. The
+[AES-256-GCM module](enc/aes256-gcm.c) shows how to share one set of
+callbacks across wire names. Registration is atomic. A collision in either
+registry leaves both unchanged.
+
+Each entry in `names` specifies the MAC negotiation rule for that name.
+
+- `DSSH_AEAD_MAC_EXPLICIT` offers the name in both lists when both filters
+  allow it. The two negotiated names must agree exactly, even when two
+  different names share a module.
+- `DSSH_AEAD_MAC_IMPLICIT` offers only a cipher. The MAC list and MAC filter
+  have no effect when this cipher wins. The MAC query returns `<implicit>`.
+
+The transport initializes one context per direction at each key change.
+It derives the requested key and IV, passing NULL for a zero-length IV.
+The module handles authentication without a separate MAC key. Each packet
+callback receives the SSH sequence number for that direction. Modules
+that use a separate invocation counter keep it in the context.
+
+The packet buffer contains a four-byte length, a body aligned to
+`blocksize`, and `tag_size` bytes for the tag. All three regions are
+included in the length passed to `encrypt` and `decrypt`.
+
+- `encrypt` transforms the packet in place and writes the tag.
+- For an encrypted length, `get_length` decodes just the first four bytes
+  without changing the wire bytes or advancing the context. Leave it NULL
+  for a cleartext length. The transport checks bounds and alignment before
+  reading the body.
+- `decrypt` receives the original wire packet. Authenticate the header and
+  body and return success with the plaintext body at offset four. Return
+  `DSSH_ERROR_INVALID` on tag failure. The transport discards the buffer
+  and terminates the session on failure.
 
 ### MAC Module
 
@@ -2300,7 +2358,7 @@ any of these thresholds is exceeded:
 | Time per key | disabled (opt-in) | `DSSH_REKEY_SECONDS` (3600 s suggestion) |
 
 Byte limits come from each `enc` module: 64 GiB (2^36) for 128-bit
-block ciphers (`aes128-cbc` and `aes256-ctr`, using RFC 4344
+block ciphers (AES-256-GCM, `aes128-cbc` and `aes256-ctr`, using RFC 4344
 s3.2's 2^(L/4) blocks for L=128),
 and `UINT64_MAX` for the `none` cipher (no key wear).  Each
 direction's byte counter is compared independently against the
@@ -2535,6 +2593,7 @@ Public module headers (for third-party algorithm implementations):
 ```
 deucessh-kex.h           KEX: context struct, handler, kex_s, registration
 deucessh-key-algo.h      Host key: key_algo_s, sign/verify/pubkey, registration
+deucessh-aead.h          Authenticated packet encryption and MAC negotiation
 deucessh-enc.h           Encryption: enc_s, init/crypt/cleanup, registration
 deucessh-mac.h           MAC: mac_s, init/generate/cleanup, registration
 deucessh-comp.h          Compression: comp_s, compress/uncompress, registration

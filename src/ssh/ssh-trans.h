@@ -17,6 +17,7 @@ struct dssh_channel_s;
 struct dssh_tx_iov; /* full definition in deucessh.h */
 
 /* Module type definitions -- public headers */
+#include "deucessh-aead.h"
 #include "deucessh-comp.h"
 #include "deucessh-enc.h"
 #include "deucessh-kex.h"
@@ -199,6 +200,8 @@ struct dssh_transport_state_s {
 	dssh_enc               enc_s2c_active;
 	dssh_mac               mac_c2s_active;
 	dssh_mac               mac_s2c_active;
+	dssh_aead              tx_aead;
+	dssh_aead              rx_aead;
 	dssh_comp_ctx         *comp_c2s_ctx;
 	_Atomic dssh_comp      comp_c2s_selected;
 	dssh_comp              comp_c2s_active;
@@ -324,6 +327,16 @@ DSSH_PRIVATE int      recv_packet(struct dssh_session_s *sess, uint8_t *msg_type
 DSSH_PRIVATE int      send_unimplemented(struct dssh_session_s *sess, uint32_t rejected_seq);
 DSSH_PRIVATE dssh_key_algo find_key_algo(const char *name);
 
+/* One private binding per AEAD wire name. Only explicit MACs are
+ * linked into the MAC registry. Both kinds carry the tag length. */
+struct dssh_aead_entry {
+	struct dssh_aead_entry *next;
+	dssh_aead               module;
+	dssh_enc                enc;
+	dssh_mac                mac;
+	bool                    implicit;
+};
+
 /*
  * Global algorithm registry and I/O callback config.
  * In library code this is a file-scope variable in ssh-trans.c.
@@ -354,6 +367,7 @@ struct dssh_transport_global_config {
 	size_t        mac_entries;
 	dssh_mac      mac_head;
 	dssh_mac      mac_tail;
+	struct dssh_aead_entry *aead_head;
 	size_t        comp_entries;
 	dssh_comp     comp_head;
 	dssh_comp     comp_tail;

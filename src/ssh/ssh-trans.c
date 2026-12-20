@@ -846,13 +846,15 @@ parse_log_string(const uint8_t *payload, size_t payload_len, size_t *pos, const 
 
 /* Zero denotes padding that cannot be encoded in the one-byte wire field. */
 static size_t
-packet_padding(size_t payload, size_t block)
+packet_padding(size_t payload, size_t block, bool aead)
 {
 	if (block < 8)
 		block = 8;
 	if (payload > SIZE_MAX - 5)
 		return 0;
-	size_t pad = block - ((5 + payload) % block);
+	/* AEAD aligns the encrypted body alone. */
+	size_t header = aead ? 1 : 5;
+	size_t pad = block - ((header + payload) % block);
 	if (pad < 4) {
 		if (block > UINT8_MAX - pad)
 			return 0;
@@ -870,7 +872,7 @@ packet_padding(size_t payload, size_t block)
 DSSH_PRIVATE size_t
 tx_slot_buf_size(size_t max_payload, size_t block_size, uint16_t mac_digest)
 {
-	size_t pad = packet_padding(max_payload, block_size);
+	size_t pad = packet_padding(max_payload, block_size, false);
 	if (pad == 0)
 		return 0;
 	size_t total = 5 + max_payload;
@@ -966,6 +968,18 @@ resize_tx_slot_live(struct dssh_session_s *sess, struct dssh_tx_slot *slot, size
 	return 0;
 }
 
+/* Slot sizing rounds up including the length. AEAD rounds up without
+ * it, so the complete wire packet can be up to four bytes longer. */
+static uint16_t
+tx_slot_trailer(struct dssh_session_s *sess)
+{
+	if (sess->trans.tx_aead == NULL)
+		return tx_mac_size(sess);
+	/* Registration reserves room for the length in this sum. */
+	uint16_t trailer = (uint16_t)(sess->trans.tx_aead->tag_size + 4);
+	return trailer;
+}
+
 /*
  * Allocate (or resize) session-level TX slots for the current
  * negotiated algorithms.  Called from newkeys() after
@@ -975,7 +989,7 @@ static int
 alloc_session_slots(struct dssh_session_s *sess)
 {
 	size_t   bs  = tx_block_size(sess);
-	uint16_t mac = tx_mac_size(sess);
+	uint16_t mac = tx_slot_trailer(sess);
 	int      ret;
 
 	ret = resize_tx_slot_live(sess, &sess->trans.global_reply_slot, 1, bs, mac);
@@ -1002,7 +1016,7 @@ alloc_channel_slots(struct dssh_session_s *sess, struct dssh_channel_s *ch)
 		acquired = true;
 	}
 	size_t   bs  = tx_block_size(sess);
-	uint16_t mac = tx_mac_size(sess);
+	uint16_t mac = tx_slot_trailer(sess);
 	int      ret;
 
 	ret = alloc_tx_slot(&ch->wa_slot, 9, bs, mac);
@@ -1021,7 +1035,7 @@ static int
 resize_channel_slots(struct dssh_session_s *sess)
 {
 	size_t   bs  = tx_block_size(sess);
-	uint16_t mac = tx_mac_size(sess);
+	uint16_t mac = tx_slot_trailer(sess);
 	struct dssh_channel_s **channels = NULL;
 	size_t                   capacity = 0;
 	size_t                   count;
@@ -1170,8 +1184,11 @@ tx_wire_payload_capacity(struct dssh_session_s *sess)
 	if (mac > sess->trans.packet_buf_sz)
 		return 0;
 	size_t total = sess->trans.packet_buf_sz - mac;
-	total -= total % block;
-	/* Four length bytes, one padding-length byte, four padding bytes. */
+	/* Reserve the length field before rounding the encrypted body. */
+	size_t aad = sess->trans.tx_aead != NULL ? 4 : 0;
+	if (total < aad)
+		return 0;
+	total -= (total - aad) % block;
 	return total > 9 ? total - 9 : 0;
 }
 
@@ -1193,8 +1210,7 @@ tx_payload_capacity(struct dssh_session_s *sess)
  * (past seq(4) + pkt_length(4) + pad_len(1)).  This function:
  *   - computes padding, writes pkt_length and pad_len
  *   - generates random padding
- *   - computes MAC (seq || unencrypted_packet, contiguous)
- *   - encrypts the packet (not seq prefix or MAC)
+ *   - applies the conventional MAC and cipher or the AEAD transform
  *   - sends via I/O callback
  *   - updates seq, packet count, byte count
  *
@@ -1252,7 +1268,8 @@ tx_finalize_prepare(struct dssh_session_s *sess, uint8_t *buf, size_t payload_le
 		ret = DSSH_ERROR_TOOLONG;
 		goto done;
 	}
-	size_t padding_len = packet_padding(payload_len, bs);
+	dssh_aead aead = sess->trans.tx_aead;
+	size_t padding_len = packet_padding(payload_len, bs, aead != NULL);
 	if (padding_len == 0) {
 		ret = DSSH_ERROR_INVALID;
 		goto done;
@@ -1294,9 +1311,8 @@ tx_finalize_prepare(struct dssh_session_s *sess, uint8_t *buf, size_t payload_le
 		goto done;
 	}
 
-	/* MAC: mac(key, seq || unencrypted_packet)
-         * Write seq at buf[0]; MAC input is contiguous at [0..4+total). */
-	if (mac_len > 0) {
+	/* Conventional MACs cover seq || unencrypted_packet. */
+	if (aead == NULL && mac_len > 0) {
 		size_t seq_pos = 0;
 
 		DSSH_PUT_U32(sess->trans.tx_seq, buf, &seq_pos);
@@ -1321,30 +1337,23 @@ tx_finalize_prepare(struct dssh_session_s *sess, uint8_t *buf, size_t payload_le
 		}
 	}
 
-	/* Encrypt (the packet at [4..4+total), not the seq prefix or MAC) */
-	{
-		dssh_enc_ctx *enc_ctx;
-		dssh_enc      enc;
-
-		if (sess->trans.client) {
-			enc     = enc_c2s_module(sess);
-			enc_ctx = sess->trans.enc_c2s_ctx;
-		}
-		else {
-			enc     = enc_s2c_module(sess);
-			enc_ctx = sess->trans.enc_s2c_ctx;
-		}
-
-		if ((enc != NULL) && (enc->encrypt != NULL)) {
+	/* AEAD transforms the whole wire packet, including the tag. */
+	dssh_enc_ctx *enc_ctx = sess->trans.client ? sess->trans.enc_c2s_ctx : sess->trans.enc_s2c_ctx;
+	if (aead != NULL) {
+		crypto_called = true;
+		ret = aead->encrypt(&buf[4], total + mac_len, sess->trans.tx_seq, enc_ctx);
+	}
+	else {
+		dssh_enc enc = sess->trans.client ? enc_c2s_module(sess) : enc_s2c_module(sess);
+		if (enc != NULL && enc->encrypt != NULL) {
 			crypto_called = true;
 			ret = enc->encrypt(&buf[4], total, enc_ctx);
-			if (ret > 0)
-				ret = DSSH_ERROR_INVALID;
-			if (ret < 0) {
-				goto done;
-			}
 		}
 	}
+	if (ret > 0)
+		ret = DSSH_ERROR_INVALID;
+	if (ret < 0)
+		goto done;
 
 	sess->trans.tx_seq++;
 	*wire_out     = &buf[4];
@@ -2456,8 +2465,10 @@ recv_packet_raw(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payloa
 		goto rx_done;
 	}
 	/* Receive into rx_packet[4..], leaving [0..4) for seq prefix */
-	detail = "reading the first packet block";
-	ret = call_io(sess, gconf.rx, &sess->trans.rx_packet[4], bs, sess->rx_cbdata);
+	dssh_aead aead = sess->trans.rx_aead;
+	size_t first = aead != NULL ? 4 : bs;
+	detail = aead != NULL ? "reading the AEAD packet length" : "reading the first packet block";
+	ret = call_io(sess, gconf.rx, &sess->trans.rx_packet[4], first, sess->rx_cbdata);
 	if (ret < 0)
 		goto rx_done;
 
@@ -2474,7 +2485,7 @@ recv_packet_raw(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payloa
 		enc_ctx = sess->trans.enc_c2s_ctx;
 	}
 
-	if ((enc != NULL) && (enc->decrypt != NULL)) {
+	if (aead == NULL && (enc != NULL) && (enc->decrypt != NULL)) {
 		detail = "decrypting the first packet block";
 		ret = enc->decrypt(&sess->trans.rx_packet[4], bs, enc_ctx);
 		if (ret > 0)
@@ -2483,8 +2494,19 @@ recv_packet_raw(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payloa
 			goto rx_done;
 	}
 
-	/* First block (>= 8 bytes) is decrypted; read packet_length */
-	uint32_t packet_length = DSSH_GET_U32(&sess->trans.rx_packet[4]);
+	/* Bound the unauthenticated length before reading the body. Keep
+	 * the original header intact for the authentication step. */
+	uint32_t packet_length = 0;
+	if (aead != NULL && aead->get_length != NULL) {
+		detail = "decoding the AEAD packet length";
+		ret = aead->get_length(&sess->trans.rx_packet[4], sess->trans.rx_seq, &packet_length, enc_ctx);
+		if (ret > 0)
+			ret = DSSH_ERROR_INVALID;
+		if (ret < 0)
+			goto rx_done;
+	}
+	else
+		packet_length = DSSH_GET_U32(&sess->trans.rx_packet[4]);
 
 	if (packet_length < 2) {
 		detail = "packet length is too small for padding length and message type";
@@ -2498,14 +2520,39 @@ recv_packet_raw(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payloa
 		ret = DSSH_ERROR_TOOLONG;
 		goto rx_done;
 	}
-	if (packet_total < bs || packet_total % bs != 0) {
+	size_t encrypted = aead != NULL ? packet_total - 4 : packet_total;
+	if (encrypted < bs || encrypted % bs != 0) {
 		detail = "packet length is not a whole number of cipher blocks";
 		ret = DSSH_ERROR_PARSE;
 		goto rx_done;
 	}
 
-	size_t remaining = packet_total - bs;
-	if (remaining > 0) {
+	uint16_t mac_len = rx_mac_size(sess);
+	size_t remaining = packet_total - first;
+	if (aead != NULL) {
+		if (!dssh_buffer_has(sess->trans.packet_buf_sz, packet_total, mac_len)) {
+			detail = "AEAD packet and tag exceed receive capacity";
+			ret = DSSH_ERROR_TOOLONG;
+			goto rx_done;
+		}
+		detail = "reading the AEAD packet body and tag";
+		ret = call_io(sess, gconf.rx, &sess->trans.rx_packet[8], remaining + mac_len, sess->rx_cbdata);
+		if (ret < 0)
+			goto rx_done;
+		detail = "authenticating the AEAD packet";
+		ret = aead->decrypt(&sess->trans.rx_packet[4], packet_total + mac_len, sess->trans.rx_seq, enc_ctx);
+		if (ret > 0)
+			ret = DSSH_ERROR_INVALID;
+		if (ret < 0) {
+			if (ret == DSSH_ERROR_INVALID) {
+				detail = "AEAD packet tag verification failed";
+				ret = transport_disconnect_result(sess, SSH_DISCONNECT_MAC_ERROR,
+				    "AEAD tag verification failed", ret);
+			}
+			goto rx_done;
+		}
+	}
+	else if (remaining > 0) {
 		detail = "reading the remaining packet blocks";
 		ret = call_io(sess, gconf.rx, &sess->trans.rx_packet[4 + bs], remaining, sess->rx_cbdata);
 		if (ret < 0)
@@ -2522,8 +2569,7 @@ recv_packet_raw(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payloa
 
 	/* Verify MAC.  Write seq at rx_packet[0]; MAC input is
          * contiguous at rx_packet[0..4 + packet_length + 4). */
-	uint16_t mac_len = rx_mac_size(sess);
-	if (mac_len > 0) {
+	if (aead == NULL && mac_len > 0) {
 		detail = "reading the packet MAC";
 		ret = call_io(sess, gconf.rx, sess->trans.rx_mac_buf, mac_len, sess->rx_cbdata);
 		if (ret < 0)
@@ -3215,10 +3261,38 @@ append_name(const char *name, char *buf, size_t bufsz, size_t *pos)
 	return 0;
 }
 
+/* Registry lookups are confined to offer construction, negotiation and
+ * key installation. Never infer packet semantics from an algorithm name. */
+static const struct dssh_aead_entry *
+aead_binding(const void *node)
+{
+	for (const struct dssh_aead_entry *e = gconf.aead_head; e != NULL; e = e->next) {
+		if (node == e->enc || node == e->mac)
+			return e;
+	}
+	return NULL;
+}
+
+static bool
+offers_implicit_mac(struct dssh_name_list ciphers)
+{
+	for (const struct dssh_aead_entry *e = gconf.aead_head; e != NULL; e = e->next) {
+		if (e->implicit && (ciphers.data == NULL || list_has_text(ciphers, e->enc->name)))
+			return true;
+	}
+	return false;
+}
+
 static int
 append_registered_name(void *node, size_t name_offset, char *buf, size_t bufsz,
-    size_t *pos, bool hostkeys)
+    size_t *pos, bool hostkeys, const char *paired_filter)
 {
+	if (paired_filter != NULL) {
+		const struct dssh_aead_entry *e = aead_binding(node);
+		if (e != NULL && !e->implicit
+		    && !name_in_filter(e->enc->name, strlen(e->enc->name), paired_filter))
+			return 0;
+	}
 	if (hostkeys) {
 		dssh_key_algo key = node;
 		if (key->haskey == NULL)
@@ -3248,7 +3322,7 @@ append_kex_alias(dssh_kex method, char *buf, size_t bufsz, size_t *pos)
 static int64_t
 build_namelist_inner(void *head, size_t name_offset, dssh_registry_next next,
     char *buf, size_t bufsz,
-    const char *filter, bool hostkeys)
+    const char *filter, bool hostkeys, const char *paired_filter)
 {
 	if (bufsz == 0)
 		return DSSH_ERROR_TOOLONG;
@@ -3258,7 +3332,7 @@ build_namelist_inner(void *head, size_t name_offset, dssh_registry_next next,
 	int ret;
 	if (filter == NULL) {
 		for (void *node = head; node != NULL; node = next(node)) {
-			ret = append_registered_name(node, name_offset, buf, bufsz, &pos, hostkeys);
+			ret = append_registered_name(node, name_offset, buf, bufsz, &pos, hostkeys, paired_filter);
 			/* Prefer the RFC name, then offer its alias before the next method. */
 			if (ret == 0 && kex_names)
 				ret = append_kex_alias(node, buf, bufsz, &pos);
@@ -3282,7 +3356,7 @@ build_namelist_inner(void *head, size_t name_offset, dssh_registry_next next,
 				void *node = find_node_by_name(head, name_offset, next, text, name.len);
 				if (node == NULL)
 					continue;
-				ret = append_registered_name(node, name_offset, buf, bufsz, &pos, hostkeys);
+				ret = append_registered_name(node, name_offset, buf, bufsz, &pos, hostkeys, paired_filter);
 			}
 			if (ret < 0)
 				return ret;
@@ -3300,7 +3374,7 @@ DSSH_TESTABLE int64_t
 build_namelist(void *head, size_t name_offset, dssh_registry_next next,
     char *buf, size_t bufsz, const char *filter)
 {
-	return build_namelist_inner(head, name_offset, next, buf, bufsz, filter, false);
+	return build_namelist_inner(head, name_offset, next, buf, bufsz, filter, false, NULL);
 }
 
 DSSH_TESTABLE size_t
@@ -3336,23 +3410,29 @@ negotiate_algo(struct dssh_name_list client, struct dssh_name_list server,
 }
 
 static int
-append_registry_namelist(uint8_t *buf, size_t bufsz,
+append_registry_namelist(struct dssh_session_s *sess, uint8_t *buf, size_t bufsz,
     size_t *pos, void *head, size_t name_offset, dssh_registry_next next,
-    const char *filter, bool hostkeys)
+    const char *filter, bool hostkeys, bool allow_empty)
 {
 	if (!dssh_buffer_has(bufsz, *pos, 4))
 		return DSSH_ERROR_TOOLONG;
 	size_t prefix = *pos;
 	*pos += 4;
 	char *names = (char *)&buf[*pos];
-	int64_t length = hostkeys
-	    ? build_namelist_inner(head, name_offset, next, names, bufsz - *pos, filter, true)
+	/* An explicit pair is offered only when both filters permit it. */
+	const char *paired_filter = NULL;
+	if (next == registry_next_enc)
+		paired_filter = sess->mac_filter;
+	else if (next == registry_next_mac)
+		paired_filter = sess->enc_filter;
+	int64_t length = hostkeys || paired_filter != NULL
+	    ? build_namelist_inner(head, name_offset, next, names, bufsz - *pos, filter, hostkeys, paired_filter)
 	    : build_namelist(head, name_offset, next, names, bufsz - *pos, filter);
 	if (length < 0) {
 		int ret = (int)length;
 		return ret;
 	}
-	if (length == 0)
+	if (length == 0 && !allow_empty)
 		return DSSH_ERROR_INIT;
 	if (length > UINT32_MAX)
 		return DSSH_ERROR_TOOLONG;
@@ -3483,9 +3563,16 @@ build_kexinit_packet(struct dssh_session_s *sess, uint8_t **buf_out, size_t *pos
 		return ret;
 	}
 	pos += DSSH_KEXINIT_COOKIE_SIZE;
-#define OFFER(head, type, suffix, filter, hostkeys, category) \
+	struct dssh_name_list ciphers = {0};
+	if (sess->enc_filter != NULL) {
+		ciphers.data = (const uint8_t *)sess->enc_filter;
+		ciphers.len = strlen(sess->enc_filter);
+	}
+	bool implicit = offers_implicit_mac(ciphers);
+#define OFFER(head, type, suffix, filter, hostkeys, allow_empty, category) \
 	do { \
-		ret = append_registry_namelist(buf, bufsz, &pos, (head), offsetof(type, name), registry_next_##suffix, (filter), (hostkeys)); \
+		ret = append_registry_namelist(sess, buf, bufsz, &pos, (head), offsetof(type, name), \
+		    registry_next_##suffix, (filter), (hostkeys), (allow_empty)); \
 		if (ret < 0) { \
 			*detail = "building the local " category " list"; \
 			free(buf); \
@@ -3493,7 +3580,7 @@ build_kexinit_packet(struct dssh_session_s *sess, uint8_t **buf_out, size_t *pos
 		} \
 	} while (0)
 	size_t initial_only = 0;
-	OFFER(gconf.kex_head, struct dssh_kex_s, kex, sess->kex_filter, false, "key exchange");
+	OFFER(gconf.kex_head, struct dssh_kex_s, kex, sess->kex_filter, false, false, "key exchange");
 	if (sess->trans.session_id == NULL) {
 		const char *indicator = sess->trans.client ? "ext-info-c" : "ext-info-s";
 		size_t length = strlen(indicator);
@@ -3516,13 +3603,13 @@ build_kexinit_packet(struct dssh_session_s *sess, uint8_t **buf_out, size_t *pos
 		uint32_t wire_length = (uint32_t)list_length;
 		DSSH_PUT_U32(wire_length, buf, &prefix);
 	}
-	OFFER(gconf.key_algo_head, struct dssh_key_algo_s, key_algo, sess->key_algo_filter, !sess->trans.client, "host key");
-	OFFER(gconf.enc_head, struct dssh_enc_s, enc, sess->enc_filter, false, "cipher");
-	OFFER(gconf.enc_head, struct dssh_enc_s, enc, sess->enc_filter, false, "cipher");
-	OFFER(gconf.mac_head, struct dssh_mac_s, mac, sess->mac_filter, false, "MAC");
-	OFFER(gconf.mac_head, struct dssh_mac_s, mac, sess->mac_filter, false, "MAC");
-	OFFER(gconf.comp_head, struct dssh_comp_s, comp, sess->comp_filter, false, "compression");
-	OFFER(gconf.comp_head, struct dssh_comp_s, comp, sess->comp_filter, false, "compression");
+	OFFER(gconf.key_algo_head, struct dssh_key_algo_s, key_algo, sess->key_algo_filter, !sess->trans.client, false, "host key");
+	OFFER(gconf.enc_head, struct dssh_enc_s, enc, sess->enc_filter, false, false, "cipher");
+	OFFER(gconf.enc_head, struct dssh_enc_s, enc, sess->enc_filter, false, false, "cipher");
+	OFFER(gconf.mac_head, struct dssh_mac_s, mac, sess->mac_filter, false, implicit, "MAC");
+	OFFER(gconf.mac_head, struct dssh_mac_s, mac, sess->mac_filter, false, implicit, "MAC");
+	OFFER(gconf.comp_head, struct dssh_comp_s, comp, sess->comp_filter, false, false, "compression");
+	OFFER(gconf.comp_head, struct dssh_comp_s, comp, sess->comp_filter, false, false, "compression");
 #undef OFFER
 	size_t rekey_prefix = pos - initial_only;
 	ret = append_language_fields(sess, buf, bufsz, &pos);
@@ -3590,7 +3677,9 @@ parse_peer_kexinit(const uint8_t *buf, size_t bufsz,
 		if (wire_len > bufsz - pos)
 			return DSSH_ERROR_PARSE;
 		size_t len = (size_t)wire_len;
-		if (len == 0 && i < 8)
+		/* RFC 9212 section 5 permits an empty MAC list for the
+		 * corresponding implicit-MAC direction. */
+		if (len == 0 && i < 8 && !((i == 4 || i == 5) && offers_implicit_mac(lists[i - 2])))
 			return DSSH_ERROR_PARSE;
 		size_t name_len = 0;
 		for (size_t j = 0; j < len; j++) {
@@ -3637,6 +3726,25 @@ negotiate_key(struct dssh_name_list client, struct dssh_name_list server,
 			return key;
 	}
 	return NULL;
+}
+
+/* OpenSSH skips MAC negotiation for an authenticated cipher. RFC 5647
+ * instead requires the two independent first matches to agree. */
+static dssh_mac
+negotiate_mac(dssh_enc enc, struct dssh_name_list client, struct dssh_name_list server, const char *filter)
+{
+	const struct dssh_aead_entry *e = aead_binding(enc);
+	if (e != NULL && e->implicit)
+		return e->mac;
+	return negotiate_algo(client, server, gconf.mac_head, offsetof(struct dssh_mac_s, name),
+	    registry_next_mac, filter);
+}
+
+static bool
+aead_mismatch(dssh_enc enc, dssh_mac mac)
+{
+	/* Even two explicit names of the same module must agree exactly. */
+	return aead_binding(enc) != aead_binding(mac);
 }
 
 static int
@@ -3705,8 +3813,8 @@ negotiate_algorithms(struct dssh_session_s *sess,
 	sess->trans.field = negotiate_algo(client[index], server[index], (head), offsetof(type, name), registry_next_##suffix, (filter))
 	SELECT(enc_c2s_selected, 2, gconf.enc_head, struct dssh_enc_s, enc, sess->enc_filter);
 	SELECT(enc_s2c_selected, 3, gconf.enc_head, struct dssh_enc_s, enc, sess->enc_filter);
-	SELECT(mac_c2s_selected, 4, gconf.mac_head, struct dssh_mac_s, mac, sess->mac_filter);
-	SELECT(mac_s2c_selected, 5, gconf.mac_head, struct dssh_mac_s, mac, sess->mac_filter);
+	sess->trans.mac_c2s_selected = negotiate_mac(sess->trans.enc_c2s_selected, client[4], server[4], sess->mac_filter);
+	sess->trans.mac_s2c_selected = negotiate_mac(sess->trans.enc_s2c_selected, client[5], server[5], sess->mac_filter);
 	SELECT(comp_c2s_selected, 6, gconf.comp_head, struct dssh_comp_s, comp, sess->comp_filter);
 	SELECT(comp_s2c_selected, 7, gconf.comp_head, struct dssh_comp_s, comp, sess->comp_filter);
 #undef SELECT
@@ -3719,6 +3827,10 @@ negotiate_algorithms(struct dssh_session_s *sess,
 		mismatch = "no common client-to-server cipher";
 	else if (sess->trans.enc_s2c_selected == NULL)
 		mismatch = "no common server-to-client cipher";
+	else if (aead_mismatch(sess->trans.enc_c2s_selected, sess->trans.mac_c2s_selected))
+		mismatch = "client-to-server AEAD cipher and MAC selections disagree";
+	else if (aead_mismatch(sess->trans.enc_s2c_selected, sess->trans.mac_s2c_selected))
+		mismatch = "server-to-client AEAD cipher and MAC selections disagree";
 	else if (sess->trans.mac_c2s_selected == NULL)
 		mismatch = "no common client-to-server MAC";
 	else if (sess->trans.mac_s2c_selected == NULL)
@@ -4267,10 +4379,16 @@ derive_and_apply_keys(struct dssh_session_s *sess, const uint8_t *k_mpint, size_
 	}
 
 	const char *hash_name   = sess->trans.kex_selected->hash_name;
-	uint16_t    enc_key_c2s = sess->trans.enc_c2s_selected->key_size;
-	uint16_t    enc_key_s2c = sess->trans.enc_s2c_selected->key_size;
-	uint16_t    enc_bs_c2s  = sess->trans.enc_c2s_selected->blocksize;
-	uint16_t    enc_bs_s2c  = sess->trans.enc_s2c_selected->blocksize;
+	dssh_enc enc_c2s = sess->trans.enc_c2s_selected;
+	dssh_enc enc_s2c = sess->trans.enc_s2c_selected;
+	uint16_t enc_key_c2s = enc_c2s->key_size;
+	uint16_t enc_key_s2c = enc_s2c->key_size;
+	const struct dssh_aead_entry *c2s = aead_binding(enc_c2s);
+	const struct dssh_aead_entry *s2c = aead_binding(enc_s2c);
+	dssh_aead aead_c2s = c2s == NULL ? NULL : c2s->module;
+	dssh_aead aead_s2c = s2c == NULL ? NULL : s2c->module;
+	uint16_t iv_len_c2s = aead_c2s != NULL ? aead_c2s->iv_size : enc_c2s->blocksize;
+	uint16_t iv_len_s2c = aead_s2c != NULL ? aead_s2c->iv_size : enc_s2c->blocksize;
 	uint16_t    mac_key_c2s = sess->trans.mac_c2s_selected->key_size;
 	uint16_t    mac_key_s2c = sess->trans.mac_s2c_selected->key_size;
 	uint8_t    *iv_c2s      = NULL;
@@ -4282,14 +4400,23 @@ derive_and_apply_keys(struct dssh_session_s *sess, const uint8_t *k_mpint, size_
 	int         res;
 	const char *detail = "allocating key material";
 
-	iv_c2s    = malloc(enc_bs_c2s > 0 ? enc_bs_c2s : 1);
-	iv_s2c    = malloc(enc_bs_s2c > 0 ? enc_bs_s2c : 1);
+	/* Preserve the conventional module contract for empty keys. AEAD
+	 * modules without IVs receive NULL and never need a separate MAC key. */
+	bool need_iv_c2s = aead_c2s == NULL || iv_len_c2s != 0;
+	bool need_iv_s2c = aead_s2c == NULL || iv_len_s2c != 0;
+	if (need_iv_c2s)
+		iv_c2s = malloc(iv_len_c2s > 0 ? iv_len_c2s : 1);
+	if (need_iv_s2c)
+		iv_s2c = malloc(iv_len_s2c > 0 ? iv_len_s2c : 1);
 	key_c2s   = malloc(enc_key_c2s > 0 ? enc_key_c2s : 1);
 	key_s2c   = malloc(enc_key_s2c > 0 ? enc_key_s2c : 1);
-	integ_c2s = calloc(1, mac_key_c2s > 0 ? mac_key_c2s : 1);
-	integ_s2c = calloc(1, mac_key_s2c > 0 ? mac_key_s2c : 1);
+	if (aead_c2s == NULL)
+		integ_c2s = calloc(1, mac_key_c2s > 0 ? mac_key_c2s : 1);
+	if (aead_s2c == NULL)
+		integ_s2c = calloc(1, mac_key_s2c > 0 ? mac_key_s2c : 1);
 
-	if (!iv_c2s || !iv_s2c || !key_c2s || !key_s2c || !integ_c2s || !integ_s2c) {
+	if ((need_iv_c2s && !iv_c2s) || (need_iv_s2c && !iv_s2c) || !key_c2s || !key_s2c
+	    || (aead_c2s == NULL && !integ_c2s) || (aead_s2c == NULL && !integ_s2c)) {
 		res = DSSH_ERROR_ALLOC;
 		goto keys_cleanup;
 	}
@@ -4301,9 +4428,9 @@ derive_and_apply_keys(struct dssh_session_s *sess, const uint8_t *k_mpint, size_
 	size_t         sid_sz = sess->trans.session_id_sz;
 
 	detail = "deriving cipher and MAC keys";
-	res = derive_key(hash_name, k_mpint, k_mpint_sz, H, H_sz, 'A', sid, sid_sz, iv_c2s, enc_bs_c2s);
+	res = derive_key(hash_name, k_mpint, k_mpint_sz, H, H_sz, 'A', sid, sid_sz, iv_c2s, iv_len_c2s);
 	if (res == 0)
-		res = derive_key(hash_name, k_mpint, k_mpint_sz, H, H_sz, 'B', sid, sid_sz, iv_s2c, enc_bs_s2c);
+		res = derive_key(hash_name, k_mpint, k_mpint_sz, H, H_sz, 'B', sid, sid_sz, iv_s2c, iv_len_s2c);
 	if (res == 0)
 		res = derive_key(hash_name, k_mpint, k_mpint_sz, H, H_sz, 'C', sid, sid_sz, key_c2s, enc_key_c2s);
 	if (res == 0)
@@ -4348,9 +4475,6 @@ derive_and_apply_keys(struct dssh_session_s *sess, const uint8_t *k_mpint, size_
 	sess->trans.mac_s2c_active = NULL;
 
 	/* Initialize new encryption contexts */
-	dssh_enc enc_c2s = sess->trans.enc_c2s_selected;
-	dssh_enc enc_s2c = sess->trans.enc_s2c_selected;
-
 	detail = "initializing the client-to-server cipher";
 	res = initialize_enc(enc_c2s, key_c2s, iv_c2s, sess->trans.client,
 	    &sess->trans.enc_c2s_ctx, &sess->trans.enc_c2s_active);
@@ -4374,13 +4498,17 @@ derive_and_apply_keys(struct dssh_session_s *sess, const uint8_t *k_mpint, size_
 	if (res < 0)
 		goto keys_cleanup;
 
+	/* Switch packet layout with the active keys, never during negotiation. */
+	sess->trans.tx_aead = sess->trans.client ? aead_c2s : aead_s2c;
+	sess->trans.rx_aead = sess->trans.client ? aead_s2c : aead_c2s;
+
 	/* Allocate MAC verification buffers.
 	 * rx direction is s2c for clients, c2s for servers. */
 	uint16_t mac_digest_rx = sess->trans.client ? sess->trans.mac_s2c_selected->digest_size
 	                                            : sess->trans.mac_c2s_selected->digest_size;
 
 	detail = "reserving MAC verification buffers";
-	res = reserve_mac_buffers(sess, mac_digest_rx);
+	res = reserve_mac_buffers(sess, sess->trans.rx_aead != NULL ? 0 : mac_digest_rx);
 	if (res < 0)
 		goto keys_cleanup;
 
@@ -4402,8 +4530,8 @@ keys_cleanup:
 	if (res < 0)
 		sess->rx_detail = detail;
 	kex_release_result(sess);
-	cleanse_free(iv_c2s, enc_bs_c2s);
-	cleanse_free(iv_s2c, enc_bs_s2c);
+	cleanse_free(iv_c2s, iv_len_c2s);
+	cleanse_free(iv_s2c, iv_len_s2c);
 	cleanse_free(key_c2s, enc_key_c2s);
 	cleanse_free(key_s2c, enc_key_s2c);
 	cleanse_free(integ_c2s, mac_key_c2s);
@@ -4964,6 +5092,21 @@ dssh_kex_set_ctx(const char *name, void *ctx)
 	return 0;
 }
 
+static int
+validate_algorithm_name(const char *name)
+{
+	if (name == NULL || name[0] == 0)
+		return DSSH_ERROR_INVALID;
+	for (size_t i = 0; i <= DSSH_ALGO_NAME_MAX; i++) {
+		unsigned char ch = (unsigned char)name[i];
+		if (ch == 0)
+			return 0;
+		if (ch <= ' ' || ch >= DSSH_ASCII_DEL || ch == ',')
+			return DSSH_ERROR_INVALID;
+	}
+	return DSSH_ERROR_TOOLONG;
+}
+
 #define DEFINE_REGISTER(func_name, param_type, head, tail, entries, valid) \
 	DSSH_PUBLIC int func_name(param_type item) \
 	{ \
@@ -4973,18 +5116,9 @@ dssh_kex_set_ctx(const char *name, void *ctx)
 			return DSSH_ERROR_INVALID; \
 		if (gconf.used) \
 			return DSSH_ERROR_TOOLATE; \
-		size_t name_len = 0; \
-		while (name_len <= DSSH_ALGO_NAME_MAX && item->name[name_len] != 0) \
-			name_len++; \
-		if (name_len == 0) \
-			return DSSH_ERROR_INVALID; \
-		if (name_len > DSSH_ALGO_NAME_MAX) \
-			return DSSH_ERROR_TOOLONG; \
-		for (size_t i = 0; i < name_len; i++) { \
-			unsigned char ch = (unsigned char)item->name[i]; \
-			if (ch <= ' ' || ch >= DSSH_ASCII_DEL || ch == ',') \
-				return DSSH_ERROR_INVALID; \
-		} \
+		int ret = validate_algorithm_name(item->name); \
+		if (ret < 0) \
+			return ret; \
 		if (item->next != NULL) \
 			return DSSH_ERROR_MUST_BE_NULL; \
 		if (gconf.entries >= SIZE_MAX - 1) \
@@ -5016,6 +5150,134 @@ DEFINE_REGISTER(dssh_transport_register_comp, dssh_comp, comp_head, comp_tail, c
     item->init != NULL && item->bound != NULL && item->compress != NULL
         && item->uncompress != NULL && item->cleanup != NULL)
 #undef DEFINE_REGISTER
+
+/* Build the complete group off-list so a failure publishes no names.
+ * The enc and mac nodes participate in ordinary name negotiation and
+ * context ownership. Only the packet transform uses the AEAD callbacks. */
+static int
+prepare_aead_name(dssh_aead module, const struct dssh_aead_name *wire,
+    struct dssh_aead_entry **out)
+{
+	bool implicit = wire->mac == DSSH_AEAD_MAC_IMPLICIT;
+	const char *mac_name = implicit ? "<implicit>" : wire->name;
+	size_t enc_size = strlen(wire->name) + 1;
+	size_t mac_size = strlen(mac_name) + 1;
+	if (enc_size > SIZE_MAX - sizeof(struct dssh_enc_s)
+	    || mac_size > SIZE_MAX - sizeof(struct dssh_mac_s))
+		return DSSH_ERROR_TOOLONG;
+	struct dssh_aead_entry *entry = malloc(sizeof(*entry));
+	dssh_enc enc = malloc(sizeof(*enc) + enc_size);
+	dssh_mac mac = malloc(sizeof(*mac) + mac_size);
+	if (entry == NULL || enc == NULL || mac == NULL) {
+		free(entry);
+		free(enc);
+		free(mac);
+		return DSSH_ERROR_ALLOC;
+	}
+	*enc = (struct dssh_enc_s){
+		.init = module->init, .cleanup = module->cleanup,
+		.bytes_per_key = module->bytes_per_key, .blocksize = module->blocksize,
+		.key_size = module->key_size,
+	};
+	memcpy(enc->name, wire->name, enc_size);
+	*mac = (struct dssh_mac_s){.digest_size = module->tag_size};
+	memcpy(mac->name, mac_name, mac_size);
+	*entry = (struct dssh_aead_entry){
+		.module = module, .enc = enc, .mac = mac, .implicit = implicit,
+	};
+	*out = entry;
+	return 0;
+}
+
+DSSH_PUBLIC int
+dssh_transport_register_aead(dssh_aead module)
+{
+	if (dssh_result_callback_active() || module == NULL)
+		return DSSH_ERROR_INVALID;
+	if (gconf.used)
+		return DSSH_ERROR_TOOLATE;
+	if (module->names == NULL || module->name_count == 0
+	    || module->key_size == 0 || module->bytes_per_key == 0
+	    || module->blocksize < 8 || module->blocksize > UINT8_MAX - 3
+	    || module->tag_size == 0 || module->tag_size > UINT16_MAX - 4
+	    || module->init == NULL || module->cleanup == NULL
+	    || module->encrypt == NULL || module->decrypt == NULL)
+		return DSSH_ERROR_INVALID;
+	if (module->name_count > SIZE_MAX / sizeof(*module->names)
+	    || module->name_count >= SIZE_MAX - gconf.enc_entries)
+		return DSSH_ERROR_TOOMANY;
+	size_t explicit_count = 0;
+	for (size_t i = 0; i < module->name_count; i++) {
+		const struct dssh_aead_name *wire = &module->names[i];
+		int ret = validate_algorithm_name(wire->name);
+		if (ret < 0)
+			return ret;
+		if (wire->mac != DSSH_AEAD_MAC_EXPLICIT && wire->mac != DSSH_AEAD_MAC_IMPLICIT)
+			return DSSH_ERROR_INVALID;
+		for (size_t j = 0; j < i; j++) {
+			if (strcmp(wire->name, module->names[j].name) == 0)
+				return DSSH_ERROR_INVALID;
+		}
+		size_t len = strlen(wire->name);
+		if (find_node_by_name(gconf.enc_head, offsetof(struct dssh_enc_s, name),
+		    registry_next_enc, wire->name, len) != NULL)
+			return DSSH_ERROR_INVALID;
+		if (wire->mac == DSSH_AEAD_MAC_EXPLICIT) {
+			if (find_node_by_name(gconf.mac_head, offsetof(struct dssh_mac_s, name),
+			    registry_next_mac, wire->name, len) != NULL)
+				return DSSH_ERROR_INVALID;
+			explicit_count++;
+		}
+	}
+	if (explicit_count >= SIZE_MAX - gconf.mac_entries)
+		return DSSH_ERROR_TOOMANY;
+
+	struct dssh_aead_entry *group = NULL;
+	struct dssh_aead_entry **tail = &group;
+	for (size_t i = 0; i < module->name_count; i++) {
+		int ret = prepare_aead_name(module, &module->names[i], tail);
+		if (ret < 0) {
+			while (group != NULL) {
+				struct dssh_aead_entry *next = group->next;
+				free(group->enc);
+				free(group->mac);
+				free(group);
+				group = next;
+			}
+			return ret;
+		}
+		tail = &(*tail)->next;
+	}
+
+	/* Preserve registration order within the AEAD prefix of each list. */
+	struct dssh_aead_entry **link = &gconf.aead_head;
+	dssh_enc *enc = &gconf.enc_head;
+	dssh_mac *mac = &gconf.mac_head;
+	while (*link != NULL) {
+		enc = &(*link)->enc->next;
+		if (!(*link)->implicit)
+			mac = &(*link)->mac->next;
+		link = &(*link)->next;
+	}
+	*link = group;
+	for (struct dssh_aead_entry *e = group; e != NULL; e = e->next) {
+		e->enc->next = *enc;
+		*enc = e->enc;
+		enc = &e->enc->next;
+		if (*enc == NULL)
+			gconf.enc_tail = e->enc;
+		if (!e->implicit) {
+			e->mac->next = *mac;
+			*mac = e->mac;
+			mac = &e->mac->next;
+			if (*mac == NULL)
+				gconf.mac_tail = e->mac;
+		}
+	}
+	gconf.enc_entries += module->name_count;
+	gconf.mac_entries += explicit_count;
+	return 0;
+}
 
 /*
  * Validate a comment string per RFC 4253 s4.2:
@@ -5180,6 +5442,11 @@ dssh_test_reset_global_config(void)
 	FREE_LIST(dssh_key_algo, gconf.key_algo_head);
 	FREE_LIST(dssh_enc, gconf.enc_head);
 	FREE_LIST(dssh_mac, gconf.mac_head);
+	for (struct dssh_aead_entry *e = gconf.aead_head; e != NULL; e = e->next) {
+		if (e->implicit)
+			free(e->mac);
+	}
+	FREE_LIST(struct dssh_aead_entry *, gconf.aead_head);
 	FREE_LIST(dssh_comp, gconf.comp_head);
  #undef FREE_LIST
 

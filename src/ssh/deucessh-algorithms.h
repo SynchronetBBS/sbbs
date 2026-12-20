@@ -78,6 +78,10 @@ DSSH_PUBLIC int     dssh_rsa_sha2_512_save_pub_file(const char *path) DSSH_ABI(d
 DSSH_PUBLIC int     dssh_rsa_sha2_512_generate_key(unsigned int bits) DSSH_ABI(dssh_rsa_sha2_512_generate_key);
 
 /* Encryption */
+/* Register AEAD_AES_256_GCM as cipher and MAC, plus the implicit-MAC
+ * cipher aes256-gcm@openssh.com. The RFC name precedes the alias by default.
+ * Session filters can override the order or exclude either spelling. */
+DSSH_PUBLIC int dssh_register_aead_aes_256_gcm(void) DSSH_ABI(dssh_register_aead_aes_256_gcm);
 DSSH_PUBLIC int dssh_register_aes256_ctr(void) DSSH_ABI(dssh_register_aes256_ctr);
 DSSH_PUBLIC int dssh_register_aes128_cbc(void) DSSH_ABI(dssh_register_aes128_cbc);
 DSSH_PUBLIC int dssh_register_none_enc(void) DSSH_ABI(dssh_register_none_enc);

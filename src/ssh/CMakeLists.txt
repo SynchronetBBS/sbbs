@@ -305,6 +305,7 @@ if(DEUCESSH_CRYPTO_BACKEND STREQUAL "OpenSSL")
 		key_algo/rsa-sha2-256-openssl.c
 		key_algo/rsa-sha2-512-openssl.c
 		enc/aes256-ctr-openssl.c
+		enc/aes256-gcm-openssl.c
 		enc/aes128-cbc-openssl.c
 		mac/hmac-sha2-256-openssl.c
 		mac/hmac-sha2-512-openssl.c
@@ -327,6 +328,7 @@ elseif(DEUCESSH_CRYPTO_BACKEND STREQUAL "Botan")
 		key_algo/native-key-botan.cpp
 		enc/aes256-ctr-botan.c
 		enc/aes256-ctr-botan.cpp
+		enc/aes256-gcm-botan.cpp
 		enc/aes128-cbc-botan.c
 		enc/aes128-cbc-botan.cpp
 		mac/hmac-sha2-256-botan.c
@@ -356,6 +358,7 @@ set(DEUCESSH_SOURCES
 	${DSSH_ALG_SOURCES}
 	${DSSH_THREADS_SHIM_SOURCES}
 	${DSSH_TIME_SHIM_SOURCES}
+	enc/aes256-gcm.c
 	enc/none.c
 	mac/none.c
 	comp/none.c
@@ -364,7 +367,7 @@ set(DEUCESSH_SOURCES
 set(DEUCESSH_PUBLIC_HEADERS
 	deucessh.h deucessh-auth.h deucessh-conn.h
 	deucessh-algorithms.h deucessh-crypto.h deucessh-kex.h
-	deucessh-key-algo.h deucessh-enc.h deucessh-mac.h
+	deucessh-key-algo.h deucessh-enc.h deucessh-mac.h deucessh-aead.h
 	deucessh-comp.h deucessh-lang.h deucessh-portable.h deucessh-result.h
 	deucessh-abi.h
 )

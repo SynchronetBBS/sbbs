@@ -25,7 +25,7 @@ foreach(assignment IN LISTS assignments)
 	else()
 		list(APPEND expected "${name}_v${version}")
 	endif()
-	if(name STREQUAL dssh_hash_oneshot OR name STREQUAL dssh_chan_poll OR name STREQUAL dssh_chan_write
+	if(name STREQUAL dssh_transport_register_aead OR name STREQUAL dssh_register_aead_aes_256_gcm OR name STREQUAL dssh_hash_oneshot OR name STREQUAL dssh_chan_poll OR name STREQUAL dssh_chan_write
 	    OR name STREQUAL dssh_chan_set_close_linger OR name STREQUAL dssh_version
 	    OR name STREQUAL dssh_crypto_backend OR name STREQUAL dssh_crypto_backend_version
 	    OR name STREQUAL dssh_disconnect_strerror OR name STREQUAL dssh_session_get_disconnect_reason

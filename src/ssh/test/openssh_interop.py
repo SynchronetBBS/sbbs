@@ -136,7 +136,7 @@ def run(args):
             raise RuntimeError(f"{name}: exit {completed.returncode}")
 
     try:
-        if cipher not in ("aes256-ctr", "aes128-cbc"):
+        if cipher not in ("aes256-ctr", "aes128-cbc", "aes256-gcm@openssh.com"):
             raise RuntimeError("unsupported fixture cipher")
         if mac not in ("hmac-sha2-256", "hmac-sha2-512"):
             raise RuntimeError("unsupported fixture MAC")
@@ -279,6 +279,8 @@ def run(args):
             raise RuntimeError("forced directional cipher oracle missing")
         if f"cipher={cipher}" not in peer_text:
             raise RuntimeError("production peer cipher oracle missing")
+        if cipher == "aes256-gcm@openssh.com":
+            mac = "<implicit>"
         macs = re.findall(r"kex: (client->server|server->client) cipher: \S+ MAC: (\S+)", log)
         if {direction for direction, _ in macs} != {"client->server", "server->client"} \
                 or any(selected != mac for _, selected in macs) or f"mac={mac}" not in peer_text:
