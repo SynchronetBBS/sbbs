@@ -38,6 +38,10 @@ METHODS:
 	frame.end()					//opposite of frame.home()
 	frame.screenShot(file,append)
 								//capture the contents of a frame to file
+	frame.glint(x,y,width,color)	//sweep the glint highlight (attr.ini, or attribute letters 'color')
+								//across 'width' characters at x,y while waiting for a key
+								//(no arguments: none). The script must wait for keys in
+								//console.inkey() with a timeout longer than 50ms.
 	frame.getData(x,y,use_offset)
 								//return the character and attribute located at x,y in frame.data (optional scroll offset)
 	frame.setData(x,y,ch,attr,use_offset)
@@ -542,6 +546,17 @@ Frame.prototype.draw = function() {
 }
 Frame.prototype.cycle = function() {
 	return this.__properties__.display.cycle();
+}
+Frame.prototype.glint = function(x,y,width,color) {
+	var glints = this.__properties__.display.__properties__.glints;
+	if(x === undefined || !(width > 0)) {
+		delete glints[this.id];
+		return;
+	}
+	var g = glints[this.id];
+	if(g && g.x == x && g.y == y && g.width == width && g.color == color)
+		return;
+	glints[this.id] = { frame:this, x:Number(x), y:Number(y), width:Number(width), color:color, shown:false };
 }
 Frame.prototype.load = function(filename,width,height) {
 	var f=new File(filename);
@@ -1527,6 +1542,7 @@ function Display(x,y,width,height) {
 		canvas:{},
 		update:{},
 		buffer:{},
+		glints:{},
 		count:0
 	}
 
@@ -1615,9 +1631,10 @@ Display.prototype.cycle = function() {
 			lastf = u.id;
 		}
 		//console.attributes=undefined;
+		this.__glint__(updates);
 		return true;
 	}
-	return false;
+	return this.__glint__(updates);
 }
 Display.prototype.draw = function() {
 	for(var y = 0;y<this.height;y++) {
@@ -1635,6 +1652,7 @@ Display.prototype.open = function(frame) {
 Display.prototype.close = function(frame) {
 	this.updateFrame(frame);
 	delete this.__properties__.canvas[frame.id];
+	delete this.__properties__.glints[frame.id];
 }
 Display.prototype.top = function(frame) {
 	var canvas = this.__properties__.canvas[frame.id];
@@ -1764,6 +1782,52 @@ Display.prototype.__getData__ = function(c,x,y) {
 			cd.attr = c.frame.attr;
 	}
 	return cd;
+}
+/* (re)start each frame's glint that is on the screen and not running: the
+   terminal stops a glint when anything is drawn over it */
+Display.prototype.__glint__ = function(updates) {
+	var started = false;
+	for(var id in this.__properties__.glints) {
+		var g = this.__properties__.glints[id];
+		var f = g.frame;
+		var dx = f.x - this.x + g.x;
+		var dy = f.y - this.y + g.y;
+		if(g.shown) {
+			for(var u in updates) {
+				if(updates[u].y == dy && updates[u].x >= dx && updates[u].x < dx + g.width) {
+					g.shown = false;
+					break;
+				}
+			}
+			if(g.shown)
+				continue;
+		}
+		if(typeof console.glint_start != "function" || (!g.color && !console.glint_attr))
+			continue;
+		var cells = [];
+		for(var i = 0; i < g.width; i++) {
+			var b = this.__properties__.buffer[dx + i];
+			b = b && b[dy];
+			if(!b || b.id != f.id)	/* not drawn yet, or another frame covers it */
+				break;
+			cells.push(b);
+		}
+		if(cells.length < g.width)
+			continue;
+		var attr = console.attributes;
+		console.gotoxy(dx + this.x, dy + this.y);
+		var glinting = console.glint_start();
+		for(var i = 0; i < cells.length; i++) {
+			console.attributes = cells[i].attr;
+			console.print(cells[i].ch === undefined ? " " : cells[i].ch, P_NOATCODES);
+		}
+		if(glinting)
+			console.glint_end(undefined, undefined, g.color);
+		console.attributes = attr;
+		g.shown = true;
+		started = true;
+	}
+	return started;
 }
 Display.prototype.__drawChar__ = function(ch,attr,xpos,ypos) {
 	if(attr)

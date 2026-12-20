@@ -35,6 +35,11 @@
 		trace()										//locate a tree item based on hash record
 		refresh()									//reload tree data into frame
 
+	glint property: false (default), true, or a color (attribute letters,
+	e.g. "YH") for a highlight to sweep across the current item's text, as
+	on the BBS's own lightbars (Frame.glint(): the script must wait for keys
+	in console.inkey() with a timeout longer than 50ms)
+
 	usage example:
 
 	// create a new frame in the top left corner; 40 columns 40 rows
@@ -65,6 +70,7 @@
 */
 
 load("funclib.js");
+
 function Tree(frame,text,tree) {
 
 	/* private properties */
@@ -85,7 +91,9 @@ function Tree(frame,text,tree) {
 		list:[],
 		items:[],
         first_letter_search:false,
-		character_search:true
+		character_search:true,
+		glint:false,
+		glint_span:undefined
 	};
 	this.__values__ = {
 		NOT_HANDLED:false,
@@ -328,6 +336,29 @@ Tree.prototype.__defineSetter__(
     }
 );
 Tree.prototype.__defineGetter__(
+	"glint", function () {
+		return this.__properties__.glint;
+	}
+);
+Tree.prototype.__defineSetter__(
+	"glint", function (value) {
+		if (typeof value != 'boolean' && typeof value != 'string')
+			throw 'Invalid glint parameter';
+		this.__properties__.glint = value;
+		this.refresh();
+	}
+);
+// The current item's text is in 'list' (its row) from column 'start' on
+Tree.prototype.__glintSpan__ = function(list, start) {
+	var end = list.length;
+	while(end > start && list[end - 1].ch == " ")
+		end--;
+	var root = this;
+	while(root.__properties__.parent)
+		root = root.__properties__.parent;
+	root.__properties__.glint_span = { x: start, width: end - start };
+}
+Tree.prototype.__defineGetter__(
 	"offset", function () {
 		return this.__properties__.offset;
 	}
@@ -561,6 +592,7 @@ Tree.prototype.refresh=function() {
 	else {
 		if(!this.frame)
 			return;
+		this.__properties__.glint_span = undefined;
 		this.generate();
 		//var offset = 0;
 		if(this.line - this.__properties__.offset > this.frame.height) {
@@ -595,6 +627,16 @@ Tree.prototype.refresh=function() {
 			this.frame.clearline(this.colors.bg);
 		}
 		this.__properties__.list=[];
+
+		/* glint on the current item's text */
+		var span = this.__properties__.glint_span;
+		var row = this.line - 1 - this.__properties__.offset;
+		if(this.__properties__.glint && span && row >= 0 && row < this.frame.height
+			&& span.x < this.frame.width)
+			this.frame.glint(span.x, row, Math.min(span.width, this.frame.width - span.x)
+				, typeof this.__properties__.glint == "string" ? this.__properties__.glint : undefined);
+		else
+			this.frame.glint();
 	}
 }
 
@@ -784,12 +826,15 @@ Tree.prototype.generate=function(last,current,line) {
 			fg=this.__properties__.attr;
 
 		/* push text string into list */
+		var start = list.length;
 		for(var i=0;i<this.__properties__.text.length;i++) {
 			if(this.__properties__.text[i] == "|")
 				list.push({ch:this.__properties__.text[++i],attr:bg+this.colors.kfg});
 			else
 				list.push({ch:this.__properties__.text[i],attr:bg+fg});
 		}
+		if(current && this.__properties__.index == -1)
+			this.__glintSpan__(list, start);
 
 		line++;
 		this.list(list);
@@ -999,12 +1044,15 @@ TreeItem.prototype.generate=function(last,current,line) {
 		fg=this.__properties__.attr;
 
 	/* push text string into list */
+	var start = list.length;
 	for(var i=0;i<this.__properties__.text.length;i++) {
 		if(this.__properties__.text[i] == "|")
 			list.push({ch:this.__properties__.text[++i],attr:bg+this.colors.kfg});
 		else
 			list.push({ch:this.__properties__.text[i],attr:bg+fg});
 	}
+	if(current)
+		this.__properties__.parent.__glintSpan__(list, start);
 
 	this.list(list);
 	return ++line;
