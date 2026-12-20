@@ -642,50 +642,39 @@ bool sbbs_t::answer()
 	if (!term_output_disabled) {
 		// Grab telnet terminal if negotiated already
 		if (!(telnet_mode & TELNET_MODE_OFF)) {
-			if (autoterm == 0) {
-				unsigned loops = 0;
-				// Wait up to 2s more for telnet term type
-				// TODO: Any way to detect if the remote send a zero-length type?
-				lprintf(LOG_DEBUG, "Waiting for telnet terminal negotiation");
-				while (telnet_remote_option[TELNET_TERM_TYPE] == TELNET_WILL
-				    || telnet_remote_option[TELNET_TERM_TYPE] == 0) {
-					/* Stop the input thread from writing to the telnet_* vars */
-					pthread_mutex_lock(&input_thread_mutex);
-					if (telnet_remote_option[TELNET_NEGOTIATE_WINDOW_SIZE] == TELNET_WILL) {
-						if (telnet_cols >= TERM_COLS_MIN && telnet_cols <= TERM_COLS_MAX)
-							term->cols = telnet_cols;
-						if (telnet_rows >= TERM_ROWS_MIN && telnet_rows <= TERM_ROWS_MAX)
-							term->rows = telnet_rows;
-					}
-					if (telnet_terminal[0]) {
+			// A PETSCII port ignores the terminal type, so waits for the
+			// window size instead (e.g. 80x24 with SyncTERM's status line)
+			bool petscii = (autoterm & PETSCII) != 0;
+			unsigned loops = 0;
+			// TODO: Any way to detect if the remote send a zero-length type?
+			lprintf(LOG_DEBUG, "Waiting for telnet terminal negotiation");
+			while (online) {
+				/* Stop the input thread from writing to the telnet_* vars */
+				pthread_mutex_lock(&input_thread_mutex);
+				uchar naws = telnet_remote_option[TELNET_NEGOTIATE_WINDOW_SIZE];
+				uchar ttype = telnet_remote_option[TELNET_TERM_TYPE];
+				if (naws == TELNET_WILL) {
+					if (telnet_cols >= TERM_COLS_MIN && telnet_cols <= TERM_COLS_MAX)
+						term->cols = telnet_cols;
+					if (telnet_rows >= TERM_ROWS_MIN && telnet_rows <= TERM_ROWS_MAX)
+						term->rows = telnet_rows;
+				}
+				bool done;
+				if (petscii)
+					done = naws == TELNET_WONT || (naws == TELNET_WILL && (telnet_rows != 0 || telnet_cols != 0));
+				else {
+					if (telnet_terminal[0])
 						SAFECOPY(terminal, telnet_terminal);
-						pthread_mutex_unlock(&input_thread_mutex);
-						break;
-					}
-					pthread_mutex_unlock(&input_thread_mutex);
-					if (++loops >= 30)
-						break;
-					if (telnet_remote_option[TELNET_TERM_TYPE] == 0 && loops >= 10)
-						break;
-					mswait(100);    // Allow some time for Telnet negotiation
+					done = telnet_terminal[0] || (ttype != TELNET_WILL && ttype != 0);
 				}
-				lprintf(LOG_DEBUG, "Telnet terminal negotiation wait complete (%u loops)", loops);
-			} else if (autoterm & PETSCII) {
-				// A PETSCII port skips the terminal detection that gives a
-				// Telnet client time to report its window size (e.g. 80x24
-				// with SyncTERM's status line shown)
-				unsigned loops = 0;
-				while (online && loops < 10) {
-					uchar naws = telnet_remote_option[TELNET_NEGOTIATE_WINDOW_SIZE];
-					if (naws == TELNET_WONT || (naws == TELNET_WILL && telnet_rows != 0))
-						break;
-					if (naws == 0 && telnet_cmds_received == 0 && loops >= 5)
-						break;
-					mswait(100);
-					++loops;
-				}
-				lprintf(LOG_DEBUG, "Telnet window size negotiation wait complete (%u loops)", loops);
+				pthread_mutex_unlock(&input_thread_mutex);
+				if (done || ++loops >= 30)
+					break;
+				if ((petscii ? naws : ttype) == 0 && loops >= 10)
+					break;
+				mswait(100);    // Allow some time for Telnet negotiation
 			}
+			lprintf(LOG_DEBUG, "Telnet terminal negotiation wait complete (%u loops)", loops);
 		}
 		rioctl(IOFI);       /* flush input buffer */
 		safe_snprintf(str, sizeof(str), "%s  %s", VERSION_NOTICE, COPYRIGHT_NOTICE);
