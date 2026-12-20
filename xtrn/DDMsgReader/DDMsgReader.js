@@ -137,8 +137,8 @@ require("rip_scrollbar.js", "RIPScrollbar");
 
 
 // Reader version information
-var READER_VERSION = "1.98b";
-var READER_DATE = "2026-12-12";
+var READER_VERSION = "1.98c";
+var READER_DATE = "2026-12-19";
 
 // RIP scrollbar instance for the enhanced reader, or null when CP437 is in use.
 var gEnhReaderRIPScrollbar = null;
@@ -5669,6 +5669,13 @@ function DigDistMsgReader_ReadMessageEnhanced_Scrollable(msgHeader, allowChgMsgA
 	var msgHasANSICodes = messageText.indexOf("\x1b[") >= 0;
 	if (msgHasANSICodes)
 	{
+		// The Graphic object uses one byte per character cell (CP437), so UTF-8
+		// text needs to be converted. The result is then no longer UTF-8.
+		if (msgTextIsUTF8(messageText, pmode))
+		{
+			messageText = utf8_decode(messageText) || messageText;
+			pmode &= ~(P_UTF8|P_AUTO_UTF8);
+		}
 		messageText = messageText.replace(/\u001b\[[012]J/gi, "");
 		//var graphic = new Graphic(msgAreaWidth, this.msgAreaHeight-1);
 		// To help ensure ANSI messages look good, it seems the Graphic object should have
@@ -5690,7 +5697,7 @@ function DigDistMsgReader_ReadMessageEnhanced_Scrollable(msgHeader, allowChgMsgA
 	// to prevent weirdness when displaying the message lines, and word-wrap the
 	// text so that it looks good on the screen,
 	var getMsgTail = true;
-	var msgInfo = this.GetMsgInfoForEnhancedReader(msgHeader, true, true, true, messageText, getMsgTail);
+	var msgInfo = this.GetMsgInfoForEnhancedReader(msgHeader, true, true, true, messageText, getMsgTail, pmode);
 
 	var topMsgLineIdxForLastPage = msgInfo.topMsgLineIdxForLastPage;
 	var numSolidScrollBlocks = msgInfo.numSolidScrollBlocks;
@@ -7266,6 +7273,13 @@ function DigDistMsgReader_ReadMessageEnhanced_TabbedRIP(msgHeader, allowChgMsgAr
 	var msgHasANSICodes = messageText.indexOf("\x1b[") >= 0;
 	if (msgHasANSICodes)
 	{
+		// The Graphic object uses one byte per character cell (CP437), so UTF-8
+		// text needs to be converted. The result is then no longer UTF-8.
+		if (msgTextIsUTF8(messageText, pmode))
+		{
+			messageText = utf8_decode(messageText) || messageText;
+			pmode &= ~(P_UTF8|P_AUTO_UTF8);
+		}
 		messageText = messageText.replace(/\u001b\[[012]J/gi, "");
 		var graphicWidth = (msgAreaWidth < console.screen_columns ? msgAreaWidth + 1 : console.screen_columns);
 		var graphic = new Graphic(graphicWidth, msgAreaHeight - 1);
@@ -7283,7 +7297,7 @@ function DigDistMsgReader_ReadMessageEnhanced_TabbedRIP(msgHeader, allowChgMsgAr
 	this.msgAreaWidth = msgAreaWidth;
 	this.msgAreaHeight = msgAreaHeight;
 	var getMsgTail = true;
-	var msgInfo = this.GetMsgInfoForEnhancedReader(msgHeader, true, true, true, messageText, getMsgTail);
+	var msgInfo = this.GetMsgInfoForEnhancedReader(msgHeader, true, true, true, messageText, getMsgTail, pmode);
 	this.msgAreaWidth = savedMsgAreaWidth;
 	this.msgAreaHeight = savedMsgAreaHeight;
 	// Recalculate topMsgLineIdxForLastPage for our RIP message area height
@@ -8698,7 +8712,15 @@ function DigDistMsgReader_ReadMessageEnhanced_Traditional(msgHeader, allowChgMsg
 	if (this.readingPersonalEmail && msgSenderIsASysop(msgHeader))
 		messageText = replaceAtCodesInStr(messageText); // Or this.ParseMsgAtCodes(messageText, msgHeader) to replace only some @ codes
 	var msgHasANSICodes = messageText.indexOf("\x1b[") >= 0;
-	var msgTextWrapped = (msgHasANSICodes ? messageText : word_wrap(messageText, console.screen_columns-1));
+	var msgTextWrapped = messageText;
+	if (!msgHasANSICodes)
+	{
+		msgTextWrapped = wordWrapMsgText(messageText, console.screen_columns-1, msgTextIsUTF8(messageText, pmode));
+		// Don't let colors in the message carry over to the tear & origin lines
+		var wrappedLines = lfexpand(msgTextWrapped).split("\r\n");
+		resetAttrsForTearAndOriginLines(wrappedLines, this.colors.msgBodyColor);
+		msgTextWrapped = wrappedLines.join("\r\n");
+	}
 
 	// Generate the key help text
 	var keyHelpText = "\x01n\x01c\x01h#\x01n\x01b, \x01c\x01hLeft\x01n\x01b, \x01c\x01hRight\x01n\x01b, ";
@@ -11839,7 +11861,7 @@ function DigDistMsgReader_EditExistingMessageOldWay(pMsgbase, pOrigMsgHdr, pMsgI
 	var tmpFile = new File(tempFilename);
 	if (tmpFile.open("w"))
 	{
-		var wroteToTempFile = tmpFile.write(word_wrap(originalMsgBody, 79));
+		var wroteToTempFile = tmpFile.write(word_wrap(originalMsgBody, 79, 79, true, msgTextIsUTF8(originalMsgBody, P_AUTO_UTF8)));
 		tmpFile.close();
 		// If we were able to write to the temp file, then let the user
 		// edit the file.
@@ -12755,7 +12777,9 @@ function DigDistMsgReader_ReplaceMsgAtCodeFormatStr(pMsgHdr, pDisplayMsgNum, pTe
 {
 	// Get the fields we need from the header, and if the header is UTF-8 and the user's terminal doesn't support
 	// UTF-8, convert the text
+	var fieldsAreUTF8 = false; // Whether the header fields will be displayed as UTF-8
 	var fromName = pMsgHdr.from;
+	var toName = pMsgHdr.to;
 	var fromNetAddr = (typeof(pMsgHdr.from_net_addr) == "string" ? " (" + pMsgHdr.from_net_addr + ")" : "");
 	var fromExt = (typeof pMsgHdr.from_ext === "undefined" ? "" : pMsgHdr.from_ext);
 	var toExt = (typeof pMsgHdr.to_ext === "undefined" ? "" : pMsgHdr.to_ext);
@@ -12768,18 +12792,20 @@ function DigDistMsgReader_ReplaceMsgAtCodeFormatStr(pMsgHdr, pDisplayMsgNum, pTe
 		if (!userConsoleSupportsUTF8)
 		{
 			fromName = utf8_cp437(fromName);
+			toName = utf8_cp437(toName);
 			fromNetAddr = utf8_cp437(fromNetAddr);
 			fromExt = utf8_cp437(fromExt);
 			toExt = utf8_cp437(toExt);
 			subject = utf8_cp437(subject);
 		}
+		else
+			fieldsAreUTF8 = true;
 	}
 
 	if (typeof(pDashJustifyIdx) != "number")
 		pDashJustifyIdx = findDashJustifyIndex(pAtCodeStr);
-	// Specify the format string with left or right justification based on the justification
-	// character (either L or R).
-	var formatStr = ((/L/i).test(pAtCodeStr.charAt(pDashJustifyIdx+1)) ? "%-" : "%") + pSpecifiedLen + "s";
+	// Left or right justification, based on the justification character (either L or R)
+	var leftJustify = (/L/i).test(pAtCodeStr.charAt(pDashJustifyIdx+1));
 	// Specify the replacement text depending on the @-code string
 	var replacementTxt = "";
 	if (pAtCodeStr.indexOf("@MSG_FROM_AND_FROM_NET") > -1)
@@ -12792,7 +12818,7 @@ function DigDistMsgReader_ReplaceMsgAtCodeFormatStr(pMsgHdr, pDisplayMsgNum, pTe
 		else
 		{
 			var fromWithNet = fromName + fromNetAddr;
-			replacementTxt = fromWithNet.substr(0, pSpecifiedLen);
+			replacementTxt = truncStrToWidth(fromWithNet, pSpecifiedLen, fieldsAreUTF8);
 		}
 	}
 	else if (pAtCodeStr.indexOf("@MSG_FROM") > -1)
@@ -12803,7 +12829,7 @@ function DigDistMsgReader_ReplaceMsgAtCodeFormatStr(pMsgHdr, pDisplayMsgNum, pTe
 		if (!user.is_sysop && Boolean(pMsgHdr.attr & MSG_ANONYMOUS))
 			replacementTxt = "Anonymous".substr(0, pSpecifiedLen);
 		else
-			replacementTxt = fromName.substr(0, pSpecifiedLen);
+			replacementTxt = truncStrToWidth(fromName, pSpecifiedLen, fieldsAreUTF8);
 	}
 	else if (pAtCodeStr.indexOf("@MSG_FROM_EXT") > -1)
 	{
@@ -12816,11 +12842,11 @@ function DigDistMsgReader_ReplaceMsgAtCodeFormatStr(pMsgHdr, pDisplayMsgNum, pTe
 			replacementTxt = fromExt.substr(0, pSpecifiedLen);
 	}
 	else if ((pAtCodeStr.indexOf("@MSG_TO") > -1) || (pAtCodeStr.indexOf("@MSG_TO_NAME") > -1))
-		replacementTxt = pMsgHdr["to"].substr(0, pSpecifiedLen);
+		replacementTxt = truncStrToWidth(toName, pSpecifiedLen, fieldsAreUTF8);
 	else if (pAtCodeStr.indexOf("@MSG_TO_EXT") > -1)
 		replacementTxt = toExt.substr(0, pSpecifiedLen);
 	else if (pAtCodeStr.indexOf("@MSG_SUBJECT") > -1)
-		replacementTxt = subject.substr(0, pSpecifiedLen);
+		replacementTxt = truncStrToWidth(subject, pSpecifiedLen, fieldsAreUTF8);
 	else if (pAtCodeStr.indexOf("@MSG_DATE") > -1)
 		replacementTxt = pDateTimeStr.substr(0, pSpecifiedLen);
 	else if (pAtCodeStr.indexOf("@MSG_ATTR") > -1)
@@ -12921,7 +12947,10 @@ function DigDistMsgReader_ReplaceMsgAtCodeFormatStr(pMsgHdr, pDisplayMsgNum, pTe
 
 	// Do the text replacement (escape special characters in the @-code string so we can do a literal search)
 	var searchRegex = new RegExp(pAtCodeStr.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, "\\$&"), "gi");
-	return pTextLine.replace(searchRegex, format(formatStr, replacementTxt));
+	// Pad the text based on its displayed width (format() would count the bytes in UTF-8 text)
+	var numPadChars = pSpecifiedLen - console.strlen(replacementTxt, fieldsAreUTF8 ? P_UTF8 : P_NONE);
+	var padding = (numPadChars > 0 ? format("%*s", numPadChars, "") : "");
+	return pTextLine.replace(searchRegex, leftJustify ? replacementTxt + padding : padding + replacementTxt);
 }
 // Helper for DigDistMsgReader_ParseMsgAtCodes() and
 // DigDistMsgReader_ReplaceMsgAtCodeFormatStr(): Returns the index of the -L or -R in
@@ -13199,7 +13228,7 @@ function DigDistMsgReader_ReplyToMsg(pMsgHdr, pMsgText, pPrivate, pMsgIdx)
 				else
 					msgText = msgbase.get_msg_body(false, pMsgHdr.number, false, false, true, true);
 				if (editorQuoteCfg.quoteWrapEnabled && editorQuoteCfg.quoteWrapCols > 0)
-					msgText = word_wrap(msgText, editorQuoteCfg.quoteWrapCols, msgText.length, false);
+					msgText = word_wrap(msgText, editorQuoteCfg.quoteWrapCols, msgText.length, false, msgTextIsUTF8(msgText, pMsgHdr.is_utf8 ? P_UTF8 : P_AUTO_UTF8));
 				quoteFile.write(msgText);
 
 				quoteFile.close();
@@ -14133,17 +14162,6 @@ function DigDistMsgReader_DisplayEnhancedMsgHdr(pMsgHdr, pDisplayMsgNum, pStartS
 	var hdrIsUTF8 = pMsgHdr.hasOwnProperty("is_utf8") && pMsgHdr.is_utf8;
 	var printMode = (terminalSupportsUTF8 && hdrIsUTF8 ? P_UTF8 : P_NONE);
 	
-	// If the message is in UTF-8 and the user's terminal supports UTF-8, then we'll be printing
-	// with the P_UTF8 mode bit. We'll need to convert the display header lines to UTF-8 so they'll
-	// display properly.
-	if (hdrIsUTF8 && terminalSupportsUTF8)
-	{
-		var hdrLines_UTF8 = []; // We need to make a copy so we don't modify the original
-		for (var i = 0; i < enhMsgHdrLines.length; ++i)
-			hdrLines_UTF8.push(utf8_encode(enhMsgHdrLines[i]));
-		enhMsgHdrLines = hdrLines_UTF8;
-	}
-
 	var enhHdrLines = enhMsgHdrLines.slice(0);
 	// Do some things if using the internal header (not loaded externally)
 	if (this.usingInternalEnhMsgHdr)
@@ -14172,6 +14190,16 @@ function DigDistMsgReader_DisplayEnhancedMsgHdr(pMsgHdr, pDisplayMsgNum, pStartS
 		{
 			enhHdrLines[6] = enhHdrLines[6].substr(0, enhHdrLines[6].length-17) + "\x01wReplied\x01k" + enhHdrLines[6].substr(enhHdrLines[6].length-10);
 		}
+	}
+
+	// If the message is in UTF-8 and the user's terminal supports UTF-8, then we'll be printing
+	// with the P_UTF8 mode bit. We'll need to convert the display header lines to UTF-8 so they'll
+	// display properly. This is done after the above changes, which work with CP437 text (one byte
+	// per character). Note that enhHdrLines is a copy, so this doesn't modify the original lines.
+	if (hdrIsUTF8 && terminalSupportsUTF8)
+	{
+		for (var i = 0; i < enhHdrLines.length; ++i)
+			enhHdrLines[i] = cp437ToUTF8KeepCtrlA(enhHdrLines[i]);
 	}
 
 	// If the user's terminal supports ANSI, we can move the cursor and
@@ -14790,7 +14818,7 @@ function DigDistMsgReader_DisplayEnhReaderError(pErrorMsg, pMessageLines, pTopLi
       console.print("\x01n" + this.colors["msgBodyColor"]);
       if ((msgLineIndex >= 0) && (msgLineIndex < pMessageLines.length))
       {
-         console.print(pMessageLines[msgLineIndex]); // Already shortened to fit
+         console.print(pMessageLines[msgLineIndex], P_AUTO_UTF8); // Already shortened to fit
          console.print("\x01n" + this.colors["msgBodyColor"]); // In case colors changed
          // Clear the rest of the line
          printf("%" + +(this.msgAreaWidth-console.strlen(pMessageLines[msgLineIndex], P_AUTO_UTF8)) + "s", "");
@@ -14895,7 +14923,7 @@ function DigDistMsgReader_EnhReaderPromptYesNo(pQuestion, pMessageLines, pTopLin
 		console.print("\x01n" + this.colors["msgBodyColor"]);
 		if ((msgLineIndex >= 0) && (msgLineIndex < pMessageLines.length))
 		{
-			console.print(pMessageLines[msgLineIndex]); // Already shortened to fit
+			console.print(pMessageLines[msgLineIndex], P_AUTO_UTF8); // Already shortened to fit
 			console.print("\x01n" + this.colors["msgBodyColor"]); // In case colors changed
 			// Clear the rest of the line
 			printf("%" + +(this.msgAreaWidth-console.strlen(pMessageLines[msgLineIndex], P_AUTO_UTF8)) + "s", "");
@@ -15891,6 +15919,8 @@ function MsgHdrPropIsKludgeLine(pPropName)
 //                This is optional & defaults to true. If true, the tails will be retrieved
 //                regardless of whether or not the tails are already in pMsgBody (if provided).
 //                Message tails are not word-wrapped.
+//  pPrintMode: Optional - The print mode flags that will be used to display the message
+//              (tells whether the text is UTF-8).  Defaults to a mode based on the header.
 //
 // Return value: An object with the following properties:
 //               msgText: The unaltered message text
@@ -15905,7 +15935,7 @@ function MsgHdrPropIsKludgeLine(pPropName)
 //               attachments: An array of the attached filenames (as strings)
 //               errorMsg: An error message, if something bad happened
 function DigDistMsgReader_GetMsgInfoForEnhancedReader(pMsgHdr, pWordWrap, pDetermineAttachments,
-                                                      pGetB64Data, pMsgBody, pGetMsgTails)
+                                                      pGetB64Data, pMsgBody, pGetMsgTails, pPrintMode)
 {
 	var retObj = {
 		msgText: "",
@@ -15944,11 +15974,16 @@ function DigDistMsgReader_GetMsgInfoForEnhancedReader(pMsgHdr, pWordWrap, pDeter
 		}
 	}
 
+	// Note: UTF-8 text is left as UTF-8 here even if the user's terminal doesn't support it.
+	// Synchronet converts it when it's printed with P_UTF8 or P_AUTO_UTF8.  Converting it here
+	// and then printing it with P_UTF8 can mangle it, since some pairs of CP437 line-drawing
+	// characters also happen to be valid UTF-8 sequences.
+	var printMode = (typeof(pPrintMode) === "number" ? pPrintMode : (pMsgHdr.is_utf8 ? P_UTF8 : P_AUTO_UTF8));
+	var bodyIsUTF8 = msgTextIsUTF8(msgBody, printMode);
+
 	// Do some text translations to make the message body look good
-	// for the user's terminal (the next 9 lines of code copied/based
+	// for the user's terminal (the next several lines of code copied/based
 	// on code from msglist.js)
-	if (pMsgHdr.is_utf8 && !console.term_supports(USER_UTF8))
-		msgBody = utf8_cp437(msgBody);
 	if ((pMsgHdr.text_subtype && pMsgHdr.text_subtype.toLowerCase() == 'html') || (pMsgHdr.content_type && pMsgHdr.content_type.toLowerCase().indexOf("text/html") == 0))
 	{
 		msgBody = html2asc(msgBody);
@@ -15957,8 +15992,8 @@ function DigDistMsgReader_GetMsgInfoForEnhancedReader(pMsgHdr, pWordWrap, pDeter
 	}
 	msgBody = msgBody.replace(/\xff/g, ' '); // Use a regular old space for nbsp
 
-	// Wrap the message body.
-	retObj.msgText = word_wrap(msgBody, console.screen_columns - 1, true);
+	// Wrap the message body.  Using 1 for the original line length keeps the existing line breaks.
+	retObj.msgText = word_wrap(msgBody, console.screen_columns - 1, 1, true, bodyIsUTF8);
 
 	var msgTextAltered = retObj.msgText; // Will alter the message text, but not yet
 	// Only interpret @-codes if the user is reading personal email and the sender is a sysop.  There
@@ -16032,7 +16067,23 @@ function DigDistMsgReader_GetMsgInfoForEnhancedReader(pMsgHdr, pWordWrap, pDeter
 			msgTail = msgbase.get_msg_tail(false, pMsgHdr.number, false);
 			msgbase.close();
 			if (msgTail != null)
+			{
+				// Make sure the tail is in the same character set as the message body
+				// (i.e., tag lines added by a BBS can be CP437 in a UTF-8 message)
+				if (Boolean(printMode & P_UTF8))
+				{
+					var tailLines = msgTail.split("\r\n");
+					for (var i = 0; i < tailLines.length; ++i)
+					{
+						if (!str_is_utf8(tailLines[i]))
+							tailLines[i] = cp437ToUTF8KeepCtrlA(tailLines[i]);
+					}
+					msgTail = tailLines.join("\r\n");
+				}
+				else if (!Boolean(printMode & P_AUTO_UTF8) && msgTextIsUTF8(msgTail, P_AUTO_UTF8))
+					msgTail = utf8_decode(msgTail) || msgTail;
 				retObj.msgText += msgTail;
+			}
 		}
 	}
 
@@ -16049,20 +16100,22 @@ function DigDistMsgReader_GetMsgInfoForEnhancedReader(pMsgHdr, pWordWrap, pDeter
 		var textWrapLen = this.msgAreaWidth;
 		if (system.version_num <= 31500)
 			textWrapLen = gRunningInWindows ? this.msgAreaWidth : this.msgAreaWidth + 1;
-		var msgTextWrapped = word_wrap(msgTextAltered, textWrapLen);
+		var msgTextWrapped = wordWrapMsgText(msgTextAltered, textWrapLen, bodyIsUTF8);
 		// If we didn't get the message body here & the caller wants to get message tails,
 		// get & append message tails (to msgTextWrapped) without word wrapping it.
 		// Also, if the caller wants to get message tails, we would have gotten them
 		// earlier.
 		if (!gotMsgBodyHere && getMsgTails && msgTail != null)
-			msgTextWrapped += msgTail;
+			msgTextWrapped += "\x01n" + this.colors.msgBodyColor + msgTail; // Don't let colors in the message carry over to the tail
 		retObj.messageLines = lfexpand(msgTextWrapped).split("\r\n");
+		// The tear & origin lines could also be part of the message body
+		resetAttrsForTearAndOriginLines(retObj.messageLines, this.colors.msgBodyColor);
 		// Go through the message lines and trim them to ensure they'll easily fit
 		// in the message display area without having to trim them later.  (Note:
 		// this is okay to do since we're only using messageLines to display the
 		// message on the screen; messageLines isn't used for quoting/replying).
 		for (var msgLnIdx = 0; msgLnIdx < retObj.messageLines.length; ++msgLnIdx)
-			retObj.messageLines[msgLnIdx] = shortenStrWithAttrCodes(retObj.messageLines[msgLnIdx], this.msgAreaWidth);
+			retObj.messageLines[msgLnIdx] = shortenMsgLineToWidth(retObj.messageLines[msgLnIdx], this.msgAreaWidth, printMode);
 		// Set up some variables for displaying the message
 		retObj.topMsgLineIdxForLastPage = retObj.messageLines.length - this.msgAreaHeight;
 		if (retObj.topMsgLineIdxForLastPage < 0)
@@ -22194,54 +22247,36 @@ function replaceAtCodesInStr(pStr)
 	});
 }
 
-// Shortens a string, accounting for control/attribute codes.  Returns a new
-// (shortened) copy of the string.
+// Shortens a message line to a number of columns, accounting for Synchronet attribute
+// codes and UTF-8 characters (a UTF-8 character won't be split).
+// Note: This intentionally isn't named shortenStrWithAttrCodes(), since
+// dd_lightbar_menu.js has a function with that name, which would replace one defined
+// here. That one measures text in bytes, which cuts UTF-8 lines short.
 //
 // Parameters:
-//  pStr: The string to shorten
-//  pNewLength: The new (shorter) length of the string
-//  pFromLeft: Optional boolean - Whether to start from the left (default) or
-//             from the right.  Defaults to true.
+//  pLine: The message line to shorten
+//  pWidth: The maximum width, in columns
+//  pPrintMode: The print mode flags that will be used to print the line (tells
+//              whether it's UTF-8)
 //
-// Return value: The shortened version of the string
-function shortenStrWithAttrCodes(pStr, pNewLength, pFromLeft)
+// Return value: The line, shortened if necessary
+function shortenMsgLineToWidth(pLine, pWidth, pPrintMode)
 {
-	if (typeof(pStr) != "string")
-		return "";
-	if (typeof(pNewLength) != "number")
-		return pStr;
-	if (pNewLength >= console.strlen(pStr, P_AUTO_UTF8))
-		return pStr;
+	var lenMode = (msgTextIsUTF8(pLine, pPrintMode) ? P_UTF8 : P_NONE);
+	if (console.strlen(pLine, lenMode) <= pWidth)
+		return pLine;
 
-	var fromLeft = (typeof(pFromLeft) == "boolean" ? pFromLeft : true);
-	var strCopy = "";
-	var tmpStr = "";
-	var strIdx = 0;
-	var lengthGood = true;
-	if (fromLeft)
+	// Split the line into attribute codes, UTF-8 characters (if applicable), and single bytes
+	var partsRegex = (lenMode == P_UTF8 ? /\x01[\x00-\xff]|[\xc0-\xfd][\x80-\xbf]+|[\x00-\xff]/g : /\x01[\x00-\xff]|[\x00-\xff]/g);
+	var parts = pLine.match(partsRegex) || [];
+	var line = "";
+	for (var i = 0; i < parts.length; ++i)
 	{
-		while (lengthGood && (strIdx < pStr.length))
-		{
-			tmpStr = strCopy + pStr.charAt(strIdx++);
-			if (console.strlen(tmpStr, P_AUTO_UTF8) <= pNewLength)
-				strCopy = tmpStr;
-			else
-				lengthGood = false;
-		}
+		if (console.strlen(line + parts[i], lenMode) > pWidth)
+			break;
+		line += parts[i];
 	}
-	else
-	{
-		strIdx = pStr.length - 1;
-		while (lengthGood && (strIdx >= 0))
-		{
-			tmpStr = pStr.charAt(strIdx--) + strCopy;
-			if (console.strlen(tmpStr, P_AUTO_UTF8) <= pNewLength)
-				strCopy = tmpStr;
-			else
-				lengthGood = false;
-		}
-	}
-	return strCopy;
+	return line;
 }
 
 // Returns whether a given name or CRC16 value matches the logged-in user's
@@ -26405,6 +26440,96 @@ function textHasDrawingChars(pText)
 	for (var i = 0; i < textHasDrawingChars.chars.length && !drawingCharsFound; ++i)
 		drawingCharsFound = drawingCharsFound || (pText.indexOf(textHasDrawingChars.chars[i]) > -1);
 	return drawingCharsFound;
+}
+
+// Returns whether message text is UTF-8, in the same way Synchronet would
+// decide when printing it with the given print mode.
+//
+// Parameters:
+//  pText: The message text
+//  pPrintMode: The print mode flags (checked for P_UTF8 and P_AUTO_UTF8)
+//
+// Return value: Boolean - Whether or not the text is UTF-8
+function msgTextIsUTF8(pText, pPrintMode)
+{
+	if (Boolean(pPrintMode & P_UTF8))
+		return true;
+	return Boolean(pPrintMode & P_AUTO_UTF8) && !str_is_ascii(pText) && str_is_utf8(pText);
+}
+
+// Word-wraps message text for display.
+//
+// Parameters:
+//  pText: The text to wrap
+//  pWidth: The width (in columns) to wrap the text to
+//  pIsUTF8: Boolean - Whether or not the text is UTF-8.  If so, the width is measured
+//           in characters rather than bytes, and characters won't be split.
+//
+// Return value: The wrapped text
+function wordWrapMsgText(pText, pWidth, pIsUTF8)
+{
+	// word_wrap() measures the original lines in bytes when deciding whether to join
+	// them, even for UTF-8. That can join rows of line-drawing & block characters
+	// (U+2500 - U+25BF), so if the text has any, keep the existing line breaks (by
+	// specifying an original line length of 1).
+	var origLineLen = (pIsUTF8 && /\xe2[\x94-\x96][\x80-\xbf]/.test(pText) ? 1 : 79);
+	return word_wrap(pText, pWidth, origLineLen, true, pIsUTF8);
+}
+
+// Converts CP437 text to UTF-8, leaving Synchronet Ctrl-A codes as they are. With
+// utf8_encode() alone, the Ctrl-A codes that move the cursor right (Ctrl-A followed by
+// a character above 127, as written by ans2asc) would be changed to a different
+// cursor movement followed by a stray character.
+//
+// Parameters:
+//  pStr: The CP437 string to convert
+//
+// Return value: The string converted to UTF-8
+function cp437ToUTF8KeepCtrlA(pStr)
+{
+	return pStr.replace(/\x01[\x00-\xff]|[^\x01]+/g, function(pMatch) {
+		return (pMatch.charAt(0) == "\x01" ? pMatch : utf8_encode(pMatch));
+	});
+}
+
+// Truncates a string to a number of columns, without splitting UTF-8 characters.
+//
+// Parameters:
+//  pStr: The string to truncate
+//  pWidth: The maximum width, in columns
+//  pIsUTF8: Boolean - Whether or not the string is UTF-8
+//
+// Return value: The truncated string
+function truncStrToWidth(pStr, pWidth, pIsUTF8)
+{
+	if (!pIsUTF8)
+		return pStr.substr(0, pWidth);
+	var str = "";
+	var chars = pStr.match(/[\xc0-\xfd][\x80-\xbf]+|[\x00-\xff]/g) || [];
+	for (var i = 0; i < chars.length; ++i)
+	{
+		if (console.strlen(str + chars[i], P_UTF8) > pWidth)
+			break;
+		str += chars[i];
+	}
+	return str;
+}
+
+// Resets the attributes at the start of the tear line and origin line at the end of a
+// message, so that colors used in the message or signature don't carry over to them.
+//
+// Parameters:
+//  pLines: The array of message lines. This will be modified.
+//  pAttrs: The attribute codes to use for the tear & origin lines
+function resetAttrsForTearAndOriginLines(pLines, pAttrs)
+{
+	// Only check the last several lines, since a line of "---" could be used
+	// elsewhere in a message
+	for (var i = Math.max(0, pLines.length - 10); i < pLines.length; ++i)
+	{
+		if (/^(---( .*)?| \* Origin: .*)$/.test(strip_ctrl(pLines[i])))
+			pLines[i] = "\x01n" + pAttrs + pLines[i];
+	}
 }
 
 // Returns a string with a character repeated a given number of times
