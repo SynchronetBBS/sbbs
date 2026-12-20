@@ -11,6 +11,7 @@
 
 "use strict";
 require("key_defs.js", "KEY_LEFT");
+require("sbbsdefs.js", "K_LIGHTBAR");
 
 var lib = load({}, "meme_lib.js");
 
@@ -21,7 +22,7 @@ function choose(border)
 	var quit = console.quit_key;
 	var ch = console.getkeys("ABCJ"
 		+ KEY_LEFT + KEY_RIGHT + KEY_UP + KEY_DOWN + KEY_HOME + KEY_END + "\r"
-		+ console.next_key + console.prev_key + quit, lib.BORDER_COUNT);
+		+ console.next_key + console.prev_key + quit, lib.BORDER_COUNT, K_UPPER | K_LIGHTBAR);
 	console.cmd_keys = "";
 	if (typeof ch == "number")
 		return ch - 1;
