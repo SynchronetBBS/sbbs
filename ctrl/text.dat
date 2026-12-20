@@ -116,7 +116,7 @@
 "\r\n@MNE:C@@Which@ or ~@Quit@: "                                           083 WhichTextSection
 "\1l\1_\1c\1h%s Files:\r\n\r\n"                                             084 TextFilesLstHdr
 "\1c\1h%3d: \1n\1c%s"                                                       085 TextFilesLstFmt
-"\r\n@MNE:C@@Which@, ~Add, ~Remove, ~Edit, or ~@Quit@: "                    086 WhichTextFileSysop
+"\r\n@MNE:C@@Which@, ~Add, ~Remove, ~Edit, ~Configure, or ~@Quit@: "        086 WhichTextFileSysop
 "\r\n@MNE:C@@Which@ or ~@Quit@: "                                           087 WhichTextFile
 "\1_\r\n\1y\1hBefore which file [last]: \1n"                                088 AddTextFileBeforeWhich
 "\r\nPath and filename (no path indicates "\                                089 AddTextFilePath

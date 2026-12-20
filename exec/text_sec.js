@@ -86,6 +86,133 @@ function read_auto_advance(sec)
 	return read_setting(sec, "auto_advance", false);
 }
 
+// Set (or, with undefined, remove) a section-wide setting, leaving the rest
+// of the section's .ini file as it is
+function write_setting(sec, key, value)
+{
+	var f = new File(txtsec_data(sec) + ".ini");
+	if(!f.open(f.exists ? 'r+':'w+'))
+		return false;
+	var result = value === undefined ? f.iniRemoveKey(null, key) : f.iniSetValue(null, key, value);
+	f.close();
+	return result;
+}
+
+// The display mode flags the Configure command offers by name (inverted: the
+// flag set shows as "No")
+var mode_flags = [
+	{ name: "P_OPENCLOSE", value: P_OPENCLOSE, desc: "Read the whole file first (needed for @BOX@)", id: "mode_openclose" },
+	{ name: "P_SEEK", value: P_SEEK, desc: "Allow paging and search", id: "mode_seek" },
+	{ name: "P_NOATCODES", value: P_NOATCODES, desc: "Process @-codes", id: "mode_atcodes", inverted: true },
+	{ name: "P_AUTO_UTF8", value: P_AUTO_UTF8, desc: "Auto-detect UTF-8", id: "mode_auto_utf8" },
+	{ name: "P_WORDWRAP", value: P_WORDWRAP, desc: "Word-wrap long lines", id: "mode_wordwrap" },
+	{ name: "P_CPM_EOF", value: P_CPM_EOF, desc: "Stop at Ctrl-Z (end-of-file)", id: "mode_cpm_eof" },
+	{ name: "P_NOPAUSE", value: P_NOPAUSE, desc: "Pause at each screenful", id: "mode_pause", inverted: true }
+];
+
+// A mode expression (e.g. "P_OPENCLOSE|P_CPM_EOF") split into the flags
+// offered by name and the parts that aren't, which are kept as they are
+function parse_mode(expr)
+{
+	var mode = { flags: 0, other: [] };
+	var parts = String(expr).split("|");
+	for(var i = 0; i < parts.length; i++) {
+		var part = parts[i].trim();
+		if(!part || part == "P_NONE")
+			continue;
+		var known = false;
+		for(var j = 0; j < mode_flags.length && !known; j++) {
+			if(part == mode_flags[j].name) {
+				mode.flags |= mode_flags[j].value;
+				known = true;
+			}
+		}
+		if(!known && /^(0x[0-9a-f]+|[0-9]+)$/i.test(part)) {
+			var num = parseInt(part);
+			for(var j = 0; j < mode_flags.length; j++) {
+				var bit = mode_flags[j].value;
+				if(num & bit) {
+					mode.flags |= bit;
+					num &= ~bit;
+				}
+			}
+			if(num)
+				mode.other.push(String(num));
+			known = true;
+		}
+		if(!known)
+			mode.other.push(part);
+	}
+	return mode;
+}
+
+function mode_expr(mode)
+{
+	var parts = [];
+	for(var i = 0; i < mode_flags.length; i++) {
+		if(mode.flags & mode_flags[i].value)
+			parts.push(mode_flags[i].name);
+	}
+	parts = parts.concat(mode.other);
+	return parts.length ? parts.join("|") : "P_NONE";
+}
+
+// Sysop command: view and change the section-wide display settings
+function configure(sec)
+{
+	var dflt_mode = "P_CPM_EOF";
+	while(bbs.online) {
+		var expr = String(read_mode(sec));
+		var mode = parse_mode(expr);
+		var cols = parseInt(read_cols(sec), 10) || 0;
+		var auto_advance = Boolean(read_auto_advance(sec));
+		var n = 0;
+		console.aborted = false;
+		console.clear(LIGHTGRAY);
+		console.print("\x01y\x01h" + format(gettext("%s Display Settings", "configure_hdr"), sec.name) + "\r\n\r\n");
+		var show = function(desc, value) {
+			console.print(format("\x01h\x01w%2d\x01n\x01g: \x01n%-46s\x01h%s\r\n", ++n, desc, value));
+		};
+		for(var i = 0; i < mode_flags.length; i++) {
+			var set = (mode.flags & mode_flags[i].value) != 0;
+			show(gettext(mode_flags[i].desc, mode_flags[i].id)
+				, bbs.text(set != Boolean(mode_flags[i].inverted) ? Yes : No));
+		}
+		show(gettext("Screen columns the files are formatted for", "configure_cols")
+			, cols ? cols : gettext("Any", "configure_cols_any"));
+		show(gettext("Next file becomes the default after reading", "configure_auto_advance")
+			, bbs.text(auto_advance ? Yes : No));
+		if(mode.other.length)
+			console.print("\x01n    " + format(gettext("Other display mode flags: %s", "configure_other"), mode.other.join("|")) + "\r\n");
+		console.mnemonics(bbs.text(WhichTextFile));
+		var i = console.getnum(n);
+		if(i < 1 || console.aborted)
+			break;
+		i--;
+		if(i < mode_flags.length) {
+			mode.flags ^= mode_flags[i].value;
+			// A whole file read at once isn't paged by line, so these exclude each other
+			if(mode_flags[i].name == "P_OPENCLOSE" && (mode.flags & P_OPENCLOSE))
+				mode.flags &= ~P_SEEK;
+			else if(mode_flags[i].name == "P_SEEK" && (mode.flags & P_SEEK))
+				mode.flags &= ~P_OPENCLOSE;
+			var new_expr = mode_expr(mode);
+			if(new_expr != expr)
+				write_setting(sec, "mode", new_expr == dflt_mode ? undefined : new_expr);
+		} else if(i == mode_flags.length) {
+			console.print("\r\n" + gettext("Columns (0 = any): ", "configure_cols_prompt"));
+			var str = console.getstr(String(cols), 3, K_NUMBER|K_EDIT|K_AUTODEL|K_LINE);
+			if(console.aborted || str === "")
+				continue;
+			var val = Math.min(parseInt(str, 10) || 0, 999);
+			if(val != cols)
+				write_setting(sec, "cols", val ? val : undefined);
+		} else
+			write_setting(sec, "auto_advance", auto_advance ? undefined : true);
+	}
+	console.aborted = false;
+}
+
 function write_list(sec, list)
 {
 	var f = new File(txtsec_data(sec) + ".ini");
@@ -197,7 +324,7 @@ while(bbs.online) {
 		var cmd;
 		var selected = -1;	// the highlighted item when a command key was hit
 		console.aborted = false;
-		var keys = user.is_sysop ? "?ARED" : "?";
+		var keys = user.is_sysop ? "?AREDC" : "?";
 		console.cmd_keys = keys;
 		bbs.nodesync();
 		if(list.length < 1) {	// nothing to select from
@@ -243,6 +370,9 @@ while(bbs.online) {
 		if(cmd == console.quit_key || (!cmd && !prev))
 			break;
 		switch(cmd) {
+			case 'C':
+				configure(usrsec[cursec]);
+				break;
 			case 'D':
 				print(lfexpand(JSON.stringify(list, null, 4)));
 				break;
