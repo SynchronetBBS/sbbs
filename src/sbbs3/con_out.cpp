@@ -2101,13 +2101,14 @@ int sbbs_t::unused_color(bool next)
 
 /****************************************************************************/
 /* Switches the foreground to a color that isn't on the screen and pulses	*/
-/* it. Returns the color, or -1 if there's none (or the palette is fixed)	*/
+/* it. Returns the color, or -1 if there's none (or the palette is fixed,	*/
+/* or animations are off)													*/
 /****************************************************************************/
 int sbbs_t::pulse_unused_color(unsigned period_ms, bool next)
 {
 	int color;
 
-	if (!term->palette || !term->supports(ANSI) || (color = unused_color(next)) < 0)
+	if (!term->palette || !term->supports(ANSI) || !animation() || (color = unused_color(next)) < 0)
 		return -1;
 	attr((curatr & ~0x0f) | color);
 	palette_pulse(color, period_ms);
