@@ -183,6 +183,11 @@ struct box_style {
 	int         pattern;                    // pattern styles draw every border cell from 'chars'
 	const char* chars;                      // the pattern's characters (the default, for a custom style)
 	bool        custom;                     // the code may give its own characters: @BOX:style:chars@
+	char        top_mid;                    // the middle third of the top line ('\0': same as 'top')
+	char        bottom_mid;                 // the middle third of the bottom line ('\0': same as 'bottom')
+	int         left_rows;                  // 'left' on only this many rows from the top (< 0: from the bottom; 0: every row)
+	int         right_rows;                 // 'right' likewise
+	char        side_alt;                   // both sides on every other row, starting with the second ('\0': none)
 };
 
 static const box_style box_styles[] = {
@@ -196,6 +201,20 @@ static const box_style box_styles[] = {
 	{ "ORNATE",  "\xC9\xC4",     ' ',    "\xC4\xBB",     '\xB3', '\xB3', "\xC8\xC4",     ' ',    "\xC4\xBC", BOX_PATTERN_NONE,      nullptr, false },
 	{ "CAPS",    "\xC9",         '\xC4', "\xBB",         ' ',    ' ',    "\xC8",         '\xC4', "\xBC", BOX_PATTERN_NONE,      nullptr, false },
 	{ "BLOCK",   "\xDC",         '\xDC', "\xDC",         '\xDB', '\xDB', "\xDF",         '\xDF', "\xDF", BOX_PATTERN_NONE,      nullptr, false },
+	{ "CHESS",   "\xD5",         '\xC4', "\xB8",         '\xB3', '\xB3', "\xD4",         '\xCD', "\xBE", BOX_PATTERN_NONE,      nullptr, false, '\xCD' },
+	{ "BATTERY", "\xD8",         '\xC4', "\xD8",         '\xBA', '\xBA', "\xC8",         '\xCD', "\xBC", BOX_PATTERN_NONE,      nullptr, false, '\xCD', '\0', 0, 0, '\xB3' },
+	// Two opposite corners, with arms along the edges and one row down the sides
+	{ "KITTY",   "\xDA\xC4\xC4\xC4", ' ', "",           '\xB3', '\xB3', "",             ' ',    "\xC4\xC4\xC4\xD9", BOX_PATTERN_NONE, nullptr, false, '\0', '\0', 1, -1 },
+	{ "KATTY",   "",             ' ',    "\xC4\xC4\xC4\xBF", '\xB3', '\xB3', "\xC0\xC4\xC4\xC4", ' ',    "",   BOX_PATTERN_NONE,      nullptr, false, '\0', '\0', -1, 1 },
+	// Half blocks with blank corners: rounded
+	{ "ROUND",   " ",            '\xDC', " ",            '\xDE', '\xDD', " ",            '\xDF', " ",    BOX_PATTERN_NONE,      nullptr, false },
+	// Dense shade (bright on a dark background) on the top and left, sparse on the bottom and right: raised
+	{ "BEVEL",   "\xB2",         '\xB2', "\xB1",         '\xB2', '\xB0', "\xB1",         '\xB0', "\xB0", BOX_PATTERN_NONE,      nullptr, false },
+	// BEVEL's shades the other way around: sunken
+	{ "SUNKEN",  "\xB0",         '\xB0', "\xB1",         '\xB0', '\xB2', "\xB1",         '\xB2', "\xB2", BOX_PATTERN_NONE,      nullptr, false },
+	{ "FILM",    "\xDA",         '\xC2', "\xBF",         '\xB3', '\xB3', "\xC0",         '\xC1', "\xD9", BOX_PATTERN_NONE,      nullptr, false },
+	{ "LADDER",  "\xDA",         '\xC4', "\xBF",         '\xC3', '\xB4', "\xC0",         '\xC4', "\xD9", BOX_PATTERN_NONE,      nullptr, false },
+	{ "BRACKET", "\xDA",         ' ',    "\xBF",         '\xB3', '\xB3', "\xC0",         ' ',    "\xD9", BOX_PATTERN_NONE,      nullptr, false },
 	{ "CHECKER", " ", ' ', " ", ' ', ' ', " ", ' ', " ", BOX_PATTERN_ALTERNATE, "\xDB\xB0", false },
 	{ "SHADE",   " ", ' ', " ", ' ', ' ', " ", ' ', " ", BOX_PATTERN_ALTERNATE, "\xB2\xB0", false },
 	{ "NOISE",   " ", ' ', " ", ' ', ' ', " ", ' ', " ", BOX_PATTERN_SCATTER,   "\xB0\xB1\xB2", false },
@@ -313,15 +332,27 @@ static size_t parse_box_code(const char* p, int* style, uint* padding, bool* off
 	return q + 1 - p;
 }
 
-// A border line of the box from 'left' to 'right', 'width' columns, in 'atr'
-static void box_rule(sbbs_t* sbbs, const char* left, char fill, const char* right, uint width, uint atr)
+// Whether a side limited to 'rows' rows (see box_style) is drawn on text row 'row' of 'lines'
+static bool box_side_drawn(int rows, uint row, uint lines)
+{
+	if (rows > 0)
+		return row <= (uint)rows;
+	if (rows < 0)
+		return row + (uint)-rows > lines;
+	return true;
+}
+
+// A border line of the box from 'left' to 'right', 'width' columns, in 'atr',
+// with 'mid' (if not '\0') in the middle third of the line between them
+static void box_rule(sbbs_t* sbbs, const char* left, char fill, char mid, const char* right, uint width, uint atr)
 {
 	size_t ends = strlen(left) + strlen(right);
+	size_t run = width > ends ? width - ends : 0;
 	sbbs->attr(atr);
 	for (const char* p = left; *p != '\0'; ++p)
 		sbbs->box_border_char(*p);
-	for (size_t i = ends; i < width; ++i)
-		sbbs->box_border_char(fill);
+	for (size_t i = 0; i < run; ++i)
+		sbbs->box_border_char((mid != '\0' && i >= run / 3 && i < run - run / 3) ? mid : fill);
 	for (const char* p = right; *p != '\0'; ++p)
 		sbbs->box_border_char(*p);
 }
@@ -789,6 +820,7 @@ bool sbbs_t::box_open(const char* text, int style, uint padding, int mode)
 	box.padding = padding;
 	box.left = start;
 	box.width = width;
+	box.lines = lines;
 	box.attr = curatr;
 	box.inside_attr = curatr;
 	box.line_open = false;
@@ -801,7 +833,7 @@ bool sbbs_t::box_open(const char* text, int style, uint padding, int mode)
 	layout.frame_cols = inner;
 	const box_style& bs = box_styles[style];
 	term->cursor_right(box.left);
-	box_rule(this, bs.top_left, bs.top, bs.top_right, box.width, box.attr);
+	box_rule(this, bs.top_left, bs.top, bs.top_mid, bs.top_right, box.width, box.attr);
 	term->newline(1, /* no_bg_attr: */ true);
 	box.row++;
 	return true;
@@ -827,8 +859,10 @@ void sbbs_t::box_line_start(void)
 	uint atr = curatr;
 	if (term->column < box.left)
 		term->cursor_right(box.left - term->column);
+	const box_style& bs = box_styles[box.style];
 	attr(box.attr);
-	box_border_char(box_styles[box.style].left);
+	char side = (bs.side_alt != '\0' && box.row % 2 == 0) ? bs.side_alt : bs.left;
+	box_border_char(box_side_drawn(bs.left_rows, box.row, box.lines) ? side : ' ');
 	attr(box.inside_attr);
 	for (uint i = 0; i < box.padding; ++i)
 		outchar(' ');
@@ -848,8 +882,10 @@ void sbbs_t::box_line_end(void)
 	attr(box.inside_attr);
 	while (term->column < right)
 		outchar(' ');
+	const box_style& bs = box_styles[box.style];
 	attr(box.attr);
-	box_border_char(box_styles[box.style].right);
+	char side = (bs.side_alt != '\0' && box.row % 2 == 0) ? bs.side_alt : bs.right;
+	box_border_char(box_side_drawn(bs.right_rows, box.row, box.lines) ? side : ' ');
 	attr(atr);
 	box.line_open = false;
 	box.last_blank = blank;
@@ -880,7 +916,7 @@ void sbbs_t::box_close(void)
 		term->newline(1, /* no_bg_attr: */ true);
 	const box_style& bs = box_styles[box.style];
 	term->cursor_right(box.left);
-	box_rule(this, bs.bottom_left, bs.bottom, bs.bottom_right, box.width, box.attr);
+	box_rule(this, bs.bottom_left, bs.bottom, bs.bottom_mid, bs.bottom_right, box.width, box.attr);
 	term->newline(1, /* no_bg_attr: */ true);
 	box.active = false;
 	layout = box.outer;

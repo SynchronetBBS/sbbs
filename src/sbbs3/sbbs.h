@@ -919,6 +919,7 @@ public:
 		bool          disabled = false; // no box can be drawn (printfile()'s line-at-a-time display)
 		char          chars[BOX_PATTERN_MAX + 1] = ""; // a pattern style's border characters
 		uint          row = 0;          // the box's current row, its top border being 0
+		uint          lines = 0;        // the rows of text, measured when the box opened
 		putmsg_layout outer;            // the layout outside the box
 	} box;
 	bool pause_on_until_input = false;  // getkey() clears SS_PAUSEON

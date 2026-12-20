@@ -1439,9 +1439,10 @@
 - New `@BOX[:style[:padding[:inside]]]@` ... `@BOX:OFF@` draws a border
   around display-file text, sized to the text and the terminal; styles
   `SINGLE`, `DOUBLE`, `VDOUBLE`, `HDOUBLE`, `SHADOW`, `CROSSES`, `CORNERS`,
-  `ORNATE`, `CAPS`, `BLOCK`, the patterns `CHECKER`, `SHADE`, `NOISE`,
-  `BRICK` and `RUBBLE`, `NONE`, `RANDOM`, and `ALTERNATE` or `SCATTER` with
-  your own characters; the border takes the color set before the code, the
+  `ORNATE`, `CAPS`, `BLOCK`, `CHESS`, `BATTERY`, `KITTY`, `KATTY`, `ROUND`,
+  `BEVEL`, `SUNKEN`, `FILM`, `LADDER`, `BRACKET`, the patterns `CHECKER`,
+  `SHADE`, `NOISE`, `BRICK` and `RUBBLE`, `NONE`, `RANDOM`, and `ALTERNATE`
+  or `SCATTER` with your own characters; the border takes the color set before the code, the
   inside the color given as *inside* or set right after the code
   (issue #1507)
 - `@CLEAR@` also drops the line break that follows codes which display
