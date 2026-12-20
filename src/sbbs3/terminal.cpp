@@ -63,7 +63,24 @@ void Terminal::mark_row_colors(uint16_t colors)
 void Terminal::clear_row_colors(uint16_t colors)
 {
 	row_colors.assign(rows, colors);
+	ext_colors_used.reset();
 	marquees.clear();
+}
+
+// A palette entry (16-255) that nothing on the screen is drawn in (preferring
+// pulse_entry), or -1. CTerm's extended palette has entries past the 256
+// xterm colors, which nothing uses unless it defines them: 256 is the first.
+int Terminal::unused_ext_color() const
+{
+	if (palette_ext)
+		return 256;
+	if (pulse_entry >= 16 && pulse_entry < 256 && !ext_colors_used[pulse_entry])
+		return pulse_entry;
+	for (int i = 255; i >= 16; i--) {
+		if (!ext_colors_used[i])
+			return i;
+	}
+	return -1;
 }
 
 // A character 'width' columns wide is being drawn at the cursor

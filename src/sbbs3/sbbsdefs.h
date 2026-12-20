@@ -1037,6 +1037,7 @@ enum COLORS {
 #define UNDERLINE       0x1000
 #define CONCEALED       0x2000
 #define BG_UNKNOWN      0x4000
+#define FG_PULSE        0x8000      // Foreground is the terminal's pulse palette entry (Terminal::pulse_entry)
 // TODO: Do we need to keep this value compatible?
 #define ANSI_NORMAL     (FG_UNKNOWN | BG_UNKNOWN)
 #define BG_BLUE         (BLUE << 4)

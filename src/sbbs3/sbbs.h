@@ -854,6 +854,7 @@ public:
 	bool palette_fade(unsigned level, unsigned ms);
 	void palette_settle(void);
 	bool palette_pulse(int color, unsigned period_ms = 1500);
+	void palette_pulse_entry(int entry, unsigned period_ms = 1500);
 	void palette_pulse_step(void);
 	bool marquee_animates(void);
 	bool marquee(const char* text, unsigned width, unsigned period = 0, int hold = -1, enum marquee_style style = MARQUEE_LOOP, bool utf8 = false, int align = 0);

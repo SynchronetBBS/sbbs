@@ -125,6 +125,8 @@ popcnt(const uint32_t val)
 // Was ansi() and ansi_attr()
 char* ANSI_Terminal::attrstr(unsigned atr, unsigned curatr, char* str, size_t strsz)
 {
+	if (pulse_entry < 0 || !supports(COLOR))
+		atr &= ~FG_PULSE;
 	if (!supports(COLOR)) {  /* eliminate colors if terminal doesn't support them */
 		if (atr & LIGHTGRAY)       /* if any foreground bits set, set all */
 			atr |= LIGHTGRAY;
@@ -136,11 +138,11 @@ char* ANSI_Terminal::attrstr(unsigned atr, unsigned curatr, char* str, size_t st
 			atr |= LIGHTGRAY;   /* don't allow black on black */
 	}
 
-	if (atr & FG_UNKNOWN)
+	if (atr & (FG_UNKNOWN | FG_PULSE))
 		atr &= ~0x07;
 	if (atr & BG_UNKNOWN)
 		atr &= ~0x70;
-	if (curatr & FG_UNKNOWN)
+	if (curatr & (FG_UNKNOWN | FG_PULSE))
 		curatr &= ~0x07;
 	if (curatr & BG_UNKNOWN)
 		curatr &= ~0x70;
@@ -205,7 +207,7 @@ char* ANSI_Terminal::attrstr(unsigned atr, unsigned curatr, char* str, size_t st
 	    ((!(atr & UNDERLINE)) && (curatr & UNDERLINE)) ||
 	    ((!(atr & CONCEALED)) && (curatr & CONCEALED))) {
 		lastret = strlcat(str, "0;", strsz);
-		curatr &= ~(0x77 | HIGH | BLINK | REVERSED | UNDERLINE | CONCEALED);
+		curatr &= ~(0x77 | HIGH | BLINK | REVERSED | UNDERLINE | CONCEALED | FG_PULSE);
 		curatr |= ANSI_NORMAL;
 	}
 #endif
@@ -249,12 +251,20 @@ char* ANSI_Terminal::attrstr(unsigned atr, unsigned curatr, char* str, size_t st
 		if (curatr & CONCEALED)
 			lastret = strlcat(str, "28;", strsz);
 	}
-	if ((atr & FG_UNKNOWN) && !(curatr & FG_UNKNOWN)) {
+	if (atr & FG_PULSE) {
+		if (!(curatr & FG_PULSE)) {
+			char sgr[16];
+			snprintf(sgr, sizeof sgr, "38;5;%d;", pulse_entry);
+			lastret = strlcat(str, sgr, strsz);
+		}
+	}
+	else if ((atr & FG_UNKNOWN) && !(curatr & FG_UNKNOWN)) {
 		lastret = strlcat(str, "39;", strsz);
-		curatr &= ~0x07;
+		curatr &= ~(0x07 | FG_PULSE);
 		curatr |= FG_UNKNOWN;
 	}
-	if ((atr & (FG_UNKNOWN | 0x07)) != (curatr & (FG_UNKNOWN | 0x07))) {
+	if (!(atr & FG_PULSE)
+	    && ((atr & (FG_UNKNOWN | 0x07)) != (curatr & (FG_UNKNOWN | 0x07)) || (curatr & FG_PULSE))) {
 		switch (atr & 0x07) {
 			case BLACK:
 				lastret = strlcat(str, "30;", strsz);
@@ -479,6 +489,14 @@ void ANSI_Terminal::clearscreen()
 	lastcrcol = 0;
 	if (pulse_color >= 0)
 		sbbs->palette_pulse(-1);
+	if (pulse_entry >= 0) {
+		if (pulse_entry < 256) {    // back to the xterm color a pulse redefined
+			char seq[32];
+			snprintf(seq, sizeof seq, "\x1b]104;%d\x1b\\", pulse_entry);
+			sbbs->term_out(seq);
+		}
+		pulse_entry = -1;
+	}
 	if (fade_cleared && !fade_in_ms)
 		sbbs->palette_fade(256, 0);    // after @FADEOUT@: the screen is blank now
 }
@@ -640,7 +658,7 @@ void ANSI_Terminal::set_color(int c, bool bg)
 			curatr |= c << 4;
 	}
 	else {
-		curatr &= ~(FG_UNKNOWN | 0x07);
+		curatr &= ~(FG_UNKNOWN | FG_PULSE | 0x07);
 		curatr |= c;
 	}
 }
@@ -719,6 +737,24 @@ void ANSI_Terminal::handle_SGR_sequence() {
 			case 37:
 				set_color(LIGHTGRAY, false);
 				break;
+			case 38:    // 38;5;<entry> or 38;2;<r>;<g>;<b>
+			case 48:
+				if (ansiParser.get_pval(i + 1, 0) == 5) {
+					unsigned entry = ansiParser.get_pval(i + 2, 0);
+					if (pval == 38 && (int)entry == pulse_entry && !(curatr & REVERSED))
+						curatr = (curatr & ~(FG_UNKNOWN | 0x07)) | FG_PULSE;
+					else {
+						if (entry < ext_colors_used.size())
+							ext_colors_used.set(entry);
+						set_color(FG_UNKNOWN, pval == 48);
+					}
+					i += 2;
+				}
+				else if (ansiParser.get_pval(i + 1, 0) == 2) {
+					set_color(FG_UNKNOWN, pval == 48);
+					i += 4;
+				}
+				break;
 			case 39:
 				set_color(FG_UNKNOWN, false);
 				break;
@@ -758,7 +794,7 @@ uint16_t ANSI_Terminal::attr_colors(bool fg) {
 	unsigned bg = (curatr & BG_UNKNOWN) ? BLACK : (((curatr >> 4) & 7) | ((curatr & BG_BRIGHT) ? 8 : 0));
 	uint16_t colors = (1 << bg);
 
-	if (fg)
+	if (fg && !(curatr & FG_PULSE))
 		colors |= (1 << ((curatr & FG_UNKNOWN) ? (LIGHTGRAY | (curatr & HIGH)) : (curatr & 0x0f)));
 	return colors;
 }

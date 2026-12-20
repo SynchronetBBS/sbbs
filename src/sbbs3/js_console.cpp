@@ -3524,12 +3524,13 @@ static jsSyncMethodSpec js_console_functions[] = {
 		        "as an attribute string, as in `ctrl/attr.ini` (e.g. `\"HM\"` for bright magenta), or a "
 		        "number (0-15). Every character on screen in that color pulses. A clear screen stops the "
 		        "pulse, as does `pulse(false)`.\\\n"
-		        "Without a *color* (or with `true`), picks a color that isn't on the screen (bright colors "
-		        "first), switches the text to it and pulses it, as `@PULSE@` does, and returns that color "
-		        "(attribute number), or `false` if every color is in use. With `\"next\"`, does the same "
-		        "but tries the colors starting after the one it picked last time, as `@PULSE:NEXT@` does, "
-		        "so successive calls rotate through them. Nothing pulses if the user has turned Animation "
-		        "off.\\\n"
+		        "Without a *color* (or with `true`), switches the text to a color that isn't on the screen "
+		        "and pulses it, as `@PULSE@` does, and returns that color (attribute number), or `false` if "
+		        "there's none. On a 256-color terminal, the text is drawn in a spare palette entry that looks "
+		        "like the first color in `ctrl/attr.ini`'s `pulse` list; otherwise it gets the first color in "
+		        "that list that isn't on the screen (bright colors first). With `\"next\"`, does the same "
+		        "but starts after the color it picked last time, as `@PULSE:NEXT@` does, so successive calls "
+		        "rotate through them. Nothing pulses if the user has turned Animation off.\\\n"
 		        "Returns `false` if the terminal's palette cannot be changed.")
 	 , 322
 	},

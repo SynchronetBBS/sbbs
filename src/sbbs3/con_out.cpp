@@ -1486,10 +1486,18 @@ static uint32_t palette_color(Terminal* term, unsigned i)
 	return (term->palette_known & (1 << i)) ? term->palette_rgb[i] : cga[i & 15];
 }
 
+// The palette entry (ANSI order) of foreground attribute color 'color' (0-15)
+static int attr_palette_entry(int color)
+{
+	static const int ansi[8] = { 0, 4, 2, 6, 1, 5, 3, 7 };
+
+	return ansi[color & 7] | (color & 8);
+}
+
 // Appends ";<i>;rgb:RR/GG/BB" for palette entry 'i' at brightness 'level' (0-256)
 static int palette_entry_str(Terminal* term, unsigned i, int level, char* str, size_t size)
 {
-	uint32_t rgb = palette_color(term, i);
+	uint32_t rgb = i < 16 ? palette_color(term, i) : term->pulse_rgb;
 
 	return snprintf(str, size, ";%u;rgb:%02x/%02x/%02x", i
 	                , ((rgb >> 16) & 0xff) * level / 256
@@ -1548,34 +1556,38 @@ void sbbs_t::palette_settle(void)
 // Is this foreground color (attribute bits) the one palette_pulse() is pulsing?
 bool sbbs_t::pulsing(uint fg)
 {
-	static const int ansi[8] = { 0, 4, 2, 6, 1, 5, 3, 7 };    // attribute -> palette entry
-	return term->pulse_color >= 0 && term->pulse_color == (ansi[fg & 7] | (int)(fg & 8));
+	if (fg & FG_PULSE)
+		return term->pulse_entry >= 0 && term->pulse_color == term->pulse_entry;
+	return term->pulse_color >= 0 && term->pulse_color == attr_palette_entry(fg & 0x0f);
 }
 
 bool sbbs_t::palette_pulse(int color, unsigned period_ms)
 {
 	if (!term->palette || !term->supports(ANSI) || (color >= 0 && !animation()))
 		return false;
-	if (color >= 0) {
-		static const int ansi[8] = { 0, 4, 2, 6, 1, 5, 3, 7 };    // attribute -> palette entry
-		color = ansi[color & 7] | (color & 8);
-	}
+	palette_pulse_entry(color >= 0 ? attr_palette_entry(color) : -1, period_ms);
+	return true;
+}
+
+// Pulses palette entry 'entry' (ANSI order, or Terminal::pulse_entry), or stops
+// the pulse when 'entry' is negative
+void sbbs_t::palette_pulse_entry(int entry, unsigned period_ms)
+{
 	int old = term->pulse_color;
 	term->pulse_color = -1;
-	if (old >= 0 && old != color) {
+	if (old >= 0 && old != entry) {
 		char seq[64];
 		int  len = snprintf(seq, sizeof seq, "\x1b]4");
 		len += palette_entry_str(term, old, term->palette_level, seq + len, sizeof seq - len);
 		snprintf(seq + len, sizeof seq - len, "\x1b\\");
 		term_out(seq);
 	}
-	if (color >= 0) {
-		term->pulse_color = color;
+	if (entry >= 0) {
+		term->pulse_color = entry;
 		term->pulse_period = period_ms < 200 ? 200 : period_ms;
 		if (old != term->pulse_color)
 			term->pulse_start = xp_timer64();
 	}
-	return true;
 }
 
 /****************************************************************************/
@@ -2074,6 +2086,16 @@ void sbbs_t::marquee_step(void)
 	term->suspend_lbuf = suspend_lbuf;
 }
 
+// The number of attr.ini's "pulse" colors
+static size_t pulse_color_count(const scfg_t& cfg)
+{
+	size_t count = 0;
+
+	while (count < sizeof cfg.pulse_colors / sizeof cfg.pulse_colors[0] && cfg.pulse_colors[count])
+		count++;
+	return count;
+}
+
 /****************************************************************************/
 /* Returns the first of attr.ini's "pulse" colors that isn't on the screen	*/
 /* (on any row), or -1 if they're all in use. With 'next', the search		*/
@@ -2082,10 +2104,7 @@ void sbbs_t::marquee_step(void)
 /****************************************************************************/
 int sbbs_t::unused_color(bool next)
 {
-	size_t count = 0;
-
-	while (count < sizeof cfg.pulse_colors / sizeof cfg.pulse_colors[0] && cfg.pulse_colors[count])
-		count++;
+	size_t count = pulse_color_count(cfg);
 	size_t start = next && count ? pulse_next % count : 0;
 	for (size_t n = 0; n < count; n++) {
 		size_t i = (start + n) % count;
@@ -2101,16 +2120,40 @@ int sbbs_t::unused_color(bool next)
 
 /****************************************************************************/
 /* Switches the foreground to a color that isn't on the screen and pulses	*/
-/* it. Returns the color, or -1 if there's none (or the palette is fixed,	*/
+/* it. A 256-color terminal's text is drawn in a spare palette entry,		*/
+/* made to look like the first color in attr.ini's pulse list (or the		*/
+/* next, with 'next'), which pulses instead. Other terminals get the first	*/
+/* color in the list that isn't on the screen.								*/
+/* Returns the color, or -1 if there's none (or the palette is fixed,	*/
 /* or animations are off)													*/
 /****************************************************************************/
 int sbbs_t::pulse_unused_color(unsigned period_ms, bool next)
 {
 	int color;
 
-	if (!term->palette || !term->supports(ANSI) || !animation() || (color = unused_color(next)) < 0)
+	if (!term->palette || !term->supports(ANSI) || !animation())
 		return -1;
-	attr((curatr & ~0x0f) | color);
-	palette_pulse(color, period_ms);
+	size_t count = pulse_color_count(cfg);
+	int    entry = term->colors >= 256 ? term->unused_ext_color() : -1;
+	if (entry < 0 || count < 1) {
+		if ((color = unused_color(next)) < 0)
+			return -1;
+		attr((curatr & ~(0x0f | FG_PULSE)) | color);
+		palette_pulse(color, period_ms);
+		return color;
+	}
+	size_t i = next ? pulse_next % count : 0;
+	if (next)
+		pulse_next = i + 1;
+	color = cfg.pulse_colors[i] & 0x0f;
+	term->pulse_entry = entry;
+	term->pulse_rgb = palette_color(term, attr_palette_entry(color));
+	char seq[64];    // the entry's color before the text is drawn in it
+	int  len = snprintf(seq, sizeof seq, "\x1b]4");
+	len += palette_entry_str(term, entry, 256, seq + len, sizeof seq - len);
+	snprintf(seq + len, sizeof seq - len, "\x1b\\");
+	term_out(seq);
+	attr((curatr & ~0x0f) | color | FG_PULSE);
+	palette_pulse_entry(entry, period_ms);
 	return color;
 }

@@ -1270,6 +1270,7 @@ bool sbbs_t::pause(bool set_abort, bool more)
 	term->pause_hotspot = term->add_pause_hotspot('\r');
 	int      pulse_color = term->pulse_color;
 	unsigned pulse_period = term->pulse_period;
+	uint32_t pulse_rgb = term->pulse_rgb;
 	len = pause_prompt_width(more);
 	// The prompt is erased, so its colors must not stay counted as on screen
 	// (where they'd steer the next @PULSE@ to another color)
@@ -1283,6 +1284,7 @@ bool sbbs_t::pause(bool set_abort, bool more)
 		palette_pulse(-1);
 		term->pulse_color = pulse_color;
 		term->pulse_period = pulse_period;
+		term->pulse_rgb = pulse_rgb;
 	}
 	if (term->pause_hotspot) {
 		term->remove_hotspot(term->pause_hotspot);

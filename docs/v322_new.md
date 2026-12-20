@@ -58,12 +58,14 @@
   `@PULSE:HM@` for bright magenta), while waiting for a key, on the same
   terminals; every character in that color pulses. A clear screen or
   `@PULSE:OFF@` stops it
-- `@PULSE@` alone picks a color that isn't on the screen, switches to it
-  and pulses it, or does nothing if every color is in use; the stock
-  `[Hit a key]` pause prompt uses it. The colors it tries, in order, are
-  the new `pulse` list in `ctrl/attr.ini` (bright colors first by default)
-- `@PULSE:NEXT@` does the same, but tries the colors starting after the
-  one it picked last, so successive prompts rotate through them; the stock
+- `@PULSE@` alone switches to a color that isn't on the screen and pulses
+  it; the stock `[Hit a key]` pause prompt uses it. On 256-color terminals
+  (e.g. SyncTERM) the text gets a spare palette entry that looks like the
+  first color in the new `pulse` list in `ctrl/attr.ini`; on others, the
+  first color in that list that isn't on the screen, or nothing if every
+  color is in use (bright colors first by default)
+- `@PULSE:NEXT@` does the same, but starts after the color it picked last,
+  so successive prompts rotate through them; the stock
   `[Continue? Yes/no]` screen-full pause prompt uses it
 - `@PULSE:UNUSED:ms@` (the long form of `@PULSE@`) and `@PULSE:NEXT:ms@`
   set how long each pulse takes; the stock pause prompts pulse over 3
