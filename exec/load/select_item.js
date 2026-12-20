@@ -145,11 +145,11 @@ function select_item_count_lines(str, cols)
 // of it in the 'attr' colors (up to the normal-attribute code after it), for
 // a print_item() to show the highlighted item. 'glint' is a module's glint
 // option: false for none, or a color (attribute letters, e.g. "YH"); without
-// one, the 'glint' color of attr.ini (none when that is blank).
+// one, the 'glint' color of attr.ini (none when that is blank). The item is
+// cut short of the last column (P_TRUNCATE), as it must stay on one line.
 function select_item_print(str, attr, mode, glint)
 {
-	if (mode === undefined)
-		mode = 0;	// (an undefined mode would be printed)
+	mode = (mode || 0) | P_TRUNCATE;
 	var color = (typeof glint == "string" && glint) ? glint : undefined;
 	var at = attr ? str.indexOf(attr) : -1;
 	var end = (at < 0) ? -1 : str.indexOf("\x01n", at + attr.length);
