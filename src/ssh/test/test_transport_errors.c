@@ -24,6 +24,7 @@
 #include "dssh_test_alloc.h"
 #include "dssh_test_ossl.h"
 #include "session_pair_fixture.h"
+#include "log_expectation.h"
 
 
 /* ================================================================
@@ -768,12 +769,18 @@ test_newkeys_enc_init_failure(void)
 	struct test_session_pair ctx;
 	if (handshake_prepare(&ctx, false, false) < 0)
 		return TEST_FAIL;
+	struct log_expectation expect = {
+		.level = DSSH_LOG_ERROR, .error = DSSH_ERROR_INIT,
+		.stage = "SSH_MSG_NEWKEYS", .detail = "client-to-server cipher",
+	};
+	ASSERT_OK(dssh_session_set_log_cb(ctx.client, expect_library_log, &expect));
+	ASSERT_OK(dssh_session_set_log_cb(ctx.server, expect_library_log, &expect));
 	test_enc_fail_init_at(0);
 	int ret = test_pair_run(&ctx, dssh_transport_handshake);
 	bool seen = test_enc_init_failure_seen();
 	bool rejected = ctx.client_result == DSSH_ERROR_INIT || ctx.server_result == DSSH_ERROR_INIT;
 	handshake_cleanup(&ctx);
-	ASSERT_TRUE(ret < 0 && seen && rejected);
+	ASSERT_TRUE(ret < 0 && seen && rejected && atomic_load(&expect.matched));
 	return TEST_PASS;
 }
 
@@ -787,12 +794,18 @@ test_newkeys_mac_init_failure(void)
 	struct test_session_pair ctx;
 	if (handshake_prepare(&ctx, false, false) < 0)
 		return TEST_FAIL;
+	struct log_expectation expect = {
+		.level = DSSH_LOG_ERROR, .error = DSSH_ERROR_INIT,
+		.stage = "SSH_MSG_NEWKEYS", .detail = "client-to-server MAC",
+	};
+	ASSERT_OK(dssh_session_set_log_cb(ctx.client, expect_library_log, &expect));
+	ASSERT_OK(dssh_session_set_log_cb(ctx.server, expect_library_log, &expect));
 	test_mac_fail_init_at(0);
 	int ret = test_pair_run(&ctx, dssh_transport_handshake);
 	bool seen = test_mac_init_failure_seen();
 	bool rejected = ctx.client_result == DSSH_ERROR_INIT || ctx.server_result == DSSH_ERROR_INIT;
 	handshake_cleanup(&ctx);
-	ASSERT_TRUE(ret < 0 && seen && rejected);
+	ASSERT_TRUE(ret < 0 && seen && rejected && atomic_load(&expect.matched));
 	return TEST_PASS;
 }
 

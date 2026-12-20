@@ -21,7 +21,8 @@ A from-scratch SSH library in standard C17 implementing the core SSH protocol:
 - [RFC 9941](standards/rfc9941.txt) — sntrup761x25519-sha512 Key Exchange
 - [RFC 10042](standards/rfc10042.txt) — mlkem768x25519-sha256 Hybrid Key Exchange
 
-Built-in algorithms use standardized names; no proprietary extensions are implemented.
+Built-in algorithms use standardized names. Two key exchange methods also
+accept the [compatibility aliases](#key-exchange-aliases) documented in their RFCs.
 
 ## Dependencies
 
@@ -402,8 +403,8 @@ The language field functions use the same `enum dssh_direction`.
 Each call snapshots the latest negotiated selection. During rekey a selection
 can be visible before its keys become active; separate calls are separate
 snapshots. Algorithm names are borrowed from process-lifetime registered
-definitions. The session owns both identification lines, including any
-comment and excluding CRLF. The local getter returns NULL until the line
+definitions or the static KEX alias table. The session owns both identification
+lines, including any comment and excluding CRLF. The local getter returns NULL until the line
 has been sent successfully. The remote getter returns an empty string until
 the peer's line arrives. Serialize identification queries with the handshake
 and coordinate all handle use with session cleanup.
@@ -906,6 +907,22 @@ calling the corresponding `dssh_transport_register_*()` function.
   allocation ownership nor copies the descriptor.
 - Registration order determines negotiation preference.
 
+### Key Exchange Aliases
+
+Registering either method below automatically offers its official name first,
+followed immediately by its alias. Both names use the same implementation
+and configuration, including across rekeys.
+
+| Official name | Compatibility alias | Reference |
+|---|---|---|
+| `curve25519-sha256` | `curve25519-sha256@libssh.org` | [RFC 8731](standards/rfc8731.txt) |
+| `sntrup761x25519-sha512` | `sntrup761x25519-sha512@openssh.com` | [RFC 9941](standards/rfc9941.txt) |
+
+The peers must offer a common spelling. SSH uses the client's preference order.
+`dssh_transport_get_kex_name()` and handshake logs report the negotiated spelling.
+If a module explicitly registers the alias, its own implementation, configuration
+and registration order apply to that name.
+
 ### Per-Session Algorithm Filters
 
 The global registry is "register every algorithm you might ever need".
@@ -929,7 +946,9 @@ DSSH_PUBLIC int dssh_session_set_comp_filter(dssh_session sess,
 - Filter order = negotiation preference order.
 - `count == 0` or `names == NULL` clears any prior filter (= use
   every registered algorithm in registration order).
-- Names not registered are silently skipped — no error.
+- KEX filters select exact names. Listing only the official name excludes its
+  alias. List both in the desired order to allow both spellings.
+- Unavailable names are silently skipped.
 - A name containing `,` returns `DSSH_ERROR_INVALID`.
 - Must be called before `dssh_session_start()`; returns
   `DSSH_ERROR_TOOLATE` afterwards.
@@ -2349,6 +2368,22 @@ my_log(const struct dssh_log_record *record, void *cbdata)
 dssh_session_set_log_cb(sess, my_log, my_log_state);
 dssh_session_set_log_level(sess, DSSH_LOG_WARNING);
 ```
+
+Install the callback before calling `dssh_transport_handshake()` to capture
+handshake failures. The message identifies the failed stage and, when
+available, the specific cause. For example, a hyphen in the peer's software
+version produces the following error at the default log level.
+
+```text
+SSH transport handshake failed during Protocol Version Exchange: peer software version contains a prohibited hyphen (Invalid value)
+```
+
+The record's `error_code` remains `DSSH_ERROR_INVALID` in this example.
+Use the code for program logic and the message for diagnostics. Authentication
+errors identify the method or service exchange, and connection dispatch
+warnings identify the malformed SSH message. The library does not include
+rejected identification lines, passwords, or other authentication data in
+these messages.
 
 The callback runs synchronously on the API caller, demux, or sender thread that
 owns the event, with no library mutex held.  Calls for one session may

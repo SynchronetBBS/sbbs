@@ -31,6 +31,7 @@
 #include "dssh_test_ossl.h"
 #include "test_comp.h"
 #include "compression_fixture.h"
+#include "log_expectation.h"
 
 
 /* ================================================================
@@ -6659,9 +6660,25 @@ test_client_publickey_no_key(void)
 
 	/* Try publickey auth with an algo name that doesn't exist.
 	 * find_key_algo returns NULL -> line 971 */
+	struct log_expectation expect = {
+		.level = DSSH_LOG_ERROR, .error = DSSH_ERROR_INIT,
+		.stage = "publickey", .detail = "not registered",
+	};
+	ASSERT_OK(dssh_session_set_log_cb(ctx.client, expect_library_log, &expect));
 	int res = dssh_auth_publickey(ctx.client,
-	    "user", "nonexistent-algo", false);
+	    "private-marker", "nonexistent-algo", false);
 	ASSERT_EQ(res, DSSH_ERROR_INIT);
+	ASSERT_TRUE(atomic_load(&expect.matched) && !atomic_load(&expect.leaked));
+
+	/* A recoverable failure must not label the next method's error. */
+	atomic_store(&expect.matched, false);
+	expect.stage = "password method";
+	expect.detail = "without a change callback";
+	uint8_t change[] = { SSH_MSG_USERAUTH_PASSWD_CHANGEREQ, 0, 0, 0, 0, 0, 0, 0, 0 };
+	ASSERT_OK(send_packet(ctx.server, change, sizeof(change), NULL));
+	res = dssh_auth_password(ctx.client, "user", "private-marker", NULL, NULL);
+	ASSERT_EQ(res, DSSH_ERROR_INIT);
+	ASSERT_TRUE(atomic_load(&expect.matched) && !atomic_load(&expect.leaked));
 
 	mock_io_close_c2s(&ctx.io);
 	mock_io_close_s2c(&ctx.io);

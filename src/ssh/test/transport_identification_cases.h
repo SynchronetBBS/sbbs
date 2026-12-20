@@ -121,6 +121,50 @@ identification_case(const uint8_t *line, size_t length, bool client, bool suppli
 }
 
 static int
+test_identification_diagnostics(void)
+{
+	static const struct {
+		const char *line;
+		bool supplied;
+		int error;
+		const char *detail;
+	} cases[] = {
+		{ "SSH-1.0-private-marker\r\n", false, DSSH_ERROR_INVALID, "unsupported protocol version" },
+		{ "SSH-2.0-private-marker\r\n", true, DSSH_ERROR_INVALID, "hyphen" },
+		{ "SSH-2.0- private-marker\r\n", false, DSSH_ERROR_INVALID, "empty software version" },
+		{ "SSH-2.0-x private-marker\t\r\n", true, DSSH_ERROR_INVALID, "control or non-ASCII" },
+		{ "SSH-2.0-x private-marker\n", true, DSSH_ERROR_INVALID, "missing its CRLF" },
+		{ "SSH-2.0-x private-marker\n", false, DSSH_ERROR_PARSE, "bare LF" },
+		{ "SSH-2.0-x private-marker\rx", false, DSSH_ERROR_PARSE, "CR not followed by LF" },
+		{ "", true, DSSH_ERROR_INVALID, "zero bytes" },
+		{ "", false, DSSH_ERROR_TERMINATED, "failed to read" },
+	};
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		struct identification_io io = { .callback_input_valid = true };
+		io.length = strlen(cases[i].line);
+		io.line_length = io.length;
+		memcpy(io.input, cases[i].line, io.length);
+		struct log_expectation expect = {
+			.level = DSSH_LOG_ERROR, .error = cases[i].error,
+			.stage = "Protocol Version Exchange", .detail = cases[i].detail,
+		};
+		dssh_test_reset_global_config();
+		dssh_transport_rxline_cb reader = cases[i].supplied ? identification_line : NULL;
+		ASSERT_OK(dssh_transport_set_callbacks(identification_tx, identification_rx, reader, NULL));
+		dssh_session sess = dssh_session_init(false, 0);
+		ASSERT_NOT_NULL(sess);
+		bool valid = dssh_session_set_cbdata(sess, &io, &io, &io, &io) == 0
+		    && dssh_session_set_log_cb(sess, expect_library_log, &expect) == 0
+		    && dssh_transport_handshake(sess) == cases[i].error
+		    && dssh_session_is_terminated(sess) && io.callback_input_valid;
+		dssh_session_cleanup(sess);
+		dssh_test_reset_global_config();
+		ASSERT_TRUE(valid && atomic_load(&expect.matched) && !atomic_load(&expect.leaked));
+	}
+	return TEST_PASS;
+}
+
+static int
 test_identification_grammar(void)
 {
 	static const struct {

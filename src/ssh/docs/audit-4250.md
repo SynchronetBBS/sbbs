@@ -159,9 +159,9 @@ through 6-4).  All registered algorithm names are validated:
 > Names with the at-sign ("@") [...] **MUST** be printable US-ASCII
 > strings [...] **MUST** have only a single at-sign in them.
 
-**N/A** — The library does not use vendor extension names.  Vendor
-names from peers are parsed correctly but not negotiated (no matching
-registered algorithm).
+**CONFORMS** — Both [built-in KEX aliases](../README.md#key-exchange-aliases)
+use printable US-ASCII and contain a single at-sign. Third-party modules
+are responsible for choosing valid domain-qualified names.
 
 ---
 

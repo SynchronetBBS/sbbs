@@ -542,8 +542,10 @@ returning.  The auth service request is sent automatically.
 > Each supported (allowed) algorithm **MUST** be listed in order of
 > preference, from most to least.
 
-**CONFORMS** — `build_namelist()` traverses the linked list in
-registration order, which is defined as the preference order.
+**CONFORMS** — By default, `build_namelist()` follows registration order
+and lists each automatic [KEX alias](../README.md#key-exchange-aliases)
+immediately after its official name. A session filter selects exact names
+in the caller's preference order.
 
 ### 7.1-3
 > The first algorithm in each name-list **MUST** be the preferred

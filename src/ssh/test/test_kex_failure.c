@@ -8,6 +8,7 @@
 
 #include "dssh_test.h"
 #include "dssh_test_internal.h"
+#include "log_expectation.h"
 #include "ssh-internal.h"
 #include "mock_io.h"
 #include "test_dhgex_provider.h"
@@ -34,6 +35,7 @@ struct failure_side {
 	unsigned disconnects;
 	uint32_t reason;
 	int result;
+	struct log_expectation init_failure;
 };
 
 struct failure_pair {
@@ -153,6 +155,8 @@ static dssh_log_action
 failure_log(const struct dssh_log_record *record, void *opaque)
 {
 	struct failure_side *side = opaque;
+	if (record->source == DSSH_LOG_SOURCE_LIBRARY)
+		return expect_library_log(record, &side->init_failure);
 	if (record->source == DSSH_LOG_SOURCE_PEER_DISCONNECT) {
 		side->disconnects++;
 		side->reason = record->ssh_reason_code;
@@ -357,6 +361,10 @@ run_case(size_t method, bool client, bool rekeying, enum failure_kind kind, int 
 		struct failure_side *side = &pair.sides[i];
 		side->pair = &pair;
 		side->valid = true;
+		side->init_failure.level = DSSH_LOG_ERROR;
+		side->init_failure.error = DSSH_ERROR_ALLOC;
+		side->init_failure.stage = "handshake failed during key exchange";
+		side->init_failure.detail = "initializing the negotiated key exchange method";
 		side->session = dssh_session_init(i == 0, 0);
 		valid = side->session != NULL
 		    && dssh_session_set_cbdata(side->session, side, side, side, &pair.io) == 0
@@ -391,7 +399,8 @@ run_case(size_t method, bool client, bool rekeying, enum failure_kind kind, int 
 			else
 				valid = valid && peer->disconnects == 1 && peer->reason == DSSH_DISCONNECT_KEY_EXCHANGE_FAILED;
 			if (kind == FAIL_INIT)
-				valid = valid && failed->result == DSSH_ERROR_ALLOC;
+				valid = valid && failed->result == DSSH_ERROR_ALLOC
+				    && (rekeying || atomic_load(&failed->init_failure.matched));
 			if (kind == FAIL_HANDLER)
 				valid = valid && (tx_result != 0 || failed->result == DSSH_ERROR_PARSE);
 			if (kind == FAIL_POSITIVE || kind == FAIL_RESULT)

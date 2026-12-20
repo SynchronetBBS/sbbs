@@ -120,6 +120,7 @@ query_snapshot_publish(void *opaque)
 	struct query_snapshot_probe *probe = opaque;
 	while (!atomic_load(&probe->stop)) {
 		atomic_store(&probe->sess->trans.kex_selected, NULL);
+		atomic_store(&probe->sess->trans.kex_wire_name, NULL);
 		atomic_store(&probe->sess->trans.key_algo_selected, NULL);
 		atomic_store(&probe->sess->trans.enc_c2s_selected, NULL);
 		atomic_store(&probe->sess->trans.enc_s2c_selected, NULL);
@@ -128,6 +129,7 @@ query_snapshot_publish(void *opaque)
 		atomic_store(&probe->sess->trans.comp_c2s_selected, NULL);
 		atomic_store(&probe->sess->trans.comp_s2c_selected, NULL);
 		atomic_store(&probe->sess->trans.kex_selected, probe->kex);
+		atomic_store(&probe->sess->trans.kex_wire_name, probe->kex->name);
 		atomic_store(&probe->sess->trans.key_algo_selected, probe->key);
 		publish_query_directions(probe->sess);
 		if (atomic_load(&probe->cycles) != UINT32_MAX)

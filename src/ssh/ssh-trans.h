@@ -161,6 +161,8 @@ struct dssh_transport_state_s {
 	size_t                 id_str_sz;
 	size_t                 remote_id_str_sz;
 	_Atomic dssh_kex       kex_selected;
+	/* Exact negotiated spelling, backed by a registry entry or static alias. */
+	_Atomic(const char *)  kex_wire_name;
 	/* Sole receive/packet-engine owner serializes the active KEX state and
 	 * result. Negotiation may replace kex_selected without changing creator. */
 	dssh_kex               kex_active;

@@ -3922,6 +3922,30 @@ dssh_test_demux_dispatch(struct dssh_session_s *sess, uint8_t msg_type,
 }
 #endif
 
+static const char *
+connection_message_name(uint8_t type)
+{
+	switch (type) {
+#define MESSAGE(name) \
+		case SSH_MSG_CHANNEL_##name: \
+			return "SSH_MSG_CHANNEL_" #name
+		MESSAGE(OPEN);
+		MESSAGE(OPEN_CONFIRMATION);
+		MESSAGE(OPEN_FAILURE);
+		MESSAGE(WINDOW_ADJUST);
+		MESSAGE(DATA);
+		MESSAGE(EXTENDED_DATA);
+		MESSAGE(EOF);
+		MESSAGE(CLOSE);
+		MESSAGE(REQUEST);
+		MESSAGE(SUCCESS);
+		MESSAGE(FAILURE);
+#undef MESSAGE
+		default:
+			return "unrecognized connection message";
+	}
+}
+
 static _Thread_local struct dssh_session_s *demux_session;
 
 DSSH_PRIVATE bool
@@ -3946,6 +3970,8 @@ demux_thread_func(void *arg)
 #endif
 
 	while (!sess->terminate) {
+		sess->rx_stage = "packet receive";
+		sess->rx_detail = NULL;
 		int res = recv_packet(sess, &msg_type, &payload, &payload_len);
 
 		if (res < 0) {
@@ -3953,10 +3979,9 @@ demux_thread_func(void *arg)
 				break;
 
 			/* Other errors -- terminate */
-			DSSH_LOGF(sess, DSSH_LOG_ERROR, res, "Connection demultiplexer receive failed: %s",
-			    dssh_strerror(res));
+			dssh_log_rx_failure(sess, "Connection demultiplexer", res);
 			session_set_terminate(sess);
-			dssh_log_termination(sess, res);
+			dssh_log_termination(sess, res, sess->rx_stage);
 			break;
 		}
 
@@ -3974,13 +3999,14 @@ demux_thread_func(void *arg)
 		 * non-fatal -- skip the packet.  I/O and serialize
 		 * errors mean the connection is broken. */
 		if (dres == DSSH_ERROR_PARSE) {
-			DSSH_LOGF(sess, DSSH_LOG_WARNING, dres, "Malformed connection-layer message ignored");
+			DSSH_LOGF(sess, DSSH_LOG_WARNING, dres, "Malformed %s ignored (type %d, %zu bytes)",
+			    connection_message_name(msg_type), msg_type, payload_len);
 		}
 		else if (dres < 0) {
-			DSSH_LOGF(sess, DSSH_LOG_ERROR, dres, "Connection demultiplexer dispatch failed: %s",
-			    dssh_strerror(dres));
+			DSSH_LOGF(sess, DSSH_LOG_ERROR, dres, "Connection dispatch of %s (type %d, %zu bytes) failed: %s",
+			    connection_message_name(msg_type), msg_type, payload_len, dssh_strerror(dres));
 			session_set_terminate(sess);
-			dssh_log_termination(sess, dres);
+			dssh_log_termination(sess, dres, connection_message_name(msg_type));
 			break;
 		}
 		/* All other message types (GLOBAL_REQUEST, KEXINIT, etc.)
@@ -4034,6 +4060,7 @@ dssh_session_start(struct dssh_session_s *sess)
 		cnd_destroy(&sess->accept_cnd);
 		mtx_destroy(&sess->accept_mtx);
 		mtx_destroy(&sess->channel_mtx);
+		DSSH_LOGF(sess, DSSH_LOG_ERROR, DSSH_ERROR_INIT, "Failed to initialize resize condition variable");
 		return DSSH_ERROR_INIT;
 	}
 
@@ -4049,11 +4076,13 @@ dssh_session_start(struct dssh_session_s *sess)
 
 	/* Start the worker with no external I/O first. Startup failure can
 	 * retire it without waiting for an application's receive callback. */
+	const char *worker = "stream sender";
 	atomic_store(&sess->sender_started, true);
 	if (thrd_create(&sess->sender_thread, stream_sender, sess) != thrd_success) {
 		atomic_store(&sess->sender_started, false);
 		goto start_failed;
 	}
+	worker = "connection demultiplexer";
 	sess->demux_running = true;
 	if (thrd_create(&sess->demux_thread, demux_thread_func, sess) != thrd_success) {
 		sess->demux_running = false;
@@ -4070,7 +4099,7 @@ start_failed:
 	cnd_destroy(&sess->accept_cnd);
 	mtx_destroy(&sess->accept_mtx);
 	mtx_destroy(&sess->channel_mtx);
-	DSSH_LOGF(sess, DSSH_LOG_ERROR, DSSH_ERROR_INIT, "Failed to create connection worker thread");
+	DSSH_LOGF(sess, DSSH_LOG_ERROR, DSSH_ERROR_INIT, "Failed to create %s thread", worker);
 	return DSSH_ERROR_INIT;
 }
 
@@ -5601,9 +5630,11 @@ send_stream_packet(struct dssh_channel_s *ch, int stream, size_t len)
 	/* Publish completion before release can enter unrelated callbacks.
 	 * The sender retains its channel reference through reclamation. */
 	tx_release_stream_packet(sess, retry);
-	if (fatal)
-		DSSH_LOGF(sess, DSSH_LOG_ERROR, ret, "Stream %s transmission failed: %s",
-		    eof ? "EOF" : "data", dssh_strerror(ret));
+	if (fatal) {
+		uintmax_t channel = ch->local_id;
+		DSSH_LOGF(sess, DSSH_LOG_ERROR, ret, "Stream %s transmission on local channel %ju failed: %s",
+		    eof ? "EOF" : "data", channel, dssh_strerror(ret));
+	}
 	if (reclaim && queue_stream_resize(ch) < 0)
 		return false;
 	return retry;

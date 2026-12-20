@@ -30,6 +30,7 @@
 #include "ssh-internal.h"
 #include "dssh_test_internal.h"
 #include "auth_discovery_fixture.h"
+#include "log_expectation.h"
 #include "mock_io.h"
 #include "test_dhgex_provider.h"
 #include "test_comp.h"
@@ -5455,6 +5456,125 @@ add_test_kex(const char *name, uint32_t flags)
 	return ret;
 }
 
+static int
+test_kex_alias_offers(void)
+{
+	static const char both[] = "curve25519-sha256,curve25519-sha256@libssh.org,"
+	    "sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com";
+	static const char filtered[] = "sntrup761x25519-sha512@openssh.com,curve25519-sha256";
+	static const char explicit_alias[] = "curve25519-sha256,sntrup761x25519-sha512,"
+	    "sntrup761x25519-sha512@openssh.com,curve25519-sha256@libssh.org";
+	const char *alias = "curve25519-sha256@libssh.org";
+	char buf[sizeof(both)];
+	size_t offset = offsetof(struct dssh_kex_s, name);
+	dssh_test_reset_global_config();
+	ASSERT_OK(dssh_register_curve25519_sha256());
+	ASSERT_OK(dssh_register_sntrup761x25519_sha512());
+	ASSERT_EQ(build_namelist(gconf.kex_head, offset, registry_next_kex, buf, sizeof(buf), NULL),
+	    DSSH_STRLEN(both));
+	ASSERT_STR_EQ(buf, both);
+	ASSERT_EQ(build_namelist(gconf.kex_head, offset, registry_next_kex, buf, sizeof(buf) - 1, NULL),
+	    DSSH_ERROR_TOOLONG);
+	ASSERT_EQ(build_namelist(gconf.kex_head, offset, registry_next_kex, buf, sizeof(buf), filtered),
+	    DSSH_STRLEN(filtered));
+	ASSERT_STR_EQ(buf, filtered);
+	ASSERT_EQ(build_namelist(gconf.kex_head, offset, registry_next_kex, buf, sizeof(buf),
+	    "curve25519-sha256@LIBSSH.ORG,curve25519-sha256@libssh.org.extra"), 0);
+	int first = 1, second = 2;
+	ASSERT_OK(dssh_kex_set_ctx(alias, &first));
+	ASSERT_TRUE(gconf.kex_head->config == &first);
+	/* An explicitly registered alias keeps its own position and configuration. */
+	ASSERT_OK(add_test_kex(alias, DSSH_KEX_FLAG_NEEDS_SIGNATURE_CAPABLE));
+	ASSERT_OK(dssh_kex_set_ctx(alias, &second));
+	ASSERT_TRUE(gconf.kex_head->config == &first && gconf.kex_tail->config == &second);
+	ASSERT_EQ(build_namelist(gconf.kex_head, offset, registry_next_kex, buf, sizeof(buf), NULL),
+	    DSSH_STRLEN(explicit_alias));
+	ASSERT_STR_EQ(buf, explicit_alias);
+	dssh_test_reset_global_config();
+	return TEST_PASS;
+}
+
+static int
+test_kex_alias_guess(void)
+{
+	const char *canonical = "curve25519-sha256";
+	const char *alias = "curve25519-sha256@libssh.org";
+	for (unsigned role = 0; role < 2; role++) {
+		for (unsigned filtered = 0; filtered < 2; filtered++) {
+			ASSERT_EQ(negotiation_setup(), TEST_PASS);
+			dssh_session sess = dssh_session_init(role == 0, 0);
+			ASSERT_NOT_NULL(sess);
+			/* No packet is available to discard. The alias is a correct
+			 * first_kex_packet_follows guess when it was actually offered. */
+			struct boundary_input input = {0};
+			ASSERT_OK(dssh_session_set_cbdata(sess, NULL, &input, &input, NULL));
+			if (filtered)
+				ASSERT_OK(dssh_session_set_kex_filter(sess, &canonical, 1));
+			const char *names[10] = {alias, "ssh-ed25519", "aes256-ctr", "aes256-ctr",
+			    "hmac-sha2-256", "hmac-sha2-256", "none", "none", "", ""};
+			sess->trans.peer_kexinit = malloc(512);
+			ASSERT_NOT_NULL(sess->trans.peer_kexinit);
+			sess->trans.peer_kexinit_sz = make_peer_offer(names, 1, sess->trans.peer_kexinit, 512);
+			ASSERT_TRUE(sess->trans.peer_kexinit_sz > 0);
+			int ret = kexinit(sess);
+			const char *selected = dssh_transport_get_kex_name(sess);
+			bool valid = filtered ? ret == DSSH_ERROR_INVALID && selected == NULL
+			    : ret == 0 && selected != NULL && strcmp(selected, alias) == 0;
+			dssh_session_cleanup(sess);
+			dssh_test_reset_global_config();
+			ASSERT_TRUE(valid);
+		}
+	}
+	return TEST_PASS;
+}
+
+static int
+test_kex_alias_handshake(void)
+{
+	const char *canonical = test_kex_algo_name();
+	const char *alias = test_using_sntrup() ? "sntrup761x25519-sha512@openssh.com"
+	    : "curve25519-sha256@libssh.org";
+	if (!test_using_sntrup() && strcmp(canonical, "curve25519-sha256") != 0) {
+		/* Other KEX variants must not acquire either alias. */
+		dssh_test_reset_global_config();
+		ASSERT_OK(test_register_kex());
+		char buf[128];
+		ASSERT_EQ(build_namelist(gconf.kex_head, offsetof(struct dssh_kex_s, name),
+		    registry_next_kex, buf, sizeof(buf), "curve25519-sha256@libssh.org,sntrup761x25519-sha512@openssh.com"), 0);
+		ASSERT_EQ(dssh_kex_set_ctx(alias, NULL), DSSH_ERROR_INIT);
+		dssh_test_reset_global_config();
+		return TEST_PASS;
+	}
+	struct log_expectation expect = {
+		.level = DSSH_LOG_DEBUG, .error = DSSH_ERROR_NONE,
+		.stage = "Handshake complete", .detail = alias,
+	};
+	struct test_session_pair pair;
+	int ret = transport_pair_prepare(&pair, 4);
+	if (ret == 0)
+		ret = dssh_session_set_log_cb(pair.server, expect_library_log, &expect);
+	if (ret == 0)
+		ret = dssh_session_set_log_level(pair.server, DSSH_LOG_DEBUG);
+	/* Only the client requires the alias. The server uses its default offer. */
+	if (ret == 0)
+		ret = dssh_session_set_kex_filter(pair.client, &alias, 1);
+	if (ret == 0)
+		ret = test_pair_run(&pair, dssh_transport_handshake);
+	const char *mac = test_using_hmac256() ? "hmac-sha2-256" : "hmac-sha2-512";
+	bool valid = ret == 0 && atomic_load(&expect.matched)
+	    && transport_transition_algorithms(&pair, alias, "aes256-ctr", mac)
+	    && pair.client->trans.kex_active == gconf.kex_head && pair.server->trans.kex_active == gconf.kex_head
+	    && transport_pair_exchange(pair.server, pair.client, false, SSH_MSG_SERVICE_ACCEPT);
+	/* With both default offers the official spelling wins on rekey. */
+	valid = valid && dssh_session_set_kex_filter(pair.client, NULL, 0) == 0
+	    && test_pair_run(&pair, transport_rekey_operation) == 0
+	    && transport_transition_algorithms(&pair, canonical, "aes256-ctr", mac)
+	    && pair.client->trans.kex_active == gconf.kex_head && pair.server->trans.kex_active == gconf.kex_head;
+	transport_pair_finish(&pair);
+	ASSERT_TRUE(valid && transport_pair_retired(&pair));
+	return TEST_PASS;
+}
+
 static size_t
 long_offer_names(char *buf, size_t capacity, const char *tail)
 {
@@ -5783,8 +5903,13 @@ test_initial_kex_rejects_out_of_phase(void)
 				ASSERT_OK(dssh_session_set_hostkey_verify_cb(sess, dssh_test_accept_hostkey, NULL));
 			if (kind != 4)
 				ASSERT_OK(dssh_session_set_global_request_cb(sess, initial_phase_global, &probe));
+			struct log_expectation expect = {
+				.level = DSSH_LOG_ERROR, .error = DSSH_ERROR_PARSE,
+				.stage = "SSH_MSG_KEXINIT negotiation", .detail = "expected SSH_MSG_KEXINIT",
+			};
+			ASSERT_OK(dssh_session_set_log_cb(sess, expect_library_log, &expect));
 			int ret = dssh_transport_handshake(sess);
-			bool valid = ret == DSSH_ERROR_PARSE && probe.calls == 0
+			bool valid = ret == DSSH_ERROR_PARSE && probe.calls == 0 && atomic_load(&expect.matched)
 			    && sess->trans.rekey_queue_head == NULL && sess->trans.rekey_queue_count == 0
 			    && sess->trans.rekey_queue_bytes == 0 && sess->trans.session_id == NULL
 			    && input.consumed == sizeof(input.packet) && sess->trans.tx_seq == 1
@@ -6929,6 +7054,7 @@ static struct dssh_test_entry tests[] = {
 	{ "compression/rekey_reuse", test_compression_rekey_reuse },
 	{ "compression/transform_failures", test_compression_transform_failures },
 	{ "compression/zlib", test_compression_zlib },
+	{ "identification/diagnostics", test_identification_diagnostics },
 	{ "identification/grammar", test_identification_grammar },
 	{ "identification/bytes", test_identification_bytes },
 	{ "identification/bounds", test_identification_bounds },
@@ -6953,6 +7079,9 @@ static struct dssh_test_entry tests[] = {
 	{ "release/registration_rejection", test_registration_rejection },
 	{ "release/offer_haskey_error", test_offer_haskey_error },
 	{ "release/full_negotiation_offers", test_negotiation_full_offers },
+	{ "kexinit/alias_offers", test_kex_alias_offers },
+	{ "kexinit/alias_guess", test_kex_alias_guess },
+	{ "kexinit/alias_handshake", test_kex_alias_handshake },
 	{ "release/key_capability_selection", test_negotiation_key_capabilities },
 	{ "release/kexinit_complete_fields", test_kexinit_complete_fields },
 	{ "kexinit/builder", test_peer_offer_builder },

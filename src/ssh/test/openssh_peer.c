@@ -586,7 +586,7 @@ main(int argc, char **argv)
 			return 2;
 	}
 	int ret = DSSH_ERROR_INVALID;
-	if (strcmp(argv[2], "curve25519-sha256") == 0)
+	if (strcmp(argv[2], "curve25519-sha256") == 0 || strcmp(argv[2], "curve25519-sha256@libssh.org") == 0)
 		ret = dssh_register_curve25519_sha256();
 	else if (strcmp(argv[2], "diffie-hellman-group-exchange-sha256") == 0)
 		ret = dssh_register_dh_gex_sha256();
@@ -594,7 +594,7 @@ main(int argc, char **argv)
 		ret = dssh_register_dh_group14_sha256();
 	else if (strcmp(argv[2], "diffie-hellman-group16-sha512") == 0)
 		ret = dssh_register_dh_group16_sha512();
-	else if (strcmp(argv[2], "sntrup761x25519-sha512") == 0)
+	else if (strcmp(argv[2], "sntrup761x25519-sha512") == 0 || strcmp(argv[2], "sntrup761x25519-sha512@openssh.com") == 0)
 		ret = dssh_register_sntrup761x25519_sha512();
 	else if (strcmp(argv[2], "mlkem768x25519-sha256") == 0)
 		ret = dssh_register_mlkem768x25519_sha256();

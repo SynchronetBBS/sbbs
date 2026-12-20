@@ -156,7 +156,8 @@ __attribute__((format(printf, 4, 5)))
 DSSH_PRIVATE void dssh_log_emit_localf(struct dssh_session_s *sess, dssh_log_level level, int error_code,
     const char *format, ...);
 DSSH_PRIVATE void dssh_log_cleanup(struct dssh_session_s *sess);
-DSSH_PRIVATE void dssh_log_termination(struct dssh_session_s *sess, int cause);
+DSSH_PRIVATE void dssh_log_termination(struct dssh_session_s *sess, int cause, const char *stage);
+DSSH_PRIVATE void dssh_log_rx_failure(struct dssh_session_s *sess, const char *operation, int error);
 
 /* The outer guard is intentional: suppressed format arguments are not
  * evaluated, formatted, or copied. */
@@ -536,6 +537,11 @@ struct dssh_session_s {
 	dssh_log_cb log_cb;
 	void       *log_cbdata;
 	struct dssh_log_forward_queue *log_forward;
+	/* Only the serialized handshake/authentication caller or the demux
+	 * receiver may use these. Store only literals or validated, process-
+	 * lifetime algorithm names, never packet bytes or credentials. */
+	const char *rx_stage;
+	const char *rx_detail;
 	void  (*unimplemented_cb)(uint32_t rejected_seq, void *cbdata);
 	void *unimplemented_cbdata;
 	void (*banner_cb)(const uint8_t *message, size_t message_len, const uint8_t *language, size_t language_len,
@@ -639,6 +645,14 @@ struct dssh_session_s {
 	bool        server_auth_user_bound;
 	bool        server_auth_service_accepted;
 };
+
+/* Record a failure without invoking the application inside a protocol step. */
+static inline int
+dssh_rx_error(struct dssh_session_s *sess, int error, const char *detail)
+{
+	sess->rx_detail = detail;
+	return error;
+}
 
 /* A failed release of a valid owned mutex leaves no recoverable ownership or
  * cleanup contract. Stop before callbacks, lifetime mutation or cleanup. */

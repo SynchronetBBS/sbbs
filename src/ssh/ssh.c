@@ -366,15 +366,32 @@ dssh_log_cleanup(struct dssh_session_s *sess)
 }
 
 DSSH_PRIVATE void
-dssh_log_termination(struct dssh_session_s *sess, int cause)
+dssh_log_rx_failure(struct dssh_session_s *sess, const char *operation, int error)
+{
+	/* Report at the operation boundary, after any inner locks and callback
+	 * leases have been released. Preserve the original numeric error. */
+	if (sess->rx_detail != NULL)
+		DSSH_LOGF(sess, DSSH_LOG_ERROR, error, "%s failed during %s: %s (%s)",
+		    operation, sess->rx_stage, sess->rx_detail, dssh_strerror(error));
+	else
+		DSSH_LOGF(sess, DSSH_LOG_ERROR, error, "%s failed during %s: %s",
+		    operation, sess->rx_stage, dssh_strerror(error));
+}
+
+DSSH_PRIVATE void
+dssh_log_termination(struct dssh_session_s *sess, int cause, const char *stage)
 {
 	if (atomic_exchange_explicit(&sess->termination_logged, true, memory_order_relaxed))
 		return;
 	if (cause == DSSH_ERROR_NONE)
 		DSSH_LOGF(sess, DSSH_LOG_DEBUG, DSSH_ERROR_NONE, "Session terminated by application");
+	else if (stage == NULL)
+		DSSH_LOGF(sess, DSSH_LOG_ERROR, DSSH_ERROR_TERMINATED, "Session was already marked for termination");
+	else if (cause == DSSH_ERROR_TERMINATED)
+		DSSH_LOGF(sess, DSSH_LOG_ERROR, DSSH_ERROR_TERMINATED, "Session terminated during %s", stage);
 	else
-		DSSH_LOGF(sess, DSSH_LOG_ERROR, DSSH_ERROR_TERMINATED, "Session terminated after error: %s",
-		    dssh_strerror(cause));
+		DSSH_LOGF(sess, DSSH_LOG_ERROR, DSSH_ERROR_TERMINATED, "Session terminated during %s: %s",
+		    stage, dssh_strerror(cause));
 }
 
 /* ================================================================

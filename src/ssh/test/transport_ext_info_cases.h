@@ -228,7 +228,8 @@ test_ext_info_offers(void)
 					ret = kexinit(sess);
 					valid = valid && ret == 0
 					    && parse_peer_kexinit(sess->trans.our_kexinit, sess->trans.our_kexinit_sz, ours, &follows) == 0
-					    && ours[0].len == DSSH_STRLEN("curve25519-sha256")
+					    && ours[0].len == DSSH_STRLEN("curve25519-sha256,curve25519-sha256@libssh.org")
+					    && memcmp(ours[0].data, "curve25519-sha256,curve25519-sha256@libssh.org", ours[0].len) == 0
 					    && sess->trans.ext_info_peer == (mode == 1);
 				}
 			}

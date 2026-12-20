@@ -233,9 +233,12 @@ main(int argc, char **argv)
 			failures++;
 			continue;
 		}
-		if (dssh_session_set_terminate_cb(sess, on_terminate, NULL) != 0
+		/* This probe verifies one exact wire name, including for methods
+		 * whose default offer also contains a compatibility alias. */
+		if (dssh_session_set_kex_filter(sess, &kex_methods[i].name, 1) != 0
+		    || dssh_session_set_terminate_cb(sess, on_terminate, NULL) != 0
 		    || dssh_session_set_hostkey_verify_cb(sess, accept_hostkey, NULL) != 0) {
-			printf("FAIL (callbacks)\n");
+			printf("FAIL (session configuration)\n");
 			dssh_session_cleanup(sess);
 			close(sock_fd);
 			sock_fd = -1;

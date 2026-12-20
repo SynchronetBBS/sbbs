@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   linux:
-    name: Linux tests (${{ matrix.crypto }})
+    name: Linux tests (${{ matrix.crypto }}, ${{ matrix.suite.name }})
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -25,6 +25,11 @@ jobs:
         crypto:
           - Botan
           - OpenSSL
+        suite:
+          - name: auth-conn-channel
+            filter: -R
+          - name: remaining
+            filter: -E
     env:
       BOTAN_VERSION: 3.13.0
       BOTAN_SHA256: 12f5a8358890bbee82edfe9d2e7769b0a610b6dd0e0698aea13d20a675d84620
@@ -69,7 +74,7 @@ jobs:
           make install
 
       - name: Save Botan
-        if: matrix.crypto == 'Botan' && steps.cache-botan.outputs.cache-hit != 'true'
+        if: matrix.crypto == 'Botan' && matrix.suite.name == 'remaining' && steps.cache-botan.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: ${{ env.BOTAN_PREFIX }}
@@ -90,18 +95,14 @@ jobs:
         run: cmake --build build --parallel
 
       - name: Test installed CMake and pkg-config packages
+        if: matrix.suite.name == 'remaining'
         run: sh test/package-consumer/check-unix.sh build
 
-      - name: Warm test key cache
-        run: |
-          ctest --test-dir build \
-            --tests-regex '^dssh_transport(_rsa)?$' \
-            --parallel 1 --timeout 120 \
-            --output-on-failure --no-tests=error
-
+      # Complementary filters also cover new tests without updating the matrix.
       - name: Test
         run: |
           ctest --test-dir build --parallel 1 --timeout 120 \
+            ${{ matrix.suite.filter }} '^dssh_(auth|conn|channel)_' \
             --output-on-failure --no-tests=error
 
   macos:
@@ -132,13 +133,6 @@ jobs:
           export OPENSSL_ROOT_DIR="$(brew --prefix openssl@3)"
           export PKG_CONFIG_PATH="$OPENSSL_ROOT_DIR/lib/pkgconfig"
           sh test/package-consumer/check-unix.sh build
-
-      - name: Warm test key cache
-        run: |
-          ctest --test-dir build \
-            --tests-regex '^dssh_transport(_rsa)?$' \
-            --parallel 1 --timeout 120 \
-            --output-on-failure --no-tests=error
 
       - name: Test
         run: |

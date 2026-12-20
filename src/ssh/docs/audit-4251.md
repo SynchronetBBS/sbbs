@@ -387,18 +387,9 @@ is case-sensitive.
 > whitespace, control characters (ASCII codes 32 or less), or the ASCII
 > code 127 (DEL).
 
-**PARTIAL** — For received names: comma is the delimiter so cannot
-appear in names.  Control characters and DEL are rejected by the
-character validation.  At-sign (64, `@`) IS printable US-ASCII and would
-NOT be rejected by the current validation (it passes the `> ' '` and
-`< 127` checks).  However, the library's design explicitly excludes
-`@`-named extensions — it only registers IANA standard names.  A peer
-sending `@`-names would have those names accepted during parsing but
-they would fail negotiation (no matching registered algorithm).
-
-For registered names: the library does not validate registered algorithm
-names.  The built-in names are all IANA-registered and do not contain
-`@`, comma, whitespace, or control characters.
+**CONFORMS** — Built-in IANA names contain no at-sign. The registration
+functions reject commas, whitespace and non-printable characters. An
+at-sign identifies a name in the separate domain-qualified namespace.
 
 ### 6-4
 > Names are case-sensitive, and **MUST NOT** be longer than 64
@@ -411,14 +402,14 @@ See 6-1 and 6-2.  **CONFORMS**.
 > **MUST NOT** contain the comma character, whitespace, control
 > characters (ASCII codes 32 or less), or the ASCII code 127 (DEL).
 
-**N/A** — The library does not implement vendor extensions (no `@`
-names).  If a peer offers them, they are parsed but rejected during
-negotiation.
+**CONFORMS** — The [KEX aliases](../README.md#key-exchange-aliases) from
+RFC 8731 and RFC 9941 use printable US-ASCII with no commas or whitespace.
 
 ### 6-6
 > They **MUST** have only a single at-sign in them.
 
-**N/A** — Same as 6-5.
+**CONFORMS** — Each built-in alias contains exactly one at-sign.
+Third-party modules are responsible for choosing valid domain-qualified names.
 
 ### 6-7
 > Names are case-sensitive, and **MUST NOT** be longer than 64
@@ -465,9 +456,8 @@ range.
 **CONFORMS** — The requirement that IANA-registered names MUST NOT
 contain `@` applies to the registration process, not to wire parsing.
 Vendor extension names (`name@domain`) are valid per s6 and must be
-accepted in name-lists.  The library correctly parses `@`-containing
-names but will not negotiate them (no `@`-algorithms are registered).
-All library-registered names conform.
+accepted in name-lists. The library negotiates the two RFC-documented
+KEX aliases and names explicitly registered by modules.
 
 ### 8-2
 > Names are case-sensitive, and **MUST NOT** be longer than 64

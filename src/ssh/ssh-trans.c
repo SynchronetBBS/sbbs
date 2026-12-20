@@ -27,7 +27,7 @@ static int send_packet_inner(struct dssh_session_s *sess, const uint8_t *payload
     size_t payload_len, uint32_t *seq_out);
 DSSH_TESTABLE int kexinit(struct dssh_session_s *sess);
 static int finish_kexinit(struct dssh_session_s *sess);
-static int prepare_kexinit(struct dssh_session_s *sess);
+static int prepare_kexinit(struct dssh_session_s *sess, const char **detail);
 DSSH_TESTABLE int kex(struct dssh_session_s *sess);
 static int kex_exchange(struct dssh_session_s *sess);
 DSSH_TESTABLE int newkeys(struct dssh_session_s *sess);
@@ -181,7 +181,9 @@ call_rx_line(struct dssh_session_s *sess, uint8_t *buf, size_t bufsz, size_t *re
 	io_callback_session = sess;
 	int ret = gconf.rx_line(buf, bufsz, received, sess, sess->rx_line_cbdata);
 	io_callback_session = previous;
-	return ret > 0 ? DSSH_ERROR_INVALID : ret;
+	if (ret > 0)
+		return dssh_rx_error(sess, DSSH_ERROR_INVALID, "line reader returned a positive status");
+	return ret;
 }
 
 static int
@@ -307,23 +309,33 @@ is_valid_sw_version(const char *s, size_t len)
 	return true;
 }
 
-static bool
-version_identification_valid(uint8_t *buf, size_t length)
+static const char *
+version_identification_error(uint8_t *buf, size_t length)
 {
-	if (length > DSSH_VERSION_STRING_MAX || has_nulls(buf, length)
-	    || missing_crlf(buf, length) || has_non_ascii(buf, length - 2)
-	    || !is_20(buf, length))
-		return false;
+	if (length > DSSH_VERSION_STRING_MAX)
+		return "peer identification exceeds 255 bytes including CRLF";
+	if (has_nulls(buf, length))
+		return "peer identification contains a NUL byte";
+	if (missing_crlf(buf, length))
+		return "peer identification is missing its CRLF terminator";
+	if (has_non_ascii(buf, length - 2))
+		return "peer identification contains a control or non-ASCII byte";
+	if (!is_20(buf, length))
+		return "invalid or unsupported protocol version (expected SSH-2.0- or SSH-1.99-)";
 	/* is_20 established one of the complete supported protocol prefixes.
 	 * The first space starts comments; it cannot replace the software token. */
 	size_t software_pos = buf[4] == '1' ? 9 : 8;
-	if (length - 2 <= software_pos)
-		return false;
 	size_t end = software_pos;
 	while (end < length - 2 && buf[end] != ' ')
 		end++;
+	if (end == software_pos)
+		return "peer identification has an empty software version";
+	/* The whole line is printable ASCII and the token ends at the first
+	 * space, so minus is the only remaining prohibited character. */
 	const char *software = (const char *)&buf[software_pos];
-	return end > software_pos && is_valid_sw_version(software, end - software_pos);
+	if (!is_valid_sw_version(software, end - software_pos))
+		return "peer software version contains a prohibited hyphen";
+	return NULL;
 }
 
 static int
@@ -336,15 +348,20 @@ version_rx(struct dssh_session_s *sess)
 		received = 0;
 		res = call_rx_line(sess, sess->trans.rx_packet, sess->trans.packet_buf_sz - 1, &received);
 		if (res < 0) {
+			if (sess->rx_detail == NULL)
+				sess->rx_detail = "failed to read a peer identification or preamble line";
 			session_set_terminate(sess);
 			return res;
 		}
-		if (res != 0 || received == 0 || received > sess->trans.packet_buf_sz - 1) {
+		if (received == 0 || received > sess->trans.packet_buf_sz - 1) {
+			sess->rx_detail = received == 0 ? "line reader returned zero bytes"
+			    : "line reader reported more bytes than the buffer holds";
 			session_set_terminate(sess);
 			return DSSH_ERROR_INVALID;
 		}
 		if (is_version_line(sess->trans.rx_packet, received)) {
-			if (!version_identification_valid(sess->trans.rx_packet, received)) {
+			sess->rx_detail = version_identification_error(sess->trans.rx_packet, received);
+			if (sess->rx_detail != NULL) {
 				session_set_terminate(sess);
 				return DSSH_ERROR_INVALID;
 			}
@@ -357,6 +374,7 @@ version_rx(struct dssh_session_s *sess)
 			sess->trans.rx_packet[received] = 0;
 			res = call_extra_line(sess, sess->trans.rx_packet, received);
 			if (res < 0) {
+				sess->rx_detail = "pre-identification line callback failed";
 				session_set_terminate(sess);
 				return res;
 			}
@@ -376,11 +394,11 @@ version_tx(struct dssh_session_s *sess)
 
 	size_t asz = strlen(gconf.software_version);
 	if (asz == 0 || !is_valid_sw_version(gconf.software_version, asz))
-		return DSSH_ERROR_INVALID;
+		return dssh_rx_error(sess, DSSH_ERROR_INVALID, "invalid local software version");
 
 	if (!dssh_buffer_has(DSSH_VERSION_STRING_MAX, sz, asz)
 	    || !dssh_buffer_has(DSSH_VERSION_STRING_MAX, sz + asz, 2))
-		return DSSH_ERROR_TOOLONG;
+		return dssh_rx_error(sess, DSSH_ERROR_TOOLONG, "local identification exceeds 255 bytes including CRLF");
 	memcpy(&sess->trans.tx_packet[sz], gconf.software_version, asz);
 	sz += asz;
 	if (gconf.version_comment != NULL) {
@@ -389,7 +407,7 @@ version_tx(struct dssh_session_s *sess)
 		asz = strlen(gconf.version_comment);
 		if (!dssh_buffer_has(DSSH_VERSION_STRING_MAX, sz, asz)
 		    || !dssh_buffer_has(DSSH_VERSION_STRING_MAX, sz + asz, 2))
-			return DSSH_ERROR_TOOLONG;
+			return dssh_rx_error(sess, DSSH_ERROR_TOOLONG, "local identification exceeds 255 bytes including CRLF");
 		memcpy(&sess->trans.tx_packet[sz], gconf.version_comment, asz);
 		sz += asz;
 	}
@@ -400,20 +418,10 @@ version_tx(struct dssh_session_s *sess)
 	res = call_io(sess, gconf.tx, sess->trans.tx_packet, sz, sess->tx_cbdata);
 	if (res < 0) {
 		session_set_terminate(sess);
-		return res;
+		return dssh_rx_error(sess, res, "sending local identification");
 	}
 	sess->trans.id_str_sz = sz - 2; /* Exclude the CRLF appended above. */
 	return 0;
-}
-
-static dssh_kex
-find_kex(const char *name)
-{
-	for (dssh_kex k = gconf.kex_head; k != NULL; k = k->next) {
-		if (strcmp(k->name, name) == 0)
-			return k;
-	}
-	return NULL;
 }
 
 DSSH_PRIVATE dssh_key_algo
@@ -447,8 +455,7 @@ dssh_transport_get_kex_name(struct dssh_session_s *sess)
 {
 	if (sess == NULL || dssh_io_callback_active(sess))
 		return NULL;
-	dssh_kex selected = sess->trans.kex_selected;
-	return selected != NULL ? selected->name : NULL;
+	return sess->trans.kex_wire_name;
 }
 
 DSSH_PUBLIC const char *
@@ -511,29 +518,34 @@ transport_handshake_inner(struct dssh_session_s *sess)
 		    "Client handshake requires a host-key verification callback");
 		return DSSH_ERROR_INIT;
 	}
+	sess->rx_stage = "Protocol Version Exchange";
+	sess->rx_detail = NULL;
 	int res = version_exchange(sess);
 
 	if (res < 0)
 		goto fail;
+	sess->rx_stage = "SSH_MSG_KEXINIT negotiation";
 	res = kexinit(sess);
 	if (res < 0)
 		goto fail;
+	sess->rx_stage = "key exchange";
 	res = kex_exchange(sess);
 	if (res < 0)
 		goto fail;
+	sess->rx_stage = "SSH_MSG_NEWKEYS";
 	res = newkeys(sess);
 	if (res < 0)
 		goto fail;
 	DSSH_LOGF(sess, DSSH_LOG_DEBUG, DSSH_ERROR_NONE,
-	    "Handshake complete: kex=%s hostkey=%s cipher=%s mac=%s", sess->trans.kex_selected->name,
+	    "Handshake complete: kex=%s hostkey=%s cipher=%s mac=%s", sess->trans.kex_wire_name,
 	    sess->trans.key_algo_selected->name, sess->trans.enc_c2s_selected->name,
 	    sess->trans.mac_c2s_selected->name);
 	return 0;
 
 fail:
-	DSSH_LOGF(sess, DSSH_LOG_ERROR, res, "SSH transport handshake failed: %s", dssh_strerror(res));
+	dssh_log_rx_failure(sess, "SSH transport handshake", res);
 	session_set_terminate(sess);
-	dssh_log_termination(sess, res);
+	dssh_log_termination(sess, res, sess->rx_stage);
 	return res;
 }
 
@@ -626,6 +638,8 @@ rekey(struct dssh_session_s *sess)
          * Release any prior KEX result. Retain initialized method state and
          * session_id -- the latter persists across rekeys per RFC 4253 s7.2.
          */
+	const char *previous_stage = sess->rx_stage;
+	sess->rx_stage = "preparing to rekey";
 	kex_release_result(sess);
 
 	/* Drain work that was queued before rekey, then publish the rekey
@@ -665,12 +679,18 @@ rekey(struct dssh_session_s *sess)
 	}
 	tx_unlock_with_slots(sess);
 
+	sess->rx_stage = "rekey SSH_MSG_KEXINIT negotiation";
 	res = offered ? finish_kexinit(sess) : kexinit(sess);
-
-	if (res == 0)
+	if (res == 0) {
+		sess->rx_stage = "rekey method exchange";
 		res = kex_exchange(sess);
-	if (res == 0)
+	}
+	if (res == 0) {
+		sess->rx_stage = "rekey SSH_MSG_NEWKEYS";
 		res = newkeys(sess);
+	}
+	if (res == 0)
+		sess->rx_stage = "resuming transmission after rekey";
 
 	/* An offer may already be on the wire. Publish failure before
 	 * removing the send gate so old-key application traffic cannot resume. */
@@ -707,6 +727,8 @@ rekey(struct dssh_session_s *sess)
 		else
 			session_set_terminate(sess);
 	}
+	else
+		sess->rx_stage = previous_stage;
 #ifdef DSSH_TESTING
 	if (res == 0) {
 		unsigned before = atomic_load_explicit(&sess->trans.test_rekeys_completed,
@@ -1892,9 +1914,12 @@ claim_rekey_read(struct dssh_session_s *sess)
 static void
 send_claimed_rekey_offer(struct dssh_session_s *sess)
 {
-	int ret = prepare_kexinit(sess);
-	if (ret == 0)
+	const char *detail = "building SSH_MSG_KEXINIT";
+	int ret = prepare_kexinit(sess, &detail);
+	if (ret == 0) {
+		detail = "sending SSH_MSG_KEXINIT";
 		ret = send_packet_inner(sess, sess->trans.our_kexinit, sess->trans.our_kexinit_sz, NULL);
+	}
 	if (ret == 0)
 		sess->trans.rekey_offer_sent = true;
 	else
@@ -1902,8 +1927,8 @@ send_claimed_rekey_offer(struct dssh_session_s *sess)
 	tx_owned_session = NULL;
 	atomic_store_explicit(&sess->trans.tx_owner_active, false, memory_order_release);
 	if (ret < 0) {
-		DSSH_LOGF(sess, DSSH_LOG_ERROR, ret, "Failed to start transmit rekey: %s",
-		    dssh_strerror(ret));
+		DSSH_LOGF(sess, DSSH_LOG_ERROR, ret, "Transmit rekey failed while %s: %s",
+		    detail, dssh_strerror(ret));
 	}
 	if (sess->terminate)
 		session_set_terminate(sess);
@@ -2417,10 +2442,11 @@ DSSH_TESTABLE int
 recv_packet_raw(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payload, size_t *payload_len)
 {
 	int ret;
+	const char *detail = "receive block size exceeds the packet buffer";
 
 	/* Refuse to receive if per-key packet count would exceed hard limit */
 	if (sess->trans.rx_since_rekey >= DSSH_REKEY_HARD_LIMIT) {
-		return DSSH_ERROR_REKEY_NEEDED;
+		return dssh_rx_error(sess, DSSH_ERROR_REKEY_NEEDED, "per-key receive packet limit reached");
 	}
 
 	size_t bs = rx_block_size(sess);
@@ -2430,6 +2456,7 @@ recv_packet_raw(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payloa
 		goto rx_done;
 	}
 	/* Receive into rx_packet[4..], leaving [0..4) for seq prefix */
+	detail = "reading the first packet block";
 	ret = call_io(sess, gconf.rx, &sess->trans.rx_packet[4], bs, sess->rx_cbdata);
 	if (ret < 0)
 		goto rx_done;
@@ -2448,6 +2475,7 @@ recv_packet_raw(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payloa
 	}
 
 	if ((enc != NULL) && (enc->decrypt != NULL)) {
+		detail = "decrypting the first packet block";
 		ret = enc->decrypt(&sess->trans.rx_packet[4], bs, enc_ctx);
 		if (ret > 0)
 			ret = DSSH_ERROR_INVALID;
@@ -2459,26 +2487,31 @@ recv_packet_raw(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payloa
 	uint32_t packet_length = DSSH_GET_U32(&sess->trans.rx_packet[4]);
 
 	if (packet_length < 2) {
+		detail = "packet length is too small for padding length and message type";
 		ret = DSSH_ERROR_PARSE;
 		goto rx_done;
 	}
 	size_t packet_total;
 	size_t mac_input;
 	if (!dssh_packet_extents(packet_length, sess->trans.packet_buf_sz, &packet_total, &mac_input)) {
+		detail = "packet length exceeds receive capacity";
 		ret = DSSH_ERROR_TOOLONG;
 		goto rx_done;
 	}
 	if (packet_total < bs || packet_total % bs != 0) {
+		detail = "packet length is not a whole number of cipher blocks";
 		ret = DSSH_ERROR_PARSE;
 		goto rx_done;
 	}
 
 	size_t remaining = packet_total - bs;
 	if (remaining > 0) {
+		detail = "reading the remaining packet blocks";
 		ret = call_io(sess, gconf.rx, &sess->trans.rx_packet[4 + bs], remaining, sess->rx_cbdata);
 		if (ret < 0)
 			goto rx_done;
 		if ((enc != NULL) && (enc->decrypt != NULL)) {
+			detail = "decrypting the remaining packet blocks";
 			ret = enc->decrypt(&sess->trans.rx_packet[4 + bs], remaining, enc_ctx);
 			if (ret > 0)
 				ret = DSSH_ERROR_INVALID;
@@ -2491,6 +2524,7 @@ recv_packet_raw(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payloa
          * contiguous at rx_packet[0..4 + packet_length + 4). */
 	uint16_t mac_len = rx_mac_size(sess);
 	if (mac_len > 0) {
+		detail = "reading the packet MAC";
 		ret = call_io(sess, gconf.rx, sess->trans.rx_mac_buf, mac_len, sess->rx_cbdata);
 		if (ret < 0)
 			goto rx_done;
@@ -2510,6 +2544,7 @@ recv_packet_raw(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payloa
 			mac     = mac_c2s_module(sess);
 			mac_ctx = sess->trans.mac_c2s_ctx;
 		}
+		detail = "computing the packet MAC";
 		ret = mac->generate(sess->trans.rx_packet, mac_input, sess->trans.rx_mac_computed,
 		    mac_ctx);
 		if (ret > 0)
@@ -2517,6 +2552,7 @@ recv_packet_raw(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payloa
 		if (ret < 0)
 			goto rx_done;
 		if (dssh_crypto_memcmp(sess->trans.rx_mac_buf, sess->trans.rx_mac_computed, mac_len) != 0) {
+			detail = "packet MAC verification failed";
 			ret = transport_disconnect_result(sess, SSH_DISCONNECT_MAC_ERROR,
 			    "MAC verification failed", DSSH_ERROR_INVALID);
 			goto rx_done;
@@ -2525,6 +2561,7 @@ recv_packet_raw(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payloa
 
 	uint8_t padding_length = sess->trans.rx_packet[8];
 	if (padding_length < 4 || padding_length + 1 > packet_length) {
+		detail = "invalid packet padding length";
 		ret = DSSH_ERROR_PARSE;
 		goto rx_done;
 	}
@@ -2535,6 +2572,7 @@ recv_packet_raw(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payloa
 		dssh_comp_ctx *ctx = sess->trans.client ? sess->trans.comp_s2c_ctx : sess->trans.comp_c2s_ctx;
 		memcpy(sess->trans.comp_rx_input, *payload, *payload_len);
 		size_t decoded_len;
+		detail = "decompressing the packet payload";
 		ret = call_comp_transform(sess, comp->uncompress, sess->trans.comp_rx_input, *payload_len,
 		    *payload, sess->trans.packet_buf_sz - 9, &decoded_len, ctx);
 		dssh_cleanse(sess->trans.comp_rx_input, sess->trans.packet_buf_sz);
@@ -2550,6 +2588,7 @@ recv_packet_raw(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payloa
 		*payload_len = decoded_len;
 	}
 	else if (*payload_len == 0) {
+		detail = "empty packet payload";
 		ret = DSSH_ERROR_PARSE;
 		goto rx_done;
 	}
@@ -2584,6 +2623,7 @@ rx_done:
 	/* The recoverable hard-limit refusal returns before any I/O. Every error
 	 * reaching here follows packet processing, whose stream state is final. */
 	if (ret < 0) {
+		sess->rx_detail = detail;
 		dssh_cleanse(sess->trans.rx_packet, 4 + sess->trans.packet_buf_sz);
 		session_set_terminate(sess);
 	}
@@ -2806,9 +2846,11 @@ recv_packet_inner(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payl
 			if (res < 0)
 				return res;
 			res = check_ext_info_position(sess, *msg_type, *payload, *payload_len);
-			if (res < 0)
+			if (res < 0) {
+				sess->rx_detail = "unexpected or malformed SSH_MSG_EXT_INFO";
 				return transport_disconnect_result(sess, SSH_DISCONNECT_PROTOCOL_ERROR,
 				    "unexpected or malformed SSH_MSG_EXT_INFO", res);
+			}
 		}
 		/* Include globals intercepted below in the authentication gate. */
 		res = check_auth_receive_phase(sess, *msg_type);
@@ -2855,7 +2897,7 @@ recv_packet_inner(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payl
 					    "Malformed SSH_MSG_DISCONNECT received from peer");
 				}
 				session_set_terminate(sess);
-				dssh_log_termination(sess, DSSH_ERROR_TERMINATED);
+				dssh_log_termination(sess, DSSH_ERROR_TERMINATED, "SSH_MSG_DISCONNECT processing");
 				return DSSH_ERROR_TERMINATED;
 			}
 			case SSH_MSG_IGNORE:
@@ -2941,9 +2983,11 @@ recv_packet_inner(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payl
 					if (name[i] <= ' ' || name[i] >= DSSH_ASCII_DEL || name[i] == ',')
 						valid = false;
 				}
-				if (!valid)
+				if (!valid) {
+					sess->rx_detail = "malformed SSH_MSG_GLOBAL_REQUEST";
 					return transport_disconnect_result(sess, SSH_DISCONNECT_PROTOCOL_ERROR,
 					    "malformed GLOBAL_REQUEST", DSSH_ERROR_PARSE);
+				}
 				/* Initial negotiation rejects higher-layer messages. Before
 				 * the peer's rekey KEXINIT, the negotiation receiver queues
 				 * in-flight higher-layer messages. Dispatch their callbacks
@@ -2971,7 +3015,7 @@ recv_packet_inner(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payl
 					res = send_to_slot(sess, &sess->trans.global_reply_slot, &reply, 1);
 					if (res < 0) {
 						session_set_terminate(sess);
-						return res;
+						return dssh_rx_error(sess, res, "sending SSH_MSG_GLOBAL_REQUEST reply");
 					}
 				}
 				continue;
@@ -3080,6 +3124,46 @@ find_node_by_name(void *head, size_t name_offset, dssh_registry_next next,
 	return NULL;
 }
 
+/* Only names explicitly identified as equivalent by the respective RFCs.
+ * A separately registered implementation always owns its exact spelling. */
+static const struct {
+	const char *canonical;
+	const char *alias;
+} kex_aliases[] = {
+	{"curve25519-sha256", "curve25519-sha256@libssh.org"}, /* RFC 8731 */
+	{"sntrup761x25519-sha512", "sntrup761x25519-sha512@openssh.com"}, /* RFC 9941 */
+};
+
+static dssh_kex
+registered_kex(const char *name, size_t len)
+{
+	return find_node_by_name(gconf.kex_head, offsetof(struct dssh_kex_s, name), registry_next_kex, name, len);
+}
+
+struct kex_match {
+	dssh_kex method;
+	const char *wire_name;
+};
+
+static struct kex_match
+find_kex(const char *name, size_t len)
+{
+	dssh_kex method = registered_kex(name, len);
+	if (method != NULL)
+		return (struct kex_match){method, method->name};
+	for (size_t i = 0; i < sizeof(kex_aliases) / sizeof(kex_aliases[0]); i++) {
+		const char *alias = kex_aliases[i].alias;
+		if (len == strlen(alias) && memcmp(name, alias, len) == 0) {
+			const char *canonical = kex_aliases[i].canonical;
+			method = registered_kex(canonical, strlen(canonical));
+			if (method != NULL)
+				return (struct kex_match){method, alias};
+			break;
+		}
+	}
+	return (struct kex_match){0};
+}
+
 static bool
 next_name(struct dssh_name_list list, size_t *pos, struct dssh_name_list *name)
 {
@@ -3115,21 +3199,8 @@ list_has_text(struct dssh_name_list list, const char *text)
 }
 
 static int
-append_registered_name(void *node, size_t name_offset, char *buf, size_t bufsz,
-    size_t *pos, bool hostkeys)
+append_name(const char *name, char *buf, size_t bufsz, size_t *pos)
 {
-	if (hostkeys) {
-		dssh_key_algo key = node;
-		if (key->haskey == NULL)
-			return 0;
-		int available = key->haskey(key->ctx);
-		if (available < 0)
-			return available;
-		if (available == 0)
-			return 0;
-	}
-	const unsigned char *entry = node;
-	const char *name = (const char *)&entry[name_offset];
 	size_t len = strlen(name);
 	if (len == 0 || len > DSSH_ALGO_NAME_MAX)
 		return DSSH_ERROR_INVALID;
@@ -3144,6 +3215,36 @@ append_registered_name(void *node, size_t name_offset, char *buf, size_t bufsz,
 	return 0;
 }
 
+static int
+append_registered_name(void *node, size_t name_offset, char *buf, size_t bufsz,
+    size_t *pos, bool hostkeys)
+{
+	if (hostkeys) {
+		dssh_key_algo key = node;
+		if (key->haskey == NULL)
+			return 0;
+		int available = key->haskey(key->ctx);
+		if (available <= 0)
+			return available;
+	}
+	const unsigned char *entry = node;
+	const char *name = (const char *)&entry[name_offset];
+	return append_name(name, buf, bufsz, pos);
+}
+
+static int
+append_kex_alias(dssh_kex method, char *buf, size_t bufsz, size_t *pos)
+{
+	for (size_t i = 0; i < sizeof(kex_aliases) / sizeof(kex_aliases[0]); i++) {
+		if (strcmp(method->name, kex_aliases[i].canonical) != 0)
+			continue;
+		const char *alias = kex_aliases[i].alias;
+		if (registered_kex(alias, strlen(alias)) == NULL)
+			return append_name(alias, buf, bufsz, pos);
+	}
+	return 0;
+}
+
 static int64_t
 build_namelist_inner(void *head, size_t name_offset, dssh_registry_next next,
     char *buf, size_t bufsz,
@@ -3153,10 +3254,14 @@ build_namelist_inner(void *head, size_t name_offset, dssh_registry_next next,
 		return DSSH_ERROR_TOOLONG;
 	buf[0] = 0;
 	size_t pos = 0;
+	bool kex_names = head != NULL && head == gconf.kex_head;
 	int ret;
 	if (filter == NULL) {
 		for (void *node = head; node != NULL; node = next(node)) {
 			ret = append_registered_name(node, name_offset, buf, bufsz, &pos, hostkeys);
+			/* Prefer the RFC name, then offer its alias before the next method. */
+			if (ret == 0 && kex_names)
+				ret = append_kex_alias(node, buf, bufsz, &pos);
 			if (ret < 0)
 				return ret;
 		}
@@ -3167,10 +3272,18 @@ build_namelist_inner(void *head, size_t name_offset, dssh_registry_next next,
 		size_t offset = 0;
 		while (next_name(names, &offset, &name)) {
 			const char *text = (const char *)name.data;
-			void *node = find_node_by_name(head, name_offset, next, text, name.len);
-			if (node == NULL)
-				continue;
-			ret = append_registered_name(node, name_offset, buf, bufsz, &pos, hostkeys);
+			if (kex_names) {
+				struct kex_match match = find_kex(text, name.len);
+				if (match.method == NULL)
+					continue;
+				ret = append_name(match.wire_name, buf, bufsz, &pos);
+			}
+			else {
+				void *node = find_node_by_name(head, name_offset, next, text, name.len);
+				if (node == NULL)
+					continue;
+				ret = append_registered_name(node, name_offset, buf, bufsz, &pos, hostkeys);
+			}
 			if (ret < 0)
 				return ret;
 		}
@@ -3351,7 +3464,7 @@ publish_peer_languages(struct dssh_session_s *sess, const struct dssh_name_list 
 
 /* Build the complete offer directly in its retained transcript buffer. */
 static int
-build_kexinit_packet(struct dssh_session_s *sess, uint8_t **buf_out, size_t *pos_out)
+build_kexinit_packet(struct dssh_session_s *sess, uint8_t **buf_out, size_t *pos_out, const char **detail)
 {
 	size_t bufsz = tx_payload_capacity(sess);
 	uint8_t *buf = malloc(bufsz);
@@ -3370,16 +3483,17 @@ build_kexinit_packet(struct dssh_session_s *sess, uint8_t **buf_out, size_t *pos
 		return ret;
 	}
 	pos += DSSH_KEXINIT_COOKIE_SIZE;
-#define OFFER(head, type, suffix, filter, hostkeys) \
+#define OFFER(head, type, suffix, filter, hostkeys, category) \
 	do { \
 		ret = append_registry_namelist(buf, bufsz, &pos, (head), offsetof(type, name), registry_next_##suffix, (filter), (hostkeys)); \
 		if (ret < 0) { \
+			*detail = "building the local " category " list"; \
 			free(buf); \
 			return ret; \
 		} \
 	} while (0)
 	size_t initial_only = 0;
-	OFFER(gconf.kex_head, struct dssh_kex_s, kex, sess->kex_filter, false);
+	OFFER(gconf.kex_head, struct dssh_kex_s, kex, sess->kex_filter, false, "key exchange");
 	if (sess->trans.session_id == NULL) {
 		const char *indicator = sess->trans.client ? "ext-info-c" : "ext-info-s";
 		size_t length = strlen(indicator);
@@ -3402,13 +3516,13 @@ build_kexinit_packet(struct dssh_session_s *sess, uint8_t **buf_out, size_t *pos
 		uint32_t wire_length = (uint32_t)list_length;
 		DSSH_PUT_U32(wire_length, buf, &prefix);
 	}
-	OFFER(gconf.key_algo_head, struct dssh_key_algo_s, key_algo, sess->key_algo_filter, !sess->trans.client);
-	OFFER(gconf.enc_head, struct dssh_enc_s, enc, sess->enc_filter, false);
-	OFFER(gconf.enc_head, struct dssh_enc_s, enc, sess->enc_filter, false);
-	OFFER(gconf.mac_head, struct dssh_mac_s, mac, sess->mac_filter, false);
-	OFFER(gconf.mac_head, struct dssh_mac_s, mac, sess->mac_filter, false);
-	OFFER(gconf.comp_head, struct dssh_comp_s, comp, sess->comp_filter, false);
-	OFFER(gconf.comp_head, struct dssh_comp_s, comp, sess->comp_filter, false);
+	OFFER(gconf.key_algo_head, struct dssh_key_algo_s, key_algo, sess->key_algo_filter, !sess->trans.client, "host key");
+	OFFER(gconf.enc_head, struct dssh_enc_s, enc, sess->enc_filter, false, "cipher");
+	OFFER(gconf.enc_head, struct dssh_enc_s, enc, sess->enc_filter, false, "cipher");
+	OFFER(gconf.mac_head, struct dssh_mac_s, mac, sess->mac_filter, false, "MAC");
+	OFFER(gconf.mac_head, struct dssh_mac_s, mac, sess->mac_filter, false, "MAC");
+	OFFER(gconf.comp_head, struct dssh_comp_s, comp, sess->comp_filter, false, "compression");
+	OFFER(gconf.comp_head, struct dssh_comp_s, comp, sess->comp_filter, false, "compression");
 #undef OFFER
 	size_t rekey_prefix = pos - initial_only;
 	ret = append_language_fields(sess, buf, bufsz, &pos);
@@ -3451,7 +3565,7 @@ receive_peer_kexinit(struct dssh_session_s *sess)
 		/* Only an established session can have in-flight messages from
 		 * before a rekey. Initial KEX must not populate the replay queue. */
 		if (sess->trans.session_id == NULL)
-			return DSSH_ERROR_PARSE;
+			return dssh_rx_error(sess, DSSH_ERROR_PARSE, "expected SSH_MSG_KEXINIT from peer");
 		res = queue_rekey_packet(sess, msg_type, peer_payload, peer_len);
 		if (res < 0)
 			return res;
@@ -3537,7 +3651,7 @@ negotiate_algorithms(struct dssh_session_s *sess,
 	const struct dssh_name_list *client = sess->trans.client ? ours : peer;
 	const struct dssh_name_list *server = sess->trans.client ? peer : ours;
 	if (list_has_text(peer[0], sess->trans.client ? "ext-info-c" : "ext-info-s"))
-		return DSSH_ERROR_PARSE;
+		return dssh_rx_error(sess, DSSH_ERROR_PARSE, "peer sent the wrong ext-info indicator for its role");
 	if (sess->trans.session_id == NULL) {
 		sess->trans.ext_info_receive = list_has_text(ours[0],
 		    sess->trans.client ? "ext-info-c" : "ext-info-s");
@@ -3545,6 +3659,7 @@ negotiate_algorithms(struct dssh_session_s *sess,
 		    sess->trans.client ? "ext-info-s" : "ext-info-c");
 	}
 	sess->trans.kex_selected = NULL;
+	sess->trans.kex_wire_name = NULL;
 	sess->trans.key_algo_selected = NULL;
 	struct dssh_name_list kex_client = client[0];
 	struct dssh_name_list client_guess, server_guess;
@@ -3557,6 +3672,7 @@ negotiate_algorithms(struct dssh_session_s *sess,
 		kex_client.len = client_guess.len;
 	size_t pos = 0;
 	struct dssh_name_list name;
+	bool common_kex = false;
 	while (next_name(kex_client, &pos, &name)) {
 		const char *text = (const char *)name.data;
 		if ((name.len == DSSH_STRLEN("ext-info-c") && memcmp(text, "ext-info-c", name.len) == 0)
@@ -3567,9 +3683,11 @@ negotiate_algorithms(struct dssh_session_s *sess,
 		}
 		if (sess->kex_filter != NULL && !name_in_filter(text, name.len, sess->kex_filter))
 			continue;
-		dssh_kex kex = find_node_by_name(gconf.kex_head, offsetof(struct dssh_kex_s, name), registry_next_kex, text, name.len);
+		struct kex_match match = find_kex(text, name.len);
+		dssh_kex kex = match.method;
 		if (kex == NULL || !list_has_name(server[0], name))
 			continue;
+		common_kex = true;
 		uint32_t required = 0;
 		if ((kex->flags & DSSH_KEX_FLAG_NEEDS_ENCRYPTION_CAPABLE) != 0)
 			required |= DSSH_KEY_ALGO_FLAG_ENCRYPTION_CAPABLE;
@@ -3578,6 +3696,7 @@ negotiate_algorithms(struct dssh_session_s *sess,
 		dssh_key_algo key = negotiate_key(client[1], server[1], required, sess->key_algo_filter);
 		if (key != NULL) {
 			sess->trans.kex_selected = kex;
+			sess->trans.kex_wire_name = match.wire_name;
 			sess->trans.key_algo_selected = key;
 			break;
 		}
@@ -3591,10 +3710,25 @@ negotiate_algorithms(struct dssh_session_s *sess,
 	SELECT(comp_c2s_selected, 6, gconf.comp_head, struct dssh_comp_s, comp, sess->comp_filter);
 	SELECT(comp_s2c_selected, 7, gconf.comp_head, struct dssh_comp_s, comp, sess->comp_filter);
 #undef SELECT
-	if (sess->trans.kex_selected == NULL || sess->trans.key_algo_selected == NULL
-	    || sess->trans.enc_c2s_selected == NULL || sess->trans.enc_s2c_selected == NULL
-	    || sess->trans.mac_c2s_selected == NULL || sess->trans.mac_s2c_selected == NULL
-	    || sess->trans.comp_c2s_selected == NULL || sess->trans.comp_s2c_selected == NULL) {
+	const char *mismatch = NULL;
+	if (!common_kex)
+		mismatch = "no common key exchange algorithm";
+	else if (sess->trans.key_algo_selected == NULL)
+		mismatch = "no compatible host key algorithm for key exchange";
+	else if (sess->trans.enc_c2s_selected == NULL)
+		mismatch = "no common client-to-server cipher";
+	else if (sess->trans.enc_s2c_selected == NULL)
+		mismatch = "no common server-to-client cipher";
+	else if (sess->trans.mac_c2s_selected == NULL)
+		mismatch = "no common client-to-server MAC";
+	else if (sess->trans.mac_s2c_selected == NULL)
+		mismatch = "no common server-to-client MAC";
+	else if (sess->trans.comp_c2s_selected == NULL)
+		mismatch = "no common client-to-server compression algorithm";
+	else if (sess->trans.comp_s2c_selected == NULL)
+		mismatch = "no common server-to-client compression algorithm";
+	if (mismatch != NULL) {
+		sess->rx_detail = mismatch;
 		ret = transport_disconnect_inner(sess, SSH_DISCONNECT_KEY_EXCHANGE_FAILED, "no common algorithm");
 		return ret < 0 ? ret : DSSH_ERROR_INVALID;
 	}
@@ -3603,7 +3737,7 @@ negotiate_algorithms(struct dssh_session_s *sess,
 		char key_guess[DSSH_ALGO_NAME_MAX + 1];
 		first_name(peer[0], kex_guess, sizeof(kex_guess));
 		first_name(peer[1], key_guess, sizeof(key_guess));
-		if (strcmp(sess->trans.kex_selected->name, kex_guess) != 0
+		if (strcmp(sess->trans.kex_wire_name, kex_guess) != 0
 		    || strcmp(sess->trans.key_algo_selected->name, key_guess) != 0) {
 			uint8_t type;
 			uint8_t *payload;
@@ -3617,11 +3751,11 @@ negotiate_algorithms(struct dssh_session_s *sess,
 }
 
 static int
-prepare_kexinit(struct dssh_session_s *sess)
+prepare_kexinit(struct dssh_session_s *sess, const char **detail)
 {
 	uint8_t *kexinit;
 	size_t   kexinit_sz;
-	int      res = build_kexinit_packet(sess, &kexinit, &kexinit_sz);
+	int      res = build_kexinit_packet(sess, &kexinit, &kexinit_sz, detail);
 
 	if (res < 0)
 		return res;
@@ -3647,11 +3781,11 @@ finish_kexinit(struct dssh_session_s *sess)
 	res = parse_peer_kexinit(sess->trans.peer_kexinit, sess->trans.peer_kexinit_sz, peer_lists,
 	    &peer_first_kex_follows);
 	if (res < 0)
-		return res;
+		return dssh_rx_error(sess, res, "malformed peer offer");
 
 	res = publish_peer_languages(sess, peer_lists);
 	if (res < 0)
-		return res;
+		return dssh_rx_error(sess, res, "saving peer language lists");
 
 	return negotiate_algorithms(sess, peer_lists, peer_first_kex_follows);
 }
@@ -3659,11 +3793,14 @@ finish_kexinit(struct dssh_session_s *sess)
 DSSH_TESTABLE int
 kexinit(struct dssh_session_s *sess)
 {
-	int res = prepare_kexinit(sess);
+	const char *detail = "building the local offer";
+	int res = prepare_kexinit(sess, &detail);
 	if (res < 0)
-		return res;
+		return dssh_rx_error(sess, res, detail);
 	res = send_packet(sess, sess->trans.our_kexinit, sess->trans.our_kexinit_sz, NULL);
-	return res < 0 ? res : finish_kexinit(sess);
+	if (res < 0)
+		return dssh_rx_error(sess, res, "sending the local offer");
+	return finish_kexinit(sess);
 }
 
 /* ================================================================
@@ -3743,7 +3880,7 @@ kex(struct dssh_session_s *sess)
 		res = DSSH_ERROR_INVALID;
 	if (res < 0) {
 		kex_cleanup_state(sess);
-		return res;
+		return dssh_rx_error(sess, res, "initializing the negotiated key exchange method");
 	}
 	if (atomic_load_explicit(&sess->terminate, memory_order_acquire)) {
 		kex_cleanup_state(sess);
@@ -3771,18 +3908,18 @@ kex(struct dssh_session_s *sess)
 	struct dssh_kex_result *out = &sess->trans.kex_result;
 	res = selected->handler(&kctx, out);
 	if (res > 0)
-		res = DSSH_ERROR_INVALID;
+		res = dssh_rx_error(sess, DSSH_ERROR_INVALID, "key exchange handler returned a positive status");
 	if (res == 0 && (out->lease.release == NULL || out->shared_secret.data == NULL
 	    || out->shared_secret.len == 0 || out->shared_secret.len > UINT32_MAX
 	    || out->exchange_hash.data == NULL || out->exchange_hash.len == 0
 	    || out->exchange_hash.len > UINT32_MAX))
-		res = DSSH_ERROR_INVALID;
+		res = dssh_rx_error(sess, DSSH_ERROR_INVALID, "key exchange handler returned an invalid result");
 	if (res == 0) {
 		dssh_hash_ctx *hash_ctx = NULL;
 		size_t digest_len;
 		res = dssh_hash_init(&hash_ctx, selected->hash_name, &digest_len);
 		if (res == 0 && out->exchange_hash.len != digest_len)
-			res = DSSH_ERROR_INVALID;
+			res = dssh_rx_error(sess, DSSH_ERROR_INVALID, "exchange hash has the wrong length");
 		dssh_hash_free(hash_ctx);
 	}
 	if (res == 0 && atomic_load_explicit(&sess->terminate, memory_order_acquire))
@@ -3802,6 +3939,8 @@ static int
 kex_exchange(struct dssh_session_s *sess)
 {
 	int res = kex(sess);
+	if (res < 0 && sess->rx_detail == NULL)
+		sess->rx_detail = sess->trans.kex_wire_name;
 	if (res < 0 && !atomic_load_explicit(&sess->terminate, memory_order_acquire))
 		return transport_disconnect_result(sess, SSH_DISCONNECT_KEY_EXCHANGE_FAILED,
 		    "key exchange failed", res);
@@ -4124,7 +4263,7 @@ derive_and_apply_keys(struct dssh_session_s *sess, const uint8_t *k_mpint, size_
 	int clock_ret = dssh_clock_read(&key_time);
 	if (clock_ret < 0) {
 		kex_release_result(sess);
-		return clock_ret;
+		return dssh_rx_error(sess, clock_ret, "reading the clock for the new keys");
 	}
 
 	const char *hash_name   = sess->trans.kex_selected->hash_name;
@@ -4141,6 +4280,7 @@ derive_and_apply_keys(struct dssh_session_s *sess, const uint8_t *k_mpint, size_
 	uint8_t    *integ_c2s   = NULL;
 	uint8_t    *integ_s2c   = NULL;
 	int         res;
+	const char *detail = "allocating key material";
 
 	iv_c2s    = malloc(enc_bs_c2s > 0 ? enc_bs_c2s : 1);
 	iv_s2c    = malloc(enc_bs_s2c > 0 ? enc_bs_s2c : 1);
@@ -4160,6 +4300,7 @@ derive_and_apply_keys(struct dssh_session_s *sess, const uint8_t *k_mpint, size_
 	const uint8_t *sid    = sess->trans.session_id;
 	size_t         sid_sz = sess->trans.session_id_sz;
 
+	detail = "deriving cipher and MAC keys";
 	res = derive_key(hash_name, k_mpint, k_mpint_sz, H, H_sz, 'A', sid, sid_sz, iv_c2s, enc_bs_c2s);
 	if (res == 0)
 		res = derive_key(hash_name, k_mpint, k_mpint_sz, H, H_sz, 'B', sid, sid_sz, iv_s2c, enc_bs_s2c);
@@ -4210,20 +4351,24 @@ derive_and_apply_keys(struct dssh_session_s *sess, const uint8_t *k_mpint, size_
 	dssh_enc enc_c2s = sess->trans.enc_c2s_selected;
 	dssh_enc enc_s2c = sess->trans.enc_s2c_selected;
 
+	detail = "initializing the client-to-server cipher";
 	res = initialize_enc(enc_c2s, key_c2s, iv_c2s, sess->trans.client,
 	    &sess->trans.enc_c2s_ctx, &sess->trans.enc_c2s_active);
 	if (res < 0)
 		goto keys_cleanup;
+	detail = "initializing the server-to-client cipher";
 	res = initialize_enc(enc_s2c, key_s2c, iv_s2c, !sess->trans.client,
 	    &sess->trans.enc_s2c_ctx, &sess->trans.enc_s2c_active);
 	if (res < 0)
 		goto keys_cleanup;
 
 	/* Initialize MAC contexts */
+	detail = "initializing the client-to-server MAC";
 	res = initialize_mac(sess->trans.mac_c2s_selected, integ_c2s,
 	    &sess->trans.mac_c2s_ctx, &sess->trans.mac_c2s_active);
 	if (res < 0)
 		goto keys_cleanup;
+	detail = "initializing the server-to-client MAC";
 	res = initialize_mac(sess->trans.mac_s2c_selected, integ_s2c,
 	    &sess->trans.mac_s2c_ctx, &sess->trans.mac_s2c_active);
 	if (res < 0)
@@ -4234,6 +4379,7 @@ derive_and_apply_keys(struct dssh_session_s *sess, const uint8_t *k_mpint, size_
 	uint16_t mac_digest_rx = sess->trans.client ? sess->trans.mac_s2c_selected->digest_size
 	                                            : sess->trans.mac_c2s_selected->digest_size;
 
+	detail = "reserving MAC verification buffers";
 	res = reserve_mac_buffers(sess, mac_digest_rx);
 	if (res < 0)
 		goto keys_cleanup;
@@ -4253,6 +4399,8 @@ derive_and_apply_keys(struct dssh_session_s *sess, const uint8_t *k_mpint, size_
 	sess->trans.peer_kexinit_sz = 0;
 
 keys_cleanup:
+	if (res < 0)
+		sess->rx_detail = detail;
 	kex_release_result(sess);
 	cleanse_free(iv_c2s, enc_bs_c2s);
 	cleanse_free(iv_s2c, enc_bs_s2c);
@@ -4280,6 +4428,7 @@ newkeys(struct dssh_session_s *sess)
 		kex_cleanup_state(sess);
 		return res;
 	}
+	const char *detail = "sending SSH_MSG_NEWKEYS";
 	uint8_t newkeys_msg = SSH_MSG_NEWKEYS;
 
 	res = send_packet_inner(sess, &newkeys_msg, 1, NULL);
@@ -4290,16 +4439,20 @@ newkeys(struct dssh_session_s *sess)
 	uint8_t *payload;
 	size_t   payload_len;
 
+	detail = "receiving SSH_MSG_NEWKEYS";
 	res = recv_packet(sess, &msg_type, &payload, &payload_len);
 	if (res < 0)
 		goto newkeys_done;
 	if (msg_type != SSH_MSG_NEWKEYS || payload_len != 1) {
+		detail = msg_type != SSH_MSG_NEWKEYS ? "expected SSH_MSG_NEWKEYS from peer"
+		    : "SSH_MSG_NEWKEYS contains trailing data";
 		res = DSSH_ERROR_PARSE;
 		goto newkeys_done;
 	}
 
 	/* Save session ID on first KEX */
 	if (sess->trans.session_id == NULL) {
+		detail = "saving the session identifier";
 		sess->trans.session_id = malloc(sess->trans.kex_result.exchange_hash.len);
 		if (sess->trans.session_id == NULL) {
 			res = DSSH_ERROR_ALLOC;
@@ -4314,6 +4467,7 @@ newkeys(struct dssh_session_s *sess)
 	uint8_t *k_mpint;
 	size_t   k_mpint_sz;
 
+	detail = "encoding the shared secret for key derivation";
 	res = encode_k_wire(sess->trans.kex_result.shared_secret.data, sess->trans.kex_result.shared_secret.len, k_as_string, &k_mpint,
 	    &k_mpint_sz);
 	if (res < 0)
@@ -4324,6 +4478,7 @@ newkeys(struct dssh_session_s *sess)
 	cleanse_free(k_mpint, k_mpint_sz);
 	if (res < 0)
 		goto newkeys_done;
+	detail = "initializing negotiated compression";
 	res = apply_compression(sess);
 	if (res < 0)
 		goto newkeys_done;
@@ -4332,6 +4487,7 @@ newkeys(struct dssh_session_s *sess)
 	 * producer may have queued work while rekey was in progress, so the
 	 * resize path preserves any live slot payload while replacing its
 	 * backing buffer. */
+	detail = "allocating session transmit buffers";
 	res = alloc_session_slots(sess);
 	if (res < 0)
 		goto newkeys_done;
@@ -4339,6 +4495,7 @@ newkeys(struct dssh_session_s *sess)
 	/* Resize channel slots if demux thread is running (rekey case).
 	 * On initial KEX there are no channels yet. */
 	if (sess->conn_initialized) {
+		detail = "resizing channel transmit buffers";
 		res = resize_channel_slots(sess);
 	}
 	if (res == 0 && initial) {
@@ -4346,11 +4503,15 @@ newkeys(struct dssh_session_s *sess)
 		    ? DSSH_EXT_INFO_INITIAL : DSSH_EXT_INFO_DISABLED;
 		/* Keep exclusive packet-engine ownership: EXT_INFO is the first
 		 * new-key packet, before diagnostics, queued slots or other senders. */
-		if (!sess->trans.client && sess->trans.ext_info_peer)
+		if (!sess->trans.client && sess->trans.ext_info_peer) {
+			detail = "sending SSH_MSG_EXT_INFO";
 			res = send_server_ext_info(sess);
+		}
 	}
 
 newkeys_done:
+	if (res < 0 && sess->rx_detail == NULL)
+		sess->rx_detail = detail;
 	kex_release_result(sess);
 	if (res < 0)
 		kex_cleanup_state(sess);
@@ -4496,6 +4657,7 @@ static void
 transport_cleanup(struct dssh_session_s *sess)
 {
 	kex_cleanup_state(sess);
+	sess->trans.kex_wire_name = NULL;
 	if (sess->trans.kex_selected)
 		sess->trans.kex_selected = NULL;
 	if (sess->trans.key_algo_selected)
@@ -4637,6 +4799,7 @@ dssh_session_init(bool client, size_t max_packet_size)
 	atomic_init(&sess->lifecycle_busy, false);
 	atomic_init(&sess->log_mirror_suppressed, false);
 	atomic_init(&sess->trans.kex_selected, NULL);
+	atomic_init(&sess->trans.kex_wire_name, NULL);
 	atomic_init(&sess->trans.key_algo_selected, NULL);
 	atomic_init(&sess->trans.enc_c2s_selected, NULL);
 	atomic_init(&sess->trans.enc_s2c_selected, NULL);
@@ -4696,7 +4859,7 @@ dssh_session_terminate(struct dssh_session_s *sess)
 		int cause = sess->terminate ? DSSH_ERROR_TERMINATED : DSSH_ERROR_NONE;
 
 		session_set_terminate(sess);
-		dssh_log_termination(sess, cause);
+		dssh_log_termination(sess, cause, NULL);
 		return true;
 	}
 	return false;
@@ -4793,7 +4956,7 @@ dssh_kex_set_ctx(const char *name, void *ctx)
 	 * read concurrently by active sessions during KEX. */
 	if (gconf.used)
 		return DSSH_ERROR_TOOLATE;
-	dssh_kex k = find_kex(name);
+	dssh_kex k = find_kex(name, strlen(name)).method;
 
 	if (k == NULL)
 		return DSSH_ERROR_INIT;
@@ -4939,13 +5102,17 @@ rxline_from_rx(uint8_t *buf, size_t bufsz, size_t *bytes_received, struct dssh_s
 			if (res < 0)
 				return res;
 			have++;
-			if (buf[have - 1] != '\n')
+			if (buf[have - 1] != '\n') {
+				sess->rx_detail = "CR not followed by LF in a peer identification or preamble line";
 				return DSSH_ERROR_PARSE;
+			}
 			*bytes_received = have;
 			return 0;
 		}
-		if (buf[have - 1] == '\n')
+		if (buf[have - 1] == '\n') {
+			sess->rx_detail = "bare LF in a peer identification or preamble line";
 			return DSSH_ERROR_PARSE;
+		}
 	}
 	return DSSH_ERROR_TOOLONG;
 }

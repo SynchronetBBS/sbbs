@@ -1888,7 +1888,7 @@ dssh_add_output_test(dssh_transport_modules_stateless dssh_test_transport "1 pas
 	--exact modules/stateless)
 set_tests_properties(dssh_transport_modules_stateless PROPERTIES
 	ENVIRONMENT "${DSSH_TEST_KEY_ENV}" FIXTURES_REQUIRED dssh_cached_keys)
-foreach(part IN ITEMS grammar bytes bounds setters output)
+foreach(part IN ITEMS diagnostics grammar bytes bounds setters output)
 	add_test(NAME dssh_transport_identification_${part}
 		COMMAND dssh_test_transport --exact identification/${part})
 endforeach()
@@ -3466,8 +3466,9 @@ if(DEUCESSH_TEST_OPENSSH)
 					endforeach()
 				endforeach()
 			endif()
-			foreach(method IN ITEMS curve25519-sha256 diffie-hellman-group-exchange-sha256
-					sntrup761x25519-sha512 mlkem768x25519-sha256
+			foreach(method IN ITEMS curve25519-sha256 curve25519-sha256@libssh.org
+					sntrup761x25519-sha512 sntrup761x25519-sha512@openssh.com
+					diffie-hellman-group-exchange-sha256 mlkem768x25519-sha256
 					diffie-hellman-group14-sha256 diffie-hellman-group16-sha512)
 				foreach(role IN ITEMS client server)
 					set(interop_name dssh_openssh_${form}_${role}_${method})

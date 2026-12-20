@@ -32,6 +32,7 @@
 #include "test_dhgex_provider.h"
 #include "test_comp.h"
 #include "compression_fixture.h"
+#include "log_expectation.h"
 
 
 /* ================================================================
@@ -3155,8 +3156,17 @@ static int
 test_demux_short_payload(void)
 {
 	struct conn_ctx ctx;
-	if (conn_setup(&ctx) < 0)
+	if (conn_setup_mode(&ctx, false) < 0)
 		return TEST_FAIL;
+	struct log_expectation expect = {
+		.level = DSSH_LOG_WARNING, .error = DSSH_ERROR_PARSE,
+		.stage = "SSH_MSG_CHANNEL_CLOSE", .detail = "2 bytes",
+	};
+	ASSERT_OK(dssh_session_set_log_cb(ctx.server, expect_library_log, &expect));
+	ASSERT_OK(dssh_session_set_log_level(ctx.server, DSSH_LOG_WARNING));
+	ASSERT_TRUE(compression_fixture_selected(ctx.client, ctx.server));
+	ASSERT_OK(dssh_session_start(ctx.client));
+	ASSERT_OK(dssh_session_start(ctx.server));
 
 	{
 		uint8_t msg[4];
@@ -3174,8 +3184,7 @@ test_demux_short_payload(void)
 		ASSERT_OK(send_packet(ctx.client, msg, 2, NULL));
 	}
 
-	struct timespec ts = { .tv_sec = 0, .tv_nsec = 10000000 };
-	thrd_sleep(&ts, NULL);
+	ASSERT_TRUE(dssh_test_wait_bool(&expect.matched, true));
 
 	ASSERT_TRUE(ctx.server->demux_running);
 
