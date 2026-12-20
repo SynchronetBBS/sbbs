@@ -1,50 +1,98 @@
 // Redisplay instant messages (telegrams and notifications)
 
+// The most recent batch is shown first. Previous goes back in time (to an
+// older batch) and Next forward, as in the message readers (#364).
+
 require("sbbsdefs.js", 'P_NOATCODES');
 require("key_defs.js", 'KEY_HOME');
 
 var prev_key = console.prev_key;
 var next_key = console.next_key;
-var num = -1;
+var num = -1;   // -1 = the most recent batch (.last.msg), N = .last.N.msg (older as N grows)
 var displayed = 0;
+
+function msg_fname(n)
+{
+	var path = system.data_dir + "msgs/" + format("%04u", user.number) + ".last";
+	if (n >= 0)
+		path += "." + n;
+	return path + ".msg";
+}
+
+// The highest N of the contiguous run of history files (-1 when only the most recent exists)
+function oldest_num()
+{
+	var n = -1;
+	while (file_exists(msg_fname(n + 1)))
+		n++;
+	return n;
+}
+
 loop:
 while (bbs.online && !console.aborted) {
-    var msg = system.data_dir + "msgs/" + format("%04u", user.number) + ".last.msg";
-    if(num >= 0)
-        msg = system.data_dir + "msgs/" + format("%04u", user.number) + ".last." + num + ".msg";
-    console.clear();
-    if(!file_exists(msg))
-        break;
-    var timestamp = system.timestr(file_date(msg));
-    print("\1n\1cInstant messages displayed \1h" + timestamp);
-    console.printfile(msg, P_NOATCODES | P_AUTO_UTF8);
+	var msg = msg_fname(num);
+	console.clear();
+	if (!file_exists(msg))
+		break;
+	var oldest = oldest_num();
+	var timestamp = system.timestr(file_date(msg));
+	print("\1n\1cInstant messages displayed \1h" + timestamp
+		+ " \1n\1c(" + (num + 2) + "/" + (oldest + 2) + ")");
+	console.printfile(msg, P_NOATCODES | P_AUTO_UTF8 | P_WORDWRAP | P_OPENCLOSE);
 	++displayed;
-    console.cmd_keys = "R" + prev_key + next_key;
-    console.mnemonics("\r\n~@Quit@, ~Recent, ~@Previous@ or [~@Next@]: ");
-    switch(console.getkeys("\b-+[]\x02\x1e\x0a\x1d\x06R" + prev_key + next_key + "\r" + console.quit_key, 0)) {
-        case 'R':
-        case KEY_HOME:
-            num = -1;
-            break;
-        case prev_key:
-        case '\b':
-        case '-':
-        case '[':
-        case KEY_UP:
-        case KEY_LEFT:
-            if(num >=0)
-                num--;
-            else
-                console.beep();
-            break;
-        case console.quit_key:
-            break loop;
-        default:
-            num++;
-            break;
-    }
+	var has_older = num < oldest;
+	var has_newer = num >= 0;
+	// Only the moves possible from here are offered (and lightbarred), with
+	// [Previous] the default, else [Quit]
+	var cmds = [has_older ? "~@Quit@" : "[~@Quit@]"];
+	if (num > 0)
+		cmds.push("~Recent");
+	if (has_newer)
+		cmds.push("~@Next@");
+	if (has_older)
+		cmds.push("[~@Previous@]");
+	var prompt = "\r\n" + cmds.join(", ");
+	if (cmds.length > 1)
+		prompt = prompt.replace(/, ([^,]*)$/, " or $1");
+	prompt += ": ";
+	console.cmd_keys = "R" + prev_key + next_key;
+	console.mnemonics(prompt);
+	// Left and Right are left out so they move the lightbar among the command words
+	switch (console.getkeys("\b-+[]" + KEY_HOME + KEY_UP + KEY_DOWN + "R"
+		+ prev_key + next_key + "\r" + console.quit_key, 0)) {
+		case 'R':
+		case KEY_HOME:
+			num = -1;
+			break;
+		case '\r':  // the default: Previous, else Quit
+			if (!has_older)
+				break loop;
+			// Fall-through
+		case prev_key:
+		case '\b':
+		case '-':
+		case '[':
+		case KEY_UP:
+			if (has_older)
+				num++;
+			else
+				console.beep();
+			break;
+		case next_key:
+		case '+':
+		case ']':
+		case KEY_DOWN:
+			if (has_newer)
+				num--;
+			else
+				console.beep();
+			break;
+		case console.quit_key:
+		default:
+			break loop;
+	}
 }
 console.cmd_keys = "";
-if(!displayed)
+if (!displayed)
 	writeln("Sorry, no messages.");
 displayed;
