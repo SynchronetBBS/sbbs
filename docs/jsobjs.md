@@ -1,6 +1,6 @@
 # Synchronet JavaScript Object Model Reference
 
-Generated for **Synchronet v3.22a**, master/b3a657febb (Dec 18 2026 02:40)
+Generated for **Synchronet v3.22a**, master/db56e2d2b2 (Dec 20 2026 04:38)
 
 - Property and method version numbers (when available) indicate the Synchronet version when the item was added or modified.
 - Optional method arguments are specified in `[brackets]` in the usage.
@@ -807,6 +807,7 @@ Global system-related properties and methods
 - `nodes` (number, read-only, v3.10): Total number of Terminal Server nodes
 - `last_node` (number, read-only, v3.10, also `lastnode`): Last displayable node number
 - `mqtt_enabled` (boolean, read-only, v3.20): MQTT support (connection to MQTT broker) is enabled
+- `lightbar_sounds` (boolean, read-only, v3.22): Lightbars play the `Lightbar*Sound` text strings' sounds
 - `newuser_password` (string, read-only, v3.10): New user password (NUP, optional)
 - `newuser_magic_word` (string, read-only, v3.10): New user magic word (optional)
 - `newuser_level` (number, read-only, v3.10): New user security level
@@ -874,6 +875,8 @@ Global system-related properties and methods
 - `os_version` (string, read-only, v3.10): Operating system version information
 - `fido_addr_list` (array, read-only, v3.12): Array of FidoNet Technology Network (FTN) addresses associated with this system
 - `inet_domain_list` (array, read-only, v3.22): Array of this system's Internet domain names and patterns (read-only): the first element is the system's primary Internet address (*inet_addr*), followed by the configured additional domains in order; use `system.findstr(system.inet_domain_list, host)` to check whether a host name is one of this system's domains, and `User.can_send_from_domain()` to check whether a user may send from a domain
+- `shell` (object, read-only, v3.22): Associative array of the configured command shells (read-only), using the internal code (as in `user.command_shell`) as index; the same objects as the elements of *shell_list*
+- `shell_list` (array, read-only, v3.22): Array of the configured command shells (read-only), in configuration order; the same objects as the properties of *shell*
 
 ### Methods
 
@@ -1181,6 +1184,32 @@ Terminal Server node listing
 - `aux` (number, v3.10): Auxiliary value
 - `extaux` (number, v3.10): Extended auxiliary value
 - `dir` (string, read-only, v3.15): Node directory
+
+## system.shell
+
+Since v3.22.
+
+Associative array of the configured command shells (use internal code as index)
+
+### Properties
+
+- `code` (string, read-only, v3.22): Internal code, as in `user.command_shell`
+- `name` (string, read-only, v3.22): Name
+- `ars` (string, read-only, v3.22): Access requirements (see `User.compare_ars()`)
+- `settings` (number, read-only, v3.22): Toggle options (bit-flags)
+
+## system.shell_list
+
+Since v3.22.
+
+Array of the configured command shells
+
+### Properties
+
+- `code` (string, read-only, v3.22): Internal code, as in `user.command_shell`
+- `name` (string, read-only, v3.22): Name
+- `ars` (string, read-only, v3.22): Access requirements (see `User.compare_ars()`)
+- `settings` (number, read-only, v3.22): Toggle options (bit-flags)
 
 ## server
 
@@ -2342,7 +2371,7 @@ Returns `false` if the terminal's palette cannot be changed.
 Returns `boolean`. Since v3.22.
 
 Pulse one of the terminal's 16 colors (see `palette`) while waiting for a key, from full brightness to about a third and back, once every *milliseconds*. *color* is a foreground color as an attribute string, as in `ctrl/attr.ini` (e.g. `"HM"` for bright magenta), or a number (0-15). Every character on screen in that color pulses. A clear screen stops the pulse, as does `pulse(false)`.\
-Without a *color* (or with `true`), picks a color that isn't on the screen (bright colors first), switches the text to it and pulses it, as `@PULSE@` does, and returns that color (attribute number), or `false` if every color is in use. With `"next"`, does the same but tries the colors starting after the one it picked last time, as `@PULSE:NEXT@` does, so successive calls rotate through them. Nothing pulses if the user has turned Animation off.\
+Without a *color* (or with `true`), pulses the text that follows in the current color, as `@PULSE@` does, without pulsing anything else on the screen, and returns the color (attribute number), or `false` if it can't. On a 256-color terminal, the text is drawn in a spare palette entry that looks like the current color; otherwise the text switches to the first color in `ctrl/attr.ini`'s `pulse` list that isn't on the screen (bright colors first). With `"unused"`, uses a color from that list (as `@PULSE:UNUSED@` does); with `"next"`, does the same but starts after the color it picked last time, as `@PULSE:NEXT@` does, so successive calls rotate through them. Nothing pulses if the user has turned Animation off.\
 Returns `false` if the terminal's palette cannot be changed.
 
 #### `marquee(text [,width] [,milliseconds=150] [,hold=1000] [,bounce=false | style])`

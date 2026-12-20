@@ -4,12 +4,12 @@
  "generator": "jsdocdump",
  "sbbs_version": "3.22a",
  "git_branch": "master",
- "git_hash": "b3a657febb",
- "git_date": "Dec 18 2026 02:40",
+ "git_hash": "db56e2d2b2",
+ "git_date": "Dec 20 2026 04:38",
  "libraries": [
   {
    "name": "libsbbs",
-   "objects": 76
+   "objects": 78
   },
   {
    "name": "websrvr",
@@ -3467,6 +3467,15 @@
      "type": "boolean"
     },
     {
+     "name": "lightbar_sounds",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": false,
+     "ver": 32200,
+     "desc": "Lightbars play the `Lightbar*Sound` text strings' sounds",
+     "type": "boolean"
+    },
+    {
      "name": "newuser_password",
      "readonly": true,
      "enumerable": true,
@@ -4067,6 +4076,24 @@
      "doc_only": true,
      "ver": 32200,
      "desc": "Array of this system's Internet domain names and patterns (read-only): the first element is the system's primary Internet address (*inet_addr*), followed by the configured additional domains in order; use `system.findstr(system.inet_domain_list, host)` to check whether a host name is one of this system's domains, and `User.can_send_from_domain()` to check whether a user may send from a domain",
+     "type": "array"
+    },
+    {
+     "name": "shell",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": true,
+     "ver": 32200,
+     "desc": "Associative array of the configured command shells (read-only), using the internal code (as in `user.command_shell`) as index; the same objects as the elements of *shell_list*",
+     "type": "object"
+    },
+    {
+     "name": "shell_list",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": true,
+     "ver": 32200,
+     "desc": "Array of the configured command shells (read-only), in configuration order; the same objects as the properties of *shell*",
      "type": "array"
     }
    ],
@@ -5370,6 +5397,104 @@
      "ver": 31500,
      "desc": "Node directory",
      "type": "string"
+    }
+   ],
+   "methods": [],
+   "constants": []
+  },
+  {
+   "name": "system.shell",
+   "desc": "Associative array of the configured command shells (use internal code as index)",
+   "ver": 32200,
+   "kind": "object",
+   "ctor": null,
+   "desc_slots": 0,
+   "desc_array": 0,
+   "properties": [
+    {
+     "name": "code",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": true,
+     "ver": 32200,
+     "desc": "Internal code, as in `user.command_shell`",
+     "type": "string"
+    },
+    {
+     "name": "name",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": true,
+     "ver": 32200,
+     "desc": "Name",
+     "type": "string"
+    },
+    {
+     "name": "ars",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": true,
+     "ver": 32200,
+     "desc": "Access requirements (see `User.compare_ars()`)",
+     "type": "string"
+    },
+    {
+     "name": "settings",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": true,
+     "ver": 32200,
+     "desc": "Toggle options (bit-flags)",
+     "type": "number"
+    }
+   ],
+   "methods": [],
+   "constants": []
+  },
+  {
+   "name": "system.shell_list",
+   "desc": "Array of the configured command shells",
+   "ver": 32200,
+   "kind": "array",
+   "ctor": null,
+   "desc_slots": 0,
+   "desc_array": 0,
+   "properties": [
+    {
+     "name": "code",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": true,
+     "ver": 32200,
+     "desc": "Internal code, as in `user.command_shell`",
+     "type": "string"
+    },
+    {
+     "name": "name",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": true,
+     "ver": 32200,
+     "desc": "Name",
+     "type": "string"
+    },
+    {
+     "name": "ars",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": true,
+     "ver": 32200,
+     "desc": "Access requirements (see `User.compare_ars()`)",
+     "type": "string"
+    },
+    {
+     "name": "settings",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": true,
+     "ver": 32200,
+     "desc": "Toggle options (bit-flags)",
+     "type": "number"
     }
    ],
    "methods": [],
@@ -10522,7 +10647,7 @@
        }
       ]
      ],
-     "desc": "Pulse one of the terminal's 16 colors (see `palette`) while waiting for a key, from full brightness to about a third and back, once every *milliseconds*. *color* is a foreground color as an attribute string, as in `ctrl/attr.ini` (e.g. `\"HM\"` for bright magenta), or a number (0-15). Every character on screen in that color pulses. A clear screen stops the pulse, as does `pulse(false)`.\\\nWithout a *color* (or with `true`), picks a color that isn't on the screen (bright colors first), switches the text to it and pulses it, as `@PULSE@` does, and returns that color (attribute number), or `false` if every color is in use. With `\"next\"`, does the same but tries the colors starting after the one it picked last time, as `@PULSE:NEXT@` does, so successive calls rotate through them. Nothing pulses if the user has turned Animation off.\\\nReturns `false` if the terminal's palette cannot be changed.",
+     "desc": "Pulse one of the terminal's 16 colors (see `palette`) while waiting for a key, from full brightness to about a third and back, once every *milliseconds*. *color* is a foreground color as an attribute string, as in `ctrl/attr.ini` (e.g. `\"HM\"` for bright magenta), or a number (0-15). Every character on screen in that color pulses. A clear screen stops the pulse, as does `pulse(false)`.\\\nWithout a *color* (or with `true`), pulses the text that follows in the current color, as `@PULSE@` does, without pulsing anything else on the screen, and returns the color (attribute number), or `false` if it can't. On a 256-color terminal, the text is drawn in a spare palette entry that looks like the current color; otherwise the text switches to the first color in `ctrl/attr.ini`'s `pulse` list that isn't on the screen (bright colors first). With `\"unused\"`, uses a color from that list (as `@PULSE:UNUSED@` does); with `\"next\"`, does the same but starts after the color it picked last time, as `@PULSE:NEXT@` does, so successive calls rotate through them. Nothing pulses if the user has turned Animation off.\\\nReturns `false` if the terminal's palette cannot be changed.",
      "ver": 32200
     },
     {

@@ -29,6 +29,16 @@
 <li class="sec"><a href="#system.node_list-properties">Properties</a></li>
 </ul>
 </li>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle system.shell"></button><a href="#system.shell">system.shell object</a>
+<ul>
+<li class="sec"><a href="#system.shell-properties">Properties</a></li>
+</ul>
+</li>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle system.shell_list"></button><a href="#system.shell_list">system.shell_list array</a>
+<ul>
+<li class="sec"><a href="#system.shell_list-properties">Properties</a></li>
+</ul>
+</li>
 </ul>
 </li>
 <li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle server"></button><a href="#server">server object</a>
@@ -710,6 +720,16 @@
 <li class="sec"><a href="#system.node_list-properties">Properties</a></li>
 </ul>
 </li>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle system.shell"></button><a href="#system.shell">system.shell object</a>
+<ul>
+<li class="sec"><a href="#system.shell-properties">Properties</a></li>
+</ul>
+</li>
+<li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle system.shell_list"></button><a href="#system.shell_list">system.shell_list array</a>
+<ul>
+<li class="sec"><a href="#system.shell_list-properties">Properties</a></li>
+</ul>
+</li>
 <li class="collapsed"><button type="button" class="tg" aria-expanded="false" aria-label="Toggle system.stats"></button><a href="#system.stats">system.stats object</a>
 <ul>
 <li class="sec"><a href="#system.stats-properties">Properties</a></li>
@@ -775,7 +795,7 @@
 </ul>
 </nav>
 <main><h1>Synchronet JavaScript Object Model Reference</h1>
-<p>Generated for <b>Synchronet v3.22a</b>, master/b3a657febb (Dec 18 2026 02:40)</p>
+<p>Generated for <b>Synchronet v3.22a</b>, master/db56e2d2b2 (Dec 20 2026 04:38)</p>
 <ul class="legend"><li>Property and method version numbers (when available) in the Since columns indicate the Synchronet version when the item was added or modified.<li>Optional method arguments are specified in <tt>[brackets]</tt> in the usage.<li>Method argument <i>types</i> (e.g. bool, string, number, object), when significant, are specified in <tt><i>italics</i></tt> in the usage.<li>Methods documented as returning 'void' will always return <tt>undefined</tt>.<li>Methods documented as returning 'undefined' may return one of multiple value types.</ul>
 <section><a name="global_object"></a><a name="global_class"></a><a name="global_array"></a><h2 id="global">global object <span class="since">(since v3.10)</span></h2>
 <p>Top-level functions and properties (common to all servers, services, and <i>JSexec</i>)</p>
@@ -970,6 +990,7 @@
 <tr><td><tt>nodes</tt></td><td>number</td><td class="ro">&bull;</td><td>v3.10</td><td>Total number of Terminal Server nodes</td></tr>
 <tr><td><tt>last_node</tt><br><span class="also">also <tt>lastnode</tt></span></td><td>number</td><td class="ro">&bull;</td><td>v3.10</td><td>Last displayable node number</td></tr>
 <tr><td><tt>mqtt_enabled</tt></td><td>boolean</td><td class="ro">&bull;</td><td>v3.20</td><td>MQTT support (connection to MQTT broker) is enabled</td></tr>
+<tr><td><tt>lightbar_sounds</tt></td><td>boolean</td><td class="ro">&bull;</td><td>v3.22</td><td>Lightbars play the <tt>Lightbar*Sound</tt> text strings' sounds</td></tr>
 <tr><td><tt>newuser_password</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.10</td><td>New user password (NUP, optional)</td></tr>
 <tr><td><tt>newuser_magic_word</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.10</td><td>New user magic word (optional)</td></tr>
 <tr><td><tt>newuser_level</tt></td><td>number</td><td class="ro">&bull;</td><td>v3.10</td><td>New user security level</td></tr>
@@ -1037,6 +1058,8 @@
 <tr><td><tt>os_version</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.10</td><td>Operating system version information</td></tr>
 <tr><td><tt>fido_addr_list</tt></td><td>array</td><td class="ro">&bull;</td><td>v3.12</td><td>Array of FidoNet Technology Network (FTN) addresses associated with this system</td></tr>
 <tr><td><tt>inet_domain_list</tt></td><td>array</td><td class="ro">&bull;</td><td>v3.22</td><td>Array of this system's Internet domain names and patterns (read-only): the first element is the system's primary Internet address (<i>inet_addr</i>), followed by the configured additional domains in order; use <tt>system.findstr(system.inet_domain_list, host)</tt> to check whether a host name is one of this system's domains, and <tt>User.can_send_from_domain()</tt> to check whether a user may send from a domain</td></tr>
+<tr><td><tt>shell</tt></td><td>object</td><td class="ro">&bull;</td><td>v3.22</td><td>Associative array of the configured command shells (read-only), using the internal code (as in <tt>user.command_shell</tt>) as index; the same objects as the elements of <i>shell_list</i></td></tr>
+<tr><td><tt>shell_list</tt></td><td>array</td><td class="ro">&bull;</td><td>v3.22</td><td>Array of the configured command shells (read-only), in configuration order; the same objects as the properties of <i>shell</i></td></tr>
 </table>
 <a name="system_object_methods"></a><a name="system_class_methods"></a><a name="system_array_methods"></a><h3 id="system-methods">Methods</h3><table><tr><th>Name</th><th>Returns</th><th>Usage</th><th>Since</th><th>Description</th></tr>
 <tr><td><tt>username</tt></td><td>string</td><td><tt>system.username(user_number [,empty_if_deleted=false])</tt></td><td>v3.11</td><td>Return name of user in specified user record <i>number</i>, or empty string if not found. A deleted user's record returns <tt>DELETED USER</tt>, or an empty string if <i>empty_if_deleted</i> is <tt>true</tt> (<i>empty_if_deleted</i> argument added in v3.22)</td></tr>
@@ -1120,6 +1143,24 @@
 <tr><td><tt>aux</tt></td><td>number</td><td class="ro"></td><td>v3.10</td><td>Auxiliary value</td></tr>
 <tr><td><tt>extaux</tt></td><td>number</td><td class="ro"></td><td>v3.10</td><td>Extended auxiliary value</td></tr>
 <tr><td><tt>dir</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.15</td><td>Node directory</td></tr>
+</table>
+</section>
+<section><a name="system.shell_object"></a><a name="system.shell_class"></a><a name="system.shell_array"></a><h2 id="system.shell">system.shell object <span class="since">(since v3.22)</span></h2>
+<p>Associative array of the configured command shells (use internal code as index)</p>
+<a name="system.shell_object_properties"></a><a name="system.shell_class_properties"></a><a name="system.shell_array_properties"></a><h3 id="system.shell-properties">Properties (all read-only)</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
+<tr><td><tt>code</tt></td><td>string</td><td>v3.22</td><td>Internal code, as in <tt>user.command_shell</tt></td></tr>
+<tr><td><tt>name</tt></td><td>string</td><td>v3.22</td><td>Name</td></tr>
+<tr><td><tt>ars</tt></td><td>string</td><td>v3.22</td><td>Access requirements (see <tt>User.compare_ars()</tt>)</td></tr>
+<tr><td><tt>settings</tt></td><td>number</td><td>v3.22</td><td>Toggle options (bit-flags)</td></tr>
+</table>
+</section>
+<section><a name="system.shell_list_object"></a><a name="system.shell_list_class"></a><a name="system.shell_list_array"></a><h2 id="system.shell_list">system.shell_list array <span class="since">(since v3.22)</span></h2>
+<p>Array of the configured command shells</p>
+<a name="system.shell_list_object_properties"></a><a name="system.shell_list_class_properties"></a><a name="system.shell_list_array_properties"></a><h3 id="system.shell_list-properties">Properties (all read-only)</h3><table><tr><th>Name</th><th>Type</th><th>Since</th><th>Description</th></tr>
+<tr><td><tt>code</tt></td><td>string</td><td>v3.22</td><td>Internal code, as in <tt>user.command_shell</tt></td></tr>
+<tr><td><tt>name</tt></td><td>string</td><td>v3.22</td><td>Name</td></tr>
+<tr><td><tt>ars</tt></td><td>string</td><td>v3.22</td><td>Access requirements (see <tt>User.compare_ars()</tt>)</td></tr>
+<tr><td><tt>settings</tt></td><td>number</td><td>v3.22</td><td>Toggle options (bit-flags)</td></tr>
 </table>
 </section>
 <section><a name="server_object"></a><a name="server_class"></a><a name="server_array"></a><h2 id="server">server object <span class="since">(since v3.10)</span></h2>
@@ -1493,7 +1534,7 @@
 <tr><td><tt>beep</tt></td><td>void</td><td><tt>console.beep([count=1])</tt></td><td>v3.11</td><td>Beep for <i>count</i> number of times (default count is 1)</td></tr>
 <tr><td><tt>fade_out</tt></td><td>boolean</td><td><tt>console.fade_out([milliseconds=500])</tt></td><td>v3.22</td><td>Fade the terminal's 16 colors to black, by changing its palette (see <tt>palette</tt>). Draw the next screen and then call <tt>fade_in()</tt>; the colors are also restored before waiting for a key.<br>Returns <tt>false</tt> if the terminal's palette cannot be changed, or the user has turned Animation off.</td></tr>
 <tr><td><tt>fade_in</tt></td><td>boolean</td><td><tt>console.fade_in([milliseconds=500])</tt></td><td>v3.22</td><td>Fade the terminal's 16 colors in from black (after <tt>fade_out()</tt>), to the colors the user's terminal had at logon (at once if the user has turned Animation off).<br>Returns <tt>false</tt> if the terminal's palette cannot be changed.</td></tr>
-<tr><td><tt>pulse</tt></td><td>boolean</td><td><tt>console.pulse([color] [,milliseconds=1500])</tt></td><td>v3.22</td><td>Pulse one of the terminal's 16 colors (see <tt>palette</tt>) while waiting for a key, from full brightness to about a third and back, once every <i>milliseconds</i>. <i>color</i> is a foreground color as an attribute string, as in <tt>ctrl/attr.ini</tt> (e.g. <tt>"HM"</tt> for bright magenta), or a number (0-15). Every character on screen in that color pulses. A clear screen stops the pulse, as does <tt>pulse(false)</tt>.<br>Without a <i>color</i> (or with <tt>true</tt>), picks a color that isn't on the screen (bright colors first), switches the text to it and pulses it, as <tt>@PULSE@</tt> does, and returns that color (attribute number), or <tt>false</tt> if every color is in use. With <tt>"next"</tt>, does the same but tries the colors starting after the one it picked last time, as <tt>@PULSE:NEXT@</tt> does, so successive calls rotate through them. Nothing pulses if the user has turned Animation off.<br>Returns <tt>false</tt> if the terminal's palette cannot be changed.</td></tr>
+<tr><td><tt>pulse</tt></td><td>boolean</td><td><tt>console.pulse([color] [,milliseconds=1500])</tt></td><td>v3.22</td><td>Pulse one of the terminal's 16 colors (see <tt>palette</tt>) while waiting for a key, from full brightness to about a third and back, once every <i>milliseconds</i>. <i>color</i> is a foreground color as an attribute string, as in <tt>ctrl/attr.ini</tt> (e.g. <tt>"HM"</tt> for bright magenta), or a number (0-15). Every character on screen in that color pulses. A clear screen stops the pulse, as does <tt>pulse(false)</tt>.<br>Without a <i>color</i> (or with <tt>true</tt>), pulses the text that follows in the current color, as <tt>@PULSE@</tt> does, without pulsing anything else on the screen, and returns the color (attribute number), or <tt>false</tt> if it can't. On a 256-color terminal, the text is drawn in a spare palette entry that looks like the current color; otherwise the text switches to the first color in <tt>ctrl/attr.ini</tt>'s <tt>pulse</tt> list that isn't on the screen (bright colors first). With <tt>"unused"</tt>, uses a color from that list (as <tt>@PULSE:UNUSED@</tt> does); with <tt>"next"</tt>, does the same but starts after the color it picked last time, as <tt>@PULSE:NEXT@</tt> does, so successive calls rotate through them. Nothing pulses if the user has turned Animation off.<br>Returns <tt>false</tt> if the terminal's palette cannot be changed.</td></tr>
 <tr><td><tt>marquee</tt></td><td>boolean</td><td><tt>console.marquee(text [,width] [,milliseconds=150] [,hold=1000] [,bounce=false | style])</tt></td><td>v3.22</td><td>Display <i>text</i> (which may contain Ctrl-A attribute codes) in a field <i>width</i> columns wide at the cursor (default: to the end of the line), scrolling it right to left, one column every <i>milliseconds</i>, while waiting for a key, as the <tt>@MARQ@</tt> @-code does. Each time the start of the text is at the left of the field, it stays there for <i>hold</i> milliseconds. With <i>bounce</i> <tt>true</tt> (or <i>style</i> <tt>"bounce"</tt>), the text slides back and forth between its start and its end instead, staying at each for <i>hold</i> milliseconds, as the <tt>@BOUNCE@</tt> @-code does. With <i>style</i> <tt>"ticker"</tt>, the text scrolls out of the field before it comes back in at the right, as the <tt>@TICKER@</tt> @-code does. <i>bounce</i> or <i>style</i> can be given in any position after <i>text</i> (e.g. <tt>marquee(text, true)</tt> or <tt>marquee(text, 40, "ticker")</tt>). Text shorter than the field scrolls through it the same way, followed by blanks to the field's width, or when bouncing, slides back and forth between the field's edges, staying at each for <i>hold</i> milliseconds. Text exactly as wide as the field never moves. A clear screen ends the scrolling, as does scrolling the field off the screen, printing over it, or <tt>marquee(false)</tt>.<br>Returns <tt>true</tt> if the text moves: it is not exactly as wide as the field, and the terminal can move its cursor (ANSI or PETSCII) at 9600 bps or faster, and the user hasn't turned Animation off.</td></tr>
 <tr><td><tt>glint_start</tt></td><td>boolean</td><td><tt>console.glint_start()</tt></td><td>v3.22</td><td>Start recording the characters printed at the cursor, to glint them with <tt>glint_end()</tt>, as the <tt>@GLINT@</tt> @-code does.<br>Returns <tt>false</tt> if a recording is already under way.</td></tr>
 <tr><td><tt>glint_end</tt></td><td>boolean</td><td><tt>console.glint_end([milliseconds=60] [,hold=3000] [,attr])</tt></td><td>v3.22</td><td>End the recording <tt>glint_start()</tt> began: while waiting for a key, a highlight in color <i>attr</i> (a number, or attribute letters as in <tt>attr.ini</tt>, e.g. <tt>"YH"</tt>; default: <tt>glint_attr</tt>, or bright white) then moves across the characters printed, one every <i>milliseconds</i>, every <i>hold</i> milliseconds. The glint ends as a marquee does.<br>Returns <tt>true</tt> if the characters glint: they were printed on one row, a column each, and the terminal can move its cursor (ANSI or PETSCII) at 9600 bps or faster, and the user hasn't turned Animation off.</td></tr>
