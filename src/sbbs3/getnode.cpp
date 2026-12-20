@@ -255,7 +255,7 @@ bool sbbs_t::getnmsg(bool clearline)
 		term->clearline();
 	else
 		term->cond_newline();
-	putmsg(buf, P_NOATCODES);
+	putmsg(buf, P_NOATCODES | P_WORDWRAP);
 	free(buf);
 
 	return retval == 0;
@@ -341,7 +341,7 @@ bool sbbs_t::getsmsg(int usernumber, bool clearline)
 		term->clearline();
 	else
 		term->cond_newline();
-	putmsg(buf, P_NOATCODES | P_AUTO_UTF8);
+	putmsg(buf, P_NOATCODES | P_AUTO_UTF8 | P_WORDWRAP);
 	free(buf);
 
 	return true;
