@@ -17,10 +17,11 @@ struct identification_io {
 static int
 identification_tx(uint8_t *buf, size_t size, dssh_session sess, void *data)
 {
-	(void)sess;
 	struct identification_io *io = data;
 	io->tx_calls++;
-	io->callback_input_valid = io->callback_input_valid && size >= 10 && size <= 255
+	io->callback_input_valid = io->callback_input_valid
+	    && dssh_transport_get_local_version(sess) == NULL
+	    && dssh_session_get_disconnect_reason(sess) == 0 && size >= 10 && size <= 255
 	    && memcmp(buf, "SSH-2.0-", 8) == 0 && buf[size - 2] == '\r' && buf[size - 1] == '\n';
 	if (size <= sizeof(io->emitted)) {
 		memcpy(io->emitted, buf, size);
@@ -257,7 +258,7 @@ identification_emit_case(const char *software, const char *comment, size_t expec
 	size_t length = strlen(selected);
 	bool valid = dssh_buffer_has(sizeof(expected), pos, length);
 	if (software == NULL)
-		valid = valid && length >= 9 && memcmp(selected, "DeuceSSH_", 9) == 0;
+		valid = valid && strcmp(selected, "DeuceSSH_" DSSH_VERSION_STRING) == 0;
 	if (valid) {
 		memcpy(&expected[pos], selected, length);
 		pos += length;
@@ -285,7 +286,9 @@ identification_emit_case(const char *software, const char *comment, size_t expec
 	ret = dssh_session_set_cbdata(sess, &io, &io, &io, &io);
 	if (ret == 0)
 		ret = version_tx(sess);
+	const char *local = dssh_transport_get_local_version(sess);
 	valid = valid && ret == 0 && io.callback_input_valid && io.tx_calls == 1
+	    && local != NULL && memcmp(local, expected, pos - 2) == 0 && local[pos - 2] == 0
 	    && io.emitted_length == pos && (expected_length == 0 || pos == expected_length)
 	    && memcmp(io.emitted, expected, pos) == 0 && sess->trans.id_str_sz == pos - 2
 	    && memcmp(sess->trans.id_str, expected, pos - 2) == 0 && sess->trans.id_str[pos - 2] == 0;
@@ -297,6 +300,7 @@ identification_emit_case(const char *software, const char *comment, size_t expec
 static int
 test_identification_output(void)
 {
+	ASSERT_TRUE(dssh_transport_get_local_version(NULL) == NULL);
 	static const char *invalid[] = { "", "bad-token", "bad token",
 	    "bad\001token", "bad\177token", "bad\200token" };
 	for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); i++) {

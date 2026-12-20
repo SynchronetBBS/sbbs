@@ -10,12 +10,24 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "deucessh-crypto.h"
+#include "base64.h"
 #include "deucessh.h"
 
 #ifdef DSSH_TESTING
  #include "ssh-internal.h"
 #endif
+
+DSSH_PUBLIC const char *
+dssh_crypto_backend(void)
+{
+	return "OpenSSL";
+}
+
+DSSH_PUBLIC const char *
+dssh_crypto_backend_version(void)
+{
+	return OpenSSL_version(OPENSSL_VERSION_STRING);
+}
 
 struct dssh_hash_ctx {
 	EVP_MD_CTX *mdctx;
@@ -235,28 +247,9 @@ dssh_crypto_memcmp(const void *a, const void *b, size_t len)
 	return CRYPTO_memcmp(a, b, len);
 }
 
-DSSH_PUBLIC int
-dssh_base64_encode(const uint8_t *in, size_t len, char *out, size_t outlen)
+DSSH_PRIVATE int
+dssh_base64_encode_inner(const uint8_t *in, size_t len, char *out, size_t encoded_len)
 {
-	if (in == NULL || out == NULL)
-		return DSSH_ERROR_INVALID;
-
-	/* Check the arithmetic and the API's int result before encoding. */
-	if (len > SIZE_MAX - 2)
-		return DSSH_ERROR_TOOLONG;
-	size_t groups = (len + 2) / 3;
-	if (groups > (SIZE_MAX - 1) / 4)
-		return DSSH_ERROR_TOOLONG;
-	size_t encoded_len = 4 * groups;
-	if (encoded_len > INT_MAX)
-		return DSSH_ERROR_TOOLONG;
-
-	/* EVP_EncodeBlock output size: 4*ceil(len/3) + 1 for NUL */
-	size_t needed = encoded_len + 1;
-
-	if (outlen < needed)
-		return DSSH_ERROR_TOOLONG;
-
 	int len_i = (int)len;
 	unsigned char *out_bytes = (unsigned char *)out;
 	int encoded_i = (int)encoded_len;

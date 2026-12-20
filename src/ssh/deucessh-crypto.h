@@ -102,6 +102,15 @@ DSSH_PUBLIC int dssh_crypto_memcmp(const void *a, const void *b, size_t len) DSS
  */
 DSSH_PUBLIC int dssh_base64_encode(const uint8_t *in, size_t len, char *out, size_t outlen) DSSH_ABI(dssh_base64_encode);
 
+/* Format a 32-byte digest (as supplied to dssh_hostkey_verify_cb) as
+ * "SHA256:" followed by 43 unpadded base64 characters and a NUL.
+ * Returns 0 on success. NULL pointers or an incorrect digest length return
+ * DSSH_ERROR_INVALID, insufficient space returns DSSH_ERROR_TOOLONG and
+ * encoding failure returns DSSH_ERROR_INIT. Output is unchanged on error. */
+#define DSSH_SHA256_FINGERPRINT_SIZE 51
+DSSH_PUBLIC int dssh_format_sha256_fingerprint(const uint8_t *digest, size_t digest_len,
+    char *out, size_t outlen) DSSH_ABI(dssh_format_sha256_fingerprint);
+
 #ifdef __cplusplus
 }
 #endif

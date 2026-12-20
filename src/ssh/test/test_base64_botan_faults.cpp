@@ -61,6 +61,16 @@ int main(void)
 		dssh_botan_base64_fault::exception, dssh_botan_base64_fault::allocation
 	};
 	for (auto fault : faults) {
+		uint8_t digest[32] = {};
+		std::array<char, DSSH_SHA256_FINGERPRINT_SIZE> output;
+		output.fill('!');
+		auto original = output;
+		dssh_test_botan_base64_begin(fault, 1);
+		int ret = dssh_format_sha256_fingerprint(digest, sizeof(digest), output.data(), output.size());
+		dssh_test_botan_base64_begin(dssh_botan_base64_fault::none, 0);
+		if (ret != DSSH_ERROR_INIT || output != original)
+			failures++;
+		cases++;
 		for (unsigned call = 1; call <= 3; call++) {
 			if (!encode_case(385, fault, call))
 				failures++;

@@ -227,7 +227,8 @@ valid_fingerprint(const char *text)
 {
 	static const char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 	static const char final_chars[] = "AEIMQUYcgkosw048";
-	if (text == NULL || strlen(text) != 50 || memcmp(text, "SHA256:", 7) != 0)
+	if (text == NULL || strlen(text) != DSSH_SHA256_FINGERPRINT_SIZE - 1
+	    || memcmp(text, "SHA256:", 7) != 0)
 		return false;
 	for (size_t i = 7; i < 50; i++) {
 		if (strchr(alphabet, text[i]) == NULL)
@@ -246,13 +247,9 @@ verify_hostkey(const char *algo_name, unsigned int key_bits, const uint8_t *sha2
 	if (!valid_fingerprint(expected) || algo_name == NULL || sha256_hash == NULL
 	    || key_blob == NULL || key_blob_len == 0)
 		return DSSH_HOSTKEY_REJECT;
-	char encoded[45];
-	int written = dssh_base64_encode(sha256_hash, 32, encoded, sizeof(encoded));
-	if (written != 44 || encoded[43] != '=')
+	char fingerprint[DSSH_SHA256_FINGERPRINT_SIZE];
+	if (dssh_format_sha256_fingerprint(sha256_hash, 32, fingerprint, sizeof(fingerprint)) != 0)
 		return DSSH_HOSTKEY_REJECT;
-	char fingerprint[51] = "SHA256:";
-	memcpy(&fingerprint[7], encoded, 43);
-	fingerprint[50] = 0;
 	if (fprintf(stderr, "Host key: %s %u %s\n", algo_name, key_bits, fingerprint) < 0)
 		return DSSH_HOSTKEY_REJECT;
 	return strcmp(expected, fingerprint) == 0 ? DSSH_HOSTKEY_ACCEPT : DSSH_HOSTKEY_REJECT;

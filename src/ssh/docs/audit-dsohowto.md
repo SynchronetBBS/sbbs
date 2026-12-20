@@ -103,12 +103,17 @@ Verify: `readelf -d libdeucessh.so | grep TEXTREL` (no output)
 
 ## Native validation
 
-The current CTest suite checks actual production export tables, executable and
-consumer-DSO imports, and C17 static/shared calls. Installed-package consumers
-also exercise session-local keys through CMake and pkg-config. Native CI runs
-these checks on Linux with both providers and on macOS/Windows with OpenSSL;
-its results retain the compiler, runtime and configuration scope of each job.
-Cross-generated objects alone are not native runtime acceptance.
+CTest checks production exports, executable and consumer-DSO imports, and
+C17 static and shared calls. CI also installs the package and builds a separate
+C17 consumer using CMake on Linux, macOS and Windows. Linux and macOS exercise
+both pkg-config files. Linux and Windows run both backends. macOS runs OpenSSL.
+
+The frozen [1.0 symbol list](../test/abi-1.0.txt) records the 149 functions
+assigned to interface 1.0. `dssh_abi_baseline` compares that list with the
+current assignments, including in static-only test builds. Keep this file
+unchanged for later releases. Assign new functions to their own release
+version. The check covers names and versions. Changes to signatures, structure
+layouts and behavior still require API review.
 
 ## Symbol-versioning plan
 

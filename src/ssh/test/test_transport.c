@@ -1208,8 +1208,10 @@ test_disconnect_sets_terminate(void)
 
 	ASSERT_FALSE(dssh_session_is_terminated(server));
 
-	/* Client sends disconnect */
-	dssh_transport_disconnect(client, SSH_DISCONNECT_BY_APPLICATION, "goodbye");
+	ASSERT_EQ_U(dssh_session_get_disconnect_reason(NULL), 0);
+	ASSERT_EQ_U(dssh_session_get_disconnect_reason(server), 0);
+	ASSERT_OK(dssh_transport_disconnect(client, SSH_DISCONNECT_BY_APPLICATION, "goodbye"));
+	ASSERT_EQ_U(dssh_session_get_disconnect_reason(client), 0);
 
 	/* Server tries to recv -- should get TERMINATED */
 	uint8_t msg_type;
@@ -1221,6 +1223,9 @@ test_disconnect_sets_terminate(void)
 	ASSERT_EQ(test_log_peer_count, 1);
 	ASSERT_EQ(test_log_peer_source, DSSH_LOG_SOURCE_PEER_DISCONNECT);
 	ASSERT_EQ(test_log_peer_reason, SSH_DISCONNECT_BY_APPLICATION);
+	ASSERT_EQ_U(dssh_session_get_disconnect_reason(server), DSSH_DISCONNECT_BY_APPLICATION);
+	ASSERT_STR_EQ(dssh_disconnect_strerror(dssh_session_get_disconnect_reason(server)),
+	    "Disconnected by application");
 	ASSERT_STR_EQ(test_log_peer_message, "goodbye");
 	ASSERT_EQ(server->log_forward->count, (size_t)0);
 
@@ -1732,6 +1737,7 @@ test_set_version_valid(void)
 {
 	dssh_test_reset_global_config();
 	ASSERT_EQ(dssh_transport_set_version("MySSH_1.0", NULL), 0);
+	ASSERT_STR_EQ(dssh_version(), DSSH_VERSION_STRING);
 	dssh_test_reset_global_config();
 	return TEST_PASS;
 }
@@ -5989,7 +5995,14 @@ test_disconnect_queue_order(void)
 static int
 test_disconnect_validation(void)
 {
-	for (int mode = 0; mode < 3; mode++) {
+	ASSERT_STR_EQ(dssh_disconnect_strerror(0), "No peer disconnect");
+	ASSERT_STR_EQ(dssh_disconnect_strerror(UINT32_MAX), "Unknown SSH disconnect reason");
+	for (uint32_t code = 1; code <= 15; code++) {
+		const char *message = dssh_disconnect_strerror(code);
+		ASSERT_NOT_NULL(message);
+		ASSERT_TRUE(*message != 0 && strcmp(message, dssh_disconnect_strerror(UINT32_MAX)) != 0);
+	}
+	for (int mode = 0; mode < 5; mode++) {
 		struct handshake_ctx ctx;
 		if (handshake_setup(&ctx) < 0) {
 			handshake_cleanup(&ctx);
@@ -6006,17 +6019,24 @@ test_disconnect_validation(void)
 		}
 		else {
 			test_log_peer_count = 0;
-			ASSERT_OK(dssh_session_set_log_cb(ctx.server, test_transport_log_cb, NULL));
-			if (mode == 0)
+			if (mode != 3)
+				ASSERT_OK(dssh_session_set_log_cb(ctx.server, test_transport_log_cb, NULL));
+			if (mode == 0 || mode == 3)
 				ASSERT_OK(dssh_transport_disconnect(ctx.client, UINT32_MAX, "private"));
 			else {
-				uint8_t invalid[13] = { SSH_MSG_DISCONNECT };
-				ASSERT_OK(send_packet(ctx.client, invalid, sizeof(invalid), NULL));
+				/* Zero reason, or a nonzero reason with trailing data. */
+				uint8_t invalid[14] = { SSH_MSG_DISCONNECT };
+				if (mode == 4)
+					invalid[4] = 11;
+				ASSERT_OK(send_packet(ctx.client, invalid, mode == 4 ? 14 : 13, NULL));
 			}
 			uint8_t type;
 			uint8_t *payload;
 			size_t len;
 			ASSERT_ERR(recv_packet(ctx.server, &type, &payload, &len), DSSH_ERROR_TERMINATED);
+			ASSERT_EQ_U(dssh_session_get_disconnect_reason(ctx.server),
+			    mode == 0 || mode == 3 ? UINT32_MAX : 0);
+			ASSERT_EQ_U(dssh_session_get_disconnect_reason(ctx.client), 0);
 			if (mode == 0) {
 				ASSERT_EQ(test_log_peer_count, 1);
 				ASSERT_EQ_U(test_log_peer_reason, UINT32_MAX);

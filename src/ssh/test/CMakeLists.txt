@@ -404,6 +404,11 @@ if(DEUCESSH_CRYPTO_BACKEND STREQUAL "OpenSSL")
 		"4 tests: 4 passed, 0 failed, 0 skipped")
 endif()
 
+# Both Windows production consumers and the instrumented Unix target use
+# test_crypto.c. Backend-specific fault injection is enabled separately.
+set_property(SOURCE test_crypto.c APPEND PROPERTY COMPILE_DEFINITIONS
+	DSSH_TEST_EXPECTED_BACKEND="${DEUCESSH_CRYPTO_BACKEND}")
+
 if(WIN32)
 	include("${CMAKE_CURRENT_SOURCE_DIR}/windows.cmake")
 	return()
@@ -1056,7 +1061,7 @@ if(DEUCESSH_CRYPTO_BACKEND STREQUAL "Botan")
 	set_target_properties(dssh_test_base64_botan_faults PROPERTIES
 		CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 	dssh_add_output_test(dssh_base64_native_faults dssh_test_base64_botan_faults
-		"base64_native cases=31 failures=0")
+		"base64_native cases=39 failures=0")
 	foreach(kind IN ITEMS static shared)
 		if(TARGET deucessh_${kind})
 			set(base64_target dssh_base64_storage_${kind})

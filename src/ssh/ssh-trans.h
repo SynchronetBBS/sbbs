@@ -278,7 +278,8 @@ struct dssh_transport_state_s {
  */
 /* Public transport functions declared in deucessh.h:
  *   dssh_transport_handshake, dssh_transport_disconnect,
- *   dssh_transport_get_remote_version, dssh_transport_get_kex_name,
+ *   dssh_transport_get_local_version, dssh_transport_get_remote_version,
+ *   dssh_transport_get_kex_name,
  *   dssh_transport_get_hostkey_name, dssh_transport_get_enc_name,
  *   dssh_transport_get_mac_name, dssh_transport_get_comp_name
  */

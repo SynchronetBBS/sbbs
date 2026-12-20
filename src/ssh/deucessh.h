@@ -10,6 +10,29 @@
 extern "C" {
 #endif
 
+/* Header version. CMake also reads these components for the package version. */
+#define DSSH_VERSION_MAJOR 1
+#define DSSH_VERSION_MINOR 0
+#define DSSH_VERSION_PATCH 0
+#define DSSH_VERSION_STRING DSSH_ABI_STRING(DSSH_VERSION_MAJOR) "." \
+	DSSH_ABI_STRING(DSSH_VERSION_MINOR) "." DSSH_ABI_STRING(DSSH_VERSION_PATCH)
+/* Compare the headers in #if expressions. Use nonnegative integer constants. */
+#define DSSH_VERSION_AT_LEAST(major, minor, patch) \
+	(DSSH_VERSION_MAJOR > (major) || (DSSH_VERSION_MAJOR == (major) && \
+	(DSSH_VERSION_MINOR > (minor) || (DSSH_VERSION_MINOR == (minor) && \
+	DSSH_VERSION_PATCH >= (patch)))))
+
+/* Return the linked library's "major.minor.patch" version. No initialization
+ * is required. The library owns the string, which has static storage duration.
+ * Changing the SSH identification string does not affect this value. */
+DSSH_PUBLIC const char *dssh_version(void) DSSH_ABI(dssh_version);
+
+/* Name of the built-in crypto backend ("Botan" or "OpenSSL") and its
+ * runtime version for diagnostics. Both strings have static storage
+ * duration. The version query returns NULL if the backend cannot supply it. */
+DSSH_PUBLIC const char *dssh_crypto_backend(void) DSSH_ABI(dssh_crypto_backend);
+DSSH_PUBLIC const char *dssh_crypto_backend_version(void) DSSH_ABI(dssh_crypto_backend_version);
+
 /* Error codes returned by library functions.  Zero is success;
  * negative values are errors. */
 #define DSSH_ERROR_NONE          0
@@ -225,6 +248,10 @@ DSSH_PUBLIC int64_t dssh_parse_uint32(const uint8_t *buf, size_t bufsz, uint32_t
 /* Generic, static-storage description of a DSSH_ERROR_* value. */
 DSSH_PUBLIC const char *dssh_strerror(int error_code) DSSH_ABI(dssh_strerror);
 
+/* Static description of a DSSH_DISCONNECT_* reason, with distinct messages
+ * for zero (no peer disconnect) and unknown or private reason codes. */
+DSSH_PUBLIC const char *dssh_disconnect_strerror(uint32_t reason) DSSH_ABI(dssh_disconnect_strerror);
+
 /*
  * Serialize val as a big-endian uint32 into buf at offset *pos.
  * Advances *pos by 4.  Returns 0 on success, or a negative
@@ -268,6 +295,12 @@ DSSH_PUBLIC bool dssh_session_terminate(dssh_session sess) DSSH_ABI(dssh_session
  * Check whether a session has been terminated.
  */
 DSSH_PUBLIC bool dssh_session_is_terminated(dssh_session sess) DSSH_ABI(dssh_session_is_terminated);
+
+/* Snapshot the reason from a valid peer SSH_MSG_DISCONNECT, including
+ * private codes. Available through termination until session cleanup.
+ * Returns zero if none was received, for NULL or on forbidden I/O callback
+ * entry. Local termination and outgoing disconnects do not set this value. */
+DSSH_PUBLIC uint32_t dssh_session_get_disconnect_reason(dssh_session sess) DSSH_ABI(dssh_session_get_disconnect_reason);
 
 /*
  * Clean up and free all session resources.  Calls terminate if needed.
@@ -457,8 +490,14 @@ DSSH_PUBLIC int dssh_transport_handshake(dssh_session sess) DSSH_ABI(dssh_transp
  */
 DSSH_PUBLIC int dssh_transport_disconnect(dssh_session sess, uint32_t reason_code, const char *description) DSSH_ABI(dssh_transport_disconnect);
 
-/* Query negotiated algorithm names (NULL if not yet negotiated). */
+/* Session-owned SSH identification lines without CRLF. Serialize queries
+ * with the handshake and cleanup. The local line is NULL until sent, the
+ * remote line is empty until received. Both return NULL for NULL sessions
+ * or forbidden I/O callback entry. */
+DSSH_PUBLIC const char *dssh_transport_get_local_version(dssh_session sess) DSSH_ABI(dssh_transport_get_local_version);
 DSSH_PUBLIC const char *dssh_transport_get_remote_version(dssh_session sess) DSSH_ABI(dssh_transport_get_remote_version);
+
+/* Query negotiated algorithm names (NULL if not yet negotiated). */
 DSSH_PUBLIC const char *dssh_transport_get_kex_name(dssh_session sess) DSSH_ABI(dssh_transport_get_kex_name);
 DSSH_PUBLIC const char *dssh_transport_get_hostkey_name(dssh_session sess) DSSH_ABI(dssh_transport_get_hostkey_name);
 /* Snapshot the latest negotiated selection for this wire direction.

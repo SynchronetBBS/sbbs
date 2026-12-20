@@ -1,3 +1,7 @@
+add_test(NAME dssh_abi_baseline COMMAND "${CMAKE_COMMAND}"
+	"-DASSIGNMENTS=${PROJECT_SOURCE_DIR}/deucessh-abi.h"
+	-P "${CMAKE_CURRENT_SOURCE_DIR}/check_abi_baseline.cmake")
+
 # These use production targets and the platform's own binary inspection tools.
 # They run before the Windows portable-suite early return as well.
 foreach(form IN ITEMS static shared)

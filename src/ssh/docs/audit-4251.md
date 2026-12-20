@@ -2,8 +2,8 @@
 
 > Historical report with selected later corrections. Its feature inventory,
 > totals and APPLICATION classifications describe earlier revisions. Consult
-> the [README](../README.md), [public headers](../deucessh.h) and
-> [consumer migration note](consumer-migration.md) for current contracts.
+> the [README](../README.md) and [public headers](../deucessh.h) for
+> current contracts.
 
 Systematic audit of every MUST, MUST NOT, REQUIRED, SHALL, SHALL NOT,
 SHOULD, SHOULD NOT, RECOMMENDED, MAY, and OPTIONAL keyword in RFC 4251

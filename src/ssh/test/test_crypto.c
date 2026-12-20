@@ -452,9 +452,48 @@ test_memcmp_null_inputs(void)
 
 #include "crypto_contract_cases.h"
 
+static int
+test_backend(void)
+{
+	ASSERT_STR_EQ(dssh_crypto_backend(), DSSH_TEST_EXPECTED_BACKEND);
+	const char *version = dssh_crypto_backend_version();
+	ASSERT_NOT_NULL(version);
+	ASSERT_TRUE(version[0] != 0);
+	return TEST_PASS;
+}
+
+static int
+test_fingerprint(void)
+{
+	static const char expected[] = "SHA256:ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0";
+	char out[DSSH_SHA256_FINGERPRINT_SIZE + 1];
+	char untouched[sizeof(out)];
+	memset(out, '!', sizeof(out));
+	memcpy(untouched, out, sizeof(out));
+	ASSERT_EQ_U(DSSH_SHA256_FINGERPRINT_SIZE, sizeof(expected));
+	ASSERT_ERR(dssh_format_sha256_fingerprint(NULL, 32, out, sizeof(out)), DSSH_ERROR_INVALID);
+	ASSERT_ERR(dssh_format_sha256_fingerprint(sha256_abc, 32, NULL, sizeof(out)), DSSH_ERROR_INVALID);
+	ASSERT_ERR(dssh_format_sha256_fingerprint(sha256_abc, 31, out, sizeof(out)), DSSH_ERROR_INVALID);
+	ASSERT_ERR(dssh_format_sha256_fingerprint(sha256_abc, SIZE_MAX, out, sizeof(out)), DSSH_ERROR_INVALID);
+	ASSERT_ERR(dssh_format_sha256_fingerprint(sha256_abc, 32, out, sizeof(expected) - 1), DSSH_ERROR_TOOLONG);
+#ifdef DSSH_CRYPTO_OPENSSL
+	dssh_test_ossl_encoded_length(43);
+	int ret = dssh_format_sha256_fingerprint(sha256_abc, 32, out, sizeof(out));
+	dssh_test_ossl_reset();
+	ASSERT_ERR(ret, DSSH_ERROR_INIT);
+#endif
+	ASSERT_MEM_EQ(out, untouched, sizeof(out));
+	ASSERT_OK(dssh_format_sha256_fingerprint(sha256_abc, 32, out, sizeof(expected)));
+	ASSERT_MEM_EQ(out, expected, sizeof(expected));
+	ASSERT_EQ(out[sizeof(expected)], '!');
+	return TEST_PASS;
+}
+
 /* ---- Test table ---- */
 
 static struct dssh_test_entry tests[] = {
+	{ "backend", test_backend },
+	{ "fingerprint", test_fingerprint },
 	{ "contract/hash_binary", test_contract_hash_binary },
 	{ "contract/hash_million", test_contract_hash_million },
 	{ "contract/hash_rejections", test_contract_hash_rejections },

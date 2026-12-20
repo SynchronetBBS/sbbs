@@ -603,6 +603,7 @@ struct dssh_session_s {
 	atomic_bool control_poll_armed; /* at least one channel may need a transport wake */
 
 	/* Counters and millisecond intervals */
+	_Atomic uint32_t peer_disconnect_reason;
 	uint32_t next_channel_id;
 	intmax_t timeout_ms;
 

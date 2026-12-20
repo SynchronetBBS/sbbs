@@ -1,5 +1,14 @@
 cmake_minimum_required(VERSION 3.22)
-project(deucessh VERSION 1.0.0 LANGUAGES C)
+# Keep the public header usable directly from the source tree.
+foreach(component IN ITEMS MAJOR MINOR PATCH)
+	file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/deucessh.h" definition
+		REGEX "^#define DSSH_VERSION_${component} ")
+	if(NOT definition MATCHES "^#define DSSH_VERSION_${component} +(0|[1-9][0-9]*)$")
+		message(FATAL_ERROR "Invalid DSSH_VERSION_${component} in deucessh.h")
+	endif()
+	set(DSSH_VERSION_${component} "${CMAKE_MATCH_1}")
+endforeach()
+project(deucessh VERSION ${DSSH_VERSION_MAJOR}.${DSSH_VERSION_MINOR}.${DSSH_VERSION_PATCH} LANGUAGES C)
 # Independent of the package/API release major; retain while published ABIs remain.
 set(DEUCESSH_ABI_MAJOR 1)
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/DeuceSSHCStandard.cmake")
@@ -329,6 +338,7 @@ endif()
 
 set(DEUCESSH_SOURCES
 	ssh-trans.c ssh.c ssh-auth.c ssh-conn.c
+	crypto/base64.c
 	${DSSH_CRYPTO_IMPL}
 	${DSSH_PRIVATE_KEY_FILE_SOURCE}
 	key_algo/signature-result.c
@@ -412,9 +422,9 @@ if(DEUCESSH_BUILD_STATIC)
 		INTERFACE ${DSSH_CRYPTO_LIB_INTERFACE} ${THREADS_LINK_LIB}
 			${DSSH_PRIVATE_KEY_FILE_LIB} ${DSSH_PC_CXX_RUNTIME_LIBRARIES} ${DSSH_MATH_LINK_LIB})
 	target_compile_definitions(deucessh_static
-		PRIVATE DSSH_VERSION_STRING="${PROJECT_VERSION}"
-		${DSSH_TIME_SHIM_DEFINITIONS}
-		$<$<CONFIG:Release>:NDEBUG>)
+		PRIVATE
+			${DSSH_TIME_SHIM_DEFINITIONS}
+			$<$<CONFIG:Release>:NDEBUG>)
 	target_compile_options(deucessh_static PRIVATE ${DEUCESSH_COMPILE_OPTIONS})
 	if(BOTAN3_VENDORED_BUILD_TARGET)
 		add_dependencies(deucessh_static ${BOTAN3_VENDORED_BUILD_TARGET})
@@ -455,7 +465,6 @@ if(DEUCESSH_BUILD_SHARED)
 		PRIVATE
 			DSSH_SHARED
 			${DSSH_TIME_SHIM_DEFINITIONS}
-			DSSH_VERSION_STRING="${PROJECT_VERSION}"
 			$<$<CONFIG:Release>:NDEBUG>)
 	target_compile_options(deucessh_shared PRIVATE
 		${DEUCESSH_COMPILE_OPTIONS} ${DEUCESSH_SHARED_COMPILE_OPTIONS})

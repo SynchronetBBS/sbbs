@@ -10,6 +10,12 @@
 static _Thread_local struct dssh_session_scope *active_session_scope;
 static _Thread_local bool result_callback_active;
 
+DSSH_PUBLIC const char *
+dssh_version(void)
+{
+	return DSSH_VERSION_STRING;
+}
+
 #ifdef DSSH_TESTING
 DSSH_PRIVATE int
 dssh_test_unlock_boundary(mtx_t *mutex)
@@ -161,6 +167,47 @@ dssh_strerror(int error_code)
 			return "Operation timed out";
 		default:
 			return "Unknown DeuceSSH error";
+	}
+}
+
+DSSH_PUBLIC const char *
+dssh_disconnect_strerror(uint32_t reason)
+{
+	switch (reason) {
+		case 0:
+			return "No peer disconnect";
+		case DSSH_DISCONNECT_HOST_NOT_ALLOWED_TO_CONNECT:
+			return "Host not allowed to connect";
+		case DSSH_DISCONNECT_PROTOCOL_ERROR:
+			return "Protocol error";
+		case DSSH_DISCONNECT_KEY_EXCHANGE_FAILED:
+			return "Key exchange failed";
+		case DSSH_DISCONNECT_RESERVED:
+			return "Reserved disconnect reason";
+		case DSSH_DISCONNECT_MAC_ERROR:
+			return "Message authentication code error";
+		case DSSH_DISCONNECT_COMPRESSION_ERROR:
+			return "Compression error";
+		case DSSH_DISCONNECT_SERVICE_NOT_AVAILABLE:
+			return "Service unavailable";
+		case DSSH_DISCONNECT_PROTOCOL_VERSION_NOT_SUPPORTED:
+			return "Protocol version not supported";
+		case DSSH_DISCONNECT_HOST_KEY_NOT_VERIFIABLE:
+			return "Host key could not be verified";
+		case DSSH_DISCONNECT_CONNECTION_LOST:
+			return "Connection lost";
+		case DSSH_DISCONNECT_BY_APPLICATION:
+			return "Disconnected by application";
+		case DSSH_DISCONNECT_TOO_MANY_CONNECTIONS:
+			return "Too many connections";
+		case DSSH_DISCONNECT_AUTH_CANCELLED_BY_USER:
+			return "Authentication cancelled by user";
+		case DSSH_DISCONNECT_NO_MORE_AUTH_METHODS_AVAILABLE:
+			return "No more authentication methods available";
+		case DSSH_DISCONNECT_ILLEGAL_USER_NAME:
+			return "Illegal user name";
+		default:
+			return "Unknown SSH disconnect reason";
 	}
 }
 

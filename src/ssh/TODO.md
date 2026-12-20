@@ -18,8 +18,8 @@ Items are listed newest-first.  Detailed write-ups are in git history.
   keyboard-interactive, BREAK, DH-GEX, SHA-2 MAC, terminal-mode, extension,
   RSA-SHA2, Ed25519, Curve25519, fixed-group SHA-2 and standardized hybrid KEX
   requirements. Both cryptographic backends and bundled implementations are
-  included. Resulting fixes and regressions remain in Git history; the README,
-  current public headers and consumer migration note describe the release API.
+  included. Git history retains the fixes and regressions. The README and
+  current public headers describe the release API.
   Older per-RFC audit reports are explicitly historical. Native CI acceptance
   is separate from completion of that source review.
 

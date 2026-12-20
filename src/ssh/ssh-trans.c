@@ -45,9 +45,6 @@ cleanse_free(void *ptr, size_t len)
 
 /* struct dssh_transport_global_config is defined in ssh-trans.h */
 
-#ifndef DSSH_VERSION_STRING
- #define DSSH_VERSION_STRING "0.0"
-#endif
 static const char sw_ver[]             = "DeuceSSH_" DSSH_VERSION_STRING;
 static const char ssh_version_prefix[] = "SSH-2.0-";
 
@@ -397,7 +394,6 @@ version_tx(struct dssh_session_s *sess)
 		sz += asz;
 	}
 	memcpy(sess->trans.id_str, sess->trans.tx_packet, sz);
-	sess->trans.id_str_sz  = sz;
 	sess->trans.id_str[sz] = 0;
 	memcpy(&sess->trans.tx_packet[sz], "\r\n", 2);
 	sz += 2;
@@ -406,6 +402,7 @@ version_tx(struct dssh_session_s *sess)
 		session_set_terminate(sess);
 		return res;
 	}
+	sess->trans.id_str_sz = sz - 2; /* Exclude the CRLF appended above. */
 	return 0;
 }
 
@@ -427,6 +424,14 @@ find_key_algo(const char *name)
 			return ka;
 	}
 	return NULL;
+}
+
+DSSH_PUBLIC const char *
+dssh_transport_get_local_version(struct dssh_session_s *sess)
+{
+	if (sess == NULL || dssh_io_callback_active(sess) || sess->trans.id_str_sz == 0)
+		return NULL;
+	return sess->trans.id_str;
 }
 
 DSSH_PUBLIC const char *
@@ -2840,6 +2845,7 @@ recv_packet_inner(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payl
 				if (valid)
 					valid = pos == *payload_len;
 				if (valid) {
+					atomic_store(&sess->peer_disconnect_reason, reason);
 					dssh_log_emit(sess, DSSH_LOG_ERROR, DSSH_LOG_SOURCE_PEER_DISCONNECT,
 					    DSSH_ERROR_TERMINATED, reason, false, false, description, description_len,
 					    language, language_len);
@@ -4620,6 +4626,7 @@ dssh_session_init(bool client, size_t max_packet_size)
 	    .timeout_ms = DSSH_DEFAULT_TIMEOUT_MS, .default_max_events = DSSH_DEFAULT_MAX_EVENTS};
 	atomic_init(&sess->initialized, false);
 	atomic_init(&sess->terminate, false);
+	atomic_init(&sess->peer_disconnect_reason, 0);
 	atomic_init(&sess->demux_running, false);
 	atomic_init(&sess->sender_started, false);
 	atomic_init(&sess->conn_initialized, false);
@@ -4701,6 +4708,14 @@ dssh_session_is_terminated(struct dssh_session_s *sess)
 	if (sess == NULL)
 		return true;
 	return sess->terminate;
+}
+
+DSSH_PUBLIC uint32_t
+dssh_session_get_disconnect_reason(struct dssh_session_s *sess)
+{
+	if (sess == NULL || dssh_io_callback_active(sess))
+		return 0;
+	return atomic_load(&sess->peer_disconnect_reason);
 }
 
 DSSH_PUBLIC void

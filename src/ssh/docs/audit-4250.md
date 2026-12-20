@@ -2,9 +2,8 @@
 
 > Historical report with selected later corrections. Its status labels and
 > totals describe earlier revisions. Current contracts are in the
-> [README](../README.md), [public headers](../deucessh.h) and
-> [consumer migration note](consumer-migration.md); subsequent production fixes
-> and regression coverage are retained in Git history.
+> [README](../README.md) and [public headers](../deucessh.h). Git history
+> retains subsequent production fixes and regression coverage.
 
 Systematic audit of RFC 4250 (SSH Protocol Assigned Numbers) against
 DeuceSSH.  RFC 4250 is primarily an IANA registry document defining

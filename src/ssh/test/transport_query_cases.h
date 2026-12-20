@@ -88,7 +88,8 @@ test_query_arguments(void)
 		if (ret == 0)
 			ret = version_tx(sess);
 		valid = valid && ret == DSSH_ERROR_INIT && probe.calls == 1 && probe.valid
-		    && dssh_session_is_terminated(sess);
+		    && dssh_session_is_terminated(sess) && dssh_transport_get_local_version(sess) == NULL
+		    && dssh_session_get_disconnect_reason(sess) == 0;
 		calls += probe.calls;
 		for (size_t method = 0; method < 3; method++) {
 			for (size_t direction = 0; direction < 2; direction++)

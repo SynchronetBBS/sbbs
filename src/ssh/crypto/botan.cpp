@@ -9,6 +9,7 @@
 #include <botan/hash.h>
 #include <botan/mem_ops.h>
 #include <botan/system_rng.h>
+#include <botan/version.h>
 
 #include <climits>
 #include <cstdlib>
@@ -17,12 +18,29 @@
 #include <new>
 #include <string>
 
-#include "deucessh-crypto.h"
+#include "base64.h"
 #include "deucessh.h"
 #ifdef DSSH_TESTING
  #include "test/dssh_test_botan_base64.h"
  #include "test/dssh_test_botan_hash.h"
 #endif
+
+DSSH_PUBLIC const char *
+dssh_crypto_backend(void)
+{
+	return "Botan";
+}
+
+DSSH_PUBLIC const char *
+dssh_crypto_backend_version(void)
+{
+	try {
+		return Botan::short_version_cstr();
+	}
+	catch (...) {
+		return nullptr;
+	}
+}
 
 struct dssh_hash_ctx {
 	std::unique_ptr<Botan::HashFunction> hash;
@@ -183,24 +201,9 @@ dssh_crypto_memcmp(const void *a, const void *b, size_t len)
 	           : 1;
 }
 
-DSSH_PUBLIC int
-dssh_base64_encode(const uint8_t *in, size_t len, char *out, size_t outlen)
+DSSH_PRIVATE int
+dssh_base64_encode_inner(const uint8_t *in, size_t len, char *out, size_t encoded_len)
 {
-	if (in == NULL || out == NULL)
-		return DSSH_ERROR_INVALID;
-
-	/* Check the arithmetic and the API's int result before encoding. */
-	if (len > SIZE_MAX - 2)
-		return DSSH_ERROR_TOOLONG;
-	size_t groups = (len + 2) / 3;
-	if (groups > (SIZE_MAX - 1) / 4)
-		return DSSH_ERROR_TOOLONG;
-	size_t needed = 4 * groups;
-	if (needed > INT_MAX)
-		return DSSH_ERROR_TOOLONG;
-	if (outlen < needed + 1)
-		return DSSH_ERROR_TOOLONG;
-
 	/* Preserve overlap without allocating: place the input in the output,
 	 * then expand complete Base64 quanta backwards. Each write starts at
 	 * or after the remaining input prefix. The native encoder sees only
@@ -208,7 +211,7 @@ dssh_base64_encode(const uint8_t *in, size_t len, char *out, size_t outlen)
 	std::memmove(out, in, len);
 	uint8_t block[3 * 64];
 	size_t remaining = len;
-	size_t position = needed;
+	size_t position = encoded_len;
 	int status = 0;
 	try {
 		while (remaining > 0) {
@@ -242,7 +245,7 @@ dssh_base64_encode(const uint8_t *in, size_t len, char *out, size_t outlen)
 	if (status < 0)
 		return status;
 
-	out[needed] = '\0';
-	int result = static_cast<int>(needed);
+	out[encoded_len] = '\0';
+	int result = static_cast<int>(encoded_len);
 	return result;
 }
