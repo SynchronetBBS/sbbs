@@ -2934,6 +2934,13 @@ static bool ar_exp(scfg_t* cfg, uchar **ptrptr, user_t* user, client_t* client)
 			case AR_COLS:
 				result = !not;
 				break;
+			case AR_CTERM:  /* no live terminal: no detected CTerm version */
+				if (i != 0)
+					result = not;
+				else
+					result = !not;
+				(*ptrptr)++;
+				break;
 			case AR_PROP:
 			{
 				char tmp[128];

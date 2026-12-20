@@ -86,6 +86,7 @@
 		"TERM              Terminal type (wildcards allowed)\n"                       \
 		"COLS              Terminal columns (e.g. 80)\n"                              \
 		"ROWS              Terminal rows (e.g. 24)\n"                                 \
+		"CTERM             CTerm version, major * 1000 + minor (e.g. 1332)\n"         \
 		"GROUP      $M     Current message group (number)\n"                          \
 		"SUB        $H     Current message sub-board (internal code or number)\n"     \
 		"LIB        $I     Current file library (number)\n"                           \

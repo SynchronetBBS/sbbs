@@ -806,6 +806,17 @@ bool sbbs_t::ar_exp(const uchar **ptrptr, user_t* user, client_t* client)
 					noaccess_val = n;
 				}
 				break;
+			case AR_CTERM:
+				if ((equal && term->cterm_version != i) || (!equal && term->cterm_version < i))
+					result = _not;
+				else
+					result = !_not;
+				(*ptrptr)++;
+				if (!result) {
+					noaccess_str = text[NoAccessTerminal];
+					noaccess_val = i;
+				}
+				break;
 			case AR_PROP:
 			{
 				char tmp[128];

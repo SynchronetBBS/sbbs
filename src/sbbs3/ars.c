@@ -388,6 +388,10 @@ uchar* arstr(ushort* count, const char* str, scfg_t* cfg, uchar* ar_buf)
 				artype = AR_ROWS;
 				i += 3;
 			}
+			else if (!strnicmp(str + i, "CTERM", 5)) {
+				artype = AR_CTERM;
+				i += 4;
+			}
 			else if (!strnicmp(str + i, "UDFR", 4)) {
 				artype = AR_UDFR;
 				i += 3;
@@ -637,6 +641,7 @@ uchar* arstr(ushort* count, const char* str, scfg_t* cfg, uchar* ar_buf)
 				case AR_DLT:
 				case AR_DLK:
 				case AR_DLM:
+				case AR_CTERM:
 					ar[j++] = n & 0xff;
 					ar[j++] = (n >> 8) & 0xff;
 					break;

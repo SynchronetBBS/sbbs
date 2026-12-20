@@ -138,6 +138,8 @@
 - New `DUMB` ARS keyword: true when the user's terminal can't move the
   cursor (neither ANSI nor PETSCII), e.g. `@IF:!DUMB@` to show content
   meant only for lightbar menus
+- New `CTERM` ARS keyword: the CTerm version detected at logon
+  (major * 1000 + minor), e.g. `CTERM 1332` for 1.332 or later (#1520)
 
 - Optional **internal MQTT 5.0 broker** built into Synchronet (no
   external libmosquitto dependency)

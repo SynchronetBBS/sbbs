@@ -127,6 +127,7 @@ enum {                              /* Access requirement binaries */
 	, AR_MIDI   // Terminal can play MIDI files and user allows BBS-initiated sound
 	, AR_JXL    // Terminal can display JPEG XL images
 	, AR_DUMB   // Terminal can't move the cursor (neither ANSI nor PETSCII)
+	, AR_CTERM  // Detected CTerm version: (major * 1000) + minor
 };
 
 enum ar_type { // Access requirement argument types
