@@ -62,8 +62,7 @@ bool sbbs_t::ar_exp(const uchar **ptrptr, user_t* user, client_t* client)
 				result = !_not;
 			else
 				result = _not;
-			while ((**ptrptr) != AR_ENDNEST && (**ptrptr)) /* in case of early exit */
-				(*ptrptr)++;
+			*ptrptr = ar_skip_nest(*ptrptr); // in case of early exit
 			if (!(**ptrptr))
 				break;
 			continue;

@@ -2370,8 +2370,7 @@ static bool ar_exp(scfg_t* cfg, uchar **ptrptr, user_t* user, client_t* client)
 				result = !not;
 			else
 				result = not;
-			while ((**ptrptr) != AR_ENDNEST && (**ptrptr)) /* in case of early exit */
-				(*ptrptr)++;
+			*ptrptr = (uchar*)ar_skip_nest(*ptrptr); /* in case of early exit */
 			if (!(**ptrptr))
 				break;
 			continue;

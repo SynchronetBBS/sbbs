@@ -174,6 +174,7 @@ static inline enum ar_type ar_type(int artype)
 		case AR_PROT:
 		case AR_HOST:
 		case AR_IP:
+		case AR_TERM:
 		case AR_USERNAME:
 		case AR_LANG:
 		case AR_PROP:
@@ -185,6 +186,70 @@ static inline enum ar_type ar_type(int artype)
 static inline uint16_t ar_uint16(const uchar* p)
 {
 	return p[0] | (p[1] << 8);
+}
+
+/* Length of the operand that follows an access requirement type */
+static inline size_t ar_operand_len(int artype, const uchar* p)
+{
+	switch (artype) {
+		case AR_LEVEL:
+		case AR_AGE:
+		case AR_PCR:
+		case AR_UDR:
+		case AR_UDFR:
+		case AR_ROWS:
+		case AR_COLS:
+		case AR_NODE:
+		case AR_TLEFT:
+		case AR_TUSED:
+		case AR_DAY:
+		case AR_FLAG1:
+		case AR_FLAG2:
+		case AR_FLAG3:
+		case AR_FLAG4:
+		case AR_EXEMPT:
+		case AR_SEX:
+		case AR_REST:
+			return 1;
+	}
+	switch (ar_type(artype)) {
+		case AR_BOOL:
+			return 0;
+		case AR_STRING:
+			return strlen((const char*)p) + 1;
+		default:
+			return 2;
+	}
+}
+
+/* Returns the AR_ENDNEST closing the current nest, or the terminating AR_NULL */
+static inline const uchar* ar_skip_nest(const uchar* p)
+{
+	int depth = 0;
+
+	while (*p != AR_NULL) {
+		switch (*p) {
+			case AR_ENDNEST:
+				if (depth == 0)
+					return p;
+				depth--;
+				p++;
+				break;
+			case AR_BEGNEST:
+				depth++;
+				p++;
+				break;
+			case AR_OR:
+			case AR_NOT:
+			case AR_EQUAL:
+				p++;
+				break;
+			default:
+				p += 1 + ar_operand_len(*p, p + 1);
+				break;
+		}
+	}
+	return p;
 }
 
 #endif      /* Don't add anything after this line */
