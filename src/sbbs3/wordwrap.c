@@ -757,6 +757,9 @@ static char *wrap_paragraphs(struct paragraph *paragraph, size_t outlen, bool ha
 				inp += word_len.bytes;
 				outcol += word_len.len;
 			}
+			// Codes that print nothing, after the last line break (e.g. "\r\n\1n"), end the text without one
+			if (outcol == line_start_col && *inp == 0 && paragraph[1].text == NULL)
+				break;
 			if (has_crs)
 				outbuf_append(&outbuf, &outp, "\r\n", 2, &outbuf_size);
 			else
