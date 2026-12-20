@@ -97,15 +97,23 @@ function get_lang(user)
 	if (!bbs.text(bbs.text.Language))
 		return;
 	var lang = bbs.mods.lang || load(bbs.mods.lang = {}, "lang.js");
+	if (lang.count() < 2)
+		return;
+	// No yes/no question first: the list names each language in that language
 	while (bbs.online) {
-		if (lang.count() && !console.noyes(gettext("Choose an alternate") + " " + bbs.text(bbs.text.Language).toLowerCase(), P_WORDWRAP))
-			lang.select();
+		console.line_counter = 0; // the list's clear screen needn't pause first
+		lang.select(user);
 		if (console.aborted) {
 			ask_to_cancel();
 			continue;
 		}
 		break;
 	}
+	// Confirm the choice, in the chosen language, on a clear screen
+	var i = lang.list().indexOf(user.lang || "");
+	console.clear();
+	console.print("\x01b\x01h[\x01c@CHECKMARK@\x01b] \x01y" + bbs.text(bbs.text.Language)
+		+ ": \x01w" + lang.desc_list()[i < 0 ? 0 : i] + "\x01n\r\n", P_ATCODES);
 }
 
 function get_autoterm(user)
