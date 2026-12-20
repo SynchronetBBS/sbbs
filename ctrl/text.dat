@@ -38,7 +38,7 @@
 "\r\n\r\n\1n\1r\1h\1iOut of bytes.\1n\r\n"                                  026 OutOfBytes
 "Invalid line number\r\n"                                                   027 InvalidLineNumber
 "\1nMessage cleared.\r\n"                                                   028 MsgCleared
-"With line numbers"                                                         029 WithLineNumbersQ
+"UNUSED29"                                                                  029 Unused29
 "\1?\1r\1h\1iAborted.\1n\r\n"                                               030 Aborted
 "\r\nAnonymous"                                                             031 AnonymousQ
 "ANONYMOUS"                                                                 032 Anonymous
@@ -98,8 +98,7 @@
     "\1h%u\1n\1c): \1n\1~"
 "\r\nYou didn't post message #%d\r\n"                                       072 YouDidntPostMsgN
 "\1?Delete message #%u '%s'"                                                073 DeletePostQ
-"\1n\1b[\1h\1wI\1n\1b] \1hAutoLogon       "\                                074 UserDefaultsAutoLogon
-    "\1n\1b: \1c%s\r\n"
+"UNUSED74"                                                                  074 Unused74
 "\1n\r\n\1m%s sent to \1h%s #%u\r\n"                                        075 MsgSentToUser
 "\1_\1\\\1y\1hText to search for (\1w?\1y=help)\1\\: "                      076 SearchStringPrompt
 "\1w\1h\xc4\xc4\xc4\xc4\xc4[\1i\1r%c\1n\1h]\xc4\xc4\xc4\xc4\xb4 "\          077 PrivateChatSeparator
@@ -135,7 +134,7 @@
 "\1b\1hSystem          : \1c%s\r\n"                                         100 SiSysName
 "\1bQWK ID          : \1c%s\r\n"                                            101 SiSysID
 "\1bFidoNet Address : \1c%s\r\n"                                            102 SiSysFaddr
-"\1bPostLink Site   : \1c%s %u\r\n"                                         103 SiSysPsite
+"UNUSED103"                                                                 103 Unused103
 "\1bLocation        : \1c%s\r\n"                                            104 SiSysLocation
 "\1bOperator        : \1c%s\r\n"                                            105 SiSysop
 "\1bNodes           : \1c%u\r\n"                                            106 SiSysNodes
@@ -214,7 +213,7 @@
 "\1?This directory is full.\r\n"                                            172 DirFull
 "\1?You can't upload.\r\n"                                                  173 R_Upload
 "\1?You can't upload here.\r\n"                                             174 CantUploadHere
-"\1_\1?\1y\1hFilespec: \1n\1~"                                              175 FileSpec
+"UNUSED175"                                                                 175 Unused175
 "SY: "                                                                      176 SystemPassword
 "\1?No sysop directory is configured.\r\n"                                  177 NoSysopDir
 "\1?You can't upload to the sysop.\r\n"                                     178 CantUploadToSysop
@@ -253,7 +252,7 @@
 "Upload '%s' to %s %s"                                                      206 UploadToCurDirQ
 "\r\n\1r\1h\1iThat file is already there!\1n\r\n"                           207 FileAlreadyThere
 "That file is already on disk. Add to data base"                            208 FileOnDiskAddQ
-"\r\n\1r\1h\1iThat file is not on disk!\1n\r\n"                             209 FileNotOnDisk
+"UNUSED209"                                                                 209 Unused209
 "\r\n\1r\1h\1iPlease upload files with the following "\                     210 TheseFileExtsOnly
     "extensions only:\1n\r\n\1w\1h"
 "\r\n\1n\1h%s\1r\1h\1i has already been uploaded to\1n\1c %s \1h%s\1n\r\n"  211 FileAlreadyOnline
@@ -296,7 +295,7 @@
 "\1n(%d) %s\r\n"                                                            237 MoveToDirLstFmt
 "\1_\r\n\1y\1hDirectory [%d]: \1n"                                          238 MoveToDirPrompt
 "%s moved to %s %s.\r\n"                                                    239 MovedFile
-"\r\nClose file record"                                                     240 CloseFileRecordQ
+"UNUSED240"                                                                 240 Unused240
 "~Remove, ~Credits, ~File only, ~Move, ~Edit, "\                            241 SysopRemoveFilePrompt
     "~Desc, ~View, ~@Quit@, ~Prev or [~Next]: "
 "~Remove, ~Edit, ~Desc, ~View, ~@Quit@, ~Prev or [~Next]: "                 242 UserRemoveFilePrompt
@@ -354,9 +353,9 @@
 "\1_\r\n\1b\1hDisconnecting@ELLIPSIS@ \1wH\1bang up or \1wA\1bbort "        284 Disconnecting
 "\1[\1w\1hGood-bye!  (Time Used: @TUSED@)\1>"                               285 Disconnected
 "\1r\1h\1i%s NOT SENT!\1n\r\n"                                              286 FileNotSent
-"Deleting files in temp directory@ELLIPSIS@\r\n"                            287 RemovingTempFiles
+"UNUSED287"                                                                 287 Unused287
 "\1_\1y\1hExtract from: \1n"                                                288 ExtractFrom
-"\r\nUnextractable file type.\r\n"                                          289 UnextractableFile
+"UNUSED289"                                                                 289 Unused289
 "\r\nFile not found.\r\n"                                                   290 FileNotFound
 "\r\n~Extract file(s), ~View archive, or ~@Quit@: "                         291 ExtractFilesPrompt
 "\1_\1?\1y\1hTemp Directory: \1n"                                           292 TempDirPrompt
@@ -485,8 +484,7 @@
     "for maintenance.\1n\r\n"
 "\r\nUnknown user\r\n"                                                      390 UnknownUser
 "\7Invalid Logon\r\n"                                                       391 InvalidLogon
-"%2.2d/%2.2d/%2.2d T:%5u   L:%3u   P:%3u   "\                               392 SlogFmt
-    "E:%3u   F:%3u   U:%6uk %3u  D:%6uk %3u\r\n"
+"UNUSED392"                                                                 392 Unused392
 "Locally"                                                                   393 Locally
 "\r\nSort alphabetically"                                                   394 SortAlphaQ
 "\r\n\1m\1hChecking Slots@ELLIPSIS@"                                        395 CheckingSlots
@@ -595,8 +593,7 @@
     "\1c%s\r\n"
 "\1n\1b[\1h\1wE\1n\1b] \1hEditor          \1n\1b: "\                        476 UserDefaultsXeditor
     "\1c%s\r\n"
-"\1n\1b[\1h\1wL\1n\1b] \1hDimensions      \1n\1b: "\                        477 UserDefaultsRows
-    "\1c%s, %s\r\n"
+"UNUSED477"                                                                 477 Unused477
 "\1n\1b[\1h\1wX\1n\1b] \1hExpert Mode     \1n\1b: \1c%s\r\n"                478 UserDefaultsMenuMode
 "UNUSED479"                                                                 479 Unused479
 ""                                                                          480 UserDefaultsHotKey
@@ -662,9 +659,8 @@
 "\r\n\1_\1w\1hNode %d is not in use.\r\n"                                   527 NodeNIsNotInUse
 "\r\nThere's no need to page yourself.\r\n"                                 528 NoNeedToPageSelf
 "\r\n\1r\1h\1iDon't bug %s.\1n\r\n"                                         529 CantPageNode
-"\7\1_\1w\1hNode %2d: \1U%s\1u is paging you to chat.\r\n"                  530 NodePageMsg
-"\7\1_\1w\1hNode %2d: \1U%s\1u is paging all nodes "\                       531 AllNodePageMsg
-    "to chat.\r\n"
+"UNUSED530"                                                                 530 Unused530
+"UNUSED531"                                                                 531 Unused531
 "\7\1_\1w\1hNode %2d: \1U%s\1u is paging you for private"\                  532 NodePChatPageMsg
     " chat.\r\n"
 "\r\nYou can't send messages.\r\n"                                          533 R_SendMessages
@@ -715,8 +711,8 @@
 "\1_\1b\1h[\1c@CHECKMARK@\1b] @QUESTION|I>@ (\1c@HOT@@YESCHAR|D@\1b/\1c@NOCHAR@@HOT:off@\1b) ? \1w" 562 NoYesQuestion
 "\1_\1r\1h[@PULSE:UNUSED:3000@@GLINT@Hit a key@GLINT@\1h\1r] "              563 Pause
 "Continue"                                                                  564 ContinueQ /* was Wait */
-"\1u\r\nSystem Statistics Log:\r\n\r\n\1n"                                  565 SysStatsLogHdr
-"\1u\r\nNode #%d Statistics Log:\r\n\r\n\1n"                                566 NodeStatsLogHdr
+"UNUSED565"                                                                 565 Unused565
+"UNUSED566"                                                                 566 Unused566
 "\1_\1r\1hYour time has been reduced due to an "\                           567 ReducedTime
     "upcoming event on \1w%s\r\n\r\n"
 "\1n\r\nTimed Event - Node: %d   Time: %02d:%02d   "\                       568 EventInfo
@@ -746,13 +742,10 @@
 "\r\n\1_\1b\1hHow many \1w100k \1bcredit blocks to "\                       588 CreditsToMin
     "convert to minutes (\1w%u Max\1b): \1n"
 "\1-\1r\1h\1iYou have too many minutes.\1n\r\n"                             589 YouHaveTooManyMinutes
-"\r\nYou are connected to a billing node for %s BBS."\                      590 BillingNodeMsg
-    "\r\nYour phone number will be charged $%d if "\
-    "you do not hang up within 30 seconds.\r\n"\
-    "\r\nPlease wait, or hit any key to hang up now..."
+"UNUSED590"                                                                 590 Unused590
 "Convert 100k credits to %u minutes"                                        591 Convert100ktoNminQ
-"\r\n%u credits have been added to your account.\r\n"                       592 CreditedAccount
-"\r\nANSI Capture is now %s\r\n"                                            593 ANSICaptureIsNow
+"UNUSED592"                                                                 592 Unused592
+"UNUSED593"                                                                 593 Unused593
 "\1n\1m\r\nRetrieving \1h%s\1n\1m..."                                       594 RetrievingFile
 "UNUSED595"                                                                 595 Unused595
 "\r\nPrivate"                                                               596 PrivatePostQ
@@ -787,7 +780,7 @@
 "Remove this sub-board from your new-scan list"                             620 RemoveFromNewScanQ
 "\r\n~Sub-board: @SUB@, ~Group: @GRP@, ~@Quit@, or [~@All@]: "              621 SubGroupOrAll
 "\r\n~Directory: @DIR@, ~Library: @LIB@, ~@Quit@, or [~@All@]: "            622 DirLibOrAll
-"\r\n\1_\1y\1hEnter path\1\\: "                                             623 EnterPath
+"UNUSED623"                                                                 623 Unused623
 "\1?Display extended file information"                                      624 DisplayExtendedFileInfoQ
 "\1?Display Subjects Only"                                                  625 DisplaySubjectsOnlyQ
 "\r\nEcho is now %s \r\n"                                                   626 EchoIsNow
@@ -822,8 +815,8 @@
 "\r\n@Which@, ~@Quit@, or [%u]: "                                           653 JoinWhichSub
 "\r\n@Which@, ~@Quit@, or [%u]: "                                           654 JoinWhichLib
 "\r\n@Which@, ~@Quit@, or [%u]: "                                           655 JoinWhichDir
-"\1l\1uDirectories of \1U%s:\r\n\r\n\1h"                                    656 CfgDirLstHdr
-" \1u(\1U%d\1u) %s\1U\r\n"                                                  657 CfgDirLstFmt
+"UNUSED656"                                                                 656 Unused656
+"UNUSED657"                                                                 657 Unused657
 "\1l\1UFile Libraries:\r\n\r\n"                                             658 CfgLibLstHdr
 "\1u(\1U%d\1u) %s\1U\r\n"                                                   659 CfgLibLstFmt
 "\1_\1c\1hListing \1n\1c(\1h%u\1n\1c) %s "\                                 660 BatchFlagPrompt
@@ -900,7 +893,7 @@
 "View signature"                                                            721 ViewSignatureQ
 "Delete signature"                                                          722 DeleteSignatureQ
 "Create/Edit signature"                                                     723 CreateEditSignatureQ
-"Spinning cursor on pause prompts"                                          724 SpinningCursorOnPauseQ
+"UNUSED724"                                                                 724 Unused724
 "Use an external editor"                                                    725 UseExternalEditorQ
 "External Editor"                                                           726 ExternalEditorHeading
 "Command Shell"                                                             727 CommandShellHeading

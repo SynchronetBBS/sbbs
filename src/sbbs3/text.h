@@ -45,7 +45,7 @@ enum text {
 	,OutOfBytes
 	,InvalidLineNumber
 	,MsgCleared
-	,WithLineNumbersQ
+	,Unused29
 	,Aborted
 	,AnonymousQ
 	,Anonymous
@@ -90,7 +90,7 @@ enum text {
 	,ReadingSub
 	,YouDidntPostMsgN
 	,DeletePostQ
-	,UserDefaultsAutoLogon
+	,Unused74
 	,MsgSentToUser
 	,SearchStringPrompt
 	,PrivateChatSeparator
@@ -119,7 +119,7 @@ enum text {
 	,SiSysName
 	,SiSysID
 	,SiSysFaddr
-	,SiSysPsite
+	,Unused103
 	,SiSysLocation
 	,SiSysop
 	,SiSysNodes
@@ -191,7 +191,7 @@ enum text {
 	,DirFull
 	,R_Upload
 	,CantUploadHere
-	,FileSpec
+	,Unused175
 	,SystemPassword
 	,NoSysopDir
 	,CantUploadToSysop
@@ -225,7 +225,7 @@ enum text {
 	,UploadToCurDirQ
 	,FileAlreadyThere
 	,FileOnDiskAddQ
-	,FileNotOnDisk
+	,Unused209
 	,TheseFileExtsOnly
 	,FileAlreadyOnline
 	,EnterAfterLastDestUser
@@ -256,7 +256,7 @@ enum text {
 	,MoveToDirLstFmt
 	,MoveToDirPrompt
 	,MovedFile
-	,CloseFileRecordQ
+	,Unused240
 	,SysopRemoveFilePrompt
 	,UserRemoveFilePrompt
 	,FileDoesNotExist
@@ -303,9 +303,9 @@ enum text {
 	,Disconnecting
 	,Disconnected
 	,FileNotSent
-	,RemovingTempFiles
+	,Unused287
 	,ExtractFrom
-	,UnextractableFile
+	,Unused289
 	,FileNotFound
 	,ExtractFilesPrompt
 	,TempDirPrompt
@@ -408,7 +408,7 @@ enum text {
 	,NodeLocked
 	,UnknownUser
 	,InvalidLogon
-	,SlogFmt
+	,Unused392
 	,Locally
 	,SortAlphaQ
 	,CheckingSlots
@@ -493,7 +493,7 @@ enum text {
 	,UserDefaultsHdr
 	,UserDefaultsTerminal
 	,UserDefaultsXeditor
-	,UserDefaultsRows
+	,Unused477
 	,UserDefaultsMenuMode
 	,Unused479
 	,UserDefaultsHotKey
@@ -546,8 +546,8 @@ enum text {
 	,NodeNIsNotInUse
 	,NoNeedToPageSelf
 	,CantPageNode
-	,NodePageMsg
-	,AllNodePageMsg
+	,Unused530
+	,Unused531
 	,NodePChatPageMsg
 	,R_SendMessages
 	,NodeToSendMsgTo
@@ -581,8 +581,8 @@ enum text {
 	,NoYesQuestion
 	,Pause
 	,ContinueQ /* was Wait */
-	,SysStatsLogHdr
-	,NodeStatsLogHdr
+	,Unused565
+	,Unused566
 	,ReducedTime
 	,EventInfo
 	,UploadBeforeEvent
@@ -606,10 +606,10 @@ enum text {
 	,ConversionRate
 	,CreditsToMin
 	,YouHaveTooManyMinutes
-	,BillingNodeMsg
+	,Unused590
 	,Convert100ktoNminQ
-	,CreditedAccount
-	,ANSICaptureIsNow
+	,Unused592
+	,Unused593
 	,RetrievingFile
 	,Unused595
 	,PrivatePostQ
@@ -639,7 +639,7 @@ enum text {
 	,RemoveFromNewScanQ
 	,SubGroupOrAll
 	,DirLibOrAll
-	,EnterPath
+	,Unused623
 	,DisplayExtendedFileInfoQ
 	,DisplaySubjectsOnlyQ
 	,EchoIsNow
@@ -672,8 +672,8 @@ enum text {
 	,JoinWhichSub
 	,JoinWhichLib
 	,JoinWhichDir
-	,CfgDirLstHdr
-	,CfgDirLstFmt
+	,Unused656
+	,Unused657
 	,CfgLibLstHdr
 	,CfgLibLstFmt
 	,BatchFlagPrompt
@@ -740,7 +740,7 @@ enum text {
 	,ViewSignatureQ
 	,DeleteSignatureQ
 	,CreateEditSignatureQ
-	,SpinningCursorOnPauseQ
+	,Unused724
 	,UseExternalEditorQ
 	,ExternalEditorHeading
 	,CommandShellHeading

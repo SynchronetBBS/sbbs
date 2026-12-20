@@ -1476,6 +1476,10 @@
   - Many strings that began with `\r\n` begin with a conditional blank
     line (`\1?`) or continue on the next line only on a narrow screen
     (`\1\`), so they don't leave extra blank lines or break mid-word
+- 23 unused text.dat strings are retired (renamed `UnusedNNN`, e.g.
+  `UserDefaultsPause`, `UserDefaultsCursor`, `UserDefaultsRows`,
+  `SpinningCursorOnPauseQ`, `WithLineNumbersQ`); a `text.ini` override of
+  an old name now logs a "text ID not recognized" warning
 - `text/menu/allmail.msg` (the Reading All Mail menu) replaces
   `allmail.asc` and fits a 40-column terminal
 - New display file: `text/menu/textsrch.msg` — boolean-search
