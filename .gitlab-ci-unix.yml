@@ -1576,6 +1576,18 @@ spec:
     paths:
       - "src/doors/syncmoo1/build/syncmoo1"
 
+# build.sh also runs the door's unit tests (ctest).
+"$[[ inputs.os ]]-$[[ inputs.platform ]] [syncdrive]":
+  extends:
+    - .$[[ inputs.os ]]-termgfx-door
+  script:
+    - cd src/doors/syncdrive
+    - ./build.sh
+  artifacts:
+    name: "syncdrive-$[[ inputs.os ]]-$[[ inputs.platform ]]"
+    paths:
+      - "src/doors/syncdrive/build/syncdrive"
+
 # Builds BOTH titles from one tree: syncalert (Red Alert) and syncdawn
 # (Tiberian Dawn).
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [syncconquer]":
