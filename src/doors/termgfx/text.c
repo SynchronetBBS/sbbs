@@ -16,20 +16,7 @@
 
 #include "text.h"
 #include "fnv1a.h"       // fnv1a32_str: the per-cell glyph signature
-
-// mempcpy/stpcpy are glibc extensions; MSVC's CRT lacks them. Provide the
-// trivial equivalents (each returns a pointer to the byte past what it wrote).
-#ifdef _WIN32
-static inline void *mempcpy(void *dst, const void *src, size_t n)
-{
-    return (char *)memcpy(dst, src, n) + n;
-}
-static inline char *stpcpy(char *dst, const char *src)
-{
-    size_t n = strlen(src);
-    return (char *)memcpy(dst, src, n + 1) + n;
-}
-#endif
+#include "genwrap.h"     // mempcpy/stpcpy where libc lacks them
 
 // --- globals the lifted doom-cli renderer expects (were in its backend) ------
 static int       columns = 80;

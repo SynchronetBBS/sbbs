@@ -297,6 +297,14 @@ extern "C" {
 	DLLEXPORT char* strcasestr(const char* haystack, const char* needle);
 #endif
 
+#if defined(NEEDS_MEMPCPY)
+	DLLEXPORT void* mempcpy(void* dst, const void* src, size_t n);
+#endif
+
+#if defined(NEEDS_STPCPY)
+	DLLEXPORT char* stpcpy(char* dst, const char* src);
+#endif
+
 /* Skip white-space chars at beginning of string */
 DLLEXPORT char*		skipsp(char* str);
 /* Truncate white-space chars off end of string */

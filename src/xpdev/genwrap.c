@@ -149,6 +149,24 @@ char* strcasestr(const char* haystack, const char* needle)
 }
 #endif
 
+#if defined(NEEDS_MEMPCPY)
+/* memcpy() returning a pointer to the byte past the last one copied */
+void* mempcpy(void* dst, const void* src, size_t n)
+{
+	return (char*)memcpy(dst, src, n) + n;
+}
+#endif
+
+#if defined(NEEDS_STPCPY)
+/* strcpy() returning a pointer to the copied terminating NUL */
+char* stpcpy(char* dst, const char* src)
+{
+	size_t n = strlen(src);
+
+	return (char*)memcpy(dst, src, n + 1) + n;
+}
+#endif
+
 /****************************************************************************/
 /* Return last character of string											*/
 /****************************************************************************/

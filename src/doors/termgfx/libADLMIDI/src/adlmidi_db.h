@@ -55,7 +55,7 @@ struct BankEntry
     const char *title;
     bank_count_t banksOffsetMelodic;
     bank_count_t banksOffsetPercussive;
-} ATTRIB_PACKED;
+}; // not packed: an unaligned pointer in static data fails to link on macOS
 
 struct MidiBank
 {

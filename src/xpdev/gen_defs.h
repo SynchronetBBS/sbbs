@@ -35,6 +35,12 @@
 #define NEEDS_GETDELIM
 #define NEEDS_STRCASESTR
 #endif
+#if defined(_WIN32) && !defined(__BORLANDC__)   /* Borland's RTL has stpcpy() */
+#define NEEDS_STPCPY
+#endif
+#if !defined(__linux__) && !defined(__FreeBSD__)
+#define NEEDS_MEMPCPY
+#endif
 #if !defined(__unix__)
 #define NEEDS_STRTOK_R
 #endif
