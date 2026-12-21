@@ -292,16 +292,86 @@ function door_deploy_file(exe, dst)
 	return true;
 }
 
-// Install `exe` into one door directory: the flat dir, and -- when `subdir` and
-// the host is not Windows -- the <os>-<arch> sub-dir as well.
+// --- unixstub.sh stubs -------------------------------------------------------
+//
+// A door dir shared by *nix hosts of different OSes may hold, in place of the
+// binary, a symlink to exec/unixstub.sh (or a stub script that sources it),
+// which execs this host's build from <door dir>/<cc>.<os>.<machine>.exe.<build>/.
+// That works for a direct xtrn.ini launch, where the <os>-<arch> sub-dir above
+// cannot. Deploying over the stub would replace unixstub.sh itself (through the
+// symlink) or break every other host, so deploy where the stub looks.
+
+function door_is_unixstub(path)
+{
+	var f, text;
+
+	if (/^win/i.test(String(system.platform)) || !file_exists(path) || file_size(path) > 4096)
+		return false;
+	f = new File(path);
+	if (!f.open("r"))
+		return false;
+	text = f.read();
+	f.close();
+	return /^#!/.test(text) && /unixstub\.sh/.test(text);
+}
+
+// This host's <os>.<machine>, as unixstub.sh itself spells it, or "".
+function door_unixstub_target()
+{
+	var out = system.popen("sh '" + system.exec_dir + "unixstub.sh'");
+
+	return (out && out.length) ? String(out[0]).replace(/\s+$/, "") : "";
+}
+
+// The build-dir path the stub in `dir` will exec for this host: the first
+// existing one in unixstub.sh's own search order, else a new release dir named
+// for the host's usual compiler.
+function door_unixstub_exe(dir, exename, target)
+{
+	var order = [ "gcc", "clang", "icc" ];
+	var i, j, dirs, builds = [ "release", "debug" ];
+
+	for (i = 0; i < order.length; i++) {
+		for (j = 0; j < builds.length; j++) {
+			if (file_exists(dir + order[i] + "." + target + ".exe." + builds[j] + "/" + exename))
+				return dir + order[i] + "." + target + ".exe." + builds[j] + "/" + exename;
+		}
+	}
+	for (j = 0; j < builds.length; j++) {
+		dirs = directory(dir + "*." + target + ".exe." + builds[j]);
+		for (i = 0; i < dirs.length; i++) {
+			if (file_exists(backslash(dirs[i]) + exename))
+				return backslash(dirs[i]) + exename;
+		}
+	}
+	return dir + (/^darwin|bsd/.test(target) ? "clang" : "gcc") + "." + target
+	    + ".exe.release/" + exename;
+}
+
+// Install `exe` into one door directory: the flat dir (or, when that holds a
+// unixstub.sh stub, the build dir the stub runs), and -- when `subdir` and the
+// host is not Windows -- the <os>-<arch> sub-dir as well.
 function door_deploy_into(door_dir, exe, exename, subdir)
 {
 	var dir = backslash(door_dir);
 	var tgt = door_target(system.platform, system.architecture);
 	var ok  = true;
+	var dst = dir + exename;
+	var stubtgt;
 
-	mkpath(dir);
-	if (!door_deploy_file(exe, dir + exename))
+	if (door_is_unixstub(dst)) {
+		stubtgt = door_unixstub_target();
+		if (!stubtgt) {
+			print("[deploy] ERROR: " + fullpath(dst) + " is a unixstub.sh stub, but "
+			    + system.exec_dir + "unixstub.sh did not report this host's target");
+			return false;
+		}
+		dst = door_unixstub_exe(dir, exename, stubtgt);
+		print("[deploy] " + fullpath(dir + exename) + " is a unixstub.sh stub -- deploying"
+		    + " this host's build where it looks");
+	}
+	mkpath(dst == dir + exename ? dir : dst.substr(0, dst.lastIndexOf("/") + 1));
+	if (!door_deploy_file(exe, dst))
 		ok = false;
 
 	if (subdir && tgt !== "") {
