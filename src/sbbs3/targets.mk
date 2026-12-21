@@ -134,15 +134,11 @@ gtkuserlist: | text.h
 ifdef SBBSEXEC
 .PHONY: install
 install: all
-	install $(EXEODIR)/* $(SBBSEXEC)
-	install $(LIBODIR)/* $(SBBSEXEC)
-	install */$(EXEODIR)/* $(SBBSEXEC)
+	$(call EXEC_INSTALL,install) $(EXEODIR)/* $(LIBODIR)/* */$(EXEODIR)/*
 
 .PHONY: symlinks
 symlinks: all
-	ln -sf `realpath $(EXEODIR)/*` $(SBBSEXEC)
-	ln -sf `realpath $(LIBODIR)/*` $(SBBSEXEC)
-	ln -sf `realpath */$(EXEODIR)/*` $(SBBSEXEC)
+	$(call EXEC_INSTALL,symlinks) $(EXEODIR)/* $(LIBODIR)/* */$(EXEODIR)/*
 endif
 
 .PHONY: FORCE
@@ -206,7 +202,7 @@ ifeq ($(os),linux)
 SETCAP_FILES := $(EXEODIR)/sbbs
 ifdef SBBSEXEC
  ifneq ($(filter install,$(MAKECMDGOALS)),)
-  SETCAP_FILES += $(SBBSEXEC)/sbbs
+  SETCAP_FILES += `sh $(SRC_ROOT)/build/exec_install.sh path $(SBBSEXEC) sbbs`
  endif
 endif
 .PHONY: setcap

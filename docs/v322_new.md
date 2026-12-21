@@ -248,6 +248,11 @@
   and reports a missing build instead of silently doing nothing. A game
   door's `deploy.js` installs into that sub-directory when the door's
   program is a stub
+- The `install` and `symlinks` make targets (`src/sbbs3`) no longer replace
+  a program's link to `unixstub.sh` with this host's build, which broke that
+  program on every other host sharing the exec directory: they install into
+  `exec/<os>-<arch>/` instead. With `UNIXSTUB=1`, they put every program
+  there, behind a link to `unixstub.sh`
 
 ## Servers
 

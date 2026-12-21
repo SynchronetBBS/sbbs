@@ -15,11 +15,11 @@ all:		xpdev-mt \
 ifdef SBBSEXEC
 .PHONY: install
 install: all
-	install $(EXEODIR)/* $(SBBSEXEC)
+	$(call EXEC_INSTALL,install) $(EXEODIR)/*
 
 .PHONY: symlinks
 symlinks: all
-	ln -sfr $(EXEODIR)/* $(SBBSEXEC)
+	$(call EXEC_INSTALL,symlinks) $(EXEODIR)/*
 endif
 
 $(SCFG):	$(XPDEV-MT_LIB) $(UIFCLIB-MT) $(CIOLIB-MT)

@@ -55,6 +55,11 @@
 #  CODESIGN_IDENTITY - macOS: sign selected executables after linking with  #
 #                     this keychain identity, so privacy (TCC) grants       #
 #                     survive rebuilds; CODESIGN_FLAGS adds codesign args   #
+#  UNIXSTUB          - 'install'/'symlinks': put programs in                #
+#                     $(SBBSEXEC)/<os>-<arch>/ behind exec/unixstub.sh      #
+#                     links, for an exec dir shared by *nix hosts of        #
+#                     different OSes/architectures (programs that already   #
+#                     have a stub are installed there without it)           #
 #																			#
 # Common Build Macros Defined:												#
 #  DELETE			- Delete files (Preferrably verbose)					#
@@ -68,6 +73,8 @@
 #					  One of DEBUG or RELEASE is always set!				#
 #  CODESIGN			- macOS post-link signing command for $@ (empty         #
 #					  unless CODESIGN_IDENTITY is set)						#
+#  EXEC_INSTALL		- Copies (install) or links (symlinks) files into		#
+#					  $(SBBSEXEC), honoring unixstub.sh stubs and UNIXSTUB	#
 #  QUIET			- Target command prefix to show/not show commands		#
 #  					  (Toggled off by setting VERBOSE)						#
 #  CFLAGS			- Common C and C++ compiler flags						#
@@ -117,6 +124,9 @@ ifndef SBBSEXEC
 SBBSEXEC:=$(SBBSCTRL)/../exec
 endif
 endif
+
+# Usage: $(call EXEC_INSTALL,install|symlinks) <file>...
+EXEC_INSTALL = sh $(SRC_ROOT)/build/exec_install.sh $(1) $(SBBSEXEC) $(if $(UNIXSTUB),-u)
 
 # Set VERSION
 ifndef VERSION

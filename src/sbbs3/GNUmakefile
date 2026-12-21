@@ -33,6 +33,9 @@ endif
 	@echo " 'symlinks'    Update symbolic links in sbbs/exec directory (recommended)"
 	@echo " 'install'     Copy output executable/library files to sbbs/exec directory"
 	@echo " (these targets require either SBBSCTRL or SBBSEXEC environment variable set)"
+	@echo " A program whose sbbs/exec file is a link to unixstub.sh goes in sbbs/exec/<os>-<arch>"
+	@echo " 'UNIXSTUB=1'  Put every program there, behind a link to unixstub.sh (an exec"
+	@echo "               directory shared by *nix hosts of different OSes/architectures)"
 	@echo
 	@echo "Clean-up targets (beware use with symlinked exec/* files)"
 	@echo " 'clean'       Delete output files (see also ../cleanall.sh)"

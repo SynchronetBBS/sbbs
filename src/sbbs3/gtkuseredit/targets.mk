@@ -5,11 +5,11 @@ all: xpdev-mt smblib $(MTOBJODIR) $(EXEODIR) $(GTKUSEREDIT)
 ifdef SBBSEXEC
 .PHONY: install
 install: all
-	install $(EXEODIR)/* $(SBBSEXEC)
+	$(call EXEC_INSTALL,install) $(EXEODIR)/*
 
 .PHONY: symlinks
 symlinks: all
-	ln -sfr $(EXEODIR)/* $(SBBSEXEC)
+	$(call EXEC_INSTALL,symlinks) $(EXEODIR)/*
 endif
 
 $(GTKUSEREDIT):	$(XPDEV-MT_LIB) $(SMBLIB)
