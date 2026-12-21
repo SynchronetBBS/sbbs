@@ -438,6 +438,8 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 						if ((i = smb_putmsg(&smb, &msg)) != 0)
 							errormsg(WHERE, ERR_WRITE, smb.file, i, smb.last_error);
 						smb_unlockmsghdr(&smb, &msg);
+						if (i == 0 && msg.hdr.attr & MSG_DELETE)
+							term->center(text[MsgDeleted], P_ATCODES);
 					}
 					smb_unlocksmbhdr(&smb);
 				}

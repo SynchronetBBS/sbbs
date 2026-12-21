@@ -1036,8 +1036,9 @@ var LightbarHoverSound=1026;
 var LightbarChooseSound=1027;
 var LightbarHotKeySound=1028;
 var ModuleNotAvailable=1029;
+var MsgDeleted=1030;
 
-var TOTAL_TEXT=1029;
+var TOTAL_TEXT=1030;
 
 /* Former names of renamed strings */
 var NScanPmQ=406;

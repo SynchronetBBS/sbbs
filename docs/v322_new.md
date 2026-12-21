@@ -755,6 +755,9 @@
 - Fix: changing your password in your user settings didn't restart its
   expiration period (so you could be asked to change it again right away)
   and accepted your current password as the new one
+- Fix: deleting a message from the Read prompt showed just "Deleted"
+  instead of the flashing red notice; it now shows "Message Deleted" (new
+  `MsgDeleted` text string), as does deleting an e-mail with `D`
 
 ## Web Server
 
@@ -1420,6 +1423,7 @@
     `NScanStatusNarrowFmt`, `SearchSubNarrowFmt`, `UserListNarrowFmt`,
     `BoxHdrLibNarrow`, `BoxHdrDirNarrow`, `BoxHdrFilesNarrow` (used
     instead of their 80-column counterparts on a narrower screen)
+  - `MsgDeleted` (notice shown after deleting a message or e-mail)
 - The stock menu files display their most common command words and nouns
   from the text strings (e.g. `@List@ files in dir`), so a word translated
   in `text.<lang>.ini` appears in every menu and a language needs few or no

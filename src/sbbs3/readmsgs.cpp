@@ -976,7 +976,7 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 						if (i == 0 && msg.idx.attr & MSG_DELETE) {
 							llprintf("P-", "removed post from %s %s"
 							            , cfg.grp[cfg.sub[subnum]->grp]->sname, cfg.sub[subnum]->lname);
-							term->center(text[Deleted]);
+							term->center(text[MsgDeleted], P_ATCODES);
 							if (!stricmp(cfg.sub[subnum]->misc & SUB_NAME
 							    ? useron.name : useron.alias, msg.from))
 								useron.posts = (uint)adjustuserval(&cfg, &useron, USER_POSTS, -1);

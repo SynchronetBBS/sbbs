@@ -494,7 +494,13 @@ public:
 		truncsp(str);
 		// Only P_UTF8 affects the width of what bputs() prints here: the
 		// xattr code sets bstrlen() knows about are consumed by putmsg(), not bputs()
-		size_t len = bstrlen(str, mode & P_UTF8);
+		const char* measured = str;
+		char expanded[256];
+		if ((mode & P_ATCODES) && strchr(str, '@') != NULL) {
+			int pmode = mode;
+			measured = sbbs->expand_atcodes(str, expanded, sizeof expanded, /* msg: */ NULL, &pmode, /* measure: */ true);
+		}
+		size_t len = bstrlen(measured, mode & P_UTF8);
 		carriage_return();
 		if (len < cols)
 			cursor_right((cols - len) / 2);

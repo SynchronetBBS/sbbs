@@ -1046,6 +1046,7 @@ enum text {
 	,LightbarChooseSound
 	,LightbarHotKeySound
 	,ModuleNotAvailable
+	,MsgDeleted
 
 	,TOTAL_TEXT
 };

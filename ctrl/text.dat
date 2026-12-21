@@ -1250,3 +1250,4 @@
 "@SOUND:lightbar_choose.wav@"                                              1027 LightbarChooseSound
 "@SOUND:lightbar_choose.wav@"                                              1028 LightbarHotKeySound
 "\1?That isn't available.\r\n"                                             1029 ModuleNotAvailable
+"\1r\1h\xAE\xAE\xAE \1i@MessageNoun@ @Deleted@\1n\1r\1h \xAF\xAF\xAF"      1030 MsgDeleted
