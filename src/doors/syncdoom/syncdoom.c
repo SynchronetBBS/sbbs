@@ -3493,9 +3493,23 @@ static void resolve_wads_dir(const char *dir, const char *val)
 	g_wads_dir[sizeof(g_wads_dir) - 1] = '\0';
 }
 
+// Does `dir` (trailing separator, or "" for the cwd) hold the door's own files?
+static bool door_dir_has_files(const char *dir)
+{
+	char path[PATH_MAX];
+
+	snprintf(path, sizeof(path), "%ssyncdoom.ini", dir);
+	if (fexist(path))
+		return true;
+	snprintf(path, sizeof(path), "%swaiting.bin", dir);
+	return fexist(path);
+}
+
 // ---------------------------------------------------------------------------
 // syncdoom.ini -- the door's own config, beside the executable (portable to any
-// BBS; not Synchronet's ctrl/). Located from argv[0]'s directory, cwd fallback.
+// BBS; not Synchronet's ctrl/). Located from argv[0]'s directory, else from the
+// starting directory (a BBS starts a door in its own dir) when only that holds
+// the door's files: the binary may be a build in a sub-dir, run by a launcher.
 // [video] scale = fit|off, scale_max = <px>.  Absent -> built-in defaults.
 // ---------------------------------------------------------------------------
 static void read_syncdoom_ini(const char *argv0)
@@ -3507,9 +3521,11 @@ static void read_syncdoom_ini(const char *argv0)
 
 	strncpy(dir, argv0, sizeof(dir) - 1); dir[sizeof(dir) - 1] = '\0';
 	base = getfname(dir);                          // -> filename within dir
-	if (base != dir) { *base = '\0'; snprintf(path, sizeof(path), "%ssyncdoom.ini", dir); }
-	else             { snprintf(path, sizeof(path), "syncdoom.ini"); }   // bare argv0 -> cwd
-	snprintf(g_door_dir, sizeof(g_door_dir), "%s", (base != dir) ? dir : "");  // for main()'s splash load
+	*base = '\0';                                  // bare argv0 -> "" (cwd)
+	if (dir[0] != '\0' && !door_dir_has_files(dir) && door_dir_has_files(""))
+		dir[0] = '\0';
+	snprintf(path, sizeof(path), "%ssyncdoom.ini", dir);
+	snprintf(g_door_dir, sizeof(g_door_dir), "%s", dir);  // for main()'s splash load
 
 	f = fopen(path, "r");
 	if (f == NULL) {
