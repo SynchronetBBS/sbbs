@@ -2054,6 +2054,10 @@
 - New `console.upload_key`, `download_key`, `configure_key`, `select_key`,
   and `pointers_key` properties; all `console.*_key` properties now return
   an uppercase key
+- New `console.putmsg_boxed(text [,style] [,padding] [,mode] [,alignment]
+  [,text_alignment])`: display text in a box, as the `@BOX@` display-file
+  code draws it; the box placed `LEFT`, `CENTER` or `RIGHT`, its text
+  aligned `LEFT`, `CENTER`, `RIGHT` or `JUSTIFY`
 - New `console.cmd_keys` property: a script declares its menu's command
   keys so `console.quit_key` (and `@QUITCHAR@`) avoid them
 - `console.print()` now supports the `P_WORDWRAP` mode flag (start a word

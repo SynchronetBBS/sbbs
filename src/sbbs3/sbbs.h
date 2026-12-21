@@ -895,6 +895,7 @@ public:
 		bool      block_center = false;
 		size_t    block_width = 0;  // the widest line of the block measured so far
 		bool      block_set = false; // an @BLOCK:...@ was read (@BLOCK:LEFT@ places a box at the left)
+		bool      block_right = false; // with block_set: a box at the right (putmsg_boxed())
 		uint      frame_left = 0;   // inside a box (#1507): the screen column of its inner column
 		uint      frame_cols = 0;   // inside a box: the inner column's width, 0 = not in a box
 		bool active() const {
@@ -922,6 +923,15 @@ public:
 		uint          lines = 0;        // the rows of text, measured when the box opened
 		putmsg_layout outer;            // the layout outside the box
 	} box;
+	// A box for putmsg() to open around its text (putmsg_boxed())
+	struct putmsg_box_request {
+		int  style;
+		uint padding;
+		int  align;     // the box's place: a putmsg_layout::alignment (LEFT, CENTER or RIGHT)
+		int  text_align; // the text's: a putmsg_layout::alignment
+		bool opened;    // set: the box was drawn
+	};
+	char	putmsg(const char *str, int mode, int org_cols, JSObject* obj, putmsg_box_request*);
 	bool pause_on_until_input = false;  // getkey() clears SS_PAUSEON
 	bool cache_sound(const char* fname);
 	void	clearvars(csi_t *bin);
@@ -1040,12 +1050,17 @@ public:
 
 	/* putmsg.cpp */
 	char	putmsg(const char *str, int mode, int org_cols = 0, JSObject* obj = NULL);
+	bool	putmsg_boxed(const char* text, const char* style = NULL, uint padding = 1, int mode = P_NONE
+	                     , const char* alignment = NULL, const char* text_alignment = NULL);
+	static int box_style_index(const char* name, size_t len = SIZE_MAX);
+	static int box_alignment(const char* word);
 	char	putmsgfrag(const char* str, int& mode, unsigned org_cols = 0, JSObject* obj = NULL);
 	size_t	widest_line(const char* str, int mode);
 	uint	layout_width(uint cols, uint* left = nullptr, uint* area = nullptr);
 	char*	wrap_text(char* str, int mode, unsigned org_cols);
 	void	apply_layout_codes(const char* str, putmsg_layout* layout);
 	bool	box_open(const char* text, int style, uint padding, int mode);
+	bool	box_start(const char* text, int style, uint padding, const char* chars, const char* inside, int mode);
 	void	box_border_char(char);
 	void	box_close_shown(void);
 	void	box_line_start(void);

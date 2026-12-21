@@ -38,6 +38,40 @@
 /****************************************************************************/
 char sbbs_t::putmsg(const char *buf, int mode, int org_cols, JSObject* obj)
 {
+	return putmsg(buf, mode, org_cols, obj, nullptr);
+}
+
+/****************************************************************************/
+/* Displays 'text' as putmsg() does, in a box of style 'style' (a @BOX@	*/
+/* style name, NULL for SINGLE) with 'padding' columns inside each side.	*/
+/* 'alignment' (LEFT, CENTER or RIGHT; NULL for CENTER) places the box,	*/
+/* 'text_alignment' (LEFT, CENTER, RIGHT or JUSTIFY; NULL for LEFT) aligns	*/
+/* the text in it. The border is in the current attribute, the inside in	*/
+/* that set by the Ctrl-A attribute codes at the start of 'text', if any.	*/
+/* Returns false if 'style' or an alignment isn't one (and displays		*/
+/* nothing) or there isn't room for the box (and displays the text without	*/
+/* one).																	*/
+/****************************************************************************/
+bool sbbs_t::putmsg_boxed(const char* text, const char* style, uint padding, int mode
+                          , const char* alignment, const char* text_alignment)
+{
+	putmsg_box_request req = {};
+	req.style = (style == nullptr || *style == '\0') ? 0 : box_style_index(style);
+	if (req.style == -1)
+		return false;
+	req.align = (alignment == nullptr || *alignment == '\0') ? putmsg_layout::CENTER : box_alignment(alignment);
+	if (req.align < 0 || req.align == putmsg_layout::JUSTIFY)
+		return false;
+	req.text_align = (text_alignment == nullptr || *text_alignment == '\0') ? putmsg_layout::LEFT : box_alignment(text_alignment);
+	if (req.text_align < 0)
+		return false;
+	req.padding = MIN(padding, TERM_COLS_MAX);
+	putmsg(text, mode, 0, nullptr, &req);
+	return req.opened;
+}
+
+char sbbs_t::putmsg(const char *buf, int mode, int org_cols, JSObject* obj, putmsg_box_request* req)
+{
 	uint             tmpatr;
 	uint             org_line_delay = line_delay;
 	uint             orgcon = console;
@@ -47,7 +81,7 @@ char sbbs_t::putmsg(const char *buf, int mode, int org_cols, JSObject* obj)
 
 	attr_sp = 0;  /* clear any saved attributes */
 	tmpatr = curatr;  /* was lclatr(-1) */
-	if (!(mode & P_SAVEATR))
+	if (req == nullptr && !(mode & P_SAVEATR))  // a box's border is in the current attribute
 		attr(LIGHTGRAY);
 	if (mode & P_NOPAUSE)
 		sys_status |= SS_PAUSEOFF;
@@ -62,6 +96,14 @@ char sbbs_t::putmsg(const char *buf, int mode, int org_cols, JSObject* obj)
 	layout = {};
 	box = {};
 	putmsg_depth++;
+	if (req != nullptr) {
+		if (req->align != putmsg_layout::CENTER) {
+			layout.block_set = true;
+			layout.block_right = (req->align == putmsg_layout::RIGHT);
+		}
+		req->opened = box_start(buf, req->style, req->padding, "", "", mode);
+		layout.align = (putmsg_layout::alignment)req->text_align;
+	}
 	char ret = putmsgfrag(buf, mode, org_cols, obj);
 	box_close_shown();  // a box without its @BOX:OFF@ ends with the text, even in a hidden block
 	putmsg_depth--;
@@ -239,6 +281,33 @@ static int box_random_styles(void)
 
 #define BOX_STYLE_RANDOM -2 // @BOX:RANDOM@: any style before NONE, chosen when the box opens
 
+// The alignment named by 'word' (as in @ALIGN:word@), or -2 if it isn't one
+int sbbs_t::box_alignment(const char* word)
+{
+	static const char* const words[] = { "LEFT", "CENTER", "RIGHT", "JUSTIFY" };   // putmsg_layout::alignment order
+
+	for (size_t i = 0; i < sizeof words / sizeof words[0]; ++i) {
+		if (strcmp(word, words[i]) == 0)
+			return (int)i;
+	}
+	return -2;
+}
+
+// The box style named by the first 'len' characters of 'name' (case-sensitive, as
+// in @BOX:style@): its index, BOX_STYLE_RANDOM, or -1 if there's no such style
+int sbbs_t::box_style_index(const char* name, size_t len)
+{
+	if (len == SIZE_MAX)
+		len = strlen(name);
+	if (len == 6 && strncmp(name, "RANDOM", 6) == 0)
+		return BOX_STYLE_RANDOM;
+	for (size_t i = 0; i < sizeof box_styles / sizeof box_styles[0]; ++i) {
+		if (strlen(box_styles[i].name) == len && strncmp(name, box_styles[i].name, len) == 0)
+			return (int)i;
+	}
+	return -1;
+}
+
 // The length of the box code (#1507) at 'p', or 0 if there isn't one there:
 // @BOX@, @BOX:style@, @BOX:style:padding@, @BOX::padding@ or @BOX:OFF@; a custom pattern
 // style may give its characters (C escapes allowed, empty for the default) before the padding:
@@ -261,22 +330,13 @@ static size_t parse_box_code(const char* p, int* style, uint* padding, bool* off
 			is_off = true;
 			q += 3;
 		} else {
-			if (strncmp(q, "RANDOM", 6) == 0 && (q[6] == '@' || q[6] == ':')) {
-				s = BOX_STYLE_RANDOM;
-				q += 6;
-			} else if (*q != ':') {
-				s = -1;
-				for (size_t i = 0; i < sizeof box_styles / sizeof box_styles[0]; ++i) {
-					size_t len = strlen(box_styles[i].name);
-					if (strncmp(q, box_styles[i].name, len) == 0 && (q[len] == '@' || q[len] == ':')) {
-						s = (int)i;
-						q += len;
-						break;
-					}
-				}
-				if (s < 0)
+			if (*q != ':') {
+				size_t len = strcspn(q, ":@");
+				s = sbbs_t::box_style_index(q, len);
+				if (s == -1)
 					return 0;
-				if (box_styles[s].custom && *q == ':') {  // the pattern's characters
+				q += len;
+				if (s >= 0 && box_styles[s].custom && *q == ':') {  // the pattern's characters
 					size_t len = strcspn(q + 1, ":@\r\n");
 					char   tmp[64];
 					if (len >= sizeof tmp)
@@ -805,6 +865,8 @@ bool sbbs_t::box_open(const char* text, int style, uint padding, int mode)
 	uint start = left;
 	if (!layout.block_set || layout.block_center)
 		start = left + (area - width) / 2;
+	else if (layout.block_right)
+		start = left + area - width;
 	if (start + width > cols - 1)
 		start = cols - 1 - width;
 	if (term->column != 0)
@@ -836,6 +898,30 @@ bool sbbs_t::box_open(const char* text, int style, uint padding, int mode)
 	box_rule(this, bs.top_left, bs.top, bs.top_mid, bs.top_right, box.width, box.attr);
 	term->newline(1, /* no_bg_attr: */ true);
 	box.row++;
+	return true;
+}
+
+// Starts a box around 'text' in style 'style' (an index or BOX_STYLE_RANDOM), with a
+// pattern style's 'chars' ("" for its own) and the inside attribute from the Ctrl-A
+// attribute codes 'inside', else from those at the start of 'text', else the border's
+bool sbbs_t::box_start(const char* text, int style, uint padding, const char* chars, const char* inside, int mode)
+{
+	if (style == BOX_STYLE_RANDOM)
+		style = sbbs_random(box_random_styles());
+	uint inside_attr = curatr;
+	if (*inside != '\0') {
+		for (const char* c = inside; *c != '\0'; ++c)
+			ctrl_a_attr(*c, inside_attr);
+	} else {
+		for (const char* c = text; *c == CTRL_A && c[1] != '\0'
+		     && strchr("KRGYBMCWHIEFN01234567", TO_UPPERCASE(c[1])) != NULL; c += 2)
+			ctrl_a_attr(c[1], inside_attr);
+	}
+	SAFECOPY(box.chars, chars);
+	if (!box_open(text, style, padding, mode))
+		return false;
+	box.inside_attr = inside_attr;
+	attr(inside_attr);
 	return true;
 }
 
@@ -1472,28 +1558,8 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 						if (str[l] == '\n')
 							l++;
 						box_close_shown();  // measured as ending here, hidden or not
-						if (!(console & CON_ECHO_OFF)) {
-							if (style == BOX_STYLE_RANDOM)
-								style = sbbs_random(box_random_styles());
-							if (!off) {
-								// The inside attribute: from the code, else from the Ctrl-A attribute
-								// codes right after it, else the border's
-								uint inside_attr = curatr;
-								if (*inside != '\0') {
-									for (const char* c = inside; *c != '\0'; ++c)
-										ctrl_a_attr(*c, inside_attr);
-								} else {
-									for (const char* c = str + l; *c == CTRL_A && c[1] != '\0'
-									     && strchr("KRGYBMCWHIEFN01234567", TO_UPPERCASE(c[1])) != NULL; c += 2)
-										ctrl_a_attr(c[1], inside_attr);
-								}
-								SAFECOPY(box.chars, chars);
-								if (box_open(str + l, style, padding, mode)) {
-									box.inside_attr = inside_attr;
-									attr(inside_attr);
-								}
-							}
-						}
+						if (!(console & CON_ECHO_OFF) && !off)
+							box_start(str + l, style, padding, chars, inside, mode);
 						if (mode & P_WORDWRAP)  // the text after the code wraps to the new width
 							return putmsgfrag(str + l, mode, org_cols);
 						continue;

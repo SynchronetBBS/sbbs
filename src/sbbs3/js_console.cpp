@@ -2227,6 +2227,89 @@ js_writeln(JSContext *cx, uintN argc, jsval *arglist)
 }
 
 static JSBool
+js_putmsg_boxed(JSContext *cx, uintN argc, jsval *arglist)
+{
+	jsval *    argv = JS_ARGV(cx, arglist);
+	int32      padding = 1;
+	int32      mode = 0;
+	sbbs_t*    sbbs;
+	char*      text = NULL;
+	char*      style = NULL;
+	jsrefcount rc;
+
+	if ((sbbs = (sbbs_t*)js_GetClassPrivate(cx, JS_THIS_OBJECT(cx, arglist), &js_console_class)) == NULL)
+		return JS_FALSE;
+
+	JS_SET_RVAL(cx, arglist, JSVAL_FALSE);
+
+	if (argc < 1)
+		return JS_TRUE;
+	JSString* str = JS_ValueToString(cx, argv[0]);
+	if (str == NULL)
+		return JS_FALSE;
+
+	uintN argn = 1;
+	if (argc > argn && JSVAL_IS_STRING(argv[argn])) {
+		JSVALUE_TO_MSTRING(cx, argv[argn], style, NULL);
+		if (style == NULL)
+			return JS_FALSE;
+		argn++;
+		if (*style != '\0' && sbbs_t::box_style_index(style) == -1) {
+			JS_ReportError(cx, "Unknown box style: %s", style);
+			free(style);
+			return JS_FALSE;
+		}
+	}
+	if (argc > argn && JSVAL_IS_NUMBER(argv[argn])) {
+		if (!JS_ValueToInt32(cx, argv[argn], &padding)) {
+			free(style);
+			return JS_FALSE;
+		}
+		argn++;
+	}
+	if (argc > argn && JSVAL_IS_NUMBER(argv[argn])) {
+		if (!JS_ValueToInt32(cx, argv[argn], &mode)) {
+			free(style);
+			return JS_FALSE;
+		}
+		argn++;
+	}
+	// The box's alignment (JUSTIFY isn't one), then its text's
+	char* alignment[2] = {};
+	for (int n = 0; n < 2 && argc > argn && JSVAL_IS_STRING(argv[argn]); ++n, ++argn) {
+		JSVALUE_TO_MSTRING(cx, argv[argn], alignment[n], NULL);
+		int align = -1;
+		if (alignment[n] != NULL && *alignment[n] != '\0')
+			align = sbbs_t::box_alignment(alignment[n]);
+		if (alignment[n] == NULL || align == -2 || (n == 0 && align == sbbs_t::putmsg_layout::JUSTIFY)) {
+			if (alignment[n] != NULL)
+				JS_ReportError(cx, "Unknown %s alignment: %s", n == 0 ? "box" : "text", alignment[n]);
+			free(style);
+			free(alignment[0]);
+			free(alignment[1]);
+			return JS_FALSE;
+		}
+	}
+
+	JSSTRING_TO_MSTRING(cx, str, text, NULL);
+	if (text == NULL) {
+		free(style);
+		free(alignment[0]);
+		free(alignment[1]);
+		return JS_FALSE;
+	}
+	rc = JS_SUSPENDREQUEST(cx);
+	bool boxed = sbbs->putmsg_boxed(text, style, padding < 0 ? 0 : (uint)padding, mode, alignment[0], alignment[1]);
+	free(text);
+	free(style);
+	free(alignment[0]);
+	free(alignment[1]);
+	JS_RESUMEREQUEST(cx, rc);
+	JS_SET_RVAL(cx, arglist, BOOLEAN_TO_JSVAL(boxed));
+	return JS_TRUE;
+}
+
+static JSBool
 js_putmsg(JSContext *cx, uintN argc, jsval *arglist)
 {
 	uintN      argn;
@@ -3628,6 +3711,17 @@ static jsSyncMethodSpec js_console_functions[] = {
 		        "column width, if known.\\\nWhen *scope* is specified, `@JS:property@` codes will expand "
 		        "the referenced property names.")
 	 , 310
+	},
+	{"putmsg_boxed",    js_putmsg_boxed,    1, JSTYPE_BOOLEAN,  JSDOCSTR("text [,string style=\"SINGLE\"] [,number padding=1] [,number p_mode=P_NONE] [,string alignment=\"CENTER\"] [,string text_alignment=\"LEFT\"]")
+	 , JSDOCSTR("Display message text (as `putmsg()` does) in a box, as the `@BOX@` code draws it: "
+		        "*style* is a `@BOX:style@` name (e.g. `\"DOUBLE\"`, `\"ORNATE\"` or `\"RANDOM\"`) "
+		        "and *padding* the columns between each side and the text.\\\n"
+		        "*alignment* (`\"LEFT\"`, `\"CENTER\"` or `\"RIGHT\"`) places the box, and *text_alignment* "
+		        "(`\"LEFT\"`, `\"CENTER\"`, `\"RIGHT\"` or `\"JUSTIFY\"`) aligns the text in it.\\\n"
+		        "The border is drawn in the current attribute, the inside in the one set by any Ctrl-A "
+		        "attribute codes at the start of *text*.\\\n"
+		        "Returns `false` if there was no room for the box (the text is then displayed without one).")
+	 , 322
 	},
 	{"center",          js_center,          1, JSTYPE_VOID,     JSDOCSTR("text [,width]")
 	 , JSDOCSTR("Display a string centered on the screen, with an optionally-specified screen width (in columns)")
