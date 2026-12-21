@@ -92,14 +92,24 @@ static void close_unlisted(struct xpms_set *xpms_set, SOCKET sock)
 		xpms_set->sock_destroy(sock, xpms_set->sock_destroy_cbdata);
 }
 
-/* Creates a socket for a listener, with the caller's socket options */
+/* Creates a socket for a listener, with the caller's socket options.
+ * For a privileged port, the socket is created with the same raised
+ * privileges as its bind(): some stacks (e.g. macOS/BSD) check a bind against
+ * the credentials the socket was created with, not the caller's current ones,
+ * and refuse a non-root socket a specific address on a port another user's
+ * socket holds the wildcard address of (e.g. a system sshd on *:22). */
 static SOCKET new_listener_socket(struct xpms_set *xpms_set, int domain, int type, int protocol
                                   , uint16_t port, const char *prot
-                                  , void (*sock_init)(SOCKET, void *), void *cbdata)
+                                  , void (*sock_init)(SOCKET, void *), bool (*bind_init)(bool), void *cbdata)
 {
 	SOCKET sock;
+	bool   privileged = bind_init != NULL && port < IPPORT_RESERVED && port > 0;
 
+	if (privileged)
+		bind_init(false);
 	sock = socket(domain, type | XP_SOCK_CLOEXEC, protocol);
+	if (privileged)
+		bind_init(true);
 	if (sock == INVALID_SOCKET)
 		return INVALID_SOCKET;
 #ifdef _WIN32
@@ -420,7 +430,7 @@ static unsigned int add_sockets(struct xpms_set *xpms_set, int domain, int type,
 	}
 
 	for (cur = res; cur; cur = cur->ai_next) {
-		sock = new_listener_socket(xpms_set, cur->ai_family, cur->ai_socktype, protocol, port, prot, sock_init, cbdata);
+		sock = new_listener_socket(xpms_set, cur->ai_family, cur->ai_socktype, protocol, port, prot, sock_init, bind_init, cbdata);
 		if (sock == INVALID_SOCKET)
 			continue;
 		if (bind_listener(xpms_set, sock, cur->ai_socktype, cur->ai_addr, cur->ai_addrlen, port, prot
