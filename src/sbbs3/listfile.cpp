@@ -69,7 +69,7 @@ int sbbs_t::listfiles(const int dirnum, const char *filespec, FILE* tofile, cons
 	char         hdr[256], letter = 'A';
 	char         filepattern[SMB_FILEIDX_NAMELEN + 1] = "";
 	uchar        flagprompt = 0;
-	int          c, d;
+	int          c;
 	int          i, j;
 	int          found = 0, lastbat = 0, disp;
 	size_t       m = 0;
@@ -264,51 +264,26 @@ int sbbs_t::listfiles(const int dirnum, const char *filespec, FILE* tofile, cons
 						int  lib_id = narrow ? BoxHdrLibNarrow : BoxHdrLib;
 						int  dir_id = narrow ? BoxHdrDirNarrow : BoxHdrDir;
 						int  files_id = narrow ? BoxHdrFilesNarrow : BoxHdrFiles;
-						snprintf(hdr, sizeof hdr, text[lib_id], i + 1, cfg.lib[usrlib[i]]->lname);
-						d = term->bstrlen(hdr);
-						snprintf(hdr, sizeof hdr, text[dir_id], j + 1, cfg.dir[dirnum]->lname);
-						if ((int)term->bstrlen(hdr) > d)
-							d = term->bstrlen(hdr);
-						snprintf(hdr, sizeof hdr, text[files_id], file_count);
-						if ((int)term->bstrlen(hdr) > d)
-							d = term->bstrlen(hdr);
-						d++;    // a space before the right border
-						if (d > (int)term->cols - 4)   // the box's 3 border columns, the last column left blank
-							d = term->cols - 4;
-						// A line of the box, with its name shortened to fit
-						auto box_line = [&](int id, int num, const char* name) {
+						// The box's borders and padding take 4 columns, and the last column is left
+						// blank: a name is shortened for its line to fit in the rest
+						int         room = term->cols > 5 ? term->cols - 5 : 0;
+						std::string lines;
+						auto        add_line = [&](int id, int num, const char* name) {
 							snprintf(hdr, sizeof hdr, text[id], num, "");
-							int  room = d - (int)term->bstrlen(hdr);
+							int  len = room - (int)term->bstrlen(hdr);
 							char shortname[LEN_GLNAME + 1];
-							snprintf(shortname, sizeof shortname, "%.*s", room > 0 ? room : 0, name);
+							snprintf(shortname, sizeof shortname, "%.*s", len > 0 ? len : 0, name);
 							snprintf(hdr, sizeof hdr, text[id], num, shortname);
+							lines += hdr;
+							lines += "\r\n";
 						};
-						attr(cfg.color[clr_filelsthdrbox]);
-						bputs("\xc9\xcd");            /* use to start with \r\n */
-						for (c = 0; c < d; c++)
-							outchar('\xcd');
-						bputs("\xbb\r\n\xba ");
-						box_line(lib_id, i + 1, cfg.lib[usrlib[i]]->lname);
-						bputs(hdr);
-						for (c = term->bstrlen(hdr); c < d; c++)
-							outchar(' ');
-						attr(cfg.color[clr_filelsthdrbox]);
-						bputs("\xba\r\n\xba ");
-						box_line(dir_id, j + 1, cfg.dir[dirnum]->lname);
-						bputs(hdr);
-						for (c = term->bstrlen(hdr); c < d; c++)
-							outchar(' ');
-						attr(cfg.color[clr_filelsthdrbox]);
-						bputs("\xba\r\n\xba ");
+						add_line(lib_id, i + 1, cfg.lib[usrlib[i]]->lname);
+						add_line(dir_id, j + 1, cfg.dir[dirnum]->lname);
 						snprintf(hdr, sizeof hdr, text[files_id], file_count);
-						bputs(hdr);
-						for (c = term->bstrlen(hdr); c < d; c++)
-							outchar(' ');
+						lines += hdr;
+						lines += "\r\n";
 						attr(cfg.color[clr_filelsthdrbox]);
-						bputs("\xba\r\n\xc8\xcd");
-						for (c = 0; c < d; c++)
-							outchar('\xcd');
-						bputs("\xbc\r\n");
+						putmsg_boxed(lines.c_str(), "DOUBLE", 1, P_NOATCODES, "LEFT");
 					}
 				}
 			}
