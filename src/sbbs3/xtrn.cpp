@@ -2087,7 +2087,14 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 				rd = sizeof(buf) - i;
 
 			if (data_waiting)  {
+				// A pty master can report POLLIN for output the door then
+				// discards (tcflush, ^O, a signal character): a blocking read
+				// would wait for its next output, never seeing a hang-up.
+				// Not left non-blocking: on a pty this is also the input fd.
+				int flags = fcntl(out_pipe[0], F_GETFL);
+				fcntl(out_pipe[0], F_SETFL, flags | O_NONBLOCK);
 				rd = read(out_pipe[0], bp, rd);
+				fcntl(out_pipe[0], F_SETFL, flags);
 				if (rd < 1 && i == 0)
 					continue;
 				if (rd < 0)
