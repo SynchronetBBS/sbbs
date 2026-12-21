@@ -13,7 +13,9 @@
 #
 # With -u (UNIXSTUB=1 on the make command line), every program goes in
 # <exec_dir>/<os>-<arch>/ and gets a <exec_dir>/<name> -> unixstub.sh link if
-# it hasn't a stub already.
+# it hasn't a stub already. Without -u, so does a program new to <exec_dir>
+# (no <exec_dir>/<name> at all) when this host already uses an <os>-<arch>
+# sub-directory, so -u is needed only once.
 #
 # Shared libraries never get a stub (they're loaded, not run). They're always
 # installed in <exec_dir> and, when this host uses an <os>-<arch> sub-directory
@@ -100,7 +102,8 @@ fi
 [ -d "$exec_dir" ] || { echo "$0: no directory $exec_dir" >&2; exit 1; }
 
 # Does this host use an <os>-<arch> sub-directory? Decided before any file
-# is installed, so a library goes there however the files are ordered.
+# is installed, so a library or a new program goes there however the files
+# are ordered.
 per_host=$convert
 if ! $per_host && get_target && [ -d "$exec_dir/$target" ]; then
 	per_host=true
@@ -130,7 +133,7 @@ for f in "$@"; do
 			need_target
 			mkdir -p "$exec_dir/$target" || exit 1
 			put "$f" "$exec_dir/$target"
-		elif $convert; then
+		elif $convert || { $per_host && [ ! -e "$exec_dir/$name" ] && [ ! -L "$exec_dir/$name" ]; }; then
 			need_target
 			mkdir -p "$exec_dir/$target" || exit 1
 			put "$f" "$exec_dir/$target"

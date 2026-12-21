@@ -59,7 +59,8 @@
 #                     $(SBBSEXEC)/<os>-<arch>/ behind exec/unixstub.sh      #
 #                     links, for an exec dir shared by *nix hosts of        #
 #                     different OSes/architectures (programs that already   #
-#                     have a stub are installed there without it)           #
+#                     have a stub, or are new to a host that uses an        #
+#                     <os>-<arch> dir, are installed there without it)      #
 #																			#
 # Common Build Macros Defined:												#
 #  DELETE			- Delete files (Preferrably verbose)					#

@@ -252,7 +252,8 @@
   a program's link to `unixstub.sh` with this host's build, which broke that
   program on every other host sharing the exec directory: they install into
   `exec/<os>-<arch>/` instead. With `UNIXSTUB=1`, they put every program
-  there, behind a link to `unixstub.sh`
+  there, behind a link to `unixstub.sh`; that's needed only once, since a
+  program new to the exec directory then gets a link too
 
 ## Servers
 
