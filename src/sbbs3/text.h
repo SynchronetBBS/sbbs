@@ -1031,7 +1031,7 @@ enum text {
 	,EditorCommandPrefix
 	,NoMessageToQuote
 	,FileInfoOpPrompt
-	,ContinuePrompt
+	,MorePrompt
 	,MailWaitingLstNarrowFmt
 	,MsgLstNarrowHdr
 	,NScanStatusNarrowFmt

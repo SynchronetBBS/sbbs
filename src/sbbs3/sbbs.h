@@ -1226,7 +1226,7 @@ public:
 	bool	pause_after_newline = false;	// pause_before_newline() deferred the pause
 	bool	output_noabort = false;	// Displaying P_NOABORT output (e.g. by putmsg)
 	bool	pause(bool set_abort = true, bool more = false);
-	const char* pause_prompt(bool more);	// The Pause or ContinuePrompt text
+	const char* pause_prompt(bool more);	// The Pause or MorePrompt text
 	size_t	pause_prompt_width(bool more);	// Columns it prints, @-codes expanded
 	const char*	mnestr = nullptr;
 	void	mnemonics(const char *str, int mode = 0);

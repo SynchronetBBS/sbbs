@@ -1236,8 +1236,8 @@ cmd_keys_scope::~cmd_keys_scope()
 /****************************************************************************/
 const char* sbbs_t::pause_prompt(bool more)
 {
-	// ContinuePrompt names the abort key: not for output that can't be aborted
-	return (more && !output_noabort && *text[ContinuePrompt]) ? text[ContinuePrompt] : text[Pause];
+	// MorePrompt names the abort key: not for output that can't be aborted
+	return (more && !output_noabort && *text[MorePrompt]) ? text[MorePrompt] : text[Pause];
 }
 
 // The prompt's @-codes print other than their own length (e.g. @PULSE@ prints

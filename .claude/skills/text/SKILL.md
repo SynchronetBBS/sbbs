@@ -91,7 +91,7 @@ The strings concatenate. **Max line length** is 255 chars; **max total string le
 In the stock `text.dat`, every string line's trailing `<ID> <IdentifierName>` sits in fixed columns: the **identifier name starts at column 81**, with the ID right-aligned just before it (a 3-digit ID at column 77, a 4-digit ID at column 76), padded with **spaces, not tabs**. For a continued string the ID and name go on its **first** line, after the `"\`:
 
 ```
-"\1_\1r\1h[@PULSE:NEXT:3000@@GLINT@"\                                      1015 ContinuePrompt
+"\1_\1r\1h[@PULSE:NEXT:3000@@GLINT@"\                                      1015 MorePrompt
     "@ContinueQ@? @Yes@/@No|D@@GLINT@\1h\1r] "
 ```
 
