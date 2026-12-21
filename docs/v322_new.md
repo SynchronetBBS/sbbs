@@ -238,6 +238,16 @@
   as well as their folders, Sent copies and Trash, and e-mail for a user
   who has reached it is refused like e-mail to a full Inbox (SMTP: try
   again later). The `W` exemption lifts the quota too
+- `exec/unixstub.sh`, which runs a host's own build of a native program
+  from an install directory shared by *nix hosts of different OSes or CPU
+  architectures, now looks first in an `<os>-<arch>` sub-directory beside
+  the program (e.g. `exec/linux-x64/`, `exec/darwin-arm64/`; run the stub
+  directly to see a host's), the one the game-door lobbies use, before the
+  compiler output directories. It works as a symlink named for the program
+  (e.g. `exec/sexyz -> unixstub.sh`), handles spaces in paths and arguments,
+  and reports a missing build instead of silently doing nothing. A game
+  door's `deploy.js` installs into that sub-directory when the door's
+  program is a stub
 
 ## Servers
 
