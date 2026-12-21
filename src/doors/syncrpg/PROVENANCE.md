@@ -95,7 +95,13 @@ inih source files are vendored directly.
   `emscripten`, `libretro`, `linux`, `macos`, `morphos`, `opendingux`,
   `ps4`, `psp`, `psvita`, `switch`, `wii`, `wiiu`.
   `src/platform/clock.h` (a shared, non-platform-specific header) is kept.
-  `src/platform/` now contains `clock.h`, `sdl/` and `windows/`.
+  `src/platform/` now contains `clock.h`, `macos/`, `sdl/` and `windows/`.
+
+  `macos/` was likewise restored verbatim from the pinned upstream commit
+  when the macOS build was added: Player's `CMakeLists.txt` compiles
+  `src/platform/macos/macos_utils.{mm,h}` and
+  `src/platform/macos/midiout_device_coreaudio.{cpp,h}` unconditionally on
+  `APPLE`.
 
   `windows/` was initially pruned with the rest and then **restored
   verbatim** from the pinned upstream commit when the Win32/MSVC build was
@@ -117,6 +123,10 @@ inih source files are vendored directly.
   200 KB `resources/windows/player.ico` it names stays pruned -- the
   generated `.rc` belongs to upstream's own `Player.exe` target, which this
   door never builds (`build.bat` asks for `--target syncrpg`).
+  `resources/macos/Info.plist.in` and `resources/macos/Player.icns` are
+  restored verbatim for the same reason on macOS: Player's `CMakeLists.txt`
+  configures the `EasyRPG-Player.app` bundle target on `APPLE`, and a macOS
+  configure fails outright without them.
 - `tests/`, `bench/`: removed (upstream's unit tests and micro-benchmark
   harness; not needed to build/run the engine).
 - `docs/`, `.github/`: removed (documentation and CI workflow files).

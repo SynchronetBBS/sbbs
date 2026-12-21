@@ -14,6 +14,14 @@ endforeach()
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../termgfx termgfx)
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../../xpdev xpdev EXCLUDE_FROM_ALL)
 add_library(xpdev_static STATIC $<TARGET_OBJECTS:xpdev>)
+# ScummVM's make compiles the termgfx backend against xpdev's headers but links
+# libxpdev_static.a by hand, so the xpdev target's usage requirements (e.g.
+# __unix__ on macOS, _FILE_OFFSET_BITS on Linux, the generated xpdev_config.h)
+# don't reach it: record them for build.sh.
+file(GENERATE OUTPUT ${CMAKE_BINARY_DIR}/xpdev_defs.txt
+	CONTENT "$<TARGET_PROPERTY:xpdev,INTERFACE_COMPILE_DEFINITIONS>")
+file(GENERATE OUTPUT ${CMAKE_BINARY_DIR}/xpdev_includes.txt
+	CONTENT "$<TARGET_PROPERTY:xpdev,INTERFACE_INCLUDE_DIRECTORIES>")
 
 # JPEG XL tier (optional): when libjxl is found, compile termgfx's jxl.c with
 # the real encoder and record the link libs for build.sh to append to
@@ -39,7 +47,11 @@ if(NOT WITHOUT_JPEG_XL)
         target_compile_definitions(termgfx PRIVATE WITH_JXL)
         target_include_directories(termgfx PRIVATE ${JPEG_XL_INCLUDE_DIRS})
         # Recorded for build.sh to append to ScummVM's LIBS:
-        file(WRITE ${CMAKE_BINARY_DIR}/jxl_libs.txt "${JPEG_XL_LIBRARIES}")
+        if(JPEG_XL_LINK_LIBRARIES)    # pkg-config's full paths: no -L needed (Homebrew)
+            file(WRITE ${CMAKE_BINARY_DIR}/jxl_libs.txt "${JPEG_XL_LINK_LIBRARIES}")
+        else()
+            file(WRITE ${CMAKE_BINARY_DIR}/jxl_libs.txt "${JPEG_XL_LIBRARIES}")
+        endif()
     endif()
 endif()
 

@@ -21,7 +21,7 @@
 #include <sys/stat.h>
 #include "platform.h"
 
-#if !PLATFORM_MACOSX
+#if !PLATFORM_MACOSX && !defined(__APPLE__)
 #include <malloc.h>
 #endif
 

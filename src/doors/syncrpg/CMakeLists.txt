@@ -30,6 +30,8 @@ set(XPDEV_LIB "" CACHE FILEPATH "Path to Stage 1's libxpdev_static.a")
 # target, so its PUBLIC link interface does not otherwise survive the seam.
 set(JXL_LIBS "" CACHE STRING "Extra JPEG XL link libs for libtermgfx (from Stage 1)")
 set(SNDFILE_LIBS "" CACHE STRING "Extra libsndfile link libs for libtermgfx (from Stage 1)")
+set(XPDEV_DEFS "" CACHE STRING "xpdev's compile definitions (from Stage 1's xpdev_defs.txt)")
+set(XPDEV_INCLUDES "" CACHE STRING "xpdev's include directories (from Stage 1's xpdev_includes.txt)")
 if(NOT TERMGFX_LIB OR NOT XPDEV_LIB)
 	message(FATAL_ERROR "TERMGFX_LIB/XPDEV_LIB not set -- run via build.sh (Stage 1 must build first)")
 endif()
@@ -103,6 +105,8 @@ target_include_directories(syncrpg PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}/../termgfx
 	${CMAKE_CURRENT_SOURCE_DIR}/../../xpdev)
 target_link_libraries(syncrpg PRIVATE EasyRPG_Player ${TERMGFX_LIB} ${XPDEV_LIB} ${JXL_LIBS} ${SNDFILE_LIBS})
+target_compile_definitions(syncrpg PRIVATE ${XPDEV_DEFS})
+target_include_directories(syncrpg PRIVATE ${XPDEV_INCLUDES})
 
 # Git build info (git_hash.h: GIT_HASH/GIT_DATE/GIT_TIME), via the shared helper
 # in src/build. Regenerated each build into the binary dir and added to the

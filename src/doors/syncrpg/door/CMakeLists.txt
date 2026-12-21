@@ -16,6 +16,14 @@ endforeach()
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../termgfx termgfx)
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../../xpdev xpdev EXCLUDE_FROM_ALL)
 add_library(xpdev_static STATIC $<TARGET_OBJECTS:xpdev>)
+# Stage 2 compiles against xpdev's headers but links libxpdev_static.a by
+# path, so the xpdev target's usage requirements (e.g. __unix__ on macOS,
+# _FILE_OFFSET_BITS on Linux, the generated xpdev_config.h) don't reach it:
+# record them for build.sh.
+file(GENERATE OUTPUT ${CMAKE_BINARY_DIR}/xpdev_defs.txt
+	CONTENT "$<TARGET_PROPERTY:xpdev,INTERFACE_COMPILE_DEFINITIONS>")
+file(GENERATE OUTPUT ${CMAKE_BINARY_DIR}/xpdev_includes.txt
+	CONTENT "$<TARGET_PROPERTY:xpdev,INTERFACE_INCLUDE_DIRECTORIES>")
 
 # inih (2 vendored files, easyrpg/lib/inih/): liblcf's src/inireader.cpp needs
 # it, resolved at its configure time through find_package(inih) / the explicit
@@ -58,7 +66,11 @@ if(NOT WITHOUT_JPEG_XL)
         # thousands of unresolved externals at Stage 2. Name them here; each is
         # skipped when absent, so a shared-library or *nix prefix (where the
         # closure is already resolved) records just jxl.
-        set(JPEG_XL_LINK "${JPEG_XL_LIBRARIES}")
+        if(JPEG_XL_LINK_LIBRARIES)    # pkg-config's full paths: no -L needed (Homebrew)
+            set(JPEG_XL_LINK "${JPEG_XL_LINK_LIBRARIES}")
+        else()
+            set(JPEG_XL_LINK "${JPEG_XL_LIBRARIES}")
+        endif()
         if(MSVC)
             foreach(_jxldep jxl_cms hwy brotlienc brotlidec brotlicommon lcms2)
                 find_library(JXL_DEP_${_jxldep} NAMES ${_jxldep})

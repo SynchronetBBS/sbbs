@@ -446,6 +446,11 @@ static void syncduke_pack_rgb(const uint8_t *fb, const uint8_t *pal, int w, int 
 	}
 }
 
+/* Last APC zoom sent (1 = none: the door upscaled the frame itself).  Surfaced in
+ * the Ctrl-S stats strip so "is the terminal doing the upscale?" is observable. */
+static int syncduke_last_zoom_x = 1;
+static int syncduke_last_zoom_y = 1;
+
 #ifdef WITH_JXL
 /* --- JXL/APC tier (SyncTERM only) -------------------------------------------------
  * SyncTERM that answers the Q;JXL probe gets JPEG XL frames instead of sixel: far
@@ -461,11 +466,6 @@ static uint8_t *syncduke_apc;   static size_t syncduke_apc_cap;   /* APC Store+D
 /* Encode the frame as JXL and ship it as a DrawJXL blit at canvas pixel (dx,dy).
  * distance 2.0 / effort 1 (lightning) match SyncDOOM's emit_frame_jxl. Returns the wire
  * byte count, or 0 on encode failure (the caller then falls back to sixel this frame). */
-/* Last APC zoom sent (1 = none: the door upscaled the frame itself).  Surfaced in
- * the Ctrl-S stats strip so "is the terminal doing the upscale?" is observable. */
-static int syncduke_last_zoom_x = 1;
-static int syncduke_last_zoom_y = 1;
-
 static size_t syncduke_emit_jxl(const uint8_t *fb, const uint8_t *pal, int w, int h,
                                 int dx, int dy)
 {

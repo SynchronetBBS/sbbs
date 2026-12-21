@@ -47,8 +47,8 @@ syncdrive_test(test_alias
 if(NOT WIN32)
 	syncdrive_test(test_scores_lock
 		${CMAKE_CURRENT_SOURCE_DIR}/../door/scores_lock.c
-		${CMAKE_CURRENT_SOURCE_DIR}/../../../xpdev/filewrap.c
 		${CMAKE_CURRENT_SOURCE_DIR}/test_scores_lock.c)
 	target_include_directories(test_scores_lock PRIVATE
 		${CMAKE_CURRENT_SOURCE_DIR}/../../../xpdev)
+	target_link_libraries(test_scores_lock xpdev m pthread ${CMAKE_DL_LIBS})
 endif()

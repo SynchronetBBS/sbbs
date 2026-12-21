@@ -24,6 +24,7 @@ project(syncconquer C CXX)
 set(BUILD_VANILLATD OFF CACHE BOOL "Also build the Tiberian Dawn engine + syncdawn door")
 set(SDL2 OFF CACHE BOOL "" FORCE)
 set(OPENAL OFF CACHE BOOL "" FORCE)
+set(MAKE_BUNDLE OFF CACHE BOOL "" FORCE)   # macOS: a door is a command-line program, not an .app
 
 # vanilla/CMakeLists.txt (and redalert/CMakeLists.txt) resolve several
 # paths from CMAKE_SOURCE_DIR assuming vanilla/ itself is the top-level
@@ -305,6 +306,7 @@ if(TARGET VanillaTD)
     if(NOT WITHOUT_JPEG_XL AND JPEG_XL_LIBRARIES)
         target_compile_definitions(VanillaTD PRIVATE WITH_JXL)
         target_include_directories(VanillaTD PRIVATE ${JPEG_XL_INCLUDE_DIRS})
+        target_link_directories(VanillaTD PRIVATE ${JPEG_XL_LIBRARY_DIRS})
         target_link_libraries(VanillaTD ${JPEG_XL_LIBRARIES})
         if(MSVC)
             target_compile_definitions(VanillaTD PRIVATE JXL_STATIC_DEFINE)

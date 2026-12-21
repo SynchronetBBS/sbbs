@@ -9,7 +9,7 @@ mkdir -p "$HERE/build"
 # Stage 1: the door's C libraries (termgfx + xpdev), via their own CMake --
 # identical umbrella to syncscumm/door/CMakeLists.txt.
 cmake -S "$HERE/door" -B "$HERE/build/libs" -DCMAKE_BUILD_TYPE=Release
-cmake --build "$HERE/build/libs" --target termgfx xpdev_static -j"$(nproc)"
+cmake --build "$HERE/build/libs" --target termgfx xpdev_static -j"$(nproc 2>/dev/null || echo 4)"
 
 # Stage 2a: hand-build inih (2 vendored files: easyrpg/lib/inih/ini.{c,h}).
 # Debian ships no inih dev package (a runtime-only libinih1 with no headers/
@@ -50,6 +50,14 @@ SNDFILE_LIBS=""
 if [ -s "$HERE/build/libs/sndfile_libs.txt" ]; then
 	SNDFILE_LIBS=$(cat "$HERE/build/libs/sndfile_libs.txt")
 fi
+XPDEV_DEFS=""
+if [ -s "$HERE/build/libs/xpdev_defs.txt" ]; then
+	XPDEV_DEFS=$(cat "$HERE/build/libs/xpdev_defs.txt")
+fi
+XPDEV_INCLUDES=""
+if [ -s "$HERE/build/libs/xpdev_includes.txt" ]; then
+	XPDEV_INCLUDES=$(cat "$HERE/build/libs/xpdev_includes.txt")
+fi
 
 #
 # -DPLAYER_WITH_NATIVE_MIDI=OFF: EasyRPG's CMakeLists.txt unconditionally
@@ -62,7 +70,13 @@ fi
 # (PLAYER_ENABLE_FMMIDI, on by default), and Task 3's real audio backend
 # routes MIDI through termgfx's shared audio_stream module regardless, not
 # native ALSA, so nothing here is lost.
-cmake -S "$HERE" -B "$HERE/build/rpg" -DCMAKE_BUILD_TYPE=Release \
+# Homebrew's ICU is keg-only: not on CMake's default search path
+ICU_ROOT_OPT=
+if [ "$(uname)" = Darwin ] && command -v brew > /dev/null 2>&1; then
+	ICU_ROOT_OPT="-DCMAKE_PREFIX_PATH=$(brew --prefix icu4c)"
+fi
+
+cmake -S "$HERE" -B "$HERE/build/rpg" -DCMAKE_BUILD_TYPE=Release $ICU_ROOT_OPT \
 	-DPLAYER_TARGET_PLATFORM=SDL2 \
 	-DPLAYER_BUILD_LIBLCF=ON \
 	-DPLAYER_WITH_NATIVE_MIDI=OFF \
@@ -71,8 +85,10 @@ cmake -S "$HERE" -B "$HERE/build/rpg" -DCMAKE_BUILD_TYPE=Release \
 	-DTERMGFX_LIB="$HERE/build/libs/termgfx/libtermgfx.a" \
 	-DXPDEV_LIB="$HERE/build/libs/libxpdev_static.a" \
 	-DJXL_LIBS="$JXL_LIBS" \
-	-DSNDFILE_LIBS="$SNDFILE_LIBS"
-cmake --build "$HERE/build/rpg" --target syncrpg -j"$(nproc)"
+	-DSNDFILE_LIBS="$SNDFILE_LIBS" \
+	-DXPDEV_DEFS="$XPDEV_DEFS" \
+	-DXPDEV_INCLUDES="$XPDEV_INCLUDES"
+cmake --build "$HERE/build/rpg" --target syncrpg -j"$(nproc 2>/dev/null || echo 4)"
 
 cp -f "$HERE/build/rpg/syncrpg" "$HERE/build/syncrpg"
 ls -la "$HERE/build/syncrpg"

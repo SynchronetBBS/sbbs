@@ -216,7 +216,14 @@ target_link_libraries(syncduke xpdev)
 # -- ABI-identical dupes. Engine objects link first so its versions win; allow the
 # overlap rather than editing the vendored engine. (Unlike doomgeneric, which has
 # none, so syncdoom links xpdev with no overlap.)
-if(NOT MSVC)
+if(APPLE)
+    # Apple's linker has no --allow-multiple-definition: rename the engine's copies
+    set(_syncduke_engine_sources ${SOURCES})
+    list(FILTER _syncduke_engine_sources INCLUDE REGEX "/(Engine|Game)/src/")
+    set_property(SOURCE ${_syncduke_engine_sources} APPEND PROPERTY COMPILE_DEFINITIONS
+        strlwr=syncduke_strlwr strupr=syncduke_strupr itoa=syncduke_itoa
+        ltoa=syncduke_ltoa ultoa=syncduke_ultoa filelength=syncduke_filelength)
+elseif(NOT MSVC)
     target_link_options(syncduke PRIVATE -Wl,--allow-multiple-definition)
 endif()
 

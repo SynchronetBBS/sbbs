@@ -51,7 +51,9 @@ else is deletions only.
   SDL backend) are gated behind `ifdef SDL_BACKEND`, leaving only the
   SDL-independent fs/windows files unconditional under WIN32. Needed because the
   door defines WIN32 (for backends/fs/windows) but not SDL_BACKEND; upstream
-  never has that combination. Search "SyncSCUMM" in the file.
+  never has that combination. The MACOSX block also lists the restored
+  platform/sdl/macosx/macosx_wrapper.o (see below). Search "SyncSCUMM" in the
+  file.
 - devtools/create_project/: ScummVM's own MSVC project generator, RESTORED
   from the pinned tarball (Windows has no gcc/configure path, so build.bat
   drives create_project instead). Patched with a `--termgfx` option that
@@ -106,3 +108,9 @@ else is deletions only.
   (fs/stdiostream.cpp, backends/fs/windows/*) #include it unconditionally on
   WIN32, so it is restored (the only two files kept from the pruned SDL
   platform) and added to backends/module.mk's WIN32 block. Restored verbatim.
+- backends/platform/sdl/macosx/macosx_wrapper.{h,mm} and macosx-compat.h --
+  the macOS counterpart: saves/posix/posix-saves.cpp #includes
+  macosx_wrapper.h on MACOSX (for getAppSupportPathMacOSX()), and
+  midi/coreaudio.cpp and taskbar/macosx/macosx-taskbar.mm include
+  macosx-compat.h. Restored verbatim; macosx_wrapper.o is added to
+  backends/module.mk's MACOSX block.

@@ -33,7 +33,7 @@ Prepared for public release: 03/21/2003 - Charlie Wiederhold, 3D Realms
 
 
 #include "platform.h"
-#if !PLATFORM_MACOSX
+#if !PLATFORM_MACOSX && !defined(__APPLE__)
 #include <malloc.h>
 #endif
 

@@ -304,7 +304,10 @@ MODULE_OBJS += \
 	midi/coreaudio.o \
 	midi/coremidi.o \
 	updates/macosx/macosx-updates.o \
-	taskbar/macosx/macosx-taskbar.o
+	taskbar/macosx/macosx-taskbar.o \
+	platform/sdl/macosx/macosx_wrapper.o
+# SyncSCUMM: macosx_wrapper.o is restored on its own, like win32_wrapper.o
+# below: saves/posix/posix-saves.cpp #includes it on MACOSX (PROVENANCE.md).
 
 ifdef USE_TTS
 ifdef USE_NS_SPEECH_SYNTHESIZER

@@ -8,7 +8,7 @@ mkdir -p "$HERE/build"
 
 # Stage 1: the door's C libraries (termgfx + xpdev), via their own CMake.
 cmake -S "$HERE/door" -B "$HERE/build/libs" -DCMAKE_BUILD_TYPE=Release
-cmake --build "$HERE/build/libs" --target termgfx xpdev_static -j"$(nproc)"
+cmake --build "$HERE/build/libs" --target termgfx xpdev_static -j"$(nproc 2>/dev/null || echo 4)"
 
 # Stage 2: ScummVM with our backend.
 cd "$HERE/build"
@@ -32,9 +32,15 @@ cd "$HERE/build"
 # benign. Use --enable-release-mode, NOT --enable-release: the latter also
 # forces optimizations and turns on ScummVM's update-checker (a door must not
 # phone home).
+# macOS: Homebrew's GTK and libcurl would otherwise be autodetected and linked
+# (host-side file dialogs and cloud saves; a door uses neither).
+HOST_OPTS=
+if [ "$(uname)" = Darwin ]; then
+	HOST_OPTS="--disable-gtk --disable-libcurl"
+fi
 "$HERE/scummvm/configure" --backend="$BACKEND" --disable-all-engines \
   --enable-engine=scumm,sky,queen,lure,drascula,agi,sci --disable-detection-full \
-  --enable-mad --enable-release-mode
+  --enable-mad --enable-release-mode $HOST_OPTS
 # Bridge our libraries into the generated build config: config.mk accumulates
 # LIBS with +=, and Makefile.common's link rule places $(LIBS) after the
 # objects, so appending here is ordering-correct and touches no vendor file.
@@ -56,6 +62,13 @@ cd "$HERE/build"
 	# that matters: a dirty tree yields "~hash" and the BUILD time, so a stamp
 	# never claims a commit the binary does not actually contain.
 	echo "INCLUDES += -I$HERE/build"
+	# xpdev's usage requirements, for the door's backend sources only
+	for d in $(tr ';' ' ' < "$HERE/build/libs/xpdev_defs.txt"); do
+		echo "backends/platform/termgfx/%.o: CPPFLAGS += -D$d"
+	done
+	for i in $(tr ';' ' ' < "$HERE/build/libs/xpdev_includes.txt"); do
+		echo "backends/platform/termgfx/%.o: CPPFLAGS += -I$i"
+	done
 } >> config.mk
 cmake -DOUT="$HERE/build/git_hash.h" -DSRCDIR="$HERE" \
       -P "$HERE/../../build/gitinfo.cmake"
@@ -93,7 +106,7 @@ if [ -s "$HERE/build/libs/sndfile_libs.txt" ]; then
 fi
 # VER_REV= : the vendored tree lives inside the sbbs repo; without this,
 # ScummVM's version probe appends the HOST repo's git state ("dirty").
-make -j"$(nproc)" VER_REV=
+make -j"$(nproc 2>/dev/null || echo 4)" VER_REV=
 # Rename ScummVM's default "scummvm" output to the door's own name. This IS our
 # build (the termgfx backend compiled in), so "syncscumm" both brands it and
 # avoids any PATH collision with a system-installed "scummvm" when the xtrn.ini
