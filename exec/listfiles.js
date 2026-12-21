@@ -216,28 +216,28 @@ Listing.prototype.print_header = function ()
 		format(bbs.text(ids[1]), dirnum, this.dir.description),
 		format(bbs.text(ids[2]), this.total)
 	];
-	var width = 0;
-	for (var i = 0; i < lines.length; i++)
-		width = Math.max(width, console.strlen(lines[i]) + 1);
-	// No wider than the screen (the box's 3 border columns, the last column
-	// left blank), the names shortened to fit
-	if (width > console.screen_columns - 4) {
-		width = console.screen_columns - 4;
-		var names = [this.lib.description, this.dir.description];
-		for (var i = 0; i < names.length; i++) {
-			var room = width - console.strlen(format(bbs.text(ids[i]), i ? dirnum : libnum, ""));
-			lines[i] = format(bbs.text(ids[i]), i ? dirnum : libnum, names[i].substr(0, Math.max(0, room)));
-		}
+	// The box's borders and padding take 4 columns, and the last column is
+	// left blank: a name is shortened for its line to fit in the rest
+	var room = console.screen_columns - 5;
+	var names = [this.lib.description, this.dir.description];
+	for (var i = 0; i < names.length; i++) {
+		if (console.strlen(lines[i]) <= room)
+			continue;
+		var len = room - console.strlen(format(bbs.text(ids[i]), i ? dirnum : libnum, ""));
+		lines[i] = format(bbs.text(ids[i]), i ? dirnum : libnum, names[i].substr(0, Math.max(0, len)));
 	}
-	var box = opt_attr(opts, "hdr_box_attr", ATTR_FILELSTHDRBOX);
-	var out = box + opts.box_top_left + repeat(opts.box_horizontal, width + 1) + opts.box_top_right + "\r\n";
-	for (var i = 0; i < lines.length; i++) {
-		var pad = width - console.strlen(lines[i]);
-		out += opts.box_vertical + " " + lines[i] + (pad > 0 ? format("%*s", pad, "") : "")
-			+ box + opts.box_vertical + "\r\n";
+	var text = lines.join("\r\n") + "\r\n";
+	var box_attr = opt_attr(opts, "hdr_box_attr", ATTR_FILELSTHDRBOX);
+	console.print(box_attr);
+	try {
+		// Strings (putmsg_boxed() tells its arguments apart by type), in upper case
+		console.putmsg_boxed(text, String(opts.hdr_box_style).toUpperCase(), 1, P_NOATCODES
+			, String(opts.hdr_box_alignment).toUpperCase(), String(opts.hdr_text_alignment).toUpperCase());
+	} catch (e) {	// not a box style or alignment
+		log(LOG_WARNING, "listfiles: header box options: " + e);
+		console.print(box_attr);
+		console.putmsg_boxed(text, "DOUBLE", 1, P_NOATCODES, "LEFT", "LEFT");
 	}
-	out += opts.box_bottom_left + repeat(opts.box_horizontal, width + 1) + opts.box_bottom_right + "\r\n";
-	console.print(out);
 	return false;
 };
 

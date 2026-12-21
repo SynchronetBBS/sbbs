@@ -276,8 +276,7 @@ check("local FLAGS_ATTR", listfiles_local_codes("@FLAGS_ATTR@@FLAGS@", {flags_at
 check("tag_attr default (bright white)", d.tag_attr, "WH");
 check("local TAG_ATTR", listfiles_local_codes("@TAG_ATTR@@TAG@", {tag_attr:"<t>", tag:"x"}), "<t>x");
 var keys = ["line_fmt", "line_fmt_nobatch", "line_fmt_interactive", "extdesc_marker", "missing_marker"
-	, "tagged_marker", "untagged_marker", "box_top_left", "box_top_right"
-	, "box_bottom_left", "box_bottom_right", "box_horizontal", "box_vertical"
+	, "tagged_marker", "untagged_marker", "hdr_box_style", "hdr_box_alignment", "hdr_text_alignment"
 	, "short_hdr_underline", "selected_item_attr", "highlight_line"];
 for (var i = 0; i < keys.length; i++) {
 	if (d[keys[i]] === undefined)

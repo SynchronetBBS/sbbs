@@ -53,12 +53,9 @@ function listfiles_defaults()
 		found_attr: "",	// what a search found, in the descriptions ("": the color it's in, brightened or dimmed)
 		hdr_box_attr: "",
 		hdr_line_attr: "",
-		box_top_left: "\xc9",
-		box_top_right: "\xbb",
-		box_bottom_left: "\xc8",
-		box_bottom_right: "\xbc",
-		box_horizontal: "\xcd",
-		box_vertical: "\xba",
+		hdr_box_style: "DOUBLE",	// the header box: a @BOX@ style name
+		hdr_box_alignment: "LEFT",	// where the header box is: LEFT, CENTER or RIGHT
+		hdr_text_alignment: "LEFT",	// its text: LEFT, CENTER, RIGHT or JUSTIFY
 		short_hdr_underline: "\xc4",
 		selected_item_attr: "V",	// the current file's colors, in the classic style
 		highlight_line: true,	// the current file's whole line, or (false) only its name, in the classic style
