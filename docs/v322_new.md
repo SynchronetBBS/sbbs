@@ -333,6 +333,9 @@
 - New user name prompts now say why a name was rejected (e.g. a real name
   without a last name, a name already in use) instead of only
   "duplicate or invalid" (new text strings)
+- Fix: a Terminal Server without an events thread (`NO_EVENTS`) didn't
+  know when events last ran, so after a forced timed event's time it cut
+  every non-sysop's time to nothing ("Time's up") until the next day
 - Fix: a new user handle containing "255" was rejected as invalid
 - Fix: the new user "HIT your BACKSPACE" prompt no longer takes an Enter
   typed after the previous answer as the key, ignores Enter, and gives up

@@ -2820,6 +2820,24 @@ struct excl_event_wait {
 	time_t lastchk{};
 };
 
+// Reads every event's and QWK hub's "last ran" time from ctrl/time.ini
+// Returns false if it couldn't be read
+static bool read_last_run_times(scfg_t* cfg)
+{
+	char path[MAX_PATH + 1];
+
+	SAFEPRINTF(path, "%stime.ini", cfg->ctrl_dir);
+	FILE* fp = iniOpenFile(path, /* for modify: */ false);
+	if (fp == nullptr)
+		return false;
+	for (int i = 0; i < cfg->total_events; ++i)
+		cfg->event[i]->last = (time32_t)iniReadDateTime(fp, eventIniSection, cfg->event[i]->code, 0);
+	for (int i = 0; i < cfg->total_qhubs; ++i)
+		cfg->qhub[i]->last = (time32_t)iniReadDateTime(fp, qhubIniSection, cfg->qhub[i]->id, 0);
+	iniCloseFile(fp);
+	return true;
+}
+
 static bool read_event_last_run(scfg_t* cfg, const event_t* event, time32_t* last)
 {
 	char path[MAX_PATH + 1];
@@ -2974,17 +2992,10 @@ void event_thread(void* arg)
 	}
 #endif
 
-	// Read event "last ran" times from ctrl/time.ini
-	char ini_file[MAX_PATH + 1];
+	char  ini_file[MAX_PATH + 1];
+	FILE* fp;
 	SAFEPRINTF(ini_file, "%stime.ini", sbbs->cfg.ctrl_dir);
-	FILE* fp = iniOpenFile(ini_file, /* for modify: */ false);
-	if (fp != nullptr) {
-		for (i = 0; i < sbbs->cfg.total_events; ++i)
-			sbbs->cfg.event[i]->last = (time32_t)iniReadDateTime(fp, eventIniSection, sbbs->cfg.event[i]->code, 0);
-		for (i = 0; i < sbbs->cfg.total_qhubs; ++i)
-			sbbs->cfg.qhub[i]->last = (time32_t)iniReadDateTime(fp, qhubIniSection, sbbs->cfg.qhub[i]->id, 0);
-		iniCloseFile(fp);
-	} else {
+	if (!read_last_run_times(&sbbs->cfg)) {
 		// Read time.dab (legacy), and auto-upgrade to time.ini
 		SAFEPRINTF(str, "%stime.dab", sbbs->cfg.ctrl_dir);
 		if ((file = sbbs->nopen(str, O_RDONLY)) != -1) {
@@ -5612,6 +5623,9 @@ NO_SSH:
 			}
 			_beginthread(event_thread, 0, events);
 		}
+		// Without an events thread, nothing else reads them for getnextevent()
+		else if (!read_last_run_times(&scfg))
+			lprintf(LOG_WARNING, "Unable to read events' last run times from %stime.ini", scfg.ctrl_dir);
 
 		/* Save these values in case they're changed dynamically */
 		first_node = startup->first_node;
