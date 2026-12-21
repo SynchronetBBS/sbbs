@@ -42,8 +42,9 @@ spec:
     # The termgfx door family (libtermgfx + the doors that link it) builds with
     # CMake rather than gmake, so it needs its own gate: build_doors drives
     # `gmake` command lines that mean nothing to CMake.  These doors build on
-    # Linux and on Windows (MSVC, via each door's build.bat), but the remaining
-    # CI targets -- the BSDs, macOS, alpine, arm64, and the mingw-w64 GCC
+    # Linux, on macOS (arm64, with Homebrew's libraries and ccache) and on
+    # Windows (MSVC, via each door's build.bat), but the remaining CI targets
+    # -- the BSDs, Intel macOS, alpine, Linux arm64, and the mingw-w64 GCC
     # cross-build -- are unverified, so platforms opt in as each is confirmed.
     build_termgfx_doors:
       default: 'no'
