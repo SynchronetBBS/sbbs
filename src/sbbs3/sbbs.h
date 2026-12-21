@@ -1935,6 +1935,9 @@ extern "C" {
 
 	/* ver.cpp */
 	char*	socklib_version(char* str, size_t, const char* winsock_ver);
+	char*	cryptlib_version(char* str, size_t);
+	char*	archive_lib_version(char* str, size_t);
+	char*	mqtt_lib_version(char* str, size_t);
 
 	/* sortdir.cpp */
 	int		fnamecmp_a(char **str1, char **str2);	 /* for use with resort() */

@@ -74,10 +74,56 @@ char* socklib_version(char* str, size_t size, const char* winsock_ver)
 }
 
 #if defined(SBBS) && !defined(JSDOOR)
+// The cryptlib version, or "" without cryptlib
+char* cryptlib_version(char* str, size_t size)
+{
+	*str = '\0';
+#ifdef USE_CRYPTLIB
+	// Until cryptlib is initialized (on first use), the version it was built from
+	int cl_major = CRYPTLIB_VERSION / 100;
+	int cl_minor = (CRYPTLIB_VERSION / 10) % 10;
+	int cl_step = CRYPTLIB_VERSION % 10;
+	if (is_crypt_initialized()) {
+		int result;
+		result = cryptGetAttribute(CRYPT_UNUSED, CRYPT_OPTION_INFO_MAJORVERSION, &cl_major);
+		result = cryptGetAttribute(CRYPT_UNUSED, CRYPT_OPTION_INFO_MINORVERSION, &cl_minor);
+		result = cryptGetAttribute(CRYPT_UNUSED, CRYPT_OPTION_INFO_STEPPING, &cl_step);
+		(void)result;
+	}
+	snprintf(str, size, "cryptlib %u.%u.%u (%u)", cl_major, cl_minor, cl_step, CRYPTLIB_VERSION);
+#endif
+	return str;
+}
+
+char* archive_lib_version(char* str, size_t size)
+{
+	snprintf(str, size, "%s (%u)", archive_version_string(), ARCHIVE_VERSION_NUMBER);
+	return str;
+}
+
+// The MQTT library version, or "" when there is none
+char* mqtt_lib_version(char* str, size_t size)
+{
+	char tmp[128];
+
+	*str = '\0';
+	if (mqtt_libver(tmp, sizeof tmp) != NULL) {
+		strlcpy(str, tmp, size);
+#ifdef USE_MOSQUITTO
+		snprintf(tmp, sizeof tmp, " (%u)", LIBMOSQUITTO_VERSION_NUMBER);
+		strlcat(str, tmp, size);
+#endif
+	}
+	return str;
+}
+
 void sbbs_t::ver(int pmode, bool verbose)
 {
 	char str[128], compiler[32], os[128], cpu[128];
 	char tmp[128];
+
+	if (verbose && menu("version", P_NOERROR))
+		return;
 
 	// Prints "a" + "sep" + "b" as one line if it fits the terminal, otherwise as
 	// two lines (so a narrow terminal doesn't wrap in the middle of a word)
@@ -136,30 +182,15 @@ void sbbs_t::ver(int pmode, bool verbose)
 	}
 #endif
 
-#ifdef USE_CRYPTLIB
-	if (is_crypt_initialized()) {
-		int cl_major = 0, cl_minor = 0, cl_step = 0;
-		int result;
-		result = cryptGetAttribute(CRYPT_UNUSED, CRYPT_OPTION_INFO_MAJORVERSION, &cl_major);
-		result = cryptGetAttribute(CRYPT_UNUSED, CRYPT_OPTION_INFO_MINORVERSION, &cl_minor);
-		result = cryptGetAttribute(CRYPT_UNUSED, CRYPT_OPTION_INFO_STEPPING, &cl_step);
-		(void)result;
-		safe_snprintf(str, sizeof(str), "cryptlib %u.%u.%u (%u)", cl_major, cl_minor, cl_step, CRYPTLIB_VERSION);
+	if (*cryptlib_version(str, sizeof str) != '\0') {
 		bputs(str, pmode);
 		term->cond_blankline();
 	}
-#endif
 
-	safe_snprintf(str, sizeof str, "%s (%u)", archive_version_string(), ARCHIVE_VERSION_NUMBER);
-	bputs(str, pmode);
+	bputs(archive_lib_version(str, sizeof str), pmode);
 	term->cond_blankline();
 
-	if (mqtt_libver(tmp, sizeof tmp) != NULL) {
-		SAFECOPY(str, tmp);
-#ifdef USE_MOSQUITTO
-		safe_snprintf(tmp, sizeof tmp, " (%u)", LIBMOSQUITTO_VERSION_NUMBER);
-		SAFECAT(str, tmp);
-#endif
+	if (*mqtt_lib_version(str, sizeof str) != '\0') {
 		bputs(str, pmode);
 		term->cond_blankline();
 	}

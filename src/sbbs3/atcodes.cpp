@@ -849,6 +849,15 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 		return str;
 	}
 
+	if (strcmp(sp, "CRYPT_LIB") == 0)
+		return cryptlib_version(str, maxlen);
+
+	if (strcmp(sp, "ARCHIVE_LIB") == 0)
+		return archive_lib_version(str, maxlen);
+
+	if (strcmp(sp, "MQTT_LIB") == 0)
+		return mqtt_lib_version(str, maxlen);
+
 	if (!strcmp(sp, "BBS") || !strcmp(sp, "BOARDNAME"))
 		return cfg.sys_name;
 
