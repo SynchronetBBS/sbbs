@@ -107,7 +107,10 @@ else()
         -fcommon   # the code defines tentative globals in headers (_argc, cvars, ...);
                    # GCC 10+ defaults to -fno-common -> multiple-definition. Restore merge.
         -Wno-error=int-conversion -Wno-error=implicit-int
-        -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration)
+        -Wno-error=incompatible-pointer-types
+        # An undeclared call is non-variadic, so on Apple arm64 a variadic
+        # callee reads garbage for its "..." arguments: never tolerate one.
+        -Werror=implicit-function-declaration)
     # premap.c MUST be -O0 (upstream note: a new game crashes if it's optimized).
     set_source_files_properties(${GAME_DIR}/premap.c PROPERTIES COMPILE_OPTIONS -O0)
 endif()

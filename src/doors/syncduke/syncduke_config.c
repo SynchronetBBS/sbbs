@@ -67,6 +67,7 @@ unsigned syncduke_config_idle_warn(void)    { return syncduke_idle_warn; }
 #include "dirwrap.h"    /* xpdev: mkpath() (recursive mkdir) */
 #include "sbbs_node.h"  /* termgfx: sbbs_my_node() -- current node # from SBBSNNUM */
 #include "audio_mgr.h"  /* termgfx: TERMGFX_MUSIC_QUALITY_DEFAULT */
+#include "syncduke.h"
 
 /* A duplicate of the ORIGINAL stdout, taken before it is overwritten with stderr
  * (see syncduke_config_apply). -1 = never taken, i.e. fd 1 is still the terminal. */

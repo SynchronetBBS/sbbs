@@ -32,6 +32,7 @@ Prepared for public release: 03/21/2003 - Charlie Wiederhold, 3D Realms
 #include "filesystem.h"
 #include "SDL.h"
 #include "premap.h"
+#include "game.h"       /* SyncDuke: gametextpal() for the help page */
 #include "display.h"
 #include "git_hash.h"   /* SyncDuke: generated GIT_HASH / GIT_DATE for the menu footers */
 #define SYNCDUKE_VERSION "v0.1"   /* shown above the git hash on the main menu */
