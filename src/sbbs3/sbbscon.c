@@ -384,6 +384,12 @@ bool do_setuid(bool force)
 	if (old_uid == new_uid && old_gid == new_gid)
 		return TRUE;      /* do nothing */
 
+	/* Already changed for good (e.g. in a door's child, after change_user()):
+	   the privilege needed to restore the old ids is gone, and not needed */
+	if (getuid() == new_uid && geteuid() == new_uid
+	    && getgid() == new_gid && getegid() == new_gid)
+		return TRUE;
+
 	pthread_once(&setid_mutex_once, init_setuid_mutex);
 	pthread_mutex_lock(&setid_mutex);
 
@@ -391,7 +397,7 @@ bool do_setuid(bool force)
 		if (setregid(-1, old_gid) != 0)
 			lprintf(LOG_ERR, "!setregid FAILED with error %d (%s)", errno, strerror(errno));
 	}
-	if (geteuid() != old_gid) {
+	if (geteuid() != old_uid) {
 		if (setreuid(-1, old_uid) != 0)
 			lprintf(LOG_ERR, "!setreuid FAILED with error %d (%s)", errno, strerror(errno));
 	}
