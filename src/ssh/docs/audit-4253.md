@@ -873,14 +873,20 @@ resumes normal operation.
 > If the server rejects the service request, it **SHOULD** send an
 > appropriate SSH_MSG_DISCONNECT message and **MUST** disconnect.
 
-**APPLICATION** — Server-side service request handling is the
-application's responsibility.
+**CONFORMS** — During server authentication, `auth_server_recv()`
+rejects unavailable services with SSH_DISCONNECT_SERVICE_NOT_AVAILABLE.
+Once `ssh-userauth` is active, a duplicate request or malformed
+SERVICE_REQUEST causes SSH_DISCONNECT_PROTOCOL_ERROR. This also applies
+while waiting for a keyboard-interactive response. The session terminates
+even if sending the disconnect fails. See `auth/server/repeated_service`.
 
 ### 10-2
 > If the server supports the service (and permits the client to use it),
 > it **MUST** respond with [SSH_MSG_SERVICE_ACCEPT].
 
-**APPLICATION** — Same as 10-1.
+**CONFORMS** — `auth_server_accept_service()` sends SERVICE_ACCEPT
+with the exact service name `ssh-userauth` once per session. Subsequent
+method attempts use USERAUTH_REQUEST within that service.
 
 ### 10-3
 > Message numbers used by services **SHOULD** be in the area reserved
@@ -894,10 +900,9 @@ use 80–127.
 > **MUST** wait for a response to its service request message before
 > sending any further data.
 
-**CONFORMS** — `request_service()` (internal, called automatically by
-the auth functions) is synchronous — it sends SSH_MSG_SERVICE_REQUEST
-and blocks on `recv_packet()` for SSH_MSG_SERVICE_ACCEPT before
-returning.
+**CONFORMS** — `ensure_auth_service()` calls `dssh_auth_request_service()`
+and waits for a matching SERVICE_ACCEPT before sending the first
+authentication request. Later attempts reuse that acceptance.
 
 ---
 
@@ -976,23 +981,22 @@ flag.  Display behavior is the application's responsibility.
 > an SSH_MSG_UNIMPLEMENTED message in the order in which the messages
 > were received.
 
-**CONFORMS** — `dssh_transport_send_unimplemented()` sends
-SSH_MSG_UNIMPLEMENTED with the rejected packet's sequence number.
-Higher-layer code (auth, conn) calls this function when receiving
-unexpected message types.  The `last_rx_seq` field in transport state
-tracks the sequence number of the last received packet for this purpose.
+**CONFORMS** — `send_unimplemented()` sends SSH_MSG_UNIMPLEMENTED
+with the unrecognized packet's sequence number from `last_rx_seq`.
+Server authentication handles recognized service requests under §10.
 
 ### 11.4-2
 > Such messages **MUST** be otherwise ignored.
 
-**CONFORMS** — After sending UNIMPLEMENTED, the higher-layer code
-returns an error to the caller, which can choose how to proceed.
+**CONFORMS** — After sending UNIMPLEMENTED, the authentication loop
+continues the pending exchange. See `auth/server/unexpected_message`
+and `release/auth_kbi_request_state`.
 
 ---
 
 ## Summary
 
-### Conformance Status
+### Conformance Status at the Original Audit
 
 | Status | Count |
 |--------|-------|

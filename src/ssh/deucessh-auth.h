@@ -303,6 +303,8 @@ struct dssh_auth_server_cbs {
  * then loops receiving USERAUTH_REQUEST and dispatching to the
  * appropriate callback.  Sends SUCCESS, FAILURE, PK_OK, or
  * PASSWD_CHANGEREQ as appropriate.
+ * A second SERVICE_REQUEST during authentication disconnects the peer
+ * and returns DSSH_ERROR_TERMINATED. Clients retry with USERAUTH_REQUEST.
  *
  * A NULL request_cb binds authentication to the first request's complete
  * username. A later change disconnects and returns DSSH_ERROR_TERMINATED.
@@ -310,7 +312,8 @@ struct dssh_auth_server_cbs {
  * reset. A missing none_cb still produces the ordinary automatic failure;
  * neither a request callback nor a none callback is required for that probe.
  * methods_str updates made by request_cb are validated before method handling.
- * Only ssh-connection is supported; requesting another service disconnects.
+ * The service named in USERAUTH_REQUEST must be ssh-connection.
+ * Requesting another service disconnects the peer.
  *
  * username_out_len is in/out: on input *username_out_len is the
  * buffer capacity; on output it is the number of bytes written.

@@ -1978,6 +1978,7 @@ set(AUTH_TESTS
 	auth/server/password_change auth/server/publickey_probe
 	auth/server/request_boundaries auth/server/request_identity auth/server/request_results
 	auth/server/unknown_method auth/server/unexpected_message
+	auth/server/repeated_service
 	auth/kbi/zero_prompts auth/kbi/failure_response
 	auth/kbi/callback_abort auth/kbi/empty_response
 	auth/kbi/unexpected_message auth/kbi/banner_before_info

@@ -156,10 +156,11 @@ that changes service after partial authentication.
 > abandon the previous authentication attempt and continue with the
 > new one.
 
-**CONFORMS** (client side) — The client can call any auth function at
-any time.  Each function sends a fresh SSH_MSG_USERAUTH_REQUEST.
-
-**APPLICATION** (server side) — Server must handle method switching.
+**CONFORMS** — The client sends a fresh SSH_MSG_USERAUTH_REQUEST
+for each attempt within the accepted `ssh-userauth` service. The server
+processes a new request even while awaiting a keyboard-interactive
+response. See `auth/roundtrip/multiple_attempts` and
+`release/auth_kbi_request_state`.
 
 ### 5-11
 > The following 'method name' values are defined: "publickey"
@@ -255,7 +256,9 @@ immediately after sending SUCCESS (via `goto done`).
 > authentication requests received after that **SHOULD** be silently
 > ignored.
 
-**APPLICATION** — Server-side responsibility.
+**CONFORMS** — After success, `dispatch_connection_packet()` clears
+and silently discards further SSH_MSG_USERAUTH_REQUEST packets on the
+server. See `auth/post_success/wire`.
 
 ### 5.1-13
 > Any non-authentication messages sent by the client after the request
@@ -296,7 +299,9 @@ application-provided `methods_str`.
 > All authentication related messages received after sending
 > [SSH_MSG_USERAUTH_SUCCESS] **SHOULD** be silently ignored.
 
-**APPLICATION** — Server-side responsibility.  Same as 5.1-12.
+**PARTIAL** — The server silently discards further authentication
+requests as described in 5.1-12. Other message numbers in the 50–79
+range currently receive SSH_MSG_UNIMPLEMENTED. See `auth/post_success/direct`.
 
 ---
 
@@ -462,7 +467,7 @@ before sending passwords.  The application should check
 
 ## Summary
 
-### Conformance Status
+### Conformance Status at the Original Audit
 
 | Status | Count |
 |--------|-------|
@@ -472,7 +477,8 @@ before sending passwords.  The application should check
 | PARTIAL | 0 |
 | NONCONFORMANT | 0 |
 
-No remaining issues.  The library handles the auth protocol mechanics
+See §5.3 above for the current handling of messages after authentication.
+The library handles the auth protocol mechanics
 (message parsing, response sending, signature verification) for both
 client and server.  Policy decisions (timeouts, attempt limits, user
 validation, credential checking) are correctly delegated to application

@@ -687,6 +687,41 @@ done:
 	return password_dispatch(sess, cbs, auth_res, &prompt);
 }
 
+/* RFC 4253 s10 applies throughout server authentication, including while
+ * a method is waiting for a response. Only the initial ssh-userauth
+ * request may reach the service acceptance code. */
+static int
+auth_server_recv(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payload, size_t *payload_len)
+{
+	int res = recv_packet(sess, msg_type, payload, payload_len);
+	if (res < 0 || *msg_type != SSH_MSG_SERVICE_REQUEST)
+		return res;
+
+	size_t pos = 1;
+	const uint8_t *service;
+	size_t service_len;
+	if (!auth_read_string(*payload, *payload_len, &pos, &service, &service_len)
+	    || pos != *payload_len) {
+		sess->rx_detail = "malformed SSH_MSG_SERVICE_REQUEST";
+		if (!sess->server_auth_service_accepted)
+			return DSSH_ERROR_PARSE;
+		return transport_disconnect_result(sess, SSH_DISCONNECT_PROTOCOL_ERROR,
+		    sess->rx_detail, DSSH_ERROR_PARSE);
+	}
+	if (service_len != DSSH_STRLEN(service_userauth)
+	    || memcmp(service, service_userauth, service_len) != 0) {
+		sess->rx_detail = "expected a request for ssh-userauth";
+		return transport_disconnect_result(sess, SSH_DISCONNECT_SERVICE_NOT_AVAILABLE,
+		    "service unavailable", DSSH_ERROR_TERMINATED);
+	}
+	if (sess->server_auth_service_accepted) {
+		sess->rx_detail = "ssh-userauth service already active";
+		return transport_disconnect_result(sess, SSH_DISCONNECT_PROTOCOL_ERROR,
+		    sess->rx_detail, DSSH_ERROR_TERMINATED);
+	}
+	return 0;
+}
+
 /*
  * Handle "keyboard-interactive" authentication method.
  */
@@ -769,7 +804,7 @@ handle_auth_kbi_run(struct dssh_session_s *sess, const struct dssh_auth_server_c
 		size_t   resp_len;
 
 		for (;;) {
-			res = recv_packet(sess, &resp_type, &resp_payload, &resp_len);
+			res = auth_server_recv(sess, &resp_type, &resp_payload, &resp_len);
 			if (res < 0)
 				return res;
 			if (resp_type == SSH_MSG_USERAUTH_REQUEST) {
@@ -962,7 +997,7 @@ auth_server_accept_service(struct dssh_session_s *sess)
 	/* Receive SERVICE_REQUEST, preserving the exchange across unknown
 	 * messages as required by RFC 4253 s11.4. */
 	for (;;) {
-		res = recv_packet(sess, &msg_type, &payload, &payload_len);
+		res = auth_server_recv(sess, &msg_type, &payload, &payload_len);
 		if (res < 0)
 			return res;
 		if (msg_type == SSH_MSG_SERVICE_REQUEST)
@@ -970,20 +1005,6 @@ auth_server_accept_service(struct dssh_session_s *sess)
 		res = send_unimplemented(sess, sess->trans.last_rx_seq);
 		if (res < 0)
 			return res;
-	}
-
-	/* Accept only a complete request for the authentication service. */
-	size_t service_pos = 1;
-	const uint8_t *service;
-	size_t service_len;
-	if (!auth_read_string(payload, payload_len, &service_pos, &service, &service_len)
-	    || service_pos != payload_len)
-		return dssh_rx_error(sess, DSSH_ERROR_PARSE, "malformed SSH_MSG_SERVICE_REQUEST");
-	if (service_len != DSSH_STRLEN(service_userauth)
-	    || memcmp(service, service_userauth, service_len) != 0) {
-		sess->rx_detail = "expected a request for ssh-userauth";
-		return transport_disconnect_result(sess, SSH_DISCONNECT_SERVICE_NOT_AVAILABLE,
-		    "service unavailable", DSSH_ERROR_TERMINATED);
 	}
 
 	/* Send SERVICE_ACCEPT. */
@@ -1094,7 +1115,7 @@ auth_server_run(struct dssh_session_s *sess, const struct dssh_auth_server_cbs *
 
 		sess->rx_stage = "processing SSH_MSG_USERAUTH_REQUEST";
 		if (!have_request) {
-			res = recv_packet(sess, &msg_type, &payload, &payload_len);
+			res = auth_server_recv(sess, &msg_type, &payload, &payload_len);
 			if (res < 0)
 				return res;
 		}

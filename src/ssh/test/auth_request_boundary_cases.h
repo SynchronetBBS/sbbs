@@ -178,6 +178,86 @@ auth_boundary_receive(dssh_session client, uint8_t wanted)
 }
 
 static bool
+auth_repeated_service_one(bool kbi, const uint8_t *packet, size_t size, uint32_t reason, const char *description)
+{
+	struct handshake_ctx ctx;
+	if (handshake_setup(&ctx) < 0) {
+		handshake_cleanup(&ctx);
+		return false;
+	}
+	struct auth_boundary_observer observer = { .valid = true, .session = ctx.server };
+	struct dssh_auth_server_cbs cbs = {
+		.methods_str = "password", .request_cb = auth_boundary_hook,
+		.none_cb = auth_boundary_none, .keyboard_interactive_cb = auth_boundary_kbi,
+		.cbdata = &observer,
+	};
+	/* Leave a real retry queued behind the service request. The server
+	 * must stop before dispatching it, even while waiting for INFO_RESPONSE. */
+	bool valid = inject_auth_service_request(ctx.client) == 0
+	    && auth_boundary_request(ctx.client, "alpha", kbi ? "keyboard-interactive" : "none") == 0
+	    && send_packet(ctx.client, packet, size, NULL) == 0
+	    && auth_boundary_request(ctx.client, "alpha", "none") == 0;
+	mock_io_close_c2s_write(&ctx.io);
+	valid = valid && dssh_auth_server(ctx.server, &cbs, NULL, NULL) == DSSH_ERROR_TERMINATED
+	    && dssh_session_is_terminated(ctx.server) && !ctx.server->auth_complete
+	    && !ctx.server->server_auth_active && observer.valid && observer.requests == 1
+	    && observer.calls == 1 && observer.releases == (kbi ? 1u : 0u);
+	mock_io_close_s2c_write(&ctx.io);
+	uint8_t type, *payload;
+	size_t length;
+	size_t text_len = strlen(description);
+	valid = valid && auth_boundary_receive(ctx.client, SSH_MSG_SERVICE_ACCEPT)
+	    && auth_boundary_receive(ctx.client, kbi ? SSH_MSG_USERAUTH_INFO_REQUEST : SSH_MSG_USERAUTH_FAILURE)
+	    && recv_packet_raw(ctx.client, &type, &payload, &length) == 0
+	    && type == SSH_MSG_DISCONNECT && length == 13 + text_len
+	    && DSSH_GET_U32(payload + 1) == reason && DSSH_GET_U32(payload + 5) == text_len
+	    && memcmp(payload + 9, description, text_len) == 0 && DSSH_GET_U32(payload + 9 + text_len) == 0;
+	handshake_cleanup(&ctx);
+	return valid;
+}
+
+static int
+test_auth_repeated_service(void)
+{
+	static const uint8_t duplicate[] = { SSH_MSG_SERVICE_REQUEST, 0, 0, 0, 12,
+		's', 's', 'h', '-', 'u', 's', 'e', 'r', 'a', 'u', 't', 'h', 0 };
+	static const uint8_t other[] = { SSH_MSG_SERVICE_REQUEST, 0, 0, 0, 3, 'f', 'o', 'o' };
+	for (unsigned stage = 0; stage < 2; stage++) {
+		bool kbi = stage != 0;
+		ASSERT_TRUE(auth_repeated_service_one(kbi, duplicate, sizeof(duplicate) - 1,
+		    SSH_DISCONNECT_PROTOCOL_ERROR, "ssh-userauth service already active"));
+		ASSERT_TRUE(auth_repeated_service_one(kbi, other, sizeof(other),
+		    SSH_DISCONNECT_SERVICE_NOT_AVAILABLE, "service unavailable"));
+		ASSERT_TRUE(auth_repeated_service_one(kbi, duplicate, sizeof(duplicate) - 2,
+		    SSH_DISCONNECT_PROTOCOL_ERROR, "malformed SSH_MSG_SERVICE_REQUEST"));
+		ASSERT_TRUE(auth_repeated_service_one(kbi, duplicate, sizeof(duplicate),
+		    SSH_DISCONNECT_PROTOCOL_ERROR, "malformed SSH_MSG_SERVICE_REQUEST"));
+	}
+
+	/* A duplicate immediately after SERVICE_ACCEPT is fatal even if the
+	 * server cannot transmit the disconnect. */
+	struct handshake_ctx ctx;
+	if (handshake_setup(&ctx) < 0) {
+		handshake_cleanup(&ctx);
+		return TEST_FAIL;
+	}
+	struct dssh_auth_server_cbs cbs = { .methods_str = "password" };
+	struct auth_test_io_watch watch = { .target = ctx.server, .fail_enabled = true, .fail_at = 1 };
+	bool sent = inject_auth_service_request(ctx.client) == 0 && inject_auth_service_request(ctx.client) == 0;
+	mock_io_close_c2s_write(&ctx.io);
+	auth_test_io_watch = &watch;
+	int result = auth_server_impl(ctx.server, &cbs, NULL, NULL);
+	auth_test_io_watch = NULL;
+	bool terminated = dssh_session_is_terminated(ctx.server);
+	handshake_cleanup(&ctx);
+	ASSERT_TRUE(sent);
+	ASSERT_EQ_U(watch.calls, 2);
+	ASSERT_EQ(result, DSSH_ERROR_INIT);
+	ASSERT_TRUE(terminated);
+	return TEST_PASS;
+}
+
+static bool
 auth_boundary_one(bool kbi, unsigned shape)
 {
 	struct handshake_ctx ctx;

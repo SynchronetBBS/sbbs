@@ -658,9 +658,12 @@ are borrowed only for that callback and cannot back its returned result.
 ## Authentication — Server Side
 
 `dssh_auth_server()` drives the server-side authentication loop.
-It handles SERVICE_REQUEST/ACCEPT, receives USERAUTH_REQUEST messages,
-dispatches to your callbacks, and sends SUCCESS/FAILURE/CHANGEREQ/PK_OK
-responses.
+It accepts the `ssh-userauth` service once per session, dispatches each
+USERAUTH_REQUEST to your callbacks, and sends SUCCESS/FAILURE/CHANGEREQ/PK_OK
+responses. Clients retry or switch methods by sending another USERAUTH_REQUEST.
+A repeated SERVICE_REQUEST for `ssh-userauth` during authentication causes a
+protocol-error disconnect, including during a keyboard-interactive challenge.
+A request for an unavailable service causes a service-unavailable disconnect.
 
 ```c
 struct dssh_auth_server_cbs cbs = {

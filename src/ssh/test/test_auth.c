@@ -2333,7 +2333,7 @@ test_auth_server_unknown_method(void)
 /* ================================================================
  * Server receives unexpected message type (Category 4)
  *
- * Client sends a non-USERAUTH_REQUEST during the auth loop.
+ * Client sends an unassigned message number during the auth loop.
  * Server sends UNIMPLEMENTED and continues the auth loop.
  * ================================================================ */
 
@@ -2378,24 +2378,12 @@ test_auth_server_unexpected_message(void)
 		ASSERT_EQ(msg_type, SSH_MSG_SERVICE_ACCEPT);
 	}
 
-	/* Send an unexpected message type (SERVICE_REQUEST again)
-	 * during the auth loop -- server should send UNIMPLEMENTED
-	 * and continue. */
-	{
-		uint8_t msg[8];
-		size_t pos = 0;
-		msg[pos++] = SSH_MSG_SERVICE_REQUEST;
-		dssh_serialize_uint32(3, msg, sizeof(msg), &pos);
-		msg[pos++] = 'f';
-		msg[pos++] = 'o';
-		msg[pos++] = 'o';
-		ASSERT_OK(send_packet(ctx.client, msg, pos, NULL));
-	}
+	/* RFC 4253 s11.4 applies to unrecognized message numbers. */
+	uint8_t unknown = 59;
+	uint32_t sequence;
+	ASSERT_OK(send_packet(ctx.client, &unknown, 1, &sequence));
 
-	/* Server sends UNIMPLEMENTED; client's recv_packet handles it
-	 * transparently (invokes unimplemented_cb and continues).
-	 * So we won't see it as a message type. Instead, send a real
-	 * password auth to complete the loop successfully. */
+	/* A valid password request can still complete authentication. */
 	{
 		static const char user[] = "admin";
 		static const char svc[] = "ssh-connection";
@@ -2420,14 +2408,15 @@ test_auth_server_unexpected_message(void)
 		ASSERT_OK(send_packet(ctx.client, msg, pos, NULL));
 	}
 
-	/* Should receive USERAUTH_SUCCESS */
-	{
-		uint8_t msg_type;
-		uint8_t *payload;
-		size_t payload_len;
-		ASSERT_OK(recv_packet(ctx.client, &msg_type, &payload, &payload_len));
-		ASSERT_EQ(msg_type, SSH_MSG_USERAUTH_SUCCESS);
-	}
+	/* Inspect the first reply before recv_packet can consume UNIMPLEMENTED. */
+	uint8_t type, *payload;
+	size_t length;
+	ASSERT_OK(recv_packet_raw(ctx.client, &type, &payload, &length));
+	ASSERT_EQ(type, SSH_MSG_UNIMPLEMENTED);
+	ASSERT_EQ_U(length, 5);
+	ASSERT_EQ_U(DSSH_GET_U32(payload + 1), sequence);
+	ASSERT_OK(recv_packet(ctx.client, &type, &payload, &length));
+	ASSERT_EQ(type, SSH_MSG_USERAUTH_SUCCESS);
 
 	thrd_join(st, NULL);
 	ASSERT_EQ(sa.result, 0);
@@ -8880,9 +8869,9 @@ static int test_direct_short_svc_request(void)
 	mock_io_close_c2s_write(&ctx.io);
 	struct dssh_auth_server_cbs cbs = default_cbs();
 	int res = auth_server_impl(ctx.server, &cbs, NULL, NULL);
-	/* Server sends SERVICE_ACCEPT (without service name), then waits
-	 * for USERAUTH_REQUEST, gets EOF -> error */
-	ASSERT_TRUE(res < 0);
+	/* A truncated initial service request fails before service acceptance. */
+	ASSERT_EQ(res, DSSH_ERROR_PARSE);
+	ASSERT_FALSE(ctx.server->server_auth_service_accepted);
 	mock_io_close_c2s(&ctx.io);
 	mock_io_close_s2c(&ctx.io);
 	handshake_cleanup(&ctx);
@@ -12648,6 +12637,7 @@ test_auth_request_capacity(void)
 #include "auth_request_boundary_cases.h"
 
 static struct dssh_test_entry tests[] = {
+	{ "auth/server/repeated_service", test_auth_repeated_service },
 	{ "auth/server/request_boundaries", test_auth_request_boundaries },
 	{ "auth/server/request_identity", test_auth_request_identity },
 	{ "auth/server/request_results", test_auth_request_results },
