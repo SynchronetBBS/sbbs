@@ -455,6 +455,22 @@ DSSH_PUBLIC int dssh_session_set_max_events(dssh_session sess, size_t max_events
  * evict events or immediately discard reusable storage. */
 DSSH_PUBLIC int dssh_chan_set_max_events(dssh_channel ch, size_t max_events) DSSH_ABI(dssh_chan_set_max_events);
 
+/* Optional server policy for incoming "session" channels. dssh_chan_accept()
+ * calls this on its own thread, without library locks, before allocating a
+ * channel or sending OPEN_CONFIRMATION. No program or subsystem is known yet.
+ * Return 0 to proceed or a negative value to send OPEN_FAILURE with
+ * SSH_OPEN_ADMINISTRATIVELY_PROHIBITED and continue accepting. A positive
+ * result is invalid and causes refusal and a NULL return from accept.
+ * Same-session I/O and nested open/accept restrictions below also apply.
+ * Keep cbdata valid for all accept calls and synchronize concurrent use. */
+typedef int (*dssh_channel_open_cb)(void *cbdata);
+
+/* Set before dssh_session_start(). NULL clears the policy (the default).
+ * Returns 0, DSSH_ERROR_INVALID for an invalid session or client, or
+ * DSSH_ERROR_TOOLATE if the connection layer has already started. */
+DSSH_PUBLIC int dssh_session_set_channel_open_cb(dssh_session sess,
+    dssh_channel_open_cb cb, void *cbdata) DSSH_ABI(dssh_session_set_channel_open_cb);
+
 /* Server accept callbacks run on the thread calling dssh_chan_accept(),
  * with no library mutex held. ch and params are borrowed for the invocation;
  * do not pass the handle to other threads or retain parameter views beyond it.

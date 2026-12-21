@@ -8300,6 +8300,7 @@ test_compression_window_rekey(void)
 #include "setup_mailbox_cases.h"
 #include "accept_failure_cases.h"
 #include "request_framing_cases.h"
+#include "channel_open_cases.h"
 #include "control_framing_cases.h"
 #include "window_credit_cases.h"
 #include "queued_control_cases.h"
@@ -9009,6 +9010,11 @@ static struct dssh_test_entry tests[] = {
 	{ "open/before_start",                test_channel_before_start },
 	{ "open/type_and_queue_policy",       test_open_type_and_queue_policy },
 	{ "open/response_state",              test_open_response_state },
+	{ "open/policy_refuse",               test_open_policy_refuse },
+	{ "open/policy_allow",                test_open_policy_allow },
+	{ "open/policy_clear",                test_open_policy_clear },
+	{ "open/policy_errors",               test_open_policy_errors },
+	{ "open/policy_send_failure",         test_open_policy_send_failure },
 	{ "open/failure_roundtrip",           test_open_failure_roundtrip },
 	{ "open/sync_failures",               test_open_sync_failures },
 	{ "io/validation",                    test_channel_io_validation },

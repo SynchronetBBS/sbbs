@@ -89,6 +89,16 @@ typedef int (*setup_terminal_callback)(dssh_channel, const struct dssh_chan_para
     struct dssh_chan_accept_result *, void *);
 
 static int
+call_channel_open(struct dssh_session_s *sess)
+{
+	struct setup_callback_scope scope = {.sess = sess, .previous = active_setup_callback};
+	active_setup_callback = &scope;
+	int ret = sess->channel_open_cb(sess->channel_open_cbdata);
+	active_setup_callback = scope.previous;
+	return ret;
+}
+
+static int
 call_setup_request(struct dssh_channel_s *ch, const struct dssh_chan_params *params,
     setup_request_callback callback, void *data, bool *cancelled)
 {
@@ -6468,6 +6478,18 @@ dssh_session_set_break_cb(struct dssh_session_s *sess, dssh_chan_break_cb cb, vo
 }
 
 DSSH_PUBLIC int
+dssh_session_set_channel_open_cb(struct dssh_session_s *sess, dssh_channel_open_cb cb, void *cbdata)
+{
+	if (sess == NULL || sess->trans.client || connection_api_forbidden(sess))
+		return DSSH_ERROR_INVALID;
+	if (sess->conn_initialized)
+		return DSSH_ERROR_TOOLATE;
+	sess->channel_open_cb = cb;
+	sess->channel_open_cbdata = cbdata;
+	return 0;
+}
+
+DSSH_PUBLIC int
 dssh_session_set_max_events(struct dssh_session_s *sess, size_t max_events)
 {
 	if (sess == NULL)
@@ -6906,6 +6928,26 @@ chan_accept_inner(struct dssh_session_s *sess, const struct dssh_chan_accept_cbs
 
 		if (res < 0)
 			return NULL;
+
+		if (sess->channel_open_cb != NULL) {
+			int decision = call_channel_open(sess);
+			if (sess->terminate)
+				return NULL;
+			if (decision != 0) {
+				res = send_open_failure(sess, inc.peer_channel,
+				    SSH_OPEN_ADMINISTRATIVELY_PROHIBITED, inc.protocol_id);
+				if (res < 0) {
+					session_set_terminate(sess);
+					return NULL;
+				}
+				if (decision > 0) {
+					DSSH_LOGF(sess, DSSH_LOG_ERROR, DSSH_ERROR_INVALID,
+					    "Invalid channel open callback result %d", decision);
+					return NULL;
+				}
+				continue;
+			}
+		}
 
 		struct dssh_channel_s *ch = accept_channel_init(sess, &inc);
 

@@ -51,6 +51,7 @@ consumer_entry(void)
 		return 1;
 	if (memcmp(digest, expected, sizeof(expected)) != 0 || dssh_register_ssh_ed25519() != 0
 	    || dssh_transport_register_aead(NULL) != DSSH_ERROR_INVALID
+	    || dssh_session_set_channel_open_cb(NULL, NULL, NULL) != DSSH_ERROR_INVALID
 	    || dssh_register_aead_aes_256_gcm() != 0)
 		return 1;
 	char fingerprint[DSSH_SHA256_FINGERPRINT_SIZE];

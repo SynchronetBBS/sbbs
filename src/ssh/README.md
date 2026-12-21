@@ -65,8 +65,9 @@ cmake --build build -j8
 
 Produces `libdeucessh.a` (static) and `libdeucessh.so` (shared).
 The package version is 1.0.0 and the shared-library ABI major is 1.
-All public functions use the `DEUCESSH_1.0` symbol version on ELF and
-the `_v1_0` suffix on macOS and Windows. Ordinary C calls keep their
+Functions published in 1.0 retain the `DEUCESSH_1.0` symbol version on ELF and
+the `_v1_0` suffix on macOS and Windows. The new AEAD registration functions
+and channel open setter use `DEUCESSH_1.1` and `_v1_1`. Ordinary C calls keep their
 existing spelling through the public headers. Install `deucessh-abi.h` with
 the other headers, and rebuild pre-1.0 consumers. Link DeuceSSH explicitly at
 the final consumer link so its ABI requirements are recorded. See the
@@ -2224,6 +2225,39 @@ holding a mutex across the application fill interval.  Call `zc_send` or
 `dssh_chan_accept()` receives incoming channels via callback-driven
 setup.  The library drives the setup state machine and populates
 a `struct dssh_chan_params` as requests arrive.
+
+### Refusing a channel before confirmation
+
+To apply a connection-wide policy, register a `dssh_channel_open_cb` on
+the server before `dssh_session_start()`. Pass NULL to clear it. By default,
+eligible opens proceed directly to channel setup.
+
+```c
+static int
+allow_channel(void *cbdata)
+{
+    const bool *accept_more = cbdata;
+    return *accept_more ? 0 : DSSH_ERROR_REJECTED;
+}
+```
+
+For a single acceptor, pass a pointer to a flag in the connection state
+with `dssh_session_set_channel_open_cb(sess, allow_channel, &state.accept_more)`.
+Keep the state alive for all accept calls. Synchronize access if other
+threads share it.
+
+The application must keep calling `dssh_chan_accept()` to service queued
+opens. Its thread calls the policy without library locks before allocating
+the channel or sending confirmation. Zero permits setup. A negative return
+sends `SSH_MSG_CHANNEL_OPEN_FAILURE` with `SSH_OPEN_ADMINISTRATIVELY_PROHIBITED`
+and continues waiting for another open in the same accept call. A positive
+return is invalid and causes refusal followed by a NULL return from accept.
+
+For example, after accepting SFTP as the first channel, the application can
+clear `accept_more` to refuse additional channels. If a shell is allowed a
+second channel for SFTP, keep the flag set and check the subsystem name in
+the terminal callback. The initial SSH `session` open carries no command
+or subsystem name.
 
 ### Accept callbacks
 

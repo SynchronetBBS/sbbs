@@ -76,10 +76,12 @@ setting `close_received` and waking the poll condition, causing
 
 ### 5.1-4 (Server responds to CHANNEL_OPEN)
 
-**CONFORMS** — `dssh_session_accept()` receives incoming
-CHANNEL_OPEN (queued by the demux thread).
-`dssh_channel_accept_raw()` sends CHANNEL_OPEN_CONFIRMATION.
-`dssh_session_reject()` sends CHANNEL_OPEN_FAILURE.  The demux
+**CONFORMS** — `dssh_chan_accept()` processes session opens queued
+by the demux thread. The optional policy registered with
+`dssh_session_set_channel_open_cb()` can refuse an open with
+CHANNEL_OPEN_FAILURE (SSH_OPEN_ADMINISTRATIVELY_PROHIBITED) before
+channel allocation. Successful initialization sends CHANNEL_OPEN_CONFIRMATION.
+Tests `open/policy_refuse` and `open/policy_allow` verify the replies. The demux
 thread auto-rejects forbidden channel types.  Malformed CHANNEL_OPEN
 sends OPEN_FAILURE (when the peer's sender-channel is extractable)
 then disconnects with PROTOCOL_ERROR.  When the packet is too short

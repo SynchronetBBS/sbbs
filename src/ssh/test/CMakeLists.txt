@@ -2361,6 +2361,7 @@ set(CONN_TESTS
 	test_open_exec test_open_exec_command test_open_exec_rejected
 	test_open_shell test_open_subsystem
 	open/before_start open/type_and_queue_policy open/response_state
+	open/policy_refuse open/policy_allow open/policy_clear open/policy_errors open/policy_send_failure
 	open/failure_roundtrip open/sync_failures
 	io/validation io/request_response_state io/sync_failures io/tx_sync_sweep
 	io/registration_failures

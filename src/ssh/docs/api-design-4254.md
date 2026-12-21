@@ -198,6 +198,12 @@ reservation is owned.
 
 ## Server setup and shutdown
 
+Before `dssh_session_start()`, a server can register a session policy with
+`dssh_session_set_channel_open_cb()`. The accept thread calls it with only
+application data before allocating or confirming each queued channel. A
+negative result refuses the open and continues the accept loop. The peer
+specifies a shell, command or subsystem later during setup.
+
 The acceptor invokes PTY/environment and terminal callbacks on the thread
 calling `dssh_chan_accept()`, with borrowed accumulated parameters and handle.
 Getters and the documented event/BREAK setters are available during setup. Do not

@@ -568,6 +568,8 @@ struct dssh_session_s {
 	void                   *default_event_cbdata;
 	dssh_chan_break_cb      default_break_cb;
 	void                   *default_break_cbdata;
+	dssh_channel_open_cb    channel_open_cb;
+	void                   *channel_open_cbdata;
 	size_t                  default_max_events;
 	struct dssh_channel_s **channels;
 	size_t                  channel_count;
