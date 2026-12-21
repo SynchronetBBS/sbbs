@@ -21,6 +21,10 @@
   * sure that user can write the log file. Or start as root and set User/Group
   * in the [UNIX] section of sbbs.ini to drop privileges after binding ports;
   * recycling is then disabled for servers that use ports below 1024.
+  *
+  * ProcessType Interactive: without it launchd throttles the job, and macOS
+  * timer coalescing stretches short sleeps (a 25 ms sleep can take 150 ms),
+  * making paced output such as palette fades run several times too slowly.
 -->
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -46,5 +50,7 @@
 	<string>/var/log/sbbs.log</string>
 	<key>KeepAlive</key>
 	<true/>
+	<key>ProcessType</key>
+	<string>Interactive</string>
 </dict>
 </plist>
