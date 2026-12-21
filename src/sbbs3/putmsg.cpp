@@ -1553,6 +1553,11 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 					size_t box_len = parse_box_code(str + l, &style, &padding, &off, chars, sizeof chars, inside, sizeof inside);
 					if (box_len > 0) {
 						l += box_len;
+						// @WORDWRAP@ between the code and its line break: wrap the box's text
+						if (strncmp(str + l, "@WORDWRAP@", 10) == 0 && (str[l + 10] == '\r' || str[l + 10] == '\n')) {
+							l += 10;
+							mode |= P_WORDWRAP;
+						}
 						if (str[l] == '\r')     // the line break after the code
 							l++;
 						if (str[l] == '\n')
