@@ -1079,6 +1079,14 @@ function syncretro_lobby_discover()
 	return roms;
 }
 
+function syncretro_lobby_no_roms()
+{
+	log(LOG_WARNING, "SyncRetro: no cartridges found in "
+	    + fullpath(syncretro_lobby_dir + backslash(syncretro_lobby_rules.dir))
+	    + "*.{" + syncretro_lobby_rules.ext.join(",") + "}");
+	syncretro_lobby_print("no_roms", [syncretro_lobby_rules.dir]);
+}
+
 function syncretro_lobby_number(roms)
 {
 	var i;
@@ -1110,7 +1118,7 @@ function syncretro_lobby(spec)
 
 	roms = syncretro_lobby_discover();
 	if (!roms.length) {
-		syncretro_lobby_print("no_roms", [syncretro_lobby_rules.dir]);
+		syncretro_lobby_no_roms();
 		console.pause();
 		return;
 	}
@@ -1320,7 +1328,7 @@ function syncretro_lobby(spec)
 		if (syncretro_lobby_play(rom)) {
 			roms = syncretro_lobby_discover();
 			if (!roms.length) {
-				syncretro_lobby_print("no_roms", [syncretro_lobby_rules.dir]);
+				syncretro_lobby_no_roms();
 				console.pause();
 				return false;
 			}
