@@ -396,9 +396,17 @@ bool OSystem_Termgfx::pollEvent(Common::Event &event) {
 	// Every poll, even on a static screen -- see termgfx_termio_tick()'s doc comment.
 	termgfx_termio_tick();
 	if (termgfx_termio_quit_requested() || termgfx_termio_hung_up()) {
-		static bool sentQuit = false;
-		if (!sentQuit) {
+		// Repeated: a loop that ignores EVENT_QUIT can consume it, and some
+		// engine loops (Sky's intro) stop only on the event, never checking
+		// shouldQuit(). But at most once a second: EventDispatcher and
+		// ~Engine() drain with while (pollEvent()), which a quit on every
+		// poll would never let end.
+		static bool   sentQuit = false;
+		static uint32 sentQuitMs;
+		uint32        now = getMillis();
+		if (!sentQuit || now - sentQuitMs >= 1000) {
 			sentQuit = true;
+			sentQuitMs = now;
 			event.type = Common::EVENT_QUIT;
 			return true;
 		}
