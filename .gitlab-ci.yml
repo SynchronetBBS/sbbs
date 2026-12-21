@@ -198,6 +198,7 @@ include:
       has_gtk: "yes"
       build_flags: 'RELEASE=1'
       build_doors: "yes"
+      build_termgfx_doors: "yes"
       build_qtmonitor: "yes"
   - local: '.gitlab-ci-unix.yml'
     inputs:
