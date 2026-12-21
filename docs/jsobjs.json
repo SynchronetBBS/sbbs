@@ -4,8 +4,8 @@
  "generator": "jsdocdump",
  "sbbs_version": "3.22a",
  "git_branch": "master",
- "git_hash": "db56e2d2b2",
- "git_date": "Dec 20 2026 04:38",
+ "git_hash": "fd70ff301d",
+ "git_date": "Dec 21 2026 03:03",
  "libraries": [
   {
    "name": "libsbbs",
@@ -10983,6 +10983,64 @@
      ],
      "desc": "Display message text (Ctrl-A codes, @-codes, pipe codes, etc.).\\\n See `P_*` in `sbbsdefs.js` for *p_mode* flags.\\\nWhen `P_WORDWRAP` p_mode flag is specified, *orig_columns* specifies the original text column width, if known.\\\nWhen *scope* is specified, `@JS:property@` codes will expand the referenced property names.",
      "ver": 31000
+    },
+    {
+     "name": "putmsg_boxed",
+     "nargs": 1,
+     "returns": "boolean",
+     "args": "text [,string style=\"SINGLE\"] [,number padding=1] [,number p_mode=P_NONE] [,string alignment=\"CENTER\"] [,string text_alignment=\"LEFT\"]",
+     "signatures": [
+      [
+       {
+        "name": "text",
+        "type": "",
+        "optional": false,
+        "rest": false
+       },
+       {
+        "name": "style",
+        "type": "string",
+        "optional": true,
+        "default": "\"SINGLE\"",
+        "placeholder": false,
+        "rest": false
+       },
+       {
+        "name": "padding",
+        "type": "number",
+        "optional": true,
+        "default": "1",
+        "placeholder": false,
+        "rest": false
+       },
+       {
+        "name": "p_mode",
+        "type": "number",
+        "optional": true,
+        "default": "P_NONE",
+        "placeholder": false,
+        "rest": false
+       },
+       {
+        "name": "alignment",
+        "type": "string",
+        "optional": true,
+        "default": "\"CENTER\"",
+        "placeholder": false,
+        "rest": false
+       },
+       {
+        "name": "text_alignment",
+        "type": "string",
+        "optional": true,
+        "default": "\"LEFT\"",
+        "placeholder": false,
+        "rest": false
+       }
+      ]
+     ],
+     "desc": "Display message text (as `putmsg()` does) in a box, as the `@BOX@` code draws it: *style* is a `@BOX:style@` name (e.g. `\"DOUBLE\"`, `\"ORNATE\"` or `\"RANDOM\"`) and *padding* the columns between each side and the text.\\\n*alignment* (`\"LEFT\"`, `\"CENTER\"` or `\"RIGHT\"`) places the box, and *text_alignment* (`\"LEFT\"`, `\"CENTER\"`, `\"RIGHT\"` or `\"JUSTIFY\"`) aligns the text in it.\\\nThe border is drawn in the current attribute, the inside in the one set by any Ctrl-A attribute codes at the start of *text*.\\\nReturns `false` if there was no room for the box (the text is then displayed without one).",
+     "ver": 32200
     },
     {
      "name": "center",

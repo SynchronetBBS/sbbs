@@ -1,6 +1,6 @@
 # Synchronet JavaScript Object Model Reference
 
-Generated for **Synchronet v3.22a**, master/db56e2d2b2 (Dec 20 2026 04:38)
+Generated for **Synchronet v3.22a**, master/fd70ff301d (Dec 21 2026 03:03)
 
 - Property and method version numbers (when available) indicate the Synchronet version when the item was added or modified.
 - Optional method arguments are specified in `[brackets]` in the usage.
@@ -2459,6 +2459,15 @@ Display message text (Ctrl-A codes, @-codes, pipe codes, etc.).\
  See `P_*` in `sbbsdefs.js` for *p_mode* flags.\
 When `P_WORDWRAP` p_mode flag is specified, *orig_columns* specifies the original text column width, if known.\
 When *scope* is specified, `@JS:property@` codes will expand the referenced property names.
+
+#### `putmsg_boxed(text [,string style="SINGLE"] [,number padding=1] [,number p_mode=P_NONE] [,string alignment="CENTER"] [,string text_alignment="LEFT"])`
+
+Returns `boolean`. Since v3.22.
+
+Display message text (as `putmsg()` does) in a box, as the `@BOX@` code draws it: *style* is a `@BOX:style@` name (e.g. `"DOUBLE"`, `"ORNATE"` or `"RANDOM"`) and *padding* the columns between each side and the text.\
+*alignment* (`"LEFT"`, `"CENTER"` or `"RIGHT"`) places the box, and *text_alignment* (`"LEFT"`, `"CENTER"`, `"RIGHT"` or `"JUSTIFY"`) aligns the text in it.\
+The border is drawn in the current attribute, the inside in the one set by any Ctrl-A attribute codes at the start of *text*.\
+Returns `false` if there was no room for the box (the text is then displayed without one).
 
 #### `center(text [,width])`
 
