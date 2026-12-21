@@ -57,6 +57,7 @@ static ini_style_t qhubIniStyle = {
 static const char* qhubIniSection = "QWK_NetworkHubs";
 
 #define TIMEOUT_THREAD_WAIT     60          // Seconds (was 15)
+#define TIMEOUT_RECYCLE_EVENT_WAIT (10 * 60) // Seconds
 #define IO_THREAD_BUF_SIZE      20000       // Bytes
 
 #ifdef USE_CRYPTLIB
@@ -2810,6 +2811,16 @@ static void run_node_daily_event(sbbs_t* sbbs, int node_num)
 		node.useron = 0;
 		sbbs->putnodedat(node_num, &node);
 	}
+}
+
+// " (CODE)" for the event the events thread is running, else ""
+static char* event_code_suffix(const sbbs_t* events, char* str, size_t size)
+{
+	if (*events->event_code != '\0')
+		snprintf(str, size, " (%s)", events->event_code);
+	else
+		*str = '\0';
+	return str;
 }
 
 struct excl_event_wait {
@@ -5682,6 +5693,7 @@ NO_SSH:
 		mqtt_client_max(&mqtt, (last_node - first_node) + 1);
 
 		bool recycle_pending = false;
+		time_t event_stop_requested = 0;
 		struct excl_event_wait excl_wait;
 		while (!terminate_server) {
 			YIELD();
@@ -5715,12 +5727,13 @@ NO_SSH:
 					if (events == nullptr || !events->event_thread_running)
 						break;
 					if (!events->event_thread_stop) {
-						if (*events->event_code != '\0')
-							snprintf(str, sizeof str, " (%s)", events->event_code);
-						else
-							*str = '\0';
-						lprintf(LOG_INFO, "Waiting for the events thread%s to finish before recycling", str);
+						lprintf(LOG_INFO, "Waiting for the events thread%s to finish before recycling"
+						        , event_code_suffix(events, str, sizeof str));
 						events->event_thread_stop = true;
+						event_stop_requested = time(NULL);
+						// Refuse new callers rather than leave them in the listen backlog until the recycle
+						sbbs->client_socket = INVALID_SOCKET;
+						xpms_close(ts_set, sock_close_cb, startup);
 					}
 				}
 			}
@@ -5743,7 +5756,8 @@ NO_SSH:
 				continue;
 			}
 			/* signal caller that we've started up successfully */
-			set_state(SERVER_READY);
+			if (events == nullptr || !events->event_thread_stop)
+				set_state(SERVER_READY);
 
 			sbbs->online = false;
 #ifdef USE_CRYPTLIB
@@ -5768,6 +5782,20 @@ NO_SSH:
 						event_thread_blocked = false;
 					}
 				}
+			}
+
+			// Recycle pending, listeners closed: wait for the events thread to stop (#1525)
+			if (events != nullptr && events->event_thread_stop) {
+				if (!events->event_thread_running)
+					break;
+				set_state(SERVER_RELOADING);
+				if (!events->terminated && time(NULL) - event_stop_requested > TIMEOUT_RECYCLE_EVENT_WAIT) {
+					lprintf(LOG_WARNING, "Events thread%s still running after %d seconds, terminating it to recycle"
+					        , event_code_suffix(events, str, sizeof str), TIMEOUT_RECYCLE_EVENT_WAIT);
+					events->terminated = true;
+				}
+				mswait(1000);
+				continue;
 			}
 
 			max_clients_check(&capacity_episode, lprintf);
@@ -6473,12 +6501,8 @@ NO_PASSTHRU:
 			while (events->event_thread_running) {
 				/* Abort a running event (e.g. JS) that takes too long to finish */
 				if (!events->terminated && time(NULL) - start > TIMEOUT_THREAD_WAIT) {
-					if (*events->event_code != '\0')
-						snprintf(str, sizeof str, " (%s)", events->event_code);
-					else
-						*str = '\0';
 					lprintf(LOG_WARNING, "Events thread%s still running after %d seconds, terminating it"
-					        , str, TIMEOUT_THREAD_WAIT);
+					        , event_code_suffix(events, str, sizeof str), TIMEOUT_THREAD_WAIT);
 					events->terminated = true;
 				}
 #if 0 /* the events thread can/will segfault if it continues to run and dereference sbbs->cfg */
@@ -6535,6 +6559,7 @@ NO_PASSTHRU:
 				lprintf(LOG_ERR, "!Events thread still running, can't delete");
 			else
 				delete events;
+			events = nullptr;
 		}
 
 		if (sbbs->passthru_thread_running || sbbs->output_thread_running)

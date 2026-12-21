@@ -602,7 +602,7 @@
   setting `EventLogLevel` to 0 for this purpose silenced both
 - Fix: a recycle or shutdown no longer aborts a running timed event or
   daily maintenance; the server waits for it to finish (up to a minute on
-  shutdown)
+  shutdown, ten minutes on recycle, refusing new connections meanwhile)
 - Fix: on an instance with the events thread disabled (`NO_EVENTS`), the
   node daily event now runs when a node's session ends; the node's
   "event pending" flag ([E]) was otherwise never cleared
