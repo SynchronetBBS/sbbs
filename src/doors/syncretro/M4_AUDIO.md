@@ -325,8 +325,10 @@ learn otherwise.
   - **Why a normalized transcript and not raw bytes:** an Ogg stream carries a
     **random** bitstream serial number (encode the same PCM twice and the OggS
     page header differs every time), so a raw-byte golden would be a permanent
-    false alarm. Each line is instead one emitted APC -- verb, parameters, and a
-    payload's **length** but never its content.
+    false alarm. Each line is instead one emitted APC -- verb and parameters,
+    never a payload's content. An Ogg payload is shown as just `ogg`: its
+    encoded *length* also varies with the libvorbis build (x86-64 Linux, arm64
+    Linux and macOS each gave different sizes), so it is not pinned either.
   - This is exactly the right granularity for what it guards: the extraction
     into libtermgfx (§5) can only change call *sequencing*, not encoding. The
     cache-name rotation, the prebuffer hold/release batch, the cached-silence

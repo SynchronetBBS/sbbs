@@ -12,10 +12,13 @@
  * at the OggS page header's serial field every time) -- so a raw-byte golden
  * would be a permanent false alarm. This harness instead normalizes: one line
  * per emitted APC (SyncTERM's "ESC _ SyncTERM:<verb>;<params>ESC \" wire
- * form), giving the verb, its parameters, and a payload's LENGTH but never
- * its content. That is also the right unit for the extraction this guards --
- * it can only change call sequencing, not encoding, and the encoder is the
- * same code on both sides of the move.
+ * form), giving the verb and its parameters but never a payload's content.
+ * An Ogg payload is shown only as "ogg", not by its length: the encoded size
+ * of the same PCM differs between libvorbis builds (x86-64 and arm64 Linux
+ * and macOS each gave different sizes from the same libvorbis 1.3.7), so a
+ * golden pinning it held on only one runner. That is also the right unit for
+ * the extraction this guards -- it can only change call sequencing, not
+ * encoding, and the encoder is the same code on both sides of the move.
  *
  * Every emitted APC arrives as exactly one sr_out_put() call: sr_apc() in
  * syncretro_audio.c passes one builder's whole return length through
@@ -141,6 +144,16 @@ static size_t b64_decoded_len(const char *b64, size_t b64len)
 	return (b64len / 4) * 3 - pad;
 }
 
+/* A payload's transcript form: "ogg" for an Ogg stream (base64 of "OggS"
+ * begins "T2dnU"), else its decoded length. */
+static void print_payload(FILE *out, const char *b64)
+{
+	if (strncmp(b64, "T2dnU", 5) == 0)
+		fputs("ogg", out);
+	else
+		fprintf(out, "bytes=%lu", (unsigned long)b64_decoded_len(b64, strlen(b64)));
+}
+
 /* "S=0" -> "0"; a token with no '=' is returned as-is. */
 static const char *kv(const char *tok)
 {
@@ -188,13 +201,15 @@ static void print_record(FILE *out, int idx, const uint8_t *data, size_t len)
 	if (ntok >= 2 && strcmp(toks[0], "Q") == 0) {
 		fprintf(out, "%03d Q;%s\n", idx, toks[1]);
 	} else if (ntok == 4 && strcmp(toks[0], "C") == 0 && strcmp(toks[1], "S") == 0) {
-		fprintf(out, "%03d C;S name=%s bytes=%lu\n", idx, toks[2],
-		        (unsigned long)b64_decoded_len(toks[3], strlen(toks[3])));
+		fprintf(out, "%03d C;S name=%s ", idx, toks[2]);
+		print_payload(out, toks[3]);
+		fputc('\n', out);
 	} else if (ntok == 4 && strcmp(toks[0], "A") == 0 && strcmp(toks[1], "Load") == 0) {
 		fprintf(out, "%03d A;Load slot=%s file=%s\n", idx, kv(toks[2]), toks[3]);
 	} else if (ntok == 4 && strcmp(toks[0], "A") == 0 && strcmp(toks[1], "LoadBlob") == 0) {
-		fprintf(out, "%03d A;LoadBlob slot=%s bytes=%lu\n", idx, kv(toks[2]),
-		        (unsigned long)b64_decoded_len(toks[3], strlen(toks[3])));
+		fprintf(out, "%03d A;LoadBlob slot=%s ", idx, kv(toks[2]));
+		print_payload(out, toks[3]);
+		fputc('\n', out);
 	} else if ((ntok == 6 || ntok == 7) &&
 	           strcmp(toks[0], "A") == 0 && strcmp(toks[1], "Queue") == 0) {
 		fprintf(out, "%03d A;Queue ch=%s slot=%s vol=%s loop=%d\n", idx,
