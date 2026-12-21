@@ -1031,4 +1031,5 @@ const char* const text_id[]={
 	,"LightbarHotKeySound"
 	,"ModuleNotAvailable"
 	,"MsgDeleted"
+	,"MoreQ"
 };
