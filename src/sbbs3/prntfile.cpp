@@ -885,6 +885,33 @@ bool sbbs_t::menu_exists(const char *code, const char* ext, char* path)
 		return fexistcase(path) ? true : false;
 	}
 
+	/* Either <menu>.asc or <menu>.msg or <menu>.ans is required */
+	static const char* required_exts[] = { "asc", "msg", "ans" };
+	const char* const* exts = required_exts;
+	size_t             total_exts = sizeof required_exts / sizeof required_exts[0];
+	if (ext != NULL) {
+		exts = &ext;
+		total_exts = 1;
+	}
+
+	/* A full path (e.g. data/dirs/<code>) is usually absent, and each
+	   case-insensitive lookup below would scan its (large) directory */
+	if (isfullpath(code)) {
+		glob_t      g = {0};
+		bool        found = false;
+		SAFEPRINTF(pathbuf, "%s.*", code);
+		if (xp_globi(pathbuf, GLOB_NOSORT, NULL, &g) == 0) {
+			for (size_t i = 0; i < g.gl_pathc && !found; i++) {
+				const char* p = getfext(g.gl_pathv[i]);
+				for (size_t e = 0; p != NULL && e < total_exts && !found; e++)
+					found = stricmp(p + 1, exts[e]) == 0;
+			}
+		}
+		globfree(&g);
+		if (!found)
+			return false;
+	}
+
 	/* If a menu subdirectory is in effect, search it exhaustively (all required
 	   extensions) before falling back to the default menu dir, and search the
 	   mods dir exhaustively before the stock text dir, so a customized
@@ -893,14 +920,10 @@ bool sbbs_t::menu_exists(const char *code, const char* ext, char* path)
 	for (const char* subdir = menu_dir; ; subdir = "") {
 		for (int tier = 0; tier < 2; tier++) {
 			bool mods = (tier == 0);
-			if (ext == NULL) {
-				/* Either <menu>.asc or <menu>.msg or <menu>.ans is required */
-				if (menu_exists_in(code, "asc", subdir, mods, path)
-				    || menu_exists_in(code, "msg", subdir, mods, path)
-				    || menu_exists_in(code, "ans", subdir, mods, path))
+			for (size_t e = 0; e < total_exts; e++) {
+				if (menu_exists_in(code, exts[e], subdir, mods, path))
 					return true;
-			} else if (menu_exists_in(code, ext, subdir, mods, path))
-				return true;
+			}
 		}
 		if (isfullpath(code) || *subdir == '\0')
 			return false;
