@@ -1373,7 +1373,13 @@ cg_events_stop(void)
 {
 	cg_app_shutting_down = true;
 	dispatch_async(dispatch_get_main_queue(), ^{
-		[NSApp terminate:nil];
+		/* Not -terminate:, which calls exit(0) and loses the app's
+		 * exit code (#1532).  -stop: takes effect only after an event
+		 * is processed, so post one. */
+		[NSApp stop:nil];
+		[NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeApplicationDefined
+		    location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0
+		    context:nil subtype:0 data1:0 data2:0] atStart:YES];
 	});
 }
 
