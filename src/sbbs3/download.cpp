@@ -135,9 +135,9 @@ void sbbs_t::data_transfer_begin(uchar& local_binary_tx, uchar& remote_binary_tx
 void sbbs_t::data_transfer_end(uchar local_binary_tx, uchar remote_binary_tx)
 {
 	sys_status &= ~SS_FILEXFER;
-	/* Got back to Text/NVT mode */
-	request_telnet_opt(local_binary_tx, TELNET_BINARY_TX);
-	request_telnet_opt(remote_binary_tx, TELNET_BINARY_TX);
+	/* Restore each direction's saved state, 0 (never negotiated) being Text/NVT mode (#1534) */
+	request_telnet_opt(local_binary_tx == TELNET_DO ? TELNET_WILL : TELNET_WONT, TELNET_BINARY_TX);
+	request_telnet_opt(remote_binary_tx == TELNET_WILL ? TELNET_DO : TELNET_DONT, TELNET_BINARY_TX);
 	console &= ~CON_RAW_IN;
 }
 

@@ -357,6 +357,8 @@
 - Fix: the Terminal Server agreed to any Telnet option a client asked it
   to perform (e.g. TERMINAL-TYPE, LOGOUT), including ones it doesn't
   support, and answered only the first TIMING-MARK of a session (#1535)
+- Fix: a Telnet session was usually left in binary mode after a file
+  transfer, instead of returning to the mode it was in before (#1534)
 - Fix: a Terminal Server without an events thread (`NO_EVENTS`) didn't
   know when events last ran, so after a forced timed event's time it cut
   every non-sysop's time to nothing ("Time's up") until the next day
