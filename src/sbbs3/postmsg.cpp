@@ -722,7 +722,7 @@ extern "C" int notify(scfg_t* cfg, uint usernumber, const char* subject, bool st
 	}
 	char* msgsubj = strip_ctrl(subject, NULL);
 	smb_hfield_str(&msg, SUBJECT, msgsubj);
-	if (replyto != nullptr) {
+	if (replyto != nullptr && *replyto != '\0') {
 		smb_hfield_add_netaddr(&msg, REPLYTONETADDR, replyto, /* net_type */NULL, /* insert */false);
 	}
 	if (msgbase_open(cfg, &smb, INVALID_SUB, &storage, &dupechk_hashes, &xlat) == SMB_SUCCESS) {
