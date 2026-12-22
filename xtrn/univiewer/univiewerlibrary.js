@@ -1756,6 +1756,9 @@ function read_settings()
 	/* music_kbps=128 sends songs bigger than that as a smaller Opus copy made with ffmpeg (0 = as they are) */
 	if (Number(root.music_kbps) > 0)
 		opt.music_kbps = Number(root.music_kbps);
+	/* music_native=no always makes MIDI and module sound here instead of letting a terminal that can play them do it */
+	if (root.music_native !== undefined)
+		MUSIC_NATIVE = !/^(0|no|false|off)$/i.test(String(root.music_native).replace(/^\s+|\s+$/g, ""));
 	if (root.ffmpeg)		/* full path of ffmpeg; otherwise the exec directory, then the path */
 		opt.ffmpeg = String(root.ffmpeg).replace(/^\s+|\s+$/g, "");
 	/* unzip= and unrar=: full path of a program to try only when Synchronet's own Archive support can't
@@ -2276,6 +2279,43 @@ function count_files(lib)
  * Returns { item: <selected item>, index: <its index> } or null on quit.
  * onkey(key, item) may return true to end the list with that key.
  */
+/* One menu item as the bottom line shows it: (Q)uit when the key starts the word, otherwise (N/P) Track */
+function menu_item(key, text)
+{
+	key = String(key);
+	text = String(text);
+	if (key.length == 1 && text.charAt(0).toLowerCase() == key.toLowerCase())
+		return "(" + key + ")" + text.substr(1);
+	return "(" + key + ") " + text;
+}
+
+function menu_text(pairs)
+{
+	var t = " ";
+	for (var i = 0; i < pairs.length; i++)
+		t += (i ? "  " : "") + menu_item(pairs[i][0], pairs[i][1]);
+	return t;
+}
+
+/* The bottom line of a list or viewer, drawn like the one of the music player: pairs of [key, what it does].  The
+ * ones that can go when the line is too long are those that only move around. */
+function menu_bar(pairs)
+{
+	var items = [], skip = /^(Left\/Right|Home\/End|PgUp\/PgDn)$/;
+	for (var i = 0; i < pairs.length; i++)
+		items.push({ text: menu_item(pairs[i][0], pairs[i][1]), optional: skip.test(String(pairs[i][0])) });
+	var fits = function () { return 1 + items.map(function (x) { return x.text; }).join("  ").length <= console.screen_columns - 2; };
+	while (!fits()) {
+		var k;
+		for (k = items.length - 1; k >= 0 && !items[k].optional; k--)
+			;
+		if (k < 0)
+			break;
+		items.splice(k, 1);
+	}
+	status_menu(" ", items.map(function (x) { return x.text; }), []);
+}
+
 function lightbar(title, subtitle, cols, items, help, onkey, initial, detail, detail_rows)
 {
 	var W = console.screen_columns;
@@ -2396,22 +2436,7 @@ function lightbar(title, subtitle, cols, items, help, onkey, initial, detail, de
 
 	function draw_help()
 	{
-		console.gotoxy(1, H);
-		var bkg = "\x01" + T("helpLineBkgColor").charAt(0);
-		var s = "\x01n" + bkg;
-		var hl = typeof help == "function" ? help() : help;
-		var hx = 1;
-		BAR_SPOTS = [];
-		for (var h = 0; h < hl.length; h++) {
-			s += C("helpLineHotkeyColor") + bkg + hl[h][0] + C("helpLineParenColor") + bkg + ")" +
-				C("helpLineGeneralColor") + bkg + hl[h][1] + " ";
-			var hw = String(hl[h][0]).length + 1 + String(hl[h][1]).length;
-			bar_add(hx, hx + hw - 1, String(hl[h][0]));
-			hx += hw + 1;
-		}
-		console.print(s);
-		console.cleartoeol();
-		console.print("\x01n");
+		menu_bar(typeof help == "function" ? help() : help);
 	}
 
 	function draw_row(idx, selected)
@@ -3138,39 +3163,23 @@ function view_reader_inner(file, text)
 					console.print(C("scrollbarBGColor") + unescape_text(T("scrollbarBGChar")));
 			}
 		}
-		console.gotoxy(1, H);
-		var bkg = "\x01" + T("helpLineBkgColor").charAt(0);
 		/* the menu in three sizes: the first one that fits the screen is used */
+		var srch = search_anywhere_ready() ? [["^F", "Search"]] : [];
 		var tiers = [
 			[["Up/Dn", "Scroll"], ["PgUp/PgDn", "Page"], ["Home/End", "Top/Bottom"], ["N/P", "Next/Prev File"], ["/", "Find"],
-				["</>", "Match"], ["Q", "Back"]],
+				["</>", "Match"]].concat(srch, [["Q", "Back"]]),
 			[["Up/Dn", "Scroll"], ["PgUp/PgDn", "Page"], ["Home/End", "Ends"], ["N/P", "File"], ["/", "Find"],
-				["</>", "Match"], ["Q", "Back"]],
-			[["Up/Dn", "Move"], ["PgUp/PgDn", "Page"], ["N/P", "File"], ["/", "Find"], ["</>", "Match"], ["Q", "Back"]]
+				["</>", "Match"]].concat(srch, [["Q", "Back"]]),
+			[["Up/Dn", "Move"], ["PgUp/PgDn", "Page"], ["N/P", "File"], ["/", "Find"], ["</>", "Match"]].concat(srch, [["Q", "Back"]])
 		];
 		var help = tiers[2];
 		for (var ti = 0; ti < tiers.length; ti++) {
-			var hwidth = 0;
-			for (var hh = 0; hh < tiers[ti].length; hh++)
-				hwidth += tiers[ti][hh][0].length + 1 + tiers[ti][hh][1].length + 1;
-			if (hwidth <= W) {
+			if (menu_text(tiers[ti]).length <= W - 2) {
 				help = tiers[ti];
 				break;
 			}
 		}
-		var hs = "\x01n" + bkg;
-		var hx = 1;
-		BAR_SPOTS = [];
-		for (var h = 0; h < help.length; h++) {
-			hs += C("helpLineHotkeyColor") + bkg + help[h][0] + C("helpLineParenColor") + bkg + ")" +
-				C("helpLineGeneralColor") + bkg + help[h][1] + " ";
-			var hw = help[h][0].length + 1 + help[h][1].length;
-			bar_add(hx, hx + hw - 1, help[h][0]);
-			hx += hw + 1;
-		}
-		console.print(hs);
-		console.cleartoeol();
-		console.print("\x01n");
+		menu_bar(help);
 		if (notice) {		/* a message takes the place of the menu until the next key */
 			status_line(" " + notice);
 			notice = "";
@@ -3224,6 +3233,13 @@ function view_reader_inner(file, text)
 			case "/":
 				ask_find();
 				redraw = true;
+				break;
+			case "\x06":		/* Ctrl-F: search the library; "/" finds in this text */
+				if (search_anywhere_ready()) {
+					search_anywhere();
+					console.clear();
+					redraw = true;
+				}
 				break;
 			case "v":
 			case "V":
@@ -4469,7 +4485,8 @@ function view_file_inner(entry)
 	var doc;
 	try {
 		var xt = file_ext(entry.name);
-		if (MUSIC_TYPES.indexOf(xt) >= 0) {
+		/* a text file named like a module (something.mod) is not music: it goes on as an unknown kind of file */
+		if (MUSIC_TYPES.indexOf(xt) >= 0 && music_playable(entry.path, entry.name)) {
 			/* the music files beside this one make the playlist; the player handles next and previous itself */
 			var mpl = music_playlist_for(entry.path);
 			/* music_kbps in the library's own section overrides the one in the root (0 turns it off) */
@@ -4480,7 +4497,7 @@ function view_file_inner(entry)
 		}
 		if (TEXT_TYPES.indexOf(xt) >= 0)
 			return view_text(entry.path);
-		if (SUPPORTED_TYPES.indexOf(xt) < 0 && !looks_binary(entry.path))
+		if ((SUPPORTED_TYPES.indexOf(xt) < 0 || MU_SYNTH_TYPES.indexOf(xt) >= 0) && !looks_binary(entry.path))
 			return view_text(entry.path);	/* unknown extension: text unless it is clearly something else */
 		if (file_ext(entry.name) == "epub")
 			return view_epub(entry);
@@ -4604,6 +4621,39 @@ var SEARCH_MAX = 500;
 var SEARCH_READY = {};
 var NOINDEX_ALL = false;		/* noindex=true in the root of the settings file */
 
+var ALL_LIBS = [];			/* the libraries the user can use (set when the menu starts) */
+var SEARCH_OPENED = false;	/* run_search opened something */
+
+/* The real folder (not in an archive) that a list is showing, as it is in the index: "a/b", or "" for the top */
+function scope_of(subpath)
+{
+	var parts = [];
+	for (var i = 0; i < subpath.length && subpath[i].charAt(0) != ARC_MARK; i++)
+		parts.push(subpath[i]);
+	return parts.join("/");
+}
+
+var SEARCH_CTX = null;		/* { lib, under }: the folder list that a viewer or the player was started from */
+
+/* Can a search be started from a viewer or the music player? */
+function search_anywhere_ready()
+{
+	return ALL_LIBS.some(search_ready);
+}
+
+/* The search of the lists, started from a viewer or the player.  Returns true if it showed a file, so that the
+ * screen it was started from can be drawn again. */
+function search_anywhere()
+{
+	SEARCH_OPENED = false;
+	var found = SEARCH_CTX && search_ready(SEARCH_CTX.lib) ? run_search([SEARCH_CTX.lib], SEARCH_CTX.under) : run_search(ALL_LIBS);
+	if (found) {
+		browse_library(found.lib, { folder: found.folder, name: found.name });
+		SEARCH_OPENED = true;
+	}
+	return SEARCH_OPENED;
+}
+
 function search_lib()
 {
 	if (!SEARCH)
@@ -4642,7 +4692,7 @@ function search_entry(lib, r, multi)
 
 /* Ask what to look for, and show what the index finds in libs.  Returns null, or { lib, folder: [...], name } if the
  * user chose an archive or disk image, to be shown in its folder. */
-function run_search(all)
+function run_search(all, under)
 {
 	var libs = all.filter(search_ready);
 	if (!libs.length)
@@ -4654,7 +4704,7 @@ function run_search(all)
 		byname[libs[i].name] = libs[i];
 		names.push(libs[i].name);
 	}
-	var v = form_line_edit("Search", "", 60, false);
+	var v = form_line_edit(under ? "Search in " + under : "Search", "", 60, false);
 	for (;;) {
 		if (v === null || !bbs.online)
 			return null;
@@ -4671,7 +4721,7 @@ function run_search(all)
 		status_line(" Searching ...");
 		var found;
 		try {
-			found = search_lib().search(settings_path(), names, term, SEARCH_MAX);
+			found = search_lib().search(settings_path(), names, term, SEARCH_MAX, under);
 		}
 		catch (e) {
 			log(LOG_ERR, "univiewerlibrary: search for \"" + term + "\": " + e);
@@ -4700,7 +4750,7 @@ function run_search(all)
 			{ head: "Date", width: 10, color: "listDateColor", hicolor: "listDateHighlightColor",
 				get: function (e) { return !e.date ? "" : format_date(e.date); } }
 		];
-		var title = "Search: " + term + " (" + (found.total > items.length ? "first " + items.length + " of " + found.total : String(found.total)) + ")";
+		var title = "Search" + (under ? " in " + under : "") + ": " + term + " (" + (found.total > items.length ? "first " + items.length + " of " + found.total : String(found.total)) + ")";
 		var help = function () {
 			return [["Enter", "Open"], ["Up/Dn", "Select"], ["Left/Right", "Scroll"], ["/", "New search"], ["Q", "Back"]];
 		};
@@ -4726,6 +4776,7 @@ function run_search(all)
 			}
 			if (e.iszip || e.isarc)
 				return { lib: e.lib, folder: e.folder.length ? e.folder.split("/") : [], name: e.name };
+			SEARCH_OPENED = true;
 			var nav = open_listed(e.lib, null, [], e, false);
 			/* N and P in the viewers move on to the next/previous file of the results */
 			while (nav == "prev" || nav == "next") {
@@ -4740,6 +4791,17 @@ function run_search(all)
 }
 
 function browse_library(lib, start)
+{
+	var saved = SEARCH_CTX;
+	try {
+		browse_library_inner(lib, start);
+	}
+	finally {
+		SEARCH_CTX = saved;
+	}
+}
+
+function browse_library_inner(lib, start)
 {
 	if (lib.web) {
 		CUR_LIB = lib;
@@ -4757,6 +4819,7 @@ function browse_library(lib, start)
 		goto_name = start.name;
 	}
 	while (bbs.online) {
+		SEARCH_CTX = { lib: lib, under: scope_of(subpath) };
 		var entries;
 		if (lib.module) {
 			console.clear();
@@ -4822,7 +4885,7 @@ function browse_library(lib, start)
 		var res = lightbar(unescape_text(T("titleText")).replace(/\x01./g, ""), where, cols, entries, help, onkey, sel);
 		if (res && res.action == "/") {		/* a search; an archive in the results shows in its folder */
 			sel = res.index;
-			var found = run_search([lib]);
+			var found = run_search([lib], scope_of(subpath));
 			if (found) {
 				subpath = found.folder.slice();
 				parents = [];
@@ -4951,6 +5014,7 @@ function main()
 				have_hook = true;
 		}
 	}
+	ALL_LIBS = libs;
 	clean_cache();
 	if (!libs.length) {
 		console.print(unescape_text(T("noLibrariesText")) + "\x01n\r\n");

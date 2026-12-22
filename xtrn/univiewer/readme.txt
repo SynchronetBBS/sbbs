@@ -64,7 +64,8 @@ Archives (opened on demand; see below):
   (browsed in place), and single compressed files GZ BZ2 XZ LZMA ZST
 
 Music (played through the terminal's audio; see MUSIC below):
-  MP3 OGG OGA OPUS FLAC WAV AIF AIFF AIFC AU
+  MP3 OGG OGA OPUS FLAC WAV AIF AIFF AIFC AU VOC 8SVX SVX
+  MID MIDI KAR RMI (MIDI) and MOD S3M XM (tracker modules)
 
 USING THE MOUSE
 ===============
@@ -525,8 +526,9 @@ more sections.  Libraries appear in the list in the order you write them.
 SEARCHING THE LIBRARIES
 =======================
 Users can search the file names and descriptions in the libraries.  They
-press / in a list: inside a library it searches that library, and in the
-list of libraries it searches all the libraries they can use.  The results
+press / in a list: in the list of libraries it searches all the libraries
+they can use, and inside a library it searches only the folder they are in
+and the folders under it (at the top of a library, all of it).  The results
 are one list of files, with the name, size and date of each, and a line
 under the list that says which library and folder the selected file is in
 and shows its description.  Names are never shortened: Left and Right scroll
@@ -534,6 +536,15 @@ a long one sideways, as in the other lists.  Enter opens a file, N and P go
 to the next and previous file of the results, / starts another search, and Q
 goes back.  If a result is an archive or disk image, Enter takes the user to
 its folder with the cursor on it.
+
+Search works from the viewers and the music player too, and searches the
+folder (and the folders under it) that the file was opened from; a file
+opened from the list of libraries searches all the libraries.  In the music player, and in a picture, PDF or
+other viewer with no text to find, / does it.  Where / already finds text
+(a text file, a PDF, a web page) Ctrl-F does it.  What the user opens from
+the results is shown on top of the screen they came from, and Q goes back to
+it.  A song that was playing goes on if the search is cancelled and stops if
+a file is opened.
 
 A library has no / key until the sysop has built its index.  The index is
 made by univiewer_index.js, which is run from jsexec, and run again now and
@@ -976,7 +987,55 @@ Synchronet: the BBS reads the file's tags and length itself and sends the
 file to the terminal, which decodes and plays it.  Terminals that can't play
 audio are told so.  MP3 also needs libsndfile 1.1 or later on the user's
 computer.  Titles and artists are shown for MP3, Ogg, Opus, FLAC and AIFF
-files that have them.
+files that have them.  VOC and 8SVX files are played the same way.
+
+A library with an include= line (see settings-example.ini) lists only the
+files that match it, so add the new types to it to see them, for example
+include = *.mp3,*.ogg,*.opus,*.flac,*.mid,*.kar,*.rmi,*.mod,*.s3m,*.xm
+
+MIDI FILES AND MODULES: SyncTERM 2.0 and later play these itself.  The player
+uses what Synchronet knows about the terminal (the MIDI ARS keyword,
+console.midi) and doesn't ask it; a Synchronet without that, and modules, make
+it ask once.  It sends the file as it is, once, and the terminal does the
+rest; nothing is made on the BBS, so there is no wait and the sound is
+whatever the terminal's synthesizer makes.  For MIDI the length is shown; a
+module's length isn't known, so only the time played is.  If a terminal can't
+play them, or won't take a file (a MIDI type 2 file, say), the BBS makes the
+sound instead, as follows.  To always do that, set music_native = no in
+settings.ini (see settings-example.ini).
+
+Karaoke words (.kar files, and MIDI files with Lyric events) are shown
+under the buttons as the song plays: the line being sung with the part
+already sung in yellow, the line before it and the ones to come.  This works
+the same whether the terminal or the BBS plays the song.  The words keep
+time with the player's own clock, so they can be a fraction of a second off.
+The @T lines of a .kar file give the title and artist.
+
+If the player is slow to start, create an empty file named trace.on in
+.cache/music/, play a song, and look at .cache/music/trace.log, which lists
+the time of each step (including how long the terminal took to answer).
+Delete trace.on and trace.log afterwards.
+
+The BBS makes the sound in JavaScript and sends it as a compressed (IMA
+ADPCM) WAV file, mono.  No outside program is needed.
+
+  MIDI (.mid .midi .kar .rmi) holds notes and no sounds.  Each family of
+  General MIDI instruments is a simple waveform and the drums are made from
+  noise and tones, so it sounds like a small synthesizer, not like the
+  instruments.
+
+  Modules (.mod .s3m .xm) hold their own samples and sound as they should,
+  in mono.  MODs with 31 instruments are played (not the old 15-instrument
+  ones), and Impulse Tracker (.it) files are not.
+
+Making the sound takes a while the first time, roughly a second for each 10
+to 20 seconds of music, more for modules with many channels; the bottom line
+shows how far it is and Q cancels.  The result is kept in .cache/music/ like
+the smaller copies below (about 11 KB for each second of music).  Songs are
+cut off at 10 minutes, and one that loops for ever is played once through.
+These files are recognized by what is in them, so a text file that happens to
+be called something.mod is shown as text.  A library with its own include=
+line must name the new types (*.mid,*.mod,*.s3m,*.xm ...) to list them.
 
 The screen shows the title, artist, album and format, a progress bar with the
 time, a volume bar and a menu on the bottom line:
@@ -988,6 +1047,7 @@ time, a volume bar and a menu on the bottom line:
   Up/Down Volume (+ and - too); M mutes
   A       Autoplay on or off: with it on, the next song starts when one
           ends.  It is off to begin with.
+  /       Search the libraries (Ctrl-F too), if they have an index
   Q       Quit (Ctrl-C and a right click do too)
 
 Every item on the bottom line, the buttons and the volume bar can be clicked.
@@ -1345,3 +1405,27 @@ Version 2.4		25 Nov 2026	File name search.  / searches the file
 					it cleans up after itself.  The
 					installer can add a nightly timed
 					event, UVINDEX, to run it.
+
+Version 2.5		14 Dec 2026	More music.  MIDI files and MOD, S3M
+					and XM modules are played: the BBS
+					makes the sound in JavaScript.  VOC
+					and 8SVX sounds are played too.
+
+Version 2.6		21 Dec 2026	MIDI files and modules are sent
+					to SyncTERM 2.0 and later as they
+					are and played by the terminal.
+					The JavaScript sound is the
+					back-up.  music_native=no turns
+					the new way off.
+					Synchronet's MIDI check is used,
+					so the terminal isn't asked.
+					Karaoke words are shown.
+					Search works from the viewers
+					and the player (/ or Ctrl-F).
+					In a folder, search finds only
+					what is in that folder and below.
+					All the menu lines are drawn the
+					same way, as (Q)uit.
+					A song in a folder of thousands
+					starts at once.  MIDI files with
+					SysEx messages are timed right.
