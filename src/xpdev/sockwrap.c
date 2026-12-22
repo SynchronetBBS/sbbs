@@ -36,6 +36,11 @@
 #include "sockwrap.h"   /* sendsocket */
 #include "filewrap.h"   /* filelength */
 
+/* Borland C++Builder 6 predates this Winsock creation flag. */
+#if defined(_WIN32) && !defined(WSA_FLAG_NO_HANDLE_INHERIT)
+#define WSA_FLAG_NO_HANDLE_INHERIT 0x80
+#endif
+
 static socket_option_t socket_options[] = {
 	{ "TYPE",               0,              SOL_SOCKET,     SO_TYPE             },
 	{ "ERROR",              0,              SOL_SOCKET,     SO_ERROR            },
@@ -295,6 +300,18 @@ bool socket_check(SOCKET sock, bool* rd_p, bool* wr_p, DWORD timeout)
 	}
 
 	return false;
+#endif
+}
+
+SOCKET socket_duplicate(SOCKET sock)
+{
+#ifdef _WIN32
+	WSAPROTOCOL_INFO info;
+	if (WSADuplicateSocket(sock, GetCurrentProcessId(), &info) != 0)
+		return INVALID_SOCKET;
+	return WSASocket(FROM_PROTOCOL_INFO, FROM_PROTOCOL_INFO, FROM_PROTOCOL_INFO, &info, 0, WSA_FLAG_NO_HANDLE_INHERIT);
+#else
+	return fcntl(sock, F_DUPFD_CLOEXEC, 0);
 #endif
 }
 

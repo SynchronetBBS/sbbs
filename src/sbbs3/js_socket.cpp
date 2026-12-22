@@ -19,8 +19,6 @@
  * Note: If this box doesn't appear square, then you need to fix your tabs.	*
  ****************************************************************************/
 
-#include <cryptlib.h>
-
 #include "sbbs.h"
 #include "jsdocreg.h"
 
@@ -59,20 +57,19 @@ static const char js_socket_desc_ctor[] = "To create a new Socket object: `load(
 	                           "`var s = new Socket(true, `*`descriptor`*`)`\\\n"
 	                           "where *descriptor* is the numerical value of an existing valid socket descriptor";
 #endif
-#include "js_cryptcert.h"
 #include "js_socket.h"
 #include "js_request.h"
 #include "multisock.h"
-#include "ssl.h"
+#include "tls_credentials.h"
+#include "xp_ca_file.h"
+#include <condition_variable>
+#include <mutex>
+#include <new>
 
-
-#define TLS_ERROR_LEVEL LOG_WARNING // It'd be nice if this was configurable
 
 #ifdef JAVASCRIPT
 
-static bool do_CryptFlush(js_socket_private_t *p);
-static int do_cryptAttribute(js_socket_private_t *p, CRYPT_ATTRIBUTE_TYPE attr, int val);
-static int do_cryptAttributeString(js_socket_private_t *p, CRYPT_ATTRIBUTE_TYPE attr, void *val, int len);
+static int js_socket_flush(js_socket_private_t *p, bool wait = false);
 static void js_socket_tls_release(struct js_socket_tls_pending *pending);
 static void do_js_close(JSContext *cx, js_socket_private_t *p, bool finalize);
 void sock_close_cb(SOCKET sock, void *cb_data);
@@ -103,12 +100,12 @@ static JSBool js_setsockopt(JSContext *cx, uintN argc, jsval *arglist);
 static int js_sock_read_check(js_socket_private_t *p, time_t start, int32 timeout, int i);
 static JSBool js_socket_constructor(JSContext *cx, uintN argc, jsval *arglist);
 static JSBool js_socket_enumerate(JSContext *cx, JSObject *obj);
-static bool js_socket_peek_byte(JSContext *cx, js_socket_private_t *p);
+static bool js_socket_peek_byte(js_socket_private_t *p);
 static JSBool js_socket_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp);
-static ptrdiff_t js_socket_recv(JSContext *cx, js_socket_private_t *p, void *buf, size_t len, int flags, int timeout);
+static ptrdiff_t js_socket_recv(js_socket_private_t *p, void *buf, size_t len, int flags, int timeout);
 static JSBool js_socket_resolve(JSContext *cx, JSObject *obj, jsid id);
 static off_t js_socket_sendfilesocket(js_socket_private_t *p, int file);
-static ptrdiff_t js_socket_sendsocket(js_socket_private_t *p, const void *msg, size_t len, int flush);
+static ssize_t js_socket_sendsocket(js_socket_private_t *p, const void *msg, size_t len, int flush);
 static JSBool js_socket_set(JSContext *cx, JSObject *obj, jsid id, JSBool strict, jsval *vp);
 static JSBool js_install_event(JSContext *cx, uintN argc, jsval *arglist, bool once);
 static JSBool js_on(JSContext *cx, uintN argc, jsval *arglist);
@@ -138,99 +135,56 @@ static lprintf_fn sock_lprintf(js_socket_private_t *p)
 	return cb_lprintf(p == NULL ? NULL : p->js_cb);
 }
 
-static int do_cryptAttribute(js_socket_private_t *p, CRYPT_ATTRIBUTE_TYPE attr, int val)
+struct js_tls_psk {
+	char *identity;
+	size_t identity_len;
+	char *key;
+	size_t key_len;
+};
+
+struct js_tls_options {
+	xp_tls_server_config server;
+	xp_tls_client_config client;
+	char *hostname;
+	char *trust_file;
+	bool server_mode;
+	bool client_auth;
+	js_tls_psk *psks;
+	size_t count;
+};
+
+static void free_tls_options(js_tls_options *options)
 {
-	int   ret;
-	int   level;
-	char *estr;
-	char  action[32];
-
-	/* Force "sane" values (requirements) */
-	switch (attr) {
-		case CRYPT_OPTION_NET_READTIMEOUT:
-			if (val < 0)
-				val = 0;
-			if (val > 300)
-				val = 300;
-			break;
-		default:
-			break;
+	if (!options)
+		return;
+	for (size_t i = 0; i < options->count; ++i) {
+		js_tls_psk *entry = &options->psks[i];
+		free(entry->identity);
+		if (entry->key)
+			xp_ca_scrub_memory(entry->key, entry->key_len);
+		free(entry->key);
 	}
-
-	ret = cryptSetAttribute(p->session, attr, val);
-	if (ret != CRYPT_OK) {
-		snprintf(action, sizeof(action), "setting attribute %d", attr);
-		get_crypt_error_string(ret, p->session, &estr, action, &level);
-		if (estr) {
-			if (level < TLS_ERROR_LEVEL)
-				level = TLS_ERROR_LEVEL;
-			sock_lprintf(p)(level, "%04d TLS %s", p->sock, estr);
-			free_crypt_attrstr(estr);
-		}
-	}
-	return ret;
+	free(options->psks);
+	free(options->hostname);
+	free(options->trust_file);
+	free(options);
 }
-
-static int do_cryptAttributeString(js_socket_private_t *p, CRYPT_ATTRIBUTE_TYPE attr, void *val, int len)
-{
-	int   level;
-	char *estr;
-	char  action[48];
-
-	int   ret = cryptSetAttributeString(p->session, attr, val, len);
-	if (ret != CRYPT_OK) {
-		snprintf(action, sizeof(action), "setting attribute string %d", attr);
-		get_crypt_error_string(ret, p->session, &estr, "setting attribute string", &level);
-		if (estr) {
-			if (level < TLS_ERROR_LEVEL)
-				level = TLS_ERROR_LEVEL;
-			sock_lprintf(p)(level, "%04d TLS %s", p->sock, estr);
-			free_crypt_attrstr(estr);
-		}
-	}
-	return ret;
-}
-
-#define GCES(status, pdata, estr, action) do {                                               \
-			int GCES_level;                                                                      \
-			get_crypt_error_string(status, pdata->session, &estr, action, &GCES_level); \
-			if (estr) {                                                                          \
-				if (GCES_level < TLS_ERROR_LEVEL)                                                \
-				GCES_level = TLS_ERROR_LEVEL;                                                \
-				sock_lprintf(pdata)(GCES_level, "%04d TLS %s", pdata->sock, estr);               \
-				free_crypt_attrstr(estr);                                                                  \
-			}                                                                                    \
-} while (0)
-
-#define GCESH(status, pdata, handle, estr, action) do {                                      \
-			int GCESH_level;                                                                     \
-			get_crypt_error_string(status, handle, &estr, action, &GCESH_level);                 \
-			if (estr) {                                                                          \
-				if (GCESH_level < TLS_ERROR_LEVEL)                                               \
-				GCESH_level = TLS_ERROR_LEVEL;                                               \
-				sock_lprintf(pdata)(GCESH_level, "%04d TLS %s", pdata->sock, estr);              \
-				free_crypt_attrstr(estr);                                                                  \
-			}                                                                                    \
-} while (0)
 
 /* The worker owns the descriptor and session until completion. close() only
- * shuts down its descriptor; it cannot close/reuse it under cryptlib. The two
+ * shuts down its descriptor to interrupt a handshake. The two
  * references also keep shutdown/GC independent of the worker's lifetime. */
 struct js_socket_tls_pending {
 	pthread_mutex_t mutex;
 	unsigned refs;
 	SOCKET sock;
 	SOCKET notify;
-	CRYPT_SESSION session;
-	CRYPT_CERTIFICATE cert;
 	int status;
 	bool cancelled;
 	lprintf_fn logger;
-	scfg_t *cfg; // Owned snapshot of the fields used by ssl.c.
-	bool key_added;
-	bool server_mode;
-	bool needs_private_key;
-	js_socket_tls_pending *next;
+	scfg_t *cfg; // Owned snapshot used to load the local identity.
+	js_tls_options *tls_options;
+	xp_tls_t tls;
+	char error[256];
 };
 
 static void js_socket_tls_release(js_socket_tls_pending *pending)
@@ -240,16 +194,11 @@ static void js_socket_tls_release(js_socket_tls_pending *pending)
 	pthread_mutex_unlock(&pending->mutex);
 	if (!last)
 		return;
-	if (pending->session != -1) {
-		if (pending->key_added)
-			destroy_session(pending->logger, pending->session);
-		else
-			cryptDestroySession(pending->session);
-	}
-	memset(pending->cfg, 0, sizeof *pending->cfg);
+	xp_tls_close(pending->tls, false);
+	free_tls_options(pending->tls_options);
+	if (pending->cfg)
+		xp_ca_scrub_memory(pending->cfg->sys_pass, sizeof pending->cfg->sys_pass);
 	free(pending->cfg);
-	if (pending->cert != -1)
-		cryptDestroyCert(pending->cert);
 	if (pending->sock != INVALID_SOCKET)
 		close_socket(pending->sock);
 	closesocket(pending->notify);
@@ -257,74 +206,64 @@ static void js_socket_tls_release(js_socket_tls_pending *pending)
 	free(pending);
 }
 
-/* Drain native TLS workers before cryptlib's atexit handler. A cancelled
- * socket has no JS event left to keep its worker alive at process shutdown. */
-static pthread_once_t tls_workers_once = PTHREAD_ONCE_INIT;
-static pthread_mutex_t tls_workers_mutex;
-static js_socket_tls_pending *tls_workers;
-static unsigned tls_worker_count;
-static bool tls_workers_ready;
-static bool tls_workers_stopping;
+/* The registry keeps a worker visible to its runtime until native cleanup
+ * finishes, even if close() or GC has already discarded the JS event. */
+struct tls_worker {
+	JSRuntime *runtime;
+	js_socket_tls_pending *pending;
+	tls_worker *next;
+};
+static std::mutex tls_workers_mutex;
+static std::condition_variable tls_workers_changed;
+static tls_worker *tls_workers;
 
-static void js_socket_stop_tls_workers(void)
+static tls_worker *js_socket_register_tls_worker(JSRuntime *runtime, js_socket_tls_pending *pending)
 {
-	pthread_mutex_lock(&tls_workers_mutex);
-	tls_workers_stopping = true;
-	for (js_socket_tls_pending *worker = tls_workers; worker; worker = worker->next) {
-		pthread_mutex_lock(&worker->mutex);
-		worker->cancelled = true;
-		shutdown(worker->sock, SHUT_RDWR);
-		pthread_mutex_unlock(&worker->mutex);
-	}
-	while (tls_worker_count) {
-		pthread_mutex_unlock(&tls_workers_mutex);
-		SLEEP(1);
-		pthread_mutex_lock(&tls_workers_mutex);
-	}
-	pthread_mutex_unlock(&tls_workers_mutex);
+	std::lock_guard<std::mutex> lock(tls_workers_mutex);
+	auto *worker = new(std::nothrow) tls_worker{runtime, pending, tls_workers};
+	if (worker)
+		tls_workers = worker;
+	return worker;
 }
 
-static void js_socket_init_tls_workers(void)
+static void js_socket_complete_tls_worker(tls_worker *worker)
 {
-	if (pthread_mutex_init(&tls_workers_mutex, NULL) != 0)
-		return;
-	if (atexit(js_socket_stop_tls_workers) != 0) {
-		pthread_mutex_destroy(&tls_workers_mutex);
-		return;
+	js_socket_tls_pending *pending;
+	{
+		std::lock_guard<std::mutex> lock(tls_workers_mutex);
+		pending = worker->pending;
+		worker->pending = nullptr;
 	}
-	tls_workers_ready = true;
-}
-
-static bool js_socket_register_tls_worker(js_socket_tls_pending *pending)
-{
-	// Called after do_cryptInit(), so our atexit handler precedes cryptEnd().
-	if (pthread_once(&tls_workers_once, js_socket_init_tls_workers) != 0 || !tls_workers_ready)
-		return false;
-	pthread_mutex_lock(&tls_workers_mutex);
-	bool allowed = !tls_workers_stopping;
-	if (allowed) {
-		pending->next = tls_workers;
-		tls_workers = pending;
-		tls_worker_count++;
-	}
-	pthread_mutex_unlock(&tls_workers_mutex);
-	return allowed;
-}
-
-static void js_socket_complete_tls_worker(js_socket_tls_pending *pending)
-{
-	pthread_mutex_lock(&tls_workers_mutex);
-	js_socket_tls_pending **entry = &tls_workers;
-	while (*entry && *entry != pending)
-		entry = &(*entry)->next;
-	if (*entry)
-		*entry = pending->next;
-	pthread_mutex_unlock(&tls_workers_mutex);
 	js_socket_tls_release(pending);
-	pthread_mutex_lock(&tls_workers_mutex);
-	// Session destruction must finish before cryptEnd() can proceed.
-	tls_worker_count--;
-	pthread_mutex_unlock(&tls_workers_mutex);
+	{
+		std::lock_guard<std::mutex> lock(tls_workers_mutex);
+		tls_worker **entry = &tls_workers;
+		while (*entry != worker)
+			entry = &(*entry)->next;
+		*entry = worker->next;
+		delete worker;
+		tls_workers_changed.notify_all();
+	}
+}
+
+void js_socket_drain_tls_workers(JSRuntime *runtime)
+{
+	std::unique_lock<std::mutex> lock(tls_workers_mutex);
+	for (tls_worker *w = tls_workers; w; w = w->next) {
+		if (w->runtime != runtime || !w->pending)
+			continue;
+		pthread_mutex_lock(&w->pending->mutex);
+		w->pending->cancelled = true;
+		if (w->pending->sock != INVALID_SOCKET)
+			shutdown(w->pending->sock, SHUT_RDWR);
+		pthread_mutex_unlock(&w->pending->mutex);
+	}
+	tls_workers_changed.wait(lock, [runtime]() {
+		for (tls_worker *w = tls_workers; w; w = w->next)
+			if (w->runtime == runtime)
+				return false;
+		return true;
+	});
 }
 
 static void js_socket_cancel_tls_private(js_socket_private_t *p)
@@ -345,50 +284,18 @@ void js_socket_cancel_tls(JSContext *cx, JSObject *obj)
 	js_socket_cancel_tls_private((js_socket_private_t *)JS_GetPrivate(cx, obj));
 }
 
-static bool do_CryptFlush(js_socket_private_t *p)
+static int js_socket_flush(js_socket_private_t *p, bool wait)
 {
-	int   ret;
-	char *estr;
-
-	if (p->unflushed) {
-		ret = cryptFlushData(p->session);
-
-		if (ret == CRYPT_OK) {
-			p->unflushed = 0;
-			return true;
-		}
-		// A non-blocking flush that could not write everything resumes on the next one
-		if (ret == CRYPT_ERROR_TIMEOUT && p->nonblocking)
-			return false;
-		if (ret != CRYPT_ERROR_COMPLETE)
-			GCES(ret, p, estr, "flushing data");
-		// Only a timeout leaves the session able to send the rest
-		if (ret != CRYPT_ERROR_TIMEOUT)
-			p->unflushed = 0;
-		return false;
-	}
-	return true;
-}
-
-// cryptlib otherwise waits out its write timeout on a peer that is not reading
-static bool js_socket_tls_write_timeout(js_socket_private_t *p)
-{
-	bool nowait = p->nonblocking != 0;
-
-	if (nowait == p->tls_write_nowait)
-		return true;
-	if (nowait && cryptGetAttribute(p->session, CRYPT_OPTION_NET_WRITETIMEOUT, &p->tls_write_timeout) != CRYPT_OK)
-		return false;
-	if (do_cryptAttribute(p, CRYPT_OPTION_NET_WRITETIMEOUT, nowait ? 0 : p->tls_write_timeout) != CRYPT_OK)
-		return false;
-	p->tls_write_nowait = nowait;
-	return true;
-}
-
-// Even with a zero timeout, cryptlib waits 5 ms or more on a descriptor that is not writable
-static bool js_socket_tls_write_stalled(js_socket_private_t *p)
-{
-	return p->nonblocking && p->unflushed != 0 && !socket_writable(p->sock, 0);
+	if (!p->unflushed)
+		return XP_TLS_OK;
+	int status = xp_tls_flush_timeout(p->tls, p->nonblocking && !wait ? 0 : 30000);
+	if (status != XP_TLS_TIMEOUT)
+		p->unflushed = 0;
+	if (status < 0)
+		store_socket_error(p, status, xp_tls_errstr(p->tls));
+	else if (status == XP_TLS_TIMEOUT && (wait || !p->nonblocking))
+		store_socket_error(p, ETIMEDOUT, NULL);
+	return status;
 }
 
 /* Retries the output that a non-blocking TLS send left in the session; true while some remains.
@@ -397,13 +304,11 @@ static bool js_socket_tls_write_stalled(js_socket_private_t *p)
  * close() does not wait for it either: whatever a stalled peer has not taken is discarded. */
 bool js_socket_tls_flush_pending(js_socket_private_t* p)
 {
-	if (p == NULL || p->session == -1 || !p->nonblocking || p->unflushed == 0)
+	if (p == NULL || !p->tls || !p->nonblocking || p->unflushed == 0)
 		return false;
-	if (js_socket_tls_write_stalled(p))
+	if (!socket_writable(p->sock, 0))
 		return true;
-	if (!js_socket_tls_write_timeout(p))
-		return false;
-	return !do_CryptFlush(p) && p->session != -1 && p->unflushed != 0;
+	return js_socket_flush(p) == XP_TLS_TIMEOUT;
 }
 
 static void
@@ -449,19 +354,6 @@ remove_js_socket_event(JSContext *cx, js_callback_t *cb, SOCKET sock)
 	}
 }
 
-/* Ending the session waits 5 seconds or more to send the close alert, and again for the peer
- * to acknowledge it: let it send the alert only if it can go at once, and not wait for the reply.
- * An alert sent behind a partly-written record would reach the peer as a corrupt record. */
-static void js_socket_tls_close_nowait(js_socket_private_t *p, bool abort)
-{
-	if (p->sock == INVALID_SOCKET || p->connect_pending)
-		return;
-	if (abort || p->unflushed != 0 || !socket_writable(p->sock, 0))
-		shutdown(p->sock, SHUT_RDWR);
-	else
-		shutdown(p->sock, SHUT_RD);
-}
-
 static void do_js_close(JSContext *cx, js_socket_private_t *p, bool finalize)
 {
 	size_t i;
@@ -474,18 +366,13 @@ static void do_js_close(JSContext *cx, js_socket_private_t *p, bool finalize)
 		if (p->js_cb)
 			remove_js_socket_event(cx, p->js_cb, sock);
 	}
-	if (p->session != -1) {
-		// A close alert that cannot be sent is not this socket's error
-		int err = SOCKET_ERRNO;
-		if (p->nonblocking && !p->external)
-			js_socket_tls_close_nowait(p, false);
-		if (p->tls_server || p->tls_clientauth)
-			destroy_session(sock_lprintf(p), p->session);
-		else
-			cryptDestroySession(p->session);
-		p->session = -1;
-		set_socket_errno(err);
+	if (p->tls_options) {
+		xp_tls_close(p->tls, false);
+		free_tls_options(p->tls_options);
+		p->tls_options = nullptr;
 	}
+	p->tls = nullptr;
+	p->unflushed = 0;
 
 	// Delete any event handlers for the socket
 	if (p->js_cb) {
@@ -533,63 +420,18 @@ static void do_js_close(JSContext *cx, js_socket_private_t *p, bool finalize)
 	p->is_connected = false;
 }
 
-static bool js_socket_peek_byte(JSContext *cx, js_socket_private_t *p)
+static bool js_socket_peek_byte(js_socket_private_t *p)
 {
-	if (do_cryptAttribute(p, CRYPT_OPTION_NET_READTIMEOUT, 0) != CRYPT_OK)
-		return false;
-	if (p->peeked)
-		return true;
-	if (js_socket_recv(cx, p, &p->peeked_byte, 1, 0, 0) == 1) {
-		p->peeked = true;
-		return true;
-	}
-	return false;
-}
-
-/* cryptlib reports a fatal error met after the data a pop returned on the next pop only, having
- * already consumed the input: the descriptor will not signal it. Each pop starts by clearing the
- * session's error message, so one left by a pop that succeeded is that error. */
-static bool js_socket_tls_error_saved(js_socket_private_t *p)
-{
-	int len = 0;
-
-	return cryptGetAttributeString(p->session, CRYPT_ATTRIBUTE_ERRORMESSAGE, NULL, &len) == CRYPT_OK && len > 0;
+	char byte;
+	size_t copied;
+	return xp_tls_peek_timeout(p->tls, &byte, 1, &copied, 0) == XP_TLS_OK && copied == 1;
 }
 
 bool js_socket_tls_readable(js_socket_private_t* p)
 {
-	int copied;
-	int status;
-
-	if (p == NULL || p->session == -1)
-		return false;
-	if (p->peeked)
-		return true;
-	// A pop waits on the descriptor even with a zero timeout: only probe for buffered plaintext
-	if (p->tls_drained)
-		return false;
-	if (do_cryptAttribute(p, CRYPT_OPTION_NET_READTIMEOUT, 0) != CRYPT_OK)
-		return true;
-	status = cryptPopData(p->session, &p->peeked_byte, 1, &copied);
-	if (status == CRYPT_OK) {
-		if (copied == 1) {
-			p->peeked = true;
-			return true;
-		}
-		p->tls_drained = true;
-		return false;
-	}
-	if (status == CRYPT_ERROR_TIMEOUT) {
-		p->tls_drained = true;
-		return false;
-	}
-	/* Let the normal receive path handle EOF and errors. */
-	return true;
+	return p && p->tls && xp_tls_has_pending(p->tls);
 }
 
-/* Returns > 0 upon successful data received (even if there was an error or disconnection) */
-/* Returns -1 upon error (and no data received) */
-/* Returns 0 upon timeout or disconnection (and no data received) */
 /* Has the script this socket belongs to been told to terminate (e.g. a server shutdown)? */
 static bool js_socket_terminated(js_socket_private_t *p)
 {
@@ -610,62 +452,43 @@ static bool js_socket_readable(js_socket_private_t *p, int timeout)
 	return false;
 }
 
-static ptrdiff_t js_socket_recv(JSContext *cx, js_socket_private_t *p, void *buf, size_t len, int flags, int timeout)
+static ptrdiff_t js_socket_recv(js_socket_private_t *p, void *buf, size_t len, int flags, int timeout)
 {
 	ptrdiff_t total = 0;
-	int       copied, ret;
-	char *    estr;
+	int       ret;
 	time_t    now = time(NULL);
 	int       status;
 
 	if (len == 0)
 		return total;
-	if (p->session != -1) {
-		if (flags & MSG_PEEK)
-			js_socket_peek_byte(cx, p);
-		if (p->peeked) {
-			*(uint8_t *)buf = p->peeked_byte;
-			buf = ((uint8_t *)buf) + 1;
-			if (!(flags & MSG_PEEK))
-				p->peeked = false;
-			total++;
-			len--;
-			if (len == 0)
-				return total;
-		}
-		if (flags & MSG_PEEK)
-			return total;
-		if (do_cryptAttribute(p, CRYPT_OPTION_NET_READTIMEOUT, p->nonblocking?0:timeout) != CRYPT_OK)
-			return -1;
-	}
 	do {
-		if (p->session == -1) {
+		if (p->tls) {
+			size_t n = 0;
+			int64_t seconds = (int64_t)timeout - (time(NULL) - now);
+			int ms = 0;
+			if (!p->nonblocking && seconds > 0)
+				ms = (int)(seconds > 300 ? 300 : seconds) * 1000;
+			status = (flags & MSG_PEEK) ? xp_tls_peek_timeout(p->tls, buf, len, &n, ms)
+			                            : xp_tls_pop_timeout(p->tls, buf, len, &n, ms);
+			if (status == XP_TLS_OK)
+				ret = (int)n;
+			else if (status == XP_TLS_TIMEOUT) {
+				store_socket_error(p, status, "TLS receive timed out");
+				return total;
+			}
+			else {
+				store_socket_error(p, status, status == XP_TLS_ERR_CLOSED ? "TLS connection closed" : xp_tls_errstr(p->tls));
+				p->is_connected = false;
+				return total ? total : -1;
+			}
+		}
+		else {
 			if (p->sock == INVALID_SOCKET)
 				ret = -1;
 			else {
 				ret = 0;
 				if (js_socket_readable(p, timeout))
 					ret = recv(p->sock, static_cast<char *>(buf), len, flags);
-			}
-		}
-		else {
-			status = cryptPopData(p->session, buf, len, &copied);
-			p->tls_drained = false;
-			if (cryptStatusOK(status)) {
-				ret = copied;
-				p->tls_drained = copied < (int)len && !js_socket_tls_error_saved(p);
-			}
-			else {
-				ret = -1;
-				if (status == CRYPT_ERROR_TIMEOUT) {
-					ret = 0;
-					p->tls_drained = true;
-				}
-				else if (status != CRYPT_ERROR_COMPLETE) {
-					GCES(status, p, estr, "popping data");
-					js_socket_tls_close_nowait(p, true);
-					do_js_close(cx, p, false);
-				}
 			}
 		}
 		if (ret == -1) {
@@ -686,50 +509,46 @@ static ptrdiff_t js_socket_recv(JSContext *cx, js_socket_private_t *p, void *buf
 				return total;
 			return -1;
 		}
-		if (now + timeout > time(NULL))
+		if (time(NULL) - now >= timeout)
 			return total;
 	} while (len);
 	return total;
 }
 
-static ptrdiff_t js_socket_sendsocket(js_socket_private_t *p, const void *msg, size_t len, int flush)
+static ssize_t js_socket_sendsocket(js_socket_private_t *p, const void *msg, size_t len, int flush)
 {
-	ptrdiff_t total = 0;
-	int       copied = 0, ret;
-	char *    estr;
+	ssize_t total = 0;
 
-	if (p->session == -1)
-		return sendsocket(p->sock, static_cast<const char *>(msg), len);
-	if (!js_socket_tls_write_timeout(p) || js_socket_tls_write_stalled(p))
-		return 0;
-	do {
-		// If we don't limit this, we occasionally get errors on large sends...
-		if ((ret = cryptPushData(p->session, msg, len > 0x2000 ? 0x2000 : len, &copied)) == CRYPT_OK) {
-			p->unflushed += copied;
-			if (flush)
-				do_CryptFlush(p);
-			if (p->nonblocking)
-				return copied;
-			total += copied;
-			if (copied >= (ptrdiff_t)len)
+	if (p->tls) {
+		int timeout = p->nonblocking ? 0 : 30000;
+		while (len > 0) {
+			size_t n = 0;
+			int ret = xp_tls_push_timeout(p->tls, msg, len, &n, timeout);
+			if (ret == XP_TLS_TIMEOUT)
 				return total;
-			do_CryptFlush(p);
-			len -= copied;
-			msg = ((uint8_t *)msg) + copied;
+			if (ret != XP_TLS_OK || !n) {
+				store_socket_error(p, ret < 0 ? ret : XP_TLS_ERR, xp_tls_errstr(p->tls));
+				return total ? total : -1;
+			}
+			total += n;
+			len -= n;
+			msg = static_cast<const char *>(msg) + n;
+			p->unflushed += n;
+			if (p->nonblocking)
+				break;
 		}
-		else {
-			if (ret != CRYPT_ERROR_COMPLETE)
-				GCES(ret, p, estr, "pushing data");
-			if (flush)
-				do_CryptFlush(p);
-			return total;
-		}
-		if (!socket_check(p->sock, NULL, NULL, 0))
-			break;
-	} while (len);
-	if (flush)
-		do_CryptFlush(p);
-	return total;
+		if (flush && js_socket_flush(p) < 0 && !total)
+			return -1;
+		return total;
+	}
+	ssize_t ret = sendsocket(p->sock, static_cast<const char *>(msg), len);
+	if (ret == SOCKET_ERROR) {
+		int error = SOCKET_ERRNO;
+		if (error == EWOULDBLOCK || error == EAGAIN)
+			return 0;
+		store_socket_error(p, error, NULL);
+	}
+	return ret;
 }
 
 static off_t js_socket_sendfilesocket(js_socket_private_t *p, int file)
@@ -740,49 +559,35 @@ static off_t js_socket_sendfilesocket(js_socket_private_t *p, int file)
 	for (;;) {
 		ssize_t rd = read(file, buf, sizeof(buf));
 		if (rd < 0) {
-			if (p->session != -1)
-				do_CryptFlush(p);
+			store_socket_error(p, errno, NULL);
 			return -1;
 		}
 		if (rd == 0)
 			break;
 		ssize_t sent = 0;
-		unsigned stalls = 0;
+		uint64_t deadline = xp_timer64() + 30000;
 		while (sent < rd) {
-			ptrdiff_t wr = js_socket_sendsocket(p, buf + sent, rd - sent, false);
-			if (wr > 0) {
-				sent += wr;
-				stalls = 0;
-			}
-			else if (wr == 0 && p->session != -1 && p->nonblocking && stalls < 1000
-			         && !js_socket_terminated(p) && socket_check(p->sock, NULL, NULL, 0)) {
-				/* A non-blocking TLS send takes nothing while the peer is not reading: wait for room,
-				 * as below for a plain socket. A writable socket that still takes nothing is failing. */
-				if (socket_writable(p->sock, 1000)) {
-					stalls++;
-					SLEEP(1);
+			ssize_t wr = js_socket_sendsocket(p, buf + sent, rd - sent, false);
+			if (wr < 0)
+				return -1;
+			if (wr == 0) {
+				if (js_socket_terminated(p) || xp_timer64() >= deadline) {
+					store_socket_error(p, ETIMEDOUT, NULL);
+					return -1;
 				}
+				// TLS may still have data in its own output queue.
+				if (socket_writable(p->sock, 100))
+					SLEEP(1);
+				continue;
 			}
-			else if (wr == SOCKET_ERROR && SOCKET_ERRNO == EWOULDBLOCK) {
-				wr = 0;
-				SLEEP(1);
-			}
-			else {
-				if (p->session != -1)
-					do_CryptFlush(p);
-				return wr;
-			}
-		}
-		if (sent != rd) {
-			if (p->session != -1)
-				do_CryptFlush(p);
-			return -1;
+			sent += wr;
+			deadline = xp_timer64() + 30000;
 		}
 		total += rd;
 	}
 
-	if (p->session != -1)
-		do_CryptFlush(p);
+	if (p->tls && js_socket_flush(p, true) != XP_TLS_OK)
+		return -1;
 	return total;
 }
 
@@ -816,6 +621,7 @@ static void js_finalize_socket(JSContext *cx, JSObject *obj)
 	do_js_close(cx, p, true);
 
 	free(p->hostname);
+	free(p->tls_trust);
 	free(p);
 
 	JS_SetPrivate(cx, obj, NULL);
@@ -1209,7 +1015,7 @@ js_accept(JSContext *cx, uintN argc, jsval *arglist)
 		}
 	}
 
-	if ((sockobj = js_CreateSocketObject(cx, obj, "new_socket", new_socket, -1)) == NULL) {
+	if ((sockobj = js_CreateSocketObject(cx, obj, "new_socket", new_socket, nullptr)) == NULL) {
 		closesocket(new_socket);
 		JS_RESUMEREQUEST(cx, rc);
 		JS_ReportError(cx, "Error creating new socket object");
@@ -1596,7 +1402,6 @@ js_send(JSContext *cx, uintN argc, jsval *arglist)
 		dbprintf(false, p, "sent %d of %lu bytes", ret, len);
 		JS_SET_RVAL(cx, arglist, INT_TO_JSVAL(ret));
 	} else {
-		store_socket_error(p, SOCKET_ERRNO, NULL);
 		dbprintf(true, p, "send of %lu bytes failed", len);
 	}
 	free(cp);
@@ -1631,11 +1436,10 @@ js_sendline(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_TRUE;
 
 	rc = JS_SUSPENDREQUEST(cx);
-	if (js_socket_sendsocket(p, cp, len, false) == static_cast<ptrdiff_t>(len) && js_socket_sendsocket(p, "\r\n", 2, true) == 2) {
+	if (js_socket_sendsocket(p, cp, len, false) == static_cast<ssize_t>(len) && js_socket_sendsocket(p, "\r\n", 2, true) == 2) {
 		dbprintf(false, p, "sent %lu bytes", len + 2);
 		JS_SET_RVAL(cx, arglist, JSVAL_TRUE);
 	} else {
-		store_socket_error(p, SOCKET_ERRNO, NULL);
 		dbprintf(true, p, "send of %lu bytes failed", len + 2);
 	}
 	free(cp);
@@ -1753,6 +1557,7 @@ js_sendfile(JSContext *cx, uintN argc, jsval *arglist)
 
 	rc = JS_SUSPENDREQUEST(cx);
 	if ((file = nopen(fname, O_RDONLY | O_BINARY)) == -1) {
+		store_socket_error(p, errno, NULL);
 		free(fname);
 		JS_RESUMEREQUEST(cx, rc);
 		return JS_TRUE;
@@ -1764,7 +1569,6 @@ js_sendfile(JSContext *cx, uintN argc, jsval *arglist)
 		dbprintf(false, p, "sent %" PRIdOFF " bytes", len);
 		JS_SET_RVAL(cx, arglist, JSVAL_TRUE);
 	} else {
-		store_socket_error(p, SOCKET_ERRNO, NULL);
 		dbprintf(true, p, "send of %s failed", fname);
 	}
 	free(fname);
@@ -1782,7 +1586,7 @@ js_sendbin(JSContext *cx, uintN argc, jsval *arglist)
 	WORD                 w;
 	DWORD                l;
 	int32                val = 0;
-	size_t               wr = 0;
+	ssize_t              wr = 0;
 	int32                size = sizeof(DWORD);
 	js_socket_private_t* p;
 	jsrefcount           rc;
@@ -1821,11 +1625,10 @@ js_sendbin(JSContext *cx, uintN argc, jsval *arglist)
 			dbprintf(true, p, "unsupported binary write size: %d", size);
 			break;
 	}
-	if (wr == static_cast<size_t>(size)) {
+	if (wr > 0 && wr == size) {
 		dbprintf(false, p, "sent %u bytes (binary)", size);
 		JS_SET_RVAL(cx, arglist, JSVAL_TRUE);
 	} else {
-		store_socket_error(p, SOCKET_ERRNO, NULL);
 		dbprintf(true, p, "send of %u bytes (binary) failed", size);
 	}
 
@@ -1866,10 +1669,11 @@ js_recv(JSContext *cx, uintN argc, jsval *arglist)
 	}
 
 	rc = JS_SUSPENDREQUEST(cx);
-	len = js_socket_recv(cx, p, buf, len, 0, timeout);
+	len = js_socket_recv(p, buf, len, 0, timeout);
 	JS_RESUMEREQUEST(cx, rc);
 	if (len < 0) {
-		store_socket_error(p, SOCKET_ERRNO, NULL);
+		if (!p->tls)
+			store_socket_error(p, SOCKET_ERRNO, NULL);
 		JS_SET_RVAL(cx, arglist, JSVAL_NULL);
 		free(buf);
 		return JS_TRUE;
@@ -2050,13 +1854,11 @@ js_peek(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 	rc = JS_SUSPENDREQUEST(cx);
-	if (p->session == -1)
-		len = js_socket_recv(cx, p, buf, len, MSG_PEEK, 120);
-	else
-		len = 0;
+	len = js_socket_recv(p, buf, len, MSG_PEEK, 120);
 	JS_RESUMEREQUEST(cx, rc);
 	if (len < 0) {
-		store_socket_error(p, SOCKET_ERRNO, NULL);
+		if (!p->tls)
+			store_socket_error(p, SOCKET_ERRNO, NULL);
 		JS_SET_RVAL(cx, arglist, JSVAL_NULL);
 		free(buf);
 		return JS_TRUE;
@@ -2141,7 +1943,7 @@ js_recvline(JSContext *cx, uintN argc, jsval *arglist)
 	start = time(NULL);
 	rc = JS_SUSPENDREQUEST(cx);
 	for (i = 0; i < len;) {
-		if (p->session == -1) {
+		if (!p->tls) {
 			switch (js_sock_read_check(p, start, timeout, i)) {
 				case 1: // time-out */
 				case 2: // disconnected
@@ -2158,8 +1960,8 @@ js_recvline(JSContext *cx, uintN argc, jsval *arglist)
 			}
 		}
 
-		if ((got = js_socket_recv(cx, p, &ch, 1, 0, i?1:timeout)) != 1) {
-			if (p->session == -1)
+		if ((got = js_socket_recv(p, &ch, 1, 0, i?1:timeout)) != 1) {
+			if (!p->tls)
 				store_socket_error(p, SOCKET_ERRNO, NULL);
 			if (i == 0) {           // no data received
 				JS_RESUMEREQUEST(cx, rc);
@@ -2219,18 +2021,18 @@ js_recvbin(JSContext *cx, uintN argc, jsval *arglist)
 	rc = JS_SUSPENDREQUEST(cx);
 	switch (size) {
 		case sizeof(BYTE):
-			if ((rd = js_socket_recv(cx, p, &b, size, MSG_WAITALL, 120)) == size)
+			if ((rd = js_socket_recv(p, &b, size, MSG_WAITALL, 120)) == size)
 				JS_SET_RVAL(cx, arglist, INT_TO_JSVAL(b));
 			break;
 		case sizeof(WORD):
-			if ((rd = js_socket_recv(cx, p, (BYTE*)&w, size, MSG_WAITALL, 120)) == size) {
+			if ((rd = js_socket_recv(p, (BYTE*)&w, size, MSG_WAITALL, 120)) == size) {
 				if (p->network_byte_order)
 					w = ntohs(w);
 				JS_SET_RVAL(cx, arglist, INT_TO_JSVAL(w));
 			}
 			break;
 		case sizeof(DWORD):
-			if ((rd = js_socket_recv(cx, p, (BYTE*)&l, size, MSG_WAITALL, 120)) == size) {
+			if ((rd = js_socket_recv(p, (BYTE*)&l, size, MSG_WAITALL, 120)) == size) {
 				if (p->network_byte_order)
 					l = ntohl(l);
 				JS_SET_RVAL(cx, arglist, UINT_TO_JSVAL(l));
@@ -2238,7 +2040,7 @@ js_recvbin(JSContext *cx, uintN argc, jsval *arglist)
 			break;
 	}
 
-	if (rd != size)
+	if (rd != size && !p->tls)
 		store_socket_error(p, SOCKET_ERRNO, NULL);
 
 	JS_RESUMEREQUEST(cx, rc);
@@ -2711,6 +2513,8 @@ enum {
 	, SOCK_PROP_TLS_MINVER
 	, SOCK_PROP_TLS_PSK
 	, SOCK_PROP_TLS_PSK_ID
+	, SOCK_PROP_TLS_REMOTE_CERT
+	, SOCK_PROP_TLS_TRUST
 	, SOCK_PROP_TLS_NAMEVERIFY
 	, SOCK_PROP_TLS_CERTVERIFY
 	, SOCK_PROP_TLS_CLIENTAUTH
@@ -2727,129 +2531,179 @@ static jsSyncPropertySpec js_socket_doc_properties[] = {
 };
 #endif
 
-/* Session configuration touches JS options and the host's certificate cache.
- * Network negotiation is separate so async handshakes never access JS data. */
-static int js_socket_prepare_tls(JSContext *cx, js_socket_private_t *p, bool server_mode, bool defer_key = false)
+static int lookup_server_psk(void *arg, const void *identity, size_t length, void *key, size_t *key_len)
 {
-	scfg_t *cfg = static_cast<scfg_t *>(JS_GetRuntimePrivate(JS_GetRuntime(cx)));
-	if (defer_key ? !do_cryptInit(sock_lprintf(p)) : !ssl_sync(cfg, sock_lprintf(p)))
-		return CRYPT_ERROR_NOTINITED;
-	int ret = cryptCreateSession(&p->session, CRYPT_UNUSED,
-	    server_mode ? CRYPT_SESSION_TLS_SERVER : CRYPT_SESSION_TLS);
-	if (ret != CRYPT_OK)
-		return ret;
-	p->tls_drained = false;
-	p->tls_write_nowait = false;
-	p->tls_server = server_mode && !defer_key;
-	set_socket_nonblocking(p->sock, false);
-	int nodelay = 1;
-	(void)setsockopt(p->sock, IPPROTO_TCP, TCP_NODELAY, (char *)&nodelay, sizeof nodelay);
-	ret = do_cryptAttribute(p, CRYPT_SESSINFO_NETWORKSOCKET, p->sock);
-	if (ret != CRYPT_OK)
-		return ret;
-	int minver = p->tls_minver == 100 ? CRYPT_TLSOPTION_MINVER_TLS10
-	    : p->tls_minver == 101 ? CRYPT_TLSOPTION_MINVER_TLS11 : CRYPT_TLSOPTION_MINVER_TLS12;
-	if ((ret = do_cryptAttribute(p, CRYPT_SESSINFO_TLS_OPTIONS, minver)) != CRYPT_OK)
-		return ret;
-	if (!p->tls_enhanced_certcheck)
-		do_cryptAttribute(p, CRYPT_OPTION_CERT_COMPLIANCELEVEL, CRYPT_COMPLIANCELEVEL_REDUCED);
-	if (p->tls_psk) {
-		JSIdArray *ids = JS_Enumerate(cx, p->tls_psk);
-		if (!ids)
-			return CRYPT_ERROR_MEMORY;
-		for (jsint k = 0; k < ids->length && ret == CRYPT_OK; k++) {
-			jsval id, keyval;
-			char *name = NULL, *key = NULL;
-			size_t name_len, key_len;
-			JS_IdToValue(cx, ids->vector[k], &id);
-			JSVALUE_TO_MSTRING(cx, id, name, &name_len);
-			if (name && !JS_IsExceptionPending(cx)
-			    && JS_GetProperty(cx, p->tls_psk, name, &keyval)) {
-				JSVALUE_TO_MSTRING(cx, keyval, key, &key_len);
-				if (key && !JS_IsExceptionPending(cx)) {
-					ret = do_cryptAttributeString(p, CRYPT_SESSINFO_USERNAME, name, name_len);
-					if (ret == CRYPT_OK)
-						ret = do_cryptAttributeString(p, CRYPT_SESSINFO_PASSWORD, key, key_len);
-				}
-			}
-			free(key);
-			free(name);
-			if (JS_IsExceptionPending(cx))
-				ret = CRYPT_ERROR_FAILED;
-		}
-		JS_DestroyIdArray(cx, ids);
-		if (ret != CRYPT_OK)
-			return ret;
-	}
-	if (p->tls_disable_certverify)
-		do_cryptAttribute(p, CRYPT_SESSINFO_TLS_OPTIONS, CRYPT_TLSOPTION_DISABLE_CERTVERIFY);
-	if (!server_mode) {
-		if (!p->tls_nameverify)
-			do_cryptAttribute(p, CRYPT_SESSINFO_TLS_OPTIONS, CRYPT_TLSOPTION_DISABLE_NAMEVERIFY);
-		if (p->hostname) {
-			ret = do_cryptAttributeString(p, CRYPT_SESSINFO_SERVER_NAME, p->hostname, strlen(p->hostname));
-			if (ret != CRYPT_OK)
-				return ret;
+	const auto *options = static_cast<const js_tls_options *>(arg);
+	for (size_t i = 0; i < options->count; ++i) {
+		const js_tls_psk &entry = options->psks[i];
+		if (entry.identity_len == length && memcmp(entry.identity, identity, length) == 0) {
+			if (entry.key_len > *key_len)
+				return -1;
+			memcpy(key, entry.key, entry.key_len);
+			*key_len = entry.key_len;
+			return 0;
 		}
 	}
-	if (!defer_key && (server_mode || p->tls_clientauth)) {
-		if (!cfg)
-			return CRYPT_ERROR_NOTAVAIL;
-		ret = add_private_key(cfg, sock_lprintf(p), p->session);
-		if (ret != CRYPT_OK)
-			return ret;
-	}
-	if (server_mode && p->tls_clientauth)
-		ret = do_cryptAttribute(p, CRYPT_SESSINFO_TLS_OPTIONS, CRYPT_TLSOPTION_MANUAL_CERTCHECK);
-	return ret;
+	return -1;
 }
 
-static int js_socket_activate_tls(CRYPT_SESSION session, bool server_mode, CRYPT_CERTIFICATE *cert)
+static JSBool snapshot_psks(JSContext *cx, JSObject *obj, js_tls_options *options)
 {
-	int ret = cryptSetAttribute(session, CRYPT_SESSINFO_ACTIVE, 1);
-	if (ret == CRYPT_ENVELOPE_RESOURCE) {
-		ret = cryptGetAttribute(session, CRYPT_SESSINFO_RESPONSE, cert);
-		if (ret == CRYPT_OK)
-			ret = cryptSetAttribute(session, CRYPT_SESSINFO_AUTHRESPONSE, 1);
-		if (ret == CRYPT_OK)
-			ret = cryptSetAttribute(session, CRYPT_SESSINFO_ACTIVE, 1);
-	}
-	if (ret == CRYPT_OK && !server_mode && *cert == -1)
-		ret = cryptGetAttribute(session, CRYPT_SESSINFO_RESPONSE, cert);
-	return ret;
-}
-
-static JSBool js_socket_tls_certificate(JSContext *cx, JSObject *obj, CRYPT_CERTIFICATE cert)
-{
-	if (cert == -1)
+	if (!obj)
 		return JS_TRUE;
-	JSObject *certificate = js_CreateCryptCertObject(cx, cert);
-	if (!certificate)
+	if (!JS_AddObjectRoot(cx, &obj))
 		return JS_FALSE;
-	JS_AddObjectRoot(cx, &certificate);
-	JSBool result = JS_DefineProperty(cx, obj, "tls_remote_cert", OBJECT_TO_JSVAL(certificate),
-	    NULL, NULL, JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-	JS_RemoveObjectRoot(cx, &certificate);
-	return result;
+	JSIdArray *ids = JS_Enumerate(cx, obj);
+	JSBool ok = ids != NULL;
+	if (ok && ids->length) {
+		options->psks = static_cast<js_tls_psk *>(calloc(ids->length, sizeof(js_tls_psk)));
+		if (!options->psks) {
+			JS_ReportOutOfMemory(cx);
+			ok = JS_FALSE;
+		}
+	}
+	for (jsint i = 0; ok && i < ids->length; ++i) {
+		jsval name, value;
+		js_tls_psk &entry = options->psks[options->count++];
+		if (!JS_IdToValue(cx, ids->vector[i], &name)) {
+			ok = JS_FALSE;
+			break;
+		}
+		JSVALUE_TO_MSTRING(cx, name, entry.identity, &entry.identity_len);
+		if (entry.identity && !JS_IsExceptionPending(cx) && JS_GetPropertyById(cx, obj, ids->vector[i], &value)) {
+			JSVALUE_TO_MSTRING(cx, value, entry.key, &entry.key_len);
+		}
+		if (!entry.identity_len || !entry.key_len || !entry.key || JS_IsExceptionPending(cx)) {
+			if (!JS_IsExceptionPending(cx))
+				JS_ReportError(cx, "TLS PSK identities and keys must be non-empty byte strings");
+			ok = JS_FALSE;
+		}
+	}
+	if (ids)
+		JS_DestroyIdArray(cx, ids);
+	JS_RemoveObjectRoot(cx, &obj);
+	return ok;
+}
+
+static js_tls_options *prepare_tls_options(JSContext *cx, js_socket_private_t *p, bool server_mode, int timeout)
+{
+	auto *options = static_cast<js_tls_options *>(calloc(1, sizeof(js_tls_options)));
+	if (!options) {
+		JS_ReportOutOfMemory(cx);
+		return nullptr;
+	}
+	options->server_mode = server_mode;
+	options->client_auth = p->tls_clientauth;
+	SOCKET original = p->sock;
+	p->tls_preparing = true;
+	JSBool ok = snapshot_psks(cx, p->tls_psk, options);
+	p->tls_preparing = false;
+	if (ok && (p->sock != original || original == INVALID_SOCKET)) {
+		JS_ReportError(cx, "Socket closed while reading TLS options");
+		ok = JS_FALSE;
+	}
+	if (!ok) {
+		free_tls_options(options);
+		return nullptr;
+	}
+	xp_tls_version minimum = p->tls_minver == 103 ? XP_TLS_VERSION_1_3 : XP_TLS_VERSION_1_2;
+	if (server_mode) {
+		options->server.min_version = minimum;
+		options->server.handshake_timeout_ms = timeout * 1000;
+		if (options->client_auth)
+			options->server.client_auth = XP_TLS_CLIENT_AUTH_REQUEST_UNVERIFIED;
+		if (options->count) {
+			options->server.psk_lookup = lookup_server_psk;
+			options->server.psk_lookup_arg = options;
+			options->server.psk_policy = XP_TLS_PSK_POLICY_TLS12_COMPATIBILITY;
+		}
+	} else {
+		if (p->hostname && !(options->hostname = strdup(p->hostname))) {
+			JS_ReportOutOfMemory(cx);
+			free_tls_options(options);
+			return nullptr;
+		}
+		auto& config = options->client;
+		config.server_name = options->hostname;
+		config.min_version = minimum;
+		config.handshake_timeout_ms = timeout * 1000;
+		if (p->tls_trust)
+			config.server_auth = XP_TLS_SERVER_AUTH_WEB_PKI;
+		else if (!options->count) {
+			if (p->tls_nameverify)
+				config.leaf_checks |= XP_TLS_CHECK_NAME;
+			if (!p->tls_disable_certverify)
+				config.leaf_checks |= XP_TLS_CHECK_VALIDITY;
+			if (p->tls_enhanced_certcheck)
+				config.leaf_checks |= XP_TLS_CHECK_SERVER_USAGE;
+		}
+		if (p->tls_trust && strcmp(p->tls_trust, "system") != 0) {
+			options->trust_file = strdup(p->tls_trust);
+			if (!options->trust_file) {
+				free_tls_options(options);
+				JS_ReportOutOfMemory(cx);
+				return nullptr;
+			}
+			config.server_auth = XP_TLS_SERVER_AUTH_CERTIFICATE;
+			config.trusted_cert_file = options->trust_file;
+		}
+		if (options->count) {
+			const js_tls_psk &entry = options->psks[0];
+			if (p->tls_trust || options->count != 1 || strlen(entry.identity) != entry.identity_len) {
+				JS_ReportError(cx, "A TLS PSK client requires one NUL-free identity and no certificate trust setting");
+				free_tls_options(options);
+				return nullptr;
+			}
+			config.psk_identity = entry.identity;
+			config.psk = entry.key;
+			config.psk_len = entry.key_len;
+			config.psk_version = minimum;
+			config.psk_policy = XP_TLS_PSK_POLICY_TLS12_COMPATIBILITY;
+		}
+	}
+	return options;
+}
+
+static xp_tls_t open_socket_tls(SOCKET sock, scfg_t *cfg, js_tls_options *options, char *error, size_t size)
+{
+	xp_tls_server_credentials_t credentials = nullptr;
+	xp_tls_client_identity identity{};
+	xp_tls_client_config client = options->client;
+	if (options->server_mode || (options->client_auth && !options->count)) {
+		int status = sbbs_acquire_tls_credentials(&credentials, cfg);
+		if (status == XP_CRYPTO_OK && !options->server_mode) {
+			status = xp_tls_credentials_client_identity(credentials, &identity);
+			client.client_identity = &identity;
+		}
+		if (status != XP_CRYPTO_OK && !(options->server_mode && options->count && status == XP_CRYPTO_ERR_NOT_FOUND)) {
+			snprintf(error, size, "Loading TLS credentials: %s", xp_crypto_status_string(status));
+			xp_tls_server_credentials_release(credentials);
+			return nullptr;
+		}
+	}
+	int nodelay = 1;
+	setsockopt(sock, IPPROTO_TCP, TCP_NODELAY, (char *)&nodelay, sizeof(nodelay));
+	xp_tls_t tls = options->server_mode ? xp_tls_server_open(sock, credentials, &options->server)
+	                                    : xp_tls_client_open_config(sock, &client);
+	xp_tls_server_credentials_release(credentials);
+	if (!tls)
+		snprintf(error, size, "%s", xp_tls_last_err());
+	return tls;
 }
 
 static void js_socket_tls_thread(void *arg)
 {
-	js_socket_tls_pending *pending = static_cast<js_socket_tls_pending *>(arg);
+	tls_worker *worker = static_cast<tls_worker *>(arg);
+	js_socket_tls_pending *pending = worker->pending;
 	SetThreadName("sbbs/jsTLS");
-	int status = pending->needs_private_key ? CRYPT_ERROR_NOTINITED : CRYPT_OK;
-	if (pending->needs_private_key && ssl_sync(pending->cfg, pending->logger)) {
-		// coverity[MISSING_LOCK:SUPPRESS] session is not written until after our notification
-		status = add_private_key(pending->cfg, pending->logger, pending->session);
-		pending->key_added = status == CRYPT_OK;
-	}
 	pthread_mutex_lock(&pending->mutex);
 	bool cancelled = pending->cancelled;
 	pthread_mutex_unlock(&pending->mutex);
-	if (status == CRYPT_OK && !cancelled)
-		status = js_socket_activate_tls(pending->session, pending->server_mode, &pending->cert);
+	if (!cancelled)
+		pending->tls = open_socket_tls(pending->sock, pending->cfg, pending->tls_options,
+		    pending->error, sizeof pending->error);
 	pthread_mutex_lock(&pending->mutex);
-	pending->status = status;
+	pending->status = pending->tls ? XP_TLS_OK : XP_TLS_ERR;
 	/* The event endpoint remains open until cancellation has set this flag. */
 	if (!pending->cancelled) {
 		int sent;
@@ -2864,7 +2718,7 @@ static void js_socket_tls_thread(void *arg)
 		}
 	}
 	pthread_mutex_unlock(&pending->mutex);
-	js_socket_complete_tls_worker(pending);
+	js_socket_complete_tls_worker(worker);
 }
 
 JSBool js_socket_finish_tls(JSContext *cx, JSObject *obj)
@@ -2876,25 +2730,26 @@ JSBool js_socket_finish_tls(JSContext *cx, JSObject *obj)
 	p->tls_pending = NULL;
 	pthread_mutex_lock(&pending->mutex);
 	int status = pending->status;
-	CRYPT_CERTIFICATE cert = -1;
-	if (status == CRYPT_OK) {
+	if (status == XP_TLS_OK) {
 		p->sock = pending->sock;
 		pending->sock = INVALID_SOCKET;
-		p->session = pending->session;
-		pending->session = -1;
-		cert = pending->cert;
-		pending->cert = -1;
+		p->tls = pending->tls;
+		pending->tls = nullptr;
+		p->tls_options = pending->tls_options;
+		pending->tls_options = nullptr;
 		p->is_connected = true;
-		p->tls_server = pending->server_mode;
-	}
-	else {
-		char *estr;
-		GCESH(status, p, pending->session, estr, pending->server_mode ? "accepting TLS session" : "connecting TLS session");
-		store_socket_error(p, status, "TLS handshake failed");
+		p->tls_server = p->tls_options->server_mode;
+	} else {
+		store_socket_error(p, status, pending->error);
+		pending->logger(LOG_WARNING, "%04d TLS: %s", pending->sock, pending->error);
 	}
 	pthread_mutex_unlock(&pending->mutex);
 	js_socket_tls_release(pending);
-	return js_socket_tls_certificate(cx, obj, cert);
+	if (p->tls && !JS_SetReservedSlot(cx, obj, 0, JSVAL_VOID)) {
+		do_js_close(cx, p, false);
+		return JS_FALSE;
+	}
+	return JS_TRUE;
 }
 
 static JSBool js_start_tls(JSContext *cx, uintN argc, jsval *arglist, bool server_mode)
@@ -2906,7 +2761,7 @@ static JSBool js_start_tls(JSContext *cx, uintN argc, jsval *arglist, bool serve
 	if (!p || !cb)
 		return JS_FALSE;
 	if (!cb->events_supported || p->sock == INVALID_SOCKET || !p->is_connected
-	    || p->external || p->set || p->type != SOCK_STREAM || p->session != -1 || p->tls_pending) {
+	    || p->external || p->set || p->type != SOCK_STREAM || p->tls || p->tls_preparing || p->tls_pending) {
 		JS_ReportError(cx, "TLS negotiation requires an owned, connected plaintext socket and callback support");
 		return JS_FALSE;
 	}
@@ -2952,22 +2807,18 @@ static JSBool js_start_tls(JSContext *cx, uintN argc, jsval *arglist, bool serve
 		return JS_FALSE;
 	}
 	scfg_t *cfg = static_cast<scfg_t *>(JS_GetRuntimePrivate(JS_GetRuntime(cx)));
-	pending->cfg = (scfg_t *)calloc(1, sizeof *pending->cfg);
-	pending->server_mode = server_mode;
-	pending->needs_private_key = server_mode || p->tls_clientauth;
-	if ((!cfg && pending->needs_private_key) || !pending->cfg) {
-		free(pending->cfg);
-		pthread_mutex_destroy(&pending->mutex);
-		free(pending);
-		free(ev);
-		closesocket(sv[0]);
-		closesocket(sv[1]);
-		JS_ReportError(cx, "Cannot snapshot TLS server configuration");
-		return JS_FALSE;
-	}
-	/* ssl.c only reads these fixed-size strings and this flag. Do not copy
-	 * pointers into host configuration which may be freed during shutdown. */
-	if (cfg) {
+	if (server_mode || p->tls_clientauth) {
+		pending->cfg = cfg ? static_cast<scfg_t *>(calloc(1, sizeof *pending->cfg)) : nullptr;
+		if (!pending->cfg) {
+			pthread_mutex_destroy(&pending->mutex);
+			free(pending);
+			free(ev);
+			closesocket(sv[0]);
+			closesocket(sv[1]);
+			JS_ReportError(cx, "Cannot snapshot TLS identity configuration");
+			return JS_FALSE;
+		}
+		/* The worker may outlive its caller's config. Copy no host pointers. */
 		SAFECOPY(pending->cfg->ctrl_dir, cfg->ctrl_dir);
 		SAFECOPY(pending->cfg->sys_pass, cfg->sys_pass);
 		SAFECOPY(pending->cfg->sys_name, cfg->sys_name);
@@ -2975,13 +2826,10 @@ static JSBool js_start_tls(JSContext *cx, uintN argc, jsval *arglist, bool serve
 		pending->cfg->create_self_signed_cert = cfg->create_self_signed_cert;
 	}
 	p->js_cb = cb;
-	int status = js_socket_prepare_tls(cx, p, server_mode, true);
-	if (status == CRYPT_OK)
-		status = do_cryptAttribute(p, CRYPT_OPTION_NET_CONNECTTIMEOUT, timeout);
-	if (status == CRYPT_OK)
-		status = do_cryptAttribute(p, CRYPT_OPTION_NET_READTIMEOUT, timeout);
-	if (status != CRYPT_OK) {
-		memset(pending->cfg, 0, sizeof *pending->cfg);
+	pending->tls_options = prepare_tls_options(cx, p, server_mode, timeout);
+	if (!pending->tls_options) {
+		if (pending->cfg)
+			xp_ca_scrub_memory(pending->cfg->sys_pass, sizeof pending->cfg->sys_pass);
 		free(pending->cfg);
 		pthread_mutex_destroy(&pending->mutex);
 		free(pending);
@@ -2994,13 +2842,10 @@ static JSBool js_start_tls(JSContext *cx, uintN argc, jsval *arglist, bool serve
 	}
 	pending->refs = 2;
 	pending->sock = p->sock;
-	pending->session = p->session;
-	pending->cert = -1;
 	pending->notify = sv[1];
 	pending->logger = sock_lprintf(p);
 	p->tls_pending = pending;
 	p->sock = INVALID_SOCKET;
-	p->session = -1;
 	p->is_connected = false;
 	ev->next = cb->events;
 	if (ev->next)
@@ -3016,14 +2861,15 @@ static JSBool js_start_tls(JSContext *cx, uintN argc, jsval *arglist, bool serve
 	ev->data.connect.sock = pending->sock;
 	ev->id = cb->next_eid++;
 	cb->events = ev;
-	if (!js_socket_register_tls_worker(pending)) {
+	tls_worker *worker = js_socket_register_tls_worker(JS_GetRuntime(cx), pending);
+	if (!worker) {
 		js_socket_tls_release(pending); // No worker reference.
 		do_js_close(cx, p, false);
 		JS_ReportError(cx, "Unable to register TLS handshake worker");
 		return JS_FALSE;
 	}
-	if (_beginthread(js_socket_tls_thread, 0, pending) == static_cast<uintptr_t>(-1)) {
-		js_socket_complete_tls_worker(pending); // No worker was started.
+	if (_beginthread(js_socket_tls_thread, 0, worker) == static_cast<uintptr_t>(-1)) {
+		js_socket_complete_tls_worker(worker); // No worker was started.
 		do_js_close(cx, p, false);
 		JS_ReportError(cx, "Unable to start TLS handshake thread");
 		return JS_FALSE;
@@ -3044,13 +2890,11 @@ static JSBool js_connect_tls(JSContext *cx, uintN argc, jsval *arglist)
 
 static JSBool js_socket_set(JSContext *cx, JSObject *obj, jsid id, JSBool strict, jsval *vp)
 {
-	jsval                idval;
 	jsint                tiny;
 	js_socket_private_t* p;
 	jsrefcount           rc;
 	JSBool               b;
 	int32                i;
-	char*                estr;
 	JSObject*            pskobj;
 
 	if ((p = (js_socket_private_t*)JS_GetPrivate(cx, obj)) == NULL) {
@@ -3058,12 +2902,13 @@ static JSBool js_socket_set(JSContext *cx, JSObject *obj, jsid id, JSBool strict
 		return JS_TRUE;
 	}
 
-	if (p->tls_pending) {
+	if (p->tls_pending || p->tls_preparing) {
 		JS_ReportError(cx, "TLS handshake in progress");
 		return JS_FALSE;
 	}
-	JS_IdToValue(cx, id, &idval);
-	tiny = JSVAL_TO_INT(idval);
+	if (!JSID_IS_INT(id))
+		return JS_TRUE;
+	tiny = JSID_TO_INT(id);
 
 	rc = JS_SUSPENDREQUEST(cx);
 	dbprintf(false, p, "setting property %d", tiny);
@@ -3074,16 +2919,13 @@ static JSBool js_socket_set(JSContext *cx, JSObject *obj, jsid id, JSBool strict
 			JS_ValueToBoolean(cx, *vp, &(p->debug));
 			break;
 		case SOCK_PROP_DESCRIPTOR:
+			if (p->tls) {
+				JS_ReportError(cx, "Cannot replace the descriptor of an active TLS socket");
+				return JS_FALSE;
+			}
 			if (p->connect_pending) {
 				JS_ReportError(cx, "Socket connection pending");
 				return JS_FALSE;
-			}
-			if (p->session != -1) {
-				if (p->tls_server)
-					destroy_session(sock_lprintf(p), p->session);
-				else
-					cryptDestroySession(p->session);
-				p->session = -1;
 			}
 			if (JS_ValueToInt32(cx, *vp, &i))
 				p->sock = i;
@@ -3110,25 +2952,31 @@ static JSBool js_socket_set(JSContext *cx, JSObject *obj, jsid id, JSBool strict
 		case SOCK_PROP_SSL_SERVER:
 		case SOCK_PROP_SSL_SESSION:
 			JS_ValueToBoolean(cx, *vp, &b);
-			if (b && p->session == -1) {
+			if (b && !p->tls) {
 				bool server_mode = tiny == SOCK_PROP_SSL_SERVER;
-				CRYPT_CERTIFICATE cert = -1;
-				int ret = js_socket_prepare_tls(cx, p, server_mode);
-				if (ret == CRYPT_OK) {
-					rc = JS_SUSPENDREQUEST(cx);
-					ret = js_socket_activate_tls(p->session, server_mode, &cert);
-					JS_RESUMEREQUEST(cx, rc);
-				}
-				if (ret == CRYPT_OK)
-					js_socket_tls_certificate(cx, obj, cert);
-				else {
-					GCES(ret, p, estr, "setting session active");
-					if (cert != -1)
-						cryptDestroyCert(cert);
+				js_tls_options *options = prepare_tls_options(cx, p, server_mode, 30);
+				if (!options)
+					return JS_FALSE;
+				auto *cfg = static_cast<scfg_t *>(JS_GetRuntimePrivate(JS_GetRuntime(cx)));
+				char error[256];
+				rc = JS_SUSPENDREQUEST(cx);
+				p->tls = open_socket_tls(p->sock, cfg, options, error, sizeof error);
+				JS_RESUMEREQUEST(cx, rc);
+				if (!p->tls) {
+					sock_lprintf(p)(LOG_WARNING, "%04d TLS: %s", p->sock, error);
+					free_tls_options(options);
 					do_js_close(cx, p, false);
+					store_socket_error(p, XP_TLS_ERR, error);
+					break;
+				}
+				p->tls_options = options;
+				p->tls_server = server_mode;
+				if (!JS_SetReservedSlot(cx, obj, 0, JSVAL_VOID)) {
+					do_js_close(cx, p, false);
+					return JS_FALSE;
 				}
 			}
-			else if (!b && p->session != -1)
+			else if (!b && p->tls)
 				do_js_close(cx, p, false);
 			break;
 		case SOCK_PROP_TLS_MINVER:
@@ -3137,6 +2985,7 @@ static JSBool js_socket_set(JSContext *cx, JSObject *obj, jsid id, JSBool strict
 					case 100:
 					case 101:
 					case 102:
+					case 103:
 						p->tls_minver = i;
 						break;
 				}
@@ -3152,6 +3001,28 @@ static JSBool js_socket_set(JSContext *cx, JSObject *obj, jsid id, JSBool strict
 				JS_AddObjectRoot(cx, &p->tls_psk);
 			}
 			break;
+		case SOCK_PROP_TLS_TRUST: {
+			char *trust = nullptr;
+			if (!JSVAL_NULL_OR_VOID(*vp)) {
+				size_t len;
+				if (!JSVAL_IS_STRING(*vp)) {
+					JS_ReportError(cx, "TLS trust must be a PEM file path or 'system'");
+					return JS_FALSE;
+				}
+				JSSTRING_TO_MSTRING(cx, JSVAL_TO_STRING(*vp), trust, &len);
+				HANDLE_PENDING(cx, trust);
+				if (!trust)
+					return JS_FALSE;
+				if (!len || strlen(trust) != len) {
+					free(trust);
+					JS_ReportError(cx, "Invalid TLS trust setting");
+					return JS_FALSE;
+				}
+			}
+			free(p->tls_trust);
+			p->tls_trust = trust;
+			break;
+		}
 		case SOCK_PROP_TLS_NAMEVERIFY:
 			JS_ValueToBoolean(cx, *vp, &b);
 			p->tls_nameverify = b;
@@ -3161,7 +3032,7 @@ static JSBool js_socket_set(JSContext *cx, JSObject *obj, jsid id, JSBool strict
 			p->tls_disable_certverify = !b;
 			break;
 		case SOCK_PROP_TLS_CLIENTAUTH:
-			if (p->session == -1) {
+			if (!p->tls) {
 				JS_ValueToBoolean(cx, *vp, &b);
 				p->tls_clientauth = b;
 			}
@@ -3181,7 +3052,6 @@ static JSBool js_socket_set(JSContext *cx, JSObject *obj, jsid id, JSBool strict
 
 static JSBool js_socket_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 {
-	jsval                idval;
 	jsint                tiny;
 	ulong                cnt;
 	bool                 rd;
@@ -3190,7 +3060,6 @@ static JSBool js_socket_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 	JSString*            js_str;
 	union xp_sockaddr    addr;
 	socklen_t            len = sizeof(addr);
-	jsrefcount           rc;
 	char                 str[256];
 
 	if ((p = (js_socket_private_t*)JS_GetPrivate(cx, obj)) == NULL) {
@@ -3198,13 +3067,9 @@ static JSBool js_socket_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 		return JS_TRUE;
 	}
 
-	JS_IdToValue(cx, id, &idval);
-	tiny = JSVAL_TO_INT(idval);
-
-	rc = JS_SUSPENDREQUEST(cx);
-#if 0 /* just too much */
-	dbprintf(false, p, "getting property %d", tiny);
-#endif
+	if (!JSID_IS_INT(id))
+		return JS_TRUE;
+	tiny = JSID_TO_INT(id);
 
 	switch (tiny) {
 		case SOCK_PROP_LAST_ERROR:
@@ -3232,10 +3097,8 @@ static JSBool js_socket_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 			if (p->sock == INVALID_SOCKET && p->set)
 				rd = false;
 			else {
-				if (p->peeked)
-					rd = true;
-				else if (p->session != -1)
-					rd = js_socket_peek_byte(cx, p);
+				if (p->tls)
+					rd = js_socket_peek_byte(p);
 				else
 					socket_check(p->sock, &rd, NULL, 0);
 			}
@@ -3247,8 +3110,8 @@ static JSBool js_socket_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 				break;
 			}
 			cnt = 0;
-			if (p->session != -1) {
-				if (js_socket_peek_byte(cx, p))
+			if (p->tls) {
+				if (js_socket_peek_byte(p))
 					*vp = DOUBLE_TO_JSVAL((double)1);
 				else
 					*vp = JSVAL_ZERO;
@@ -3272,12 +3135,10 @@ static JSBool js_socket_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 			if (p->sock != INVALID_SOCKET) {
 				if (getsockname(p->sock, (struct sockaddr *)&addr, &len) != 0)
 					return JS_FALSE;
-				JS_RESUMEREQUEST(cx, rc);
 				inet_addrtop(&addr, str, sizeof(str));
 				if ((js_str = JS_NewStringCopyZ(cx, str)) == NULL)
 					return JS_FALSE;
 				*vp = STRING_TO_JSVAL(js_str);
-				rc = JS_SUSPENDREQUEST(cx);
 			}
 			else
 				*vp = JSVAL_VOID;
@@ -3288,21 +3149,17 @@ static JSBool js_socket_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 			} else if (p->sock != INVALID_SOCKET) {
 				if (getsockname(p->sock, &addr.addr, &len) != 0)
 					return JS_FALSE;
-				JS_RESUMEREQUEST(cx, rc);
 				*vp = INT_TO_JSVAL(inet_addrport(&addr));
-				rc = JS_SUSPENDREQUEST(cx);
 			}
 			else
 				*vp = JSVAL_VOID;
 			break;
 		case SOCK_PROP_REMOTE_IP:
 			if (p->is_connected) {
-				JS_RESUMEREQUEST(cx, rc);
 				inet_addrtop(&p->remote_addr, str, sizeof(str));
 				if ((js_str = JS_NewStringCopyZ(cx, str)) == NULL)
 					return JS_FALSE;
 				*vp = STRING_TO_JSVAL(js_str);
-				rc = JS_SUSPENDREQUEST(cx);
 			}
 			else
 				*vp = JSVAL_VOID;
@@ -3318,11 +3175,9 @@ static JSBool js_socket_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 			break;
 		case SOCK_PROP_FAMILY:
 			if (p->sock != INVALID_SOCKET) {
-				JS_RESUMEREQUEST(cx, rc);
 				if (getsockname(p->sock, &addr.addr, &len) != 0)
 					return JS_FALSE;
 				*vp = INT_TO_JSVAL(addr.addr.sa_family);
-				rc = JS_SUSPENDREQUEST(cx);
 			}
 			else
 				*vp = JSVAL_VOID;
@@ -3331,10 +3186,10 @@ static JSBool js_socket_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 			*vp = BOOLEAN_TO_JSVAL(p->network_byte_order);
 			break;
 		case SOCK_PROP_SSL_SESSION:
-			*vp = BOOLEAN_TO_JSVAL(p->session != -1);
+			*vp = BOOLEAN_TO_JSVAL(p->tls && p->is_connected);
 			break;
 		case SOCK_PROP_SSL_SERVER:
-			*vp = BOOLEAN_TO_JSVAL(p->session != -1 && p->tls_server);
+			*vp = BOOLEAN_TO_JSVAL(p->tls && p->is_connected && p->tls_server);
 			break;
 		case SOCK_PROP_TLS_MINVER:
 			*vp = INT_TO_JSVAL(p->tls_minver);
@@ -3345,26 +3200,48 @@ static JSBool js_socket_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 			else
 				*vp = OBJECT_TO_JSVAL(p->tls_psk);
 			break;
+		case SOCK_PROP_TLS_REMOTE_CERT:
+			*vp = JSVAL_VOID;
+			if (!p->tls || !xp_tls_peer_certificate_count(p->tls))
+				break;
+			if (!JS_GetReservedSlot(cx, obj, 0, vp))
+				return JS_FALSE;
+			if (JSVAL_IS_VOID(*vp)) {
+				JSObject *cert = js_CreateTlsPeerCertificate(cx, p->tls);
+				if (!cert)
+					return JS_FALSE;
+				*vp = OBJECT_TO_JSVAL(cert);
+				return JS_SetReservedSlot(cx, obj, 0, *vp);
+			}
+			break;
 		case SOCK_PROP_TLS_PSK_ID:
-			if (p->tls_psk == NULL)
+			if (p->tls) {
 				*vp = JSVAL_VOID;
-			else {
-				int attrval;
-				if ((cryptGetAttribute(p->session, CRYPT_SESSINFO_TLS_OPTIONS, &attrval) != CRYPT_OK)
-				    || ((attrval & CRYPT_TLSOPTION_USED_PSK) == 0))
-					*vp = JSVAL_VOID;
-				else {
-					size_t idlen;
-					char * id = get_binary_crypt_attribute(p->session, CRYPT_SESSINFO_USERNAME, &idlen);
-					if (id != NULL && idlen > 0) {
-						if ((js_str = JS_NewStringCopyN(cx, id, idlen)) == NULL) {
-							free_crypt_attrstr(id);
-							return JS_FALSE;
-						}
-						*vp = STRING_TO_JSVAL(js_str);
-					}
-					free_crypt_attrstr(id);
+				size_t len = 0;
+				if (!xp_tls_used_psk(p->tls) || xp_tls_psk_identity(p->tls, NULL, &len) != XP_CRYPTO_OK)
+					break;
+				char *id = static_cast<char *>(malloc(len));
+				if (!id) {
+					JS_ReportOutOfMemory(cx);
+					return JS_FALSE;
 				}
+				int status = xp_tls_psk_identity(p->tls, id, &len);
+				js_str = status == XP_CRYPTO_OK ? JS_NewStringCopyN(cx, id, len) : nullptr;
+				free(id);
+				if (!js_str)
+					return JS_FALSE;
+				*vp = STRING_TO_JSVAL(js_str);
+			}
+			else
+				*vp = JSVAL_VOID;
+			break;
+		case SOCK_PROP_TLS_TRUST:
+			*vp = JSVAL_VOID;
+			if (p->tls_trust) {
+				js_str = JS_NewStringCopyZ(cx, p->tls_trust);
+				if (!js_str)
+					return JS_FALSE;
+				*vp = STRING_TO_JSVAL(js_str);
 			}
 			break;
 		case SOCK_PROP_TLS_NAMEVERIFY:
@@ -3377,11 +3254,10 @@ static JSBool js_socket_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 			*vp = BOOLEAN_TO_JSVAL(p->tls_clientauth);
 			break;
 		case SOCK_PROP_TLS_ENHANCED_CERTCHECK:
-			*vp = BOOLEAN_TO_JSVAL(!p->tls_disable_certverify);
+			*vp = BOOLEAN_TO_JSVAL(p->tls_enhanced_certcheck);
 			break;
 	}
 
-	JS_RESUMEREQUEST(cx, rc);
 	return true;
 }
 
@@ -3432,19 +3308,23 @@ static jsSyncPropertySpec js_socket_properties[] = {
 	{   "ssl_server", SOCK_PROP_SSL_SERVER, JSPROP_ENUMERATE,  316
 		, JSDOCSTR("Set to `true` to enable SSL as a server on the socket") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "tls_minver", SOCK_PROP_TLS_MINVER, JSPROP_ENUMERATE,  320
-		, JSDOCSTR("Set to 100 to support TLS 1.0, 101 to support TLS 1.1 and 102 (default) for TLS 1.2, must be set before enabling TLS") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Minimum TLS version, 102 (TLS 1.2, default) or 103 (TLS 1.3). Older settings use the TLS 1.2 floor. Selects the exact outbound PSK version.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "tls_psk", SOCK_PROP_TLS_PSK, JSPROP_ENUMERATE,  32002
 		, JSDOCSTR("Set to an object with id: key pairs for TLS PSK auth, must be set before enabling TLS") JSDOCTYPE(JSDOC_TYPE_OBJECT)},
 	{   "tls_psk_id", SOCK_PROP_TLS_PSK_ID, JSPROP_ENUMERATE | JSPROP_READONLY,  32002
 		, JSDOCSTR("If TLS PSK is used, indicates which entry in *tls_psk* was used by the remote") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "tls_remote_cert", SOCK_PROP_TLS_REMOTE_CERT, JSPROP_ENUMERATE | JSPROP_READONLY,  32101
+		, JSDOCSTR("Certificate presented by the peer on the current TLS session, with its chain when supplied") JSDOCTYPE(JSDOC_TYPE_OBJECT)},
+	{   "tls_trust", SOCK_PROP_TLS_TRUST, JSPROP_ENUMERATE,  32101
+		, JSDOCSTR("With application-managed trust (default), the script must authenticate the peer before exchanging application data. Certificate dates are checked by default. Set tls_nameverify for a hostname check, or set tls_trust to 'system' or a trusted CA PEM file to require both hostname and chain verification in the handshake.") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "tls_nameverify", SOCK_PROP_TLS_NAMEVERIFY, JSPROP_ENUMERATE,  32101
 		, JSDOCSTR("Enables/Disables TLS server name verification, must be set before enabling TLS") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "tls_certverify", SOCK_PROP_TLS_CERTVERIFY, JSPROP_ENUMERATE,  32101
-		, JSDOCSTR("Enables/Disables TLS certificate verification, must be set before enabling TLS") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+		, JSDOCSTR("Check the validity dates of the server certificate when using application-managed trust (default true)") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "tls_client_auth", SOCK_PROP_TLS_CLIENTAUTH, JSPROP_ENUMERATE,  32101
 		, JSDOCSTR("Enables/Disables TLS client authentication, must be set before enabling TLS") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "tls_enhanced_certcheck", SOCK_PROP_TLS_ENHANCED_CERTCHECK, JSPROP_ENUMERATE,  32101
-		, JSDOCSTR("Enables/Disables Enhanced check of TLS certificates") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+		, JSDOCSTR("Check that the peer certificate permits TLS server authentication when using application-managed trust") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{0}
 };
 
@@ -3483,7 +3363,7 @@ static jsSyncMethodSpec js_socket_functions[] = {
 	 , 310},
 	{"write",       js_send,        1,  JSTYPE_ALIAS , NULL, NULL, 310},
 	{"send",        js_send,        1,  JSTYPE_NUMBER,  JSDOCSTR("data")
-	 , JSDOCSTR("Send a string (AKA write).  Returns the number of bytes sent or undefined if an error occured.  "
+	 , JSDOCSTR("Send a string (AKA write). Returns the number of bytes accepted, zero when a nonblocking socket would block, or undefined on error before any bytes were accepted.  "
 		        "Versions before 3.17 returned a bool true if all bytes were sent and false otherwise.")
 	 , 310},
 	{"writeln",     js_sendline,        1,  JSTYPE_ALIAS , NULL, NULL, 317},
@@ -3505,7 +3385,7 @@ static jsSyncMethodSpec js_socket_functions[] = {
 	 , JSDOCSTR("Receive a string, default maxlen is 512 characters (AKA read)")
 	 , 310},
 	{"peek",        js_peek,        0,  JSTYPE_STRING,  JSDOCSTR("[maxlen=512]")
-	 , JSDOCSTR("Receive a string, default maxlen is 512 characters, leaves string in receive buffer (TLS sockets will never return more than one byte)")
+	 , JSDOCSTR("Return up to maxlen bytes (default 512) without consuming them. TLS reads may return multiple bytes.")
 	 , 310},
 	{"readline",    js_recvline,    0,  JSTYPE_ALIAS , NULL, NULL, 310},
 	{"readln",      js_recvline,    0,  JSTYPE_ALIAS , NULL, NULL, 31007},
@@ -3582,7 +3462,7 @@ static JSBool js_socket_enumerate(JSContext *cx, JSObject *obj)
 
 JSClass js_socket_class = {
 	"Socket"                /* name			*/
-	, JSCLASS_HAS_PRIVATE    /* flags		*/
+	, JSCLASS_HAS_PRIVATE | JSCLASS_HAS_RESERVED_SLOTS(1)    /* flags		*/
 	, JS_PropertyStub        /* addProperty	*/
 	, JS_PropertyStub        /* delProperty	*/
 	, js_socket_get          /* getProperty	*/
@@ -3595,7 +3475,7 @@ JSClass js_socket_class = {
 
 JSClass js_connected_socket_class = {
 	"ConnectedSocket"               /* name			*/
-	, JSCLASS_HAS_PRIVATE    /* flags		*/
+	, JSCLASS_HAS_PRIVATE | JSCLASS_HAS_RESERVED_SLOTS(1)    /* flags		*/
 	, JS_PropertyStub        /* addProperty	*/
 	, JS_PropertyStub        /* delProperty	*/
 	, js_socket_get          /* getProperty	*/
@@ -3608,7 +3488,7 @@ JSClass js_connected_socket_class = {
 
 JSClass js_listening_socket_class = {
 	"ListeningSocket"               /* name			*/
-	, JSCLASS_HAS_PRIVATE    /* flags		*/
+	, JSCLASS_HAS_PRIVATE | JSCLASS_HAS_RESERVED_SLOTS(1)    /* flags		*/
 	, JS_PropertyStub        /* addProperty	*/
 	, JS_PropertyStub        /* delProperty	*/
 	, js_socket_get          /* getProperty	*/
@@ -3648,7 +3528,7 @@ static bool js_DefineSocketOptionsArray(JSContext *cx, JSObject *obj, int type)
 
 /* Socket Constructor (creates socket descriptor) */
 
-JSObject* js_CreateSocketObjectWithoutParent(JSContext* cx, SOCKET sock, CRYPT_CONTEXT session)
+JSObject* js_CreateSocketObjectWithoutParent(JSContext* cx, SOCKET sock, xp_tls_t session)
 {
 	JSObject*            obj;
 	js_socket_private_t* p;
@@ -3674,7 +3554,8 @@ JSObject* js_CreateSocketObjectWithoutParent(JSContext* cx, SOCKET sock, CRYPT_C
 	p->sock = sock;
 	p->external = true;
 	p->network_byte_order = true;
-	p->session = session;
+	p->tls = session;
+	p->tls_server = session != nullptr;
 	p->unflushed = 0;
 	p->tls_minver = 102;
 
@@ -4030,7 +3911,6 @@ connected:
 	p->hostname = host;
 	p->type = type;
 	p->network_byte_order = true;
-	p->session = -1;
 	p->unflushed = 0;
 	p->is_connected = true;
 	p->tls_minver = 102;
@@ -4229,7 +4109,6 @@ js_listening_socket_constructor(JSContext *cx, uintN argc, jsval *arglist)
 	p->sock = INVALID_SOCKET;
 	p->external = true;
 	p->network_byte_order = true;
-	p->session = -1;
 	p->unflushed = 0;
 	p->local_port = port;
 	p->tls_minver = 102;
@@ -4282,7 +4161,7 @@ js_socket_constructor(JSContext *cx, uintN argc, jsval *arglist)
 				JS_ReportError(cx, "Failed to convert socket descriptor to uint32");
 				return JS_FALSE;
 			}
-			obj = js_CreateSocketObjectWithoutParent(cx, sock, -1);
+			obj = js_CreateSocketObjectWithoutParent(cx, sock, nullptr);
 			if (obj == NULL) {
 				JS_ReportError(cx, "Failed to create external socket object");
 				return JS_FALSE;
@@ -4329,7 +4208,6 @@ js_socket_constructor(JSContext *cx, uintN argc, jsval *arglist)
 	free(protocol);
 	p->type = type;
 	p->network_byte_order = true;
-	p->session = -1;
 	p->unflushed = 0;
 	p->tls_minver = 102;
 
@@ -4411,7 +4289,7 @@ JSObject* js_CreateSocketClass(JSContext* cx, JSObject* parent)
 	return sockobj;
 }
 
-JSObject* js_CreateSocketObject(JSContext* cx, JSObject* parent, const char *name, SOCKET sock, CRYPT_CONTEXT session)
+JSObject* js_CreateSocketObject(JSContext* cx, JSObject* parent, const char *name, SOCKET sock, xp_tls_t session)
 {
 	JSObject* obj;
 
@@ -4454,7 +4332,6 @@ JSObject* js_CreateSocketObjectFromSet(JSContext* cx, JSObject* parent, const ch
 	p->sock = INVALID_SOCKET;
 	p->external = true;
 	p->network_byte_order = true;
-	p->session = -1;
 	p->unflushed = 0;
 	p->tls_minver = 102;
 

@@ -22,7 +22,7 @@
 #
 # Dirtiness is judged from TRACKED changes under the trees that FEED the binary --
 # src/ and 3rdp/. 3rdp holds no loose sources, but it does track the build patches
-# (3rdp/build), the source tarballs they are applied to (3rdp/dist: cryptlib.zip,
+# (3rdp/build), the source tarballs they are applied to (3rdp/dist: libmozjs.tgz,
 # Botan.tar.xz) and the prebuilt libs (win32/win64/darwin.release) -- all of which
 # end up in the binary, so a local change there must mark the build too.
 #

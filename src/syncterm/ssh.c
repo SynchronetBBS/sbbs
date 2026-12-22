@@ -17,6 +17,7 @@
 #include "bbslist.h"
 #include "ciolib.h"
 #include "conn.h"
+#include "conn_log.h"
 #include "eventwrap.h"
 #include "gen_defs.h"
 #include "genwrap.h"
@@ -903,18 +904,23 @@ sftp_init_signal_cb(struct sftpc_pending *p)
 static void
 sftp_session_start(struct bbslist *bbs)
 {
-	struct dssh_chan_params params;
+	struct dssh_chan_params params = {0};
 
 	sftp_available = false;
 	if (ssh_session == NULL)
 		return;
 
-	dssh_chan_params_init(&params, DSSH_CHAN_SUBSYSTEM);
-	dssh_chan_params_set_subsystem(&params, "sftp");
-	sftp_chan = dssh_chan_open(ssh_session, &params);
+	int rc = dssh_chan_params_init(&params, DSSH_CHAN_SUBSYSTEM);
+	if (rc == 0)
+		rc = dssh_chan_params_set_subsystem(&params, "sftp");
+	if (rc == 0)
+		rc = dssh_chan_open_ex(ssh_session, &params, &sftp_chan);
 	dssh_chan_params_free(&params);
-	if (sftp_chan == NULL)
+	if (rc != 0) {
+		if (rc != DSSH_ERROR_REJECTED)
+			conn_logf("SSH", LOG_WARNING, "Opening SFTP channel failed: %s (%d)", dssh_strerror(rc), rc);
 		return;
+	}
 
 	sftp_state = sftpc_begin(sftp_send, NULL);
 	if (sftp_state == NULL) {
@@ -1122,7 +1128,7 @@ error_popup_rc(struct bbslist *bbs, const char *what, int rc)
 			    io_fail_op, io_fail_errno, strerror(io_fail_errno));
 	}
 	snprintf(body, sizeof(body),
-	    "%s failed (DeuceSSH rc=%d)\r\n"
+	    "%s failed: %s (DeuceSSH rc=%d)\r\n"
 	    "\r\n"
 	    "Remote:   %s\r\n"
 	    "KEX:      %s\r\n"
@@ -1130,7 +1136,7 @@ error_popup_rc(struct bbslist *bbs, const char *what, int rc)
 	    "TX cipher: %s\r\n"
 	    "TX MAC:    %s\r\n"
 	    "%s",
-	    what, rc,
+	    what, dssh_strerror(rc), rc,
 	    remote && remote[0] ? remote : "(no version received)",
 	    kex    ? kex    : "(not negotiated)",
 	    hk     ? hk     : "(not negotiated)",
@@ -1143,7 +1149,7 @@ error_popup_rc(struct bbslist *bbs, const char *what, int rc)
 	if (!bbs->hidepopups) {
 		char message[256];
 		snprintf(message, sizeof(message),
-		    "%s failed (DeuceSSH rc=%d). Press F1 for details.", what, rc);
+		    "%s failed: %s. Press F1 for details.", what, dssh_strerror(rc));
 		char *help = protocol_log_build_help(body);
 		if (help != NULL) {
 			host_ui_alert_help(what, message, help);
@@ -1320,10 +1326,14 @@ ssh_connect(struct bbslist *bbs)
 	if (bbs->ssh_accept_early_data)
 		dssh_chan_params_set_accept_early_data(&params, true);
 	set_default_pty_modes(&params, bbs);
-	ssh_chan = dssh_chan_open(ssh_session, &params);
+	int open_rc = dssh_chan_open_ex(ssh_session, &params, &ssh_chan);
 	dssh_chan_params_free(&params);
-	if (ssh_chan == NULL) {
-		error_popup(bbs, "opening shell channel");
+	if (open_rc != 0) {
+		char message[256];
+		snprintf(message, sizeof(message), "Opening SSH shell channel failed: %s (DeuceSSH rc=%d)",
+		    dssh_strerror(open_rc), open_rc);
+		conn_logf("SSH", LOG_ERR, "%s", message);
+		error_popup(bbs, message);
 		return -1;
 	}
 	sftp_shell_alive = true;

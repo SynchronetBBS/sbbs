@@ -62,19 +62,10 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes,serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID,ExtendedKeyUsageOID
-certpath=root/'ctrl/ssl.cert'
+certpath=root/'ctrl/tls.keys'
 if not certpath.exists():
-    setup=root/'fileserv-certificate.js'
-    setup.write_text('''var f=new File(system.ctrl_dir+"main.ini");if(!f.open("r"))throw new Error("main");var pass=f.iniGetValue(null,"password");f.close();
-if(argv[0]=="create") { var key=new CryptContext(CryptContext.ALGO.RSA);key.keysize=256;key.label="ssl_cert";key.generate_key();
-var ks=new CryptKeyset(system.ctrl_dir+"ssl.cert",CryptKeyset.KEYOPT.CREATE);ks.add_private_key(key,pass);ks.close();
-var c=new CryptCert(CryptCert.TYPE.CERTREQUEST);c.subjectpublickeyinfo=key;c.commonname="localhost";c.sign(key);
-f=new File(argv[1]);f.open("w");f.write(c.export_cert(CryptCert.FORMAT.TEXT_CERTIFICATE));f.close();
-} else { f=new File(argv[1]);f.open("rb");var c=new CryptCert(f.read());f.close();var ks=new CryptKeyset(system.ctrl_dir+"ssl.cert");ks.add_public_key(c);ks.close(); }''')
-    def command(*args):
-        subprocess.run([str(a.jsexec),'-n','-c',str(root/'ctrl'),str(setup),*map(str,args)],check=True,timeout=30)
-    command('create',root/'fileserv.csr')
-    csr=x509.load_pem_x509_csr((root/'fileserv.csr').read_bytes())
+    certtool=[str(a.jsexec),'-n','-c',str(root/'ctrl'),str(source/'certtool.js')]
+    csr=x509.load_pem_x509_csr(subprocess.check_output(certtool+['--csr','--domain','localhost'],timeout=30))
     key=rsa.generate_private_key(public_exponent=65537,key_size=2048)
     name=x509.Name([x509.NameAttribute(NameOID.COMMON_NAME,'FileServ fixture CA')]);now=datetime.now(timezone.utc)
     cert=(x509.CertificateBuilder().subject_name(csr.subject).issuer_name(name).public_key(csr.public_key()).serial_number(x509.random_serial_number())
@@ -83,5 +74,5 @@ f=new File(argv[1]);f.open("w");f.write(c.export_cert(CryptCert.FORMAT.TEXT_CERT
         .add_extension(x509.KeyUsage(digital_signature=True,content_commitment=False,key_encipherment=True,data_encipherment=False,key_agreement=False,key_cert_sign=False,crl_sign=False,encipher_only=False,decipher_only=False),True)
         .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]),False).sign(key,hashes.SHA256()))
     (root/'fileserv.der').write_bytes(cert.public_bytes(serialization.Encoding.DER))
-    command('import',root/'fileserv.der')
+    subprocess.run(certtool+['--import',str(root/'fileserv.der')],check=True,timeout=30)
 print('Prepared isolated FileServ TLS certificate')

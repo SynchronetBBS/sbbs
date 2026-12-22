@@ -77,10 +77,11 @@ try {
 		if (!files_data) throw new Error("DCC connection timed out.");
 
 		if (files_job.tls) {
-			/* The native TLS loader retries a missing keyset indefinitely. Check
-			   on this accepted connection, then let the actual TLS handshake
-			   validate it; the parent still bounds failures and races. */
-			if (!file_exists(system.ctrl_dir+"ssl.cert")) throw new Error("BBS TLS certificate is unavailable.");
+			/* Require a configured identity before starting encrypted DCC.
+			   Check the legacy path first because migration archives it
+			   after installing tls.keys. */
+			if (!file_exists(system.ctrl_dir+"ssl.cert") && !file_exists(system.ctrl_dir+"tls.keys"))
+				throw new Error("BBS TLS certificate is unavailable.");
 			files_data.ssl_server=true;if (!files_data.ssl_session) throw new Error("DCC TLS handshake failed."); }
 		files_controls();files_check();
 		files_emit({type:"connected"});

@@ -31,7 +31,7 @@
     <SYSDEFINES value="NO_STRICT"/>
     <MAINSOURCE value="UserEdit.cpp"/>
     <INCLUDEPATH value="..\;..;..\ctrl;..\useredit;$(BCB)\include;$(BCB)\include\vcl;..\..\xpdev;..\..\smblib;..\..\hash"/>
-    <LIBPATH value="..\;..;..\ctrl;..\useredit;$(BCB)\lib\obj;$(BCB)\lib"/>
+    <LIBPATH value="..\;..;..\ctrl;..\useredit;$(BCB)\lib\obj;$(BCB)\lib;$(BCB)\lib\Psdk"/>
     <WARNINGS value="-w-par"/>
     <OTHERFILES value=""/>
   </MACROS>
@@ -49,7 +49,7 @@
   <LINKER>
     <ALLOBJ value="c0w32.obj sysinit.obj $(OBJFILES)"/>
     <ALLRES value="$(RESFILES)"/>
-    <ALLLIB value="$(LIBFILES) $(LIBRARIES) import32.lib cp32mt.lib"/>
+    <ALLLIB value="$(LIBFILES) $(LIBRARIES) import32.lib cp32mt.lib ws2_32.lib"/>
     <OTHERFILES value=""/>
   </LINKER>
   <FILELIST>

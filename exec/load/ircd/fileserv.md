@@ -149,8 +149,8 @@ codes. No OS paths are exposed, commands executed or uploads accepted.
 `TLS=optional` defaults to encrypted **SSEND/SCHAT**. Clients lacking encrypted
 DCC can explicitly request `PLAIN`; there is no automatic downgrade after a
 TLS failure. `TLS=required` refuses plaintext. `TLS=off` defaults to plaintext
-and refuses encrypted requests. Encrypted DCC uses the BBS's normal native
-`ctrl/ssl.cert`; the client chooses its certificate verification policy.
+and refuses encrypted requests. Encrypted DCC uses the BBS identity in
+`ctrl/tls.keys`. The client chooses its certificate verification policy.
 The certificate is loaded when a peer connects, not checked when the listener
 is created. The client still needs a reachable FileServ address and port.
 

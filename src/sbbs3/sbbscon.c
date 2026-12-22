@@ -1843,10 +1843,8 @@ int main(int argc, char** argv)
 			     && bbs_startup.telnet_port < IPPORT_RESERVED)
 			    || ((bbs_startup.options & BBS_OPT_ALLOW_RLOGIN)
 			        && bbs_startup.rlogin_port < IPPORT_RESERVED)
-#ifdef USE_CRYPTLIB
 			    || ((bbs_startup.options & BBS_OPT_ALLOW_SSH)
 			        && bbs_startup.ssh_port < IPPORT_RESERVED)
-#endif
 			    ) {
 				lputs(LOG_WARNING, "Disabling Terminal Server recycle support");
 				bbs_startup.options |= BBS_OPT_NO_RECYCLE;

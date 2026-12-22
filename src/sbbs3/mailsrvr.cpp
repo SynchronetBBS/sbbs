@@ -48,8 +48,7 @@
 #include "js_request.h"
 #include "multisock.h"
 #include "mxlookup.h"
-#include "ssl.h"
-#include "cryptlib.h"
+#include "tls_credentials.h"
 #include "filterfile.hpp"
 #include "ratelimit.hpp"
 #include "syslog_out.hpp"
@@ -84,6 +83,7 @@ static const char* rcptlst_local_copy = "LocalCopy";
 #define SMTP_MAX_CMD_LEN        510     /* Excluding CRLF */
 #define RFC822_MAX_LINE_LEN     998     /* Excluding CRLF */
 
+static bool mail_tls_enabled;
 static mail_startup_t*    startup = NULL;
 static scfg_t             scfg;
 static char*              text[TOTAL_TEXT];
@@ -174,47 +174,8 @@ typedef struct {
 	socklen_t client_addr_len;
 	bool tls_port;
 	bool submission;    /* Arrived on a message submission port (RFC 6409), not the transfer port */
-	CRYPT_SESSION session;
+	xp_tls_t session;
 } smtp_t, pop3_t;
-
-#define GCES(status, server, sock, sess, action) do {                             \
-			char *GCES_estr;                                                               \
-			int   GCES_level;                                                                 \
-			get_crypt_error_string(status, sess, &GCES_estr, action, &GCES_level);  \
-			if (GCES_estr) {                                                                  \
-				if (GCES_level < startup->tls_error_level)                                     \
-				GCES_level = startup->tls_error_level;                                     \
-				if (GCES_level > LOG_INFO)                                                      \
-				GCES_level = LOG_INFO;                                                      \
-				lprintf(GCES_level, "%04d %-5s %s", sock, server, GCES_estr);                     \
-				free_crypt_attrstr(GCES_estr);                                                  \
-			}                                                                                    \
-} while (0)
-
-#define GCESH(status, server, sock, host, sess, action) do {                      \
-			char *GCES_estr;                                                               \
-			int   GCES_level;                                                                 \
-			get_crypt_error_string(status, sess, &GCES_estr, action, &GCES_level);  \
-			if (GCES_estr) {                                                                  \
-				if (GCES_level < startup->tls_error_level)                                     \
-				GCES_level = startup->tls_error_level;                                      \
-				if (GCES_level > LOG_INFO)                                                      \
-				GCES_level = LOG_INFO;                                                      \
-				lprintf(GCES_level, "%04d %-5s [%s] %s", sock, server, host, GCES_estr);         \
-				free_crypt_attrstr(GCES_estr);                                                  \
-			}                                                                                    \
-} while (0)
-
-#define GCESHL(status, server, sock, host, log_level, sess, action) do {                        \
-			char *GCES_estr;                                                                            \
-			int   GCES_level;                                                                             \
-			get_crypt_error_string(status, sess, &GCES_estr, action, &GCES_level);                      \
-			if (GCES_estr) {                                                                            \
-				lprintf((log_level < startup->tls_error_level) ? startup->tls_error_level : log_level   \
-						, "%04d %-5s [%s] %s", sock, server, host, GCES_estr);                                \
-				free_crypt_attrstr(GCES_estr);                                                          \
-			}                                                                                           \
-} while (0)
 
 static int lputs(int level, const char* str)
 {
@@ -393,13 +354,13 @@ void mail_close_socket_cb(SOCKET sock, void* cb_protocol)
 	stats.sockets--;
 }
 
-int mail_close_socket(SOCKET *sock, int *sess)
+int mail_close_socket(SOCKET *sock, xp_tls_t *sess)
 {
 	int result;
 
-	if (*sess != -1) {
-		destroy_session(lprintf, *sess);
-		*sess = -1;
+	if (sess && *sess) {
+		xp_tls_close(*sess, false);
+		*sess = nullptr;
 	}
 	if (*sock == INVALID_SOCKET)
 		return -1;
@@ -428,7 +389,7 @@ int mail_close_socket(SOCKET *sock, int *sess)
  * it.  NULL on every other path, so POP3 and non-signing sends are unaffected. */
 static thread_local dkim_capture_t* tls_dkim_cap = NULL;
 
-extern "C" int sockprintf(SOCKET sock, const char* prot, CRYPT_SESSION sess, const char *fmt, ...)
+extern "C" int sockprintf(SOCKET sock, const char* prot, xp_tls_t sess, const char *fmt, ...)
 {
 	int     len;
 	int     result;
@@ -437,15 +398,6 @@ extern "C" int sockprintf(SOCKET sock, const char* prot, CRYPT_SESSION sess, con
 
 	if (sock == INVALID_SOCKET) {
 		lprintf(LOG_WARNING, "%s !INVALID SOCKET in call to sockprintf", prot);
-		return 0;
-	}
-
-	/* Check socket for writability (skipped during the DKIM capture pass, which
-	 * diverts every line and transmits nothing) */
-	if ((tls_dkim_cap == NULL || !dkim_capture_diverts(tls_dkim_cap))
-	    && !socket_writable(sock, 300000)) {
-		lprintf(LOG_NOTICE, "%04d %-5s !NOTICE socket did not become writable"
-		        , sock, prot);
 		return 0;
 	}
 
@@ -482,44 +434,30 @@ extern "C" int sockprintf(SOCKET sock, const char* prot, CRYPT_SESSION sess, con
 	memcpy(sbuf + len, "\r\n", 2);
 	len += 2;
 
-	if (sess != -1) {
-		int tls_sent;
-		int sent = 0;
-		while (sent < len) {
-			result = cryptPushData(sess, sbuf + sent, len - sent, &tls_sent);
-			if (result == CRYPT_OK)
-				sent += tls_sent;
-			else {
-				GCES(result, prot, sock, sess, "pushing data");
-				free(sbuf);
-				return 0;
-			}
+	int sent = 0;
+	while (sent < len) {
+		if (sess) {
+			size_t copied = 0;
+			result = xp_tls_push_timeout(sess, sbuf + sent, len - sent, &copied, 300000);
+			if (result != XP_TLS_OK || copied == 0)
+				break;
+			sent += static_cast<int>(copied);
 		}
-		if ((result = cryptFlushData(sess)) != CRYPT_OK) {
-			GCES(result, prot, sock, sess, "flushing data");
-			free(sbuf);
-			return 0;
+		else {
+			if (!socket_writable(sock, 300000))
+				break;
+			result = sendsocket(sock, sbuf + sent, len - sent);
+			if (result == SOCKET_ERROR && (SOCKET_ERRNO == EWOULDBLOCK || SOCKET_ERRNO == EINTR))
+				continue;
+			if (result <= 0)
+				break;
+			sent += result;
 		}
 	}
-	else {
-		// It looks like this could stutter on partial sends -- Deuce
-		while ((result = sendsocket(sock, sbuf, len)) != len) {
-			if (result == SOCKET_ERROR) {
-				if (SOCKET_ERRNO == EWOULDBLOCK) {
-					YIELD();
-					continue;
-				}
-				if (SOCKET_ERRNO == ECONNRESET)
-					lprintf(LOG_NOTICE, "%04d %-5s Connection reset by peer on send", sock, prot);
-				else if (SOCKET_ERRNO == ECONNABORTED)
-					lprintf(LOG_NOTICE, "%04d %-5s Connection aborted by peer on send", sock, prot);
-				else
-					lprintf(LOG_NOTICE, "%04d %-5s !ERROR %d sending on socket", sock, prot, SOCKET_ERRNO);
-				free(sbuf);
-				return 0;
-			}
-			lprintf(LOG_WARNING, "%04d %-5s !ERROR: short send on socket: %d instead of %d", sock, prot, result, len);
-		}
+	if (sent != len || (sess && xp_tls_flush_timeout(sess, 300000) != XP_TLS_OK)) {
+		lprintf(LOG_NOTICE, "%04d %-5s Send failed after %d of %d bytes", sock, prot, sent, len);
+		free(sbuf);
+		return 0;
 	}
 	free(sbuf);
 	return len;
@@ -545,54 +483,69 @@ static void sockerror(SOCKET socket, const char* prot, int rd, const char* actio
 		        , socket, prot, rd, action);
 }
 
-static int sock_recvbyte(SOCKET sock, const char* prot, CRYPT_SESSION sess, char *buf, time_t start)
+static int sock_recvbyte(SOCKET sock, const char* prot, xp_tls_t sess, char *buf, time_t start)
 {
-	int len = 0;
-	int ret;
-	int i;
-
-	if (sess > -1) {
-		while (1) {
-			ret = cryptPopData(sess, buf, 1, &len);
-			GCES(ret, prot, sock, sess, "popping data");
-			switch (ret) {
-				case CRYPT_OK:
-					break;
-				case CRYPT_ERROR_TIMEOUT:
-					return -1;
-				case CRYPT_ERROR_COMPLETE:
-					return 0;
-				default:
-					if (ret < -1)
-						return ret;
-					return -2;
-			}
-			if (len)
-				return len;
-			if (startup->max_inactivity && (time(NULL) - start) > startup->max_inactivity) {
-				lprintf(LOG_WARNING, "%04d %-5s !TIMEOUT in sock_recvbyte (%u seconds):  INACTIVE SOCKET"
-				        , sock, prot, startup->max_inactivity);
-				return -1;
-			}
-		}
+	int timeout = -1;
+	if (startup->max_inactivity) {
+		double left = startup->max_inactivity - difftime(time(nullptr), start);
+		if (left <= 0)
+			return -1;
+		timeout = static_cast<int>(MIN(left, startup->max_inactivity) * 1000);
 	}
-	else {
-		if (!socket_readable(sock, startup->max_inactivity * 1000)) {
-			if (startup->max_inactivity && (time(NULL) - start) > startup->max_inactivity) {
-				lprintf(LOG_WARNING, "%04d %-5s !TIMEOUT in sock_recvbyte (%u seconds):  INACTIVE SOCKET"
-				        , sock, prot, startup->max_inactivity);
-				return -1;
-			}
+	if (sess) {
+		size_t copied = 0;
+		int status = xp_tls_pop_timeout(sess, buf, 1, &copied, timeout);
+		if (status == XP_TLS_ERR_CLOSED)
 			return 0;
-		}
-		i = recv(sock, buf, 1, 0);
-		if (i < 1)
-			sockerror(sock, prot, i, "receive");
-		return i;
+		if (status != XP_TLS_OK)
+			return -1;
+		return static_cast<int>(copied);
 	}
+	if (!socket_readable(sock, timeout))
+		return -1;
+	int count = recv(sock, buf, 1, 0);
+	if (count < 1)
+		sockerror(sock, prot, count, "receive");
+	return count;
 }
 
-static int sockreadline(SOCKET socket, const char* prot, CRYPT_SESSION sess, char* buf, int len)
+static xp_tls_server_credentials_t mail_credentials(SOCKET sock, const char *protocol)
+{
+	xp_tls_server_credentials_t credentials = nullptr;
+	int status = sbbs_acquire_tls_credentials(&credentials, &scfg);
+	if (status != XP_CRYPTO_OK)
+		lprintf(startup->tls_error_level, "%04d %-5s TLS credentials: %s",
+		    sock, protocol, xp_crypto_status_string(status));
+	return credentials;
+}
+
+/* A rejected upgrade may continue in plaintext. Once the positive reply has
+ * been sent, the connection must close if the handshake fails. */
+enum class mail_tls_result { active, unavailable, disconnected };
+
+static mail_tls_result accept_tls(SOCKET sock, const char *protocol, const char *host_ip, xp_tls_t *session,
+    const char *ready = nullptr)
+{
+	xp_tls_server_credentials_t credentials = mail_credentials(sock, protocol);
+	if (!credentials)
+		return mail_tls_result::unavailable;
+	xp_tls_server_config config = {};
+	config.min_version = XP_TLS_VERSION_1_2;
+	config.handshake_timeout_ms = 30000;
+	if (!ready || sockprintf(sock, protocol, nullptr, "%s", ready)) {
+		int nodelay = 1;
+		setsockopt(sock, IPPROTO_TCP, TCP_NODELAY, (char*)&nodelay, sizeof(nodelay));
+		int status;
+		*session = xp_tls_server_open_ex(sock, credentials, &config, &status);
+		if (!*session)
+			lprintf(status == XP_TLS_ERR_CLOSED ? LOG_DEBUG : startup->tls_error_level,
+			    "%04d %-5s [%s] %s", sock, protocol, host_ip, xp_tls_last_err());
+	}
+	xp_tls_server_credentials_release(credentials);
+	return *session ? mail_tls_result::active : mail_tls_result::disconnected;
+}
+
+static int sockreadline(SOCKET socket, const char* prot, xp_tls_t sess, char* buf, int len)
 {
 	char   ch;
 	int    i, rd = 0;
@@ -652,7 +605,7 @@ static const char* credentials_str(const char* line)
 	return (scfg.sys_misc & SM_ECHO_PW) ? line : "<credentials>";
 }
 
-static bool sockgetrsp(SOCKET socket, const char* prot, CRYPT_SESSION sess, const char* rsp, char *buf, int len)
+static bool sockgetrsp(SOCKET socket, const char* prot, xp_tls_t sess, const char* rsp, char *buf, int len)
 {
 	int rd;
 
@@ -679,7 +632,7 @@ static bool sockgetrsp(SOCKET socket, const char* prot, CRYPT_SESSION sess, cons
 	return true;
 }
 
-static int sockgetrsp_opt(SOCKET socket, const char* prot, CRYPT_SESSION sess, const char* rsp, const char *opt, char *buf, int len)
+static int sockgetrsp_opt(SOCKET socket, const char* prot, xp_tls_t sess, const char* rsp, const char *opt, char *buf, int len)
 {
 	int    rd;
 	int    ret = 0;
@@ -723,7 +676,7 @@ static int sockgetrsp_opt(SOCKET socket, const char* prot, CRYPT_SESSION sess, c
 }
 
 /* non-standard, but documented (mostly) in draft-newman-msgheader-originfo-05 */
-void originator_info(SOCKET socket, const char* protocol, CRYPT_SESSION sess, smbmsg_t* msg)
+void originator_info(SOCKET socket, const char* protocol, xp_tls_t sess, smbmsg_t* msg)
 {
 	char* user      = msg->from_ext;
 	char* login     = static_cast<char *>(smb_get_hfield(msg, SENDERUSERID, NULL));
@@ -805,7 +758,7 @@ static char* encode_header_field(const char* src, char* buf, size_t size, const 
 	return buf;
 }
 
-static ulong sockmimetext(SOCKET socket, const char* prot, CRYPT_SESSION sess, smbmsg_t* msg, char* msgtxt, ulong maxlines
+static ulong sockmimetext(SOCKET socket, const char* prot, xp_tls_t sess, smbmsg_t* msg, char* msgtxt, ulong maxlines
                           , str_list_t file_list, char* mime_boundary, bool* attachment_killed)
 {
 	char  toaddr[256] = "";
@@ -1033,7 +986,7 @@ static ulong sockmimetext(SOCKET socket, const char* prot, CRYPT_SESSION sess, s
 	return lines;
 }
 
-static ulong sockmsgtxt(SOCKET socket, const char* prot, CRYPT_SESSION sess, smbmsg_t* msg, char* msgtxt, ulong maxlines
+static ulong sockmsgtxt(SOCKET socket, const char* prot, xp_tls_t sess, smbmsg_t* msg, char* msgtxt, ulong maxlines
                         , bool* attachment_killed = nullptr)
 {
 	char       dirname[MAX_PATH + 1];
@@ -1135,7 +1088,7 @@ static in_addr_t resolve_ip(const char *inaddr)
 /* A successful login from the same host resets the counter.				*/
 /****************************************************************************/
 
-static void badlogin(SOCKET sock, CRYPT_SESSION sess, const char* resp
+static void badlogin(SOCKET sock, xp_tls_t sess, const char* resp
                      , const char* user, char* passwd, client_t* client, union xp_sockaddr* addr)
 {
 	char            tmp[128];
@@ -1209,10 +1162,7 @@ static bool pop3_client_thread(pop3_t* pop3)
 	client_t          client;
 	mail_t*           mail;
 	login_attempt_t   attempted;
-	CRYPT_SESSION     session = -1;
-	int               nodelay = true;
-	ulong             nb = 0;
-	int               stat;
+	xp_tls_t     session = nullptr;
 	union xp_sockaddr server_addr;
 
 	socket = pop3->socket;
@@ -1242,39 +1192,9 @@ static bool pop3_client_thread(pop3_t* pop3)
 		if (startup->options & MAIL_OPT_DEBUG_POP3)
 			lprintf(LOG_INFO, "%04d %-5s [%s] Hostname: %s", socket, client.protocol, host_ip, host_name);
 	}
-	if (pop3->tls_port) {
-		if (!do_cryptInit(lprintf)) {
-			return false;
-		}
-		if ((stat = cryptCreateSession(&session, CRYPT_UNUSED, CRYPT_SESSION_TLS_SERVER)) != CRYPT_OK) {
-			GCESH(stat, client.protocol, socket, host_ip, CRYPT_UNUSED, "creating session");
-			return false;
-		}
-		if ((stat = add_private_key(&scfg, lprintf, session)) != CRYPT_OK) {
-			cryptDestroySession(session);
-			GCESH(stat, client.protocol, socket, host_ip, session, "setting private key");
-			return false;
-		}
-		pop3->session = session;
-		nodelay = true;
-		setsockopt(socket, IPPROTO_TCP, TCP_NODELAY, (char*)&nodelay, sizeof(nodelay));
-		nb = 0;
-		ioctlsocket(socket, FIONBIO, &nb);
-		if ((stat = cryptSetAttribute(session, CRYPT_SESSINFO_NETWORKSOCKET, socket)) != CRYPT_OK) {
-			GCESH(stat, client.protocol, socket, host_ip, session, "setting session socket");
-			return false;
-		}
-		if ((stat = cryptSetAttribute(session, CRYPT_SESSINFO_ACTIVE, 1)) != CRYPT_OK) {
-			GCESH(stat, client.protocol, socket, host_ip, session, "setting session active");
-			return false;
-		}
-		if (startup->max_inactivity) {
-			if (cryptSetAttribute(session, CRYPT_OPTION_NET_READTIMEOUT, startup->max_inactivity) != CRYPT_OK) {
-				GCESH(stat, client.protocol, socket, host_ip, session, "setting read timeout");
-				return false;
-			}
-		}
-	}
+	if (pop3->tls_port && accept_tls(socket, client.protocol, host_ip, &session) != mail_tls_result::active)
+		return false;
+	pop3->session = session;
 
 	if (!host_exempt.listed(host_ip, host_name)) {
 		/* loginBanned acquires and releases list->mutex internally — no caller-held lock. */
@@ -1357,48 +1277,24 @@ static bool pop3_client_thread(pop3_t* pop3)
 			else if (!stricmp(buf, "CAPA")) {
 				// Capabilities
 				sockprintf(socket, client.protocol, session, "+OK Capability list follows");
-				sockprintf(socket, client.protocol, session, "TOP\r\nUSER\r\nPIPELINING\r\nUIDL\r\nIMPLEMENTATION Synchronet POP3 Server %s%c-%s\r\n%s.", VERSION, REVISION, PLATFORM_DESC, (session != -1 || !do_cryptInit(lprintf)) ? "" : "STLS\r\n");
+				sockprintf(socket, client.protocol, session, "TOP\r\nUSER\r\nPIPELINING\r\nUIDL\r\nIMPLEMENTATION Synchronet POP3 Server %s%c-%s\r\n%s.", VERSION, REVISION, PLATFORM_DESC, (session != nullptr || !mail_tls_enabled) ? "" : "STLS\r\n");
 				i++;
 			}
 			else if (!stricmp(buf, "STLS")) {
-				if (!do_cryptInit(lprintf)) {
-					sockprintf(socket, client.protocol, session, "-ERR STLS command not supported");
+				if (session) {
+					sockprintf(socket, client.protocol, session, "-ERR TLS already active");
 					continue;
 				}
-				sockprintf(socket, client.protocol, session, "+OK Begin TLS negotiation");
-				if ((stat = cryptCreateSession(&session, CRYPT_UNUSED, CRYPT_SESSION_TLS_SERVER)) != CRYPT_OK) {
-					GCESH(stat, client.protocol, socket, host_ip, CRYPT_UNUSED, "creating session");
-					buf[0] = 0;
-					break;
+				auto result = accept_tls(socket, client.protocol, host_ip, &session, "+OK Begin TLS negotiation");
+				if (result == mail_tls_result::unavailable) {
+					sockprintf(socket, client.protocol, nullptr, "-ERR STLS unavailable");
+					continue;
 				}
-				if ((stat = add_private_key(&scfg, lprintf, session)) != CRYPT_OK) {
-					cryptDestroySession(session);
-					GCESH(stat, client.protocol, socket, host_ip, session, "setting private key");
+				if (result == mail_tls_result::disconnected) {
 					buf[0] = 0;
 					break;
 				}
 				pop3->session = session;
-				nodelay = true;
-				setsockopt(socket, IPPROTO_TCP, TCP_NODELAY, (char*)&nodelay, sizeof(nodelay));
-				nb = 0;
-				ioctlsocket(socket, FIONBIO, &nb);
-				if ((stat = cryptSetAttribute(session, CRYPT_SESSINFO_NETWORKSOCKET, socket)) != CRYPT_OK) {
-					GCESH(stat, client.protocol, socket, host_ip, session, "setting network socket");
-					buf[0] = 0;
-					break;
-				}
-				if ((stat = cryptSetAttribute(session, CRYPT_SESSINFO_ACTIVE, 1)) != CRYPT_OK) {
-					GCESH(stat, client.protocol, socket, host_ip, session, "setting session active");
-					buf[0] = 0;
-					break;
-				}
-				if (startup->max_inactivity) {
-					if ((stat = cryptSetAttribute(session, CRYPT_OPTION_NET_READTIMEOUT, startup->max_inactivity)) != CRYPT_OK) {
-						GCESH(stat, client.protocol, socket, host_ip, session, "setting read timeout");
-						buf[0] = 0;
-						break;
-					}
-				}
 				i++;
 				SAFECOPY(client.protocol, "POP3S");
 			}
@@ -2602,7 +2498,7 @@ js_mailproc(SOCKET sock, client_t* client, user_t* user, struct mailproc* mailpr
 			                            , js_callback               /* js */
 			                            , &startup->js
 				                        , NULL                      /* user */
-			                            , client, sock, -1          /* client */
+			                            , client, sock, nullptr     /* client */
 			                            , &js_server_props          /* server */
 			                            , js_glob
 			                            , &mqtt
@@ -3555,11 +3451,8 @@ static bool smtp_client_thread(smtp_t* smtp)
 	int32             js_result;
 	struct mailproc*  mailproc;
 	login_attempt_t   attempted;
-	int               session = -1;
-	int               nodelay = true;
-	ulong             nb = 0;
+	xp_tls_t          session = nullptr;
 	unsigned          with_val;
-	int               cstat;
 
 	enum {
 		SMTP_STATE_INITIAL
@@ -3612,39 +3505,9 @@ static bool smtp_client_thread(smtp_t* smtp)
 		lprintf(LOG_INFO, "%04d %-5s %s Hostname: %s", socket, client.protocol, client_id, host_name);
 	}
 
-	if (smtp->tls_port) {
-		if (!do_cryptInit(lprintf)) {
-			return false;
-		}
-		if ((cstat = cryptCreateSession(&session, CRYPT_UNUSED, CRYPT_SESSION_TLS_SERVER)) != CRYPT_OK) {
-			GCESH(cstat, client.protocol, socket, host_ip, CRYPT_UNUSED, "creating session");
-			return false;
-		}
-		if ((cstat = add_private_key(&scfg, lprintf, session)) != CRYPT_OK) {
-			cryptDestroySession(session);
-			GCESH(cstat, client.protocol, socket, host_ip, session, "setting private key");
-			return false;
-		}
-		smtp->session = session;
-		nodelay = true;
-		setsockopt(socket, IPPROTO_TCP, TCP_NODELAY, (char*)&nodelay, sizeof(nodelay));
-		nb = 0;
-		ioctlsocket(socket, FIONBIO, &nb);
-		if ((cstat = cryptSetAttribute(session, CRYPT_SESSINFO_NETWORKSOCKET, socket)) != CRYPT_OK) {
-			GCESH(cstat, client.protocol, socket, host_ip, session, "setting network socket");
-			return false;
-		}
-		if ((cstat = cryptSetAttribute(session, CRYPT_SESSINFO_ACTIVE, 1)) != CRYPT_OK) {
-			GCESH(cstat, client.protocol, socket, host_ip, session, "setting session active");
-			return false;
-		}
-		if (startup->max_inactivity) {
-			if ((cstat = cryptSetAttribute(session, CRYPT_OPTION_NET_READTIMEOUT, startup->max_inactivity)) != CRYPT_OK) {
-				GCESH(cstat, client.protocol, socket, host_ip, session, "setting read timeout");
-				return false;
-			}
-		}
-	}
+	if (smtp->tls_port && accept_tls(socket, client.protocol, host_ip, &session) != mail_tls_result::active)
+		return false;
+	smtp->session = session;
 
 	memset(&smb, 0, sizeof(smb));
 	memset(&msg, 0, sizeof(msg));
@@ -4541,7 +4404,7 @@ static bool smtp_client_thread(smtp_t* smtp)
 						with_val |= WITH_ESMTP;
 					if (auth_login)
 						with_val |= WITH_AUTH;
-					if (session != -1)
+					if (session != nullptr)
 						with_val |= WITH_TLS;
 
 					when_t when {};
@@ -4807,7 +4670,7 @@ static bool smtp_client_thread(smtp_t* smtp)
 			sockprintf(socket, client.protocol, session, "250-SOML");
 			sockprintf(socket, client.protocol, session, "250-SAML");
 			sockprintf(socket, client.protocol, session, "250-8BITMIME");
-			if (session == -1)
+			if (session == nullptr && mail_tls_enabled)
 				sockprintf(socket, client.protocol, session, "250-STARTTLS");
 			if (startup->max_msg_size)
 				sockprintf(socket, client.protocol, session, "250-SIZE %u", startup->max_msg_size);
@@ -5759,47 +5622,23 @@ static bool smtp_client_thread(smtp_t* smtp)
 			hdr_lines = 0;
 			continue;
 		}
-		if (session == -1 && !stricmp(buf, "STARTTLS")) {
-			if (!do_cryptInit(lprintf)) {
-				sockprintf(socket, client.protocol, session, "454 TLS not available");
+		if (session == nullptr && !stricmp(buf, "STARTTLS")) {
+			if (relay_user.number || state > SMTP_STATE_HELO) {
+				sockprintf(socket, client.protocol, nullptr, badseq_rsp);
 				continue;
 			}
-			if ((cstat = cryptCreateSession(&session, CRYPT_UNUSED, CRYPT_SESSION_TLS_SERVER)) != CRYPT_OK) {
-				GCESH(cstat, "SMTPS", socket, host_ip, CRYPT_UNUSED, "creating TLS session");
-				sockprintf(socket, client.protocol, session, "454 TLS not available");
+			auto result = accept_tls(socket, client.protocol, host_ip, &session, "220 Ready to start TLS");
+			if (result == mail_tls_result::unavailable) {
+				sockprintf(socket, client.protocol, nullptr, "454 TLS not available");
 				continue;
 			}
-			if ((cstat = add_private_key(&scfg, lprintf, session)) != CRYPT_OK) {
-				GCESH(cstat, "SMTPS", socket, host_ip, session, "setting private key");
-				errprintf(LOG_ERR, WHERE,  "%04d SMTPS %s !Unable to set private key", socket, client_id);
-				cryptDestroySession(session);
-				session = -1;
-				sockprintf(socket, client.protocol, session, "454 TLS not available");
-				continue;
-			}
-			smtp->session = session;
-			nodelay = true;
-			setsockopt(socket, IPPROTO_TCP, TCP_NODELAY, (char*)&nodelay, sizeof(nodelay));
-			nb = 0;
-			ioctlsocket(socket, FIONBIO, &nb);
-			if ((cstat = cryptSetAttribute(session, CRYPT_SESSINFO_NETWORKSOCKET, socket)) != CRYPT_OK) {
-				GCESH(cstat, "SMTPS", socket, host_ip, session, "setting network socket");
-				destroy_session(lprintf, session);
-				session = -1;
-				sockprintf(socket, client.protocol, session, "454 TLS not available");
-				continue;
-			}
-			sockprintf(socket, client.protocol, -1, "220 Ready to start TLS");
-			if ((cstat = cryptSetAttribute(session, CRYPT_SESSINFO_ACTIVE, 1)) != CRYPT_OK) {
-				GCESH(cstat, "SMTPS", socket, host_ip, session, "setting session active");
+			if (result == mail_tls_result::disconnected)
 				break;
-			}
-			if (startup->max_inactivity) {
-				if ((cstat = cryptSetAttribute(session, CRYPT_OPTION_NET_READTIMEOUT, startup->max_inactivity)) != CRYPT_OK) {
-					GCESH(cstat, "SMTPS", socket, host_ip, session, "setting read timeout");
-					break;
-				}
-			}
+			smtp->session = session;
+			state = SMTP_STATE_INITIAL;
+			cmd = SMTP_CMD_NONE;
+			esmtp = false;
+			SAFECOPY(hello_name, host_name);
 			SAFECOPY(client.protocol, "SMTPS");
 			continue;
 		}
@@ -6055,7 +5894,7 @@ void get_dns_server(char* dns_server, size_t len)
 	}
 }
 
-static bool sendmail_open_socket(SOCKET *sock, CRYPT_SESSION *session)
+static bool sendmail_open_socket(SOCKET *sock, xp_tls_t *session)
 {
 	int         i;
 	SOCKADDR_IN addr;
@@ -6090,7 +5929,7 @@ static bool sendmail_open_socket(SOCKET *sock, CRYPT_SESSION *session)
 	return true;
 }
 
-static SOCKET sendmail_negotiate(CRYPT_SESSION *session, smb_t *smb, smbmsg_t *msg, const char *mx, const char *mx2, const char *server, link_list_t *failed_server_list, ushort port)
+static SOCKET sendmail_negotiate(xp_tls_t *session, smb_t *smb, smbmsg_t *msg, const char *mx, const char *mx2, const char *server, link_list_t *failed_server_list, ushort port)
 {
 	int               i;
 	int               tls_retry;
@@ -6100,9 +5939,6 @@ static SOCKET sendmail_negotiate(CRYPT_SESSION *session, smb_t *smb, smbmsg_t *m
 	union xp_sockaddr server_addr;
 	char              server_ip[INET6_ADDRSTRLEN];
 	bool              success;
-	int               nodelay = true;
-	ulong             nb = 0;
-	int               status;
 	char              buf[512];
 	char              err[1024] = "UNKNOWN ERROR";
 
@@ -6202,60 +6038,33 @@ static SOCKET sendmail_negotiate(CRYPT_SESSION *session, smb_t *smb, smbmsg_t *m
 				/* We NEVER bounce() because of TLS errors, so we don't need to set err */
 				if (!tls_retry) {
 					lprintf(LOG_DEBUG, "%04d SEND Starting TLS session", sock);
-					if (!do_cryptInit(lprintf)) {
+					const char* prot = "SEND/TLS";
+					if (!sockprintf(sock, prot, nullptr, "STARTTLS")
+					    || !sockgetrsp(sock, prot, nullptr, "220", buf, sizeof(buf)))
+						continue;
+					xp_tls_server_credentials_t credentials = mail_credentials(sock, prot);
+					if (!credentials)
+						continue;
+					xp_tls_client_identity identity = {};
+					xp_tls_credentials_client_identity(credentials, &identity);
+					xp_tls_client_config config = {};
+					config.server_name = server;
+					config.server_auth = XP_TLS_SERVER_AUTH_NONE; /* Opportunistic SMTP */
+					config.min_version = XP_TLS_VERSION_1_2;
+					config.client_identity = &identity;
+					*session = xp_tls_client_open_config(sock, &config);
+					xp_tls_server_credentials_release(credentials);
+					if (!*session) {
+						lprintf(startup->tls_error_level, "%04d %s [%s] %s", sock, prot, server, xp_tls_last_err());
 						continue;
 					}
-					const char* prot = "SEND/TLS";
-					sockprintf(sock, prot, *session, "STARTTLS");
-					if (sockgetrsp(sock, prot, *session, "220", buf, sizeof(buf))) {
-						if ((status = cryptCreateSession(session, CRYPT_UNUSED, CRYPT_SESSION_TLS)) != CRYPT_OK) {
-							GCESH(status, prot, sock, server, CRYPT_UNUSED, "creating TLS session");
-							continue;
-						}
-						if ((status = cryptSetAttribute(*session, CRYPT_SESSINFO_TLS_OPTIONS, CRYPT_TLSOPTION_DISABLE_CERTVERIFY)) != CRYPT_OK) {
-							cryptDestroySession(*session);
-							*session = -1;
-							GCESH(status, prot, sock, server, *session, "disabling certificate verification");
-							continue;
-						}
-						if ((status = cryptSetAttribute(*session, CRYPT_OPTION_CERT_COMPLIANCELEVEL, CRYPT_COMPLIANCELEVEL_OBLIVIOUS)) != CRYPT_OK) {
-							cryptDestroySession(*session);
-							*session = -1;
-							GCESH(status, prot, sock, server, *session, "setting certificate compliance level");
-							continue;
-						}
-						if ((status = add_private_key(&scfg, lprintf, *session)) != CRYPT_OK) {
-							cryptDestroySession(*session);
-							*session = -1;
-							GCESH(status, prot, sock, server, *session, "setting private key");
-							continue;
-						}
-						nodelay = true;
-						setsockopt(sock, IPPROTO_TCP, TCP_NODELAY, (char*)&nodelay, sizeof(nodelay));
-						nb = 0;
-						ioctlsocket(sock, FIONBIO, &nb);
-						if ((status = cryptSetAttribute(*session, CRYPT_SESSINFO_NETWORKSOCKET, sock)) != CRYPT_OK) {
-							GCESH(status, prot, sock, server, *session, "setting network socket");
-							continue;
-						}
-						if ((status = cryptSetAttribute(*session, CRYPT_SESSINFO_ACTIVE, 1)) != CRYPT_OK) {
-							GCESHL(status, prot, sock, server, LOG_WARNING, *session, "setting session active");
-							continue;
-						}
-						if (startup->max_inactivity) {
-							if ((status = cryptSetAttribute(*session, CRYPT_OPTION_NET_READTIMEOUT, startup->max_inactivity)) != CRYPT_OK) {
-								GCESH(status, prot, sock, server, *session, "setting read timeout");
-								continue;
-							}
-						}
-						sockprintf(sock, prot, *session, "EHLO %s", server_host_name());
-						if (!sockgetrsp(sock, prot, *session, "250", buf, sizeof(buf))) {
-							SAFEPRINTF3(err, badrsp_err, server, buf, "220");
-							lprintf(LOG_INFO, "%04d SEND/TLS %s", sock, err);
-							continue;
-						}
-						lprintf(LOG_INFO, "%04d SEND TLS Session started successfully", sock);
+					sockprintf(sock, prot, *session, "EHLO %s", server_host_name());
+					if (!sockgetrsp(sock, prot, *session, "250", buf, sizeof(buf))) {
+						SAFEPRINTF3(err, badrsp_err, server, buf, "250");
+						lprintf(LOG_INFO, "%04d SEND/TLS %s", sock, err);
+						continue;
 					}
+					lprintf(LOG_INFO, "%04d SEND TLS Session started successfully", sock);
 				}
 				return sock;
 		}
@@ -6309,7 +6118,7 @@ static void sendmail_thread(void* arg)
 	size_t        len;
 	bool          sending_locally = false;
 	link_list_t   failed_server_list;
-	CRYPT_SESSION session = -1;
+	xp_tls_t session = nullptr;
 	dkim_signer_t* dkim_signer = NULL;
 
 	SetThreadName("sbbs/sendMail");
@@ -6326,7 +6135,7 @@ static void sendmail_thread(void* arg)
 
 	if (startup->dkim_sign) {
 		if (!dkim_available())
-			lprintf(LOG_WARNING, "!DKIM signing enabled in [Mail] but this build lacks OpenSSL support - sending unsigned");
+			lprintf(LOG_WARNING, "!DKIM signing enabled in [Mail] but no crypto provider is available - sending unsigned");
 		else {
 			char keyfile[MAX_PATH + 1];
 			SAFEPRINTF2(keyfile, "%sdkim_%s.pem", scfg.ctrl_dir, startup->dkim_selector);
@@ -6547,7 +6356,7 @@ static void sendmail_thread(void* arg)
 			sock = sendmail_negotiate(&session, &smb, &msg, mx, mx2, server, &failed_server_list, port);
 			if (sock == INVALID_SOCKET)
 				continue;
-			const char* prot = session >= 0 ? "SEND/TLS" : "SEND";
+			const char* prot = session ? "SEND/TLS" : "SEND";
 
 			/* AUTH */
 			if (startup->options & MAIL_OPT_RELAY_TX
@@ -6914,12 +6723,13 @@ void mail_server(void* arg)
 	time_t            t;
 	time_t            start;
 	time_t            initialized = 0;
+	time_t            recycle_checked = 0;
 	pop3_t*           pop3;
 	smtp_t*           smtp;
 	FILE*             fp;
 	str_list_t        sec_list;
 	const char*       servprot = "N/A";
-	CRYPT_SESSION     session = -1;
+	xp_tls_t     session = nullptr;
 
 	startup = (mail_startup_t*)arg;
 
@@ -7050,6 +6860,7 @@ void mail_server(void* arg)
 		check_inet_domain_cfg();
 
 
+		sbbs_invalidate_tls_credentials(&scfg);
 		mqtt_startup(&mqtt, &scfg, (struct startup*)startup, mail_ver(), lputs);
 		if (!syslog_out_open(&syslog_fwd, &startup->syslog, error, sizeof error))
 			lprintf(LOG_WARNING, "Syslog forwarding disabled: %s", error);
@@ -7128,10 +6939,7 @@ void mail_server(void* arg)
 		lprintf(LOG_DEBUG, "Maximum inactivity: %u seconds", startup->max_inactivity);
 
 		update_clients();
-		if (!ssl_sync(&scfg, lprintf)) {
-			lprintf(LOG_CRIT, "!ssl_sync() failure trying to enable TLS support");
-			startup->options &= ~(MAIL_OPT_TLS_POP3 | MAIL_OPT_TLS_SUBMISSION);
-		}
+		mail_tls_enabled = strcmp(xp_crypto_provider_name(), "none") != 0;
 
 		/* open a socket and wait for a client */
 		mail_set = xpms_create(startup->bind_retry_count, startup->bind_retry_delay, lprintf);
@@ -7152,7 +6960,7 @@ void mail_server(void* arg)
 			              , startup->submission_port, "SMTP Submission Agent", &terminate_server, mail_open_socket, startup->seteuid, (void*)&listener_submission);
 		}
 
-		if (startup->options & MAIL_OPT_TLS_SUBMISSION) {
+		if (mail_tls_enabled && (startup->options & MAIL_OPT_TLS_SUBMISSION)) {
 			xpms_add_list(mail_set, PF_UNSPEC, SOCK_STREAM, 0, startup->interfaces, startup->submissions_port
 			              , "SMTPS Submission Agent", &terminate_server, mail_open_socket, startup->seteuid, (void*)&listener_submissions);
 		}
@@ -7164,7 +6972,7 @@ void mail_server(void* arg)
 				lprintf(LOG_INFO, "POP3 No extra interfaces listening");
 		}
 
-		if (startup->options & MAIL_OPT_TLS_POP3) {
+		if (mail_tls_enabled && (startup->options & MAIL_OPT_TLS_POP3)) {
 			/* open a socket and wait for a client */
 			if (!xpms_add_list(mail_set, PF_UNSPEC, SOCK_STREAM, 0, startup->pop3_interfaces
 			                   , startup->pop3s_port, "POP3S Server", &terminate_server, mail_open_socket, startup->seteuid, (void*)&listener_pop3s))
@@ -7203,7 +7011,7 @@ void mail_server(void* arg)
 		semfile_list_add(&recycle_semfiles, path);
 		semfile_list_add(&recycle_semfiles, mailproc_ini);
 		if (!initialized) {
-			semfile_list_check(&initialized, recycle_semfiles);
+			semfile_list_check(&recycle_checked, recycle_semfiles);
 			semfile_list_check(&initialized, shutdown_semfiles);
 			semfile_list_check(&initialized, clear_attempts_semfiles);
 		}
@@ -7214,23 +7022,23 @@ void mail_server(void* arg)
 		lprintf(LOG_INFO, "Mail Server thread started");
 		mqtt_client_max(&mqtt, startup->max_clients);
 
+		bool recycle_pending = false;
 		char rate_limit_report[512]{};
 		time_t last_rate_limit_report = time(NULL);
 		while (!terminated && !terminate_server) {
 			YIELD();
 
-			if (!(startup->options & MAIL_OPT_NO_RECYCLE)
-			    && protected_uint32_value(thread_count) <= (unsigned int)(1 + (sendmail_running?1:0))) {
-				if ((p = semfile_list_check(&initialized, recycle_semfiles)) != NULL) {
-					lprintf(LOG_INFO, "Recycle semaphore file (%s) detected", p);
-					break;
-				}
-				if (startup->recycle_now == true) {
-					lprintf(LOG_NOTICE, "Recycle semaphore signaled");
-					startup->recycle_now = false;
-					break;
+			p = semfile_list_check(&recycle_checked, recycle_semfiles);
+			if (p || startup->recycle_now) {
+				sbbs_invalidate_tls_credentials(&scfg);
+				startup->recycle_now = false;
+				if (!(startup->options & MAIL_OPT_NO_RECYCLE)) {
+					lprintf(LOG_INFO, "Recycle requested (%s)", p ? p : "signal");
+					recycle_pending = true;
 				}
 			}
+			if (recycle_pending && protected_uint32_value(thread_count) <= (unsigned)(1 + (sendmail_running ? 1 : 0)))
+				break;
 			if (((p = semfile_list_check(&initialized, shutdown_semfiles)) != NULL
 			     && lprintf(LOG_INFO, "Shutdown semaphore file (%s) detected", p))
 			    || (startup->shutdown_now == true
@@ -7366,7 +7174,7 @@ void mail_server(void* arg)
 						continue;
 					}
 
-					smtp->session = -1;
+					smtp->session = nullptr;
 					smtp->socket = client_socket;
 					memcpy(&smtp->client_addr, &client_addr, client_addr_len);
 					smtp->client_addr_len = client_addr_len;
@@ -7386,7 +7194,7 @@ void mail_server(void* arg)
 						continue;
 					}
 
-					pop3->session = -1;
+					pop3->session = nullptr;
 					pop3->socket = client_socket;
 					memcpy(&pop3->client_addr, &client_addr, client_addr_len);
 					pop3->client_addr_len = client_addr_len;

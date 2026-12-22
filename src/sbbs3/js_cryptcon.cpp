@@ -1,4 +1,4 @@
-// Cyrptlib encryption context...
+// JavaScript encryption, digest and signing contexts.
 
 #include "sbbs.h"
 #include "jsdocreg.h"
@@ -8,369 +8,444 @@ static const char js_cryptcon_desc[] = "Class used for encryption/decryption";
 static const char js_cryptcon_desc_ctor[] = "To create a new CryptContext object: `var c = new CryptContext(`*`algorithm`*`)`\\\n"
 	                           "where *algorithm* is a property of CryptContext.ALGO";
 #endif
-#include <cryptlib.h>
 #include "js_request.h"
 #include "js_cryptcon.h"
-#include "ssl.h"
 #include "base64.h"
+#include "xp_ca.h"
+#include "xp_sign.h"
+#include "xp_cipher.h"
+#include "xp_digest.h"
+#include "xp_ca_file.h"
 
 
-extern JSClass     js_cryptcon_class;
-static const char* getprivate_failure = "line %d %s %s JS_GetPrivate failed";
+// Values retained for scripts which persist the numeric algorithm or mode.
+enum { ALGO_AES = 8, ALGO_SHA2 = 205, ALGO_HMAC_SHA2 = 303 };
+enum { MODE_ECB = 1, MODE_CBC = 2, MODE_CFB = 3 };
 
-// Helpers
+extern JSClass js_cryptcon_class;
+struct js_cryptcon_private_data {
+	struct js_aes_context *aes;
+	int algorithm;
+	xp_digest_algorithm digest_type;
+	xp_digest_t digest;
+	size_t key_len;
+	size_t result_len;
+	char result[64];
+};
+
+static constexpr size_t max_rsa_bytes = 1024;
+
+struct signing_scheme {
+	const char *name;
+	const char *curve_name;
+	xp_key_spec spec;
+	xp_sign_algorithm signature;
+};
+
+static const signing_scheme signing_schemes[] = {
+	{"RS256", NULL, {XP_KEY_RSA, 2048, XP_KEY_CURVE_NONE}, XP_SIGN_RSA_PKCS1_SHA256},
+	{"ES256", "P-256", {XP_KEY_ECDSA, 0, XP_KEY_CURVE_P256}, XP_SIGN_ECDSA_SHA256},
+	{"ES384", "P-384", {XP_KEY_ECDSA, 0, XP_KEY_CURVE_P384}, XP_SIGN_ECDSA_SHA384},
+	{"ES512", "P-521", {XP_KEY_ECDSA, 0, XP_KEY_CURVE_P521}, XP_SIGN_ECDSA_SHA512},
+};
+
+const xp_key_spec *js_SigningKeySpec(const char *name)
+{
+	for (const auto &scheme : signing_schemes)
+		if (strcmp(scheme.name, name) == 0)
+			return &scheme.spec;
+	return NULL;
+}
+
+static const signing_scheme *key_scheme(xp_key_t key, unsigned *bits = nullptr)
+{
+	xp_key_info info;
+	if (xp_key_get_info(key, &info) == XP_CRYPTO_OK) {
+		if (bits)
+			*bits = info.spec.bits;
+		for (const auto &scheme : signing_schemes)
+			if (info.spec.algorithm == scheme.spec.algorithm && info.spec.curve == scheme.spec.curve)
+				return &scheme;
+	}
+	return NULL;
+}
+
+static JSBool define_string(JSContext *cx, JSObject *obj, const char *name, const char *value)
+{
+	JSString *str = JS_NewStringCopyZ(cx, value);
+	return str && JS_DefineProperty(cx, obj, name, STRING_TO_JSVAL(str), NULL, NULL,
+	    JSPROP_ENUMERATE | JSPROP_READONLY | JSPROP_PERMANENT);
+}
+
+static JSBool
+define_jwk_component(JSContext *cx, JSObject *obj, const char *name, const char *bytes, size_t len)
+{
+	char encoded[4 * ((max_rsa_bytes + 2) / 3) + 1];
+	ssize_t count = b64_encode(encoded, sizeof(encoded), bytes, len);
+	if (count < 0)
+		return JS_FALSE;
+	for (ssize_t i = 0; i < count; i++) {
+		if (encoded[i] == '+') encoded[i] = '-';
+		else if (encoded[i] == '/') encoded[i] = '_';
+		else if (encoded[i] == '=') {
+			count = i;
+			break;
+		}
+	}
+	JSString *value = JS_NewStringCopyN(cx, encoded, count);
+	return value && JS_DefineProperty(cx, obj, name, STRING_TO_JSVAL(value),
+	    NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY);
+}
+
+static JSBool
+define_public_key(JSContext *cx, JSObject *parent, xp_key_t key, const signing_scheme *scheme)
+{
+	char first[max_rsa_bytes], second[max_rsa_bytes];
+	size_t first_len = sizeof(first), second_len = sizeof(second);
+	bool rsa = scheme->spec.algorithm == XP_KEY_RSA;
+	int status = rsa ? xp_key_get_rsa_public(key, first, &first_len, second, &second_len)
+	                 : xp_key_get_ec_public(key, first, &first_len, second, &second_len);
+	if (status != XP_CRYPTO_OK) {
+		JS_ReportError(cx, "Reading public key: %s", xp_crypto_status_string(status));
+		return JS_FALSE;
+	}
+	JSObject *obj = JS_DefineObject(cx, parent, "jwk", NULL, NULL,
+	    JSPROP_ENUMERATE | JSPROP_READONLY | JSPROP_PERMANENT);
+	if (!obj)
+		return JS_FALSE;
+	/* ACME thumbprints serialize the JWK members in lexical order. */
+	if (rsa) {
+		if (!define_jwk_component(cx, obj, "e", second, second_len)
+		    || !define_string(cx, obj, "kty", "RSA")
+		    || !define_jwk_component(cx, obj, "n", first, first_len))
+			return JS_FALSE;
+	} else {
+		if (!define_string(cx, obj, "crv", scheme->curve_name) || !define_string(cx, obj, "kty", "EC"))
+			return JS_FALSE;
+		if (!define_jwk_component(cx, obj, "x", first, first_len) || !define_jwk_component(cx, obj, "y", second, second_len))
+			return JS_FALSE;
+	}
+	return JS_DeepFreezeObject(cx, obj);
+}
+
 static void
-js_cryptcon_error(JSContext *cx, CRYPT_CONTEXT ctx, int error)
+finalize_signing_key(JSContext *cx, JSObject *obj)
 {
-	char *errstr = get_crypt_error(ctx);
-
-	if (errstr == NULL) {
-		JS_ReportError(cx, "CryptLib error %d", error);
-		return;
-	}
-	JS_ReportError(cx, "Cryptlib error %d (%s)", error, errstr);
-	free_crypt_attrstr(errstr);
+	xp_key_release(static_cast<xp_key_t>(JS_GetPrivate(cx, obj)));
 }
 
-static size_t js_asn1_len(unsigned char *data, size_t len, size_t *off)
+static JSClass signing_key_class = {
+	"SigningKey", JSCLASS_HAS_PRIVATE,
+	JS_PropertyStub, JS_PropertyStub, JS_PropertyStub, JS_StrictPropertyStub,
+	JS_EnumerateStub, JS_ResolveStub, JS_ConvertStub, finalize_signing_key
+};
+
+bool js_CopyKeyBytes(JSContext *cx, jsval value, char **out, size_t *len, bool binary)
 {
-	size_t sz = 0;
-	size_t bytes;
-	size_t i;
-
-	if (*off >= len)
-		return 0;
-
-	if ((data[*off] & 0x80) == 0) {
-
-		sz = data[*off];
-		(*off)++;
+	if (!JSVAL_IS_STRING(value))
+		return false;
+	const jschar *chars = JS_GetStringCharsAndLength(cx, JSVAL_TO_STRING(value), len);
+	if (!chars)
+		return false;
+	for (size_t i = 0; i < *len; ++i)
+		if (chars[i] > 255 || (!binary && !chars[i]))
+			return false;
+	*out = static_cast<char *>(malloc(*len + 1));
+	if (!*out) {
+		JS_ReportOutOfMemory(cx);
+		return false;
 	}
-	else if (data[*off] == 0x80) {
-		// We can't actually handle this when we're this simple.
-		(*off)++;
-	}
-	else {
-		bytes = data[(*off)++] & 0x7f;
-		for (i = 0; i < bytes && *off < len; i++) {
-			sz <<= 8;
-			sz |= data[(*off)++];
-		}
-	}
-
-	return sz;
+	for (size_t i = 0; i < *len; ++i)
+		(*out)[i] = static_cast<char>(chars[i]);
+	(*out)[*len] = 0;
+	return true;
 }
 
-static unsigned char js_asn1_type(unsigned char *data, size_t len, size_t *off)
+xp_key_t js_GetSigningKey(JSContext *cx, JSObject *obj)
 {
-	unsigned char t = 0;
-
-	if ((data[*off] & 0x1f) == 0x1f) {
-		for ((*off)++; *off < len && data[*off]; (*off)++) {
-			if ((data[*off] & 0x80) == 0)
-				break;
-		}
-	}
-	else {
-		t = data[*off];
-		(*off)++;
-	}
-
-	return t;
+	return obj ? static_cast<xp_key_t>(JS_GetInstancePrivate(cx, obj, &signing_key_class, NULL)) : NULL;
 }
 
-static int js_ecc_to_prop(unsigned char *data, size_t len, size_t *off, JSContext *cx, JSObject *parent)
+static JSBool
+js_sign(JSContext *cx, uintN argc, jsval *arglist)
 {
-	size_t         sz;
-	JSObject *     obj;
-	JSString*      xstr;
-	JSString*      ystr;
-	char *         x;
-	char *         y;
-	unsigned char *z;
-	size_t         zcnt;
-	char *         x64;
-	char *         y64;
-	size_t         half;
-
-	if (js_asn1_type(data, len, off) == 3) {
-		sz = js_asn1_len(data, len, off);
-		if (data[*off] == 0 && data[(*off) + 1] == 4 && ((sz % 1) == 0)) {
-			half = (sz - 2) / 2;
-			x = static_cast<char*>(malloc(half));
-			if (x == NULL)
-				return 0;
-			for (z = data + (*off) + 2, zcnt = half; *z == 0 && half; z++, zcnt--);
-			memcpy(x, z, zcnt);
-			x64 = static_cast<char*>(malloc(zcnt * 4 / 3 + 3));
-			if (x64 == NULL) {
-				free(x);
-				return 0;
-			}
-			b64_encode(x64, zcnt * 4 / 3 + 3, x, zcnt);
-			free(x);
-			for (x = x64; *x; x++) {
-				if (*x == '+')
-					*x = '-';
-				else if (*x == '/')
-					*x = '_';
-				else if (*x == '=')
-					*x = 0;
-			}
-
-			y = static_cast<char*>(malloc(half));
-			if (y == NULL)
-				return 0;
-			for (z = data + (*off) + 2 + half, zcnt = half; *z == 0 && half; z++, zcnt--);
-			memcpy(y, z, zcnt);
-			y64 = static_cast<char*>(malloc(zcnt * 4 / 3 + 3));
-			if (y64 == NULL) {
-				free(x64);
-				free(y);
-				return 0;
-			}
-			b64_encode(y64, zcnt * 4 / 3 + 3, y, zcnt);
-			free(y);
-			for (y = y64; *y; y++) {
-				if (*y == '+')
-					*y = '-';
-				else if (*y == '/')
-					*y = '_';
-				else if (*y == '=')
-					*y = 0;
-			}
-
-			obj = JS_NewObject(cx, NULL, NULL, parent);
-			JS_DefineProperty(cx, parent, "public_key", OBJECT_TO_JSVAL(obj), NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY);
-			xstr = JS_NewStringCopyZ(cx, x64);
-			free(x64);
-			if (xstr != NULL)
-				JS_DefineProperty(cx, obj, "x", STRING_TO_JSVAL(xstr), NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY);
-			ystr = JS_NewStringCopyZ(cx, y64);
-			free(y64);
-			if (ystr != NULL)
-				JS_DefineProperty(cx, obj, "y", STRING_TO_JSVAL(ystr), NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY);
-			JS_DeepFreezeObject(cx, obj);
-			return 1;
-		}
+	xp_key_t key = js_GetSigningKey(cx, JS_THIS_OBJECT(cx, arglist));
+	const signing_scheme *scheme = key ? key_scheme(key) : NULL;
+	if (!scheme) {
+		JS_ReportError(cx, "sign() requires a supported signing key");
+		return JS_FALSE;
 	}
-	return 0;
-}
-
-static void js_simple_asn1(unsigned char *data, size_t len, JSContext *cx, JSObject *parent)
-{
-	unsigned char t;
-	size_t        off = 0;
-	size_t        off2;
-	size_t        sz;
-	char *        e;
-	char *        n;
-	char *        e64;
-	char *        n64;
-	JSObject *    obj;
-	JSString*     estr;
-	JSString*     nstr;
-
-	while (off < len) {
-		/* Parse identifier */
-		t = js_asn1_type(data, len, &off);
-
-		/* Parse length */
-		sz = js_asn1_len(data, len, &off);
-
-		switch (t) {
-			case 48:
-				// Sequence, descend into it.
-				break;
-			case 6:
-				// OID.... check if it's PKCS #1
-				if (strncmp((char *)data + off, "\x2a\x86\x48\x86\xF7\x0D\x01\x01\x01", 9) == 0) {
-					// YEP!
-					off += sz;
-					for (; off < len;) {
-						off2 = off;
-						t = js_asn1_type(data, len, &off2);
-						if (t == 2)
-							break;
-						off = off2;
-						sz = js_asn1_len(data, len, &off);
-						if (t != 48 && t != 3)
-							off += sz;
-						if (t == 3)
-							off++;
-					}
-					if (off >= len)
-						return;
-					if (js_asn1_type(data, len, &off) == 2) {
-						sz = js_asn1_len(data, len, &off);
-						n = static_cast<char*>(malloc(sz));
-						if (n == NULL)
-							return;
-						while (data[off] == 0) {
-							off++;
-							sz--;
-						}
-						memcpy(n, data + off, sz);
-						n64 = static_cast<char*>(malloc(sz * 4 / 3 + 3));
-						if (n64 == NULL) {
-							free(n);
-							return;
-						}
-						b64_encode(n64, sz * 4 / 3 + 3, n, sz);
-						free(n);
-						for (n = n64; *n; n++) {
-							if (*n == '+')
-								*n = '-';
-							else if (*n == '/')
-								*n = '_';
-							else if (*n == '=')
-								*n = 0;
-						}
-						off += sz;
-						if (js_asn1_type(data, len, &off) != 2) {
-							free(n64);
-							return;
-						}
-						sz = js_asn1_len(data, len, &off);
-						e = static_cast<char*>(malloc(sz));
-						if (e == NULL) {
-							free(n64);
-							return;
-						}
-						while (data[off] == 0) {
-							off++;
-							sz--;
-						}
-						memcpy(e, data + off, sz);
-						e64 = static_cast<char*>(malloc(sz * 4 / 3 + 3));
-						if (e64 == NULL) {
-							free(e);
-							free(n64);
-							return;
-						}
-						b64_encode(e64, sz * 4 / 3 + 3, e, sz);
-						free(e);
-						for (e = e64; *e; e++) {
-							if (*e == '+')
-								*e = '-';
-							else if (*e == '/')
-								*e = '_';
-							else if (*e == '=')
-								*e = 0;
-						}
-						obj = JS_NewObject(cx, NULL, NULL, parent);
-						JS_DefineProperty(cx, parent, "public_key", OBJECT_TO_JSVAL(obj), NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY);
-						nstr = JS_NewStringCopyZ(cx, n64);
-						free(n64);
-						if (nstr != NULL)
-							JS_DefineProperty(cx, obj, "n", STRING_TO_JSVAL(nstr), NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY);
-						estr = JS_NewStringCopyZ(cx, e64);
-						free(e64);
-						if (estr != NULL)
-							JS_DefineProperty(cx, obj, "e", STRING_TO_JSVAL(estr), NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY);
-						JS_DeepFreezeObject(cx, obj);
-					}
-					off = len;
-				}
-				else if (strncmp((char *)data + off, "\x2A\x86\x48\xCE\x3D\x03\x01\x07", 8) == 0) {
-					// P-256
-					off += sz;
-					if (js_ecc_to_prop(data, len, &off, cx, parent))
-						off = len;
-				}
-				else if (strncmp((char *)data + off, "\x2B\x81\x04\x00\x22", 5) == 0) {
-					// P-384
-					off += sz;
-					if (js_ecc_to_prop(data, len, &off, cx, parent))
-						off = len;
-				}
-				else if (strncmp((char *)data + off, "\x2B\x81\x04\x00\x23", 5) == 0) {
-					// P-521
-					off += sz;
-					if (js_ecc_to_prop(data, len, &off, cx, parent))
-						off = len;
-				}
-				if (off < len)
-					off += sz;
-				break;
-			default:
-				off += sz;
-				break;
-		}
-	}
-}
-
-static void js_create_key_object(JSContext *cx, JSObject *parent)
-{
-	struct js_cryptcon_private_data* p;
-	jsrefcount                       rc;
-	int                              status;
-	int                              val;
-	int                              sz;
-	CRYPT_CERTIFICATE                cert; // Just to hold the public key...
-	unsigned char *                  certbuf;
-
-	if ((p = (struct js_cryptcon_private_data *)JS_GetPrivate(cx, parent)) == NULL)
-		return;
-
-	rc = JS_SUSPENDREQUEST(cx);
-
-	status = cryptGetAttribute(p->ctx, CRYPT_CTXINFO_ALGO, &val);
-	if (status != CRYPT_OK) {
-		lprintf(LOG_ERR, "cryptGetAttribute(ALGO) returned %d\n", status);
-		goto resume;
-	}
-	if (val != CRYPT_ALGO_RSA && val != CRYPT_ALGO_ECDSA)
-		goto resume;
-
-	status = cryptCreateCert(&cert, CRYPT_UNUSED, CRYPT_CERTTYPE_CERTIFICATE);
-	if (status != CRYPT_OK) {
-		lprintf(LOG_ERR, "cryptCreateCert() returned %d\n", status);
-		goto resume;
-	}
-	status = cryptSetAttribute(cert, CRYPT_CERTINFO_SUBJECTPUBLICKEYINFO, p->ctx);
-	if (status != CRYPT_OK) {
-		lprintf(LOG_ERR, "cryptSetAttribute(PKI) returned %d\n", status);
-		goto resume;
-	}
-	status = cryptSetAttribute(cert, CRYPT_CERTINFO_XYZZY, 1);
-	if (status != CRYPT_OK) {
-		lprintf(LOG_ERR, "cryptSetAttribute(XYZZY) returned %d\n", status);
-		goto resume;
-	}
-	status = cryptSetAttributeString(cert, CRYPT_CERTINFO_COMMONNAME, "Key", 3);
-	if (status != CRYPT_OK) {
-		lprintf(LOG_ERR, "cryptSetAttributeString(CN) returned %d\n", status);
-		goto resume;
-	}
-	status = cryptSignCert(cert, p->ctx);
-	if (status != CRYPT_OK) {
-		lprintf(LOG_ERR, "cryptSignCert() returned %d\n", status);
-		goto resume;
-	}
-	status = cryptExportCert(NULL, 0, &sz, CRYPT_CERTFORMAT_CERTIFICATE, cert);
-	if (status != CRYPT_OK) {
-		lprintf(LOG_ERR, "cryptExportCert(NULL) returned %d\n", status);
-		goto resume;
-	}
-	certbuf = static_cast<uchar *>(malloc(sz));
-	if (certbuf == NULL) {
-		lprintf(LOG_ERR, "Unable to allocate %d bytes\n", sz);
-		goto resume;
-	}
-	status = cryptExportCert(certbuf, sz, &sz, CRYPT_CERTFORMAT_CERTIFICATE, cert);
-	if (status != CRYPT_OK) {
-		lprintf(LOG_ERR, "cryptExportCert(certbuf) returned %d\n", status);
-		goto resume;
-	}
-	cryptDestroyCert(cert);
-
-	js_simple_asn1(certbuf, sz, cx, parent);
-	free(certbuf);
-
-resume:
+	if (js_argcIsInsufficient(cx, argc, 1))
+		return JS_FALSE;
+	xp_signature_encoding encoding = scheme->curve_name ? XP_SIGNATURE_ENCODING_P1363 : XP_SIGNATURE_ENCODING_STANDARD;
+	char *data = NULL;
+	size_t len;
+	JSVALUE_TO_MSTRING(cx, JS_ARGV(cx, arglist)[0], data, &len);
+	HANDLE_PENDING(cx, data);
+	if (data == NULL)
+		return JS_FALSE;
+	jsrefcount rc = JS_SUSPENDREQUEST(cx);
+	size_t sig_len = 0;
+	int status = xp_sign(key, scheme->signature, encoding, data, len, NULL, &sig_len);
+	char *sig = status == XP_CRYPTO_OK ? static_cast<char *>(malloc(sig_len)) : NULL;
+	if (status == XP_CRYPTO_OK)
+		status = sig ? xp_sign(key, scheme->signature, encoding, data, len, sig, &sig_len) : XP_CRYPTO_ERR;
+	free(data);
 	JS_RESUMEREQUEST(cx, rc);
-	return;
+	if (status != XP_CRYPTO_OK) {
+		free(sig);
+		JS_ReportError(cx, "Signing: %s", xp_crypto_status_string(status));
+		return JS_FALSE;
+	}
+	JSString *str = JS_NewStringCopyN(cx, sig, sig_len);
+	free(sig);
+	if (!str)
+		return JS_FALSE;
+	JS_SET_RVAL(cx, arglist, STRING_TO_JSVAL(str));
+	return JS_TRUE;
+}
+
+/* The first DNS name is also the subject common name. Copy all script data
+ * before releasing the JS request to sign and encode the request. */
+static JSBool
+js_create_csr(JSContext *cx, uintN argc, jsval *arglist)
+{
+	jsval *args = JS_ARGV(cx, arglist);
+	xp_key_t key = js_GetSigningKey(cx, JS_THIS_OBJECT(cx, arglist));
+	JSObject *domains = argc && JSVAL_IS_OBJECT(args[0]) ? JSVAL_TO_OBJECT(args[0]) : NULL;
+	jsuint count;
+	if (!key || !domains || !JS_IsArrayObject(cx, domains) || !JS_GetArrayLength(cx, domains, &count)
+	    || !count || argc > 3 || (argc > 1 && !JSVAL_IS_STRING(args[1]))
+	    || (argc > 2 && !JSVAL_IS_BOOLEAN(args[2]))) {
+		JS_ReportError(cx, "create_csr requires DNS names [, organization [, PEM boolean]]");
+		return JS_FALSE;
+	}
+	char **names = static_cast<char **>(calloc(count, sizeof(*names)));
+	if (!names) {
+		JS_ReportOutOfMemory(cx);
+		return JS_FALSE;
+	}
+	int status = XP_CRYPTO_OK;
+	for (jsuint i = 0; i < count; ++i) {
+		jsval name;
+		size_t n = 0;
+		if (!JS_GetElement(cx, domains, i, &name) || !js_CopyKeyBytes(cx, name, &names[i], &n, false) || !n) {
+			status = XP_CRYPTO_ERR_INVALID;
+			break;
+		}
+	}
+	char *organization = NULL;
+	if (status == XP_CRYPTO_OK && argc > 1) {
+		size_t n = 0;
+		if (!js_CopyKeyBytes(cx, args[1], &organization, &n, false))
+			status = XP_CRYPTO_ERR_INVALID;
+	}
+	xp_ca_encoding encoding = argc > 2 && JSVAL_TO_BOOLEAN(args[2]) ? XP_CA_ENCODING_PEM : XP_CA_ENCODING_DER;
+	xp_ca_identity identity{};
+	identity.common_name = names[0];
+	identity.dns_names = names;
+	identity.dns_name_count = count;
+	identity.organization = organization && *organization ? organization : NULL;
+	xp_ca_csr_t csr = NULL;
+	size_t n = 0;
+	jsrefcount rc = JS_SUSPENDREQUEST(cx);
+	if (status == XP_CRYPTO_OK)
+		status = xp_ca_csr_create_with_identity(&csr, key, &identity);
+	if (status == XP_CRYPTO_OK)
+		status = xp_ca_csr_export(csr, encoding, NULL, &n);
+	char *data = status == XP_CRYPTO_OK ? static_cast<char *>(malloc(n)) : NULL;
+	if (status == XP_CRYPTO_OK)
+		status = data ? xp_ca_csr_export(csr, encoding, data, &n) : XP_CRYPTO_ERR;
+	xp_ca_csr_free(csr);
+	JS_RESUMEREQUEST(cx, rc);
+	for (jsuint i = 0; i < count; ++i)
+		free(names[i]);
+	free(names);
+	free(organization);
+	if (status != XP_CRYPTO_OK) {
+		free(data);
+		if (!JS_IsExceptionPending(cx))
+			JS_ReportError(cx, "Creating certificate request: %s", xp_crypto_status_string(status));
+		return JS_FALSE;
+	}
+	JSString *str = JS_NewStringCopyN(cx, data, n);
+	free(data);
+	if (!str)
+		return JS_FALSE;
+	JS_SET_RVAL(cx, arglist, STRING_TO_JSVAL(str));
+	return JS_TRUE;
+}
+
+JSBool
+js_ReturnSigningKey(JSContext *cx, jsval *arglist, xp_key_t key)
+{
+	JSObject *obj = JS_NewObject(cx, &signing_key_class, NULL, NULL);
+	if (!obj || !JS_SetPrivate(cx, obj, key)) {
+		xp_key_release(key);
+		return JS_FALSE;
+	}
+	JS_SET_RVAL(cx, arglist, OBJECT_TO_JSVAL(obj));
+	unsigned bits;
+	const signing_scheme *scheme = key_scheme(key, &bits);
+	if (!scheme) {
+		JS_ReportError(cx, "Unsupported signing key");
+		return JS_FALSE;
+	}
+	return JS_DefineProperty(cx, obj, "bits", INT_TO_JSVAL(bits), NULL, NULL, JSPROP_ENUMERATE | JSPROP_READONLY | JSPROP_PERMANENT)
+	    && define_string(cx, obj, "alg", scheme->name)
+	    && define_public_key(cx, obj, key, scheme)
+	    && JS_DefineFunction(cx, obj, "sign", js_sign, 1, 0)
+	    && JS_DefineFunction(cx, obj, "create_csr", js_create_csr, 1, 0);
+}
+
+static JSBool
+can_set_hmac_key(JSContext *cx, js_cryptcon_private_data *p)
+{
+	if (p->algorithm != ALGO_HMAC_SHA2 || p->digest || p->result_len) {
+		JS_ReportError(cx, "A key can only be set on a new HMAC context");
+		return JS_FALSE;
+	}
+	return JS_TRUE;
+}
+
+static JSBool
+set_hmac_key(JSContext *cx, js_cryptcon_private_data *p, const void *key, size_t len)
+{
+	p->digest = xp_hmac_create(p->digest_type, key, len);
+	if (!p->digest) {
+		JS_ReportError(cx, "Unable to initialize HMAC");
+		return JS_FALSE;
+	}
+	p->key_len = len;
+	return JS_TRUE;
+}
+
+static JSBool
+update_digest(JSContext *cx, js_cryptcon_private_data *p, const void *bytes, size_t len)
+{
+	if (p->result_len) {
+		if (len == 0)
+			return JS_TRUE;
+		JS_ReportError(cx, "Digest is already finalized");
+		return JS_FALSE;
+	}
+	if (!p->digest && p->algorithm == ALGO_SHA2)
+		p->digest = xp_digest_create(p->digest_type);
+	if (!p->digest) {
+		JS_ReportError(cx, p->algorithm == ALGO_HMAC_SHA2 ? "HMAC requires a key" : "Unable to initialize SHA-2");
+		return JS_FALSE;
+	}
+	if (len) {
+		if (xp_digest_update(p->digest, bytes, len) == 0)
+			return JS_TRUE;
+	} else {
+		size_t size = sizeof(p->result);
+		if (xp_digest_final(p->digest, p->result, &size) == 0) {
+			p->result_len = size;
+			xp_digest_free(p->digest);
+			p->digest = NULL;
+			return JS_TRUE;
+		}
+	}
+	JS_ReportError(cx, "Digest operation failed");
+	return JS_FALSE;
+}
+
+struct aes_mode {
+	int js_value;
+	xp_cipher_mode native;
+	const char *name;
+};
+
+static const aes_mode aes_modes[] = {
+	{MODE_CBC, XP_CIPHER_MODE_CBC, "CBC"},
+	{MODE_CFB, XP_CIPHER_MODE_CFB, "CFB"},
+	{MODE_ECB, XP_CIPHER_MODE_ECB, "ECB"},
+};
+
+struct js_aes_context {
+	const aes_mode *mode;
+	uint8_t key[32], iv[16];
+	size_t key_len;
+	bool keyed, have_iv;
+	xp_cipher_t cipher;
+	xp_cipher_direction direction;
+};
+
+static bool aes_key_size(size_t len)
+{
+	return len == 16 || len == 24 || len == 32;
+}
+
+static JSBool aes_start(JSContext *cx, js_aes_context *aes, xp_cipher_direction direction)
+{
+	if (!aes->keyed) {
+		JS_ReportError(cx, "AES requires a key");
+		return JS_FALSE;
+	}
+	if (aes->cipher && aes->direction == direction)
+		return JS_TRUE;
+	if (aes->cipher && aes->mode->native != XP_CIPHER_MODE_ECB) {
+		JS_ReportError(cx, "Set the IV before changing AES direction");
+		return JS_FALSE;
+	}
+	xp_cipher_config config{};
+	config.algorithm = XP_CIPHER_AES;
+	config.mode = aes->mode->native;
+	config.direction = direction;
+	config.key = aes->key;
+	config.key_len = aes->key_len;
+	if (aes->mode->native != XP_CIPHER_MODE_ECB) {
+		if (!aes->have_iv) {
+			if (direction == XP_CIPHER_DECRYPT) {
+				JS_ReportError(cx, "AES decryption requires an IV");
+				return JS_FALSE;
+			}
+			if (xp_crypto_random(aes->iv, sizeof(aes->iv)) != XP_CRYPTO_OK) {
+				JS_ReportError(cx, "Unable to generate AES IV");
+				return JS_FALSE;
+			}
+			aes->have_iv = true;
+		}
+		config.iv = aes->iv;
+		config.iv_len = sizeof(aes->iv);
+	}
+	xp_cipher_t cipher = nullptr;
+	int status = xp_cipher_create(&cipher, &config);
+	if (status != XP_CRYPTO_OK) {
+		JS_ReportError(cx, "Initializing AES: %s", xp_crypto_status_string(status));
+		return JS_FALSE;
+	}
+	xp_cipher_free(aes->cipher);
+	aes->cipher = cipher;
+	aes->direction = direction;
+	return JS_TRUE;
+}
+
+static JSString *aes_transform(JSContext *cx, js_aes_context *aes, xp_cipher_direction direction,
+    const char *input, size_t len)
+{
+	if ((aes->mode->native != XP_CIPHER_MODE_CFB && len % 16 != 0) || len > INT_MAX - 16) {
+		JS_ReportError(cx, "Invalid input length for this AES mode");
+		return nullptr;
+	}
+	if (!aes_start(cx, aes, direction))
+		return nullptr;
+	size_t capacity = len + 16;
+	char *out = static_cast<char *>(malloc(capacity));
+	if (!out) {
+		JS_ReportOutOfMemory(cx);
+		return nullptr;
+	}
+	int status = xp_cipher_update(aes->cipher, input, len, out, &capacity);
+	JSString *str = nullptr;
+	if (status == XP_CRYPTO_OK && capacity == len)
+		str = JS_NewStringCopyN(cx, out, len);
+	else
+		JS_ReportError(cx, "AES operation failed: %s", xp_cipher_errstr(aes->cipher));
+	xp_ca_scrub_memory(out, len + 16);
+	free(out);
+	return str;
 }
 
 // Destructor
@@ -383,7 +458,12 @@ js_finalize_cryptcon(JSContext *cx, JSObject *obj)
 	if ((p = (struct js_cryptcon_private_data *)JS_GetPrivate(cx, obj)) == NULL)
 		return;
 
-	cryptDestroyContext(p->ctx);
+	xp_digest_free(p->digest);
+	if (p->aes) {
+		xp_cipher_free(p->aes->cipher);
+		xp_ca_scrub_memory(p->aes, sizeof(*p->aes));
+		free(p->aes);
+	}
 	free(p);
 
 	JS_SetPrivate(cx, obj, NULL);
@@ -391,241 +471,117 @@ js_finalize_cryptcon(JSContext *cx, JSObject *obj)
 
 // Methods
 
+static js_cryptcon_private_data *context(JSContext *cx, jsval *arglist)
+{
+	JSObject *obj = JS_THIS_OBJECT(cx, arglist);
+	auto *p = obj ? static_cast<js_cryptcon_private_data *>(JS_GetInstancePrivate(cx, obj, &js_cryptcon_class, NULL)) : NULL;
+	if (!p && !JS_IsExceptionPending(cx))
+		JS_ReportError(cx, "A CryptContext is required");
+	return p;
+}
+
 static JSBool
 js_generate_key(JSContext *cx, uintN argc, jsval *arglist)
 {
-	struct js_cryptcon_private_data* p;
-	JSObject *                       obj = JS_THIS_OBJECT(cx, arglist);
-	jsrefcount                       rc;
-	int                              status;
-
-	if ((p = (struct js_cryptcon_private_data *)JS_GetPrivate(cx, obj)) == NULL) {
-		JS_ReportError(cx, getprivate_failure, WHERE);
+	auto *p = context(cx, arglist);
+	if (!p)
 		return JS_FALSE;
-	}
-
-	rc = JS_SUSPENDREQUEST(cx);
-	status = cryptGenerateKey(p->ctx);
-	JS_RESUMEREQUEST(cx, rc);
-	if (status == CRYPT_OK)
-		js_create_key_object(cx, obj);
-	if (cryptStatusError(status)) {
-		js_cryptcon_error(cx, p->ctx, status);
-		return JS_FALSE;
-	}
 	JS_SET_RVAL(cx, arglist, JSVAL_VOID);
-	return JS_TRUE;
+	if (p->aes) {
+		auto *aes = p->aes;
+		if (aes->keyed || xp_crypto_random(aes->key, aes->key_len) != XP_CRYPTO_OK) {
+			JS_ReportError(cx, "Cannot generate AES key");
+			return JS_FALSE;
+		}
+		aes->keyed = true;
+		return JS_TRUE;
+	}
+	if (!can_set_hmac_key(cx, p))
+		return JS_FALSE;
+	unsigned char key[64];
+	size_t len = xp_digest_size(p->digest_type);
+	if (len == 0 || len > sizeof(key) || xp_crypto_random(key, len) != XP_CRYPTO_OK) {
+		xp_ca_scrub_memory(key, sizeof(key));
+		JS_ReportError(cx, "Unable to generate HMAC key");
+		return JS_FALSE;
+	}
+	JSBool ok = set_hmac_key(cx, p, key, len);
+	xp_ca_scrub_memory(key, sizeof(key));
+	return ok;
 }
 
 static JSBool
 js_set_key(JSContext *cx, uintN argc, jsval *arglist)
 {
-	struct js_cryptcon_private_data* p;
-	JSObject *                       obj;
-	jsval *                          argv;
-	size_t                           len;
-	char*                            key = NULL;
-	int                              status;
-	jsrefcount                       rc;
-
-	if (js_argcIsInsufficient(cx, argc, 1))
+	auto *p = context(cx, arglist);
+	if (!p)
 		return JS_FALSE;
-
-	argv = JS_ARGV(cx, arglist);
-
-	JSVALUE_TO_MSTRING(cx, argv[0], key, &len);
-	HANDLE_PENDING(cx, key);
-	if (key == NULL)
-		return JS_FALSE;
-
-	obj = JS_THIS_OBJECT(cx, arglist);
-	if ((p = (struct js_cryptcon_private_data *)JS_GetPrivate(cx, obj)) == NULL) {
-		free(key);
-		JS_ReportError(cx, getprivate_failure, WHERE);
+	char *key = NULL;
+	size_t len = 0;
+	if (argc != 1 || !js_CopyKeyBytes(cx, JS_ARGV(cx, arglist)[0], &key, &len, true)) {
+		if (!JS_IsExceptionPending(cx))
+			JS_ReportError(cx, "Expected a key byte string");
 		return JS_FALSE;
 	}
-
-	rc = JS_SUSPENDREQUEST(cx);
-	status = cryptSetAttributeString(p->ctx, CRYPT_CTXINFO_KEY, key, len);
+	JSBool ok = JS_TRUE;
+	if (p->aes) {
+		if (p->aes->keyed || !aes_key_size(len)) {
+			JS_ReportError(cx, "A new AES context requires a 16, 24 or 32 byte key");
+			ok = JS_FALSE;
+		} else {
+			memcpy(p->aes->key, key, len);
+			p->aes->key_len = len;
+			p->aes->keyed = true;
+		}
+	} else
+		ok = can_set_hmac_key(cx, p) && set_hmac_key(cx, p, key, len);
+	xp_ca_scrub_memory(key, len);
 	free(key);
-	JS_RESUMEREQUEST(cx, rc);
-	if (cryptStatusError(status)) {
-		js_cryptcon_error(cx, p->ctx, status);
-		return JS_FALSE;
-	}
-	js_create_key_object(cx, obj);
-
 	JS_SET_RVAL(cx, arglist, JSVAL_VOID);
-	return JS_TRUE;
+	return ok;
 }
 
 static JSBool
-js_derive_key(JSContext *cx, uintN argc, jsval *arglist)
+js_transform(JSContext *cx, uintN argc, jsval *arglist, bool encrypt)
 {
-	struct js_cryptcon_private_data* p;
-	JSObject *                       obj;
-	jsval *                          argv;
-	size_t                           len;
-	char*                            key = NULL;
-	int                              status;
-	jsrefcount                       rc;
-
-	if (js_argcIsInsufficient(cx, argc, 1))
+	auto *p = context(cx, arglist);
+	if (!p)
 		return JS_FALSE;
-
-	argv = JS_ARGV(cx, arglist);
-
-	JSVALUE_TO_MSTRING(cx, argv[0], key, &len);
-	HANDLE_PENDING(cx, key);
-	if (key == NULL)
-		return JS_FALSE;
-
-	if (len < 8 || len > CRYPT_MAX_HASHSIZE) {
-		free(key);
-		JS_ReportError(cx, "Illegal key value length of %d (must be between 8 and %d)", len, CRYPT_MAX_HASHSIZE);
+	if (!encrypt && !p->aes) {
+		JS_ReportError(cx, "A digest cannot decrypt data");
 		return JS_FALSE;
 	}
-
-	obj = JS_THIS_OBJECT(cx, arglist);
-	if ((p = (struct js_cryptcon_private_data *)JS_GetPrivate(cx, obj)) == NULL) {
-		free(key);
-		JS_ReportError(cx, getprivate_failure, WHERE);
+	jsval *args = JS_ARGV(cx, arglist);
+	char *data = NULL;
+	size_t len = 0;
+	if (argc != 1 || !js_CopyKeyBytes(cx, args[0], &data, &len, true)) {
+		if (!JS_IsExceptionPending(cx))
+			JS_ReportError(cx, "Expected a byte string");
 		return JS_FALSE;
 	}
-
-	rc = JS_SUSPENDREQUEST(cx);
-	status = cryptSetAttributeString(p->ctx, CRYPT_CTXINFO_KEYING_VALUE, key, len);
-	free(key);
-	JS_RESUMEREQUEST(cx, rc);
-	if (cryptStatusError(status)) {
-		js_cryptcon_error(cx, p->ctx, status);
+	JSString *result = NULL;
+	if (p->aes)
+		result = aes_transform(cx, p->aes, encrypt ? XP_CIPHER_ENCRYPT : XP_CIPHER_DECRYPT, data, len);
+	else if (update_digest(cx, p, data, len))
+		result = JSVAL_TO_STRING(args[0]);
+	xp_ca_scrub_memory(data, len);
+	free(data);
+	if (!result)
 		return JS_FALSE;
-	}
-	js_create_key_object(cx, obj);
-
-	JS_SET_RVAL(cx, arglist, JSVAL_VOID);
+	JS_SET_RVAL(cx, arglist, STRING_TO_JSVAL(result));
 	return JS_TRUE;
 }
-
-static JSBool
-js_do_encrption(JSContext *cx, uintN argc, jsval *arglist, int encrypt)
-{
-	struct js_cryptcon_private_data* p;
-	JSObject *                       obj;
-	jsval *                          argv;
-	size_t                           len;
-	char *                           cipherText = NULL;
-	int                              status;
-	jsrefcount                       rc;
-	JSString*                        str;
-
-	if (js_argcIsInsufficient(cx, argc, 1))
-		return JS_FALSE;
-
-	argv = JS_ARGV(cx, arglist);
-
-	obj = JS_THIS_OBJECT(cx, arglist);
-	if ((p = (struct js_cryptcon_private_data *)JS_GetPrivate(cx, obj)) == NULL) {
-		JS_ReportError(cx, getprivate_failure, WHERE);
-		return JS_FALSE;
-	}
-
-	JSVALUE_TO_MSTRING(cx, argv[0], cipherText, &len);
-	HANDLE_PENDING(cx, cipherText);
-	if (cipherText == NULL)
-		return JS_FALSE;
-
-	rc = JS_SUSPENDREQUEST(cx);
-	if (encrypt)
-		status = cryptEncrypt(p->ctx, cipherText, len);
-	else
-		status = cryptDecrypt(p->ctx, cipherText, len);
-	JS_RESUMEREQUEST(cx, rc);
-	if (cryptStatusError(status)) {
-		free(cipherText);
-		js_cryptcon_error(cx, p->ctx, status);
-		return JS_FALSE;
-	}
-	str = JS_NewStringCopyN(cx, cipherText, len);
-	free(cipherText);
-	if (str == NULL)
-		return JS_FALSE;
-	JS_SET_RVAL(cx, arglist, STRING_TO_JSVAL(str));
-	return JS_TRUE;
-}
-
 
 static JSBool
 js_encrypt(JSContext *cx, uintN argc, jsval *arglist)
 {
-	return js_do_encrption(cx, argc, arglist, TRUE);
+	return js_transform(cx, argc, arglist, TRUE);
 }
 
 static JSBool
 js_decrypt(JSContext *cx, uintN argc, jsval *arglist)
 {
-	return js_do_encrption(cx, argc, arglist, FALSE);
-}
-
-static JSBool
-js_create_signature(JSContext *cx, uintN argc, jsval *arglist)
-{
-	struct js_cryptcon_private_data* p;
-	struct js_cryptcon_private_data* scp;
-	JSObject *                       sigCtx;
-	JSObject *                       obj;
-	jsval *                          argv;
-	int                              len;
-	char *                           signature = NULL;
-	int                              status;
-	jsrefcount                       rc;
-	JSString*                        str;
-
-	if (js_argcIsInsufficient(cx, argc, 1))
-		return JS_FALSE;
-
-	argv = JS_ARGV(cx, arglist);
-
-	obj = JS_THIS_OBJECT(cx, arglist);
-	if ((p = (struct js_cryptcon_private_data *)JS_GetPrivate(cx, obj)) == NULL) {
-		JS_ReportError(cx, getprivate_failure, WHERE);
-		return JS_FALSE;
-	}
-	sigCtx = JSVAL_TO_OBJECT(argv[0]);
-	if (!JS_InstanceOf(cx, sigCtx, &js_cryptcon_class, NULL))
-		return JS_FALSE;
-	HANDLE_PENDING(cx, NULL);
-	if ((scp = (struct js_cryptcon_private_data *)JS_GetPrivate(cx, sigCtx)) == NULL) {
-		JS_ReportError(cx, getprivate_failure, WHERE);
-		return JS_FALSE;
-	}
-
-	rc = JS_SUSPENDREQUEST(cx);
-	status = cryptCreateSignature(NULL, 0, &len, scp->ctx, p->ctx);
-	if (cryptStatusError(status)) {
-		JS_RESUMEREQUEST(cx, rc);
-		js_cryptcon_error(cx, p->ctx, status);
-		return JS_FALSE;
-	}
-	signature = static_cast<char*>(malloc(len));
-	if (signature == NULL) {
-		lprintf(LOG_ERR, "Unable to allocate %u bytes\n", len);
-		JS_RESUMEREQUEST(cx, rc);
-		return JS_FALSE;
-	}
-	status = cryptCreateSignature(signature, len, &len, scp->ctx, p->ctx);
-	JS_RESUMEREQUEST(cx, rc);
-	if (cryptStatusError(status)) {
-		free(signature);
-		js_cryptcon_error(cx, p->ctx, status);
-		return JS_FALSE;
-	}
-	str = JS_NewStringCopyN(cx, signature, len);
-	free(signature);
-	if (str == NULL)
-		return JS_FALSE;
-	JS_SET_RVAL(cx, arglist, STRING_TO_JSVAL(str));
-	return JS_TRUE;
+	return js_transform(cx, argc, arglist, FALSE);
 }
 
 // Properties
@@ -636,49 +592,84 @@ enum {
 	, CRYPTCON_PROP_HASHVALUE
 	, CRYPTCON_PROP_IV
 	, CRYPTCON_PROP_IVSIZE
-	, CRYPTCON_PROP_KEYING_ALGO
-	, CRYPTCON_PROP_KEYING_ITERATIONS
-	, CRYPTCON_PROP_KEYING_SALT
 	, CRYPTCON_PROP_KEYSIZE
-	, CRYPTCON_PROP_LABEL
 	, CRYPTCON_PROP_MODE
 	, CRYPTCON_PROP_NAME_ALGO
 	, CRYPTCON_PROP_NAME_MODE
 };
 
 
-static JSBool
-js_cryptcon_attr_set(JSContext *cx, jsval *vp, CRYPT_CONTEXT ctx, CRYPT_ATTRIBUTE_TYPE type)
+static JSBool set_aes_property(JSContext *cx, js_aes_context *aes, int property, jsval value)
 {
-	int status;
-	int val;
-
-	if (!JS_ValueToInt32(cx, *vp, &val))
-		return JS_FALSE;
-	status = cryptSetAttribute(ctx, type, val);
-	if (cryptStatusError(status)) {
-		js_cryptcon_error(cx, ctx, status);
-		return JS_FALSE;
+	if (property == CRYPTCON_PROP_IV) {
+		char *iv = nullptr;
+		size_t len;
+		if (!js_CopyKeyBytes(cx, value, &iv, &len, true)) {
+			if (!JS_IsExceptionPending(cx))
+				JS_ReportError(cx, "Expected an IV byte string");
+			return JS_FALSE;
+		}
+		if (aes->mode->native == XP_CIPHER_MODE_ECB || len != sizeof(aes->iv)) {
+			free(iv);
+			JS_ReportError(cx, "AES CBC and CFB require a 16 byte IV");
+			return JS_FALSE;
+		}
+		memcpy(aes->iv, iv, len);
+		free(iv);
+		xp_cipher_free(aes->cipher);
+		aes->cipher = nullptr;
+		aes->have_iv = true;
+		return JS_TRUE;
 	}
-	return JS_TRUE;
+	int32 n;
+	if ((property == CRYPTCON_PROP_MODE || property == CRYPTCON_PROP_KEYSIZE)
+	    && !JS_ValueToInt32(cx, value, &n))
+		return JS_FALSE;
+	if (property == CRYPTCON_PROP_KEYSIZE && !aes->keyed && aes_key_size(n)) {
+		aes->key_len = n;
+		return JS_TRUE;
+	}
+	if (property == CRYPTCON_PROP_MODE && !aes->cipher) {
+		for (const auto& mode : aes_modes) {
+			if (mode.js_value == n) {
+				aes->mode = &mode;
+				if (mode.native == XP_CIPHER_MODE_ECB)
+					aes->have_iv = false;
+				return JS_TRUE;
+			}
+		}
+	}
+	JS_ReportError(cx, "Invalid AES property or value");
+	return JS_FALSE;
 }
 
-static JSBool
-js_cryptcon_attrstr_set(JSContext *cx, jsval *vp, CRYPT_CONTEXT ctx, CRYPT_ATTRIBUTE_TYPE type)
+static JSBool get_aes_property(JSContext *cx, const js_aes_context *aes, int property, jsval *vp)
 {
-	int    status;
-	char * val = NULL;
-	size_t len;
-
-	JSVALUE_TO_MSTRING(cx, *vp, val, &len);
-	HANDLE_PENDING(cx, val);
-	if (val == NULL)
-		return JS_FALSE;
-
-	status = cryptSetAttributeString(ctx, type, val, len);
-	if (cryptStatusError(status)) {
-		js_cryptcon_error(cx, ctx, status);
-		return JS_FALSE;
+	*vp = JSVAL_VOID;
+	switch (property) {
+		case CRYPTCON_PROP_ALGO: *vp = INT_TO_JSVAL(ALGO_AES); break;
+		case CRYPTCON_PROP_MODE: *vp = INT_TO_JSVAL(aes->mode->js_value); break;
+		case CRYPTCON_PROP_KEYSIZE: *vp = INT_TO_JSVAL(aes->key_len); break;
+		case CRYPTCON_PROP_BLOCKSIZE: *vp = INT_TO_JSVAL(aes->mode->native == XP_CIPHER_MODE_CFB ? 1 : 16); break;
+		case CRYPTCON_PROP_IVSIZE:
+			if (aes->mode->native != XP_CIPHER_MODE_ECB)
+				*vp = INT_TO_JSVAL(sizeof(aes->iv));
+			break;
+		case CRYPTCON_PROP_IV:
+			if (aes->have_iv) {
+				JSString *str = JS_NewStringCopyN(cx, reinterpret_cast<const char *>(aes->iv), sizeof(aes->iv));
+				if (!str) return JS_FALSE;
+				*vp = STRING_TO_JSVAL(str);
+			}
+			break;
+		case CRYPTCON_PROP_NAME_MODE:
+		case CRYPTCON_PROP_NAME_ALGO: {
+			const char *name = property == CRYPTCON_PROP_NAME_MODE ? aes->mode->name : "AES";
+			JSString *str = JS_NewStringCopyZ(cx, name);
+			if (!str) return JS_FALSE;
+			*vp = STRING_TO_JSVAL(str);
+			break;
+		}
 	}
 	return JS_TRUE;
 }
@@ -686,129 +677,60 @@ js_cryptcon_attrstr_set(JSContext *cx, jsval *vp, CRYPT_CONTEXT ctx, CRYPT_ATTRI
 static JSBool
 js_cryptcon_set(JSContext *cx, JSObject *obj, jsid id, JSBool strict, jsval *vp)
 {
-	jsval                            idval;
-	jsint                            tiny;
-	struct js_cryptcon_private_data* p;
-
-	if ((p = (struct js_cryptcon_private_data *)JS_GetPrivate(cx, obj)) == NULL) {
-		JS_ReportError(cx, getprivate_failure, WHERE);
-		return JS_FALSE;
-	}
-
-	JS_IdToValue(cx, id, &idval);
-	tiny = JSVAL_TO_INT(idval);
-
-	switch (tiny) {
-		case CRYPTCON_PROP_ALGO:
-			return js_cryptcon_attr_set(cx, vp, p->ctx, CRYPT_CTXINFO_ALGO);
-		case CRYPTCON_PROP_BLOCKSIZE:
-			return js_cryptcon_attr_set(cx, vp, p->ctx, CRYPT_CTXINFO_BLOCKSIZE);
-		case CRYPTCON_PROP_IVSIZE:
-			return js_cryptcon_attr_set(cx, vp, p->ctx, CRYPT_CTXINFO_IVSIZE);
-		case CRYPTCON_PROP_KEYING_ALGO:
-			return js_cryptcon_attr_set(cx, vp, p->ctx, CRYPT_CTXINFO_KEYING_ALGO);
-		case CRYPTCON_PROP_KEYING_ITERATIONS:
-			return js_cryptcon_attr_set(cx, vp, p->ctx, CRYPT_CTXINFO_KEYING_ITERATIONS);
-		case CRYPTCON_PROP_KEYSIZE:
-			return js_cryptcon_attr_set(cx, vp, p->ctx, CRYPT_CTXINFO_KEYSIZE);
-		case CRYPTCON_PROP_MODE:
-			return js_cryptcon_attr_set(cx, vp, p->ctx, CRYPT_CTXINFO_MODE);
-		case CRYPTCON_PROP_HASHVALUE:
-			return js_cryptcon_attrstr_set(cx, vp, p->ctx, CRYPT_CTXINFO_HASHVALUE);
-		case CRYPTCON_PROP_IV:
-			return js_cryptcon_attrstr_set(cx, vp, p->ctx, CRYPT_CTXINFO_IV);
-		case CRYPTCON_PROP_KEYING_SALT:
-			return js_cryptcon_attrstr_set(cx, vp, p->ctx, CRYPT_CTXINFO_KEYING_SALT);
-		case CRYPTCON_PROP_LABEL:
-			return js_cryptcon_attrstr_set(cx, vp, p->ctx, CRYPT_CTXINFO_LABEL);
-		case CRYPTCON_PROP_NAME_ALGO:
-			return js_cryptcon_attrstr_set(cx, vp, p->ctx, CRYPT_CTXINFO_NAME_ALGO);
-		case CRYPTCON_PROP_NAME_MODE:
-			return js_cryptcon_attrstr_set(cx, vp, p->ctx, CRYPT_CTXINFO_NAME_MODE);
-	}
-	return JS_TRUE;
-}
-
-static JSBool
-js_cryptcon_attr_get(JSContext *cx, jsval *vp, CRYPT_CONTEXT ctx, CRYPT_ATTRIBUTE_TYPE type)
-{
-	int status;
-	int val;
-
-	status = cryptGetAttribute(ctx, type, &val);
-	if (cryptStatusError(status)) {
-		//js_cryptcon_error(cx, ctx, status);
-		//return JS_FALSE;
-		*vp = JSVAL_VOID;
+	if (!JSID_IS_INT(id))
 		return JS_TRUE;
+	auto *p = static_cast<js_cryptcon_private_data *>(JS_GetInstancePrivate(cx, obj, &js_cryptcon_class, NULL));
+	if (!p)
+		return JS_TRUE;
+	int tiny = JSID_TO_INT(id);
+	if (p->aes)
+		return set_aes_property(cx, p->aes, tiny, *vp);
+	if (tiny == CRYPTCON_PROP_BLOCKSIZE && !p->digest && !p->result_len && JSVAL_IS_INT(*vp)) {
+		switch (JSVAL_TO_INT(*vp)) {
+			case 32: p->digest_type = XP_DIGEST_SHA256; return JS_TRUE;
+			case 48: p->digest_type = XP_DIGEST_SHA384; return JS_TRUE;
+			case 64: p->digest_type = XP_DIGEST_SHA512; return JS_TRUE;
+		}
 	}
-	*vp = INT_TO_JSVAL(val);
-
-	return JS_TRUE;
-}
-
-static JSBool
-js_cryptcon_attrstr_get(JSContext *cx, jsval *vp, CRYPT_CONTEXT ctx, CRYPT_ATTRIBUTE_TYPE type)
-{
-	char *    val;
-	size_t    len;
-	JSString *js_str;
-
-	if (cryptStatusError(fetch_crypt_attribute(ctx, type, &val, &len))) {
-		*vp = JSVAL_VOID;
-		return JS_TRUE; // Do not return JS_FALSE here, or jsdocs build will break.
-	}
-	js_str = JS_NewStringCopyN(cx, val, len);
-	free_crypt_attrstr(val);
-	if (js_str == NULL)
-		return JS_FALSE;
-	*vp = STRING_TO_JSVAL(js_str);
-
-	return JS_TRUE;
+	JS_ReportError(cx, "Set blocksize to 32, 48 or 64 before starting the digest");
+	return JS_FALSE;
 }
 
 static JSBool
 js_cryptcon_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 {
-	jsval                            idval;
-	jsint                            tiny;
-	struct js_cryptcon_private_data* p;
-
-	if ((p = (struct js_cryptcon_private_data *)JS_GetPrivate(cx, obj)) == NULL) {
+	if (!JSID_IS_INT(id))
 		return JS_TRUE;
-	}
+	auto *p = static_cast<js_cryptcon_private_data *>(JS_GetInstancePrivate(cx, obj, &js_cryptcon_class, NULL));
+	if (!p)
+		return JS_TRUE;
+	int tiny = JSID_TO_INT(id);
 
-	JS_IdToValue(cx, id, &idval);
-	tiny = JSVAL_TO_INT(idval);
-
+	if (p->aes)
+		return get_aes_property(cx, p->aes, tiny, vp);
+	*vp = JSVAL_VOID;
 	switch (tiny) {
 		case CRYPTCON_PROP_ALGO:
-			return js_cryptcon_attr_get(cx, vp, p->ctx, CRYPT_CTXINFO_ALGO);
+			*vp = INT_TO_JSVAL(p->algorithm);
+			break;
 		case CRYPTCON_PROP_BLOCKSIZE:
-			return js_cryptcon_attr_get(cx, vp, p->ctx, CRYPT_CTXINFO_BLOCKSIZE);
-		case CRYPTCON_PROP_IVSIZE:
-			return js_cryptcon_attr_get(cx, vp, p->ctx, CRYPT_CTXINFO_IVSIZE);
-		case CRYPTCON_PROP_KEYING_ALGO:
-			return js_cryptcon_attr_get(cx, vp, p->ctx, CRYPT_CTXINFO_KEYING_ALGO);
-		case CRYPTCON_PROP_KEYING_ITERATIONS:
-			return js_cryptcon_attr_get(cx, vp, p->ctx, CRYPT_CTXINFO_KEYING_ITERATIONS);
+			*vp = INT_TO_JSVAL(xp_digest_size(p->digest_type));
+			break;
 		case CRYPTCON_PROP_KEYSIZE:
-			return js_cryptcon_attr_get(cx, vp, p->ctx, CRYPT_CTXINFO_KEYSIZE);
-		case CRYPTCON_PROP_MODE:
-			return js_cryptcon_attr_get(cx, vp, p->ctx, CRYPT_CTXINFO_MODE);
-		case CRYPTCON_PROP_HASHVALUE:
-			cryptEncrypt(p->ctx, p, 0);
-			return js_cryptcon_attrstr_get(cx, vp, p->ctx, CRYPT_CTXINFO_HASHVALUE);
-		case CRYPTCON_PROP_IV:
-			return js_cryptcon_attrstr_get(cx, vp, p->ctx, CRYPT_CTXINFO_IV);
-		case CRYPTCON_PROP_KEYING_SALT:
-			return js_cryptcon_attrstr_get(cx, vp, p->ctx, CRYPT_CTXINFO_KEYING_SALT);
-		case CRYPTCON_PROP_LABEL:
-			return js_cryptcon_attrstr_get(cx, vp, p->ctx, CRYPT_CTXINFO_LABEL);
-		case CRYPTCON_PROP_NAME_ALGO:
-			return js_cryptcon_attrstr_get(cx, vp, p->ctx, CRYPT_CTXINFO_NAME_ALGO);
-		case CRYPTCON_PROP_NAME_MODE:
-			return js_cryptcon_attrstr_get(cx, vp, p->ctx, CRYPT_CTXINFO_NAME_MODE);
+			if (p->algorithm == ALGO_HMAC_SHA2)
+				return JS_NewNumberValue(cx, p->key_len, vp);
+			break;
+		case CRYPTCON_PROP_HASHVALUE: {
+			if (p->algorithm == ALGO_HMAC_SHA2 && !p->digest && !p->result_len)
+				break;
+			if (!update_digest(cx, p, NULL, 0))
+				return JS_FALSE;
+			JSString *str = JS_NewStringCopyN(cx, p->result, p->result_len);
+			if (!str)
+				return JS_FALSE;
+			*vp = STRING_TO_JSVAL(str);
+			break;
+		}
 	}
 	return JS_TRUE;
 }
@@ -820,21 +742,13 @@ static jsSyncPropertySpec js_cryptcon_properties[] = {
 	{"blocksize", CRYPTCON_PROP_BLOCKSIZE, JSPROP_ENUMERATE, 316
 		, JSDOCSTR("Cipher block size in bytes") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{"hashvalue", CRYPTCON_PROP_HASHVALUE, JSPROP_ENUMERATE, 316
-		, JSDOCSTR("Output of hasing algorithms (ie: MD5, SHA1, etc)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+		, JSDOCSTR("Final SHA-2 digest or HMAC bytes") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{"iv", CRYPTCON_PROP_IV, JSPROP_ENUMERATE, 316
 		, JSDOCSTR("Cipher IV") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{"ivsize", CRYPTCON_PROP_IVSIZE, JSPROP_ENUMERATE, 316
 		, JSDOCSTR("Cipher IV size in bytes") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{"keying_algo", CRYPTCON_PROP_KEYING_ALGO, JSPROP_ENUMERATE, 316
-		, JSDOCSTR("The keying algorithm used to derive the key") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{"keying_iterations", CRYPTCON_PROP_KEYING_ITERATIONS, JSPROP_ENUMERATE, 316
-		, JSDOCSTR("The number of iterates used to derive the key") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{"keying_salt", CRYPTCON_PROP_KEYING_SALT, JSPROP_ENUMERATE, 316
-		, JSDOCSTR("The salt value used to derive an encryption key from a key (Length must be between 8 and 64)") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{"keysize", CRYPTCON_PROP_KEYSIZE, JSPROP_ENUMERATE, 316
 		, JSDOCSTR("Key size in bytes") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{"label", CRYPTCON_PROP_LABEL, JSPROP_ENUMERATE, 316
-		, JSDOCSTR("Key label") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{"mode", CRYPTCON_PROP_MODE, JSPROP_ENUMERATE, 316
 		, JSDOCSTR("Mode constant (CryptContext.MODE.XXX)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{"algo_name", CRYPTCON_PROP_NAME_ALGO, JSPROP_ENUMERATE, 316
@@ -848,20 +762,14 @@ static jsSyncMethodSpec   js_cryptcon_functions[] = {
 	{"generate_key",    js_generate_key,    0,  JSTYPE_VOID,    ""
 	 , JSDOCSTR("Generate a new key for the context.")
 	 , 316},
-	{"set_key",         js_set_key,         0,  JSTYPE_VOID,    "key_str"
+	{"set_key",         js_set_key,         1,  JSTYPE_VOID,    "key_str"
 	 , JSDOCSTR("Set the key for the context directly.")
 	 , 316},
-	{"derive_key",      js_derive_key,      0,  JSTYPE_VOID,    "keying_data"
-	 , JSDOCSTR("Derive the key from the keying data using keying_algo, keying_iterations, and keying_salt.")
-	 , 316},
-	{"encrypt",         js_encrypt,         0,  JSTYPE_STRING,  "plaintext"
+	{"encrypt",         js_encrypt,         1,  JSTYPE_STRING,  "plaintext"
 	 , JSDOCSTR("Encrypt the string and return as a new string.")
 	 , 316},
-	{"decrypt",         js_decrypt,         0,  JSTYPE_STRING,  "ciphertext"
+	{"decrypt",         js_decrypt,         1,  JSTYPE_STRING,  "ciphertext"
 	 , JSDOCSTR("Decrypt the string and return as a new string.")
-	 , 316},
-	{"create_signature", js_create_signature, 0,  JSTYPE_STRING,  "sigContext"
-	 , JSDOCSTR("Create a signature signed with the sigContext CryptContext object.")
 	 , 316},
 	{0}
 };
@@ -905,29 +813,6 @@ JSClass js_cryptcon_class = {
 	, js_finalize_cryptcon       /* finalize		*/
 };
 
-JSObject* js_CreateCryptconObject(JSContext* cx, CRYPT_CONTEXT ctx)
-{
-	JSObject *                       obj;
-	struct js_cryptcon_private_data *p;
-
-	obj = JS_NewObject(cx, &js_cryptcon_class, NULL, NULL);
-
-	if ((p = (struct js_cryptcon_private_data *)malloc(sizeof(struct js_cryptcon_private_data))) == NULL) {
-		JS_ReportError(cx, "malloc failed");
-		return NULL;
-	}
-	memset(p, 0, sizeof(struct js_cryptcon_private_data));
-	p->ctx = ctx;
-
-	if (!JS_SetPrivate(cx, obj, p)) {
-		JS_ReportError(cx, "JS_SetPrivate failed");
-		return NULL;
-	}
-	js_create_key_object(cx, obj);
-
-	return obj;
-}
-
 // Constructor
 
 static JSBool
@@ -936,277 +821,92 @@ js_cryptcon_constructor(JSContext *cx, uintN argc, jsval *arglist)
 	JSObject *                       obj;
 	jsval *                          argv = JS_ARGV(cx, arglist);
 	struct js_cryptcon_private_data *p;
-	jsrefcount                       rc;
-	int                              status;
 	int                              algo;
 
-	if (!do_cryptInit(lprintf)) {
-		JS_ReportError(cx, "do_cryptInit failure: %s", get_cryptInit_error());
-		return JS_FALSE;
-	}
 	obj = JS_NewObject(cx, &js_cryptcon_class, NULL, NULL);
+	if (!obj)
+		return JS_FALSE;
 	JS_SET_RVAL(cx, arglist, OBJECT_TO_JSVAL(obj));
 	if (argc != 1) {
 		JS_ReportError(cx, "Incorrect number of arguments to CryptContext constructor.  Got %d, expected 1.", argc);
 		return JS_FALSE;
 	}
-	if (!JS_ValueToInt32(cx, argv[0], &algo))
-		return JS_FALSE;
-
-	if ((p = (struct js_cryptcon_private_data *)malloc(sizeof(struct js_cryptcon_private_data))) == NULL) {
-		JS_ReportError(cx, "malloc failed");
+	if (!JSVAL_IS_INT(argv[0])) {
+		JS_ReportError(cx, "Expected a CryptContext.ALGO constant");
 		return JS_FALSE;
 	}
-	memset(p, 0, sizeof(struct js_cryptcon_private_data));
+	algo = JSVAL_TO_INT(argv[0]);
+
+	if ((p = static_cast<js_cryptcon_private_data *>(calloc(1, sizeof(*p)))) == NULL) {
+		JS_ReportOutOfMemory(cx);
+		return JS_FALSE;
+	}
 
 	if (!JS_SetPrivate(cx, obj, p)) {
-		JS_ReportError(cx, "JS_SetPrivate failed");
+		free(p);
 		return JS_FALSE;
 	}
-
-	rc = JS_SUSPENDREQUEST(cx);
-	status = cryptCreateContext(&p->ctx, CRYPT_UNUSED, static_cast<CRYPT_ALGO_TYPE>(algo));
-	JS_RESUMEREQUEST(cx, rc);
-	if (cryptStatusError(status)) {
-		js_cryptcon_error(cx, p->ctx, status);
-		return JS_FALSE;
+	if (algo == ALGO_AES) {
+		if (!xp_cipher_supported(XP_CIPHER_AES, XP_CIPHER_MODE_CBC, XP_CIPHER_ENCRYPT)) {
+			JS_ReportError(cx, "AES provider is unavailable");
+			return JS_FALSE;
+		}
+		p->aes = static_cast<js_aes_context *>(calloc(1, sizeof(js_aes_context)));
+		if (!p->aes) {
+			JS_ReportOutOfMemory(cx);
+			return JS_FALSE;
+		}
+		p->aes->mode = &aes_modes[0];
+		p->aes->key_len = 16;
+		return JS_TRUE;
 	}
-
-
-	return JS_TRUE;
+	if (algo == ALGO_SHA2 || algo == ALGO_HMAC_SHA2) {
+		p->algorithm = algo;
+		p->digest_type = XP_DIGEST_SHA256;
+		if (!xp_digest_size(p->digest_type)) {
+			JS_ReportError(cx, "SHA-2 provider is unavailable");
+			return JS_FALSE;
+		}
+		return JS_TRUE;
+	}
+	JS_ReportError(cx, "Unsupported CryptContext algorithm");
+	return JS_FALSE;
 }
+
+static jsConstIntSpec algorithms[] = {
+	{"AES", ALGO_AES}, {"SHA2", ALGO_SHA2}, {"HMAC-SHA2", ALGO_HMAC_SHA2}, {0}
+};
+static jsConstIntSpec modes[] = {
+	{"ECB", MODE_ECB}, {"CBC", MODE_CBC}, {"CFB", MODE_CFB}, {0}
+};
 
 JSObject* js_CreateCryptContextClass(JSContext* cx, JSObject* parent)
 {
-	JSObject* ccobj;
-	JSObject* constructor;
-	JSObject* algo;
-	JSObject* mode;
-	jsval     val;
-
-	ccobj = JS_InitClass(cx, parent, NULL
-	                     , &js_cryptcon_class
-	                     , js_cryptcon_constructor
-	                     , 1 /* number of constructor args */
-	                     , NULL /* props, specified in constructor */
-	                     , NULL /* funcs, specified in constructor */
-	                     , NULL, NULL);
-
-	if (JS_GetProperty(cx, parent, js_cryptcon_class.name, &val) && !JSVAL_NULL_OR_VOID(val)) {
-		JS_ValueToObject(cx, val, &constructor);
-		algo = JS_DefineObject(cx, constructor, "ALGO", NULL, NULL, JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-		if (algo != NULL) {
-			JS_DefineProperty(cx, algo, "None", INT_TO_JSVAL(CRYPT_ALGO_NONE), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			JS_DefineProperty(cx, algo, "DES", INT_TO_JSVAL(CRYPT_ALGO_DES), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			JS_DefineProperty(cx, algo, "3DES", INT_TO_JSVAL(CRYPT_ALGO_3DES), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			JS_DefineProperty(cx, algo, "IDEA", INT_TO_JSVAL(CRYPT_ALGO_IDEA), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			JS_DefineProperty(cx, algo, "CAST", INT_TO_JSVAL(CRYPT_ALGO_CAST), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			JS_DefineProperty(cx, algo, "RC2", INT_TO_JSVAL(CRYPT_ALGO_RC2), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			JS_DefineProperty(cx, algo, "RC4", INT_TO_JSVAL(CRYPT_ALGO_RC4), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			/* CRYPT_ALGO_RC5 no longer supported. */
-			JS_DefineProperty(cx, algo, "AES", INT_TO_JSVAL(CRYPT_ALGO_AES), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			/* CRYPT_ALGO_BLOWFISH no longer supported */
-			JS_DefineProperty(cx, algo, "ChaCha20", INT_TO_JSVAL(CRYPT_ALGO_CHACHA20), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-
-			JS_DefineProperty(cx, algo, "DH", INT_TO_JSVAL(CRYPT_ALGO_DH), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			JS_DefineProperty(cx, algo, "RSA", INT_TO_JSVAL(CRYPT_ALGO_RSA), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			JS_DefineProperty(cx, algo, "DSA", INT_TO_JSVAL(CRYPT_ALGO_DSA), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			JS_DefineProperty(cx, algo, "ELGAMAL", INT_TO_JSVAL(CRYPT_ALGO_ELGAMAL), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			JS_DefineProperty(cx, algo, "ECDSA", INT_TO_JSVAL(CRYPT_ALGO_ECDSA), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			JS_DefineProperty(cx, algo, "ECDH", INT_TO_JSVAL(CRYPT_ALGO_ECDH), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			JS_DefineProperty(cx, algo, "EDDSA", INT_TO_JSVAL(CRYPT_ALGO_ECDSA), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			JS_DefineProperty(cx, algo, "X25519", INT_TO_JSVAL(CRYPT_ALGO_25519), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-
-			JS_DefineProperty(cx, algo, "MD5", INT_TO_JSVAL(CRYPT_ALGO_MD5), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			JS_DefineProperty(cx, algo, "SHA1", INT_TO_JSVAL(CRYPT_ALGO_SHA1), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			JS_DefineProperty(cx, algo, "SHA2", INT_TO_JSVAL(CRYPT_ALGO_SHA2), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			/* CRYPT_ALGO_RIPEMD160 no longer supported */
-			JS_DefineProperty(cx, algo, "SHAng", INT_TO_JSVAL(CRYPT_ALGO_SHAng), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-
-			/* CRYPT_ALGO_HMAC_MD5 no longer supported */
-			JS_DefineProperty(cx, algo, "HMAC-SHA1", INT_TO_JSVAL(CRYPT_ALGO_HMAC_SHA1), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			JS_DefineProperty(cx, algo, "HMAC-SHA2", INT_TO_JSVAL(CRYPT_ALGO_HMAC_SHA2), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			/* CRYPT_ALGO_HMAC_RIPEMD160 no longer supported */
-			JS_DefineProperty(cx, algo, "HMAC-SHAng", INT_TO_JSVAL(CRYPT_ALGO_HMAC_SHAng), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			JS_DefineProperty(cx, algo, "Poly1305", INT_TO_JSVAL(CRYPT_ALGO_POLY1305), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			JS_DeepFreezeObject(cx, algo);
-		}
-		mode = JS_DefineObject(cx, constructor, "MODE", NULL, NULL, JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-		if (mode != NULL && JS_GetProperty(cx, constructor, "MODE", &val) && !JSVAL_NULL_OR_VOID(val)) {
-			JS_DefineProperty(cx, mode, "None", INT_TO_JSVAL(CRYPT_MODE_NONE), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			JS_DefineProperty(cx, mode, "ECB", INT_TO_JSVAL(CRYPT_MODE_ECB), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			JS_DefineProperty(cx, mode, "CBC", INT_TO_JSVAL(CRYPT_MODE_CBC), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			JS_DefineProperty(cx, mode, "CFB", INT_TO_JSVAL(CRYPT_MODE_CFB), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			/* CRYPT_MODE_OFB no longer supported */
-			JS_DefineProperty(cx, mode, "GCM", INT_TO_JSVAL(CRYPT_MODE_GCM), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			JS_DeepFreezeObject(cx, mode);
-		}
-	}
-
-	return ccobj;
+	JSObject *proto = JS_InitClass(cx, parent, NULL, &js_cryptcon_class,
+	    js_cryptcon_constructor, 1, NULL, NULL, NULL, NULL);
+	JSObject *constructor = proto ? JS_GetConstructor(cx, proto) : NULL;
+	if (!constructor)
+		return NULL;
+	const unsigned flags = JSPROP_ENUMERATE | JSPROP_READONLY | JSPROP_PERMANENT;
+	JSObject *algo = JS_DefineObject(cx, constructor, "ALGO", NULL, NULL, flags);
+	JSObject *mode = JS_DefineObject(cx, constructor, "MODE", NULL, NULL, flags);
+	if (!algo || !mode || !js_SyncResolve(cx, algo, NULL, NULL, NULL, algorithms, flags)
+	    || !js_SyncResolve(cx, mode, NULL, NULL, NULL, modes, flags)
+	    || !JS_DeepFreezeObject(cx, algo) || !JS_DeepFreezeObject(cx, mode))
+		return NULL;
+	return proto;
 }
 
 #ifdef BUILD_JSDOCS
-static jsSyncPropertySpec js_cryptcontext_algo_doc_properties[] = {
-/*		 name,	tinyid,	flags,	ver	*/
-	{   "None",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("No encryption") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{   "DES",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("DES is a 64-bit block cipher with a 56-bit key. Note that this algorithm is no longer "
-		"considered secure and should not be used. It is present in cryptlib only for "
-		"compatibility with legacy applications.\n"
-		"\nAlthough cryptlib uses 64-bit DES keys, only 56 bits of the key are actually used. The "
-		"least significant bit in each byte is used as a parity bit (cryptlib will set the correct "
-		"parity values for you, so you don't have to worry about this). You can treat the "
-		"algorithm as having a 64-bit key, but bear in mind that only the high 7 bits of each byte "
-		"are actually used as keying material.\n\n"
-		"Loading a key will return a CRYPT_ERROR_PARAM3 error if the key is a weak key. "
-		"cryptExportKey will export the correct parity-adjusted version of the key.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{   "3DES",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("Triple DES is a 64-bit block cipher with a 112/168-bit key.\n"
-		"\nAlthough cryptlib uses 128, or 192-bit DES keys (depending on whether two- or three-key "
-		"triple DES is being used), only 112 or 168 bits of the key are actually used. The least "
-		"significant bit in each byte is used as a parity bit (cryptlib will set the correct "
-		"parity values for you, so you don't have to worry about this). You can treat the "
-		"algorithm as having a 128 or 192-bit key, but bear in mind that only the high 7 bits of "
-		"each byte are actually used as keying material.\n"
-		"\nLoading a key will return a CRYPT_ERROR_PARAM3 error if the key is a weak key. "
-		"cryptExportKey will export the correct parity-adjusted version of the key.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{   "IDEA",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("IDEA is a 64-bit block cipher with a 128-bit key. IDEA was formerly covered by patents, but "
-		"these have now all expired.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{   "CAST",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("CAST-128 is a 64-bit block cipher with a 128-bit key") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{   "RC2",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("RC2 (disabled by default, used for PKCS #12)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{   "RC4",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("RC4 is an 8-bit stream cipher with a key of up to 1024 bits. Some weaknesses have been "
-		"found in this algorithm, and it's proven to be extremely difficult to employ in a safe "
-		"manner. For this reason it should not be used any more except for legacy application "
-		"support, and is disabled by default.\n\nThe term \"RC4\" is trademarked in the US. It may "
-		"be necessary to refer to it as \"an algorithm compatible with RC4\" in products that use "
-		"RC4 and are distributed in the US. Common practice is to refer to it as ArcFour.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{   "AES",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("AES is a 128-bit block cipher with a 128-bit key.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{   "ChaCha20",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	320
-	    , JSDOCSTR("ChaCha20 is a 512-bit state stream cipher with a 128 or 256-bit key size.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{   "DH",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("Diffie-Hellman is a key-agreement algorithm with a key size of up to 4096 bits.\n"
-		"\nDiffie-Hellman was formerly covered by a patent in the US, this has now expired.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{   "RSA",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("RSA is a public-key encryption/digital signature algorithm with a key size of up to 4096 "
-		"bits.\n\nRSA was formerly covered by a patent in the US, this has now expired.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{   "DSA",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("DSA is a digital signature algorithm with a key size of up to 1024 bits and has the "
-		"cryptlib algorithm identifier CRYPT_ALGO_DSA.\n"
-		"\nDSA is covered by US patent 5,231,668, with the patent held by the US government. This "
-		"patent has been made available royalty-free to all users world-wide. The US Department of "
-		"Commerce is not aware of any other patents that would be infringed by the DSA. US patent "
-		"4,995,082, \"Method for identifying subscribers and for generating and verifying "
-		"electronic signatures in a data exchange system\" (\"the Schnorr patent\") relates to the "
-		"DSA algorithm but only applies to a very restricted set of smart-card based applications "
-		"and does not affect the DSA implementation in cryptlib.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{   "ELGAMAL",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("Elgamal is a public-key encryption/digital signature algorithm with a key size of up to "
-		"4096 bits.\n\nElgamal was formerly covered (indirectly) by a patent in the US, this has "
-		"now expired.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{   "ECDSA",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("ECDSA is a digital signature algorithm with a key size of up to 521 bits.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{   "ECDH",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("ECDH is a key-agreement algorithm with a key size of up to 521 bits.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{   "EDDSA",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	320
-	    , JSDOCSTR("EDDSA is a digital signature scheme using a variant of Schnorr signature based on twisted "
-		"Edwards curves.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{   "X25519",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	320
-	    , JSDOCSTR("X25519 is a digital signature scheme using one of the fastest curves in ECC, and is not covered "
-		"by any known patents.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{   "MD5",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("MD5 (only used for TLS 1.0/1.1)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{   "SHA1",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("SHA1 is a message digest/hash algorithm with a digest/hash size of 160 bits. This algorithm has "
-		"poor long-term security prospects and should be deprecated in favour of SHA-2.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{   "SHA2",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("SHA2/SHA256 is a message digest/hash algorithm with a digest/hash size of 256 bits.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{   "SHAng",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("Future SHA-nextgen standard") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{   "HMAC-SHA1",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("HMAC-SHA1 is a MAC algorithm with a key size of up to 1024 bits.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{   "HMAC-SHA2",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("HMAC-SHA2 is a MAC algorithm with a key size of up to 1024 bits.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{   "HMAC-SHAng",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("HMAC-future-SHA-nextgen") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{   "Poly1305",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	320
-	    , JSDOCSTR("Poly1305 is a universal hash family designed for use in cryptography.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{0}
-};
-
-static jsSyncPropertySpec js_cryptcontext_mode_doc_properties[] = {
-/*		 name,	tinyid,	flags,	ver	*/
-	{   "None",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("No encryption mode") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{   "ECB",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("ECB") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{   "CBC",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("CBC") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{   "CFB",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("CFB") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{   "GCM",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("GCM") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{0}
-};
-
-void js_register_cryptcon_docs(jsdoc_registry_t* reg)
+void js_register_cryptcon_docs(jsdoc_registry_t *reg)
 {
-	{
-		jsdoc_object_t obj = {"CryptContext", js_cryptcon_desc, 31601, js_cryptcon_properties, js_cryptcon_functions, NULL, js_cryptcon_desc_ctor, NULL, 0, NULL};
-		obj.kind = JSDOC_KIND_CLASS;
-
-		jsdoc_registry_add(reg, &obj);
-	}
-	{
-		jsdoc_object_t obj = {"CryptContext (class)", NULL, 0, NULL, NULL, NULL, NULL, NULL, 0, NULL};
-
-		jsdoc_registry_add(reg, &obj);
-	}
-	{
-		jsdoc_object_t obj = {"CryptContext.ALGO", "Associative array of crypto algorithm constants", 31800, NULL, NULL, NULL, NULL, NULL, 0, js_cryptcontext_algo_doc_properties};
-
-		jsdoc_registry_add(reg, &obj);
-	}
-	{
-		jsdoc_object_t obj = {"CryptContext.MODE", "Associative array of crypto mode constants", 31800, NULL, NULL, NULL, NULL, NULL, 0, js_cryptcontext_mode_doc_properties};
-
-		jsdoc_registry_add(reg, &obj);
-	}
+	jsdoc_object_t obj = {"CryptContext", js_cryptcon_desc, 31601, js_cryptcon_properties,
+	    js_cryptcon_functions, NULL, js_cryptcon_desc_ctor};
+	obj.kind = JSDOC_KIND_CLASS;
+	jsdoc_registry_add(reg, &obj);
+	jsdoc_object_t algo = {"CryptContext.ALGO", "Supported algorithms", 31800, NULL, NULL, algorithms};
+	jsdoc_registry_add(reg, &algo);
+	jsdoc_object_t mode = {"CryptContext.MODE", "AES modes", 31800, NULL, NULL, modes};
+	jsdoc_registry_add(reg, &mode);
 }
 #endif

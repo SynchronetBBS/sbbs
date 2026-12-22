@@ -1,137 +1,112 @@
-require("acmev2.js", "ACMEv2");
-
-/*
- * File names used...
- */
-var sks_fname = backslash(system.ctrl_dir)+"ssl.cert";
-var main_ini_fname = backslash(system.ctrl_dir)+"main.ini";
-var recycle_sem = backslash(system.ctrl_dir)+"recycle.web";
-var csr_fname = backslash(system.ctrl_dir)+"csr.cert";
-
-var rsa;
-var csr;
-var cert;
+var ctrl = backslash(system.ctrl_dir);
+var active = ctrl + "tls.keys";
+var pending = ctrl + "csr.keys";
 var domains = [system.inet_addr];
-var i;
-var ks;
-var main_ini = new File(main_ini_fname);
-var syspass;
-var f;
+var main = new File(ctrl + "main.ini");
+if (!main.open("r", true))
+	throw new Error("Unable to open " + main.name);
+var password = main.iniGetValue(null, "password", "");
+main.close();
 
-function create_dnsnames(names) {
-	var ext = '';
-	var tmplen;
-	var count;
-	var name;
+function filename(option)
+{
+	var i = argv.indexOf(option) + 1;
+	if (i >= argc)
+		throw new Error("No filename specified for " + option);
+	return argv[i];
+}
 
-	for (name in names) {
-		ext = names[name] + ext;
-		ext = ACMEv2.prototype.asn1_len(names[name].length) + ext;
-		ext = ascii(0x82) + ext;
+function active_key()
+{
+	return CryptKeyset.read_identity(active, "tls", password, ctrl + "ssl.cert", "ssl_cert");
+}
+
+function pending_key()
+{
+	var reason = "";
+	try {
+		var key = CryptKeyset.read_identity(pending, "tls", password, ctrl + "csr.cert", "ssl_cert");
+		if (key)
+			return key;
+	} catch (e) {
+		reason = " (" + e + ")";
 	}
-	ext = ACMEv2.prototype.asn1_len(ext.length) + ext;
-	ext = ascii(0x30) + ext;
-	return ext;
+	throw new Error("Cannot load the private key for this certificate reply" + reason
+	    + ". Restore the matching csr.keys (csr.cert on first upgrade), or run certtool.js --csr and have the new request signed.");
 }
 
-if (!main_ini.open("r", true))
-	throw("Unable to open "+main_ini.name);
-syspass = main_ini.iniGetValue(null, "password");
-main_ini.close();
+function install(key, chain)
+{
+	if (!key || !chain)
+		throw new Error("A private key and its certificate chain are required");
+	var settings = new File(ctrl + "letsyncrypt.ini");
+	var shared = false;
+	if (settings.exists) {
+		if (!settings.open("r", true))
+			throw new Error("Unable to open " + settings.name);
+		try {
+			shared = settings.iniGetValue(null, "GroupReadableKeyFile", false);
+		} finally {
+			settings.close();
+		}
+	}
+	if (argv.indexOf("--recover") !== -1)
+		CryptKeyset.recover_identity(active, "tls", password, key, chain, shared);
+	else {
+		active_key(); // Finish any legacy import before replacing its identity.
+		CryptKeyset.write_identity(active, "tls", password, key, chain, shared);
+	}
+	if (!file_touch(ctrl + "recycle"))
+		throw new Error("Certificate installed but unable to signal recycle");
+}
 
-for (i=0; i<argc; i++) {
-	if (argv[i] == '--domain' && i+1 < argc) {
-		if (domains.indexOf(argv[++i]) < 0)
-			domains.push(argv[i]);
+for (var i = 0; i < argc; i++) {
+	if (argv[i] === "--domain" && i + 1 < argc) {
+		var domain = argv[++i];
+		if (domains.indexOf(domain) < 0)
+			domains.push(domain);
 	}
 }
-
-if (argv.indexOf('--csr') > -1) {
-	csr = new CryptCert(CryptCert.TYPE.CERTREQUEST);
-	rsa = new CryptContext(CryptContext.ALGO.RSA);
-	rsa.keysize=256;
-	rsa.label="ssl_cert";
-	rsa.generate_key();
-	if (file_exists(csr_fname))
-		file_remove(csr_fname);
-	ks = new CryptKeyset(csr_fname, CryptKeyset.KEYOPT.CREATE);
-	ks.add_private_key(rsa, syspass);
-	ks.close();
-
-	csr.subjectpublickeyinfo=rsa;
-	csr.oganizationname=system.name;
-	csr.commonname=system.inet_addr;
-	csr.add_extension("2.5.29.17", false, create_dnsnames(domains));
-	csr.sign(rsa);
-	csr.check();
-	print(csr.export_cert(CryptCert.FORMAT.TEXT_CERTIFICATE));
+if (argv.indexOf("--csr") !== -1) {
+	var key = CryptKeyset.generate_signing_key("RS256");
+	var csr = key.create_csr(domains, system.name, true);
+	CryptKeyset.write_identity(pending, "tls", password, key);
+	print(csr);
 }
-if (argv.indexOf('--import') > -1) {
-	ks = new CryptKeyset(csr_fname, CryptKeyset.KEYOPT.READONLY);
-	rsa = ks.get_private_key("ssl_cert", syspass);
-	ks.close();
-
-	i = argv.indexOf('--import') + 1;
-	if (i>=argc)
-		throw("No cert filename specified");
-	f = new File(argv[i]);
+if (argv.indexOf("--import") !== -1) {
+	var f = new File(filename("--import"));
 	if (!f.open("rb"))
-		throw("Unable to open "+f.name);
-	cert = f.read();
+		throw new Error("Unable to open " + f.name);
+	var chain = f.read();
 	f.close();
-	cert = ACMEv2.prototype.create_pkcs7(cert);
-	cert = new CryptCert(cert);
-	//cert.check();
-
-	for (i=0; i < 10; i++) {
-		if (file_remove(sks_fname))
-			break;
-		mswait(100);
-	}
-	if (i == 10)
-		throw("Unable to delete file "+sks_fname);
-
-	ks = new CryptKeyset(sks_fname, CryptKeyset.KEYOPT.CREATE);
-	ks.add_private_key(rsa, syspass);
-	ks.add_public_key(cert);
-	ks.close();
-	print("Certificate imported, delete "+csr_fname+" after verifying.");
-	file_touch(recycle_sem);
-}
-if (argv.indexOf('--import-pkcs12') > -1) {
-	i = argv.indexOf('--import-pkcs12') + 1;
-	if (i>=argc)
-		throw("No cert filename specified");
-	ks = new CryptKeyset(argv[i], CryptKeyset.KEYOPT.READONLY);
-	rsa = ks.get_private_key("[none]", syspass);
-	ks.close();
-
-	for (i=0; i < 10; i++) {
-		if (file_remove(sks_fname))
-			break;
-		mswait(100);
-	}
-	if (i == 10)
-		throw("Unable to delete file "+sks_fname);
-
-	ks = new CryptKeyset(sks_fname, CryptKeyset.KEYOPT.CREATE);
-	ks.add_private_key(rsa, syspass);
-	ks.close();
+	var key;
+	if (/-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(chain)) {
+		var block = /-----BEGIN ((?:ENCRYPTED |RSA |EC )?PRIVATE KEY)-----[\s\S]*?-----END \1-----/.exec(chain);
+		if (!block)
+			throw new Error("Invalid private key in combined PEM");
+		chain = chain.slice(0, block.index) + chain.slice(block.index + block[0].length);
+		if (/-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(chain))
+			throw new Error("Combined PEM contains more than one private key");
+		key = block[1] === "ENCRYPTED PRIVATE KEY"
+		    ? CryptKeyset.import_signing_key(block[0], password)
+		    : CryptKeyset.import_signing_key(block[0]);
+	} else
+		key = pending_key();
+	install(key, chain);
 	print("Certificate imported.");
-	file_touch(recycle_sem);
 }
-if (argv.indexOf('--export-pkcs12') > -1) {
-	i = argv.indexOf('--export-pkcs12') + 1;
-	if (i>=argc)
-		throw("No cert filename specified");
-	if (argv[i].search(/\.p12$/) === -1)
-		throw("Filename must end in .p12");
-	ks = new CryptKeyset(sks_fname, CryptKeyset.KEYOPT.READONLY);
-	rsa = ks.get_private_key("ssl_cert", syspass);
-	ks.close();
-
-	ks = new CryptKeyset(argv[i], CryptKeyset.KEYOPT.CREATE);
-	ks.add_private_key(rsa, syspass);
-	ks.close();
+if (argv.indexOf("--import-pkcs12") !== -1) {
+	var identity = CryptKeyset.read_identity(filename("--import-pkcs12"), null, password);
+	install(identity, identity && identity.certificate_chain);
+	print("Certificate imported.");
+}
+if (argv.indexOf("--export-pkcs12") !== -1) {
+	var target = filename("--export-pkcs12");
+	if (!/\.p12$/i.test(target))
+		throw new Error("Filename must end in .p12");
+	var identity = active_key();
+	if (!identity || !identity.certificate_chain)
+		throw new Error("No installed TLS identity");
+	CryptKeyset.write_identity(target, "tls", password, identity, identity.certificate_chain, false, true);
 	print("Certificate exported.");
 }

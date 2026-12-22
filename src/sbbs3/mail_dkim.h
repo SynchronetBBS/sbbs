@@ -1,9 +1,6 @@
 /* mail_dkim.h: DKIM (RFC 6376) outbound signing for the Synchronet mail server.
  *
- * Produces a relaxed/relaxed rsa-sha256 DKIM-Signature header.  The signer is
- * only functional when built with DKIM_OPENSSL (OpenSSL/libcrypto available);
- * otherwise these are stubs (dkim_available() returns false, dkim_signer_open()
- * returns NULL) so callers degrade to sending unsigned mail.
+ * Produces a relaxed/relaxed rsa-sha256 DKIM-Signature header using xptls.
  *
  * Two-pass friendly: the body hash (bh=) is computed incrementally via the
  * dkim_bodyhash_* streaming API so the message body never has to be buffered.
@@ -23,7 +20,7 @@ extern "C" {
 /* Big enough for base64 of a SHA-256 digest (44 chars + NUL) */
 #define DKIM_BODYHASH_STRLEN 64
 
-/* true when DKIM signing is compiled in (OpenSSL available) */
+/* true when the configured xptls provider supports signing */
 bool dkim_available(void);
 
 /* --- signer (holds the loaded private key + identity) --- */

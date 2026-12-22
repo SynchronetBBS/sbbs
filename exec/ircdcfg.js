@@ -271,7 +271,7 @@ function TLS_Menu() {
     Help_Window([
         "PEM bundle of trusted CA certificates for outbound TLS server links.",
         "Relative paths use the Synchronet control directory.",
-        "Listening ports use Synchronet's existing ssl.cert certificate and key."
+        "Listening ports use Synchronet's tls.keys certificate and key."
     ]);
     var path = uifc.input(WIN_MID, "TLS CA bundle (PEM)", TLS_Config.ca_file, 255, K_EDIT);
     if (path !== undefined) TLS_Config.ca_file = path;
@@ -400,7 +400,7 @@ function FileServ_DCC_Menu() {
         {key:"tls", label:"TLS policy", choices:["off", "optional", "required"], help:[
             "off: ordinary DCC only. optional: TLS by default, PLAIN may be requested.",
             "required: encrypted DCC only. Clients must support SCHAT/SSEND.",
-            "TLS uses the BBS ssl.cert certificate and key."
+            "TLS uses the BBS tls.keys certificate and key."
         ]},
         {label:"DCC ports", display:function() {
             return c.port_first ? c.port_first + "-" + c.port_last : "Automatic";

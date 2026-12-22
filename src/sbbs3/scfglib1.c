@@ -22,6 +22,7 @@
 #include "scfglib.h"
 #include "load_cfg.h"
 #include "nopen.h"
+#include "password_change_io.h"
 #include "ars_defs.h"
 #include "findstr.h"
 #include "ini_file.h"
@@ -334,7 +335,7 @@ bool read_main_cfg(scfg_t* cfg, char* error, size_t maxerrlen)
 
 	const char* fname = "main.ini";
 	SAFEPRINTF2(cfg->filename, "%s%s", cfg->ctrl_dir, fname);
-	if ((fp = fnopen(NULL, cfg->filename, O_RDONLY)) == NULL) {
+	if ((fp = open_main_after_password_change(cfg->filename, cfg->ctrl_dir)) == NULL) {
 		snprintf(error, maxerrlen, "ERROR %d (%s) opening %s", errno, safe_strerror(errno, errstr, sizeof(errstr)), cfg->filename);
 	} else {
 		ini = iniReadFile(fp);

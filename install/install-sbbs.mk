@@ -18,8 +18,6 @@
 # SBBSGROUP = Group for the installed files
 # JSLIB = Library name of JavaScript library.
 # JSLIBDIR = Full path to JavaScript library
-# CRYPTLIBINCLUDE = Path to cryptlib header file(s)
-# CRYPTLIBDIR = Path to libcl.*
 # NSPRDIR = Path to nspr4 library
 # NSPRINCLUDE = Path to NSPR header files
 # SDL_CONFIG = Path to sdl-config program
@@ -106,14 +104,6 @@ endif
 
 ifdef JSLIBDIR
  MKFLAGS	+=	JSLIBDIR=$(JSLIBDIR)
-endif
-
-ifdef CRYPTLIBINCLUDE
- MKFLAGS	+=	CRYPTLIBINCLUDE=$(CRYPTLIBINCLUDE)
-endif
-
-ifdef CRYPTLIBDIR
- MKFLAGS	+=	CRYPTLIBDIR=$(CRYPTLIBDIR)
 endif
 
 ifdef NSPRDIR

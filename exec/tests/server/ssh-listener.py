@@ -1,0 +1,474 @@
+#!/usr/bin/env python3
+"""Exercise a native Synchronet SSH listener with OpenSSH and a private BBS."""
+import argparse
+import contextlib
+import fcntl
+import hashlib
+import sys
+import os
+from pathlib import Path
+import select
+import shutil
+import signal
+import socket
+import struct
+import subprocess
+import tempfile
+import time
+
+from server_fixture import ROOT, create_ctrl
+LEGACY = ROOT / 'src/xptls/testdata/ssh-rsa-345.p15'
+SPKI_SHA256 = '29183e8a2b1a5000381b71bd3cd77ccf15d28a1daaaf6f3f0045e88352794c05'
+
+
+def wait_log(process, log, text, offset=0):
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        with log.open('rb') as stream:
+            stream.seek(offset)
+            if text.encode() in stream.read():
+                return
+        if process.poll() is not None:
+            break
+        time.sleep(.05)
+    raise AssertionError(f'{text!r} missing from server log: {log.read_bytes()[-1500:]!r}')
+
+
+def wait_node_idle(process, log, offset=0):
+    # The fixture has one node. Wait for teardown before the next connection.
+    wait_log(process, log, 'Node 1 thread terminated (0 node threads remain,', offset)
+
+
+def create_bbs(root, jsexec):
+    ctrl = create_ctrl(root)
+    # Each server restart must reclaim the same port used by the known_hosts files.
+    (ctrl / 'sockopts.ini').write_text('[ssh]\nREUSEADDR=true\n')
+    script = '''var u=system.new_user("SSH Test");
+if (!u || u.number!==1) throw new Error("expected first test account");
+u.security.level=50; u.security.password="TESTPASS";'''
+    subprocess.run([jsexec, '-n', '-c', ctrl, '-r', script], check=True, cwd=root)
+    shutil.copyfile(LEGACY, ctrl / 'cryptlib.key')
+    subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', root / 'userkey'], check=True)
+    shutil.copyfile(root / 'userkey.pub', root / 'data/user/0001.sshkeys')
+
+
+@contextlib.contextmanager
+def listener(root, sbbs, port, anyauth=False, ready=True, telnet_port=None, key_lock=None, ssh_options='',
+             bbs_settings=''):
+    ctrl = root / 'ctrl'
+    options = 'ALLOW_SSH | ALLOW_SFTP | NO_EVENTS | NO_TELNET | NO_SPY_SOCKETS | NO_HOST_LOOKUP'
+    if telnet_port:
+        options = options.replace(' | NO_TELNET', '')
+    if anyauth:
+        options += ' | SSH_ANYAUTH'
+    if ssh_options:
+        options += ' | ' + ssh_options
+    ini = ctrl / 'sbbs.ini'
+    ini.write_text(f'[Global]\nCtrlDirectory={ctrl}\nTempDirectory={root}/temp\n'
+                   f'Interface=127.0.0.1\nLogLevel=Debug\nBindRetryCount=0\n'
+                   f'LoginAttemptDelay=0\nLoginAttemptThrottle=0\n[BBS]\nFirstNode=1\nLastNode=1\n'
+                   f'SSHPort={port}\nTelnetPort={telnet_port or 23}\nSSHConnectTimeout=5\nOptions={options}\n'
+                   + bbs_settings)
+    log = root / 'server.log'
+    with log.open('wb') as stream:
+        process = subprocess.Popen([sbbs, 'nd', 't!', ini], cwd=root, stdin=subprocess.PIPE,
+                                   stdout=stream, stderr=subprocess.STDOUT, start_new_session=True,
+                                   env=dict(os.environ, SBBSCTRL=str(ctrl)))
+        try:
+            if key_lock is not None:
+                wait_log(process, log, 'Waiting for SSH host key lock')
+                key_lock.close()
+            if ready:
+                wait_log(process, log, f'SSH Server listening on socket 127.0.0.1 port {port}')
+                wait_log(process, log, 'Terminal Server thread started')
+            else:
+                wait_log(process, log, 'SSH listener disabled')
+            try:
+                yield process, log
+            except Exception:
+                print(log.read_text(errors='replace')[-3000:], file=sys.stderr)
+                raise
+        finally:
+            if process.poll() is None:
+                process.send_signal(signal.SIGINT)
+            try:
+                process.wait(timeout=12)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+                raise
+            process.stdin.close()
+
+
+def sftp_version(command, env=None, login_timeout=10, after_version=None):
+    # Hold stdin open until the server has replied, then test graceful channel EOF.
+    with subprocess.Popen(command, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE) as process:
+        try:
+            process.stdin.write(struct.pack('>IBI', 5, 1, 3))
+            process.stdin.flush()
+            assert select.select([process.stdout], [], [], login_timeout)[0], 'SFTP handshake timed out'
+            version = process.stdout.read(9)
+            if not version:
+                _, errors = process.communicate(timeout=5)
+                detail = errors.decode(errors='replace').strip()
+                raise AssertionError(f'SSH exited {process.returncode} before SFTP version: {detail}')
+            assert version[4:] == bytes.fromhex('0200000003'), version
+            # Drain advertised extensions before asking for the home directory.
+            remaining = int.from_bytes(version[:4], 'big') - 5
+            assert 0 <= remaining <= 262144
+            assert len(process.stdout.read(remaining)) == remaining
+            if after_version:
+                after_version()
+            request = struct.pack('>BII', 16, 77, 1) + b'.'
+            process.stdin.write(struct.pack('>I', len(request)) + request)
+            process.stdin.flush()
+            assert select.select([process.stdout], [], [], 10)[0]
+            length = int.from_bytes(process.stdout.read(4), 'big')
+            assert 13 <= length <= 262144
+            reply = process.stdout.read(length)
+            assert reply[0] == 104 and int.from_bytes(reply[1:5], 'big') == 77
+            name_length = int.from_bytes(reply[9:13], 'big')
+            assert reply[13:13 + name_length] == b'/home/SSH Test'
+            process.stdin.close()
+            assert process.wait(timeout=8) == 0, process.stderr.read()
+        finally:
+            if process.poll() is None:
+                process.kill()
+
+
+def exercise(root, sbbs, port):
+    base = ['ssh', '-F', '/dev/null', '-oIdentitiesOnly=yes', '-oGlobalKnownHostsFile=/dev/null',
+            '-p', str(port)]
+    new_client = base + ['-oUserKnownHostsFile=' + str(root / 'known-ed')]
+    base += ['-oUserKnownHostsFile=' + str(root / 'known')]
+    auth = ['-oBatchMode=yes', '-i', str(root / 'userkey'), '-l', 'SSH Test']
+    sftp = ['-s', '127.0.0.1', 'sftp']
+    ctrl = root / 'ctrl'
+    active = ctrl / 'ssh_host_rsa.pem'
+    ed = ctrl / 'ssh_host_ed25519.pem'
+    archive = ctrl / 'cryptlib.key.cryptlib'
+    main = ctrl / 'main.ini'
+    original = main.read_bytes()
+    main.write_bytes(original.replace(b'password=TestSystem', b'password=WrongPassword', 1))
+    with listener(root, sbbs, port, ready=False) as (process, log):
+        wait_log(process, log, f'Cannot migrate SSH host key from {ctrl}/cryptlib.key to {active}')
+        assert (ctrl / 'cryptlib.key').read_bytes() == LEGACY.read_bytes()
+        assert not active.exists() and not archive.exists() and not ed.exists()
+    main.write_bytes(original)
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        telnet_port = sock.getsockname()[1]
+    with listener(root, sbbs, port, telnet_port=telnet_port) as (process, log):
+        offset = log.stat().st_size
+        with socket.create_connection(('127.0.0.1', telnet_port), timeout=10) as client:
+            banner = bytearray()
+            while b'Synchronet' not in banner:
+                chunk = client.recv(4096)
+                assert chunk and len(banner) < 65536, 'Missing Telnet banner'
+                banner.extend(chunk)
+            wait_log(process, log, 'Attaching to Node 1', offset)
+        wait_node_idle(process, log, offset)
+        offset = log.stat().st_size
+        with socket.create_connection(('127.0.0.1', port), timeout=10) as client:
+            assert client.makefile('rb').readline(256).startswith(b'SSH-2.0-Synchronet')
+            client.sendall(b'SSH-2.0-OpenSSH-keyscan\r\n')
+            wait_log(process, log, 'peer software version contains a prohibited hyphen', offset)
+        wait_node_idle(process, log, offset)
+
+        assert archive.read_bytes() == LEGACY.read_bytes()
+        assert not (ctrl / 'cryptlib.key').exists()
+        assert active.stat().st_mode & 0o077 == 0
+        assert ed.stat().st_mode & 0o077 == 0
+        ed_pem = ed.read_bytes()
+        assert ed_pem.startswith(b'-----BEGIN ENCRYPTED PRIVATE KEY-----')
+        pub = subprocess.check_output(['openssl', 'pkey', '-in', active, '-passin', 'pass:TestSystem',
+                                       '-pubout', '-outform', 'DER'])
+        assert hashlib.sha256(pub).hexdigest() == SPKI_SHA256
+        offset = log.stat().st_size
+        sftp_version(new_client + auth + ['-c', 'aes256-gcm@openssh.com', '-oStrictHostKeyChecking=accept-new'] + sftp)
+        wait_log(process, log, 'DeuceSSH: Handshake complete:', offset)
+        wait_node_idle(process, log, offset)
+        assert (root / 'known-ed').read_text().split()[1] == 'ssh-ed25519'
+        other = root / 'otherkey'
+        subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', other], check=True)
+        offset = log.stat().st_size
+        sftp_version(base + ['-c', 'aes256-ctr', '-i', str(other)] + auth
+                     + ['-oStrictHostKeyChecking=accept-new', '-oHostKeyAlgorithms=rsa-sha2-512'] + sftp)
+        wait_log(process, log, "SSH public key offer for 'SSH Test': declined", offset)
+        wait_node_idle(process, log, offset)
+        assert (root / 'known').read_text().split()[1] == 'ssh-rsa'
+
+        client_kex = subprocess.check_output(['ssh', '-Q', 'kex'], text=True).splitlines()
+        for kex in ('mlkem768x25519-sha256', 'sntrup761x25519-sha512',
+                    'curve25519-sha256', 'diffie-hellman-group14-sha256'):
+            if kex in client_kex:
+                offset = log.stat().st_size
+                sftp_version(base + auth + ['-oStrictHostKeyChecking=yes', '-oKexAlgorithms=' + kex] + sftp)
+                wait_log(process, log, f'SSH negotiated key exchange {kex}, host key rsa-sha2-', offset)
+                wait_node_idle(process, log, offset)
+
+        # An unused alias and a signed key lead to interactive registration.
+        offset = log.stat().st_size
+        signup = base + ['-oBatchMode=yes', '-i', str(other), '-l', 'New Caller', '-tt', '127.0.0.1']
+        with subprocess.Popen(signup, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              env=dict(os.environ, TERM='xterm')) as shell:
+            try:
+                wait_log(process, log, "'New Caller', starting new user sign-up", offset)
+            finally:
+                shell.terminate()
+                shell.wait(timeout=8)
+        wait_node_idle(process, log, offset)
+
+        # A real BBS shell and two successive SFTP channels share one SSH session.
+        mux = base + auth + ['-S', str(root / 'mux'), '-oStrictHostKeyChecking=yes',
+                             '-oHostKeyAlgorithms=rsa-sha2-256']
+
+        def expect_open_refusal():
+            second = subprocess.run(mux + sftp, input=b'', capture_output=True, timeout=8,
+                                    env=dict(os.environ, LC_ALL='C'))
+            assert second.returncode and b'Session open refused by peer' in second.stderr, second.stderr
+
+        offset = log.stat().st_size
+        with subprocess.Popen(mux + ['-M', '-tt', '127.0.0.1'], env=dict(os.environ, TERM='xterm'),
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as shell:
+            try:
+                assert select.select([shell.stdout], [], [], 10)[0] and shell.stdout.read(1)
+                sftp_version(mux + sftp, after_version=expect_open_refusal)
+                sftp_version(mux + sftp)
+            finally:
+                shell.terminate()
+                shell.wait(timeout=8)
+        wait_node_idle(process, log, offset)
+
+        # With SFTP as the primary channel, refuse another session at open.
+        # The REALPATH in sftp_version then verifies the first channel still works.
+        offset = log.stat().st_size
+        sftp_version(mux + ['-M'] + sftp, after_version=expect_open_refusal)
+        wait_node_idle(process, log, offset)
+
+        # Authenticate without requesting a terminal channel.
+        offset = log.stat().st_size
+        subprocess.run(base + auth + ['-N', '127.0.0.1'], stdin=subprocess.DEVNULL,
+                       capture_output=True, timeout=15)
+        wait_log(process, log, 'SSH [127.0.0.1] TIMEOUT waiting for channel type', offset)
+        wait_node_idle(process, log, offset)
+
+        ask = root / 'askpass'
+        ask.write_text('#!/bin/sh\nsleep "${TEST_PASSWORD_DELAY:-0}"\n'
+                       'if [ -f "$FIRST_PASSWORD" ]; then\n'
+                       '    rm "$FIRST_PASSWORD"\n    echo wrong\nelse\n    echo "$TEST_PASSWORD"\nfi\n')
+        ask.chmod(0o700)
+        env = dict(os.environ, DISPLAY=':test', SSH_ASKPASS=str(ask), SSH_ASKPASS_REQUIRE='force',
+                   TEST_PASSWORD='testpass')
+        password = base + ['-oStrictHostKeyChecking=yes', '-oNumberOfPasswordPrompts=1',
+                           '-oPreferredAuthentications=password']
+        for name, error in [('SSH Test', b'Permission denied'), ('Unknown test', b'subsystem request failed')]:
+            offset = log.stat().st_size
+            denied = subprocess.run(password + ['-l', name] + sftp, input=b'', capture_output=True,
+                                    env=dict(env, TEST_PASSWORD='wrong'), timeout=12)
+            assert denied.returncode and error in denied.stderr, denied.stderr
+            wait_node_idle(process, log, offset)
+
+    timers = 'MaxDumbTermInactivity=2s\nMaxLoginInactivity=9s\nMaxSFTPInactivity=3s\n'
+    with listener(root, sbbs, port, bbs_settings=timers) as (process, log):
+        # Two six-second prompts exceed both the handshake and login timeouts in total.
+        # The first password request resets the login deadline for the second prompt.
+        first = root / 'first-password'
+        first.touch()
+        retry = base + ['-oStrictHostKeyChecking=yes', '-oPreferredAuthentications=password',
+                        '-oNumberOfPasswordPrompts=2', '-l', 'SSH Test'] + sftp
+        offset = log.stat().st_size
+        sftp_version(retry, dict(env, FIRST_PASSWORD=str(first), TEST_PASSWORD_DELAY='6'), login_timeout=20)
+        wait_node_idle(process, log, offset)
+
+        offset = log.stat().st_size
+        idle = subprocess.run(password + ['-l', 'SSH Test'] + sftp, input=b'', capture_output=True,
+                              env=dict(env, TEST_PASSWORD_DELAY='12'), timeout=20)
+        assert idle.returncode, 'idle authentication succeeded'
+        wait_log(process, log, 'SSH session establishment failed:', offset)
+        wait_node_idle(process, log, offset)
+
+        offset = log.stat().st_size
+        with subprocess.Popen(base + auth + sftp, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE) as idle_sftp:
+            try:
+                wait_log(process, log, 'maximum socket inactivity exceeded: 3 seconds', offset)
+            finally:
+                idle_sftp.kill()
+        wait_node_idle(process, log, offset)
+
+    hybrids = ('mlkem768x25519-sha256', 'sntrup761x25519-sha512', 'sntrup761x25519-sha512@openssh.com')
+    curves = ('curve25519-sha256', 'curve25519-sha256@libssh.org')
+    group14 = 'diffie-hellman-group14-sha256'
+    for options, allowed in [('NO_SSH_GROUP14', hybrids + curves),
+                             ('SSH_PQ_KEX_ONLY', hybrids),
+                             ('NO_SSH_GROUP14 | SSH_PQ_KEX_ONLY', hybrids)]:
+        with listener(root, sbbs, port, ssh_options=options) as (process, log):
+            for kex in hybrids + curves + (group14,):
+                if kex not in client_kex:
+                    continue
+                offset = log.stat().st_size
+                command = new_client + auth + ['-oStrictHostKeyChecking=yes', '-oKexAlgorithms=' + kex] + sftp
+                if kex in allowed:
+                    sftp_version(command)
+                    wait_log(process, log, f'SSH negotiated key exchange {kex}, host key ssh-ed25519', offset)
+                else:
+                    denied = subprocess.run(command, input=b'', capture_output=True, timeout=12,
+                                            env=dict(os.environ, LC_ALL='C'))
+                    assert denied.returncode and b'no matching key exchange method' in denied.stderr, denied.stderr
+                wait_node_idle(process, log, offset)
+
+    with listener(root, sbbs, port, ssh_options='NO_SSH_HMAC') as (process, log):
+        trace = root / 'gcm-client.log'
+        command = new_client + auth + ['-oStrictHostKeyChecking=yes']
+        offset = log.stat().st_size
+        sftp_version(command + ['-vv', '-E', str(trace), '-c', 'aes256-gcm@openssh.com'] + sftp)
+        wait_node_idle(process, log, offset)
+        proposal = trace.read_text().split('peer server KEXINIT proposal', 1)[1].splitlines()
+        for direction in ('ctos', 'stoc'):
+            assert f'debug2: ciphers {direction}: AEAD_AES_256_GCM,aes256-gcm@openssh.com' in proposal, proposal
+            assert f'debug2: MACs {direction}: AEAD_AES_256_GCM' in proposal, proposal
+        denied = subprocess.run(command + ['-c', 'aes256-ctr', '-oMACs=hmac-sha2-256'] + sftp,
+                                input=b'', capture_output=True, timeout=12, env=dict(os.environ, LC_ALL='C'))
+        assert denied.returncode and b'no matching cipher' in denied.stderr, denied.stderr
+
+    # An unauthenticated shell runs the fixture login module and hangs up
+    # immediately after queuing its last line. Delay reading the OpenSSH pipe.
+    (root / 'text/menu').mkdir(exist_ok=True)
+    (root / 'text/answer.asc').write_text('Test node\r\n')
+    main.write_text(main.read_text(encoding='latin1').replace('login=login', 'login=testdrain.js'), encoding='latin1')
+    (root / 'mods/testdrain.js').write_text(
+        'log(LOG_INFO, "writing SSH drain fixture");\n'
+        'console.write("begin SSH output");\n'
+        'var block = Array(257).join("0123456789abcdef");\n'
+        'for (var i = 0; i < 1536; ++i) console.write(block);\n'
+        'console.write("final SSH output"); bbs.hangup();\n')
+    with listener(root, sbbs, port, anyauth=True) as (process, log):
+        assert ed.read_bytes() == ed_pem
+        denied = subprocess.run(new_client + ['-oHostKeyAlgorithms=ssh-ed25519',
+                                '-oPreferredAuthentications=none', '-oStrictHostKeyChecking=yes',
+                                '-l', 'SSH Test'] + sftp, capture_output=True, input=b'', timeout=12)
+        assert denied.returncode and b'subsystem request failed' in denied.stderr, denied.stderr
+        wait_node_idle(process, log)
+        offset = log.stat().st_size
+        with subprocess.Popen(base + ['-oPreferredAuthentications=none', '-T', '127.0.0.1'],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as shell:
+            try:
+                wait_log(process, log, 'writing SSH drain fixture')
+                # Let the 6 MiB payload fill the SSH channel window and send queue.
+                time.sleep(4)
+                output = bytearray()
+                while select.select([shell.stdout], [], [], 15)[0]:
+                    chunk = os.read(shell.stdout.fileno(), 65536)
+                    if not chunk:
+                        break
+                    output.extend(chunk)
+                expected = b"begin SSH output" + b"0123456789abcdef" * (256 * 1536) + b"final SSH output"
+                assert expected in output, (len(output), output[-160:])
+                assert shell.wait(timeout=5) == 0, shell.stderr.read()
+            finally:
+                if shell.poll() is None:
+                    shell.kill()
+        wait_node_idle(process, log, offset)
+        session_log = log.read_bytes()[offset:]
+        assert b"!Short socket send" not in session_log and b", 0 short)" in session_log
+    ed.write_bytes(b'damaged host key')
+    with listener(root, sbbs, port, ready=False) as (process, log):
+        wait_log(process, log, f'Cannot load SSH host key {ed}')
+        assert ed.read_bytes() == b'damaged host key'
+    ed.write_bytes(ed_pem)
+    # An older host sharing ctrl can recreate the legacy key after migration.
+    old_key = ctrl / 'cryptlib.key'
+    old_key.write_bytes(LEGACY.read_bytes())
+    active.unlink()
+    old_known = (root / 'known').read_bytes()
+    (root / 'known').unlink()
+    with listener(root, sbbs, port) as (process, log):
+        wait_log(process, log, 'SSH RSA host key: 3072 bits')
+        assert archive.read_bytes() == LEGACY.read_bytes() and ed.read_bytes() == ed_pem
+        sftp_version(base + auth + ['-oStrictHostKeyChecking=accept-new', '-oHostKeyAlgorithms=rsa-sha2-512'] + sftp)
+        assert (root / 'known').read_bytes().split()[2] != old_known.split()[2]
+        assert old_key.read_bytes() == LEGACY.read_bytes()
+
+    # The active RSA PEM remains authoritative even without a migration archive.
+    archive.unlink()
+    rsa_client = base + auth + ['-oStrictHostKeyChecking=yes', '-oHostKeyAlgorithms=rsa-sha2-512'] + sftp
+    with listener(root, sbbs, port):
+        sftp_version(rsa_client)
+        assert old_key.read_bytes() == LEGACY.read_bytes() and not archive.exists()
+
+    # With only Ed25519 installed, a first RSA migration preserves both identities.
+    active.unlink()
+    (root / 'known').write_bytes(old_known)
+    with listener(root, sbbs, port):
+        sftp_version(rsa_client)
+        assert ed.read_bytes() == ed_pem and archive.read_bytes() == LEGACY.read_bytes()
+        assert not old_key.exists()
+
+    # Start with the 3DES-protected 1024-bit host key from Cryptlib 3.4.2.
+    active.unlink()
+    ed.unlink()
+    legacy_342 = ROOT / 'src/xptls/testdata/ssh-rsa-342.p15'
+    archive.unlink()
+    intact = legacy_342.read_bytes()
+    main.write_bytes(original.replace(b'password=TestSystem', b'password=test', 1))
+    (root / 'known').unlink()
+    # Byte 249 is the first octet of this fixture's content-encryption IV.
+    damaged = bytearray(intact)
+    damaged[249] ^= 1
+    old_key.write_bytes(damaged)
+    with listener(root, sbbs, port, ready=False) as (process, log):
+        wait_log(process, log, f'Cannot migrate SSH host key from {old_key} to {active}: verification failed')
+        assert old_key.read_bytes() == damaged and not active.exists() and not archive.exists()
+    old_key.write_bytes(intact)
+    with (ctrl / 'ssh_host_rsa.pem.lock').open('a+b') as key_lock:
+        if sys.platform.startswith('linux'):
+            fcntl.lockf(key_lock, fcntl.LOCK_EX, 1, 0)
+        else:
+            fcntl.flock(key_lock, fcntl.LOCK_EX)
+        with listener(root, sbbs, port, key_lock=key_lock) as (process, log):
+            wait_log(process, log, 'SSH RSA host key is 1024 bits')
+            assert not old_key.exists() and archive.read_bytes() == intact
+            pub = subprocess.check_output(['openssl', 'pkey', '-in', active, '-passin', 'pass:test',
+                                           '-pubout', '-outform', 'DER'])
+            assert hashlib.sha256(pub).hexdigest() == '02bde2ba15c9eca82a6083110952489f0fcfcf27416811030aa827d053e06536'
+            for algo in ('rsa-sha2-256', 'rsa-sha2-512'):
+                offset = log.stat().st_size
+                sftp_version(base + auth + ['-oStrictHostKeyChecking=accept-new', '-oHostKeyAlgorithms=' + algo] + sftp)
+                wait_node_idle(process, log, offset)
+
+    # With only the migration archive left, startup creates both identities.
+    active.unlink()
+    ed.unlink()
+    with listener(root, sbbs, port) as (process, log):
+        wait_log(process, log, 'SSH RSA host key: 3072 bits')
+        wait_log(process, log, 'SSH Ed25519 host key loaded')
+        assert active.is_file() and ed.is_file() and archive.read_bytes() == intact
+    archive.unlink()
+    for existing, missing in ((ed, active), (active, ed)):
+        saved = existing.read_bytes()
+        missing.unlink()
+        existing.write_bytes(b'damaged host key')
+        with listener(root, sbbs, port, ready=False) as (process, log):
+            wait_log(process, log, f'Cannot load SSH host key {existing}')
+            assert not missing.exists()
+        existing.write_bytes(saved)
+        with listener(root, sbbs, port) as (process, log):
+            wait_log(process, log, 'SSH Ed25519 host key loaded')
+            assert existing.read_bytes() == saved and missing.is_file()
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--sbbs', required=True, type=Path)
+    parser.add_argument('--jsexec', required=True, type=Path)
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix='sbbs-ssh-') as directory:
+        root = Path(directory).resolve()
+        create_bbs(root, args.jsexec.resolve())
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1', 0))
+            port = sock.getsockname()[1]
+        exercise(root, args.sbbs.resolve(), port)
+    print('SSH host-key migration, authentication, shell and SFTP checks passed.')

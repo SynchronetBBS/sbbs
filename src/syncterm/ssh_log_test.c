@@ -35,11 +35,22 @@ record_for(dssh_log_level level, dssh_log_source source,
 static void
 test_level_mapping(void)
 {
-	CHECK(ssh_log_level_from_config(LOG_EMERG) == DSSH_LOG_ERROR);
+	CHECK(ssh_log_level_from_config(LOG_EMERG) == DSSH_LOG_CRITICAL);
+	CHECK(ssh_log_level_from_config(LOG_CRIT) == DSSH_LOG_CRITICAL);
 	CHECK(ssh_log_level_from_config(LOG_ERR) == DSSH_LOG_ERROR);
 	CHECK(ssh_log_level_from_config(LOG_WARNING) == DSSH_LOG_WARNING);
 	CHECK(ssh_log_level_from_config(LOG_INFO) == DSSH_LOG_WARNING);
 	CHECK(ssh_log_level_from_config(LOG_DEBUG) == DSSH_LOG_DEBUG);
+
+	protocol_log_reset(LOG_CRIT);
+	struct dssh_log_record record = record_for(DSSH_LOG_CRITICAL,
+	    DSSH_LOG_SOURCE_LIBRARY, "critical", 8);
+	CHECK(ssh_log_append(&record, NULL));
+	record.level = DSSH_LOG_ERROR;
+	CHECK(!ssh_log_append(&record, NULL));
+	char *snapshot = protocol_log_snapshot(NULL);
+	CHECK(snapshot != NULL && strcmp(snapshot, "SSH CRITICAL library: critical\n") == 0);
+	free(snapshot);
 }
 
 static void

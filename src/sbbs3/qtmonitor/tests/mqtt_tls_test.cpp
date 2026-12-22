@@ -16,8 +16,7 @@
 #include <cstring>
 #include <memory>
 
-// RFC 3526 group 5, matching cryptlib's default PSK DH size. Public
-// parameters only; test identities and keys never come from user settings.
+// RFC 3526 group 5 exercises rejection of legacy 1536-bit DH parameters.
 static const QByteArray DhParameters = QByteArrayLiteral(
 	"-----BEGIN DH PARAMETERS-----\n"
 	"MIHHAoHBAP//////////yQ/aoiFowjTExmKLgNwc0SkCTgiKZ8x0Agu+pjsTmyJR\n"
@@ -75,27 +74,30 @@ public:
 		});
 	}
 
-	bool start()
+	bool start(bool legacyDh = false)
 	{
 		m_context.reset(SSL_CTX_new(TLS_server_method()));
 		if (!m_context)
 			return false;
-		SSL_CTX_set_security_level(m_context.get(), 1);
+		SSL_CTX_set_security_level(m_context.get(), legacyDh ? 1 : 2);
 		if (SSL_CTX_set_min_proto_version(m_context.get(), TLS1_2_VERSION) != 1
 		    || SSL_CTX_set_max_proto_version(m_context.get(), TLS1_2_VERSION) != 1
 		    || SSL_CTX_set_cipher_list(m_context.get(), Cipher.toLatin1().constData()) != 1)
 			return false;
-		auto bio = std::unique_ptr<BIO, decltype(&BIO_free)>(
-			BIO_new_mem_buf(DhParameters.constData(), int(DhParameters.size())), BIO_free);
-		if (!bio)
+		if (legacyDh) {
+			auto bio = std::unique_ptr<BIO, decltype(&BIO_free)>(
+				BIO_new_mem_buf(DhParameters.constData(), int(DhParameters.size())), BIO_free);
+			if (!bio)
+				return false;
+			EVP_PKEY *parameters = PEM_read_bio_Parameters(bio.get(), nullptr);
+			if (!parameters)
+				return false;
+			if (SSL_CTX_set0_tmp_dh_pkey(m_context.get(), parameters) != 1) {
+				EVP_PKEY_free(parameters);
+				return false;
+			}
+		} else if (SSL_CTX_set_dh_auto(m_context.get(), 1) != 1)
 			return false;
-		EVP_PKEY *parameters = PEM_read_bio_Parameters(bio.get(), nullptr);
-		if (!parameters)
-			return false;
-		if (SSL_CTX_set0_tmp_dh_pkey(m_context.get(), parameters) != 1) {
-			EVP_PKEY_free(parameters);
-			return false;
-		}
 		SSL_CTX_set_psk_server_callback(m_context.get(),
 			[](SSL *, const char *identity, unsigned char *key, unsigned int maxKeySize) -> unsigned int {
 				if (!identity || Identity != identity || maxKeySize < Key.size())
@@ -123,10 +125,10 @@ private slots:
 		QVERIFY(QSslDiffieHellmanParameters::fromEncoded(DhParameters).isValid());
 	}
 
-	void levelTwoRejectsCryptlibDhSize()
+	void levelTwoRejectsLegacyDhSize()
 	{
 		PskServer server;
-		QVERIFY2(server.start(), ERR_error_string(ERR_peek_last_error(), nullptr));
+		QVERIFY2(server.start(true), ERR_error_string(ERR_peek_last_error(), nullptr));
 		QSslSocket socket;
 		auto config = socket.sslConfiguration();
 		config.setProtocol(QSsl::TlsV1_2);
@@ -170,7 +172,7 @@ private slots:
 		QVERIFY2(socket->isEncrypted() == accepted, qPrintable(socket->errorString()));
 		if (accepted) {
 			QCOMPARE(socket->sslConfiguration().sessionCipher().name(), Cipher);
-			QCOMPARE(socket->sslConfiguration().ephemeralServerKey().length(), 1536);
+			QVERIFY(socket->sslConfiguration().ephemeralServerKey().length() >= 2048);
 		} else {
 			QVERIFY(!errors.isEmpty());
 		}

@@ -12,7 +12,7 @@
 #
 #   2. A subproject-side `botan:` delegation target that recurses
 #      into 3rdp/build to actually build Botan.  Mirrors the
-#      existing `cl:`/`cryptlib:` pattern (Common.gmake ~line 709):
+#      SpiderMonkey build pattern in Common.gmake:
 #      a plain non-phony target so CI can `touch botan` after
 #      extracting a prebuilt archive to suppress the recursion.
 #

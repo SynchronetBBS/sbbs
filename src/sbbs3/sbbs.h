@@ -247,10 +247,6 @@
 
 #endif
 
-#ifdef USE_CRYPTLIB
-#include <cryptlib.h>
-#endif
-
 /* xpdev */
 #ifndef LINK_LIST_THREADSAFE
  #define LINK_LIST_THREADSAFE
@@ -520,12 +516,18 @@ public:
 	char	client_ident[128]{};
 	char	client_ipaddr[INET6_ADDRSTRLEN]{};
 	char	local_addr[INET6_ADDRSTRLEN]{};
-#ifdef USE_CRYPTLIB
-	CRYPT_SESSION	ssh_session=-1;
-#endif
-	int session_channel=-1;
-	int sftp_channel = -1;
+	struct ssh_node *ssh = nullptr;
+	std::atomic<bool> ssh_io_ready{false};
+	bool init_ssh();
+	bool answer_ssh();
+	bool drain_ssh(int timeout);
+	void stop_ssh(bool orderly = false);
+	void free_ssh();
+	int ssh_write(const uint8_t *, size_t);
+	bool write_sftp_channel(const uint8_t *, size_t);
+	int ssh_read(uint8_t *, size_t, bool &activity);
 	sftps_state_t sftp_state = nullptr;
+	user_t sftp_user{}; // Authenticated SFTP principal for paths and access checks.
 	char *sftp_cwd = nullptr;
 #define NUM_SFTP_FILEDES 10
 	sftp_filedescriptor_t sftp_filedes[NUM_SFTP_FILEDES] {};
@@ -554,9 +556,6 @@ public:
 	HANDLE	input_thread=nullptr;
 	pthread_mutex_t	input_thread_mutex;
 	std::atomic<bool> input_thread_mutex_created{false};
-	pthread_mutex_t	ssh_mutex;
-	std::atomic<bool> ssh_mutex_created{false};
-	xpevent_t ssh_active = nullptr;
 
 	#define OUTCOM_RETRY_DELAY		80		// milliseconds
 	int		outcom_max_attempts =	1000;	// 80 seconds
@@ -1317,7 +1316,6 @@ public:
 	const char*	parse_login(const char*);
 
 	/* answer.cpp */
-	bool    set_authresponse(bool activate_ssh);
 	bool	answer();
 
 	/* logon.ccp */
@@ -1370,7 +1368,6 @@ public:
 	int		getnodetopage(int all, int telegram);
 
 	/* main.cpp */
-	void    log_crypt_error_status_sock(int status, const char *action);
 	int		lputs(int level, const char* str);
 	int		lprintf(int level, const char *fmt, ...)
 #if defined(__GNUC__)   // Catch printf-format errors
@@ -1597,7 +1594,7 @@ public:
 		,str_list_t send_strings=NULL, char* client_user_name=NULL, char* server_user_name=NULL, char* term_type=NULL);
 
 	/* sftp.cpp */
-	bool init_sftp(int channel_id);
+	bool init_sftp();
 	bool sftp_end(void);
 
 };
@@ -1692,6 +1689,7 @@ extern "C" {
 	bool				native_executable(scfg_t*, const char* cmdline, int mode);
 
 #ifdef JAVASCRIPT
+	struct xp_tls_ctx;
 
 	typedef struct {
 		const char*		name;
@@ -1774,11 +1772,7 @@ extern "C" {
 													,user_t* user				/* user */
 													,client_t* client			/* client */
 													,SOCKET client_socket		/* client */
-#ifdef USE_CRYPTLIB
-													,CRYPT_CONTEXT session		/* client */
-#else
-													,int unused
-#endif
+													,struct xp_tls_ctx* session  /* client */
 													,js_server_props_t* props	/* server */
 													,JSObject** glob
 													,struct mqtt*
@@ -1832,10 +1826,8 @@ extern "C" {
 	DLLEXPORT bool		js_SetSystemQwkjobHost(JSContext*, JSObject* glob, const qwkjob_host_t*);
 
 	/* js_client.c */
-#ifdef USE_CRYPTLIB
 	DLLEXPORT JSObject* js_CreateClientObject(JSContext* cx, JSObject* parent
-													,const char* name, client_t* client, SOCKET sock, CRYPT_CONTEXT session);
-#endif
+													,const char* name, client_t* client, SOCKET sock, struct xp_tls_ctx* session);
 	/* js_user.c */
 	DLLEXPORT JSObject*	js_CreateUserClass(JSContext* cx, JSObject* parent);
 	DLLEXPORT user_t*	js_GetUserRecord(JSContext* cx, JSObject* obj);
@@ -1869,10 +1861,8 @@ extern "C" {
 
 	/* js_socket.c */
 	DLLEXPORT JSObject* js_CreateSocketClass(JSContext* cx, JSObject* parent);
-#ifdef USE_CRYPTLIB
 	DLLEXPORT JSObject* js_CreateSocketObject(JSContext* cx, JSObject* parent
-													,const char *name, SOCKET sock, CRYPT_CONTEXT session);
-#endif
+													,const char *name, SOCKET sock, struct xp_tls_ctx* session);
 	DLLEXPORT JSObject* js_CreateSocketObjectFromSet(JSContext* cx, JSObject* parent
 													,const char *name, struct xpms_set *set);
 
@@ -1932,6 +1922,7 @@ extern "C" {
 	DLLEXPORT JSObject* js_CreateCryptKeysetClass(JSContext* cx, JSObject* parent);
 
 	/* js_cryptcert.c */
+	JSObject* js_CreateTlsPeerCertificate(JSContext *cx, struct xp_tls_ctx *tls);
 	DLLEXPORT JSObject* js_CreateCryptCertClass(JSContext* cx, JSObject* parent);
 
 	DLLEXPORT JSObject* js_CreateMQTTClass(JSContext*, JSObject* parent);
@@ -1953,7 +1944,8 @@ extern "C" {
 
 	/* ver.cpp */
 	char*	socklib_version(char* str, size_t, const char* winsock_ver);
-	char*	cryptlib_version(char* str, size_t);
+	char*	crypto_lib_version(char* str, size_t);
+	char*	ssh_lib_version(char* str, size_t);
 	char*	archive_lib_version(char* str, size_t);
 	char*	mqtt_lib_version(char* str, size_t);
 

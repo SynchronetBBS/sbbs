@@ -131,7 +131,7 @@ xp_tls_server_credentials_create(xp_tls_server_credentials_t *out,
 	if (status == XP_CRYPTO_OK && count > 1) {
 		/* A configured presentation chain normally omits the self-signed
 		 * root. Check the supplied path up to its last issuer. */
-		struct xp_ca_validation_policy policy = {.allow_partial_chain = true};
+		struct xp_ca_validation_policy policy = {.validation_time = now, .allow_partial_chain = true};
 		status = xp_ca_cert_validate(chain[0],
 			count > 2 ? chain + 1 : NULL, count > 2 ? count - 2 : 0,
 			chain[count - 1], NULL, 0, &policy);
@@ -213,9 +213,20 @@ xp_tls_t
 xp_tls_server_open(SOCKET socket, xp_tls_server_credentials_t credentials,
 	const struct xp_tls_server_config *config)
 {
+	return xp_tls_server_open_ex(socket, credentials, config, NULL);
+}
+
+xp_tls_t
+xp_tls_server_open_ex(SOCKET socket, xp_tls_server_credentials_t credentials,
+	const struct xp_tls_server_config *config, int *status)
+{
 	size_t chain_pem_length = 0;
 	const void *chain_pem = xp_tls_credentials_chain_pem(
 		credentials, &chain_pem_length);
-	return xp_tls_provider_server_open(socket, chain_pem, chain_pem_length,
-		xp_tls_credentials_key(credentials), config);
+	int failure = XP_TLS_ERR;
+	xp_tls_t session = xp_tls_provider_server_open(socket, chain_pem, chain_pem_length,
+		xp_tls_credentials_key(credentials), config, &failure);
+	if (status != NULL)
+		*status = session != NULL ? XP_TLS_OK : failure;
+	return session;
 }

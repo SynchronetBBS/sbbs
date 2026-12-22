@@ -850,7 +850,10 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 	}
 
 	if (strcmp(sp, "CRYPT_LIB") == 0)
-		return cryptlib_version(str, maxlen);
+		return crypto_lib_version(str, maxlen);
+
+	if (strcmp(sp, "SSH_LIB") == 0)
+		return ssh_lib_version(str, maxlen);
 
 	if (strcmp(sp, "ARCHIVE_LIB") == 0)
 		return archive_lib_version(str, maxlen);

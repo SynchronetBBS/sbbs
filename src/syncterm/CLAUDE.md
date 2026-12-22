@@ -11,9 +11,7 @@ SkyPix, PETSCII, ATASCII, Prestel, and Viewdata terminal emulations.
 ## Build
 
 The primary build system is GNU Make (`gmake`) run from this directory.
-A simple `gmake` builds everything. Do NOT use `gmake -jN` — parallel
-gmake builds fail unless cryptlib has already been built, and there is
-no way to test for that in advance.
+A simple `gmake` builds the executable and its dependencies.
 See the `COMPILING` file for full details and cross-compilation options.
 
 CMake is an alternative that supports parallel builds and is faster.

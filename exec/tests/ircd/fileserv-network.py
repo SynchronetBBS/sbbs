@@ -58,7 +58,7 @@ def native(script,role=''):
     assert r.returncode==0,r.stdout+r.stderr
     return r.stdout.strip()
 def metrics():
-    return json.loads(native('var u=new User(system.matchuser("Some User",false));print(JSON.stringify({bytes:u.stats.bytes_downloaded,files:u.stats.files_downloaded,credits:u.security.credits}));'))
+    return json.loads(native('var u=new User(system.matchuser("Some User",false));print(JSON.stringify({bytes:u.stats.bytes_downloaded,files:u.stats.files_downloaded,credits:Number(u.security.credits)+Number(u.security.free_credits)}));'))
 def guest_metrics():
     return json.loads(native('var u=new User(system.matchuser("Public Reader",false));print(JSON.stringify({bytes:u.stats.bytes_downloaded,files:u.stats.files_downloaded}));'))
 def port():
@@ -224,7 +224,7 @@ DNS_Resolver.sockets=[test_dns_socket];
     owner.cmd('ADDRESS RESET','Expected DCC peer address: 127.0.0.1')
     print('PASS IPv6 protected download, TLS, resume, chat and IPv4 IRC session with IPv6 DCC override',flush=True)
     # Certificate availability is checked on accept, never on listener creation.
-    cert=root/'ctrl/ssl.cert';backup=root/'ctrl/ssl.cert.fileserv-test'
+    cert=root/'ctrl/tls.keys';backup=root/'ctrl/tls.keys.fileserv-test'
     cert.rename(backup)
     try:
         n,_=offer(public,'CHAT','SCHAT');broken=socket.create_connection(('127.0.0.1',n),timeout=8)

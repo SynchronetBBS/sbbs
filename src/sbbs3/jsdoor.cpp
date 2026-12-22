@@ -239,7 +239,7 @@ bool DLLCALL js_CreateCommonObjects(JSContext* js_cx
 									, user_t* user                  /* user */
                                     , client_t* client              /* client */
                                     , SOCKET client_socket          /* client */
-                                    , CRYPT_CONTEXT session         /* client */
+                                    , struct xp_tls_ctx* session    /* client */
                                     , js_server_props_t* props      /* server */
                                     , JSObject** glob
                                     , struct mqtt* mqtt

@@ -53,7 +53,7 @@ ifndef WITHOUT_DEUCESSH
  # DeuceSSH ships only a CMake build system.  Build into a per-target
  # directory under $(3RDPODIR) so native and cross-compile builds don't
  # share a CMakeCache.txt (cmake refuses to change toolchain after the
- # first configure).  Matches the cryptlib / mozjs / botan install
+ # first configure).  Matches the mozjs / botan install
  # layout.  The build step is a no-op when libdeucessh.a is already
  # current.
  DEUCESSH_DIR    := $(SRC_ROOT)/ssh
@@ -221,40 +221,12 @@ endif
 # xptls is an independent CMake library, just like DeuceSSH.  It remains
 # present with WITHOUT_CRYPTO because the none backend supplies the APIs used
 # by the normal encrypted-INI write path.
-XPTLS_SRC   := $(SRC_ROOT)/xptls
-XPTLS_BUILD := $(3RDPODIR)/xptls-$(XP_CRYPTO_BACKEND)-build
-XPTLS_LIB   := $(XPTLS_BUILD)/libxptls.a
-XPTLS_CMAKE_BACKEND_ARG := -DCRYPTO_BACKEND=$(CRYPTO_BACKEND) \
-    -DXP_CRYPTO_BACKEND=$(XP_CRYPTO_BACKEND)
-
+include $(SRC_ROOT)/build/xptls.gmake
 CFLAGS += -I$(XPTLS_SRC)
 OBJS += $(MTOBJODIR)$(DIRSEP)ini_crypt$(OFILE)
 EXTRA_LIBS += $(XPTLS_LIB)
 DEPS += $(XPTLS_LIB)
 all: xptls
-
-.PHONY: xptls
-xptls:
-	@echo "Building xptls ($(XP_CRYPTO_BACKEND) backend)"
-	@if [ ! -f $(XPTLS_BUILD)/Makefile ] \
-	    && [ ! -f $(XPTLS_BUILD)/build.ninja ]; then \
-	    PKG_CONFIG_PATH="$(PKG_CONFIG_PATH)" \
-	    cmake -S $(XPTLS_SRC) -B $(XPTLS_BUILD) \
-	        -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
-	        -DXPTLS_BUILD_XPDEV=OFF \
-	        $(XPTLS_CMAKE_BACKEND_ARG) \
-	        $(CMAKE_SUBPROJECT_TOOLCHAIN_ARGS) || exit 1; \
-	fi
-	cmake --build $(XPTLS_BUILD) --target xptls_static
-
-# Make final links wait for the always-current CMake sub-build without
-# copying the provider sources into SyncTERM's own object list.
-$(XPTLS_LIB): xptls
-	@test -f $@
-
-ifeq ($(XP_CRYPTO_BACKEND),Botan)
-xptls: botan
-endif
 
 ifndef WITHOUT_CRYPTO
  OBJS += $(MTOBJODIR)$(DIRSEP)telnets$(OFILE)

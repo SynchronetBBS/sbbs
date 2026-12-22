@@ -167,7 +167,7 @@ static JSClass js_client_class = {
 };
 
 JSObject* js_CreateClientObject(JSContext* cx, JSObject* parent
-                                , const char* name, client_t* client, SOCKET sock, CRYPT_CONTEXT session)
+                                , const char* name, client_t* client, SOCKET sock, struct xp_tls_ctx* session)
 {
 	JSObject* obj;
 
@@ -180,7 +180,8 @@ JSObject* js_CreateClientObject(JSContext* cx, JSObject* parent
 	JS_SetPrivate(cx, obj, client); /* Store a pointer to client_t */
 
 
-	js_CreateSocketObject(cx, obj, "socket", sock, session);
+	if (!js_CreateSocketObject(cx, obj, "socket", sock, session))
+		return NULL;
 
 	return obj;
 }

@@ -277,6 +277,8 @@ bool fcompare(const char* fn1, const char* fn2)
 	FILE* fp1;
 	FILE* fp2;
 	bool  success = true;
+	unsigned char a[4096], b[4096];
+	size_t count;
 
 	if (flength(fn1) != flength(fn2))
 		return false;
@@ -287,10 +289,14 @@ bool fcompare(const char* fn1, const char* fn2)
 		return false;
 	}
 
-	while (!feof(fp1) && success) {
-		if (fgetc(fp1) != fgetc(fp2))
+	do {
+		count = fread(a, 1, sizeof(a), fp1);
+		if (fread(b, 1, sizeof(b), fp2) != count || memcmp(a, b, count) != 0) {
 			success = false;
-	}
+			break;
+		}
+	} while (count == sizeof(a));
+	success = success && feof(fp1) && feof(fp2) && !ferror(fp1) && !ferror(fp2);
 
 	fclose(fp1);
 	fclose(fp2);
@@ -358,7 +364,34 @@ bool nfcopy(const char* src, const char* dest)
 
 /****************************************************************************/
 /****************************************************************************/
-bool backup(const char *fname, int backup_level, bool ren)
+/* The configuration editor already holds an exclusive handle to the source.
+ * Opening it again for the backup would violate Windows sharing rules. */
+static bool copy_locked_backup(FILE *source, const char *path)
+{
+	int fd;
+	char buf[8192];
+	size_t n;
+	bool ok = true;
+
+	if (fseek(source, 0, SEEK_SET) != 0)
+		return false;
+	fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_BINARY, S_IREAD | S_IWRITE);
+	if (fd < 0)
+		return false;
+	while ((n = fread(buf, 1, sizeof(buf), source)) != 0) {
+		if (write(fd, buf, n) != (int)n) {
+			ok = false;
+			break;
+		}
+	}
+	if (close(fd) != 0 || ferror(source))
+		ok = false;
+	if (!ok)
+		unlink(path);
+	return ok;
+}
+
+static bool backup_file(const char *fname, int backup_level, bool ren, FILE *source)
 {
 	char  oldname[MAX_PATH + 1];
 	char  newname[MAX_PATH + 1];
@@ -366,7 +399,7 @@ bool backup(const char *fname, int backup_level, bool ren)
 	int   i;
 	int   len;
 
-	if (flength(fname) < 1)  /* no need to backup a 0-byte (or non-existent) file */
+	if ((source ? filelength(fileno(source)) : flength(fname)) < 1)  /* no need to backup a 0-byte (or non-existent) file */
 		return false;
 
 	if ((ext = strrchr(fname, '.')) == NULL)
@@ -389,7 +422,7 @@ bool backup(const char *fname, int backup_level, bool ren)
 				/* preserve the original time stamp */
 				ut.modtime = fdate(fname);
 
-				if (!nfcopy(fname, newname))
+				if (!(source ? copy_locked_backup(source, newname) : nfcopy(fname, newname)))
 					return false;
 
 				ut.actime = time(NULL);
@@ -403,6 +436,16 @@ bool backup(const char *fname, int backup_level, bool ren)
 	}
 
 	return true;
+}
+
+bool backup(const char *fname, int backup_level, bool ren)
+{
+	return backup_file(fname, backup_level, ren, NULL);
+}
+
+bool backup_open_file(const char *fname, int backup_level, FILE *locked_source)
+{
+	return backup_file(fname, backup_level, false, locked_source);
 }
 
 /****************************************************************************/

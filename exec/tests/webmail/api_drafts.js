@@ -303,12 +303,13 @@ try {
 	refused(call(A(), "draft.save", { id: sd.id, rev: 1, body: "again" }), "notfound", "sent", "save of a sent draft");
 	// a draft claimed by a send under way (another window): "sending",
 	// not a plain notfound, so the page does not offer to keep it as new
-	// (the forced claim's time is its files' time: the clock is real here)
+	// A forced rename has no stored heartbeat. Start the simulated clock at
+	// the timestamp of the finished claim, even on a slow or remote filesystem.
 	var clock_was = clock;
-	clock = time();
 	var busy_d = new_api_draft(A(), { subject: "being sent" });
 	var droot = W.S.user_dir(W.ALICE) + "webmail/drafts/";
 	Kit.assert(file_rename(droot + busy_d.id, droot + busy_d.id + ".sending"), "claim forced");
+	clock = Drafts.claimed(context(), busy_d.id).claimed;
 	refused(call(A(), "draft.get", { id: busy_d.id }), "notfound", "sending", "a draft being sent: get");
 	refused(call(A(), "draft.save", { id: busy_d.id, rev: 1, body: "x" }), "notfound", "sending", "a draft being sent: save");
 	var sg = call(A(), "draft.get", { id: busy_d.id });
@@ -473,10 +474,10 @@ try {
 	Kit.eq(Api.SEND_LIVE, ApiSend.LIVE, "Api.SEND_LIVE is Send.LIVE");
 	(function () {
 		var clock_was = clock;
-		clock = time();	// the claim's file dates are real
 		var yd = new_api_draft(A(), { subject: "young claim" });
 		var droot2 = W.S.user_dir(W.ALICE) + "webmail/drafts/";
 		Kit.assert(file_rename(droot2 + yd.id, droot2 + yd.id + ".sending"), "claim forced");
+		clock = Drafts.claimed(context(), yd.id).claimed;
 		var ev = A();
 		var real = ev.userdata(ALICE);
 		var takes = 0;

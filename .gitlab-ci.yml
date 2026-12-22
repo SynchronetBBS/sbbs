@@ -220,6 +220,16 @@ include:
     - cd src/sbbs3
     - export LD_LIBRARY_PATH=$(realpath *.lib.release)
     - "*.exe.release/jsexec -C -c../../ctrl -r 'exit(0)'"
+    - |
+      scratch=$(mktemp -d)
+      trap 'rm -rf "$scratch"' EXIT
+      cc -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -I. -I../xpdev -I../xptls -I../smblib -I../hash -I../encode \
+        tls_credentials_test.c -L"$LD_LIBRARY_PATH" -lsbbs -o "$scratch/test-migration"
+      "$scratch/test-migration" "$scratch" ../xptls/testdata/tls-ecdsa-chain.p15
+      mkdir "$scratch/password"
+      cc -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -I. -I../xpdev -I../xptls -I../smblib -I../hash -I../encode \
+        password_change_test.c -L"$LD_LIBRARY_PATH" -lsbbs -o "$scratch/test-password"
+      "$scratch/test-password" "$scratch/password" "$(realpath ../xptls/testdata)"
   needs: ["linux-x64 [sbbs]"]
 
 "linux-x64 install":
@@ -364,7 +374,7 @@ include:
   extends: .rules
   script:
     - cd src/sbbs3/msvc.win32.dll.release
-    - $env:PATH = $env:CI_PROJECT_DIR + "\3rdp\win32.release\cryptlib\bin;C:\vcpkg\installed\x86-windows\bin;" + $env:PATH
+    - $env:PATH = "C:\vcpkg\installed\x86-windows\bin;" + $env:PATH
     - ..\msvc.win32.exe.release\jsexec -c../../../ctrl -C exit(0)"
   needs: ["windows-x86 [sbbs]"]
 
@@ -374,7 +384,7 @@ include:
   extends: .rules
   script:
     - cd src/sbbs3/msvc.win32.dll.release
-    - $env:PATH = $env:CI_PROJECT_DIR + "\3rdp\win32.release\cryptlib\bin;C:\vcpkg\installed\x86-windows\bin;" + $env:PATH
+    - $env:PATH = "C:\vcpkg\installed\x86-windows\bin;" + $env:PATH
     - ..\msvc.win32.exe.release\jsexec -c../../../ctrl -C ../../../exec/tests/test.js
   needs: ["windows-x86 [sbbs]"]
 
