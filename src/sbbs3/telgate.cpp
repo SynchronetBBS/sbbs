@@ -361,11 +361,19 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 		}
 	}
 
-	bool last_rx_cr = false; // for TG_NOLF, across reads (#1528)
+	bool    last_rx_cr = false; // for TG_NOLF, across reads (#1528)
+	// Caller input the remote's non-blocking socket hasn't accepted yet: no more
+	// is read until it's sent, but output from the remote keeps flowing (#1529)
+	uchar   pending[sizeof(buf)];
+	ssize_t pending_len = 0;
+	ssize_t pending_sent = 0;
+	time_t  stalled_since = 0;
 	while (online) {
 		if (!(mode & TG_NOCHKTIME))
 			gettimeleft();
-		rd = RingBufRead(&inbuf, buf, sizeof(buf) - 1);
+		rd = 0;
+		if (pending_len == 0)
+			rd = RingBufRead(&inbuf, buf, sizeof(buf) - 1);
 		if (rd) {
 			if (telnet_remote_option[TELNET_BINARY_TX] != TELNET_WILL) {
 				if (*buf == CTRL_CLOSE_BRACKET) {
@@ -406,7 +414,7 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 					if (!(mode & TG_ECHO))
 						l |= K_NOECHO;
 					*buf = '\0';
-					rd = getstr((char*)buf, sizeof(buf) - 1, l);
+					rd = getstr((char*)buf, sizeof(buf) - 3, l);  // room for CRLF
 					if (!rd)
 						continue;
 					SAFECAT(buf, crlf);
@@ -442,19 +450,28 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 			else
 				last_rx_cr = false;
 			if (rd > 0) {
-				for (attempts = 0; attempts < 60 && online; attempts++) /* added retry loop here, Jan-20-2003 */
-				{
-					if ((i = sendsocket(remote_socket, (char*)buf, rd)) >= 0)
-						break;
-					if (SOCKET_ERRNO != EWOULDBLOCK)
-						break;
-					mswait(500);
-				}
-				if (i < 0) {
-					lprintf(LOG_NOTICE, "!TELGATE ERROR %d (%s) sending on socket %d"
-						, SOCKET_ERRNO, socket_strerror(SOCKET_ERRNO), remote_socket);
-					break;
-				}
+				memcpy(pending, buf, rd);
+				pending_len = rd;
+				pending_sent = 0;
+			}
+		}
+		if (pending_sent < pending_len) {
+			i = sendsocket(remote_socket, (char*)pending + pending_sent, pending_len - pending_sent);
+			if (i > 0) {
+				pending_sent += i;
+				stalled_since = 0;
+				if (pending_sent >= pending_len)
+					pending_len = pending_sent = 0;
+			} else if (i < 0 && SOCKET_ERRNO != EWOULDBLOCK) {
+				lprintf(LOG_NOTICE, "!TELGATE ERROR %d (%s) sending on socket %d"
+					, SOCKET_ERRNO, socket_strerror(SOCKET_ERRNO), remote_socket);
+				break;
+			} else if (stalled_since == 0)
+				stalled_since = time(NULL);
+			else if (time(NULL) - stalled_since >= 30) {
+				lprintf(LOG_NOTICE, "Telnet gate timed-out sending %d of %d bytes to %s"
+				        , (int)(pending_len - pending_sent), (int)pending_len, destaddr);
+				break;
 			}
 		}
 		// Receive only as much from the remote as the output buffer can hold:

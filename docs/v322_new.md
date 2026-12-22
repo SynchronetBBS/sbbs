@@ -626,6 +626,8 @@
 - Fix: the RLogin gateway (and a Telnet gateway with `TG_NOLF`) dropped a
   caller's line feed whenever it was the last byte read, e.g. joining two
   lines of a file listing; now only the LF of a CRLF is dropped (#1528)
+- Fix: the Telnet/RLogin gateway lost the rest of a caller's input when
+  the remote host's connection accepted only part of it (#1529)
 - New `NO_EVENT_LOG_FILE` option (SCFG: **Events Thread → Log File**) stops
   writing `data/events*.log` while leaving event output in the server log;
   setting `EventLogLevel` to 0 for this purpose silenced both
