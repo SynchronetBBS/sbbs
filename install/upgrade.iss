@@ -67,7 +67,11 @@ FinishedLabelNoIcons=Setup has finished upgrading [name] on your computer.
 Name: "upgrade_xtrn"; Description: "Programs/scripts (e.g. door games) in the xtrn directory"; GroupDescription: "Upgrade Externals";
 Name: "upgrade_webv4"; Description: "echicken's Synchronet Web UI (ecWebv4) in the webv4 directory"; GroupDescription: "Upgrade Web UI";
 
+[InstallDelete]
+Type: files; Name: "{app}\exec\cl32.dll"
+
 [Files]
+Source: "src\ssh\LICENSE.md"; DestDir: "{app}\docs"; DestName: "DeuceSSH-LICENSE.md"; Flags: ignoreversion
 Source: "src\sbbs3\ctrl\sbbsctrl.exe";                        DestDir: "{app}\exec";  Flags: ignoreversion
 Source: "src\sbbs3\chat\chat.exe";                            DestDir: "{app}\exec";  Flags: ignoreversion
 Source: "src\sbbs3\useredit\useredit.exe";                    DestDir: "{app}\exec";  Flags: ignoreversion
@@ -77,13 +81,9 @@ Source: "src\sbbs3\msvc.win32.dll.{#release}\sbbsexec.dll";   DestDir: "{sys}";
 Source: "src\sbbs3\scfg\msvc.win32.exe.{#release}\scfg.exe";  DestDir: "{app}\exec";  Flags: ignoreversion
 Source: "3rdp\win32.release\nspr\bin\nspr4.dll";       	      DestDir: "{app}\exec";  Flags: ignoreversion
 Source: "3rdp\win32.release\mozjs\bin\mozjs185-1.0.dll";      DestDir: "{app}\exec";  Flags: ignoreversion
-Source: "3rdp\win32.release\cryptlib\bin\cl32.dll";           DestDir: "{app}\exec";  Flags: ignoreversion
 Source: "3rdp\win32.release\libarchive\bin\archive.dll";      DestDir: "{app}\exec";  Flags: ignoreversion
 Source: "3rdp\win32.release\zlib\bin\zlib1.dll";              DestDir: "{app}\exec";  Flags: ignoreversion
 Source: "3rdp\win32.release\mosquitto\bin\mosquitto.dll";     DestDir: "{app}\exec";  Flags: ignoreversion
-; OpenSSL 3 from vcpkg: mosquitto.dll (MQTT TLS) needs both, mail server DKIM needs libcrypto
-Source: "{#vcpkg}\bin\libssl-3.dll";                          DestDir: "{app}\exec";  Flags: ignoreversion
-Source: "{#vcpkg}\bin\libcrypto-3.dll";                       DestDir: "{app}\exec";  Flags: ignoreversion
 ; SQLite for the JavaScript SQLite class (from vcpkg; skipped if a build without SQLite support)
 Source: "{#vcpkg}\bin\sqlite3.dll";                           DestDir: "{app}\exec";  Flags: ignoreversion skipifsourcedoesntexist
 Source: "src\sexpots\{#release}\sexpots.exe";                 DestDir: "{app}\exec";  Flags: ignoreversion

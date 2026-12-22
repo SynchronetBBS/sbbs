@@ -317,25 +317,20 @@ void __fastcall TConfigWizard::NextButtonClick(TObject *Sender)
             scfg.sys_misc&=~SM_USRVDELM;
         }
         scfg.new_install=FALSE;
-        if(!save_cfg(&scfg)) {
-        	Application->MessageBox("Error saving configuration"
-            	,"ERROR",MB_OK|MB_ICONEXCLAMATION);
-        } else {
-			if(strcmp(scfg.sys_pass, SysPass.c_str()) != 0) {
-				char path[MAX_PATH + 1];
-				snprintf(path, sizeof path, "%scryptlib.key", scfg.ctrl_dir);
-				if(fexist(path) && remove(path) != 0)
-					Application->MessageBox(path, "ERROR Removing File"
-						,MB_OK|MB_ICONEXCLAMATION);
-				else {
-					snprintf(path, sizeof path, "%sssl.cert", scfg.ctrl_dir);
-					if(fexist(path) && remove(path) != 0)
-						Application->MessageBox(path, "ERROR Removing File"
-							,MB_OK|MB_ICONEXCLAMATION);
-				}
-			}
-        	refresh_cfg(&scfg);
-		}
+        bool password_changed = strcmp(scfg.sys_pass, SysPass.c_str()) != 0;
+        if(password_changed) {
+            char error[256];
+            if(!change_system_password(&scfg, SysPass.c_str(), error, sizeof(error))) {
+                Application->MessageBox(error, "Error changing system password", MB_OK|MB_ICONEXCLAMATION);
+                return;
+            }
+            SysPass = scfg.sys_pass;
+        }
+        if(!(password_changed ? save_cfg_after_main(&scfg) : save_cfg(&scfg))) {
+            Application->MessageBox("Error saving configuration", "ERROR", MB_OK|MB_ICONEXCLAMATION);
+            return;
+        }
+        refresh_cfg(&scfg);
         Close();
         return;
     }

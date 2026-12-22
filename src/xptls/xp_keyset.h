@@ -67,7 +67,8 @@ DLLEXPORT int xp_keyset_create_identity(
 	const xp_ca_cert_t *chain, size_t count);
 /* Atomically store a private key and optional matching chain. CREATE requires
  * an absent destination. READ_WRITE replaces only the selected label in an
- * existing store. On Unix group_readable publishes mode 0640 (otherwise 0600). */
+ * existing store. Unix replacements retain owner, group and group-read access.
+ * group_readable also grants group read on a new or replaced store. */
 DLLEXPORT int xp_keyset_store_identity(
 	const struct xp_keyset_config *config, const char *label, xp_key_t key,
 	const xp_ca_cert_t *chain, size_t count, bool group_readable);
@@ -75,6 +76,11 @@ DLLEXPORT int xp_keyset_store_identity(
  * verify every labelled key and certificate before returning success. */
 DLLEXPORT int xp_keyset_reencrypt_copy(xp_keyset_t source,
     const struct xp_keyset_config *destination, bool group_readable);
+/* Explicit whole-store recovery. Keep the original at path.before-recovery,
+ * fail if that backup already exists, and atomically replace the active file. */
+DLLEXPORT int xp_keyset_recover_identity(
+	const struct xp_keyset_config *config, const char *label, xp_key_t key,
+	const xp_ca_cert_t *chain, size_t count, bool group_readable);
 /* Borrow the sole private-key label until mutation or close. */
 DLLEXPORT int xp_keyset_sole_key_label(xp_keyset_t set, const char **label);
 /* Import all identities from previous_path into a new store, optionally
@@ -83,6 +89,9 @@ DLLEXPORT int xp_keyset_sole_key_label(xp_keyset_t set, const char **label);
  * existing destination or backup is a conflict. config->mode must be CREATE. */
 DLLEXPORT int xp_keyset_migrate(const struct xp_keyset_config *config,
     const char *previous_path, const char *old_label, const char *new_label);
+/* For shared credentials, retain the Unix owner, group and group-read bit. */
+DLLEXPORT int xp_keyset_migrate_with_permissions(const struct xp_keyset_config *config,
+    const char *previous_path, const char *old_label, const char *new_label, bool preserve_access);
 DLLEXPORT int xp_keyset_close(xp_keyset_t keyset);
 
 DLLEXPORT int xp_keyset_add_private_key(

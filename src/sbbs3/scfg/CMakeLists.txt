@@ -16,6 +16,7 @@ add_executable(scfg
 	scfgxfr2.c
 	scfgchat.c
 	scfgsrch.c
+	../password_change.c
 	../scfgsave.c
 	../scfglib1.c
 	../scfglib2.c
@@ -28,6 +29,11 @@ add_executable(scfg
 )
 target_include_directories(scfg PRIVATE ..)
 double_require_libs(scfg xpdev ciolib uifc smblib)
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR AND NOT TARGET xptls_static)
+	set(XPTLS_ENABLE_P11KIT OFF)
+	add_subdirectory(../../xptls xptls EXCLUDE_FROM_ALL)
+endif()
+target_link_libraries(scfg xptls_static)
 target_compile_definitions(scfg PRIVATE SCFG)
 
 install(TARGETS scfg DESTINATION bin)

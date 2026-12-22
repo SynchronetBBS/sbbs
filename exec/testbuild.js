@@ -139,17 +139,14 @@ var win32_dist
 		"src/sbbs3/useredit/useredit.exe",
 		"3rdp/win32.release/mozjs/bin/*.dll",
 		"3rdp/win32.release/nspr/bin/*.dll",
-		"3rdp/win32.release/cryptlib/bin/*.dll",
 		"3rdp/win32.release/libarchive/bin/*.dll",
 		"3rdp/win32.release/mosquitto/bin/*.dll",
 		"3rdp/win32.release/zlib/bin/*.dll",
 		"s:/sbbs/exec/dosxtrn.exe"
 	];
 
-// vcpkg DLLs: OpenSSL 3 is required by mosquitto.dll (and so sbbs.dll),
-// sqlite3 only by builds with the SQLite class
+// Builds with the SQLite class also use sqlite3 from vcpkg.
 var vcpkg_bin = "c:/vcpkg/installed/x86-windows/bin/";
-win32_dist.push(vcpkg_bin + "libssl-3.dll", vcpkg_bin + "libcrypto-3.dll");
 if(file_exists(vcpkg_bin + "sqlite3.dll"))
 	win32_dist.push(vcpkg_bin + "sqlite3.dll");
 

@@ -15,6 +15,39 @@ PWD	:=	$(shell /bin/pwd)
 SRC_ROOT	?=	${PWD}/..
 include $(SRC_ROOT)/build/Common.gmake
 include extdeps.mk
+include xptls.mk
+
+# SCFG links the same archive as libsbbs. Finish it before the recursive
+# make so parallel builds never run CMake twice in the same build directory.
+.PHONY: scfg
+scfg: | text.h $(XPTLS_LIB)
+	$(MAKE) -C scfg PARENT_XPTLS_LIB="$(abspath $(XPTLS_LIB))"
+
+ifdef WITHOUT_DEUCESSH
+CFLAGS += -DWITHOUT_DEUCESSH
+else
+DSSH_BUILD := $(3RDPODIR)/deucessh-$(DEUCESSH_BACKEND)$(SBBS_BOTAN_SUFFIX)-build
+DSSH_LIB := $(DSSH_BUILD)/libdeucessh.a
+DSSH_SYSTEM_LIBS = $(filter-out %/libdeucessh.a,$(shell PKG_CONFIG_PATH="$(PKG_CONFIG_PATH)" pkg-config --libs $(DSSH_BUILD)/deucessh-static.pc))
+
+.PHONY: deucessh
+deucessh:
+	@PKG_CONFIG_PATH="$(PKG_CONFIG_PATH)" cmake -S $(SRC_ROOT)/ssh -B $(DSSH_BUILD) \
+	    -DCMAKE_BUILD_TYPE=Release -DDEUCESSH_CRYPTO_BACKEND=$(DEUCESSH_BACKEND) \
+	    -DDEUCESSH_BUILD_TESTS=OFF -DDEUCESSH_BUILD_SHARED=OFF \
+	    -DCMAKE_POSITION_INDEPENDENT_CODE=ON $(CMAKE_SUBPROJECT_TOOLCHAIN_ARGS)
+	cmake --build $(DSSH_BUILD) --target deucessh_static
+ifdef USE_VENDORED_BOTAN
+deucessh: botan
+endif
+$(DSSH_LIB): deucessh
+	@test -f $@
+endif
+
+DSSH_SELECTION := $(MTOBJODIR)/deucessh-selection
+$(DSSH_SELECTION): FORCE | $(MTOBJODIR)
+	@echo "$(DSSH_LIB)" | cmp -s - $@ || echo "$(DSSH_LIB)" > $@
+$(MTOBJODIR)/ssh_node$(OFILE) $(MTOBJODIR)/terminal_ssh$(OFILE) $(MTOBJODIR)/ver$(OFILE): $(DSSH_SELECTION)
 
 help:
 	@echo "Synchronet build targets (multiple may be specified):"
@@ -164,15 +197,8 @@ ifeq ($(os),darwin)
  LIB_RPATH := -Wl,$(RPATH),@executable_path,$(RPATH),@executable_path/../$(LIBODIR)
 endif
 
-CFLAGS	+=	$(JS_CFLAGS) $(CRYPT_CFLAGS) $(UIFC-MT_CFLAGS) $(XPDEV-MT_CFLAGS) $(SMBLIB_CFLAGS) $(CIOLIB-MT_CFLAGS) $(ENCODE_CFLAGS) $(HASH_CFLAGS)
+CFLAGS	+=	$(JS_CFLAGS) $(UIFC-MT_CFLAGS) $(XPDEV-MT_CFLAGS) $(SMBLIB_CFLAGS) $(CIOLIB-MT_CFLAGS) $(ENCODE_CFLAGS) $(HASH_CFLAGS)
 CFLAGS	+=	-I../comio
-# DKIM outbound signing needs OpenSSL's EVP for the raw RSA-PKCS#1 signature
-# (Synchronet's servers otherwise use cryptlib only, which can't emit one).  Gate
-# it on libcrypto being available; without it, mail_dkim.c compiles to a no-op stub.
-ifeq ($(shell pkg-config --atleast-version=3.0 libcrypto 2>/dev/null && echo yes),yes)
- CFLAGS	+=	-DDKIM_OPENSSL $(shell pkg-config --cflags libcrypto)
- DKIM_LIBS :=	$(shell pkg-config --libs libcrypto)
-endif
 vpath %.c ../comio
 ifeq ($(os), win32)
 OBJS	+= $(MTOBJODIR)/comio_win32$(OFILE)
@@ -181,43 +207,35 @@ else
 OBJS	+= $(MTOBJODIR)/comio_nix$(OFILE)
 JSDOOR_OBJS	+= $(MTOBJODIR)/comio_nix$(OFILE)
 endif
-LDFLAGS +=	$(UIFC-MT_LDFLAGS) $(XPDEV-MT_LDFLAGS) $(SMBLIB_LDFLAGS) $(ENCODE_LDFLAGS) $(HASH_LDFLAGS) $(CIOLIB-MT_LDFLAGS) $(JS_LDFLAGS) $(CRYPT_LDFLAGS) $(SFTP-MT_LDFLAGS)
-ifneq ($(os),darwin)
- SBBS_EXTRA_LDFLAGS += -Wl,--version-script=sbbs.version
-endif
+LDFLAGS +=	$(UIFC-MT_LDFLAGS) $(XPDEV-MT_LDFLAGS) $(SMBLIB_LDFLAGS) $(ENCODE_LDFLAGS) $(HASH_LDFLAGS) $(CIOLIB-MT_LDFLAGS) $(JS_LDFLAGS) $(SFTP-MT_LDFLAGS)
 
-# Synchronet BBS library Link Rule
-# Depend on the bundled SpiderMonkey and cryptlib library files rather than
-# on the 'js' and 'cl' targets that build them: those never create a file by
-# that name, so as prerequisites they relinked $(SBBS) (and everything linked
-# against it) on every make.  $(JS_LIB) and $(CRYPT_LIB) still run those
-# sub-makes first (build/Common.gmake), and relink only when a library changes.
-$(SBBS): $(if $(JS_DEPS),$(JS_LIB)) $(if $(CRYPT_DEPS),$(CRYPT_LIB)) $(OBJS) $(LIBS) $(EXTRA_SBBS_DEPENDS) $(ENCODE_LIB) $(HASH_LIB) $(SFTPLIB-MT) | $(LIBODIR)
+# Synchronet BBS library
+$(SBBS): $(DSSH_LIB) $(XPTLS_SELECTION) $(XPTLS_LIB) $(if $(JS_DEPS),$(JS_LIB)) $(OBJS) $(LIBS) $(EXTRA_SBBS_DEPENDS) $(ENCODE_LIB) $(HASH_LIB) $(SFTPLIB-MT) | $(LIBODIR)
 	@echo Linking $@
-	$(QUIET)$(MKSHPPLIB) $(LDFLAGS) -o $@ $(OBJS) $(SBBS_LIBS) $(SMBLIB_LIBS) $(LIBS) $(SHLIBOPTS) $(JS_LIBS) $(CRYPT_LIBS) $(ENCODE_LIBS) $(HASH_LIBS) $(XPDEV-MT_LIBS) $(FILE_LIBS) $(SFTP-MT_LIBS) $(SBBS_EXTRA_LDFLAGS)
+	$(QUIET)$(MKSHPPLIB) $(LDFLAGS) -o $@ $(OBJS) $(SBBS_LIBS) $(SMBLIB_LIBS) $(LIBS) $(SHLIBOPTS) $(JS_LIBS) $(DSSH_LIB) $(DSSH_SYSTEM_LIBS) $(XPTLS_LIB) $(XPTLS_LIBS) $(ENCODE_LIBS) $(HASH_LIBS) $(XPDEV-MT_LIBS) $(FILE_LIBS) $(SFTP-MT_LIBS)
 ifeq ($(os), netbsd)
 	paxctl +m $(SBBS)
 endif
 
 # FTP Server Link Rule
-$(FTPSRVR): $(MTOBJODIR)/ftpsrvr.o | $(SBBS)
+$(FTPSRVR): $(MTOBJODIR)/ftpsrvr.o $(XPTLS_SELECTION) $(XPTLS_LIB) | $(SBBS)
 	@echo Linking $@
-	$(QUIET)$(MKSHPPLIB) $(LDFLAGS) $(MTOBJODIR)/ftpsrvr.o $(SHLIBOPTS) $(LIB_RPATH) -o $@ -lsbbs
+	$(QUIET)$(MKSHPPLIB) $(LDFLAGS) $(MTOBJODIR)/ftpsrvr.o $(SHLIBOPTS) $(LIB_RPATH) -o $@ -lsbbs $(XPTLS_LIB) $(XPTLS_LIBS) $(XPDEV-MT_LIBS)
 
 # Mail Server Link Rule
-$(MAILSRVR): $(MAIL_OBJS) | $(SBBS)
+$(MAILSRVR): $(MAIL_OBJS) $(XPTLS_SELECTION) $(XPTLS_LIB) $(ENCODE_LIB) | $(SBBS)
 	@echo Linking $@
-	$(QUIET)$(MKSHPPLIB) $(LDFLAGS) $(MAIL_OBJS) $(SHLIBOPTS) $(LIB_RPATH) -o $@ -lsbbs $(DKIM_LIBS)
+	$(QUIET)$(MKSHPPLIB) $(LDFLAGS) $(MAIL_OBJS) $(SHLIBOPTS) $(LIB_RPATH) -o $@ -lsbbs $(XPTLS_LIB) $(XPTLS_LIBS) $(ENCODE_LIBS) $(XPDEV-MT_LIBS)
 
 # Web Server Link Rule
-$(WEBSRVR): $(WEB_OBJS) | $(SBBS)
+$(WEBSRVR): $(WEB_OBJS) $(XPTLS_SELECTION) $(XPTLS_LIB) | $(SBBS)
 	@echo Linking $@
-	$(QUIET)$(MKSHPPLIB) $(LDFLAGS) $(WEB_OBJS) $(SHLIBOPTS) $(LIB_RPATH) -o $@ $(ENCODE_LIBS) -lsbbs $(XPDEV-MT_LIBS)
+	$(QUIET)$(MKSHPPLIB) $(LDFLAGS) $(WEB_OBJS) $(SHLIBOPTS) $(LIB_RPATH) -o $@ $(ENCODE_LIBS) -lsbbs $(XPTLS_LIB) $(XPTLS_LIBS) $(XPDEV-MT_LIBS)
 
 # Services Link Rule
-$(SERVICES): $(SERVICE_OBJS) | $(SBBS)
+$(SERVICES): $(SERVICE_OBJS) $(XPTLS_SELECTION) $(XPTLS_LIB) | $(SBBS)
 	@echo Linking $@
-	$(QUIET)$(MKSHPPLIB) $(LDFLAGS) $(SERVICE_OBJS) $(SHLIBOPTS) $(LIB_RPATH) -o $@ -lsbbs
+	$(QUIET)$(MKSHPPLIB) $(LDFLAGS) $(SERVICE_OBJS) $(SHLIBOPTS) $(LIB_RPATH) -o $@ -lsbbs $(XPTLS_LIB) $(XPTLS_LIBS)
 
 # Synchronet Console Build Rule
 $(SBBSCON): $(CON_OBJS) $(SBBS) $(FTPSRVR) $(WEBSRVR) $(MAILSRVR) $(SERVICES)
@@ -286,11 +304,11 @@ $(MAKEUSER): $(MAKEUSER_OBJS) | $(EXEODIR)
 ifeq ($(machine),linux.aarch64)
  JSDOOR_LDFLAGS += -no-pie
 endif
-$(JSDOOR): $(JSDOOR_OBJS) $(XPDEV_LIB) $(ENCODE_LIB) $(HASH_LIB) $(CIOLIB-MT) | $(EXEODIR)
+$(JSDOOR): $(XPTLS_SELECTION) $(XPTLS_LIB) $(JSDOOR_OBJS) $(XPDEV_LIB) $(ENCODE_LIB) $(HASH_LIB) $(CIOLIB-MT) | $(EXEODIR)
 	@echo Linking $@
 	echo CIOLIB: $(CIOLIB-MT_LDFLAGS)
 	echo XPDEV: $(XPDEV-MT_LDFLAGS)
-	$(QUIET)$(CXX) $(JS_CFLAGS) $(LDFLAGS) $(MT_LDFLAGS) $(JSDOOR_LDFLAGS) $(CIOLIB-MT_LDFLAGS) $(XPDEV-MT_LDFLAGS) -o $@ $(JSDOOR_OBJS) $(JS_LIBS) $(CRYPT_LIBS) $(UIFC-MT_LIBS) $(CIOLIB-MT_LIBS) $(SMBLIB_LIBS) $(ENCODE_LIBS) $(XPDEV-MT_LIBS) $(HASH_LIBS) $(FILE_LIBS)
+	$(QUIET)$(CXX) $(JS_CFLAGS) $(LDFLAGS) $(MT_LDFLAGS) $(JSDOOR_LDFLAGS) $(CIOLIB-MT_LDFLAGS) $(XPDEV-MT_LDFLAGS) -o $@ $(JSDOOR_OBJS) $(JS_LIBS) $(XPTLS_LIB) $(XPTLS_LIBS) $(UIFC-MT_LIBS) $(CIOLIB-MT_LIBS) $(SMBLIB_LIBS) $(ENCODE_LIBS) $(XPDEV-MT_LIBS) $(HASH_LIBS) $(FILE_LIBS)
 ifeq ($(os), netbsd)
 	paxctl +m $(JSDOOR)
 endif

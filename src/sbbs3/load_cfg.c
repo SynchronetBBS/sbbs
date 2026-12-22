@@ -29,9 +29,6 @@
 #include "text_alias.h"
 #include "readtext.h"
 #include "ini_file.h"
-#if defined(SBBS) && defined(USE_CRYPTLIB)
-	#include "ssl.h"
-#endif
 
 static void prep_cfg(scfg_t* cfg);
 

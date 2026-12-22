@@ -19,83 +19,12 @@
  * Note: If this box doesn't appear square, then you need to fix your tabs.	*
  ****************************************************************************/
 
-#include <stddef.h> // size_t for base64.h
-#include "base64.h"
 #include "sbbs.h"
 #include "termaudio.h"
 #include "telnet.h"
 #include "petdefs.h"
-#include "ssl.h"
 
 extern "C" void client_on(SOCKET sock, client_t* client, BOOL update);
-
-bool
-sbbs_t::set_authresponse(bool activate_ssh)
-{
-	int status;
-
-	lprintf(LOG_DEBUG, "%04d SSH Setting attribute: SESSINFO_AUTHRESPONSE", client_socket.load());
-	status = cryptSetAttribute(ssh_session, CRYPT_SESSINFO_AUTHRESPONSE, activate_ssh);
-	if (cryptStatusError(status)) {
-		log_crypt_error_status_sock(status, "setting auth response");
-		return false;
-	}
-	return true;
-}
-
-static bool
-check_pubkey(scfg_t *cfg, int unum, char *pkey, size_t pksz)
-{
-	// 2048 is enough bytes for anyone!
-	// I would absolutely prefer a getline() here. :(
-	char  path[MAX_PATH + 1];
-	char  keyline[2048 + 1];
-	FILE *sshkeys;
-	char *brkb;
-	char *tok;
-
-	// Obviously not valid...
-	if (pksz < 16)
-		return false;
-	SAFEPRINTF2(path, "%suser/%04d.sshkeys", cfg->data_dir, unum);
-	sshkeys = fopen(path, "rb");
-	if (sshkeys != NULL) {
-		while (fgets(keyline, sizeof(keyline), sshkeys) != NULL) {
-			size_t len = strlen(keyline);
-
-			if (keyline[len - 1] != '\n') {
-				// Ignore the rest of the line...
-				while (keyline[len - 1] != '\n') {
-					lprintf(LOG_ERR, "keyline not large enough for key in %s (or missing newline)\n", path);
-					if (fgets(keyline, sizeof(keyline), sshkeys) == NULL)
-						break;
-					len = strlen(keyline);
-				}
-			}
-			else {
-				tok = strtok_r(keyline, " \t", &brkb);
-				if (tok) {
-					tok = strtok_r(NULL, " \t", &brkb);
-					if (tok) {
-						char pk[2048];
-						int  pklen;
-						pklen = b64_decode(pk, sizeof(pk), tok, 0);
-						if (pklen > 0) {
-							if ((pksz - 4) == (unsigned)pklen) {
-								if (memcmp(&pkey[4], pk, pklen) == 0) {
-									fclose(sshkeys);
-									return true;
-								}
-							}
-						}
-					}
-				}
-			}
-		}
-		fclose(sshkeys);
-	}
-	return false;
-}
 
 // The colors (256 or 16777216) a terminal type name, e.g. "xterm-256color",
 // says the terminal supports (0: the name doesn't say)
@@ -160,9 +89,6 @@ bool sbbs_t::answer()
 {
 	char      str[MAX_PATH + 1], str2[MAX_PATH + 1], c;
 	char      tmp[MAX_PATH];
-	char *    ctmp;
-	char *    pubkey{nullptr};
-	size_t    pubkeysz;
 	char      path[MAX_PATH + 1];
 	int       i, l, in;
 	struct tm tm;
@@ -324,311 +250,44 @@ bool sbbs_t::answer()
 		if (startup->options & BBS_OPT_DEBUG_TELNET)
 			request_telnet_opt(TELNET_DO, TELNET_STATUS);
 	}
-#ifdef USE_CRYPTLIB
 	if (sys_status & SS_SSH) {
-		int  ssh_failed = 0;
-		bool activate_ssh = false;
-
-		tmp[0] = 0;
-		pthread_mutex_lock(&ssh_mutex);
-
-		if (startup->options & BBS_OPT_SSH_ANYAUTH) {
-			lprintf(LOG_DEBUG, "%04d SSH Setting attribute: SESSINFO_ACTIVE", client_socket.load());
-			if (cryptStatusError(i = cryptSetAttribute(ssh_session, CRYPT_SESSINFO_ACTIVE, 1))) {
-				log_crypt_error_status_sock(i, "setting session active");
-				activate_ssh = false;
-				// TODO: Add private key here...
-				if (i == CRYPT_ENVELOPE_RESOURCE) {
-					activate_ssh = set_authresponse(true);
-					lprintf(LOG_DEBUG, "%04d SSH Setting attribute: SESSINFO_ACTIVE", client_socket.load());
-					i = cryptSetAttribute(ssh_session, CRYPT_SESSINFO_ACTIVE, 1);
-					if (cryptStatusError(i)) {
-						log_crypt_error_status_sock(i, "setting session active");
-						activate_ssh = false;
-					}
-					else {
-						SetEvent(ssh_active);
-						lprintf(LOG_DEBUG, "%04d SSH SSH_ANYAUTH allowed presented credential", client_socket.load());
-					}
-				}
-			}
-			else {
-				activate_ssh = true;
-				SetEvent(ssh_active);
-				lprintf(LOG_DEBUG, "%04d SSH SSH_ANYAUTH allowed with no credential", client_socket.load());
-			}
-		}
-		else {
-			for (ssh_failed = 0; ssh_failed < 3; ssh_failed++) {
-				lprintf(LOG_DEBUG, "%04d SSH Setting attribute: SESSINFO_ACTIVE", client_socket.load());
-				if (cryptStatusError(i = cryptSetAttribute(ssh_session, CRYPT_SESSINFO_ACTIVE, 1))) {
-					log_crypt_error_status_sock(i, "setting session active");
-					activate_ssh = false;
-					// TODO: Add private key here...
-					if (i != CRYPT_ENVELOPE_RESOURCE) {
-						break;
-					}
-				}
-				else {
-					SetEvent(ssh_active);
-					break;
-				}
-				free_crypt_attrstr(pubkey);
-				pubkey = nullptr;
-				pubkeysz = 0;
-				ctmp = get_crypt_attribute(ssh_session, CRYPT_SESSINFO_USERNAME);
-				if (ctmp) {
-					SAFECOPY(rlogin_name, parse_login(ctmp));
-					free_crypt_attrstr(ctmp);
-					ctmp = get_crypt_attribute(ssh_session, CRYPT_SESSINFO_PASSWORD);
-					if (ctmp) {
-						SAFECOPY(tmp, ctmp);
-						free_crypt_attrstr(ctmp);
-					}
-					else {
-						free_crypt_attrstr(pubkey);
-						pubkey = get_binary_crypt_attribute(ssh_session, CRYPT_SESSINFO_PUBLICKEY, &pubkeysz);
-					}
-					lprintf(LOG_DEBUG, "%04d SSH login: '%s'", client_socket.load(), rlogin_name);
-				}
-				else {
-					rlogin_name[0] = 0;
-					continue;
-				}
-				int usernum = find_login_id(&cfg, rlogin_name);
-				useron.number = usernum > 0 ? usernum : 0;
-				if (usernum < 0) {
-					lprintf(LOG_ERR, "%04d SSH !ERROR %d looking up user '%s'"
-					        , client_socket.load(), usernum, rlogin_name);
-				}
-				else if (useron.number) {
-					int result = getuserdat(&cfg, &useron);
-					if (result == USER_SUCCESS) {
-						if (pubkey) {
-							if (check_pubkey(&cfg, useron.number, pubkey, pubkeysz)) {
-								SAFECOPY(rlogin_pass, tmp);
-								activate_ssh = set_authresponse(true);
-								lprintf(LOG_DEBUG, "%04d SSH Public key authentication successful", client_socket.load());
-								ssh_failed--;
-							}
-							else {
-								lprintf(LOG_DEBUG, "%04d SSH Public key authentication failed", client_socket.load());
-							}
-						}
-						else {
-							if (stricmp(tmp, useron.pass) == 0) {
-								SAFECOPY(rlogin_pass, tmp);
-								activate_ssh = set_authresponse(true);
-								lprintf(LOG_DEBUG, "%04d SSH password authentication successful", client_socket.load());
-								ssh_failed--;
-							}
-							else if (ssh_failed) {
-								if (cfg.sys_misc & SM_ECHO_PW)
-									llprintf(LOG_NOTICE, "+!", "(%04u)  %-25s  FAILED Password attempt: '%s'"
-									              , useron.number, useron.alias, tmp);
-								else
-									llprintf(LOG_NOTICE, "+!", "(%04u)  %-25s  FAILED Password attempt"
-									              , useron.number, useron.alias);
-								badlogin(useron.alias, tmp);
-								useron.number = 0;
-							}
-						}
-					}
-					else {
-						lprintf(LOG_ERR, "%04d SSH !ERROR %d reading user data for '%s'"
-						        , client_socket.load(), result, rlogin_name);
-						useron.number = 0;
-					}
-				}
-				else {
-					if (cfg.sys_misc & SM_ECHO_PW)
-						lprintf(LOG_NOTICE, "%04d SSH !UNKNOWN USER: '%s' (password: %s)", client_socket.load(), rlogin_name, truncsp(tmp));
-					else
-						lprintf(LOG_NOTICE, "%04d SSH !UNKNOWN USER: '%s'", client_socket.load(), rlogin_name);
-					badlogin(rlogin_name, tmp);
-					// Enable SSH so we can create a new user...
-					activate_ssh = set_authresponse(true);
-				}
-				if (pubkey) {
-					free_crypt_attrstr(pubkey);
-					pubkey = nullptr;
-				}
-				if (!activate_ssh)
-					set_authresponse(false);
-			}
-		}
-		if (activate_ssh) {
-			int  cid;
-			char tname[1024];
-			int  tnamelen;
-
-			ssh_failed = 0;
-			// Check the channel ID and name...
-			if (cryptStatusOK(i = cryptGetAttribute(ssh_session, CRYPT_SESSINFO_SSH_CHANNEL, &cid))) {
-				unsigned waits = 0;
-				term_output_disabled = true;
-				do {
-					tnamelen = 0;
-					i = cryptSetAttribute(ssh_session, CRYPT_SESSINFO_SSH_CHANNEL, cid);
-					log_crypt_error_status_sock(i, "setting channel id");
-					if (cryptStatusOK(i)) {
-						i = cryptGetAttributeString(ssh_session, CRYPT_SESSINFO_SSH_CHANNEL_TYPE, tname, &tnamelen);
-						log_crypt_error_status_sock(i, "getting channel type");
-					}
-					if (cryptStatusError(i)) {
-						activate_ssh = false;
-						break;
-					}
-					if (tnamelen == 7 && strnicmp(tname, "session", 7) == 0) {
-						pthread_mutex_unlock(&ssh_mutex);
-						/* TODO: If there's some sort of answer timeout setting,
-						 *       it would make sense to use it here... other places
-						 *       appear to use arbitrary inter-character timeouts
-						 *       I'll just use a five second interpacket gap for now.
-						 */
-						if (waits == 0)
-							lprintf(LOG_DEBUG, "%04d SSH [%s] waiting for channel type.", client_socket.load(), client_ipaddr);
-						waits++;
-						SLEEP(10);
-						waits++;
-						if (waits > 500) {
-							lprintf(LOG_INFO, "%04d SSH [%s] TIMEOUT waiting for channel type.", client_socket.load(), client_ipaddr);
-							activate_ssh = false;
-							pthread_mutex_lock(&ssh_mutex);
-							break;
-						}
-						pthread_mutex_lock(&ssh_mutex);
-						continue;
-					}
-					else if (tnamelen == 5 && strnicmp(tname, "shell", 5) == 0) {
-						term_output_disabled = false;
-						session_channel = cid;
-					}
-					else if (tnamelen == 9 && strncmp(tname, "subsystem", 9) == 0) {
-						i = cryptGetAttributeString(ssh_session, CRYPT_SESSINFO_SSH_CHANNEL_ARG1, tname, &tnamelen);
-						log_crypt_error_status_sock(i, "getting subsystem argument");
-						if (cryptStatusError(i)) {
-							activate_ssh = false;
-							break;
-						}
-						if (((startup->options & (BBS_OPT_ALLOW_SFTP | BBS_OPT_SSH_ANYAUTH)) == BBS_OPT_ALLOW_SFTP) && tnamelen == 4 && strncmp(tname, "sftp", 4) == 0) {
-							if (useron.number && !user_is_active(&useron)) {
-								lprintf(LOG_NOTICE, "%04d SFTP !DELETED or INACTIVE user #%u, disconnecting."
-								        , client_socket.load(), useron.number);
-								badlogin(useron.alias, /* passwd: */ NULL, "SSH", &client_addr, /* delay: */ false);
-								useron.number = 0;
-								activate_ssh = false;
-							}
-							else if (useron.number) {
-								activate_ssh = init_sftp(cid);
-								term->cols = 0;
-								term->rows = 0;
-								SAFECOPY(terminal, "sftp");
-								term->mouse_mode = MOUSE_MODE_OFF;
-								autoterm = 0;
-								sys_status |= SS_USERON;
-								SAFECOPY(client.protocol, "SFTP");
-								SAFECOPY(client.user, useron.alias);
-								client.usernum = useron.number;
-								client_on(client_socket, &client, /* update: */ TRUE);
-								SAFECOPY(connection, client.protocol);
-								if (getnodedat(cfg.node_num, &thisnode, true)) {
-									if ((useron.exempt & UEXEMPT_QUIET_NODE && useron.misc & QUIET))
-										thisnode.status = NODE_QUIET;
-									else
-										thisnode.status = NODE_INUSE;
-									thisnode.action = NODE_XFER;
-									thisnode.connection = NODE_CONNECTION_SFTP;
-									thisnode.useron = useron.number;
-									putnodedat(cfg.node_num, &thisnode);
-								}
-								SAFECOPY(useron.connection, connection);
-								SAFECOPY(useron.ipaddr, client_ipaddr);
-								SAFECOPY(useron.host, client_name);
-								useron.logons++;
-								putuserdat(&useron);
-								llprintf("++", "(%04u)  %-25s  %s Logon"
-								         , useron.number, useron.alias, client.protocol);
-								max_socket_inactivity = startup->max_sftp_inactivity;
-							}
-							else {
-								lprintf(LOG_NOTICE, "%04d Trying to create new user over sftp, disconnecting.", client_socket.load());
-								badlogin(rlogin_name, rlogin_pass, "SSH", &client_addr, /* delay: */ false);
-								activate_ssh = false;
-							}
-						}
-						else {
-							lprintf(LOG_NOTICE, "%04d SSH [%s] active channel subsystem '%.*s' is not 'sftp' (or SFTP not allowed), disconnecting.", client_socket.load(), client_ipaddr, tnamelen, tname);
-							badlogin(rlogin_name, rlogin_pass, "SSH", &client_addr, /* delay: */ false);
-							// Fail because there's no session.
-							activate_ssh = false;
-						}
-					}
-					else {
-						lprintf(LOG_NOTICE, "%04d SSH [%s] active channel '%.*s' is not 'session' or 'subsystem', disconnecting.", client_socket.load(), client_ipaddr, tnamelen, tname);
-						badlogin(rlogin_name, rlogin_pass, "SSH", &client_addr, /* delay: */ false);
-						// Fail because there's no session.
-						activate_ssh = false;
-					}
-					break;
-				} while (1);
-			}
-			else {
-				log_crypt_error_status_sock(i, "getting channel id");
-				if (i == CRYPT_ERROR_PERMISSION)
-					lprintf(LOG_CRIT, "!Your cryptlib build is obsolete, please update");
-				activate_ssh = false;
-			}
-		}
-		if (activate_ssh) {
-			if (cryptStatusError(i = cryptSetAttribute(ssh_session, CRYPT_PROPERTY_OWNER, CRYPT_UNUSED))) {
-				log_crypt_error_status_sock(i, "clearing owner");
-				activate_ssh = false;
-			}
-		}
-		if (!activate_ssh) {
-			int status;
-			lprintf(LOG_NOTICE, "%04d SSH [%s] session establishment failed", client_socket.load(), client_ipaddr);
-			if (cryptStatusError(status = cryptDestroySession(ssh_session))) {
-				lprintf(LOG_ERR, "%04d SSH ERROR %d destroying Cryptlib Session %d from %s line %d"
-				        , client_socket.load(), status, ssh_session, __FILE__, __LINE__);
-			}
-			ssh_mode = false;
-			pthread_mutex_unlock(&ssh_mutex);
+		if (!answer_ssh()) {
 			useron.number = 0;
+			stop_ssh();
 			return false;
 		}
-
-		if (cryptStatusOK(cryptGetAttribute(ssh_session, CRYPT_SESSINFO_SSH_CHANNEL_WIDTH, &l)) && l > 0) {
-			if (l >= TERM_COLS_MIN && l <= TERM_COLS_MAX) {
-				term->cols = l;
-				lprintf(LOG_DEBUG, "%04d SSH [%s] width %d", client_socket.load(), client.addr, term->cols);
+		if (term_output_disabled) {
+			term->cols = 0;
+			term->rows = 0;
+			SAFECOPY(terminal, "sftp");
+			term->mouse_mode = MOUSE_MODE_OFF;
+			autoterm = 0;
+			sys_status |= SS_USERON;
+			SAFECOPY(client.protocol, "SFTP");
+			SAFECOPY(client.user, useron.alias);
+			client.usernum = useron.number;
+			client_on(client_socket, &client, /* update: */ TRUE);
+			SAFECOPY(connection, client.protocol);
+			if (getnodedat(cfg.node_num, &thisnode, true)) {
+				if ((useron.exempt & UEXEMPT_QUIET_NODE && useron.misc & QUIET))
+					thisnode.status = NODE_QUIET;
+				else
+					thisnode.status = NODE_INUSE;
+				thisnode.action = NODE_XFER;
+				thisnode.connection = NODE_CONNECTION_SFTP;
+				thisnode.useron = useron.number;
+				putnodedat(cfg.node_num, &thisnode);
 			}
-			else
-				lprintf(LOG_DEBUG, "%04d SSH [%s] ignoring out-of-range width %d", client_socket.load(), client.addr, l);
+			SAFECOPY(useron.connection, connection);
+			SAFECOPY(useron.ipaddr, client_ipaddr);
+			SAFECOPY(useron.host, client_name);
+			useron.logons++;
+			putuserdat(&useron);
+			llprintf("++", "(%04u)  %-25s  %s Logon"
+			         , useron.number, useron.alias, client.protocol);
+			max_socket_inactivity = startup->max_sftp_inactivity;
 		}
-		if (cryptStatusOK(cryptGetAttribute(ssh_session, CRYPT_SESSINFO_SSH_CHANNEL_HEIGHT, &l)) && l > 0) {
-			if (l >= TERM_ROWS_MIN && l <= TERM_ROWS_MAX) {
-				term->rows = l;
-				lprintf(LOG_DEBUG, "%04d SSH [%s] height %d", client_socket.load(), client.addr, term->rows);
-			}
-			else
-				lprintf(LOG_DEBUG, "%04d SSH [%s] ignoring out-of-range height %d", client_socket.load(), client.addr, l);
-		}
-		// cryptGetAttributeString() does not take a destination size.
-		size_t ssh_terminal_length = 0;
-		char* ssh_terminal = get_binary_crypt_attribute(ssh_session, CRYPT_SESSINFO_SSH_CHANNEL_TERMINAL, &ssh_terminal_length);
-		if (ssh_terminal != nullptr && ssh_terminal_length > 0) {
-			SAFECOPY(terminal, ssh_terminal);
-			lprintf(LOG_DEBUG, "%04d SSH [%s] term: %s", client_socket.load(), client.addr, terminal);
-		}
-		free_crypt_attrstr(ssh_terminal);
-		pthread_mutex_unlock(&ssh_mutex);
-
-		/*
-		 * Just wait here until there's a session... this seems fine.
-		 */
-
+		ssh_io_ready = true;
 		if (!term_output_disabled) {
 			if (user_is_sysop(&useron) && (cfg.sys_misc & SM_SYSPASSLOGIN) && (cfg.sys_misc & SM_R_SYSOP)) {
 				rioctl(IOFI);       /* flush input buffer */
@@ -641,7 +300,6 @@ bool sbbs_t::answer()
 			}
 		}
 	}
-#endif
 
 	/* Detect terminal type */
 	if (!term_output_disabled) {
@@ -891,7 +549,7 @@ bool sbbs_t::answer()
 		}
 
 		/* AutoLogon via IP or Caller ID here */
-		if (!useron.number && !(sys_status & SS_RLOGIN)
+		if (!useron.number && !(sys_status & (SS_RLOGIN | SS_SSH))
 		    && (startup->options & BBS_OPT_AUTO_LOGON) && client_ipaddr[0]) {
 			useron.number = finduserstr(0, USER_IPADDR, client_ipaddr);
 			if (useron.number) {

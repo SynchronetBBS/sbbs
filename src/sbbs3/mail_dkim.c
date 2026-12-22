@@ -1,38 +1,25 @@
 /* mail_dkim.c: DKIM (RFC 6376) outbound signing for the Synchronet mail server.
  *
- * Relaxed/relaxed, rsa-sha256.  Functional only when built with DKIM_OPENSSL
- * (OpenSSL/libcrypto present); otherwise the public entry points are stubs.
+ * Relaxed/relaxed, rsa-sha256, using the configured xptls provider.
  * See mail_dkim.h for the API and the rationale for the two-pass body hashing.
  */
 
 #include "mail_dkim.h"
 
+#include <ctype.h>
+#include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "base64.h"
+#include "xp_digest.h"
+#include "xp_sign.h"
+
 bool dkim_available(void)
 {
-#ifdef DKIM_OPENSSL
-	return true;
-#else
-	return false;
-#endif
+	return xp_digest_size(XP_DIGEST_SHA256) == 32;
 }
-
-#ifdef DKIM_OPENSSL
-
-#include <ctype.h>
-#include <stdarg.h>
-#include <stdio.h>
-
-#include <openssl/bio.h>
-#include <openssl/evp.h>
-#include <openssl/pem.h>
-#include <openssl/rsa.h>
-
-/* Hashing and base64 use OpenSSL's EVP here (the module is already OpenSSL-only):
- * this avoids a SHA256_CTX type clash between Synchronet's sha256.h and
- * <openssl/sha.h> and keeps mail_dkim self-contained on libcrypto. */
 
 /* ---------------------------------------------------------------- membuf */
 
@@ -50,10 +37,17 @@ static bool mb_reserve(membuf_t* m, size_t extra)
 {
 	if (m->err)
 		return false;
-	if (m->len + extra + 1 > m->cap) {
-		size_t nc = m->cap ? m->cap : 256;
-		while (nc < m->len + extra + 1)
-			nc *= 2;
+	if (extra >= SIZE_MAX - m->len) {
+		m->err = true;
+		return false;
+	}
+	size_t required = m->len + extra + 1;
+	if (required > m->cap) {
+		size_t nc = m->cap <= SIZE_MAX / 2 ? m->cap * 2 : m->cap;
+		if (nc < 256)
+			nc = 256;
+		if (nc < required)
+			nc = required;
 		char*  nb = (char*)realloc(m->buf, nc);
 		if (nb == NULL) { m->err = true; return false; }
 		m->buf = nb;
@@ -73,17 +67,6 @@ static void mb_append(membuf_t* m, const void* d, size_t n)
 
 static void mb_puts(membuf_t* m, const char* s) { mb_append(m, s, strlen(s)); }
 static void mb_putc(membuf_t* m, char c)        { mb_append(m, &c, 1); }
-
-static void mb_printf(membuf_t* m, const char* fmt, ...)
-{
-	char    tmp[512];
-	va_list ap;
-	va_start(ap, fmt);
-	int     n = vsnprintf(tmp, sizeof tmp, fmt, ap);
-	va_end(ap);
-	if (n > 0)
-		mb_append(m, tmp, (size_t)n);
-}
 
 /* -------------------------------------------- relaxed header canon (RFC 6376) */
 
@@ -128,7 +111,8 @@ static void append_canon_header(membuf_t* mb, const char* field, bool crlf)
 /* --------------------------------------------------------------- bodyhash */
 
 struct dkim_bodyhash {
-	EVP_MD_CTX* md;
+	xp_digest_t md;
+	bool failed;
 	bool wsp;           /* WSP pending in current line */
 	size_t crlf;        /* deferred CRLFs (trailing-empty-line handling) */
 	bool any;           /* any content hashed */
@@ -139,9 +123,8 @@ dkim_bodyhash_t* dkim_bodyhash_new(void)
 	dkim_bodyhash_t* bh = (dkim_bodyhash_t*)calloc(1, sizeof(*bh));
 	if (bh == NULL)
 		return NULL;
-	bh->md = EVP_MD_CTX_new();
-	if (bh->md == NULL || EVP_DigestInit_ex(bh->md, EVP_sha256(), NULL) != 1) {
-		EVP_MD_CTX_free(bh->md);
+	bh->md = xp_digest_create(XP_DIGEST_SHA256);
+	if (bh->md == NULL) {
 		free(bh);
 		return NULL;
 	}
@@ -151,7 +134,7 @@ dkim_bodyhash_t* dkim_bodyhash_new(void)
 void dkim_bodyhash_update(dkim_bodyhash_t* bh, const void* data, size_t len)
 {
 	const unsigned char* p = (const unsigned char*)data;
-	for (size_t i = 0; i < len; i++) {
+	for (size_t i = 0; i < len && !bh->failed; i++) {
 		unsigned char c = p[i];
 		if (c == '\r')                  /* normalize line endings: drop CR */
 			continue;
@@ -166,39 +149,48 @@ void dkim_bodyhash_update(dkim_bodyhash_t* bh, const void* data, size_t len)
 		}
 		/* content char: flush deferred CRLFs (real lines follow), then WSP */
 		while (bh->crlf > 0) {
-			EVP_DigestUpdate(bh->md, "\r\n", 2);
+			if (xp_digest_update(bh->md, "\r\n", 2) != 0) {
+				bh->failed = true;
+				return;
+			}
 			bh->crlf--;
 		}
 		if (bh->wsp) {
-			EVP_DigestUpdate(bh->md, " ", 1);
+			if (xp_digest_update(bh->md, " ", 1) != 0) {
+				bh->failed = true;
+				return;
+			}
 			bh->wsp = false;
 		}
-		EVP_DigestUpdate(bh->md, &c, 1);
+		size_t start = i;
+		while (i + 1 < len && p[i + 1] != '\r' && p[i + 1] != '\n'
+		    && p[i + 1] != ' ' && p[i + 1] != '\t')
+			i++;
+		bh->failed = xp_digest_update(bh->md, p + start, i - start + 1) != 0;
 		bh->any = true;
 	}
 }
 
 bool dkim_bodyhash_final(dkim_bodyhash_t* bh, char* out, size_t outsz)
 {
-	unsigned char digest[EVP_MAX_MD_SIZE];
-	unsigned int  dlen = 0;
+	unsigned char digest[32];
+	size_t dlen = sizeof digest;
 
 	/* a non-empty body ends with exactly one CRLF; trailing empty lines and a
 	 * wholly-empty body contribute nothing (relaxed body canonicalization) */
-	if (bh->any)
-		EVP_DigestUpdate(bh->md, "\r\n", 2);
-	if (EVP_DigestFinal_ex(bh->md, digest, &dlen) != 1)
+	if (bh->failed || (bh->any && xp_digest_update(bh->md, "\r\n", 2) != 0))
+		return false;
+	if (xp_digest_final(bh->md, digest, &dlen) != 0 || dlen != sizeof digest)
 		return false;
 	if (outsz < (size_t)(4 * ((dlen + 2) / 3) + 1))
 		return false;
-	EVP_EncodeBlock((unsigned char*)out, digest, (int)dlen);
-	return true;
+	return b64_encode(out, outsz, (const char*)digest, dlen) > 0;
 }
 
 void dkim_bodyhash_free(dkim_bodyhash_t* bh)
 {
 	if (bh != NULL) {
-		EVP_MD_CTX_free(bh->md);
+		xp_digest_free(bh->md);
 		free(bh);
 	}
 }
@@ -249,7 +241,7 @@ void dkim_headers_free(dkim_headers_t* h)
 /* ----------------------------------------------------------------- signer */
 
 struct dkim_signer {
-	EVP_PKEY* key;
+	xp_key_t key;
 	char* domain;
 	char* selector;
 };
@@ -260,52 +252,18 @@ dkim_signer_t* dkim_signer_open(const char* domain, const char* selector, const 
 	    || keyfile == NULL || *keyfile == '\0')
 		return NULL;
 
-	/* Read the PEM key with our own C runtime and parse it from an in-memory BIO
-	 * rather than passing a FILE* into libcrypto.  On Windows the OpenSSL DLL has
-	 * its own CRT, and handing it a FILE* from this module requires the OpenSSL
-	 * "applink" shim (else it fatally aborts with "no OPENSSL_Applink").  Going
-	 * through a memory BIO avoids the CRT boundary entirely and is portable. */
-	FILE* fp = fopen(keyfile, "rb");
-	if (fp == NULL)
+	xp_key_t key = NULL;
+	if (xp_key_load_private_pem_file(&key, keyfile, NULL) != XP_CRYPTO_OK)
 		return NULL;
-	if (fseek(fp, 0, SEEK_END) != 0) {
-		fclose(fp);
-		return NULL;
-	}
-	long  sz = ftell(fp);       /* long: stdio API return type */
-	if (sz <= 0 || fseek(fp, 0, SEEK_SET) != 0) {
-		fclose(fp);
-		return NULL;
-	}
-	char* pem = (char*)malloc((size_t)sz);
-	if (pem == NULL) {
-		fclose(fp);
-		return NULL;
-	}
-	size_t got = fread(pem, 1, (size_t)sz, fp);
-	fclose(fp);
-	if (got != (size_t)sz) {
-		free(pem);
-		return NULL;
-	}
-	BIO* bio = BIO_new_mem_buf(pem, (int)got);
-	if (bio == NULL) {
-		free(pem);
-		return NULL;
-	}
-	EVP_PKEY* key = PEM_read_bio_PrivateKey(bio, NULL, NULL, NULL);
-	BIO_free(bio);
-	free(pem);
-	if (key == NULL)
-		return NULL;
-	if (!EVP_PKEY_is_a(key, "RSA")) {
-		EVP_PKEY_free(key);
+	struct xp_key_info info;
+	if (xp_key_get_info(key, &info) != XP_CRYPTO_OK || info.spec.algorithm != XP_KEY_RSA) {
+		xp_key_release(key);
 		return NULL;
 	}
 
 	dkim_signer_t* s = (dkim_signer_t*)calloc(1, sizeof(*s));
 	if (s == NULL) {
-		EVP_PKEY_free(key);
+		xp_key_release(key);
 		return NULL;
 	}
 	s->key = key;
@@ -323,47 +281,16 @@ void dkim_signer_close(dkim_signer_t* s)
 	if (s == NULL)
 		return;
 	if (s->key != NULL)
-		EVP_PKEY_free(s->key);
+		xp_key_release(s->key);
 	free(s->domain);
 	free(s->selector);
 	free(s);
 }
 
-/* RSASSA-PKCS1-v1_5 over SHA-256 of 'data' -> malloc'd raw signature */
-static bool rsa_sha256_sign(EVP_PKEY* key, const void* data, size_t len,
-                            unsigned char** sig, size_t* siglen)
-{
-	EVP_MD_CTX*   md = EVP_MD_CTX_new();
-	EVP_PKEY_CTX* pctx = NULL;
-	bool          ok = false;
-
-	*sig = NULL;
-	if (md == NULL)
-		return false;
-	if (EVP_DigestSignInit(md, &pctx, EVP_sha256(), NULL, key) != 1)
-		goto done;
-	if (EVP_PKEY_CTX_set_rsa_padding(pctx, RSA_PKCS1_PADDING) != 1)
-		goto done;
-	if (EVP_DigestSign(md, NULL, siglen, (const unsigned char*)data, len) != 1)
-		goto done;
-	*sig = (unsigned char*)malloc(*siglen);
-	if (*sig == NULL)
-		goto done;
-	if (EVP_DigestSign(md, *sig, siglen, (const unsigned char*)data, len) != 1) {
-		free(*sig);
-		*sig = NULL;
-		goto done;
-	}
-	ok = true;
-done:
-	EVP_MD_CTX_free(md);
-	return ok;
-}
-
 bool dkim_sign(dkim_signer_t* s, const dkim_headers_t* h, const char* bh, time_t when,
                char* out, size_t outsz)
 {
-	if (s == NULL || h == NULL || bh == NULL || h->hlist.len == 0)
+	if (s == NULL || h == NULL || bh == NULL || h->hlist.len == 0 || h->canon.err || h->hlist.err)
 		return false;
 
 	/* Build the header text up to and including "b=" exactly as it will be
@@ -372,9 +299,16 @@ bool dkim_sign(dkim_signer_t* s, const dkim_headers_t* h, const char* bh, time_t
 	membuf_t hdr;
 	mb_init(&hdr);
 	mb_puts(&hdr, "DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;\r\n\t");
-	mb_printf(&hdr, "d=%s; s=%s;", s->domain, s->selector);
-	if (when != 0)
-		mb_printf(&hdr, " t=%lld;", (long long)when);
+	mb_puts(&hdr, "d=");
+	mb_puts(&hdr, s->domain);
+	mb_puts(&hdr, "; s=");
+	mb_puts(&hdr, s->selector);
+	mb_putc(&hdr, ';');
+	if (when != 0) {
+		char timestamp[32];
+		snprintf(timestamp, sizeof timestamp, " t=%lld;", (long long)when);
+		mb_puts(&hdr, timestamp);
+	}
 	mb_puts(&hdr, "\r\n\th=");
 	mb_append(&hdr, h->hlist.buf, h->hlist.len);
 	mb_puts(&hdr, ";\r\n\tbh=");
@@ -386,7 +320,8 @@ bool dkim_sign(dkim_signer_t* s, const dkim_headers_t* h, const char* bh, time_t
 	membuf_t signin;
 	mb_init(&signin);
 	mb_append(&signin, h->canon.buf, h->canon.len);
-	append_canon_header(&signin, hdr.buf, /*crlf*/ false);
+	if (!hdr.err)
+		append_canon_header(&signin, hdr.buf, /*crlf*/ false);
 
 	bool           ok = false;
 	unsigned char* sig = NULL;
@@ -395,14 +330,18 @@ bool dkim_sign(dkim_signer_t* s, const dkim_headers_t* h, const char* bh, time_t
 
 	if (hdr.err || signin.err)
 		goto done;
-	if (!rsa_sha256_sign(s->key, signin.buf, signin.len, &sig, &siglen))
+	if (xp_sign(s->key, XP_SIGN_RSA_PKCS1_SHA256, XP_SIGNATURE_ENCODING_STANDARD,
+	    signin.buf, signin.len, NULL, &siglen) != XP_CRYPTO_OK)
+		goto done;
+	sig = malloc(siglen);
+	if (sig == NULL || xp_sign(s->key, XP_SIGN_RSA_PKCS1_SHA256, XP_SIGNATURE_ENCODING_STANDARD,
+	    signin.buf, signin.len, sig, &siglen) != XP_CRYPTO_OK)
 		goto done;
 
 	size_t b64cap = 4 * ((siglen + 2) / 3) + 1;
 	b64 = (char*)malloc(b64cap);
-	if (b64 == NULL)
+	if (b64 == NULL || b64_encode(b64, b64cap, (const char*)sig, siglen) < 0)
 		goto done;
-	EVP_EncodeBlock((unsigned char*)b64, sig, (int)siglen);
 
 	/* emit: header prefix + folded base64 signature, NO trailing CRLF (the
 	 * caller terminates the header line, e.g. via sockprintf) */
@@ -559,27 +498,3 @@ void dkim_capture_free(dkim_capture_t* c)
 	dkim_bodyhash_free(c->body);
 	free(c);
 }
-
-#else /* !DKIM_OPENSSL ----------------------------------------------- stubs */
-
-dkim_signer_t*   dkim_signer_open(const char* d, const char* s, const char* k) { (void)d; (void)s; (void)k; return NULL; }
-void             dkim_signer_close(dkim_signer_t* s) { (void)s; }
-dkim_bodyhash_t* dkim_bodyhash_new(void) { return NULL; }
-void             dkim_bodyhash_update(dkim_bodyhash_t* b, const void* d, size_t n) { (void)b; (void)d; (void)n; }
-bool             dkim_bodyhash_final(dkim_bodyhash_t* b, char* o, size_t n) { (void)b; (void)o; (void)n; return false; }
-void             dkim_bodyhash_free(dkim_bodyhash_t* b) { (void)b; }
-dkim_headers_t*  dkim_headers_new(void) { return NULL; }
-bool             dkim_headers_add(dkim_headers_t* h, const char* f) { (void)h; (void)f; return false; }
-void             dkim_headers_free(dkim_headers_t* h) { (void)h; }
-bool             dkim_sign(dkim_signer_t* s, const dkim_headers_t* h, const char* bh, time_t w, char* o, size_t n)
-{ (void)s; (void)h; (void)bh; (void)w; (void)o; (void)n; return false; }
-dkim_capture_t*  dkim_capture_new(int mode) { (void)mode; return NULL; }
-int              dkim_capture_line(dkim_capture_t* c, const char* l, size_t n) { (void)c; (void)l; (void)n; return DKIM_LINE_SEND; }
-bool             dkim_capture_sign(dkim_capture_t* c, dkim_signer_t* s, time_t w, char* o, size_t n) { (void)c; (void)s; (void)w; (void)o; (void)n; return false; }
-const char*      dkim_capture_bodyhash(const dkim_capture_t* c) { (void)c; return ""; }
-void             dkim_capture_expect(dkim_capture_t* c, const char* bh) { (void)c; (void)bh; }
-bool             dkim_capture_mismatch(const dkim_capture_t* c) { (void)c; return false; }
-bool             dkim_capture_diverts(const dkim_capture_t* c) { (void)c; return false; }
-void             dkim_capture_free(dkim_capture_t* c) { (void)c; }
-
-#endif /* DKIM_OPENSSL */

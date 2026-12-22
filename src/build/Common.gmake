@@ -796,10 +796,6 @@ $(JS_LIB):  $(JS_DEPS)
 js:
 	$(MAKE) -C $(3RDPBUILDDIR) jslib
 
-$(CRYPT_LIB):  $(CRYPT_DEPS)
-cl:
-	$(MAKE) -C $(3RDPBUILDDIR) cryptlib
-
 $(SFTPLIB-MT): sftp-mt
 sftp-mt: | $(CRYPT_DEPS)
 	$(MAKE) -C $(SFTP_SRC) mtlib

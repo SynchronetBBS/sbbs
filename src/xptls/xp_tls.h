@@ -264,6 +264,10 @@ DLLEXPORT void xp_tls_server_credentials_release(
 DLLEXPORT xp_tls_t xp_tls_server_open(
 	SOCKET socket, xp_tls_server_credentials_t credentials,
 	const struct xp_tls_server_config *config);
+/* Also report XP_TLS_OK, XP_TLS_TIMEOUT, XP_TLS_ERR_CLOSED, or XP_TLS_ERR. */
+DLLEXPORT xp_tls_t xp_tls_server_open_ex(
+	SOCKET socket, xp_tls_server_credentials_t credentials,
+	const struct xp_tls_server_config *config, int *status);
 
 /* Return the protocol version negotiated by an open TLS session. */
 DLLEXPORT enum xp_tls_version xp_tls_protocol_version(xp_tls_t ctx);
@@ -331,9 +335,8 @@ DLLEXPORT void xp_tls_close(xp_tls_t ctx, bool close_socket);
 DLLEXPORT const char *xp_tls_errstr(xp_tls_t ctx);
 
 /*
- * Human-readable description of the last error from a failed
- * xp_tls_client_open_config() (the ctx couldn't be constructed, so no errstr
- * slot exists). Backed by thread-local storage.
+ * Thread-local diagnostic after a failed client or server open, or an
+ * XP_TLS_ERR from xp_tls_push_timeout() or xp_tls_flush_timeout().
  */
 DLLEXPORT const char *xp_tls_last_err(void);
 

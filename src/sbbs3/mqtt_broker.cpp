@@ -1,4 +1,5 @@
 #include "mqtt_broker.h"
+#include "tls_credentials.h"
 
 #include <cstdarg>
 #include <cstring>
@@ -14,21 +15,6 @@ extern "C" {
 #include "gen_defs.h"
 #include "ver.h"
 #include "sbbsdefs.h"
-}
-
-static int (*s_broker_log_func)(void *, int, const char *) = NULL;
-static void *s_broker_log_data = NULL;
-
-static int broker_lprintf(int level, const char *fmt, ...)
-{
-	if (!s_broker_log_func)
-		return 0;
-	char buf[1024];
-	va_list ap;
-	va_start(ap, fmt);
-	vsnprintf(buf, sizeof(buf), fmt, ap);
-	va_end(ap);
-	return s_broker_log_func(s_broker_log_data, level, buf);
 }
 
 static const char *broker_ver()
@@ -100,8 +86,8 @@ void Broker::build_psk_table()
 			continue;
 		std::string alias(user.alias);
 		std::string pass(user.pass);
-		std::transform(alias.begin(), alias.end(), alias.begin(), ::tolower);
-		std::transform(pass.begin(), pass.end(), pass.begin(), ::tolower);
+		std::transform(alias.begin(), alias.end(), alias.begin(), [](unsigned char c) { return tolower(c); });
+		std::transform(pass.begin(), pass.end(), pass.begin(), [](unsigned char c) { return tolower(c); });
 		m_psk_table[alias] = pass;
 	}
 	log(LOG_DEBUG, "MQTT broker: loaded %zu PSK identities", m_psk_table.size());
@@ -112,11 +98,13 @@ bool Broker::authenticate_psk(const std::string &identity, const std::string &pa
 	auto it = m_psk_table.find(identity);
 	if (it == m_psk_table.end())
 		return false;
-	return stricmp(password.c_str(), m_cfg->sys_pass) == 0;
+	return password.size() == strlen(m_cfg->sys_pass) && stricmp(password.c_str(), m_cfg->sys_pass) == 0;
 }
 
 bool Broker::authenticate_user(const std::string &username, const std::string &password)
 {
+	if (username.find('\0') != std::string::npos || password.find('\0') != std::string::npos)
+		return false;
 	int usernum = matchuser(m_cfg, username.c_str(), false);
 	if (usernum < 1)
 		return false;
@@ -130,7 +118,6 @@ bool Broker::authenticate_user(const std::string &username, const std::string &p
 		return false;
 
 	std::string user_pass(user.pass);
-	std::transform(user_pass.begin(), user_pass.end(), user_pass.begin(), ::tolower);
 	std::string expected = user_pass + ":";
 
 	if (password.size() <= expected.size())
@@ -150,8 +137,6 @@ bool Broker::start(scfg_t *cfg, uint16_t port, int (*lputs)(void *, int, const c
 	m_cfg = cfg;
 	m_lputs = lputs;
 	m_lputs_data = lputs_data;
-	s_broker_log_func = lputs;
-	s_broker_log_data = lputs_data;
 
 	build_psk_table();
 
@@ -232,17 +217,17 @@ void Broker::stop()
 	if (m_listen_sock != INVALID_SOCKET) {
 		shutdown(m_listen_sock, SHUT_RDWR);
 		closesocket(m_listen_sock);
-		m_listen_sock = INVALID_SOCKET;
 	}
 
 	if (m_accept_thread.joinable())
 		m_accept_thread.join();
+	m_listen_sock = INVALID_SOCKET;
 	if (m_thread.joinable())
 		m_thread.join();
 
 	for (auto it_s = m_sessions.begin(); it_s != m_sessions.end(); ++it_s) {
-		if (it_s->second.tls_sess != CRYPT_UNUSED)
-			destroy_session(broker_lprintf, it_s->second.tls_sess);
+		if (it_s->second.tls_sess)
+			xp_tls_close(it_s->second.tls_sess, false);
 		if (it_s->second.socket != INVALID_SOCKET)
 			closesocket(it_s->second.socket);
 	}
@@ -454,33 +439,31 @@ void Broker::send_to_network(NetworkSession &session, const std::vector<uint8_t>
 
 void Broker::flush_network(NetworkSession &session)
 {
-	if (session.send_buf.empty() || session.socket == INVALID_SOCKET)
+	if (session.socket == INVALID_SOCKET)
 		return;
-	int sent;
-	if (session.tls_sess != CRYPT_UNUSED) {
-		int ret = cryptPushData(session.tls_sess, session.send_buf.data(),
-		                        session.send_buf.size(), &sent);
-		if (ret == CRYPT_OK)
-			ret = cryptFlushData(session.tls_sess);
-		if (ret != CRYPT_OK) {
-			char *estr = NULL;
-			get_crypt_error_string(ret, session.tls_sess, &estr, "writing", NULL);
-			log(LOG_ERR, "MQTT broker: TLS write error: %s (client %s)", estr ? estr : "unknown", session.client_id.c_str());
-			free(estr);
-			sent = -1;
+	int status = XP_TLS_OK;
+	if (!session.send_buf.empty()) {
+		// OpenSSL retries require the same plaintext and length.
+		if (session.write_len == 0)
+			session.write_len = std::min<size_t>(session.send_buf.size(), 16384);
+		size_t sent = 0;
+		status = xp_tls_push_timeout(session.tls_sess, session.send_buf.data(),
+		    session.write_len, &sent, 0);
+		if (status == XP_TLS_OK) {
+			session.send_buf.erase(session.send_buf.begin(), session.send_buf.begin() + sent);
+			session.write_len = 0;
+			session.flush_pending = true;
 		}
-	} else {
-		sent = send(session.socket, (const char *)session.send_buf.data(),
-		            session.send_buf.size(), 0);
-		if (sent < 0)
-			log(LOG_ERR, "MQTT broker: send error: %d (client %s)", ERROR_VALUE, session.client_id.c_str());
 	}
-	if (sent < 0) {
+	if (status == XP_TLS_OK && session.flush_pending) {
+		status = xp_tls_flush_timeout(session.tls_sess, 0);
+		session.flush_pending = status == XP_TLS_TIMEOUT;
+	}
+	if (status < 0) {
+		log(LOG_ERR, "MQTT broker: TLS write error: %s (client %s)",
+		    xp_tls_errstr(session.tls_sess), session.client_id.c_str());
 		teardown_network(session);
-		return;
 	}
-	if (sent > 0)
-		session.send_buf.erase(session.send_buf.begin(), session.send_buf.begin() + sent);
 }
 
 void Broker::teardown_network(NetworkSession &session, uint8_t reason_code)
@@ -492,6 +475,8 @@ void Broker::teardown_network(NetworkSession &session, uint8_t reason_code)
 		auto pkt = build_disconnect(reason_code);
 		send_to_network(session, pkt);
 		flush_network(session);
+		if (session.socket == INVALID_SOCKET)
+			return;
 	}
 
 	if (session.will) {
@@ -511,10 +496,8 @@ void Broker::teardown_network(NetworkSession &session, uint8_t reason_code)
 
 	log(LOG_INFO, "MQTT broker: client disconnected: %s", session.client_id.c_str());
 
-	if (session.tls_sess != CRYPT_UNUSED) {
-		destroy_session(broker_lprintf, session.tls_sess);
-		session.tls_sess = CRYPT_UNUSED;
-	}
+	xp_tls_close(session.tls_sess, false);
+	session.tls_sess = nullptr;
 	closesocket(session.socket);
 	session.socket = INVALID_SOCKET;
 	session.connected = false;
@@ -528,8 +511,8 @@ void Broker::accept_thread()
 	while (m_running) {
 		struct sockaddr_storage addr;
 		socklen_t addrlen = sizeof(addr);
-		int sock = accept(m_listen_sock, (struct sockaddr *)&addr, &addrlen);
-		if (sock < 0) {
+		SOCKET sock = accept(m_listen_sock, (struct sockaddr *)&addr, &addrlen);
+		if (sock == INVALID_SOCKET) {
 			if (!m_running) break;
 			continue;
 		}
@@ -541,9 +524,10 @@ void Broker::broker_thread()
 {
 	SetThreadName("sbbs/mqttBroker");
 	while (m_running) {
-		std::vector<int> keys;
+		std::vector<SOCKET> keys;
 		std::vector<SOCKET> sockets;
 		std::vector<bool> want_write;
+		bool pending = false;
 
 		{
 			std::lock_guard<std::recursive_mutex> lock(m_mutex);
@@ -551,7 +535,8 @@ void Broker::broker_thread()
 				if (it_s->second.socket != INVALID_SOCKET) {
 					keys.push_back(it_s->first);
 					sockets.push_back(it_s->second.socket);
-					want_write.push_back(!it_s->second.send_buf.empty());
+					want_write.push_back(!it_s->second.send_buf.empty() || it_s->second.flush_pending);
+					pending |= xp_tls_has_pending(it_s->second.tls_sess);
 				}
 			}
 		}
@@ -573,7 +558,7 @@ void Broker::broker_thread()
 				pfds[i].events |= POLLOUT;
 			pfds[i].revents = 0;
 		}
-		ready = poll(pfds.data(), pfds.size(), 1000);
+		ready = poll(pfds.data(), pfds.size(), pending ? 0 : 1000);
 #else
 		fd_set rfds, wfds;
 		FD_ZERO(&rfds);
@@ -586,7 +571,7 @@ void Broker::broker_thread()
 			if ((int)sockets[i] > maxfd)
 				maxfd = (int)sockets[i];
 		}
-		struct timeval tv = {1, 0};
+		struct timeval tv = {pending ? 0 : 1, 0};
 		ready = select(maxfd + 1, &rfds, &wfds, NULL, &tv);
 #endif
 		if (ready < 0) {
@@ -597,7 +582,7 @@ void Broker::broker_thread()
 		{
 			std::lock_guard<std::recursive_mutex> lock(m_mutex);
 
-			std::vector<int> to_remove;
+			std::vector<SOCKET> to_remove;
 			for (size_t i = 0; i < keys.size(); ++i) {
 				auto it_s = m_sessions.find(keys[i]);
 				if (it_s == m_sessions.end()) continue;
@@ -613,11 +598,9 @@ void Broker::broker_thread()
 				bool readable = FD_ISSET(session.socket, &rfds);
 				bool writable = FD_ISSET(session.socket, &wfds);
 #endif
-				if (writable && !session.send_buf.empty())
-					flush_network(session);
-				if (readable)
+				if (readable || xp_tls_has_pending(session.tls_sess))
 					handle_network_data(session);
-				if (!session.send_buf.empty())
+				if (writable || !session.send_buf.empty())
 					flush_network(session);
 				if (session.connected && session.keep_alive > 0) {
 					time_t now = time(nullptr);
@@ -672,86 +655,59 @@ void Broker::process_local_queues()
 
 // ── Network accept ──────────────────────────────────────────────
 
-void Broker::accept_connection(int sock)
+void Broker::accept_connection(SOCKET sock)
 {
 	int nodelay = 1;
 	setsockopt(sock, IPPROTO_TCP, TCP_NODELAY, (char *)&nodelay, sizeof(nodelay));
 
-	CRYPT_SESSION tls_sess = CRYPT_UNUSED;
-	int ret;
-
-	if (!do_cryptInit(broker_lprintf)) {
-		log(LOG_ERR, "MQTT broker: cryptlib init failed");
+	xp_tls_server_credentials_t credentials = nullptr;
+	int status = sbbs_acquire_tls_credentials(&credentials, m_cfg);
+	if (status != XP_CRYPTO_OK) {
+		log(LOG_ERR, "MQTT broker: loading TLS credentials: %s", xp_crypto_status_string(status));
 		closesocket(sock);
 		return;
 	}
 
-	ret = cryptCreateSession(&tls_sess, CRYPT_UNUSED, CRYPT_SESSION_TLS_SERVER);
-	if (ret != CRYPT_OK) {
-		char *estr = NULL;
-		get_crypt_error_string(ret, CRYPT_UNUSED, &estr, "creating TLS session", NULL);
-		log(LOG_ERR, "MQTT broker: %s", estr ? estr : "cryptCreateSession failed");
-		free(estr);
+	xp_tls_server_config config = {};
+	config.min_version = XP_TLS_VERSION_1_2;
+	config.handshake_timeout_ms = 10000;
+	config.psk_policy = XP_TLS_PSK_POLICY_TLS12_COMPATIBILITY;
+	if (!m_psk_table.empty()) {
+		config.psk_lookup_arg = this;
+		config.psk_lookup = [](void *arg, const void *identity, size_t len,
+		    void *key, size_t *key_len) -> int {
+			if (!len || len > LEN_ALIAS)
+				return -1;
+			const auto &table = static_cast<Broker *>(arg)->m_psk_table;
+			try {
+				auto it = table.find(std::string(static_cast<const char *>(identity), len));
+				if (it == table.end() || it->second.empty() || it->second.size() > *key_len)
+					return -1;
+				*key_len = it->second.size();
+				memcpy(key, it->second.data(), *key_len);
+				return 0;
+			} catch (const std::bad_alloc &) {
+				return -1;
+			}
+		};
+	}
+	xp_tls_t tls_sess = xp_tls_server_open(sock, credentials, &config);
+	xp_tls_server_credentials_release(credentials);
+	if (!tls_sess) {
+		log(LOG_WARNING, "MQTT broker: TLS handshake: %s", xp_tls_last_err());
 		closesocket(sock);
 		return;
 	}
-
-	for (auto it = m_psk_table.begin(); it != m_psk_table.end(); ++it) {
-		int psk_ret = cryptSetAttributeString(tls_sess, CRYPT_SESSINFO_USERNAME,
-		                            it->first.c_str(), it->first.size());
-		if (psk_ret == CRYPT_OK)
-			cryptSetAttributeString(tls_sess, CRYPT_SESSINFO_PASSWORD,
-			                        it->second.c_str(), it->second.size());
-		else
-			log(LOG_WARNING, "MQTT broker: failed to add PSK identity '%s': %d",
-			    it->first.c_str(), psk_ret);
-	}
-	log(LOG_DEBUG, "MQTT broker: added %zu PSK identities to TLS session", m_psk_table.size());
-
-	ret = add_private_key(m_cfg, broker_lprintf, tls_sess);
-	if (ret != CRYPT_OK) {
-		char *estr = NULL;
-		get_crypt_error_string(ret, tls_sess, &estr, "setting private key", NULL);
-		log(LOG_ERR, "MQTT broker: %s", estr ? estr : "add_private_key failed");
-		free(estr);
-		cryptDestroySession(tls_sess);
-		closesocket(sock);
-		return;
-	}
-
-	cryptSetAttribute(tls_sess, CRYPT_SESSINFO_TLS_OPTIONS, CRYPT_TLSOPTION_MINVER_TLS12);
-	ret = cryptSetAttribute(tls_sess, CRYPT_SESSINFO_NETWORKSOCKET, sock);
-	if (ret != CRYPT_OK) {
-		char *estr = NULL;
-		get_crypt_error_string(ret, tls_sess, &estr, "setting network socket", NULL);
-		log(LOG_ERR, "MQTT broker: %s", estr ? estr : "set socket failed");
-		free(estr);
-		destroy_session(broker_lprintf, tls_sess);
-		closesocket(sock);
-		return;
-	}
-
-	ret = cryptSetAttribute(tls_sess, CRYPT_SESSINFO_ACTIVE, 1);
-	if (ret != CRYPT_OK) {
-		char *estr = NULL;
-		get_crypt_error_string(ret, tls_sess, &estr, "TLS handshake", NULL);
-		log(LOG_ERR, "MQTT broker: %s", estr ? estr : "TLS handshake failed");
-		free(estr);
-		destroy_session(broker_lprintf, tls_sess);
-		closesocket(sock);
-		return;
-	}
-
-	cryptSetAttribute(tls_sess, CRYPT_OPTION_NET_READTIMEOUT, 0);
-
 	std::string psk_id;
-	int attr_val = 0;
-	if (cryptGetAttribute(tls_sess, CRYPT_SESSINFO_TLS_OPTIONS, &attr_val) == CRYPT_OK
-	    && (attr_val & CRYPT_TLSOPTION_USED_PSK)) {
-		char id_buf[256] = {};
-		int id_len = 0;
-		if (cryptGetAttributeString(tls_sess, CRYPT_SESSINFO_USERNAME, id_buf, &id_len) == CRYPT_OK)
-			psk_id.assign(id_buf, id_len);
+	if (xp_tls_used_psk(tls_sess)) {
+		char identity[LEN_ALIAS];
+		size_t len = sizeof(identity);
+		if (xp_tls_psk_identity(tls_sess, identity, &len) != XP_CRYPTO_OK || len == 0) {
+			log(LOG_ERR, "MQTT broker: missing negotiated TLS PSK identity");
+			xp_tls_close(tls_sess, true);
+			return;
+		}
+		psk_id.assign(identity, len);
 	}
 
 	std::lock_guard<std::recursive_mutex> lock(m_mutex);
@@ -762,7 +718,7 @@ void Broker::accept_connection(int sock)
 	session.tls_sess = tls_sess;
 	session.tls_psk_id = psk_id;
 	session.last_activity = time(nullptr);
-	log(LOG_DEBUG, "MQTT broker: new TLS connection on socket %d", sock);
+	log(LOG_DEBUG, "MQTT broker: new TLS connection on socket %" PRIuPTR, (uintptr_t)sock);
 }
 
 // ── Network data handling ───────────────────────────────────────
@@ -770,40 +726,18 @@ void Broker::accept_connection(int sock)
 void Broker::handle_network_data(NetworkSession &session)
 {
 	uint8_t buf[65536];
-	int n;
-	if (session.tls_sess != CRYPT_UNUSED) {
-		int ret = cryptPopData(session.tls_sess, buf, sizeof(buf), &n);
-		if (ret != CRYPT_OK || n <= 0) {
-			if (ret != CRYPT_OK && ret != CRYPT_ERROR_TIMEOUT) {
-				char *estr = NULL;
-				get_crypt_error_string(ret, session.tls_sess, &estr, "reading", NULL);
-				log(LOG_ERR, "MQTT broker: TLS read error: %s (client %s)", estr ? estr : "unknown", session.client_id.c_str());
-				free(estr);
-			}
-			if (ret != CRYPT_ERROR_TIMEOUT) {
-				teardown_network(session);
-				return;
-			}
-		}
-		if (n > 0)
-			session.recv_buf.insert(session.recv_buf.end(), buf, buf + n);
-		// Drain any additional buffered TLS data
-		while (n > 0) {
-			cryptSetAttribute(session.tls_sess, CRYPT_OPTION_NET_READTIMEOUT, 0);
-			ret = cryptPopData(session.tls_sess, buf, sizeof(buf), &n);
-			if (ret == CRYPT_OK && n > 0)
-				session.recv_buf.insert(session.recv_buf.end(), buf, buf + n);
-			else
-				break;
-		}
-	} else {
-		n = recv(session.socket, (char *)buf, sizeof(buf), 0);
-		if (n <= 0) {
-			teardown_network(session);
-			return;
-		}
-		session.recv_buf.insert(session.recv_buf.end(), buf, buf + n);
+	size_t n = 0;
+	int status = xp_tls_pop_timeout(session.tls_sess, buf, sizeof(buf), &n, 0);
+	if (status == XP_TLS_TIMEOUT)
+		return;
+	if (status != XP_TLS_OK || n == 0) {
+		if (status == XP_TLS_ERR)
+			log(LOG_ERR, "MQTT broker: TLS read error: %s (client %s)",
+			    xp_tls_errstr(session.tls_sess), session.client_id.c_str());
+		teardown_network(session);
+		return;
 	}
+	session.recv_buf.insert(session.recv_buf.end(), buf, buf + n);
 	session.last_activity = time(nullptr);
 
 	while (session.recv_buf.size() >= 2) {
@@ -1106,15 +1040,15 @@ void Broker::handle_disconnect(NetworkSession &session, const uint8_t *data, siz
 	Reader r(data, len);
 	uint8_t reason_code;
 	Properties props;
-	parse_disconnect(r, reason_code, props);
+	if (!parse_disconnect(r, reason_code, props)) {
+		teardown_network(session, 0x81);
+		return;
+	}
 
-	if (reason_code == 0)
+	if (reason_code != 0x04)
 		session.will.reset();
 
-	closesocket(session.socket);
-	session.socket = INVALID_SOCKET;
-	session.connected = false;
-	log(LOG_INFO, "MQTT broker: client disconnected gracefully: %s", session.client_id.c_str());
+	teardown_network(session);
 }
 
 } // namespace mqtt5

@@ -22,17 +22,25 @@
 #ifndef _MIME_H_
 #define _MIME_H_
 
+#include "xp_tls.h"
+
 #if defined(__cplusplus)
 extern "C" {
 #endif
 
+int sockprintf(SOCKET sock, const char* prot, xp_tls_t sess, const char *fmt, ...)
+#if defined(__GNUC__)   // Catch printf-format errors
+__attribute__ ((format (printf, 4, 5)))
+#endif
+;
+
 /* mime.c */
 char *  mimegetboundary(unsigned seed);  /* seed!=0 => deterministic boundary */
-void    mimeheaders(SOCKET socket, const char* prot, int sess, char * boundary);
-void    mimeblurb(SOCKET socket, const char* prot, int sess, char * boundary);
-void    mimetextpartheader(SOCKET socket, const char* prot, int sess, char * boundary, const char* text_subtype, const char* charset);
-bool    mimeattach(SOCKET socket, const char* prot, int sess, char * boundary, char * pathfile);
-void    endmime(SOCKET socket, const char* prot, int sess, char * boundary);
+void    mimeheaders(SOCKET socket, const char* prot, xp_tls_t sess, char * boundary);
+void    mimeblurb(SOCKET socket, const char* prot, xp_tls_t sess, char * boundary);
+void    mimetextpartheader(SOCKET socket, const char* prot, xp_tls_t sess, char * boundary, const char* text_subtype, const char* charset);
+bool    mimeattach(SOCKET socket, const char* prot, xp_tls_t sess, char * boundary, char * pathfile);
+void    endmime(SOCKET socket, const char* prot, xp_tls_t sess, char * boundary);
 
 #if defined(__cplusplus)
 }

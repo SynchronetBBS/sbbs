@@ -54,8 +54,6 @@ endif
 3RDPBUILDDIR :=	$(3RDP_ROOT)/build
 JS_SRC :=	$(3RDP_ROOT)/src/mozjs
 JS_IDIR :=	$(3RDPODIR)/mozjs
-CRYPT_SRC :=	$(3RDP_ROOT)/src/cl
-CRYPT_IDIR :=	$(3RDPODIR)/cl
 BOTAN_SRC :=	$(3RDP_ROOT)/src/botan
 BOTAN_IDIR :=	$(3RDPODIR)/botan
 BOTAN_BUILD :=	$(BOTAN_IDIR)/lib/libbotan-3.a
@@ -114,41 +112,6 @@ ifdef JSINCLUDE
 endif
 ifdef JSLIBDIR
  JS_LDFLAGS += -L$(JSLIBDIR)
-endif
-
-##################
-# Cryptlib Stuff #
-##################
-
-ifdef CRYPTLIBINCLUDE
- CRYPTLIB_NOBUILD:=1
-else
- ifdef CRYPTLIBDIR
-  CRYPTLIB_NOBUILD:=1
- endif
-endif
-
-ifdef CRYPTLIB_NOBUILD
- ####################################
- # Cryptlib specified on build line #
- ####################################
- CRYPT_DEPS :=
- CRYPT_LIBS += -lcl
-else
- CRYPTLIBINCLUDE := $(CRYPT_IDIR)
- CRYPTLIBDIR := $(CRYPT_IDIR)
- CRYPT_DEPS := cl
- CRYPT_LIBS += $(CRYPT_IDIR)/libcl.a
- CRYPT_CFLAGS += -DSTATIC_LIB
-endif
-
-# Put it all together...
-
-ifdef CRYPTLIBINCLUDE
- CRYPT_CFLAGS += -I$(CRYPTLIBINCLUDE)
-endif
-ifdef CRYPTLIBDIR
- CRYPT_LDFLAGS += -L$(CRYPTLIBDIR)
 endif
 
 ####################

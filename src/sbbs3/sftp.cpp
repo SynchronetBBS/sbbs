@@ -103,7 +103,7 @@ map_path_result_t result_ {MAP_FAILED};
 int find_lib_sz_(const char *libnam, size_t lnsz)
 {
 	for (int l = 0; l < sbbs->cfg.total_libs; l++) {
-		if (!user_can_access_lib(&sbbs->cfg, l, &sbbs->useron, &sbbs->client))
+		if (!user_can_access_lib(&sbbs->cfg, l, &sbbs->sftp_user, &sbbs->client))
 			continue;
 		char *exp {};
 		switch (tree_) {
@@ -134,7 +134,7 @@ int find_dir_sz_(const char *dirnam, int lib, size_t dnsz)
 	for (int d = 0; d < sbbs->cfg.total_dirs; d++) {
 		if (sbbs->cfg.dir[d]->lib != lib)
 			continue;
-		if (!user_can_access_dir(&sbbs->cfg, d, &sbbs->useron, &sbbs->client))
+		if (!user_can_access_dir(&sbbs->cfg, d, &sbbs->sftp_user, &sbbs->client))
 			continue;
 		char *exp {};
 		switch (tree_) {
@@ -310,7 +310,7 @@ path_map(sbbs_t *sbbsptr, const uint8_t* path, map_path_mode_t mode) : mode(mode
 			return;
 		}
 		if (mode == MAP_READ) {
-			if (!user_can_download(&sbbs->cfg, this->info.filebase.dir, &sbbs->useron, &sbbs->client, nullptr)) {
+			if (!user_can_download(&sbbs->cfg, this->info.filebase.dir, &sbbs->sftp_user, &sbbs->client, nullptr)) {
 				result_ = MAP_PERMISSION_DENIED;
 				return;
 			}
@@ -325,13 +325,13 @@ path_map(sbbs_t *sbbsptr, const uint8_t* path, map_path_mode_t mode) : mode(mode
 		size_t   pathlen = strlen(this->sftp_path);
 		for (sfidx = 0; sfidx < static_files_sz; sfidx++) {
 			char tmpdir[MAX_PATH + 1];
-			snprintf(tmpdir, sizeof(tmpdir), static_files[sfidx].sftp_patt, sbbs->useron.alias);
+			snprintf(tmpdir, sizeof(tmpdir), static_files[sfidx].sftp_patt, sbbs->sftp_user.alias);
 			if (strncmp(this->sftp_path, tmpdir, pathlen) == 0
 			    && (tmpdir[pathlen] == 0
 			        || (tmpdir[pathlen] == '/' && tmpdir[pathlen + 1] == 0))) {
 				this->info.rootdir.mapping = &static_files[sfidx];
 				if (static_files[sfidx].real_patt) {
-					if (asprintf(&this->local_path, static_files[sfidx].real_patt, sbbs->cfg.data_dir, sbbs->useron.number) == -1) {
+					if (asprintf(&this->local_path, static_files[sfidx].real_patt, sbbs->cfg.data_dir, sbbs->sftp_user.number) == -1) {
 						result_ = MAP_ALLOC_FAILED;
 						return;
 					}
@@ -347,7 +347,7 @@ path_map(sbbs_t *sbbsptr, const uint8_t* path, map_path_mode_t mode) : mode(mode
 					}
 				}
 				if (static_files[sfidx].link_patt) {
-					if (asprintf(&this->sftp_link_target, static_files[sfidx].link_patt, sbbs->useron.alias) == -1) {
+					if (asprintf(&this->sftp_link_target, static_files[sfidx].link_patt, sbbs->sftp_user.alias) == -1) {
 						result_ = MAP_ALLOC_FAILED;
 						return;
 					}
@@ -642,7 +642,7 @@ homedir_attrs(sbbs_t *sbbs, const char *path)
 	if (attr == nullptr)
 		return nullptr;
 	sftp_fattr_set_permissions(attr, S_IFDIR | S_IRWXU | S_IRUSR | S_IWUSR | S_IXUSR);
-	sftp_fattr_set_uid_gid(attr, sbbs->useron.number, users_gid);
+	sftp_fattr_set_uid_gid(attr, sbbs->sftp_user.number, users_gid);
 	return attr;
 }
 
@@ -666,7 +666,7 @@ homefile_attrs(sbbs_t *sbbs, const char *path)
 	if (attr == nullptr)
 		return nullptr;
 	sftp_fattr_set_permissions(attr, S_IFREG | S_IRWXU | S_IRUSR | S_IWUSR);
-	sftp_fattr_set_uid_gid(attr, sbbs->useron.number, users_gid);
+	sftp_fattr_set_uid_gid(attr, sbbs->sftp_user.number, users_gid);
 	sftp_fattr_set_size(attr, flength(path));
 	uint32_t fd = static_cast<uint32_t>(fdate(path));
 	sftp_fattr_set_times(attr, fd, fd);
@@ -681,7 +681,7 @@ sshkeys_attrs(sbbs_t *sbbs, const char *path)
 	if (attr == nullptr)
 		return nullptr;
 	sftp_fattr_set_permissions(attr, S_IFLNK | S_IRWXU | S_IRUSR | S_IWUSR);
-	sftp_fattr_set_uid_gid(attr, sbbs->useron.number, users_gid);
+	sftp_fattr_set_uid_gid(attr, sbbs->sftp_user.number, users_gid);
 	sftp_fattr_set_size(attr, flength(path));
 	uint32_t fd = static_cast<uint32_t>(fdate(path));
 	sftp_fattr_set_times(attr, fd, fd);
@@ -751,7 +751,7 @@ sftp_parse_crealpath(sbbs_t *sbbs, const char *filename)
 	char *tmp;
 
 	if (sbbs->sftp_cwd == nullptr) {
-		if (asprintf(&sbbs->sftp_cwd, SLASH_HOME "/%s", sbbs->useron.alias) == -1)
+		if (asprintf(&sbbs->sftp_cwd, SLASH_HOME "/%s", sbbs->sftp_user.alias) == -1)
 			sbbs->sftp_cwd = nullptr;
 	}
 	if (sbbs->sftp_cwd == nullptr)
@@ -1004,7 +1004,7 @@ get_dir_attrs(sbbs_t *sbbs, int32_t dir)
 
 	if (attr == nullptr)
 		return nullptr;
-	if (user_can_upload(&sbbs->cfg, dir, &sbbs->useron, &sbbs->client, nullptr))
+	if (user_can_upload(&sbbs->cfg, dir, &sbbs->sftp_user, &sbbs->client, nullptr))
 		perms |= S_IWGRP;
 	sftp_fattr_set_permissions(attr, perms);
 	sftp_fattr_set_uid_gid(attr, 1, static_cast<uint32_t>(dir));
@@ -1031,9 +1031,9 @@ get_filebase_attrs(sbbs_t *sbbs, int32_t dir, smbfile_t *file)
 
 	if (attr == nullptr)
 		return nullptr;
-	if (user_can_download(&sbbs->cfg, dir, &sbbs->useron, &sbbs->client, nullptr))
+	if (user_can_download(&sbbs->cfg, dir, &sbbs->sftp_user, &sbbs->client, nullptr))
 		perms |= S_IRGRP;
-	if (user_can_upload(&sbbs->cfg, dir, &sbbs->useron, &sbbs->client, nullptr))
+	if (user_can_upload(&sbbs->cfg, dir, &sbbs->sftp_user, &sbbs->client, nullptr))
 		perms |= S_IWGRP;
 	sftp_fattr_set_permissions(attr, perms);
 	sftp_fattr_set_size(attr, smb_getfilesize(&file->idx));
@@ -1097,7 +1097,7 @@ find_lib(sbbs_t *sbbs, const char *path, enum sftp_dir_tree tree)
 	if (c)
 		*c = 0;
 	for (l = 0; l < sbbs->cfg.total_libs; l++) {
-		if (!user_can_access_lib(&sbbs->cfg, l, &sbbs->useron, &sbbs->client))
+		if (!user_can_access_lib(&sbbs->cfg, l, &sbbs->sftp_user, &sbbs->client))
 			continue;
 		switch (tree) {
 			case SFTP_DTREE_FULL:
@@ -1151,7 +1151,7 @@ find_dir(sbbs_t *sbbs, const char *path, int lib, enum sftp_dir_tree tree)
 	for (d = 0; d < sbbs->cfg.total_dirs; d++) {
 		if (sbbs->cfg.dir[d]->lib != lib)
 			continue;
-		if (!user_can_access_dir(&sbbs->cfg, d, &sbbs->useron, &sbbs->client))
+		if (!user_can_access_dir(&sbbs->cfg, d, &sbbs->sftp_user, &sbbs->client))
 			continue;
 		switch (tree) {
 			case SFTP_DTREE_FULL:
@@ -1188,7 +1188,7 @@ get_pathmap_ptr(sbbs_t *sbbs, const char *filename)
 	char     vpath[MAX_PATH + 1];
 
 	for (sf = 0; sf < static_files_sz; sf++) {
-		snprintf(vpath, sizeof(vpath), static_files[sf].sftp_patt, sbbs->useron.alias);
+		snprintf(vpath, sizeof(vpath), static_files[sf].sftp_patt, sbbs->sftp_user.alias);
 		remove_trailing_slash(vpath);
 		if (strcmp(vpath, filename) == 0)
 			return &static_files[sf];
@@ -1259,12 +1259,12 @@ get_attrs(sbbs_t *sbbs, const char *path, char **link)
 		return ret;
 	}
 	if (pm->real_patt)
-		snprintf(ppath, sizeof(ppath), pm->real_patt, sbbs->cfg.data_dir, sbbs->useron.number);
+		snprintf(ppath, sizeof(ppath), pm->real_patt, sbbs->cfg.data_dir, sbbs->sftp_user.number);
 	else
 		ppath[0] = 0;
 	ret = pm->get_attrs(sbbs, ppath);
 	if (link && pm->link_patt) {
-		if (asprintf(link, pm->link_patt, sbbs->useron.alias) == -1) {
+		if (asprintf(link, pm->link_patt, sbbs->sftp_user.alias) == -1) {
 			sftp_fattr_free(ret);
 			ret = nullptr;
 		}
@@ -1344,47 +1344,7 @@ static bool
 sftp_send(uint8_t *buf, size_t len, void *cb_data)
 {
 	sbbs_t *sbbs = (sbbs_t *)cb_data;
-	size_t  sent = 0;
-	int     i;
-	int     status;
-
-	if (sbbs->sftp_channel == -1)
-		return false;
-	while (sent < len) {
-		pthread_mutex_lock(&sbbs->ssh_mutex);
-		status = cryptSetAttribute(sbbs->ssh_session, CRYPT_SESSINFO_SSH_CHANNEL, sbbs->sftp_channel);
-		if (cryptStatusError(status)) {
-			pthread_mutex_unlock(&sbbs->ssh_mutex);
-			return false;
-		}
-		size_t sendbytes = len - sent;
-#define SENDBYTES_MAX 0x2000
-		if (sendbytes > SENDBYTES_MAX)
-			sendbytes = SENDBYTES_MAX;
-		status = cryptSetAttribute(sbbs->ssh_session, CRYPT_OPTION_NET_WRITETIMEOUT, 5);
-		if (cryptStatusError(status)) {
-			pthread_mutex_unlock(&sbbs->ssh_mutex);
-			return false;
-		}
-		status = cryptPushData(sbbs->ssh_session, (char*)buf + sent, sendbytes, &i);
-		if (cryptStatusError(status)) {
-			pthread_mutex_unlock(&sbbs->ssh_mutex);
-			return false;
-		}
-		status = cryptFlushData(sbbs->ssh_session);
-		if (cryptStatusError(status)) {
-			pthread_mutex_unlock(&sbbs->ssh_mutex);
-			return false;
-		}
-		status = cryptSetAttribute(sbbs->ssh_session, CRYPT_OPTION_NET_WRITETIMEOUT, 0);
-		if (cryptStatusError(status)) {
-			pthread_mutex_unlock(&sbbs->ssh_mutex);
-			return false;
-		}
-		pthread_mutex_unlock(&sbbs->ssh_mutex);
-		sent += i;
-	}
-	return true;
+	return sbbs->write_sftp_channel(buf, len);
 }
 
 static void
@@ -1430,6 +1390,7 @@ sftp_cleanup_callback(void *cb_data)
 		sbbs->sftp_dirdes[i] = nullptr;
 	}
 	free(sbbs->sftp_cwd);
+	sbbs->sftp_cwd = nullptr;
 }
 
 static bool
@@ -1561,7 +1522,7 @@ sftp_close(sftp_str_t handle, void *cb_data)
 			return sftps_send_error(sbbs->sftp_state, SSH_FX_FAILURE, "Invalid file handle", nullptr);
 		}
 		int      rval = close(sbbs->sftp_filedes[fidx]->fd);
-		if (sbbs->sftp_filedes[fidx]->created)
+		if (rval == 0 && sbbs->sftp_filedes[fidx]->created)
 			record_transfer(sbbs, sbbs->sftp_filedes[fidx], true);
 		free(sbbs->sftp_filedes[fidx]->local_path);
 		free(sbbs->sftp_filedes[fidx]);
@@ -1623,7 +1584,7 @@ sftp_read(sftp_filehandle_t handle, uint64_t offset, uint32_t len, void *cb_data
 	 * being transmitted to the remote.
 	 */
 	uint8_t byte;
-	if (read(fd, &byte, 1) == 0)
+	if (ret && read(fd, &byte, 1) == 0)
 		record_transfer(sbbs, sbbs->sftp_filedes[fidx], false);
 
 	return ret;
@@ -1754,7 +1715,7 @@ sftp_readdir(sftp_dirhandle_t handle, void *cb_data)
 		}
 		if (dd->info.rootdir.idx == dot) {
 			const char *dir = ".";
-			snprintf(tmppath, sizeof(tmppath), pm->sftp_patt, sbbs->useron.alias);
+			snprintf(tmppath, sizeof(tmppath), pm->sftp_patt, sbbs->sftp_user.alias);
 			remove_trailing_slash(tmppath);
 			if (!fn.generic_dot_entry(strdup(dir), tmppath, dd->info.rootdir.idx))
 				return sftps_send_error(sbbs->sftp_state, SSH_FX_FAILURE, "Unable to add dot dir", nullptr);
@@ -1762,7 +1723,7 @@ sftp_readdir(sftp_dirhandle_t handle, void *cb_data)
 		if (dd->info.rootdir.idx == dotdot) {
 			if (pm->sftp_patt[1]) {
 				const char *dir = "..";
-				snprintf(tmppath, sizeof(tmppath) - 3 /* for dir */, pm->sftp_patt, sbbs->useron.alias);
+				snprintf(tmppath, sizeof(tmppath) - 3 /* for dir */, pm->sftp_patt, sbbs->sftp_user.alias);
 				tmppath[sizeof(tmppath) - 2] = 0;
 				strcat(tmppath, dir);
 				if (!fn.generic_dot_realpath_entry(strdup(dir), tmppath, dd->info.rootdir.idx))
@@ -1797,11 +1758,11 @@ sftp_readdir(sftp_dirhandle_t handle, void *cb_data)
 			if (strcmp(cwd, tmppath))
 				continue;
 			if (static_files[dd->info.rootdir.idx].real_patt) {
-				snprintf(tmppath, sizeof tmppath, static_files[dd->info.rootdir.idx].real_patt, sbbs->cfg.data_dir, sbbs->useron.number);
+				snprintf(tmppath, sizeof tmppath, static_files[dd->info.rootdir.idx].real_patt, sbbs->cfg.data_dir, sbbs->sftp_user.number);
 				if (access(tmppath, F_OK))
 					continue;
 			}
-			snprintf(tmppath, sizeof tmppath, static_files[dd->info.rootdir.idx].sftp_patt, sbbs->useron.alias);
+			snprintf(tmppath, sizeof tmppath, static_files[dd->info.rootdir.idx].sftp_patt, sbbs->sftp_user.alias);
 			remove_trailing_slash(tmppath);
 			attr = get_attrs(sbbs, tmppath, &link);
 			if (attr == nullptr) {
@@ -1856,7 +1817,7 @@ sftp_readdir(sftp_dirhandle_t handle, void *cb_data)
 						return fn.send();
 					return sftps_send_error(sbbs->sftp_state, SSH_FX_EOF, "No more files", nullptr);
 				}
-				if (!user_can_access_lib(&sbbs->cfg, dd->info.filebase.idx, &sbbs->useron, &sbbs->client)) {
+				if (!user_can_access_lib(&sbbs->cfg, dd->info.filebase.idx, &sbbs->sftp_user, &sbbs->client)) {
 					dd->info.filebase.idx++;
 					continue;
 				}
@@ -1932,7 +1893,7 @@ sftp_readdir(sftp_dirhandle_t handle, void *cb_data)
 					dd->info.filebase.idx++;
 					continue;
 				}
-				if (!user_can_access_dir(&sbbs->cfg, dd->info.filebase.idx, &sbbs->useron, &sbbs->client)) {
+				if (!user_can_access_dir(&sbbs->cfg, dd->info.filebase.idx, &sbbs->sftp_user, &sbbs->client)) {
 					dd->info.filebase.idx++;
 					continue;
 				}
@@ -2307,10 +2268,12 @@ sftp_symlink(sftp_str_t linkpath, sftp_str_t targetpath, void *cb_data)
 }
 
 bool
-sbbs_t::init_sftp(int cid)
+sbbs_t::init_sftp()
 {
 	if (sftp_state != nullptr)
 		return true;
+	if (!sftp_user.number || getuserdat(&cfg, &sftp_user) != USER_SUCCESS || !user_is_active(&sftp_user))
+		return false;
 	sftp_state = sftps_begin(sftp_send, this);
 	if (sftp_state != nullptr) {
 		sftp_state->lprint = sftp_lprint;
@@ -2327,8 +2290,7 @@ sbbs_t::init_sftp(int cid)
 		sftp_state->readlink = sftp_readlink;
 		sftp_state->extended = sftp_extended;
 		sftp_state->pubdir = SLASH_FILES;
-		sftp_channel = cid;
-		lprintf(LOG_INFO, "SFTP initialized on channel %d", cid);
+		lprintf(LOG_INFO, "SFTP initialized");
 		return true;
 	}
 	return false;

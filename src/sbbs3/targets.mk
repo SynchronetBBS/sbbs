@@ -103,10 +103,6 @@ mono:	xpdev-mt smblib \
 # These sub-makes compile sources of ours that include text.h, which the
 # official-tree rule regenerates.  Order them after it so a parallel build
 # cannot compile them while textgen is rewriting the header.
-.PHONY: scfg
-scfg: | text.h
-	$(MAKE) -C scfg
-
 .PHONY: uedit
 uedit: uifc-mt | text.h
 	$(MAKE) -C uedit
@@ -215,7 +211,7 @@ endif
 sexyz:	$(SEXYZ)
 
 .PHONY: jsdoor
-jsdoor: $(GIT_INFO) $(JS_DEPS) $(CRYPT_DEPS) $(XPDEV-MT_LIB) $(SMBLIB) $(UIFCLIB-MT) $(CIOLIB-MT) $(JSDOOR)
+jsdoor: $(GIT_INFO) $(JS_DEPS) $(XPDEV-MT_LIB) $(SMBLIB) $(UIFCLIB-MT) $(CIOLIB-MT) $(JSDOOR)
 
 # Library dependencies
 $(SBBS):

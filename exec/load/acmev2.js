@@ -1,7 +1,7 @@
 // Inspired by p5-Net-ACME2 - https://github.com/FGasper/p5-Net-ACME2/
 
 /*
- * var acme = new ACMEv2({key:CryptContext, key_id:undefined})
+ * var acme = new ACMEv2({key:signing_key, key_id:undefined})
  *
  * // For a new account:
  * {
@@ -209,9 +209,11 @@ ACMEv2.prototype.finalize_order = function(order, csr)
 		throw new Error("No order location!");
 	if (csr === undefined)
 		throw new Error("Missing csr");
-	if (typeof(csr) != 'object' || csr.export_cert === undefined)
-		throw new Error("Invalid csr");
-	opts.csr = this.base64url(csr.export_cert(CryptCert.FORMAT.CERTIFICATE));
+	if (csr && typeof csr.export_cert === 'function')
+		csr = csr.export_cert(CryptCert.FORMAT.CERTIFICATE);
+	if (typeof csr !== 'string' || !csr.length)
+		throw new Error("Expected a DER certificate request");
+	opts.csr = this.base64url(csr);
 
 	log(LOG_DEBUG, "Finalizing order.");
 	var ret = this.post_url(order.finalize, opts);
@@ -244,91 +246,28 @@ ACMEv2.prototype.poll_order = function(order)
 	return ret;
 };
 
-ACMEv2.prototype.asn1_len = function (len) {
-	var ret = '';
-	var tmplen;
-
-	if (len < 128)
-		return ascii(len);
-	tmplen = len;
-	var count = 0;
-	while (tmplen) {
-		ret = ascii(tmplen & 0xff)+ret;
-		tmplen >>= 8;
-		count++;
-	}
-	ret = ascii(0x80 | count) + ret;
-	return ret;
-};
-
-ACMEv2.prototype.get_jwk = function(key)
-{
-	var ret = {};
-
-	if (key === undefined)
-		throw new Error("change_key() requires a new key.");
-	/* Create the inner object signed with old key */
-	switch(key.algo) {
-		case CryptContext.ALGO.RSA:
-			ret.alg = 'RS256';	// Always use SHA-256 with RSA.
-			ret.jwk = {e:key.public_key.e, kty:'RSA', n:key.public_key.n};
-			ret.shalen = 256;
-			break;
-		case CryptContext.ALGO.ECDSA:
-			switch(key.keysize) {
-				case 32:
-					ret.alg = 'ES256';
-					ret.jwk = {crv:'P-256',kty:'EC'};
-					ret.shalen = 256;
-					break;
-				case 48:
-					ret.alg = 'ES384';
-					ret.jwk = {crv:'P-384',kty:'EC'};
-					ret.shalen = 384;
-					break;
-				case 66:
-					ret.alg = 'ES512';
-					ret.jwk = {crv:'P-521',kty:'EC'};
-					ret.shalen = 512;
-					break;
-				default:
-					throw new Error("Unhandled ECC curve size "+key.keysize);
-			}
-			ret.jwk.x = key.public_key.x;
-			ret.jwk.y = key.public_key.y;
-			break;
-		default:
-			throw new Error("Unknown algorithm in new key");
-	}
-	return ret;
-};
-
 ACMEv2.prototype.change_key = function(new_key)
 {
 	var inner = {protected:{}, payload:{}};
-	var old_key = this.key;
 	var ret;
-	var jwk;
 
 	if (new_key === undefined)
 		throw new Error("change_key() requires a new key.");
-	/* Create the inner object signed with old key */
-	jwk = this.get_jwk(new_key);
-	inner.protected.alg = jwk.alg;
-	inner.protected.jwk = jwk.jwk;
+	inner.protected.alg = new_key.alg;
+	inner.protected.jwk = new_key.jwk;
 	inner.protected.url = this.get_directory().keyChange;
 	inner.payload.account = this.key_id;
-	inner.payload.newKey = inner.protected.jwk;
+	inner.payload.oldKey = this.key.jwk;
 	inner.protected = this.base64url(JSON.stringify(inner.protected));
 	inner.payload = this.base64url(JSON.stringify(inner.payload));
-	inner.signature = this.base64url(this.hash_thing(inner.protected + "." + inner.payload, new_key));
+	inner.signature = this.base64url(new_key.sign(inner.protected + "." + inner.payload));
 	ret = this.post('keyChange', inner);
 	if (this.ua.response_code != 200) {
 		log(LOG_DEBUG, ret);
 		throw new Error("keyChange returned "+JSON.stringify(this.ua.response_code)+", not 200");
 	}
 	this.key = new_key;
-	return JSON.parse(ret);
+	return ret ? JSON.parse(ret) : undefined;
 };
 
 ACMEv2.prototype.revoke = function(cert, reason)
@@ -373,7 +312,11 @@ ACMEv2.prototype.revoke = function(cert, reason)
 		}
 	}
 	reason = parseInt(reason);
-	opts.certificate = this.base64url(cert.export_cert(CryptCert.FORMAT.CERTIFICATE));
+	if (cert && typeof cert.export_cert === 'function')
+		cert = cert.export_cert(CryptCert.FORMAT.CERTIFICATE);
+	if (typeof cert !== 'string' || !cert.length)
+		throw new Error("Expected a DER certificate");
+	opts.certificate = this.base64url(cert);
 	opts.reason = reason;
 	ret = this.post('revokeCert', opts);
 	if (this.ua.response_code != 200) {
@@ -383,34 +326,7 @@ ACMEv2.prototype.revoke = function(cert, reason)
 	return;
 };
 
-ACMEv2.prototype.create_pkcs7 = function(cert)
-{
-	var ret = '';
-	var certs = [];
-	var m;
-	var onecert;
-	var rex = /(-+BEGIN[^\-]+-+[^\-]+-+END[^\-]+-+\n)/g;
-
-	while ((m = rex.exec(cert)) != null) {
-		onecert = new CryptCert(m[1]);
-		ret = ret + onecert.export_cert(CryptCert.FORMAT.CERTIFICATE);
-	}
-	ret = this.asn1_len(ret.length) + ret;
-	ret = ascii(0xa0) + ret;
-	ret = ret + ascii(0x31) + ascii(0x00);
-	ret = ascii(0x02) + ascii(0x01) + ascii(0x01) + ascii(0x31) + ascii(0x00) + ascii(0x30) + ascii(0x0B) + ascii(0x06) + ascii(0x09) + ascii(0x2A) + ascii(0x86) + ascii(0x48) + ascii(0x86) + ascii(0xF7) + ascii(0x0D) + ascii(0x01) + ascii(0x07) + ascii(0x01) + ret;
-	ret = this.asn1_len(ret.length) + ret;
-	ret = ascii(0x30) + ret;
-	ret = this.asn1_len(ret.length) + ret;
-	ret = ascii(0xa0) + ret;
-	ret = ascii(0x06) + ascii(0x09) + ascii(0x2A) + ascii(0x86) + ascii(0x48) + ascii(0x86) + ascii(0xF7) + ascii(0x0D) + ascii(0x01) + ascii(0x07) + ascii(0x02) + ret;
-	ret = this.asn1_len(ret.length) + ret;
-	ret = ascii(0x30) + ret;
-
-	return ret;
-};
-
-ACMEv2.prototype.get_cert = function(order)
+ACMEv2.prototype.get_cert = function(order, as_pem)
 {
 	if (order.certificate === undefined)
 		throw new Error("Order has no certificate!");
@@ -423,7 +339,7 @@ ACMEv2.prototype.get_cert = function(order)
 	}
 	this.update_nonce();
 
-	return new CryptCert(this.create_pkcs7(cert));
+	return as_pem ? cert : new CryptCert(cert);
 };
 
 ACMEv2.prototype.FULL_JWT_METHODS = [
@@ -472,92 +388,14 @@ ACMEv2.prototype.get_authorization = function(url)
 	return JSON.parse(ret);
 };
 
+function unpad_base64url(encoded)
+{
+	return encoded.replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+
 ACMEv2.prototype.base64url = function(string)
 {
-	string = base64_encode(string);
-	string = string.replace(/\=/g,'');
-	string = string.replace(/\+/g,'-');
-	string = string.replace(/\//g,'_');
-	return string;
-};
-
-ACMEv2.prototype.hash_thing = function(data, key)
-{
-	var shactx;
-	var jwk;
-
-	function rsa_hash(shactx, key) {
-		var MD = shactx.hashvalue;
-		var D = '';
-
-		D = ascii(0x30) + ascii(0x31) + ascii(0x30) + ascii(0x0d) + ascii(0x06) + ascii(0x09) +
-			ascii(0x60) + ascii(0x86) + ascii(0x48) + ascii(0x01) + ascii(0x65) + ascii(0x03) +
-			ascii(0x04) + ascii(0x02) + ascii(0x01) + ascii(0x05) + ascii(0x00) + ascii(0x04) +
-			ascii(0x20) + MD;
-		D = ascii(0) + D;
-		while(D.length < key.keysize-2)
-			D = ascii(255)+D;
-		D = ascii(0x00) + ascii(0x01) + D;
-		return key.decrypt(D);
-	}
-
-	function ecc_hash(shactx, key) {
-		var offset = 0;
-		var t;
-		var len;
-		var llen;
-		var i;
-		var ints = [];
-		var sig = shactx.create_signature(key);
-
-		while (offset < sig.length && offset > -1) {
-			t = ascii(sig.substr(offset, 1));
-			if ((t & 0x1f) == 0x1f) {
-				for (offset++; offset < sig.length; offset++) {
-					if ((ascii(sig.substr(offset,1)) & 0x80) == 0)
-						break;
-				}
-				t = -1;
-			}
-			else
-				offset++;
-			len = ascii(sig.substr(offset, 1));
-			offset++;
-			if (len > 127) {
-				llen = len & 0x7f;
-				len = 0;
-				for (i = 0; i<llen; i++) {
-					len <<= 8;
-					len |= ascii(sig.substr(offset,1));
-					offset++;
-				}
-			}
-			if (t == 2) {
-				ints.push(sig.substr(offset, len).replace(/^\x00/,''));
-				offset += len;
-			}
-			else if (t == 0x30 || t == 4) {
-			}
-			else
-				offset += len;
-		}
-
-		return(ints[1] + ints[2]);
-	}
-
-	jwk = this.get_jwk(key);
-	shactx = new CryptContext(CryptContext.ALGO.SHA2);
-	shactx.blocksize = jwk.shalen/8;
-	shactx.encrypt(data);
-	shactx.encrypt('');
-	var tmp;
-	var i;
-
-	if (jwk.alg == 'RS256')
-		return rsa_hash(shactx, key);
-	else {
-		return ecc_hash(shactx, key);
-	}
+	return unpad_base64url(base64_encode(string));
 };
 
 ACMEv2.prototype.update_nonce = function()
@@ -568,14 +406,7 @@ ACMEv2.prototype.update_nonce = function()
 
 ACMEv2.prototype.thumbprint = function()
 {
-	var jwk = this.get_jwk(this.key);
-	var shactx;
-
-	shactx = new CryptContext(CryptContext.ALGO.SHA2);
-	shactx.encrypt(JSON.stringify(jwk.jwk));
-	shactx.encrypt('');
-	var MD = shactx.hashvalue;
-	return this.base64url(MD);
+	return unpad_base64url(sha256_calc(JSON.stringify(this.key.jwk)));
 };
 
 ACMEv2.prototype.log_headers = function()
@@ -596,17 +427,15 @@ ACMEv2.prototype.post_url = function(url, data, post_method)
 	var protected = {};
 	var ret;
 	var msg = {};
-	var jwk;
 
 	if (post_method === undefined)
 		post_method = 'post_key_id';
 
-	jwk = this.get_jwk(this.key);
 	switch(post_method) {
 		case 'post_key_id':
 			protected.nonce = this.get_nonce();
 			protected.url = url;
-			protected.alg = jwk.alg;
+			protected.alg = this.key.alg;
 			protected.kid = this.key_id;
 			if (protected.kid === undefined)
 				throw new Error("No key_id available!");
@@ -614,13 +443,13 @@ ACMEv2.prototype.post_url = function(url, data, post_method)
 		case 'post_full_jwt':
 			protected.nonce = this.get_nonce();
 			protected.url = url;
-			protected.alg = jwk.alg;
-			protected.jwk = jwk.jwk;
+			protected.alg = this.key.alg;
+			protected.jwk = this.key.jwk;
 			break;
 	}
 	msg.protected = this.base64url(JSON.stringify(protected));
 	msg.payload = this.base64url(JSON.stringify(data));
-	msg.signature = this.base64url(this.hash_thing(msg.protected + "." + msg.payload, this.key));
+	msg.signature = this.base64url(this.key.sign(msg.protected + "." + msg.payload));
 	var body = JSON.stringify(msg);
 	body = body.replace(/:"/g, ': "');
 	body = body.replace(/:\{/g, ': {');

@@ -20,9 +20,6 @@
  ****************************************************************************/
 
 #include "sbbs.h"
-#ifdef SBBS
-#include "ssl.h"
-#endif
 #include "git_hash.h"
 #include "git_branch.h"
 #include "os_info.h"
@@ -74,23 +71,41 @@ char* socklib_version(char* str, size_t size, const char* winsock_ver)
 }
 
 #if defined(SBBS) && !defined(JSDOOR)
-// The cryptlib version, or "" without cryptlib
-char* cryptlib_version(char* str, size_t size)
+#include "xp_crypto.h"
+#ifndef WITHOUT_DEUCESSH
+#include "../ssh/deucessh.h"
+#endif
+
+char* crypto_lib_version(char* str, size_t size)
 {
-	*str = '\0';
-#ifdef USE_CRYPTLIB
-	// Until cryptlib is initialized (on first use), the version it was built from
-	int cl_major = CRYPTLIB_VERSION / 100;
-	int cl_minor = (CRYPTLIB_VERSION / 10) % 10;
-	int cl_step = CRYPTLIB_VERSION % 10;
-	if (is_crypt_initialized()) {
-		int result;
-		result = cryptGetAttribute(CRYPT_UNUSED, CRYPT_OPTION_INFO_MAJORVERSION, &cl_major);
-		result = cryptGetAttribute(CRYPT_UNUSED, CRYPT_OPTION_INFO_MINORVERSION, &cl_minor);
-		result = cryptGetAttribute(CRYPT_UNUSED, CRYPT_OPTION_INFO_STEPPING, &cl_step);
-		(void)result;
+	if (size == 0)
+		return str;
+	strlcpy(str, xp_crypto_provider_version(), size);
+	const char* build_labels[] = {", dated ", ", revision "};
+	for (const char* label : build_labels) {
+		char* pos = strstr(str, label);
+		if (pos != nullptr) {
+			const char* rest = pos + strlen(label);
+			memmove(pos + strlen(", "), rest, strlen(rest) + 1);
+		}
 	}
-	snprintf(str, size, "cryptlib %u.%u.%u (%u)", cl_major, cl_minor, cl_step, CRYPTLIB_VERSION);
+	char* revision = strstr(str, "git:");
+	if (revision != nullptr) {
+		char* hash = revision + strlen("git:");
+		size_t length = strspn(hash, "0123456789abcdefABCDEF");
+		constexpr size_t short_length = 10;
+		if (length > short_length)
+			memmove(hash + short_length, hash + length, strlen(hash + length) + 1);
+	}
+	return str;
+}
+
+char* ssh_lib_version(char* str, size_t size)
+{
+#ifndef WITHOUT_DEUCESSH
+	snprintf(str, size, "DeuceSSH %s", dssh_version());
+#else
+	strlcpy(str, "", size);
 #endif
 	return str;
 }
@@ -182,13 +197,16 @@ void sbbs_t::ver(int pmode, bool verbose)
 	}
 #endif
 
-	if (*cryptlib_version(str, sizeof str) != '\0') {
+	bputs(archive_lib_version(str, sizeof str), pmode);
+	term->cond_blankline();
+
+	bputs(crypto_lib_version(str, sizeof str), pmode);
+	term->cond_blankline();
+
+	if (*ssh_lib_version(str, sizeof str) != '\0') {
 		bputs(str, pmode);
 		term->cond_blankline();
 	}
-
-	bputs(archive_lib_version(str, sizeof str), pmode);
-	term->cond_blankline();
 
 	if (*mqtt_lib_version(str, sizeof str) != '\0') {
 		bputs(str, pmode);

@@ -1038,6 +1038,13 @@ static void ssh_srvr_cfg(bbs_startup_t* startup)
 		         , startup->options & BBS_OPT_ALLOW_SSH ? (startup->options & BBS_OPT_ALLOW_SFTP ? "Yes" : "No") : "N/A");
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Max SFTP Inactivity"
 		         , (startup->options & BBS_OPT_ALLOW_SSH) && (startup->options & BBS_OPT_ALLOW_SFTP) ? vduration(startup->max_sftp_inactivity, strDisabled) : "N/A");
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Allow DH Group 14"
+		         , (startup->options & BBS_OPT_ALLOW_SSH) && !(startup->options & BBS_OPT_SSH_PQ_KEX_ONLY)
+		         ? (startup->options & BBS_OPT_NO_SSH_GROUP14 ? "No" : "Yes") : "N/A");
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Require Post-Quantum KEX"
+		         , startup->options & BBS_OPT_ALLOW_SSH ? (startup->options & BBS_OPT_SSH_PQ_KEX_ONLY ? "Yes" : "No") : "N/A");
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Allow HMAC"
+		         , startup->options & BBS_OPT_ALLOW_SSH ? (startup->options & BBS_OPT_NO_SSH_HMAC ? "No" : "Yes") : "N/A");
 
 		opt[i][0] = '\0';
 
@@ -1053,7 +1060,9 @@ static void ssh_srvr_cfg(bbs_startup_t* startup)
 			"\n"
 			"`Connect Timeout`: time allowed to establish an SSH session.\n"
 			"\n"
-			"`Error Level`: most severe level at which SSH errors are logged.\n"
+			"`Error Level`: maximum severity for ordinary SSH diagnostics.\n"
+			"DeuceSSH CRITICAL entries indicate programming errors and always\n"
+			"log at Error.\n"
 			"\n"
 			"`User Authentication Type`: `Any` accepts any SSH credentials and does\n"
 			"not allow SFTP.  `Valid Key or Username` requires valid credentials.\n"
@@ -1062,6 +1071,15 @@ static void ssh_srvr_cfg(bbs_startup_t* startup)
 			"\n"
 			"`Max SFTP Inactivity`: disconnect an SFTP session whose socket has been\n"
 			"idle this long.  `0` disables this.\n"
+			"\n"
+			"`Allow DH Group 14` offers diffie-hellman-group14-sha256 for older\n"
+			"clients. Select `No` to disable this key exchange.\n"
+			"\n"
+			"`Require Post-Quantum KEX` accepts only clients that negotiate\n"
+			"ML-KEM/X25519 or sntrup761/X25519, even if Group 14 is allowed.\n"
+			"\n"
+			"Set `Allow HMAC` to `No` to require AES-256-GCM for SSH and SFTP.\n"
+			"Clients that require AES-CTR with HMAC will be unable to connect.\n"
 		;
 		switch (uifc.list(WIN_ACT | WIN_ESC | WIN_MID | WIN_SAV, 0, 0, 0, &cur, &bar
 		                  , "SSH Support", opt)) {
@@ -1111,6 +1129,18 @@ static void ssh_srvr_cfg(bbs_startup_t* startup)
 				SAFECOPY(str, duration(startup->max_sftp_inactivity, false, strDisabled));
 				if (uifc.input(WIN_MID | WIN_SAV, 0, 0, "Maximum Socket Inactivity during SFTP Session", str, 10, K_EDIT) > 0)
 					startup->max_sftp_inactivity = (uint16_t)parse_duration(str);
+				break;
+			case 8:
+				if ((startup->options & BBS_OPT_ALLOW_SSH) && !(startup->options & BBS_OPT_SSH_PQ_KEX_ONLY))
+					startup->options ^= BBS_OPT_NO_SSH_GROUP14;
+				break;
+			case 9:
+				if (startup->options & BBS_OPT_ALLOW_SSH)
+					startup->options ^= BBS_OPT_SSH_PQ_KEX_ONLY;
+				break;
+			case 10:
+				if (startup->options & BBS_OPT_ALLOW_SSH)
+					startup->options ^= BBS_OPT_NO_SSH_HMAC;
 				break;
 			default:
 				return;

@@ -11,7 +11,7 @@ namespace mqtt5 {
 
 Client::Client()
 	: m_sock(INVALID_SOCKET)
-	, m_tls_sess(CRYPT_UNUSED)
+	, m_tls_sess(nullptr)
 	, m_connected(false)
 	, m_last_error(0)
 	, m_next_pid(1)
@@ -61,20 +61,25 @@ const char *Client::error_str() const
 
 bool Client::send_packet(const std::vector<uint8_t> &pkt)
 {
-	bool ok;
-	if (m_tls_sess != CRYPT_UNUSED) {
-		int sent;
-		int ret = cryptPushData(m_tls_sess, pkt.data(), pkt.size(), &sent);
-		if (ret != CRYPT_OK) return false;
-		ret = cryptFlushData(m_tls_sess);
-		ok = (ret == CRYPT_OK);
-	} else {
-		int sent = sendsocket(m_sock, (const char *)pkt.data(), pkt.size());
-		ok = (sent == (int)pkt.size());
+	size_t offset = 0;
+	while (offset < pkt.size()) {
+		size_t sent;
+		if (m_tls_sess) {
+			if (xp_tls_push_timeout(m_tls_sess, pkt.data() + offset,
+			    pkt.size() - offset, &sent, 10000) != XP_TLS_OK || sent == 0)
+				return false;
+		} else {
+			int n = sendsocket(m_sock, (const char *)pkt.data() + offset, pkt.size() - offset);
+			if (n <= 0)
+				return false;
+			sent = n;
+		}
+		offset += sent;
 	}
-	if (ok)
-		m_last_send = time(NULL);
-	return ok;
+	if (m_tls_sess && xp_tls_flush_timeout(m_tls_sess, 10000) != XP_TLS_OK)
+		return false;
+	m_last_send = time(NULL);
+	return true;
 }
 
 int Client::recv_data(int timeout_ms)
@@ -82,30 +87,23 @@ int Client::recv_data(int timeout_ms)
 	if (m_sock == INVALID_SOCKET)
 		return -1;
 
-	if (!socket_readable(m_sock, timeout_ms))
-		return 0;
-
 	uint8_t buf[65536];
-	int n;
-	if (m_tls_sess != CRYPT_UNUSED) {
-		int ret = cryptPopData(m_tls_sess, buf, sizeof(buf), &n);
-		if (ret != CRYPT_OK || n <= 0)
+	size_t count;
+	if (m_tls_sess) {
+		int status = xp_tls_pop_timeout(m_tls_sess, buf, sizeof(buf), &count, timeout_ms);
+		if (status == XP_TLS_TIMEOUT)
+			return 0;
+		if (status != XP_TLS_OK || count == 0)
 			return -1;
-		m_recv_buf.insert(m_recv_buf.end(), buf, buf + n);
-		while (n > 0) {
-			cryptSetAttribute(m_tls_sess, CRYPT_OPTION_NET_READTIMEOUT, 0);
-			ret = cryptPopData(m_tls_sess, buf, sizeof(buf), &n);
-			if (ret == CRYPT_OK && n > 0)
-				m_recv_buf.insert(m_recv_buf.end(), buf, buf + n);
-			else
-				break;
-		}
 	} else {
-		n = recv(m_sock, (char *)buf, sizeof(buf), 0);
+		if (!socket_readable(m_sock, timeout_ms))
+			return 0;
+		int n = recv(m_sock, (char *)buf, sizeof(buf), 0);
 		if (n <= 0)
 			return -1;
-		m_recv_buf.insert(m_recv_buf.end(), buf, buf + n);
+		count = n;
 	}
+	m_recv_buf.insert(m_recv_buf.end(), buf, buf + count);
 	return 1;
 }
 
@@ -217,6 +215,18 @@ void Client::handle_packet(uint8_t type, uint8_t flags, const uint8_t *data, siz
 	}
 }
 
+static int key_password(void *context, void *out, size_t capacity, size_t *len)
+{
+	const char *password = static_cast<const char *>(context);
+	*len = strlen(password);
+	if (out != nullptr) {
+		if (*len > capacity)
+			return XP_CRYPTO_ERR_BUFFER_TOO_SMALL;
+		memcpy(out, password, *len);
+	}
+	return XP_CRYPTO_OK;
+}
+
 int Client::connect(const char *host, uint16_t port, const char *client_id,
                     const char *username, const char *password,
                     int keepalive, int protocol_version,
@@ -264,79 +274,56 @@ int Client::connect(const char *host, uint16_t port, const char *client_id,
 	setsockopt(m_sock, IPPROTO_TCP, TCP_NODELAY, (char *)&nodelay, sizeof(nodelay));
 
 	if (tls_mode != MQTT_TLS_DISABLED) {
-		if (!do_cryptInit(lprintf)) {
-			closesocket(m_sock);
-			m_sock = INVALID_SOCKET;
-			m_last_error = -2;
-			return -1;
-		}
-
-		int ret = cryptCreateSession(&m_tls_sess, CRYPT_UNUSED, CRYPT_SESSION_TLS);
-		if (ret != CRYPT_OK) {
-			closesocket(m_sock);
-			m_sock = INVALID_SOCKET;
-			m_last_error = -2;
-			return -1;
-		}
-
-		cryptSetAttribute(m_tls_sess, CRYPT_SESSINFO_TLS_OPTIONS, CRYPT_TLSOPTION_MINVER_TLS12);
-
-		if (tls_mode == MQTT_TLS_PSK || tls_mode == MQTT_TLS_SBBS) {
-			const char *id = psk_identity;
-			char key_buf[LEN_PASS + 1] = {};
-			size_t key_len = 0;
-			char alias_buf[LEN_ALIAS + 1] = {};
-
-			if (tls_mode == MQTT_TLS_SBBS && scfg) {
-				user_t user = {1};
-				if (getuserdat(scfg, &user) == USER_SUCCESS
-				    && user.number == 1
-				    && user_is_sysop(&user)) {
-					SAFECOPY(key_buf, user.pass);
-					strlwr(key_buf);
-					key_len = strlen(key_buf);
-					strlwr(user.alias);
-					SAFECOPY(alias_buf, user.alias);
-					id = alias_buf;
+		xp_tls_client_config config = {};
+		config.server_name = host;
+		config.min_version = XP_TLS_VERSION_1_2;
+		user_t user = {};
+		std::vector<uint8_t> key;
+		bool valid = true;
+		if (tls_mode == MQTT_TLS_CERT) {
+			config.trusted_cert_file = cafile && *cafile ? cafile : nullptr;
+			config.server_auth = config.trusted_cert_file
+			    ? XP_TLS_SERVER_AUTH_CERTIFICATE : XP_TLS_SERVER_AUTH_WEB_PKI;
+			config.client_cert_file = certfile && *certfile ? certfile : nullptr;
+			config.client_key_file = keyfile && *keyfile ? keyfile : nullptr;
+			if (keypass && *keypass) {
+				config.private_key_password = key_password;
+				config.private_key_password_arg = const_cast<char *>(keypass);
+			}
+		} else {
+			config.psk_version = XP_TLS_VERSION_1_2;
+			config.psk_policy = XP_TLS_PSK_POLICY_TLS12_COMPATIBILITY;
+			if (tls_mode == MQTT_TLS_SBBS) {
+				user.number = 1;
+				valid = scfg && getuserdat(scfg, &user) == USER_SUCCESS
+				    && user.number == 1 && user_is_sysop(&user);
+				config.psk_identity = strlwr(user.alias);
+				config.psk = strlwr(user.pass);
+				config.psk_len = strlen(user.pass);
+			} else if (tls_mode == MQTT_TLS_PSK) {
+				size_t len = psk ? strlen(psk) : 0;
+				valid = len > 0 && len % 2 == 0;
+				for (size_t i = 0; valid && i < len; i += 2) {
+					valid = IS_HEXDIGIT(psk[i]) && IS_HEXDIGIT(psk[i + 1]);
+					if (valid)
+						key.push_back((HEX_CHAR_TO_INT(psk[i]) << 4) | HEX_CHAR_TO_INT(psk[i + 1]));
 				}
-			} else if (tls_mode == MQTT_TLS_PSK && psk && *psk) {
-				for (size_t hi = 0; psk[hi] && psk[hi + 1] && key_len < sizeof(key_buf) - 1; hi += 2) {
-					unsigned byte;
-					if (sscanf(psk + hi, "%2x", &byte) == 1)
-						key_buf[key_len++] = (char)byte;
-				}
-			}
-			if (id && *id) {
-				if (cryptSetAttributeString(m_tls_sess, CRYPT_SESSINFO_USERNAME, id, strlen(id)) == CRYPT_OK)
-					cryptSetAttributeString(m_tls_sess, CRYPT_SESSINFO_PASSWORD, key_buf, key_len);
-			}
-		} else if (tls_mode == MQTT_TLS_CERT) {
-			if (scfg)
-				add_private_key(scfg, lprintf, m_tls_sess);
+				config.psk_identity = psk_identity;
+				config.psk = key.data();
+				config.psk_len = key.size();
+			} else
+				valid = false;
+			valid = valid && config.psk_identity && *config.psk_identity && config.psk_len;
 		}
-
-		cryptSetAttribute(m_tls_sess, CRYPT_SESSINFO_NETWORKSOCKET, m_sock);
-		if (tls_mode == MQTT_TLS_PSK || tls_mode == MQTT_TLS_SBBS) {
-			cryptSetAttribute(m_tls_sess, CRYPT_SESSINFO_TLS_OPTIONS, CRYPT_TLSOPTION_DISABLE_CERTVERIFY);
-			cryptSetAttribute(m_tls_sess, CRYPT_SESSINFO_TLS_OPTIONS, CRYPT_TLSOPTION_DISABLE_NAMEVERIFY);
-		}
-		cryptSetAttributeString(m_tls_sess, CRYPT_SESSINFO_SERVER_NAME, host, strlen(host));
-		ret = cryptSetAttribute(m_tls_sess, CRYPT_SESSINFO_ACTIVE, 1);
-		if (ret != CRYPT_OK) {
-			if (lprintf) {
-				char *estr = NULL;
-				get_crypt_error_string(ret, m_tls_sess, &estr, "TLS handshake", NULL);
-				lprintf(LOG_ERR, "MQTT client: %s", estr ? estr : "TLS handshake failed");
-				free(estr);
-			}
-			cryptDestroySession(m_tls_sess);
-			m_tls_sess = CRYPT_UNUSED;
-			closesocket(m_sock);
-			m_sock = INVALID_SOCKET;
+		if (valid)
+			m_tls_sess = xp_tls_client_open_config(m_sock, &config);
+		if (!m_tls_sess) {
+			if (lprintf)
+				lprintf(LOG_ERR, "MQTT client: %s", valid ? xp_tls_last_err() : "Invalid TLS configuration");
+			disconnect();
 			m_last_error = -2;
 			return -1;
 		}
-		cryptSetAttribute(m_tls_sess, CRYPT_OPTION_NET_READTIMEOUT, 0);
 	}
 
 	// Build and send CONNECT
@@ -429,9 +416,9 @@ void Client::disconnect()
 		send_packet(pkt);
 		m_connected = false;
 	}
-	if (m_tls_sess != CRYPT_UNUSED) {
-		cryptDestroySession(m_tls_sess);
-		m_tls_sess = CRYPT_UNUSED;
+	if (m_tls_sess) {
+		xp_tls_close(m_tls_sess, false);
+		m_tls_sess = nullptr;
 	}
 	if (m_sock != INVALID_SOCKET) {
 		closesocket(m_sock);

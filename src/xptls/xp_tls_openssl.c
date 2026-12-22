@@ -81,8 +81,12 @@ format_ssl_err(char *buf, size_t bufsz, const char *op)
 		snprintf(buf, bufsz, "%s: unknown error", op);
 		return;
 	}
-	ERR_error_string_n(e, oerr, sizeof(oerr));
-	snprintf(buf, bufsz, "%s: %s", op, oerr);
+	const char *reason = ERR_reason_error_string(e);
+	if (reason == NULL) {
+		ERR_error_string_n(e, oerr, sizeof(oerr));
+		reason = oerr;
+	}
+	snprintf(buf, bufsz, "%s: %s", op, reason);
 }
 
 static int use_certificate_chain(
@@ -92,6 +96,8 @@ static int use_certificate_chain(
 
 struct xp_tls_ctx {
 	SOCKET         sock;
+	int            socket_error; /* Captured at the failing BIO syscall. */
+	bool           socket_eof;
 	SSL_CTX       *sslctx;
 	SSL           *ssl;
 	char           err[256];
@@ -342,18 +348,12 @@ deadline_remaining(const struct operation_deadline *deadline)
 	return remaining > INT_MAX ? INT_MAX : (int)remaining;
 }
 
-static SOCKET
-bio_socket(BIO *bio)
-{
-	return (SOCKET)(uintptr_t)BIO_get_data(bio);
-}
-
 static int
 socket_bio_create(BIO *bio)
 {
 	BIO_set_init(bio, 1);
 	BIO_set_shutdown(bio, 0);
-	BIO_set_data(bio, (void *)(uintptr_t)INVALID_SOCKET);
+	BIO_set_data(bio, NULL);
 	return 1;
 }
 
@@ -370,7 +370,8 @@ socket_bio_destroy(BIO *bio)
 static int
 socket_bio_read(BIO *bio, char *out, int length)
 {
-	SOCKET socket = bio_socket(bio);
+	struct xp_tls_ctx *ctx = BIO_get_data(bio);
+	SOCKET socket = ctx->sock;
 	BIO_clear_retry_flags(bio);
 	if (out == NULL || length <= 0)
 		return 0;
@@ -379,7 +380,9 @@ socket_bio_read(BIO *bio, char *out, int length)
 		return -1;
 	}
 	int result = recv(socket, out, (size_t)length, 0);
-	if (result < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) {
+	ctx->socket_eof = result == 0;
+	ctx->socket_error = result < 0 ? SOCKET_ERRNO : 0;
+	if (result < 0 && (ctx->socket_error == EINTR || ctx->socket_error == EAGAIN || ctx->socket_error == EWOULDBLOCK)) {
 		BIO_set_retry_read(bio);
 		return -1;
 	}
@@ -389,7 +392,8 @@ socket_bio_read(BIO *bio, char *out, int length)
 static int
 socket_bio_write(BIO *bio, const char *in, int length)
 {
-	SOCKET socket = bio_socket(bio);
+	struct xp_tls_ctx *ctx = BIO_get_data(bio);
+	SOCKET socket = ctx->sock;
 	BIO_clear_retry_flags(bio);
 	if (in == NULL || length <= 0)
 		return 0;
@@ -402,7 +406,8 @@ socket_bio_write(BIO *bio, const char *in, int length)
 	flags = MSG_NOSIGNAL;
 #endif
 	int result = send(socket, in, (size_t)length, flags);
-	if (result < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) {
+	ctx->socket_error = result < 0 ? SOCKET_ERRNO : 0;
+	if (result < 0 && (ctx->socket_error == EINTR || ctx->socket_error == EAGAIN || ctx->socket_error == EWOULDBLOCK)) {
 		BIO_set_retry_write(bio);
 		return -1;
 	}
@@ -417,7 +422,10 @@ socket_bio_ctrl(BIO *bio, int command, long number, void *pointer)
 	switch (command) {
 		case BIO_CTRL_FLUSH: return 1;
 		case BIO_CTRL_EOF: return 0;
-		case BIO_C_GET_FD: return (long)bio_socket(bio);
+		case BIO_C_GET_FD: {
+			struct xp_tls_ctx *ctx = BIO_get_data(bio);
+			return ctx != NULL ? (long)ctx->sock : -1;
+		}
 		default: return 0;
 	}
 }
@@ -425,13 +433,13 @@ socket_bio_ctrl(BIO *bio, int command, long number, void *pointer)
 static BIO_METHOD *socket_bio_method;
 
 static int
-attach_socket_bio(SSL *ssl, SOCKET socket)
+attach_socket_bio(struct xp_tls_ctx *ctx)
 {
 	BIO *bio = BIO_new(socket_bio_method);
 	if (bio == NULL)
 		return 0;
-	BIO_set_data(bio, (void *)(uintptr_t)socket);
-	SSL_set_bio(ssl, bio, bio);
+	BIO_set_data(bio, ctx);
+	SSL_set_bio(ctx->ssl, bio, bio);
 	return 1;
 }
 
@@ -571,7 +579,23 @@ wait_for_ssl(struct xp_tls_ctx *ctx, int ssl_error,
 	return false;
 }
 
-/* Returns 1 on success, 0 on timeout, and -1 on protocol/socket failure. */
+static int
+describe_ssl_failure(struct xp_tls_ctx *ctx, int ssl_error, const char *op, bool handshake)
+{
+	unsigned long error = ERR_peek_error();
+	if (ssl_error == SSL_ERROR_ZERO_RETURN ||
+	    (ssl_error == SSL_ERROR_SYSCALL && (ctx->socket_eof || xp_tls_socket_closed(ctx->socket_error))) ||
+	    (handshake && ERR_GET_LIB(error) == ERR_LIB_SSL && ERR_GET_REASON(error) == SSL_R_UNEXPECTED_EOF_WHILE_READING)) {
+		snprintf(ctx->err, sizeof(ctx->err), "%s: peer closed connection", op);
+		return XP_TLS_ERR_CLOSED;
+	}
+	if (ssl_error == SSL_ERROR_SYSCALL && ctx->socket_error != 0)
+		snprintf(ctx->err, sizeof(ctx->err), "%s: socket error %d", op, ctx->socket_error);
+	else
+		format_ssl_err(ctx->err, sizeof(ctx->err), op);
+	return XP_TLS_ERR;
+}
+
 static int
 drive_handshake(struct xp_tls_ctx *ctx, bool server, int timeout_ms)
 {
@@ -581,15 +605,16 @@ drive_handshake(struct xp_tls_ctx *ctx, bool server, int timeout_ms)
 	else
 		SSL_set_connect_state(ctx->ssl);
 	for (;;) {
+		ERR_clear_error();
 		int result = SSL_do_handshake(ctx->ssl);
 		if (result == 1)
-			return 1;
+			return XP_TLS_OK;
 		int ssl_error = SSL_get_error(ctx->ssl, result);
 		if (ssl_error != SSL_ERROR_WANT_READ &&
 		    ssl_error != SSL_ERROR_WANT_WRITE)
-			return -1;
+			return describe_ssl_failure(ctx, ssl_error, server ? "TLS server handshake" : "TLS client handshake", true);
 		if (!wait_for_ssl(ctx, ssl_error, &deadline))
-			return 0;
+			return XP_TLS_TIMEOUT;
 	}
 }
 
@@ -935,21 +960,21 @@ client_open_inner(SOCKET sock, const struct xp_tls_client_config *config)
 		}
 	}
 
-	if (socket_bio_method == NULL || !attach_socket_bio(ctx->ssl, sock)) {
+	if (socket_bio_method == NULL || !attach_socket_bio(ctx)) {
 		format_ssl_err(last_err_buf, sizeof(last_err_buf), "TLS socket BIO");
 		goto fail;
 	}
 
 	rc = drive_handshake(ctx, false, config->handshake_timeout_ms > 0
 	    ? config->handshake_timeout_ms : 30000);
-	if (rc != 1) {
+	if (rc != XP_TLS_OK) {
 		if (ctx->psk == NULL &&
 		    SSL_get_verify_result(ctx->ssl) != X509_V_OK)
 			report_peer_chain(ctx);
-		if (rc == 0)
+		if (rc == XP_TLS_TIMEOUT)
 			set_last_err("TLS client handshake timed out");
 		else
-			format_ssl_err(last_err_buf, sizeof(last_err_buf), "TLS client handshake");
+			set_last_err("%s", ctx->err);
 		goto fail;
 	}
 	if (ctx->psk != NULL) {
@@ -1091,7 +1116,7 @@ use_certificate_chain(SSL_CTX *context,
 xp_tls_t
 provider_server_open_inner(SOCKET socket, const void *chain_pem,
 	size_t chain_pem_length, xp_key_t private_key,
-	const struct xp_tls_server_config *config)
+	const struct xp_tls_server_config *config, int *failure)
 {
 	int rc;
 	if (config == NULL
@@ -1179,7 +1204,7 @@ provider_server_open_inner(SOCKET socket, const void *chain_pem,
 	}
 	context->ssl = SSL_new(context->sslctx);
 	if (context->ssl == NULL || socket_bio_method == NULL
-	    || !attach_socket_bio(context->ssl, socket)) {
+	    || !attach_socket_bio(context)) {
 		format_ssl_err(last_err_buf, sizeof(last_err_buf), "TLS server session");
 		goto fail;
 	}
@@ -1188,12 +1213,9 @@ provider_server_open_inner(SOCKET socket, const void *chain_pem,
 	SSL_set_app_data(context->ssl, context);
 	SSL_set_info_callback(context->ssl, openssl_info_callback);
 	rc = drive_handshake(context, true, config->handshake_timeout_ms);
-	if (rc == 0) {
-		set_last_err("TLS server handshake timed out");
-		goto fail;
-	}
-	if (rc < 0) {
-		format_ssl_err(last_err_buf, sizeof(last_err_buf), "TLS server handshake");
+	if (rc != XP_TLS_OK) {
+		*failure = rc;
+		set_last_err("%s", rc == XP_TLS_TIMEOUT ? "TLS server handshake timed out" : context->err);
 		goto fail;
 	}
 	return context;
@@ -1205,15 +1227,15 @@ fail:
 xp_tls_t
 xp_tls_provider_server_open(SOCKET socket, const void *chain_pem,
 	size_t chain_pem_length, xp_key_t private_key,
-	const struct xp_tls_server_config *config)
+	const struct xp_tls_server_config *config, int *failure)
 {
 	xp_tls_t result = provider_server_open_inner(socket, chain_pem,
-	    chain_pem_length, private_key, config);
+	    chain_pem_length, private_key, config, failure);
 	if (result == NULL && config != NULL) {
 		const struct xp_tls_logger logger = {config->log_cb,
 		    config->log_cb_arg, config->log_level, "OpenSSL"};
-		xp_tls_log_emit(&logger, XP_TLS_LOG_ERROR,
-		    XP_TLS_LOG_SOURCE_LIBRARY, XP_TLS_ERR, 0, false,
+		xp_tls_log_emit(&logger, *failure == XP_TLS_ERR_CLOSED ? XP_TLS_LOG_DEBUG : XP_TLS_LOG_ERROR,
+		    XP_TLS_LOG_SOURCE_LIBRARY, *failure, 0, false,
 		    xp_tls_last_err());
 	}
 	return result;
@@ -1247,19 +1269,9 @@ tls_io_error_locked(struct xp_tls_ctx *ctx, int result, const char *operation,
 		*want = ssl_error;
 		return 2;
 	}
-	if (ssl_error == SSL_ERROR_ZERO_RETURN)
-		return XP_TLS_ERR_CLOSED;
-	if (ssl_error == SSL_ERROR_SYSCALL) {
-		if (errno == 0 || errno == EPIPE || errno == ECONNRESET)
-			return XP_TLS_ERR_CLOSED;
-		snprintf(ctx->err, sizeof(ctx->err), "%s syscall error (errno=%d)",
-		    operation, errno);
-		xp_tls_log_emit(&ctx->logger, XP_TLS_LOG_ERROR,
-		    XP_TLS_LOG_SOURCE_LIBRARY, XP_TLS_ERR, (unsigned long)errno,
-		    false, ctx->err);
-		return XP_TLS_ERR;
-	}
-	format_ssl_err(ctx->err, sizeof(ctx->err), operation);
+	int status = describe_ssl_failure(ctx, ssl_error, operation, false);
+	if (status == XP_TLS_ERR_CLOSED)
+		return status;
 	xp_tls_log_emit(&ctx->logger, XP_TLS_LOG_ERROR,
 	    XP_TLS_LOG_SOURCE_LIBRARY, XP_TLS_ERR, 0, false, ctx->err);
 	return XP_TLS_ERR;
@@ -1309,6 +1321,7 @@ read_timeout(xp_tls_t ctx, void *buf, size_t n, size_t *copied,
 			break;
 		}
 		size_t read = 0;
+		ERR_clear_error();
 		int result = peek ? SSL_peek_ex(ctx->ssl, buf, n, &read)
 		                  : SSL_read_ex(ctx->ssl, buf, n, &read);
 		if (result == 1) {
@@ -1351,8 +1364,10 @@ xp_tls_push_timeout(xp_tls_t ctx, const void *buf, size_t n, size_t *copied,
 {
 	if (copied != NULL)
 		*copied = 0;
-	if (ctx == NULL || (buf == NULL && n != 0))
+	if (ctx == NULL || (buf == NULL && n != 0)) {
+		set_last_err("Invalid TLS write arguments");
 		return XP_TLS_ERR;
+	}
 	if (n == 0)
 		return XP_TLS_OK;
 	pthread_mutex_lock(&ctx->write_lock);
@@ -1366,6 +1381,7 @@ xp_tls_push_timeout(xp_tls_t ctx, const void *buf, size_t n, size_t *copied,
 			break;
 		}
 		size_t written = 0;
+		ERR_clear_error();
 		int result = SSL_write_ex(ctx->ssl, buf, n, &written);
 		if (written != 0) {
 			if (copied != NULL) *copied = written;
@@ -1376,6 +1392,7 @@ xp_tls_push_timeout(xp_tls_t ctx, const void *buf, size_t n, size_t *copied,
 		if (result == 1) {
 			snprintf(ctx->err, sizeof(ctx->err),
 			    "SSL_write produced no progress");
+			set_last_err("%s", ctx->err);
 			xp_tls_log_emit(&ctx->logger, XP_TLS_LOG_ERROR,
 			    XP_TLS_LOG_SOURCE_LIBRARY, XP_TLS_ERR, 0, false,
 			    ctx->err);
@@ -1385,6 +1402,8 @@ xp_tls_push_timeout(xp_tls_t ctx, const void *buf, size_t n, size_t *copied,
 		}
 		int want = 0;
 		status = tls_io_error_locked(ctx, result, "SSL_write", &want);
+		if (status == XP_TLS_ERR)
+			set_last_err("%s", ctx->err);
 		pthread_mutex_unlock(&ctx->provider_lock);
 		if (status != 2)
 			break;
@@ -1400,8 +1419,10 @@ xp_tls_push_timeout(xp_tls_t ctx, const void *buf, size_t n, size_t *copied,
 int
 xp_tls_flush_timeout(xp_tls_t ctx, int timeout_ms)
 {
-	if (ctx == NULL)
+	if (ctx == NULL) {
+		set_last_err("Invalid TLS flush arguments");
 		return XP_TLS_ERR;
+	}
 	(void)timeout_ms;
 	pthread_mutex_lock(&ctx->write_lock);
 	pthread_mutex_lock(&ctx->provider_lock);

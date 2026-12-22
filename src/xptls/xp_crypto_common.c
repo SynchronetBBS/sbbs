@@ -22,6 +22,11 @@ xp_crypto_status_string(int status)
 		case XP_CRYPTO_ERR_IO: return "I/O failure";
 		case XP_CRYPTO_ERR_BUSY: return "resource is busy";
 		case XP_CRYPTO_ERR_MIGRATION_REQUIRED: return "legacy keyset requires migration";
+		case XP_CRYPTO_ERR_OWNERSHIP: return "cannot preserve the existing file's owner and group";
+		case XP_CRYPTO_ERR_PKCS12_RC2_40: return "unsupported PKCS#12 RC2-40 encryption. Re-export the file with AES";
+		case XP_CRYPTO_ERR_PKCS12_RC2_128: return "unsupported PKCS#12 RC2-128 encryption. Re-export the file with AES";
+		case XP_CRYPTO_ERR_PKCS12_RC4_40: return "unsupported PKCS#12 RC4-40 encryption. Re-export the file with AES";
+		case XP_CRYPTO_ERR_PKCS12_RC4_128: return "unsupported PKCS#12 RC4-128 encryption. Re-export the file with AES";
 		default: return "unknown crypto status";
 	}
 }

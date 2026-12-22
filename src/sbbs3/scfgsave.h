@@ -27,7 +27,11 @@
 extern "C" {
 #endif
 
+/* Re-encrypt the installed credentials and persist a changed system password. */
+DLLEXPORT bool      change_system_password(scfg_t*, const char* old_password, char* error, size_t error_size);
 DLLEXPORT bool      save_cfg(scfg_t*);
+DLLEXPORT bool      save_cfg_after_main(scfg_t*);
+str_list_t          main_cfg_ini(scfg_t*);
 DLLEXPORT bool      write_node_cfg(scfg_t*);
 DLLEXPORT bool      write_main_cfg(scfg_t*);
 DLLEXPORT bool      write_msgs_cfg(scfg_t*);

@@ -534,7 +534,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
         Height = 23
         Style = csDropDownList
         ItemHeight = 15
-        Hint = 'Most severe level at which SSH errors are logged'
+        Hint = 'Maximum severity for SSH diagnostics. DeuceSSH CRITICAL entries always log at Error.'
         ParentShowHint = False
         ShowHint = True
         TabOrder = 5
@@ -548,13 +548,24 @@ object TelnetCfgDlg: TTelnetCfgDlg
           'Normal'
           'Debug')
       end
+      object SshHmacCheckBox: TCheckBox
+        Left = 205
+        Top = 103
+        Width = 102
+        Height = 21
+        Hint = 'Clear to require AES-256-GCM for SSH and SFTP'
+        Caption = 'Allow HMAC'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 6
+      end
       object SFTPGroupBox: TGroupBox
         Left = 8
         Top = 136
         Width = 298
         Height = 56
         Caption = 'SFTP'
-        TabOrder = 6
+        TabOrder = 7
         object SFTPEnabledCheckBox: TCheckBox
           Left = 10
           Top = 22
@@ -587,6 +598,29 @@ object TelnetCfgDlg: TTelnetCfgDlg
           ShowHint = True
           TabOrder = 1
         end
+      end
+      object SshGroup14CheckBox: TCheckBox
+        Left = 8
+        Top = 196
+        Width = 132
+        Height = 19
+        Hint = 'Offer diffie-hellman-group14-sha256 to older SSH clients'
+        Caption = 'Allow DH Group 14'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 8
+      end
+      object SshPqKexOnlyCheckBox: TCheckBox
+        Left = 146
+        Top = 196
+        Width = 162
+        Height = 19
+        Hint = 'Require ML-KEM/X25519 or sntrup761/X25519 key exchange'
+        Caption = 'Require Post-Quantum KEX'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 9
+        OnClick = SshEnabledCheckBoxClick
       end
     end
     object LimitsTabSheet: TTabSheet

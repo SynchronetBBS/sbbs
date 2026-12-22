@@ -169,7 +169,6 @@ int dns_getmx(char* name, char* mx, char* mx2
 	dns_msghdr_t msghdr;
 	dns_query_t  query;
 	dns_rr_t*    rr;
-	int          sess = -1;
 
 	mx[0] = 0;
 	mx2[0] = 0;
@@ -187,7 +186,7 @@ int dns_getmx(char* name, char* mx, char* mx2
 	result = bind(sock, (struct sockaddr *)&addr, sizeof(addr));
 
 	if (result != 0) {
-		mail_close_socket(&sock, &sess);
+		mail_close_socket(&sock, NULL);
 		return SOCKET_ERRNO;
 	}
 
@@ -197,7 +196,7 @@ int dns_getmx(char* name, char* mx, char* mx2
 	addr.sin_port   = htons(53);
 
 	if ((result = connect(sock, (struct sockaddr *)&addr, sizeof(addr))) != 0) {
-		mail_close_socket(&sock, &sess);
+		mail_close_socket(&sock, NULL);
 		return SOCKET_ERRNO;
 	}
 
@@ -241,7 +240,7 @@ int dns_getmx(char* name, char* mx, char* mx2
 	/* check for writability */
 	if (!socket_writable(sock, timeout * 1000)) {
 		result = -1;
-		mail_close_socket(&sock, &sess);
+		mail_close_socket(&sock, NULL);
 		return result;
 	}
 
@@ -256,14 +255,14 @@ int dns_getmx(char* name, char* mx, char* mx2
 			result = SOCKET_ERRNO;
 		else
 			result = -2;
-		mail_close_socket(&sock, &sess);
+		mail_close_socket(&sock, NULL);
 		return result;
 	}
 
 	/* check for readability */
 	if (!socket_readable(sock, timeout * 1000)) {
 		result = -1;
-		mail_close_socket(&sock, &sess);
+		mail_close_socket(&sock, NULL);
 		return result;
 	}
 
@@ -334,7 +333,7 @@ int dns_getmx(char* name, char* mx, char* mx2
 #endif
 		strcpy(mx, name);
 	}
-	mail_close_socket(&sock, &sess);
+	mail_close_socket(&sock, NULL);
 	return 0;
 }
 

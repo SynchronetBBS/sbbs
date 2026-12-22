@@ -268,6 +268,8 @@ DLLEXPORT SOCKET xp_accept(SOCKET s, union xp_sockaddr* addr, socklen_t* addrlen
 DLLEXPORT int retry_bind(SOCKET s, const struct sockaddr *addr, socklen_t addrlen
 				   ,uint retries, uint wait_secs, const char* prot, bool* terminated
 				   ,int (*lprintf)(int level, const char *fmt, ...));
+/* Duplicate the connected socket for an independent handle lifetime. */
+DLLEXPORT SOCKET socket_duplicate(SOCKET sock);
 DLLEXPORT int nonblocking_connect(SOCKET, struct sockaddr*, size_t, unsigned timeout /* seconds */);
 DLLEXPORT union xp_sockaddr* inet_ptoaddr(const char *addr_str, union xp_sockaddr *addr, size_t size);
 DLLEXPORT const char* inet_addrtop(union xp_sockaddr *addr, char *dest, size_t size);

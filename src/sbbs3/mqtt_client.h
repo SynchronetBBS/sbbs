@@ -7,8 +7,7 @@
 #ifdef __cplusplus
 
 #include "mqtt_protocol.h"
-#include "cryptlib.h"
-#include "ssl.h"
+#include "xp_tls.h"
 
 #include <deque>
 #include <set>
@@ -63,7 +62,7 @@ private:
 	void handle_packet(uint8_t type, uint8_t flags, const uint8_t *data, size_t len);
 
 	SOCKET m_sock;
-	CRYPT_SESSION m_tls_sess;
+	xp_tls_t m_tls_sess;
 	bool m_connected;
 	int m_last_error;
 	uint16_t m_next_pid;

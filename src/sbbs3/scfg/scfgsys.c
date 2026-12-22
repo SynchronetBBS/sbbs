@@ -18,7 +18,6 @@
  ****************************************************************************/
 
 #include "scfg.h"
-#include "ssl.h"
 #include "ciolib.h" // CIO_KEY_*
 #include "filedat.h" // LOG_ARCHIVE_FORMATS
 
@@ -986,8 +985,8 @@ void security_cfg(void)
 					"`Create Self-signed TLS Certificate:`\n"
 					"\n"
 					"If you want Synchronet to automatically create a self-signed certificate\n"
-					"(for TLS connections) when the certificate file (`ctrl/ssl.cert`) cannot\n"
-					"be found or read, set this option to `Yes`.\n"
+					"(for TLS connections) on a new installation with no `ctrl/tls.keys` or\n"
+					"legacy certificate to import, set this option to `Yes`.\n"
 				;
 				i = uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &i, 0
 				              , "Create Self-signed Certificate", uifcYesNoOpts);
@@ -1612,46 +1611,6 @@ int edit_sys_newuser_fback_policy(int page, int total)
 	if (i >= 0)
 		cfg.valuser = atoi(str);
 	return i;
-}
-
-void reencrypt_keys(const char *old_pass, const char* new_pass)
-{
-	if (fexist("ssl.cert") || fexist("cryptlib.key") || fexist("letsyncrypt.key")) {
-		CRYPT_KEYSET  ssl_keyset;
-		CRYPT_CONTEXT ssl_context = -1;
-		int           status;
-		int           ignoreme;
-
-		if (cryptStatusOK(status = cryptKeysetOpen(&ssl_keyset, CRYPT_UNUSED, CRYPT_KEYSET_FILE, "ssl.cert", CRYPT_KEYOPT_NONE)))
-			if (cryptStatusOK(status = cryptGetPrivateKey(ssl_keyset, &ssl_context, CRYPT_KEYID_NAME, "ssl_cert", old_pass)))
-				if (cryptStatusOK(status = cryptDeleteKey(ssl_keyset, CRYPT_KEYID_NAME, "ssl_cert"))) {
-					ignoreme = cryptAddPrivateKey(ssl_keyset, ssl_context, new_pass);
-					cryptKeysetClose(ssl_keyset);
-				}
-
-		if (cryptStatusOK(status = cryptKeysetOpen(&ssl_keyset, CRYPT_UNUSED, CRYPT_KEYSET_FILE, "cryptlib.key", CRYPT_KEYOPT_NONE)))
-			if (cryptStatusOK(status = cryptGetPrivateKey(ssl_keyset, &ssl_context, CRYPT_KEYID_NAME, "ssh_server", old_pass)))
-				if (cryptStatusOK(status = cryptDeleteKey(ssl_keyset, CRYPT_KEYID_NAME, "ssh_server"))) {
-					ignoreme = cryptAddPrivateKey(ssl_keyset, ssl_context, new_pass);
-					cryptKeysetClose(ssl_keyset);
-				}
-
-		if (cryptStatusOK(status = cryptKeysetOpen(&ssl_keyset, CRYPT_UNUSED, CRYPT_KEYSET_FILE, "letsyncrypt.key", CRYPT_KEYOPT_NONE))) {
-			char  value[INI_MAX_VALUE_LEN];
-			char* host = "acme-v02.api.letsencrypt.org";
-			FILE* fp = fopen("letsyncrypt.ini", "r");
-			if (fp != NULL) {
-				host = iniReadString(fp, "state", "host", host, value);
-				fclose(fp);
-			}
-			if (cryptStatusOK(status = cryptGetPrivateKey(ssl_keyset, &ssl_context, CRYPT_KEYID_NAME, host, old_pass)))
-				if (cryptStatusOK(status = cryptDeleteKey(ssl_keyset, CRYPT_KEYID_NAME, host))) {
-					ignoreme = cryptAddPrivateKey(ssl_keyset, ssl_context, new_pass);
-					cryptKeysetClose(ssl_keyset);
-				}
-		}
-		(void)ignoreme;
-	}
 }
 
 /* These correlate with the LOG_* definitions in syslog.h/gen_defs.h */
@@ -2543,9 +2502,14 @@ void sys_cfg(void)
 				if (!i) {
 					cfg.new_install = new_install;
 					if (strcmp(sys_pass, cfg.sys_pass) != 0) {
-						reencrypt_keys(sys_pass, cfg.sys_pass);
-					}
-					save_main_cfg(&cfg);
+						char error[256];
+						if (!change_system_password(&cfg, sys_pass, error, sizeof(error))) {
+							uifc.msg(error);
+							break;
+						}
+						SAFECOPY(sys_pass, cfg.sys_pass);
+					} else if (!save_main_cfg(&cfg))
+						break;
 					refresh_cfg(&cfg);
 				}
 				return;

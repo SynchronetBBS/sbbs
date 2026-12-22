@@ -6,6 +6,9 @@ OBJS	=		$(LOAD_CFG_OBJS) \
 			$(MTOBJODIR)/ansi_parser$(OFILE) \
 			$(MTOBJODIR)/ansi_terminal$(OFILE) \
 			$(MTOBJODIR)/answer$(OFILE)\
+			$(MTOBJODIR)/ssh_node$(OFILE)\
+			$(MTOBJODIR)/terminal_ssh$(OFILE)\
+			$(MTOBJODIR)/ssh_userkey$(OFILE)\
 			$(MTOBJODIR)/atcodes$(OFILE)\
 			$(MTOBJODIR)/bat_xfer$(OFILE)\
 			$(MTOBJODIR)/boolsrch$(OFILE)\
@@ -122,7 +125,9 @@ OBJS	=		$(LOAD_CFG_OBJS) \
 			$(MTOBJODIR)/xtrn$(OFILE)\
 			$(MTOBJODIR)/xtrn_sec$(OFILE)\
 			$(MTOBJODIR)/ver$(OFILE)\
-			$(MTOBJODIR)/ssl$(OFILE)
+			$(MTOBJODIR)/password_change$(OFILE)\
+			$(MTOBJODIR)/tls_credentials$(OFILE) \
+			$(MTOBJODIR)/tls_credentials_cache$(OFILE)
 
 CON_OBJS	= $(MTOBJODIR)/sbbscon$(OFILE) \
 			$(MTOBJODIR)/sbbs_ini$(OFILE)
@@ -215,6 +220,8 @@ JSDOOR_OBJS = 		$(LOAD_CFG_OBJS) \
 			$(MTOBJODIR)/js_conio$(OFILE) \
 			$(MTOBJODIR)/js_request$(OFILE) \
 			$(MTOBJODIR)/js_socket$(OFILE) \
+			$(MTOBJODIR)/tls_credentials$(OFILE) \
+			$(MTOBJODIR)/tls_credentials_cache$(OFILE) \
 			$(MTOBJODIR)/js_sqlite$(OFILE) \
 			$(MTOBJODIR)/comio$(OFILE)\
 			$(MTOBJODIR)/js_client$(OFILE) \
@@ -231,7 +238,6 @@ JSDOOR_OBJS = 		$(LOAD_CFG_OBJS) \
 			$(MTOBJODIR)/js_queue$(OFILE) \
 			$(MTOBJODIR)/js_server$(OFILE) \
 			$(MTOBJODIR)/sockopts$(OFILE)\
-			$(MTOBJODIR)/ssl$(OFILE)\
 			$(MTOBJODIR)/scfgsave$(OFILE)\
 			$(MTOBJODIR)/wordwrap$(OFILE)\
 			$(MTOBJODIR)/userdat$(OFILE)\
