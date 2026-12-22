@@ -109,16 +109,31 @@ if(options.send_welcome && file_exists(welcome_msg) && !qnet && user.number>1) {
 }
 
 
-var newuser_details = format("%s <%s> %u %s from %s using %ux%u %s/%s via %s"
-			,user.name, user.netmail, user.age, user.gender, user.location
-			,console.screen_columns, console.screen_rows, console.charset, console.type
-			,user.connection);
+// Any of these may have been left blank or not asked for
+var newuser_details = [];
+if(user.name)
+	newuser_details.push(user.name);
+if(user.netmail)
+	newuser_details.push("<" + user.netmail + ">");
+var age_gender = [];
+if(user.age)
+	age_gender.push(user.age);
+if(user.gender.replace(/\s/g, ""))
+	age_gender.push(user.gender);
+if(age_gender.length)
+	newuser_details.push("(" + age_gender.join(" ") + ")");
+if(user.location)
+	newuser_details.push("from " + user.location);
+newuser_details.push(format("using %ux%u %s/%s via %s"
+	,console.screen_columns, console.screen_rows, console.charset, console.type
+	,user.connection));
+newuser_details = newuser_details.join(" ");
 
 if(options.notify_sysop)
 	system.notify(options.notify_sysop
 		,format("New user created: \x01c%s #%u", user.alias, user.number)
 		,newuser_details
-		,user.netmail);
+		,user.netmail || undefined);
 
 bbs.log_str(newuser_details);
 
