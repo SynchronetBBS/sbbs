@@ -824,15 +824,17 @@ flush_pending(xp_tls_ctx *ctx, OperationDeadline& deadline)
 		ssize_t n = send(ctx->sock,
 		    reinterpret_cast<const char *>(pending.data()), pending.size(), flags);
 		if (n < 0) {
-			if (errno == EINTR)
+			int error = SOCKET_ERRNO;
+			if (error == EINTR)
 				continue;
-			if (errno == EPIPE || errno == ECONNRESET)
+			if (xp_tls_socket_closed(error))
 				return XP_TLS_ERR_CLOSED;
-			snprintf(ctx->err, sizeof(ctx->err),
-			    "send syscall error (errno=%d)", errno);
+			set_last_err("send socket error %d", error);
+			std::lock_guard<std::mutex> provider_guard(ctx->provider_lock);
+			snprintf(ctx->err, sizeof(ctx->err), "%s", last_err_buf);
 			xp_tls_log_emit(&ctx->logger, XP_TLS_LOG_ERROR,
 			    XP_TLS_LOG_SOURCE_LIBRARY, XP_TLS_ERR,
-			    static_cast<unsigned long>(errno), false, ctx->err);
+			    static_cast<unsigned long>(error), false, ctx->err);
 			return XP_TLS_ERR;
 		}
 		if (n == 0)
@@ -859,15 +861,17 @@ pump_recv(xp_tls_ctx *ctx, OperationDeadline& deadline, size_t limit = 4096)
 	uint8_t buf[4096];
 	ssize_t n = recv(ctx->sock, reinterpret_cast<char *>(buf), std::min(limit, sizeof(buf)), 0);
 	if (n < 0) {
-		if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)
+		int error = SOCKET_ERRNO;
+		if (error == EINTR || error == EAGAIN || error == EWOULDBLOCK)
 			return XP_TLS_TIMEOUT;
-		if (errno == ECONNRESET || errno == EPIPE)
+		if (xp_tls_socket_closed(error))
 			return XP_TLS_ERR_CLOSED;
+		std::lock_guard<std::mutex> provider_guard(ctx->provider_lock);
 		snprintf(ctx->err, sizeof(ctx->err),
-		    "recv syscall error (errno=%d)", errno);
+		    "recv socket error %d", error);
 		xp_tls_log_emit(&ctx->logger, XP_TLS_LOG_ERROR,
 		    XP_TLS_LOG_SOURCE_LIBRARY, XP_TLS_ERR,
-		    static_cast<unsigned long>(errno), false, ctx->err);
+		    static_cast<unsigned long>(error), false, ctx->err);
 		return XP_TLS_ERR;
 	}
 	if (n == 0)
@@ -1146,7 +1150,7 @@ xp_tls_protocol_version(xp_tls_t ctx)
 extern "C" xp_tls_t
 provider_server_open_inner(SOCKET socket, const void *chain_pem,
 	size_t chain_pem_length, xp_key_t private_key,
-	const struct xp_tls_server_config *config)
+	const struct xp_tls_server_config *config, int *failure)
 {
 	if (config == nullptr
 	    || ((chain_pem == nullptr) != (private_key == nullptr))
@@ -1211,24 +1215,16 @@ provider_server_open_inner(SOCKET socket, const void *chain_pem,
 	   not merely for is_active(). */
 	while (ctx->protocol_version == XP_TLS_VERSION_UNKNOWN) {
 		int status = pump_recv(ctx, handshake_deadline);
-		if (status == XP_TLS_TIMEOUT) {
-			set_last_err("TLS server handshake timed out");
-			xp_tls_close(ctx, false);
-			return nullptr;
-		}
-		if (status < 0) {
-			set_last_err("TLS server handshake receive failed: %s", ctx->err);
-			xp_tls_close(ctx, false);
-			return nullptr;
-		}
-		status = flush_pending(ctx, handshake_deadline);
-		if (status == XP_TLS_TIMEOUT) {
-			set_last_err("TLS server handshake timed out");
-			xp_tls_close(ctx, false);
-			return nullptr;
-		}
-		if (status < 0) {
-			set_last_err("TLS server handshake send failed: %s", ctx->err);
+		if (status == XP_TLS_OK)
+			status = flush_pending(ctx, handshake_deadline);
+		if (status != XP_TLS_OK) {
+			*failure = status;
+			if (status == XP_TLS_TIMEOUT)
+				set_last_err("TLS server handshake timed out");
+			else if (status == XP_TLS_ERR_CLOSED)
+				set_last_err("TLS server handshake: peer closed connection");
+			else
+				set_last_err("TLS server handshake: %s", ctx->err);
 			xp_tls_close(ctx, false);
 			return nullptr;
 		}
@@ -1240,15 +1236,15 @@ provider_server_open_inner(SOCKET socket, const void *chain_pem,
 extern "C" xp_tls_t
 xp_tls_provider_server_open(SOCKET socket, const void *chain_pem,
 	size_t chain_pem_length, xp_key_t private_key,
-	const struct xp_tls_server_config *config)
+	const struct xp_tls_server_config *config, int *failure)
 {
 	xp_tls_t result = provider_server_open_inner(socket, chain_pem,
-	    chain_pem_length, private_key, config);
+	    chain_pem_length, private_key, config, failure);
 	if (result == nullptr && config != nullptr) {
 		const struct xp_tls_logger logger = {config->log_cb,
 		    config->log_cb_arg, config->log_level, "Botan"};
-		xp_tls_log_emit(&logger, XP_TLS_LOG_ERROR,
-		    XP_TLS_LOG_SOURCE_LIBRARY, XP_TLS_ERR, 0, false,
+		xp_tls_log_emit(&logger, *failure == XP_TLS_ERR_CLOSED ? XP_TLS_LOG_DEBUG : XP_TLS_LOG_ERROR,
+		    XP_TLS_LOG_SOURCE_LIBRARY, *failure, 0, false,
 		    xp_tls_last_err());
 	}
 	return result;
@@ -1325,7 +1321,10 @@ xp_tls_push_timeout(xp_tls_t ctx, const void *buf, size_t n, size_t *copied,
 	int timeout_ms)
 {
 	if (copied != nullptr) *copied = 0;
-	if (ctx == nullptr || (buf == nullptr && n != 0)) return XP_TLS_ERR;
+	if (ctx == nullptr || (buf == nullptr && n != 0)) {
+		set_last_err("Invalid TLS write arguments");
+		return XP_TLS_ERR;
+	}
 	if (n == 0) return XP_TLS_OK;
 	std::lock_guard<std::mutex> write_guard(ctx->write_lock);
 	if (ctx->terminating)
@@ -1343,6 +1342,7 @@ xp_tls_push_timeout(xp_tls_t ctx, const void *buf, size_t n, size_t *copied,
 		}
 		catch (const std::exception& e) {
 			snprintf(ctx->err, sizeof(ctx->err), "TLS send: %s", e.what());
+			set_last_err("%s", ctx->err);
 			xp_tls_log_emit(&ctx->logger, XP_TLS_LOG_ERROR,
 			    XP_TLS_LOG_SOURCE_BACKEND, XP_TLS_ERR, 0, false,
 			    ctx->err);
@@ -1359,7 +1359,10 @@ xp_tls_push_timeout(xp_tls_t ctx, const void *buf, size_t n, size_t *copied,
 
 extern "C" int xp_tls_flush_timeout(xp_tls_t ctx, int timeout_ms)
 {
-	if (ctx == nullptr) return XP_TLS_ERR;
+	if (ctx == nullptr) {
+		set_last_err("Invalid TLS flush arguments");
+		return XP_TLS_ERR;
+	}
 	std::lock_guard<std::mutex> write_guard(ctx->write_lock);
 	if (ctx->terminating)
 		return XP_TLS_ERR_CLOSED;

@@ -93,6 +93,7 @@ static const char *
 level_name(dssh_log_level level)
 {
 	switch (level) {
+		case DSSH_LOG_CRITICAL: return "CRITICAL";
 		case DSSH_LOG_ERROR: return "ERROR";
 		case DSSH_LOG_WARNING: return "WARNING";
 		case DSSH_LOG_DEBUG: return "DEBUG";
@@ -114,6 +115,8 @@ source_name(dssh_log_source source)
 dssh_log_level
 ssh_log_level_from_config(int level)
 {
+	if (level <= LOG_CRIT)
+		return DSSH_LOG_CRITICAL;
 	if (level <= LOG_ERR)
 		return DSSH_LOG_ERROR;
 	if (level < LOG_DEBUG)
@@ -149,7 +152,8 @@ ssh_log_append(const struct dssh_log_record *record, FILE *fp)
 		goto fail;
 	if (!builder_string(&b, "\n"))
 		goto fail;
-	int level = record->level == DSSH_LOG_ERROR ? LOG_ERR
+	int level = record->level == DSSH_LOG_CRITICAL ? LOG_CRIT
+	    : record->level == DSSH_LOG_ERROR ? LOG_ERR
 	    : record->level == DSSH_LOG_WARNING ? LOG_WARNING : LOG_DEBUG;
 	bool retained = protocol_log_append(level, b.data, b.len, fp);
 	free(b.data);

@@ -86,12 +86,8 @@ needed. Static linking with SDL is also supported.  SDL2 is required
 for Haiku at the present time. On macOS, the native Quartz backend and
 CoreAudio are used by default and SDL is not required.
 
-For SSH, a copy of Peter Gutmann's
-https://cryptlib.com/security-software/about-cryptlib[Cryptlib] is
-provided along with a set of patches. This is still an optional
-dependency, so if Cryptlib doesn't build on your platform, you can still
-use SyncTERM's other connection options. Cryptlib must be statically
-linked if it is used.
+SyncTERM uses DeuceSSH for SSH and xptls for TLS. Both libraries use the
+same crypto provider, Botan 3.13 or later, or OpenSSL 3.
 
 Other optional dependencies (such as Portaudio) can not be statically
 linked, and are only supported with run-time dynamic linking.

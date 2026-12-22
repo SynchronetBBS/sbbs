@@ -21,6 +21,7 @@
 
 #include "sbbs.h"
 #include "jsdocreg.h"
+#include "js_cryptcert.h"
 #include "md5.h"
 #include "sha256.h"
 #include "base64.h"
@@ -377,7 +378,7 @@ js_load(JSContext *cx, uintN argc, jsval *arglist)
 			                        , NULL /* user */
 		                            , NULL /* client */
 		                            , INVALID_SOCKET /* client_socket */
-		                            , -1 /* client TLS session */
+		                            , nullptr /* client TLS session */
 		                            , NULL /* server props */
 		                            , &bg->obj
 		                            , (struct mqtt*)NULL
@@ -3301,6 +3302,10 @@ js_rename(JSContext *cx, uintN argc, jsval *arglist)
 	if (js_argvIsNullOrVoid(cx, argv, 0) || js_argvIsNullOrVoid(cx, argv, 1))
 		return JS_FALSE;
 
+	JSBool replace = JS_FALSE;
+	if (argc > 2 && !JS_ValueToBoolean(cx, argv[2], &replace))
+		return JS_FALSE;
+
 	JS_SET_RVAL(cx, arglist, BOOLEAN_TO_JSVAL(JS_FALSE));
 	JSVALUE_TO_MSTRING(cx, argv[0], oldname, NULL);
 	HANDLE_PENDING(cx, oldname);
@@ -3319,7 +3324,7 @@ js_rename(JSContext *cx, uintN argc, jsval *arglist)
 	}
 
 	rc = JS_SUSPENDREQUEST(cx);
-	ret = rename(oldname, newname) == 0;
+	ret = (replace ? xp_replace_file(oldname, newname) : rename(oldname, newname)) == 0;
 	free(oldname);
 	free(newname);
 	JS_RESUMEREQUEST(cx, rc);
@@ -5366,8 +5371,8 @@ static jsSyncMethodSpec js_global_functions[] = {
 	{"file_removecase", js_removecase,          1,  JSTYPE_BOOLEAN, JSDOCSTR("path/filename")
 	 , JSDOCSTR("Delete files case insensitively")
 	 , 314},
-	{"file_rename",     js_rename,          2,  JSTYPE_BOOLEAN, JSDOCSTR("path/oldname, path/newname")
-	 , JSDOCSTR("Rename a file, possibly moving it to another directory in the process")
+	{"file_rename",     js_rename,          2,  JSTYPE_BOOLEAN, JSDOCSTR("path/oldname, path/newname [,replace=false]")
+	 , JSDOCSTR("Rename a file, optionally replacing the destination atomically on the same filesystem")
 	 , 311},
 	{"file_copy",       js_fcopy,           2,  JSTYPE_BOOLEAN, JSDOCSTR("path/source, path/destination")
 	 , JSDOCSTR("Copy a file from one directory or filename to another")
@@ -5724,7 +5729,7 @@ static JSBool js_global_enumerate(JSContext *cx, JSObject *obj)
 
 JSClass js_global_class = {
 	"Global"                /* name			*/
-	, JSCLASS_HAS_PRIVATE | JSCLASS_GLOBAL_FLAGS   /* flags		*/
+	, JSCLASS_HAS_PRIVATE | JSCLASS_IS_GLOBAL | JSCLASS_HAS_RESERVED_SLOTS(JS_GLOBAL_CERT_TRUST_SLOT + 1)   /* flags		*/
 	, JS_PropertyStub        /* addProperty	*/
 	, JS_PropertyStub        /* delProperty	*/
 	, js_system_get          /* getProperty	*/

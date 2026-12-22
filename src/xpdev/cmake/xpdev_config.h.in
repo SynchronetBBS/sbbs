@@ -23,7 +23,6 @@
 #cmakedefine01 XPDEV_NEEDS_MEMPCPY
 #cmakedefine01 XPDEV_USE_SNPRINTF
 #cmakedefine01 XPDEV_STATIC_SDL
-#cmakedefine01 XPDEV_WITHOUT_CRYPTLIB
 
 /* Build-time audio capabilities of this xpdev library. */
 #cmakedefine01 XPDEV_AUDIO_ENABLED
@@ -86,9 +85,6 @@
 #endif
 #if XPDEV_STATIC_SDL && !defined(STATIC_SDL)
 #define STATIC_SDL 1
-#endif
-#if XPDEV_WITHOUT_CRYPTLIB && !defined(WITHOUT_CRYPTLIB)
-#define WITHOUT_CRYPTLIB 1
 #endif
 #if XPDEV_WITH_OSS && !defined(SOUNDCARD_H_IN)
 #define SOUNDCARD_H_IN XPDEV_SOUNDCARD_H_IN

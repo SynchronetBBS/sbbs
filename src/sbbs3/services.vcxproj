@@ -39,7 +39,6 @@
     <Import Project="..\comio\comio.props" />
     <Import Project="..\build\undeprecate.props" />
     <Import Project="..\xpdev\xpdev_mt.props" />
-    <Import Project="..\..\3rdp\win32.release\cryptlib\cryptlib.props" />
     <Import Project="..\hash\hash.props" />
     <Import Project="..\build\target_winver.props" />
     <Import Project="..\build\target_ia32.props" />
@@ -56,7 +55,6 @@
     <Import Project="..\comio\comio.props" />
     <Import Project="..\build\undeprecate.props" />
     <Import Project="..\xpdev\xpdev_mt.props" />
-    <Import Project="..\..\3rdp\win32.release\cryptlib\cryptlib.props" />
     <Import Project="..\hash\hash.props" />
     <Import Project="..\build\target_winver.props" />
     <Import Project="..\build\target_ia32.props" />
@@ -64,6 +62,7 @@
     <Import Project="..\encode\encode.props" />
     <Import Project="..\build\sqlite.props" />
   </ImportGroup>
+  <Import Project="..\build\xptls.props" />
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup>
     <_ProjectFileVersion>10.0.30319.1</_ProjectFileVersion>
@@ -193,6 +192,9 @@
     <ProjectReference Include="..\xpdev\xpdev_mt.vcxproj">
       <Project>{aeed3a81-3a47-4953-be51-fd5e08283890}</Project>
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+    </ProjectReference>
+    <ProjectReference Include="..\xptls\xptls.vcxproj">
+      <Project>{753796F0-3661-4636-BF54-8DDA9615FC35}</Project>
     </ProjectReference>
     <ProjectReference Include="sbbs.vcxproj">
       <Project>{48637a68-3478-4bed-a924-07d59d474bbe}</Project>

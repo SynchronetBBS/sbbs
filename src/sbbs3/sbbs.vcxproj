@@ -36,7 +36,6 @@
     <Import Project="..\xpdev\xpdev.props" />
     <Import Project="..\smblib\smblib.props" />
     <Import Project="..\..\3rdp\win32.release\mozjs\mozjs.props" />
-    <Import Project="..\..\3rdp\win32.release\cryptlib\cryptlib.props" />
     <Import Project="..\comio\comio.props" />
     <Import Project="..\build\undeprecate.props" />
     <Import Project="..\xpdev\xpdev_mt.props" />
@@ -55,7 +54,6 @@
     <Import Project="..\xpdev\xpdev.props" />
     <Import Project="..\smblib\smblib.props" />
     <Import Project="..\..\3rdp\win32.release\mozjs\mozjs.props" />
-    <Import Project="..\..\3rdp\win32.release\cryptlib\cryptlib.props" />
     <Import Project="..\comio\comio.props" />
     <Import Project="..\build\undeprecate.props" />
     <Import Project="..\xpdev\xpdev_mt.props" />
@@ -68,6 +66,8 @@
     <Import Project="..\build\target_winver.props" />
     <Import Project="..\build\target_ia32.props" />
   </ImportGroup>
+  <Import Project="..\build\xptls.props" />
+  <Import Project="..\build\deucessh.props" />
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup>
     <_ProjectFileVersion>10.0.30319.1</_ProjectFileVersion>
@@ -192,6 +192,7 @@
     <ClCompile Include="..\encode\yenc.c" />
     <ClCompile Include="ansi_parser.cpp" />
     <ClCompile Include="ansi_terminal.cpp" />
+    <ClCompile Include="ssh_userkey.c" />
     <ClCompile Include="answer.cpp">
       <AdditionalIncludeDirectories Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">%(PreprocessorDefinitions)</PreprocessorDefinitions>
@@ -704,7 +705,11 @@
       <AdditionalIncludeDirectories Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
-    <ClCompile Include="ssl.c" />
+    <ClCompile Include="password_change.c" />
+    <ClCompile Include="tls_credentials.c" />
+    <ClCompile Include="tls_credentials_cache.cpp" />
+    <ClCompile Include="terminal_ssh.cpp" />
+    <ClCompile Include="ssh_node.cpp" />
     <ClCompile Include="str.cpp">
       <AdditionalIncludeDirectories Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">%(PreprocessorDefinitions)</PreprocessorDefinitions>
@@ -820,6 +825,9 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\xptls\xptls.vcxproj">
+      <Project>{753796F0-3661-4636-BF54-8DDA9615FC35}</Project>
+    </ProjectReference>
     <ProjectReference Include="..\smblib\smblib.vcxproj">
       <Project>{d674842b-2f41-42cb-9426-b3c4b0682574}</Project>
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>

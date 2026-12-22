@@ -1,7 +1,7 @@
 #ifndef JS_SOCKET_H
 #define JS_SOCKET_H
 
-#include <cryptlib.h>
+#include "xp_tls.h"
 #include "gen_defs.h"
 #include "sbbs.h"
 #include "sockwrap.h"
@@ -20,17 +20,15 @@ typedef struct
 	char last_error_str[SOCKET_STRERROR_BUFLEN];
 	int type;
 	union xp_sockaddr remote_addr;
-	CRYPT_SESSION session;
+	xp_tls_t tls;
+	struct js_tls_options *tls_options; /* Owned for JS-initiated handshakes. */
 	BOOL tls_server;
+	bool tls_preparing; /* Reading script-provided handshake options. */
 	char *hostname;
+	char *tls_trust;
 	struct xpms_set *set;
 	bool set_owned;     /* ListeningSocket created the set: closing destroys it */
 	size_t unflushed;
-	char peeked_byte;
-	BOOL peeked;
-	bool tls_drained;   /* The last pop came up short: neither plaintext nor an error is waiting in the session */
-	bool tls_write_nowait;  /* The session's write timeout is zeroed, for a non-blocking socket */
-	int tls_write_timeout;  /* The session's own write timeout, restored when blocking again */
 	uint16_t local_port;
 	js_callback_t *js_cb;
 	int tls_minver;
@@ -53,6 +51,7 @@ bool js_socket_finish_connect(JSContext *cx, struct js_event_list *event, bool d
 
 bool js_socket_tls_readable(js_socket_private_t* p);
 bool js_socket_tls_flush_pending(js_socket_private_t* p);
+void js_socket_drain_tls_workers(JSRuntime *runtime);
 void js_socket_cancel_tls(JSContext *cx, JSObject *obj);
 JSBool js_socket_finish_tls(JSContext *cx, JSObject *obj);
 

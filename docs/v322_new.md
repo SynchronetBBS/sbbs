@@ -1537,8 +1537,8 @@
 - New display file: `text/menu/version.msg` — the verbose version
   information (Info → Version, `bbs.ver()`), now in a box; remove it
   for the built-in display
-- New `@CRYPT_LIB@`, `@ARCHIVE_LIB@` and `@MQTT_LIB@` @-codes: the
-  cryptlib, libarchive and MQTT library versions
+- New `@CRYPT_LIB@`, `@SSH_LIB@`, `@ARCHIVE_LIB@` and `@MQTT_LIB@` @-codes: the
+  active crypto backend, SSH, libarchive and MQTT library versions
 - Fixed: a `mods/text` override file was shadowed by a same-named
   stock `text/` file using a higher-priority filename extension
   for the caller's terminal type (e.g. `mods/text/answer.asc`

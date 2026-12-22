@@ -224,7 +224,8 @@ DLLEXPORT const char*   DLLCALL mail_ver(void);
 
 /* for mxlookup.c: */
 void mail_open_socket(SOCKET sock, void* cb_protocol);
-int mail_close_socket(SOCKET *sock, int *sess);
+struct xp_tls_ctx;
+int mail_close_socket(SOCKET *sock, struct xp_tls_ctx **sess);
 #ifdef __cplusplus
 }
 #endif
@@ -233,10 +234,5 @@ int mail_close_socket(SOCKET *sock, int *sess);
 #pragma GCC diagnostic ignored "-Wformat-zero-length"
 #endif
 
-int sockprintf(SOCKET sock, const char* prot, int sess, char *fmt, ...)
-#if defined(__GNUC__)   // Catch printf-format errors
-__attribute__ ((format (printf, 4, 5)))
-#endif
-;
 
 #endif /* Don't add anything after this line */

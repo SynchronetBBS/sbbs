@@ -65,7 +65,8 @@
 #include "sbbsdefs.h"
 #include "semwrap.h"
 #include "sockwrap.h"       /* sendfilesocket() */
-#include "ssl.h"
+#include "tls_credentials.h"
+#include <memory>
 #include "threadwrap.h"
 #include "websrvr.h"
 #include "xpendian.h"
@@ -322,7 +323,6 @@ struct http_session_t {
 	/* Ring Buffer Stuff */
 	RingBuf outbuf;
 	sem_t output_thread_terminated;
-	int outbuf_write_initialized;
 	pthread_mutex_t outbuf_write;
 
 	/* Client info */
@@ -333,11 +333,7 @@ struct http_session_t {
 
 	/* TLS Stuff */
 	bool is_tls;
-	CRYPT_SESSION tls_sess;
-	bool tls_pending;
-	bool peeked_valid;
-	char peeked;
-	unsigned tls_stalls;
+	xp_tls_t tls_sess;
 };
 
 enum {
@@ -454,21 +450,6 @@ enum  {
 	, MOVED_TEMP
 	, MOVED_STAT
 };
-
-#define GCES(status, sess, action) do {                                             \
-			char *GCES_estr;                                                                \
-			int   GCES_level;                                                                 \
-			get_crypt_error_string(status, sess->tls_sess, &GCES_estr, action, &GCES_level); \
-			if (GCES_estr) {                                                                \
-				if (GCES_level < startup->tls_error_level)                                  \
-				GCES_level = startup->tls_error_level;                                  \
-				if (GCES_level > LOG_INFO)                                                  \
-				GCES_level = LOG_INFO;                                                  \
-				lprintf(GCES_level, "%04d %-5s [%s] TLS %s"                                \
-				        , sess->socket, sess->client.protocol, sess->host_ip, GCES_estr);      \
-				free_crypt_attrstr(GCES_estr);                                              \
-			}                                                                               \
-} while (0)
 
 static const char *days[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
 static const char *months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
@@ -708,122 +689,82 @@ static int writebuf(http_session_t  *session, const char *buf, size_t len)
 	return sent;
 }
 
-#define HANDLE_CRYPT_CALL(status, session, action)  handle_crypt_call_except2(status, session, action, CRYPT_OK, CRYPT_OK, __FILE__, __LINE__)
-#define HANDLE_CRYPT_CALL_EXCEPT(status, session, action, ignore)  handle_crypt_call_except2(status, session, action, ignore, ignore, __FILE__, __LINE__)
-#define HANDLE_CRYPT_CALL_EXCEPT2(status, session, action, ignore, ignore2)  handle_crypt_call_except2(status, session, action, ignore, ignore2, __FILE__, __LINE__)
-
-static bool handle_crypt_call_except2(int status, http_session_t *session, const char *action, int ignore, int ignore2, const char *file, int line)
+static bool session_check(http_session_t *session, bool *rd, unsigned timeout)
 {
-	if (status == CRYPT_OK)
+	if (!session->is_tls)
+		return socket_check(session->socket, rd, NULL, timeout);
+	if (session->socket == INVALID_SOCKET)
+		return false;
+	if (xp_tls_has_pending(session->tls_sess)) {
+		if (rd)
+			*rd = true;
 		return true;
-	if (status == ignore)
-		return false;
-	if (status == ignore2)
-		return false;
-	GCES(status, session, action);
-	return false;
-}
-
-static bool session_check(http_session_t *session, bool *rd, bool *wr, unsigned timeout)
-{
-	bool  ret = false;
-	bool  lcl_rd = 0;
-	bool *rd_ptr = rd?rd:&lcl_rd;
-
-	if (session->is_tls) {
-		if (wr)
-			*wr = 1;
-		if (rd || wr == NULL) {
-			// A decrypted byte is already buffered: readable, so connected.
-			if (session->peeked_valid) {
-				*rd_ptr = true;
-				return true;
-			}
-		}
-		// A bare FIN (peer closed with no close_notify) or a socket error
-		// makes socket_check() return false -> disconnected.
-		ret = socket_check(session->socket, rd_ptr, wr, timeout);
-		if (!ret)
-			return false;
-		if (*rd_ptr) {
-			// Raw socket has bytes: application data, or a TLS close_notify.
-			// cryptPopData() tells them apart (a raw MSG_PEEK can't); it's
-			// non-blocking here (NET_READTIMEOUT==0, set at session setup).
-			int len = 0;
-			int status = cryptPopData(session->tls_sess, &session->peeked, 1, &len);
-			if (cryptStatusOK(status) && len == 1) {
-				session->peeked_valid = true;   // cached; next sess_recv() returns it
-				session->tls_pending  = true;
-				return true;                    // application data -> connected
-			}
-			// A non-blocking read of a partial record returns CRYPT_OK, 0 bytes
-			if (status == CRYPT_ERROR_TIMEOUT || cryptStatusOK(status))
-				return true;                    // partial record, no app data yet
-			*rd_ptr = false;
-			return false;                       // CRYPT_ERROR_COMPLETE / error -> closed
-		}
-		return true;                            // idle within timeout -> connected
 	}
-	return socket_check(session->socket, rd, wr, timeout);
+	char byte;
+	size_t copied;
+	int status = xp_tls_peek_timeout(session->tls_sess, &byte, 1, &copied, timeout);
+	if (rd)
+		*rd = status == XP_TLS_OK && copied != 0;
+	return status == XP_TLS_OK || status == XP_TLS_TIMEOUT;
 }
 
 static int sess_sendbuf(http_session_t *session, const char *buf, size_t len, volatile bool *failed)
 {
 	size_t sent = 0;
-	int    tls_sent;
 	int    result;
-	int    status;
 	bool   local_failed = false;
 
 	if (failed == NULL)
 		failed = &local_failed;
 
-	while (sent < len && session->socket != INVALID_SOCKET && *failed == false) {
-		if (socket_writable(session->socket, startup->max_inactivity * 1000)) {
-			if (session->is_tls) {
-				/*
-				 * Limit as per js_socket.c.
-				 * Sure, this is TLS, not SSH, but we see weird stuff here in sz file transfers.
-				 */
-				size_t sendbytes = len - sent;
-				if (sendbytes > 0x2000)
-					sendbytes = 0x2000;
-				status = cryptPushData(session->tls_sess, buf + sent, sendbytes, &tls_sent);
-				GCES(status, session, "pushing data");
-				if (status == CRYPT_ERROR_TIMEOUT) {
-					tls_sent = 0;
-					char tmp; // hack to avoid warning about about unexpected NULL
-					if (!cryptStatusOK(status = cryptPopData(session->tls_sess, &tmp, 0, &status))) {
-						if (status != CRYPT_ERROR_TIMEOUT && status != CRYPT_ERROR_PARAM2)
-							GCES(status, session, "popping data after timeout");
-					}
-					status = CRYPT_OK;
-				}
-				if (cryptStatusOK(status)) {
-					HANDLE_CRYPT_CALL_EXCEPT(status = cryptFlushData(session->tls_sess), session, "flushing data", CRYPT_ERROR_COMPLETE);
-					if (cryptStatusError(status))
-						*failed = true;
-				}
-				else
-					*failed = true;
-				result = tls_sent;
+	if (session->is_tls) {
+		int timeout = startup->max_inactivity * 1000;
+		int status = XP_TLS_OK;
+		while (sent < len && status == XP_TLS_OK && !*failed) {
+			if (session->socket == INVALID_SOCKET) {
+				status = XP_TLS_ERR_CLOSED;
+				break;
 			}
-			else {
-				result = sendsocket(session->socket, buf + sent, len - sent);
-				if (result == SOCKET_ERROR) {
-					if (SOCKET_ERRNO == ECONNRESET)
-						lprintf(LOG_NOTICE, "%04d %-5s [%s] Connection reset by peer on send", session->socket, session->client.protocol, session->host_ip);
-					else if (SOCKET_ERRNO == ECONNABORTED)
-						lprintf(LOG_NOTICE, "%04d %-5s [%s] Connection aborted by peer on send", session->socket, session->client.protocol, session->host_ip);
+			size_t n = 0;
+			status = xp_tls_push_timeout(session->tls_sess, buf + sent, len - sent, &n, timeout);
+			sent += n;
+			if (status == XP_TLS_OK && n == 0)
+				break;
+		}
+		if (*failed)
+			return (int)sent;
+		if (status == XP_TLS_OK && sent == len)
+			status = xp_tls_flush_timeout(session->tls_sess, timeout);
+		if (status != XP_TLS_OK || sent < len) {
+			*failed = true;
+			const char *reason;
+			switch (status) {
+				case XP_TLS_ERR_CLOSED: reason = "connection closed"; break;
+				case XP_TLS_TIMEOUT:    reason = "timed out"; break;
+				case XP_TLS_OK:         reason = "no progress"; break;
+				default:                reason = xp_tls_last_err(); break;
+			}
+			lprintf(status == XP_TLS_ERR_CLOSED ? LOG_DEBUG : LOG_WARNING,
+			    "%04d HTTPS [%s] TLS send failed: %s", session->socket, session->host_ip, reason);
+		}
+		return (int)sent;
+	}
+	while (sent < len && session->socket != INVALID_SOCKET && !*failed) {
+		if (socket_writable(session->socket, startup->max_inactivity * 1000)) {
+			result = sendsocket(session->socket, buf + sent, len - sent);
+			if (result == SOCKET_ERROR) {
+				if (SOCKET_ERRNO == ECONNRESET)
+					lprintf(LOG_NOTICE, "%04d %-5s [%s] Connection reset by peer on send", session->socket, session->client.protocol, session->host_ip);
+				else if (SOCKET_ERRNO == ECONNABORTED)
+					lprintf(LOG_NOTICE, "%04d %-5s [%s] Connection aborted by peer on send", session->socket, session->client.protocol, session->host_ip);
 #ifdef EPIPE
-					else if (SOCKET_ERRNO == EPIPE)
-						lprintf(LOG_NOTICE, "%04d %-5s [%s] Unable to send to peer", session->socket, session->client.protocol, session->host_ip);
+				else if (SOCKET_ERRNO == EPIPE)
+					lprintf(LOG_NOTICE, "%04d %-5s [%s] Unable to send to peer", session->socket, session->client.protocol, session->host_ip);
 #endif
-					else if (session->socket != INVALID_SOCKET)
-						lprintf(LOG_WARNING, "%04d %-5s [%s] !ERROR %d sending on socket", session->socket, session->client.protocol, session->host_ip, SOCKET_ERRNO);
-					*failed = true;
-					return (int)sent;
-				}
+				else if (session->socket != INVALID_SOCKET)
+					lprintf(LOG_WARNING, "%04d %-5s [%s] !ERROR %d sending on socket", session->socket, session->client.protocol, session->host_ip, SOCKET_ERRNO);
+				*failed = true;
+				return (int)sent;
 			}
 		}
 		else {
@@ -836,8 +777,6 @@ static int sess_sendbuf(http_session_t *session, const char *buf, size_t len, vo
 	}
 	if (sent < len)
 		*failed = true;
-	if (session->is_tls)
-		HANDLE_CRYPT_CALL(cryptFlushData(session->tls_sess), session, "flushing data");
 	return (int)sent;
 }
 
@@ -1151,37 +1090,23 @@ static int close_socket(SOCKET *sock)
 
 static int close_session_socket(http_session_t *session)
 {
-	char buf[1];
-	int  len;
 	int locked;
 
 	if (session == NULL || session->socket == INVALID_SOCKET)
 		return -1;
 
-	if (session->is_tls) {
-		// Drain the output ringbuffer and wait for the output thread to finish
-		// transmitting, but not forever: a non-reading client (e.g. an abandoned
-		// scraper connection) never lets the send complete, which would wedge
-		// this thread in a SLEEP(1) spin and, at shutdown, block the entire web
-		// server from terminating.  On give-up, shutdown() the socket to wake
-		// the output thread out of its blocked send so it releases outbuf_write;
-		// then tear down the TLS session.  (Same teardown fix as the terminal
-		// server's shutdown()-instead-of-close() in commit 8101584de.)
+	if (session->tls_sess) {
+		// Let the output thread drain before sending close_notify. If the peer
+		// stops reading, shutdown wakes the writer at the inactivity deadline.
 		time_t close_deadline = time(NULL) + startup->max_inactivity;
 		bool   kicked = false;
 		// First, wait for the ringbuffer to drain...
-		len = 1;
-		while (RingBufFull(&session->outbuf) && session->socket != INVALID_SOCKET) {
+		while (RingBufFull(&session->outbuf) && !session->send_failed && session->socket != INVALID_SOCKET) {
 			if (terminate_server || time(NULL) >= close_deadline)
 				break;
-			if (len) {
-				if (cryptPopData(session->tls_sess, buf, 1, &len) != CRYPT_OK)
-					len = 0;
-			}
 			SLEEP(1);
 		}
 		// Now wait for transmission to complete
-		len = 1;
 		while ((locked = pthread_mutex_trylock(&session->outbuf_write)) == EBUSY) {
 			if (!kicked && (terminate_server || time(NULL) >= close_deadline)) {
 				// The output thread is stuck in a send to a dead peer while
@@ -1192,16 +1117,13 @@ static int close_session_socket(http_session_t *session)
 				shutdown(session->socket, SHUT_RDWR);
 				kicked = true;
 			}
-			if (len) {
-				if (cryptPopData(session->tls_sess, buf, 1, &len) != CRYPT_OK)
-					len = 0;
-			}
 			SLEEP(1);
 		}
 		if (locked == 0)
 			pthread_mutex_unlock(&session->outbuf_write);
-		HANDLE_CRYPT_CALL(destroy_session(lprintf, session->tls_sess), session, "destroying session");
 	}
+	if (session->tls_sess)
+		xp_tls_terminate(session->tls_sess);
 	// Drop this session from current_connections *before* the descriptor is
 	// closed, so the list never names a closed (and possibly re-used) fd:
 	// shutdown_sessions() shuts down whatever the list holds, under the list
@@ -1224,18 +1146,13 @@ static void drain_outbuf(http_session_t * session)
 	// than break) on the give-up path: the output thread may be blocked in a send while
 	// holding outbuf_write, so falling through to lock it below would just re-hang here.
 	time_t drain_deadline = time(NULL) + startup->max_inactivity;
-	while (RingBufFull(&session->outbuf) && session->socket != INVALID_SOCKET) {
+	while (RingBufFull(&session->outbuf) && !session->send_failed && session->socket != INVALID_SOCKET) {
 		if (terminate_server || time(NULL) >= drain_deadline)
 			return;
 		SetEvent(session->outbuf.highwater_event);
 		SLEEP(1);
 	}
 	/* Lock the mutex to ensure data has been sent */
-	while (session->socket != INVALID_SOCKET && !session->outbuf_write_initialized) {
-		if (terminate_server)
-			return;
-		SLEEP(1);
-	}
 	if (session->socket == INVALID_SOCKET || terminate_server)
 		return;
 	pthread_mutex_lock(&session->outbuf_write);     /* Win32 Access violation here on Jan-11-2006 - shutting down webserver while in use */
@@ -2523,70 +2440,19 @@ static named_string_t** read_dir_aliases(const char* path, named_string_t** list
 	return list;
 }
 
-// cryptPopData() delivered nothing: true if cryptlib keeps leaving data on the
-// socket unread.  A fatal error is latched and returned again (even
-// CRYPT_ERROR_TIMEOUT) without reading the socket, so it never drains.
-static bool tls_stalled(http_session_t *session)
-{
-	ulong avail = 0;
-
-	if (ioctlsocket(session->socket, FIONREAD, &avail) != 0 || avail == 0) {
-		session->tls_stalls = 0;
-		return false;
-	}
-	// Data can arrive just after cryptlib's read: act only on a repeat
-	if (++session->tls_stalls < 3)
-		return false;
-	lprintf(LOG_NOTICE, "%04d %-5s [%s] TLS session left %lu bytes unread on the socket, closing"
-	        , session->socket, session->client.protocol, session->host_ip, avail);
-	return true;
-}
-
 static int sess_recv(http_session_t *session, char *buf, size_t length, int flags)
 {
-	int len = 0;
-
-	if (session->is_tls) {
-		if (flags == MSG_PEEK) {
-			if (session->peeked_valid) {
-				buf[0] = session->peeked;
-				return 1;
-			}
-			if (HANDLE_CRYPT_CALL_EXCEPT2(cryptPopData(session->tls_sess, &session->peeked, 1, &len), session, "popping data", CRYPT_ERROR_TIMEOUT, CRYPT_ERROR_COMPLETE)) {
-				if (len == 1) {
-					session->peeked_valid = true;
-					buf[0] = session->peeked;
-					return 1;
-				}
-				return 0;
-			}
-			return -1;
-		}
-		else {
-			if (session->peeked_valid) {
-				buf[0] = session->peeked;
-				session->peeked_valid = false;
-				return 1;
-			}
-			int status = cryptPopData(session->tls_sess, buf, length, &len);
-			if (HANDLE_CRYPT_CALL_EXCEPT2(status, session, "popping data", CRYPT_ERROR_TIMEOUT, CRYPT_ERROR_COMPLETE)) {
-				if (len > 0) {
-					session->tls_stalls = 0;
-					return len;
-				}
-			}
-			else if (status != CRYPT_ERROR_TIMEOUT)
-				return -1;  // peer closed or TLS error: tls_pending stays set
-			// No (complete) record has arrived yet: not an error, the caller
-			// waits on the socket again (tls_pending == false)
-			if (!tls_stalled(session))
-				session->tls_pending = false;
-			return -1;
-		}
-	}
-	else {
+	if (!session->is_tls)
 		return recv(session->socket, buf, length, flags);
-	}
+	size_t n = 0;
+	int status = flags == MSG_PEEK ? xp_tls_peek_timeout(session->tls_sess, buf, length, &n, 0)
+	                               : xp_tls_pop_timeout(session->tls_sess, buf, length, &n, 0);
+	if (status == XP_TLS_OK)
+		return (int)n;
+	if (status == XP_TLS_ERR_CLOSED)
+		return 0;
+	set_socket_errno(status == XP_TLS_TIMEOUT ? EWOULDBLOCK : ECONNABORTED);
+	return -1;
 }
 
 static int sockreadline(http_session_t * session, char *buf, size_t length)
@@ -2599,40 +2465,23 @@ static int sockreadline(http_session_t * session, char *buf, size_t length)
 	for (i = 0; true;) {
 		if (session->socket == INVALID_SOCKET)
 			return -1;
-		if ((!session->is_tls) || (!session->tls_pending)) {
-			uint64_t now = xp_timer64();
-			uint64_t idle_ms = now >= last_rx ? now - last_rx : 0;   // (a 32-bit Windows timer wraps)
-			bool     readable = false;
-			if (idle_ms < startup->max_inactivity * 1000ULL) {
-				unsigned timeout = (unsigned)(startup->max_inactivity * 1000ULL - idle_ms);
-				if (!session->is_tls)
-					readable = socket_readable(session->socket, timeout);
-				// cryptPopData() may decrypt nothing from a closed or reset
-				// connection, so detect the close on the raw socket
-				else if (!socket_check(session->socket, &readable, NULL, timeout)) {
-					close_session_socket(session);
-					return -1;
-				}
-			}
-			if (readable) {
-				if (session->is_tls)
-					session->tls_pending = true;
-			}
-			else {
-				/* Timeout */
-				lprintf(LOG_NOTICE, "%04d %-5s [%s] Session timeout due to inactivity (%d seconds)"
-					, session->socket, session->client.protocol, session->host_ip, startup->max_inactivity);
-				return -1;
-			}
+		bool readable = false;
+		uint64_t now = xp_timer64();
+		uint64_t idle_ms = now >= last_rx ? now - last_rx : 0;
+		if (idle_ms < startup->max_inactivity * 1000ULL && !session_check(session, &readable,
+		    (unsigned)(startup->max_inactivity * 1000ULL - idle_ms))) {
+			close_session_socket(session);
+			return -1;
+		}
+		if (!readable) {
+			lprintf(LOG_NOTICE, "%04d %-5s [%s] Session timeout due to inactivity (%d seconds)",
+			    session->socket, session->client.protocol, session->host_ip, startup->max_inactivity);
+			return -1;
 		}
 
 		switch (sess_recv(session, &ch, 1, 0)) {
 			case -1:
-				// TLS with no data decrypted yet: wait for more (up to
-				// max_inactivity), as for a plain socket, instead of closing
-				if (session->is_tls && !session->tls_pending)
-					continue;
-				if (session->is_tls || SOCKET_ERRNO != EAGAIN) {
+				if (SOCKET_ERRNO != EWOULDBLOCK) {
 					if (!session->is_tls) {
 						if (startup->options & WEB_OPT_DEBUG_RX)
 							lprintf(LOG_DEBUG, "%04d %-5s [%s] !ERROR %d receiving on socket"
@@ -2641,7 +2490,7 @@ static int sockreadline(http_session_t * session, char *buf, size_t length)
 					close_session_socket(session);
 					return -1;
 				}
-				break;
+				continue;
 			case 0:
 				/* Socket has been closed */
 				close_session_socket(session);
@@ -2756,39 +2605,19 @@ static int recvbufsocket(http_session_t *session, char *buf, long count)
 	}
 
 	while (rd < count)  {
-		// When TLS application data is already buffered/decrypted (e.g. the request
-		// body arrived in the same record as the headers), read it directly: the raw
-		// socket won't show readable, so waiting on session_check() would block for
-		// the full max_inactivity timeout (#1169).  Whether the body lands buffered
-		// in the TLS layer vs. still readable on the socket depends on TLS
-		// record/segment timing, so this can bite on any platform (reported on
-		// Windows and Linux v3.22a).  Mirrors the guard sockreadline() uses.
-		if ((!session->is_tls) || (!session->tls_pending)) {
-			bool     readable = false;
-			uint64_t now = xp_timer64();
-			uint64_t idle_ms = now >= last_rx ? now - last_rx : 0;   // (a 32-bit Windows timer wraps)
-			if (idle_ms < startup->max_inactivity * 1000ULL
-			    && !session_check(session, &readable, NULL, (unsigned)(startup->max_inactivity * 1000ULL - idle_ms))) {
-				close_session_socket(session);
-				*buf = 0;
-				return 0;
-			}
-			// session_check() returns true when the wait times out with
-			// nothing to read: the peer stopped sending, end the session
-			if (!readable) {
-				lprintf(LOG_NOTICE, "%04d %-5s [%s] Session timeout due to inactivity (%d seconds)"
-				        , session->socket, session->client.protocol, session->host_ip, startup->max_inactivity);
-				close_session_socket(session);
-				*buf = 0;
-				return 0;
-			}
+		bool readable = false;
+		uint64_t now = xp_timer64();
+		uint64_t idle_ms = now >= last_rx ? now - last_rx : 0;
+		if (idle_ms >= startup->max_inactivity * 1000ULL || !session_check(session, &readable,
+		    (unsigned)(startup->max_inactivity * 1000ULL - idle_ms)) || !readable) {
+			close_session_socket(session);
+			*buf = 0;
+			return 0;
 		}
 		i = sess_recv(session, buf + rd, count - rd, 0);
 		switch (i) {
 			case -1:
-				if (session->is_tls && !session->tls_pending)
-					continue;   // no TLS data decrypted yet: wait for more
-				if (SOCKET_ERRNO == EAGAIN && !session->is_tls)
+				if (SOCKET_ERRNO == EWOULDBLOCK)
 					continue;   // nothing read: wait for more
 			// Fall-through...
 			case 0:
@@ -3755,10 +3584,8 @@ static bool get_request_headers(http_session_t * session)
 
 	while (sockreadline(session, head_line, sizeof(head_line) - 1) > 0) {
 		/* Multi-line headers */
-		while ((i = sess_recv(session, &next_char, 1, MSG_PEEK))
+		while ((i = sess_recv(session, &next_char, 1, MSG_PEEK)) == 1
 		       && (next_char == '\t' || next_char == ' ')) {
-			if (i == -1 && (session->is_tls || SOCKET_ERRNO != EAGAIN))
-				close_session_socket(session);
 			i = strlen(head_line);
 			if (i > (int)sizeof(head_line) - 1) {
 				errprintf(LOG_ERR, WHERE, "%04d !ERROR long multi-line header. The web server is broken!", session->socket);
@@ -4126,20 +3953,7 @@ static bool keepalive_wait(http_session_t * session)
 
 	if (timeout == 0 || timeout >= startup->max_inactivity)
 		return true;
-	// tls_pending stays set after a request is read, whether or not cryptlib
-	// holds more decrypted data (e.g. a pipelined request), which never makes
-	// the socket readable: look for it (non-blocking)
-	if (session->is_tls && session->tls_pending && !session->peeked_valid) {
-		int len = 0;
-		int status = cryptPopData(session->tls_sess, &session->peeked, 1, &len);
-		if (cryptStatusOK(status) && len == 1)
-			session->peeked_valid = true;
-		else if (status == CRYPT_ERROR_TIMEOUT || cryptStatusOK(status))
-			session->tls_pending = false;
-		else
-			return false;
-	}
-	if (!session_check(session, &rd, NULL, timeout * 1000))
+	if (!session_check(session, &rd, timeout * 1000))
 		return false;
 	if (rd)
 		return true;
@@ -5370,7 +5184,7 @@ static int cgi_read_wait_timeout(void *arg)
 			);
 		if (waiting)
 			ret |= CGI_OUTPUT_READY;
-		if (!session_check(cd->session, &rd, NULL, /* timeout: */ 0))
+		if (!session_check(cd->session, &rd, /* timeout: */ 0))
 			ret |= CGI_INPUT_READY;
 		if (rd)
 			ret |= CGI_INPUT_READY;
@@ -6996,7 +6810,7 @@ js_OperationCallback(JSContext *cx)
 		return JS_FALSE;
 	}
 
-	if (session->js_callback.terminate_on_disconnect && !session_check(session, nullptr, nullptr, 0)
+	if (session->js_callback.terminate_on_disconnect && !session_check(session, nullptr, 0)
 	    && ++session->js_callback.offline_counter >= JS_DISCONNECT_TERMINATE_COUNT) {
 		JS_ReportWarning(cx, "Disconnected");
 		session->js_callback.counter = 0;
@@ -7042,7 +6856,7 @@ js_initcx(http_session_t *session)
 		                        , NULL                          /* user */
 	                            , &session->client              /* client */
 	                            , session->socket               /* client */
-	                            , session->is_tls ? session->tls_sess : -1      /* client */
+	                            , session->tls_sess      /* client */
 	                            , &js_server_props              /* server */
 	                            , &session->js_glob
 	                            , &mqtt
@@ -7651,22 +7465,12 @@ void http_output_thread(void *arg)
 	if ((buf = (char*)malloc(bufsz)) == NULL) {
 		errprintf(LOG_CRIT, WHERE, "%04d %-5s [%s] !ERROR allocating %u bytes for output buffer"
 		          , session->socket, session->client.protocol, session->host_ip, (unsigned)bufsz);
-		close_session_socket(session);
+		session->send_failed = true;
+		shutdown(session->socket, SHUT_RDWR);
 		thread_down();
 		sem_post(&session->output_thread_terminated);
 		return;
 	}
-	/* Destroyed at end of function */
-	if ((i = pthread_mutex_init(&session->outbuf_write, NULL)) != 0) {
-		lprintf(LOG_DEBUG, "%04d %-5s [%s] Error %d initializing outbuf mutex", session->socket, session->client.protocol, session->host_ip, i);
-		free(buf);
-		close_session_socket(session);
-		thread_down();
-		sem_post(&session->output_thread_terminated);
-		return;
-	}
-	session->outbuf_write_initialized = 1;
-
 #ifdef TCP_MAXSEG
 	/*
 	 * Auto-tune the highwater mark to be the negotiated MSS for the
@@ -7771,20 +7575,23 @@ void http_output_thread(void *arg)
 		pthread_mutex_unlock(&session->outbuf_write);
 	}
 	thread_down();
-	/* Ensure outbuf isn't currently being drained */
-	pthread_mutex_lock(&session->outbuf_write);
-	session->outbuf_write_initialized = 0;
-	pthread_mutex_unlock(&session->outbuf_write);
-	pthread_mutex_destroy(&session->outbuf_write);
 	free(buf);
 	sem_post(&session->output_thread_terminated);
+}
+
+static void join_output_thread(http_session_t *session)
+{
+	while (sem_wait(&session->output_thread_terminated) != 0 && errno == EINTR) {}
+	sem_destroy(&session->output_thread_terminated);
+	pthread_mutex_destroy(&session->outbuf_write);
+	RingBufDispose(&session->outbuf);
 }
 
 static int close_session_no_rb(http_session_t *session)
 {
 	if (session) {
-		if (session->is_tls && session->tls_sess != -1)
-			HANDLE_CRYPT_CALL(destroy_session(lprintf, session->tls_sess), session, "destroying session");
+		if (session->tls_sess)
+			xp_tls_terminate(session->tls_sess);
 		return close_socket(&session->socket);
 	}
 	return 0;
@@ -7800,12 +7607,6 @@ void http_session_thread(void* arg)
 	bool           init_error;
 	uint32_t       client_count;
 	int32_t        clients_remain;
-#if 0
-	int            i;
-	int            last;
-	user_t         user;
-	char *         uname;
-#endif
 
 	SetThreadName("sbbs/httpSess");
 	pthread_mutex_lock(&((http_session_t*)arg)->struct_filled);
@@ -7835,54 +7636,28 @@ void http_session_thread(void* arg)
 
 	session.finished = false;
 
+	auto release_tls = [](xp_tls_t tls) { xp_tls_close(tls, false); };
+	std::unique_ptr<xp_tls_ctx, decltype(release_tls)> tls(nullptr, release_tls);
 	if (session.is_tls) {
-		BOOL looking_good;
-		/* Create and initialize the TLS session */
-		if (!HANDLE_CRYPT_CALL(cryptCreateSession(&session.tls_sess, CRYPT_UNUSED, CRYPT_SESSION_TLS_SERVER), &session, "creating session")) {
+		int nodelay = true;
+		setsockopt(socket, IPPROTO_TCP, TCP_NODELAY, (char*)&nodelay, sizeof(nodelay));
+		xp_tls_server_config config = {};
+		config.min_version = XP_TLS_VERSION_1_2;
+		config.handshake_timeout_ms = 30000;
+		xp_tls_server_credentials_t credentials = nullptr;
+		int status = sbbs_acquire_tls_credentials(&credentials, &scfg);
+		int handshake_status = XP_TLS_ERR;
+		if (status == XP_CRYPTO_OK)
+			tls.reset(xp_tls_server_open_ex(socket, credentials, &config, &handshake_status));
+		xp_tls_server_credentials_release(credentials);
+		session.tls_sess = tls.get();
+		if (!session.tls_sess) {
+			lprintf(handshake_status == XP_TLS_ERR_CLOSED ? LOG_DEBUG : startup->tls_error_level, "%04d HTTPS [%s] TLS handshake failed: %s",
+			    socket, session.host_ip, status == XP_CRYPTO_OK ? xp_tls_last_err() : xp_crypto_status_string(status));
 			close_session_no_rb(&session);
 			thread_down();
 			return;
 		}
-		/* Add all the user/password combinations */
-#if 0 // TLS-PSK is currently broken in cryptlib
-		last = lastuser(&scfg);
-		for (i = 1; i <= last; i++) {
-			user.number = i;
-			getuserdat(&scfg, &user);
-			if (user.misc & (DELETED | INACTIVE))
-				continue;
-			if (user.alias[0] && user.pass[0]) {
-				if (HANDLE_CRYPT_CALL(cryptSetAttributeString(session.tls_sess, CRYPT_SESSINFO_USERNAME, user.alias, strlen(user.alias)), &session, "getting username"))
-					HANDLE_CRYPT_CALL(cryptSetAttributeString(session.tls_sess, CRYPT_SESSINFO_PASSWORD, user.pass, strlen(user.pass)), &session, "getting password");
-			}
-		}
-#endif
-
-		looking_good = do_cryptInit(lprintf);
-		if (looking_good)
-			looking_good = HANDLE_CRYPT_CALL(add_private_key(&scfg, lprintf, session.tls_sess), &session, "setting private key");
-		if (!looking_good) {
-			cryptDestroySession(session.tls_sess);
-			session.tls_sess = -1;
-			close_session_no_rb(&session);
-			thread_down();
-			return;
-		}
-		int nodelay = TRUE;
-		(void)setsockopt(session.socket, IPPROTO_TCP, TCP_NODELAY, (char*)&nodelay, sizeof(nodelay)); /* best-effort latency hint */
-
-		if (looking_good)
-			looking_good = HANDLE_CRYPT_CALL(cryptSetAttribute(session.tls_sess, CRYPT_SESSINFO_TLS_OPTIONS, CRYPT_TLSOPTION_MINVER_TLS12), &session, "setting TLS minver to 1.2");
-		if (looking_good)
-			looking_good = HANDLE_CRYPT_CALL(cryptSetAttribute(session.tls_sess, CRYPT_SESSINFO_NETWORKSOCKET, session.socket), &session, "setting network socket");
-		if (looking_good)
-			looking_good = HANDLE_CRYPT_CALL(cryptSetAttribute(session.tls_sess, CRYPT_SESSINFO_ACTIVE, 1), &session, "setting session active");
-		if (!looking_good) {
-			close_session_no_rb(&session);
-			thread_down();
-			return;
-		}
-		HANDLE_CRYPT_CALL(cryptSetAttribute(session.tls_sess, CRYPT_OPTION_NET_READTIMEOUT, 0), &session, "setting read timeout");
 	}
 
 	/* Start up the output buffer */
@@ -7894,10 +7669,32 @@ void http_session_thread(void* arg)
 		return;
 	}
 
-	/* Destroyed in this block (before all returns) */
-	sem_init(&session.output_thread_terminated, 0, 0);
+	if (pthread_mutex_init(&session.outbuf_write, nullptr) != 0) {
+		errprintf(LOG_ERR, WHERE, "%04d Cannot create output mutex", session.socket);
+		RingBufDispose(&session.outbuf);
+		close_session_no_rb(&session);
+		thread_down();
+		return;
+	}
+	if (sem_init(&session.output_thread_terminated, 0, 0) != 0) {
+		errprintf(LOG_ERR, WHERE, "%04d Cannot create output semaphore", session.socket);
+		pthread_mutex_destroy(&session.outbuf_write);
+		RingBufDispose(&session.outbuf);
+		close_session_no_rb(&session);
+		thread_down();
+		return;
+	}
 	(void)protected_uint32_adjust(&thread_count, 1);
-	_beginthread(http_output_thread, 0, &session);
+	if (_beginthread(http_output_thread, 0, &session) == (uintptr_t)-1) {
+		errprintf(LOG_ERR, WHERE, "%04d Cannot start HTTP output thread", session.socket);
+		(void)protected_uint32_adjust(&thread_count, -1);
+		sem_destroy(&session.output_thread_terminated);
+		pthread_mutex_destroy(&session.outbuf_write);
+		RingBufDispose(&session.outbuf);
+		close_session_no_rb(&session);
+		thread_down();
+		return;
+	}
 
 	sbbs_srand();   /* Seed random number generator */
 
@@ -7920,9 +7717,7 @@ void http_session_thread(void* arg)
 						, session.socket, session.client.protocol, session.host_ip, host_can.fname, host_name, trash_details(&trash, details, sizeof details));
 			}
 			close_session_socket(&session);
-			sem_wait(&session.output_thread_terminated);
-			sem_destroy(&session.output_thread_terminated);
-			RingBufDispose(&session.outbuf);
+			join_output_thread(&session);
 			thread_down();
 			return;
 		}
@@ -7952,9 +7747,7 @@ void http_session_thread(void* arg)
 						, session.socket, session.client.protocol, session.host_ip, ip_can.fname, trash_details(&trash, details, sizeof details));
 			}
 			close_session_socket(&session);
-			sem_wait(&session.output_thread_terminated);
-			sem_destroy(&session.output_thread_terminated);
-			RingBufDispose(&session.outbuf);
+			join_output_thread(&session);
 			thread_down();
 			return;
 		}
@@ -8033,16 +7826,6 @@ void http_session_thread(void* arg)
 		memset(&(session.req), 0, sizeof(session.req));
 		// Each request's RemoteIPHeader (if any) sets its own client address
 		SAFECOPY(session.host_ip, session.client.addr);
-		if (session.is_tls) {
-#if 0 // TLS-PSK is currently broken in cryptlib
-			uname = get_crypt_attribute(session.tls_sess, CRYPT_SESSINFO_USERNAME);
-			if (uname) {
-				SAFECOPY(session.req.auth.username, uname);
-				free_crypt_attrstr(uname);
-				session.req.auth.type = AUTHENTICATION_TLS_PSK;
-			}
-#endif
-		}
 		redirp = NULL;
 		loop_count = 0;
 		if (startup->options & WEB_OPT_HTTP_LOGGING) {
@@ -8138,9 +7921,7 @@ void http_session_thread(void* arg)
 #endif
 
 	close_session_socket(&session);
-	sem_wait(&session.output_thread_terminated);
-	sem_destroy(&session.output_thread_terminated);
-	RingBufDispose(&session.outbuf);
+	join_output_thread(&session);
 	FREE_AND_NULL(session.subscan);
 
 	clients_remain = protected_uint32_adjust_fetch(&active_clients, -1);
@@ -8474,6 +8255,7 @@ void web_server(void* arg)
 	SOCKET            client_socket;
 	time_t            t;
 	time_t            initialized = 0;
+	time_t            recycle_checked = 0;
 	FILE*             fp;
 	char*             p;
 	char              compiler[32];
@@ -8616,6 +8398,7 @@ void web_server(void* arg)
 		if (logstr[0] != '\0')
 			lprintf(LOG_WARNING, "!WARNING loading configuration files: %s", logstr);
 
+		sbbs_invalidate_tls_credentials(&scfg);
 		mqtt_startup(&mqtt, &scfg, (struct startup*)startup, web_ver(), lputs);
 		if (!syslog_out_open(&syslog_fwd, &startup->syslog, logstr, sizeof logstr))
 			lprintf(LOG_WARNING, "Syslog forwarding disabled: %s", logstr);
@@ -8695,10 +8478,10 @@ void web_server(void* arg)
 		if (!(startup->options & WEB_OPT_NO_HTTP))
 			xpms_add_list(ws_set, PF_UNSPEC, SOCK_STREAM, 0, startup->interfaces, startup->port, "Web Server", &terminate_server, open_socket, startup->seteuid, NULL);
 		if (startup->options & WEB_OPT_ALLOW_TLS) {
-			if (!ssl_sync(&scfg, lprintf))
-				errprintf(LOG_CRIT, WHERE, "!ssl_sync() failure trying to enable TLS support");
-			else
-				xpms_add_list(ws_set, PF_UNSPEC, SOCK_STREAM, 0, startup->tls_interfaces, startup->tls_port, "Secure Web Server", &terminate_server, open_socket, startup->seteuid, (void*)"TLS");
+			int status = sbbs_preload_tls_credentials(&scfg);
+			if (status != XP_CRYPTO_OK)
+				errprintf(LOG_CRIT, WHERE, "!Unable to load TLS credentials: %s", xp_crypto_status_string(status));
+			xpms_add_list(ws_set, PF_UNSPEC, SOCK_STREAM, 0, startup->tls_interfaces, startup->tls_port, "Secure Web Server", &terminate_server, open_socket, startup->seteuid, (void*)"TLS");
 		}
 
 		connect_rate_limiter->maxRequests = startup->max_connects_per_period;
@@ -8750,7 +8533,7 @@ void web_server(void* arg)
 		semfile_list_add(&recycle_semfiles, web_alias_ini);
 		if (!initialized) {
 			initialized = time(NULL);
-			semfile_list_check(&initialized, recycle_semfiles);
+			semfile_list_check(&recycle_checked, recycle_semfiles);
 			semfile_list_check(&initialized, shutdown_semfiles);
 			semfile_list_check(&initialized, clear_attempts_semfiles);
 		}
@@ -8758,32 +8541,28 @@ void web_server(void* arg)
 		lprintf(LOG_INFO, "Web Server thread started");
 		mqtt_client_max(&mqtt, startup->max_clients);
 
+		bool recycle_pending = false;
 		char rate_limit_report[512]{};
 		char connect_rate_limit_report[512]{};
 		time_t last_rate_limit_report = time(NULL);
 		while (!terminate_server) {
 			YIELD();
 			/* check for re-cycle/shutdown/pause semaphores */
-			if (!(startup->options & BBS_OPT_NO_RECYCLE)
-			    && protected_uint32_value(thread_count)
-			    <= (unsigned int)(2 /* web_server() and http_session_thread() */ + (http_logging_thread_running?1:0))) {
-				if ((p = semfile_list_check(&initialized, recycle_semfiles)) != NULL) {
-					lprintf(LOG_INFO, "Recycle semaphore file (%s) detected", p);
-					if (session != NULL) {
-						pthread_mutex_unlock(&session->struct_filled);
-						session = NULL;
-					}
-					break;
+			p = semfile_list_check(&recycle_checked, recycle_semfiles);
+			if (p || startup->recycle_now) {
+				startup->recycle_now = false;
+				sbbs_invalidate_tls_credentials(&scfg);
+				if (!(startup->options & BBS_OPT_NO_RECYCLE)) {
+					recycle_pending = true;
+					lprintf(LOG_INFO, "Recycle requested (%s)", p ? p : "signal");
 				}
-				if (startup->recycle_now == true) {
-					lprintf(LOG_INFO, "Recycle semaphore signaled");
-					startup->recycle_now = false;
-					if (session != NULL) {
-						pthread_mutex_unlock(&session->struct_filled);
-						session = NULL;
-					}
-					break;
+			}
+			if (recycle_pending && protected_uint32_value(thread_count) <= (unsigned)(2 + (http_logging_thread_running ? 1 : 0))) {
+				if (session != NULL) {
+					pthread_mutex_unlock(&session->struct_filled);
+					session = NULL;
 				}
+				break;
 			}
 			if (((p = semfile_list_check(&initialized, shutdown_semfiles)) != NULL
 			     && lprintf(LOG_INFO, "Shutdown semaphore file (%s) detected", p))
@@ -8891,7 +8670,15 @@ void web_server(void* arg)
 				pthread_mutex_init(&session->struct_filled, NULL);
 				pthread_mutex_lock(&session->struct_filled);
 				(void)protected_uint32_adjust(&thread_count, 1);
-				_beginthread(http_session_thread, 0, session);
+				if (_beginthread(http_session_thread, 0, session) == (uintptr_t)-1) {
+					errprintf(LOG_ERR, WHERE, "Cannot start HTTP session thread");
+					(void)protected_uint32_adjust(&thread_count, -1);
+					pthread_mutex_unlock(&session->struct_filled);
+					pthread_mutex_destroy(&session->struct_filled);
+					FREE_AND_NULL(session);
+					SLEEP(100);
+					continue;
+				}
 			}
 
 			{
@@ -8908,8 +8695,7 @@ void web_server(void* arg)
 			if (client_socket == INVALID_SOCKET)
 				continue;
 
-			if (acc_type != NULL && !strcmp((const char*)acc_type, "TLS"))
-				session->is_tls = true;
+			session->is_tls = acc_type != NULL && !strcmp((const char*)acc_type, "TLS");
 
 			if (startup->socket_open != NULL)
 				startup->socket_open(startup->cbdata, true);

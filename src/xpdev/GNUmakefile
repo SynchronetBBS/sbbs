@@ -17,16 +17,6 @@ ifdef WITH_SDL_AUDIO
 endif
 
 
-# WITHOUT_CRYPTLIB is the legacy knob name that Synchronet server
-# code still checks to suppress crypto-dependent paths.  xpdev itself
-# has no crypto dependency — the TLS + encrypted-INI wrappers moved
-# to syncterm where their only consumer lives — but forward the
-# WITHOUT_CRYPTO / WITHOUT_CRYPTLIB knobs so downstream code honours them.
-ifdef WITHOUT_CRYPTO
- WITHOUT_CRYPTLIB := 1
- CFLAGS += -DWITHOUT_CRYPTLIB
-endif
-
 # Executable Build Rule
 $(WRAPTEST): $(MTOBJODIR)/wraptest.o $(DEPS) | $(EXEODIR)
 	@echo Linking $@

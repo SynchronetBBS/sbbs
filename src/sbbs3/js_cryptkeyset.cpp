@@ -1,501 +1,486 @@
-// Cyrptlib Keyset...
+// JavaScript access to xptls signing keys and certificate chains.
 
 #include "sbbs.h"
 #include "jsdocreg.h"
-
-#ifdef BUILD_JSDOCS
-static const char js_cryptkeyset_desc[] = "Class used for storing CryptContext keys";
-static const char js_cryptkeyset_desc_ctor[] = "To create a new CryptKeyset object: `var c = new CryptKeyset(`*`filename`*` [ `*`opts = "
-	                           "CryptKeyset.KEYOPT.NONE`*` ])`\\\n where *filename* is the name of the file to create, "
-	                           "and *opts* is a value from CryptKeyset.KEYOPT";
-#endif
-#include <cryptlib.h>
 #include "js_request.h"
 #include "js_cryptcon.h"
-#include "js_cryptcert.h"
-#include "ssl.h"
+#include "keyset_migration.h"
+#include "xp_ca_file.h"
+#include "xp_tls.h"
+#include <new>
 
-
-struct private_data {
-	CRYPT_KEYSET ks;
-	char *name;
+struct keyset_password {
+	char *bytes;
+	size_t len;
 };
 
-extern JSClass js_cryptkeyset_class;
-static const char* getprivate_failure = "line %d %s %s JS_GetPrivate failed";
-
-// Helpers
-
-// Destructor
-
-static void
-js_finalize_cryptkeyset(JSContext *cx, JSObject *obj)
+static int
+read_password(void *arg, void *out, size_t capacity, size_t *len)
 {
-	jsrefcount           rc;
-	struct private_data* p;
-
-	if ((p = (struct private_data *)JS_GetPrivate(cx, obj)) == NULL)
-		return;
-
-	rc = JS_SUSPENDREQUEST(cx);
-	if (p->ks != CRYPT_UNUSED)
-		cryptKeysetClose(p->ks);
-	FREE_AND_NULL(p->name);
-	free(p);
-	JS_RESUMEREQUEST(cx, rc);
-
-	JS_SetPrivate(cx, obj, NULL);
+	const auto *password = static_cast<const keyset_password *>(arg);
+	*len = password->len;
+	if (out != NULL) {
+		if (capacity < *len)
+			return XP_CRYPTO_ERR_BUFFER_TOO_SMALL;
+		memcpy(out, password->bytes, *len);
+	}
+	return XP_CRYPTO_OK;
 }
 
-// Methods
-
-static JSBool
-js_add_private_key(JSContext *cx, uintN argc, jsval *arglist)
+static int
+open_signing_key(xp_key_t *key, xp_keyset_config config, const char *label,
+    const char *scheme, const char *previous)
 {
-	struct private_data*             p;
-	struct js_cryptcon_private_data* ctx;
-	jsval *                          argv = JS_ARGV(cx, arglist);
-	char*                            pw = NULL;
-	int                              status;
-	jsrefcount                       rc;
-	JSObject *                       key;
-	JSString *                       jspw;
-	JSObject *                       obj = JS_THIS_OBJECT(cx, arglist);
-
-	if (js_argcIsInsufficient(cx, argc, 2))
-		return JS_FALSE;
-	if (argc > 2) {
-		JS_ReportError(cx, "Too many arguments");
-		return JS_FALSE;
-	}
-	key = JSVAL_TO_OBJECT(argv[0]);
-	if (!JS_InstanceOf(cx, key, &js_cryptcon_class, NULL)) {
-		JS_ReportError(cx, "Invalid CryptContext");
-		return JS_FALSE;
-	}
-
-	if ((jspw = JS_ValueToString(cx, argv[1])) == NULL) {
-		JS_ReportError(cx, "Invalid password");
-		return JS_FALSE;
-	}
-
-	if ((p = (struct private_data *)JS_GetPrivate(cx, obj)) == NULL) {
-		JS_ReportError(cx, getprivate_failure, WHERE);
-		return JS_FALSE;
-	}
-
-	if ((ctx = (struct js_cryptcon_private_data *)JS_GetPrivate(cx, key)) == NULL) {
-		JS_ReportError(cx, getprivate_failure, WHERE);
-		return JS_FALSE;
-	}
-
-	JSSTRING_TO_MSTRING(cx, jspw, pw, NULL);
-	HANDLE_PENDING(cx, pw);
-	rc = JS_SUSPENDREQUEST(cx);
-	status = cryptAddPrivateKey(p->ks, ctx->ctx, pw);
-	free(pw);
-	JS_RESUMEREQUEST(cx, rc);
-
-	if (cryptStatusError(status)) {
-		JS_ReportError(cx, "Error %d calling cryptAddPrivateKey()\n", status);
-		return JS_FALSE;
-	}
-	return JS_TRUE;
-}
-
-static JSBool
-js_add_public_key(JSContext *cx, uintN argc, jsval *arglist)
-{
-	struct private_data*              p;
-	struct js_cryptcert_private_data* pcert;
-	jsval *                           argv = JS_ARGV(cx, arglist);
-	int                               status;
-	jsrefcount                        rc;
-	JSObject *                        cert;
-	JSObject *                        obj = JS_THIS_OBJECT(cx, arglist);
-
-	if (js_argcIsInsufficient(cx, argc, 1))
-		return JS_FALSE;
-	if (argc > 1) {
-		JS_ReportError(cx, "Too many arguments");
-		return JS_FALSE;
-	}
-	cert = JSVAL_TO_OBJECT(argv[0]);
-	if (!JS_InstanceOf(cx, cert, &js_cryptcert_class, NULL)) {
-		JS_ReportError(cx, "Invalid CryptCert");
-		return JS_FALSE;
-	}
-
-	if ((p = (struct private_data *)JS_GetPrivate(cx, obj)) == NULL) {
-		JS_ReportError(cx, getprivate_failure, WHERE);
-		return JS_FALSE;
-	}
-
-	if ((pcert = (struct js_cryptcert_private_data *)JS_GetPrivate(cx, cert)) == NULL) {
-		JS_ReportError(cx, getprivate_failure, WHERE);
-		return JS_FALSE;
-	}
-
-	rc = JS_SUSPENDREQUEST(cx);
-	status = cryptAddPublicKey(p->ks, pcert->cert);
-	JS_RESUMEREQUEST(cx, rc);
-
-	if (cryptStatusError(status)) {
-		JS_ReportError(cx, "Error %d calling cryptAddPublicKey()\n", status);
-		return JS_FALSE;
-	}
-	return JS_TRUE;
-}
-
-static JSBool
-js_close(JSContext *cx, uintN argc, jsval *arglist)
-{
-	struct private_data* p;
-	JSObject *           obj = JS_THIS_OBJECT(cx, arglist);
-	jsrefcount           rc;
-	int                  status;
-
-	if (argc) {
-		JS_ReportError(cx, "close() takes no arguments");
-		return JS_FALSE;
-	}
-	if ((p = (struct private_data *)JS_GetPrivate(cx, obj)) == NULL) {
-		JS_ReportError(cx, getprivate_failure, WHERE);
-		return JS_FALSE;
-	}
-	if (p->ks == CRYPT_UNUSED) {
-		JS_ReportError(cx, "already closed");
-		return JS_FALSE;
-	}
-	rc = JS_SUSPENDREQUEST(cx);
-	status = cryptKeysetClose(p->ks);
-	JS_RESUMEREQUEST(cx, rc);
-	if (cryptStatusError(status)) {
-		JS_ReportError(cx, "Error %d calling cryptKeysetClose()\n", status);
-		return JS_FALSE;
-	}
-	p->ks = CRYPT_UNUSED;
-
-	return JS_TRUE;
-}
-
-static JSBool
-js_delete_key(JSContext *cx, uintN argc, jsval *arglist)
-{
-	struct private_data* p;
-	jsval *              argv = JS_ARGV(cx, arglist);
-	int                  status;
-	jsrefcount           rc;
-	char*                label = NULL;
-	JSString *           jslabel;
-	JSObject *           obj = JS_THIS_OBJECT(cx, arglist);
-
-	if (js_argcIsInsufficient(cx, argc, 1))
-		return JS_FALSE;
-	if (argc > 1) {
-		JS_ReportError(cx, "Too many arguments");
-		return JS_FALSE;
-	}
-	if ((jslabel = JS_ValueToString(cx, argv[0])) == NULL) {
-		JS_ReportError(cx, "Invalid label");
-		return JS_FALSE;
-	}
-
-	if ((p = (struct private_data *)JS_GetPrivate(cx, obj)) == NULL) {
-		JS_ReportError(cx, getprivate_failure, WHERE);
-		return JS_FALSE;
-	}
-
-	JSSTRING_TO_MSTRING(cx, jslabel, label, NULL);
-	HANDLE_PENDING(cx, label);
-	rc = JS_SUSPENDREQUEST(cx);
-	status = cryptDeleteKey(p->ks, CRYPT_KEYID_NAME, label);
-	free(label);
-	JS_RESUMEREQUEST(cx, rc);
-	if (cryptStatusError(status)) {
-		JS_ReportError(cx, "Error %d calling cryptDeleteKey()\n", status);
-		return JS_FALSE;
-	}
-	return JS_TRUE;
-}
-
-static JSBool
-js_get_private_key(JSContext *cx, uintN argc, jsval *arglist)
-{
-	struct private_data* p;
-	jsval *              argv = JS_ARGV(cx, arglist);
-	int                  status;
-	jsrefcount           rc;
-	JSObject *           key;
-	char*                pw = NULL;
-	char*                label = NULL;
-	JSString *           jspw;
-	JSString *           jslabel;
-	CRYPT_CONTEXT        ctx;
-	JSObject *           obj = JS_THIS_OBJECT(cx, arglist);
-
-	if (js_argcIsInsufficient(cx, argc, 2))
-		return JS_FALSE;
-	if (argc > 2) {
-		JS_ReportError(cx, "Too many arguments");
-		return JS_FALSE;
-	}
-	if ((jslabel = JS_ValueToString(cx, argv[0])) == NULL) {
-		JS_ReportError(cx, "Invalid label");
-		return JS_FALSE;
-	}
-	if ((jspw = JS_ValueToString(cx, argv[1])) == NULL) {
-		JS_ReportError(cx, "Invalid password");
-		return JS_FALSE;
-	}
-
-	if ((p = (struct private_data *)JS_GetPrivate(cx, obj)) == NULL) {
-		JS_ReportError(cx, getprivate_failure, WHERE);
-		return JS_FALSE;
-	}
-
-	JSSTRING_TO_MSTRING(cx, jslabel, label, NULL);
-	HANDLE_PENDING(cx, label);
-	JSSTRING_TO_MSTRING(cx, jspw, pw, NULL);
-	if (JS_IsExceptionPending(cx)) {
-		FREE_AND_NULL(label);
-		FREE_AND_NULL(pw);
-		return JS_FALSE;
-	}
-	rc = JS_SUSPENDREQUEST(cx);
-	status = cryptGetPrivateKey(p->ks, &ctx, CRYPT_KEYID_NAME, label, pw);
-	free(label);
-	free(pw);
-	JS_RESUMEREQUEST(cx, rc);
-	if (cryptStatusError(status)) {
-		JS_ReportError(cx, "Error %d calling cryptGetPrivateKey()\n", status);
-		return JS_FALSE;
-	}
-	key = js_CreateCryptconObject(cx, ctx);
-	if (key == NULL)
-		return JS_FALSE;
-	JS_SET_RVAL(cx, arglist, OBJECT_TO_JSVAL(key));
-
-	return JS_TRUE;
-}
-
-static JSBool
-js_get_public_key(JSContext *cx, uintN argc, jsval *arglist)
-{
-	struct private_data* p;
-	jsval *              argv = JS_ARGV(cx, arglist);
-	int                  status;
-	jsrefcount           rc;
-	JSObject *           cert;
-	char*                label = NULL;
-	JSString *           jslabel;
-	CRYPT_CERTIFICATE    ncert;
-	JSObject *           obj = JS_THIS_OBJECT(cx, arglist);
-
-	if (js_argcIsInsufficient(cx, argc, 1))
-		return JS_FALSE;
-	if (argc > 1) {
-		JS_ReportError(cx, "Too many arguments");
-		return JS_FALSE;
-	}
-	if ((jslabel = JS_ValueToString(cx, argv[0])) == NULL) {
-		JS_ReportError(cx, "Invalid label");
-		return JS_FALSE;
-	}
-
-	if ((p = (struct private_data *)JS_GetPrivate(cx, obj)) == NULL) {
-		JS_ReportError(cx, getprivate_failure, WHERE);
-		return JS_FALSE;
-	}
-
-	JSSTRING_TO_MSTRING(cx, jslabel, label, NULL);
-	HANDLE_PENDING(cx, label);
-	rc = JS_SUSPENDREQUEST(cx);
-	status = cryptGetPublicKey(p->ks, &ncert, CRYPT_KEYID_NAME, label);
-	free(label);
-	JS_RESUMEREQUEST(cx, rc);
-	if (cryptStatusError(status)) {
-		JS_ReportError(cx, "Error %d calling cryptGetPublicKey()\n", status);
-		return JS_FALSE;
-	}
-	cert = js_CreateCryptCertObject(cx, ncert);
-	if (cert == NULL)
-		return JS_FALSE;
-	JS_SET_RVAL(cx, arglist, OBJECT_TO_JSVAL(cert));
-
-	return JS_TRUE;
-}
-
-// Properties
-
-static JSBool
-js_cryptkeyset_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
-{
-	return JS_TRUE;
-}
-
-static JSBool
-js_cryptkeyset_set(JSContext *cx, JSObject *obj, jsid id, JSBool strict, jsval *vp)
-{
-	return JS_TRUE;
-}
-
-static jsSyncPropertySpec js_cryptkeyset_properties[] = {
-/*	name				,tinyid						,flags,				ver	*/
-	{0}
-};
-
-static jsSyncMethodSpec   js_cryptkeyset_functions[] = {
-	{"add_private_key", js_add_private_key, 0,  JSTYPE_VOID,    "CryptContext, password"
-	 , JSDOCSTR("Add a private key to the keyset, encrypting it with <password>.")
-	 , 316},
-	{"add_public_key",  js_add_public_key,  0,  JSTYPE_VOID,    "CryptCert"
-	 , JSDOCSTR("Add a public key (certificate) to the keyset.")
-	 , 316},
-	{"close",           js_close,           0,  JSTYPE_VOID,    ""
-	 , JSDOCSTR("Close the keyset.")
-	 , 316},
-	{"delete_key",      js_delete_key,      0,  JSTYPE_VOID,    "label"
-	 , JSDOCSTR("Delete the key with <label> from the keyset.")
-	 , 316},
-	{"get_private_key", js_get_private_key, 0,  JSTYPE_OBJECT,  "label, password"
-	 , JSDOCSTR("Return a CryptContext from the private key with <label> encrypted with <password>.")
-	 , 316},
-	{"get_public_key",  js_get_public_key,  0,  JSTYPE_OBJECT,  "label"
-	 , JSDOCSTR("Return a CryptCert from the public key with <label>.")
-	 , 316},
-	{0}
-};
-
-static JSBool js_cryptkeyset_resolve(JSContext *cx, JSObject *obj, jsid id)
-{
-	char*  name = NULL;
-	JSBool ret;
-
-	if (id != JSID_VOID && id != JSID_EMPTY) {
-		jsval idval;
-
-		JS_IdToValue(cx, id, &idval);
-		if (JSVAL_IS_STRING(idval)) {
-			JSSTRING_TO_MSTRING(cx, JSVAL_TO_STRING(idval), name, NULL);
-			HANDLE_PENDING(cx, name);
+	const xp_key_spec *spec = scheme ? js_SigningKeySpec(scheme) : NULL;
+	if (scheme && !spec)
+		return XP_CRYPTO_ERR_INVALID;
+	xp_keyset_t store = NULL;
+	config.mode = scheme ? XP_KEYSET_READ_WRITE : XP_KEYSET_READ_ONLY;
+	int status = sbbs_open_keyset(&store, &config, previous, NULL, NULL);
+	if (status == XP_CRYPTO_ERR_NOT_FOUND && scheme) {
+		config.mode = XP_KEYSET_CREATE;
+		status = xp_keyset_open(&store, &config);
+		if (status == XP_CRYPTO_ERR_CONFLICT) {
+			config.mode = XP_KEYSET_READ_WRITE;
+			status = xp_keyset_open(&store, &config);
 		}
 	}
-
-	ret = js_SyncResolve(cx, obj, name, js_cryptkeyset_properties, js_cryptkeyset_functions, NULL, 0);
-	if (name)
-		free(name);
-	return ret;
+	if (status != XP_CRYPTO_OK)
+		return status;
+	status = xp_keyset_get_private_key(key, store, label);
+	if (status == XP_CRYPTO_ERR_NOT_FOUND && scheme) {
+		status = xp_key_generate(key, spec);
+		if (status == XP_CRYPTO_OK)
+			status = xp_keyset_add_private_key(store, label, *key);
+	}
+	if (status == XP_CRYPTO_ERR_NOT_FOUND && !scheme)
+		status = XP_CRYPTO_OK; /* A missing label in an existing store. */
+	int closed = xp_keyset_close(store);
+	return status == XP_CRYPTO_OK ? closed : status;
 }
 
-static JSBool js_cryptkeyset_enumerate(JSContext *cx, JSObject *obj)
-{
-	return js_cryptkeyset_resolve(cx, obj, JSID_VOID);
-}
+/* Keep copies owned by the native call while the JS request is suspended. */
+struct keyset_argument {
+	char *bytes = NULL;
+	size_t len = 0;
 
-JSClass js_cryptkeyset_class = {
-	"CryptKeyset"               /* name			*/
-	, JSCLASS_HAS_PRIVATE        /* flags		*/
-	, JS_PropertyStub            /* addProperty	*/
-	, JS_PropertyStub            /* delProperty	*/
-	, js_cryptkeyset_get         /* getProperty	*/
-	, js_cryptkeyset_set         /* setProperty	*/
-	, js_cryptkeyset_enumerate   /* enumerate	*/
-	, js_cryptkeyset_resolve     /* resolve		*/
-	, JS_ConvertStub             /* convert		*/
-	, js_finalize_cryptkeyset    /* finalize		*/
+	bool read(JSContext *cx, jsval value, bool binary = false)
+	{
+		return js_CopyKeyBytes(cx, value, &bytes, &len, binary) && len;
+	}
+	~keyset_argument() { free(bytes); }
 };
 
-// Constructor
+struct secret_argument : keyset_argument {
+	~secret_argument() { if (bytes) xp_ca_scrub_memory(bytes, len); }
+};
 
-static JSBool
-js_cryptkeyset_constructor(JSContext *cx, uintN argc, jsval *arglist)
+struct identity_arguments {
+	keyset_argument path, label;
+	secret_argument password;
+	keyset_password secret{};
+	xp_keyset_config config{};
+
+	bool read(JSContext *cx, jsval *args, bool sole_key_allowed)
+	{
+		if (!path.read(cx, args[0]) || (!(sole_key_allowed && JSVAL_IS_NULL(args[1]))
+		    && !label.read(cx, args[1])) || !password.read(cx, args[2], true))
+			return false;
+		secret = {password.bytes, password.len};
+		config.path = path.bytes;
+		config.password = read_password;
+		config.password_context = &secret;
+		return true;
+	}
+};
+
+static JSBool keyset_failure(JSContext *cx, const char *operation, int status, const char *path = NULL)
 {
-	JSObject *           obj;
-	jsval *              argv = JS_ARGV(cx, arglist);
-	struct private_data *p;
-	jsrefcount           rc;
-	int                  status;
-	int                  opts = CRYPT_KEYOPT_NONE;
-	JSString *           fn;
-	size_t               fnslen;
+	if (JS_IsExceptionPending(cx))
+		return JS_FALSE;
+#ifndef _WIN32
+	struct stat st;
+	if (status == XP_CRYPTO_ERR_OWNERSHIP && path && stat(path, &st) == 0) {
+		JS_ReportError(cx, "%s '%s': %s (uid %lu, gid %lu)", operation, path,
+		    xp_crypto_status_string(status), (unsigned long)st.st_uid, (unsigned long)st.st_gid);
+		return JS_FALSE;
+	}
+#endif
+	if (path)
+		JS_ReportError(cx, "%s '%s': %s", operation, path, xp_crypto_status_string(status));
+	else
+		JS_ReportError(cx, "%s: %s", operation, xp_crypto_status_string(status));
+	return JS_FALSE;
+}
 
-	if (!do_cryptInit(lprintf)) {
-		JS_ReportError(cx, "do_cryptInit failure: %s", get_cryptInit_error());
-		return JS_FALSE;
-	}
-	obj = JS_NewObject(cx, &js_cryptkeyset_class, NULL, NULL);
-	JS_SET_RVAL(cx, arglist, OBJECT_TO_JSVAL(obj));
-	if (argc < 1 || argc > 2) {
-		JS_ReportError(cx, "Incorrect number of arguments to CryptKeyset constructor.  Got %d, expected 1 or 2.", argc);
-		return JS_FALSE;
-	}
-	if ((fn = JS_ValueToString(cx, argv[0])) == NULL)
-		return JS_FALSE;
-	if (argc == 2)
-		if (!JS_ValueToInt32(cx, argv[1], &opts))
-			return JS_FALSE;
-
-	if ((p = (struct private_data *)malloc(sizeof(struct private_data))) == NULL) {
-		JS_ReportError(cx, "malloc failed");
-		return JS_FALSE;
-	}
-	memset(p, 0, sizeof(struct private_data));
-
-	JSSTRING_TO_MSTRING(cx, fn, p->name, &fnslen);
-	if (p->name == NULL) {
-		free(p);
-		return JS_FALSE;
-	}
-	rc = JS_SUSPENDREQUEST(cx);
-	status = cryptKeysetOpen(&p->ks, CRYPT_UNUSED, CRYPT_KEYSET_FILE, p->name, static_cast<CRYPT_KEYOPT_TYPE>(opts));
+static JSBool js_open_signing_key(JSContext *cx, uintN argc, jsval *arglist)
+{
+	jsval *args = JS_ARGV(cx, arglist);
+	identity_arguments file;
+	keyset_argument scheme, previous;
+	if (argc < 3 || argc > 5 || !file.read(cx, args, false)
+	    || (argc > 3 && !JSVAL_NULL_OR_VOID(args[3]) && !scheme.read(cx, args[3]))
+	    || (argc > 4 && !JSVAL_NULL_OR_VOID(args[4]) && !previous.read(cx, args[4])))
+		return keyset_failure(cx, "open_signing_key arguments", XP_CRYPTO_ERR_INVALID);
+	xp_key_t key = NULL;
+	jsrefcount rc = JS_SUSPENDREQUEST(cx);
+	int status = open_signing_key(&key, file.config, file.label.bytes, scheme.bytes, previous.bytes);
 	JS_RESUMEREQUEST(cx, rc);
-	if (cryptStatusError(status)) {
-		JS_ReportError(cx, "CryptLib error %d", status);
-		FREE_AND_NULL(p->name);
-		free(p);
-		return JS_FALSE;
+	if (status != XP_CRYPTO_OK) {
+		xp_key_release(key);
+		return keyset_failure(cx, "Opening signing key", status, file.path.bytes);
 	}
-
-	if (!JS_SetPrivate(cx, obj, p)) {
-		JS_ReportError(cx, "JS_SetPrivate failed");
-		return JS_FALSE;
-	}
-
-
+	if (key)
+		return js_ReturnSigningKey(cx, arglist, key);
+	JS_SET_RVAL(cx, arglist, JSVAL_VOID);
 	return JS_TRUE;
+}
+
+enum { KEYOPT_NONE, KEYOPT_READONLY, KEYOPT_CREATE };
+
+struct keyset_instance {
+	xp_keyset_t set = NULL;
+	keyset_password password{};
+
+	~keyset_instance()
+	{
+		if (set)
+			xp_keyset_close(set);
+		xp_ca_scrub_memory(password.bytes, password.bytes ? password.len : 0);
+		free(password.bytes);
+	}
+};
+
+static void js_finalize_cryptkeyset(JSContext *cx, JSObject *obj)
+{
+	delete static_cast<keyset_instance *>(JS_GetPrivate(cx, obj));
+}
+
+static JSClass js_cryptkeyset_class = {
+	"CryptKeyset", JSCLASS_HAS_PRIVATE,
+	JS_PropertyStub, JS_PropertyStub, JS_PropertyStub, JS_StrictPropertyStub,
+	JS_EnumerateStub, JS_ResolveStub, JS_ConvertStub, js_finalize_cryptkeyset
+};
+
+static keyset_instance *get_instance(JSContext *cx, jsval *arglist)
+{
+	JSObject *obj = JS_THIS_OBJECT(cx, arglist);
+	auto *instance = obj ? static_cast<keyset_instance *>(
+	    JS_GetInstancePrivate(cx, obj, &js_cryptkeyset_class, NULL)) : NULL;
+	if (!instance && !JS_IsExceptionPending(cx))
+		JS_ReportError(cx, "An open CryptKeyset is required");
+	return instance;
+}
+
+static JSBool js_close(JSContext *cx, uintN argc, jsval *arglist)
+{
+	if (argc)
+		return keyset_failure(cx, "close arguments", XP_CRYPTO_ERR_INVALID);
+	auto *instance = get_instance(cx, arglist);
+	if (!instance || !JS_SetPrivate(cx, JS_THIS_OBJECT(cx, arglist), NULL))
+		return JS_FALSE;
+	delete instance;
+	JS_SET_RVAL(cx, arglist, JSVAL_VOID);
+	return JS_TRUE;
+}
+
+static JSBool js_delete_key(JSContext *cx, uintN argc, jsval *arglist)
+{
+	keyset_argument label;
+	auto *instance = get_instance(cx, arglist);
+	if (!instance || argc != 1 || !label.read(cx, JS_ARGV(cx, arglist)[0]))
+		return keyset_failure(cx, "delete_key arguments", XP_CRYPTO_ERR_INVALID);
+	int status = xp_keyset_delete(instance->set, label.bytes, XP_KEYSET_PRIVATE_KEY | XP_KEYSET_CERTIFICATE_CHAIN);
+	if (status != XP_CRYPTO_OK)
+		return keyset_failure(cx, "Deleting key", status);
+	JS_SET_RVAL(cx, arglist, JSVAL_VOID);
+	return JS_TRUE;
+}
+
+static JSBool js_add_private_key(JSContext *cx, uintN argc, jsval *arglist)
+{
+	jsval *args = JS_ARGV(cx, arglist);
+	keyset_argument label;
+	auto *instance = get_instance(cx, arglist);
+	if (!instance || argc != 2 || !label.read(cx, args[0]) || !JSVAL_IS_OBJECT(args[1]))
+		return keyset_failure(cx, "add_private_key arguments", XP_CRYPTO_ERR_INVALID);
+	xp_key_t key = js_GetSigningKey(cx, JSVAL_TO_OBJECT(args[1]));
+	if (!key || !instance->password.len)
+		return keyset_failure(cx, "Expected a signing key and a password-protected keyset", XP_CRYPTO_ERR_INVALID);
+	int status = xp_keyset_add_private_key(instance->set, label.bytes, key);
+	if (status != XP_CRYPTO_OK)
+		return keyset_failure(cx, "Adding private key", status);
+	JS_SET_RVAL(cx, arglist, JSVAL_VOID);
+	return JS_TRUE;
+}
+
+static JSBool js_get_private_key(JSContext *cx, uintN argc, jsval *arglist)
+{
+	keyset_argument label;
+	auto *instance = get_instance(cx, arglist);
+	if (!instance || argc != 1 || !label.read(cx, JS_ARGV(cx, arglist)[0]))
+		return keyset_failure(cx, "get_private_key arguments", XP_CRYPTO_ERR_INVALID);
+	xp_key_t key = NULL;
+	int status = xp_keyset_get_private_key(&key, instance->set, label.bytes);
+	return status == XP_CRYPTO_OK ? js_ReturnSigningKey(cx, arglist, key)
+	    : keyset_failure(cx, "Reading private key", status);
+}
+
+static jsSyncMethodSpec js_cryptkeyset_functions[] = {
+	{"add_private_key", js_add_private_key, 2, JSTYPE_VOID, "label, signing_key",
+	 JSDOCSTR("Store a signing key under a new label using the keyset password."), 322},
+	{"get_private_key", js_get_private_key, 1, JSTYPE_OBJECT, "label",
+	 JSDOCSTR("Read the signing key under this label."), 322},
+	{"delete_key", js_delete_key, 1, JSTYPE_VOID, "label",
+	 JSDOCSTR("Remove the private key and its certificate chain."), 316},
+	{"close", js_close, 0, JSTYPE_VOID, "",
+	 JSDOCSTR("Close the keyset and release its writer lock."), 316},
+	{0}
+};
+
+static JSBool js_cryptkeyset_constructor(JSContext *cx, uintN argc, jsval *arglist)
+{
+	jsval *args = JS_ARGV(cx, arglist);
+	keyset_argument path;
+	if (argc < 1 || argc > 3 || !path.read(cx, args[0]) || (argc > 1 && !JSVAL_IS_INT(args[1])))
+		return keyset_failure(cx, "CryptKeyset arguments", XP_CRYPTO_ERR_INVALID);
+	const xp_keyset_mode modes[] = {XP_KEYSET_READ_WRITE, XP_KEYSET_READ_ONLY, XP_KEYSET_CREATE};
+	int mode = argc > 1 ? JSVAL_TO_INT(args[1]) : KEYOPT_NONE;
+	if (mode < KEYOPT_NONE || mode > KEYOPT_CREATE)
+		return keyset_failure(cx, "Keyset access mode", XP_CRYPTO_ERR_INVALID);
+	JSObject *obj = JS_NewObject(cx, &js_cryptkeyset_class, NULL, NULL);
+	if (!obj)
+		return JS_FALSE;
+	JS_SET_RVAL(cx, arglist, OBJECT_TO_JSVAL(obj));
+	auto *instance = new(std::nothrow) keyset_instance;
+	if (!instance) {
+		JS_ReportOutOfMemory(cx);
+		return JS_FALSE;
+	}
+	if (argc > 2 && (!js_CopyKeyBytes(cx, args[2], &instance->password.bytes, &instance->password.len, true)
+	    || !instance->password.len)) {
+		delete instance;
+		return keyset_failure(cx, "Keyset password", XP_CRYPTO_ERR_INVALID);
+	}
+	xp_keyset_config config{};
+	config.path = path.bytes;
+	config.mode = modes[mode];
+	config.password = instance->password.len ? read_password : NULL;
+	config.password_context = &instance->password;
+	jsrefcount rc = JS_SUSPENDREQUEST(cx);
+	int status = xp_keyset_open(&instance->set, &config);
+	JS_RESUMEREQUEST(cx, rc);
+	if (status != XP_CRYPTO_OK || !JS_SetPrivate(cx, obj, instance)) {
+		delete instance;
+		return status == XP_CRYPTO_OK ? JS_FALSE : keyset_failure(cx, "Opening keyset", status);
+	}
+	return js_SyncResolve(cx, obj, NULL, NULL, js_cryptkeyset_functions, NULL, 0);
+}
+
+static JSBool js_generate_signing_key(JSContext *cx, uintN argc, jsval *arglist)
+{
+	keyset_argument algorithm;
+	const xp_key_spec *spec = NULL;
+	if ((argc == 1 || argc == 2) && algorithm.read(cx, JS_ARGV(cx, arglist)[0]))
+		spec = js_SigningKeySpec(algorithm.bytes);
+	if (!spec)
+		return keyset_failure(cx, "Signing algorithm", XP_CRYPTO_ERR_INVALID);
+	xp_key_spec requested = *spec;
+	if (argc == 2) {
+		jsval bits = JS_ARGV(cx, arglist)[1];
+		if (spec->algorithm != XP_KEY_RSA || !JSVAL_IS_INT(bits))
+			return keyset_failure(cx, "Expected an RSA modulus size", XP_CRYPTO_ERR_INVALID);
+		requested.bits = JSVAL_TO_INT(bits);
+		if (requested.bits != 2048 && requested.bits != 3072 && requested.bits != 4096)
+			return keyset_failure(cx, "RSA key size must be 2048, 3072 or 4096 bits", XP_CRYPTO_ERR_INVALID);
+	}
+	xp_key_t key = NULL;
+	jsrefcount rc = JS_SUSPENDREQUEST(cx);
+	int status = xp_key_generate(&key, &requested);
+	JS_RESUMEREQUEST(cx, rc);
+	if (status != XP_CRYPTO_OK)
+		return keyset_failure(cx, "Generating signing key", status);
+	return js_ReturnSigningKey(cx, arglist, key);
+}
+
+static JSBool js_import_signing_key(JSContext *cx, uintN argc, jsval *arglist)
+{
+	jsval *args = JS_ARGV(cx, arglist);
+	secret_argument pem, pass;
+	if (argc < 1 || argc > 2 || !pem.read(cx, args[0], true)
+	    || (argc == 2 && !pass.read(cx, args[1], true)))
+		return keyset_failure(cx, "import_signing_key arguments", XP_CRYPTO_ERR_INVALID);
+	keyset_password secret{pass.bytes, pass.len};
+	xp_key_t key = NULL;
+	jsrefcount rc = JS_SUSPENDREQUEST(cx);
+	int status = xp_key_import_private_pem(&key, pem.bytes, pem.len, pass.len ? read_password : NULL, &secret);
+	JS_RESUMEREQUEST(cx, rc);
+	return status == XP_CRYPTO_OK ? js_ReturnSigningKey(cx, arglist, key)
+	    : keyset_failure(cx, "Importing PEM private key", status);
+}
+
+/* Export public metadata separately from the opaque signing key. A stored
+ * pending CSR key has no certificate yet. */
+static JSBool define_identity_chain(JSContext *cx, JSObject *obj, xp_ca_cert_t *chain, size_t count)
+{
+	size_t pem_len = 0, der_len = 0;
+	time_t from, to;
+	int status = xp_ca_cert_get_validity(chain[0], &from, &to);
+	if (status == XP_CRYPTO_OK)
+		status = xp_ca_cert_chain_export_pem(chain, count, NULL, &pem_len);
+	if (status == XP_CRYPTO_OK)
+		status = xp_ca_cert_export_der(chain[0], NULL, &der_len);
+	if (status != XP_CRYPTO_OK)
+		return keyset_failure(cx, "Reading certificate", status);
+	char *pem = static_cast<char *>(malloc(pem_len));
+	char *der = static_cast<char *>(malloc(der_len));
+	if (!pem || !der) {
+		free(pem);
+		free(der);
+		JS_ReportOutOfMemory(cx);
+		return JS_FALSE;
+	}
+	status = xp_ca_cert_chain_export_pem(chain, count, pem, &pem_len);
+	if (status == XP_CRYPTO_OK)
+		status = xp_ca_cert_export_der(chain[0], der, &der_len);
+	const unsigned flags = JSPROP_ENUMERATE | JSPROP_READONLY;
+	JSBool ok = JS_FALSE;
+	if (status == XP_CRYPTO_OK) {
+		JSString *value = JS_NewStringCopyN(cx, pem, pem_len);
+		jsval number;
+		ok = value && JS_DefineProperty(cx, obj, "certificate_chain", STRING_TO_JSVAL(value), NULL, NULL, flags)
+		    && (value = JS_NewStringCopyN(cx, der, der_len))
+		    && JS_DefineProperty(cx, obj, "certificate_der", STRING_TO_JSVAL(value), NULL, NULL, flags)
+		    && JS_NewNumberValue(cx, (double)from, &number)
+		    && JS_DefineProperty(cx, obj, "valid_from", number, NULL, NULL, flags)
+		    && JS_NewNumberValue(cx, (double)to, &number)
+		    && JS_DefineProperty(cx, obj, "valid_to", number, NULL, NULL, flags);
+	}
+	free(pem);
+	free(der);
+	return status == XP_CRYPTO_OK ? ok : keyset_failure(cx, "Exporting certificate", status);
+}
+
+static JSBool js_read_identity(JSContext *cx, uintN argc, jsval *arglist)
+{
+	jsval *args = JS_ARGV(cx, arglist);
+	identity_arguments file;
+	keyset_argument previous, old_label;
+	if ((argc != 3 && argc != 5) || !file.read(cx, args, true)
+	    || (argc == 5 && (!file.label.bytes || !previous.read(cx, args[3]) || !old_label.read(cx, args[4]))))
+		return keyset_failure(cx, "read_identity arguments", XP_CRYPTO_ERR_INVALID);
+	const char *label = file.label.bytes;
+	xp_keyset_t set = NULL;
+	xp_key_t key = NULL;
+	xp_ca_cert_t *chain = NULL;
+	size_t count = 0;
+	jsrefcount rc = JS_SUSPENDREQUEST(cx);
+	file.config.mode = XP_KEYSET_READ_ONLY;
+	int status = sbbs_open_keyset(&set, &file.config, previous.bytes, old_label.bytes, label);
+	bool absent = status == XP_CRYPTO_ERR_NOT_FOUND;
+	if (status == XP_CRYPTO_OK && !label)
+		status = xp_keyset_sole_key_label(set, &label);
+	if (status == XP_CRYPTO_OK)
+		status = xp_keyset_get_private_key(&key, set, label);
+	if (status == XP_CRYPTO_OK) {
+		status = xp_keyset_get_certificate_chain(&chain, &count, set, label);
+		if (status == XP_CRYPTO_ERR_NOT_FOUND)
+			status = XP_CRYPTO_OK;
+	}
+	xp_keyset_close(set);
+	JS_RESUMEREQUEST(cx, rc);
+	JSBool ok;
+	if (absent) {
+		JS_SET_RVAL(cx, arglist, JSVAL_VOID);
+		return JS_TRUE;
+	}
+	if (status == XP_CRYPTO_OK) {
+		ok = js_ReturnSigningKey(cx, arglist, key)
+		    && (!count || define_identity_chain(cx, JSVAL_TO_OBJECT(JS_RVAL(cx, arglist)), chain, count));
+	} else {
+		xp_key_release(key);
+		ok = keyset_failure(cx, "Reading keyset identity", status);
+	}
+	xp_ca_cert_chain_free(chain, count);
+	return ok;
+}
+
+static JSBool store_identity(JSContext *cx, uintN argc, jsval *arglist, bool recover)
+{
+	jsval *args = JS_ARGV(cx, arglist);
+	identity_arguments file;
+	keyset_argument certificates;
+	if (argc < 4 || argc > (recover ? 6u : 7u) || !file.read(cx, args, false) || !JSVAL_IS_OBJECT(args[3])
+	    || (argc > 4 && !JSVAL_NULL_OR_VOID(args[4]) && !certificates.read(cx, args[4], true))
+	    || (argc > 5 && !JSVAL_IS_BOOLEAN(args[5])) || (argc > 6 && !JSVAL_IS_BOOLEAN(args[6])))
+		return keyset_failure(cx, "write_identity arguments", XP_CRYPTO_ERR_INVALID);
+	xp_key_t key = js_GetSigningKey(cx, JSVAL_TO_OBJECT(args[3]));
+	if (!key)
+		return keyset_failure(cx, "Expected a signing key", XP_CRYPTO_ERR_INVALID);
+	bool group_readable = argc > 5 && JSVAL_TO_BOOLEAN(args[5]);
+	bool create_only = argc > 6 && JSVAL_TO_BOOLEAN(args[6]);
+	xp_ca_cert_t *chain = NULL;
+	size_t count = 0;
+	int status = XP_CRYPTO_OK;
+	jsrefcount rc = JS_SUSPENDREQUEST(cx);
+	if (certificates.bytes) {
+		status = xp_ca_cert_chain_import_for_key(&chain, &count, key, certificates.bytes, certificates.len);
+		xp_tls_server_credentials_t credentials = NULL;
+		if (status == XP_CRYPTO_OK)
+			status = xp_tls_server_credentials_create(&credentials, chain, count, key);
+		xp_tls_server_credentials_release(credentials);
+	}
+	if (status == XP_CRYPTO_OK && recover) {
+		file.config.mode = XP_KEYSET_READ_WRITE;
+		status = xp_keyset_recover_identity(&file.config, file.label.bytes, key, chain, count, group_readable);
+	} else if (status == XP_CRYPTO_OK) {
+		file.config.mode = XP_KEYSET_CREATE;
+		status = xp_keyset_store_identity(&file.config, file.label.bytes, key, chain, count, group_readable);
+		if (status == XP_CRYPTO_ERR_CONFLICT && !create_only) {
+			file.config.mode = XP_KEYSET_READ_WRITE;
+			status = xp_keyset_store_identity(&file.config, file.label.bytes, key, chain, count, group_readable);
+		}
+	}
+	xp_ca_cert_chain_free(chain, count);
+	JS_RESUMEREQUEST(cx, rc);
+	if (status != XP_CRYPTO_OK)
+		return keyset_failure(cx, "Writing keyset identity", status, file.path.bytes);
+	JS_SET_RVAL(cx, arglist, JSVAL_VOID);
+	return JS_TRUE;
+}
+
+static JSBool js_write_identity(JSContext *cx, uintN argc, jsval *arglist)
+{
+	return store_identity(cx, argc, arglist, false);
+}
+
+static JSBool js_recover_identity(JSContext *cx, uintN argc, jsval *arglist)
+{
+	return store_identity(cx, argc, arglist, true);
 }
 
 JSObject* js_CreateCryptKeysetClass(JSContext* cx, JSObject* parent)
 {
-	JSObject* cksobj;
-	JSObject* constructor;
-	JSObject* opts;
-	jsval     val;
-
-	cksobj = JS_InitClass(cx, parent, NULL
-	                      , &js_cryptkeyset_class
-	                      , js_cryptkeyset_constructor
-	                      , 1 /* number of constructor args */
-	                      , NULL /* props, specified in constructor */
-	                      , NULL /* funcs, specified in constructor */
-	                      , NULL, NULL);
-
-	if (JS_GetProperty(cx, parent, js_cryptkeyset_class.name, &val) && !JSVAL_NULL_OR_VOID(val)) {
-		JS_ValueToObject(cx, val, &constructor);
-		opts = JS_DefineObject(cx, constructor, "KEYOPT", NULL, NULL, JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-		if (opts != NULL) {
-			JS_DefineProperty(cx, opts, "NONE", INT_TO_JSVAL(CRYPT_KEYOPT_NONE), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			JS_DefineProperty(cx, opts, "READONLY", INT_TO_JSVAL(CRYPT_KEYOPT_READONLY), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			JS_DefineProperty(cx, opts, "CREATE", INT_TO_JSVAL(CRYPT_KEYOPT_CREATE), NULL, NULL
-			                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-			JS_DeepFreezeObject(cx, opts);
-		}
-	}
-
-	return cksobj;
+	JSObject *proto = JS_InitClass(cx, parent, NULL, &js_cryptkeyset_class,
+	    js_cryptkeyset_constructor, 1, NULL, NULL, NULL, NULL);
+	JSObject *constructor = proto ? JS_GetConstructor(cx, proto) : NULL;
+	if (!constructor
+	    || !JS_DefineFunction(cx, constructor, "open_signing_key", js_open_signing_key, 3, 0)
+	    || !JS_DefineFunction(cx, constructor, "generate_signing_key", js_generate_signing_key, 1, 0)
+	    || !JS_DefineFunction(cx, constructor, "import_signing_key", js_import_signing_key, 1, 0)
+	    || !JS_DefineFunction(cx, constructor, "read_identity", js_read_identity, 3, 0)
+	    || !JS_DefineFunction(cx, constructor, "recover_identity", js_recover_identity, 5, 0)
+	    || !JS_DefineFunction(cx, constructor, "write_identity", js_write_identity, 4, 0))
+		return NULL;
+	const unsigned flags = JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY;
+	JSObject *opts = JS_DefineObject(cx, constructor, "KEYOPT", NULL, NULL, flags);
+	if (!opts
+	    || !JS_DefineProperty(cx, opts, "NONE", INT_TO_JSVAL(KEYOPT_NONE), NULL, NULL, flags)
+	    || !JS_DefineProperty(cx, opts, "READONLY", INT_TO_JSVAL(KEYOPT_READONLY), NULL, NULL, flags)
+	    || !JS_DefineProperty(cx, opts, "CREATE", INT_TO_JSVAL(KEYOPT_CREATE), NULL, NULL, flags)
+	    || !JS_DeepFreezeObject(cx, opts))
+		return NULL;
+	return proto;
 }
 
 #ifdef BUILD_JSDOCS
@@ -504,27 +489,39 @@ static jsSyncPropertySpec js_cryptkeyset_keyopt_doc_properties[] = {
 	{   "NONE",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
 	    , JSDOCSTR("No special access options (this option implies read/write access).") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "READONLY",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("Read-only keyset access. This option is automatically enabled by cryptlib for keyset "
-		"types that have read-only restrictions enforced by the nature of the keyset, the "
-		"operating system, or user access rights.\n"
-		"\nUnless you specifically require write access to the keyset, you should use this option "
-		"since it allows cryptlib to optimise its buffering and access strategies for the keyset.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("Open an existing keyset for reading.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "CREATE",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , JSDOCSTR("Create a new keyset. This option is only valid for writeable keyset types, which includes "
-		"keysets implemented as databases and cryptlib key files.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("Create a new keyset at an unused path.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{0}
 };
 
 void js_register_cryptkeyset_docs(jsdoc_registry_t* reg)
 {
 	{
-		jsdoc_object_t obj = {"CryptKeyset", js_cryptkeyset_desc, 31601, js_cryptkeyset_properties, js_cryptkeyset_functions, NULL, js_cryptkeyset_desc_ctor, NULL, 0, NULL};
-		obj.kind = JSDOC_KIND_CLASS;
+		jsdoc_object_t obj = {"CryptKeyset", "Encrypted signing keys and certificate chains", 31601, NULL, js_cryptkeyset_functions, NULL, "new CryptKeyset(path [, access_mode [, password]])", NULL, 0, NULL};
 
+		obj.kind = JSDOC_KIND_CLASS;
 		jsdoc_registry_add(reg, &obj);
 	}
 	{
-		jsdoc_object_t obj = {"CryptKeyset (class)", NULL, 0, NULL, NULL, NULL, NULL, NULL, 0, NULL};
+		static jsSyncMethodSpec methods[] = {
+			{"generate_signing_key", js_generate_signing_key, 1, JSTYPE_OBJECT, "algorithm [, rsa_bits]",
+			 JSDOCSTR("Generate an in-memory signing key. create_csr(dns_names [, organization [, pem]]) returns a signed DER or PEM request."), 322},
+			{"import_signing_key", js_import_signing_key, 1, JSTYPE_OBJECT, "pem [, password]",
+			 JSDOCSTR("Import a PEM private key into memory."), 322},
+			{"read_identity", js_read_identity, 3, JSTYPE_OBJECT, "path, label, password [, previous_path, previous_label]",
+			 JSDOCSTR("Read a signing key, optionally migrating a previous keyset. Use null for the only private key in a file. A certified key includes certificate_chain (PEM), certificate_der (leaf) and valid_from/valid_to (Unix time)."), 322},
+			{"write_identity", js_write_identity, 4, JSTYPE_VOID, "path, label, password, signing_key [, server_certificates [, group_readable [, create_only]]]",
+			 JSDOCSTR("Atomically write a private key and optional TLS server certificate chain under the requested label."), 322},
+			{"recover_identity", js_recover_identity, 5, JSTYPE_VOID, "path, label, password, signing_key, server_certificates [, group_readable]",
+			 JSDOCSTR("Validate a complete TLS identity, save the existing file as path.before-recovery and atomically replace the entire keyset. An existing backup blocks recovery."), 322},
+			{"open_signing_key", js_open_signing_key, 3, JSTYPE_OBJECT, "path, label, password [,create_algorithm [,import_from]]",
+			 JSDOCSTR("Open an encrypted signing key with alg, jwk and sign(message) members. "
+			          "Supply RS256, ES256, ES384 or ES512 to create a missing key. "
+			          "An optional previous keyset is imported and archived after verification."), 322},
+			{0}
+		};
+		jsdoc_object_t obj = {"CryptKeyset (class)", NULL, 0, NULL, NULL, NULL, NULL, NULL, 0, NULL, methods};
 
 		jsdoc_registry_add(reg, &obj);
 	}

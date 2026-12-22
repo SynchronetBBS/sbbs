@@ -16,6 +16,7 @@ OBJS =	$(MTOBJODIR)/scfg$(OFILE)\
 	$(MTOBJODIR)/scfgxfr2$(OFILE)\
 	$(MTOBJODIR)/scfgchat$(OFILE)\
 	$(MTOBJODIR)/scfgsrch$(OFILE)\
+	$(MTOBJODIR)/password_change$(OFILE)\
 	$(MTOBJODIR)/scfgsave$(OFILE)\
 	$(MTOBJODIR)/scfglib1$(OFILE)\
 	$(MTOBJODIR)/scfglib2$(OFILE)\

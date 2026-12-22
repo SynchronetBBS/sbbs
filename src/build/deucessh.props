@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <CMakeExe Condition="'$(CMakeExe)' == '' And Exists('$(VSInstallDir)Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe')">$(VSInstallDir)Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe</CMakeExe>
+    <CMakeExe Condition="'$(CMakeExe)' == ''">cmake</CMakeExe>
+    <DeuceSSHSource>$(MSBuildThisFileDirectory)deucessh</DeuceSSHSource>
+    <DeuceSSHBuild>$(MSBuildProjectDirectory)\msvc.$(Platform).$(Configuration)\$(MSBuildProjectName)\deucessh-$(CRYPTO_BACKEND)</DeuceSSHBuild>
+    <DeuceSSHRuntime Condition="'$(Configuration)' == 'Debug'">MultiThreadedDebug</DeuceSSHRuntime>
+    <DeuceSSHRuntime Condition="'$(Configuration)' != 'Debug'">MultiThreadedDLL</DeuceSSHRuntime>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(CRYPTO_BACKEND)' == 'none'">
+    <ClCompile><PreprocessorDefinitions>WITHOUT_DEUCESSH;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(CRYPTO_BACKEND)' != 'none'">
+    <Link><AdditionalDependencies>$(DeuceSSHBuild)\deucessh\$(Configuration)\deucessh-static.lib;advapi32.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
+  </ItemDefinitionGroup>
+  <Target Name="BuildDeuceSSH" BeforeTargets="Link" Condition="'$(CRYPTO_BACKEND)' != 'none'">
+    <Exec Command="&quot;$(CMakeExe)&quot; -S &quot;$(DeuceSSHSource)&quot; -B &quot;$(DeuceSSHBuild)&quot; -G &quot;Visual Studio 17 2022&quot; -A $(Platform) -T $(PlatformToolset) -DDEUCESSH_CRYPTO_BACKEND=$(CRYPTO_BACKEND) -DOPENSSL_ROOT_DIR=&quot;$(OpenSSLRoot)&quot; -DBotanRoot=&quot;$(BotanRoot)&quot; -DCMAKE_MSVC_RUNTIME_LIBRARY=$(DeuceSSHRuntime)" />
+    <Exec Command="&quot;$(CMakeExe)&quot; --build &quot;$(DeuceSSHBuild)&quot; --config $(Configuration)" />
+  </Target>
+</Project>

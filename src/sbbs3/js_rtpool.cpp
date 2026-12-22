@@ -1,5 +1,6 @@
 #include "sbbs.h"
 #include "js_rtpool.h"
+#include "js_socket.h"
 
 static pthread_mutex_t jsrt_mutex;
 static int             initialized = 0;
@@ -59,6 +60,7 @@ void jsrt_Release(JSRuntime *rt)
 	// guard anyway to keep a NULL runtime from ever crashing us.
 	if (rt == NULL)
 		return;
+	js_socket_drain_tls_workers(rt);
 	pthread_mutex_lock(&jsrt_mutex);
 	node = listFindNode(&rt_list, rt, 0);
 	if (node)

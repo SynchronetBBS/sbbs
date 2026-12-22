@@ -25,6 +25,7 @@
 #include "smblib.h"
 #include "userdat.h"
 #include "nopen.h"
+#include "password_change_io.h"
 #include "git_branch.h"
 #include "git_hash.h"
 
@@ -46,35 +47,81 @@ static ini_style_t ini_style = { .key_prefix = "\t", .section_separator = "" };
 /* file is never renamed: on an SMB share, renaming over a file that		*/
 /* another program has open can delete it.									*/
 /****************************************************************************/
-static bool write_cfg_file(scfg_t* cfg, const char* path, str_list_t* ini)
+static void stamp_cfg(str_list_t* ini)
+{
+	char writer[128];
+	snprintf(writer, sizeof writer, WRITTEN_BY_BUILD_FMT, WRITTEN_BY_BUILD_ARGS(CFG_WRITER));
+	ini_set_written_by(ini, writer);
+}
+
+/* A different editor can have changed the password since cfg was loaded.
+ * A stale save must never detach the installed keys from their password. */
+static bool check_main_before_save(const scfg_t* cfg, const char* path, FILE* fp)
+{
+	char marker[MAX_PATH + 1];
+	if (!password_path(marker, path, ".rekey"))
+		return false;
+	int pending = password_file_exists(marker);
+	if (pending != 0) {
+		if (pending > 0)
+			errno = EBUSY;
+		return false;
+	}
+	off_t length = filelength(fileno(fp));
+	if (length <= 0)
+		return length == 0;
+	char password[INI_MAX_VALUE_LEN];
+	str_list_t disk = iniReadFile(fp);
+	bool ok = disk && !ferror(fp) && iniGetString(disk, ROOT_SECTION, "password", "", password);
+	if (ok && strcmp(cfg->sys_pass, password)) {
+		errno = EBUSY;
+		ok = false;
+	}
+	iniFreeStringList(disk);
+	xp_ca_scrub_memory(password, sizeof(password));
+	if (ok)
+		backup_main_ini(path, cfg->config_backup_level, fp);
+	return ok && fseek(fp, 0, SEEK_SET) == 0;
+}
+
+static bool write_stamped_cfg_file(scfg_t* cfg, const char* path, str_list_t* ini, bool main_config)
 {
 	FILE* fp;
 	int   file;
 	bool  result;
-	char  writer[128];
-
-	snprintf(writer, sizeof writer, WRITTEN_BY_BUILD_FMT, WRITTEN_BY_BUILD_ARGS(CFG_WRITER));
-	ini_set_written_by(ini, writer);
-	backup(path, cfg->config_backup_level, /* ren: */ false);
-	/* No O_TRUNC: the file must not be emptied before it is locked */
-	if ((fp = fnopen(&file, path, O_WRONLY | O_CREAT)) == NULL)
+	if (!main_config)
+		backup(path, cfg->config_backup_level, /* ren: */ false);
+	/* No O_TRUNC: the file must not be emptied before it is locked. */
+	if ((fp = fnopen(&file, path, (main_config ? O_RDWR : O_WRONLY) | O_CREAT)) == NULL)
 		return false;
+	if (main_config && !check_main_before_save(cfg, path, fp)) {
+		int err = errno;
+		fclose(fp);
+		errno = err;
+		return false;
+	}
 	result = chsize(file, 0) == 0 && iniWriteFile(fp, *ini);
 	if (fclose(fp) != 0)
 		result = false;
 	return result;
 }
 
+static bool write_cfg_file(scfg_t* cfg, const char* path, str_list_t* ini)
+{
+	stamp_cfg(ini);
+	return write_stamped_cfg_file(cfg, path, ini, false);
+}
+
 /****************************************************************************/
 /****************************************************************************/
 bool save_cfg(scfg_t* cfg)
 {
-	int i;
+	return write_main_cfg(cfg) && save_cfg_after_main(cfg);
+}
 
+bool save_cfg_after_main(scfg_t* cfg)
+{
 	if (cfg->prepped)
-		return false;
-
-	if (!write_main_cfg(cfg))
 		return false;
 	if (!write_msgs_cfg(cfg))
 		return false;
@@ -85,7 +132,7 @@ bool save_cfg(scfg_t* cfg)
 	if (!write_xtrn_cfg(cfg))
 		return false;
 
-	for (i = 0; i < cfg->sys_nodes; i++) {
+	for (int i = 0; i < cfg->sys_nodes; i++) {
 		cfg->node_num = i + 1;
 		if (!write_node_cfg(cfg))
 			return false;
@@ -179,17 +226,10 @@ static void write_fixed_event(str_list_t* ini, const char* name, fevent_t event)
 
 /****************************************************************************/
 /****************************************************************************/
-bool write_main_cfg(scfg_t* cfg)
+str_list_t main_cfg_ini(scfg_t* cfg)
 {
-	bool  result = false;
-	char  inipath[MAX_PATH + 1];
-	char  name[INI_MAX_VALUE_LEN];
-	char  tmp[128];
-
-	if (cfg->prepped)
-		return false;
-
-	SAFEPRINTF(inipath, "%smain.ini", cfg->ctrl_dir);
+	char name[INI_MAX_VALUE_LEN];
+	char tmp[128];
 
 	str_list_t ini = strListInit();
 	iniSetString(&ini, ROOT_SECTION, "name", cfg->sys_name, NULL);
@@ -441,7 +481,18 @@ bool write_main_cfg(scfg_t* cfg)
 		free(section);
 	}
 
-	result = write_cfg_file(cfg, inipath, &ini);
+	stamp_cfg(&ini);
+	return ini;
+}
+
+bool write_main_cfg(scfg_t* cfg)
+{
+	if (cfg->prepped)
+		return false;
+	char inipath[MAX_PATH + 1];
+	SAFEPRINTF(inipath, "%smain.ini", cfg->ctrl_dir);
+	str_list_t ini = main_cfg_ini(cfg);
+	bool result = write_stamped_cfg_file(cfg, inipath, &ini, true);
 	iniFreeStringList(ini);
 
 	return result;

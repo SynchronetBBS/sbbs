@@ -46,7 +46,8 @@
 #include "js_request.h"
 #include "js_socket.h"
 #include "multisock.h"
-#include "ssl.h"
+#include "tls_credentials.h"
+#include <memory>
 #include "filterfile.hpp"
 #include "ratelimit.hpp"
 #include "syslog_out.hpp"
@@ -122,7 +123,7 @@ struct service_client_t {
 	char* udp_buf;
 	int udp_len;
 	subscan_t *subscan;
-	CRYPT_SESSION tls_sess;
+	xp_tls_t tls_sess;
 };
 
 static service_t *  service = NULL;
@@ -1235,33 +1236,6 @@ static void js_init_args(JSContext* js_cx, JSObject* js_obj, const char* cmdline
 	                  , NULL, NULL, JSPROP_READONLY | JSPROP_ENUMERATE);
 }
 
-#define HANDLE_CRYPT_CALL(status, service_client, action)  handle_crypt_call(status, service_client, action, __FILE__, __LINE__)
-
-static bool handle_crypt_call(int status, service_client_t *service_client, const char *action, const char *file, int line)
-{
-	char *       estr = NULL;
-	int          sock = 0;
-	CRYPT_HANDLE sess;
-	int          level;
-
-	if (status == CRYPT_OK)
-		return true;
-	if (service_client != NULL) {
-		sock = service_client->socket;
-		if (service_client->service->options & SERVICE_OPT_TLS) {
-			sess = service_client->tls_sess;
-			if (sess == -1)
-				sess = CRYPT_UNUSED;
-			get_crypt_error_string(status, sess, &estr, action, &level);
-			if (estr) {
-				lprintf(level, "%04d %s TLS %s", sock, service_client->service->protocol, estr);
-				free_crypt_attrstr(estr);
-			}
-		}
-	}
-	return false;
-}
-
 static void js_service_failure_cleanup(service_t *service, SOCKET socket)
 {
 	client_socket_remove(socket);
@@ -1334,42 +1308,22 @@ static void js_service_thread(void* arg)
 		}
 	}
 
-	service_client.tls_sess = -1;
-	if (service_client.service->options & SERVICE_OPT_TLS) {
-		/* Create and initialize the TLS session */
-		if (!HANDLE_CRYPT_CALL(cryptCreateSession(&service_client.tls_sess, CRYPT_UNUSED, CRYPT_SESSION_TLS_SERVER), &service_client, "creating session")) {
-			js_service_failure_cleanup(service, socket);
-			return;
-		}
-		HANDLE_CRYPT_CALL(cryptSetAttribute(service_client.tls_sess, CRYPT_SESSINFO_TLS_OPTIONS, CRYPT_TLSOPTION_MINVER_TLS12), &service_client, "setting minimum TLS version");
-		/* Add all the user/password combinations */
-#if 0 // TLS-PSK is currently broken in cryptlib
-		last = lastuser(&scfg);
-		for (i = 1; i <= last; i++) {
-			user.number = i;
-			getuserdat(&scfg, &user);
-			if (user.misc & (DELETED | INACTIVE))
-				continue;
-			if (user.alias[0] && user.pass[0]) {
-				if (HANDLE_CRYPT_CALL(cryptSetAttributeString(service_client.tls_sess, CRYPT_SESSINFO_USERNAME, user.alias, strlen(user.alias)), &session, "adding PSK user"))
-					HANDLE_CRYPT_CALL(cryptSetAttributeString(service_client.tls_sess, CRYPT_SESSINFO_PASSWORD, user.pass, strlen(user.pass)), &session, "adding PSK key");
-			}
-		}
-#endif
-		if (!ssl_sync(&scfg, lprintf)) {
-			errprintf(LOG_CRIT, WHERE, "!ssl_sync() failure trying to enable TLS support");
-		} else {
-			HANDLE_CRYPT_CALL(add_private_key(&scfg, lprintf, service_client.tls_sess), &service_client, "setting private key");
-		}
+	service_client.tls_sess = nullptr;
+	if (service->options & SERVICE_OPT_TLS) {
 		int nodelay = true;
 		setsockopt(socket, IPPROTO_TCP, TCP_NODELAY, (char*)&nodelay, sizeof(nodelay));
-
-		HANDLE_CRYPT_CALL(cryptSetAttribute(service_client.tls_sess, CRYPT_SESSINFO_NETWORKSOCKET, socket), &service_client, "setting network socket");
-		if (!HANDLE_CRYPT_CALL(cryptSetAttribute(service_client.tls_sess, CRYPT_SESSINFO_ACTIVE, 1), &service_client, "setting session active")) {
-			if (service_client.tls_sess != -1) {
-				destroy_session(lprintf, service_client.tls_sess);
-				service_client.tls_sess = -1;
-			}
+		xp_tls_server_config config = {};
+		config.min_version = XP_TLS_VERSION_1_2;
+		config.handshake_timeout_ms = 30000;
+		xp_tls_server_credentials_t credentials = nullptr;
+		int status = sbbs_acquire_tls_credentials(&credentials, &scfg);
+		int handshake_status = XP_TLS_ERR;
+		if (status == XP_CRYPTO_OK)
+			service_client.tls_sess = xp_tls_server_open_ex(socket, credentials, &config, &handshake_status);
+		xp_tls_server_credentials_release(credentials);
+		if (!service_client.tls_sess) {
+			lprintf(handshake_status == XP_TLS_ERR_CLOSED ? LOG_DEBUG : LOG_WARNING, "%04d %s [%s] TLS: %s",
+			    socket, service->protocol, client.addr, status == XP_CRYPTO_OK ? xp_tls_last_err() : xp_crypto_status_string(status));
 			js_service_failure_cleanup(service, socket);
 			return;
 		}
@@ -1407,8 +1361,7 @@ static void js_service_thread(void* arg)
 		if (service->log_level >= LOG_WARNING)
 			lprintf(LOG_WARNING, "%04d %s !JavaScript ERROR %s"
 			        , socket, js_runtime == NULL ? "creating runtime" : "initializing context", service->protocol);
-		if (service_client.tls_sess != -1)
-			destroy_session(lprintf, service_client.tls_sess);
+		xp_tls_close(service_client.tls_sess, false);
 		client_socket_remove(socket);
 		client_off(socket);
 		close_socket(socket);
@@ -1505,8 +1458,7 @@ static void js_service_thread(void* arg)
 		PlaySound(startup->sound.hangup, NULL, SND_ASYNC | SND_FILENAME);
 #endif
 
-	if (service_client.tls_sess != -1)
-		destroy_session(lprintf, service_client.tls_sess);
+	xp_tls_close(service_client.tls_sess, false);
 	client_off(socket);
 	close_socket(socket);
 	if (service->log_level >= LOG_INFO)
@@ -2154,6 +2106,7 @@ void services_thread(void* arg)
 	ulong             total_running;
 	time_t            t;
 	time_t            initialized = 0;
+	time_t            recycle_checked = 0;
 	ulong             total_sockets;
 	service_client_t* client;
 #ifdef PREFER_POLL
@@ -2256,6 +2209,7 @@ void services_thread(void* arg)
 		if (error[0] != '\0')
 			lprintf(LOG_WARNING, "!WARNING loading configuration files: %s", error);
 
+		sbbs_invalidate_tls_credentials(&scfg);
 		mqtt_startup(&mqtt, &scfg, (struct startup*)startup, services_ver(), lputs);
 		if (!syslog_out_open(&syslog_fwd, &startup->syslog, error, sizeof error))
 			lprintf(LOG_WARNING, "Syslog forwarding disabled: %s", error);
@@ -2305,6 +2259,7 @@ void services_thread(void* arg)
 		/* Open and Bind Listening Sockets */
 		total_sockets = 0;
 
+		bool tls_checked = false;
 		for (i = 0; i < (int)services && !startup->shutdown_now; i++) {
 			if (service[i].options & SERVICE_OPT_TLS) {
 				if (service[i].options & SERVICE_OPT_UDP) {
@@ -2319,8 +2274,12 @@ void services_thread(void* arg)
 					errprintf(LOG_ERR, WHERE, "Option error, TLS not yet supported for static services (%s)", service[i].protocol);
 					continue;
 				}
-				if (!ssl_sync(&scfg, lprintf))
-					errprintf(LOG_CRIT, WHERE, "!ssl_sync() failure trying to enable TLS support");
+				if (!tls_checked) {
+					int tls_status = sbbs_preload_tls_credentials(&scfg);
+					tls_checked = true;
+					if (tls_status != XP_CRYPTO_OK)
+						errprintf(LOG_ERR, WHERE, "Unable to load TLS credentials: %s", xp_crypto_status_string(tls_status));
+				}
 			}
 			service[i].set = xpms_create(startup->bind_retry_count, startup->bind_retry_delay, lprintf);
 			if (service[i].set == NULL) {
@@ -2385,7 +2344,7 @@ void services_thread(void* arg)
 		semfile_list_add(&recycle_semfiles, path);
 		semfile_list_add(&recycle_semfiles, services_ini);
 		if (!initialized) {
-			semfile_list_check(&initialized, recycle_semfiles);
+			semfile_list_check(&recycle_checked, recycle_semfiles);
 			semfile_list_check(&initialized, shutdown_semfiles);
 			semfile_list_check(&initialized, clear_attempts_semfiles);
 		}
@@ -2401,24 +2360,24 @@ void services_thread(void* arg)
 		}
 #endif
 
+		bool recycle_pending = false;
 		char rate_limit_report[512]{};
 		time_t last_rate_limit_report = time(NULL);
 
 		/* Main Server Loop */
 		while (!terminated) {
 			YIELD();
-			if (!(startup->options & BBS_OPT_NO_RECYCLE)
-			    && active_clients() == 0 && protected_uint32_value(threads_pending_start) == 0) {
-				if ((p = semfile_list_check(&initialized, recycle_semfiles)) != NULL) {
-					lprintf(LOG_INFO, "0000 Recycle semaphore file (%s) detected", p);
-					break;
-				}
-				if (startup->recycle_now == true) {
-					lprintf(LOG_NOTICE, "0000 Recycle semaphore signaled");
-					startup->recycle_now = false;
-					break;
+			p = semfile_list_check(&recycle_checked, recycle_semfiles);
+			if (p || startup->recycle_now) {
+				startup->recycle_now = false;
+				sbbs_invalidate_tls_credentials(&scfg);
+				if (!(startup->options & BBS_OPT_NO_RECYCLE)) {
+					recycle_pending = true;
+					lprintf(LOG_INFO, "Recycle requested (%s)", p ? p : "signal");
 				}
 			}
+			if (recycle_pending && active_clients() == 0 && protected_uint32_value(threads_pending_start) == 0)
+				break;
 			if (((p = semfile_list_check(&initialized, shutdown_semfiles)) != NULL
 			     && lprintf(LOG_INFO, "0000 Shutdown semaphore file (%s) detected", p))
 			    || (startup->shutdown_now == true
@@ -2801,12 +2760,21 @@ void services_thread(void* arg)
 					udp_buf = NULL;
 
 					protected_uint32_adjust(&threads_pending_start, 1);
-					if (service[i].options & SERVICE_OPT_NATIVE)   /* Native */
-						_beginthread(native_service_thread, service[i].stack_size, client);
-					else                                        /* JavaScript */
-						_beginthread(js_service_thread, service[i].stack_size, client);
-					service[i].served++;
-					served++;
+					auto worker = native_service_thread;
+					if (!(service[i].options & SERVICE_OPT_NATIVE))
+						worker = js_service_thread;
+					if (_beginthread(worker, service[i].stack_size, client) == (uintptr_t)-1) {
+						errprintf(LOG_ERR, WHERE, "%04d Cannot start %s service thread", client_socket, service[i].protocol);
+						protected_uint32_adjust(&threads_pending_start, -1);
+						protected_uint32_adjust(client->service->clients, -1);
+						free(client->udp_buf);
+						free(client);
+						close_socket(client_socket);
+					}
+					else {
+						service[i].served++;
+						served++;
+					}
 				}
 #ifdef PREFER_POLL
 				nfdsi += service[i].set->sock_count;

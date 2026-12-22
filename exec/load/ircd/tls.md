@@ -28,8 +28,9 @@ bundles prevent those links from connecting. Rehashing clears the cached CA
 bundle; changing the bundle also causes it to reload on subsequent connections.
 Existing connections are not revalidated when the file changes.
 
-TLS listeners use Synchronet's existing `ctrl/ssl.cert` certificate and private
-key, as other Synchronet TLS services do. Install a CA-issued certificate with
+TLS listeners share the certificate and private key in `ctrl/tls.keys` with
+other Synchronet TLS services. On upgrade, the server imports an existing
+`ctrl/ssl.cert` and archives it as `ctrl/ssl.cert.cryptlib`. Install a CA-issued certificate with
 the appropriate hostname and intermediate certificates using Synchronet's
 existing certificate-management tools. A newly generated self-signed server
 certificate will not pass validation against a CA bundle.

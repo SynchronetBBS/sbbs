@@ -16,11 +16,9 @@ The majority of Synchronet projects are cross-platform (binaries targetting mult
 Intermediary (e.g. object) files are stored in separate directories from generated executable and library files.
 
 ## Third Party Dependencies
-Synchronet includes "vendored" 3rd party libraries:
-- cryptlib (for SSH and TLS/SSL support)
-- libmozjs (for JavaScript support)
+Synchronet builds DeuceSSH from `src/ssh` and xptls from `src/xptls`. Both use the same crypto provider. UNIX builds can select it with `CRYPTO_BACKEND=Botan` or `CRYPTO_BACKEND=OpenSSL`.
 
-These libraries are automatically extracted (from `3rdp/dist/*`), patched, and built as part of the Synchronet build process for UNIX.
+For JavaScript support, the UNIX build extracts libmozjs from `3rdp/dist`, applies the Synchronet patches, and builds the library.
 
 ## External Programs
 Synchronet includes some external programs (primarily, BBS door games) - the building of which is not documented here:
@@ -89,7 +87,6 @@ Although x64 versions of Windows can and usually are used to build Synchronet, w
 
 ## Third Party
 Synchronet includes "vendored" 3rd party libraries pre-built for Windows:
-- cryptlib (for SSH and TLS/SSL support)
 - libmozjs and nspr (for JavaScript support)
 - libarchive and zlib (for internal archive/zip file support)
 - mosquitto (for MQTT support)
@@ -99,6 +96,10 @@ Synchronet includes "vendored" 3rd party libraries pre-built for Windows:
 Building for Windows requires:
 - Microsoft Visual Studio and Visual C++
 - The `tr` GNU/UNIX utility
+
+For SSH and TLS, make CMake available on `PATH` and point the `BotanRoot` or `OpenSSLRoot` MSBuild property at a 32-bit Botan 3.13+ or OpenSSL 3 SDK. The build also recognizes OpenSSL in the `x86-windows` installation under `VCPKG_ROOT`.
+
+The bundled Windows Mosquitto DLL requires the 32-bit OpenSSL 3 runtime. The server build copies `libssl-3.dll` and `libcrypto-3.dll` from `$(OpenSSLRoot)\bin` for every backend.
 
 Optionally:
 - Borland C++Builder 6 for the Win32 GUI components, e.g. `sbbsctrl.exe`

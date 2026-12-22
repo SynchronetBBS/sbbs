@@ -32,6 +32,7 @@ struct Session {
 
 struct ServerResult {
 	xp_tls_t session = nullptr;
+	int status = XP_TLS_ERR;
 	std::string error;
 };
 
@@ -249,7 +250,7 @@ ServerResult start_server(SOCKET socket,
 	                      const struct xp_tls_server_config& config)
 {
 	ServerResult result;
-	result.session = xp_tls_server_open(socket, credentials, &config);
+	result.session = xp_tls_server_open_ex(socket, credentials, &config, &result.status);
 	if (result.session == nullptr)
 		result.error = xp_tls_last_err();
 	return result;
@@ -757,7 +758,39 @@ bool close_during_handshake_is_bounded()
 	    std::chrono::steady_clock::now() - started).count();
 	if (server.session != nullptr)
 		xp_tls_close(server.session, false);
-	return shutdown_status == 0 && server.session == nullptr && elapsed < 1000;
+	REQUIRE(shutdown_status == 0 && server.session == nullptr && elapsed < 1000);
+	REQUIRE(server.status == XP_TLS_ERR_CLOSED);
+	REQUIRE(server.error.find("peer closed connection") != std::string::npos);
+
+	SocketPair reset;
+	REQUIRE(connected_sockets(reset));
+	struct linger abortive = {1, 0};
+	REQUIRE(setsockopt(reset.client, SOL_SOCKET, SO_LINGER,
+	    reinterpret_cast<const char *>(&abortive), sizeof(abortive)) == 0);
+	closesocket(reset.client);
+	reset.client = INVALID_SOCKET;
+	LogCapture log;
+	server_config.log_cb = capture_log;
+	server_config.log_cb_arg = &log;
+	server_config.log_level = XP_TLS_LOG_DEBUG;
+	server = start_server(reset.server, nullptr, server_config);
+	REQUIRE(server.session == nullptr && server.status == XP_TLS_ERR_CLOSED);
+	REQUIRE(log.has(XP_TLS_LOG_DEBUG, XP_TLS_LOG_SOURCE_LIBRARY));
+
+	SocketPair idle;
+	REQUIRE(connected_sockets(idle));
+	server_config.handshake_timeout_ms = 100;
+	server = start_server(idle.server, nullptr, server_config);
+	REQUIRE(server.session == nullptr && server.status == XP_TLS_TIMEOUT);
+	REQUIRE(server.error.find("timed out") != std::string::npos);
+
+	SocketPair plain;
+	REQUIRE(connected_sockets(plain));
+	const char http[] = "GET / HTTP/1.0\r\n\r\n";
+	REQUIRE(send(plain.client, http, sizeof(http) - 1, 0) == sizeof(http) - 1);
+	server = start_server(plain.server, nullptr, server_config);
+	REQUIRE(server.session == nullptr && server.status == XP_TLS_ERR);
+	return true;
 }
 
 bool client_certificate_session(enum xp_tls_client_auth auth_mode)

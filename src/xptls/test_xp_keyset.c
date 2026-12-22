@@ -307,6 +307,8 @@ exercise_rotation(const char *path, xp_key_t first, xp_ca_cert_t cert, xp_key_t 
 {
 	struct xp_keyset_config cfg = {.path = path, .mode = XP_KEYSET_CREATE,
 	    .password = secret, .password_context = (void *)"renewal"};
+	char backup[512];
+	snprintf(backup, sizeof(backup), "%s.before-recovery", path);
 	int status = 0, result = 1;
 	xp_keyset_t set = NULL;
 	xp_ca_cert_t *chain = NULL;
@@ -343,10 +345,36 @@ exercise_rotation(const char *path, xp_key_t first, xp_ca_cert_t cert, xp_key_t 
 	CHECK(xp_ca_cert_get_fingerprint(chain[0], XP_DIGEST_SHA256, hash, &len) == XP_CRYPTO_OK);
 	CHECK(xp_ca_cert_get_fingerprint(next_cert, XP_DIGEST_SHA256, expected, &size) == XP_CRYPTO_OK);
 	CHECK(len == size && memcmp(hash, expected, size) == 0);
+	xp_keyset_close(set);
+	set = NULL;
+
+	/* Recover a store whose original password is no longer known to the writer. */
+	cfg.password_context = (void *)"replacement";
+	CHECK((status = xp_keyset_recover_identity(&cfg, "recovered", first, &next_cert, 1, false)) == XP_CRYPTO_ERR_VERIFY);
+	CHECK(access(backup, F_OK) != 0);
+	CHECK((status = xp_keyset_recover_identity(&cfg, "recovered", first, &cert, 1, false)) == XP_CRYPTO_OK);
+	CHECK((status = xp_keyset_recover_identity(&cfg, "second", next, &next_cert, 1, false)) == XP_CRYPTO_ERR_CONFLICT);
+	cfg.mode = XP_KEYSET_READ_ONLY;
+	CHECK((status = xp_keyset_open(&set, &cfg)) == XP_CRYPTO_OK);
+	CHECK(xp_keyset_sole_key_label(set, &label) == XP_CRYPTO_OK && !strcmp(label, "recovered"));
+	xp_keyset_close(set);
+	set = NULL;
+	cfg.path = backup;
+	cfg.password_context = (void *)"renewal";
+	CHECK((status = xp_keyset_open(&set, &cfg)) == XP_CRYPTO_OK);
+	CHECK(xp_keyset_sole_key_label(set, &label) == XP_CRYPTO_ERR_CONFLICT);
+	xp_ca_cert_chain_free(chain, count);
+	chain = NULL;
+	count = 0;
+	CHECK((status = xp_keyset_get_certificate_chain(&chain, &count, set, "tls")) == XP_CRYPTO_OK && count == 1);
+	len = sizeof(hash);
+	CHECK(xp_ca_cert_get_fingerprint(chain[0], XP_DIGEST_SHA256, hash, &len) == XP_CRYPTO_OK);
+	CHECK(len == size && memcmp(hash, expected, size) == 0);
 	result = 0;
 fail:
 	xp_ca_cert_chain_free(chain, count);
 	xp_keyset_close(set);
+	remove(backup);
 	remove(path);
 	char lock[512];
 	snprintf(lock, sizeof(lock), "%s.lock", path);

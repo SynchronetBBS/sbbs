@@ -153,6 +153,9 @@ void __fastcall TTelnetCfgDlg::FormShow(TObject *Sender)
     Pet80PortEdit->Text = port_or_disabled(MainForm->bbs_startup.pet80_port);
     SshAnyAuthCheckBox->Checked
         = (MainForm->bbs_startup.options & BBS_OPT_SSH_ANYAUTH) != 0;
+    SshGroup14CheckBox->Checked = !(MainForm->bbs_startup.options & BBS_OPT_NO_SSH_GROUP14);
+    SshPqKexOnlyCheckBox->Checked = (MainForm->bbs_startup.options & BBS_OPT_SSH_PQ_KEX_ONLY) != 0;
+    SshHmacCheckBox->Checked = !(MainForm->bbs_startup.options & BBS_OPT_NO_SSH_HMAC);
     SshErrorLevelComboBox->ItemIndex = MainForm->bbs_startup.ssh_error_level;
 
     SessionInactivityEdit->Text = duration_or_disabled(MainForm->bbs_startup.max_session_inactivity);
@@ -262,6 +265,18 @@ void __fastcall TTelnetCfgDlg::OKBtnClick(TObject *Sender)
     	MainForm->bbs_startup.options|=BBS_OPT_SSH_ANYAUTH;
     else
 	    MainForm->bbs_startup.options&=~BBS_OPT_SSH_ANYAUTH;
+    if (SshGroup14CheckBox->Checked)
+        MainForm->bbs_startup.options &= ~BBS_OPT_NO_SSH_GROUP14;
+    else
+        MainForm->bbs_startup.options |= BBS_OPT_NO_SSH_GROUP14;
+    if (SshPqKexOnlyCheckBox->Checked)
+        MainForm->bbs_startup.options |= BBS_OPT_SSH_PQ_KEX_ONLY;
+    else
+        MainForm->bbs_startup.options &= ~BBS_OPT_SSH_PQ_KEX_ONLY;
+    if (SshHmacCheckBox->Checked)
+        MainForm->bbs_startup.options &= ~BBS_OPT_NO_SSH_HMAC;
+    else
+        MainForm->bbs_startup.options |= BBS_OPT_NO_SSH_HMAC;
     if(SshErrorLevelComboBox->ItemIndex >= 0)
         MainForm->bbs_startup.ssh_error_level = SshErrorLevelComboBox->ItemIndex;
 
@@ -332,6 +347,9 @@ void __fastcall TTelnetCfgDlg::SshEnabledCheckBoxClick(TObject *Sender)
 	SFTPEnabledCheckBox->Enabled = SshEnabledCheckBox->Checked;
 	SFTPEnabledCheckBoxClick(Sender);
 	SshAnyAuthCheckBox->Enabled = SshEnabledCheckBox->Checked;
+	SshPqKexOnlyCheckBox->Enabled = SshEnabledCheckBox->Checked;
+	SshHmacCheckBox->Enabled = SshEnabledCheckBox->Checked;
+	SshGroup14CheckBox->Enabled = SshEnabledCheckBox->Checked && !SshPqKexOnlyCheckBox->Checked;
 	SshErrorLevelLabel->Enabled = SshEnabledCheckBox->Checked;
 	SshErrorLevelComboBox->Enabled = SshEnabledCheckBox->Checked;
 }

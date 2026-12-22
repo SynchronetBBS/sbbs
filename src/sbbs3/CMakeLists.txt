@@ -47,7 +47,7 @@ endif()
 
 if(NOT WIN32)
 	add_custom_target(3rdp
-		${3RDP_GNU_MAKE} cryptlib libmozjs DONT_CLOBBER_CC=please  ${BUILD_TYPE_FLAG}
+		${3RDP_GNU_MAKE} libmozjs DONT_CLOBBER_CC=please  ${BUILD_TYPE_FLAG}
 		WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../../3rdp/build
 	)
 endif()
@@ -55,6 +55,9 @@ endif()
 set(SBBS_OBJS
 	ansiterm
 	answer
+	ssh_userkey
+	ssh_node
+	terminal_ssh
 	ars
 	atcodes
 	bat_xfer
@@ -124,6 +127,7 @@ set(SBBS_OBJS
 	nopen
 	pack_qwk
 	pack_rep
+	password_change
 	postmsg
 	prntfile
 	putmsg
@@ -143,6 +147,8 @@ set(SBBS_OBJS
 	sortdir
 	str
 	str_util
+	tls_credentials.c
+	tls_credentials_cache.cpp
 	telgate
 	telnet
 	text_defaults.c
@@ -167,6 +173,20 @@ if(SBBS_BUILD_JSDOCS)
 endif()
 add_library(sbbs SHARED ${SBBS_OBJS})
 require_libs(sbbs xpdev smblib comio)
+if(NOT TARGET xptls_static)
+	set(XPTLS_ENABLE_P11KIT OFF)
+	add_subdirectory(../xptls xptls EXCLUDE_FROM_ALL)
+endif()
+target_link_libraries(sbbs xptls_static)
+if(XP_CRYPTO_BACKEND STREQUAL "none")
+	target_compile_definitions(sbbs PRIVATE WITHOUT_DEUCESSH)
+else()
+	set(DEUCESSH_CRYPTO_BACKEND "${XP_CRYPTO_BACKEND}")
+	if(NOT TARGET deucessh_static)
+		add_subdirectory(../ssh deucessh EXCLUDE_FROM_ALL)
+	endif()
+	target_link_libraries(sbbs deucessh_static)
+endif()
 if(SBBS_BUILD_JSDOCS)
 	require_libs(sbbs uifc ciolib)
 	target_compile_definitions(sbbs PRIVATE BUILD_JSDOCS)
@@ -176,9 +196,7 @@ target_compile_definitions(sbbs PUBLIC SBBS SBBS_EXPORTS JAVASCRIPT)
 get_filename_component(3RDP_DIR ../../3rdp ABSOLUTE)
 if(WIN32)
 	find_library(3RDP_MOZJS_LIB mozjs PATHS ${3RDP_DIR}/win32.release/mozjs/bin NO_DEFAULT_PATH)
-	find_library(3RDP_CRYPTLIB_LIB cl32 PATHS ${3RDP_DIR}/win32.release/cryptlib/bin NO_DEFAULT_PATH)
 	target_include_directories(sbbs PUBLIC ${3RDP_DIR}/win32.release/mozjs/include)
-	target_include_directories(sbbs PUBLIC ${3RDP_DIR}/win32.release/cryptlib/include)
 else()
 	execute_process(COMMAND nspr-config --libs OUTPUT_VARIABLE NSPR_LIBS OUTPUT_STRIP_TRAILING_WHITESPACE)
 	separate_arguments(ADD_NSPR_LIBS UNIX_COMMAND ${NSPR_LIBS})
@@ -199,14 +217,12 @@ else()
 	target_compile_options(sbbs PUBLIC ${NSPR_CFLAGS})
 	target_include_directories(sbbs PUBLIC ${NSPR_INCLUDE_DIR})
 	find_library(3RDP_MOZJS_LIB mozjs185-1.0 PATHS ${3RDP_DIR}/${LEGACY_3RDPDIR}/mozjs/lib NO_DEFAULT_PATH)
-	find_library(3RDP_CRYPTLIB_LIB cl PATHS ${3RDP_DIR}/${LEGACY_3RDPDIR}/cl NO_DEFAULT_PATH)
 	target_include_directories(sbbs PUBLIC ${3RDP_DIR}/${LEGACY_3RDPDIR}/mozjs/include/js)
 	# The SpiderMonkey built from 3rdp has js-execute-script-in-scope.patch
 	target_compile_definitions(sbbs PUBLIC SBBS_JS_EXECUTE_SCRIPT_IN_SCOPE)
 	add_dependencies(sbbs 3rdp)
 endif()
 target_link_libraries(sbbs ${3RDP_MOZJS_LIB})
-target_link_libraries(sbbs ${3RDP_CRYPTLIB_LIB})
 
 find_package(SQLite3)
 if(SQLite3_FOUND)

@@ -31,6 +31,7 @@
 
 #define STARTUP_INI_JSOPT_BITDESC_TABLE
 #include "sbbs.h"
+#include "tls_credentials_cache.h"
 #include "ciolib.h"
 #if defined(main) && defined(_WIN32) && !defined(JSDOOR)
  #undef main    // Don't be a Windows program, be a Console one
@@ -951,7 +952,7 @@ static bool js_init(char** env)
 	                            , time(NULL), host_name, SOCKLIB_DESC /* system */
 	                            , &cb, &startup /* js */
 	                            , NULL /* user */
-	                            , NULL, INVALID_SOCKET, -1 /* client */
+	                            , NULL, INVALID_SOCKET, nullptr /* client */
 	                            , NULL          /* server */
 	                            , &js_glob
 	                            , (struct mqtt*)NULL
@@ -1615,6 +1616,7 @@ extern "C" int main(int argc, char **argv
 	SAFECOPY(scfg.temp_dir, "../temp");
 #endif
 	prep_dir(scfg.ctrl_dir, scfg.temp_dir, sizeof(scfg.temp_dir));
+	sbbs_watch_tls_recycle_file(&scfg);
 
 	if (host_name == NULL)
 		host_name = scfg.sys_inetaddr;
@@ -1685,6 +1687,7 @@ extern "C" int main(int argc, char **argv
 			lprintf(LOG_NOTICE, "\n-> Terminated Locally (signal: %d)", terminate_signal);
 		if (recycle_signal) {
 			lprintf(LOG_NOTICE, "\n-> Recycled Locally (signal: %d)", recycle_signal);
+			sbbs_invalidate_tls_credentials(&scfg);
 			recycle_signal = 0;
 		}
 		JS_RemoveObjectRoot(js_cx, &js_glob);

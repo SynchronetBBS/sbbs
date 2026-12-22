@@ -19,6 +19,7 @@
  * Note: If this box doesn't appear square, then you need to fix your tabs.	*
  ****************************************************************************/
 
+#include <memory>
 #include "sbbs.h"
 #include "ident.h"
 #include "telnet.h"
@@ -28,7 +29,8 @@
 #include "js_rtpool.h"
 #include "js_request.h"
 #include "os_info.h"
-#include "ssl.h"
+#include "terminal_ssh.h"
+#include "tls_credentials.h"
 #include "ver.h"
 #include "eventwrap.h"
 #include "filterfile.hpp"
@@ -59,36 +61,6 @@ static const char* qhubIniSection = "QWK_NetworkHubs";
 #define TIMEOUT_THREAD_WAIT     60          // Seconds (was 15)
 #define TIMEOUT_RECYCLE_EVENT_WAIT (10 * 60) // Seconds
 #define IO_THREAD_BUF_SIZE      20000       // Bytes
-
-#ifdef USE_CRYPTLIB
-
-static protected_uint32_t ssh_sessions;
-
-void ssh_session_destroy(SOCKET sock, CRYPT_SESSION session, int line)
-{
-	int result = cryptDestroySession(session);
-
-	if (result != 0)
-		lprintf(LOG_ERR, "%04d SSH ERROR %d destroying Cryptlib Session %d from line %d"
-		        , sock, result, session, line);
-	else {
-		uint32_t remain = protected_uint32_adjust_fetch(&ssh_sessions, -1);
-		lprintf(LOG_DEBUG, "%04d SSH Cryptlib Session: %d destroyed from line %d (%u remain)"
-		        , sock, session, line, remain);
-	}
-}
-
-	#define SSH_END(sock) do {                                      \
-				if (ssh) {                                                   \
-					pthread_mutex_lock(&sbbs->ssh_mutex);                   \
-					ssh_session_destroy(sock, sbbs->ssh_session, __LINE__); \
-					sbbs->ssh_mode = false;                                 \
-					pthread_mutex_unlock(&sbbs->ssh_mutex);                 \
-				}                                                           \
-} while (0)
-#else
-	#define SSH_END(x)
-#endif
 
 time_t                     uptime = 0;
 volatile uint              served = 0;
@@ -148,55 +120,6 @@ extern "C" {
 const char* crlf = "\r\n";
 const char* nulstr = "";
 };
-
-#define GCES(status, node, sess, action) do {                          \
-			char *GCES_estr;                                                    \
-			int   GCES_level;                                                      \
-			get_crypt_error_string(status, sess, &GCES_estr, action, &GCES_level); \
-			if (GCES_estr) {                                                       \
-				if (GCES_level < startup->ssh_error_level)                          \
-				GCES_level = startup->ssh_error_level;                           \
-				lprintf(GCES_level, "Node %d SSH %s from %s", node, GCES_estr, __FUNCTION__);             \
-				free_crypt_attrstr(GCES_estr);                                       \
-			}                                                                         \
-} while (0)
-
-#define GCESNN(status, sess, action) do {                              \
-			char *GCES_estr;                                                    \
-			int   GCES_level;                                                      \
-			get_crypt_error_string(status, sess, &GCES_estr, action, &GCES_level); \
-			if (GCES_estr) {                                                       \
-				if (GCES_level < startup->ssh_error_level)                          \
-				GCES_level = startup->ssh_error_level;                           \
-				lprintf(GCES_level, "SSH %s from %s", GCES_estr, __FUNCTION__);     \
-				free_crypt_attrstr(GCES_estr);                                       \
-			}                                                                         \
-} while (0)
-
-#define GCESS(status, sock, sess, action) do {                         \
-			char *GCES_estr;                                                    \
-			int   GCES_level;                                                      \
-			get_crypt_error_string(status, sess, &GCES_estr, action, &GCES_level); \
-			if (GCES_estr) {                                                       \
-				if (GCES_level < startup->ssh_error_level)                          \
-				GCES_level = startup->ssh_error_level;                           \
-				lprintf(GCES_level, "%04d SSH %s from %s", sock, GCES_estr, __FUNCTION__);                \
-				free_crypt_attrstr(GCES_estr);                                       \
-			}                                                                         \
-} while (0)
-
-#define GCESSTR(status, str, sess, action) do {                         \
-			char *GCES_estr;                                                    \
-			int   GCES_level;                                                      \
-			get_crypt_error_string(status, sess, &GCES_estr, action, &GCES_level); \
-			if (GCES_estr) {                                                       \
-				if (GCES_level < startup->ssh_error_level)                          \
-				GCES_level = startup->ssh_error_level;                           \
-				lprintf(GCES_level, "%s SSH %s from %s (session %d)", str, GCES_estr, __FUNCTION__, sess);                \
-				free_crypt_attrstr(GCES_estr);                                       \
-			}                                                                         \
-} while (0)
-
 
 extern "C" {
 
@@ -364,22 +287,6 @@ int errprintf(int level, int line, const char* function, const char* file, const
 			level = LOG_WARNING;
 	}
 	return lputs(level, sbuf);
-}
-
-void
-sbbs_t::log_crypt_error_status_sock(int status, const char *action)
-{
-	char *estr;
-	int   level;
-	if (cryptStatusError(status)) {
-		get_crypt_error_string(status, ssh_session, &estr, action, &level);
-		if (estr) {
-			if (level < startup->ssh_error_level)
-				level = startup->ssh_error_level;
-			lprintf(level, "%04d SSH %s", client_socket.load(), estr);
-			free_crypt_attrstr(estr);
-		}
-	}
 }
 
 /* Picks the right log callback function (event or term) based on the sbbs->cfg.node_num value */
@@ -1285,7 +1192,7 @@ JSContext* sbbs_t::js_init(JSRuntime** runtime, JSObject** glob, const char* des
 		                            , &js_callback              /* js */
 		                            , &startup->js
 			                        , &useron
-		                            , client_socket == INVALID_SOCKET ? NULL : &client, client_socket.load(), -1 /* client */
+		                            , client_socket == INVALID_SOCKET ? NULL : &client, client_socket.load(), nullptr /* client */
 		                            , &js_server_props          /* server */
 		                            , glob
 		                            , mqtt
@@ -1391,7 +1298,7 @@ bool js_CreateCommonObjects(JSContext* js_cx
                                        , user_t* user               /* user */
                                        , client_t* client           /* client */
                                        , SOCKET client_socket       /* client */
-                                       , CRYPT_CONTEXT session      /* client */
+                                       , struct xp_tls_ctx* session /* client */
                                        , js_server_props_t* props   /* server */
                                        , JSObject** glob
                                        , struct mqtt* mqtt
@@ -1982,168 +1889,20 @@ bool sbbs_t::request_telnet_opt(uchar cmd, uchar opt, unsigned waitforack)
 	return true;
 }
 
-static bool channel_open(sbbs_t *sbbs, int channel)
-{
-	int rval;
-
-	if (cryptStatusError(cryptSetAttribute(sbbs->ssh_session, CRYPT_SESSINFO_SSH_CHANNEL, sbbs->session_channel)))
-		return false;
-	if (cryptStatusError(cryptGetAttribute(sbbs->ssh_session, CRYPT_SESSINFO_SSH_CHANNEL_OPEN, &rval)))
-		return false;
-	return rval;
-}
-
-static int crypt_pop_channel_data(sbbs_t *sbbs, char *inbuf, int want, int *got)
-{
-	int   status;
-	int   cid;
-	char *cname = nullptr;
-	char *ssname = nullptr;
-	int   ret;
-	int   closing_channel = -1;
-	int   tgot;
-
-	*got = 0;
-	while (sbbs->online && sbbs->client_socket != INVALID_SOCKET
-	       && node_socket[sbbs->cfg.node_num - 1] != INVALID_SOCKET) {
-		ret = cryptPopData(sbbs->ssh_session, inbuf, want, &tgot);
-		if (ret == CRYPT_OK) {
-			status = cryptGetAttribute(sbbs->ssh_session, CRYPT_SESSINFO_SSH_CHANNEL, &cid);
-			if (status == CRYPT_OK) {
-				if (cid == closing_channel)
-					continue;
-				if (cid == sbbs->sftp_channel) {
-					pthread_mutex_unlock(&sbbs->ssh_mutex);
-					SFTPS_OUTCOME_DECL(out, 256);
-					if (!sftps_recv(sbbs->sftp_state, reinterpret_cast<uint8_t *>(inbuf), tgot, out)) {
-						lprintf(LOG_NOTICE, "sftp recv: %s", out->estr);
-						sbbs->sftp_end();
-					}
-					pthread_mutex_lock(&sbbs->ssh_mutex);
-				}
-				else if (cid == sbbs->session_channel) {
-					*got = tgot;
-				}
-				else {
-					if (cryptStatusError(status = cryptSetAttribute(sbbs->ssh_session, CRYPT_SESSINFO_SSH_CHANNEL, cid))) {
-						sbbs->log_crypt_error_status_sock(status, "setting channel");
-						return status;
-					}
-					cname = get_crypt_attribute(sbbs->ssh_session, CRYPT_SESSINFO_SSH_CHANNEL_TYPE);
-					if (cname && strcmp(cname, "subsystem") == 0) {
-						ssname = get_crypt_attribute(sbbs->ssh_session, CRYPT_SESSINFO_SSH_CHANNEL_ARG1);
-					}
-					if (((startup->options & (BBS_OPT_ALLOW_SFTP | BBS_OPT_SSH_ANYAUTH)) == BBS_OPT_ALLOW_SFTP) && ssname && cname && sbbs->sftp_channel == -1 && strcmp(ssname, "sftp") == 0) {
-						if (sbbs->init_sftp(cid)) {
-							if (tgot > 0) {
-								pthread_mutex_unlock(&sbbs->ssh_mutex);
-								SFTPS_OUTCOME_DECL(out2, 256);
-								if (!sftps_recv(sbbs->sftp_state, reinterpret_cast<uint8_t *>(inbuf), tgot, out2)) {
-									lprintf(LOG_NOTICE, "sftp recv: %s", out2->estr);
-									sbbs->sftp_end();
-								}
-								pthread_mutex_lock(&sbbs->ssh_mutex);
-							}
-							sbbs->sftp_channel = cid;
-						}
-					}
-					if (cname && sbbs->session_channel == -1 && strcmp(cname, "shell") == 0) {
-						sbbs->session_channel = cid;
-					}
-
-					if (cid != sbbs->sftp_channel && cid != sbbs->session_channel) {
-						if (cname == nullptr || strcmp(cname, "session") != 0) {
-							lprintf(LOG_WARNING, "Node %d SSH WARNING: attempt to use channel '%s' (%d != %d or %d)"
-							        , sbbs->cfg.node_num, cname ? cname : "<unknown>", cid, sbbs->session_channel, sbbs->sftp_channel);
-							if (cname) {
-								free_crypt_attrstr(cname);
-								cname = nullptr;
-							}
-							if (ssname) {
-								free_crypt_attrstr(ssname);
-								ssname = nullptr;
-							}
-							closing_channel = cid;
-							if (cryptStatusError(status = cryptSetAttribute(sbbs->ssh_session, CRYPT_SESSINFO_SSH_CHANNEL_ACTIVE, 0))) {
-								sbbs->log_crypt_error_status_sock(status, "closing channel");
-								return status;
-							}
-						}
-					}
-					free_crypt_attrstr(cname);
-					cname = nullptr;
-					free_crypt_attrstr(ssname);
-					ssname = nullptr;
-
-					continue;
-				}
-				if (cid != -1) {
-					if (cryptStatusOK(cryptGetAttribute(sbbs->ssh_session, CRYPT_SESSINFO_SSH_CHANNEL_OPEN, &ret))) {
-						if (!ret) {
-							closing_channel = -1;
-							ret = CRYPT_ERROR_NOTFOUND;
-						}
-					}
-				}
-			}
-			else {
-				/*
-				 * CRYPT_ERROR_NOTFOUND indicates this is the last data on the channel (whatever it was)
-				 * and it was destroyed, so it's no longer possible to get the channel id.
-				 */
-				bool closed {false};
-				if (status != CRYPT_ERROR_NOTFOUND)
-					sbbs->log_crypt_error_status_sock(status, "getting channel id");
-				closing_channel = -1;
-				if (sbbs->sftp_channel != -1) {
-					if (!channel_open(sbbs, sbbs->sftp_channel)) {
-						if (cryptStatusOK(cryptSetAttribute(sbbs->ssh_session, CRYPT_SESSINFO_SSH_CHANNEL, sbbs->sftp_channel)))
-							(void)cryptSetAttribute(sbbs->ssh_session, CRYPT_SESSINFO_SSH_CHANNEL_ACTIVE, 0);
-						sbbs->sftp_channel = -1;
-						closed = true;
-					}
-				}
-				if (sbbs->session_channel != -1) {
-					if (!channel_open(sbbs, sbbs->session_channel)) {
-						if (cryptStatusOK(cryptSetAttribute(sbbs->ssh_session, CRYPT_SESSINFO_SSH_CHANNEL, sbbs->session_channel)))
-							(void)cryptSetAttribute(sbbs->ssh_session, CRYPT_SESSINFO_SSH_CHANNEL_ACTIVE, 0);
-						sbbs->session_channel = -1;
-						closed = true;
-					}
-				}
-				// All channels are now closed.
-				if (closed && sbbs->sftp_channel == -1 && sbbs->session_channel == -1)
-					return CRYPT_ERROR_COMPLETE;
-			}
-		}
-		if (ret == CRYPT_ENVELOPE_RESOURCE)
-			return CRYPT_ERROR_TIMEOUT;
-		/* sftp_state->mtx is acquired+released entirely inside sftps_recv;
-		 * crypt_pop_channel_data never holds it across return. The caller
-		 * owns ssh_mutex and re-takes it after each sftps_recv call. */
-		// coverity[LOCK:SUPPRESS]
-		return ret;
-	}
-	return CRYPT_ERROR_TIMEOUT;
-}
-
 void input_thread(void *arg)
 {
 	BYTE          inbuf[4000];
 	BYTE          telbuf[sizeof(inbuf)];
 	BYTE *        wrbuf;
-	int           i, wr, avail;
+	int           wr, avail;
 	uint64_t      total_recv = 0;
 	uint          total_pkts = 0;
 	sbbs_t*       sbbs = (sbbs_t*) arg;
 	SOCKET        sock;
-#ifdef USE_CRYPTLIB
-	// cryptPopData() returns after one SSH packet even if more plaintext is buffered.
-	bool          drain_ssh = false;
-#endif
+	uint64_t idle_tick = xp_timer64();
+	bool waiting_for_ssh = sbbs->ssh_mode;
 #ifdef PREFER_POLL
 	struct pollfd fds[2];
-	int           nfds;
 #endif
 
 	SetThreadName("sbbs/termInput");
@@ -2156,7 +1915,7 @@ void input_thread(void *arg)
 	while (sbbs->online && sbbs->client_socket != INVALID_SOCKET
 	       && node_socket[sbbs->cfg.node_num - 1] != INVALID_SOCKET) {
 
-		if (sbbs->max_socket_inactivity && !(sbbs->console & CON_NO_INACT)) {
+		if (!waiting_for_ssh && sbbs->max_socket_inactivity && !(sbbs->console & CON_NO_INACT)) {
 			if (sbbs->cfg.inactivity_warn
 			    && sbbs->socket_inactive >= sbbs->max_socket_inactivity * (sbbs->cfg.inactivity_warn / 100.0)
 			    && !sbbs->socket_inactivity_warning_sent) {
@@ -2171,93 +1930,33 @@ void input_thread(void *arg)
 			}
 		}
 
-#ifdef _WIN32   // No spy sockets
-#ifdef USE_CRYPTLIB
-		if (!drain_ssh)
-#endif
-		{
-			if (!socket_readable(sbbs->client_socket, 1000)) {
-				++sbbs->socket_inactive;
-				continue;
-			}
-		}
-#else
-#ifdef PREFER_POLL
-#ifdef USE_CRYPTLIB
-		if (!drain_ssh)
-#endif
-		{
-			fds[0].fd = sbbs->client_socket;
-			fds[0].events = POLLIN;
-			nfds = 1;
-			if (uspy_socket[sbbs->cfg.node_num - 1] != INVALID_SOCKET) {
-				fds[1].fd = uspy_socket[sbbs->cfg.node_num - 1];
-				fds[1].events = POLLIN;
-				nfds++;
-			}
-
-			if (poll(fds, nfds, 1000) < 1) {
-				++sbbs->socket_inactive;
-				continue;
-			}
-		}
-#else
-#error Spy sockets without poll() was removed in commit 3971ef4dcc3db19f400a648b6110718e56a64cf3
-#endif
-#endif
-
-		if (sbbs->client_socket == INVALID_SOCKET)
-			break;
-
-		sbbs->socket_inactive = 0;
-		sbbs->socket_inactivity_warning_sent = false;
-
-/*         ^          ^
- *      \______    ______/
- *       \  * \   / *   /
- *        -----   ------           /----\
- *              ||               -< Boo! |
- *             /__\                \----/
- *       \______________/
- *        \/\/\/\/\/\/\/
- *         ------------
- */
-
-		// Remember which socket was selected here: don't re-compare 'sock'
-		// against the atomic client_socket later, as another thread (e.g.
-		// sbbs_t::hangup) may have stored INVALID_SOCKET by then, misrouting
-		// an ordinary client disconnect into spy-socket handling (issue #1184).
 		bool spy_sock = false;
-#ifdef USE_CRYPTLIB
-		if (drain_ssh)
-			sock = sbbs->client_socket;
-		else
-#endif
-		{
-#ifdef _WIN32   // No spy sockets
-			sock = sbbs->client_socket;
+		sock = sbbs->client_socket;
+#ifdef _WIN32
+		if (!sbbs->ssh_mode && !socket_readable(sock, 1000)) {
+			++sbbs->socket_inactive;
+			continue;
+		}
 #else
-#ifdef PREFER_POLL
-			if (fds[0].revents & POLLIN)
-				sock = sbbs->client_socket;
-			else if (uspy_socket[sbbs->cfg.node_num - 1] != INVALID_SOCKET && fds[1].revents & POLLIN) {
-				if (socket_recvdone(uspy_socket[sbbs->cfg.node_num - 1], 0)) {
-					close_socket(uspy_socket[sbbs->cfg.node_num - 1]);
-					lprintf(LOG_NOTICE, "Node %d Closing local spy socket: %d", sbbs->cfg.node_num, uspy_socket[sbbs->cfg.node_num - 1]);
-					uspy_socket[sbbs->cfg.node_num - 1] = INVALID_SOCKET;
-					continue;
-				}
-				sock = uspy_socket[sbbs->cfg.node_num - 1];
-				spy_sock = true;
-			}
-			else {
+		SOCKET spy = uspy_socket[sbbs->cfg.node_num - 1];
+		fds[0].fd = sbbs->ssh_mode ? -1 : (int)sock;
+		fds[0].events = POLLIN;
+		fds[1].fd = spy;
+		fds[1].events = POLLIN;
+		if (poll(fds, 2, sbbs->ssh_mode ? 0 : 1000) <= 0 && !sbbs->ssh_mode) {
+			++sbbs->socket_inactive;
+			continue;
+		}
+		if (!fds[0].revents && spy != INVALID_SOCKET && fds[1].revents) {
+			if (socket_recvdone(spy, 0)) {
+				close_socket(spy);
+				uspy_socket[sbbs->cfg.node_num - 1] = INVALID_SOCKET;
 				continue;
 			}
-#else
-#error Spy sockets without poll() was removed in commit 3971ef4dcc3db19f400a648b6110718e56a64cf3
-#endif
-#endif
+			sock = spy;
+			spy_sock = true;
 		}
+#endif
 		avail = RingBufFree(&sbbs->inbuf);
 
 		if (avail < 1) { // input buffer full
@@ -2274,61 +1973,42 @@ void input_thread(void *arg)
 		if (avail > (int)sizeof inbuf)
 			avail = sizeof inbuf;
 
+		bool ssh_input = sbbs->ssh_mode && !spy_sock;
+		if (waiting_for_ssh && ssh_input) {
+			// The SSH transport owns the handshake, authentication and channel-open deadlines.
+			if (!sbbs->ssh_io_ready) {
+				SLEEP(50);
+				continue;
+			}
+			idle_tick = xp_timer64();
+			waiting_for_ssh = false;
+		}
 		if (pthread_mutex_lock(&sbbs->input_thread_mutex) != 0)
 			sbbs->errormsg(WHERE, ERR_LOCK, "input_thread_mutex", 0);
 
 		int rd; // number of bytes read
-#ifdef USE_CRYPTLIB
-		if (sbbs->ssh_mode && !spy_sock) {
-			int err;
-			drain_ssh = false;
-			if (WaitForEvent(sbbs->ssh_active, 1000) == WAIT_TIMEOUT) {
-				pthread_mutex_unlock(&sbbs->input_thread_mutex);
-				continue;
-			}
-			pthread_mutex_lock(&sbbs->ssh_mutex);
-			if (cryptStatusError((err = crypt_pop_channel_data(sbbs, (char*)inbuf, avail, &i)))) {
-				pthread_mutex_unlock(&sbbs->ssh_mutex);
-				if (pthread_mutex_unlock(&sbbs->input_thread_mutex) != 0)
-					sbbs->errormsg(WHERE, ERR_UNLOCK, "input_thread_mutex", 0);
-				if (err == CRYPT_ERROR_COMPLETE) {
-					lprintf(LOG_WARNING, "Node %d SSH Operation complete", sbbs->cfg.node_num);
-					break;
-				}
-				if (err == CRYPT_ERROR_TIMEOUT) {
-					lprintf(LOG_NOTICE, "Node %d SSH Timeout", sbbs->cfg.node_num);
-					continue;
-				}
-				/* hangup() destroys the session between this thread's ssh_mode
-				 * test and its pop, so an error here is a teardown artifact (#1225) */
-				if (!sbbs->ssh_mode || !sbbs->online) {
-					lprintf(LOG_DEBUG, "Node %d SSH session closed while popping data (%d)"
-					    , sbbs->cfg.node_num, err);
-					break;
-				}
-				/* Handle the SSH error here... */
-				GCES(err, sbbs->cfg.node_num, sbbs->ssh_session, "popping data");
-				break;
-			}
-			else {
-				pthread_mutex_unlock(&sbbs->ssh_mutex);
-				if (i < 1) {
-					if (pthread_mutex_unlock(&sbbs->input_thread_mutex) != 0)
-						sbbs->errormsg(WHERE, ERR_UNLOCK, "input_thread_mutex", 0);
-					continue;
-				}
-				drain_ssh = true;
-				rd = i;
-			}
-		}
+		bool activity = false;
+		if (ssh_input)
+			rd = sbbs->ssh_read(inbuf, avail, activity);
 		else
-#endif
 			rd = recv(sock, (char*)inbuf, avail, 0);
 
 		if (pthread_mutex_unlock(&sbbs->input_thread_mutex) != 0)
 			sbbs->errormsg(WHERE, ERR_UNLOCK, "input_thread_mutex", 0);
-
-		if (rd == 0 && !socket_recvdone(sock, 0))
+		if (activity || rd > 0) {
+			idle_tick = xp_timer64();
+			sbbs->socket_inactive = 0;
+			sbbs->socket_inactivity_warning_sent = false;
+		}
+		if (ssh_input && rd < 0) {
+			unsigned seconds = (xp_timer64() - idle_tick) / 1000;
+			if (seconds) {
+				sbbs->socket_inactive += seconds;
+				idle_tick += (uint64_t)seconds * 1000;
+			}
+			continue;
+		}
+		if (!ssh_input && rd == 0 && !socket_recvdone(sock, 0))
 			continue;
 
 		if (rd == SOCKET_ERROR)
@@ -2568,16 +2248,41 @@ void passthru_thread(void* arg)
 // the socket in that window loses the unsent output (GitLab #1157).
 bool sbbs_t::WaitForOutbufDrained(int timeout)
 {
+	uint64_t deadline = xp_timer64() + timeout;
 	if (!WaitForOutbufEmpty(timeout))
 		return false;
-	xp_msclock_t start = xp_msclock();
 	while (output_thread_busy && output_thread_running) {
-		if ((int)(xp_msclock() - start) >= timeout)
+		if (xp_timer64() >= deadline)
 			return false;
 		SLEEP(1);
 	}
-	return true;
+	uint64_t now = xp_timer64();
+	return !output_thread_busy && (!ssh_mode || drain_ssh(now < deadline ? (int)(deadline - now) : 0));
 }
+
+// The listener writes banners before handing a raw connection to its node.
+// Pin the destination for each batch. A delayed send may outlive that handoff
+// and the original descriptor can already belong to another client.
+struct listener_socket {
+	explicit listener_socket(SOCKET sock) : fd(socket_duplicate(sock)) {}
+	~listener_socket() { if (fd != INVALID_SOCKET) closesocket(fd); }
+	SOCKET fd;
+};
+static std::shared_ptr<listener_socket> listener_destination;
+
+struct listener_output_scope {
+	explicit listener_output_scope(SOCKET raw_socket)
+	{
+		std::shared_ptr<listener_socket> peer;
+		if (raw_socket != INVALID_SOCKET)
+			peer = std::make_shared<listener_socket>(raw_socket);
+		std::atomic_store(&listener_destination, peer);
+	}
+	~listener_output_scope()
+	{
+		std::atomic_store(&listener_destination, std::shared_ptr<listener_socket>());
+	}
+};
 
 void output_thread(void* arg)
 {
@@ -2595,6 +2300,9 @@ void output_thread(void* arg)
 	uint buftop = 0;
 	sbbs_t*     sbbs = (sbbs_t*) arg;
 	uint mss = IO_THREAD_BUF_SIZE;
+	const bool listener = sbbs->cfg.node_num == 0;
+	const bool ssh_channel = !listener && sbbs->ssh_mode;
+	std::shared_ptr<listener_socket> peer;
 
 	SetThreadName("sbbs/termOutput");
 	thread_up(true /* setuid */);
@@ -2664,6 +2372,7 @@ void output_thread(void* arg)
 		 * probably be even clumsier
 		 */
 		if (bufbot == buftop) {
+			peer.reset();
 			/* Wait for something to output in the RingBuffer */
 			if (WaitForEvent(sbbs->outbuf.data_event, 1000) != WAIT_OBJECT_0)
 				continue;
@@ -2701,6 +2410,8 @@ void output_thread(void* arg)
 			/* If we know the MSS, use it as the max linear buffer size. */
 			if (avail > mss)
 				avail = mss;
+			if (listener)
+				peer = std::atomic_load(&listener_destination);
 			buftop = RingBufRead(&sbbs->outbuf, buf, avail);
 			bufbot = 0;
 			if (buftop == 0) {
@@ -2709,82 +2420,26 @@ void output_thread(void* arg)
 			}
 		}
 
-		/* Check socket for writability */
-		if (!socket_writable(sbbs->client_socket, 1)) {
-			continue;
-		}
-
-		uint sendbytes = buftop - bufbot;   // Bytes offered to the transport this iteration
-#ifdef USE_CRYPTLIB
-		if (sbbs->ssh_mode) {
-			int err;
-			pthread_mutex_lock(&sbbs->ssh_mutex);
-			if (sbbs->terminate_output_thread) {
-				pthread_mutex_unlock(&sbbs->ssh_mutex);
+		uint sendbytes = buftop - bufbot;
+		SOCKET sock = sbbs->client_socket.load();
+		if (listener && (!peer || peer->fd == INVALID_SOCKET))
+			i = sendbytes; // The listener has no plaintext destination for SSH.
+		else if (ssh_channel) {
+			i = sbbs->ssh_write((const uint8_t *)buf + bufbot, sendbytes);
+			if (i == 0)
+				continue; // Channel flow control: retry the buffered bytes.
+			if (i < 0) {
+				sbbs->online = false;
 				break;
 			}
-			if (!sbbs->ssh_mode) {
-				pthread_mutex_unlock(&sbbs->ssh_mutex);
+		} else {
+			if (listener)
+				sock = peer->fd;
+			if (!socket_writable(sock, 1))
 				continue;
-			}
-			if (sbbs->session_channel == -1) {
-				i = sendbytes;    // Pretend we sent it all
-			}
-			else {
-				if (cryptStatusError((err = cryptSetAttribute(sbbs->ssh_session, CRYPT_SESSINFO_SSH_CHANNEL, sbbs->session_channel)))) {
-					GCESSTR(err, node, sbbs->ssh_session, "setting channel");
-					sbbs->online = false;
-					i = sendbytes;    // Pretend we sent it all
-				}
-				else {
-					/*
-					 * Limit as per js_socket.c.
-					 * Sure, this is TLS, not SSH, but we see weird stuff here in sz file transfers.
-					 */
-					if (sendbytes > 0x2000)
-						sendbytes = 0x2000;
-					if (cryptStatusError((err = cryptPushData(sbbs->ssh_session, (char*)buf + bufbot, sendbytes, &i)))) {
-						/* Handle the SSH error here. The lprintf inside GCESSTR
-						 * runs while ssh_mutex is held; releasing+reacquiring it
-						 * across the error report would make the error-handling
-						 * sequence racy (ssh_errors++, online=FALSE) and is the
-						 * wrong tradeoff for a fast log write. */
-						// coverity[SLEEP:SUPPRESS]
-						GCESSTR(err, node, sbbs->ssh_session, "pushing data");
-						sbbs->online = false;
-						sendbytes = buftop - bufbot;
-						i = sendbytes;    // Pretend we sent it all
-					}
-					else {
-						// READ = WRITE TIMEOUT HACK... REMOVE WHEN FIXED
-						/* This sets the write timeout for the flush, then sets it to zero
-						 * afterward... presumably because the read timeout gets set to
-						 * what the current write timeout is.
-						 */
-						if (cryptStatusError(err = cryptSetAttribute(sbbs->ssh_session, CRYPT_OPTION_NET_WRITETIMEOUT, 5)))
-							GCESSTR(err, node, sbbs->ssh_session, "setting write timeout");
-						if (cryptStatusError((err = cryptFlushData(sbbs->ssh_session)))) {
-							GCESSTR(err, node, sbbs->ssh_session, "flushing data");
-							if (err != CRYPT_ERROR_TIMEOUT) {
-								sbbs->online = false;
-								sendbytes = buftop - bufbot;
-								i = sendbytes;    // Pretend we sent it all
-							}
-						}
-						// READ = WRITE TIMEOUT HACK... REMOVE WHEN FIXED
-						if (cryptStatusError(err = cryptSetAttribute(sbbs->ssh_session, CRYPT_OPTION_NET_WRITETIMEOUT, 0)))
-							GCESSTR(err, node, sbbs->ssh_session, "setting write timeout");
-					}
-				}
-			}
-			pthread_mutex_unlock(&sbbs->ssh_mutex);
+			i = sendsocket(sock, (char*)buf + bufbot, sendbytes);
 		}
-		else
-#endif
-		// coverity[INTEGER_OVERFLOW:SUPPRESS] bufbot < buftop and 0 <= i <= sendbytes by loop invariant
-		i = sendsocket(sbbs->client_socket, (char*)buf + bufbot, sendbytes);
 		if (i == SOCKET_ERROR) {
-			SOCKET sock = sbbs->client_socket.load();
 			if (SOCKET_ERRNO == ENOTSOCK)
 				lprintf(LOG_NOTICE, "%04d %s [%s] client socket closed on send", sock, sbbs->client.protocol, sbbs->client_ipaddr);
 			else if (SOCKET_ERRNO == ECONNRESET)
@@ -2830,7 +2485,7 @@ void output_thread(void* arg)
 #endif
 		}
 
-		if (i != (int)sendbytes) {
+		if (!ssh_channel && i != (int)sendbytes) {
 			lprintf(LOG_WARNING, "%s !Short socket send (%u instead of %u)"
 			        , node, i, sendbytes);
 			short_sends++;
@@ -3929,11 +3584,6 @@ bool sbbs_t::init()
 	if (!alloc_area_arrays())
 		return false;
 
-#ifdef USE_CRYPTLIB
-	pthread_mutex_init(&ssh_mutex, NULL);
-	ssh_mutex_created = true;
-	ssh_active = CreateEvent(nullptr, true, false, nullptr);
-#endif
 	pthread_mutex_init(&input_thread_mutex, NULL);
 	input_thread_mutex_created = true;
 
@@ -4103,16 +3753,7 @@ sbbs_t::~sbbs_t()
 	strListFree(&audio_warned);
 	strListFree(&audio_name_memo);
 
-#ifdef USE_CRYPTLIB
-	if (ssh_mutex_created && pthread_mutex_destroy(&ssh_mutex))
-		lprintf(LOG_CRIT, "!!!! Failed to destroy ssh_mutex, system is unstable");
-	if (ssh_active) {
-		SetEvent(ssh_active);
-		while ((!CloseEvent(ssh_active)) && errno == EBUSY)
-			mswait(1);
-		ssh_active = nullptr;
-	}
-#endif
+	free_ssh();
 	if (input_thread_mutex_created && pthread_mutex_destroy(&input_thread_mutex))
 		lprintf(LOG_CRIT, "!!!! Failed to destroy input_thread_mutex, system is unstable");
 
@@ -4249,6 +3890,7 @@ int sbbs_t::mv(const char* path, const char* dest, bool copy)
 
 void sbbs_t::hangup(void)
 {
+	bool drained = false;
 	if (online) {
 		term->clear_hotspots();
 		lprintf(LOG_DEBUG, "disconnecting client");
@@ -4258,10 +3900,13 @@ void sbbs_t::hangup(void)
 		// while still online: flush_output() short-circuits on !online.
 		// WaitForOutbufEmpty() alone would not be enough either; it returns in
 		// the gap between output_thread's ring->linear read and its send
-		// (GitLab #1157), and on SSH the ssh_session_destroy() below then
+		// (GitLab #1157), and on SSH closing the SSH session then
 		// discards those still-untransmitted bytes.
-		if (client_socket != INVALID_SOCKET)
-			WaitForOutbufDrained(1000);
+		if (client_socket != INVALID_SOCKET) {
+			drained = WaitForOutbufDrained(1000);
+			if (!drained)
+				lprintf(LOG_DEBUG, "Closing client connection with output undrained");
+		}
 		online = false;   // moved from the bottom of this function on Jan-25-2009
 	}
 	if (client_socket_dup != INVALID_SOCKET && client_socket_dup != client_socket)
@@ -4270,12 +3915,7 @@ void sbbs_t::hangup(void)
 
 	if (client_socket != INVALID_SOCKET) {
 		client_off(client_socket);
-		if (ssh_mode) {
-			pthread_mutex_lock(&ssh_mutex);
-			ssh_session_destroy(client_socket, ssh_session, __LINE__);
-			ssh_mode = false;
-			pthread_mutex_unlock(&ssh_mutex);
-		}
+		stop_ssh(drained);
 		close_socket(client_socket);
 		client_socket = INVALID_SOCKET;
 	}
@@ -5202,7 +4842,6 @@ static void cleanup(int code)
 	listFree(&max_concurrent_attempts);
 
 	protected_uint32_destroy(node_threads_running);
-	protected_uint32_destroy(ssh_sessions);
 
 	thread_down();
 	if (terminate_server || code) {
@@ -5300,9 +4939,6 @@ void bbs_thread(void* arg)
 	struct main_sock_cb_data uspy_cb[MAX_NODES] = {};
 	union xp_sockaddr uspy_addr;
 #endif
-#ifdef USE_CRYPTLIB
-	CRYPT_CONTEXT ssh_context;
-#endif
 	struct main_sock_cb_data telnet_cb;
 	struct main_sock_cb_data ssh_cb;
 	struct main_sock_cb_data rlogin_cb;
@@ -5357,10 +4993,8 @@ void bbs_thread(void* arg)
 			startup->telnet_port = IPPORT_TELNET;
 		if (startup->rlogin_port == 0)
 			startup->rlogin_port = 513;
-#ifdef USE_CRYPTLIB
 		if (startup->ssh_port == 0)
 			startup->ssh_port = 22;
-#endif
 		if (startup->outbuf_drain_timeout == 0)
 			startup->outbuf_drain_timeout = 10;
 		if (startup->sem_chk_freq == 0)
@@ -5371,7 +5005,6 @@ void bbs_thread(void* arg)
 		js_server_props.max_inactivity = startup->max_session_inactivity;
 
 		protected_uint32_init(&node_threads_running, 0);
-		protected_uint32_init(&ssh_sessions, 0);
 
 		thread_up(false /* setuid */);
 		if (startup->seteuid != NULL)
@@ -5455,6 +5088,7 @@ void bbs_thread(void* arg)
 		if (logstr[0] != '\0')
 			lprintf(LOG_WARNING, "!WARNING loading configuration files: %s", logstr);
 
+		sbbs_invalidate_tls_credentials(&scfg);
 		mqtt_startup(&mqtt, &scfg, (struct startup*)startup, bbs_ver(), lputs);
 		if (!syslog_out_open(&syslog_fwd, &startup->syslog, logstr, sizeof logstr))
 			lprintf(LOG_WARNING, "Syslog forwarding disabled: %s", logstr);
@@ -5691,60 +5325,21 @@ void bbs_thread(void* arg)
 			xpms_add_list(ts_set, PF_UNSPEC, SOCK_STREAM, 0, startup->rlogin_interfaces, startup->rlogin_port, "RLogin Server", &terminate_server, sock_cb, startup->seteuid, &rlogin_cb);
 		}
 
-#ifdef USE_CRYPTLIB
-#if CRYPTLIB_VERSION < 3300 && CRYPTLIB_VERSION > 999
-	#warning This version of Cryptlib is known to crash Synchronet.  Upgrade to at least version 3.3 or do not build with Cryptlib support.
-#endif
 		if (startup->options & BBS_OPT_ALLOW_SSH) {
-			CRYPT_KEYSET ssh_keyset;
-
-			if (!do_cryptInit(lprintf)) {
-				lprintf(LOG_ERR, "SSH cryptInit failure");
-				goto NO_SSH;
-			}
-			int i;
-			/* Get the private key... first try loading it from a file... */
-			SAFEPRINTF2(str, "%s%s", scfg.ctrl_dir, "cryptlib.key");
-			if (cryptStatusOK(cryptKeysetOpen(&ssh_keyset, CRYPT_UNUSED, CRYPT_KEYSET_FILE, str, CRYPT_KEYOPT_READONLY))) {
-				if (cryptStatusError(i = cryptGetPrivateKey(ssh_keyset, &ssh_context, CRYPT_KEYID_NAME, "ssh_server", scfg.sys_pass))) {
-					GCESNN(i, ssh_keyset, "getting private key");
-					goto NO_SSH;
-				}
-			}
+			unsigned bits = terminal_ssh_configure(&scfg);
+			if (!bits)
+				lprintf(LOG_ERR, "SSH listener disabled: unable to initialize algorithms or load the host keys in %s", scfg.ctrl_dir);
 			else {
-				/* Couldn't do that... create a new context and use the key from there... */
-
-				if (cryptStatusError(i = cryptCreateContext(&ssh_context, CRYPT_UNUSED, CRYPT_ALGO_RSA))) {
-					GCESNN(i, CRYPT_UNUSED, "creating context");
-					goto NO_SSH;
-				}
-				if (cryptStatusError(i = cryptSetAttributeString(ssh_context, CRYPT_CTXINFO_LABEL, "ssh_server", 10))) {
-					GCESNN(i, ssh_context, "setting label");
-					goto NO_SSH;
-				}
-				if (cryptStatusError(i = cryptGenerateKey(ssh_context))) {
-					GCESNN(i, ssh_context, "generating key");
-					goto NO_SSH;
-				}
-
-				/* Ok, now try saving this one... use the syspass to encrypt it. */
-				if (cryptStatusOK(i = cryptKeysetOpen(&ssh_keyset, CRYPT_UNUSED, CRYPT_KEYSET_FILE, str, CRYPT_KEYOPT_CREATE))) {
-					if (cryptStatusError(i = cryptAddPrivateKey(ssh_keyset, ssh_context, scfg.sys_pass)))
-						GCESNN(i, ssh_keyset, "adding private key");
-					if (cryptStatusError(i = cryptKeysetClose(ssh_keyset)))
-						GCESNN(i, ssh_keyset, "closing keyset");
-				}
+				lprintf(LOG_INFO, "SSH Ed25519 host key loaded");
+				if (bits < 2048)
+					lprintf(LOG_WARNING, "SSH RSA host key is %u bits; clients requiring 2048 bits will reject it. See docs/ssh-host-key.md for rotation.", bits);
 				else
-					GCESNN(i, CRYPT_UNUSED, "creating keyset");
+					lprintf(LOG_INFO, "SSH RSA host key: %u bits", bits);
+				ssh_cb.protocol = "ssh";
+				ssh_cb.startup = startup;
+				xpms_add_list(ts_set, PF_UNSPEC, SOCK_STREAM, 0, startup->ssh_interfaces, startup->ssh_port, "SSH Server", &terminate_server, sock_cb, startup->seteuid, &ssh_cb);
 			}
-
-			/* open a socket and wait for a client */
-			ssh_cb.protocol = "ssh";
-			ssh_cb.startup = startup;
-			xpms_add_list(ts_set, PF_UNSPEC, SOCK_STREAM, 0, startup->ssh_interfaces, startup->ssh_port, "SSH Server", &terminate_server, sock_cb, startup->seteuid, &ssh_cb);
 		}
-NO_SSH:
-#endif
 
 		ip_can.init(&scfg, "ip");
 		ip_silent_can.init(&scfg, "ip-silent");
@@ -5850,6 +5445,7 @@ NO_SSH:
 				}
 				if (recycle) {
 					recycle_pending = true;
+					sbbs_invalidate_tls_credentials(&scfg);
 					/* Flag this server's nodes to re-read their configuration
 					   on their next connection, so configuration changes reach
 					   new logins without waiting for the terminal server to
@@ -5898,9 +5494,6 @@ NO_SSH:
 				set_state(SERVER_READY);
 
 			sbbs->online = false;
-#ifdef USE_CRYPTLIB
-			sbbs->ssh_mode = false;
-#endif
 
 			if (events != nullptr && events->event_thread_running) {
 				time_t now = time(NULL);
@@ -6003,9 +5596,7 @@ NO_SSH:
 				continue;
 
 			bool rlogin = false;
-#ifdef USE_CRYPTLIB
 			bool ssh = false;
-#endif
 
 			is_client = false;
 			if (ts_cb == &telnet_cb) {
@@ -6013,11 +5604,9 @@ NO_SSH:
 			} else if (ts_cb == &rlogin_cb) {
 				rlogin = true;
 				is_client = true;
-#ifdef USE_CRYPTLIB
 			} else if (ts_cb == &ssh_cb) {
 				ssh = true;
 				is_client = true;
-#endif
 			} else {
 #ifdef __unix__
 				for (int i = first_node; i <= last_node; i++)  {
@@ -6072,11 +5661,8 @@ NO_SSH:
 			}
 
 
-#ifdef USE_CRYPTLIB
 			SAFECOPY(client.protocol, rlogin ? "RLogin":(ssh ? "SSH" : "Telnet"));
-#else
-			SAFECOPY(client.protocol, rlogin ? "RLogin":"Telnet");
-#endif
+
 			union xp_sockaddr local_addr;
 			memset(&local_addr, 0, sizeof(local_addr));
 			socklen_t addr_len = sizeof(local_addr);
@@ -6132,7 +5718,8 @@ NO_SSH:
 			sbbs->term = new Terminal(sbbs);
 			sbbs->term->cols = startup->default_term_width;
 
-			sbbs->client_socket = client_socket; // required for output to the user
+			listener_output_scope output(ssh ? INVALID_SOCKET : client_socket);
+			sbbs->client_socket = ssh ? ts_set->socks[0].sock : client_socket;
 			SAFECOPY(sbbs->client.protocol, client.protocol);
 			SAFECOPY(sbbs->client_ipaddr, host_ip);
 			if (!ssh)
@@ -6157,7 +5744,6 @@ NO_SSH:
 				sbbs->term_out(PETSCII_UPPERLOWER);
 			}
 			update_terminal(sbbs);
-			// TODO: Plain text output in SSH socket
 			struct trash trash;
 			if (!host_exempt.listed(host_ip, host_name) && ip_can.listed(host_ip, nullptr, &trash)) {
 				if (!trash.quiet) {
@@ -6178,58 +5764,6 @@ NO_SSH:
 
 			/* Purge (flush) any pending input or output data */
 			sbbs->rioctl(IOFB);
-
-			/* Do SSH stuff here */
-#ifdef USE_CRYPTLIB
-			if (ssh) {
-				BOOL nodelay = true;
-				ulong nb = 0;
-				int i;
-
-				if (cryptStatusError(i = cryptCreateSession(&sbbs->ssh_session, CRYPT_UNUSED, CRYPT_SESSION_SSH_SERVER))) {
-					GCESS(i, client_socket, CRYPT_UNUSED, "creating SSH session");
-					close_socket(client_socket);
-					continue;
-				}
-				lprintf(LOG_DEBUG, "%04d SSH Cryptlib Session: %d created", client_socket, sbbs->ssh_session);
-				protected_uint32_adjust(&ssh_sessions, 1);
-				sbbs->ssh_mode = true;
-
-				if (cryptStatusError(i = cryptSetAttribute(sbbs->ssh_session, CRYPT_OPTION_NET_CONNECTTIMEOUT, startup->ssh_connect_timeout)))
-					sbbs->log_crypt_error_status_sock(i, "setting connect timeout");
-
-				if (startup->options & BBS_OPT_SSH_ANYAUTH) {
-					if (cryptStatusError(i = cryptSetAttribute(sbbs->ssh_session, CRYPT_SESSINFO_SSH_OPTIONS, CRYPT_SSHOPTION_NONE_AUTH)))
-						sbbs->log_crypt_error_status_sock(i, "setting none auth");
-				}
-
-				if (cryptStatusError(i = cryptSetAttribute(sbbs->ssh_session, CRYPT_SESSINFO_PRIVATEKEY, ssh_context))) {
-					sbbs->log_crypt_error_status_sock(i, "setting private key");
-					SSH_END(client_socket);
-					close_socket(client_socket);
-					continue;
-				}
-				setsockopt(client_socket, IPPROTO_TCP, TCP_NODELAY, (char*)&nodelay, sizeof(nodelay));
-				ioctlsocket(client_socket, FIONBIO, &nb);
-				if (cryptStatusError(i = cryptSetAttribute(sbbs->ssh_session, CRYPT_SESSINFO_NETWORKSOCKET, client_socket))) {
-					sbbs->log_crypt_error_status_sock(i, "setting network socket");
-					SSH_END(client_socket);
-					close_socket(client_socket);
-					continue;
-				}
-				if (cryptStatusError(i = cryptSetAttribute(sbbs->ssh_session, CRYPT_OPTION_NET_READTIMEOUT, 0)))
-					sbbs->log_crypt_error_status_sock(i, "setting read timeout");
-				// READ = WRITE TIMEOUT HACK... REMOVE WHEN FIXED
-				if (cryptStatusError(i = cryptSetAttribute(sbbs->ssh_session, CRYPT_OPTION_NET_WRITETIMEOUT, 0)))
-					sbbs->log_crypt_error_status_sock(i, "setting write timeout");
-#if 0
-				if (cryptStatusError(err = crypt_pop_channel_data(sbbs, str, sizeof(str), &i))) {
-					GCES(i, sbbs->cfg.node_num, sbbs->ssh_session, "popping data");
-					i = 0;
-				}
-#endif
-			}
-#endif
 
 			if (rlogin)
 				sbbs->outcom(0); /* acknowledge RLogin per RFC 1282 */
@@ -6254,7 +5788,6 @@ NO_SSH:
 				}
 				// Drop any unsent badhost.msg residue so output_thread doesn't try to send it on the closed FD
 				sbbs->rioctl(IOFB);
-				SSH_END(client_socket);
 				close_socket(client_socket);
 				continue;
 			}
@@ -6305,11 +5838,9 @@ NO_SSH:
 				}
 				if (node.status == NODE_WFC) {
 					node.status = NODE_LOGON;
-#ifdef USE_CRYPTLIB
 					if (ssh)
 						node.connection = NODE_CONNECTION_SSH;
 					else
-#endif
 					if (rlogin)
 						node.connection = NODE_CONNECTION_RLOGIN;
 					else
@@ -6343,7 +5874,6 @@ NO_SSH:
 				// Drop any unsent goodbye output so output_thread doesn't try to send it on the closed FD
 				sbbs->rioctl(IOFB);
 				client_off(client_socket);
-				SSH_END(client_socket);
 				close_socket(client_socket);
 				continue;
 			}
@@ -6366,7 +5896,6 @@ NO_SSH:
 						lprintf(LOG_CRIT, "!ERROR loading configuration files: %s", logstr);
 						sbbs->bprintf("\r\nFAILED: %s", logstr);
 						client_off(client_socket);
-						SSH_END(client_socket);
 						close_socket(client_socket);
 						if (sbbs->getnodedat(cfg->node_num, &node, true)) {
 							node.status = NODE_WFC;
@@ -6395,19 +5924,13 @@ NO_SSH:
 			                              , cfg, node_text[node_num - 1], &client);
 
 			new_node->client = client;
-#ifdef USE_CRYPTLIB
-			if (ssh) {
-				new_node->ssh_session = sbbs->ssh_session; // This is done again later, after NO_PASSTHRU: Why?
-				new_node->ssh_mode = true;
-				new_node->session_channel = sbbs->session_channel;
-			}
-#endif
+			new_node->ssh_mode = ssh;
 
 			/* copy the IDENT response, if any */
 			if (identity != NULL)
 				SAFECOPY(new_node->client_ident, identity);
 
-			if (new_node->init() == false) {
+			if (!new_node->init() || (ssh && !new_node->init_ssh())) {
 				lprintf(LOG_INFO, "%04d %s Node %d !Initialization failure"
 				        , client_socket, client.protocol, new_node->cfg.node_num);
 				SAFEPRINTF(str, "%snonodes.txt", scfg.text_dir);
@@ -6427,7 +5950,6 @@ NO_SSH:
 				delete new_node;
 				node_socket[node_num - 1] = INVALID_SOCKET;
 				client_off(client_socket);
-				SSH_END(client_socket);
 				close_socket(client_socket);
 				continue;
 			}
@@ -6544,25 +6066,9 @@ NO_PASSTHRU:
 					new_node->node_connection = NODE_CONNECTION_SSH;
 					new_node->sys_status |= SS_SSH;
 					new_node->telnet_mode |= TELNET_MODE_OFF; // SSH does not use Telnet commands
-					new_node->ssh_session = sbbs->ssh_session;
 					new_node->online = ON_REMOTE;
 				}
-				/* Wait for pending data to be sent then turn off ssh_mode for uber-output */
-				// ...but not forever: a dead SSH peer never drains the outbuf, which would
-				// wedge this node thread in a SLEEP(1) spin.  Bail on server shutdown or
-				// after a bounded wait.  (Cf. websrvr close_session_socket.)
-				{
-					time_t ssh_drain_timeout = time(NULL) + 60;
-					while (sbbs->output_thread_running && RingBufFull(&sbbs->outbuf)) {
-						if (terminate_server || time(NULL) >= ssh_drain_timeout)
-							break;
-						SLEEP(1);
-					}
-				}
-				pthread_mutex_lock(&sbbs->ssh_mutex);
-				sbbs->ssh_mode = false;
-				sbbs->ssh_session = 0; // Don't allow subsequent SSH connections to affect this one (!)
-				pthread_mutex_unlock(&sbbs->ssh_mutex);
+				sbbs->WaitForOutbufDrained(3000);
 			}
 
 			uint32_t client_count = protected_uint32_adjust_fetch(&node_threads_running, 1);

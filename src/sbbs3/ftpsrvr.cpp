@@ -38,8 +38,7 @@
 #include "filedat.h"
 #include "telnet.h"
 #include "multisock.h"
-#include "ssl.h"
-#include "cryptlib.h"
+#include "tls_credentials.h"
 #include "xpprintf.h"       // vasprintf
 #include "md5.h"
 #include "sauce.h"
@@ -334,13 +333,13 @@ static SOCKET ftp_open_socket(int domain, int type)
 #ifdef __BORLANDC__
 #pragma argsused
 #endif
-static int ftp_close_socket(SOCKET* sock, CRYPT_SESSION *sess, int line)
+static int ftp_close_socket(SOCKET* sock, xp_tls_t *sess, int line)
 {
 	int result;
 
-	if (*sess != -1) {
-		destroy_session(lprintf, *sess);
-		*sess = -1;
+	if (sess && *sess != nullptr) {
+		xp_tls_close(*sess, false);
+		*sess = nullptr;
 	}
 
 	if ((*sock) == INVALID_SOCKET) {
@@ -368,45 +367,37 @@ static void tls_lprintf(int level, SOCKET sock, const char* estr)
 	union xp_sockaddr addr;
 	socklen_t         addr_len = sizeof addr;
 	char              host_ip[INET6_ADDRSTRLEN];
+	const char*       prefix = strncmp(estr, "TLS ", 4) == 0 ? "" : "TLS ";
 
 	if (getpeername(sock, &addr.addr, &addr_len) == 0
 	    && inet_addrtop(&addr, host_ip, sizeof host_ip) != NULL)
-		lprintf(level, "%04d [%s] TLS %s", sock, host_ip, estr);
+		lprintf(level, "%04d [%s] %s%s", sock, host_ip, prefix, estr);
 	else
-		lprintf(level, "%04d TLS %s", sock, estr);
+		lprintf(level, "%04d %s%s", sock, prefix, estr);
 }
 
-#define GCES(status, sock, session, estr, action) do {                  \
-			int GCES_level;                                                     \
-			get_crypt_error_string(status, session, &estr, action, &GCES_level); \
-			if (estr != NULL) {                                                 \
-				tls_lprintf(GCES_level, sock, estr);                            \
-				free_crypt_attrstr(estr);                                       \
-				estr = NULL;                                                      \
-			}                                                                   \
-} while (0)
-
-
 #if defined(__GNUC__)   // Catch printf-format errors with sockprintf
-static int sockprintf(SOCKET sock, CRYPT_SESSION sess, const char *fmt, ...) __attribute__ ((format (printf, 3, 4)));
+static int sockprintf(SOCKET sock, xp_tls_t sess, const char *fmt, ...) __attribute__ ((format (printf, 3, 4)));
 #endif
-static int sockprintf(SOCKET sock, CRYPT_SESSION sess, const char *fmt, ...)
+static int sockprintf(SOCKET sock, xp_tls_t sess, const char *fmt, ...)
 {
 	int     len;
 	int     maxlen;
 	int     result;
 	va_list argptr;
 	char    sbuf[1024];
-	char *  estr;
+
 
 	va_start(argptr, fmt);
 	len = vsnprintf(sbuf, maxlen = sizeof(sbuf) - 2, fmt, argptr);
 	va_end(argptr);
 
-	if (len < 0 || len > maxlen) /* format error or output truncated */
-		len = maxlen;
+	if (len < 0)
+		return 0;
+	if (len >= maxlen)
+		len = maxlen - 1;
 	if (startup != NULL && startup->options & FTP_OPT_DEBUG_TX)
-		lprintf(LOG_DEBUG, "%04d TX%s: %.*s", sock, sess != -1 ? "S" : "", len, sbuf);
+		lprintf(LOG_DEBUG, "%04d TX%s: %.*s", sock, sess != nullptr ? "S" : "", len, sbuf);
 	memcpy(sbuf + len, "\r\n", 2);
 	len += 2;
 
@@ -415,159 +406,63 @@ static int sockprintf(SOCKET sock, CRYPT_SESSION sess, const char *fmt, ...)
 		return 0;
 	}
 
-	/* Check socket for writability */
-	if (!socket_writable(sock, 300000)) {
-		lprintf(LOG_WARNING, "%04d !WARNING socket not ready for write", sock);
+	int sent = 0;
+	while (sent < len) {
+		if (sess) {
+			size_t copied = 0;
+			if (xp_tls_push_timeout(sess, sbuf + sent, len - sent, &copied, 300000) != XP_TLS_OK
+			    || copied == 0) {
+				tls_lprintf(LOG_WARNING, sock, xp_tls_errstr(sess));
+				return 0;
+			}
+			sent += static_cast<int>(copied);
+		} else {
+			if (!socket_writable(sock, 300000))
+				return 0;
+			result = sendsocket(sock, sbuf + sent, len - sent);
+			if (result == SOCKET_ERROR && SOCKET_ERRNO == EWOULDBLOCK)
+				continue;
+			if (result <= 0) {
+				lprintf(LOG_WARNING, "%04d Error %d sending FTP reply", sock, SOCKET_ERRNO);
+				return 0;
+			}
+			sent += result;
+		}
+	}
+	if (sess && xp_tls_flush_timeout(sess, 300000) != XP_TLS_OK) {
+		tls_lprintf(LOG_WARNING, sock, xp_tls_errstr(sess));
 		return 0;
-	}
-
-	if (sess != -1) {
-		int tls_sent;
-		int sent = 0;
-		while (sent < len) {
-			result = cryptPushData(sess, sbuf + sent, len - sent, &tls_sent);
-			if (result == CRYPT_OK)
-				sent += tls_sent;
-			else {
-				GCES(result, sock, sess, estr, "sending data");
-				if (result != CRYPT_ERROR_TIMEOUT)
-					return 0;
-			}
-			result = cryptFlushData(sess);
-			if (result != CRYPT_OK) {
-				GCES(result, sock, sess, estr, "flushing data");
-				return 0;
-			}
-		}
-	}
-	else {
-		while ((result = sendsocket(sock, sbuf, len)) != len) {
-			if (result == SOCKET_ERROR) {
-				if (SOCKET_ERRNO == EWOULDBLOCK) {
-					YIELD();
-					continue;
-				}
-				if (SOCKET_ERRNO == ECONNRESET)
-					lprintf(LOG_WARNING, "%04d Connection reset by peer on send", sock);
-				else if (SOCKET_ERRNO == ECONNABORTED)
-					lprintf(LOG_WARNING, "%04d Connection aborted by peer on send", sock);
-				else
-					lprintf(LOG_WARNING, "%04d !ERROR %d sending", sock, SOCKET_ERRNO);
-				return 0;
-			}
-			lprintf(LOG_WARNING, "%04d !ERROR: short send: %u instead of %u", sock, result, len);
-		}
 	}
 	return len;
 }
 
-void recverror(SOCKET socket, const char* client_id, int rd, int line)
+static int sock_recvbyte(SOCKET sock, xp_tls_t sess, char *buf, std::atomic<time_t> *lastactive)
 {
-	if (rd == 0)
-		lprintf(LOG_NOTICE, "%04d %s Socket closed by peer on receive (line %u)"
-		        , socket, client_id, line);
-	else if (rd == SOCKET_ERROR) {
-		if (SOCKET_ERRNO == ECONNRESET)
-			lprintf(LOG_NOTICE, "%04d %s Connection reset by peer on receive (line %u)"
-			        , socket, client_id, line);
-		else if (SOCKET_ERRNO == ECONNABORTED)
-			lprintf(LOG_NOTICE, "%04d %s Connection aborted by peer on receive (line %u)"
-			        , socket, client_id, line);
-		else
-			lprintf(LOG_NOTICE, "%04d %s Error %d receiving on socket (line %u)"
-			        , socket, client_id, SOCKET_ERRNO, line);
-	} else if (rd == CRYPT_ERROR_READ || rd == CRYPT_ERROR_WRITE)
-		// A TLS peer that disconnects without closing the session
-		lprintf(LOG_NOTICE, "%04d %s TLS connection lost on receive (cryptlib %s error, line %u)"
-		        , socket, client_id, rd == CRYPT_ERROR_READ ? "read" : "write", line);
-	else
-		lprintf(LOG_WARNING, "%04d %s recv on socket returned unexpected value: %d (line %u)"
-		        , socket, client_id, rd, line);
-}
-
-static int sock_recvbyte(SOCKET sock, CRYPT_SESSION sess, char *buf, time_t *lastactive)
-{
-	int   len = 0;
-	int   ret;
-	int   i;
-	char *estr;
-	bool  first = true;
-
-	if (ftp_set == NULL || terminate_server) {
-		sockprintf(sock, sess, "421 Server downed, aborting.");
-		lprintf(LOG_WARNING, "%04d Server downed, aborting", sock);
-		return 0;
-	}
-	if (sess > -1) {
-		/* Try a read with no timeout first. */
-		if ((ret = cryptSetAttribute(sess, CRYPT_OPTION_NET_READTIMEOUT, 0)) != CRYPT_OK)
-			GCES(ret, sock, sess, estr, "setting read timeout");
-		while (1) {
-			ret = cryptPopData(sess, buf, 1, &len);
-			/* Successive reads will be with the full timeout after a socket_readable() */
-			(void)cryptSetAttribute(sess, CRYPT_OPTION_NET_READTIMEOUT, startup->max_inactivity);
-			switch (ret) {
-				case CRYPT_OK:
-					break;
-				case CRYPT_ERROR_TIMEOUT:
-					if (!first) {
-						GCES(ret, sock, sess, estr, "popping data");
-						return -1;
-					}
-					break;
-				case CRYPT_ERROR_COMPLETE:
-					return 0;
-				default:
-					GCES(ret, sock, sess, estr, "popping data");
-					if (ret < -1)
-						return ret;
-					return -2;
-			}
-			first = false;
-			if (len)
-				return len;
-
-			if ((time(NULL) - (*lastactive)) > startup->max_inactivity) {
-				lprintf(LOG_WARNING, "%04d Disconnecting due to to inactivity", sock);
-				sockprintf(sock, sess, "421 Disconnecting due to inactivity (%u seconds)."
-				           , startup->max_inactivity);
+	while (ftp_set != NULL && !terminate_server) {
+		if (sess) {
+			size_t copied = 0;
+			int status = xp_tls_pop_timeout(sess, buf, 1, &copied, 1000);
+			if (status == XP_TLS_OK && copied)
+				return 1;
+			if (status == XP_TLS_ERR_CLOSED)
 				return 0;
+			if (status == XP_TLS_ERR) {
+				tls_lprintf(LOG_WARNING, sock, xp_tls_errstr(sess));
+				return -1;
 			}
-
-			if (!socket_readable(sock, startup->max_inactivity * 1000)) {
-				if ((time(NULL) - (*lastactive)) > startup->max_inactivity) {
-					lprintf(LOG_WARNING, "%04d Disconnecting due to to inactivity", sock);
-					sockprintf(sock, sess, "421 Disconnecting due to inactivity (%u seconds)."
-					           , startup->max_inactivity);
-					return 0;
-				}
-			}
+		} else if (socket_readable(sock, 1000)) {
+			return recv(sock, buf, 1, 0);
+		}
+		if (startup->max_inactivity && time(NULL) - lastactive->load() > startup->max_inactivity) {
+			sockprintf(sock, sess, "421 Disconnecting due to inactivity (%u seconds).", startup->max_inactivity);
+			return 0;
 		}
 	}
-	else {
-		while (1) {
-			if (!socket_readable(sock, startup->max_inactivity * 1000)) {
-				if ((time(NULL) - (*lastactive)) > startup->max_inactivity) {
-					lprintf(LOG_WARNING, "%04d Disconnecting due to to inactivity", sock);
-					sockprintf(sock, sess, "421 Disconnecting due to inactivity (%u seconds)."
-					           , startup->max_inactivity);
-					return 0;
-				}
-				continue;
-			}
-	#ifdef SOCKET_DEBUG_RECV_CHAR
-			socket_debug[sock] |= SOCKET_DEBUG_RECV_CHAR;
-	#endif
-			i = recv(sock, buf, 1, 0);
-	#ifdef SOCKET_DEBUG_RECV_CHAR
-			socket_debug[sock] &= ~SOCKET_DEBUG_RECV_CHAR;
-	#endif
-			return i;
-		}
-	}
+	sockprintf(sock, sess, "421 Server downed, aborting.");
+	return 0;
 }
 
-int sockreadline(SOCKET socket, const char* client_id, CRYPT_SESSION sess, char* buf, int len, time_t* lastactive)
+static int sockreadline(SOCKET socket, xp_tls_t sess, char* buf, int len, std::atomic<time_t>* lastactive)
 {
 	char ch;
 	int  i, rd = 0;
@@ -582,11 +477,8 @@ int sockreadline(SOCKET socket, const char* client_id, CRYPT_SESSION sess, char*
 	while (rd < len - 1) {
 		i = sock_recvbyte(socket, sess, &ch, lastactive);
 
-		if (i < 1) {
-			if (sess != -1)
-				recverror(socket, client_id, i, __LINE__);
+		if (i < 1)
 			return i;
-		}
 		if (ch == '\n' /* && rd>=1 */) { /* Mar-9-2003: terminate on sole LF */
 			break;
 		}
@@ -622,18 +514,18 @@ bool ftp_remove(SOCKET sock, int line, const char* fname, const char* username, 
 
 typedef struct {
 	SOCKET ctrl_sock;
-	CRYPT_SESSION ctrl_sess;
+	xp_tls_t ctrl_sess;
 	SOCKET* data_sock;
-	CRYPT_SESSION* data_sess;
-	volatile bool* inprogress;
-	volatile bool* aborted;
+	xp_tls_t* data_sess;
+	std::atomic<bool>* inprogress;
+	std::atomic<bool>* aborted;
 	bool delfile;
 	bool tmpfile;
 	bool credits;
 	bool append;
 	off_t filepos;
 	char filename[MAX_PATH + 1];
-	time_t* lastactive;
+	std::atomic<time_t>* lastactive;
 	user_t* user;
 	client_t* client;
 	int dir;
@@ -672,7 +564,7 @@ static void send_thread(void* arg)
 	user_t            uploader;
 	union xp_sockaddr addr;
 	socklen_t         addr_len;
-	char *            estr;
+
 
 	xfer = *(xfer_t*)arg;
 	free(arg);
@@ -715,7 +607,6 @@ static void send_thread(void* arg)
 	socket_debug[xfer.ctrl_sock] |= SOCKET_DEBUG_SENDTHREAD;
 #endif
 
-	*xfer.aborted = false;
 	if (xfer.filepos < 0)
 		xfer.filepos = 0;
 	if (startup->options & FTP_OPT_DEBUG_DATA || xfer.filepos)
@@ -769,19 +660,18 @@ static void send_thread(void* arg)
 #ifdef SOCKET_DEBUG_SEND
 		socket_debug[xfer.ctrl_sock] |= SOCKET_DEBUG_SEND;
 #endif
-		if (*xfer.data_sess != -1) {
-			int status = cryptPushData(*xfer.data_sess, buf, rd, &wr);
-			if (status != CRYPT_OK) {
-				GCES(status, *xfer.data_sock, *xfer.data_sess, estr, "pushing data");
-				wr = -1;
+		if (*xfer.data_sess) {
+			size_t copied = 0;
+			int status = xp_tls_push_timeout(*xfer.data_sess, buf, rd, &copied, 1000);
+			if (status == XP_TLS_TIMEOUT)
+				continue;
+			if (status != XP_TLS_OK || copied == 0 || xp_tls_flush_timeout(*xfer.data_sess, 30000) != XP_TLS_OK) {
+				tls_lprintf(LOG_WARNING, *xfer.data_sock, xp_tls_errstr(*xfer.data_sess));
+				sockprintf(xfer.ctrl_sock, xfer.ctrl_sess, "426 Error sending protected data.");
+				error = true;
+				break;
 			}
-			else {
-				status = cryptFlushData(*xfer.data_sess);
-				if (status != CRYPT_OK) {
-					GCES(status, *xfer.data_sock, *xfer.data_sess, estr, "flushing data");
-					wr = -1;
-				}
-			}
+			wr = static_cast<int>(copied);
 		}
 		else
 			wr = sendsocket(*xfer.data_sock, buf, rd);
@@ -925,8 +815,6 @@ static void send_thread(void* arg)
 	}
 
 	fclose(fp);
-	if (ftp_set != NULL)
-		*xfer.inprogress = false;
 	if (xfer.tmpfile) {
 		if (!(startup->options & FTP_OPT_KEEP_TEMP_FILES))
 			ftp_remove(xfer.ctrl_sock, __LINE__, xfer.filename, xfer.user->alias, LOG_ERR);
@@ -938,6 +826,7 @@ static void send_thread(void* arg)
 	socket_debug[xfer.ctrl_sock] &= ~SOCKET_DEBUG_SENDTHREAD;
 #endif
 
+	*xfer.inprogress = false;
 	thread_down();
 }
 
@@ -1007,21 +896,19 @@ static void receive_thread(void* arg)
 	char   extdesc[LEN_EXTDESC + 1] = "";
 	char   tmp[MAX_PATH + 1];
 	int    rd;
-	int    tls_read_timeout = 0;
 	off_t  total = 0;
 	off_t  last_total = 0;
 	ulong  dur;
 	ulong  cps;
 	bool   error = false;
 	bool   filedat;
-	bool   drain_tls = false;
 	FILE*  fp;
 	file_t f;
 	xfer_t xfer;
 	time_t now;
 	time_t start;
 	time_t last_report;
-	char * estr;
+
 
 	xfer = *(xfer_t*)arg;
 	free(arg);
@@ -1045,7 +932,6 @@ static void receive_thread(void* arg)
 	if (xfer.filepos < 0)
 		xfer.filepos = 0;
 
-	*xfer.aborted = false;
 	if (xfer.filepos || startup->options & FTP_OPT_DEBUG_DATA)
 		lprintf(LOG_DEBUG, "%04d <%s> DATA socket %d receiving %s from offset %" PRIdOFF
 		        , xfer.ctrl_sock, xfer.user->alias, *xfer.data_sock, xfer.filename, xfer.filepos);
@@ -1114,44 +1000,21 @@ static void receive_thread(void* arg)
 			break;
 		}
 
-		/* Check socket for readability unless Cryptlib may still have plaintext. */
-		if (!drain_tls && !socket_readable(*xfer.data_sock, 1000))
-			continue;
-
-#if defined(SOCKET_DEBUG_RECV_BUF)
-		socket_debug[xfer.ctrl_sock] |= SOCKET_DEBUG_RECV_BUF;
-#endif
-		if (*xfer.data_sess != -1) {
-			if (drain_tls)
-				(void)cryptSetAttribute(*xfer.data_sess, CRYPT_OPTION_NET_READTIMEOUT, 0);
-			int status = cryptPopData(*xfer.data_sess, buf, sizeof(buf), &rd);
-			if (status == CRYPT_OK) {
-				if (rd > 0) {
-					if (!drain_tls
-					    && cryptGetAttribute(*xfer.data_sess, CRYPT_OPTION_NET_READTIMEOUT, &tls_read_timeout) != CRYPT_OK)
-						tls_read_timeout = startup->max_inactivity;
-					drain_tls = true;
-				}
-				else {
-					if (drain_tls)
-						(void)cryptSetAttribute(*xfer.data_sess, CRYPT_OPTION_NET_READTIMEOUT, tls_read_timeout);
-					drain_tls = false;
-					continue;
-				}
-			}
-			else if (status == CRYPT_ERROR_TIMEOUT) {
-				if (drain_tls)
-					(void)cryptSetAttribute(*xfer.data_sess, CRYPT_OPTION_NET_READTIMEOUT, tls_read_timeout);
-				drain_tls = false;
+		if (*xfer.data_sess) {
+			size_t copied = 0;
+			int status = xp_tls_pop_timeout(*xfer.data_sess, buf, sizeof(buf), &copied, 1000);
+			if (status == XP_TLS_TIMEOUT)
 				continue;
+			if (status == XP_TLS_ERR) {
+				tls_lprintf(LOG_WARNING, *xfer.data_sock, xp_tls_errstr(*xfer.data_sess));
+				sockprintf(xfer.ctrl_sock, xfer.ctrl_sess, "426 Error receiving protected data.");
+				error = true;
+				break;
 			}
-			else {
-				GCES(status, *xfer.data_sock, *xfer.data_sess, estr, "popping data");
-				if (status != CRYPT_ERROR_COMPLETE)
-					rd = SOCKET_ERROR;
-			}
-		}
-		else {
+			rd = static_cast<int>(copied);
+		} else {
+			if (!socket_readable(*xfer.data_sock, 1000))
+				continue;
 			rd = recv(*xfer.data_sock, buf, sizeof(buf), 0);
 		}
 #if defined(SOCKET_DEBUG_RECV_BUF)
@@ -1312,79 +1175,41 @@ static void receive_thread(void* arg)
 		sockprintf(xfer.ctrl_sock, xfer.ctrl_sess, "226 Upload complete (%lu cps).", cps);
 	}
 
-	if (ftp_set != NULL)
-		*xfer.inprogress = false;
+	*xfer.inprogress = false;
 
 	thread_down();
 }
 
-// Returns true upon error?!?
-static bool start_tls(SOCKET *sock, CRYPT_SESSION *sess, bool resp)
+static xp_tls_t start_tls(SOCKET sock, bool reply)
 {
-	int   nodelay;
-	ulong nb;
-	int   status;
-	char *estr = NULL;
-
-	if (!ssl_sync(&scfg, lprintf)) {
-		errprintf(LOG_CRIT, WHERE, "!ssl_sync() failure trying to enable TLS support");
-		if (resp)
-			sockprintf(*sock, *sess, "431 TLS not available");
-		return false;
+	xp_tls_server_credentials_t credentials = nullptr;
+	int status = sbbs_acquire_tls_credentials(&credentials, &scfg);
+	if (status != XP_CRYPTO_OK) {
+		tls_lprintf(LOG_ERR, sock, xp_crypto_status_string(status));
+		if (reply)
+			sockprintf(sock, nullptr, "431 TLS not available");
+		return nullptr;
 	}
-	if ((status = cryptCreateSession(sess, CRYPT_UNUSED, CRYPT_SESSION_TLS_SERVER)) != CRYPT_OK) {
-		GCES(status, *sock, CRYPT_UNUSED, estr, "creating session");
-		if (resp)
-			sockprintf(*sock, *sess, "431 TLS not available");
-		return false;
+	int nodelay = 1;
+	(void)setsockopt(sock, IPPROTO_TCP, TCP_NODELAY, (char*)&nodelay, sizeof(nodelay));
+	xp_tls_server_config config = {};
+	config.min_version = XP_TLS_VERSION_1_2;
+	config.handshake_timeout_ms = 30000;
+	xp_tls_t session = nullptr;
+	if (!reply || sockprintf(sock, nullptr, "234 Ready to start TLS") > 0) {
+		int handshake_status;
+		session = xp_tls_server_open_ex(sock, credentials, &config, &handshake_status);
+		if (!session)
+			tls_lprintf(handshake_status == XP_TLS_ERR_CLOSED ? LOG_DEBUG : LOG_WARNING, sock, xp_tls_last_err());
 	}
-	if ((status = cryptSetAttribute(*sess, CRYPT_SESSINFO_TLS_OPTIONS, CRYPT_TLSOPTION_MINVER_TLS12)) != CRYPT_OK) {
-		GCES(status, *sock, *sess, estr, "setting TLS minver");
-		cryptDestroySession(*sess);
-		*sess = -1;
-		if (resp)
-			sockprintf(*sock, *sess, "431 TLS not available");
-		return false;
-	}
-	if ((status = add_private_key(&scfg, lprintf, *sess)) != CRYPT_OK) {
-		GCES(status, *sock, *sess, estr, "setting private key");
-		destroy_session(lprintf, *sess);
-		*sess = -1;
-		if (resp)
-			sockprintf(*sock, *sess, "431 TLS not available");
-		return false;
-	}
-	nodelay = true;
-	(void)setsockopt(*sock, IPPROTO_TCP, TCP_NODELAY, (char*)&nodelay, sizeof(nodelay));
-	nb = 0;
-	ioctlsocket(*sock, FIONBIO, &nb);
-	if ((status = cryptSetAttribute(*sess, CRYPT_SESSINFO_NETWORKSOCKET, *sock)) != CRYPT_OK) {
-		GCES(status, *sock, *sess, estr, "setting network socket");
-		destroy_session(lprintf, *sess);
-		*sess = -1;
-		if (resp)
-			sockprintf(*sock, *sess, "431 TLS not available");
-		return true;
-	}
-	if (resp)
-		sockprintf(*sock, -1, "234 Ready to start TLS");
-	if ((status = cryptSetAttribute(*sess, CRYPT_SESSINFO_ACTIVE, 1)) != CRYPT_OK) {
-		GCES(status, *sock, *sess, estr, "setting session active");
-		return true;
-	}
-	if (startup->max_inactivity) {
-		if ((status = cryptSetAttribute(*sess, CRYPT_OPTION_NET_READTIMEOUT, startup->max_inactivity)) != CRYPT_OK) {
-			GCES(status, *sock, *sess, estr, "setting read timeout");
-			return true;
-		}
-	}
-	return false;
+	xp_tls_server_credentials_release(credentials);
+	return session;
 }
 
-static void filexfer(union xp_sockaddr* addr, SOCKET ctrl_sock, CRYPT_SESSION ctrl_sess, SOCKET pasv_sock, CRYPT_SESSION pasv_sess, SOCKET* data_sock
-                     , CRYPT_SESSION *data_sess, char* filename, off_t filepos, volatile bool* inprogress, volatile bool* aborted
+static void filexfer(union xp_sockaddr* addr, SOCKET ctrl_sock, xp_tls_t ctrl_sess, SOCKET pasv_sock, SOCKET* data_sock
+                     , xp_tls_t *data_sess, char* filename, off_t filepos, std::atomic<bool>* inprogress, std::atomic<bool>* aborted
                      , bool delfile, bool tmpfile
-                     , time_t* lastactive
+                     , std::atomic<time_t>* lastactive
                      , user_t* user
                      , client_t* client
                      , int dir
@@ -1409,6 +1234,7 @@ static void filexfer(union xp_sockaddr* addr, SOCKET ctrl_sock, CRYPT_SESSION ct
 			ftp_remove(ctrl_sock, __LINE__, filename, user->alias, LOG_ERR);
 		return;
 	}
+	*aborted = false;
 	*inprogress = true;
 
 	if (*data_sock != INVALID_SOCKET)
@@ -1476,9 +1302,7 @@ static void filexfer(union xp_sockaddr* addr, SOCKET ctrl_sock, CRYPT_SESSION ct
 			        , ctrl_sock, user->alias, *data_sock, host_ip, inet_addrport(addr));
 
 		if (protect) {
-			if (start_tls(data_sock, data_sess, false) || *data_sess == -1) {
-				lprintf(LOG_DEBUG, "%04d <%s> !DATA ERROR activating TLS"
-				        , ctrl_sock, user->alias);
+			if ((*data_sess = start_tls(*data_sock, false)) == nullptr) {
 				sockprintf(ctrl_sock, ctrl_sess, "425 Error activating TLS");
 				if (tmpfile && !(startup->options & FTP_OPT_KEEP_TEMP_FILES))
 					ftp_remove(ctrl_sock, __LINE__, filename, user->alias, LOG_ERR);
@@ -1532,8 +1356,7 @@ static void filexfer(union xp_sockaddr* addr, SOCKET ctrl_sock, CRYPT_SESSION ct
 			lprintf(LOG_DEBUG, "%04d <%s> PASV DATA socket %d connected to %s port %u"
 			        , ctrl_sock, user->alias, *data_sock, host_ip, inet_addrport(addr));
 		if (protect) {
-			if (start_tls(data_sock, data_sess, false) || *data_sess == -1) {
-				lprintf(LOG_WARNING, "%04d <%s> PASV !DATA ERROR starting TLS", pasv_sock, user->alias);
+			if ((*data_sess = start_tls(*data_sock, false)) == nullptr) {
 				sockprintf(ctrl_sock, ctrl_sess, "425 Error negotiating TLS");
 				if (tmpfile && !(startup->options & FTP_OPT_KEEP_TEMP_FILES))
 					ftp_remove(ctrl_sock, __LINE__, filename, user->alias, LOG_ERR);
@@ -1589,6 +1412,8 @@ static void filexfer(union xp_sockaddr* addr, SOCKET ctrl_sock, CRYPT_SESSION ct
 
 		if (result != -1)
 			return; /* success */
+		free(xfer);
+		(void)protected_uint32_adjust(&thread_count, -1);
 
 	} while (0);
 
@@ -1923,7 +1748,7 @@ char* genvpath(int lib, int dir, char* str)
 	return str;
 }
 
-void ftp_printfile(SOCKET sock, CRYPT_SESSION sess, const char* name, unsigned code)
+void ftp_printfile(SOCKET sock, xp_tls_t sess, const char* name, unsigned code)
 {
 	char     path[MAX_PATH + 1];
 	char     buf[512];
@@ -1961,7 +1786,7 @@ static bool ftp_hacklog(const char* prot, char* user, char* text, char* host, un
 /* Consecutive failed login (possible password hack) attempt tracking		*/
 /****************************************************************************/
 
-static bool badlogin(SOCKET sock, CRYPT_SESSION sess, ulong* login_attempts
+static bool badlogin(SOCKET sock, xp_tls_t sess, ulong* login_attempts
                      , char* user, char* passwd, client_t* client, union xp_sockaddr* addr)
 {
 	char            tmp[128];
@@ -2009,9 +1834,9 @@ static char* ftp_tmpfname(char* fname, const char* ext, SOCKET sock)
 }
 
 #if defined(__GNUC__)   // Catch printf-format errors
-static bool send_mlsx(FILE *fp, SOCKET sock, CRYPT_SESSION sess, const char *format, ...) __attribute__ ((format (printf, 4, 5)));
+static bool send_mlsx(FILE *fp, SOCKET sock, xp_tls_t sess, const char *format, ...) __attribute__ ((format (printf, 4, 5)));
 #endif
-static bool send_mlsx(FILE *fp, SOCKET sock, CRYPT_SESSION sess, const char *format, ...)
+static bool send_mlsx(FILE *fp, SOCKET sock, xp_tls_t sess, const char *format, ...)
 {
 	va_list va;
 	char *  str;
@@ -2044,7 +1869,7 @@ static char *get_unique(const char *path, char *uniq)
 	return uniq;
 }
 
-static bool send_mlsx_entry(FILE *fp, SOCKET sock, CRYPT_SESSION sess, unsigned feats, const char *type, const char *perm, uint64_t size, time_t modify, const char *owner, const char *unique, time_t ul, const char *fname)
+static bool send_mlsx_entry(FILE *fp, SOCKET sock, xp_tls_t sess, unsigned feats, const char *type, const char *perm, uint64_t size, time_t modify, const char *owner, const char *unique, time_t ul, const char *fname)
 {
 	char      line[1024];
 	char *    end;
@@ -2084,7 +1909,7 @@ static bool send_mlsx_entry(FILE *fp, SOCKET sock, CRYPT_SESSION sess, unsigned 
 	return send_mlsx(fp, sock, sess, line, fname == NULL ? "" : fname);
 }
 
-static bool write_local_mlsx(FILE *fp, SOCKET sock, CRYPT_SESSION sess, unsigned feats, const char *path, bool full_path)
+static bool write_local_mlsx(FILE *fp, SOCKET sock, xp_tls_t sess, unsigned feats, const char *path, bool full_path)
 {
 	const char *type;
 	char        permstr[11];
@@ -2379,8 +2204,8 @@ static void ctrl_thread(void* arg)
 	bool              tmpfile;
 	bool              credits;
 	bool              filedat = false;
-	volatile bool     transfer_inprogress;
-	volatile bool     transfer_aborted;
+	std::atomic<bool> transfer_inprogress;
+	std::atomic<bool> transfer_aborted;
 	bool              sysop = false;
 	bool              local_fsys = false;
 	bool              alias_dir;
@@ -2391,9 +2216,8 @@ static void ctrl_thread(void* arg)
 	SOCKET            sock;
 	SOCKET            tmp_sock;
 	SOCKET            pasv_sock = INVALID_SOCKET;
-	CRYPT_SESSION     pasv_sess = -1;
 	SOCKET            data_sock = INVALID_SOCKET;
-	CRYPT_SESSION     data_sess = -1;
+	xp_tls_t     data_sess = nullptr;
 	union xp_sockaddr addr;
 	union xp_sockaddr data_addr;
 	union xp_sockaddr pasv_addr;
@@ -2402,7 +2226,7 @@ static void ctrl_thread(void* arg)
 	time_t            t;
 	time_t            now;
 	time_t            logintime = 0;
-	time_t            lastactive;
+	std::atomic<time_t> lastactive;
 	time_t            file_date;
 	off_t             file_size;
 	node_t            node;
@@ -2410,7 +2234,7 @@ static void ctrl_thread(void* arg)
 	struct tm         tm;
 	struct tm         cur_tm;
 	login_attempt_t   attempted;
-	CRYPT_SESSION     sess = -1;
+	xp_tls_t     sess = nullptr;
 	bool              got_pbsz = false;
 	bool              protection = false;
 
@@ -2575,7 +2399,7 @@ static void ctrl_thread(void* arg)
 			SAFEPRINTF(client_id, "<%s>", user.alias);
 		else
 			SAFEPRINTF(client_id, "[%s]", host_ip);
-		rd = sockreadline(sock, client_id, sess, buf, sizeof(buf), &lastactive);
+		rd = sockreadline(sock, sess, buf, sizeof(buf), &lastactive);
 #ifdef SOCKET_DEBUG_READLINE
 		socket_debug[sock] &= ~SOCKET_DEBUG_READLINE;
 #endif
@@ -2591,17 +2415,17 @@ static void ctrl_thread(void* arg)
 		cmd = buf;
 		while (((BYTE)*cmd) == TELNET_IAC) {
 			cmd++;
-			lprintf(LOG_DEBUG, "%04d %s RX%s: Telnet cmd: %s", sock, client_id, sess == -1 ? "" : "S", telnet_cmd_desc(*cmd));
+			lprintf(LOG_DEBUG, "%04d %s RX%s: Telnet cmd: %s", sock, client_id, sess == nullptr ? "" : "S", telnet_cmd_desc(*cmd));
 			cmd++;
 		}
 		while (*cmd && *cmd < ' ') {
-			lprintf(LOG_DEBUG, "%04d %s RX%s: %d (0x%02X)", sock, client_id, sess == -1 ? "" : "S", (BYTE)*cmd, (BYTE)*cmd);
+			lprintf(LOG_DEBUG, "%04d %s RX%s: %d (0x%02X)", sock, client_id, sess == nullptr ? "" : "S", (BYTE)*cmd, (BYTE)*cmd);
 			cmd++;
 		}
 		if (!(*cmd))
 			continue;
 		if (startup->options & FTP_OPT_DEBUG_RX)
-			lprintf(LOG_DEBUG, "%04d %s RX%s: %s", sock, client_id, sess == -1 ? "" : "S"
+			lprintf(LOG_DEBUG, "%04d %s RX%s: %s", sock, client_id, sess == nullptr ? "" : "S"
 			        , (strnicmp(cmd, "PASS ", 5) == 0 && !(scfg.sys_misc & SM_ECHO_PW)) ? "PASS <redacted>" : cmd);
 		if (!stricmp(cmd, "NOOP")) {
 			sockprintf(sock, sess, "200 NOOP command successful.");
@@ -2872,7 +2696,11 @@ static void ctrl_thread(void* arg)
 		}
 		if (!strnicmp(cmd, "AUTH ", 5)) {
 			if (!stricmp(cmd, "AUTH TLS")) {
-				if (sess != -1) {
+				if (transfer_inprogress) {
+					sockprintf(sock, sess, "450 Transfer in progress.");
+					continue;
+				}
+				if (sess != nullptr) {
 					sockprintf(sock, sess, "534 Already in TLS mode");
 					continue;
 				}
@@ -2881,10 +2709,8 @@ static void ctrl_thread(void* arg)
 					sockprintf(sock, sess, "431 TLS not available");
 					continue;
 				}
-				if (start_tls(&sock, &sess, true) || sess == -1) {
-					lprintf(LOG_WARNING, "%04d [%s] failed to initialize TLS successfully", sock, host_ip);
+				if ((sess = start_tls(sock, true)) == nullptr)
 					break;
-				}
 				user.number = 0;
 				sysop = false;
 				filepos = 0;
@@ -2899,12 +2725,12 @@ static void ctrl_thread(void* arg)
 			continue;
 		}
 		if (!strnicmp(cmd, "PBSZ ", 5)) {
-			if (!stricmp(cmd, "PBSZ 0") && sess != -1) {
+			if (!stricmp(cmd, "PBSZ 0") && sess != nullptr) {
 				got_pbsz = true;
 				sockprintf(sock, sess, "200 OK");
 				continue;
 			}
-			if (sess == -1) {
+			if (sess == nullptr) {
 				sockprintf(sock, sess, "503 Need AUTH TLS first");
 				continue;
 			}
@@ -2916,16 +2742,16 @@ static void ctrl_thread(void* arg)
 			continue;
 		}
 		if (!strnicmp(cmd, "PROT ", 5)) {
-			if (sess == -1) {
+			if (sess == nullptr) {
 				sockprintf(sock, sess, "503 No AUTH yet");
 				continue;
 			}
-			if (!strnicmp(cmd, "PROT P", 6) && sess != -1 && got_pbsz) {
+			if (!strnicmp(cmd, "PROT P", 6) && sess != nullptr && got_pbsz) {
 				protection = true;
 				sockprintf(sock, sess, "200 Accepted");
 				continue;
 			}
-			if (!strnicmp(cmd, "PROT C", 6) && sess != -1 && got_pbsz) {
+			if (!strnicmp(cmd, "PROT C", 6) && sess != nullptr && got_pbsz) {
 				protection = false;
 				sockprintf(sock, sess, "200 Accepted");
 				continue;
@@ -2934,13 +2760,18 @@ static void ctrl_thread(void* arg)
 			continue;
 		}
 		if (!stricmp(cmd, "CCC")) {
-			if (sess == -1) {
+			if (transfer_inprogress) {
+				sockprintf(sock, sess, "450 Transfer in progress.");
+				continue;
+			}
+			if (sess == nullptr) {
 				sockprintf(sock, sess, "533 Not in TLS mode");
 				continue;
 			}
-			sockprintf(sock, sess, "200 Accepted");
-			destroy_session(lprintf, sess);
-			sess = -1;
+			if (sockprintf(sock, sess, "200 Accepted") <= 0 || xp_tls_shutdown_timeout(sess, 10000) != XP_TLS_OK)
+				break;
+			xp_tls_close(sess, false);
+			sess = nullptr;
 			continue;
 		}
 
@@ -2986,14 +2817,20 @@ static void ctrl_thread(void* arg)
 		/********************************/
 
 		if (!stricmp(cmd, "REIN")) {
+			if (transfer_inprogress) {
+				sockprintf(sock, sess, "450 Transfer in progress.");
+				continue;
+			}
 			lprintf(LOG_INFO, "%04d <%s> reinitialized control session", sock, user.alias);
 			user.number = 0;
 			sysop = false;
 			filepos = 0;
 			sockprintf(sock, sess, "220 Control session re-initialized. Ready for re-login.");
-			if (sess != -1) {
-				destroy_session(lprintf, sess);
-				sess = -1;
+			if (sess != nullptr) {
+				if (xp_tls_shutdown_timeout(sess, 10000) != XP_TLS_OK)
+					break;
+				xp_tls_close(sess, false);
+				sess = nullptr;
 			}
 			got_pbsz = false;
 			protection = false;
@@ -3062,7 +2899,7 @@ static void ctrl_thread(void* arg)
 		if (strnicmp(cmd, "PORT ", 5) == 0 || strnicmp(cmd, "EPRT ", 5) == 0 || strnicmp(cmd, "LPRT ", 5) == 0) {
 
 			if (pasv_sock != INVALID_SOCKET)  {
-				ftp_close_socket(&pasv_sock, &pasv_sess, __LINE__);
+				ftp_close_socket(&pasv_sock, nullptr, __LINE__);
 			}
 			memcpy(&data_addr, &ftp.client_addr, ftp.client_addr_len);
 			p = cmd + 5;
@@ -3219,7 +3056,7 @@ static void ctrl_thread(void* arg)
 		    || stricmp(cmd, "EPSV") == 0 || strnicmp(cmd, "EPSV ", 5) == 0 || stricmp(cmd, "LPSV") == 0) {
 
 			if (pasv_sock != INVALID_SOCKET)
-				ftp_close_socket(&pasv_sock, &pasv_sess, __LINE__);
+				ftp_close_socket(&pasv_sock, nullptr, __LINE__);
 
 			if ((pasv_sock = ftp_open_socket(pasv_addr.addr.sa_family, SOCK_STREAM)) == INVALID_SOCKET) {
 				lprintf(LOG_WARNING, "%04d <%s> !PASV ERROR %d opening socket", sock, user.alias, SOCKET_ERRNO);
@@ -3255,7 +3092,7 @@ static void ctrl_thread(void* arg)
 				errprintf(LOG_ERR, WHERE, "%04d <%s> !PASV ERROR %d (%d) binding socket to port %u"
 				        , sock, user.alias, result, SOCKET_ERRNO, port);
 				sockprintf(sock, sess, "425 Error %d binding data socket", SOCKET_ERRNO);
-				ftp_close_socket(&pasv_sock, &pasv_sess, __LINE__);
+				ftp_close_socket(&pasv_sock, nullptr, __LINE__);
 				continue;
 			}
 			if (startup->options & FTP_OPT_DEBUG_DATA)
@@ -3266,7 +3103,7 @@ static void ctrl_thread(void* arg)
 				errprintf(LOG_CRIT, WHERE, "%04d <%s> !PASV ERROR %d (%d) getting address/port of socket"
 				        , sock, user.alias, result, SOCKET_ERRNO);
 				sockprintf(sock, sess, "425 Error %d getting address/port", SOCKET_ERRNO);
-				ftp_close_socket(&pasv_sock, &pasv_sess, __LINE__);
+				ftp_close_socket(&pasv_sock, nullptr, __LINE__);
 				continue;
 			}
 
@@ -3274,7 +3111,7 @@ static void ctrl_thread(void* arg)
 				errprintf(LOG_ERR, WHERE, "%04d <%s> !PASV ERROR %d (%d) listening on port %u"
 				        , sock, user.alias, result, SOCKET_ERRNO, port);
 				sockprintf(sock, sess, "425 Error %d listening on data socket", SOCKET_ERRNO);
-				ftp_close_socket(&pasv_sock, &pasv_sess, __LINE__);
+				ftp_close_socket(&pasv_sock, nullptr, __LINE__);
 				continue;
 			}
 
@@ -3512,14 +3349,14 @@ static void ctrl_thread(void* arg)
 							SAFECOPY(fpath, g.gl_pathv[i]);
 							if (*lastchar(fpath) == '/')
 								*lastchar(fpath) = 0;
-							write_local_mlsx(fp, INVALID_SOCKET, -1, mlsx_feats, fpath, false);
+							write_local_mlsx(fp, INVALID_SOCKET, nullptr, mlsx_feats, fpath, false);
 						}
 						lprintf(LOG_INFO, "%04d <%s> %s-listing (%ld bytes) of local %s (%lu files) created in %" PRId64 " seconds"
 						        , sock, user.alias, cmd, ftell(fp), path
 						        , (ulong)g.gl_pathc, (int64_t)(time(NULL) - start));
 						globfree(&g);
 						fclose(fp);
-						filexfer(&data_addr, sock, sess, pasv_sock, pasv_sess, &data_sock, &data_sess, fname, 0L
+						filexfer(&data_addr, sock, sess, pasv_sock, &data_sock, &data_sess, fname, 0L
 						         , &transfer_inprogress, &transfer_aborted
 						         , true /* delfile */
 						         , true /* tmpfile */
@@ -3598,7 +3435,7 @@ static void ctrl_thread(void* arg)
 				        , (ulong)g.gl_pathc, (int64_t)(time(NULL) - start));
 				globfree(&g);
 				fclose(fp);
-				filexfer(&data_addr, sock, sess, pasv_sock, pasv_sess, &data_sock, &data_sess, fname, 0L
+				filexfer(&data_addr, sock, sess, pasv_sock, &data_sock, &data_sess, fname, 0L
 				         , &transfer_inprogress, &transfer_aborted
 				         , true /* delfile */
 				         , true /* tmpfile */
@@ -3790,7 +3627,7 @@ static void ctrl_thread(void* arg)
 				        , sock, user.alias, fname, byte_estimate_to_str(flength(fname), tmp, sizeof tmp, 1, 1)
 				        , mode);
 				sockprintf(sock, sess, "150 Opening BINARY mode data connection for file transfer.");
-				filexfer(&data_addr, sock, sess, pasv_sock, pasv_sess, &data_sock, &data_sess, fname, filepos
+				filexfer(&data_addr, sock, sess, pasv_sock, &data_sock, &data_sess, fname, filepos
 				         , &transfer_inprogress, &transfer_aborted, false, false
 				         , &lastactive, &user, &client, -1, false, false, false, NULL, protection);
 				continue;
@@ -3813,7 +3650,7 @@ static void ctrl_thread(void* arg)
 				lprintf(LOG_INFO, "%04d <%s> uploading: %s in %s mode", sock, user.alias, fname
 				        , mode);
 				sockprintf(sock, sess, "150 Opening BINARY mode data connection for file transfer.");
-				filexfer(&data_addr, sock, sess, pasv_sock, pasv_sess, &data_sock, &data_sess, fname, filepos
+				filexfer(&data_addr, sock, sess, pasv_sock, &data_sock, &data_sess, fname, filepos
 				         , &transfer_inprogress, &transfer_aborted, false, false
 				         , &lastactive
 				         , &user
@@ -4089,7 +3926,7 @@ static void ctrl_thread(void* arg)
 						errprintf(LOG_ERR, WHERE, "ERROR %d (%s) opening %s", result, smb.last_error, smb.file);
 						if (cmd[3] == 'D') {
 							fclose(fp);
-							filexfer(&data_addr, sock, sess, pasv_sock, pasv_sess, &data_sock, &data_sess, fname, 0L
+							filexfer(&data_addr, sock, sess, pasv_sock, &data_sock, &data_sess, fname, 0L
 							         , &transfer_inprogress, &transfer_aborted
 							         , true /* delfile */
 							         , true /* tmpfile */
@@ -4137,7 +3974,7 @@ static void ctrl_thread(void* arg)
 
 				if (cmd[3] == 'D') {
 					fclose(fp);
-					filexfer(&data_addr, sock, sess, pasv_sock, pasv_sess, &data_sock, &data_sess, fname, 0L
+					filexfer(&data_addr, sock, sess, pasv_sock, &data_sock, &data_sess, fname, 0L
 					         , &transfer_inprogress, &transfer_aborted
 					         , true /* delfile */
 					         , true /* tmpfile */
@@ -4180,7 +4017,7 @@ static void ctrl_thread(void* arg)
 			if (parsepath(&p, &user, &client, &lib, &dir) == -1) {
 				/* Empty list */
 				fclose(fp);
-				filexfer(&data_addr, sock, sess, pasv_sock, pasv_sess, &data_sock, &data_sess, fname, 0L
+				filexfer(&data_addr, sock, sess, pasv_sock, &data_sock, &data_sess, fname, 0L
 				         , &transfer_inprogress, &transfer_aborted
 				         , true /* delfile */
 				         , true /* tmpfile */
@@ -4403,7 +4240,7 @@ static void ctrl_thread(void* arg)
 				if ((result = smb_open_dir(&scfg, &smb, dir)) != SMB_SUCCESS) {
 					errprintf(LOG_ERR, WHERE, "ERROR %d (%s) opening %s", result, smb.last_error, smb.file);
 					fclose(fp);
-					filexfer(&data_addr, sock, sess, pasv_sock, pasv_sess, &data_sock, &data_sess, fname, 0L
+					filexfer(&data_addr, sock, sess, pasv_sock, &data_sock, &data_sess, fname, 0L
 					         , &transfer_inprogress, &transfer_aborted
 					         , true /* delfile */
 					         , true /* tmpfile */
@@ -4459,7 +4296,7 @@ static void ctrl_thread(void* arg)
 				        , sock, user.alias, detail ? "detailed ":"", scfg.lib[lib]->vdir, scfg.dir[dir]->vdir, mode);
 
 			fclose(fp);
-			filexfer(&data_addr, sock, sess, pasv_sock, pasv_sess, &data_sock, &data_sess, fname, 0L
+			filexfer(&data_addr, sock, sess, pasv_sock, &data_sock, &data_sess, fname, 0L
 			         , &transfer_inprogress, &transfer_aborted
 			         , true /* delfile */
 			         , true /* tmpfile */
@@ -4902,7 +4739,7 @@ static void ctrl_thread(void* arg)
 				}
 			} else if (success) {
 				sockprintf(sock, sess, "150 Opening BINARY mode data connection for file transfer.");
-				filexfer(&data_addr, sock, sess, pasv_sock, pasv_sess, &data_sock, &data_sess, fname, filepos
+				filexfer(&data_addr, sock, sess, pasv_sock, &data_sock, &data_sess, fname, filepos
 				         , &transfer_inprogress, &transfer_aborted, delfile, tmpfile
 				         , &lastactive, &user, &client, dir, false, credits, false, NULL, protection);
 			}
@@ -5128,7 +4965,7 @@ static void ctrl_thread(void* arg)
 			}
 			diskspace_error_reported = false;
 			sockprintf(sock, sess, "150 Opening BINARY mode data connection for file transfer.");
-			filexfer(&data_addr, sock, sess, pasv_sock, pasv_sess, &data_sock, &data_sess, fname, filepos
+			filexfer(&data_addr, sock, sess, pasv_sock, &data_sock, &data_sess, fname, filepos
 			         , &transfer_inprogress, &transfer_aborted, false, false
 			         , &lastactive
 			         , &user
@@ -5308,32 +5145,25 @@ static void ctrl_thread(void* arg)
 		lprintf(LOG_DEBUG, "%04d Waiting for transfer to complete...", sock);
 		count = 0;
 		while (transfer_inprogress == true) {
-			if (ftp_set == NULL) {  /* allow xfer threads (e.g. a REP import) to terminate */
-				if (count >= 60)
-					break;
-				count++;
-				mswait(1000);
-				continue;
-			}
+			if (ftp_set == NULL || terminate_server)
+				transfer_aborted = true;
 			if (!transfer_aborted) {
 				if (gettimeleft(&scfg, &user, logintime) < 1) {
 					lprintf(LOG_WARNING, "%04d Out of time, disconnecting", sock);
 					sockprintf(sock, sess, "421 Sorry, you've run out of time.");
-					ftp_close_socket(&data_sock, &data_sess, __LINE__);
 					transfer_aborted = true;
 				}
-				if ((time(NULL) - lastactive) > startup->max_inactivity) {
+				if (startup->max_inactivity && (time(NULL) - lastactive) > startup->max_inactivity) {
 					lprintf(LOG_WARNING, "%04d Disconnecting due to to inactivity", sock);
 					sockprintf(sock, sess, "421 Disconnecting due to inactivity (%u seconds)."
 					           , startup->max_inactivity);
-					ftp_close_socket(&data_sock, &data_sess, __LINE__);
 					transfer_aborted = true;
 				}
 			}
 			if (count && (count % 60) == 0)
 				lprintf(LOG_WARNING, "%04d Still waiting (%us) for transfer to complete "
 				        "(aborted=%d, lastactive=%" PRId64 "s, max_inactivity=%us) ..."
-				        , sock, count, transfer_aborted, (uint64_t)(time(NULL)-lastactive)
+				        , sock, count, transfer_aborted.load(), (uint64_t)(time(NULL)-lastactive)
 						, startup->max_inactivity);
 			count++;
 			mswait(1000);
@@ -5363,7 +5193,7 @@ static void ctrl_thread(void* arg)
 #endif
 
 	if (pasv_sock != INVALID_SOCKET)
-		ftp_close_socket(&pasv_sock, &pasv_sess, __LINE__);
+		ftp_close_socket(&pasv_sock, nullptr, __LINE__);
 	if (data_sock != INVALID_SOCKET)
 		ftp_close_socket(&data_sock, &data_sess, __LINE__);
 
@@ -5488,9 +5318,9 @@ void ftp_server(void* arg)
 	time_t            t;
 	time_t            start;
 	time_t            initialized = 0;
+	time_t            recycle_checked = 0;
 	ftp_t*            ftp;
 	char              client_ip[INET6_ADDRSTRLEN];
-	CRYPT_SESSION     none = -1;
 
 	startup = (ftp_startup_t*)arg;
 	SetThreadName("sbbs/ftpServer");
@@ -5591,6 +5421,7 @@ void ftp_server(void* arg)
 		if (error[0] != '\0')
 			lprintf(LOG_WARNING, "!WARNING loading configuration files: %s", error);
 
+		sbbs_invalidate_tls_credentials(&scfg);
 		mqtt_startup(&mqtt, &scfg, (struct startup*)startup, ftp_ver(), lputs);
 		if (!syslog_out_open(&syslog_fwd, &startup->syslog, error, sizeof error))
 			lprintf(LOG_WARNING, "Syslog forwarding disabled: %s", error);
@@ -5685,7 +5516,7 @@ void ftp_server(void* arg)
 		SAFEPRINTF(path, "%sftpsrvr.rec", scfg.ctrl_dir); /* legacy */
 		semfile_list_add(&recycle_semfiles, path);
 		if (!initialized) {
-			semfile_list_check(&initialized, recycle_semfiles);
+			semfile_list_check(&recycle_checked, recycle_semfiles);
 			semfile_list_check(&initialized, shutdown_semfiles);
 			semfile_list_check(&initialized, clear_attempts_semfiles);
 		}
@@ -5693,21 +5524,22 @@ void ftp_server(void* arg)
 		lprintf(LOG_INFO, "FTP Server thread started");
 		mqtt_client_max(&mqtt, startup->max_clients);
 
+		bool recycle_pending = false;
 		char rate_limit_report[512]{};
 		time_t last_rate_limit_report = time(NULL);
 		while (ftp_set != NULL && !terminate_server) {
 			YIELD();
-			if (!(startup->options & FTP_OPT_NO_RECYCLE) && protected_uint32_value(thread_count) <= 1) {
-				if ((p = semfile_list_check(&initialized, recycle_semfiles)) != NULL) {
-					lprintf(LOG_INFO, "0000 Recycle semaphore file (%s) detected", p);
-					break;
-				}
-				if (startup->recycle_now == true) {
-					lprintf(LOG_NOTICE, "0000 Recycle semaphore signaled");
-					startup->recycle_now = false;
-					break;
+			p = semfile_list_check(&recycle_checked, recycle_semfiles);
+			if (p || startup->recycle_now) {
+				sbbs_invalidate_tls_credentials(&scfg);
+				startup->recycle_now = false;
+				if (!(startup->options & FTP_OPT_NO_RECYCLE)) {
+					lprintf(LOG_INFO, "0000 Recycle requested (%s)", p ? p : "signal");
+					recycle_pending = true;
 				}
 			}
+			if (recycle_pending && protected_uint32_value(thread_count) <= 1)
+				break;
 			if (((p = semfile_list_check(&initialized, shutdown_semfiles)) != NULL
 			     && lprintf(LOG_INFO, "0000 Shutdown semaphore file (%s) detected", p))
 			    || (startup->shutdown_now == true
@@ -5802,14 +5634,14 @@ void ftp_server(void* arg)
 					if (connections >= startup->max_concurrent_connections) {
 						lprintf(LOG_NOTICE, "%04d [%s] !Maximum concurrent connections (%u) exceeded"
 								, client_socket, client_ip, startup->max_concurrent_connections);
-						sockprintf(client_socket, -1, "421 Maximum connections (%u) exceeded", startup->max_concurrent_connections);
-						ftp_close_socket(&client_socket, &none, __LINE__);
+						sockprintf(client_socket, nullptr, "421 Maximum connections (%u) exceeded", startup->max_concurrent_connections);
+						ftp_close_socket(&client_socket, nullptr, __LINE__);
 						continue;
 					}
 				}
 
 				if (ip_silent_can.listed(client_ip)) {
-					ftp_close_socket(&client_socket, &none, __LINE__);
+					ftp_close_socket(&client_socket, nullptr, __LINE__);
 					continue;
 				}
 			}
@@ -5819,16 +5651,16 @@ void ftp_server(void* arg)
 				        , client_socket, client_ip, startup->max_clients);
 				SAFEPRINTF(str, "MAXIMUM CLIENTS (%u) reached", startup->max_clients);
 				max_clients_refused(&capacity_episode, startup->max_clients_error, str, client_ip, lprintf);
-				sockprintf(client_socket, -1, "421 Maximum active clients reached, please try again later.");
-				ftp_close_socket(&client_socket, &none, __LINE__);
+				sockprintf(client_socket, nullptr, "421 Maximum active clients reached, please try again later.");
+				ftp_close_socket(&client_socket, nullptr, __LINE__);
 				continue;
 			}
 
 			if ((ftp = static_cast<ftp_t*>(malloc(sizeof(ftp_t)))) == NULL) {
 				errprintf(LOG_CRIT, WHERE, "%04d !ERROR allocating %d bytes of memory for ftp_t"
 				        , client_socket, (int)sizeof(ftp_t));
-				sockprintf(client_socket, -1, "421 System error, please try again later.");
-				ftp_close_socket(&client_socket, &none, __LINE__);
+				sockprintf(client_socket, nullptr, "421 System error, please try again later.");
+				ftp_close_socket(&client_socket, nullptr, __LINE__);
 				continue;
 			}
 

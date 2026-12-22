@@ -15,8 +15,7 @@
 
 #include "scfgdefs.h"
 #include "userdat.h"
-#include "ssl.h"
-#include "cryptlib.h"
+#include "xp_tls.h"
 
 namespace mqtt5 {
 
@@ -36,7 +35,9 @@ struct LocalClient {
 struct NetworkSession {
 	std::string client_id;
 	SOCKET socket = INVALID_SOCKET;
-	CRYPT_SESSION tls_sess = CRYPT_UNUSED;
+	xp_tls_t tls_sess = nullptr;
+	size_t write_len = 0;
+	bool flush_pending = false;
 	bool connected = false;
 	bool clean_start = false;
 
@@ -101,7 +102,7 @@ private:
 	void deliver_to_network(NetworkSession &session, std::shared_ptr<Message> msg,
 	                        const SubscriptionOptions &opts);
 
-	void accept_connection(int listen_sock);
+	void accept_connection(SOCKET sock);
 	void handle_network_data(NetworkSession &session);
 	void handle_packet(NetworkSession &session, uint8_t type, uint8_t flags,
 	                   const uint8_t *data, size_t len);

@@ -8,7 +8,8 @@
 hhttp://synchro.net
 
 ng@JS_VER@
-@CRYPT_LIB@
+@CRYPT_LIB->@
+@SSH_LIB@
 @ARCHIVE_LIB@
 @MQTT_LIB@
 

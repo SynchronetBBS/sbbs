@@ -39,7 +39,7 @@
     <Import Project="..\..\build\undeprecate.props" />
     <Import Project="..\..\hash\hash.props" />
     <Import Project="..\..\encode\encode.props" />
-    <Import Project="..\..\..\3rdp\win32.release\cryptlib\cryptlib.props" />
+    <Import Project="..\..\build\xptls.props" />
     <Import Project="..\..\..\3rdp\win32.release\libarchive\libarchive.props" />
     <Import Project="..\..\conio\conio_gdi.props" />
     <Import Project="..\..\build\target_winver.props" />
@@ -54,7 +54,7 @@
     <Import Project="..\..\build\undeprecate.props" />
     <Import Project="..\..\hash\hash.props" />
     <Import Project="..\..\encode\encode.props" />
-    <Import Project="..\..\..\3rdp\win32.release\cryptlib\cryptlib.props" />
+    <Import Project="..\..\build\xptls.props" />
     <Import Project="..\..\..\3rdp\win32.release\libarchive\libarchive.props" />
     <Import Project="..\..\conio\conio_gdi.props" />
     <Import Project="..\..\build\target_winver.props" />
@@ -219,6 +219,7 @@
       <AdditionalIncludeDirectories Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
+    <ClCompile Include="..\password_change.c" />
     <ClCompile Include="scfgsys.c">
       <AdditionalIncludeDirectories Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">%(PreprocessorDefinitions)</PreprocessorDefinitions>
@@ -245,6 +246,9 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\xptls\xptls.vcxproj">
+      <Project>{753796F0-3661-4636-BF54-8DDA9615FC35}</Project>
+    </ProjectReference>
     <ProjectReference Include="..\..\conio\conio_gdi.vcxproj">
       <Project>{fbcce03b-65ee-44a1-bbe1-b1f789d223a1}</Project>
     </ProjectReference>

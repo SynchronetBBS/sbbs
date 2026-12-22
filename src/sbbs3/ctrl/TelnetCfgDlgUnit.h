@@ -102,6 +102,9 @@ __published:
     TEdit *Pet40PortEdit;
     TEdit *Pet80PortEdit;
     TCheckBox *SshAnyAuthCheckBox;
+    TCheckBox *SshGroup14CheckBox;
+    TCheckBox *SshPqKexOnlyCheckBox;
+    TCheckBox *SshHmacCheckBox;
     TLabel *SshErrorLevelLabel;
     TComboBox *SshErrorLevelComboBox;
     TTabSheet *LimitsTabSheet;

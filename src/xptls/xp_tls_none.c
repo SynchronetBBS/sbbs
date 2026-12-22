@@ -38,8 +38,9 @@ xp_tls_client_open_config(SOCKET sock, const struct xp_tls_client_config *config
 xp_tls_t
 xp_tls_provider_server_open(SOCKET socket, const void *chain_pem,
 	size_t chain_pem_length, xp_key_t private_key,
-	const struct xp_tls_server_config *config)
+	const struct xp_tls_server_config *config, int *failure)
 {
+	(void)failure;
 	(void)socket; (void)chain_pem; (void)chain_pem_length;
 	(void)private_key;
 	if (config != NULL) {

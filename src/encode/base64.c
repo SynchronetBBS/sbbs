@@ -107,7 +107,7 @@ ssize_t b64_encode(char *target, size_t tlen, const char *source, size_t slen)  
 		if (inp == inend)
 			done = 1;
 		if (!done) {
-			buf = (*(inp++) << 2) & 0x3C;
+			buf = ((unsigned char)*inp++ << 2) & 0x3C;
 			if (inp == inend)
 				enc = buf;
 			else

@@ -57,20 +57,20 @@ char* mimegetboundary(unsigned seed)
 	return boundaryString;
 }
 
-void mimeheaders(SOCKET socket, const char* prot, int sess, char* boundary)
+void mimeheaders(SOCKET socket, const char* prot, xp_tls_t sess, char* boundary)
 {
 	sockprintf(socket, prot, sess, "MIME-Version: 1.0");
 	sockprintf(socket, prot, sess, "Content-Type: multipart/mixed;");
 	sockprintf(socket, prot, sess, " boundary=\"%s\"", boundary);
 }
 
-void mimeblurb(SOCKET socket, const char* prot, int sess, char* boundary)
+void mimeblurb(SOCKET socket, const char* prot, xp_tls_t sess, char* boundary)
 {
 	sockprintf(socket, prot, sess, "This is a multi-part message in MIME format.");
 	sockprintf(socket, prot, sess, "");
 }
 
-void mimetextpartheader(SOCKET socket, const char* prot, int sess, char* boundary
+void mimetextpartheader(SOCKET socket, const char* prot, xp_tls_t sess, char* boundary
                         , const char* text_subtype, const char* charset)
 {
 	if (text_subtype == NULL || *text_subtype == '\0')
@@ -81,7 +81,7 @@ void mimetextpartheader(SOCKET socket, const char* prot, int sess, char* boundar
 	sockprintf(socket, prot, sess, "Content-Transfer-Encoding: 8bit");
 }
 
-bool base64out(SOCKET socket, const char* prot, int sess, char* pathfile)
+bool base64out(SOCKET socket, const char* prot, xp_tls_t sess, char* pathfile)
 {
 	FILE * fp;
 	char   in[57];
@@ -105,7 +105,7 @@ bool base64out(SOCKET socket, const char* prot, int sess, char* pathfile)
 	return true;
 }
 
-bool mimeattach(SOCKET socket, const char* prot, int sess, char* boundary, char* pathfile)
+bool mimeattach(SOCKET socket, const char* prot, xp_tls_t sess, char* boundary, char* pathfile)
 {
 	char* fname = getfname(pathfile);
 
@@ -122,7 +122,7 @@ bool mimeattach(SOCKET socket, const char* prot, int sess, char* boundary, char*
 	return true;
 }
 
-void endmime(SOCKET socket, const char* prot, int sess, char* boundary)
+void endmime(SOCKET socket, const char* prot, xp_tls_t sess, char* boundary)
 {
 	/* last boundary */
 	sockprintf(socket, prot, sess, "--%s--", boundary);

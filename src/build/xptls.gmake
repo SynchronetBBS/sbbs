@@ -1,0 +1,29 @@
+XPTLS_SRC   := $(SRC_ROOT)/xptls
+XPTLS_BUILD ?= $(3RDPODIR)/xptls-$(XP_CRYPTO_BACKEND)-build
+XPTLS_LIB   := $(XPTLS_BUILD)/libxptls.a
+XPTLS_CMAKE_BACKEND_ARG := -DCRYPTO_BACKEND=$(CRYPTO_BACKEND) \
+    -DXP_CRYPTO_BACKEND=$(XP_CRYPTO_BACKEND)
+
+.PHONY: xptls
+xptls:
+	@echo "Building xptls ($(XP_CRYPTO_BACKEND) backend)"
+	@PKG_CONFIG_PATH="$(PKG_CONFIG_PATH)" \
+	    cmake -S $(XPTLS_SRC) -B $(XPTLS_BUILD) \
+	        -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
+	        -DXPTLS_BUILD_XPDEV=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+	        $(XPTLS_CMAKE_BACKEND_ARG) $(XPTLS_CMAKE_ARGS) \
+	        $(CMAKE_SUBPROJECT_TOOLCHAIN_ARGS)
+	cmake --build $(XPTLS_BUILD) --target xptls_static
+
+# A recursive consumer still links against the real archive and its mtime.
+# Only skip CMake if the parent already built this exact archive.
+ifneq ($(PARENT_XPTLS_LIB),$(abspath $(XPTLS_LIB)))
+$(XPTLS_LIB): xptls
+	@test -f $@
+endif
+
+ifdef USE_VENDORED_BOTAN
+ifeq ($(XP_CRYPTO_BACKEND),Botan)
+xptls: botan
+endif
+endif

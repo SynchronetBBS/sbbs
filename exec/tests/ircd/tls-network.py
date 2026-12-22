@@ -34,7 +34,7 @@ source = Path(__file__).resolve().parents[2]
 assert args.ctrl.resolve().is_relative_to(Path('/tmp')), 'Use a private fixture under /tmp'
 run = Path(tempfile.mkdtemp(prefix='ircd-tls-network-'))
 ctrl = run / 'ctrl'
-shutil.copytree(args.ctrl, ctrl, ignore=shutil.ignore_patterns('ssl.cert'))
+shutil.copytree(args.ctrl, ctrl, ignore=shutil.ignore_patterns('ssl.cert*', 'tls.keys*', 'csr.keys*', 'csr.cert*'))
 # The route authority below is a.test; use a matching private BBS QWK ID.
 main = ctrl / 'main.ini'
 main.write_text(re.sub(r'(?m)^qwk_id=.*$', 'qwk_id=A', main.read_text(encoding='latin1')), encoding='latin1')
@@ -45,7 +45,7 @@ def native(script, *arguments):
     return [str(args.jsexec), '-n', '-c', str(ctrl), '-i', str(source / 'load'), str(script), *map(str, arguments)]
 
 
-def certificate(name, issuer=None, ca=False, start=-1, end=2, dns='localhost', client_only=False, public_key=None, eku=True, dual_use=False):
+def certificate(name, issuer=None, ca=False, start=-1, end=2, dns='localhost', client_only=False, public_key=None, eku=True, dual_use=False, tls_key_usage=True):
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)])
     now = datetime.now(timezone.utc)
@@ -56,13 +56,15 @@ def certificate(name, issuer=None, ca=False, start=-1, end=2, dns='localhost', c
                .add_extension(x509.BasicConstraints(ca=ca, path_length=None), critical=True)
                .add_extension(x509.SubjectKeyIdentifier.from_public_key(public_key or key.public_key()), critical=False)
                .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key((issuer[1] if issuer else key).public_key()), critical=False)
-               .add_extension(x509.KeyUsage(digital_signature=True, content_commitment=False, key_encipherment=True,
+               .add_extension(x509.KeyUsage(digital_signature=tls_key_usage, content_commitment=not tls_key_usage, key_encipherment=tls_key_usage,
                                             data_encipherment=False, key_agreement=False, key_cert_sign=ca,
                                             crl_sign=ca, encipher_only=False, decipher_only=False), critical=True))
     if not ca or client_only:
         builder = builder.add_extension(x509.SubjectAlternativeName([x509.DNSName(dns)]), critical=False)
         if eku:
             usages = [ExtendedKeyUsageOID.CLIENT_AUTH if client_only else ExtendedKeyUsageOID.SERVER_AUTH]
+            if isinstance(eku, x509.ObjectIdentifier):
+                usages = [eku]
             if dual_use:
                 usages.append(ExtendedKeyUsageOID.CLIENT_AUTH)
             builder = builder.add_extension(x509.ExtendedKeyUsage(usages), critical=False)
@@ -82,6 +84,9 @@ not_ca_middle = certificate('not-ca-middle', root)
 for name, issuer, options in [
         ('valid', root, {}), ('intermediate-peer', middle, {}), ('untrusted', other_root, {}),
         ('no-eku', root, {'eku': False}),
+        ('unknown-eku', root, {'eku': x509.ObjectIdentifier('1.3.6.1.4.1.55555.1')}),
+        ('any-eku', root, {'eku': ExtendedKeyUsageOID.ANY_EXTENDED_KEY_USAGE}),
+        ('any-eku-wrong-ku', root, {'eku': ExtendedKeyUsageOID.ANY_EXTENDED_KEY_USAGE, 'tls_key_usage': False}),
         ('expired-no-eku', root, {'eku': False, 'start': -3, 'end': -2}),
         ('untrusted-no-eku', other_root, {'eku': False}),
         ('self-signed', None, {}), ('expired', root, {'start': -3, 'end': -2}),
@@ -99,29 +104,12 @@ for prefix in ['expired-middle', 'not-ca-middle', 'client-middle']:
 (run / 'empty.pem').write_text('not a certificate\n')
 
 # Provision a CA-issued native server certificate without copying live TLS keys.
-setup = run / 'certificate.js'
-setup.write_text('''
-var main = new File(system.ctrl_dir + "main.ini"); main.open("r");
-var password = main.iniGetValue(null, "password"); main.close();
-var ks, cert;
-if (argv[0] == "create") {
-    var key = new CryptContext(CryptContext.ALGO.RSA);
-    key.keysize = 256; key.label = "ssl_cert"; key.generate_key();
-    ks = new CryptKeyset(system.ctrl_dir + "ssl.cert", CryptKeyset.KEYOPT.CREATE);
-    ks.add_private_key(key, password); ks.close();
-    cert = new CryptCert(CryptCert.TYPE.CERTREQUEST);
-    cert.subjectpublickeyinfo = key; cert.commonname = "localhost"; cert.sign(key);
-    var f = new File(argv[1]); f.open("w"); f.write(cert.export_cert(CryptCert.FORMAT.TEXT_CERTIFICATE)); f.close();
-} else {
-    var f = new File(argv[1]); f.open("rb"); cert = new CryptCert(f.read()); f.close();
-    ks = new CryptKeyset(system.ctrl_dir + "ssl.cert"); ks.add_public_key(cert); ks.close();
-}
-''')
-subprocess.run(native(setup, 'create', run / 'native.csr'), check=True, timeout=30)
-csr = x509.load_pem_x509_csr((run / 'native.csr').read_bytes())
+certtool = source / 'certtool.js'
+csr_pem = subprocess.check_output(native(certtool, '--csr', '--domain', 'localhost'), timeout=30)
+csr = x509.load_pem_x509_csr(csr_pem)
 server_cert, _ = certificate('native', root, public_key=csr.public_key(), dual_use=True)
 (run / 'native.der').write_bytes(server_cert.public_bytes(serialization.Encoding.DER))
-subprocess.run(native(setup, 'import', run / 'native.der'), check=True, timeout=30)
+subprocess.run(native(certtool, '--import', run / 'native.der'), check=True, timeout=30)
 
 
 class Peer:
@@ -167,6 +155,9 @@ class Peer:
 cases = [
     ('trusted CA', 'valid.pem', 'valid.key', 'root.pem', True),
     ('trusted CA without optional EKU extension', 'no-eku.pem', 'no-eku.key', 'root.pem', True),
+    ('unknown-only extended usage', 'unknown-eku.pem', 'unknown-eku.key', 'root.pem', False),
+    ('anyExtendedKeyUsage', 'any-eku.pem', 'any-eku.key', 'root.pem', True),
+    ('anyExtendedKeyUsage with incompatible key usage', 'any-eku-wrong-ku.pem', 'any-eku-wrong-ku.key', 'root.pem', False),
     ('expired certificate without optional EKU', 'expired-no-eku.pem', 'expired-no-eku.key', 'root.pem', False),
     ('untrusted issuer without optional EKU', 'untrusted-no-eku.pem', 'untrusted-no-eku.key', 'root.pem', False),
     ('intermediate chain, root omitted by peer', 'intermediate-chain.pem', 'intermediate-peer.key', 'root.pem', True),
@@ -216,10 +207,17 @@ def receive_until(stream, marker, timeout=8):
 
 
 def accept_tls_api_test():
-    for mode in ['success', 'invalid', 'timeout', 'arguments', 'cancel', 'exit']:
+    modes = ['success', 'client-chain', 'blocking-client-chain', 'invalid', 'timeout', 'arguments', 'cancel', 'exit']
+    openssl = shutil.which('openssl')
+    if openssl:
+        modes.extend(['psk12', 'psk13'])
+    modes.extend(['socket-psk12', 'socket-psk13'])
+    client_chain = run / 'presented-client-chain.pem'
+    client_chain.write_bytes((run / 'client-only.pem').read_bytes() + (run / 'root.pem').read_bytes())
+    for mode in modes:
         port = free_port()
         ready = run / ('accept-' + mode + '.ready')
-        process = subprocess.Popen(native(source / 'tests/socket/accept-tls.sjs', port, mode, ready),
+        process = subprocess.Popen(native(source / 'tests/socket/accept-tls.sjs', port, mode.removeprefix('socket-'), ready),
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         try:
             deadline = time.monotonic() + 10
@@ -227,16 +225,32 @@ def accept_tls_api_test():
                 assert process.poll() is None, process.communicate()[0]
                 assert time.monotonic() < deadline, 'acceptTLS fixture did not start'
                 time.sleep(.02)
-            with socket.create_connection(('127.0.0.1', port), timeout=5) as raw:
-                if mode == 'success':
-                    context = ssl.create_default_context(cafile=run / 'root.pem')
-                    with context.wrap_socket(raw, server_hostname='localhost') as secure:
-                        receive_until(secure, b'TLS ready', timeout=5)
-                elif mode == 'invalid':
-                    raw.sendall(b'not a TLS record\r\n')
-                    raw.shutdown(socket.SHUT_WR)
+            if mode.startswith('socket-'):
+                client = subprocess.run(native(source / 'tests/socket/connect-tls.sjs', port, mode),
+                                        capture_output=True, text=True, timeout=12)
+                assert client.returncode == 0 and 'PASS: ' + mode in client.stdout, client.stdout + client.stderr
                 output, _ = process.communicate(timeout=10)
-            assert process.returncode == 0 and 'PASS: ' + mode in output, repr((mode, process.returncode, output))
+            elif mode in ('psk12', 'psk13'):
+                cmd = [openssl, 's_client', '-quiet', '-connect', f'127.0.0.1:{port}', '-psk_identity', 'node',
+                       '-psk', (bytes([0, 255, 129, 1]) + b'abcdefghijklmno').hex()]
+                cmd += (['-tls1_2', '-cipher', 'PSK-AES128-GCM-SHA256'] if mode == 'psk12'
+                        else ['-tls1_3', '-ciphersuites', 'TLS_AES_128_GCM_SHA256'])
+                peer = subprocess.run(cmd, input=b'', capture_output=True, timeout=10)
+                assert b'TLS ready' in peer.stdout, peer.stderr
+                output, _ = process.communicate(timeout=10)
+            else:
+                with socket.create_connection(('127.0.0.1', port), timeout=5) as raw:
+                    if mode in ('success', 'client-chain', 'blocking-client-chain'):
+                        context = ssl.create_default_context(cafile=run / 'root.pem')
+                        if mode != 'success':
+                            context.load_cert_chain(client_chain, run / 'client-only.key')
+                        with context.wrap_socket(raw, server_hostname='localhost') as secure:
+                            receive_until(secure, b'TLS ready', timeout=5)
+                    elif mode == 'invalid':
+                        raw.sendall(b'not a TLS record\r\n')
+                        raw.shutdown(socket.SHUT_WR)
+                    output, _ = process.communicate(timeout=10)
+            assert process.returncode == 0 and 'PASS: ' + mode.removeprefix('socket-') in output, repr((mode, process.returncode, output))
             print('PASS: native acceptTLS', mode, flush=True)
         finally:
             if process.poll() is None:
@@ -244,7 +258,30 @@ def accept_tls_api_test():
                 process.communicate(timeout=5)
 
 
+def connect_tls_trust_test():
+    bundle = run / 'outbound-trust.pem'
+    bundle.write_bytes((run / 'other-root.pem').read_bytes() + (run / 'root.pem').read_bytes())
+    for trust, certificate, name_check, accept in [
+            ('application', 'self-signed', True, True),
+            ('application', 'wrong-name', True, False),
+            ('application', 'wrong-name', False, True),
+            ('application', 'expired', False, False),
+            (bundle, 'valid', False, True),
+            (run / 'root.pem', 'wrong-name', False, False),
+            (run / 'root.pem', 'untrusted', False, False),
+            ('system', 'valid', False, False)]:
+        peer = Peer(certificate + '.pem', certificate + '.key')
+        mode = 'success' if accept else 'reject'
+        result = subprocess.run(native(source / 'tests/socket/connect-tls.sjs', peer.port, mode,
+                                       trust, 'check-name' if name_check else ''),
+                                capture_output=True, text=True, timeout=12)
+        assert result.returncode == 0 and 'PASS: ' + mode in result.stdout, result.stdout + result.stderr
+        assert peer.done.wait(12) and (b'TLS ready' in peer.received) == accept
+        print('PASS: Socket trust', Path(trust).name, certificate, name_check, flush=True)
+
+
 def connect_tls_api_test():
+    connect_tls_trust_test()
     for mode in ['success', 'client-auth', 'invalid', 'timeout', 'arguments', 'cancel', 'exit']:
         listener = socket.socket()
         listener.bind(('127.0.0.1', 0))
@@ -418,7 +455,7 @@ Class=1
                 with socket.create_connection(('127.0.0.1', plain), timeout=5) as leaf:
                     leaf.sendall(b'PASS leaf-test-password :TS\r\nSERVER leaf.test 1 :Legacy leaf\r\n')
                     receive_until(leaf, b'SERVER hub.test ')
-                # Native TLS server role serves the installed BBS ssl.cert.
+                # Native TLS server role serves the installed BBS TLS identity.
                 context = ssl.create_default_context(cafile=run / 'root.pem')
                 deadline = time.monotonic() + 12  # configured 10s handshake timeout + drain margin
                 while True:

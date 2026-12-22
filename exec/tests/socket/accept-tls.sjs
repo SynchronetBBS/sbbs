@@ -20,6 +20,34 @@ listener.once("read", function() {
 		print("PASS: arguments");
 		return;
 	}
+	var peerCert = mode === "client-chain" || mode === "blocking-client-chain";
+	var psk = mode === "psk12" || mode === "psk13";
+	if (peerCert)
+		accepted.tls_client_auth = true;
+	if (psk)
+		accepted.tls_psk = {node:"\x00\xff\x81\x01abcdefghijklmno"};
+	function verifySession(sock) {
+		if (!sock.ssl_session || !sock.ssl_server || !sock.is_connected)
+			throw new Error("TLS handshake did not establish the server session");
+		if (sock.tls_psk_id !== (psk ? "node" : undefined))
+			throw new Error("Incorrect TLS PSK identity");
+		if (peerCert) {
+			var cert = sock.tls_remote_cert;
+			if (!cert || cert.commonname !== "client-only")
+				throw new Error("Missing TLS client leaf");
+			cert.current_certificate = CryptCert.CURSOR.NEXT;
+			if (cert.commonname !== "root")
+				throw new Error("Missing TLS client issuer");
+		}
+		sock.send("TLS ready\r\n");
+	}
+	if (mode === "blocking-client-chain") {
+		accepted.ssl_server = true;
+		verifySession(accepted);
+		accepted.close();
+		print("PASS: " + mode);
+		return;
+	}
 	var began = system.timer, token = {value:mode};
 	if (!accepted.acceptTLS(function() {
 		calls++;
@@ -29,11 +57,8 @@ listener.once("read", function() {
 			throw new Error("TLS callback did not run asynchronously on its socket");
 		if (mode == "cancel" || mode == "exit")
 			throw new Error("Cancelled handshake invoked its callback");
-		if (mode == "success") {
-			if (!this.ssl_session || !this.ssl_server || !this.is_connected)
-				throw new Error("TLS handshake did not establish the server session");
-			this.send("TLS ready\r\n");
-		}
+		if (mode == "success" || peerCert || psk)
+			verifySession(this);
 		else if (this.ssl_session || this.is_connected)
 			throw new Error("Failed handshake retained a live socket");
 		if (mode == "timeout" && system.timer - began > 8)

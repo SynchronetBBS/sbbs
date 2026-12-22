@@ -26,7 +26,6 @@
 #include "ciolib.h"
 #include "git_hash.h"
 #include "git_branch.h"
-#include "cryptlib.h"
 #include "xpdatetime.h"
 #include "sbbs_ini.h"
 #include "ciolib.h"
@@ -403,10 +402,16 @@ void cfg_wizard(void)
 					stage = -1;
 					continue;
 				}
-				if (strcmp(saved_cfg.sys_pass, cfg.sys_pass) != 0)
-					reencrypt_keys(saved_cfg.sys_pass, cfg.sys_pass);
 				cfg.new_install = new_install;
-				save_main_cfg(&cfg);
+				if (strcmp(saved_cfg.sys_pass, cfg.sys_pass) != 0) {
+					char error[256];
+					if (!change_system_password(&cfg, saved_cfg.sys_pass, error, sizeof(error))) {
+						uifc.msg(error);
+						continue;
+					}
+					SAFECOPY(saved_cfg.sys_pass, cfg.sys_pass);
+				} else if (!save_main_cfg(&cfg))
+					continue;
 				save_msgs_cfg(&cfg);
 				break;
 		}
@@ -832,8 +837,6 @@ USAGE:
 		"Text File Sections",
 		NULL
 	};
-	i = cryptInit();
-	(void)i;
 	while (1) {
 		*cfg.filename = '\0';
 		uifc.helpbuf =
@@ -2699,7 +2702,6 @@ void bail(int code)
 	uifc.pop("Exiting");
 	uifc.bail();
 
-	cryptEnd();
 
 	for (int i = 0; i < (MAX_OPTS + 1); ++i)
 		free(opt[i]);

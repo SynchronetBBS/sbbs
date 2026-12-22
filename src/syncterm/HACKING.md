@@ -55,9 +55,7 @@ cd src/syncterm
 gmake
 ```
 
-A simple `gmake` from this directory builds everything including cryptlib.
-**Do NOT use `gmake -jN`** — parallel gmake builds fail unless cryptlib has
-already been built, and there is no way to test for that in advance.
+Run `gmake` from this directory to build SyncTERM and its dependencies.
 
 See the `COMPILING` file for cross-compilation options (MinGW, Emscripten),
 release build flags, and packaging.
@@ -81,7 +79,8 @@ Both gmake and CMake support the same set of feature toggles:
 | Option | Default | Effect |
 |--------|---------|--------|
 | `WITHOUT_OOII` | OFF | Disable Operation Overkill II terminal mode. OOII is a client-side renderer for a single BBS door game. Its embedded data (41 PCM audio samples, 63 ANSI art screens) adds ~11MB of source and significantly increases binary size. Set this to reduce build times and binary size if OOII support is not needed. |
-| `WITHOUT_CRYPTLIB` | OFF | Disable cryptlib. Removes SSH and TelnetS (TLS) support. Eliminates the cryptlib build dependency, which is the slowest part of a clean build. |
+| `WITHOUT_DEUCESSH` | OFF | Disable SSH and SFTP. |
+| `WITHOUT_CRYPTO` | OFF | Disable TLS and encrypted INI support. |
 | `WITHOUT_JPEG_XL` | OFF | Disable JPEG XL image decoding. Removes libjxl dependency. |
 | `WITHOUT_RETRO` | ON | Disable RetroArch/libretro backend. When enabled (`WITH_RETRO` for gmake), SyncTERM is built as a shared library instead of an executable. |
 
@@ -151,7 +150,7 @@ src/
   syncterm/       — this directory (the application)
   xpdev/          — cross-platform portability layer
 3rdp/
-  dist/           — cryptlib source archive and patches
+  dist/           — third-party source archives
 ```
 
 ## Source Tree Layout
@@ -168,8 +167,8 @@ src/
 | `conn_telnet.c` | ~400 | Telnet: IAC expand, rx/tx parse callbacks |
 | `telnet_io.c` | ~500 | Telnet protocol: option negotiation, subneg, NAWS |
 | `rlogin.c` | ~400 | RLogin, Raw, GHost protocol: I/O threads, handshake |
-| `ssh.c` | ~1100 | SSH via cryptlib: session, channels, SFTP key upload |
-| `telnets.c` | ~300 | TLS-wrapped telnet via cryptlib |
+| `ssh.c` | ~1100 | SSH via DeuceSSH: session, channels, SFTP key upload |
+| `telnets.c` | ~300 | TLS-wrapped telnet via xptls |
 | `conn_pty.c` | ~500 | Unix PTY shell (forkpty, termios) |
 | `conn_conpty.c` | ~300 | Windows ConPTY shell (UTF-8 transcoding) |
 | `modem.c` | ~400 | Serial/modem via comio library |
@@ -445,13 +444,12 @@ are active.
 
 ### SSH (ssh.c)
 
-Uses cryptlib for SSH sessions. Two I/O threads:
+Uses DeuceSSH for SSH sessions. Two I/O threads:
 
 - `ssh_input_thread`: Multiplexes SSH channel + SFTP channel data.
-  Reads from cryptlib session, dispatches to `conn_inbuf` or SFTP
+  Reads from the SSH session, dispatches to `conn_inbuf` or SFTP
   state machine.
-- `ssh_output_thread`: Reads `conn_outbuf`, pushes through cryptlib.
-  Protected by `ssh_mutex` for all cryptlib calls.
+- `ssh_output_thread`: Reads `conn_outbuf`, writes to the shell channel.
 
 **SFTP support**: Separate channel for public key upload. Background
 thread opens SFTP channel, uploads key file via `sftpc_*` API.
@@ -461,8 +459,8 @@ on mismatch or first connection.
 
 ### TelnetS (telnets.c)
 
-TLS-wrapped telnet via cryptlib. Same I/O thread pattern as plain
-telnet, with cryptlib session wrapping the socket.
+TLS-wrapped telnet via xptls. Same I/O thread pattern as plain
+telnet, with an xptls session wrapping the socket.
 
 ### RLogin / Raw / GHost (rlogin.c)
 

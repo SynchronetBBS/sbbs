@@ -3,7 +3,7 @@ Synchronet OpenID Connect provider
 
 This provider lets registered applications sign users in with a Synchronet
 account using the authorization code flow, S256 PKCE, and signed ID tokens. It needs
-HTTPS, SQLite in SSJS and jsexec, and Synchronet cryptlib support.
+HTTPS, SQLite in SSJS and jsexec, and the CryptKeyset signing API.
 
 Install
 -------
@@ -47,9 +47,14 @@ value. Clients configured with another issuer URL must switch to the
 primary URL and may need to re-link accounts.
 
 Init creates ctrl/oidc.sqlite. The provider generates its P-256 (ES256)
-and RSA (RS256) signing keys automatically in one cryptlib keyset,
-ctrl/oid.key. If the keyset or either default key is missing, the next
-request that needs signing keys creates only what is missing. The web
+and RSA (RS256) signing keys automatically in ctrl/oid.keys.
+An existing ctrl/oid.key is imported and archived as ctrl/oid.key.cryptlib.
+When web servers share ctrl/, stop OIDC requests and oidc-admin on all old
+hosts before starting the upgraded provider. Both versions use oid.key.lock
+during initialization, but after migration an old provider can recreate
+oid.key and publish different signing keys for the same issuer.
+If either default key is missing, the next request that needs signing keys
+creates only what is missing. The web
 server needs write access to ctrl/ for this. The key password comes from
 ctrl/main.ini.
 
@@ -102,7 +107,7 @@ callback URL and requested identity fields at each authorization. With
 prompt=none, a signed-out user gets login_required and a signed-in,
 eligible user gets consent_required. Denying approval returns access_denied.
 
-Back up ctrl/oidc.sqlite, ctrl/oid.key, data/user/####.oidc (each user's
+Back up ctrl/oidc.sqlite, ctrl/oid.keys, data/user/####.oidc (each user's
 subject identifier), and data/user/####.apps.sqlite for application owners.
 The numbered database holds the owner's registrations, callback URLs,
 secret digests and grants. Deleting or deactivating the owner disables
