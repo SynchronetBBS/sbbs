@@ -25,7 +25,10 @@ var db = new SQLite(dbpath);
 /* ---- Multi-process friendliness -------------------------------------- */
 /* The default busy_timeout (5s) handles brief contention. For high-
  * concurrency multi-process workloads, enable WAL mode once after
- * creating the database - readers don't block writers in WAL. */
+ * creating the database - readers don't block writers in WAL. Don't use
+ * WAL for a database that programs on more than one host open (e.g. on a
+ * file server shared by several BBS hosts): WAL coordinates through shared
+ * memory, which only works between programs on the same host. */
 db.exec("PRAGMA journal_mode = WAL");
 
 /* ---- Schema setup ---------------------------------------------------- */

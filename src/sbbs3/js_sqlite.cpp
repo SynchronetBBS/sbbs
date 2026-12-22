@@ -35,7 +35,10 @@ static const char js_sqlitestmt_desc[] = "Prepared SQL statement. Obtained from 
 	    "untrusted values into the SQL.";
 static const char js_sqlite_desc[] = "SQLite database connection. Use prepare()+bind() (or query()/run() with a "
 	    "params arg) to pass values into SQL safely; never concatenate values into "
-	    "SQL strings.";
+	    "SQL strings. For a database that programs on more than one host open (e.g. "
+	    "in a BBS installation shared over a file server), keep the default rollback "
+	    "journal: WAL mode (`PRAGMA journal_mode=WAL`) works only between programs on "
+	    "one host.";
 static const char js_sqlite_desc_ctor[] = "To open a database: `var db = new SQLite(`*`path`*` [, `*`mode`*`])`. Mode is \"r\", "
 	    "\"rw\", or \"rwc\" (default).";
 static const char js_sqlitetable_desc[] = "Table-scoped accessor obtained via `db.table.`*`name`*``. Schema (columns, primary key, "
