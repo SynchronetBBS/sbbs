@@ -162,7 +162,8 @@ static bool bind_listener(struct xpms_set *xpms_set, SOCKET sock, int type
 	/* Without retries, the caller reports the failure */
 	result = retry_bind(sock, addr, addrlen, retries, xpms_set->wait_secs, prot, terminated
 	                    , retries > 0 ? xpms_set->lprintf : NULL);
-	if (result == -1) {
+	/* Termination stops retry_bind() before bind(), leaving errno stale */
+	if (result == -1 && (terminated == NULL || !*terminated)) {
 		*bind_err = SOCKET_ERRNO;
 		SOCKET_STRERROR(bind_errstr, errstr_size);
 	}
@@ -378,6 +379,7 @@ static unsigned int add_sockets(struct xpms_set *xpms_set, int domain, int type,
 	char             err[SOCKET_STRERROR_BUFLEN];
 	SOCKET           sock;
 	bool             defer;
+	unsigned int     bind_retries;
 
 #ifndef _WIN32
 	struct addrinfo      dummy;
@@ -386,6 +388,7 @@ static unsigned int add_sockets(struct xpms_set *xpms_set, int domain, int type,
 
 	*deferred = 0;
 	defer = xpms_set->defer_failed_binds && xpms_set->retries > 0;
+	bind_retries = defer ? 0 : xpms_set->retries;
 #ifndef _WIN32
 	if (domain == AF_UNIX) {
 		memset(&dummy, 0, sizeof(dummy));
@@ -434,7 +437,7 @@ static unsigned int add_sockets(struct xpms_set *xpms_set, int domain, int type,
 		if (sock == INVALID_SOCKET)
 			continue;
 		if (bind_listener(xpms_set, sock, cur->ai_socktype, cur->ai_addr, cur->ai_addrlen, port, prot
-		                  , defer ? 0 : xpms_set->retries, terminated, bind_init, &bind_err, err, sizeof err)) {
+		                  , bind_retries, terminated, bind_init, &bind_err, err, sizeof err)) {
 			if (add_listener(xpms_set, sock, cur->ai_family, cur->ai_socktype, protocol, addr, port, prot, cbdata))
 				added++;
 			else
@@ -448,8 +451,8 @@ static unsigned int add_sockets(struct xpms_set *xpms_set, int domain, int type,
 			(*deferred)++;
 			continue;
 		}
-		/* Without defer, retry_bind() has logged the failure */
-		if (defer && bind_err != 0)
+		/* Only with retries has retry_bind() logged the failure (#1533) */
+		if (bind_retries == 0 && bind_err != 0)
 			log_bind_failure(xpms_set, prot, cur->ai_addr, cur->ai_addrlen, port, bind_err, err);
 		close_unlisted(xpms_set, sock);
 	}
