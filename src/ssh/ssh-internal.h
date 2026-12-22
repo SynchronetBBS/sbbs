@@ -542,6 +542,15 @@ struct dssh_session_s {
 	 * lifetime algorithm names, never packet bytes or credentials. */
 	const char *rx_stage;
 	const char *rx_detail;
+	/* A read can itself fail with TERMINATED, or return another error
+	 * after shutdown woke it. Classify it before publishing termination. */
+	enum { DSSH_RX_DEFAULT, DSSH_RX_FAILURE, DSSH_RX_SECONDARY } rx_diagnostic;
+	/* The packet engine owns pending slot diagnostics until release. */
+	int queued_tx_error;
+	const char *queued_tx_operation;
+	/* Shared with callers receiving the result of a terminal send. */
+	atomic_int tx_secondary_error;
+	atomic_bool local_shutdown;
 	void  (*unimplemented_cb)(uint32_t rejected_seq, void *cbdata);
 	void *unimplemented_cbdata;
 	void (*banner_cb)(const uint8_t *message, size_t message_len, const uint8_t *language, size_t language_len,
@@ -647,6 +656,17 @@ struct dssh_session_s {
 	bool        server_auth_user_bound;
 	bool        server_auth_service_accepted;
 };
+
+/* A cancelled or already diagnosed send can surface again at an outer
+ * operation boundary. Never infer cancellation from terminate alone. */
+static inline dssh_log_level
+dssh_tx_failure_level(struct dssh_session_s *sess, int error)
+{
+	int secondary = atomic_load(&sess->tx_secondary_error);
+	if (error == DSSH_ERROR_TERMINATED && (secondary != 0 || sess->local_shutdown))
+		return DSSH_LOG_DEBUG;
+	return secondary != 0 && error == secondary ? DSSH_LOG_DEBUG : DSSH_LOG_ERROR;
+}
 
 /* Record a failure without invoking the application inside a protocol step. */
 static inline int

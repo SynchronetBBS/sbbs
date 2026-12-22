@@ -368,7 +368,8 @@ run_case(size_t method, bool client, bool rekeying, enum failure_kind kind, int 
 		side->session = dssh_session_init(i == 0, 0);
 		valid = side->session != NULL
 		    && dssh_session_set_cbdata(side->session, side, side, side, &pair.io) == 0
-		    && dssh_session_set_log_cb(side->session, failure_log, side) == 0;
+		    && dssh_session_set_log_cb(side->session, failure_log, side) == 0
+		    && dssh_session_set_log_level(side->session, DSSH_LOG_DEBUG) == 0;
 		if (valid && i == 0)
 			valid = dssh_session_set_hostkey_verify_cb(side->session, dssh_test_accept_hostkey, NULL) == 0;
 	}

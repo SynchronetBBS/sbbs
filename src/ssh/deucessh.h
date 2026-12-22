@@ -70,10 +70,17 @@ DSSH_PUBLIC const char *dssh_crypto_backend_version(void) DSSH_ABI(dssh_crypto_b
 #define DSSH_LOG_MESSAGE_MAX  230
 #define DSSH_LOG_LANGUAGE_MAX 64
 
+/*
+ * Diagnostic severity, in order of increasing verbosity.  A session
+ * delivers records at the selected level and all more severe levels.
+ * Use level to filter diagnostics and the API result to determine the
+ * outcome of an operation.  A single operation can produce several
+ * records, and some errors are reported only by the return value.
+ */
 typedef enum {
-	DSSH_LOG_ERROR,
-	DSSH_LOG_WARNING,
-	DSSH_LOG_DEBUG
+	DSSH_LOG_ERROR,   /* Unexpected operation failure or API misuse */
+	DSSH_LOG_WARNING, /* Abnormal condition handled while continuing */
+	DSSH_LOG_DEBUG    /* Normal activity, expected outcomes and context */
 } dssh_log_level;
 
 typedef enum {
@@ -107,6 +114,11 @@ struct dssh_log_record {
  * The callback can run on an API caller, demux, or sender thread, and
  * callbacks for one session may overlap.  It MUST NOT call a dssh_*
  * function on the same session.
+ *
+ * A peer disconnect with reason DSSH_DISCONNECT_BY_APPLICATION and
+ * session termination summaries use DSSH_LOG_DEBUG. Other peer disconnects
+ * use DSSH_LOG_ERROR. A failed operation can have its own error record.
+ * The threshold does not affect dssh_session_get_disconnect_reason().
  *
  * Returning DSSH_LOG_LOCAL_ONLY keeps the record local.  The two
  * DSSH_LOG_SEND_DEBUG values request best-effort forwarding to the peer;

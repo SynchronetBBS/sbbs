@@ -3982,13 +3982,15 @@ demux_thread_func(void *arg)
 	while (!sess->terminate) {
 		sess->rx_stage = "packet receive";
 		sess->rx_detail = NULL;
+		sess->rx_diagnostic = DSSH_RX_DEFAULT;
 		int res = recv_packet(sess, &msg_type, &payload, &payload_len);
 
 		if (res < 0) {
-			if (res == DSSH_ERROR_TERMINATED)
+			/* A failed read can itself return TERMINATED. The receiver
+			 * records whether shutdown was already in progress. */
+			if (res == DSSH_ERROR_TERMINATED && sess->rx_diagnostic != DSSH_RX_FAILURE
+			    && sess->rx_detail == NULL)
 				break;
-
-			/* Other errors -- terminate */
 			dssh_log_rx_failure(sess, "Connection demultiplexer", res);
 			session_set_terminate(sess);
 			dssh_log_termination(sess, res, sess->rx_stage);
@@ -4008,12 +4010,13 @@ demux_thread_func(void *arg)
 		/* Parse errors from malformed peer messages are
 		 * non-fatal -- skip the packet.  I/O and serialize
 		 * errors mean the connection is broken. */
-		if (dres == DSSH_ERROR_PARSE) {
+		if (dres == DSSH_ERROR_PARSE && !sess->terminate) {
 			DSSH_LOGF(sess, DSSH_LOG_WARNING, dres, "Malformed %s ignored (type %d, %zu bytes)",
 			    connection_message_name(msg_type), msg_type, payload_len);
 		}
 		else if (dres < 0) {
-			DSSH_LOGF(sess, DSSH_LOG_ERROR, dres, "Connection dispatch of %s (type %d, %zu bytes) failed: %s",
+			dssh_log_level level = dssh_tx_failure_level(sess, dres);
+			DSSH_LOGF(sess, level, dres, "Connection dispatch of %s (type %d, %zu bytes) failed: %s",
 			    connection_message_name(msg_type), msg_type, payload_len, dssh_strerror(dres));
 			session_set_terminate(sess);
 			dssh_log_termination(sess, dres, connection_message_name(msg_type));
@@ -4198,6 +4201,8 @@ dssh_session_stop(struct dssh_session_s *sess)
 		return;
 	if (!session_lifecycle_begin(sess))
 		return;
+	if (sess->conn_initialized && !sess->terminate)
+		sess->local_shutdown = true;
 	session_stop_inner(sess);
 	atomic_store_explicit(&sess->lifecycle_busy, false, memory_order_release);
 }
@@ -5642,7 +5647,8 @@ send_stream_packet(struct dssh_channel_s *ch, int stream, size_t len)
 	tx_release_stream_packet(sess, retry);
 	if (fatal) {
 		uintmax_t channel = ch->local_id;
-		DSSH_LOGF(sess, DSSH_LOG_ERROR, ret, "Stream %s transmission on local channel %ju failed: %s",
+		dssh_log_level level = dssh_tx_failure_level(sess, ret);
+		DSSH_LOGF(sess, level, ret, "Stream %s transmission on local channel %ju failed: %s",
 		    eof ? "EOF" : "data", channel, dssh_strerror(ret));
 	}
 	if (reclaim && queue_stream_resize(ch) < 0)

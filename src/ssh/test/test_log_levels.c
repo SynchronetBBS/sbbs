@@ -1,0 +1,413 @@
+/* Observe whole diagnostic sequences, including synchronous cleanup and
+ * concurrent shutdown, with one scripted packet or I/O result per session. */
+#include <stdatomic.h>
+#include <threads.h>
+
+#include "dssh_test.h"
+#include "dssh_test_internal.h"
+#include "dssh_test_alloc.h"
+#include "dssh_test_wait.h"
+#include "deucessh-auth.h"
+#include "deucessh-algorithms.h"
+#include "ssh-trans.h"
+
+struct observation {
+	dssh_log_level level;
+	dssh_log_source source;
+	int error;
+	uint32_t reason;
+	char text[DSSH_LOG_MESSAGE_MAX + 1];
+	char language[DSSH_LOG_LANGUAGE_MAX + 1];
+};
+
+struct fixture {
+	dssh_session session;
+	uint8_t packet[48];
+	size_t offset;
+	int rx_error;
+	int tx_error;
+	bool block_rx;
+	bool block_tx;
+	atomic_bool entered;
+	atomic_uint count;
+	struct observation records[16];
+};
+
+static dssh_log_action
+capture(const struct dssh_log_record *record, void *data)
+{
+	struct fixture *f = data;
+	/* Each caller owns one slot. Only read them after all workers join. */
+	unsigned i = atomic_fetch_add(&f->count, 1);
+	if (i >= sizeof(f->records) / sizeof(f->records[0]))
+		return DSSH_LOG_LOCAL_ONLY;
+	struct observation *o = &f->records[i];
+	o->level = record->level;
+	o->source = record->source;
+	o->error = record->error_code;
+	o->reason = record->ssh_reason_code;
+	if (record->message_len && record->message_len < sizeof(o->text))
+		memcpy(o->text, record->message, record->message_len);
+	if (record->language_len && record->language_len < sizeof(o->language))
+		memcpy(o->language, record->language, record->language_len);
+	return DSSH_LOG_LOCAL_ONLY;
+}
+
+static int
+transmit(uint8_t *bytes, size_t length, dssh_session sess, void *data)
+{
+	struct fixture *f = data;
+	(void)bytes;
+	(void)length;
+	if (f->block_tx) {
+		atomic_store(&f->entered, true);
+		if (!dssh_test_wait_bool(&sess->terminate, true))
+			return DSSH_ERROR_INIT;
+	}
+	return f->tx_error;
+}
+
+static int
+transmit_batch(const struct dssh_tx_iov *iov, size_t count, dssh_session sess, void *data)
+{
+	(void)iov;
+	(void)sess;
+	struct fixture *f = data;
+	return count == 2 ? f->tx_error : DSSH_ERROR_INVALID;
+}
+
+static int
+receive(uint8_t *bytes, size_t length, dssh_session sess, void *data)
+{
+	struct fixture *f = data;
+	if (f->block_rx) {
+		atomic_store(&f->entered, true);
+		if (!dssh_test_wait_bool(&sess->terminate, true))
+			return DSSH_ERROR_INIT;
+	}
+	if (f->rx_error != 0)
+		return f->rx_error;
+	if (length > sizeof(f->packet) - f->offset)
+		return DSSH_ERROR_INIT;
+	memcpy(bytes, f->packet + f->offset, length);
+	f->offset += length;
+	return 0;
+}
+
+static bool
+setup_mode(struct fixture *f, bool client, dssh_log_level level, bool gather)
+{
+	*f = (struct fixture){0};
+	atomic_init(&f->entered, false);
+	atomic_init(&f->count, 0);
+	dssh_test_reset_global_config();
+	if (dssh_transport_set_callbacks(transmit, receive, NULL, NULL) != 0
+	    || (gather && dssh_transport_set_tx_gather(transmit_batch) != 0)
+	    || dssh_register_none_comp() != 0)
+		return false;
+	f->session = dssh_session_init(client, 0);
+	return f->session != NULL && dssh_session_set_cbdata(f->session, f, f, f, f) == 0
+	    && dssh_session_set_log_cb(f->session, capture, f) == 0
+	    && (level == DSSH_LOG_ERROR || dssh_session_set_log_level(f->session, level) == 0);
+}
+
+static bool
+setup(struct fixture *f, bool client, dssh_log_level level)
+{
+	return setup_mode(f, client, level, false);
+}
+
+static bool
+finish(struct fixture *f, dssh_log_level threshold, int error, const char *detail)
+{
+	dssh_session_cleanup(f->session);
+	dssh_test_reset_global_config();
+	unsigned count = atomic_load(&f->count);
+	if (count > sizeof(f->records) / sizeof(f->records[0]))
+		return false;
+	unsigned errors = 0;
+	unsigned summaries = 0;
+	for (unsigned i = 0; i < count; i++) {
+		struct observation *o = &f->records[i];
+		if (o->level > threshold || o->level == DSSH_LOG_WARNING)
+			return false;
+		if (o->level == DSSH_LOG_ERROR) {
+			errors++;
+			if (o->error != error || detail == NULL || strstr(o->text, detail) == NULL) {
+				fprintf(stderr, "Unexpected error %d: %s\n", o->error, o->text);
+				return false;
+			}
+		}
+		if (o->source == DSSH_LOG_SOURCE_LIBRARY && o->level == DSSH_LOG_DEBUG
+		    && strncmp(o->text, "Session ", 8) == 0)
+			summaries++;
+	}
+	return errors == (error != 0 ? 1U : 0U) && summaries == (threshold == DSSH_LOG_DEBUG ? 1U : 0U);
+}
+
+static void
+peer_disconnect(struct fixture *f, uint8_t reason)
+{
+	/* 32-byte packet, seven padding bytes, description and language. */
+	uint8_t packet[32] = {0,0,0,28,7,SSH_MSG_DISCONNECT,0,0,0,reason,
+	    0,0,0,5,'h','e','l','l','o',0,0,0,2,'e','n'};
+	memcpy(f->packet, packet, sizeof(packet));
+}
+
+static int
+test_disconnect_levels(void)
+{
+	const dssh_log_level levels[] = {DSSH_LOG_ERROR, DSSH_LOG_WARNING, DSSH_LOG_DEBUG};
+	struct fixture f;
+	for (size_t i = 0; i < sizeof(levels) / sizeof(levels[0]); i++) {
+		dssh_log_level level = levels[i];
+		ASSERT_TRUE(setup(&f, false, level));
+		peer_disconnect(&f, SSH_DISCONNECT_BY_APPLICATION);
+		ASSERT_EQ(demux_thread_func(f.session), 0);
+		ASSERT_EQ(dssh_session_get_disconnect_reason(f.session), SSH_DISCONNECT_BY_APPLICATION);
+		ASSERT_TRUE(finish(&f, level, 0, NULL));
+		unsigned peers = 0;
+		for (unsigned j = 0; j < atomic_load(&f.count); j++) {
+			const struct observation *o = &f.records[j];
+			if (o->source == DSSH_LOG_SOURCE_PEER_DISCONNECT) {
+				peers++;
+				ASSERT_EQ(o->level, DSSH_LOG_DEBUG);
+				ASSERT_EQ(o->reason, SSH_DISCONNECT_BY_APPLICATION);
+				ASSERT_EQ(o->error, DSSH_ERROR_TERMINATED);
+				ASSERT_STR_EQ(o->text, "hello");
+				ASSERT_STR_EQ(o->language, "en");
+			}
+		}
+		ASSERT_EQ(peers, level == DSSH_LOG_DEBUG ? 1 : 0);
+
+		ASSERT_TRUE(setup(&f, false, level));
+		ASSERT_EQ(dssh_transport_disconnect(f.session, SSH_DISCONNECT_BY_APPLICATION, "done"), 0);
+		ASSERT_TRUE(finish(&f, level, 0, NULL));
+		if (level == DSSH_LOG_DEBUG) {
+			unsigned count = atomic_load(&f.count);
+			ASSERT_TRUE(count > 0);
+			ASSERT_STR_EQ(f.records[count - 1].text, "Session was already marked for termination");
+		}
+	}
+
+	ASSERT_TRUE(setup(&f, false, DSSH_LOG_DEBUG));
+	peer_disconnect(&f, SSH_DISCONNECT_PROTOCOL_ERROR);
+	ASSERT_EQ(demux_thread_func(f.session), 0);
+	ASSERT_TRUE(finish(&f, DSSH_LOG_DEBUG, DSSH_ERROR_TERMINATED, "hello"));
+	bool protocol = false;
+	for (unsigned i = 0; i < atomic_load(&f.count); i++) {
+		const struct observation *o = &f.records[i];
+		if (o->source == DSSH_LOG_SOURCE_PEER_DISCONNECT && o->reason == SSH_DISCONNECT_PROTOCOL_ERROR)
+			protocol = true;
+	}
+	ASSERT_TRUE(protocol);
+
+	ASSERT_TRUE(setup(&f, false, DSSH_LOG_DEBUG));
+	peer_disconnect(&f, SSH_DISCONNECT_BY_APPLICATION);
+	f.packet[22] = 3;
+	ASSERT_EQ(demux_thread_func(f.session), 0);
+	ASSERT_EQ(dssh_session_get_disconnect_reason(f.session), 0);
+	ASSERT_TRUE(finish(&f, DSSH_LOG_DEBUG, DSSH_ERROR_PARSE, "Malformed SSH_MSG_DISCONNECT"));
+
+	ASSERT_TRUE(setup(&f, false, DSSH_LOG_DEBUG));
+	f.session->trans.rekey_in_progress = true;
+	peer_disconnect(&f, SSH_DISCONNECT_BY_APPLICATION);
+	ASSERT_EQ(demux_thread_func(f.session), 0);
+	ASSERT_TRUE(finish(&f, DSSH_LOG_DEBUG, DSSH_ERROR_TERMINATED, "Connection demultiplexer"));
+
+	ASSERT_TRUE(setup(&f, true, DSSH_LOG_DEBUG));
+	peer_disconnect(&f, SSH_DISCONNECT_BY_APPLICATION);
+	f.session->handshake_complete = true;
+	ASSERT_ERR(dssh_auth_begin(f.session, "user"), DSSH_ERROR_TERMINATED);
+	ASSERT_TRUE(finish(&f, DSSH_LOG_DEBUG, DSSH_ERROR_TERMINATED, "Client authentication"));
+	return TEST_PASS;
+}
+
+static int
+queue_reply(void *data)
+{
+	dssh_session sess = data;
+	uint8_t reply = SSH_MSG_REQUEST_FAILURE;
+	return send_to_slot(sess, &sess->trans.global_reply_slot, &reply, 1);
+}
+
+static int
+test_operation_errors(void)
+{
+	struct fixture f;
+	ASSERT_TRUE(setup(&f, false, DSSH_LOG_DEBUG));
+	f.tx_error = DSSH_ERROR_INIT;
+	ASSERT_ERR(dssh_transport_disconnect(f.session, SSH_DISCONNECT_BY_APPLICATION, "done"), DSSH_ERROR_INIT);
+	ASSERT_TRUE(finish(&f, DSSH_LOG_DEBUG, DSSH_ERROR_INIT, "SSH_MSG_DISCONNECT"));
+
+	ASSERT_TRUE(setup(&f, false, DSSH_LOG_DEBUG));
+	f.packet[3] = 12;
+	f.packet[4] = 10;
+	f.packet[5] = SSH_MSG_DEBUG;
+	ASSERT_EQ(demux_thread_func(f.session), 0);
+	ASSERT_TRUE(finish(&f, DSSH_LOG_DEBUG, DSSH_ERROR_PARSE, "Malformed SSH_MSG_DEBUG"));
+
+	ASSERT_TRUE(setup(&f, false, DSSH_LOG_DEBUG));
+	f.packet[3] = 12;
+	f.packet[4] = 10;
+	f.packet[5] = 200;
+	f.tx_error = DSSH_ERROR_PARSE;
+	ASSERT_EQ(demux_thread_func(f.session), 0);
+	ASSERT_TRUE(finish(&f, DSSH_LOG_DEBUG, DSSH_ERROR_PARSE, "dispatch"));
+
+	for (int gather = 0; gather < 2; gather++) {
+		ASSERT_TRUE(setup_mode(&f, false, DSSH_LOG_DEBUG, gather != 0));
+		f.tx_error = DSSH_ERROR_INIT;
+		dssh_session sess = f.session;
+		ASSERT_EQ(alloc_tx_slot(&sess->trans.global_reply_slot, 1, 8, 0), 0);
+		ASSERT_EQ(tx_acquire(sess, SSH_MSG_IGNORE), 0);
+		thrd_t thread;
+		ASSERT_EQ(thrd_create(&thread, queue_reply, sess), thrd_success);
+		int result;
+		if (thrd_join(thread, &result) != thrd_success)
+			abort();
+		ASSERT_EQ(result, 0);
+		ASSERT_TRUE(sess->trans.global_reply_slot.ready);
+		if (gather) {
+			sess->trans.tx_packet[9] = SSH_MSG_IGNORE;
+			ASSERT_ERR(send_commit(sess, 1, NULL), DSSH_ERROR_INIT);
+			ASSERT_TRUE(finish(&f, DSSH_LOG_DEBUG, DSSH_ERROR_INIT, "queued control packet batch"));
+		}
+		else {
+			ASSERT_ERR(tx_unlock_with_result(sess, 0), DSSH_ERROR_TERMINATED);
+			ASSERT_TRUE(finish(&f, DSSH_LOG_DEBUG, DSSH_ERROR_INIT, "queued global request reply"));
+		}
+	}
+	return TEST_PASS;
+}
+
+static int
+cancel_session(void *data)
+{
+	struct fixture *f = data;
+	return dssh_test_wait_bool(&f->entered, true) && dssh_session_terminate(f->session) ? 0 : 1;
+}
+
+static int
+test_cancellation(void)
+{
+	struct fixture f;
+	const int results[] = {DSSH_ERROR_TERMINATED, DSSH_ERROR_TIMEOUT};
+	for (size_t i = 0; i < sizeof(results) / sizeof(results[0]); i++) {
+		ASSERT_TRUE(setup(&f, false, DSSH_LOG_DEBUG));
+		f.rx_error = results[i];
+		ASSERT_EQ(demux_thread_func(f.session), 0);
+		ASSERT_TRUE(finish(&f, DSSH_LOG_DEBUG, results[i], "reading the first packet block"));
+		for (int mode = 0; mode < 3; mode++) {
+			ASSERT_TRUE(setup(&f, false, DSSH_LOG_DEBUG));
+			f.block_tx = mode == 2;
+			f.block_rx = !f.block_tx;
+			f.tx_error = f.block_tx ? results[i] : 0;
+			f.rx_error = results[i];
+			thrd_t thread;
+			ASSERT_EQ(thrd_create(&thread, cancel_session, &f), thrd_success);
+			int ret;
+			if (mode == 0)
+				ret = demux_thread_func(f.session);
+			else if (mode == 1)
+				ret = dssh_transport_handshake(f.session);
+			else
+				ret = dssh_transport_disconnect(f.session, SSH_DISCONNECT_BY_APPLICATION, "done");
+			int cancelled;
+			if (thrd_join(thread, &cancelled) != thrd_success)
+				abort();
+			ASSERT_EQ(cancelled, 0);
+			ASSERT_EQ(ret, mode == 0 ? 0 : results[i]);
+			ASSERT_TRUE(finish(&f, DSSH_LOG_DEBUG, 0, NULL));
+		}
+	}
+	return TEST_PASS;
+}
+
+static int
+deny(const uint8_t *user, size_t length, void *data)
+{
+	(void)user;
+	(void)length;
+	(void)data;
+	return DSSH_AUTH_DISCONNECT;
+}
+
+struct request_state {
+	struct dssh_auth_server_cbs *callbacks;
+	int result;
+};
+
+static int
+request(const uint8_t *user, size_t length, const uint8_t *method, size_t method_len,
+    bool changed, void *data)
+{
+	(void)user;
+	(void)length;
+	(void)method;
+	(void)method_len;
+	(void)changed;
+	struct request_state *state = data;
+	if (state->result == 0)
+		state->callbacks->methods_str = NULL;
+	return state->result;
+}
+
+static int
+test_auth_diagnostics(void)
+{
+	static const uint8_t packet[48] = {0,0,0,44,11,SSH_MSG_USERAUTH_REQUEST,
+	    0,0,0,1,'x',0,0,0,14,'s','s','h','-','c','o','n','n','e','c','t','i','o','n',
+	    0,0,0,4,'n','o','n','e'};
+	static const struct {
+		bool allocation_failure;
+		int send_error;
+		bool change_methods;
+		int request_result;
+		int error;
+		const char *detail;
+	} cases[] = {
+		{false, 0, false, 0, 0, NULL},
+		{false, DSSH_ERROR_INIT, false, 0, DSSH_ERROR_INIT, "sending SSH_MSG_DISCONNECT"},
+		{true, 0, false, 0, DSSH_ERROR_ALLOC, "identity storage"},
+		{false, 0, true, 0, DSSH_ERROR_INVALID, "method list"},
+		{false, 0, false, 1, DSSH_ERROR_INVALID, "positive status"},
+		{false, 0, false, DSSH_ERROR_TIMEOUT, DSSH_ERROR_TIMEOUT, "request callback"},
+	};
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		struct fixture f;
+		ASSERT_TRUE(setup(&f, false, DSSH_LOG_DEBUG));
+		memcpy(f.packet, packet, sizeof(packet));
+		f.session->handshake_complete = true;
+		f.session->server_auth_service_accepted = true;
+		struct dssh_auth_server_cbs callbacks = {.methods_str = "password", .none_cb = deny};
+		f.tx_error = cases[i].send_error;
+		if (cases[i].allocation_failure)
+			dssh_test_alloc_fail_after(0);
+		struct request_state state = {&callbacks, cases[i].request_result};
+		if (cases[i].change_methods || cases[i].request_result != 0) {
+			callbacks.request_cb = request;
+			callbacks.cbdata = &state;
+		}
+		int ret = dssh_auth_server(f.session, &callbacks, NULL, NULL);
+		dssh_test_alloc_reset();
+		ASSERT_ERR(ret, DSSH_ERROR_TERMINATED);
+		ASSERT_TRUE(finish(&f, DSSH_LOG_DEBUG, cases[i].error, cases[i].detail));
+	}
+	return TEST_PASS;
+}
+
+void
+dssh_test_failure_cleanup(void)
+{
+	dssh_test_alloc_reset();
+}
+
+static struct dssh_test_entry tests[] = {
+	{"log/disconnect", test_disconnect_levels},
+	{"log/operation", test_operation_errors},
+	{"log/cancellation", test_cancellation},
+	{"log/auth", test_auth_diagnostics},
+};
+
+DSSH_TEST_MAIN(tests)

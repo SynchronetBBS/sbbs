@@ -1206,6 +1206,7 @@ test_disconnect_sets_terminate(void)
 	dssh_session_set_cbdata(server, &io, &io, &io, &io);
 	test_log_peer_count = 0;
 	ASSERT_OK(dssh_session_set_log_cb(server, test_transport_log_cb, NULL));
+	ASSERT_OK(dssh_session_set_log_level(server, DSSH_LOG_DEBUG));
 
 	ASSERT_FALSE(dssh_session_is_terminated(server));
 

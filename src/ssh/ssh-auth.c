@@ -550,6 +550,18 @@ flush_pending_banner(struct dssh_session_s *sess)
  * negative DSSH_ERROR_* code.
  * ================================================================ */
 
+/* A deliberate rejection ends authentication normally. A failure sending
+ * the rejection is still an operation error, even if it returns TERMINATED. */
+static int
+auth_policy_disconnect(struct dssh_session_s *sess)
+{
+	int ret = transport_disconnect_inner(sess, SSH_DISCONNECT_BY_APPLICATION, "authentication rejected");
+	if (ret < 0)
+		return dssh_rx_error(sess, ret, "sending SSH_MSG_DISCONNECT for authentication rejection");
+	sess->rx_diagnostic = DSSH_RX_SECONDARY;
+	return dssh_rx_error(sess, DSSH_ERROR_TERMINATED, "authentication rejected by application");
+}
+
 /*
  * Handle "none" authentication method.
  */
@@ -564,10 +576,8 @@ handle_auth_none(struct dssh_session_s *sess, const struct dssh_auth_server_cbs 
 		auth_res = cbs->none_cb(user, user_len, cbs->cbdata);
 	if (!auth_result_valid(auth_res, DSSH_AUTH_SUCCESS))
 		return dssh_rx_error(sess, DSSH_ERROR_INVALID, "authentication callback returned an invalid status");
-	if (auth_res == DSSH_AUTH_DISCONNECT) {
-		return transport_disconnect_result(sess, SSH_DISCONNECT_BY_APPLICATION,
-		    "authentication rejected", DSSH_ERROR_TERMINATED);
-	}
+	if (auth_res == DSSH_AUTH_DISCONNECT)
+		return auth_policy_disconnect(sess);
 	if (auth_res == DSSH_AUTH_SUCCESS) {
 		res = send_auth_success(sess);
 		if (res < 0)
@@ -617,8 +627,7 @@ password_dispatch(struct dssh_session_s *sess, const struct dssh_auth_server_cbs
 	/* Unused prompt results remain producer-owned on every auth outcome. */
 	dssh_result_release(&prompt->lease);
 	if (auth_res == DSSH_AUTH_DISCONNECT)
-		return transport_disconnect_result(sess, SSH_DISCONNECT_BY_APPLICATION,
-		    "authentication rejected", DSSH_ERROR_TERMINATED);
+		return auth_policy_disconnect(sess);
 	if (auth_res == DSSH_AUTH_SUCCESS) {
 		res = send_auth_success(sess);
 		if (res < 0)
@@ -765,8 +774,7 @@ handle_auth_kbi_run(struct dssh_session_s *sess, const struct dssh_auth_server_c
 		}
 		if (auth_res == DSSH_AUTH_DISCONNECT) {
 			dssh_result_release(&challenge.lease);
-			return transport_disconnect_result(sess, SSH_DISCONNECT_BY_APPLICATION,
-			    "authentication rejected", DSSH_ERROR_TERMINATED);
+			return auth_policy_disconnect(sess);
 		}
 		if (auth_res == DSSH_AUTH_SUCCESS) {
 			dssh_result_release(&challenge.lease);
@@ -919,8 +927,7 @@ handle_auth_publickey(struct dssh_session_s *sess, const struct dssh_auth_server
 		if (!auth_result_valid(auth_res, DSSH_AUTH_SUCCESS))
 			return dssh_rx_error(sess, DSSH_ERROR_INVALID, "publickey probe callback returned an invalid status");
 		if (auth_res == DSSH_AUTH_DISCONNECT)
-			return transport_disconnect_result(sess, SSH_DISCONNECT_BY_APPLICATION,
-			    "authentication rejected", DSSH_ERROR_TERMINATED);
+			return auth_policy_disconnect(sess);
 		if (auth_res == DSSH_AUTH_SUCCESS)
 			res = send_pk_ok(sess, algo_name, algo_len, pk_blob, pk_len);
 		else
@@ -967,10 +974,8 @@ handle_auth_publickey(struct dssh_session_s *sess, const struct dssh_auth_server
 	if (!auth_result_valid(auth_res, DSSH_AUTH_SUCCESS))
 		return dssh_rx_error(sess, DSSH_ERROR_INVALID, "authentication callback returned an invalid status");
 
-	if (auth_res == DSSH_AUTH_DISCONNECT) {
-		return transport_disconnect_result(sess, SSH_DISCONNECT_BY_APPLICATION,
-		    "authentication rejected", DSSH_ERROR_TERMINATED);
-	}
+	if (auth_res == DSSH_AUTH_DISCONNECT)
+		return auth_policy_disconnect(sess);
 	if (auth_res == DSSH_AUTH_SUCCESS) {
 		res = send_auth_success(sess);
 		if (res < 0)
@@ -1047,14 +1052,14 @@ auth_server_request_begin(struct dssh_session_s *sess, const struct dssh_auth_se
 	}
 	if (user_len > sess->trans.packet_buf_sz) {
 		session_set_terminate(sess);
-		return DSSH_ERROR_TERMINATED;
+		return dssh_rx_error(sess, DSSH_ERROR_TOOLONG, "authentication identity exceeds packet capacity");
 	}
 	size_t needed = user_len > 0 ? user_len : 1;
 	if (needed > sess->server_auth_user_capacity) {
 		uint8_t *storage = realloc(sess->server_auth_user, needed);
 		if (storage == NULL) {
 			session_set_terminate(sess);
-			return DSSH_ERROR_TERMINATED;
+			return dssh_rx_error(sess, DSSH_ERROR_ALLOC, "allocating authentication identity storage");
 		}
 		sess->server_auth_user = storage;
 		sess->server_auth_user_capacity = needed;
@@ -1072,19 +1077,16 @@ auth_server_request_begin(struct dssh_session_s *sess, const struct dssh_auth_se
 		if (sess->terminate)
 			return DSSH_ERROR_TERMINATED;
 		if (ret != 0) {
-			sess->rx_detail = "request callback rejected authentication";
+			sess->rx_detail = ret > 0 ? "request callback returned an invalid positive status"
+			    : "request callback rejected authentication";
 			return transport_disconnect_result(sess, SSH_DISCONNECT_BY_APPLICATION,
-			    "authentication request rejected", DSSH_ERROR_TERMINATED);
+			    "authentication request rejected", ret > 0 ? DSSH_ERROR_INVALID : ret);
 		}
 	}
-	if (cbs->methods_str == NULL) {
-		session_set_terminate(sess);
-		return DSSH_ERROR_TERMINATED;
-	}
 	const uint8_t *methods = (const uint8_t *)cbs->methods_str;
-	if (!auth_methods_valid(methods, strlen(cbs->methods_str))) {
+	if (methods == NULL || !auth_methods_valid(methods, strlen(cbs->methods_str))) {
 		session_set_terminate(sess);
-		return DSSH_ERROR_TERMINATED;
+		return dssh_rx_error(sess, DSSH_ERROR_INVALID, "invalid authentication method list after request callback");
 	}
 	return 0;
 }
@@ -1271,6 +1273,7 @@ auth_entry_check(struct dssh_session_s *sess, bool client, const char *stage)
 		return DSSH_ERROR_INVALID;
 	sess->rx_stage = stage;
 	sess->rx_detail = NULL;
+	sess->rx_diagnostic = DSSH_RX_DEFAULT;
 	return 0;
 }
 

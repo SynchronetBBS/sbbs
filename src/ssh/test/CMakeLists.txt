@@ -1571,6 +1571,10 @@ endif()
 # Tier 2: Layer tests (need mock I/O) — one process per variant
 # ================================================================
 
+dssh_add_test(log_levels test_log_levels.c)
+dssh_add_output_test(dssh_log_levels dssh_test_log_levels "4 tests: 4 passed, 0 failed, 0 skipped")
+set_tests_properties(dssh_log_levels PROPERTIES TIMEOUT 60)
+
 dssh_add_test(transport test_transport.c)
 dssh_add_test(kex_failure test_kex_failure.c)
 target_link_libraries(dssh_test_kex_failure PRIVATE dssh_mock_io)

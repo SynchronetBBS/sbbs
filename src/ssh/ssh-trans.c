@@ -348,6 +348,7 @@ version_rx(struct dssh_session_s *sess)
 		received = 0;
 		res = call_rx_line(sess, sess->trans.rx_packet, sess->trans.packet_buf_sz - 1, &received);
 		if (res < 0) {
+			sess->rx_diagnostic = sess->terminate ? DSSH_RX_SECONDARY : DSSH_RX_FAILURE;
 			if (sess->rx_detail == NULL)
 				sess->rx_detail = "failed to read a peer identification or preamble line";
 			session_set_terminate(sess);
@@ -417,6 +418,7 @@ version_tx(struct dssh_session_s *sess)
 	sz += 2;
 	res = call_io(sess, gconf.tx, sess->trans.tx_packet, sz, sess->tx_cbdata);
 	if (res < 0) {
+		sess->rx_diagnostic = sess->terminate ? DSSH_RX_SECONDARY : DSSH_RX_FAILURE;
 		session_set_terminate(sess);
 		return dssh_rx_error(sess, res, "sending local identification");
 	}
@@ -520,6 +522,7 @@ transport_handshake_inner(struct dssh_session_s *sess)
 	}
 	sess->rx_stage = "Protocol Version Exchange";
 	sess->rx_detail = NULL;
+	sess->rx_diagnostic = DSSH_RX_DEFAULT;
 	int res = version_exchange(sess);
 
 	if (res < 0)
@@ -811,7 +814,14 @@ dssh_transport_disconnect(struct dssh_session_s *sess, uint32_t reason, const ch
 		return DSSH_ERROR_INVALID;
 	if (dssh_io_callback_active(sess) || dssh_setup_callback_active(sess))
 		return DSSH_ERROR_INVALID;
-	return transport_disconnect_inner(sess, reason, desc);
+	int ret = transport_disconnect_inner(sess, reason, desc);
+	if (ret == 0)
+		sess->local_shutdown = true;
+	else if (reason != 0) {
+		dssh_log_level level = dssh_tx_failure_level(sess, ret);
+		DSSH_LOGF(sess, level, ret, "Sending SSH_MSG_DISCONNECT failed: %s", dssh_strerror(ret));
+	}
+	return ret;
 }
 
 /* Forward declarations for slot helpers */
@@ -1390,6 +1400,17 @@ tx_update_counters(struct dssh_session_s *sess, size_t wire_len)
 	}
 }
 
+/* Save the first fatal slot error before the drain converts it to
+ * TERMINATED. No callbacks while the sender still owns the engine. */
+static void
+defer_slot_error(struct dssh_session_s *sess, int error, const char *operation)
+{
+	if (sess->queued_tx_error == 0) {
+		sess->queued_tx_error = error;
+		sess->queued_tx_operation = operation;
+	}
+}
+
 /* Flush retained controls and an optional last packet without lending live
  * slot storage. No mutex is held and the caller owns the packet engine. */
 static int
@@ -1410,8 +1431,13 @@ tx_batch_flush(struct dssh_tx_batch *batch, const uint8_t *tail, size_t tail_len
 	}
 	if (count != 0) {
 		ret = sess->terminate ? DSSH_ERROR_TERMINATED : call_tx_gather(sess, iov, count);
-		if (ret < 0)
+		if (ret < 0) {
+			if (sess->terminate)
+				sess->tx_secondary_error = ret;
+			if (batch->count != 0)
+				defer_slot_error(sess, ret, "control packet batch");
 			session_set_terminate_no_wake(sess);
+		}
 	}
 	if (batch->bytes != 0)
 		dssh_cleanse(sess->trans.tx_gather_buf, batch->bytes);
@@ -1478,6 +1504,8 @@ tx_finalize(struct dssh_session_s *sess, uint8_t *buf, size_t payload_len)
 	bool staged = tx_batch != NULL && tx_batch->sess == sess;
 	ret = staged ? tx_batch_append(tx_batch, wire, wire_len)
 	    : call_io(sess, gconf.tx, wire, wire_len, sess->tx_cbdata);
+	if (!staged && ret < 0 && sess->terminate)
+		sess->tx_secondary_error = ret;
 	if (sess->trans.comp_tx_packet != NULL) {
 		dssh_cleanse(sess->trans.comp_tx_packet, 4);
 		dssh_cleanse(&sess->trans.comp_tx_packet[4], sess->trans.packet_buf_sz);
@@ -1574,6 +1602,11 @@ drain_one_slot(struct dssh_session_s *sess, struct dssh_tx_slot *slot, bool *pro
 	int ret = discard ? 0 : tx_finalize(sess, slot->buf, slot->payload_len);
 	if (tx_drain_refused(sess, ret))
 		return ret;
+	if (ret < 0) {
+		const char *operation = slot == &sess->trans.global_reply_slot ? "global request reply"
+		    : slot == &sess->trans.open_fail_slot ? "channel open failure" : "channel request reply";
+		defer_slot_error(sess, ret, operation);
+	}
 	atomic_store(&slot->ready, false);
 	*progress = true;
 	return sess->terminate ? DSSH_ERROR_TERMINATED : ret;
@@ -1617,6 +1650,8 @@ drain_one_wa_slot(struct dssh_session_s *sess, struct dssh_channel_s *ch, bool *
 	int read_error = ret;
 	bool refused = tx_drain_refused(sess, ret);
 	bool fatal = ret < 0 && !refused;
+	if (fatal)
+		defer_slot_error(sess, ret, "channel window adjustment");
 
 	lr = mtx_lock(&ch->buf_mtx);
 	if (lr != thrd_success) {
@@ -1936,12 +1971,34 @@ send_claimed_rekey_offer(struct dssh_session_s *sess)
 	tx_owned_session = NULL;
 	atomic_store_explicit(&sess->trans.tx_owner_active, false, memory_order_release);
 	if (ret < 0) {
-		DSSH_LOGF(sess, DSSH_LOG_ERROR, ret, "Transmit rekey failed while %s: %s",
+		dssh_log_level level = dssh_tx_failure_level(sess, ret);
+		DSSH_LOGF(sess, level, ret, "Transmit rekey failed while %s: %s",
 		    detail, dssh_strerror(ret));
 	}
 	if (sess->terminate)
 		session_set_terminate(sess);
 	tx_wake_owners(sess);
+}
+
+/* The owner has observed termination. No later owner can acquire the
+ * engine. Publish the original code before waking blocked producers. */
+static void
+release_terminated_tx(struct dssh_session_s *sess)
+{
+	int error = sess->queued_tx_error;
+	const char *operation = sess->queued_tx_operation;
+	dssh_log_level level = dssh_tx_failure_level(sess, error);
+	if (error != 0) {
+		sess->queued_tx_error = 0;
+		sess->queued_tx_operation = NULL;
+		sess->tx_secondary_error = error;
+	}
+	tx_owned_session = NULL;
+	atomic_store_explicit(&sess->trans.tx_owner_active, false, memory_order_release);
+	session_set_terminate(sess);
+	tx_wake_owners(sess);
+	if (error != 0)
+		DSSH_LOGF(sess, level, error, "Sending queued %s failed: %s", operation, dssh_strerror(error));
 }
 
 /* Drain slots queued while a TX callback was active, then publish the
@@ -1953,12 +2010,7 @@ tx_unlock_with_slots(struct dssh_session_s *sess)
 	if (!tx_owner_is_current(sess))
 		return;
 	if (sess->terminate) {
-		tx_owned_session = NULL;
-		atomic_store_explicit(&sess->trans.tx_owner_active, false, memory_order_release);
-		/* A stateful transform may have failed with a normally recoverable
-		 * error. Complete deferred notification after caller storage is clear. */
-		session_set_terminate(sess);
-		tx_wake_owners(sess);
+		release_terminated_tx(sess);
 		return;
 	}
 	/* Connection-layer slots must not cross a key-exchange boundary.
@@ -1993,10 +2045,7 @@ tx_unlock_with_slots(struct dssh_session_s *sess)
 
 		int drain_ret = drain_tx_slots(sess);
 		if (sess->terminate) {
-			tx_owned_session = NULL;
-			atomic_store_explicit(&sess->trans.tx_owner_active, false, memory_order_release);
-			session_set_terminate(sess);
-			tx_wake_owners(sess);
+			release_terminated_tx(sess);
 			return;
 		}
 
@@ -2338,10 +2387,12 @@ send_begin(struct dssh_session_s *sess, uint8_t msg_type, size_t *max_len, int *
 	}
 	int log_ret = drain_log_forwards(sess);
 
-	if (log_ret < 0 && log_ret != DSSH_ERROR_TOOLONG && log_ret != DSSH_ERROR_REKEY_NEEDED) {
+	if (log_ret < 0 && !tx_drain_refused(sess, log_ret)) {
+		dssh_log_level level = dssh_tx_failure_level(sess, log_ret);
+		sess->tx_secondary_error = log_ret;
 		atomic_store_explicit(&sess->log_mirror_suppressed, true, memory_order_relaxed);
 		tx_unlock_with_slots(sess);
-		DSSH_LOGF(sess, DSSH_LOG_ERROR, log_ret, "Failed to forward SSH diagnostic: %s",
+		DSSH_LOGF(sess, level, log_ret, "Failed to forward SSH diagnostic: %s",
 		    dssh_strerror(log_ret));
 		session_set_terminate(sess);
 		*err_out = log_ret;
@@ -2442,6 +2493,15 @@ send_cancel(struct dssh_session_s *sess)
 	tx_unlock_with_slots(sess);
 }
 
+static int
+read_packet_bytes(struct dssh_session_s *sess, uint8_t *buf, size_t length)
+{
+	int ret = call_io(sess, gconf.rx, buf, length, sess->rx_cbdata);
+	if (ret < 0)
+		sess->rx_diagnostic = sess->terminate ? DSSH_RX_SECONDARY : DSSH_RX_FAILURE;
+	return ret;
+}
+
 /*
  * Receive a single raw packet.  Does NOT handle transport messages
  * (IGNORE, DEBUG, UNIMPLEMENTED, DISCONNECT) -- that's done by the
@@ -2468,7 +2528,7 @@ recv_packet_raw(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payloa
 	dssh_aead aead = sess->trans.rx_aead;
 	size_t first = aead != NULL ? 4 : bs;
 	detail = aead != NULL ? "reading the AEAD packet length" : "reading the first packet block";
-	ret = call_io(sess, gconf.rx, &sess->trans.rx_packet[4], first, sess->rx_cbdata);
+	ret = read_packet_bytes(sess, &sess->trans.rx_packet[4], first);
 	if (ret < 0)
 		goto rx_done;
 
@@ -2536,7 +2596,7 @@ recv_packet_raw(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payloa
 			goto rx_done;
 		}
 		detail = "reading the AEAD packet body and tag";
-		ret = call_io(sess, gconf.rx, &sess->trans.rx_packet[8], remaining + mac_len, sess->rx_cbdata);
+		ret = read_packet_bytes(sess, &sess->trans.rx_packet[8], remaining + mac_len);
 		if (ret < 0)
 			goto rx_done;
 		detail = "authenticating the AEAD packet";
@@ -2554,7 +2614,7 @@ recv_packet_raw(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payloa
 	}
 	else if (remaining > 0) {
 		detail = "reading the remaining packet blocks";
-		ret = call_io(sess, gconf.rx, &sess->trans.rx_packet[4 + bs], remaining, sess->rx_cbdata);
+		ret = read_packet_bytes(sess, &sess->trans.rx_packet[4 + bs], remaining);
 		if (ret < 0)
 			goto rx_done;
 		if ((enc != NULL) && (enc->decrypt != NULL)) {
@@ -2571,7 +2631,7 @@ recv_packet_raw(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payloa
          * contiguous at rx_packet[0..4 + packet_length + 4). */
 	if (aead == NULL && mac_len > 0) {
 		detail = "reading the packet MAC";
-		ret = call_io(sess, gconf.rx, sess->trans.rx_mac_buf, mac_len, sess->rx_cbdata);
+		ret = read_packet_bytes(sess, sess->trans.rx_mac_buf, mac_len);
 		if (ret < 0)
 			goto rx_done;
 
@@ -2932,9 +2992,17 @@ recv_packet_inner(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payl
 					valid = parse_log_string(*payload, *payload_len, &pos, &language, &language_len);
 				if (valid)
 					valid = pos == *payload_len;
+				/* The peer record describes the disconnect. A reason-11
+				 * exit can still interrupt a required protocol exchange. */
+				sess->rx_diagnostic = DSSH_RX_SECONDARY;
 				if (valid) {
+					dssh_log_level level = reason == SSH_DISCONNECT_BY_APPLICATION
+					    ? DSSH_LOG_DEBUG : DSSH_LOG_ERROR;
+					if (level == DSSH_LOG_DEBUG
+					    && (!session_on_demux_thread(sess) || sess->trans.rekey_in_progress))
+						sess->rx_diagnostic = DSSH_RX_FAILURE;
 					atomic_store(&sess->peer_disconnect_reason, reason);
-					dssh_log_emit(sess, DSSH_LOG_ERROR, DSSH_LOG_SOURCE_PEER_DISCONNECT,
+					dssh_log_emit(sess, level, DSSH_LOG_SOURCE_PEER_DISCONNECT,
 					    DSSH_ERROR_TERMINATED, reason, false, false, description, description_len,
 					    language, language_len);
 				}
@@ -2962,19 +3030,13 @@ recv_packet_inner(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payl
 				continue;
 			case SSH_MSG_DEBUG:
 			{
-				if (*payload_len < 2) {
-					DSSH_LOGF(sess, DSSH_LOG_ERROR, DSSH_ERROR_PARSE,
-					    "Malformed SSH_MSG_DEBUG received from peer");
-					return transport_disconnect_result(sess, SSH_DISCONNECT_PROTOCOL_ERROR,
-					    "malformed SSH_MSG_DEBUG", DSSH_ERROR_PARSE);
-				}
-				bool           always_display = (*payload)[1] != 0;
 				size_t         pos = 2;
 				const uint8_t *message;
 				const uint8_t *language;
 				size_t         message_len;
 				size_t         language_len;
-				bool valid = parse_log_string(*payload, *payload_len, &pos, &message, &message_len);
+				bool valid = *payload_len >= 2
+				    && parse_log_string(*payload, *payload_len, &pos, &message, &message_len);
 
 				if (valid)
 					valid = parse_log_string(*payload, *payload_len, &pos, &language, &language_len);
@@ -2983,8 +3045,12 @@ recv_packet_inner(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payl
 				if (!valid) {
 					DSSH_LOGF(sess, DSSH_LOG_ERROR, DSSH_ERROR_PARSE,
 					    "Malformed SSH_MSG_DEBUG received from peer");
-					return transport_disconnect_result(sess, SSH_DISCONNECT_PROTOCOL_ERROR,
-					    "malformed SSH_MSG_DEBUG", DSSH_ERROR_PARSE);
+					res = transport_disconnect_inner(sess, SSH_DISCONNECT_PROTOCOL_ERROR,
+					    "malformed SSH_MSG_DEBUG");
+					if (res < 0)
+						return dssh_rx_error(sess, res, "sending SSH_MSG_DISCONNECT for malformed SSH_MSG_DEBUG");
+					sess->rx_diagnostic = DSSH_RX_SECONDARY;
+					return dssh_rx_error(sess, DSSH_ERROR_PARSE, "malformed SSH_MSG_DEBUG");
 				}
 				if (defer_callbacks) {
 					res = queue_rekey_packet(sess, *msg_type, *payload, *payload_len);
@@ -2992,6 +3058,7 @@ recv_packet_inner(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payl
 						return res;
 					continue;
 				}
+				bool always_display = (*payload)[1] != 0;
 				dssh_debug_cb dcb = sess->debug_cb;
 
 				if (dcb != NULL)
@@ -4922,6 +4989,8 @@ dssh_session_init(bool client, size_t max_packet_size)
 	atomic_init(&sess->conn_initialized, false);
 	atomic_init(&sess->log_level, DSSH_LOG_ERROR);
 	atomic_init(&sess->termination_logged, false);
+	atomic_init(&sess->tx_secondary_error, 0);
+	atomic_init(&sess->local_shutdown, false);
 	atomic_init(&sess->terminate_notified, false);
 	atomic_init(&sess->terminate_wake_started, false);
 	atomic_init(&sess->lifecycle_busy, false);
@@ -4985,6 +5054,8 @@ dssh_session_terminate(struct dssh_session_s *sess)
 
 	if (atomic_compare_exchange_strong(&sess->initialized, &t, false)) {
 		int cause = sess->terminate ? DSSH_ERROR_TERMINATED : DSSH_ERROR_NONE;
+		if (cause == DSSH_ERROR_NONE)
+			sess->local_shutdown = true;
 
 		session_set_terminate(sess);
 		dssh_log_termination(sess, cause, NULL);

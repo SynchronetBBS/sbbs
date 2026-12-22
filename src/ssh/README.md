@@ -2446,10 +2446,34 @@ dssh_session_set_terminate_cb(sess, my_terminate_handler, my_context);
 
 ### Structured diagnostics
 
-An optional per-session diagnostic callback reports contextual errors,
-warnings, and debugging information from session creation through
-termination.  The default level is `DSSH_LOG_ERROR`; enable additional
-records with `dssh_session_set_log_level()`:
+The optional per-session log callback receives records at the selected
+level and every more severe level. The default is `DSSH_LOG_ERROR`.
+
+| Level | Intended use |
+| --- | --- |
+| `DSSH_LOG_ERROR` | An operation failed unexpectedly or the application violated an API contract. |
+| `DSSH_LOG_WARNING` | The library encountered an abnormal condition and continued, such as ignoring a malformed channel message. |
+| `DSSH_LOG_DEBUG` | Normal activity, expected outcomes such as a request for another authentication method, and extra diagnostic context. |
+
+Use `record->level` to filter diagnostics and the API return value to determine
+whether an operation succeeded. Some failures produce several records
+and others only a return value.
+
+A well-formed peer disconnect with reason `DSSH_DISCONNECT_BY_APPLICATION`
+(11) produces a DEBUG record with the peer's reason, description and
+language. Other peer disconnects and malformed disconnect packets produce
+ERROR records. A peer ending the session during a required exchange can
+still cause an operation error. The disconnect reason remains available
+through `dssh_session_get_disconnect_reason()` at every log level.
+
+Termination summaries, including cleanup of an already terminated
+session, use DEBUG. So does an intentional `DSSH_AUTH_DISCONNECT`
+decision by a server authentication callback. A failed disconnect send
+still produces an ERROR. See the [log level audit](docs/audit-log-levels.md)
+for the affected paths and regression tests.
+
+Use `dssh_session_set_log_level()` to change the threshold. This example
+enables errors and warnings.
 
 ```c
 static dssh_log_action
