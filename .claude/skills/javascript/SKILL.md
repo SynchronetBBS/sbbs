@@ -492,6 +492,29 @@ you need to load that file. If it's defined only in C/C++ headers, check
 whether the host injected it (LOG_*, INVALID_SOCKET) or attached it to a
 class (FileBase.DETAIL, CryptContext.ALGO) — those work without load.
 
+### New bindings: expose a choice of values as strings, not numeric constants
+
+When a new JS binding (property, method argument or return value) stands for
+one of a few values, such as a C `enum`, represent it in JS as a **short
+lowercase string** (`"full"`, `"month"`, `"year"`), not as a number backed by
+new constants in `sbbsdefs.js` or another `exec/load/*.js` file. The project
+prefers this: avoid adding numeric constants to `sbbsdefs.js` wherever a
+string will do.
+
+- Strings read clearly at the call site
+  (`system.birthdate_precision == "year"`) and need no `load()`/`require()`.
+  They can't drift out of step with a C header, and they don't add to the
+  global namespace.
+- Keep the C side a plain `enum` with **one** name table in C (a
+  NULL-terminated `const char*` array in enum order), used by both the JS
+  binding and the ini code. Read and write the setting with `iniGetEnum()` /
+  `iniSetEnum()` so `main.ini` stores the same words.
+- A binding that takes such a string throws a JS error for an unknown value
+  instead of guessing.
+- This covers *choices*. Bit-flag sets that callers combine with `|`
+  (`K_*`, `P_*`, `USER_*`) stay numeric. Existing numeric constants stay as
+  they are, so don't mass-convert them.
+
 ### Terminal capability: runtime vs stored
 
 Two different ways to ask "does this user have UTF-8":
