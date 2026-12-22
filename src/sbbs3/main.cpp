@@ -1806,11 +1806,29 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 				if (!(sbbs->telnet_mode & TELNET_MODE_GATE)) {
 					if (command == TELNET_DO || command == TELNET_DONT) {    /* local options */
 						sbbs->telnet_local_pending[option] = false;
-						if (sbbs->telnet_local_option[option] == command)
+						if (command == TELNET_DO && option == TELNET_TIMING_MARK)
+							sbbs->send_telnet_cmd(TELNET_WILL, option);  // RFC 860: answer each one, never "on"
+						else if (sbbs->telnet_local_option[option] == command)
 							SetEvent(sbbs->telnet_ack_event);
 						else {
-							sbbs->telnet_local_option[option] = command;
-							sbbs->send_telnet_cmd(telnet_opt_ack(command), option);
+							switch (option) {
+								case TELNET_BINARY_TX:
+								case TELNET_ECHO:
+								case TELNET_SUP_GA:
+								case TELNET_STATUS:
+									sbbs->telnet_local_option[option] = command;
+									sbbs->send_telnet_cmd(telnet_opt_ack(command), option);
+									break;
+								default: /* unsupported local options (#1535) */
+									if (command == TELNET_DO) /* NAK */
+										sbbs->send_telnet_cmd(telnet_opt_nak(command), option);
+									else {
+										if (sbbs->telnet_local_option[option] == TELNET_DO)
+											sbbs->send_telnet_cmd(telnet_opt_ack(command), option);
+										sbbs->telnet_local_option[option] = command;
+									}
+									break;
+							}
 						}
 					} else { /* WILL/WONT (remote options) */
 						sbbs->telnet_remote_pending[option] = false;

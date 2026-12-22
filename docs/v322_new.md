@@ -354,6 +354,9 @@
   debugging on, the client's view is requested and logged too (#1530)
 - Fix: a Telnet client's refusal of an option the server doesn't support
   (e.g. NEW-ENVIRON) wasn't recorded, so the server still treated it as on
+- Fix: the Terminal Server agreed to any Telnet option a client asked it
+  to perform (e.g. TERMINAL-TYPE, LOGOUT), including ones it doesn't
+  support, and answered only the first TIMING-MARK of a session (#1535)
 - Fix: a Terminal Server without an events thread (`NO_EVENTS`) didn't
   know when events last ran, so after a forced timed event's time it cut
   every non-sysop's time to nothing ("Time's up") until the next day
