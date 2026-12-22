@@ -349,6 +349,11 @@
 - New user name prompts now say why a name was rejected (e.g. a real name
   without a last name, a name already in use) instead of only
   "duplicate or invalid" (new text strings)
+- Telnet STATUS option (RFC 859): a client can ask for the server's view
+  of the negotiated options (ECHO, BINARY, etc.); with Telnet command
+  debugging on, the client's view is requested and logged too (#1530)
+- Fix: a Telnet client's refusal of an option the server doesn't support
+  (e.g. NEW-ENVIRON) wasn't recorded, so the server still treated it as on
 - Fix: a Terminal Server without an events thread (`NO_EVENTS`) didn't
   know when events last ran, so after a forced timed event's time it cut
   every non-sysop's time to nothing ("Time's up") until the next day

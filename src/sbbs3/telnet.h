@@ -108,6 +108,10 @@ enum {
 #define TELNET_TERM_SEND    1
 #define TELNET_TERM_MAXLEN  40
 
+/* Status sub option codes, see RFC 859 */
+#define TELNET_STATUS_IS    0
+#define TELNET_STATUS_SEND  1
+
 /* New environment sub option codes, see RFC 1572 */
 #define TELNET_ENVIRON_IS       0
 #define TELNET_ENVIRON_SEND     1

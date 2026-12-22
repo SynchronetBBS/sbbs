@@ -1499,6 +1499,90 @@ bool js_CreateCommonObjects(JSContext* js_cx
 
 #endif  /* JAVASCRIPT */
 
+// Not putcom(): from the input thread, its bytes would interleave with the session's output
+static void send_telnet_sb(sbbs_t* sbbs, const std::string& sb)
+{
+	int result = sendsocket(sbbs->client_socket, sb.data(), sb.size());
+	if (result != (int)sb.size())
+		lprintf(LOG_DEBUG, "Node %d error sending telnet sub-negotiation (%s): send returned %d instead of %d"
+		        , sbbs->cfg.node_num, telnet_opt_desc(sb[2]), result, (int)sb.size());
+}
+
+static void append_telnet_status(std::string& report, std::string& desc, uchar cmd, uchar opt)
+{
+	report += (char)cmd;
+	report += (char)opt;
+	if (opt == TELNET_IAC || opt == TELNET_SE)  // RFC 859 doubles these as data
+		report += (char)opt;
+	if (!desc.empty())
+		desc += ", ";
+	desc += telnet_cmd_desc(cmd);
+	desc += ' ';
+	desc += telnet_opt_desc(opt);
+}
+
+// Answer STATUS SEND with our view of the options both sides have agreed to
+static void send_telnet_status(sbbs_t* sbbs)
+{
+	std::string report{(char)TELNET_IAC, (char)TELNET_SB, (char)TELNET_STATUS, (char)TELNET_STATUS_IS};
+	std::string desc;
+
+	for (int opt = 0; opt < 0x100; opt++) {
+		if (sbbs->telnet_local_option[opt] == TELNET_DO && !sbbs->telnet_local_pending[opt])
+			append_telnet_status(report, desc, TELNET_WILL, (uchar)opt);
+		if (sbbs->telnet_remote_option[opt] == TELNET_WILL && !sbbs->telnet_remote_pending[opt])
+			append_telnet_status(report, desc, TELNET_DO, (uchar)opt);
+	}
+	report += (char)TELNET_IAC;
+	report += (char)TELNET_SE;
+	if (startup->options & BBS_OPT_DEBUG_TELNET)
+		lprintf(LOG_DEBUG, "Node %d sending telnet status: %s"
+		        , sbbs->cfg.node_num, desc.empty() ? "no options enabled" : desc.c_str());
+	send_telnet_sb(sbbs, report);
+}
+
+// Describe the options in a STATUS IS report (between IS and IAC SE)
+static std::string telnet_status_desc(const uchar* p, const uchar* end)
+{
+	std::string desc;
+
+	while (p < end) {
+		uchar cmd = *p++;
+		if (!desc.empty())
+			desc += ", ";
+		if ((cmd == TELNET_WILL || cmd == TELNET_WONT || cmd == TELNET_DO || cmd == TELNET_DONT) && p < end) {
+			uchar opt = *p++;
+			if ((opt == TELNET_IAC || opt == TELNET_SE) && p < end && *p == opt)
+				p++;
+			desc += telnet_cmd_desc(cmd);
+			desc += ' ';
+			desc += telnet_opt_desc(opt);
+		} else if (cmd == TELNET_SB && p < end) {
+			uchar  opt = *p++;
+			size_t len = 0;
+			// Parameters end at an undoubled SE
+			while (p < end) {
+				if ((*p == TELNET_SE || *p == TELNET_IAC) && p + 1 < end && p[1] == *p)
+					p += 2;
+				else if (*p == TELNET_SE) {
+					p++;
+					break;
+				} else
+					p++;
+				len++;
+			}
+			desc += "SB ";
+			desc += telnet_opt_desc(opt);
+			desc += " (" + std::to_string(len) + " bytes)";
+		} else {
+			char hex[8];
+			snprintf(hex, sizeof hex, "0x%02X", cmd);
+			desc += hex;
+		}
+	}
+	return desc;
+}
+
 static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
                               BYTE* outbuf, int& outlen)
 {
@@ -1674,6 +1758,24 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 						        , rows);
 						sbbs->telnet_cols = cols;
 						sbbs->telnet_rows = rows;
+					} else if (option == TELNET_STATUS && sbbs->telnet_cmd[3] == TELNET_STATUS_SEND) {
+						// Passed through, the request is for the remote system to answer
+						if (!(sbbs->telnet_mode & TELNET_MODE_GATE)) {
+							if (sbbs->telnet_local_option[TELNET_STATUS] == TELNET_DO
+							    && !sbbs->telnet_local_pending[TELNET_STATUS])
+								send_telnet_status(sbbs);
+							else if (startup->options & BBS_OPT_DEBUG_TELNET)
+								lprintf(LOG_DEBUG, "Node %d ignoring telnet status request: status option not enabled"
+								        , sbbs->cfg.node_num);
+						}
+					} else if (option == TELNET_STATUS && sbbs->telnet_cmd[3] == TELNET_STATUS_IS) {
+						// The client's view is only logged, never applied as negotiation
+						if (startup->options & BBS_OPT_DEBUG_TELNET)
+							lprintf(LOG_DEBUG, "Node %d %s telnet status: %s"
+							        , sbbs->cfg.node_num
+							        , sbbs->telnet_mode & TELNET_MODE_GATE ? "passed-through" : "received"
+							        , telnet_status_desc(sbbs->telnet_cmd + 4
+							                             , sbbs->telnet_cmd + sbbs->telnet_cmdlen - 2).c_str());
 					} else if (startup->options & BBS_OPT_DEBUG_TELNET)
 						lprintf(LOG_DEBUG, "Node %d %s unsupported telnet sub-negotiation cmd: %s, 0x%02X"
 						        , sbbs->cfg.node_num
@@ -1703,6 +1805,7 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 
 				if (!(sbbs->telnet_mode & TELNET_MODE_GATE)) {
 					if (command == TELNET_DO || command == TELNET_DONT) {    /* local options */
+						sbbs->telnet_local_pending[option] = false;
 						if (sbbs->telnet_local_option[option] == command)
 							SetEvent(sbbs->telnet_ack_event);
 						else {
@@ -1710,6 +1813,7 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 							sbbs->send_telnet_cmd(telnet_opt_ack(command), option);
 						}
 					} else { /* WILL/WONT (remote options) */
+						sbbs->telnet_remote_pending[option] = false;
 						if (sbbs->telnet_remote_option[option] == command)
 							SetEvent(sbbs->telnet_ack_event);
 						else {
@@ -1722,6 +1826,7 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 								case TELNET_NEGOTIATE_WINDOW_SIZE:
 								case TELNET_SEND_LOCATION:
 								case TELNET_TERM_LOCATION_NUMBER:
+								case TELNET_STATUS:
 #ifdef SBBS_TELNET_ENVIRON_SUPPORT
 								case TELNET_NEW_ENVIRON:
 #endif
@@ -1731,6 +1836,11 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 								default: /* unsupported remote options */
 									if (command == TELNET_WILL) /* NAK */
 										sbbs->send_telnet_cmd(telnet_opt_nak(command), option);
+									else {  // e.g. refusing our DO NEW-ENVIRON
+										if (sbbs->telnet_remote_option[option] == TELNET_WILL)
+											sbbs->send_telnet_cmd(telnet_opt_ack(command), option);
+										sbbs->telnet_remote_option[option] = command;
+									}
 									break;
 							}
 						}
@@ -1746,6 +1856,14 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 							         , TELNET_TERM_TYPE, TELNET_TERM_SEND
 							         , TELNET_IAC, TELNET_SE);
 							sbbs->putcom(buf, 6);
+						}
+						else if (command == TELNET_WILL && option == TELNET_STATUS) {
+							if (startup->options & BBS_OPT_DEBUG_TELNET)
+								lprintf(LOG_DEBUG, "Node %d requesting telnet status"
+								        , sbbs->cfg.node_num);
+
+							send_telnet_sb(sbbs, {(char)TELNET_IAC, (char)TELNET_SB, (char)TELNET_STATUS
+							                      , (char)TELNET_STATUS_SEND, (char)TELNET_IAC, (char)TELNET_SE});
 						}
 						else if (command == TELNET_WILL && option == TELNET_TERM_SPEED) {
 							if (startup->options & BBS_OPT_DEBUG_TELNET)
@@ -1825,12 +1943,14 @@ bool sbbs_t::request_telnet_opt(uchar cmd, uchar opt, unsigned waitforack)
 		case TELNET_DONT:
 			if (telnet_remote_option[opt] == telnet_opt_ack(cmd))
 				return true;    /* already set in this mode, do nothing */
+			telnet_remote_pending[opt] = true;
 			telnet_remote_option[opt] = telnet_opt_ack(cmd);
 			break;
 		case TELNET_WILL: /* local option */
 		case TELNET_WONT:
 			if (telnet_local_option[opt] == telnet_opt_ack(cmd))
 				return true;    /* already set in this mode, do nothing */
+			telnet_local_pending[opt] = true;
 			telnet_local_option[opt] = telnet_opt_ack(cmd);
 			break;
 		default:

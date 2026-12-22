@@ -574,10 +574,13 @@ public:
 
 	uchar	telnet_local_option[0x100]{};
 	uchar	telnet_remote_option[0x100]{};
+	/* Requested with request_telnet_opt(), not yet answered by the client */
+	std::atomic<bool> telnet_local_pending[0x100]{};
+	std::atomic<bool> telnet_remote_pending[0x100]{};
 	void	send_telnet_cmd(uchar cmd, uchar opt);
 	bool	request_telnet_opt(uchar cmd, uchar opt, unsigned waitforack=0);
 
-	uchar	telnet_cmd[64]{};
+	uchar	telnet_cmd[256]{};
 	uint	telnet_cmdlen = 0;
 	uint	telnet_cmds_received = 0;
 	std::atomic<uint> telnet_mode{0};
