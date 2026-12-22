@@ -32,6 +32,13 @@ function mu_le32(d, p) { return (d.charCodeAt(p) | (d.charCodeAt(p + 1) << 8) | 
 function mu_be32(d, p) { return d.charCodeAt(p) * 16777216 + ((d.charCodeAt(p + 1) << 16) | (d.charCodeAt(p + 2) << 8) | d.charCodeAt(p + 3)); }
 
 /* Text from a tag (a string of UTF-8 bytes) made safe to print on the user's terminal */
+/* The year in a tag's date ("1999", "1999-05-02", "19990502"), or "" */
+function mu_year(s)
+{
+	var m = /(?:^|\D)((?:19|20)\d\d)(?:\D|$)|^((?:19|20)\d\d)/.exec(String(s));
+	return m ? m[1] || m[2] : "";
+}
+
 function mu_display(s)
 {
 	var r = null;
@@ -137,6 +144,20 @@ function mp3_header(d, p, ref)
 	return { vv: vv, layer: layer, br: br, sr: sr, len: len, spf: spf, mono: ((b3 >> 6) & 3) == 3 };
 }
 
+/* The picture inside a tag (an ID3 APIC/PIC frame body, or a FLAC picture block): JPEG or PNG bytes, or "" */
+function mu_find_picture(body, from)
+{
+	var lim = Math.min(body.length, from + 400), i, jp = -1, pn = -1;
+	for (i = from; i + 4 < lim; i++) {
+		if (jp < 0 && body.charCodeAt(i) == 0xff && body.charCodeAt(i + 1) == 0xd8 && body.charCodeAt(i + 2) == 0xff)
+			jp = i;
+		if (pn < 0 && body.charCodeAt(i) == 0x89 && body.substr(i + 1, 3) == "PNG")
+			pn = i;
+	}
+	var at = jp >= 0 && (pn < 0 || jp < pn) ? jp : pn;
+	return at >= 0 && body.length - at <= 1572864 ? body.substr(at) : "";
+}
+
 function mp3_id3v2(d, tags)
 {
 	if (d.substr(0, 3) != "ID3" || d.length < 10)
@@ -150,7 +171,8 @@ function mp3_id3v2(d, tags)
 		p += es;
 	}
 	var stop = Math.min(end, d.length), hl = ver == 2 ? 6 : 10, names = ver == 2 ?
-		{ TT2: "title", TP1: "artist", TAL: "album", TYE: "year" } : { TIT2: "title", TPE1: "artist", TALB: "album", TYER: "year", TDRC: "year" };
+		{ TT2: "title", TP1: "artist", TP2: "artist2", TAL: "album", TYE: "year" } :
+		{ TIT2: "title", TPE1: "artist", TPE2: "artist2", TALB: "album", TYER: "year", TDRC: "year", TDRL: "year", TORY: "year", TDOR: "year" };
 	while (p + hl <= stop) {
 		var id = d.substr(p, ver == 2 ? 3 : 4), fs;
 		if (!/^[A-Z0-9]{3,4}$/.test(id))
@@ -163,10 +185,27 @@ function mp3_id3v2(d, tags)
 			fs = mu_be32(d, p + 4);
 		if (fs < 0 || p + hl + fs > stop)
 			break;
-		if (names[id] && !tags[names[id]])
+		if ((id == "APIC" || id == "PIC") && !tags.picture) {		/* the cover, if the file has one */
+			var body = d.substr(p + hl, fs);
+			tags.picture = mu_find_picture(body, 1);
+		}
+		else if (id == "TXXX" || id == "TXX") {		/* MusicBrainz's own ids, as Picard writes them */
+			var flat = d.substr(p + hl, fs).replace(/\x00/g, "");
+			var um = /[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/.exec(flat);
+			if (um && /MusicBrainz Album Id/i.test(flat) && !tags.mbid)
+				tags.mbid = um[0].toLowerCase();
+			else if (um && /MusicBrainz Release Group Id/i.test(flat) && !tags.mbgid)
+				tags.mbgid = um[0].toLowerCase();
+		}
+		else if (names[id] && !tags[names[id]])
 			tags[names[id]] = mu_display(mu_id3_text(d.substr(p + hl, fs)));
 		p += hl + fs;
 	}
+	if (!tags.artist && tags.artist2)		/* the album's artist will do */
+		tags.artist = tags.artist2;
+	delete tags.artist2;
+	if (tags.year)
+		tags.year = mu_year(tags.year);
 	return end;
 }
 
@@ -184,6 +223,8 @@ function mp3_probe(d)
 			info.tags.artist = v1(33, 30);
 		if (!info.tags.album)
 			info.tags.album = v1(63, 30);
+		if (!info.tags.year)
+			info.tags.year = mu_year(v1(93, 4));
 		limit -= 128;
 	}
 	var offs = [], p = start, ref = null, h, n = 0;
@@ -246,21 +287,33 @@ function wav_probe(d)
 {
 	if (d.substr(0, 4) != "RIFF" || d.substr(8, 4) != "WAVE")
 		throw "Not a WAV file";
-	var p = 12, fmt = null, data = null;
+	var p = 12, fmt = null, data = null, tags = {};
 	while (p + 8 <= d.length) {
 		var id = d.substr(p, 4), sz = mu_le32(d, p + 4);
 		if (id == "fmt ")
 			fmt = { off: p, size: sz, tag: mu_le16(d, p + 8), channels: mu_le16(d, p + 10), rate: mu_le32(d, p + 12),
 				byterate: mu_le32(d, p + 16), align: mu_le16(d, p + 20), bits: mu_le16(d, p + 22) };
-		else if (id == "data") {
+		else if (id == "data" && !data)
 			data = { off: p + 8, size: Math.min(sz, d.length - (p + 8)) };
-			break;
+		else if (id == "LIST" && d.substr(p + 8, 4) == "INFO") {		/* the tags */
+			for (var q = p + 12; q + 8 <= Math.min(p + 8 + sz, d.length); ) {
+				var tl = mu_le32(d, q + 4), key = d.substr(q, 4);
+				var val = mu_display(d.substr(q + 8, tl).replace(/\0[\s\S]*$/, ""));
+				var tk = { INAM: "title", IART: "artist", IPRD: "album" }[key];
+				if (tk && val && !tags[tk])
+					tags[tk] = val;
+				else if (key == "ICRD" && val && !tags.year)
+					tags.year = mu_year(val);
+				q += 8 + tl + (tl & 1);
+			}
 		}
+		if (p + 8 + sz > d.length + 8 || sz > d.length)
+			break;
 		p += 8 + sz + (sz & 1);
 	}
 	if (!fmt || !data || !fmt.byterate || !fmt.align)
 		throw "Unusable WAV file";
-	return { kind: "wav", tags: {}, fmt: fmt, data: data, sr: fmt.rate, channels: fmt.channels,
+	return { kind: "wav", tags: tags, fmt: fmt, data: data, sr: fmt.rate, channels: fmt.channels,
 		duration: data.size / fmt.byterate, bitrate: fmt.byterate * 8, label: "WAV" };
 }
 
@@ -288,8 +341,19 @@ function ogg_comments(body, off, info)
 			var k = m[1].toLowerCase();
 			if ((k == "title" || k == "artist" || k == "album") && !info.tags[k])
 				info.tags[k] = mu_display(m[2]);
-			else if (k == "date" && !info.tags.year)
-				info.tags.year = mu_display(m[2]).substr(0, 4);
+			else if (k == "metadata_block_picture" && !info.tags.picture && typeof base64_decode == "function") {		/* Ogg, Opus */
+				var pb = base64_decode(m[2]);
+				if (pb && pb.length > 40 && pb.length < 1600000)
+					info.tags.picture = mu_find_picture(pb, 8 + mu_be32(pb, 4));
+			}
+			else if (k == "musicbrainz_albumid" && !info.tags.mbid)
+				info.tags.mbid = mu_display(m[2]).toLowerCase();
+			else if (k == "musicbrainz_releasegroupid" && !info.tags.mbgid)
+				info.tags.mbgid = mu_display(m[2]).toLowerCase();
+			else if (k == "albumartist" && !info.tags.artist2)
+				info.tags.artist2 = mu_display(m[2]);
+			else if ((k == "date" || k == "year") && !info.tags.year)
+				info.tags.year = mu_year(mu_display(m[2]));
 		}
 	}
 }
@@ -393,6 +457,11 @@ function flac_probe(d)
 		}
 		else if (type == 4)			/* VORBIS_COMMENT: the same layout as in Ogg */
 			ogg_comments(d.substr(b, len), 0, info);
+		else if (type == 6 && !info.tags.picture && len < 1600000) {		/* PICTURE: the cover, if the file has one */
+			var ml = mu_be32(d, b + 4);
+			if (ml < 200)
+				info.tags.picture = mu_find_picture(d.substr(b, len), 8 + ml);
+		}
 		p = b + len;
 		if (h & 0x80)
 			break;
@@ -2148,11 +2217,308 @@ function music_pad(s, n)
 	return s;
 }
 
+/* ---------- Album art ---------- */
+
 /*
- * Play playlist[index], then the files after it.  playlist is an array of { name, path }.  Returns when the user
- * quits (or the last file ends).
+ * The cover of a song's album, shown as a Sixel picture.  In order: the picture inside the song's file (an ID3 APIC
+ * frame, a FLAC or Ogg picture), the Cover Art Archive if the tags hold MusicBrainz's ids, and a search at Deezer and
+ * then at iTunes (each answers in a fraction of a second, and neither needs a key).  Pictures that came from the
+ * Internet are kept in .cache/albumart/, as they were sent (a small JPEG), under a name made from the artist and
+ * album, so each album is asked about once; one that nobody has a cover for is remembered too (an empty .none
+ * file).  The cache is limited by age and size (ALBUMART_DAYS, ALBUMART_MB) apart from the rest of .cache/.
  */
-function music_player(playlist, index, kbps, ffmpeg)
+var ALBUMART = false;				/* albumart in settings.ini (a library's own albumart overrides it) */
+var ALBUMART_MB = 20;				/* the most the pictures may take up on disk */
+var ALBUMART_DAYS = 90;				/* the longest they are kept (a "no cover" answer is kept at most a week) */
+var ALBUMART_ASPECT = 0;			/* height / width of a screen pixel; 0 = worked out from the screen's size */
+var ALBUMART_CONTACT = "";			/* who MusicBrainz may write to about this program (default: this BBS's address) */
+var MU_ART_ERROR = "";				/* why the last request failed ("" if it didn't) */
+var MU_ART_SESSION = {};			/* albums that failed to load for lack of a network: not tried again in this session */
+var MU_ART_HOSTS = /^(api\.deezer\.com|([a-z0-9-]+\.)*dzcdn\.net|itunes\.apple\.com|([a-z0-9-]+\.)*mzstatic\.com|coverartarchive\.org|([a-z0-9-]+\.)*archive\.org)$/;
+
+function mu_art_dir()
+{
+	return (typeof BASE_DIR !== "undefined" ? BASE_DIR : backslash(js.exec_dir)) + ".cache/albumart/";
+}
+
+function mu_art_mkdir()
+{
+	var dir = mu_art_dir();
+	if (!file_isdir(dir)) {
+		mkdir(dir.replace(/albumart\/$/, ""));
+		mkdir(dir);
+	}
+}
+
+/* Delete pictures that have been kept too long, and then the ones used least recently until they fit */
+function mu_art_clean()
+{
+	var dir = mu_art_dir(), paths = directory(dir + "*"), now = time(), files = [], total = 0, i;
+	for (i = 0; i < paths.length; i++) {
+		var p = paths[i], d = file_date(p), sz = file_size(p), none = /\.none$/.test(p);
+		var life = (none ? Math.min(ALBUMART_DAYS, 7) : ALBUMART_DAYS) * 86400;
+		if (ALBUMART_DAYS > 0 && now - d > life && now - d > 600)
+			file_remove(p);
+		else {
+			files.push({ path: p, date: d, size: sz });
+			total += sz;
+		}
+	}
+	if (ALBUMART_MB > 0 && total > ALBUMART_MB * 1048576) {
+		files.sort(function (a, b) { return a.date - b.date; });
+		for (i = 0; i < files.length && total > ALBUMART_MB * 1048576; i++) {
+			if (now - files[i].date <= 600)
+				break;
+			if (file_remove(files[i].path))
+				total -= files[i].size;
+		}
+	}
+}
+
+/* The User-Agent: the program's name and version and a way to reach whoever runs it (the Cover Art Archive and
+ * MusicBrainz ask for that) */
+function mu_art_headers()
+{
+	var contact = ALBUMART_CONTACT || (typeof system !== "undefined" ? system.inet_addr || system.host_name : "");
+	return ["User-Agent: UniversalViewer/2.7 ( " + String(contact).replace(/[^\x20-\x7e]/g, "") + " )"];
+}
+
+/* Only these sites are asked.  (archive.org itself is asked by plain http: Synchronet's TLS doesn't accept its
+ * certificate; it sends us on to a server that it does accept.  Only a public picture is fetched that way.) */
+function mu_art_allowed(u)
+{
+	var m = /^(https?):\/\/([^\/?#:]+)/i.exec(u);
+	if (!m)
+		return false;
+	var host = m[2].toLowerCase();
+	return MU_ART_HOSTS.test(host) && (m[1].toLowerCase() == "https" || host == "archive.org" || /\.archive\.org$/.test(host));
+}
+
+/* One request.  A request that fails is not asked again (the caller remembers it); the reason is in MU_ART_ERROR. */
+function mu_art_get(url, json)
+{
+	var r = http_request({ url: url, timeout: 6, maxbytes: json ? 262144 : 786432, types: json ? /json|javascript/i : /^image\/(jpeg|png)/i,
+		headers: mu_art_headers(), allowed: mu_art_allowed,
+		rewrite: function (u) { return u.replace(/^https:\/\/archive\.org\//i, "http://archive.org/"); } });
+	MU_ART_ERROR = r.error || "";
+	return r.error ? null : r;
+}
+
+/* Words of a name for comparing: lower case, no accents or marks, nothing in brackets, no "disc 1" and the like */
+function mu_art_words(s)
+{
+	s = String(s).toLowerCase().replace(/[\(\[][^\)\]]*[\)\]]/g, " ").replace(/\b(disc|disk|cd)\s*\d+\b/g, " ")
+		.replace(/[^a-z0-9\s]+/g, " ").replace(/\b(the|a|an|and|live|remastered|remaster|deluxe|edition|version)\b/g, " ");
+	var w = s.split(/\s+/), out = [];
+	for (var i = 0; i < w.length; i++) {
+		if (w[i].length)
+			out.push(w[i]);
+	}
+	return out;
+}
+
+/* Do two names say the same thing?  All the words of the shorter are in the longer. */
+function mu_art_same(a, b)
+{
+	var x = mu_art_words(a), y = mu_art_words(b), i;
+	if (!x.length || !y.length)
+		return false;
+	var small = x.length <= y.length ? x : y, big = x.length <= y.length ? y : x;
+	for (i = 0; i < small.length; i++) {
+		if (big.indexOf(small[i]) < 0)
+			return false;
+	}
+	return true;
+}
+
+/* Deezer's and iTunes' searches (no key; each answers in a fraction of a second).  Each gives the address of a
+ * cover picture, or "".  A candidate has to be by the same artist and, if the song has an album, of that name. */
+function mu_art_deezer(artist, album, title)
+{
+	var r = mu_art_get("https://api.deezer.com/search/" + (album ? "album" : "track") + "?limit=10&q=" + http_encode(artist + " " + (album || title)), true);
+	if (!r)
+		return "";
+	try {
+		var list = JSON.parse(r.body).data;
+		for (var i = 0; list && i < list.length; i++) {
+			var c = list[i], who = c.artist && c.artist.name;
+			if (!mu_art_same(artist, who) || (album ? !mu_art_same(album, c.title) : !mu_art_same(title, c.title)))
+				continue;
+			var url = album ? c.cover_medium : c.album && c.album.cover_medium;
+			if (url)
+				return url;
+		}
+	}
+	catch (e) {}
+	return "";
+}
+
+function mu_art_itunes(artist, album, title)
+{
+	var r = mu_art_get("https://itunes.apple.com/search?limit=10&entity=" + (album ? "album" : "song") + "&term=" + http_encode(artist + " " + (album || title)), true);
+	if (!r)
+		return "";
+	try {
+		var list = JSON.parse(r.body).results;
+		for (var i = 0; list && i < list.length; i++) {
+			var c = list[i];
+			if (!mu_art_same(artist, c.artistName) || (album ? !mu_art_same(album, c.collectionName) : !mu_art_same(title, c.trackName)))
+				continue;
+			if (c.artworkUrl100)
+				return String(c.artworkUrl100).replace(/\/\d+x\d+(bb)?\.(jpg|png)$/, "/300x300bb.$2");
+		}
+	}
+	catch (e) {}
+	return "";
+}
+
+/* The picture (JPEG or PNG bytes) for a song.  It is the cover in the file itself if there is one; otherwise it is
+ * found by MusicBrainz's ids in the tags (the Cover Art Archive), or else by a search at Deezer and then iTunes, and
+ * kept in the cache.  "" = there is none. */
+function mu_art_find(artist, album, title, mbid, mbgid, embedded)
+{
+	if (embedded && embedded.length)
+		return embedded;
+	var uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+	mbid = uuid.test(String(mbid || "").toLowerCase()) ? String(mbid).toLowerCase() : "";
+	mbgid = uuid.test(String(mbgid || "").toLowerCase()) ? String(mbgid).toLowerCase() : "";
+	var key = mbid || mbgid ? md5_calc("mb\t" + mbid + "\t" + mbgid, true)
+		: md5_calc(String(artist).toLowerCase() + "\t" + String(album).toLowerCase() + "\t" + (album ? "" : String(title).toLowerCase()), true);
+	if (MU_ART_SESSION[key])
+		return "";
+	var dir = mu_art_dir(), base = dir + key, f, s;
+	var now = time(), life = ALBUMART_DAYS * 86400;
+	if (file_exists(base + ".img") && (!life || now - file_date(base + ".img") < life)) {
+		f = new File(base + ".img");
+		if (f.open("rb")) {
+			s = f.read();
+			f.close();
+			file_touch(base + ".img");
+			return s;
+		}
+	}
+	if (file_exists(base + ".none") && now - file_date(base + ".none") < Math.min(ALBUMART_DAYS || 7, 7) * 86400)
+		return "";
+	if (typeof http_request != "function")
+		load("http_lib.js");
+	var img = "", failed = false, t0 = system.timer;
+	var steps = [];			/* ways to get the address of a picture, best first */
+	if (mbid || mbgid) {
+		steps.push(function () {
+			var u = [];
+			if (mbid)
+				u.push("https://coverartarchive.org/release/" + mbid + "/front-250");
+			if (mbgid)
+				u.push("https://coverartarchive.org/release-group/" + mbgid + "/front-250");
+			return u;
+		});
+	}
+	if (artist && (album || title)) {
+		steps.push(function () { return [mu_art_deezer(artist, album, title)]; });
+		steps.push(function () { return [mu_art_itunes(artist, album, title)]; });
+	}
+	for (var si = 0; si < steps.length && !img.length; si++) {
+		if (system.timer - t0 > 10) {			/* the user is waiting: that is long enough */
+			failed = true;
+			break;
+		}
+		MU_ART_ERROR = "";
+		var urls = steps[si]();
+		if (MU_ART_ERROR && !/answered 404/.test(MU_ART_ERROR))		/* the search itself failed */
+			failed = true;
+		for (var i = 0; i < urls.length && !img.length; i++) {
+			if (!urls[i].length)
+				continue;
+			var c = mu_art_get(urls[i], false);
+			if (c)
+				img = c.body;
+			else if (!/answered 404/.test(MU_ART_ERROR))		/* a 404 is just "no cover"; anything else may pass */
+				failed = true;
+		}
+	}
+	if (img.length) {
+		mu_art_mkdir();
+		f = new File(base + ".img");
+		if (f.open("wb")) {
+			f.write(img);
+			f.close();
+		}
+		mu_art_clean();
+	}
+	else if (!failed) {			/* nobody has a cover: don't ask again for a while */
+		mu_art_mkdir();
+		f = new File(base + ".none");
+		if (f.open("wb"))
+			f.close();
+	}
+	else
+		MU_ART_SESSION[key] = true;
+	return img;
+}
+
+/* The picture as Sixel data, fitted into w x h pixels (h a multiple of 6) with its proportions kept; { sixel, w, h } or
+ * null if it can't be decoded.  aspect is the height of a screen pixel divided by its width. */
+function mu_art_sixel(bytes, maxw, maxh, aspect)
+{
+	aspect = aspect > 0 ? aspect : 1;		/* how much taller than wide a screen pixel is */
+	var im;
+	try {
+		im = image_from_string(bytes, "cover.jpg");
+		if (im.jpeg) {			/* a big picture is decoded at 1/2, 1/4 or 1/8 size: no more detail than the screen shows */
+			var N = 8;
+			while (N > 1 && im.w * (N / 2) / 8 >= Math.max(maxw, maxh) && im.h * (N / 2) / 8 >= Math.max(maxw, maxh) * 0.5)
+				N /= 2;
+			im = jpeg_image(im.jpeg, N);
+		}
+	}
+	catch (e) {
+		return null;
+	}
+	if (!im || !im.data || im.w < 2 || im.h < 2)
+		return null;
+	/* a pixel that is taller than wide (a 640x400 screen shown 4:3) needs fewer rows of them to look square */
+	var sc = Math.min(maxw / im.w, maxh * aspect / im.h, 1);
+	var w = Math.max(6, Math.floor(im.w * sc)), h = Math.max(6, Math.floor(im.h * sc / aspect));
+	h = Math.max(6, Math.round(h / 6) * 6);
+	if (h > maxh && h > 6)
+		h -= 6;		/* Sixel comes in bands of 6 rows; the width follows so the shape stays right */
+	w = Math.max(6, Math.min(Math.floor(maxw), Math.round(h * aspect * im.w / im.h)));
+	var fb = new Int32Array(w * h), n = im.n || 3, x, y, sx, sy, cnt, r, g, b;
+	for (y = 0; y < h; y++) {
+		var y0 = Math.floor(y * im.h / h), y1 = Math.max(y0 + 1, Math.floor((y + 1) * im.h / h));
+		for (x = 0; x < w; x++) {
+			var x0 = Math.floor(x * im.w / w), x1 = Math.max(x0 + 1, Math.floor((x + 1) * im.w / w));
+			r = g = b = cnt = 0;
+			for (sy = y0; sy < y1; sy++) {
+				for (sx = x0; sx < x1; sx++) {
+					var o = (sy * im.w + sx) * n, a = im.alpha ? im.alpha[sy * im.w + sx] / 255 : 1;
+					if (n >= 3) {
+						r += im.data[o] * a;
+						g += im.data[o + 1] * a;
+						b += im.data[o + 2] * a;
+					}
+					else
+						r += im.data[o] * a;		/* gray */
+					cnt++;
+				}
+			}
+			if (n >= 3)
+				fb[y * w + x] = (Math.round(r / cnt) << 16) | (Math.round(g / cnt) << 8) | Math.round(b / cnt);
+			else {
+				var v = Math.round(r / cnt);
+				fb[y * w + x] = (v << 16) | (v << 8) | v;
+			}
+		}
+	}
+	return { sixel: sixel_encode(fb, w, h), w: w, h: h };
+}
+
+/*
+ * Play playlist[index], then the files after it.  playlist is an array of { name, path }.  albumart (true or false)
+ * says whether to show the album's cover; it is ALBUMART if not given.  Returns when the user quits (or the last
+ * file ends).
+ */
+function music_player(playlist, index, kbps, ffmpeg, albumart)
 {
 	mu_trace("player: start");
 	console.clear();
@@ -2169,11 +2535,20 @@ function music_player(playlist, index, kbps, ffmpeg)
 	}
 	mouse_start();
 	var clicks_were_on = MOUSE_STARTED && (console.status & CON_MOUSE_CLK_PASSTHRU) != 0;
+	/* Synchronet's own pause is off here.  It counts the characters of a picture (and a bar that reaches the last
+	 * column) as lines of text and asks for a key, as if another page was coming. */
+	var saved_status = bbs.sys_status;
+	bbs.sys_status &= ~SS_PAUSEON;
+	bbs.sys_status |= SS_PAUSEOFF;
 	mouse_clicks(true);
 	var CH = cterm.audio_music_chan;
 
 	var cur = index, tr = null, err = "";
-	var playing = false, base = 0, t0 = 0, volume = 70, muted = false, slot = 0;
+	var playing = false, base = 0, t0 = 0, volume = 70, muted = false, slot = 0;	/* the one patch slot every song is loaded into */
+	var want_art = albumart === undefined || albumart === null ? ALBUMART : !!albumart;
+	var art_img = null;					/* the cover on the screen: { sixel, w, h, x, y, cols } */
+	var art_done_for = null;			/* the track that the cover was looked for */
+	var art_geo = null;
 	var autoplay = false;				/* go on to the next song by itself; off until the user turns it on */
 	var note = "", note_until = 0, note_dirty = false;
 	var used_native = false;			/* a song was given to the terminal to play */
@@ -2185,29 +2560,6 @@ function music_player(playlist, index, kbps, ffmpeg)
 	var caps_known = {};
 
 	function level() { return muted ? 0 : volume; }
-
-	/* The library's search (from univiewerlibrary.js), if there is one and an index to use */
-	function can_search()
-	{
-		return typeof search_anywhere_ready == "function" && search_anywhere_ready();
-	}
-
-	/* "/" or Ctrl-F: search the library.  What it opens is shown on top of the player; when that is closed the
-	 * player is drawn again (a song that was playing is stopped if something was opened). */
-	function search()
-	{
-		if (!can_search()) {
-			say("There is no search index for these files");
-			return;
-		}
-		var opened = search_anywhere();
-		mouse_clicks(true);
-		if (opened) {
-			stop();			/* the viewer that was opened may have been a player, which stops the sound */
-			base = 0;
-		}
-		draw_all();
-	}
 
 	function apc(body) { console.write("\x1b_SyncTERM:" + body + "\x1b\\"); }
 
@@ -2321,10 +2673,10 @@ function music_player(playlist, index, kbps, ffmpeg)
 	}
 
 	var send_rate = 0;		/* bytes per second the last big song was sent at; 0 = not measured yet */
-	var sent = {};			/* the songs SyncTERM already has (cterm_lib sends each one only once per session) */
+	var sent = {};			/* the songs sent so far (for information only: each play sends the song again) */
 
-	/* Play the current track from the beginning.  SyncTERM keeps the file for the rest of the session, so a
-	 * song is sent only the first time it is played. */
+	/* Play the current track from the beginning.  The song is sent every time: the terminal's own cache can't
+	 * be relied on (it may have been cleared), and nothing tells us when that happened. */
 	function start()
 	{
 		stop();
@@ -2334,7 +2686,7 @@ function music_player(playlist, index, kbps, ffmpeg)
 		var txt = size >= 1048576 ? (size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(size / 1024)) + " KB";
 		/* the speed is not known until a song has been sent; after that the last one is used for the estimate */
 		var name = "sxm" + tr.id;
-		var first = !sent[name];
+		var first = true;		/* the song is sent every time, whether the terminal still has it or not */
 		if (first)
 			status_line(" Sending the song: " + txt + (send_rate ? ", about " + music_time(Math.max(1, Math.round(size / send_rate))) + " ..." : " ..."));
 		var sent_at = system.timer;
@@ -2342,7 +2694,7 @@ function music_player(playlist, index, kbps, ffmpeg)
 			name = "uvn" + tr.id + "." + tr.ext.replace(/[^a-z0-9]/g, "");
 			used_native = true;
 			mu_trace("sending " + tr.data.length + " bytes to the terminal's cache");
-			cterm.audio_prefetch(name, tr.data);
+			cterm.audio_store(name, tr.data);
 			mu_trace("sent; asking it to play");
 			native_volume();
 			apc("A;" + (tr.info.nkind == "midi" ? "QueueMIDI;" : "QueueModule;") + name);
@@ -2362,8 +2714,7 @@ function music_player(playlist, index, kbps, ffmpeg)
 			playing = true;
 			return true;
 		}
-		cterm.audio_prefetch(name, tr.data);
-		slot = (slot + 1) % 200;
+		cterm.audio_store(name, tr.data);
 		cterm.audio_load(slot, name);
 		cterm.audio_queue(CH, slot, { vol: level() });
 		/* the terminal answers only once it has taken all that in, so the clock starts then */
@@ -2382,6 +2733,7 @@ function music_player(playlist, index, kbps, ffmpeg)
 	{
 		stop();
 		tr = null;
+		art_img = null;
 		err = "";
 		cur = i;
 		draw_all();
@@ -2494,8 +2846,8 @@ function music_player(playlist, index, kbps, ffmpeg)
 		var i = tr ? tr.info : null, tg = i ? i.tags : {};
 		var title = tg.title || (playlist[cur] ? playlist[cur].name : ""), n = W - 4;
 		put(3, 3, "\x01n\x01h\x01w" + music_pad(music_fit(title, n), n) + "\x01n");
-		put(3, 4, "\x01n\x01c" + music_pad(music_fit(tg.artist || "", n), n) + "\x01n");
-		put(3, 5, "\x01n\x01c" + music_pad(music_fit((tg.album || "") + (tg.year && tg.album ? "  (" + tg.year + ")" : ""), n), n) + "\x01n");
+		put(3, 4, "\x01n\x01c" + music_pad(music_fit(tg.artist || tg.artist2 || "", n), n) + "\x01n");
+		put(3, 5, "\x01n\x01c" + music_pad(music_fit((tg.album || "") + (tg.year ? (tg.album ? "  " : "") + "(" + tg.year + ")" : ""), n), n) + "\x01n");
 		var line = "";
 		if (err)
 			line = "\x01h\x01r" + music_fit(err, n);
@@ -2529,7 +2881,7 @@ function music_player(playlist, index, kbps, ffmpeg)
 		if (!force && sig == lyric_sig)
 			return;
 		lyric_sig = sig;
-		var top = BTN_Y + 2, n = rows - 2 - top + 1, width = W - 4, first = Math.max(0, cl - 1);
+		var top = BTN_Y + 2, n = rows - 2 - top + 1, width = art_img ? art_img.x - 1 - BAR_X : W - 4, first = Math.max(0, cl - 1);
 		put(BAR_X, top - 1, "\x01n\x01w" + music_pad("", width));
 		for (k = 0; k < n; k++) {
 			var line = ly[first + k], s = "", used = 0;
@@ -2589,12 +2941,100 @@ function music_player(playlist, index, kbps, ffmpeg)
 	{
 		var msg = note && system.timer < note_until ? note : "";
 		put(2, rows - 1, "\x01n\x01h\x01y" + music_pad(music_fit(msg, W - 2), W - 2) + "\x01n");
-		/* the state of Autoplay is on the volume line; this leaves room for Search on an 80 column screen */
+		/* the state of Autoplay is on the volume line */
 		var items = [playing ? "(S)top" : "(S)tart", "(N/P) Track", "(Up/Dn) Volume", "(M)ute", "(A)utoplay"];
-		if (can_search())
-			items.push("(/) Search");
-		items.push("(Q)uit");
+		items.push("(Esc) Quit");
 		status_menu(" ", items, []);
+	}
+
+	/* ----- album art ----- */
+
+	/* Is this a song that may have a cover?  Not MIDI files, modules and the like. */
+	function art_wanted(t)
+	{
+		if (!want_art || !t || !t.info || t.info.native || MU_SYNTH_TYPES.concat(["voc", "8svx", "svx"]).indexOf(t.ext) >= 0)
+			return false;
+		var tg = t.info.tags || {};
+		return !!(tg.picture || tg.mbid || tg.mbgid || ((tg.artist || tg.artist2) && (tg.album || tg.title)));
+	}
+
+	/* The room for the cover: the bottom right of the screen */
+	function art_box()
+	{
+		if (!art_geo) {
+			if (!cterm.supports_sixel()) {
+				art_geo = { none: true };
+			}
+			else {
+				var g = cterm.cterm_screen_geometry();
+				/* The picture is shown on a screen that is 4:3 whatever its pixels (640x400 text mode is shown 4:3, so
+				 * its pixels are 1.2 times as tall as wide); albumart_aspect overrides what that gives */
+				var asp = ALBUMART_ASPECT > 0 ? ALBUMART_ASPECT : 0.75 * g.pxW / g.pxH;
+				art_geo = { cw: g.cellW, ch: g.cellH, asp: Math.abs(asp - 1) < 0.03 ? 1 : Math.max(0.5, Math.min(2, asp)) };
+			}
+		}
+		if (art_geo.none)
+			return null;
+		/* 25% bigger than the room under the buttons: it goes on up the right of the screen, below the volume line */
+		var below = (rows - 2 - (BTN_Y + 2) + 1) * art_geo.ch;
+		var top = VOL_Y + 1, nrows = rows - 2 - top + 1;
+		if (nrows < 4 || below < 4 * art_geo.ch)
+			return null;
+		var side = Math.min(nrows * art_geo.ch, Math.round(below * 1.25));
+		return { x: 0, y: top, maxw: side, maxh: side - (side % 6) };
+	}
+
+	/* Look for the cover of the song that is playing and show it */
+	function art_load()
+	{
+		art_done_for = tr;
+		if (!art_wanted(tr)) {
+			mu_trace("album art: not for this song");
+			return;
+		}
+		var box = art_box();
+		if (!box) {
+			mu_trace("album art: the terminal can't show pictures, or there is no room");
+			return;
+		}
+		var tg = tr.info.tags;
+		say("Looking for the album cover ...", 12);
+		draw_help();
+		var bytes = "";
+		try {
+			bytes = mu_art_find(tg.artist || tg.artist2 || "", tg.album || "", tg.title || "", tg.mbid, tg.mbgid, tg.picture);
+		}
+		catch (e) {
+			log(LOG_WARNING, "univiewer: album art: " + e);
+		}
+		note = "";
+		mu_trace("album art: " + (bytes.length ? bytes.length + " bytes" : "none found") + ", pixel aspect " + art_geo.asp.toFixed(2));
+		var pic = bytes.length ? mu_art_sixel(bytes, box.maxw, box.maxh, art_geo.asp) : null;
+		if (pic) {
+			var cols = Math.ceil(pic.w / art_geo.cw);
+			if (W - cols - 1 > 30)		/* the words need room too */
+				art_img = { sixel: pic.sixel, w: pic.w, h: pic.h, cols: cols, x: W - cols, y: box.y };
+		}
+		draw_all();
+	}
+
+	function draw_art()
+	{
+		if (!art_img)
+			return;
+		console.gotoxy(art_img.x, art_img.y);
+		var data = art_img.sixel, pos = 0;
+		while (pos < data.length && bbs.online) {
+			var space = console.output_buffer_space;
+			if (space < 512) {
+				mswait(2);
+				continue;
+			}
+			var n = Math.min(space - 64, 8192, data.length - pos);
+			console.write(data.substr(pos, n));
+			pos += n;
+		}
+		console.line_counter = 0;
 	}
 
 	function draw_all()
@@ -2607,6 +3047,7 @@ function music_player(playlist, index, kbps, ffmpeg)
 		draw_buttons();
 		draw_help();
 		draw_lyrics(true);
+		draw_art();
 	}
 
 	/* ----- input ----- */
@@ -2636,7 +3077,7 @@ function music_player(playlist, index, kbps, ffmpeg)
 	{
 		var m;
 		switch (k) {
-			case "quit": case "q": case "Q": case "\x03":
+			case "quit": case "q": case "Q": case "\x03": case "\x1b":
 				return true;
 			case " ": case "play": case "s": case "S":
 				play_toggle();
@@ -2649,9 +3090,6 @@ function music_player(playlist, index, kbps, ffmpeg)
 				break;
 			case "m": case "M":
 				mute_toggle();
-				break;
-			case "/": case "\x06":
-				search();
 				break;
 			case "a": case "A": case "auto":
 				autoplay = !autoplay;
@@ -2697,6 +3135,8 @@ function music_player(playlist, index, kbps, ffmpeg)
 			}
 			if (k && act(k))
 				break;
+			if (want_art && tr && art_done_for !== tr)
+				art_load();
 			/* the song has finished: on to the next */
 			var over = false;
 			if (tr && playing) {
@@ -2744,6 +3184,8 @@ function music_player(playlist, index, kbps, ffmpeg)
 		if (used_native)
 			apc("A;Flush;C=" + NCH + ";O=300");
 		mouse_clicks(clicks_were_on);
+		bbs.sys_status = (bbs.sys_status & ~(SS_PAUSEON | SS_PAUSEOFF)) | (saved_status & (SS_PAUSEON | SS_PAUSEOFF));
+		console.line_counter = 0;
 		console.clear();
 	}
 }
