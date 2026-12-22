@@ -2,6 +2,8 @@ Revision History for Digital Distortion Archive Viewer
 ======================================================
 Version  Date         Description
 -------  ----         -----------
+1.09     2026-12-22   When checking the Viewable File Types configuration,
+                      use the ARS configured for each file type
 1.08     2026-12-14   Viewable file types are now read from ctrl/file.ini.
                       A comma-separated extension list, such as the audio
                       and image viewer entries, is matched one extension

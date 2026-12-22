@@ -33,8 +33,8 @@ load(js.exec_dir + "dd_arc_viewer_cleanup.js");
 
 
 // Version information
-var gDDArcViewerVersion = "1.08";
-var gDDArcViewerVerDate = "2026-12-14";
+var gDDArcViewerVersion = "1.09";
+var gDDArcViewerVerDate = "2026-12-22";
 var gDDArcViewerProgName = "Digital Distortion Archive Viewer";
 var gThisScriptFilename = "dd_arc_viewer.js";
 
