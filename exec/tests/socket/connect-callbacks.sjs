@@ -3,7 +3,7 @@
 js.global.exit_code = 1;
 function check(ok, message) { if (!ok) throw new Error(message); }
 var listener = new Socket(), peers = [], clients = [], callbacks = 0, messages = {}, finishing = false;
-check(listener.bind(0, "127.0.0.1") && listener.listen(), "Cannot listen");
+check(listener.bind(0, "127.0.0.1") && listener.listen(8), "Cannot listen");
 var port = listener.local_port, listeners = [listener];
 var timeout = js.setTimeout(function() { throw new Error("Connection callbacks did not finish"); }, 10000);
 function finish() {

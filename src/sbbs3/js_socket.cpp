@@ -1151,8 +1151,10 @@ js_listen(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 
-	if (argc && argv[0] != JSVAL_VOID)
-		backlog = JS_ValueToInt32(cx, argv[0], &backlog);
+	if (argc && argv[0] != JSVAL_VOID) {
+		if (!JS_ValueToInt32(cx, argv[0], &backlog))
+			return JS_FALSE;
+	}
 
 	rc = JS_SUSPENDREQUEST(cx);
 	if (listen(p->sock, backlog) != 0) {
