@@ -115,6 +115,34 @@ static void undo_failed_lock(int fd, struct flock* alock, int err)
 }
 #elif !defined(__QNX__) && !defined(__solaris__)
 	#define USE_FLOCK_LOCKS
+	#if defined F_OFD_SETLK
+		#define USE_OFD_LOCKS
+	#endif
+	#if defined __APPLE__
+		#include <sys/mount.h>  /* fstatfs() */
+		#define USE_NFS_LOCK_TABLE
+	#endif
+#endif
+
+#if defined USE_OFD_LOCKS
+/* Returns 0 or -1 when the lock is set or refused, or 1 when the filesystem
+   doesn't do OFD locks (macOS NFS and smbfs): use flock() instead. */
+static int ofdlock_set(int fd, short type, off_t pos, off_t len, bool block)
+{
+	struct flock alock = {0};
+
+	alock.l_type = type;
+	alock.l_whence = SEEK_SET;
+	alock.l_start = pos;
+	alock.l_len = len;
+	if (fcntl(fd, block ? F_OFD_SETLKW : F_OFD_SETLK, &alock) == 0)
+		return 0;
+	if (errno == ENOTSUP || errno == EOPNOTSUPP || errno == EINVAL)
+		return 1;
+	if (errno == EACCES)
+		errno = EAGAIN;
+	return -1;
+}
 #endif
 
 #if defined USE_FLOCK_LOCKS
@@ -266,6 +294,343 @@ static int flock_release(int fd, struct flock_fd* f)
 	return 0;
 }
 
+#if defined USE_NFS_LOCK_TABLE
+/* On macOS NFS, flock() takes a whole-file lock owned by the process: other
+   descriptors in the process don't conflict with it, and unlocking or closing
+   any descriptor that called flock() releases it. So threads exclude each
+   other through this table of the locks each descriptor holds, and the
+   process holds the strongest flock() any of them needs (#1579). */
+
+struct nfslock_held {
+	int fd;
+	off_t pos;
+	off_t len;
+	bool exclusive;
+	bool share;         /* sopen()'s share mode: held until close */
+};
+
+struct nfslock_file {
+	dev_t dev;
+	ino_t ino;
+	int held;           /* LOCK_SH, LOCK_EX or 0: the process's flock() */
+	int busy;           /* a thread is in flock() for this file: 2 if blocking */
+	size_t locks;
+	size_t max_locks;
+	struct nfslock_held* lock;
+	struct nfslock_file* next;
+};
+
+static struct nfslock_file* nfslock_files;
+
+/* Called with the mutex held */
+static bool nfslock_is_nfs(int fd, dev_t dev)
+{
+	static struct {
+		dev_t dev;
+		bool nfs;
+	}             cache[32];
+	static size_t cached;
+	struct statfs fs;
+	size_t        i;
+	bool          nfs;
+
+	for (i = 0; i < cached; i++) {
+		if (cache[i].dev == dev)
+			return cache[i].nfs;
+	}
+	if (fstatfs(fd, &fs) != 0)
+		return false;
+	nfs = strcmp(fs.f_fstypename, "nfs") == 0;
+	if (cached < sizeof cache / sizeof cache[0]) {
+		cache[cached].dev = dev;
+		cache[cached].nfs = nfs;
+		cached++;
+	}
+	return nfs;
+}
+
+static int nfslock_rank(int op)
+{
+	return op == LOCK_EX ? 2 : (op == LOCK_SH);
+}
+
+static struct nfslock_file* nfslock_find(const struct stat* st, bool create)
+{
+	struct nfslock_file* f;
+
+	for (f = nfslock_files; f != NULL; f = f->next) {
+		if (f->dev == st->st_dev && f->ino == st->st_ino)
+			return f;
+	}
+	if (!create)
+		return NULL;
+	f = calloc(1, sizeof *f);
+	if (f == NULL)
+		return NULL;
+	f->dev = st->st_dev;
+	f->ino = st->st_ino;
+	f->next = nfslock_files;
+	nfslock_files = f;
+	return f;
+}
+
+static void nfslock_prune(struct nfslock_file* f)
+{
+	struct nfslock_file** p;
+
+	if (f->locks != 0 || f->held != 0 || f->busy)
+		return;
+	for (p = &nfslock_files; *p != NULL; p = &(*p)->next) {
+		if (*p == f) {
+			*p = f->next;
+			free(f->lock);
+			free(f);
+			return;
+		}
+	}
+}
+
+static int nfslock_wanted(const struct nfslock_file* f)
+{
+	int    op = 0;
+	size_t i;
+
+	for (i = 0; i < f->locks; i++) {
+		if (f->lock[i].exclusive)
+			return LOCK_EX;
+		op = LOCK_SH;
+	}
+	return op;
+}
+
+/* Drops the locks of a descriptor that was closed without unlocking them.
+   That close released the process's flock() too. */
+static void nfslock_forget(struct nfslock_file* f, int fd)
+{
+	size_t i;
+	bool   found = false;
+
+	for (i = 0; i < f->locks;) {
+		if (f->lock[i].fd == fd) {
+			f->lock[i] = f->lock[--f->locks];
+			found = true;
+		} else
+			i++;
+	}
+	if (found)
+		f->held = 0;
+}
+
+/* A descriptor's locks are recorded by number, which a closed descriptor's
+   successor reuses. So mark the open file description of each descriptor
+   that takes a lock, with a flag that only affects pipes and sockets: a
+   recorded lock whose descriptor is closed, or is no longer marked, is left
+   over from a closed descriptor. */
+static bool nfslock_live(int fd)
+{
+	return fcntl(fd, F_GETNOSIGPIPE) == 1;
+}
+
+static int nfslock_claim(int fd)
+{
+	struct nfslock_file* f;
+	struct nfslock_file* next;
+	int                  marked = fcntl(fd, F_GETNOSIGPIPE);
+
+	if (marked != 0)
+		return marked == 1 ? 0 : -1;
+	for (f = nfslock_files; f != NULL; f = next) {
+		next = f->next;
+		nfslock_forget(f, fd);
+		nfslock_prune(f);
+	}
+	return fcntl(fd, F_SETNOSIGPIPE, 1);
+}
+
+static void nfslock_sweep(struct nfslock_file* f)
+{
+	size_t i = 0;
+
+	while (i < f->locks) {
+		if (nfslock_live(f->lock[i].fd))
+			i++;
+		else {
+			nfslock_forget(f, f->lock[i].fd);
+			i = 0;
+		}
+	}
+}
+
+/* Does another descriptor in this process hold a conflicting lock? */
+static bool nfslock_conflict(struct nfslock_file* f, int fd, off_t pos, off_t len, bool exclusive)
+{
+	struct flock_range r;
+	size_t             i = 0;
+
+	while (i < f->locks) {
+		r.pos = f->lock[i].pos;
+		r.len = f->lock[i].len;
+		if (f->lock[i].fd == fd || !(exclusive || f->lock[i].exclusive)
+		    || !flock_overlap(&r, pos, len)) {
+			i++;
+			continue;
+		}
+		if (nfslock_live(f->lock[i].fd))
+			return true;
+		nfslock_forget(f, f->lock[i].fd);
+		i = 0;
+	}
+	return false;
+}
+
+/* Releases or downgrades the process's flock() to what its locks still need */
+static int nfslock_settle(int fd, struct nfslock_file* f)
+{
+	int op;
+	int result = 0;
+
+	nfslock_sweep(f);
+	op = nfslock_wanted(f);
+	if (!f->busy && nfslock_rank(op) < nfslock_rank(f->held)) {
+		if (op == 0) {
+			if (flock(fd, LOCK_UN) != 0 && errno != EOPNOTSUPP)
+				result = -1;
+			else
+				f->held = 0;
+		} else if (flock(fd, op | LOCK_NB) != 0 && errno != EOPNOTSUPP)
+			f->held = 0;    /* a downgrade is not atomic */
+		else
+			f->held = op;
+	}
+	nfslock_prune(f);
+	return result;
+}
+
+static struct nfslock_held* nfslock_entry(struct nfslock_file* f, int fd, off_t pos, off_t len, bool share)
+{
+	size_t i;
+
+	for (i = 0; i < f->locks; i++) {
+		if (f->lock[i].fd == fd && f->lock[i].share == share
+		    && f->lock[i].pos == pos && f->lock[i].len == len)
+			return &f->lock[i];
+	}
+	return NULL;
+}
+
+/* Called, and returns, with the mutex held */
+static int nfslock_lock(int fd, const struct stat* st, off_t pos, off_t len
+                        , bool exclusive, bool share, bool block)
+{
+	struct nfslock_file* f;
+	struct nfslock_held* l;
+	struct nfslock_held  prev;
+	int                  wait_ms;
+	int                  op;
+	int                  result;
+	int                  err;
+
+	if (nfslock_claim(fd) != 0)
+		return -1;
+	for (;;) {
+		f = nfslock_find(st, /* create: */ true);
+		if (f == NULL) {
+			errno = ENOMEM;
+			return -1;
+		}
+		if (f->busy == 0 && !nfslock_conflict(f, fd, pos, len, exclusive))
+			break;
+		if (!block && (f->busy == 0 || f->busy == 2)) {
+			nfslock_prune(f);
+			errno = EAGAIN;
+			return -1;
+		}
+		wait_ms = f->busy ? 1 : 10;
+		FLOCK_LEAVE();
+		SLEEP(wait_ms);
+		FLOCK_ENTER();
+	}
+	/* Locking a range that is already locked replaces it, as with fcntl() */
+	l = nfslock_entry(f, fd, pos, len, share);
+	if (l == NULL) {
+		if (f->locks == f->max_locks) {
+			l = realloc(f->lock, (f->max_locks + 4) * sizeof *l);
+			if (l == NULL) {
+				nfslock_prune(f);
+				errno = ENOMEM;
+				return -1;
+			}
+			f->lock = l;
+			f->max_locks += 4;
+		}
+		l = &f->lock[f->locks++];
+		prev.fd = -1;   /* marks a new lock */
+	} else
+		prev = *l;
+	l->fd = fd;
+	l->pos = pos;
+	l->len = len;
+	l->exclusive = exclusive;
+	l->share = share;
+	/* Always flock(): a close elsewhere in the process may have released it */
+	nfslock_sweep(f);
+	op = nfslock_wanted(f);
+	f->busy = block ? 2 : 1;
+	FLOCK_LEAVE();
+	result = flock(fd, block ? op : (op | LOCK_NB));
+	err = errno;
+	FLOCK_ENTER();
+	f->busy = 0;
+	if (result == 0 || err == EOPNOTSUPP) {
+		f->held = op;
+		result = 0;
+	} else {
+		/* Either another host holds a conflicting lock, so this process
+		   doesn't hold the one it had, or a failed conversion (not atomic)
+		   dropped it */
+		if (f->held != 0 && flock(fd, f->held | LOCK_NB) != 0 && errno != EOPNOTSUPP)
+			f->held = 0;
+		l = nfslock_entry(f, fd, pos, len, share);
+		if (l != NULL) {
+			if (prev.fd == -1)
+				*l = f->lock[--f->locks];
+			else
+				*l = prev;
+		}
+		if (err == EWOULDBLOCK)
+			err = EAGAIN;
+		result = -1;
+	}
+	nfslock_settle(fd, f);
+	errno = err;
+	return result;
+}
+
+/* Called, and returns, with the mutex held */
+static int nfslock_unlock(int fd, const struct stat* st, off_t pos, off_t len)
+{
+	struct nfslock_file* f = nfslock_find(st, /* create: */ false);
+	struct flock_range   r;
+	size_t               i;
+	bool                 found = false;
+
+	if (f == NULL)
+		return 0;
+	for (i = 0; i < f->locks;) {
+		r.pos = f->lock[i].pos;
+		r.len = f->lock[i].len;
+		if (f->lock[i].fd == fd && !f->lock[i].share && flock_overlap(&r, pos, len)) {
+			f->lock[i] = f->lock[--f->locks];
+			found = true;
+		} else
+			i++;
+	}
+	if (!found)
+		return 0;
+	return nfslock_settle(fd, f);
+}
+#endif /* USE_NFS_LOCK_TABLE */
+
 static int flock_range_lock(int fd, off_t pos, off_t len, bool exclusive, bool block)
 {
 	struct stat         st;
@@ -279,6 +644,15 @@ static int flock_range_lock(int fd, off_t pos, off_t len, bool exclusive, bool b
 	bool                known = fstat(fd, &st) == 0;
 
 	FLOCK_ENTER();
+#if defined USE_NFS_LOCK_TABLE
+	if (known && nfslock_is_nfs(fd, st.st_dev)) {
+		result = nfslock_lock(fd, &st, pos, len, exclusive, /* share: */ false, block);
+		err = errno;
+		FLOCK_LEAVE();
+		errno = err;
+		return result;
+	}
+#endif
 	if (known)
 		f = flock_lookup(fd, &st, /* create: */ true);
 	if (f == NULL) {
@@ -350,9 +724,21 @@ static int flock_range_unlock(int fd, off_t pos, off_t len)
 	size_t           i;
 	bool             found = false;
 	int              result;
+#if defined USE_NFS_LOCK_TABLE
+	int              err;
+#endif
 	bool             known = fstat(fd, &st) == 0;
 
 	FLOCK_ENTER();
+#if defined USE_NFS_LOCK_TABLE
+	if (known && nfslock_is_nfs(fd, st.st_dev)) {
+		result = nfslock_unlock(fd, &st, pos, len);
+		err = errno;
+		FLOCK_LEAVE();
+		errno = err;
+		return result;
+	}
+#endif
 	if (known)
 		f = flock_lookup(fd, &st, /* create: */ false);
 	if (f == NULL) {
@@ -374,14 +760,34 @@ static int flock_range_unlock(int fd, off_t pos, off_t len)
 	return result;
 }
 
-/* Records a new descriptor's share mode, now that sopen() has locked it */
-static void flock_opened(int fd, int share)
+/* Locks a descriptor sopen() just opened in its share mode: LOCK_SH, LOCK_EX
+   or 0 (SH_DENYNO) */
+static int flock_share(int fd, int share)
 {
 	struct stat      st;
 	struct flock_fd* f;
+	bool             known = fstat(fd, &st) == 0;
+#if defined USE_NFS_LOCK_TABLE
+	int              result = 0;
+	int              err;
 
-	if (fstat(fd, &st) != 0)
-		return;
+	if (known) {
+		FLOCK_ENTER();
+		if (nfslock_is_nfs(fd, st.st_dev)) {
+			if (share != 0)
+				result = nfslock_lock(fd, &st, 0, 0, share == LOCK_EX, /* share: */ true, /* block: */ false);
+			err = errno;
+			FLOCK_LEAVE();
+			errno = err;
+			return result;
+		}
+		FLOCK_LEAVE();
+	}
+#endif
+	if (share != 0 && flock(fd, share | LOCK_NB) != 0 && errno != EOPNOTSUPP)
+		return -1;
+	if (!known)
+		return 0;
 	FLOCK_ENTER();
 	f = flock_lookup(fd, &st, /* create: */ share != 0);
 	if (f != NULL) {
@@ -390,6 +796,7 @@ static void flock_opened(int fd, int share)
 		f->ranges = 0;
 	}
 	FLOCK_LEAVE();
+	return 0;
 }
 #endif /* USE_FLOCK_LOCKS */
 
@@ -420,10 +827,15 @@ int xp_lockfile(int fd, off_t pos, off_t len, bool block)
 	/* flock() isn't forced to a lock type by the fd's access mode the way
 	   fcntl() is, so mirror the fcntl path: a read-only fd takes a shared
 	   lock, so concurrent readers don't serialize. */
-	int flags = fcntl(fd, F_GETFL);
-	return flock_range_lock(fd, pos, len
-	                        , /* exclusive: */ flags == -1 || (flags & (O_RDONLY | O_RDWR | O_WRONLY)) != O_RDONLY
-	                        , block);
+	int  flags = fcntl(fd, F_GETFL);
+	bool exclusive = flags == -1 || (flags & (O_RDONLY | O_RDWR | O_WRONLY)) != O_RDONLY;
+#if defined USE_OFD_LOCKS
+	int  result = ofdlock_set(fd, exclusive ? F_WRLCK : F_RDLCK, pos, len, block);
+
+	if (result <= 0)
+		return result;
+#endif
+	return flock_range_lock(fd, pos, len, exclusive, block);
 #endif
 	return 0;
 }
@@ -443,6 +855,12 @@ int unlock(int fd, off_t pos, off_t len)
 	if (result == -1 && errno != EINVAL)
 		return -1;
 #elif defined USE_FLOCK_LOCKS
+#if defined USE_OFD_LOCKS
+	int result = ofdlock_set(fd, F_UNLCK, pos, len, /* block: */ false);
+
+	if (result <= 0)
+		return result;
+#endif
 	return flock_range_unlock(fd, pos, len);
 #endif
 
@@ -467,6 +885,12 @@ int rdlock(int fd, off_t pos, off_t len)
 		return -1;
 	}
 #elif defined USE_FLOCK_LOCKS
+#if defined USE_OFD_LOCKS
+	int result = ofdlock_set(fd, F_RDLCK, pos, len, /* block: */ false);
+
+	if (result <= 0)
+		return result;
+#endif
 	return flock_range_lock(fd, pos, len, /* exclusive: */ false, /* block: */ false);
 #endif
 	return 0;
@@ -530,7 +954,7 @@ int sopen(const char *fn, int sh_access, int share, ...)
 
 	if (share == SH_DENYNO || share == SH_COMPAT) { /* no lock needed */
 #if defined USE_FLOCK_LOCKS
-		flock_opened(fd, 0);
+		(void)flock_share(fd, 0);
 #endif
 		return fd;
 	}
@@ -555,15 +979,25 @@ int sopen(const char *fn, int sh_access, int share, ...)
 
 #elif defined USE_FLOCK_LOCKS
 
-	int flock_op = (share == SH_DENYRW) ? LOCK_EX : LOCK_SH; /* else SH_DENYWR */
-
-	if (flock(fd, flock_op | LOCK_NB) != 0 && errno != EOPNOTSUPP) { /* That object doesn't do locks */
-		if (errno == EWOULDBLOCK)
-			errno = EAGAIN;
+#if defined USE_OFD_LOCKS
+	switch (ofdlock_set(fd, (share == SH_DENYWR) ? F_RDLCK : F_WRLCK, 0, 0, /* block: */ false)) {
+		case 0:
+			return fd;
+		case -1:
+		{
+			int err = errno;
+			close(fd);
+			errno = err;
+			return -1;
+		}
+	}
+#endif
+	if (flock_share(fd, (share == SH_DENYRW) ? LOCK_EX : LOCK_SH) != 0) { /* else SH_DENYWR */
+		int err = errno;
 		close(fd);
+		errno = (err == EWOULDBLOCK) ? EAGAIN : err;
 		return -1;
 	}
-	flock_opened(fd, flock_op);
 #endif
 	return fd;
 }
