@@ -630,6 +630,8 @@
   the remote host's connection accepted only part of it (#1529)
 - Fix: the RLogin gateway passed a Telnet client's CR NUL Enter key (e.g.
   BSD or macOS `telnet`) to the remote host as CR and a NUL keystroke
+- An idle Telnet/RLogin gateway checks the node file once a second instead
+  of hundreds of times a second (less load with `node.dab` on a network share)
 - New `NO_EVENT_LOG_FILE` option (SCFG: **Events Thread → Log File**) stops
   writing `data/events*.log` while leaving event output in the server log;
   setting `EventLogLevel` to 0 for this purpose silenced both

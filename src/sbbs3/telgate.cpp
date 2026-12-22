@@ -368,6 +368,7 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 	ssize_t pending_len = 0;
 	ssize_t pending_sent = 0;
 	time_t  stalled_since = 0;
+	time_t  last_node_check = 0;
 	while (online) {
 		if (!(mode & TG_NOCHKTIME))
 			gettimeleft();
@@ -495,13 +496,17 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 			}
 		}
 		if (rd < 1) { // Nothing received or no room in the output buffer for it
-			if (mode & TG_NODESYNC) {
-				sync();
-			} else {
-				// Check if the node has been interrupted
-				getnodedat(cfg.node_num, &thisnode);
-				if (thisnode.misc & NODE_INTR)
-					break;
+			time_t now = time(NULL);
+			if (now != last_node_check) { // not every pass: each reads node.dab
+				last_node_check = now;
+				if (mode & TG_NODESYNC) {
+					sync();
+				} else {
+					// Check if the node has been interrupted
+					getnodedat(cfg.node_num, &thisnode);
+					if (thisnode.misc & NODE_INTR)
+						break;
+				}
 			}
 			YIELD();
 			continue;
