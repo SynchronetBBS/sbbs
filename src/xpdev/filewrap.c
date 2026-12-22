@@ -113,7 +113,285 @@ static void undo_failed_lock(int fd, struct flock* alock, int err)
 	(void)fcntl(fd, F_SETLK, &unlck);
 	errno = err;
 }
+#elif !defined(__QNX__) && !defined(__solaris__)
+	#define USE_FLOCK_LOCKS
 #endif
+
+#if defined USE_FLOCK_LOCKS
+/* flock() locks the whole file, and unlocking releases it all. So track the
+   ranges each descriptor has locked, and the share mode sopen() locked it in:
+   release or downgrade the flock() only as those end (#1578). */
+
+#if defined XPDEV_THREAD_SAFE
+	#include <pthread.h>
+static pthread_mutex_t flock_mutex = PTHREAD_MUTEX_INITIALIZER;
+	#define FLOCK_ENTER()   pthread_mutex_lock(&flock_mutex)
+	#define FLOCK_LEAVE()   pthread_mutex_unlock(&flock_mutex)
+#else
+	#define FLOCK_ENTER()
+	#define FLOCK_LEAVE()
+#endif
+
+struct flock_range {
+	off_t pos;
+	off_t len;
+	bool exclusive;
+};
+
+struct flock_fd {
+	dev_t dev;
+	ino_t ino;
+	int share;          /* LOCK_SH, LOCK_EX or 0: sopen()'s share mode */
+	int held;           /* LOCK_SH, LOCK_EX or 0: the flock() this fd holds */
+	size_t ranges;
+	size_t max_ranges;
+	struct flock_range* range;
+};
+
+static struct flock_fd* flock_fds;
+static size_t           flock_fds_len;
+
+/* Returns the record for fd (which is the file 'st' describes), starting a
+   new one if fd now refers to a different file than the one recorded (a
+   closed and reused descriptor). The caller calls fstat() before taking the
+   mutex: on a network filesystem it can be a round trip to the server. */
+static struct flock_fd* flock_lookup(int fd, const struct stat* st, bool create)
+{
+	struct flock_fd* f;
+
+	if (fd < 0)
+		return NULL;
+	if ((size_t)fd >= flock_fds_len) {
+		size_t len = fd + 16;
+
+		if (!create)
+			return NULL;
+		f = realloc(flock_fds, len * sizeof *f);
+		if (f == NULL)
+			return NULL;
+		memset(f + flock_fds_len, 0, (len - flock_fds_len) * sizeof *f);
+		flock_fds = f;
+		flock_fds_len = len;
+	}
+	f = &flock_fds[fd];
+	if (f->dev != st->st_dev || f->ino != st->st_ino) {
+		if (!create)
+			return NULL;
+		f->dev = st->st_dev;
+		f->ino = st->st_ino;
+		f->share = 0;
+		f->held = 0;
+		f->ranges = 0;
+	}
+	return f;
+}
+
+/* The flock() operation the descriptor's share mode and ranges call for */
+static int flock_wanted(const struct flock_fd* f)
+{
+	int    op = f->share;
+	size_t i;
+
+	for (i = 0; i < f->ranges; i++) {
+		if (f->range[i].exclusive)
+			return LOCK_EX;
+		op = LOCK_SH;
+	}
+	return op;
+}
+
+/* Does the range overlap the one from 'pos' for 'len' bytes? A length of 0
+   means through the end of the file, as with fcntl(). */
+static bool flock_overlap(const struct flock_range* r, off_t pos, off_t len)
+{
+	if (r->pos < pos)
+		return r->len == 0 || r->len > pos - r->pos;
+	return len == 0 || len > r->pos - pos;
+}
+
+/* Updates the record after a failed flock(fd, op) */
+static void flock_failed(int fd, struct flock_fd* f, int op, int err)
+{
+	if (f->held == op) {
+		/* A conflict over a lock the record says is held: it wasn't, so
+		   the record is stale */
+		if (err == EWOULDBLOCK) {
+			f->share = 0;
+			f->held = 0;
+			f->ranges = 0;
+		}
+	} else if (f->held != 0) {
+		/* A conversion (shared <-> exclusive) is not atomic: a failed one
+		   may have dropped the lock that was held */
+		if (flock(fd, f->held | LOCK_NB) != 0 && errno != EOPNOTSUPP)
+			f->held = 0;
+	}
+}
+
+/* Takes the flock() the descriptor's record calls for. This always calls
+   flock(), even when the record says it's held: a descriptor closed with a
+   lock still held leaves its record behind, and if the number is reused for
+   the same file, the record is stale. */
+static int flock_take(int fd, struct flock_fd* f, int op)
+{
+	int err;
+
+	if (flock(fd, op | LOCK_NB) == 0 || errno == EOPNOTSUPP) {
+		f->held = op;
+		return 0;
+	}
+	err = errno;
+	flock_failed(fd, f, op, err);
+	errno = err;
+	return -1;
+}
+
+/* Releases or downgrades the descriptor's flock() as its record now calls for */
+static int flock_release(int fd, struct flock_fd* f)
+{
+	int op = flock_wanted(f);
+
+	if (op == f->held)
+		return 0;
+	if (op == 0) {
+		if (flock(fd, LOCK_UN) != 0 && errno != EOPNOTSUPP)
+			return -1;
+	} else if (flock(fd, op | LOCK_NB) != 0 && errno != EOPNOTSUPP) {
+		/* A failed downgrade (not atomic) leaves nothing held. The range
+		   is unlocked as asked; the share mode's lock is lost. */
+		f->held = 0;
+		return 0;
+	}
+	f->held = op;
+	return 0;
+}
+
+static int flock_range_lock(int fd, off_t pos, off_t len, bool exclusive, bool block)
+{
+	struct stat         st;
+	struct flock_fd*    f = NULL;
+	struct flock_range* r;
+	struct flock_range  prev;
+	size_t              i;
+	int                 op;
+	int                 result;
+	int                 err;
+	bool                known = fstat(fd, &st) == 0;
+
+	FLOCK_ENTER();
+	if (known)
+		f = flock_lookup(fd, &st, /* create: */ true);
+	if (f == NULL) {
+		FLOCK_LEAVE();
+		op = exclusive ? LOCK_EX : LOCK_SH;
+		if (flock(fd, block ? op : (op | LOCK_NB)) != 0 && errno != EOPNOTSUPP)
+			return -1;
+		return 0;
+	}
+	/* Locking a range that is already locked replaces it, as with fcntl() */
+	for (i = 0; i < f->ranges; i++) {
+		if (f->range[i].pos == pos && f->range[i].len == len)
+			break;
+	}
+	if (i == f->ranges) {
+		if (f->ranges == f->max_ranges) {
+			r = realloc(f->range, (f->max_ranges + 4) * sizeof *r);
+			if (r == NULL) {
+				FLOCK_LEAVE();
+				errno = ENOMEM;
+				return -1;
+			}
+			f->range = r;
+			f->max_ranges += 4;
+		}
+		f->ranges++;
+		prev.pos = 0;
+		prev.len = -1;  /* marks a new range */
+		prev.exclusive = false;
+	} else
+		prev = f->range[i];
+	f->range[i].pos = pos;
+	f->range[i].len = len;
+	f->range[i].exclusive = exclusive;
+	op = flock_wanted(f);
+	if (block) {
+		/* Don't wait for another process while holding the mutex */
+		FLOCK_LEAVE();
+		result = flock(fd, op);
+		err = errno;
+		FLOCK_ENTER();
+		f = flock_lookup(fd, &st, /* create: */ true);
+		if (f != NULL) {
+			if (result == 0 || err == EOPNOTSUPP) {
+				f->held = op;
+				result = 0;
+			} else
+				flock_failed(fd, f, op, err);
+		}
+	} else {
+		result = flock_take(fd, f, op);
+		err = errno;
+	}
+	if (result != 0 && f != NULL && i < f->ranges) {
+		if (prev.len == -1)
+			f->range[i] = f->range[--f->ranges];
+		else
+			f->range[i] = prev;
+	}
+	FLOCK_LEAVE();
+	errno = err;
+	return result;
+}
+
+static int flock_range_unlock(int fd, off_t pos, off_t len)
+{
+	struct stat      st;
+	struct flock_fd* f = NULL;
+	size_t           i;
+	bool             found = false;
+	int              result;
+	bool             known = fstat(fd, &st) == 0;
+
+	FLOCK_ENTER();
+	if (known)
+		f = flock_lookup(fd, &st, /* create: */ false);
+	if (f == NULL) {
+		FLOCK_LEAVE();
+		if (flock(fd, LOCK_UN) != 0 && errno != EOPNOTSUPP)
+			return -1;
+		return 0;
+	}
+	for (i = 0; i < f->ranges;) {
+		if (flock_overlap(&f->range[i], pos, len)) {
+			f->range[i] = f->range[--f->ranges];
+			found = true;
+		} else
+			i++;
+	}
+	/* Unlocking a range that isn't locked changes nothing, as with fcntl() */
+	result = found ? flock_release(fd, f) : 0;
+	FLOCK_LEAVE();
+	return result;
+}
+
+/* Records a new descriptor's share mode, now that sopen() has locked it */
+static void flock_opened(int fd, int share)
+{
+	struct stat      st;
+	struct flock_fd* f;
+
+	if (fstat(fd, &st) != 0)
+		return;
+	FLOCK_ENTER();
+	f = flock_lookup(fd, &st, /* create: */ share != 0);
+	if (f != NULL) {
+		f->share = share;
+		f->held = share;
+		f->ranges = 0;
+	}
+	FLOCK_LEAVE();
+}
+#endif /* USE_FLOCK_LOCKS */
 
 /* Sets a lock on a portion of a file */
 int xp_lockfile(int fd, off_t pos, off_t len, bool block)
@@ -138,19 +416,14 @@ int xp_lockfile(int fd, off_t pos, off_t len, bool block)
 		undo_failed_lock(fd, &alock, errno);
 		return -1;
 	}
-#elif !defined(__QNX__) && !defined(__solaris__)
+#elif defined USE_FLOCK_LOCKS
 	/* flock() isn't forced to a lock type by the fd's access mode the way
 	   fcntl() is, so mirror the fcntl path: a read-only fd takes a shared
 	   lock, so concurrent readers don't serialize. */
-	int op = LOCK_EX;
 	int flags = fcntl(fd, F_GETFL);
-	if (flags != -1 && (flags & (O_RDONLY | O_RDWR | O_WRONLY)) == O_RDONLY)
-		op = LOCK_SH;
-	if (!block)
-		op |= LOCK_NB;
-	/* use flock (doesn't work over NFS) */
-	if (flock(fd, op) != 0  && errno != EOPNOTSUPP)
-		return -1;
+	return flock_range_lock(fd, pos, len
+	                        , /* exclusive: */ flags == -1 || (flags & (O_RDONLY | O_RDWR | O_WRONLY)) != O_RDONLY
+	                        , block);
 #endif
 	return 0;
 }
@@ -169,10 +442,8 @@ int unlock(int fd, off_t pos, off_t len)
 	int result = fcntl(fd, F_SETLK, &alock);
 	if (result == -1 && errno != EINVAL)
 		return -1;
-#elif !defined(__QNX__) && !defined(__solaris__)
-	/* use flock (doesn't work over NFS) */
-	if (flock(fd, LOCK_UN | LOCK_NB) != 0 && errno != EOPNOTSUPP)
-		return -1;
+#elif defined USE_FLOCK_LOCKS
+	return flock_range_unlock(fd, pos, len);
 #endif
 
 	return 0;
@@ -195,10 +466,8 @@ int rdlock(int fd, off_t pos, off_t len)
 		undo_failed_lock(fd, &alock, errno);
 		return -1;
 	}
-#elif !defined(__QNX__) && !defined(__solaris__)
-	/* use flock (doesn't work over NFS) */
-	if (flock(fd, LOCK_SH | LOCK_NB) != 0 && errno != EOPNOTSUPP)
-		return -1;
+#elif defined USE_FLOCK_LOCKS
+	return flock_range_lock(fd, pos, len, /* exclusive: */ false, /* block: */ false);
 #endif
 	return 0;
 }
@@ -259,8 +528,12 @@ int sopen(const char *fn, int sh_access, int share, ...)
 	if ((fd = open(fn, sh_access, pmode)) < 0)
 		return -1;
 
-	if (share == SH_DENYNO || share == SH_COMPAT) /* no lock needed */
+	if (share == SH_DENYNO || share == SH_COMPAT) { /* no lock needed */
+#if defined USE_FLOCK_LOCKS
+		flock_opened(fd, 0);
+#endif
 		return fd;
+	}
 
 #if defined USE_FCNTL_LOCKS
 
@@ -280,21 +553,17 @@ int sopen(const char *fn, int sh_access, int share, ...)
 		return -1;
 	}
 
-#elif !defined(__solaris__)
+#elif defined USE_FLOCK_LOCKS
 
-	int flock_op = LOCK_NB;   /* non-blocking */
+	int flock_op = (share == SH_DENYRW) ? LOCK_EX : LOCK_SH; /* else SH_DENYWR */
 
-	/* use flock (doesn't work over NFS) */
-	if (share == SH_DENYRW)
-		flock_op |= LOCK_EX;
-	else   /* SH_DENYWR */
-		flock_op |= LOCK_SH;
-	if (flock(fd, flock_op) != 0 && errno != EOPNOTSUPP) { /* That object doesn't do locks */
+	if (flock(fd, flock_op | LOCK_NB) != 0 && errno != EOPNOTSUPP) { /* That object doesn't do locks */
 		if (errno == EWOULDBLOCK)
 			errno = EAGAIN;
 		close(fd);
 		return -1;
 	}
+	flock_opened(fd, flock_op);
 #endif
 	return fd;
 }
