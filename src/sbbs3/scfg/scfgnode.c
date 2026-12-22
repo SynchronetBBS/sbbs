@@ -238,8 +238,10 @@ void node_cfg()
 					"\n"
 					"If you want to keep the shared node file (`ctrl/node.dab`) open,\n"
 					"(for better performance and reliability) set this option to `Yes`.\n"
-					"If want to keep the file closed (for `Samba` compatibility), set this\n"
-					"option to `No`.\n"
+					"To keep the file closed (for `Samba` compatibility), set this option to\n"
+					"`No`, but keep it `Yes` on a macOS host that uses the files over `NFS`:\n"
+					"there, closing the file after locking it can release locks that other\n"
+					"nodes on the same host still hold.\n"
 				;
 				i = uifc.list(WIN_MID | WIN_SAV, 0, 10, 0, &i, 0
 				              , "Keep Node File Open", uifcYesNoOpts);
