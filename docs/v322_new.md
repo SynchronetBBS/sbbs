@@ -1650,6 +1650,15 @@
   and descriptions can be searched across the libraries (`/`), from plain
   text index files that `univiewer_index.js` builds, by default every
   night from a timed event that `install-xtrn.js` offers to add
+- Universal Viewer plays more music types: MIDI (`.mid`, `.midi`, `.kar`,
+  `.rmi`) and tracker modules (`.mod`, `.s3m`, `.xm`) are sent to SyncTERM
+  2.0 and later as they are and played by the terminal (it uses the
+  `console.midi` / `MIDI` ARS check, so the terminal isn't queried), with
+  a JavaScript synthesizer as the fallback for other terminals; `.voc`
+  and `.8svx` sounds play too. Karaoke words (`.kar`, MIDI Lyric events)
+  follow the song. The viewer menus all use one `(Q)uit` style, `/` or
+  `Ctrl-F` searches the libraries from the viewers and the player, and a
+  search started in a folder looks only in that folder and below
 - New: **Avatar Chat** — avatar-first conversations with
   optional ANSI-art send/view and MOTD support
 - New: `typemd.js` and `load/md2asc.js` — Markdown viewer that

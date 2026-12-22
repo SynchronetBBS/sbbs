@@ -16,7 +16,8 @@
  *   open_writer(settings_name, library_name)    write one a line at a time: add(line), then close() (or abort())
  *   file_line(name, desc, folder, size, date)   a line for add()
  *   header(settings_name, library_name)         { built, count } or null if there is no usable index file
- *   search(settings_name, libs, query, max)     { rows: [{ lib, folder, name, size, date, desc }], total }
+ *   search(settings_name, libs, query, max, under)     { rows: [{ lib, folder, name, size, date, desc }], total }
+ *							under: only the files in this folder ("a/b") and below it
  *   remove_except(settings_name, library_names) delete the index files of libraries no longer listed
  *
  * Beside each index file the indexer keeps a .dirs file, which records each folder's modification time and where its
@@ -300,9 +301,10 @@
 		return best;
 	}
 
-	function search(settings_name, libs, query, max)
+	function search(settings_name, libs, query, max, under)
 	{
 		var terms = terms_of(query);
+		var u = under ? String(under).toLowerCase() : "";
 		var out = { rows: [], total: 0 };
 		if (!terms.length || !libs.length)
 			return out;
@@ -347,6 +349,12 @@
 				var t2 = t1 < 0 ? -1 : low.indexOf("\t", t1 + 1);
 				if (t2 < 0 || i >= t2)		/* not a good line, or the word is in the folder, size or date */
 					continue;
+				if (u.length) {		/* only this folder and the folders in it */
+					var t3 = low.indexOf("\t", t2 + 1);
+					var fl = low.substring(t2 + 1, t3 < 0 ? le : t3);
+					if (fl != u && fl.substr(0, u.length + 1) != u + "/")
+						continue;
+				}
 				var score = 0;
 				var ok = true;
 				for (k = 0; k < terms.length && ok; k++) {
