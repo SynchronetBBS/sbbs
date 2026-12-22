@@ -11,8 +11,12 @@
 	var builds = directory(root + "src/sbbs3/*.exe*").map(function(path) {
 		return backslash(path) + filename;
 	});
+	/* Build directories use uname's name for the OS, not system.platform's. */
+	var os = system.platform.toLowerCase();
+	if (os == "macos" || os == "macosx")
+		os = "darwin";
 	builds = builds.filter(function(path) {
-		return path.toLowerCase().indexOf("." + system.platform.toLowerCase() + ".") >= 0;
+		return path.toLowerCase().indexOf("." + os + ".") >= 0;
 	});
 	/* CI extracts its runtime into the platform's release build directory. */
 	candidates = candidates.concat(builds.filter(function(path) {
