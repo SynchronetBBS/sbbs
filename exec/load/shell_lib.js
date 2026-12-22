@@ -525,7 +525,7 @@ function main_info()
 		if(!(user.settings & USER_EXPERT))
 			lightbar = show_menu();
 		bbs.nodesync();
-		console.print("\r\n\x01y\x01h"+ gettext("Main") + " " + gettext("Info") + ": \x01n");
+		console.print("\x01?\x01y\x01h"+ gettext("Main") + " " + gettext("Info") + ": \x01n");
 		var key;
 		if(lightbar) {	// arrow keys, Tab and Enter select an item
 			bar.restrict(cmdkeys);	// (not those turned off)
@@ -613,7 +613,7 @@ function file_info()
 		if(!(user.settings & USER_EXPERT))
 			lightbar = show_menu();
 		bbs.nodesync();
-		console.print("\r\n\x01y\x01h" + gettext("File Transfer Info") + ": \x01n");
+		console.print("\x01?\x01y\x01h" + gettext("File Transfer Info") + ": \x01n");
 		if(lightbar) {	// arrow keys, Tab and Enter select an item
 			bar.restrict(cmdkeys);	// (not those turned off)
 			key = bar.getkey(cmdkeys);

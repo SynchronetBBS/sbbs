@@ -102,6 +102,7 @@ void sbbs_t::scansubs(int mode)
 		if (term->supports(RIP) && !(useron.misc & EXPERT)) {
 			menu("msgscan");
 		}
+		bputs(text[MessageScanHdr]);
 		i = scanposts(usrsub[curgrp][cursub[curgrp]], mode, str);
 		subs_scanned++;
 		bputs(text[MessageScan]);
@@ -115,6 +116,7 @@ void sbbs_t::scansubs(int mode)
 		if (term->supports(RIP) && !(useron.misc & EXPERT)) {
 			menu("msgscan");
 		}
+		bputs(text[MessageScanHdr]);
 		for (i = 0; i < usrsubs[curgrp] && !msgabort(); i++) {
 			if ((mode & SCAN_NEW) && !(subscan[usrsub[curgrp][i]].cfg & SUB_CFG_NSCAN) && !(cfg.sub[usrsub[curgrp][i]]->misc & SUB_FORCED))
 				continue;
@@ -225,6 +227,7 @@ void sbbs_t::scanallsubs(int mode)
 				continue;
 			sub[total_subs++] = usrsub[i][j];
 		}
+	bputs(text[MessageScanHdr]);
 	for (i = 0; i < total_subs && !msgabort(); i++) {
 		if (mode & SCAN_POLLS)
 			progress(text[Scanning], i, total_subs);

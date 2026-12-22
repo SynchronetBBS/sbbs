@@ -1038,8 +1038,9 @@ var LightbarHotKeySound=1028;
 var ModuleNotAvailable=1029;
 var MsgDeleted=1030;
 var MoreQ=1031;
+var MessageScanHdr=1032;
 
-var TOTAL_TEXT=1031;
+var TOTAL_TEXT=1032;
 
 /* Former names of renamed strings */
 var NScanPmQ=406;

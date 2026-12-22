@@ -88,9 +88,9 @@
 "\1_\r\n\1U      From                   "\                                  065 MailOnSystemLstHdr
     "To                     A Subject\r\n\1n"
 "\1U%5d\1u %-22.22s %-22.22s \1U%c\1u %s\r\n"                               066 MailOnSystemLstFmt
-"\1-\r\n\1c%-15.15s \1y\1h%-44.44s "\                                       067 NScanStatusFmt
+"\1-\1/\1c%-15.15s \1y\1h%-44.44s "\                                        067 NScanStatusFmt
     "\1n\1cNew:\1h%5u \1n\1cof\1h %-u"
-"\1-\r\n\1c%-20s \1y\1h%-50s \1w%6u"                                        068 SearchSubFmt
+"\1-\1/\1c%-20s \1y\1h%-50s \1w%6u"                                         068 SearchSubFmt
 "\r\nNo messages have been posted on %s %s\r\n"                             069 NoMsgsOnSub
 "\r\n\1n\1cPost : [\1h%u\1n\1c][\1h%u\1n\1c] \1h%u\1n\1c/\1h%u"             070 ZScanPostHdr
 "\1n\r\n\1c\xfe \1h\1bReading \1n\1c\xfe %4u\b\b\b\b%s"\                    071 ReadingSub
@@ -130,7 +130,7 @@
 "\r\nAre you sure"                                                          096 AreYouSureQ
 "\r\n\r\nYou can't chat.\r\n"                                               097 R_Chat
 "RE: Feedback\r\n\r\n"                                                      098 ReFeedback
-"\1?\1USystem Information:\r\n\r\n\1h"                                      099 SiHdr
+"\1l\1USystem Information:\r\n\r\n\1h"                                      099 SiHdr
 "\1b\1hSystem          : \1c%s\r\n"                                         100 SiSysName
 "\1bQWK ID          : \1c%s\r\n"                                            101 SiSysID
 "\1bFidoNet Address : \1c%s\r\n"                                            102 SiSysFaddr
@@ -224,7 +224,7 @@
     "Directories\r\n\r\n\1h"
 "\1u(\1U%u\1u) %-60.60s %.0s \1U%7u\r\n"                                    182 LibLstFmt
 "\1n\1?Invalid NetMail address: \1h%s\1n\r\n"                               183 InvalidNetMailAddr
-"\r\n\1U%s \1uTransfer Policy\r\n\r\n\1n"                                   184 TransferPolicyHdr
+"\1l\1U%s \1uTransfer Policy\r\n\r\n\1n"                                    184 TransferPolicyHdr
 "\1n\1h[\1y\1~%c\1w] \1b%-25s  "                                            185 TransferProtLstFmt
 "Initial uploads are rewarded with %d%% of the "\                           186 TpUpload
     "credit value\r\n"
@@ -756,7 +756,7 @@
 "\r\n\1_\1w\1hPosting Privately@ELLIPSIS@\r\n"                              600 PostingPrivately
 "\r\n\1_\1w\1hPosting anonymously@ELLIPSIS@\r\n"                            601 PostingAnonymously
 "\r\nCan't delete posts on this sub-board.\r\n"                             602 CantDeletePosts
-"\1?\1USub-board Information:\r\n\r\n\1n"                                   603 SubInfoHdr
+"\1l\1USub-board Information:\r\n\r\n\1n"                                   603 SubInfoHdr
 "\1n\1h\1bDescription \1n\1b:\1h \1c%s\r\n"                                 604 SubInfoLongName
 "\1n\1h\1bName        \1n\1b:\1h \1c%s\r\n"                                 605 SubInfoShortName
 "\1n\1h\1bQWK Name    \1n\1b:\1h \1c%s\r\n"                                 606 SubInfoQWKName
@@ -766,7 +766,7 @@
 "\1n\1h\1b\r\nFidoNet EchoMail conference using \1\\the origin line:\1n\r\n"\   609 SubInfoFidoNet
     " * Origin: %s (%s)\r\n"
 ""                                                                          610 SubInfoViewFileQ
-"\1?\1UDirectory Information:\r\n\r\n\1n"                                   611 DirInfoHdr
+"\1l\1UDirectory Information:\r\n\r\n\1n"                                   611 DirInfoHdr
 "\1n\1h\1bDescription \1n\1b:\1h \1c%s\r\n"                                 612 DirInfoLongName
 "\1n\1h\1bName        \1n\1b:\1h \1c%s\r\n"                                 613 DirInfoShortName
 "\1n\1h\1bFile Types  \1n\1b:\1h \1\\\1c%s\r\n"                             614 DirInfoAllowedExts
@@ -1238,8 +1238,8 @@
 "\1_\1r\1h[@PULSE::3000@@GLINT@@MoreQ@? @Yes@/@No|D@@GLINT@\1h\1r] "       1015 MorePrompt
 "\1U%4d \1u%.34s\r\n     \1U%c\1u %s\r\n"                                  1016 MailWaitingLstNarrowFmt
 "\1_\1/"                                                                   1017 MsgLstNarrowHdr
-"\1-\r\n\1c%-8.8s \1y\1h%-18.18s \1n\1c\1h%4u\1n\1c/%u"                    1018 NScanStatusNarrowFmt
-"\1-\r\n\1c%-8.8s \1y\1h%-23.23s \1n\1c%5u"                                1019 SearchSubNarrowFmt
+"\1-\1/\1c%-8.8s \1y\1h%-18.18s \1n\1c\1h%4u\1n\1c/%u"                     1018 NScanStatusNarrowFmt
+"\1-\1/\1c%-8.8s \1y\1h%-23.23s \1n\1c%5u"                                 1019 SearchSubNarrowFmt
 "\1U%5u\1u %.13s \1n\1c->\1u %.13s\r\n     \1U%c\1u %s\r\n"                1020 SubMsgLstNarrowFmt
 "\1n\1cLib: (%u) %s\1y\1h"                                                 1021 BoxHdrLibNarrow
 "\1n\1cDir: (%u) %s\1y\1h"                                                 1022 BoxHdrDirNarrow
@@ -1252,3 +1252,4 @@
 "\1?That isn't available.\r\n"                                             1029 ModuleNotAvailable
 "\1r\1h\xAE\xAE\xAE \1i@MessageNoun@ @Deleted@\1n\1r\1h \xAF\xAF\xAF"      1030 MsgDeleted
 "More"                                                                     1031 MoreQ
+"\1?"                                                                      1032 MessageScanHdr

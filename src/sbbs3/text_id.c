@@ -1032,4 +1032,5 @@ const char* const text_id[]={
 	,"ModuleNotAvailable"
 	,"MsgDeleted"
 	,"MoreQ"
+	,"MessageScanHdr"
 };

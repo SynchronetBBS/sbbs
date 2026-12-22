@@ -1048,6 +1048,7 @@ enum text {
 	,ModuleNotAvailable
 	,MsgDeleted
 	,MoreQ
+	,MessageScanHdr
 
 	,TOTAL_TEXT
 };
