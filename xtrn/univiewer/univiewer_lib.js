@@ -815,6 +815,7 @@ function bar_label_keys(label)
 		case "N/P": return ["n", "p"];
 		case "</>": return ["<", ">"];
 		case "Tab": return ["\t"];
+		case "^F": return ["\x06"];
 	}
 	return label.length == 1 ? [label.toLowerCase()] : [];
 }
@@ -1247,6 +1248,11 @@ function viewer_inner(doc, startpage, browse)
 	}
 
 	/* Repaint with a changed highlight without re-rendering the page */
+	function can_search_here()
+	{
+		return typeof search_anywhere_ready == "function" && search_anywhere_ready();
+	}
+
 	function repaint()
 	{
 		if (anim_ready()) {
@@ -1303,18 +1309,7 @@ function viewer_inner(doc, startpage, browse)
 				console.print("\x01n");
 				console.cleartoeol();
 			}
-			console.gotoxy(1, H);
-			var tochelp = [["Enter", "Go to"], ["Up/Dn", "Select"], ["PgUp/PgDn", "Page"], ["Q", "Close"]];
-			var tocs = "\x01n\x017", tx = 1;
-			BAR_SPOTS = [];
-			for (var th = 0; th < tochelp.length; th++) {
-				tocs += "\x01r" + tochelp[th][0] + "\x01m)\x01b" + tochelp[th][1] + (th < tochelp.length - 1 ? "  " : " ");
-				var tw = tochelp[th][0].length + 1 + tochelp[th][1].length;
-				bar_add(tx, tx + tw - 1, tochelp[th][0]);
-				tx += tw + 2;
-			}
-			console.print(tocs);
-			console.cleartoeol();
+			status_menu(" ", ["(Enter) Go to", "(Up/Dn) Select", "(Q) Close"], ["(PgUp/PgDn) Page"]);
 			console.print("\x01n");
 		}
 		function fix_top()
@@ -1412,6 +1407,11 @@ function viewer_inner(doc, startpage, browse)
 			L.push(["/", "find text (an empty answer ends the search)"]);
 			L.push(["M  Shift-M", "next / previous match"]);
 		}
+		if (typeof search_anywhere_ready == "function" && search_anywhere_ready()) {
+			if (!has_text)
+				L.push(["", "Search"]);
+			L.push([has_text ? "Ctrl-F" : "/  Ctrl-F", "search the library"]);
+		}
 		if (has_links) {
 			L.push(["", "Contents and links"]);
 			if (doc.has_outline())
@@ -1431,7 +1431,7 @@ function viewer_inner(doc, startpage, browse)
 			L.push(["<  >   ,  .", "animation slower / faster"]);
 		}
 		L.push(["H  ?", "this help"]);
-		L.push(["Q  Esc", "close the viewer"]);
+		L.push(["Q  Esc", browse ? "back to the list" : "close the viewer"]);
 		/* on a short screen the headings go first, so that every key still fits without scrolling */
 		if (L.length + 2 > console.screen_rows - 2) {
 			var K2 = [];
@@ -1821,11 +1821,14 @@ function viewer_inner(doc, startpage, browse)
 			menu.push("(</>) Page");
 		else if (browse)
 			menu.push("(N)ext/(P)rev File");
-		menu.push("(Q)uit");
+		menu.push(browse ? "(Q) Back" : "(Q)uit");		/* from a library list, Q goes back to it */
 		menu.push("(H)elp");
 		var opt = [];
+		var can_search = typeof search_anywhere_ready == "function" && search_anywhere_ready();
 		if (has_text)
 			opt.push("(/) Find");
+		if (can_search)
+			opt.push(has_text ? "(^F) Search" : "(/) Search");
 		if (has_links && cur_links().length)
 			opt.push("(Tab) Links");
 		if (history.length || doc.web)
@@ -1954,7 +1957,20 @@ function viewer_inner(doc, startpage, browse)
 						show_status();
 					}
 					break;
+				case "\x06":
+					if (can_search_here()) {
+						search_anywhere();
+						console.clear();
+						redraw = true;
+					}
+					break;
 				case "/":
+					if (!has_text && can_search_here()) {		/* nothing here to find: search the library */
+						search_anywhere();
+						console.clear();
+						redraw = true;
+						break;
+					}
 					redraw = find_prompt();
 					if (!redraw) {
 						repaint();
