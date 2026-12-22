@@ -361,6 +361,7 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 		}
 	}
 
+	bool last_rx_cr = false; // for TG_NOLF, across reads (#1528)
 	while (online) {
 		if (!(mode & TG_NOCHKTIME))
 			gettimeleft();
@@ -414,8 +415,18 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 				}
 				if ((mode & TG_CRLF) && buf[rd - 1] == '\r')
 					buf[rd++] = '\n';
-				else if ((mode & TG_NOLF) && buf[rd - 1] == '\n')
-					rd--;
+				else if (mode & TG_NOLF) { // CRLF is one Enter key: drop the LF
+					ssize_t len = 0;
+					for (ssize_t n = 0; n < rd; n++) {
+						if (buf[n] == '\n' && last_rx_cr) {
+							last_rx_cr = false;
+							continue;
+						}
+						last_rx_cr = (buf[n] == '\r');
+						buf[len++] = buf[n];
+					}
+					rd = len;
+				}
 				if (!gotline && (mode & TG_ECHO) && rd) {
 					// Local echo: RingBufWrite() stores only what fits, so wait for
 					// the output thread to make room for the remainder (#1325)
@@ -428,6 +439,8 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 					}
 				}
 			} /* Not Telnet Binary mode */
+			else
+				last_rx_cr = false;
 			if (rd > 0) {
 				for (attempts = 0; attempts < 60 && online; attempts++) /* added retry loop here, Jan-20-2003 */
 				{

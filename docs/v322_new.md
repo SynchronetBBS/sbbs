@@ -623,6 +623,9 @@
   `?rlogin`) no longer drops output from the remote host when the user's
   connection is slower than the host's output (e.g. a door sending Sixel
   graphics); it now paces its reads to the output buffer (issue #1325)
+- Fix: the RLogin gateway (and a Telnet gateway with `TG_NOLF`) dropped a
+  caller's line feed whenever it was the last byte read, e.g. joining two
+  lines of a file listing; now only the LF of a CRLF is dropped (#1528)
 - New `NO_EVENT_LOG_FILE` option (SCFG: **Events Thread → Log File**) stops
   writing `data/events*.log` while leaving event output in the server log;
   setting `EventLogLevel` to 0 for this purpose silenced both
