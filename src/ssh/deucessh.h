@@ -71,16 +71,18 @@ DSSH_PUBLIC const char *dssh_crypto_backend_version(void) DSSH_ABI(dssh_crypto_b
 #define DSSH_LOG_LANGUAGE_MAX 64
 
 /*
- * Diagnostic severity, in order of increasing verbosity.  A session
+ * From most to least severe: CRITICAL, ERROR, WARNING, DEBUG. A session
  * delivers records at the selected level and all more severe levels.
- * Use level to filter diagnostics and the API result to determine the
+ * The numeric values preserve the original ABI and do not sort by severity.
+ * Use the named levels for filtering and the API result to determine the
  * outcome of an operation.  A single operation can produce several
  * records, and some errors are reported only by the return value.
  */
 typedef enum {
-	DSSH_LOG_ERROR,   /* Unexpected operation failure or API misuse */
-	DSSH_LOG_WARNING, /* Abnormal condition handled while continuing */
-	DSSH_LOG_DEBUG    /* Normal activity, expected outcomes and context */
+	DSSH_LOG_ERROR    = 0, /* Unexpected operation failure */
+	DSSH_LOG_WARNING  = 1, /* Abnormal condition handled while continuing */
+	DSSH_LOG_DEBUG    = 2, /* Normal activity, expected outcomes and context */
+	DSSH_LOG_CRITICAL = 3  /* Confirmed application API or callback contract violation */
 } dssh_log_level;
 
 typedef enum {
@@ -354,7 +356,8 @@ DSSH_PUBLIC int dssh_session_set_debug_cb(dssh_session sess, dssh_debug_cb cb, v
 DSSH_PUBLIC int dssh_session_set_unimplemented_cb(dssh_session sess, dssh_unimplemented_cb cb, void *cbdata) DSSH_ABI(dssh_session_set_unimplemented_cb);
 DSSH_PUBLIC int dssh_session_set_log_cb(dssh_session sess, dssh_log_cb cb, void *cbdata) DSSH_ABI(dssh_session_set_log_cb);
 
-/* May be changed at any time.  The default is DSSH_LOG_ERROR. */
+/* May be changed at any time. The default DSSH_LOG_ERROR includes
+ * DSSH_LOG_CRITICAL. Select DSSH_LOG_CRITICAL for application faults alone. */
 DSSH_PUBLIC int dssh_session_set_log_level(dssh_session sess, dssh_log_level level) DSSH_ABI(dssh_session_set_log_level);
 
 /*

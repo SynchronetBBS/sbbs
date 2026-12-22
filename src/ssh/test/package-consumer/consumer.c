@@ -43,6 +43,12 @@ consumer_entry(void)
 	    || runtime == NULL || *runtime == 0
 	    || strcmp(dssh_disconnect_strerror(DSSH_DISCONNECT_PROTOCOL_ERROR), "Protocol error") != 0)
 		return 1;
+	dssh_channel channel;
+	if (dssh_chan_open_ex(NULL, NULL, &channel) != DSSH_ERROR_INVALID || channel != NULL
+	    || dssh_chan_open_with_tx_buffer_ex(NULL, NULL, 0, &channel) != DSSH_ERROR_INVALID || channel != NULL
+	    || dssh_chan_zc_open_ex(NULL, NULL, NULL, NULL, &channel) != DSSH_ERROR_INVALID || channel != NULL
+	    || dssh_chan_accept_ex(NULL, NULL, 0, &channel) != DSSH_ERROR_INVALID || channel != NULL)
+		return 1;
 	if (dssh_chan_set_close_linger(NULL, 0) != DSSH_ERROR_INVALID
 	    || dssh_chan_poll(NULL, DSSH_POLL_WRITE, 0) != DSSH_ERROR_INVALID
 	    || dssh_chan_write(NULL, 0, input, sizeof(input)) != DSSH_ERROR_INVALID)

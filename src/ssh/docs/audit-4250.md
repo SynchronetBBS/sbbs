@@ -2,7 +2,7 @@
 
 > Historical report with selected later corrections. Its status labels and
 > totals describe earlier revisions. Current contracts are in the
-> [README](../README.md) and [public headers](../deucessh.h). Git history
+> [session API](api.md) and [public headers](../deucessh.h). Git history
 > retains subsequent production fixes and regression coverage.
 
 Systematic audit of RFC 4250 (SSH Protocol Assigned Numbers) against
@@ -159,7 +159,7 @@ through 6-4).  All registered algorithm names are validated:
 > Names with the at-sign ("@") [...] **MUST** be printable US-ASCII
 > strings [...] **MUST** have only a single at-sign in them.
 
-**CONFORMS** — Both [built-in KEX aliases](../README.md#key-exchange-aliases)
+**CONFORMS** — Both [built-in KEX aliases](protocol-notes.md#key-exchange-aliases)
 use printable US-ASCII and contain a single at-sign. Third-party modules
 are responsible for choosing valid domain-qualified names.
 

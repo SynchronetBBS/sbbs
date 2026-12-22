@@ -278,11 +278,11 @@ static int
 send_auth_failure(struct dssh_session_s *sess, const char *methods, bool partial_success)
 {
 	if (methods == NULL)
-		return DSSH_ERROR_INVALID;
+		return dssh_rx_application_error(sess, DSSH_ERROR_INVALID, "invalid configured authentication method list");
 	size_t mlen = strlen(methods);
 	const uint8_t *names = (const uint8_t *)methods;
 	if (!auth_methods_valid(names, mlen))
-		return DSSH_ERROR_INVALID;
+		return dssh_rx_application_error(sess, DSSH_ERROR_INVALID, "invalid configured authentication method list");
 
 	if ((mlen > UINT32_MAX) || (mlen > SIZE_MAX - AUTH_FAILURE_FIXED))
 		return DSSH_ERROR_INVALID;
@@ -399,7 +399,7 @@ send_info_request(struct dssh_session_s *sess, struct dssh_auth_challenge *resul
 	    || (result->name.len > 0 && result->name.data == NULL)
 	    || (result->instruction.len > 0 && result->instruction.data == NULL)
 	    || (result->count > 0 && result->prompts == NULL))
-		return DSSH_ERROR_INVALID;
+		return dssh_rx_application_error(sess, DSSH_ERROR_INVALID, "keyboard-interactive callback returned an invalid challenge");
 	if (capacity < 17 || result->count > (capacity - 17) / 6)
 		return DSSH_ERROR_TOOLONG;
 #if SIZE_MAX < UINT32_MAX
@@ -422,7 +422,7 @@ send_info_request(struct dssh_session_s *sess, struct dssh_auth_challenge *resul
 	for (size_t i = 0; i < count; i++) {
 		size_t length = result->prompts[i].text.len;
 		if (length == 0 || result->prompts[i].text.data == NULL)
-			return DSSH_ERROR_INVALID;
+			return dssh_rx_application_error(sess, DSSH_ERROR_INVALID, "keyboard-interactive callback returned an invalid prompt");
 		if (length > UINT32_MAX)
 			return DSSH_ERROR_TOOLONG;
 		if (length > SIZE_MAX - 5 || msg_len > SIZE_MAX - 5 - length)
@@ -575,7 +575,7 @@ handle_auth_none(struct dssh_session_s *sess, const struct dssh_auth_server_cbs 
 	if (cbs->none_cb != NULL)
 		auth_res = cbs->none_cb(user, user_len, cbs->cbdata);
 	if (!auth_result_valid(auth_res, DSSH_AUTH_SUCCESS))
-		return dssh_rx_error(sess, DSSH_ERROR_INVALID, "authentication callback returned an invalid status");
+		return dssh_rx_application_error(sess, DSSH_ERROR_INVALID, "authentication callback returned an invalid status");
 	if (auth_res == DSSH_AUTH_DISCONNECT)
 		return auth_policy_disconnect(sess);
 	if (auth_res == DSSH_AUTH_SUCCESS) {
@@ -612,11 +612,11 @@ password_dispatch(struct dssh_session_s *sess, const struct dssh_auth_server_cbs
 	if (!auth_result_valid(auth_res, DSSH_AUTH_CHANGE_PASSWORD)
 	    || !password_result_lease_valid(prompt)) {
 		dssh_result_release(&prompt->lease);
-		return dssh_rx_error(sess, DSSH_ERROR_INVALID, "password callback returned an invalid status or prompt");
+		return dssh_rx_application_error(sess, DSSH_ERROR_INVALID, "password callback returned an invalid status or prompt");
 	}
 	if (auth_res == DSSH_AUTH_CHANGE_PASSWORD) {
 		if (prompt->bytes.data == NULL)
-			res = DSSH_ERROR_INVALID;
+			res = dssh_rx_application_error(sess, DSSH_ERROR_INVALID, "password callback returned no change prompt");
 		else
 			res = send_passwd_changereq(sess, prompt);
 		dssh_result_release(&prompt->lease);
@@ -770,7 +770,7 @@ handle_auth_kbi_run(struct dssh_session_s *sess, const struct dssh_auth_server_c
 
 		if (!auth_result_valid(auth_res, DSSH_AUTH_KBI_PROMPT) || !kbi_challenge_lease_valid(&challenge)) {
 			dssh_result_release(&challenge.lease);
-			return dssh_rx_error(sess, DSSH_ERROR_INVALID, "keyboard-interactive callback returned an invalid status or challenge");
+			return dssh_rx_application_error(sess, DSSH_ERROR_INVALID, "keyboard-interactive callback returned an invalid status or challenge");
 		}
 		if (auth_res == DSSH_AUTH_DISCONNECT) {
 			dssh_result_release(&challenge.lease);
@@ -925,7 +925,7 @@ handle_auth_publickey(struct dssh_session_s *sess, const struct dssh_auth_server
 	if (!has_sig) {
 		int auth_res = cbs->publickey_cb(user, user_len, algo_name, pk_blob, pk_len, false, cbs->cbdata);
 		if (!auth_result_valid(auth_res, DSSH_AUTH_SUCCESS))
-			return dssh_rx_error(sess, DSSH_ERROR_INVALID, "publickey probe callback returned an invalid status");
+			return dssh_rx_application_error(sess, DSSH_ERROR_INVALID, "publickey probe callback returned an invalid status");
 		if (auth_res == DSSH_AUTH_DISCONNECT)
 			return auth_policy_disconnect(sess);
 		if (auth_res == DSSH_AUTH_SUCCESS)
@@ -972,7 +972,7 @@ handle_auth_publickey(struct dssh_session_s *sess, const struct dssh_auth_server
 	/* Signature valid -- ask app if user is authorized */
 	int auth_res = cbs->publickey_cb(user, user_len, algo_name, pk_blob, pk_len, true, cbs->cbdata);
 	if (!auth_result_valid(auth_res, DSSH_AUTH_SUCCESS))
-		return dssh_rx_error(sess, DSSH_ERROR_INVALID, "authentication callback returned an invalid status");
+		return dssh_rx_application_error(sess, DSSH_ERROR_INVALID, "authentication callback returned an invalid status");
 
 	if (auth_res == DSSH_AUTH_DISCONNECT)
 		return auth_policy_disconnect(sess);
@@ -1074,19 +1074,28 @@ auth_server_request_begin(struct dssh_session_s *sess, const struct dssh_auth_se
 	if (cbs->request_cb != NULL) {
 		int ret = cbs->request_cb(sess->server_auth_user, user_len, method, method_len,
 		    new_identity, cbs->cbdata);
+		/* Report the violation even if the disconnect itself fails. */
+		if (ret > 0)
+			DSSH_LOGF(sess, DSSH_LOG_CRITICAL, DSSH_ERROR_INVALID,
+			    "Authentication request callback returned an invalid positive status");
 		if (sess->terminate)
 			return DSSH_ERROR_TERMINATED;
 		if (ret != 0) {
-			sess->rx_detail = ret > 0 ? "request callback returned an invalid positive status"
-			    : "request callback rejected authentication";
-			return transport_disconnect_result(sess, SSH_DISCONNECT_BY_APPLICATION,
-			    "authentication request rejected", ret > 0 ? DSSH_ERROR_INVALID : ret);
+			int sent = transport_disconnect_inner(sess, SSH_DISCONNECT_BY_APPLICATION,
+			    "authentication request rejected");
+			if (sent < 0)
+				return dssh_rx_error(sess, sent, "sending authentication request rejection");
+			if (ret > 0) {
+				sess->rx_diagnostic = DSSH_RX_SECONDARY;
+				return dssh_rx_error(sess, DSSH_ERROR_INVALID, "disconnect after invalid request callback result");
+			}
+			return dssh_rx_error(sess, ret, "request callback rejected authentication");
 		}
 	}
 	const uint8_t *methods = (const uint8_t *)cbs->methods_str;
 	if (methods == NULL || !auth_methods_valid(methods, strlen(cbs->methods_str))) {
 		session_set_terminate(sess);
-		return dssh_rx_error(sess, DSSH_ERROR_INVALID, "invalid authentication method list after request callback");
+		return dssh_rx_application_error(sess, DSSH_ERROR_INVALID, "invalid authentication method list after request callback");
 	}
 	return 0;
 }
@@ -1219,7 +1228,7 @@ auth_server_impl(struct dssh_session_s *sess, const struct dssh_auth_server_cbs 
 	size_t methods_len = strlen(cbs->methods_str);
 	const uint8_t *methods = (const uint8_t *)cbs->methods_str;
 	if (!auth_methods_valid(methods, methods_len))
-		return dssh_rx_error(sess, DSSH_ERROR_INVALID, "invalid configured authentication method list");
+		return dssh_rx_application_error(sess, DSSH_ERROR_INVALID, "invalid configured authentication method list");
 	bool previous = sess->server_auth_active;
 	sess->server_auth_active = true;
 	int ret = auth_server_run(sess, cbs, username_out, username_out_len);
@@ -1650,7 +1659,7 @@ auth_password_impl(struct dssh_session_s *sess, const char *username, const char
 			res = passwd_change_cb(prompt, prompt_len, language, lang_len, &new_password,
 			    passwd_change_cbdata);
 			if (res > 0 || (res == 0 && !password_result_lease_valid(&new_password)))
-				res = dssh_rx_error(sess, DSSH_ERROR_INVALID, "password change callback returned an invalid result");
+				res = dssh_rx_application_error(sess, DSSH_ERROR_INVALID, "password change callback returned an invalid result");
 			if (res == 0)
 				res = send_password_request(sess, username, password, &new_password);
 			dssh_result_release(&new_password.lease);
@@ -1790,7 +1799,7 @@ auth_kbi_run(struct dssh_session_s *sess, const char *username, dssh_auth_kbi_pr
 			    num_prompts > 0 ? views->text : NULL, num_prompts > 0 ? views->lengths : NULL,
 			    num_prompts > 0 ? views->echo : NULL, &responses, cbdata);
 			if (res > 0)
-				res = dssh_rx_error(sess, DSSH_ERROR_INVALID, "prompt callback returned a positive status");
+				res = dssh_rx_application_error(sess, DSSH_ERROR_INVALID, "prompt callback returned a positive status");
 
 			if (res < 0)
 				goto kbi_cleanup;
@@ -1799,7 +1808,7 @@ auth_kbi_run(struct dssh_session_s *sess, const char *username, dssh_auth_kbi_pr
 			    || (responses.count > 0 && responses.items == NULL)
 			    || (responses.lease.release == NULL
 			    && (responses.lease.owner != NULL || responses.items != NULL))) {
-				res = dssh_rx_error(sess, DSSH_ERROR_INVALID, "prompt callback returned an invalid response list");
+				res = dssh_rx_application_error(sess, DSSH_ERROR_INVALID, "prompt callback returned an invalid response list");
 				goto kbi_cleanup;
 			}
 			if (prompt_count > SIZE_MAX / sizeof(*responses.items)) {
@@ -1811,15 +1820,15 @@ auth_kbi_run(struct dssh_session_s *sess, const char *username, dssh_auth_kbi_pr
 
 			for (uint32_t i = 0; i < num_prompts; i++) {
 				if (responses.items[i].len > 0 && responses.items[i].data == NULL) {
-					res = dssh_rx_error(sess, DSSH_ERROR_INVALID, "prompt callback returned missing response data");
+					res = dssh_rx_application_error(sess, DSSH_ERROR_INVALID, "prompt callback returned missing response data");
 					goto kbi_cleanup;
 				}
 				if (responses.items[i].len > UINT32_MAX) {
-					res = dssh_rx_error(sess, DSSH_ERROR_INVALID, "response exceeds the SSH string length limit");
+					res = dssh_rx_application_error(sess, DSSH_ERROR_INVALID, "response exceeds the SSH string length limit");
 					goto kbi_cleanup;
 				}
 				if (resp_sz > SIZE_MAX - 4 || responses.items[i].len > SIZE_MAX - 4 - resp_sz) {
-					res = dssh_rx_error(sess, DSSH_ERROR_INVALID, "combined responses exceed addressable storage");
+					res = dssh_rx_application_error(sess, DSSH_ERROR_INVALID, "combined responses exceed addressable storage");
 					goto kbi_cleanup;
 				}
 				resp_sz += 4 + responses.items[i].len;
@@ -1945,9 +1954,9 @@ auth_publickey_impl(struct dssh_session_s *sess, const char *username, const cha
 	dssh_key_algo ka = find_key_algo(algo_name);
 
 	if (ka == NULL)
-		return dssh_rx_error(sess, DSSH_ERROR_INIT, "requested key algorithm is not registered");
+		return dssh_rx_application_error(sess, DSSH_ERROR_INIT, "requested key algorithm is not registered");
 	if (ka->sign == NULL || ka->pubkey == NULL || ka->haskey == NULL)
-		return dssh_rx_error(sess, DSSH_ERROR_INIT, "key algorithm lacks required client callbacks");
+		return dssh_rx_application_error(sess, DSSH_ERROR_INIT, "key algorithm lacks required client callbacks");
 	dssh_key_algo_ctx *key_ctx = dssh_client_key_context(sess, ka);
 	int res = ka->haskey(key_ctx);
 	if (res < 0)

@@ -3,7 +3,7 @@
 > Historical report with selected later corrections. The classifications
 > below describe earlier revisions. Current authentication behavior, callback
 > ownership and application responsibilities are specified in
-> [deucessh-auth.h](../deucessh-auth.h) and the [README](../README.md).
+> [deucessh-auth.h](../deucessh-auth.h) and the [authentication guide](authentication.md).
 > Subsequent fixes and their regressions are retained in Git history.
 
 Systematic audit of every MUST, MUST NOT, REQUIRED, SHALL, SHALL NOT,

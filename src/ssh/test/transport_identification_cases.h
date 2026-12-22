@@ -145,7 +145,8 @@ test_identification_diagnostics(void)
 		io.line_length = io.length;
 		memcpy(io.input, cases[i].line, io.length);
 		struct log_expectation expect = {
-			.level = DSSH_LOG_ERROR, .error = cases[i].error,
+			.level = cases[i].supplied && io.length == 0 ? DSSH_LOG_CRITICAL : DSSH_LOG_ERROR,
+			.error = cases[i].error,
 			.stage = "Protocol Version Exchange", .detail = cases[i].detail,
 		};
 		dssh_test_reset_global_config();

@@ -3,7 +3,7 @@
 > Historical report with selected later corrections. Its totals and older
 > conformance classifications describe earlier revisions. Current algorithms,
 > transport contracts and application policy are documented in the
-> [README](../README.md), [deucessh.h](../deucessh.h) and
+> [session API](api.md), [deucessh.h](../deucessh.h) and
 > [deucessh-algorithms.h](../deucessh-algorithms.h).
 
 Systematic audit of every MUST, MUST NOT, REQUIRED, SHALL, SHALL NOT,
@@ -440,7 +440,7 @@ controlled constructors, alongside the existing Curve25519, DH-GEX and hybrid
 methods. SHA-1 methods remain intentionally excluded under RULES.md. Current
 constructors are declared in [deucessh-algorithms.h](../deucessh-algorithms.h),
 with shared protocol code in [dh-fixed.c](../kex/dh-fixed.c) and registration
-examples in the [README](../README.md).
+examples in the [session API](api.md#algorithm-registration).
 
 ### 6.5-2
 > Additional methods **MAY** be defined as specified in [SSH-NUMBERS].
@@ -543,7 +543,7 @@ returning.  The auth service request is sent automatically.
 > preference, from most to least.
 
 **CONFORMS** — By default, `build_namelist()` follows registration order
-and lists each automatic [KEX alias](../README.md#key-exchange-aliases)
+and lists each automatic [KEX alias](protocol-notes.md#key-exchange-aliases)
 immediately after its official name. A session filter selects exact names
 in the caller's preference order.
 

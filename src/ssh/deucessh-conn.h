@@ -49,7 +49,7 @@ DSSH_PUBLIC void dssh_session_stop(dssh_session sess) DSSH_ABI(dssh_session_stop
 
 /* ================================================================
  * Channel types and builder functions.
- * See README.md for complete usage.
+ * See docs/channels.md for usage and examples.
  * ================================================================ */
 
 /* Channel type: one terminal request per channel (RFC 4254 s6.5) */
@@ -240,14 +240,31 @@ struct dssh_chan_accept_result {
 
 /* ---- Channel I/O API ---- */
 
+/* Channel open and accept functions ending in _ex return 0 and store the
+ * new handle in *out on success. On failure they return a negative error
+ * and set *out to NULL. A NULL out pointer returns DSSH_ERROR_INVALID.
+ * The corresponding handle-returning functions return NULL for any error.
+ *
+ * Common failures include DSSH_ERROR_INVALID for bad arguments or forbidden
+ * callback entry, DSSH_ERROR_INIT for an unstarted connection layer or failed
+ * initialization, DSSH_ERROR_ALLOC for allocation failure, DSSH_ERROR_TOOMANY
+ * for channel ID exhaustion, and DSSH_ERROR_TERMINATED for a stopped session.
+ * Outgoing opens report DSSH_ERROR_REJECTED for peer refusal of the open or
+ * a required setup request, and DSSH_ERROR_TIMEOUT for a timed-out reply.
+ * Other errors from setup and transport operations can also propagate. */
+
 /* Open a stream-mode channel.  Performs the full setup sequence:
  * CHANNEL_OPEN, env, pty-req, shell/exec/subsystem, WINDOW_ADJUST.
  * Returns the channel on success, NULL on failure. */
 DSSH_PUBLIC dssh_channel dssh_chan_open(dssh_session sess, const struct dssh_chan_params *params) DSSH_ABI(dssh_chan_open);
+DSSH_PUBLIC int dssh_chan_open_ex(dssh_session sess, const struct dssh_chan_params *params,
+    dssh_channel *out) DSSH_ABI(dssh_chan_open_ex);
 
 /* Zero TX bytes selects the channel's initial local receive window. */
 DSSH_PUBLIC dssh_channel dssh_chan_open_with_tx_buffer(dssh_session sess, const struct dssh_chan_params *params,
     uint32_t tx_bytes) DSSH_ABI(dssh_chan_open_with_tx_buffer);
+DSSH_PUBLIC int dssh_chan_open_with_tx_buffer_ex(dssh_session sess, const struct dssh_chan_params *params,
+    uint32_t tx_bytes, dssh_channel *out) DSSH_ABI(dssh_chan_open_with_tx_buffer_ex);
 /* Live stream sizes are positive. TX size can also be selected by the
  * server terminal request callback before stream storage is allocated.
  * Growth needs storage for the full limit. On shrink, the limit applies
@@ -406,6 +423,8 @@ DSSH_PUBLIC const struct dssh_chan_params *dssh_chan_get_pty(dssh_channel ch) DS
  * rx_packet.  The callback MUST NOT call any TX function. */
 DSSH_PUBLIC dssh_channel dssh_chan_zc_open(dssh_session sess, const struct dssh_chan_params *params,
     dssh_chan_zc_cb cb, void *cbdata) DSSH_ABI(dssh_chan_zc_open);
+DSSH_PUBLIC int dssh_chan_zc_open_ex(dssh_session sess, const struct dssh_chan_params *params,
+    dssh_chan_zc_cb cb, void *cbdata, dssh_channel *out) DSSH_ABI(dssh_chan_zc_open_ex);
 
 /* Get pointer into the packet-engine data area.  Reserves exclusive TX ownership
  * without retaining a mutex across the caller's fill interval.
@@ -460,7 +479,8 @@ DSSH_PUBLIC int dssh_chan_set_max_events(dssh_channel ch, size_t max_events) DSS
  * channel or sending OPEN_CONFIRMATION. No program or subsystem is known yet.
  * Return 0 to proceed or a negative value to send OPEN_FAILURE with
  * SSH_OPEN_ADMINISTRATIVELY_PROHIBITED and continue accepting. A positive
- * result is invalid and causes refusal and a NULL return from accept.
+ * result is invalid and causes refusal and a NULL return from accept
+ * (DSSH_ERROR_INVALID from accept_ex if the refusal succeeds).
  * Same-session I/O and nested open/accept restrictions below also apply.
  * Keep cbdata valid for all accept calls and synchronize concurrent use. */
 typedef int (*dssh_channel_open_cb)(void *cbdata);
@@ -501,9 +521,15 @@ struct dssh_chan_accept_cbs {
 
 /* Server accept: callback-driven setup.  Blocks until a channel is
  * fully set up (terminal request accepted) or timeout/error.
- * Returns the channel on success, NULL on failure. */
+ * timeout_ms applies to each wait for an incoming open. A negative value
+ * waits indefinitely. With an empty queue, accept_ex returns DSSH_ERROR_NOMORE
+ * for a zero timeout and DSSH_ERROR_TIMEOUT when a positive wait expires.
+ * Channel setup uses the session timeout. Normal policy refusals and
+ * cancelled setups continue accepting within the same call. */
 DSSH_PUBLIC dssh_channel dssh_chan_accept(dssh_session sess, const struct dssh_chan_accept_cbs *cbs,
     int timeout_ms) DSSH_ABI(dssh_chan_accept);
+DSSH_PUBLIC int dssh_chan_accept_ex(dssh_session sess, const struct dssh_chan_accept_cbs *cbs,
+    int timeout_ms, dssh_channel *out) DSSH_ABI(dssh_chan_accept_ex);
 
 #ifdef __cplusplus
 }

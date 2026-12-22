@@ -611,7 +611,6 @@ struct open_exec_ctx {
 	int accept_timeout;
 };
 
-/* A successful builder may produce a NULL handle when the peer rejects. */
 static int
 conn_client_open(dssh_session session, enum dssh_chan_type type,
     const char *command, uint32_t tx_bytes, dssh_channel *channel)
@@ -626,8 +625,8 @@ conn_client_open(dssh_session session, enum dssh_chan_type type,
 	if (ret == 0)
 		ret = dssh_chan_params_set_pty(&params, false);
 	if (ret == 0)
-		*channel = tx_bytes ? dssh_chan_open_with_tx_buffer(session, &params, tx_bytes)
-		    : dssh_chan_open(session, &params);
+		ret = tx_bytes ? dssh_chan_open_with_tx_buffer_ex(session, &params, tx_bytes, channel)
+		    : dssh_chan_open_ex(session, &params, channel);
 	dssh_chan_params_free(&params);
 	return ret;
 }
@@ -645,24 +644,24 @@ client_open_rejected_thread(void *arg)
 {
 	struct open_exec_ctx *ctx = arg;
 	int ret = conn_client_open(ctx->client, DSSH_CHAN_EXEC, ctx->command, ctx->tx_bytes, &ctx->client_ch);
-	return ret == 0 && ctx->client_ch == NULL ? 0 : -1;
+	return ret == DSSH_ERROR_REJECTED && ctx->client_ch == NULL ? 0 : -1;
 }
 
 static int
 server_accept_cancelled_thread(void *arg)
 {
 	struct open_exec_ctx *ctx = arg;
-	ctx->server_ch = dssh_chan_accept(ctx->server, ctx->cbs, ctx->accept_timeout);
-	return ctx->server_ch == NULL && dssh_session_is_terminated(ctx->server) ? 0 : -1;
+	int ret = dssh_chan_accept_ex(ctx->server, ctx->cbs, ctx->accept_timeout, &ctx->server_ch);
+	return ret == DSSH_ERROR_TERMINATED && ctx->server_ch == NULL
+	    && dssh_session_is_terminated(ctx->server) ? 0 : -1;
 }
 
 static int
 server_accept_exec_thread(void *arg)
 {
 	struct open_exec_ctx *ctx = arg;
-	ctx->server_ch = dssh_chan_accept(ctx->server, ctx->cbs,
-	    ctx->accept_timeout);
-	return ctx->server_ch == NULL ? DSSH_ERROR_INIT : wait_stream_writable(ctx->server_ch);
+	int ret = dssh_chan_accept_ex(ctx->server, ctx->cbs, ctx->accept_timeout, &ctx->server_ch);
+	return ret == 0 ? wait_stream_writable(ctx->server_ch) : ret;
 }
 
 /*
@@ -926,7 +925,7 @@ client_open_subsys_thread(void *arg)
 	if (ret == 0)
 		ret = dssh_chan_params_set_pty(&p, false);
 	if (ret == 0)
-		ctx->client_ch = dssh_chan_open(ctx->client, &p);
+		ctx->client_ch = dssh_chan_open_with_tx_buffer(ctx->client, &p, 0);
 	dssh_chan_params_free(&p);
 	return ret == 0 ? wait_stream_writable(ctx->client_ch) : ret;
 }
@@ -1475,7 +1474,7 @@ test_accept_reject(void)
 	ASSERT_EQ(channel_worker_start(&workers, 0, server_accept_loops_on_reject, &sctx), 0);
 	ASSERT_TRUE(conn_actor_checkpoint());
 	dssh_channel rejected, accepted;
-	ASSERT_EQ(conn_client_open(ctx.client, DSSH_CHAN_EXEC, "rejected", 0, &rejected), 0);
+	ASSERT_EQ(conn_client_open(ctx.client, DSSH_CHAN_EXEC, "rejected", 0, &rejected), DSSH_ERROR_REJECTED);
 	ASSERT_NULL(rejected);
 	ASSERT_EQ_U(atomic_load(&reject_exec_calls), 1);
 	ASSERT_FALSE(dssh_session_is_terminated(ctx.client));
@@ -1788,6 +1787,8 @@ test_accept_timeout_zero(void)
 	/* accept with timeout_ms=0 -- non-blocking, should return immediately */
 	dssh_channel ch = dssh_chan_accept(ctx.server, &accept_cbs_all, 0);
 	ASSERT_NULL(ch);
+	ASSERT_EQ(dssh_chan_accept_ex(ctx.server, &accept_cbs_all, 0, &ch), DSSH_ERROR_NOMORE);
+	ASSERT_NULL(ch);
 
 	conn_cleanup(&ctx);
 	return TEST_PASS;
@@ -1801,6 +1802,8 @@ test_accept_timeout_short(void)
 		return TEST_FAIL;
 
 	dssh_channel ch = dssh_chan_accept(ctx.server, &accept_cbs_all, 50);
+	ASSERT_NULL(ch);
+	ASSERT_EQ(dssh_chan_accept_ex(ctx.server, &accept_cbs_all, 50, &ch), DSSH_ERROR_TIMEOUT);
 	ASSERT_NULL(ch);
 
 	conn_cleanup(&ctx);
@@ -1882,6 +1885,29 @@ test_channel_before_start(void)
 	struct dssh_chan_params params;
 	ASSERT_OK(dssh_chan_params_init(&params, DSSH_CHAN_EXEC));
 	ASSERT_OK(dssh_chan_params_set_command(&params, "before-start"));
+	struct dssh_channel_s sentinel = {0};
+	dssh_channel out = &sentinel;
+	ASSERT_EQ(dssh_chan_open_ex(sess, &params, NULL), DSSH_ERROR_INVALID);
+	ASSERT_EQ(dssh_chan_open_with_tx_buffer_ex(sess, &params, 0, NULL), DSSH_ERROR_INVALID);
+	ASSERT_EQ(dssh_chan_zc_open_ex(sess, &params, open_state_zc_cb, NULL, NULL), DSSH_ERROR_INVALID);
+	ASSERT_EQ(dssh_chan_accept_ex(sess, &accept_cbs_all, 0, NULL), DSSH_ERROR_INVALID);
+	ASSERT_EQ(dssh_chan_zc_open_ex(sess, &params, NULL, NULL, &out), DSSH_ERROR_INVALID);
+	ASSERT_NULL(out);
+	out = &sentinel;
+	ASSERT_EQ(dssh_chan_accept_ex(sess, NULL, 0, &out), DSSH_ERROR_INVALID);
+	ASSERT_NULL(out);
+	out = &sentinel;
+	ASSERT_EQ(dssh_chan_open_ex(sess, &params, &out), DSSH_ERROR_INIT);
+	ASSERT_NULL(out);
+	out = &sentinel;
+	ASSERT_EQ(dssh_chan_open_with_tx_buffer_ex(sess, &params, 1, &out), DSSH_ERROR_INIT);
+	ASSERT_NULL(out);
+	out = &sentinel;
+	ASSERT_EQ(dssh_chan_zc_open_ex(sess, &params, open_state_zc_cb, NULL, &out), DSSH_ERROR_INIT);
+	ASSERT_NULL(out);
+	out = &sentinel;
+	ASSERT_EQ(dssh_chan_accept_ex(sess, &accept_cbs_all, 0, &out), DSSH_ERROR_INIT);
+	ASSERT_NULL(out);
 	dssh_test_alloc_fail_after(0);
 	dssh_test_thrd_fail_after(0);
 	dssh_channel accepted = dssh_chan_accept(sess, &accept_cbs_all, 0);
@@ -1892,6 +1918,11 @@ test_channel_before_start(void)
 	dssh_test_alloc_reset();
 	dssh_test_thrd_reset();
 	bool terminated = dssh_session_is_terminated(sess);
+	ASSERT_TRUE(dssh_session_terminate(sess));
+	ASSERT_EQ(dssh_chan_open_ex(sess, &params, &out), DSSH_ERROR_TERMINATED);
+	ASSERT_NULL(out);
+	ASSERT_EQ(dssh_chan_accept_ex(sess, &accept_cbs_all, 0, &out), DSSH_ERROR_TERMINATED);
+	ASSERT_NULL(out);
 	dssh_chan_params_free(&params);
 	dssh_session_cleanup(sess);
 	dssh_test_reset_global_config();
@@ -6986,8 +7017,7 @@ client_zc_open_thread(void *arg)
 	if (ret == 0)
 		ret = dssh_chan_params_set_pty(&p, false);
 	if (ret == 0)
-		ctx->client_ch = dssh_chan_zc_open(ctx->client, &p,
-		    ctx->zc_cb, ctx->zc_cbdata);
+		ret = dssh_chan_zc_open_ex(ctx->client, &p, ctx->zc_cb, ctx->zc_cbdata, &ctx->client_ch);
 	dssh_chan_params_free(&p);
 	if (ret != 0)
 		return ret;

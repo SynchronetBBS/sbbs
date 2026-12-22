@@ -131,12 +131,20 @@ test_open_policy_errors(void)
 	struct conn_ctx ctx;
 	ASSERT_OK(conn_setup_mode(&ctx, false));
 	struct open_policy policy = {.server = ctx.server, .decide_on = 1, .decision = 1};
+	struct log_expectation expect = {
+		.level = DSSH_LOG_CRITICAL, .error = DSSH_ERROR_INVALID,
+		.stage = "channel open", .detail = "callback result",
+	};
+	ASSERT_OK(dssh_session_set_log_cb(ctx.server, expect_library_log, &expect));
 	ASSERT_OK(dssh_session_set_channel_open_cb(ctx.server, open_policy_cb, &policy));
 	ASSERT_OK(dssh_session_start(ctx.server));
 	ASSERT_OK(peer_id_dispatch_open(ctx.server, "session", 8));
 	ASSERT_OK(peer_id_dispatch_open(ctx.server, "session", 9));
 	/* Invalid results fail closed and stop this accept before the next open. */
-	ASSERT_NULL(dssh_chan_accept(ctx.server, &accept_cbs_all, 0));
+	dssh_channel out;
+	ASSERT_EQ(dssh_chan_accept_ex(ctx.server, &accept_cbs_all, 0, &out), DSSH_ERROR_INVALID);
+	ASSERT_NULL(out);
+	ASSERT_TRUE(atomic_load(&expect.matched));
 	ASSERT_EQ_U(policy.calls, 1);
 	ASSERT_TRUE(open_policy_refused(ctx.client, 8));
 	ASSERT_FALSE(dssh_session_is_terminated(ctx.server));

@@ -2,7 +2,7 @@
 
 > Historical core review. The source locations and some API descriptions below
 > predate the completed v1.0 changes. Current requirements are in
-> [RULES.md](../RULES.md), the public headers and the [README](../README.md).
+> [RULES.md](../RULES.md), the public headers and the [session API](api.md).
 > The resulting corrections and regression tests are retained in Git history.
 
 Audit of `ssh.c`, `ssh-trans.c`, `ssh-auth.c`, `ssh-conn.c`,

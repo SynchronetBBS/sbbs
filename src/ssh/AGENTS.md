@@ -127,7 +127,7 @@ Key source files:
 - `ssh-conn.c` — connection protocol (channels, demux, I/O, buffer primitives)
 - `ssh.c` — session lifecycle, `dssh_session_set_terminate()`
 
-See `README.md` for the full API reference with code examples.
+See [the documentation index](README.md#documentation) for the API guides and code examples.
 
 ## RFC Conformance
 

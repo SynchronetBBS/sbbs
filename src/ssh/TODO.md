@@ -5,7 +5,7 @@
 
 84. **DH-GEX group selection policy.** The builtin client requests
     2048/4096/8192 bits (minimum/preferred/maximum), independently of the
-    selected cipher. This existing policy is documented in README.md.
+    selected cipher. See the [DH-GEX policy](docs/protocol-notes.md#dh-group-exchange).
     Raising the floor or deriving a preference from negotiated algorithms
     would change supported behavior and requires feature review. It is an
     optional policy change, not an outstanding implementation fix for v1.0.

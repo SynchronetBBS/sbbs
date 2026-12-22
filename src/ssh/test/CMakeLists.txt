@@ -1572,7 +1572,7 @@ endif()
 # ================================================================
 
 dssh_add_test(log_levels test_log_levels.c)
-dssh_add_output_test(dssh_log_levels dssh_test_log_levels "4 tests: 4 passed, 0 failed, 0 skipped")
+dssh_add_output_test(dssh_log_levels dssh_test_log_levels "5 tests: 5 passed, 0 failed, 0 skipped")
 set_tests_properties(dssh_log_levels PROPERTIES TIMEOUT 60)
 
 dssh_add_test(transport test_transport.c)

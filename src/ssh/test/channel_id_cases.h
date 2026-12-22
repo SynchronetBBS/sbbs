@@ -135,16 +135,17 @@ test_channel_id_lifetime(void)
 
 /* Keep the server synchronous so the fixture controls every OPEN response. */
 static int
-channel_id_open_without_reply(struct conn_ctx *ctx)
+channel_id_open_without_reply(struct conn_ctx *ctx, int expected)
 {
 	struct dssh_chan_params params;
 	int ret = dssh_chan_params_init(&params, DSSH_CHAN_SHELL);
 	if (ret != 0)
 		return ret;
 	params.max_window = 128;
-	dssh_channel ch = dssh_chan_open(ctx->client, &params);
+	dssh_channel ch;
+	ret = dssh_chan_open_ex(ctx->client, &params, &ch);
 	dssh_chan_params_free(&params);
-	return ch == NULL && !dssh_session_is_terminated(ctx->client) ? 0 : DSSH_ERROR_INIT;
+	return ret == expected && ch == NULL && !dssh_session_is_terminated(ctx->client) ? 0 : DSSH_ERROR_INIT;
 }
 
 static size_t
@@ -273,14 +274,14 @@ channel_id_late_reply_run(struct conn_ctx *ctx, bool accept, bool queue)
 		/* The packet engine refuses an OPEN before changing stream state. */
 		uint_fast32_t saved = atomic_exchange(&ctx->client->trans.tx_since_rekey, UINT_FAST32_MAX);
 		uint32_t seq = ctx->client->trans.tx_seq;
-		int ret = channel_id_open_without_reply(ctx);
+		int ret = channel_id_open_without_reply(ctx, DSSH_ERROR_REKEY_NEEDED);
 		atomic_store(&ctx->client->trans.tx_since_rekey, saved);
 		ASSERT_EQ(ret, 0);
 		ASSERT_EQ_U(ctx->client->trans.tx_seq, seq);
 		ASSERT_EQ_U(channel_id_pending_count(ctx->client), 0);
 		ASSERT_EQ(channel_id_candidate(ctx->client, 0), 0);
 	}
-	ASSERT_EQ(channel_id_open_without_reply(ctx), 0);
+	ASSERT_EQ(channel_id_open_without_reply(ctx, DSSH_ERROR_TIMEOUT), 0);
 	ASSERT_EQ_U(channel_id_pending_count(ctx->client), 1);
 	uint32_t id;
 	ASSERT_TRUE(channel_id_receive_open(ctx->server, &id));
@@ -337,7 +338,7 @@ channel_id_open_worker(void *arg)
 	struct channel_id_open_job *job = arg;
 	channel_id_open_job = job;
 	window_tx_return_test_hook = channel_id_pause_detach;
-	int ret = channel_id_open_without_reply(job->ctx);
+	int ret = channel_id_open_without_reply(job->ctx, DSSH_ERROR_TIMEOUT);
 	window_tx_return_test_hook = NULL;
 	channel_id_open_job = NULL;
 	(void)dssh_test_thrd_pause_mutex_after(NULL, 0);
@@ -424,7 +425,7 @@ channel_id_backpressure_run(struct conn_ctx *ctx)
 	ASSERT_EQ(dssh_session_start(ctx->client), 0);
 	uint32_t first_id = 0;
 	for (size_t i = 0; i < DSSH_RETIRED_CHANNEL_ID_CAP; i++) {
-		ASSERT_EQ(channel_id_open_without_reply(ctx), 0);
+		ASSERT_EQ(channel_id_open_without_reply(ctx, DSSH_ERROR_TIMEOUT), 0);
 		ASSERT_EQ_U(channel_id_pending_count(ctx->client), i + 1);
 		uint32_t id;
 		ASSERT_TRUE(channel_id_receive_open(ctx->server, &id));
@@ -437,10 +438,12 @@ channel_id_backpressure_run(struct conn_ctx *ctx)
 	ASSERT_EQ(dssh_chan_params_init(&params, DSSH_CHAN_SHELL), 0);
 	params.max_window = 128;
 	dssh_test_alloc_fail_after(0);
-	dssh_channel refused = dssh_chan_open(ctx->client, &params);
+	dssh_channel refused;
+	int open_ret = dssh_chan_open_ex(ctx->client, &params, &refused);
 	int calls = dssh_test_alloc_count();
 	dssh_test_alloc_reset();
 	dssh_chan_params_free(&params);
+	ASSERT_EQ(open_ret, DSSH_ERROR_TOOMANY);
 	ASSERT_NULL(refused);
 	ASSERT_FALSE(dssh_session_is_terminated(ctx->client));
 	ASSERT_EQ(calls, 0);
@@ -457,7 +460,7 @@ channel_id_backpressure_run(struct conn_ctx *ctx)
 	ctx->client->next_channel_id = first_id;
 	if (mtx_unlock(&ctx->client->channel_mtx) != thrd_success)
 		abort();
-	ASSERT_EQ(channel_id_open_without_reply(ctx), 0);
+	ASSERT_EQ(channel_id_open_without_reply(ctx, DSSH_ERROR_TIMEOUT), 0);
 	ASSERT_EQ_U(channel_id_pending_count(ctx->client), DSSH_RETIRED_CHANNEL_ID_CAP);
 	uint32_t reopened;
 	ASSERT_TRUE(channel_id_receive_open(ctx->server, &reopened));

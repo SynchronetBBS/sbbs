@@ -2318,20 +2318,20 @@ assign_incoming_channel_id(struct dssh_session_s *sess, struct dssh_channel_id *
 
 /* Only for a fresh, unpublished channel: native objects are constructed below
  * and atomic initialization must precede every operation/publication. */
-static struct dssh_channel_s *
-new_channel(struct dssh_session_s *sess, struct dssh_channel_id *id)
+static int
+new_channel(struct dssh_session_s *sess, struct dssh_channel_id *id, dssh_channel *out)
 {
 	bool reserve = id == NULL;
 	int ret = reserve ? channel_id_reserve(sess, DSSH_CHANNEL_ID_RESERVED, 0, &id)
 	    : assign_incoming_channel_id(sess, id);
 	if (ret < 0)
-		return NULL;
+		return ret;
 	struct dssh_channel_s *ch = malloc(sizeof(*ch));
 	if (ch == NULL) {
 		/* An incoming open still owns its record on constructor failure. */
-		if (reserve)
-			(void)channel_id_put(sess, id);
-		return NULL;
+		if (reserve && channel_id_put(sess, id) < 0)
+			return DSSH_ERROR_TERMINATED;
+		return DSSH_ERROR_ALLOC;
 	}
 	*ch = (struct dssh_channel_s){0};
 	atomic_init(&ch->closing, false);
@@ -2354,7 +2354,8 @@ new_channel(struct dssh_session_s *sess, struct dssh_channel_id *id)
 	ch->sess = sess;
 	ch->protocol_id = id;
 	ch->local_id = id->local;
-	return ch;
+	*out = ch;
+	return 0;
 }
 
 static int
@@ -4045,7 +4046,7 @@ dssh_session_start(struct dssh_session_s *sess)
 	if (connection_api_forbidden(sess) || session_scope_active(sess))
 		return DSSH_ERROR_INVALID;
 	if (sess->conn_initialized) {
-		DSSH_LOGF(sess, DSSH_LOG_ERROR, DSSH_ERROR_INIT, "Session connection layer is already started");
+		DSSH_LOGF(sess, DSSH_LOG_CRITICAL, DSSH_ERROR_INIT, "Session connection layer is already started");
 		return DSSH_ERROR_INIT;
 	}
 	if (sess->terminate)
@@ -4242,7 +4243,7 @@ accept_incoming(struct dssh_session_s *sess, struct dssh_incoming_open *inc, int
 				return DSSH_ERROR_TERMINATED;
 			}
 			if (ret == thrd_timedout)
-				return DSSH_ERROR_NOMORE;
+				return DSSH_ERROR_TIMEOUT;
 			dssh_thrd_check(sess, ret);
 			return DSSH_ERROR_TERMINATED;
 		}
@@ -4638,13 +4639,14 @@ setup_finish(struct dssh_session_s *sess, struct dssh_channel_s *ch,
  * and send CHANNEL_OPEN_CONFIRMATION. The channel takes over the incoming
  * protocol record on success. On failure the accept operation keeps it.
  */
-DSSH_TESTABLE struct dssh_channel_s *
-accept_channel_init(struct dssh_session_s *sess, struct dssh_incoming_open *inc)
+DSSH_TESTABLE int
+accept_channel_init(struct dssh_session_s *sess, struct dssh_incoming_open *inc, dssh_channel *out)
 {
-	struct dssh_channel_s *ch = new_channel(sess, inc->protocol_id);
-
-	if (ch == NULL)
-		return NULL;
+	dssh_channel ch;
+	*out = NULL;
+	int res = new_channel(sess, inc->protocol_id, &ch);
+	if (res < 0)
+		return res;
 	ch->local_window = 0; /* initial_window=0; WINDOW_ADJUST after setup */
 	ch->remote_id    = inc->peer_channel;
 	atomic_store(&ch->remote_window, inc->peer_window);
@@ -4657,74 +4659,46 @@ accept_channel_init(struct dssh_session_s *sess, struct dssh_incoming_open *inc)
 	ch->break_cb = sess->default_break_cb;
 	ch->break_cbdata = sess->default_break_cbdata;
 
-	if (mtx_init(&ch->buf_mtx, mtx_plain) != thrd_success) {
-		free(ch);
-		return NULL;
-	}
-	if (mtx_init(&ch->cb_mtx, mtx_plain) != thrd_success) {
-		mtx_destroy(&ch->buf_mtx);
-		free(ch);
-		return NULL;
-	}
-	if (cnd_init(&ch->poll_cnd) != thrd_success) {
-		mtx_destroy(&ch->cb_mtx);
-		mtx_destroy(&ch->buf_mtx);
-		free(ch);
-		return NULL;
-	}
-	int queue_ret = event_queue_init(&ch->events, sess->default_max_events, sess->trans.packet_buf_sz);
-	if (queue_ret < 0) {
-		cnd_destroy(&ch->poll_cnd);
-		mtx_destroy(&ch->cb_mtx);
-		mtx_destroy(&ch->buf_mtx);
-		free(ch);
-		return NULL;
-	}
-	if (alloc_channel_slots(sess, ch) < 0) {
-		event_queue_free(&ch->events);
-		free_tx_slot(&ch->wa_slot);
-		free_tx_slot(&ch->chan_reply_slot);
-		cnd_destroy(&ch->poll_cnd);
-		mtx_destroy(&ch->cb_mtx);
-		mtx_destroy(&ch->buf_mtx);
-		free(ch);
-		return NULL;
-	}
+	res = DSSH_ERROR_INIT;
+	if (mtx_init(&ch->buf_mtx, mtx_plain) != thrd_success)
+		goto fail_channel;
+	if (mtx_init(&ch->cb_mtx, mtx_plain) != thrd_success)
+		goto fail_buf_mtx;
+	if (cnd_init(&ch->poll_cnd) != thrd_success)
+		goto fail_cb_mtx;
+	res = event_queue_init(&ch->events, sess->default_max_events, sess->trans.packet_buf_sz);
+	if (res < 0)
+		goto fail_sync;
+	res = alloc_channel_slots(sess, ch);
+	if (res < 0)
+		goto fail_slots;
 	ch->setup_mode = true;
 	ch->open = true;
 
 	bool registered;
-	int res = register_channel(sess, ch, &registered);
-
-	if (res < 0) {
-		if (registered && detach_channel(sess, ch) < 0)
-			return NULL;
-		event_queue_free(&ch->events);
-		free(ch->setup_payload);
-		free_tx_slot(&ch->wa_slot);
-		free_tx_slot(&ch->chan_reply_slot);
-		cnd_destroy(&ch->poll_cnd);
-		mtx_destroy(&ch->cb_mtx);
-		mtx_destroy(&ch->buf_mtx);
-		free(ch);
-		return NULL;
+	res = register_channel(sess, ch, &registered);
+	if (res == 0)
+		res = send_open_confirmation(sess, ch, inc->peer_channel);
+	if (res == 0) {
+		*out = ch;
+		return 0;
 	}
-
-	res = send_open_confirmation(sess, ch, inc->peer_channel);
-	if (res < 0) {
-		if (detach_channel(sess, ch) < 0)
-			return NULL;
-		event_queue_free(&ch->events);
-		free(ch->setup_payload);
-		free_tx_slot(&ch->wa_slot);
-		free_tx_slot(&ch->chan_reply_slot);
-		cnd_destroy(&ch->poll_cnd);
-		mtx_destroy(&ch->cb_mtx);
-		mtx_destroy(&ch->buf_mtx);
-		free(ch);
-		return NULL;
-	}
-	return ch;
+	if (registered && detach_channel(sess, ch) < 0)
+		return DSSH_ERROR_TERMINATED;
+	free(ch->setup_payload);
+fail_slots:
+	event_queue_free(&ch->events);
+	free_tx_slot(&ch->wa_slot);
+	free_tx_slot(&ch->chan_reply_slot);
+fail_sync:
+	cnd_destroy(&ch->poll_cnd);
+fail_cb_mtx:
+	mtx_destroy(&ch->cb_mtx);
+fail_buf_mtx:
+	mtx_destroy(&ch->buf_mtx);
+fail_channel:
+	free(ch);
+	return res;
 }
 
 /* ================================================================
@@ -5119,37 +5093,45 @@ chan_send_terminal_request(struct dssh_session_s *sess, struct dssh_channel_s *c
 	}
 }
 
-static struct dssh_channel_s *
-open_stream(struct dssh_session_s *sess, const struct dssh_chan_params *params, uint32_t tx_bytes)
+static int
+channel_setup_check(struct dssh_session_s *sess)
 {
-	if (sess == NULL || params == NULL)
-		return NULL;
-	if (in_zc_rx || connection_api_forbidden(sess))
-		return NULL;
-	if (!sess->conn_initialized || !sess->demux_running || sess->terminate)
-		return NULL;
-	if (params_validate(params) < 0)
-		return NULL;
+	if (sess == NULL || in_zc_rx || connection_api_forbidden(sess))
+		return DSSH_ERROR_INVALID;
+	if (sess->terminate)
+		return DSSH_ERROR_TERMINATED;
+	if (!sess->conn_initialized || !sess->demux_running)
+		return DSSH_ERROR_INIT;
+	return 0;
+}
 
-	/* Early-data delivery is a shell/exec workaround. Subsystem channels
-	 * keep ordinary zero-window setup in both I/O models. This is a
-	 * channel-type policy; this stream open still uses ring buffers
-	 * for all supported terminal request types. */
-	if ((params->flags & DSSH_PARAM_ACCEPT_EARLY_DATA)
-	    && params->type != DSSH_CHAN_SHELL && params->type != DSSH_CHAN_EXEC)
-		return NULL;
+static int
+open_channel(struct dssh_session_s *sess, const struct dssh_chan_params *params, int io_model,
+    uint32_t tx_bytes, dssh_chan_zc_cb cb, void *cbdata, dssh_channel *out)
+{
+	if (out == NULL)
+		return DSSH_ERROR_INVALID;
+	*out = NULL;
+	if (params == NULL || cb == NULL)
+		return DSSH_ERROR_INVALID;
+	int res = channel_setup_check(sess);
+	if (res < 0)
+		return res;
+	res = params_validate(params);
+	if (res < 0)
+		return res;
 
-	struct dssh_channel_s *ch = new_channel(sess, NULL);
-
-	if (ch == NULL)
-		return NULL;
+	dssh_channel ch;
+	res = new_channel(sess, NULL, &ch);
+	if (res < 0)
+		return res;
 
 	uint32_t winsz = params->max_window != 0 ? params->max_window : INITIAL_WINDOW_SIZE;
 
-	int res = params_clone(&ch->params, params, winsz);
+	res = params_clone(&ch->params, params, winsz);
 	if (res < 0) {
 		free_channel(ch);
-		return NULL;
+		return res;
 	}
 	const struct dssh_chan_params *snapshot = &ch->params;
 
@@ -5160,12 +5142,13 @@ open_stream(struct dssh_session_s *sess, const struct dssh_chan_params *params, 
 	if (res < 0) {
 		params_free(&ch->params);
 		free_channel(ch);
-		return NULL;
+		return res;
 	}
 
 	ch->sess                  = sess;
-	ch->io_model              = DSSH_IO_STREAM;
-	ch->zc_cb                 = stream_zc_cb;
+	ch->io_model              = io_model;
+	ch->zc_cb                 = cb;
+	ch->zc_cbdata             = cbdata;
 	ch->event_cb              = sess->default_event_cb;
 	ch->event_cbdata          = sess->default_event_cbdata;
 	ch->break_cb              = sess->default_break_cb;
@@ -5178,32 +5161,31 @@ open_stream(struct dssh_session_s *sess, const struct dssh_chan_params *params, 
 	if (res < 0)
 		goto fail_sync;
 
-	/* Phase 2: allocate buffers BEFORE OPEN.  Universal rx-window
-	 * truncation (handle_channel_data) keeps non-flagged channels'
-	 * early-data behaviour identical -- bytes are clipped to
-	 * local_window=0 before stream_zc_cb runs, so allocated-but-
-	 * unused bytebufs are harmless.  Flagged channels need them
-	 * populated for the bypass path to deliver into. */
-	res = init_channel_buffers(ch, winsz);
-	if (res < 0)
-		goto fail_events;
-
-	if (tx_bytes == 0)
-		tx_bytes = winsz;
+	/* Early data may arrive immediately after CHANNEL_OPEN. Only stream
+	 * channels need the ring buffers in place before registration. */
+	if (io_model == DSSH_IO_STREAM) {
+		res = init_channel_buffers(ch, winsz);
+		if (res < 0)
+			goto fail_events;
+		if (tx_bytes == 0)
+			tx_bytes = winsz;
 #if SIZE_MAX < UINT32_MAX
-	if (tx_bytes > SIZE_MAX)
-		goto fail_buffers;
+		if (tx_bytes > SIZE_MAX) {
+			res = DSSH_ERROR_INVALID;
+			goto fail_buffers;
+		}
 #endif
-	ch->tx_limit = (size_t)tx_bytes;
-	res = bytebuf_resize(&ch->tx_buf, ch->tx_limit, true);
-	if (res < 0)
-		goto fail_buffers;
+		ch->tx_limit = (size_t)tx_bytes;
+		res = bytebuf_resize(&ch->tx_buf, ch->tx_limit, true);
+		if (res < 0)
+			goto fail_buffers;
+	}
 
 	/* CHANNEL_OPEN with initial_window=0 */
 	res = open_session_channel(sess, ch, &registered);
 	if (res < 0) {
 		if (registered && detach_channel(sess, ch) < 0)
-			return NULL;
+			return DSSH_ERROR_TERMINATED;
 		goto fail_buffers;
 	}
 
@@ -5221,6 +5203,9 @@ open_stream(struct dssh_session_s *sess, const struct dssh_chan_params *params, 
 	res = chan_send_terminal_request(sess, ch, snapshot);
 	if (res < 0)
 		goto fail_close;
+
+	if (io_model == DSSH_IO_ZC)
+		ch->window_max = winsz;
 
 	/* Open the window -- data can flow now */
 	res = send_window_adjust(sess, ch, winsz);
@@ -5240,13 +5225,15 @@ open_stream(struct dssh_session_s *sess, const struct dssh_chan_params *params, 
 	 * load in handle_channel_*data sees this without buf_mtx. */
 	atomic_store_explicit(&ch->setup_complete, true, memory_order_release);
 
-
-	return ch;
+	*out = ch;
+	return 0;
 
 fail_close:
-	conn_close(sess, ch);
+	/* Retire the channel without losing the original setup failure. */
+	if (conn_close(sess, ch) < 0)
+		session_set_terminate(sess);
 	if (detach_channel(sess, ch) < 0)
-		return NULL;
+		return DSSH_ERROR_TERMINATED;
 fail_buffers:
 	bytebuf_free(&ch->tx_buf);
 	bytebuf_free(&ch->buf.stdout_buf);
@@ -5261,19 +5248,34 @@ fail_sync:
 	mtx_destroy(&ch->cb_mtx);
 	mtx_destroy(&ch->buf_mtx);
 	free_channel(ch);
-	return NULL;
+	return res;
+}
+
+DSSH_PUBLIC int
+dssh_chan_open_ex(dssh_session sess, const struct dssh_chan_params *params, dssh_channel *out)
+{
+	return open_channel(sess, params, DSSH_IO_STREAM, 0, stream_zc_cb, NULL, out);
 }
 
 DSSH_PUBLIC dssh_channel
-dssh_chan_open(struct dssh_session_s *sess, const struct dssh_chan_params *params)
+dssh_chan_open(dssh_session sess, const struct dssh_chan_params *params)
 {
-	return open_stream(sess, params, 0);
+	dssh_channel ch;
+	return open_channel(sess, params, DSSH_IO_STREAM, 0, stream_zc_cb, NULL, &ch) == 0 ? ch : NULL;
+}
+
+DSSH_PUBLIC int
+dssh_chan_open_with_tx_buffer_ex(dssh_session sess, const struct dssh_chan_params *params,
+    uint32_t bytes, dssh_channel *out)
+{
+	return open_channel(sess, params, DSSH_IO_STREAM, bytes, stream_zc_cb, NULL, out);
 }
 
 DSSH_PUBLIC dssh_channel
-dssh_chan_open_with_tx_buffer(struct dssh_session_s *sess, const struct dssh_chan_params *params, uint32_t bytes)
+dssh_chan_open_with_tx_buffer(dssh_session sess, const struct dssh_chan_params *params, uint32_t bytes)
 {
-	return open_stream(sess, params, bytes);
+	dssh_channel ch;
+	return open_channel(sess, params, DSSH_IO_STREAM, bytes, stream_zc_cb, NULL, &ch) == 0 ? ch : NULL;
 }
 
 /* Store before attempting notification: a failed acquisition must not replace
@@ -6303,123 +6305,19 @@ dssh_chan_zc_cancel(struct dssh_channel_s *ch)
 	return zc_cancel_inner(ch);
 }
 
-DSSH_PUBLIC struct dssh_channel_s *
-dssh_chan_zc_open(struct dssh_session_s *sess, const struct dssh_chan_params *params, dssh_chan_zc_cb cb,
+DSSH_PUBLIC int
+dssh_chan_zc_open_ex(dssh_session sess, const struct dssh_chan_params *params, dssh_chan_zc_cb cb,
+    void *cbdata, dssh_channel *out)
+{
+	return open_channel(sess, params, DSSH_IO_ZC, 0, cb, cbdata, out);
+}
+
+DSSH_PUBLIC dssh_channel
+dssh_chan_zc_open(dssh_session sess, const struct dssh_chan_params *params, dssh_chan_zc_cb cb,
     void *cbdata)
 {
-	if (sess == NULL || params == NULL || cb == NULL)
-		return NULL;
-	if (in_zc_rx || connection_api_forbidden(sess))
-		return NULL;
-	if (!sess->conn_initialized || !sess->demux_running || sess->terminate)
-		return NULL;
-	if (params_validate(params) < 0)
-		return NULL;
-
-	/* See dssh_chan_open: the shell/exec early-data workaround excludes
-	 * subsystem channels in both stream and zero-copy mode. */
-	if ((params->flags & DSSH_PARAM_ACCEPT_EARLY_DATA)
-	    && params->type != DSSH_CHAN_SHELL && params->type != DSSH_CHAN_EXEC)
-		return NULL;
-
-	struct dssh_channel_s *ch = new_channel(sess, NULL);
-
-	if (ch == NULL)
-		return NULL;
-
-	uint32_t winsz = params->max_window != 0 ? params->max_window : INITIAL_WINDOW_SIZE;
-
-	int res = params_clone(&ch->params, params, winsz);
-	if (res < 0) {
-		free_channel(ch);
-		return NULL;
-	}
-	const struct dssh_chan_params *snapshot = &ch->params;
-
-	/* Phase 1: sync primitives only (ZC has no ring buffers) */
-	res = init_channel_sync(sess, ch);
-	bool registered;
-
-	if (res < 0) {
-		params_free(&ch->params);
-		free_channel(ch);
-		return NULL;
-	}
-
-	ch->sess                  = sess;
-	ch->io_model              = DSSH_IO_ZC;
-	ch->zc_cb                 = cb;
-	ch->zc_cbdata             = cbdata;
-	ch->event_cb              = sess->default_event_cb;
-	ch->event_cbdata          = sess->default_event_cbdata;
-	ch->break_cb              = sess->default_break_cb;
-	ch->break_cbdata          = sess->default_break_cbdata;
-	ch->accept_pre_window_data = (snapshot->flags & DSSH_PARAM_ACCEPT_EARLY_DATA) != 0;
-
-	/* Init event queue early — demux can dispatch EOF/CLOSE events
-	 * to this channel as soon as it's registered. */
-	res = event_queue_init(&ch->events, sess->default_max_events, sess->trans.packet_buf_sz);
-	if (res < 0)
-		goto fail_sync;
-
-	/* CHANNEL_OPEN with initial_window=0 */
-	res = open_session_channel(sess, ch, &registered);
-	if (res < 0) {
-		if (registered && detach_channel(sess, ch) < 0)
-			return NULL;
-		goto fail_events;
-	}
-
-	/* Setup: env, pty-req, terminal request */
-	if (snapshot->env_count > 0) {
-		res = chan_send_env(sess, ch, snapshot);
-		if (res < 0)
-			goto fail_close;
-	}
-	if (snapshot->flags & DSSH_PARAM_HAS_PTY) {
-		res = chan_send_pty_req(sess, ch, snapshot);
-		if (res < 0)
-			goto fail_close;
-	}
-	res = chan_send_terminal_request(sess, ch, snapshot);
-	if (res < 0)
-		goto fail_close;
-
-	/* ZC mode: no ring buffers, just event queue + window */
-	ch->window_max = winsz;
-
-	/* Open the window */
-	res = send_window_adjust(sess, ch, winsz);
-	if (res < 0)
-		goto fail_close;
-
-	/* Mystic-server workaround: see dssh_chan_open. */
-	if (ch->accept_pre_window_data)
-		(void)send_empty_channel_data_kick(sess, ch);
-
-	/* Setup is done; rx-window enforcement applies for the rest of
-	 * the channel's life.  See dssh_chan_open for the atomic
-	 * release-store rationale. */
-	atomic_store_explicit(&ch->setup_complete, true, memory_order_release);
-
-
-	return ch;
-
-fail_close:
-	conn_close(sess, ch);
-	if (detach_channel(sess, ch) < 0)
-		return NULL;
-fail_events:
-	event_queue_free(&ch->events);
-fail_sync:
-	params_free(&ch->params);
-	free_tx_slot(&ch->wa_slot);
-	free_tx_slot(&ch->chan_reply_slot);
-	cnd_destroy(&ch->poll_cnd);
-	mtx_destroy(&ch->cb_mtx);
-	mtx_destroy(&ch->buf_mtx);
-	free_channel(ch);
-	return NULL;
+	dssh_channel ch;
+	return open_channel(sess, params, DSSH_IO_ZC, 0, cb, cbdata, &ch) == 0 ? ch : NULL;
 }
 
 /* ---- Event callback setters ---- */
@@ -6922,49 +6820,47 @@ chan_accept_setup_loop(struct dssh_session_s *sess, struct dssh_channel_s *ch,
 	}
 }
 
-static struct dssh_channel_s *
-chan_accept_inner(struct dssh_session_s *sess, const struct dssh_chan_accept_cbs *cbs, int timeout_ms)
+static int
+chan_accept_inner(dssh_session sess, const struct dssh_chan_accept_cbs *cbs, int timeout_ms,
+    dssh_channel *out)
 {
-	if (!sess->conn_initialized || !sess->demux_running || sess->terminate)
-		return NULL;
-
 	for (;;) {
 		struct dssh_incoming_open inc;
 		int                       res = accept_incoming(sess, &inc, timeout_ms);
 
 		if (res < 0)
-			return NULL;
+			return res;
 
 		if (sess->channel_open_cb != NULL) {
 			int decision = call_channel_open(sess);
+			if (decision > 0)
+				DSSH_LOGF(sess, DSSH_LOG_CRITICAL, DSSH_ERROR_INVALID,
+				    "Invalid channel open callback result %d", decision);
 			if (sess->terminate)
-				return NULL;
+				return DSSH_ERROR_TERMINATED;
 			if (decision != 0) {
 				res = send_open_failure(sess, inc.peer_channel,
 				    SSH_OPEN_ADMINISTRATIVELY_PROHIBITED, inc.protocol_id);
 				if (res < 0) {
 					session_set_terminate(sess);
-					return NULL;
+					return res;
 				}
-				if (decision > 0) {
-					DSSH_LOGF(sess, DSSH_LOG_ERROR, DSSH_ERROR_INVALID,
-					    "Invalid channel open callback result %d", decision);
-					return NULL;
-				}
+				if (decision > 0)
+					return DSSH_ERROR_INVALID;
 				continue;
 			}
 		}
 
-		struct dssh_channel_s *ch = accept_channel_init(sess, &inc);
-
-		if (ch == NULL) {
+		dssh_channel ch;
+		res = accept_channel_init(sess, &inc, &ch);
+		if (res < 0) {
 			if (!sess->terminate) {
-				res = send_open_failure(sess, inc.peer_channel, SSH_OPEN_RESOURCE_SHORTAGE,
+				int sent = send_open_failure(sess, inc.peer_channel, SSH_OPEN_RESOURCE_SHORTAGE,
 				    inc.protocol_id);
-				if (res < 0)
+				if (sent < 0)
 					session_set_terminate(sess);
 			}
-			return NULL;
+			return res;
 		}
 
 		struct dssh_chan_params p;
@@ -6989,10 +6885,10 @@ chan_accept_inner(struct dssh_session_s *sess, const struct dssh_chan_accept_cbs
 			}
 			params_free(&p);
 			if (discard_setup_channel(sess, ch) < 0)
-				return NULL;
+				return DSSH_ERROR_TERMINATED;
 			if (res == DSSH_ERROR_REJECTED)
 				continue;
-			return NULL;
+			return res;
 		}
 		uint32_t winsz = result.max_window != 0 ? result.max_window : INITIAL_WINDOW_SIZE;
 
@@ -7011,8 +6907,10 @@ chan_accept_inner(struct dssh_session_s *sess, const struct dssh_chan_accept_cbs
 		struct dssh_bytebuf stderr_buffer = {0};
 		if (ch->io_model == DSSH_IO_STREAM) {
 #if SIZE_MAX < UINT32_MAX
-			if (winsz > SIZE_MAX)
+			if (winsz > SIZE_MAX) {
+				res = DSSH_ERROR_INVALID;
 				goto accept_storage_failure;
+			}
 #endif
 			size_t buffer_size = (size_t)winsz;
 			res = bytebuf_init(&stdout_buffer, buffer_size);
@@ -7030,10 +6928,12 @@ chan_accept_inner(struct dssh_session_s *sess, const struct dssh_chan_accept_cbs
 		res = mtx_lock(&ch->buf_mtx);
 		if (res != thrd_success) {
 			dssh_thrd_check(sess, res);
+			res = DSSH_ERROR_TERMINATED;
 			goto accept_storage_failure;
 		}
 		if (sess->terminate || atomic_load(&ch->closing)) {
 			dssh_mtx_unlock(&ch->buf_mtx);
+			res = DSSH_ERROR_TERMINATED;
 			goto accept_storage_failure;
 		}
 		ch->params = p;
@@ -7055,7 +6955,8 @@ chan_accept_inner(struct dssh_session_s *sess, const struct dssh_chan_accept_cbs
 		ch->setup_ready = false;
 		ch->setup_payload_len = 0;
 		ch->setup_mode = false;
-		if (setup_publish_and_unlock(sess, ch) < 0)
+		res = setup_publish_and_unlock(sess, ch);
+		if (res < 0)
 			goto accept_committed_failure;
 
 		if (terminal_want_reply)
@@ -7070,7 +6971,8 @@ chan_accept_inner(struct dssh_session_s *sess, const struct dssh_chan_accept_cbs
 		if (res < 0)
 			goto accept_committed_failure;
 
-		return ch;
+		*out = ch;
+		return 0;
 
 accept_storage_failure:
 		bytebuf_free(&ch->tx_buf);
@@ -7095,22 +6997,40 @@ accept_retire_failure:
 		if (close_ret < 0 && close_ret != DSSH_ERROR_TIMEOUT && !sess->terminate)
 			session_set_terminate(sess);
 		if (discard_setup_channel(sess, ch) < 0)
-			return NULL;
-		return NULL;
+			return DSSH_ERROR_TERMINATED;
+		return res;
 	} /* accept loop */
 }
 
-DSSH_PUBLIC struct dssh_channel_s *
-dssh_chan_accept(struct dssh_session_s *sess, const struct dssh_chan_accept_cbs *cbs, int timeout_ms)
+static int
+accept_channel(dssh_session sess, const struct dssh_chan_accept_cbs *cbs, int timeout_ms,
+    dssh_channel *out)
 {
-	if (sess == NULL || cbs == NULL)
-		return NULL;
-	if (in_zc_rx || connection_api_forbidden(sess))
-		return NULL;
+	if (out == NULL)
+		return DSSH_ERROR_INVALID;
+	*out = NULL;
+	if (cbs == NULL)
+		return DSSH_ERROR_INVALID;
+	int res = channel_setup_check(sess);
+	if (res < 0)
+		return res;
 	struct dssh_session_scope scope;
-
 	session_scope_enter(&scope, sess);
-	struct dssh_channel_s *ch = chan_accept_inner(sess, cbs, timeout_ms);
+	res = chan_accept_inner(sess, cbs, timeout_ms, out);
 	session_scope_leave(&scope);
-	return ch;
+	return res;
+}
+
+DSSH_PUBLIC int
+dssh_chan_accept_ex(dssh_session sess, const struct dssh_chan_accept_cbs *cbs, int timeout_ms,
+    dssh_channel *out)
+{
+	return accept_channel(sess, cbs, timeout_ms, out);
+}
+
+DSSH_PUBLIC dssh_channel
+dssh_chan_accept(dssh_session sess, const struct dssh_chan_accept_cbs *cbs, int timeout_ms)
+{
+	dssh_channel ch;
+	return accept_channel(sess, cbs, timeout_ms, &ch) == 0 ? ch : NULL;
 }

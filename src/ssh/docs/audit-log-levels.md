@@ -1,9 +1,20 @@
 # Log level audit
 
 Reviewed DeuceSSH at `a8dd333` for [issue #5](https://github.com/RealDeuce/DeuceSSH/issues/5).
-The [public severity policy](../deucessh.h#L73) defines the three levels.
+At that revision the public API defined ERROR, WARNING and DEBUG.
 The observations, line numbers and site counts below refer to that revision.
 The decisions describe the fixes. No public API or ABI changes were needed.
+
+## Subsequent change to application diagnostics
+
+The [public severity policy](../deucessh.h#L73) now reserves CRITICAL for
+confirmed application contract violations. These include missing mandatory
+client host-key verification, starting the connection layer twice, invalid
+authentication configuration, and malformed results from application
+callbacks. Classify these at the validation site because the same error
+code may also indicate bad peer data or a valid callback failure. The
+default ERROR threshold includes CRITICAL. The regression tests in
+[test_log_levels.c](../test/test_log_levels.c) check all four thresholds.
 
 ## Findings
 
@@ -60,7 +71,7 @@ return codes and termination notification retain their existing semantics.
   `DSSH_ERROR_TERMINATED` produced only DEBUG in the demultiplexer but
   an extra ERROR during version exchange. A demultiplexer read returning
   `DSSH_ERROR_TIMEOUT` on the same wakeup produced an ERROR. The
-  [I/O contract](../deucessh.h#L139) allows any negative result on shutdown.
+  [I/O contract](../deucessh.h#L141-L157) allows any negative result on shutdown.
   The callback's return code alone cannot distinguish these cases.
   The library checks whether shutdown was already in progress when
   the I/O callback returned, before the failing path sets the flag.
@@ -134,7 +145,7 @@ cases remain source-review findings.
 
 [Callback regression tests](../test/test_log_levels.c) capture records
 through session cleanup. Each callback copies its fields into a separate
-slot. Tests inspect them after workers join. They check all three thresholds,
+slot. Tests inspect them after workers join. They check all four thresholds,
 peer metadata, summaries, error counts, failed sends including queued and
 batched replies, authentication policy, and cancellation during I/O.
 Transport and key exchange tests explicitly enable DEBUG when checking

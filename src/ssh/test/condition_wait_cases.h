@@ -239,7 +239,7 @@ wait_contract_case(unsigned path, unsigned mode)
 		if (mode == 3 && (path == 10 || path == 11))
 			expected = DSSH_POLL_READ;
 		if (mode == 4 && path != 13)
-			expected = path == 3 ? DSSH_ERROR_NOMORE : path == 11 ? 0 : DSSH_ERROR_TIMEOUT;
+			expected = path == 11 ? 0 : DSSH_ERROR_TIMEOUT;
 		valid = valid && wake->result == expected
 		    && atomic_load(&wake->channel.dispatch_state) == DSSH_CHANNEL_DISPATCH_IDLE;
 		bool terminated = mode != 4 || path == 13;

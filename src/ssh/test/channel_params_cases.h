@@ -193,13 +193,15 @@ params_snapshot_case(bool zc, unsigned target)
 	accept_phase_test_hook = params_snapshot_tx;
 	dssh_test_alloc_observe_allocations(params_snapshot_alloc, &fixture);
 	dssh_test_alloc_observe_frees(params_snapshot_free, &fixture);
-	dssh_channel ch = zc ? dssh_chan_zc_open(fixture.ctx.client, &fixture.params, params_snapshot_zc, NULL)
-	    : dssh_chan_open(fixture.ctx.client, &fixture.params);
+	dssh_channel ch;
+	int open_ret = zc ? dssh_chan_zc_open_ex(fixture.ctx.client, &fixture.params, params_snapshot_zc, NULL, &ch)
+	    : dssh_chan_open_ex(fixture.ctx.client, &fixture.params, &ch);
 	accept_phase_test_hook = NULL;
 	unsigned attempts = fixture.attempts;
 	unsigned frees = fixture.frees;
 	unsigned sends = fixture.sends;
-	bool valid = fixture.armed && fixture.before_io && fixture.sizes_valid;
+	int expected = fixture.fail ? DSSH_ERROR_ALLOC : fixture.sync ? DSSH_ERROR_INIT : 0;
+	bool valid = open_ret == expected && fixture.armed && fixture.before_io && fixture.sizes_valid;
 	if (fixture.fail)
 		valid = valid && fixture.fired && ch == NULL && fixture.ctx.client->channel_count == 0
 		    && attempts == target + 1 && frees == target + 1 && sends == 0;
@@ -354,9 +356,11 @@ params_input_case(bool zc)
 				break;
 		}
 		dssh_test_alloc_fail_after(0);
-		dssh_channel ch = zc ? dssh_chan_zc_open(fixture.ctx.client, &trial, params_snapshot_zc, NULL)
-		    : dssh_chan_open(fixture.ctx.client, &trial);
-		valid = valid && ch == NULL && dssh_test_alloc_count() == 0 && fixture.sends == 0;
+		dssh_channel ch;
+		int open_ret = zc ? dssh_chan_zc_open_ex(fixture.ctx.client, &trial, params_snapshot_zc, NULL, &ch)
+		    : dssh_chan_open_ex(fixture.ctx.client, &trial, &ch);
+		valid = valid && open_ret == DSSH_ERROR_INVALID && ch == NULL
+		    && dssh_test_alloc_count() == 0 && fixture.sends == 0;
 		dssh_test_alloc_reset();
 	}
 	char *term = fixture.params.term;

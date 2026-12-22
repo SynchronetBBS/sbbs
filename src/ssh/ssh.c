@@ -216,7 +216,8 @@ dssh_log_enabled(struct dssh_session_s *sess, dssh_log_level level)
 {
 	if (sess == NULL || sess->log_cb == NULL)
 		return false;
-	return level <= atomic_load_explicit(&sess->log_level, memory_order_relaxed);
+	int threshold = atomic_load_explicit(&sess->log_level, memory_order_relaxed);
+	return level == DSSH_LOG_CRITICAL || (threshold != DSSH_LOG_CRITICAL && level <= threshold);
 }
 
 static void
@@ -370,9 +371,21 @@ dssh_log_rx_failure(struct dssh_session_s *sess, const char *operation, int erro
 {
 	/* Report at the operation boundary, after any inner locks and callback
 	 * leases have been released. Preserve the original numeric error. */
-	dssh_log_level level = sess->rx_diagnostic == DSSH_RX_DEFAULT
-	    ? dssh_tx_failure_level(sess, error)
-	    : sess->rx_diagnostic == DSSH_RX_FAILURE ? DSSH_LOG_ERROR : DSSH_LOG_DEBUG;
+	dssh_log_level level;
+	switch (sess->rx_diagnostic) {
+		case DSSH_RX_APPLICATION:
+			level = DSSH_LOG_CRITICAL;
+			break;
+		case DSSH_RX_FAILURE:
+			level = DSSH_LOG_ERROR;
+			break;
+		case DSSH_RX_SECONDARY:
+			level = DSSH_LOG_DEBUG;
+			break;
+		default:
+			level = dssh_tx_failure_level(sess, error);
+			break;
+	}
 	if (sess->rx_detail != NULL)
 		DSSH_LOGF(sess, level, error, "%s failed during %s: %s (%s)",
 		    operation, sess->rx_stage, sess->rx_detail, dssh_strerror(error));
@@ -602,7 +615,7 @@ dssh_session_set_log_level(struct dssh_session_s *sess, dssh_log_level level)
 		return DSSH_ERROR_INVALID;
 	if (session_api_forbidden(sess))
 		return DSSH_ERROR_INVALID;
-	if (level < DSSH_LOG_ERROR || level > DSSH_LOG_DEBUG)
+	if (level < DSSH_LOG_ERROR || level > DSSH_LOG_CRITICAL)
 		return DSSH_ERROR_INVALID;
 	atomic_store_explicit(&sess->log_level, level, memory_order_relaxed);
 	return 0;

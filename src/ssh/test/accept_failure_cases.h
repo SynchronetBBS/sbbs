@@ -126,7 +126,7 @@ accept_failure_server(void *opaque)
 		int fail_index = (int)index;
 		dssh_test_ossl_fail_after(fail_index);
 	}
-	fixture->accepted = dssh_chan_accept(fixture->ctx.server, &fixture->cbs, 3000);
+	int ret = dssh_chan_accept_ex(fixture->ctx.server, &fixture->cbs, 3000, &fixture->accepted);
 	atomic_store(&fixture->first_returned, true);
 	accept_phase_test_hook = NULL;
 	if (fixture->kind >= 18) {
@@ -141,7 +141,7 @@ accept_failure_server(void *opaque)
 			dssh_chan_params_free(&fixture->watched_params);
 		dssh_test_alloc_reset();
 		dssh_test_ossl_reset();
-		fixture->server_valid = fixture->accepted == NULL && fixture->retired;
+		fixture->server_valid = ret == DSSH_ERROR_TERMINATED && fixture->accepted == NULL && fixture->retired;
 		atomic_store(&fixture->server_done, true);
 		return 0;
 	}
@@ -152,7 +152,8 @@ accept_failure_server(void *opaque)
 	dssh_test_alloc_reset();
 	dssh_test_ossl_reset();
 	bool local = !accept_failure_loops(fixture->kind);
-	fixture->server_valid = !local || fixture->accepted == NULL;
+	int expected = fixture->kind >= 10 && fixture->kind <= 12 ? DSSH_ERROR_INIT : DSSH_ERROR_ALLOC;
+	fixture->server_valid = local ? ret == expected && fixture->accepted == NULL : ret == 0;
 	if (local && fixture->accepted == NULL && !dssh_session_is_terminated(fixture->ctx.server))
 		fixture->accepted = dssh_chan_accept(fixture->ctx.server, &fixture->cbs, 3000);
 	fixture->server_valid = fixture->server_valid && fixture->accepted != NULL;

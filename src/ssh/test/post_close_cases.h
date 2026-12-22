@@ -8,8 +8,9 @@ post_close_accept(struct conn_ctx *ctx, uint32_t remote)
 	    || accept_incoming(ctx->server, &incoming, 3000) != 0
 	    || incoming.peer_channel != remote)
 		return NULL;
-	dssh_channel ch = accept_channel_init(ctx->server, &incoming);
-	if (ch == NULL || !peer_id_receive_control(ctx->client, SSH_MSG_CHANNEL_OPEN_CONFIRMATION, 17, remote))
+	dssh_channel ch;
+	if (accept_channel_init(ctx->server, &incoming, &ch) < 0
+	    || !peer_id_receive_control(ctx->client, SSH_MSG_CHANNEL_OPEN_CONFIRMATION, 17, remote))
 		return NULL;
 	return ch;
 }

@@ -3,7 +3,7 @@
 > Historical module review. Its file count, interfaces and vendor exclusions
 > describe an earlier revision. The v1.0 production review includes both
 > cryptographic backends and bundled code; see the
-> [current vendor review](audit-portability-vendor.md), [README](../README.md)
+> [current vendor review](audit-portability-vendor.md), [module guide](modules.md)
 > and installed module headers. Historical exclusions below do not override
 > [RULES.md](../RULES.md).
 

@@ -110,15 +110,38 @@ dssh_io_callback_active(struct dssh_session_s *sess)
 	    || session_termination_callback_active(sess);
 }
 
+/* A packet send can still own sensitive buffers when the callback returns.
+ * Report a contract violation only after retiring the packet engine. */
 static int
-call_io(struct dssh_session_s *sess, dssh_transport_io_cb cb, uint8_t *buf, size_t bufsz, void *cbdata)
+invalid_tx_result(struct dssh_session_s *sess, const char *callback)
+{
+	sess->invalid_tx_callback = callback;
+	sess->tx_secondary_error = DSSH_ERROR_INVALID;
+	return DSSH_ERROR_INVALID;
+}
+
+static int
+call_io(struct dssh_session_s *sess, bool transmit, uint8_t *buf, size_t bufsz, void *cbdata)
 {
 	struct dssh_session_s *previous = io_callback_session;
+	dssh_transport_io_cb cb = transmit ? gconf.tx : gconf.rx;
 
 	io_callback_session = sess;
 	int ret = cb(buf, bufsz, sess, cbdata);
 	io_callback_session = previous;
-	return ret > 0 ? DSSH_ERROR_INVALID : ret;
+	if (ret <= 0)
+		return ret;
+	if (transmit && tx_owner_is_current(sess))
+		return invalid_tx_result(sess, "Transmit");
+	return dssh_rx_application_error(sess, DSSH_ERROR_INVALID, transmit
+	    ? "transmit callback returned a positive status" : "receive callback returned a positive status");
+}
+
+static void
+classify_io_failure(struct dssh_session_s *sess)
+{
+	if (sess->rx_diagnostic != DSSH_RX_APPLICATION)
+		sess->rx_diagnostic = sess->terminate ? DSSH_RX_SECONDARY : DSSH_RX_FAILURE;
 }
 
 static bool
@@ -182,7 +205,7 @@ call_rx_line(struct dssh_session_s *sess, uint8_t *buf, size_t bufsz, size_t *re
 	int ret = gconf.rx_line(buf, bufsz, received, sess, sess->rx_line_cbdata);
 	io_callback_session = previous;
 	if (ret > 0)
-		return dssh_rx_error(sess, DSSH_ERROR_INVALID, "line reader returned a positive status");
+		return dssh_rx_application_error(sess, DSSH_ERROR_INVALID, "line reader returned a positive status");
 	return ret;
 }
 
@@ -194,7 +217,9 @@ call_extra_line(struct dssh_session_s *sess, uint8_t *buf, size_t bufsz)
 	io_callback_session = sess;
 	int ret = gconf.extra_line_cb(buf, bufsz, sess->extra_line_cbdata);
 	io_callback_session = previous;
-	return ret > 0 ? DSSH_ERROR_INVALID : ret;
+	if (ret > 0)
+		return dssh_rx_application_error(sess, DSSH_ERROR_INVALID, "pre-identification callback returned a positive status");
+	return ret;
 }
 
 static int
@@ -205,7 +230,7 @@ call_tx_gather(struct dssh_session_s *sess, const struct dssh_tx_iov *iov, size_
 	io_callback_session = sess;
 	int ret = gconf.tx_gather(iov, iovcnt, sess, sess->tx_cbdata);
 	io_callback_session = previous;
-	return ret > 0 ? DSSH_ERROR_INVALID : ret;
+	return ret > 0 ? invalid_tx_result(sess, "Gather transmit") : ret;
 }
 
 #ifdef DSSH_TESTING
@@ -348,13 +373,14 @@ version_rx(struct dssh_session_s *sess)
 		received = 0;
 		res = call_rx_line(sess, sess->trans.rx_packet, sess->trans.packet_buf_sz - 1, &received);
 		if (res < 0) {
-			sess->rx_diagnostic = sess->terminate ? DSSH_RX_SECONDARY : DSSH_RX_FAILURE;
+			classify_io_failure(sess);
 			if (sess->rx_detail == NULL)
 				sess->rx_detail = "failed to read a peer identification or preamble line";
 			session_set_terminate(sess);
 			return res;
 		}
 		if (received == 0 || received > sess->trans.packet_buf_sz - 1) {
+			sess->rx_diagnostic = DSSH_RX_APPLICATION;
 			sess->rx_detail = received == 0 ? "line reader returned zero bytes"
 			    : "line reader reported more bytes than the buffer holds";
 			session_set_terminate(sess);
@@ -375,7 +401,8 @@ version_rx(struct dssh_session_s *sess)
 			sess->trans.rx_packet[received] = 0;
 			res = call_extra_line(sess, sess->trans.rx_packet, received);
 			if (res < 0) {
-				sess->rx_detail = "pre-identification line callback failed";
+				if (sess->rx_detail == NULL)
+					sess->rx_detail = "pre-identification line callback failed";
 				session_set_terminate(sess);
 				return res;
 			}
@@ -416,11 +443,13 @@ version_tx(struct dssh_session_s *sess)
 	sess->trans.id_str[sz] = 0;
 	memcpy(&sess->trans.tx_packet[sz], "\r\n", 2);
 	sz += 2;
-	res = call_io(sess, gconf.tx, sess->trans.tx_packet, sz, sess->tx_cbdata);
+	res = call_io(sess, true, sess->trans.tx_packet, sz, sess->tx_cbdata);
 	if (res < 0) {
-		sess->rx_diagnostic = sess->terminate ? DSSH_RX_SECONDARY : DSSH_RX_FAILURE;
+		classify_io_failure(sess);
 		session_set_terminate(sess);
-		return dssh_rx_error(sess, res, "sending local identification");
+		if (sess->rx_detail == NULL)
+			sess->rx_detail = "sending local identification";
+		return res;
 	}
 	sess->trans.id_str_sz = sz - 2; /* Exclude the CRLF appended above. */
 	return 0;
@@ -516,7 +545,7 @@ static int
 transport_handshake_inner(struct dssh_session_s *sess)
 {
 	if (sess->trans.client && sess->hostkey_verify_cb == NULL) {
-		DSSH_LOGF(sess, DSSH_LOG_ERROR, DSSH_ERROR_INIT,
+		DSSH_LOGF(sess, DSSH_LOG_CRITICAL, DSSH_ERROR_INIT,
 		    "Client handshake requires a host-key verification callback");
 		return DSSH_ERROR_INIT;
 	}
@@ -1503,7 +1532,7 @@ tx_finalize(struct dssh_session_s *sess, uint8_t *buf, size_t payload_len)
 		return ret;
 	bool staged = tx_batch != NULL && tx_batch->sess == sess;
 	ret = staged ? tx_batch_append(tx_batch, wire, wire_len)
-	    : call_io(sess, gconf.tx, wire, wire_len, sess->tx_cbdata);
+	    : call_io(sess, true, wire, wire_len, sess->tx_cbdata);
 	if (!staged && ret < 0 && sess->terminate)
 		sess->tx_secondary_error = ret;
 	if (sess->trans.comp_tx_packet != NULL) {
@@ -1956,6 +1985,13 @@ claim_rekey_read(struct dssh_session_s *sess)
 }
 
 static void
+report_invalid_tx_result(struct dssh_session_s *sess)
+{
+	DSSH_LOGF(sess, DSSH_LOG_CRITICAL, DSSH_ERROR_INVALID,
+	    "%s callback returned a positive status", sess->invalid_tx_callback);
+}
+
+static void
 send_claimed_rekey_offer(struct dssh_session_s *sess)
 {
 	const char *detail = "building SSH_MSG_KEXINIT";
@@ -1971,6 +2007,8 @@ send_claimed_rekey_offer(struct dssh_session_s *sess)
 	tx_owned_session = NULL;
 	atomic_store_explicit(&sess->trans.tx_owner_active, false, memory_order_release);
 	if (ret < 0) {
+		if (sess->invalid_tx_callback != NULL)
+			report_invalid_tx_result(sess);
 		dssh_log_level level = dssh_tx_failure_level(sess, ret);
 		DSSH_LOGF(sess, level, ret, "Transmit rekey failed while %s: %s",
 		    detail, dssh_strerror(ret));
@@ -1997,6 +2035,8 @@ release_terminated_tx(struct dssh_session_s *sess)
 	atomic_store_explicit(&sess->trans.tx_owner_active, false, memory_order_release);
 	session_set_terminate(sess);
 	tx_wake_owners(sess);
+	if (sess->invalid_tx_callback != NULL)
+		report_invalid_tx_result(sess);
 	if (error != 0)
 		DSSH_LOGF(sess, level, error, "Sending queued %s failed: %s", operation, dssh_strerror(error));
 }
@@ -2496,9 +2536,9 @@ send_cancel(struct dssh_session_s *sess)
 static int
 read_packet_bytes(struct dssh_session_s *sess, uint8_t *buf, size_t length)
 {
-	int ret = call_io(sess, gconf.rx, buf, length, sess->rx_cbdata);
+	int ret = call_io(sess, false, buf, length, sess->rx_cbdata);
 	if (ret < 0)
-		sess->rx_diagnostic = sess->terminate ? DSSH_RX_SECONDARY : DSSH_RX_FAILURE;
+		classify_io_failure(sess);
 	return ret;
 }
 
@@ -2729,7 +2769,8 @@ rx_done:
 	/* The recoverable hard-limit refusal returns before any I/O. Every error
 	 * reaching here follows packet processing, whose stream state is final. */
 	if (ret < 0) {
-		sess->rx_detail = detail;
+		if (sess->rx_diagnostic != DSSH_RX_APPLICATION)
+			sess->rx_detail = detail;
 		dssh_cleanse(sess->trans.rx_packet, 4 + sess->trans.packet_buf_sz);
 		session_set_terminate(sess);
 	}
@@ -5424,14 +5465,14 @@ rxline_from_rx(uint8_t *buf, size_t bufsz, size_t *bytes_received, struct dssh_s
 	int    res;
 
 	while (have < bufsz) {
-		res = call_io(sess, gconf.rx, &buf[have], 1, cbdata);
+		res = call_io(sess, false, &buf[have], 1, cbdata);
 		if (res < 0)
 			return res;
 		have++;
 		if (buf[have - 1] == '\r') {
 			if (have >= bufsz)
 				return DSSH_ERROR_TOOLONG;
-			res = call_io(sess, gconf.rx, &buf[have], 1, cbdata);
+			res = call_io(sess, false, &buf[have], 1, cbdata);
 			if (res < 0)
 				return res;
 			have++;

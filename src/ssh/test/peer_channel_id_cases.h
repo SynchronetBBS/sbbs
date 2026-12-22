@@ -54,7 +54,9 @@ peer_id_open_stage_run(struct conn_ctx *ctx, enum peer_id_open_stage stage)
 		}
 		if (stage == PEER_ID_CONFIRMED) {
 			for (size_t i = 0; i < sizeof(incoming) / sizeof(incoming[0]); i++) {
-				ASSERT_NOT_NULL(accept_channel_init(ctx->server, &incoming[i]));
+				dssh_channel accepted;
+				ASSERT_OK(accept_channel_init(ctx->server, &incoming[i], &accepted));
+				ASSERT_NOT_NULL(accepted);
 				ASSERT_TRUE(peer_id_receive_control(ctx->client,
 				    SSH_MSG_CHANNEL_OPEN_CONFIRMATION, 17, numbers[i]));
 			}
@@ -131,9 +133,9 @@ peer_id_late_confirmation_run(struct conn_ctx *ctx)
 	ASSERT_EQ(dssh_session_start(ctx->client), 0);
 	uint32_t first;
 	uint32_t second;
-	ASSERT_EQ(channel_id_open_without_reply(ctx), 0);
+	ASSERT_EQ(channel_id_open_without_reply(ctx, DSSH_ERROR_TIMEOUT), 0);
 	ASSERT_TRUE(channel_id_receive_open(ctx->server, &first));
-	ASSERT_EQ(channel_id_open_without_reply(ctx), 0);
+	ASSERT_EQ(channel_id_open_without_reply(ctx, DSSH_ERROR_TIMEOUT), 0);
 	ASSERT_TRUE(channel_id_receive_open(ctx->server, &second));
 	ASSERT_EQ_U(channel_id_pending_count(ctx->client), 2);
 
@@ -199,9 +201,9 @@ peer_id_accept_worker(void *opaque)
 		return ret;
 	job->remote = incoming.peer_channel;
 	dssh_test_alloc_observe_allocations(peer_id_pause_allocation, job);
-	job->channel = accept_channel_init(job->sess, &incoming);
+	ret = accept_channel_init(job->sess, &incoming, &job->channel);
 	dssh_test_alloc_observe_allocations(NULL, NULL);
-	return job->channel == NULL ? DSSH_ERROR_INIT : 0;
+	return ret;
 }
 
 static void
@@ -340,7 +342,7 @@ peer_id_ordered_terminal_run(struct conn_ctx *ctx, bool close)
 	if (close) {
 		struct dssh_incoming_open incoming;
 		ASSERT_EQ(accept_incoming(ctx->server, &incoming, 3000), 0);
-		job.closing = accept_channel_init(ctx->server, &incoming);
+		ASSERT_OK(accept_channel_init(ctx->server, &incoming, &job.closing));
 		ASSERT_NOT_NULL(job.closing);
 		ASSERT_TRUE(peer_id_receive_control(ctx->client, SSH_MSG_CHANNEL_OPEN_CONFIRMATION,
 		    17, remote));
@@ -396,7 +398,9 @@ peer_id_ordered_terminal_run(struct conn_ctx *ctx, bool close)
 	ASSERT_TRUE(valid);
 	ASSERT_EQ(ret, 0);
 	ASSERT_FALSE(dssh_session_is_terminated(ctx->server));
-	ASSERT_NOT_NULL(accept_channel_init(ctx->server, &replacement));
+	dssh_channel accepted;
+	ASSERT_OK(accept_channel_init(ctx->server, &replacement, &accepted));
+	ASSERT_NOT_NULL(accepted);
 	ASSERT_TRUE(peer_id_receive_control(ctx->client, SSH_MSG_CHANNEL_OPEN_CONFIRMATION, 17, remote));
 	return TEST_PASS;
 }

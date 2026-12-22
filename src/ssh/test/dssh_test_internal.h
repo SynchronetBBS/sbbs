@@ -144,7 +144,7 @@ int register_channel(dssh_session sess, struct dssh_channel_s *ch, bool *registe
 int64_t alloc_channel_id(dssh_session sess);
 int accept_incoming(dssh_session sess, struct dssh_incoming_open *inc, int timeout_ms);
 int wait_open_response(dssh_session sess, struct dssh_channel_s *ch);
-struct dssh_channel_s *accept_channel_init(dssh_session sess, struct dssh_incoming_open *inc);
+int accept_channel_init(dssh_session sess, struct dssh_incoming_open *inc, dssh_channel *out);
 int wait_for_close(dssh_session sess, struct dssh_channel_s *ch);
 int setup_release(dssh_session sess, struct dssh_channel_s *ch);
 /* Borrows occupied channel storage until setup_release/final transition. */

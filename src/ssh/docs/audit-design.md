@@ -3,7 +3,7 @@
 > Historical comparison with an earlier channel design. Its PASS labels,
 > source locations and API descriptions do not describe every current contract.
 > Use [deucessh-conn.h](../deucessh-conn.h) and the
-> [connection API overview](api-design-4254.md) for the current interface;
+> [connection API overview](channels.md) for the current interface;
 > subsequent fixes and regressions are retained in Git history.
 
 Fresh re-audit of implementation against every design claim.

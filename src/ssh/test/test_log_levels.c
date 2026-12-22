@@ -118,7 +118,8 @@ setup(struct fixture *f, bool client, dssh_log_level level)
 }
 
 static bool
-finish(struct fixture *f, dssh_log_level threshold, int error, const char *detail)
+finish_level(struct fixture *f, dssh_log_level threshold, dssh_log_level expected,
+    int error, const char *detail)
 {
 	dssh_session_cleanup(f->session);
 	dssh_test_reset_global_config();
@@ -129,20 +130,26 @@ finish(struct fixture *f, dssh_log_level threshold, int error, const char *detai
 	unsigned summaries = 0;
 	for (unsigned i = 0; i < count; i++) {
 		struct observation *o = &f->records[i];
-		if (o->level > threshold || o->level == DSSH_LOG_WARNING)
-			return false;
-		if (o->level == DSSH_LOG_ERROR) {
+		if (o->level == DSSH_LOG_CRITICAL || o->level == DSSH_LOG_ERROR) {
 			errors++;
-			if (o->error != error || detail == NULL || strstr(o->text, detail) == NULL) {
+			if (o->level != expected || o->error != error || detail == NULL || strstr(o->text, detail) == NULL) {
 				fprintf(stderr, "Unexpected error %d: %s\n", o->error, o->text);
 				return false;
 			}
 		}
+		else if (o->level != DSSH_LOG_DEBUG || threshold != DSSH_LOG_DEBUG)
+			return false;
 		if (o->source == DSSH_LOG_SOURCE_LIBRARY && o->level == DSSH_LOG_DEBUG
 		    && strncmp(o->text, "Session ", 8) == 0)
 			summaries++;
 	}
 	return errors == (error != 0 ? 1U : 0U) && summaries == (threshold == DSSH_LOG_DEBUG ? 1U : 0U);
+}
+
+static bool
+finish(struct fixture *f, dssh_log_level threshold, int error, const char *detail)
+{
+	return finish_level(f, threshold, DSSH_LOG_ERROR, error, detail);
 }
 
 static void
@@ -152,6 +159,52 @@ peer_disconnect(struct fixture *f, uint8_t reason)
 	uint8_t packet[32] = {0,0,0,28,7,SSH_MSG_DISCONNECT,0,0,0,reason,
 	    0,0,0,5,'h','e','l','l','o',0,0,0,2,'e','n'};
 	memcpy(f->packet, packet, sizeof(packet));
+}
+
+static int
+test_application_errors(void)
+{
+	const dssh_log_level levels[] = {DSSH_LOG_CRITICAL, DSSH_LOG_ERROR, DSSH_LOG_WARNING, DSSH_LOG_DEBUG};
+	struct fixture f;
+	for (size_t i = 0; i < sizeof(levels) / sizeof(levels[0]); i++) {
+		dssh_log_level level = levels[i];
+		ASSERT_TRUE(setup(&f, true, level));
+		ASSERT_ERR(dssh_transport_handshake(f.session), DSSH_ERROR_INIT);
+		ASSERT_TRUE(finish_level(&f, level, DSSH_LOG_CRITICAL, DSSH_ERROR_INIT, "host-key verification"));
+
+		/* The same numeric error is legal as an I/O failure. */
+		ASSERT_TRUE(setup(&f, false, level));
+		f.rx_error = DSSH_ERROR_INVALID;
+		ASSERT_EQ(demux_thread_func(f.session), 0);
+		ASSERT_TRUE(finish(&f, level, level == DSSH_LOG_CRITICAL ? 0 : DSSH_ERROR_INVALID, "reading"));
+
+		ASSERT_TRUE(setup(&f, false, level));
+		f.rx_error = 1;
+		ASSERT_EQ(demux_thread_func(f.session), 0);
+		ASSERT_TRUE(finish_level(&f, level, DSSH_LOG_CRITICAL, DSSH_ERROR_INVALID, "receive callback"));
+
+		ASSERT_TRUE(setup(&f, false, level));
+		f.tx_error = 1;
+		ASSERT_ERR(dssh_transport_disconnect(f.session, SSH_DISCONNECT_BY_APPLICATION, "done"), DSSH_ERROR_INVALID);
+		ASSERT_TRUE(finish_level(&f, level, DSSH_LOG_CRITICAL, DSSH_ERROR_INVALID, "Transmit callback"));
+	}
+	/* The identification exchange runs before the packet engine. */
+	ASSERT_TRUE(setup(&f, false, DSSH_LOG_ERROR));
+	f.tx_error = 1;
+	ASSERT_ERR(dssh_transport_handshake(f.session), DSSH_ERROR_INVALID);
+	ASSERT_TRUE(finish_level(&f, DSSH_LOG_ERROR, DSSH_LOG_CRITICAL, DSSH_ERROR_INVALID, "transmit callback"));
+
+	ASSERT_TRUE(setup(&f, false, DSSH_LOG_ERROR));
+	f.rx_error = 1;
+	ASSERT_ERR(dssh_transport_handshake(f.session), DSSH_ERROR_INVALID);
+	ASSERT_TRUE(finish_level(&f, DSSH_LOG_ERROR, DSSH_LOG_CRITICAL, DSSH_ERROR_INVALID, "receive callback"));
+
+	ASSERT_TRUE(setup(&f, false, DSSH_LOG_CRITICAL));
+	peer_disconnect(&f, SSH_DISCONNECT_PROTOCOL_ERROR);
+	ASSERT_EQ(demux_thread_func(f.session), 0);
+	ASSERT_EQ(dssh_session_get_disconnect_reason(f.session), SSH_DISCONNECT_PROTOCOL_ERROR);
+	ASSERT_TRUE(finish(&f, DSSH_LOG_CRITICAL, 0, NULL));
+	return TEST_PASS;
 }
 
 static int
@@ -255,9 +308,11 @@ test_operation_errors(void)
 	ASSERT_EQ(demux_thread_func(f.session), 0);
 	ASSERT_TRUE(finish(&f, DSSH_LOG_DEBUG, DSSH_ERROR_PARSE, "dispatch"));
 
-	for (int gather = 0; gather < 2; gather++) {
-		ASSERT_TRUE(setup_mode(&f, false, DSSH_LOG_DEBUG, gather != 0));
-		f.tx_error = DSSH_ERROR_INIT;
+	for (int mode = 0; mode < 4; mode++) {
+		bool gather = mode % 2 != 0;
+		bool invalid = mode >= 2;
+		ASSERT_TRUE(setup_mode(&f, false, DSSH_LOG_DEBUG, gather));
+		f.tx_error = invalid ? 1 : DSSH_ERROR_INIT;
 		dssh_session sess = f.session;
 		ASSERT_EQ(alloc_tx_slot(&sess->trans.global_reply_slot, 1, 8, 0), 0);
 		ASSERT_EQ(tx_acquire(sess, SSH_MSG_IGNORE), 0);
@@ -270,13 +325,15 @@ test_operation_errors(void)
 		ASSERT_TRUE(sess->trans.global_reply_slot.ready);
 		if (gather) {
 			sess->trans.tx_packet[9] = SSH_MSG_IGNORE;
-			ASSERT_ERR(send_commit(sess, 1, NULL), DSSH_ERROR_INIT);
-			ASSERT_TRUE(finish(&f, DSSH_LOG_DEBUG, DSSH_ERROR_INIT, "queued control packet batch"));
+			ASSERT_ERR(send_commit(sess, 1, NULL), invalid ? DSSH_ERROR_INVALID : DSSH_ERROR_INIT);
 		}
-		else {
+		else
 			ASSERT_ERR(tx_unlock_with_result(sess, 0), DSSH_ERROR_TERMINATED);
-			ASSERT_TRUE(finish(&f, DSSH_LOG_DEBUG, DSSH_ERROR_INIT, "queued global request reply"));
-		}
+		if (invalid)
+			ASSERT_TRUE(finish_level(&f, DSSH_LOG_DEBUG, DSSH_LOG_CRITICAL, DSSH_ERROR_INVALID, "positive status"));
+		else
+			ASSERT_TRUE(finish(&f, DSSH_LOG_DEBUG, DSSH_ERROR_INIT,
+			    gather ? "queued control packet batch" : "queued global request reply"));
 	}
 	return TEST_PASS;
 }
@@ -392,8 +449,28 @@ test_auth_diagnostics(void)
 		int ret = dssh_auth_server(f.session, &callbacks, NULL, NULL);
 		dssh_test_alloc_reset();
 		ASSERT_ERR(ret, DSSH_ERROR_TERMINATED);
-		ASSERT_TRUE(finish(&f, DSSH_LOG_DEBUG, cases[i].error, cases[i].detail));
+		dssh_log_level level = cases[i].change_methods || cases[i].request_result > 0
+		    ? DSSH_LOG_CRITICAL : DSSH_LOG_ERROR;
+		ASSERT_TRUE(finish_level(&f, DSSH_LOG_DEBUG, level, cases[i].error, cases[i].detail));
 	}
+
+	/* The invalid callback and the independent I/O failure both matter. */
+	struct fixture f;
+	ASSERT_TRUE(setup(&f, false, DSSH_LOG_ERROR));
+	memcpy(f.packet, packet, sizeof(packet));
+	f.session->handshake_complete = true;
+	f.session->server_auth_service_accepted = true;
+	f.tx_error = DSSH_ERROR_TIMEOUT;
+	struct request_state state = {.result = 1};
+	struct dssh_auth_server_cbs callbacks = {.methods_str = "password", .request_cb = request, .cbdata = &state};
+	ASSERT_ERR(dssh_auth_server(f.session, &callbacks, NULL, NULL), DSSH_ERROR_TERMINATED);
+	dssh_session_cleanup(f.session);
+	dssh_test_reset_global_config();
+	ASSERT_EQ_U(atomic_load(&f.count), 2);
+	ASSERT_EQ(f.records[0].level, DSSH_LOG_CRITICAL);
+	ASSERT_EQ(f.records[0].error, DSSH_ERROR_INVALID);
+	ASSERT_EQ(f.records[1].level, DSSH_LOG_ERROR);
+	ASSERT_EQ(f.records[1].error, DSSH_ERROR_TIMEOUT);
 	return TEST_PASS;
 }
 
@@ -404,6 +481,7 @@ dssh_test_failure_cleanup(void)
 }
 
 static struct dssh_test_entry tests[] = {
+	{"log/application", test_application_errors},
 	{"log/disconnect", test_disconnect_levels},
 	{"log/operation", test_operation_errors},
 	{"log/cancellation", test_cancellation},

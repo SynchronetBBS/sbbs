@@ -6650,7 +6650,7 @@ test_client_publickey_no_key(void)
 	/* Try publickey auth with an algo name that doesn't exist.
 	 * find_key_algo returns NULL -> line 971 */
 	struct log_expectation expect = {
-		.level = DSSH_LOG_ERROR, .error = DSSH_ERROR_INIT,
+		.level = DSSH_LOG_CRITICAL, .error = DSSH_ERROR_INIT,
 		.stage = "publickey", .detail = "not registered",
 	};
 	ASSERT_OK(dssh_session_set_log_cb(ctx.client, expect_library_log, &expect));
@@ -6661,6 +6661,7 @@ test_client_publickey_no_key(void)
 
 	/* A recoverable failure must not label the next method's error. */
 	atomic_store(&expect.matched, false);
+	expect.level = DSSH_LOG_ERROR;
 	expect.stage = "password method";
 	expect.detail = "without a change callback";
 	uint8_t change[] = { SSH_MSG_USERAUTH_PASSWD_CHANGEREQ, 0, 0, 0, 0, 0, 0, 0, 0 };

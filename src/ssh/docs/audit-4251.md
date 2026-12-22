@@ -2,7 +2,7 @@
 
 > Historical report with selected later corrections. Its feature inventory,
 > totals and APPLICATION classifications describe earlier revisions. Consult
-> the [README](../README.md) and [public headers](../deucessh.h) for
+> the [session API](api.md) and [public headers](../deucessh.h) for
 > current contracts.
 
 Systematic audit of every MUST, MUST NOT, REQUIRED, SHALL, SHALL NOT,
@@ -402,7 +402,7 @@ See 6-1 and 6-2.  **CONFORMS**.
 > **MUST NOT** contain the comma character, whitespace, control
 > characters (ASCII codes 32 or less), or the ASCII code 127 (DEL).
 
-**CONFORMS** — The [KEX aliases](../README.md#key-exchange-aliases) from
+**CONFORMS** — The [KEX aliases](protocol-notes.md#key-exchange-aliases) from
 RFC 8731 and RFC 9941 use printable US-ASCII with no commas or whitespace.
 
 ### 6-6
@@ -649,7 +649,7 @@ after key exchange.  DH private exponents are freed via `BN_free()`.
 
 **APPLICATION** — Algorithm registration order (which determines
 negotiation preference) is set by the application.  The library's
-README.md example registers `curve25519-sha256` before
+[registration example](api.md#algorithm-registration) registers `curve25519-sha256` before
 `diffie-hellman-group-exchange-sha256`, which is a reasonable strength
 ordering.
 

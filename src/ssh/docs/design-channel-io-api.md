@@ -1,5 +1,5 @@
 > Historical pre-release design discussion. Current channel contracts and
-> examples are in [the API guide](api-design-4254.md), [README](../README.md),
+> examples are in [the API guide](channels.md), [README](../README.md),
 > and [the public header](../deucessh-conn.h). Those sources include the approved
 > event byte views, BREAK handler, read completion and channel-close contracts.
 

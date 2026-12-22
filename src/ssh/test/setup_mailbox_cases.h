@@ -512,10 +512,11 @@ test_setup_confirmation_cleanup(void)
 	setup_confirmation_storage = NULL;
 	setup_confirmation_published = false;
 	setup_tx_test_hook = setup_confirmation_fail;
-	dssh_channel ch = accept_channel_init(ctx.server, &incoming);
+	dssh_channel ch;
+	int ret = accept_channel_init(ctx.server, &incoming, &ch);
 	setup_tx_test_hook = NULL;
 	bool seen = dssh_test_alloc_watched_free(NULL);
-	bool valid = ch == NULL && setup_confirmation_published && seen;
+	bool valid = ret == DSSH_ERROR_TERMINATED && ch == NULL && setup_confirmation_published && seen;
 	setup_confirmation_storage = NULL;
 	dssh_test_alloc_reset();
 	ASSERT_TRUE(valid);

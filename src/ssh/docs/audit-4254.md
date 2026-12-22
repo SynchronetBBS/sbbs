@@ -3,7 +3,7 @@
 > Historical report with selected later corrections. Earlier API names,
 > architecture descriptions and conformance totals are retained as history.
 > Current contracts are in [deucessh-conn.h](../deucessh-conn.h), the
-> [connection API overview](api-design-4254.md) and the [README](../README.md).
+> [connection API overview](channels.md) and the [README](../README.md).
 
 Systematic audit of every MUST, MUST NOT, REQUIRED, SHALL, SHALL NOT,
 SHOULD, SHOULD NOT, RECOMMENDED, MAY, and OPTIONAL keyword in RFC 4254
@@ -401,7 +401,7 @@ The historical N/A classification is withdrawn: the current library encodes
 and parses terminal modes through its parameter builder and PTY requests.
 Application-selected terminal values and device configuration remain application
 responsibilities. See [deucessh-conn.h](../deucessh-conn.h), the
-[connection API overview](api-design-4254.md) and the
+[connection API overview](channels.md) and the
 [terminal-mode regressions](../test/test_conn.c). The historical totals below
 are not release acceptance.
 
