@@ -359,13 +359,13 @@ DLLEXPORT int get_errno(void);
 #elif defined(__unix__) || defined(__APPLE__) || defined(__HAIKU__)
 
 	#if defined(_PTH_PTHREAD_H_)
-		#define SLEEP(x)		({ int sleep_msecs=x; struct timeval tv; \
+		#define SLEEP(x)		({ int sleep_msecs=(x); struct timeval tv; \
 								tv.tv_sec=(sleep_msecs/1000); tv.tv_usec=((sleep_msecs%1000)*1000); \
 								pth_nap(tv); })
 	#else
-		#define SLEEP(x)		({	int sleep_msecs=x; struct timespec ts={0}; \
+		#define SLEEP(x)		({	int sleep_msecs=(x); struct timespec ts={0}; \
 								ts.tv_sec=(sleep_msecs/1000); ts.tv_nsec=((sleep_msecs%1000)*1000000); \
-								while(nanosleep(&ts, &ts) != 0 && errno==EINTR && x > 1); })
+								while(nanosleep(&ts, &ts) != 0 && errno==EINTR && sleep_msecs > 1); })
 	#endif
 
 	#define YIELD()			SLEEP(1)
