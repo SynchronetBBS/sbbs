@@ -887,7 +887,7 @@ enum {                            // readmail and delmailidx which types
 #define TG_NOCHKTIME    (1 << 7)  // Don't check time left while gated
 #define TG_NOTERMTYPE   (1 << 8)  // Request client "DONT TERM_TYPE"
 #define TG_SENDPASS     (1 << 9)  // Send password instead of real name (RLogin) - DEPRECATED	(it sent the password as the server user name)
-#define TG_NOLF         (1 << 10) // Send CRLF as CR alone (opposite of TG_CRLF)
+#define TG_NOLF         (1 << 10) // Send CRLF (or Telnet CR NUL) as CR alone (opposite of TG_CRLF)
 #define TG_RLOGINSWAP   (1 << 11) // Swap the RLogin alias/real-names
 #define TG_RAW          (1 << 12) // Connecting to a raw TCP server
 #define TG_EXPANDLF     (1 << 13) // Expand incoming LF to CRLF

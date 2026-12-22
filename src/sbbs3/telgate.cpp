@@ -423,10 +423,10 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 				}
 				if ((mode & TG_CRLF) && buf[rd - 1] == '\r')
 					buf[rd++] = '\n';
-				else if (mode & TG_NOLF) { // CRLF is one Enter key: drop the LF
+				else if (mode & TG_NOLF) { // CRLF, or a Telnet client's CR NUL, is one Enter key
 					ssize_t len = 0;
 					for (ssize_t n = 0; n < rd; n++) {
-						if (buf[n] == '\n' && last_rx_cr) {
+						if (last_rx_cr && (buf[n] == '\n' || (buf[n] == '\0' && !(telnet_mode & TELNET_MODE_OFF)))) {
 							last_rx_cr = false;
 							continue;
 						}
