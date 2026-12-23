@@ -29,6 +29,8 @@
   the utilities ran without any message, file, external program or chat
   areas when `msgs.ini`, `file.ini`, `xtrn.ini` or `chat.ini` could not be
   read; they again fail to load instead
+- Fix: an `.ini` file could be emptied when writing it failed, e.g. because
+  another host had it locked (#1583)
 - Fix: a user whose alias was "DELETED USER" was taken for a deleted
   account when looked up by user number, e.g. mail to `<number>@host` was
   refused (#1500)

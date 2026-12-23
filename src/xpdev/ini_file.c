@@ -3060,7 +3060,11 @@ bool iniWriteFile(FILE* fp, const str_list_t list)
 
 	rewind(fp);
 	count = strListWriteFile(fp, list, "\n");
-	fflush(fp);
+	/* If not all of it was written (e.g. another process has the file locked, or
+	   the disk is full), ftell() isn't the new length: truncating there could
+	   empty the file */
+	if (fflush(fp) != 0 || ferror(fp) || count != strListCount(list))
+		return false;
 	pos = ftell(fp);
 	if (pos == -1)
 		return false;
@@ -3070,7 +3074,7 @@ bool iniWriteFile(FILE* fp, const str_list_t list)
 	}
 	fseek(fp, 0, SEEK_END);
 
-	return count == strListCount(list);
+	return true;
 }
 
 // Fast parsed INI interface
