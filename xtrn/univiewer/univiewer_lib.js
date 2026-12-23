@@ -791,7 +791,9 @@ function status_line(text)
 	while (text.length < cols - 1)
 		text += " ";
 	console.gotoxy(1, console.screen_rows);
-	console.print("\x01n\x01h\x01w\x014" + text.replace(/\x01/g, "") + "\x01n");
+	console.print("\x01n\x01h\x01w\x014" + text.replace(/\x01/g, ""));
+	console.cleartoeol();		/* blue to the last column without writing in it (that would scroll the screen) */
+	console.print("\x01n");
 }
 
 /* Status line made of plain text and menu items such as "(C)ontents": text inside ( ) is yellow, the rest white.
@@ -816,6 +818,7 @@ function bar_label_keys(label)
 		case "</>": return ["<", ">"];
 		case "Tab": return ["\t"];
 		case "^F": return ["\x06"];
+		case "Esc": return ["\x1b"];
 	}
 	return label.length == 1 ? [label.toLowerCase()] : [];
 }
@@ -880,14 +883,18 @@ function status_menu(prefix, items, optional)
 		bar_add(sm.index + 1, sm.index + sm[0].length, sm[1], 1);
 	var white = "\x01n\x01h\x01w\x014", yellow = "\x01n\x01h\x01y\x014";
 	var colored = text.replace(/\([^)]+\)/g, function (m) { return yellow + m + white; });
-	var pad = max - text.length;
+	/* Text to the next to last column; the last cell is filled by clearing to the end of the line in blue.  (A
+	 * character in the last column of the last row makes Synchronet wrap, and the screen scrolls.) */
+	var pad = console.screen_columns - 1 - text.length;
 	while (pad-- > 0)
 		colored += " ";
 	console.gotoxy(1, console.screen_rows);
-	console.print(white + colored.replace(/\x01(?![nhyw4])/g, "") + "\x01n");
+	console.print(white + colored.replace(/\x01(?![nhyw4])/g, ""));
+	console.cleartoeol();
+	console.print("\x01n");
 }
 
-var HELP_TEXT = "Arrows:scroll(j/k:small) +/-:zoom W:width F:page 1:actual PgUp/PgDn <>:page G:goto /:find m/M:next/prev match V:invert D:dither C:contents Tab:links Enter:follow b:back L:show links Q:quit";
+var HELP_TEXT = "Arrows:scroll(j/k:small) +/-:zoom W:width F:page 1:actual PgUp/PgDn <>:page G:goto /:find m/M:next/prev match V:invert D:dither C:contents Tab:links Enter:follow b:back L:show links Esc:quit";
 
 /* True if the user has pressed a key that hasn't been read yet */
 function input_pending()
@@ -1309,7 +1316,7 @@ function viewer_inner(doc, startpage, browse)
 				console.print("\x01n");
 				console.cleartoeol();
 			}
-			status_menu(" ", ["(Enter) Go to", "(Up/Dn) Select", "(Q) Close"], ["(PgUp/PgDn) Page"]);
+			status_menu(" ", ["(Enter) Go to", "(Up/Dn) Select", "(Esc) Close"], ["(PgUp/PgDn) Page"]);
 			console.print("\x01n");
 		}
 		function fix_top()
@@ -1431,7 +1438,7 @@ function viewer_inner(doc, startpage, browse)
 			L.push(["<  >   ,  .", "animation slower / faster"]);
 		}
 		L.push(["H  ?", "this help"]);
-		L.push(["Q  Esc", browse ? "back to the list" : "close the viewer"]);
+		L.push(["Esc  Q", browse ? "back to the list" : "close the viewer"]);
 		/* on a short screen the headings go first, so that every key still fits without scrolling */
 		if (L.length + 2 > console.screen_rows - 2) {
 			var K2 = [];
@@ -1821,7 +1828,7 @@ function viewer_inner(doc, startpage, browse)
 			menu.push("(</>) Page");
 		else if (browse)
 			menu.push("(N)ext/(P)rev File");
-		menu.push(browse ? "(Q) Back" : "(Q)uit");		/* from a library list, Q goes back to it */
+		menu.push(browse ? "(Esc) Back" : "(Esc) Quit");		/* from a library list, Esc goes back to it */
 		menu.push("(H)elp");
 		var opt = [];
 		var can_search = typeof search_anywhere_ready == "function" && search_anywhere_ready();
