@@ -19,7 +19,7 @@ function check(desc, got, expect)
 // many times "Continue new user registration?" was asked
 function run(func, field, typed, newuser_questions)
 {
-	var r = { messages: [], continue_asked: 0 };
+	var r = { messages: [], continue_asked: 0, getkeys_calls: 0 };
 	typed = typed.slice();
 	var text = function (id) { return id == text.CommaInLocationRequired ? "Comma required\r\n" : "Prompt: "; };
 	text.EnterYourCityState = 1;
@@ -47,7 +47,7 @@ function run(func, field, typed, newuser_questions)
 			putmsg: function () {},
 			getstr: function () { var s = next(); if (s === null) scope.bbs.online = false; return s || ""; },
 			gettemplate: function () { var s = next(); if (s === null) scope.bbs.online = false; return s || ""; },
-			getkeys: function () { var s = next(); if (s === null) scope.bbs.online = false; return s || ""; },
+			getkeys: function () { r.getkeys_calls++; var s = next(); if (s === null) scope.bbs.online = false; return s || ""; },
 			print: function (msg) { r.messages.push(msg.replace(/\r\n$/, "")); },
 			cond_newline: function () {},
 			yesno: function () { r.continue_asked++; return true; }
@@ -91,6 +91,12 @@ r = run("get_gender", "gender", ["", "F"]);
 check("no gender: message", r.messages, ["An answer is required."]);
 check("no gender: cancel question", r.continue_asked, 1);
 check("no gender: then stored", r.value, "F");
+check("gender: answered with Enter, not a single key", r.getkeys_calls, 0);
+
+r = run("get_gender", "gender", ["Q", "f"]);
+check("gender not offered: message", r.messages, ["Please enter one of: M F X"]);
+check("gender not offered: no cancel question", r.continue_asked, 0);
+check("gender in lowercase: stored in uppercase", r.value, "F");
 
 var names = [["get_alias", "alias"], ["get_name", "name"], ["get_handle", "handle"]];
 for (var i in names) {

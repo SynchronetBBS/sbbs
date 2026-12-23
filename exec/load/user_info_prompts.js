@@ -667,19 +667,29 @@ function get_gender(user)
 		return;
 	while (gender_options() && bbs.online) {
 		console.putmsg(question(bbs.text(bbs.text.EnterYourGender), UQ_SEX));
-		var gender = console.getkeys(gender_options() + (optional(UQ_SEX) ? "\r" : ""), 0);
+		// Answered with Enter, like the questions around it: a single-key
+		// answer let the Enter typed after it answer the next question
+		var gender = console.getstr("", 1, K_UPPER | K_LINE | K_TRIM).toUpperCase();
 		if (!operation && console.aborted)
 			return false;
 		if (console.aborted) {
 			ask_to_cancel(answer_required(UQ_SEX));
 			continue;
 		}
-		if (gender == "\r") { // no answer (getkeys() doesn't echo it)
-			console.newline();
-			gender = "";
+		if (!gender) {
 			if (!operation && has_gender(user)
 				&& console.noyes(gettext("Clear your gender"), P_WORDWRAP))
 				return false;
+		} else {
+			var options = gender_options();
+			var i = options.toUpperCase().indexOf(gender);
+			if (i < 0) {
+				console.print(format(gettext("Please enter one of: %s", "invalid_user_gender")
+					, options.split("").join(" ")), P_WORDWRAP);
+				console.cond_newline();
+				continue;
+			}
+			gender = options.charAt(i);
 		}
 		if (gender || optional(UQ_SEX)) {
 			user.gender = gender;
