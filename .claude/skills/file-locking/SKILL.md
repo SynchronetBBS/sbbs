@@ -31,7 +31,7 @@ Windows. Retry with `FILE_RETRY_ERRNO()` / `FILE_OPEN_RETRY_ERRNO()` and
 
 | Platform / filesystem | Record locks | Owned by | `sopen()` share mode |
 |---|---|---|---|
-| **Windows** (MSVC/MinGW) | `LockFileEx()` byte ranges, **mandatory** | handle (+ process) | real deny modes, enforced by Windows or the SMB server |
+| **Windows** (MSVC/MinGW) | `LockFileEx()` byte ranges, **mandatory** | handle (+ process) | real deny modes, enforced by Windows or the SMB server, plus, on a network drive only, a whole-file `LockFileEx()` lock (`xp_sopen()`, #1583); none for a writable `SH_DENYWR` open. Borland builds: deny modes only |
 | **Linux**, any filesystem | OFD `fcntl()` byte ranges, advisory | open file description | whole-file OFD read/write lock |
 | **macOS, local disk** | OFD `fcntl()` byte ranges, advisory (#1580) | open file description | whole-file OFD read/write lock |
 | **macOS, NFS** | `flock()`: **whole file**, owned by the **process**, plus a process-wide table that gives byte-range exclusion between threads (#1579) | process | whole-file `flock()` + table |
@@ -42,9 +42,16 @@ How they meet across hosts sharing an install:
 - **Samba** (`posix locking`, the default) maps Windows clients' byte-range
   locks to POSIX locks on the server, so Windows hosts, Linux hosts and NFS
   clients see each other's **record locks**.
+- **Windows `sopen()` also locks the whole file if it's on a network drive**
+  (#1583), so there its share mode does keep Linux and Mac lockers out. A
+  local file isn't locked: Windows enforces its deny modes for local
+  processes and its own SMB clients (NFS clients of a Windows server aren't covered). `_sopen()`, `_fsopen()`, `CreateFile()`
+  and Borland builds (sbbsctrl, useredit) don't.
+- **Truncating ignores locks over SMB**, whether by `chsize()` or `O_TRUNC`:
+  lock first (Windows `sopen()` does), and don't truncate after a failed write.
 - **Windows share/deny modes exist only inside smbd.** An NFS client or a
-  process on the server doesn't see them. `SH_DENYRW` from a Windows host does
-  not keep a Linux or Mac host out.
+  process on the server doesn't see them. A deny mode without the lock above
+  doesn't keep a Linux or Mac host out.
 - **A Mac on NFS locks whole files** as far as other hosts can see: while any
   thread in that process holds any record lock on a file, other hosts can't
   lock any part of it.
@@ -90,10 +97,12 @@ How they meet across hosts sharing an install:
 9. **A record lock inside a share-mode lock is not nested.** On Linux and
    macOS local disks, unlocking a record within a region that
    `sopen(SH_DENYWR/SH_DENYRW)` locked unlocks that range of the share-mode
-   lock too. Don't depend on the share mode surviving record unlocks.
+   lock too. Don't depend on the share mode surviving record unlocks. On
+   Windows, an exclusive record lock there fails on a network drive. JavaScript's `File.lock()`
+   and Baja's file lock skip the record lock for a file opened that way.
 10. **Don't depend on share modes to keep out other hosts or non-xpdev code.**
-   On Unix they're advisory whole-file locks; on Windows they're invisible to
-   NFS clients. Use record locks for data other hosts write.
+   On Unix they're advisory whole-file locks; on Windows only
+   `sopen()` of a file on a network drive adds a lock that NFS clients see. Use record locks for data other hosts write.
 
 ## macOS NFS details (filewrap.c `nfslock_*`)
 

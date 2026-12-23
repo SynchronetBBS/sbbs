@@ -193,6 +193,12 @@ DLLEXPORT bool	xp_delete_pending(void);
 	DLLEXPORT off_t		filelength(int fd);
 #endif
 
+#if defined(_WIN32) && !defined(__BORLANDC__) && !defined(__WATCOMC__)
+	DLLEXPORT int		xp_sopen(const char* fn, int sh_access, int share, ...);
+	#undef	sopen
+	#define sopen		xp_sopen	/* also locks files on network drives, for non-SMB hosts to see */
+#endif
+
 #if defined(__unix__)
 	DLLEXPORT FILE * _fsopen(const char *pszFilename, const char *pszMode, int shmode);
 #endif

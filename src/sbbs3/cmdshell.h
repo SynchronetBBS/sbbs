@@ -643,6 +643,7 @@ typedef struct {                    /* Command shell image */
 
 	DIR* dir[MAX_OPENDIRS];         /* Each directory ptr */
 	FILE* file[MAX_FOPENS];         /* Each file ptr */
+	bool file_locked[MAX_FOPENS];   /* Whole file is locked (not opened O_DENYNONE) */
 	SOCKET socket[MAX_SOCKETS];     /* Open socket descriptors */
 	int32_t socket_error;           /* Last socket error */
 

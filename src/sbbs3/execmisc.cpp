@@ -1095,10 +1095,12 @@ int sbbs_t::exec_misc(csi_t* csi, const char *path)
 							i |= O_APPEND;
 						fp = fnopen((int *)&j, str, i);
 						if (fp != NULL) {
+							bool locked = !(i & O_DENYNONE);
 							for (i = 0; i < csi->files; i++)
 								if (csi->file[i] == NULL)
 									break;
 							csi->file[i] = fp;
+							csi->file_locked[i] = locked;
 							if (i == csi->files)
 								csi->files++;
 							*lp = i;    /* store the csi->file index, not the FILE* */
@@ -1336,7 +1338,11 @@ int sbbs_t::exec_misc(csi_t* csi, const char *path)
 					}
 					if (lp1 && *lp1 < csi->files) {
 						fflush(csi->file[*lp1]);
-						csi->logic = !lock(fileno(csi->file[*lp1]), ftell(csi->file[*lp1]), l);
+						// A lock within the whole-file lock can fail on Windows
+						if (csi->file_locked[*lp1])
+							csi->logic = LOGIC_TRUE;
+						else
+							csi->logic = !lock(fileno(csi->file[*lp1]), ftell(csi->file[*lp1]), l);
 					}
 					return 0;
 				case FIO_UNLOCK:
@@ -1356,7 +1362,10 @@ int sbbs_t::exec_misc(csi_t* csi, const char *path)
 					}
 					if (lp1 && *lp1 < csi->files) {
 						fflush(csi->file[*lp1]);
-						csi->logic = !unlock(fileno(csi->file[*lp1]), ftell(csi->file[*lp1]), l);
+						if (csi->file_locked[*lp1])
+							csi->logic = LOGIC_TRUE;
+						else
+							csi->logic = !unlock(fileno(csi->file[*lp1]), ftell(csi->file[*lp1]), l);
 					}
 					return 0;
 				case FIO_SET_LENGTH:

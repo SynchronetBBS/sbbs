@@ -68,6 +68,7 @@ typedef struct
 	BOOL network_byte_order;
 	BOOL pipe;          /* Opened with xp_pipe_open(): xp_pipe_close() to close */
 	intptr_t pipe_child;
+	BOOL locked;        /* Opened with nopen(): no one else can use the file until closed */
 	ini_style_t ini_style;
 
 } private_t;
@@ -170,6 +171,7 @@ js_open(JSContext *cx, uintN argc, jsval *arglist)
 	}
 
 	rc = JS_SUSPENDREQUEST(cx);
+	p->locked = !shareable;
 	if (shareable)
 		p->fp = fopen(p->name, p->mode);
 	else {
@@ -262,6 +264,7 @@ js_popen(JSContext *cx, uintN argc, jsval *arglist)
 	}
 
 	rc = JS_SUSPENDREQUEST(cx);
+	p->locked = FALSE;
 	p->fp = xp_pipe_open(p->name, p->mode, &p->pipe_child);
 	if (p->fp != NULL) {
 		p->pipe = TRUE;
@@ -2189,6 +2192,12 @@ js_lock(JSContext *cx, uintN argc, jsval *arglist)
 		len = (off_t)val;
 	}
 
+	/* A lock within the whole-file lock can fail on Windows */
+	if (p->locked) {
+		JS_SET_RVAL(cx, arglist, JSVAL_TRUE);
+		return JS_TRUE;
+	}
+
 	rc = JS_SUSPENDREQUEST(cx);
 	if (len == 0)
 		len = filelength(fileno(p->fp)) - offset;
@@ -2232,6 +2241,12 @@ js_unlock(JSContext *cx, uintN argc, jsval *arglist)
 		if (!JS_ValueToNumber(cx, argv[1], &val))
 			return JS_FALSE;
 		len = (off_t)val;
+	}
+
+	/* Unlocking part of the whole-file lock can fail on Windows, and release that part on Unix */
+	if (p->locked) {
+		JS_SET_RVAL(cx, arglist, JSVAL_TRUE);
+		return JS_TRUE;
 	}
 
 	rc = JS_SUSPENDREQUEST(cx);

@@ -29,6 +29,10 @@
   the utilities ran without any message, file, external program or chat
   areas when `msgs.ini`, `file.ini`, `xtrn.ini` or `chat.ini` could not be
   read; they again fail to load instead
+- Fix: files shared by Windows hosts and hosts using the install over NFS
+  (e.g. macOS), such as `dsts.ini` and node messages, could be changed by
+  both at once: a file on a network drive that is opened exclusively on
+  Windows is now also locked, which every host can see (#1583)
 - Fix: an `.ini` file could be emptied when writing it failed, e.g. because
   another host had it locked (#1583)
 - Fix: a user whose alias was "DELETED USER" was taken for a deleted

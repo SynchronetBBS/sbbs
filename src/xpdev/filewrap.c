@@ -1009,6 +1009,7 @@ int sopen(const char *fn, int sh_access, int share, ...)
 #include <stdio.h>          /* SEEK_SET */
 #include <sys/locking.h>    /* _locking */
 #include <errno.h>          /* errno, EACCES */
+#include <stdarg.h>         /* va_list */
 #include <windows.h>        /* LockFileEx/UnlockFileEx, HANDLE, OVERLAPPED */
 
 /* Fix MinGW locking.h typo */
@@ -1056,6 +1057,95 @@ int rdlock(int fd, off_t pos, off_t len)
 		return -1;
 	}
 	return 0;
+}
+
+/* Whether an open file is on a network drive. If that can't be determined, no. */
+static bool is_remote_file(HANDLE h)
+{
+	typedef LONG (WINAPI *query_volume_func_t)(HANDLE, void* iosb, void* info, ULONG len, int info_class);
+	static query_volume_func_t query_volume;
+	void*                      iosb[2] = {0};   /* IO_STATUS_BLOCK */
+	struct { ULONG type, characteristics; } device = {0};   /* FILE_FS_DEVICE_INFORMATION */
+	const int                  file_fs_device_information = 4;
+	const ULONG                file_remote_device = 0x10;
+
+	if (query_volume == NULL) {
+		HMODULE ntdll = GetModuleHandleA("ntdll.dll");
+		if (ntdll == NULL)
+			return false;
+		query_volume = (query_volume_func_t)GetProcAddress(ntdll, "NtQueryVolumeInformationFile");
+		if (query_volume == NULL)
+			return false;
+	}
+	return query_volume(h, iosb, &device, sizeof device, file_fs_device_information) == 0
+	       && (device.characteristics & file_remote_device) != 0;
+}
+
+/* Opens a file in specified sharing (file-locking) mode, as the CRT's _sopen()
+   does, and if it's on a network drive, locks the whole file to match, as
+   sopen() does on Unix.
+   Windows and SMB servers enforce the deny modes among themselves, but a host
+   using the same file over NFS, or a process on the server, sees only locks.
+   A local file needs no lock: Windows enforces the deny modes for every process
+   and for SMB clients of this system.
+
+   The lock is mandatory and lasts until the file is closed. Don't lock() a
+   range of a file opened in a deny mode: Windows refuses an exclusive lock
+   that overlaps another, even one held through the same handle. */
+int xp_sopen(const char* fn, int sh_access, int share, ...)
+{
+	int     fd;
+	int     pmode = 0;
+	bool    writable = (sh_access & (O_WRONLY | O_RDWR)) != 0;
+	bool    lockit = (share == SH_DENYRW || (share == SH_DENYWR && !writable));
+	bool    truncate = lockit && writable && (sh_access & O_TRUNC);
+	va_list ap;
+
+	if (sh_access & O_CREAT) {
+		va_start(ap, share);
+		pmode = va_arg(ap, int);
+		va_end(ap);
+	}
+
+	/* Truncating ignores other hosts' locks, so wait until we hold any lock needed */
+	if (truncate)
+		sh_access &= ~O_TRUNC;
+
+	if ((fd = _sopen(fn, sh_access, share, pmode)) == -1)
+		return -1;
+
+	/* Note: a shared lock would block our own writes, so a writable file opened
+	   SH_DENYWR isn't locked */
+	if (lockit && is_remote_file((HANDLE)_get_osfhandle(fd))) {
+		OVERLAPPED ov = {0};
+		DWORD      flags = LOCKFILE_FAIL_IMMEDIATELY;
+
+		if (share == SH_DENYRW)
+			flags |= LOCKFILE_EXCLUSIVE_LOCK;
+		/* From offset 0 to the maximum file offset, so appends are covered.
+		   Any other failure means that this file system has no locks */
+		if (!LockFileEx((HANDLE)_get_osfhandle(fd), flags, 0, MAXDWORD, MAXLONG, &ov)
+		    && GetLastError() == ERROR_LOCK_VIOLATION) {
+			_close(fd);
+			errno = EACCES;
+			_doserrno = ERROR_LOCK_VIOLATION; /* for FILE_OPEN_RETRY_ERRNO() */
+			return -1;
+		}
+	}
+
+	/* As O_TRUNC does, update the time stamp of a file that's already empty:
+	   changing its length does, setting the same length doesn't */
+	if (truncate && _filelengthi64(fd) == 0)
+		(void)chsize(fd, 1);
+	if (truncate && chsize(fd, 0) != 0) {
+		int   err = errno;
+		DWORD doserr = _doserrno;
+		_close(fd);
+		errno = err;
+		_doserrno = doserr;
+		return -1;
+	}
+	return fd;
 }
 
 #endif  /* !__unix__ && (_MSC_VER || __MINGW32__ || __DMC__) */
