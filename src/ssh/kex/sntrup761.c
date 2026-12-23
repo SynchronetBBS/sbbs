@@ -128,9 +128,9 @@ crypto_int16_negative_mask(crypto_int16 crypto_int16_x)
 	uint16_t bits = (uint16_t)crypto_int16_x;
 	uint16_t blocker = (uint16_t)crypto_int16_optblocker;
 	bits ^= blocker;
-	uint16_t sign = bits >> 15;
-	int16_t result = (int16_t)sign; /* sign is0/1. */
-	return -result;
+	int sign = bits >> 15;
+	int16_t result = (int16_t)-sign; /* The sign bit is 0 or 1. */
+	return result;
  #endif
 }
 
@@ -151,10 +151,10 @@ crypto_int16_nonzero_mask(crypto_int16 crypto_int16_x)
  #else
 	uint16_t bits = (uint16_t)crypto_int16_x;
 	uint32_t extended = bits;
-	/* The sum is65535..131070, even when int is only16 bits. */
-	uint32_t nonzero = (extended + UINT32_C(65535)) >> 16;
-	int16_t result = (int16_t)nonzero; /* nonzero is0/1. */
-	return -result;
+	/* The sum is 65535..131070, so the shifted value is 0 or 1. */
+	int nonzero = (int)((extended + UINT32_C(65535)) >> 16);
+	int16_t result = (int16_t)-nonzero;
+	return result;
  #endif
 }
 

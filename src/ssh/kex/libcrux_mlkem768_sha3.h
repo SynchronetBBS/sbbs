@@ -9457,7 +9457,7 @@ libcrux_ml_kem_vector_traits_decompress_1_63(const libcrux_ml_kem_vector_portabl
 {
 	/* The actual decoder input is one bit per coefficient. */
 	for (size_t i = 0; i < 16; i++) {
-		int16_t negative = -v->elements[i];
+		int negative = -v->elements[i];
 		ret->elements[i] = negative & 1665;
 	}
 }
