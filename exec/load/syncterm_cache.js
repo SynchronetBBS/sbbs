@@ -54,6 +54,10 @@ SyncTERMCache.prototype.supports_syncterm_cache = function ()
 {
 	var stat;
 
+	// Detected as something other than CTerm: don't ask, since some terminals
+	// (e.g. macOS Terminal.app) print the query instead of ignoring it.
+	if (console.cterm_version === 0)
+		return false;
 	console.write('\x1b_SyncTERM:C;L;test\x1b\\');
 	stat = this.read_apc();
 	if (stat != undefined)

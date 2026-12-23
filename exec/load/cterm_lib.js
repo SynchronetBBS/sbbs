@@ -846,6 +846,12 @@ function query_audio()
 		_audio_caps = 1;
 		return _audio_caps;
 	}
+	// Only CTerm has audio APCs, and some other terminals (e.g. macOS Terminal.app)
+	// print the query instead of ignoring it.
+	if(!(console.cterm_version > 0)) {
+		_audio_caps = -1;
+		return _audio_caps;
+	}
 	var r = query_fb('\x1b_SyncTERM:Q;libsndfile\x1b\\', 'n');
 	var m = r.match(/\x1b\[=7;100;([01])n/);
 	_audio_caps = m ? parseInt(m[1], 10) : -1;
