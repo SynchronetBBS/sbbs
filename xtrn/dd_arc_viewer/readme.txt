@@ -1,6 +1,6 @@
                     Digital Distortion Archive Viewer
-                              Version 1.08
-                        Release date: 2026-12-14
+                              Version 1.09
+                        Release date: 2026-12-22
 
                                   by
 

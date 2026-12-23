@@ -33,8 +33,8 @@ load(js.exec_dir + "dd_arc_viewer_cleanup.js");
 
 
 // Version information
-var gDDArcViewerVersion = "1.08";
-var gDDArcViewerVerDate = "2026-12-14";
+var gDDArcViewerVersion = "1.09";
+var gDDArcViewerVerDate = "2026-12-22";
 var gDDArcViewerProgName = "Digital Distortion Archive Viewer";
 var gThisScriptFilename = "dd_arc_viewer.js";
 
@@ -210,6 +210,9 @@ function ViewableFile(pExtension, pViewCmd, pExtractCmd)
 	// interactively.  This is used for viewable file types imported from
 	// file.ini, such as audio and image viewers.
 	this.interactiveView = false;
+	// ARS (Access Requirements String) from Synchronet's Viewable Files
+	// configuration.  Empty string means no restriction.
+	this.ars = "";
 
 	// If pExtension, pViewCmd, or pExtractCmd are valid, then use them to set
 	// the object parameters.
@@ -295,6 +298,9 @@ function ReadConfig()
 				if (viewCmdUpper.indexOf(gThisScriptFilename.toUpperCase()) < 0)
 				{
 					viewableFile.viewCmd = SCFGFileCmds[SCFGFilenameExt].viewCmd;
+					// Store the viewer ARS so it can be checked at lookup time.
+					if (SCFGFileCmds[SCFGFilenameExt].hasOwnProperty("viewArs"))
+						viewableFile.ars = SCFGFileCmds[SCFGFilenameExt].viewArs;
 					// A Synchronet viewable file type with no extractor is a
 					// file the archive viewer should open with that view command.
 					if (viewableFile.extractCmd.length == 0)
@@ -439,8 +445,6 @@ function ReadFileIniExtractAndViewCmds()
 		var isViewer = (sectionUpper.indexOf("VIEWER:") == 0);
 		if (!isExtractor && !isViewer)
 			continue;
-		if (!UserCanUseFileTypeCmd(sections[i].ars))
-			continue;
 
 		var extensions = SplitFileTypeExtensions(sections[i].extension);
 		for (var extIdx = 0; extIdx < extensions.length; ++extIdx)
@@ -450,11 +454,14 @@ function ReadFileIniExtractAndViewCmds()
 				fileCmds[filenameExt] = {};
 			// Synchronet uses the first matching entry, so keep the first
 			// command found for each extension.
-			if (isExtractor && !fileCmds[filenameExt].hasOwnProperty("extractCmd") && typeof(sections[i].cmd) === "string")
+			// For extractors, check ARS at load time (existing behavior).
+			if (isExtractor && !fileCmds[filenameExt].hasOwnProperty("extractCmd") && UserCanUseFileTypeCmd(sections[i].ars) && typeof(sections[i].cmd) === "string")
 				fileCmds[filenameExt].extractCmd = sections[i].cmd;
+			// For viewers, store the ARS so it can be checked at lookup time.
 			if (isViewer && !fileCmds[filenameExt].hasOwnProperty("viewCmd") && typeof(sections[i].cmd) === "string")
 			{
 				fileCmds[filenameExt].viewCmd = sections[i].cmd;
+				fileCmds[filenameExt].viewArs = typeof(sections[i].ars) === "string" ? sections[i].ars : "";
 				if (filenameExt.indexOf("*") >= 0 || filenameExt.indexOf("?") >= 0)
 					gSCFGFileTypePatterns.push(filenameExt);
 			}
@@ -495,25 +502,24 @@ function ReadFileCnfExtractAndViewCmds()
 				}
 			}
 		}
-		// File view commands
+		// File view commands — store ARS for lookup-time checking rather than
+		// filtering at load time.
 		if (file_cnf.fview != null)
 		{
 			for (var viewIdx = 0; viewIdx < file_cnf.fview.length; ++viewIdx)
 			{
-				if (UserCanUseFileTypeCmd(file_cnf.fview[viewIdx].ars))
+				var viewExts = SplitFileTypeExtensions(file_cnf.fview[viewIdx].extension);
+				for (var viewExtIdx = 0; viewExtIdx < viewExts.length; ++viewExtIdx)
 				{
-					var viewExts = SplitFileTypeExtensions(file_cnf.fview[viewIdx].extension);
-					for (var viewExtIdx = 0; viewExtIdx < viewExts.length; ++viewExtIdx)
+					var viewExt = viewExts[viewExtIdx];
+					if (!fileCmds.hasOwnProperty(viewExt))
+						fileCmds[viewExt] = {};
+					if (!fileCmds[viewExt].hasOwnProperty("viewCmd"))
 					{
-						var viewExt = viewExts[viewExtIdx];
-						if (!fileCmds.hasOwnProperty(viewExt))
-							fileCmds[viewExt] = {};
-						if (!fileCmds[viewExt].hasOwnProperty("viewCmd"))
-						{
-							fileCmds[viewExt].viewCmd = file_cnf.fview[viewIdx].cmd;
-							if (viewExt.indexOf("*") >= 0 || viewExt.indexOf("?") >= 0)
-								gSCFGFileTypePatterns.push(viewExt);
-						}
+						fileCmds[viewExt].viewCmd = file_cnf.fview[viewIdx].cmd;
+						fileCmds[viewExt].viewArs = typeof(file_cnf.fview[viewIdx].ars) === "string" ? file_cnf.fview[viewIdx].ars : "";
+						if (viewExt.indexOf("*") >= 0 || viewExt.indexOf("?") >= 0)
+							gSCFGFileTypePatterns.push(viewExt);
 					}
 				}
 			}
@@ -594,13 +600,20 @@ function GetViewableFileType(pFilenameExt)
 	if (filenameExt.length == 0)
 		return null;
 	if (gViewableFileTypes.hasOwnProperty(filenameExt) && typeof(gViewableFileTypes[filenameExt]) === "object")
+	{
+		if (!UserCanUseFileTypeCmd(gViewableFileTypes[filenameExt].ars))
+			return null;
 		return gViewableFileTypes[filenameExt];
+	}
 
 	for (var i = 0; i < gSCFGFileTypePatterns.length; ++i)
 	{
 		var pattern = gSCFGFileTypePatterns[i];
 		if (FileExtensionMatches(filenameExt, pattern) && gViewableFileTypes.hasOwnProperty(pattern) && typeof(gViewableFileTypes[pattern]) === "object")
-			return gViewableFileTypes[pattern];
+		{
+			if (UserCanUseFileTypeCmd(gViewableFileTypes[pattern].ars))
+				return gViewableFileTypes[pattern];
+		}
 	}
 	return null;
 }
@@ -1062,38 +1075,74 @@ function viewFile(pFilename, pWorkDir)
 					{
 						if (tempLogicRetObj.workDirExists)
 						{
-							// Confirm with the user whether to view the file
-							var confirmText = "\x01n\x01cView \x01h"
-											+ tempLogicRetObj.chosenFilename.substr(0, console.screen_columns - 12) + "\x01n";
-							if (console.yesno(confirmText))
+							// Before prompting, check whether a viewer is available for
+							// the chosen file's type.  GetViewableFileType() returns null
+							// when no viewer is configured OR the viewer's ARS bars the user.
+							var chosenFileExt = getFilenameExtension(tempLogicRetObj.chosenFilename);
+							var viewableType = GetViewableFileType(chosenFileExt);
+							var canView = (viewableType != null);
+							var viewAccessDenied = false;
+							if (!canView)
 							{
-								var fullyPathedChosenFilename = "";
-								if (tempLogicRetObj.mustExtractFileFromArchive)
+								// Determine whether a viewer entry exists at all (ignoring ARS)
+								// so we can give a precise error message.
+								var typeHasViewerEntry = gViewableFileTypes.hasOwnProperty(chosenFileExt);
+								if (!typeHasViewerEntry)
 								{
-									var extractRetObj = extractArchive(pFilename, tempLogicRetObj.chosenFilename, tempLogicRetObj.workDir);
-									if (extractRetObj.success)
-										fullyPathedChosenFilename = tempLogicRetObj.workDir + tempLogicRetObj.chosenFilename;
-									else
-										printf("\x01n\x01y\x01h* \x01wExtraction failed: %s\x01n\r\n\x01p", extractRetObj.error.length > 0 ? extractRetObj.error : extractRetObj.output);
-								}
-								else
-									fullyPathedChosenFilename = pWorkDir + tempLogicRetObj.chosenFilename;
-								// If we successfully extracted the file, then send it to the user
-								if (fullyPathedChosenFilename.length > 0)
-								{
-									// If the entry is a directory, then output an error.
-									// Otherwise, let the user view the file.
-									if (file_isdir(fullyPathedChosenFilename))
+									for (var chkPatIdx = 0; chkPatIdx < gSCFGFileTypePatterns.length && !typeHasViewerEntry; ++chkPatIdx)
 									{
-										console.print("\x01n\x01w\x01hCan't view an entire directory.");
-										mswait(1500);
+										if (FileExtensionMatches(chosenFileExt, gSCFGFileTypePatterns[chkPatIdx]))
+											typeHasViewerEntry = true;
+									}
+								}
+								if (typeHasViewerEntry)
+									viewAccessDenied = true;
+								else if (gArchiveClassIsAvailable)
+									canView = true; // No configured viewer, but Archive class may handle it
+							}
+							if (!canView)
+							{
+								if (viewAccessDenied)
+									console.print("\x01n\x01y\x01h* \x01wYou don't have access to view " + chosenFileExt + " files.\x01n\r\n");
+								else
+									console.print("\x01n\x01y\x01h* \x01wNo viewer is configured for " + chosenFileExt + " files.\x01n\r\n");
+								mswait(1500);
+							}
+							else
+							{
+								// Confirm with the user whether to view the file
+								var confirmText = "\x01n\x01cView \x01h"
+												+ tempLogicRetObj.chosenFilename.substr(0, console.screen_columns - 12) + "\x01n";
+								if (console.yesno(confirmText))
+								{
+									var fullyPathedChosenFilename = "";
+									if (tempLogicRetObj.mustExtractFileFromArchive)
+									{
+										var extractRetObj = extractArchive(pFilename, tempLogicRetObj.chosenFilename, tempLogicRetObj.workDir);
+										if (extractRetObj.success)
+											fullyPathedChosenFilename = tempLogicRetObj.workDir + tempLogicRetObj.chosenFilename;
+										else
+											printf("\x01n\x01y\x01h* \x01wExtraction failed: %s\x01n\r\n\x01p", extractRetObj.error.length > 0 ? extractRetObj.error : extractRetObj.output);
 									}
 									else
+										fullyPathedChosenFilename = pWorkDir + tempLogicRetObj.chosenFilename;
+									// If we successfully extracted the file, then send it to the user
+									if (fullyPathedChosenFilename.length > 0)
 									{
-										var logMsg = format("%s ($%d) is viewing file %s from archive %s", user.alias, user.number, tempLogicRetObj.chosenFilename, pFilename);
-										bbs.log_str(logMsg);
-										log(LOG_INFO, logMsg);
-										viewFile(fullyPathedChosenFilename, pWorkDir);
+										// If the entry is a directory, then output an error.
+										// Otherwise, let the user view the file.
+										if (file_isdir(fullyPathedChosenFilename))
+										{
+											console.print("\x01n\x01w\x01hCan't view an entire directory.");
+											mswait(1500);
+										}
+										else
+										{
+											var logMsg = format("%s ($%d) is viewing file %s from archive %s", user.alias, user.number, tempLogicRetObj.chosenFilename, pFilename);
+											bbs.log_str(logMsg);
+											log(LOG_INFO, logMsg);
+											viewFile(fullyPathedChosenFilename, pWorkDir);
+										}
 									}
 								}
 							}
