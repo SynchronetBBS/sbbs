@@ -717,6 +717,10 @@
   `supported` accepts only NetMail address formats the system supports,
   `internet` only Internet e-mail addresses, wherever a user enters their
   network mail address (default `any`, as before)
+- The new user gender question is answered with Enter, like the questions
+  around it, so the Enter typed after the letter can't answer the next
+  question; `gender_hotkey = true` in `[user_info_prompts]` of
+  `modopts.ini` restores the single-key answer
 - Fix: a new user who left their location empty (when no comma is
   required) or entered an incomplete birthday was asked again with no
   explanation and no way to cancel; both now say what's wrong and offer

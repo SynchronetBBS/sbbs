@@ -15,9 +15,10 @@ function check(desc, got, expect)
 }
 
 // Call prompts[func] during new user registration, answering it with each
-// of 'typed' in turn; return the value stored, the messages shown and how
-// many times "Continue new user registration?" was asked
-function run(func, field, typed, newuser_questions)
+// of 'typed' in turn, with the [user_info_prompts] options in 'modopts';
+// return the value stored, the messages shown and how many times "Continue
+// new user registration?" was asked
+function run(func, field, typed, newuser_questions, modopts)
 {
 	var r = { messages: [], continue_asked: 0, getkeys_calls: 0 };
 	typed = typed.slice();
@@ -52,7 +53,9 @@ function run(func, field, typed, newuser_questions)
 			cond_newline: function () {},
 			yesno: function () { r.continue_asked++; return true; }
 		},
-		load: function () {
+		load: function (a, b, key, dflt) {
+			if (a === "modopts.js" && b === "user_info_prompts")
+				return modopts && modopts[key] !== undefined ? modopts[key] : dflt;
 			return load.apply(js.global, [scope].concat(Array.prototype.slice.call(arguments)));
 		}
 	};
@@ -97,6 +100,13 @@ r = run("get_gender", "gender", ["Q", "f"]);
 check("gender not offered: message", r.messages, ["Please enter one of: M F X"]);
 check("gender not offered: no cancel question", r.continue_asked, 0);
 check("gender in lowercase: stored in uppercase", r.value, "F");
+
+r = run("get_gender", "gender", ["F"], 0, { gender_hotkey: true });
+check("gender_hotkey = true: answered with a single key", r.getkeys_calls, 1);
+check("gender_hotkey = true: stored", r.value, "F");
+
+r = run("get_gender", "gender", ["F"], 0, { gender_hotkey: false });
+check("gender_hotkey = false: answered with Enter", r.getkeys_calls, 0);
 
 var names = [["get_alias", "alias"], ["get_name", "name"], ["get_handle", "handle"]];
 for (var i in names) {

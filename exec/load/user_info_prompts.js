@@ -659,6 +659,15 @@ function has_gender(user)
 	return user.gender != "" && gender_options().indexOf(user.gender) >= 0;
 }
 
+// Whether the gender question takes a single key ('gender_hotkey' option in
+// the [user_info_prompts] section of modopts.ini), as it did before v3.22,
+// instead of a line ending with Enter
+function gender_hotkey()
+{
+	var hotkey = load("modopts.js", "user_info_prompts", "gender_hotkey", false);
+	return hotkey === true || String(hotkey).toLowerCase() == "true";
+}
+
 function get_gender(user)
 {
 	if (!user)
@@ -667,15 +676,25 @@ function get_gender(user)
 		return;
 	while (gender_options() && bbs.online) {
 		console.putmsg(question(bbs.text(bbs.text.EnterYourGender), UQ_SEX));
-		// Answered with Enter, like the questions around it: a single-key
-		// answer let the Enter typed after it answer the next question
-		var gender = console.getstr("", 1, K_UPPER | K_LINE | K_TRIM).toUpperCase();
+		// Answered with Enter, like the questions around it, unless the
+		// sysop chose a single key: then an Enter typed after the key
+		// answers the next question
+		var gender;
+		if (gender_hotkey())
+			gender = console.getkeys(gender_options() + (optional(UQ_SEX) ? "\r" : ""), 0);
+		else
+			gender = console.getstr("", 1, K_UPPER | K_LINE | K_TRIM);
 		if (!operation && console.aborted)
 			return false;
 		if (console.aborted) {
 			ask_to_cancel(answer_required(UQ_SEX));
 			continue;
 		}
+		if (gender == "\r") { // no answer to the single key (getkeys() doesn't echo it)
+			console.newline();
+			gender = "";
+		}
+		gender = gender.toUpperCase();
 		if (!gender) {
 			if (!operation && has_gender(user)
 				&& console.noyes(gettext("Clear your gender"), P_WORDWRAP))
