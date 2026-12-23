@@ -231,6 +231,8 @@ struct box_style {
 	int         right_rows;                 // 'right' likewise
 	char        side_alt;                   // both sides on every other row, starting with the second ('\0': none)
 	int         side_ends;                  // both sides on only this many rows at each end (0: every row)
+	const char* rule_pattern;               // the top and bottom lines: these characters in turn in from each corner (nullptr: none)
+	const char* side_steps;                 // both sides: these characters in turn out from the middle row(s), the last one beyond (nullptr: none)
 };
 
 static const box_style box_styles[] = {
@@ -260,6 +262,8 @@ static const box_style box_styles[] = {
 	{ "BRACKET", "\xDA",         ' ',    "\xBF",         '\xB3', '\xB3', "\xC0",         ' ',    "\xD9", BOX_PATTERN_NONE,      nullptr, false },
 	// a picture frame: the sides only by the corners
 	{ "FRAME",   "\xC9\xCD\xC4\xC4", ' ', "\xC4\xC4\xCD\xBB", '\xB3', '\xB3', "\xC8\xCD\xC4\xC4", ' ', "\xC4\xC4\xCD\xBC", BOX_PATTERN_NONE, nullptr, false, '\0', '\0', 0, 0, '\0', 1 },
+	// a Tesla coil: a pattern in from the corners of the top and bottom, the sides thickest at the middle
+	{ "TESLA",   "\xC9",         ' ',    "\xBB",         '\xB3', '\xB3', "\xC8",         ' ',    "\xBC", BOX_PATTERN_NONE, nullptr, false, '\0', '\0', 0, 0, '\0', 0, "\xC4=\xF0=", "\xB2\xBA\xB3" },
 	{ "CHECKER", " ", ' ', " ", ' ', ' ', " ", ' ', " ", BOX_PATTERN_ALTERNATE, "\xDB\xB0", false },
 	{ "SHADE",   " ", ' ', " ", ' ', ' ', " ", ' ', " ", BOX_PATTERN_ALTERNATE, "\xB2\xB0", false },
 	{ "NOISE",   " ", ' ', " ", ' ', ' ', " ", ' ', " ", BOX_PATTERN_SCATTER,   "\xB0\xB1\xB2", false },
@@ -408,17 +412,36 @@ static bool box_side_drawn(int rows, int ends, uint row, uint lines)
 	return true;
 }
 
+// The character of a side on 'row' (1 to 'lines') from 'steps', by the row's distance
+// from the middle row (or the middle two rows): the last one for the rows beyond.
+// The steps between the first and the last appear only with room for the last outside
+// them: in a shorter box, the middle row(s) get the first and the other rows the last.
+static char box_side_step(const char* steps, uint row, uint lines)
+{
+	size_t n = strlen(steps);
+	size_t d = (size_t)abs((int)(2 * row) - (int)(lines + 1)) / 2;
+	if (d > 0 && lines <= 2 * (n - 1))
+		return steps[n - 1];
+	return steps[d < n ? d : n - 1];
+}
+
 // A border line of the box from 'left' to 'right', 'width' columns, in 'atr',
-// with 'mid' (if not '\0') in the middle third of the line between them
-static void box_rule(sbbs_t* sbbs, const char* left, char fill, char mid, const char* right, uint width, uint atr)
+// with 'mid' (if not '\0') in the middle third of the line between them, or
+// 'pattern' (if not nullptr) in turn in from each end, meeting in the middle
+static void box_rule(sbbs_t* sbbs, const char* left, char fill, char mid, const char* pattern, const char* right, uint width, uint atr)
 {
 	size_t ends = strlen(left) + strlen(right);
 	size_t run = width > ends ? width - ends : 0;
 	sbbs->attr(atr);
 	for (const char* p = left; *p != '\0'; ++p)
 		sbbs->box_border_char(*p);
-	for (size_t i = 0; i < run; ++i)
-		sbbs->box_border_char((mid != '\0' && i >= run / 3 && i < run - run / 3) ? mid : fill);
+	size_t plen = pattern == nullptr ? 0 : strlen(pattern);
+	for (size_t i = 0; i < run; ++i) {
+		if (plen > 0)
+			sbbs->box_border_char(pattern[MIN(i, run - 1 - i) % plen]);
+		else
+			sbbs->box_border_char((mid != '\0' && i >= run / 3 && i < run - run / 3) ? mid : fill);
+	}
 	for (const char* p = right; *p != '\0'; ++p)
 		sbbs->box_border_char(*p);
 }
@@ -907,7 +930,7 @@ bool sbbs_t::box_open(const char* text, int style, uint padding, int mode)
 	layout.frame_cols = inner;
 	const box_style& bs = box_styles[style];
 	term->cursor_right(box.left);
-	box_rule(this, bs.top_left, bs.top, bs.top_mid, bs.top_right, box.width, box.attr);
+	box_rule(this, bs.top_left, bs.top, bs.top_mid, bs.rule_pattern, bs.top_right, box.width, box.attr);
 	term->newline(1, /* no_bg_attr: */ true);
 	box.row++;
 	return true;
@@ -960,6 +983,8 @@ void sbbs_t::box_line_start(void)
 	const box_style& bs = box_styles[box.style];
 	attr(box.attr);
 	char side = (bs.side_alt != '\0' && box.row % 2 == 0) ? bs.side_alt : bs.left;
+	if (bs.side_steps != nullptr)
+		side = box_side_step(bs.side_steps, box.row, box.lines);
 	box_border_char(box_side_drawn(bs.left_rows, bs.side_ends, box.row, box.lines) ? side : ' ');
 	attr(box.inside_attr);
 	for (uint i = 0; i < box.padding; ++i)
@@ -983,6 +1008,8 @@ void sbbs_t::box_line_end(void)
 	const box_style& bs = box_styles[box.style];
 	attr(box.attr);
 	char side = (bs.side_alt != '\0' && box.row % 2 == 0) ? bs.side_alt : bs.right;
+	if (bs.side_steps != nullptr)
+		side = box_side_step(bs.side_steps, box.row, box.lines);
 	box_border_char(box_side_drawn(bs.right_rows, bs.side_ends, box.row, box.lines) ? side : ' ');
 	attr(atr);
 	box.line_open = false;
@@ -1014,7 +1041,7 @@ void sbbs_t::box_close(void)
 		term->newline(1, /* no_bg_attr: */ true);
 	const box_style& bs = box_styles[box.style];
 	term->cursor_right(box.left);
-	box_rule(this, bs.bottom_left, bs.bottom, bs.bottom_mid, bs.bottom_right, box.width, box.attr);
+	box_rule(this, bs.bottom_left, bs.bottom, bs.bottom_mid, bs.rule_pattern, bs.bottom_right, box.width, box.attr);
 	term->newline(1, /* no_bg_attr: */ true);
 	box.active = false;
 	layout = box.outer;

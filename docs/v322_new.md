@@ -1488,11 +1488,11 @@
   around display-file text, sized to the text and the terminal; styles
   `SINGLE`, `DOUBLE`, `VDOUBLE`, `HDOUBLE`, `SHADOW`, `CROSSES`, `CORNERS`,
   `ORNATE`, `CAPS`, `BLOCK`, `CHESS`, `BATTERY`, `KITTY`, `KATTY`, `ROUND`,
-  `BEVEL`, `SUNKEN`, `FILM`, `LADDER`, `BRACKET`, `FRAME`, the patterns
-  `CHECKER`, `SHADE`, `NOISE`, `BRICK` and `RUBBLE`, `NONE`, `RANDOM`, and
-  `ALTERNATE` or `SCATTER` with your own characters; the border takes the
-  color set before the code, the inside the color given as *inside* or set
-  right after the code (issue #1507)
+  `BEVEL`, `SUNKEN`, `FILM`, `LADDER`, `BRACKET`, `FRAME`, `TESLA`, the
+  patterns `CHECKER`, `SHADE`, `NOISE`, `BRICK` and `RUBBLE`, `NONE`,
+  `RANDOM`, and `ALTERNATE` or `SCATTER` with your own characters; the
+  border takes the color set before the code, the inside the color given as
+  *inside* or set right after the code (issue #1507)
 - `@CLEAR@` also drops the line break that follows codes which display
   nothing after it on the same line (e.g. `@BARATTR@`, Ctrl-A codes)
 - New `mnebar` color in `ctrl/attr.ini`: a selected mnemonic command word
