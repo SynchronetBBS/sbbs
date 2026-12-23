@@ -22,6 +22,8 @@ const cache_ttl = 300; // seconds - make configgy
 const max_dir_size = 4096000;
 const max_file_size = 1073741824;
 const max_text_size = 4096000;
+const max_line_len = 4096; // longest directory line accepted from a server
+const max_json_len = max_line_len * 6 + 256; // worst case: every character escaped as \u00XX
 const timeout = 30; // seconds - make configgyable
 
 const type_map = {
@@ -111,11 +113,19 @@ function get_address() {
         text: 'gopher.floodgap.com:70',
         autoDelete: true,
     });
-    const ret = typeahead.getstr().split(':');
+    const str = truncsp(typeahead.getstr());
     typeahead.close();
+    if (!str) return null;
+    // host[:port], optionally pasted as gopher://host[:port]/
+    const match = str.match(/^\s*(?:gopher:\/\/)?([^:\/\s]+)(?::(\d+))?\/?$/i);
+    const port = match && match[2] ? parseInt(match[2], 10) : 70;
+    if (!match || port < 1 || port > 65535) {
+        set_status('Invalid address: ' + str);
+        return null;
+    }
     return {
-        host: ret[0],
-        port: ret[1] ? parseInt(ret[1], 10) : 70,
+        host: match[1],
+        port: port,
         selector: '',
         type: 1
     };
@@ -138,7 +148,7 @@ function parse_line(line) {
     return {
         type: line[0].substr(0, 1),
         text: line[0].substr(1),
-        selector: line[1],
+        selector: line[1] || '',
         host: line[2],
         port: parseInt(line[3], 10)
     };
@@ -156,15 +166,34 @@ function go_cache(host, port, selector) {
     return fn;
 }
 
+// Returns the name of a file to display in place of the requested document,
+// or null if the request was for a binary file (don't send an error as a download)
+function error_page(host, port, selector, type, msg) {
+    set_status(msg);
+    if (['0', '1', '6', '7'].indexOf(String(type)) < 0) return null;
+    const f = new File(get_cache_fn(host, port, selector + '_error'));
+    if (!f.open('w')) return null;
+    if (type == '1' || type == '7') {
+        f.writeln(JSON.stringify(parse_line('i' + msg + '\t\tnull\t0')));
+    } else {
+        f.writeln(msg);
+    }
+    f.close();
+    return f.name;
+}
+
 function go_fetch(host, port, selector, type, query) {
 
     set_status('Connecting to ' + host + ':' + port);
 
     const socket = new Socket();
-    if (!socket.connect(host, port)) return null;
+    if (!socket.connect(host, port)) {
+        console.aborted = false;
+        return error_page(host, port, selector, type, format('Failed to connect to %s:%s', host, port));
+    }
 
-    var fn = get_cache_fn(host, port, selector);
-    var f = new File(fn);
+    const fn = get_cache_fn(host, port, selector);
+    const f = new File(fn);
 
     set_status(format('Requesting %s:%s %s ...', host, port, selector));
     if (type != '7') {
@@ -180,7 +209,7 @@ function go_fetch(host, port, selector, type, query) {
     if (type == '1' || type == '7') { // this is a gopher directory
         var parsed;
         f.open('w');
-        while (!js.terminated && !console.aborted && socket.is_connected && fs <= max_dir_size && (line = socket.recvline()) != '.') {
+        while (!js.terminated && !console.aborted && socket.is_connected && fs <= max_dir_size && (line = socket.recvline(max_line_len)) != '.') {
             if (line !== null) {
                 last_dl = time();
                 parsed = JSON.stringify(parse_line(line));
@@ -212,22 +241,11 @@ function go_fetch(host, port, selector, type, query) {
 
     if (console.aborted) {
         console.aborted = false;
-        const msg = format('Aborted download of %s:%s %s.', host, port, selector);
         f.remove();
-        fn = get_cache_fn(host, port, selector + '_error');
-        f = new File(fn);
-        f.open('w');
-        if (type == '1' || type == '7') {
-            f.writeln(JSON.stringify(parse_line('i' + msg + '\tnull\tnull\t0')));
-        } else {
-            f.writeln(msg);
-        }
-        f.close();
-        set_status(format('Download of %s:%s %s aborted', host, port, selector));
-    } else {
-        set_status(format('Downloaded %s:%s %s', host, port, selector));
+        return error_page(host, port, selector, type, format('Aborted download of %s:%s %s.', host, port, selector));
     }
 
+    set_status(format('Downloaded %s:%s %s', host, port, selector));
     return fn;
 
 }
@@ -251,6 +269,10 @@ function go_for(host, port, selector, type, skip_cache, query) {
     return fn;
 }
 
+function scroll_to_item() {
+    if (state.item > -1) scrollbox.scroll_into_view(state.item); // there may be no links
+}
+
 function go_history() {
     const loc = state.history[state.history_idx];
     state.fn = go_for(loc.host, loc.port, loc.selector, loc.type);
@@ -264,7 +286,7 @@ function go_history() {
         state.history[state.history_idx].item = loc.item;
     }
     highlight(state.doc[state.item], state.item);
-    scrollbox.scroll_into_view(state.item);
+    scroll_to_item();
 }
 
 function go_back() {
@@ -358,16 +380,27 @@ function reset_display() {
 }
 
 function print_document(auto_highlight) {
+    if (!state.fn) { // binary file request failed
+        const msg = state.status_msg;
+        go_back();
+        set_status(msg);
+        return;
+    }
     if (state.item_type == '1' || state.item_type == '7') {
         var item;
         var line;
         reset_display();
         const f = new File(state.fn);
         var arr = [];
-        f.open('r');
+        if (!f.open('r')) log(LOG_WARNING, 'go-for: error ' + f.error + ' opening ' + f.name);
         while (!f.eof) {
-            line = f.readln();
-            item = JSON.parse(line); // should try/catch
+            line = f.readln(max_json_len);
+            try {
+                item = JSON.parse(line);
+            } catch (err) {
+                log(LOG_WARNING, format('go-for: skipping bad line from %s:%s %s: %s', state.host, state.port, state.selector, err));
+                continue;
+            }
             if (!item) continue;
             arr.push(item_color(item.type) + item.text);
             state.doc.push({
@@ -430,7 +463,7 @@ function main() {
                     lowlight(state.doc[state.item], state.item);
                     next_link();
                     highlight(state.doc[state.item], state.item);
-                    scrollbox.scroll_into_view(state.item);
+                    scroll_to_item();
                 }
                 break;
             // Highlight previous link
@@ -440,11 +473,12 @@ function main() {
                     lowlight(state.doc[state.item], state.item);
                     previous_link();
                     highlight(state.doc[state.item], state.item);
-                    scrollbox.scroll_into_view(state.item);
+                    scroll_to_item();
                 }
                 break;
             // Select current item
             case '\r':
+                if (!state.doc[state.item]) break; // nothing selected
                 // Fetch a potentially-cached text file or directory listing
                 if ((state.item_type == '1' || state.item_type == '7') && ['0', '1', '6'].indexOf(state.doc[state.item].type) > -1) {
                     go_get(state.doc[state.item].host, state.doc[state.item].port, state.doc[state.item].selector, state.doc[state.item].type);
@@ -463,6 +497,7 @@ function main() {
             case 'g':
                 var addr = get_address();
                 if (addr && addr.host && addr.host != 'go-for' && addr.port != 0) go_get(addr.host, addr.port, addr.selector, addr.type);
+                else set_address();
                 break;
             // Get root directory of current server
             case 'o':
