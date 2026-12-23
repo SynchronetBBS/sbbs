@@ -155,7 +155,7 @@ void sbbs_t::ver(int pmode, bool verbose)
 		}
 	};
 
-	term->cond_blankline();
+	bputs(text[VersionSectionSep]);
 	if (verbose) {
 #if defined(_DEBUG)
 		put2(VERSION_NOTICE, "  ", "Debug");
@@ -168,7 +168,7 @@ void sbbs_t::ver(int pmode, bool verbose)
 	}
 
 	if (verbose) {
-		term->cond_blankline();
+		bputs(text[VersionSectionSep]);
 		DESCRIBE_COMPILER(compiler);
 
 		snprintf(str, sizeof str, "Revision %c%s %s"
@@ -177,10 +177,10 @@ void sbbs_t::ver(int pmode, bool verbose)
 				 , git_date);
 		snprintf(tmp, sizeof tmp, "SMBLIB %s  %s", smb_lib_ver(), compiler);
 		put2(str, "  ", tmp);
-		term->cond_blankline();
+		bputs(text[VersionSectionSep]);
 
 		put2("https://gitlab.synchro.net", " - ", GIT_BRANCH "/" GIT_HASH);
-		term->cond_blankline();
+		bputs(text[VersionSectionSep]);
 	} else
 		term->newline();
 	put2(COPYRIGHT_NOTICE, " - ", "http://synchro.net");
@@ -188,29 +188,29 @@ void sbbs_t::ver(int pmode, bool verbose)
 	if (!verbose)
 		return;
 
-	term->cond_blankline();
+	bputs(text[VersionSectionSep]);
 
 #ifdef JAVASCRIPT
 	if (!(startup->options & BBS_OPT_NO_JAVASCRIPT)) {
 		bputs((char *)JS_GetImplementationVersion(), pmode);
-		term->cond_blankline();
+		bputs(text[VersionSectionSep]);
 	}
 #endif
 
 	bputs(archive_lib_version(str, sizeof str), pmode);
-	term->cond_blankline();
+	bputs(text[VersionSectionSep]);
 
 	bputs(crypto_lib_version(str, sizeof str), pmode);
-	term->cond_blankline();
+	bputs(text[VersionSectionSep]);
 
 	if (*ssh_lib_version(str, sizeof str) != '\0') {
 		bputs(str, pmode);
-		term->cond_blankline();
+		bputs(text[VersionSectionSep]);
 	}
 
 	if (*mqtt_lib_version(str, sizeof str) != '\0') {
 		bputs(str, pmode);
-		term->cond_blankline();
+		bputs(text[VersionSectionSep]);
 	}
 
 	put2(os_version(os, sizeof(os)), " ", os_cpuarch(cpu, sizeof(cpu)));

@@ -84,10 +84,8 @@ while(bbs.online && !(console.aborted)) {
 					continue;
 				if(node.misc & NODE_POFF)
 					continue;
-				if(!shown) {
-					writeln();
+				if(!shown)
 					write(bbs.text(NodeLstHdr));
-				}
 				writeln(format(nodelist_options.format, n + 1
 					,presence.node_status(node, user.is_sysop, nodelist_options, n)));
 				users[n] = node.useron;
@@ -98,10 +96,8 @@ while(bbs.online && !(console.aborted)) {
 				var web_user = web_users[w];
 				if(web_user.do_not_disturb)
 					continue;
-				if(!shown) {
-					writeln();
+				if(!shown)
 					write(bbs.text(NodeLstHdr));
-				}
 				writeln(format(nodelist_options.format, n + w + 1
 					,presence.web_user_status(web_user, nodelist_options.web_browsing, nodelist_options)));
 				shown++;

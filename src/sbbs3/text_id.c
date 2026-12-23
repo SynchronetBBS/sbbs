@@ -1033,4 +1033,9 @@ const char* const text_id[]={
 	,"MsgDeleted"
 	,"MoreQ"
 	,"MessageScanHdr"
+	,"MsgHdrSeparator"
+	,"DisplayFileHdr"
+	,"VersionSectionSep"
+	,"LogonQuestionsHdr"
+	,"BatchFlagPromptHdr"
 };

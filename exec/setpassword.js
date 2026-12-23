@@ -132,8 +132,6 @@ function main(mode)
 		}
 		var ask_again = false; // an empty confirmation goes back to the choice
 		while (bbs.online) {
-			if (expired && pwedit)
-				console.newline();
 			console.print(verify);
 			console.status |= CON_PASSWORD;
 			var str = console.getstr(LEN_PASS * 2, K_UPPER);

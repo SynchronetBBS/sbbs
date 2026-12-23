@@ -359,7 +359,6 @@ void sbbs_t::whos_online(bool listself)
 	if (exec_mod(&cfg.whosonline_mod) == 0)
 		return;
 
-	term->newline();
 	bputs(text[NodeLstHdr]);
 	for (j = 0, i = 1; i <= cfg.sys_nodes && i <= cfg.sys_lastnode; i++) {
 		getnodedat(i, &node);
@@ -386,7 +385,6 @@ void sbbs_t::nodelist(void)
 	if (exec_mod(&cfg.nodelist_mod) == 0)
 		return;
 
-	term->newline();
 	bputs(text[NodeLstHdr]);
 	for (int i = 1; i <= cfg.sys_nodes && i <= cfg.sys_lastnode; i++) {
 		getnodedat(i, &node);

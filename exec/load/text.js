@@ -1039,8 +1039,13 @@ var ModuleNotAvailable=1029;
 var MsgDeleted=1030;
 var MoreQ=1031;
 var MessageScanHdr=1032;
+var MsgHdrSeparator=1033;
+var DisplayFileHdr=1034;
+var VersionSectionSep=1035;
+var LogonQuestionsHdr=1036;
+var BatchFlagPromptHdr=1037;
 
-var TOTAL_TEXT=1032;
+var TOTAL_TEXT=1037;
 
 /* Former names of renamed strings */
 var NScanPmQ=406;

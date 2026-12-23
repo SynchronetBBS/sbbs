@@ -453,7 +453,7 @@ bool sbbs_t::logon_process()
 	bool ask_nscan = usrgrps && (useron.misc & ASK_NSCAN) && text[NScanAllGrpsQ][0];
 	bool ask_sscan = usrgrps && (useron.misc & ASK_SSCAN) && text[SScanAllGrpsQ][0];
 	if (mailw || ask_nscan || ask_sscan)
-		term->cond_blankline();
+		bputs(text[LogonQuestionsHdr]);
 	if (mailw) {
 		uint32_t user_mail = useron.mail & ~MAIL_LM_MODE;
 		int result = useron.mail & MAIL_LM_MODE;

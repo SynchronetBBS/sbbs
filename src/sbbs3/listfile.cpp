@@ -294,7 +294,6 @@ int sbbs_t::listfiles(const int dirnum, const char *filespec, FILE* tofile, cons
 				else {
 					snprintf(hdr, sizeof hdr, text[ShortHdrLib], i + 1, cfg.lib[usrlib[i]]->sname);
 					term->clearline();
-					term->cond_blankline();
 					bputs(hdr);
 					c = term->bstrlen(hdr);
 				}
@@ -572,7 +571,7 @@ int sbbs_t::batchflagprompt(smb_t* smb, file_t** bf, uint* row, const int total
 		if (usrdir[ulib][udir] == smb->dirnum)
 			break;
 
-	term->cond_blankline();
+	bputs(text[BatchFlagPromptHdr]);
 	cmd_keys_scope keys_scope(this, "?SP-TBDEVRMF");
 	while (online) {
 		bprintf(text[BatchFlagPrompt]

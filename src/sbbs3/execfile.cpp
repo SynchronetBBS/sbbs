@@ -223,7 +223,6 @@ int sbbs_t::exec_file(csi_t *csi)
 			if (menu(str, P_NOERROR)) {
 				return 0;
 			}
-			term->newline();
 			bprintf(text[DirLstHdr], cfg.lib[usrlib[curlib]]->lname);
 			for (i = 0; i < usrdirs[curlib] && !msgabort(); i++) {
 				if (i == curdir[curlib])

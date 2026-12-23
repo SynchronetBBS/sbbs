@@ -342,8 +342,6 @@ bool sbbs_t::choose_password(char* pass, size_t size, bool expired)
 		}
 		bool ask_again = false; // an empty confirmation goes back to "Enter a different password?"
 		while (online && text[verify][0]) {
-			if (verify == VerifyPassword)
-				term->newline();
 			bputs(text[verify]);
 			console |= CON_PASSWORD;
 			str[0] = '\0';

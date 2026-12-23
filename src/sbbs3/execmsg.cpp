@@ -231,7 +231,6 @@ int sbbs_t::exec_msg(csi_t *csi)
 			if (menu(str, P_NOERROR)) {
 				return 0;
 			}
-			term->newline();
 			bprintf(text[SubLstHdr], cfg.grp[usrgrp[curgrp]]->lname);
 			for (i = 0; i < usrsubs[curgrp] && !msgabort(); i++) {
 				if (i == cursub[curgrp])

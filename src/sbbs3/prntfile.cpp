@@ -158,7 +158,7 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 
 	lprintf(LOG_DEBUG, "Printing file: %s", fpath);
 	if (!(mode & P_NOCRLF) && term->row > 0 && !rip) {
-		term->newline();
+		bputs(text[DisplayFileHdr]);
 	}
 
 	if ((mode & P_OPENCLOSE) && length <= PRINTFILE_MAX_FILE_LEN) {
@@ -653,7 +653,7 @@ bool sbbs_t::printtail(const char* fname, int lines, int mode, int org_cols, JSO
 
 	lprintf(LOG_DEBUG, "Printing tail: %s", fpath);
 	if (!(mode & P_NOCRLF) && term->row > 0) {
-		term->newline();
+		bputs(text[DisplayFileHdr]);
 	}
 
 	if (length > lines * PRINTFILE_MAX_LINE_LEN) {

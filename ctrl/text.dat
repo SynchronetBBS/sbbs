@@ -156,7 +156,7 @@
 "\r\n\1r\1hNo other active nodes.\1n\r\n"                                   122 NoOtherActiveNodes
 "\1?You can't use the external programs.\r\n"                               123 R_ExternalPrograms
 "\r\n\1uUsage Statistics for \1U%s #%d\1n\r\n\r\n"                          124 UserStats
-"\1uSub-boards of \1U%-60.60s \1uMsgs"\                                     125 SubLstHdr
+"\1?\1uSub-boards of \1U%-60.60s \1uMsgs"\                                  125 SubLstHdr
     "\r\n\r\n\1h"
 "\1u[\1U%u\1u] %-60.60s %.0s\1U%11u\r\n"                                    126 SubLstFmt
 "\1?\1q\1UMessage Groups\1u          "\                                     127 GrpLstHdr
@@ -217,7 +217,7 @@
 "SY: "                                                                      176 SystemPassword
 "\1?No sysop directory is configured.\r\n"                                  177 NoSysopDir
 "\1?You can't upload to the sysop.\r\n"                                     178 CantUploadToSysop
-"\1U%-73.73s \1uFiles\r\n\r\n\1h"                                           179 DirLstHdr
+"\1?\1U%-73.73s \1uFiles\r\n\r\n\1h"                                        179 DirLstHdr
 "\1u(\1U%u\1u) %-60.60s %.0s\1U%11u\r\n"                                    180 DirLstFmt
 "\1?\1q\1_\1UFile Libraries \1u         "\                                  181 LibLstHdr
     "                                           "\
@@ -237,7 +237,7 @@
 "\1n\1cLibrary   : (%u) %s\1y\1h"                                           192 BoxHdrLib
 "\1n\1cDirectory : (%u) %s\1y\1h"                                           193 BoxHdrDir
 "\1n\1cFiles     : %u\1y\1h"                                                194 BoxHdrFiles
-"\1n\1c(\1h%u\1n\1c) %s "                                                   195 ShortHdrLib
+"\1?\1n\1c(\1h%u\1n\1c) %s "                                                195 ShortHdrLib
 "\1n\1c(\1h%u\1n\1c) %s"                                                    196 ShortHdrDir
 "\1r\1hFilenames, specs, or flags [None]: \1m\1h\1~"                        197 BatchDlFlags
 "\r\n\7\1r\1h\1iBatch download queue is full.\1n\r\n"                       198 BatchDlQueueIsFull
@@ -408,7 +408,7 @@
     "than %d days.\r\n\r\n"
 "\r\nEnter a different password"                                            331 NewPasswordQ
 "\1_\1?\1y\1hNew password (%u-%u characters)\1\\: "                         332 NewPasswordPromptFmt
-"\1_\1y\1hVerify (enter again)\1\\: \1n"                                    333 VerifyPassword
+"\1_\1?\1y\1hVerify (enter again)\1\\: \1n"                                 333 VerifyPassword
 "\7\1r\1hWrong!"                                                            334 Wrong
 "\1w\1hPassword changed.\r\n"                                               335 PasswordChanged
 "Sorry, you have no more logons allowed today.\r\n"                         336 NoMoreLogons
@@ -727,7 +727,7 @@
 "\r\n\1_\1h\1wPacking E-mail...            "                                574 QWKPackingEmail
 "\1[\1bPacked \1w%u\1b E-mail messages.\1>"                                 575 QWKPackedEmail
 "\r\n\1_\1h\1wUnpacking@ELLIPSIS@"                                          576 QWKUnpacking
-"\1[\1_\1h\1bUnpacked.\1>"                                                  577 QWKUnpacked
+"\1[\1_\1h\1bUnpacked.\1>\r\n"                                              577 QWKUnpacked
 "\1_\1w\1hNo new messages.\r\n"                                             578 QWKNoNewMessages
 "\r\n\1r\1h\1iPacket Compression Failed!\1n\r\n"                            579 QWKCompressionFailed
 "\r\n\1r\1h\1iCan't Extract!\1n\r\n"                                        580 QWKExtractionFailed
@@ -860,7 +860,7 @@
 "Sub-board %u"                                                              691 NoAccessSub
 "Library %u"                                                                692 NoAccessLib
 "Directory %u"                                                              693 NoAccessDir
-"\1n\1hNode Status\r\n\1c"\                                                 694 NodeLstHdr
+"\1?\1n\1hNode Status\r\n\1c"\                                              694 NodeLstHdr
     "\xc4\xc4\xc4\xc4 \xc4\xc4\xc4\xc4\xc4\xc4\xc4\xc4\xc4\xc4\xc4\xc4"\
     "\xc4\xc4\xc4\xc4\xc4\xc4\xc4\xc4\xc4\xc4\xc4\xc4\xc4\xc4\xc4\xc4\xc4"\
     "\xc4\xc4\xc4\xc4\xc4\r\n"
@@ -1253,3 +1253,8 @@
 "\1r\1h\xAE\xAE\xAE \1i@MessageNoun@ @Deleted@\1n\1r\1h \xAF\xAF\xAF"      1030 MsgDeleted
 "More"                                                                     1031 MoreQ
 "\1?"                                                                      1032 MessageScanHdr
+"\r\n"                                                                     1033 MsgHdrSeparator
+"\r\n"                                                                     1034 DisplayFileHdr
+"\1?"                                                                      1035 VersionSectionSep
+"\1?"                                                                      1036 LogonQuestionsHdr
+"\1?"                                                                      1037 BatchFlagPromptHdr

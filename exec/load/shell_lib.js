@@ -286,7 +286,7 @@ function print_sub(grp, i, is_default, widest, redraw, eol, layout)
 
 function sub_list_hdr(grp)
 {
-	return area_list_hdr("\r\n" + format(bbs.text(bbs.text.SubLstHdr), msg_area.grp_list[grp].description));
+	return area_list_hdr(format(bbs.text(bbs.text.SubLstHdr), msg_area.grp_list[grp].description));
 }
 
 // List Message Groups
@@ -408,7 +408,7 @@ function print_dir(lib, i, is_default, widest, redraw, eol, layout)
 
 function dir_list_hdr(lib)
 {
-	return area_list_hdr("\r\n" + format(bbs.text(bbs.text.DirLstHdr), file_area.lib_list[lib].description));
+	return area_list_hdr(format(bbs.text(bbs.text.DirLstHdr), file_area.lib_list[lib].description));
 }
 
 // List File Libraries

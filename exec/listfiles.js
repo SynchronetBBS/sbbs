@@ -179,7 +179,6 @@ Listing.prototype.print_header = function ()
 		if (this.interactive)	// the prompt names the library and directory
 			return false;
 		console.clearline();
-		console.cond_blankline();
 		hdr = format(bbs.text(ShortHdrLib), libnum, this.lib.name);
 		console.print(hdr);
 		var len = console.strlen(hdr);

@@ -301,7 +301,7 @@ void sbbs_t::show_msghdr(smb_t* smb, const smbmsg_t* msg, const char* subject, c
 		if (useron.misc & CLRSCRN)
 			cls();
 		else
-			term->newline();
+			bputs(text[MsgHdrSeparator]);
 	}
 	msghdr_tos = (term->row == 0);
 	if (!menu("msghdr", P_NOERROR)) {

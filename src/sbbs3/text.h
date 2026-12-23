@@ -1049,6 +1049,11 @@ enum text {
 	,MsgDeleted
 	,MoreQ
 	,MessageScanHdr
+	,MsgHdrSeparator
+	,DisplayFileHdr
+	,VersionSectionSep
+	,LogonQuestionsHdr
+	,BatchFlagPromptHdr
 
 	,TOTAL_TEXT
 };
