@@ -806,9 +806,10 @@ function netmail_supported(user)
 }
 
 // Why a network mail address can't be used, per the 'netmail_type'
-// option ([user_info_prompts] in modopts.ini): any (the default), supported
-// (a NetMail address format this system supports) or internet (an Internet
-// e-mail address); "" when it can be used
+// option ([user_info_prompts] in modopts.ini): any (the default: an address
+// of any kind, but not text that is no address at all), supported (a NetMail
+// address format this system supports) or internet (an Internet e-mail
+// address); "" when it can be used
 function netmail_type_problem(netmail)
 {
 	var type = String(load("modopts.js", "user_info_prompts", "netmail_type", "any")).toLowerCase();
@@ -818,7 +819,8 @@ function netmail_type_problem(netmail)
 	} else if (type == "supported") {
 		if (!system.check_netmail_addr(netmail))
 			return format(bbs.text(bbs.text.InvalidNetMailAddr), netmail);
-	}
+	} else if (netaddr_type(netmail) == NET_NONE) // not an address of any kind
+		return format(bbs.text(bbs.text.InvalidNetMailAddr), netmail);
 	return "";
 }
 

@@ -2,6 +2,7 @@
 // accepted is set by [user_info_prompts] netmail_type in modopts.ini
 
 require("smbdefs.js", "NET_INTERNET");
+require("sbbsdefs.js", "UQ_NONETMAIL");
 
 var failures = [];
 
@@ -14,9 +15,9 @@ function check(desc, got, expect)
 }
 
 // Answer the network mail address prompt with each of 'typed' in turn, with
-// the given netmail_type option value (undefined: not set); return the
-// address stored and the messages shown
-function run(netmail_type, typed)
+// the given netmail_type option value (undefined: not set), the question
+// optional or not; return the address stored and the messages shown
+function run(netmail_type, typed, optional)
 {
 	var r = { messages: [] };
 	typed = typed.slice();
@@ -33,6 +34,7 @@ function run(netmail_type, typed)
 		},
 		system: {
 			newuser_questions: 0, settings: 0,
+			newuser_questions_optional: optional ? UQ_NONETMAIL : 0,
 			check_netmail_addr: function (addr) { return /@|^\d+:\d+\/\d+/.test(addr); }
 		},
 		console: {
@@ -58,10 +60,23 @@ function run(netmail_type, typed)
 	return r;
 }
 
-var r = run(undefined, ["none"]);
-check("not set: anything goes", r.netmail, "none");
+// Any kind of address, but not text that is no address at all
+var r = run(undefined, ["me@example.com"]);
+check("not set: Internet address stored", r.netmail, "me@example.com");
 check("not set: no message", r.messages, []);
-check("any", run("any", ["none"]).netmail, "none");
+check("not set: FidoNet address stored", run(undefined, ["1:103/705"]).netmail, "1:103/705");
+
+r = run(undefined, ["09/07/81", "none", "me@example.com"]);
+check("not set: not an address, stored", r.netmail, "me@example.com");
+check("not set: not an address, messages", r.messages, [
+	"Invalid NetMail address: 09/07/81",
+	"Invalid NetMail address: none"]);
+check("any: not an address", run("any", ["none", "me@example.com"]).messages,
+	["Invalid NetMail address: none"]);
+
+r = run(undefined, [""], true);
+check("optional, blank: stored", r.netmail, "");
+check("optional, blank: no message", r.messages, []);
 
 r = run("internet", ["none", "1:103/705", "me@example.com"]);
 check("internet: stored", r.netmail, "me@example.com");

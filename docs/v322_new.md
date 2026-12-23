@@ -716,7 +716,8 @@
 - New `netmail_type` option in `[user_info_prompts]` of `modopts.ini`:
   `supported` accepts only NetMail address formats the system supports,
   `internet` only Internet e-mail addresses, wherever a user enters their
-  network mail address (default `any`, as before)
+  network mail address (default `any`: any kind of address, but no longer
+  text that is not an address at all, e.g. a date)
 - The new user gender question is answered with Enter, like the questions
   around it, so the Enter typed after the letter can't answer the next
   question; `gender_hotkey = true` in `[user_info_prompts]` of
