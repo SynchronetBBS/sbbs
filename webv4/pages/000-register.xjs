@@ -160,9 +160,9 @@
 		<div class="form-group">
 			<label for="birth"><?xjs write(locale.strings.page_register.input_birthdate); ?></label>
 			<?xjs iconRequired(UQ_BIRTH); ?>
-			<input type="text" data-minlength="<?xjs write(LEN_BIRTH); ?>" maxlength="<?xjs write(LEN_BIRTH); ?>" class="form-control" id="birth" name="birth" placeholder="<?xjs write(system.settings&SYS_EURODATE ? 'DD/MM/YY' : 'MM/DD/YY'); ?>" <?xjs write(required(UQ_BIRTH)); ?>>
+			<input type="text" data-minlength="<?xjs write(system.birthdate_template.length); ?>" maxlength="<?xjs write(system.birthdate_template.length); ?>" class="form-control" id="birth" name="birth" placeholder="<?xjs write(system.birthdate_format); ?>" <?xjs write(required(UQ_BIRTH)); ?>>
 			<span class="help-block">
-				<?xjs write(format(locale.strings.page_register.help_text_maximum_characters, LEN_BIRTH)); ?>
+				<?xjs write(format(locale.strings.page_register.help_text_maximum_characters, system.birthdate_template.length)); ?>
 			</span>
 		</div>
 

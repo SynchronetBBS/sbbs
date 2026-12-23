@@ -181,10 +181,7 @@ else { // !Guest
 		prompts.get_phone();
 	if((system.newuser_questions & UQ_SEX) && !prompts.has_gender(user) && !prompts.optional(UQ_SEX))
 		prompts.get_gender();
-	if((system.newuser_questions & UQ_BIRTH)
-		&& (user.birthdate || !prompts.optional(UQ_BIRTH))
-		&& typeof system.check_birthdate == "function"
-		&& !system.check_birthdate(user.birthdate))
+	if((system.newuser_questions & UQ_BIRTH) && prompts.birthdate_needs_prompt(user, prompts.optional(UQ_BIRTH)))
 		prompts.get_birthdate();
 	if(!(system.newuser_questions & UQ_NONETMAIL) && !user.netmail && !prompts.optional(UQ_NONETMAIL))
 		prompts.get_netmail();

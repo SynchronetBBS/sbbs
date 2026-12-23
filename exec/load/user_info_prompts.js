@@ -697,7 +697,14 @@ function get_birthdate(user)
 		return;
 	while (bbs.online) {
 		console.putmsg(question(format(bbs.text(bbs.text.EnterYourBirthday), system.birthdate_format), UQ_BIRTH), P_SAVEATR);
-		var birthdate = console.gettemplate(system.birthdate_template, user.birthdate ? bbs.atcode("BIRTH") : "", K_EDIT);
+		var prefill = "";
+		if (user.birthdate) {
+			if (system.birthdate_precision !== undefined)
+				prefill = system.format_birthdate(user.birthdate, system.birthdate_precision);
+			else
+				prefill = bbs.atcode("BIRTH");
+		}
+		var birthdate = console.gettemplate(system.birthdate_template, prefill, K_EDIT);
 		if (console.aborted) {
 			ask_to_cancel(answer_required(UQ_BIRTH));
 			continue;
@@ -711,12 +718,26 @@ function get_birthdate(user)
 				, system.birthdate_format));
 			continue;
 		}
-		if (typeof system.check_birthdate != "function" || system.check_birthdate(birthdate)) {
+		if (typeof system.check_birthdate != "function" || system.check_birthdate(birthdate, system.birthdate_precision)) {
 			user.birthdate = birthdate;
 			break;
 		}
 		ask_to_cancel(gettext("Sorry, that birthdate is not acceptable", "bad_user_birth"));
 	}
+}
+
+// Whether logon should ask for the birth date again: when the question is
+// required and the stored date is missing or less precise than the system
+// asks for, or when it is optional and a stored date is invalid
+function birthdate_needs_prompt(user, optional)
+{
+	if (!user)
+		user = js.global.user;
+	if (typeof system.check_birthdate != "function")
+		return false;
+	if (optional)
+		return Boolean(user.birthdate) && !system.check_birthdate(user.birthdate);
+	return !system.check_birthdate(user.birthdate, system.birthdate_precision);
 }
 
 function netmail_supported(user)

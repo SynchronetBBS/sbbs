@@ -242,14 +242,17 @@ static JSBool js_user_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 			s = p->user->birth;
 			break;
 		case USER_PROP_BIRTHYEAR:
-			val = getbirthyear(p->cfg, p->user->birth);
-			break;
 		case USER_PROP_BIRTHMONTH:
-			val = getbirthmonth(p->cfg, p->user->birth);
-			break;
 		case USER_PROP_BIRTHDAY:
-			val = getbirthday(p->cfg, p->user->birth);
-			break;
+			if (tiny == USER_PROP_BIRTHYEAR)
+				val = p->user->birth[0] == '\0' ? 0 : getbirthyear(p->cfg, p->user->birth);
+			else if (tiny == USER_PROP_BIRTHMONTH)
+				val = getbirthmonth(p->cfg, p->user->birth);
+			else
+				val = getbirthday(p->cfg, p->user->birth);
+			JS_RESUMEREQUEST(cx, rc);
+			*vp = val ? DOUBLE_TO_JSVAL((double)val) : JSVAL_VOID; // An unknown part is undefined
+			return JS_TRUE;
 		case USER_PROP_AGE:
 			val = getage(p->cfg, p->user->birth);
 			break;
@@ -916,13 +919,13 @@ static jsSyncPropertySpec js_user_properties[] = {
 	{   "phone"              , USER_PROP_PHONE      , USER_PROP_FLAGS_RW , 310
 		, JSDOCSTR("Phone number") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "birthdate"          , USER_PROP_BIRTH      , USER_PROP_FLAGS_RW , 310
-		, JSDOCSTR("Birth date in 'YYYYMMDD' format or legacy format: 'MM/DD/YY' or 'DD/MM/YY', depending on system configuration") JSDOCTYPE(JSDOC_TYPE_STRING)},
+		, JSDOCSTR("Birth date in 'YYYYMMDD' format (with `00` for an unknown month or day) or legacy format: 'MM/DD/YY' or 'DD/MM/YY', depending on system configuration") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "birthyear"          , USER_PROP_BIRTHYEAR  , USER_PROP_FLAGS_RW , 31802
-		, JSDOCSTR("Birth year") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Birth year, `undefined` if no birth date is set") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "birthmonth"         , USER_PROP_BIRTHMONTH , USER_PROP_FLAGS_RW , 31802
-		, JSDOCSTR("Birth month (1-12)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Birth month (1-12), `undefined` if unknown") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "birthday"           , USER_PROP_BIRTHDAY   , USER_PROP_FLAGS_RW , 31802
-		, JSDOCSTR("Birth day of month (1-31)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Birth day of month (1-31), `undefined` if unknown") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "age"                , USER_PROP_AGE        , USER_PROP_FLAGS_RO , 310
 		, JSDOCSTR("Calculated age in years - READ ONLY") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "connection"         , USER_PROP_MODEM      , USER_PROP_FLAGS_RW , 310

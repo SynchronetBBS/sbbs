@@ -189,8 +189,11 @@ void sbbs_t::useredit(int usernumber)
 				break;
 			case 'B':
 				bprintf(text[EnterYourBirthday], birthdate_format(&cfg, tmp, sizeof tmp));
-				format_birthdate(&cfg, user.birth, str, sizeof(str));
-				if (gettmplt(str, birthdate_template(&cfg, tmp, sizeof tmp), kmode) == 10) {
+				format_birthdate_precision(&cfg, user.birth, cfg.birthdate_precision, str, sizeof(str));
+				SAFECOPY(tmp2, str);
+				birthdate_template(&cfg, tmp, sizeof tmp);
+				// An unchanged prefill may hold fewer parts than the stored date
+				if (gettmplt(str, tmp, kmode) == strlen(tmp) && strcmp(str, tmp2) != 0) {
 					parse_birthdate(&cfg, str, user.birth, sizeof(user.birth));
 					putuserstr(user.number, USER_BIRTH, user.birth);
 				}

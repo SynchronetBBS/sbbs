@@ -1122,6 +1122,8 @@ static int birthdate_day_field(enum date_fmt fmt, int first, int second, int thi
 
 enum birth_field { BIRTH_YEAR, BIRTH_MONTH, BIRTH_DAY };
 
+// Splits a stored CCYYMMDD value (or a bare year) into its parts:
+// a month or day of 0 is unknown
 static int split_birthdate(int value, enum birth_field field)
 {
 	if (value < 1)
@@ -1133,36 +1135,44 @@ static int split_birthdate(int value, enum birth_field field)
 			return value / 10000;
 		case BIRTH_MONTH:
 			if (value < 10000)
-				return 1;
+				return 0;
 			return (value / 100) % 100;
 		case BIRTH_DAY:
 			if (value < 10000)
-				return 1;
+				return 0;
 			return value % 100;
 	}
 	return 0;
 }
 
-// Handles field-separated and non-separated bithdate strings
-static int parse_birthdate_field(scfg_t* cfg, const char* birth, enum birth_field field)
+// Handles field-separated and non-separated birthdate strings, returning the
+// raw (unclamped) field value; sets *fields to the number of separated fields
+// (1 for a bare number, 0 for an empty string)
+static int parse_birthdate_field(scfg_t* cfg, const char* birth, enum birth_field field, int* fields)
 {
 	char* next = NULL;
 	int first;
 	int second;
 	int third;
 
+	*fields = 0;
+	if (birth == NULL || *birth == '\0')
+		return 0;
+	*fields = 1;
 	first = strtoul(birth, &next, 10);
 	if (next == NULL || *next == '\0') // No separators, assume CCYYMMDD or CCYY
 		return split_birthdate(first, field);
+	*fields = 2;
 	++next;
 	second = strtoul(next, &next, 10);
 	if (next == NULL || *next == '\0') { // No 'Day' field provided
 		if (field == BIRTH_DAY)
-			return 1;
+			return 0;
 		if (first > 12 || (cfg->sys_date_fmt == YYMMDD && second <= 12))
 			return field == BIRTH_YEAR ? first : second; // year first
 		return field == BIRTH_YEAR ? second : first; // month first
 	}
+	*fields = 3;
 	++next;
 	third = strtoul(next, NULL, 10);
 	enum date_fmt fmt = cfg->sys_date_fmt;
@@ -1185,7 +1195,8 @@ static int parse_birthdate_field(scfg_t* cfg, const char* birth, enum birth_fiel
 
 int getbirthyear(scfg_t* cfg, const char* birth)
 {
-	int year = parse_birthdate_field(cfg, birth, BIRTH_YEAR);
+	int fields;
+	int year = parse_birthdate_field(cfg, birth, BIRTH_YEAR, &fields);
 	if (year < 100) {
 		time_t     now = time(NULL);
 		struct  tm tm;
@@ -1208,29 +1219,72 @@ static int int_range(int val, int min, int max)
 	return val;
 }
 
+// Returns 0 when the month is unknown
 int getbirthmonth(scfg_t* cfg, const char* birth)
 {
-	return int_range(parse_birthdate_field(cfg, birth, BIRTH_MONTH), 1, 12);
+	int fields;
+	int month = parse_birthdate_field(cfg, birth, BIRTH_MONTH, &fields);
+	if (fields == 3) // A complete date was entered
+		return int_range(month, 1, 12);
+	return int_range(month, 0, 12);
 }
 
+// Returns 0 when the day (or the month) is unknown
 int getbirthday(scfg_t* cfg, const char* birth)
 {
-	return int_range(parse_birthdate_field(cfg, birth, BIRTH_DAY), 1, 31);
+	int fields;
+	int day = parse_birthdate_field(cfg, birth, BIRTH_DAY, &fields);
+	if (fields == 3) // A complete date was entered
+		return int_range(day, 1, 31);
+	if (getbirthmonth(cfg, birth) == 0)
+		return 0;
+	return int_range(day, 0, 31);
 }
 
+// The precision of a birthdate from which parts are present, valid or not
+static int birthdate_parts_precision(scfg_t* cfg, const char* birth)
+{
+	if (getbirthmonth(cfg, birth) == 0)
+		return BIRTHDATE_YEAR_ONLY;
+	if (getbirthday(cfg, birth) == 0)
+		return BIRTHDATE_YEAR_MONTH;
+	return BIRTHDATE_FULL;
+}
+
+/****************************************************************************/
+/* Returns a valid birthdate's precision (BIRTHDATE_*) or -1 if invalid		*/
+/****************************************************************************/
+int getbirthprecision(scfg_t* cfg, const char* birth)
+{
+	if (!birthdate_is_valid(cfg, birth))
+		return -1;
+	return birthdate_parts_precision(cfg, birth);
+}
+
+/****************************************************************************/
+/* A birthdate is valid at any precision (year only, year and month, full)	*/
+/****************************************************************************/
 bool birthdate_is_valid(scfg_t* cfg, const char* birth)
 {
+	int fields;
 	int year = getbirthyear(cfg, birth);
-	int month = parse_birthdate_field(cfg, birth, BIRTH_MONTH);
-	int day = parse_birthdate_field(cfg, birth, BIRTH_DAY);
-	if (year < 1900 || month < 1 || month > 12 || day < 1 || day > 31)
+	int month = parse_birthdate_field(cfg, birth, BIRTH_MONTH, &fields);
+	int day = parse_birthdate_field(cfg, birth, BIRTH_DAY, &fields);
+	if (fields < 1 || year < 1900 || month < 0 || month > 12 || day < 0 || day > 31)
+		return false;
+	if (fields == 3 && (month < 1 || day < 1))
+		return false;
+	if (month == 0 && day != 0)
 		return false;
 	time_t     now = time(NULL);
 	struct  tm tm;
 	if (localtime_r(&now, &tm) == NULL)
 		return false;
-	if (isoDate_create(year, month, day) > isoDate_create(1900 + tm.tm_year, tm.tm_mon + 1, tm.tm_mday))
-		return false; // #1277
+	// #1277: not in the future (comparing only the known parts)
+	if (isoDate_create(year, month, day) > isoDate_create(1900 + tm.tm_year, month ? tm.tm_mon + 1 : 0, day ? tm.tm_mday : 0))
+		return false;
+	if (day == 0)
+		return true;
 	static const int days_in_month[] = {
 		31, 28, 31, 30, 31, 30,
 		31, 31, 30, 31, 30, 31
@@ -1241,13 +1295,27 @@ bool birthdate_is_valid(scfg_t* cfg, const char* birth)
 	return day <= days_in_month[month - 1];
 }
 
+/****************************************************************************/
+/* A valid birthdate that is at least as precise as 'precision'				*/
+/****************************************************************************/
+bool birthdate_meets_precision(scfg_t* cfg, const char* birth, int precision)
+{
+	int p = getbirthprecision(cfg, birth);
+	return p >= 0 && p <= precision;
+}
+
+// The legacy formats below require a complete date: an unknown month or day
+// is written as 01
+
 // Always returns string in MM/DD/YY format
 char* getbirthmmddyy(scfg_t* cfg, char sep, const char* birth, char* buf, size_t max)
 {
+	int month = getbirthmonth(cfg, birth);
+	int day = getbirthday(cfg, birth);
 	safe_snprintf(buf, max, "%02u%c%02u%c%02u"
-	              , getbirthmonth(cfg, birth)
+	              , month ? month : 1
 	              , sep
-	              , getbirthday(cfg, birth)
+	              , day ? day : 1
 	              , sep
 	              , getbirthyear(cfg, birth) % 100);
 	return buf;
@@ -1256,10 +1324,12 @@ char* getbirthmmddyy(scfg_t* cfg, char sep, const char* birth, char* buf, size_t
 // Always returns string in DD/MM/YY format
 char* getbirthddmmyy(scfg_t* cfg, char sep, const char* birth, char* buf, size_t max)
 {
+	int month = getbirthmonth(cfg, birth);
+	int day = getbirthday(cfg, birth);
 	safe_snprintf(buf, max, "%02u%c%02u%c%02u"
-	              , getbirthday(cfg, birth)
+	              , day ? day : 1
 	              , sep
-	              , getbirthmonth(cfg, birth)
+	              , month ? month : 1
 	              , sep
 	              , getbirthyear(cfg, birth) % 100);
 	return buf;
@@ -1268,20 +1338,35 @@ char* getbirthddmmyy(scfg_t* cfg, char sep, const char* birth, char* buf, size_t
 // Always returns string in YY/MM/DD format
 char* getbirthyymmdd(scfg_t* cfg, char sep, const char* birth, char* buf, size_t max)
 {
+	int month = getbirthmonth(cfg, birth);
+	int day = getbirthday(cfg, birth);
 	safe_snprintf(buf, max, "%02u%c%02u%c%02u"
 	              , getbirthyear(cfg, birth) % 100
 	              , sep
-	              , getbirthmonth(cfg, birth)
+	              , month ? month : 1
 	              , sep
-	              , getbirthday(cfg, birth));
+	              , day ? day : 1);
 	return buf;
 }
 
 /****************************************************************************/
 /* Returns birthdate string with 2 digit year, unlike format_birthdate()	*/
+/* Only the known parts are included										*/
 /****************************************************************************/
 char* getbirthdstr(scfg_t* cfg, const char* birth, char* buf, size_t max)
 {
+	int year = getbirthyear(cfg, birth) % 100;
+	switch (birthdate_parts_precision(cfg, birth)) {
+		case BIRTHDATE_YEAR_ONLY:
+			safe_snprintf(buf, max, "%02u", year);
+			return buf;
+		case BIRTHDATE_YEAR_MONTH:
+			if (cfg->sys_date_fmt == YYMMDD)
+				safe_snprintf(buf, max, "%02u%c%02u", year, cfg->sys_date_sep, getbirthmonth(cfg, birth));
+			else
+				safe_snprintf(buf, max, "%02u%c%02u", getbirthmonth(cfg, birth), cfg->sys_date_sep, year);
+			return buf;
+	}
 	if (cfg->sys_date_fmt == YYMMDD)
 		getbirthyymmdd(cfg, cfg->sys_date_sep, birth, buf, max);
 	else if (cfg->sys_date_fmt == DDMMYY)
@@ -1295,6 +1380,7 @@ char* getbirthdstr(scfg_t* cfg, const char* birth, char* buf, size_t max)
 /* Returns the age derived from the string 'birth' in the format CCYYMMDD	*/
 /* or legacy: MM/DD/YY or DD/MM/YY											*/
 /* Returns 0 on invalid 'birth' date										*/
+/* An incomplete date rounds the age down									*/
 /****************************************************************************/
 int getage(scfg_t* cfg, const char *birth)
 {
@@ -1316,13 +1402,22 @@ int getage(scfg_t* cfg, const char *birth)
 	int age = (1900 + tm.tm_year) - year;
 	int mon = getbirthmonth(cfg, birth);
 	int day = getbirthday(cfg, birth);
-	if (mon > tm.tm_mon || (mon == tm.tm_mon && day > tm.tm_mday))
+	if (mon == 0)       // Year only: assume the birthday has not been reached
 		age--;
+	else if (day == 0) { // Year and month: not reached until after the month
+		if (mon >= tm.tm_mon)
+			age--;
+	}
+	else if (mon > tm.tm_mon || (mon == tm.tm_mon && day > tm.tm_mday))
+		age--;
+	if (age < 0)
+		age = 0;
 	return age;
 }
 
 /****************************************************************************/
 /* Converts from MM/DD/[CC]YY, DD/MM/[CC]YY, or [CC]YY/MM/DD to CCYYMMDD	*/
+/* An unknown month or day is stored as 00									*/
 /****************************************************************************/
 char* parse_birthdate(scfg_t* cfg, const char* birthdate, char* out, size_t maxlen)
 {
@@ -1337,60 +1432,83 @@ char* parse_birthdate(scfg_t* cfg, const char* birthdate, char* out, size_t maxl
 }
 
 /****************************************************************************/
-/* Converts from user birth date to MM/DD/YYYY, DD/MM/YYYY, or YYYY/MM/DD	*/
-/* Note: Returns 4 digit year, unlike getbirthdstr()						*/
+/* Converts from user birth date to the parts that 'precision' asks for,	*/
+/* in the system's date order with a 4 digit year (e.g. 1987, 04/1987,		*/
+/* 04/12/1987); an empty string if the date lacks one of those parts		*/
 /****************************************************************************/
-char* format_birthdate(scfg_t* cfg, const char* birthdate, char* out, size_t maxlen)
+char* format_birthdate_precision(scfg_t* cfg, const char* birthdate, int precision, char* out, size_t maxlen)
 {
 	if (maxlen < 1)
 		return NULL;
 	*out = '\0';
-	if (*birthdate) {
+	if (*birthdate == '\0' || birthdate_parts_precision(cfg, birthdate) > precision)
+		return out;
+	int year = getbirthyear(cfg, birthdate);
+	int month = getbirthmonth(cfg, birthdate);
+	int day = getbirthday(cfg, birthdate);
+	char sep = cfg->sys_date_sep;
+	if (precision == BIRTHDATE_YEAR_ONLY)
+		safe_snprintf(out, maxlen, "%04u", year);
+	else if (precision == BIRTHDATE_YEAR_MONTH) {
 		if (cfg->sys_date_fmt == YYMMDD)
-			safe_snprintf(out, maxlen, "%04u%c%02u%c%02u"
-			              , getbirthyear(cfg, birthdate)
-			              , cfg->sys_date_sep
-			              , getbirthmonth(cfg, birthdate)
-			              , cfg->sys_date_sep
-			              , getbirthday(cfg, birthdate));
-		else if (cfg->sys_date_fmt == DDMMYY)
-			safe_snprintf(out, maxlen, "%02u%c%02u%c%04u"
-			              , getbirthday(cfg, birthdate)
-			              , cfg->sys_date_sep
-			              , getbirthmonth(cfg, birthdate)
-			              , cfg->sys_date_sep
-			              , getbirthyear(cfg, birthdate));
+			safe_snprintf(out, maxlen, "%04u%c%02u", year, sep, month);
 		else
-			safe_snprintf(out, maxlen, "%02u%c%02u%c%04u"
-			              , getbirthmonth(cfg, birthdate)
-			              , cfg->sys_date_sep
-			              , getbirthday(cfg, birthdate)
-			              , cfg->sys_date_sep
-			              , getbirthyear(cfg, birthdate));
+			safe_snprintf(out, maxlen, "%02u%c%04u", month, sep, year);
 	}
+	else if (cfg->sys_date_fmt == YYMMDD)
+		safe_snprintf(out, maxlen, "%04u%c%02u%c%02u", year, sep, month, sep, day);
+	else if (cfg->sys_date_fmt == DDMMYY)
+		safe_snprintf(out, maxlen, "%02u%c%02u%c%04u", day, sep, month, sep, year);
+	else
+		safe_snprintf(out, maxlen, "%02u%c%02u%c%04u", month, sep, day, sep, year);
 	return out;
+}
+
+/****************************************************************************/
+/* Converts from user birth date to MM/DD/YYYY, DD/MM/YYYY, or YYYY/MM/DD	*/
+/* (only the known parts: e.g. 1987 or 04/1987)								*/
+/* Note: Returns 4 digit year, unlike getbirthdstr()						*/
+/****************************************************************************/
+char* format_birthdate(scfg_t* cfg, const char* birthdate, char* out, size_t maxlen)
+{
+	return format_birthdate_precision(cfg, birthdate, birthdate_parts_precision(cfg, birthdate), out, maxlen);
 }
 
 /****************************************************************************/
 /****************************************************************************/
 char* birthdate_format(scfg_t* cfg, char* buf, size_t size)
 {
-	switch (cfg->sys_date_fmt) {
-		case MMDDYY: snprintf(buf, size, "MM%cDD%cYYYY", cfg->sys_date_sep, cfg->sys_date_sep); return buf;
-		case DDMMYY: snprintf(buf, size, "DD%cMM%cYYYY", cfg->sys_date_sep, cfg->sys_date_sep); return buf;
-		case YYMMDD: snprintf(buf, size, "YYYY%cMM%cDD", cfg->sys_date_sep, cfg->sys_date_sep); return buf;
+	char sep = cfg->sys_date_sep;
+	switch (cfg->birthdate_precision) {
+		case BIRTHDATE_YEAR_ONLY:
+			snprintf(buf, size, "YYYY");
+			return buf;
+		case BIRTHDATE_YEAR_MONTH:
+			if (cfg->sys_date_fmt == YYMMDD)
+				snprintf(buf, size, "YYYY%cMM", sep);
+			else
+				snprintf(buf, size, "MM%cYYYY", sep);
+			return buf;
 	}
-	return "??????????";
+	switch (cfg->sys_date_fmt) {
+		case MMDDYY: snprintf(buf, size, "MM%cDD%cYYYY", sep, sep); return buf;
+		case DDMMYY: snprintf(buf, size, "DD%cMM%cYYYY", sep, sep); return buf;
+		case YYMMDD: snprintf(buf, size, "YYYY%cMM%cDD", sep, sep); return buf;
+	}
+	snprintf(buf, size, "??????????");
+	return buf;
 }
 
 /****************************************************************************/
+/* The birthdate_format() with each digit position as 'n'					*/
 /****************************************************************************/
 char* birthdate_template(scfg_t* cfg, char* buf, size_t size)
 {
-	if (cfg->sys_date_fmt == YYMMDD)
-		snprintf(buf, size, "nnnn%cnn%cnn", cfg->sys_date_sep, cfg->sys_date_sep);
-	else
-		snprintf(buf, size, "nn%cnn%cnnnn", cfg->sys_date_sep, cfg->sys_date_sep);
+	birthdate_format(cfg, buf, size);
+	for (char* p = buf; *p != '\0'; p++) {
+		if (*p == 'Y' || *p == 'M' || *p == 'D')
+			*p = 'n';
+	}
 	return buf;
 }
 

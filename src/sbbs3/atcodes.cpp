@@ -1693,6 +1693,8 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 		return format_birthdate(&cfg, useron.birth, str, maxlen);
 
 	if (strncmp(sp, "BDATE:", 6) == 0 || strncmp(sp, "BIRTH:", 6) == 0) {
+		if (getbirthday(&cfg, useron.birth) == 0) // Not a full date
+			return format_birthdate(&cfg, useron.birth, str, maxlen);
 		SAFECOPY(tmp, sp + 6);
 		c_unescape_str(tmp);
 		tm.tm_year = getbirthyear(&cfg, useron.birth) - 1900;

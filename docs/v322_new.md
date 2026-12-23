@@ -1331,6 +1331,10 @@
   `Required` or `Optional`. An optional question is marked "(optional)",
   may be left blank, and isn't asked again at logon; the terminal, webv4
   and legacy web registration all honor it (#1331)
+- New User Prompts: new **Birth Date Precision** option asks for the full
+  date, the year and month, or the year only. Ages round down when the day
+  or month is unknown; a required birth date that is less precise than the
+  setting is asked for again at logon (#326)
 
 ## Customization
 
@@ -1956,6 +1960,13 @@
 
 - New `system.newuser_questions_optional` property: the new user questions
   (`UQ_*` bits) that may be left unanswered
+- New `system.birthdate_precision` property (`"full"`, `"month"` or
+  `"year"`) and `system.format_birthdate()` method;
+  `system.check_birthdate()` accepts a partial birth date and an optional
+  precision to require (#326)
+- `user.birthmonth` and `user.birthday` are `undefined` when that part of
+  the user's birth date is unknown, and `user.birthyear` when no birth date
+  is set (#326)
 - New `system.newuser_gender_options` property: the gender choices offered
   to users (e.g. `MFX`)
 - New `system.random_password([length] [,user])` method: a password of the

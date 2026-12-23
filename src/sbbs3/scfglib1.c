@@ -32,6 +32,31 @@
 
 const char* scfg_addr_list_separator = ",";
 
+static char* birthdate_precision_names[] = { "full", "month", "year", NULL };
+
+/****************************************************************************/
+/* The name of a birthdate precision (BIRTHDATE_*), as used in main.ini		*/
+/* and JavaScript														*/
+/****************************************************************************/
+const char* birthdate_precision_name(int precision)
+{
+	if (precision < BIRTHDATE_FULL || precision > BIRTHDATE_YEAR_ONLY)
+		return NULL;
+	return birthdate_precision_names[precision];
+}
+
+/****************************************************************************/
+/* Returns the BIRTHDATE_* value for a precision name, or -1 if unknown		*/
+/****************************************************************************/
+int birthdate_precision_from_name(const char* name)
+{
+	for (int i = BIRTHDATE_FULL; i <= BIRTHDATE_YEAR_ONLY; i++) {
+		if (stricmp(name, birthdate_precision_names[i]) == 0)
+			return i;
+	}
+	return -1;
+}
+
 bool allocerr(char* error, size_t maxerrlen, const char* fname, const char *item, size_t size)
 {
 	snprintf(error, maxerrlen, "%s: allocating %u bytes of memory for %s"
@@ -444,6 +469,9 @@ bool read_main_cfg(scfg_t* cfg, char* error, size_t maxerrlen)
 	section = iniGetParsedSection(sections, "newuser", /* cut: */ true);
 	cfg->uq = iniGetUInteger(section, NULL, "questions", DEFAULT_NEWUSER_QS);
 	cfg->uq_optional = iniGetUInteger(section, NULL, "questions_optional", 0) & UQ_OPTIONAL_QS;
+	cfg->birthdate_precision = iniGetEnum(section, NULL, "birthdate_precision", birthdate_precision_names, BIRTHDATE_FULL);
+	if (cfg->birthdate_precision > BIRTHDATE_YEAR_ONLY)
+		cfg->birthdate_precision = BIRTHDATE_FULL;
 
 	INI_GET_STR(cfg->new_genders, section, NULL, "gender_options", "MFX");
 	INI_GET_STR(cfg->new_pass, section, NULL, "password", "");

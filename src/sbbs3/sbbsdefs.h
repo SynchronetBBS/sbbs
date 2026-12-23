@@ -153,6 +153,13 @@
 #define UQ_OPTIONAL_QS  (UQ_LOCATION | UQ_ADDRESS | UQ_PHONE | UQ_SEX | UQ_BIRTH | UQ_REALNAME \
 						 | UQ_NONETMAIL)
 
+// How much of a birth date is collected (scfg_t.birthdate_precision) or known
+enum birthdate_precision {
+	BIRTHDATE_FULL,         // CCYYMMDD
+	BIRTHDATE_YEAR_MONTH,   // CCYYMM00
+	BIRTHDATE_YEAR_ONLY,    // CCYY0000
+};
+
 #define DEFAULT_NEWUSER_QS (UQ_ALIASES | UQ_LOCATION | UQ_HANDLE | UQ_DUPHAND | UQ_SEX | UQ_BIRTH \
 							| UQ_REALNAME)
 

@@ -653,6 +653,7 @@ typedef struct
 	char			qnet_tagline[128];	/* Default QWK Network tagline */
 	int32_t 		uq; 					/* User Questions */
 	int32_t 		uq_optional; 			/* User Questions that may be left blank (UQ_OPTIONAL_QS) */
+	uint8_t			birthdate_precision;	/* How much of a birth date to ask for (BIRTHDATE_*) */
 	uint32_t		mail_maxcrcs;			/* Dupe checking in e-mail */
 	uint16_t		mail_maxage;			/* Maximum age of e-mail */
 	struct loadable_module logon_mod;			/* Logon module */

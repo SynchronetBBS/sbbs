@@ -65,6 +65,7 @@ enum {
 	, SYS_PROP_DATE_VERBAL
 	, SYS_PROP_BIRTHDATE_FMT
 	, SYS_PROP_BIRTHDATE_TEMPLATE
+	, SYS_PROP_BIRTHDATE_PRECISION
 	, SYS_PROP_PHONENUM_TEMPLATE
 	, SYS_PROP_PWDAYS
 	, SYS_PROP_MINPWLEN
@@ -214,6 +215,9 @@ static JSBool js_system_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 		case SYS_PROP_BIRTHDATE_TEMPLATE:
 			birthdate_template(cfg, str, sizeof str);
 			p = str;
+			break;
+		case SYS_PROP_BIRTHDATE_PRECISION:
+			p = birthdate_precision_name(cfg->birthdate_precision);
 			break;
 		case SYS_PROP_PHONENUM_TEMPLATE:
 			p = cfg->sys_phonefmt;
@@ -516,6 +520,8 @@ static jsSyncPropertySpec js_system_properties[] = {
 		, JSDOCSTR("User birth date input and display format (MM=Month number, DD=Day of month, YYYY=Year)") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "birthdate_template",       SYS_PROP_BIRTHDATE_TEMPLATE, SYSOBJ_RO_FLAGS, 32002
 		, JSDOCSTR("User birth date input template") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "birthdate_precision",      SYS_PROP_BIRTHDATE_PRECISION, SYSOBJ_RO_FLAGS, 32200
+		, JSDOCSTR("How much of a birth date users are asked for: `\"full\"`, `\"month\"` (year and month) or `\"year\"` (year only)") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "phonenumber_template",     SYS_PROP_PHONENUM_TEMPLATE, SYSOBJ_RO_FLAGS, 321
 		, JSDOCSTR("User phone number input template") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "pwdays",                   SYS_PROP_PWDAYS,    SYSOBJ_RO_FLAGS,       310
@@ -2609,12 +2615,33 @@ js_check_netmail_addr(JSContext *cx, uintN argc, jsval *arglist)
 	return JS_TRUE;
 }
 
+// Converts a birthdate precision name ("full", "month" or "year") argument
+static bool js_birthdate_precision_arg(JSContext* cx, jsval val, int* precision)
+{
+	char* name = NULL;
+	JSVALUE_TO_MSTRING(cx, val, name, NULL);
+	HANDLE_PENDING(cx, name);
+	if (name == NULL) {
+		JS_ReportError(cx, "Invalid birthdate precision");
+		return false;
+	}
+	*precision = birthdate_precision_from_name(name);
+	if (*precision < 0) {
+		JS_ReportError(cx, "Unknown birthdate precision: '%s'", name);
+		free(name);
+		return false;
+	}
+	free(name);
+	return true;
+}
+
 static JSBool
 js_check_birthdate(JSContext *cx, uintN argc, jsval *arglist)
 {
 	JSObject * obj = JS_THIS_OBJECT(cx, arglist);
 	jsval *    argv = JS_ARGV(cx, arglist);
 	char*      date = NULL;
+	int        precision = -1;
 	jsrefcount rc;
 
 	if (js_argcIsInsufficient(cx, argc, 1))
@@ -2627,15 +2654,62 @@ js_check_birthdate(JSContext *cx, uintN argc, jsval *arglist)
 	if ((sys = (js_system_private_t*)js_GetClassPrivate(cx, obj, &js_system_class)) == NULL)
 		return JS_FALSE;
 
+	if (argc > 1 && !JSVAL_NULL_OR_VOID(argv[1]) && !js_birthdate_precision_arg(cx, argv[1], &precision))
+		return JS_FALSE;
+
 	JSVALUE_TO_MSTRING(cx, argv[0], date, NULL);
 	if (date == NULL)
 		return JS_FALSE;
 
 	rc = JS_SUSPENDREQUEST(cx);
-	JS_SET_RVAL(cx, arglist, BOOLEAN_TO_JSVAL(birthdate_is_valid(sys->cfg, date)));
+	bool valid;
+	if (precision < 0)
+		valid = birthdate_is_valid(sys->cfg, date);
+	else
+		valid = birthdate_meets_precision(sys->cfg, date, precision);
+	JS_SET_RVAL(cx, arglist, BOOLEAN_TO_JSVAL(valid));
 	JS_RESUMEREQUEST(cx, rc);
 	free(date);
 
+	return JS_TRUE;
+}
+
+static JSBool
+js_format_birthdate(JSContext *cx, uintN argc, jsval *arglist)
+{
+	JSObject * obj = JS_THIS_OBJECT(cx, arglist);
+	jsval *    argv = JS_ARGV(cx, arglist);
+	char*      date = NULL;
+	int        precision = -1;
+	char       str[64];
+	JSString*  js_str;
+	jsrefcount rc;
+
+	if (js_argcIsInsufficient(cx, argc, 1))
+		return JS_FALSE;
+	js_system_private_t* sys;
+	if ((sys = (js_system_private_t*)js_GetClassPrivate(cx, obj, &js_system_class)) == NULL)
+		return JS_FALSE;
+
+	if (argc > 1 && !JSVAL_NULL_OR_VOID(argv[1]) && !js_birthdate_precision_arg(cx, argv[1], &precision))
+		return JS_FALSE;
+
+	JSVALUE_TO_MSTRING(cx, argv[0], date, NULL);
+	HANDLE_PENDING(cx, date);
+	if (date == NULL)
+		return JS_FALSE;
+
+	rc = JS_SUSPENDREQUEST(cx);
+	if (precision < 0)
+		format_birthdate(sys->cfg, date, str, sizeof str);
+	else
+		format_birthdate_precision(sys->cfg, date, precision, str, sizeof str);
+	JS_RESUMEREQUEST(cx, rc);
+	free(date);
+
+	if ((js_str = JS_NewStringCopyZ(cx, str)) == NULL)
+		return JS_FALSE;
+	JS_SET_RVAL(cx, arglist, STRING_TO_JSVAL(js_str));
 	return JS_TRUE;
 }
 
@@ -2876,9 +2950,16 @@ static jsSyncMethodSpec js_system_functions[] = {
 	 , JSDOCSTR("Check if the specified *address* is in a supported NetMail address format, returns `true` "
 				"if it is supported")
 	 , 321},
-	{"check_birthdate", js_check_birthdate, 1, JSTYPE_BOOLEAN, JSDOCSTR("string")
-	 , JSDOCSTR("Check if the specified *string* is a valid birth date, returns `true` if it is valid")
+	{"check_birthdate", js_check_birthdate, 1, JSTYPE_BOOLEAN, JSDOCSTR("string [,precision]")
+	 , JSDOCSTR("Check if the specified *string* is a valid birth date, returns `true` if it is valid. "
+	            "A birth date may be only a year or a year and month. With *precision* "
+	            "(`\"full\"`, `\"month\"` or `\"year\"`), also require at least that much of the date")
 	 , 321},
+	{"format_birthdate", js_format_birthdate, 1, JSTYPE_STRING, JSDOCSTR("string [,precision]")
+	 , JSDOCSTR("Format the specified birth date *string* in the system's date order, showing only its "
+	            "known parts (e.g. `1987` or `04/1987`). With *precision* (`\"full\"`, `\"month\"` "
+	            "or `\"year\"`), show just those parts, or return an empty string if the date lacks one")
+	 , 322},
 	{"check_filename",  js_chkfname,        1,  JSTYPE_BOOLEAN, JSDOCSTR("filename")
 	 , JSDOCSTR("Verify that the specified *filename* string is legal and allowed for upload by users "
 		        "(based on system configuration and filter files), returns `true` if the filename is "

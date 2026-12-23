@@ -40,7 +40,7 @@ function sendUserInfoToSysop(u, subject, note) {
 		"Chat handle   : " + u.handle+"\r\n" +
 		"Location      : " + u.location+"\r\n" +
 		"Gender        : " + ((u.gender=="F")?"Female":"Male")+"\r\n" +
-		"Date of birth : " + u.birthdate+"\r\n" +
+		"Date of birth : " + (typeof system.format_birthdate == "function" ? system.format_birthdate(u.birthdate) : u.birthdate) + "\r\n" +
 		"Email         : " + u.netmail +
 		(((u.settings & USER_NETMAIL) != 0)?" (forwarded)":"") + "\r\n" +
 		"---------------------------------------------------------------------------\r\n" +

@@ -2398,6 +2398,35 @@ static void uq_state_cfg(const char* name, int bit, bool inverse)
 		cfg.uq_optional &= ~bit;
 }
 
+static const char* birthdate_precision_labels[] = { "Full Date", "Year and Month", "Year Only", NULL };
+
+// Choose how much of a birth date new users are asked for
+static void birthdate_precision_cfg(void)
+{
+	int cur = cfg.birthdate_precision;
+
+	uifc.helpbuf =
+		"`Birth Date Precision:`\n"
+		"\n"
+		"How much of a birth date users are asked for.  Asking for less is more\n"
+		"private for users; their ages are still known, rounded down when the day\n"
+		"or month is unknown.\n"
+		"\n"
+		"`Full Date`: month, day and year.\n"
+		"\n"
+		"`Year and Month`: month and year only.\n"
+		"\n"
+		"`Year Only`: the year alone.\n"
+		"\n"
+		"Birthday greetings and birthday events need a full date.  When the Birth\n"
+		"Date question is required and this is raised, a user whose stored birth\n"
+		"date is less precise is asked for it again at logon.\n"
+	;
+	if (uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &cur, NULL, "Birth Date Precision"
+	              , (char**)birthdate_precision_labels) >= 0)
+		cfg.birthdate_precision = cur;
+}
+
 void sys_cfg(void)
 {
 	static int sys_dflt, adv_dflt, tog_dflt, new_dflt;
@@ -3228,6 +3257,9 @@ void sys_cfg(void)
 					"required) or `Optional` (asked, but may be left blank).  A required\n"
 					"question left blank by an existing user is asked again at logon.\n"
 					"\n"
+					"`Birth Date Precision`: whether the Birth Date question asks for a full\n"
+					"date, the year and month, or the year only.\n"
+					"\n"
 					"The `Real Name` question is only asked when user aliases are allowed;\n"
 					"otherwise the user's name on the system is their real name, and it is\n"
 					"always required.\n"
@@ -3268,6 +3300,11 @@ void sys_cfg(void)
 					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-8.8s"
 					         , "Birth Date"
 					         , uq_state(UQ_BIRTH, cfg.uq & UQ_BIRTH));
+					snprintf(opt[i++], MAX_OPLN, "%-27.27s %s"
+					         , "Birth Date Precision"
+					         , !(cfg.uq & UQ_BIRTH) ? "N/A"
+					         : cfg.birthdate_precision <= BIRTHDATE_YEAR_ONLY
+					         ? birthdate_precision_labels[cfg.birthdate_precision] : "?");
 					snprintf(opt[i++], MAX_OPLN, "%-27.27s %-8.8s"
 					         , "Address and Zip Code"
 					         , uq_state(UQ_ADDRESS, cfg.uq & UQ_ADDRESS));
@@ -3335,30 +3372,35 @@ void sys_cfg(void)
 							uq_state_cfg("Birth Date", UQ_BIRTH, false);
 							break;
 						case 11:
-							uq_state_cfg("Address and Zip Code", UQ_ADDRESS, false);
+							if (!(cfg.uq & UQ_BIRTH))
+								break;
+							birthdate_precision_cfg();
 							break;
 						case 12:
-							uq_state_cfg("Location", UQ_LOCATION, false);
+							uq_state_cfg("Address and Zip Code", UQ_ADDRESS, false);
 							break;
 						case 13:
-							cfg.uq ^= UQ_NOCOMMAS;
+							uq_state_cfg("Location", UQ_LOCATION, false);
 							break;
 						case 14:
-							uq_state_cfg("Phone Number", UQ_PHONE, false);
+							cfg.uq ^= UQ_NOCOMMAS;
 							break;
 						case 15:
-							cfg.uq ^= UQ_NOEXASC;
+							uq_state_cfg("Phone Number", UQ_PHONE, false);
 							break;
 						case 16:
-							cfg.uq ^= UQ_XEDIT;
+							cfg.uq ^= UQ_NOEXASC;
 							break;
 						case 17:
-							cfg.uq ^= UQ_CMDSHELL;
+							cfg.uq ^= UQ_XEDIT;
 							break;
 						case 18:
-							cfg.uq ^= UQ_NODEF;
+							cfg.uq ^= UQ_CMDSHELL;
 							break;
 						case 19:
+							cfg.uq ^= UQ_NODEF;
+							break;
+						case 20:
 							cfg.uq ^= UQ_COLORTERM;
 							break;
 					}
