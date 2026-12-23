@@ -18,6 +18,7 @@ import time
 
 from server_fixture import ROOT, create_ctrl
 LEGACY = ROOT / 'src/xptls/testdata/ssh-rsa-345.p15'
+SHA1_WARNING = 'SSH_LEGACY_SHA1 enabled: deprecated SHA-1 algorithms'
 SPKI_SHA256 = '29183e8a2b1a5000381b71bd3cd77ccf15d28a1daaaf6f3f0045e88352794c05'
 
 
@@ -81,6 +82,7 @@ def listener(root, sbbs, port, anyauth=False, ready=True, telnet_port=None, key_
             if ready:
                 wait_log(process, log, f'SSH Server listening on socket 127.0.0.1 port {port}')
                 wait_log(process, log, 'Terminal Server thread started')
+                assert log.read_bytes().count(SHA1_WARNING.encode()) == int('SSH_LEGACY_SHA1' in ssh_options)
             else:
                 wait_log(process, log, 'SSH listener disabled')
             try:
@@ -135,6 +137,41 @@ def sftp_version(command, env=None, login_timeout=10, after_version=None):
         finally:
             if process.poll() is None:
                 process.kill()
+
+
+def legacy_transport(root, sbbs, port, command, sftp):
+    # Pin the RSA identity learned with RSA-SHA2. Force each old method
+    # separately to catch accidental exposure even if another is disabled.
+    kex = 'diffie-hellman-group14-sha1'
+    if any(name not in subprocess.check_output(['ssh', '-Q', category], text=True).splitlines()
+           for category, name in [('kex', kex), ('sig', 'ssh-rsa'), ('mac', 'hmac-sha1')]):
+        print('Skipping legacy transport checks because OpenSSH lacks a required algorithm')
+        return
+    command = command + ['-oStrictHostKeyChecking=yes', '-c', 'aes256-ctr', '-oCompression=no']
+    old_kex = '-oKexAlgorithms=' + kex
+    old_host = '-oHostKeyAlgorithms=ssh-rsa'
+    old_mac = '-oMACs=hmac-sha1'
+    with listener(root, sbbs, port) as (process, log):
+        for method, error in [(old_kex, b'no matching key exchange method'),
+                              (old_host, b'no matching host key type'), (old_mac, b'no matching MAC')]:
+            offset = log.stat().st_size
+            denied = subprocess.run(command + [method] + sftp, input=b'', capture_output=True,
+                                    timeout=12, env=dict(os.environ, LC_ALL='C'))
+            assert denied.returncode and error in denied.stderr, denied.stderr
+            wait_node_idle(process, log, offset)
+
+    with listener(root, sbbs, port, ssh_options='SSH_LEGACY_SHA1') as (process, log):
+        sftp_version(command + [old_kex, old_host, old_mac] + sftp)
+        wait_log(process, log, f'Handshake complete: kex={kex} hostkey=ssh-rsa cipher=aes256-ctr mac=hmac-sha1')
+        wait_node_idle(process, log)
+
+        # Host keys and registrations are cached across recycles. The warning must recur.
+        offset = log.stat().st_size
+        process.send_signal(signal.SIGHUP)
+        wait_log(process, log, 'Terminal Server thread started', offset)
+        wait_log(process, log, SHA1_WARNING, offset)
+        sftp_version(command + ['-oHostKeyAlgorithms=rsa-sha2-512', '-oMACs=hmac-sha2-256'] + sftp)
+        wait_node_idle(process, log, offset)
 
 
 def exercise(root, sbbs, port):
@@ -270,6 +307,8 @@ def exercise(root, sbbs, port):
             assert denied.returncode and error in denied.stderr, denied.stderr
             wait_node_idle(process, log, offset)
 
+    legacy_transport(root, sbbs, port, base + auth, sftp)
+
     timers = 'MaxDumbTermInactivity=2s\nMaxLoginInactivity=9s\nMaxSFTPInactivity=3s\n'
     with listener(root, sbbs, port, bbs_settings=timers) as (process, log):
         # Two six-second prompts exceed both the handshake and login timeouts in total.
@@ -301,11 +340,11 @@ def exercise(root, sbbs, port):
     hybrids = ('mlkem768x25519-sha256', 'sntrup761x25519-sha512', 'sntrup761x25519-sha512@openssh.com')
     curves = ('curve25519-sha256', 'curve25519-sha256@libssh.org')
     group14 = 'diffie-hellman-group14-sha256'
-    for options, allowed in [('NO_SSH_GROUP14', hybrids + curves),
-                             ('SSH_PQ_KEX_ONLY', hybrids),
+    for options, allowed in [('NO_SSH_GROUP14 | SSH_LEGACY_SHA1', hybrids + curves),
+                             ('SSH_PQ_KEX_ONLY | SSH_LEGACY_SHA1', hybrids),
                              ('NO_SSH_GROUP14 | SSH_PQ_KEX_ONLY', hybrids)]:
         with listener(root, sbbs, port, ssh_options=options) as (process, log):
-            for kex in hybrids + curves + (group14,):
+            for kex in hybrids + curves + (group14, 'diffie-hellman-group14-sha1'):
                 if kex not in client_kex:
                     continue
                 offset = log.stat().st_size
@@ -319,7 +358,7 @@ def exercise(root, sbbs, port):
                     assert denied.returncode and b'no matching key exchange method' in denied.stderr, denied.stderr
                 wait_node_idle(process, log, offset)
 
-    with listener(root, sbbs, port, ssh_options='NO_SSH_HMAC') as (process, log):
+    with listener(root, sbbs, port, ssh_options='NO_SSH_HMAC | SSH_LEGACY_SHA1') as (process, log):
         trace = root / 'gcm-client.log'
         command = new_client + auth + ['-oStrictHostKeyChecking=yes']
         offset = log.stat().st_size

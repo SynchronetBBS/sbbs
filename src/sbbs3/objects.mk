@@ -6,6 +6,7 @@ OBJS	=		$(LOAD_CFG_OBJS) \
 			$(MTOBJODIR)/ansi_parser$(OFILE) \
 			$(MTOBJODIR)/ansi_terminal$(OFILE) \
 			$(MTOBJODIR)/answer$(OFILE)\
+			$(MTOBJODIR)/ssh_legacy$(OFILE)\
 			$(MTOBJODIR)/ssh_node$(OFILE)\
 			$(MTOBJODIR)/terminal_ssh$(OFILE)\
 			$(MTOBJODIR)/ssh_userkey$(OFILE)\

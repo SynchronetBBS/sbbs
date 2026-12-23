@@ -56,6 +56,7 @@ set(SBBS_OBJS
 	ansiterm
 	answer
 	ssh_userkey
+	ssh_legacy
 	ssh_node
 	terminal_ssh
 	ars

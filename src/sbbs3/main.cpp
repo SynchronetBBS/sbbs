@@ -5341,6 +5341,8 @@ void bbs_thread(void* arg)
 		}
 
 		if (startup->options & BBS_OPT_ALLOW_SSH) {
+			if (startup->options & BBS_OPT_SSH_LEGACY_SHA1)
+				lprintf(LOG_WARNING, "SSH_LEGACY_SHA1 enabled: deprecated SHA-1 algorithms are available to all SSH clients");
 			unsigned bits = terminal_ssh_configure(&scfg);
 			if (!bits)
 				lprintf(LOG_ERR, "SSH listener disabled: unable to initialize algorithms or load the host keys in %s", scfg.ctrl_dir);

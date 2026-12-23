@@ -708,6 +708,9 @@
     <ClCompile Include="password_change.c" />
     <ClCompile Include="tls_credentials.c" />
     <ClCompile Include="tls_credentials_cache.cpp" />
+    <ClCompile Include="ssh_legacy.c">
+      <AdditionalIncludeDirectories>$(ProjectDir)..\ssh;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
     <ClCompile Include="terminal_ssh.cpp" />
     <ClCompile Include="ssh_node.cpp" />
     <ClCompile Include="str.cpp">

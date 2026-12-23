@@ -1688,6 +1688,7 @@ static const EVP_MD *
 sign_md(enum xp_sign_algorithm algorithm)
 {
 	switch (algorithm) {
+		case XP_SIGN_RSA_PKCS1_SHA1: return EVP_sha1();
 		case XP_SIGN_RSA_PKCS1_SHA256:
 		case XP_SIGN_ECDSA_SHA256: return EVP_sha256();
 		case XP_SIGN_RSA_PKCS1_SHA384:
@@ -1702,8 +1703,8 @@ sign_md(enum xp_sign_algorithm algorithm)
 static int
 sign_family(enum xp_sign_algorithm algorithm)
 {
-	if (algorithm >= XP_SIGN_RSA_PKCS1_SHA256
-	    && algorithm <= XP_SIGN_RSA_PKCS1_SHA512)
+	if (algorithm == XP_SIGN_RSA_PKCS1_SHA1
+	    || (algorithm >= XP_SIGN_RSA_PKCS1_SHA256 && algorithm <= XP_SIGN_RSA_PKCS1_SHA512))
 		return EVP_PKEY_RSA;
 	if (algorithm >= XP_SIGN_ECDSA_SHA256
 	    && algorithm <= XP_SIGN_ECDSA_SHA512)

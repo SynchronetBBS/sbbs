@@ -20,6 +20,23 @@ RSA-SHA2 and logs a warning for keys smaller than 2048 bits. SyncTERM prompts
 before trusting a key of either size on first contact. Clients configured to
 require 2048 bits reject both.
 
+## Older SSH clients
+
+If an older client requires SHA-1, enable **Allow Legacy SHA-1** under
+**SSH Support** in SCFG, or append `| SSH_LEGACY_SHA1` to the existing
+`[BBS]` `Options` in `ctrl/sbbs.ini`. Recycle the terminal server.
+This option is off by default and applies to every client on the listener.
+The terminal server logs a warning on each startup and recycle while this
+option and SSH are enabled. Disable the option when the old client is retired.
+
+The server adds `diffie-hellman-group14-sha1`, `ssh-rsa` host signatures
+and `hmac-sha1` after the modern algorithms. It uses the existing RSA
+host key and fingerprint. User authentication is unchanged. Clients can
+use password authentication if they lack a supported user signature algorithm.
+
+`NO_SSH_GROUP14` and `SSH_PQ_KEX_ONLY` each exclude the legacy key exchange.
+`NO_SSH_HMAC` excludes all HMACs and requires AES-256-GCM.
+
 ## Rotating one key
 
 1. Stop every terminal server process that uses this control directory.

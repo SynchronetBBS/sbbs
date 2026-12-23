@@ -1956,6 +1956,7 @@ static const char *
 signature_scheme(enum xp_sign_algorithm algorithm)
 {
 	switch (algorithm) {
+		case XP_SIGN_RSA_PKCS1_SHA1: return "EMSA3(SHA-1)";
 		case XP_SIGN_RSA_PKCS1_SHA256: return "EMSA3(SHA-256)";
 		case XP_SIGN_RSA_PKCS1_SHA384: return "EMSA3(SHA-384)";
 		case XP_SIGN_RSA_PKCS1_SHA512: return "EMSA3(SHA-512)";
@@ -1970,8 +1971,8 @@ signature_scheme(enum xp_sign_algorithm algorithm)
 static enum xp_key_algorithm
 signature_family(enum xp_sign_algorithm algorithm)
 {
-	if (algorithm >= XP_SIGN_RSA_PKCS1_SHA256
-	    && algorithm <= XP_SIGN_RSA_PKCS1_SHA512)
+	if (algorithm == XP_SIGN_RSA_PKCS1_SHA1
+	    || (algorithm >= XP_SIGN_RSA_PKCS1_SHA256 && algorithm <= XP_SIGN_RSA_PKCS1_SHA512))
 		return XP_KEY_RSA;
 	if (algorithm >= XP_SIGN_ECDSA_SHA256
 	    && algorithm <= XP_SIGN_ECDSA_SHA512)

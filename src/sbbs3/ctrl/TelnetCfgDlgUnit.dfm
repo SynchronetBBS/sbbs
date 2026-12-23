@@ -471,10 +471,21 @@ object TelnetCfgDlg: TTelnetCfgDlg
         ShowHint = True
         TabOrder = 0
       end
-      object SshEnabledCheckBox: TCheckBox
-        Left = 212
+      object SshLegacySha1CheckBox: TCheckBox
+        Left = 149
         Top = 12
-        Width = 85
+        Width = 94
+        Height = 19
+        Hint = 'Allow SHA-1 key exchange, host signatures and HMAC for old clients'
+        Caption = 'Legacy SHA-1'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 10
+      end
+      object SshEnabledCheckBox: TCheckBox
+        Left = 245
+        Top = 12
+        Width = 66
         Height = 19
         Hint = 'Enable the Secure Shell (SSH) port'
         Caption = 'Enabled'
@@ -604,7 +615,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
         Top = 196
         Width = 132
         Height = 19
-        Hint = 'Offer diffie-hellman-group14-sha256 to older SSH clients'
+        Hint = 'Allow group 14 with SHA-256 and, if enabled, SHA-1'
         Caption = 'Allow DH Group 14'
         ParentShowHint = False
         ShowHint = True

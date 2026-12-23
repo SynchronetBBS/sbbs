@@ -76,8 +76,9 @@ bool sbbs_t::init_ssh()
 		log_status = dssh_session_set_log_level(ssh->session, level);
 	if (log_status != 0)
 		lprintf(LOG_WARNING, "Cannot configure SSH diagnostics: %s", dssh_strerror(log_status));
-	if (startup->options & (BBS_OPT_NO_SSH_GROUP14 | BBS_OPT_SSH_PQ_KEX_ONLY)) {
-		const char *kex[5];
+	const bool legacy = (startup->options & BBS_OPT_SSH_LEGACY_SHA1) != 0;
+	if (!legacy || (startup->options & (BBS_OPT_NO_SSH_GROUP14 | BBS_OPT_SSH_PQ_KEX_ONLY))) {
+		const char *kex[6];
 		size_t count = 0;
 		kex[count++] = "mlkem768x25519-sha256";
 		kex[count++] = "sntrup761x25519-sha512";
@@ -85,10 +86,23 @@ bool sbbs_t::init_ssh()
 		if (!(startup->options & BBS_OPT_SSH_PQ_KEX_ONLY)) {
 			kex[count++] = "curve25519-sha256";
 			kex[count++] = "curve25519-sha256@libssh.org";
+			if (!(startup->options & BBS_OPT_NO_SSH_GROUP14))
+				kex[count++] = "diffie-hellman-group14-sha256";
 		}
 		int status = dssh_session_set_kex_filter(ssh->session, kex, count);
 		if (status != 0) {
 			lprintf(MAX(LOG_ERR, startup->ssh_error_level), "Cannot configure SSH key exchange: %s", dssh_strerror(status));
+			return false;
+		}
+	}
+	if (!legacy) {
+		const char *keys[] = {"ssh-ed25519", "rsa-sha2-512", "rsa-sha2-256"};
+		const char *macs[] = {"AEAD_AES_256_GCM", "hmac-sha2-256", "hmac-sha2-512"};
+		int status = dssh_session_set_key_algo_filter(ssh->session, keys, sizeof(keys) / sizeof(keys[0]));
+		if (status == 0 && !(startup->options & BBS_OPT_NO_SSH_HMAC))
+			status = dssh_session_set_mac_filter(ssh->session, macs, sizeof(macs) / sizeof(macs[0]));
+		if (status != 0) {
+			lprintf(MAX(LOG_ERR, startup->ssh_error_level), "Cannot exclude SSH SHA-1 algorithms: %s", dssh_strerror(status));
 			return false;
 		}
 	}

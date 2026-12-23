@@ -47,7 +47,8 @@ endif
 DSSH_SELECTION := $(MTOBJODIR)/deucessh-selection
 $(DSSH_SELECTION): FORCE | $(MTOBJODIR)
 	@echo "$(DSSH_LIB)" | cmp -s - $@ || echo "$(DSSH_LIB)" > $@
-$(MTOBJODIR)/ssh_node$(OFILE) $(MTOBJODIR)/terminal_ssh$(OFILE) $(MTOBJODIR)/ver$(OFILE): $(DSSH_SELECTION)
+$(MTOBJODIR)/ssh_legacy$(OFILE): CFLAGS += -I$(SRC_ROOT)/ssh
+$(MTOBJODIR)/ssh_legacy$(OFILE) $(MTOBJODIR)/ssh_node$(OFILE) $(MTOBJODIR)/terminal_ssh$(OFILE) $(MTOBJODIR)/ver$(OFILE): $(DSSH_SELECTION)
 
 help:
 	@echo "Synchronet build targets (multiple may be specified):"

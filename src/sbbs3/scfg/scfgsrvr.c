@@ -1045,6 +1045,8 @@ static void ssh_srvr_cfg(bbs_startup_t* startup)
 		         , startup->options & BBS_OPT_ALLOW_SSH ? (startup->options & BBS_OPT_SSH_PQ_KEX_ONLY ? "Yes" : "No") : "N/A");
 		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Allow HMAC"
 		         , startup->options & BBS_OPT_ALLOW_SSH ? (startup->options & BBS_OPT_NO_SSH_HMAC ? "No" : "Yes") : "N/A");
+		snprintf(opt[i++], MAX_OPLN, "%-30s%s", "Allow Legacy SHA-1"
+		         , startup->options & BBS_OPT_ALLOW_SSH ? (startup->options & BBS_OPT_SSH_LEGACY_SHA1 ? "Yes" : "No") : "N/A");
 
 		opt[i][0] = '\0';
 
@@ -1073,13 +1075,17 @@ static void ssh_srvr_cfg(bbs_startup_t* startup)
 			"idle this long.  `0` disables this.\n"
 			"\n"
 			"`Allow DH Group 14` offers diffie-hellman-group14-sha256 for older\n"
-			"clients. Select `No` to disable this key exchange.\n"
+			"clients. Select `No` to disable both group 14 exchanges.\n"
 			"\n"
 			"`Require Post-Quantum KEX` accepts only clients that negotiate\n"
 			"ML-KEM/X25519 or sntrup761/X25519, even if Group 14 is allowed.\n"
 			"\n"
 			"Set `Allow HMAC` to `No` to require AES-256-GCM for SSH and SFTP.\n"
 			"Clients that require AES-CTR with HMAC will be unable to connect.\n"
+			"\n"
+			"`Allow Legacy SHA-1` offers diffie-hellman-group14-sha1, ssh-rsa host\n"
+			"signatures and hmac-sha1 to all clients. Leave this off unless needed\n"
+			"for an old client. The KEX and HMAC restrictions above still apply.\n"
 		;
 		switch (uifc.list(WIN_ACT | WIN_ESC | WIN_MID | WIN_SAV, 0, 0, 0, &cur, &bar
 		                  , "SSH Support", opt)) {
@@ -1141,6 +1147,10 @@ static void ssh_srvr_cfg(bbs_startup_t* startup)
 			case 10:
 				if (startup->options & BBS_OPT_ALLOW_SSH)
 					startup->options ^= BBS_OPT_NO_SSH_HMAC;
+				break;
+			case 11:
+				if (startup->options & BBS_OPT_ALLOW_SSH)
+					startup->options ^= BBS_OPT_SSH_LEGACY_SHA1;
 				break;
 			default:
 				return;

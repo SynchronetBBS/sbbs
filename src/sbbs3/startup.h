@@ -245,9 +245,10 @@ static struct init_field {
 #define BBS_OPT_ALLOW_SFTP          (1 << 16) /* Allow logins via BSD SFTP		*/
 #define BBS_OPT_SSH_ANYAUTH         (1 << 17) /* Blindly accept any SSH credentials */
 #define BBS_OPT_NO_EVENT_LOG_FILE   (1 << 18) /* Don't write data/events*.log		*/
-#define BBS_OPT_NO_SSH_GROUP14      (1 << 19) /* Disable diffie-hellman-group14-sha256 */
+#define BBS_OPT_NO_SSH_GROUP14      (1 << 19) /* Disable all DH group 14 exchanges */
 #define BBS_OPT_SSH_PQ_KEX_ONLY     (1 << 20) /* Require a hybrid post-quantum SSH key exchange */
 #define BBS_OPT_NO_SSH_HMAC         (1 << 21) /* Disable SSH HMAC algorithms */
+#define BBS_OPT_SSH_LEGACY_SHA1     (1 << 22) /* Allow legacy SSH transport algorithms */
 #define BBS_OPT_HAPROXY_PROTO       (1 << 26) /* Incoming requests are via HAproxy */
 #define BBS_OPT_NO_RECYCLE          (1 << 27) /* Disable recycling of server		*/
 #define BBS_OPT_GET_IDENT           (1 << 28) /* Get Identity (RFC 1413)			*/
@@ -280,6 +281,7 @@ static ini_bitdesc_t bbs_options[] = {
 	{ BBS_OPT_NO_SSH_GROUP14, "NO_SSH_GROUP14" },
 	{ BBS_OPT_SSH_PQ_KEX_ONLY, "SSH_PQ_KEX_ONLY" },
 	{ BBS_OPT_NO_SSH_HMAC, "NO_SSH_HMAC" },
+	{ BBS_OPT_SSH_LEGACY_SHA1, "SSH_LEGACY_SHA1" },
 	{ BBS_OPT_NO_RECYCLE, "NO_RECYCLE"       },
 	{ BBS_OPT_GET_IDENT, "GET_IDENT"        },
 	{ BBS_OPT_NO_JAVASCRIPT, "NO_JAVASCRIPT"    },

@@ -16,6 +16,7 @@ enum xp_sign_algorithm {
 	XP_SIGN_ECDSA_SHA384,
 	XP_SIGN_ECDSA_SHA512,
 	XP_SIGN_ED25519,
+	XP_SIGN_RSA_PKCS1_SHA1, /* Legacy SSH host signatures. */
 };
 
 enum xp_signature_encoding {

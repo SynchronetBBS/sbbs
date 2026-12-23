@@ -5,6 +5,7 @@ unsigned terminal_ssh_configure(scfg_t *)
 	return 0;
 }
 #else
+#include "ssh_legacy.h"
 #include "../ssh/deucessh-algorithms.h"
 #include "../xptls/xp_keyset.h"
 #include "../xptls/xp_keyset_lock.h"
@@ -151,11 +152,13 @@ static int load_host_key(scfg_t *cfg, const char *path, const xp_key_spec &spec,
 	status = xp_key_load_private_pem_file(&key, path, cfg->sys_pass);
 	if (status == XP_CRYPTO_OK)
 		status = xp_key_get_info(key, &info);
+	if (status == XP_CRYPTO_OK && info.spec.algorithm != XP_KEY_RSA)
+		status = XP_CRYPTO_ERR_FORMAT;
+	if (status == XP_CRYPTO_OK && ssh_legacy_set_host_key(key) != 0)
+		status = XP_CRYPTO_ERR;
 	xp_key_release(key);
 	if (status != XP_CRYPTO_OK)
 		return status;
-	if (info.spec.algorithm != XP_KEY_RSA)
-		return XP_CRYPTO_ERR_FORMAT;
 	if (dssh_rsa_sha2_512_load_key_file(path, pem_password, cfg) != 0
 	    || dssh_rsa_sha2_256_load_key_file(path, pem_password, cfg) != 0)
 		return XP_CRYPTO_ERR;
@@ -177,7 +180,7 @@ unsigned terminal_ssh_configure(scfg_t *cfg)
 	    && dssh_register_rsa_sha2_512() == 0 && dssh_register_rsa_sha2_256() == 0
 	    && dssh_register_aead_aes_256_gcm() == 0 && dssh_register_aes256_ctr() == 0
 	    && dssh_register_hmac_sha2_256() == 0 && dssh_register_hmac_sha2_512() == 0
-	    && dssh_register_none_comp() == 0;
+	    && dssh_register_none_comp() == 0 && ssh_legacy_register() == 0;
 	if (!registered)
 		return 0;
 	char rsa[sizeof(cfg->ctrl_dir) + sizeof("ssh_host_rsa.pem")];

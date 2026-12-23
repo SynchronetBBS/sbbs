@@ -155,6 +155,7 @@ void __fastcall TTelnetCfgDlg::FormShow(TObject *Sender)
         = (MainForm->bbs_startup.options & BBS_OPT_SSH_ANYAUTH) != 0;
     SshGroup14CheckBox->Checked = !(MainForm->bbs_startup.options & BBS_OPT_NO_SSH_GROUP14);
     SshPqKexOnlyCheckBox->Checked = (MainForm->bbs_startup.options & BBS_OPT_SSH_PQ_KEX_ONLY) != 0;
+    SshLegacySha1CheckBox->Checked = (MainForm->bbs_startup.options & BBS_OPT_SSH_LEGACY_SHA1) != 0;
     SshHmacCheckBox->Checked = !(MainForm->bbs_startup.options & BBS_OPT_NO_SSH_HMAC);
     SshErrorLevelComboBox->ItemIndex = MainForm->bbs_startup.ssh_error_level;
 
@@ -273,6 +274,10 @@ void __fastcall TTelnetCfgDlg::OKBtnClick(TObject *Sender)
         MainForm->bbs_startup.options |= BBS_OPT_SSH_PQ_KEX_ONLY;
     else
         MainForm->bbs_startup.options &= ~BBS_OPT_SSH_PQ_KEX_ONLY;
+    if (SshLegacySha1CheckBox->Checked)
+        MainForm->bbs_startup.options |= BBS_OPT_SSH_LEGACY_SHA1;
+    else
+        MainForm->bbs_startup.options &= ~BBS_OPT_SSH_LEGACY_SHA1;
     if (SshHmacCheckBox->Checked)
         MainForm->bbs_startup.options &= ~BBS_OPT_NO_SSH_HMAC;
     else
@@ -348,6 +353,7 @@ void __fastcall TTelnetCfgDlg::SshEnabledCheckBoxClick(TObject *Sender)
 	SFTPEnabledCheckBoxClick(Sender);
 	SshAnyAuthCheckBox->Enabled = SshEnabledCheckBox->Checked;
 	SshPqKexOnlyCheckBox->Enabled = SshEnabledCheckBox->Checked;
+	SshLegacySha1CheckBox->Enabled = SshEnabledCheckBox->Checked;
 	SshHmacCheckBox->Enabled = SshEnabledCheckBox->Checked;
 	SshGroup14CheckBox->Enabled = SshEnabledCheckBox->Checked && !SshPqKexOnlyCheckBox->Checked;
 	SshErrorLevelLabel->Enabled = SshEnabledCheckBox->Checked;

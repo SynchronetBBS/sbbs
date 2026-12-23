@@ -105,6 +105,7 @@ __published:
     TCheckBox *SshGroup14CheckBox;
     TCheckBox *SshPqKexOnlyCheckBox;
     TCheckBox *SshHmacCheckBox;
+    TCheckBox *SshLegacySha1CheckBox;
     TLabel *SshErrorLevelLabel;
     TComboBox *SshErrorLevelComboBox;
     TTabSheet *LimitsTabSheet;
