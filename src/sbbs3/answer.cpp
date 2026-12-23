@@ -85,6 +85,9 @@ da_reply_has_attr(const char* p, char intro, unsigned long attr)
 	return false;
 }
 
+// Erases whatever a terminal printed of a request that it should have consumed
+#define ERASE_PRINTED_REQUEST "\r\x1b[K"
+
 bool sbbs_t::answer()
 {
 	char      str[MAX_PATH + 1], str2[MAX_PATH + 1], c;
@@ -370,11 +373,17 @@ bool sbbs_t::answer()
 			        "\x1b[s"    /* save cursor position (necessary for HyperTerm auto-ANSI) */
 			        "\x1b[0c"   /* Request CTerm version, or device attributes (DA1) */
 			        "\x1b[<0c"  /* Request CTerm device attributes (CTDA) */
+			        // Some terminals (e.g. macOS Terminal.app) print part of the next 4 requests: erase each (#1582)
 			        "\x1b[?1000$p" // Request mouse tracking mode (DECRQM)
+			        ERASE_PRINTED_REQUEST
 			        "\x1b_SyncTERM:Q;libsndfile\x1b\\"  /* Query terminal audio-file support */
+			        ERASE_PRINTED_REQUEST
 			        "\x1b_SyncTERM:Q;JXL\x1b\\"  /* Query terminal JPEG XL support */
+			        ERASE_PRINTED_REQUEST
 			        "\x1b[38;2;1;2;3m" // a 24-bit color, reported back by the next request where supported
 			        "\x1bP$qm\x1b\\" // Request SGR state (DECRQSS)
+			        "\x1b[0m"   // don't erase with the attributes set above
+			        ERASE_PRINTED_REQUEST
 			        "\x1b]4;0;?;1;?;2;?;3;?;4;?;5;?;6;?;7;?;8;?;9;?;10;?;11;?;12;?;13;?;14;?;15;?\x1b\\" // Request palette (OSC 4)
 			        "\x1b[255B" /* locate cursor as far down as possible */
 			        "\x1b[255C" /* locate cursor as far right as possible */
