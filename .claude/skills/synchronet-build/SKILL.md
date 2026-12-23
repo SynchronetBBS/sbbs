@@ -514,9 +514,12 @@ git worktree add --detach /tmp/sbbs-wt HEAD     # or a specific <sha>
 cd /tmp/sbbs-wt
 git revert --no-edit <sha>...                   # or apply a patch / edit a file
 # reuse the main tree's prebuilt cryptlib/mozjs instead of rebuilding them:
-# do this BEFORE the first make of anything in the worktree, scfg included:
-ln -s $MAIN/3rdp/gcc.linux.x64.debug 3rdp/gcc.linux.x64.debug
-test -L 3rdp/gcc.linux.x64.debug || echo 'NOT a symlink -- see notes below'
+# do this BEFORE the first make of anything in the worktree, scfg included.
+# Link the two library dirs, NOT the whole output dir (see notes below):
+mkdir 3rdp/gcc.linux.x64.debug
+ln -s $MAIN/3rdp/gcc.linux.x64.debug/mozjs 3rdp/gcc.linux.x64.debug/mozjs
+ln -s $MAIN/3rdp/gcc.linux.x64.debug/cl 3rdp/gcc.linux.x64.debug/cl
+test -L 3rdp/gcc.linux.x64.debug/mozjs || echo 'NOT a symlink -- see notes below'
 touch $MAIN/3rdp/gcc.linux.x64.debug/{cl/libcl.a,cl/cryptlib.h,mozjs/lib/libmozjs185-1.0.a}
 cd /tmp/sbbs-wt/src/sbbs3
 make gitinfo                                    # serial, BEFORE any -j build
@@ -547,6 +550,24 @@ Notes:
   lib, but another attempt died later with `sbbs.h:101: fatal
   error: jsversion.h: No such file`. The symlink in the recipe above reuses
   the main tree's output.
+- **Link `mozjs` and `cl`, not the whole `3rdp/gcc.linux.x64.debug/`.** That
+  directory also holds the CMake build trees for xptls and DeuceSSH
+  (`xptls-*-build/`, `deucessh-*-build/`), whose caches record the main
+  tree's source paths. Through a whole-directory link the worktree's build
+  reuses them and stops at once (seen 2026-12-23):
+
+  ```
+  CMake Error: The source ".../wt/src/xptls/CMakeLists.txt" does not match
+  the source "/home/rswindell/sbbs/src/xptls/CMakeLists.txt" used to
+  generate cache.
+  make: *** [GNUmakefile:35: deucessh] Error 1
+  ```
+
+  With only the two library dirs linked, the worktree builds xptls and
+  DeuceSSH into its own `3rdp/gcc.linux.x64.debug/` (a minute or two) and
+  leaves the main tree's caches alone. If a whole-directory link already
+  exists, `rm` the link (not `rm -r`: that follows into the main tree) and
+  make the real directory.
 - **The `touch` is not optional, and must be redone for every new worktree.**
   The worktree's files all carry checkout time, so the prebuilt libs look
   *older* than the `3rdp/dist/` tarballs and `3rdp/build/*.patch` files they
@@ -561,17 +582,18 @@ Notes:
   `src/sbbs3/extdeps.mk` makes the `js_*`/crypt objects depend on those libs,
   so they recompile and everything relinks. If a first attempt already
   started the source build, run `rm -rf 3rdp/src/{cl,mozjs}
-  3rdp/gcc.linux.x64.debug` in the worktree before retrying: the half-built
-  output directory exists by then, and `ln -s` into an existing directory
-  creates the link *inside* it instead of replacing it.
+  3rdp/gcc.linux.x64.debug/{cl,mozjs}` in the worktree before retrying: the
+  half-built library directories exist by then, and `ln -s` onto an existing
+  directory creates the link *inside* it instead of replacing it.
 - **Sub-project builds need the same setup, and fail in a way that springs
   the trap above.** `scfg` (and the other `sbbs3/` sub-projects) compile
   against `cryptlib.h`, so a bare `make` in a fresh worktree's
   `src/sbbs3/scfg` dies at once with `scfg.c:29:10: fatal error:
   cryptlib.h: No such file or directory`. By then it has already created
-  the worktree's `3rdp/gcc.linux.x64.debug/` as a real directory, so an
-  `ln -s` that follows landed *inside* it
-  (`3rdp/gcc.linux.x64.debug/gcc.linux.x64.debug -> …`), and the next
+  the worktree's `3rdp/gcc.linux.x64.debug/cl/` as a real directory, so an
+  `ln -s` that follows lands *inside* it (`…/cl/cl -> …`; with the older
+  whole-directory link, `3rdp/gcc.linux.x64.debug/gcc.linux.x64.debug -> …`),
+  and the next
   `make` quietly built cryptlib from source into the worktree. That did no
   harm because the link was never used, but the build was slower and it
   wasn't testing against the main tree's libraries. The `test -L` line in
@@ -693,7 +715,8 @@ From experience plus the wiki's "Errors" section at `install:nix`:
 - **`make: *** No rule to make target 'symlinks'.  Stop.`** / **`... 'install'.  Stop.`** → neither `SBBSCTRL` nor `SBBSEXEC` is exported. Set one. The install/symlinks rules are gated by `ifdef SBBSEXEC` (which is derived from `SBBSCTRL` if set).
 - **`No rule to make target 'sbbs'`** → there is no `sbbs` phony target. Use plain `make` (default `all`).
 - **`fatal error: genwrap.h: No such file`** from `make <basename>.o` → the bare-basename target fell through to make's builtin no-`-I` recipe. Don't use single-file targets on this tree; run plain incremental `make` (see "Single-file (fast) compile").
-- **`fatal error: jsversion.h: No such file`** (from `sbbs.h`), or a worktree build that spends minutes patching and compiling `3rdp/src/mozjs` / `3rdp/src/cl`, or `cc1: fatal error: cert/comp_pkiuser.c: No such file` → the worktree has no prebuilt 3rd-party libs and is rebuilding cryptlib and SpiderMonkey from the vendored tarballs. Symlink the main tree's `3rdp/gcc.linux.x64.debug` into the worktree and `touch` the prebuilt libs so they are newer than the checkout (see "Isolated variant builds").
+- **`fatal error: jsversion.h: No such file`** (from `sbbs.h`), or a worktree build that spends minutes patching and compiling `3rdp/src/mozjs` / `3rdp/src/cl`, or `cc1: fatal error: cert/comp_pkiuser.c: No such file` → the worktree has no prebuilt 3rd-party libs and is rebuilding cryptlib and SpiderMonkey from the vendored tarballs. Symlink the main tree's `3rdp/gcc.linux.x64.debug/{mozjs,cl}` into a real `3rdp/gcc.linux.x64.debug/` in the worktree and `touch` the prebuilt libs so they are newer than the checkout (see "Isolated variant builds").
+- **`CMake Error: The source ".../src/xptls/CMakeLists.txt" does not match the source ... used to generate cache`** (or the same for `src/ssh`, then `Error 1` on `deucessh`/`xptls`) in a **worktree** → the worktree links the main tree's whole `3rdp/gcc.linux.x64.debug/`, CMake build trees included. Replace the link with a real directory that links only `mozjs` and `cl` (see "Isolated variant builds").
 - **`fatal error: git_branch.h: No such file`** (or `git_hash.h`) in a **fresh worktree** → those headers are build-generated and untracked, so a checkout doesn't carry them. A serial plain `make` (`all`) generates them; `make -j` races them (the utilities compile before the header exists), and a sub-target such as `make RELEASE=1 sexyz` never generates them. Run **`make gitinfo`** (with the same `RELEASE=1`/`DEBUG=1` as the build) serially first. Under `-j` this error scrolls far above the tail and the run ends on innocuous sibling output — re-run serially before concluding the build "did nothing" (see "Isolated variant builds").
 - **`make: *** No rule to make target 'js_archive.c', needed by '.../js_archive.o'`** (or any other `.c` source the make system can't find) → a source file was renamed or deleted upstream and stale dep info is referencing the old name. **`make clean` then rebuild** — this is the canonical fix from the wiki.
 - **`fatal error: curses.h: No such file or directory`** → missing `libncurses-dev` / `libncursesw5-dev`.
