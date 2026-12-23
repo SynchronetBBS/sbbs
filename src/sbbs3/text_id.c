@@ -1038,4 +1038,6 @@ const char* const text_id[]={
 	,"VersionSectionSep"
 	,"LogonQuestionsHdr"
 	,"BatchFlagPromptHdr"
+	,"DeletedUserName"
+	,"SysopNotified"
 };

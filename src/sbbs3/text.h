@@ -1054,6 +1054,8 @@ enum text {
 	,VersionSectionSep
 	,LogonQuestionsHdr
 	,BatchFlagPromptHdr
+	,DeletedUserName
+	,SysopNotified
 
 	,TOTAL_TEXT
 };

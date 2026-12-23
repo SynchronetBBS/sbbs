@@ -1258,3 +1258,5 @@
 "\1?"                                                                      1035 VersionSectionSep
 "\1?"                                                                      1036 LogonQuestionsHdr
 "\1?"                                                                      1037 BatchFlagPromptHdr
+"DELETED USER"                                                             1038 DeletedUserName
+"\r\nThe sysop has been notified.\r\n"                                     1039 SysopNotified

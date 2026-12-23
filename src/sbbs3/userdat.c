@@ -1019,7 +1019,9 @@ char* getusername(scfg_t* cfg, int usernumber, char *name)
 }
 
 /****************************************************************************/
-/* Like getusername(), for display: an empty slot reads "DELETED USER".     */
+/* Like getusername(), for display: an empty slot reads as the              */
+/* DeletedUserName text string ("DELETED USER" by default, or if empty),    */
+/* cut to LEN_ALIAS characters.                                             */
 /* Returns an empty string only when the slot does not exist: an invalid    */
 /* user number, a number past the end of the index, or no index file.       */
 /****************************************************************************/
@@ -1027,8 +1029,12 @@ char* username(scfg_t* cfg, int usernumber, char *name)
 {
 	if (name == NULL)
 		return NULL;
-	if (read_username_slot(cfg, usernumber, name) && name[0] == '\0')
-		strcpy(name, "DELETED USER");
+	if (read_username_slot(cfg, usernumber, name) && name[0] == '\0') {
+		const char* deleted = "DELETED USER";
+		if (cfg->text != NULL && cfg->text[DeletedUserName][0] != '\0')
+			deleted = cfg->text[DeletedUserName];
+		strlcpy(name, deleted, LEN_ALIAS + 1);
+	}
 	return name;
 }
 

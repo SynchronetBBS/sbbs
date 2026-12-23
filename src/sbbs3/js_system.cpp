@@ -2807,7 +2807,8 @@ static jsSyncMethodSpec js_system_functions[] = {
 #ifndef JSDOOR
 	{"username",        js_username,        1,  JSTYPE_STRING,  JSDOCSTR("user_number [,empty_if_deleted=false]")
 	 , JSDOCSTR("Return name of user in specified user record *number*, or empty string if not found. "
-	            "A deleted user's record returns `DELETED USER`, or an empty string if *empty_if_deleted* is `true` "
+	            "A deleted user's record returns the `DeletedUserName` text string (`DELETED USER` by default), "
+	            "or an empty string if *empty_if_deleted* is `true` "
 	            "(*empty_if_deleted* argument added in v3.22)")
 	 , 311},
 	{"alias",           js_alias,           1,  JSTYPE_STRING,  JSDOCSTR("alias")
