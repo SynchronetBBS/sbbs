@@ -4,12 +4,12 @@
  "generator": "jsdocdump",
  "sbbs_version": "3.22a",
  "git_branch": "master",
- "git_hash": "fd70ff301d",
- "git_date": "Dec 21 2026 03:03",
+ "git_hash": "6ad14b4f02",
+ "git_date": "Dec 23 2026 02:56",
  "libraries": [
   {
    "name": "libsbbs",
-   "objects": 78
+   "objects": 76
   },
   {
    "name": "websrvr",
@@ -808,7 +808,7 @@
      "name": "file_rename",
      "nargs": 2,
      "returns": "boolean",
-     "args": "path/oldname, path/newname",
+     "args": "path/oldname, path/newname [,replace=false]",
      "signatures": [
       [
        {
@@ -822,10 +822,18 @@
         "type": "",
         "optional": false,
         "rest": false
+       },
+       {
+        "name": "replace",
+        "type": "",
+        "optional": true,
+        "default": "false",
+        "placeholder": false,
+        "rest": false
        }
       ]
      ],
-     "desc": "Rename a file, possibly moving it to another directory in the process",
+     "desc": "Rename a file, optionally replacing the destination atomically on the same filesystem",
      "ver": 31100
     },
     {
@@ -3293,6 +3301,15 @@
      "type": "string"
     },
     {
+     "name": "birthdate_precision",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": false,
+     "ver": 32200,
+     "desc": "How much of a birth date users are asked for: `\"full\"`, `\"month\"` (year and month) or `\"year\"` (year only)",
+     "type": "string"
+    },
+    {
      "name": "phonenumber_template",
      "readonly": true,
      "enumerable": true,
@@ -4972,7 +4989,7 @@
      "name": "check_birthdate",
      "nargs": 1,
      "returns": "boolean",
-     "args": "string",
+     "args": "string [,precision]",
      "signatures": [
       [
        {
@@ -4980,11 +4997,41 @@
         "type": "",
         "optional": false,
         "rest": false
+       },
+       {
+        "name": "precision",
+        "type": "",
+        "optional": true,
+        "rest": false
        }
       ]
      ],
-     "desc": "Check if the specified *string* is a valid birth date, returns `true` if it is valid",
+     "desc": "Check if the specified *string* is a valid birth date, returns `true` if it is valid. A birth date may be only a year or a year and month. With *precision* (`\"full\"`, `\"month\"` or `\"year\"`), also require at least that much of the date",
      "ver": 32100
+    },
+    {
+     "name": "format_birthdate",
+     "nargs": 1,
+     "returns": "string",
+     "args": "string [,precision]",
+     "signatures": [
+      [
+       {
+        "name": "string",
+        "type": "",
+        "optional": false,
+        "rest": false
+       },
+       {
+        "name": "precision",
+        "type": "",
+        "optional": true,
+        "rest": false
+       }
+      ]
+     ],
+     "desc": "Format the specified birth date *string* in the system's date order, showing only its known parts (e.g. `1987` or `04/1987`). With *precision* (`\"full\"`, `\"month\"` or `\"year\"`), show just those parts, or return an empty string if the date lacks one",
+     "ver": 32200
     },
     {
      "name": "check_filename",
@@ -13987,7 +14034,7 @@
      "enumerable": true,
      "doc_only": false,
      "ver": 31000,
-     "desc": "Birth date in 'YYYYMMDD' format or legacy format: 'MM/DD/YY' or 'DD/MM/YY', depending on system configuration",
+     "desc": "Birth date in 'YYYYMMDD' format (with `00` for an unknown month or day) or legacy format: 'MM/DD/YY' or 'DD/MM/YY', depending on system configuration",
      "type": "string"
     },
     {
@@ -13996,7 +14043,7 @@
      "enumerable": true,
      "doc_only": false,
      "ver": 31802,
-     "desc": "Birth year",
+     "desc": "Birth year, `undefined` if no birth date is set",
      "type": "number"
     },
     {
@@ -14005,7 +14052,7 @@
      "enumerable": true,
      "doc_only": false,
      "ver": 31802,
-     "desc": "Birth month (1-12)",
+     "desc": "Birth month (1-12), `undefined` if unknown",
      "type": "number"
     },
     {
@@ -14014,7 +14061,7 @@
      "enumerable": true,
      "doc_only": false,
      "ver": 31802,
-     "desc": "Birth day of month (1-31)",
+     "desc": "Birth day of month (1-31), `undefined` if unknown",
      "type": "number"
     },
     {
@@ -18476,7 +18523,7 @@
      "enumerable": true,
      "doc_only": false,
      "ver": 32000,
-     "desc": "Set to 100 to support TLS 1.0, 101 to support TLS 1.1 and 102 (default) for TLS 1.2, must be set before enabling TLS",
+     "desc": "Minimum TLS version, 102 (TLS 1.2, default) or 103 (TLS 1.3). Older settings use the TLS 1.2 floor. Selects the exact outbound PSK version.",
      "type": "number"
     },
     {
@@ -18498,6 +18545,24 @@
      "type": "string"
     },
     {
+     "name": "tls_remote_cert",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": false,
+     "ver": 32101,
+     "desc": "Certificate presented by the peer on the current TLS session, with its chain when supplied",
+     "type": "object"
+    },
+    {
+     "name": "tls_trust",
+     "readonly": false,
+     "enumerable": true,
+     "doc_only": false,
+     "ver": 32101,
+     "desc": "With application-managed trust (default), the script must authenticate the peer before exchanging application data. Certificate dates are checked by default. Set tls_nameverify for a hostname check, or set tls_trust to 'system' or a trusted CA PEM file to require both hostname and chain verification in the handshake.",
+     "type": "string"
+    },
+    {
      "name": "tls_nameverify",
      "readonly": false,
      "enumerable": true,
@@ -18512,7 +18577,7 @@
      "enumerable": true,
      "doc_only": false,
      "ver": 32101,
-     "desc": "Enables/Disables TLS certificate verification, must be set before enabling TLS",
+     "desc": "Check the validity dates of the server certificate when using application-managed trust (default true)",
      "type": "boolean"
     },
     {
@@ -18530,7 +18595,7 @@
      "enumerable": true,
      "doc_only": false,
      "ver": 32101,
-     "desc": "Enables/Disables Enhanced check of TLS certificates",
+     "desc": "Check that the peer certificate permits TLS server authentication when using application-managed trust",
      "type": "boolean"
     },
     {
@@ -18718,7 +18783,7 @@
        }
       ]
      ],
-     "desc": "Send a string (AKA write).  Returns the number of bytes sent or undefined if an error occured.  Versions before 3.17 returned a bool true if all bytes were sent and false otherwise.",
+     "desc": "Send a string (AKA write). Returns the number of bytes accepted, zero when a nonblocking socket would block, or undefined on error before any bytes were accepted.  Versions before 3.17 returned a bool true if all bytes were sent and false otherwise.",
      "ver": 31000
     },
     {
@@ -18894,7 +18959,7 @@
        }
       ]
      ],
-     "desc": "Receive a string, default maxlen is 512 characters, leaves string in receive buffer (TLS sockets will never return more than one byte)",
+     "desc": "Return up to maxlen bytes (default 512) without consuming them. TLS reads may return multiple bytes.",
      "ver": 31000
     },
     {
@@ -19664,7 +19729,7 @@
   },
   {
    "name": "SQLite",
-   "desc": "SQLite database connection. Use prepare()+bind() (or query()/run() with a params arg) to pass values into SQL safely; never concatenate values into SQL strings.",
+   "desc": "SQLite database connection. Use prepare()+bind() (or query()/run() with a params arg) to pass values into SQL safely; never concatenate values into SQL strings. For a database that programs on more than one host open (e.g. in a BBS installation shared over a file server), keep the default rollback journal: WAL mode (`PRAGMA journal_mode=WAL`) works only between programs on one host.",
    "ver": 32200,
    "kind": "class",
    "ctor": "To open a database: `var db = new SQLite(`*`path`*` [, `*`mode`*`])`. Mode is \"r\", \"rw\", or \"rwc\" (default).",
@@ -22077,7 +22142,7 @@
      "enumerable": true,
      "doc_only": false,
      "ver": 31600,
-     "desc": "Output of hasing algorithms (ie: MD5, SHA1, etc)",
+     "desc": "Final SHA-2 digest or HMAC bytes",
      "type": "string"
     },
     {
@@ -22099,33 +22164,6 @@
      "type": "number"
     },
     {
-     "name": "keying_algo",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": "The keying algorithm used to derive the key",
-     "type": "number"
-    },
-    {
-     "name": "keying_iterations",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": "The number of iterates used to derive the key",
-     "type": "number"
-    },
-    {
-     "name": "keying_salt",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": "The salt value used to derive an encryption key from a key (Length must be between 8 and 64)",
-     "type": "string"
-    },
-    {
      "name": "keysize",
      "readonly": false,
      "enumerable": true,
@@ -22133,15 +22171,6 @@
      "ver": 31600,
      "desc": "Key size in bytes",
      "type": "number"
-    },
-    {
-     "name": "label",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": "Key label",
-     "type": "string"
     },
     {
      "name": "mode",
@@ -22185,7 +22214,7 @@
     },
     {
      "name": "set_key",
-     "nargs": 0,
+     "nargs": 1,
      "returns": "void",
      "args": "key_str",
      "signatures": [
@@ -22202,26 +22231,8 @@
      "ver": 31600
     },
     {
-     "name": "derive_key",
-     "nargs": 0,
-     "returns": "void",
-     "args": "keying_data",
-     "signatures": [
-      [
-       {
-        "name": "keying_data",
-        "type": "",
-        "optional": false,
-        "rest": false
-       }
-      ]
-     ],
-     "desc": "Derive the key from the keying data using keying_algo, keying_iterations, and keying_salt.",
-     "ver": 31600
-    },
-    {
      "name": "encrypt",
-     "nargs": 0,
+     "nargs": 1,
      "returns": "string",
      "args": "plaintext",
      "signatures": [
@@ -22239,7 +22250,7 @@
     },
     {
      "name": "decrypt",
-     "nargs": 0,
+     "nargs": 1,
      "returns": "string",
      "args": "ciphertext",
      "signatures": [
@@ -22254,386 +22265,122 @@
      ],
      "desc": "Decrypt the string and return as a new string.",
      "ver": 31600
-    },
-    {
-     "name": "create_signature",
-     "nargs": 0,
-     "returns": "string",
-     "args": "sigContext",
-     "signatures": [
-      [
-       {
-        "name": "sigContext",
-        "type": "",
-        "optional": false,
-        "rest": false
-       }
-      ]
-     ],
-     "desc": "Create a signature signed with the sigContext CryptContext object.",
-     "ver": 31600
     }
    ],
    "constants": []
   },
   {
-   "name": "CryptContext (class)",
-   "desc": null,
-   "ver": 0,
+   "name": "CryptContext.ALGO",
+   "desc": "Supported algorithms",
+   "ver": 31800,
    "kind": "object",
    "ctor": null,
    "desc_slots": 0,
    "desc_array": 0,
    "properties": [],
    "methods": [],
-   "constants": []
-  },
-  {
-   "name": "CryptContext.ALGO",
-   "desc": "Associative array of crypto algorithm constants",
-   "ver": 31800,
-   "kind": "object",
-   "ctor": null,
-   "desc_slots": 0,
-   "desc_array": 0,
-   "properties": [
+   "constants": [
     {
-     "name": "None",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "No encryption",
-     "type": "number"
+     "name": "AES"
     },
     {
-     "name": "DES",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "DES is a 64-bit block cipher with a 56-bit key. Note that this algorithm is no longer considered secure and should not be used. It is present in cryptlib only for compatibility with legacy applications.\n\nAlthough cryptlib uses 64-bit DES keys, only 56 bits of the key are actually used. The least significant bit in each byte is used as a parity bit (cryptlib will set the correct parity values for you, so you don't have to worry about this). You can treat the algorithm as having a 64-bit key, but bear in mind that only the high 7 bits of each byte are actually used as keying material.\n\nLoading a key will return a CRYPT_ERROR_PARAM3 error if the key is a weak key. cryptExportKey will export the correct parity-adjusted version of the key.",
-     "type": "number"
+     "name": "SHA2"
     },
     {
-     "name": "3DES",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "Triple DES is a 64-bit block cipher with a 112/168-bit key.\n\nAlthough cryptlib uses 128, or 192-bit DES keys (depending on whether two- or three-key triple DES is being used), only 112 or 168 bits of the key are actually used. The least significant bit in each byte is used as a parity bit (cryptlib will set the correct parity values for you, so you don't have to worry about this). You can treat the algorithm as having a 128 or 192-bit key, but bear in mind that only the high 7 bits of each byte are actually used as keying material.\n\nLoading a key will return a CRYPT_ERROR_PARAM3 error if the key is a weak key. cryptExportKey will export the correct parity-adjusted version of the key.",
-     "type": "number"
-    },
-    {
-     "name": "IDEA",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "IDEA is a 64-bit block cipher with a 128-bit key. IDEA was formerly covered by patents, but these have now all expired.",
-     "type": "number"
-    },
-    {
-     "name": "CAST",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "CAST-128 is a 64-bit block cipher with a 128-bit key",
-     "type": "number"
-    },
-    {
-     "name": "RC2",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "RC2 (disabled by default, used for PKCS #12)",
-     "type": "number"
-    },
-    {
-     "name": "RC4",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "RC4 is an 8-bit stream cipher with a key of up to 1024 bits. Some weaknesses have been found in this algorithm, and it's proven to be extremely difficult to employ in a safe manner. For this reason it should not be used any more except for legacy application support, and is disabled by default.\n\nThe term \"RC4\" is trademarked in the US. It may be necessary to refer to it as \"an algorithm compatible with RC4\" in products that use RC4 and are distributed in the US. Common practice is to refer to it as ArcFour.",
-     "type": "number"
-    },
-    {
-     "name": "AES",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "AES is a 128-bit block cipher with a 128-bit key.",
-     "type": "number"
-    },
-    {
-     "name": "ChaCha20",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 32000,
-     "desc": "ChaCha20 is a 512-bit state stream cipher with a 128 or 256-bit key size.",
-     "type": "number"
-    },
-    {
-     "name": "DH",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "Diffie-Hellman is a key-agreement algorithm with a key size of up to 4096 bits.\n\nDiffie-Hellman was formerly covered by a patent in the US, this has now expired.",
-     "type": "number"
-    },
-    {
-     "name": "RSA",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "RSA is a public-key encryption/digital signature algorithm with a key size of up to 4096 bits.\n\nRSA was formerly covered by a patent in the US, this has now expired.",
-     "type": "number"
-    },
-    {
-     "name": "DSA",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "DSA is a digital signature algorithm with a key size of up to 1024 bits and has the cryptlib algorithm identifier CRYPT_ALGO_DSA.\n\nDSA is covered by US patent 5,231,668, with the patent held by the US government. This patent has been made available royalty-free to all users world-wide. The US Department of Commerce is not aware of any other patents that would be infringed by the DSA. US patent 4,995,082, \"Method for identifying subscribers and for generating and verifying electronic signatures in a data exchange system\" (\"the Schnorr patent\") relates to the DSA algorithm but only applies to a very restricted set of smart-card based applications and does not affect the DSA implementation in cryptlib.",
-     "type": "number"
-    },
-    {
-     "name": "ELGAMAL",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "Elgamal is a public-key encryption/digital signature algorithm with a key size of up to 4096 bits.\n\nElgamal was formerly covered (indirectly) by a patent in the US, this has now expired.",
-     "type": "number"
-    },
-    {
-     "name": "ECDSA",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "ECDSA is a digital signature algorithm with a key size of up to 521 bits.",
-     "type": "number"
-    },
-    {
-     "name": "ECDH",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "ECDH is a key-agreement algorithm with a key size of up to 521 bits.",
-     "type": "number"
-    },
-    {
-     "name": "EDDSA",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 32000,
-     "desc": "EDDSA is a digital signature scheme using a variant of Schnorr signature based on twisted Edwards curves.",
-     "type": "number"
-    },
-    {
-     "name": "X25519",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 32000,
-     "desc": "X25519 is a digital signature scheme using one of the fastest curves in ECC, and is not covered by any known patents.",
-     "type": "number"
-    },
-    {
-     "name": "MD5",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "MD5 (only used for TLS 1.0/1.1)",
-     "type": "number"
-    },
-    {
-     "name": "SHA1",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "SHA1 is a message digest/hash algorithm with a digest/hash size of 160 bits. This algorithm has poor long-term security prospects and should be deprecated in favour of SHA-2.",
-     "type": "number"
-    },
-    {
-     "name": "SHA2",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "SHA2/SHA256 is a message digest/hash algorithm with a digest/hash size of 256 bits.",
-     "type": "number"
-    },
-    {
-     "name": "SHAng",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "Future SHA-nextgen standard",
-     "type": "number"
-    },
-    {
-     "name": "HMAC-SHA1",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "HMAC-SHA1 is a MAC algorithm with a key size of up to 1024 bits.",
-     "type": "number"
-    },
-    {
-     "name": "HMAC-SHA2",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "HMAC-SHA2 is a MAC algorithm with a key size of up to 1024 bits.",
-     "type": "number"
-    },
-    {
-     "name": "HMAC-SHAng",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "HMAC-future-SHA-nextgen",
-     "type": "number"
-    },
-    {
-     "name": "Poly1305",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 32000,
-     "desc": "Poly1305 is a universal hash family designed for use in cryptography.",
-     "type": "number"
+     "name": "HMAC-SHA2"
     }
-   ],
-   "methods": [],
-   "constants": []
+   ]
   },
   {
    "name": "CryptContext.MODE",
-   "desc": "Associative array of crypto mode constants",
+   "desc": "AES modes",
    "ver": 31800,
    "kind": "object",
    "ctor": null,
    "desc_slots": 0,
    "desc_array": 0,
-   "properties": [
-    {
-     "name": "None",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "No encryption mode",
-     "type": "number"
-    },
-    {
-     "name": "ECB",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "ECB",
-     "type": "number"
-    },
-    {
-     "name": "CBC",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "CBC",
-     "type": "number"
-    },
-    {
-     "name": "CFB",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "CFB",
-     "type": "number"
-    },
-    {
-     "name": "GCM",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "GCM",
-     "type": "number"
-    }
-   ],
+   "properties": [],
    "methods": [],
-   "constants": []
+   "constants": [
+    {
+     "name": "ECB"
+    },
+    {
+     "name": "CBC"
+    },
+    {
+     "name": "CFB"
+    }
+   ]
   },
   {
    "name": "CryptKeyset",
-   "desc": "Class used for storing CryptContext keys",
+   "desc": "Encrypted signing keys and certificate chains",
    "ver": 31601,
    "kind": "class",
-   "ctor": "To create a new CryptKeyset object: `var c = new CryptKeyset(`*`filename`*` [ `*`opts = CryptKeyset.KEYOPT.NONE`*` ])`\\\n where *filename* is the name of the file to create, and *opts* is a value from CryptKeyset.KEYOPT",
+   "ctor": "new CryptKeyset(path [, access_mode [, password]])",
    "desc_slots": 0,
    "desc_array": 0,
    "properties": [],
    "methods": [
     {
      "name": "add_private_key",
-     "nargs": 0,
+     "nargs": 2,
      "returns": "void",
-     "args": "CryptContext, password",
+     "args": "label, signing_key",
      "signatures": [
       [
        {
-        "name": "CryptContext",
+        "name": "label",
         "type": "",
         "optional": false,
         "rest": false
        },
        {
-        "name": "password",
+        "name": "signing_key",
         "type": "",
         "optional": false,
         "rest": false
        }
       ]
      ],
-     "desc": "Add a private key to the keyset, encrypting it with <password>.",
-     "ver": 31600
+     "desc": "Store a signing key under a new label using the keyset password.",
+     "ver": 32200
     },
     {
-     "name": "add_public_key",
-     "nargs": 0,
-     "returns": "void",
-     "args": "CryptCert",
+     "name": "get_private_key",
+     "nargs": 1,
+     "returns": "object",
+     "args": "label",
      "signatures": [
       [
        {
-        "name": "CryptCert",
+        "name": "label",
         "type": "",
         "optional": false,
         "rest": false
        }
       ]
      ],
-     "desc": "Add a public key (certificate) to the keyset.",
+     "desc": "Read the signing key under this label.",
+     "ver": 32200
+    },
+    {
+     "name": "delete_key",
+     "nargs": 1,
+     "returns": "void",
+     "args": "label",
+     "signatures": [
+      [
+       {
+        "name": "label",
+        "type": "",
+        "optional": false,
+        "rest": false
+       }
+      ]
+     ],
+     "desc": "Remove the private key and its certificate chain.",
      "ver": 31600
     },
     {
@@ -22644,67 +22391,7 @@
      "signatures": [
       []
      ],
-     "desc": "Close the keyset.",
-     "ver": 31600
-    },
-    {
-     "name": "delete_key",
-     "nargs": 0,
-     "returns": "void",
-     "args": "label",
-     "signatures": [
-      [
-       {
-        "name": "label",
-        "type": "",
-        "optional": false,
-        "rest": false
-       }
-      ]
-     ],
-     "desc": "Delete the key with <label> from the keyset.",
-     "ver": 31600
-    },
-    {
-     "name": "get_private_key",
-     "nargs": 0,
-     "returns": "object",
-     "args": "label, password",
-     "signatures": [
-      [
-       {
-        "name": "label",
-        "type": "",
-        "optional": false,
-        "rest": false
-       },
-       {
-        "name": "password",
-        "type": "",
-        "optional": false,
-        "rest": false
-       }
-      ]
-     ],
-     "desc": "Return a CryptContext from the private key with <label> encrypted with <password>.",
-     "ver": 31600
-    },
-    {
-     "name": "get_public_key",
-     "nargs": 0,
-     "returns": "object",
-     "args": "label",
-     "signatures": [
-      [
-       {
-        "name": "label",
-        "type": "",
-        "optional": false,
-        "rest": false
-       }
-      ]
-     ],
-     "desc": "Return a CryptCert from the public key with <label>.",
+     "desc": "Close the keyset and release its writer lock.",
      "ver": 31600
     }
    ],
@@ -22719,7 +22406,242 @@
    "desc_slots": 0,
    "desc_array": 0,
    "properties": [],
-   "methods": [],
+   "methods": [
+    {
+     "name": "generate_signing_key",
+     "nargs": 1,
+     "returns": "object",
+     "args": "algorithm [,rsa_bits]",
+     "signatures": [
+      [
+       {
+        "name": "algorithm",
+        "type": "",
+        "optional": false,
+        "rest": false
+       },
+       {
+        "name": "rsa_bits",
+        "type": "",
+        "optional": true,
+        "rest": false
+       }
+      ]
+     ],
+     "desc": "Generate an in-memory signing key. create_csr(dns_names [, organization [, pem]]) returns a signed DER or PEM request.",
+     "ver": 32200
+    },
+    {
+     "name": "import_signing_key",
+     "nargs": 1,
+     "returns": "object",
+     "args": "pem [,password]",
+     "signatures": [
+      [
+       {
+        "name": "pem",
+        "type": "",
+        "optional": false,
+        "rest": false
+       },
+       {
+        "name": "password",
+        "type": "",
+        "optional": true,
+        "rest": false
+       }
+      ]
+     ],
+     "desc": "Import a PEM private key into memory.",
+     "ver": 32200
+    },
+    {
+     "name": "read_identity",
+     "nargs": 3,
+     "returns": "object",
+     "args": "path, label, password [,previous_path] [,previous_label]",
+     "signatures": [
+      [
+       {
+        "name": "path",
+        "type": "",
+        "optional": false,
+        "rest": false
+       },
+       {
+        "name": "label",
+        "type": "",
+        "optional": false,
+        "rest": false
+       },
+       {
+        "name": "password",
+        "type": "",
+        "optional": false,
+        "rest": false
+       },
+       {
+        "name": "previous_path",
+        "type": "",
+        "optional": true,
+        "rest": false
+       },
+       {
+        "name": "previous_label",
+        "type": "",
+        "optional": true,
+        "rest": false
+       }
+      ]
+     ],
+     "desc": "Read a signing key, optionally migrating a previous keyset. Use null for the only private key in a file. A certified key includes certificate_chain (PEM), certificate_der (leaf) and valid_from/valid_to (Unix time).",
+     "ver": 32200
+    },
+    {
+     "name": "write_identity",
+     "nargs": 4,
+     "returns": "void",
+     "args": "path, label, password, signing_key [,server_certificates] [,group_readable] [,create_only]",
+     "signatures": [
+      [
+       {
+        "name": "path",
+        "type": "",
+        "optional": false,
+        "rest": false
+       },
+       {
+        "name": "label",
+        "type": "",
+        "optional": false,
+        "rest": false
+       },
+       {
+        "name": "password",
+        "type": "",
+        "optional": false,
+        "rest": false
+       },
+       {
+        "name": "signing_key",
+        "type": "",
+        "optional": false,
+        "rest": false
+       },
+       {
+        "name": "server_certificates",
+        "type": "",
+        "optional": true,
+        "rest": false
+       },
+       {
+        "name": "group_readable",
+        "type": "",
+        "optional": true,
+        "rest": false
+       },
+       {
+        "name": "create_only",
+        "type": "",
+        "optional": true,
+        "rest": false
+       }
+      ]
+     ],
+     "desc": "Atomically write a private key and optional TLS server certificate chain under the requested label.",
+     "ver": 32200
+    },
+    {
+     "name": "recover_identity",
+     "nargs": 5,
+     "returns": "void",
+     "args": "path, label, password, signing_key, server_certificates [,group_readable]",
+     "signatures": [
+      [
+       {
+        "name": "path",
+        "type": "",
+        "optional": false,
+        "rest": false
+       },
+       {
+        "name": "label",
+        "type": "",
+        "optional": false,
+        "rest": false
+       },
+       {
+        "name": "password",
+        "type": "",
+        "optional": false,
+        "rest": false
+       },
+       {
+        "name": "signing_key",
+        "type": "",
+        "optional": false,
+        "rest": false
+       },
+       {
+        "name": "server_certificates",
+        "type": "",
+        "optional": false,
+        "rest": false
+       },
+       {
+        "name": "group_readable",
+        "type": "",
+        "optional": true,
+        "rest": false
+       }
+      ]
+     ],
+     "desc": "Validate a complete TLS identity, save the existing file as path.before-recovery and atomically replace the entire keyset. An existing backup blocks recovery.",
+     "ver": 32200
+    },
+    {
+     "name": "open_signing_key",
+     "nargs": 3,
+     "returns": "object",
+     "args": "path, label, password [,create_algorithm] [,import_from]",
+     "signatures": [
+      [
+       {
+        "name": "path",
+        "type": "",
+        "optional": false,
+        "rest": false
+       },
+       {
+        "name": "label",
+        "type": "",
+        "optional": false,
+        "rest": false
+       },
+       {
+        "name": "password",
+        "type": "",
+        "optional": false,
+        "rest": false
+       },
+       {
+        "name": "create_algorithm",
+        "type": "",
+        "optional": true,
+        "rest": false
+       },
+       {
+        "name": "import_from",
+        "type": "",
+        "optional": true,
+        "rest": false
+       }
+      ]
+     ],
+     "desc": "Open an encrypted signing key with alg, jwk and sign(message) members. Supply RS256, ES256, ES384 or ES512 to create a missing key. An optional previous keyset is imported and archived after verification.",
+     "ver": 32200
+    }
+   ],
    "constants": []
   },
   {
@@ -22746,7 +22668,7 @@
      "enumerable": true,
      "doc_only": true,
      "ver": 31800,
-     "desc": "Read-only keyset access. This option is automatically enabled by cryptlib for keyset types that have read-only restrictions enforced by the nature of the keyset, the operating system, or user access rights.\n\nUnless you specifically require write access to the keyset, you should use this option since it allows cryptlib to optimise its buffering and access strategies for the keyset.",
+     "desc": "Open an existing keyset for reading.",
      "type": "number"
     },
     {
@@ -22755,7 +22677,7 @@
      "enumerable": true,
      "doc_only": true,
      "ver": 31800,
-     "desc": "Create a new keyset. This option is only valid for writeable keyset types, which includes keysets implemented as databases and cryptlib key files.",
+     "desc": "Create a new keyset at an unused path.",
      "type": "number"
     }
    ],
@@ -22764,43 +22686,16 @@
   },
   {
    "name": "CryptCert",
-   "desc": "Class used for Certificates",
+   "desc": "An X.509 certificate or leaf-first PEM chain.",
    "ver": 31601,
    "kind": "class",
-   "ctor": "To create a new CryptCert object: `var c = new CryptCert(type | cert)`\\\nwhere *type* is a value from `CryptCert.TYPE` and *cert* is a DER encoded certificate string",
-   "desc_slots": 320,
+   "ctor": "new CryptCert(encoded_certificate)",
+   "desc_slots": 8,
    "desc_array": 0,
    "properties": [
     {
-     "name": "selfsigned",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "immutable",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "xyzzy",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
      "name": "certtype",
-     "readonly": false,
+     "readonly": true,
      "enumerable": true,
      "doc_only": false,
      "ver": 31600,
@@ -22808,8 +22703,35 @@
      "type": "number"
     },
     {
-     "name": "fingerprint_sha1",
-     "readonly": false,
+     "name": "version",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": false,
+     "ver": 31600,
+     "desc": null,
+     "type": "number"
+    },
+    {
+     "name": "selfsigned",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": false,
+     "ver": 31600,
+     "desc": null,
+     "type": "boolean"
+    },
+    {
+     "name": "ca",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": false,
+     "ver": 31600,
+     "desc": null,
+     "type": "boolean"
+    },
+    {
+     "name": "commonname",
+     "readonly": true,
      "enumerable": true,
      "doc_only": false,
      "ver": 31600,
@@ -22817,34 +22739,25 @@
      "type": "string"
     },
     {
-     "name": "fingerprint_sha2",
-     "readonly": false,
+     "name": "validfrom",
+     "readonly": true,
      "enumerable": true,
      "doc_only": false,
      "ver": 31600,
      "desc": null,
-     "type": "string"
+     "type": "date"
     },
     {
-     "name": "fingerprint_shang",
-     "readonly": false,
+     "name": "validto",
+     "readonly": true,
      "enumerable": true,
      "doc_only": false,
      "ver": 31600,
      "desc": null,
-     "type": "string"
+     "type": "date"
     },
     {
      "name": "current_certificate",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "trusted_usage",
      "readonly": false,
      "enumerable": true,
      "doc_only": false,
@@ -22858,2831 +22771,11 @@
      "enumerable": true,
      "doc_only": false,
      "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "signaturelevel",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "version",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "serialnumber",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "subjectpublickeyinfo",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "certificate",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "cacertificate",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "issuername",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "validfrom",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "date"
-    },
-    {
-     "name": "validto",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "date"
-    },
-    {
-     "name": "subjectname",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "issueruniqueid",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "subjectuniqueid",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "certrequest",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "thisupdate",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "date"
-    },
-    {
-     "name": "nextupdate",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "date"
-    },
-    {
-     "name": "revocationdate",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "date"
-    },
-    {
-     "name": "revocationstatus",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "certstatus",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "dn",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "pkiuser_id",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "pkiuser_issuepassword",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "pkiuser_revpassword",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "pkiuser_ra",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "countryname",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "stateorprovincename",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "localityname",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "organizationname",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "organizationalunitname",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "commonname",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "othername_typeid",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "othername_value",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "rfc822name",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "dnsname",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "directoryname",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "edipartyname_nameassigner",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "edipartyname_partyname",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "uniformresourceidentifier",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "ipaddress",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "registeredid",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "challengepassword",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "crlextreason",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "keyfeatures",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "authorityinfoaccess",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "authorityinfo_rtcs",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "authorityinfo_ocsp",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "authorityinfo_caissuers",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "authorityinfo_certstore",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "authorityinfo_crls",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "biometricinfo",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "biometricinfo_type",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "biometricinfo_hashalgo",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "biometricinfo_hash",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "biometricinfo_url",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "qcstatement",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "qcstatement_semantics",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "qcstatement_registrationauthority",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "ipaddressblocks",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "ipaddressblocks_addressfamily",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "ipaddressblocks_prefix",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "ipaddressblocks_min",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "ipaddressblocks_max",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "autonomoussysids",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "autonomoussysids_asnum_id",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "autonomoussysids_asnum_min",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "autonomoussysids_asnum_max",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "ocsp_nonce",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "ocsp_response",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "ocsp_response_ocsp",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "ocsp_nocheck",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "ocsp_archivecutoff",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "date"
-    },
-    {
-     "name": "subjectinfoaccess",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "subjectinfo_timestamping",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "subjectinfo_carepository",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "subjectinfo_signedobjectrepository",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "subjectinfo_rpkimanifest",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "subjectinfo_signedobject",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "sigg_dateofcertgen",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "date"
-    },
-    {
-     "name": "sigg_procuration",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "sigg_procure_country",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "sigg_procure_typeofsubstitution",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "sigg_procure_signingfor",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "sigg_admissions",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "sigg_admissions_authority",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "sigg_admissions_namingauthid",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "sigg_admissions_namingauthurl",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "sigg_admissions_namingauthtext",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "sigg_admissions_professionitem",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "sigg_admissions_professionoid",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "sigg_admissions_registrationnumber",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "sigg_monetarylimit",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "sigg_monetary_currency",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "sigg_monetary_amount",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "sigg_monetary_exponent",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "sigg_declarationofmajority",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "sigg_declarationofmajority_country",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "sigg_restriction",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "sigg_certhash",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "sigg_additionalinformation",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "strongextranet",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "strongextranet_zone",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "strongextranet_id",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "subjectdirectoryattributes",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "subjectdir_type",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "subjectdir_values",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "subjectkeyidentifier",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "keyusage",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "privatekeyusageperiod",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "privatekey_notbefore",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "date"
-    },
-    {
-     "name": "privatekey_notafter",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "date"
-    },
-    {
-     "name": "subjectaltname",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "issueraltname",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "basicconstraints",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "ca",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "pathlenconstraint",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "crlnumber",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "crlreason",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "holdinstructioncode",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "invaliditydate",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "date"
-    },
-    {
-     "name": "deltacrlindicator",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "issuingdistributionpoint",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "issuingdist_fullname",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "issuingdist_usercertsonly",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "issuingdist_cacertsonly",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "issuingdist_somereasonsonly",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "issuingdist_indirectcrl",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "certificateissuer",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "nameconstraints",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "permittedsubtrees",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "excludedsubtrees",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "crldistributionpoint",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "crldist_fullname",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "crldist_reasons",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "crldist_crlissuer",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "certificatepolicies",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "certpolicyid",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "certpolicy_cpsuri",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "certpolicy_organization",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "certpolicy_noticenumbers",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "certpolicy_explicittext",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "policymappings",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "issuerdomainpolicy",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "subjectdomainpolicy",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "authoritykeyidentifier",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "authority_keyidentifier",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "authority_certissuer",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "authority_certserialnumber",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "policyconstraints",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "requireexplicitpolicy",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "inhibitpolicymapping",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "extkeyusage",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "extkey_ms_individualcodesigning",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "extkey_ms_commercialcodesigning",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "extkey_ms_certtrustlistsigning",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "extkey_ms_timestampsigning",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "extkey_ms_servergatedcrypto",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "extkey_ms_encryptedfilesystem",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "extkey_serverauth",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "extkey_clientauth",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "extkey_codesigning",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "extkey_emailprotection",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "extkey_ipsecendsystem",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "extkey_ipsectunnel",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "extkey_ipsecuser",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "extkey_timestamping",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "extkey_ocspsigning",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "extkey_directoryservice",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "extkey_anykeyusage",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "extkey_ns_servergatedcrypto",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "extkey_vs_servergatedcrypto_ca",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "crlstreamidentifier",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "freshestcrl",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "freshestcrl_fullname",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "freshestcrl_reasons",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "freshestcrl_crlissuer",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "orderedlist",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "baseupdatetime",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "date"
-    },
-    {
-     "name": "deltainfo",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "deltainfo_location",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "deltainfo_nextdelta",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "date"
-    },
-    {
-     "name": "inhibitanypolicy",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "toberevoked",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "toberevoked_certissuer",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "toberevoked_reasoncode",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "toberevoked_revocationtime",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "date"
-    },
-    {
-     "name": "toberevoked_certserialnumber",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "revokedgroups",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "revokedgroups_certissuer",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "revokedgroups_reasoncode",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "revokedgroups_invaliditydate",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "date"
-    },
-    {
-     "name": "revokedgroups_startingnumber",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "revokedgroups_endingnumber",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "expiredcertsoncrl",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "date"
-    },
-    {
-     "name": "aaissuingdistributionpoint",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "aaissuingdist_fullname",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "aaissuingdist_somereasonsonly",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "aaissuingdist_indirectcrl",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "aaissuingdist_userattrcerts",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "aaissuingdist_aacerts",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "aaissuingdist_soacerts",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "ns_certtype",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "ns_baseurl",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "ns_revocationurl",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "ns_carevocationurl",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "ns_certrenewalurl",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "ns_capolicyurl",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "ns_sslservername",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "ns_comment",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "set_hashedrootkey",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "set_rootkeythumbprint",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "set_certificatetype",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "set_merchantdata",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "set_merid",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "set_meracquirerbin",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "set_merchantlanguage",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "set_merchantname",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "set_merchantcity",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "set_merchantstateprovince",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "set_merchantpostalcode",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "set_merchantcountryname",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "set_mercountry",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "set_merauthflag",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "set_certcardrequired",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "set_tunneling",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "set_tunnelingflag",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "set_tunnelingalgid",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "cms_contenttype",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "cms_messagedigest",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "cms_signingtime",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "date"
-    },
-    {
-     "name": "cms_countersignature",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "cms_signingdescription",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "cms_smimecapabilities",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_smimecap_3des",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_smimecap_aes",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_smimecap_cast128",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_smimecap_shang",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_smimecap_sha2",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_smimecap_sha1",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_smimecap_hmac_shang",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_smimecap_hmac_sha2",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_smimecap_hmac_sha1",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_smimecap_authenc256",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_smimecap_authenc128",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_smimecap_rsa_shang",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_smimecap_rsa_sha2",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_smimecap_rsa_sha1",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_smimecap_dsa_sha1",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_smimecap_ecdsa_shang",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_smimecap_ecdsa_sha2",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_smimecap_ecdsa_sha1",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_smimecap_prefersigneddata",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_smimecap_cannotdecryptany",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_smimecap_preferbinaryinside",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_receiptrequest",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_receipt_contentidentifier",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "cms_receipt_from",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_receipt_to",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_securitylabel",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_seclabel_policy",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "cms_seclabel_classification",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_seclabel_privacymark",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "cms_seclabel_cattype",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "cms_seclabel_catvalue",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "cms_mlexpansionhistory",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_mlexp_entityidentifier",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "cms_mlexp_time",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "date"
-    },
-    {
-     "name": "cms_mlexp_none",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_mlexp_insteadof",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_mlexp_inadditionto",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_contenthints",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_contenthint_description",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "cms_contenthint_type",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_equivalentlabel",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_eqvlabel_policy",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "cms_eqvlabel_classification",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_eqvlabel_privacymark",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "cms_eqvlabel_cattype",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "cms_eqvlabel_catvalue",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "cms_signingcertificate",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_signingcert_esscertid",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "cms_signingcert_policies",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "cms_signingcertificatev2",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_signingcertv2_esscertidv2",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "cms_signingcertv2_policies",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "cms_signaturepolicyid",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_sigpolicyid",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "cms_sigpolicyhash",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "cms_sigpolicy_cpsuri",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "cms_sigpolicy_organization",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "cms_sigpolicy_noticenumbers",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_sigpolicy_explicittext",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "cms_sigtypeidentifier",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_sigtypeid_originatorsig",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_sigtypeid_domainsig",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_sigtypeid_additionalattributes",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_sigtypeid_reviewsig",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_nonce",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "scep_messagetype",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "scep_pkistatus",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "scep_failinfo",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "scep_sendernonce",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "scep_recipientnonce",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "scep_transactionid",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "cms_spcagencyinfo",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_spcagencyurl",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "cms_spcstatementtype",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_spcstmt_individualcodesigning",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_spcstmt_commercialcodesigning",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_spcopusinfo",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "cms_spcopusinfo_name",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
-    },
-    {
-     "name": "cms_spcopusinfo_url",
-     "readonly": false,
-     "enumerable": true,
-     "doc_only": false,
-     "ver": 31600,
-     "desc": null,
-     "type": "string"
+     "desc": "Enable this CA for check() in this global scope.",
+     "type": "boolean"
     }
    ],
    "methods": [
-    {
-     "name": "add_extension",
-     "nargs": 0,
-     "returns": "void",
-     "args": "oid, critical, extension",
-     "signatures": [
-      [
-       {
-        "name": "oid",
-        "type": "",
-        "optional": false,
-        "rest": false
-       },
-       {
-        "name": "critical",
-        "type": "",
-        "optional": false,
-        "rest": false
-       },
-       {
-        "name": "extension",
-        "type": "",
-        "optional": false,
-        "rest": false
-       }
-      ]
-     ],
-     "desc": "Adds a DER encoded certificate extension.",
-     "ver": 31600
-    },
     {
      "name": "check",
      "nargs": 0,
@@ -25691,7 +22784,7 @@
      "signatures": [
       []
      ],
-     "desc": "Checks the certificate for validity.",
+     "desc": "Validate the leaf and intermediates using the explicitly trusted CAs.",
      "ver": 31600
     },
     {
@@ -25702,3378 +22795,138 @@
      "signatures": [
       []
      ],
-     "desc": "Destroys the certificate.",
+     "desc": "Remove trust and release the chain.",
      "ver": 31600
     },
     {
      "name": "export_cert",
      "nargs": 0,
      "returns": "string",
-     "args": "format",
+     "args": "[format]",
      "signatures": [
       [
        {
         "name": "format",
         "type": "",
-        "optional": false,
+        "optional": true,
         "rest": false
        }
       ]
      ],
-     "desc": "Exports the certificate in the format chosen from CryptCert.FORMAT.",
+     "desc": "Export the selected certificate or the whole chain.",
      "ver": 31600
     },
     {
      "name": "get_attribute",
-     "nargs": 0,
-     "returns": "void",
-     "args": "attr",
+     "nargs": 1,
+     "returns": "boolean",
+     "args": "attribute",
      "signatures": [
       [
        {
-        "name": "attr",
+        "name": "attribute",
         "type": "",
         "optional": false,
         "rest": false
        }
       ]
      ],
-     "desc": "Gets the specified attribute as an integer",
-     "ver": 31600
-    },
-    {
-     "name": "get_attribute_string",
-     "nargs": 0,
-     "returns": "void",
-     "args": "attr",
-     "signatures": [
-      [
-       {
-        "name": "attr",
-        "type": "",
-        "optional": false,
-        "rest": false
-       }
-      ]
-     ],
-     "desc": "Gets the specified attribute as a string",
-     "ver": 31600
-    },
-    {
-     "name": "get_attribute_time",
-     "nargs": 0,
-     "returns": "void",
-     "args": "attr",
-     "signatures": [
-      [
-       {
-        "name": "attr",
-        "type": "",
-        "optional": false,
-        "rest": false
-       }
-      ]
-     ],
-     "desc": "Gets the specified attribute as a time",
-     "ver": 31600
-    },
-    {
-     "name": "set_attribute",
-     "nargs": 0,
-     "returns": "void",
-     "args": "attr, value",
-     "signatures": [
-      [
-       {
-        "name": "attr",
-        "type": "",
-        "optional": false,
-        "rest": false
-       },
-       {
-        "name": "value",
-        "type": "",
-        "optional": false,
-        "rest": false
-       }
-      ]
-     ],
-     "desc": "Sets the specified attribute to the specified value",
-     "ver": 31600
-    },
-    {
-     "name": "set_attribute_string",
-     "nargs": 0,
-     "returns": "void",
-     "args": "attr, value",
-     "signatures": [
-      [
-       {
-        "name": "attr",
-        "type": "",
-        "optional": false,
-        "rest": false
-       },
-       {
-        "name": "value",
-        "type": "",
-        "optional": false,
-        "rest": false
-       }
-      ]
-     ],
-     "desc": "Sets the specified attribute to the specified value",
-     "ver": 31600
-    },
-    {
-     "name": "set_attribute_time",
-     "nargs": 0,
-     "returns": "void",
-     "args": "attr, value",
-     "signatures": [
-      [
-       {
-        "name": "attr",
-        "type": "",
-        "optional": false,
-        "rest": false
-       },
-       {
-        "name": "value",
-        "type": "",
-        "optional": false,
-        "rest": false
-       }
-      ]
-     ],
-     "desc": "Sets the specified attribute to the specified value",
-     "ver": 31600
-    },
-    {
-     "name": "sign",
-     "nargs": 0,
-     "returns": "void",
-     "args": "key",
-     "signatures": [
-      [
-       {
-        "name": "key",
-        "type": "",
-        "optional": false,
-        "rest": false
-       }
-      ]
-     ],
-     "desc": "Signs the certificate with the specified CryptContext",
+     "desc": "Read an extended key usage. An absent usage yields undefined.",
      "ver": 31600
     }
    ],
    "constants": []
   },
   {
-   "name": "CryptCert (class)",
+   "name": "CryptCert.TYPE",
    "desc": null,
-   "ver": 0,
+   "ver": 31800,
    "kind": "object",
    "ctor": null,
    "desc_slots": 0,
    "desc_array": 0,
    "properties": [],
    "methods": [],
-   "constants": []
+   "constants": [
+    {
+     "name": "CERTIFICATE"
+    },
+    {
+     "name": "CERTCHAIN"
+    }
+   ]
   },
   {
    "name": "CryptCert.CURSOR",
-   "desc": "Associative array of cursor constants",
+   "desc": null,
    "ver": 31800,
    "kind": "object",
    "ctor": null,
    "desc_slots": 0,
    "desc_array": 0,
-   "properties": [
-    {
-     "name": "FIRST",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "Move the cursor to the first group or attribute.",
-     "type": "number"
-    },
-    {
-     "name": "PREVIOUS",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "Move the cursor to the last group or attribute.",
-     "type": "number"
-    },
-    {
-     "name": "NEXT",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "Move the cursor to the next group or attribute.",
-     "type": "number"
-    },
-    {
-     "name": "LAST",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "Move the cursor to the previous group or attribute.",
-     "type": "number"
-    },
-    {
-     "name": "CURRENT_GROUP",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 32100,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CURRENT",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 32100,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CURRENT_INSTANCE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 32100,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CURRENT_CERTIFICATE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    }
-   ],
+   "properties": [],
    "methods": [],
-   "constants": []
-  },
-  {
-   "name": "CryptCert.TYPE",
-   "desc": "Associative array of certificate type constants",
-   "ver": 31800,
-   "kind": "object",
-   "ctor": null,
-   "desc_slots": 0,
-   "desc_array": 0,
-   "properties": [
+   "constants": [
     {
-     "name": "NONE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "No certificate type",
-     "type": "number"
+     "name": "FIRST"
     },
     {
-     "name": "CERTIFICATE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "Certificate.",
-     "type": "number"
+     "name": "LAST"
     },
     {
-     "name": "ATTRIBUTE_CERT",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "Attribute certificate.",
-     "type": "number"
+     "name": "NEXT"
     },
     {
-     "name": "CERTCHAIN",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "PKCS #7 certificate chain.",
-     "type": "number"
-    },
-    {
-     "name": "CERTREQUEST",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "PKCS #10 certification request.",
-     "type": "number"
-    },
-    {
-     "name": "REQUEST_CERT",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "CRMF certificate request",
-     "type": "number"
-    },
-    {
-     "name": "REQUEST_REVOCATION",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "CRMF certificate revocation request",
-     "type": "number"
-    },
-    {
-     "name": "CRL",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "CRL",
-     "type": "number"
-    },
-    {
-     "name": "CMS_ATTRIBUTES",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "PKCS #7/CMS attributes.",
-     "type": "number"
-    },
-    {
-     "name": "RTCS_REQUEST",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "RTCS request",
-     "type": "number"
-    },
-    {
-     "name": "RTCS_RESPONSE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "RTCS response",
-     "type": "number"
-    },
-    {
-     "name": "OCSP_REQUEST",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "OCSP request",
-     "type": "number"
-    },
-    {
-     "name": "OCSP_RESPONSE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "OCSP response",
-     "type": "number"
-    },
-    {
-     "name": "PKIUSER",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "PKI user information.",
-     "type": "number"
+     "name": "PREVIOUS"
     }
-   ],
-   "methods": [],
-   "constants": []
+   ]
   },
   {
    "name": "CryptCert.FORMAT",
-   "desc": "Associative array of certificate format constants",
+   "desc": null,
    "ver": 31800,
    "kind": "object",
    "ctor": null,
    "desc_slots": 0,
    "desc_array": 0,
-   "properties": [
-    {
-     "name": "NONE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "No certificate format",
-     "type": "number"
-    },
-    {
-     "name": "CERTIFICATE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "A certification request, certificate, or CRL in binary data format. The certificate object is encoded according to the ASN.1 distinguished encoding rules. This is the normal certificate encoding format.",
-     "type": "number"
-    },
-    {
-     "name": "CERTCHAIN",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "A certificate encoded as a PKCS #7 certificate chain.",
-     "type": "number"
-    },
-    {
-     "name": "TEXT_CERTIFICATE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "As CERTIFICATE but with base64 armouring of the binary data.",
-     "type": "number"
-    },
-    {
-     "name": "TEXT_CERTCHAIN",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "As CERTCHAIN but with base64 armouring of the binary data.",
-     "type": "number"
-    },
-    {
-     "name": "XML_CERTIFICATE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "XML wrapped cert",
-     "type": "number"
-    },
-    {
-     "name": "XML_CERTCHAIN",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": "XML wrapped certchain",
-     "type": "number"
-    }
-   ],
+   "properties": [],
    "methods": [],
-   "constants": []
+   "constants": [
+    {
+     "name": "CERTIFICATE"
+    },
+    {
+     "name": "TEXT_CERTIFICATE"
+    },
+    {
+     "name": "CERTCHAIN"
+    },
+    {
+     "name": "TEXT_CERTCHAIN"
+    }
+   ]
   },
   {
    "name": "CryptCert.ATTR",
-   "desc": "Associative array of certificate attribute constants",
+   "desc": null,
    "ver": 31800,
    "kind": "object",
    "ctor": null,
    "desc_slots": 0,
    "desc_array": 0,
-   "properties": [
-    {
-     "name": "SELFSIGNED",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "IMMUTABLE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "XYZZY",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CERTTYPE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "FINGERPRINT_SHA1",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "FINGERPRINT_SHA2",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "FINGERPRINT_SHAng",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CURRENT_CERTIFICATE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "TRUSTED_USAGE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "TRUSTED_IMPLICIT",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SIGNATURELEVEL",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "VERSION",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SERIALNUMBER",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SUBJECTPUBLICKEYINFO",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CERTIFICATE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CACERTIFICATE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "ISSUERNAME",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "VALIDFROM",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "VALIDTO",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SUBJECTNAME",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "ISSUERUNIQUEID",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SUBJECTUNIQUEID",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CERTREQUEST",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "THISUPDATE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "NEXTUPDATE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "REVOCATIONDATE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "REVOCATIONSTATUS",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CERTSTATUS",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "DN",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "PKIUSER_ID",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "PKIUSER_ISSUEPASSWORD",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "PKIUSER_REVPASSWORD",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "PKIUSER_RA",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "COUNTRYNAME",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "STATEORPROVINCENAME",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "LOCALITYNAME",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "ORGANIZATIONNAME",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "ORGANIZATIONALUNITNAME",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "COMMONNAME",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "OTHERNAME_TYPEID",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "OTHERNAME_VALUE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "RFC822NAME",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "DNSNAME",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "DIRECTORYNAME",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "EDIPARTYNAME_NAMEASSIGNER",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "EDIPARTYNAME_PARTYNAME",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "UNIFORMRESOURCEIDENTIFIER",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "IPADDRESS",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "REGISTEREDID",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CHALLENGEPASSWORD",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CRLEXTREASON",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "KEYFEATURES",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "AUTHORITYINFOACCESS",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "AUTHORITYINFO_RTCS",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "AUTHORITYINFO_OCSP",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "AUTHORITYINFO_CAISSUERS",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "AUTHORITYINFO_CERTSTORE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "AUTHORITYINFO_CRLS",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "BIOMETRICINFO",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "BIOMETRICINFO_TYPE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "BIOMETRICINFO_HASHALGO",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "BIOMETRICINFO_HASH",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "BIOMETRICINFO_URL",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "QCSTATEMENT",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "QCSTATEMENT_SEMANTICS",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "QCSTATEMENT_REGISTRATIONAUTHORITY",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "IPADDRESSBLOCKS",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "IPADDRESSBLOCKS_ADDRESSFAMILY",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "IPADDRESSBLOCKS_PREFIX",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "IPADDRESSBLOCKS_MIN",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "IPADDRESSBLOCKS_MAX",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "AUTONOMOUSSYSIDS",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "AUTONOMOUSSYSIDS_ASNUM_ID",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "AUTONOMOUSSYSIDS_ASNUM_MIN",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "AUTONOMOUSSYSIDS_ASNUM_MAX",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "OCSP_NONCE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "OCSP_RESPONSE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "OCSP_RESPONSE_OCSP",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "OCSP_NOCHECK",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "OCSP_ARCHIVECUTOFF",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SUBJECTINFOACCESS",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SUBJECTINFO_TIMESTAMPING",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SUBJECTINFO_CAREPOSITORY",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SUBJECTINFO_SIGNEDOBJECTREPOSITORY",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SUBJECTINFO_RPKIMANIFEST",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SUBJECTINFO_SIGNEDOBJECT",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SIGG_DATEOFCERTGEN",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SIGG_PROCURATION",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SIGG_PROCURE_COUNTRY",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SIGG_PROCURE_TYPEOFSUBSTITUTION",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SIGG_PROCURE_SIGNINGFOR",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SIGG_ADMISSIONS",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SIGG_ADMISSIONS_AUTHORITY",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SIGG_ADMISSIONS_NAMINGAUTHID",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SIGG_ADMISSIONS_NAMINGAUTHURL",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SIGG_ADMISSIONS_NAMINGAUTHTEXT",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SIGG_ADMISSIONS_PROFESSIONITEM",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SIGG_ADMISSIONS_PROFESSIONOID",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SIGG_ADMISSIONS_REGISTRATIONNUMBER",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SIGG_MONETARYLIMIT",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SIGG_MONETARY_CURRENCY",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SIGG_MONETARY_AMOUNT",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SIGG_MONETARY_EXPONENT",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SIGG_DECLARATIONOFMAJORITY",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SIGG_DECLARATIONOFMAJORITY_COUNTRY",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SIGG_RESTRICTION",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SIGG_CERTHASH",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SIGG_ADDITIONALINFORMATION",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "STRONGEXTRANET",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "STRONGEXTRANET_ZONE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "STRONGEXTRANET_ID",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SUBJECTDIRECTORYATTRIBUTES",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SUBJECTDIR_TYPE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SUBJECTDIR_VALUES",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SUBJECTKEYIDENTIFIER",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "KEYUSAGE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "PRIVATEKEYUSAGEPERIOD",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "PRIVATEKEY_NOTBEFORE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "PRIVATEKEY_NOTAFTER",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SUBJECTALTNAME",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "ISSUERALTNAME",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "BASICCONSTRAINTS",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CA",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "PATHLENCONSTRAINT",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CRLNUMBER",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CRLREASON",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "HOLDINSTRUCTIONCODE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "INVALIDITYDATE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "DELTACRLINDICATOR",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "ISSUINGDISTRIBUTIONPOINT",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "ISSUINGDIST_FULLNAME",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "ISSUINGDIST_USERCERTSONLY",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "ISSUINGDIST_CACERTSONLY",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "ISSUINGDIST_SOMEREASONSONLY",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "ISSUINGDIST_INDIRECTCRL",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CERTIFICATEISSUER",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "NAMECONSTRAINTS",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "PERMITTEDSUBTREES",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "EXCLUDEDSUBTREES",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CRLDISTRIBUTIONPOINT",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CRLDIST_FULLNAME",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CRLDIST_REASONS",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CRLDIST_CRLISSUER",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CERTIFICATEPOLICIES",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CERTPOLICYID",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CERTPOLICY_CPSURI",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CERTPOLICY_ORGANIZATION",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CERTPOLICY_NOTICENUMBERS",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CERTPOLICY_EXPLICITTEXT",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "POLICYMAPPINGS",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "ISSUERDOMAINPOLICY",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SUBJECTDOMAINPOLICY",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "AUTHORITYKEYIDENTIFIER",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "AUTHORITY_KEYIDENTIFIER",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "AUTHORITY_CERTISSUER",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "AUTHORITY_CERTSERIALNUMBER",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "POLICYCONSTRAINTS",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "REQUIREEXPLICITPOLICY",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "INHIBITPOLICYMAPPING",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "EXTKEYUSAGE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "EXTKEY_MS_INDIVIDUALCODESIGNING",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "EXTKEY_MS_COMMERCIALCODESIGNING",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "EXTKEY_MS_CERTTRUSTLISTSIGNING",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "EXTKEY_MS_TIMESTAMPSIGNING",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "EXTKEY_MS_SERVERGATEDCRYPTO",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "EXTKEY_MS_ENCRYPTEDFILESYSTEM",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "EXTKEY_SERVERAUTH",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "EXTKEY_CLIENTAUTH",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "EXTKEY_CODESIGNING",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "EXTKEY_EMAILPROTECTION",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "EXTKEY_IPSECENDSYSTEM",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "EXTKEY_IPSECTUNNEL",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "EXTKEY_IPSECUSER",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "EXTKEY_TIMESTAMPING",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "EXTKEY_OCSPSIGNING",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "EXTKEY_DIRECTORYSERVICE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "EXTKEY_ANYKEYUSAGE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "EXTKEY_NS_SERVERGATEDCRYPTO",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "EXTKEY_VS_SERVERGATEDCRYPTO_CA",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CRLSTREAMIDENTIFIER",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "FRESHESTCRL",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "FRESHESTCRL_FULLNAME",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "FRESHESTCRL_REASONS",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "FRESHESTCRL_CRLISSUER",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "ORDEREDLIST",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "BASEUPDATETIME",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "DELTAINFO",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "DELTAINFO_LOCATION",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "DELTAINFO_NEXTDELTA",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "INHIBITANYPOLICY",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "TOBEREVOKED",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "TOBEREVOKED_CERTISSUER",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "TOBEREVOKED_REASONCODE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "TOBEREVOKED_REVOCATIONTIME",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "TOBEREVOKED_CERTSERIALNUMBER",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "REVOKEDGROUPS",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "REVOKEDGROUPS_CERTISSUER",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "REVOKEDGROUPS_REASONCODE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "REVOKEDGROUPS_INVALIDITYDATE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "REVOKEDGROUPS_STARTINGNUMBER",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "REVOKEDGROUPS_ENDINGNUMBER",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "EXPIREDCERTSONCRL",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "AAISSUINGDISTRIBUTIONPOINT",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "AAISSUINGDIST_FULLNAME",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "AAISSUINGDIST_SOMEREASONSONLY",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "AAISSUINGDIST_INDIRECTCRL",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "AAISSUINGDIST_USERATTRCERTS",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "AAISSUINGDIST_AACERTS",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "AAISSUINGDIST_SOACERTS",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "NS_CERTTYPE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "NS_BASEURL",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "NS_REVOCATIONURL",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "NS_CAREVOCATIONURL",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "NS_CERTRENEWALURL",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "NS_CAPOLICYURL",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "NS_SSLSERVERNAME",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "NS_COMMENT",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SET_HASHEDROOTKEY",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SET_ROOTKEYTHUMBPRINT",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SET_CERTIFICATETYPE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SET_MERCHANTDATA",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SET_MERID",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SET_MERACQUIRERBIN",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SET_MERCHANTLANGUAGE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SET_MERCHANTNAME",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SET_MERCHANTCITY",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SET_MERCHANTSTATEPROVINCE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SET_MERCHANTPOSTALCODE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SET_MERCHANTCOUNTRYNAME",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SET_MERCOUNTRY",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SET_MERAUTHFLAG",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SET_CERTCARDREQUIRED",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SET_TUNNELING",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SET_TUNNELINGFLAG",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SET_TUNNELINGALGID",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_CONTENTTYPE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_MESSAGEDIGEST",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SIGNINGTIME",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_COUNTERSIGNATURE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SIGNINGDESCRIPTION",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SMIMECAPABILITIES",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SMIMECAP_3DES",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SMIMECAP_AES",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SMIMECAP_CAST128",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SMIMECAP_SHAng",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SMIMECAP_SHA2",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SMIMECAP_SHA1",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SMIMECAP_HMAC_SHAng",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SMIMECAP_HMAC_SHA2",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SMIMECAP_HMAC_SHA1",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SMIMECAP_AUTHENC256",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SMIMECAP_AUTHENC128",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SMIMECAP_RSA_SHAng",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SMIMECAP_RSA_SHA2",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SMIMECAP_RSA_SHA1",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SMIMECAP_DSA_SHA1",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SMIMECAP_ECDSA_SHAng",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SMIMECAP_ECDSA_SHA2",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SMIMECAP_ECDSA_SHA1",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SMIMECAP_PREFERSIGNEDDATA",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SMIMECAP_CANNOTDECRYPTANY",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SMIMECAP_PREFERBINARYINSIDE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_RECEIPTREQUEST",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_RECEIPT_CONTENTIDENTIFIER",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_RECEIPT_FROM",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_RECEIPT_TO",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SECURITYLABEL",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SECLABEL_POLICY",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SECLABEL_CLASSIFICATION",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SECLABEL_PRIVACYMARK",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SECLABEL_CATTYPE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SECLABEL_CATVALUE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_MLEXPANSIONHISTORY",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_MLEXP_ENTITYIDENTIFIER",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_MLEXP_TIME",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_MLEXP_NONE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_MLEXP_INSTEADOF",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_MLEXP_INADDITIONTO",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_CONTENTHINTS",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_CONTENTHINT_DESCRIPTION",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_CONTENTHINT_TYPE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_EQUIVALENTLABEL",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_EQVLABEL_POLICY",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_EQVLABEL_CLASSIFICATION",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_EQVLABEL_PRIVACYMARK",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_EQVLABEL_CATTYPE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_EQVLABEL_CATVALUE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SIGNINGCERTIFICATE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SIGNINGCERT_ESSCERTID",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SIGNINGCERT_POLICIES",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SIGNINGCERTIFICATEV2",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SIGNINGCERTV2_ESSCERTIDV2",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SIGNINGCERTV2_POLICIES",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SIGNATUREPOLICYID",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SIGPOLICYID",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SIGPOLICYHASH",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SIGPOLICY_CPSURI",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SIGPOLICY_ORGANIZATION",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SIGPOLICY_NOTICENUMBERS",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SIGPOLICY_EXPLICITTEXT",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SIGTYPEIDENTIFIER",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SIGTYPEID_ORIGINATORSIG",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SIGTYPEID_DOMAINSIG",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SIGTYPEID_ADDITIONALATTRIBUTES",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SIGTYPEID_REVIEWSIG",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_NONCE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SCEP_MESSAGETYPE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SCEP_PKISTATUS",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SCEP_FAILINFO",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SCEP_SENDERNONCE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SCEP_RECIPIENTNONCE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "SCEP_TRANSACTIONID",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SPCAGENCYINFO",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SPCAGENCYURL",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SPCSTATEMENTTYPE",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SPCSTMT_INDIVIDUALCODESIGNING",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SPCSTMT_COMMERCIALCODESIGNING",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SPCOPUSINFO",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SPCOPUSINFO_NAME",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    },
-    {
-     "name": "CMS_SPCOPUSINFO_URL",
-     "readonly": true,
-     "enumerable": true,
-     "doc_only": true,
-     "ver": 31800,
-     "desc": null,
-     "type": "number"
-    }
-   ],
+   "properties": [],
    "methods": [],
-   "constants": []
+   "constants": [
+    {
+     "name": "EXTKEYUSAGE"
+    },
+    {
+     "name": "EXTKEY_SERVERAUTH"
+    },
+    {
+     "name": "EXTKEY_ANYKEYUSAGE"
+    }
+   ]
   },
   {
    "name": "uifc",

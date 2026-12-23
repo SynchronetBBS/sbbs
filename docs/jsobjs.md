@@ -1,6 +1,6 @@
 # Synchronet JavaScript Object Model Reference
 
-Generated for **Synchronet v3.22a**, master/fd70ff301d (Dec 21 2026 03:03)
+Generated for **Synchronet v3.22a**, master/6ad14b4f02 (Dec 23 2026 02:56)
 
 - Property and method version numbers (when available) indicate the Synchronet version when the item was added or modified.
 - Optional method arguments are specified in `[brackets]` in the usage.
@@ -224,11 +224,11 @@ Returns `boolean`. Since v3.14.
 
 Delete files case insensitively
 
-#### `file_rename(path/oldname, path/newname)`
+#### `file_rename(path/oldname, path/newname [,replace=false])`
 
 Returns `boolean`. Since v3.11.
 
-Rename a file, possibly moving it to another directory in the process
+Rename a file, optionally replacing the destination atomically on the same filesystem
 
 #### `file_copy(path/source, path/destination)`
 
@@ -791,6 +791,7 @@ Global system-related properties and methods
 - `date_verbal` (boolean, read-only, v3.20c): Short date month-name displayed verbally instead of numerically
 - `birthdate_format` (string, read-only, v3.20c): User birth date input and display format (MM=Month number, DD=Day of month, YYYY=Year)
 - `birthdate_template` (string, read-only, v3.20c): User birth date input template
+- `birthdate_precision` (string, read-only, v3.22): How much of a birth date users are asked for: `"full"`, `"month"` (year and month) or `"year"` (year only)
 - `phonenumber_template` (string, read-only, v3.21): User phone number input template
 - `pwdays` (number, read-only, v3.10): Days between forced user password changes (`0`=*never*)
 - `min_password_length` (number, read-only, v3.17c): Minimum number of characters in user passwords
@@ -1089,11 +1090,17 @@ Returns `boolean`. Since v3.21.
 
 Check if the specified *address* is in a supported NetMail address format, returns `true` if it is supported
 
-#### `check_birthdate(string)`
+#### `check_birthdate(string [,precision])`
 
 Returns `boolean`. Since v3.21.
 
-Check if the specified *string* is a valid birth date, returns `true` if it is valid
+Check if the specified *string* is a valid birth date, returns `true` if it is valid. A birth date may be only a year or a year and month. With *precision* (`"full"`, `"month"` or `"year"`), also require at least that much of the date
+
+#### `format_birthdate(string [,precision])`
+
+Returns `string`. Since v3.22.
+
+Format the specified birth date *string* in the system's date order, showing only its known parts (e.g. `1987` or `04/1987`). With *precision* (`"full"`, `"month"` or `"year"`), show just those parts, or return an empty string if the date lacks one
 
 #### `check_filename(filename)`
 
@@ -3066,10 +3073,10 @@ To create a new user object: `var u = new User;` or: `var u = new User(`*`number
 - `location` (string, v3.10): Location (e.g. city, state)
 - `zipcode` (string, v3.10): Zip/postal code
 - `phone` (string, v3.10): Phone number
-- `birthdate` (string, v3.10): Birth date in 'YYYYMMDD' format or legacy format: 'MM/DD/YY' or 'DD/MM/YY', depending on system configuration
-- `birthyear` (number, v3.18c): Birth year
-- `birthmonth` (number, v3.18c): Birth month (1-12)
-- `birthday` (number, v3.18c): Birth day of month (1-31)
+- `birthdate` (string, v3.10): Birth date in 'YYYYMMDD' format (with `00` for an unknown month or day) or legacy format: 'MM/DD/YY' or 'DD/MM/YY', depending on system configuration
+- `birthyear` (number, v3.18c): Birth year, `undefined` if no birth date is set
+- `birthmonth` (number, v3.18c): Birth month (1-12), `undefined` if unknown
+- `birthday` (number, v3.18c): Birth day of month (1-31), `undefined` if unknown
 - `age` (number, v3.10): Calculated age in years - READ ONLY
 - `connection` (string, v3.10, also `modem`): Connection type (protocol, AKA `modem`)
 - `screen_rows` (number, v3.10): Terminal rows (0 = auto-detect)
@@ -4290,13 +4297,15 @@ where *descriptor* is the numerical value of an existing valid socket descriptor
 - `network_byte_order` (boolean, v3.11): `true` if binary data is to be sent in Network Byte Order (big end first), default is `true`
 - `ssl_session` (boolean, v3.16): Set to `true` to enable SSL as a client on the socket
 - `ssl_server` (boolean, v3.16): Set to `true` to enable SSL as a server on the socket
-- `tls_minver` (number, v3.20): Set to 100 to support TLS 1.0, 101 to support TLS 1.1 and 102 (default) for TLS 1.2, must be set before enabling TLS
+- `tls_minver` (number, v3.20): Minimum TLS version, 102 (TLS 1.2, default) or 103 (TLS 1.3). Older settings use the TLS 1.2 floor. Selects the exact outbound PSK version.
 - `tls_psk` (object, v3.20c): Set to an object with id: key pairs for TLS PSK auth, must be set before enabling TLS
 - `tls_psk_id` (string, read-only, v3.20c): If TLS PSK is used, indicates which entry in *tls_psk* was used by the remote
+- `tls_remote_cert` (object, read-only, v3.21b): Certificate presented by the peer on the current TLS session, with its chain when supplied
+- `tls_trust` (string, v3.21b): With application-managed trust (default), the script must authenticate the peer before exchanging application data. Certificate dates are checked by default. Set tls_nameverify for a hostname check, or set tls_trust to 'system' or a trusted CA PEM file to require both hostname and chain verification in the handshake.
 - `tls_nameverify` (boolean, v3.21b): Enables/Disables TLS server name verification, must be set before enabling TLS
-- `tls_certverify` (boolean, v3.21b): Enables/Disables TLS certificate verification, must be set before enabling TLS
+- `tls_certverify` (boolean, v3.21b): Check the validity dates of the server certificate when using application-managed trust (default true)
 - `tls_client_auth` (boolean, v3.21b): Enables/Disables TLS client authentication, must be set before enabling TLS
-- `tls_enhanced_certcheck` (boolean, v3.21b): Enables/Disables Enhanced check of TLS certificates
+- `tls_enhanced_certcheck` (boolean, v3.21b): Check that the peer certificate permits TLS server authentication when using application-managed trust
 - `option_list` (array, read-only, v3.13b): Array of socket option names supported by the current platform
 
 ### Methods
@@ -4347,7 +4356,7 @@ Accept an incoming connection, returns a new *Socket* object representing the ne
 
 Returns `number`. Since v3.10. Also `write()`.
 
-Send a string (AKA write).  Returns the number of bytes sent or undefined if an error occured.  Versions before 3.17 returned a bool true if all bytes were sent and false otherwise.
+Send a string (AKA write). Returns the number of bytes accepted, zero when a nonblocking socket would block, or undefined on error before any bytes were accepted.  Versions before 3.17 returned a bool true if all bytes were sent and false otherwise.
 
 #### `sendline(data)`
 
@@ -4383,7 +4392,7 @@ Receive a string, default maxlen is 512 characters (AKA read)
 
 Returns `string`. Since v3.10.
 
-Receive a string, default maxlen is 512 characters, leaves string in receive buffer (TLS sockets will never return more than one byte)
+Return up to maxlen bytes (default 512) without consuming them. TLS reads may return multiple bytes.
 
 #### `recvline([maxlen=512] [,timeout=30])`
 
@@ -4566,7 +4575,7 @@ Read next message, optionally waiting for *timeout* milliseconds, returns an obj
 
 Since v3.22.
 
-SQLite database connection. Use prepare()+bind() (or query()/run() with a params arg) to pass values into SQL safely; never concatenate values into SQL strings.
+SQLite database connection. Use prepare()+bind() (or query()/run() with a params arg) to pass values into SQL safely; never concatenate values into SQL strings. For a database that programs on more than one host open (e.g. in a BBS installation shared over a file server), keep the default rollback journal: WAL mode (`PRAGMA journal_mode=WAL`) works only between programs on one host.
 
 To open a database: `var db = new SQLite(`*`path`*` [, `*`mode`*`])`. Mode is "r", "rw", or "rwc" (default).
 
@@ -5242,14 +5251,10 @@ where *algorithm* is a property of CryptContext.ALGO
 
 - `algo` (number, v3.16): Algorithm constant (CryptContext.ALGO.XXX)
 - `blocksize` (number, v3.16): Cipher block size in bytes
-- `hashvalue` (string, v3.16): Output of hasing algorithms (ie: MD5, SHA1, etc)
+- `hashvalue` (string, v3.16): Final SHA-2 digest or HMAC bytes
 - `iv` (string, v3.16): Cipher IV
 - `ivsize` (number, v3.16): Cipher IV size in bytes
-- `keying_algo` (number, v3.16): The keying algorithm used to derive the key
-- `keying_iterations` (number, v3.16): The number of iterates used to derive the key
-- `keying_salt` (string, v3.16): The salt value used to derive an encryption key from a key (Length must be between 8 and 64)
 - `keysize` (number, v3.16): Key size in bytes
-- `label` (string, v3.16): Key label
 - `mode` (number, v3.16): Mode constant (CryptContext.MODE.XXX)
 - `algo_name` (string, v3.16): Algorithm name
 - `mode_name` (string, v3.16): Mode name
@@ -5268,12 +5273,6 @@ Returns `void`. Since v3.16.
 
 Set the key for the context directly.
 
-#### `derive_key(keying_data)`
-
-Returns `void`. Since v3.16.
-
-Derive the key from the keying data using keying_algo, keying_iterations, and keying_salt.
-
 #### `encrypt(plaintext)`
 
 Returns `string`. Since v3.16.
@@ -5286,124 +5285,99 @@ Returns `string`. Since v3.16.
 
 Decrypt the string and return as a new string.
 
-#### `create_signature(sigContext)`
-
-Returns `string`. Since v3.16.
-
-Create a signature signed with the sigContext CryptContext object.
-
 ## CryptContext.ALGO
 
 Since v3.18.
 
-Associative array of crypto algorithm constants
+Supported algorithms
 
-### Properties
+### Constants
 
-- `None` (number, read-only, v3.18): No encryption
-- `DES` (number, read-only, v3.18): DES is a 64-bit block cipher with a 56-bit key. Note that this algorithm is no longer considered secure and should not be used. It is present in cryptlib only for compatibility with legacy applications.
-  
-  Although cryptlib uses 64-bit DES keys, only 56 bits of the key are actually used. The least significant bit in each byte is used as a parity bit (cryptlib will set the correct parity values for you, so you don't have to worry about this). You can treat the algorithm as having a 64-bit key, but bear in mind that only the high 7 bits of each byte are actually used as keying material.
-  
-  Loading a key will return a CRYPT_ERROR_PARAM3 error if the key is a weak key. cryptExportKey will export the correct parity-adjusted version of the key.
-- `3DES` (number, read-only, v3.18): Triple DES is a 64-bit block cipher with a 112/168-bit key.
-  
-  Although cryptlib uses 128, or 192-bit DES keys (depending on whether two- or three-key triple DES is being used), only 112 or 168 bits of the key are actually used. The least significant bit in each byte is used as a parity bit (cryptlib will set the correct parity values for you, so you don't have to worry about this). You can treat the algorithm as having a 128 or 192-bit key, but bear in mind that only the high 7 bits of each byte are actually used as keying material.
-  
-  Loading a key will return a CRYPT_ERROR_PARAM3 error if the key is a weak key. cryptExportKey will export the correct parity-adjusted version of the key.
-- `IDEA` (number, read-only, v3.18): IDEA is a 64-bit block cipher with a 128-bit key. IDEA was formerly covered by patents, but these have now all expired.
-- `CAST` (number, read-only, v3.18): CAST-128 is a 64-bit block cipher with a 128-bit key
-- `RC2` (number, read-only, v3.18): RC2 (disabled by default, used for PKCS #12)
-- `RC4` (number, read-only, v3.18): RC4 is an 8-bit stream cipher with a key of up to 1024 bits. Some weaknesses have been found in this algorithm, and it's proven to be extremely difficult to employ in a safe manner. For this reason it should not be used any more except for legacy application support, and is disabled by default.
-  
-  The term "RC4" is trademarked in the US. It may be necessary to refer to it as "an algorithm compatible with RC4" in products that use RC4 and are distributed in the US. Common practice is to refer to it as ArcFour.
-- `AES` (number, read-only, v3.18): AES is a 128-bit block cipher with a 128-bit key.
-- `ChaCha20` (number, read-only, v3.20): ChaCha20 is a 512-bit state stream cipher with a 128 or 256-bit key size.
-- `DH` (number, read-only, v3.18): Diffie-Hellman is a key-agreement algorithm with a key size of up to 4096 bits.
-  
-  Diffie-Hellman was formerly covered by a patent in the US, this has now expired.
-- `RSA` (number, read-only, v3.18): RSA is a public-key encryption/digital signature algorithm with a key size of up to 4096 bits.
-  
-  RSA was formerly covered by a patent in the US, this has now expired.
-- `DSA` (number, read-only, v3.18): DSA is a digital signature algorithm with a key size of up to 1024 bits and has the cryptlib algorithm identifier CRYPT_ALGO_DSA.
-  
-  DSA is covered by US patent 5,231,668, with the patent held by the US government. This patent has been made available royalty-free to all users world-wide. The US Department of Commerce is not aware of any other patents that would be infringed by the DSA. US patent 4,995,082, "Method for identifying subscribers and for generating and verifying electronic signatures in a data exchange system" ("the Schnorr patent") relates to the DSA algorithm but only applies to a very restricted set of smart-card based applications and does not affect the DSA implementation in cryptlib.
-- `ELGAMAL` (number, read-only, v3.18): Elgamal is a public-key encryption/digital signature algorithm with a key size of up to 4096 bits.
-  
-  Elgamal was formerly covered (indirectly) by a patent in the US, this has now expired.
-- `ECDSA` (number, read-only, v3.18): ECDSA is a digital signature algorithm with a key size of up to 521 bits.
-- `ECDH` (number, read-only, v3.18): ECDH is a key-agreement algorithm with a key size of up to 521 bits.
-- `EDDSA` (number, read-only, v3.20): EDDSA is a digital signature scheme using a variant of Schnorr signature based on twisted Edwards curves.
-- `X25519` (number, read-only, v3.20): X25519 is a digital signature scheme using one of the fastest curves in ECC, and is not covered by any known patents.
-- `MD5` (number, read-only, v3.18): MD5 (only used for TLS 1.0/1.1)
-- `SHA1` (number, read-only, v3.18): SHA1 is a message digest/hash algorithm with a digest/hash size of 160 bits. This algorithm has poor long-term security prospects and should be deprecated in favour of SHA-2.
-- `SHA2` (number, read-only, v3.18): SHA2/SHA256 is a message digest/hash algorithm with a digest/hash size of 256 bits.
-- `SHAng` (number, read-only, v3.18): Future SHA-nextgen standard
-- `HMAC-SHA1` (number, read-only, v3.18): HMAC-SHA1 is a MAC algorithm with a key size of up to 1024 bits.
-- `HMAC-SHA2` (number, read-only, v3.18): HMAC-SHA2 is a MAC algorithm with a key size of up to 1024 bits.
-- `HMAC-SHAng` (number, read-only, v3.18): HMAC-future-SHA-nextgen
-- `Poly1305` (number, read-only, v3.20): Poly1305 is a universal hash family designed for use in cryptography.
+`AES`, `SHA2`, `HMAC-SHA2`
 
 ## CryptContext.MODE
 
 Since v3.18.
 
-Associative array of crypto mode constants
+AES modes
 
-### Properties
+### Constants
 
-- `None` (number, read-only, v3.18): No encryption mode
-- `ECB` (number, read-only, v3.18): ECB
-- `CBC` (number, read-only, v3.18): CBC
-- `CFB` (number, read-only, v3.18): CFB
-- `GCM` (number, read-only, v3.18): GCM
+`ECB`, `CBC`, `CFB`
 
 ## CryptKeyset
 
 Since v3.16b.
 
-Class used for storing CryptContext keys
+Encrypted signing keys and certificate chains
 
-To create a new CryptKeyset object: `var c = new CryptKeyset(`*`filename`*` [ `*`opts = CryptKeyset.KEYOPT.NONE`*` ])`\
- where *filename* is the name of the file to create, and *opts* is a value from CryptKeyset.KEYOPT
+new CryptKeyset(path [, access_mode [, password]])
 
 ### Methods
 
-#### `add_private_key(CryptContext, password)`
+#### `add_private_key(label, signing_key)`
 
-Returns `void`. Since v3.16.
+Returns `void`. Since v3.22.
 
-Add a private key to the keyset, encrypting it with <password>.
+Store a signing key under a new label using the keyset password.
 
-#### `add_public_key(CryptCert)`
+#### `get_private_key(label)`
 
-Returns `void`. Since v3.16.
+Returns `object`. Since v3.22.
 
-Add a public key (certificate) to the keyset.
-
-#### `close()`
-
-Returns `void`. Since v3.16.
-
-Close the keyset.
+Read the signing key under this label.
 
 #### `delete_key(label)`
 
 Returns `void`. Since v3.16.
 
-Delete the key with <label> from the keyset.
+Remove the private key and its certificate chain.
 
-#### `get_private_key(label, password)`
+#### `close()`
 
-Returns `object`. Since v3.16.
+Returns `void`. Since v3.16.
 
-Return a CryptContext from the private key with <label> encrypted with <password>.
+Close the keyset and release its writer lock.
 
-#### `get_public_key(label)`
+## CryptKeyset (class)
 
-Returns `object`. Since v3.16.
+### Methods
 
-Return a CryptCert from the public key with <label>.
+#### `generate_signing_key(algorithm [,rsa_bits])`
+
+Returns `object`. Since v3.22.
+
+Generate an in-memory signing key. create_csr(dns_names [, organization [, pem]]) returns a signed DER or PEM request.
+
+#### `import_signing_key(pem [,password])`
+
+Returns `object`. Since v3.22.
+
+Import a PEM private key into memory.
+
+#### `read_identity(path, label, password [,previous_path] [,previous_label])`
+
+Returns `object`. Since v3.22.
+
+Read a signing key, optionally migrating a previous keyset. Use null for the only private key in a file. A certified key includes certificate_chain (PEM), certificate_der (leaf) and valid_from/valid_to (Unix time).
+
+#### `write_identity(path, label, password, signing_key [,server_certificates] [,group_readable] [,create_only])`
+
+Returns `void`. Since v3.22.
+
+Atomically write a private key and optional TLS server certificate chain under the requested label.
+
+#### `recover_identity(path, label, password, signing_key, server_certificates [,group_readable])`
+
+Returns `void`. Since v3.22.
+
+Validate a complete TLS identity, save the existing file as path.before-recovery and atomically replace the entire keyset. An existing backup blocks recovery.
+
+#### `open_signing_key(path, label, password [,create_algorithm] [,import_from])`
+
+Returns `object`. Since v3.22.
+
+Open an encrypted signing key with alg, jwk and sign(message) members. Supply RS256, ES256, ES384 or ES512 to create a missing key. An optional previous keyset is imported and archived after verification.
 
 ## CryptKeyset.KEYOPT
 
@@ -5414,795 +5388,86 @@ Associative array of keyset option constants
 ### Properties
 
 - `NONE` (number, read-only, v3.18): No special access options (this option implies read/write access).
-- `READONLY` (number, read-only, v3.18): Read-only keyset access. This option is automatically enabled by cryptlib for keyset types that have read-only restrictions enforced by the nature of the keyset, the operating system, or user access rights.
-  
-  Unless you specifically require write access to the keyset, you should use this option since it allows cryptlib to optimise its buffering and access strategies for the keyset.
-- `CREATE` (number, read-only, v3.18): Create a new keyset. This option is only valid for writeable keyset types, which includes keysets implemented as databases and cryptlib key files.
+- `READONLY` (number, read-only, v3.18): Open an existing keyset for reading.
+- `CREATE` (number, read-only, v3.18): Create a new keyset at an unused path.
 
 ## CryptCert
 
 Since v3.16b.
 
-Class used for Certificates
+An X.509 certificate or leaf-first PEM chain.
 
-To create a new CryptCert object: `var c = new CryptCert(type | cert)`\
-where *type* is a value from `CryptCert.TYPE` and *cert* is a DER encoded certificate string
+new CryptCert(encoded_certificate)
 
 ### Properties
 
-- `selfsigned` (number, v3.16)
-- `immutable` (number, v3.16)
-- `xyzzy` (number, v3.16)
-- `certtype` (number, v3.16)
-- `fingerprint_sha1` (string, v3.16)
-- `fingerprint_sha2` (string, v3.16)
-- `fingerprint_shang` (string, v3.16)
+- `certtype` (number, read-only, v3.16)
+- `version` (number, read-only, v3.16)
+- `selfsigned` (boolean, read-only, v3.16)
+- `ca` (boolean, read-only, v3.16)
+- `commonname` (string, read-only, v3.16)
+- `validfrom` (date, read-only, v3.16)
+- `validto` (date, read-only, v3.16)
 - `current_certificate` (number, v3.16)
-- `trusted_usage` (number, v3.16)
-- `trusted_implicit` (number, v3.16)
-- `signaturelevel` (number, v3.16)
-- `version` (number, v3.16)
-- `serialnumber` (string, v3.16)
-- `subjectpublickeyinfo` (string, v3.16)
-- `certificate` (string, v3.16)
-- `cacertificate` (string, v3.16)
-- `issuername` (number, v3.16)
-- `validfrom` (date, v3.16)
-- `validto` (date, v3.16)
-- `subjectname` (number, v3.16)
-- `issueruniqueid` (string, v3.16)
-- `subjectuniqueid` (string, v3.16)
-- `certrequest` (string, v3.16)
-- `thisupdate` (date, v3.16)
-- `nextupdate` (date, v3.16)
-- `revocationdate` (date, v3.16)
-- `revocationstatus` (number, v3.16)
-- `certstatus` (number, v3.16)
-- `dn` (string, v3.16)
-- `pkiuser_id` (string, v3.16)
-- `pkiuser_issuepassword` (string, v3.16)
-- `pkiuser_revpassword` (string, v3.16)
-- `pkiuser_ra` (number, v3.16)
-- `countryname` (string, v3.16)
-- `stateorprovincename` (string, v3.16)
-- `localityname` (string, v3.16)
-- `organizationname` (string, v3.16)
-- `organizationalunitname` (string, v3.16)
-- `commonname` (string, v3.16)
-- `othername_typeid` (string, v3.16)
-- `othername_value` (string, v3.16)
-- `rfc822name` (string, v3.16)
-- `dnsname` (string, v3.16)
-- `directoryname` (number, v3.16)
-- `edipartyname_nameassigner` (string, v3.16)
-- `edipartyname_partyname` (string, v3.16)
-- `uniformresourceidentifier` (string, v3.16)
-- `ipaddress` (string, v3.16)
-- `registeredid` (string, v3.16)
-- `challengepassword` (string, v3.16)
-- `crlextreason` (number, v3.16)
-- `keyfeatures` (number, v3.16)
-- `authorityinfoaccess` (number, v3.16)
-- `authorityinfo_rtcs` (number, v3.16)
-- `authorityinfo_ocsp` (number, v3.16)
-- `authorityinfo_caissuers` (number, v3.16)
-- `authorityinfo_certstore` (number, v3.16)
-- `authorityinfo_crls` (number, v3.16)
-- `biometricinfo` (number, v3.16)
-- `biometricinfo_type` (number, v3.16)
-- `biometricinfo_hashalgo` (string, v3.16)
-- `biometricinfo_hash` (string, v3.16)
-- `biometricinfo_url` (string, v3.16)
-- `qcstatement` (number, v3.16)
-- `qcstatement_semantics` (string, v3.16)
-- `qcstatement_registrationauthority` (number, v3.16)
-- `ipaddressblocks` (number, v3.16)
-- `ipaddressblocks_addressfamily` (string, v3.16)
-- `ipaddressblocks_prefix` (string, v3.16)
-- `ipaddressblocks_min` (string, v3.16)
-- `ipaddressblocks_max` (string, v3.16)
-- `autonomoussysids` (number, v3.16)
-- `autonomoussysids_asnum_id` (number, v3.16)
-- `autonomoussysids_asnum_min` (number, v3.16)
-- `autonomoussysids_asnum_max` (number, v3.16)
-- `ocsp_nonce` (string, v3.16)
-- `ocsp_response` (number, v3.16)
-- `ocsp_response_ocsp` (number, v3.16)
-- `ocsp_nocheck` (number, v3.16)
-- `ocsp_archivecutoff` (date, v3.16)
-- `subjectinfoaccess` (number, v3.16)
-- `subjectinfo_timestamping` (number, v3.16)
-- `subjectinfo_carepository` (number, v3.16)
-- `subjectinfo_signedobjectrepository` (number, v3.16)
-- `subjectinfo_rpkimanifest` (number, v3.16)
-- `subjectinfo_signedobject` (number, v3.16)
-- `sigg_dateofcertgen` (date, v3.16)
-- `sigg_procuration` (number, v3.16)
-- `sigg_procure_country` (string, v3.16)
-- `sigg_procure_typeofsubstitution` (string, v3.16)
-- `sigg_procure_signingfor` (number, v3.16)
-- `sigg_admissions` (number, v3.16)
-- `sigg_admissions_authority` (number, v3.16)
-- `sigg_admissions_namingauthid` (string, v3.16)
-- `sigg_admissions_namingauthurl` (string, v3.16)
-- `sigg_admissions_namingauthtext` (string, v3.16)
-- `sigg_admissions_professionitem` (string, v3.16)
-- `sigg_admissions_professionoid` (string, v3.16)
-- `sigg_admissions_registrationnumber` (string, v3.16)
-- `sigg_monetarylimit` (number, v3.16)
-- `sigg_monetary_currency` (string, v3.16)
-- `sigg_monetary_amount` (number, v3.16)
-- `sigg_monetary_exponent` (number, v3.16)
-- `sigg_declarationofmajority` (number, v3.16)
-- `sigg_declarationofmajority_country` (string, v3.16)
-- `sigg_restriction` (string, v3.16)
-- `sigg_certhash` (string, v3.16)
-- `sigg_additionalinformation` (string, v3.16)
-- `strongextranet` (number, v3.16)
-- `strongextranet_zone` (number, v3.16)
-- `strongextranet_id` (string, v3.16)
-- `subjectdirectoryattributes` (number, v3.16)
-- `subjectdir_type` (string, v3.16)
-- `subjectdir_values` (string, v3.16)
-- `subjectkeyidentifier` (string, v3.16)
-- `keyusage` (number, v3.16)
-- `privatekeyusageperiod` (number, v3.16)
-- `privatekey_notbefore` (date, v3.16)
-- `privatekey_notafter` (date, v3.16)
-- `subjectaltname` (number, v3.16)
-- `issueraltname` (number, v3.16)
-- `basicconstraints` (number, v3.16)
-- `ca` (number, v3.16)
-- `pathlenconstraint` (number, v3.16)
-- `crlnumber` (number, v3.16)
-- `crlreason` (number, v3.16)
-- `holdinstructioncode` (number, v3.16)
-- `invaliditydate` (date, v3.16)
-- `deltacrlindicator` (number, v3.16)
-- `issuingdistributionpoint` (number, v3.16)
-- `issuingdist_fullname` (number, v3.16)
-- `issuingdist_usercertsonly` (number, v3.16)
-- `issuingdist_cacertsonly` (number, v3.16)
-- `issuingdist_somereasonsonly` (number, v3.16)
-- `issuingdist_indirectcrl` (number, v3.16)
-- `certificateissuer` (string, v3.16)
-- `nameconstraints` (number, v3.16)
-- `permittedsubtrees` (number, v3.16)
-- `excludedsubtrees` (number, v3.16)
-- `crldistributionpoint` (number, v3.16)
-- `crldist_fullname` (number, v3.16)
-- `crldist_reasons` (number, v3.16)
-- `crldist_crlissuer` (number, v3.16)
-- `certificatepolicies` (number, v3.16)
-- `certpolicyid` (string, v3.16)
-- `certpolicy_cpsuri` (string, v3.16)
-- `certpolicy_organization` (string, v3.16)
-- `certpolicy_noticenumbers` (number, v3.16)
-- `certpolicy_explicittext` (string, v3.16)
-- `policymappings` (number, v3.16)
-- `issuerdomainpolicy` (string, v3.16)
-- `subjectdomainpolicy` (string, v3.16)
-- `authoritykeyidentifier` (number, v3.16)
-- `authority_keyidentifier` (string, v3.16)
-- `authority_certissuer` (number, v3.16)
-- `authority_certserialnumber` (string, v3.16)
-- `policyconstraints` (number, v3.16)
-- `requireexplicitpolicy` (number, v3.16)
-- `inhibitpolicymapping` (number, v3.16)
-- `extkeyusage` (number, v3.16)
-- `extkey_ms_individualcodesigning` (number, v3.16)
-- `extkey_ms_commercialcodesigning` (number, v3.16)
-- `extkey_ms_certtrustlistsigning` (number, v3.16)
-- `extkey_ms_timestampsigning` (number, v3.16)
-- `extkey_ms_servergatedcrypto` (number, v3.16)
-- `extkey_ms_encryptedfilesystem` (number, v3.16)
-- `extkey_serverauth` (number, v3.16)
-- `extkey_clientauth` (number, v3.16)
-- `extkey_codesigning` (number, v3.16)
-- `extkey_emailprotection` (number, v3.16)
-- `extkey_ipsecendsystem` (number, v3.16)
-- `extkey_ipsectunnel` (number, v3.16)
-- `extkey_ipsecuser` (number, v3.16)
-- `extkey_timestamping` (number, v3.16)
-- `extkey_ocspsigning` (number, v3.16)
-- `extkey_directoryservice` (number, v3.16)
-- `extkey_anykeyusage` (number, v3.16)
-- `extkey_ns_servergatedcrypto` (number, v3.16)
-- `extkey_vs_servergatedcrypto_ca` (number, v3.16)
-- `crlstreamidentifier` (number, v3.16)
-- `freshestcrl` (number, v3.16)
-- `freshestcrl_fullname` (number, v3.16)
-- `freshestcrl_reasons` (number, v3.16)
-- `freshestcrl_crlissuer` (number, v3.16)
-- `orderedlist` (number, v3.16)
-- `baseupdatetime` (date, v3.16)
-- `deltainfo` (number, v3.16)
-- `deltainfo_location` (number, v3.16)
-- `deltainfo_nextdelta` (date, v3.16)
-- `inhibitanypolicy` (number, v3.16)
-- `toberevoked` (number, v3.16)
-- `toberevoked_certissuer` (number, v3.16)
-- `toberevoked_reasoncode` (number, v3.16)
-- `toberevoked_revocationtime` (date, v3.16)
-- `toberevoked_certserialnumber` (string, v3.16)
-- `revokedgroups` (number, v3.16)
-- `revokedgroups_certissuer` (number, v3.16)
-- `revokedgroups_reasoncode` (number, v3.16)
-- `revokedgroups_invaliditydate` (date, v3.16)
-- `revokedgroups_startingnumber` (string, v3.16)
-- `revokedgroups_endingnumber` (string, v3.16)
-- `expiredcertsoncrl` (date, v3.16)
-- `aaissuingdistributionpoint` (number, v3.16)
-- `aaissuingdist_fullname` (number, v3.16)
-- `aaissuingdist_somereasonsonly` (number, v3.16)
-- `aaissuingdist_indirectcrl` (number, v3.16)
-- `aaissuingdist_userattrcerts` (number, v3.16)
-- `aaissuingdist_aacerts` (number, v3.16)
-- `aaissuingdist_soacerts` (number, v3.16)
-- `ns_certtype` (number, v3.16)
-- `ns_baseurl` (string, v3.16)
-- `ns_revocationurl` (string, v3.16)
-- `ns_carevocationurl` (string, v3.16)
-- `ns_certrenewalurl` (string, v3.16)
-- `ns_capolicyurl` (string, v3.16)
-- `ns_sslservername` (string, v3.16)
-- `ns_comment` (string, v3.16)
-- `set_hashedrootkey` (number, v3.16)
-- `set_rootkeythumbprint` (string, v3.16)
-- `set_certificatetype` (number, v3.16)
-- `set_merchantdata` (number, v3.16)
-- `set_merid` (string, v3.16)
-- `set_meracquirerbin` (string, v3.16)
-- `set_merchantlanguage` (string, v3.16)
-- `set_merchantname` (string, v3.16)
-- `set_merchantcity` (string, v3.16)
-- `set_merchantstateprovince` (string, v3.16)
-- `set_merchantpostalcode` (string, v3.16)
-- `set_merchantcountryname` (string, v3.16)
-- `set_mercountry` (number, v3.16)
-- `set_merauthflag` (number, v3.16)
-- `set_certcardrequired` (number, v3.16)
-- `set_tunneling` (number, v3.16)
-- `set_tunnelingflag` (number, v3.16)
-- `set_tunnelingalgid` (string, v3.16)
-- `cms_contenttype` (string, v3.16)
-- `cms_messagedigest` (string, v3.16)
-- `cms_signingtime` (date, v3.16)
-- `cms_countersignature` (string, v3.16)
-- `cms_signingdescription` (string, v3.16)
-- `cms_smimecapabilities` (number, v3.16)
-- `cms_smimecap_3des` (number, v3.16)
-- `cms_smimecap_aes` (number, v3.16)
-- `cms_smimecap_cast128` (number, v3.16)
-- `cms_smimecap_shang` (number, v3.16)
-- `cms_smimecap_sha2` (number, v3.16)
-- `cms_smimecap_sha1` (number, v3.16)
-- `cms_smimecap_hmac_shang` (number, v3.16)
-- `cms_smimecap_hmac_sha2` (number, v3.16)
-- `cms_smimecap_hmac_sha1` (number, v3.16)
-- `cms_smimecap_authenc256` (number, v3.16)
-- `cms_smimecap_authenc128` (number, v3.16)
-- `cms_smimecap_rsa_shang` (number, v3.16)
-- `cms_smimecap_rsa_sha2` (number, v3.16)
-- `cms_smimecap_rsa_sha1` (number, v3.16)
-- `cms_smimecap_dsa_sha1` (number, v3.16)
-- `cms_smimecap_ecdsa_shang` (number, v3.16)
-- `cms_smimecap_ecdsa_sha2` (number, v3.16)
-- `cms_smimecap_ecdsa_sha1` (number, v3.16)
-- `cms_smimecap_prefersigneddata` (number, v3.16)
-- `cms_smimecap_cannotdecryptany` (number, v3.16)
-- `cms_smimecap_preferbinaryinside` (number, v3.16)
-- `cms_receiptrequest` (number, v3.16)
-- `cms_receipt_contentidentifier` (string, v3.16)
-- `cms_receipt_from` (number, v3.16)
-- `cms_receipt_to` (number, v3.16)
-- `cms_securitylabel` (number, v3.16)
-- `cms_seclabel_policy` (string, v3.16)
-- `cms_seclabel_classification` (number, v3.16)
-- `cms_seclabel_privacymark` (string, v3.16)
-- `cms_seclabel_cattype` (string, v3.16)
-- `cms_seclabel_catvalue` (string, v3.16)
-- `cms_mlexpansionhistory` (number, v3.16)
-- `cms_mlexp_entityidentifier` (string, v3.16)
-- `cms_mlexp_time` (date, v3.16)
-- `cms_mlexp_none` (number, v3.16)
-- `cms_mlexp_insteadof` (number, v3.16)
-- `cms_mlexp_inadditionto` (number, v3.16)
-- `cms_contenthints` (number, v3.16)
-- `cms_contenthint_description` (string, v3.16)
-- `cms_contenthint_type` (number, v3.16)
-- `cms_equivalentlabel` (number, v3.16)
-- `cms_eqvlabel_policy` (string, v3.16)
-- `cms_eqvlabel_classification` (number, v3.16)
-- `cms_eqvlabel_privacymark` (string, v3.16)
-- `cms_eqvlabel_cattype` (string, v3.16)
-- `cms_eqvlabel_catvalue` (string, v3.16)
-- `cms_signingcertificate` (number, v3.16)
-- `cms_signingcert_esscertid` (string, v3.16)
-- `cms_signingcert_policies` (string, v3.16)
-- `cms_signingcertificatev2` (number, v3.16)
-- `cms_signingcertv2_esscertidv2` (string, v3.16)
-- `cms_signingcertv2_policies` (string, v3.16)
-- `cms_signaturepolicyid` (number, v3.16)
-- `cms_sigpolicyid` (string, v3.16)
-- `cms_sigpolicyhash` (string, v3.16)
-- `cms_sigpolicy_cpsuri` (string, v3.16)
-- `cms_sigpolicy_organization` (string, v3.16)
-- `cms_sigpolicy_noticenumbers` (number, v3.16)
-- `cms_sigpolicy_explicittext` (string, v3.16)
-- `cms_sigtypeidentifier` (number, v3.16)
-- `cms_sigtypeid_originatorsig` (number, v3.16)
-- `cms_sigtypeid_domainsig` (number, v3.16)
-- `cms_sigtypeid_additionalattributes` (number, v3.16)
-- `cms_sigtypeid_reviewsig` (number, v3.16)
-- `cms_nonce` (string, v3.16)
-- `scep_messagetype` (string, v3.16)
-- `scep_pkistatus` (string, v3.16)
-- `scep_failinfo` (string, v3.16)
-- `scep_sendernonce` (string, v3.16)
-- `scep_recipientnonce` (string, v3.16)
-- `scep_transactionid` (string, v3.16)
-- `cms_spcagencyinfo` (number, v3.16)
-- `cms_spcagencyurl` (string, v3.16)
-- `cms_spcstatementtype` (number, v3.16)
-- `cms_spcstmt_individualcodesigning` (number, v3.16)
-- `cms_spcstmt_commercialcodesigning` (number, v3.16)
-- `cms_spcopusinfo` (number, v3.16)
-- `cms_spcopusinfo_name` (string, v3.16)
-- `cms_spcopusinfo_url` (string, v3.16)
+- `trusted_implicit` (boolean, v3.16): Enable this CA for check() in this global scope.
 
 ### Methods
-
-#### `add_extension(oid, critical, extension)`
-
-Returns `void`. Since v3.16.
-
-Adds a DER encoded certificate extension.
 
 #### `check()`
 
 Returns `boolean`. Since v3.16.
 
-Checks the certificate for validity.
+Validate the leaf and intermediates using the explicitly trusted CAs.
 
 #### `destroy()`
 
 Returns `void`. Since v3.16.
 
-Destroys the certificate.
+Remove trust and release the chain.
 
-#### `export_cert(format)`
+#### `export_cert([format])`
 
 Returns `string`. Since v3.16.
 
-Exports the certificate in the format chosen from CryptCert.FORMAT.
+Export the selected certificate or the whole chain.
 
-#### `get_attribute(attr)`
+#### `get_attribute(attribute)`
 
-Returns `void`. Since v3.16.
+Returns `boolean`. Since v3.16.
 
-Gets the specified attribute as an integer
-
-#### `get_attribute_string(attr)`
-
-Returns `void`. Since v3.16.
-
-Gets the specified attribute as a string
-
-#### `get_attribute_time(attr)`
-
-Returns `void`. Since v3.16.
-
-Gets the specified attribute as a time
-
-#### `set_attribute(attr, value)`
-
-Returns `void`. Since v3.16.
-
-Sets the specified attribute to the specified value
-
-#### `set_attribute_string(attr, value)`
-
-Returns `void`. Since v3.16.
-
-Sets the specified attribute to the specified value
-
-#### `set_attribute_time(attr, value)`
-
-Returns `void`. Since v3.16.
-
-Sets the specified attribute to the specified value
-
-#### `sign(key)`
-
-Returns `void`. Since v3.16.
-
-Signs the certificate with the specified CryptContext
-
-## CryptCert.CURSOR
-
-Since v3.18.
-
-Associative array of cursor constants
-
-### Properties
-
-- `FIRST` (number, read-only, v3.18): Move the cursor to the first group or attribute.
-- `PREVIOUS` (number, read-only, v3.18): Move the cursor to the last group or attribute.
-- `NEXT` (number, read-only, v3.18): Move the cursor to the next group or attribute.
-- `LAST` (number, read-only, v3.18): Move the cursor to the previous group or attribute.
-- `CURRENT_GROUP` (number, read-only, v3.21)
-- `CURRENT` (number, read-only, v3.21)
-- `CURRENT_INSTANCE` (number, read-only, v3.21)
-- `CURRENT_CERTIFICATE` (number, read-only, v3.18)
+Read an extended key usage. An absent usage yields undefined.
 
 ## CryptCert.TYPE
 
 Since v3.18.
 
-Associative array of certificate type constants
+### Constants
 
-### Properties
+`CERTIFICATE`, `CERTCHAIN`
 
-- `NONE` (number, read-only, v3.18): No certificate type
-- `CERTIFICATE` (number, read-only, v3.18): Certificate.
-- `ATTRIBUTE_CERT` (number, read-only, v3.18): Attribute certificate.
-- `CERTCHAIN` (number, read-only, v3.18): PKCS #7 certificate chain.
-- `CERTREQUEST` (number, read-only, v3.18): PKCS #10 certification request.
-- `REQUEST_CERT` (number, read-only, v3.18): CRMF certificate request
-- `REQUEST_REVOCATION` (number, read-only, v3.18): CRMF certificate revocation request
-- `CRL` (number, read-only, v3.18): CRL
-- `CMS_ATTRIBUTES` (number, read-only, v3.18): PKCS #7/CMS attributes.
-- `RTCS_REQUEST` (number, read-only, v3.18): RTCS request
-- `RTCS_RESPONSE` (number, read-only, v3.18): RTCS response
-- `OCSP_REQUEST` (number, read-only, v3.18): OCSP request
-- `OCSP_RESPONSE` (number, read-only, v3.18): OCSP response
-- `PKIUSER` (number, read-only, v3.18): PKI user information.
+## CryptCert.CURSOR
+
+Since v3.18.
+
+### Constants
+
+`FIRST`, `LAST`, `NEXT`, `PREVIOUS`
 
 ## CryptCert.FORMAT
 
 Since v3.18.
 
-Associative array of certificate format constants
+### Constants
 
-### Properties
-
-- `NONE` (number, read-only, v3.18): No certificate format
-- `CERTIFICATE` (number, read-only, v3.18): A certification request, certificate, or CRL in binary data format. The certificate object is encoded according to the ASN.1 distinguished encoding rules. This is the normal certificate encoding format.
-- `CERTCHAIN` (number, read-only, v3.18): A certificate encoded as a PKCS #7 certificate chain.
-- `TEXT_CERTIFICATE` (number, read-only, v3.18): As CERTIFICATE but with base64 armouring of the binary data.
-- `TEXT_CERTCHAIN` (number, read-only, v3.18): As CERTCHAIN but with base64 armouring of the binary data.
-- `XML_CERTIFICATE` (number, read-only, v3.18): XML wrapped cert
-- `XML_CERTCHAIN` (number, read-only, v3.18): XML wrapped certchain
+`CERTIFICATE`, `TEXT_CERTIFICATE`, `CERTCHAIN`, `TEXT_CERTCHAIN`
 
 ## CryptCert.ATTR
 
 Since v3.18.
 
-Associative array of certificate attribute constants
+### Constants
 
-### Properties
-
-- `SELFSIGNED` (number, read-only, v3.18)
-- `IMMUTABLE` (number, read-only, v3.18)
-- `XYZZY` (number, read-only, v3.18)
-- `CERTTYPE` (number, read-only, v3.18)
-- `FINGERPRINT_SHA1` (number, read-only, v3.18)
-- `FINGERPRINT_SHA2` (number, read-only, v3.18)
-- `FINGERPRINT_SHAng` (number, read-only, v3.18)
-- `CURRENT_CERTIFICATE` (number, read-only, v3.18)
-- `TRUSTED_USAGE` (number, read-only, v3.18)
-- `TRUSTED_IMPLICIT` (number, read-only, v3.18)
-- `SIGNATURELEVEL` (number, read-only, v3.18)
-- `VERSION` (number, read-only, v3.18)
-- `SERIALNUMBER` (number, read-only, v3.18)
-- `SUBJECTPUBLICKEYINFO` (number, read-only, v3.18)
-- `CERTIFICATE` (number, read-only, v3.18)
-- `CACERTIFICATE` (number, read-only, v3.18)
-- `ISSUERNAME` (number, read-only, v3.18)
-- `VALIDFROM` (number, read-only, v3.18)
-- `VALIDTO` (number, read-only, v3.18)
-- `SUBJECTNAME` (number, read-only, v3.18)
-- `ISSUERUNIQUEID` (number, read-only, v3.18)
-- `SUBJECTUNIQUEID` (number, read-only, v3.18)
-- `CERTREQUEST` (number, read-only, v3.18)
-- `THISUPDATE` (number, read-only, v3.18)
-- `NEXTUPDATE` (number, read-only, v3.18)
-- `REVOCATIONDATE` (number, read-only, v3.18)
-- `REVOCATIONSTATUS` (number, read-only, v3.18)
-- `CERTSTATUS` (number, read-only, v3.18)
-- `DN` (number, read-only, v3.18)
-- `PKIUSER_ID` (number, read-only, v3.18)
-- `PKIUSER_ISSUEPASSWORD` (number, read-only, v3.18)
-- `PKIUSER_REVPASSWORD` (number, read-only, v3.18)
-- `PKIUSER_RA` (number, read-only, v3.18)
-- `COUNTRYNAME` (number, read-only, v3.18)
-- `STATEORPROVINCENAME` (number, read-only, v3.18)
-- `LOCALITYNAME` (number, read-only, v3.18)
-- `ORGANIZATIONNAME` (number, read-only, v3.18)
-- `ORGANIZATIONALUNITNAME` (number, read-only, v3.18)
-- `COMMONNAME` (number, read-only, v3.18)
-- `OTHERNAME_TYPEID` (number, read-only, v3.18)
-- `OTHERNAME_VALUE` (number, read-only, v3.18)
-- `RFC822NAME` (number, read-only, v3.18)
-- `DNSNAME` (number, read-only, v3.18)
-- `DIRECTORYNAME` (number, read-only, v3.18)
-- `EDIPARTYNAME_NAMEASSIGNER` (number, read-only, v3.18)
-- `EDIPARTYNAME_PARTYNAME` (number, read-only, v3.18)
-- `UNIFORMRESOURCEIDENTIFIER` (number, read-only, v3.18)
-- `IPADDRESS` (number, read-only, v3.18)
-- `REGISTEREDID` (number, read-only, v3.18)
-- `CHALLENGEPASSWORD` (number, read-only, v3.18)
-- `CRLEXTREASON` (number, read-only, v3.18)
-- `KEYFEATURES` (number, read-only, v3.18)
-- `AUTHORITYINFOACCESS` (number, read-only, v3.18)
-- `AUTHORITYINFO_RTCS` (number, read-only, v3.18)
-- `AUTHORITYINFO_OCSP` (number, read-only, v3.18)
-- `AUTHORITYINFO_CAISSUERS` (number, read-only, v3.18)
-- `AUTHORITYINFO_CERTSTORE` (number, read-only, v3.18)
-- `AUTHORITYINFO_CRLS` (number, read-only, v3.18)
-- `BIOMETRICINFO` (number, read-only, v3.18)
-- `BIOMETRICINFO_TYPE` (number, read-only, v3.18)
-- `BIOMETRICINFO_HASHALGO` (number, read-only, v3.18)
-- `BIOMETRICINFO_HASH` (number, read-only, v3.18)
-- `BIOMETRICINFO_URL` (number, read-only, v3.18)
-- `QCSTATEMENT` (number, read-only, v3.18)
-- `QCSTATEMENT_SEMANTICS` (number, read-only, v3.18)
-- `QCSTATEMENT_REGISTRATIONAUTHORITY` (number, read-only, v3.18)
-- `IPADDRESSBLOCKS` (number, read-only, v3.18)
-- `IPADDRESSBLOCKS_ADDRESSFAMILY` (number, read-only, v3.18)
-- `IPADDRESSBLOCKS_PREFIX` (number, read-only, v3.18)
-- `IPADDRESSBLOCKS_MIN` (number, read-only, v3.18)
-- `IPADDRESSBLOCKS_MAX` (number, read-only, v3.18)
-- `AUTONOMOUSSYSIDS` (number, read-only, v3.18)
-- `AUTONOMOUSSYSIDS_ASNUM_ID` (number, read-only, v3.18)
-- `AUTONOMOUSSYSIDS_ASNUM_MIN` (number, read-only, v3.18)
-- `AUTONOMOUSSYSIDS_ASNUM_MAX` (number, read-only, v3.18)
-- `OCSP_NONCE` (number, read-only, v3.18)
-- `OCSP_RESPONSE` (number, read-only, v3.18)
-- `OCSP_RESPONSE_OCSP` (number, read-only, v3.18)
-- `OCSP_NOCHECK` (number, read-only, v3.18)
-- `OCSP_ARCHIVECUTOFF` (number, read-only, v3.18)
-- `SUBJECTINFOACCESS` (number, read-only, v3.18)
-- `SUBJECTINFO_TIMESTAMPING` (number, read-only, v3.18)
-- `SUBJECTINFO_CAREPOSITORY` (number, read-only, v3.18)
-- `SUBJECTINFO_SIGNEDOBJECTREPOSITORY` (number, read-only, v3.18)
-- `SUBJECTINFO_RPKIMANIFEST` (number, read-only, v3.18)
-- `SUBJECTINFO_SIGNEDOBJECT` (number, read-only, v3.18)
-- `SIGG_DATEOFCERTGEN` (number, read-only, v3.18)
-- `SIGG_PROCURATION` (number, read-only, v3.18)
-- `SIGG_PROCURE_COUNTRY` (number, read-only, v3.18)
-- `SIGG_PROCURE_TYPEOFSUBSTITUTION` (number, read-only, v3.18)
-- `SIGG_PROCURE_SIGNINGFOR` (number, read-only, v3.18)
-- `SIGG_ADMISSIONS` (number, read-only, v3.18)
-- `SIGG_ADMISSIONS_AUTHORITY` (number, read-only, v3.18)
-- `SIGG_ADMISSIONS_NAMINGAUTHID` (number, read-only, v3.18)
-- `SIGG_ADMISSIONS_NAMINGAUTHURL` (number, read-only, v3.18)
-- `SIGG_ADMISSIONS_NAMINGAUTHTEXT` (number, read-only, v3.18)
-- `SIGG_ADMISSIONS_PROFESSIONITEM` (number, read-only, v3.18)
-- `SIGG_ADMISSIONS_PROFESSIONOID` (number, read-only, v3.18)
-- `SIGG_ADMISSIONS_REGISTRATIONNUMBER` (number, read-only, v3.18)
-- `SIGG_MONETARYLIMIT` (number, read-only, v3.18)
-- `SIGG_MONETARY_CURRENCY` (number, read-only, v3.18)
-- `SIGG_MONETARY_AMOUNT` (number, read-only, v3.18)
-- `SIGG_MONETARY_EXPONENT` (number, read-only, v3.18)
-- `SIGG_DECLARATIONOFMAJORITY` (number, read-only, v3.18)
-- `SIGG_DECLARATIONOFMAJORITY_COUNTRY` (number, read-only, v3.18)
-- `SIGG_RESTRICTION` (number, read-only, v3.18)
-- `SIGG_CERTHASH` (number, read-only, v3.18)
-- `SIGG_ADDITIONALINFORMATION` (number, read-only, v3.18)
-- `STRONGEXTRANET` (number, read-only, v3.18)
-- `STRONGEXTRANET_ZONE` (number, read-only, v3.18)
-- `STRONGEXTRANET_ID` (number, read-only, v3.18)
-- `SUBJECTDIRECTORYATTRIBUTES` (number, read-only, v3.18)
-- `SUBJECTDIR_TYPE` (number, read-only, v3.18)
-- `SUBJECTDIR_VALUES` (number, read-only, v3.18)
-- `SUBJECTKEYIDENTIFIER` (number, read-only, v3.18)
-- `KEYUSAGE` (number, read-only, v3.18)
-- `PRIVATEKEYUSAGEPERIOD` (number, read-only, v3.18)
-- `PRIVATEKEY_NOTBEFORE` (number, read-only, v3.18)
-- `PRIVATEKEY_NOTAFTER` (number, read-only, v3.18)
-- `SUBJECTALTNAME` (number, read-only, v3.18)
-- `ISSUERALTNAME` (number, read-only, v3.18)
-- `BASICCONSTRAINTS` (number, read-only, v3.18)
-- `CA` (number, read-only, v3.18)
-- `PATHLENCONSTRAINT` (number, read-only, v3.18)
-- `CRLNUMBER` (number, read-only, v3.18)
-- `CRLREASON` (number, read-only, v3.18)
-- `HOLDINSTRUCTIONCODE` (number, read-only, v3.18)
-- `INVALIDITYDATE` (number, read-only, v3.18)
-- `DELTACRLINDICATOR` (number, read-only, v3.18)
-- `ISSUINGDISTRIBUTIONPOINT` (number, read-only, v3.18)
-- `ISSUINGDIST_FULLNAME` (number, read-only, v3.18)
-- `ISSUINGDIST_USERCERTSONLY` (number, read-only, v3.18)
-- `ISSUINGDIST_CACERTSONLY` (number, read-only, v3.18)
-- `ISSUINGDIST_SOMEREASONSONLY` (number, read-only, v3.18)
-- `ISSUINGDIST_INDIRECTCRL` (number, read-only, v3.18)
-- `CERTIFICATEISSUER` (number, read-only, v3.18)
-- `NAMECONSTRAINTS` (number, read-only, v3.18)
-- `PERMITTEDSUBTREES` (number, read-only, v3.18)
-- `EXCLUDEDSUBTREES` (number, read-only, v3.18)
-- `CRLDISTRIBUTIONPOINT` (number, read-only, v3.18)
-- `CRLDIST_FULLNAME` (number, read-only, v3.18)
-- `CRLDIST_REASONS` (number, read-only, v3.18)
-- `CRLDIST_CRLISSUER` (number, read-only, v3.18)
-- `CERTIFICATEPOLICIES` (number, read-only, v3.18)
-- `CERTPOLICYID` (number, read-only, v3.18)
-- `CERTPOLICY_CPSURI` (number, read-only, v3.18)
-- `CERTPOLICY_ORGANIZATION` (number, read-only, v3.18)
-- `CERTPOLICY_NOTICENUMBERS` (number, read-only, v3.18)
-- `CERTPOLICY_EXPLICITTEXT` (number, read-only, v3.18)
-- `POLICYMAPPINGS` (number, read-only, v3.18)
-- `ISSUERDOMAINPOLICY` (number, read-only, v3.18)
-- `SUBJECTDOMAINPOLICY` (number, read-only, v3.18)
-- `AUTHORITYKEYIDENTIFIER` (number, read-only, v3.18)
-- `AUTHORITY_KEYIDENTIFIER` (number, read-only, v3.18)
-- `AUTHORITY_CERTISSUER` (number, read-only, v3.18)
-- `AUTHORITY_CERTSERIALNUMBER` (number, read-only, v3.18)
-- `POLICYCONSTRAINTS` (number, read-only, v3.18)
-- `REQUIREEXPLICITPOLICY` (number, read-only, v3.18)
-- `INHIBITPOLICYMAPPING` (number, read-only, v3.18)
-- `EXTKEYUSAGE` (number, read-only, v3.18)
-- `EXTKEY_MS_INDIVIDUALCODESIGNING` (number, read-only, v3.18)
-- `EXTKEY_MS_COMMERCIALCODESIGNING` (number, read-only, v3.18)
-- `EXTKEY_MS_CERTTRUSTLISTSIGNING` (number, read-only, v3.18)
-- `EXTKEY_MS_TIMESTAMPSIGNING` (number, read-only, v3.18)
-- `EXTKEY_MS_SERVERGATEDCRYPTO` (number, read-only, v3.18)
-- `EXTKEY_MS_ENCRYPTEDFILESYSTEM` (number, read-only, v3.18)
-- `EXTKEY_SERVERAUTH` (number, read-only, v3.18)
-- `EXTKEY_CLIENTAUTH` (number, read-only, v3.18)
-- `EXTKEY_CODESIGNING` (number, read-only, v3.18)
-- `EXTKEY_EMAILPROTECTION` (number, read-only, v3.18)
-- `EXTKEY_IPSECENDSYSTEM` (number, read-only, v3.18)
-- `EXTKEY_IPSECTUNNEL` (number, read-only, v3.18)
-- `EXTKEY_IPSECUSER` (number, read-only, v3.18)
-- `EXTKEY_TIMESTAMPING` (number, read-only, v3.18)
-- `EXTKEY_OCSPSIGNING` (number, read-only, v3.18)
-- `EXTKEY_DIRECTORYSERVICE` (number, read-only, v3.18)
-- `EXTKEY_ANYKEYUSAGE` (number, read-only, v3.18)
-- `EXTKEY_NS_SERVERGATEDCRYPTO` (number, read-only, v3.18)
-- `EXTKEY_VS_SERVERGATEDCRYPTO_CA` (number, read-only, v3.18)
-- `CRLSTREAMIDENTIFIER` (number, read-only, v3.18)
-- `FRESHESTCRL` (number, read-only, v3.18)
-- `FRESHESTCRL_FULLNAME` (number, read-only, v3.18)
-- `FRESHESTCRL_REASONS` (number, read-only, v3.18)
-- `FRESHESTCRL_CRLISSUER` (number, read-only, v3.18)
-- `ORDEREDLIST` (number, read-only, v3.18)
-- `BASEUPDATETIME` (number, read-only, v3.18)
-- `DELTAINFO` (number, read-only, v3.18)
-- `DELTAINFO_LOCATION` (number, read-only, v3.18)
-- `DELTAINFO_NEXTDELTA` (number, read-only, v3.18)
-- `INHIBITANYPOLICY` (number, read-only, v3.18)
-- `TOBEREVOKED` (number, read-only, v3.18)
-- `TOBEREVOKED_CERTISSUER` (number, read-only, v3.18)
-- `TOBEREVOKED_REASONCODE` (number, read-only, v3.18)
-- `TOBEREVOKED_REVOCATIONTIME` (number, read-only, v3.18)
-- `TOBEREVOKED_CERTSERIALNUMBER` (number, read-only, v3.18)
-- `REVOKEDGROUPS` (number, read-only, v3.18)
-- `REVOKEDGROUPS_CERTISSUER` (number, read-only, v3.18)
-- `REVOKEDGROUPS_REASONCODE` (number, read-only, v3.18)
-- `REVOKEDGROUPS_INVALIDITYDATE` (number, read-only, v3.18)
-- `REVOKEDGROUPS_STARTINGNUMBER` (number, read-only, v3.18)
-- `REVOKEDGROUPS_ENDINGNUMBER` (number, read-only, v3.18)
-- `EXPIREDCERTSONCRL` (number, read-only, v3.18)
-- `AAISSUINGDISTRIBUTIONPOINT` (number, read-only, v3.18)
-- `AAISSUINGDIST_FULLNAME` (number, read-only, v3.18)
-- `AAISSUINGDIST_SOMEREASONSONLY` (number, read-only, v3.18)
-- `AAISSUINGDIST_INDIRECTCRL` (number, read-only, v3.18)
-- `AAISSUINGDIST_USERATTRCERTS` (number, read-only, v3.18)
-- `AAISSUINGDIST_AACERTS` (number, read-only, v3.18)
-- `AAISSUINGDIST_SOACERTS` (number, read-only, v3.18)
-- `NS_CERTTYPE` (number, read-only, v3.18)
-- `NS_BASEURL` (number, read-only, v3.18)
-- `NS_REVOCATIONURL` (number, read-only, v3.18)
-- `NS_CAREVOCATIONURL` (number, read-only, v3.18)
-- `NS_CERTRENEWALURL` (number, read-only, v3.18)
-- `NS_CAPOLICYURL` (number, read-only, v3.18)
-- `NS_SSLSERVERNAME` (number, read-only, v3.18)
-- `NS_COMMENT` (number, read-only, v3.18)
-- `SET_HASHEDROOTKEY` (number, read-only, v3.18)
-- `SET_ROOTKEYTHUMBPRINT` (number, read-only, v3.18)
-- `SET_CERTIFICATETYPE` (number, read-only, v3.18)
-- `SET_MERCHANTDATA` (number, read-only, v3.18)
-- `SET_MERID` (number, read-only, v3.18)
-- `SET_MERACQUIRERBIN` (number, read-only, v3.18)
-- `SET_MERCHANTLANGUAGE` (number, read-only, v3.18)
-- `SET_MERCHANTNAME` (number, read-only, v3.18)
-- `SET_MERCHANTCITY` (number, read-only, v3.18)
-- `SET_MERCHANTSTATEPROVINCE` (number, read-only, v3.18)
-- `SET_MERCHANTPOSTALCODE` (number, read-only, v3.18)
-- `SET_MERCHANTCOUNTRYNAME` (number, read-only, v3.18)
-- `SET_MERCOUNTRY` (number, read-only, v3.18)
-- `SET_MERAUTHFLAG` (number, read-only, v3.18)
-- `SET_CERTCARDREQUIRED` (number, read-only, v3.18)
-- `SET_TUNNELING` (number, read-only, v3.18)
-- `SET_TUNNELINGFLAG` (number, read-only, v3.18)
-- `SET_TUNNELINGALGID` (number, read-only, v3.18)
-- `CMS_CONTENTTYPE` (number, read-only, v3.18)
-- `CMS_MESSAGEDIGEST` (number, read-only, v3.18)
-- `CMS_SIGNINGTIME` (number, read-only, v3.18)
-- `CMS_COUNTERSIGNATURE` (number, read-only, v3.18)
-- `CMS_SIGNINGDESCRIPTION` (number, read-only, v3.18)
-- `CMS_SMIMECAPABILITIES` (number, read-only, v3.18)
-- `CMS_SMIMECAP_3DES` (number, read-only, v3.18)
-- `CMS_SMIMECAP_AES` (number, read-only, v3.18)
-- `CMS_SMIMECAP_CAST128` (number, read-only, v3.18)
-- `CMS_SMIMECAP_SHAng` (number, read-only, v3.18)
-- `CMS_SMIMECAP_SHA2` (number, read-only, v3.18)
-- `CMS_SMIMECAP_SHA1` (number, read-only, v3.18)
-- `CMS_SMIMECAP_HMAC_SHAng` (number, read-only, v3.18)
-- `CMS_SMIMECAP_HMAC_SHA2` (number, read-only, v3.18)
-- `CMS_SMIMECAP_HMAC_SHA1` (number, read-only, v3.18)
-- `CMS_SMIMECAP_AUTHENC256` (number, read-only, v3.18)
-- `CMS_SMIMECAP_AUTHENC128` (number, read-only, v3.18)
-- `CMS_SMIMECAP_RSA_SHAng` (number, read-only, v3.18)
-- `CMS_SMIMECAP_RSA_SHA2` (number, read-only, v3.18)
-- `CMS_SMIMECAP_RSA_SHA1` (number, read-only, v3.18)
-- `CMS_SMIMECAP_DSA_SHA1` (number, read-only, v3.18)
-- `CMS_SMIMECAP_ECDSA_SHAng` (number, read-only, v3.18)
-- `CMS_SMIMECAP_ECDSA_SHA2` (number, read-only, v3.18)
-- `CMS_SMIMECAP_ECDSA_SHA1` (number, read-only, v3.18)
-- `CMS_SMIMECAP_PREFERSIGNEDDATA` (number, read-only, v3.18)
-- `CMS_SMIMECAP_CANNOTDECRYPTANY` (number, read-only, v3.18)
-- `CMS_SMIMECAP_PREFERBINARYINSIDE` (number, read-only, v3.18)
-- `CMS_RECEIPTREQUEST` (number, read-only, v3.18)
-- `CMS_RECEIPT_CONTENTIDENTIFIER` (number, read-only, v3.18)
-- `CMS_RECEIPT_FROM` (number, read-only, v3.18)
-- `CMS_RECEIPT_TO` (number, read-only, v3.18)
-- `CMS_SECURITYLABEL` (number, read-only, v3.18)
-- `CMS_SECLABEL_POLICY` (number, read-only, v3.18)
-- `CMS_SECLABEL_CLASSIFICATION` (number, read-only, v3.18)
-- `CMS_SECLABEL_PRIVACYMARK` (number, read-only, v3.18)
-- `CMS_SECLABEL_CATTYPE` (number, read-only, v3.18)
-- `CMS_SECLABEL_CATVALUE` (number, read-only, v3.18)
-- `CMS_MLEXPANSIONHISTORY` (number, read-only, v3.18)
-- `CMS_MLEXP_ENTITYIDENTIFIER` (number, read-only, v3.18)
-- `CMS_MLEXP_TIME` (number, read-only, v3.18)
-- `CMS_MLEXP_NONE` (number, read-only, v3.18)
-- `CMS_MLEXP_INSTEADOF` (number, read-only, v3.18)
-- `CMS_MLEXP_INADDITIONTO` (number, read-only, v3.18)
-- `CMS_CONTENTHINTS` (number, read-only, v3.18)
-- `CMS_CONTENTHINT_DESCRIPTION` (number, read-only, v3.18)
-- `CMS_CONTENTHINT_TYPE` (number, read-only, v3.18)
-- `CMS_EQUIVALENTLABEL` (number, read-only, v3.18)
-- `CMS_EQVLABEL_POLICY` (number, read-only, v3.18)
-- `CMS_EQVLABEL_CLASSIFICATION` (number, read-only, v3.18)
-- `CMS_EQVLABEL_PRIVACYMARK` (number, read-only, v3.18)
-- `CMS_EQVLABEL_CATTYPE` (number, read-only, v3.18)
-- `CMS_EQVLABEL_CATVALUE` (number, read-only, v3.18)
-- `CMS_SIGNINGCERTIFICATE` (number, read-only, v3.18)
-- `CMS_SIGNINGCERT_ESSCERTID` (number, read-only, v3.18)
-- `CMS_SIGNINGCERT_POLICIES` (number, read-only, v3.18)
-- `CMS_SIGNINGCERTIFICATEV2` (number, read-only, v3.18)
-- `CMS_SIGNINGCERTV2_ESSCERTIDV2` (number, read-only, v3.18)
-- `CMS_SIGNINGCERTV2_POLICIES` (number, read-only, v3.18)
-- `CMS_SIGNATUREPOLICYID` (number, read-only, v3.18)
-- `CMS_SIGPOLICYID` (number, read-only, v3.18)
-- `CMS_SIGPOLICYHASH` (number, read-only, v3.18)
-- `CMS_SIGPOLICY_CPSURI` (number, read-only, v3.18)
-- `CMS_SIGPOLICY_ORGANIZATION` (number, read-only, v3.18)
-- `CMS_SIGPOLICY_NOTICENUMBERS` (number, read-only, v3.18)
-- `CMS_SIGPOLICY_EXPLICITTEXT` (number, read-only, v3.18)
-- `CMS_SIGTYPEIDENTIFIER` (number, read-only, v3.18)
-- `CMS_SIGTYPEID_ORIGINATORSIG` (number, read-only, v3.18)
-- `CMS_SIGTYPEID_DOMAINSIG` (number, read-only, v3.18)
-- `CMS_SIGTYPEID_ADDITIONALATTRIBUTES` (number, read-only, v3.18)
-- `CMS_SIGTYPEID_REVIEWSIG` (number, read-only, v3.18)
-- `CMS_NONCE` (number, read-only, v3.18)
-- `SCEP_MESSAGETYPE` (number, read-only, v3.18)
-- `SCEP_PKISTATUS` (number, read-only, v3.18)
-- `SCEP_FAILINFO` (number, read-only, v3.18)
-- `SCEP_SENDERNONCE` (number, read-only, v3.18)
-- `SCEP_RECIPIENTNONCE` (number, read-only, v3.18)
-- `SCEP_TRANSACTIONID` (number, read-only, v3.18)
-- `CMS_SPCAGENCYINFO` (number, read-only, v3.18)
-- `CMS_SPCAGENCYURL` (number, read-only, v3.18)
-- `CMS_SPCSTATEMENTTYPE` (number, read-only, v3.18)
-- `CMS_SPCSTMT_INDIVIDUALCODESIGNING` (number, read-only, v3.18)
-- `CMS_SPCSTMT_COMMERCIALCODESIGNING` (number, read-only, v3.18)
-- `CMS_SPCOPUSINFO` (number, read-only, v3.18)
-- `CMS_SPCOPUSINFO_NAME` (number, read-only, v3.18)
-- `CMS_SPCOPUSINFO_URL` (number, read-only, v3.18)
+`EXTKEYUSAGE`, `EXTKEY_SERVERAUTH`, `EXTKEY_ANYKEYUSAGE`
 
 ## uifc
 
