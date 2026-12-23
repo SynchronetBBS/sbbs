@@ -255,6 +255,7 @@ function go_for(host, port, selector, type, skip_cache, query) {
     state.doc = [];
     state.item = -1;
     state.item_type = type;
+    state.query = query;
     var fn;
     if (host == 'go-for' && port == 0) {
         fn = js.exec_dir + selector;
@@ -275,7 +276,7 @@ function scroll_to_item() {
 
 function go_history() {
     const loc = state.history[state.history_idx];
-    state.fn = go_for(loc.host, loc.port, loc.selector, loc.type);
+    state.fn = go_for(loc.host, loc.port, loc.selector, loc.type, false, loc.query);
     print_document(false);
     if (loc.type != '1' && loc.type != '7') return;
     lowlight(state.doc[state.item], state.item);
@@ -310,6 +311,7 @@ function go_get(host, port, selector, type, skip_history, skip_cache, query) {
             port: port,
             selector: selector,
             type: type,
+            query: query,
             item: -1
         };
     }
@@ -454,7 +456,7 @@ function main() {
                 state.input.key = '\r';
             }
         }
-        state.input.key = state.input.key.toLowerCase();
+        if (state.input.key != 'R') state.input.key = state.input.key.toLowerCase(); // 'R' and 'r' differ
         switch (state.input.key) {
             // Highlight next link
             case 's':
@@ -514,11 +516,11 @@ function main() {
                 break;
             // Reload / redraw current document (from cache if available)
             case 'r':
-                go_get(state.host, state.port, state.selector, state.item_type, true, false);
+                go_get(state.host, state.port, state.selector, state.item_type, true, false, state.query);
                 break;
             // Reload current document and skip cache
             case 'R':
-                go_get(state.host, state.port, state.selector, state.item_type, true, true);
+                go_get(state.host, state.port, state.selector, state.item_type, true, true, state.query);
                 break;
             // Go forward (history)
             case KEY_RIGHT:
