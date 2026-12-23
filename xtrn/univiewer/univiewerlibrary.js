@@ -1756,6 +1756,17 @@ function read_settings()
 	/* music_kbps=128 sends songs bigger than that as a smaller Opus copy made with ffmpeg (0 = as they are) */
 	if (Number(root.music_kbps) > 0)
 		opt.music_kbps = Number(root.music_kbps);
+	/* albumart=yes shows the cover of the album that a song is from, found with MusicBrainz and the Cover Art Archive */
+	if (root.albumart !== undefined)
+		ALBUMART = /^(1|yes|true|on)$/i.test(String(root.albumart).replace(/^\s+|\s+$/g, ""));
+	if (root.albumart_cache_mb !== undefined && Number(root.albumart_cache_mb) >= 0)
+		ALBUMART_MB = Number(root.albumart_cache_mb);
+	if (root.albumart_days !== undefined && Number(root.albumart_days) >= 0)
+		ALBUMART_DAYS = Number(root.albumart_days);
+	if (root.albumart_aspect !== undefined && Number(root.albumart_aspect) > 0)
+		ALBUMART_ASPECT = Number(root.albumart_aspect);
+	if (root.albumart_contact !== undefined)
+		ALBUMART_CONTACT = String(root.albumart_contact).replace(/[^\x20-\x7e]/g, "").replace(/^\s+|\s+$/g, "");
 	/* music_native=no always makes MIDI and module sound here instead of letting a terminal that can play them do it */
 	if (root.music_native !== undefined)
 		MUSIC_NATIVE = !/^(0|no|false|off)$/i.test(String(root.music_native).replace(/^\s+|\s+$/g, ""));
@@ -1900,6 +1911,8 @@ function clean_cache()
 		var paths = directory(dir + "*");
 		for (var i = 0; i < paths.length; i++) {
 			var p = paths[i].replace(/[\\\/]+$/, "");
+			if (/[\\\/]albumart$/.test(p))		/* kept apart, by albumart_days and albumart_cache_mb */
+				continue;
 			if (file_isdir(p)) {
 				walk(p + "/");
 				dirs.push(p);
@@ -2328,6 +2341,8 @@ function lightbar(title, subtitle, cols, items, help, onkey, initial, detail, de
 	var sel = 0;
 	var top = 0;
 	var i;
+	var find = "", find_t = 0;		/* the name being typed to find, and when the last letter was */
+	var FIND_PAUSE = 1.5;			/* seconds without a key after which a new find begins */
 	if (initial > 0 && initial < items.length) {
 		sel = initial;
 		if (sel >= listRows)
@@ -2590,6 +2605,70 @@ function lightbar(title, subtitle, cols, items, help, onkey, initial, detail, de
 		mouse_clicks(false);
 	}
 
+	function find_name(j)
+	{
+		var n = items[j].up ? "" : String(items[j].name === undefined ? items[j].label || "" : items[j].name);
+		return n.toLowerCase();
+	}
+
+	/* Is there a name that starts with the letter? */
+	function find_start(ch)
+	{
+		var lk = ch.toLowerCase();
+		for (var j = 0; j < items.length; j++) {
+			if (find_name(j).charAt(0) == lk)
+				return true;
+		}
+		return false;
+	}
+
+	/* Go to the first item, from index from on (round the end), whose name starts with text; false if none */
+	function find_from(from, text)
+	{
+		for (var k = 0; k < items.length; k++) {
+			var j = (from + k) % items.length;
+			if (find_name(j).substr(0, text.length) == text) {
+				move_to(j);
+				return true;
+			}
+		}
+		return false;
+	}
+
+	function show_find()
+	{
+		if (!find.length) {
+			draw_header();
+			return;
+		}
+		var t = " Find: " + find + " ";
+		console.gotoxy(Math.max(1, W - t.length), 1);
+		console.print("\x01n\x01h\x01y" + t.replace(/\x01/g, "") + "\x01n");
+	}
+
+	function do_find(ch)
+	{
+		var text = (find + ch).toLowerCase();
+		if (find.length && find_from(sel, text)) {
+			find = text;
+		}
+		else {			/* a new first letter (or a repeated one): on to the next name that starts with it */
+			var lk = ch.toLowerCase(), found = false;
+			for (var k = 1; k <= items.length && !found; k++) {
+				var j = (sel + k) % items.length;
+				if (find_name(j).charAt(0) == lk) {
+					move_to(j);
+					found = true;
+				}
+			}
+			find = found ? lk : "";
+			if (!found && ch == " ")
+				find = "";
+		}
+		find_t = system.timer;
+		show_find();
+	}
+
 	function lightbar_loop()
 	{
 	if (!items.length) {
@@ -2616,6 +2695,30 @@ function lightbar(title, subtitle, cols, items, help, onkey, initial, detail, de
 					continue;
 				}
 			}
+		}
+		/* Type to find: each letter narrows the name being looked for ("d" goes to the next name starting with d,
+		 * then "i" to the next starting with di ...).  A pause of a moment starts over.  A letter that no name starts
+		 * with is a command as before (S, P ...; Esc goes back). */
+		if (find.length && system.timer - find_t > FIND_PAUSE) {
+			find = "";
+			show_find();
+		}
+		if (typeof key == "string" && key.length == 1 && key >= " " && key <= "~" && key != "/" && items.length
+			&& !(/^[0-9]$/.test(key) && items[0].num !== undefined) && (find.length || find_start(key))) {
+			do_find(key);
+			continue;
+		}
+		if ((key == "\b" || key == "\x7f") && find.length) {
+			find = find.substr(0, find.length - 1);
+			if (find.length)
+				find_from(sel, find);
+			show_find();
+			find_t = system.timer;
+			continue;
+		}
+		if (find.length) {
+			find = "";
+			show_find();
 		}
 		switch (key) {
 			case KEY_UP:
@@ -2655,8 +2758,6 @@ function lightbar(title, subtitle, cols, items, help, onkey, initial, detail, de
 				continue;
 			case KEY_ESC:
 			case "\x03":
-			case "q":
-			case "Q":
 				return null;
 		}
 		if (onkey) {
@@ -2673,16 +2774,6 @@ function lightbar(title, subtitle, cols, items, help, onkey, initial, detail, de
 			for (i = 0; i < items.length; i++) {
 				if (items[i].num == parseInt(key, 10)) {
 					move_to(i);
-					break;
-				}
-			}
-		}
-		else if (items.length && /^[a-zA-Z]$/.test(key)) {
-			var lk = key.toLowerCase();
-			for (i = 1; i <= items.length; i++) {
-				var j = (sel + i) % items.length;
-				if (items[j].name.toLowerCase().charAt(0) == lk) {
-					move_to(j);
 					break;
 				}
 			}
@@ -3167,10 +3258,10 @@ function view_reader_inner(file, text)
 		var srch = search_anywhere_ready() ? [["^F", "Search"]] : [];
 		var tiers = [
 			[["Up/Dn", "Scroll"], ["PgUp/PgDn", "Page"], ["Home/End", "Top/Bottom"], ["N/P", "Next/Prev File"], ["/", "Find"],
-				["</>", "Match"]].concat(srch, [["Q", "Back"]]),
+				["</>", "Match"]].concat(srch, [["Esc", "Back"]]),
 			[["Up/Dn", "Scroll"], ["PgUp/PgDn", "Page"], ["Home/End", "Ends"], ["N/P", "File"], ["/", "Find"],
-				["</>", "Match"]].concat(srch, [["Q", "Back"]]),
-			[["Up/Dn", "Move"], ["PgUp/PgDn", "Page"], ["N/P", "File"], ["/", "Find"], ["</>", "Match"]].concat(srch, [["Q", "Back"]])
+				["</>", "Match"]].concat(srch, [["Esc", "Back"]]),
+			[["Up/Dn", "Move"], ["PgUp/PgDn", "Page"], ["N/P", "File"], ["/", "Find"], ["</>", "Match"]].concat(srch, [["Esc", "Back"]])
 		];
 		var help = tiers[2];
 		for (var ti = 0; ti < tiers.length; ti++) {
@@ -4492,7 +4583,9 @@ function view_file_inner(entry)
 			/* music_kbps in the library's own section overrides the one in the root (0 turns it off) */
 			var lo = CUR_LIB && CUR_LIB.options ? CUR_LIB.options : {};
 			var mk = lo.music_kbps !== undefined && Number(lo.music_kbps) >= 0 ? Number(lo.music_kbps) : opt.music_kbps;
-			music_player(mpl.list, mpl.index, mk, opt.ffmpeg);
+			/* so does albumart: yes or no there overrides the root's */
+			var art = lo.albumart !== undefined ? /^(1|yes|true|on)$/i.test(String(lo.albumart).replace(/^\s+|\s+$/g, "")) : ALBUMART;
+			music_player(mpl.list, mpl.index, mk, opt.ffmpeg, art);
 			return "";
 		}
 		if (TEXT_TYPES.indexOf(xt) >= 0)
@@ -4752,7 +4845,7 @@ function run_search(all, under)
 		];
 		var title = "Search" + (under ? " in " + under : "") + ": " + term + " (" + (found.total > items.length ? "first " + items.length + " of " + found.total : String(found.total)) + ")";
 		var help = function () {
-			return [["Enter", "Open"], ["Up/Dn", "Select"], ["Left/Right", "Scroll"], ["/", "New search"], ["Q", "Back"]];
+			return [["Enter", "Open"], ["Up/Dn", "Select"], ["Left/Right", "Scroll"], ["/", "New search"], ["Esc", "Back"]];
 		};
 		var sel = 0;
 		var again = false;
@@ -4866,7 +4959,7 @@ function browse_library_inner(lib, start)
 		var help = function () {
 			var h = [["Enter", "View"]].concat(has_images ? [["I", "Image"]] : [], [["Up/Dn", "Select"]],
 				scrollable ? [["Left/Right", "Scroll"]] : [], can_search ? [["/", "Search"]] : [],
-				option_help(), [["Q", "Back"]]);
+				option_help(), [["Esc", "Back"]]);
 			var w = 0;
 			for (var hi = 0; hi < h.length; hi++)
 				w += String(h[hi][0]).length + 1 + String(h[hi][1]).length + 1;
@@ -5050,7 +5143,7 @@ function main()
 	var can_search = libs.some(search_ready);
 	var help = function () {
 		var h = [["Enter", "Open"], ["Up/Dn", "Select"]].concat(scrollable ? [["Left/Right", "Scroll"]] : [], can_search ? [["/", "Search"]] : [],
-			option_help(), [["Q", "Quit"]]);
+			option_help(), [["Esc", "Quit"]]);
 		var w = 0;
 		for (var hi = 0; hi < h.length; hi++)
 			w += String(h[hi][0]).length + 1 + String(h[hi][1]).length + 1;

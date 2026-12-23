@@ -10,7 +10,7 @@
  *	  request;
  *	- every address, including each redirect, must pass the caller's allowed(url) test;
  *	- only GET and POST; a POST that is redirected is carried on as a GET with no body (as browsers do for
- *	  301, 302 and 303) and 307/308 are refused, so form data is never re-sent to a place the user didn't see;
+ *	  301, 302 and 303) and 307/308 are refused for a POST (a GET follows them), so form data is never re-sent to a place the user didn't see;
  *	- limits on the size of the answer and on the time taken;
  *	- no shell, no files named from the data: everything goes through Synchronet's own sockets;
  *	- the BBS's name (the "Via" header Synchronet's HTTPRequest would add) is not sent.
@@ -131,6 +131,10 @@ function http_cache_write(file, url, body)
  *	o.maxbytes	largest answer (default 1 MB)
  *	o.timeout	seconds for the whole thing (default 45)
  *	o.types		regular expression the answer's content type must match, if given
+ *	o.rewrite	function(url): the address to ask instead (checked by allowed first; for a site that Synchronet's TLS can't
+ *			talk to)
+ *	o.headers	extra request headers, as "Name: value" strings (a User-Agent here replaces the usual one).  They are
+ *			sent only to the host of o.url, never to another one a redirect leads to.
  * Returns { code, url (where it ended up), ctype, body } for a 200 answer, or { error: "reason" }. */
 function http_request(o)
 {
@@ -143,12 +147,24 @@ function http_request(o)
 		return { error: "Bad form data" };
 	if (ctype.length > 100 || /[^\x20-\x7e]/.test(ctype))
 		return { error: "Bad request" };
+	var extra = [];
+	for (var hi = 0; o.headers && hi < o.headers.length; hi++) {
+		if (!/^[A-Za-z][A-Za-z0-9-]*: [\x20-\x7e]{1,300}$/.test(o.headers[hi]))
+			return { error: "Bad request" };
+		extra.push(o.headers[hi]);
+	}
+	var first_host = String(cur).replace(/^[a-z]+:\/\/([^\/?#:]*).*$/i, "$1").toLowerCase();
 	load("http.js");
 	for (var hop = 0; hop < 6; hop++) {
 		if (!cur)
 			return { error: "That address can't be used" };
 		if (o.allowed && !o.allowed(cur))
 			return { error: "That address isn't allowed in this library" };
+		if (o.rewrite) {
+			cur = http_clean_url(o.rewrite(cur));
+			if (!cur)
+				return { error: "That address can't be used" };
+		}
 		var req = new HTTPRequest(undefined, undefined, undefined, 20);
 		req.follow_redirects = 0;
 		try {
@@ -157,6 +173,13 @@ function http_request(o)
 			else
 				req.SetupGet(cur);
 			req.request_headers = req.request_headers.filter(function (h) { return !/^Via:/i.test(h); });
+			if (extra.length && String(cur).replace(/^[a-z]+:\/\/([^\/?#:]*).*$/i, "$1").toLowerCase() == first_host) {
+				for (var xi = 0; xi < extra.length; xi++) {
+					var xname = extra[xi].replace(/:.*$/, "").toLowerCase();
+					req.request_headers = req.request_headers.filter(function (h) { return String(h).replace(/:.*$/, "").toLowerCase() != xname; });
+					req.request_headers.push(extra[xi]);
+				}
+			}
 			req.SendRequest();
 			req.ReadStatus();
 			req.ReadHeaders();
@@ -164,7 +187,7 @@ function http_request(o)
 			var hp = req.response_headers_parsed || {};
 			if (code >= 300 && code < 400) {
 				req.sock.close();
-				if (code == 307 || code == 308)
+				if ((code == 307 || code == 308) && method == "POST")
 					return { error: "The site wants the form sent again somewhere else" };
 				var loc = hp.location;
 				if (!loc || !loc.length)

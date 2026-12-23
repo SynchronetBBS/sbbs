@@ -72,7 +72,8 @@ USING THE MOUSE
 It works in any terminal that reports the mouse (SyncTERM does).
   Lists          click a row to select it; click the selected row to open it;
                  click in the scroll bar to jump to that part of the list;
-                 the wheel moves up and down; the right button goes back (Q).
+                 the wheel moves up and down; the right button goes back
+                 (Esc).
 
   Text reader    the wheel scrolls; the right button quits.
 
@@ -81,7 +82,7 @@ It works in any terminal that reports the mouse (SyncTERM does).
                  (or a form control on a web page) to follow it; the right
                  button quits.
 
-  Bottom line    every menu bar works as buttons: click Enter, Q, S, N/P,
+  Bottom line    every menu bar works as buttons: click Enter, Esc, S, N/P,
                  (C)ontents and so on to press that key.  Items that stand for
                  two keys, such as Up/Dn, PgUp/PgDn and Left/Right, press the
                  first key when you click the part before the slash and the
@@ -180,7 +181,7 @@ the cursor keys and presses Enter to open one.  If they are only allowed to
 see one library, they are dropped straight into it.
 
 Inside a library they see the files and, if you allow it, sub-directories.
-Enter opens a file, Q goes back up a level and the cursor goes back to the
+Enter opens a file, Esc goes back up a level and the cursor goes back to the
 item they were on, so they don't have to hunt for their place again.
 
 The mouse works too, for terminals that report it (SyncTERM does).  The
@@ -190,12 +191,13 @@ screen at a time; j and k scroll in small steps; scrolling on past the bottom
 or top of a page carries on to the next or previous page).  In the lists,
 clicking a row selects it, clicking the selected row opens it (so a "double
 click" is two clicks), clicking in the scroll bar jumps to that part of the
-list, and the right button goes back, like Q.  The right button also quits the
-text reader and the picture viewer.  The menu bar on the bottom line works as
-buttons everywhere: click Enter, Q, S, N/P and so on to press that key.  Items
-that stand for two keys, such as Up/Dn, PgUp/PgDn and Left/Right, send the
-first key when you click the part before the slash (Up) and the second for the
-part after it (Dn).  Elsewhere in the picture viewer only the wheel is used.
+list, and the right button goes back, like Esc.  The right button also quits
+the text reader and the picture viewer.  The menu bar on the bottom line works
+as buttons everywhere: click Enter, Esc, S, N/P and so on to press that key.
+Items that stand for two keys, such as Up/Dn, PgUp/PgDn and Left/Right, send
+the first key when you click the part before the slash (Up) and the second
+for the part after it (Dn).  Elsewhere in the picture viewer only the wheel
+is used.
 
 What happens when they open a file depends on what it is:
 
@@ -275,8 +277,8 @@ What happens when they open a file depends on what it is:
       .cbz   (and .cbr)  The comic stays in the list as one entry (with its
              size and date), and the directory it was extracted into is
              hidden.  Selecting the comic takes you straight to its pages, and
-             Q or the .. entry brings you back to the list with the cursor on
-             the comic.  This is like an EPUB, which is also a single entry
+             Esc or the .. entry brings you back to the list with the cursor
+             on the comic.  This is like an EPUB, which is also a single entry
              (EPUBs are unpacked into the cache, so they never leave a
              directory in your library at all).  If a library's exclude
              setting hides *.cbz, the directory is shown instead, so the pages
@@ -351,7 +353,7 @@ The keys, in any list:
 
   Enter                           open the item
 
-  Q or Esc                        go back up one level (like the .. entry);
+  Esc                             go back up one level (like the .. entry);
                                   from the top of a library, back to the list
                                   of libraries
 
@@ -363,12 +365,25 @@ The keys, in any list:
   I                               (online libraries only) show the picture
                                   of the ANSI file instead of the ANSI itself
 
-  digits and letters              jump to a library number, or to the next
-                                  file starting with that letter
+  digits                          jump to a library number
+  letters (type to find)          move to the next name that starts with
+                                  the letter; each letter after it makes
+                                  the start longer, so D goes to the next
+                                  D, then I to the next Di, then R to the
+                                  next Dir.  What is being looked for is
+                                  shown at the top right.  Backspace takes
+                                  a letter off; a pause of a second and a
+                                  half, or any other key, starts over.  A
+                                  letter that no name starts with does what
+                                  it did before: S and P change the
+                                  options.  (When names do start with
+                                  S, P or I, those letters find them.
+                                  Q is just a letter in the lists; Esc,
+                                  or a right click, goes back.)
 
 In the PDF and picture viewer the bottom line shows the keys that matter, with
-the key letter in yellow: (C)ontents, (</>) Page, (Q)uit and (H)elp (a single
-picture shows (N)ext/(P)rev File instead of the page keys).
+the key letter in yellow: (C)ontents, (</>) Page, (Esc) Quit and (H)elp (a
+single picture shows (N)ext/(P)rev File instead of the page keys).
 Press H (or ?) for a pop-up box that lists every key that applies to what you
 are looking at (grouped under headings when the screen is tall enough, and
 scrolled with Up and Down if it is too short).  Any other key closes it.
@@ -533,18 +548,17 @@ are one list of files, with the name, size and date of each, and a line
 under the list that says which library and folder the selected file is in
 and shows its description.  Names are never shortened: Left and Right scroll
 a long one sideways, as in the other lists.  Enter opens a file, N and P go
-to the next and previous file of the results, / starts another search, and Q
+to the next and previous file of the results, / starts another search, and Esc
 goes back.  If a result is an archive or disk image, Enter takes the user to
 its folder with the cursor on it.
 
-Search works from the viewers and the music player too, and searches the
-folder (and the folders under it) that the file was opened from; a file
-opened from the list of libraries searches all the libraries.  In the music player, and in a picture, PDF or
-other viewer with no text to find, / does it.  Where / already finds text
+Search works from the viewers too, and searches the folder (and the
+folders under it) that the file was opened from; a file opened from the list
+of libraries searches all the libraries.  In a picture, PDF or other viewer
+with no text to find, / does it.  Where / already finds text
 (a text file, a PDF, a web page) Ctrl-F does it.  What the user opens from
-the results is shown on top of the screen they came from, and Q goes back to
-it.  A song that was playing goes on if the search is cancelled and stops if
-a file is opened.
+the results is shown on top of the screen they came from, and Esc goes back
+to it.  The music player has no search.
 
 A library has no / key until the sysop has built its index.  The index is
 made by univiewer_index.js, which is run from jsexec, and run again now and
@@ -986,8 +1000,10 @@ plays it, using the audio support in SyncTERM.  It needs nothing but
 Synchronet: the BBS reads the file's tags and length itself and sends the
 file to the terminal, which decodes and plays it.  Terminals that can't play
 audio are told so.  MP3 also needs libsndfile 1.1 or later on the user's
-computer.  Titles and artists are shown for MP3, Ogg, Opus, FLAC and AIFF
-files that have them.  VOC and 8SVX files are played the same way.
+computer.  The player shows the title, artist, album and year of a song if
+its file has them: ID3 tags (v1 and v2) in MP3, Vorbis comments in Ogg,
+Opus and FLAC, and the INFO list in WAV (AIFF files have a title and artist
+only, AU files none).  VOC and 8SVX files are played the same way.
 
 A library with an include= line (see settings-example.ini) lists only the
 files that match it, so add the new types to it to see them, for example
@@ -1011,6 +1027,54 @@ the same whether the terminal or the BBS plays the song.  The words keep
 time with the player's own clock, so they can be a fraction of a second off.
 The @T lines of a .kar file give the title and artist.
 
+ALBUM ART: with albumart = yes in settings.ini (or in a [library:...]
+section, which overrides it) the player shows the cover of the album that a
+song is from, at the bottom right (the words are to its left).  It is a Sixel
+picture, so it needs SyncTERM or another terminal with Sixel.  MIDI files,
+modules and the like never get one.  The cover is found, in this order:
+  1. In the song's file itself, if it has one (an ID3 picture in an MP3, a
+     picture in a FLAC, Ogg or Opus file).  This is instant and needs no
+     Internet.
+  2. From the Cover Art Archive (coverartarchive.org, which keeps its
+     pictures at archive.org) if the file's tags hold MusicBrainz's album
+     id, as files tagged with MusicBrainz Picard do.
+  3. By a search at Deezer (deezer.com) for the artist and album, or the
+     artist and title if there is no album, and then at iTunes (apple.com)
+     if Deezer doesn't have it.  Each answers in a fraction of a second.  A
+     result is used only if it is by the same artist and has the same album
+     name, so a wrong cover is never shown.
+Only the last two need the BBS to reach the Internet.  The cover from the
+Internet is kept in .cache/albumart/, so each album is asked about once (an
+album nobody has a cover for is remembered for up to a week).  If no cover is
+found the player just goes on without one.  The artist and album names of
+the songs that users play are sent to Deezer, iTunes or the Cover Art
+Archive when a cover is looked for.
+
+No account or key is needed for any of these.  (MusicBrainz's own web
+service, which can search for albums, is not used: it limits how fast one
+address may ask and often answers 503 to a BBS.)  The sites ask each program
+to say who it is in its User-Agent, so set albumart_contact in settings.ini
+to an e-mail address or a web address for yours; if you leave it out, the
+BBS's Internet address is sent.  Nothing else about the BBS or its users is.
+These are free services meant for showing a cover beside a song, which is
+all this does; a business that wants more should read their terms.
+
+A text screen such as 640x400 is shown 4:3, which makes its pixels taller
+than they are wide, so a Sixel picture drawn at its real size looks stretched
+up and down.  The player works out the shape of a pixel from the size of the
+screen and draws the cover with fewer rows to make up for it.  If covers
+still look too tall or too wide, set albumart_aspect in settings.ini (the
+height of a pixel divided by its width: 1.2 for the 640x400 case, 1 for
+square pixels) and adjust it until they look right.
+
+The pictures are limited so that they can't fill the disk:
+  albumart_cache_mb=20   the most they may take up (0 = no limit); when there
+                         are more, the ones used least recently are deleted
+  albumart_days=90       the longest they are kept (0 = for ever); a "no
+                         cover found" answer is kept for 7 days at most
+These are separate from cache_max_mb and cache_max_days, which leave
+.cache/albumart/ alone.
+
 If the player is slow to start, create an empty file named trace.on in
 .cache/music/, play a song, and look at .cache/music/trace.log, which lists
 the time of each step (including how long the terminal took to answer).
@@ -1030,7 +1094,7 @@ ADPCM) WAV file, mono.  No outside program is needed.
 
 Making the sound takes a while the first time, roughly a second for each 10
 to 20 seconds of music, more for modules with many channels; the bottom line
-shows how far it is and Q cancels.  The result is kept in .cache/music/ like
+shows how far it is and Esc cancels.  The result is kept in .cache/music/ like
 the smaller copies below (about 11 KB for each second of music).  Songs are
 cut off at 10 minutes, and one that loops for ever is played once through.
 These files are recognized by what is in them, so a text file that happens to
@@ -1047,8 +1111,7 @@ time, a volume bar and a menu on the bottom line:
   Up/Down Volume (+ and - too); M mutes
   A       Autoplay on or off: with it on, the next song starts when one
           ends.  It is off to begin with.
-  /       Search the libraries (Ctrl-F too), if they have an index
-  Q       Quit (Ctrl-C and a right click do too)
+  Esc     Quit (Q, Ctrl-C and a right click do too)
 
 Every item on the bottom line, the buttons and the volume bar can be clicked.
 
@@ -1421,7 +1484,7 @@ Version 2.6		21 Dec 2026	MIDI files and modules are sent
 					so the terminal isn't asked.
 					Karaoke words are shown.
 					Search works from the viewers
-					and the player (/ or Ctrl-F).
+					(/ or Ctrl-F).
 					In a folder, search finds only
 					what is in that folder and below.
 					All the menu lines are drawn the
@@ -1429,3 +1492,29 @@ Version 2.6		21 Dec 2026	MIDI files and modules are sent
 					A song in a folder of thousands
 					starts at once.  MIDI files with
 					SysEx messages are timed right.
+
+Version 2.7		22 Dec 2026	albumart=yes shows the album cover
+					in the music player: the one in the
+					file, or one found at the Cover Art
+					Archive, Deezer or iTunes.
+					albumart_cache_mb,
+					albumart_days and albumart_contact.
+					The player shows the album and year
+					tags and has no search (Right
+					arrow was starting one).
+					Covers are drawn in proportion on
+					screens with tall pixels (see
+					albumart_aspect).
+					In the lists, typing finds a name
+					letter by letter (D, then I, then
+					R finds Dir).
+					Esc is now the key to go back or
+					quit on every screen and in the
+					menu bars (Q no longer quits a
+					list, so names can start with Q).
+					The player sends each song to the
+					terminal every time, into one
+					slot, instead of relying on the
+					terminal's cache.
+					The bottom bar is blue to the last
+					column without scrolling the screen.

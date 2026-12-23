@@ -1660,9 +1660,16 @@
   `console.midi` / `MIDI` ARS check, so the terminal isn't queried), with
   a JavaScript synthesizer as the fallback for other terminals; `.voc`
   and `.8svx` sounds play too. Karaoke words (`.kar`, MIDI Lyric events)
-  follow the song. The viewer menus all use one `(Q)uit` style, `/` or
-  `Ctrl-F` searches the libraries from the viewers and the player, and a
-  search started in a folder looks only in that folder and below
+  follow the song. The viewer menus all use one style, `/` or `Ctrl-F`
+  searches the libraries from the viewers, and a search started in a
+  folder looks only in that folder and below. `Esc` goes back or quits on
+  every screen, and typing in a list finds a name letter by letter
+- Universal Viewer's music player can show album covers (`albumart = yes`
+  in `settings.ini`, or per library): the picture in the file's tags, or
+  one from the Cover Art Archive, Deezer or iTunes (no key needed), drawn
+  as a sixel image in proportion for the terminal's pixel shape and kept
+  in a cache with a size limit and an expiry time. The player also shows
+  the title, artist, album and year tags, and has no search
 - New: **Avatar Chat** — avatar-first conversations with
   optional ANSI-art send/view and MOTD support
 - New: `typemd.js` and `load/md2asc.js` — Markdown viewer that
