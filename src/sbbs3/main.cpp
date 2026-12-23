@@ -4774,6 +4774,21 @@ const char* js_ver(void)
 #endif
 }
 
+const char* crypto_ver(void)
+{
+	static char str[256];
+
+	return crypto_lib_version(str, sizeof str);
+}
+
+// Returns "" when built without SSH support
+const char* ssh_ver(void)
+{
+	static char str[256];
+
+	return ssh_lib_version(str, sizeof str);
+}
+
 /* Returns char string of version and revision */
 const char* bbs_ver(void)
 {

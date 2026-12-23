@@ -335,6 +335,8 @@ extern "C" {
 DLLEXPORT void          bbs_thread(void* arg);
 DLLEXPORT void          bbs_terminate(void);
 DLLEXPORT const char*   js_ver(void);
+DLLEXPORT const char*   crypto_ver(void);
+DLLEXPORT const char*   ssh_ver(void);
 DLLEXPORT const char*   bbs_ver(void);
 DLLEXPORT int           bbs_ver_num(void);
 

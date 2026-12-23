@@ -109,7 +109,11 @@ void __fastcall TAboutBoxForm::FormShow(TObject *Sender)
         + CopyRight);
     Credits->Lines->Add(AnsiString(js_ver())
         + " (c) 1998 Netscape Communications Corp.");
-
+    Credits->Lines->Add("xptls with " + AnsiString(crypto_ver())
+        + " Copyright Rob Swindell");
+    if(*ssh_ver())
+        Credits->Lines->Add(AnsiString(ssh_ver())
+            + " Copyright Stephen Hurd");
 }
 //---------------------------------------------------------------------------
 void __fastcall TAboutBoxForm::WebPageLabelClick(TObject *Sender)
