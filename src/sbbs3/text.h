@@ -1056,6 +1056,7 @@ enum text {
 	,BatchFlagPromptHdr
 	,DeletedUserName
 	,SysopNotified
+	,InputAcceptedSound
 
 	,TOTAL_TEXT
 };

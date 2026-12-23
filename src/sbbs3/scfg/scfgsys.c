@@ -2788,6 +2788,10 @@ void sys_cfg(void)
 								"The sounds are the `LightbarMoveSound`, `LightbarHoverSound`,\n"
 								"`LightbarChooseSound` and `LightbarHotKeySound` text strings, which play\n"
 								"files in `text/sound` and can be changed in `ctrl/text.ini`.\n"
+								"\n"
+								"The `InputAcceptedSound` text string, empty by default, is played the same\n"
+								"way when the user ends a line of input with `Enter` (not in the message\n"
+								"editor).\n"
 							;
 							i = uifc.list(WIN_MID | WIN_SAV, 0, 10, 0, &i, 0
 							              , "Terminal Lightbar Sounds", uifcYesNoOpts);

@@ -1046,8 +1046,9 @@ var LogonQuestionsHdr=1036;
 var BatchFlagPromptHdr=1037;
 var DeletedUserName=1038;
 var SysopNotified=1039;
+var InputAcceptedSound=1040;
 
-var TOTAL_TEXT=1039;
+var TOTAL_TEXT=1040;
 
 /* Former names of renamed strings */
 var NScanPmQ=406;

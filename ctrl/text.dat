@@ -1260,3 +1260,4 @@
 "\1?"                                                                      1037 BatchFlagPromptHdr
 "DELETED USER"                                                             1038 DeletedUserName
 "\r\nThe sysop has been notified.\r\n"                                     1039 SysopNotified
+""                                                                         1040 InputAcceptedSound

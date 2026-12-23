@@ -135,7 +135,7 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 	size_t i, l, x, z;    /* i=current position, l=length (both byte-offsets) */
 	/* x&z=misc */
 	char   str1[256], str2[256], undo[256];
-	uchar  ch;
+	uchar  ch = 0;
 	uint   atr;
 	int    hidx = -1;
 	int    org_lbuflen = term->lbuflen;
@@ -717,6 +717,9 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 		l = 0;
 	if (mode & K_LINE && !(mode & K_NOECHO))
 		attr(LIGHTGRAY);
+	// Input ended with Enter (or Tab, where Tab ends input), except in the message editor
+	if ((ch == CR || ch == TAB) && online && !(sys_status & SS_ABORT) && !(mode & K_MSG))
+		lightbar_sound(InputAcceptedSound);
 	if (!(mode & (K_NOCRLF | K_NOECHO))) {
 		if (!(mode & K_MSG && sys_status & SS_ABORT)) {
 			term->newline();

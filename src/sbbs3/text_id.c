@@ -1040,4 +1040,5 @@ const char* const text_id[]={
 	,"BatchFlagPromptHdr"
 	,"DeletedUserName"
 	,"SysopNotified"
+	,"InputAcceptedSound"
 };
