@@ -635,7 +635,7 @@ function ChoiceScrollbox_DoInputLoop(pDrawBorder)
 					// Select the bottommost item, and display it highlighted.
 					this.chosenTextItemIndex = retObj.selectedIndex = this.bottomItemIndex;
 					curpos.x = this.dimensions.topLeftX+1;
-					curpos.y = this.dimensions.bottomRightY-1;
+					curpos.y = this.dimensions.topLeftY + 1 + (this.bottomItemIndex - this.topItemIndex);
 					console.gotoxy(curpos);
 					printf(this.listIemHighlightFormatStr, this.txtItemList[retObj.selectedIndex].substr(0, this.maxItemWidth));
 					console.gotoxy(curpos); // Move the cursor into place where it should be
@@ -773,7 +773,7 @@ function ChoiceScrollbox_DoInputLoop(pDrawBorder)
 					// Select the bottommost item, and display it highlighted.
 					this.chosenTextItemIndex = retObj.selectedIndex = this.bottomItemIndex;
 					curpos.x = this.dimensions.topLeftX+1;
-					curpos.y = this.dimensions.bottomRightY-1;
+					curpos.y = this.dimensions.topLeftY + 1 + (this.bottomItemIndex - this.topItemIndex);
 					console.gotoxy(curpos);
 					printf(this.listIemHighlightFormatStr, this.txtItemList[retObj.selectedIndex].substr(0, this.maxItemWidth));
 					console.gotoxy(curpos); // Move the cursor into place where it should be
