@@ -31,8 +31,10 @@ option and SSH are enabled. Disable the option when the old client is retired.
 
 The server adds `diffie-hellman-group14-sha1`, `ssh-rsa` host signatures
 and `hmac-sha1` after the modern algorithms. It uses the existing RSA
-host key and fingerprint. User authentication is unchanged. Clients can
-use password authentication if they lack a supported user signature algorithm.
+host key and fingerprint. The server also accepts a client identification
+line ending in LF alone and treats it as CRLF during version exchange.
+User authentication is unchanged. Clients that lack a supported user
+signature algorithm can use password authentication.
 
 `NO_SSH_GROUP14` and `SSH_PQ_KEX_ONLY` each exclude the legacy key exchange.
 `NO_SSH_HMAC` excludes all HMACs and requires AES-256-GCM.

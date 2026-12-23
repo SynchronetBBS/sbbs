@@ -1084,7 +1084,8 @@ static void ssh_srvr_cfg(bbs_startup_t* startup)
 			"Clients that require AES-CTR with HMAC will be unable to connect.\n"
 			"\n"
 			"`Allow Legacy SHA-1` offers diffie-hellman-group14-sha1, ssh-rsa host\n"
-			"signatures and hmac-sha1 to all clients. Leave this off unless needed\n"
+			"signatures and hmac-sha1 to all clients. It also accepts LF-only\n"
+			"client identification lines. Leave this off unless needed\n"
 			"for an old client. The KEX and HMAC restrictions above still apply.\n"
 		;
 		switch (uifc.list(WIN_ACT | WIN_ESC | WIN_MID | WIN_SAV, 0, 0, 0, &cur, &bar

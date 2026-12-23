@@ -62,7 +62,8 @@ bool sbbs_t::init_ssh()
 	ssh = new(std::nothrow) ssh_node;
 	if (!ssh)
 		return false;
-	ssh->transport = terminal_ssh_create(client_socket, startup->ssh_connect_timeout);
+	const bool legacy = (startup->options & BBS_OPT_SSH_LEGACY_SHA1) != 0;
+	ssh->transport = terminal_ssh_create(client_socket, startup->ssh_connect_timeout, legacy);
 	if (!ssh->transport)
 		return false;
 	ssh->session = terminal_ssh_session(ssh->transport);
@@ -76,7 +77,6 @@ bool sbbs_t::init_ssh()
 		log_status = dssh_session_set_log_level(ssh->session, level);
 	if (log_status != 0)
 		lprintf(LOG_WARNING, "Cannot configure SSH diagnostics: %s", dssh_strerror(log_status));
-	const bool legacy = (startup->options & BBS_OPT_SSH_LEGACY_SHA1) != 0;
 	if (!legacy || (startup->options & (BBS_OPT_NO_SSH_GROUP14 | BBS_OPT_SSH_PQ_KEX_ONLY))) {
 		const char *kex[6];
 		size_t count = 0;
@@ -298,7 +298,8 @@ bool sbbs_t::answer_ssh()
 		status = dssh_session_start(ssh->session);
 	}
 	if (status) {
-		lprintf(MAX(LOG_NOTICE, startup->ssh_error_level), "SSH session establishment failed: %s", dssh_strerror(status));
+		lprintf(MAX(LOG_NOTICE, startup->ssh_error_level), "SSH session establishment failed: %s",
+		    terminal_ssh_strerror(ssh->transport, status));
 		return false;
 	}
 	ssh->account = useron.number;

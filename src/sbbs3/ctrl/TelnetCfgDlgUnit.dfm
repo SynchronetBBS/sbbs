@@ -476,7 +476,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
         Top = 12
         Width = 94
         Height = 19
-        Hint = 'Allow SHA-1 key exchange, host signatures and HMAC for old clients'
+        Hint = 'Allow SHA-1 key exchange, host signatures, HMAC and LF-only identification lines'
         Caption = 'Legacy SHA-1'
         ParentShowHint = False
         ShowHint = True

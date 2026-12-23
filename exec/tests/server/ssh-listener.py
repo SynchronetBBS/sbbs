@@ -139,6 +139,21 @@ def sftp_version(command, env=None, login_timeout=10, after_version=None):
                 process.kill()
 
 
+def check_identification(process, log, port, line, error=None):
+    offset = log.stat().st_size
+    with socket.create_connection(('127.0.0.1', port), timeout=10) as client, client.makefile('rb') as stream:
+        banner = stream.readline(256)
+        assert banner.startswith(b'SSH-2.0-Synchronet') and banner.endswith(b'\r\n'), banner
+        client.sendall(line)
+        if error:
+            wait_log(process, log, error, offset)
+        else:
+            # The server sends SSH_MSG_KEXINIT only after accepting the identification.
+            header = stream.read(6)
+            assert header[5:] == b'\x14', header
+    wait_node_idle(process, log, offset)
+
+
 def legacy_transport(root, sbbs, port, command, sftp):
     # Pin the RSA identity learned with RSA-SHA2. Force each old method
     # separately to catch accidental exposure even if another is disabled.
@@ -206,12 +221,10 @@ def exercise(root, sbbs, port):
                 banner.extend(chunk)
             wait_log(process, log, 'Attaching to Node 1', offset)
         wait_node_idle(process, log, offset)
-        offset = log.stat().st_size
-        with socket.create_connection(('127.0.0.1', port), timeout=10) as client:
-            assert client.makefile('rb').readline(256).startswith(b'SSH-2.0-Synchronet')
-            client.sendall(b'SSH-2.0-OpenSSH-keyscan\r\n')
-            wait_log(process, log, 'peer software version contains a prohibited hyphen', offset)
-        wait_node_idle(process, log, offset)
+        check_identification(process, log, port, b'SSH-2.0-OpenSSH-keyscan\r\n',
+                             'peer software version contains a prohibited hyphen')
+        check_identification(process, log, port, b'SSH-2.0-OldClient\n',
+                             'bare LF in a peer identification or preamble line')
 
         assert archive.read_bytes() == LEGACY.read_bytes()
         assert not (ctrl / 'cryptlib.key').exists()
@@ -359,6 +372,15 @@ def exercise(root, sbbs, port):
                 wait_node_idle(process, log, offset)
 
     with listener(root, sbbs, port, ssh_options='NO_SSH_HMAC | SSH_LEGACY_SHA1') as (process, log):
+        # Line handling depends only on SSH_LEGACY_SHA1, even when HMAC is disabled.
+        check_identification(process, log, port, b'SSH-2.0-OldClient\n')
+        check_identification(process, log, port, b'SSH-2.0-OldClient\rX\n',
+                             'CR not followed by LF in a peer identification or preamble line')
+        # The 255-byte limit includes the normalized CRLF.
+        check_identification(process, log, port, b'SSH-2.0-' + b'x' * 245 + b'\n')
+        check_identification(process, log, port, b'SSH-2.0-' + b'x' * 246 + b'\n',
+                             'peer identification exceeds 255 bytes including CRLF')
+
         trace = root / 'gcm-client.log'
         command = new_client + auth + ['-oStrictHostKeyChecking=yes']
         offset = log.stat().st_size

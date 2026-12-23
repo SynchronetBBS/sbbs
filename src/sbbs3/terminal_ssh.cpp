@@ -22,6 +22,8 @@ extern "C" int lprintf(int level, const char *fmt, ...);
 struct terminal_ssh_transport {
 	SOCKET socket = INVALID_SOCKET;
 	dssh_session session = nullptr;
+	bool allow_bare_lf = false;
+	const char *line_error = nullptr;
 	std::atomic<uint64_t> deadline{0};
 	std::atomic<uint64_t> expired_deadline{0};
 };
@@ -59,6 +61,39 @@ static int send_bytes(uint8_t *buf, size_t len, dssh_session session, void *data
 static int receive_bytes(uint8_t *buf, size_t len, dssh_session session, void *data)
 {
 	return transfer(buf, len, session, static_cast<terminal_ssh_transport *>(data), false);
+}
+
+// Only the version exchange is line-oriented. Leave any following packet bytes on the socket.
+static int receive_line(uint8_t *buf, size_t capacity, size_t *received, dssh_session session, void *data)
+{
+	auto transport = static_cast<terminal_ssh_transport *>(data);
+	size_t used = 0;
+	while (used < capacity) {
+		uint8_t ch;
+		int status = receive_bytes(&ch, 1, session, data);
+		if (status != 0)
+			return status;
+		const bool after_cr = used && buf[used - 1] == '\r';
+		if (after_cr && ch != '\n') {
+			transport->line_error = "CR not followed by LF in a peer identification or preamble line";
+			return DSSH_ERROR_PARSE;
+		}
+		if (ch == '\n' && !after_cr) {
+			if (!transport->allow_bare_lf) {
+				transport->line_error = "bare LF in a peer identification or preamble line";
+				return DSSH_ERROR_PARSE;
+			}
+			if (capacity - used < 2)
+				return DSSH_ERROR_TOOLONG;
+			buf[used++] = '\r';
+		}
+		buf[used++] = ch;
+		if (ch == '\n') {
+			*received = used;
+			return 0;
+		}
+	}
+	return DSSH_ERROR_TOOLONG;
 }
 
 static int key_password(void *data, void *out, size_t capacity, size_t *len)
@@ -173,7 +208,7 @@ unsigned terminal_ssh_configure(scfg_t *cfg)
 	if (*loaded_dir)
 		return strcmp(cfg->ctrl_dir, loaded_dir) == 0 ? loaded_bits : 0;
 	static const bool registered = dssh_transport_set_version("Synchronet", nullptr) == 0
-	    && dssh_transport_set_callbacks(send_bytes, receive_bytes, nullptr, nullptr) == 0
+	    && dssh_transport_set_callbacks(send_bytes, receive_bytes, receive_line, nullptr) == 0
 	    && dssh_register_mlkem768x25519_sha256() == 0 && dssh_register_sntrup761x25519_sha512() == 0
 	    && dssh_register_curve25519_sha256() == 0 && dssh_register_dh_group14_sha256() == 0
 	    && dssh_register_ssh_ed25519() == 0
@@ -233,11 +268,12 @@ static void terminate_transport(dssh_session, void *data)
 	shutdown(transport->socket, SHUT_RDWR);
 }
 
-terminal_ssh_transport_t terminal_ssh_create(SOCKET sock, unsigned timeout_seconds)
+terminal_ssh_transport_t terminal_ssh_create(SOCKET sock, unsigned timeout_seconds, bool allow_bare_lf)
 {
 	auto transport = new(std::nothrow) terminal_ssh_transport;
 	if (!transport)
 		return nullptr;
+	transport->allow_bare_lf = allow_bare_lf;
 	transport->socket = socket_duplicate(sock);
 	ulong nonblocking = 1;
 	if (transport->socket != INVALID_SOCKET && ioctlsocket(transport->socket, FIONBIO, &nonblocking) == 0) {
@@ -257,6 +293,11 @@ terminal_ssh_transport_t terminal_ssh_create(SOCKET sock, unsigned timeout_secon
 dssh_session terminal_ssh_session(terminal_ssh_transport_t transport)
 {
 	return transport->session;
+}
+
+const char *terminal_ssh_strerror(terminal_ssh_transport_t transport, int status)
+{
+	return transport->line_error ? transport->line_error : dssh_strerror(status);
 }
 
 void terminal_ssh_set_deadline(terminal_ssh_transport_t transport, uint64_t deadline)
