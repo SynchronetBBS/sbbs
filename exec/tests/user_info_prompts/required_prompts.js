@@ -1,6 +1,6 @@
 // user_info_prompts.js: an empty name, location, zip code or gender says an
-// answer is required, and an incomplete birthday says what's expected,
-// before offering the new user the cancel question
+// answer is required before offering the new user the cancel question; an
+// incomplete birthday says what's expected and asks again
 
 require("sbbsdefs.js", "UQ_NOCOMMAS");
 
@@ -76,11 +76,11 @@ check("empty location, comma required: message", r.messages, ["Comma required"])
 check("empty location, comma required: cancel question", r.continue_asked, 1);
 
 r = run("get_birthdate", "birthdate", ["", "01/02", "01/02/1990"]);
-check("incomplete birthday: messages", r.messages, [
-	"Please enter your complete birthday (MM/DD/YYYY)",
+check("empty, then incomplete birthday: messages", r.messages, [
+	"An answer is required.",
 	"Please enter your complete birthday (MM/DD/YYYY)"]);
-check("incomplete birthday: cancel question each time", r.continue_asked, 2);
-check("incomplete birthday: then stored", r.value, "01/02/1990");
+check("empty, then incomplete birthday: cancel question only when empty", r.continue_asked, 1);
+check("empty, then incomplete birthday: then stored", r.value, "01/02/1990");
 
 r = run("get_zipcode", "zipcode", ["", "12345"]);
 check("empty zip code: message", r.messages, ["An answer is required."]);

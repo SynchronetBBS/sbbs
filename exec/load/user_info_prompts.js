@@ -689,6 +689,21 @@ function get_gender(user)
 	}
 }
 
+// The birthday question: one that names the year (or month and year) when
+// that is all the system asks for, else the EnterYourBirthday text
+function birthdate_question()
+{
+	var q;
+	if (system.birthdate_precision == "year")
+		q = gettext("Enter your birth year", "user_birth_year");
+	else if (system.birthdate_precision == "month")
+		q = gettext("Enter your birth month and year", "user_birth_month");
+	else
+		return format(bbs.text(bbs.text.EnterYourBirthday), system.birthdate_format);
+	return "\x01_\x01b\x01h[\x01c@CHECKMARK@\x01b] \x01y" + q
+		+ " (" + system.birthdate_format + ")\x01\\: \x01w";
+}
+
 function get_birthdate(user)
 {
 	if (!user)
@@ -696,7 +711,7 @@ function get_birthdate(user)
 	if (!bbs.text(bbs.text.EnterYourBirthday))
 		return;
 	while (bbs.online) {
-		console.putmsg(question(format(bbs.text(bbs.text.EnterYourBirthday), system.birthdate_format), UQ_BIRTH), P_SAVEATR);
+		console.putmsg(question(birthdate_question(), UQ_BIRTH), P_SAVEATR);
 		var prefill = "";
 		if (user.birthdate) {
 			if (system.birthdate_precision !== undefined)
@@ -709,20 +724,35 @@ function get_birthdate(user)
 			ask_to_cancel(answer_required(UQ_BIRTH));
 			continue;
 		}
-		if (!birthdate.replace(/[^0-9]/g, "") && optional(UQ_BIRTH)) {
-			user.birthdate = "";
-			break;
+		if (!birthdate.replace(/[^0-9]/g, "")) {
+			if (optional(UQ_BIRTH)) {
+				user.birthdate = "";
+				break;
+			}
+			ask_to_cancel(answer_required(UQ_BIRTH));
+			continue;
 		}
+		// A date that is incomplete or not acceptable says what's expected
+		// and asks again
 		if (birthdate.length != system.birthdate_template.length) {
-			ask_to_cancel(format(gettext("Please enter your complete birthday (%s)", "incomplete_user_birth")
-				, system.birthdate_format));
+			var incomplete;
+			if (system.birthdate_precision == "year")
+				incomplete = gettext("Please enter your complete birth year (%s)", "incomplete_user_birth_year");
+			else if (system.birthdate_precision == "month")
+				incomplete = gettext("Please enter your complete birth month and year (%s)", "incomplete_user_birth_month");
+			else
+				incomplete = gettext("Please enter your complete birthday (%s)", "incomplete_user_birth");
+			console.print(format(incomplete, system.birthdate_format), P_WORDWRAP);
+			console.cond_newline();
 			continue;
 		}
 		if (typeof system.check_birthdate != "function" || system.check_birthdate(birthdate, system.birthdate_precision)) {
 			user.birthdate = birthdate;
 			break;
 		}
-		ask_to_cancel(gettext("Sorry, that birthdate is not acceptable", "bad_user_birth"));
+		console.print(format(gettext("Sorry, that birthdate is not acceptable (%s)", "bad_user_birth")
+			, system.birthdate_format), P_WORDWRAP);
+		console.cond_newline();
 	}
 }
 

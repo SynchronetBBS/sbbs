@@ -25,7 +25,7 @@ var formats = {
 // the given precision; 'typed' answers the prompts in turn
 function prompts_for(precision, typed, optional)
 {
-	var r = { messages: [], continue_asked: 0, prefill: [] };
+	var r = { messages: [], prompts: [], continue_asked: 0, prefill: [] };
 	typed = typed ? typed.slice() : [];
 	var text = function () { return "Prompt (%s): "; };
 	text.EnterYourBirthday = 2;
@@ -44,12 +44,16 @@ function prompts_for(precision, typed, optional)
 		},
 		console: {
 			aborted: false,
-			putmsg: function () {},
+			putmsg: function (msg) { r.prompts.push(msg); },
 			gettemplate: function (tmplt, prefill) {
 				r.prefill.push(prefill);
 				var s = next();
 				if (s === null)
 					scope.bbs.online = false;
+				if (s === "^C") {
+					scope.console.aborted = true;
+					s = "";
+				}
 				return s || "";
 			},
 			print: function (msg) { r.messages.push(msg.replace(/\r\n$/, "")); },
@@ -92,8 +96,47 @@ check("year only, optional, blank: stored", r.value, "");
 check("year only, optional, blank: no cancel question", r.continue_asked, 0);
 
 r = ask("month", "", ["1987", "04/1987"]);
-check("year and month, typed a year: message", r.messages, ["Please enter your complete birthday (MM/YYYY)"]);
+check("year and month, typed a year: message", r.messages, ["Please enter your complete birth month and year (MM/YYYY)"]);
 check("year and month, then stored", r.value, "04/1987");
+
+// The question names what is asked for at each precision
+function prompt_text(precision)
+{
+	var r = ask(precision, "", [formats[precision].format.replace(/[A-Z]/g, "1")]);
+	return r.prompts[0].replace(/\x01./g, "");
+}
+check("year only: question", prompt_text("year"), "[@CHECKMARK@] Enter your birth year (YYYY): ");
+check("year and month: question", prompt_text("month"),
+	"[@CHECKMARK@] Enter your birth month and year (MM/YYYY): ");
+check("full: question", prompt_text("full"), "Prompt (MM/DD/YYYY): ");
+
+// A date that is not acceptable says what's expected and asks again,
+// without the cancel question
+r = ask("year", "", ["0412", "1987"]);
+check("year only, typed 0412: message", r.messages, ["Sorry, that birthdate is not acceptable (YYYY)"]);
+check("year only, typed 0412: no cancel question", r.continue_asked, 0);
+check("year only, typed 0412: then stored", r.value, "1987");
+
+r = ask("month", "", ["1987", "04/1987"]);
+check("year and month, typed a year: no cancel question", r.continue_asked, 0);
+
+r = ask("year", "", ["198", "1987"]);
+check("year only, typed 198: message", r.messages, ["Please enter your complete birth year (YYYY)"]);
+check("year only, typed 198: no cancel question", r.continue_asked, 0);
+
+r = ask("full", "", ["04/12", "04/12/1987"]);
+check("full, typed 04/12: message", r.messages, ["Please enter your complete birthday (MM/DD/YYYY)"]);
+
+// No answer to the required question says so and offers the cancel question
+r = ask("year", "", ["", "1987"]);
+check("year only, required, blank: message", r.messages, ["An answer is required."]);
+check("year only, required, blank: cancel question", r.continue_asked, 1);
+check("year only, required, blank: then stored", r.value, "1987");
+
+// Ctrl-C still offers the cancel question
+r = ask("year", "", ["^C", "1987"]);
+check("year only, Ctrl-C: cancel question", r.continue_asked, 1);
+check("year only, Ctrl-C: then stored", r.value, "1987");
 
 function needs(precision, stored, optional)
 {
