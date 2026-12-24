@@ -783,6 +783,179 @@ class MailerTest(unittest.TestCase):
         self.assertFalse(packet.with_suffix(".bsy").exists())
         self.assertIn("failed_callouts = 1", (self.caller / "data/binkstats.ini").read_text())
 
+    @unittest.skipUnless(os.environ.get("BINKD"), "requires a local binkd executable")
+    def test_binkd_nr(self):
+        # Use inetd mode so the reference mailer only sees a private loopback
+        # socket. Transfer in both directions and require NR on the wire.
+        answer = self.answer
+        cfg = answer / "ctrl/binkd.conf"
+        (answer / "partial").mkdir()
+        cfg.write_text(
+            f"domain fidonet {answer}/out 1\naddress 1:999/2@fidonet\n"
+            "sysname Reference\nsysop Operator\nlocation Loopback\nnodeinfo 115200,TCP,BINKP\n"
+            f"inbound {answer}/secure\ninbound-nonsecure {answer}/in\n"
+            f"temp-inbound {answer}/partial\nlog {answer}/data/binkd.log\n"
+            "loglevel 10\nconlog 5\nnode 1:999/1@fidonet -nr - shared\n")
+        payload = bytes(range(256)) * 300
+        for home, dest, name, data in ((self.caller, 2, "forward.bin", payload),
+                                      (answer, 1, "reverse.bin", payload[::-1])):
+            path = home / name
+            path.write_bytes(data)
+            (home / f"out/03e7000{dest}.flo").write_text(f"^{path}\n")
+        with socket.socket() as server:
+            server.bind(("127.0.0.1", 0))
+            server.listen()
+            server.settimeout(6)
+            self.nodelist(f"IBN:{server.getsockname()[1]}", "SessionPwd=shared")
+            with subprocess.Popen([JSEXEC, "binkit.js", "-l", "1:999/2"],
+                                  **self.runtime(self.caller)) as client:
+                try:
+                    with server.accept()[0] as conn:
+                        ref = subprocess.run([os.environ["BINKD"], "-i", str(cfg)],
+                                             cwd=cfg.parent, stdin=conn, stdout=conn,
+                                             stderr=subprocess.PIPE, timeout=12)
+                    output = client.communicate(timeout=8)[0]
+                finally:
+                    if client.poll() is None:
+                        client.kill()
+                        client.communicate()
+        self.assertEqual(ref.returncode, 0, (ref.stderr, output))
+        log = (answer / "data/binkd.log").read_text(errors="replace")
+        self.assertEqual(client.returncode, 0, output)
+        self.assertEqual((answer / "secure/forward.bin").read_bytes(), payload)
+        self.assertEqual((self.caller / "secure/reverse.bin").read_bytes(), payload[::-1])
+        self.assertIn("NR mode", log)
+        self.assertFalse((self.caller / "forward.bin").exists())
+        self.assertFalse((answer / "reverse.bin").exists())
+
+    @unittest.skipUnless(os.environ.get("BINKD"), "requires a local binkd executable")
+    def test_binkd_caller(self):
+        """Let the reference implementation negotiate NR as the caller."""
+        home = self.caller
+        ctrl = self.answer / "ctrl"
+        (ctrl / "accept.js").write_text(LISTENER.replace("fts1mailer.js", "binkit.js"))
+        with (ctrl / "sbbsecho.ini").open("a") as config:
+            config.write("SessionPwd=shared\n")
+        (home / "partial").mkdir()
+        payload = bytes(range(256)) * 200
+        for folder, node, name, data in ((home, 2, "forward.bin", payload),
+                                         (self.answer, 1, "reverse.bin", payload[::-1])):
+            file = folder / name
+            file.write_bytes(data)
+            (folder / f"out/03e7000{node}.flo").write_text(f"^{file}\n")
+        server = subprocess.Popen([JSEXEC, str(ctrl / "accept.js")], **self.runtime(self.answer))
+        try:
+            ready = ctrl / "ready"
+            for _ in range(200):
+                if ready.exists() and ready.stat().st_size:
+                    break
+                if server.poll() is not None:
+                    self.fail(server.communicate()[0])
+                time.sleep(.025)
+            port = int(ready.read_text())
+            cfg = home / "ctrl/binkd.conf"
+            cfg.write_text(
+                f"domain fidonet {home}/out 1\naddress 1:999/1@fidonet\n"
+                "sysname Reference\nsysop Operator\nlocation Loopback\nnodeinfo 115200,TCP,BINKP\n"
+                f"inbound {home}/secure\ninbound-nonsecure {home}/in\n"
+                f"temp-inbound {home}/partial\nlog {home}/data/binkd.log\n"
+                f"loglevel 10\nconlog 5\nnode 1:999/2@fidonet -nr 127.0.0.1:{port} shared\n")
+            result = subprocess.run([os.environ["BINKD"], "-p", str(cfg)], timeout=15,
+                                    cwd=cfg.parent, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            log = (home / "data/binkd.log").read_text(errors="replace")
+            self.assertIn("NR mode", log)
+            output = server.communicate(timeout=6)[0]
+            self.assertEqual(server.returncode, 0, output)
+            self.assertEqual((self.answer / "secure/forward.bin").read_bytes(), payload)
+            self.assertEqual((home / "secure/reverse.bin").read_bytes(), payload[::-1])
+        finally:
+            if server.poll() is None:
+                server.kill()
+                server.communicate()
+
+    def test_binkp_nr(self):
+        # Exercise the frames with an independent peer, including an OPT after
+        # authentication. A custom receiver explicitly opts into partial files.
+        script = """
+            load("binkp.js");
+            var bp = new BinkP("NRTest/1", "../in");
+            bp.sock = new ConnectedSocket("127.0.0.1", Number(argv[0]), {timeout:5});
+            bp.timeout = 5;
+            bp.want_callback = function() { return this.file.ACCEPT; };
+            bp.sendCmd(bp.command.M_NUL, "OPT CRYPT");
+            if (bp.sent_nr) throw new Error("Unrelated option enabled NR");
+            bp.recvFrame(5);
+            if (!bp.nonreliable || bp.sent_nr) throw new Error("Invalid NR handshake state");
+            bp.addFile("../out/a.bin");
+            bp.addFile("../out/b.bin");
+            bp.addFile("../out/c.bin");
+            if (!bp.session() || bp.sent_files.length !== 2 || bp.failed_sent_files.length !== 1)
+                throw new Error("Incorrect NR transfer results");
+        """
+        for name in ("a.bin", "b.bin", "c.bin"):
+            (self.caller / "out" / name).write_bytes(b"abcdef")
+        partial = self.caller / "in/resume.bin"
+        partial.write_bytes(b"abc")
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen()
+            listener.settimeout(5)
+            port = str(listener.getsockname()[1])
+            with subprocess.Popen([JSEXEC, "-r", script, port], **self.runtime(self.caller)) as client:
+                try:
+                    with listener.accept()[0] as peer, peer.makefile("rb") as reader:
+                        peer.settimeout(5)
+
+                        def send(cmd, value=b""):
+                            if cmd is None:
+                                peer.sendall(struct.pack(">H", len(value)) + value)
+                            else:
+                                peer.sendall(struct.pack(">H", 0x8001 + len(value)) + bytes([cmd]) + value)
+
+                        def receive(cmd):
+                            header = reader.read(2)
+                            self.assertEqual(len(header), 2, "BinkP disconnected")
+                            size, = struct.unpack(">H", header)
+                            data = reader.read(size & 0x7fff)
+                            self.assertEqual(bool(size & 0x8000), cmd is not None)
+                            if cmd is None:
+                                return data
+                            self.assertEqual(data[0], cmd, data)
+                            return data[1:]
+
+                        self.assertEqual(receive(0), b"OPT CRYPT")
+                        send(0, b"OPT NR")
+                        self.assertEqual(receive(0), b"OPT NR")
+                        send(0, b"OPT NR")  # No second echo.
+                        offer = receive(3)
+                        self.assertTrue(offer.startswith(b"a.bin 6 ") and offer.endswith(b" -1"), offer)
+                        request = offer.rsplit(b" ", 1)[0] + b" 3"
+                        send(9, request)
+                        self.assertEqual(receive(3), request)
+                        self.assertEqual(receive(None), b"def")
+                        send(6, offer.rsplit(b" ", 1)[0])
+                        # A peer can already have the offered file or defer it.
+                        for name, cmd in ((b"b.bin", 6), (b"c.bin", 10)):
+                            offer = receive(3)
+                            self.assertEqual(offer.split()[0], name)
+                            self.assertTrue(offer.endswith(b" -1"))
+                            send(cmd, offer.rsplit(b" ", 1)[0])
+                        self.assertEqual(receive(5), b"")
+                        send(3, b"resume.bin 6 1700000000 -1")
+                        self.assertEqual(receive(9), b"resume.bin 6 1700000000 3")
+                        send(3, b"resume.bin 6 1700000000 3")
+                        send(None, b"def")
+                        self.assertEqual(receive(6), b"resume.bin 6 1700000000")
+                        send(5)
+                    output = client.communicate(timeout=6)[0]
+                    self.assertEqual(client.returncode, 0, output)
+                finally:
+                    if client.poll() is None:
+                        client.kill()
+                        client.communicate()
+        self.assertEqual(partial.read_bytes(), b"abcdef")
+
     def test_binkit_primary(self):
         (self.answer / "ctrl/accept.js").write_text(LISTENER.replace("fts1mailer.js", "binkit.js"))
         with (self.answer / "ctrl/sbbsecho.ini").open("a") as f:

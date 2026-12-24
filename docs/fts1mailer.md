@@ -164,6 +164,15 @@ for the script interface. Use separate serial devices for an always-on
 SEXPOTS listener and BinkIT dialing. The outbound modem lock does not
 coordinate access with SEXPOTS.
 
+## BinkP transfer options
+
+When a BinkP peer requests `OPT NR` (FTS-1028), Synchronet acknowledges
+the option once. For subsequent files it offers offset `-1` and waits
+for the peer to request a starting offset, acknowledge an existing file
+or defer delivery. Ordinary sessions keep their existing transfer mode.
+BinkIT still skips conflicting inbound files. A custom BinkP receiver
+can accept a matching partial file to resume at its current length.
+
 ## BinkIT outbound fallback
 
 BinkIT uses the uncompressed nodelist configured for the destination domain.
@@ -376,6 +385,11 @@ The [Zone 1 nodelist](https://fido-z1.darkrealms.ca/files/FIDONODE.HTM)
 and [difference](https://fido-z1.darkrealms.ca/files/FIDODIFZ.HTM) areas
 publish these files. The optional test uses `unzip` and compares the result
 byte for byte with the published list. It makes no network requests.
+
+Set `BINKD` to the absolute path of a local binkd executable to test
+bidirectional transfers with `-nr` against the reference implementation.
+The tests exercise binkd as both the caller and the inetd-mode receiver,
+using loopback sockets and private configuration and spool directories.
 
 The tests also run BinkIT against local BinkP, raw and Telnet peers.
 On systems with pseudo-terminals they simulate a Hayes modem without

@@ -1,4 +1,4 @@
-var binkp_revision = 6;
+var binkp_revision = 7;
 
 require('sockdefs.js', 'SOCK_STREAM');
 require('fido.js', 'FIDO');
@@ -692,7 +692,11 @@ BinkP.prototype.session = function()
 	var success = true;
 	var tlvl;
 
-	// Session set up, we're good to go!
+	// binkd can request NR between M_PWD and M_OK. Wait for the
+	// negotiated session framing before replying, including CRYPT.
+	if (this.nonreliable && !this.sent_nr)
+		this.sendCmd(this.command.M_NUL, "OPT NR");
+
 	outer:
 	while(!js.terminated && this.sock !== undefined) {
 		// We want to wait if we have no more files to send or if we're
@@ -707,25 +711,26 @@ BinkP.prototype.session = function()
 			if (this.senteob)
 				cur_timeout = this.timeout;
 		}
-		if ((this.sending === undefined && this.tx_queue.length === 0) || (this.sending !== undefined && this.sending.waitingForGet !== undefined && this.sending.waitingForGet)) {
-			if (this.tx_queue.length !== 0 || this.senteob !== 0)
-				cur_timeout = this.timeout;
-		}
+		// A final NR offer also needs a blocking wait for GET, GOT or SKIP.
+		if ((this.sending && this.sending.waitingForGet)
+		    || (!this.sending && !this.tx_queue.length && this.senteob))
+			cur_timeout = this.timeout;
 		pkt = this.recvFrame(cur_timeout);
 		if (pkt !== undefined && pkt !== this.partialFrame && pkt !== null) {
 			last = Date.now();
 			if (pkt.is_cmd) {
-				cmd_switch:
 				switch(pkt.command) {
 					case this.command.M_NUL:
-						// Ignore
+						if (this.nonreliable && !this.sent_nr)
+							this.sendCmd(this.command.M_NUL, "OPT NR");
 						break;
 					case this.command.M_FILE:
 						this.ack_file();
 						args = this.parseArgs(pkt.data);
-						if (args.length < 4) {
-							log(LOG_ERROR, "Invalid M_FILE command args: '"+pkt.data+"' from: " + this.remote_addrs);
-							this.sendCmd(this.command.M_ERR, "Invalid M_FILE command args: '"+pkt.data+"'");
+						if (args.length < 4 || !/^\d+$/.test(args[1]) || !/^(?:-1|\d+)$/.test(args[3])) {
+							this.sendCmd(this.command.M_ERR, "Invalid M_FILE arguments");
+							success = false;
+							break outer;
 						}
 						tmp = new File(this.inbound + file_getname(args[0]));
 						switch (this.want_callback(tmp, parseInt(args[1], 10), parseInt(args[2], 10), parseInt(args[3], 10), this)) {
@@ -739,31 +744,37 @@ BinkP.prototype.session = function()
 								size = file_size(tmp.name);
 								if (size == -1)
 									size = 0;
-								if (parseInt(args[3], 10) < 0) {
-									// Non-reliable mode...
-									if (this.nonreliable || this.ver1_1) {
-										this.sendCmd(this.command.M_GET, this.escapeFileName(args[0])+' '+args[1]+' '+args[2]+' '+size);
-									}
-									else {
-										log(LOG_WARNING, "M_FILE Offset of -1 in reliable mode (bug in remote)!");
-										this.sendCmd(this.command.M_GET, this.escapeFileName(args[0])+' '+args[1]+' '+args[2]+' '+size);
-									}
+								var offset = Number(args[3]);
+								if (offset === -1) {
+									// FTS-1028 requests the next byte to send.
+									if (size > Number(args[1])) size = 0;
+									this.sendCmd(this.command.M_GET, this.escapeFileName(args[0])+' '+args[1]+' '+args[2]+' '+size);
 								}
 								else {
-									if (parseInt(args[3], 10) > size) {
-										log(LOG_ERR, "Invalid offset of "+args[3]+" into file '"+tmp.name+"' size "+size + " from remote: " + this.remote_addrs);
-										this.sendCmd(this.command.M_ERR, "Invalid offset of "+args[3]+" into file '"+tmp.name+"' size "+size);
+									if (offset > size || offset > Number(args[1])) {
+										this.sendCmd(this.command.M_ERR, "Invalid offset for " + args[0]);
+										success = false;
+										break outer;
 									}
 									if (!tmp.open(tmp.exists ? "r+b" : "wb")) {
 										log(LOG_ERROR, "Error " + tmp.error + " opening file "+tmp.name  + " from remote: " + this.remote_addrs );
 										this.sendCmd(this.command.M_SKIP, this.escapeFileName(args[0])+' '+args[1]+' '+args[2]);
 										break;
 									}
+									tmp.position = offset;
+									if (tmp.position !== offset) {
+										tmp.close();
+										this.sendCmd(this.command.M_ERR, "Cannot seek " + args[0]);
+										success = false;
+										break outer;
+									}
 									this.receiving = tmp;
 									this.receiving_name = args[0];
 									this.receiving_len = parseInt(args[1], 10);
 									this.receiving_date = parseInt(args[2], 10);
 									log(LOG_INFO, "Receiving file: " + this.receiving.name + format(" (%1.1fKB)", this.receiving_len / 1024.0));
+									if (offset === this.receiving_len)
+										this.ack_file();
 								}
 								break;
 							default:
@@ -798,6 +809,11 @@ BinkP.prototype.session = function()
 						break;
 					case this.command.M_GOT:
 						args = this.parseArgs(pkt.data);
+						// Duplicate file acknowledged without a data transfer.
+						if (this.sending && this.sending.waitingForGet && this.sending.sendas === args[0]) {
+							this.sending.file.close();
+							this.sending = undefined;
+						}
 						for (i=0; i<this.pending_ack.length; i++) {
 							if (this.pending_ack[i].sendas === args[0]) {
 								this.sent_files.push(this.pending_ack[i].file.name);
@@ -810,13 +826,18 @@ BinkP.prototype.session = function()
 						break;
 					case this.command.M_GET:
 						args = this.parseArgs(pkt.data);
-						// If we already sent this file, ignore the command...
-						for (i=0; i<this.sent_files; i++) {
-							if (file_getname(this.sent_files[i]) === args[0])
-								break cmd_switch;
+						if (args.length < 4 || !/^\d+$/.test(args[1]) || !/^\d+$/.test(args[3]) || Number(args[3]) > Number(args[1])) {
+							this.sendCmd(this.command.M_ERR, "Invalid M_GET offset");
+							success = false;
+							break outer;
 						}
 						// Is this the current "sending" file?
 						if (this.sending !== undefined && this.sending.sendas === args[0]) {
+							if (Number(args[1]) !== this.sending.file.length || Number(args[2]) !== this.sending.file.date) {
+								this.sendCmd(this.command.M_ERR, "M_GET does not match offered file");
+								success = false;
+								break outer;
+							}
 							// Stop waiting for a M_GET
 							this.sending.waitingForGet = false;
 							// Now, simply adjust the position in the sending file
@@ -840,11 +861,12 @@ BinkP.prototype.session = function()
 						}
 						// Now, simply adjust the position in a pending file
 						for (i=0; i<this.tx_queue.length; i++) {
-							if (file_getname(this.tx_queue[i].file.name) === args[0]) {
+							if (this.tx_queue[i].sendas === args[0]) {
 								// Validate the size, date, and offset...
 								if (this.tx_queue[i].file.length != parseInt(args[1], 10) || this.tx_queue[i].file.date != parseInt(args[2], 10) || this.tx_queue[i].file.length < parseInt(args[3], 10))
 									break;
-								this.tx_queue[i].file.position = parseInt(args[3], 10);
+								this.tx_queue[i].file.position = Number(args[3]);
+								this.tx_queue[i].waitingForGet = false;
 							}
 						}
 						break;
@@ -952,8 +974,11 @@ BinkP.prototype.session = function()
 			}
 		}
 
-		if ((last + this.timeout)*1000 < Date.now())
+		if (last + this.timeout * 1000 < Date.now()) {
 			this.sendCmd(this.command.M_ERR, "Timeout exceeded!");
+			success = false;
+			break;
+		}
 	}
 
 	this.close();
@@ -971,8 +996,11 @@ BinkP.prototype.close = function()
 	// Send an ERR and close.
 	this.ack_file();
 	// Any still pending have failed.
-	for (i=0; i<this.pending_ack.length; i++)
+	for (i=0; i<this.pending_ack.length; i++) {
+		if (this.pending_ack[i].file.is_open)
+			this.pending_ack[i].file.close();
 		this.failed_sent_files.push({path:this.pending_ack[i].file.name, sendas:this.pending_ack[i].sendas});
+	}
 	for (i=0; i<this.tx_queue.length; i++)
 		this.failed_sent_files.push({path:this.tx_queue[i].file.name, sendas:this.tx_queue[i].sendas});
 	if ((!this.goteob) || this.tx_queue.length || this.pending_ack.length || this.pending_get.length)
@@ -1043,7 +1071,7 @@ BinkP.prototype.sendCmd = function(cmd, data)
 		case this.command.M_NUL:
 			if (data.substr(0, 4) === 'OPT ') {
 				tmp = data.substr(4).split(/ /);
-				if (tmp.indexOf('NR'))
+				if (tmp.indexOf('NR') !== -1)
 					this.sent_nr = true;
 			}
 			break;
@@ -1264,8 +1292,6 @@ BinkP.prototype.recvFrame = function(timeout)
 								else {
 									switch(args[i]) {
 										case 'NR':
-											if (!this.sent_nr)
-												this.sendCmd(this.command.M_NUL, "NR");
 											this.nonreliable = true;
 											break;
 										case 'CRYPT':
