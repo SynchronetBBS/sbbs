@@ -41,3 +41,4 @@ exec/*.bin
 exec/*.so
 src/tags
 src/syncterm/tags
+/src/syncterm/rip_test/
