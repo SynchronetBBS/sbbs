@@ -11,17 +11,35 @@ node, also follow the [Policy 4.07 checklist](#fidonet-policy-407-checklist).
 
 ## Interactive setup
 
-Run `jsexec init-fidonet.js` for normal network setup. After saving
-`sbbsecho.ini` and the BinkIT installation prompt, FidoNet zones 1 through
-4 offer **Configure advanced FidoNet mailer support**. The default is No.
-Othernets skip this step. The final save prompt covers only the advanced
+**Keep an up-to-date nodelist for each FTN.** BinkIT needs that network's
+list for calling restrictions and every fallback method, including raw IFC,
+binary Telnet (ITN), IMI email and modem calls. Incoming IMI also checks
+the sender against a nodelist. Ordinary configured BinkP links can operate
+without one. If a network has no maintained list, leave fallback off.
+
+Run `jsexec init-fidonet.js` for normal network setup. You can also pass a
+zone number, for example `jsexec init-fidonet.js 885`, or select a listed
+network in `ftn-setup.js` from the BBS. After saving `sbbsecho.ini` and
+the BinkIT installation prompt, every network offers advanced mailer
+setup. The default is No. The final save prompt covers only the advanced
 settings. Earlier changes to the base network configuration are separate.
 
 For an existing link, run `jsexec init-fidonet.js -mailer 1:999/2` with
-your hub's address. Omit the address to be prompted. This opens only
-the mailer steps, using the first local FidoNet address for the suggested
-mail hour. It skips registration, downloads, messages and automatic
-recycling. Recycle affected servers after saving.
+your hub's address. Omit the address to be prompted. Include the FTN
+domain if the zone has no mapping in `sbbsecho.ini`, for example
+`jsexec init-fidonet.js -mailer 885:123/2@bbsdev`. Setup prefers a local
+address in the hub's zone, then another address in the same FTN. It skips
+registration, downloads, messages and automatic recycling. Recycle
+affected servers after saving.
+
+For the example above, configure `[domain:bbsdev]` with `Zones=885` and
+its own `NodeList` file. The suggested path is
+`../fido/nodelist/bbsdev/NODELIST`. Use the area tag and filename patterns
+supplied by that network's hub. You can prepare the feed before the first
+list arrives. Check the age shown by setup against the latest published
+edition before relying on it. A configured path alone does not establish
+freshness. Stale lists normally trigger a warning. Step T can also block
+modem calls on stale lists.
 
 * Select a maintained, uncompressed nodelist. If your hub distributes
   updates via a TIC file area, configure TickIT for full archives (the
@@ -32,8 +50,11 @@ recycling. Recycle affected servers after saving.
   hub's From address and secure inbound. Confirm your TIC password,
   subscription and archive unpacker separately. Monitor the event log
   and list date before enabling dialing.
-* Check the suggested UTC period against the coordinator's schedule.
-  This setting affects the whole mailer. The nodelist calling checks,
+* For FidoNet zones 1 through 4, check the suggested UTC period against
+  the coordinator's schedule. A local `MailOnlyUTC` schedule affects the
+  whole mailer. For destinations on other FTNs, BinkIT uses advertised
+  availability flags such as `CM`, `ICM` or explicit calling periods.
+  The nodelist calling checks,
   Internet fallback and modem permissions apply to the selected hub.
   The modem transport and dial command are shared. Skipping a step keeps
   its existing settings.
@@ -61,10 +82,10 @@ in place.
   on a domain your server already receives. The wizard stops on
   conflicting recipients and custom IMI handlers. Check the server's
   SMTP setup and size limits separately. A bare IEM never selects IMI.
-* **P** offers inbound netmail verification, remote zone mail-hour
-  overrides, BinkP PLZ and CRC, transit PING reports and strict TickIT
-  validation. These are system-wide choices. Check legacy links before
-  requiring every TIC field.
+* **P** offers BinkP PLZ and CRC, transit PING reports and strict TickIT
+  validation. FidoNet setup also offers inbound netmail verification and
+  remote zone mail-hour overrides. These are system-wide choices. Check
+  legacy links before requiring every TIC field.
 * **T** sets the stale-list warning threshold, optional stale-list modem
   inhibition, country filters and a daily call budget. With empty deny
   lists and `ctrl/fts1.ini.example` installed, you can start with its
@@ -77,7 +98,7 @@ in place.
   loopback callout ports. Answering is independent. Set the JSexec path,
   choose the detection time and review public reception. Restart SEXPOTS
   with the correct `SBBSCTRL`. Only use the answer hook on a nodelisted
-  FidoNet line. Normal Telnet, SSH and RLogin access stays unchanged.
+  FTN line. Normal Telnet, SSH and RLogin access stays unchanged.
 * **N** customizes the proposed nodelist entry after saving. Choose the
   public host, forwarded TCP ports, whether to publish a tested incoming
   modem line, your actual availability and public name and location. These
@@ -99,7 +120,10 @@ The leading comma is intentional. The coordinator supplies the net context.
 Temporary addresses, points and coordinator addresses get flags only.
 The automatic draft uses the system Internet address and configured ports.
 It recognizes enabled BinkIT and raw FTS listeners, with public delivery
-enabled for IFC, and the dedicated incoming IMI handler. It never infers
+enabled for IFC, and the dedicated incoming IMI handler. The draft omits
+IMI if the selected FTN's list is missing, unreadable or empty. It also
+omits IMI if the estimated edition date is unknown, in the future or
+older than the configured age limit. It never infers
 continuous availability, a public telephone number or an ITN mailer from
 a BBS Telnet listener. Confirm reachability from another system, particularly
 when using forwarding or custom services. Give the corrected entry to

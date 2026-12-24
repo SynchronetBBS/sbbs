@@ -89,7 +89,7 @@ class MailerTest(unittest.TestCase):
     def test_init_fidonet(self):
         # Run the full initializer without downloads, DNS queries or messages.
         script = """
-            var advanced = argv[0] === "advanced";
+            var advanced = argv[0] === "advanced" || argv[0] === "bbsdev";
             var zone = argv[1];
             var ui = {
                 resolve_ip:function() { return "127.0.0.1"; },
@@ -105,6 +105,8 @@ class MailerTest(unittest.TestCase):
                 },
                 prompt:function(s) {
                     if (/hub's address/.test(s)) return zone + ":999/2";
+                    if (/^Network name/.test(s)) return "bbsdev";
+                    if (/hostname/.test(s)) return "localhost";
                     if (/e-mail/.test(s)) return "sysop@example.org";
                     if (/Password/.test(s)) return "secret";
                     if (/name/.test(s)) return "Test";
@@ -117,14 +119,19 @@ class MailerTest(unittest.TestCase):
         with (ctrl / "sbbsecho.ini").open("a") as f:
             f.write("[domain:fidonet]\nZones=1\nDNSSuffix=binkp.net\n"
                     "[domain:other]\nZones=42\nDNSSuffix=example.org\n")
-        for mode, zone in (("basic", "1"), ("other", "42"), ("advanced", "1")):
+        for mode, zone in (("basic", "1"), ("other", "42"), ("bbsdev", "885"), ("advanced", "1")):
             with self.subTest(mode=mode):
+                answers = "y\n\nn\nn\nn\nn\n\ny\n" if mode == "bbsdev" else "n\ny\n\nn\n\ny\n"
                 result = subprocess.run(
-                    [JSEXEC, "-r", script, mode, zone], input="n\ny\n\nn\n\ny\n",
+                    [JSEXEC, "-r", script, mode, zone], input=answers,
                     timeout=15, **self.runtime(self.caller))
                 self.assertEqual(result.returncode, 0, result.stdout)
                 self.assertIn("setup completed successfully", result.stdout)
-                self.assertEqual("Advanced option offered" in result.stdout, zone == "1")
+                self.assertIn("Advanced option offered", result.stdout)
+                self.assertIn("up-to-date nodelist", result.stdout)
+                if mode == "bbsdev":
+                    self.assertIn("bbsdev mailer readiness checks", result.stdout)
+                    self.assertIn("[domain:bbsdev]\nZones=885", (ctrl / "sbbsecho.ini").read_text())
                 self.assertEqual("FidoNet Policy 4.07 readiness checks" in result.stdout, mode == "advanced")
                 self.assertEqual("MailOnlyUTC=09:00-10:00" in (ctrl / "sbbsecho.ini").read_text(),
                                  mode == "advanced", result.stdout)
@@ -135,6 +142,84 @@ class MailerTest(unittest.TestCase):
         return subprocess.run(
             [JSEXEC, "init-fidonet.js", "-mailer", link],
             input="\n".join(answers) + "\n", timeout=15, **self.runtime(self.caller))
+
+    def test_wizard_othernet(self):
+        ctrl = self.caller / "ctrl"
+        (ctrl / "msgs.ini").write_text("[FidoNet]\naddr_list=1:999/1,885:123/4\n")
+        echo = ctrl / "sbbsecho.ini"
+        with echo.open("a") as f:
+            f.write("[domain:fidonet]\nZones=1\nNodeList=nodes\n"
+                    "[node:885:123/2@bbsdev]\nBinkpHost=localhost\n")
+        (ctrl / "services.ini").write_text("[BINKP]\nPort=24554\nCommand=binkit.js\n")
+        target = "885:123/2@bbsdev"
+        before = echo.read_bytes()
+        result = self.mailer_setup("y", "nodes", link=target)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("separate nodelist", result.stdout)
+        self.assertEqual(before, echo.read_bytes())
+        result = self.mailer_setup("y", "", "y", "n", "BBSLIST", "BBSLIST.Z*", "BBSLIST.???", "",
+                                   "y", "y", "n", "y", "testpass", "n", "N", "y",
+                                   "y", "", "bbs.example.org", "n", "y", "BBS", "City", "Sysop", link=target)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        for value in ("up-to-date bbsdev nodelist", "IFC", "ITN", "IMI", "modem", "missing",
+                      "Draft member entry for 885:123/4", "Proposed bbsdev nodelist"):
+            self.assertIn(value, result.stdout)
+        for value in ("Policy 4.07", "Configure local Zone Mail Hour", "09:00-10:00"):
+            self.assertNotIn(value, result.stdout)
+        config = echo.read_text()
+        for value in ("[domain:fidonet]\nZones=1\nNodeList=nodes", "[domain:bbsdev]\nZones=885",
+                      "NodeList=../fido/nodelist/bbsdev/NODELIST", "FTS1Fallback=true"):
+            self.assertIn(value, config)
+        self.assertNotIn("binkp.net", config)
+        self.assertNotIn("MailOnlyUTC", config)
+        self.assertIn("[node:" + target + "]", (ctrl / "fts1.ini").read_text())
+        tick = (ctrl / "tickit.ini").read_text()
+        self.assertIn('[BBSLIST]', tick)
+        self.assertIn('"domain":"bbsdev"', tick)
+        self.assertIn('../fido/nodelist/bbsdev/archive/', tick)
+        # Revisit by zone alone. An old edition copied today is still stale.
+        (self.caller / "fido/nodelist/bbsdev/NODELIST").write_text(";A bbsdev 2001 day 001:00000\n")
+        result = self.mailer_setup("n", "n", "n", "", "y", link="885:123/2")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("STALE", result.stdout)
+        self.assertEqual(echo.read_text(), config)
+
+    def test_othernet_imi_listing(self):
+        ctrl = self.caller / "ctrl"
+        (ctrl / "msgs.ini").write_text("[FidoNet]\naddr_list=885:123/4\n")
+        (self.caller / "text").mkdir()
+        (self.caller / "text/name.can").write_text("ftn\n")
+        (ctrl / "mailproc.ini").write_text(
+            "[BinkIT-IMI]\nCommand=binkit-imi.js %r\nTo=ftn@example.org\nPassThru=false\n")
+        with (ctrl / "sbbsecho.ini").open("a") as f:
+            f.write("[domain:fidonet]\nZones=1\nNodeList=nodes\n"
+                    "[domain:bbsdev]\nZones=885\nNodeList=bbslist\n"
+                    "[BinkP]\nIMIAddress=ftn@example.org\n[node:885:123/2]\nBinkpHost=localhost\n")
+        (ctrl / "nodes").write_text("Zone,1,Zone,City,Operator,-Unpublished-,9600,CM\n")
+        for state in ("missing", "stale", "current"):
+            with self.subTest(state=state):
+                if state == "stale":
+                    (ctrl / "bbslist").write_text(";A bbsdev 2001 day 001:00000\n")
+                if state == "current":
+                    (ctrl / "bbslist").write_text("Zone,885,Zone,City,Operator,-Unpublished-,9600,CM\n")
+                result = self.mailer_setup("n", "n", "n", "n", "", "y", link="885:123/2")
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertEqual("IMI:ftn@example.org" in result.stdout, state == "current", result.stdout)
+                self.assertEqual("before advertising IMI" in result.stdout, state != "current")
+
+    def test_wizard_wrong_network(self):
+        ctrl = self.caller / "ctrl"
+        echo = ctrl / "sbbsecho.ini"
+        with echo.open("a") as f:
+            f.write("[domain:bbsdev]\nZones=885\n[node:885:123/2]\nBinkpHost=localhost\n")
+        before = echo.read_bytes()
+        result = self.mailer_setup(link="885:123/2")
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("local address for bbsdev", result.stdout)
+        result = self.mailer_setup(link="885:123/2@fidonet")
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("zone assignment", result.stdout)
+        self.assertEqual(before, echo.read_bytes())
 
     def test_wizard_listing(self):
         ctrl = self.caller / "ctrl"

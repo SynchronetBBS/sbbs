@@ -1,7 +1,7 @@
 // init-fidonet.tup script - interactive, run via JSexec or ;exec
 
 // usage: init-fidonet.js [zone | othernet-name] [http://path/to/echolist.na]
-//        init-fidonet.js -mailer [zone:net/node]
+//        init-fidonet.js -mailer [zone:net/node[@domain]]
 
 /* Prompt for FidoNet node address (support points and othernets)
  * Prompt for hub address
@@ -22,21 +22,29 @@
 
 "use strict";
 
-var REVISION = "2.3";
+var REVISION = "2.4";
 require('sbbsdefs.js', 'SUB_NAME');
 var fidoaddr = load({}, 'fidoaddr.js');
 // Revisit an existing link without rebuilding areas, changing credentials,
 // requesting a node number or contacting the hub.
 if (argv[0] === "-mailer") {
-	var target = argv[1] || prompt("Existing FidoNet link (zone:net/node)");
-	var addr = target && fidoaddr.parse(target);
-	if (!addr || addr.zone < 1 || addr.zone > 4 || (addr.domain && addr.domain !== "fidonet"))
-		throw new Error("Expected a FidoNet link in zones 1 through 4");
+	var target = argv[1] || prompt("Existing FTN link (zone:net/node or zone:net/node@domain)");
+	var addr = target && fidoaddr.parse(target.toLowerCase());
+	if (!addr || !addr.zone)
+		throw new Error("Expected an FTN link address");
+	var domain = addr.domain || get_domain(addr.zone) || (addr.zone <= 4 ? "fidonet" : "");
+	if (!domain)
+		throw new Error("No domain mapped to zone " + addr.zone + ". Specify zone:net/node@domain");
+	domain = domain.toLowerCase();
 	var local = system.fido_addr_list.map(function(s) { return fidoaddr.parse(s); })
-		.filter(function(a) { return a && a.zone >= 1 && a.zone <= 4; });
-	if (!local.length) throw new Error("Run init-fidonet.js to set up your FidoNet address first");
+		.filter(function(a) { return a && a.zone && (!a.domain || a.domain === domain); });
+	var aka = local.filter(function(a) { return a.zone === addr.zone; })[0] ||
+		local.filter(function(a) {
+			return (a.domain || get_domain(a.zone) || (a.zone <= 4 ? "fidonet" : "")).toLowerCase() === domain;
+		})[0];
+	if (!aka) throw new Error("Set up a local address for " + domain + " first");
 	var setup = load({}, "fts1/setup.js");
-	var notes = setup.configure(local[0].zone, fidoaddr.to_str(addr), local[0]);
+	var notes = setup.configure(aka.zone, fidoaddr.to_str(addr), aka, undefined, domain);
 	notes.forEach(function(line) { print(line); });
 	exit(0);
 }
@@ -255,40 +263,20 @@ function lookup_network(info)
 
 function get_domain(zone)
 {
-	var file = new File("sbbsecho.ini");
+	var file = new File(file_cfgname(system.ctrl_dir, "sbbsecho.ini"));
 	if(!file.open("r")) {
 		alert("Error " + file.error + " opening " + file.name);
 		return false;
 	}
 
-	var domain_list = file.iniGetSections("domain:");
-	if(domain_list) {
-		var zonemap = {};
-		for(var i = 0; i < domain_list.length && !result; i++) {
-			var section = domain_list[i];
-			var netname = section.substr(7)
-			var zones = file.iniGetValue(section, "Zones");
-			if(!zones)
-				continue;
-			if(typeof zones == 'number') {
-				if(zone == zones) {
-					file.close();
-					return netname;
-				}
-				continue;
-			}
-			zones = zones.split(',');
-			for(var j = 0; j < zones.length; j++) {
-				if(zone == zones[j]) {
-					file.close();
-					return netname;
-				}
-			}
+	try {
+		var sections = file.iniGetSections("domain:");
+		for(var i = 0; i < sections.length; i++) {
+			var zones = file.iniGetValue(sections[i], "Zones", "").split(/\s*,\s*/);
+			if(zones.indexOf(String(zone)) >= 0)
+				return sections[i].substr(7);
 		}
-		file.close();
-		return result;
-	}
-	file.close();
+	} finally { file.close(); }
 	return "";
 }
 
@@ -843,11 +831,15 @@ if(confirm("Install BinkIT")) {
 // Install BinkIT first so its event and link updates are already on disk.
 var mailer_notes = [];
 var is_fidonet = netzone >= 1 && netzone <= 4 && (!domain || domain.toLowerCase() === "fidonet");
-if(saved_echo && is_fidonet && deny("Configure advanced FidoNet mailer support") === false && !aborted()) {
+var mailer_domain = (domain || (is_fidonet ? "fidonet" : netname)).toLowerCase();
+if(saved_echo) {
 	var setup = load({}, "fts1/setup.js");
-	mailer_notes = setup.configure(netzone, fidoaddr.to_str(hub), your, sysop);
-} else if (saved_echo && is_fidonet)
-	mailer_notes = load({}, "fts1/setup.js").listing(your, sysop, false);
+	print("Advanced routing and fallback require an up-to-date nodelist for " + mailer_domain + ".");
+	if(deny("Configure advanced " + netname + " mailer support") === false && !aborted())
+		mailer_notes = setup.configure(netzone, fidoaddr.to_str(hub), your, sysop, mailer_domain);
+	else
+		mailer_notes = setup.listing(your, sysop, false, mailer_domain);
+}
 
 print("Requesting Synchronet recycle (configuration-reload)");
 if(!file_touch(system.ctrl_dir + "recycle"))

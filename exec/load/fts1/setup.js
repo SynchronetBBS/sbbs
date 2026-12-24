@@ -75,7 +75,7 @@ function settings(filename, exact)
 	};
 }
 
-function configureUpdates(tick, events, address, dirs, zone)
+function configureUpdates(tick, events, address, dirs, zone, network, directory)
 {
 	print("TickIT can update the nodelist from your hub's secure TIC feed.");
 	print("Arrange the subscription with your hub. This does not send a request.");
@@ -83,10 +83,11 @@ function configureUpdates(tick, events, address, dirs, zone)
 	var diff = ask("Apply incremental NODEDIFF updates instead of full nodelist archives");
 	if (diff) {
 		print("Install the matching full nodelist first. Apply differences in order without gaps.");
-		if (zone === 1)
+		if (network === "fidonet" && zone === 1)
 			print("Zone 1 uses DIFFZIP for ZIP files and NODEDIFF for ARC files. Confirm your hub's tag.");
 	}
-	var area = input("TIC area tag", diff ? "NODEDIFF" : "NODELIST", function(s) { return /^[\w.-]+$/.test(s); });
+	var area = input("TIC area tag", network === "fidonet" ? (diff ? "NODEDIFF" : "NODELIST") : "",
+		function(s) { return /^[\w.-]+$/.test(s); });
 	var handler = tick.get(area, "Handler", "");
 	if (handler || tick.get(area, "HandlerArg", "")) {
 		print("Keeping the existing TickIT handler for " + area + ". Verify its settings.");
@@ -102,12 +103,12 @@ function configureUpdates(tick, events, address, dirs, zone)
 	var nlmatch = input(diff ? "Uncompressed difference filename pattern" : "Nodelist filename pattern inside the archive",
 		diff ? "NODEDIFF.???" : "NODELIST.???", pattern);
 	if (!tick.get(area, "Dir", "") && !tick.get(area, "Path", "")) {
-		var path = input("Directory for received nodelist archives", "../fido/nodelist/archive/");
+		var path = input("Directory for received nodelist archives", directory + "archive/");
 		dirs.push(path);
 		tick.set(area, "Path", path);
 	}
 	tick.set(area, "Handler", "tickit/nodelist_handler.js");
-	var args = {domain:"fidonet", source:address, match:match, nlmatch:nlmatch};
+	var args = {domain:network, source:address, match:match, nlmatch:nlmatch};
 	if (diff) args.nodediff = true;
 	else args.verify = true;
 	tick.set(area, "HandlerArg", JSON.stringify(args));
@@ -165,7 +166,7 @@ function configureModem(fts, echo, link, address)
 // section. Never turn on paid calling or relax a link's encryption here.
 function configureRouting(echo)
 {
-	print("These [BinkP] defaults affect ALL domains with a nodelist.");
+	print("These [BinkP] defaults affect ALL domains. Keep an up-to-date nodelist for each.");
 	print("Explicit per-node settings win. SBBSecho still chooses the next hop.");
 	print("A link needs a matching nodelist entry for each fallback.");
 	if (!echo.get("BinkP", "HonorNodeList", false) && ask("Honor nodelist restrictions by default"))
@@ -194,6 +195,7 @@ function configureImi(echo, link, encrypted, files, notes)
 {
 	require("fts1/routes.js", "fts1Mailbox");
 	print("IMI uses Synchronet SMTP and one MIME attachment per message.");
+	print("Both sending and receiving IMI require an up-to-date nodelist for each FTN.");
 	print("A destination must list IMI:address or IMI with IEM:address. IEM alone is skipped.");
 	print("Outbound order is BinkP, IFC, binary ITN, IMI, then an authorized modem.");
 	var byDefault = echo.get("BinkP", "IMIFallback", false);
@@ -264,14 +266,15 @@ function configureImi(echo, link, encrypted, files, notes)
 
 // Only incoming capabilities belong in a nodelist. Read the saved listener
 // settings, never a link's outbound host, telephone number or permissions.
-function listing(local, sysop, customize)
+function listing(local, sysop, customize, network)
 {
+	network = network || "fidonet";
 	require("fts1/routes.js", "fts1Mailbox");
 	var echo = settings("sbbsecho.ini");
 	var services = settings("services.ini");
 	var mail = settings("mailproc.ini");
 	var fts = settings("fts1.ini");
-	var lines = ["", "Proposed FidoNet nodelist information for your coordinator"];
+	var lines = ["", "Proposed " + (network === "fidonet" ? "FidoNet" : network) + " nodelist information for your coordinator"];
 	var flags = [], protocols = [];
 	var phone = "-Unpublished-", speed = "300";
 	function validHost(host) {
@@ -317,15 +320,20 @@ function listing(local, sysop, customize)
 		}
 		var address = echo.get("BinkP", "IMIAddress", "");
 		var section = "BinkIT-IMI";
-		if (fts1Mailbox(address) && echo.get("domain:fidonet", "NodeList", "") &&
+		if (fts1Mailbox(address) &&
 		    mail.get(section, "Command", "") === "binkit-imi.js %r" &&
 		    mail.get(section, "To", "").toLowerCase() === address.toLowerCase() &&
 		    !mail.get(section, "Disabled", false) && !mail.get(section, "PassThru", true) &&
 		    !mail.get(section, "Native", false) && !mail.get(section, "Eval", "") &&
-		    system.trashcan("name", address.split("@")[0]) &&
-		    (!customize || ask("Publish the incoming IMI address " + address)))
-			flags.push("IMI:" + address);
-		if (customize && ask("Publish a tested incoming FidoNet modem line")) {
+		    system.trashcan("name", address.split("@")[0])) {
+			var status = listStatus(echo.get("domain:" + network, "NodeList", ""),
+				echo.get("FidoNet", "NodeListMaxDays", 14));
+			if (!status.usable)
+				lines.push("Install an up-to-date " + network + " nodelist before advertising IMI.");
+			else if (!customize || ask("Publish the incoming IMI address " + address))
+				flags.push("IMI:" + address);
+		}
+		if (customize && ask("Publish a tested incoming FTN modem line")) {
 			phone = input("International number with dashes (country-area-number)", "", function(s) {
 				return s.length <= 29 && s.indexOf("-") > 0 && fts1Phone(s);
 			});
@@ -362,16 +370,16 @@ function numberInRange(min, max)
 	return function(s) { return /^\d+$/.test(s) && Number(s) >= min && Number(s) <= max; };
 }
 
-function configurePolicy(echo, tick)
+function configurePolicy(echo, tick, fidonet)
 {
 	function enable(file, section, key, label) {
 		if (!file.get(section, key, false) && ask(label)) file.set(section, key, true);
 	}
 	print("These settings affect the entire system. Skip any you have not agreed with your links.");
-	if (echo.get("FidoNet", "MailOnlyUTC", ""))
+	if (fidonet && echo.get("FidoNet", "MailOnlyUTC", ""))
 		enable(echo, "FidoNet", "VerifyMailOnly", "Check inbound Type-2 packets for netmail during MailOnlyUTC");
-	else print("Set MailOnlyUTC first for inbound netmail-only verification.");
-	while (ask("Override a remote zone's default mail hours")) {
+	else if (fidonet) print("Set MailOnlyUTC first for inbound netmail-only verification.");
+	while (fidonet && ask("Override a remote zone's default mail hours")) {
 		var zone = input("Remote zone number", "", numberInRange(1, 32767));
 		var key = "Zone" + Number(zone) + "MailUTC";
 		var periods = input("Coordinator's UTC periods (HH:MM-HH:MM, comma separated)",
@@ -492,9 +500,9 @@ function configureSexpots(fts, echo, files, notes, raw)
 			changed = true;
 		}
 	}
-	print("Answer checks for FidoNet mail before BBS login on this line only.");
+	print("Answer checks for FTN mail before BBS login on this line only.");
 	print("During MailOnlyUTC it hangs up human callers. Other BBS listeners are unaffected.");
-	if (ask("Enable the FidoNet answer script on this nodelisted modem line")) {
+	if (ask("Enable the FTN answer script on this nodelisted modem line")) {
 		if (pots.get("Answer", "Script", "fts1answer.js") !== "fts1answer.js")
 			throw new Error("Review the custom [Answer] script in " + path);
 		var exe = system.exec_dir + (system.platform === "Win32" ? "jsexec.exe" : "jsexec");
@@ -513,8 +521,37 @@ function configureSexpots(fts, echo, files, notes, raw)
 	if (changed) notes.push("Restart SEXPOTS with " + path + " and SBBSCTRL=" + system.ctrl_dir);
 }
 
-function configure(zone, address, local, sysop)
+// Show the same age estimate BinkIT uses without parsing the whole list.
+// A sysop can prepare the feed before the first full list has arrived.
+function listStatus(path, limit)
 {
+	if (!path) return {usable:false, text:"Nodelist not configured"};
+	var prefix = "Nodelist " + path;
+	var file = new File(path);
+	if (!file.open("r")) return {usable:false, text:prefix + " (missing or unreadable)"};
+	try {
+		require("fido.js", "FIDO");
+		require("fts1/routes.js", "fts1ListAge");
+		var first = file.readln(2048);
+		if (!first) return {usable:false, text:prefix + " (empty or unreadable)"};
+		var header = FIDO.nodelist_header(first) || {};
+		var age = fts1ListAge(header, file_date(path));
+		if (!(limit > 0)) limit = 14;
+		var status = age === null || age < 0 ? "unknown or future edition" :
+			(age > limit ? "STALE, " : "") + age + " days old";
+		return {usable:age !== null && age >= 0 && age <= limit,
+			text:prefix + " (" + status + ", verify current edition)"};
+	} finally { file.close(); }
+}
+
+function configure(zone, address, local, sysop, network)
+{
+	network = network || "fidonet";
+	if (!/^[a-z0-9_~-]{1,8}$/.test(network))
+		throw new Error("Check the FTN domain name for zone " + zone);
+	var fidonet = network === "fidonet" && zone >= 1 && zone <= 4;
+	var label = fidonet ? "FidoNet" : network;
+	var directory = "../fido/nodelist/" + (fidonet ? "" : network + "/");
 	var echo = settings("sbbsecho.ini");
 	var fts = settings("fts1.ini");
 	var services = settings("services.ini");
@@ -522,9 +559,9 @@ function configure(zone, address, local, sysop)
 	var events = settings("xtrn.ini");
 	var files = [fts, echo, tick, events, services];
 	var dirs = [], reminders = [];
-	var domain = "domain:fidonet";
+	var domain = "domain:" + network;
 	var link = "node:" + address;
-	var peer = link + "@fidonet";
+	var peer = link + "@" + network;
 	if (echo.has(peer)) link = peer;
 	if (!fts.has(peer) && fts.has("node:" + address)) peer = "node:" + address;
 	var service = "FTS1-Mailer";
@@ -546,30 +583,42 @@ function configure(zone, address, local, sysop)
 			if (!/^domain:/i.test(section) || section.toLowerCase() === domain) return;
 			var zones = echo.get(section, "Zones", "").split(/\s*,\s*/);
 			if (zones.indexOf(String(zone)) >= 0 || zones.indexOf(address.split(":")[0]) >= 0)
-				throw new Error("Review FidoNet zone assignment in [" + section + "] first");
+				throw new Error("Review zone assignment in [" + section + "] first");
 		});
-		print("Configuring " + link + ". Local mail periods use zone " + zone + ".");
+		print("Configuring " + link + " for " + label + ". Local zone " + zone + ".");
 		if (!echo.get(null, "BinkleyStyleOutbound", true))
 			throw new Error("Enable BinkleyStyleOutbound or install BinkIT first");
 
 		print("Blank input keeps the displayed value. Declining a step preserves its settings.");
-		if (ask("Configure the FidoNet nodelist")) {
-			list = input("Uncompressed nodelist path", list || "../fido/nodelist/NODELIST",
+		print("Nodelist checks and all fallback methods require an up-to-date " + label + " nodelist.");
+		print("This includes IFC, binary Telnet (ITN), IMI email and modem calls.");
+		print("Ordinary configured BinkP links can operate without a nodelist.");
+		if (ask("Configure the " + label + " nodelist")) {
+			list = input("Uncompressed nodelist path", list || directory + "NODELIST",
 				function(s) { return !file_isdir(s) && !/[*?]/.test(s); });
+			echo.sections().forEach(function(section) {
+				if (!/^domain:/i.test(section) || section.toLowerCase() === domain) return;
+				var other = echo.get(section, "NodeList", "");
+				if (other && fullpath(other) === fullpath(list))
+					throw new Error("Choose a separate nodelist path from [" + section + "]");
+			});
 			var zones = echo.get(domain, "Zones", "").split(/\s*,\s*/);
 			if (!zones[0]) zones = [];
 			[String(zone), address.split(":")[0]].forEach(function(z) {
 				if (zones.indexOf(z) < 0) zones.push(z);
 			});
 			echo.set(domain, "Zones", zones.join(","));
-			if (!echo.has(domain)) echo.set(domain, "DNSSuffix", "binkp.net");
+			if (fidonet && !echo.has(domain)) echo.set(domain, "DNSSuffix", "binkp.net");
 			echo.set(domain, "NodeList", list);
 			dirs.push(fullpath(list).slice(0, -file_getname(list).length));
-			configureUpdates(tick, events, address, dirs, zone);
+			configureUpdates(tick, events, address, dirs, zone, network, directory);
 		}
+		print(listStatus(list, echo.get("FidoNet", "NodeListMaxDays", 14)).text);
+		if (list) print("Install the latest full list and keep it updated before using these routes.");
 
-		print("MailOnlyUTC limits all BinkIT and FTS mail sessions on this system to netmail.");
-		if (ask("Configure local Zone Mail Hour and additional UTC mail periods")) {
+		if (fidonet || hours) print("MailOnlyUTC limits all BinkIT and FTS mail sessions on this system to netmail.");
+		if (!fidonet) print("Use the network's published availability flags. FidoNet zone hours do not apply.");
+		if (fidonet && ask("Configure local Zone Mail Hour and additional UTC mail periods")) {
 			var suggested = ["", "09:00-10:00", "02:30-03:30", "17:00-18:00", "08:00-09:00"];
 			hours = input("UTC periods (HH:MM-HH:MM, comma separated)", hours || suggested[zone],
 				function(value) {
@@ -629,8 +678,8 @@ function configure(zone, address, local, sysop)
 			print("  R  Direct delivery defaults for nodelisted destinations");
 			print("  E  Internet mail (IMI / EmailPKT), outbound and incoming");
 		} else print("Configure a nodelist to enable outbound fallback and IMI email.");
-		print("  P  Mail-hour verification, remote hours, PLZ, CRC, TRACE and TIC checks");
-		print("  S  SEXPOTS callout and incoming FidoNet modem handling");
+		print("  P  " + (fidonet ? "Mail-hour verification, remote hours, " : "") + "PLZ, CRC, TRACE and TIC checks");
+		print("  S  SEXPOTS callout and incoming FTN modem handling");
 		if (list) print("  T  Stale-list dialing protection, country filters and daily cost limit");
 		print("  N  Customize your proposed nodelist entry after saving");
 		var steps = input("Steps", "none", function(s) {
@@ -640,7 +689,7 @@ function configure(zone, address, local, sysop)
 		if (steps.indexOf("R") >= 0) configureRouting(echo);
 		if (steps.indexOf("E") >= 0) configureImi(echo, link, encrypted, files, reminders);
 
-		if (steps.indexOf("P") >= 0) configurePolicy(echo, tick);
+		if (steps.indexOf("P") >= 0) configurePolicy(echo, tick, fidonet);
 		if (steps.indexOf("T") >= 0) configureTolls(fts, echo, reminders);
 		if (steps.indexOf("S") >= 0) configureSexpots(fts, echo, files, reminders, raw);
 		unlisted = fts.get("Mailer", "AllowUnknown", false);
@@ -653,29 +702,31 @@ function configure(zone, address, local, sysop)
 		honor = enabled("HonorNodeList");
 		fallback = enabled("FTS1Fallback");
 		var imi = enabled("IMIFallback");
+		var limit = echo.get("FidoNet", "NodeListMaxDays", 14);
 		files.forEach(function(file) { file.save(); });
 	} finally {
 		files.forEach(function(file) { file.close(); });
 	}
 
-	var notes = ["", "FidoNet Policy 4.07 readiness checks",
-		"Nodelist " + (list ? list + (file_exists(list) ? " (verify current edition)" : " (missing)") : "not configured"),
+	var notes = ["", fidonet ? "FidoNet Policy 4.07 readiness checks" : label + " mailer readiness checks",
+		listStatus(list, limit).text,
+		"Calling checks, IFC, ITN, IMI and modem fallback require an up-to-date nodelist for each FTN.",
 		"Confirm the update feed and review failed deliveries and routing agreements.",
 		"Hub " + address + " nodelist checks " + (honor || fallback || imi ? "on" : "off")
 			+ ", FTS fallback " + (fallback && !encrypted && list ? "on" : "off")
 			+ ", IMI fallback " + (imi && !encrypted && list ? "on" : "off"),
-		"Mail-only UTC periods " + (hours || "not configured"),
-		"Clear user calls on shared nodelisted FidoNet lines before the event.",
+		"System-wide mail-only UTC periods " + (hours || "not configured"),
 		"Raw FTS service " + (listening ? "enabled on TCP " + port : "disabled")
 			+ ", unknown delivery " + (unlisted ? "allowed" : "disabled"),
 		"Verify classic netmail delivery from another system and the published IFC port.",
 		"For inbound modem calls, verify [Answer] in sexpots.ini with JSexec and fts1answer.js.",
 		"See docs/fts1mailer.md and docs/sexpots.txt."];
+	if (fidonet) notes.push("Clear user calls on shared nodelisted FidoNet lines before the event.");
 	if (listening && !unlisted)
 		notes.push("Only configured peers can deliver. Review public netmail reception for a listed node.");
 	if (fallback && !password)
 		notes.push("Check hub authentication. Protected BinkP links may need a separate FTS password.");
-	return notes.concat(reminders, listing(local, sysop, steps.indexOf("N") >= 0));
+	return notes.concat(reminders, listing(local, sysop, steps.indexOf("N") >= 0, network));
 }
 
 this;
