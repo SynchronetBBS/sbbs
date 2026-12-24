@@ -21,6 +21,18 @@ function mycmdstr(instr, fpath, fspec)
 	return instr;
 }
 
+// Both feed types leave the original TIC payload for storage and forwarding.
+function updateFromDiff(ctx, cfg, path)
+{
+	try {
+		require("tickit/nodediff.js", "installNodeDiff");
+		installNodeDiff(ctx, cfg.domain, path);
+	} catch (e) {
+		log(LOG_ERR, "Cannot apply NODEDIFF from " + path + ": " + e);
+	}
+	return false;
+}
+
 function Handle_TIC(tic, ctx, arg)
 {
 	var cfg;
@@ -45,6 +57,15 @@ function Handle_TIC(tic, ctx, arg)
 	}
 	if (ctx.FIDO.FTNDomains.nodeListFN[cfg.domain] === undefined) {
 		log(LOG_ERROR, "Domain '"+cfg.domain+"' does not have a nodelist");
+		return false;
+	}
+
+	if (cfg.nodediff !== undefined && typeof cfg.nodediff !== "boolean") {
+		log(LOG_ERR, "Expected a boolean nodediff setting");
+		return false;
+	}
+	if (cfg.nodediff && !cfg.source) {
+		log(LOG_ERR, "NODEDIFF requires a configured source address");
 		return false;
 	}
 
@@ -77,6 +98,12 @@ function Handle_TIC(tic, ctx, arg)
 	if (!f.open("rb", true)) {
 		log(LOG_DEBUG, "Unable to open file '"+tic.full_path+"'");
 		return false;
+	}
+	// A plain NODEDIFF starts with the previous edition's identification line.
+	if (cfg.nodediff && f.read(3) === ";A ") {
+		f.close();
+		if (!wildmatch(tic.file, cfg.nlmatch)) return false;
+		return updateFromDiff(ctx, cfg, tic.full_path);
 	}
 	Object.keys(ctx.sbbsecho.packer).forEach(function(key) {
 		var i;
@@ -133,6 +160,9 @@ function Handle_TIC(tic, ctx, arg)
 		log(LOG_ERROR, "Multiple files matching '"+cfg.nlmatch+"' in archive '"+tic.full_path+"' ("+fl.join(', ')+")");
 		return false;
 	}
+
+	if (cfg.nodediff)
+		return updateFromDiff(ctx, cfg, fl[0]);
 
 	if (cfg.source) {
 		var list = ctx.FIDO.parse_nodelist(fl[0], false, cfg.domain, true);

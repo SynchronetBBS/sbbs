@@ -17,10 +17,11 @@ Run `jsexec init-fidonet.js` for normal network setup. After saving
 Othernets skip this step. The final save prompt covers only the advanced
 settings. Earlier changes to the base network configuration are separate.
 
-* Select a maintained, uncompressed nodelist. If your hub distributes a
-  full list via a TIC file area, you can configure TickIT to refresh it.
-  Enter the subscribed area tag, archive pattern, extracted filename
-  pattern and archive directory. The wizard adds a missing TICKIT event
+* Select a maintained, uncompressed nodelist. If your hub distributes
+  updates via a TIC file area, configure TickIT for full archives (the
+  default) or [incremental NODEDIFF updates](#incremental-nodediff-updates).
+  Enter the subscribed area tag, incoming filename pattern, uncompressed
+  filename pattern and archive directory. The wizard adds a missing TICKIT event
   and leaves existing handlers intact. New feeds require the selected
   hub's From address and secure inbound. Confirm your TIC password,
   subscription and archive unpacker separately. Monitor the event log
@@ -37,6 +38,43 @@ settings. Earlier changes to the base network configuration are separate.
 
 Review the final checklist and test delivery after the recycle. Use the
 manual settings below to add other links or adjust an existing setup.
+
+## Incremental NODEDIFF updates
+
+Use this option when your hub sends changes between editions. Start with
+the exact full nodelist for that feed. For example, set `NodeList` in
+`[domain:fidonet]` of `ctrl/sbbsecho.ini` to `../fido/nodelist/NODELIST`
+and put the uncompressed file there. A daily list and a weekly list
+may have different contents even on the same date.
+
+Choose incremental updates in the wizard or add the following area to
+`ctrl/tickit.ini`. Substitute the subscribed tag and hub address. Create
+the archive directory separately from the active list. For example, Zone 1
+advertises weekly ZIP files in `DIFFZIP` and ARC files in `NODEDIFF`.
+Confirm the tag and compression format with your hub.
+
+    [DIFFZIP]
+    Path=../fido/nodelist/archive/
+    Handler=tickit/nodelist_handler.js
+    HandlerArg={"domain":"fidonet","source":"1:999/2","nodediff":true,"match":"NODEDIFF.Z*","nlmatch":"NODEDIFF.???"}
+
+* TickIT requires the configured `source` to match the TIC `From` address
+  and the payload to arrive in separate secure inbound. Check `TicFilePwd`
+  for the hub. The nodelist CRC detects damage and cannot authenticate a feed.
+* `match` selects the incoming file. `nlmatch` selects a plain difference
+  file or exactly one file inside an archive. Check the SBBSecho unpacker
+  for the archive format. TickIT keeps the original payload for normal
+  storage and forwarding.
+* The processor matches the previous edition's header, checks the base
+  CRC, then applies add, copy and delete commands in order. It checks the
+  new CRC and parses the resulting list before replacing `NodeList`.
+  Keep the list directory writable. A neighboring `.new` file protects
+  an update in progress.
+* Check the TICKIT event log for `Applied NODEDIFF` and verify the edition.
+  A missing or mismatched base, an invalid edit or a failed CRC leaves the
+  current list in place. Differences must arrive in sequence. If you miss
+  one, obtain a current full list from the same feed before resuming.
+  Disable automatic dialing while the list is stale.
 
 ## Configure SBBSecho
 
@@ -315,6 +353,14 @@ suite. It creates two disposable control directories, uses a listener on
 127.0.0.1 and never reads the installed BBS configuration.
 
     JSEXEC=/path/to/jsexec SBBSECHO=/path/to/sbbsecho SEXPOTS=/path/to/sexpots python3 exec/tests/fts1/loopback.py -v
+
+To verify TickIT against published weekly updates, set `NODEDIFF_TEST_DIR`
+to a directory containing one or more `NODEDIFF.Z??` archives and the
+corresponding previous and new `NODELIST.Z??` archives from the same feed.
+The [Zone 1 nodelist](https://fido-z1.darkrealms.ca/files/FIDONODE.HTM)
+and [difference](https://fido-z1.darkrealms.ca/files/FIDODIFZ.HTM) areas
+publish these files. The optional test uses `unzip` and compares the result
+byte for byte with the published list. It makes no network requests.
 
 The tests also run BinkIT against local BinkP, raw and Telnet peers.
 On systems with pseudo-terminals they simulate a Hayes modem without

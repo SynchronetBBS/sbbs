@@ -205,7 +205,7 @@ class MailerTest(unittest.TestCase):
         ctrl = self.caller / "ctrl"
         with (ctrl / "sbbsecho.ini").open("a") as f:
             f.write("[archive:ZIP]\nSig=504B\nSigOffset=0\nUnpack=unzip -ojC %f -d %s\n")
-        result = self.wizard("y", "", "y", "", "", "", "", "n", "y", "n", "n", "y")
+        result = self.wizard("y", "", "y", "n", "", "", "", "", "n", "y", "n", "n", "y")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("cmd=?tickit.js", (ctrl / "xtrn.ini").read_text())
         nodelist = self.caller / "fido/nodelist/NODELIST"
@@ -221,6 +221,115 @@ class MailerTest(unittest.TestCase):
             result = self.run_js(self.caller, "tickit.js")
             self.assertEqual(result.returncode, 0, result.stdout)
             self.assertEqual(nodelist.read_bytes(), data if number == 3 else b"old", result.stdout)
+
+    def test_tickit_nodediff(self):
+        import binascii
+        from zipfile import ZipFile
+
+        def edition(day, body):
+            crc = binascii.crc_hqx(body, 0)
+            header = f";A FidoNet Nodelist for Friday -- Day number {day:03} : {crc:05}\r\n"
+            return header.encode() + body + b"\x1a"
+
+        def header(data):
+            return data[:data.index(b"\n") + 1]
+
+        ctrl = self.caller / "ctrl"
+        with (ctrl / "sbbsecho.ini").open("a") as f:
+            f.write("[archive:ZIP]\nSig=504B\nSigOffset=0\nUnpack=unzip -ojC %f -d %s\n")
+        result = self.wizard("y", "", "y", "y", "", "", "", "", "n", "y", "n", "n", "y")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('"nodediff":true', (ctrl / "tickit.ini").read_text())
+        target = self.caller / "fido/nodelist/NODELIST"
+        stage = target.with_suffix(".new")
+        zone = b"Zone,1,Zone,City,Sysop,-Unpublished-,9600,CM\r\n"
+        before = edition(360, zone + b";S old\r\n;S end\r\n")
+        after = edition(2, zone + b";S caf\x82\r\n;S end\r\n")
+        diff = (header(before) + b"D1\r\nA1\r\n" + header(after) +
+                b"C1\r\nD1\r\nA1\r\n;S caf\x82\r\nC1\r\n\x1a")
+
+        def deliver(data, expected, folder="secure", source=2, packed=False):
+            inbound = self.caller / folder
+            name = "NODEDIFF.Z02" if packed else "NODEDIFF.002"
+            if packed:
+                with ZipFile(inbound / name, "w") as z:
+                    z.writestr("NODEDIFF.002", data)
+            else:
+                (inbound / name).write_bytes(data)
+            payload = (inbound / name).read_bytes()
+            (inbound / "update.tic").write_text(
+                f"Area NODEDIFF\nFrom 1:999/{source}\nFile {name}\nDesc Difference\n")
+            result = self.run_js(self.caller, "tickit.js")
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertEqual(target.read_bytes() if target.exists() else None, expected, result.stdout)
+            # Local processing must leave the payload intact for downstream links.
+            archived = target.parent / "archive" / name
+            self.assertEqual(archived.read_bytes(), payload, result.stdout)
+            archived.unlink()
+
+        deliver(diff, None)
+        target.write_bytes(before)
+        deliver(diff, before, folder="in")
+        deliver(diff, before, source=3)
+        stage.write_bytes(b"busy")
+        deliver(diff, before)
+        self.assertEqual(stage.read_bytes(), b"busy")
+        stage.unlink()
+        damaged = before.replace(b"old", b"bad")
+        target.write_bytes(damaged)
+        deliver(diff, damaged)
+        target.write_bytes(before)
+        for invalid in (diff.replace(b"caf", b"cat"), diff[:-5], diff.replace(b"D1", b"X1"),
+                        diff.replace(b"C1", b"C0"), diff.replace(b"D1", b"D9999999999"),
+                        diff.replace(b"A1", b"A99"), diff + b"junk\r\n",
+                        header(before) + b"D4\r\nA2\r\n" + edition(2, b";S no nodes\r\n")):
+            deliver(invalid, before)
+            self.assertFalse(stage.exists())
+        deliver(diff, after)
+        deliver(diff, after)  # Repeated delivery has the wrong base header.
+        if shutil.which("unzip"):
+            target.write_bytes(before)
+            deliver(diff, after, packed=True)
+        self.assertFalse(stage.exists())
+
+    @unittest.skipUnless(os.environ.get("NODEDIFF_TEST_DIR") and shutil.which("unzip"),
+                         "requires published weekly ZIP archives and unzip")
+    def test_published_nodediff(self):
+        """Run the hub's unmodified ZIPs through TickIT and compare with its full editions."""
+        from zipfile import ZipFile
+
+        folder = Path(os.environ["NODEDIFF_TEST_DIR"])
+        def uncompressed(archive):
+            with ZipFile(archive) as z:
+                name, = (n for n in z.namelist() if n.upper().startswith(archive.stem + "."))
+                return z.read(name)
+
+        lists = {}
+        for archive in folder.glob("NODELIST.Z??"):
+            data = uncompressed(archive)
+            lists[data.split(b"\r\n", 1)[0]] = archive
+        ctrl = self.caller / "ctrl"
+        with (ctrl / "sbbsecho.ini").open("a") as f:
+            f.write("TicFilePwd=LOCAL\n[archive:ZIP]\nSig=504B\nSigOffset=0\nUnpack=unzip -ojC %f -d %s\n")
+        result = self.wizard("y", "", "y", "y", "DIFFZIP", "NODEDIFF.Z*", "", "", "n", "y", "n", "n", "y")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        target = self.caller / "fido/nodelist/NODELIST"
+        inbound = self.caller / "secure"
+        archives = sorted(folder.glob("NODEDIFF.Z??"))
+        self.assertTrue(archives, "No NODEDIFF.Z?? files")
+        for archive in archives:
+            with self.subTest(archive=archive.name):
+                base = uncompressed(archive).split(b"\r\n", 1)[0]
+                self.assertIn(base, lists, "Missing matching base edition")
+                target.write_bytes(uncompressed(lists[base]))
+                shutil.copyfile(archive, inbound / archive.name)
+                (inbound / "update.tic").write_text(
+                    f"Area DIFFZIP\nFrom 1:999/2\nFile {archive.name}\nDesc Update\nPw LOCAL\n")
+                result = self.run_js(self.caller, "tickit.js")
+                self.assertEqual(result.returncode, 0, result.stdout)
+                expected = uncompressed(folder / ("NODELIST" + archive.suffix))
+                self.assertNotEqual(base, expected.split(b"\r\n", 1)[0])
+                self.assertEqual(target.read_bytes(), expected, result.stdout)
 
     def test_coverage(self):
         nodes = self.caller / "ctrl/nodes"

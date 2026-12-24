@@ -64,12 +64,18 @@ function settings(filename)
 	};
 }
 
-function configureUpdates(tick, events, address, dirs)
+function configureUpdates(tick, events, address, dirs, zone)
 {
-	print("TickIT needs a full nodelist archive from your hub's secure TIC feed.");
+	print("TickIT can update the nodelist from your hub's secure TIC feed.");
 	print("Arrange the subscription with your hub. This does not send a request.");
 	if (!ask("Set up automatic nodelist updates through TickIT")) return;
-	var area = input("TIC area tag", "NODELIST", function(s) { return /^[\w.-]+$/.test(s); });
+	var diff = ask("Apply incremental NODEDIFF updates instead of full nodelist archives");
+	if (diff) {
+		print("Install the matching full nodelist first. Apply differences in order without gaps.");
+		if (zone === 1)
+			print("Zone 1 uses DIFFZIP for ZIP files and NODEDIFF for ARC files. Confirm your hub's tag.");
+	}
+	var area = input("TIC area tag", diff ? "NODEDIFF" : "NODELIST", function(s) { return /^[\w.-]+$/.test(s); });
 	var handler = tick.get(area, "Handler", "");
 	if (handler || tick.get(area, "HandlerArg", "")) {
 		print("Keeping the existing TickIT handler for " + area + ". Verify its settings.");
@@ -81,16 +87,18 @@ function configureUpdates(tick, events, address, dirs)
 		return;
 	}
 	var pattern = function(s) { return /^[\w.*?-]+$/.test(s); };
-	var match = input("Incoming archive pattern", "NODELIST.Z*", pattern);
-	var nlmatch = input("Nodelist filename pattern inside the archive", "NODELIST.???", pattern);
+	var match = input("Incoming filename pattern", diff ? "NODEDIFF.*" : "NODELIST.Z*", pattern);
+	var nlmatch = input(diff ? "Uncompressed difference filename pattern" : "Nodelist filename pattern inside the archive",
+		diff ? "NODEDIFF.???" : "NODELIST.???", pattern);
 	if (!tick.get(area, "Dir", "") && !tick.get(area, "Path", "")) {
 		var path = input("Directory for received nodelist archives", "../fido/nodelist/archive/");
 		dirs.push(path);
 		tick.set(area, "Path", path);
 	}
 	tick.set(area, "Handler", "tickit/nodelist_handler.js");
-	tick.set(area, "HandlerArg", JSON.stringify({domain:"fidonet", source:address,
-		match:match, nlmatch:nlmatch}));
+	var args = {domain:"fidonet", source:address, match:match, nlmatch:nlmatch};
+	if (diff) args.nodediff = true;
+	tick.set(area, "HandlerArg", JSON.stringify(args));
 	if (!events.has(event)) {
 		events.set(event, "cmd", "?tickit.js");
 		events.set(event, "node_num", 1);
@@ -160,7 +168,7 @@ function configure(zone, address)
 			if (!echo.has(domain)) echo.set(domain, "DNSSuffix", "binkp.net");
 			echo.set(domain, "NodeList", list);
 			dirs.push(fullpath(list).slice(0, -file_getname(list).length));
-			configureUpdates(tick, events, address, dirs);
+			configureUpdates(tick, events, address, dirs, zone);
 		}
 
 		print("MailOnlyUTC limits all BinkIT and FTS mail sessions on this system to netmail.");
