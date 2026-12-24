@@ -583,7 +583,7 @@ function postMail(header, body) {
     }
     var ret = false;
     if (user.number < 1 || user.alias === settings.guest) return ret;
-    var na = netaddr_type(header.to_net_addr);
+    var na = header.to_net_type || netaddr_type(header.to_net_addr);
     header.to_net_type = na;
     if (na === NET_NONE) {
         var un = system.matchuser(header.to);
@@ -654,7 +654,10 @@ function postReply(sub, body, pid) {
             thread_back: pHeader.number,
         };
         if (sub === 'mail') {
-            if (typeof pHeader.from_net_addr !== 'undefined') header.to_net_addr = pHeader.from_net_addr;
+            if (typeof pHeader.from_net_addr !== 'undefined') {
+                header.to_net_addr = pHeader.from_net_addr;
+                header.to_net_type = pHeader.from_net_type;
+            }
             ret = postMail(header, body);
         } else {
             ret = postMessage(sub, header, body);
