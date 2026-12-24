@@ -112,6 +112,8 @@ int sbbs_t::bputs(const char *str, int mode)
 	if (online == ON_LOCAL)  /* script running as event */
 		return lputs(LOG_INFO, str);
 
+	wrap_indent_scope indent_scope(wrap_indent);
+
 	uint cols = term->print_cols(mode);
 	if (mode & P_CENTER) {
 		size_t len = term->bstrlen(str);
@@ -1262,7 +1264,19 @@ void sbbs_t::ctrl_a(char x)
 			term->cond_newline();
 			break;
 		case '\\':  /* Conditional New-line / Continuation prefix (if cols < 80) */
-			term->cond_contline();
+			if (term->cols < TERM_COLS_DEFAULT)
+				term->cond_contline();
+			// At column 0 (also after a line break before this code, or when the text
+			// just filled the line and the terminal wrapped it), go to the hanging
+			// indent; spaces, since a terminal waiting to wrap at the right margin
+			// wouldn't move the cursor right
+			if (term->column == 0 && wrap_indent > 0 && wrap_indent < term->cols) {
+				for (unsigned i = 0; i < wrap_indent; ++i)
+					outchar(' ');
+			}
+			break;
+		case '|':   /* Hanging indent: lines continued in the rest of the string start at this column */
+			wrap_indent = term->column;
 			break;
 		case '?':   /* Conditional blank-line */
 			term->cond_blankline();

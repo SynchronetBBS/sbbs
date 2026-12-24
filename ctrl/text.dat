@@ -413,17 +413,20 @@
 "\1w\1hPassword changed.\r\n"                                               335 PasswordChanged
 "Sorry, you have no more logons allowed today.\r\n"                         336 NoMoreLogons
 "You can only logon once a day.\r\n"                                        337 R_Logons
-"\1_\1b\1h[\1c@CHECKMARK@\1b] \1yEnter your full name or alias\1\\: \1w"    338 EnterYourAlias
-"\1_\1b\1h[\1c@CHECKMARK@\1b] \1yEnter your full real name\1\\: \1w"        339 EnterYourRealName
-"\1_\1b\1h[\1c@CHECKMARK@\1b] \1yEnter your company name\1\\: \1w"          340 EnterYourCompany
-"\1_\1b\1h[\1c@CHECKMARK@\1b] \1yEnter your handle or call-sign\1\\: \1w"   341 EnterYourHandle
-"\1_\1b\1h[\1c@CHECKMARK@\1b] \1yEnter your gender (@GENDERS@)\1\\: \1w"    342 EnterYourGender
-"\1_\1b\1h[\1c@CHECKMARK@\1b] \1yEnter your street address\1\\: \1w"        343 EnterYourAddress
-"\1_\1b\1h[\1c@CHECKMARK@\1b] \1yEnter your voice phone number\1\\: \1w"    344 EnterYourPhoneNumber
-"\1_\1b\1h[\1c@CHECKMARK@\1b] \1yEnter your birthday (@BDATEFMT@)\1\\: \1w" 345 EnterYourBirthday
-"\1_\1b\1h[\1c@CHECKMARK@\1b] \1yEnter your location\1\\ (e.g. city, "\     346 EnterYourCityState
-    "state)\1\\: \1w"
-"\1_\1b\1h[\1c@CHECKMARK@\1b] \1yEnter your zip (or postal) code\1\\: \1w"  347 EnterYourZipCode
+"\1_\1b\1h[\1c@CHECKMARK@\1b\1|] \1yEnter your full name or alias\1\\: \1w" 338 EnterYourAlias
+"\1_\1b\1h[\1c@CHECKMARK@\1b\1|] \1yEnter your full real name\1\\: \1w"     339 EnterYourRealName
+"\1_\1b\1h[\1c@CHECKMARK@\1b\1|] \1yEnter your company name\1\\: \1w"       340 EnterYourCompany
+"\1_\1b\1h[\1c@CHECKMARK@\1b\1|] "\                                         341 EnterYourHandle
+    "\1yEnter your handle or call-sign\1\\: \1w"
+"\1_\1b\1h[\1c@CHECKMARK@\1b\1|] \1yEnter your gender (@GENDERS@)\1\\: \1w" 342 EnterYourGender
+"\1_\1b\1h[\1c@CHECKMARK@\1b\1|] \1yEnter your street address\1\\: \1w"     343 EnterYourAddress
+"\1_\1b\1h[\1c@CHECKMARK@\1b\1|] \1yEnter your voice phone number\1\\: \1w" 344 EnterYourPhoneNumber
+"\1_\1b\1h[\1c@CHECKMARK@\1b\1|] "\                                         345 EnterYourBirthday
+    "\1yEnter your birthday (@BDATEFMT@)\1\\: \1w"
+"\1_\1b\1h[\1c@CHECKMARK@\1b\1|] \1yEnter your location \1\\(e.g. city, "\  346 EnterYourCityState
+    "state)\r\n\1\\: \1w"
+"\1_\1b\1h[\1c@CHECKMARK@\1b\1|] "\                                         347 EnterYourZipCode
+    "\1yEnter your zip (or postal) code\1\\: \1w"
 "\1_\1y\1hClient Host Name\1\\: \1w"                                        348 EnterYourComputer
 "Are you connecting from North America"                                     349 CallingFromNorthAmericaQ
 "Is the above information correct"                                          350 UserInfoCorrectQ
@@ -620,8 +623,8 @@
     "[\1wAuto\1y]: \1n"
 "\1?\1_\1y\1hCurrent Password: \1w"                                         498 CurrentPassword
 "Forward personal e-mail to network mail address"                           499 ForwardMailQ
-"\1_\1b\1h[\1c@CHECKMARK@\1b] \1yNetwork mail address\1\\ "\                500 EnterNetMailAddress
-    "(Example: user@domain)\r\n : "
+"\1_\1b\1h[\1c@CHECKMARK@\1b\1|] \1yNetwork mail address \1\\"\             500 EnterNetMailAddress
+    "(Example: user@domain)\r\n\1\\: "
 "\1n\1l\1uSelect \1U%s\1u:\r\n\r\n"                                         501 SelectItemHdr
 "\1U%3d: \1u%s\r\n"                                                         502 SelectItemFmt
 "\r\n@Which@, ~@Quit@ or [%u]: "                                            503 SelectItemWhich
@@ -1006,8 +1009,8 @@
 "Scanning"                                                                  808 Scanning
 "Done"                                                                      809 Done
 "\1[\1>"                                                                    810 Scanned
-"\1n\1b\1h[\1c@CHECKMARK@\1b] \1h\1yHIT your \1wBACKSPACE\1y or "\          811 HitYourBackspaceKey
-    "DELETE-LEFT key: "
+"\1n\1b\1h[\1c@CHECKMARK@\1b] \1|\1h\1yHIT your \1wBACKSPACE\1y or "\       811 HitYourBackspaceKey
+    "\1\\DELETE-LEFT key: "
 "\1n\1cCharacter \1h%u (%02Xh) \1n\1creceived.\r\n"                         812 CharacterReceivedFmt
 "\1r\1h!Unsupported backspace key: \1w%02Xh\r\n"                            813 InvalidBackspaceKeyFmt
 ""                                                                          814 SwapDeleteKeyQ

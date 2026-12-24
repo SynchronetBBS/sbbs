@@ -44,10 +44,10 @@ function optional(bit)
 }
 
 // The question 'text' (a prompt), marked as optional when it is
-function question(text, bit)
+function question(text, bit, maxlen)
 {
 	if (!text || !optional(bit))
-		return text;
+		return fit_question(text, maxlen);
 	// Before the colon ending the question's first line (and the conditional
 	// continuation before it), else at the end of that line: after any example
 	var eol = text.indexOf("\r\n");
@@ -56,7 +56,28 @@ function question(text, bit)
 	var line = text.slice(0, eol);
 	var m = line.match(/(\x01\\)?:(\s|\x01.)*$/) || line.match(/(\s|\x01.)*$/);
 	var i = m.index;
-	return text.slice(0, i) + " " + gettext("(optional)", "optional_question") + text.slice(i);
+	return fit_question(text.slice(0, i) + " " + gettext("(optional)", "optional_question") + text.slice(i), maxlen);
+}
+
+// Continue a question on the next line, before its colon, when the colon and
+// an answer of maxlen characters wouldn't fit on the screen after it (getstr()
+// would otherwise shorten the answer to fit). Narrower screens always continue
+// there (Ctrl-A \).
+function fit_question(text, maxlen)
+{
+	if (!text || !maxlen || console.screen_columns < 80)
+		return text;
+	var eol = text.indexOf("\r\n");
+	if (eol < 0)
+		eol = text.length;
+	var line = text.slice(0, eol);
+	var m = line.match(/\x01\\:(\s|\x01.)*$/);
+	if (!m)
+		return text;
+	var width = console.strlen(bbs.expand_atcodes(line, true));
+	if (width + maxlen < console.screen_columns)
+		return text;
+	return text.slice(0, m.index) + "\r\n" + text.slice(m.index);
 }
 
 // The UQ_* bit of the location question (also asked with the address)
@@ -434,7 +455,7 @@ function get_name(user)
 		user = js.global.user;
 	if ((system.newuser_questions & UQ_ALIASES) && (system.newuser_questions & UQ_REALNAME)) {
 		while (bbs.online && bbs.text(bbs.text.EnterYourRealName)) {
-			console.putmsg(question(bbs.text(bbs.text.EnterYourRealName), UQ_REALNAME), P_SAVEATR);
+			console.putmsg(question(bbs.text(bbs.text.EnterYourRealName), UQ_REALNAME, LEN_NAME), P_SAVEATR);
 			var name = console.getstr(user.name, LEN_NAME, kmode);
 			// (at logon, a blank answer to an optional question still stores the alias)
 			if (!operation && ((name && name == user.name) || console.aborted))
@@ -521,7 +542,7 @@ function get_address(user)
 	if (!bbs.text(bbs.text.EnterYourAddress))
 		return;
 	while (bbs.online) {
-		console.putmsg(question(bbs.text(bbs.text.EnterYourAddress), UQ_ADDRESS), P_SAVEATR);
+		console.putmsg(question(bbs.text(bbs.text.EnterYourAddress), UQ_ADDRESS, LEN_ADDRESS), P_SAVEATR);
 		user.address = console.getstr(user.address, LEN_ADDRESS, kmode)
 		if (!operation && console.aborted)
 			return false;
@@ -542,7 +563,7 @@ function get_location(user)
 	if (!bbs.text(bbs.text.EnterYourCityState))
 		return;
 	while (bbs.online) {
-		console.putmsg(question(bbs.text(bbs.text.EnterYourCityState), location_bit()), P_SAVEATR);
+		console.putmsg(question(bbs.text(bbs.text.EnterYourCityState), location_bit(), LEN_LOCATION), P_SAVEATR);
 		var location = console.getstr(user.location, LEN_LOCATION, kmode)
 		if (!operation && (location == user.location || console.aborted))
 			return false;
@@ -572,7 +593,7 @@ function get_zipcode(user)
 	if (!bbs.text(bbs.text.EnterYourZipCode))
 		return;
 	while (bbs.online) {
-		console.putmsg(question(bbs.text(bbs.text.EnterYourZipCode), UQ_ADDRESS), P_SAVEATR);
+		console.putmsg(question(bbs.text(bbs.text.EnterYourZipCode), UQ_ADDRESS, LEN_ZIPCODE), P_SAVEATR);
 		var zipcode = console.getstr(user.zipcode, LEN_ZIPCODE, kmode | K_UPPER);
 		if (!operation && (zipcode == user.zipcode || console.aborted))
 			return false;
@@ -598,7 +619,7 @@ function get_phone(user)
 	if (bbs.text(bbs.text.CallingFromNorthAmericaQ))
 		usa = console.yesno(bbs.text(bbs.text.CallingFromNorthAmericaQ), P_WORDWRAP);
 	while (bbs.online) {
-		console.putmsg(question(bbs.text(bbs.text.EnterYourPhoneNumber), UQ_PHONE));
+		console.putmsg(question(bbs.text(bbs.text.EnterYourPhoneNumber), UQ_PHONE, LEN_PHONE));
 		var phone;
 		if (!usa) {
 			phone = console.getstr(user.phone, LEN_PHONE, kmode | K_LINE);
@@ -729,7 +750,7 @@ function birthdate_question()
 		q = gettext("Enter your birth month and year", "user_birth_month");
 	else
 		return format(bbs.text(bbs.text.EnterYourBirthday), system.birthdate_format);
-	return "\x01_\x01b\x01h[\x01c@CHECKMARK@\x01b] \x01y" + q
+	return "\x01_\x01b\x01h[\x01c@CHECKMARK@\x01b\x01|] \x01y" + q
 		+ " (" + system.birthdate_format + ")\x01\\: \x01w";
 }
 

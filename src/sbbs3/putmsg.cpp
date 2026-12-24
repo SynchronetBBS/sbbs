@@ -78,6 +78,7 @@ char sbbs_t::putmsg(const char *buf, int mode, int org_cols, JSObject* obj, putm
 	bool             org_cond_taken = cond_taken;
 	uint             sys_status_sav = sys_status;
 	enum output_rate output_rate = term->cur_output_rate;
+	wrap_indent_scope indent_scope(wrap_indent);
 
 	attr_sp = 0;  /* clear any saved attributes */
 	tmpatr = curatr;  /* was lclatr(-1) */

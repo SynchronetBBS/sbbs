@@ -1519,6 +1519,9 @@
   blink fonts; the setting then takes the place of those fonts
 - Fix: a Ctrl-A color code no longer cancels a preceding Ctrl-AE (bright
   background) code
+- New Ctrl-A `|` code: a hanging indent at the cursor's column, where lines
+  the rest of the string continues (with `\1\` or word wrap) begin; the new
+  user prompts use it to line up on narrow (e.g. 40-column) screens
 - Stock Spanish and French `Quit` translations changed to "Salir" and
   "Quitter"
 - Dates and times (weekday and month names, am/pm, "Never") and node

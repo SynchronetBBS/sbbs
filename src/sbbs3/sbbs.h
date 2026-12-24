@@ -1143,7 +1143,13 @@ public:
 	/* con_out.cpp */
 	int		bputs(const char *str, int mode = 0);	/* BBS puts function */
 	void	wrap_before_word(const char *str, int mode, bool mnemonic = false, bool atcodes = false);
-	unsigned wrap_indent = 0;	// P_WORDWRAP: the column a wrapped line starts at
+	unsigned wrap_indent = 0;	// P_WORDWRAP or Ctrl-A \: the column a continued line starts at
+	struct wrap_indent_scope {	// Restores wrap_indent (e.g. set by Ctrl-A |) when a string is done
+		unsigned& indent;
+		unsigned  saved;
+		explicit wrap_indent_scope(unsigned& i) : indent(i), saved(i) {}
+		~wrap_indent_scope() { indent = saved; }
+	};
 	int		bputs(int mode, const char* str) { return bputs(str, mode); }
 	size_t	rputs(const char *str, size_t len = SIZE_MAX);	/* BBS raw puts function */
 	size_t	xtrn_out(const char *str, size_t len);	/* External program output */
