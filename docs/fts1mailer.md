@@ -291,6 +291,28 @@ responses and hang up when DTR drops. `Hangup` optionally sends a command
 after the DTR pulse. A single `data/fts1-modem.bsy` lock covers dialing and
 the entire session. Serial EMSI uses SEAlink.
 
+### Optional outbound country restrictions
+
+In `[Modem]`, use either or both lists independently of any rate lookup
+or spending limit. BinkIT checks the international nodelist number before
+contacting a rate provider, opening the modem or reserving funds.
+
+    AllowCountryCodes = 1, 44, 358
+    DenyCountryCodes = 44
+
+This example allows only +1 and +358. A deny entry always wins. An empty
+or omitted allow list permits all codes except those denied. With both
+lists empty, country filtering is off. Blocked mail stays queued and
+Internet routes remain available.
+
+Separate [E.164 calling codes](https://www.itu.int/dms_pub/itu-t/opb/sp/T-SP-E.164D-2016-PDF-E.pdf)
+with spaces or commas. A leading `+` is optional. Use complete codes,
+without international access digits, area codes or wildcards. A malformed
+list prevents modem dialing. BinkIT checks code length and does not verify
+whether a three-digit code is currently assigned. Shared codes apply to
+every member of the numbering plan. For example, allowing +1 covers the
+entire North American Numbering Plan, including Caribbean destinations.
+
 ### Optional outbound modem budget
 
 Set these keys in the same `[Modem]` section to limit BinkIT's estimated

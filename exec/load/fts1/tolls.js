@@ -6,8 +6,41 @@ function fts1Money(value, label)
 	return Number(parts[1]) * 1000000 + Number(((parts[2] || "") + "000000").slice(0, 6));
 }
 
+// ITU-T E.164 one- and two-digit calling codes. Remaining code fields
+// have three digits. This determines the boundary, not assignment status.
+function fts1CountryCode(digits)
+{
+	if (/^[17]/.test(digits)) return digits.slice(0, 1);
+	if (/^(20|27|3[0-469]|4[013-9]|5[1-8]|6[0-6]|8[1246]|9[0-58])/.test(digits))
+		return digits.slice(0, 2);
+	if (/^[1-9]\d\d/.test(digits)) return digits.slice(0, 3);
+	return null;
+}
+
+function fts1CheckCountryCodes(options, number)
+{
+	function list(value, label) {
+		if (value === undefined || value === "") return [];
+		var codes = fts1SplitList(value);
+		if (!codes.length) throw new FTS1ConfigError("Invalid " + label);
+		return codes.map(function(item) {
+			var code = item.replace(/^\+/, "");
+			if (fts1CountryCode(code) !== code)
+				throw new FTS1ConfigError("Invalid " + label + " calling code " + item);
+			return code;
+		});
+	}
+	var allow = list(options.allowcountrycodes, "AllowCountryCodes");
+	var deny = list(options.denycountrycodes, "DenyCountryCodes");
+	if (!allow.length && !deny.length) return;
+	var code = fts1CountryCode(number);
+	if (!code || deny.indexOf(code) >= 0 || (allow.length && allow.indexOf(code) < 0))
+		throw new FTS1StreamError("Modem calling policy blocks country code +" + code);
+}
+
 function FTS1Tolls(options, number)
 {
+	fts1CheckCountryCodes(options, number);
 	this.seconds = fts1ConfigNumber(options.maxcallseconds, 0, 1, 86400, "MaxCallSeconds");
 	this.path = system.data_dir + "fts1-tolls.json";
 	if (options.maxdailycost !== undefined) {

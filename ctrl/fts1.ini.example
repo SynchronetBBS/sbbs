@@ -40,6 +40,11 @@ DialTimeout = 60
 ; Optional command after dropping DTR
 ; Hangup = ATH0
 
+; Optional international calling codes. Deny wins. A nonempty allow list
+; blocks every other code. Shared codes such as +1 cover all members.
+; AllowCountryCodes = 1,44,358
+; DenyCountryCodes = 870,881
+
 ; Optional outbound modem spending limits. Use a conservative rate covering
 ; every destination you permit. MaxDailyCost requires a rate and MaxCallSeconds.
 ; RateProvider = fixed

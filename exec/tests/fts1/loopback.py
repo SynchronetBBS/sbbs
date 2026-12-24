@@ -735,6 +735,55 @@ class MailerTest(unittest.TestCase):
         self.assertFalse(list((self.caller / "out").iterdir()))
         self.assertFalse((self.caller / "data/fts1-modem.bsy").exists())
 
+    def test_binkit_denied_country(self):
+        self.nodelist("CM", "FTS1Modem=true\nBinkpAllowPlainAuth=true\nSessionPwd=00123",
+                      phone="44-20-7123-4567")
+        packet = self.caller / "out/03e70002.out"
+        packet.write_bytes(b"queued")
+        (self.caller / "ctrl/fts1.ini").write_text(
+            "[Modem]\nEnabled=true\nDevice=absent\nAllowCountryCodes=1, 44\n"
+            "DenyCountryCodes=+44\nRateProvider=voipms\n")
+        result = self.run_js(self.caller, "binkit.js", "-l", "1:999/2")
+        self.assertIn("blocks country code +44", result.stdout)
+        self.assertEqual(packet.read_bytes(), b"queued")
+        self.assertFalse(packet.with_suffix(".bsy").exists())
+        self.assertFalse((self.caller / "data/fts1-modem.bsy").exists())
+
+    def test_modem_country_codes(self):
+        result = self.run_js(self.caller, "-r", r"""
+            load("fts1/config.js");
+            load("fts1/stream.js");
+            load("fts1/modem.js");
+            var options = {allowcountrycodes:"+1, 44 358", denycountrycodes:"+44"};
+            function blocked(number, reason) {
+                try { new FTS1Tolls(options, number); }
+                catch(e) { if (String(e).indexOf(reason) >= 0) return; throw e; }
+                throw new Error("Unexpectedly permitted " + number);
+            }
+            new FTS1Tolls(options, "15550100000");
+            new FTS1Tolls(options, "35891234567");
+            blocked("442071234567", "blocks country code +44"); // Deny wins.
+            blocked("35311234567", "blocks country code +353");
+            options.allowcountrycodes = "";
+            new FTS1Tolls(options, "35311234567");
+            blocked("442071234567", "blocks country code +44");
+            options.denycountrycodes = "870, 881";
+            blocked("881612345678", "blocks country code +881");
+            options.denycountrycodes = "011";
+            blocked("15550100000", "Invalid DenyCountryCodes");
+            options.denycountrycodes = "";
+            ["4", "+35", "141", "1234", "US", "*", ","].forEach(function(code) {
+                options.allowcountrycodes = code;
+                blocked("15550100000", "Invalid AllowCountryCodes");
+            });
+            // No account configured. Policy must reject before requesting a quote.
+            options.allowcountrycodes = "1";
+            options.rateprovider = "voipms";
+            blocked("442071234567", "blocks country code +44");
+        """)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertFalse((self.caller / "data/fts1-tolls.json").exists())
+
     def test_voipms_modem_rates(self):
         (self.caller / "ctrl/fts1.ini").write_text(
             "[Modem]\nRateProvider=voipms\nMaxRatePerMinute=0.025\nMaxDailyCost=0.25\n"
