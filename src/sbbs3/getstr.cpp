@@ -142,13 +142,22 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 	bool   utf8 = (mode & K_UTF8) && term->charset() == CHARSET_UTF8; /* str1 may contain multi-byte chars */
 	int    rmode = utf8 ? P_UTF8 : 0;    /* redraw (bputs/redrwstr) mode */
 	size_t maxcols = SIZE_MAX;           /* display width limit (columns) */
+	size_t pwcols = SIZE_MAX;            /* password: columns echoed (the rest of it isn't shown) */
 
 	// Display width (in columns) of the bytes of str1 between byte-offsets 'from' and 'to'
 	auto   width = [&](size_t from, size_t to) -> size_t {
+		if (pwcols != SIZE_MAX) /* one byte per column, up to the last column echoed */
+			return (to < pwcols ? to : pwcols) - (from < pwcols ? from : pwcols);
 		return str_width(str1 + from, to - from, utf8, unicode_zerowidth);
 	};
 	// Prints 'len' bytes of str1 beginning at byte-offset 'from'
 	auto   outbytes = [&](size_t from, size_t len) {
+		if (pwcols != SIZE_MAX) {
+			if (from >= pwcols)
+				return;
+			if (from + len > pwcols)
+				len = pwcols - from;
+		}
 		if (utf8) {
 			char tmp[sizeof(str1)];
 			memcpy(tmp, str1 + from, len);
@@ -216,6 +225,8 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 	auto       peek = [&]() {
 		if (term->column < 1) // the char wrapped the line: the cursor can't simply step back onto it
 			return;
+		if (i > pwcols) // the char isn't echoed
+			return;
 		term->cursor_left();
 		int saved_console = console;
 		console &= ~CON_PASSWORD;
@@ -254,6 +265,11 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 		if (!utf8) /* one byte per column */
 			maxlen = maxcols;
 	}
+	// A password keeps its full length, but only as much of it as fits on the line is echoed, so the
+	// terminal doesn't wrap it (Backspace can't move the cursor back up to the line above)
+	if ((console & CON_PASSWORD) && !utf8 && !(mode & (K_NOECHO | K_LINEWRAP)) && term->cols >= TERM_COLS_MIN
+	    && term->column < term->cols && term->column + (int)maxlen >= term->cols)
+		pwcols = term->cols - term->column - 1;
 	if (mode & K_LINE && (term->can_highlight()) && !(mode & K_NOECHO)) {
 		attr(cfg.color[clr_inputline]);
 		x = maxlen < maxcols ? maxlen : maxcols;
@@ -295,7 +311,10 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 			i |= (cfg.color[clr_inputline] & 0x70) >> 4;
 			attr(i);
 		}
-		bputs(str1, P_AUTO_UTF8 | rmode);
+		if (pwcols != SIZE_MAX)
+			outbytes(0, l);
+		else
+			bputs(str1, P_AUTO_UTF8 | rmode);
 		if (mode & K_EDIT && !(mode & (K_LINE | K_AUTODEL)))
 			term->cleartoeol();  /* destroy to eol */
 	}

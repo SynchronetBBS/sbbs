@@ -68,9 +68,18 @@ function main(mode)
 		return true;
 	}
 
+	// In a centered box: the conditional continuation (Ctrl-A \) before the
+	// password starts a second line on a narrow screen
 	function show()
 	{
-		console.print(format(bbs.text(bbs.text.YourPasswordIs), password));
+		var text = format(bbs.text(bbs.text.YourPasswordIs), password);
+		var codes = text.match(/^(\x01.)*/)[0]; // e.g. clear screen: before the box
+		var lines = text.slice(codes.length).split("\x01\\");
+		for (var i = 0; i < lines.length; i++)
+			lines[i] = lines[i].replace(/\s+$/, "");
+		console.print(codes);
+		console.putmsg_boxed(lines.join(console.screen_columns < 80 ? "\r\n" : " ")
+			, "", 1, P_NOATCODES, "CENTER", "CENTER");
 	}
 
 	// Prompt for a new password; returns it (empty if none was entered)

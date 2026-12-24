@@ -407,8 +407,8 @@
 "\1w\1hYou haven't changed your password in more "\                         330 TimeToChangePw
     "than %d days.\r\n\r\n"
 "\r\nEnter a different password"                                            331 NewPasswordQ
-"\1_\1?\1y\1hNew password (%u-%u characters)\1\\: "                         332 NewPasswordPromptFmt
-"\1_\1?\1y\1hVerify (enter again)\1\\: \1n"                                 333 VerifyPassword
+"\1_\1?\1y\1hNew password (%u-%u characters): \1\\"                         332 NewPasswordPromptFmt
+"\1_\1?\1y\1hVerify (enter again): \1\\\1n"                                 333 VerifyPassword
 "\7\1r\1hWrong!"                                                            334 Wrong
 "\1w\1hPassword changed.\r\n"                                               335 PasswordChanged
 "Sorry, you have no more logons allowed today.\r\n"                         336 NoMoreLogons
@@ -447,7 +447,7 @@
     "User File Transfer%s\r\n"
 "Read your mail now"                                                        362 ReadYourMailNowQ
 "Sorry, the system is closed to new users.\r\n"                             363 NoNewUsers
-"New User Password\1\\: "                                                   364 NewUserPasswordPrompt
+"New User Password: \1\\"                                                   364 NewUserPasswordPrompt
 "Use automatic terminal type detection"                                     365 AutoTerminalQ
 "Does your terminal support ANSI"                                           366 AnsiTerminalQ
 "Does your terminal display colors"                                         367 ColorTerminalQ
@@ -457,10 +457,10 @@
     "sure, hit \1h\1w\1iN\1n\1b\1h"
 "Does your terminal support IBM extended ASCII (CP437)"                     369 ExAsciiTerminalQ
 "\1nYou can't use that name\1\\ (duplicate or invalid).\r\n"                370 YouCantUseThatName
-"\1l\1uYour password is \1U%s\r\n"                                          371 YourPasswordIs
+"\1l\1uYour password is \1\\\1U%s\r\n"                                      371 YourPasswordIs
 "\r\n\1_\1w\1hDon't forget and keep it "\                                   372 NewUserPasswordVerify
     "confidential.\r\n\r\n\1y\1hEnter this password "\
-    "for verification\1\\: \1w"
+    "for verification: \1\\\1w"
 "\7\r\n\1r\1hIncorrect, try again.\r\n"                                     373 IncorrectPassword
 "\1_\r\n\1y\1hMagic word: \1w"                                              374 MagicWordPrompt
 "\r\nSorry, that was not the magic word.\r\n"                               375 FailedMagicWord
@@ -621,7 +621,7 @@
 "Off"                                                                       496 Off
 "\1_\1b\1h[\1c@CHECKMARK@\1b] \1yTerminal rows "\                           497 HowManyRows
     "[\1wAuto\1y]: \1n"
-"\1?\1_\1y\1hCurrent Password: \1w"                                         498 CurrentPassword
+"\1?\1_\1y\1hCurrent Password: \1\\\1w"                                     498 CurrentPassword
 "Forward personal e-mail to network mail address"                           499 ForwardMailQ
 "\1_\1b\1h[\1c@CHECKMARK@\1b\1|] \1yNetwork mail address \1\\"\             500 EnterNetMailAddress
     "(Example: user@domain)\r\n\1\\: "
