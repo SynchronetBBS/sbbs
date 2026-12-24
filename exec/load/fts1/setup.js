@@ -182,12 +182,37 @@ function reserveName(name)
 	if (system.matchuser(name) || system.alias(name) !== name)
 		throw new Error("IMI name already assigned: " + name);
 	if (system.trashcan("name", name)) return;
+	// A negative pattern such as !~ can stop the search before an appended
+	// entry. Put the exact name first and preserve the existing rules verbatim.
 	var file = new File(system.text_dir + "name.can");
-	if (!file.open("a")) throw new Error("Cannot reserve " + name + " in " + file.name);
+	var stage = new File(file.name + ".new");
+	if (file_islink(file.name))
+		throw new Error("Reserve " + name + " at the start of the linked " + file.name);
+	if (!stage.open("wxb")) throw new Error("Cannot create " + stage.name);
+	var installed = false;
 	try {
-		if (!file.writeln("\n" + name) || !file.flush())
-			throw new Error("Cannot update " + file.name);
-	} finally { file.close(); }
+		var rules = "";
+		if (file.exists) {
+			if (!file.open("rb")) throw new Error("Cannot read " + file.name);
+			if (file.length) rules = file.read(file.length);
+			if (typeof rules !== "string" || rules.length !== file.length)
+				throw new Error("Short read of " + file.name);
+			if (system.platform !== "Win32" && !file_chmod(stage.name, file_mode(file.name) & 511))
+				throw new Error("Cannot preserve permissions on " + file.name);
+		}
+		var updated = name + (rules.indexOf("\r\n") >= 0 ? "\r\n" : "\n") + rules;
+		if (!stage.write(updated) || !stage.flush() || stage.length !== updated.length)
+			throw new Error("Cannot write " + stage.name);
+		stage.close();
+		if (file.is_open) file.close();
+		if (!file_rename(stage.name, file.name, true)) throw new Error("Cannot replace " + file.name);
+		installed = true;
+	} finally {
+		if (file.is_open) file.close();
+		if (stage.is_open) stage.close();
+		if (!installed) file_remove(stage.name);
+	}
+	if (!system.trashcan("name", name)) throw new Error("Cannot verify reservation for " + name);
 	print("Reserved " + name + " in " + file.name);
 }
 

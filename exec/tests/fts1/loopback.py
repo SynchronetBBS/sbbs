@@ -286,7 +286,11 @@ class MailerTest(unittest.TestCase):
         ctrl = self.caller / "ctrl"
         (self.caller / "text").mkdir()
         names = self.caller / "text/name.can"
-        names.write_text("existing")
+        # A negative match stops name.can processing before later entries.
+        # The stock list contains !~ and older installations can also have it.
+        original = b"existing\r\n!~\r\nother\r\n"
+        names.write_bytes(original)
+        names.chmod(0o600)
         mailproc = ctrl / "mailproc.ini"
         mailproc.write_text("[MailAuth]\nCommand=mailauth.js\n[ListServer]\nTo=listserver, listserv\n")
         self.nodelist("CM,IMI:ftn@example.net", opt_in=False)
@@ -297,12 +301,23 @@ class MailerTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("unchanged", result.stdout)
         self.assertEqual(before, {p:p.read_bytes() for p in ctrl.glob("*.ini")})
-        self.assertEqual(names.read_text(), "existing")
+        self.assertEqual(names.read_bytes(), original)
+        stage = names.with_name("name.can.new")
+        stage.write_bytes(b"another update")
+        result = self.mailer_setup(*choices, "y")
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("name.can.new", result.stdout)
+        self.assertEqual(stage.read_bytes(), b"another update")
+        self.assertEqual(names.read_bytes(), original)
+        self.assertEqual(before, {p:p.read_bytes() for p in ctrl.glob("*.ini")})
+        stage.unlink()
         result = self.mailer_setup(*choices, "y")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("IMI fallback on", result.stdout)
         self.assertIn("Suggested flags\nIMI:local@example.org", result.stdout)
-        self.assertIn("existing\nlocal\n", names.read_text())
+        self.assertEqual(names.read_bytes(), b"local\r\n" + original)
+        self.assertEqual(names.stat().st_mode & 0o777, 0o600)
+        self.assertFalse(stage.exists())
         self.assertIn("To=listserver, listserv", mailproc.read_text())
         for value in ("[BinkIT-IMI]", "Command=binkit-imi.js %r", "To=local@example.org", "PassThru=false"):
             self.assertIn(value, mailproc.read_text())
