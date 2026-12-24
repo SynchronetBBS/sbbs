@@ -241,6 +241,30 @@ class MailerTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn(",1,BBS,Here,Sysop,1-555-010-0000,9600\n", result.stdout)
 
+    def test_wizard_legacy_binkit_listener(self):
+        ctrl = self.caller / "ctrl"
+        (ctrl / "msgs.ini").write_text("[FidoNet]\naddr_list=885:1/1\n")
+        with (ctrl / "sbbsecho.ini").open("a") as file:
+            file.write("[domain:bbsdev]\nZones=885\n[node:885:1/2@bbsdev]\nBinkpHost=localhost\n")
+        services = ctrl / "services.ini"
+        legacy = "[BinkIT]\nPort=24554\nOptions=NO_HOST_LOOKUP\nCommand=binkit.js\n"
+        for config, flags in (
+            (legacy, "IBN"),
+            (legacy + "Enabled=false\n", None),
+            (legacy.replace("NO_HOST_LOOKUP", "TLS"), None),
+            (legacy + "[BINKP]\nCommand=binkit.js\nPort=24554\n", "IBN"),
+            (legacy + "[BINKP]\nCommand=binkit.js\nPort=24554\nEnabled=false\n", "IBN"),
+        ):
+            with self.subTest(config=config):
+                services.write_text(config)
+                result = self.mailer_setup("n", "n", "", "y", link="885:1/2")
+                self.assertEqual(result.returncode, 0, result.stdout)
+                if flags:
+                    self.assertIn("Suggested flags\n" + flags + "\n", result.stdout)
+                else:
+                    self.assertIn("No public inbound mail route identified", result.stdout)
+                self.assertEqual(services.read_text(), config)
+
     def test_wizard_flags_only(self):
         ctrl = self.caller / "ctrl"
         (ctrl / "services.ini").write_text(

@@ -284,12 +284,15 @@ function listing(local, sysop, customize, network)
 	function portNumber(value) {
 		return /^\d+$/.test(value) && value > 0 && value <= 65535;
 	}
-	function listener(section, script, flag, standard) {
+	function listenerPort(section, script) {
 		if (!services.has(section) || !services.get(section, "Enabled", true) ||
 		    services.get(section, "Command", "").toLowerCase() !== script ||
 		    /\bTLS\b/i.test(services.get(section, "Options", ""))) return;
 		var port = services.get(section, "Port", "");
-		if (!portNumber(port)) return;
+		if (portNumber(port)) return port;
+	}
+	function listener(port, flag, standard) {
+		if (!port) return;
 		if (customize) {
 			if (!ask("Advertise incoming " + flag + " on this node")) return;
 			port = input("Public " + flag + " TCP port", port, portNumber);
@@ -308,9 +311,10 @@ function listing(local, sysop, customize, network)
 	}
 	try {
 		if (customize) print("These answers affect the draft only. Enter public endpoints after port forwarding.");
-		listener("BINKP", "binkit.js", "IBN", 24554);
+		// install-binkit.js preserves older installations named [BinkIT].
+		listener(listenerPort("BINKP", "binkit.js") || listenerPort("BinkIT", "binkit.js"), "IBN", 24554);
 		if (fts.get("Mailer", "AllowUnknown", false))
-			listener("FTS1-Mailer", "fts1mailer.js", "IFC", 60179);
+			listener(listenerPort("FTS1-Mailer", "fts1mailer.js"), "IFC", 60179);
 		if (protocols.length) {
 			var host = system.inet_addr;
 			if (customize) host = input("Public mailer hostname or IP (bracket IPv6)", host, validHost);
