@@ -352,15 +352,14 @@ int sbbs_t::readmail(uint usernumber, int which, int lm_mode, bool listmsgs)
 					username(&cfg, replyto, str);
 				else if (msg.from_net.addr == NULL)
 					SAFECOPY(str, msg.from);
+				else if (inet_replyto(&msg))
+					SAFECOPY(str, (char *)msg.replyto_net.addr);
 				else if (msg.from_net.type == NET_FIDO)    /* FidoNet type */
 					SAFEPRINTF2(str, "%s@%s", msg.from
 					            , smb_faddrtoa((faddr_t *)msg.from_net.addr, tmp));
-				else if (msg.from_net.type == NET_INTERNET || strchr((char*)msg.from_net.addr, '@') != NULL) {
-					if (msg.replyto_net.type == NET_INTERNET)
-						SAFECOPY(str, (char *)msg.replyto_net.addr);
-					else
-						SAFECOPY(str, (char *)msg.from_net.addr);
-				} else
+				else if (msg.from_net.type == NET_INTERNET || strchr((char*)msg.from_net.addr, '@') != NULL)
+					SAFECOPY(str, (char *)msg.from_net.addr);
+				else
 					SAFEPRINTF2(str, "%s@%s", msg.from, (char*)msg.from_net.addr);
 
 				SAFECOPY(str2, str);

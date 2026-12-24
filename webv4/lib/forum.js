@@ -654,7 +654,9 @@ function postReply(sub, body, pid) {
             thread_back: pHeader.number,
         };
         if (sub === 'mail') {
-            if (typeof pHeader.from_net_addr !== 'undefined') {
+            if (!own && pHeader.replyto_net_type && system.check_netmail_addr(pHeader.replyto_net_addr)) {
+                header.to_net_addr = pHeader.replyto_net_addr;
+            } else if (typeof pHeader.from_net_addr !== 'undefined') {
                 header.to_net_addr = pHeader.from_net_addr;
                 header.to_net_type = pHeader.from_net_type;
             }

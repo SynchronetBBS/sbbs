@@ -219,6 +219,15 @@ int sbbs_t::local_replyto(const smbmsg_t* msg)
 	return usernum;
 }
 
+// Whether a reply to a networked message can be sent to its Internet Reply-To address (#1586)
+bool sbbs_t::inet_replyto(const smbmsg_t* msg)
+{
+	return msg->from_net.addr != NULL
+	       && msg->replyto_net.type == NET_INTERNET
+	       && msg->replyto_net.addr != NULL
+	       && netmail_addr_is_supported(&cfg, static_cast<const char*>(msg->replyto_net.addr));
+}
+
 /****************************************************************************/
 /* Displays one line of a message listing, using the text.dat format string  */
 /* specified by 'fmt'. A NULL 'to' selects the single-name format.           */

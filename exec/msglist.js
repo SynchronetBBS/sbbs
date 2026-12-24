@@ -709,7 +709,7 @@ function mail_reply(msg, reply_all)
 			|| (new User(replyto).settings & (USER_DELETED | USER_INACTIVE)))
 			replyto = 0;
 	}
-	if(msg.replyto_net_type)
+	if(msg.replyto_net_type && system.check_netmail_addr(msg.replyto_net_addr))
 		addr = msg.replyto_net_addr;
 	else if(msg.from_net_type) {
 		if(msg.from_net_addr.indexOf('@') < 0)

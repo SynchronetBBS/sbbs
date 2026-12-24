@@ -1124,6 +1124,7 @@ public:
 	const char* msghdr_field(const smbmsg_t*, const char* str, char* buf, size_t buflen, bool can_utf8);
 	const char* msghdr_field(const smbmsg_t*, const char* str, char* buf = NULL, bool can_utf8 = false);
 	int		local_replyto(const smbmsg_t*);
+	bool	inet_replyto(const smbmsg_t*);
 	char	msgghdr_field_cp437_str[128]{};
 	void	list_msg(const smbmsg_t*, uint fmt, uint num, const char* from, const char* to
 			, char flag, bool anonymous = false);

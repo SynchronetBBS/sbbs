@@ -23,6 +23,39 @@
 #include "qwk.h"
 #include "utf8.h"
 
+/****************************************************************************/
+/* Stores the Reply-To value of a networked message: a name or, RFC822-style,	*/
+/* one or more Internet addresses (replies are sent to just one of them).	*/
+/****************************************************************************/
+static void qwk_set_replyto(smbmsg_t* msg, const char* value)
+{
+	char  buf[INI_MAX_VALUE_LEN + 1];
+	char* addr = buf;
+	char* p;
+
+	SAFECOPY(buf, value);
+	if ((p = strrchr(buf, '<')) != NULL) {
+		addr = p + 1;
+		truncstr(addr, ">");
+	} else {
+		truncstr(buf, "("); // comment
+		if ((p = strrchr(buf, ',')) != NULL)
+			addr = p + 1;
+	}
+	SKIP_WHITESPACE(addr);
+	truncsp(addr);
+	uint16_t net_type = NET_INTERNET;
+	if (strchr(addr, '@') == NULL || strpbrk(addr, " \t,;") != NULL
+	    || smb_get_net_type_by_addr(addr) != net_type) {
+		smb_hfield_str(msg, REPLYTO, value);
+		return;
+	}
+	// REPLYTOLIST is for decoded values only
+	smb_hfield_str(msg, strstr(value, "=?") == NULL ? REPLYTOLIST : RFC822REPLYTO, value);
+	if (smb_hfield_netaddr(msg, REPLYTONETADDR, addr, &net_type) == SMB_SUCCESS)
+		smb_hfield_bin(msg, REPLYTONETTYPE, net_type);
+}
+
 static bool qwk_parse_header_list(sbbs_t* sbbs, uint confnum, smbmsg_t* msg, str_list_t* headers, bool parse_sender_hfields, bool parse_recipient_hfields)
 {
 	char*    p;
@@ -93,8 +126,8 @@ static bool qwk_parse_header_list(sbbs_t* sbbs, uint confnum, smbmsg_t* msg, str
 	if ((p = iniPopKey(headers, ROOT_SECTION, smb_hfieldtype(hfield_type = RFC822REPLYID), value)) != NULL)
 		smb_hfield_str(msg, hfield_type, p);
 
-	if ((p = iniPopKey(headers, ROOT_SECTION, smb_hfieldtype(hfield_type = RFC822REPLYTO), value)) != NULL)
-		smb_hfield_str(msg, hfield_type, p);
+	if (parse_sender_hfields && (p = iniPopKey(headers, ROOT_SECTION, smb_hfieldtype(REPLYTO), value)) != NULL)
+		qwk_set_replyto(msg, p);
 
 	/* Trace header fields */
 	while ((p = iniPopKey(headers, ROOT_SECTION, smb_hfieldtype(hfield_type = SENDERIPADDR), value)) != NULL) {

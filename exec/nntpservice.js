@@ -130,6 +130,7 @@ function hide_anonymous_sender(hdr)
 	hdr.from = system.text(Anonymous);
 	hdr.from_net_addr = null;
 	hdr.replyto = undefined;
+	hdr.replyto_list = undefined;
 }
 
 // Generate an Xref header
@@ -736,7 +737,7 @@ while(client.socket.is_connected && !quit) {
 						field=get_news_from(hdr);
 						break;
 					case "reply-to":
-						field=hdr.replyto;
+						field=hdr.replyto_list || hdr.replyto;
 						break;
 					case "date":
 						field=hdr.date;

@@ -68,7 +68,9 @@ function write_news_header(hdr,writeln)
 		writeln("Organization: " + hdr.from_org);
 	if(hdr.newsgroups!=undefined)
 		writeln("Newsgroups: " + hdr.newsgroups);
-	if(hdr.replyto!=undefined)
+	if(hdr.replyto_list!=undefined)
+		writeln("Reply-To: " + hdr.replyto_list);
+	else if(hdr.replyto!=undefined)
 		writeln("Reply-To: " + hdr.replyto);
 
 	/* FidoNet header fields */
