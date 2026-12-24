@@ -16,10 +16,10 @@ ifdef USE_VENDORED_BOTAN
 endif
 
 $(DMODEM_LIB): $(3RDPDISTDIR)/dmodem.tar.xz $(3RDPDISTDIR)/libre.tar.xz \
-		dmodem.gmake dmodem.patch dmodem/CMakeLists.txt dmodem/mingw_clock.h dmodem/mingw_clock.cpp $(DMODEM_DEPS) \
+		dmodem.gmake dmodem/CMakeLists.txt dmodem/mingw_clock.h dmodem/mingw_clock.cpp $(DMODEM_DEPS) \
 		$(call command_prereq,$(DMODEM_LIB),$(DMODEM_CMAKE))
 	$(QUIET)rm -rf $(DMODEM_DIR)
 	$(QUIET)$(DMODEM_CMAKE) -S dmodem -B $(DMODEM_DIR)
 	$(QUIET)$(MAKE) -C $(DMODEM_DIR) dmodem_embed
-	@test -f $@ && test -f $(DMODEM_SIP_LIB) && test -f $(DMODEM_PC)
+	@test -f $@ && test -f $(DMODEM_SIP_LIB) && test -f $(DMODEM_RE_LIB) && test -f $(DMODEM_PC)
 	$(call save_command,$(DMODEM_CMAKE))

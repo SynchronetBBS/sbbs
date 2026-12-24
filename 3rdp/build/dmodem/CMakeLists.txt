@@ -1,7 +1,6 @@
 # Build only the embedded SIP libraries from the two local archives.
 cmake_minimum_required(VERSION 3.18)
 project(SexpotsDModem DESCRIPTION "Embedded SIP modem for SEXPOTS" LANGUAGES C CXX)
-find_package(Git REQUIRED)
 
 if(CRYPTO_BACKEND STREQUAL "Botan")
     set(DMODEM_CRYPTO botan3 CACHE STRING "libre backend" FORCE)
@@ -18,16 +17,14 @@ else()
 endif()
 
 set(dist "${CMAKE_CURRENT_SOURCE_DIR}/../../dist")
-set(patch "${CMAKE_CURRENT_SOURCE_DIR}/../dmodem.patch")
 set(src "${CMAKE_CURRENT_BINARY_DIR}/src")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-    "${dist}/dmodem.tar.xz" "${dist}/libre.tar.xz" "${patch}")
+    "${dist}/dmodem.tar.xz" "${dist}/libre.tar.xz")
 
 # Unpack only on a change. An interrupted extraction has no stamp.
 file(SHA256 "${dist}/dmodem.tar.xz" dm_hash)
 file(SHA256 "${dist}/libre.tar.xz" re_hash)
-file(SHA256 "${patch}" patch_hash)
-string(SHA256 fingerprint "${dm_hash}${re_hash}${patch_hash}")
+string(SHA256 fingerprint "${dm_hash}${re_hash}")
 set(stamp "${src}/dmodem/.${fingerprint}")
 if(NOT EXISTS "${stamp}")
     file(REMOVE_RECURSE "${src}/dmodem" "${src}/libre")
@@ -38,18 +35,6 @@ if(NOT EXISTS "${stamp}")
     foreach(archive dmodem libre)
         file(ARCHIVE_EXTRACT INPUT "${dist}/${archive}.tar.xz" DESTINATION "${src}" ${touch})
     endforeach()
-    # Match the archives' LF endings even on a CRLF checkout.
-    file(READ "${patch}" diff)
-    file(WRITE "${src}/dmodem.patch" "${diff}")
-    # Do not let git apply filter paths relative to the outer checkout.
-    execute_process(COMMAND "${CMAKE_COMMAND}" -E env "GIT_CEILING_DIRECTORIES=${src}"
-        "${GIT_EXECUTABLE}" apply --unidiff-zero "${src}/dmodem.patch"
-        WORKING_DIRECTORY "${src}/dmodem" RESULT_VARIABLE result)
-    file(STRINGS "${src}/dmodem/frontend/embed/dmodem_embed.h" patched
-        REGEX "dmodem_embed_hangup")
-    if(NOT result EQUAL 0 OR NOT patched)
-        message(FATAL_ERROR "Could not apply ${patch}")
-    endif()
     file(TOUCH "${stamp}")
 endif()
 
@@ -75,17 +60,6 @@ set(DMODEM_DPBX OFF)
 set(DMODEM_ASTERISK OFF)
 set(DMODEM_FREESWITCH OFF)
 add_subdirectory("${src}/dmodem" modem EXCLUDE_FROM_ALL)
-if(UNIX)
-    # NetBSD has SOCK_CLOEXEC and MSG_NOSIGNAL but may lack POLLRDHUP.
-    # Keep portable.h's inline functions consistent across all consumers.
-    include(CheckCXXSymbolExists)
-    check_cxx_symbol_exists(POLLRDHUP "poll.h" DMODEM_HAVE_POLLRDHUP)
-    if(NOT DMODEM_HAVE_POLLRDHUP)
-        foreach(part dmodem_front dmodem_sip dmodem_embed)
-            target_compile_definitions(${part} PRIVATE DMODEM_PORTABLE_FALLBACKS)
-        endforeach()
-    endif()
-endif()
 if(CRYPTO_BACKEND STREQUAL "Botan")
     # libre includes botan/ffi.h directly. Its MSVC fallback assumes DLL
     # imports unless BOTAN_DLL is defined. Follow the target libre uses,
@@ -110,10 +84,6 @@ if(MINGW)
 endif()
 if(MSVC)
     target_compile_definitions(re-objs PRIVATE DISABLE_RE_ARG)
-    # sip.cpp imports libre::ssize_t. Suppress the MSVC shim's conflicting
-    # global typedef only here, since the other modem sources rely on it.
-    set_property(SOURCE "${src}/dmodem/frontend/dmodemd/sip.cpp"
-        TARGET_DIRECTORY dmodem_sip APPEND PROPERTY COMPILE_DEFINITIONS _SSIZE_T_DEFINED)
 else()
     # The GNU make link uses the same platform and crypto libraries as re.
     get_target_property(re_build re BINARY_DIR)

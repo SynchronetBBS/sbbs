@@ -43,6 +43,9 @@
 
 #ifdef USE_DMODEM
 #include <dmodem_embed.h>
+#ifndef DMODEM_EMBED_HAS_SIP_CONTROL
+#error SEXPOTS requires the bundled D-Modem header with SIP carrier, hangup and drain support
+#endif
 #endif
 
 /* comio lib */

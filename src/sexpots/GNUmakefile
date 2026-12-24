@@ -25,15 +25,19 @@ endif
 SEXPOTS_LD = $(CC)
 ifeq ($(WITH_DMODEM),1)
  SEXPOTS_LD = $(CXX)
- CFLAGS += -DUSE_DMODEM -I$(DMODEM_DIR)/src/dmodem/frontend/embed
- DMODEM_RE_LIBS = $(shell PKG_CONFIG_PATH="$(PKG_CONFIG_PATH)" pkg-config --static --libs $(DMODEM_PC))
+ # The bundled API has additional entry points absent from installed headers.
+ CFLAGS := -I$(DMODEM_DIR)/src/dmodem/frontend/embed $(CFLAGS) -DUSE_DMODEM
+ # pkg-config --static includes dependencies but -lre can still select
+ # an installed shared library from an earlier search directory.
+ DMODEM_LIBS = $(DMODEM_LIB) $(DMODEM_SIP_LIB) $(DMODEM_RE_LIB)
+ DMODEM_RE_DEPS = $(filter-out -lre,$(shell PKG_CONFIG_PATH="$(PKG_CONFIG_PATH)" pkg-config --static --libs $(DMODEM_PC)))
  ifdef win
   # MinGW's win32 thread model has no libpthread. Let the C++ driver
   # supply the static runtime in place of libre.pc's explicit -lstdc++.
   LDFLAGS += -static-libgcc -static-libstdc++
-  DMODEM_LIBS = $(DMODEM_LIB) $(DMODEM_SIP_LIB) $(filter-out -pthread -lstdc++,$(DMODEM_RE_LIBS))
+  DMODEM_LIBS += $(filter-out -pthread -lstdc++,$(DMODEM_RE_DEPS))
  else
-  DMODEM_LIBS = $(DMODEM_LIB) $(DMODEM_SIP_LIB) $(DMODEM_RE_LIBS)
+  DMODEM_LIBS += $(DMODEM_RE_DEPS)
  endif
  ifdef USE_VENDORED_BOTAN
  dmodem: $(BOTAN_BUILD)

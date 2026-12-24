@@ -224,18 +224,18 @@ SEXPOTS can include a software modem for SIP calls. Local builds
 default to serial only. Run sexpots -help to check for D-Modem support.
 CI enables it on native Unix, MSVC Win32 and MinGW x64 builds.
 
-The GNU make build needs Git, CMake 3.18 or newer, a C++20 compiler and
+The GNU make build needs CMake 3.18 or newer, a C++20 compiler and
 pkg-config. It uses the same crypto selection as xptls and DeuceSSH.
 From the repository root, run
 
     gmake -C src/sexpots WITH_DMODEM=1
 
-To select a system library, add CRYPTO_BACKEND=Botan (Botan 3.13 or
+To select a system crypto library, add CRYPTO_BACKEND=Botan (Botan 3.13 or
 newer with its CMake package) or CRYPTO_BACKEND=OpenSSL. To build the
 included Botan, add USE_VENDORED_BOTAN=1. MinGW cross builds use vendored
 Botan by default. Building Botan requires Python 3 and xz.
 
-For MSVC, use Visual Studio 2022 with C++ and CMake tools, Git and the
+For MSVC, use Visual Studio 2022 with C++ and CMake tools and the
 x86 OpenSSL 3 SDK. From the repository root, run
 
     cd src\sexpots
@@ -251,9 +251,14 @@ Deploy the DLLs in Release alongside sexpots.exe.
 The backend supplies crypto for SIP authentication and SRTP. Selecting
 Botan does not enable SIP over TLS.
 
-The sources for D-Modem and libre are included in 3rdp/dist. The build
-does not download dependencies. See 3rdp/build/dmodem.md for the source
-versions, licences and local changes. D-Modem is licensed under the
+WITH_DMODEM=1 builds D-Modem and libre from the sources in 3rdp/dist and
+links both statically into SEXPOTS. No separate D-Modem or libre installation
+is needed. The bundled D-Modem exposes carrier state, hangup and transmit
+drain to SEXPOTS. The build keeps these extensions private and leaves
+system installations untouched.
+
+The build does not download dependencies. See 3rdp/build/dmodem.md for the
+source versions, licences and fork changes. D-Modem is licensed under the
 AGPL version 3 only or a commercial licence.
 
 To register with a SIP provider, configure the following in sexpots.ini.

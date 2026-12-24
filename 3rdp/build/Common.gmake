@@ -126,4 +126,5 @@ endif
 DMODEM_DIR := $(abspath $(3RDPODIR)/dmodem)
 DMODEM_LIB := $(DMODEM_DIR)/lib/libdmodem_embed.a
 DMODEM_SIP_LIB := $(DMODEM_DIR)/lib/libdmodem_sip.a
+DMODEM_RE_LIB := $(DMODEM_DIR)/lib/libre.a
 DMODEM_PC := $(DMODEM_DIR)/libre.pc
