@@ -131,6 +131,63 @@ class MailerTest(unittest.TestCase):
                 self.assertFalse((ctrl / "fts1.ini").exists())
                 self.assertFalse((ctrl / "services.ini").exists())
 
+    def mailer_setup(self, *answers, link="1:999/2"):
+        return subprocess.run(
+            [JSEXEC, "init-fidonet.js", "-mailer", link],
+            input="\n".join(answers) + "\n", timeout=15, **self.runtime(self.caller))
+
+    def test_wizard_imi(self):
+        ctrl = self.caller / "ctrl"
+        (self.caller / "text").mkdir()
+        names = self.caller / "text/name.can"
+        names.write_text("existing")
+        mailproc = ctrl / "mailproc.ini"
+        mailproc.write_text("[MailAuth]\nCommand=mailauth.js\n[ListServer]\nTo=listserver, listserv\n")
+        self.nodelist("CM,IMI:ftn@example.net", opt_in=False)
+        choices = ("n", "n", "n", "n", "n", "RE", "y", "y", "y", "y",
+                   "invalid", "local@example.org", "MYBUNDLE")
+        before = {p:p.read_bytes() for p in ctrl.glob("*.ini")}
+        result = self.mailer_setup(*choices, "n")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("unchanged", result.stdout)
+        self.assertEqual(before, {p:p.read_bytes() for p in ctrl.glob("*.ini")})
+        self.assertEqual(names.read_text(), "existing")
+        result = self.mailer_setup(*choices, "y")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("IMI fallback on", result.stdout)
+        self.assertIn("existing\nlocal\n", names.read_text())
+        self.assertIn("To=listserver, listserv", mailproc.read_text())
+        for value in ("[BinkIT-IMI]", "Command=binkit-imi.js %r", "To=local@example.org", "PassThru=false"):
+            self.assertIn(value, mailproc.read_text())
+        echo = (ctrl / "sbbsecho.ini").read_text()
+        for value in ("IMIAddress=local@example.org", "HonorNodeList=true", "FTS1Fallback=true",
+                      "IMIFallback=true", "IMISubject=MYBUNDLE"):
+            self.assertIn(value, echo)
+        self.assertNotIn("FTS1Modem", echo)
+        self.assertFalse((ctrl / "recycle").exists())
+        self.assertFalse((self.caller / "data/mail.shd").exists())
+        packet = self.caller / "out/03e70002.out"
+        packet.write_bytes(b"mail")
+        result = self.run_js(self.caller, "binkit.js", "-l", "1:999/2")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        (header, _), = self.queued_imi()
+        self.assertEqual(header["subject"], "MYBUNDLE")
+
+    def test_wizard_existing_processor(self):
+        ctrl = self.caller / "ctrl"
+        (self.caller / "text").mkdir()
+        self.nodelist("IMI:ftn@example.net", "BinkpTLS=true", opt_in=False)
+        mailproc = ctrl / "mailproc.ini"
+        for entry in ("[Other]\nTo=other, local", "[BinkIT-IMI]\nCommand=custom.js"):
+            mailproc.write_text(entry + "\n")
+            before = (ctrl / "sbbsecho.ini").read_bytes()
+            result = self.mailer_setup("n", "n", "n", "n", "e", "n", "y", "local@example.org", "y")
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            self.assertIn("mailproc.ini", result.stdout)
+            self.assertEqual(mailproc.read_text(), entry + "\n")
+            self.assertEqual(before, (ctrl / "sbbsecho.ini").read_bytes())
+            self.assertFalse((self.caller / "text/name.can").exists())
+
     def test_wizard_advanced(self):
         ctrl = self.caller / "ctrl"
         with (ctrl / "sbbsecho.ini").open("a") as f:
@@ -138,7 +195,7 @@ class MailerTest(unittest.TestCase):
         (ctrl / "services.ini").write_text("[BINKP]\nPort=12345\nEnabled=true\n")
         result = self.wizard("y", "", "n", "y", "25:00-26:00", "", "y", "y", "y",
                              "y", "00123", "70000", "60000", "y", "y", "y", "", "/dev/example",
-                             "", "ATZ", "ATD", "ATDT%s", "y", zone=2)
+                             "", "ATZ", "ATD", "ATDT%s", "", "y", zone=2)
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertNotIn("00123", result.stdout)
         self.assertIn("02:30-03:30", result.stdout)
@@ -163,14 +220,14 @@ class MailerTest(unittest.TestCase):
         probe = self.run_js(self.caller, "fts1mailer.js", "-P")
         self.assertEqual(probe.returncode, 0, probe.stdout)
         before = {p:p.read_bytes() for p in ctrl.glob("*.ini")}
-        result = self.wizard("n", "n", "n", "n", "y")
+        result = self.wizard("n", "n", "n", "n", "", "y")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(before, {p:p.read_bytes() for p in ctrl.glob("*.ini")})
 
     def test_wizard_sexpots(self):
         ctrl = self.caller / "ctrl"
         result = self.wizard("y", "", "n", "n", "y", "y", "n", "n", "y", "sexpots",
-                             "15300", "15300", "15301", "601", "5", "ATX3DT%s", "y")
+                             "15300", "15300", "15301", "601", "5", "ATX3DT%s", "", "y")
         self.assertEqual(result.returncode, 0, result.stdout)
         config = (ctrl / "fts1.ini").read_text()
         for line in ("Enabled=true", "Transport=sexpots", "StatusPort=15300", "DataPort=15301",
@@ -206,7 +263,7 @@ class MailerTest(unittest.TestCase):
     def test_wizard_cancel(self):
         ctrl = self.caller / "ctrl"
         before = {p:p.read_bytes() for p in ctrl.glob("*.ini")}
-        result = self.wizard("y", "", "n", "y", "", "y", "n", "n", "n")
+        result = self.wizard("y", "", "n", "y", "", "y", "n", "n", "", "n")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("unchanged", result.stdout)
         self.assertEqual(before, {p:p.read_bytes() for p in ctrl.glob("*.ini")})
@@ -218,7 +275,7 @@ class MailerTest(unittest.TestCase):
         ctrl = self.caller / "ctrl"
         with (ctrl / "sbbsecho.ini").open("a") as f:
             f.write("[archive:ZIP]\nSig=504B\nSigOffset=0\nUnpack=unzip -ojC %f -d %s\n")
-        result = self.wizard("y", "", "y", "n", "", "", "", "", "n", "y", "n", "n", "y")
+        result = self.wizard("y", "", "y", "n", "", "", "", "", "n", "y", "n", "n", "", "y")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("cmd=?tickit.js", (ctrl / "xtrn.ini").read_text())
         nodelist = self.caller / "fido/nodelist/NODELIST"
@@ -301,7 +358,7 @@ class MailerTest(unittest.TestCase):
         ctrl = self.caller / "ctrl"
         with (ctrl / "sbbsecho.ini").open("a") as f:
             f.write("[archive:ZIP]\nSig=504B\nSigOffset=0\nUnpack=unzip -ojC %f -d %s\n")
-        result = self.wizard("y", "", "y", "y", "", "", "", "", "n", "y", "n", "n", "y")
+        result = self.wizard("y", "", "y", "y", "", "", "", "", "n", "y", "n", "n", "", "y")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn('"nodediff":true', (ctrl / "tickit.ini").read_text())
         target = self.caller / "fido/nodelist/NODELIST"
@@ -380,7 +437,7 @@ class MailerTest(unittest.TestCase):
         ctrl = self.caller / "ctrl"
         with (ctrl / "sbbsecho.ini").open("a") as f:
             f.write("TicFilePwd=LOCAL\n[archive:ZIP]\nSig=504B\nSigOffset=0\nUnpack=unzip -ojC %f -d %s\n")
-        result = self.wizard("y", "", "y", "y", "DIFFZIP", "NODEDIFF.Z*", "", "", "n", "y", "n", "n", "y")
+        result = self.wizard("y", "", "y", "y", "DIFFZIP", "NODEDIFF.Z*", "", "", "n", "y", "n", "n", "", "y")
         self.assertEqual(result.returncode, 0, result.stdout)
         target = self.caller / "fido/nodelist/NODELIST"
         inbound = self.caller / "secure"

@@ -17,6 +17,12 @@ Run `jsexec init-fidonet.js` for normal network setup. After saving
 Othernets skip this step. The final save prompt covers only the advanced
 settings. Earlier changes to the base network configuration are separate.
 
+For an existing link, run `jsexec init-fidonet.js -mailer 1:999/2` with
+your hub's address. Omit the address to be prompted. This opens only
+the mailer steps, using the first local FidoNet address for the suggested
+mail hour. It skips registration, downloads, messages and automatic
+recycling. Recycle affected servers after saving.
+
 * Select a maintained, uncompressed nodelist. If your hub distributes
   updates via a TIC file area, configure TickIT for full archives (the
   default) or [incremental NODEDIFF updates](#incremental-nodediff-updates).
@@ -37,6 +43,20 @@ settings. Earlier changes to the base network configuration are separate.
   not change BinkP encryption requirements. It can configure BinkIT to
   use the SEXPOTS callout ports. Enable the listeners separately in
   `sexpots.ini`.
+
+With a nodelist path configured, the optional steps prompt accepts
+multiple letters. Press Enter to skip them.
+
+* **R** offers nodelist checks and IFC / binary Telnet fallback as
+  defaults across all nodelisted domains. Per-link overrides take
+  precedence. This leaves routing agreements and paid calling unchanged.
+* **E** sets up [IMI email](#outbound-internet-mail) globally or just
+  for the selected link. Incoming SMTP is a separate choice. If enabled,
+  saving reserves the dedicated local name in `text/name.can` and adds
+  the address handler to `ctrl/mailproc.ini`. Use an unused mailbox
+  on a domain your server already receives. The wizard stops on
+  conflicting recipients and custom IMI handlers. Check the server's
+  SMTP setup and size limits separately. A bare IEM never selects IMI.
 
 Review the final checklist and test delivery after the recycle. Use the
 manual settings below to add other links or adjust an existing setup.

@@ -1,6 +1,7 @@
 // init-fidonet.tup script - interactive, run via JSexec or ;exec
 
 // usage: init-fidonet.js [zone | othernet-name] [http://path/to/echolist.na]
+//        init-fidonet.js -mailer [zone:net/node]
 
 /* Prompt for FidoNet node address (support points and othernets)
  * Prompt for hub address
@@ -21,8 +22,24 @@
 
 "use strict";
 
-var REVISION = "2.2";
+var REVISION = "2.3";
 require('sbbsdefs.js', 'SUB_NAME');
+var fidoaddr = load({}, 'fidoaddr.js');
+// Revisit an existing link without rebuilding areas, changing credentials,
+// requesting a node number or contacting the hub.
+if (argv[0] === "-mailer") {
+	var target = argv[1] || prompt("Existing FidoNet link (zone:net/node)");
+	var addr = target && fidoaddr.parse(target);
+	if (!addr || addr.zone < 1 || addr.zone > 4 || (addr.domain && addr.domain !== "fidonet"))
+		throw new Error("Expected a FidoNet link in zones 1 through 4");
+	var local = system.fido_addr_list.map(function(s) { return fidoaddr.parse(s); })
+		.filter(function(a) { return a && a.zone >= 1 && a.zone <= 4; });
+	if (!local.length) throw new Error("Run init-fidonet.js to set up your FidoNet address first");
+	var setup = load({}, "fts1/setup.js");
+	var notes = setup.configure(local[0].zone, fidoaddr.to_str(addr));
+	notes.forEach(function(line) { print(line); });
+	exit(0);
+}
 require('dns.js', 'DNS');
 var dns = new DNS(/* synchronous: */true);
 var temp_node = 9999;
@@ -35,7 +52,6 @@ var echolist_url = argv[1];
 // If you want your Othernet listed in init-fidonet.ini, please provide information
 // and an http[s] URL to your official EchoList
 var network;
-var fidoaddr = load({}, 'fidoaddr.js');
 print("******************************************************************************");
 print("*                            " + js.exec_file + " v" + format("%-30s", REVISION) + " *");
 print("*                 " + format("%-58s", "Initializing " + (netname || "FidoNet") + " support in Synchronet") +" *");

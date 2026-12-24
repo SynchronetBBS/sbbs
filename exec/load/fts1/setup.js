@@ -38,7 +38,10 @@ function settings(filename)
 	if (file.exists && !file.open("r"))
 		throw new Error("Cannot read " + file.name);
 	return {
+		sections:function() { return file.is_open ? file.iniGetSections() : []; },
 		get:function(section, key, fallback) {
+			for (var i = changes.length - 1; i >= 0; --i)
+				if (changes[i][0] === section && changes[i][1] === key) return changes[i][2];
 			return file.is_open ? file.iniGetValue(section, key, fallback) : fallback;
 		},
 		has:function(section) {
@@ -149,6 +152,107 @@ function configureModem(fts, echo, link, address)
 	echo.set(link, "FTS1Modem", true);
 }
 
+// These are inherited defaults, including by destinations without a node
+// section. Never turn on paid calling or relax a link's encryption here.
+function configureRouting(echo)
+{
+	print("These [BinkP] defaults affect ALL domains with a nodelist.");
+	print("Explicit per-node settings win. SBBSecho still chooses the next hop.");
+	print("A link needs a matching nodelist entry for each fallback.");
+	if (!echo.get("BinkP", "HonorNodeList", false) && ask("Honor nodelist restrictions by default"))
+		echo.set("BinkP", "HonorNodeList", true);
+	if (!echo.get("BinkP", "FTS1Fallback", false) &&
+	    ask("Allow raw IFC and binary Telnet (ITN) fallback by default"))
+		echo.set("BinkP", "FTS1Fallback", true);
+	print("A bare INA supplies no protocol. Use BinkpHost and BinkpPort only for agreed endpoints.");
+}
+
+function reserveName(name)
+{
+	if (system.matchuser(name) || system.alias(name) !== name)
+		throw new Error("IMI name already assigned: " + name);
+	if (system.trashcan("name", name)) return;
+	var file = new File(system.text_dir + "name.can");
+	if (!file.open("a")) throw new Error("Cannot reserve " + name + " in " + file.name);
+	try {
+		if (!file.writeln("\n" + name) || !file.flush())
+			throw new Error("Cannot update " + file.name);
+	} finally { file.close(); }
+	print("Reserved " + name + " in " + file.name);
+}
+
+function configureImi(echo, link, encrypted, files, notes)
+{
+	require("fts1/routes.js", "fts1Mailbox");
+	print("IMI uses Synchronet SMTP and one MIME attachment per message.");
+	print("A destination must list IMI:address or IMI with IEM:address. IEM alone is skipped.");
+	print("Outbound order is BinkP, IFC, binary ITN, IMI, then an authorized modem.");
+	var byDefault = echo.get("BinkP", "IMIFallback", false);
+	if (!byDefault && ask("Enable IMI delivery by default for all nodelisted domains")) {
+		byDefault = true;
+		echo.set("BinkP", "IMIFallback", true);
+	}
+	var send = !encrypted && echo.get(link, "IMIFallback", byDefault);
+	if (!encrypted && !send && ask("Enable IMI delivery for " + link)) {
+		send = true;
+		echo.set(link, "IMIFallback", true);
+	}
+	var receive = ask("Receive IMI through a dedicated local SMTP address");
+	if (!byDefault && !send && !receive) return;
+	var current = echo.get("BinkP", "IMIAddress", "");
+	print("Use an unused local address on a domain served here. It is shared by all IMI links.");
+	var mailbox = current || input("Dedicated IMI address", "", function(s) {
+		if (!fts1Mailbox(s)) return false;
+		var name = s.split("@")[0];
+		return !system.matchuser(name) && system.alias(name) === name && system.alias(s) === s;
+	});
+	if (!fts1Mailbox(mailbox)) throw new Error("Review [BinkP] IMIAddress in sbbsecho.ini");
+	if (!current) echo.set("BinkP", "IMIAddress", mailbox);
+	if (send) {
+		var subject = echo.get(link, "IMISubject", "FTNbundle");
+		var value = input("IMI subject agreed with " + link, subject, function(s) { return /^[ -~]{1,128}$/.test(s); });
+		if (value !== subject) echo.set(link, "IMISubject", value);
+	}
+	notes.push("IMI address " + mailbox + ". Check SendMail delivery and SMTP size limits.");
+	if (!receive) return;
+
+	var name = mailbox.split("@")[0];
+	if (system.matchuser(name) || system.alias(name) !== name || system.alias(mailbox) !== mailbox)
+		throw new Error("IMI address conflicts with a user or alias");
+	var inbound = echo.get(null, "Inbound", "../fido/nonsecure");
+	var secure = echo.get(null, "SecureInbound", "../fido/inbound");
+	if (!inbound || !secure || backslash(fullpath(inbound)).toLowerCase() === backslash(fullpath(secure)).toLowerCase())
+		throw new Error("Separate SBBSecho secure and nonsecure inbound directories first");
+
+	var mail = settings("mailproc.ini");
+	files.push(mail);
+	var section = "BinkIT-IMI";
+	var command = "binkit-imi.js %r";
+	mail.sections().forEach(function(other) {
+		if (other.toLowerCase() === section.toLowerCase()) return;
+		var to = mail.get(other, "To", "").split(/\s*,\s*/);
+		if (system.findstr(to, mailbox) || system.findstr(to, name))
+			throw new Error("Review conflicting recipient in mailproc.ini [" + other + "]");
+	});
+	if (mail.has(section)) {
+		if (mail.get(section, "Command", "") !== command ||
+		    mail.get(section, "To", "").toLowerCase() !== mailbox.toLowerCase() ||
+		    mail.get(section, "PassThru", true) || mail.get(section, "Native", false) ||
+		    mail.get(section, "Eval", "") || mail.get(section, "Disabled", false))
+			throw new Error("Review existing [BinkIT-IMI] in mailproc.ini before enabling reception");
+	} else {
+		mail.set(section, "Command", command);
+		mail.set(section, "To", mailbox);
+		mail.set(section, "PassThru", false);
+	}
+	if (!system.trashcan("name", name)) {
+		print("Saving will reserve " + name + " in text/name.can to prevent user registration.");
+		files.unshift({save:function() { reserveName(name); }, close:function() {}});
+	}
+	print("Only a single recipient and a listed IMI sender qualify. Files go to nonsecure inbound.");
+	notes.push("Recycle the mail server. Test nonsecure inbound before publishing IMI:" + mailbox);
+}
+
 function configure(zone, address)
 {
 	var echo = settings("sbbsecho.ini");
@@ -157,7 +261,7 @@ function configure(zone, address)
 	var tick = settings("tickit.ini");
 	var events = settings("xtrn.ini");
 	var files = [fts, echo, tick, events, services];
-	var dirs = [];
+	var dirs = [], reminders = [];
 	var domain = "domain:fidonet";
 	var link = "node:" + address;
 	var peer = link + "@fidonet";
@@ -170,11 +274,15 @@ function configure(zone, address)
 	var listening = services.has(service) && services.get(service, "Enabled", true);
 	var unlisted = fts.get("Mailer", "AllowUnknown", false);
 	var password = fts.get(peer, "Password", "");
-	var fallback = echo.get(link, "FTS1Fallback", echo.get("BinkP", "FTS1Fallback", false));
-	var honor = echo.get(link, "HonorNodeList", echo.get("BinkP", "HonorNodeList", false));
+	var fallback = enabled("FTS1Fallback");
+	var honor = enabled("HonorNodeList");
+	function enabled(key) {
+		return echo.get(link, key, echo.get("BinkP", key, false));
+	}
 
 	try {
 		if (!echo.has(link)) throw new Error("Save the hub link before configuring the mailer");
+		print("Configuring " + link + ". Local mail periods use zone " + zone + ".");
 		if (!echo.get(null, "BinkleyStyleOutbound", true))
 			throw new Error("Enable BinkleyStyleOutbound or install BinkIT first");
 
@@ -203,7 +311,7 @@ function configure(zone, address)
 			echo.set("FidoNet", "MailOnlyUTC", hours);
 		}
 
-		if (list && !honor && !fallback && ask("Honor nodelist calling restrictions for " + address)) {
+		if (list && !honor && !fallback && !enabled("IMIFallback") && ask("Honor nodelist calling restrictions for " + address)) {
 			echo.set(link, "HonorNodeList", true);
 			honor = true;
 		}
@@ -254,10 +362,24 @@ function configure(zone, address)
 		if (list && fallback && !encrypted)
 			configureModem(fts, echo, link, address);
 
+		if (list) {
+			print("Optional steps (combine letters, or press Enter to skip)");
+			print("  R  Direct delivery defaults for nodelisted destinations");
+			print("  E  Internet mail (IMI / EmailPKT), outbound and incoming");
+			var steps = input("Steps", "none", function(s) { return /^(none|[re]+)$/i.test(s); }).toUpperCase();
+			if (steps !== "NONE") {
+				if (steps.indexOf("R") >= 0) configureRouting(echo);
+				if (steps.indexOf("E") >= 0) configureImi(echo, link, encrypted, files, reminders);
+			}
+		} else print("Configure a nodelist to enable outbound fallback and IMI email.");
+
 		if (!ask("Save the selected advanced mailer settings")) return ["Advanced mailer settings unchanged."];
 		dirs.forEach(function(dir) {
 			if (!mkpath(dir)) throw new Error("Cannot create " + dir);
 		});
+		honor = enabled("HonorNodeList");
+		fallback = enabled("FTS1Fallback");
+		var imi = enabled("IMIFallback");
 		files.forEach(function(file) { file.save(); });
 	} finally {
 		files.forEach(function(file) { file.close(); });
@@ -266,8 +388,9 @@ function configure(zone, address)
 	var notes = ["", "FidoNet Policy 4.07 readiness checks",
 		"Nodelist " + (list ? list + (file_exists(list) ? " (verify current edition)" : " (missing)") : "not configured"),
 		"Confirm the update feed and review failed deliveries and routing agreements.",
-		"Hub " + address + " nodelist checks " + (honor || fallback ? "on" : "off")
-			+ ", FTS fallback " + (fallback && !encrypted ? "on" : "off"),
+		"Hub " + address + " nodelist checks " + (honor || fallback || imi ? "on" : "off")
+			+ ", FTS fallback " + (fallback && !encrypted && list ? "on" : "off")
+			+ ", IMI fallback " + (imi && !encrypted && list ? "on" : "off"),
 		"Mail-only UTC periods " + (hours || "not configured"),
 		"Clear user calls on shared nodelisted FidoNet lines before the event.",
 		"Raw FTS service " + (listening ? "enabled on TCP " + port : "disabled")
@@ -279,7 +402,7 @@ function configure(zone, address)
 		notes.push("Only configured peers can deliver. Review public netmail reception for a listed node.");
 	if (fallback && !password)
 		notes.push("Check hub authentication. Protected BinkP links may need a separate FTS password.");
-	return notes;
+	return notes.concat(reminders);
 }
 
 this;
