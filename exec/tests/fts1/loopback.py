@@ -1447,6 +1447,45 @@ class MailerTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(result.stdout.strip(), str(self.caller / "other.02a/04d2000a.pnt/0000000c."))
 
+    def test_return_netmail(self):
+        self.nodelist("CM")
+        msg = self.caller / "netmail/1.msg"
+        original = struct.pack("<36s36s72s20s13H", b"Alice", b"Bob", b"Transit",
+                               b"01 Jan 26  00:00:00", 0, 3, 2, 0, 999, 999,
+                               1, 1, 0, 0, 0, 1, 0) + (
+                                   b"\x01INTL 1:999/3 1:999/2\rPrivate contents\r\x01Via test\r\0")
+        msg.write_bytes(original)
+
+        def attempt(origin="1:999/2", reason="Route withdrawn"):
+            return self.run_js(self.caller, "return-netmail.js", str(msg), origin, reason)
+
+        for result in (attempt("1:999/4"), attempt(reason=""), attempt(reason="unsafe\rcontrol")):
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            self.assertEqual(msg.read_bytes(), original)
+        backup = msg.with_suffix(".msg.unforwarded")
+        backup.write_bytes(b"busy")
+        self.assertNotEqual(attempt().returncode, 0)
+        self.assertEqual(msg.read_bytes(), original)
+        backup.unlink()
+        result = attempt()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(backup.read_bytes(), original)
+        returned = msg.read_bytes()
+        self.assertEqual(returned[36:42], b"Sysop\0")
+        self.assertIn(b"\x01INTL 1:999/2 1:999/1\r", returned)
+        self.assertIn(b"Route withdrawn", returned)
+        self.assertIn(b"> Private contents", returned)
+        self.assertNotIn(b"\r\x01Via", returned)
+        self.assertNotEqual(attempt("1:999/1").returncode, 0)
+        self.assertEqual(msg.read_bytes(), returned)
+        if SBBSECHO:
+            result = subprocess.run([SBBSECHO, "-pncemt"], timeout=30, **self.runtime(self.caller))
+            self.assertEqual(result.returncode, 0, result.stdout)
+            packet = (self.caller / "out/03e70002.out").read_bytes()
+            self.assertEqual(packet[68] & 1, 1)
+            self.assertIn(b"Sysop\0Synchronet\0Undeliverable NetMail\0", packet)
+            self.assertIn(b"Route withdrawn", packet)
+
     def test_packet(self):
         self.reserve_mail(self.caller)
         self.reserve_mail(self.answer)

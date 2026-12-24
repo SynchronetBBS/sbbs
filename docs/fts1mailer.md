@@ -352,6 +352,27 @@ These optional keys also go in `[FidoNet]` in `sbbsecho.ini`.
    current policy and local rules with the coordinator. These responsibilities
    depend on the operator and cannot be certified by a mailer setting.
 
+## Returning undeliverable transit NetMail
+
+For a route you agreed to provide, first establish that forwarding has
+permanently failed. Verify the original entry node independently. Pause
+SBBSecho packing and work on one unpacked transit `.msg` in the NetMail
+directory. For example, if the message entered FidoNet at 1:999/2, run
+
+    jsexec return-netmail.js ../fido/netmail/42.msg 1:999/2 "The destination link has closed."
+
+The script requires a matching stored origin, a local node in that zone,
+a configured FidoNet domain and a printable ASCII explanation. It saves
+the original in `42.msg.unforwarded` and replaces `42.msg` with a private
+message to the originating Sysop containing the explanation and a quoted
+copy. Protect this backup as private mail. Verify the return route before
+resuming packing. The tool never calls a peer.
+
+Handle points of origin, attachments, requests, previous returns, gateways
+and ambiguous addresses manually. For mail already packed, isolate and
+unpack it before using the tool and take care not to resend the original.
+A failed mailer call alone leaves the traffic queued for retry.
+
 ## TickIT control files
 
 TickIT checks each Path address against local AKAs, including timestamped
