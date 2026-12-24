@@ -551,7 +551,8 @@ function install()
 		return "Failed to open " + f.name;
 
 	var section = "prog:MAIN:AVATCHOO";
-	if(!f.iniGetValue(section, "cmd")) {
+	var new_chooser = !f.iniGetValue(section, "cmd");
+	if(new_chooser) {
 		printf("Adding external program: Avatar Chooser\r\n");
 		f.iniSetObject(section, {
 				"name": "Avatar Chooser",
@@ -559,7 +560,7 @@ function install()
 				"execution_ars": "ANSI & !GUEST & REST ! Q",
 				"type": 0,
 				"settings": 1,
-				"event": 3,
+				"event": 0,
 				"cost": 0,
 				"cmd": "?avatar_chooser",
 				"clean_cmd": "",
@@ -610,6 +611,8 @@ function install()
 		ini.iniSetValue("newuser", "avatar_file", "silhouettes.bin");
 	if (ini.iniGetValue("newuser", "avatar_offset") === undefined)
 		ini.iniSetValue("newuser", "avatar_offset", 0);
+	if (new_chooser && ini.iniGetValue("newuser", "avatar_prompt") === undefined)
+		ini.iniSetValue("newuser", "avatar_prompt", true);
 	if (ini.iniGetValue("logon", "set_avatar") === undefined)
 		ini.iniSetValue("logon", "set_avatar", true);
 	ini.close();

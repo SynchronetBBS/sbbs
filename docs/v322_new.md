@@ -1602,6 +1602,9 @@
   installs the Avatars feature) imported every avatar message in the
   sub twice; it now reads only the last 30 days (`first_import_days` in
   `[avatars]` of `modopts.ini`, `0` for all), each message once
+- New users can be shown their avatar and offered the Avatar Chooser:
+  `avatar_prompt` in `[newuser]` of `modopts.ini`, on for new installs,
+  where the chooser no longer runs unasked as a new user event
 - Fix: `msgutils.js` `getMessageThreads()` with a message limit threw an
   error on a missing message number and otherwise returned a single
   message; it now threads the newest messages up to the limit

@@ -45,6 +45,33 @@ if(!qnet && (options.avatar || options.avatar_file || options.avatar_identicon))
 		avatar_lib.update_localuser(user.number, options.avatar);
 }
 
+// Show the new user their avatar and offer to run the Avatar Chooser, if installed
+function avatar_prompt()
+{
+	var chooser = xtrn_area.prog["avatchoo"];
+	if(!chooser || !chooser.can_access || !chooser.can_run)
+		return;
+	if(chooser.event == EVENT_NEWUSER)	// Runs after this module anyway
+		return;
+	var avatar_lib = load({}, 'avatar_lib.js');
+	if(avatar_lib.options.enabled === false)
+		return;
+	var change;
+	console.crlf();
+	if(avatar_lib.is_enabled(avatar_lib.read(user.number))) {
+		console.print("\1n\1y\1hThis is your avatar, which represents you to other users:\1n\r\n", P_WORDWRAP);
+		avatar_lib.show(user.number);
+		console.attributes = LIGHTGRAY;	// Clear the background attribute
+		console.crlf();
+		change = !console.noyes("Change your avatar");
+	} else {
+		console.print("\1n\1y\1hYou do not have an avatar to represent you to other users.\1n\r\n", P_WORDWRAP);
+		change = console.yesno("Select an avatar");
+	}
+	if(change && bbs.online)
+		bbs.exec_xtrn(chooser.code);
+}
+
 function chk_qwk_id(str)
 {
 	if(str.search(QWK_ID_PATTERN) != 0)
@@ -98,6 +125,9 @@ if(bbs.online && options.ask_sysop
 	else if(console.yesno("\r\nDo you wish to access the Synchronet BBS List database"))
 		bbs.exec_xtrn("SBBSLIST");
 }
+
+if(bbs.online && !qnet && options.avatar_prompt)
+	avatar_prompt();
 
 /********************************/
 /* Send New User Welcome E-mail */
