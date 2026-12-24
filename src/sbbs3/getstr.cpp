@@ -257,6 +257,11 @@ size_t sbbs_t::getstr(char *strout, size_t maxlen, int mode, const str_list_t hi
 	if (mode & K_LINE && (term->can_highlight()) && !(mode & K_NOECHO)) {
 		attr(cfg.color[clr_inputline]);
 		x = maxlen < maxcols ? maxlen : maxcols;
+		// A password keeps its full length (see above), but its input line is
+		// drawn no wider than the screen, so the terminal doesn't wrap it
+		if (term->cols >= TERM_COLS_MIN && term->column < term->cols
+		    && term->column + x >= term->cols)
+			x = term->cols - term->column - 1;
 		for (i = 0; i < x; i++)
 			term_out(' ');
 		term->cursor_left(x);
