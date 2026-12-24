@@ -40,8 +40,7 @@
 #include "js_rtpool.h"
 #include "js_request.h"
 #include "jsdebug.h"
-#include "git_branch.h"
-#include "git_hash.h"
+#include "build_info.h"
 #include <chrono>
 
 #define DEFAULT_LOG_LEVEL   LOG_INFO
@@ -109,7 +108,7 @@ void banner(FILE* fp)
 	        "Execute Synchronet JavaScript Module\n"
 	        , VERSION, REVISION
 	        , PLATFORM_DESC
-	        , GIT_BRANCH, GIT_HASH
+	        , sbbs_git_branch, sbbs_git_hash
 #ifdef _DEBUG
 	        , " Debug"
 #else
@@ -118,7 +117,7 @@ void banner(FILE* fp)
 	        );
 
 	fprintf(fp, "Compiled %s with %s\n"
-	        , GIT_DATE, compiler);
+	        , sbbs_git_date, compiler);
 }
 
 void usage()
@@ -1112,17 +1111,18 @@ long js_exec(const char *fname, const char* buf, char** args)
 	                  , NULL, NULL, JSPROP_READONLY | JSPROP_ENUMERATE);
 
 	JS_DefineProperty(js_cx, js_glob, PROG_NAME_LC "_revision"
-	                  , STRING_TO_JSVAL(JS_NewStringCopyZ(js_cx, GIT_BRANCH "/" GIT_HASH))
+	                  , STRING_TO_JSVAL(JS_NewStringCopyZ(js_cx, sbbs_git_revision))
 	                  , NULL, NULL, JSPROP_READONLY | JSPROP_ENUMERATE);
 
-	safe_snprintf(rev_detail, sizeof(rev_detail), PROG_NAME " " GIT_BRANCH "/" GIT_HASH "%s  "
+	safe_snprintf(rev_detail, sizeof(rev_detail), PROG_NAME " %s%s  "
 	              "Compiled %s with %s"
+	              , sbbs_git_revision
 #ifdef _DEBUG
 	              , " Debug"
 #else
 	              , ""
 #endif
-	              , GIT_DATE, compiler
+	              , sbbs_git_date, compiler
 	              );
 
 	JS_DefineProperty(js_cx, js_glob, PROG_NAME_LC "_revision_detail"

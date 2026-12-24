@@ -20,8 +20,7 @@
  ****************************************************************************/
 
 #include "sbbs.h"
-#include "git_hash.h"
-#include "git_branch.h"
+#include "build_info.h"
 #include "os_info.h"
 #include "ver.h"
 #include <archive.h>
@@ -30,10 +29,10 @@
 extern "C" {
 #endif
 
-const char*  git_hash = GIT_HASH;
-const char*  git_date = GIT_DATE;
-const time_t git_time = GIT_TIME;
-const char*  git_branch = GIT_BRANCH;
+const char*  git_hash = sbbs_git_hash;
+const char*  git_date = sbbs_git_date;
+const time_t git_time = sbbs_git_time;
+const char*  git_branch = sbbs_git_branch;
 const char*  beta_version = " "; /* Space if non-beta, " beta" otherwise */
 
 #ifdef __cplusplus
@@ -179,7 +178,7 @@ void sbbs_t::ver(int pmode, bool verbose)
 		put2(str, "  ", tmp);
 		bputs(text[VersionSectionSep]);
 
-		put2("https://gitlab.synchro.net", " - ", GIT_BRANCH "/" GIT_HASH);
+		put2("https://gitlab.synchro.net", " - ", sbbs_git_revision);
 		bputs(text[VersionSectionSep]);
 	} else
 		term->newline();

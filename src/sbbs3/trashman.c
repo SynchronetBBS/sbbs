@@ -22,8 +22,7 @@
 #include "trash.h"
 #include "findstr.h"
 #include "nopen.h"
-#include "git_branch.h"
-#include "git_hash.h"
+#include "build_info.h"
 
 bool        test = false;
 int         verbosity = 0;
@@ -100,7 +99,7 @@ int usage(const char* prog)
 int main(int argc, const char** argv)
 {
 	printf("\nSynchronet Trash Can (Filter File) Manager  v1.0  %s/%s\n"
-	       , GIT_BRANCH, GIT_HASH);
+	       , sbbs_git_branch, sbbs_git_hash);
 
 	if (argc < 2)
 		return usage(argv[0]);

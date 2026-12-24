@@ -28,8 +28,7 @@
 #include "genwrap.h"    /* PLATFORM_DESC */
 #include "str_list.h"   /* strList API */
 #include "crc16.h"
-#include "git_branch.h"
-#include "git_hash.h"
+#include "build_info.h"
 
 smb_t smb;
 BOOL  renumber = FALSE;
@@ -350,7 +349,7 @@ int main(int argc, char **argv)
 	int        retval = EXIT_SUCCESS;
 
 	printf("\nFIXSMB v3.22-%s %s/%s SMBLIB %s - Rebuild Synchronet Message Base\n\n"
-	       , PLATFORM_DESC, GIT_BRANCH, GIT_HASH, smb_lib_ver());
+	       , PLATFORM_DESC, sbbs_git_branch, sbbs_git_hash, smb_lib_ver());
 
 	list = strListInit();
 

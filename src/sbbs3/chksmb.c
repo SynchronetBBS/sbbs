@@ -26,8 +26,7 @@
 #include <time.h>       /* ctime */
 #include <ctype.h>      /* toupper */
 
-#include "git_branch.h"
-#include "git_hash.h"
+#include "build_info.h"
 
 /* SMB-specific */
 #include "genwrap.h"
@@ -205,7 +204,7 @@ int main(int argc, char **argv)
 	time_t        now = time(NULL);
 
 	fprintf(stderr, "\nCHKSMB v3.22-%s %s/%s SMBLIB %s - Check Synchronet Message/File Base\n"
-	        , PLATFORM_DESC, GIT_BRANCH, GIT_HASH, smb_lib_ver());
+	        , PLATFORM_DESC, sbbs_git_branch, sbbs_git_hash, smb_lib_ver());
 
 	if (argc < 2) {
 		printf("%s", usage);

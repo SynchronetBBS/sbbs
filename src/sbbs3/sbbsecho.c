@@ -58,8 +58,7 @@
 #include "getmail.h"
 #include "text.h"
 #include "trash.h"
-#include "git_branch.h"
-#include "git_hash.h"
+#include "build_info.h"
 
 #define MAX_OPEN_SMBS   10
 
@@ -131,7 +130,7 @@ const char* sbbsecho_pid(void)
 	static char str[256];
 
 	snprintf(str, sizeof str, "SBBSecho %u.%02u-%s %s/%s %.11s %s"
-	         , SBBSECHO_VERSION_MAJOR, SBBSECHO_VERSION_MINOR, PLATFORM_DESC, GIT_BRANCH, GIT_HASH, GIT_DATE, compiler);
+	         , SBBSECHO_VERSION_MAJOR, SBBSECHO_VERSION_MINOR, PLATFORM_DESC, sbbs_git_branch, sbbs_git_hash, sbbs_git_date, compiler);
 
 	return str;
 }
@@ -220,7 +219,7 @@ int fwrite_via_control_line(FILE* fp, fidoaddr_t* addr)
 	               , tm->tm_hour
 	               , tm->tm_min
 	               , tm->tm_sec
-	               , SBBSECHO_VERSION_MAJOR, SBBSECHO_VERSION_MINOR, PLATFORM_DESC, GIT_BRANCH, GIT_HASH);
+	               , SBBSECHO_VERSION_MAJOR, SBBSECHO_VERSION_MINOR, PLATFORM_DESC, sbbs_git_branch, sbbs_git_hash);
 }
 
 int fwrite_intl_control_line(FILE* fp, fmsghdr_t* hdr)
@@ -7085,7 +7084,7 @@ int main(int argc, char **argv)
 	printf("\nSBBSecho v%u.%02u-%s (%s/%s) - Synchronet FidoNet EchoMail Tosser\n"
 	       , SBBSECHO_VERSION_MAJOR, SBBSECHO_VERSION_MINOR
 	       , PLATFORM_DESC
-	       , GIT_BRANCH, GIT_HASH
+	       , sbbs_git_branch, sbbs_git_hash
 	       );
 
 	cmdline[0] = '\0';

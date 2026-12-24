@@ -31,6 +31,7 @@
 #include "unicode.h"
 #include "utf8.h"
 #include "ver.h"
+#include "build_info.h"
 
 #if defined(_WINSOCKAPI_)
 extern WSADATA WSAData;
@@ -826,10 +827,10 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 		return git_date;
 
 	if (strcmp(sp, "BUILD_DATE") == 0)
-		return __DATE__;
+		return sbbs_compile_date;
 
 	if (strcmp(sp, "BUILD_TIME") == 0)
-		return __TIME__;
+		return sbbs_compile_time;
 
 	if (code_match(sp, "UPTIME", &param)) {
 		return duration((uint)(time(NULL) - uptime), str, maxlen, param, DURATION_MINIMAL_VERBAL);

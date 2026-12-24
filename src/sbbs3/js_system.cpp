@@ -32,6 +32,7 @@ static const char js_node_desc[] = "Terminal Server node listing";
 #include "js_request.h"
 #include "os_info.h"
 #include "ver.h"
+#include "build_info.h"
 
 
 #ifdef JAVASCRIPT
@@ -3413,7 +3414,7 @@ static JSBool js_system_resolve(JSContext *cx, JSObject *obj, jsid id)
 	LAZY_STRING("architecture", ARCHITECTURE_DESC);
 	LAZY_STRFUNC("msgbase_lib", snprintf(str, sizeof(str), "SMBLIB %s", smb_lib_ver()), str);
 	LAZY_STRFUNC("compiled_with", DESCRIBE_COMPILER(str), str);
-	LAZY_STRFUNC("compiled_when", snprintf(str, sizeof(str), "%s %.5s", __DATE__, __TIME__), str);
+	LAZY_STRFUNC("compiled_when", snprintf(str, sizeof(str), "%s %.5s", sbbs_compile_date, sbbs_compile_time), str);
 	LAZY_STRING("copyright", COPYRIGHT_NOTICE);
 	LAZY_STRING("js_version", (char *)JS_GetImplementationVersion());
 	LAZY_STRING("os_version", os_version(str, sizeof(str)));

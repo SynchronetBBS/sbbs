@@ -53,8 +53,7 @@
 #include "base64.h"
 #include "fastcgi.h"
 #include "filedat.h"
-#include "git_branch.h"
-#include "git_hash.h"
+#include "build_info.h"
 #include "hex.h"
 #include "js_request.h"
 #include "js_rtpool.h"
@@ -8073,8 +8072,8 @@ const char* web_ver(void)
 #else
 	        , ""
 #endif
-	        , GIT_BRANCH, GIT_HASH
-	        , GIT_DATE, compiler);
+	        , sbbs_git_branch, sbbs_git_hash
+	        , sbbs_git_date, compiler);
 
 	return ver;
 }
@@ -8371,7 +8370,7 @@ void web_server(void* arg)
 
 		DESCRIBE_COMPILER(compiler);
 
-		lprintf(LOG_INFO, "Compiled %s/%s %s with %s", GIT_BRANCH, GIT_HASH, GIT_DATE, compiler);
+		lprintf(LOG_INFO, "Compiled %s/%s %s with %s", sbbs_git_branch, sbbs_git_hash, sbbs_git_date, compiler);
 
 		if (!winsock_startup()) {
 			cleanup(1);

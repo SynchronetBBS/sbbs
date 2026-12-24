@@ -26,8 +26,7 @@
 #include "userdat.h"
 #include "nopen.h"
 #include "password_change_io.h"
-#include "git_branch.h"
-#include "git_hash.h"
+#include "build_info.h"
 
 #ifdef SCFG
 	#define CFG_WRITER "SCFG"

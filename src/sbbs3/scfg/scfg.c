@@ -24,8 +24,7 @@
 #include "scfgsrch.h"
 #undef BLINK
 #include "ciolib.h"
-#include "git_hash.h"
-#include "git_branch.h"
+#include "build_info.h"
 #include "xpdatetime.h"
 #include "sbbs_ini.h"
 #include "ciolib.h"
@@ -453,7 +452,7 @@ void banner()
 
 	printf("\nSynchronet Configuration Utility (%s)  v%s%c  " COPYRIGHT_NOTICE
 	       "\n", PLATFORM_DESC, VERSION, REVISION);
-	printf("\nCompiled %s/%s %s %s with %s\n", GIT_BRANCH, GIT_HASH, __DATE__, __TIME__, compiler);
+	printf("\nCompiled %s/%s %s %s with %s\n", sbbs_git_branch, sbbs_git_hash, sbbs_compile_date, sbbs_compile_time, compiler);
 }
 
 void read_scfg_ini()

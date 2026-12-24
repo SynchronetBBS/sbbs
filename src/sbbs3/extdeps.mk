@@ -10,9 +10,8 @@ $(JS_OBJS): | $(JS_DEPS) text.h
 $(addprefix $(OBJODIR)/,$(addsuffix $(OFILE),date_str load_cfg readtext sbbsecho text_defaults userdat)): | text.h
 $(addprefix $(MTOBJODIR)/,$(addsuffix $(OFILE),date_str userdat)): | text.h
 
-# These objects embed the revision, including jsdoor which includes ver.cpp.
-GIT_OBJS := ans2asc asc2ans chksmb fixsmb msg_id rechocfg sbbsecho scfgsave smbutil trashman
-GIT_MT_OBJS := echocfg ftpsrvr jsdoor jsexec logfile mailsrvr msg_id rechocfg scfgsave \
-	services sexyz ver websrvr writemsg xtrn_sec
-$(addprefix $(OBJODIR)/,$(addsuffix $(OFILE),$(GIT_OBJS))): $(GIT_INFO)
-$(addprefix $(MTOBJODIR)/,$(addsuffix $(OFILE),$(GIT_MT_OBJS))): $(GIT_INFO)
+# Only this object reads the generated headers. Keep its symbols local
+# so each server reports its own revision even when loaded with libsbbs.
+BUILD_INFO_OBJ := $(OBJODIR)/build_info$(OFILE)
+$(BUILD_INFO_OBJ): $(GIT_INFO)
+$(BUILD_INFO_OBJ): CCFLAGS += -fvisibility=hidden

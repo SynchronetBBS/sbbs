@@ -20,8 +20,7 @@
  ****************************************************************************/
 
 #include "sbbs.h"
-#include "git_branch.h"
-#include "git_hash.h"
+#include "build_info.h"
 #include "pcbdefs.hpp"
 #include "qbbsdefs.hpp"
 #include "uartdefs.h"
@@ -1429,7 +1428,7 @@ bool sbbs_t::xtrndat(const char *name, const char *dropdir, uchar type, uint tle
 		char val[DOORDROP_MAX_LINE + 1];
 
 		char writer[128];
-		snprintf(writer, sizeof writer, "Synchronet v%s%c (%s/%s)", VERSION, REVISION, GIT_BRANCH, GIT_HASH);
+		snprintf(writer, sizeof writer, "Synchronet v%s%c (%s/%s)", VERSION, REVISION, sbbs_git_branch, sbbs_git_hash);
 		fprintf(fp, "%s\r\n", written_by(val, sizeof val, writer));
 		fprintf(fp, "[file]\r\n");
 		if (utf8)

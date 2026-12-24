@@ -10,6 +10,16 @@ LDFLAGS	+=	$(SMBLIB_LDFLAGS) $(ENCODE_LDFLAGS) $(HASH_LDFLAGS) $(UIFC-MT_LDFLAGS
 
 vpath %.c ..
 
+# The parent passes the object it already built. A standalone SCFG
+# build delegates to the same Git stamp rules.
+ifndef BUILD_INFO_OBJ
+BUILD_INFO_OBJ := ../$(OBJODIR)/build_info$(OFILE)
+$(BUILD_INFO_OBJ): FORCE
+	$(MAKE) -C .. $(OBJODIR)/build_info$(OFILE)
+endif
+CFLAGS += -DSBBS_BUILD_INFO_OBJECT
+OBJS += $(BUILD_INFO_OBJ)
+
 $(SCFG): $(OBJS) $(XPTLS_LIB) $(XPTLS_SELECTION) $(HASH_LIB) $(ENCODE_LIB) | $(EXEODIR) $(MTOBJODIR)
 	@echo Linking $@
 	${QUIET}$(CXX) $(LDFLAGS) $(MT_LDFLAGS) -o$@ $(OBJS) $(SMBLIB_LIBS) $(ENCODE_LIBS) $(HASH_LIBS) $(UIFC-MT_LIBS) $(CIOLIB-MT_LIBS) $(XPTLS_LIB) $(XPTLS_LIBS) $(XPDEV-MT_LIBS)

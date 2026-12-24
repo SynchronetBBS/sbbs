@@ -53,8 +53,7 @@
 #include "syslog_out.hpp"
 #include "ratelimit_filter.hpp"
 #include "maxclients_error.hpp"
-#include "git_branch.h"
-#include "git_hash.h"
+#include "build_info.h"
 
 /* Constants */
 
@@ -2013,8 +2012,8 @@ const char* services_ver(void)
 #else
 	        , ""
 #endif
-	        , GIT_BRANCH, GIT_HASH
-	        , GIT_DATE, compiler
+	        , sbbs_git_branch, sbbs_git_hash
+	        , sbbs_git_date, compiler
 	        );
 
 	return ver;
@@ -2179,7 +2178,7 @@ void services_thread(void* arg)
 
 		DESCRIBE_COMPILER(compiler);
 
-		lprintf(LOG_INFO, "Compiled %s/%s %s with %s", GIT_BRANCH, GIT_HASH, GIT_DATE, compiler);
+		lprintf(LOG_INFO, "Compiled %s/%s %s with %s", sbbs_git_branch, sbbs_git_hash, sbbs_git_date, compiler);
 
 		protected_uint32_init(&threads_pending_start, 0);
 		listInit(&client_sockets, LINK_LIST_MUTEX);

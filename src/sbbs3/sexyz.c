@@ -75,8 +75,7 @@
 #include "telnet.h"
 #include "nopen.h"
 #include "date_str.h"
-#include "git_branch.h"
-#include "git_hash.h"
+#include "build_info.h"
 
 /* sexyz */
 #include "sexyz.h"
@@ -1718,7 +1717,7 @@ int main(int argc, char **argv)
 	fprintf(statfp, "\nSynchronet External X/Y/ZMODEM  v%s  %s/%s"
 	        "  Copyright Rob Swindell\n\n"
 	        , revision
-	        , GIT_BRANCH, GIT_HASH
+	        , sbbs_git_branch, sbbs_git_hash
 	        );
 
 	xmodem_init(&xm, NULL, &mode, lputs, xmodem_progress, send_byte, recv_byte, is_connected, NULL, flush);
@@ -1886,7 +1885,7 @@ int main(int argc, char **argv)
 #ifdef _DEBUG
 				fprintf(statfp, "Debug\n");
 #endif
-				fprintf(statfp, "Compiled %s/%s %s with %s\n", GIT_BRANCH, GIT_HASH, GIT_DATE, compiler);
+				fprintf(statfp, "Compiled %s/%s %s with %s\n", sbbs_git_branch, sbbs_git_hash, sbbs_git_date, compiler);
 				fprintf(statfp, "%s\n", os_version(str, sizeof(str)));
 				bail(0);
 				return 0;

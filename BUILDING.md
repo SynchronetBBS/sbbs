@@ -8,6 +8,11 @@ The vast majority of Synchronet C/C++ source files (including header files) are 
 - src/sbbs3/text.h
 - src/sbbs3/text_defaults.c
 
+In the Synchronet GNU make build, only `src/sbbs3/build_info.c` includes the generated Git headers.
+Code that reports a program's own revision should include `build_info.h` and link `$(BUILD_INFO_OBJ)`.
+Code that reports the loaded `libsbbs` revision should use `ver.h`.
+When the Git stamp changes, make recompiles `build_info.o` once and relinks the binaries that embed it.
+
 ## Output files
 The majority of Synchronet projects are cross-platform (binaries targetting multiple platforms are built from the same source files), so the generated output (e.g. object, library, executable) files are placed in sub-directories that attempt to uniquely identify the compiler and target platform. For example
 - `*/msvc.win32.exe.debug/`

@@ -37,8 +37,7 @@
 #include "sockwrap.h"
 #include "str_util.h"
 #include "getctrl.h"
-#include "git_branch.h"
-#include "git_hash.h"
+#include "build_info.h"
 
 char **         opt;
 
@@ -712,7 +711,7 @@ void banner()
 
 	printf("\nSynchronet FidoNet Configuration  Version %u.%02u  " COPYRIGHT_NOTICE
 	       "\n\n", SBBSECHO_VERSION_MAJOR, SBBSECHO_VERSION_MINOR);
-	printf("Compiled %s/%s %s with %s\n", GIT_BRANCH, GIT_HASH, GIT_DATE, compiler);
+	printf("Compiled %s/%s %s with %s\n", sbbs_git_branch, sbbs_git_hash, sbbs_git_date, compiler);
 }
 
 void read_echocfg_ini()

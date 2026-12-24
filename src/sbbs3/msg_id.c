@@ -22,8 +22,7 @@
 #include "msg_id.h"
 #include "smblib.h"
 #include "scfglib.h"
-#include "git_branch.h"
-#include "git_hash.h"
+#include "build_info.h"
 
 static ulong msg_number(smbmsg_t* msg)
 {
@@ -251,7 +250,7 @@ char* msg_program_id(char* pid, size_t maxlen)
 	DESCRIBE_COMPILER(compiler);
 	snprintf(pid, maxlen, "%.10s %s%c-%s %s/%s %.11s %s"
 	         , VERSION_NOTICE, VERSION, REVISION, PLATFORM_DESC
-	         , GIT_BRANCH, GIT_HASH
-	         , GIT_DATE, compiler);
+	         , sbbs_git_branch, sbbs_git_hash
+	         , sbbs_git_date, compiler);
 	return pid;
 }

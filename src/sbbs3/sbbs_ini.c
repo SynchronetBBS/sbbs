@@ -29,9 +29,8 @@
 #include "sbbsdefs.h"   /* JAVASCRIPT_* macros */
 #include "nopen.h"      /* backup */
 
-#if defined(SCFG)  /* SCFG's builds have the git_*.h headers; others may not */
-	#include "git_branch.h"
-	#include "git_hash.h"
+#if defined(SCFG)
+	#include "build_info.h"
 	#define SBBS_INI_WRITER "SCFG"
 #elif defined(__BORLANDC__)  /* the only Borland build that writes it */
 	#define SBBS_INI_WRITER "sbbsctrl"

@@ -54,8 +54,7 @@ const char *mon[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun"
 #include "conwrap.h"
 #include "filewrap.h"   /* isatty, STDIN_FILENO */
 #include "xpdatetime.h"
-#include "git_branch.h"
-#include "git_hash.h"
+#include "build_info.h"
 
 /* gets is dangerous */
 #define gets(str)  if (fgets((str), sizeof(str), stdin) == NULL) memset(str, 0, sizeof(str))
@@ -366,8 +365,8 @@ void postmsg(char type, char* to, char* to_number, char* to_address,
 	safe_snprintf(str, sizeof(str), "SMBUTIL %s-%s %s/%s %s %s"
 	              , SMBUTIL_VER
 	              , PLATFORM_DESC
-	              , GIT_BRANCH, GIT_HASH
-	              , GIT_DATE
+	              , sbbs_git_branch, sbbs_git_hash
+	              , sbbs_git_date
 	              , compiler
 	              );
 	if ((i = smb_hfield_str(&msg, FIDOPID, str)) != SMB_SUCCESS) {
@@ -2056,7 +2055,7 @@ int main(int argc, char **argv)
 	        "Utility\n\n"
 	        , SMBUTIL_VER
 	        , PLATFORM_DESC
-	        , GIT_BRANCH, GIT_HASH
+	        , sbbs_git_branch, sbbs_git_hash
 	        , smb_lib_ver()
 	        );
 

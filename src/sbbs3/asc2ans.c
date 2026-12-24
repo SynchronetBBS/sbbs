@@ -22,8 +22,7 @@
 #include <stdio.h>
 #include <ctype.h>      /* toupper */
 #include <string.h>     /* strcmp */
-#include "git_branch.h"
-#include "git_hash.h"
+#include "build_info.h"
 
 #ifdef _WIN32
 	#include <windows.h>    /* SetConsoleMode */
@@ -38,7 +37,7 @@
 static void print_usage(const char* prog)
 {
 	fprintf(stderr, "\nSynchronet Ctrl-A-Code to ANSI-Terminal-Sequence Conversion Utility %s/%s\n"
-	        , GIT_BRANCH, GIT_HASH);
+	        , sbbs_git_branch, sbbs_git_hash);
 	fprintf(stderr, "\nusage: %s infile.asc [outfile.ans] [[option] [...]]\n", prog);
 	fprintf(stderr, "\noptions:\n\n");
 	fprintf(stderr, "-strip            strip Ctrl-A codes without ANSI equivalent, e.g. pause, delay\n");

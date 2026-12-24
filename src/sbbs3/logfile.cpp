@@ -24,8 +24,7 @@
 #include "sbbs.h"
 #include "mqtt.h"
 #include "filedat.h"
-#include "git_branch.h"
-#include "git_hash.h"
+#include "build_info.h"
 
 const char* log_line_ending = "\r\n";
 
@@ -146,8 +145,8 @@ extern "C" int errorlog(scfg_t* cfg, struct mqtt* mqtt, int level, const char* h
 		return -1;
 	fprintf(fp, "%.24s %s/%s %s%s%s%s%s"
 	        , ctime_r(&now, buf)
-	        , GIT_BRANCH
-	        , GIT_HASH
+	        , sbbs_git_branch
+	        , sbbs_git_hash
 	        , host
 	        , log_line_ending
 	        , text

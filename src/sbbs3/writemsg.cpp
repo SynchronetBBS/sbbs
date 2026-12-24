@@ -24,8 +24,7 @@
 #include <string>
 #include <vector>
 #include "utf8.h"
-#include "git_branch.h"
-#include "git_hash.h"
+#include "build_info.h"
 
 // Maximum length of a line of message text (in the internal editor), in bytes, including CR/LF and NUL
 // Lines may contain multi-byte (UTF-8) chars, so this is more than the terminal width (columns)
@@ -496,8 +495,10 @@ bool sbbs_t::writemsg(const char *fname, const char *top, char *subj, int mode, 
 
 	if (console & CON_RAW_IN) {
 
-		if (editor != NULL)
-			*editor = "Synchronet writemsg " GIT_BRANCH "/" GIT_HASH;
+		if (editor != NULL) {
+			static const std::string name = std::string("Synchronet writemsg ") + sbbs_git_revision;
+			*editor = name.c_str();
+		}
 
 		bprintf(text[EnterMsgNowRaw]
 		        , (ulong)cfg.level_linespermsg[useron_level] * MAX_LINE_LEN);
@@ -685,8 +686,10 @@ bool sbbs_t::writemsg(const char *fname, const char *top, char *subj, int mode, 
 	}
 	else {
 
-		if (editor != NULL)
-			*editor = "Synchronet msgeditor " GIT_BRANCH "/" GIT_HASH;
+		if (editor != NULL) {
+			static const std::string name = std::string("Synchronet msgeditor ") + sbbs_git_revision;
+			*editor = name.c_str();
+		}
 
 		buf[0] = 0;
 		if (linesquoted || draft_restored) {

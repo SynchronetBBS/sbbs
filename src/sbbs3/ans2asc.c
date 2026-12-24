@@ -24,8 +24,7 @@
 #include <string.h>     /* strcmp */
 #include "sauce.h"
 #include "genwrap.h"
-#include "git_branch.h"
-#include "git_hash.h"
+#include "build_info.h"
 
 #ifndef CTRL_Z
 #define CTRL_Z 0x1a
@@ -34,8 +33,8 @@
 static void print_usage(const char* prog)
 {
 	fprintf(stderr, "\nSynchronet ANSI-Terminal-Sequence to Ctrl-A-Code Conversion Utility %s/%s\n"
-	        , GIT_BRANCH
-	        , GIT_HASH
+	        , sbbs_git_branch
+	        , sbbs_git_hash
 	        );
 	fprintf(stderr, "\nusage: %s infile.ans [outfile.asc | outfile.msg] [[option] [...]]\n", prog);
 	fprintf(stderr, "\noptions:\n\n");

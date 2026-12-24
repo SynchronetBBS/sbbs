@@ -35,9 +35,9 @@
 #define FMUTEX_UNLINK_RETRIES 10 // Retries of a mutex file removal another host is blocking
 #define WRITTEN_BY_PREFIX "; Written by "
 /* printf format and arguments of a written_by() writer naming a program and
-   the Synchronet build: the caller includes sbbsdefs.h and the git_*.h headers */
+   the Synchronet build: the caller includes sbbsdefs.h and build_info.h */
 #define WRITTEN_BY_BUILD_FMT "%s (Synchronet v%s%c %s/%s)"
-#define WRITTEN_BY_BUILD_ARGS(program) (program), VERSION, REVISION, GIT_BRANCH, GIT_HASH
+#define WRITTEN_BY_BUILD_ARGS(program) (program), VERSION, REVISION, sbbs_git_branch, sbbs_git_hash
 
 typedef struct {
 	int fd;

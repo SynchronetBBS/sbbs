@@ -32,8 +32,7 @@
 #include <sys/stat.h>
 
 #include "sbbsecho.h"
-#include "git_branch.h"
-#include "git_hash.h"
+#include "build_info.h"
 #include "filewrap.h"   /* O_DENYNONE */
 #include "nopen.h"      /* backup() */
 
@@ -703,7 +702,7 @@ bool sbbsecho_write_ini(sbbsecho_cfg_t* cfg)
 	}
 
 	snprintf(writer, sizeof writer, "EchoCfg v%u.%02u (Synchronet v%s%c %s/%s)"
-	         , SBBSECHO_VERSION_MAJOR, SBBSECHO_VERSION_MINOR, VERSION, REVISION, GIT_BRANCH, GIT_HASH);
+	         , SBBSECHO_VERSION_MAJOR, SBBSECHO_VERSION_MINOR, VERSION, REVISION, sbbs_git_branch, sbbs_git_hash);
 	ini_set_written_by(&ini, writer);
 	iniWriteFile(fp, ini);
 	iniCloseFile(fp);

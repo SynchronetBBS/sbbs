@@ -19,8 +19,9 @@ include xptls.mk
 
 # SCFG links the same archive as libsbbs. Finish it before the recursive
 # make so parallel builds never run CMake twice in the same build directory.
-scfg: | $(GIT_INFO) $(XPTLS_LIB)
-	$(MAKE) -C scfg $(addprefix -o ,$(UI_DEPS)) PARENT_XPTLS_LIB="$(abspath $(XPTLS_LIB))"
+scfg: | $(BUILD_INFO_OBJ) $(XPTLS_LIB)
+	$(MAKE) -C scfg $(addprefix -o ,$(UI_DEPS)) \
+		BUILD_INFO_OBJ="$(abspath $(BUILD_INFO_OBJ))" PARENT_XPTLS_LIB="$(abspath $(XPTLS_LIB))"
 
 ifdef WITHOUT_DEUCESSH
 CFLAGS += -DWITHOUT_DEUCESSH
@@ -209,6 +210,23 @@ JSDOOR_OBJS	+= $(MTOBJODIR)/comio_nix$(OFILE)
 endif
 LDFLAGS +=	$(UIFC-MT_LDFLAGS) $(XPDEV-MT_LDFLAGS) $(SMBLIB_LDFLAGS) $(ENCODE_LDFLAGS) $(HASH_LDFLAGS) $(CIOLIB-MT_LDFLAGS) $(JS_LDFLAGS) $(SFTP-MT_LDFLAGS)
 
+# Link a single copy of the build stamp into each independently
+# versioned binary. The console and jsdocdump read libsbbs's version.
+CFLAGS += -DSBBS_BUILD_INFO_OBJECT
+OBJS          += $(BUILD_INFO_OBJ)
+MAIL_OBJS     += $(BUILD_INFO_OBJ)
+WEB_OBJS      += $(BUILD_INFO_OBJ)
+SERVICE_OBJS  += $(BUILD_INFO_OBJ)
+JSEXEC_OBJS   += $(BUILD_INFO_OBJ)
+JSDOOR_OBJS   += $(BUILD_INFO_OBJ)
+FIXSMB_OBJS   += $(BUILD_INFO_OBJ)
+CHKSMB_OBJS   += $(BUILD_INFO_OBJ)
+SMBUTIL_OBJS  += $(BUILD_INFO_OBJ)
+SBBSECHO_OBJS += $(BUILD_INFO_OBJ)
+ECHOCFG_OBJS  += $(BUILD_INFO_OBJ)
+SEXYZ_OBJS    += $(BUILD_INFO_OBJ)
+TRASHMAN_OBJS += $(BUILD_INFO_OBJ)
+
 # Synchronet BBS library
 $(SBBS): $(DSSH_LIB) $(XPTLS_SELECTION) $(XPTLS_LIB) $(OBJS) $(LIBS) $(EXTRA_SBBS_DEPENDS) $(ENCODE_LIB) $(HASH_LIB) $(SFTPLIB-MT) | $(LIBODIR)
 	@echo Linking $@
@@ -218,9 +236,9 @@ ifeq ($(os), netbsd)
 endif
 
 # FTP Server Link Rule
-$(FTPSRVR): $(MTOBJODIR)/ftpsrvr.o $(XPTLS_SELECTION) $(XPTLS_LIB) | $(SBBS)
+$(FTPSRVR): $(MTOBJODIR)/ftpsrvr.o $(BUILD_INFO_OBJ) $(XPTLS_SELECTION) $(XPTLS_LIB) | $(SBBS)
 	@echo Linking $@
-	$(QUIET)$(MKSHPPLIB) $(LDFLAGS) $(MTOBJODIR)/ftpsrvr.o $(SHLIBOPTS) $(LIB_RPATH) -o $@ -lsbbs $(XPTLS_LIB) $(XPTLS_LIBS) $(XPDEV-MT_LIBS)
+	$(QUIET)$(MKSHPPLIB) $(LDFLAGS) $(MTOBJODIR)/ftpsrvr.o $(BUILD_INFO_OBJ) $(SHLIBOPTS) $(LIB_RPATH) -o $@ -lsbbs $(XPTLS_LIB) $(XPTLS_LIBS) $(XPDEV-MT_LIBS)
 
 # Mail Server Link Rule
 $(MAILSRVR): $(MAIL_OBJS) $(XPTLS_SELECTION) $(XPTLS_LIB) $(ENCODE_LIB) | $(SBBS)
@@ -305,7 +323,6 @@ $(MAKEUSER): $(MAKEUSER_OBJS) | $(EXEODIR)
 ifdef BUILD_JSDOCS
 JSDOOR_OBJS := $(filter-out $(JS_OBJS),$(JSDOOR_OBJS)) \
 	$(patsubst $(MTOBJODIR)/%,$(MTOBJODIR)/door-%,$(filter $(JS_OBJS),$(JSDOOR_OBJS)))
-$(MTOBJODIR)/door-jsdoor$(OFILE): $(GIT_INFO)
 $(MTOBJODIR)/door-%$(OFILE): %.cpp $(BUILD_DEPENDS) | $(MTOBJODIR) $(JS_DEPS) text.h
 	@echo $(COMPILE_MSG) $<
 	$(QUIET)$(CXX) -std=c++11 $(CFLAGS) $(CXXFLAGS) $(MT_CFLAGS) -UBUILD_JSDOCS -o $@ -c $<
@@ -366,14 +383,14 @@ jsdocs:
 endif
 
 # ANS2ASC
-$(ANS2ASC): $(OBJODIR)/ans2asc.o $(OBJODIR)/sauce.o $(XPDEV_LIB) | $(EXEODIR)
+$(ANS2ASC): $(OBJODIR)/ans2asc.o $(OBJODIR)/sauce.o $(BUILD_INFO_OBJ) $(XPDEV_LIB) | $(EXEODIR)
 	@echo Linking $@
 	$(QUIET)$(CC) $(CONSOLE_LDFLAGS) -o $@ $^ -lm $(XPDEV_LIBS)
 
 # ASC2ANS
-$(ASC2ANS): $(OBJODIR)/asc2ans.o | $(EXEODIR)
+$(ASC2ANS): $(OBJODIR)/asc2ans.o $(BUILD_INFO_OBJ) | $(EXEODIR)
 	@echo Linking $@
-	$(QUIET)$(CC) $(CONSOLE_LDFLAGS) -o $@ $(OBJODIR)/asc2ans.o
+	$(QUIET)$(CC) $(CONSOLE_LDFLAGS) -o $@ $^
 
 # SEXYZ
 $(SEXYZ): $(SEXYZ_OBJS) | $(EXEODIR)
