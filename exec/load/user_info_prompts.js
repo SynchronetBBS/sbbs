@@ -308,6 +308,12 @@ function get_backspace(user)
 		if (user.number == js.global.user.number)
 			js.global.user.settings = settings;
 	}
+	// A reply that wouldn't fit after the prompt starts on the next line, under
+	// the question text (after the "[*] " mark)
+	function reply_line(text) {
+		if (console.current_column + console.strlen(text.replace(/\s+$/, "")) >= console.screen_columns)
+			console.print("\r\n    ");
+	}
 	var swap_delete = user.settings & USER_SWAP_DELETE;
 	var decided = false;
 	var tries = 0;
@@ -323,7 +329,9 @@ function get_backspace(user)
 			continue;
 		}
 		var code = key.charCodeAt(0);
-		console.print(format(bbs.text(bbs.text.CharacterReceivedFmt), code, code), P_WORDWRAP);
+		var reply = format(bbs.text(bbs.text.CharacterReceivedFmt), code, code);
+		reply_line(reply);
+		console.print(reply, P_WORDWRAP);
 		if (key == '\b') {
 			decided = true;
 			break;
@@ -343,7 +351,9 @@ function get_backspace(user)
 			break;
 		if (bbs.online) {
 			bbs.logline(LOG_NOTICE, "N!", format("Unsupported backspace key received: %02Xh", code));
-			console.putmsg(format(bbs.text(bbs.text.InvalidBackspaceKeyFmt), code));
+			var reply = format(bbs.text(bbs.text.InvalidBackspaceKeyFmt), code);
+			reply_line(reply);
+			console.putmsg(reply);
 		}
 		if (++tries >= 3) // don't trap the caller
 			break;
