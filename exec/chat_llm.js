@@ -622,6 +622,7 @@ function chat_openai(cfg, messages, opts)
          * with one question, no extra "anything else? what about X?"
          * piling on. */
         var stopped = false;
+        var typing = { held: '', console: have_console, typos: typos, speed: speed };
         /* Per-emit buffer used by simulate_type's per-call timing
          * model.  Chars come in chunks of N from each SSE delta;
          * we want to emit per-char (live) but call simulate_type
@@ -672,13 +673,11 @@ function chat_openai(cfg, messages, opts)
                     }
                     if (!out) continue;
                     full_reply += out;
-                    if (have_console)
-                        console.simulate_type(out, typos, speed);
-                    else
-                        write(out);
+                    emit_words(typing, out, false);
                 }
             }
         }, 'application/json');
+        emit_words(typing, '', true);
 
         if (http.response_code != 200)
             throw new Error('HTTP ' + http.response_code);
@@ -1122,6 +1121,7 @@ function chat_ollama(cfg, messages, opts)
         var chunks_count   = 0;
         var deltas_count   = 0;
         var stopped = false;
+        var typing = { held: '', console: have_console, typos: typos, speed: speed };
 
         http.PostStreaming(cfg.endpoint, body, function (chunk) {
             chunks_count++;
@@ -1149,12 +1149,10 @@ function chat_ollama(cfg, messages, opts)
                 }
                 if (!out) continue;
                 full_reply += out;
-                if (have_console)
-                    console.simulate_type(out, typos, speed);
-                else
-                    write(out);
+                emit_words(typing, out, false);
             }
         }, 'application/json');
+        emit_words(typing, '', true);
 
         if (http.response_code != 200)
             throw new Error('HTTP ' + http.response_code);
@@ -1454,6 +1452,23 @@ function dispatch(cfg, messages, opts)
             + ' failed (' + e + '); failing over to ' + fb);
         return _dispatch_provider(_via(fb), messages, opts);
     }
+}
+
+/* Type streamed reply text, holding back a trailing partial word until
+ * the rest of it arrives (or flush is set at the end of the reply), so
+ * console.simulate_type() word-wraps on whole words. */
+function emit_words(typing, text, flush)
+{
+    typing.held += text;
+    var cut = flush ? typing.held.length : typing.held.lastIndexOf(' ') + 1;
+    if (cut < 1)
+        return;
+    var out = typing.held.substring(0, cut);
+    typing.held = typing.held.substring(cut);
+    if (typing.console)
+        console.simulate_type(out, typing.typos, typing.speed);
+    else
+        write(out);
 }
 
 /* Strip backtick-escape codes that the legacy guru output system uses

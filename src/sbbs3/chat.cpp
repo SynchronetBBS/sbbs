@@ -2078,19 +2078,29 @@ void sbbs_t::simulate_type(const char* str, bool with_typos, double speed_factor
 	int len = (int)strlen(str);
 	if (len == 0) return;
 
-	/* speed_factor <= 0 means "skip typing simulation entirely" -- just
-	 * print the whole string at terminal speed. Useful when the sysop
-	 * wants snappy bot output with no character delays. */
-	if (speed_factor <= 0) {
-		bputs(str, P_AUTO_UTF8);
-		return;
-	}
+	/* speed_factor <= 0 means "skip typing simulation entirely" -- no
+	 * character delays and no typos, for sysops who want snappy bot
+	 * output.  The text still goes through the loop below, for its
+	 * word wrap. */
+	bool no_delay = speed_factor <= 0;
+	if (no_delay)
+		with_typos = false;
 
 	/* All mswait calls below divide their delay by speed_factor. So
 	 * factor=1.0 preserves legacy timing; factor=2.0 halves all delays;
 	 * factor=3.0 thirds them; etc. The clamp guards against runaway
 	 * tiny waits if a sysop sets factor extremely high. */
-	#define TYPE_WAIT(ms) mswait((int)(((ms) / speed_factor) < 1 ? 1 : ((ms) / speed_factor)))
+	#define TYPE_WAIT(ms) do { \
+			if (!no_delay) \
+				mswait((int)(((ms) / speed_factor) < 1 ? 1 : ((ms) / speed_factor))); \
+	} while (0)
+
+	/* Where the word being typed starts on the current line: its byte offset
+	 * in str and its screen column (-1: no word, or it began in an earlier
+	 * call).  Used by the word wrap below. */
+	int word_idx = -1;
+	int word_col = -1;
+	bool utf8 = term->supports(UTF8);
 
 	for (int i = 0; i < len; i++) {
 		char ch = str[i];
@@ -2107,6 +2117,53 @@ void sbbs_t::simulate_type(const char* str, bool with_typos, double speed_factor
 				TYPE_WAIT(80);   /* short pause at paragraph breaks */
 			continue;
 		}
+
+		/* Word wrap, the way getstr() wraps the user's own typing in chat
+		 * (K_WORDWRAP): when the next character won't fit before the right
+		 * margin, erase the part of the word already typed on this line,
+		 * start a new line, and redraw that part there.  If the line before
+		 * the word is less than half full (a long word), or the word began
+		 * in an earlier call, only the next character wraps.  Callers that
+		 * send a reply in pieces (streaming) must split it between words. */
+		if (ch != ' ' && (i == 0 || str[i - 1] == ' ' || str[i - 1] == '\n')) {
+			word_idx = i;
+			word_col = term->column;
+		}
+		if (term->cols >= TERM_COLS_MIN && term->column + 1 >= term->cols) {
+			if (ch == ' ') {    /* no room for the space: end the line instead */
+				term->newline();
+				word_idx = -1;
+				continue;
+			}
+			unsigned linecols = term->cols - 1;
+			if (word_idx >= 0 && word_col >= 0 && word_idx < i
+			    && (unsigned)word_col >= linecols / 2 && (unsigned)word_col < term->column) {
+				term->backspace(term->column - word_col);
+				term->newline();
+				for (int k = word_idx; k < i; k++) {
+					if (utf8 && (str[k] & 0x80)) {  /* a whole UTF-8 sequence */
+						char seq[5];
+						int  n = 0;
+						while (n < 4 && k + n < i && (n == 0 || (str[k + n] & 0xC0) == 0x80)) {
+							seq[n] = str[k + n];
+							n++;
+						}
+						seq[n] = 0;
+						bputs(seq, P_UTF8);
+						k += n - 1;
+					} else
+						outchar(str[k]);
+				}
+			} else {
+				term->newline();
+				word_idx = i;
+			}
+			word_col = 0;
+		}
+		/* No typos within the last few columns: a typo prints up to three
+		 * extra characters, which could run past the right margin */
+		bool typos = with_typos
+		             && !(term->cols >= TERM_COLS_MIN && term->column + 4 >= term->cols);
 
 		/* UTF-8 multibyte sequence.  Only present when the terminal is
 		 * UTF-8 -- js_simulate_type()/chat_llm_session() down-convert to
@@ -2142,7 +2199,7 @@ void sbbs_t::simulate_type(const char* str, bool with_typos, double speed_factor
 		 * accurate on the first key of each word, so a transposition
 		 * starting at position 0 of a word is uncommon. */
 		bool transp_word_initial = i > 0 && !IS_ALPHANUMERIC(str[i - 1]);
-		if (with_typos
+		if (typos
 		    && i + 1 < len
 		    && IS_ALPHANUMERIC(ch)
 		    && IS_ALPHANUMERIC(str[i + 1])
@@ -2196,7 +2253,7 @@ void sbbs_t::simulate_type(const char* str, bool with_typos, double speed_factor
 		int sub_denom = !IS_ALPHANUMERIC(ch) ? 100
 		              : word_initial         ? 160
 		                                     : 40;
-		if (i > 0 && with_typos && ch != str[i - 1]
+		if (i > 0 && typos && ch != str[i - 1]
 		    && !sbbs_random(sub_denom))
 		{
 			int c = (int)sbbs_random(3) + 1;   /* 1 to 3 chars */
