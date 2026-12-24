@@ -19,14 +19,23 @@
       <AdditionalDependencies>$(DModemLib)\dmodem_embed.lib;$(DModemLib)\dmodem_sip.lib;$(DModemLib)\re-static.lib;qwave.lib;iphlpapi.lib;wsock32.lib;dbghelp.lib;bcrypt.lib;winmm.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(CRYPTO_BACKEND)' == 'Botan'">
+    <Link>
+      <AdditionalDependencies>crypt32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
   <Target Name="BuildDModem" BeforeTargets="ClCompile">
     <Error Condition="'$(CRYPTO_BACKEND)' == 'none'" Text="Set OpenSSLRoot or BotanRoot to an x86 SDK for D-Modem." />
-    <Exec Command="&quot;$(CMakeExe)&quot; -S &quot;$(MSBuildProjectDirectory)\..\..\3rdp\build\dmodem&quot; -B &quot;$(DModemBuild)&quot; -G &quot;Visual Studio 17 2022&quot; -A $(Platform) -T $(PlatformToolset) -DCRYPTO_BACKEND=$(CRYPTO_BACKEND) -DBotan_ROOT=&quot;$(BotanRoot)&quot; -DOPENSSL_ROOT_DIR=&quot;$(OpenSSLRoot)&quot; -DCMAKE_MSVC_RUNTIME_LIBRARY=$(DModemRuntime)" />
+    <Exec Command="&quot;$(CMakeExe)&quot; -S &quot;$(MSBuildProjectDirectory)\..\..\3rdp\build\dmodem&quot; -B &quot;$(DModemBuild)&quot; -G &quot;Visual Studio 17 2022&quot; -A $(Platform) -T $(PlatformToolset) -DCRYPTO_BACKEND=$(CRYPTO_BACKEND) -UBotan_DIR -DBotan_ROOT=&quot;$(BotanRoot)&quot; -DOPENSSL_ROOT_DIR=&quot;$(OpenSSLRoot)&quot; -DCMAKE_MSVC_RUNTIME_LIBRARY=$(DModemRuntime)" />
     <Exec Command="&quot;$(CMakeExe)&quot; --build &quot;$(DModemBuild)&quot; --config $(Configuration) --target dmodem_embed" />
   </Target>
   <Target Name="StageDModemRuntime" AfterTargets="Build">
+    <ReadLinesFromFile File="$(DModemBuild)\botan-linkage.txt" Condition="'$(CRYPTO_BACKEND)' == 'Botan'">
+      <Output TaskParameter="Lines" PropertyName="DModemBotanLinkage" />
+    </ReadLinesFromFile>
     <!-- The bundled Mosquitto DLL itself imports OpenSSL, even with Botan. -->
     <ItemGroup Condition="'$(CRYPTO_BACKEND)' == 'Botan'">
+      <XptlsRuntime Remove="$(BotanRoot)\bin\botan-3.dll" Condition="'$(DModemBotanLinkage)' == 'STATIC_LIBRARY'" />
       <XptlsRuntime Include="$(OpenSSLRoot)\bin\libssl-3.dll;$(OpenSSLRoot)\bin\libcrypto-3.dll" />
     </ItemGroup>
     <Copy SourceFiles="@(XptlsRuntime);$(MSBuildProjectDirectory)\..\..\3rdp\win32.release\mosquitto\bin\mosquitto.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />

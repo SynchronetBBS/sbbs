@@ -101,3 +101,15 @@ diff --git a/CMakeLists.txt b/CMakeLists.txt
 +if(NOT DEFINED CMAKE_MSVC_RUNTIME_LIBRARY)
 +	set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 +endif()
+@@ -182,4 +183,0 @@
+-	# what of POSIX the C library lacks (platforms/windows/msvc/dmodem_msvc.h),
+-	# and unistd.h, strings.h, sys/time.h on it
+-	include_directories(BEFORE ${PROJECT_SOURCE_DIR}/platforms/windows/msvc)
+-	add_compile_options(/FI${PROJECT_SOURCE_DIR}/platforms/windows/msvc/dmodem_msvc.h)
+@@ -262,0 +261,6 @@
++if(MSVC)
++	# Apply the POSIX shims after adding libre. Its own ssize_t typedef
++	# conflicts with dmodem_msvc.h on Win32.
++	include_directories(BEFORE ${PROJECT_SOURCE_DIR}/platforms/windows/msvc)
++	add_compile_options(/FI${PROJECT_SOURCE_DIR}/platforms/windows/msvc/dmodem_msvc.h)
++endif()

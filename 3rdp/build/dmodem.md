@@ -12,6 +12,9 @@ D-Modem builds the local libre tree via `DMODEM_LIBRE_SOURCE_DIR`. The
 wrapper maps Synchronet's `CRYPTO_BACKEND` to `DMODEM_CRYPTO=botan3` or
 `DMODEM_CRYPTO=openssl`. With vendored Botan, the wrapper makes the
 static CMake target available under the name libre uses for Botan.
+For static Botan, the wrapper defines `BOTAN_DLL` as empty on libre so
+its C FFI calls link directly. MSBuild uses the same target type to
+decide whether to ship `botan-3.dll`.
 The minimized Botan build includes MD5 for SIP digest authentication
 and GCM for libre. The MinGW build supplies the two clocks D-Modem
 needs on toolchains without POSIX clocks.
@@ -35,11 +38,16 @@ git -C "$LIBRE_REPO" archive --prefix=libre/ \
     7e12070962efa29bcf60d366e91c250de393f9fe | xz > libre.tar.xz
 ```
 
-The local patch lets D-Modem inherit the application's MSVC runtime,
-limits the embedded target to SIP and adds carrier, drain and hangup operations
-to the C API. The modem thread sets carrier before writing CONNECT and
-clears it before NO CARRIER. SEXPOTS can read that flag atomically
-without interpreting binary data as modem responses.
+The local patch lets D-Modem inherit the application's MSVC runtime.
+It adds D-Modem's POSIX compatibility headers after configuring libre
+so the two projects' Win32 definitions of `ssize_t` stay separate.
+On MSVC, `sip.cpp` imports libre's namespace, so the CMake wrapper
+suppresses D-Modem's `ssize_t` typedef for that file alone.
+
+The patch also limits the embedded target to SIP and adds carrier, drain
+and hangup operations to the C API. The modem thread sets carrier before
+writing CONNECT and clears it before NO CARRIER. SEXPOTS can read that
+flag atomically without interpreting binary data as modem responses.
 The modem thread publishes the cumulative count of DTE bytes consumed
 while online whenever the core reports no pending transmission. SEXPOTS
 compares this position with its own count of successful writes, so data

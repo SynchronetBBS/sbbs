@@ -244,7 +244,8 @@ x86 OpenSSL 3 SDK. From the repository root, run
 The build uses the same OpenSSLRoot as Synchronet, normally
 %VCPKG_ROOT%\installed\x86-windows or C:\vcpkg\installed\x86-windows.
 To use Botan for D-Modem, append /p:BotanRoot=path to point to an x86
-Botan 3.13 or newer SDK. The bundled Mosquitto DLL still needs OpenSSL.
+Botan 3.13 or newer SDK. MSBuild copies botan-3.dll for shared Botan
+builds only. The bundled Mosquitto DLL still needs OpenSSL.
 Deploy the DLLs in Release alongside sexpots.exe.
 
 The backend supplies crypto for SIP authentication and SRTP. Selecting

@@ -75,6 +75,20 @@ set(DMODEM_DPBX OFF)
 set(DMODEM_ASTERISK OFF)
 set(DMODEM_FREESWITCH OFF)
 add_subdirectory("${src}/dmodem" modem EXCLUDE_FROM_ALL)
+if(CRYPTO_BACKEND STREQUAL "Botan")
+    # libre includes botan/ffi.h directly. Its MSVC fallback assumes DLL
+    # imports unless BOTAN_DLL is defined. Follow the target libre uses,
+    # including the alias for a static-only SDK.
+    get_target_property(botan_type botan::botan TYPE)
+    if(botan_type STREQUAL "STATIC_LIBRARY")
+        target_compile_definitions(re-objs PRIVATE BOTAN_DLL=)
+    endif()
+    if(MSVC)
+        # The MSBuild packaging step needs the same linkage decision.
+        file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/botan-linkage.txt"
+            CONTENT "${botan_type}\n")
+    endif()
+endif()
 if(MINGW)
     target_sources(re-objs PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/mingw_clock.cpp")
     # time.c requests localtime_r before including time.h. Preserve that
@@ -85,6 +99,10 @@ if(MINGW)
 endif()
 if(MSVC)
     target_compile_definitions(re-objs PRIVATE DISABLE_RE_ARG)
+    # sip.cpp imports libre::ssize_t. Suppress the MSVC shim's conflicting
+    # global typedef only here, since the other modem sources rely on it.
+    set_property(SOURCE "${src}/dmodem/frontend/dmodemd/sip.cpp"
+        TARGET_DIRECTORY dmodem_sip APPEND PROPERTY COMPILE_DEFINITIONS _SSIZE_T_DEFINED)
 else()
     # The GNU make link uses the same platform and crypto libraries as re.
     get_target_property(re_build re BINARY_DIR)
