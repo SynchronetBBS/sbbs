@@ -274,6 +274,41 @@ pick up mail. Held files and file requests stay in the outbound. Each
 attachment is limited to 8 MiB and a simple ASCII filename. Allow for
 Base64 overhead when configuring SMTP message size limits.
 
+### Receiving IMI by SMTP
+
+Receiving is independent of outbound fallback and disabled by default.
+Choose an unused local mailbox on a domain your Synchronet mail server
+receives directly. For `ftn@example.org`, add a line containing just
+`ftn` to `text/name.can` to reserve the name at registration. Check
+existing accounts and aliases first. Set `[BinkP] IMIAddress` to the
+full address as above and publish it as `IMI:ftn@example.org` in your
+nodelist entry. Use separate directories for SBBSecho's `Inbound` and
+`SecureInbound`.
+
+Enable the following section in `ctrl/mailproc.ini`, substituting the
+same full address, then recycle the mail server.
+
+    [BinkIT-IMI]
+    Command = binkit-imi.js %r
+    To = ftn@example.org
+    PassThru = false
+
+Keep the `%r` argument. It supplies the current SMTP envelope sender
+even when a connection carries multiple messages. The address must match
+an active IMI entry in a configured nodelist. The dedicated address must
+be the only envelope recipient. Use a multipart/mixed message with an
+optional plain text part followed by one named application/octet-stream
+Base64 attachment. The complete message may be up to 12 MiB, subject to
+the server's own limits. The receiver ignores the subject.
+
+SMTP senders can be forged. Received files always go to **nonsecure**
+`Inbound`. Keep SBBSecho's packet and area checks enabled. The processor
+stages each file, avoids overwriting duplicate names, and signals
+`fidoin.now` or `tickit.now` for packets, bundles or TICs. Invalid messages
+and unlisted senders receive SMTP 550. Missing configuration, an unavailable
+nodelist, temporary I/O failures and `MailOnlyUTC` restrictions return 451
+so the sender can retry.
+
 ### Calling hours
 
 With nodelist routing enabled, BinkIT checks availability before the initial BinkP connection as well as
@@ -691,6 +726,10 @@ suite. It creates two disposable control directories, uses loopback
 listeners and never reads the installed BBS configuration.
 
     JSEXEC=/path/to/jsexec SBBSECHO=/path/to/sbbsecho SEXPOTS=/path/to/sexpots python3 exec/tests/fts1/loopback.py -v
+
+Set `SBBS_TEST_EXE` to a local `sbbs` executable to include the IMI SMTP
+round trip. It uses a private mail database, loopback listener and loopback
+relay and checks two envelope senders on one SMTP connection.
 
 To verify TickIT against published weekly updates, set `NODEDIFF_TEST_DIR`
 to a directory containing one or more `NODEDIFF.Z??` archives and the

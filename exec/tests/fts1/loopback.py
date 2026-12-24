@@ -762,20 +762,173 @@ class MailerTest(unittest.TestCase):
             else:
                 self.assertEqual(part.get_filename(), bundle.name)
 
+    def imi_inbox(self):
+        self.nodelist("IMI,IEM:ftn@example.net", "[BinkP]\nIMIAddress=local@example.org", opt_in=False)
+        (self.caller / "text").mkdir()
+        (self.caller / "text/name.can").write_text("local\n")
+
+    def imi_process(self, message, sender="<ftn@example.net>", recipients=""):
+        ctrl = self.caller / "ctrl"
+        (ctrl / "message").write_bytes(message)
+        (ctrl / "recipients").write_text("[0]\nTo=local@example.org\n" + recipients)
+        script = """
+            var reverse_path = argv[0], recipient_list_filename = "recipients";
+            var message_text_filename = "message", processing_error_filename = "error";
+            load("binkit-imi.js", reverse_path);
+        """
+        error = ctrl / "error"
+        error.unlink(missing_ok=True)
+        result = self.run_js(self.caller, "-r", script, sender)
+        self.assertEqual(result.returncode, 0, result.stdout[:500])
+        self.assertFalse(list((self.caller / "secure").iterdir()))
+        self.assertFalse(list((self.caller / "in").glob("*.part")))
+        return error.read_text().strip() + " " + result.stdout[:400] if error.exists() else ""
+
+    def test_imi_receive(self):
+        from email.message import EmailMessage
+        from email import policy
+
+        self.imi_inbox()
+        payload = bytes(range(256)) * 307 + b"\x00"
+        msg = EmailMessage(policy=policy.SMTP)
+        msg.set_content("FTN file attached.")
+        msg.add_attachment(payload, maintype="application", subtype="octet-stream",
+                           filename="deadbeef.mo0")
+        msg.set_boundary("=+._(ftn)")
+        msg.preamble = "EmailPKT"
+        wire = msg.as_bytes()
+        self.assertEqual(self.imi_process(wire), "")
+        self.assertEqual(self.imi_process(wire.replace(b"\r\n", b"\n")), "")
+        for name in ("deadbeef.mo0", "1-deadbeef.mo0"):
+            self.assertEqual((self.caller / "in" / name).read_bytes(), payload)
+        self.assertTrue((self.caller / "data/fidoin.now").exists())
+
+    @unittest.skipUnless(os.environ.get("SBBS_TEST_EXE"), "requires a local sbbs executable")
+    def test_imi_smtp(self):
+        import smtplib
+
+        home = self.caller
+        ctrl = home / "ctrl"
+        # Queue an outbound packet, then act as the receiving node in this
+        # private installation. Even the fallback SMTP relay is loopback.
+        cfg = ctrl / "sbbsecho.ini"
+        original = cfg.read_text()
+        self.nodelist("IMI:local@example.org", "IMIFallback=true\n[BinkP]\nIMIAddress=ftn@example.net",
+                      opt_in=False)
+        payload = bytes(range(256)) * 30
+        (home / "out/03e70002.out").write_bytes(payload)
+        result = self.run_js(home, "binkit.js", "-l", "1:999/2")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(len(self.queued_imi()), 1)
+        cfg.write_text(original)
+        self.imi_inbox()
+        (home / "data/user").mkdir()
+        (ctrl / "mailproc.ini").write_text(
+            "[BinkIT-IMI]\nCommand=binkit-imi.js %r\nTo=local@example.org\nPassThru=false\n")
+        (ctrl / "domains.cfg").write_text("example.org\n")
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            port = listener.getsockname()[1]
+        ini = ctrl / "sbbs.ini"
+        ini.write_text(
+            f"[Global]\nCtrlDirectory={ctrl}\nTempDirectory={home}/temp\nInterface=127.0.0.1\n"
+            "LogLevel=Debug\nSemFileCheckFrequency=1\nBindRetryCount=0\n"
+            f"[Mail]\nHostName=example.org\nSMTPPort={port}\nRelayServer=127.0.0.1\n"
+            f"RelayPort={port}\nOptions=RELAY_TX|NO_HOST_LOOKUP\n")
+        msg = (b'From: ftn@example.net\r\nTo: local@example.org\r\nSubject: FTNbundle\r\n'
+               b'Content-Type: multipart/mixed; boundary="test"\r\n\r\n--test\r\n'
+               b'Content-Type: application/octet-stream; name="foo.mo0"\r\n'
+               b'Content-Transfer-Encoding: base64\r\n\r\nYWJj\r\n--test--\r\n')
+        logfile = home / "server.log"
+        with logfile.open("wb") as log:
+            proc = subprocess.Popen([os.environ["SBBS_TEST_EXE"], "nd", "m!", ini],
+                                    stdin=subprocess.PIPE, cwd=home, stdout=log,
+                                    stderr=subprocess.STDOUT, env=self.runtime(home)["env"])
+            try:
+                deadline = time.monotonic() + 10
+                while True:
+                    try:
+                        smtp = smtplib.SMTP("127.0.0.1", port, local_hostname="localhost", timeout=5)
+                        break
+                    except ConnectionRefusedError:
+                        if proc.poll() is not None or time.monotonic() > deadline:
+                            raise
+                        time.sleep(.1)
+                with smtp:
+                    smtp.sendmail("ftn@example.net", "local@example.org", msg)
+                    with self.assertRaises(smtplib.SMTPDataError) as rejected:
+                        smtp.sendmail("other@example.net", "local@example.org", msg)
+                    self.assertEqual(rejected.exception.smtp_code, 550)
+                self.assertEqual((home / "in/foo.mo0").read_bytes(), b"abc")
+                deadline = time.monotonic() + 10
+                while not list((home / "in").glob("*.pkt")) and time.monotonic() < deadline:
+                    time.sleep(.1)
+                packet, = (home / "in").glob("*.pkt")
+                self.assertEqual(packet.read_bytes(), payload)
+                self.assertFalse(list((home / "secure").iterdir()))
+            except Exception:
+                print(logfile.read_text(errors="replace")[-1800:])
+                raise
+            finally:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=8)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+                proc.stdin.close()
+
+    def test_imi_rejections(self):
+        self.imi_inbox()
+        msg = (b'Content-Type: multipart/mixed; boundary="test"\n\n--test\n'
+               b'Content-Type: application/octet-stream; name="foo.mo0"\n'
+               b'Content-Transfer-Encoding: base64\n\nYWJj\n--test--\n')
+        for case, bad in (("path", msg.replace(b"foo", b"../foo")),
+                          ("truncated", msg[:-8]), ("encoding", msg.replace(b"YWJj", b"!")),
+                          ("extra", msg.replace(b"--test--", b"--test")),
+                          ("other-sender", msg), ("multiple", msg), ("unreserved", msg),
+                          ("mail-only", msg), ("no-list", msg)):
+            with self.subTest(case=case):
+                (self.caller / "text/name.can").write_text("" if case == "unreserved" else "local\n")
+                if case == "mail-only":
+                    with (self.caller / "ctrl/sbbsecho.ini").open("a") as f:
+                        f.write("[FidoNet]\nMailOnlyUTC=00:00-12:00,12:00-00:00\n")
+                if case == "no-list":
+                    (self.caller / "ctrl/nodes").unlink()
+                result = self.imi_process(bad,
+                    "other@example.net" if case == "other-sender" else "ftn@example.net",
+                    "[1]\nTo=other\n" if case == "multiple" else "")
+                expected = "451" if case in ("unreserved", "no-list", "mail-only") else "550"
+                self.assertEqual(result[:3], expected, result)
+                self.assertFalse(list((self.caller / "in").iterdir()))
+                self.assertFalse((self.caller / "data/fidoin.now").exists())
+
     def test_imi_route_order(self):
         (self.caller / "out/03e70002.out").write_bytes(b"queued")
         (self.caller / "ctrl/fts1.ini").write_text("[Modem]\nEnabled=true\nDevice=invalid\n")
-        with socket.socket() as refused:
+        with socket.socket() as refused, socket.socket() as telnet:
+            telnet.bind(("127.0.0.1", 0))
+            telnet.listen()
+            telnet.settimeout(5)
             refused.bind(("127.0.0.1", 0))
             port = refused.getsockname()[1]
-            self.nodelist(f"CM,IBN:{port},IFC:{port},ITN:{port},IMI,IEM:ftn@example.net",
+            self.nodelist(f"CM,IBN:{port},IFC:{port},ITN:{telnet.getsockname()[1]},IMI,IEM:ftn@example.net",
                           "FTS1Modem=true\nIMISubject=FIDO\n[BinkP]\nIMIFallback=true\n"
                           "FTS1Fallback=true\nIMIAddress=local@example.org",
                           phone="1-555-010-0000", opt_in=False)
-            result = self.run_js(self.caller, "-L6", "binkit.js", "-l", "1:999/2")
-        self.assertIn("IFC connection failed", result.stdout)
-        self.assertIn("ITN connection failed", result.stdout)
-        self.assertNotIn("via modem", result.stdout)
+            with subprocess.Popen([JSEXEC, "-L6", "binkit.js", "-l", "1:999/2"],
+                                  **self.runtime(self.caller)) as client:
+                with telnet.accept()[0] as peer:
+                    peer.settimeout(5)
+                    self.assertEqual(peer.recv(12, socket.MSG_WAITALL),
+                                     bytes.fromhex("fffb00 fffd00 fffb03 fffd03"))
+                    peer.sendall(bytes.fromhex("fffe00 fffc00 fffe00"))
+                    self.assertEqual(peer.recv(1), b"")
+                output = client.communicate(timeout=6)[0]
+                self.assertEqual(client.returncode, 0, output)
+        self.assertIn("IFC connection failed", output)
+        self.assertIn("ITN connection failed", output)
+        self.assertNotIn("via modem", output)
         (header, _), = self.queued_imi()
         self.assertEqual(header["to_net_addr"], "ftn@example.net")
         self.assertEqual(header["subject"], "FIDO")
