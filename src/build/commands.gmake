@@ -5,29 +5,36 @@ command_inputs = $(filter-out check-command,$^)
 
 # Keep records private to each output, out of install globs. Read them as
 # plain text, never as make syntax (flags can contain $, # and quotes).
-command_file = $(dir $@).$(notdir $@).cmd
+command_file = $(dir $(1)).$(notdir $(1)).cmd
 ifeq ($(filter 3.% 4.0 4.0.% 4.1 4.1.%,$(MAKE_VERSION)),)
- saved_command = $(file <$(command_file))
+ saved_command = $(file <$(call command_file,$(1)))
 else
  # GNU make before 4.2 lacks $(file <...).
- saved_command = $(shell cat $(command_file) 2>/dev/null)
+ saved_command = $(shell cat $(call command_file,$(1)) 2>/dev/null)
 endif
 
 # Compare both ways so adding or removing a suffix counts as a change.
 command_changed = $(if $(and $(findstring $(1),$(2)),$(findstring $(2),$(1))),,yes)
 
+# Multi-step recipes can compare a configuration command at parse time.
+# Add the phony prerequisite only on a mismatch, leaving recursive $(MAKE)
+# lines visible to make. The output directory may not exist until install.
+command_prereq = $(if $(call command_changed,$(2),$(call saved_command,$(1))),check-command)
+invalidate_command = @$(DELETE) $(call command_file,$@)
+save_command = @printf '%s\n' '$(subst ','"'"',$(1))' > $(call command_file,$@)
+
 # Invalidate the record before starting. After a failed or interrupted
 # command even a return to the previous flags must rebuild the target.
 define run_command
-@echo $(1) && : > $(command_file)
+@echo $(1) && : > $(call command_file,$@)
 $(QUIET)$(2)
-@printf '%s\n' '$(subst ','"'"',$(2))' > $(command_file)
+$(call save_command,$(2))
 endef
 
 # Expand the command once, in the target's context, after its dependencies
 # are ready. An empty recipe expansion needs no shell on an unchanged build.
 if_changed = $(if $(or $(filter-out check-command,$?),$(if $(wildcard $@),,missing),\
-	$(call command_changed,$(2),$(saved_command))),$(call run_command,$(1),$(2)))
+	$(call command_changed,$(2),$(call saved_command,$@))),$(call run_command,$(1),$(2)))
 
 ifdef BUILD_DEPENDS
 # The legacy depend target invokes mkdep in place of the compiler. Leave
@@ -47,4 +54,4 @@ endif
 .PHONY: clean-commands
 clean: clean-commands
 clean-commands:
-	$(QUIET)$(DELETE) $(addsuffix /.*.cmd,$(OBJODIR) $(MTOBJODIR) $(LIBODIR) $(EXEODIR))
+	$(QUIET)$(DELETE) $(addsuffix /.*.cmd,$(OBJODIR) $(MTOBJODIR) $(LIBODIR) $(EXEODIR) $(SRCODIR))

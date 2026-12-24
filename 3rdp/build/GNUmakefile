@@ -9,7 +9,7 @@ IN_3RDP_BUILD := 1
 # Cross platform/compiler definitions
 include $(SRC_ROOT)/build/Common.gmake	# defines clean and output directory rules
 
-JS_CONFIGURE_ARGS += $(EXTRA_JS_CONFIGURE_ARGS) --with-system-nspr --disable-tests --disable-shared-js --enable-threadsafe --prefix=$(shell echo `pwd`/$(JS_IDIR)) --enable-ctypes
+JS_CONFIGURE_ARGS += $(EXTRA_JS_CONFIGURE_ARGS) --with-system-nspr --disable-tests --disable-shared-js --enable-threadsafe --prefix=$(abspath $(JS_IDIR)) --enable-ctypes
 ifdef DEBUG
  JS_CONFIGURE_ARGS += --enable-debug-symbols --disable-optimize
 else
@@ -41,9 +41,13 @@ ifneq ($(os),linux)
   JS_CONFIGURE_ARGS += '--disable-tracejit'
  endif
 endif
-JS_CONFIGURE_ARGS += --build=$(shell cc -v 2>&1 | awk '/^Target:/ {print $$2}')
-JS_CONFIGURE_ARGS += --host=$(shell cc -v 2>&1 | awk '/^Target:/ {print $$2}')
-JS_CONFIGURE_ARGS += --target=$(shell $(CC) -v 2>&1 | awk '/^Target:/ {print $$2}')
+JS_BUILD_TRIPLE := $(shell cc -v 2>&1 | awk '/^Target:/ {print $$2}')
+ifeq ($(CC),cc)
+ JS_TARGET_TRIPLE := $(JS_BUILD_TRIPLE)
+else
+ JS_TARGET_TRIPLE := $(shell $(CC) -v 2>&1 | awk '/^Target:/ {print $$2}')
+endif
+JS_CONFIGURE_ARGS += --build=$(JS_BUILD_TRIPLE) --host=$(JS_BUILD_TRIPLE) --target=$(JS_TARGET_TRIPLE)
 ifeq ($(os),win32)
  JS_CONFIGURE_ARGS += '--with-windows-version=502' '--without-system-nspr' '--without-x' '--with-nspr-cflags=-I$(shell realpath $(3RDP_ROOT))/win32.release/nspr/include/nspr' '--with-nspr-libs=-L$(shell realpath $(3RDP_ROOT))/win32.release/nspr/lib -lplds4 -lplc4 -lnspr4'
 endif
@@ -54,6 +58,7 @@ endif
 # Blacklist some machines...
 
 JS_CONFIGURE_ENV += 'CXXFLAGS=$(CXXFLAGS)'
+JS_CONFIGURE := cd $(JS_SRC)/js-1.8.5/js/src && env $(JS_CONFIGURE_ENV) ./configure $(JS_CONFIGURE_ARGS)
 
 .PHONY: libmozjs botan
 libmozjs: $(JSLIB_BUILD)
@@ -98,8 +103,10 @@ JS_PATCHES := \
 	js-execute-script-in-scope.patch
 
 $(JSLIB_BUILD): $(3RDPDISTDIR)/libmozjs.tgz $(3RDPDISTDIR)/libffi.tgz \
-	$(addprefix $(3RDPBUILDDIR)/,js_src_jsnativestack_cpp.patch $(JS_PATCHES)) | $(JS_SRC) $(JS_IDIR)
+	$(addprefix $(3RDPBUILDDIR)/,js_src_jsnativestack_cpp.patch $(JS_PATCHES)) \
+	$(call command_prereq,$(JSLIB_BUILD),$(JS_CONFIGURE)) | $(JS_SRC) $(JS_IDIR)
 	@echo Creating $@ ...
+	$(invalidate_command)
 	$(QUIET)-rm -rf $(JS_SRC)/*
 	$(QUIET)tar -xzpC $(JS_SRC) -f $(3RDPDISTDIR)/libmozjs.tgz
 	$(QUIET)rm -rf $(JS_SRC)/js-1.8.5/js/src/ctypes/libffi/*
@@ -114,7 +121,7 @@ $(JSLIB_BUILD): $(3RDPDISTDIR)/libmozjs.tgz $(3RDPDISTDIR)/libffi.tgz \
 	-$(QUIET)cd $(JS_SRC)/js-1.8.5/js/src && autoconf2.13
 	$(QUIET)chmod 0755 $(JS_SRC)/js-1.8.5/js/src/build/hcc
 	$(QUIET)chmod 0755 $(JS_SRC)/js-1.8.5/js/src/build/hcpp
-	$(QUIET)cd $(JS_SRC)/js-1.8.5/js/src && env $(JS_CONFIGURE_ENV) ./configure $(JS_CONFIGURE_ARGS)
+	$(QUIET)$(JS_CONFIGURE)
 ifdef VERBOSE
 	$(QUIET)$(MAKE) -C $(JS_SRC)/js-1.8.5/js/src
 else
@@ -122,6 +129,8 @@ else
 endif
 	$(QUIET)$(MAKE) -C $(JS_SRC)/js-1.8.5/js/src install
 	$(QUIET)$(MAKE) -C $(JS_SRC)/js-1.8.5/js/src/ctypes/libffi install
+	@test -f $@
+	$(call save_command,$(JS_CONFIGURE))
 
 ##########
 # Botan  #
@@ -230,7 +239,7 @@ BOTAN_FAT_ARM_DIR := $(BOTAN_SRC)-arm64
 # Common configure flags shared between single-arch and per-slice
 # builds.  Spelled once so the FAT path mirrors the standard one.
 BOTAN_CFG_BASE = python3 configure.py \
-    --prefix=$(shell cd $(dir $(BOTAN_IDIR)) && pwd)/$(notdir $(BOTAN_IDIR)) \
+    --prefix=$(abspath $(BOTAN_IDIR)) \
     --disable-shared-library \
     --without-documentation \
     --build-targets=static \
@@ -245,8 +254,20 @@ $(BOTAN_IDIR): | $(3RDPODIR)
 	$(QUIET)$(IFNOTEXIST) mkdir $(BOTAN_IDIR)
 
 ifdef BOTAN_FAT
-$(BOTAN_BUILD): $(3RDP_ROOT)/dist/Botan.tar.xz GNUmakefile | $(BOTAN_SRC) $(BOTAN_IDIR)
-	@echo Creating $@ ...  '(universal: x86_64 + arm64)'
+BOTAN_CONFIGURE_X86 := cd $(BOTAN_FAT_X86_DIR) && $(BOTAN_CFG_BASE) $(BOTAN_CONFIGURE_EXTRA) \
+    --cpu=x86_64 --os=darwin --cc-abi-flags='$(BOTAN_FAT_X86_FLAGS)'
+BOTAN_CONFIGURE_ARM := cd $(BOTAN_FAT_ARM_DIR) && $(BOTAN_CFG_BASE) $(BOTAN_CONFIGURE_EXTRA) \
+    --cpu=arm64 --os=darwin --cc-abi-flags='$(BOTAN_FAT_ARM_FLAGS)'
+BOTAN_CONFIGURE := $(BOTAN_CONFIGURE_X86) && $(BOTAN_CONFIGURE_ARM)
+else
+BOTAN_CONFIGURE := cd $(BOTAN_SRC) && $(BOTAN_CFG_BASE) $(BOTAN_CONFIGURE_EXTRA)
+endif
+
+$(BOTAN_BUILD): $(3RDP_ROOT)/dist/Botan.tar.xz GNUmakefile \
+	$(call command_prereq,$(BOTAN_BUILD),$(BOTAN_CONFIGURE)) | $(BOTAN_SRC) $(BOTAN_IDIR)
+	@echo Creating $@ ... $(if $(BOTAN_FAT),'(universal: x86_64 + arm64)')
+	$(invalidate_command)
+ifdef BOTAN_FAT
 	$(QUIET)# rm both per-arch trees so the post-extract rename
 	$(QUIET)# `mv Botan-* <dir>` becomes a directory rename rather
 	$(QUIET)# than an in-place move INTO an existing <dir>.
@@ -258,39 +279,27 @@ $(BOTAN_BUILD): $(3RDP_ROOT)/dist/Botan.tar.xz GNUmakefile | $(BOTAN_SRC) $(BOTA
 	$(QUIET)# x86_64 slice: configure, build, install (the install
 	$(QUIET)# carries headers + pkgconfig + an x86_64-only libbotan-3.a;
 	$(QUIET)# we'll overwrite the .a with the lipo-merged one below).
-	$(QUIET)cd $(BOTAN_FAT_X86_DIR) && $(BOTAN_CFG_BASE) \
-	    --cpu=x86_64 --os=darwin \
-	    --cc-abi-flags='$(BOTAN_FAT_X86_FLAGS)'
+	$(QUIET)$(BOTAN_CONFIGURE_X86)
 	$(QUIET)$(MAKE) -j$(BOTAN_JOBS) -C $(BOTAN_FAT_X86_DIR)
 	$(QUIET)$(MAKE) -C $(BOTAN_FAT_X86_DIR) install
 	$(QUIET)# arm64 slice: configure + build only (no install — its
 	$(QUIET)# libbotan-3.a is the second input to lipo, the headers
 	$(QUIET)# and pkgconfig are identical to the x86_64 install).
-	$(QUIET)cd $(BOTAN_FAT_ARM_DIR) && $(BOTAN_CFG_BASE) \
-	    --cpu=arm64 --os=darwin \
-	    --cc-abi-flags='$(BOTAN_FAT_ARM_FLAGS)'
+	$(QUIET)$(BOTAN_CONFIGURE_ARM)
 	$(QUIET)$(MAKE) -j$(BOTAN_JOBS) -C $(BOTAN_FAT_ARM_DIR)
 	$(QUIET)# Lipo-merge the two single-arch archives over the installed one.
 	$(QUIET)lipo -create \
 	    $(BOTAN_FAT_X86_DIR)/libbotan-3.a \
 	    $(BOTAN_FAT_ARM_DIR)/libbotan-3.a \
 	    -output $(BOTAN_IDIR)/lib/libbotan-3.a
-	$(QUIET)# Make botan-3.pc relocatable — same rationale as the
-	$(QUIET)# single-arch path (see comment in else branch).
-	$(QUIET)sed -e 's|^prefix=.*|prefix=$${pcfiledir}/../..|' \
-	            -e 's|^libdir=.*|libdir=$${prefix}/lib|' \
-	            $(BOTAN_PKGCONFIG_DIR)/botan-3.pc \
-	            > $(BOTAN_PKGCONFIG_DIR)/botan-3.pc.new
-	$(QUIET)mv $(BOTAN_PKGCONFIG_DIR)/botan-3.pc.new $(BOTAN_PKGCONFIG_DIR)/botan-3.pc
 else
-$(BOTAN_BUILD): $(3RDP_ROOT)/dist/Botan.tar.xz GNUmakefile | $(BOTAN_SRC) $(BOTAN_IDIR)
-	@echo Creating $@ ...
 	$(QUIET)-rm -rf $(BOTAN_SRC)
 	$(QUIET)xz -dc $(3RDPDISTDIR)/Botan.tar.xz | tar -xf - -C $(dir $(BOTAN_SRC))
 	$(QUIET)mv $(dir $(BOTAN_SRC))Botan-* $(BOTAN_SRC)
-	$(QUIET)cd $(BOTAN_SRC) && $(BOTAN_CFG_BASE) $(BOTAN_CONFIGURE_EXTRA)
+	$(QUIET)$(BOTAN_CONFIGURE)
 	$(QUIET)$(MAKE) -j$(BOTAN_JOBS) -C $(BOTAN_SRC)
 	$(QUIET)$(MAKE) -C $(BOTAN_SRC) install
+endif
 	$(QUIET)# Make botan-3.pc relocatable: Botan's install bakes in the
 	$(QUIET)# absolute --prefix, which breaks CI pipelines where the
 	$(QUIET)# archive is built in one runner concurrent-id's builds dir
@@ -302,4 +311,5 @@ $(BOTAN_BUILD): $(3RDP_ROOT)/dist/Botan.tar.xz GNUmakefile | $(BOTAN_SRC) $(BOTA
 	            $(BOTAN_PKGCONFIG_DIR)/botan-3.pc \
 	            > $(BOTAN_PKGCONFIG_DIR)/botan-3.pc.new
 	$(QUIET)mv $(BOTAN_PKGCONFIG_DIR)/botan-3.pc.new $(BOTAN_PKGCONFIG_DIR)/botan-3.pc
-endif
+	@test -f $@
+	$(call save_command,$(BOTAN_CONFIGURE))

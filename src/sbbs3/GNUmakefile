@@ -416,15 +416,19 @@ $(EXEODIR)/textgen: $(TEXTGEN_OBJS) $(XPDEV_LIB) $(ENCODE_LIB) check-command | $
 # editing a default string doesn't recompile every user of text.h.
 TEXT_SOURCES := text.h text_id.c text_defaults.c
 TEXT_STAMP := $(SRCODIR)/textgen.stamp
-ifneq ($(filter-out $(wildcard $(TEXT_SOURCES)),$(TEXT_SOURCES)),)
+TEXTGEN_COMMAND := cd $(SRCODIR) && ../$(EXEODIR)/textgen "$(abspath $(SBBSCTRL))" "$(abspath $(SBBSEXEC))"
+TEXT_OUTPUTS := $(TEXT_SOURCES) $(SBBSEXEC)/load/text.js
+ifneq ($(filter-out $(wildcard $(TEXT_OUTPUTS)),$(TEXT_OUTPUTS)),)
 $(TEXT_STAMP): FORCE
 endif
-$(TEXT_STAMP): $(SBBSCTRL)/text.dat $(EXEODIR)/textgen | $(SRCODIR)
-	$(QUIET)cd $(SRCODIR) && ../$(EXEODIR)/textgen "$(abspath $(SBBSCTRL))" "$(abspath $(SBBSEXEC))"
+$(TEXT_STAMP): $(SBBSCTRL)/text.dat $(EXEODIR)/textgen $(call command_prereq,$(TEXT_STAMP),$(TEXTGEN_COMMAND)) | $(SRCODIR)
+	$(invalidate_command)
+	$(QUIET)$(TEXTGEN_COMMAND)
 	$(QUIET)for f in $(TEXT_SOURCES); do \
 		cmp -s $(SRCODIR)/$$f $$f || mv $(SRCODIR)/$$f $$f || exit 1; \
 	done
 	$(QUIET)touch $@
+	$(call save_command,$(TEXTGEN_COMMAND))
 
 $(TEXT_SOURCES): $(TEXT_STAMP)
 	@test -f $@
