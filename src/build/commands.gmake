@@ -1,0 +1,50 @@
+# A phony prerequisite makes GNU make reconsider the recipe even when
+# only its command changed. Keep this sentinel out of commands using $^.
+.PHONY: check-command
+command_inputs = $(filter-out check-command,$^)
+
+# Keep records private to each output, out of install globs. Read them as
+# plain text, never as make syntax (flags can contain $, # and quotes).
+command_file = $(dir $@).$(notdir $@).cmd
+ifeq ($(filter 3.% 4.0 4.0.% 4.1 4.1.%,$(MAKE_VERSION)),)
+ saved_command = $(file <$(command_file))
+else
+ # GNU make before 4.2 lacks $(file <...).
+ saved_command = $(shell cat $(command_file) 2>/dev/null)
+endif
+
+# Compare both ways so adding or removing a suffix counts as a change.
+command_changed = $(if $(and $(findstring $(1),$(2)),$(findstring $(2),$(1))),,yes)
+
+# Invalidate the record before starting. After a failed or interrupted
+# command even a return to the previous flags must rebuild the target.
+define run_command
+@echo $(1) && : > $(command_file)
+$(QUIET)$(2)
+@printf '%s\n' '$(subst ','"'"',$(2))' > $(command_file)
+endef
+
+# Expand the command once, in the target's context, after its dependencies
+# are ready. An empty recipe expansion needs no shell on an unchanged build.
+if_changed = $(if $(or $(filter-out check-command,$?),$(if $(wildcard $@),,missing),\
+	$(call command_changed,$(2),$(saved_command))),$(call run_command,$(1),$(2)))
+
+ifdef BUILD_DEPENDS
+# The legacy depend target invokes mkdep in place of the compiler. Leave
+# real outputs and their records alone, even if the tool command changed.
+compile = $(QUIET)$(1)
+link =
+archive =
+else
+compile = $(call if_changed,$(COMPILE_MSG) $<,$(1))
+link = $(call if_changed,Linking $@,$(1))
+
+# ar rc retains members omitted from the new object list. Build a fresh
+# archive and publish it only after both ar and ranlib succeed.
+archive = $(call if_changed,Creating $@,$(DELETE) $@.tmp && $(AR) rc $@.tmp $(1) && $(RANLIB) $@.tmp && mv -f $@.tmp $@)
+endif
+
+.PHONY: clean-commands
+clean: clean-commands
+clean-commands:
+	$(QUIET)$(DELETE) $(addsuffix /.*.cmd,$(OBJODIR) $(MTOBJODIR) $(LIBODIR) $(EXEODIR))

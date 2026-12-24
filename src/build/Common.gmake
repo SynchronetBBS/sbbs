@@ -740,40 +740,35 @@ MKDIR_FLAGS := -p
 # declaring `botan:` here would hijack it.
 include $(SRC_ROOT)$(DIRSEP)build$(DIRSEP)botan.gmake
 
+include $(SRC_ROOT)/build/commands.gmake
+
 # Implicit ASM Compile Rule
-$(OBJODIR)/%$(OFILE) : %.s $(BUILD_DEPENDS) | $(OBJODIR)
-	@echo $(COMPILE_MSG) $<
-	$(QUIET)$(AS) $(ASFLAGS) -o $@ $<
+$(OBJODIR)/%$(OFILE) : %.s $(BUILD_DEPENDS) check-command | $(OBJODIR)
+	$(call compile,$(AS) $(ASFLAGS) -o $@ $<)
 
 # Implicit C Compile Rule
-$(OBJODIR)/%$(OFILE) : %.c $(BUILD_DEPENDS) | $(OBJODIR)
-	@echo $(COMPILE_MSG) $<
-	$(QUIET)$(CC) -std=c17 $(CFLAGS) $(CCFLAGS) -o $@ -c $<
+$(OBJODIR)/%$(OFILE) : %.c $(BUILD_DEPENDS) check-command | $(OBJODIR)
+	$(call compile,$(CC) -std=c17 $(CFLAGS) $(CCFLAGS) -o $@ -c $<)
 
 # Implicit C++ Compile Rule
-$(OBJODIR)/%$(OFILE) : %.cpp $(BUILD_DEPENDS) | $(OBJODIR)
-	@echo $(COMPILE_MSG) $<
-	$(QUIET)$(CXX) -std=c++11 $(CFLAGS) $(CXXFLAGS) -o $@ -c $<
+$(OBJODIR)/%$(OFILE) : %.cpp $(BUILD_DEPENDS) check-command | $(OBJODIR)
+	$(call compile,$(CXX) -std=c++11 $(CFLAGS) $(CXXFLAGS) -o $@ -c $<)
 
 # Implicit MT ASM Compile Rule
-$(MTOBJODIR)/%$(OFILE) : %.s $(BUILD_DEPENDS) | $(MTOBJODIR)
-	@echo $(COMPILE_MSG) $<
-	$(QUIET)$(AS) $(ASFLAGS) -o $@ $<
+$(MTOBJODIR)/%$(OFILE) : %.s $(BUILD_DEPENDS) check-command | $(MTOBJODIR)
+	$(call compile,$(AS) $(ASFLAGS) -o $@ $<)
 
 # Implicit MT C Compile Rule
-$(MTOBJODIR)/%$(OFILE) : %.c $(BUILD_DEPENDS) | $(MTOBJODIR)
-	@echo $(COMPILE_MSG) $<
-	$(QUIET)$(CC) -std=c17 $(CFLAGS) $(CCFLAGS) $(MT_CFLAGS) -o $@ -c $<
+$(MTOBJODIR)/%$(OFILE) : %.c $(BUILD_DEPENDS) check-command | $(MTOBJODIR)
+	$(call compile,$(CC) -std=c17 $(CFLAGS) $(CCFLAGS) $(MT_CFLAGS) -o $@ -c $<)
 
 # Implicit MT C++ Compile Rule
-$(MTOBJODIR)/%$(OFILE) : %.cpp $(BUILD_DEPENDS) | $(MTOBJODIR)
-	@echo $(COMPILE_MSG) $<
-	$(QUIET)$(CXX) -std=c++11 $(CFLAGS) $(CXXFLAGS) $(MT_CFLAGS) -o $@ -c $<
+$(MTOBJODIR)/%$(OFILE) : %.cpp $(BUILD_DEPENDS) check-command | $(MTOBJODIR)
+	$(call compile,$(CXX) -std=c++11 $(CFLAGS) $(CXXFLAGS) $(MT_CFLAGS) -o $@ -c $<)
 
 # Implicit MT Obj-C Compile Rule
-$(MTOBJODIR)/%$(OFILE) : %.m $(BUILD_DEPENDS) | $(MTOBJODIR)
-	@echo $(COMPILE_MSG) $<
-	$(QUIET)$(CC) -ObjC $(CFLAGS) $(CCFLAGS) $(MT_CFLAGS) -o $@ -c $<
+$(MTOBJODIR)/%$(OFILE) : %.m $(BUILD_DEPENDS) check-command | $(MTOBJODIR)
+	$(call compile,$(CC) -ObjC $(CFLAGS) $(CCFLAGS) $(MT_CFLAGS) -o $@ -c $<)
 
 depend:
 	$(QUIET)$(DELETE) $(OBJODIR)/.depend

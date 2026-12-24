@@ -20,9 +20,8 @@ endif
 CFLAGS += -DSBBS_BUILD_INFO_OBJECT
 OBJS += $(BUILD_INFO_OBJ)
 
-$(SCFG): $(OBJS) $(XPTLS_LIB) $(XPTLS_SELECTION) $(HASH_LIB) $(ENCODE_LIB) | $(EXEODIR) $(MTOBJODIR)
-	@echo Linking $@
-	${QUIET}$(CXX) $(LDFLAGS) $(MT_LDFLAGS) -o$@ $(OBJS) $(SMBLIB_LIBS) $(ENCODE_LIBS) $(HASH_LIBS) $(UIFC-MT_LIBS) $(CIOLIB-MT_LIBS) $(XPTLS_LIB) $(XPTLS_LIBS) $(XPDEV-MT_LIBS)
+$(SCFG): $(OBJS) $(XPTLS_LIB) $(HASH_LIB) $(ENCODE_LIB) check-command | $(EXEODIR) $(MTOBJODIR)
+	$(call link,$(CXX) $(LDFLAGS) $(MT_LDFLAGS) -o$@ $(OBJS) $(SMBLIB_LIBS) $(ENCODE_LIBS) $(HASH_LIBS) $(UIFC-MT_LIBS) $(CIOLIB-MT_LIBS) $(XPTLS_LIB) $(XPTLS_LIBS) $(XPDEV-MT_LIBS))
 
 # Regenerate the SCFG option search index (scfgindex.h) from the scfg*.c
 # sources. Only wired up for SBBS_OFFICIAL builds so downstream users

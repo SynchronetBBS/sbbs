@@ -75,26 +75,19 @@ endif
 
 
 # CIOLIB Library Link Rule
-$(CIOLIB-MT_BUILD): $(OBJS) $(CIOLIB_INTERPOLATE_TARGET) | $(LIBODIR)
-	@echo Creating $@ ...
-ifdef FAT
-	$(QUIET)$(DELETE) $@
-endif
-	$(QUIET)$(AR) rc $@ $(OBJS)
-	$(QUIET)$(RANLIB) $@
+$(CIOLIB-MT_BUILD): $(OBJS) $(CIOLIB_INTERPOLATE_TARGET) check-command | $(LIBODIR)
+	$(call archive,$(OBJS))
 
-$(CIOLIB-MT_SHLIB_BUILD): $(OBJS) | $(LIBODIR)
-	@echo Creating $@
-	$(QUIET)$(MKSHLIB) $(LDFLAGS) $(OBJS) $(SHLIBOPTS) -o $@
+$(CIOLIB-MT_SHLIB_BUILD): $(OBJS) check-command | $(LIBODIR)
+	$(call link,$(MKSHLIB) $(LDFLAGS) $(OBJS) $(SHLIBOPTS) -o $@)
 
 ifdef win
 mtlib: $(MTOBJODIR)$(DIRSEP)ciolib_res${OFILE}
 
 dl-mtlib: $(MTOBJODIR)$(DIRSEP)ciolib_res${OFILE}
 
-$(MTOBJODIR)$(DIRSEP)ciolib_res${OFILE}: ciolib.rc syncicon64.ico ciolib.manifest | $(MTOBJODIR)
-	@echo Creating $< ...
-	$(QUIET)${WINDRES} $(WINDRESFLAGS) -O coff -i ciolib.rc -o $@
+$(MTOBJODIR)$(DIRSEP)ciolib_res${OFILE}: ciolib.rc syncicon64.ico ciolib.manifest check-command | $(MTOBJODIR)
+	$(call compile,${WINDRES} $(WINDRESFLAGS) -O coff -i ciolib.rc -o $@)
 endif
 
 quittest: quittest.c $(CIOLIB-MT_BUILD)

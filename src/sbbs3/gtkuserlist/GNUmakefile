@@ -23,9 +23,9 @@ endif
 
 vpath %.c ..
 
-CFLAGS	+=	$(SBBSDEFS) -I.. -I../../comio $(SMBLIB_CFLAGS) $(HASH_CFLAGS) $(XPDEV-MT_CFLAGS) `pkg-config gtk+-3.0 --cflags`
+CFLAGS	+=	$(SBBSDEFS) -I.. -I../../comio $(SMBLIB_CFLAGS) $(HASH_CFLAGS) $(XPDEV-MT_CFLAGS) $(shell pkg-config gtk+-3.0 --cflags)
 LDFLAGS	+=	-L../$(LIBODIR) $(SMBLIB_LDFLAGS) $(XPDEV-MT_LDFLAGS) $(MT_LDFLAGS)
-EXTRA_LIBS += `pkg-config gtk+-3.0 --libs`
+EXTRA_LIBS += $(shell pkg-config gtk+-3.0 --libs)
 
 # Because pkg-config for libglade uses --rpath, we need to also, LD_RUN_PATH
 # won't work.  :-(
@@ -42,7 +42,5 @@ else
  endif
 endif
 
-$(GTKUSERLIST): $(OBJS)
-	@echo Linking $@
-	$(QUIET)$(CC) $(LDFLAGS) $(OBJS) -o $@ $(EXTRA_LIBS) -lsbbs $(SMBLIB_LIBS) $(XPDEV-MT_LIBS)
-	$(QUIET)cd $(EXEODIR) && ln -fs ../gtkuserlist.glade .
+$(GTKUSERLIST): $(OBJS) check-command
+	$(call link,$(CC) $(LDFLAGS) $(OBJS) -o $@ $(EXTRA_LIBS) -lsbbs $(SMBLIB_LIBS) $(XPDEV-MT_LIBS) && (cd $(EXEODIR) && ln -fs ../gtkuserlist.glade .))

@@ -18,53 +18,35 @@ endif
 
 
 # Executable Build Rule
-$(WRAPTEST): $(MTOBJODIR)/wraptest.o $(DEPS) | $(EXEODIR)
-	@echo Linking $@
-	$(QUIET)$(CC) -o $@ $(LDFLAGS) $(MT_LDFLAGS) $^ $(XPDEV-MT_LIB_BUILD) -lm $(XPDEV-MT_LIBS)
+$(WRAPTEST): $(MTOBJODIR)/wraptest.o $(DEPS) check-command | $(EXEODIR)
+	$(call link,$(CC) -o $@ $(LDFLAGS) $(MT_LDFLAGS) $(command_inputs) $(XPDEV-MT_LIB_BUILD) -lm $(XPDEV-MT_LIBS))
 
-$(MIXERTEST): $(MTOBJODIR)/mixertest.o $(DEPS) | $(EXEODIR)
-	@echo Linking $@
-	$(QUIET)$(CC) -o $@ $(LDFLAGS) $(MT_LDFLAGS) $^ $(XPDEV-MT_LIB_BUILD) -lm $(XPDEV-MT_LIBS)
+$(MIXERTEST): $(MTOBJODIR)/mixertest.o $(DEPS) check-command | $(EXEODIR)
+	$(call link,$(CC) -o $@ $(LDFLAGS) $(MT_LDFLAGS) $(command_inputs) $(XPDEV-MT_LIB_BUILD) -lm $(XPDEV-MT_LIBS))
 
-$(SOPENFILE): $(MTOBJODIR)/sopenfile.o $(DEPS) | $(EXEODIR)
-	@echo Linking $@
-	$(QUIET)$(CC) -o $@ $(LDFLAGS) $(MT_LDFLAGS) $^ $(XPDEV-MT_LIB_BUILD) -lm $(XPDEV-MT_LIBS)
+$(SOPENFILE): $(MTOBJODIR)/sopenfile.o $(DEPS) check-command | $(EXEODIR)
+	$(call link,$(CC) -o $@ $(LDFLAGS) $(MT_LDFLAGS) $(command_inputs) $(XPDEV-MT_LIB_BUILD) -lm $(XPDEV-MT_LIBS))
 
-$(LOCKFILE): $(OBJODIR)/lockfile.o $(DEPS) | $(EXEODIR)
-	@echo Linking $@
-	$(QUIET)$(CC) -o $@ $(LDFLAGS) $^ $(XPDEV_LIB_BUILD) -lm $(XPDEV-LIBS)
+$(LOCKFILE): $(OBJODIR)/lockfile.o $(DEPS) check-command | $(EXEODIR)
+	$(call link,$(CC) -o $@ $(LDFLAGS) $(command_inputs) $(XPDEV_LIB_BUILD) -lm $(XPDEV-LIBS))
 
-$(SHOWLOCKS): $(OBJODIR)/showlocks.o $(DEPS) | $(EXEODIR)
-	@echo Linking $@
-	$(QUIET)$(CC) -o $@ $(LDFLAGS) $^ $(XPDEV_LIB_BUILD) -lm $(XPDEV-LIBS)
+$(SHOWLOCKS): $(OBJODIR)/showlocks.o $(DEPS) check-command | $(EXEODIR)
+	$(call link,$(CC) -o $@ $(LDFLAGS) $(command_inputs) $(XPDEV_LIB_BUILD) -lm $(XPDEV-LIBS))
 
-$(XPTIME): $(OBJODIR)/xptime.o $(XPDEV_LIB_BUILD)
-	@echo Linking $@
-	$(QUIET)$(CC) -o $@ $(LDFLAGS) $^ $(XPDEV_LIB_BUILD) -lm
+$(XPTIME): $(OBJODIR)/xptime.o $(XPDEV_LIB_BUILD) check-command
+	$(call link,$(CC) -o $@ $(LDFLAGS) $(command_inputs) $(XPDEV_LIB_BUILD) -lm)
 
-$(XPDEV_LIB_BUILD): $(DEPS) $(OBJS) | $(LIBODIR)
-	@echo Creating $@
-ifdef FAT
-	$(QUIET)$(DELETE) $@
-endif
-	$(QUIET)$(AR) rc $@ $(OBJS)
-	$(QUIET)$(RANLIB) $@
+$(XPDEV_LIB_BUILD): $(DEPS) $(OBJS) check-command | $(LIBODIR)
+	$(call archive,$(OBJS))
 
-$(XPDEV_SHLIB_BUILD): $(DEPS) $(OBJS) | $(LIBODIR)
-	@echo Creating $@
-	$(QUIET)$(MKSHLIB) $(LDFLAGS) $(OBJS) $(SHLIBOPTS) -o $@
+$(XPDEV_SHLIB_BUILD): $(DEPS) $(OBJS) check-command | $(LIBODIR)
+	$(call link,$(MKSHLIB) $(LDFLAGS) $(OBJS) $(SHLIBOPTS) -o $@)
 
-$(XPDEV-MT_LIB_BUILD): $(DEPS) $(MTOBJS) | $(LIBODIR)
-	@echo Creating $@
-ifdef FAT
-	$(QUIET)$(DELETE) $@
-endif
-	$(QUIET)$(AR) rc $@ $(MTOBJS)
-	$(QUIET)$(RANLIB) $@
+$(XPDEV-MT_LIB_BUILD): $(DEPS) $(MTOBJS) check-command | $(LIBODIR)
+	$(call archive,$(MTOBJS))
 
-$(XPDEV-MT_SHLIB_BUILD): $(DEPS) $(MTOBJS) | $(LIBODIR)
-	@echo Creating $@
-	$(QUIET)$(MKSHLIB) $(LDFLAGS) $(MTOBJS) $(SHLIBOPTS) -o $@
+$(XPDEV-MT_SHLIB_BUILD): $(DEPS) $(MTOBJS) check-command | $(LIBODIR)
+	$(call link,$(MKSHLIB) $(LDFLAGS) $(MTOBJS) $(SHLIBOPTS) -o $@)
 
 xpprintf_test: xpprintf.c $(DEPS)
 	@echo Linking $@

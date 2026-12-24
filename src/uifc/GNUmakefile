@@ -20,14 +20,8 @@ include $(SRC_ROOT)/build/Common.gmake	# defines clean and output directory rule
 CFLAGS += -I$(XPDEV_SRC) $(CIOLIB-MT_CFLAGS) $(XPDEV-MT_CFLAGS)
 
 # MT-UIFC Library Link Rule
-$(UIFCLIB-MT_BUILD): $(XPDEV_DEPS) $(MT_OBJS) | $(MTOBJODIR) $(LIBODIR)
-	@echo Creating $@ ...
-ifdef FAT
-	$(QUIET)$(DELETE) $@
-endif
-	$(QUIET)$(AR) rc $@ $(MT_OBJS)
-	$(QUIET)$(RANLIB) $@
+$(UIFCLIB-MT_BUILD): $(XPDEV_DEPS) $(MT_OBJS) check-command | $(MTOBJODIR) $(LIBODIR)
+	$(call archive,$(MT_OBJS))
 
-$(UIFCTEST): $(MTOBJODIR)$(DIRSEP)uifctest$(OFILE) $(MTOBJODIR)$(DIRSEP)filepick$(OFILE) | $(EXEODIR)
-	@echo Creating $@ ...
-	$(QUIET)$(CC) $(MT_LDFLAGS) $(UIFC-MT_LDFLAGS) $(XPDEV-MT_LDFLAGS) $(CIOLIB-MT_LDFLAGS) $(LDFLAGS) -o $@ $(MTOBJODIR)$(DIRSEP)filepick$(OFILE) $(MTOBJODIR)$(DIRSEP)uifctest$(OFILE) $(UIFC-MT_LIBS) $(CIOLIB-MT_LIBS) $(XPDEV-MT_LIBS)
+$(UIFCTEST): $(MTOBJODIR)$(DIRSEP)uifctest$(OFILE) $(MTOBJODIR)$(DIRSEP)filepick$(OFILE) check-command | $(EXEODIR)
+	$(call link,$(CC) $(MT_LDFLAGS) $(UIFC-MT_LDFLAGS) $(XPDEV-MT_LDFLAGS) $(CIOLIB-MT_LDFLAGS) $(LDFLAGS) -o $@ $(MTOBJODIR)$(DIRSEP)filepick$(OFILE) $(MTOBJODIR)$(DIRSEP)uifctest$(OFILE) $(UIFC-MT_LIBS) $(CIOLIB-MT_LIBS) $(XPDEV-MT_LIBS))

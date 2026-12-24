@@ -15,10 +15,5 @@ include $(SRC_ROOT)/build/Common.gmake	# defines clean and output directory rule
 CFLAGS += -I$(XPDEV_SRC) $(XPDEV-MT_CFLAGS)
 
 # MT-SFTP Library Link Rule
-$(SFTPLIB-MT_BUILD): $(MT_OBJS) | $(LIBODIR)
-	@echo Creating $@ ...
-ifdef FAT
-	$(QUIET)$(DELETE) $@
-endif
-	$(QUIET)$(AR) rc $@ $(MT_OBJS)
-	$(QUIET)$(RANLIB) $@
+$(SFTPLIB-MT_BUILD): $(MT_OBJS) check-command | $(LIBODIR)
+	$(call archive,$(MT_OBJS))

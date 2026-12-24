@@ -10,13 +10,8 @@ include $(SRC_ROOT)/build/Common.gmake	# defines clean and output directory rule
 CFLAGS += -I$(HASH_SRC) $(XPDEV_CFLAGS)
 
 # HASH Library Link Rule
-$(HASH_BUILD): $(OBJS) | $(LIBODIR)
-	@echo Creating $@ ...
-ifdef FAT
-	$(QUIET)$(DELETE) $@
-endif
-	$(QUIET)$(AR) rc $@ $(OBJS)
-	$(QUIET)$(RANLIB) $@
+$(HASH_BUILD): $(OBJS) check-command | $(LIBODIR)
+	$(call archive,$(OBJS))
 
 # Unit test (assert()-based, so build it without -DNDEBUG): gmake fnv1a_test
 fnv1a_test: fnv1a_test.c fnv1a.c

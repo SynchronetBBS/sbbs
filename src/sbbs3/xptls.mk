@@ -30,9 +30,3 @@ ifeq ($(XP_CRYPTO_BACKEND),OpenSSL)
 else ifeq ($(XP_CRYPTO_BACKEND),Botan)
  XPTLS_LIBS = $(filter-out -pthread,$(shell PKG_CONFIG_PATH="$(PKG_CONFIG_PATH)" pkg-config --static --libs botan-3))
 endif
-
-# Both providers may already have up-to-date archives. Relink the executable or library
-# when this output directory switches from one archive to the other.
-XPTLS_SELECTION := $(MTOBJODIR)/xptls-selection
-$(XPTLS_SELECTION): FORCE | $(MTOBJODIR)
-	@echo "$(XPTLS_LIB)" | cmp -s - $@ || echo "$(XPTLS_LIB)" > $@

@@ -10,13 +10,8 @@ include $(SRC_ROOT)/build/Common.gmake	# defines clean and output directory rule
 CFLAGS += -I$(ENCODE_SRC) $(XPDEV_CFLAGS)
 
 # ENCODE Library Link Rule
-$(ENCODE_BUILD): $(OBJS) | $(LIBODIR)
-	@echo Creating $@ ...
-ifdef FAT
-	$(QUIET)$(DELETE) $@
-endif
-	$(QUIET)$(AR) rc $@ $(OBJS)
-	$(QUIET)$(RANLIB) $@
+$(ENCODE_BUILD): $(OBJS) check-command | $(LIBODIR)
+	$(call archive,$(OBJS))
 
 # Test build
 lzh${EXEFILE}: lzh.c
