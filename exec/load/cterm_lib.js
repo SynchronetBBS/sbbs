@@ -53,19 +53,29 @@ var version = console.cterm_version;
 var fonts_loaded = console.cterm_fonts_loaded;
 var fonts_active = console.cterm_fonts_active;
 
-function query(request)
+// Send a request and return the terminal's response to it (empty if none).
+// 'timeout' (in milliseconds, default 3000) is how long to wait for the
+// response to begin: a terminal still drawing earlier output (e.g. a font
+// just sent) answers late, and a response arriving after the wait would be
+// taken as typed input (e.g. at the next prompt).
+function query(request, timeout)
 {
 	var oldctrl = console.ctrlkey_passthru;
 	console.ctrlkey_passthru=-1;
 
+	// Discard any stale input (e.g. the late response to an earlier request)
+	console.clearkeybuffer();
 	console.write(request);
 	var response='';
 
 	var lastch;
 	while(1) {
-		var ch=console.inkey(0, 3000);
-		if(ch=="")
+		var ch=console.inkey(0, (response.length || lastch) ? 3000 : (timeout || 3000));
+		if(ch=="") {
+			if(!response.length)
+				log(LOG_DEBUG, "CTerm query timeout: " + request.replace(/\x1b/g, ""));
 			break;
+		}
 		if(!response.length) {
 			if(lastch == '\x1b' && ch == '[')
 				response = '\x1b[';
@@ -157,9 +167,17 @@ function query_fontstate(field)
 	if(console.cterm_version < cterm_version_supports_fontstate_query)
 		return undefined;
 
-	var response = query("\x1b[=1n");
-	if(!response)
+	// A terminal that answers might do so only after drawing a large font or
+	// image sent just before: wait longer for this one. Some terminals that
+	// report a supporting version never answer: after one unanswered request,
+	// don't wait again this session.
+	if(console.cterm_fontstate_unanswered)
+		return undefined;
+	var response = query("\x1b[=1n", 10000);
+	if(!response) {
+		console.cterm_fontstate_unanswered = true;
 		return response;
+	}
 	if(response.substr(0,5) == "\x1b[=1;" && response.substr(-1) == "n") {
 		console.cterm_font_state = response.slice(5, -1).split(/;/);
 		font_slot_first = console.cterm_font_state[font_state_field_first];
