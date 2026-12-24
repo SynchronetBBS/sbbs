@@ -341,7 +341,6 @@ Lightbar.prototype.getval = function(current,key)
 							this.current=i;
 							/* Let it go through once more to highlight */
 							ret=this.items[this.current].retval;
-							log("default case: " + key);
 							break;
 						}
 					}
