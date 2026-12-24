@@ -199,8 +199,12 @@ also activates those rules. Set both false to opt an individual link out.
 
 With fallback enabled BinkIT checks the exact address, including point
 and domain. It tries BinkP first when advertised or configured.
-A connection failure or an entry without a BinkP
-endpoint allows these alternatives in order.
+Repeated `INA` and `IBN` flags can supply multiple endpoints. BinkIT
+tries each distinct eligible BinkP endpoint in order. Explicit link host
+and port settings take precedence. Use brackets around an IPv6 literal
+with a port, for example `IBN:[2001:db8::1]:24554`. With `INO4`, Internet
+connections use IPv6 only. When no BinkP endpoint is available or all
+connection attempts fail, BinkIT tries these alternatives in order.
 
 1. Raw IFC (`IFC`, default TCP port 60179).
 2. Binary Telnet (`ITN`, default TCP port 23). Both directions must accept
@@ -373,8 +377,8 @@ caller and suitable equipment. The audit does not resolve DNS names,
 authenticate peers, inspect local link permissions or dial numbers.
 
 From the repository root, set the executable paths and run the loopback
-suite. It creates two disposable control directories, uses a listener on
-127.0.0.1 and never reads the installed BBS configuration.
+suite. It creates two disposable control directories, uses loopback
+listeners and never reads the installed BBS configuration.
 
     JSEXEC=/path/to/jsexec SBBSECHO=/path/to/sbbsecho SEXPOTS=/path/to/sexpots python3 exec/tests/fts1/loopback.py -v
 

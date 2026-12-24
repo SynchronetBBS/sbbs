@@ -717,22 +717,24 @@ function callout(addr, scfg, locks, bicfg)
 		return;
 	}
 	var fallback = entry && (link ? link.fts1 && !tls && link.nocrypt : bicfg.fts1);
-	// A configured BinkP endpoint takes precedence over the nodelist.
-	var noBinkP = entry && !host && !port && !entry.flags.IBN;
-	if (noBinkP && !fallback) {
-		log(LOG_INFO, "Deferring " + remote + " with no eligible BinkP endpoint");
-		return;
-	}
-	if (!noBinkP) {
-		if (entry) {
-			if (host === undefined) host = entry.binkp_host;
-			if (port === undefined) port = entry.binkp_port || 24554;
+	var endpoints = entry ? fts1BinkpRoutes(entry, host, port) : [{host:host, port:port}];
+	if (!endpoints.length) {
+		if (!fallback) {
+			log(LOG_INFO, "Deferring " + remote + " with no eligible BinkP endpoint");
+			return;
 		}
-		log(LOG_DEBUG, format("connecting to %s at %s", addr, host));
-		success = bp.connect(addr, bp.cb_data.binkitpw, callout_auth_cb, port, host, tls);
-	}
-	else
 		bp.connect_error = "No BinkP endpoint listed";
+	}
+	for (var attempt = 0; attempt < endpoints.length && !js.terminated; attempt++) {
+		if (attempt && (!fts1Available(entry, true) ||
+		    (scfg.mail_only() && !scfg.has_netmail(outbound_root(remote, scfg) + remote.flo_outbound(myaddr.zone)))))
+			break;
+		host = endpoints[attempt].host;
+		port = endpoints[attempt].port;
+		success = bp.connect(addr, bp.cb_data.binkitpw, callout_auth_cb, port, host, tls, entry && entry.flags.INO4);
+		// After TCP connects, an authentication or transfer failure ends the call.
+		if (success || bp.connect_error === undefined) break;
+	}
 	var report = bp;
 	if (!success && fallback && bp.connect_error !== undefined && !js.terminated) {
 		try {

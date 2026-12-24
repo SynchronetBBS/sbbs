@@ -411,7 +411,7 @@ BinkP.prototype.parseArgs = function(data)
  * parameter string send with the M_OK message... hopefully either "secure"
  * or "non-secure"
  */
-BinkP.prototype.connect = function(addr, password, auth_cb, port, inet_host, tls)
+BinkP.prototype.connect = function(addr, password, auth_cb, port, inet_host, tls, ipv6Only)
 {
 	var pkt;
 	var i;
@@ -434,6 +434,8 @@ BinkP.prototype.connect = function(addr, password, auth_cb, port, inet_host, tls
 		inet_host = addr.inet_host;
 
 	log(LOG_INFO, format("Connecting to %s at %s:%u", addr, inet_host, port));
+	// A new connection attempt must not inherit a prior TCP failure.
+	this.connect_error = undefined;
 	this.connect_host = inet_host;
 	this.connect_port = port;
 
@@ -441,7 +443,8 @@ BinkP.prototype.connect = function(addr, password, auth_cb, port, inet_host, tls
 		if (this.sock !== undefined)
 			this.sock.close();
 		try {
-			this.sock = new ConnectedSocket(inet_host, port, {protocol:'binkp'});
+			this.sock = new ConnectedSocket(inet_host, port, {protocol:'binkp',
+			    domain:ipv6Only ? Socket.PF_INET6 : undefined});
 		}
 		catch(e) {
 			log(LOG_WARNING, "Connection to "+inet_host+":"+port+" failed ("+e+").");
@@ -452,7 +455,8 @@ BinkP.prototype.connect = function(addr, password, auth_cb, port, inet_host, tls
 	}
 	else {
 		if (this.sock === undefined)
-			this.sock = new Socket(SOCK_STREAM, "binkp");
+			this.sock = ipv6Only ? new Socket(SOCK_STREAM, "binkp", true) :
+			    new Socket(SOCK_STREAM, "binkp");
 
 		if(!this.sock.connect(inet_host, port)) {
 			this.connect_error = this.sock.error;

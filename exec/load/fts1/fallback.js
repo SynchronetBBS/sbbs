@@ -51,7 +51,7 @@ function fts1Callout(bp, entry)
 			if (serial) socket = new FTS1Modem(config.modem, number, canDial);
 			else {
 				socket = new ConnectedSocket(route.host, route.port,
-				    {protocol:"fts1", timeout:timeout});
+				    {protocol:"fts1", timeout:timeout, domain:entry.flags.INO4 ? Socket.PF_INET6 : undefined});
 				if (route.type === "ITN") socket = new FTS1Telnet(socket, timeout);
 			}
 		}

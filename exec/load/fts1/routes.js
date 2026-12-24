@@ -49,7 +49,7 @@ function fts1Phone(number)
 	return digits.length >= 7 && digits.length <= 15 ? digits : null;
 }
 
-function fts1InternetRoutes(entry)
+function fts1InternetRoutes(entry, binkp)
 {
 	var routes = [], seen = {};
 	var encoded = /^000-(\d+)-(\d+)-(\d+)-(\d+)$/.exec(entry.phone);
@@ -87,8 +87,9 @@ function fts1InternetRoutes(entry)
 			return;
 		}
 		if (type === "TEL" || type === "TELNET") type = "ITN";
-		if (type !== "IFC" && type !== "ITN") return;
-		var names = hosts, port = type === "IFC" ? 60179 : 23;
+		if (type === "BND") type = "IBN";
+		if (binkp ? type !== "IBN" : type !== "IFC" && type !== "ITN") return;
+		var names = hosts, port = binkp ? 24554 : type === "IFC" ? 60179 : 23;
 		if (value) {
 			if (/^\d+$/.test(value)) port = Number(value);
 			else {
@@ -99,15 +100,45 @@ function fts1InternetRoutes(entry)
 			}
 		}
 		if (port < 1 || port > 65535) return;
+		// A bare IBN with no listed host uses the FTN DNS suffix.
+		if (binkp && names === hosts && first === entry.flagList.length && !validHost(legacy))
+			names = [undefined];
 		names.forEach(function(name) {
-			if (!validHost(name)) return;
-			name = name.replace(/^\[|\]$/g, "");
-			var key = type + ":" + name + ":" + port;
+			if (name !== undefined) {
+				if (!validHost(name)) return;
+				if (entry.flags.INO4 && /^[0-9.]+$/.test(name)) return;
+				name = name.replace(/^\[|\]$/g, "");
+			}
+			var key = type + ":" + String(name).toLowerCase() + ":" + port;
 			if (seen[key]) return;
 			seen[key] = true;
 			routes.push({type:type, host:name, port:port});
 		});
 	});
+	if (binkp) return routes;
 	return routes.filter(function(r) { return r.type === "IFC"; })
 	    .concat(routes.filter(function(r) { return r.type === "ITN"; }));
+}
+
+// Explicit settings override only the corresponding part of an endpoint.
+// Never silently substitute an advertised host for a configured host.
+function fts1BinkpRoutes(entry, host, port)
+{
+	if (!entry.flags.IBN && port && !host) {
+		// A configured port still permits all listed default addresses.
+		entry = Object.create(entry);
+		entry.flagList = ["IBN"].concat(entry.flagList);
+	}
+	var routes = fts1InternetRoutes(entry, true);
+	if (host)
+		return [{host:host.replace(/^\[|\]$/g, ""), port:port || (routes.length ? routes[0].port : 24554)}];
+	if (!port) return routes;
+	var seen = {};
+	return routes.filter(function(route) {
+		route.port = port;
+		var key = String(route.host).toLowerCase();
+		if (seen[key]) return false;
+		seen[key] = true;
+		return true;
+	});
 }

@@ -62,6 +62,21 @@ check(!openAt(other, 9, 0), "no implied mail hour outside FidoNet");
 	check(!openAt(entry, 9, 5), "excluded " + key);
 });
 
+var multi = node("INA:one.example.org,INA:two.example.org,IBN,IBN:[2001:db8::1]:123,IBN:one.example.org");
+var endpoints = fts1BinkpRoutes(multi);
+check(endpoints.length === 3 && endpoints[0].host === "one.example.org" &&
+    endpoints[1].host === "two.example.org" && endpoints[2].host === "2001:db8::1" &&
+    endpoints[2].port === 123, "all distinct BinkP addresses in list order");
+check(fts1BinkpRoutes(multi, "override.example.org", 1234).length === 1 &&
+    fts1BinkpRoutes(multi, "override.example.org", 1234)[0].port === 1234, "configured host and port");
+check(fts1BinkpRoutes(node("INA:one.example.org,INA:two.example.org"), undefined, 1234).length === 2,
+    "configured BinkP port with default hosts");
+check(fts1BinkpRoutes(node("IBN:1234"))[0].host === undefined, "BinkP DNS lookup");
+check(!fts1BinkpRoutes(node("IBN:0,IBN:example.org:65536")).length, "invalid BinkP ports");
+var ipv6 = node("INO4,INA:192.0.2.1,INA:[2001:db8::1],IBN,IFC,ITN");
+check(fts1BinkpRoutes(ipv6).length === 1 && fts1BinkpRoutes(ipv6)[0].host === "2001:db8::1" &&
+    fts1InternetRoutes(ipv6).length === 2, "INO4 applies to all Internet calls");
+
 var routes = fts1InternetRoutes(node("INA:example.org,IBN:123,ITN,IFC,INA:mail.example.org,IFC:444,ITN:host.example.org:333"));
 check(routes.length === 4 && routes[0].port === 60179 && routes[0].host === "example.org" &&
     routes[1].port === 444 && routes[1].host === "mail.example.org" &&

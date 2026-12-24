@@ -762,8 +762,11 @@ class MailerTest(unittest.TestCase):
                 listener.listen()
             primary.settimeout(5)
             trap.settimeout(.1)
-            self.nodelist(f"IBN:{primary.getsockname()[1]},IFC:{trap.getsockname()[1]}",
-                          "SessionPwd=private\nBinkpAllowPlainAuth=true")
+            with socket.socket() as refused:
+                refused.bind(("127.0.0.1", 0))
+                failed = refused.getsockname()[1]
+            self.nodelist(f"IBN:{failed},IBN:{primary.getsockname()[1]},IBN:{trap.getsockname()[1]},"
+                          f"IFC:{trap.getsockname()[1]}", "SessionPwd=private\nBinkpAllowPlainAuth=true")
             with subprocess.Popen([JSEXEC, "binkit.js", "-l", "1:999/2"],
                                   **self.runtime(self.caller)) as client:
                 try:
@@ -956,6 +959,23 @@ class MailerTest(unittest.TestCase):
                         client.communicate()
         self.assertEqual(partial.read_bytes(), b"abcdef")
 
+    @unittest.skipUnless(socket.has_ipv6, "requires IPv6 loopback")
+    def test_binkit_ipv6_only(self):
+        service = 'load("sockdefs.js");' + LISTENER.replace("fts1mailer.js", "binkit.js").replace(
+            "new Socket()", 'new Socket(SOCK_STREAM, "binkp", true)').replace('"127.0.0.1"', '"::1"')
+        (self.answer / "ctrl/accept.js").write_text(service)
+        with (self.answer / "ctrl/sbbsecho.ini").open("a") as f:
+            f.write("SessionPwd=shared\n")
+        (self.caller / "out/03e70002.cut").write_bytes(b"IPv6")
+
+        def call(port):
+            self.nodelist(f"INA:[::1],INO4,IBN:{port}", "SessionPwd=shared")
+            return self.run_js(self.caller, "binkit.js", "-l", "1:999/2")
+
+        self.exchange(binkit=call)
+        received, = (self.answer / "secure").glob("*.pkt")
+        self.assertEqual(received.read_bytes(), b"IPv6")
+
     def test_binkit_primary(self):
         (self.answer / "ctrl/accept.js").write_text(LISTENER.replace("fts1mailer.js", "binkit.js"))
         with (self.answer / "ctrl/sbbsecho.ini").open("a") as f:
@@ -968,8 +988,12 @@ class MailerTest(unittest.TestCase):
         (self.answer / "out/03e70001.hut").write_bytes(b"pickup")
 
         def call(port):
-            self.nodelist(f"IBN:{port},IFC:{port}", "SessionPwd=shared")
-            return self.run_js(self.caller, "binkit.js", "-l", "1:999/2")
+            with socket.socket() as refused:
+                refused.bind(("127.0.0.1", 0))
+                self.nodelist(f"IBN:{refused.getsockname()[1]},IBN:{port},IFC:{port}", "SessionPwd=shared")
+                result = self.run_js(self.caller, "binkit.js", "-l", "1:999/2")
+                self.assertIn(f"Connection to 127.0.0.1:{refused.getsockname()[1]} failed", result.stdout)
+                return result
 
         stats = self.exchange(binkit=call)
         self.assertNotIn("info.transport", stats)

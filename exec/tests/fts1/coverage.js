@@ -27,9 +27,9 @@ addresses.forEach(function(addr) {
 	if (entry.down) { result.down++; return; }
 	if (entry.hold) { result.hold++; return; }
 	result.candidates++;
-	var port = entry.binkp_port;
-	var binkp = flags.IBN && port > 0 && port <= 65535;
-	var dns = binkp && !entry.binkp_host;
+	var endpoints = fts1BinkpRoutes(entry);
+	var binkp = endpoints.length > 0;
+	var dns = binkp && endpoints.every(function(r) { return !r.host; });
 	if (dns) result.binkpNeedsDNS++;
 	var routes = fts1InternetRoutes(entry);
 	// Count each address once. Prefer a listed endpoint to a DNS guess.
