@@ -14,13 +14,14 @@
  * Ask for default route to be created (e.g. 1:ALL)
  * Update sbbsecho.ini (add uplink, enabled BinkpPoll)
  * Run binkit.js install
+ * Offer optional FidoNet mail periods, nodelist updates and FTS-0001
  * Send an AreaFix %+ALL netmail to the hub
  * Generate a report with all details, mention log/lst/ini files
  */
 
 "use strict";
 
-var REVISION = "2.1";
+var REVISION = "2.2";
 require('sbbsdefs.js', 'SUB_NAME');
 require('dns.js', 'DNS');
 var dns = new DNS(/* synchronous: */true);
@@ -281,10 +282,11 @@ function get_linked_node(addr, domain)
 	if(!file.open("r"))
 		return false;
 	var result = false;
+	// Preserve leading zeroes in passwords when updating an existing link.
 	if(domain)
-		result = file.iniGetObject("node:" + addr + "@" + domain);
+		result = file.iniGetObject("node:" + addr + "@" + domain, false, true, true);
 	if (!result)
-		result = file.iniGetObject("node:" + addr);
+		result = file.iniGetObject("node:" + addr, false, true, true);
 	file.close();
 	return result;
 }
@@ -802,7 +804,8 @@ if(echolist_fname && file_size(echolist_fname) > 0) {
 /***********************/
 /* UPDATE SBBSECHO.INI */
 /***********************/
-if(confirm("Save changes to FidoNet configuration file: sbbsecho.ini")) {
+var saved_echo = confirm("Save changes to FidoNet configuration file: sbbsecho.ini");
+if(saved_echo) {
 	var result = update_sbbsecho_ini(hub, link, domain, echolist_fname, network.areamgr);
 	if (result != true) {
 		alert(result);
@@ -819,6 +822,14 @@ if(confirm("Install BinkIT")) {
 		alert(result);
 		exit(1);
 	}
+}
+
+// Install BinkIT first so its event and link updates are already on disk.
+var mailer_notes = [];
+var is_fidonet = netzone >= 1 && netzone <= 4 && (!domain || domain.toLowerCase() === "fidonet");
+if(saved_echo && is_fidonet && deny("Configure advanced FidoNet mailer support") === false && !aborted()) {
+	var setup = load({}, "fts1/setup.js");
+	mailer_notes = setup.configure(netzone, fidoaddr.to_str(hub));
 }
 
 print("Requesting Synchronet recycle (configuration-reload)");
@@ -916,7 +927,7 @@ add_gfile("binkstats.ini", "Detailed BinkP (mail/file transfer) statistics");
 /***********************/
 /* DISPLAY FINAL NOTES */
 /***********************/
-print(netname + " initial setup completely successfully.");
+print(netname + " initial setup completed successfully.");
 print();
 if(your.node == temp_node) {
 	print("You used a temporary node address (" + fidoaddr.to_str(your) +
@@ -929,6 +940,9 @@ if(your.node == temp_node) {
 print("See your 'Events' log output for outbound BinkP connections.");
 print("See your 'Services' log output for inbound BinkP connections.");
 print("Use exec/echocfg for follow-up FidoNet-related configuration.");
+if (is_fidonet && !mailer_notes.length)
+	print("See docs/fts1mailer.md for the FidoNet Policy 4.07 readiness checklist.");
+mailer_notes.forEach(function(line) { print(line); });
 if(!this.jsexec_revision) {
 	print();
 	print("It appears you have run this script from the BBS. You must log-off now for the");

@@ -21,7 +21,7 @@ load('fidocfg.js');
 load('binkp.js');
 load('freqit_common.js');
 
-var REVISION = 2.42;
+var REVISION = 2.43;
 var version_notice = "BinkIT/" + REVISION;
 var semaphores = [];
 // data/binkstats.ini
@@ -96,7 +96,12 @@ FREQIT.add_file = function(filename, bp, cfg)
 	FREQIT.added[filename]='';
 };
 
-function lock_flow(file)
+function use_nodelist(bicfg, addr)
+{
+	return bicfg.node[addr] ? bicfg.node[addr].routing : bicfg.routing;
+}
+
+function lock_flow(file, routing)
 {
 	var ret = {
 		bsy:new File(file.replace(/\.[^\.]*$/, '.bsy')),
@@ -145,7 +150,7 @@ function lock_flow(file)
 	log(LOG_DEBUG, "Locking "+ret.bsy.name);
 	if(!mkpath(ret.bsy.name.slice(0, -file_getname(ret.bsy.name).length)))
 		log(LOG_WARNING, "MKPATH ERROR " + errno + " (" + errno_str + "): " + ret.bsy.name);
-	if (!ret.bsy.open("wb")) {	// Used to include 'e' mode flag (which never worked)
+	if (!ret.bsy.open(routing ? "wxb" : "wb")) {
 		log(LOG_WARNING, "Error " + ret.bsy.error + " creating lock file: " + ret.bsy.name);
 		if (!take_lockfile(ret.bsy)) {
 			log(LOG_NOTICE, "Lock on "+ret.bsy.name+" failed.");
@@ -186,6 +191,7 @@ function outbound_root(addr, scfg)
  */
 function add_outbound_files(addrs, bp)
 {
+	var mailOnly = bp.cb_data.binkit_scfg.mail_only();
 	function has_lock(addr) {
 		var bsy = outbound_root(addr, bp.cb_data.binkit_scfg)+addr.flo_outbound(bp.default_zone, bp.default_domain)+'bsy';
 		var i;
@@ -206,7 +212,7 @@ function add_outbound_files(addrs, bp)
 		// Parse flow files and call addFile() tracking what to do on success.
 		if (allfiles.length > 0) {
 			if (!has_lock(addr)) {
-				lock_files = lock_flow(outbound_root(addr, bp.cb_data.binkit_scfg)+addr.flo_outbound(bp.default_zone, bp.default_domain));
+				lock_files = lock_flow(outbound_root(addr, bp.cb_data.binkit_scfg)+addr.flo_outbound(bp.default_zone, bp.default_domain), mailOnly || use_nodelist(bp.cb_data.binkitcfg, addr));
 				if (lock_files === undefined)
 					return;
 				bp.cb_data.binkit_locks.push(lock_files);
@@ -225,6 +231,11 @@ function add_outbound_files(addrs, bp)
 				if (ext !== undefined)
 					ext = ext.toLowerCase();
 
+				if (mailOnly && (!/^\.[icdoh]ut$/.test(ext) || !bp.cb_data.binkit_scfg.netmail_packet(file)))
+					return;
+				// Hold is pickup-only, even if another flavor started this call.
+				if (bp.outgoing && (ext === '.hlo' || ext === '.hut') && (mailOnly || use_nodelist(bp.cb_data.binkitcfg, addr)))
+					return;
 				switch(ext) {
 					case '.clo':
 					case '.dlo':
@@ -294,7 +305,8 @@ function add_outbound_files(addrs, bp)
 				}
 			});
 		}
-		if(bp.cb_data.binkitcfg.node[addr] === undefined
+		if(mailOnly || bp.cb_data.binkitcfg.node[addr] === undefined
+			|| (bp.outgoing && bp.cb_data.binkitcfg.node[addr].hold)
 			|| !bp.cb_data.binkitcfg.node[addr].outbox)
 			return;
 		var boxfiles = directory(backslash(bp.cb_data.binkitcfg.node[addr].outbox) + '*');
@@ -468,7 +480,7 @@ function rx_callback(fname, bp)
 	});
 
 	if (fname.search(/\.req$/i) !== -1) {
-		handle_freq(fname, bp);
+		if (!bp.cb_data.binkit_scfg.mail_only()) handle_freq(fname, bp);
 		remove_file(fname);
 	}
 	else {
@@ -518,6 +530,8 @@ function callout_want_callback(fobj, fsize, fdate, offset, bp)
 	 * (in rx_callback) and do any required processing then.
 	 */
 
+	if (bp.cb_data.binkit_scfg.mail_only() && !/\.pkt$/i.test(fobj.name))
+		return this.file.SKIP;
 	// Reject duplicate filenames... a more robust callback would rename them.
 	// Or process the old ones first.
 	if (this.received_files.indexOf(fobj.name) != -1)
@@ -672,19 +686,73 @@ function callout(addr, scfg, locks, bicfg)
 	// Sort by "distance" from src_addr address.
 	FIDO.distance_sort(bp.addr_list, src_addr);
 
-	log(LOG_DEBUG, format("connecting to %s at %s", addr, host));
-	// We won't add files until the auth finishes...
-	success = bp.connect(addr, bp.cb_data.binkitpw, callout_auth_cb, port, host, tls);
-	// Statistics
-	update_stats(stats.callout[success], addr, bp, host);
-	update_totals(stats.totals, addr, bp, true, success);
+	var remote = bp.cb_data.binkit_to_addr;
+	var link = bicfg.node[remote];
+	var entry = use_nodelist(bicfg, remote) ? remote.nodelist_entry : undefined;
+	if (entry) require("fts1/routes.js", "fts1Available");
+	if (entry && scfg.mail_periods) {
+		// The base configuration is shared by calls to different zones.
+		// Limit this session (including retries) to both nodes' mail events.
+		var local = scfg;
+		scfg = bp.cb_data.binkit_scfg = Object.create(local);
+		scfg.mail_only = function(now) {
+			return local.mail_only(now) || fts1MailPeriod(entry, now);
+		};
+	}
+	if (scfg.mail_only() && !scfg.has_netmail(outbound_root(remote, scfg) + remote.flo_outbound(myaddr.zone))) {
+		log(LOG_INFO, "Deferring " + remote + " without eligible netmail during MailOnlyUTC");
+		return;
+	}
+	// Apply the destination's calling restrictions to every outbound path,
+	// including forced polls, fileboxes, crash and direct mail. A deferred
+	// call is not a failed connection and must not trigger another route.
+	if (entry && !fts1Available(entry, true)) {
+		log(LOG_INFO, "Deferring " + remote + " due to nodelist status or calling hours");
+		return;
+	}
+	if (entry && entry.flags.LO && !bp.addr_list.some(function(local) {
+		return local.domain === remote.domain && local.nodelist_entry;
+	})) {
+		log(LOG_INFO, "Deferring " + remote + " which requires a listed local address");
+		return;
+	}
+	var fallback = entry && (link ? link.fts1 && !tls && link.nocrypt : bicfg.fts1);
+	// A configured BinkP endpoint takes precedence over the nodelist.
+	var noBinkP = entry && !host && !port && !entry.flags.IBN;
+	if (noBinkP && !fallback) {
+		log(LOG_INFO, "Deferring " + remote + " with no eligible BinkP endpoint");
+		return;
+	}
+	if (!noBinkP) {
+		if (entry) {
+			if (host === undefined) host = entry.binkp_host;
+			if (port === undefined) port = entry.binkp_port || 24554;
+		}
+		log(LOG_DEBUG, format("connecting to %s at %s", addr, host));
+		success = bp.connect(addr, bp.cb_data.binkitpw, callout_auth_cb, port, host, tls);
+	}
+	else
+		bp.connect_error = "No BinkP endpoint listed";
+	var report = bp;
+	if (!success && fallback && bp.connect_error !== undefined && !js.terminated) {
+		try {
+			require("fts1/fallback.js", "fts1Callout");
+			report = fts1Callout(bp, entry) || bp;
+			success = report.success === true;
+		}
+		catch (e) {
+			log(LOG_WARNING, "FTS1 fallback for " + addr + ": " + e);
+		}
+	}
+	update_stats(stats.callout[success], addr, report, report === bp ? host : undefined);
+	update_totals(stats.totals, addr, report, true, success);
 	callout_done(bp);
 }
 
-function check_held(addr, scfg, myaddr)
+function check_held(addr, scfg, myaddr, routing)
 {
 	var until;
-	var f = new File(outbound_root(addr, scfg)+addr.flo_outbound(myaddr.zone)+'.hld');
+	var f = new File(outbound_root(addr, scfg)+addr.flo_outbound(myaddr.zone)+(routing ? 'hld' : '.hld'));
 
 	if (!f.exists)
 		return false;
@@ -693,11 +761,11 @@ function check_held(addr, scfg, myaddr)
 		return true;
 	}
 	until = f.readln();
-	if (until.search(/^[0-9]+$/) !== 0) {
+	f.close();
+	if (!/^[0-9]+$/.test(until)) {
 		log(LOG_WARNING, "First line of '"+f.name+"' invalid ("+until+").  Should be a positive integer.");
 		return false;
 	}
-	f.close();
 	until = parseInt(until, 10);
 	if (until < time()) {
 		f.remove();
@@ -708,7 +776,7 @@ function check_held(addr, scfg, myaddr)
 	return true;
 }
 
-function run_one_outbound_dir(dir, scfg, ran)
+function run_one_outbound_dir(dir, scfg, ran, bicfg)
 {
 	var myaddr = FIDO.parse_addr(system.fido_addr_list[0], 1, 'fidonet');
 	var locks = [];
@@ -795,8 +863,9 @@ function run_one_outbound_dir(dir, scfg, ran)
 					continue;
 			}
 
-			if ((lock_files = lock_flow(flow_files[i]))!==undefined) {
-				if (check_held(addr, scfg, myaddr)) {
+			var routing = use_nodelist(bicfg, addr) || !!scfg.mail_periods;
+			if ((lock_files = lock_flow(flow_files[i], routing))!==undefined) {
+				if (check_held(addr, scfg, myaddr, routing)) {
 					unlock_flow(lock_files);
 					continue;
 				}
@@ -805,11 +874,10 @@ function run_one_outbound_dir(dir, scfg, ran)
 		}
 		if (i<flow_files.length) {
 			log(LOG_INFO, "Attempting callout for " + addr + ", file: " + flow_files[i]);
-			locks.push(lock_files);
-			// Use a try/catch to ensure we clean up the lock files.
-			callout(addr, scfg, locks);
+			locks = [lock_files];
+			try { callout(addr, scfg, locks, bicfg); }
+			finally { locks.forEach(unlock_flow); }
 			ran[addr] = true;
-			locks.forEach(unlock_flow);
 		}
 		else {
 			log(LOG_DEBUG, "No flow files to be processed.");
@@ -823,17 +891,21 @@ function run_one_outbound_dir(dir, scfg, ran)
 function run_one_outbox_dir(addr, scfg, bicfg, ran)
 {
 	var dir = bicfg.node[addr].outbox;
-	if(!dir)
+	if(!dir || (bicfg.node[addr].routing && ran[addr]) || bicfg.node[addr].hold)
 		return;
 	dir = backslash(dir);
 	log(LOG_DEBUG, "Running outbox dir for (" + addr + "): " + dir);
 	var files = directory(dir + '*');
 	if(files.length) {
 		log(LOG_INFO, "Attempting callout for " + addr + ", outbox files: " + files);
-		var locks = [];
-		callout(addr, scfg, locks, bicfg);
+		if (bicfg.node[addr].routing || scfg.mail_periods)
+			poll_node(addr, scfg, bicfg);
+		else {
+			var locks = [];
+			try { callout(addr, scfg, locks, bicfg); }
+			finally { locks.forEach(unlock_flow); }
+		}
 		ran[addr] = true;
-		locks.forEach(unlock_flow);
 	}
 }
 
@@ -914,7 +986,7 @@ function run_outbound(ran)
 	});
 	log(LOG_DEBUG, "Outbound dirs: " + JSON.stringify(outbound_dirs, null, 0));
 	outbound_dirs.forEach(function(dir) {
-		run_one_outbound_dir(dir, scfg, ran);
+		run_one_outbound_dir(dir, scfg, ran, bicfg);
 	});
 	for(var addr in bicfg.node) {
 		run_one_outbox_dir(addr, scfg, bicfg, ran);
@@ -1075,22 +1147,19 @@ function poll_node(addr_str, scfg, bicfg, myaddr)
 
 	var outbound_dir = outbound_root(addr, scfg);
 	log(LOG_DEBUG, "poll_node " + addr_str + ", outbound_dir: " + outbound_dir);
-	if(file_isdir(outbound_dir)) {
-		if ((lock_files = lock_flow(outbound_dir + addr.flo_outbound(myaddr.zone))) === undefined)
-			return;
-		else {
-			if (check_held(addr, scfg, myaddr)) {
-				unlock_flow(lock_files);
-				return;
-			}
-		}
-	}
-	log(LOG_INFO, "Attempting poll for node "+addr);
-	if(lock_files !== undefined)
+	if (!bicfg) bicfg = new BinkITCfg(cfgfname);
+	var routing = use_nodelist(bicfg, addr) || !!scfg.mail_periods;
+	if (routing || file_isdir(outbound_dir)) {
+		lock_files = lock_flow(outbound_dir + addr.flo_outbound(myaddr.zone), routing);
+		if (!lock_files) return;
 		locks.push(lock_files);
-	// Use a try/catch to ensure we clean up the lock files.
-	callout(addr, scfg, locks, bicfg);
-	locks.forEach(unlock_flow);
+	}
+	try {
+		if (lock_files && check_held(addr, scfg, myaddr, routing)) return;
+		log(LOG_INFO, "Attempting poll for node "+addr);
+		callout(addr, scfg, locks, bicfg);
+	}
+	finally { locks.forEach(unlock_flow); }
 }
 
 function run_polls(ran)
@@ -1106,7 +1175,7 @@ function run_polls(ran)
 	myaddr = FIDO.parse_addr(system.fido_addr_list[0], 1, 'fidonet');
 
 	Object.keys(bicfg.node).forEach(function(addr_str) {
-		if (!bicfg.node[addr_str].poll)
+		if (!bicfg.node[addr_str].poll || bicfg.node[addr_str].hold)
 			return;
 
 		var addr = FIDO.parse_addr(addr_str, 1, 'fidonet');
@@ -1213,6 +1282,12 @@ if (system.fido_addr_list.length < 1) {
 for (i = 0; i < argv.length; i++) {
 	if(file_getext(argv[i]) == ".ini")
 		cfgfname = argv[i];
+}
+
+if (cfgfname) {
+	var custom = new BinkITCfg(cfgfname);
+	if (custom.routing || Object.keys(custom.node).some(function(addr) { return custom.node[addr].routing; }))
+		FIDO.FTNDomains = new FTNDomains(cfgfname);
 }
 
 // If we're running as a service, call run_inbound().

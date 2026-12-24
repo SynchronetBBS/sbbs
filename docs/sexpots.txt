@@ -218,6 +218,57 @@ Example .ini file (with default values given):
     Identity =                  ; Pre-shared key identity (TLS = psk)
 
 
+Optional answer script
+----------------------
+SEXPOTS normally connects each caller to the BBS. To share a line with a
+FidoNet mailer, configure the following section in sexpots.ini. Use the
+full local path to JSexec, without quotes, and make sure SBBSCTRL points
+to the intended Synchronet control directory in the SEXPOTS environment.
+
+    [Answer]
+    Enabled = true
+    Program = /path/to/jsexec
+    Script = fts1answer.js
+    Timeout = 20
+
+Enabled defaults to false. Without explicit activation, SEXPOTS does not
+launch a script, send EMSI or delay login. On Windows, Program can be a path such
+as C:\sbbs\exec\jsexec.exe. Set up ctrl/fts1.ini as described in
+docs/fts1mailer.md. Use an 8-bit serial line for mail. No TCP listener
+or Telnet login change is needed to receive modem mail.
+
+SEXPOTS starts the program once per connection after carrier detection,
+before sending the banner or reading a menu choice. The script can send
+a greeting and examine caller input for a limited time. The supplied
+fts1answer.js sends an EMSI request and recognizes EMSI, YooHoo and
+classic FTS-0001. Ordinary callers see the EMSI request, then continue
+through the configured prompt and TCP or Telnet connection. Silent
+callers wait up to AnswerTimeout in the [Mailer] section of fts1.ini
+(default 8 seconds). Set the SEXPOTS Timeout above this value to allow
+time for JSexec startup. It limits the initial decision, not mail transfer.
+
+During a configured [FidoNet] MailOnlyUTC period in sbbsecho.ini,
+fts1answer.js hangs up new non-mail callers before the banner or menu.
+End existing BBS calls ahead of the event. See docs/fts1mailer.md for
+the complete setup, including other ways to reach the BBS.
+
+The command receives the script name and two decimal socket descriptors.
+In JSexec, open the call with new Socket(true, Number(argv[0])) and the
+control socket with new Socket(true, Number(argv[1])). The first carries
+raw bytes. SEXPOTS owns the modem and handles carrier loss and hangup.
+Send one ASCII byte on the control socket to select the outcome.
+
+    A   Accept the call. Use the data socket until the session ends.
+        SEXPOTS then hangs up without connecting to the BBS.
+    B   Return the caller to the BBS. SEXPOTS replays the input buffered
+        during detection, including a prompt selection. Wait for control
+        socket closure and exit successfully.
+    H   Hang up without a BBS connection. Wait for control socket closure.
+
+SEXPOTS retains up to 4096 input bytes pending a decision. A missing or
+invalid decision, a failed program or a decision timeout ends the call.
+An accepted mail call never falls through to login on a transfer error.
+
 Notes on Advanced Features
 --------------------------
 NOTE: Requires Synchronet v3.14b or later

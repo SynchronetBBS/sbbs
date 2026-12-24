@@ -371,6 +371,9 @@ function BinkITCfg(fname)
 		log(LOG_ERROR, "Unable to open '"+f.name+"'");
 	}
 	else {
+		this.fts1 = f.iniGetValue('BinkP', 'FTS1Fallback', false);
+		this.honor_nodelist = f.iniGetValue('BinkP', 'HonorNodeList', false);
+		this.routing = this.honor_nodelist || this.fts1;
 		this.caps = f.iniGetValue('BinkP', 'Capabilities');
 		this.sysop = f.iniGetValue('BinkP', 'Sysop', system.operator);
 		this.plain_auth_only = f.iniGetValue('BinkP', 'PlainAuthOnly', false);
@@ -384,6 +387,10 @@ function BinkITCfg(fname)
 				return;		// Ignore addresses with wildcards (e.g. 'ALL')
 			}
 			this.node[sec] = {};
+			this.node[sec].fts1 = f.iniGetValue(section, 'FTS1Fallback', this.fts1);
+			this.node[sec].routing = this.node[sec].fts1 || f.iniGetValue(section, 'HonorNodeList', this.honor_nodelist);
+			this.node[sec].hold = this.node[sec].routing && f.iniGetValue(section, 'Status', '').toLowerCase() === 'hold';
+			this.node[sec].modem = f.iniGetValue(section, 'FTS1Modem', false);
 			this.node[sec].pass = f.iniGetValue(section, 'SessionPwd', '');
 			this.node[sec].nomd5 = f.iniGetValue(section, 'BinkpAllowPlainAuth', false);
 			this.node[sec].nocrypt = f.iniGetValue(section, 'BinkpAllowPlainText', true);

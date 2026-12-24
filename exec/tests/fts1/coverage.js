@@ -1,0 +1,51 @@
+// Offline audit of a FidoNet nodelist. No DNS lookups, calls or node details.
+// jsexec /path/to/coverage.js /path/to/NODELIST.### [ISO UTC timestamp]
+"use strict";
+load("fido.js");
+load("fts1/routes.js");
+
+var now = argv[1] ? new Date(argv[1]) : new Date();
+if (!argv[0] || isNaN(now.getTime()))
+	throw new Error("Expected a nodelist filename and optional UTC timestamp");
+var list = FIDO.parse_nodelist(argv[0], false, "fidonet", true);
+var addresses = Object.keys(list.entries);
+var result = {
+	edition:list.date, asOf:now.toISOString(), addresses:addresses.length,
+	private:0, down:0, hold:0, candidates:0, primary:{}, gaps:{},
+	binkpNeedsDNS:0, binkpDNSOnly:0, listedCallerOnly:0,
+	openInternet:0, openModem:0, outsideHours:0
+};
+
+function count(group, key)
+{
+	group[key] = (group[key] || 0) + 1;
+}
+
+addresses.forEach(function(addr) {
+	var entry = list.entries[addr], flags = entry.flags;
+	if (entry.private) { result.private++; return; }
+	if (entry.down) { result.down++; return; }
+	if (entry.hold) { result.hold++; return; }
+	result.candidates++;
+	var port = entry.binkp_port;
+	var binkp = flags.IBN && port > 0 && port <= 65535;
+	var dns = binkp && !entry.binkp_host;
+	if (dns) result.binkpNeedsDNS++;
+	var routes = fts1InternetRoutes(entry);
+	// Count each address once. Prefer a listed endpoint to a DNS guess.
+	var type = binkp && !dns ? "IBN" : routes.length ? routes[0].type :
+		fts1Phone(entry.phone) ? "modem" : null;
+	if (!type) {
+		if (dns) result.binkpDNSOnly++;
+		count(result.gaps, dns ? "IBN via DNS" : flags.IMI ? "IMI" :
+			flags.IEM ? "IEM" : flags.IVM ? "IVM" : flags.IFT ? "IFT" :
+			flags.INA ? "INA only" : "unspecified");
+		return;
+	}
+	count(result.primary, type);
+	if (flags.LO) result.listedCallerOnly++;
+	if (!fts1Available(entry, type !== "modem", now)) result.outsideHours++;
+	else if (type === "modem") result.openModem++;
+	else result.openInternet++;
+});
+writeln(JSON.stringify(result, null, 2));

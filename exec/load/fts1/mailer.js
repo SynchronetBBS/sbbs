@@ -1,0 +1,14 @@
+load("fts1/bytes.js");
+load("fts1/stream.js");
+load("fts1/config.js");
+load("fts1/bso.js");
+load("fts1/emsi.js");
+load("fts1/yoohoo.js");
+load("fts1/sealink.js");
+load("fts1/modem7.js");
+load("fts1/rawifcico.js");
+load("fts1/convert.js");
+require("fidocfg.js", "BinkITCfg");
+require("freqit_common.js", "FREQIT");
+load("fts1/freq.js");
+load("fts1/session.js");

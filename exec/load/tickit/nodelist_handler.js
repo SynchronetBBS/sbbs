@@ -48,6 +48,20 @@ function Handle_TIC(tic, ctx, arg)
 		return false;
 	}
 
+	// Feeds configured by init-fidonet may supply phone numbers for
+	// automatic dialing. Accept those updates only from the selected
+	// hub in secure inbound, even when TickIT also scans public uploads.
+	if (cfg.source) {
+		var secure = ctx.sbbsecho.secure_inbound;
+		if (!secure || fullpath(secure) === fullpath(ctx.sbbsecho.inbound)
+		    || !tic.from || !/^[a-z0-9_][a-z0-9_.-]*$/i.test(tic.file)
+		    || fullpath(secure + tic.file) !== fullpath(tic.full_path)
+		    || ctx.FIDO.parse_addr(tic.from).str !== ctx.FIDO.parse_addr(cfg.source).str) {
+			log(LOG_WARNING, "Ignoring nodelist outside the configured secure feed");
+			return false;
+		}
+	}
+
 	if (cfg.match === undefined)
 		cfg.match = '*.*';
 
@@ -118,6 +132,14 @@ function Handle_TIC(tic, ctx, arg)
 	if (fl.length > 1) {
 		log(LOG_ERROR, "Multiple files matching '"+cfg.nlmatch+"' in archive '"+tic.full_path+"' ("+fl.join(', ')+")");
 		return false;
+	}
+
+	if (cfg.source) {
+		var list = ctx.FIDO.parse_nodelist(fl[0], false, cfg.domain, true);
+		if (!Object.keys(list.entries).length) {
+			log(LOG_ERR, "No nodelist entries in " + fl[0]);
+			return false;
+		}
 	}
 
 	log(LOG_DEBUG, "Copying "+fl[0]+" to "+ctx.FIDO.FTNDomains.nodeListFN[cfg.domain]+" from "+tic.file);

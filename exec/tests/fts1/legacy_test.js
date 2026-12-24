@@ -1,0 +1,73 @@
+load("fts1/bytes.js");
+load("fts1/emsi.js");
+load("fts1/yoohoo.js");
+load("fts1/convert.js");
+
+var failures = 0;
+function check(value, message) { if (!value) { print("FAIL: " + message); failures++; } }
+
+var info = {addresses:["1:2/3@fidonet"], password:"Secret", linkCodes:["8N1"],
+    acceptRequests:true, systemName:"Test } System", location:"Here", sysop:"Op",
+    phone:"-Unpublished-", flags:"CM,XA", version:"1", protocols:["TCP", "SLK"]};
+var emsiPacket = FTS1Emsi.packet(FTS1Emsi.buildData(info, false));
+var emsi = FTS1Emsi.parseData(emsiPacket);
+check(emsi.addresses[0] === "1:2/3@fidonet", "EMSI address round trip");
+check(emsi.password === "Secret", "EMSI password round trip");
+check(emsi.compatibility[0] === "TCP", "EMSI caller preference preserved");
+check(emsi.addons.IDENT[0] === info.systemName, "EMSI system name round trip");
+
+var hello = FTS1YooHoo.build(info);
+var parsedHello = FTS1YooHoo.parse(hello);
+check(parsedHello.address === "1:2/3@fidonet", "YooHoo address round trip");
+check(parsedHello.acceptRequests, "YooHoo FREQ capability");
+
+var message = {kind:"NetMail", origin:"1:2/3@fidonet",
+	    destination:"1:2/4@fidonet", toUser:"Destination", fromUser:"Origin",
+    subject:"Subject", timestamp:946684800, messageText:"Hello\n",
+    messageId:"1:2/3@fidonet 12345678", additionalKludgeLines:[]};
+var context = {origin:"1:2/3@fidonet", destination:"1:2/4@fidonet",
+    packetPassword:"secret", offsetSeconds:0};
+var packet = FTS1Legacy.buildPacket([message], context);
+var parsedPacket = FTS1Legacy.parsePacket(packet, {domain:"fidonet",
+    packetPassword:"SECRET", defaultCharset:"ASCII", offsetSeconds:0});
+check(parsedPacket.messages.length === 1, "one packed message parsed");
+check(parsedPacket.messages[0].messageText === "Hello\n", "message text normalized");
+check(parsedPacket.messages[0].origin === message.origin, "message origin round trip");
+check(parsedPacket.messages[0].destination === message.destination,
+    "message destination round trip");
+check(FTS1Legacy.parsePacket(FTS1Bytes.concat(packet, [0x1a, 0x1a]), {
+    domain:"fidonet", packetPassword:"SECRET", defaultCharset:"ASCII",
+    offsetSeconds:0}).messages.length === 1, "classic XMODEM packet padding accepted");
+try {
+	FTS1Legacy.parsePacket(FTS1Bytes.concat(packet, [0x1a, 0]), {
+	    domain:"fidonet", packetPassword:"SECRET", defaultCharset:"ASCII",
+	    offsetSeconds:0});
+	check(false, "non-XMODEM packet trailer rejected");
+}
+catch (packetError) { check(true, "non-XMODEM packet trailer rejected"); }
+
+var req = FTS1Legacy.encodeReq([{filename:"NODELIST.*", timestamp:1234},
+    {filename:"FILE.ZIP"}]);
+var parsedReq = FTS1Legacy.parseReq(req);
+check(parsedReq.requests.length === 2, "REQ actions round trip");
+check(parsedReq.requests[0].timestamp === 1234, "REQ timestamp round trip");
+check(FTS1Legacy.decodeText([0x9e], "CP850") === "\u00d7", "CP850 decode");
+check(FTS1Legacy.decodeText([0x80], "CP866") === "\u0410", "CP866 decode");
+check(FTS1Legacy.decodeText([0x8d], "CP895") === "\u013a",
+    "CP895 preserves byte 8D as a character");
+check(FTS1Legacy.decodeText([65, 0x8d, 66], "ASCII") === "AB",
+    "ASCII soft return is ignored");
+
+var distribution = {kind:"File", origin:"1:2/3@fidonet", area:"TEST",
+    filename:"Long release name.zip", contents:[1, 2, 3], timestamp:123,
+    shortDescription:"Test file", longDescriptionLines:[]};
+var generatedTic = FTS1Legacy.encodeTic(distribution,
+    {origin:"1:2/3@fidonet", destination:"1:2/4@fidonet", password:"SECRET"});
+var parsedTic = FTS1Legacy.parseTic(generatedTic.data, distribution.contents,
+    {domain:"fidonet", password:"secret"});
+check(parsedTic.item.filename === distribution.filename,
+    "TIC and companion round trip long filename");
+
+check(parsedTic.item.origin === distribution.origin, "TIC origin uses FTN addressing");
+
+if (failures) throw new Error(failures + " legacy tests failed");

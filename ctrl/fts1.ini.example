@@ -1,0 +1,41 @@
+[Mailer]
+; Copy to ctrl/fts1.ini. See docs/fts1mailer.md for setup instructions.
+; Omit Addresses to use the SCFG FidoNet addresses.
+Addresses = 1:999/1@fidonet
+LegacyDomain = fidonet
+; Paths default to sbbsecho.ini, including domain-specific OutboundRoot.
+; Setting Outbound here overrides all domain roots.
+; Inbound = ../fido/nonsecure/
+; SecureInbound = ../fido/inbound/
+; Outbound = ../fido/outbound/
+Timeout = 30
+; SEXPOTS only. Seconds to listen for a mail handshake before BBS login.
+AnswerTimeout = 8
+AllowUnknown = false
+AllowUnknownFreq = false
+RequestLimit = 20
+RequestBytes = 104857600
+FreqProvider = freqit
+; FreqProvider = srif
+; SrifCommand = /path/to/request-processor
+
+[node:1:999/2@fidonet]
+Host = fido.example.net
+Port = 60179
+; Replace this example before enabling the service.
+Password = SECRET
+Protocol = auto
+AllowFreq = false
+
+; Optional BinkIT fallback only. Also set FTS1Modem=true in the intended
+; [node:...] section of sbbsecho.ini. Use a modem that hangs up on DTR drop.
+[Modem]
+Enabled = false
+Device = /dev/cuaU0
+Baud = 115200
+Init = ATZ
+; %s expands to the complete international nodelist number, digits only.
+Dial = ATDT%s
+DialTimeout = 60
+; Optional command after dropping DTR
+; Hangup = ATH0

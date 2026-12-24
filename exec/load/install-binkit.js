@@ -77,7 +77,8 @@ function install_binkit()
 			var password = links[i].PacketPwd ? links[i].PacketPwd : links[i].AreaFixPwd;
 			ini.iniSetValue("node:"+links[i].addr, "SessionPwd", password === undefined ? '' : password);
 		}
-		ini.iniSetValue("node:"+links[i].addr, "BinkpPoll", links[i].GroupHub ? true : false);
+		if (ini.iniGetValue("node:"+links[i].addr, "BinkpPoll") === undefined)
+			ini.iniSetValue("node:"+links[i].addr, "BinkpPoll", links[i].GroupHub ? true : false);
 	}
 	ini.close();
 
@@ -89,7 +90,8 @@ function install_binkit()
 		print("Updating " + ini.name + " [" + section + "]");
 		ini.iniSetValue(section, "Enabled", true);
 		ini.iniSetValue(section, "Command", "binkit.js");
-		ini.iniSetValue(section, "Port", 24554);
+		if (ini.iniGetValue(section, "Port") === undefined)
+			ini.iniSetValue(section, "Port", 24554);
 	}
 	ini.close();
 

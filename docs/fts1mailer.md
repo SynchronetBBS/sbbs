@@ -1,0 +1,328 @@
+# Synchronet FTS-0001/EMSI mailer
+
+`fts1mailer.js` accepts raw TCP connections as a Synchronet JavaScript
+service and makes one outbound call per `jsexec -a` invocation. It supports
+EMSI with raw ifcico or SEAlink, YooHoo with SEAlink, and classic FTS-0001
+with XMODEM and MODEM7. Both ends must use a compatible mailer protocol.
+A BinkP listener uses a different protocol.
+
+All changes to an existing installation are opt-in. For a public FidoNet
+node, also follow the [Policy 4.07 checklist](#fidonet-policy-407-checklist).
+
+## Interactive setup
+
+Run `jsexec init-fidonet.js` for normal network setup. After saving
+`sbbsecho.ini` and the BinkIT installation prompt, FidoNet zones 1 through
+4 offer **Configure advanced FidoNet mailer support**. The default is No.
+Othernets skip this step. The final save prompt covers only the advanced
+settings. Earlier changes to the base network configuration are separate.
+
+* Select a maintained, uncompressed nodelist. If your hub distributes a
+  full list via a TIC file area, you can configure TickIT to refresh it.
+  Enter the subscribed area tag, archive pattern, extracted filename
+  pattern and archive directory. The wizard adds a missing TICKIT event
+  and leaves existing handlers intact. New feeds require the selected
+  hub's From address and secure inbound. Confirm your TIC password,
+  subscription and archive unpacker separately. Monitor the event log
+  and list date before enabling dialing.
+* Check the suggested UTC period against the coordinator's schedule.
+  This setting affects the whole mailer. The nodelist calling checks,
+  Internet fallback and modem permissions apply to the selected hub.
+  The modem device and command strings are shared. Skipping a step keeps
+  its existing settings.
+* Choose the raw service port and explicitly enable the listener if
+  desired. Unknown delivery is a separate choice. New FTS peer entries
+  use a separate password and disable file requests. The wizard does
+  not change BinkP encryption requirements or configure SEXPOTS.
+
+Review the final checklist and test delivery after the recycle. Use the
+manual settings below to add other links or adjust an existing setup.
+
+## Configure SBBSecho
+
+1. Configure your FTN addresses in SCFG. Enable `BinkleyStyleOutbound` in
+   `ctrl/sbbsecho.ini` and check the inbound, secure inbound and outbound
+   directories. Use separate inbound directories for known and unknown peers.
+2. Copy [ctrl/fts1.ini.example](../ctrl/fts1.ini.example) to `ctrl/fts1.ini`. Replace the example
+   addresses, host and password. You can omit `Addresses` to advertise the
+   addresses from SCFG. Add one `[node:zone:net/node.point@domain]` section
+   per peer. The point and domain are optional. Set `Host` for callouts.
+   `Password` is a case-insensitive session password of 1 to 8 printable
+   ASCII characters without spaces. It travels in clear text.
+3. Run the probe and check the reported paths and primary zone.
+
+       jsexec fts1mailer.js -P
+
+4. To accept raw TCP calls, find `[FTS1-Mailer]` in [ctrl/services.ini](../ctrl/services.ini).
+   If upgrading an older installation, copy that section into your existing
+   file. Check the interface and port, set `Enabled=true`, and recycle
+   Synchronet Services. Use a trusted network or a protected tunnel.
+5. To call a configured peer, run the command below manually or from a
+   timed event. Use `-c filename` to select another mailer configuration.
+
+       jsexec fts1mailer.js -a 1:999/2@fidonet
+
+The command prints a JSON session summary on success and exits nonzero on
+failure. An address without a domain can select a unique qualified entry.
+Unknown callers are refused by default. `AllowUnknown=true` permits delivery
+to nonsecure inbound only. Unknown peers never pick up queued mail.
+`AllowUnknownFreq` and the per-node `AllowFreq` govern file requests.
+
+Use `Protocol=auto` for EMSI with YooHoo fallback, or explicitly select
+`emsi`, `yoohoo` or `fts1`. Classic FTS-0001 sends a packet before the
+answering peer identifies itself. For this reason, calling a classic-only
+peer requires explicit `Protocol=fts1`. Configure
+the same SBBSecho `PacketPwd` at both ends. If unset, the mailer uses the
+session password in a separate greeting packet. EMSI and YooHoo leave
+SBBSecho's packet passwords independent of the session password.
+
+## Incoming raw TCP and modem calls
+
+The `[FTS1-Mailer]` service is disabled by default. When enabled, it uses
+TCP port 60179 and inherits the Services interface from `sbbs.ini`.
+Override `Interface` or `Port` in the service section as needed. Advertise
+`INA:mail.example.org,IFC:60000` if you choose 60000. Raw TCP describes
+the connection. The mailers can negotiate the ifcico `TCP` transfer
+protocol over EMSI on that connection, or select a supported legacy
+protocol. A single listener handles these choices. Configure the service
+independently of BinkP and the interactive Telnet server.
+
+For a shared telephone line, add this optional section to `sexpots.ini`.
+
+    [Answer]
+    Enabled = true
+    Program = /path/to/jsexec
+    Script = fts1answer.js
+    Timeout = 20
+
+Use the absolute JSexec path and set `SBBSCTRL` in the SEXPOTS environment.
+SEXPOTS keeps ownership of the modem. The script sends the EMSI greeting
+before the BBS banner and accepts EMSI, YooHoo or TSYNC. Serial EMSI
+negotiates SEAlink. The same mailer configuration, authentication and
+SBBSecho queues apply to both listeners. The raw TCP service is optional
+when receiving only modem calls.
+
+Ordinary input returns to the SEXPOTS prompt or BBS with typeahead intact.
+Silent callers wait for `[Mailer] AnswerTimeout` (8 seconds by default).
+Keep the SEXPOTS decision timeout longer than this interval. Setting
+`Enabled=false` restores the usual BBS-only path. No terminal server Answer or
+Login module is required. See [SEXPOTS configuration](sexpots.txt)
+for the script interface. Use separate serial devices for an always-on
+SEXPOTS listener and BinkIT dialing. The outbound modem lock does not
+coordinate access with SEXPOTS.
+
+## BinkIT outbound fallback
+
+BinkIT uses the uncompressed nodelist configured for the destination domain.
+Point `NodeList` at the file your nodelist updater maintains. For example,
+merge these settings into the corresponding sections in `ctrl/sbbsecho.ini`.
+
+    [domain:fidonet]
+    Zones = 1,2,3,4
+    NodeList = ../fido/nodelist/NODELIST
+
+    [BinkP]
+    HonorNodeList = true
+    FTS1Fallback = true
+
+    [node:1:999/2]
+    FTS1Modem = false
+
+`HonorNodeList` and `FTS1Fallback` both default to false. You can override
+each per node. Existing
+`NodeList` settings alone keep BinkIT's original BinkP lookup, scheduling
+and queue behavior. Enable `HonorNodeList` alone to apply the calling and
+hold rules while keeping BinkP as the only transport. `FTS1Fallback`
+also activates those rules. Set both false to opt an individual link out.
+
+With fallback enabled BinkIT checks the exact address, including point
+and domain. It tries BinkP first when advertised or configured.
+A connection failure or an entry without a BinkP
+endpoint allows these alternatives in order.
+
+1. Raw IFC (`IFC`, default TCP port 60179).
+2. Binary Telnet (`ITN`, default TCP port 23). Both directions must accept
+   binary mode.
+3. An explicitly enabled serial modem, using the listed phone number.
+
+For example, `INA:mail.example.org,IBN,IFC:60000,ITN` selects raw port 60000
+before Telnet port 23. A protocol flag can also specify its own host and
+port. Generic IP flags and VMODEM (`IVM`) do not select a raw socket.
+BinkIT stops redialing once a mailer session starts, including on rejection
+or interrupted transfers. It keeps the BSO lock across attempts, includes
+the link's outbox, and reports the resulting call in `data/binkstats.ini`.
+
+### Calling hours
+
+With either option enabled, BinkIT checks availability before the initial BinkP connection as well as
+each fallback attempt. It defers calls to Down, Hold and Pvt entries. `LO` requires a
+local address in the same nodelist. `CM` permits calls at any time, and
+`ICM` permits Internet calls at any time. Otherwise the mailer checks UTC
+`Txy` intervals, additional `#nn` and `!nn` mail periods, and the destination
+FidoNet zone's mandatory mail hour. Zone 1 starts at 09:00 UTC, zone 2 at
+02:30, zone 3 at 17:00 and zone 4 at 08:00. For example, `TuB` adds the
+interval from 20:30 through 00:59 UTC. A closed window leaves the mail
+queued for the next BinkIT run. The rule applies to fileboxes, scheduled
+polls and explicit `-l` calls, including when fallback is disabled. Addresses
+without a nodelist entry retain the normal BinkP configuration and lookup.
+
+Within each outbound directory, BinkIT checks immediate, crash, direct and
+normal queues in that order. Priority never overrides the destination's
+calling hours or a live `.hld` file. SBBSecho determines routing and writes
+the queue for the next hop. BinkIT checks that hop's nodelist entry.
+Hold packets and flow lists stay queued on outbound sessions even when
+other mail starts the call. They are available for inbound pickup. A node
+with `Status=Hold` also keeps its filebox for pickup and skips automatic polls.
+
+### Credentials and spool
+
+FTS sessions transmit passwords in clear text. BinkIT skips fallback for
+links requiring TLS or encrypted transfers. For a password-protected peer,
+prefer a separate `Password` in its `ctrl/fts1.ini` node section. This also
+lets you select `Protocol` and `AllowFreq`. Classic send-first operation
+requires explicit `Protocol=fts1`. BinkIT always uses its own sorted SCFG
+addresses and SBBSecho spool paths, and takes fallback endpoints from the
+nodelist. The standalone driver's `Host` and `Port` settings apply only to
+direct calls.
+
+Without an FTS node section, BinkIT uses auto negotiation and disables
+incoming file requests. It can reuse a compatible `SessionPwd` only when
+plain authentication is already allowed. Passwordless calls require the
+peer to identify as the exact destination and use nonsecure inbound.
+Internet fallback can work without an `fts1.ini` file.
+
+### Optional modem
+
+Use the `[Modem]` section in `ctrl/fts1.ini.example` to configure the serial
+device in `ctrl/fts1.ini`. Set `Enabled=true` there and `FTS1Modem=true` for
+each permitted node in `sbbsecho.ini`. Check call charges and the local dial
+plan first. The dial template must contain one `%s`, replaced with all
+7 to 15 digits of the listed international number. Encoded IP numbers
+beginning with `000-` are never dialed. Commands receive a trailing carriage
+return automatically. The modem must return verbose `OK` and `CONNECT`
+responses and hang up when DTR drops. `Hangup` optionally sends a command
+after the DTR pulse. A single `data/fts1-modem.bsy` lock covers dialing and
+the entire session. Serial EMSI uses SEAlink.
+
+## FidoNet Policy 4.07 checklist
+
+For an ordinary listed node, start with [Policy 4.07, especially §§2.1.8
+through 2.1.14](https://fidopedia.fido.de/index.php?title=Policy407) and
+confirm your zone and local events with your coordinator. The following
+Zone 1 example reserves the daily hour on the local system. Add the section
+to `ctrl/sbbsecho.ini` alongside the BinkIT settings above.
+
+    [FidoNet]
+    MailOnlyUTC = 09:00-10:00
+
+Use comma-separated 24-hour UTC periods, for example
+`09:00-10:00,23:30-00:15`. The start is included and the end excluded.
+Leave the key absent to disable local restrictions. No daylight saving
+adjustment is needed. Include any other periods for which these restrictions
+apply. With nodelist checks and a local schedule enabled,
+BinkIT also limits outbound sessions to netmail during the destination's
+zone mail hour and dedicated `#nn` or `!nn` periods, even for a `CM` link.
+Check the local `mailOnly` state with `jsexec fts1mailer.js -P`.
+
+1. **Keep classic reception available.** Run the advertised listener during
+   the entire event. For a shared modem enable the SEXPOTS hook above and
+   leave the device free for incoming calls. Allow sufficient handshake time.
+   Set `AllowUnknown=true` and `AllowUnknownFreq=false` in the `[Mailer]`
+   section of `ctrl/fts1.ini` for passwordless delivery from other systems.
+   Keep the nonsecure inbound separate, configure SBBSecho to import it,
+   and verify netmail reaches the sysop. Explicit node passwords still
+   apply. Never give unknown callers access to secure inbound or pickup.
+2. **Reserve the BBS.** The answer script hangs up new non-mail calls in
+   these periods. It cannot end a call already in a menu or on the BBS.
+   Before the event, use a UTC scheduler to pause new terminal logins
+   with `ctrl/pause.term`, drain existing sessions and check that the
+   modem is idle. Synchronet’s `node list`, `node intr on <node-number>`
+   and `node wait` can help manage active nodes. Allow for prompt and
+   disconnect timeouts. Close other user entry points, including web
+   access. Keep Synchronet Services and incoming mail processing running.
+   After the event remove only the pause file your scheduler created.
+3. **Reserve transfers for netmail.** During these periods BinkIT and
+   the FTS mailer start calls only for eligible BSO packets. They check
+   each packed message in uncompressed Type-2 packets and leave mixed,
+   unrecognized, file-attach and request packets queued. They also defer
+   flow lists, fileboxes, bundles and file requests, including on pickup.
+   Malformed packets need sysop attention. Use separate plain netmail
+   packets in SBBSecho. Avoid starting long transfers just before the
+   event. Sessions already transferring data are not interrupted.
+   The receivers restrict new offers to packet filenames. A filename
+   cannot guarantee the contents of a remote packet. Arrange netmail-only
+   transfers with links and keep echo, file distribution and other jobs
+   outside the event. Test actual delivery from an independent mailer.
+4. **Keep the list current.** Schedule nodelist updates, verify them before
+   replacing the configured file and monitor failed updates. Confirm the
+   published phone number, flags, addresses, ports and call windows. BinkIT
+   does not fetch or certify the list. Disable dialing if updates fail.
+5. **Review operations.** Monitor failed deliveries, keep routing agreements
+   and explain undeliverable agreed traffic to the originating sysop as
+   required. Protect private transit mail. Check point and gateway traffic,
+   including origin identification and a working return path. Review the
+   current policy and local rules with the coordinator. These responsibilities
+   depend on the operator and cannot be certified by a mailer setting.
+
+## How the spool works
+
+The mailer reads `Inbound`, `SecureInbound`, `Outbound`
+and domain-specific `OutboundRoot` settings from `sbbsecho.ini`. A path set
+in `[Mailer]` overrides the corresponding setting. An explicit `Outbound`
+overrides all domain roots. Relative paths use the Synchronet control
+directory under normal JSexec and service startup.
+
+* Each session uses the peer's Binkley-style outbound (BSO) prefix, including
+  hexadecimal zone suffixes and point subdirectories. The first SCFG
+  address sets the primary zone. The first advertised address is the fallback.
+* The mailer takes an exclusive `.bsy` lock. It sends `.out`, `.cut`,
+  `.dut` and `.iut` packets with generated `.pkt` names and reads `.flo`,
+  `.clo`, `.dlo` and `.ilo` attachment lists. Hold files (`.hut`, `.hlo`)
+  are available on inbound pickup. Use lowercase BSO filenames. The standalone
+  driver leaves per-node fileboxes and scheduling to BinkIT.
+* Acknowledged flow entries are marked with `~`. Plain and `@` paths keep
+  the source, `#` truncates it, and `^` or `-` deletes it. Lines starting
+  with `~` or `!` are skipped. Unacknowledged entries stay queued.
+  Completed lists and acknowledged packet files are removed.
+* A received file is staged as `.part` beside its destination and installed
+  before the final acknowledgment. Existing names get a numeric prefix.
+  At session close, packets and bundles signal `data/fidoin.now`, and TIC
+  files signal `data/tickit.now`. Configure the corresponding Synchronet
+  events to process them. SBBSecho and TickIT handle the original bytes.
+* Outgoing WaZOO `.req` files are sent on calls to peers accepting requests.
+  Classic calls leave these files queued. Incoming requests use FreqIT or
+  the configured SRIF processor. Raw ifcico streams spool files in blocks.
+  SEAlink buffers a file in memory and limits its header name to 16 bytes.
+
+## Verification
+
+To count advertised routes without contacting any nodes, run the offline
+audit with an uncompressed FidoNet list. An optional second argument gives
+the UTC time to evaluate, for example `2026-12-24T13:50:00Z`.
+
+    jsexec /path/to/exec/tests/fts1/coverage.js /path/to/NODELIST.358
+
+The report counts FTN addresses, including coordinators and hosts.
+It separates Pvt, Hold and Down entries and counts one route per remaining
+address in BinkP, IFC, ITN and modem preference order. A BinkP entry
+without an explicit host counts under another listed route if possible.
+Otherwise it appears under `IBN via DNS`. Time checks assume a listed
+caller and suitable equipment. The audit does not resolve DNS names,
+authenticate peers, inspect local link permissions or dial numbers.
+
+From the repository root, set the executable paths and run the loopback
+suite. It creates two disposable control directories, uses a listener on
+127.0.0.1 and never reads the installed BBS configuration.
+
+    JSEXEC=/path/to/jsexec SBBSECHO=/path/to/sbbsecho SEXPOTS=/path/to/sexpots python3 exec/tests/fts1/loopback.py -v
+
+The tests also run BinkIT against local BinkP, raw and Telnet peers.
+On systems with pseudo-terminals they simulate a Hayes modem without
+dialing a phone number. Set `SEXPOTS` to a build with the optional answer
+script to test incoming calls, ordinary callers, timeouts and failed mail.
+
+With `SBBSECHO` set, the packet test packs a local NetMail message on one
+side and unpacks the received packet to a stored message on the other.
+Without it the test generates a Type-2+ packet in JavaScript and checks its
+received bytes. The standalone `exec/tests/fts1/*_test.js` scripts exercise
+FTN packet handling, session authentication and transfer protocols under JSexec.

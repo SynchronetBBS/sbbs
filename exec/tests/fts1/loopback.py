@@ -1,0 +1,998 @@
+"""Run two local JSexec mailers with private Synchronet configurations and spools."""
+
+import json
+import os
+from pathlib import Path
+import select
+import shutil
+import socket
+import struct
+import subprocess
+import tempfile
+import threading
+import time
+import unittest
+
+ROOT = Path(__file__).resolve().parents[3]
+JSEXEC = os.environ.get("JSEXEC", "jsexec")
+SBBSECHO = os.environ.get("SBBSECHO")
+SEXPOTS = os.environ.get("SEXPOTS")
+
+LISTENER = """
+var listener = new Socket();
+if (!listener.bind(0, "127.0.0.1") || !listener.listen())
+    throw new Error(listener.error_str);
+var ready = new File("ready");
+if (!ready.open("wx")) throw new Error("Cannot announce test port");
+ready.writeln(listener.local_port);
+ready.close();
+var client = {socket:listener.accept()};
+listener.close();
+load("fts1mailer.js");
+"""
+
+PACKET = """
+load("fts1/bytes.js");
+load("fts1/convert.js");
+var packet = FTS1Legacy.buildPacket([{kind:"NetMail", origin:"1:999/1@fidonet",
+    destination:"1:999/2@fidonet", toUser:"Sysop", fromUser:"Mailer",
+    subject:"Loopback", timestamp:time(), messageText:"Test message body\\n",
+    additionalKludgeLines:[]}], {origin:"1:999/1", destination:"1:999/2",
+    offsetSeconds:0, packetPassword:"PKTPASS"});
+var out = new File("../out/03e70002.out");
+if (!out.open("wxb") || !out.write(FTS1Bytes.string(packet)))
+    throw new Error("Cannot queue packet");
+out.close();
+"""
+
+
+class MailerTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(prefix="fts1-loopback-")
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.caller, self.answer = (self.root / name for name in ("caller", "answer"))
+        for n, home in enumerate((self.caller, self.answer), 1):
+            for name in ("ctrl", "data", "temp", "node1", "out", "in", "secure", "netmail"):
+                (home / name).mkdir(parents=True)
+            ctrl = home / "ctrl"
+            (ctrl / "main.ini").write_text(
+                f"[node_dir]\n1=../node1/\n[dir]\ndata=../data/\nexec={ROOT}/exec/\nlogs=../data/\n")
+            (ctrl / "msgs.ini").write_text(
+                f"[FidoNet]\naddr_list=1:999/{n}\nnetmail_dir=../netmail/\n")
+            for name in ("chat.ini", "file.ini", "xtrn.ini", "../node1/node.ini"):
+                (ctrl / name).touch()
+            shutil.copyfile(ROOT / "ctrl/text.dat", ctrl / "text.dat")
+            (ctrl / "sbbsecho.ini").write_text(
+                "BinkleyStyleOutbound=true\nInbound=../in\nSecureInbound=../secure\n"
+                "Outbound=../out\nAreaFile=../data/areas.bbs\n"
+                f"[node:1:999/{3-n}]\nPacketPwd=PKTPASS\n")
+            (home / "data/areas.bbs").touch()
+        (self.answer / "ctrl/accept.js").write_text(LISTENER)
+
+    @staticmethod
+    def runtime(home):
+        ctrl = home / "ctrl"
+        return dict(cwd=ctrl, env=dict(os.environ, SBBSCTRL=str(ctrl), HOME=str(home)),
+                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+    def run_js(self, home, *args):
+        return subprocess.run([JSEXEC, *args], timeout=30, **self.runtime(home))
+
+    def wizard(self, *answers, zone=1):
+        return subprocess.run(
+            [JSEXEC, "-r", 'var setup = load({}, "fts1/setup.js");'
+             'writeln(setup.configure(Number(argv[0]), "1:999/2").join("\\n"));', str(zone)],
+            input="\n".join(answers) + "\n", timeout=15, **self.runtime(self.caller))
+
+    def test_init_fidonet(self):
+        # Run the full initializer without downloads, DNS queries or messages.
+        script = """
+            var advanced = argv[0] === "advanced";
+            var zone = argv[1];
+            var ui = {
+                resolve_ip:function() { return "127.0.0.1"; },
+                deny:function(s) {
+                    if (/^Configure advanced/.test(s)) {
+                        print("Advanced option offered");
+                        return !advanced;
+                    }
+                    return false;
+                },
+                confirm:function(s) {
+                    return !/^(Download|Add |Create|Send|Please|Import|Install|Route)/.test(s);
+                },
+                prompt:function(s) {
+                    if (/hub's address/.test(s)) return zone + ":999/2";
+                    if (/e-mail/.test(s)) return "sysop@example.org";
+                    if (/Password/.test(s)) return "secret";
+                    if (/name/.test(s)) return "Test";
+                    throw new Error(s);
+                }
+            };
+            load(ui, "init-fidonet.js", zone);
+        """
+        ctrl = self.caller / "ctrl"
+        with (ctrl / "sbbsecho.ini").open("a") as f:
+            f.write("[domain:fidonet]\nZones=1\nDNSSuffix=binkp.net\n"
+                    "[domain:other]\nZones=42\nDNSSuffix=example.org\n")
+        for mode, zone in (("basic", "1"), ("other", "42"), ("advanced", "1")):
+            with self.subTest(mode=mode):
+                result = subprocess.run(
+                    [JSEXEC, "-r", script, mode, zone], input="n\ny\n\nn\ny\n",
+                    timeout=15, **self.runtime(self.caller))
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertIn("setup completed successfully", result.stdout)
+                self.assertEqual("Advanced option offered" in result.stdout, zone == "1")
+                self.assertEqual("FidoNet Policy 4.07 readiness checks" in result.stdout, mode == "advanced")
+                self.assertEqual("MailOnlyUTC=09:00-10:00" in (ctrl / "sbbsecho.ini").read_text(),
+                                 mode == "advanced", result.stdout)
+                self.assertFalse((ctrl / "fts1.ini").exists())
+                self.assertFalse((ctrl / "services.ini").exists())
+
+    def test_wizard_advanced(self):
+        ctrl = self.caller / "ctrl"
+        with (ctrl / "sbbsecho.ini").open("a") as f:
+            f.write("SessionPwd=protected\n[node:1:999/3]\nBinkpPoll=false\n")
+        (ctrl / "services.ini").write_text("[BINKP]\nPort=12345\nEnabled=true\n")
+        result = self.wizard("y", "", "n", "y", "25:00-26:00", "", "y", "y", "y",
+                             "y", "00123", "70000", "60000", "y", "y", "y", "/dev/example",
+                             "", "ATZ", "ATD", "ATDT%s", "y", zone=2)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertNotIn("00123", result.stdout)
+        self.assertIn("02:30-03:30", result.stdout)
+        self.assertIn("enabled on TCP 60000", result.stdout)
+        self.assertIn("sexpots.ini", result.stdout)
+        echo = (ctrl / "sbbsecho.ini").read_text()
+        self.assertIn("MailOnlyUTC=02:30-03:30", echo)
+        self.assertIn("NodeList=../fido/nodelist/NODELIST", echo)
+        self.assertIn("SessionPwd=protected", echo)
+        self.assertIn("BinkpPoll=false", echo)
+        for key in ("HonorNodeList", "FTS1Fallback", "FTS1Modem"):
+            self.assertIn(key + "=true", echo.split("[node:1:999/3]")[0])
+        services = (ctrl / "services.ini").read_text()
+        self.assertIn("Port=12345", services)
+        self.assertIn("Command=fts1mailer.js", services)
+        self.assertIn("Port=60000", services)
+        fts = (ctrl / "fts1.ini").read_text()
+        self.assertIn("Password=00123", fts)
+        self.assertNotIn("protected", fts)
+        self.assertIn("AllowUnknownFreq=false", fts)
+        self.assertIn("Dial=ATDT%s", fts)
+        probe = self.run_js(self.caller, "fts1mailer.js", "-P")
+        self.assertEqual(probe.returncode, 0, probe.stdout)
+        before = {p:p.read_bytes() for p in ctrl.glob("*.ini")}
+        result = self.wizard("n", "n", "n", "n", "y")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(before, {p:p.read_bytes() for p in ctrl.glob("*.ini")})
+
+    def test_reinstall_binkit(self):
+        ctrl = self.caller / "ctrl"
+        with (ctrl / "sbbsecho.ini").open("a") as f:
+            f.write("GroupHub=fidonet\nBinkpPoll=false\n")
+        (ctrl / "services.ini").write_text(
+            "[BINKP]\nPort=30000\n[FTS1-Mailer]\nEnabled=false\nPort=60000\n")
+        result = self.run_js(self.caller, "-r", 'writeln(load({}, "install-binkit.js"));')
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("BinkIT installed successfully", result.stdout)
+        self.assertIn("BinkpPoll=false", (ctrl / "sbbsecho.ini").read_text())
+        services = (ctrl / "services.ini").read_text()
+        self.assertIn("Port=30000", services)
+        self.assertIn("[FTS1-Mailer]\nEnabled=false\nPort=60000", services)
+
+    def test_wizard_service_disabled(self):
+        ctrl = self.caller / "ctrl"
+        result = self.wizard("n", "n", "y", "n", "", "n", "n", "y")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        services = (ctrl / "services.ini").read_text()
+        self.assertIn("Port=60179", services)
+        self.assertIn("Enabled=false", services)
+        self.assertIn("AllowUnknown=false", (ctrl / "fts1.ini").read_text())
+        self.assertNotIn("FTS1Fallback", (ctrl / "sbbsecho.ini").read_text())
+
+    def test_wizard_cancel(self):
+        ctrl = self.caller / "ctrl"
+        before = {p:p.read_bytes() for p in ctrl.glob("*.ini")}
+        result = self.wizard("y", "", "n", "y", "", "y", "n", "n", "n")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("unchanged", result.stdout)
+        self.assertEqual(before, {p:p.read_bytes() for p in ctrl.glob("*.ini")})
+        self.assertFalse((self.caller / "fido").exists())
+
+    @unittest.skipUnless(shutil.which("unzip"), "requires the configured unzip command")
+    def test_wizard_tickit(self):
+        from zipfile import ZipFile
+        ctrl = self.caller / "ctrl"
+        with (ctrl / "sbbsecho.ini").open("a") as f:
+            f.write("[archive:ZIP]\nSig=504B\nSigOffset=0\nUnpack=unzip -ojC %f -d %s\n")
+        result = self.wizard("y", "", "y", "", "", "", "", "n", "y", "n", "n", "y")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("cmd=?tickit.js", (ctrl / "xtrn.ini").read_text())
+        nodelist = self.caller / "fido/nodelist/NODELIST"
+        nodelist.write_bytes(b"old")
+        data = b"Zone,1,Zone,City,Sysop,-Unpublished-,9600,CM\r\n"
+        for folder, number, source in (("in", 1, 2), ("secure", 2, 3), ("secure", 3, 2)):
+            inbound = self.caller / folder
+            archive = f"NODELIST.Z0{number}"
+            with ZipFile(inbound / archive, "w") as z:
+                z.writestr("NODELIST.001", data)
+            (inbound / "list.tic").write_text(
+                f"Area NODELIST\nFrom 1:999/{source}\nFile {archive}\nDesc Nodelist\n")
+            result = self.run_js(self.caller, "tickit.js")
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertEqual(nodelist.read_bytes(), data if number == 3 else b"old", result.stdout)
+
+    def test_coverage(self):
+        nodes = self.caller / "ctrl/nodes"
+        nodes.write_text(
+            "Zone,1,Test,City,Op,-Unpublished-,300,CM,INA:example.org,IBN\n"
+            ",2,Test,City,Op,-Unpublished-,300,IMI:sysop@example.org\n"
+            ",3,Test,City,Op,1-555-010-0000,9600,V34\n"
+            ",4,Test,City,Op,-Unpublished-,300,IBN\n"
+            "Hold,5,Test,City,Op,-Unpublished-,300,IBN\n"
+            "Pvt,6,Test,City,Op,-Unpublished-,300,IBN\n"
+            "Down,7,Test,City,Op,-Unpublished-,300,IBN\n")
+        result = self.run_js(self.caller, str(Path(__file__).with_name("coverage.js").resolve()),
+                             str(nodes), "2026-12-24T10:00:00Z")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        audit = json.loads(result.stdout)
+        self.assertEqual(audit["candidates"], 4)
+        self.assertEqual(audit["primary"], {"IBN": 1, "modem": 1})
+        self.assertEqual(audit["gaps"], {"IMI": 1, "IBN via DNS": 1})
+        self.assertEqual(audit["outsideHours"], 1)
+
+    def test_nodelist_dns_address(self):
+        self.nodelist("IBN")
+        nodes = self.caller / "ctrl/nodes"
+        nodes.write_text(nodes.read_text().replace("\n\n", "\n").replace("INA:127.0.0.1,", ""))
+        result = self.run_js(self.caller, "-r", """
+            load("fido.js");
+            FIDO.FTNDomains.domainDNSMap.fidonet = "example.org";
+            writeln(FIDO.parse_addr("1:999/2").inet_host);
+        """)
+        self.assertEqual(result.stdout.strip(), "f2.n999.z1.example.org")
+
+    def nodelist(self, flags, settings="", phone="-Unpublished-", opt_in=True):
+        ctrl = self.caller / "ctrl"
+        with (ctrl / "sbbsecho.ini").open("a") as f:
+            f.write(f"{settings}\n")
+            if opt_in:
+                f.write("[BinkP]\nHonorNodeList=true\nFTS1Fallback=true\n")
+            f.write("[domain:fidonet]\nZones=1\nNodeList=nodes\n")
+        (ctrl / "nodes").write_text(
+            "Zone,1,Zone,City,Operator,-Unpublished-,9600,CM\n\n"
+            "Host,999,Host,City,Operator,-Unpublished-,9600,CM\n"
+            f",2,Test,City,Operator,{phone},9600,CM,INA:127.0.0.1,{flags}\n")
+
+    def exchange(self, protocol="auto", password="00123", success=True, unknown=False,
+                 binkit=None):
+        ctrl = self.answer / "ctrl"
+        config = "[Mailer]\nTimeout=5\n"
+        if unknown:
+            peer = "AllowUnknown=true\n"
+        else:
+            peer = "[node:1:999/1@fidonet]\nPassword=00123\nAllowFreq=false\n"
+        (ctrl / "fts1.ini").write_text(config + peer)
+        ready = ctrl / "ready"
+        ready.unlink(missing_ok=True)
+        server = subprocess.Popen([JSEXEC, str(ctrl / "accept.js")], **self.runtime(self.answer))
+        try:
+            for _ in range(200):
+                if ready.exists() and ready.stat().st_size:
+                    break
+                if server.poll() is not None:
+                    self.fail(server.communicate()[0])
+                time.sleep(.025)
+            port = int(ready.read_text())
+            if binkit:
+                result = binkit(port)
+                if result.returncode or "callout success" not in (self.caller / "data/binkstats.ini").read_text():
+                    self.fail(result.stdout + (self.caller / "data/binkstats.ini").read_text())
+            else:
+                (self.caller / "ctrl/fts1.ini").write_text(
+                    config + f"[node:1:999/2@fidonet]\nHost=127.0.0.1\nPort={port}\n"
+                    f"Password={password}\nProtocol={protocol}\nAllowFreq=false\n")
+                result = self.run_js(self.caller, "fts1mailer.js", "-a", "1:999/2")
+            output = server.communicate(timeout=15)[0]
+        finally:
+            if server.poll() is None:
+                server.kill()
+                server.communicate()
+        if success:
+            self.assertEqual((result.returncode, server.returncode), (0, 0), result.stdout + output)
+            if binkit:
+                return (self.caller / "data/binkstats.ini").read_text()
+            return json.loads(result.stdout.splitlines()[-1])
+        self.assertNotEqual(result.returncode, 0, result.stdout + output)
+
+    def start_gateway(self, script="fts1answer.js", prompt="", timeout=5, enabled=True):
+        master, slave = os.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        bbs = socket.socket()
+        self.addCleanup(bbs.close)
+        bbs.bind(("127.0.0.1", 0))
+        bbs.listen()
+        bbs.settimeout(4)
+        ctrl = self.answer / "ctrl"
+        (ctrl / "fts1.ini").write_text(
+            "[Mailer]\nTimeout=5\nAnswerTimeout=2\n[node:1:999/1]\nPassword=00123\nAllowFreq=false\n")
+        (ctrl / "sexpots.ini").write_text(
+            f"Prompt={prompt}\n[COM]\nDevice={os.ttyname(slave)}\nIgnoreDCD=true\n"
+            f"[TCP]\nHost=127.0.0.1\nPort={bbs.getsockname()[1]}\nTelnet=false\n"
+            "[Ident]\nEnabled=false\n[MQTT]\nEnabled=false\n")
+        if script:
+            with (ctrl / "sexpots.ini").open("a") as f:
+                f.write(f"[Answer]\nProgram={shutil.which(JSEXEC)}\nScript={script}\nTimeout={timeout}\n")
+                if enabled:
+                    f.write("Enabled=true\n")
+        proc = subprocess.Popen([SEXPOTS, "sexpots.ini", "-live", "-nohangup"], **self.runtime(self.answer))
+
+        def finish():
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate()
+        self.addCleanup(finish)
+        return master, bbs, proc
+
+    def serial_until(self, master, expected, proc):
+        data = b""
+        deadline = time.monotonic() + 5
+        while expected not in data and time.monotonic() < deadline:
+            if select.select([master], [], [], .1)[0]:
+                data += os.read(master, 4096)
+            elif proc.poll() is not None:
+                self.fail(proc.communicate()[0])
+        self.assertIn(expected, data)
+        return data
+
+    @unittest.skipUnless(SEXPOTS and hasattr(os, "openpty"), "requires SEXPOTS and a pseudo-terminal")
+    def test_sexpots_human(self):
+        for script, prompt, typed, enabled in (
+                ("fts1answer.js", "", b"Alice\r", True),
+                ("fts1answer.js", "Select", b"1Alice\r", True),
+                ("fts1answer.js", "", b"Alice\r", False),
+                ("", "", b"Alice\r", False)):
+            with self.subTest(script=script, prompt=prompt):
+                master, bbs, proc = self.start_gateway(script, prompt, enabled=enabled)
+                if enabled:
+                    self.serial_until(master, b"**EMSI_REQA77E\r", proc)
+                else:
+                    self.assertNotIn(b"EMSI", self.serial_until(master, b"POTS Support", proc))
+                os.write(master, typed)
+                with bbs.accept()[0] as peer:
+                    peer.settimeout(3)
+                    self.assertEqual(peer.recv(6, socket.MSG_WAITALL), b"Alice\r")
+                    peer.sendall(b"Welcome\r\n")
+                    self.serial_until(master, b"Welcome\r\n", proc)
+                output = proc.communicate(timeout=5)[0]
+                self.assertEqual(proc.returncode, 0, output)
+
+    @unittest.skipUnless(SEXPOTS and hasattr(os, "openpty"), "requires SEXPOTS and a pseudo-terminal")
+    def test_sexpots_silent(self):
+        master, bbs, proc = self.start_gateway()
+        self.serial_until(master, b"**EMSI_REQA77E\r", proc)
+        with bbs.accept()[0] as peer:
+            peer.sendall(b"Login: ")
+            self.serial_until(master, b"Login: ", proc)
+        output = proc.communicate(timeout=5)[0]
+        self.assertEqual(proc.returncode, 0, output)
+
+    @unittest.skipUnless(SEXPOTS and hasattr(os, "openpty"), "requires SEXPOTS and a pseudo-terminal")
+    def test_sexpots_failed_mail(self):
+        master, bbs, proc = self.start_gateway()
+        self.serial_until(master, b"**EMSI_REQA77E\r", proc)
+        os.write(master, b"\r \r **EM")
+        time.sleep(.05)
+        os.write(master, b"SI_DAT0000FFFF\r")
+        output = proc.communicate(timeout=7)[0]
+        self.assertIn("Call accepted", output)
+        self.assertIn("Answer script failed", output)
+        self.assertFalse(select.select([bbs], [], [], 0)[0])
+        self.assertFalse(list((self.answer / "secure").iterdir()))
+
+    @unittest.skipUnless(SEXPOTS and hasattr(os, "openpty"), "requires SEXPOTS and a pseudo-terminal")
+    def test_sexpots_script_timeout(self):
+        script = self.answer / "ctrl/sleep.js"
+        script.write_text("mswait(1500);\n")
+        master, bbs, proc = self.start_gateway(script, timeout=1)
+        output = proc.communicate(timeout=5)[0]
+        self.assertIn("Answer script failed or timed out", output)
+        self.assertFalse(select.select([bbs], [], [], 0)[0])
+
+    @unittest.skipUnless(SEXPOTS and hasattr(os, "openpty"), "requires SEXPOTS and a pseudo-terminal")
+    def test_sexpots_mail(self):
+        for protocol in ("auto", "yoohoo", "fts1"):
+            with self.subTest(protocol=protocol):
+                master, bbs, proc = self.start_gateway(prompt="Select")
+                payload = bytes(range(256)) * 4
+                (self.caller / "binary.dat").write_bytes(payload)
+                (self.caller / "out/03e70002.flo").write_text("^../binary.dat\n")
+                (self.caller / "ctrl/fts1.ini").write_text(
+                    f"[Mailer]\nTimeout=5\n[node:1:999/2]\nPassword=00123\nProtocol={protocol}\nAllowFreq=false\n")
+                self.serial_until(master, b"**EMSI_REQA77E\r", proc)
+                # Stand in for the phone line between the calling mailer and SEXPOTS.
+                line, caller = socket.socketpair()
+                with line, caller:
+                    command = """
+                        load("fts1/mailer.js");
+                        var cfg = new FTS1Config();
+                        var stream = new FTS1SocketStream(new Socket(true, Number(argv[0])), {timeout:5});
+                        var session = new FTS1Session(stream, cfg, new FTS1BsoBackend(cfg), true);
+                        session.serial = true;
+                        writeln(JSON.stringify(session.run("1:999/2")));
+                    """
+                    client = subprocess.Popen([JSEXEC, "-r", command, str(caller.fileno())],
+                                              pass_fds=(caller.fileno(),), **self.runtime(self.caller))
+                    caller.close()
+                    try:
+                        deadline = time.monotonic() + 18
+                        while time.monotonic() < deadline:
+                            readable = select.select([master, line], [], [], .1)[0]
+                            if line in readable:
+                                data = line.recv(4096)
+                                if not data:
+                                    break
+                                os.write(master, data)
+                            if master in readable:
+                                line.sendall(os.read(master, 4096))
+                            if proc.poll() is not None and not readable:
+                                line.shutdown(socket.SHUT_WR)
+                                break
+                        result = client.communicate(timeout=6)[0]
+                    finally:
+                        if client.poll() is None:
+                            client.kill()
+                            client.communicate()
+                output = proc.communicate(timeout=8)[0]
+                self.assertEqual((client.returncode, proc.returncode), (0, 0), result + output)
+                self.assertIn("Call accepted", output)
+                self.assertNotIn("Answer script failed", output)
+                self.assertEqual(json.loads(result)["mode"], "emsi" if protocol == "auto" else protocol)
+                self.assertFalse(select.select([bbs], [], [], 0)[0])
+                received = self.answer / "secure/binary.dat"
+                self.assertEqual(received.read_bytes(), payload)
+                received.unlink()
+                self.assertFalse(list((self.caller / "out").iterdir()))
+
+    def test_binkit_refused_then_ifc(self):
+        payload = bytes(range(256)) * 8
+        (self.caller / "out/03e70002.out").write_bytes(payload)
+        (self.answer / "out/03e70001.out").write_bytes(payload[::-1])
+        (self.caller / "box").mkdir()
+        (self.caller / "box/file.bin").write_bytes(payload)
+
+        def call(port):
+            with socket.socket() as refused:
+                refused.bind(("127.0.0.1", 0))
+                self.nodelist(f"IBN:{refused.getsockname()[1]},IFC:{port}",
+                              "SessionPwd=00123\nBinkpAllowPlainAuth=true\nOutbox=../box")
+                result = self.run_js(self.caller, "binkit.js")
+                self.assertIn("Connection to 127.0.0.1:", result.stdout)
+                return result
+
+        stats = self.exchange(binkit=call)
+        self.assertIn("info.transport = IFC", stats)
+        self.assertIn("successful_callouts = 1", stats)
+        self.assertIn("sent_files = 2", stats)
+        self.assertIn("received_files = 1", stats)
+        self.assertEqual((self.answer / "secure/file.bin").read_bytes(), payload)
+        for home, expected in ((self.answer, payload), (self.caller, payload[::-1])):
+            packet, = (home / "secure").glob("*.pkt")
+            self.assertEqual(packet.read_bytes(), expected)
+            self.assertFalse(list((home / "out").iterdir()))
+        self.assertFalse(list((self.caller / "box").iterdir()))
+
+    def test_binkit_telnet(self):
+        (self.answer / "ctrl/accept.js").write_text(LISTENER.replace(
+            'load("fts1mailer.js");', 'load("fts1/telnet.js");\n'
+            'client.socket = new FTS1Telnet(client.socket, 5);\nload("fts1mailer.js");'))
+        payload = bytes(range(256)) * 9
+
+        def call(port):
+            with socket.socket() as refused:
+                refused.bind(("127.0.0.1", 0))
+                self.nodelist(f"ITN:{port},IFC:{refused.getsockname()[1]}", "SessionPwd=other")
+                (self.caller / "ctrl/fts1.ini").write_text(
+                    "[node:1:999/2]\nPassword=00123\nProtocol=fts1\nAllowFreq=false\n")
+                result = self.run_js(self.caller, "binkit.js", "-l", "1:999/2")
+                self.assertIn("IFC connection failed", result.stdout)
+                return result
+
+        # A classic session starts with an actual FTN packet.
+        self.assertEqual(self.run_js(self.caller, "-r", PACKET).returncode, 0)
+        (self.caller / "out/03e70002.flo").write_text("^../binary.dat\n")
+        (self.caller / "binary.dat").write_bytes(payload)
+        stats = self.exchange(binkit=call)
+        self.assertIn("info.transport = ITN", stats)
+        self.assertIn("info.protocol = fts1/FTS1", stats)
+        self.assertEqual((self.answer / "secure/binary.dat").read_bytes(), payload)
+        self.assertFalse(list((self.caller / "out").iterdir()))
+
+    @unittest.skipUnless(hasattr(os, "openpty"), "requires a pseudo-terminal")
+    def test_binkit_modem(self):
+        master, slave = os.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        commands = []
+        payload = bytes(range(256)) * 4
+        (self.caller / "binary.dat").write_bytes(payload)
+        (self.caller / "out/03e70002.flo").write_text("^../binary.dat\n")
+        (self.caller / "ctrl/fts1.ini").write_text(
+            f"[Modem]\nEnabled=true\nDevice={os.ttyname(slave)}\nBaud=57600\n"
+            "Init=ATE0V1\nDial=ATDT9,%s\nDialTimeout=5\n[Mailer]\nTimeout=5\n")
+
+        def bridge(port, stop):
+            with socket.create_connection(("127.0.0.1", port)) as peer:
+                line = b""
+                while not stop.is_set():
+                    readers = [master] if len(commands) < 2 else [master, peer]
+                    readable, _, _ = select.select(readers, [], [], .1)
+                    if master in readable:
+                        data = os.read(master, 4096)
+                        if len(commands) < 2:
+                            line += data
+                            if line.endswith(b"\r"):
+                                commands.append(line)
+                                line = b""
+                                os.write(master, b"OK\r\n" if len(commands) == 1 else b"CONNECT 33600\r\n")
+                        else:
+                            peer.sendall(data)
+                    if peer in readable:
+                        data = peer.recv(4096)
+                        if not data:
+                            break
+                        os.write(master, data)
+
+        def call(port):
+            stop = threading.Event()
+            thread = threading.Thread(target=bridge, args=(port, stop))
+            thread.start()
+            try:
+                with socket.socket() as refused:
+                    refused.bind(("127.0.0.1", 0))
+                    self.nodelist(f"IFC:{refused.getsockname()[1]}",
+                                  "FTS1Modem=true\nBinkpAllowPlainAuth=true\nSessionPwd=00123",
+                                  phone="1-555-010-0000")
+                    result = self.run_js(self.caller, "binkit.js", "-l", "1:999/2")
+                    self.assertIn("IFC connection failed", result.stdout)
+                    return result
+            finally:
+                stop.set()
+                thread.join(2)
+
+        stats = self.exchange(binkit=call)
+        self.assertEqual(commands, [b"ATE0V1\r", b"ATDT9,15550100000\r"])
+        self.assertIn("info.transport = modem", stats)
+        self.assertIn("info.protocol = emsi/SLK", stats)
+        self.assertEqual((self.answer / "secure/binary.dat").read_bytes(), payload)
+        self.assertFalse(list((self.caller / "out").iterdir()))
+        self.assertFalse((self.caller / "data/fts1-modem.bsy").exists())
+
+    def test_modem_busy_and_closed_window(self):
+        result = self.run_js(self.caller, "-r", r"""
+            load("fts1/config.js");
+            load("fts1/stream.js");
+            load("fts1/modem.js");
+            var port = {
+                open:function() { this.is_open = true; this.sent = []; return true; },
+                close:function() { this.is_open = false; },
+                send:function(cmd) {
+                    this.sent.push(cmd);
+                    this.response = /^ATD/.test(cmd) ? "BUSY\r" : "OK\r";
+                    return true;
+                },
+                recv:function() {
+                    var next = this.response[0];
+                    this.response = this.response.slice(1);
+                    return next;
+                }
+            };
+            [false, true].forEach(function(open) {
+                var reason = "";
+                try {
+                    new FTS1Modem({device:"mock", hangup:"ATH0"}, "15550100000",
+                        function() { return open; }, port);
+                } catch (error) { reason = error.message; }
+                var expected = open ? "ATZ\rATDT15550100000\rATH0\r" : "ATZ\rATH0\r";
+                if (reason.indexOf(open ? "BUSY" : "window closed") === -1 ||
+                    port.is_open || port.sent.join("") !== expected ||
+                    file_exists(system.data_dir + "fts1-modem.bsy"))
+                    throw new Error("Unexpected modem state " + reason);
+            });
+        """)
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_binkit_public(self):
+        payload = b"nonsecure"
+        (self.caller / "out/03e70002.out").write_bytes(payload)
+
+        def call(port):
+            self.nodelist(f"IFC:{port}")
+            return self.run_js(self.caller, "binkit.js", "-l", "1:999/2")
+
+        self.exchange(unknown=True, binkit=call)
+        received, = (self.answer / "in").glob("*.pkt")
+        self.assertEqual(received.read_bytes(), payload)
+        self.assertFalse(list((self.answer / "secure").iterdir()))
+        self.assertFalse(list((self.caller / "out").iterdir()))
+
+    def test_binkit_rejected(self):
+        packet = self.caller / "out/03e70002.out"
+        packet.write_bytes(b"queued")
+        with socket.socket() as primary, socket.socket() as trap:
+            for listener in (primary, trap):
+                listener.bind(("127.0.0.1", 0))
+                listener.listen()
+            primary.settimeout(5)
+            trap.settimeout(.1)
+            self.nodelist(f"IBN:{primary.getsockname()[1]},IFC:{trap.getsockname()[1]}",
+                          "SessionPwd=private\nBinkpAllowPlainAuth=true")
+            with subprocess.Popen([JSEXEC, "binkit.js", "-l", "1:999/2"],
+                                  **self.runtime(self.caller)) as client:
+                try:
+                    with primary.accept()[0] as peer:
+                        peer.settimeout(5)
+                        self.assertTrue(peer.recv(4096))
+                        error = b"\x07Password mismatch"
+                        peer.sendall(struct.pack(">H", 0x8000 | len(error)) + error)
+                        client.communicate(timeout=5)
+                finally:
+                    if client.poll() is None:
+                        client.kill()
+                self.assertEqual(client.returncode, 0)
+            with self.assertRaises(socket.timeout):
+                trap.accept()
+        self.assertEqual(packet.read_bytes(), b"queued")
+        self.assertFalse(packet.with_suffix(".bsy").exists())
+        self.assertIn("failed_callouts = 1", (self.caller / "data/binkstats.ini").read_text())
+
+    def test_binkit_primary(self):
+        (self.answer / "ctrl/accept.js").write_text(LISTENER.replace("fts1mailer.js", "binkit.js"))
+        with (self.answer / "ctrl/sbbsecho.ini").open("a") as f:
+            f.write("SessionPwd=shared\n")
+        payload = b"BinkP first"
+        (self.caller / "out/03e70002.cut").write_bytes(payload)
+        (self.caller / "out/03e70002.hut").write_bytes(b"hold")
+        (self.caller / "out/03e70002.hlo").write_text("^../hold.dat\n")
+        (self.caller / "hold.dat").write_bytes(b"hold attachment")
+        (self.answer / "out/03e70001.hut").write_bytes(b"pickup")
+
+        def call(port):
+            self.nodelist(f"IBN:{port},IFC:{port}", "SessionPwd=shared")
+            return self.run_js(self.caller, "binkit.js", "-l", "1:999/2")
+
+        stats = self.exchange(binkit=call)
+        self.assertNotIn("info.transport", stats)
+        self.assertIn("successful_callouts = 1", stats)
+        received, = (self.answer / "secure").glob("*.pkt")
+        self.assertEqual(received.read_bytes(), payload)
+        self.assertEqual((self.caller / "hold.dat").read_bytes(), b"hold attachment")
+        self.assertEqual(sorted(p.suffix for p in (self.caller / "out").iterdir()), [".hlo", ".hut"])
+        pickup, = (self.caller / "secure").glob("*.pkt")
+        self.assertEqual(pickup.read_bytes(), b"pickup")
+
+    def test_binkit_legacy_config(self):
+        # A NodeList and even a separate FTS1 config must not change old callouts.
+        with socket.socket() as refused, socket.socket() as trap:
+            refused.bind(("127.0.0.1", 0))
+            port = refused.getsockname()[1]
+            trap.bind(("127.0.0.1", 0))
+            trap.listen()
+            self.nodelist(f"IBN:{port},IFC:{trap.getsockname()[1]}", opt_in=False)
+            ctrl = self.caller / "ctrl"
+            (ctrl / "fts1.ini").write_text("[Mailer]\nTimeout=5\n")
+            nodes = ctrl / "nodes"
+            listing = nodes.read_text().replace("\n\n", "\n")
+            for keyword in ("Down", ""):
+                nodes.write_text(listing.replace("\n,2,", f"\n{keyword},2,"))
+                result = self.run_js(self.caller, "binkit.js", "-l", "1:999/2")
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertIn(f"Connection to 127.0.0.1:{port} failed", result.stdout)
+                self.assertNotIn("FTS1", result.stdout)
+                self.assertFalse(select.select([trap], [], [], 0)[0])
+
+    def test_binkit_call_windows(self):
+        # Use a non-FidoNet domain with no implicit zone mail hour, so the
+        # closed-window cases are independent of the test machine's clock.
+        with socket.socket() as refused:
+            refused.bind(("127.0.0.1", 0))
+            port = refused.getsockname()[1]
+            ctrl = self.caller / "ctrl"
+            self.nodelist(f"IBN:{port},IFC:{port}",
+                          f"BinkpHost=127.0.0.1\nBinkpPort={port}\nBinkpPoll=true\n"
+                          "FTS1Fallback=false\nStatus=Crash\nDirect=true\nOutbox=../box")
+            ini = ctrl / "sbbsecho.ini"
+            ini.write_text(ini.read_text().replace("domain:fidonet", "domain:other"))
+            (self.caller / "box").mkdir()
+            (self.caller / "box/test").write_bytes(b"private")
+            nodes = ctrl / "nodes"
+            listing = nodes.read_text()
+            stats = self.caller / "data/binkstats.ini"
+            for ext, keyword, flags in (("cut", "", "TAA"), ("dlo", "Down", "CM"),
+                                        ("iut", "Hold", "CM"), ("out", "Pvt", "CM"),
+                                        ("flo", "", "CM,LO")):
+                packet = self.caller / f"out/03e70002.{ext}"
+                packet.write_bytes(b"queued")
+                nodes.write_text(listing.replace("\n,2,", f"\n{keyword},2,")
+                                 .replace("CM,INA", flags + ",INA"))
+                for args in (("-p",), ("-l", "1:999/2")):
+                    result = self.run_js(self.caller, "binkit.js", *args)
+                    self.assertEqual(result.returncode, 0, result.stdout)
+                    self.assertNotIn("failed_callouts", stats.read_text(), result.stdout)
+                    self.assertFalse(packet.with_suffix(".bsy").exists())
+                    self.assertEqual(packet.read_bytes(), b"queued")
+                packet.unlink()
+            nodes.write_text(listing.replace("CM,INA", "ICM,INA"))
+            result = self.run_js(self.caller, "binkit.js", "-p")
+            self.assertIn("failed_callouts = 1", stats.read_text(), result.stdout)
+
+    def test_binkit_hold_and_listed_only(self):
+        with socket.socket() as refused:
+            refused.bind(("127.0.0.1", 0))
+            self.nodelist(f"LO,IFC:{refused.getsockname()[1]}")
+            packet = self.caller / "out/03e70002.out"
+            packet.write_bytes(b"held")
+            hold = packet.with_suffix(".hld")
+            hold.write_text(str(int(time.time()) + 600))
+            stats = self.caller / "data/binkstats.ini"
+            for held in (True, False):
+                result = self.run_js(self.caller, "binkit.js", "-l", "1:999/2")
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertNotIn("failed_callouts", stats.read_text())
+                self.assertNotIn("info.transport", stats.read_text())
+                self.assertFalse(packet.with_suffix(".bsy").exists())
+                self.assertEqual(packet.read_bytes(), b"held")
+                if held:
+                    hold.unlink()
+
+    def test_binkit_policy(self):
+        packet = self.caller / "out/03e70002.out"
+        packet.write_bytes(b"queued")
+        with socket.socket() as refused, socket.socket() as trap:
+            refused.bind(("127.0.0.1", 0))
+            trap.bind(("127.0.0.1", 0))
+            trap.listen()
+            trap.settimeout(.1)
+            self.nodelist(f"IBN:{refused.getsockname()[1]},IFC:{trap.getsockname()[1]}",
+                          "SessionPwd=private")
+            result = self.run_js(self.caller, "binkit.js", "-l", "1:999/2")
+            self.assertIn("separate FTS1 password", result.stdout)
+            self.assertFalse(packet.with_suffix(".bsy").exists())
+            busy = packet.with_suffix(".bsy")
+            busy.write_bytes(b"other")
+            self.run_js(self.caller, "binkit.js", "-l", "1:999/2")
+            self.assertEqual(busy.read_bytes(), b"other")
+            with self.assertRaises(socket.timeout):
+                trap.accept()
+        self.assertEqual(packet.read_bytes(), b"queued")
+
+    def reserve_mail(self, home):
+        # Exercise both sides of midnight without changing the host clock.
+        with (home / "ctrl/sbbsecho.ini").open("a") as f:
+            f.write("[FidoNet]\nMailOnlyUTC=00:00-12:00,12:00-00:00\n")
+
+    @unittest.skipUnless(SEXPOTS and hasattr(os, "openpty"), "requires SEXPOTS and a pseudo-terminal")
+    def test_sexpots_mail_hour(self):
+        self.reserve_mail(self.answer)
+        master, bbs, proc = self.start_gateway(prompt="Select")
+        self.serial_until(master, b"**EMSI_REQA77E\r", proc)
+        os.write(master, b"1Alice\r")
+        output = proc.communicate(timeout=5)[0]
+        self.assertEqual(proc.returncode, 0, output)
+        self.assertNotIn("Answer script failed", output)
+        self.assertFalse(select.select([bbs], [], [], 0)[0])
+
+    def test_mail_hour_fallback(self):
+        # Exercise a call with a local schedule but outside the local event.
+        result = self.run_js(self.caller, "-r", PACKET)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        packet = self.caller / "out/03e70002.out"
+        expected = packet.read_bytes()
+
+        def call(port):
+            self.nodelist(f"IFC:{port}")
+            start = (time.gmtime().tm_hour + 2) % 24
+            with (self.caller / "ctrl/sbbsecho.ini").open("a") as f:
+                f.write(f"[FidoNet]\nMailOnlyUTC={start:02}:00-{start:02}:30\n")
+            return self.run_js(self.caller, "binkit.js", "-l", "1:999/2")
+
+        self.exchange(binkit=call, unknown=True)
+        received, = (self.answer / "in").glob("*.pkt")
+        self.assertEqual(received.read_bytes(), expected)
+        self.assertFalse(packet.exists())
+
+    def test_mail_hour_classic(self):
+        self.reserve_mail(self.caller)
+        self.reserve_mail(self.answer)
+        result = self.run_js(self.caller, "-r", PACKET)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        packet = self.caller / "out/03e70002.out"
+        expected = packet.read_bytes()
+        echo = self.caller / "out/03e70002.cut"
+        body = 58 + 34
+        for _ in range(3):
+            body = expected.index(b"\0", body) + 1
+        echo.write_bytes(expected[:-2] + expected[58:body] + b"AREA:TEST\r" + expected[body:])
+        for home, node in ((self.caller, 2), (self.answer, 1)):
+            (home / "echo.mo0").write_bytes(b"bundle")
+            (home / f"out/03e7000{node}.flo").write_text("^../echo.mo0\n")
+        self.exchange("fts1", unknown=True)
+        self.assertEqual((self.answer / "in/MAIL.PKT").read_bytes(), expected)
+        self.assertFalse(packet.exists())
+        self.assertIn(b"AREA:TEST", echo.read_bytes())
+        for home in (self.caller, self.answer):
+            self.assertTrue((home / "echo.mo0").exists())
+            self.assertFalse(list((home / "secure").iterdir()))
+
+    def test_binkit_mail_hour(self):
+        (self.answer / "ctrl/accept.js").write_text(LISTENER.replace("fts1mailer.js", "binkit.js"))
+        with (self.answer / "ctrl/sbbsecho.ini").open("a") as f:
+            f.write("SessionPwd=shared\n")
+        self.reserve_mail(self.answer)
+        hold = self.answer / "out/03e70001.hut"
+        hold.write_bytes(b"opaque pickup")
+        bundle = self.caller / "bundle.mo0"
+        bundle.write_bytes(b"echomail")
+        (self.caller / "out/03e70002.clo").write_text("^../bundle.mo0\n")
+        packet = self.caller / "out/03e70002.out"
+
+        def call(port):
+            self.nodelist(f"IBN:{port}", "SessionPwd=shared")
+            self.reserve_mail(self.caller)
+            result = self.run_js(self.caller, "binkit.js", "-l", "1:999/2")
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertNotIn("callouts =", (self.caller / "data/binkstats.ini").read_text())
+            result = self.run_js(self.caller, "-r", PACKET)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            return self.run_js(self.caller, "binkit.js", "-l", "1:999/2")
+
+        self.exchange(binkit=call)
+        self.assertFalse(packet.exists())
+        received, = (self.answer / "secure").glob("*.pkt")
+        self.assertIn(b"Test message body", received.read_bytes())
+        self.assertEqual(hold.read_bytes(), b"opaque pickup")
+        self.assertEqual(bundle.read_bytes(), b"echomail")
+        self.assertFalse(list((self.caller / "secure").iterdir()))
+
+    def test_spool_configuration(self):
+        config = self.caller / "ctrl/fts1.ini"
+        config.write_text("[Mailer]\n")
+        result = self.run_js(self.caller, "fts1mailer.js", "-P")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        probe = json.loads(result.stdout)
+        self.assertEqual(probe["backend"], "sbbsecho")
+        self.assertEqual(Path(probe["capabilities"]["outbound"]), self.caller / "out")
+        config.write_text("[Mailer]\n[old]\nBackend=unavailable\n")
+        result = self.run_js(self.caller, "fts1mailer.js", "-P")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Only SBBSecho is supported", result.stdout)
+
+    def test_bidirectional(self):
+        payload = bytes(range(256)) * 17 + b"\0"
+        for mode in ("auto", "yoohoo", "fts1"):
+            with self.subTest(mode=mode):
+                for n, home in enumerate((self.caller, self.answer), 1):
+                    (home / "bundle.mo0").write_bytes(payload + bytes([n]))
+                    (home / f"out/03e7000{3-n}.flo").write_bytes(b"^../bundle.mo0\r\n")
+                result = self.exchange(mode)
+                self.assertEqual(result["mode"], "emsi" if mode == "auto" else mode)
+                if mode == "auto":
+                    self.assertEqual(result["protocol"], "TCP")
+                for n, home in enumerate((self.caller, self.answer), 1):
+                    bundle = home / "secure/bundle.mo0"
+                    self.assertEqual(bundle.read_bytes(), payload + bytes([3-n]))
+                    bundle.unlink()
+                    self.assertFalse((home / "bundle.mo0").exists())
+                    self.assertFalse(list((home / "out").iterdir()))
+                    self.assertTrue((home / "data/fidoin.now").exists())
+                    if mode == "fts1":
+                        self.assertEqual((home / "secure/MAIL.PKT").stat().st_size, 60)
+
+    def test_nonsecure_inbound(self):
+        hold = self.answer / "out/03e70001.hut"
+        hold.write_bytes(b"private")
+        self.exchange("fts1", unknown=True)
+        self.assertTrue((self.answer / "in/MAIL.PKT").exists())
+        self.assertEqual(hold.read_bytes(), b"private")
+        self.assertFalse(list((self.answer / "secure").iterdir()))
+        self.assertFalse(list((self.caller / "secure").iterdir()))
+
+    def test_zone_and_point(self):
+        # Use the same address parser and domain mapping as BinkIT.
+        config = self.caller / "ctrl/fts1.ini"
+        config.write_text("[Mailer]\n")
+        with (self.caller / "ctrl/sbbsecho.ini").open("a") as f:
+            f.write("[domain:other]\nZones=42\nOutboundRoot=../other\n")
+        result = self.run_js(self.caller, "-r", """
+            load("fidocfg.js");
+            load("fts1/config.js");
+            load("fts1/bso.js");
+            var bso = new FTS1BsoBackend(new FTS1Config());
+            writeln(bso.prefix("42:1234/10.12@other"));
+        """)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(result.stdout.strip(), str(self.caller / "other.02a/04d2000a.pnt/0000000c."))
+
+    def test_packet(self):
+        self.reserve_mail(self.caller)
+        self.reserve_mail(self.answer)
+        packet = self.caller / "out/03e70002.out"
+        if SBBSECHO:
+            # fmsghdr_t from src/sbbs3/fidodefs.h, locally authored NetMail.
+            header = struct.pack("<36s36s72s20s13H", b"Mailer", b"Sysop", b"Loopback",
+                                 b"01 Jan 26  00:00:00", 0, 2, 1, 0, 999, 999,
+                                 1, 1, 0, 0, 0, 0x100, 0)
+            (self.caller / "netmail/1.msg").write_bytes(header + b"Test message body\r\0")
+            result = subprocess.run([SBBSECHO, "-pncemt"], timeout=30, **self.runtime(self.caller))
+        else:
+            result = self.run_js(self.caller, "-r", PACKET)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertTrue(packet.is_file(), result.stdout)
+        expected = packet.read_bytes()
+        self.exchange()
+        self.assertFalse(packet.exists())
+        received, = (self.answer / "secure").glob("*.pkt")
+        self.assertEqual(received.read_bytes(), expected)
+        if SBBSECHO:
+            # Unpack to .msg without importing into a real user's mailbox.
+            result = subprocess.run([SBBSECHO, "-ncemtq"], timeout=30, **self.runtime(self.answer))
+            self.assertEqual(result.returncode, 0, result.stdout)
+            msg, = (self.answer / "netmail").glob("*.msg")
+            self.assertIn(b"Test message body", msg.read_bytes())
+
+    def test_queue_actions(self):
+        home = self.caller
+        flow = home / "out/03e70002.flo"
+        flow.write_bytes(b"#../trunc\r\n@../keep\r\n../absent\r\n")
+        (home / "trunc").write_bytes(b"truncate me")
+        (home / "keep").write_bytes(b"keep me")
+        (self.answer / "secure/keep").write_bytes(b"original")
+        hold = home / "out/03e70002.hlo"
+        hold.write_text("^../keep\n")
+        self.exchange()
+        self.assertEqual((home / "trunc").stat().st_size, 0)
+        self.assertEqual((home / "keep").read_bytes(), b"keep me")
+        self.assertEqual((self.answer / "secure/keep").read_bytes(), b"original")
+        self.assertEqual((self.answer / "secure/1-keep").read_bytes(), b"keep me")
+        self.assertEqual(flow.read_bytes(), b"~../trunc\r\n~../keep\r\n../absent\r\n")
+        self.assertTrue(hold.exists())
+
+    def test_refused(self):
+        packet = self.caller / "out/03e70002.out"
+        packet.write_bytes(b"queued")
+        self.exchange(password="123", success=False)
+        self.assertEqual(packet.read_bytes(), b"queued")
+        busy = packet.with_suffix(".bsy")
+        busy.write_bytes(b"another mailer")
+        self.exchange(success=False)
+        self.assertEqual(busy.read_bytes(), b"another mailer")
+        self.assertEqual(packet.read_bytes(), b"queued")
+        self.assertFalse(list((self.answer / "secure").iterdir()))
+
+    def test_partial_batch(self):
+        # The first file is committed before the second transfer fails.
+        flow = self.caller / "out/03e70002.flo"
+        flow.write_bytes(b"^../first\n^../reserved.part\n")
+        (self.caller / "first").write_bytes(b"accepted")
+        (self.caller / "reserved.part").write_bytes(b"retry")
+        self.exchange(success=False)
+        self.assertEqual((self.answer / "secure/first").read_bytes(), b"accepted")
+        self.assertFalse((self.caller / "first").exists())
+        self.assertEqual((self.caller / "reserved.part").read_bytes(), b"retry")
+        self.assertEqual(flow.read_bytes(), b"~../first\n^../reserved.part\n")
+        self.assertFalse(flow.with_suffix(".bsy").exists())
+
+    def test_failed_receive(self):
+        packet = self.caller / "out/03e70002.out"
+        packet.write_bytes(b"queued")
+        secure = self.answer / "secure"
+        secure.rmdir()
+        secure.touch()
+        self.exchange(success=False)
+        self.assertEqual(packet.read_bytes(), b"queued")
+        self.assertFalse(packet.with_suffix(".bsy").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

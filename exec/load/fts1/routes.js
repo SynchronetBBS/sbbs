@@ -1,0 +1,113 @@
+/* FidoNet nodelist operating conditions, mail periods and transport flags. */
+// Dedicated periods apply even to continuously available systems.
+function fts1MailPeriod(entry, now)
+{
+	now = now || new Date();
+	var minute = now.getUTCHours() * 60 + now.getUTCMinutes();
+	function mailHour(hour) {
+		// The #02 and #18 designators have special start times.
+		var start = hour === 2 ? 150 : hour === 18 ? 1020 : hour * 60;
+		return minute >= start && minute < start + 60;
+	}
+	var addr = FIDO.parse_addr(entry.addr);
+	if (addr.domain === "fidonet" && mailHour({1:9, 2:2, 3:18, 4:8}[addr.zone]))
+		return true;
+	return Object.keys(entry.flags).some(function(flag) {
+		if (!/^([#!]([01]\d|2[0-3]))+$/.test(flag)) return false;
+		for (var i = 1; i < flag.length; i += 3)
+			if (mailHour(Number(flag.substr(i, 2)))) return true;
+		return false;
+	});
+}
+
+function fts1Available(entry, internet, now)
+{
+	if (!entry || entry.down || entry.hold || entry.private) return false;
+	var flags = entry.flags;
+	if (flags.CM || (internet && flags.ICM)) return true;
+	now = now || new Date();
+	if (fts1MailPeriod(entry, now)) return true;
+	var minute = now.getUTCHours() * 60 + now.getUTCMinutes();
+	function halfHour(c) {
+		return (c.toUpperCase().charCodeAt(0) - 65) * 60 +
+		    (c === c.toLowerCase() ? 30 : 0);
+	}
+	return Object.keys(flags).some(function(flag) {
+		var m = /^U?T([A-Xa-x])([A-Xa-x])$/.exec(flag);
+		if (!m || /^U?(TCP|TEL|TLS)$/.test(flag)) return false;
+		var start = halfHour(m[1]), end = halfHour(m[2]);
+		return start > end ? minute >= start || minute < end :
+		    minute >= start && minute < end;
+	});
+}
+
+function fts1Phone(number)
+{
+	// Never pass nodelist punctuation, modem commands or encoded IPs to ATD.
+	if (!/^[1-9]\d*(-\d+)*$/.test(number)) return null;
+	var digits = number.replace(/-/g, "");
+	return digits.length >= 7 && digits.length <= 15 ? digits : null;
+}
+
+function fts1InternetRoutes(entry)
+{
+	var routes = [], seen = {};
+	var encoded = /^000-(\d+)-(\d+)-(\d+)-(\d+)$/.exec(entry.phone);
+	// Some lists use IEM for an email address. It must not mask a
+	// usable hostname in the system name field.
+	var legacy = validHost(entry.flags.IEM) ? entry.flags.IEM : entry.name;
+	if (encoded) legacy = encoded.slice(1).map(Number).join(".");
+	// Some lists put one or more INA flags after the protocol flags.
+	// Consecutive INA values supply alternative addresses for that group.
+	function addresses(index) {
+		var names = [];
+		while (index < entry.flagList.length && /^INA:/.test(entry.flagList[index]))
+			names.push(entry.flagList[index++].slice(4));
+		return names;
+	}
+	var first = 0;
+	while (first < entry.flagList.length && !/^INA:/.test(entry.flagList[first])) first++;
+	var hosts = first === entry.flagList.length ? [legacy] : addresses(first);
+	function validHost(name) {
+		if (typeof name !== "string" || name.length > 253) return false;
+		if (/^[0-9.]+$/.test(name))
+			return name.split(".").length === 4 && name.split(".").every(function(part) {
+				return /^(0|[1-9]\d{0,2})$/.test(part) && Number(part) < 256;
+			});
+		return /^([a-z0-9][a-z0-9-]*\.)+[a-z0-9][a-z0-9-]*\.?$/i.test(name)
+		    || /^\[[a-f0-9:]*:[a-f0-9:]+\]$/i.test(name);
+	}
+	// A protocol flag can supply just a port, or its own host[:port].
+	entry.flagList.forEach(function(flag, index) {
+		var match = /^([^:]+)(?::(.+))?$/.exec(flag);
+		if (!match) return;
+		var type = match[1], value = match[2];
+		if (type === "INA") {
+			if (!index || !/^INA:/.test(entry.flagList[index - 1])) hosts = addresses(index);
+			return;
+		}
+		if (type === "TEL" || type === "TELNET") type = "ITN";
+		if (type !== "IFC" && type !== "ITN") return;
+		var names = hosts, port = type === "IFC" ? 60179 : 23;
+		if (value) {
+			if (/^\d+$/.test(value)) port = Number(value);
+			else {
+				var parts = /^(\[[^\]]+\]|[^:]+)(?::(\d+))?$/.exec(value);
+				if (!parts) return;
+				names = [parts[1]];
+				if (parts[2]) port = Number(parts[2]);
+			}
+		}
+		if (port < 1 || port > 65535) return;
+		names.forEach(function(name) {
+			if (!validHost(name)) return;
+			name = name.replace(/^\[|\]$/g, "");
+			var key = type + ":" + name + ":" + port;
+			if (seen[key]) return;
+			seen[key] = true;
+			routes.push({type:type, host:name, port:port});
+		});
+	});
+	return routes.filter(function(r) { return r.type === "IFC"; })
+	    .concat(routes.filter(function(r) { return r.type === "ITN"; }));
+}

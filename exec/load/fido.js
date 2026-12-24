@@ -13,6 +13,7 @@ require('fido_syscfg.js', 'FTNDomains');
  * 		These are type and value checked when assigned and throw an
  * 		exception when illegal.
  *
+ * 		nodelist_entry - exact match in the configured domain nodelist, if any
  * 		inet_host	- Internet hostname at the binkp.net domain or listed
  * 					  in nodelist.
  * 		str			- Address as a string in the most possible dimensions
@@ -31,11 +32,12 @@ require('fido_syscfg.js', 'FTNDomains');
  * FIDO.parse_flo_file_path(path, default_zone, domain)
  * 		Parses a flo filename and path into the returned FIDO.Addr object.
  *
- * FIDO.parse_nodelist(path, warn[, domain])
+ * FIDO.parse_nodelist(path, warn[, domain[, routing]])
  * 		Parses a nodelist and returns an object with an entries object in
  * 		it containing all the nodelist entries (4D address is the key
  * 		unless domain is specified in which case 5D address is the key).
  * 		If warn is true, will warn on "illegal" values (per FTS-0005).
+ * 		Routing mode preserves flag order and continues across blank lines.
  *
  * FIDO.distance_sort(array, anchor)
  *		Sorts an array of addresses by increasing distance from anchor.
@@ -218,7 +220,7 @@ var FIDO = {
 		this.hub = hub.str;
 		this.private = this.hold = this.down = false;
 	},
-	parse_nodelist:function(filename, warn, domain)
+	parse_nodelist:function(filename, warn, domain, routing)
 	{
 		var f = new File(filename);
 		var ret = {};
@@ -233,8 +235,10 @@ var FIDO = {
 
 		// Validate first line...
 		var line = f.readln(2048);
-		if (line == undefined)
+		if (line == undefined) {
+			f.close();
 			throw new Error("Unable to read first line in '"+f.name+"'");
+		}
 		var m;
 		if ((m=line.match(/^;A (.*) Nodelist for (.*) -- Day number ([0-9]+) : ([0-9]{5})$/)) !== null) {
 			ret.domain = m[1];
@@ -251,8 +255,8 @@ var FIDO = {
 		else
 			f.rewind();
 
-		var hub = new FIDO.Addr('0:0/0');
-		var node = new FIDO.Addr('0:0/0');
+		var hub = new FIDO.Addr(0, 0, 0);
+		var node = new FIDO.Addr(0, 0, 0);
 		var fields;
 		var lineno = 0;
 		var entry;
@@ -262,18 +266,21 @@ var FIDO = {
 		node.domain = domain;
 		ret.entries = {};
 
-		while ((line = f.readln(2048))) {
+		while ((line = f.readln(2048)) != null) {
 			lineno++;
-			if (line[0] === ';')
+			if (!line && !routing) break;
+			if (!line || line[0] === ';')
 				continue;
 			fields = line.split(/,/);
+			if (fields.length < 7 || !/^\d+$/.test(fields[1]) || Number(fields[1]) > 65535)
+				continue;
 			switch(fields[0]) {
 				case 'Zone':
 					node.zone = parseInt(fields[1], 10);
-					node.net = 0;
+					node.net = routing ? node.zone : 0;
 					node.node = 0;
 					hub.zone = node.zone;
-					hub.net = 0;
+					hub.net = node.net;
 					hub.node = 0;
 					break;
 				case 'Region':
@@ -342,6 +349,7 @@ var FIDO = {
 				}
 			}
 			flags = fields.slice(7);
+			if (routing) entry.flagList = flags.slice(); // Preserve repeated INA and protocol flags.
 			entry.flags = {};
 			while(flags.length > 0) {
 				flag = flags.shift();
@@ -358,8 +366,11 @@ var FIDO = {
 					value = true;
 				entry.flags[flag] = value;
 			}
+			if (routing && entry.flags.IBN === undefined && entry.flags.BND !== undefined)
+				entry.flags.IBN = entry.flags.BND;
 			ret.entries[entry.addr] = entry;
 		}
+		f.close();
 		return ret;
 	},
 	PackedMessage:function(packet, offset)
@@ -495,10 +506,28 @@ Object.defineProperties(FIDO.Addr.prototype, {
 			return ret;
 		}
 	},
+	'nodelist_entry': {
+		get: function() {
+			var domains = FIDO.FTNDomains;
+			var name = domains.nodeListFN[this.domain];
+			if (!name) return undefined;
+			// Keep expanded routing records separate from legacy BinkP lookups.
+			if (!domains.routingList) domains.routingList = {};
+			if (domains.routingList[this.domain] === undefined) {
+				try {
+					domains.routingList[this.domain] = FIDO.parse_nodelist(name, false, this.domain, true);
+				}
+				catch (e) {
+					log(LOG_WARNING, "Cannot read nodelist " + name + ": " + e);
+					domains.routingList[this.domain] = null;
+				}
+			}
+			var list = domains.routingList[this.domain];
+			return list ? list.entries[this.str] : undefined;
+		}
+	},
 	'inet_host': {
 		get: function() {
-			var ret = '';
-
 			// TODO: Use default zone from system.fido_addr_list[0]?
 			if (this.zone === undefined)
 				throw new Error('zone is undefined');
@@ -513,12 +542,13 @@ Object.defineProperties(FIDO.Addr.prototype, {
 				}
 				if (FIDO.FTNDomains.nodeList[this.domain].entries[this.str] !== undefined) {
 					// TODO: Maybe support non-IBN stuff as well...
-					ret = FIDO.FTNDomains.nodeList[this.domain].entries[this.str].binkp_host;
-					if (ret !== undefined)
-						return ret;
+					var host = FIDO.FTNDomains.nodeList[this.domain].entries[this.str].binkp_host;
+					if (host !== undefined)
+						return host;
 				}
 			}
 
+			var ret = '';
 			if (this.point !== undefined)
 				ret += format("p%d.", this.point);
 			ret += format("f%d.n%d.z%d.%s", this.node, this.net, this.zone, FIDO.FTNDomains.domainDNSMap[this.domain] === undefined ? '.example.com' : FIDO.FTNDomains.domainDNSMap[this.domain]);
@@ -589,9 +619,7 @@ Object.defineProperties(FIDO.Node.prototype, {
 			if (this.flags.IBN !== true) {
 				// Address or port number included here...
 				if (this.flags.IBN.search(/^[0-9]+$/) == -1) {
-					if (this.flags.IBN.indexOf(':' !== -1))
-						return this.flags.IBN.replace(/:.*$/,'');
-					return this.flags.IBN.replace(/\.$/,'');
+					return this.flags.IBN.replace(/:.*$/,'');
 				}
 			}
 			for (i in iflags) {

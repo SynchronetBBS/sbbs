@@ -24,6 +24,8 @@
 #include <stdio.h>
 #if defined(__unix__)
 #include <signal.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #endif
 
 /* xpdev lib */
@@ -55,6 +57,17 @@
 /* global vars */
 BOOL       daemonize = FALSE;
 BOOL       cls = FALSE;
+static bool answer_enabled;
+static char answer_program[INI_MAX_VALUE_LEN + 1];
+static char answer_script[INI_MAX_VALUE_LEN + 1];
+static int answer_timeout = 20;
+
+struct typeahead {
+	BYTE bytes[4096];
+	size_t pos;
+	size_t length;
+};
+
 char       prompt[INI_MAX_VALUE_LEN + 1];
 int        prompt_timeout = 60; // seconds
 char       termtype[INI_MAX_VALUE_LEN + 1]   = NAME;
@@ -1130,10 +1143,13 @@ BOOL wait_for_call(COM_HANDLE com_handle)
 				lprintf(LOG_INFO, "Modem Message: %s", p);
 				if (mdm_ring[0] && strcmp(p, mdm_ring) == 0)
 					mqtt_ring();
-				if (strncmp(p, "CONNECT ", 8) == 0) {
-					long rate = atoi(p + 8);
+				if (strncmp(p, "CONNECT ", 8) == 0 || (answer_enabled && strcmp(p, "CONNECT") == 0)) {
+					long rate = atoi(p + 7);
 					if (rate)
 						SAFEPRINTF2(termspeed, "%ld,%ld", rate, rate);
+					// Once connected, the next bytes may already be caller data.
+					if (answer_enabled && carrier_detect(com_handle))
+						break;
 				}
 				else if (strncmp(p, "NMBR", 4) == 0 || strncmp(p, "MESG", 4) == 0) {
 					p += 4;
@@ -1271,6 +1287,15 @@ void sendbuf(SOCKET sock, void* buf, int len)
 
 /****************************************************************************/
 /****************************************************************************/
+static bool next_byte(struct typeahead* input, BYTE* ch)
+{
+	if (input != NULL && input->pos < input->length) {
+		*ch = input->bytes[input->pos++];
+		return true;
+	}
+	return comReadByte(com_handle, ch);
+}
+
 void input_thread(void* arg)
 {
 	char dbg[32];
@@ -1280,7 +1305,7 @@ void input_thread(void* arg)
 
 	lprintf(LOG_DEBUG, "Input thread started");
 	while (!call_terminated) {
-		bool result = comReadByte(com_handle, &ch);
+		bool result = next_byte(arg, &ch);
 		if (telnet && telnet_local_option[TELNET_BINARY_TX] != TELNET_WILL && last_ch == '\r'
 		    && (result == false || ch != '\n')) {
 			sendbuf(sock, &nl, sizeof nl);
@@ -1290,7 +1315,7 @@ void input_thread(void* arg)
 			YIELD();
 			continue;
 		}
-		if (com_byte_size < 8)
+		if (arg != NULL && com_byte_size < 8)
 			ch &= (1 << com_byte_size) - 1;
 		if (com_debug)
 			lprintf(LOG_DEBUG, "Received char from COM port (%s): %s", com_dev, chr(ch, dbg, sizeof(dbg)));
@@ -1573,7 +1598,7 @@ BYTE* telnet_interpret(BYTE* inbuf, int inlen, BYTE* outbuf, int *outlen)
 	return outbuf;
 }
 
-void debug_log_com_write(BYTE* buf, int len)
+void debug_log_com_write(const BYTE* buf, int len)
 {
 	int i;
 
@@ -1586,14 +1611,42 @@ void debug_log_com_write(BYTE* buf, int len)
 
 /****************************************************************************/
 /****************************************************************************/
-BOOL handle_call(void)
+static bool write_serial(const BYTE* buf, int len)
+{
+	uint64_t deadline = xp_timer64() + 30000;
+	while (len > 0 && !terminated) {
+		int wr = comWriteBuf(com_handle, buf, len);
+		if (wr > 0) {
+			if (com_debug)
+				debug_log_com_write(buf, wr);
+			bytes_sent += wr;
+			buf += wr;
+			len -= wr;
+			continue;
+		}
+#ifdef __unix__
+		if (wr < 0 && errno != EAGAIN && errno != EINTR)
+			break;
+#else
+		if (wr < 0)
+			break;
+#endif
+		if (xp_timer64() >= deadline || !carrier_detect(com_handle))
+			break;
+		SLEEP(1);
+	}
+	if (len)
+		lprintf(LOG_WARNING, "Serial write stopped with %d bytes pending", len);
+	return len == 0;
+}
+
+static BOOL handle_call(struct typeahead* input)
 {
 	BYTE                buf[10000];
 	BYTE                telnet_buf[sizeof(buf)];
 	BYTE*               p;
 	int                 result;
 	int                 rd;
-	int                 wr;
 	fd_set              socket_set;
 	struct      timeval tv = {0, 0};
 
@@ -1610,7 +1663,7 @@ BOOL handle_call(void)
 		send_telnet_cmd(TELNET_WILL, TELNET_SEND_LOCATION);
 
 	input_thread_terminated = FALSE;
-	_beginthread(input_thread, 0, NULL);
+	_beginthread(input_thread, 0, input);
 
 	while (!terminated) {
 
@@ -1663,16 +1716,24 @@ BOOL handle_call(void)
 		else
 			p = buf;
 
-		if ((wr = comWriteBuf(com_handle, p, rd)) == COM_ERROR)
-			lprintf(LOG_WARNING, "%s Error sending %d bytes to COM port", __FUNCTION__, rd);
-		else {
-			if (com_debug)
-				debug_log_com_write(p, wr);
-			bytes_sent += wr;
+		if (input == NULL) {
+			if (!write_serial(p, rd))
+				break;
+		} else {
+			int wr = comWriteBuf(com_handle, p, rd);
+			if (wr == COM_ERROR)
+				lprintf(LOG_WARNING, "%s Error sending %d bytes to COM port", __FUNCTION__, rd);
+			else {
+				if (com_debug)
+					debug_log_com_write(p, wr);
+				bytes_sent += wr;
+			}
 		}
 	}
 
 	call_terminated = TRUE;   /* terminate input_thread() */
+	if (input == NULL)
+		shutdown(sock, SHUT_RDWR);  /* release a blocked write to the script */
 	while (!input_thread_terminated) {
 		YIELD();
 	}
@@ -1685,6 +1746,170 @@ BOOL handle_call(void)
 
 /****************************************************************************/
 /****************************************************************************/
+/* Answer scripts inherit two connected sockets. The data socket carries
+ * unmodified octets in both directions. A separate decision byte keeps the
+ * control protocol out of the data stream, even during a binary transfer. */
+#ifdef _WIN32
+typedef HANDLE answer_child_t;
+#define ANSWER_DOMAIN AF_INET
+#else
+typedef pid_t answer_child_t;
+#define ANSWER_DOMAIN AF_UNIX
+#endif
+
+static bool start_answer(SOCKET data, SOCKET control, answer_child_t* child)
+{
+#ifdef _WIN32
+	STARTUPINFOEXA si = {0};
+	PROCESS_INFORMATION pi;
+	HANDLE handles[] = {(HANDLE)data, (HANDLE)control};
+	SIZE_T size = 0;
+	char cmd[2 * INI_MAX_VALUE_LEN + 128];
+	/* JSexec's Socket(true, descriptor) takes an unsigned 32-bit value. */
+	if (data > UINT32_MAX || control > UINT32_MAX)
+		return false;
+	SAFEPRINTF4(cmd, "\"%s\" \"%s\" %u %u", answer_program, answer_script,
+	    (unsigned)data, (unsigned)control);
+	si.StartupInfo.cb = sizeof si;
+	InitializeProcThreadAttributeList(NULL, 1, 0, &size);
+	si.lpAttributeList = malloc(size);
+	if (si.lpAttributeList == NULL)
+		return false;
+	if (!InitializeProcThreadAttributeList(si.lpAttributeList, 1, 0, &size)) {
+		free(si.lpAttributeList);
+		return false;
+	}
+	bool ok = SetHandleInformation(handles[0], HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT)
+	    && SetHandleInformation(handles[1], HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT)
+	    && UpdateProcThreadAttribute(si.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+	        handles, sizeof handles, NULL, NULL)
+	    && CreateProcessA(answer_program, cmd, NULL, NULL, TRUE,
+	        EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW, NULL, NULL, &si.StartupInfo, &pi);
+	DeleteProcThreadAttributeList(si.lpAttributeList);
+	free(si.lpAttributeList);
+	if (!ok)
+		return false;
+	CloseHandle(pi.hThread);
+	*child = pi.hProcess;
+#else
+	/* Keep the modem, listeners, and parent ends of both pairs private.
+	 * Map the two child descriptors to known numbers before exec. */
+	if (data < 3 || control <= data)
+		return false;
+#if !defined(__FreeBSD__) && !defined(__OpenBSD__)
+	long maxfd = sysconf(_SC_OPEN_MAX);
+	if (maxfd < 0)
+		return false;
+#endif
+	*child = fork();
+	if (*child < 0)
+		return false;
+	if (*child == 0) {
+		if (dup2(data, 3) < 0 || dup2(control, 4) < 0)
+			_exit(127);
+#if defined(__FreeBSD__) || defined(__OpenBSD__)
+		closefrom(5);
+#else
+		for (int fd = 5; fd < maxfd; fd++)
+			close(fd);
+#endif
+		execl(answer_program, answer_program, answer_script, "3", "4", (char*)NULL);
+		_exit(127);
+	}
+#endif
+	return true;
+}
+
+/* Allow the script to finish its spool updates after losing carrier, but
+ * don't leave a wedged process holding up the line indefinitely. */
+static bool finish_answer(answer_child_t child)
+{
+#ifdef _WIN32
+	DWORD status;
+	if (WaitForSingleObject(child, 5000) != WAIT_OBJECT_0) {
+		TerminateProcess(child, 1);
+		WaitForSingleObject(child, 1000);
+	}
+	bool ok = GetExitCodeProcess(child, &status) && status == 0;
+	CloseHandle(child);
+	return ok;
+#else
+	int status;
+	uint64_t deadline = xp_timer64() + 5000;
+	do {
+		pid_t pid = waitpid(child, &status, WNOHANG);
+		if (pid == child)
+			return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+		if (pid < 0 && errno != EINTR)
+			return false;
+		SLEEP(10);
+	} while (xp_timer64() < deadline);
+	kill(child, SIGKILL);
+	while (waitpid(child, NULL, 0) < 0 && errno == EINTR)
+		;
+	return false;
+#endif
+}
+
+/* Return 'B' for the BBS, 'A' for a call handled by the script, or 'H'
+ * to hang up. Never present a BBS prompt after a script takes a call. */
+static char run_answer(struct typeahead* input)
+{
+	SOCKET data[2], control[2];
+	answer_child_t child;
+	char decision = 0;
+	if (socketpair(ANSWER_DOMAIN, SOCK_STREAM, 0, data) != 0)
+		return 0;
+	if (socketpair(ANSWER_DOMAIN, SOCK_STREAM, 0, control) != 0) {
+		closesocket(data[0]);
+		closesocket(data[1]);
+		return 0;
+	}
+	bool started = start_answer(data[1], control[1], &child);
+	/* Do not shutdown the inherited ends. */
+	closesocket(data[1]);
+	closesocket(control[1]);
+	sock = data[0];
+	if (started) {
+		uint64_t deadline = xp_timer64() + answer_timeout * 1000;
+		while (!terminated && carrier_detect(com_handle) && xp_timer64() < deadline) {
+			if (socket_readable(control[0], 0)) {
+				if (recv(control[0], &decision, 1, 0) != 1)
+					decision = 0;
+				break;
+			}
+			if (socket_readable(sock, 0)) {
+				BYTE buf[256];
+				int len = recv(sock, (char*)buf, sizeof buf, 0);
+				if (len < 1 || !write_serial(buf, len))
+					break;
+			}
+			BYTE ch;
+			if (input->length < sizeof input->bytes && socket_writable(sock, 0)
+			    && comReadByte(com_handle, &ch)) {
+				input->bytes[input->length++] = ch;
+				if (sendsocket(sock, &ch, 1) != 1)
+					break;
+			} else
+				SLEEP(1);
+		}
+		if (decision == 'A') {
+			lprintf(LOG_INFO, "Call accepted by %s", answer_script);
+			bool saved_telnet = telnet;
+			telnet = FALSE;
+			handle_call(NULL);
+			telnet = saved_telnet;
+		}
+	}
+	closesocket(control[0]);
+	close_socket(&sock);
+	if (!started || !finish_answer(child) || (decision != 'A' && decision != 'B' && decision != 'H')) {
+		lprintf(LOG_ERR, "Answer script failed or timed out: %s", answer_script);
+		return 0;
+	}
+	return decision;
+}
+
 BOOL hangup_call(COM_HANDLE com_handle)
 {
 	time_t start;
@@ -1798,6 +2023,12 @@ void parse_ini_file(const char* ini_fname)
 
 	if (iniGetBool(ini, ROOT_SECTION, "Debug", FALSE))
 		log_level = LOG_DEBUG;
+
+	/* Optional pre-banner script. Both paths are local configuration. */
+	answer_enabled = iniGetBool(ini, "Answer", "Enabled", FALSE);
+	iniGetExistingString(ini, "Answer", "Program", "", answer_program);
+	iniGetExistingString(ini, "Answer", "Script", "", answer_script);
+	answer_timeout = iniGetInteger(ini, "Answer", "Timeout", answer_timeout);
 
 	/* [COM] Section */
 	parse_com_section("COM");
@@ -1940,6 +2171,12 @@ service_loop(int argc, char** argv)
 		}
 	}
 
+	if (answer_enabled && (!answer_script[0] || !answer_program[0] || answer_timeout < 1 || answer_timeout > 600
+	    || strchr(answer_program, '"') || strchr(answer_script, '"'))) {
+		lprintf(LOG_ERR, "[Answer] requires unquoted Program and Script paths and Timeout of 1..600 seconds");
+		exit(EXIT_FAILURE);
+	}
+
 #if defined(_WIN32)
 	/* Convert "1" to "COM1" for Windows */
 	{
@@ -2023,6 +2260,14 @@ service_loop(int argc, char** argv)
 		calls_before = total_calls;
 		mqtt_state("connected");
 		mqtt_caller();
+		struct typeahead input = {0};
+		if (answer_enabled) {
+			char decision = run_answer(&input);
+			if (decision == 'A')
+				total_calls++;
+			if (decision != 'B' || terminated || !carrier_detect(com_handle))
+				goto call_done;
+		}
 		if (cls)
 			comWriteByte(com_handle, FF);
 		comWriteByte(com_handle, '\r');
@@ -2041,7 +2286,8 @@ service_loop(int argc, char** argv)
 			parse_tcp_section("TCP");
 			comWriteString(com_handle, prompt);
 			char ch;
-			if (comReadBuf(com_handle, &ch, sizeof(ch), NULL, ptimeout)) {
+			if (input.pos < input.length ? next_byte(&input, (BYTE*)&ch)
+			    : comReadBuf(com_handle, &ch, sizeof(ch), NULL, ptimeout)) {
 				if (IS_CONTROL(ch))
 					lprintf(LOG_WARNING, "Received a control character (%d) in response to prompt", ch);
 				else {
@@ -2058,11 +2304,12 @@ service_loop(int argc, char** argv)
 		if ((sock = connect_socket(host, port)) == INVALID_SOCKET) {
 			comWriteString(com_handle, "\7\r\n!ERROR connecting to TCP port\r\n");
 		} else {
-			handle_call();
+			handle_call(&input);
 			close_socket(&sock);
 			total_calls++;
 			lprintf(LOG_INFO, "Call completed (%lu total)", total_calls);
 		}
+call_done:
 		if (com_hangup && !hangup_call(com_handle))
 			break;
 		mqtt_call_done(call_start, total_calls != calls_before);
