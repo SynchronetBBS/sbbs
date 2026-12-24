@@ -27,7 +27,7 @@
   <Target Name="BuildDModem" BeforeTargets="ClCompile">
     <Error Condition="'$(CRYPTO_BACKEND)' == 'none'" Text="Set OpenSSLRoot or BotanRoot to an x86 SDK for D-Modem." />
     <Exec Command="&quot;$(CMakeExe)&quot; -S &quot;$(MSBuildProjectDirectory)\..\..\3rdp\build\dmodem&quot; -B &quot;$(DModemBuild)&quot; -G &quot;Visual Studio 17 2022&quot; -A $(Platform) -T $(PlatformToolset) -DCRYPTO_BACKEND=$(CRYPTO_BACKEND) -UBotan_DIR -DBotan_ROOT=&quot;$(BotanRoot)&quot; -DOPENSSL_ROOT_DIR=&quot;$(OpenSSLRoot)&quot; -DCMAKE_MSVC_RUNTIME_LIBRARY=$(DModemRuntime)" />
-    <Exec Command="&quot;$(CMakeExe)&quot; --build &quot;$(DModemBuild)&quot; --config $(Configuration) --target dmodem_embed" />
+    <Exec Command="&quot;$(CMakeExe)&quot; --build &quot;$(DModemBuild)&quot; --config $(Configuration)" />
   </Target>
   <Target Name="StageDModemRuntime" AfterTargets="Build">
     <ReadLinesFromFile File="$(DModemBuild)\botan-linkage.txt" Condition="'$(CRYPTO_BACKEND)' == 'Botan'">

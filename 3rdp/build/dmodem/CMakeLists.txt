@@ -60,6 +60,12 @@ set(DMODEM_DPBX OFF)
 set(DMODEM_ASTERISK OFF)
 set(DMODEM_FREESWITCH OFF)
 add_subdirectory("${src}/dmodem" modem EXCLUDE_FROM_ALL)
+
+# Visual Studio omits EXCLUDE_FROM_ALL subprojects from the parent solution
+# unless a top-level target depends on them. Pull in only the embedded modem.
+add_custom_target(sexpots_dmodem ALL)
+add_dependencies(sexpots_dmodem dmodem_embed)
+
 if(CRYPTO_BACKEND STREQUAL "Botan")
     # libre includes botan/ffi.h directly. Its MSVC fallback assumes DLL
     # imports unless BOTAN_DLL is defined. Follow the target libre uses,
