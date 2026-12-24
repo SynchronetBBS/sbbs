@@ -310,7 +310,10 @@ function draw_bin(data, above, right, top, cols)
 	try {
 		graphic.BIN = base64_decode(data);
 		var lncntr = console.line_counter;
-		var pos = console.getxy();
+		// The terminal's tracked cursor position: asking the terminal for it
+		// (console.getxy()) costs a round trip, and a slow client's late reply
+		// times out (leaving no position at all)
+		var pos = { x: console.current_column + 1, y: console.current_row + 1 };
 		var x = pos.x;
 		var y = pos.y;
 		if(top)
