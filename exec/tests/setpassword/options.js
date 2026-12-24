@@ -55,6 +55,7 @@ function run(mode, answers, options, settings, no_generated)
 			status: 0,
 			print: function (s) { r.out += s; },
 			putmsg: function (s) { r.out += s; },
+			putmsg_boxed: function (s) { r.out += s + "\r\n"; },
 			newline: function () { r.out += "\r\n"; },
 			yesno: function (q) { r.prompts.push(q); r.out += q; return next("yesno"); },
 			getstr: function () { var s = next("getstr"); r.out += "<" + s + ">"; return s; }

@@ -34,6 +34,7 @@ function run(alias, typed, optional_questions, at_logon)
 			matchuserdata: function () { return 0; },
 			logline: function () {} },
 		system: {
+			ctrl_dir: system.ctrl_dir,
 			newuser_questions: UQ_ALIASES | UQ_REALNAME,
 			newuser_questions_optional: optional_questions,
 			settings: 0

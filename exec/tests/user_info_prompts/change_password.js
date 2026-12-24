@@ -30,7 +30,7 @@ function run(typed)
 			user_sync: function () {},
 			good_password: function (pw) { return pw.length >= 4; },
 			logline: function () {} },
-		system: { newuser_questions: 0, settings: 0, min_password_length: 4, max_password_length: 40 },
+		system: { ctrl_dir: system.ctrl_dir, newuser_questions: 0, settings: 0, min_password_length: 4, max_password_length: 40 },
 		console: {
 			status: 0,
 			putmsg: function (msg) { r.messages.push(msg.replace(/\r\n$/, "")); },

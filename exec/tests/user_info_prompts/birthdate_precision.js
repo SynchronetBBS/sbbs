@@ -34,6 +34,7 @@ function prompts_for(precision, typed, optional)
 		bbs: { online: true, sys_status: 0, text: text, logline: function () {},
 			atcode: function () { return ""; } },
 		system: {
+			ctrl_dir: system.ctrl_dir,
 			newuser_questions: UQ_BIRTH, newuser_questions_optional: optional ? UQ_BIRTH : 0,
 			settings: 0,
 			birthdate_precision: precision,
