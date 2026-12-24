@@ -25,6 +25,7 @@ function HTTPRequest(username,password,extra_headers,recv_timeout)
 	this.password=password;
 	this.user_agent='SYNXv0.1';
 	this.follow_redirects = 0;
+	this.tls_trust = undefined;  // Set to "system" or a trusted CA file to require verified HTTPS.
 	this.recv_timeout = recv_timeout || 60;
 
 	this.status = { ok: 200, created: 201, accepted: 202, no_content: 204 };
@@ -125,8 +126,21 @@ HTTPRequest.prototype.SendRequest=function() {
 			throw new Error(format("Unable to connect to %s:%u", this.url.host, this.url.port));
 		}
 	}
+	// A caller supplying credentials may require verified HTTPS, including
+	// on redirects. Older Socket implementations must fail before sending.
+	if (this.tls_trust !== undefined) {
+		if (this.url.scheme !== 'https' || !('tls_trust' in this.sock)) {
+			this.sock.close();
+			throw new Error("Verified HTTPS required");
+		}
+		this.sock.tls_trust = this.tls_trust;
+	}
 	if(this.url.scheme=='https')
 		this.sock.ssl_session=true;
+	if (this.tls_trust !== undefined && !this.sock.ssl_session) {
+		this.sock.close();
+		throw new Error("HTTPS verification failed");
+	}
 	if(!do_send(this.sock, this.request+"\r\n"))
 		throw new Error("Unable to send request: " + this.request);
 	for(i in this.request_headers) {

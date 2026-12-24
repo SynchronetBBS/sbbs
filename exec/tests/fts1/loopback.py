@@ -735,6 +735,72 @@ class MailerTest(unittest.TestCase):
         self.assertFalse(list((self.caller / "out").iterdir()))
         self.assertFalse((self.caller / "data/fts1-modem.bsy").exists())
 
+    def test_voipms_modem_rates(self):
+        (self.caller / "ctrl/fts1.ini").write_text(
+            "[Modem]\nRateProvider=voipms\nMaxRatePerMinute=0.025\nMaxDailyCost=0.25\n"
+            "MaxCallSeconds=600\n[VoIPms]\nUsername=test@example.com\nPassword=00123&%\nRoute=2\n")
+        result = self.run_js(self.caller, "-r", r"""
+            load("fts1/config.js");
+            load("fts1/stream.js");
+            load("fts1/modem.js");
+            var options = new FTS1Config(undefined, {echo:{is_flo:true},
+                addresses:["1:999/1"]}).modem;
+            var quote = {prefix:"1555", increment:"6", rate:"0.025"};
+            var reply = {status:"success", route:[{value:2}],
+                rates:[{prefix:1, increment:60, rate:"0.15"}, quote]};
+            var sent, oldSocket = false, writeError = false;
+            function ConnectedSocket(host, port) {
+                if (host !== "voip.ms" || port != 443) throw new Error("Bad endpoint");
+                if (!oldSocket) this.tls_trust = undefined;
+                var headers = ["HTTP/1.0 200 OK", ""], body = JSON.stringify(reply);
+                this.close = this.poll = function() {};
+                this.send = function(s) {
+                    if (!this.ssl_session || this.tls_trust !== "system") throw new Error("TLS");
+                    if (writeError) return false;
+                    sent += s;
+                    return s.length;
+                };
+                this.recvline = function() { return headers.shift(); };
+                this.recv = function() { var value = body; body = ""; return value; };
+            }
+            function lookup() {
+                sent = "";
+                return new FTS1Tolls(options, "15550100000");
+            }
+            function reject(reason) {
+                try { lookup(); }
+                catch(e) {
+                    if (String(e).indexOf(reason) >= 0 && String(e).indexOf("00123") < 0) return;
+                    throw new Error("Incorrect error");
+                }
+                throw new Error("Expected " + reason);
+            }
+            var t = lookup();
+            if (t.cost(7) !== 5000 || t.cost(600) !== 250000 ||
+                sent.indexOf("method=getTerminationRates&api_username=test%40example.com" +
+                    "&api_password=00123%26%25&query=15550100000&route=2 ") < 0)
+                throw new Error("Bad rate or request");
+            oldSocket = true;
+            reject("request failed");
+            if (sent.length) throw new Error("Sent credentials without verified HTTPS");
+            oldSocket = false;
+            writeError = true;
+            reject("request failed");
+            writeError = false;
+            reply.route[0].value = 1;
+            reject("configured route");
+            reply.route[0].value = 2;
+            quote.rate = "0.025001";
+            reject("MaxRatePerMinute");
+            quote.rate = "0.025";
+            reply.rates.push({prefix:1555, increment:60, rate:"0.02"});
+            reject("Conflicting");
+            reply.rates = [];
+            reject("No matching");
+        """)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertNotIn("00123", result.stdout)
+
     def test_modem_daily_budget(self):
         script = r"""
             load("fts1/config.js");

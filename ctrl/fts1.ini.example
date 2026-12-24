@@ -48,3 +48,11 @@ DialTimeout = 60
 ; MaxRatePerMinute = 0.025
 ; MaxCallSeconds = 600
 ; MaxDailyCost = 1.00
+
+; For a VoIP.ms trunk, change RateProvider above to voipms and replace
+; FixedRatePerMinute and BillingIncrement with this section. Protect this
+; file and match Route to the provider route actually used for dialing.
+; [VoIPms]
+; Username = user@example.com
+; Password = replace-with-dedicated-api-password
+; Route = 1

@@ -325,6 +325,34 @@ These are local estimates. Other applications, connection fees, taxes,
 blocking operations and delayed hangups can affect the carrier bill.
 Set independent provider limits where available. All limits default to off.
 
+#### VoIP.ms rate lookup
+
+For an outbound modem using a VoIP.ms trunk, set `RateProvider = voipms`
+in `[Modem]` and keep the desired limits. Omit `FixedRatePerMinute` and
+`BillingIncrement`. Add a separate section to `ctrl/fts1.ini`.
+
+    [VoIPms]
+    Username = user@example.com
+    Password = replace-with-dedicated-api-password
+    Route = 1
+
+Enable the [VoIP.ms API](https://wiki.voip.ms/article/API_Overview), set a
+dedicated API password, allow the calling system's public IP address and
+restrict access to this file. Replace the example route ID with the
+`getRoutes` value corresponding to the trunk's outbound routing. BinkIT
+cannot select the carrier route or detect number rewriting by a PBX.
+Use this only if the nodelist digits include the country code and reach
+the same destination over the selected route.
+
+Before opening the modem, BinkIT requests `getTerminationRates` over
+HTTPS with system certificate verification. It queries the international
+digits before any local dial prefix, selects the longest matching prefix
+and uses the quoted per-minute rate and billing increment in seconds.
+Each attempt uses a fresh lookup. A failed lookup, missing rate, route
+mismatch or ambiguous quote defers dialing. Verify the numeric query
+and billing increment against your account's portal before relying on
+the estimates. BinkIT does not reconcile provider call records.
+
 ## FidoNet Policy 4.07 checklist
 
 For an ordinary listed node, start with [Policy 4.07, especially §§2.1.8

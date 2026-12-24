@@ -6,7 +6,7 @@ function fts1Money(value, label)
 	return Number(parts[1]) * 1000000 + Number(((parts[2] || "") + "000000").slice(0, 6));
 }
 
-function FTS1Tolls(options)
+function FTS1Tolls(options, number)
 {
 	this.seconds = fts1ConfigNumber(options.maxcallseconds, 0, 1, 86400, "MaxCallSeconds");
 	this.path = system.data_dir + "fts1-tolls.json";
@@ -16,10 +16,15 @@ function FTS1Tolls(options)
 	}
 	if (!options.rateprovider && this.limit === undefined && options.maxrateperminute === undefined)
 		return;
-	if (!/^fixed$/i.test(options.rateprovider))
-		throw new FTS1ConfigError("Missing or unknown RateProvider");
-	this.rate = fts1Money(options.fixedrateperminute, "FixedRatePerMinute");
-	this.increment = fts1ConfigNumber(options.billingincrement, 60, 1, 3600, "BillingIncrement");
+	if (/^fixed$/i.test(options.rateprovider)) {
+		this.rate = fts1Money(options.fixedrateperminute, "FixedRatePerMinute");
+		this.increment = fts1ConfigNumber(options.billingincrement, 60, 1, 3600, "BillingIncrement");
+	} else if (/^voipms$/i.test(options.rateprovider)) {
+		require("fts1/voipms.js", "fts1VoipmsRate");
+		var quote = fts1VoipmsRate(options.voipms, number);
+		this.rate = quote.rate;
+		this.increment = quote.increment;
+	} else throw new FTS1ConfigError("Missing or unknown RateProvider");
 	if (options.maxrateperminute !== undefined &&
 	    this.rate > fts1Money(options.maxrateperminute, "MaxRatePerMinute"))
 		throw new FTS1StreamError("Modem rate exceeds MaxRatePerMinute");

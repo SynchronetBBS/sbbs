@@ -117,7 +117,11 @@ FTS1Config.prototype.read = function(file, binkit)
 	if (binkit) {
 		object.addresses = binkit.addresses;
 		object.inbound = object.secureinbound = object.outbound = null;
-		if (file) this.modem = file.iniGetObject("Modem", true, false, true) || {};
+		if (file) {
+			this.modem = file.iniGetObject("Modem", true, false, true) || {};
+			if (/^voipms$/i.test(this.modem.rateprovider))
+				this.modem.voipms = file.iniGetObject("VoIPms", true, false, true);
+		}
 	}
 	this.mailer.addresses = fts1SplitList(object.addresses || system.fido_addr_list);
 	for (i = 0; i < this.mailer.addresses.length; i++)

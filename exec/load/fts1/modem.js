@@ -10,7 +10,7 @@ function FTS1Modem(options, number, canDial, port)
 	if (!options.device || !/^\d{7,15}$/.test(number) || dial.split("%s").length !== 2)
 		throw new FTS1ConfigError("Modem requires Device, a phone number and one %s in Dial");
 	this.hangup = options.hangup || "";
-	this.tolls = new FTS1Tolls(options);
+	this.tolls = new FTS1Tolls(options, number);
 	this.port = port || new COM(options.device);
 	this.lock = new File(system.data_dir + "fts1-modem.bsy");
 	if (!this.lock.open("wxb")) throw new FTS1StreamError("Modem busy");
