@@ -75,6 +75,17 @@ set(DMODEM_DPBX OFF)
 set(DMODEM_ASTERISK OFF)
 set(DMODEM_FREESWITCH OFF)
 add_subdirectory("${src}/dmodem" modem EXCLUDE_FROM_ALL)
+if(UNIX)
+    # NetBSD has SOCK_CLOEXEC and MSG_NOSIGNAL but may lack POLLRDHUP.
+    # Keep portable.h's inline functions consistent across all consumers.
+    include(CheckCXXSymbolExists)
+    check_cxx_symbol_exists(POLLRDHUP "poll.h" DMODEM_HAVE_POLLRDHUP)
+    if(NOT DMODEM_HAVE_POLLRDHUP)
+        foreach(part dmodem_front dmodem_sip dmodem_embed)
+            target_compile_definitions(${part} PRIVATE DMODEM_PORTABLE_FALLBACKS)
+        endforeach()
+    endif()
+endif()
 if(CRYPTO_BACKEND STREQUAL "Botan")
     # libre includes botan/ffi.h directly. Its MSVC fallback assumes DLL
     # imports unless BOTAN_DLL is defined. Follow the target libre uses,

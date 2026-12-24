@@ -8,6 +8,11 @@ the archives, apply the local patch and build only the embedded modem and
 its dependencies. GNU make keeps this in the configuration's 3rdp output
 tree. MSBuild uses a separate directory for each configuration and backend.
 
+On Unix, the CMake step invoked by GNU make checks for `POLLRDHUP` in
+`<poll.h>` using the target C++ compiler. If it is missing, D-Modem
+checks for peer shutdown with `poll()` and `MSG_PEEK` so pending data
+stays available to the reader.
+
 D-Modem builds the local libre tree via `DMODEM_LIBRE_SOURCE_DIR`. The
 wrapper maps Synchronet's `CRYPTO_BACKEND` to `DMODEM_CRYPTO=botan3` or
 `DMODEM_CRYPTO=openssl`. With vendored Botan, the wrapper makes the
