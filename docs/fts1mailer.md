@@ -293,33 +293,57 @@ the entire session. Serial EMSI uses SEAlink.
 
 ### Optional outbound country restrictions
 
-In `[Modem]`, use either or both lists independently of any rate lookup
-or spending limit. BinkIT checks the international nodelist number before
+In `[Modem]`, use any of these lists independently of a rate lookup or
+spending limit. BinkIT checks the international nodelist number before
 contacting a rate provider, opening the modem or reserving funds.
 
     AllowCountryCodes = 1, 44, 358
     DenyCountryCodes = 44
+    DenyNumberPrefixes = 1658, 1876
 
-This example allows only +1 and +358. A deny entry always wins. An empty
-or omitted allow list permits all codes except those denied. With both
-lists empty, country filtering is off. Blocked mail stays queued and
-Internet routes remain available.
+This example allows +1 and +358 except for Jamaica's two area codes.
+Both deny lists take precedence over the allow list. An empty or omitted
+allow list permits all destinations except those denied. With all three
+lists empty, filtering is off. Blocked mail stays queued and Internet
+routes remain available.
 
-Separate [E.164 calling codes](https://www.itu.int/dms_pub/itu-t/opb/sp/T-SP-E.164D-2016-PDF-E.pdf)
-with spaces or commas. A leading `+` is optional. Use complete codes,
-without international access digits, area codes or wildcards. A malformed
-list prevents modem dialing. BinkIT checks code length and does not verify
-whether a three-digit code is currently assigned. Shared codes apply to
-every member of the numbering plan.
+Separate entries with spaces or commas. A leading `+` is optional. Use
+complete [E.164 calling codes](https://www.itu.int/dms_pub/itu-t/opb/sp/T-SP-E.164D-2016-PDF-E.pdf)
+in the country lists. BinkIT checks code length without verifying current
+assignments. For `DenyNumberPrefixes`, include the country code and at
+least one more digit. BinkIT matches from the first digit, before adding
+local dial prefixes. Omit international access digits and wildcards.
+A malformed list prevents modem dialing.
 
-To check the [VoIP.ms default destination locks](https://wiki.voip.ms/article/Getting_Started),
-open **Portal Home → Allowed International Destinations → Some Areas Locked**
-in the customer portal. Review these separately from your account's
+#### VoIP.ms high-cost example
+
+To use the December 2026 **High Cost Destinations** list for new VoIP.ms
+accounts, uncomment both `DenyCountryCodes` and `DenyNumberPrefixes`
+in `ctrl/fts1.ini.example` when copying them into `ctrl/fts1.ini`. Leave
+`AllowCountryCodes` commented unless you want to restrict calls further.
+The example works with any carrier and needs no API credentials.
+
+The example maps 131 destination names to 123 whole calling codes
+(including +7 for both Russia and Kazakhstan) and the following parts
+of shared numbering plans.
+
+* [North America](https://www.nanpa.com/resources/area-code-map/territories)
+  includes Anguilla (+1 264), Jamaica (+1 658 and +1 876), Montserrat
+  (+1 664) and Saint Lucia (+1 758). Other +1 destinations stay reachable.
+* [Réunion](https://www.itu.int/dms_pub/itu-t/opb/sp/T-SP-OB.1331-2026-OAS-PDF-E.pdf#page=22)
+  uses the ranges assigned specifically to the island under +262.
+  Mayotte and the French Southern Territories remain outside the list.
+* [Saint Helena](https://www.itu.int/dms_pub/itu-t/opb/sp/T-SP-OB.1339-2026-OAS-PDF-E.pdf#page=7)
+  shares +290 with Tristan da Cunha. The example leaves +290 8 reachable.
+* [Norfolk Island](https://norfolkislandnationalpark.gov.au/plan/plan-your-trip/phone-internet/)
+  uses +672 3. Other Australian external territories under +672 stay reachable.
+
+This is a snapshot derived from destination names. Carrier routing and
+prices can change. Check [VoIP.ms default destination locks](https://wiki.voip.ms/article/Getting_Started)
+under **Portal Home → Allowed International Destinations → Some Areas Locked**
+separately from your account's
 [Allow Calls to Countries](https://wiki.voip.ms/article/Account_Settings)
-settings. Copy only whole calling codes into `DenyCountryCodes`. If a
-restriction covers only part of a shared code, leave that restriction
-with the carrier. For example, entering `1` to block one Caribbean area
-code would also block Canada and the United States.
+settings.
 
 ### Optional outbound modem budget
 

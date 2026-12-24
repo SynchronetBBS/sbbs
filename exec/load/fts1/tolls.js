@@ -19,23 +19,30 @@ function fts1CountryCode(digits)
 
 function fts1CheckCountryCodes(options, number)
 {
-	function list(value, label) {
+	function list(value, label, prefix) {
 		if (value === undefined || value === "") return [];
 		var codes = fts1SplitList(value);
 		if (!codes.length) throw new FTS1ConfigError("Invalid " + label);
 		return codes.map(function(item) {
 			var code = item.replace(/^\+/, "");
-			if (fts1CountryCode(code) !== code)
-				throw new FTS1ConfigError("Invalid " + label + " calling code " + item);
+			var country = fts1CountryCode(code);
+			if (!country || !/^[1-9]\d{0,14}$/.test(code) ||
+			    (prefix ? country === code : country !== code))
+				throw new FTS1ConfigError("Invalid " + label + " entry " + item);
 			return code;
 		});
 	}
 	var allow = list(options.allowcountrycodes, "AllowCountryCodes");
 	var deny = list(options.denycountrycodes, "DenyCountryCodes");
-	if (!allow.length && !deny.length) return;
+	var prefixes = list(options.denynumberprefixes, "DenyNumberPrefixes", true);
+	if (!allow.length && !deny.length && !prefixes.length) return;
 	var code = fts1CountryCode(number);
 	if (!code || deny.indexOf(code) >= 0 || (allow.length && allow.indexOf(code) < 0))
 		throw new FTS1StreamError("Modem calling policy blocks country code +" + code);
+	for (var i = 0; i < prefixes.length; i++) {
+		if (number.indexOf(prefixes[i]) === 0)
+			throw new FTS1StreamError("Modem calling policy blocks prefix +" + prefixes[i]);
+	}
 }
 
 function FTS1Tolls(options, number)

@@ -749,6 +749,46 @@ class MailerTest(unittest.TestCase):
         self.assertFalse(packet.with_suffix(".bsy").exists())
         self.assertFalse((self.caller / "data/fts1-modem.bsy").exists())
 
+    def test_high_cost_destinations(self):
+        # Exercise the shipped lines through the real INI reader, including
+        # entries near the end of each long value.
+        example = (ROOT / "ctrl/fts1.ini.example").read_text()
+        (self.caller / "ctrl/fts1.ini").write_text(example.replace("; Deny", "Deny"))
+        result = self.run_js(self.caller, "-r", r"""
+            load("fts1/config.js");
+            load("fts1/stream.js");
+            load("fts1/modem.js");
+            var options = new FTS1Config(undefined, {echo:{is_flo:true},
+                addresses:["1:999/1"]}).modem;
+            function blocked(number, reason) {
+                try { new FTS1Tolls(options, number); }
+                catch(e) { if (String(e).indexOf(reason) >= 0) return; throw e; }
+                throw new Error("Unexpectedly permitted " + number);
+            }
+            var countries = fts1SplitList(options.denycountrycodes);
+            var prefixes = fts1SplitList(options.denynumberprefixes);
+            if (countries.length !== 123 || prefixes.length !== 50)
+                throw new Error("Incomplete high-cost snapshot");
+            countries.forEach(function(c) { blocked(c + "123456789", "country code +" + c); });
+            prefixes.forEach(function(p) { blocked(p + "1234567", "blocks prefix +" + p); });
+            ["74951234567", "77271234567", "61234567890", "998123456789",
+             "21112345678", "38312345678"].forEach(function(n) { blocked(n, "country code"); });
+            ["1264", "1658", "1664", "1758", "1876", "26226201", "2622629", "262693",
+             "26226874", "2629763", "2902", "2905", "6723"].forEach(function(p) {
+                blocked(p + "1234567", "blocks prefix +" + p);
+            });
+            ["12125550100", "16135550100", "442071234567", "262269123456",
+             "262639123456", "262262001234", "262268751234", "2908123", "6721123456"]
+                .forEach(function(n) { new FTS1Tolls(options, n); });
+            options = {allowcountrycodes:"1", denynumberprefixes:"+1876", rateprovider:"voipms"};
+            blocked("18765550100", "blocks prefix +1876");
+            options.denynumberprefixes = "1";
+            blocked("12125550100", "Invalid DenyNumberPrefixes");
+            options.denynumberprefixes = "1876*";
+            blocked("12125550100", "Invalid DenyNumberPrefixes");
+        """)
+        self.assertEqual(result.returncode, 0, result.stdout)
+
     def test_modem_country_codes(self):
         result = self.run_js(self.caller, "-r", r"""
             load("fts1/config.js");
