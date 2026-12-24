@@ -166,6 +166,9 @@
 - Windows: libmosquitto updated to 2.1.4 and built with OpenSSL 3, so
   MQTT over TLS (CA, mTLS and PSK) now works on Windows; the install
   adds `libssl-3.dll`
+- Windows: the current Microsoft Visual C++ x86 Redistributable is now
+  required (for `VCRUNTIME140_THREADS.DLL`); an older one must be updated:
+  https://aka.ms/vc14/vc_redist.x86.exe
 - `getHostNameByAddr()` now supports IPv6
 - Windows: `system.name_servers` now includes the system's IPv6 name servers —
   on a host with IPv6-only DNS the list was empty, which broke `dns.js` (and
