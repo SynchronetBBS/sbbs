@@ -383,6 +383,17 @@ payload. It also checks the file against its CRC. Keep the default off
 for legacy feeds that omit required fields. Review rejected files in
 inbound. CRC validation does not replace link authentication.
 
+## Transit PING reporting
+
+Routing systems can set `TraceTransitPing=true` in the `[FidoNet]` section
+of `ctrl/sbbsecho.ini` to enable FTS-4010 TRACE. SBBSecho replies to the
+sender after it has saved a transit PING for forwarding. It quotes the
+Via lines, omits the message text and leaves the forwarded message intact.
+TRACE follows normal transit handling and never enables routing by itself.
+It skips local endpoints and requests from a sender named PING. Check the
+return path before advertising TRACE in the nodelist. Destination PING
+handling is independent.
+
 ## How the spool works
 
 The mailer reads `Inbound`, `SecureInbound`, `Outbound`
@@ -469,6 +480,7 @@ On systems with pseudo-terminals they simulate a Hayes modem without
 dialing a phone number. Set `SEXPOTS` to a build with the optional answer
 script to test incoming calls, ordinary callers, timeouts and failed mail.
 
+Use an `SBBSECHO` built from this tree for the transit TRACE test.
 With `SBBSECHO` set, the packet test packs a local NetMail message on one
 side and unpacks the received packet to a stored message on the other.
 Without it the test generates a Type-2+ packet in JavaScript and checks its

@@ -1446,6 +1446,36 @@ class MailerTest(unittest.TestCase):
         """)
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(result.stdout.strip(), str(self.caller / "other.02a/04d2000a.pnt/0000000c."))
+    @unittest.skipUnless(SBBSECHO, "requires an SBBSecho build with TRACE support")
+    def test_transit_trace(self):
+        # Packet to node 2, message passing through to node 3.
+        script = PACKET.replace("1:999/2@fidonet", "1:999/3@fidonet").replace('toUser:"Sysop"', 'toUser:"pInG"')
+        result = self.run_js(self.caller, "-r", script)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        raw = (self.caller / "out/03e70002.out").read_bytes()
+        via = b"\x01Via 1:999/1@fidonet 20261201.023401.UTC test\r"
+        raw = raw[:-3] + via + raw[-3:]
+        ini = self.answer / "ctrl/sbbsecho.ini"
+        original = ini.read_text()
+        for enabled, sender in ((False, b"Mailer"), (True, b"Mailer"), (True, b"PING")):
+            ini.write_text(original + f"[FidoNet]\nTraceTransitPing={enabled}\n")
+            (self.answer / "secure/test.pkt").write_bytes(raw.replace(b"Mailer\0", sender + b"\0"))
+            result = subprocess.run([SBBSECHO, "-ncemtq"], timeout=30, **self.runtime(self.answer))
+            self.assertEqual(result.returncode, 0, result.stdout)
+            files = list((self.answer / "netmail").glob("*.msg"))
+            self.assertEqual(len(files), 2 if enabled and sender != b"PING" else 1, result.stdout)
+            forwarded = [p.read_bytes() for p in files if p.read_bytes()[36:41] == b"pInG\0"]
+            self.assertEqual(len(forwarded), 1)
+            self.assertIn(via.rstrip(b"\r"), forwarded[0])
+            self.assertIn(b"Test message body", forwarded[0])
+            if len(files) == 2:
+                trace, = [p.read_bytes() for p in files if p.read_bytes() not in forwarded]
+                self.assertEqual(trace[36:43], b"Mailer\0")
+                self.assertIn(b">Via 1:999/1", trace)
+                self.assertNotIn(b"Test message body", trace)
+                self.assertIn(b"1:999/3", trace)
+            for path in files:
+                path.unlink()
 
     def test_return_netmail(self):
         self.nodelist("CM")

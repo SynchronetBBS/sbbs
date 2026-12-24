@@ -208,6 +208,7 @@ typedef struct {
 	bool ignore_netmail_recv_attr;
 	bool ignore_netmail_local_attr;
 	bool ignore_packed_foreign_netmail;
+	bool trace_transit_ping;
 	bool relay_filtered_msgs;
 	bool auto_add_subs;
 	bool auto_add_to_areafile;

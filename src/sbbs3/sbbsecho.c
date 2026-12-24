@@ -4859,6 +4859,45 @@ bool write_to_pkts(const char *fbuf, area_t area, const fidoaddr_t* faddr, const
 	return pkts_written > 0;
 }
 
+// FTS-4010 TRACE. Notify the originator only after successfully spooling
+// a transit PING. Copy the Via lines as text, leaving the original intact.
+static void trace_transit_ping(const fmsghdr_t* hdr, const char* text)
+{
+	if (!cfg.trace_transit_ping || stricmp(hdr->to, FIDO_PING_NAME) != 0
+	    || hdr->from[0] == 0 || stricmp(hdr->from, FIDO_PING_NAME) == 0)
+		return;
+	fidoaddr_t orig = { hdr->origzone, hdr->orignet, hdr->orignode, hdr->origpoint };
+	fidoaddr_t dest = { hdr->destzone, hdr->destnet, hdr->destnode, hdr->destpoint };
+	if (!orig.zone || !orig.net || sysfaddr_is_valid(find_sysfaddr(orig))
+	    || sysfaddr_is_valid(find_sysfaddr(dest)))
+		return;
+
+	fidoaddr_t local = getsysfaddr(dest);
+	char       addr[64];
+	char*      body = malloc(strlen(text) + 256);
+	if (body == NULL) {
+		lprintf(LOG_ERR, "Cannot allocate TRACE response");
+		return;
+	}
+	char* out = body + sprintf(body, "Your PING to %s passed through %s.\r\r",
+	    smb_faddrtoa(&dest, addr), faddrtoa(&local));
+	for (const char* line = text; *line; ) {
+		size_t len = strcspn(line, "\r\n");
+		if (len >= 5 && strnicmp(line, "\1Via ", 5) == 0) {
+			*out++ = '>';
+			for (size_t i = 1; i < len; i++)
+				*out++ = (unsigned char)line[i] < ' ' ? ' ' : line[i];
+			*out++ = '\r';
+		}
+		line += len;
+		line += strspn(line, "\r\n");
+	}
+	*out = 0;
+	if (create_netmail(hdr->from, NULL, "TRACE of transit PING", body, orig, &local) != 0)
+		lprintf(LOG_WARNING, "Unable to send TRACE to %s", faddrtoa(&orig));
+	free(body);
+}
+
 bool pkt_to_msg(FILE* fidomsg, fmsghdr_t* hdr, const char* info, const char* inbound)
 {
 	char  path[MAX_PATH + 1];
@@ -4935,7 +4974,10 @@ bool pkt_to_msg(FILE* fidomsg, fmsghdr_t* hdr, const char* info, const char* inb
 			result = false;
 		if (write(file, fmsgbuf, l + 1) != l + 1) /* Write the '\0' terminator too */
 			result = false;
-		close(file);
+		if (close(file) != 0)
+			result = false;
+		if (result)
+			trace_transit_ping(hdr, fmsgbuf);
 		lprintf(LOG_INFO, "%s Exported to %s", info, path);
 	}
 	free(fmsgbuf);
