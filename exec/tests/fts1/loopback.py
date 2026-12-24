@@ -1446,6 +1446,38 @@ class MailerTest(unittest.TestCase):
         """)
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(result.stdout.strip(), str(self.caller / "other.02a/04d2000a.pnt/0000000c."))
+
+    def test_seat(self):
+        data = bytes(range(256)) * 4
+        source = self.caller / "Mixed Name.PKT"
+        source.write_bytes(data)
+        out = self.caller / "out"
+        target = self.answer / "in"
+
+        def seat(*args):
+            return self.run_js(self.caller, "seat.js", *map(str, args))
+
+        result = seat("encode", "a@example.org", "b@example.org", source, out, 257)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        parts = sorted(out.glob("*.eml"), reverse=True)
+        self.assertEqual(len(parts), 4)
+        for part in parts:
+            lines = part.read_bytes().split(b"\r\n")
+            start = lines.index(b"begin 644 Mixed Name.PKT") + 1
+            chunk = b"".join(binascii.a2b_uu(line) for line in lines[start:-3])
+            self.assertIn(f"Ftn-Seg-Crc32: {binascii.crc32(chunk):08X}".encode(), lines)
+        for invalid in (parts[1:], parts[1:] + [parts[-1]]):
+            self.assertNotEqual(seat("decode", target, *invalid).returncode, 0)
+        intact = parts[0].read_bytes()
+        parts[0].write_bytes(intact.replace(b"Ftn-Seg-Crc32: ", b"Ftn-Seg-Crc32: 0"))
+        self.assertNotEqual(seat("decode", target, *parts).returncode, 0)
+        self.assertFalse(list(target.iterdir()))
+        parts[0].write_bytes(intact)
+        result = seat("decode", target, *parts)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual((target / source.name).read_bytes(), data)
+        self.assertNotEqual(seat("decode", target, *parts).returncode, 0)
+
     @unittest.skipUnless(SBBSECHO, "requires an SBBSecho build with TRACE support")
     def test_transit_trace(self):
         # Packet to node 2, message passing through to node 3.

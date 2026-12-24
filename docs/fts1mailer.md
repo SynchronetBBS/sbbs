@@ -394,6 +394,29 @@ It skips local endpoints and requests from a sender named PING. Check the
 return path before advertising TRACE in the nodelist. Destination PING
 handling is independent.
 
+## SEAT email transfer
+
+`seat.js` is a file-based FTS-1025.001 level-one encoder and decoder.
+Use existing private directories for generated messages and incoming
+files. To prepare an attachment for a separately configured mail agent,
+run, for example,
+
+    jsexec seat.js encode sysop@example.org link@example.net ../send/mail.pkt ../email 32768
+
+The last argument sets the maximum raw segment size in bytes and defaults
+to 32768. The command writes one `.eml` per segment, leaving the original
+in place. Supply every message for one file in any order to decode it.
+
+    jsexec seat.js decode ../review ../email/part1.eml ../email/part2.eml
+
+The decoder recognizes the FTN Mail Transport subject, checks the
+uuencoded segments and whole-file CRCs, and refuses duplicate parts and
+existing target names. Use printable ASCII filenames and plain text
+email. The tool buffers the file in memory. The email agent handles sending and retrieval. Manage BSO files separately.
+MIME and acknowledgment extensions are outside this tool’s scope.
+Treat decoded files as untrusted and check the source and contents before
+moving them to nonsecure inbound.
+
 ## How the spool works
 
 The mailer reads `Inbound`, `SecureInbound`, `Outbound`
