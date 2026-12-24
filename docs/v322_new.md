@@ -1605,6 +1605,9 @@
 - New users can be shown their avatar and offered the Avatar Chooser:
   `avatar_prompt` in `[newuser]` of `modopts.ini`, on for new installs,
   where the chooser no longer runs unasked as a new user event
+- Fix: the `[logon]` `set_avatar` prompt never appeared with
+  `auto_identicon` enabled (the default); it now shows the user their
+  generated avatar and offers to change it, and answering No keeps it
 - Fix: `msgutils.js` `getMessageThreads()` with a message limit threw an
   error on a missing message number and otherwise returned a single
   message; it now threads the newest messages up to the limit

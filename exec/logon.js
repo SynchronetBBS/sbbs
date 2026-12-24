@@ -304,10 +304,24 @@ if(options.rlogin_xtrn_menu
 	&& console.term_supports(USER_ANSI) 
 	&& options.set_avatar == true
 	&& bbs.mods.avatar_lib.options.enabled !== false) {
-	var avatar = bbs.mods.avatar_lib.read(user.number);
+	// read() returns a generated identicon for a user with no saved avatar
+	var avatar = bbs.mods.avatar_lib.read_localuser(user.number);
 	if(!avatar || (!avatar.data && !avatar.disabled)) {
-		alert("You have not selected an avatar.");
-		if(console.yesno("Select avatar now"))
+		var select_avatar;
+		console.crlf();
+		if(bbs.mods.avatar_lib.is_enabled(bbs.mods.avatar_lib.read(user.number))) {
+			console.print("\x01n\x01y\x01hThis is your avatar, which represents you to other users:\x01n\r\n", P_WORDWRAP);
+			bbs.mods.avatar_lib.show(user.number);
+			console.attributes = LIGHTGRAY;	// Clear the background attribute
+			console.crlf();
+			select_avatar = !console.noyes("Change your avatar");
+			if(!select_avatar && bbs.online && !console.aborted)	// Keep it, so we don't ask again
+				bbs.mods.avatar_lib.set_identicon(user);
+		} else {
+			console.print("\x01n\x01y\x01hYou do not have an avatar to represent you to other users.\x01n\r\n", P_WORDWRAP);
+			select_avatar = console.yesno("Select an avatar");
+		}
+		if(select_avatar && bbs.online)
 			load("avatar_chooser.js");
 	}
 }
