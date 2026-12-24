@@ -661,6 +661,49 @@ class MailerTest(unittest.TestCase):
             self.assertFalse(list((home / "out").iterdir()))
         self.assertFalse(list((self.caller / "box").iterdir()))
 
+    def test_telnet_binary_negotiation(self):
+        # An independent peer, including both replies observed on ITN links.
+        # Never pass subnegotiation, option bytes or unescaped IAC to FTS.
+        client = r"""
+            load("fts1/stream.js");
+            load("fts1/telnet.js");
+            var tcp = new ConnectedSocket("127.0.0.1", Number(argv[0]), {timeout:3});
+            try {
+                var line = new FTS1Telnet(tcp, 3);
+                var received = "";
+                while (received.length < 5) {
+                    var part = line.recv(5 - received.length, 3);
+                    if (!part) throw new Error("Missing Telnet data");
+                    received += part;
+                }
+                line.send(received);
+                writeln("binary negotiated");
+            } catch (e) { writeln(e.message); }
+            finally { tcp.close(); }
+        """
+        for accept in (True, False):
+            with self.subTest(accept=accept), socket.socket() as listener:
+                listener.bind(("127.0.0.1", 0))
+                listener.listen()
+                listener.settimeout(5)
+                with subprocess.Popen([JSEXEC, "-r", client, str(listener.getsockname()[1])],
+                                      **self.runtime(self.caller)) as proc:
+                    with listener.accept()[0] as peer:
+                        peer.settimeout(5)
+                        self.assertEqual(peer.recv(12, socket.MSG_WAITALL),
+                                         bytes.fromhex("fffb00 fffd00 fffb03 fffd03"))
+                        if accept:
+                            peer.sendall(bytes.fromhex("fffd00 01 fffa18 01ffff ff"))
+                            time.sleep(.05)
+                            peer.sendall(bytes.fromhex("f0 fffb00 ffff 0d 00 80"))
+                            self.assertEqual(peer.recv(6, socket.MSG_WAITALL),
+                                             bytes.fromhex("01 ffff 0d 00 80"))
+                        else:
+                            peer.sendall(bytes.fromhex("fffe00 fffc00 fffe00"))
+                            self.assertEqual(peer.recv(1), b"")
+                    output = proc.communicate(timeout=6)[0]
+                    self.assertIn("binary negotiated" if accept else "refused Telnet binary", output)
+
     def test_binkit_telnet(self):
         (self.answer / "ctrl/accept.js").write_text(LISTENER.replace(
             'load("fts1mailer.js");', 'load("fts1/telnet.js");\n'
