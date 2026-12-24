@@ -31,10 +31,19 @@ AllowFreq = false
 ; [node:...] section of sbbsecho.ini. Use a modem that hangs up on DTR drop.
 [Modem]
 Enabled = false
+; Use serial for an exclusive device, or sexpots for a shared serial/SIP line.
+Transport = serial
+; With Transport = sexpots, enable [Callout] on 127.0.0.1 in sexpots.ini.
+; Match both ports. BusyTimeout is in seconds, 0 defers a busy line.
+; StatusPort = 15200
+; DataPort = 15201
+; BusyTimeout = 0
+; Device, Baud, Init and Hangup apply only to direct serial access.
 Device = /dev/cuaU0
 Baud = 115200
 Init = ATZ
 ; %s expands to the complete international nodelist number, digits only.
+; For a registered SIP account, try ATX3DT%s with the required dial prefix.
 Dial = ATDT%s
 DialTimeout = 60
 ; Optional command after dropping DTR

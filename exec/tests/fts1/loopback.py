@@ -137,7 +137,7 @@ class MailerTest(unittest.TestCase):
             f.write("SessionPwd=protected\n[node:1:999/3]\nBinkpPoll=false\n")
         (ctrl / "services.ini").write_text("[BINKP]\nPort=12345\nEnabled=true\n")
         result = self.wizard("y", "", "n", "y", "25:00-26:00", "", "y", "y", "y",
-                             "y", "00123", "70000", "60000", "y", "y", "y", "/dev/example",
+                             "y", "00123", "70000", "60000", "y", "y", "y", "", "/dev/example",
                              "", "ATZ", "ATD", "ATDT%s", "y", zone=2)
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertNotIn("00123", result.stdout)
@@ -166,6 +166,18 @@ class MailerTest(unittest.TestCase):
         result = self.wizard("n", "n", "n", "n", "y")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(before, {p:p.read_bytes() for p in ctrl.glob("*.ini")})
+
+    def test_wizard_sexpots(self):
+        ctrl = self.caller / "ctrl"
+        result = self.wizard("y", "", "n", "n", "y", "y", "n", "n", "y", "sexpots",
+                             "15300", "15300", "15301", "601", "5", "ATX3DT%s", "y")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        config = (ctrl / "fts1.ini").read_text()
+        for line in ("Enabled=true", "Transport=sexpots", "StatusPort=15300", "DataPort=15301",
+                     "BusyTimeout=5", "Dial=ATX3DT%s"):
+            self.assertIn(line, config)
+        self.assertNotIn("Device=", config)
+        self.assertIn("FTS1Modem=true", (ctrl / "sbbsecho.ini").read_text())
 
     def test_reinstall_binkit(self):
         ctrl = self.caller / "ctrl"
@@ -734,6 +746,229 @@ class MailerTest(unittest.TestCase):
         self.assertEqual((self.answer / "secure/binary.dat").read_bytes(), payload)
         self.assertFalse(list((self.caller / "out").iterdir()))
         self.assertFalse((self.caller / "data/fts1-modem.bsy").exists())
+
+    def callout_config(self, wait=0):
+        ctrl = self.caller / "ctrl"
+        main = ctrl / "main.ini"
+        main.write_text("Password=001 Test Pass\n" + main.read_text())
+        self.nodelist("CM", "FTS1Modem=true\nBinkpAllowPlainAuth=true\nSessionPwd=00123",
+                      phone="1-555-010-0000")
+        status, data = socket.socket(), socket.socket()
+        for sock in (status, data):
+            self.addCleanup(sock.close)
+            sock.bind(("127.0.0.1", 0))
+            sock.listen()
+            sock.settimeout(10)
+        (ctrl / "fts1.ini").write_text(
+            "[Modem]\nEnabled=true\nTransport=sexpots\nDial=ATX3DT%s\nDialTimeout=5\n"
+            f"StatusPort={status.getsockname()[1]}\nDataPort={data.getsockname()[1]}\n"
+            f"BusyTimeout={wait}\nRateProvider=fixed\nFixedRatePerMinute=0.01\n"
+            "MaxCallSeconds=60\nMaxDailyCost=1.00\n[Mailer]\nTimeout=5\n")
+        return status, data
+
+    def callout_client(self, status, data, exercise):
+        with subprocess.Popen([JSEXEC, "-L6", "-A", "binkit.js", "-l", "1:999/2"],
+                              **self.runtime(self.caller)) as client:
+            try:
+                with status.accept()[0] as control:
+                    control.settimeout(8)
+                    self.expect_line(control, b"AUTH 001 Test Pass")
+                    exercise(control, data)
+                output = client.communicate(timeout=10)[0]
+            finally:
+                if client.poll() is None:
+                    client.kill()
+                    client.communicate()
+        self.assertNotIn("001 Test Pass", output)
+        self.assertNotIn("ab" * 32, output)
+        self.assertFalse((self.caller / "data/fts1-modem.bsy").exists())
+        self.assertFalse((self.caller / "out/03e70002.bsy").exists())
+        return subprocess.CompletedProcess(client.args, client.returncode, output)
+
+    def expect_line(self, sock, expected, end=b"\r\n"):
+        buf = bytearray()
+        while not buf.endswith(end):
+            ch = sock.recv(1)
+            self.assertTrue(ch and len(buf) < 128, buf)
+            buf.extend(ch)
+        self.assertEqual(buf, expected + end)
+
+    def test_sexpots_line_busy(self):
+        status, data = self.callout_config()
+        packet = self.caller / "out/03e70002.out"
+        packet.write_bytes(b"queued")
+        stats = self.caller / "data/binkstats.ini"
+        for stage in ("status", "handoff", "revoked", "eof", "bad-password"):
+            def exercise(control, listener):
+                if stage == "status":
+                    control.sendall(b"BUSY\r\n")
+                elif stage == "bad-password":
+                    control.sendall(b"ERROR\r\n")
+                else:
+                    control.sendall(b"OK " + b"ab" * 32 + b"\r\n")
+                    with listener.accept()[0] as channel:
+                        channel.settimeout(5)
+                        self.expect_line(channel, b"AUTH " + b"ab" * 32)
+                        if stage == "eof":
+                            channel.shutdown(socket.SHUT_WR)
+                        else:
+                            channel.sendall(b"BUSY\r\n" if stage == "handoff" else b"ERROR\r\n")
+                        self.assertEqual(channel.recv(1), b"")
+                    if stage in ("revoked", "eof"):
+                        self.expect_line(control, b"STATUS")
+                        control.sendall(b"OK STATE=BUSY DCD=0 CTS=0 DSR=0 RI=1\r\n")
+                self.assertEqual(control.recv(1), b"")  # Never hang up another caller.
+            with self.subTest(stage=stage):
+                result = self.callout_client(status, data, exercise)
+                self.assertEqual(packet.read_bytes(), b"queued")
+                self.assertFalse((self.caller / "data/fts1-tolls.json").exists())
+                if stage == "bad-password":
+                    self.assertIn("authentication", result.stdout)
+                    self.assertIn("failed_callouts = 1", stats.read_text())
+                else:
+                    self.assertIn("SEXPOTS line busy", result.stdout)
+                    self.assertNotIn("failed_callouts", stats.read_text())
+
+    def test_sexpots_remote_busy(self):
+        status, data = self.callout_config(wait=5)
+        packet = self.caller / "out/03e70002.out"
+        packet.write_bytes(b"queued")
+
+        def exercise(control, listener):
+            control.sendall(b"OK " + b"ab" * 32 + b"\r\n")
+            with listener.accept()[0] as channel:
+                channel.settimeout(5)
+                self.expect_line(channel, b"AUTH " + b"ab" * 32)
+                channel.sendall(b"OK\r\n")
+                self.expect_line(channel, b"ATX3DT15550100000", b"\r")
+                channel.sendall(b"BUSY\r\n")
+                self.expect_line(control, b"HANGUP")
+                control.sendall(b"OK\r\n")
+                self.assertEqual(channel.recv(1), b"")
+
+        result = self.callout_client(status, data, exercise)
+        self.assertIn("Modem reported BUSY", result.stdout)
+        self.assertIn("failed_callouts = 1", (self.caller / "data/binkstats.ini").read_text())
+        self.assertEqual(packet.read_bytes(), b"queued")
+
+    def test_sexpots_binkit_callout(self):
+        status, data = self.callout_config(wait=5)
+        payload = bytes(range(256)) * 4 + b"\r\nNO CARRIER\r\n"
+        (self.caller / "binary.dat").write_bytes(payload)
+        (self.caller / "out/03e70002.flo").write_text("^../binary.dat\n")
+
+        def call(port):
+            def exercise(control, listener):
+                control.sendall(b"BUSY\r\n")
+                self.expect_line(control, b"ACQUIRE")
+                control.sendall(b"OK " + b"ab" * 32 + b"\r")
+                control.sendall(b"\n")
+                with listener.accept()[0] as channel, socket.create_connection(("127.0.0.1", port)) as peer:
+                    channel.settimeout(8)
+                    self.expect_line(channel, b"AUTH " + b"ab" * 32)
+                    channel.sendall(b"OK\r\n")
+                    self.expect_line(channel, b"ATX3DT15550100000", b"\r")
+                    channel.sendall(b"\r\nCONNECT 33600\r\n")
+                    self.expect_line(control, b"DCD")
+                    control.sendall(b"OK 1\r\n")
+                    readers = [control, channel, peer]
+                    while True:
+                        ready = select.select(readers, [], [], 10)[0]
+                        self.assertTrue(ready)
+                        if control in ready:
+                            if control.recv(3, socket.MSG_PEEK | socket.MSG_WAITALL) == b"DRA":
+                                self.expect_line(control, b"DRAIN")
+                                self.assertEqual(channel.recv(1), b"")
+                                control.sendall(b"OK\r\n")
+                                return
+                            self.expect_line(control, b"DCD")
+                            control.sendall(b"OK 1\r\n")
+                        for src, dst in ((peer, channel), (channel, peer)):
+                            if src in ready:
+                                block = src.recv(4096)
+                                if not block:
+                                    readers.remove(src)
+                                else:
+                                    dst.sendall(block)
+            return self.callout_client(status, data, exercise)
+
+        stats = self.exchange(binkit=call)
+        self.assertIn("info.protocol = emsi/SLK", stats)
+        self.assertEqual((self.answer / "secure/binary.dat").read_bytes(), payload)
+        self.assertFalse(list((self.caller / "out").iterdir()))
+        self.assertEqual(json.loads((self.caller / "data/fts1-tolls.json").read_text())["millionths"], 10000)
+
+    @unittest.skipUnless(SEXPOTS and os.environ.get("SEXPOTS_SIP"), "requires SEXPOTS with D-Modem")
+    def test_sexpots_sip_callout(self):
+        # Two real modems on loopback. No registrar, public PSTN or BBS.
+        status, data = self.callout_config()
+        sp, dp = status.getsockname()[1], data.getsockname()[1]
+        status.close()
+        data.close()
+        with socket.socket(type=socket.SOCK_DGRAM) as src, socket.socket(type=socket.SOCK_DGRAM) as dst:
+            for sock in (src, dst):
+                sock.bind(("127.0.0.1", 0))
+            caller_port, answer_port = src.getsockname()[1], dst.getsockname()[1]
+        fts = self.caller / "ctrl/fts1.ini"
+        fts.write_text(fts.read_text().replace("ATX3DT%s", f"ATX3DTsip:%s@127.0.0.1:{answer_port}")
+                       .replace("DialTimeout=5", "DialTimeout=90").replace("MaxCallSeconds=60", "MaxCallSeconds=120")
+                       .replace("Timeout=5", "Timeout=20"))
+        (self.answer / "ctrl/fts1.ini").write_text(
+            "[Mailer]\nTimeout=20\nAnswerTimeout=10\n[node:1:999/1]\nPassword=00123\nAllowFreq=false\n")
+        payload = bytes(range(256)) * 2 + b"NO CARRIER\r\n"
+        (self.caller / "binary.dat").write_bytes(payload)
+        (self.caller / "out/03e70002.flo").write_text("^../binary.dat\n")
+
+        def start(home, port, extra):
+            ini = home / "ctrl/sexpots.ini"
+            ini.write_text(extra + f"[SIP]\nEnabled=true\nPort={port}\nAcceptFrom=127.0.0.1\n"
+                           "[TCP]\nHost=127.0.0.1\nPort=9\nTelnet=false\n[Ident]\nEnabled=false\n[MQTT]\nEnabled=false\n")
+            runtime = self.runtime(home)
+            runtime["env"]["SIP_LISTEN_ADDR"] = "127.0.0.1"
+            proc = subprocess.Popen([shutil.copy(SEXPOTS, home / "sexpots"), ini], **runtime)
+
+            def stop():
+                if proc.poll() is None:
+                    proc.terminate()
+                    try:
+                        return proc.communicate(timeout=10)[0]
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.communicate()
+                        raise
+            self.addCleanup(stop)
+            return stop
+
+        def wait_ready():
+            end = time.monotonic() + 15
+            while time.monotonic() < end:
+                try:
+                    with socket.create_connection(("127.0.0.1", sp), timeout=3) as control:
+                        control.sendall(b"AUTH 001 Test Pass\r\n")
+                        with control.makefile("rb") as replies:
+                            if replies.readline(128).startswith(b"OK "):
+                                control.sendall(b"QUIT\r\n")
+                                self.assertEqual(replies.readline(128), b"OK\r\n")
+                                return
+                except ConnectionRefusedError:
+                    pass
+                time.sleep(.1)
+            self.fail("SEXPOTS did not release its line")
+
+        answer = start(self.answer, answer_port, "[Answer]\nEnabled=true\n"
+                       f"Program={shutil.which(JSEXEC)}\nScript=fts1answer.js\nTimeout=120\n")
+        caller = start(self.caller, caller_port, f"[Callout]\nEnabled=true\nStatusPort={sp}\nDataPort={dp}\n")
+        wait_ready()
+        result = subprocess.run([JSEXEC, "-A", "-L6", "binkit.js", "-l", "1:999/2"],
+                                timeout=145, **self.runtime(self.caller))
+        self.assertIn("successful_callouts = 1", (self.caller / "data/binkstats.ini").read_text(), result.stdout)
+        wait_ready()
+        caller()
+        output = answer()
+        self.assertIn("Call accepted by fts1answer.js", output)
+        self.assertNotIn("Answer script failed", output)
+        self.assertEqual((self.answer / "secure/binary.dat").read_bytes(), payload)
+        self.assertFalse(list((self.caller / "out").iterdir()))
 
     def test_binkit_denied_country(self):
         self.nodelist("CM", "FTS1Modem=true\nBinkpAllowPlainAuth=true\nSessionPwd=00123",

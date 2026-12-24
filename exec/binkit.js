@@ -753,6 +753,7 @@ function callout(addr, scfg, locks, bicfg)
 		try {
 			require("fts1/fallback.js", "fts1Callout");
 			report = fts1Callout(bp, entry) || bp;
+			if (report.deferred) return;
 			success = report.success === true;
 		}
 		catch (e) {

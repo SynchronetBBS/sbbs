@@ -29,12 +29,14 @@ settings. Earlier changes to the base network configuration are separate.
 * Check the suggested UTC period against the coordinator's schedule.
   This setting affects the whole mailer. The nodelist calling checks,
   Internet fallback and modem permissions apply to the selected hub.
-  The modem device and command strings are shared. Skipping a step keeps
+  The modem transport and dial command are shared. Skipping a step keeps
   its existing settings.
 * Choose the raw service port and explicitly enable the listener if
   desired. Unknown delivery is a separate choice. New FTS peer entries
   use a separate password and disable file requests. The wizard does
-  not change BinkP encryption requirements or configure SEXPOTS.
+  not change BinkP encryption requirements. It can configure BinkIT to
+  use the SEXPOTS callout ports. Enable the listeners separately in
+  `sexpots.ini`.
 
 Review the final checklist and test delivery after the recycle. Use the
 manual settings below to add other links or adjust an existing setup.
@@ -168,9 +170,9 @@ Silent callers wait for `[Mailer] AnswerTimeout` (8 seconds by default).
 Keep the SEXPOTS decision timeout longer than this interval. Setting
 `Enabled=false` restores the usual BBS-only path. No terminal server Answer or
 Login module is required. See [SEXPOTS configuration](sexpots.txt)
-for the script interface. Use separate serial devices for an always-on
-SEXPOTS listener and BinkIT dialing. The outbound modem lock does not
-coordinate access with SEXPOTS.
+for the script interface. To share the line with BinkIT, use the
+[SEXPOTS callout interface](#sharing-a-sexpots-line). Direct serial
+dialing needs a separate device from an active SEXPOTS listener.
 
 ## BinkP transfer options
 
@@ -230,7 +232,7 @@ connection attempts fail, BinkIT tries these alternatives in order.
 1. Raw IFC (`IFC`, default TCP port 60179).
 2. Binary Telnet (`ITN`, default TCP port 23). Both directions must accept
    binary mode.
-3. An explicitly enabled serial modem, using the listed phone number.
+3. An explicitly enabled direct serial or SEXPOTS modem, using the listed phone number.
 
 For example, `INA:mail.example.org,IBN,IFC:60000,ITN` selects raw port 60000
 before Telnet port 23. A protocol flag can also specify its own host and
@@ -280,16 +282,57 @@ Internet fallback can work without an `fts1.ini` file.
 
 ### Optional modem
 
-Use the `[Modem]` section in `ctrl/fts1.ini.example` to configure the serial
-device in `ctrl/fts1.ini`. Set `Enabled=true` there and `FTS1Modem=true` for
+Use the `[Modem]` section in `ctrl/fts1.ini.example` to configure outbound
+dialing in `ctrl/fts1.ini`. Set `Enabled=true` there and `FTS1Modem=true` for
 each permitted node in `sbbsecho.ini`. Check call charges and the local dial
 plan first. The dial template must contain one `%s`, replaced with all
 7 to 15 digits of the listed international number. Encoded IP numbers
 beginning with `000-` are never dialed. Commands receive a trailing carriage
 return automatically. The modem must return verbose `OK` and `CONNECT`
-responses and hang up when DTR drops. `Hangup` optionally sends a command
-after the DTR pulse. A single `data/fts1-modem.bsy` lock covers dialing and
-the entire session. Serial EMSI uses SEAlink.
+responses. A single `data/fts1-modem.bsy` lock covers dialing and the
+entire session. Serial EMSI uses SEAlink.
+
+With `Transport=serial` (the default), BinkIT opens `Device`, sets `Baud`
+and sends `Init`. The modem must hang up when DTR drops. `Hangup` optionally
+sends a command after the DTR pulse.
+
+#### Sharing a SEXPOTS line
+
+Use a SEXPOTS build supporting the [callout DRAIN command](sexpots-callout.md#data-and-release).
+Enable `[Callout]` in `sexpots.ini` on 127.0.0.1. Use the same Synchronet
+control directory and a nonempty system password in
+`main.ini`. BinkIT reads it at call time. Both ports carry plaintext, so
+BinkIT connects only to IPv4 loopback. For a remote line, forward both
+ports over an encrypted tunnel.
+
+Match the listener ports in `ctrl/fts1.ini`. For example, with a registered
+D-Modem SIP account accepting international digits directly, use
+
+    [Modem]
+    Enabled = true
+    Transport = sexpots
+    StatusPort = 15200
+    DataPort = 15201
+    BusyTimeout = 0
+    Dial = ATX3DT%s
+    DialTimeout = 90
+
+For a shared physical modem use its usual dial command, such as `ATDT%s`.
+SEXPOTS handles initialization, auto-answer and hangup. BinkIT ignores
+`Device`, `Baud`, `Init` and `Hangup` in this mode. It keeps the status
+connection open to monitor carrier and uses the data connection for
+dialing and binary mail traffic. At the end of a transfer BinkIT closes
+the write side of the data socket and waits for `DRAIN` to confirm hangup.
+This prevents hangup from overtaking the last SEAlink acknowledgment.
+Cancellation uses immediate `HANGUP`.
+
+A busy local line normally defers mail until the next run. Set
+`BusyTimeout` to 1–600 seconds to retry acquisition on the same status
+connection. BinkIT checks the calling window while waiting and again
+before dialing. Local contention leaves mail queued, makes no toll
+reservation and does not increment the failed callout counter. A busy
+result from the destination after dialing counts as a call attempt.
+Authentication errors and lost connections are failures.
 
 ### Optional outbound country restrictions
 
@@ -633,6 +676,10 @@ The tests also run BinkIT against local BinkP, raw and Telnet peers.
 On systems with pseudo-terminals they simulate a Hayes modem without
 dialing a phone number. Set `SEXPOTS` to a build with the optional answer
 script to test incoming calls, ordinary callers, timeouts and failed mail.
+With a D-Modem build, also set `SEXPOTS_SIP=1` to send a file through
+two SEXPOTS instances using a direct loopback SIP call. This test
+checks the final acknowledgment and reacquires the calling line without
+a registrar or a paid call.
 
 Use an `SBBSECHO` built from this tree for the transit TRACE test.
 With `SBBSECHO` set, the packet test packs a local NetMail message on one

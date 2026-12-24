@@ -114,17 +114,36 @@ function configureUpdates(tick, events, address, dirs, zone)
 
 function configureModem(fts, echo, link, address)
 {
-	print("Modem settings are shared. Use a separate device from an active SEXPOTS listener.");
+	print("Modem settings are shared. Use the SEXPOTS callout interface to borrow its line.");
 	if (!ask("Permit paid modem calls to " + address + " after Internet routes fail")) return;
-	var device = input("Modem device", fts.get("Modem", "Device", ""));
-	var baud = input("Serial baud rate", fts.get("Modem", "Baud", "115200"),
-		function(s) { return /^\d+$/.test(s) && s >= 300 && s <= 921600; });
-	var init = input("Modem initialization", fts.get("Modem", "Init", "ATZ"));
+	var current = fts.get("Modem", "Transport", "serial").toLowerCase();
+	var transport = input("Modem transport (serial or sexpots)", current,
+		function(s) { return /^(serial|sexpots)$/i.test(s); }).toLowerCase();
+	fts.set("Modem", "Transport", transport);
+	if (transport === "sexpots") {
+		print("Enable [Callout] on 127.0.0.1 in sexpots.ini with matching ports and the same control directory.");
+		var port = function(s) { return /^\d+$/.test(s) && s >= 1 && s <= 65535; };
+		var status = input("SEXPOTS status port", fts.get("Modem", "StatusPort", "15200"), port);
+		var data = input("SEXPOTS data port", fts.get("Modem", "DataPort", "15201"),
+			function(s) { return port(s) && Number(s) !== Number(status); });
+		var wait = input("Seconds to wait for a busy line (0 defers immediately)",
+			fts.get("Modem", "BusyTimeout", "0"), function(s) { return /^\d+$/.test(s) && s <= 600; });
+		fts.set("Modem", "StatusPort", Number(status));
+		fts.set("Modem", "DataPort", Number(data));
+		fts.set("Modem", "BusyTimeout", Number(wait));
+		print("For a registered D-Modem SIP account use ATX3DT%s with the appropriate dialing prefix.");
+	} else {
+		var device = input("Modem device", fts.get("Modem", "Device", ""));
+		var baud = input("Serial baud rate", fts.get("Modem", "Baud", "115200"),
+			function(s) { return /^\d+$/.test(s) && s >= 300 && s <= 921600; });
+		var init = input("Modem initialization", fts.get("Modem", "Init", "ATZ"));
+		fts.set("Modem", "Device", device);
+		fts.set("Modem", "Baud", Number(baud));
+		fts.set("Modem", "Init", init);
+	}
 	var dial = input("Dial command with one %s for the international number",
-		fts.get("Modem", "Dial", "ATDT%s"), function(s) { return s.split("%s").length === 2; });
-	fts.set("Modem", "Device", device);
-	fts.set("Modem", "Baud", Number(baud));
-	fts.set("Modem", "Init", init);
+		current === transport ? fts.get("Modem", "Dial", "ATDT%s") : "ATDT%s",
+		function(s) { return s.split("%s").length === 2; });
 	fts.set("Modem", "Dial", dial);
 	fts.set("Modem", "Enabled", true);
 	echo.set(link, "FTS1Modem", true);

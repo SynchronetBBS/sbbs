@@ -34,6 +34,10 @@ Use the normal serial or [D-Modem configuration](sexpots.txt). Enable
 hangup, leave `IgnoreDCD` off and start without `-live`. A serial modem
 should report carrier on DCD and hang up on DTR drop.
 
+For BinkIT, set `Transport=sexpots` in the `[Modem]` section of `fts1.ini`.
+See [Sharing a SEXPOTS line](fts1mailer.md#sharing-a-sexpots-line) for
+the matching ports, busy timeout and dial command.
+
 ## Example session
 
 The client sends the first line on each socket. The labels and angle

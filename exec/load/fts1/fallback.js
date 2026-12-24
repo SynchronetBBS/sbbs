@@ -62,6 +62,10 @@ function fts1Callout(bp, entry)
 			}
 		}
 		catch (error) {
+			if (error instanceof FTS1ModemDeferred) {
+				log(LOG_INFO, "Deferring " + addr + ": " + error.message);
+				return {deferred:true};
+			}
 			result.connect_error = String(error);
 			if (socket) socket.close();
 			log(LOG_WARNING, "FTS1 " + route.type + " connection failed: " + error);

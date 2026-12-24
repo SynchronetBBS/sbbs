@@ -1,28 +1,48 @@
-/* Hayes-compatible serial callout. Only local configuration supplies commands. */
+/* Direct serial or SEXPOTS modem callout. Only local configuration supplies commands. */
 require("fts1/tolls.js", "FTS1Tolls");
+
+function FTS1ModemDeferred(message)
+{
+	this.name = "FTS1ModemDeferred";
+	this.message = message;
+}
+
+FTS1ModemDeferred.prototype = new Error();
 
 function FTS1Modem(options, number, canDial, port)
 {
 	var dial = options.dial || "ATDT%s";
-	var init = options.init || "ATZ";
 	var timeout = fts1ConfigNumber(options.dialtimeout, 60, 1, 600, "DialTimeout");
-	var baud = fts1ConfigNumber(options.baud, 115200, 300, 921600, "Baud");
-	if (!options.device || !/^\d{7,15}$/.test(number) || dial.split("%s").length !== 2)
-		throw new FTS1ConfigError("Modem requires Device, a phone number and one %s in Dial");
+	var transport = (options.transport || "serial").toLowerCase();
+	if (transport !== "serial" && transport !== "sexpots")
+		throw new FTS1ConfigError("Invalid modem Transport");
+	this.shared = transport === "sexpots";
+	if ((!this.shared && !options.device) || !/^\d{7,15}$/.test(number) || dial.split("%s").length !== 2)
+		throw new FTS1ConfigError("Modem requires a phone number, one %s in Dial and a Device for serial");
 	this.hangup = options.hangup || "";
 	this.tolls = new FTS1Tolls(options, number);
-	this.port = port || new COM(options.device);
+	if (this.shared) {
+		require("fts1/sexpots.js", "FTS1Sexpots");
+		this.port = new FTS1Sexpots(options);
+	} else {
+		var baud = fts1ConfigNumber(options.baud, 115200, 300, 921600, "Baud");
+		this.port = port || new COM(options.device);
+	}
 	this.lock = new File(system.data_dir + "fts1-modem.bsy");
-	if (!this.lock.open("wxb")) throw new FTS1StreamError("Modem busy");
+	if (!this.lock.open("wxb")) throw new FTS1ModemDeferred("Modem busy");
 	try {
-		this.port.baud_rate = baud;
-		if (!this.port.open()) throw new FTS1StreamError("Cannot open modem " + options.device);
-		this.port.dtr = true;
-		this.command(init, /^OK$/i, 10);
-		if (!canDial()) throw new FTS1StreamError("Modem calling window closed");
+		if (this.shared) this.port.open(canDial);
+		else {
+			this.port.baud_rate = baud;
+			if (!this.port.open()) throw new FTS1StreamError("Cannot open modem " + options.device);
+			this.port.dtr = true;
+			this.command(options.init || "ATZ", /^OK$/i, 10);
+		}
+		if (!canDial()) throw new FTS1ModemDeferred("Modem calling window closed");
 		this.tolls.reserve(time());
 		if (this.tolls.seconds) this.started = system.timer;
 		this.command(dial.replace("%s", number), /^CONNECT(\s|$)/i, timeout);
+		if (this.shared) this.port.connected();
 		this.is_connected = true;
 	}
 	catch (error) {
@@ -36,7 +56,8 @@ FTS1Modem.prototype.remaining = function(milliseconds)
 	if (this.started === undefined) return milliseconds;
 	var left = Math.floor((this.tolls.seconds - (system.timer - this.started)) * 1000);
 	if (left <= 0) {
-		this.port.dtr = false;
+		if (this.shared) this.port.close(0);
+		else this.port.dtr = false;
 		throw new FTS1StreamError("Modem MaxCallSeconds reached");
 	}
 	return Math.min(milliseconds, left);
@@ -76,7 +97,10 @@ FTS1Modem.prototype.close = function()
 {
 	this.is_connected = false;
 	try {
-		if (this.port.is_open) {
+		if (this.shared) {
+			this.port.close(this.started === undefined ? Infinity : this.started + this.tolls.seconds);
+			if (this.started !== undefined) this.tolls.settle(system.timer - this.started);
+		} else if (this.port.is_open) {
 			try {
 				this.port.dtr = false;
 				var elapsed;
