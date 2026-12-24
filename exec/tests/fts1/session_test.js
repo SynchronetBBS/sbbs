@@ -1,3 +1,4 @@
+js.load_path_list.unshift(js.exec_dir + "../../load/");
 load("fts1/bytes.js");
 load("fts1/config.js");
 load("fts1/convert.js");

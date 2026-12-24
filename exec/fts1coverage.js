@@ -1,5 +1,5 @@
 // Offline audit of a FidoNet nodelist. No DNS lookups, calls or node details.
-// jsexec /path/to/coverage.js /path/to/NODELIST.### [ISO UTC timestamp]
+// jsexec fts1coverage.js /path/to/NODELIST.### [ISO UTC timestamp]
 "use strict";
 load("fido.js");
 load("fts1/routes.js");

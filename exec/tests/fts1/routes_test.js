@@ -1,4 +1,12 @@
-load("fido.js");
+js.load_path_list.unshift(js.exec_dir + "../../load/");
+if (typeof jsdoor_revision !== "undefined") {
+	// JSDoor has no configured sbbsecho.ini. All test addresses include a domain.
+	load("fido_syscfg.js");
+	load("fidoaddr.js");
+	var FIDO = {parse_addr:parse};
+} else {
+	load("fido.js");
+}
 load("fts1/routes.js");
 load("fts1/stream.js");
 load("fts1/telnet.js");

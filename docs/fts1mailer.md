@@ -799,7 +799,7 @@ To count advertised routes without contacting any nodes, run the offline
 audit with an uncompressed FidoNet list. An optional second argument gives
 the UTC time to evaluate, for example `2026-12-24T13:50:00Z`.
 
-    jsexec /path/to/exec/tests/fts1/coverage.js /path/to/NODELIST.358
+    jsexec fts1coverage.js /path/to/NODELIST.358
 
 The report counts FTN addresses, including coordinators and hosts.
 It separates Pvt, Hold and Down entries and counts one route per remaining
@@ -848,4 +848,6 @@ With `SBBSECHO` set, the packet test packs a local NetMail message on one
 side and unpacks the received packet to a stored message on the other.
 Without it the test generates a Type-2+ packet in JavaScript and checks its
 received bytes. The standalone `exec/tests/fts1/*_test.js` scripts exercise
-FTN packet handling, session authentication and transfer protocols under JSexec.
+FTN packet handling, session authentication and transfer protocols. Run them
+as a group with `jsexec tests/test.js fts1` or `jsdoor exec/tests/test.js fts1`
+from the repository root.

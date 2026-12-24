@@ -718,8 +718,7 @@ class MailerTest(unittest.TestCase):
             "Hold,5,Test,City,Op,-Unpublished-,300,IBN\n"
             "Pvt,6,Test,City,Op,-Unpublished-,300,IBN\n"
             "Down,7,Test,City,Op,-Unpublished-,300,IBN\n")
-        result = self.run_js(self.caller, str(Path(__file__).with_name("coverage.js").resolve()),
-                             str(nodes), "2026-12-24T10:00:00Z")
+        result = self.run_js(self.caller, "fts1coverage.js", str(nodes), "2026-12-24T10:00:00Z")
         self.assertEqual(result.returncode, 0, result.stdout)
         audit = json.loads(result.stdout)
         self.assertEqual(audit["candidates"], 4)
