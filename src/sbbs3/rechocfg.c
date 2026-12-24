@@ -312,8 +312,10 @@ bool sbbsecho_read_ini(sbbsecho_cfg_t* cfg)
 	cfg->ignore_netmail_kill_attr   = iniGetBool(ini, ROOT_SECTION, "IgnoreNetmailKillAttr", cfg->ignore_netmail_kill_attr);
 	cfg->ignore_netmail_recv_attr   = iniGetBool(ini, ROOT_SECTION, "IgnoreNetmailRecvAttr", cfg->ignore_netmail_recv_attr);
 	cfg->ignore_netmail_local_attr  = iniGetBool(ini, ROOT_SECTION, "IgnoreNetmailLocalAttr", cfg->ignore_netmail_local_attr);
-	cfg->trace_transit_ping = iniGetBool(ini, "FidoNet", "TraceTransitPing", false);
 	cfg->ignore_packed_foreign_netmail = iniGetBool(ini, ROOT_SECTION, "IgnorePackedForeignNetmail", cfg->ignore_packed_foreign_netmail);
+	/* Earlier versions wrote this NetMail option in [FidoNet]. */
+	const char* trace_section = iniKeyExists(ini, ROOT_SECTION, "TraceTransitPing") ? ROOT_SECTION : "FidoNet";
+	cfg->trace_transit_ping         = iniGetBool(ini, trace_section, "TraceTransitPing", false);
 	cfg->kill_empty_netmail         = iniGetBool(ini, ROOT_SECTION, "KillEmptyNetmail", cfg->kill_empty_netmail);
 	cfg->delete_netmail             = iniGetBool(ini, ROOT_SECTION, "DeleteNetmail", cfg->delete_netmail);
 	cfg->max_netmail_age            = (ulong)iniGetDuration(ini, ROOT_SECTION, "MaxNetmailAge", cfg->max_netmail_age);
@@ -586,8 +588,20 @@ bool sbbsecho_write_ini(sbbsecho_cfg_t* cfg)
 	iniSetBool(&ini,        ROOT_SECTION, "IgnoreNetmailKillAttr", cfg->ignore_netmail_kill_attr, style);
 	iniSetBool(&ini,        ROOT_SECTION, "IgnoreNetmailRecvAttr", cfg->ignore_netmail_recv_attr, style);
 	iniSetBool(&ini,        ROOT_SECTION, "IgnoreNetmailLocalAttr", cfg->ignore_netmail_local_attr, style);
-	iniSetBool(&ini,        "FidoNet", "TraceTransitPing", cfg->trace_transit_ping, style);
 	iniSetBool(&ini,        ROOT_SECTION, "IgnorePackedForeignNetmail", cfg->ignore_packed_foreign_netmail, style);
+	iniSetBool(&ini,        ROOT_SECTION, "TraceTransitPing", cfg->trace_transit_ping, style);
+	if (iniRemoveKey(&ini, "FidoNet", "TraceTransitPing")) {
+		/* Preserve other settings and comments in the legacy section. */
+		str_list_t remaining = iniGetSection(ini, "FidoNet");
+		if (remaining != NULL) {
+			size_t i = 0;
+			while (remaining[i] != NULL && remaining[i][0] == 0)
+				i++;
+			if (remaining[i] == NULL)
+				iniRemoveSection(&ini, "FidoNet");
+		}
+		strListFree(&remaining);
+	}
 	iniSetString(&ini,      ROOT_SECTION, "DefaultRecipient", cfg->default_recipient, style);
 	iniSetEnum(&ini,        ROOT_SECTION, "DefaultPacketType", pktTypeStringList, cfg->default_packet_type, style);
 

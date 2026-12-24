@@ -17,6 +17,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 JSEXEC = os.environ.get("JSEXEC", "jsexec")
 SBBSECHO = os.environ.get("SBBSECHO")
+ECHOCFG = os.environ.get("ECHOCFG")
 SEXPOTS = os.environ.get("SEXPOTS")
 
 LISTENER = """
@@ -434,8 +435,12 @@ class MailerTest(unittest.TestCase):
                                    "y", "", "-1", "0.025", "", "600", "1.00", "y")
         self.assertEqual(result.returncode, 0, result.stdout)
         echo = (ctrl / "sbbsecho.ini").read_text()
-        for line in ("VerifyMailOnly=true", "Zone2MailUTC=02:30-03:30", "PLZ=true", "CRC=true",
+        self.assertNotIn("[FidoNet]", echo)
+        root = echo.split("[", 1)[0].splitlines()
+        for line in ("MailOnlyUTC=09:00-10:00", "VerifyMailOnly=true", "Zone2MailUTC=02:30-03:30",
                      "TraceTransitPing=true", "NodeListMaxDays=7", "InhibitStaleModem=true"):
+            self.assertIn(line, root, result.stdout)
+        for line in ("PLZ=true", "CRC=true"):
             self.assertIn(line, echo, result.stdout)
         self.assertNotIn("FTS1Modem", echo)
         self.assertIn("StrictFTS5006=true", (ctrl / "tickit.ini").read_text())
@@ -2402,6 +2407,24 @@ class MailerTest(unittest.TestCase):
         self.assertNotIn("Answer script failed", output)
         self.assertFalse(select.select([bbs], [], [], 0)[0])
 
+    def test_mailer_policy_sections(self):
+        ini = self.caller / "ctrl/sbbsecho.ini"
+        legacy = ("[FidoNet]\nMailOnlyUTC=09:00-10:00\nVerifyMailOnly=true\n"
+                  "NodeListMaxDays=10\nInhibitStaleModem=true\nZone2MailUTC=02:30-03:30\n"
+                  "Zone3MailUTC=17:00-18:00\n")
+        root = ("MailOnlyUTC=\nVerifyMailOnly=false\nNodeListMaxDays=20\n"
+                "InhibitStaleModem=false\nzone2mailutc=02:00-03:00\n")
+        script = ('load("fido_syscfg.js"); var c = new SBBSEchoCfg();'
+                  'writeln(JSON.stringify([c.mail_periods, c.verify_mail_only, c.list_age_days,'
+                  'c.inhibit_stale, c.zone_periods[2], c.zone_periods[3]]));')
+        for settings, expected in (
+                (legacy, ["09:00-10:00", True, 10, True, "02:30-03:30", "17:00-18:00"]),
+                (root + legacy, ["", False, 20, False, "02:00-03:00", "17:00-18:00"])):
+            ini.write_text(settings)
+            result = self.run_js(self.caller, "-r", script)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertEqual(json.loads(result.stdout.strip()), expected)
+
     def test_stale_list_modem(self):
         self.nodelist("CM", "FTS1Modem=true\nBinkpAllowPlainAuth=true\nSessionPwd=00123",
                       phone="1-555-010-0000")
@@ -2703,6 +2726,26 @@ class MailerTest(unittest.TestCase):
         self.assertEqual((target / source.name).read_bytes(), data)
         self.assertNotEqual(seat("decode", target, *parts).returncode, 0)
 
+    @unittest.skipUnless(ECHOCFG, "requires EchoCfg with TRACE support")
+    def test_echocfg_transit_trace(self):
+        ini = self.answer / "ctrl/sbbsecho.ini"
+        original = ini.read_text()
+        for extra in ("", "; Local settings\nMailOnlyUTC=09:00-10:00\n"):
+            neighbor = "  [Other]\nKeep=untouched\n"
+            ini.write_text(original + "[FidoNet]\nTraceTransitPing=true\n" + extra + "\n" + neighbor)
+            # Select NetMail Settings, Trace Transit PING, No, then quit and save.
+            result = subprocess.run([ECHOCFG, "-iD", ini.name], input="4\n13\n2\nq\nq\n1\n",
+                                    timeout=10, **self.runtime(self.answer))
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertRegex(result.stdout, r"Trace Transit PING +Yes")
+            saved = ini.read_text()
+            self.assertIn("TraceTransitPing = false", saved.split("[", 1)[0])
+            self.assertEqual(saved.count("TraceTransitPing"), 1)
+            self.assertIn(neighbor, saved)
+            self.assertEqual("[FidoNet]" in saved, bool(extra))
+            if extra:
+                self.assertIn("[FidoNet]\n" + extra, saved)
+
     @unittest.skipUnless(SBBSECHO, "requires an SBBSecho build with TRACE support")
     def test_transit_trace(self):
         # Packet to node 2, message passing through to node 3.
@@ -2714,13 +2757,20 @@ class MailerTest(unittest.TestCase):
         raw = raw[:-3] + via + raw[-3:]
         ini = self.answer / "ctrl/sbbsecho.ini"
         original = ini.read_text()
-        for enabled, sender in ((False, b"Mailer"), (True, b"Mailer"), (True, b"PING")):
-            ini.write_text(original + f"[FidoNet]\nTraceTransitPing={enabled}\n")
+        legacy = "[FidoNet]\nTraceTransitPing=true\n"
+        for root, section, sender, report in (
+                ("", "", b"Mailer", False),
+                ("TraceTransitPing=true\n", "", b"Mailer", True),
+                ("TraceTransitPing=true\n", "", b"PING", False),
+                ("", legacy, b"Mailer", True),
+                ("TraceTransitPing=\n", legacy, b"Mailer", False),
+                ("TraceTransitPing=false\n", legacy, b"Mailer", False)):
+            ini.write_text(root + original + section)
             (self.answer / "secure/test.pkt").write_bytes(raw.replace(b"Mailer\0", sender + b"\0"))
             result = subprocess.run([SBBSECHO, "-ncemtq"], timeout=30, **self.runtime(self.answer))
             self.assertEqual(result.returncode, 0, result.stdout)
             files = list((self.answer / "netmail").glob("*.msg"))
-            self.assertEqual(len(files), 2 if enabled and sender != b"PING" else 1, result.stdout)
+            self.assertEqual(len(files), 2 if report else 1, result.stdout)
             forwarded = [p.read_bytes() for p in files if p.read_bytes()[36:41] == b"pInG\0"]
             self.assertEqual(len(forwarded), 1)
             self.assertIn(via.rstrip(b"\r"), forwarded[0])

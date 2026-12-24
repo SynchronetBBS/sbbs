@@ -37,11 +37,14 @@ function settings(filename, exact)
 	var changes = [];
 	if (file.exists && !file.open("r"))
 		throw new Error("Cannot read " + file.name);
+	var policy = filename === "sbbsecho.ini" && file.is_open ? SBBSEchoCfg.policy_sections(file) : null;
 	return {
 		sections:function() { return file.is_open ? file.iniGetSections() : []; },
 		get:function(section, key, fallback) {
 			for (var i = changes.length - 1; i >= 0; --i)
 				if (changes[i][0] === section && changes[i][1] === key) return changes[i][2];
+			if (section === null && policy)
+				section = policy[key.toLowerCase()] || null;
 			return file.is_open ? file.iniGetValue(section, key, fallback) : fallback;
 		},
 		has:function(section) {
@@ -356,7 +359,7 @@ function listing(local, sysop, customize, network)
 		    !mail.get(section, "Native", false) && !mail.get(section, "Eval", "") &&
 		    system.trashcan("name", address.split("@")[0])) {
 			var status = listStatus(echo.get("domain:" + network, "NodeList", ""),
-				echo.get("FidoNet", "NodeListMaxDays", 14));
+				echo.get(null, "NodeListMaxDays", 14));
 			if (!status.usable)
 				lines.push("Install an up-to-date " + network + " nodelist before advertising IMI.");
 			else if (!customize || ask("Publish the incoming IMI address " + address))
@@ -405,23 +408,23 @@ function configurePolicy(echo, tick, fidonet)
 		if (!file.get(section, key, false) && ask(label)) file.set(section, key, true);
 	}
 	print("These settings affect the entire system. Skip any you have not agreed with your links.");
-	if (fidonet && echo.get("FidoNet", "MailOnlyUTC", ""))
-		enable(echo, "FidoNet", "VerifyMailOnly", "Check inbound Type-2 packets for netmail during MailOnlyUTC");
+	if (fidonet && echo.get(null, "MailOnlyUTC", ""))
+		enable(echo, null, "VerifyMailOnly", "Check inbound Type-2 packets for netmail during MailOnlyUTC");
 	else if (fidonet) print("Set MailOnlyUTC first for inbound netmail-only verification.");
 	while (fidonet && ask("Override a remote zone's default mail hours")) {
 		var zone = input("Remote zone number", "", numberInRange(1, 32767));
 		var key = "Zone" + Number(zone) + "MailUTC";
 		var periods = input("Coordinator's UTC periods (HH:MM-HH:MM, comma separated)",
-			echo.get("FidoNet", key, ""), function(value) {
+			echo.get(null, key, ""), function(value) {
 				try { SBBSEchoCfg.in_period(value, new Date(), key); }
 				catch (e) { return false; }
 				return true;
 			});
-		echo.set("FidoNet", key, periods);
+		echo.set(null, key, periods);
 	}
 	enable(echo, "BinkP", "PLZ", "Offer FTS-1029 BinkP compression");
 	enable(echo, "BinkP", "CRC", "Offer FTS-1030 BinkP file CRCs");
-	enable(echo, "FidoNet", "TraceTransitPing", "Report forwarded transit PINGs (TRACE) on agreed routes");
+	enable(echo, null, "TraceTransitPing", "Report forwarded transit PINGs (TRACE) on agreed routes");
 	enable(tick, null, "StrictFTS5006", "Require complete FTS-5006 fields on every incoming TIC");
 }
 
@@ -430,11 +433,11 @@ function configureTolls(fts, echo, notes)
 	require("fts1/config.js", "fts1ConfigNumber");
 	require("fts1/tolls.js", "FTS1Tolls");
 	print("Limits are shared across outbound modems. This step does not grant permission to dial.");
-	var days = input("Nodelist age warning in days", echo.get("FidoNet", "NodeListMaxDays", "14"),
+	var days = input("Nodelist age warning in days", echo.get(null, "NodeListMaxDays", "14"),
 		numberInRange(1, 3650));
-	echo.set("FidoNet", "NodeListMaxDays", Number(days));
-	if (!echo.get("FidoNet", "InhibitStaleModem", false) && ask("Block dialing on stale or undated lists"))
-		echo.set("FidoNet", "InhibitStaleModem", true);
+	echo.set(null, "NodeListMaxDays", Number(days));
+	if (!echo.get(null, "InhibitStaleModem", false) && ask("Block dialing on stale or undated lists"))
+		echo.set(null, "InhibitStaleModem", true);
 	if (ask("Configure international dialing restrictions")) {
 		print("Separate country codes with commas. Deny wins. A dash clears the list.");
 		var template = new File(system.ctrl_dir + "fts1.ini.example");
@@ -594,7 +597,7 @@ function configure(zone, address, local, sysop, network)
 	if (echo.has(peer)) link = peer;
 	if (!fts.has(peer) && fts.has("node:" + address)) peer = "node:" + address;
 	var service = "FTS1-Mailer";
-	var hours = echo.get("FidoNet", "MailOnlyUTC", "");
+	var hours = echo.get(null, "MailOnlyUTC", "");
 	var list = echo.get(domain, "NodeList", "");
 	var port = services.get(service, "Port", "60179");
 	var listening = services.has(service) && services.get(service, "Enabled", true);
@@ -642,7 +645,7 @@ function configure(zone, address, local, sysop, network)
 			dirs.push(fullpath(list).slice(0, -file_getname(list).length));
 			configureUpdates(tick, events, address, dirs, zone, network, directory);
 		}
-		print(listStatus(list, echo.get("FidoNet", "NodeListMaxDays", 14)).text);
+		print(listStatus(list, echo.get(null, "NodeListMaxDays", 14)).text);
 		if (list) print("Install the latest full list and keep it updated before using these routes.");
 
 		if (fidonet || hours) print("MailOnlyUTC limits all BinkIT and FTS mail sessions on this system to netmail.");
@@ -655,7 +658,7 @@ function configure(zone, address, local, sysop, network)
 					catch (e) { return false; }
 					return true;
 				});
-			echo.set("FidoNet", "MailOnlyUTC", hours);
+			echo.set(null, "MailOnlyUTC", hours);
 		}
 
 		if (list && !honor && !fallback && !enabled("IMIFallback") && ask("Honor nodelist calling restrictions for " + address)) {
@@ -731,7 +734,7 @@ function configure(zone, address, local, sysop, network)
 		honor = enabled("HonorNodeList");
 		fallback = enabled("FTS1Fallback");
 		var imi = enabled("IMIFallback");
-		var limit = echo.get("FidoNet", "NodeListMaxDays", 14);
+		var limit = echo.get(null, "NodeListMaxDays", 14);
 		files.forEach(function(file) { file.save(); });
 	} finally {
 		files.forEach(function(file) { file.close(); });

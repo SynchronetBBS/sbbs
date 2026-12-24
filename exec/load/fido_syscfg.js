@@ -49,14 +49,18 @@ function SBBSEchoCfg (fname)
 		this.inb.push(this.secure_inbound);
 	this.outbound = ecfg.iniGetValue(null, "Outbound", "../fido/outbound");
 	this.is_flo = ecfg.iniGetValue(null, "BinkleyStyleOutbound", true);
-	this.mail_periods = ecfg.iniGetValue("FidoNet", "MailOnlyUTC", "");
-	this.verify_mail_only = ecfg.iniGetValue("FidoNet", "VerifyMailOnly", false);
-	this.list_age_days = ecfg.iniGetValue("FidoNet", "NodeListMaxDays", 14);
-	this.inhibit_stale = ecfg.iniGetValue("FidoNet", "InhibitStaleModem", false);
+	var policy = SBBSEchoCfg.policy_sections(ecfg);
+	function policyValue(key, fallback) {
+		return ecfg.iniGetValue(policy[key.toLowerCase()] || null, key, fallback);
+	}
+	this.mail_periods = policyValue("MailOnlyUTC", "");
+	this.verify_mail_only = policyValue("VerifyMailOnly", false);
+	this.list_age_days = policyValue("NodeListMaxDays", 14);
+	this.inhibit_stale = policyValue("InhibitStaleModem", false);
 	this.zone_periods = {};
-	(ecfg.iniGetKeys("FidoNet") || []).forEach(function(key) {
-		var zone = /^Zone([1-9]\d*)MailUTC$/i.exec(key);
-		if (zone) this.zone_periods[zone[1]] = ecfg.iniGetValue("FidoNet", key, "");
+	Object.keys(policy).forEach(function(key) {
+		var zone = /^zone([1-9]\d*)mailutc$/.exec(key);
+		if (zone) this.zone_periods[zone[1]] = policyValue(key, "");
 	}, this);
 	ecfg.iniGetSections('node:').forEach(function(section) {
 		this.pktpass[section.replace(/^node:/,'')] = ecfg.iniGetValue(section, 'PacketPwd', '');
@@ -86,6 +90,21 @@ function SBBSEchoCfg (fname)
 
 	ecfg.close();
 }
+
+// These global settings originally lived in [FidoNet]. Prefer a root key
+// even when its value is false or an explicitly empty mail schedule.
+SBBSEchoCfg.policy_sections = function(file)
+{
+	var sections = Object.create(null);
+	["FidoNet", null].forEach(function(section) {
+		(file.iniGetKeys(section) || []).forEach(function(key) {
+			if (/^(MailOnlyUTC|VerifyMailOnly|NodeListMaxDays|InhibitStaleModem|TraceTransitPing|Zone[1-9]\d*MailUTC)$/i.test(key))
+				sections[key.toLowerCase()] = section;
+		});
+	});
+	return sections;
+};
+
 // Local netmail-only windows, independent of the remote node's calling hours.
 // Recheck at each decision so a session crossing a boundary won't start pickup.
 SBBSEchoCfg.prototype.mail_only = function(now)
@@ -101,7 +120,7 @@ SBBSEchoCfg.in_period = function(periods, now, key)
 	var active = false;
 	periods.split(',').forEach(function(period) {
 		var match = /^\s*([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)\s*$/.exec(period);
-		if (!match) throw new Error("Invalid [FidoNet] " + key + " period: " + period);
+		if (!match) throw new Error("Invalid sbbsecho.ini " + key + " period: " + period);
 		var start = Number(match[1]) * 60 + Number(match[2]);
 		var end = Number(match[3]) * 60 + Number(match[4]);
 		if (start === end) throw new Error("Empty " + key + " period: " + period);

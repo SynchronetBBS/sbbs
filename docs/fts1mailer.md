@@ -613,10 +613,9 @@ the estimates. BinkIT does not reconcile provider call records.
 For an ordinary listed node, start with [Policy 4.07, especially §§2.1.8
 through 2.1.14](https://fidopedia.fido.de/index.php?title=Policy407) and
 confirm your zone and local events with your coordinator. The following
-Zone 1 example reserves the daily hour on the local system. Add the section
-to `ctrl/sbbsecho.ini` alongside the BinkIT settings above.
+Zone 1 example reserves the daily hour on the local system. Add this key
+to the top of `ctrl/sbbsecho.ini`, before the first section header.
 
-    [FidoNet]
     MailOnlyUTC = 09:00-10:00
 
 Use comma-separated 24-hour UTC periods, for example
@@ -628,7 +627,9 @@ BinkIT also limits outbound sessions to netmail during the destination's
 zone mail hour and dedicated `#nn` or `!nn` periods, even for a `CM` link.
 Check the local `mailOnly` state with `jsexec fts1mailer.js -P`.
 
-These optional keys also go in `[FidoNet]` in `sbbsecho.ini`.
+These optional settings also go at the top of `sbbsecho.ini`. Older
+files with these settings under `[FidoNet]` still work. A top-level
+setting takes precedence over the same key in the old section.
 
 * `Zone2MailUTC=02:30-03:30` sets the remote zone 2 mail periods.
   Substitute the destination zone number and coordinator's UTC periods.
@@ -715,10 +716,13 @@ inbound. CRC validation does not replace link authentication.
 
 ## Transit PING reporting
 
-Routing systems can set `TraceTransitPing=true` in the `[FidoNet]` section
-of `ctrl/sbbsecho.ini` to enable FTS-4010 TRACE. SBBSecho replies to the
-sender after it has saved a transit PING for forwarding. It quotes the
-Via lines, omits the message text and leaves the forwarded message intact.
+To enable FTS-4010 TRACE on a routing system, set **NetMail Settings >
+Trace Transit PING** to **Yes** in EchoCfg or set `TraceTransitPing=true`
+before the first section header in `ctrl/sbbsecho.ini`. The default is off.
+EchoCfg moves this key out of the legacy `[FidoNet]` section on save.
+SBBSecho replies to the sender after it has saved a transit PING for
+forwarding. It quotes the Via lines, omits the message text and leaves
+the forwarded message intact.
 TRACE follows normal transit handling and never enables routing by itself.
 It skips local endpoints and requests from a sender named PING. Check the
 return path before advertising TRACE in the nodelist. Destination PING
@@ -813,7 +817,7 @@ From the repository root, set the executable paths and run the loopback
 suite. It creates two disposable control directories, uses loopback
 listeners and never reads the installed BBS configuration.
 
-    JSEXEC=/path/to/jsexec SBBSECHO=/path/to/sbbsecho SEXPOTS=/path/to/sexpots python3 exec/tests/fts1/loopback.py -v
+    JSEXEC=/path/to/jsexec SBBSECHO=/path/to/sbbsecho ECHOCFG=/path/to/echocfg SEXPOTS=/path/to/sexpots python3 exec/tests/fts1/loopback.py -v
 
 Set `SBBS_TEST_EXE` to a local `sbbs` executable to include the IMI SMTP
 round trip. It uses a private mail database, loopback listener and loopback

@@ -1896,6 +1896,10 @@ USAGE:
 						"`Maximum Age of Imported NetMail` allows you to optionally set an age\n"
 						"    limit of NetMail messages that may be imported.\n"
 						"    This setting defaults to `None` (no maximum age).\n"
+						"\n"
+						"`Trace Transit PING` sends the originator an FTS-4010 TRACE reply\n"
+						"    after a transit PING is saved for forwarding. The reply quotes\n"
+						"    the Via lines only. This does not enable routing. Default: `No`.\n"
 					;
 					i = 0;
 					strListCombine(cfg.sysop_alias_list, sysop_aliases, sizeof(sysop_aliases) - 1, ",");
@@ -1925,6 +1929,8 @@ USAGE:
 					else
 						SAFECOPY(str, "None");
 					snprintf(opt[i++], MAX_OPLN - 1, "%-40.40s%s", "Maximum Age of Imported NetMail", str);
+					snprintf(opt[i++], MAX_OPLN - 1, "%-40.40s%-3.3s", "Trace Transit PING"
+					         , cfg.trace_transit_ping ? "Yes" : "No");
 					opt[i][0] = 0;
 					j = uifc.list(WIN_ACT | WIN_SAV, 0, 0, 0, &netmail_opt, 0, "NetMail Settings", opt);
 					if (j == -1)
@@ -2036,6 +2042,14 @@ USAGE:
 							if (uifc.input(WIN_MID | WIN_BOT | WIN_SAV, 0, 0, "Maximum NetMail Age"
 							               , str, 10, K_EDIT) >= 0)
 								cfg.max_netmail_age = (ulong)parse_duration(str);
+							break;
+						case 12:
+							k = !cfg.trace_transit_ping;
+							switch (uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &k, 0
+							                  , "Trace Transit PING", uifcYesNoOpts)) {
+								case 0: cfg.trace_transit_ping = true;  break;
+								case 1: cfg.trace_transit_ping = false; break;
+							}
 							break;
 
 					}

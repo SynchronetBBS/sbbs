@@ -345,7 +345,7 @@ callers wait up to AnswerTimeout in the [Mailer] section of fts1.ini
 (default 8 seconds). Set the SEXPOTS Timeout above this value to allow
 time for JSexec startup. It limits the initial decision, not mail transfer.
 
-During a configured [FidoNet] MailOnlyUTC period in sbbsecho.ini,
+During a configured MailOnlyUTC period in the root of sbbsecho.ini,
 fts1answer.js hangs up new non-mail callers before the banner or menu.
 End existing BBS calls ahead of the event. See docs/fts1mailer.md for
 the complete setup, including other ways to reach the BBS.
