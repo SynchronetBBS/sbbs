@@ -644,6 +644,8 @@ function callout(addr, scfg, locks, bicfg)
 	bp.system_operator = bicfg.sysop;
 	bp.plain_auth_only = bicfg.plain_auth_only;
 	bp.crypt_support = bicfg.crypt_support;
+	bp.plz = bicfg.plz;
+	bp.crc = bicfg.crc;
 	bp.cb_data = {
 		binkitcfg:bicfg,
 		binkit_to_addr:FIDO.parse_addr(addr, myaddr.zone, myaddr.domain),
@@ -1114,6 +1116,8 @@ function run_inbound(sock)
 	bp.system_operator = bp.cb_data.binkitcfg.sysop;
 	bp.plain_auth_only = bp.cb_data.binkitcfg.plain_auth_only;
 	bp.crypt_support = bp.cb_data.binkitcfg.crypt_support;
+	bp.plz = bp.cb_data.binkitcfg.plz;
+	bp.crc = bp.cb_data.binkitcfg.crc;
 
 	// TODO: Force debug mode for now...
 	bp.debug = true;

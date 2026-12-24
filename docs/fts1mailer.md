@@ -181,6 +181,19 @@ or defer delivery. Ordinary sessions keep their existing transfer mode.
 BinkIT still skips conflicting inbound files. A custom BinkP receiver
 can accept a matching partial file to resume at its current length.
 
+Two independent options in `[BinkP]` of `ctrl/sbbsecho.ini` default to off.
+
+* `PLZ=true` offers FTS-1029 zlib compression. When both peers advertise
+  PLZ, BinkIT uses data frames up to 16,383 bytes and compresses a frame
+  only when that saves space. A GET with NZ disables compression. The GZ
+  and BZ2 file options advertised by some binkd builds use a different
+  protocol and do not activate PLZ.
+* `CRC=true` offers FTS-1030 file checksums. BinkIT includes the whole
+  file's CRC-32 in offers to CRC peers. An incoming checksum mismatch
+  triggers M_SKIP before import or acknowledgment. Offers without
+  checksums still work. Checksums detect damage and do not authenticate
+  a sender.
+
 ## BinkIT outbound fallback
 
 BinkIT uses the uncompressed nodelist configured for the destination domain.
@@ -497,6 +510,8 @@ Set `BINKD` to the absolute path of a local binkd executable to test
 bidirectional transfers with `-nr` against the reference implementation.
 The tests exercise binkd as both the caller and the inetd-mode receiver,
 using loopback sockets and private configuration and spool directories.
+The PLZ and CRC tests use Python zlib as an independent peer. They also
+check that BinkIT falls back to normal framing with the reference mailer.
 
 The tests also run BinkIT against local BinkP, raw and Telnet peers.
 On systems with pseudo-terminals they simulate a Hayes modem without

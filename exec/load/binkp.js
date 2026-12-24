@@ -77,6 +77,8 @@ function BinkP(name_ver, inbound, rx_callback, tx_callback)
 	this.debug = false;
 	this.nonreliable = false;
 	this.sent_nr = false;
+	this.plz = this.crc = false;
+	this.use_plz = this.peer_crc = false;
 	this.ver1_1 = false;
 	this.require_md5 = true;
 	this.plain_auth_only = false;
@@ -332,9 +334,15 @@ BinkP.prototype.ack_file = function()
 		if (this.receiving.position >= this.receiving_len) {
 			this.receiving.truncate(this.receiving_len);
 			gotlen = this.receiving.position;
+			if (this.receiving_crc !== undefined && (!this.receiving.flush() ||
+			    this.receiving.crc32 !== this.receiving_crc)) {
+				log(LOG_WARNING, "CRC mismatch on " + this.receiving.name);
+				cb_success = false;
+			}
 			this.receiving.close();
-			this.receiving.date = this.receiving_date;
-			if (this.rx_callback !== undefined)
+			if (!cb_success && !this.receiving_existed) file_remove(this.receiving.name);
+			if (cb_success) this.receiving.date = this.receiving_date;
+			if (cb_success && this.rx_callback !== undefined)
 				cb_success = this.rx_callback(this.receiving.name, this);
 			if (cb_success) {
 				if (this.sendCmd(this.command.M_GOT, this.escapeFileName(this.receiving_name)+' '+gotlen+' '+this.receiving_date))
@@ -406,6 +414,26 @@ BinkP.prototype.parseArgs = function(data)
 		ret[i] = this.unescapeFileName(ret[i]);
 	return ret;
 };
+// FTS-1029 frame compression and FTS-1030 file CRC are independent.
+// binkd's GZ and BZ2 file compression flags have different wire formats.
+BinkP.prototype.offerExtensions = function()
+{
+	if (this.plz) require("binkp_plz.js", "BinkPPLZ");
+	if (this.plz || this.crc)
+		this.sendCmd(this.command.M_NUL, "OPT" + (this.plz ? " PLZ" : "") + (this.crc ? " CRC" : ""));
+};
+
+BinkP.prototype.offerFile = function(offset)
+{
+	var file = this.sending.file;
+	var offer = this.escapeFileName(this.sending.sendas) + " " + file.length + " " + file.date + " " + offset;
+	if (this.crc && this.peer_crc) {
+		if (this.sending.crc === undefined) this.sending.crc = file.crc32;
+		offer += format(" %08X", this.sending.crc);
+	}
+	return this.sendCmd(this.command.M_FILE, offer);
+};
+
 /*
  * auth_cb(response, this) is called to add files the response parameter is the
  * parameter string send with the M_OK message... hopefully either "secure"
@@ -474,6 +502,7 @@ BinkP.prototype.connect = function(addr, password, auth_cb, port, inet_host, tls
 	}
 
 	this.authenticated = undefined;
+	this.offerExtensions();
 	if (this.crypt_support && !this.plain_auth_only && password !== '-')
 		this.sendCmd(this.command.M_NUL, "OPT CRYPT");
 	else {
@@ -613,6 +642,7 @@ BinkP.prototype.accept = function(sock, auth_cb)
 		this.wont_crypt = true;
 	if(!this.plain_auth_only)
 		this.sendCmd(this.command.M_NUL, "OPT CRAM-MD5-"+challenge+(this.wont_crypt?"":" CRYPT"));
+	this.offerExtensions();
 	pkt = this.recvFrame(this.timeout);
 	if (pkt === undefined || pkt === null)
 		return false;
@@ -736,6 +766,11 @@ BinkP.prototype.session = function()
 							success = false;
 							break outer;
 						}
+						if (this.crc && args.length > 4 && !/^[0-9a-f]{1,8}$/i.test(args[4])) {
+							this.sendCmd(this.command.M_ERR, "Invalid file CRC");
+							success = false;
+							break outer;
+						}
 						tmp = new File(this.inbound + file_getname(args[0]));
 						switch (this.want_callback(tmp, parseInt(args[1], 10), parseInt(args[2], 10), parseInt(args[3], 10), this)) {
 							case this.file.SKIP:
@@ -760,7 +795,9 @@ BinkP.prototype.session = function()
 										success = false;
 										break outer;
 									}
-									if (!tmp.open(tmp.exists ? "r+b" : "wb")) {
+									this.receiving_crc = this.crc && args.length > 4 ? parseInt(args[4], 16) : undefined;
+									this.receiving_existed = tmp.exists;
+									if (!tmp.open(tmp.exists ? "r+b" : "w+b")) {
 										log(LOG_ERROR, "Error " + tmp.error + " opening file "+tmp.name  + " from remote: " + this.remote_addrs );
 										this.sendCmd(this.command.M_SKIP, this.escapeFileName(args[0])+' '+args[1]+' '+args[2]);
 										break;
@@ -830,6 +867,7 @@ BinkP.prototype.session = function()
 						break;
 					case this.command.M_GET:
 						args = this.parseArgs(pkt.data);
+						if (args.indexOf("NZ", 4) >= 0) this.use_plz = false;
 						if (args.length < 4 || !/^\d+$/.test(args[1]) || !/^\d+$/.test(args[3]) || Number(args[3]) > Number(args[1])) {
 							this.sendCmd(this.command.M_ERR, "Invalid M_GET offset");
 							success = false;
@@ -847,7 +885,23 @@ BinkP.prototype.session = function()
 							// Now, simply adjust the position in the sending file
 							this.sending.file.position = parseInt(args[3], 10);
 							// And send the new M_FILE
-							this.sendCmd(this.command.M_FILE, this.escapeFileName(this.sending.sendas)+' '+this.sending.file.length+' '+this.sending.file.date+' '+this.sending.file.position);
+							this.offerFile(this.sending.file.position);
+							break;
+						}
+						// A GET (including PLZ NZ) can arrive after the last data
+						// frame, while this file is still waiting for GOT.
+						for (i = 0; i < this.pending_ack.length; i++) {
+							var pending = this.pending_ack[i];
+							if (pending.sendas !== args[0]) continue;
+							var path = pending.file.name;
+							if (file_size(path) !== Number(args[1]) || file_date(path) !== Number(args[2]) ||
+							    !this.addFile(path, pending.sendas, false)) {
+								this.sendCmd(this.command.M_ERR, "Cannot restart changed file");
+								success = false;
+								break outer;
+							}
+							this.pending_ack.splice(i, 1);
+							this.senteob = 0;
 							break;
 						}
 						// Now look for it in failed...
@@ -908,7 +962,20 @@ BinkP.prototype.session = function()
 						log(LOG_DEBUG, "Data packet outside of file!");
 				}
 				else {
-					this.receiving.write(pkt.data);
+					if (pkt.compressed) {
+						try { pkt.data = BinkPPLZ.inflate(pkt.data); }
+						catch (err) {
+							this.sendCmd(this.command.M_ERR, "Invalid PLZ frame");
+							success = false;
+							break outer;
+						}
+					}
+					if (pkt.data.length > this.receiving_len - this.receiving.position ||
+					    !this.receiving.write(pkt.data)) {
+						this.sendCmd(this.command.M_ERR, "Invalid data length or write error");
+						success = false;
+						break outer;
+					}
 					// We need to ACK here...
 					if (this.receiving.position >= this.receiving_len)
 						this.ack_file();
@@ -952,11 +1019,11 @@ BinkP.prototype.session = function()
 				this.pending_ack.push(this.sending);
 				log(LOG_INFO, "Sending file: " + this.sending.file.name + format(" (%1.1fKB)", this.sending.file.length / 1024.0));
 				if (this.nonreliable && (this.sending.waitingForGet === undefined || this.sending.waitingForGet)) {
-					this.sendCmd(this.command.M_FILE, this.escapeFileName(this.sending.sendas)+' '+this.sending.file.length+' '+this.sending.file.date+' -1');
+					this.offerFile(-1);
 					this.sending.waitingForGet = true;
 				}
 				else {
-					this.sendCmd(this.command.M_FILE, this.escapeFileName(this.sending.sendas)+' '+this.sending.file.length+' '+this.sending.file.date+' '+this.sending.file.position);
+					this.offerFile(this.sending.file.position);
 					this.sending.waitingForGet = false;
 				}
 			}
@@ -964,7 +1031,7 @@ BinkP.prototype.session = function()
 		if (this.sending !== undefined) {
 			if (this.ver1_1 || this.senteob === 0) {
 				if (this.sending.waitingForGet !== undefined && !this.sending.waitingForGet) {
-					if (!this.sendData(this.sending.file.read(32767))) {
+					if (this.sending.file.position < this.sending.file.length && !this.sendData(this.sending.file.read(this.use_plz ? 16383 : 32767))) {
 						success = false;
 						break;
 					}
@@ -1098,7 +1165,14 @@ BinkP.prototype.sendData = function(data)
 		return false;
 	if (this.debug)
 		log(LOG_DEBUG, "Sending "+data.length+" bytes of data");
-	// We'll send it all in one go to avoid sending small packets...
+	if (this.use_plz) {
+		if (len > 16383) throw new Error("PLZ frame too large");
+		var compressed = BinkPPLZ.deflate(data);
+		if (compressed.length < len) {
+			data = compressed;
+			len = data.length | 0x4000;
+		}
+	}
 	var sstr = this.send_buf(ascii((len & 0xff00)>>8) + ascii(len & 0xff) + data);
 	if (!this.send_chunks(sstr)) {
 		log(LOG_WARNING, "sendData(" + sstr.length + " bytes): Send failure, socket error: " + this.sock.error);
@@ -1187,6 +1261,10 @@ BinkP.prototype.recvFrame = function(timeout)
 		ret.length = (ascii(buf[0]) << 8) | ascii(buf[1]);
 		ret.is_cmd = (ret.length & 0x8000) ? true : false;
 		ret.length &= 0x7fff;
+		if (!ret.is_cmd && this.use_plz && (ret.length & 0x4000)) {
+			ret.compressed = true;
+			ret.length &= 0x3fff;
+		}
 		ret.data = '';
 	}
 	else
@@ -1295,6 +1373,12 @@ BinkP.prototype.recvFrame = function(timeout)
 								}
 								else {
 									switch(args[i]) {
+										case 'PLZ':
+											this.use_plz = this.plz;
+											break;
+										case 'CRC':
+											this.peer_crc = true;
+											break;
 										case 'NR':
 											this.nonreliable = true;
 											break;

@@ -840,6 +840,8 @@ class MailerTest(unittest.TestCase):
             server.listen()
             server.settimeout(6)
             self.nodelist(f"IBN:{server.getsockname()[1]}", "SessionPwd=shared")
+            config = self.caller / "ctrl/sbbsecho.ini"
+            config.write_text(config.read_text().replace("[BinkP]", "[BinkP]\nPLZ=true\nCRC=true"))
             with subprocess.Popen([JSEXEC, "binkit.js", "-l", "1:999/2"],
                                   **self.runtime(self.caller)) as client:
                 try:
@@ -858,6 +860,7 @@ class MailerTest(unittest.TestCase):
         self.assertEqual((answer / "secure/forward.bin").read_bytes(), payload)
         self.assertEqual((self.caller / "secure/reverse.bin").read_bytes(), payload[::-1])
         self.assertIn("NR mode", log)
+        self.assertIn("OPT PLZ CRC", log)
         self.assertFalse((self.caller / "forward.bin").exists())
         self.assertFalse((answer / "reverse.bin").exists())
 
@@ -868,7 +871,7 @@ class MailerTest(unittest.TestCase):
         ctrl = self.answer / "ctrl"
         (ctrl / "accept.js").write_text(LISTENER.replace("fts1mailer.js", "binkit.js"))
         with (ctrl / "sbbsecho.ini").open("a") as config:
-            config.write("SessionPwd=shared\n")
+            config.write("SessionPwd=shared\n[BinkP]\nCRC=true\nPLZ=true\n")
         (home / "partial").mkdir()
         payload = bytes(range(256)) * 200
         for folder, node, name, data in ((home, 2, "forward.bin", payload),
@@ -906,6 +909,79 @@ class MailerTest(unittest.TestCase):
             if server.poll() is None:
                 server.kill()
                 server.communicate()
+
+    def test_binkp_extensions(self):
+        self.binkp_extensions(False)
+
+    def test_binkp_nz(self):
+        self.binkp_extensions(True)
+
+    def binkp_extensions(self, disable):
+        import zlib
+        payload = (bytes(range(256)) + b"Correct PLZ frames") * 57
+        (self.caller / "out/send.bin").write_bytes(payload)
+        script = """
+            load("binkp.js");
+            var bp = new BinkP("ExtensionTest/1", "../in");
+            bp.sock = new ConnectedSocket("127.0.0.1", Number(argv[0]), {timeout:5});
+            bp.timeout = 5;
+            bp.plz = bp.crc = true;
+            bp.offerExtensions();
+            bp.recvFrame(5);
+            bp.addFile("../out/send.bin");
+            if (!bp.session() || bp.received_files.length !== 1 || bp.failed_received_files.length !== 1)
+                throw new Error("Unexpected CRC results");
+        """
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen()
+            listener.settimeout(6)
+            client = subprocess.Popen([JSEXEC, "-r", script, str(listener.getsockname()[1])],
+                                      **self.runtime(self.caller))
+            try:
+                with listener.accept()[0] as peer, peer.makefile("rb") as reader:
+                    peer.settimeout(6)
+
+                    def get():
+                        size, = struct.unpack(">H", reader.read(2))
+                        return size >> 14, reader.read(size & 0x3fff)
+
+                    def send(data, mode=2):
+                        peer.sendall(struct.pack(">H", (mode << 14) | len(data)) + data)
+
+                    self.assertEqual(get(), (2, b"\0OPT PLZ CRC"))
+                    send(b"\0OPT PLZ CRC")
+                    mode, offer = get()
+                    self.assertEqual(mode, 2)
+                    self.assertEqual(offer.split()[0], b"\x03send.bin")
+                    self.assertEqual(int(offer.split()[4], 16), zlib.crc32(payload))
+                    mode, data = get()
+                    self.assertEqual(mode, 1)
+                    self.assertEqual(zlib.decompress(data), payload)
+                    if disable:
+                        self.assertEqual(get(), (2, b"\x05"))
+                        send(b"\x09" + b" ".join(offer[1:].split()[:3]) + b" 100 NZ")
+                        self.assertEqual(get(), (2, offer.replace(b" 0 ", b" 100 ")))
+                        self.assertEqual(get(), (0, payload[100:]))
+                    send(b"\x06" + b" ".join(offer[1:].split()[:3]))
+                    self.assertEqual(get(), (2, b"\x05"))
+                    for name, crc, reply in (("bad", 0, b"\x0a"), ("ok", zlib.crc32(payload), b"\x06")):
+                        fields = f"{name}.bin {len(payload)} 1700000000".encode()
+                        send(b"\x03" + fields + f" 0 {crc:x}".encode())
+                        if disable:
+                            send(payload, 0)
+                        else:
+                            send(zlib.compress(payload), 1)
+                        self.assertEqual(get(), (2, reply + fields))
+                    send(b"\x05")
+                output = client.communicate(timeout=6)[0]
+                self.assertEqual(client.returncode, 0, output)
+            finally:
+                if client.poll() is None:
+                    client.kill()
+                    client.communicate()
+        self.assertEqual((self.caller / "in/ok.bin").read_bytes(), payload)
+        self.assertFalse((self.caller / "in/bad.bin").exists())
 
     def test_binkp_nr(self):
         # Exercise the frames with an independent peer, including an OPT after
@@ -1036,6 +1112,26 @@ class MailerTest(unittest.TestCase):
         self.exchange(binkit=call)
         received, = (self.answer / "secure").glob("*.pkt")
         self.assertEqual(received.read_bytes(), b"IPv6")
+
+    def test_binkit_extensions(self):
+        (self.answer / "ctrl/accept.js").write_text(LISTENER.replace("fts1mailer.js", "binkit.js"))
+        with (self.answer / "ctrl/sbbsecho.ini").open("a") as f:
+            f.write("SessionPwd=shared\n[BinkP]\nPLZ=true\nCRC=true\n")
+        payload = bytes(range(256)) * 300
+        (self.caller / "out/03e70002.cut").write_bytes(payload)
+        (self.answer / "out/03e70001.hut").write_bytes(payload[::-1])
+
+        def call(port):
+            self.nodelist(f"IBN:{port}", "SessionPwd=shared")
+            config = self.caller / "ctrl/sbbsecho.ini"
+            config.write_text(config.read_text().replace("[BinkP]", "[BinkP]\nPLZ=true\nCRC=true"))
+            return self.run_js(self.caller, "binkit.js", "-l", "1:999/2")
+
+        self.exchange(binkit=call)
+        received, = (self.answer / "secure").glob("*.pkt")
+        self.assertEqual(received.read_bytes(), payload)
+        pickup, = (self.caller / "secure").glob("*.pkt")
+        self.assertEqual(pickup.read_bytes(), payload[::-1])
 
     def test_binkit_primary(self):
         (self.answer / "ctrl/accept.js").write_text(LISTENER.replace("fts1mailer.js", "binkit.js"))

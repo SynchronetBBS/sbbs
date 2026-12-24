@@ -375,6 +375,8 @@ function BinkITCfg(fname)
 		log(LOG_ERROR, "Unable to open '"+f.name+"'");
 	}
 	else {
+		this.plz = f.iniGetValue('BinkP', 'PLZ', false);
+		this.crc = f.iniGetValue('BinkP', 'CRC', false);
 		this.fts1 = f.iniGetValue('BinkP', 'FTS1Fallback', false);
 		this.honor_nodelist = f.iniGetValue('BinkP', 'HonorNodeList', false);
 		this.routing = this.honor_nodelist || this.fts1;
