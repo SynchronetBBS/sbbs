@@ -851,6 +851,30 @@ class MailerTest(unittest.TestCase):
         self.assertIn("failed_callouts = 1", (self.caller / "data/binkstats.ini").read_text())
         self.assertEqual(packet.read_bytes(), b"queued")
 
+    def test_sexpots_remote_hangup(self):
+        status, data = self.callout_config()
+        packet = self.caller / "out/03e70002.out"
+        packet.write_bytes(b"queued")
+
+        def exercise(control, listener):
+            control.sendall(b"OK " + b"ab" * 32 + b"\r\n")
+            with listener.accept()[0] as channel:
+                channel.settimeout(5)
+                self.expect_line(channel, b"AUTH " + b"ab" * 32)
+                channel.sendall(b"OK\r\n")
+                self.expect_line(channel, b"ATX3DT15550100000", b"\r")
+                channel.sendall(b"CONNECT 33600\r\n")
+                self.expect_line(control, b"DCD")
+                control.sendall(b"OK 1\r\n")
+                channel.shutdown(socket.SHUT_WR)
+                # The server already released the line. No DRAIN or HANGUP.
+                self.assertEqual(control.recv(1), b"")
+
+        result = self.callout_client(status, data, exercise)
+        self.assertIn("SEXPOTS carrier lost", result.stdout)
+        self.assertIn("failed_callouts = 1", (self.caller / "data/binkstats.ini").read_text())
+        self.assertEqual(packet.read_bytes(), b"queued")
+
     def test_sexpots_binkit_callout(self):
         status, data = self.callout_config(wait=5)
         payload = bytes(range(256)) * 4 + b"\r\nNO CARRIER\r\n"

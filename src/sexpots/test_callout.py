@@ -41,7 +41,7 @@ def reserve(status, first=b"AUTH TEST PASSWORD"):
     return result[3:]
 
 
-def outgoing(helper, status, data, status_port):
+def outgoing(helper, status, data, status_port, remote_hangup=False):
     port = local_port()
     with subprocess.Popen([helper, "-p", str(port), "-L", "-A", HOST, "-s"],
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as peer:
@@ -62,6 +62,19 @@ def outgoing(helper, status, data, status_port):
             receive(peer.stdout, payload)
             peer.stdin.write(payload[::-1])
             receive(data, payload[::-1])
+            if remote_hangup:
+                # A result-looking payload does not signal a hangup. Loss
+                # of carrier must wake a blocked reader without a DCD poll.
+                peer.stdin.write(payload)
+                receive(data, payload)
+                peer.stdin.close()
+                peer.wait(timeout=10)
+                data.settimeout(10)
+                assert data.recv(4096) == b""
+                assert command(status, b"DCD") == b"OK 0"
+                data.shutdown(socket.SHUT_WR)
+                assert command(status, b"DRAIN") == b"ERROR"
+                return
             # The status socket can overtake the last data segment.
             tail = b"last block\x00\xff" * 80 + b"\x06"
             data.sendall(tail)
@@ -139,6 +152,10 @@ def exercise(helper, listener, sip_port, status_port, data_port):
             with connect(data_port) as replay:
                 assert command(replay, b"AUTH " + token) == b"ERROR"
             outgoing(helper, control, data, status_port)
+        token = reserve(control, b"ACQUIRE")
+        with connect(data_port) as data:
+            assert command(data, b"AUTH " + token) == b"OK"
+            outgoing(helper, control, data, status_port, remote_hangup=True)
         token = reserve(control, b"ACQUIRE")
         with connect(data_port) as data:
             assert command(data, b"AUTH " + token) == b"OK"

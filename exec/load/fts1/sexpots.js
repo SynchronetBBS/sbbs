@@ -94,11 +94,13 @@ FTS1Sexpots.prototype.connected = function()
 
 FTS1Sexpots.prototype.check = function()
 {
-	if (this.status.poll(0) !== 0)
+	if (this.status.poll(0) !== 0) {
+		this.active = false;
 		throw new FTS1StreamError("SEXPOTS status connection lost");
+	}
 	if (this.online && system.timer >= this.nextCheck) {
 		if (this.request(this.status, "DCD", 3) !== "OK 1") {
-			this.online = false;
+			this.active = false;
 			throw new FTS1StreamError("SEXPOTS carrier lost");
 		}
 		this.nextCheck = system.timer + 1;
@@ -116,13 +118,18 @@ FTS1Sexpots.prototype.recv = function(count, milliseconds)
 {
 	var end = system.timer + milliseconds / 1000;
 	do {
-		this.check();
+		// Read queued bytes before consulting DCD on the independent
+		// status socket. SEXPOTS half-closes data on loss of carrier.
 		var ready = this.data.poll(Math.max(0, Math.min(1, end - system.timer)));
 		if (ready !== 0) {
 			var bytes = ready > 0 && this.data.recv(count, 0);
-			if (!bytes) throw new FTS1StreamError("SEXPOTS data connection lost");
+			if (!bytes) {
+				this.active = false;
+				throw new FTS1StreamError(this.online ? "SEXPOTS carrier lost" : "SEXPOTS data connection lost");
+			}
 			return bytes;
 		}
+		this.check();
 	} while (!js.terminated && system.timer < end);
 	return "";
 };

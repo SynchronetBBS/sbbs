@@ -1269,12 +1269,52 @@ static bool drain_callout(void)
 	return false;
 }
 
-/* A raw DTE stream carries commands and result codes before/after carrier,
- * as well as binary data during a call. Never interpret it as Telnet. */
+/* DCD is normally low while the client is issuing AT commands. */
+static bool callout_carrier_dropped(bool* online)
+{
+	if (!carrier_detect(com_handle))
+		return *online;
+	*online = true;
+	return false;
+}
+
+/* Deliver bytes already read with carrier before signaling EOF. The client
+ * may still be writing. Discard those bytes instead of sending them to a
+ * modem now in command mode. Bound both waits so a stalled client cannot
+ * prevent the line from returning to incoming service. */
+static void callout_carrier_lost(SOCKET data, const BYTE* rx, int len)
+{
+	uint64_t end = xp_timer64() + 2000;
+	while (len > 0 && !terminated && callout_active() && xp_timer64() < end) {
+		int n = send(data, (const char*)rx, len, 0);
+		if (n > 0) {
+			rx += n;
+			len -= n;
+		} else if (n == SOCKET_ERROR && would_block())
+			SLEEP(2);
+		else
+			return;
+	}
+	if (shutdown(data, SHUT_WR) == SOCKET_ERROR)
+		return;
+	end = xp_timer64() + 1000;
+	while (!terminated && callout_active() && xp_timer64() < end) {
+		char discard[1024];
+		int n = recv(data, discard, sizeof(discard), 0);
+		if (n == 0 || (n == SOCKET_ERROR && !would_block()))
+			break;
+		if (n == SOCKET_ERROR)
+			SLEEP(2);
+	}
+}
+
+/* A raw DTE stream carries commands and result codes before carrier,
+ * then binary data. Never interpret payload as a modem result code. */
 static bool callout_bridge(SOCKET data)
 {
 	BYTE tx[4096], rx[4096];
 	int tx_pos = 0, tx_len = 0, rx_pos = 0, rx_len = 0;
+	bool online = false;
 
 	if (!mdm_null) {
 		char response[128];
@@ -1293,6 +1333,10 @@ static bool callout_bridge(SOCKET data)
 	lprintf(LOG_INFO, "Callout client attached to %s", com_dev);
 	while (!terminated && callout_active() && modem_running()) {
 		bool progress = false;
+		if (callout_carrier_dropped(&online)) {
+			callout_carrier_lost(data, rx + rx_pos, rx_len - rx_pos);
+			return false;
+		}
 		if (tx_pos == tx_len) {
 			int n = recv(data, (char*)tx, sizeof(tx), 0);
 			if (n == 0) /* All prior data was passed to modem_write. */
@@ -1319,8 +1363,14 @@ static bool callout_bridge(SOCKET data)
 		}
 		if (rx_pos == rx_len) {
 			rx_pos = rx_len = 0;
-			while (rx_len < (int)sizeof(rx) && modem_read_byte(com_handle, &rx[rx_len]))
+			while (rx_len < (int)sizeof(rx) && modem_read_byte(com_handle, &rx[rx_len])) {
+				/* D-Modem clears DCD before writing its final result. */
+				if (callout_carrier_dropped(&online)) {
+					callout_carrier_lost(data, rx, rx_len);
+					return false;
+				}
 				rx_len++;
+			}
 		}
 		if (rx_pos < rx_len) {
 			int n = send(data, (char*)rx + rx_pos, rx_len - rx_pos, 0);

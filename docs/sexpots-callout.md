@@ -114,7 +114,7 @@ reports carrier and sets the other three bits to 0.
 | --- | --- |
 | `IDLE` | The line appears free. Only a successful acquisition reserves it. |
 | `RESERVED` | This client holds the reservation or is waiting for data handoff. |
-| `ACTIVE` | This client owns the data channel, including before dialing and after carrier drops. |
+| `ACTIVE` | This client owns the data channel, including while dialing or finishing a call. |
 | `BUSY` | Another client owns the line, an incoming call is ringing or connected, or the modem is initializing or resetting. |
 
 **DCD alone cannot tell you whether the modem is free.** A competing
@@ -126,8 +126,17 @@ before assuming ownership.
 
 The data stream is raw and bidirectional after authentication. There is
 no Telnet negotiation, escaping or additional framing. Bytes such as NUL
-and 0xff pass through unchanged. Use the status socket for carrier checks
-during a transfer. A payload can contain the text `NO CARRIER`.
+and 0xff pass through unchanged. While dialing with DCD low, read the
+modem's result codes normally. Once carrier is established, a payload
+can contain the text `NO CARRIER` without ending the session.
+
+If carrier drops first, SEXPOTS forwards buffered bytes read with carrier
+and calls `shutdown(data, SHUT_WR)`. Read until EOF. No status polling is
+needed to wake a blocked reader. Stop writing and close data promptly.
+SEXPOTS discards further client input and resets the modem even if the
+client stalls. The authenticated status socket remains available for
+`STATUS` and a new `ACQUIRE` after reset. A remote disconnect does not
+confirm local delivery. A `DRAIN` for that interrupted call returns `ERROR`.
 
 The two TCP streams have independent ordering. An immediate `HANGUP`
 can overtake the final data bytes. For a normal end of session, use

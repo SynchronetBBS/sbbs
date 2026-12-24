@@ -324,7 +324,9 @@ connection open to monitor carrier and uses the data connection for
 dialing and binary mail traffic. At the end of a transfer BinkIT closes
 the write side of the data socket and waits for `DRAIN` to confirm hangup.
 This prevents hangup from overtaking the last SEAlink acknowledgment.
-Cancellation uses immediate `HANGUP`.
+Cancellation uses immediate `HANGUP`. If the remote modem hangs up first,
+SEXPOTS signals EOF on the data connection. BinkIT reports carrier loss
+and leaves unacknowledged mail queued for retry.
 
 A busy local line normally defers mail until the next run. Set
 `BusyTimeout` to 1–600 seconds to retry acquisition on the same status
