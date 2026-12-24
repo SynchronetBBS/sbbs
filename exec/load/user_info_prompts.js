@@ -12,7 +12,11 @@ require("gettext.js", "gettext");
 var PETSCII_DELETE = CTRL_T;
 var PETSCII_UPPERLOWER = 14;
 
-var kmode = (system.newuser_questions & UQ_NOEXASC) | K_EDIT | K_AUTODEL | K_TRIM;
+// Draw each answer's input field in the input line color ('input_line' option
+// in the [user_info_prompts] section of modopts.ini, default: true)
+var input_line = load("modopts.js", "user_info_prompts", "input_line", true) === false ? 0 : K_LINE;
+
+var kmode = (system.newuser_questions & UQ_NOEXASC) | K_EDIT | K_AUTODEL | K_TRIM | input_line;
 if (!(system.newuser_questions & UQ_NOUPRLWR))
 	kmode |= K_UPRLWR;
 
@@ -388,7 +392,7 @@ function get_columns(user)
 		user = js.global.user;
 	console.putmsg(bbs.text(bbs.text.HowManyColumns));
 	var val = String(user.screen_columns || "");
-	val = console.getstr(val, 3, K_EDIT | K_AUTODEL | K_NUMBER);
+	val = console.getstr(val, 3, K_EDIT | K_AUTODEL | K_NUMBER | input_line);
 	if (val < 0)
 		return false;
 	user.screen_columns = val;
@@ -405,7 +409,7 @@ function get_rows(user)
 		user = js.global.user;
 	console.putmsg(bbs.text(bbs.text.HowManyRows));
 	var val = String(user.screen_rows || "");
-	val = console.getstr(val, 3, K_EDIT | K_AUTODEL | K_NUMBER);
+	val = console.getstr(val, 3, K_EDIT | K_AUTODEL | K_NUMBER | input_line);
 	if (val < 0)
 		return false;
 	user.screen_rows = val;
@@ -506,7 +510,7 @@ function get_handle(user)
 	while (bbs.online) {
 		console.putmsg(bbs.text(bbs.text.EnterYourHandle), P_SAVEATR);
 		var handle = console.getstr(user.handle, LEN_HANDLE
-			, K_LINE | K_EDIT | K_AUTODEL | K_TRIM | (system.newuser_questions & UQ_NOEXASC)); // don't use kmode here
+			, input_line | K_EDIT | K_AUTODEL | K_TRIM | (system.newuser_questions & UQ_NOEXASC)); // don't use kmode here
 		if (!operation && (handle == user.handle || console.aborted))
 			return false;
 		if (console.aborted) {
@@ -622,7 +626,7 @@ function get_phone(user)
 		console.putmsg(question(bbs.text(bbs.text.EnterYourPhoneNumber), UQ_PHONE, LEN_PHONE));
 		var phone;
 		if (!usa) {
-			phone = console.getstr(user.phone, LEN_PHONE, kmode | K_LINE);
+			phone = console.getstr(user.phone, LEN_PHONE, kmode);
 			if (!operation && (phone == user.phone || console.aborted))
 				return false;
 			if (console.aborted) {
@@ -639,7 +643,7 @@ function get_phone(user)
 			}
 		}
 		else {
-			phone = console.gettemplate(system.phonenumber_template, user.phone, kmode | K_LINE);
+			phone = console.gettemplate(system.phonenumber_template, user.phone, kmode);
 			if (!operation && (phone == user.phone || console.aborted))
 				return false;
 			if (console.aborted) {
@@ -704,7 +708,7 @@ function get_gender(user)
 		if (gender_hotkey())
 			gender = console.getkeys(gender_options() + (optional(UQ_SEX) ? "\r" : ""), 0);
 		else
-			gender = console.getstr("", 1, K_UPPER | K_LINE | K_TRIM);
+			gender = console.getstr("", 1, K_UPPER | K_TRIM | input_line);
 		if (!operation && console.aborted)
 			return false;
 		if (console.aborted) {
@@ -769,7 +773,7 @@ function get_birthdate(user)
 			else
 				prefill = bbs.atcode("BIRTH");
 		}
-		var birthdate = console.gettemplate(system.birthdate_template, prefill, K_EDIT);
+		var birthdate = console.gettemplate(system.birthdate_template, prefill, K_EDIT | input_line);
 		if (console.aborted) {
 			ask_to_cancel(answer_required(UQ_BIRTH));
 			continue;
@@ -852,7 +856,7 @@ function get_netmail(user)
 	while (bbs.online && bbs.text(bbs.text.EnterNetMailAddress)) {
 		console.putmsg(question(bbs.text(bbs.text.EnterNetMailAddress), UQ_NONETMAIL));
 		var netmail = console.getstr(user.netmail, LEN_NETMAIL
-			, K_EDIT | K_AUTODEL | K_LINE | K_TRIM); // don't use kmode here
+			, K_EDIT | K_AUTODEL | K_TRIM | input_line); // don't use kmode here
 		if (!operation) {
 			if (console.aborted)
 				return false;
@@ -912,7 +916,7 @@ function change_password(user)
 		user = js.global.user;
 	console.putmsg(bbs.text(bbs.text.CurrentPassword));
 	console.status |= CON_PASSWORD;
-	var str = console.getstr(LEN_PASS * 2, K_UPPER);
+	var str = console.getstr(LEN_PASS * 2, K_UPPER | input_line);
 	console.status &= ~CON_PASSWORD;
 	if (!str)
 		return false;
@@ -924,7 +928,7 @@ function change_password(user)
 	console.putmsg(format(bbs.text(bbs.text.NewPasswordPromptFmt)
 		,system.min_password_length, system.max_password_length));
 	console.status |= CON_PASSWORD | CON_PASSWORD_PEEK;
-	str = console.getstr(LEN_PASS, K_UPPER | K_LINE | K_TRIM);
+	str = console.getstr(LEN_PASS, K_UPPER | K_TRIM | input_line);
 	console.status &= ~(CON_PASSWORD | CON_PASSWORD_PEEK);
 	if (!str)
 		return false;
@@ -939,7 +943,7 @@ function change_password(user)
 	}
 	console.putmsg(bbs.text(bbs.text.VerifyPassword));
 	console.status |= CON_PASSWORD;
-	var pw = console.getstr(LEN_PASS, K_UPPER | K_LINE | K_TRIM);
+	var pw = console.getstr(LEN_PASS, K_UPPER | K_TRIM | input_line);
 	console.status &= ~CON_PASSWORD;
 	if (str !== pw) {
 		console.putmsg(bbs.text(bbs.text.WrongPassword));
