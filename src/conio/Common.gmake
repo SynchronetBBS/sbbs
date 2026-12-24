@@ -127,21 +127,8 @@ endif
 
 # Find SDL headers!
 ifdef USE_SDL
- ifdef SDL_CONFIG
-  ifeq ($(shell command -v ${SDL_CONFIG} > /dev/null && if [ `${SDL_CONFIG} --version | sed -E 's/\..*$$//'` -ge 2 ] ; then echo 'YES' ; fi),YES)
-   WITH_SDL	:=	1
-  endif
- endif
- ifndef WITH_SDL
-  ifeq ($(shell command -v sdl2-config > /dev/null && sdl2-config --cflags > /dev/null 2>&1 && echo YES),YES)
-   SDL_CONFIG := sdl2-config
-   WITH_SDL	:=	1
-  else
-   ifeq ($(shell command -v sdl-config > /dev/null && if [ `sdl-config --version | sed -E 's/\..*$$//'` -ge 2 ] ; then echo 'YES' ; fi),YES)
-    SDL_CONFIG := sdl-config
-    WITH_SDL	:=	1
-   endif
-  endif
+ ifdef SDL_PROBE
+  WITH_SDL := 1
  endif
  ifndef WITH_SDL
   ifeq ($(os),darwin)
@@ -163,32 +150,28 @@ ifdef WITH_SDL
  NEED_KEY_EVENTS := 1
  # Prefer local include over system includes.
  #CFLAGS += -I$(SRC_ROOT)/../include/sdl
- ifdef SDL_CONFIG
-  ifeq ($(shell ${SDL_CONFIG} --cflags > /dev/null 2>&1 && echo YES),YES)
-   CIOLIB-MT_CFLAGS	+=	-DWITH_SDL
-   CIOLIB-MT_CFLAGS	+=	$(shell $(SDL_CONFIG) --cflags)
-   CIOLIB_CFLAGS	+=	-DWITH_SDL
-   CIOLIB_CFLAGS	+=	$(shell $(SDL_CONFIG) --cflags)
-   ifdef STATIC_SDL
-    CIOLIB-MT_LIBS	+=	$(shell $(SDL_CONFIG) --static-libs)
-    CIOLIB-MT_CFLAGS	+=	-DSTATIC_SDL
-    CIOLIB-LIBS	+=	$(shell $(SDL_CONFIG) --static-libs)
-    CIOLIB-CFLAGS	+=	-DSTATIC_SDL
-   else
-    ifeq ($(os),darwin)
-     ifeq ($(shell uname -r),6.8)
-      CIOLIB-MT_LIBS		+=  $(UL_PRE)dl$(UL_SUF)
-      CIOLIB_LIBS		+=  $(UL_PRE)dl$(UL_SUF)
-     endif
-    endif
-    ifeq ($(os),linux)
+ ifdef SDL_PROBE
+  CIOLIB-MT_CFLAGS	+=	-DWITH_SDL $(SDL_CONFIG_CFLAGS)
+  CIOLIB_CFLAGS	+=	-DWITH_SDL $(SDL_CONFIG_CFLAGS)
+  ifdef STATIC_SDL
+   CIOLIB-MT_LIBS	+=	$(SDL_CONFIG_LIBS)
+   CIOLIB-MT_CFLAGS	+=	-DSTATIC_SDL
+   CIOLIB-LIBS	+=	$(SDL_CONFIG_LIBS)
+   CIOLIB-CFLAGS	+=	-DSTATIC_SDL
+  else
+   ifeq ($(os),darwin)
+    ifeq ($(shell uname -r),6.8)
      CIOLIB-MT_LIBS		+=  $(UL_PRE)dl$(UL_SUF)
      CIOLIB_LIBS		+=  $(UL_PRE)dl$(UL_SUF)
     endif
-    ifeq ($(os),sunos)
-     CIOLIB-MT_LIBS		+=  $(UL_PRE)dl$(UL_SUF)
-     CIOLIB_LIBS		+=  $(UL_PRE)dl$(UL_SUF)
-    endif
+   endif
+   ifeq ($(os),linux)
+    CIOLIB-MT_LIBS		+=  $(UL_PRE)dl$(UL_SUF)
+    CIOLIB_LIBS		+=  $(UL_PRE)dl$(UL_SUF)
+   endif
+   ifeq ($(os),sunos)
+    CIOLIB-MT_LIBS		+=  $(UL_PRE)dl$(UL_SUF)
+    CIOLIB_LIBS		+=  $(UL_PRE)dl$(UL_SUF)
    endif
   endif
  else

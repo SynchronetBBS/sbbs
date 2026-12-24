@@ -118,6 +118,7 @@ ifdef BUILD_JSDOCS
 			$(MTOBJODIR)/js_conio$(OFILE) \
 			$(MTOBJODIR)/jsdocreg$(OFILE)
  JSDOCDUMP = $(EXEODIR)/jsdocdump$(EXEFILE)
+ JSDOCREG_TEST = $(EXEODIR)/jsdocreg_test$(EXEFILE)
  EXTRA_SBBS_DEPENDS += $(CIOLIB-MT) $(UIFCLIB-MT)
 endif
 
@@ -137,8 +138,9 @@ ifndef WITHOUT_MOSQUITTO
   ifeq ($(shell pkg-config 'libmosquitto >= 1.6.9' --exists && echo "yes"),yes)
    CFLAGS += -DUSE_MOSQUITTO
    CFLAGS += $(shell pkg-config libmosquitto --cflags)
-   CON_LIBS += $(shell pkg-config libmosquitto --libs)
-   JS_LIBS += $(shell pkg-config libmosquitto --libs)
+   MOSQUITTO_LIBS := $(shell pkg-config libmosquitto --libs)
+   CON_LIBS += $(MOSQUITTO_LIBS)
+   JS_LIBS += $(MOSQUITTO_LIBS)
   endif
  endif
 endif
@@ -146,12 +148,13 @@ ifndef WITHOUT_SQLITE
  ifeq ($(shell pkg-config sqlite3 --exists && echo "yes"),yes)
   CFLAGS += -DUSE_SQLITE
   CFLAGS += $(shell pkg-config sqlite3 --cflags)
-  JS_LIBS += $(shell pkg-config sqlite3 --libs)
+  SQLITE_LIBS := $(shell pkg-config sqlite3 --libs)
+  JS_LIBS += $(SQLITE_LIBS)
  endif
 endif
 ifeq ($(shell pkg-config libarchive --exists && echo "yes"),yes)
  CFLAGS += $(shell pkg-config libarchive --cflags)
- FILE_LIBS	= $(shell pkg-config libarchive --libs)
+ FILE_LIBS	:= $(shell pkg-config libarchive --libs)
 else
  ifeq ($(os), darwin)
   ifeq ($(shell test -d /opt/homebrew/opt/libarchive/include && echo "yes"),yes)
@@ -166,6 +169,29 @@ else
  endif
  FILE_LIBS	= -larchive
 endif
+
+# Header dependencies don't record changes to -D options. Track the effective
+# defines after package detection, keeping the timestamp on unchanged builds.
+SQLITE_SELECTION := $(MTOBJODIR)/USE_SQLITE
+MOSQUITTO_SELECTION := $(MTOBJODIR)/USE_MOSQUITTO
+JSDOCS_SELECTION := $(MTOBJODIR)/BUILD_JSDOCS
+$(SQLITE_SELECTION) $(MOSQUITTO_SELECTION) $(JSDOCS_SELECTION): FORCE | $(MTOBJODIR)
+	@flag="$(filter -D$(@F),$(CFLAGS))"; echo "$$flag" | cmp -s - $@ || echo "$$flag" > $@
+
+$(addprefix $(MTOBJODIR)/,$(addsuffix $(OFILE),js_sqlite jsdoor main services door-js_sqlite door-jsdoor)): $(SQLITE_SELECTION)
+$(addprefix $(MTOBJODIR)/,$(addsuffix $(OFILE),mqtt js_mqtt ver)): $(MOSQUITTO_SELECTION)
+
+# The documentation tables and jsSyncPropertySpec layout change together.
+# The separate door-* objects always compile with -UBUILD_JSDOCS.
+JSDOCS_SOURCES := $(filter-out js_request.cpp js_rtpool.cpp js_sprintf.cpp,$(wildcard js_*.cpp)) \
+	jsdocdump.cpp jsdocreg.cpp jsdocreg_test.cpp jsdoor.cpp jsexec.cpp \
+	mailsrvr.cpp main.cpp services.cpp websrvr.cpp
+$(patsubst %.cpp,$(MTOBJODIR)/%$(OFILE),$(JSDOCS_SOURCES)): $(JSDOCS_SELECTION)
+$(JSDOOR): $(JSDOCS_SELECTION)
+
+# These link lines also use the optional libraries directly.
+$(SBBSCON): $(MOSQUITTO_SELECTION)
+$(JSEXEC) $(JSDOOR) $(JSDOCDUMP) $(JSDOCREG_TEST): $(SQLITE_SELECTION) $(MOSQUITTO_SELECTION)
 
 include sbbsdefs.mk
 MT_CFLAGS	+=	$(SBBSDEFS) $(SFTP-MT_CFLAGS)
@@ -360,7 +386,6 @@ $(JSDOCDUMP): $(MTOBJODIR)/jsdocdump$(OFILE) $(ENCODE_LIB) $(XPDEV-MT_LIB) $(JS_
 	@echo Linking $@
 	$(QUIET)$(CXX) $(LDFLAGS) $(MT_LDFLAGS) $(LIB_RPATH) -o $@ $(MTOBJODIR)/jsdocdump$(OFILE) -lsbbs -lwebsrvr -lmailsrvr -lservices $(ENCODE_LIBS) $(JS_LIBS) $(XPDEV-MT_LIBS)
 
-JSDOCREG_TEST = $(EXEODIR)/jsdocreg_test$(EXEFILE)
 $(JSDOCREG_TEST): $(MTOBJODIR)/jsdocreg_test$(OFILE) $(ENCODE_LIB) $(XPDEV-MT_LIB) $(JS_ARCHIVE) | $(EXEODIR) $(SBBS)
 	@echo Linking $@
 	$(QUIET)$(CXX) $(LDFLAGS) $(MT_LDFLAGS) $(LIB_RPATH) -o $@ $(MTOBJODIR)/jsdocreg_test$(OFILE) -lsbbs $(ENCODE_LIBS) $(JS_LIBS) $(XPDEV-MT_LIBS)
@@ -379,7 +404,7 @@ jsdocs: $(JSDOCDUMP) $(JSEXEC)
 else
 .PHONY: jsdocs
 jsdocs:
-	@echo "'jsdocs' needs BUILD_JSDOCS=1 (set it in ../build/localdefs.mk, then 'make clean' once)"; false
+	@echo "'jsdocs' needs BUILD_JSDOCS=1"; false
 endif
 
 # ANS2ASC

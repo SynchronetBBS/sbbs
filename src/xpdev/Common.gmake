@@ -114,20 +114,9 @@ endif
 
 # Find SDL headers!
 ifdef USE_SDL_AUDIO
- ifdef SDL_CONFIG
-  ifeq ($(shell command -v ${SDL_CONFIG} > /dev/null && if [ `${SDL_CONFIG} --version | sed -E 's/\..*$$//'` -ge 2 ] ; then echo 'YES' ; fi),YES)
-   WITH_SDL_AUDIO	:=	1
-  endif
+ ifdef SDL_PROBE
+  WITH_SDL_AUDIO := 1
  else
-  ifeq ($(shell command -v sdl2-config > /dev/null && sdl2-config --cflags > /dev/null 2>&1 && echo YES),YES)
-   SDL_CONFIG := sdl2-config
-   WITH_SDL_AUDIO	:=	1
-  else
-   ifeq ($(shell command -v sdl-config > /dev/null && if [ `sdl-config --version | sed -E 's/\..*$$//'` -ge 2 ] ; then echo 'YES' ; fi),YES)
-    SDL_CONFIG := sdl-config
-    WITH_SDL_AUDIO	:=	1
-   endif
-  endif
   ifndef WITH_SDL
    ifeq ($(os),darwin)
     ifeq ($(shell if [ -d /Library/Frameworks/SDL2.framework ] ; then echo YES ; fi),YES)
@@ -149,30 +138,26 @@ ifdef STATIC
 endif
 
 ifdef WITH_SDL_AUDIO
- ifdef SDL_CONFIG
-  ifeq ($(shell ${SDL_CONFIG} --cflags > /dev/null 2>&1 && echo YES),YES)
-   XPDEV-MT_CFLAGS	+=	-DWITH_SDL_AUDIO
-   XPDEV-MT_CFLAGS	+=	$(shell $(SDL_CONFIG) --cflags)
-   XPDEV_CFLAGS	+=	-DWITH_SDL_AUDIO
-   XPDEV_CFLAGS	+=	$(shell $(SDL_CONFIG) --cflags)
-   ifdef STATIC_SDL
-    XPDEV-MT_LIBS	+=	$(shell $(SDL_CONFIG) --static-libs)
-    XPDEV-MT_CFLAGS	+=	-DSTATIC_SDL
-    XPDEV-LIBS	+=	$(shell $(SDL_CONFIG) --static-libs)
-    XPDEV-CFLAGS	+=	-DSTATIC_SDL
-   else
-    ifeq ($(os),darwin)
-     XPDEV-MT_LIBS		+=  $(UL_PRE)dl$(UL_SUF)
-     XPDEV_LIBS		+=  $(UL_PRE)dl$(UL_SUF)
-    endif
-    ifeq ($(os),linux)
-     XPDEV-MT_LIBS		+=  $(UL_PRE)dl$(UL_SUF)
-     XPDEV_LIBS		+=  $(UL_PRE)dl$(UL_SUF)
-    endif
-    ifeq ($(os),sunos)
-     XPDEV-MT_LIBS		+=  $(UL_PRE)dl$(UL_SUF)
-     XPDEV_LIBS		+=  $(UL_PRE)dl$(UL_SUF)
-    endif
+ ifdef SDL_PROBE
+  XPDEV-MT_CFLAGS	+=	-DWITH_SDL_AUDIO $(SDL_CONFIG_CFLAGS)
+  XPDEV_CFLAGS	+=	-DWITH_SDL_AUDIO $(SDL_CONFIG_CFLAGS)
+  ifdef STATIC_SDL
+   XPDEV-MT_LIBS	+=	$(SDL_CONFIG_LIBS)
+   XPDEV-MT_CFLAGS	+=	-DSTATIC_SDL
+   XPDEV-LIBS	+=	$(SDL_CONFIG_LIBS)
+   XPDEV-CFLAGS	+=	-DSTATIC_SDL
+  else
+   ifeq ($(os),darwin)
+    XPDEV-MT_LIBS		+=  $(UL_PRE)dl$(UL_SUF)
+    XPDEV_LIBS		+=  $(UL_PRE)dl$(UL_SUF)
+   endif
+   ifeq ($(os),linux)
+    XPDEV-MT_LIBS		+=  $(UL_PRE)dl$(UL_SUF)
+    XPDEV_LIBS		+=  $(UL_PRE)dl$(UL_SUF)
+   endif
+   ifeq ($(os),sunos)
+    XPDEV-MT_LIBS		+=  $(UL_PRE)dl$(UL_SUF)
+    XPDEV_LIBS		+=  $(UL_PRE)dl$(UL_SUF)
    endif
   endif
  else
@@ -231,10 +216,13 @@ ifndef WITHOUT_PORTAUDIO
  endif
 endif
 
+# Cache the flags here. Backticks in XPDEV-MT_CFLAGS run pkg-config for
+# every source file, including in programs that link against xpdev.
 ifndef win
  ifndef WITHOUT_ALSA_SOUND
-  ifeq ($(shell command -v pkg-config > /dev/null && pkg-config --exists alsa && echo 'YES'),YES)
-   XPDEV-MT_CFLAGS += -DUSE_ALSA_SOUND `pkg-config alsa --cflags`
+  ALSA_CFLAGS := $(shell flags=$$(pkg-config alsa --cflags 2>/dev/null) && echo "-DUSE_ALSA_SOUND $$flags")
+  ifdef ALSA_CFLAGS
+   XPDEV-MT_CFLAGS += $(ALSA_CFLAGS)
    ifeq ($(os),linux)
     XPDEV-MT_LIBS += -ldl
    endif
@@ -244,9 +232,10 @@ endif
 
 ifndef NO_PULSEAUDIO
  ifndef win
-  ifeq ($(shell command -v pkg-config > /dev/null && pkg-config --exists libpulse-simple && echo 'YES'),YES)
-   XPDEV-CFLAGS += -DWITH_PULSEAUDIO `pkg-config libpulse-simple --cflags`
-   XPDEV-MT_CFLAGS += -DWITH_PULSEAUDIO `pkg-config libpulse-simple --cflags`
+  PULSEAUDIO_CFLAGS := $(shell flags=$$(pkg-config libpulse-simple --cflags 2>/dev/null) && echo "-DWITH_PULSEAUDIO $$flags")
+  ifdef PULSEAUDIO_CFLAGS
+   XPDEV-CFLAGS += $(PULSEAUDIO_CFLAGS)
+   XPDEV-MT_CFLAGS += $(PULSEAUDIO_CFLAGS)
    ifeq ($(os),linux)
     XPDEV-MT_LIBS += -ldl
     XPDEV_LIBS += -ldl
@@ -257,8 +246,9 @@ endif
 
 ifndef NO_PIPEWIRE
  ifndef win
-  ifeq ($(shell command -v pkg-config > /dev/null && pkg-config --exists libpipewire-0.3 && echo 'YES'),YES)
-   XPDEV-MT_CFLAGS += -DWITH_PIPEWIRE `pkg-config libpipewire-0.3 --cflags`
+  PIPEWIRE_CFLAGS := $(shell flags=$$(pkg-config libpipewire-0.3 --cflags 2>/dev/null) && echo "-DWITH_PIPEWIRE $$flags")
+  ifdef PIPEWIRE_CFLAGS
+   XPDEV-MT_CFLAGS += $(PIPEWIRE_CFLAGS)
    ifeq ($(os),linux)
     XPDEV-MT_LIBS += -ldl
    endif

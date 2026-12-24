@@ -212,7 +212,9 @@ CC		?=	gcc
 # cross-compiles for a different target.  Cross-builds should set
 # this explicitly: `gmake CC=x86_64-w64-mingw32-gcc BUILD_CC=cc`.
 BUILD_CC ?= cc
-CCPRE	?= ${shell if [ `echo __clang__ | $(CC) -E - | tail -n 1` != __clang__ ] ; then echo clang ; elif [ `echo __INTEL_COMPILER | $(CC) -E - | tail -n 1` != __INTEL_COMPILER ] ; then echo icc ; else echo gcc ; fi}
+ifeq ($(origin CCPRE),undefined)
+ CCPRE := ${shell if [ `echo __clang__ | $(CC) -E - | tail -n 1` != __clang__ ] ; then echo clang ; elif [ `echo __INTEL_COMPILER | $(CC) -E - | tail -n 1` != __INTEL_COMPILER ] ; then echo icc ; else echo gcc ; fi}
+endif
 ifeq ($(CCPRE),clang)
  ifeq ($(CC),cc)
   CXX	:= c++
@@ -249,9 +251,10 @@ else
 endif
 BUILDPATH	?=	$(BUILD)
 
-gcc_machine := $(findstring mingw32,$(shell ${CC} -dumpmachine))
-gcc_w64     := $(findstring w64,$(shell ${CC} -dumpmachine))
-gcc_x86_64  := $(findstring x86_64,$(shell ${CC} -dumpmachine))
+gcc_target  := $(shell $(CC) -dumpmachine)
+gcc_machine := $(findstring mingw32,$(gcc_target))
+gcc_w64     := $(findstring w64,$(gcc_target))
+gcc_x86_64  := $(findstring x86_64,$(gcc_target))
 ifeq ($(gcc_machine),mingw32)
  CFLAGS	+=	-DMSVCRT_VERSION=0x0800
  ifeq ($(gcc_x86_64),x86_64)
@@ -287,8 +290,7 @@ ifdef win
 else
  # Win32 stays on select(): WSAPoll semantics differ (GitLab #1212)
  CFLAGS +=	-DPREFER_POLL
- machine_uname	:=	$(shell if uname -m | grep -Ev "(i[3456789]*|x)86" > /dev/null; then uname -m | tr "[A-Z]" "[a-z]" | tr " " "_" ; fi)
- machine_uname	:=	$(shell if uname -m | grep "64" > /dev/null; then uname -m | tr "[A-Z]" "[a-z]" | tr " " "_" ; else echo $(machine_uname) ; fi)
+ machine_uname := $(shell uname -m | awk '/64/ || !/(i[3456789]*|x)86/ { gsub(/ /, "_"); print tolower($$0) }')
 endif
 
 ifeq ($(os),darwin)
@@ -654,6 +656,38 @@ ifndef WITHOUT_SDL
    USE_SDL_AUDIO := 1
   else
    USE_SDL	:=	1
+  endif
+ endif
+endif
+
+# xpdev and ciolib share SDL detection. A successful --cflags may print
+# nothing, so keep a success marker alongside the flags.
+ifneq ($(strip $(USE_SDL) $(USE_SDL_AUDIO) $(WITH_SDL) $(WITH_SDL_AUDIO)),)
+ sdl_probe = $(shell flags=$$($(1) --cflags 2>/dev/null) && printf 'OK %s' "$$flags")
+ SDL_PROBE :=
+ ifndef SDL_CONFIG
+  ifndef win
+   SDL_PROBE := $(call sdl_probe,sdl2-config)
+   ifdef SDL_PROBE
+    SDL_CONFIG := sdl2-config
+   else
+    SDL_CONFIG := sdl-config
+   endif
+  endif
+ endif
+ ifdef SDL_CONFIG
+  ifndef SDL_PROBE
+   ifeq ($(shell $(SDL_CONFIG) --version 2>/dev/null | awk -F. '$$1 + 0 >= 2 {print "yes"}'),yes)
+    SDL_PROBE := $(call sdl_probe,$(SDL_CONFIG))
+   endif
+  endif
+  ifdef SDL_PROBE
+   SDL_CONFIG_CFLAGS := $(filter-out OK,$(SDL_PROBE))
+   ifneq ($(strip $(STATIC) $(STATIC_SDL)),)
+    SDL_CONFIG_LIBS := $(shell $(SDL_CONFIG) --static-libs)
+   endif
+  else
+   SDL_CONFIG :=
   endif
  endif
 endif
