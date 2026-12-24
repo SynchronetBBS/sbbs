@@ -21,7 +21,7 @@ load('fidocfg.js');
 load('binkp.js');
 load('freqit_common.js');
 
-var REVISION = 2.43;
+var REVISION = 2.44;
 var version_notice = "BinkIT/" + REVISION;
 var semaphores = [];
 // data/binkstats.ini
@@ -729,7 +729,11 @@ function callout(addr, scfg, locks, bicfg)
 		log(LOG_INFO, "Deferring " + remote + " which requires a listed local address");
 		return;
 	}
-	var fallback = entry && (link ? link.fts1 && !tls && link.nocrypt : bicfg.fts1);
+	// A successful lookup and explicit permission are required for every
+	// alternative. Never downgrade a link requiring encrypted delivery.
+	var policy = link || bicfg;
+	var fallback = entry && (!link || (!tls && link.nocrypt)) &&
+	    (policy.fts1 || (policy.imi && fts1ImiAddress(entry)));
 	var endpoints = entry ? fts1BinkpRoutes(entry, host, port) : [{host:host, port:port}];
 	if (!endpoints.length) {
 		if (!fallback) {

@@ -8,18 +8,26 @@ function fts1Callout(bp, entry)
 	var data = bp.cb_data;
 	var addr = data.binkit_to_addr.str;
 	var link = data.binkitcfg.node[addr] || {};
-	var routes = fts1InternetRoutes(entry);
-	var number = link.modem && fts1Phone(entry.phone);
+	var policy = data.binkitcfg.node[addr] || data.binkitcfg;
+	var routes = policy.fts1 ? fts1InternetRoutes(entry) : [];
+	var email = policy.imi && fts1ImiAddress(entry);
+	if (email) routes.push({type:"IMI", host:email});
+	var number = policy.fts1 && link.modem && fts1Phone(entry.phone);
 	if (!routes.length && !number) return null;
 	var config = new FTS1Config(undefined, {
 		echo:data.binkit_scfg, addresses:bp.addr_list.map(String)
 	});
 	var target = config.nodeAddress(addr);
-	if (!target) {
+	if (!target && policy.fts1) {
 		var password = link.pass && link.pass !== "-" ? link.pass : "";
 		if (password && (!(link.nomd5 || bp.plain_auth_only) ||
-		    !/^[\x21-\x7e]{1,8}$/.test(password)))
-			throw new FTS1ConfigError("Configure a separate FTS1 password for " + addr);
+		    !/^[\x21-\x7e]{1,8}$/.test(password))) {
+			// Email never sends a session password. Skip the other methods
+			// if the link has no usable password for an FTS session.
+			if (!email) throw new FTS1ConfigError("Configure a separate FTS1 password for " + addr);
+			routes = [{type:"IMI", host:email}];
+			number = null;
+		}
 		target = addr;
 		config.nodes[target] = {password:password, protocol:"auto", allowFreq:false,
 		    publicCall:!password};
@@ -46,6 +54,13 @@ function fts1Callout(bp, entry)
 		if (!fts1Available(entry, !serial, undefined, config.echo)) {
 			log(LOG_INFO, "FTS1 " + addr + " outside " + route.type + " calling hours");
 			continue;
+		}
+		if (route.type === "IMI") {
+			require("fts1/imi.js", "fts1QueueImi");
+			// A local submission failure can leave a partial batch. Never
+			// redial and risk duplicating it or incurring unexpected tolls.
+			return fts1QueueImi(backend, addr, data.binkitcfg.imiAddress,
+			    email, link.imiSubject, entry);
 		}
 		log(LOG_INFO, "FTS1 " + addr + " via " + route.type +
 		    (serial ? "" : " " + route.host + ":" + route.port));

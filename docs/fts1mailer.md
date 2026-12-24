@@ -213,12 +213,14 @@ merge these settings into the corresponding sections in `ctrl/sbbsecho.ini`.
     [node:1:999/2]
     FTS1Modem = false
 
-`HonorNodeList` and `FTS1Fallback` both default to false. You can override
-each per node. Existing
+`HonorNodeList`, `FTS1Fallback` and `IMIFallback` default to false. You can
+override each per node. Existing
 `NodeList` settings alone keep BinkIT's original BinkP lookup, scheduling
 and queue behavior. Enable `HonorNodeList` alone to apply the calling and
-hold rules while keeping BinkP as the only transport. `FTS1Fallback`
-also activates those rules. Set both false to opt an individual link out.
+hold rules while keeping BinkP as the only transport. Either fallback
+setting also activates those rules. Set all three false to opt a link out.
+Every fallback requires a matching nodelist entry. Links requiring TLS or
+encrypted BinkP sessions cannot use these alternatives.
 
 With fallback enabled BinkIT checks the exact address, including point
 and domain. It tries BinkP first when advertised or configured.
@@ -232,7 +234,8 @@ connection attempts fail, BinkIT tries these alternatives in order.
 1. Raw IFC (`IFC`, default TCP port 60179).
 2. Binary Telnet (`ITN`, default TCP port 23). Both directions must accept
    binary mode.
-3. An explicitly enabled direct serial or SEXPOTS modem, using the listed phone number.
+3. Internet mail (`IMI`) if `IMIFallback` is enabled.
+4. An explicitly enabled direct serial or SEXPOTS modem, using the listed phone number.
 
 For example, `INA:mail.example.org,IBN,IFC:60000,ITN` selects raw port 60000
 before Telnet port 23. A protocol flag can also specify its own host and
@@ -241,9 +244,39 @@ BinkIT stops redialing once a mailer session starts, including on rejection
 or interrupted transfers. It keeps the BSO lock across attempts, includes
 the link's outbox, and reports the resulting call in `data/binkstats.ini`.
 
+### Outbound Internet mail
+
+`FTS1Fallback` enables IFC and binary ITN. IMI has an independent switch.
+To enable email for one link, merge the following into `ctrl/sbbsecho.ini`
+and configure Synchronet's mail server to deliver outbound Internet mail.
+
+    [BinkP]
+    IMIAddress = ftn@example.org
+
+    [node:1:999/2]
+    IMIFallback = true
+    IMISubject = FTNbundle
+
+Use your own dedicated sender address. To enable email for all eligible
+nodes, put `IMIFallback = true` in `[BinkP]`. The destination must list
+`IMI:address` or both `IMI` and `IEM:address`. An `IEM` contact alone
+does not advertise file transfer. The per-link subject defaults to
+`FTNbundle`. Agree on the subject and attachment format with the other
+sysop. This follows the [Husky EmailPKT sender](https://github.com/huskyproject/emailpkt/blob/1479413c501632a9cc02e2c2402951100021eacb/src/hesend.c#L211-L237)
+convention of one named Base64 attachment per multipart message.
+It does not implement SEAT or transmit a session password.
+
+Each successful local save transfers that file from the BSO queue to
+Synchronet's mail database. IMI success in BinkIT statistics means queued
+locally. Monitor SendMail for delivery failures. An error leaves unsaved
+files queued and stops the call without dialing. Email cannot poll or
+pick up mail. Held files and file requests stay in the outbound. Each
+attachment is limited to 8 MiB and a simple ASCII filename. Allow for
+Base64 overhead when configuring SMTP message size limits.
+
 ### Calling hours
 
-With either option enabled, BinkIT checks availability before the initial BinkP connection as well as
+With nodelist routing enabled, BinkIT checks availability before the initial BinkP connection as well as
 each fallback attempt. It defers calls to Down, Hold and Pvt entries. `LO` requires a
 local address in the same nodelist. `CM` permits calls at any time, and
 `ICM` permits Internet calls at any time. Otherwise the mailer checks UTC
@@ -647,7 +680,7 @@ the UTC time to evaluate, for example `2026-12-24T13:50:00Z`.
 
 The report counts FTN addresses, including coordinators and hosts.
 It separates Pvt, Hold and Down entries and counts one route per remaining
-address in BinkP, IFC, ITN and modem preference order. A BinkP entry
+address in BinkP, IFC, ITN, IMI and modem preference order. A BinkP entry
 without an explicit host counts under another listed route if possible.
 Otherwise it appears under `IBN via DNS`. Time checks assume a listed
 caller and suitable equipment. The audit does not resolve DNS names,

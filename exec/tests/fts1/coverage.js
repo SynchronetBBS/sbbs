@@ -34,7 +34,7 @@ addresses.forEach(function(addr) {
 	var routes = fts1InternetRoutes(entry);
 	// Count each address once. Prefer a listed endpoint to a DNS guess.
 	var type = binkp && !dns ? "IBN" : routes.length ? routes[0].type :
-		fts1Phone(entry.phone) ? "modem" : null;
+		fts1ImiAddress(entry) ? "IMI" : fts1Phone(entry.phone) ? "modem" : null;
 	if (!type) {
 		if (dns) result.binkpDNSOnly++;
 		count(result.gaps, dns ? "IBN via DNS" : flags.IMI ? "IMI" :

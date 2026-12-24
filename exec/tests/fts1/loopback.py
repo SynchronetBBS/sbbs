@@ -704,6 +704,121 @@ class MailerTest(unittest.TestCase):
                     output = proc.communicate(timeout=6)[0]
                     self.assertIn("binary negotiated" if accept else "refused Telnet binary", output)
 
+    def queued_imi(self):
+        script = """
+            var mail = new MsgBase("mail");
+            if (!mail.open()) throw new Error(mail.last_error);
+            for (var n = 1; n <= mail.last_msg; ++n)
+                writeln(JSON.stringify([mail.get_msg_header(n), mail.get_msg_body(n, false, false, true)]));
+            mail.close();
+        """
+        result = self.run_js(self.caller, "-r", script)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        return [json.loads(s) for s in result.stdout.splitlines() if s.startswith("[{")]
+
+    def test_imi_queue(self):
+        from email import policy
+        from email.parser import Parser
+
+        payload = bytes(range(256)) * 300
+        out = self.caller / "out"
+        (out / "03e70002.cut").write_bytes(payload)
+        (out / "03e70002.hut").write_bytes(b"pickup")
+        (out / "03e70002.req").write_bytes(b"request")
+        (out / "03e70002.flo").write_text("^../deadbeef.mo0\n")
+        bundle = self.caller / "deadbeef.mo0"
+        bundle.write_bytes(payload[::-1])
+        # IMI is independent of FTS1Fallback. No raw TCP call, even with
+        # an advertised IFC endpoint. The session password stays local.
+        with socket.socket() as peer:
+            peer.bind(("127.0.0.1", 0))
+            peer.listen()
+            self.nodelist(f"CM,IFC:{peer.getsockname()[1]},IMI:ftn@example.net,IEM:other@example.org",
+                          "IMIFallback=true\nSessionPwd=veryprivate\n[BinkP]\nIMIAddress=local@example.org",
+                          opt_in=False)
+            result = self.run_js(self.caller, "-L6", "binkit.js")
+            self.assertFalse(select.select([peer], [], [], 0)[0])
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertFalse(bundle.exists())
+        self.assertEqual(sorted(p.suffix for p in out.iterdir()), [".hut", ".req"])
+        stats = (self.caller / "data/binkstats.ini").read_text()
+        self.assertIn("info.transport = IMI", stats)
+        self.assertIn("sent_files = 2", stats)
+        messages = self.queued_imi()
+        self.assertEqual(len(messages), 2)
+        for i, (h, body) in enumerate(messages):
+            self.assertEqual((h["subject"], h["to_net_addr"], h["from_net_addr"]),
+                             ("FTNbundle", "ftn@example.net", "local@example.org"))
+            self.assertEqual(h["to_net_type"], 5)
+            self.assertNotIn("veryprivate", str(h) + body)
+            headers = [field["data"] for field in h["field_list"] if field["type"] == 176]
+            msg = Parser(policy=policy.default).parsestr("\r\n".join(headers) + "\r\n\r\n" + body)
+            self.assertEqual(msg.get_content_type(), "multipart/mixed")
+            part, = msg.iter_attachments()
+            self.assertEqual(part.get_content_type(), "application/octet-stream")
+            self.assertEqual(part.get_payload(decode=True), payload if i == 0 else payload[::-1])
+            if i == 0:
+                self.assertRegex(part.get_filename(), r"^[0-9a-f]{8}\.pkt$")
+            else:
+                self.assertEqual(part.get_filename(), bundle.name)
+
+    def test_imi_route_order(self):
+        (self.caller / "out/03e70002.out").write_bytes(b"queued")
+        (self.caller / "ctrl/fts1.ini").write_text("[Modem]\nEnabled=true\nDevice=invalid\n")
+        with socket.socket() as refused:
+            refused.bind(("127.0.0.1", 0))
+            port = refused.getsockname()[1]
+            self.nodelist(f"CM,IBN:{port},IFC:{port},ITN:{port},IMI,IEM:ftn@example.net",
+                          "FTS1Modem=true\nIMISubject=FIDO\n[BinkP]\nIMIFallback=true\n"
+                          "FTS1Fallback=true\nIMIAddress=local@example.org",
+                          phone="1-555-010-0000", opt_in=False)
+            result = self.run_js(self.caller, "-L6", "binkit.js", "-l", "1:999/2")
+        self.assertIn("IFC connection failed", result.stdout)
+        self.assertIn("ITN connection failed", result.stdout)
+        self.assertNotIn("via modem", result.stdout)
+        (header, _), = self.queued_imi()
+        self.assertEqual(header["to_net_addr"], "ftn@example.net")
+        self.assertEqual(header["subject"], "FIDO")
+
+    def test_imi_opt_in(self):
+        packet = self.caller / "out/03e70002.out"
+        packet.write_bytes(b"queued")
+        ctrl = self.caller / "ctrl"
+        ini = ctrl / "sbbsecho.ini"
+        base = ini.read_text()
+        with socket.socket() as refused:
+            refused.bind(("127.0.0.1", 0))
+            for case in ("default", "link-disabled", "missing", "other-node", "iem", "tls",
+                         "encrypted", "hold", "private", "malformed", "queue-error"):
+                with self.subTest(case=case):
+                    ini.write_text(base)
+                    settings = f"BinkpHost=127.0.0.1\nBinkpPort={refused.getsockname()[1]}\n"
+                    settings += {"link-disabled":"IMIFallback=false\n", "tls":"BinkpTLS=true\n",
+                                 "encrypted":"BinkpAllowPlainText=false\n"}.get(case, "")
+                    settings += "[BinkP]\nIMIAddress=local@example.org\nFTS1Fallback=true"
+                    if case != "default":
+                        settings += "\nIMIFallback=true"
+                    flags = {"iem":"IEM:ftn@example.net", "malformed":"IMI:bad"}.get(case, "IMI:ftn@example.net")
+                    self.nodelist("CM," + flags, settings, opt_in=False)
+                    nodes = ctrl / "nodes"
+                    if case == "missing":
+                        nodes.unlink()
+                    elif case == "other-node":
+                        nodes.write_text(nodes.read_text().replace(",2,Test", ",3,Test"))
+                    elif case in ("hold", "private"):
+                        prefix = "Hold" if case == "hold" else "Pvt"
+                        nodes.write_text(nodes.read_text().replace(",2,Test", prefix + ",2,Test"))
+                    if case == "queue-error":
+                        (self.caller / "data/mail.shd").mkdir()
+                    result = self.run_js(self.caller, "-L6", "binkit.js", "-l", "1:999/2")
+                    self.assertEqual(result.returncode, 0, result.stdout)
+                    self.assertEqual(packet.read_bytes(), b"queued")
+                    self.assertFalse((self.caller / "out/03e70002.bsy").exists())
+                    if case == "queue-error":
+                        self.assertIn("Cannot open mail queue", result.stdout)
+                    else:
+                        self.assertFalse((self.caller / "data/mail.shd").exists())
+
     def test_binkit_telnet(self):
         (self.answer / "ctrl/accept.js").write_text(LISTENER.replace(
             'load("fts1mailer.js");', 'load("fts1/telnet.js");\n'
@@ -1347,7 +1462,9 @@ class MailerTest(unittest.TestCase):
                 refused.bind(("127.0.0.1", 0))
                 failed = refused.getsockname()[1]
             self.nodelist(f"IBN:{failed},IBN:{primary.getsockname()[1]},IBN:{trap.getsockname()[1]},"
-                          f"IFC:{trap.getsockname()[1]}", "SessionPwd=private\nBinkpAllowPlainAuth=true")
+                          f"IFC:{trap.getsockname()[1]},IMI:ftn@example.net",
+                          "SessionPwd=private\nBinkpAllowPlainAuth=true\nFTS1Fallback=true\nIMIFallback=true\n"
+                          "[BinkP]\nIMIAddress=local@example.org", opt_in=False)
             with subprocess.Popen([JSEXEC, "binkit.js", "-l", "1:999/2"],
                                   **self.runtime(self.caller)) as client:
                 try:
@@ -1366,6 +1483,7 @@ class MailerTest(unittest.TestCase):
         self.assertEqual(packet.read_bytes(), b"queued")
         self.assertFalse(packet.with_suffix(".bsy").exists())
         self.assertIn("failed_callouts = 1", (self.caller / "data/binkstats.ini").read_text())
+        self.assertFalse((self.caller / "data/mail.shd").exists())
 
     @unittest.skipUnless(os.environ.get("BINKD"), "requires a local binkd executable")
     def test_binkd_nr(self):

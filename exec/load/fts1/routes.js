@@ -182,3 +182,18 @@ function fts1StaleList(domain, cfg)
 	}
 	return true;
 }
+
+// FTS-5001.006. IEM supplies a default address, never a protocol.
+// Accept ordinary Internet mailboxes only, without routing or display syntax.
+function fts1Mailbox(value)
+{
+	return typeof value === "string" && value.length <= 127 &&
+	    /^[a-z0-9_+-]+(?:\.[a-z0-9_+-]+)*@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i.test(value);
+}
+
+function fts1ImiAddress(entry)
+{
+	if (!entry || entry.private || entry.hold || entry.down || !entry.flags.IMI) return null;
+	var address = entry.flags.IMI === true ? entry.flags.IEM : entry.flags.IMI;
+	return fts1Mailbox(address) ? address : null;
+}

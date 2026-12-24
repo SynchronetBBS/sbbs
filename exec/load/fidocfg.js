@@ -378,8 +378,10 @@ function BinkITCfg(fname)
 		this.plz = f.iniGetValue('BinkP', 'PLZ', false);
 		this.crc = f.iniGetValue('BinkP', 'CRC', false);
 		this.fts1 = f.iniGetValue('BinkP', 'FTS1Fallback', false);
+		this.imi = f.iniGetValue('BinkP', 'IMIFallback', false);
+		this.imiAddress = f.iniGetValue('BinkP', 'IMIAddress', '');
 		this.honor_nodelist = f.iniGetValue('BinkP', 'HonorNodeList', false);
-		this.routing = this.honor_nodelist || this.fts1;
+		this.routing = this.honor_nodelist || this.fts1 || this.imi;
 		this.caps = f.iniGetValue('BinkP', 'Capabilities');
 		this.sysop = f.iniGetValue('BinkP', 'Sysop', system.operator);
 		this.plain_auth_only = f.iniGetValue('BinkP', 'PlainAuthOnly', false);
@@ -394,7 +396,9 @@ function BinkITCfg(fname)
 			}
 			this.node[sec] = {};
 			this.node[sec].fts1 = f.iniGetValue(section, 'FTS1Fallback', this.fts1);
-			this.node[sec].routing = this.node[sec].fts1 || f.iniGetValue(section, 'HonorNodeList', this.honor_nodelist);
+			this.node[sec].imi = f.iniGetValue(section, 'IMIFallback', this.imi);
+			this.node[sec].imiSubject = f.iniGetValue(section, 'IMISubject', 'FTNbundle');
+			this.node[sec].routing = this.node[sec].fts1 || this.node[sec].imi || f.iniGetValue(section, 'HonorNodeList', this.honor_nodelist);
 			this.node[sec].hold = this.node[sec].routing && f.iniGetValue(section, 'Status', '').toLowerCase() === 'hold';
 			this.node[sec].modem = f.iniGetValue(section, 'FTS1Modem', false);
 			this.node[sec].pass = f.iniGetValue(section, 'SessionPwd', '');
