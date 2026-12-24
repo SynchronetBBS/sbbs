@@ -98,6 +98,7 @@ function configureUpdates(tick, events, address, dirs, zone)
 	tick.set(area, "Handler", "tickit/nodelist_handler.js");
 	var args = {domain:"fidonet", source:address, match:match, nlmatch:nlmatch};
 	if (diff) args.nodediff = true;
+	else args.verify = true;
 	tick.set(area, "HandlerArg", JSON.stringify(args));
 	if (!events.has(event)) {
 		events.set(event, "cmd", "?tickit.js");

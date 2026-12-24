@@ -1,5 +1,6 @@
 """Run two local JSexec mailers with private Synchronet configurations and spools."""
 
+import binascii
 import json
 import os
 from pathlib import Path
@@ -210,20 +211,41 @@ class MailerTest(unittest.TestCase):
         self.assertIn("cmd=?tickit.js", (ctrl / "xtrn.ini").read_text())
         nodelist = self.caller / "fido/nodelist/NODELIST"
         nodelist.write_bytes(b"old")
-        data = b"Zone,1,Zone,City,Sysop,-Unpublished-,9600,CM\r\n"
-        for folder, number, source in (("in", 1, 2), ("secure", 2, 3), ("secure", 3, 2)):
+        body = b"Zone,1,Zone,City,Sysop,-Unpublished-,9600,CM\r\n"
+        crc = binascii.crc_hqx(body, 0)
+
+        def edition(day, year):
+            return f";A Liste {year} / jour {day:03}:{crc:05}\r\n".encode() + body + b"\x1a"
+
+        current = edition(365, 2025)
+        newer = edition(1, 2026)
+        stage = nodelist.with_suffix(".new")
+
+        def deliver(number, data, expected, folder="secure", source=2):
             inbound = self.caller / folder
-            archive = f"NODELIST.Z0{number}"
+            archive = f"NODELIST.Z{number:02}"
             with ZipFile(inbound / archive, "w") as z:
                 z.writestr("NODELIST.001", data)
             (inbound / "list.tic").write_text(
                 f"Area NODELIST\nFrom 1:999/{source}\nFile {archive}\nDesc Nodelist\n")
             result = self.run_js(self.caller, "tickit.js")
             self.assertEqual(result.returncode, 0, result.stdout)
-            self.assertEqual(nodelist.read_bytes(), data if number == 3 else b"old", result.stdout)
+            self.assertEqual(nodelist.read_bytes(), expected, result.stdout)
+
+        deliver(1, current, b"old", folder="in")
+        deliver(2, current, b"old", source=3)
+        deliver(3, current, current)
+        deliver(4, newer.replace(b"City", b"Town"), current)
+        deliver(5, body, current)
+        stage.write_bytes(b"busy")
+        deliver(6, newer, current)
+        self.assertEqual(stage.read_bytes(), b"busy")
+        stage.unlink()
+        deliver(7, newer, newer)
+        deliver(8, current, newer)
+        self.assertFalse(stage.exists())
 
     def test_tickit_nodediff(self):
-        import binascii
         from zipfile import ZipFile
 
         def edition(day, body):
@@ -285,6 +307,11 @@ class MailerTest(unittest.TestCase):
                         header(before) + b"D4\r\nA2\r\n" + edition(2, b";S no nodes\r\n")):
             deliver(invalid, before)
             self.assertFalse(stage.exists())
+        # D32768 would consume this entire base but exceeds FTS-5000's limit.
+        large = edition(360, zone + b";S line\r\n" * 32766)
+        target.write_bytes(large)
+        deliver(header(large) + b"D32768\r\nA4\r\n" + after, large)
+        target.write_bytes(before)
         deliver(diff, after)
         deliver(diff, after)  # Repeated delivery has the wrong base header.
         if shutil.which("unzip"):

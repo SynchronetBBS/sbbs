@@ -39,6 +39,21 @@ settings. Earlier changes to the base network configuration are separate.
 Review the final checklist and test delivery after the recycle. Use the
 manual settings below to add other links or adjust an existing setup.
 
+## Full nodelist updates
+
+For a full FTS-5000 feed, enable `"verify":true` in the TickIT nodelist
+handler's JSON argument. The wizard enables it for new full feeds. TickIT
+checks the edition header, CRC and parsed entries before replacing the
+installed list through a neighboring `.new` file. Source-restricted feeds
+with a recognizable header also get CRC checks. Use explicit verification
+to reject a missing or malformed header. Existing headerless custom lists
+can still be installed without that option.
+
+For full verified lists and differences, TickIT rejects older editions.
+It compares the issue year and day when both headers include years.
+Otherwise it assumes the nearest edition across the year boundary. Check
+the edition manually when recovering after more than six months.
+
 ## Incremental NODEDIFF updates
 
 Use this option when your hub sends changes between editions. Start with
@@ -66,7 +81,7 @@ Confirm the tag and compression format with your hub.
   for the archive format. TickIT keeps the original payload for normal
   storage and forwarding.
 * The processor matches the previous edition's header, checks the base
-  CRC, then applies add, copy and delete commands in order. It checks the
+  CRC, then applies add, copy and delete commands in order. Each count must be 1 through 32767. It checks the
   new CRC and parses the resulting list before replacing `NodeList`.
   Keep the list directory writable. A neighboring `.new` file protects
   an update in progress.

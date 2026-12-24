@@ -220,6 +220,23 @@ var FIDO = {
 		this.hub = hub.str;
 		this.private = this.hold = this.down = false;
 	},
+	// FTS-5000 section 5.2 only standardizes the trailing day and CRC.
+	// Retain conventional display fields when the English header is used.
+	nodelist_header:function(line)
+	{
+		var fields = /^;A\s+(.*?\D)?(\d{3})\s*:\s*(\d{5})\s*$/.exec(line);
+		if (!fields || !Number(fields[2]) || Number(fields[2]) > 366 || Number(fields[3]) > 65535)
+			return null;
+		var result = {daynum:Number(fields[2]), crc:Number(fields[3])};
+		var year = /\b((?:19|20)\d{2})\b(?!.*\b(?:19|20)\d{2}\b)/.exec(fields[1]);
+		if (year) result.year = Number(year[1]);
+		var display = /^;A (.*) Nodelist for (.*) -- Day number /.exec(line);
+		if (display) {
+			result.domain = display[1];
+			result.date = display[2];
+		}
+		return result;
+	},
 	parse_nodelist:function(filename, warn, domain, routing)
 	{
 		var f = new File(filename);
@@ -240,20 +257,8 @@ var FIDO = {
 			throw new Error("Unable to read first line in '"+f.name+"'");
 		}
 		var m;
-		if ((m=line.match(/^;A (.*) Nodelist for (.*) -- Day number ([0-9]+) : ([0-9]{5})$/)) !== null) {
-			ret.domain = m[1];
-			ret.date = m[2];	// TODO: Parse date into a Date()
-			ret.daynum = parseInt(m[3], 10);
-			ret.crc = parseInt(m[4], 10);
-			f.rewind();
-			// TODO: Must exclude the EOF character...
-			/* if (ret.crc !== f.crc16)
-				log(LOG_WARNING, "CRC mismatch on '"+f.name+"'.  Got "+f.crc16+" expected "+ret.crc);
-			*/
-			f.rewind();
-		}
-		else
-			f.rewind();
+		ret = FIDO.nodelist_header(line) || {};
+		f.rewind();
 
 		var hub = new FIDO.Addr(0, 0, 0);
 		var node = new FIDO.Addr(0, 0, 0);

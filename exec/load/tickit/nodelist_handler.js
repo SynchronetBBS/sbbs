@@ -22,13 +22,13 @@ function mycmdstr(instr, fpath, fspec)
 }
 
 // Both feed types leave the original TIC payload for storage and forwarding.
-function updateFromDiff(ctx, cfg, path)
+function updateNodelist(ctx, cfg, path)
 {
 	try {
-		require("tickit/nodediff.js", "installNodeDiff");
-		installNodeDiff(ctx, cfg.domain, path);
+		require("tickit/nodediff.js", "installNodelist");
+		installNodelist(ctx, cfg, path);
 	} catch (e) {
-		log(LOG_ERR, "Cannot apply NODEDIFF from " + path + ": " + e);
+		log(LOG_ERR, "Cannot update nodelist from " + path + ": " + e);
 	}
 	return false;
 }
@@ -60,6 +60,10 @@ function Handle_TIC(tic, ctx, arg)
 		return false;
 	}
 
+	if (cfg.verify !== undefined && typeof cfg.verify !== "boolean") {
+		log(LOG_ERR, "Expected a boolean verify setting");
+		return false;
+	}
 	if (cfg.nodediff !== undefined && typeof cfg.nodediff !== "boolean") {
 		log(LOG_ERR, "Expected a boolean nodediff setting");
 		return false;
@@ -99,11 +103,11 @@ function Handle_TIC(tic, ctx, arg)
 		log(LOG_DEBUG, "Unable to open file '"+tic.full_path+"'");
 		return false;
 	}
-	// A plain NODEDIFF starts with the previous edition's identification line.
-	if (cfg.nodediff && f.read(3) === ";A ") {
+	// Plain lists and differences both start with an identification line.
+	if (/^;A\s/.test(f.read(3))) {
 		f.close();
 		if (!wildmatch(tic.file, cfg.nlmatch)) return false;
-		return updateFromDiff(ctx, cfg, tic.full_path);
+		return updateNodelist(ctx, cfg, tic.full_path);
 	}
 	Object.keys(ctx.sbbsecho.packer).forEach(function(key) {
 		var i;
@@ -161,23 +165,7 @@ function Handle_TIC(tic, ctx, arg)
 		return false;
 	}
 
-	if (cfg.nodediff)
-		return updateFromDiff(ctx, cfg, fl[0]);
-
-	if (cfg.source) {
-		var list = ctx.FIDO.parse_nodelist(fl[0], false, cfg.domain, true);
-		if (!Object.keys(list.entries).length) {
-			log(LOG_ERR, "No nodelist entries in " + fl[0]);
-			return false;
-		}
-	}
-
-	log(LOG_DEBUG, "Copying "+fl[0]+" to "+ctx.FIDO.FTNDomains.nodeListFN[cfg.domain]+" from "+tic.file);
-	if (!file_copy(fl[0], ctx.FIDO.FTNDomains.nodeListFN[cfg.domain]))
-		log(LOG_ERR, "Failed to copy  "+fl[0]+" to "+ctx.FIDO.FTNDomains.nodeListFN[cfg.domain]+" from "+tic.file);
-
-	// Return false so it is still moved into the appropriate dir
-	return false;
+	return updateNodelist(ctx, cfg, fl[0]);
 }
 
 0;
