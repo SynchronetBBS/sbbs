@@ -12,4 +12,4 @@ symlinks: all
 	$(call EXEC_INSTALL,symlinks) $(EXEODIR)/*
 endif
 
-$(GTKUSERLIST):	$(XPDEV-MT_LIB) $(SMBLIB)
+$(GTKUSERLIST):	$(XPDEV-MT_LIB) $(SMBLIB) | $(EXEODIR)

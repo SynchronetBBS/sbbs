@@ -12,4 +12,4 @@ symlinks: all
 	$(call EXEC_INSTALL,symlinks) $(EXEODIR)/*
 endif
 
-$(GTKCHAT):	$(XPDEV-MT_LIB) $(SMBLIB)
+$(GTKCHAT):	$(XPDEV-MT_LIB) $(SMBLIB) | $(EXEODIR)

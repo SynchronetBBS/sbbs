@@ -21,7 +21,7 @@ CFLAGS += -I$(XPDEV_SRC) $(ENCODE_CFLAGS) $(HASH_CFLAGS) $(XPDEV_CFLAGS)
 
 
 # SMBLIB Library Link Rule
-$(SMBLIB_BUILD): $(OBJS) | $(OBJODIR)
+$(SMBLIB_BUILD): $(OBJS) | $(LIBODIR)
 	@echo Creating $@ ...
 ifdef FAT
 	$(QUIET)$(DELETE) $@

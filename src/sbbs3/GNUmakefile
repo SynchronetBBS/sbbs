@@ -19,9 +19,8 @@ include xptls.mk
 
 # SCFG links the same archive as libsbbs. Finish it before the recursive
 # make so parallel builds never run CMake twice in the same build directory.
-.PHONY: scfg
-scfg: | text.h $(XPTLS_LIB)
-	$(MAKE) -C scfg PARENT_XPTLS_LIB="$(abspath $(XPTLS_LIB))"
+scfg: | $(GIT_INFO) $(XPTLS_LIB)
+	$(MAKE) -C scfg $(addprefix -o ,$(UI_DEPS)) PARENT_XPTLS_LIB="$(abspath $(XPTLS_LIB))"
 
 ifdef WITHOUT_DEUCESSH
 CFLAGS += -DWITHOUT_DEUCESSH
@@ -211,7 +210,7 @@ endif
 LDFLAGS +=	$(UIFC-MT_LDFLAGS) $(XPDEV-MT_LDFLAGS) $(SMBLIB_LDFLAGS) $(ENCODE_LDFLAGS) $(HASH_LDFLAGS) $(CIOLIB-MT_LDFLAGS) $(JS_LDFLAGS) $(SFTP-MT_LDFLAGS)
 
 # Synchronet BBS library
-$(SBBS): $(DSSH_LIB) $(XPTLS_SELECTION) $(XPTLS_LIB) $(if $(JS_DEPS),$(JS_LIB)) $(OBJS) $(LIBS) $(EXTRA_SBBS_DEPENDS) $(ENCODE_LIB) $(HASH_LIB) $(SFTPLIB-MT) | $(LIBODIR)
+$(SBBS): $(DSSH_LIB) $(XPTLS_SELECTION) $(XPTLS_LIB) $(OBJS) $(LIBS) $(EXTRA_SBBS_DEPENDS) $(ENCODE_LIB) $(HASH_LIB) $(SFTPLIB-MT) | $(LIBODIR)
 	@echo Linking $@
 	$(QUIET)$(MKSHPPLIB) $(LDFLAGS) -o $@ $(OBJS) $(SBBS_LIBS) $(SMBLIB_LIBS) $(LIBS) $(SHLIBOPTS) $(JS_LIBS) $(DSSH_LIB) $(DSSH_SYSTEM_LIBS) $(XPTLS_LIB) $(XPTLS_LIBS) $(ENCODE_LIBS) $(HASH_LIBS) $(XPDEV-MT_LIBS) $(FILE_LIBS) $(SFTP-MT_LIBS)
 ifeq ($(os), netbsd)
@@ -239,7 +238,7 @@ $(SERVICES): $(SERVICE_OBJS) $(XPTLS_SELECTION) $(XPTLS_LIB) | $(SBBS)
 	$(QUIET)$(MKSHPPLIB) $(LDFLAGS) $(SERVICE_OBJS) $(SHLIBOPTS) $(LIB_RPATH) -o $@ -lsbbs $(XPTLS_LIB) $(XPTLS_LIBS)
 
 # Synchronet Console Build Rule
-$(SBBSCON): $(CON_OBJS) $(SBBS) $(FTPSRVR) $(WEBSRVR) $(MAILSRVR) $(SERVICES)
+$(SBBSCON): $(CON_OBJS) | $(EXEODIR) $(SBBS) $(FTPSRVR) $(WEBSRVR) $(MAILSRVR) $(SERVICES)
 	@echo Linking $@
 	$(QUIET)$(CXX) $(LDFLAGS) $(MT_LDFLAGS) $(LIB_RPATH) -o $@ $(CON_OBJS) $(CON_LIBS) $(SMBLIB_LIBS) $(XPDEV-MT_LIBS)
 	$(if $(CODESIGN),$(QUIET)$(CODESIGN))
@@ -300,12 +299,27 @@ $(MAKEUSER): $(MAKEUSER_OBJS) | $(EXEODIR)
 	$(QUIET)$(CC) $(CONSOLE_LDFLAGS) -o $@ $(MAKEUSER_OBJS) $(XPDEV_LIBS) $(SMBLIB_LIBS) $(ENCODE_LIBS) $(HASH_LIBS)
 
 # JSDOOR
+# The documentation registry needs the full server, and BUILD_JSDOCS
+# changes the layout of jsSyncPropertySpec. Compile jsdoor's JS objects
+# without it, separately from the copies linked into libsbbs.
+ifdef BUILD_JSDOCS
+JSDOOR_OBJS := $(filter-out $(JS_OBJS),$(JSDOOR_OBJS)) \
+	$(patsubst $(MTOBJODIR)/%,$(MTOBJODIR)/door-%,$(filter $(JS_OBJS),$(JSDOOR_OBJS)))
+$(MTOBJODIR)/door-jsdoor$(OFILE): $(GIT_INFO)
+$(MTOBJODIR)/door-%$(OFILE): %.cpp $(BUILD_DEPENDS) | $(MTOBJODIR) $(JS_DEPS) text.h
+	@echo $(COMPILE_MSG) $<
+	$(QUIET)$(CXX) -std=c++11 $(CFLAGS) $(CXXFLAGS) $(MT_CFLAGS) -UBUILD_JSDOCS -o $@ -c $<
+$(MTOBJODIR)/door-%$(OFILE): %.c $(BUILD_DEPENDS) | $(MTOBJODIR) $(JS_DEPS) text.h
+	@echo $(COMPILE_MSG) $<
+	$(QUIET)$(CC) -std=c17 $(CFLAGS) $(CCFLAGS) $(MT_CFLAGS) -UBUILD_JSDOCS -o $@ -c $<
+endif
+
 # SpiderMonkey, linked statically here, holds pointers in 47 bits, and a PIE
 # loads above that on Linux kernels with 48+ bit virtual addresses.
 ifeq ($(machine),linux.aarch64)
  JSDOOR_LDFLAGS += -no-pie
 endif
-$(JSDOOR): $(XPTLS_SELECTION) $(XPTLS_LIB) $(JSDOOR_OBJS) $(XPDEV_LIB) $(ENCODE_LIB) $(HASH_LIB) $(CIOLIB-MT) | $(EXEODIR)
+$(JSDOOR): $(XPTLS_SELECTION) $(XPTLS_LIB) $(JSDOOR_OBJS) $(ENCODE_LIB) $(HASH_LIB) | $(EXEODIR)
 	@echo Linking $@
 	echo CIOLIB: $(CIOLIB-MT_LDFLAGS)
 	echo XPDEV: $(XPDEV-MT_LDFLAGS)
@@ -315,7 +329,7 @@ ifeq ($(os), netbsd)
 endif
 
 # JSEXEC
-$(JSEXEC): $(JSEXEC_OBJS) $(SBBS) $(CIOLIB-MT) | $(EXEODIR)
+$(JSEXEC): $(JSEXEC_OBJS) | $(EXEODIR) $(SBBS)
 	@echo Linking $@
 	$(QUIET)$(CXX) $(LDFLAGS) $(MT_LDFLAGS) $(LIB_RPATH) -o $@ $(JSEXEC_OBJS) -lsbbs $(JS_LIBS) $(SMBLIB_LIBS) $(UIFC-MT_LIBS) $(CIOLIB-MT_LIBS) $(XPDEV-MT_LIBS)
 	$(if $(CODESIGN),$(QUIET)$(CODESIGN))
@@ -325,12 +339,12 @@ endif
 
 # JSDOCDUMP (BUILD_JSDOCS only)
 ifdef BUILD_JSDOCS
-$(JSDOCDUMP): $(MTOBJODIR)/jsdocdump$(OFILE) $(SBBS) $(WEBSRVR) $(MAILSRVR) $(SERVICES) $(ENCODE_LIB) | $(EXEODIR)
+$(JSDOCDUMP): $(MTOBJODIR)/jsdocdump$(OFILE) $(ENCODE_LIB) $(XPDEV-MT_LIB) $(JS_ARCHIVE) | $(EXEODIR) $(SBBS) $(WEBSRVR) $(MAILSRVR) $(SERVICES)
 	@echo Linking $@
 	$(QUIET)$(CXX) $(LDFLAGS) $(MT_LDFLAGS) $(LIB_RPATH) -o $@ $(MTOBJODIR)/jsdocdump$(OFILE) -lsbbs -lwebsrvr -lmailsrvr -lservices $(ENCODE_LIBS) $(JS_LIBS) $(XPDEV-MT_LIBS)
 
 JSDOCREG_TEST = $(EXEODIR)/jsdocreg_test$(EXEFILE)
-$(JSDOCREG_TEST): $(MTOBJODIR)/jsdocreg_test$(OFILE) $(SBBS) | $(EXEODIR)
+$(JSDOCREG_TEST): $(MTOBJODIR)/jsdocreg_test$(OFILE) $(ENCODE_LIB) $(XPDEV-MT_LIB) $(JS_ARCHIVE) | $(EXEODIR) $(SBBS)
 	@echo Linking $@
 	$(QUIET)$(CXX) $(LDFLAGS) $(MT_LDFLAGS) $(LIB_RPATH) -o $@ $(MTOBJODIR)/jsdocreg_test$(OFILE) -lsbbs $(ENCODE_LIBS) $(JS_LIBS) $(XPDEV-MT_LIBS)
 
@@ -372,7 +386,7 @@ $(QWKNODES): $(QWKNODES_OBJS) | $(EXEODIR)
 	$(QUIET)$(CC) $(CONSOLE_LDFLAGS) -o $@ $(QWKNODES_OBJS) $(SMBLIB_LIBS) $(XPDEV_LIBS) $(ENCODE_LIBS) $(HASH_LIBS)
 
 # SLOG
-$(SLOG): $(SLOG_OBJS) $(SBBS) | $(EXEODIR)
+$(SLOG): $(SLOG_OBJS) | $(EXEODIR) $(SBBS)
 	@echo Linking $@
 	$(QUIET)$(CC) $(CONSOLE_LDFLAGS) $(LIB_RPATH) -o $@ $(SLOG_OBJS) $(XPDEV_LIBS) -lsbbs
 
@@ -406,21 +420,35 @@ $(TRASHMAN): $(TRASHMAN_OBJS) | $(EXEODIR) $(OBJODIR)
 	@echo Linking $@
 	$(QUIET)$(CC) $(CONSOLE_LDFLAGS) -o $@ $^ $(XPDEV_LIBS)
 
-$(UPGRADE_TO_V319): $(UPGRADE_TO_V319_OBJS) $(OBJODIR) | $(EXEODIR)
+$(UPGRADE_TO_V319): $(UPGRADE_TO_V319_OBJS) | $(EXEODIR)
 	@echo Linking $@
 	$(QUIET)$(CC) $(CONSOLE_LDFLAGS) -o $@ $(UPGRADE_TO_V319_OBJS) $(SMBLIB_LIBS) $(XPDEV_LIBS) $(ENCODE_LIBS) $(HASH_LIBS) $(FILE_LIBS)
 
-$(UPGRADE_TO_V320): $(UPGRADE_TO_V320_OBJS) $(OBJODIR) | $(EXEODIR)
+$(UPGRADE_TO_V320): $(UPGRADE_TO_V320_OBJS) | $(EXEODIR)
 	@echo Linking $@
 	$(QUIET)$(CC) $(CONSOLE_LDFLAGS) -o $@ $(UPGRADE_TO_V320_OBJS) $(SMBLIB_LIBS) $(XPDEV_LIBS) $(ENCODE_LIBS) $(HASH_LIBS)
 
 ifdef SBBS_OFFICIAL
 ifdef SBBSCTRL
-$(EXEODIR)/textgen: $(TEXTGEN_OBJS) $(ENCODE_LIB)
+$(EXEODIR)/textgen: $(TEXTGEN_OBJS) $(XPDEV_LIB) $(ENCODE_LIB) | $(EXEODIR)
 	@echo Linking $@
 	$(QUIET)$(CC) -o $@ $(TEXTGEN_OBJS) $(XPDEV_LIB) $(ENCODE_LIB) -lm
 
-text.h: $(SBBSCTRL)/text.dat $(EXEODIR)/textgen
-	$(EXEODIR)/textgen
+# One textgen invocation produces all three source files. Stage them so
+# editing a default string doesn't recompile every user of text.h.
+TEXT_SOURCES := text.h text_id.c text_defaults.c
+TEXT_STAMP := $(SRCODIR)/textgen.stamp
+ifneq ($(filter-out $(wildcard $(TEXT_SOURCES)),$(TEXT_SOURCES)),)
+$(TEXT_STAMP): FORCE
+endif
+$(TEXT_STAMP): $(SBBSCTRL)/text.dat $(EXEODIR)/textgen | $(SRCODIR)
+	$(QUIET)cd $(SRCODIR) && ../$(EXEODIR)/textgen "$(abspath $(SBBSCTRL))" "$(abspath $(SBBSEXEC))"
+	$(QUIET)for f in $(TEXT_SOURCES); do \
+		cmp -s $(SRCODIR)/$$f $$f || mv $(SRCODIR)/$$f $$f || exit 1; \
+	done
+	$(QUIET)touch $@
+
+$(TEXT_SOURCES): $(TEXT_STAMP)
+	@test -f $@
 endif
 endif

@@ -695,6 +695,8 @@ endif
 CFLAGS += -fno-delete-null-pointer-checks
 
 -include targets.mk
+# Independent lib and mtlib makes can create the same output directory.
+MKDIR_FLAGS := -p
 -include $(SRC_ROOT)/build/rules.mk
 -include objects.mk		# defines $(OBJS)
 
@@ -720,7 +722,7 @@ $(OBJODIR)/%$(OFILE) : %.cpp $(BUILD_DEPENDS) | $(OBJODIR)
 	$(QUIET)$(CXX) -std=c++11 $(CFLAGS) $(CXXFLAGS) -o $@ -c $<
 
 # Implicit MT ASM Compile Rule
-$(MTOBJODIR)/%$(OFILE) : %.s $(BUILD_DEPENDS) | $(OBJODIR)
+$(MTOBJODIR)/%$(OFILE) : %.s $(BUILD_DEPENDS) | $(MTOBJODIR)
 	@echo $(COMPILE_MSG) $<
 	$(QUIET)$(AS) $(ASFLAGS) -o $@ $<
 
@@ -759,6 +761,13 @@ FORCE:
 -include $(LIBODIR)/*.d
 -include $(EXEODIR)/*.d
 -include $(SRCODIR)/*.d
+
+# The sub-makes update these archives as a side effect. Give the file
+# targets a recipe so make rechecks their timestamps before linking.
+# Keep the delegation targets non-phony for CI's prebuilt libraries.
+$(XPDEV_LIB) $(XPDEV-MT_LIB) $(ENCODE_LIB) $(HASH_LIB) $(SMBLIB) \
+$(CIOLIB-MT) $(UIFCLIB) $(UIFCLIB-MT) $(SFTPLIB-MT) $(if $(JS_DEPS),$(JS_LIB)):
+	@test -f $@
 
 $(XPDEV_LIB): xpdev
 xpdev: | $(CRYPT_DEPS)

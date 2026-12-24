@@ -75,7 +75,7 @@ endif
 
 
 # CIOLIB Library Link Rule
-$(CIOLIB-MT_BUILD): $(MTOBJODIR) $(OBJS) $(CIOLIB_INTERPOLATE_TARGET)
+$(CIOLIB-MT_BUILD): $(OBJS) $(CIOLIB_INTERPOLATE_TARGET) | $(LIBODIR)
 	@echo Creating $@ ...
 ifdef FAT
 	$(QUIET)$(DELETE) $@
@@ -83,7 +83,7 @@ endif
 	$(QUIET)$(AR) rc $@ $(OBJS)
 	$(QUIET)$(RANLIB) $@
 
-$(CIOLIB-MT_SHLIB_BUILD): $(MTOBJODIR) $(OBJS)
+$(CIOLIB-MT_SHLIB_BUILD): $(OBJS) | $(LIBODIR)
 	@echo Creating $@
 	$(QUIET)$(MKSHLIB) $(LDFLAGS) $(OBJS) $(SHLIBOPTS) -o $@
 
@@ -92,7 +92,7 @@ mtlib: $(MTOBJODIR)$(DIRSEP)ciolib_res${OFILE}
 
 dl-mtlib: $(MTOBJODIR)$(DIRSEP)ciolib_res${OFILE}
 
-$(MTOBJODIR)$(DIRSEP)ciolib_res${OFILE}: ciolib.rc syncicon64.ico ciolib.manifest
+$(MTOBJODIR)$(DIRSEP)ciolib_res${OFILE}: ciolib.rc syncicon64.ico ciolib.manifest | $(MTOBJODIR)
 	@echo Creating $< ...
 	$(QUIET)${WINDRES} $(WINDRESFLAGS) -O coff -i ciolib.rc -o $@
 endif

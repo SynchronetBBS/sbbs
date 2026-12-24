@@ -72,10 +72,10 @@ endif
 # Directories #
 ###############
 $(3RDPODIR):
-	$(QUIET)$(IFNOTEXIST) mkdir $(3RDPODIR)
+	$(QUIET)mkdir -p $(3RDPODIR)
 
 $(3RDPSRCDIR):
-	$(QUIET)$(IFNOTEXIST) mkdir $(3RDPSRCDIR)
+	$(QUIET)mkdir -p $(3RDPSRCDIR)
 
 $(JS_SRC): | $(3RDPSRCDIR)
 	$(QUIET)$(IFNOTEXIST) mkdir $(JS_SRC)
@@ -83,7 +83,22 @@ $(JS_SRC): | $(3RDPSRCDIR)
 $(JS_IDIR): | $(3RDPODIR)
 	$(QUIET)$(IFNOTEXIST) mkdir $(JS_IDIR)
 
-$(JSLIB_BUILD): $(3RDP_ROOT)/dist/libmozjs.tgz $(3RDP_ROOT)/dist/libffi.tgz $(3RDP_ROOT)/build/js_src_jsnativestack_cpp.patch $(3RDP_ROOT)/build/js-configure.patch $(3RDP_ROOT)/build/js-configure.in.patch $(3RDP_ROOT)/build/imacro-asm-fix.patch $(3RDP_ROOT)/build/js-volatile-outside-functions.patch $(3RDP_ROOT)/build/js-Wno-misleading-indentation.patch $(3RDP_ROOT)/build/js-allow-python3.patch $(3RDP_ROOT)/build/js-no-rwx-pages.patch $(3RDP_ROOT)/build/js-disable-shell.patch $(3RDP_ROOT)/build/js-darwin-configure.patch $(3RDP_ROOT)/build/js-keep-ffi-cache.patch $(3RDP_ROOT)/build/js-support-mingw-cross.patch $(3RDP_ROOT)/build/js-int-main-conf.patch $(3RDP_ROOT)/build/js-include-headers.patch $(3RDP_ROOT)/build/js-macos-configure.patch $(3RDP_ROOT)/build/js-isfinite.patch $(3RDP_ROOT)/build/js-libffi-prefix.patch $(3RDP_ROOT)/build/js-map-aligned.patch $(3RDP_ROOT)/build/js-aarch64-47bit.patch $(3RDP_ROOT)/build/js-execute-script-in-scope.patch | $(JS_SRC) $(JS_IDIR)
+JS_PATCHES := \
+	js-configure.patch \
+	js-configure.in.patch imacro-asm-fix.patch \
+	js-volatile-outside-functions.patch js-Wno-misleading-indentation.patch \
+	js-allow-python3.patch js-config.guess.patch \
+	js-makefile.patch js-disable-warnings.patch \
+	js-disable-shell.patch js-no-rwx-pages.patch \
+	js-darwin-configure.patch js-keep-ffi-cache.patch \
+	js-support-mingw-cross.patch js-int-main-conf.patch \
+	js-include-headers.patch js-macos-configure.patch \
+	js-isfinite.patch js-libffi-prefix.patch \
+	js-map-aligned.patch js-aarch64-47bit.patch \
+	js-execute-script-in-scope.patch
+
+$(JSLIB_BUILD): $(3RDPDISTDIR)/libmozjs.tgz $(3RDPDISTDIR)/libffi.tgz \
+	$(addprefix $(3RDPBUILDDIR)/,js_src_jsnativestack_cpp.patch $(JS_PATCHES)) | $(JS_SRC) $(JS_IDIR)
 	@echo Creating $@ ...
 	$(QUIET)-rm -rf $(JS_SRC)/*
 	$(QUIET)tar -xzpC $(JS_SRC) -f $(3RDPDISTDIR)/libmozjs.tgz
@@ -92,28 +107,9 @@ $(JSLIB_BUILD): $(3RDP_ROOT)/dist/libmozjs.tgz $(3RDP_ROOT)/dist/libffi.tgz $(3R
 	$(QUIET)-mv $(JS_SRC)/js-1.8.5/js/src/ctypes/libffi/libffi*/* $(JS_SRC)/js-1.8.5/js/src/ctypes/libffi
 	$(QUIET)echo "pthread_np.h" >> $(JS_SRC)/js-1.8.5/js/src/config/system-headers
 	$(QUIET)patch -b -p0 -d $(JS_SRC)/js-1.8.5 < js_src_jsnativestack_cpp.patch
-	$(QUIET)patch -b -p0 -d $(JS_SRC) < js-configure.patch
-	$(QUIET)patch -b -p0 -d $(JS_SRC) < js-configure.in.patch
-	$(QUIET)patch -b -p0 -d $(JS_SRC) < imacro-asm-fix.patch
-	$(QUIET)patch -b -p0 -d $(JS_SRC) < js-volatile-outside-functions.patch
-	$(QUIET)patch -b -p0 -d $(JS_SRC) < js-Wno-misleading-indentation.patch
-	$(QUIET)patch -b -p0 -d $(JS_SRC) < js-allow-python3.patch
-	$(QUIET)patch -b -p0 -d $(JS_SRC) < js-config.guess.patch
-	$(QUIET)patch -b -p0 -d $(JS_SRC) < js-makefile.patch
-	$(QUIET)patch -b -p0 -d $(JS_SRC) < js-disable-warnings.patch
-	$(QUIET)patch -b -p0 -d $(JS_SRC) < js-disable-shell.patch
-	$(QUIET)patch -b -p0 -d $(JS_SRC) < js-no-rwx-pages.patch
-	$(QUIET)patch -b -p0 -d $(JS_SRC) < js-darwin-configure.patch
-	$(QUIET)patch -b -p0 -d $(JS_SRC) < js-keep-ffi-cache.patch
-	$(QUIET)patch -b -p0 -d $(JS_SRC) < js-support-mingw-cross.patch
-	$(QUIET)patch -b -p0 -d $(JS_SRC) < js-int-main-conf.patch
-	$(QUIET)patch -b -p0 -d $(JS_SRC) < js-include-headers.patch
-	$(QUIET)patch -b -p0 -d $(JS_SRC) < js-macos-configure.patch
-	$(QUIET)patch -b -p0 -d $(JS_SRC) < js-isfinite.patch
-	$(QUIET)patch -b -p0 -d $(JS_SRC) < js-libffi-prefix.patch
-	$(QUIET)patch -b -p0 -d $(JS_SRC) < js-map-aligned.patch
-	$(QUIET)patch -b -p0 -d $(JS_SRC) < js-aarch64-47bit.patch
-	$(QUIET)patch -b -p0 -d $(JS_SRC) < js-execute-script-in-scope.patch
+	$(QUIET)for patchfile in $(JS_PATCHES); do \
+		patch -b -p0 -d $(JS_SRC) < $$patchfile || exit 1; \
+	done
 	-$(QUIET)cd $(JS_SRC)/js-1.8.5/js/src && autoconf-2.13
 	-$(QUIET)cd $(JS_SRC)/js-1.8.5/js/src && autoconf2.13
 	$(QUIET)chmod 0755 $(JS_SRC)/js-1.8.5/js/src/build/hcc

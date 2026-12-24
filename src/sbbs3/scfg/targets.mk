@@ -22,4 +22,4 @@ symlinks: all
 	$(call EXEC_INSTALL,symlinks) $(EXEODIR)/*
 endif
 
-$(SCFG):	$(XPDEV-MT_LIB) $(UIFCLIB-MT) $(CIOLIB-MT)
+$(SCFG):	$(SMBLIB) $(XPDEV-MT_LIB) $(UIFCLIB-MT) $(CIOLIB-MT)

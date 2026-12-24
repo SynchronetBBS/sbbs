@@ -12,4 +12,4 @@ symlinks: all
 	ln -sfr $(EXEODIR)/* $(SBBSEXEC)
 endif
 
-$(UMONITOR):	$(CIOLIB-MT) $(UIFCLIB-MT) $(XPDEV-MT_LIB) $(SMBLIB)
+$(UMONITOR):	$(CIOLIB-MT) $(UIFCLIB-MT) $(XPDEV-MT_LIB) $(SMBLIB) | $(EXEODIR)

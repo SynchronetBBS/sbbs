@@ -54,14 +54,9 @@ all:	$(GIT_INFO) dlls utils console scfg uedit umonitor
 
 gitinfo:	$(GIT_INFO)
 
-console:	$(JS_DEPS) xpdev-mt smblib \
-		$(MTOBJODIR) $(LIBODIR) $(EXEODIR) \
-		dlls \
-		$(SBBSCON) $(JSEXEC)
+console: $(SBBSCON) $(JSEXEC)
 
-utils:	smblib xpdev-mt xpdev ciolib-mt uifc-mt \
-		$(LIBODIR) $(OBJODIR) $(MTOBJODIR) $(EXEODIR) \
-		$(UTILS)
+utils: $(UTILS)
 
 gtkutils: gtkmonitor gtkchat gtkuseredit gtkuserlist
 
@@ -100,32 +95,23 @@ mono:	xpdev-mt smblib \
 		$(MTOBJODIR) $(EXEODIR) \
 		$(SBBSMONO)
 
-# These sub-makes compile sources of ours that include text.h, which the
-# official-tree rule regenerates.  Order them after it so a parallel build
-# cannot compile them while textgen is rewriting the header.
-.PHONY: uedit
-uedit: uifc-mt | text.h
-	$(MAKE) -C uedit
+# Build shared archives once in the parent. Skip only the recursive
+# delegation targets in the children (-o), leaving the real archives
+# as file prerequisites so changes still cause a relink.
+UI_DEPS := xpdev-mt smblib encode hash uifc-mt ciolib-mt
+GTK_DEPS := xpdev-mt smblib
 
-.PHONY: umonitor
-umonitor: uifc-mt | text.h
-	$(MAKE) -C umonitor
+.PHONY: scfg uedit umonitor
+scfg uedit umonitor: | text.h $(UI_DEPS)
+uedit umonitor:
+	$(MAKE) -C $@ $(addprefix -o ,$(UI_DEPS))
 
-.PHONY: gtkmonitor
-gtkmonitor: | text.h
-	$(MAKE) -C gtkmonitor
+.PHONY: gtkmonitor gtkuseredit gtkuserlist gtkchat
+gtkmonitor gtkuseredit gtkuserlist: | $(SBBS)
+	$(MAKE) -C $@ $(addprefix -o ,$(GTK_DEPS))
 
-.PHONY: gtkchat
-gtkchat: | text.h
-	$(MAKE) -C gtkchat
-
-.PHONY: gtkuseredit
-gtkuseredit: | text.h
-	$(MAKE) -C gtkuseredit
-
-.PHONY: gtkuserlist
-gtkuserlist: | text.h
-	$(MAKE) -C gtkuserlist
+gtkchat: | text.h $(JS_DEPS) $(GTK_DEPS) encode hash
+	$(MAKE) -C $@ $(addprefix -o ,$(GTK_DEPS) encode hash)
 
 ifdef SBBSEXEC
 .PHONY: install
@@ -211,20 +197,18 @@ endif
 sexyz:	$(SEXYZ)
 
 .PHONY: jsdoor
-jsdoor: $(GIT_INFO) $(JS_DEPS) $(XPDEV-MT_LIB) $(SMBLIB) $(UIFCLIB-MT) $(CIOLIB-MT) $(JSDOOR)
+jsdoor: $(JSDOOR)
 
-# Library dependencies
-$(SBBS):
-$(FTPSRVR): $(SMBLIB) 
+# Static libraries used on the link lines in GNUmakefile.
+JS_ARCHIVE := $(if $(JS_DEPS),$(JS_LIB))
+$(SBBS): $(SMBLIB) $(XPDEV-MT_LIB) $(JS_ARCHIVE)
+$(FTPSRVR) $(MAILSRVR) $(WEBSRVR): $(XPDEV-MT_LIB)
 $(WEBSRVR): $(ENCODE_LIB)
-$(MAILSRVR):
-$(SERVICES): 
 $(SBBSCON): $(XPDEV-MT_LIB) $(SMBLIB)
 $(SBBSMONO): $(XPDEV-MT_LIB) $(SMBLIB)
-$(JSEXEC): $(XPDEV-MT_LIB) $(SMBLIB)
-$(JSDOOR): $(XPDEV-MT_LIB)
+$(JSEXEC) $(JSDOOR): $(XPDEV-MT_LIB) $(SMBLIB) $(UIFCLIB-MT) $(CIOLIB-MT) $(JS_ARCHIVE)
 $(NODE): $(XPDEV_LIB)
-$(BAJA): $(XPDEV_LIB) $(SMBLIB) $(HASH_LIB)
+$(BAJA): $(XPDEV_LIB) $(HASH_LIB)
 $(UNBAJA): $(XPDEV_LIB) $(HASH_LIB)
 $(FIXSMB): $(XPDEV_LIB) $(SMBLIB) $(HASH_LIB) $(ENCODE_LIB)
 $(CHKSMB): $(XPDEV_LIB) $(SMBLIB) $(HASH_LIB) $(ENCODE_LIB)
@@ -233,17 +217,17 @@ $(SBBSECHO): $(XPDEV_LIB) $(SMBLIB) $(HASH_LIB) $(ENCODE_LIB)
 $(ECHOCFG): $(XPDEV-MT_LIB) $(SMBLIB) $(UIFCLIB-MT) $(CIOLIB-MT)
 $(ADDFILES): $(XPDEV_LIB) $(SMBLIB) $(HASH_LIB) $(ENCODE_LIB)
 $(FILELIST): $(XPDEV_LIB) $(SMBLIB) $(HASH_LIB)
-$(MAKEUSER): $(XPDEV_LIB) $(HASH_LIB) $(ENCODE_LIB)
+$(MAKEUSER): $(XPDEV_LIB) $(SMBLIB) $(HASH_LIB) $(ENCODE_LIB)
 $(ANS2ASC):
 $(ASC2ANS):
 $(PKTDUMP): $(XPDEV_LIB)
-$(SEXYZ): $(XPDEV-MT_LIB) $(SMBLIB) $(HASH_LIB)
-$(QWKNODES): $(XPDEV_LIB) $(HASH_LIB) $(ENCODE_LIB)
+$(SEXYZ): $(XPDEV-MT_LIB) $(HASH_LIB)
+$(QWKNODES): $(XPDEV_LIB) $(SMBLIB) $(HASH_LIB) $(ENCODE_LIB)
 $(SLOG): $(XPDEV_LIB)
 $(DELFILES): $(XPDEV_LIB) $(SMBLIB) $(HASH_LIB)
 $(DUPEFIND): $(XPDEV_LIB) $(SMBLIB) $(HASH_LIB)
 $(READSAUCE): $(XPDEV_LIB)
 $(TRASHMAN): $(XPDEV_LIB)
 $(UPGRADE_TO_V319): $(XPDEV_LIB) $(SMBLIB) $(HASH_LIB) $(ENCODE_LIB)
-$(UPGRADE_TO_V320): $(XPDEV_LIB) $(HASH_LIB) $(ENCODE_LIB)
+$(UPGRADE_TO_V320): $(XPDEV_LIB) $(SMBLIB) $(HASH_LIB) $(ENCODE_LIB)
 

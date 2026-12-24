@@ -42,7 +42,7 @@ $(XPTIME): $(OBJODIR)/xptime.o $(XPDEV_LIB_BUILD)
 	@echo Linking $@
 	$(QUIET)$(CC) -o $@ $(LDFLAGS) $^ $(XPDEV_LIB_BUILD) -lm
 
-$(XPDEV_LIB_BUILD): $(DEPS) $(OBJS) | $(OBJODIR)
+$(XPDEV_LIB_BUILD): $(DEPS) $(OBJS) | $(LIBODIR)
 	@echo Creating $@
 ifdef FAT
 	$(QUIET)$(DELETE) $@
@@ -50,11 +50,11 @@ endif
 	$(QUIET)$(AR) rc $@ $(OBJS)
 	$(QUIET)$(RANLIB) $@
 
-$(XPDEV_SHLIB_BUILD): $(DEPS) $(OBJS) | $(OBJODIR)
+$(XPDEV_SHLIB_BUILD): $(DEPS) $(OBJS) | $(LIBODIR)
 	@echo Creating $@
 	$(QUIET)$(MKSHLIB) $(LDFLAGS) $(OBJS) $(SHLIBOPTS) -o $@
 
-$(XPDEV-MT_LIB_BUILD): $(DEPS) $(MTOBJS) | $(MTOBJODIR)
+$(XPDEV-MT_LIB_BUILD): $(DEPS) $(MTOBJS) | $(LIBODIR)
 	@echo Creating $@
 ifdef FAT
 	$(QUIET)$(DELETE) $@
@@ -62,7 +62,7 @@ endif
 	$(QUIET)$(AR) rc $@ $(MTOBJS)
 	$(QUIET)$(RANLIB) $@
 
-$(XPDEV-MT_SHLIB_BUILD): $(DEPS) $(MTOBJS) | $(MTOBJODIR)
+$(XPDEV-MT_SHLIB_BUILD): $(DEPS) $(MTOBJS) | $(LIBODIR)
 	@echo Creating $@
 	$(QUIET)$(MKSHLIB) $(LDFLAGS) $(MTOBJS) $(SHLIBOPTS) -o $@
 

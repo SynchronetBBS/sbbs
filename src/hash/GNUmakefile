@@ -10,7 +10,7 @@ include $(SRC_ROOT)/build/Common.gmake	# defines clean and output directory rule
 CFLAGS += -I$(HASH_SRC) $(XPDEV_CFLAGS)
 
 # HASH Library Link Rule
-$(HASH_BUILD): $(OBJODIR) $(OBJS)
+$(HASH_BUILD): $(OBJS) | $(LIBODIR)
 	@echo Creating $@ ...
 ifdef FAT
 	$(QUIET)$(DELETE) $@

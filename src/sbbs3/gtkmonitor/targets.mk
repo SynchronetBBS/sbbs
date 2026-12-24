@@ -12,4 +12,4 @@ symlinks: all
 	ln -sfr $(EXEODIR)/* $(SBBSEXEC)
 endif
 
-$(GTKMONITOR):	$(XPDEV-MT_LIB) $(SMBLIB)
+$(GTKMONITOR):	$(XPDEV-MT_LIB) $(SMBLIB) | $(EXEODIR)
