@@ -37,6 +37,16 @@ var cm = node("CM,#02");
 check(fts1MailPeriod(cm, new Date(Date.UTC(2026, 6, 1, 2, 30))) &&
     fts1MailPeriod(cm, new Date(Date.UTC(2026, 6, 1, 9, 59))) &&
     !fts1MailPeriod(cm, new Date(Date.UTC(2026, 6, 1, 10, 0))), "CM still observes dedicated periods");
+var zones = {zone_periods:{1:"23:30-00:15"}};
+function zoneHour(hour, minute) {
+	return fts1Available(node("TAA"), true, new Date(Date.UTC(2026, 6, 1, hour, minute)), zones);
+}
+check(!zoneHour(9, 0) && zoneHour(23, 30) && zoneHour(0, 14) && !zoneHour(0, 15),
+    "custom remote mail hour replaces the default");
+var today = new Date(Date.UTC(2026, 0, 2));
+check(fts1ListAge({daynum:365, year:2025}, 0, today) === 2 &&
+    fts1ListAge({daynum:365}, today.getTime() / 1000, today) === 2 &&
+    fts1ListAge({}, 0, today) === null, "nodelist freshness across New Year");
 var window = node("TuB");
 check(!openAt(window, 20, 29) && openAt(window, 20, 30), "Txy start");
 check(openAt(window, 0, 59) && !openAt(window, 1, 0), "Txy midnight wrap");

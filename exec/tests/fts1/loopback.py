@@ -1147,6 +1147,47 @@ class MailerTest(unittest.TestCase):
         self.assertNotIn("Answer script failed", output)
         self.assertFalse(select.select([bbs], [], [], 0)[0])
 
+    def test_stale_list_modem(self):
+        self.nodelist("CM", "FTS1Modem=true\nBinkpAllowPlainAuth=true\nSessionPwd=00123",
+                      phone="1-555-010-0000")
+        ctrl = self.caller / "ctrl"
+        with (ctrl / "sbbsecho.ini").open("a") as f:
+            f.write("[FidoNet]\nInhibitStaleModem=true\nNodeListMaxDays=10\n")
+        (ctrl / "fts1.ini").write_text("[Modem]\nEnabled=true\nDevice=absent\n")
+        nodes = ctrl / "nodes"
+        listing = nodes.read_text()
+        nodes.write_text(";A Test 1999 001 : 00000\n" + listing)
+        result = self.run_js(self.caller, "binkit.js", "-l", "1:999/2")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("modem dialing disabled", result.stdout)
+        self.assertNotIn("Cannot open modem absent", result.stdout)
+        nodes.write_text(listing)
+        result = self.run_js(self.caller, "binkit.js", "-l", "1:999/2")
+        self.assertIn("Cannot open modem absent", result.stdout)
+
+    def test_mail_hour_inbound(self):
+        self.reserve_mail(self.answer)
+        with (self.answer / "ctrl/sbbsecho.ini").open("a") as f:
+            f.write("VerifyMailOnly=true\n")
+        packet = self.caller / "out/03e70002.out"
+        packet.write_bytes(b"bundle masquerading as a packet")
+        self.exchange(success=False)
+        self.assertTrue(packet.exists())
+        self.assertFalse(list((self.answer / "secure").iterdir()))
+        self.assertFalse((self.answer / "data/fidoin.now").exists())
+        (self.answer / "ctrl/accept.js").write_text(LISTENER.replace("fts1mailer.js", "binkit.js"))
+        ini = self.answer / "ctrl/sbbsecho.ini"
+        ini.write_text(ini.read_text().replace("PacketPwd=PKTPASS", "SessionPwd=shared"))
+
+        def call(port):
+            self.nodelist(f"IBN:{port}", "SessionPwd=shared")
+            return self.run_js(self.caller, "binkit.js", "-l", "1:999/2")
+
+        self.exchange(binkit=call)
+        self.assertTrue(packet.exists())
+        self.assertFalse(list((self.answer / "secure").iterdir()))
+        self.assertFalse((self.answer / "data/fidoin.now").exists())
+
     def test_mail_hour_fallback(self):
         # Exercise a call with a local schedule but outside the local event.
         result = self.run_js(self.caller, "-r", PACKET)
@@ -1194,6 +1235,8 @@ class MailerTest(unittest.TestCase):
         with (self.answer / "ctrl/sbbsecho.ini").open("a") as f:
             f.write("SessionPwd=shared\n")
         self.reserve_mail(self.answer)
+        with (self.answer / "ctrl/sbbsecho.ini").open("a") as f:
+            f.write("VerifyMailOnly=true\n")
         hold = self.answer / "out/03e70001.hut"
         hold.write_bytes(b"opaque pickup")
         bundle = self.caller / "bundle.mo0"

@@ -50,6 +50,14 @@ function SBBSEchoCfg (fname)
 	this.outbound = ecfg.iniGetValue(null, "Outbound", "../fido/outbound");
 	this.is_flo = ecfg.iniGetValue(null, "BinkleyStyleOutbound", true);
 	this.mail_periods = ecfg.iniGetValue("FidoNet", "MailOnlyUTC", "");
+	this.verify_mail_only = ecfg.iniGetValue("FidoNet", "VerifyMailOnly", false);
+	this.list_age_days = ecfg.iniGetValue("FidoNet", "NodeListMaxDays", 14);
+	this.inhibit_stale = ecfg.iniGetValue("FidoNet", "InhibitStaleModem", false);
+	this.zone_periods = {};
+	(ecfg.iniGetKeys("FidoNet") || []).forEach(function(key) {
+		var zone = /^Zone([1-9]\d*)MailUTC$/i.exec(key);
+		if (zone) this.zone_periods[zone[1]] = ecfg.iniGetValue("FidoNet", key, "");
+	}, this);
 	ecfg.iniGetSections('node:').forEach(function(section) {
 		this.pktpass[section.replace(/^node:/,'')] = ecfg.iniGetValue(section, 'PacketPwd', '');
 	}, this);
@@ -82,26 +90,31 @@ function SBBSEchoCfg (fname)
 // Recheck at each decision so a session crossing a boundary won't start pickup.
 SBBSEchoCfg.prototype.mail_only = function(now)
 {
-	if (!this.mail_periods) return false;
+	return SBBSEchoCfg.in_period(this.mail_periods, now, "MailOnlyUTC");
+};
+
+SBBSEchoCfg.in_period = function(periods, now, key)
+{
+	if (!periods) return false;
 	now = now || new Date();
 	var minute = now.getUTCHours() * 60 + now.getUTCMinutes();
 	var active = false;
-	this.mail_periods.split(',').forEach(function(period) {
+	periods.split(',').forEach(function(period) {
 		var match = /^\s*([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)\s*$/.exec(period);
-		if (!match) throw new Error("Invalid [FidoNet] MailOnlyUTC period: " + period);
+		if (!match) throw new Error("Invalid [FidoNet] " + key + " period: " + period);
 		var start = Number(match[1]) * 60 + Number(match[2]);
 		var end = Number(match[3]) * 60 + Number(match[4]);
-		if (start === end) throw new Error("Empty MailOnlyUTC period: " + period);
+		if (start === end) throw new Error("Empty " + key + " period: " + period);
 		if (start < end ? minute >= start && minute < end : minute >= start || minute < end)
 			active = true;
 	});
 	return active;
 };
 
-SBBSEchoCfg.prototype.netmail_packet = function(path)
+SBBSEchoCfg.prototype.netmail_packet = function(path, greeting)
 {
 	require("fts1/netmail.js", "fts1NetmailPacket");
-	return fts1NetmailPacket(path);
+	return fts1NetmailPacket(path, greeting);
 };
 
 SBBSEchoCfg.prototype.has_netmail = function(prefix)

@@ -29,15 +29,21 @@ function fts1Callout(bp, entry)
 	function allowed() {
 		return !config.echo.mail_only() || config.echo.has_netmail(backend.prefix(addr));
 	}
-	function canDial() { return !js.terminated && allowed() && fts1Available(entry, false); }
-	if (number && fts1ConfigBool(config.modem.enabled, false))
+	function freshEnough() {
+		return !config.echo.inhibit_stale || !fts1StaleList(data.binkit_to_addr.domain, config.echo);
+	}
+	function canDial() {
+		return !js.terminated && allowed() && freshEnough() &&
+		    fts1Available(entry, false, undefined, config.echo);
+	}
+	if (number && fts1ConfigBool(config.modem.enabled, false) && freshEnough())
 		routes.push({type:"modem"});
 	var timeout = config.mailer.timeout;
 	var result = null;
 	for (var i = 0; i < routes.length && !js.terminated; i++) {
 		if (!allowed()) break;
 		var route = routes[i], serial = route.type === "modem";
-		if (!fts1Available(entry, !serial)) {
+		if (!fts1Available(entry, !serial, undefined, config.echo)) {
 			log(LOG_INFO, "FTS1 " + addr + " outside " + route.type + " calling hours");
 			continue;
 		}

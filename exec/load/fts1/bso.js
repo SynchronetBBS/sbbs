@@ -234,7 +234,8 @@ FTS1BsoBackend.prototype.begin = function(metadata, secure)
 	var directoryName = backslash(secure ? this.config.mailer.secureInbound :
 	    this.config.mailer.inbound);
 	var name = FTS1Bytes.safeFilename(metadata.name);
-	if (this.config.echo.mail_only() && !/\.pkt$/i.test(name))
+	var restricted = this.config.echo.mail_only();
+	if (restricted && !/\.pkt$/i.test(name))
 		throw new FTS1BsoError("Deferred", "Only packets accepted during MailOnlyUTC");
 	var path;
 	var file;
@@ -247,7 +248,8 @@ FTS1BsoBackend.prototype.begin = function(metadata, secure)
 		if (file_exists(path)) continue;
 		file = new File(path + ".part");
 		if (file.open("wxb")) {
-			this.partial = {output:file, path:path, wireName:name, name:file_getname(path),
+			this.partial = {verify:restricted && this.config.echo.verify_mail_only,
+			    output:file, path:path, wireName:name, name:file_getname(path),
 			    timestamp:metadata.timestamp, size:metadata.size};
 			return this.partial;
 		}
@@ -268,6 +270,8 @@ FTS1BsoBackend.prototype.finish = function(target)
 	if (!file.flush() || file.length !== target.size)
 		throw new FTS1BsoError("IO", "Incomplete inbound " + target.path);
 	file.close();
+	if (target.verify && !this.config.echo.netmail_packet(file.name, true))
+		throw new FTS1BsoError("Deferred", "Non-netmail packet during MailOnlyUTC");
 	if (target.timestamp) file_utime(file.name, time(), target.timestamp);
 	if (file_exists(target.path) || !file_rename(file.name, target.path))
 		throw new FTS1BsoError("IO", "Cannot install " + target.path);

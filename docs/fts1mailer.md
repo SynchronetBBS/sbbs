@@ -298,6 +298,24 @@ BinkIT also limits outbound sessions to netmail during the destination's
 zone mail hour and dedicated `#nn` or `!nn` periods, even for a `CM` link.
 Check the local `mailOnly` state with `jsexec fts1mailer.js -P`.
 
+These optional keys also go in `[FidoNet]` in `sbbsecho.ini`.
+
+* `Zone2MailUTC=02:30-03:30` sets the remote zone 2 mail periods.
+  Substitute the destination zone number and coordinator's UTC periods.
+  This replaces the zone default. Explicit nodelist periods still apply.
+* `NodeListMaxDays=14` is the default warning threshold for nodelist
+  routing. BinkIT uses UTC publication dates, falling back to the file
+  modification date to interpret missing dates. Monitor the update log
+  because copying an undated list can make it appear new.
+* `InhibitStaleModem=true` prevents BinkIT from dialing if the list
+  exceeds the threshold or the date is unknown or in the future.
+  Internet routes remain available.
+* `VerifyMailOnly=true` checks inbound packets offered during an active
+  mail-only window before acknowledging delivery. It accepts plain Type-2
+  netmail and empty greeting packets. On other content BinkIT sends
+  M_SKIP and the classic mailer withholds the final ACK. The sender
+  retains its copy. This option is off by default.
+
 1. **Keep classic reception available.** Run the advertised listener during
    the entire event. For a shared modem enable the SEXPOTS hook above and
    leave the device free for incoming calls. Allow sufficient handshake time.
@@ -306,15 +324,11 @@ Check the local `mailOnly` state with `jsexec fts1mailer.js -P`.
    Keep the nonsecure inbound separate, configure SBBSecho to import it,
    and verify netmail reaches the sysop. Explicit node passwords still
    apply. Never give unknown callers access to secure inbound or pickup.
-2. **Reserve the BBS.** The answer script hangs up new non-mail calls in
-   these periods. It cannot end a call already in a menu or on the BBS.
-   Before the event, use a UTC scheduler to pause new terminal logins
-   with `ctrl/pause.term`, drain existing sessions and check that the
-   modem is idle. Synchronet’s `node list`, `node intr on <node-number>`
-   and `node wait` can help manage active nodes. Allow for prompt and
-   disconnect timeouts. Close other user entry points, including web
-   access. Keep Synchronet Services and incoming mail processing running.
-   After the event remove only the pause file your scheduler created.
+2. **Reserve nodelisted FidoNet lines.** On a shared modem the SEXPOTS
+   answer script hangs up new non-mail calls during the configured
+   periods. It cannot end an existing call. Clear any user session on
+   that line before the event and allow for disconnect timeouts. Leave
+   independent Telnet, SSH, RLogin, web and other BBS access running.
 3. **Reserve transfers for netmail.** During these periods BinkIT and
    the FTS mailer start calls only for eligible BSO packets. They check
    each packed message in uncompressed Type-2 packets and leave mixed,
@@ -323,8 +337,8 @@ Check the local `mailOnly` state with `jsexec fts1mailer.js -P`.
    Malformed packets need sysop attention. Use separate plain netmail
    packets in SBBSecho. Avoid starting long transfers just before the
    event. Sessions already transferring data are not interrupted.
-   The receivers restrict new offers to packet filenames. A filename
-   cannot guarantee the contents of a remote packet. Arrange netmail-only
+   By default receivers check only the packet filename. Enable
+   `VerifyMailOnly` to check the contents before import. Arrange netmail-only
    transfers with links and keep echo, file distribution and other jobs
    outside the event. Test actual delivery from an independent mailer.
 4. **Keep the list current.** Schedule nodelist updates, verify them before

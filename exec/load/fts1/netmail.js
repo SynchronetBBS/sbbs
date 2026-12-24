@@ -2,7 +2,7 @@
  * Examine every packed message under the BSO lock. A .?ut extension alone
  * says nothing about the contents. Leave mixed or malformed files queued.
  */
-function fts1NetmailPacket(path)
+function fts1NetmailPacket(path, greeting)
 {
 	var file = new File(path);
 	if (!file.open("rb")) return false;
@@ -26,7 +26,7 @@ function fts1NetmailPacket(path)
 		var messages = 0;
 		while (file.position < file.length) {
 			var type = file.read(2);
-			if (type === "\0\0") return messages > 0 && file.position === file.length;
+			if (type === "\0\0") return (messages > 0 || greeting === true) && file.position === file.length;
 			if (type !== "\x02\0") return false;
 			var rest = file.read(32);
 			if (!rest || rest.length !== 32) return false;

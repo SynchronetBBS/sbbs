@@ -459,6 +459,11 @@ function rx_callback(fname, bp)
 	if (secure_inbound == undefined)
 		secure_inbound = inbound;
 
+	if (bp.cb_data.verify_packet && !bp.cb_data.binkit_scfg.netmail_packet(fname, true)) {
+		log(LOG_WARNING, "Deferring non-netmail packet " + fname + " during MailOnlyUTC");
+		remove_file(fname);
+		return false; // M_SKIP leaves the sender's copy queued.
+	}
 	log(LOG_INFO, "Received file: " + fname + format(" (%1.1fKB)", file_size(fname) / 1024.0));
 	if (fname.search(/\.(?:pkt|su.|mo.|tu.|we.|th.|fr.|sa.)$/i) !== -1) {
 		semname = system.data_dir + 'fidoin.now';
@@ -530,7 +535,10 @@ function callout_want_callback(fobj, fsize, fdate, offset, bp)
 	 * (in rx_callback) and do any required processing then.
 	 */
 
-	if (bp.cb_data.binkit_scfg.mail_only() && !/\.pkt$/i.test(fobj.name))
+	var echo = bp.cb_data.binkit_scfg;
+	var restricted = echo.mail_only();
+	bp.cb_data.verify_packet = restricted && echo.verify_mail_only;
+	if (restricted && !/\.pkt$/i.test(fobj.name))
 		return this.file.SKIP;
 	// Reject duplicate filenames... a more robust callback would rename them.
 	// Or process the old ones first.
@@ -689,14 +697,17 @@ function callout(addr, scfg, locks, bicfg)
 	var remote = bp.cb_data.binkit_to_addr;
 	var link = bicfg.node[remote];
 	var entry = use_nodelist(bicfg, remote) ? remote.nodelist_entry : undefined;
-	if (entry) require("fts1/routes.js", "fts1Available");
+	if (entry) {
+		require("fts1/routes.js", "fts1Available");
+		fts1StaleList(remote.domain, scfg);
+	}
 	if (entry && scfg.mail_periods) {
 		// The base configuration is shared by calls to different zones.
 		// Limit this session (including retries) to both nodes' mail events.
 		var local = scfg;
 		scfg = bp.cb_data.binkit_scfg = Object.create(local);
 		scfg.mail_only = function(now) {
-			return local.mail_only(now) || fts1MailPeriod(entry, now);
+			return local.mail_only(now) || fts1MailPeriod(entry, now, local);
 		};
 	}
 	if (scfg.mail_only() && !scfg.has_netmail(outbound_root(remote, scfg) + remote.flo_outbound(myaddr.zone))) {
@@ -706,7 +717,7 @@ function callout(addr, scfg, locks, bicfg)
 	// Apply the destination's calling restrictions to every outbound path,
 	// including forced polls, fileboxes, crash and direct mail. A deferred
 	// call is not a failed connection and must not trigger another route.
-	if (entry && !fts1Available(entry, true)) {
+	if (entry && !fts1Available(entry, true, undefined, scfg)) {
 		log(LOG_INFO, "Deferring " + remote + " due to nodelist status or calling hours");
 		return;
 	}
@@ -726,7 +737,7 @@ function callout(addr, scfg, locks, bicfg)
 		bp.connect_error = "No BinkP endpoint listed";
 	}
 	for (var attempt = 0; attempt < endpoints.length && !js.terminated; attempt++) {
-		if (attempt && (!fts1Available(entry, true) ||
+		if (attempt && (!fts1Available(entry, true, undefined, scfg) ||
 		    (scfg.mail_only() && !scfg.has_netmail(outbound_root(remote, scfg) + remote.flo_outbound(myaddr.zone)))))
 			break;
 		host = endpoints[attempt].host;

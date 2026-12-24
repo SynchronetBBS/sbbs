@@ -1,6 +1,6 @@
 /* FidoNet nodelist operating conditions, mail periods and transport flags. */
 // Dedicated periods apply even to continuously available systems.
-function fts1MailPeriod(entry, now)
+function fts1MailPeriod(entry, now, cfg)
 {
 	now = now || new Date();
 	var minute = now.getUTCHours() * 60 + now.getUTCMinutes();
@@ -10,8 +10,11 @@ function fts1MailPeriod(entry, now)
 		return minute >= start && minute < start + 60;
 	}
 	var addr = FIDO.parse_addr(entry.addr);
-	if (addr.domain === "fidonet" && mailHour({1:9, 2:2, 3:18, 4:8}[addr.zone]))
-		return true;
+	if (addr.domain === "fidonet") {
+		var periods = cfg && cfg.zone_periods && cfg.zone_periods[addr.zone];
+		if (periods ? SBBSEchoCfg.in_period(periods, now, "Zone" + addr.zone + "MailUTC") :
+		    mailHour({1:9, 2:2, 3:18, 4:8}[addr.zone])) return true;
+	}
 	return Object.keys(entry.flags).some(function(flag) {
 		if (!/^([#!]([01]\d|2[0-3]))+$/.test(flag)) return false;
 		for (var i = 1; i < flag.length; i += 3)
@@ -20,13 +23,13 @@ function fts1MailPeriod(entry, now)
 	});
 }
 
-function fts1Available(entry, internet, now)
+function fts1Available(entry, internet, now, cfg)
 {
 	if (!entry || entry.down || entry.hold || entry.private) return false;
 	var flags = entry.flags;
 	if (flags.CM || (internet && flags.ICM)) return true;
 	now = now || new Date();
-	if (fts1MailPeriod(entry, now)) return true;
+	if (fts1MailPeriod(entry, now, cfg)) return true;
 	var minute = now.getUTCHours() * 60 + now.getUTCMinutes();
 	function halfHour(c) {
 		return (c.toUpperCase().charCodeAt(0) - 65) * 60 +
@@ -141,4 +144,41 @@ function fts1BinkpRoutes(entry, host, port)
 		seen[key] = true;
 		return true;
 	});
+}
+
+// Count UTC calendar days since publication. For lists without an issue
+// year, use the last modification date as an upper bound on freshness.
+function fts1ListAge(list, modified, now)
+{
+	now = now || new Date();
+	var today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+	var day = 86400000;
+	if (list.daynum && list.year)
+		return (today - Date.UTC(list.year, 0, list.daynum)) / day;
+	if (!(modified > 0)) return null;
+	var published = Math.floor(modified / 86400) * day;
+	if (list.daynum) {
+		var year = new Date(published).getUTCFullYear();
+		var issue = Date.UTC(year, 0, list.daynum);
+		if (issue > published + 7 * day) issue = Date.UTC(year - 1, 0, list.daynum);
+		published = Math.min(published, issue);
+	}
+	return (today - published) / day;
+}
+
+function fts1StaleList(domain, cfg)
+{
+	var domains = FIDO.FTNDomains;
+	var list = domains.routingList[domain];
+	var file = domains.nodeListFN[domain];
+	var age = fts1ListAge(list, file_date(file));
+	var limit = cfg.list_age_days > 0 ? cfg.list_age_days : 14;
+	if (age !== null && age >= 0 && age <= limit) return false;
+	if (!list.warned) {
+		log(LOG_WARNING, "Check nodelist " + file + " (" +
+		    (age === null || age < 0 ? "unknown or future edition" : age + " days old") +
+		    ", limit " + limit + " days)" + (cfg.inhibit_stale ? ", modem dialing disabled" : ""));
+		list.warned = true;
+	}
+	return true;
 }

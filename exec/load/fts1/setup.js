@@ -250,7 +250,7 @@ function configure(zone, address)
 		"Hub " + address + " nodelist checks " + (honor || fallback ? "on" : "off")
 			+ ", FTS fallback " + (fallback && !encrypted ? "on" : "off"),
 		"Mail-only UTC periods " + (hours || "not configured"),
-		"Schedule BBS login closure and end active sessions before the event.",
+		"Clear user calls on shared nodelisted FidoNet lines before the event.",
 		"Raw FTS service " + (listening ? "enabled on TCP " + port : "disabled")
 			+ ", unknown delivery " + (unlisted ? "allowed" : "disabled"),
 		"Verify classic netmail delivery from another system and the published IFC port.",
