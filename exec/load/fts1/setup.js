@@ -31,9 +31,9 @@ function input(label, current, valid)
 
 // Read the effective settings, then apply only the selected keys after
 // confirmation. Opening the wizard must not create configuration files.
-function settings(filename)
+function settings(filename, exact)
 {
-	var file = new File(file_cfgname(system.ctrl_dir, filename));
+	var file = new File(exact ? filename : file_cfgname(system.ctrl_dir, filename));
 	var changes = [];
 	if (file.exists && !file.open("r"))
 		throw new Error("Cannot read " + file.name);
@@ -49,6 +49,14 @@ function settings(filename)
 		},
 		set:function(section, key, value) {
 			changes.push([section, key, value]);
+		},
+		review:function() {
+			if (changes.length) print(file.name);
+			changes.forEach(function(change) {
+				var section = change[0] ? "[" + change[0] + "] " : "";
+				var value = /password|pwd|init|dial|handlerarg/i.test(change[1]) ? "(set)" : change[2];
+				print("  " + section + change[1] + " = " + value);
+			});
 		},
 		save:function() {
 			if (file.is_open) file.close();
@@ -124,7 +132,7 @@ function configureModem(fts, echo, link, address)
 		function(s) { return /^(serial|sexpots)$/i.test(s); }).toLowerCase();
 	fts.set("Modem", "Transport", transport);
 	if (transport === "sexpots") {
-		print("Enable [Callout] on 127.0.0.1 in sexpots.ini with matching ports and the same control directory.");
+		print("Choose step S below to enable matching loopback ports in sexpots.ini.");
 		var port = function(s) { return /^\d+$/.test(s) && s >= 1 && s <= 65535; };
 		var status = input("SEXPOTS status port", fts.get("Modem", "StatusPort", "15200"), port);
 		var data = input("SEXPOTS data port", fts.get("Modem", "DataPort", "15201"),
@@ -150,6 +158,7 @@ function configureModem(fts, echo, link, address)
 	fts.set("Modem", "Dial", dial);
 	fts.set("Modem", "Enabled", true);
 	echo.set(link, "FTS1Modem", true);
+	print("Choose step T below to restrict countries, block stale lists and limit call costs.");
 }
 
 // These are inherited defaults, including by destinations without a node
@@ -348,6 +357,162 @@ function listing(local, sysop, customize)
 	}
 }
 
+function numberInRange(min, max)
+{
+	return function(s) { return /^\d+$/.test(s) && Number(s) >= min && Number(s) <= max; };
+}
+
+function configurePolicy(echo, tick)
+{
+	function enable(file, section, key, label) {
+		if (!file.get(section, key, false) && ask(label)) file.set(section, key, true);
+	}
+	print("These settings affect the entire system. Skip any you have not agreed with your links.");
+	if (echo.get("FidoNet", "MailOnlyUTC", ""))
+		enable(echo, "FidoNet", "VerifyMailOnly", "Check inbound Type-2 packets for netmail during MailOnlyUTC");
+	else print("Set MailOnlyUTC first for inbound netmail-only verification.");
+	while (ask("Override a remote zone's default mail hours")) {
+		var zone = input("Remote zone number", "", numberInRange(1, 32767));
+		var key = "Zone" + Number(zone) + "MailUTC";
+		var periods = input("Coordinator's UTC periods (HH:MM-HH:MM, comma separated)",
+			echo.get("FidoNet", key, ""), function(value) {
+				try { SBBSEchoCfg.in_period(value, new Date(), key); }
+				catch (e) { return false; }
+				return true;
+			});
+		echo.set("FidoNet", key, periods);
+	}
+	enable(echo, "BinkP", "PLZ", "Offer FTS-1029 BinkP compression");
+	enable(echo, "BinkP", "CRC", "Offer FTS-1030 BinkP file CRCs");
+	enable(echo, "FidoNet", "TraceTransitPing", "Report forwarded transit PINGs (TRACE) on agreed routes");
+	enable(tick, null, "StrictFTS5006", "Require complete FTS-5006 fields on every incoming TIC");
+}
+
+function configureTolls(fts, echo, notes)
+{
+	require("fts1/config.js", "fts1ConfigNumber");
+	require("fts1/tolls.js", "FTS1Tolls");
+	print("Limits are shared across outbound modems. This step does not grant permission to dial.");
+	var days = input("Nodelist age warning in days", echo.get("FidoNet", "NodeListMaxDays", "14"),
+		numberInRange(1, 3650));
+	echo.set("FidoNet", "NodeListMaxDays", Number(days));
+	if (!echo.get("FidoNet", "InhibitStaleModem", false) && ask("Block dialing on stale or undated lists"))
+		echo.set("FidoNet", "InhibitStaleModem", true);
+	if (ask("Configure international dialing restrictions")) {
+		print("Separate country codes with commas. Deny wins. A dash clears the list.");
+		var template = new File(system.ctrl_dir + "fts1.ini.example");
+		var defaults = {};
+		if (!fts.get("Modem", "DenyCountryCodes", "") && !fts.get("Modem", "DenyNumberPrefixes", "") &&
+		    template.exists && ask("Start with the VoIP.ms high-cost deny lists from fts1.ini.example")) {
+			if (!template.open("r")) throw new Error("Cannot read " + template.name);
+			try {
+				template.readAll(2048).forEach(function(line) {
+					var pair = /^;\s*(DenyCountryCodes|DenyNumberPrefixes)\s*=\s*([0-9, ]+)$/.exec(line);
+					if (pair) defaults[pair[1]] = pair[2];
+				});
+			} finally { template.close(); }
+			if (!defaults.DenyCountryCodes || !defaults.DenyNumberPrefixes)
+				throw new Error("Cannot find both high-cost lists in " + template.name);
+		}
+		["AllowCountryCodes", "DenyCountryCodes", "DenyNumberPrefixes"].forEach(function(key) {
+			var value = input(key, fts.get("Modem", key, "") || defaults[key] || "-", function(s) {
+				if (s === "-") return true;
+				try { fts1CountryList(s, key, key === "DenyNumberPrefixes"); }
+				catch (e) { return false; }
+				return true;
+			});
+			fts.set("Modem", key, value === "-" ? "" : value);
+		});
+	}
+	if (!ask("Set a daily spending limit and maximum call duration")) return;
+	print("Estimated costs use your provider's currency. Each call reserves its maximum cost.");
+	var provider = input("Rate provider (fixed or voipms)", fts.get("Modem", "RateProvider", "fixed"),
+		function(s) { return /^(fixed|voipms)$/i.test(s); }).toLowerCase();
+	function amount(label, key) {
+		var value = input(label, fts.get("Modem", key, ""), function(s) {
+			try { return fts1Money(s, key) > 0; }
+			catch (e) { return false; }
+		});
+		fts.set("Modem", key, value);
+	}
+	if (provider === "fixed") {
+		amount("Conservative rate per minute for all allowed numbers", "FixedRatePerMinute");
+		fts.set("Modem", "BillingIncrement", Number(input("Billing increment in seconds",
+			fts.get("Modem", "BillingIncrement", "60"), numberInRange(1, 3600))));
+	} else {
+		print("Use the route matching your VoIP.ms trunk. No API request is made during setup.");
+		fts.set("VoIPms", "Username", input("API username", fts.get("VoIPms", "Username", "")));
+		fts.set("VoIPms", "Route", input("Route ID", fts.get("VoIPms", "Route", ""), numberInRange(0, 999999999)));
+		if (!fts.get("VoIPms", "Password", "")) {
+			print("Calls will be blocked until a dedicated API password is configured.");
+			notes.push("Protect ctrl/fts1.ini and set Password under [VoIPms] before dialing.");
+		}
+		amount("Maximum permitted rate per minute", "MaxRatePerMinute");
+	}
+	fts.set("Modem", "RateProvider", provider);
+	fts.set("Modem", "MaxCallSeconds", Number(input("Maximum seconds per call including setup",
+		fts.get("Modem", "MaxCallSeconds", "600"), numberInRange(1, 86400))));
+	amount("Maximum cost per local day", "MaxDailyCost");
+	notes.push("Check carrier billing and review data/fts1-tolls.json after a test call.");
+}
+
+function allowUnknown(fts, echo)
+{
+	if (fts.get("Mailer", "AllowUnknown", false)) return true;
+	if (!ask("Allow unknown callers to deliver to nonsecure inbound")) return false;
+	var inbound = fts.get("Mailer", "Inbound", "") || echo.get(null, "Inbound", "../fido/nonsecure");
+	var secure = fts.get("Mailer", "SecureInbound", "") || echo.get(null, "SecureInbound", "../fido/inbound");
+	if (!inbound || !secure || backslash(fullpath(inbound)).toLowerCase() === backslash(fullpath(secure)).toLowerCase())
+		throw new Error("Separate secure and nonsecure inbound directories first");
+	fts.set("Mailer", "AllowUnknown", true);
+	fts.set("Mailer", "AllowUnknownFreq", false);
+	return true;
+}
+
+function configureSexpots(fts, echo, files, notes, raw)
+{
+	print("Use the existing INI for this SEXPOTS line. Back up the file and check SBBSCTRL.");
+	var path = input("Path to the active sexpots.ini", system.exec_dir + "sexpots.ini",
+		function(s) { return /^sexpots(?:\..+)?\.ini$/i.test(file_getname(s)) && file_exists(s) && !file_isdir(s); });
+	var pots = settings(path, true);
+	files.push(pots);
+	var changed = false;
+	if (fts.get("Modem", "Transport", "serial").toLowerCase() === "sexpots" &&
+	    fts.get("Modem", "Enabled", false)) {
+		var status = fts.get("Modem", "StatusPort", 15200);
+		var data = fts.get("Modem", "DataPort", 15201);
+		if (ask("Enable local SEXPOTS callout on 127.0.0.1 ports " + status + " and " + data)) {
+			if (!numberInRange(1, 65535)(status) || !numberInRange(1, 65535)(data) || status === data)
+				throw new Error("Check SEXPOTS modem ports in fts1.ini");
+			pots.set("Callout", "Interface", "127.0.0.1");
+			pots.set("Callout", "StatusPort", status);
+			pots.set("Callout", "DataPort", data);
+			pots.set("Callout", "CtrlDirectory", system.ctrl_dir);
+			pots.set("Callout", "Enabled", true);
+			changed = true;
+		}
+	}
+	print("Answer checks for FidoNet mail before BBS login on this line only.");
+	print("During MailOnlyUTC it hangs up human callers. Other BBS listeners are unaffected.");
+	if (ask("Enable the FidoNet answer script on this nodelisted modem line")) {
+		if (pots.get("Answer", "Script", "fts1answer.js") !== "fts1answer.js")
+			throw new Error("Review the custom [Answer] script in " + path);
+		var exe = system.exec_dir + (system.platform === "Win32" ? "jsexec.exe" : "jsexec");
+		var program = input("Full JSexec path without quotes", pots.get("Answer", "Program", exe),
+			function(s) { return !/"/.test(s) && file_exists(s) && !file_isdir(s); });
+		var seconds = Number(input("Seconds to detect mail before login", fts.get("Mailer", "AnswerTimeout", "8"),
+			numberInRange(1, 120)));
+		fts.set("Mailer", "AnswerTimeout", seconds);
+		if (!raw) allowUnknown(fts, echo);
+		pots.set("Answer", "Program", fullpath(program));
+		pots.set("Answer", "Script", "fts1answer.js");
+		pots.set("Answer", "Timeout", Math.max(seconds + 10, pots.get("Answer", "Timeout", 20)));
+		pots.set("Answer", "Enabled", true);
+		changed = true;
+	}
+	if (changed) notes.push("Restart SEXPOTS with " + path + " and SBBSCTRL=" + system.ctrl_dir);
+}
+
 function configure(zone, address, local, sysop)
 {
 	var echo = settings("sbbsecho.ini");
@@ -377,6 +542,12 @@ function configure(zone, address, local, sysop)
 
 	try {
 		if (!echo.has(link)) throw new Error("Save the hub link before configuring the mailer");
+		echo.sections().forEach(function(section) {
+			if (!/^domain:/i.test(section) || section.toLowerCase() === domain) return;
+			var zones = echo.get(section, "Zones", "").split(/\s*,\s*/);
+			if (zones.indexOf(String(zone)) >= 0 || zones.indexOf(address.split(":")[0]) >= 0)
+				throw new Error("Review FidoNet zone assignment in [" + section + "] first");
+		});
 		print("Configuring " + link + ". Local mail periods use zone " + zone + ".");
 		if (!echo.get(null, "BinkleyStyleOutbound", true))
 			throw new Error("Enable BinkleyStyleOutbound or install BinkIT first");
@@ -386,8 +557,11 @@ function configure(zone, address, local, sysop)
 			list = input("Uncompressed nodelist path", list || "../fido/nodelist/NODELIST",
 				function(s) { return !file_isdir(s) && !/[*?]/.test(s); });
 			var zones = echo.get(domain, "Zones", "").split(/\s*,\s*/);
-			if (zones.indexOf(String(zone)) < 0)
-				echo.set(domain, "Zones", zones[0] ? zones.concat(zone).join(",") : String(zone));
+			if (!zones[0]) zones = [];
+			[String(zone), address.split(":")[0]].forEach(function(z) {
+				if (zones.indexOf(z) < 0) zones.push(z);
+			});
+			echo.set(domain, "Zones", zones.join(","));
 			if (!echo.has(domain)) echo.set(domain, "DNSSuffix", "binkp.net");
 			echo.set(domain, "NodeList", list);
 			dirs.push(fullpath(list).slice(0, -file_getname(list).length));
@@ -433,15 +607,8 @@ function configure(zone, address, local, sysop)
 			if (command && command !== "fts1mailer.js")
 				throw new Error("Custom FTS1-Mailer command found. Review services.ini manually");
 			port = input("Raw TCP port", port, function(s) { return /^\d+$/.test(s) && s >= 1 && s <= 65535; });
-			if (!unlisted && ask("Allow unknown callers to deliver to nonsecure inbound")) {
-				var inbound = fts.get("Mailer", "Inbound", "") || echo.get(null, "Inbound", "../fido/nonsecure");
-				var secure = fts.get("Mailer", "SecureInbound", "") || echo.get(null, "SecureInbound", "../fido/inbound");
-				if (backslash(fullpath(inbound)) === backslash(fullpath(secure)))
-					throw new Error("Separate secure and nonsecure inbound directories first");
-				unlisted = true;
-				fts.set("Mailer", "AllowUnknown", true);
-				fts.set("Mailer", "AllowUnknownFreq", false);
-			} else if (!fts.has("Mailer"))
+			unlisted = allowUnknown(fts, echo);
+			if (!unlisted && !fts.has("Mailer"))
 				fts.set("Mailer", "AllowUnknown", false);
 			if (!command) services.set(service, "Command", "fts1mailer.js");
 			if (!services.has(service)) {
@@ -462,14 +629,23 @@ function configure(zone, address, local, sysop)
 			print("  R  Direct delivery defaults for nodelisted destinations");
 			print("  E  Internet mail (IMI / EmailPKT), outbound and incoming");
 		} else print("Configure a nodelist to enable outbound fallback and IMI email.");
+		print("  P  Mail-hour verification, remote hours, PLZ, CRC, TRACE and TIC checks");
+		print("  S  SEXPOTS callout and incoming FidoNet modem handling");
+		if (list) print("  T  Stale-list dialing protection, country filters and daily cost limit");
 		print("  N  Customize your proposed nodelist entry after saving");
 		var steps = input("Steps", "none", function(s) {
-			return /^none$/i.test(s) || (list ? /^[ren]+$/i : /^n$/i).test(s);
+			return /^none$/i.test(s) || (list ? /^[repstn]+$/i : /^[psn]+$/i).test(s);
 		}).toUpperCase();
 		if (steps === "NONE") steps = "";
 		if (steps.indexOf("R") >= 0) configureRouting(echo);
 		if (steps.indexOf("E") >= 0) configureImi(echo, link, encrypted, files, reminders);
 
+		if (steps.indexOf("P") >= 0) configurePolicy(echo, tick);
+		if (steps.indexOf("T") >= 0) configureTolls(fts, echo, reminders);
+		if (steps.indexOf("S") >= 0) configureSexpots(fts, echo, files, reminders, raw);
+		unlisted = fts.get("Mailer", "AllowUnknown", false);
+
+		files.forEach(function(file) { if (file.review) file.review(); });
 		if (!ask("Save the selected advanced mailer settings")) return ["Advanced mailer settings unchanged."];
 		dirs.forEach(function(dir) {
 			if (!mkpath(dir)) throw new Error("Cannot create " + dir);
@@ -493,7 +669,7 @@ function configure(zone, address, local, sysop)
 		"Raw FTS service " + (listening ? "enabled on TCP " + port : "disabled")
 			+ ", unknown delivery " + (unlisted ? "allowed" : "disabled"),
 		"Verify classic netmail delivery from another system and the published IFC port.",
-		"For inbound modem calls, enable [Answer] in sexpots.ini with JSexec and fts1answer.js.",
+		"For inbound modem calls, verify [Answer] in sexpots.ini with JSexec and fts1answer.js.",
 		"See docs/fts1mailer.md and docs/sexpots.txt."];
 	if (listening && !unlisted)
 		notes.push("Only configured peers can deliver. Review public netmail reception for a listed node.");

@@ -17,24 +17,26 @@ function fts1CountryCode(digits)
 	return null;
 }
 
+function fts1CountryList(value, label, prefix)
+{
+	if (value === undefined || value === "") return [];
+	var codes = fts1SplitList(value);
+	if (!codes.length) throw new FTS1ConfigError("Invalid " + label);
+	return codes.map(function(item) {
+		var code = item.replace(/^\+/, "");
+		var country = fts1CountryCode(code);
+		if (!country || !/^[1-9]\d{0,14}$/.test(code) ||
+		    (prefix ? country === code : country !== code))
+			throw new FTS1ConfigError("Invalid " + label + " entry " + item);
+		return code;
+	});
+}
+
 function fts1CheckCountryCodes(options, number)
 {
-	function list(value, label, prefix) {
-		if (value === undefined || value === "") return [];
-		var codes = fts1SplitList(value);
-		if (!codes.length) throw new FTS1ConfigError("Invalid " + label);
-		return codes.map(function(item) {
-			var code = item.replace(/^\+/, "");
-			var country = fts1CountryCode(code);
-			if (!country || !/^[1-9]\d{0,14}$/.test(code) ||
-			    (prefix ? country === code : country !== code))
-				throw new FTS1ConfigError("Invalid " + label + " entry " + item);
-			return code;
-		});
-	}
-	var allow = list(options.allowcountrycodes, "AllowCountryCodes");
-	var deny = list(options.denycountrycodes, "DenyCountryCodes");
-	var prefixes = list(options.denynumberprefixes, "DenyNumberPrefixes", true);
+	var allow = fts1CountryList(options.allowcountrycodes, "AllowCountryCodes");
+	var deny = fts1CountryList(options.denycountrycodes, "DenyCountryCodes");
+	var prefixes = fts1CountryList(options.denynumberprefixes, "DenyNumberPrefixes", true);
 	if (!allow.length && !deny.length && !prefixes.length) return;
 	var code = fts1CountryCode(number);
 	if (!code || deny.indexOf(code) >= 0 || (allow.length && allow.indexOf(code) < 0))

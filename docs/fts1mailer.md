@@ -41,11 +41,15 @@ recycling. Recycle affected servers after saving.
   desired. Unknown delivery is a separate choice. New FTS peer entries
   use a separate password and disable file requests. The wizard does
   not change BinkP encryption requirements. It can configure BinkIT to
-  use the SEXPOTS callout ports. Enable the listeners separately in
-  `sexpots.ini`.
+  use the SEXPOTS callout ports. Choose step S for the other end of
+  the connection.
 
 The optional steps prompt accepts multiple letters. Press Enter to skip
-them. R and E require a configured nodelist path.
+them. For example, enter `REPTSN` to visit every step. R, E and T
+require a configured nodelist path. Check the proposed settings before
+confirming the save. Back up your configuration before running the wizard.
+It updates files individually, so an I/O failure can leave earlier changes
+in place.
 
 * **R** offers nodelist checks and IFC / binary Telnet fallback as
   defaults across all nodelisted domains. Per-link overrides take
@@ -57,7 +61,23 @@ them. R and E require a configured nodelist path.
   on a domain your server already receives. The wizard stops on
   conflicting recipients and custom IMI handlers. Check the server's
   SMTP setup and size limits separately. A bare IEM never selects IMI.
-
+* **P** offers inbound netmail verification, remote zone mail-hour
+  overrides, BinkP PLZ and CRC, transit PING reports and strict TickIT
+  validation. These are system-wide choices. Check legacy links before
+  requiring every TIC field.
+* **T** sets the stale-list warning threshold, optional stale-list modem
+  inhibition, country filters and a daily call budget. With empty deny
+  lists and `ctrl/fts1.ini.example` installed, you can start with its
+  high-cost destinations. For VoIP.ms, store the dedicated API password
+  separately in the protected `[VoIPms]` section of `ctrl/fts1.ini`.
+  The wizard makes no rate queries or calls.
+* **S** updates an existing `sexpots.ini` or `sexpots.host.ini` for the
+  selected line. Configure the physical modem or SIP account separately.
+  Choose the SEXPOTS transport in the earlier modem step to offer matching
+  loopback callout ports. Answering is independent. Set the JSexec path,
+  choose the detection time and review public reception. Restart SEXPOTS
+  with the correct `SBBSCTRL`. Only use the answer hook on a nodelisted
+  FidoNet line. Normal Telnet, SSH and RLogin access stays unchanged.
 * **N** customizes the proposed nodelist entry after saving. Choose the
   public host, forwarded TCP ports, whether to publish a tested incoming
   modem line, your actual availability and public name and location. These

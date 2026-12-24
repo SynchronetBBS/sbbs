@@ -262,6 +262,95 @@ class MailerTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(before, {p:p.read_bytes() for p in ctrl.glob("*.ini")})
 
+    def test_wizard_combined_steps(self):
+        ctrl = self.caller / "ctrl"
+        (self.caller / "text").mkdir()
+        self.nodelist("CM,IBN,IFC", opt_in=False)
+        (ctrl / "services.ini").write_text("[BINKP]\nEnabled=true\nCommand=binkit.js\nPort=24554\n")
+        pots = ctrl / "sexpots.ini"
+        pots.write_text("[COM]\nPort=/dev/example\n")
+        result = self.mailer_setup(
+            "n", "y", "", "y", "y", "y", "y", "00256", "60000", "y", "y",
+            "y", "sexpots", "", "", "", "ATDT%s", "REPTSN",
+            "y", "y", "y", "y", "ftn@example.org", "",
+            "y", "n", "y", "y", "n", "n",
+            "", "y", "n", "n",
+            str(pots), "y", "y", str(Path(shutil.which(JSEXEC)).resolve()), "", "y",
+            "y", "", "y", "", "mail.example.org", "y", "n", "y", "Example BBS", "City", "Sysop")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertNotIn("00256", result.stdout)
+        self.assertIn(",1,Example_BBS,City,Sysop,-Unpublished-,300,"
+                      "CM,INA:mail.example.org,IBN,IFC:60000,IMI:ftn@example.org", result.stdout)
+        self.assertIn("Script=fts1answer.js", pots.read_text())
+        self.assertIn("StatusPort=15200", pots.read_text())
+        self.assertIn("InhibitStaleModem=true", (ctrl / "sbbsecho.ini").read_text())
+        self.assertIn("To=ftn@example.org", (ctrl / "mailproc.ini").read_text())
+        self.assertEqual(self.run_js(self.caller, "fts1mailer.js", "-P").returncode, 0)
+
+    def test_wizard_high_cost_template(self):
+        ctrl = self.caller / "ctrl"
+        self.nodelist("CM,IBN", opt_in=False)
+        example = ROOT / "ctrl/fts1.ini.example"
+        shutil.copyfile(example, ctrl / example.name)
+        result = self.mailer_setup("n", "n", "n", "n", "n", "t", "", "y", "y", "y",
+                                   "", "", "", "n", "y")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        actual = (ctrl / "fts1.ini").read_text()
+        for line in example.read_text().splitlines():
+            if line.startswith("; Deny"):
+                self.assertIn(line[2:].replace(" = ", "="), actual)
+        self.assertNotIn("Enabled=true", actual)
+
+    def test_wizard_policy_budget(self):
+        ctrl = self.caller / "ctrl"
+        self.nodelist("CM,IBN", opt_in=False)
+        result = self.mailer_setup("n", "y", "", "n", "n", "n", "pt",
+                                   "y", "y", "2", "25:00-26:00", "02:30-03:30", "n",
+                                   "y", "y", "y", "y", "7", "y", "y", "1234", "1,44", "44", "1876",
+                                   "y", "", "-1", "0.025", "", "600", "1.00", "y")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        echo = (ctrl / "sbbsecho.ini").read_text()
+        for line in ("VerifyMailOnly=true", "Zone2MailUTC=02:30-03:30", "PLZ=true", "CRC=true",
+                     "TraceTransitPing=true", "NodeListMaxDays=7", "InhibitStaleModem=true"):
+            self.assertIn(line, echo, result.stdout)
+        self.assertNotIn("FTS1Modem", echo)
+        self.assertIn("StrictFTS5006=true", (ctrl / "tickit.ini").read_text())
+        config = (ctrl / "fts1.ini").read_text()
+        for line in ("AllowCountryCodes=1,44", "DenyCountryCodes=44", "DenyNumberPrefixes=1876",
+                     "RateProvider=fixed", "FixedRatePerMinute=0.025", "BillingIncrement=60",
+                     "MaxCallSeconds=600", "MaxDailyCost=1.00"):
+            self.assertIn(line, config)
+        result = self.mailer_setup("n", "n", "n", "n", "n", "T", "", "n", "y", "voipms",
+                                   "api@example.org", "1", "0.02", "", "0.50", "y")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("dedicated API password", result.stdout)
+        config = (ctrl / "fts1.ini").read_text()
+        for line in ("Username=api@example.org", "Route=1", "RateProvider=voipms",
+                     "MaxRatePerMinute=0.02", "MaxDailyCost=0.50", "AllowCountryCodes=1,44"):
+            self.assertIn(line, config)
+        self.assertNotIn("Enabled=true", config)
+
+    def test_wizard_sexpots_answer(self):
+        ctrl = self.caller / "ctrl"
+        config = ctrl / "sexpots.ini"
+        original = "[COM]\nPort=/dev/example\n[SIP]\nEnabled=false\n"
+        config.write_text(original)
+        with (ctrl / "fts1.ini").open("w") as file:
+            file.write("[Modem]\nTransport=sexpots\nEnabled=true\nStatusPort=15300\nDataPort=15301\n")
+        choices = ("n", "n", "n", "s", str(config), "y", "y", str(Path(shutil.which(JSEXEC)).resolve()),
+                   "15", "y")
+        result = self.mailer_setup(*choices, "n")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(config.read_text(), original)
+        result = self.mailer_setup(*choices, "y")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        for line in ("[Callout]", "Interface=127.0.0.1", "StatusPort=15300", "DataPort=15301",
+                     "[Answer]", "Script=fts1answer.js", "Timeout=25", "Enabled=true", "Port=/dev/example"):
+            self.assertIn(line, config.read_text(), result.stdout)
+        self.assertIn("AllowUnknown=true", (ctrl / "fts1.ini").read_text())
+        self.assertIn("AnswerTimeout=15", (ctrl / "fts1.ini").read_text())
+        self.assertFalse((ctrl / "services.ini").exists())
+
     def test_wizard_sexpots(self):
         ctrl = self.caller / "ctrl"
         result = self.wizard("y", "", "n", "n", "y", "y", "n", "n", "y", "sexpots",
