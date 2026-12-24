@@ -851,6 +851,33 @@ class MailerTest(unittest.TestCase):
         self.assertIn("failed_callouts = 1", (self.caller / "data/binkstats.ini").read_text())
         self.assertEqual(packet.read_bytes(), b"queued")
 
+    def test_sexpots_final_ack_before_eof(self):
+        # DCD is already low when the first data poll times out. The last
+        # SEAlink ACK and EOF have yet to arrive on the independent stream.
+        result = self.run_js(self.caller, "-r", r"""
+            load("fts1/stream.js");
+            load("fts1/sexpots.js");
+            var port = Object.create(FTS1Sexpots.prototype);
+            port.active = port.online = true;
+            port.nextCheck = 0;
+            port.status = {poll:function() { return 0; }};
+            port.request = function() { return "OK 0"; };
+            var polls = 0, input = ["\x06", ""];
+            port.data = {
+                poll:function() { return polls++ === 0 ? 0 : 1; },
+                recv:function() { return input.shift(); }
+            };
+            if (port.recv(1, 1000) !== "\x06") throw new Error("Missing final ACK");
+            try { port.recv(1, 1000); }
+            catch (e) {
+                if (!port.active && !input.length && e.message === "SEXPOTS carrier lost")
+                    exit(0);
+                throw e;
+            }
+            throw new Error("Missing carrier loss at EOF");
+        """)
+        self.assertEqual(result.returncode, 0, result.stdout)
+
     def test_sexpots_remote_hangup(self):
         status, data = self.callout_config()
         packet = self.caller / "out/03e70002.out"

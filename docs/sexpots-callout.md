@@ -131,8 +131,9 @@ modem's result codes normally. Once carrier is established, a payload
 can contain the text `NO CARRIER` without ending the session.
 
 If carrier drops first, SEXPOTS forwards buffered bytes read with carrier
-and calls `shutdown(data, SHUT_WR)`. Read until EOF. No status polling is
-needed to wake a blocked reader. Stop writing and close data promptly.
+and calls `shutdown(data, SHUT_WR)`. Stop writing, read until EOF and
+then close data. A `DCD` reply can arrive before the last data bytes,
+so use EOF to detect the end of input even if DCD is already low.
 SEXPOTS discards further client input and resets the modem even if the
 client stalls. The authenticated status socket remains available for
 `STATUS` and a new `ACQUIRE` after reset. A remote disconnect does not
@@ -153,10 +154,13 @@ this sequence after sending the last byte.
 The data EOF triggers the drain. The server retains its result for that
 status connection even if EOF arrived before `DRAIN`. The result is
 consumed once and a new reservation clears it. A normal data close
-without a `DRAIN` request produces no status reply. The server waits up
-to ten seconds for pending output, then hangs up even on failure.
-Allow additional time for the device to drop carrier and enforce a
-client deadline.
+without a `DRAIN` request produces no status reply.
+
+The ten-second timeout starts when SEXPOTS receives `DRAIN` or detects
+data EOF, whichever comes first. It covers pending modem writes and the
+final transmit drain. A timeout or carrier loss during the flush returns
+`ERROR`. SEXPOTS still hangs up. Allow additional time for device I/O
+and hangup, and enforce a client deadline.
 
 For physical serial lines the flush covers the host serial driver.
 For SIP the modem thread must have consumed all bytes written to D-Modem
@@ -174,7 +178,7 @@ Status connections without a reservation or active call time out after
 60 seconds of inactivity. Active calls have no protocol idle timeout.
 Close both sockets in your client's error and shutdown paths.
 
-## Loopback test
+## Loopback tests
 
 [The Python test client](../src/sexpots/test_callout.py) uses temporary
 credentials, a local SIP peer and a simulated BBS. With the D-Modem build
@@ -182,4 +186,12 @@ prerequisites installed, run this from the repository root.
 
 ```sh
 gmake -C src/sexpots WITH_DMODEM=1 test-callout
+```
+
+On Unix with Python 3 and a linker supporting `--wrap` (GNU ld or LLD),
+test stalled writes, carrier loss during flush and a delayed `DRAIN`
+using a pseudo-terminal.
+
+```sh
+gmake -C src/sexpots test-callout-serial
 ```

@@ -13,6 +13,7 @@
 #define MAX_CLIENTS 16
 #define TOKEN_BYTES 32
 #define PAIR_MS 15000
+#define DRAIN_MS 10000
 
 struct client {
 	SOCKET fd;
@@ -42,6 +43,7 @@ static struct client* owner;
 static SOCKET pending = INVALID_SOCKET;
 static char token[2 * TOKEN_BYTES + 1];
 static uint64_t expires;
+static uint64_t drain_deadline;
 
 static bool make_token(void)
 {
@@ -138,16 +140,33 @@ SOCKET callout_take(void)
 	SOCKET fd = pending;
 	if (fd != INVALID_SOCKET) {
 		pending = INVALID_SOCKET;
+		drain_deadline = 0;
 		state = LINE_ACTIVE;
 	}
 	pthread_mutex_unlock(&lock);
 	return fd;
 }
 
+/* Called with lock held. Either socket can signal the end of output first.
+ * Keep the owner until hangup so a timeout can still return ERROR. */
+static void start_drain(void)
+{
+	if (!drain_deadline)
+		drain_deadline = xp_timer64() + DRAIN_MS;
+}
+
+void callout_data_eof(void)
+{
+	pthread_mutex_lock(&lock);
+	start_drain();
+	pthread_mutex_unlock(&lock);
+}
+
 bool callout_active(void)
 {
 	pthread_mutex_lock(&lock);
-	bool active = state == LINE_ACTIVE && owner != NULL;
+	bool active = state == LINE_ACTIVE && owner != NULL
+	    && (!drain_deadline || xp_timer64() < drain_deadline);
 	pthread_mutex_unlock(&lock);
 	return active;
 }
@@ -211,6 +230,7 @@ static bool command(struct client* client)
 		return false;
 	if (strcmp(line, "DRAIN") == 0) {
 		if (client == owner && state == LINE_ACTIVE) {
+			start_drain();
 			client->drain = DRAIN_WAIT;
 			return true;
 		}

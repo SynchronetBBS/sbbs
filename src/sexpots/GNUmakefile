@@ -75,3 +75,15 @@ git_branch.h: FORCE ../../.git
 	$(QUIET)test -e $@ && diff $@.tmp $@ || cp $@.tmp $@
 	$(QUIET)rm -f $@.tmp
 endif
+
+# Unix pseudo-terminal tests require a linker with --wrap (GNU ld or LLD).
+ifndef win
+ SERIAL_TEST = $(MTOBJODIR)/test_callout_serial
+ SERIAL_WRAPS = comGetModemStatus comRaiseDTR comLowerDTR comWriteBuf comDrainOutput
+ $(SERIAL_TEST): $(SEXPOTS) $(MTOBJODIR)/test_callout_serial$(OFILE)
+	$(QUIET)$(SEXPOTS_LD) $(LDFLAGS) $(MT_LDFLAGS) -o $@ $(OBJS) $@$(OFILE) \
+	    $(foreach fn,$(SERIAL_WRAPS),-Wl,--wrap=$(fn)) $(XPDEV-MT_LIBS) $(MQTT_LIBS) $(DMODEM_LIBS)
+ .PHONY: test-callout-serial
+ test-callout-serial: $(SERIAL_TEST)
+	python3 -B test_callout_serial.py $(SERIAL_TEST)
+endif

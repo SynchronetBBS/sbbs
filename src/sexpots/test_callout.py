@@ -1,4 +1,5 @@
 """Exercise the SEXPOTS callout protocol and a direct SIP call in each direction."""
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import re
@@ -14,6 +15,30 @@ from test_sip import HOST, call, local_port, receive
 
 def connect(port):
     return socket.create_connection((HOST, port), timeout=5)
+
+
+@contextmanager
+def running_server(exe, ini, status_port):
+    with subprocess.Popen([exe, ini]) as server:
+        try:
+            end = time.monotonic() + 10
+            while True:
+                try:
+                    with connect(status_port):
+                        break
+                except ConnectionRefusedError:
+                    if server.poll() is not None or time.monotonic() > end:
+                        raise
+                    time.sleep(.1)
+            yield
+        finally:
+            server.terminate()
+            try:
+                server.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                raise
+        assert server.returncode == 0
 
 
 def response(sock):
@@ -211,26 +236,8 @@ Enabled=false
         (root / "main.ini").write_text("password=\n")
         assert subprocess.run([exe, ini], timeout=10).returncode != 0
         (root / "main.ini").write_text("password=TEST PASSWORD\n")
-        with subprocess.Popen([exe, ini]) as server:
-            try:
-                end = time.monotonic() + 10
-                while True:
-                    try:
-                        with connect(status_port):
-                            break
-                    except ConnectionRefusedError:
-                        if server.poll() is not None or time.monotonic() > end:
-                            raise
-                        time.sleep(.1)
-                exercise(helper, listener, sip_port, status_port, data_port)
-            finally:
-                server.terminate()
-                try:
-                    server.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    server.kill()
-                    raise
-            assert server.returncode == 0
+        with running_server(exe, ini, status_port):
+            exercise(helper, listener, sip_port, status_port, data_port)
     print("Callout loopback passed")
 
 

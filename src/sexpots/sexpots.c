@@ -1238,8 +1238,8 @@ static bool would_block(void)
  * disconnects and check the actual transmitter, including unread DTE bytes. */
 static bool drain_callout(void)
 {
-	uint64_t end = xp_timer64() + 10000;
-	while (!terminated && callout_active() && modem_running() && xp_timer64() < end) {
+	callout_data_eof();
+	while (!terminated && callout_active() && modem_running() && carrier_detect(com_handle)) {
 #ifdef USE_DMODEM
 		if (sip_enabled) {
 			if (dmodem_embed_drained(sip_modem) == sip_written)
@@ -1262,8 +1262,6 @@ static bool drain_callout(void)
 #endif
 				return comDrainOutput(com_handle);
 		}
-		if (!carrier_detect(com_handle))
-			return false;
 		SLEEP(5);
 	}
 	return false;
@@ -1358,6 +1356,10 @@ static bool callout_bridge(SOCKET data)
 #endif
 					break;
 			}
+			/* A stalled modem can keep us from reaching recv() above.
+			 * Notice a FIN behind this last buffer even without DRAIN. */
+			if (n == 0 && socket_recvdone(data, 0))
+				callout_data_eof();
 			tx_pos += n;
 			progress = n > 0;
 		}
@@ -1392,6 +1394,9 @@ static bool service_callout(SOCKET data)
 	bool drained = callout_bridge(data);
 	close_socket(&data);
 	lprintf(LOG_INFO, "Callout released, resetting %s", com_dev);
+	/* Carrier may have dropped or the deadline passed during the flush.
+	 * Check before our own DTR drop makes remote loss indistinguishable. */
+	drained = drained && callout_active() && carrier_detect(com_handle);
 	/* An outgoing dial may still be in progress with DCD low. */
 	bool hung_up = lower_dtr(com_handle);
 	if (hung_up) {

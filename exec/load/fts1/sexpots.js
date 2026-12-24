@@ -89,15 +89,20 @@ FTS1Sexpots.prototype.connected = function()
 {
 	this.online = true;
 	this.nextCheck = 0;
-	this.check();
+	this.checkCarrier();
 };
 
-FTS1Sexpots.prototype.check = function()
+FTS1Sexpots.prototype.checkStatus = function()
 {
 	if (this.status.poll(0) !== 0) {
 		this.active = false;
 		throw new FTS1StreamError("SEXPOTS status connection lost");
 	}
+};
+
+FTS1Sexpots.prototype.checkCarrier = function()
+{
+	this.checkStatus();
 	if (this.online && system.timer >= this.nextCheck) {
 		if (this.request(this.status, "DCD", 3) !== "OK 1") {
 			this.active = false;
@@ -109,7 +114,7 @@ FTS1Sexpots.prototype.check = function()
 
 FTS1Sexpots.prototype.send = function(bytes)
 {
-	this.check();
+	this.checkCarrier();
 	this.write(this.data, bytes);
 	return true;
 };
@@ -118,8 +123,8 @@ FTS1Sexpots.prototype.recv = function(count, milliseconds)
 {
 	var end = system.timer + milliseconds / 1000;
 	do {
-		// Read queued bytes before consulting DCD on the independent
-		// status socket. SEXPOTS half-closes data on loss of carrier.
+		// Only data EOF ends input. A DCD reply on the independent
+		// status socket can overtake the last bytes of a transfer.
 		var ready = this.data.poll(Math.max(0, Math.min(1, end - system.timer)));
 		if (ready !== 0) {
 			var bytes = ready > 0 && this.data.recv(count, 0);
@@ -129,7 +134,7 @@ FTS1Sexpots.prototype.recv = function(count, milliseconds)
 			}
 			return bytes;
 		}
-		this.check();
+		this.checkStatus();
 	} while (!js.terminated && system.timer < end);
 	return "";
 };
