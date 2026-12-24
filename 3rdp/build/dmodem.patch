@@ -1,0 +1,79 @@
+diff --git a/core/dcore.h b/core/dcore.h
+index cb6ea02..6eb2cdd 100644
+--- a/core/dcore.h
++++ b/core/dcore.h
+@@ -23,0 +24 @@
++#include <atomic>
+@@ -977 +978 @@ private:
+-	bool carrier_ = false;
++	std::atomic<bool> carrier_{false};
+diff --git a/frontend/dmodemd/sip_modem.cpp b/frontend/dmodemd/sip_modem.cpp
+index d23f364..2dd00da 100644
+--- a/frontend/dmodemd/sip_modem.cpp
++++ b/frontend/dmodemd/sip_modem.cpp
+@@ -890,0 +891,6 @@ bool SipModem::ok() const
++bool SipModem::hangup()
++{
++	char c = 'H';
++	return dmd::fd_write(wake_[1], &c, 1) == 1;
++}
++
+@@ -1000,2 +1006,5 @@ s16 SipModem::serve(int ctl)
+-			while (dmd::fd_read(wake_[0], buf, sizeof(buf)) > 0)
+-				;
++			ssize_t n;
++			while ((n = dmd::fd_read(wake_[0], buf, sizeof(buf))) > 0)
++				if (memchr(buf, 'H', n))
++					m.hangup_now();
++			continue;
+diff --git a/frontend/dmodemd/sip_modem.h b/frontend/dmodemd/sip_modem.h
+index 444904d..c55899f 100644
+--- a/frontend/dmodemd/sip_modem.h
++++ b/frontend/dmodemd/sip_modem.h
+@@ -134,0 +135,2 @@ public:
++	/* Request a hangup on the modem thread, keeping SIP registered. */
++	bool hangup();
+diff --git a/frontend/embed/CMakeLists.txt b/frontend/embed/CMakeLists.txt
+index 3c3a843..a5b283c 100644
+--- a/frontend/embed/CMakeLists.txt
++++ b/frontend/embed/CMakeLists.txt
+@@ -22,0 +23,5 @@ set_target_properties(dmodem_embed PROPERTIES POSITION_INDEPENDENT_CODE ON)
++# SEXPOTS only needs SIP. Do not auto-enable host audio or USB libraries.
++if(DMODEM_EMBED_SIP_ONLY)
++	return()
++endif()
++
+diff --git a/frontend/embed/dmodem_embed.cpp b/frontend/embed/dmodem_embed.cpp
+index d790ac7..b0dc9a3 100644
+--- a/frontend/embed/dmodem_embed.cpp
++++ b/frontend/embed/dmodem_embed.cpp
+@@ -555,0 +556,12 @@ int dmodem_embed_start(dmodem_embed *e, const dmodem_embed_config *c)
++int dmodem_embed_carrier(dmodem_embed *e)
++{
++	std::lock_guard<std::mutex> lk(e->mu);
++	return e->sip && e->sip->modem().carrier();
++}
++
++int dmodem_embed_hangup(dmodem_embed *e)
++{
++	std::lock_guard<std::mutex> lk(e->mu);
++	return e->sip && e->sip->hangup();
++}
++
+diff --git a/frontend/embed/dmodem_embed.h b/frontend/embed/dmodem_embed.h
+index 1142754..d39390c 100644
+--- a/frontend/embed/dmodem_embed.h
++++ b/frontend/embed/dmodem_embed.h
+@@ -145,0 +146,4 @@ int dmodem_embed_start(dmodem_embed *e, const dmodem_embed_config *cfg);
++/* SIP carrier and asynchronous DTR drop, independent of the data stream */
++int dmodem_embed_carrier(dmodem_embed *e);
++int dmodem_embed_hangup(dmodem_embed *e);
++
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -73 +73,3 @@
+-set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
++if(NOT DEFINED CMAKE_MSVC_RUNTIME_LIBRARY)
++	set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
++endif()

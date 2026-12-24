@@ -162,7 +162,7 @@ else
  BOTAN_CONFIGURE_EXTRA :=
 endif
 
-# Only build the Botan modules SyncTERM (+ DeuceSSH) actually touches.
+# Build the Botan modules used by SyncTERM, DeuceSSH and SEXPOTS.
 # Botan pulls transitive deps automatically under --minimized-build;
 # this list names the top-level algorithms / protocols we CALL.  Keep
 # synchronised with the matching block in src/build/SynchronetCrypto.cmake.
@@ -171,6 +171,7 @@ endif
 # aes,cbc,cfb,ctr           — xp_cipher encrypted-INI + DeuceSSH AES-256/CTR
 # chacha,chacha20poly1305   — xp_cipher ChaCha20 + TLS 1.3 AEAD
 # rc4,des,cast128           — xp_cipher legacy decrypt-only paths
+# md5,gcm                  — SIP digest authentication and libre AES-GCM
 # hmac,pbkdf2,scrypt,pbes2  — xp_kdf + SSH MAC + encrypted CA keys
 # sha1,sha2_32,sha2_64      — legacy fingerprints + current SHA-256/-512
 # rsa,emsa_pssr,ed25519,    — SSH host/user keys + TLS sig/kex
@@ -196,7 +197,7 @@ else
 endif
 
 BOTAN_MODULES := $(subst $() ,,tls12,tls13,aes,cbc,cfb,ctr,chacha,chacha20poly1305,\
-rc4,des,cast128,hmac,pbkdf2,scrypt,pbes2,sha1,sha2_32,sha2_64,rsa,ed25519,\
+rc4,des,cast128,md5,gcm,hmac,pbkdf2,scrypt,pbes2,sha1,sha2_32,sha2_64,rsa,ed25519,\
 x25519,dh,ecdsa,ecdh,emsa_pssr,ml_kem,pcurves_secp256r1,pcurves_secp384r1,\
 pcurves_secp521r1,x509,$(BOTAN_CERTSTOR_MODULES),ffi,system_rng,auto_rng)
 
@@ -313,3 +314,5 @@ endif
 	$(QUIET)mv $(BOTAN_PKGCONFIG_DIR)/botan-3.pc.new $(BOTAN_PKGCONFIG_DIR)/botan-3.pc
 	@test -f $@
 	$(call save_command,$(BOTAN_CONFIGURE))
+
+include dmodem.gmake

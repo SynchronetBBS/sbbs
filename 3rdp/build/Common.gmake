@@ -121,3 +121,9 @@ ifdef win
  LDFLAGS += -L$(3RDP_ROOT)/$(os).release/libarchive/bin
  LDFLAGS += -L$(3RDP_ROOT)/$(os).release/libarchive/lib
 endif
+
+# D-Modem and its SIP stack are private to this build configuration.
+DMODEM_DIR := $(abspath $(3RDPODIR)/dmodem)
+DMODEM_LIB := $(DMODEM_DIR)/lib/libdmodem_embed.a
+DMODEM_SIP_LIB := $(DMODEM_DIR)/lib/libdmodem_sip.a
+DMODEM_PC := $(DMODEM_DIR)/libre.pc

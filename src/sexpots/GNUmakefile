@@ -22,10 +22,45 @@ ifndef WITHOUT_MOSQUITTO
  endif
 endif
 
+SEXPOTS_LD = $(CC)
+ifeq ($(WITH_DMODEM),1)
+ SEXPOTS_LD = $(CXX)
+ CFLAGS += -DUSE_DMODEM -I$(DMODEM_DIR)/src/dmodem/frontend/embed
+ DMODEM_RE_LIBS = $(shell PKG_CONFIG_PATH="$(PKG_CONFIG_PATH)" pkg-config --static --libs $(DMODEM_PC))
+ ifdef win
+  # MinGW's win32 thread model has no libpthread. Let the C++ driver
+  # supply the static runtime in place of libre.pc's explicit -lstdc++.
+  LDFLAGS += -static-libgcc -static-libstdc++
+  DMODEM_LIBS = $(DMODEM_LIB) $(DMODEM_SIP_LIB) $(filter-out -pthread -lstdc++,$(DMODEM_RE_LIBS))
+ else
+  DMODEM_LIBS = $(DMODEM_LIB) $(DMODEM_SIP_LIB) $(DMODEM_RE_LIBS)
+ endif
+ ifdef USE_VENDORED_BOTAN
+ dmodem: $(BOTAN_BUILD)
+ endif
+ .PHONY: dmodem
+ dmodem:
+	$(MAKE) -C $(3RDP_BUILD) dmodem
+ $(DMODEM_LIB): dmodem
+ $(MTOBJODIR)/sexpots$(OFILE): $(DMODEM_LIB)
+ $(SEXPOTS): $(DMODEM_LIB)
 
-$(SEXPOTS): $(XPDEV_DEPS) git_branch.h git_hash.h $(OBJS)
+ # Build the upstream test caller outside the installed program directory.
+ SIP_CALLER = $(MTOBJODIR)/embed_cat
+ $(SIP_CALLER): $(DMODEM_LIB) | $(MTOBJODIR)
+	$(QUIET)$(CC) $(CFLAGS) -c $(DMODEM_DIR)/src/dmodem/frontend/embed/test/embed_cat.c -o $@.o
+	$(QUIET)$(CXX) $(LDFLAGS) $(MT_LDFLAGS) -o $@ $@.o $(DMODEM_LIBS)
+ .PHONY: test-sip test-callout
+ test-sip: $(SEXPOTS) $(SIP_CALLER)
+	python3 test_sip.py $(SEXPOTS) $(SIP_CALLER)
+ test-callout: $(SEXPOTS) $(SIP_CALLER)
+	python3 -B test_callout.py $(SEXPOTS) $(SIP_CALLER)
+endif
+
+$(MTOBJODIR)/sexpots$(OFILE): git_branch.h git_hash.h
+$(SEXPOTS): $(XPDEV_DEPS) $(OBJS) | $(EXEODIR)
 	@echo Linking $@
-	${QUIET}$(CC) $(LDFLAGS) $(MT_LDFLAGS) -o $@ $(OBJS) $(XPDEV-MT_LIBS) $(MQTT_LIBS)
+	$(QUIET)$(SEXPOTS_LD) $(LDFLAGS) $(MT_LDFLAGS) -o $@ $(OBJS) $(XPDEV-MT_LIBS) $(MQTT_LIBS) $(DMODEM_LIBS)
 
 ifneq ($(GIT), NO)
 git_hash.h: FORCE ../../.git

@@ -7,6 +7,7 @@ INCLUDE (CheckIncludeFiles)
 
 set(SOURCE
 	../sbbs3/telnet.c
+	callout.c
 	sexpots.c
 )
 

@@ -240,7 +240,7 @@ include:
   script:
     - mkdir sbbs
     - cd sbbs
-    - make -f ../install/install-sbbs.mk NOCAP=1 REPODIR=$(realpath ..) CC="ccache cc" CXX="ccache c++"
+    - make -f ../install/install-sbbs.mk NOCAP=1 WITH_DMODEM=1 REPODIR=$(realpath ..) CC="ccache cc" CXX="ccache c++"
 
 # Settings shared by every Windows job below, all of which drive MSBuild.
 #
@@ -394,11 +394,15 @@ include:
   extends: [.rules, .windows-msbuild]
   script:
     - cd src/sexpots
-    - .\release.bat
+    - .\release.bat /p:WITH_DMODEM=1
+    - |
+      $help = .\Release\sexpots.exe -help
+      if ($LASTEXITCODE -ne 0 -or !($help -match 'D-Modem')) { throw 'Missing D-Modem support' }
   artifacts:
     name: sexpots-win32
     paths:
       - "src/sexpots/Release/*.exe"
+      - "src/sexpots/Release/*.dll"
 
 "windows-x86 [svdm]":
   tags: [Windows]

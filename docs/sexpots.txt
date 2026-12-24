@@ -218,6 +218,98 @@ Example .ini file (with default values given):
     Identity =                  ; Pre-shared key identity (TLS = psk)
 
 
+Optional SIP calls with D-Modem
+-------------------------------
+SEXPOTS can include a software modem for SIP calls. Local builds
+default to serial only. Run sexpots -help to check for D-Modem support.
+CI enables it on native Unix, MSVC Win32 and MinGW x64 builds.
+
+The GNU make build needs Git, CMake 3.18 or newer, a C++20 compiler and
+pkg-config. It uses the same crypto selection as xptls and DeuceSSH.
+From the repository root, run
+
+    gmake -C src/sexpots WITH_DMODEM=1
+
+To select a system library, add CRYPTO_BACKEND=Botan (Botan 3.13 or
+newer with its CMake package) or CRYPTO_BACKEND=OpenSSL. To build the
+included Botan, add USE_VENDORED_BOTAN=1. MinGW cross builds use vendored
+Botan by default. Building Botan requires Python 3 and xz.
+
+For MSVC, use Visual Studio 2022 with C++ and CMake tools, Git and the
+x86 OpenSSL 3 SDK. From the repository root, run
+
+    cd src\sexpots
+    release.bat /p:WITH_DMODEM=1
+
+The build uses the same OpenSSLRoot as Synchronet, normally
+%VCPKG_ROOT%\installed\x86-windows or C:\vcpkg\installed\x86-windows.
+To use Botan for D-Modem, append /p:BotanRoot=path to point to an x86
+Botan 3.13 or newer SDK. The bundled Mosquitto DLL still needs OpenSSL.
+Deploy the DLLs in Release alongside sexpots.exe.
+
+The backend supplies crypto for SIP authentication and SRTP. Selecting
+Botan does not enable SIP over TLS.
+
+The sources for D-Modem and libre are included in 3rdp/dist. The build
+does not download dependencies. See 3rdp/build/dmodem.md for the source
+versions, licences and local changes. D-Modem is licensed under the
+AGPL version 3 only or a commercial licence.
+
+To register with a SIP provider, configure the following in sexpots.ini.
+Protect this file because it contains your SIP password.
+
+    [SIP]
+    Enabled = true
+    Domain = sip.example.com
+    Username = bbs
+    Password = replace-me
+    Port = 5060
+
+    [TCP]
+    Host = 127.0.0.1
+    Port = 23
+
+Route the incoming telephone number to this SIP account. Domain may include
+the registrar port (host:port). The SIP Port is the local listening port.
+The TCP section still points at your BBS. Run one process per modem, with
+distinct SIP ports on the same host.
+
+With an account, D-Modem accepts calls from the registrar. If your provider
+sends calls from other hosts, set AcceptFrom in [SIP] to their addresses or
+networks, separated by commas. For direct calls without registration, omit
+Username, Password and Domain and explicitly set AcceptFrom, for example
+AcceptFrom = 127.0.0.1 for a local caller. SIP is disabled by default.
+
+The SIP line replaces the serial device. Leave NullModem and IgnoreDCD off
+and Hangup on. The usual [Modem] AT commands, [Answer] script, caller ID
+and Telnet settings still apply. SEXPOTS disables the +++ escape sequence
+for SIP data calls and hangs up through D-Modem. For outgoing calls,
+enable the callout interface described below.
+
+To test two calls on localhost with Python 3, without a provider or BBS, run
+
+    gmake -C src/sexpots WITH_DMODEM=1 test-sip
+
+
+Optional modem callout interface
+--------------------------------
+A local mailer or other callout client can borrow the serial or SIP modem
+between incoming calls. The listeners are disabled by default. To enable
+them, add the following section to sexpots.ini and set SBBSCTRL or specify
+CtrlDirectory in this section to locate Synchronet's main.ini.
+
+    [Callout]
+    Enabled = true
+    Interface = 127.0.0.1
+    StatusPort = 15200
+    DataPort = 15201
+
+Keep both ports on loopback. The status socket accepts the Synchronet
+system password in plain text and returns a single-use token for the raw
+modem data socket. See docs/sexpots-callout.md for the client protocol,
+including busy handling, carrier detection, dialing and hangup.
+
+
 Optional answer script
 ----------------------
 SEXPOTS normally connects each caller to the BBS. To share a line with a

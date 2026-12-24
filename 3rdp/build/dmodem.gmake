@@ -1,0 +1,25 @@
+# Both Windows and Unix build D-Modem and libre together, offline.
+.PHONY: dmodem
+dmodem: $(DMODEM_LIB)
+
+include $(SRC_ROOT)/build/CMakeSubproject.gmake
+DMODEM_CMAKE := CC="$(CC)" CXX="$(CXX)" cmake -G "Unix Makefiles" \
+	-DCMAKE_MAKE_PROGRAM="$(shell command -v $(MAKE))" \
+	-DCMAKE_BUILD_TYPE=Release $(CMAKE_SUBPROJECT_TOOLCHAIN_ARGS) \
+	-DCRYPTO_BACKEND=$(CRYPTO_BACKEND) -DCMAKE_INSTALL_PREFIX=$(DMODEM_DIR) \
+	-DCMAKE_INSTALL_LIBDIR=lib
+ifdef USE_VENDORED_BOTAN
+ DMODEM_CMAKE += -DBotan_ROOT=$(abspath $(BOTAN_IDIR))
+ # SEXPOTS has already built Botan or restored the CI artifact. A direct
+ # 3rdp build still needs to bootstrap it if the install is missing.
+ DMODEM_DEPS := $(or $(wildcard $(BOTAN_PKGCONFIG_DIR)/botan-3.pc),$(BOTAN_BUILD))
+endif
+
+$(DMODEM_LIB): $(3RDPDISTDIR)/dmodem.tar.xz $(3RDPDISTDIR)/libre.tar.xz \
+		dmodem.gmake dmodem.patch dmodem/CMakeLists.txt dmodem/mingw_clock.h dmodem/mingw_clock.cpp $(DMODEM_DEPS) \
+		$(call command_prereq,$(DMODEM_LIB),$(DMODEM_CMAKE))
+	$(QUIET)rm -rf $(DMODEM_DIR)
+	$(QUIET)$(DMODEM_CMAKE) -S dmodem -B $(DMODEM_DIR)
+	$(QUIET)$(MAKE) -C $(DMODEM_DIR) dmodem_embed
+	@test -f $@ && test -f $(DMODEM_SIP_LIB) && test -f $(DMODEM_PC)
+	$(call save_command,$(DMODEM_CMAKE))

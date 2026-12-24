@@ -40,8 +40,13 @@
 #include <mosquitto.h>
 #endif
 
+#ifdef USE_DMODEM
+#include <dmodem_embed.h>
+#endif
+
 /* comio lib */
 #include "comio.h"
+#include "callout.h"
 
 /* sbbs */
 #include "telnet.h"
@@ -95,6 +100,17 @@ char       com_dev[MAX_PATH + 1]             = "/dev/ttyd0";
 #endif
 COM_HANDLE com_handle = COM_HANDLE_INVALID;
 BOOL       com_handle_passed = FALSE;
+static bool callout_enabled;
+static bool sip_enabled;
+#ifdef USE_DMODEM
+static dmodem_embed* sip_modem;
+static SOCKET sip_socket = INVALID_SOCKET;
+static char sip_username[INI_MAX_VALUE_LEN];
+static char sip_password[INI_MAX_VALUE_LEN];
+static char sip_domain[INI_MAX_VALUE_LEN];
+static char sip_accept_from[INI_MAX_VALUE_LEN];
+static int sip_port = 5060;
+#endif
 BOOL       com_alreadyconnected = FALSE;
 BOOL       com_hangup = TRUE;
 BOOL       com_debug = FALSE;
@@ -197,7 +213,9 @@ int usage(const char* fname)
 	       , NAME
 #endif
 	       );
-
+#ifdef USE_DMODEM
+	printf("\nIncoming SIP calls supported by D-Modem %s (enable in [SIP]).\n", dmodem_embed_version());
+#endif
 	return 0;
 }
 
@@ -888,7 +906,7 @@ static BOOL winsock_startup(void)
 {
 	int status;                 /* Status Code */
 
-	if ((status = WSAStartup(MAKEWORD(1, 1), &WSAData)) == 0) {
+	if ((status = WSAStartup(MAKEWORD(2, 2), &WSAData)) == 0) {
 		lprintf(LOG_INFO, "%s %s", WSAData.szDescription, WSAData.szSystemStatus);
 		return TRUE;
 	}
@@ -905,6 +923,88 @@ static BOOL winsock_startup(void)
 
 /****************************************************************************/
 /****************************************************************************/
+/* The embedded DTE is a nonblocking socket, even on Windows where
+ * COM handles use ReadFile/WriteFile and cannot be interchanged with it. */
+static bool modem_read_byte(COM_HANDLE handle, BYTE* ch)
+{
+#ifdef USE_DMODEM
+	if (sip_enabled)
+		return recv(sip_socket, (char*)ch, 1, 0) == 1;
+#endif
+	return comReadByte(handle, ch);
+}
+
+static size_t modem_read_line(COM_HANDLE handle, char* buf, size_t size, int timeout)
+{
+#ifdef USE_DMODEM
+	if (sip_enabled) {
+		uint64_t deadline = xp_timer64() + timeout;
+		size_t len = 0;
+		/* Stop at the first newline. Bytes after CONNECT are caller data. */
+		while (len + 1 < size && !terminated) {
+			BYTE ch;
+			uint64_t now = xp_timer64();
+			if (now >= deadline || !socket_readable(sip_socket, (int)(deadline - now))
+			    || !modem_read_byte(handle, &ch) || ch == '\n')
+				break;
+			buf[len++] = ch;
+		}
+		buf[len] = 0;
+		return len;
+	}
+#endif
+	return comReadLine(handle, buf, size, timeout);
+}
+
+static int modem_write(COM_HANDLE handle, const BYTE* buf, int len)
+{
+#ifdef USE_DMODEM
+	if (sip_enabled) {
+		int n = send(sip_socket, (const char*)buf, len, 0);
+		if (n == SOCKET_ERROR) {
+			int error = ERROR_VALUE;
+			if (error == EWOULDBLOCK || error == EINTR)
+				return 0;  /* retry with the caller's deadline */
+		}
+		return n;
+	}
+#endif
+	return comWriteBuf(handle, buf, len);
+}
+
+static bool modem_write_byte(COM_HANDLE handle, BYTE ch)
+{
+	return modem_write(handle, &ch, 1) == 1;
+}
+
+static void modem_write_string(COM_HANDLE handle, const char* str)
+{
+	modem_write(handle, (const BYTE*)str, (int)strlen(str));
+}
+
+static bool modem_running(void)
+{
+#ifdef USE_DMODEM
+	if (sip_enabled)
+		return dmodem_embed_running(sip_modem);
+#endif
+	return true;
+}
+
+static bool raise_dtr(COM_HANDLE handle)
+{
+	return sip_enabled || comRaiseDTR(handle);
+}
+
+static bool lower_dtr(COM_HANDLE handle)
+{
+#ifdef USE_DMODEM
+	if (sip_enabled)
+		return dmodem_embed_hangup(sip_modem);
+#endif
+	return comLowerDTR(handle);
+}
+
 BOOL modem_send(COM_HANDLE com_handle, const char* str)
 {
 	const char* p;
@@ -923,17 +1023,22 @@ BOOL modem_send(COM_HANDLE com_handle, const char* str)
 			if (ch != '^' && ch >= '@')  /* ^^ to send an '^' char to the modem */
 				ch -= '@';
 		}
-		if (!comWriteByte(com_handle, ch)) {
+		if (!modem_write_byte(com_handle, ch)) {
 			YIELD();
-			if (!comWriteByte(com_handle, ch))
+			if (!modem_write_byte(com_handle, ch))
 				return FALSE;
 		}
 	}
 	SLEEP(100);
-	comPurgeInput(com_handle);
-	if (!comWriteByte(com_handle, '\r')) {
+	if (sip_enabled) {
+		BYTE discard;
+		while (modem_read_byte(com_handle, &discard))
+			;
+	} else
+		comPurgeInput(com_handle);
+	if (!modem_write_byte(com_handle, '\r')) {
 		YIELD();
-		return comWriteByte(com_handle, '\r');
+		return modem_write_byte(com_handle, '\r');
 	}
 	return TRUE;
 }
@@ -949,6 +1054,8 @@ BOOL modem_response(COM_HANDLE com_handle, char *str, size_t maxlen)
 	lprintf(LOG_DEBUG, "Waiting for Modem Response ...");
 	start = time(NULL);
 	while (1) {
+		if (terminated || !modem_running())
+			return FALSE;
 		if (time(NULL) - start >= mdm_timeout) {
 			lprintf(LOG_WARNING, "Modem Response TIMEOUT (%lu seconds) on %s", mdm_timeout, com_dev);
 			return FALSE;
@@ -958,7 +1065,7 @@ BOOL modem_response(COM_HANDLE com_handle, char *str, size_t maxlen)
 			        , len, maxlen, com_dev);
 			return FALSE;
 		}
-		if (!comReadByte(com_handle, &ch)) {
+		if (!modem_read_byte(com_handle, &ch)) {
 			YIELD();
 			continue;
 		}
@@ -966,7 +1073,7 @@ BOOL modem_response(COM_HANDLE com_handle, char *str, size_t maxlen)
 			continue;
 
 		if (ch == '\r') {
-			while (comReadByte(com_handle, &ch))  /* eat trailing ctrl chars (e.g. 'LF') */
+			while (modem_read_byte(com_handle, &ch))  /* eat trailing ctrl chars (e.g. 'LF') */
 #if 0
 				lprintf(LOG_DEBUG, "eating ch=%02X", ch)
 #endif
@@ -981,6 +1088,7 @@ BOOL modem_response(COM_HANDLE com_handle, char *str, size_t maxlen)
 }
 
 int modem_status(COM_HANDLE com_handle);
+BOOL hangup_call(COM_HANDLE com_handle);
 
 /****************************************************************************/
 /****************************************************************************/
@@ -992,15 +1100,19 @@ BOOL modem_command(COM_HANDLE com_handle, const char* cmd)
 	for (i = 0; i <= mdm_cmdretry; i++) {
 		if (terminated)
 			return FALSE;
+		if (!modem_running()) {
+			lprintf(LOG_ERR, "D-Modem SIP line stopped");
+			return FALSE;
+		}
 		if (i) {
 			lprintf(LOG_WARNING, "Retry #%u: sending modem command (%s) on %s (status: %x)"
 			        , i, cmd, com_dev, modem_status(com_handle));
 			lprintf(LOG_DEBUG, "Dropping DTR on %s", com_dev);
-			if (!comLowerDTR(com_handle))
+			if (!lower_dtr(com_handle))
 				lprintf(LOG_ERR, "ERROR %u lowering DTR on %s", COM_ERROR_VALUE, com_dev);
 			SLEEP(dtr_delay);
 			lprintf(LOG_DEBUG, "Raising DTR on %s (status: %x)", com_dev, modem_status(com_handle));
-			if (!comRaiseDTR(com_handle))
+			if (!raise_dtr(com_handle))
 				lprintf(LOG_ERR, "ERROR %u raising DTR on %s", COM_ERROR_VALUE, com_dev);
 			SLEEP(5000);
 		}
@@ -1035,13 +1147,25 @@ void close_socket(SOCKET* sock)
 
 /****************************************************************************/
 /****************************************************************************/
+static void close_sip_line(void)
+{
+#ifdef USE_DMODEM
+	if (sip_modem != NULL) {
+		dmodem_embed_free(sip_modem);
+		sip_modem = NULL;
+		close_socket(&sip_socket);
+	}
+#endif
+}
+
 void cleanup(void)
 {
 	terminated = TRUE;
 
 	lprintf(LOG_INFO, "Cleaning up ...");
 
-
+	callout_stop();
+	close_sip_line();
 	if (com_handle != COM_HANDLE_INVALID) {
 		if (!mdm_null && mdm_cleanup[0])
 			modem_command(com_handle, mdm_cleanup);
@@ -1075,6 +1199,10 @@ int modem_status(COM_HANDLE com_handle)
 {
 	int mdm_status;
 
+#ifdef USE_DMODEM
+	if (sip_enabled)
+		return dmodem_embed_carrier(sip_modem) ? COM_DCD : 0;
+#endif
 	if ((mdm_status = comGetModemStatus(com_handle)) == COM_ERROR) {
 		lprintf(LOG_ERR, "ERROR %u getting modem status"
 		        , COM_ERROR_VALUE);
@@ -1091,6 +1219,101 @@ BOOL carrier_detect(COM_HANDLE com_handle)
 
 /****************************************************************************/
 /****************************************************************************/
+static int callout_status(void)
+{
+	return modem_status(com_handle);
+}
+
+static bool would_block(void)
+{
+	int error = SOCKET_ERRNO;
+	return error == EWOULDBLOCK || error == EINTR;
+}
+
+/* A raw DTE stream carries commands and result codes before/after carrier,
+ * as well as binary data during a call. Never interpret it as Telnet. */
+static void callout_bridge(SOCKET data)
+{
+	BYTE tx[4096], rx[4096];
+	int tx_pos = 0, tx_len = 0, rx_pos = 0, rx_len = 0;
+
+	if (!mdm_null) {
+		char response[128];
+		if (!modem_send(com_handle, "ATS0=0")
+		    || !modem_response(com_handle, response, sizeof(response))
+		    || (strcmp(response, "OK") != 0 && strcmp(response, "0") != 0)
+		    || (modem_status(com_handle) & (COM_DCD | COM_RING))) {
+			lprintf(LOG_WARNING, "Could not disable auto-answer for callout on %s", com_dev);
+			send(data, "BUSY\r\n", 6, 0);
+			return;
+		}
+	}
+	if (!callout_active() || send(data, "OK\r\n", 4, 0) != 4)
+		return;
+	mqtt_state("callout");
+	lprintf(LOG_INFO, "Callout client attached to %s", com_dev);
+	while (!terminated && callout_active() && modem_running()) {
+		bool progress = false;
+		if (tx_pos == tx_len) {
+			int n = recv(data, (char*)tx, sizeof(tx), 0);
+			if (n == 0 || (n == SOCKET_ERROR && !would_block()))
+				break;
+			if (n > 0) {
+				tx_pos = 0;
+				tx_len = n;
+			}
+		}
+		if (tx_pos < tx_len) {
+			int n = modem_write(com_handle, tx + tx_pos, tx_len - tx_pos);
+			if (n < 0) {
+#ifdef __unix__
+				if (errno == EAGAIN || errno == EINTR)
+					n = 0;
+				else
+#endif
+					break;
+			}
+			tx_pos += n;
+			progress = n > 0;
+		}
+		if (rx_pos == rx_len) {
+			rx_pos = rx_len = 0;
+			while (rx_len < (int)sizeof(rx) && modem_read_byte(com_handle, &rx[rx_len]))
+				rx_len++;
+		}
+		if (rx_pos < rx_len) {
+			int n = send(data, (char*)rx + rx_pos, rx_len - rx_pos, 0);
+			if (n == 0 || (n == SOCKET_ERROR && !would_block()))
+				break;
+			if (n > 0) {
+				rx_pos += n;
+				progress = true;
+			}
+		}
+		if (!progress)
+			SLEEP(2);
+	}
+}
+
+static bool service_callout(SOCKET data)
+{
+	callout_bridge(data);
+	callout_available(false);
+	close_socket(&data);
+	lprintf(LOG_INFO, "Callout released, resetting %s", com_dev);
+	/* An outgoing dial may still be in progress with DCD low. */
+	if (!lower_dtr(com_handle))
+		return false;
+	SLEEP(sip_enabled ? 200 : dtr_delay);
+	if (!hangup_call(com_handle))
+		return false;
+	if (!sip_enabled) {
+		comPurgeOutput(com_handle);
+		comPurgeInput(com_handle);
+	}
+	return true;
+}
+
 BOOL wait_for_call(COM_HANDLE com_handle)
 {
 	char      str[128];
@@ -1099,11 +1322,12 @@ BOOL wait_for_call(COM_HANDLE com_handle)
 	xp_msclock_t now;
 	xp_msclock_t lastring = 0;
 	int       ring_count = 0;
+	uint64_t  incoming_until = 0;
 
 	ZERO_VAR(cid_name);
 	ZERO_VAR(cid_number);
 
-	if (!comRaiseDTR(com_handle))
+	if (!raise_dtr(com_handle))
 		lprintf(LOG_ERR, "ERROR %u raising DTR", COM_ERROR_VALUE);
 
 	if (com_alreadyconnected || dcd_ignore)
@@ -1115,6 +1339,10 @@ BOOL wait_for_call(COM_HANDLE com_handle)
 			if (!modem_command(com_handle, mdm_init))
 				return FALSE;
 		}
+		/* The SIP backend uses out-of-band hangup. Do not interpret
+		 * BBS output containing +++ as a switch to command mode. */
+		if (sip_enabled && !modem_command(com_handle, "ATS2=255"))
+			return FALSE;
 		if (!mdm_manswer && mdm_autoans[0]) {
 			lprintf(LOG_INFO, "Setting modem to auto-answer:");
 			if (!modem_command(com_handle, mdm_autoans))
@@ -1127,12 +1355,17 @@ BOOL wait_for_call(COM_HANDLE com_handle)
 		}
 	}
 
+	callout_available(true);
 	mqtt_state("idle");
 	lprintf(LOG_INFO, "Waiting for incoming call (%s) ...", mdm_manswer ? "Ring Indication" : "Carrier Detect");
 	while (1) {
 		if (terminated)
 			return FALSE;
-		if (comReadLine(com_handle, str, sizeof(str), /* timeout (ms): */ 250) > 0) {
+		if (!modem_running()) {
+			lprintf(LOG_ERR, "D-Modem SIP line stopped");
+			return FALSE;
+		}
+		if (modem_read_line(com_handle, str, sizeof(str), /* timeout (ms): */ 250) > 0) {
 			truncsp(str);
 			if (str[0] == 0)
 				continue;
@@ -1141,14 +1374,17 @@ BOOL wait_for_call(COM_HANDLE com_handle)
 			SKIP_WHITESPACE(p);
 			if (*p) {
 				lprintf(LOG_INFO, "Modem Message: %s", p);
-				if (mdm_ring[0] && strcmp(p, mdm_ring) == 0)
+				if (mdm_ring[0] && strcmp(p, mdm_ring) == 0) {
+					callout_available(false);
+					incoming_until = xp_timer64() + 10000;
 					mqtt_ring();
-				if (strncmp(p, "CONNECT ", 8) == 0 || (answer_enabled && strcmp(p, "CONNECT") == 0)) {
+				}
+				if (strncmp(p, "CONNECT ", 8) == 0 || ((answer_enabled || sip_enabled) && strcmp(p, "CONNECT") == 0)) {
 					long rate = atoi(p + 7);
 					if (rate)
 						SAFEPRINTF2(termspeed, "%ld,%ld", rate, rate);
 					// Once connected, the next bytes may already be caller data.
-					if (answer_enabled && carrier_detect(com_handle))
+					if ((answer_enabled || sip_enabled) && carrier_detect(com_handle))
 						break;
 				}
 				else if (strncmp(p, "NMBR", 4) == 0 || strncmp(p, "MESG", 4) == 0) {
@@ -1167,6 +1403,7 @@ BOOL wait_for_call(COM_HANDLE com_handle)
 					SAFECOPY(cid_name, p);
 				}
 				else if (strcmp(p, "NO CARRIER") == 0) {
+					incoming_until = 0;
 					ZERO_VAR(cid_name);
 					ZERO_VAR(cid_number);
 					mqtt_state("idle");
@@ -1189,6 +1426,16 @@ BOOL wait_for_call(COM_HANDLE com_handle)
 		mqtt_ring_check();
 		if (carrier_detect(com_handle))
 			break;
+		if (callout_enabled) {
+			if (xp_timer64() < incoming_until || (modem_status(com_handle) & COM_RING)) {
+				callout_available(false);
+				continue;
+			}
+			callout_available(true);
+			SOCKET data = callout_take();
+			if (data != INVALID_SOCKET)
+				return service_callout(data);
+		}
 		if (mdm_reinit && (time(NULL) - start) / 60 >= mdm_reinit) {
 			lprintf(LOG_INFO, "Re-initialization timer elapsed: %u minutes", mdm_reinit);
 			return TRUE;
@@ -1253,8 +1500,7 @@ SOCKET connect_socket(const char* host, ushort port)
 
 	lprintf(LOG_INFO, "Connecting to %s port %u", host, port);
 	if (connect(sock, (struct sockaddr *)&addr, sizeof(addr)) == 0) {
-		lprintf(LOG_INFO, "Connected from COM Port (handle %u) to %s TCP port %u using socket descriptor %u"
-		        , com_handle, host, port, sock);
+		lprintf(LOG_INFO, "Connected from %s to %s TCP port %u", com_dev, host, port);
 		return sock;
 	}
 
@@ -1293,7 +1539,26 @@ static bool next_byte(struct typeahead* input, BYTE* ch)
 		*ch = input->bytes[input->pos++];
 		return true;
 	}
-	return comReadByte(com_handle, ch);
+	/* D-Modem clears carrier before writing its final result code. */
+	return modem_read_byte(com_handle, ch) && (!sip_enabled || carrier_detect(com_handle));
+}
+
+static bool prompt_byte(struct typeahead* input, char* ch, int timeout)
+{
+	if (input->pos < input->length)
+		return next_byte(input, (BYTE*)ch);
+	if (!sip_enabled)
+		return comReadBuf(com_handle, ch, 1, NULL, timeout) != 0;
+
+	uint64_t start = xp_timer64();
+	while (!terminated && carrier_detect(com_handle)) {
+		if (next_byte(NULL, (BYTE*)ch))
+			return true;
+		if (timeout != COM_INFINITE_TIMEOUT && xp_timer64() - start >= (uint64_t)timeout)
+			break;
+		SLEEP(1);
+	}
+	return false;
 }
 
 void input_thread(void* arg)
@@ -1615,7 +1880,9 @@ static bool write_serial(const BYTE* buf, int len)
 {
 	uint64_t deadline = xp_timer64() + 30000;
 	while (len > 0 && !terminated) {
-		int wr = comWriteBuf(com_handle, buf, len);
+		if (sip_enabled && !carrier_detect(com_handle))
+			break;
+		int wr = modem_write(com_handle, buf, len);
 		if (wr > 0) {
 			if (com_debug)
 				debug_log_com_write(buf, wr);
@@ -1672,7 +1939,7 @@ static BOOL handle_call(struct typeahead* input)
 			break;
 		}
 #if 0   /* single-threaded mode: */
-		if (comReadByte(com_handle, &ch)) {
+		if (modem_read_byte(com_handle, &ch)) {
 			lprintf(LOG_DEBUG, "read byte: %c", ch);
 			send(sock, &ch, sizeof(ch), 0);
 		}
@@ -1716,7 +1983,7 @@ static BOOL handle_call(struct typeahead* input)
 		else
 			p = buf;
 
-		if (input == NULL) {
+		if (input == NULL || sip_enabled) {
 			if (!write_serial(p, rd))
 				break;
 		} else {
@@ -1886,7 +2153,7 @@ static char run_answer(struct typeahead* input)
 			}
 			BYTE ch;
 			if (input->length < sizeof input->bytes && socket_writable(sock, 0)
-			    && comReadByte(com_handle, &ch)) {
+			    && next_byte(NULL, &ch)) {
 				input->bytes[input->length++] = ch;
 				if (sendsocket(sock, &ch, 1) != 1)
 					break;
@@ -1923,7 +2190,7 @@ BOOL hangup_call(COM_HANDLE com_handle)
 	SLEEP(dtr_delay);
 	for (attempt = 0; attempt < hangup_attempts; attempt++) {
 		lprintf(LOG_INFO, "Dropping DTR (attempt #%d)", attempt + 1);
-		if (!comLowerDTR(com_handle)) {
+		if (!lower_dtr(com_handle)) {
 			lprintf(LOG_ERR, "ERROR %u lowering DTR", COM_ERROR);
 			continue;
 		}
@@ -2030,8 +2297,19 @@ void parse_ini_file(const char* ini_fname)
 	iniGetExistingString(ini, "Answer", "Script", "", answer_script);
 	answer_timeout = iniGetInteger(ini, "Answer", "Timeout", answer_timeout);
 
+	callout_enabled = callout_configure(ini);
+
 	/* [COM] Section */
 	parse_com_section("COM");
+
+	sip_enabled = iniGetBool(ini, "SIP", "Enabled", sip_enabled);
+#ifdef USE_DMODEM
+	iniGetExistingString(ini, "SIP", "Username", "", sip_username);
+	iniGetExistingString(ini, "SIP", "Password", "", sip_password);
+	iniGetExistingString(ini, "SIP", "Domain", "", sip_domain);
+	iniGetExistingString(ini, "SIP", "AcceptFrom", "", sip_accept_from);
+	sip_port = iniGetInteger(ini, "SIP", "Port", sip_port);
+#endif
 
 	/* [Modem] Section */
 	section = "Modem";
@@ -2089,6 +2367,55 @@ void parse_ini_file(const char* ini_fname)
 	ident_interface         = iniGetIpAddress(ini, section, "Interface", ident_interface);
 	iniGetExistingWord(ini, section, "Response", NULL, ident_response);
 
+}
+
+static bool open_sip_line(void)
+{
+#ifdef USE_DMODEM
+	dmodem_embed_config cfg;
+
+	if (mdm_null || dcd_ignore || !com_hangup || com_alreadyconnected) {
+		lprintf(LOG_ERR, "SIP requires modem commands, carrier detection and hangup");
+		return false;
+	}
+	if (sip_port < 1 || sip_port > 65535) {
+		lprintf(LOG_ERR, "Invalid [SIP] Port");
+		return false;
+	}
+	/* Do not accidentally accept anonymous calls from anywhere. */
+	bool account = sip_username[0] && sip_domain[0];
+	bool direct = !sip_username[0] && !sip_domain[0] && !sip_password[0]
+	    && sip_accept_from[strspn(sip_accept_from, ", \t")];
+	if (!account && !direct) {
+		lprintf(LOG_ERR, "[SIP] requires Username and Domain or an explicit AcceptFrom for direct calls");
+		return false;
+	}
+	dmodem_embed_config_init(&cfg);
+	cfg.sip_listen = 1;
+	cfg.sip_user = sip_username;
+	cfg.sip_password = sip_password;
+	cfg.sip_domain = sip_domain;
+	cfg.sip_port = sip_port;
+	cfg.sip_accept_from = sip_accept_from;
+	cfg.sip_log_level = log_level == LOG_DEBUG ? 3 : 1;
+	SAFEPRINTF(com_dev, "SIP-%d", sip_port);
+	lprintf(LOG_INFO, "Starting D-Modem %s on SIP port %d", dmodem_embed_version(), sip_port);
+	sip_modem = dmodem_embed_new();
+	if (sip_modem == NULL) {
+		lprintf(LOG_ERR, "Cannot allocate D-Modem");
+		return false;
+	}
+	int fd = dmodem_embed_start(sip_modem, &cfg);
+	if (fd < 0) {
+		lprintf(LOG_ERR, "Cannot start D-Modem: %s", dmodem_embed_error(sip_modem));
+		return false;
+	}
+	sip_socket = (SOCKET)fd;
+	return true;
+#else
+	lprintf(LOG_ERR, "[SIP] Enabled requires a SEXPOTS build with WITH_DMODEM=1");
+	return false;
+#endif
 }
 
 void com_setup(void)
@@ -2220,20 +2547,37 @@ service_loop(int argc, char** argv)
 	lprintf(LOG_INFO, "TCP Host: %s", host);
 	lprintf(LOG_INFO, "TCP Port: %u", port);
 
-	if (!com_handle_passed) {
-		lprintf(LOG_INFO, "Opening Communications Device (COM Port): %s", com_dev);
-		if ((com_handle = comOpen(com_dev)) == COM_HANDLE_INVALID) {
-			lprintf(LOG_ERR, "ERROR %u opening communications device/port: '%s'", COM_ERROR_VALUE, com_dev);
-			exit(1);
+	if (sip_enabled) {
+		if (!open_sip_line())
+			exit(EXIT_FAILURE);
+	} else {
+		if (!com_handle_passed) {
+			lprintf(LOG_INFO, "Opening Communications Device (COM Port): %s", com_dev);
+			if ((com_handle = comOpen(com_dev)) == COM_HANDLE_INVALID) {
+				lprintf(LOG_ERR, "ERROR %u opening communications device/port: '%s'", COM_ERROR_VALUE, com_dev);
+				exit(1);
+			}
+		}
+		lprintf(LOG_INFO, "COM Port device handle: %u", com_handle);
+
+		com_setup();
+
+		lprintf(LOG_INFO, "COM Port DTE rate: %ld bps", comGetBaudRate(com_handle));
+		comSetFlowControl(com_handle, COM_FLOW_CONTROL_RTS_CTS);
+		lprintf(LOG_INFO, "COM Port flow control: %d", comGetFlowControl(com_handle));
+	}
+
+	if (callout_enabled) {
+		if (dcd_ignore || com_alreadyconnected || !com_hangup) {
+			lprintf(LOG_ERR, "Callout requires DCD and hangup and cannot use -live");
+			exit(EXIT_FAILURE);
+		}
+		const char* error = callout_start(callout_status);
+		if (error != NULL) {
+			lprintf(LOG_ERR, "%s", error);
+			exit(EXIT_FAILURE);
 		}
 	}
-	lprintf(LOG_INFO, "COM Port device handle: %u", com_handle);
-
-	com_setup();
-
-	lprintf(LOG_INFO, "COM Port DTE rate: %ld bps", comGetBaudRate(com_handle));
-	comSetFlowControl(com_handle, COM_FLOW_CONTROL_RTS_CTS);
-	lprintf(LOG_INFO, "COM Port flow control: %d", comGetFlowControl(com_handle));
 
 	mqtt_start();
 
@@ -2254,6 +2598,7 @@ service_loop(int argc, char** argv)
 
 	/* Main service loop: */
 	while (!terminated && wait_for_call(com_handle)) {
+		callout_available(false);
 		if (!carrier_detect(com_handle)) /* re-initialization timer time-out? */
 			continue;
 		call_start = time(NULL);
@@ -2269,10 +2614,10 @@ service_loop(int argc, char** argv)
 				goto call_done;
 		}
 		if (cls)
-			comWriteByte(com_handle, FF);
-		comWriteByte(com_handle, '\r');
-		comWriteString(com_handle, banner);
-		comWriteString(com_handle, "\r\n");
+			modem_write_byte(com_handle, FF);
+		modem_write_byte(com_handle, '\r');
+		modem_write_string(com_handle, banner);
+		modem_write_string(com_handle, "\r\n");
 		if (prompt[0] != '\0') {
 			int ptimeout;
 			if (prompt_timeout == 0)
@@ -2284,10 +2629,9 @@ service_loop(int argc, char** argv)
 					ptimeout = INT_MAX;
 			}
 			parse_tcp_section("TCP");
-			comWriteString(com_handle, prompt);
+			modem_write_string(com_handle, prompt);
 			char ch;
-			if (input.pos < input.length ? next_byte(&input, (BYTE*)&ch)
-			    : comReadBuf(com_handle, &ch, sizeof(ch), NULL, ptimeout)) {
+			if (prompt_byte(&input, &ch, ptimeout)) {
 				if (IS_CONTROL(ch))
 					lprintf(LOG_WARNING, "Received a control character (%d) in response to prompt", ch);
 				else {
@@ -2295,14 +2639,16 @@ service_loop(int argc, char** argv)
 					SAFEPRINTF(str, "TCP:%c", ch);
 					parse_tcp_section(str);
 					SAFEPRINTF(str, "COM:%c", ch);
-					if (parse_com_section(str))
+					if (!sip_enabled && parse_com_section(str))
 						com_setup();
 				}
 			} else
 				lprintf(LOG_NOTICE, "Timeout (%d seconds) waiting for response to prompt", prompt_timeout);
 		}
+		if (sip_enabled && !carrier_detect(com_handle))
+			goto call_done;
 		if ((sock = connect_socket(host, port)) == INVALID_SOCKET) {
-			comWriteString(com_handle, "\7\r\n!ERROR connecting to TCP port\r\n");
+			modem_write_string(com_handle, "\7\r\n!ERROR connecting to TCP port\r\n");
 		} else {
 			handle_call(&input);
 			close_socket(&sock);
@@ -2315,9 +2661,16 @@ call_done:
 		mqtt_call_done(call_start, total_calls != calls_before);
 		if (terminate_after_one_call)
 			break;
+		/* D-Modem discards input until the DTE has been quiet for
+		 * 100 ms after a remote disconnect. Allow a scheduling margin. */
+		if (sip_enabled)
+			SLEEP(200);
 	}
 
-	exit(0);
+	callout_stop();
+	/* Unregister and join the SIP thread before the crypto backend shuts down. */
+	close_sip_line();
+	exit(sip_enabled && !terminated ? EXIT_FAILURE : EXIT_SUCCESS);
 }
 
 /****************************************************************************/
