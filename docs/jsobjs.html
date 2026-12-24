@@ -805,7 +805,7 @@
 </ul>
 </nav>
 <main><h1>Synchronet JavaScript Object Model Reference</h1>
-<p>Generated for <b>Synchronet v3.22a</b>, master/6ad14b4f02 (Dec 23 2026 02:56)</p>
+<p>Generated for <b>Synchronet v3.22a</b>, master/11d4440055 (Dec 24 2026 05:02)</p>
 <ul class="legend"><li>Property and method version numbers (when available) in the Since columns indicate the Synchronet version when the item was added or modified.<li>Optional method arguments are specified in <tt>[brackets]</tt> in the usage.<li>Method argument <i>types</i> (e.g. bool, string, number, object), when significant, are specified in <tt><i>italics</i></tt> in the usage.<li>Methods documented as returning 'void' will always return <tt>undefined</tt>.<li>Methods documented as returning 'undefined' may return one of multiple value types.</ul>
 <section><a name="global_object"></a><a name="global_class"></a><a name="global_array"></a><h2 id="global">global object <span class="since">(since v3.10)</span></h2>
 <p>Top-level functions and properties (common to all servers, services, and <i>JSexec</i>)</p>
@@ -1073,7 +1073,7 @@
 <tr><td><tt>shell_list</tt></td><td>array</td><td class="ro">&bull;</td><td>v3.22</td><td>Array of the configured command shells (read-only), in configuration order; the same objects as the properties of <i>shell</i></td></tr>
 </table>
 <a name="system_object_methods"></a><a name="system_class_methods"></a><a name="system_array_methods"></a><h3 id="system-methods">Methods</h3><table><tr><th>Name</th><th>Returns</th><th>Usage</th><th>Since</th><th>Description</th></tr>
-<tr><td><tt>username</tt></td><td>string</td><td><tt>system.username(user_number [,empty_if_deleted=false])</tt></td><td>v3.11</td><td>Return name of user in specified user record <i>number</i>, or empty string if not found. A deleted user's record returns <tt>DELETED USER</tt>, or an empty string if <i>empty_if_deleted</i> is <tt>true</tt> (<i>empty_if_deleted</i> argument added in v3.22)</td></tr>
+<tr><td><tt>username</tt></td><td>string</td><td><tt>system.username(user_number [,empty_if_deleted=false])</tt></td><td>v3.11</td><td>Return name of user in specified user record <i>number</i>, or empty string if not found. A deleted user's record returns the <tt>DeletedUserName</tt> text string (<tt>DELETED USER</tt> by default), or an empty string if <i>empty_if_deleted</i> is <tt>true</tt> (<i>empty_if_deleted</i> argument added in v3.22)</td></tr>
 <tr><td><tt>alias</tt></td><td>string</td><td><tt>system.alias(alias)</tt></td><td>v3.10</td><td>Return name of user that matches alias (if found in <tt>ctrl/alias.cfg</tt>)</td></tr>
 <tr><td><tt>find_login_id</tt></td><td>number</td><td><tt>system.find_login_id(user-id)</tt></td><td>v3.20</td><td>Find a user's login ID (alias, real name, or number), returns matching user record number or 0 if not found</td></tr>
 <tr><td><tt>matchuser</tt></td><td>number</td><td><tt>system.matchuser(username [,sysop_alias=true])</tt></td><td>v3.10</td><td>Exact user name matching, returns number of user whose name/alias matches <i>username</i>  or 0 if not found, matches well-known sysop aliases by default</td></tr>

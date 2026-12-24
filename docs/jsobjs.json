@@ -4,8 +4,8 @@
  "generator": "jsdocdump",
  "sbbs_version": "3.22a",
  "git_branch": "master",
- "git_hash": "6ad14b4f02",
- "git_date": "Dec 23 2026 02:56",
+ "git_hash": "11d4440055",
+ "git_date": "Dec 24 2026 05:02",
  "libraries": [
   {
    "name": "libsbbs",
@@ -4138,7 +4138,7 @@
        }
       ]
      ],
-     "desc": "Return name of user in specified user record *number*, or empty string if not found. A deleted user's record returns `DELETED USER`, or an empty string if *empty_if_deleted* is `true` (*empty_if_deleted* argument added in v3.22)",
+     "desc": "Return name of user in specified user record *number*, or empty string if not found. A deleted user's record returns the `DeletedUserName` text string (`DELETED USER` by default), or an empty string if *empty_if_deleted* is `true` (*empty_if_deleted* argument added in v3.22)",
      "ver": 31100
     },
     {

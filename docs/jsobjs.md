@@ -1,6 +1,6 @@
 # Synchronet JavaScript Object Model Reference
 
-Generated for **Synchronet v3.22a**, master/6ad14b4f02 (Dec 23 2026 02:56)
+Generated for **Synchronet v3.22a**, master/11d4440055 (Dec 24 2026 05:02)
 
 - Property and method version numbers (when available) indicate the Synchronet version when the item was added or modified.
 - Optional method arguments are specified in `[brackets]` in the usage.
@@ -885,7 +885,7 @@ Global system-related properties and methods
 
 Returns `string`. Since v3.11.
 
-Return name of user in specified user record *number*, or empty string if not found. A deleted user's record returns `DELETED USER`, or an empty string if *empty_if_deleted* is `true` (*empty_if_deleted* argument added in v3.22)
+Return name of user in specified user record *number*, or empty string if not found. A deleted user's record returns the `DeletedUserName` text string (`DELETED USER` by default), or an empty string if *empty_if_deleted* is `true` (*empty_if_deleted* argument added in v3.22)
 
 #### `alias(alias)`
 
