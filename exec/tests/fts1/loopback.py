@@ -415,9 +415,9 @@ class MailerTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         audit = json.loads(result.stdout)
         self.assertEqual(audit["candidates"], 4)
-        self.assertEqual(audit["primary"], {"IBN": 1, "modem": 1})
-        self.assertEqual(audit["gaps"], {"IMI": 1, "IBN via DNS": 1})
-        self.assertEqual(audit["outsideHours"], 1)
+        self.assertEqual(audit["primary"], {"IBN": 1, "IMI": 1, "modem": 1})
+        self.assertEqual(audit["gaps"], {"IBN via DNS": 1})
+        self.assertEqual(audit["outsideHours"], 2)
 
     def test_nodelist_dns_address(self):
         self.nodelist("IBN")
