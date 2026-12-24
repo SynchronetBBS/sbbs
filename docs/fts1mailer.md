@@ -378,7 +378,14 @@ directory under normal JSexec and service startup.
   files signal `data/tickit.now`. Configure the corresponding Synchronet
   events to process them. SBBSecho and TickIT handle the original bytes.
 * Outgoing WaZOO `.req` files are sent on calls to peers accepting requests.
-  Classic calls leave these files queued. Incoming requests use FreqIT or
+  Classic calls leave these files queued unless the node section in
+  `fts1.ini` explicitly enables `BarkRequests=true`. When the peer polls
+  for Bark requests, the caller converts the BSO request file and waits
+  for each response batch. Interrupted batches leave the whole file
+  queued. Use trusted links because classic calls can send request
+  passwords before the other system identifies itself. Bark supports
+  12-character names, passwords up to eight characters and newer-than
+  timestamps. Incoming requests use FreqIT or
   the configured SRIF processor. Raw ifcico streams spool files in blocks.
   SEAlink buffers a file in memory and limits its header name to 16 bytes.
   Set `Overdrive=false` under `[Mailer]` in `fts1.ini` for links that

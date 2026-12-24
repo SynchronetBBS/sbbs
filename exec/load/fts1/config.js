@@ -182,6 +182,7 @@ FTS1Config.prototype.read = function(file, binkit)
 			port:fts1ConfigNumber(object.port, 60179,
 			    1, 65535, "node port"),
 			protocol:String(object.protocol || "auto").toLowerCase(),
+			barkRequests:fts1ConfigBool(object.barkrequests, false),
 			allowFreq:fts1ConfigBool(object.allowfreq, true)
 		};
 		if (!/^[\x21-\x7e]{1,8}$/.test(this.nodes[address].password))

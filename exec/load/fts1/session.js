@@ -303,7 +303,15 @@ FTS1Session.prototype.claimOutbound = function()
 	if (!this.remoteAddress || !(this.protected || sendFirst || publicCall)) return null;
 	var sendRequests = this.callout && this.remote && (this.mode === "emsi" ?
 	    this.remote.compatibility.indexOf("NRQ") < 0 : this.remote.acceptRequests);
-	return this.backend.claimOutbound(this.remoteAddress, this.callout, sendRequests);
+	var bark = sendFirst && this.node.barkRequests;
+	var claim = this.backend.claimOutbound(this.remoteAddress, this.callout, sendRequests || bark);
+	if (claim && bark && claim.items.length) {
+		// The BSO request is last. Never send it as a classic attachment.
+		var last = claim.items[claim.items.length - 1];
+		if (!last.flow && last.path === this.backend.prefix(this.remoteAddress) + "req")
+			claim.bark = claim.items.pop();
+	}
+	return claim;
 	};
 
 FTS1Session.prototype.readFile = function(path)
@@ -480,7 +488,42 @@ FTS1Session.prototype.serveBark = function()
 	}
 	};
 
-FTS1Session.prototype.classicCallerTail = function()
+// FTS-0008 SB0-SB3. Keep the entire REQ until every response batch
+// has completed. A disconnected or unwilling peer can be retried later.
+FTS1Session.prototype.sendBark = function(item)
+	{
+	var parsed = FTS1Legacy.parseReq(this.readFile(item.path));
+	if (parsed.unsupported.length || !parsed.requests.length)
+		throw new FTS1SessionError("Cannot represent request file in Bark");
+	var packets = parsed.requests.map(function(request) { return FTS1Bark.encode(request); });
+	for (var i = 0; i < packets.length; i++) {
+		if (this.config.echo.mail_only()) return;
+		var attempts;
+		for (attempts = 0; attempts < 6 && !js.terminated; attempts++) {
+			this.stream.write(packets[i]);
+			var answer = this.stream.read(1, 10);
+			if (answer[0] === FTS1Bark.ACK) break;
+			if (answer[0] === FTS1Bark.CAN)
+				throw new FTS1SessionError("Bark cancelled");
+		}
+		if (attempts >= 6 || js.terminated)
+			throw new FTS1SessionError("Bark request was not acknowledged");
+		this.receiveSeaBatch(true);
+		var end = Date.now() + 45000;
+		while (true) {
+			var poll = this.stream.read(1, 5);
+			if (poll[0] === FTS1Bark.ENQ) break;
+			if (Date.now() >= end || js.terminated ||
+			    (this.stream.socket && !this.stream.socket.is_connected))
+				throw new FTS1SessionError("No Bark poll after response");
+			if (!poll.length) this.stream.write([0x1a]);
+		}
+	}
+	this.backend.delivered(item);
+	this.sentFiles.push(item);
+	};
+
+FTS1Session.prototype.classicCallerTail = function(bark)
 	{
 	var action;
 	while (true) {
@@ -499,8 +542,9 @@ FTS1Session.prototype.classicCallerTail = function()
 		}
 		else if (action === "serve-bark") this.serveBark();
 		else if (action === "request-bark") {
-			// BSO request files stay queued for a WaZOO session.
-			this.stream.write([FTS1Bark.ETB]);
+			try {
+				if (bark && !this.config.echo.mail_only()) this.sendBark(bark);
+			} finally { this.stream.write([FTS1Bark.ETB]); }
 			return;
 		}
 		else this.stream.write([FTS1SeaLink.EOT]);
@@ -545,7 +589,7 @@ FTS1Session.prototype.transfer = function()
 		else if (this.mode === "fts1") {
 			if (this.callout) {
 				this.classicSendDirection(outbound);
-				this.classicCallerTail();
+				this.classicCallerTail(claim && claim.bark);
 			}
 			else {
 				if (outbound.length) {

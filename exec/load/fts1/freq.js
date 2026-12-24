@@ -23,8 +23,9 @@ var FTS1Bark = {
 		    request.password : ""));
 		var crc = FTS1Bytes.crc16Xmodem(body);
 
-		if (request.filename.length > 12 || (request.password &&
-		    request.password.length > 8) || /[ \0\r\n\\\/]/.test(request.filename))
+		if (!/^[!-~]{1,12}$/.test(request.filename) ||
+		    (request.password && !/^[!-~]{1,8}$/.test(request.password)) ||
+		    !/^\d{1,11}$/.test(String(request.timestamp || 0)) || /[ \0\r\n\\\/]/.test(request.filename))
 			throw new FTS1FreqError("Request cannot be represented by Bark");
 		return FTS1Bytes.concat([this.ACK], body,
 		    [this.ETX, crc & 0xff, (crc >>> 8) & 0xff]);

@@ -1281,12 +1281,13 @@ class MailerTest(unittest.TestCase):
         for name in ("one.bin", "two.bin"):
             (self.caller / name).write_bytes(payload)
         (self.caller / "out/03e70002.flo").write_text("^../one.bin\n^../two.bin\n")
+        (self.caller / "out/03e70002.req").write_bytes(b"TEST.ZIP !PASS +123\r\n")
         with socket.socket() as server:
             server.bind(("127.0.0.1", 0))
             server.listen()
             server.settimeout(6)
             (self.caller / "ctrl/fts1.ini").write_text(
-                "[Mailer]\nTimeout=6\n[node:1:999/2]\nProtocol=fts1\nPassword=00123\n"
+                "[Mailer]\nTimeout=6\n[node:1:999/2]\nProtocol=fts1\nBarkRequests=true\nPassword=00123\n"
                 f"Host=127.0.0.1\nPort={server.getsockname()[1]}\n")
             client = subprocess.Popen([JSEXEC, "fts1mailer.js", "-a", "1:999/2"],
                                       **self.runtime(self.caller))
@@ -1352,6 +1353,16 @@ class MailerTest(unittest.TestCase):
                         self.assertEqual(block(crc=name == b"ONE"), payload.ljust(128, b"\x1a"))
                         finish()
                     self.assertEqual(read(1), b"\x04")
+                    peer.sendall(b"\x05")
+                    request = b"TEST.ZIP 123 PASS"
+                    wire = b"\x06" + request + b"\x03" + struct.pack("<H", binascii.crc_hqx(request, 0))
+                    self.assertEqual(read(len(wire)), wire)
+                    peer.sendall(b"\x15")
+                    self.assertEqual(read(len(wire)), wire)
+                    peer.sendall(b"\x06")
+                    self.assertEqual(read(1), b"\x15")
+                    peer.sendall(b"\x04\x05")
+                    self.assertEqual(read(1), b"\x17")
                 output = client.communicate(timeout=6)[0]
                 self.assertEqual(client.returncode, 0, output)
                 self.assertFalse(list((self.caller / "out").iterdir()))
