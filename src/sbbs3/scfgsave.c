@@ -210,6 +210,7 @@ static void write_fixed_event(str_list_t* ini, const char* name, fevent_t event)
 {
 	char section[INI_MAX_VALUE_LEN];
 	int i;
+	int ars_count = strListCount(event.ars);
 
 	if (event.cmd == NULL)
 		return;
@@ -221,6 +222,8 @@ static void write_fixed_event(str_list_t* ini, const char* name, fevent_t event)
 			snprintf(section, sizeof section, "%s_event.%u", name, i);
 		iniSetString(ini, section, "cmd", event.cmd[i], &ini_style);
 		iniSetHexInt(ini, section, "settings", event.misc[i], &ini_style);
+		if (i < ars_count && event.ars[i][0] != '\0')
+			iniSetString(ini, section, "ars", event.ars[i], &ini_style);
 	}
 }
 
@@ -307,6 +310,7 @@ str_list_t main_cfg_ini(scfg_t* cfg)
 
 	write_fixed_event(&ini, "newuser", cfg->sys_newuser);
 	write_fixed_event(&ini, "logon", cfg->sys_logon);
+	write_fixed_event(&ini, "logoff", cfg->sys_logoff);
 	write_fixed_event(&ini, "logout", cfg->sys_logout);
 	write_fixed_event(&ini, "daily", cfg->sys_daily);
 	write_fixed_event(&ini, "monthly", cfg->sys_monthly);

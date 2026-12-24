@@ -98,6 +98,7 @@ int sbbs_t::exec_function(csi_t *csi)
 			if (text[LogOffQ][0] == 0 || !noyes(text[LogOffQ])) {
 				exec_mod(&cfg.logoff_mod);
 				user_event(EVENT_LOGOFF);
+				fixed_events("logoff", &cfg.sys_logoff, EX_STDOUT);
 				menu("logoff");
 				sync();
 				hangup();

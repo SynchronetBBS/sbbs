@@ -2241,6 +2241,39 @@ bool sbbs_t::exec_xtrn(uint xtrnnum, bool user_event)
 }
 
 /****************************************************************************/
+/* Executes each enabled command of a fixed user event list (e.g. "logon")	*/
+/* whose access requirements the user meets.								*/
+/* 'mode' is EX_OFFLINE for an event that runs after the user disconnected.	*/
+/* Returns false if the user is no longer online (for an online event).		*/
+/****************************************************************************/
+bool sbbs_t::fixed_events(const char* name, const fevent_t* event, int mode)
+{
+	size_t ars_count = strListCount(event->ars);
+
+	for (size_t i = 0; event->cmd != nullptr && event->cmd[i] != nullptr; ++i) {
+		uint32_t misc = event->misc[i];
+		if (misc & EVENT_DISABLED)
+			continue;
+		if (i < ars_count && !chk_ars(event->ars[i], &useron, &client)) {
+			lprintf(LOG_DEBUG, "No user access to %s event: %s", name, event->cmd[i]);
+			continue;
+		}
+		lprintf(LOG_DEBUG, "Executing %s event: %s", name, event->cmd[i]);
+		bool offline = (mode & EX_OFFLINE) != 0;
+		if (!offline && (misc & FEVENT_CLS))
+			cls();
+		external(cmdstr(event->cmd[i], nulstr, nulstr, NULL, misc), mode | misc);
+		if (offline)
+			continue;
+		if (!online)
+			return false;
+		if (misc & FEVENT_PAUSE)
+			pause();
+	}
+	return true;
+}
+
+/****************************************************************************/
 /* This function will execute an external program if it is configured to    */
 /* run during the event specified.                                          */
 /****************************************************************************/

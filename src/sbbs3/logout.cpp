@@ -80,14 +80,8 @@ void sbbs_t::logout()
 	JSBool terminate_on_disconnect = js_callback.terminate_on_disconnect;
 	js_callback.terminate_on_disconnect = false;
 
-	if (!online) {       /* NOT re-login */
-		for (i = 0; cfg.sys_logout.cmd != nullptr && cfg.sys_logout.cmd[i] != nullptr; ++i) {
-			if (cfg.sys_logout.misc[i] & EVENT_DISABLED)
-				continue;
-			lprintf(LOG_DEBUG, "Executing logout event: %s", cfg.sys_logout.cmd[i]);
-			external(cmdstr(cfg.sys_logout.cmd[i], nulstr, nulstr, NULL, cfg.sys_logout.misc[i]), EX_OUTL | EX_OFFLINE | cfg.sys_logout.misc[i]);
-		}
-	}
+	if (!online)        /* NOT re-login */
+		fixed_events("logout", &cfg.sys_logout, EX_OUTL | EX_OFFLINE);
 
 	exec_mod(&cfg.logout_mod);
 	js_callback.terminate_on_disconnect = terminate_on_disconnect;
@@ -179,6 +173,7 @@ bool sbbs_t::logoff(bool prompt)
 	if (!prompt || !noyes(text[LogOffQ])) {
 		exec_mod(&cfg.logoff_mod);
 		user_event(EVENT_LOGOFF);
+		fixed_events("logoff", &cfg.sys_logoff, EX_STDOUT);
 		menu("logoff");
 		sync();
 		hangup();

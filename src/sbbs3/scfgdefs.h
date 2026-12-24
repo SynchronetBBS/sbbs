@@ -325,6 +325,7 @@ typedef struct {							/* Generic Timed Event */
 typedef struct {							// Fixed event
 	str_list_t		cmd;
 	uint32_t*		misc;					// Settings flags
+	str_list_t		ars;					// Access requirements (user events), parallel to cmd
 } fevent_t;
 
 typedef struct {							/* QWK Network Hub */
@@ -519,6 +520,7 @@ typedef struct
 	fevent_t 		sys_daily;			/* Daily event */
 	fevent_t 		sys_newuser;		/* New user event */
 	fevent_t 		sys_logon;			/* Logon event */
+	fevent_t 		sys_logoff;			/* Logoff event (user-requested, before disconnect) */
 	fevent_t 		sys_logout;			/* Logout event */
 	bool			hq_password;		/* Require high quality/entropy user passwords */
 	uint8_t			min_pwlen;

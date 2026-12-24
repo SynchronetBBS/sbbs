@@ -351,18 +351,8 @@ bool sbbs_t::logon_process()
 			errormsg(WHERE, ERR_WRITE, path, strlen(str));
 	}
 
-	for (i = 0; cfg.sys_logon.cmd != nullptr && cfg.sys_logon.cmd[i] != nullptr; ++i) {
-		if (cfg.sys_logon.misc[i] & EVENT_DISABLED)
-			continue;
-		lprintf(LOG_DEBUG, "Executing logon event: %s", cfg.sys_logon.cmd[i]);
-		if (cfg.sys_logon.misc[i] & FEVENT_CLS)
-			cls();
-		external(cmdstr(cfg.sys_logon.cmd[i], nulstr, nulstr, NULL, cfg.sys_logon.misc[i]), EX_STDOUT | cfg.sys_logon.misc[i]); /* EX_SH */
-		if (!online)
-			return false;
-		if (cfg.sys_logon.misc[i] & FEVENT_PAUSE)
-			pause();
-	}
+	if (!fixed_events("logon", &cfg.sys_logon, EX_STDOUT))
+		return false;
 
 	if (sys_status & SS_QWKLOGON)
 		return true;

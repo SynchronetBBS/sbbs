@@ -404,41 +404,65 @@ static void term_ctrl_cfg(uint32_t* misc, uint cls_flag, uint pause_flag)
 	            );
 }
 
-bool edit_fixed_event(const char* name, char* cmd, uint32_t* misc, bool term_ctrl, const char* help)
+// Writes to buf rather than opt[] so gen_option_index.py doesn't index this
+// option under the fixed events that don't offer it
+static void fevent_ars_opt(char* buf, const char* ars)
+{
+	snprintf(buf, MAX_OPLN, "%-27s%s", "Access Requirements", ars);
+}
+
+// 'ars' is NULL for an event that has no user (and so no access requirements)
+bool edit_fixed_event(const char* name, char* cmd, uint32_t* misc, char* ars, bool term_ctrl, const char* help)
 {
 	char title[128];
 	static int dflt;
 	int        i;
+	enum { opt_enabled, opt_native, opt_shell, opt_cmd, opt_ars, opt_term_ctrl };
+	int        opt_id[opt_term_ctrl + 1];
 
 	snprintf(title, sizeof title, "%s Event", name);
 	while (1) {
 		i = 0;
+		opt_id[i] = opt_enabled;
 		snprintf(opt[i++], MAX_OPLN, "%-27s%s", "Enabled", (*misc & EVENT_DISABLED) ? "No" : "Yes");
+		opt_id[i] = opt_native;
 		snprintf(opt[i++], MAX_OPLN, "%-27s%s", native_opt, (*misc & EX_NATIVE) ? "Yes" : "No");
+		opt_id[i] = opt_shell;
 		snprintf(opt[i++], MAX_OPLN, "%-27s%s", use_shell_opt, (*misc & EX_SH) ? "Yes" : "No");
+		opt_id[i] = opt_cmd;
 		snprintf(opt[i++], MAX_OPLN, "%-27s%s", "Command Line", cmd);
-		if (term_ctrl)
+		if (ars != NULL) {
+			opt_id[i] = opt_ars;
+			fevent_ars_opt(opt[i++], ars);
+		}
+		if (term_ctrl) {
+			opt_id[i] = opt_term_ctrl;
 			term_ctrl_opt(opt[i++], *misc, FEVENT_CLS, FEVENT_PAUSE);
+		}
 		opt[i][0] = 0;
 		uifc.helpbuf = (char*)help;
-		switch (uifc.list(WIN_ACT | WIN_SAV | WIN_MID, 0, 0, 0, &dflt, 0, title, opt)) {
-			case -1:
-				return *cmd != '\0';
-			case 0:
+		i = uifc.list(WIN_ACT | WIN_SAV | WIN_MID, 0, 0, 0, &dflt, 0, title, opt);
+		if (i < 0)
+			return *cmd != '\0';
+		switch (opt_id[i]) {
+			case opt_enabled:
 				*misc ^= EVENT_DISABLED;
 				uifc.changes = TRUE;
 				break;
-			case 1:
+			case opt_native:
 				toggle_flag(native_opt, misc, EX_NATIVE, false, native_help);
 				break;
-			case 2:
+			case opt_shell:
 				toggle_flag(use_shell_prompt, misc, EX_SH, false, use_shell_help);
 				break;
-			case 3:
+			case opt_cmd:
 				uifc.input(WIN_MID | WIN_SAV, 0, 0, "Command"
 				           , cmd, LEN_CMD, K_EDIT);
 				break;
-			case 4:
+			case opt_ars:
+				getar(title, ars, /* helpbuf: */ NULL);
+				break;
+			case opt_term_ctrl:
 				term_ctrl_cfg(misc, FEVENT_CLS, FEVENT_PAUSE);
 				break;
 		}
@@ -446,18 +470,28 @@ bool edit_fixed_event(const char* name, char* cmd, uint32_t* misc, bool term_ctr
 	return false;
 }
 
-void cfg_fixed_events(const char* name, fevent_t* event, bool term_ctrl, const char* help)
+// Edits a list of fixed events; 'user_event' for an event with a user (and so access requirements)
+void cfg_fixed_events(const char* name, fevent_t* event, bool term_ctrl, bool user_event, const char* help)
 {
 	char title[128];
 	int i;
 	int cur = 0, bar = 0;
 	static char save_cmd[LEN_CMD + 1] = "";
+	static char save_ars[LEN_ARSTR + 1] = "";
 	static uint32_t save_misc;
+
+	// Keep the access requirements list parallel to the command list
+	while (strListCount(event->ars) < strListCount(event->cmd))
+		strListPush(&event->ars, "");
 
 	snprintf(title, sizeof title, "%s Events", name);
 	while (1) {
-		for (i = 0; event->cmd != NULL && event->cmd[i] != NULL; ++i)
-			snprintf(opt[i], MAX_OPLN, "%-32.32s", event->cmd[i]);
+		for (i = 0; event->cmd != NULL && event->cmd[i] != NULL; ++i) {
+			if (user_event)
+				snprintf(opt[i], MAX_OPLN, "%-32.32s %-32.32s", event->cmd[i], event->ars[i]);
+			else
+				snprintf(opt[i], MAX_OPLN, "%-32.32s", event->cmd[i]);
+		}
 		opt[i][0] = 0;
 		uifc_winmode_t wmode = WIN_RHT | WIN_SAV | WIN_ACT | WIN_INS | WIN_INSACT | WIN_XTR;
 		if (save_cmd[0] != '\0')
@@ -468,57 +502,55 @@ void cfg_fixed_events(const char* name, fevent_t* event, bool term_ctrl, const c
 		if (i == -1)
 			return;
 		char cmd[LEN_CMD + 1];
+		char ars[LEN_ARSTR + 1];
 		uint32_t misc = 0;
 		int msk = i & MSK_ON;
 		i &= MSK_OFF;
-		if (msk == MSK_INS) {
-			*cmd = '\0';
-			misc = EX_NATIVE;
-			if (edit_fixed_event(name, cmd, &misc, term_ctrl, help)) {
-				int count = strListCount(event->cmd);
-				strListInsert(&event->cmd, cmd, i);
-				event->misc = realloc_or_free(event->misc, sizeof(*event->misc) * (count + 1));
-				if (event->misc == NULL) {
-					errormsg(WHERE, ERR_ALLOC, "fixed event misc", sizeof(*event->misc) * (count + 1));
-					strListFastDelete(event->cmd, i, 1);
+		if (msk == MSK_INS || msk == MSK_PASTE) {
+			if (msk == MSK_INS) {
+				*cmd = '\0';
+				*ars = '\0';
+				misc = EX_NATIVE;
+				if (!edit_fixed_event(name, cmd, &misc, user_event ? ars : NULL, term_ctrl, help))
 					continue;
-				}
-				memmove(&event->misc[i + 1], &event->misc[i], sizeof(*event->misc) * (count - i));
-				event->misc[i] = misc;
-				uifc.changes = TRUE;
+			} else {
+				SAFECOPY(cmd, save_cmd);
+				SAFECOPY(ars, user_event ? save_ars : "");
+				misc = save_misc;
 			}
+			int count = strListCount(event->cmd);
+			uint32_t* new_misc = realloc(event->misc, sizeof(*event->misc) * (count + 1));
+			if (new_misc == NULL) {
+				errormsg(WHERE, ERR_ALLOC, "fixed event misc", sizeof(*event->misc) * (count + 1));
+				continue;
+			}
+			event->misc = new_misc;
+			strListInsert(&event->cmd, cmd, i);
+			strListInsert(&event->ars, ars, i);
+			memmove(&event->misc[i + 1], &event->misc[i], sizeof(*event->misc) * (count - i));
+			event->misc[i] = misc;
+			uifc.changes = TRUE;
 			continue;
 		}
 		if (msk == MSK_DEL || msk == MSK_CUT) {
 			if (msk == MSK_CUT) {
 				SAFECOPY(save_cmd, event->cmd[i]);
+				SAFECOPY(save_ars, event->ars[i]);
 				save_misc = event->misc[i];
 			}
 			if (event->misc != NULL) {
 				int count = strListCount(event->cmd);
-				memmove(&event->misc[i], &event->misc[i + 1], sizeof(*event->misc) * (count - i));
+				memmove(&event->misc[i], &event->misc[i + 1], sizeof(*event->misc) * (count - i - 1));
 			}
 			strListFastDelete(event->cmd, i, 1);
+			strListFastDelete(event->ars, i, 1);
 			uifc.changes = TRUE;
 			continue;
 		}
 		if (msk == MSK_COPY) {
 			SAFECOPY(save_cmd, event->cmd[i]);
+			SAFECOPY(save_ars, event->ars[i]);
 			save_misc = event->misc[i];
-			continue;
-		}
-		if (msk == MSK_PASTE) {
-			int count = strListCount(event->cmd);
-			strListInsert(&event->cmd, save_cmd, i);
-			event->misc = realloc_or_free(event->misc, sizeof(*event->misc) * (count + 1));
-			if (event->misc == NULL) {
-				errormsg(WHERE, ERR_ALLOC, "fixed event misc", sizeof(*event->misc) * (count + 1));
-				strListFastDelete(event->cmd, i, 1);
-				continue;
-			}
-			memmove(&event->misc[i + 1], &event->misc[i], sizeof(*event->misc) * (count - i));
-			event->misc[i] = save_misc;
-			uifc.changes = TRUE;
 			continue;
 		}
 		if (msk != 0)
@@ -526,10 +558,16 @@ void cfg_fixed_events(const char* name, fevent_t* event, bool term_ctrl, const c
 		if (event->cmd == NULL || event->cmd[i] == NULL)
 			continue;
 		SAFECOPY(cmd, event->cmd[i]);
-		if (edit_fixed_event(name, cmd, &event->misc[i], term_ctrl, help)) {
+		SAFECOPY(ars, event->ars[i]);
+		if (edit_fixed_event(name, cmd, &event->misc[i], user_event ? ars : NULL, term_ctrl, help)) {
 			if (strcmp(cmd, event->cmd[i]) != 0) {
 				free(event->cmd[i]);
 				event->cmd[i] = strdup(cmd);
+				uifc.changes = TRUE;
+			}
+			if (strcmp(ars, event->ars[i]) != 0) {
+				free(event->ars[i]);
+				event->ars[i] = strdup(ars);
 				uifc.changes = TRUE;
 			}
 		}
@@ -558,6 +596,7 @@ void fevents_cfg()
 		i = 0;
 		snprintf(opt[i++], MAX_OPLN, "%-12s%s", "New User", first_fevent(cfg.sys_newuser));
 		snprintf(opt[i++], MAX_OPLN, "%-12s%s", "Logon", first_fevent(cfg.sys_logon));
+		snprintf(opt[i++], MAX_OPLN, "%-12s%s", "Logoff", first_fevent(cfg.sys_logoff));
 		snprintf(opt[i++], MAX_OPLN, "%-12s%s", "Logout", first_fevent(cfg.sys_logout));
 		snprintf(opt[i++], MAX_OPLN, "%-12s%s", "Daily", first_fevent(cfg.sys_daily));
 		snprintf(opt[i++], MAX_OPLN, "%-12s%s", "Weekly", first_fevent(cfg.sys_weekly));
@@ -566,15 +605,23 @@ void fevents_cfg()
 		uifc.helpbuf =
 			"`Fixed Events:`\n"
 			"\n"
-			"From this menu, you can add/configure new user, user logon, and user\n"
-			"logout events of the Terminal Server as well as the system's daily,\n"
-			"weekly and monthly off-line events, executed at those intervals by the\n"
-			"Terminal Server `Event Thread`.\n"
+			"From this menu, you can add/configure the Terminal Server's user events\n"
+			"and the system's off-line events:\n"
 			"\n"
-			"If you wish to add `interactive` new user, logon or logoff external\n"
-			"`programs` (e.g. doors, not in-process modules/scripts) as events, you\n"
-			"probably want to use \"online\" external programs configured to run as\n"
-			"new user, logon or logoff events, respectively, instead.\n"
+			"  `New User`, `Logon`, `Logoff` run while the user is connected\n"
+			"  `Logout`                  runs for every user, after disconnection\n"
+			"  `Daily`, `Weekly`, `Monthly`  run `off-line` (no user) at those intervals,\n"
+			"                          by the Terminal Server `Event Thread`\n"
+			"\n"
+			"Each user event (New User through Logout) has its own `Access\n"
+			"Requirements`, so it can be limited to some users.\n"
+			"\n"
+			"A program run by a New User, Logon or Logoff event can display output to\n"
+			"the user, but does not receive the user's keystrokes on its standard\n"
+			"input, and is not given a drop file.  For a program that needs either\n"
+			"(e.g. a door), use an `Online External Program` configured to run as a\n"
+			"new user, logon or logoff event, instead.  JavaScript and Baja modules\n"
+			"can interact with the user when run by these events.\n"
 			"\n"
 			"The commands configured for these events may invoke native executables,\n"
 			"shell scripts, Baja or JavaScript modules, or any combination thereof.\n"
@@ -588,11 +635,13 @@ void fevents_cfg()
 			case -1:
 				return;
 			case 0:
-				cfg_fixed_events("New User", &cfg.sys_newuser, true,
+				cfg_fixed_events("New User", &cfg.sys_newuser, true, true,
 				           "`New User Event:`\n"
 				           "\n"
 				           "This is the command line for a program that will execute after a new\n"
 				           "user registration has completed.\n"
+				           "\n"
+				           "`Access Requirements` limit the event to the users who meet them.\n"
 				           "\n"
 				           "`Terminal Control` can clear the user's screen before the program executes\n"
 				           "and pause after it exits.\n"
@@ -601,17 +650,19 @@ void fevents_cfg()
 				           );
 				break;
 			case 1:
-				cfg_fixed_events("Logon", &cfg.sys_logon, true,
+				cfg_fixed_events("Logon", &cfg.sys_logon, true, true,
 				           "`Logon Event:`\n"
 				           "\n"
 				           "This is the command line for a program that will execute during the\n"
 				           "logon sequence of every user.\n"
 				           "\n"
 				           "The program will be executed after the LOGON messages are displayed and\n"
-				           "before the logon user list is displayed.  If you wish to place a program\n"
-				           "(e.g. door) in the logon sequence of users that includes interaction or\n"
-				           "requires account information (e.g. drop files), you probably want to use\n"
-						   "an `Online External Program` configured to run as a logon event, instead.\n"
+				           "before the logon user list is displayed.  For a program (e.g. door) that\n"
+				           "reads the user's keystrokes on its standard input or needs a drop file,\n"
+				           "use an `Online External Program` configured to run as a logon event,\n"
+				           "instead.\n"
+				           "\n"
+				           "`Access Requirements` limit the event to the users who meet them.\n"
 				           "\n"
 				           "`Terminal Control` can clear the user's screen before the program executes\n"
 				           "and pause after it exits.\n"
@@ -620,47 +671,72 @@ void fevents_cfg()
 				           );
 				break;
 			case 2:
-				cfg_fixed_events("Logout", &cfg.sys_logout, false,
-				           "`Logout Event:`\n"
+				cfg_fixed_events("Logoff", &cfg.sys_logoff, true, true,
+				           "`Logoff Event:`\n"
 				           "\n"
-				           "This is the command line for a program that will execute during the\n"
-				           "logout sequence of every user.  This program cannot have user\n"
-				           "interaction because it is executed after user disconnection.  If you\n"
-				           "wish to have a program execute before carrier is dropped, you probably\n"
-				           "want to use an `Online External Program` configured to run as a logoff\n"
-				           "event, instead.\n"
+				           "This is the command line for a program that will execute when a user\n"
+				           "chooses to log off, before the user is disconnected (after the Logoff\n"
+				           "module and any `Online External Programs` configured to run as logoff\n"
+				           "events).  It does not execute when a user hangs up or is disconnected:\n"
+				           "use a `Logout` event for a program to execute in every case.\n"
+				           "\n"
+				           "`Access Requirements` limit the event to the users who meet them.\n"
+				           "\n"
+				           "`Terminal Control` can clear the user's screen before the program executes\n"
+				           "and pause after it exits.\n"
 				           SCFG_CMDLINE_PREFIX_HELP
 				           SCFG_CMDLINE_SPEC_HELP
 				           );
 				break;
 			case 3:
-				cfg_fixed_events("Daily", &cfg.sys_daily, false,
-				           "`Daily Event:`\n"
+				cfg_fixed_events("Logout", &cfg.sys_logout, false, true,
+				           "`Logout Event:`\n"
 				           "\n"
-				           "This is the command line for a program that will run after the first\n"
-				           "user that logs on after midnight, logs off (regardless of what node).\n"
+				           "This is the command line for a program that will execute during the\n"
+				           "logout sequence of every user, whether the user logged off or was\n"
+				           "disconnected.  This program cannot have user interaction because it is\n"
+				           "executed after user disconnection.  For a program to execute before the\n"
+				           "user is disconnected, use a `Logoff` event instead.\n"
+				           "\n"
+				           "`Access Requirements` limit the event to the users who meet them.\n"
 				           SCFG_CMDLINE_PREFIX_HELP
 				           SCFG_CMDLINE_SPEC_HELP
 				           );
 				break;
 			case 4:
-				cfg_fixed_events("Weekly", &cfg.sys_weekly, false,
-				           "`Weekly Event:`\n"
+				cfg_fixed_events("Daily", &cfg.sys_daily, false, false,
+				           "`Daily Event:`\n"
 				           "\n"
-				           "Enter a command line for a program that will run once each new week.\n"
-				           "\n"
-				           "The event will normally run on Sunday.\n"
+				           "This is the command line for a program that will run once each new day.\n"				           "\n"
+				           "Like the Weekly and Monthly events, this runs `off-line`: no user is\n"
+				           "connected, so the program cannot display anything to or interact with a\n"
+				           "user.  These events are run by the Terminal Server's `Event Thread`\n"
+				           "shortly after midnight (or, with its `New Day Events` option set to ~No~,\n"
+				           "after the first user to log on after midnight logs off).\n"
 				           SCFG_CMDLINE_PREFIX_HELP
 				           SCFG_CMDLINE_SPEC_HELP
 				           );
 				break;
 			case 5:
-				cfg_fixed_events("Monthly", &cfg.sys_monthly, false,
+				cfg_fixed_events("Weekly", &cfg.sys_weekly, false, false,
+				           "`Weekly Event:`\n"
+				           "\n"
+				           "Enter a command line for a program that will run once each new week.\n"
+				           "\n"
+				           "The event will normally run on Sunday.  Like the Daily event, it runs\n"
+				           "`off-line`, with no user connected.\n"
+				           SCFG_CMDLINE_PREFIX_HELP
+				           SCFG_CMDLINE_SPEC_HELP
+				           );
+				break;
+			case 6:
+				cfg_fixed_events("Monthly", &cfg.sys_monthly, false, false,
 				           "`Monthly Event:`\n"
 				           "\n"
 				           "Enter a command line for a program that will run once each new month.\n"
 				           "\n"
-				           "The event will normally run on the first day of the month.\n"
+				           "The event will normally run on the first day of the month.  Like the\n"
+				           "Daily event, it runs `off-line`, with no user connected.\n"
 				           SCFG_CMDLINE_PREFIX_HELP
 				           SCFG_CMDLINE_SPEC_HELP
 				           );

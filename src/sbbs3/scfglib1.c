@@ -303,6 +303,7 @@ static fevent_t read_fixed_event(scfg_t* cfg, str_list_t ini, const char* name)
 			break;
 		}
 		event.misc[count] = iniGetUInteger(ini, section, "settings", 0);
+		strListPush(&event.ars, iniGetString(ini, section, "ars", "", value));
 		++count;
 	}
 	return event;
@@ -431,6 +432,7 @@ bool read_main_cfg(scfg_t* cfg, char* error, size_t maxerrlen)
 	// fixed events
 	cfg->sys_newuser = read_fixed_event(cfg, ini, "newuser");
 	cfg->sys_logon = read_fixed_event(cfg, ini, "logon");
+	cfg->sys_logoff = read_fixed_event(cfg, ini, "logoff");
 	cfg->sys_logout = read_fixed_event(cfg, ini, "logout");
 	cfg->sys_daily = read_fixed_event(cfg, ini, "daily");
 	cfg->sys_monthly = read_fixed_event(cfg, ini, "monthly");

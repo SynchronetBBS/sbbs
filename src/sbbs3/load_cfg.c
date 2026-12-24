@@ -400,6 +400,7 @@ static void free_fixed_event(fevent_t* event)
 {
 	strListFree(&event->cmd);
 	FREE_AND_NULL(event->misc);
+	strListFree(&event->ars);
 }
 
 void free_cfg(scfg_t* cfg)
@@ -419,6 +420,7 @@ void free_cfg(scfg_t* cfg)
 
 	free_fixed_event(&cfg->sys_newuser);
 	free_fixed_event(&cfg->sys_logon);
+	free_fixed_event(&cfg->sys_logoff);
 	free_fixed_event(&cfg->sys_logout);
 	free_fixed_event(&cfg->sys_daily);
 	free_fixed_event(&cfg->sys_weekly);

@@ -1473,6 +1473,7 @@ public:
 				,uint misc, const xtrn_t* xtrn = nullptr);
 	bool	exec_xtrn(uint xtrnnum, bool user_event = false);	/* Executes online external program */
 	bool	user_event(user_event_t);			/* Executes user event(s) */
+	bool	fixed_events(const char* name, const fevent_t*, int mode); /* Executes fixed (system) user events */
 	void	moduserdat(uint xtrnnum);
 	const char* xtrn_dropdir(const xtrn_t*, char* buf, size_t);
 	bool	dos_drop_path(const char* host_path, uint32_t dir_misc, const char* dos_startup_dir, char* buf, size_t);
