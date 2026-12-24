@@ -56,14 +56,22 @@ def outgoing(helper, status, data, status_port):
                 assert command(other, b"AUTH TEST PASSWORD") == b"BUSY"
                 assert b"STATE=BUSY DCD=1" in command(other, b"STATUS")
                 assert command(other, b"HANGUP") == b"ERROR"
+                assert command(other, b"DRAIN") == b"ERROR"
             payload = b"command\x00\xff\r\nNO CARRIER\r\n+++binary"
             data.sendall(payload)
             receive(peer.stdout, payload)
             peer.stdin.write(payload[::-1])
             receive(data, payload[::-1])
-            assert command(status, b"HANGUP") == b"OK"
-            receive(peer.stdout, b"NO CARRIER")
+            # The status socket can overtake the last data segment.
+            tail = b"last block\x00\xff" * 80 + b"\x06"
+            data.sendall(tail)
+            data.shutdown(socket.SHUT_WR)
+            status.settimeout(15)
+            assert command(status, b"DRAIN") == b"OK"
+            receive(peer.stdout, tail)
             assert data.recv(1) == b""
+            assert command(status, b"DCD") == b"OK 0"
+            assert command(status, b"DRAIN") == b"ERROR"
         finally:
             peer.stdin.close()
             try:

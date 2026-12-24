@@ -36,10 +36,14 @@ git -C "$LIBRE_REPO" archive --prefix=libre/ \
 ```
 
 The local patch lets D-Modem inherit the application's MSVC runtime,
-limits the embedded target to SIP and adds carrier and hangup operations
+limits the embedded target to SIP and adds carrier, drain and hangup operations
 to the C API. The modem thread sets carrier before writing CONNECT and
 clears it before NO CARRIER. SEXPOTS can read that flag atomically
 without interpreting binary data as modem responses.
+The modem thread publishes the cumulative count of DTE bytes consumed
+while online whenever the core reports no pending transmission. SEXPOTS
+compares this position with its own count of successful writes, so data
+still waiting in the local socket cannot be mistaken for a drained modem.
 Hangup uses the modem thread's wake socket so the SIP registration
 survives. Review the patch when updating the pinned sources and run
 the two-call loopback test.

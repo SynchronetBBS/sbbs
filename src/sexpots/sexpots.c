@@ -26,6 +26,7 @@
 #include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <sys/ioctl.h>
 #endif
 
 /* xpdev lib */
@@ -105,6 +106,7 @@ static bool sip_enabled;
 #ifdef USE_DMODEM
 static dmodem_embed* sip_modem;
 static SOCKET sip_socket = INVALID_SOCKET;
+static uint64_t sip_written;
 static char sip_username[INI_MAX_VALUE_LEN];
 static char sip_password[INI_MAX_VALUE_LEN];
 static char sip_domain[INI_MAX_VALUE_LEN];
@@ -961,6 +963,8 @@ static int modem_write(COM_HANDLE handle, const BYTE* buf, int len)
 #ifdef USE_DMODEM
 	if (sip_enabled) {
 		int n = send(sip_socket, (const char*)buf, len, 0);
+		if (n > 0)
+			sip_written += n;
 		if (n == SOCKET_ERROR) {
 			int error = ERROR_VALUE;
 			if (error == EWOULDBLOCK || error == EINTR)
@@ -1230,9 +1234,44 @@ static bool would_block(void)
 	return error == EWOULDBLOCK || error == EINTR;
 }
 
+/* The data socket reached EOF. Keep the status socket responsive to
+ * disconnects and check the actual transmitter, including unread DTE bytes. */
+static bool drain_callout(void)
+{
+	uint64_t end = xp_timer64() + 10000;
+	while (!terminated && callout_active() && modem_running() && xp_timer64() < end) {
+#ifdef USE_DMODEM
+		if (sip_enabled) {
+			if (dmodem_embed_drained(sip_modem) == sip_written)
+				return true;
+		} else
+#endif
+		{
+			/* Wait out flow control before the final driver flush. */
+#ifdef _WIN32
+			COMSTAT stat;
+			DWORD errors;
+			if (!ClearCommError(com_handle, &errors, &stat))
+				return false;
+			if (stat.cbOutQue == 0)
+#elif defined(TIOCOUTQ)
+			int queued;
+			if (ioctl(com_handle, TIOCOUTQ, &queued) < 0)
+				return false;
+			if (queued == 0)
+#endif
+				return comDrainOutput(com_handle);
+		}
+		if (!carrier_detect(com_handle))
+			return false;
+		SLEEP(5);
+	}
+	return false;
+}
+
 /* A raw DTE stream carries commands and result codes before/after carrier,
  * as well as binary data during a call. Never interpret it as Telnet. */
-static void callout_bridge(SOCKET data)
+static bool callout_bridge(SOCKET data)
 {
 	BYTE tx[4096], rx[4096];
 	int tx_pos = 0, tx_len = 0, rx_pos = 0, rx_len = 0;
@@ -1245,18 +1284,20 @@ static void callout_bridge(SOCKET data)
 		    || (modem_status(com_handle) & (COM_DCD | COM_RING))) {
 			lprintf(LOG_WARNING, "Could not disable auto-answer for callout on %s", com_dev);
 			send(data, "BUSY\r\n", 6, 0);
-			return;
+			return false;
 		}
 	}
 	if (!callout_active() || send(data, "OK\r\n", 4, 0) != 4)
-		return;
+		return false;
 	mqtt_state("callout");
 	lprintf(LOG_INFO, "Callout client attached to %s", com_dev);
 	while (!terminated && callout_active() && modem_running()) {
 		bool progress = false;
 		if (tx_pos == tx_len) {
 			int n = recv(data, (char*)tx, sizeof(tx), 0);
-			if (n == 0 || (n == SOCKET_ERROR && !would_block()))
+			if (n == 0) /* All prior data was passed to modem_write. */
+				return drain_callout();
+			if (n == SOCKET_ERROR && !would_block())
 				break;
 			if (n > 0) {
 				tx_pos = 0;
@@ -1293,19 +1334,22 @@ static void callout_bridge(SOCKET data)
 		if (!progress)
 			SLEEP(2);
 	}
+	return false;
 }
 
 static bool service_callout(SOCKET data)
 {
-	callout_bridge(data);
-	callout_available(false);
+	bool drained = callout_bridge(data);
 	close_socket(&data);
 	lprintf(LOG_INFO, "Callout released, resetting %s", com_dev);
 	/* An outgoing dial may still be in progress with DCD low. */
-	if (!lower_dtr(com_handle))
-		return false;
-	SLEEP(sip_enabled ? 200 : dtr_delay);
-	if (!hangup_call(com_handle))
+	bool hung_up = lower_dtr(com_handle);
+	if (hung_up) {
+		SLEEP(sip_enabled ? 200 : dtr_delay);
+		hung_up = hangup_call(com_handle);
+	}
+	callout_complete(drained && hung_up);
+	if (!hung_up)
 		return false;
 	if (!sip_enabled) {
 		comPurgeOutput(com_handle);
@@ -2411,6 +2455,7 @@ static bool open_sip_line(void)
 		return false;
 	}
 	sip_socket = (SOCKET)fd;
+	sip_written = 0;
 	return true;
 #else
 	lprintf(LOG_ERR, "[SIP] Enabled requires a SEXPOTS build with WITH_DMODEM=1");

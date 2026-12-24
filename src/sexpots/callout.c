@@ -19,6 +19,7 @@ struct client {
 	in_addr_t addr;
 	bool data;
 	bool authenticated;
+	enum { DRAIN_NONE, DRAIN_WAIT, DRAIN_DONE, DRAIN_FAILED } drain;
 	uint64_t deadline;
 	char line[128];
 	size_t used;
@@ -151,12 +152,31 @@ bool callout_active(void)
 	return active;
 }
 
+/* FIN and DRAIN travel on different sockets. Latch the result for the
+ * owning client even when the service loop finishes before the request. */
+void callout_complete(bool drained)
+{
+	pthread_mutex_lock(&lock);
+	if (owner) {
+		if (owner->drain == DRAIN_WAIT) {
+			if (!reply(owner->fd, drained ? "OK\r\n" : "ERROR\r\n"))
+				shutdown(owner->fd, SHUT_RDWR);
+			owner->drain = DRAIN_NONE;
+		} else
+			owner->drain = drained ? DRAIN_DONE : DRAIN_FAILED;
+	}
+	release_line();
+	state = LINE_BUSY;
+	pthread_mutex_unlock(&lock);
+}
+
 static bool acquire(struct client* client)
 {
 	if (state != LINE_IDLE || (read_status() & (COM_DCD | COM_RING)))
 		return reply(client->fd, "BUSY\r\n");
 	if (!make_token())
 		return reply(client->fd, "ERROR\r\n");
+	client->drain = DRAIN_NONE;
 	owner = client;
 	state = LINE_RESERVED;
 	expires = xp_timer64() + PAIR_MS;
@@ -185,6 +205,18 @@ static bool command(struct client* client)
 			return false;
 		client->authenticated = true;
 		return acquire(client);
+	}
+	/* Only one outstanding request. Dropping control still aborts a drain. */
+	if (client->drain == DRAIN_WAIT)
+		return false;
+	if (strcmp(line, "DRAIN") == 0) {
+		if (client == owner && state == LINE_ACTIVE) {
+			client->drain = DRAIN_WAIT;
+			return true;
+		}
+		bool done = client->drain == DRAIN_DONE;
+		client->drain = DRAIN_NONE;
+		return reply(client->fd, done ? "OK\r\n" : "ERROR\r\n");
 	}
 	if (strcmp(line, "ACQUIRE") == 0)
 		return acquire(client);

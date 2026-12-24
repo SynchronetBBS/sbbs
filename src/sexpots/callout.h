@@ -11,5 +11,6 @@ void callout_stop(void);
 void callout_available(bool idle);
 SOCKET callout_take(void);
 bool callout_active(void);
+void callout_complete(bool drained);
 
 #endif

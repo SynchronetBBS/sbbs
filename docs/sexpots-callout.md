@@ -61,7 +61,9 @@ return (one byte, 0x0D). The example dials a local SIP peer using D-Modem.
 For a serial modem use its usual dial command, such as `ATDT<number>\r`.
 Handle echo, result codes and dial timeouts as you would on a serial port.
 Once connected, exchange the mailer's protocol on the same data socket.
-To finish, send `HANGUP` on **status**, read `OK`, then close both sockets.
+To finish normally, shut down the write side of **data**, send `DRAIN`
+on **status**, wait for `OK`, then close both sockets. Use `HANGUP` for
+immediate cancellation.
 
 ## Framing and authentication
 
@@ -95,6 +97,7 @@ To finish, send `HANGUP` on **status**, read `OK`, then close both sockets.
 | `STATUS` | `OK STATE=<state> DCD=<bit> CTS=<bit> DSR=<bit> RI=<bit>` |
 | `DCD` | `OK 1` with carrier, `OK 0` without carrier |
 | `ACQUIRE` | `OK <token>` if idle, otherwise `BUSY`. Use it after a busy login, expiry or release. |
+| `DRAIN` | After data EOF, wait for transmit drain and hangup. Replies `OK` on completion or `ERROR` on failure. |
 | `HANGUP` | `OK` requests release of this client's reservation or active call. Other clients receive `ERROR`. |
 | `QUIT` | `OK`, then close status and release any line owned by this client. |
 
@@ -122,10 +125,36 @@ no Telnet negotiation, escaping or additional framing. Bytes such as NUL
 and 0xff pass through unchanged. Use the status socket for carrier checks
 during a transfer. A payload can contain the text `NO CARRIER`.
 
-Closing either connection or issuing `HANGUP` releases the line, even
-while dialing. SEXPOTS closes the data socket, drops DTR or requests a
-D-Modem hangup, then reinitializes the modem for incoming calls. An `OK`
-from `HANGUP` acknowledges the request. Expect `BUSY` during reset.
+The two TCP streams have independent ordering. An immediate `HANGUP`
+can overtake the final data bytes. For a normal end of session, use
+this sequence after sending the last byte.
+
+1. Call `shutdown(data, SHUT_WR)` (`SD_SEND` on Windows, or set
+   `data.is_writable = false` in Synchronet JavaScript). Keep status open.
+2. Send `DRAIN\r\n` on status. Wait for its single reply before sending
+   another command. There are no unsolicited notifications.
+3. On `OK`, the transmitter drained and the line hung up. On `ERROR`,
+   timeout or loss of status, treat completion as unconfirmed. Close
+   both sockets. Closing status during the wait cancels the drain.
+
+The data EOF triggers the drain. The server retains its result for that
+status connection even if EOF arrived before `DRAIN`. The result is
+consumed once and a new reservation clears it. A normal data close
+without a `DRAIN` request produces no status reply. The server waits up
+to ten seconds for pending output, then hangs up even on failure.
+Allow additional time for the device to drop carrier and enforce a
+client deadline.
+
+For physical serial lines the flush covers the host serial driver.
+For SIP the modem thread must have consumed all bytes written to D-Modem
+and report no pending transmit data, including unacknowledged frames on
+error-corrected links. Neither confirms that the remote application
+processed a file. Use the mail protocol's own delivery acknowledgments.
+
+For immediate release, including cancellation while dialing, close
+status or issue `HANGUP`. Its `OK` only acknowledges the request.
+SEXPOTS drops DTR or requests a D-Modem hangup and reinitializes for
+incoming calls. Expect `BUSY` during reset, even after a successful drain.
 
 A client that closes only data can reuse status for another `ACQUIRE`.
 Status connections without a reservation or active call time out after

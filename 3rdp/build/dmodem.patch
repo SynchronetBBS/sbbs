@@ -8,17 +8,23 @@ index cb6ea02..6eb2cdd 100644
 -	bool carrier_ = false;
 +	std::atomic<bool> carrier_{false};
 diff --git a/frontend/dmodemd/sip_modem.cpp b/frontend/dmodemd/sip_modem.cpp
-index d23f364..2dd00da 100644
 --- a/frontend/dmodemd/sip_modem.cpp
 +++ b/frontend/dmodemd/sip_modem.cpp
-@@ -890,0 +891,6 @@ bool SipModem::ok() const
+@@ -774,0 +775,4 @@
++	/* Publish a byte position only from the modem thread. The writer
++	   can distinguish an empty modem from still unread DTE input. */
++	if (m.carrier() && !m.tx_pending())
++		drained_ = received_;
+@@ -803,0 +808 @@
++	received_ += n;
+@@ -888,0 +894,6 @@
++}
++
 +bool SipModem::hangup()
 +{
 +	char c = 'H';
 +	return dmd::fd_write(wake_[1], &c, 1) == 1;
-+}
-+
-@@ -1000,2 +1006,5 @@ s16 SipModem::serve(int ctl)
+@@ -1000,2 +1011,5 @@
 -			while (dmd::fd_read(wake_[0], buf, sizeof(buf)) > 0)
 -				;
 +			ssize_t n;
@@ -27,10 +33,14 @@ index d23f364..2dd00da 100644
 +					m.hangup_now();
 +			continue;
 diff --git a/frontend/dmodemd/sip_modem.h b/frontend/dmodemd/sip_modem.h
-index 444904d..c55899f 100644
 --- a/frontend/dmodemd/sip_modem.h
 +++ b/frontend/dmodemd/sip_modem.h
-@@ -134,0 +135,2 @@ public:
+@@ -72,0 +73 @@
++	u64 drained() const { return drained_.load(); }
+@@ -73,0 +75,2 @@
++	u64 received_ = 0;
++	std::atomic<u64> drained_{0};
+@@ -134,0 +138,2 @@
 +	/* Request a hangup on the modem thread, keeping SIP registered. */
 +	bool hangup();
 diff --git a/frontend/embed/CMakeLists.txt b/frontend/embed/CMakeLists.txt
@@ -44,14 +54,25 @@ index 3c3a843..a5b283c 100644
 +endif()
 +
 diff --git a/frontend/embed/dmodem_embed.cpp b/frontend/embed/dmodem_embed.cpp
-index d790ac7..b0dc9a3 100644
 --- a/frontend/embed/dmodem_embed.cpp
 +++ b/frontend/embed/dmodem_embed.cpp
-@@ -555,0 +556,12 @@ int dmodem_embed_start(dmodem_embed *e, const dmodem_embed_config *c)
+@@ -97,0 +98 @@
++	dmd::FdDte *sip_dte = nullptr;
+@@ -258,0 +260 @@
++				e->sip_dte = &dte;
+@@ -265,0 +268 @@
++			e->sip_dte = nullptr;
+@@ -555,0 +559,18 @@
 +int dmodem_embed_carrier(dmodem_embed *e)
 +{
 +	std::lock_guard<std::mutex> lk(e->mu);
 +	return e->sip && e->sip->modem().carrier();
++}
++
++uint64_t dmodem_embed_drained(dmodem_embed *e)
++{
++	std::lock_guard<std::mutex> lk(e->mu);
++	return e->sip_dte ? e->sip_dte->drained() : 0;
 +}
 +
 +int dmodem_embed_hangup(dmodem_embed *e)
@@ -61,13 +82,16 @@ index d790ac7..b0dc9a3 100644
 +}
 +
 diff --git a/frontend/embed/dmodem_embed.h b/frontend/embed/dmodem_embed.h
-index 1142754..d39390c 100644
 --- a/frontend/embed/dmodem_embed.h
 +++ b/frontend/embed/dmodem_embed.h
-@@ -145,0 +146,4 @@ int dmodem_embed_start(dmodem_embed *e, const dmodem_embed_config *cfg);
+@@ -23,0 +24 @@
++#include <stdint.h>
+@@ -145,0 +147,6 @@
 +/* SIP carrier and asynchronous DTR drop, independent of the data stream */
 +int dmodem_embed_carrier(dmodem_embed *e);
 +int dmodem_embed_hangup(dmodem_embed *e);
++/* DTE octets consumed through the last online transmit drain. */
++uint64_t dmodem_embed_drained(dmodem_embed *e);
 +
 diff --git a/CMakeLists.txt b/CMakeLists.txt
 --- a/CMakeLists.txt
