@@ -36,7 +36,7 @@ if (argv[0] === "-mailer") {
 		.filter(function(a) { return a && a.zone >= 1 && a.zone <= 4; });
 	if (!local.length) throw new Error("Run init-fidonet.js to set up your FidoNet address first");
 	var setup = load({}, "fts1/setup.js");
-	var notes = setup.configure(local[0].zone, fidoaddr.to_str(addr));
+	var notes = setup.configure(local[0].zone, fidoaddr.to_str(addr), local[0]);
 	notes.forEach(function(line) { print(line); });
 	exit(0);
 }
@@ -845,8 +845,9 @@ var mailer_notes = [];
 var is_fidonet = netzone >= 1 && netzone <= 4 && (!domain || domain.toLowerCase() === "fidonet");
 if(saved_echo && is_fidonet && deny("Configure advanced FidoNet mailer support") === false && !aborted()) {
 	var setup = load({}, "fts1/setup.js");
-	mailer_notes = setup.configure(netzone, fidoaddr.to_str(hub));
-}
+	mailer_notes = setup.configure(netzone, fidoaddr.to_str(hub), your, sysop);
+} else if (saved_echo && is_fidonet)
+	mailer_notes = load({}, "fts1/setup.js").listing(your, sysop, false);
 
 print("Requesting Synchronet recycle (configuration-reload)");
 if(!file_touch(system.ctrl_dir + "recycle"))
@@ -856,6 +857,8 @@ if(!file_touch(system.ctrl_dir + "recycle"))
 /* SEND NODE NUMBER REQUEST NETMAIL (FTN) */
 /******************************************/
 if(your.node === temp_node) {
+	mailer_notes.forEach(function(line) { print(line); });
+	mailer_notes = [];
 	if(confirm("Send a node number application to "	+ fidoaddr.to_str(hub))) {
 		var result = send_app_netmail(fidoaddr.to_str(hub));
 		if(typeof result !== 'boolean') {
@@ -956,7 +959,7 @@ if(your.node == temp_node) {
 print("See your 'Events' log output for outbound BinkP connections.");
 print("See your 'Services' log output for inbound BinkP connections.");
 print("Use exec/echocfg for follow-up FidoNet-related configuration.");
-if (is_fidonet && !mailer_notes.length)
+if (is_fidonet)
 	print("See docs/fts1mailer.md for the FidoNet Policy 4.07 readiness checklist.");
 mailer_notes.forEach(function(line) { print(line); });
 if(!this.jsexec_revision) {

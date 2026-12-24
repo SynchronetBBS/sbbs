@@ -120,7 +120,7 @@ class MailerTest(unittest.TestCase):
         for mode, zone in (("basic", "1"), ("other", "42"), ("advanced", "1")):
             with self.subTest(mode=mode):
                 result = subprocess.run(
-                    [JSEXEC, "-r", script, mode, zone], input="n\ny\n\nn\ny\n",
+                    [JSEXEC, "-r", script, mode, zone], input="n\ny\n\nn\n\ny\n",
                     timeout=15, **self.runtime(self.caller))
                 self.assertEqual(result.returncode, 0, result.stdout)
                 self.assertIn("setup completed successfully", result.stdout)
@@ -135,6 +135,43 @@ class MailerTest(unittest.TestCase):
         return subprocess.run(
             [JSEXEC, "init-fidonet.js", "-mailer", link],
             input="\n".join(answers) + "\n", timeout=15, **self.runtime(self.caller))
+
+    def test_wizard_listing(self):
+        ctrl = self.caller / "ctrl"
+        service = ("[BINKP]\nEnabled=true\nPort=24554\nCommand=binkit.js\n"
+                   "[FTS1-Mailer]\nEnabled=true\nPort=60179\nCommand=fts1mailer.js\n")
+        (ctrl / "services.ini").write_text(service)
+        (ctrl / "fts1.ini").write_text("[Mailer]\nAllowUnknown=true\n")
+        result = self.mailer_setup("n", "n", "n", "N", "y", "y", "", "y", "65536", "60000",
+                                   "example.org:IBN", "mail.example.org", "n", "y",
+                                   "Test BBS", "Here, ON", "Test Sysop")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        flags = "CM,INA:mail.example.org,IBN,IFC:60000"
+        self.assertIn("Suggested flags\n" + flags, result.stdout)
+        self.assertIn(",1,Test_BBS,Here_ON,Test_Sysop,-Unpublished-,300," + flags, result.stdout)
+        self.assertEqual((ctrl / "services.ini").read_text(), service)
+        self.assertNotIn("ITN", result.stdout.partition("Suggested flags")[2])
+        result = self.mailer_setup("n", "n", "n", "N", "y", "n", "n", "y", "1-555-010-0000", "",
+                                   "n", "BBS", "Here", "Sysop")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn(",1,BBS,Here,Sysop,1-555-010-0000,9600\n", result.stdout)
+
+    def test_wizard_flags_only(self):
+        ctrl = self.caller / "ctrl"
+        (ctrl / "services.ini").write_text(
+            "[BINKP]\nEnabled=true\nPort=30000\nCommand=binkit.js\n"
+            "[FTS1-Mailer]\nEnabled=true\nPort=60179\nCommand=fts1mailer.js\n")
+        with (ctrl / "sbbsecho.ini").open("a") as file:
+            file.write("[BinkP]\nIMIAddress=local@example.org\n")
+        for suffix in ("9999", "1.4", "0"):
+            (ctrl / "msgs.ini").write_text(f"[FidoNet]\naddr_list=1:999/{suffix}\n")
+            result = self.mailer_setup("n", "n", "n", "", "y")
+            self.assertEqual(result.returncode, 0, result.stdout)
+            flags = result.stdout.partition("Suggested flags\n")[2].splitlines()[0]
+            self.assertIn("IBN:30000", flags)
+            for flag in ("CM", "IFC", "IMI", "ITN"):
+                self.assertNotIn(flag, flags)
+            self.assertNotIn("Draft member entry", result.stdout)
 
     def test_wizard_imi(self):
         ctrl = self.caller / "ctrl"
@@ -155,6 +192,7 @@ class MailerTest(unittest.TestCase):
         result = self.mailer_setup(*choices, "y")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("IMI fallback on", result.stdout)
+        self.assertIn("Suggested flags\nIMI:local@example.org", result.stdout)
         self.assertIn("existing\nlocal\n", names.read_text())
         self.assertIn("To=listserver, listserv", mailproc.read_text())
         for value in ("[BinkIT-IMI]", "Command=binkit-imi.js %r", "To=local@example.org", "PassThru=false"):
@@ -252,7 +290,7 @@ class MailerTest(unittest.TestCase):
 
     def test_wizard_service_disabled(self):
         ctrl = self.caller / "ctrl"
-        result = self.wizard("n", "n", "y", "n", "", "n", "n", "y")
+        result = self.wizard("n", "n", "y", "n", "", "n", "n", "", "y")
         self.assertEqual(result.returncode, 0, result.stdout)
         services = (ctrl / "services.ini").read_text()
         self.assertIn("Port=60179", services)

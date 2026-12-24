@@ -44,8 +44,8 @@ recycling. Recycle affected servers after saving.
   use the SEXPOTS callout ports. Enable the listeners separately in
   `sexpots.ini`.
 
-With a nodelist path configured, the optional steps prompt accepts
-multiple letters. Press Enter to skip them.
+The optional steps prompt accepts multiple letters. Press Enter to skip
+them. R and E require a configured nodelist path.
 
 * **R** offers nodelist checks and IFC / binary Telnet fallback as
   defaults across all nodelisted domains. Per-link overrides take
@@ -58,8 +58,32 @@ multiple letters. Press Enter to skip them.
   conflicting recipients and custom IMI handlers. Check the server's
   SMTP setup and size limits separately. A bare IEM never selects IMI.
 
+* **N** customizes the proposed nodelist entry after saving. Choose the
+  public host, forwarded TCP ports, whether to publish a tested incoming
+  modem line, your actual availability and public name and location. These
+  answers affect only the draft. They never change the listener or send
+  a message to the coordinator.
+
 Review the final checklist and test delivery after the recycle. Use the
 manual settings below to add other links or adjust an existing setup.
+
+### Proposed nodelist entry
+
+The initializer reports suggested flags and, for an assigned member node
+with sufficient details, a draft entry. For example, an always available
+system accepting standard BinkP and public raw IFC on TCP 60000 might use
+
+    ,42,Example_BBS,Example_City,Alex_Sysop,-Unpublished-,300,CM,INA:mail.example.org,IBN,IFC:60000
+
+The leading comma is intentional. The coordinator supplies the net context.
+Temporary addresses, points and coordinator addresses get flags only.
+The automatic draft uses the system Internet address and configured ports.
+It recognizes enabled BinkIT and raw FTS listeners, with public delivery
+enabled for IFC, and the dedicated incoming IMI handler. It never infers
+continuous availability, a public telephone number or an ITN mailer from
+a BBS Telnet listener. Confirm reachability from another system, particularly
+when using forwarding or custom services. Give the corrected entry to
+your coordinator.
 
 ## Full nodelist updates
 

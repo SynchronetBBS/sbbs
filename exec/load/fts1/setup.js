@@ -253,7 +253,102 @@ function configureImi(echo, link, encrypted, files, notes)
 	notes.push("Recycle the mail server. Test nonsecure inbound before publishing IMI:" + mailbox);
 }
 
-function configure(zone, address)
+// Only incoming capabilities belong in a nodelist. Read the saved listener
+// settings, never a link's outbound host, telephone number or permissions.
+function listing(local, sysop, customize)
+{
+	require("fts1/routes.js", "fts1Mailbox");
+	var echo = settings("sbbsecho.ini");
+	var services = settings("services.ini");
+	var mail = settings("mailproc.ini");
+	var fts = settings("fts1.ini");
+	var lines = ["", "Proposed FidoNet nodelist information for your coordinator"];
+	var flags = [], protocols = [];
+	var phone = "-Unpublished-", speed = "300";
+	function validHost(host) {
+		var e = {phone:"", flags:{}, flagList:["INA:" + host, "IBN"]};
+		return !/[,\s]/.test(host) && fts1BinkpRoutes(e).length === 1;
+	}
+	function portNumber(value) {
+		return /^\d+$/.test(value) && value > 0 && value <= 65535;
+	}
+	function listener(section, script, flag, standard) {
+		if (!services.has(section) || !services.get(section, "Enabled", true) ||
+		    services.get(section, "Command", "").toLowerCase() !== script ||
+		    /\bTLS\b/i.test(services.get(section, "Options", ""))) return;
+		var port = services.get(section, "Port", "");
+		if (!portNumber(port)) return;
+		if (customize) {
+			if (!ask("Advertise incoming " + flag + " on this node")) return;
+			port = input("Public " + flag + " TCP port", port, portNumber);
+		}
+		protocols.push(flag + (Number(port) === standard ? "" : ":" + Number(port)));
+	}
+	function field(label, value, limit) {
+		function valid(s) { return /^[!-~]+$/.test(s) && s.indexOf(",") < 0 && s.length <= limit; }
+		value = (value || "").trim().replace(/[,\s]+/g, "_");
+		if (customize) {
+			value = input(label + " (ASCII, use underscores for spaces)", value, function(s) {
+				return valid(s.replace(/[,\s]+/g, "_"));
+			}).replace(/[,\s]+/g, "_");
+		}
+		return valid(value) ? value : "";
+	}
+	try {
+		if (customize) print("These answers affect the draft only. Enter public endpoints after port forwarding.");
+		listener("BINKP", "binkit.js", "IBN", 24554);
+		if (fts.get("Mailer", "AllowUnknown", false))
+			listener("FTS1-Mailer", "fts1mailer.js", "IFC", 60179);
+		if (protocols.length) {
+			var host = system.inet_addr;
+			if (customize) host = input("Public mailer hostname or IP (bracket IPv6)", host, validHost);
+			if (validHost(host)) flags.push("INA:" + host);
+			else lines.push("Supply the public INA address before submitting these flags.");
+			flags = flags.concat(protocols);
+		}
+		var address = echo.get("BinkP", "IMIAddress", "");
+		var section = "BinkIT-IMI";
+		if (fts1Mailbox(address) && echo.get("domain:fidonet", "NodeList", "") &&
+		    mail.get(section, "Command", "") === "binkit-imi.js %r" &&
+		    mail.get(section, "To", "").toLowerCase() === address.toLowerCase() &&
+		    !mail.get(section, "Disabled", false) && !mail.get(section, "PassThru", true) &&
+		    !mail.get(section, "Native", false) && !mail.get(section, "Eval", "") &&
+		    system.trashcan("name", address.split("@")[0]) &&
+		    (!customize || ask("Publish the incoming IMI address " + address)))
+			flags.push("IMI:" + address);
+		if (customize && ask("Publish a tested incoming FidoNet modem line")) {
+			phone = input("International number with dashes (country-area-number)", "", function(s) {
+				return s.length <= 29 && s.indexOf("-") > 0 && fts1Phone(s);
+			});
+			speed = input("Listed modem speed", "9600", function(s) {
+				return /^(300|1200|2400|4800|9600|14400|16800|19200|28800|33600)$/.test(s);
+			});
+		}
+		if (!flags.length && phone === "-Unpublished-")
+			return lines.concat("No public inbound mail route identified. Confirm a listener before listing.");
+		if (customize) {
+			if (ask("Accept mail continuously by every published method (CM)")) flags.unshift("CM");
+			else if (flags.length && phone !== "-Unpublished-" &&
+			    ask("Accept mail continuously by all Internet methods (ICM)")) flags.unshift("ICM");
+		}
+		lines.push("Suggested flags", flags.join(",") || "(add applicable modem flags)");
+		if (!local || local.point || !local.node || local.node === 9999)
+			return lines.concat("A member entry needs an assigned node number. Confirm the address with your coordinator.");
+		var name = field("Public system name", system.name, 255);
+		var place = field("City and region", system.location, 255);
+		var operator = field("Public sysop name", sysop || echo.get("BinkP", "Sysop", system.operator), 36);
+		if (name && place && operator && (!protocols.length || validHost(host)))
+			lines.push("Draft member entry for " + local.zone + ":" + local.net + "/" + local.node,
+			    ["", local.node, name, place, operator, phone, speed].concat(flags).join(","));
+		else lines.push("Use step N to supply missing public details or ASCII spellings.");
+		lines.push("Verify public addresses, ports, mail hours and any modem flags before submission. Nothing was published.");
+		return lines;
+	} finally {
+		[echo, services, mail, fts].forEach(function(file) { file.close(); });
+	}
+}
+
+function configure(zone, address, local, sysop)
 {
 	var echo = settings("sbbsecho.ini");
 	var fts = settings("fts1.ini");
@@ -362,16 +457,18 @@ function configure(zone, address)
 		if (list && fallback && !encrypted)
 			configureModem(fts, echo, link, address);
 
+		print("Optional steps (combine letters, or press Enter to skip)");
 		if (list) {
-			print("Optional steps (combine letters, or press Enter to skip)");
 			print("  R  Direct delivery defaults for nodelisted destinations");
 			print("  E  Internet mail (IMI / EmailPKT), outbound and incoming");
-			var steps = input("Steps", "none", function(s) { return /^(none|[re]+)$/i.test(s); }).toUpperCase();
-			if (steps !== "NONE") {
-				if (steps.indexOf("R") >= 0) configureRouting(echo);
-				if (steps.indexOf("E") >= 0) configureImi(echo, link, encrypted, files, reminders);
-			}
 		} else print("Configure a nodelist to enable outbound fallback and IMI email.");
+		print("  N  Customize your proposed nodelist entry after saving");
+		var steps = input("Steps", "none", function(s) {
+			return /^none$/i.test(s) || (list ? /^[ren]+$/i : /^n$/i).test(s);
+		}).toUpperCase();
+		if (steps === "NONE") steps = "";
+		if (steps.indexOf("R") >= 0) configureRouting(echo);
+		if (steps.indexOf("E") >= 0) configureImi(echo, link, encrypted, files, reminders);
 
 		if (!ask("Save the selected advanced mailer settings")) return ["Advanced mailer settings unchanged."];
 		dirs.forEach(function(dir) {
@@ -402,7 +499,7 @@ function configure(zone, address)
 		notes.push("Only configured peers can deliver. Review public netmail reception for a listed node.");
 	if (fallback && !password)
 		notes.push("Check hub authentication. Protected BinkP links may need a separate FTS password.");
-	return notes.concat(reminders);
+	return notes.concat(reminders, listing(local, sysop, steps.indexOf("N") >= 0));
 }
 
 this;
