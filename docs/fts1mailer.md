@@ -352,6 +352,16 @@ These optional keys also go in `[FidoNet]` in `sbbsecho.ini`.
    current policy and local rules with the coordinator. These responsibilities
    depend on the operator and cannot be certified by a mailer setting.
 
+## TickIT control files
+
+TickIT checks each Path address against local AKAs, including timestamped
+lines. Set `StrictFTS5006=true` globally in `ctrl/tickit.ini` to require
+Area, Origin, From, File, Crc, Path and Seenby. This checks addresses,
+Path timestamps and eight-digit hexadecimal CRCs before processing the
+payload. It also checks the file against its CRC. Keep the default off
+for legacy feeds that omit required fields. Review rejected files in
+inbound. CRC validation does not replace link authentication.
+
 ## How the spool works
 
 The mailer reads `Inbound`, `SecureInbound`, `Outbound`

@@ -245,6 +245,36 @@ class MailerTest(unittest.TestCase):
         deliver(8, current, newer)
         self.assertFalse(stage.exists())
 
+    def test_tickit_required_fields(self):
+        ctrl = self.caller / "ctrl"
+        self.nodelist("CM")
+        store = self.caller / "archive"
+        store.mkdir()
+        inbound = self.caller / "secure"
+        payload = inbound / "FILE.ZIP"
+        payload.write_bytes(b"test data")
+        tic = inbound / "file.tic"
+        fields = ["Area TEST", "Origin 1:999/3", "From 1:999/2", "File FILE.ZIP",
+                  f"Crc {binascii.crc32(payload.read_bytes()):08x}",
+                  "Path 1:999/2 1415567298 test", "Seenby 1:999/2@fidonet"]
+
+        def process(lines, expected, strict=True):
+            (ctrl / "tickit.ini").write_text(
+                f"StrictFTS5006={strict}\n[TEST]\nPath=../archive/\n")
+            tic.write_text("\r\n".join(lines) + "\r\n")
+            result = self.run_js(self.caller, "tickit.js")
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertEqual((store / payload.name).exists(), expected, result.stdout)
+            self.assertEqual(payload.exists(), not expected)
+            return result.stdout
+
+        for path in ("1:999/1", "1:999/1.0@FIDONET 1415567298 Mon", " 1:999/1 1415567298"):
+            self.assertIn("Circular path", process(fields + ["Path " + path], False, False))
+        for i in range(len(fields)):
+            self.assertIn("FTS-5006", process(fields[:i] + fields[i+1:], False))
+        self.assertIn("FTS-5006", process(fields + ["Path 1:999/2 invalid"], False))
+        process(fields + ["Seenby 1:999/1.2", "Extra retained"], True)
+
     def test_tickit_nodediff(self):
         from zipfile import ZipFile
 

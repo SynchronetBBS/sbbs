@@ -100,6 +100,7 @@ function TickITCfg(fname) {
 	this.gcfg.forcereplace = get_bool(this.gcfg.forcereplace);
 	this.gcfg.ignorepassword = get_bool(this.gcfg.ignorepassword);
 	this.gcfg.secureonly = get_bool(this.gcfg.secureonly);
+	this.gcfg.strictfts5006 = get_bool(this.gcfg.strictfts5006);
 }
 TickITCfg.prototype.cset = '0123456789abcdefghijklmnopqrstuvwxyz-_';
 TickITCfg.prototype.basefn_to_num = function(num)
@@ -222,6 +223,9 @@ TickITCfg.prototype.save = function()
 			tcfg.iniRemoveKey(section, 'IgnorePassword');
 		else
 			tcfg.iniSetValue(section, 'IgnorePassword', obj.ignorepassword);
+
+		if (section === null && obj.strictfts5006 !== undefined)
+			tcfg.iniSetValue(section, 'StrictFTS5006', obj.strictfts5006);
 
 		if (obj.secureonly === undefined)
 			tcfg.iniRemoveKey(section, 'SecureOnly');

@@ -47,7 +47,7 @@ var sbbsecho = new SBBSEchoCfg(tickit.gcfg.echocfg);
 var file_list = {};
 var files_imported = 0;
 
-var REVISION = "2.0";
+var REVISION = "2.1";
 
 var tickitVersion = "TickIT "+REVISION;
 // emit tickitVersion to the log for general purposes - wk42
@@ -230,6 +230,30 @@ function process_tic(tic)
 	return true;
 }
 
+// Normalize optional point zero and the configured zone's default domain
+// before comparing a Path or Seenby address with an AKA or downlink.
+function tic_address(value)
+{
+	if (!/^\d+:\d+\/\d+(?:\.\d+)?(?:@[^@\s]+)?$/.test(value)) return null;
+	try {
+		var addr = FIDO.parse_addr(value);
+		// SCFG AKAs are normally 4D. Without a zone/domain mapping,
+		// compare the numeric address, including any nonzero point.
+		return FIDO.FTNDomains.domainMap[addr.zone] ? addr.str : addr.str.split("@")[0];
+	}
+	catch (e) { return null; }
+}
+
+function valid_tic_fields(tic)
+{
+	return tic.area && tic.file && tic_address(tic.origin) && tic_address(tic.from) &&
+	    /^[\da-f]{8}$/i.test(tic.crc) && tic.seenby.length && tic.seenby.every(tic_address) &&
+	    tic.path.length && tic.path.every(function(path) {
+		    var fields = path.split(/\s+/);
+		    return tic_address(fields[0]) && /^\d+$/.test(fields[1]);
+	    });
+}
+
 function add_links(seenbys, links, list)
 {
 	var l;
@@ -237,7 +261,7 @@ function add_links(seenbys, links, list)
 
 	l = list.split(/,/);
 	for (i=0; i<l.length; i++) {
-		if (seenbys[l[i]] !== undefined) {
+		if (seenbys[tic_address(l[i]) || l[i]] !== undefined) {
 			log(LOG_INFO, "Node "+l[i]+" has already seen this file.");
 			continue;
 		}
@@ -286,11 +310,11 @@ function forward_tic(tic)
 
 	// Populate seenbys from TIC file
 	for (i=0; i<tic.seenby.length; i++)
-		seenbys[tic.seenby[i]]='';
+		seenbys[tic_address(tic.seenby[i]) || tic.seenby[i]]='';
 
 	// Add all our addresses...
 	system.fido_addr_list.forEach(function(addr) {
-		seenbys[addr]='';
+		seenbys[tic_address(addr) || addr]='';
 	});
 
 	// Calculate links
@@ -543,8 +567,8 @@ function parse_ticfile(fname)
 			key = m[1].toLowerCase();
 			val = truncsp(m[2]);
 
-			if (key !== 'desc' && key !== 'ldesc')
-				key = key.replace(/^\s*/,'');
+			if (key !== 'desc' && key !== 'ldesc' && key !== 'pw')
+				val = val.replace(/^\s*/,'');
 			if (key == 'desc' && tic.desc) {
 				if (!tic.ldesc)
 					tic.ldesc = tic.desc;
@@ -567,9 +591,10 @@ function parse_ticfile(fname)
 					// log the path lines for informational purposes before we apply
 					// the circular path detection. - wk42
 					log(LOG_DEBUG, "Path "+val);
-					// Circular path detection...
+					var pathAddr = tic_address(val.split(/\s+/)[0]);
 					for (i=0; i<system.fido_addr_list.length; i++) {
-						if (val === system.fido_addr_list[i]) {
+						if (pathAddr && pathAddr === tic_address(system.fido_addr_list[i])) {
+							f.close();
 							log(LOG_ERROR, "Circular path detected on address "+val+"!");
 							return false;
 						}
@@ -632,6 +657,10 @@ function parse_ticfile(fname)
 			delete tic.ldesc;
 	}
 	f.close();
+	if (tickit.gcfg.strictfts5006 && !valid_tic_fields(tic)) {
+		log(LOG_WARNING, "Missing or invalid required FTS-5006 field in " + fname);
+		return false;
+	}
 	f = new File(dir+tic.file);
 	if (!f.exists) {
 		log(LOG_WARNING, "File '"+f.name+"' doesn't exist.");
