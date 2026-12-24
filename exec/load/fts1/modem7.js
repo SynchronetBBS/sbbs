@@ -52,8 +52,10 @@ var FTS1Modem7 = {
 		for (i = 0; i < bytes.length; i++) checksum = (checksum + bytes[i]) & 0xff;
 		for (attempts = 0; attempts < 20; attempts++) {
 			response = stream.readByte(timeout);
-			if (response === this.CRC)
+			if (response === this.CRC) {
+				stream.unread([response]);
 				return false;
+			}
 			if (response !== this.NAK)
 				continue;
 			stream.write([this.ACK, bytes[0]]);

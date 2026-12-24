@@ -179,6 +179,55 @@ FTS1BsoBackend.prototype.releaseClaim = function(claim, outcome)
 	}
 };
 
+// Save complete blocks only for authenticated SEAlink peers. RESYNC
+// identifies a file by peer, name, length and timestamp, not by contents.
+FTS1BsoBackend.prototype.seaRecovery = function(peer, options)
+{
+	var dir = backslash(this.config.mailer.stateDir) + "sealink/";
+	var saved;
+	var prefix;
+	var output;
+	var size;
+	options.resume = function(meta) {
+		if (!meta.timestamp || meta.size <= 128 || !mkpath(dir)) return 1;
+		var name = FTS1Bytes.safeFilename(meta.name);
+		if (name !== meta.name) throw new FTS1BsoError("Name", "Invalid restart filename");
+		var path = dir + encodeURIComponent(peer) + "-" + meta.size + "-" + meta.timestamp +
+		    "-" + encodeURIComponent(name) + ".part";
+		var file = new File(path);
+		if (!file.open(file.exists ? "r+b" : "w+xb"))
+			throw new FTS1BsoError("Busy", "Cannot reserve " + path);
+		saved = file;
+		size = meta.size;
+		// Always replay the last block if the transfer failed at EOT.
+		var count = Math.floor(Math.min(size - 1, file.length) / 128);
+		if (count > 0) {
+			prefix = file.read(count * 128);
+			if (!prefix || prefix.length !== count * 128)
+				throw new FTS1BsoError("IO", "Short read of " + path);
+		}
+		return count + 1;
+	};
+	options.prefix = function() { return prefix; };
+	options.started = function(data) { output = data; };
+	return function(complete) {
+		if (!saved) return;
+		try {
+			if (!complete && output) {
+				var bytes = Math.floor(Math.min(size - 1, output.length) / 128) * 128;
+				var start = prefix ? prefix.length : 0;
+				if (bytes > start) {
+					saved.position = start;
+					if (!saved.write(FTS1Bytes.string(output.slice(start, bytes))) || !saved.flush())
+						log(LOG_WARNING, "Cannot save SEAlink restart data " + saved.name);
+				}
+			}
+		} finally { saved.close(); }
+		if ((complete || !file_size(saved.name)) && !file_remove(saved.name))
+			log(LOG_WARNING, "Cannot remove SEAlink restart data " + saved.name);
+	};
+};
+
 // Stage beside the destination so SBBSecho never sees a partial packet.
 FTS1BsoBackend.prototype.begin = function(metadata, secure)
 {

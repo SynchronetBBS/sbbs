@@ -129,6 +129,14 @@ the same SBBSecho `PacketPwd` at both ends. If unset, the mailer uses the
 session password in a separate greeting packet. EMSI and YooHoo leave
 SBBSecho's packet passwords independent of the session password.
 
+An explicit classic call sends the CR/space wakeup, waits for a sign-on
+and quiet line, then repeats TSYNC at two-second intervals until the peer
+polls for XMODEM. Allow several seconds for this exchange in the SEXPOTS
+answer window. After the first packet the caller uses MODEM7 filenames
+and checksummed TeLink headers. Two negative header replies select plain
+XMODEM. Without the header the receiver cannot distinguish final SUB
+padding from file data.
+
 ## Incoming raw TCP and modem calls
 
 The `[FTS1-Mailer]` service is disabled by default. When enabled, it uses
@@ -359,6 +367,15 @@ directory under normal JSexec and service startup.
   Classic calls leave these files queued. Incoming requests use FreqIT or
   the configured SRIF processor. Raw ifcico streams spool files in blocks.
   SEAlink buffers a file in memory and limits its header name to 16 bytes.
+  Set `Overdrive=false` under `[Mailer]` in `fts1.ini` for links that
+  require per-block acknowledgments. The sender honors FTS-0007 RESYNC.
+  Set `SeaRestart=true` under `[Mailer]` to retain whole blocks from an
+  interrupted SEAlink reception by an authenticated peer. Protect
+  `StateDir/sealink/` (default `data/fts1mailer/sealink/`) as private
+  mail. A new session resumes only with matching peer, filename, size and
+  nonzero timestamp. Use this with peers that keep files immutable while
+  queued. Remove obsolete partial files with the mailer stopped. Restart
+  is off by default.
 
 ## Verification
 

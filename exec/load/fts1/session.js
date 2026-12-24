@@ -26,7 +26,7 @@ function FTS1Session(stream, config, backend, callout)
 	this.processedFiles = 0;
 	this.pendingResponses = [];
 	this.sealink = new FTS1SeaLink({timeout:this.timeout, recovery:true,
-	    overdrive:true, program:"Synchronet FTS1"});
+	    overdrive:config.mailer.overdrive !== false, program:"Synchronet FTS1"});
 	this.raw = new FTS1RawIfcico({timeout:this.timeout});
 	}
 
@@ -185,6 +185,47 @@ FTS1Session.prototype.negotiateInbound = function()
 	}
 	};
 
+// FTS-0001 S2-S4. A 'C' in a BBS banner is not an XMODEM poll.
+// Socket.recv uses whole seconds, so allow a full second of silence.
+FTS1Session.prototype.classicWakeup = function()
+	{
+	var limit = Math.min(this.timeout, 30) * 1000;
+	var end = Date.now() + limit;
+	var input;
+	mswait(1000);
+	do {
+		this.stream.write([13, 32, 13, 32]);
+		input = this.stream.read(256, 1);
+		if (input.indexOf(13) !== -1) break;
+		if (Date.now() >= end)
+			throw new FTS1SessionError("No classic mailer sign-on");
+	} while (!js.terminated);
+
+	end = Date.now() + Math.min(this.timeout, 60) * 1000;
+	while (this.stream.read(256, 1).length) {
+		if (Date.now() >= end || js.terminated)
+			throw new FTS1SessionError("Line did not clear after sign-on");
+	}
+	return this.classicSync();
+	};
+
+FTS1Session.prototype.classicSync = function()
+	{
+	var end = Date.now() + Math.min(this.timeout, 30) * 1000;
+	do {
+		this.stream.write([FTS1YooHoo.TSYNC]);
+		try {
+			return this.scan([
+				{name:"fts1-crc", value:FTS1SeaLink.CRC},
+				{name:"fts1-nak", value:FTS1SeaLink.NAK}
+			], 2);
+		} catch (error) {
+			if (this.stream.socket && !this.stream.socket.is_connected) throw error;
+		}
+	} while (Date.now() < end && !js.terminated);
+	throw new FTS1SessionError("No response to TSYNC");
+	};
+
 FTS1Session.prototype.negotiateCallout = function(address)
 	{
 	var detected;
@@ -197,11 +238,7 @@ FTS1Session.prototype.negotiateCallout = function(address)
 		throw new FTS1SessionError("Callout node is not configured: " + address);
 	password = this.node.password;
 	if (this.node.protocol === "fts1") {
-		this.stream.write([FTS1YooHoo.TSYNC]);
-		detected = this.scan([
-			{name:"fts1-crc", value:FTS1SeaLink.CRC},
-			{name:"fts1-nak", value:FTS1SeaLink.NAK}
-		], this.timeout);
+		detected = this.classicWakeup();
 	}
 	else if (this.node.protocol === "yoohoo") {
 		this.stream.write([FTS1YooHoo.YOOHOO, FTS1YooHoo.TSYNC]);
@@ -307,8 +344,16 @@ FTS1Session.prototype.receiveSeaBatch = function(classic)
 			name = FTS1Modem7.receive(this.stream, this.timeout);
 			if (name === null) break;
 		}
-		if (this.sealink.receive(this.stream, {name:name, finish:finish}) === null)
-			break;
+		var options = {name:name, finish:finish};
+		var recovery = this.protected && this.config.mailer.seaRestart &&
+		    this.backend.seaRecovery(this.remoteAddress, options);
+		var complete = false;
+		try {
+			if (this.sealink.receive(this.stream, options) === null) break;
+			complete = true;
+		} finally {
+			if (recovery) recovery(complete);
+		}
 	}
 	return files;
 	};
@@ -320,9 +365,10 @@ FTS1Session.prototype.sendSeaBatch = function(files, classic)
 	for (i = 0; i < files.length; i++) {
 		if (files[i].name.length > 16)
 			throw new FTS1SessionError("Filename too long for SEAlink: " + files[i].name);
-		if (classic) FTS1Modem7.send(this.stream, files[i].name, this.timeout);
+		// FTS-0007 BS1. A direct C poll selects SEAlink without MODEM7.
+		var telink = classic && FTS1Modem7.send(this.stream, files[i].name, this.timeout);
 		this.sealink.send(this.stream, files[i].data || this.readFile(files[i].path),
-		    {name:files[i].name, timestamp:files[i].timestamp});
+		    {name:files[i].name, timestamp:files[i].timestamp, telink:telink});
 		this.backend.delivered(files[i]);
 		this.sentFiles.push(files[i]);
 	}

@@ -441,7 +441,7 @@ class MailerTest(unittest.TestCase):
             return json.loads(result.stdout.splitlines()[-1])
         self.assertNotEqual(result.returncode, 0, result.stdout + output)
 
-    def start_gateway(self, script="fts1answer.js", prompt="", timeout=5, enabled=True):
+    def start_gateway(self, script="fts1answer.js", prompt="", timeout=5, enabled=True, answer=2):
         master, slave = os.openpty()
         self.addCleanup(os.close, master)
         self.addCleanup(os.close, slave)
@@ -452,7 +452,7 @@ class MailerTest(unittest.TestCase):
         bbs.settimeout(4)
         ctrl = self.answer / "ctrl"
         (ctrl / "fts1.ini").write_text(
-            "[Mailer]\nTimeout=5\nAnswerTimeout=2\n[node:1:999/1]\nPassword=00123\nAllowFreq=false\n")
+            f"[Mailer]\nTimeout=5\nAnswerTimeout={answer}\n[node:1:999/1]\nPassword=00123\nAllowFreq=false\n")
         (ctrl / "sexpots.ini").write_text(
             f"Prompt={prompt}\n[COM]\nDevice={os.ttyname(slave)}\nIgnoreDCD=true\n"
             f"[TCP]\nHost=127.0.0.1\nPort={bbs.getsockname()[1]}\nTelnet=false\n"
@@ -540,7 +540,7 @@ class MailerTest(unittest.TestCase):
     def test_sexpots_mail(self):
         for protocol in ("auto", "yoohoo", "fts1"):
             with self.subTest(protocol=protocol):
-                master, bbs, proc = self.start_gateway(prompt="Select")
+                master, bbs, proc = self.start_gateway(prompt="Select", answer=4)
                 payload = bytes(range(256)) * 4
                 (self.caller / "binary.dat").write_bytes(payload)
                 (self.caller / "out/03e70002.flo").write_text("^../binary.dat\n")
@@ -959,6 +959,37 @@ class MailerTest(unittest.TestCase):
                         client.communicate()
         self.assertEqual(partial.read_bytes(), b"abcdef")
 
+    def test_sealink_restart(self):
+        script = """
+            load("fts1/mailer.js");
+            var backend = new FTS1BsoBackend({mailer:{stateDir:system.data_dir}});
+            var link = new FTS1SeaLink();
+            var header = link.packet(0, link.header({name:"TEST.ZIP", size:200,
+                timestamp:1700000000}), true, true);
+            var first = link.packet(1, [1,2,3], true, false);
+            var second = link.packet(2, [4,5,6], true, false);
+            var options = {};
+            var done = backend.seaRecovery("1:999/2", options);
+            var partial = new FTS1MemoryStream(header.concat(first));
+            var failed = false;
+            try { link.receive(partial, options); }
+            catch (e) { failed = true; }
+            finally { done(false); }
+            if (!failed || directory(system.data_dir+"sealink/*.part").length !== 1)
+                throw new Error("Incomplete transfer not saved");
+            options = {};
+            done = backend.seaRecovery("1:999/2", options);
+            var resumed = new FTS1MemoryStream(header.concat([6], second, [4]));
+            var file = link.receive(resumed, options);
+            done(true);
+            if (resumed.output[1] !== 0x16 || resumed.output[2] !== 50 ||
+                file.data.length !== 200 || file.data[0] !== 1 || file.data[128] !== 4 ||
+                directory(system.data_dir+"sealink/*.part").length)
+                throw new Error("SEAlink restart failed");
+        """
+        result = self.run_js(self.caller, "-r", script)
+        self.assertEqual(result.returncode, 0, result.stdout)
+
     @unittest.skipUnless(socket.has_ipv6, "requires IPv6 loopback")
     def test_binkit_ipv6_only(self):
         service = 'load("sockdefs.js");' + LISTENER.replace("fts1mailer.js", "binkit.js").replace(
@@ -1200,6 +1231,91 @@ class MailerTest(unittest.TestCase):
         result = self.run_js(self.caller, "fts1mailer.js", "-P")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Only SBBSecho is supported", result.stdout)
+
+    def test_classic_wire(self):
+        """Independent FTS-0001 receiver. Drop TSYNC, refuse the second file header."""
+        payload = b"wire test\x00\xff"
+        for name in ("one.bin", "two.bin"):
+            (self.caller / name).write_bytes(payload)
+        (self.caller / "out/03e70002.flo").write_text("^../one.bin\n^../two.bin\n")
+        with socket.socket() as server:
+            server.bind(("127.0.0.1", 0))
+            server.listen()
+            server.settimeout(6)
+            (self.caller / "ctrl/fts1.ini").write_text(
+                "[Mailer]\nTimeout=6\n[node:1:999/2]\nProtocol=fts1\nPassword=00123\n"
+                f"Host=127.0.0.1\nPort={server.getsockname()[1]}\n")
+            client = subprocess.Popen([JSEXEC, "fts1mailer.js", "-a", "1:999/2"],
+                                      **self.runtime(self.caller))
+            try:
+                with server.accept()[0] as peer:
+                    peer.settimeout(5)
+
+                    def read(size):
+                        data = bytearray()
+                        while len(data) < size:
+                            chunk = peer.recv(size - len(data))
+                            self.assertTrue(chunk, "unexpected disconnect")
+                            data.extend(chunk)
+                        return bytes(data)
+
+                    def block(marker=1, crc=True):
+                        self.assertEqual(read(3), bytes([marker, int(marker == 1),
+                                                       254 if marker == 1 else 255]))
+                        body = read(128)
+                        if crc:
+                            self.assertEqual(read(2), struct.pack(">H", binascii.crc_hqx(body, 0)))
+                        else:
+                            self.assertEqual(read(1), bytes([sum(body) & 255]))
+                        return body
+
+                    def finish():
+                        peer.sendall(b"\x06")
+                        self.assertEqual(read(1), b"\x04")
+                        peer.sendall(b"\x06\x15")
+
+                    self.assertEqual(read(4), b"\r \r ")
+                    start = time.monotonic()
+                    peer.sendall(b"Classic receiver\r\n")
+                    self.assertEqual(read(1), b"\xae")
+                    self.assertGreaterEqual(time.monotonic() - start, .49)
+                    start = time.monotonic()
+                    peer.sendall(b"noise")
+                    self.assertEqual(read(1), b"\xae")
+                    self.assertGreaterEqual(time.monotonic() - start, 1.8)
+                    peer.sendall(b"C")
+                    self.assertEqual(block()[18:20], b"\x02\0")
+                    finish()
+                    for name in (b"ONE", b"TWO"):
+                        self.assertEqual(read(1), b"\x06")
+                        filename = name.ljust(8) + b"BIN"
+                        for ch in filename:
+                            self.assertEqual(read(1), bytes([ch]))
+                            peer.sendall(b"\x06")
+                        self.assertEqual(read(1), b"\x1a")
+                        peer.sendall(bytes([(sum(filename) + 26) & 255]))
+                        self.assertEqual(read(1), b"\x06")
+                        peer.sendall(b"C")
+                        header = block(22, False)
+                        self.assertEqual(header[:4], struct.pack("<I", len(payload)))
+                        self.assertEqual(header[8:24].upper(), (name + b".BIN").ljust(16))
+                        self.assertEqual(header[41:], b"\x01" + bytes(86))
+                        if name == b"TWO":
+                            peer.sendall(b"C")
+                            self.assertEqual(block(22, False), header)
+                            peer.sendall(b"\x15")
+                        else:
+                            peer.sendall(b"\x06")
+                        self.assertEqual(block(crc=name == b"ONE"), payload.ljust(128, b"\x1a"))
+                        finish()
+                    self.assertEqual(read(1), b"\x04")
+                output = client.communicate(timeout=6)[0]
+                self.assertEqual(client.returncode, 0, output)
+                self.assertFalse(list((self.caller / "out").iterdir()))
+            finally:
+                if client.poll() is None:
+                    client.kill()
+                    client.communicate()
 
     def test_bidirectional(self):
         payload = bytes(range(256)) * 17 + b"\0"

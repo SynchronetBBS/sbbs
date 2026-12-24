@@ -55,6 +55,31 @@ wrapReplies.push(FTS1SeaLink.ACK);
 check(link.send(new FTS1MemoryStream(wrapReplies), wrapData,
     {name:"WRAP.BIN"}).blocks === 260, "SEAlink ACK numbers wrap after block 255");
 
+// FTS-0007 page 16 uses a SYN followed by ASCII "27", ETX and little-endian CRC.
+var sample = [0x16, 0x32, 0x37, 3, 0x43, 0x25];
+var resync = new FTS1MemoryStream([6]);
+link.sendSync(resync, 27);
+check(FTS1Bytes.equal(resync.output, sample), "published RESYNC sample without extra ENQ");
+var resumed = new FTS1MemoryStream(FTS1Bytes.concat([67], sample, [6, 27, 228, 6]));
+link.send(resumed, wrapData.slice(0, 27 * 128), {name:"REST.BIN"});
+check(resumed.output[133] === 6 && resumed.output[135] === 27 &&
+    resumed.output.length === 268, "resume skips the saved prefix");
+var prefixStream = new FTS1MemoryStream(FTS1Bytes.concat(headerPacket, [6], block2, [4]));
+check(FTS1Bytes.equal(link.receive(prefixStream, {
+	resume:function() { return 2; },
+	prefix:function() { return data.slice(0,128); }
+}).data, data), "receive only the suffix after restart");
+var recover = new FTS1MemoryStream([67, 6,0,255, 21,2,253, 6,2,253, 6]);
+overdrive.send(recover, data, {name:"RETRY.BIN"});
+check(recover.output[399] === 4 && recover.output[401] === 2 && recover.output[533] === 4,
+    "overdrive NAK retransmits requested block with ACKs");
+var telink = new FTS1MemoryStream(FTS1Bytes.concat(link.telinkHeader({
+    name:"TEST.BIN", size:200, timestamp:1700000000}, true), block1, block2, [4]));
+var classic = link.receive(telink, {});
+check(classic.metadata.name === "TEST.BIN" && classic.metadata.timestamp === 1700000000 &&
+    FTS1Bytes.equal(telink.output, [67, 6, 6, 6, 6]) && FTS1Bytes.equal(classic.data, data),
+    "TeLink DOS timestamp and bare ACKs");
+
 var raw = new FTS1RawIfcico({blockSize:1024});
 var rawFrame = raw.frame(FTS1RawIfcico.DATA, [1, 2, 3]);
 var rawStream = new FTS1MemoryStream(rawFrame);

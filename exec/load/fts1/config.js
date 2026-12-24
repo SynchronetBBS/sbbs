@@ -146,6 +146,8 @@ FTS1Config.prototype.read = function(file, binkit)
 	    "request limit");
 	this.mailer.requestBytes = fts1ConfigNumber(object.requestbytes, this.mailer.requestBytes, 0, 4294967295,
 	    "request byte limit");
+	this.mailer.seaRestart = fts1ConfigBool(object.searestart, false);
+	this.mailer.overdrive = fts1ConfigBool(object.overdrive, true);
 	this.mailer.allowUnknown = fts1ConfigBool(object.allowunknown, this.mailer.allowUnknown);
 	this.mailer.allowUnknownFreq = fts1ConfigBool(object.allowunknownfreq, this.mailer.allowUnknownFreq);
 	this.mailer.freqProvider = object.freqprovider ||
