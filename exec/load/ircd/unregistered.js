@@ -428,16 +428,16 @@ function Unregistered_Quit(msg) {
 	this.sendq.purge();
 	if (msg && this.socket.is_connected)
 		this.socket.send(format("ERROR :%s\r\n", msg));
-	if(server.clients != undefined)
-		log(LOG_DEBUG,format("%d clients", server.clients));
-	else
-		log(LOG_INFO, format('[UNREG] QUIT ("%s")', msg));
 	this.socket.clearOn("read", this.socket.callback_id);
 	log(LOG_NOTICE,format(
 		"%04u Connection closed.",
 		this.socket.descriptor
 	));
-	this.socket.close();
+	IRC_close_socket(this.socket);
+	if(server.clients != undefined)
+		log(LOG_DEBUG,format("%d clients", server.clients));
+	else
+		log(LOG_INFO, format('[UNREG] QUIT ("%s")', msg));
 	if (   typeof this.cline === 'object'
 		&& YLines[this.ircclass].connfreq > 0
 		&& this.cline.port > 0
@@ -569,7 +569,7 @@ function Unregistered_Welcome() {
 		this.ip,
 		HCC_Counter
 	));
-	if (server.client_update != undefined)
+	if (this.socket.irc_service_client && server.client_update !== undefined)
 		server.client_update(this.socket, this.nick, this.hostname);
 	IRC_bcast_nick(new_user);
 	log(LOG_NOTICE, format(

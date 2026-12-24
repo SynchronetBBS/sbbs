@@ -81,6 +81,16 @@ function Notify_Servers_Of_Shutdown(reason) {
 
 var PLine_Sockets = [];
 
+/* Registration changes sock.irc, but the Services client belongs to the
+   accepted socket. Remove it once while its descriptor is still valid. */
+function IRC_close_socket(sock) {
+	if (sock.irc_service_client) {
+		server.client_remove(sock);
+		sock.irc_service_client = false;
+	}
+	sock.close();
+}
+
 /* A JSexec -l re-run stays in the same process, where a listener left open
    by the previous run goes on taking the new run's connections. */
 function Close_All_Sockets() {
@@ -89,7 +99,7 @@ function Close_All_Sockets() {
 	function close_socket(sock) {
 		try {
 			if (sock)
-				sock.close();
+				IRC_close_socket(sock);
 		} catch (e) {
 			log(LOG_WARNING, "Close_All_Sockets error: " + e);
 		}
@@ -119,15 +129,15 @@ function terminate_everything(str, error) {
 
 	for (i in Unregistered) {
 		Unregistered[i].socket.send(sendstr);
-		Unregistered[i].socket.close();
+		IRC_close_socket(Unregistered[i].socket);
 	}
 	for (i in Local_Servers) {
 		Local_Servers[i].socket.send(sendstr);
-		Local_Servers[i].socket.close();
+		IRC_close_socket(Local_Servers[i].socket);
 	}
 	for (i in Local_Users) {
 		Local_Users[i].socket.send(sendstr);
-		Local_Users[i].socket.close();
+		IRC_close_socket(Local_Users[i].socket);
 	}
 
 	js.do_callbacks = false;
@@ -3239,7 +3249,7 @@ function IRCClient_finalize_server_connect(states) {
 		this.socket.remote_port,
 		this.ircclass
 	));
-	if (server.client_update !== undefined)
+	if (this.socket.irc_service_client && server.client_update !== undefined)
 		server.client_update(this.socket, this.nick, this.hostname);
 	if (!this.socket.outbound) {
 		for (i in CLines) {
@@ -3616,20 +3626,21 @@ function accept_new_socket() {
 function register_accepted_socket(sock) {
 	var id, unreg_obj;
 
-	if (server.client_add !== undefined) {
-		server.client_add(sock);
-	}
-
-	if (server.clients !== undefined) {
-		log(LOG_DEBUG,format("%d clients", server.clients));
-	}
-
 	sock.callback_id = sock.on("read", Socket_Recv);
 
 	id = Generate_ID();
 	unreg_obj = new Unregistered_Client(id, sock);
 
 	Unregistered[id] = unreg_obj;
+	if (server.client_add !== undefined) {
+		server.client_add(sock);
+		sock.irc_service_client = true;
+	}
+
+	if (server.clients !== undefined) {
+		log(LOG_DEBUG,format("%d clients", server.clients));
+	}
+
 	IRC_start_rbl_check(unreg_obj, unreg_obj.ip);
 
 	return true;

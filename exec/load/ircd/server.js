@@ -2055,9 +2055,6 @@ function Server_Quit(str,suppress_bcast,is_netsplit,origin) {
 		this.recvq.purge();
 		this.sendq.purge();
 
-		if (server.client_remove !== undefined)
-			server.client_remove(this.socket);
-
 		gnotice("Closing Link: " + this.nick + " (" + str + ")");
 
 		if (this.socket !== undefined) {
@@ -2078,7 +2075,7 @@ function Server_Quit(str,suppress_bcast,is_netsplit,origin) {
 				this.socket.clearOn("read", this.socket.callback_id);
 				delete this.socket.callback_id;
 			}
-			this.socket.close();
+			IRC_close_socket(this.socket);
 			delete this.socket;
 		}
 

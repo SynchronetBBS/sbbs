@@ -1523,11 +1523,9 @@ function User_Quit(str,suppress_bcast,is_netsplit,origin) {
 			this.uprefix,
 			this.hostname
 		));
-		if (server.client_remove !== undefined)
-			server.client_remove(this.socket);
 		if (this.socket !== undefined) {
 			this.socket.clearOn("read", this.socket.callback_id);
-			this.socket.close();
+			IRC_close_socket(this.socket);
 		}
 		js.clearInterval(this.pinginterval);
 	}
