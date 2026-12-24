@@ -310,8 +310,16 @@ with spaces or commas. A leading `+` is optional. Use complete codes,
 without international access digits, area codes or wildcards. A malformed
 list prevents modem dialing. BinkIT checks code length and does not verify
 whether a three-digit code is currently assigned. Shared codes apply to
-every member of the numbering plan. For example, allowing +1 covers the
-entire North American Numbering Plan, including Caribbean destinations.
+every member of the numbering plan.
+
+To check the [VoIP.ms default destination locks](https://wiki.voip.ms/article/Getting_Started),
+open **Portal Home → Allowed International Destinations → Some Areas Locked**
+in the customer portal. Review these separately from your account's
+[Allow Calls to Countries](https://wiki.voip.ms/article/Account_Settings)
+settings. Copy only whole calling codes into `DenyCountryCodes`. If a
+restriction covers only part of a shared code, leave that restriction
+with the carrier. For example, entering `1` to block one Caribbean area
+code would also block Canada and the United States.
 
 ### Optional outbound modem budget
 
