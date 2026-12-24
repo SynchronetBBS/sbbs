@@ -1,4 +1,6 @@
 /* Hayes-compatible serial callout. Only local configuration supplies commands. */
+require("fts1/tolls.js", "FTS1Tolls");
+
 function FTS1Modem(options, number, canDial, port)
 {
 	var dial = options.dial || "ATDT%s";
@@ -8,6 +10,7 @@ function FTS1Modem(options, number, canDial, port)
 	if (!options.device || !/^\d{7,15}$/.test(number) || dial.split("%s").length !== 2)
 		throw new FTS1ConfigError("Modem requires Device, a phone number and one %s in Dial");
 	this.hangup = options.hangup || "";
+	this.tolls = new FTS1Tolls(options);
 	this.port = port || new COM(options.device);
 	this.lock = new File(system.data_dir + "fts1-modem.bsy");
 	if (!this.lock.open("wxb")) throw new FTS1StreamError("Modem busy");
@@ -17,6 +20,8 @@ function FTS1Modem(options, number, canDial, port)
 		this.port.dtr = true;
 		this.command(init, /^OK$/i, 10);
 		if (!canDial()) throw new FTS1StreamError("Modem calling window closed");
+		this.tolls.reserve(time());
+		if (this.tolls.seconds) this.started = system.timer;
 		this.command(dial.replace("%s", number), /^CONNECT(\s|$)/i, timeout);
 		this.is_connected = true;
 	}
@@ -26,12 +31,23 @@ function FTS1Modem(options, number, canDial, port)
 	}
 }
 
+FTS1Modem.prototype.remaining = function(milliseconds)
+{
+	if (this.started === undefined) return milliseconds;
+	var left = Math.floor((this.tolls.seconds - (system.timer - this.started)) * 1000);
+	if (left <= 0) {
+		this.port.dtr = false;
+		throw new FTS1StreamError("Modem MaxCallSeconds reached");
+	}
+	return Math.min(milliseconds, left);
+};
+
 FTS1Modem.prototype.command = function(command, success, timeout)
 {
 	var line = "", end = time() + timeout;
 	if (!this.port.send(command + "\r")) throw new FTS1StreamError("Modem write failed");
 	while (!js.terminated && time() < end) {
-		var c = this.port.recv(1, 250);
+		var c = this.port.recv(1, this.remaining(250));
 		if (c === null) throw new FTS1StreamError("Modem read failed");
 		if (c === "\r" || c === "\n") {
 			if (success.test(line)) return;
@@ -46,13 +62,14 @@ FTS1Modem.prototype.command = function(command, success, timeout)
 
 FTS1Modem.prototype.send = function(data)
 {
+	this.remaining(0);
 	return this.port.send(data) ? data.length : 0;
 };
 
 FTS1Modem.prototype.recv = function(count, timeout)
 {
 	// COM.recv passes its timeout to comReadBuf in milliseconds.
-	return this.port.recv(count, timeout * 1000);
+	return this.port.recv(count, this.remaining(timeout * 1000));
 };
 
 FTS1Modem.prototype.close = function()
@@ -62,6 +79,9 @@ FTS1Modem.prototype.close = function()
 		if (this.port.is_open) {
 			try {
 				this.port.dtr = false;
+				var elapsed;
+				if (this.started !== undefined) elapsed = system.timer - this.started;
+				this.started = undefined;
 				mswait(500);
 				if (this.hangup) {
 					this.port.dtr = true;
@@ -69,6 +89,7 @@ FTS1Modem.prototype.close = function()
 				}
 			}
 			finally { this.port.close(); }
+			if (elapsed !== undefined) this.tolls.settle(elapsed);
 		}
 	}
 	finally {

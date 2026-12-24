@@ -735,6 +735,73 @@ class MailerTest(unittest.TestCase):
         self.assertFalse(list((self.caller / "out").iterdir()))
         self.assertFalse((self.caller / "data/fts1-modem.bsy").exists())
 
+    def test_modem_daily_budget(self):
+        script = r"""
+            load("fts1/config.js");
+            load("fts1/stream.js");
+            load("fts1/modem.js");
+            var options = {device:"mock", rateprovider:"fixed", fixedrateperminute:"0.025",
+                billingincrement:6, maxdailycost:"0.05", maxcallseconds:61};
+            var tolls = new FTS1Tolls(options);
+            if (tolls.cost(6) !== 2500 || tolls.cost(6.01) !== 5000 ||
+                tolls.cost(61) !== 27500) throw new Error("Bad rounding");
+            var now = time();
+            if (argv[0] === "reserve") {
+                tolls.reserve(now);
+                exit(0); // Simulate an interrupted call.
+            }
+            var port = {
+                dialed:false,
+                open:function() { this.is_open = true; return true; },
+                close:function() { this.is_open = false; },
+                send:function(cmd) {
+                    this.dialed = /^ATD/.test(cmd);
+                    this.response = this.dialed ? "CONNECT\r" : "OK\r";
+                    return true;
+                },
+                recv:function() {
+                    var next = this.response[0];
+                    this.response = this.response.slice(1);
+                    return next;
+                }
+            };
+            function fails(fn, reason) {
+                try { fn(); }
+                catch(e) { if (String(e).indexOf(reason) >= 0) return; throw e; }
+                throw new Error("Expected " + reason);
+            }
+            function dial() {
+                return new FTS1Modem(options, "15550100000", function(){return true;}, port);
+            }
+            fails(dial, argv[0] === "broken" ? "Invalid modem toll" : "MaxDailyCost");
+            if (port.dialed || port.is_open || file_exists(system.data_dir + "fts1-modem.bsy"))
+                throw new Error("Blocked modem dial or lock leak");
+            if (argv[0] === "broken") exit(0);
+            options.maxdailycost = "0.055"; // Exact fit after interrupted reservation.
+            var call = dial();
+            if (!port.dialed) throw new Error("No dial");
+            call.started -= 62;
+            fails(function() { call.recv(1, 30); }, "MaxCallSeconds");
+            fails(function() { call.send("x"); }, "MaxCallSeconds");
+            if (port.dtr) throw new Error("Deadline did not drop DTR");
+            call.close();
+            tolls.reserve(now + 86400);
+            tolls.settle(1);
+            fails(function() { tolls.reserve(now); }, "rollback");
+            options.maxrateperminute = "0.024999";
+            fails(dial, "MaxRatePerMinute");
+        """
+        ledger = self.caller / "data/fts1-tolls.json"
+        for phase, amount in (("reserve", 27500), ("retry", 2500)):
+            result = self.run_js(self.caller, "-r", script, phase)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertEqual(json.loads(ledger.read_text())["millionths"], amount)
+
+        ledger.write_text("{}")
+        result = self.run_js(self.caller, "-r", script, "broken")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(ledger.read_text(), "{}")
+
     def test_modem_busy_and_closed_window(self):
         result = self.run_js(self.caller, "-r", r"""
             load("fts1/config.js");

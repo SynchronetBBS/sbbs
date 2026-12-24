@@ -291,6 +291,40 @@ responses and hang up when DTR drops. `Hangup` optionally sends a command
 after the DTR pulse. A single `data/fts1-modem.bsy` lock covers dialing and
 the entire session. Serial EMSI uses SEAlink.
 
+### Optional outbound modem budget
+
+Set these keys in the same `[Modem]` section to limit BinkIT's estimated
+spending across all outbound modem calls sharing a data directory.
+
+    RateProvider = fixed
+    FixedRatePerMinute = 0.025
+    BillingIncrement = 60
+    MaxRatePerMinute = 0.025
+    MaxCallSeconds = 600
+    MaxDailyCost = 1.00
+
+Use a fixed rate that covers every permitted destination. Monetary values
+use the same currency and up to six decimal places. `BillingIncrement` is
+in seconds (default 60). The example reserves 0.25 before dialing. A
+70-second attempt costs 0.05 against the budget, releasing 0.20 for later
+calls. BinkIT counts from the dial command through DTR drop, including
+ringing and failed attempts, with a minimum of one billing increment.
+It checks the duration limit during modem I/O, including dialing.
+
+`MaxDailyCost` requires a rate and `MaxCallSeconds`. BinkIT defers the call
+if the full reservation would exceed the remaining budget, the rate exceeds
+`MaxRatePerMinute`, or the accounting file cannot be read or updated.
+Mail stays queued. Internet routes and incoming calls are unaffected.
+The entire call counts toward the local calendar day when dialing began.
+The next day's first reservation starts a fresh total. A process crash
+leaves the reservation in `data/fts1-tolls.json`. Preserve this file when
+recovering a stale modem lock. A clock rollback to an earlier day blocks
+dialing until the clock catches up or the record is corrected.
+
+These are local estimates. Other applications, connection fees, taxes,
+blocking operations and delayed hangups can affect the carrier bill.
+Set independent provider limits where available. All limits default to off.
+
 ## FidoNet Policy 4.07 checklist
 
 For an ordinary listed node, start with [Policy 4.07, especially §§2.1.8
