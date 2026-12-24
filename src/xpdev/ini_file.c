@@ -76,6 +76,12 @@ static bool is_eof(char* str)
 	return *str == '!' && stricmp(truncsp(str), INI_EOF_DIRECTIVE) == 0;
 }
 
+static bool starts_section(const char* p)
+{
+	SKIP_WHITESPACE(p);
+	return *p == INI_OPEN_SECTION_CHAR;
+}
+
 static char* section_name(char* p)
 {
 	char* tp;
@@ -392,7 +398,7 @@ bool iniKeyExists(str_list_t list, const char* section, const char* key)
 
 	i = get_value(list, section, key, NULL, NULL, /* literals_supported: */ false);
 
-	if (list[i] == NULL || *(list[i]) == INI_OPEN_SECTION_CHAR)
+	if (list[i] == NULL || starts_section(list[i]))
 		return false;
 
 	return true;
@@ -446,7 +452,7 @@ bool iniRemoveSection(str_list_t* list, const char* section)
 	size_t i;
 
 	if (section == ROOT_SECTION) {
-		if (list == NULL || (*list) == NULL || (*list)[0] == NULL || *(*list)[0] == INI_OPEN_SECTION_CHAR)
+		if (list == NULL || (*list) == NULL || (*list)[0] == NULL || starts_section((*list)[0]))
 			return false;
 		i = 0;
 	} else {
@@ -459,7 +465,7 @@ bool iniRemoveSection(str_list_t* list, const char* section)
 	}
 	do {
 		strListDelete(list, i);
-	} while ((*list)[i] != NULL && *(*list)[i] != INI_OPEN_SECTION_CHAR);
+	} while ((*list)[i] != NULL && !starts_section((*list)[i]));
 
 	return true;
 }
@@ -469,7 +475,7 @@ bool iniRemoveSectionFast(str_list_t list, const char* section)
 	size_t i;
 
 	if (section == ROOT_SECTION) {
-		if (list == NULL || list[0] == NULL || *list[0] == INI_OPEN_SECTION_CHAR)
+		if (list == NULL || list[0] == NULL || starts_section(list[0]))
 			return false;
 		i = 0;
 	} else {
@@ -479,7 +485,7 @@ bool iniRemoveSectionFast(str_list_t list, const char* section)
 	}
 	do {
 		strListFastDelete(list, i, /* count: */ 1);
-	} while (list[i] != NULL && *list[i] != INI_OPEN_SECTION_CHAR);
+	} while (list[i] != NULL && !starts_section(list[i]));
 
 	return true;
 }
@@ -674,7 +680,7 @@ static char* ini_set_string(str_list_t* list, const char* section, const char* k
 	safe_snprintf(str, sizeof(str), "%s%-*s%s%s"
 	              , key_prefix, style->key_len, key, value_separator, value);
 	i = get_value(*list, section, key, curval, NULL, /* literals_supported: */ literal);
-	if ((*list)[i] == NULL || *(*list)[i] == INI_OPEN_SECTION_CHAR) {
+	if ((*list)[i] == NULL || starts_section((*list)[i])) {
 		while (i && *(*list)[i - 1] == 0) i--; /* Insert before blank lines, not after */
 		return strListInsert(list, str, i);
 	}
@@ -3561,11 +3567,27 @@ static int ini_regression_test(void)
 	strListFree(&sec);
 	strListFree(&list);
 
+	/* An indented header ends the root and also terminates section removal. */
+	list = strListInit();
+	strListPush(&list, "  [old]");
+	strListPush(&list, "\t[next]");
+	strListPush(&list, "keep=1");
+	ini_check("indented header: missing root key", !iniKeyExists(list, ROOT_SECTION, "enabled"), &failures);
+	iniSetBool(&list, ROOT_SECTION, "enabled", true, NULL);
+	ini_check("root insertion preserves indented section", iniSectionExists(list, "old"), &failures);
+	iniRemoveSection(&list, "old");
+	ini_check("section removal preserves indented neighbor"
+	          , !iniSectionExists(list, "old") && iniGetBool(list, "next", "keep", false), &failures);
+	iniRemoveSectionFast(list, ROOT_SECTION);
+	ini_check("fast root removal preserves indented neighbor"
+	          , iniGetBool(list, "next", "keep", false), &failures);
+	strListFree(&list);
+
 	printf("ini_regression_test: %d failure(s)\n", failures);
 	return failures;
 }
 
-void main(int argc, char** argv)
+int main(int argc, char** argv)
 {
 	int        i;
 	size_t     l;
