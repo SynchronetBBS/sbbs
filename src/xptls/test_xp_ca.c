@@ -118,6 +118,24 @@ main(void)
 	CHECK(xp_ca_cert_create_self_signed(
 		&alternate_root, alternate_root_key, &request) == XP_CA_OK);
 
+	/* Exercise the complete critical key usage and extended key usage lists. */
+	struct xp_ca_issue_request full = request;
+	full.policy.key_usage = XP_CA_KEY_USE_SIGN | XP_CA_KEY_USE_CERT_SIGN
+		| XP_CA_KEY_USE_CRL_SIGN | XP_CA_KEY_USE_KEY_ENCIPHERMENT
+		| XP_CA_KEY_USE_DATA_ENCIPHERMENT | XP_CA_KEY_USE_KEY_AGREEMENT
+		| XP_CA_KEY_USE_NON_REPUDIATION | XP_CA_KEY_USE_ENCIPHER_ONLY
+		| XP_CA_KEY_USE_DECIPHER_ONLY;
+	full.policy.extended_key_usage = XP_CA_EKU_SERVER_AUTH | XP_CA_EKU_CLIENT_AUTH
+		| XP_CA_EKU_CODE_SIGNING | XP_CA_EKU_EMAIL_PROTECTION
+		| XP_CA_EKU_TIME_STAMPING | XP_CA_EKU_OCSP_SIGNING;
+	xp_ca_cert_t full_cert = NULL;
+	struct xp_ca_cert_info full_info;
+	CHECK(xp_ca_cert_create_self_signed(&full_cert, root_key, &full) == XP_CA_OK);
+	CHECK(xp_ca_cert_get_info(full_cert, &full_info) == XP_CA_OK);
+	CHECK(full_info.key_usage == full.policy.key_usage);
+	CHECK(full_info.extended_key_usage == full.policy.extended_key_usage);
+	xp_ca_cert_free(full_cert);
+
 	CHECK(xp_key_generate(&intermediate_key, &ed25519) == XP_CA_OK);
 	CHECK(xp_ca_csr_create(&intermediate_csr, intermediate_key) == XP_CA_OK);
 	request.subject.common_name = intermediate_names[0];

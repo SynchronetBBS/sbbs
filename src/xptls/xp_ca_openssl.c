@@ -290,9 +290,57 @@ certificate_has_distribution_point(X509 *certificate, const char *uri)
 	return found;
 }
 
+struct usage_name {
+	unsigned flag;
+	const char *name;
+};
+
+static int
+add_usage(X509 *certificate, X509 *issuer, int nid, unsigned usage,
+          bool critical, const struct usage_name *names)
+{
+	char value[256];
+	size_t used = 0;
+	const char *prefix = critical ? "critical," : "";
+
+	for (; names->flag != 0; names++) {
+		if (!(usage & names->flag))
+			continue;
+		size_t remaining = sizeof(value) - used;
+		int n = snprintf(value + used, remaining, "%s%s", prefix, names->name);
+		if (n < 0 || (size_t)n >= remaining)
+			return 0;
+		used += (size_t)n;
+		prefix = ",";
+	}
+	return used != 0 && add(certificate, issuer, nid, value);
+}
+
 static int
 apply(X509 * x, X509 * i, const struct xp_ca_issue_request *r)
 {
+	static const struct usage_name ku[] = {
+		{ XP_CA_KEY_USE_SIGN, "digitalSignature" },
+		{ XP_CA_KEY_USE_CERT_SIGN, "keyCertSign" },
+		{ XP_CA_KEY_USE_CRL_SIGN, "cRLSign" },
+		{ XP_CA_KEY_USE_KEY_ENCIPHERMENT, "keyEncipherment" },
+		{ XP_CA_KEY_USE_DATA_ENCIPHERMENT, "dataEncipherment" },
+		{ XP_CA_KEY_USE_KEY_AGREEMENT, "keyAgreement" },
+		{ XP_CA_KEY_USE_NON_REPUDIATION, "nonRepudiation" },
+		{ XP_CA_KEY_USE_ENCIPHER_ONLY, "encipherOnly" },
+		{ XP_CA_KEY_USE_DECIPHER_ONLY, "decipherOnly" },
+		{ 0, NULL },
+	};
+	static const struct usage_name eku[] = {
+		{ XP_CA_EKU_SERVER_AUTH, "serverAuth" },
+		{ XP_CA_EKU_CLIENT_AUTH, "clientAuth" },
+		{ XP_CA_EKU_CODE_SIGNING, "codeSigning" },
+		{ XP_CA_EKU_EMAIL_PROTECTION, "emailProtection" },
+		{ XP_CA_EKU_TIME_STAMPING, "timeStamping" },
+		{ XP_CA_EKU_OCSP_SIGNING, "OCSPSigning" },
+		{ 0, NULL },
+	};
+
 	if (!xp_ca_issue_request_is_valid(r))
 		return 0;
 	X509_NAME *n = X509_NAME_new();
@@ -309,9 +357,6 @@ apply(X509 * x, X509 * i, const struct xp_ca_issue_request *r)
 	    && !add_subject_alt_names(x, &r->subject))
 		return 0;
 	char        bc[64];
-	char        ku[128] = "";
-	char        eku[64] = "";
-	const char *sep = "";
 
 	if (r->policy.path_length >= 0)
 		snprintf(bc, sizeof bc, "%sCA:%s,pathlen:%d",
@@ -321,60 +366,14 @@ apply(X509 * x, X509 * i, const struct xp_ca_issue_request *r)
 		snprintf(bc, sizeof bc, "%sCA:%s",
 		         r->policy.basic_constraints_critical ? "critical," : "",
 		         r->policy.is_ca ? "TRUE" : "FALSE");
-	if (r->policy.key_usage_critical)
-		strcat(ku, "critical,");
-	if (r->policy.key_usage & XP_CA_KEY_USE_SIGN) {
-		strcat(ku, "digitalSignature");
-		sep = ",";
-	}
-	if (r->policy.key_usage & XP_CA_KEY_USE_CERT_SIGN) {
-		strcat(ku, sep);
-		strcat(ku, "keyCertSign");
-		sep = ",";
-	}
-	if (r->policy.key_usage & XP_CA_KEY_USE_CRL_SIGN) {
-		strcat(ku, sep);
-		strcat(ku, "cRLSign");
-		sep = ",";
-	}
-	if (r->policy.key_usage & XP_CA_KEY_USE_KEY_ENCIPHERMENT) {
-		strcat(ku, sep); strcat(ku, "keyEncipherment"); sep = ",";
-	}
-	if (r->policy.key_usage & XP_CA_KEY_USE_DATA_ENCIPHERMENT) {
-		strcat(ku, sep); strcat(ku, "dataEncipherment"); sep = ",";
-	}
-	if (r->policy.key_usage & XP_CA_KEY_USE_KEY_AGREEMENT) {
-		strcat(ku, sep); strcat(ku, "keyAgreement"); sep = ",";
-	}
-	if (r->policy.key_usage & XP_CA_KEY_USE_NON_REPUDIATION) {
-		strcat(ku, sep); strcat(ku, "nonRepudiation"); sep = ",";
-	}
-	if (r->policy.key_usage & XP_CA_KEY_USE_ENCIPHER_ONLY) {
-		strcat(ku, sep); strcat(ku, "encipherOnly"); sep = ",";
-	}
-	if (r->policy.key_usage & XP_CA_KEY_USE_DECIPHER_ONLY) {
-		strcat(ku, sep); strcat(ku, "decipherOnly");
-	}
-	if (r->policy.extended_key_usage & XP_CA_EKU_SERVER_AUTH)
-		strcat(eku, "serverAuth");
-	if (r->policy.extended_key_usage & XP_CA_EKU_CLIENT_AUTH) {
-		if (eku[0])
-			strcat(eku, ",");
-		strcat(eku, "clientAuth");
-	}
-	if (r->policy.extended_key_usage & XP_CA_EKU_CODE_SIGNING)
-		strcat(eku, eku[0] ? ",codeSigning" : "codeSigning");
-	if (r->policy.extended_key_usage & XP_CA_EKU_EMAIL_PROTECTION)
-		strcat(eku, eku[0] ? ",emailProtection" : "emailProtection");
-	if (r->policy.extended_key_usage & XP_CA_EKU_TIME_STAMPING)
-		strcat(eku, eku[0] ? ",timeStamping" : "timeStamping");
-	if (r->policy.extended_key_usage & XP_CA_EKU_OCSP_SIGNING)
-		strcat(eku, eku[0] ? ",OCSPSigning" : "OCSPSigning");
-	if (!ku[0] || !add(x, i, NID_basic_constraints, bc)
-	    || !add(x, i, NID_key_usage, ku)
+	if (!add(x, i, NID_basic_constraints, bc)
+	    || !add_usage(x, i, NID_key_usage, r->policy.key_usage,
+	                  r->policy.key_usage_critical, ku)
 	    || !add(x, i, NID_subject_key_identifier, "hash")
 	    || !add(x, i, NID_authority_key_identifier, "keyid:always")
-	    || (eku[0] && !add(x, i, NID_ext_key_usage, eku))) {
+	    || (r->policy.extended_key_usage != XP_CA_EKU_NONE
+	        && !add_usage(x, i, NID_ext_key_usage, r->policy.extended_key_usage,
+	                      false, eku))) {
 		return 0;
 	}
 	if (r->policy.crl_distribution_point != NULL) {
