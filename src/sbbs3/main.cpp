@@ -20,6 +20,7 @@
  ****************************************************************************/
 
 #include <memory>
+#include <utility>
 #include "sbbs.h"
 #include "ident.h"
 #include "telnet.h"
@@ -2276,7 +2277,7 @@ struct listener_output_scope {
 		std::shared_ptr<listener_socket> peer;
 		if (raw_socket != INVALID_SOCKET)
 			peer = std::make_shared<listener_socket>(raw_socket);
-		std::atomic_store(&listener_destination, peer);
+		std::atomic_store(&listener_destination, std::move(peer));
 	}
 	~listener_output_scope()
 	{
