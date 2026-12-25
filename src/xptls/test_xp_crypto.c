@@ -103,6 +103,12 @@ static int check_digest(void)
 static int check_kdf(void)
 {
 	unsigned char output[64];
+	CHECK(xp_kdf_pbkdf2(XP_DIGEST_SHA256, NULL, 0, NULL, 0,
+		1, NULL, 0) == XP_CRYPTO_OK);
+	CHECK(xp_kdf_pbkdf2(XP_DIGEST_SHA256, NULL, 0, NULL, 0,
+		1, NULL, 1) == XP_CRYPTO_ERR_INVALID);
+	CHECK(xp_kdf_pbkdf2(XP_DIGEST_SHA256, NULL, 0, NULL, 0,
+		0, NULL, 0) == XP_CRYPTO_ERR_INVALID);
 	CHECK(xp_kdf_pbkdf2(XP_DIGEST_SHA256, "password", 8, "salt", 4,
 		1, output, 32) == XP_CRYPTO_OK);
 	CHECK(matches_hex(output, 32,

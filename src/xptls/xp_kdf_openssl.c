@@ -45,6 +45,8 @@ xp_kdf_pbkdf2(enum xp_digest_algorithm digest,
 		return XP_CRYPTO_ERR_INVALID;
 	if (md == NULL)
 		return XP_CRYPTO_ERR_UNSUPPORTED;
+	if (out_len == 0)
+		return XP_CRYPTO_OK;
 	return PKCS5_PBKDF2_HMAC((const char *)password, (int)password_len,
 	    (const unsigned char *)salt, (int)salt_len, (int)iterations, md,
 	    (int)out_len, out) == 1 ? XP_CRYPTO_OK : XP_CRYPTO_ERR;

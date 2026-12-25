@@ -50,6 +50,8 @@ xp_kdf_pbkdf2(enum xp_digest_algorithm digest,
 		return XP_CRYPTO_ERR_INVALID;
 	if (name == nullptr)
 		return XP_CRYPTO_ERR_UNSUPPORTED;
+	if (out_len == 0)
+		return XP_CRYPTO_OK;
 	try {
 		auto family = Botan::PasswordHashFamily::create_or_throw(
 		    std::string("PBKDF2(HMAC(") + name + "))");
