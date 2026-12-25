@@ -1477,13 +1477,18 @@ char* xp_asprintf_end(char *format, size_t *lenret)
 	return format;
 }
 
+/*
+ * Returns a table of the arguments used by format, in the order they were
+ * passed, and sets *count to the number of entries.  A '*' width or precision
+ * is counted, but not the value following it.
+ */
 static struct arg_table_entry *
-build_arg_table(const char *format, va_list va)
+build_arg_table(const char *format, va_list va, int *count)
 {
 	char *                         next;
 	va_list                        wva;
 	unsigned                       maxarg = 0;
-	static struct arg_table_entry *ret;
+	struct arg_table_entry *       ret;
 
 	// First, count arguments...
 	next = xp_asprintf_start(format);
@@ -1585,6 +1590,7 @@ build_arg_table(const char *format, va_list va)
 		}
 	}
 	va_end(wva);
+	*count = maxarg;
 	return ret;
 }
 
@@ -1597,6 +1603,7 @@ char* xp_vasprintf(const char *format, va_list va)
 	int                     newpos;
 	va_list                 wva;
 	struct arg_table_entry *atable = NULL;
+	int                     atable_len = 0;
 
 	next = xp_asprintf_start(format);
 	if (next == NULL)
@@ -1614,8 +1621,7 @@ char* xp_vasprintf(const char *format, va_list va)
 			}
 			if (newpos > 0 && newpos != curpos) {
 				va_end(wva);
-				va_copy(wva, va);
-				atable = build_arg_table(format, va);
+				atable = build_arg_table(format, va, &atable_len);
 				if (atable == NULL) {
 					free(working);
 					return NULL;
@@ -1672,10 +1678,15 @@ char* xp_vasprintf(const char *format, va_list va)
 				free(working);
 				return NULL;
 			}
-			if (newpos > 0 && newpos != curpos)
+			if (newpos > 0)
 				curpos = newpos;
 			else
 				curpos++;
+			if (curpos > atable_len) {
+				free(atable);
+				free(working);
+				return NULL;
+			}
 			// Use atable
 			type = atable[curpos - 1].type;
 			switch (type) {
