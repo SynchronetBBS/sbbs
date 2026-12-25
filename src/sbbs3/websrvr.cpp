@@ -3579,26 +3579,25 @@ static bool get_request_headers(http_session_t * session)
 	char  next_char;
 	char *value;
 	char *last;
-	int   i;
 
-	while (sockreadline(session, head_line, sizeof(head_line) - 1) > 0) {
+	for (;;) {
+		int len = sockreadline(session, head_line, sizeof(head_line) - 1);
+		if (len < 0)
+			return false;
+		if (len == 0)
+			break;
 		/* Multi-line headers */
-		while ((i = sess_recv(session, &next_char, 1, MSG_PEEK)) == 1
+		while (sess_recv(session, &next_char, 1, MSG_PEEK) == 1
 		       && (next_char == '\t' || next_char == ' ')) {
-			i = strlen(head_line);
-			if (i > (int)sizeof(head_line) - 1) {
-				errprintf(LOG_ERR, WHERE, "%04d !ERROR long multi-line header. The web server is broken!", session->socket);
-				i = sizeof(head_line) / 2;
-				break;
-			}
-			sockreadline(session, head_line + i, sizeof(head_line) - i - 1);
+			size_t used = strlen(head_line);
+			if (sockreadline(session, head_line + used, sizeof(head_line) - used - 1) < 0)
+				return false;
 		}
 		strListPush(&session->req.headers, head_line);
 
 		if ((strtok_r(head_line, ":", &last)) != NULL && (value = strtok_r(NULL, "", &last)) != NULL) {
-			i = get_header_type(head_line);
 			while (*value && *value <= ' ') value++;
-			switch (i) {
+			switch (get_header_type(head_line)) {
 				case HEAD_HOST:
 					if (session->req.host[0] == 0) {
 						lprintf(LOG_INFO, "%04d %-5s [%s] Requested Host: %s", session->socket, session->client.protocol, session->host_ip, value);
@@ -4024,7 +4023,8 @@ static bool get_req(http_session_t * session, char *request_line)
 			if (session->http_ver >= HTTP_1_1 && !session->last_request)
 				session->req.keep_alive = true;
 			if (!is_redir) {
-				get_request_headers(session);
+				if (!get_request_headers(session))
+					return false;
 				if (session->req.keep_alive)
 					keepalive_limit(session);
 			}
