@@ -397,8 +397,16 @@ fail:
 static int
 exercise_password_change(const char *path, xp_key_t key, xp_ca_cert_t cert, xp_key_t pending)
 {
-	char copy[256], lock[280];
+	char copy[256], lock[280], stored_path[256];
 	snprintf(copy, sizeof(copy), "%s.next", path);
+	snprintf(stored_path, sizeof(stored_path), "%s.stored", path);
+	struct xp_key_store_config store = {
+		.policy = XP_KEY_STORAGE_FILE,
+		.file_path = stored_path,
+		.authorize = secret,
+		.authorize_context = (void *)"stored password",
+	};
+	xp_key_t stored = NULL;
 	struct xp_keyset_config cfg = {path, XP_KEYSET_CREATE, XP_KEYSET_FORMAT_MANIFEST,
 	    secret, (void *)"original password", NULL};
 	struct xp_keyset_config next = cfg;
@@ -411,6 +419,11 @@ exercise_password_change(const char *path, xp_key_t key, xp_ca_cert_t cert, xp_k
 	CHECK(status == XP_CRYPTO_OK);
 	cfg.mode = XP_KEYSET_READ_WRITE;
 	CHECK((status = xp_keyset_open(&source, &cfg)) == XP_CRYPTO_OK);
+	CHECK((status = xp_key_import_stored(&stored, &store, pending)) == XP_CRYPTO_OK);
+	CHECK((status = xp_keyset_add_private_key(source, "reference", stored)) == XP_CRYPTO_OK);
+	/* Reusing a label for an inline key must discard the old reference flag. */
+	CHECK((status = xp_keyset_add_private_key(source, "pending", stored)) == XP_CRYPTO_OK);
+	CHECK((status = xp_keyset_delete(source, "pending", XP_KEYSET_PRIVATE_KEY)) == XP_CRYPTO_OK);
 	CHECK((status = xp_keyset_add_private_key(source, "pending", pending)) == XP_CRYPTO_OK);
 	CHECK((status = xp_keyset_add_certificate_chain(source, "trusted", &cert, 1)) == XP_CRYPTO_OK);
 	CHECK((status = xp_keyset_reencrypt_copy(source, &next, true)) == XP_CRYPTO_OK);
@@ -433,6 +446,8 @@ exercise_password_change(const char *path, xp_key_t key, xp_ca_cert_t cert, xp_k
 #endif
 	result = 0;
 fail:
+	xp_key_release(stored);
+	remove(stored_path);
 	xp_key_release(loaded);
 	xp_keyset_close(reopened);
 	xp_keyset_close(source);

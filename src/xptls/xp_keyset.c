@@ -981,7 +981,8 @@ compare_identity(xp_keyset_t previous, struct keyset_entry *entry, xp_keyset_t c
 	size_t len = sizeof(first), len2 = sizeof(second);
 	int status = XP_CRYPTO_OK;
 	if (entry->private_reference) {
-		if (entry->private_len != other->private_len
+		if (entry->private_data == NULL || other->private_data == NULL
+		    || entry->private_len != other->private_len
 		    || memcmp(entry->private_data, other->private_data, entry->private_len))
 			return XP_CRYPTO_ERR_CONFLICT;
 	} else if (has_key) {
@@ -1018,7 +1019,8 @@ copy_identities(xp_keyset_t previous, xp_keyset_t target, const char *old_label,
 		struct keyset_entry *entry = &previous->entries[i];
 		const char *label = old_label && strcmp(entry->label, old_label) == 0 ? new_label : entry->label;
 		if (entry->private_reference) {
-			if (target->format != XP_KEYSET_FORMAT_MANIFEST || find_entry(target, label))
+			if (!entry->private_data || target->format != XP_KEYSET_FORMAT_MANIFEST
+			    || find_entry(target, label))
 				return XP_CRYPTO_ERR_CONFLICT;
 			struct keyset_entry *copy = add_entry(target, label);
 			if (!copy || !(copy->private_data = malloc(entry->private_len)))
@@ -1290,8 +1292,9 @@ xp_keyset_add_private_key(xp_keyset_t keyset, const char *label, xp_key_t key) {
 			xp_ca_scrub_memory(entry->private_data, entry->private_len);
 			free(entry->private_data);
 			entry->private_data = NULL;
-			entry->private_len = 0;
 		}
+		entry->private_len = 0;
+		entry->private_reference = false;
 		if (created) {
 			free_entry(entry);
 			keyset->entry_count--;
@@ -1438,6 +1441,7 @@ xp_keyset_delete(xp_keyset_t keyset, const char *label, unsigned objects) {
 	if ((objects & XP_KEYSET_PRIVATE_KEY) && entry->private_data) {
 		entry->private_data = NULL;
 		entry->private_len = 0;
+		entry->private_reference = false;
 		changed = true;
 	}
 	if ((objects & XP_KEYSET_CERTIFICATE_CHAIN) && entry->certs) {
