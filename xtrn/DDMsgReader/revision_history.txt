@@ -5,6 +5,14 @@ Revision History (change log)
 =============================
 Version  Date         Description
 -------  ----         -----------
+1.98d    2026-12-25   Private replies now honor a message's network Reply-To
+                      address when this system can send mail to it; otherwise,
+                      the reply goes to the sender as before. This requires a
+                      version of Synchronet with system.check_netmail_addr()
+                      (3.21 or newer).  For Synchronet work item #1587.
+                      Fix: Long addresses are no longer cut off at the address
+                      prompt for a private reply (requires Synchronet 3.20 or
+                      newer for addresses that don't fit on the line).
 1.98c    2026-12-19   Bug fixes reported by Accession:
                       UTF-8 messages are now word-wrapped by character rather
                       than by byte (line-drawing characters were mangled).
