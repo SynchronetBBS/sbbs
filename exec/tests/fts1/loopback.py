@@ -2823,6 +2823,27 @@ class MailerTest(unittest.TestCase):
             self.assertIn(b"Sysop\0Synchronet\0Undeliverable NetMail\0", packet)
             self.assertIn(b"Route withdrawn", packet)
 
+    def test_fts1_greeting_types(self):
+        # The caller uses a numeric node entry, the answerer a qualified
+        # entry. Neither side has queued a packet to use as its greeting.
+        caller = self.caller / "ctrl/sbbsecho.ini"
+        answer = self.answer / "ctrl/sbbsecho.ini"
+        caller.write_text("DefaultPacketType=2e\n" + caller.read_text() + "PacketType=2.2\n")
+        answer.write_text("DefaultPacketType=2.2\n" + answer.read_text().replace(
+            "[node:1:999/1]", "[node:1:999/1@fidonet]") + "PacketType=2\n")
+        (self.answer / "reply.bin").write_bytes(b"pickup")
+        (self.answer / "out/03e70001.flo").write_text("^../reply.bin\n")
+        self.exchange("fts1")
+        greeting = (self.answer / "secure/MAIL.PKT").read_bytes()
+        self.assertEqual(len(greeting), 60)
+        self.assertEqual(greeting[4:20], struct.pack("<HH8xHH", 0, 0, 2, 2))
+        self.assertEqual(greeting[38:54], b"fidonet\0fidonet\0")
+        reply = (self.caller / "secure/MAIL.PKT").read_bytes()
+        self.assertEqual(len(reply), 60)
+        self.assertEqual(reply[16:20], struct.pack("<HH", 0, 2))
+        self.assertEqual(reply[38:], bytes(22))
+        self.assertEqual((self.caller / "secure/reply.bin").read_bytes(), b"pickup")
+
     def test_fts1_type22(self):
         # The two peers share a numeric address. Bytes 2-3 and 6-7 of
         # "fidofood" also satisfy the Type-2+ capability word check.

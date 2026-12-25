@@ -79,6 +79,23 @@ if (typeof jsdoor_revision === "undefined") {
 	    fidoPacket.destDomain === "fidonet", "FIDO.Packet reads full and padded domains");
 }
 
+// Type-2e carries a point's net directly while Type-2+ uses AuxNet.
+["2e", "2+", "2.2"].forEach(function(type) {
+	var greeting = FTS1Legacy.buildPacket([], {packetType:type, origin:"1:2/3.7@fidofood",
+	    destination:"1:2/4.9@fidonet", packetPassword:"12345678"});
+	var parsed = FTS1Legacy.packetHeader(greeting, 1);
+	check(greeting.length === 60 && parsed.originPoint === 7 && parsed.destinationPoint === 9 &&
+	    parsed.originNet === 2 && parsed.password === "12345678", type + " greeting round trip");
+	check(FTS1Bytes.readU16le(greeting, 20) === (type === "2+" ? 0xffff : 2),
+	    type + " origin net encoding");
+	if (type === "2.2")
+		check(parsed.originDomain === "fidofood" && parsed.destinationDomain === "fidonet",
+		    "Type-2.2 encodes both domains");
+	else
+		check(FTS1Bytes.readU16le(greeting, 38) === (type === "2+" ? 2 : 0),
+		    type + " auxiliary net encoding");
+});
+
 var req = FTS1Legacy.encodeReq([{filename:"NODELIST.*", timestamp:1234},
     {filename:"FILE.ZIP"}]);
 var parsedReq = FTS1Legacy.parseReq(req);

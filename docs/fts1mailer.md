@@ -224,7 +224,22 @@ packet. A Type-2.2 (FSC-0045) header supplies the point and up to eight
 bytes of domain name. This lets two peers with identical numeric addresses
 use separate domain-qualified node entries. Type-2, Type-2+ and Type-2.2
 packets with no origin domain use the existing numeric lookup rules.
-The mailer sends queued packets unchanged and generates Type-2+ greetings.
+The mailer sends queued packets unchanged. When it generates an empty
+greeting, both the caller and the answering system use their own
+`PacketType` setting for the peer in `sbbsecho.ini`. The answering system
+only sends a return packet when it has traffic for pickup. It does not
+mirror the caller's packet type.
+
+Set `PacketType` to `2`, `2e`, `2+` or `2.2` in EchoCfg or the node section.
+For example, to send a domain-qualified greeting to a peer, use
+
+    [node:1:999/2@fidonet]
+    PacketType = 2.2
+
+Generated greetings use the root `DefaultPacketType` when the node has
+no setting, then the original Type-2+ format if neither is set. Type-2
+cannot represent points. Type-2.2 uses explicit address domains or the
+configured zone mappings. Each domain must fit in eight bytes.
 
 An explicit classic call sends the CR/space wakeup, waits for a sign-on
 and quiet line, then repeats TSYNC at two-second intervals until the peer

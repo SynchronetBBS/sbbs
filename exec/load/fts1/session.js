@@ -444,6 +444,8 @@ FTS1Session.prototype.classicSendDirection = function(files)
 	else {
 		empty = FTS1Legacy.buildPacket([], {
 			origin:this.config.mailer.addresses[0], destination:this.remoteAddress,
+			packetType:this.config.echo.get_packet_type(this.remoteAddress),
+			domainMap:FIDO.FTNDomains.domainMap,
 			packetPassword:this.packetPassword(), offsetSeconds:0
 		});
 		packet = {name:"MAIL.PKT", data:empty, timestamp:time()};

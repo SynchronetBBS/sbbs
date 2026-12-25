@@ -27,6 +27,7 @@ function SBBSEchoCfg (fname)
 
 	this.inb = [];
 	this.pktpass = {};
+	this.packet_type = {};
 	this.ticpass = {};
 	this.packer = {};
 	this.inbox = {};
@@ -48,6 +49,7 @@ function SBBSEchoCfg (fname)
 	if (this.secure_inbound !== null)
 		this.inb.push(this.secure_inbound);
 	this.outbound = ecfg.iniGetValue(null, "Outbound", "../fido/outbound");
+	this.default_packet_type = ecfg.iniGetValue(null, "DefaultPacketType", "").toLowerCase();
 	this.is_flo = ecfg.iniGetValue(null, "BinkleyStyleOutbound", true);
 	var policy = SBBSEchoCfg.policy_sections(ecfg);
 	function policyValue(key, fallback) {
@@ -63,7 +65,9 @@ function SBBSEchoCfg (fname)
 		if (zone) this.zone_periods[zone[1]] = policyValue(key, "");
 	}, this);
 	ecfg.iniGetSections('node:').forEach(function(section) {
-		this.pktpass[section.replace(/^node:/,'')] = ecfg.iniGetValue(section, 'PacketPwd', '');
+		var node = section.substr(5);
+		this.pktpass[node] = ecfg.iniGetValue(section, 'PacketPwd', '');
+		this.packet_type[node.toLowerCase()] = ecfg.iniGetValue(section, 'PacketType', '').toLowerCase();
 	}, this);
 	ecfg.iniGetSections('node:').forEach(function(section) {
 		this.ticpass[section.replace(/^node:/,'')] = ecfg.iniGetValue(section, 'TicFilePwd', '');
@@ -154,6 +158,16 @@ SBBSEchoCfg.prototype.get_ticpw = function(node)
 		return this.ticpass[node];
 	return undefined;
 };
+
+SBBSEchoCfg.prototype.get_packet_type = function(node)
+{
+	node = node.toLowerCase();
+	var type = this.packet_type[node];
+	if (type === undefined)
+		type = this.packet_type[node.split("@")[0]];
+	return type || this.default_packet_type;
+};
+
 SBBSEchoCfg.prototype.get_pw = function(node)
 {
 	var addr = fidoaddr.parse(node);

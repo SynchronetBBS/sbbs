@@ -394,12 +394,12 @@ var FTS1Legacy = {
 		    point:Number(match[4] || 0), domain:match[5] || ""};
 	},
 
-	fixedString:function(value, length)
+	fixedString:function(value, length, fullWidth)
 	{
 		var bytes = FTS1Bytes.utf8(value || "");
 		var output = [];
 		var i;
-		if (bytes.length >= length)
+		if (bytes.length > length || (!fullWidth && bytes.length === length))
 			throw new FTS1ConversionError("Legacy fixed string is too long");
 		for (i = 0; i < length; i++) output[i] = i < bytes.length ? bytes[i] : 0;
 		return output;
@@ -497,31 +497,49 @@ var FTS1Legacy = {
 	{
 		var origin = this.addressParts(context.origin);
 		var destination = this.addressParts(context.destination);
-		var date = new Date((context.created || time()) * 1000);
+		var type = context.packetType || "2+";
 		var header = [];
-		var fields = [origin.node, destination.node, date.getUTCFullYear(),
-		    date.getUTCMonth(), date.getUTCDate(), date.getUTCHours(),
-		    date.getUTCMinutes(), date.getUTCSeconds(), 0, 2,
-		    origin.point ? 0xffff : origin.net, destination.net];
-		var password;
+		var fields = [origin.node, destination.node];
 		var body = [];
 		var i;
 
+		if (type === "2.2") {
+			fields.push(origin.point, destination.point, 0, 0, 0, 0, 2);
+		}
+		else {
+			if (type !== "2" && type !== "2e" && type !== "2+")
+				throw new FTS1ConversionError("Unknown PacketType " + type);
+			if (type === "2" && (origin.point || destination.point))
+				throw new FTS1ConversionError("PacketType 2 cannot address points");
+			var date = new Date((context.created || time()) * 1000);
+			fields.push(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(),
+			    date.getUTCHours(), date.getUTCMinutes(), date.getUTCSeconds(), 0);
+		}
+		fields.push(2, type === "2+" && origin.point ? 0xffff : origin.net, destination.net);
 		for (i = 0; i < fields.length; i++)
 			header = FTS1Bytes.concat(header, FTS1Bytes.u16le(fields[i]));
 		header.push(0, 0);
-		password = FTS1Bytes.utf8(context.packetPassword || "");
-		if (password.length > 8)
-			throw new FTS1ConversionError("Packet password exceeds eight bytes");
-		while (password.length < 8) password.push(0);
-		header = FTS1Bytes.concat(header, password,
-		    FTS1Bytes.u16le(origin.zone), FTS1Bytes.u16le(destination.zone),
-		    FTS1Bytes.u16le(origin.point ? origin.net : 0), [0x00, 0x01, 0, 0],
-		    FTS1Bytes.u16le(1), FTS1Bytes.u16le(origin.zone),
-		    FTS1Bytes.u16le(destination.zone), FTS1Bytes.u16le(origin.point),
-		    FTS1Bytes.u16le(destination.point), [0, 0, 0, 0]);
+		header = FTS1Bytes.concat(header, this.fixedString(context.packetPassword, 8, true),
+		    FTS1Bytes.u16le(origin.zone), FTS1Bytes.u16le(destination.zone));
+		if (type === "2.2") {
+			var domains = context.domainMap || {};
+			header = FTS1Bytes.concat(header,
+			    this.fixedString(origin.domain || domains[origin.zone], 8, true),
+			    this.fixedString(destination.domain || domains[destination.zone], 8, true));
+		}
+		else if (type !== "2") {
+			// SBBSecho writes AuxNet for explicit Type-2+. Leave the
+			// original unconfigured non-point greeting unchanged.
+			var auxNet = type === "2+" && (origin.point || context.packetType) ? origin.net : 0;
+			header = FTS1Bytes.concat(header, FTS1Bytes.u16le(auxNet), [0, 1, 0, 0],
+			    FTS1Bytes.u16le(1), FTS1Bytes.u16le(origin.zone),
+			    FTS1Bytes.u16le(destination.zone), FTS1Bytes.u16le(origin.point),
+			    FTS1Bytes.u16le(destination.point));
+		}
+		// Unused Type-2 fields and the product-specific tail are zero.
+		header = FTS1Bytes.concat(header, this.fixedString("", type === "2" ? 20 : 4));
 		if (header.length !== 58)
-			throw new FTS1ConversionError("Internal Type-2+ header size error");
+			throw new FTS1ConversionError("Internal packet header size error");
 		body.push(header);
 		for (i = 0; i < items.length; i++)
 			body.push(this.buildPackedMessage(items[i], context));
