@@ -329,8 +329,16 @@ override each per node. Existing
 and queue behavior. Enable `HonorNodeList` alone to apply the calling and
 hold rules while keeping BinkP as the only transport. Either fallback
 setting also activates those rules. Set all three false to opt a link out.
-Every fallback requires a matching nodelist entry. Links requiring TLS or
-encrypted BinkP sessions cannot use these alternatives.
+Every fallback requires a matching nodelist entry.
+
+`BinkpTLS` and `BinkpAllowPlainText` apply only to BinkP sessions.
+For example, set `BinkpAllowPlainText = false` and `IMIFallback = true`
+on a link to require encrypted BinkP and allow BinkIT to send email when
+BinkP is unreachable. The email route uses the mail server's SMTP settings.
+
+If you enable fallback in `[BinkP]`, those defaults also apply to nodes
+that require BinkP encryption. To keep a particular link BinkP-only, set
+both `FTS1Fallback = false` and `IMIFallback = false` in its node section.
 
 With fallback enabled BinkIT checks the exact address, including point
 and domain. It tries BinkP first when advertised or configured.
@@ -350,9 +358,11 @@ connection attempts fail, BinkIT tries these alternatives in order.
 For example, `INA:mail.example.org,IBN,IFC:60000,ITN` selects raw port 60000
 before Telnet port 23. A protocol flag can also specify its own host and
 port. Generic IP flags and VMODEM (`IVM`) do not select a raw socket.
-BinkIT stops redialing once a mailer session starts, including on rejection
-or interrupted transfers. It keeps the BSO lock across attempts, includes
-the link's outbox, and reports the resulting call in `data/binkstats.ini`.
+BinkIT stops trying other routes once the BinkP TCP connection succeeds
+or a classic mailer session starts. A TLS negotiation failure, authentication
+rejection or interrupted transfer leaves undelivered mail queued. BinkIT
+keeps the BSO lock across attempts, includes the link's outbox, and reports
+the resulting call in `data/binkstats.ini`.
 
 ### Outbound Internet mail
 
@@ -443,9 +453,8 @@ with `Status=Hold` also keeps its filebox for pickup and skips automatic polls.
 
 ### Credentials and spool
 
-FTS sessions transmit passwords in clear text. BinkIT skips fallback for
-links requiring TLS or encrypted transfers. For a password-protected peer,
-prefer a separate `Password` in its `ctrl/fts1.ini` node section. This also
+Classic FTS sessions transmit passwords in clear text. For a protected
+peer, prefer a separate `Password` in its `ctrl/fts1.ini` node section. This also
 lets you select `Protocol` and `AllowFreq`. Classic send-first operation
 requires explicit `Protocol=fts1`. BinkIT always uses its own sorted SCFG
 addresses and SBBSecho spool paths, and takes fallback endpoints from the

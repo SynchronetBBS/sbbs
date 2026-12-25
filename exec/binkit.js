@@ -729,11 +729,10 @@ function callout(addr, scfg, locks, bicfg)
 		log(LOG_INFO, "Deferring " + remote + " which requires a listed local address");
 		return;
 	}
-	// A successful lookup and explicit permission are required for every
-	// alternative. Never downgrade a link requiring encrypted delivery.
+	// TLS and CRYPT apply to BinkP sessions. Each alternative requires
+	// a matching nodelist entry and its own permission.
 	var policy = link || bicfg;
-	var fallback = entry && (!link || (!tls && link.nocrypt)) &&
-	    (policy.fts1 || (policy.imi && fts1ImiAddress(entry)));
+	var fallback = entry && (policy.fts1 || (policy.imi && fts1ImiAddress(entry)));
 	var endpoints = entry ? fts1BinkpRoutes(entry, host, port) : [{host:host, port:port}];
 	if (!endpoints.length) {
 		if (!fallback) {

@@ -294,7 +294,7 @@ class MailerTest(unittest.TestCase):
         names.chmod(0o600)
         mailproc = ctrl / "mailproc.ini"
         mailproc.write_text("[MailAuth]\nCommand=mailauth.js\n[ListServer]\nTo=listserver, listserv\n")
-        self.nodelist("CM,IMI:ftn@example.net", opt_in=False)
+        self.nodelist("CM,IMI:ftn@example.net", "BinkpAllowPlainText=false", opt_in=False)
         choices = ("n", "n", "n", "n", "n", "RE", "y", "y", "y", "y",
                    "invalid", "local@example.org", "MYBUNDLE")
         before = {p:p.read_bytes() for p in ctrl.glob("*.ini")}
@@ -314,7 +314,7 @@ class MailerTest(unittest.TestCase):
         stage.unlink()
         result = self.mailer_setup(*choices, "y")
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertIn("IMI fallback on", result.stdout)
+        self.assertIn("FTS fallback on, IMI fallback on", result.stdout)
         self.assertIn("Suggested flags\nIMI:local@example.org", result.stdout)
         self.assertEqual(names.read_bytes(), b"local\r\n" + original)
         self.assertEqual(names.stat().st_mode & 0o777, 0o600)
@@ -323,7 +323,8 @@ class MailerTest(unittest.TestCase):
         for value in ("[BinkIT-IMI]", "Command=binkit-imi.js %r", "To=local@example.org", "PassThru=false"):
             self.assertIn(value, mailproc.read_text())
         echo = (ctrl / "sbbsecho.ini").read_text()
-        for value in ("IMIAddress=local@example.org", "HonorNodeList=true", "FTS1Fallback=true",
+        for value in ("BinkpAllowPlainText=false", "IMIAddress=local@example.org",
+                      "HonorNodeList=true", "FTS1Fallback=true",
                       "IMIFallback=true", "IMISubject=MYBUNDLE"):
             self.assertIn(value, echo)
         self.assertNotIn("FTS1Modem", echo)
@@ -344,7 +345,7 @@ class MailerTest(unittest.TestCase):
         for entry in ("[Other]\nTo=other, local", "[BinkIT-IMI]\nCommand=custom.js"):
             mailproc.write_text(entry + "\n")
             before = (ctrl / "sbbsecho.ini").read_bytes()
-            result = self.mailer_setup("n", "n", "n", "n", "e", "n", "y", "local@example.org", "y")
+            result = self.mailer_setup("n", "n", "n", "n", "n", "e", "n", "n", "y", "local@example.org", "y")
             self.assertNotEqual(result.returncode, 0, result.stdout)
             self.assertIn("mailproc.ini", result.stdout)
             self.assertEqual(mailproc.read_text(), entry + "\n")
@@ -1225,7 +1226,7 @@ class MailerTest(unittest.TestCase):
             refused.bind(("127.0.0.1", 0))
             port = refused.getsockname()[1]
             self.nodelist(f"CM,IBN:{port},IFC:{port},ITN:{telnet.getsockname()[1]},IMI,IEM:ftn@example.net",
-                          "FTS1Modem=true\nIMISubject=FIDO\n[BinkP]\nIMIFallback=true\n"
+                          "BinkpTLS=true\nFTS1Modem=true\nIMISubject=FIDO\n[BinkP]\nIMIFallback=true\n"
                           "FTS1Fallback=true\nIMIAddress=local@example.org",
                           phone="1-555-010-0000", opt_in=False)
             with subprocess.Popen([JSEXEC, "-L6", "binkit.js", "-l", "1:999/2"],
@@ -1245,6 +1246,61 @@ class MailerTest(unittest.TestCase):
         self.assertEqual(header["to_net_addr"], "ftn@example.net")
         self.assertEqual(header["subject"], "FIDO")
 
+    def test_imi_binkp_encryption(self):
+        # An unreachable BinkP endpoint permits EmailPKT, without ever
+        # sending the BinkP session password or trying plaintext BinkP.
+        ctrl = self.caller / "ctrl"
+        ini = ctrl / "sbbsecho.ini"
+        base = ini.read_text()
+        packet = self.caller / "out/03e70002.out"
+        with socket.socket() as refused:
+            refused.bind(("127.0.0.1", 0))
+            port = refused.getsockname()[1]
+            for count, setting in enumerate(("BinkpTLS=true", "BinkpAllowPlainText=false"), 1):
+                with self.subTest(setting=setting):
+                    ini.write_text(base)
+                    packet.write_bytes(setting.encode())
+                    self.nodelist(f"IBN:{port},IMI:ftn@example.net",
+                                  f"{setting}\nSessionPwd=private\nIMIFallback=true\n"
+                                  "[BinkP]\nIMIAddress=local@example.org", opt_in=False)
+                    result = self.run_js(self.caller, "binkit.js", "-l", "1:999/2")
+                    self.assertEqual(result.returncode, 0, result.stdout)
+                    self.assertEqual(result.stdout.count(f"Connection to 127.0.0.1:{port} failed"), 1, result.stdout)
+                    self.assertFalse(packet.exists(), result.stdout)
+                    queued = self.queued_imi()
+                    self.assertEqual(len(queued), count)
+                    self.assertEqual(queued[-1][0]["to_net_addr"], "ftn@example.net")
+                    self.assertNotIn("private", str(queued[-1]))
+
+    def test_binkit_tls_disconnect(self):
+        # TCP succeeded. Losing the peer during TLS negotiation must not
+        # redirect the packet to email or retry BinkP in plaintext.
+        packet = self.caller / "out/03e70002.out"
+        packet.write_bytes(b"queued")
+        with socket.socket() as primary:
+            primary.bind(("127.0.0.1", 0))
+            primary.listen()
+            primary.settimeout(5)
+            self.nodelist(f"IBN:{primary.getsockname()[1]},IMI:ftn@example.net",
+                          "BinkpTLS=true\nIMIFallback=true\n[BinkP]\nIMIAddress=local@example.org",
+                          opt_in=False)
+            with subprocess.Popen([JSEXEC, "binkit.js", "-l", "1:999/2"],
+                                  **self.runtime(self.caller)) as client:
+                try:
+                    with primary.accept()[0] as peer:
+                        peer.settimeout(5)
+                        self.assertEqual(peer.recv(1), b"\x16")  # TLS handshake
+                    output = client.communicate(timeout=5)[0]
+                finally:
+                    if client.poll() is None:
+                        client.kill()
+                        client.communicate()
+                self.assertEqual(client.returncode, 0, output)
+            self.assertFalse(select.select([primary], [], [], 0)[0])
+        self.assertEqual(packet.read_bytes(), b"queued")
+        self.assertFalse(packet.with_suffix(".bsy").exists())
+        self.assertFalse((self.caller / "data/mail.shd").exists())
+
     def test_imi_opt_in(self):
         packet = self.caller / "out/03e70002.out"
         packet.write_bytes(b"queued")
@@ -1253,13 +1309,13 @@ class MailerTest(unittest.TestCase):
         base = ini.read_text()
         with socket.socket() as refused:
             refused.bind(("127.0.0.1", 0))
-            for case in ("default", "link-disabled", "missing", "other-node", "iem", "tls",
-                         "encrypted", "hold", "private", "malformed", "queue-error"):
+            for case in ("default", "link-disabled", "missing", "other-node", "iem",
+                         "hold", "private", "malformed", "queue-error"):
                 with self.subTest(case=case):
                     ini.write_text(base)
                     settings = f"BinkpHost=127.0.0.1\nBinkpPort={refused.getsockname()[1]}\n"
-                    settings += {"link-disabled":"IMIFallback=false\n", "tls":"BinkpTLS=true\n",
-                                 "encrypted":"BinkpAllowPlainText=false\n"}.get(case, "")
+                    if case == "link-disabled":
+                        settings += "IMIFallback=false\n"
                     settings += "[BinkP]\nIMIAddress=local@example.org\nFTS1Fallback=true"
                     if case != "default":
                         settings += "\nIMIFallback=true"
@@ -1293,7 +1349,8 @@ class MailerTest(unittest.TestCase):
         def call(port):
             with socket.socket() as refused:
                 refused.bind(("127.0.0.1", 0))
-                self.nodelist(f"ITN:{port},IFC:{refused.getsockname()[1]}", "SessionPwd=other")
+                self.nodelist(f"ITN:{port},IFC:{refused.getsockname()[1]}",
+                              "BinkpAllowPlainText=false\nSessionPwd=other")
                 (self.caller / "ctrl/fts1.ini").write_text(
                     "[node:1:999/2]\nPassword=00123\nProtocol=fts1\nAllowFreq=false\n")
                 result = self.run_js(self.caller, "binkit.js", "-l", "1:999/2")
@@ -2379,7 +2436,7 @@ class MailerTest(unittest.TestCase):
             trap.listen()
             trap.settimeout(.1)
             self.nodelist(f"IBN:{refused.getsockname()[1]},IFC:{trap.getsockname()[1]}",
-                          "SessionPwd=private")
+                          "BinkpAllowPlainText=false\nSessionPwd=private")
             result = self.run_js(self.caller, "binkit.js", "-l", "1:999/2")
             self.assertIn("separate FTS1 password", result.stdout)
             self.assertFalse(packet.with_suffix(".bsy").exists())

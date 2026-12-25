@@ -219,7 +219,7 @@ function reserveName(name)
 	print("Reserved " + name + " in " + file.name);
 }
 
-function configureImi(echo, link, encrypted, files, notes)
+function configureImi(echo, link, files, notes)
 {
 	require("fts1/routes.js", "fts1Mailbox");
 	print("IMI uses Synchronet SMTP and one MIME attachment per message.");
@@ -231,8 +231,8 @@ function configureImi(echo, link, encrypted, files, notes)
 		byDefault = true;
 		echo.set("BinkP", "IMIFallback", true);
 	}
-	var send = !encrypted && echo.get(link, "IMIFallback", byDefault);
-	if (!encrypted && !send && ask("Enable IMI delivery for " + link)) {
+	var send = echo.get(link, "IMIFallback", byDefault);
+	if (!send && ask("Enable IMI delivery for " + link)) {
 		send = true;
 		echo.set(link, "IMIFallback", true);
 	}
@@ -665,16 +665,15 @@ function configure(zone, address, local, sysop, network)
 			echo.set(link, "HonorNodeList", true);
 			honor = true;
 		}
-		var encrypted = echo.get(link, "BinkpTLS", false) || !echo.get(link, "BinkpAllowPlainText", true);
-		if (list && encrypted)
-			print("This link requires encryption. BinkIT will skip plaintext fallback.");
-		if (list && !encrypted && !fallback && ask("Enable Internet FTS fallback and nodelist checks for " + address)) {
+		if (list)
+			print("BinkP encryption settings apply only to BinkP. Choose each fallback separately.");
+		if (list && !fallback && ask("Enable Internet FTS fallback and nodelist checks for " + address)) {
 			fallback = true;
 			echo.set(link, "FTS1Fallback", true);
 		}
 
 		var raw = ask("Configure the incoming raw TCP / ifcico service");
-		if (raw || (list && fallback && !encrypted)) {
+		if (raw || (list && fallback)) {
 			print("FTS session passwords travel in clear text. Agree on a separate password with your hub.");
 			if (!password && ask("Set a separate FTS session password for " + address)) {
 				password = input("FTS password (1-8 printable characters without spaces)", "",
@@ -702,7 +701,7 @@ function configure(zone, address, local, sysop, network)
 				services.set(service, "Enabled", listening);
 			}
 		}
-		if (list && fallback && !encrypted)
+		if (list && fallback)
 			configureModem(fts, echo, link, address);
 
 		print("Optional steps (combine letters, or press Enter to skip)");
@@ -719,7 +718,7 @@ function configure(zone, address, local, sysop, network)
 		}).toUpperCase();
 		if (steps === "NONE") steps = "";
 		if (steps.indexOf("R") >= 0) configureRouting(echo);
-		if (steps.indexOf("E") >= 0) configureImi(echo, link, encrypted, files, reminders);
+		if (steps.indexOf("E") >= 0) configureImi(echo, link, files, reminders);
 
 		if (steps.indexOf("P") >= 0) configurePolicy(echo, tick, fidonet);
 		if (steps.indexOf("T") >= 0) configureTolls(fts, echo, reminders);
@@ -745,8 +744,8 @@ function configure(zone, address, local, sysop, network)
 		"Calling checks, IFC, ITN, IMI and modem fallback require an up-to-date nodelist for each FTN.",
 		"Confirm the update feed and review failed deliveries and routing agreements.",
 		"Hub " + address + " nodelist checks " + (honor || fallback || imi ? "on" : "off")
-			+ ", FTS fallback " + (fallback && !encrypted && list ? "on" : "off")
-			+ ", IMI fallback " + (imi && !encrypted && list ? "on" : "off"),
+			+ ", FTS fallback " + (fallback && list ? "on" : "off")
+			+ ", IMI fallback " + (imi && list ? "on" : "off"),
 		"System-wide mail-only UTC periods " + (hours || "not configured"),
 		"Raw FTS service " + (listening ? "enabled on TCP " + port : "disabled")
 			+ ", unknown delivery " + (unlisted ? "allowed" : "disabled"),

@@ -1266,6 +1266,11 @@
 
 ## BinkIT
 
+- BinkP encryption settings now apply only to BinkP. If you enabled
+  `FTS1Fallback` or `IMIFallback` in `[BinkP]`, links requiring TLS or
+  BinkP encryption now inherit those defaults too. Set both options to
+  `false` in a node's section to keep it BinkP-only. See
+  [BinkIT outbound fallback](fts1mailer.md#binkit-outbound-fallback).
 - `data/binkstats.ini` no longer logs successful binkp/1.1 callouts
   (and inbound sessions) as failures — a closing-handshake quirk
   caused most sessions with binkp/1.1 peers (Synchronet, binkd) to
