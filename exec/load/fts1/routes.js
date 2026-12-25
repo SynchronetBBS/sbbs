@@ -1,4 +1,18 @@
 /* FidoNet nodelist operating conditions, mail periods and transport flags. */
+// FTS-5000 section 5.3. Identify a parent for review only. The list
+// cannot tell us whether the sysop has a routing agreement with it.
+function fts1MailParent(list, entry)
+{
+	if (entry.down || !(entry.private || entry.hold)) return null;
+	var hub = list.entries[entry.hub];
+	if (hub && hub.keyword === "Hub" && hub.addr !== entry.addr) return hub;
+	var host = list.entries[entry.addr.replace(/\/\d+/, "/0")];
+	if (!host || host.addr === entry.addr) return null;
+	if (host.keyword === "Host" || (entry.hold &&
+	    (host.keyword === "Region" || host.keyword === "Zone"))) return host;
+	return null;
+}
+
 // Dedicated periods apply even to continuously available systems.
 function fts1MailPeriod(entry, now, cfg)
 {

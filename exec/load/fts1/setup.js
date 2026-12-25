@@ -589,6 +589,42 @@ function listStatus(path, limit)
 	} finally { file.close(); }
 }
 
+function reviewLink(echo, link, path, network, address, reminders)
+{
+	if (!path || !file_exists(path)) return;
+	require("fido.js", "FIDO");
+	require("fts1/routes.js", "fts1MailParent");
+	var list;
+	try {
+		list = FIDO.parse_nodelist(path, false, network, true);
+	} catch (error) {
+		print("Cannot check hub flags in " + path + ". " + error);
+		return;
+	}
+	var entry = list.entries[address + "@" + network];
+	if (!entry) return;
+	function warn(message) {
+		print(message);
+		reminders.push(message);
+	}
+	if (entry.down) warn(address + " is Down. Do not send or route mail to it.");
+	else if (entry.private || entry.hold) {
+		var parent = fts1MailParent(list, entry);
+		warn(address + " is " + entry.keyword + ". " + (parent ?
+			"Check routing agreements with " + parent.keyword + " " + parent.addr + "." :
+			"Check routing agreements before sending NetMail."));
+	}
+	if (entry.flags.MN !== true) return;
+	print(address + " lists MN. Compressed mail will not be processed automatically.");
+	var archive = echo.get(link, "Archive", "");
+	if (archive && archive.toLowerCase() !== "none") {
+		if (ask("Change Archive=" + archive + " to Archive=None for " + address))
+			echo.set(link, "Archive", "None");
+		else
+			warn("Review Archive=" + archive + " with " + address + " (MN).");
+	}
+}
+
 function configure(zone, address, local, sysop, network)
 {
 	network = network || "fidonet";
@@ -659,6 +695,7 @@ function configure(zone, address, local, sysop, network)
 			configureUpdates(tick, events, address, dirs, zone, network, directory);
 		}
 		print(listStatus(list, echo.get(null, "NodeListMaxDays", 14)).text);
+		reviewLink(echo, link, list, network, address, reminders);
 		if (list) print("Install the latest full list and keep it updated before using these routes.");
 
 		if (fidonet || hours) print("MailOnlyUTC limits all BinkIT and FTS mail sessions on this system to netmail.");

@@ -13,14 +13,15 @@ var out = {};
 for(var i in nodelist.entries) {
 	var entry = nodelist.entries[i];
 
-	if(entry.private)
-		continue;
-	if(entry.down)
+	if(entry.private || entry.down || entry.hold)
 		continue;
 	if(!entry.flags) {
 		log("No flags for " + entry.name);
 		continue;
 	}
+	// MO excludes human callers. Filter before deduplicating shared hosts.
+	if(entry.flags.MO === true)
+		continue;
 	var inet_address = entry.flags.INA;
 	if(typeof inet_address != "string")
 		inet_address = entry.flags.ITN;
@@ -43,7 +44,7 @@ if(!lst.open("w")) {
 	exit(1);
 }
 
-lst.writeln("; Exported " + nodelist.entries.length + " from " + file_getname(nodelist_filename) + " on " + new Date().toString());
+lst.writeln("; Exported " + Object.keys(out).length + " from " + file_getname(nodelist_filename) + " on " + new Date().toString());
 lst.writeln();
 var exported = 0;
 for(var i in out) {

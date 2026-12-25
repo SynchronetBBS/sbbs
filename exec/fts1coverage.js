@@ -2,6 +2,7 @@
 // jsexec fts1coverage.js /path/to/NODELIST.### [ISO UTC timestamp]
 "use strict";
 load("fido.js");
+load("ftn_request.js");
 load("fts1/routes.js");
 
 var now = argv[1] ? new Date(argv[1]) : new Date();
@@ -13,7 +14,10 @@ var result = {
 	edition:list.date, asOf:now.toISOString(), addresses:addresses.length,
 	private:0, down:0, hold:0, candidates:0, primary:{}, gaps:{},
 	binkpNeedsDNS:0, binkpDNSOnly:0, listedCallerOnly:0,
-	openInternet:0, openModem:0, outsideHours:0
+	openInternet:0, openModem:0, outsideHours:0,
+	fileRequests:{bark:0, barkUpdate:0, wazoo:0, wazooUpdate:0},
+	flags:{MO:0, MN:0, PING:0, TRACE:0, ENC:0},
+	mailParents:{private:{}, hold:{}}
 };
 
 function count(group, key)
@@ -23,9 +27,21 @@ function count(group, key)
 
 addresses.forEach(function(addr) {
 	var entry = list.entries[addr], flags = entry.flags;
-	if (entry.private) { result.private++; return; }
+	var requests = FTNRequest.capabilities(flags);
+	Object.keys(requests).forEach(function(key) {
+		if (requests[key]) result.fileRequests[key]++;
+	});
+	Object.keys(result.flags).forEach(function(key) {
+		if (flags[key] === true) result.flags[key]++;
+	});
 	if (entry.down) { result.down++; return; }
-	if (entry.hold) { result.hold++; return; }
+	if (entry.private || entry.hold) {
+		var status = entry.private ? "private" : "hold";
+		var parent = fts1MailParent(list, entry);
+		result[status]++;
+		count(result.mailParents[status], parent ? parent.keyword : "unknown");
+		return;
+	}
 	result.candidates++;
 	var endpoints = fts1BinkpRoutes(entry);
 	var binkp = endpoints.length > 0;

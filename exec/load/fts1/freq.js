@@ -1,5 +1,7 @@
 /* Bark/WaZOO request normalization and pluggable request providers. */
 
+if (typeof FTNRequest === "undefined") load("ftn_request.js");
+
 function FTS1FreqError(message)
 {
 	this.name = "FTS1FreqError";
@@ -18,15 +20,13 @@ var FTS1Bark = {
 
 	encode:function(request)
 	{
+		if (!FTNRequest.canBark(request))
+			throw new FTS1FreqError("Request cannot be represented by Bark");
 		var body = FTS1Bytes.array(request.filename + " " +
 		    (request.timestamp || 0) + (request.password ? " " +
 		    request.password : ""));
 		var crc = FTS1Bytes.crc16Xmodem(body);
 
-		if (!/^[!-~]{1,12}$/.test(request.filename) ||
-		    (request.password && !/^[!-~]{1,8}$/.test(request.password)) ||
-		    !/^\d{1,11}$/.test(String(request.timestamp || 0)) || /[ \0\r\n\\\/]/.test(request.filename))
-			throw new FTS1FreqError("Request cannot be represented by Bark");
 		return FTS1Bytes.concat([this.ACK], body,
 		    [this.ETX, crc & 0xff, (crc >>> 8) & 0xff]);
 	},
@@ -77,41 +77,25 @@ FTS1FreqitProvider.prototype.resolve = function(requests)
 	var files = [];
 	var total = 0;
 	var self = this;
-	var request;
-	var magic;
-	var i;
-
-	FREQIT.reset();
-	FREQIT.add_file = function(filename)
+	// BinkIT may use its own add_file callback again after a fallback.
+	var provider = Object.create(FREQIT);
+	provider.reset();
+	provider.add_file = function(filename)
 	{
-		var file;
-		if (!filename || FREQIT.added[filename] !== undefined ||
-		    files.length >= self.maximumFiles)
+		if (!filename || this.added[filename] !== undefined ||
+		    files.length >= self.config.maxfiles)
 			return;
-		file = new File(filename);
+		var file = new File(filename);
 		if (!file.exists || total + file.length > self.maximumBytes)
 			return;
 		total += file.length;
 		files.push({path:filename, name:file_getname(filename), size:file.length,
 		    timestamp:file.date});
-		FREQIT.added[filename] = true;
-		FREQIT.files++;
+		this.added[filename] = true;
+		this.files++;
 	};
-	for (i = 0; i < requests.length; i++) {
-		request = requests[i];
-		for (magic in this.config.magic) {
-			if (this.config.magic.hasOwnProperty(magic) &&
-			    magic === request.filename.toLowerCase()) {
-				FREQIT.handle_magic(this.config.magic[magic], null, this.protected,
-				    request.password, this.config);
-				request = null;
-				break;
-			}
-		}
-		if (request)
-			FREQIT.handle_regular(request.filename, null, this.protected,
-			    request.password, this.config);
-	}
+	for (var i = 0; i < requests.length; i++)
+		provider.handle_request(requests[i], null, this.protected, this.config);
 	return files;
 	};
 
@@ -143,8 +127,7 @@ FTS1SrifProvider.prototype.resolve = function(requests)
 	file = new File(requestName);
 	if (!file.open("w")) throw new FTS1FreqError("Unable to create SRIF request");
 	for (i = 0; i < requests.length; i++)
-		file.writeln(requests[i].filename + (requests[i].password ? " !" +
-		    requests[i].password : ""));
+		file.writeln(FTNRequest.format(requests[i]));
 	file.close();
 	file = new File(responseName); file.open("w"); file.close();
 	file = new File(srifName);
@@ -159,7 +142,9 @@ FTS1SrifProvider.prototype.resolve = function(requests)
 	file.writeln("SystemStatus LISTED");
 	file.close();
 	try {
-		if (system.exec(this.command + " " + quote_path(srifName)) !== 0)
+		var argument = system.platform === "Win32" ? '"' + srifName + '"' :
+		    "'" + srifName.replace(/'/g, "'\\''") + "'";
+		if (system.exec(this.command + " " + argument) !== 0)
 			throw new FTS1FreqError("SRIF processor failed");
 		file = new File(responseName);
 		if (!file.open("r")) throw new FTS1FreqError("Unable to read SRIF response");

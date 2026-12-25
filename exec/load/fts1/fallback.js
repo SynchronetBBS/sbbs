@@ -34,6 +34,7 @@ function fts1Callout(bp, entry)
 	}
 
 	var backend = new FTS1BsoBackend(config, data.binkit_locks, link.hold ? null : link.outbox);
+	backend.nodelistEntry = entry;
 	function allowed() {
 		return !config.echo.mail_only() || config.echo.has_netmail(backend.prefix(addr));
 	}

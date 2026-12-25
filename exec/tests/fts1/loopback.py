@@ -144,6 +144,23 @@ class MailerTest(unittest.TestCase):
             [JSEXEC, "init-fidonet.js", "-mailer", link],
             input="\n".join(answers) + "\n", timeout=15, **self.runtime(self.caller))
 
+    def test_wizard_uncompressed(self):
+        self.nodelist("MN", "Archive=ZIP", opt_in=False)
+        ctrl = self.caller / "ctrl"
+        echo = ctrl / "sbbsecho.ini"
+        nodes = ctrl / "nodes"
+        nodes.write_text(nodes.read_text().replace(",2,Test", "Pvt,2,Test"))
+        before = echo.read_bytes()
+        for change, save in (("n", "y"), ("y", "n"), ("y", "y")):
+            result = self.wizard("n", change, "n", "n", "n", "n", "", save)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertIn("lists MN", result.stdout)
+            self.assertIn("Host 1:999/0@fidonet", result.stdout)
+            if change == save == "y":
+                self.assertEqual(echo.read_bytes(), before.replace(b"Archive=ZIP", b"Archive=None"))
+            else:
+                self.assertEqual(echo.read_bytes(), before)
+
     def test_wizard_othernet(self):
         ctrl = self.caller / "ctrl"
         (ctrl / "msgs.ini").write_text("[FidoNet]\naddr_list=1:999/1,885:123/4\n")
@@ -729,10 +746,27 @@ class MailerTest(unittest.TestCase):
                 self.assertNotEqual(base, expected.split(b"\r\n", 1)[0])
                 self.assertEqual(target.read_bytes(), expected, result.stdout)
 
+    def test_syncterm_export(self):
+        ctrl = self.caller / "ctrl"
+        nodes = ctrl / "nodes"
+        nodes.write_text(
+            "Zone,1,Test,City,Op,-Unpublished-,300,CM\n"
+            "Host,999,Host,City,Op,-Unpublished-,300,CM\n\n"
+            ",1,Public,City,Op,-Unpublished-,300,INA:example.org,ITN:2323,MN\n"
+            ",2,Mailer,City,Op,-Unpublished-,300,INA:example.org,ITN,MO\n"
+            ",3,Other,City,Op,-Unpublished-,300,INA:other.org,ITN,UMO\n"
+            "Hold,4,Hold,City,Op,-Unpublished-,300,INA:held.org,ITN\n")
+        result = self.run_js(self.caller, "fido-nodelist-syncterm.js", "nodes", "sync.lst")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        exported = (ctrl / "sync.lst").read_text()
+        self.assertEqual(exported.count("Address="), 1)
+        self.assertIn("[Public]", exported)
+        self.assertIn("Port=2323", exported)
+
     def test_coverage(self):
         nodes = self.caller / "ctrl/nodes"
         nodes.write_text(
-            "Zone,1,Test,City,Op,-Unpublished-,300,CM,INA:example.org,IBN\n"
+            "Zone,1,Test,City,Op,-Unpublished-,300,CM,INA:example.org,IBN,XA,MN,PING\n"
             ",2,Test,City,Op,-Unpublished-,300,IMI:sysop@example.org\n"
             ",3,Test,City,Op,1-555-010-0000,9600,V34\n"
             ",4,Test,City,Op,-Unpublished-,300,IBN\n"
@@ -746,6 +780,10 @@ class MailerTest(unittest.TestCase):
         self.assertEqual(audit["primary"], {"IBN": 1, "IMI": 1, "modem": 1})
         self.assertEqual(audit["gaps"], {"IBN via DNS": 1})
         self.assertEqual(audit["outsideHours"], 2)
+        self.assertEqual(audit["mailParents"], {"private": {"unknown": 1}, "hold": {"Zone": 1}})
+        self.assertEqual(audit["fileRequests"], {"bark": 1, "barkUpdate": 1, "wazoo": 1, "wazooUpdate": 1})
+        self.assertEqual(audit["flags"]["MN"], 1)
+        self.assertEqual(audit["flags"]["PING"], 1)
 
     def test_nodelist_dns_address(self):
         self.nodelist("IBN")
@@ -771,13 +809,13 @@ class MailerTest(unittest.TestCase):
             f",2,Test,City,Operator,{phone},9600,CM,INA:127.0.0.1,{flags}\n")
 
     def exchange(self, protocol="auto", password="00123", success=True, unknown=False,
-                 binkit=None, extra_peer=""):
+                 binkit=None, extra_peer="", allow_freq=False):
         ctrl = self.answer / "ctrl"
         config = "[Mailer]\nTimeout=5\n"
         if unknown:
             peer = "AllowUnknown=true\n"
         else:
-            peer = "[node:1:999/1@fidonet]\nPassword=00123\nAllowFreq=false\n"
+            peer = f"[node:1:999/1@fidonet]\nPassword=00123\nAllowFreq={str(allow_freq).lower()}\n"
         (ctrl / "fts1.ini").write_text(config + peer + extra_peer)
         ready = ctrl / "ready"
         ready.unlink(missing_ok=True)
@@ -2337,6 +2375,103 @@ class MailerTest(unittest.TestCase):
         self.assertEqual(received.read_bytes(), payload)
         pickup, = (self.caller / "secure").glob("*.pkt")
         self.assertEqual(pickup.read_bytes(), payload[::-1])
+
+    def test_binkit_request_capabilities(self):
+        (self.answer / "ctrl/accept.js").write_text(LISTENER.replace("fts1mailer.js", "binkit.js"))
+        with (self.answer / "ctrl/sbbsecho.ini").open("a") as f:
+            f.write("SessionPwd=shared\n")
+        ini = self.caller / "ctrl/sbbsecho.ini"
+        base = ini.read_text()
+        req = self.caller / "out/03e70002.req"
+        actions = b"ORDINARY.ZIP\rUPDATE.* !PASS -123\r"
+        req.write_bytes(actions)
+        for flag in ("XW", "XX"):
+            def call(port):
+                ini.write_text(base)
+                self.nodelist(f"IBN:{port},{flag}", "SessionPwd=shared")
+                return self.run_js(self.caller, "binkit.js", "-l", "1:999/2")
+
+            self.exchange(binkit=call)
+            if flag == "XW":
+                self.assertEqual(req.read_bytes(), actions)
+            else:
+                self.assertFalse(req.exists())
+
+    def test_fallback_request_capabilities(self):
+        # Both the nodelist and the live EMSI session must permit the request.
+        ini = self.caller / "ctrl/sbbsecho.ini"
+        base = ini.read_text()
+        req = self.caller / "out/03e70002.req"
+        actions = b"TEST.ZIP +123\r"
+        req.write_bytes(actions)
+        for flag, allow in (("XW", True), ("XA", False), ("XX", True)):
+            def call(port):
+                ini.write_text(base)
+                self.nodelist(f"IFC:{port},{flag}", "SessionPwd=00123\nBinkpAllowPlainAuth=true")
+                return self.run_js(self.caller, "binkit.js", "-l", "1:999/2")
+
+            self.exchange(binkit=call, allow_freq=allow)
+            if allow and flag == "XX":
+                self.assertFalse(req.exists())
+            else:
+                self.assertEqual(req.read_bytes(), actions)
+
+    @unittest.skipUnless(os.name == "posix", "uses a local shell SRIF processor")
+    def test_srif_updates(self):
+        ctrl = self.caller / "ctrl"
+        (ctrl / "capture.sh").write_text(
+            'set -eu\n'
+            'list=$(sed -n "s/^RequestList //p" "$1" | tr -d "\\r")\n'
+            'cp "$list" received.req\n')
+        result = self.run_js(self.caller, "-r", r"""
+            load("fts1/mailer.js");
+            var provider = new FTS1SrifProvider({command:"/bin/sh capture.sh",
+                directory:"../data/sysop's requests", maximumBytes:1024, maximumFiles:3,
+                remoteAddress:"1:999/2"});
+            provider.resolve([{filename:"TEST.ZIP",password:"PASS",timestamp:123},
+                {filename:"OTHER.ZIP",timestamp:200,through:true}]);
+        """)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual((ctrl / "received.req").read_text().splitlines(),
+                         ["TEST.ZIP !PASS +123", "OTHER.ZIP -200"])
+        self.assertFalse(list((self.caller / "data/sysop's requests").iterdir()))
+
+    def test_freqit_updates(self):
+        ctrl = self.caller / "ctrl"
+        (ctrl / "freqit.ini").write_text("Dirs=files\nMaxFiles=1\n[latest]\nDir=files\nMatch=*.ZIP\n")
+        for name, date in (("OLD.ZIP", 100), ("NEW.ZIP", 200)):
+            path = ctrl / name
+            path.write_bytes(b"test")
+            os.utime(path, (date, date))
+        result = self.run_js(self.caller, "-r", r"""
+            load("fts1/mailer.js");
+            FREQIT.dircache.files = [{name:"OLD.ZIP", path:"OLD.ZIP", uldate:100},
+                {name:"NEW.ZIP", path:"NEW.ZIP", uldate:200}];
+            var provider = new FTS1FreqitProvider({maximumFiles:5, maximumBytes:1024});
+            function check(line, expected) {
+                var parsed = FTS1Legacy.parseReq(line);
+                var files = provider.resolve(parsed.requests).map(function(f) { return f.name; });
+                if (files.join() !== expected) throw new Error(line + " gave " + files);
+            }
+            check("*.ZIP +100", "NEW.ZIP");
+            check("*.ZIP -100", "OLD.ZIP");
+            check("LATEST +200", "");
+            check("LATEST -200", "NEW.ZIP");
+            check("OLD.ZIP +100\rOLD.ZIP", "OLD.ZIP");
+            check("*.ZIP -99", "");
+            check("*.ZIP +200", "");
+            var req = "mixed.req", f = new File(req);
+            f.open("w"); f.write("OLD.ZIP\rNEW.ZIP +200\r"); f.close();
+            if (FTNRequest.canSend(req, {flags:{XR:true}}, true) ||
+                FTNRequest.canSend(req, {flags:{XX:true}}, true) ||
+                FTNRequest.canSend(req, {flags:{}}, false) ||
+                !FTNRequest.canSend(req, {flags:{XP:true}}, true))
+                throw new Error("Incorrect request capabilities");
+            f.open("w"); f.write("OLD.ZIP -123\r"); f.close();
+            if (FTNRequest.canSend(req, {flags:{XA:true}}, true))
+                throw new Error("Cannot send negative update via Bark");
+        """)
+        self.assertEqual(result.returncode, 0, result.stdout)
 
     def test_binkit_primary(self):
         (self.answer / "ctrl/accept.js").write_text(LISTENER.replace("fts1mailer.js", "binkit.js"))

@@ -8865,6 +8865,7 @@ js.on_exit('console.write("[?25h");');
     }(Menu);
     var sbbsdefs = load("sbbsdefs.js");
     var _js$global7 = js.global, format3 = _js$global7.format, bbs = _js$global7.bbs, console5 = _js$global7.console;
+    var fileRequests = load("ftn_request.js").FTNRequest;
     var NodeInfo = /* @__PURE__ */ function() {
       function NodeInfo2(windowManager, position, size, domain2, zone, net, node) {
         _classCallCheck(this, NodeInfo2);
@@ -8877,7 +8878,7 @@ js.on_exit('console.write("[?25h");');
           border: border,
           title: title,
           footer: {
-            text: "hcSwend netmailnc, hCwlose",
+            text: node.down ? "hcCwlose" : "hcSwend netmailnc, hCwlose",
             attr: title.attr,
             alignment: defs_exports.ALIGNMENT.RIGHT
           },
@@ -8923,9 +8924,19 @@ js.on_exit('console.write("[?25h");');
           email.push("SEAT");
         if (email.length)
           this.window.write(format3(fmt, "Email", email.join(", ")));
-        if (node.flags.PING !== void 0)
-          this.window.write(format3(fmt, "Accepts", "PING"));
-        var other = ["ZEC", "REC", "NEC", "NC", "SDS", "SMH", "RPK", "NPK", "ENC", "CDP"].filter(function(e) {
+        var caps = fileRequests.capabilities(node.flags);
+        var requests = [];
+        if (caps.bark)
+          requests.push(caps.barkUpdate ? "Bark + updates" : "Bark");
+        if (caps.wazoo)
+          requests.push(caps.wazooUpdate ? "WaZOO + updates" : "WaZOO");
+        this.window.write(format3(fmt, "Requests", requests.join(", ") || "None advertised"));
+        var diagnostics = ["PING", "TRACE"].filter(function(e) {
+          return node.flags[e] === true;
+        });
+        if (diagnostics.length)
+          this.window.write(format3(fmt, "NetMail", diagnostics.join(", ")));
+        var other = ["ZEC", "REC", "NEC", "NC", "SDS", "SMH", "RPK", "NPK", "ENC", "CDP", "GUUCP"].filter(function(e) {
           return node.flags[e] !== void 0;
         });
         if (other.length)
@@ -8937,13 +8948,19 @@ js.on_exit('console.write("[?25h");');
           status.push("Hold");
         if (node.down)
           status.push("Down");
+        if (node.flags.MO === true)
+          status.push("Mail only");
+        if (node.flags.MN === true)
+          status.push("Uncompressed mail");
+        if (node.flags.LO === true)
+          status.push("Listed callers only");
         if (status.length)
           this.window.write(format3(fmt, "Status", status.join(", ")));
       }
       return _createClass(NodeInfo2, [{
         key: "getCmd",
         value: function getCmd(str) {
-          if (str === "s") {
+          if (str === "s" && !this.node.down) {
             console5.clear(512 | 7);
             console5.write("\x1B[?25h");
             bbs.netmail("".concat(this.node.sysop, "@").concat(this.node.addr), sbbsdefs.WM_NETMAIL);
@@ -9202,10 +9219,10 @@ js.on_exit('console.write("[?25h");');
         value: function selectNode(domain2, zone, net, node) {
           this.nodeInfo = new NodeInfo(this.windowManager, {
             x: 1,
-            y: Math.floor((this.windowManager.size.height - 13) / 2)
+            y: Math.floor((this.windowManager.size.height - 15) / 2)
           }, {
             width: this.windowManager.size.width - 2,
-            height: 13
+            height: 15
           }, domain2, zone, net, node);
           this.stash();
           this.activeComponent = this.nodeInfo;

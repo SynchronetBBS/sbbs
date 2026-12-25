@@ -290,6 +290,11 @@ function add_outbound_files(addrs, bp)
 							bp.cb_data.binkit_file_actions[file] = 'DELETE';
 						break;
 					case '.req':
+						if (use_nodelist(bp.cb_data.binkitcfg, addr) &&
+						    !FTNRequest.canSend(file, addr.nodelist_entry, false)) {
+							log(LOG_INFO, "Leaving unsupported WaZOO requests queued for " + addr);
+							break;
+						}
 						fname = '';
 						for (i=0; i<8; i++)
 							fname += fnchars[random(fnchars.length)];
@@ -374,32 +379,14 @@ function tx_callback(fname, bp)
 function handle_freq(reqfname, bp)
 {
 	var req=new File(reqfname);
-	var m;
-	var fname;
-	var pw;
 	var cfg = new FREQITCfg();
 
 	if (!req.open("r"))
 		return;
 	FREQIT.reset();
-
-	next_file:
-	while((fname=req.readln())) {
-		if ((m=fname.match(/^(.*) !(.*?)$/))!==null) {
-			pw=m[2];
-			fname=m[1];
-		}
-		// First, check for magic!
-		for (m in cfg.magic) {
-			if (m == fname.toLowerCase()) {
-				FREQIT.handle_magic(cfg.magic[m], bp, bp.authenticated === 'secure', pw, cfg);
-				continue next_file;
-			}
-		}
-
-		// Now, check for the file...
-		FREQIT.handle_regular(fname, bp, bp.authenticated === 'secure', pw, cfg);
-	}
+	FTNRequest.each(req, function(request) {
+		FREQIT.handle_request(request, bp, bp.authenticated === "secure", cfg);
+	});
 	req.close();
 }
 

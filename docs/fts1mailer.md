@@ -50,6 +50,10 @@ modem calls on stale lists.
   hub's From address and secure inbound. Confirm your TIC password,
   subscription and archive unpacker separately. Monitor the event log
   and list date before enabling dialing.
+* If the selected hub lists `MN`, it cannot automatically process compressed
+  mail. The wizard offers to change a configured archiver to `Archive=None`
+  for that link. Decline to keep an existing agreement. An omitted archive
+  already means uncompressed packets. BinkP stream compression is independent.
 * For FidoNet zones 1 through 4, check the suggested UTC period against
   the coordinator's schedule. A local `MailOnlyUTC` schedule affects the
   whole mailer. For destinations on other FTNs, BinkIT uses advertised
@@ -329,8 +333,8 @@ merge these settings into the corresponding sections in `ctrl/sbbsecho.ini`.
 `HonorNodeList`, `FTS1Fallback` and `IMIFallback` default to false. You can
 override each per node. Existing
 `NodeList` settings alone keep BinkIT's original BinkP lookup, scheduling
-and queue behavior. Enable `HonorNodeList` alone to apply the calling and
-hold rules while keeping BinkP as the only transport. Either fallback
+and queue behavior. Enable `HonorNodeList` alone to apply the calling, hold
+and file request rules while keeping BinkP as the only transport. Either fallback
 setting also activates those rules. Set all three false to opt a link out.
 Every fallback requires a matching nodelist entry.
 
@@ -453,6 +457,18 @@ the queue for the next hop. BinkIT checks that hop's nodelist entry.
 Hold packets and flow lists stay queued on outbound sessions even when
 other mail starts the call. They are available for inbound pickup. A node
 with `Status=Hold` also keeps its filebox for pickup and skips automatic polls.
+
+### Reviewing NetMail routes
+
+For a `Pvt` or `Hold` link the wizard identifies a listed hub or host to
+consult about routing. For `Hold` it can also identify a coordinator.
+Confirm the agreement before setting `Route` in SBBSecho. The wizard leaves
+routing unchanged. Never send or route mail to a `Down` destination.
+
+SBBSecho selects the next hop when exporting NetMail, before it creates
+the outbound packet. A mailer cannot reliably enforce the final address's
+status on an already routed packet. Check existing routes, including wildcard
+routes, when a node goes down.
 
 ### Credentials and spool
 
@@ -812,6 +828,13 @@ directory under normal JSexec and service startup.
   At session close, packets and bundles signal `data/fidoin.now`, and TIC
   files signal `data/tickit.now`. Configure the corresponding Synchronet
   events to process them. SBBSecho and TickIT handle the original bytes.
+* With nodelist checks enabled, BinkIT uses the next hop's FTS-5001
+  section 5.4 flags for BSO `.req` files. BinkP and negotiated FTS sessions
+  use the WaZOO columns. Classic FTS-0001 uses the Bark columns. A listed
+  peer with no request flag advertises no requests. Unlisted peers and
+  standalone direct calls keep their existing session rules. A live refusal
+  always wins. If any action needs an unsupported update, the entire file
+  stays queued because acknowledgment removes the whole file.
 * Outgoing WaZOO `.req` files are sent on calls to peers accepting requests.
   Classic calls leave these files queued unless the node section in
   `fts1.ini` explicitly enables `BarkRequests=true`. When the peer polls
@@ -820,8 +843,17 @@ directory under normal JSexec and service startup.
   queued. Use trusted links because classic calls can send request
   passwords before the other system identifies itself. Bark supports
   12-character names, passwords up to eight characters and newer-than
-  timestamps. Incoming requests use FreqIT or
-  the configured SRIF processor. Raw ifcico streams spool files in blocks.
+  timestamps. A WaZOO negative cutoff or explicit `+0` stays queued on
+  Bark calls because Bark uses zero for an ordinary request.
+* Use `FILENAME [!password] [+timestamp|-timestamp]` in a WaZOO request.
+  FreqIT compares the file modification time in Unix seconds. For example,
+  `FILES.* +1700000000` selects strictly newer files. A minus sign selects
+  files dated at or before the cutoff. The same checks apply to magic names.
+  External SRIF processors receive the password and signed cutoff in the
+  request list. The default EMSI identification includes `XA` only when
+  accepting requests. Set `Flags` under `[Mailer]` to match a provider
+  with different capabilities.
+* Raw ifcico streams spool files in blocks.
   SEAlink buffers a file in memory and limits its header name to 16 bytes.
   Set `Overdrive=false` under `[Mailer]` in `fts1.ini` for links that
   require per-block acknowledgments. The sender honors FTS-0007 RESYNC.
@@ -848,6 +880,14 @@ without an explicit host counts under another listed route if possible.
 Otherwise it appears under `IBN via DNS`. Time checks assume a listed
 caller and suitable equipment. The audit does not resolve DNS names,
 authenticate peers, inspect local link permissions or dial numbers.
+
+`fileRequests` and `flags` count advertisements across the entire list.
+`mailParents` counts the nearest listed parent by keyword for `Pvt` and
+`Hold` entries. These counts cannot establish reachability or permission
+to relay mail. The nodelist browser also shows request methods, PING,
+TRACE and calling restrictions. The SyncTERM exporter skips mail-only
+(`MO`), private, held and down entries before merging duplicate hosts.
+A remaining address is still only a candidate for human calls.
 
 From the repository root, set the executable paths and run the loopback
 suite. It creates two disposable control directories, uses loopback

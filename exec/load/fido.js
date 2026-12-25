@@ -238,6 +238,26 @@ var FIDO = {
 		}
 		return result;
 	},
+	nodelist_flags:function(flags, warn)
+	{
+		var values = {};
+		var user = false;
+		for (var i = 0; i < flags.length; ++i) {
+			var flag = flags[i];
+			// FTS-5001 section 6.1. Older lists may omit the comma
+			// after the user marker. Only strip that first U.
+			if (!user && flag.charAt(0) === "U") {
+				user = true;
+				if (flag.length > 1) flag = flags[i] = flag.slice(1);
+			}
+			if (warn && flag.length > 32)
+				log(LOG_WARNING, "Illegal nodelist flag '" + flag + "' longer than 32 characters");
+			var colon = flag.indexOf(":");
+			if (colon < 0) values[flag] = true;
+			else values[flag.slice(0, colon)] = flag.slice(colon + 1);
+		}
+		return values;
+	},
 	parse_nodelist:function(filename, warn, domain, routing)
 	{
 		var f = new File(filename);
@@ -257,7 +277,6 @@ var FIDO = {
 			f.close();
 			throw new Error("Unable to read first line in '"+f.name+"'");
 		}
-		var m;
 		ret = FIDO.nodelist_header(line) || {};
 		f.rewind();
 
@@ -267,9 +286,8 @@ var FIDO = {
 		var lineno = 0;
 		var entry;
 		var flags;
-		var flag;
-		var value;
 		node.domain = domain;
+		if (routing) hub.domain = domain;
 		ret.entries = {};
 
 		while ((line = f.readln(2048)) != null) {
@@ -325,6 +343,7 @@ var FIDO = {
 					continue;
 			}
 			entry = new FIDO.Node(node, hub);
+			if (routing) entry.keyword = fields[0];
 			switch(fields[0]) {
 				case 'Pvt':
 					entry.private = true;
@@ -355,23 +374,8 @@ var FIDO = {
 				}
 			}
 			flags = fields.slice(7);
-			if (routing) entry.flagList = flags.slice(); // Preserve repeated INA and protocol flags.
-			entry.flags = {};
-			while(flags.length > 0) {
-				flag = flags.shift();
-				if (warn) {
-					if (flag.length > 32)
-						log(LOG_WARNING, "Illegal nodelist flag '"+flag+"' longer than 32 characters");
-				}
-				if ((m = flag.match(/^(.*?):(.*)$/))) {
-					flag = m[1];
-					value = m[2];
-					entry.flags[flag] = value;
-				}
-				else
-					value = true;
-				entry.flags[flag] = value;
-			}
+			entry.flags = FIDO.nodelist_flags(flags, warn);
+			if (routing) entry.flagList = flags; // Preserve repeated INA and protocol flags.
 			if (routing && entry.flags.IBN === undefined && entry.flags.BND !== undefined)
 				entry.flags.IBN = entry.flags.BND;
 			ret.entries[entry.addr] = entry;

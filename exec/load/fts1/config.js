@@ -74,7 +74,7 @@ function FTS1Config(filename, binkit)
 		location:system.location,
 		sysop:system.operator,
 		phone:"-Unpublished-",
-		flags:"CM,XA",
+		flags:"",
 		legacyDomain:"fidonet",
 		productCode:0,
 		stateDir:system.data_dir + "fts1mailer/",

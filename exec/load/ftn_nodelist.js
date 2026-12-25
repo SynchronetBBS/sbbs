@@ -90,14 +90,11 @@ function NodeList(filename, warn)
 	var fields;
 	var lineno = 0;
 	var entry;
-	var flags;
-	var flag;
-	var value;
 	this.entries = [];
 
-	while ((line = f.readln(2048))) {
+	while ((line = f.readln(2048)) != null) {
 		lineno++;
-		if (line[0] === ';')
+		if (!line || line[0] === ';')
 			continue;
 		fields = line.split(/,/);
     if (fields.length < 7 && fields[0] != '\x1a') {
@@ -178,23 +175,8 @@ function NodeList(filename, warn)
 					log(LOG_WARNING, "Illegal nodelist baud rate '"+fields[6]+"' line "+lineno+" of '"+f.name+"'");
 			}
 		}
-		flags = fields.slice(7);
-		entry.flags = {};
-		while(flags.length > 0) {
-			flag = flags.shift();
-			if (warn) {
-				if (flag.length > 32)
-					log(LOG_WARNING, "Illegal nodelist flag '"+flag+"' longer than 32 characters");
-			}
-			if ((m = flag.match(/^(.*?):(.*)$/))) {
-				flag = m[1];
-				value = m[2];
-				entry.flags[flag] = value;
-			}
-			else
-				value = true;
-			entry.flags[flag] = value;
-		}
+		entry.flags = FIDO.nodelist_flags(fields.slice(7), warn);
 		this.entries.push(entry);
 	}
+	f.close();
 }

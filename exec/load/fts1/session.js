@@ -304,7 +304,7 @@ FTS1Session.prototype.claimOutbound = function()
 	var sendRequests = this.callout && this.remote && (this.mode === "emsi" ?
 	    this.remote.compatibility.indexOf("NRQ") < 0 : this.remote.acceptRequests);
 	var bark = sendFirst && this.node.barkRequests;
-	var claim = this.backend.claimOutbound(this.remoteAddress, this.callout, sendRequests || bark);
+	var claim = this.backend.claimOutbound(this.remoteAddress, this.callout, sendRequests || bark, bark);
 	if (claim && bark && claim.items.length) {
 		// The BSO request is last. Never send it as a classic attachment.
 		var last = claim.items[claim.items.length - 1];

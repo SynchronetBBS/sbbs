@@ -1,4 +1,5 @@
 /* FTN packet, REQ and TIC encoding and decoding. */
+if (typeof FTNRequest === "undefined") load("ftn_request.js");
 if (typeof FidoPkt === "undefined") load("fidopkt.js");
 
 function FTS1ConversionError(message)
@@ -552,41 +553,28 @@ var FTS1Legacy = {
 		var text = FTS1Bytes.string(FTS1Bytes.array(input));
 		var lines = text.split(/\r\n|\r|\n/);
 		var requests = [];
-		var unsupported = [];
-		var match;
-		var i;
-
-		for (i = 0; i < lines.length; i++) {
+		for (var i = 0; i < lines.length; i++) {
 			if (!lines[i]) continue;
-			match = /^(\S+)(?: +!(\S+))?(?: +([+-])(\d+))?$/.exec(lines[i]);
-			if (!match || /[\\\/\0]/.test(match[1]) || /^[+!-]/.test(match[1]))
-				throw new FTS1ConversionError("Invalid WaZOO REQ action");
-			if (match[3] === "-") {
-				unsupported.push(lines[i]);
-				continue;
-			}
-			requests.push({kind:"FileRequest", filename:match[1],
-			    password:match[2] || undefined,
-			    timestamp:match[4] === undefined ? undefined : Number(match[4])});
+			var request = FTNRequest.parse(lines[i]);
+			if (!request) throw new FTS1ConversionError("Invalid WaZOO REQ action");
+			requests.push(request);
 		}
-		return {requests:requests, unsupported:unsupported};
+		return {requests:requests, unsupported:[]};
 	},
 
 	encodeReq:function(requests)
 	{
 		var output = "";
-		var request;
-		var i;
-
-		for (i = 0; i < requests.length; i++) {
-			request = requests[i];
-			if (!request.filename || /[\\\/\0\r\n ]/.test(request.filename) ||
-			    /^[+!-]/.test(request.filename))
-				throw new FTS1ConversionError("FileRequest filename is not WaZOO-safe");
-			output += request.filename;
-			if (request.timestamp !== undefined)
-				output += " +" + request.timestamp;
-			output += "\r";
+		for (var i = 0; i < requests.length; i++) {
+			var request = requests[i];
+			if (!request.filename || /\s/.test(request.filename) ||
+			    (request.password && /[\s\0]/.test(request.password)) ||
+			    (request.through && request.timestamp === undefined))
+				throw new FTS1ConversionError("Invalid WaZOO REQ action");
+			var line = FTNRequest.format(request);
+			if (!FTNRequest.parse(line))
+				throw new FTS1ConversionError("Invalid WaZOO REQ action");
+			output += line + "\r";
 		}
 		return FTS1Bytes.array(output);
 	},

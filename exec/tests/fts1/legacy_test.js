@@ -17,6 +17,13 @@ check(emsi.password === "Secret", "EMSI password round trip");
 check(emsi.compatibility[0] === "TCP", "EMSI caller preference preserved");
 check(emsi.addons.IDENT[0] === info.systemName, "EMSI system name round trip");
 
+[true, false].forEach(function(allow) {
+	var defaults = {addresses:info.addresses, acceptRequests:allow};
+	var packet = FTS1Emsi.packet(FTS1Emsi.buildData(defaults, false));
+	var ident = FTS1Emsi.parseData(packet).addons.IDENT;
+	check(ident[5] === (allow ? "CM,XA" : "CM"), "EMSI default flags follow session request policy");
+});
+
 var hello = FTS1YooHoo.build(info);
 var parsedHello = FTS1YooHoo.parse(hello);
 check(parsedHello.address === "1:2/3@fidonet", "YooHoo address round trip");
@@ -96,9 +103,20 @@ if (typeof jsdoor_revision === "undefined") {
 		    type + " auxiliary net encoding");
 });
 
+var matrix = {XA:"1111", XB:"1110", XC:"1011", XP:"1100", XR:"1010", XW:"0010", XX:"0011", CM:"0000"};
+Object.keys(matrix).forEach(function(flag) {
+	var flags = {};
+	flags[flag] = true;
+	var caps = FTNRequest.capabilities(flags);
+	check([caps.bark, caps.barkUpdate, caps.wazoo, caps.wazooUpdate].map(Number).join("") === matrix[flag],
+	    "FTS-5001 request capabilities for " + flag);
+});
+check(!FTNRequest.capabilities({XA:"bad"}).bark, "reject invalid request flag");
 var req = FTS1Legacy.encodeReq([{filename:"NODELIST.*", timestamp:1234},
-    {filename:"FILE.ZIP"}]);
+    {filename:"FILE.ZIP", password:"PASS", timestamp:123, through:true}]);
 var parsedReq = FTS1Legacy.parseReq(req);
+check(FTS1Bytes.string(req) === "NODELIST.* +1234\rFILE.ZIP !PASS -123\r", "REQ action format");
+check(parsedReq.requests[1].through && parsedReq.requests[1].password === "PASS", "REQ cutoff and password");
 check(parsedReq.requests.length === 2, "REQ actions round trip");
 check(parsedReq.requests[0].timestamp === 1234, "REQ timestamp round trip");
 check(FTS1Legacy.decodeText([0x9e], "CP850") === "\u00d7", "CP850 decode");

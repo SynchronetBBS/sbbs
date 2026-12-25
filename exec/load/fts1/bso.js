@@ -34,7 +34,7 @@ FTS1BsoBackend.prototype.prefix = function(peer)
 	return fullpath(root).replace(/[\\\/]$/, "") + addr.flo_outbound(this.primary.zone);
 };
 
-FTS1BsoBackend.prototype.claimOutbound = function(peer, callout, sendRequests)
+FTS1BsoBackend.prototype.claimOutbound = function(peer, callout, sendRequests, bark)
 {
 	var prefix = this.prefix(peer);
 	var directoryName = prefix.slice(0, -file_getname(prefix).length);
@@ -75,8 +75,14 @@ FTS1BsoBackend.prototype.claimOutbound = function(peer, callout, sendRequests)
 			}, this);
 		}
 		// Only the caller can get a WaZOO response in the return batch.
-		if (sendRequests && file_exists(prefix + "req"))
-			this.enqueue(claim, prefix + "req", "^", file_getname(prefix + "req"));
+		path = prefix + "req";
+		if (sendRequests && file_exists(path)) {
+			if (FTNRequest.canSend(path, this.nodelistEntry, bark))
+				this.enqueue(claim, path, "^", file_getname(path));
+			else
+				log(LOG_INFO, "Leaving unsupported " + (bark ? "Bark" : "WaZOO") +
+				    " requests queued for " + peer);
+		}
 		return claim;
 	}
 	catch (error) {

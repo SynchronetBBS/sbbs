@@ -43,34 +43,21 @@ function handle_srif(srif)
 {
 	var req=new File(srif.requestlist);
 	var resp=new File(srif.responselist);
-	var m;
-	var fname;
-	var pw;
 	var cfg = new FREQITCfg();
 
 	if (!req.open("r"))
 		return;
-	if (!resp.open("a"))
+	if (!resp.open("a")) {
+		req.close();
 		return;
-	resp.position = resp.length;
-
-	next_file:
-	while((fname=req.readln())) {
-		if ((m=fname.match(/^(.*) !(.*?)$/))!==null) {
-			pw=m[2];
-			fname=m[1];
-		}
-		// First, check for magic!
-		for (m in cfg.magic) {
-			if (m == fname.toLowerCase()) {
-				FREQIT.handle_magic(cfg.magic[m], resp, srif.remotestatus.toLowerCase() === 'protected', pw, cfg);
-				continue next_file;
-			}
-		}
-
-		// Now, check for the file...
-		FREQIT.handle_regular(fname, resp, srif.remotestatus.toLowerCase() === 'protected', pw, cfg);
 	}
+	resp.position = resp.length;
+	FREQIT.reset();
+	FTNRequest.each(req, function(request) {
+		FREQIT.handle_request(request, resp, srif.remotestatus.toLowerCase() === "protected", cfg);
+	});
+	req.close();
+	resp.close();
 }
 
 argv.forEach(function(fname) {

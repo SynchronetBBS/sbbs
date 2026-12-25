@@ -122,7 +122,7 @@ var FTS1Emsi = {
 		ident = this.subfield(info.systemName || "") +
 		    this.subfield(info.location || "") + this.subfield(info.sysop || "") +
 		    this.subfield(info.phone || "-Unpublished-") + this.subfield("0") +
-		    this.subfield(info.flags || "CM,XA");
+		    this.subfield(info.flags || (info.acceptRequests ? "CM,XA" : "CM"));
 		body += this.field("IDENT") + this.field(ident);
 		return body;
 	},
