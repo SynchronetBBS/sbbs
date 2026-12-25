@@ -1922,14 +1922,13 @@ find_channel(struct dssh_session_s *sess, uint32_t local_id, struct dssh_channel
 }
 
 /* Publish IDLE only after successfully releasing the active dispatch lock. */
-static int
+static void
 release_channel_locked(struct dssh_session_s *sess, struct dssh_channel_s *ch)
 {
 	(void)sess;
 	dssh_mtx_unlock(&ch->buf_mtx);
 	atomic_store_explicit(&ch->dispatch_state, DSSH_CHANNEL_DISPATCH_IDLE,
 	    memory_order_release);
-	return 0;
 }
 
 static void
@@ -2063,8 +2062,7 @@ publish_polled_event(struct dssh_session_s *sess, struct dssh_channel_s *ch,
 		return ret;
 	}
 	if (ret < 0) {
-		if (release_channel_locked(sess, ch) < 0)
-			return DSSH_ERROR_TERMINATED;
+		release_channel_locked(sess, ch);
 		return ret;
 	}
 	if (r.capacity != 0 || r.text_capacity != 0) {
@@ -2114,10 +2112,8 @@ publish_polled_event(struct dssh_session_s *sess, struct dssh_channel_s *ch,
 			return 1;
 		}
 	}
-	if (ret < 0 && ret != DSSH_ERROR_TOOMANY) {
-		if (release_channel_locked(sess, ch) < 0)
-			return DSSH_ERROR_TERMINATED;
-	}
+	if (ret < 0 && ret != DSSH_ERROR_TOOMANY)
+		release_channel_locked(sess, ch);
 	return ret;
 }
 
@@ -2181,14 +2177,6 @@ publish_channel_event(struct dssh_session_s *sess, struct dssh_channel_s *ch,
 			return DSSH_ERROR_TERMINATED;
 		return 1;
 	}
-	return 0;
-}
-
-static int
-channel_unlock_lifecycle(struct dssh_session_s *sess, struct dssh_channel_s *ch)
-{
-	(void)sess;
-	dssh_mtx_unlock(&ch->buf_mtx);
 	return 0;
 }
 
@@ -3105,8 +3093,7 @@ handle_channel_request(struct dssh_session_s *sess, struct dssh_channel_s *ch, c
 	    && !event_request_valid(rtype, rtype_len, rdata, rdata_len, want_reply)) {
 		if (want_reply)
 			return channel_request_reply(sess, ch, false);
-		if (release_channel_locked(sess, ch) < 0)
-			return DSSH_ERROR_TERMINATED;
+		release_channel_locked(sess, ch);
 		return DSSH_ERROR_PARSE;
 	}
 
@@ -3295,8 +3282,7 @@ handle_channel_data(struct dssh_session_s *sess, struct dssh_channel_s *ch, cons
 	return 0;
 
 malformed:
-	if (release_channel_locked(sess, ch) < 0)
-		return DSSH_ERROR_TERMINATED;
+	release_channel_locked(sess, ch);
 	return DSSH_ERROR_PARSE;
 }
 
@@ -3309,8 +3295,7 @@ publish_setup_packet(struct dssh_session_s *sess, struct dssh_channel_s *ch,
 {
 	size_t limit = sess->trans.packet_buf_sz;
 	if (payload_len > limit) {
-		if (release_channel_locked(sess, ch) < 0)
-			return DSSH_ERROR_TERMINATED;
+		release_channel_locked(sess, ch);
 		return DSSH_ERROR_PARSE;
 	}
 	uint8_t *retired = NULL;
@@ -3335,10 +3320,8 @@ publish_setup_packet(struct dssh_session_s *sess, struct dssh_channel_s *ch,
 		}
 		if (atomic_load(&ch->closing) || !ch->setup_mode || sess->terminate) {
 			bool redispatch = !atomic_load(&ch->closing) && !sess->terminate;
-			int release_ret = release_channel_locked(sess, ch);
+			release_channel_locked(sess, ch);
 			free(candidate);
-			if (release_ret < 0)
-				return DSSH_ERROR_TERMINATED;
 			return redispatch ? 1 : 0;
 		}
 		if (candidate == NULL) {
@@ -3403,8 +3386,7 @@ demux_dispatch(struct dssh_session_s *sess, uint8_t msg_type, uint8_t *payload, 
 	/* Framing and protocol phase have already been checked. */
 	if (msg_type == SSH_MSG_CHANNEL_OPEN_FAILURE) {
 		if (!ch->open_pending || ch->open || ch->close_sent || ch->close_received) {
-			if (release_channel_locked(sess, ch) < 0)
-				return DSSH_ERROR_TERMINATED;
+			release_channel_locked(sess, ch);
 			return DSSH_ERROR_PARSE;
 		}
 		ch->open_pending = false;
@@ -3412,8 +3394,7 @@ demux_dispatch(struct dssh_session_s *sess, uint8_t msg_type, uint8_t *payload, 
 		return publish_and_release_channel(sess, ch);
 	}
 	if (ch->open_pending) {
-		if (release_channel_locked(sess, ch) < 0)
-			return DSSH_ERROR_TERMINATED;
+		release_channel_locked(sess, ch);
 		return DSSH_ERROR_PARSE;
 	}
 
@@ -3427,24 +3408,20 @@ demux_dispatch(struct dssh_session_s *sess, uint8_t msg_type, uint8_t *payload, 
 			int wait_ret = cnd_wait(&ch->poll_cnd, &ch->buf_mtx);
 
 			if (wait_ret != thrd_success) {
-				int release_ret = release_channel_locked(sess, ch);
-
-				if (release_ret >= 0)
-					dssh_thrd_check(sess, wait_ret);
+				release_channel_locked(sess, ch);
+				dssh_thrd_check(sess, wait_ret);
 				return DSSH_ERROR_TERMINATED;
 			}
 		}
 		if (sess->terminate) {
-			if (release_channel_locked(sess, ch) < 0)
-				return DSSH_ERROR_TERMINATED;
+			release_channel_locked(sess, ch);
 			return DSSH_ERROR_TERMINATED;
 		}
 		/* setup_ready remains set until the acceptor finishes processing
 		 * the mailbox entry.  If that entry completed setup, dispatch this
 		 * packet normally now that the channel is fully initialized. */
 		if (!ch->setup_mode) {
-			if (release_channel_locked(sess, ch) < 0)
-				return DSSH_ERROR_TERMINATED;
+			release_channel_locked(sess, ch);
 			if (sess->terminate)
 				return DSSH_ERROR_TERMINATED;
 			return demux_dispatch(sess, msg_type, payload, payload_len);
@@ -3456,8 +3433,7 @@ demux_dispatch(struct dssh_session_s *sess, uint8_t msg_type, uint8_t *payload, 
 	}
 
 	if (ch->chan_type == 0) {
-		if (release_channel_locked(sess, ch) < 0)
-			return DSSH_ERROR_TERMINATED;
+		release_channel_locked(sess, ch);
 		return 0;
 	}
 
@@ -3470,16 +3446,13 @@ demux_dispatch(struct dssh_session_s *sess, uint8_t msg_type, uint8_t *payload, 
 			int wait_ret = cnd_wait(&ch->poll_cnd, &ch->buf_mtx);
 
 			if (wait_ret != thrd_success) {
-				int release_ret = release_channel_locked(sess, ch);
-
-				if (release_ret >= 0)
-					dssh_thrd_check(sess, wait_ret);
+				release_channel_locked(sess, ch);
+				dssh_thrd_check(sess, wait_ret);
 				return DSSH_ERROR_TERMINATED;
 			}
 		}
 		if (sess->terminate) {
-			if (release_channel_locked(sess, ch) < 0)
-				return DSSH_ERROR_TERMINATED;
+			release_channel_locked(sess, ch);
 			return DSSH_ERROR_TERMINATED;
 		}
 	}
@@ -3662,8 +3635,10 @@ demux_open_confirmation(struct dssh_session_s *sess, struct dssh_channel_id *id,
 
 	if (dispatch_lock_channel(sess, ch) < 0)
 		return DSSH_ERROR_TERMINATED;
-	if (atomic_load(&ch->closing))
-		return release_channel_locked(sess, ch);
+	if (atomic_load(&ch->closing)) {
+		release_channel_locked(sess, ch);
+		return 0;
+	}
 	if (!channel_expects_confirmation(ch)) {
 		release_channel_locked(sess, ch);
 		session_set_terminate(sess);
@@ -4295,8 +4270,7 @@ wait_open_response(struct dssh_session_s *sess, struct dssh_channel_s *ch)
 		ret = sess->timeout_ms <= 0 ? cnd_wait(&ch->poll_cnd, &ch->buf_mtx)
 		    : cnd_timedwait(&ch->poll_cnd, &ch->buf_mtx, &ts);
 		if (ret != thrd_success) {
-			if (channel_unlock_lifecycle(sess, ch) < 0)
-				return DSSH_ERROR_TERMINATED;
+			dssh_mtx_unlock(&ch->buf_mtx);
 			if (ret == thrd_timedout)
 				return DSSH_ERROR_TIMEOUT;
 			dssh_thrd_check(sess, ret);
@@ -4305,8 +4279,7 @@ wait_open_response(struct dssh_session_s *sess, struct dssh_channel_s *ch)
 	}
 	int result = sess->terminate ? DSSH_ERROR_TERMINATED
 	    : ch->open ? 0 : DSSH_ERROR_REJECTED;
-	if (channel_unlock_lifecycle(sess, ch) < 0)
-		return DSSH_ERROR_TERMINATED;
+	dssh_mtx_unlock(&ch->buf_mtx);
 	return result;
 }
 
@@ -4378,8 +4351,7 @@ wait_channel_request_response(struct dssh_session_s *sess, struct dssh_channel_s
 		if (ret != thrd_success) {
 			ch->request_pending = false;
 			ch->request_responded = false;
-			if (channel_unlock_lifecycle(sess, ch) < 0)
-				return DSSH_ERROR_TERMINATED;
+			dssh_mtx_unlock(&ch->buf_mtx);
 			if (ret == thrd_timedout)
 				return DSSH_ERROR_TIMEOUT;
 			dssh_thrd_check(sess, ret);
@@ -4390,8 +4362,7 @@ wait_channel_request_response(struct dssh_session_s *sess, struct dssh_channel_s
 	    : ch->request_success ? 0 : DSSH_ERROR_REJECTED;
 	ch->request_pending = false;
 	ch->request_responded = false;
-	if (channel_unlock_lifecycle(sess, ch) < 0)
-		return DSSH_ERROR_TERMINATED;
+	dssh_mtx_unlock(&ch->buf_mtx);
 	return result;
 }
 
@@ -4411,8 +4382,7 @@ send_channel_request(struct dssh_session_s *sess, struct dssh_channel_s *ch, con
 		return ret < 0 ? ret : DSSH_ERROR_TERMINATED;
 	if (!ch->open || ch->close_received || ch->request_pending) {
 		int result = ch->request_pending ? DSSH_ERROR_INVALID : DSSH_ERROR_TERMINATED;
-		if (channel_unlock_lifecycle(sess, ch) < 0)
-			result = DSSH_ERROR_TERMINATED;
+		dssh_mtx_unlock(&ch->buf_mtx);
 		send_cancel(sess);
 		return result;
 	}
@@ -4421,10 +4391,7 @@ send_channel_request(struct dssh_session_s *sess, struct dssh_channel_s *ch, con
 		ch->request_responded = false;
 		ch->request_success = false;
 	}
-	if (channel_unlock_lifecycle(sess, ch) < 0) {
-		send_cancel(sess);
-		return DSSH_ERROR_TERMINATED;
-	}
+	dssh_mtx_unlock(&ch->buf_mtx);
 
 	size_t pos = 0;
 	msg[pos++] = SSH_MSG_CHANNEL_REQUEST;
@@ -4447,8 +4414,7 @@ send_channel_request(struct dssh_session_s *sess, struct dssh_channel_s *ch, con
 		}
 		ch->request_pending = false;
 		ch->request_responded = false;
-		if (channel_unlock_lifecycle(sess, ch) < 0)
-			return DSSH_ERROR_TERMINATED;
+		dssh_mtx_unlock(&ch->buf_mtx);
 		return ret;
 	}
 	return wait_channel_request_response(sess, ch);
@@ -4483,39 +4449,32 @@ setup_recv_until(struct dssh_session_s *sess, struct dssh_channel_s *ch,
 		if (deadline == NULL) {
 			ret = cnd_wait(&ch->poll_cnd, &ch->buf_mtx);
 			if (ret != thrd_success) {
-				int unlock_ret = channel_unlock_lifecycle(sess, ch);
-
-				if (unlock_ret >= 0)
-					dssh_thrd_check(sess, ret);
+				dssh_mtx_unlock(&ch->buf_mtx);
+				dssh_thrd_check(sess, ret);
 				return DSSH_ERROR_TERMINATED;
 			}
 		}
 		else {
 			ret = cnd_timedwait(&ch->poll_cnd, &ch->buf_mtx, deadline);
 			if (ret == thrd_timedout) {
-				if (channel_unlock_lifecycle(sess, ch) < 0)
-					return DSSH_ERROR_TERMINATED;
+				dssh_mtx_unlock(&ch->buf_mtx);
 				return DSSH_ERROR_TIMEOUT;
 			}
 			if (ret != thrd_success) {
-				int unlock_ret = channel_unlock_lifecycle(sess, ch);
-
-				if (unlock_ret >= 0)
-					dssh_thrd_check(sess, ret);
+				dssh_mtx_unlock(&ch->buf_mtx);
+				dssh_thrd_check(sess, ret);
 				return DSSH_ERROR_TERMINATED;
 			}
 		}
 	}
 
 	if (ch->setup_error) {
-		if (channel_unlock_lifecycle(sess, ch) < 0)
-			return DSSH_ERROR_TERMINATED;
+		dssh_mtx_unlock(&ch->buf_mtx);
 		return DSSH_ERROR_ALLOC;
 	}
 
 	if (!ch->setup_ready) {
-		if (channel_unlock_lifecycle(sess, ch) < 0)
-			return DSSH_ERROR_TERMINATED;
+		dssh_mtx_unlock(&ch->buf_mtx);
 		return DSSH_ERROR_TERMINATED;
 	}
 
@@ -4525,8 +4484,7 @@ setup_recv_until(struct dssh_session_s *sess, struct dssh_channel_s *ch,
 
 	/* Borrowed until setup_release or the final setup-mode transition.
 	 * Keeping the occupied mailbox protects the retained allocation. */
-	if (channel_unlock_lifecycle(sess, ch) < 0)
-		return DSSH_ERROR_TERMINATED;
+	dssh_mtx_unlock(&ch->buf_mtx);
 	return 0;
 }
 
@@ -4566,10 +4524,7 @@ setup_release(struct dssh_session_s *sess, struct dssh_channel_s *ch)
 	ch->setup_error = false;
 	ch->setup_payload_len = 0;
 	ret = cnd_broadcast(&ch->poll_cnd);
-	int unlock_ret = channel_unlock_lifecycle(sess, ch);
-
-	if (unlock_ret < 0)
-		return DSSH_ERROR_TERMINATED;
+	dssh_mtx_unlock(&ch->buf_mtx);
 	if (ret != thrd_success) {
 		dssh_thrd_check(sess, ret);
 		return DSSH_ERROR_TERMINATED;
@@ -4581,10 +4536,7 @@ static int
 setup_publish_and_unlock(struct dssh_session_s *sess, struct dssh_channel_s *ch)
 {
 	int ret = cnd_broadcast(&ch->poll_cnd);
-	int unlock_ret = channel_unlock_lifecycle(sess, ch);
-
-	if (unlock_ret < 0)
-		return DSSH_ERROR_TERMINATED;
+	dssh_mtx_unlock(&ch->buf_mtx);
 	if (ret != thrd_success) {
 		dssh_thrd_check(sess, ret);
 		return DSSH_ERROR_TERMINATED;
@@ -4751,18 +4703,15 @@ zc_getbuf_inner(struct dssh_channel_s *ch, int stream, uint8_t **buf, size_t *ma
 		return DSSH_ERROR_TERMINATED;
 	}
 	if (!ch->open || ch->eof_sent || ch->close_received) {
-		int unlock_ret = channel_unlock_lifecycle(sess, ch);
+		dssh_mtx_unlock(&ch->buf_mtx);
 		tx_unlock_with_slots(sess);
-		return unlock_ret < 0 ? unlock_ret : DSSH_ERROR_TERMINATED;
+		return DSSH_ERROR_TERMINATED;
 	}
 
 	uint_least32_t window = atomic_load_explicit(&ch->remote_window, memory_order_acquire);
 	uint32_t max_pkt = ch->remote_max_packet;
 
-	if (channel_unlock_lifecycle(sess, ch) < 0) {
-		tx_unlock_with_slots(sess);
-		return DSSH_ERROR_TERMINATED;
-	}
+	dssh_mtx_unlock(&ch->buf_mtx);
 	uint32_t credit = max_pkt;
 	if (window < max_pkt) {
 		uint32_t bounded = (uint32_t)window;
@@ -4910,8 +4859,7 @@ stream_zc_cb(dssh_channel ch, int stream, const uint8_t *data, size_t len, void 
 	ch->rx_dispatch_bytes = 0;
 
 	ret = cnd_broadcast(&ch->poll_cnd);
-	if (channel_unlock_lifecycle(sess, ch) < 0)
-		return 0;
+	dssh_mtx_unlock(&ch->buf_mtx);
 	if (ret != thrd_success) {
 		dssh_thrd_check(sess, ret);
 		return 0;
@@ -5328,15 +5276,13 @@ dssh_chan_read(struct dssh_channel_s *ch, int stream, uint8_t *buf, size_t bufsz
 	struct dssh_bytebuf *bb = ext ? &ch->buf.stderr_buf : &ch->buf.stdout_buf;
 	if (buf == NULL) {
 		size_t avail = bytebuf_available(bb);
-		if (channel_unlock_lifecycle(sess, ch) < 0)
-			return DSSH_ERROR_TERMINATED;
+		dssh_mtx_unlock(&ch->buf_mtx);
 		return (int64_t)avail;
 	}
 	if (bufsz != 0) {
 		int error = atomic_exchange(&ch->read_error, 0);
 		if (error < 0) {
-			if (channel_unlock_lifecycle(sess, ch) < 0)
-				return DSSH_ERROR_TERMINATED;
+			dssh_mtx_unlock(&ch->buf_mtx);
 			return error;
 		}
 		/* Retry already queued credit even if this stream is empty. A
@@ -5345,8 +5291,7 @@ dssh_chan_read(struct dssh_channel_s *ch, int stream, uint8_t *buf, size_t bufsz
 		bool retry = !sess->terminate && !ch->eof_received && !ch->close_received
 		    && ch->window_adjust_pending > 0 && atomic_load(&ch->wa_slot.ready);
 		if (retry) {
-			if (channel_unlock_lifecycle(sess, ch) < 0)
-				return DSSH_ERROR_TERMINATED;
+			dssh_mtx_unlock(&ch->buf_mtx);
 			int ret = schedule_wa_slot(sess);
 			if (ret < 0)
 				channel_defer_read_error(sess, ch, ret);
@@ -5357,8 +5302,7 @@ dssh_chan_read(struct dssh_channel_s *ch, int stream, uint8_t *buf, size_t bufsz
 			}
 			error = atomic_exchange(&ch->read_error, 0);
 			if (error < 0) {
-				if (channel_unlock_lifecycle(sess, ch) < 0)
-					return DSSH_ERROR_TERMINATED;
+				dssh_mtx_unlock(&ch->buf_mtx);
 				return error;
 			}
 		}
@@ -5370,8 +5314,7 @@ dssh_chan_read(struct dssh_channel_s *ch, int stream, uint8_t *buf, size_t bufsz
 	 * EOF".  Read under buf_mtx -- eof_received / close_received
 	 * are written under buf_mtx in the demux. */
 	bool nomore_not_eof = (n == 0) && !ch->eof_received && !ch->close_received && !sess->terminate;
-	if (channel_unlock_lifecycle(sess, ch) < 0)
-		return DSSH_ERROR_TERMINATED;
+	dssh_mtx_unlock(&ch->buf_mtx);
 	if (nomore_not_eof)
 		return DSSH_ERROR_NOMORE;
 	if (n > 0) {
@@ -5843,8 +5786,7 @@ dssh_chan_poll(struct dssh_channel_s *ch, int events, int timeout_ms)
 			}
 		}
 		if (ready || !can_wait || timeout_ms == 0 || deadline_ret < 0) {
-			if (channel_unlock_lifecycle(sess, ch) < 0)
-				return DSSH_ERROR_TERMINATED;
+			dssh_mtx_unlock(&ch->buf_mtx);
 			return ready || !can_wait ? ready : deadline_ret;
 		}
 		ret = timeout_ms < 0 ? cnd_wait(&ch->poll_cnd, &ch->buf_mtx)
@@ -5854,8 +5796,7 @@ dssh_chan_poll(struct dssh_channel_s *ch, int events, int timeout_ms)
 			continue;
 		}
 		if (ret != thrd_success) {
-			if (channel_unlock_lifecycle(sess, ch) < 0)
-				return DSSH_ERROR_TERMINATED;
+			dssh_mtx_unlock(&ch->buf_mtx);
 			dssh_thrd_check(sess, ret);
 			return DSSH_ERROR_TERMINATED;
 		}
@@ -5876,14 +5817,12 @@ dssh_chan_read_event(struct dssh_channel_s *ch, struct dssh_chan_event *event)
 		return DSSH_ERROR_TERMINATED;
 	}
 	if (!ch->events.has_frozen) {
-		if (channel_unlock_lifecycle(sess, ch) < 0)
-			return DSSH_ERROR_TERMINATED;
+		dssh_mtx_unlock(&ch->buf_mtx);
 		return DSSH_ERROR_NOMORE;
 	}
 	event_from_entry(&ch->events.frozen, event);
 	ch->events.has_frozen = false;
-	if (channel_unlock_lifecycle(sess, ch) < 0)
-		return DSSH_ERROR_TERMINATED;
+	dssh_mtx_unlock(&ch->buf_mtx);
 	return 0;
 }
 

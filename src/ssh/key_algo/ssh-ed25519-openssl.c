@@ -48,10 +48,6 @@ sign(struct dssh_bytes_result *out, const uint8_t *data, size_t data_len, dssh_k
 	}
 	size_t siglen = ED25519_RAW_SIG_LEN;
 	size_t prefix = 4 + ED25519_NAME_LEN + 4;
-	if (siglen > UINT32_MAX || siglen > SIZE_MAX - prefix) {
-		EVP_MD_CTX_free(mdctx);
-		return DSSH_ERROR_INVALID;
-	}
 	size_t capacity = siglen;
 	size_t needed = prefix + capacity;
 	uint8_t *buf = NULL;

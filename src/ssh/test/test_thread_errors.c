@@ -1070,6 +1070,85 @@ test_limit_acquire(void)
 #include "condition_wait_cases.h"
 #include "log_queue_cases.h"
 
+/* Probe from a different thread so a missed unlock cannot cause a recursive
+ * acquisition of a plain mutex by its owner. */
+static int
+try_channel_mutex(void *arg)
+{
+	mtx_t *mutex = arg;
+	int ret = mtx_trylock(mutex);
+	if (ret != thrd_success)
+		return ret;
+	if (mtx_unlock(mutex) != thrd_success)
+		abort();
+	return thrd_success;
+}
+
+static bool
+channel_mutex_released(struct dssh_channel_s *ch)
+{
+	/* Termination during fixture cleanup needs this mutex too. */
+	if (dssh_test_mtx_ownership()) {
+		if (mtx_unlock(&ch->buf_mtx) != thrd_success)
+			abort();
+		return false;
+	}
+	thrd_t worker;
+	if (thrd_create(&worker, try_channel_mutex, &ch->buf_mtx) != thrd_success)
+		return false;
+	int result;
+	if (thrd_join(worker, &result) != thrd_success)
+		abort();
+	return result == thrd_success;
+}
+
+static int
+test_zc_getbuf_after_close(void)
+{
+	struct wake_fixture fixture = {0};
+	bool valid = wake_init(&fixture, 3);
+	if (valid) {
+		struct dssh_channel_s *ch = &fixture.channel;
+		ch->io_model = DSSH_IO_ZC;
+		ch->close_received = true;
+		uint8_t *buf = NULL;
+		size_t len = 0;
+		dssh_test_mtx_watch_ownership(&ch->buf_mtx);
+		int ret = dssh_chan_zc_getbuf(ch, 0, &buf, &len);
+		valid = channel_mutex_released(ch) && ret == DSSH_ERROR_TERMINATED
+		    && !fixture.sess->terminate && !tx_owner_is_current(fixture.sess)
+		    && !atomic_load(&fixture.sess->trans.tx_owner_active);
+	}
+	bool finished = wake_finish(&fixture);
+	ASSERT_TRUE(valid && finished);
+	return TEST_PASS;
+}
+
+static int
+test_read_credit_retry_failure(void)
+{
+	struct wake_fixture fixture = {0};
+	bool valid = wake_init(&fixture, 3);
+	if (valid) {
+		struct dssh_channel_s *ch = &fixture.channel;
+		ch->window_adjust_pending = 1;
+		atomic_store(&ch->wa_slot.ready, true);
+		/* Fail scheduling after the read drops buf_mtx. The same read must
+		 * consume the deferred error after reacquiring the mutex. */
+		dssh_test_mtx_watch_ownership(&ch->buf_mtx);
+		dssh_test_mtx_reject_once(&fixture.sess->trans.tx_queue_mtx);
+		uint8_t byte = 0x5a;
+		int64_t ret = dssh_chan_read(ch, 0, &byte, 1);
+		valid = channel_mutex_released(ch) && ret == DSSH_ERROR_TERMINATED
+		    && byte == 0x5a && wake_completed(&fixture)
+		    && atomic_load(&ch->read_error_terminal) && atomic_load(&ch->read_error) == 0
+		    && dssh_test_mtx_rejected_unlocks() == 0;
+	}
+	bool finished = wake_finish(&fixture);
+	ASSERT_TRUE(valid && finished);
+	return TEST_PASS;
+}
+
 static struct dssh_test_entry tests[] = {
 	{ "thrd/log_queue_outcomes", test_log_queue_outcomes },
 	{ "thrd/setup_ownership", test_setup_ownership },
@@ -1096,6 +1175,8 @@ static struct dssh_test_entry tests[] = {
 	{ "thrd/close_acquire",        test_close_acquire },
 	{ "thrd/event_acquire",        test_event_acquire },
 	{ "thrd/limit_acquire",        test_limit_acquire },
+	{ "thrd/zc_getbuf_after_close", test_zc_getbuf_after_close },
+	{ "thrd/read_credit_retry_failure", test_read_credit_retry_failure },
 	{ "thrd/demux_exit_deferred",  test_demux_exit_deferred },
 	{ "thrd/send_lock_fail",      test_send_lock_fail },
 	{ "thrd/send_unlock_success", test_send_unlock_success },

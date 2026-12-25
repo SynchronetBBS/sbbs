@@ -1487,19 +1487,14 @@ auth_begin_impl(struct dssh_session_s *sess, const char *username)
 				return res;
 			continue;
 		}
-		if (msg_type == SSH_MSG_USERAUTH_SUCCESS || msg_type == SSH_MSG_USERAUTH_FAILURE)
-			break;
+		if (msg_type == SSH_MSG_USERAUTH_SUCCESS)
+			return auth_success_result(sess, payload_len);
+		if (msg_type == SSH_MSG_USERAUTH_FAILURE)
+			return auth_failure_result(sess, payload, payload_len);
 		res = send_unimplemented(sess, sess->trans.last_rx_seq);
 		if (res < 0)
 			return res;
 	}
-
-	if (msg_type == SSH_MSG_USERAUTH_SUCCESS)
-		return auth_success_result(sess, payload_len);
-	if (msg_type == SSH_MSG_USERAUTH_FAILURE)
-		return auth_failure_result(sess, payload, payload_len);
-
-	return DSSH_ERROR_PARSE;
 }
 
 DSSH_PUBLIC int
