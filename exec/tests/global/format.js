@@ -48,3 +48,29 @@ for (var i = 0; i < star_tests.length; i++) {
 	if (result != t.expected)
 		throw new Error("format(" + t.desc + ") = '" + result + "' instead of '" + t.expected + "'");
 }
+
+// Repeated arguments, and specifiers too long to replace (left as they are)
+function repeat(ch, count) {
+	return new Array(count + 1).join(ch);
+}
+
+var long_tests = [
+	{ fmt: "%2$s %2$s %1$s", args: ["a", "b"],  expected: "b b a" },
+	{ fmt: "%99999s",  args: ["x"],  expected: repeat(" ", 99998) + "x" },
+];
+var too_long = [
+	"%1" + repeat("0", 4096) + "d",
+	"%-" + repeat("1", 4096) + "d",
+	"%" + repeat("-", 4096) + "d",
+	"%." + repeat("0", 4096) + "d",
+	"%1000000$d",
+];
+for (var i = 0; i < too_long.length; i++)
+	long_tests.push({ fmt: too_long[i], args: [5], expected: too_long[i] });
+
+for (var i = 0; i < long_tests.length; i++) {
+	var t = long_tests[i];
+	var result = format.apply(null, [t.fmt].concat(t.args));
+	if (result != t.expected)
+		throw new Error("format(" + t.fmt.substr(0, 20) + ") = '" + result.substr(0, 40) + "' instead of '" + t.expected.substr(0, 40) + "'");
+}

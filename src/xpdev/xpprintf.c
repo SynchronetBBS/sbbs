@@ -116,8 +116,11 @@ int xp_printf_get_next(char *format)
 	while (j) {
 		switch (*p) {
 			case '0':
-				if (j > 1)
+				if (j > 1) {
 					buf[bufpos++] = *p++;
+					if (bufpos == sizeof(buf))
+						return -1;
+				}
 				else
 					j = 0;
 				break;
@@ -474,6 +477,14 @@ char* xp_asprintf_next(char *format, int type, ...)
 	p = format + *(size_t *)format;
 	offset = p - format;
 	format_len = *(size_t *)(format + sizeof(size_t)) + sizeof(size_t) * 2 + 1;
+	/*
+	 * If this specifier won't fit in this_format, leave it and the rest of
+	 * the string as they are.  The 8 covers the %, modifiers, type, and NUL.
+	 */
+	if (strspn(p + 1, "0123456789$#-+ '.*") > MAX_FORMAT_LEN - 8) {
+		*(size_t *)format = 0;
+		return format;
+	}
 	this_format[0] = 0;
 	fmt = fmt_nofield = this_format;
 	*(fmt++) = *(p++);
