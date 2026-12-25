@@ -18,11 +18,11 @@
 664493
 664496
 664497 IGNORE: false positive; only the JS thread transfers the descriptor after worker notification. Cancellation calls shutdown without changing the descriptor and the worker retains a reference.
-664498
+664498 IGNORE: false positive; JS_SetPrivate stores the certificate before release transfers ownership. The CryptCert finalizer deletes it.
 664500
 664503
-664505
-664506
+664505 IGNORE: false positive; drain_ssh creates a local unique_lock for each call. Threads share the timed_mutex and each has its own _M_owns flag.
+664506 IGNORE: false positive; both callers check side_steps for null. The only non-null entry in the constant box_styles table is TESLA with three bytes.
 664507
 664509
 664515
