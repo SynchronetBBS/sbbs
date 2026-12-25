@@ -15,16 +15,16 @@ inside SEXPOTS and leaves the private headers and archives in the build tree.
 
 The D-Modem fork uses `poll()` and `MSG_PEEK` when `POLLRDHUP` is
 unavailable, `ptsname()` on OpenBSD and bounded integer conversions
-on older libc++ without `<charconv>`. The libre fork includes the BSD
-routing table implementation on NetBSD.
+on older libc++ without `<charconv>`. The libre fork selects the BSD
+routing table implementation on NetBSD. On systems where C11 threads
+require libstdthreads, libre detects it and includes it in `libre.pc`
+so SEXPOTS and the SIP test caller link the native thread library.
 
 D-Modem builds the local libre tree via `DMODEM_LIBRE_SOURCE_DIR`. The
 wrapper maps Synchronet's `CRYPTO_BACKEND` to `DMODEM_CRYPTO=botan3` or
-`DMODEM_CRYPTO=openssl`. With vendored Botan, the wrapper makes the
-static CMake target available under the name libre uses for Botan.
-For static Botan, the wrapper defines `BOTAN_DLL` as empty on libre so
-its C FFI calls link directly. MSBuild uses the same target type to
-decide whether to ship `botan-3.dll`.
+`DMODEM_CRYPTO=openssl`. For Botan, libre uses `botan::botan` when
+available and falls back to `botan::botan-static` for a static-only SDK.
+MSBuild uses the same selection to decide whether to ship `botan-3.dll`.
 The minimized Botan build includes MD5 for SIP digest authentication
 and GCM for libre. The MinGW build supplies the two clocks D-Modem
 needs on toolchains without POSIX clocks.
@@ -33,7 +33,7 @@ needs on toolchains without POSIX clocks.
   is AGPL-3.0-only or available under a commercial licence. See COPYING
   and LICENSING.md in the archive for terms and additional notices.
   The archive omits dsp/test, which contains proprietary interop fixtures.
-* [RealDeuce/re, botan3-tls](https://github.com/RealDeuce/re/commit/9c8b8b82f3a491c51a01ff839a2df2cf943e69e5)
+* [RealDeuce/re, botan3-tls](https://github.com/RealDeuce/re/commit/67457b832874e19eb35c648b2e159f4f5ca523a9)
   is based on libre 4.14.0. Its BSD licence and copyright notice are in
   LICENSE.
 
@@ -45,7 +45,7 @@ git -C "$DMODEM_REPO" archive --prefix=dmodem/ \
     CMakeLists.txt COPYING LICENSING.md README.md cmake core dsp include \
     link frontend platforms tools ':!dsp/test' | xz -T2 > dmodem.tar.xz
 git -C "$LIBRE_REPO" archive --prefix=libre/ \
-    9c8b8b82f3a491c51a01ff839a2df2cf943e69e5 | xz > libre.tar.xz
+    67457b832874e19eb35c648b2e159f4f5ca523a9 | xz > libre.tar.xz
 ```
 
 D-Modem inherits the application's MSVC runtime and adds its POSIX

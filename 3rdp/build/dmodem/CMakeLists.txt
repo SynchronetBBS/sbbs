@@ -5,10 +5,6 @@ project(SexpotsDModem DESCRIPTION "Embedded SIP modem for SEXPOTS" LANGUAGES C C
 if(CRYPTO_BACKEND STREQUAL "Botan")
     set(DMODEM_CRYPTO botan3 CACHE STRING "libre backend" FORCE)
     find_package(Botan 3.13 CONFIG REQUIRED)
-    # Synchronet builds a static-only Botan. libre links botan::botan.
-    if(NOT TARGET botan::botan AND TARGET botan::botan-static)
-        add_library(botan::botan ALIAS botan::botan-static)
-    endif()
 elseif(CRYPTO_BACKEND STREQUAL "OpenSSL")
     set(DMODEM_CRYPTO openssl CACHE STRING "libre backend" FORCE)
     find_package(OpenSSL REQUIRED)
@@ -66,19 +62,15 @@ add_subdirectory("${src}/dmodem" modem EXCLUDE_FROM_ALL)
 add_custom_target(sexpots_dmodem ALL)
 add_dependencies(sexpots_dmodem dmodem_embed)
 
-if(CRYPTO_BACKEND STREQUAL "Botan")
-    # libre includes botan/ffi.h directly. Its MSVC fallback assumes DLL
-    # imports unless BOTAN_DLL is defined. Follow the target libre uses,
-    # including the alias for a static-only SDK.
-    get_target_property(botan_type botan::botan TYPE)
-    if(botan_type STREQUAL "STATIC_LIBRARY")
-        target_compile_definitions(re-objs PRIVATE BOTAN_DLL=)
+if(MSVC AND CRYPTO_BACKEND STREQUAL "Botan")
+    # Match libre's target selection when deciding whether to ship the DLL.
+    if(TARGET botan::botan)
+        get_target_property(botan_type botan::botan TYPE)
+    else()
+        get_target_property(botan_type botan::botan-static TYPE)
     endif()
-    if(MSVC)
-        # The MSBuild packaging step needs the same linkage decision.
-        file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/botan-linkage.txt"
-            CONTENT "${botan_type}\n")
-    endif()
+    file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/botan-linkage.txt"
+        CONTENT "${botan_type}\n")
 endif()
 if(MINGW)
     target_sources(re-objs PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/mingw_clock.cpp")
