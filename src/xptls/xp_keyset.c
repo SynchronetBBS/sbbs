@@ -872,9 +872,16 @@ backup_for_recovery(const char *path)
 	if (!CopyFileA(path, backup, TRUE))
 		return GetLastError() == ERROR_FILE_EXISTS ? XP_CRYPTO_ERR_CONFLICT : XP_CRYPTO_ERR_IO;
 #else
-	/* Check the inode actually linked, while holding the writer lock. */
-	if (link(path, backup) != 0)
+	/* Unlike link(), linkat without AT_SYMLINK_FOLLOW never follows
+	 * a symlink at the final component of the source path. */
+#if defined(AT_FDCWD) && defined(AT_SYMLINK_FOLLOW)
+	int linked = linkat(AT_FDCWD, path, AT_FDCWD, backup, 0);
+#else
+	int linked = link(path, backup);
+#endif
+	if (linked != 0)
 		return errno == EEXIST ? XP_CRYPTO_ERR_CONFLICT : XP_CRYPTO_ERR_IO;
+	/* Check the inode actually linked, while holding the writer lock. */
 	struct stat source, saved;
 	if (lstat(backup, &saved) != 0 || !S_ISREG(saved.st_mode)
 	    || lstat(path, &source) != 0 || !S_ISREG(source.st_mode)
