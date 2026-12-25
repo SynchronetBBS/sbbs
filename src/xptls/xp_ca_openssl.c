@@ -733,8 +733,8 @@ xp_key_save_private_pem_file(xp_key_t k, const char *path, const char *pass)
 	                                     (unsigned char *)pass, (int)strlen(pass), NULL, NULL);
 	if (ok)
 		ok = xp_ca_commit_private_temporary(f, temporary, path) == 0;
-	else if (f != NULL)
-		xp_ca_discard_private_temporary(f, temporary);
+	else if (f != NULL && xp_ca_discard_private_temporary(f, temporary) != 0)
+		return fail(XP_CA_ERR, "private key temporary file cleanup failed");
 	return ok ? XP_CA_OK : fail(XP_CA_ERR, "private key save failed");
 }
 int

@@ -402,8 +402,8 @@ xp_key_save_private_pem_file(xp_key_t key, const char *path, const char *passwor
 		                                == encoded.size();
 		xp_ca_scrub_memory(encoded.data(), encoded.size());
 		if (!written) {
-			if (file != nullptr)
-				xp_ca_discard_private_temporary(file, temporary);
+			if (file != nullptr && xp_ca_discard_private_temporary(file, temporary) != 0)
+				return fail(XP_CA_ERR, "private key temporary file cleanup failed");
 			return fail(XP_CA_ERR, "private key write failed");
 		}
 		if (xp_ca_commit_private_temporary(file, temporary, path) != 0)

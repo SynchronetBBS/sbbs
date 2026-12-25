@@ -308,7 +308,7 @@ write_private_key(const char *path, xp_key_t key,
 		FILE *file = xp_ca_open_private_temporary(path, temporary, sizeof(temporary));
 		if (file == NULL || fwrite(encoded, 1, actual, file) != actual) {
 			if (file != NULL)
-				xp_ca_discard_private_temporary(file, temporary);
+				(void)xp_ca_discard_private_temporary(file, temporary);
 			status = XP_CRYPTO_ERR_IO;
 		}
 		else

@@ -631,7 +631,8 @@ write_keyset(xp_keyset_t keyset, bool create_only, bool group_readable, const ch
 	(void)permissions_from;
 #endif
 	if (status != XP_CRYPTO_OK) {
-		xp_ca_discard_private_temporary(file, temporary);
+		if (xp_ca_discard_private_temporary(file, temporary) != 0)
+			return XP_CRYPTO_ERR_IO;
 		return status;
 	}
 	if (create_only) {
@@ -643,7 +644,8 @@ write_keyset(xp_keyset_t keyset, bool create_only, bool group_readable, const ch
 			return XP_CRYPTO_OK;
 		}
 		status = result == 0 && errno == EEXIST ? XP_CRYPTO_ERR_CONFLICT : XP_CRYPTO_ERR_IO;
-		remove(temporary);
+		if (xp_ca_discard_private_temporary(NULL, temporary) != 0)
+			return XP_CRYPTO_ERR_IO;
 		return status;
 	}
 	return xp_ca_commit_private_temporary(file, temporary, keyset->path) == 0

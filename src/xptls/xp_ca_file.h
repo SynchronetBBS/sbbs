@@ -27,6 +27,23 @@ xp_ca_scrub_memory(void *memory, size_t size)
 		*byte++ = 0;
 }
 
+/* Keep the original failure unless closing or removing the temporary
+ * file fails. A missing temporary file needs no further cleanup. */
+static inline int
+xp_ca_discard_private_temporary(FILE *file, const char *temporary)
+{
+	int saved_errno = errno;
+	int result = 0;
+	if (file != NULL && fclose(file) != 0) {
+		saved_errno = errno;
+		result = -1;
+	}
+	if (remove(temporary) != 0 && errno != ENOENT)
+		return -1;
+	errno = saved_errno;
+	return result;
+}
+
 static inline FILE *
 xp_ca_open_private_temporary(const char *path, char *temporary,
                              size_t temporary_size)
@@ -46,8 +63,7 @@ xp_ca_open_private_temporary(const char *path, char *temporary,
 		}
 		if (CHMOD(temporary, S_IREAD | S_IWRITE) == 0)
 			return file;
-		fclose(file);
-		remove(temporary);
+		(void)xp_ca_discard_private_temporary(file, temporary);
 		return NULL;
 #else
 		int descriptor = open(
@@ -61,9 +77,9 @@ xp_ca_open_private_temporary(const char *path, char *temporary,
 		if (file != NULL)
 			return file;
 		int saved_errno = errno;
-		close(descriptor);
-		remove(temporary);
-		errno = saved_errno;
+		if (close(descriptor) == 0)
+			errno = saved_errno;
+		(void)xp_ca_discard_private_temporary(NULL, temporary);
 		return NULL;
 #endif
 	}
@@ -150,17 +166,9 @@ xp_ca_commit_private_temporary(FILE *file, const char *temporary,
 		result = xp_ca_replace_file(temporary, path);
 	if (result == 0)
 		xp_ca_sync_parent_directory(path);
-	if (result != 0)
-		remove(temporary);
+	else
+		(void)xp_ca_discard_private_temporary(NULL, temporary);
 	return result;
-}
-
-static inline void
-xp_ca_discard_private_temporary(FILE *file, const char *temporary)
-{
-	if (file != NULL)
-		fclose(file);
-	remove(temporary);
 }
 
 #endif
