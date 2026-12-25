@@ -56,6 +56,10 @@ spec:
     # by `uname`, which a cross-build does not have.
     build_more_doors:
       default: 'no'
+    # The CMake build of src/sbbs3, tested alongside the gmake one until it can
+    # replace it.  Platforms opt in as each is confirmed.
+    build_sbbs_cmake:
+      default: 'no'
     # qtmonitor needs a recent Qt 6 development stack.  Most of the shell
     # runners do not provide one, so platforms opt in individually.  Native
     # macOS builds use vcpkg; other opted-in Unix builds use system packages.
@@ -585,6 +589,35 @@ spec:
     - if: '"$[[ inputs.has_javascript ]]" == "no"'
       when: never
     - if: '"$[[ inputs.cross_platform ]]" == "yes"'
+      when: never
+    - !reference [.rules, rules]
+
+# Builds everything in src/sbbs3 with CMake, except for SpiderMonkey and Botan,
+# then installs it with a copy of ctrl, exec and webmail to run the test suite.
+"$[[ inputs.os ]]-$[[ inputs.platform ]] [sbbs-cmake]":
+  extends:
+    - .$[[ inputs.os ]]-build
+  variables:
+    CMAKE_C_COMPILER_LAUNCHER: ccache
+    CMAKE_CXX_COMPILER_LAUNCHER: ccache
+  script:
+    - tar -xzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/spidermonkey.tgz"
+    - tar -xzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/botan.tgz"
+    - for d in 3rdp/*.release/botan/lib/pkgconfig; do [ -d "$d" ] && export PKG_CONFIG_PATH="$(pwd)/$d${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"; done
+    - mozjs=$(echo "$(pwd)"/3rdp/*.*.*.release/mozjs)
+    - rm -rf build-cmake ci-test
+    - cmake -S src/sbbs3 -B build-cmake -DCMAKE_BUILD_TYPE=Release -DSBBS_JS_LIBRARY="$mozjs/lib/libmozjs185-1.0.a" -DSBBS_JS_INCLUDE_DIR="$mozjs/include/js"
+    - cmake --build build-cmake --parallel "$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)" --target all jsdoor
+    - mkdir ci-test
+    - cp -R ctrl exec webmail ci-test/
+    - cmake --install build-cmake --prefix ci-test
+    - cd ci-test
+    - SBBSCTRL=./ctrl exec/jsexec -U -S -f exec/tests/test.js
+  needs:
+    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [spidermonkey]"
+    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [botan]"
+  rules:
+    - if: '"$[[ inputs.build_sbbs_cmake ]]" == "no"'
       when: never
     - !reference [.rules, rules]
 

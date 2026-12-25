@@ -15,6 +15,8 @@ option(XPDEV_BUILD_INSTALLABLE_LIBRARIES
 	${XPDEV_BUILD_INSTALLABLE_LIBRARIES_DEFAULT})
 unset(XPDEV_BUILD_INSTALLABLE_LIBRARIES_DEFAULT)
 
+set(XPDEV_WINVER 0x0501 CACHE STRING "Minimum Windows version (WINVER)")
+mark_as_advanced(XPDEV_WINVER)
 set(WITHOUT_OSS OFF CACHE BOOL "Disable OSS Audio")
 set(WITHOUT_SDL_AUDIO OFF CACHE BOOL "Disable SDL Audio")
 set(WITHOUT_ALSA OFF CACHE BOOL "Disable ALSA Audio")
@@ -172,7 +174,7 @@ function(xpdev_configure_target target)
 
 	if(WIN32)
 		target_compile_definitions(${target} PUBLIC
-			_WIN32 _WIN32_WINNT=0x0501 WINVER=0x0501
+			_WIN32 _WIN32_WINNT=${XPDEV_WINVER} WINVER=${XPDEV_WINVER}
 			MSVCRT_VERSION=0x0501 _WIN32_IE=0x0500)
 		# ole32 / uuid are needed by the WASAPI code in xpbeep.c.
 		target_link_libraries(${target} PUBLIC

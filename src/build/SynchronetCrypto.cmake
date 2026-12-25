@@ -213,10 +213,15 @@ function(synchronet_configure_crypto)
 				${CMAKE_COMMAND} -E env --unset=MAKEFLAGS make install)
 		endif()
 
+		set(_timestamp)
+		if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.24)
+			set(_timestamp DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+		endif()
+
 		ExternalProject_Add(vendored-botan
 			URL "${_botan_archive}"
 			URL_HASH "SHA256=${SYNCHRONET_BOTAN_SHA256}"
-			DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+			${_timestamp}
 			PREFIX "${CMAKE_BINARY_DIR}/vendored-botan-src"
 			CONFIGURE_COMMAND ${Python3_EXECUTABLE} <SOURCE_DIR>/configure.py
 				${_configure_args}

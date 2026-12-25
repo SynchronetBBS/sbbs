@@ -12,6 +12,8 @@
 #   clean:  GIT_HASH "a1009085"    GIT_DATE = that COMMIT's date
 #   dirty:  GIT_HASH "~a1009085"   GIT_DATE = the BUILD time
 #
+# With -DBRANCH_OUT=<path/git_branch.h>, also writes GIT_BRANCH there.
+#
 # The leading '~' is Vanilla Conquer's convention (see syncconquer/vanilla:
 # "%s%s", GitUncommittedChanges ? "~" : "", GitShortSHA1) -- it reads as "based on
 # this commit, plus uncommitted changes", and it cannot be mistaken for part of the
@@ -44,6 +46,28 @@ set(GIT_TIME "0")
 set(_dirty "")
 
 find_package(Git QUIET)
+
+# Before the dirty tree check, which can return early
+if(BRANCH_OUT)
+    set(_branch "")
+    if(GIT_FOUND)
+        execute_process(
+            COMMAND "${GIT_EXECUTABLE}" -C "${SRCDIR}" rev-parse --abbrev-ref HEAD
+            OUTPUT_VARIABLE _branch OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    endif()
+    if(NOT _branch)
+        set(_branch "unknown")
+    endif()
+    set(_content "#define GIT_BRANCH \"${_branch}\"\n")
+    set(_old "")
+    if(EXISTS "${BRANCH_OUT}")
+        file(READ "${BRANCH_OUT}" _old)
+    endif()
+    if(NOT _old STREQUAL _content)
+        file(WRITE "${BRANCH_OUT}" "${_content}")
+    endif()
+endif()
+
 if(GIT_FOUND)
     execute_process(
         COMMAND "${GIT_EXECUTABLE}" -C "${SRCDIR}" log -1 HEAD --format=%h
