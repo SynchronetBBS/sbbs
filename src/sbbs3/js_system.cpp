@@ -3157,7 +3157,9 @@ static JSBool js_node_set(JSContext *cx, JSObject *obj, jsid id, JSBool strict, 
 			break;
 	}
 	putnodedat(sys->cfg, node_num, &node, /* closeit: */ FALSE, sys->nodefile);
+#ifndef JSDOOR
 	mqtt_putnodedat(sys->mqtt, node_num, &node);
+#endif
 	JS_RESUMEREQUEST(cx, rc);
 
 	return JS_TRUE;
