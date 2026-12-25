@@ -1,509 +1,824 @@
-project (SBBS3 C CXX)
+# Synchronet BBS: libsbbs, the servers, sbbscon, jsexec and the utilities.
+#
+#   cmake -S src/sbbs3 -B <build dir> -DCMAKE_BUILD_TYPE=Release
+#   cmake --build <build dir> --parallel
+#
+# With Visual Studio, configure with "-A Win32": there's no 64-bit Windows port yet.
 
-cmake_minimum_required(VERSION 2.8.11)
+cmake_minimum_required(VERSION 3.22)
 
-INCLUDE (../build/SynchronetMacros.cmake)
-INCLUDE (CheckFunctionExists)
+# As in the MSVC projects: static runtime for Debug, DLL runtime for Release
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<IF:$<CONFIG:Debug>,Debug,DLL>")
+# For the libraries whose minimum CMake version predates the setting above
+set(CMAKE_POLICY_DEFAULT_CMP0091 NEW)
 
-set(SBBS_BUILD_JSDOCS FALSE
-	CACHE INTERNAL "DEVELOPER ONLY - Build only to run jsdocdump (not a BBS)"
-)
+project(SBBS3 LANGUAGES C CXX)
 
-if(MSVC)
-	set_property(DIRECTORY APPEND PROPERTY COMPILE_OPTIONS /wd4996)
-endif()
+# Don't add this directory to any target's include path: its mqtt_protocol.h
+# would be used in place of Mosquitto's.
 
-set_property(DIRECTORY APPEND PROPERTY COMPILE_DEFINITIONS RINGBUF_EVENT RINGBUF_MUTEX)
-
-if(EXISTS /dev/random)
-	set_property(DIRECTORY APPEND PROPERTY COMPILE_DEFINITIONS HAS_DEV_RANDOM RANDOM_DEV="/dev/random")
-endif()
-
-if(NOT WIN32)
-	find_program(3RDP_GNU_MAKE
-		NAMES gmake make
-	)
-	if(NOT ${3RDP_GNU_MAKE} STREQUAL "3RDP_GNU_MAKE-NOTFOUND")
-		if("${CMAKE_BUILD_TYPE}" STREQUAL "Debug")
-			set(BUILD_TYPE_FLAG DEBUG=1)
-		else()
-			set(BUILD_TYPE_FLAG RELEASE=1)
-		endif()
-		execute_process(
-			COMMAND ${3RDP_GNU_MAKE} -C ${CMAKE_CURRENT_SOURCE_DIR}/../build --no-print-directory DONT_CLOBBER_CC=please ${BUILD_TYPE_FLAG}
-			OUTPUT_FILE ${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_CFG_INTDIR}/paths.txt
-			ERROR_FILE ${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_CFG_INTDIR}/paths.err
-		)
-		file(STRINGS ${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_CFG_INTDIR}/paths.txt PATHS)
-		list(GET PATHS 0 LEGACY_LIBDIR)
-		list(GET PATHS 1 LEGACY_OBJDIR)
-		list(GET PATHS 2 LEGACY_MTOBJBDIR)
-		list(GET PATHS 3 LEGACY_EXEDIR)
-		list(GET PATHS 4 LEGACY_3RDPDIR)
-	else()
-		message(SEND_ERROR "Unable to lcoate GNU make")
+if(WIN32)
+	enable_language(RC)
+	if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
+		message(FATAL_ERROR "Synchronet for Windows is 32-bit only (use -A Win32)")
 	endif()
 endif()
 
-if(NOT WIN32)
-	add_custom_target(3rdp
-		${3RDP_GNU_MAKE} libmozjs DONT_CLOBBER_CC=please  ${BUILD_TYPE_FLAG}
-		WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../../3rdp/build
-	)
+get_property(MULTI_CONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+if(NOT MULTI_CONFIG AND NOT CMAKE_BUILD_TYPE)
+	set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type (Debug or Release)" FORCE)
 endif()
 
-set(SBBS_OBJS
-	ansiterm
-	answer
-	ssh_userkey
-	ssh_legacy
-	ssh_node
-	terminal_ssh
-	ars
-	atcodes
-	bat_xfer
-	base64
-	bulkmail
-	chat.cpp
-	chk_ar
-	con_hi
-	con_out
-	dat_rec
-	data
-	data_ovl
-	date_str
-	download
-	email
-	exec
-	execfile
-	execfunc
-	execmisc
-	execmsg
-	execnet
-	fido
-	file
-	filedat
-	getkey
-	getmail
-	getmsg
-	getnode
-	getstats
-	getstr
-	inkey
-	ident
-	jsdebug
-	js_bbs
-	js_client
-	js_com
-	js_console
-	js_file
-	js_file_area
-	js_global
-	js_internal
-	js_msg_area
-	js_msgbase
-	js_queue
-	js_request
-	js_rtpool
-	js_server
-	js_socket
-	js_sprintf
-	js_sqlite
-	js_system
-	js_user
-	js_xtrn_area
-	listfile
-	load_cfg
-	logfile
-	login
-	logon
-	logout
-	mail
-	main
-	msg_id
-	msgdate
-	msgtoqwk
-	netmail
-	newuser
-	nopen
-	pack_qwk
-	pack_rep
-	password_change
-	postmsg
-	prntfile
-	putmsg
-	putnode
-	qwk
-	qwktomsg
-	readmail
-	readmsgs
-	readtext
-	ringbuf
-	scandirs
-	scansubs
-	scfglib1
-	scfglib2
-	scfgsave
-	sockopts
-	sortdir
-	str
-	str_util
-	tls_credentials.c
-	tls_credentials_cache.cpp
-	telgate
-	telnet
-	text_defaults.c
-	text_sec
-	tmp_xfer
-	un_qwk
-	un_rep
-	upload
-	userdat
-	useredit.cpp
-	uucode
-	viewfile
-	wordwrap
-	writemsg
-	xtrn
-	xtrn_sec
-	yenc
-	ver
-)
-if(SBBS_BUILD_JSDOCS)
-	list(APPEND SBBS_OBJS js_uifc.c)
-endif()
-add_library(sbbs SHARED ${SBBS_OBJS})
-require_libs(sbbs xpdev smblib comio)
-if(NOT TARGET xptls_static)
-	set(XPTLS_ENABLE_P11KIT OFF)
-	add_subdirectory(../xptls xptls EXCLUDE_FROM_ALL)
-endif()
-target_link_libraries(sbbs xptls_static)
-if(XP_CRYPTO_BACKEND STREQUAL "none")
-	target_compile_definitions(sbbs PRIVATE WITHOUT_DEUCESSH)
+include(CheckIncludeFile)
+include(CheckLibraryExists)
+include(CheckSymbolExists)
+include(../build/SynchronetCrypto.cmake)
+include(../build/SynchronetMacros.cmake)
+find_package(PkgConfig QUIET)
+
+option(WITHOUT_MOSQUITTO "Build without Mosquitto (MQTT) support" OFF)
+option(WITHOUT_SQLITE "Build without the SQLite JavaScript class" OFF)
+set(SBBS_JS_LIBRARY "" CACHE FILEPATH
+	"SpiderMonkey 1.8.5 library to use, instead of building the one in 3rdp")
+set(SBBS_JS_INCLUDE_DIR "" CACHE PATH "Directory of jsapi.h, for SBBS_JS_LIBRARY")
+set(SBBS_INSTALL_DIR "exec" CACHE STRING "Where to install, relative to the prefix")
+
+# C11 is the newest that CMake knows how to select for AppleClang 10
+if("c_std_17" IN_LIST CMAKE_C_COMPILE_FEATURES)
+	set(CMAKE_C_STANDARD 17)
 else()
-	set(DEUCESSH_CRYPTO_BACKEND "${XP_CRYPTO_BACKEND}")
-	if(NOT TARGET deucessh_static)
-		add_subdirectory(../ssh deucessh EXCLUDE_FROM_ALL)
-	endif()
-	target_link_libraries(sbbs deucessh_static)
+	set(CMAKE_C_STANDARD 11)
 endif()
-if(SBBS_BUILD_JSDOCS)
-	require_libs(sbbs uifc ciolib)
-	target_compile_definitions(sbbs PRIVATE BUILD_JSDOCS)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+set(CMAKE_CXX_STANDARD 11)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
+# Find libsbbs and the servers beside the program
+if(APPLE)
+	set(SBBS_ORIGIN "@loader_path")
+else()
+	set(SBBS_ORIGIN "$ORIGIN")
 endif()
-target_compile_definitions(sbbs PUBLIC SBBS SBBS_EXPORTS JAVASCRIPT)
+set(CMAKE_INSTALL_RPATH "${SBBS_ORIGIN}")
+set(CMAKE_BUILD_RPATH_USE_ORIGIN ON)
 
 get_filename_component(3RDP_DIR ../../3rdp ABSOLUTE)
-if(WIN32)
-	find_library(3RDP_MOZJS_LIB mozjs PATHS ${3RDP_DIR}/win32.release/mozjs/bin NO_DEFAULT_PATH)
-	target_include_directories(sbbs PUBLIC ${3RDP_DIR}/win32.release/mozjs/include)
+
+if(MSVC)
+	# FD_SETSIZE changes fd_set, which crosses the sbbs.dll boundary: every
+	# source file must agree on it (see ../Directory.Build.props).
+	add_compile_definitions(FD_SETSIZE=1024
+		_CRT_SECURE_NO_DEPRECATE _CRT_NONSTDC_NO_DEPRECATE)
+	# The same limit as ../Directory.Build.props, for the shared GitLab runner
+	set(CL_MPCOUNT 4 CACHE STRING "Compiler processes per project")
+	add_compile_options(/MP${CL_MPCOUNT} /arch:IA32)
+	# Release builds keep a .pdb, for symbolizing crash dumps
+	add_compile_options($<$<CONFIG:Release>:/Zi>)
+	add_link_options($<$<CONFIG:Release>:/DEBUG> $<$<CONFIG:Release>:/OPT:REF>
+		$<$<CONFIG:Release>:/OPT:ICF>)
 else()
-	execute_process(COMMAND nspr-config --libs OUTPUT_VARIABLE NSPR_LIBS OUTPUT_STRIP_TRAILING_WHITESPACE)
-	separate_arguments(ADD_NSPR_LIBS UNIX_COMMAND ${NSPR_LIBS})
-	foreach(LIBOPT IN ITEMS ${ADD_NSPR_LIBS})
-		string(SUBSTRING ${LIBOPT} 0 2 PREFIX)
-		string(SUBSTRING ${LIBOPT} 2 -1 SUFFIX)
-		if(${PREFIX} STREQUAL "-L")
-			set(NSPR_LINK_DIR ${SUFFIX})
-			link_directories(${SUFFIX})
+	add_compile_options(-fno-delete-null-pointer-checks -Wno-unused-result)
+	# For sbbs_srand()
+	if(EXISTS /dev/random)
+		add_compile_definitions(HAS_DEV_RANDOM RANDOM_DEV="/dev/random")
+	endif()
+endif()
+
+###########################################################################
+# TLS and SSH
+###########################################################################
+
+if(WIN32 AND NOT CMAKE_CROSSCOMPILING)
+	# OpenSSL and SQLite come from vcpkg, as in the MSVC projects
+	if(DEFINED ENV{VCPKG_ROOT})
+		list(APPEND CMAKE_PREFIX_PATH "$ENV{VCPKG_ROOT}/installed/x86-windows")
+	endif()
+	list(APPEND CMAKE_PREFIX_PATH "C:/vcpkg/installed/x86-windows")
+	if(NOT CRYPTO_BACKEND)
+		find_package(OpenSSL 3.0 QUIET)
+		if(OPENSSL_FOUND)
+			set(CRYPTO_BACKEND OpenSSL CACHE STRING "Crypto backend: Botan or OpenSSL" FORCE)
 		endif()
-		if(${PREFIX} STREQUAL "-l")
-			find_library(3RDP_NSPR_LIB ${SUFFIX} PATHS ${NSPR_LINK_DIR})
-			target_link_libraries(sbbs ${3RDP_NSPR_LIB})
+	endif()
+endif()
+if(WIN32 AND CRYPTO_BACKEND STREQUAL "OpenSSL")
+	# synchronet_configure_crypto() needs pkg-config to accept OpenSSL
+	find_package(OpenSSL 3.0 REQUIRED)
+	set(XP_CRYPTO_BACKEND OpenSSL CACHE STRING "xptls crypto backend" FORCE)
+	set(DEUCESSH_CRYPTO_BACKEND OpenSSL CACHE STRING "DeuceSSH crypto backend" FORCE)
+else()
+	synchronet_configure_crypto()
+endif()
+
+# Added before xpdev, so that it doesn't put xpdev's objects in its users
+set(XPTLS_BUILD_XPDEV OFF CACHE BOOL "" FORCE)
+set(XPTLS_ENABLE_P11KIT OFF CACHE BOOL "" FORCE) # Synchronet uses key files
+add_subdirectory(../xptls xptls EXCLUDE_FROM_ALL)
+
+if(NOT WITHOUT_DEUCESSH AND NOT XP_CRYPTO_BACKEND STREQUAL "none")
+	set(DEUCESSH_BUILD_STATIC ON CACHE BOOL "" FORCE)
+	set(DEUCESSH_BUILD_SHARED OFF CACHE BOOL "" FORCE)
+	set(DEUCESSH_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+	add_subdirectory(../ssh deucessh EXCLUDE_FROM_ALL)
+	set(SBBS_WITH_SSH TRUE)
+endif()
+
+if(NOT MSVC)
+	add_compile_options("$<$<CONFIG:Release>:-ffast-math;-funroll-loops>")
+	add_compile_options("$<$<CONFIG:Debug>:-Wall;-Wno-char-subscripts>")
+endif()
+add_compile_definitions($<$<CONFIG:Debug>:_DEBUG>)
+
+###########################################################################
+# Synchronet libraries
+###########################################################################
+
+# The same features as the GNU make and MSVC builds of these libraries
+set(XPDEV_WINVER 0x0600 CACHE STRING "Minimum Windows version (WINVER)")
+set(WITHOUT_SDL_AUDIO ON CACHE BOOL "Disable SDL Audio")
+set(WITHOUT_RETRO ON CACHE BOOL "Disable the retro video mode")
+if(WIN32 OR APPLE)
+	set(WITHOUT_SDL ON CACHE BOOL "Disable SDL video support")
+	set(WITHOUT_X11 ON CACHE BOOL "Disable X11 video support")
+endif()
+
+foreach(LIB xpdev encode hash smblib comio sftp uifc)
+	add_subdirectory(../${LIB} ${LIB} EXCLUDE_FROM_ALL)
+endforeach()
+add_subdirectory(../conio ciolib EXCLUDE_FROM_ALL)
+if(NOT WIN32)
+	target_compile_definitions(ciolib PUBLIC HAS_VSTAT)
+	set(CMAKE_REQUIRED_DEFINITIONS -D_GNU_SOURCE)
+	check_symbol_exists(vasprintf stdio.h SBBS_HAVE_VASPRINTF)
+	unset(CMAKE_REQUIRED_DEFINITIONS)
+	if(SBBS_HAVE_VASPRINTF)
+		target_compile_definitions(ciolib PRIVATE HAVE_VASPRINTF)
+	endif()
+endif()
+
+# Those are object libraries: a program linking one gets every object in it,
+# and each server its own copy of what libsbbs already contains. Archive them,
+# so only what's needed, and not already in libsbbs, is linked.
+function(sbbs_archive LIB)
+	add_library(sbbs_${LIB} STATIC)
+	set_target_properties(sbbs_${LIB} PROPERTIES LINKER_LANGUAGE C)
+	target_link_libraries(sbbs_${LIB} PUBLIC ${LIB})
+endfunction()
+foreach(LIB xpdev encode hash smblib comio sftp ciolib uifc)
+	sbbs_archive(${LIB})
+endforeach()
+target_link_libraries(sbbs_encode PUBLIC sbbs_xpdev)
+target_link_libraries(sbbs_hash PUBLIC sbbs_xpdev)
+target_link_libraries(sbbs_smblib PUBLIC sbbs_encode sbbs_hash sbbs_xpdev)
+target_link_libraries(sbbs_comio PUBLIC sbbs_xpdev)
+target_link_libraries(sbbs_sftp PUBLIC sbbs_xpdev)
+target_link_libraries(sbbs_ciolib PUBLIC sbbs_encode sbbs_hash sbbs_xpdev)
+target_link_libraries(sbbs_uifc PUBLIC sbbs_ciolib sbbs_xpdev)
+
+# sbbs.dll exports these libraries to the servers
+if(WIN32)
+	target_compile_definitions(smblib PRIVATE SMB_EXPORTS MD5_EXPORTS B64_EXPORTS)
+	target_compile_definitions(hash PRIVATE MD5_EXPORTS)
+	target_compile_definitions(encode PRIVATE B64_EXPORTS)
+endif()
+
+if(WIN32)
+	# jsexec is a console program, so it uses ciolib without the GDI mode
+	get_target_property(CIOLIB_DIR ciolib SOURCE_DIR)
+	get_target_property(CIOLIB_SOURCE ciolib SOURCES)
+	list(REMOVE_DUPLICATES CIOLIB_SOURCE)
+	list(REMOVE_ITEM CIOLIB_SOURCE
+		SDL_win32_main.c win32gdi.c bitmap_con.c scale.c xbr.c ciolib.rc)
+	list(TRANSFORM CIOLIB_SOURCE PREPEND ${CIOLIB_DIR}/)
+	add_library(sbbs_ciolib_console STATIC ${CIOLIB_SOURCE})
+	target_include_directories(sbbs_ciolib_console PUBLIC ${CIOLIB_DIR})
+	target_compile_definitions(sbbs_ciolib_console
+		PUBLIC CIOLIB_KEY_EVENTS DISABLE_X11=1 PRIVATE NO_X)
+	target_link_libraries(sbbs_ciolib_console PUBLIC sbbs_encode sbbs_hash sbbs_xpdev)
+endif()
+
+###########################################################################
+# Third-party libraries
+###########################################################################
+
+add_library(sbbs_archive_lib INTERFACE)
+add_library(sbbs_mqtt INTERFACE)
+add_library(sbbs_sqlite INTERFACE)
+add_library(sbbs_js_headers INTERFACE)
+add_library(sbbs_js INTERFACE)
+target_link_libraries(sbbs_js INTERFACE sbbs_js_headers)
+target_compile_definitions(sbbs_js_headers INTERFACE JAVASCRIPT)
+
+if(WIN32)
+	set(3RDP_WIN32 ${3RDP_DIR}/win32.release)
+	target_include_directories(sbbs_archive_lib INTERFACE ${3RDP_WIN32}/libarchive/include)
+	target_link_libraries(sbbs_archive_lib INTERFACE ${3RDP_WIN32}/libarchive/bin/archive.lib)
+	if(NOT WITHOUT_MOSQUITTO)
+		target_compile_definitions(sbbs_mqtt INTERFACE USE_MOSQUITTO)
+		target_include_directories(sbbs_mqtt INTERFACE ${3RDP_WIN32}/mosquitto/include)
+		target_link_libraries(sbbs_mqtt INTERFACE ${3RDP_WIN32}/mosquitto/bin/mosquitto.lib)
+	endif()
+	target_include_directories(sbbs_js_headers INTERFACE ${3RDP_WIN32}/mozjs/include)
+	target_link_libraries(sbbs_js INTERFACE ${3RDP_WIN32}/mozjs/bin/mozjs.lib)
+else()
+	if(APPLE)
+		# Homebrew and MacPorts don't link libarchive into their prefix
+		list(APPEND CMAKE_PREFIX_PATH
+			/opt/homebrew/opt/libarchive /usr/local/opt/libarchive)
+	endif()
+	if(PkgConfig_FOUND)
+		pkg_check_modules(LIBARCHIVE IMPORTED_TARGET libarchive)
+		pkg_check_modules(NSPR IMPORTED_TARGET nspr)
+		if(NOT WITHOUT_MOSQUITTO)
+			pkg_check_modules(MOSQUITTO IMPORTED_TARGET libmosquitto>=1.6.9)
 		endif()
+	endif()
+	if(LIBARCHIVE_FOUND)
+		target_link_libraries(sbbs_archive_lib INTERFACE PkgConfig::LIBARCHIVE)
+	else()
+		find_package(LibArchive REQUIRED)
+		target_link_libraries(sbbs_archive_lib INTERFACE LibArchive::LibArchive)
+	endif()
+	if(MOSQUITTO_FOUND)
+		target_compile_definitions(sbbs_mqtt INTERFACE USE_MOSQUITTO)
+		target_link_libraries(sbbs_mqtt INTERFACE PkgConfig::MOSQUITTO)
+	endif()
+	if(NSPR_FOUND)
+		add_library(sbbs_nspr ALIAS PkgConfig::NSPR)
+	else()
+		find_path(NSPR_INCLUDE_DIR prtypes.h PATH_SUFFIXES nspr nspr4 REQUIRED)
+		add_library(sbbs_nspr INTERFACE)
+		target_include_directories(sbbs_nspr INTERFACE ${NSPR_INCLUDE_DIR})
+		foreach(LIB plds4 plc4 nspr4)
+			find_library(NSPR_${LIB}_LIBRARY ${LIB} REQUIRED)
+			target_link_libraries(sbbs_nspr INTERFACE ${NSPR_${LIB}_LIBRARY})
+		endforeach()
+	endif()
+	target_include_directories(sbbs_js_headers INTERFACE
+		$<TARGET_PROPERTY:sbbs_nspr,INTERFACE_INCLUDE_DIRECTORIES>)
+
+	if(SBBS_JS_LIBRARY)
+		target_include_directories(sbbs_js_headers INTERFACE ${SBBS_JS_INCLUDE_DIR})
+		target_link_libraries(sbbs_js INTERFACE ${SBBS_JS_LIBRARY})
+		if(EXISTS ${SBBS_JS_INCLUDE_DIR}/jsapi.h)
+			file(STRINGS ${SBBS_JS_INCLUDE_DIR}/jsapi.h JS_IN_SCOPE
+				REGEX "JS_ExecuteScriptInScope")
+			if(JS_IN_SCOPE)
+				target_compile_definitions(sbbs_js_headers INTERFACE
+					SBBS_JS_EXECUTE_SCRIPT_IN_SCOPE)
+			endif()
+		endif()
+	else()
+		# SpiderMonkey 1.8.5 builds with its own makefile, in the directory
+		# that the GNU make build of Synchronet uses.
+		# Run it by name, not path: the makefile rebuilds the library if the
+		# name, like the compiler, isn't the one that it was last built with.
+		execute_process(COMMAND make --version
+			OUTPUT_VARIABLE MAKE_VERSION ERROR_QUIET)
+		if(MAKE_VERSION MATCHES "GNU Make")
+			set(GNU_MAKE make)
+		else()
+			set(GNU_MAKE gmake)
+		endif()
+		# Naming the default compiler too would needlessly rebuild it when
+		# alternating with the GNU make build
+		get_filename_component(CC_NAME ${CMAKE_C_COMPILER} NAME)
+		if(NOT CC_NAME STREQUAL "cc")
+			set(3RDP_MAKE_VARS CC=${CMAKE_C_COMPILER} CXX=${CMAKE_CXX_COMPILER})
+		else()
+			set(3RDP_MAKE_VARS)
+		endif()
+		if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+			set(3RDP_MAKE_ARGS --no-print-directory DEBUG=1 ${3RDP_MAKE_VARS})
+		else()
+			set(3RDP_MAKE_ARGS --no-print-directory RELEASE=1 ${3RDP_MAKE_VARS})
+		endif()
+		execute_process(
+			COMMAND ${GNU_MAKE} -s -C ${CMAKE_CURRENT_SOURCE_DIR}/../build ${3RDP_MAKE_ARGS}
+			OUTPUT_VARIABLE GMAKE_DIRS OUTPUT_STRIP_TRAILING_WHITESPACE
+			COMMAND_ERROR_IS_FATAL ANY)
+		string(REGEX MATCH "[^\n]+$" 3RDP_ODIR "${GMAKE_DIRS}")
+		set(MOZJS_DIR ${3RDP_DIR}/${3RDP_ODIR}/mozjs)
+		add_custom_target(libmozjs
+			COMMAND ${GNU_MAKE} ${3RDP_MAKE_ARGS} libmozjs
+			WORKING_DIRECTORY ${3RDP_DIR}/build
+			BYPRODUCTS ${MOZJS_DIR}/lib/libmozjs185-1.0.a
+			COMMENT "Building SpiderMonkey 1.8.5" VERBATIM)
+		file(MAKE_DIRECTORY ${MOZJS_DIR}/include/js)
+		add_dependencies(sbbs_js_headers libmozjs)
+		target_include_directories(sbbs_js_headers INTERFACE ${MOZJS_DIR}/include/js)
+		# This SpiderMonkey has js-execute-script-in-scope.patch
+		target_compile_definitions(sbbs_js_headers INTERFACE SBBS_JS_EXECUTE_SCRIPT_IN_SCOPE)
+		target_link_libraries(sbbs_js INTERFACE ${MOZJS_DIR}/lib/libmozjs185-1.0.a)
+	endif()
+	target_link_libraries(sbbs_js INTERFACE sbbs_nspr)
+endif()
+
+if(NOT WITHOUT_SQLITE)
+	find_package(SQLite3)
+	if(SQLite3_FOUND)
+		target_compile_definitions(sbbs_sqlite INTERFACE USE_SQLITE)
+		target_link_libraries(sbbs_sqlite INTERFACE SQLite::SQLite3)
+	endif()
+endif()
+
+###########################################################################
+# Build information: only build_info.c reads the generated headers
+###########################################################################
+
+# Compiled in the build directory, since git_hash.h and git_branch.h from
+# another build may be beside the original
+set(BUILD_INFO_DIR ${CMAKE_CURRENT_BINARY_DIR}/build_info)
+configure_file(build_info.c ${BUILD_INFO_DIR}/build_info.c COPYONLY)
+add_custom_target(gitinfo
+	COMMAND ${CMAKE_COMMAND}
+		-DOUT=${BUILD_INFO_DIR}/git_hash.h
+		-DBRANCH_OUT=${BUILD_INFO_DIR}/git_branch.h
+		-DSRCDIR=${CMAKE_CURRENT_SOURCE_DIR}
+		-P ${SYNCHRONET_BUILD_DIR}/gitinfo.cmake
+	BYPRODUCTS ${BUILD_INFO_DIR}/git_hash.h ${BUILD_INFO_DIR}/git_branch.h
+	COMMENT "Updating Git information" VERBATIM)
+add_library(build_info STATIC ${BUILD_INFO_DIR}/build_info.c)
+add_dependencies(build_info gitinfo)
+target_compile_definitions(build_info PUBLIC SBBS_BUILD_INFO_OBJECT)
+target_include_directories(build_info PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+# Hidden, so each server reports its own revision and not that of libsbbs
+set_target_properties(build_info PROPERTIES C_VISIBILITY_PRESET hidden)
+
+###########################################################################
+# libsbbs
+###########################################################################
+
+add_library(sbbs SHARED
+	ansi_parser.cpp
+	ansi_terminal.cpp
+	answer.cpp
+	ars.c
+	atcodes.cpp
+	bat_xfer.cpp
+	boolsrch.c
+	bulkmail.cpp
+	chat.cpp
+	chk_ar.cpp
+	con_hi.cpp
+	con_out.cpp
+	dat_rec.c
+	data.cpp
+	data_ovl.cpp
+	date_str.c
+	download.cpp
+	email.cpp
+	exec.cpp
+	execfile.cpp
+	execfunc.cpp
+	execmisc.cpp
+	execmsg.cpp
+	execnet.cpp
+	fido.cpp
+	file.cpp
+	filedat.c
+	findstr.c
+	getctrl.c
+	getkey.cpp
+	getmail.c
+	getmsg.cpp
+	getnode.cpp
+	getstats.c
+	getstr.cpp
+	ident.c
+	inkey.cpp
+	js_archive.cpp
+	js_bbs.cpp
+	js_client.cpp
+	js_com.cpp
+	js_console.cpp
+	js_cryptcert.cpp
+	js_cryptcon.cpp
+	js_cryptkeyset.cpp
+	js_file.cpp
+	js_file_area.cpp
+	js_filebase.cpp
+	js_global.cpp
+	js_internal.cpp
+	js_mqtt.cpp
+	js_msg_area.cpp
+	js_msgbase.cpp
+	js_queue.cpp
+	js_request.cpp
+	js_rtpool.cpp
+	js_server.cpp
+	js_socket.cpp
+	js_sprintf.cpp
+	js_sqlite.cpp
+	js_system.cpp
+	js_user.cpp
+	js_xtrn_area.cpp
+	jsdebug.c
+	listfile.cpp
+	load_cfg.c
+	logfile.cpp
+	login.cpp
+	logon.cpp
+	logout.cpp
+	mail.cpp
+	main.cpp
+	mqtt.cpp
+	mqtt_broker.cpp
+	mqtt_client.cpp
+	mqtt_protocol.cpp
+	mqtt_topic.cpp
+	msg_id.c
+	msgdate.c
+	msgtoqwk.cpp
+	netmail.cpp
+	newuser.cpp
+	nopen.c
+	pack_qwk.cpp
+	pack_rep.cpp
+	password_change.c
+	petscii_term.cpp
+	postmsg.cpp
+	prntfile.cpp
+	putmsg.cpp
+	putnode.cpp
+	qwk.cpp
+	qwkjob.cpp
+	qwktomsg.cpp
+	readmail.cpp
+	readmsgs.cpp
+	readtext.c
+	ringbuf.c
+	sauce.c
+	scandirs.cpp
+	scansubs.cpp
+	scfglib1.c
+	scfglib2.c
+	scfgsave.c
+	sftp.cpp
+	sockopts.c
+	ssh_legacy.c
+	ssh_node.cpp
+	ssh_userkey.c
+	str.cpp
+	str_util.c
+	systotals.c
+	telgate.cpp
+	telnet.c
+	termaudio.c
+	termaudio_cache.cpp
+	terminal.cpp
+	terminal_ssh.cpp
+	text_defaults.c
+	text_id.c
+	text_sec.cpp
+	tls_credentials.c
+	tls_credentials_cache.cpp
+	tmp_xfer.cpp
+	trash.c
+	un_qwk.cpp
+	un_rep.cpp
+	upload.cpp
+	userdat.c
+	useredit.cpp
+	ver.cpp
+	viewfile.cpp
+	wordwrap.c
+	writemsg.cpp
+	xtrn.cpp
+	xtrn_sec.cpp
+)
+target_compile_definitions(sbbs PRIVATE
+	SBBS SBBS_EXPORTS SMB_EXPORTS MD5_EXPORTS RINGBUF_EVENT RINGBUF_MUTEX)
+target_link_libraries(sbbs PRIVATE
+	build_info sbbs_smblib sbbs_comio sbbs_js sbbs_sqlite sbbs_mqtt)
+if(SBBS_WITH_SSH)
+	target_link_libraries(sbbs PRIVATE deucessh_static)
+	target_include_directories(sbbs PRIVATE ../ssh)
+else()
+	target_compile_definitions(sbbs PRIVATE WITHOUT_DEUCESSH)
+endif()
+target_link_libraries(sbbs PRIVATE
+	xptls_static ${BOTAN3_VENDORED_TARGET} sbbs_sftp sbbs_archive_lib sbbs_xpdev)
+# Puts these after libsbbs when linking its users: its copy is the one to use.
+# So don't also list them as libraries of a program that uses the servers.
+target_link_libraries(sbbs INTERFACE sbbs_xpdev)
+if(NOT WIN32)
+	target_link_libraries(sbbs INTERFACE sbbs_smblib)
+	# forkpty()
+	check_library_exists(util forkpty "" HAVE_LIBUTIL_FORKPTY)
+	if(HAVE_LIBUTIL_FORKPTY)
+		target_link_libraries(sbbs PRIVATE util)
+	elseif(CMAKE_SYSTEM_NAME MATCHES "^(Haiku|SunOS)$")
+		target_compile_definitions(sbbs PRIVATE NEEDS_FORKPTY)
+	endif()
+	if(CMAKE_SYSTEM_NAME STREQUAL "SunOS")
+		target_link_libraries(sbbs PRIVATE nsl rt kstat)
+	endif()
+endif()
+
+###########################################################################
+# Servers
+###########################################################################
+
+function(sbbs_server NAME)
+	add_library(${NAME} SHARED ${ARGN})
+	string(TOUPPER ${NAME} EXPORTS)
+	target_compile_definitions(${NAME} PRIVATE ${EXPORTS}_EXPORTS
+		RINGBUF_EVENT RINGBUF_MUTEX)
+	# libsbbs first: use its copy of what's in both
+	target_link_libraries(${NAME} PRIVATE sbbs build_info
+		sbbs_js_headers xptls_static ${BOTAN3_VENDORED_TARGET})
+	foreach(LIB comio sftp smblib)
+		target_include_directories(${NAME} PRIVATE ../${LIB})
 	endforeach()
-	execute_process(COMMAND nspr-config --cflags OUTPUT_VARIABLE NSPR_CFLAGS OUTPUT_STRIP_TRAILING_WHITESPACE)
-	execute_process(COMMAND nspr-config --includedir OUTPUT_VARIABLE NSPR_INCLUDE_DIR OUTPUT_STRIP_TRAILING_WHITESPACE)
-	target_compile_options(sbbs PUBLIC ${NSPR_CFLAGS})
-	target_include_directories(sbbs PUBLIC ${NSPR_INCLUDE_DIR})
-	find_library(3RDP_MOZJS_LIB mozjs185-1.0 PATHS ${3RDP_DIR}/${LEGACY_3RDPDIR}/mozjs/lib NO_DEFAULT_PATH)
-	target_include_directories(sbbs PUBLIC ${3RDP_DIR}/${LEGACY_3RDPDIR}/mozjs/include/js)
-	# The SpiderMonkey built from 3rdp has js-execute-script-in-scope.patch
-	target_compile_definitions(sbbs PUBLIC SBBS_JS_EXECUTE_SCRIPT_IN_SCOPE)
-	add_dependencies(sbbs 3rdp)
+	if(WIN32)
+		target_link_libraries(${NAME} PRIVATE sbbs_js sbbs_encode sbbs_hash)
+	else()
+		target_compile_definitions(${NAME} PRIVATE SBBS SBBS_EXPORTS)
+	endif()
+endfunction()
+
+sbbs_server(ftpsrvr ftpsrvr.cpp)
+sbbs_server(mailsrvr mailsrvr.cpp mxlookup.c mime.c mail_dkim.c nopen.c ars.c)
+sbbs_server(services services.cpp sbbs_ini.c)
+sbbs_server(websrvr websrvr.cpp ars.c ringbuf.c)
+target_link_libraries(services PRIVATE sbbs_sqlite)
+if(WIN32)
+	target_sources(ftpsrvr PRIVATE nopen.c)
+	target_sources(services PRIVATE nopen.c)
+	target_compile_definitions(mailsrvr PRIVATE SMB_IMPORTS MD5_IMPORTS)
 endif()
-target_link_libraries(sbbs ${3RDP_MOZJS_LIB})
+set(SBBS_SERVERS ftpsrvr mailsrvr services websrvr)
 
-find_package(SQLite3)
-if(SQLite3_FOUND)
-	target_compile_definitions(sbbs PUBLIC USE_SQLITE)
-	target_link_libraries(sbbs SQLite::SQLite3)
-endif()
-
-add_library(ftpsrvr SHARED ftpsrvr.c nopen.c)
-require_libs(ftpsrvr xpdev smblib comio)
-target_link_libraries(ftpsrvr sbbs)
-
-add_library(mailsrvr SHARED mailsrvr.c mxlookup.c mime.c nopen.c ars.c base64.c)
-require_libs(mailsrvr xpdev smblib comio)
-target_link_libraries(mailsrvr sbbs)
-
-add_library(services SHARED services.c sbbs_ini.c)
-require_libs(services xpdev smblib comio)
-target_link_libraries(services sbbs)
-
-add_library(websrvr SHARED websrvr.c base64.c ars.c ringbuf.c)
-require_libs(websrvr xpdev smblib comio)
-target_link_libraries(websrvr sbbs)
+###########################################################################
+# Console and script interpreters
+###########################################################################
 
 add_executable(sbbscon sbbscon.c sbbs_ini.c)
-set_target_properties(sbbscon PROPERTIES OUTPUT_NAME sbbs)
-require_libs(sbbscon xpdev smblib comio)
-target_link_libraries(sbbscon ftpsrvr)
-target_link_libraries(sbbscon mailsrvr)
-target_link_libraries(sbbscon websrvr)
-target_link_libraries(sbbscon services)
-target_link_libraries(sbbscon sbbs)
+# On Windows, sbbs.lib and sbbs.pdb belong to sbbs.dll
+set_target_properties(sbbscon PROPERTIES OUTPUT_NAME sbbs
+	ARCHIVE_OUTPUT_NAME sbbscon PDB_NAME sbbscon)
+target_link_libraries(sbbscon PRIVATE sbbs ${SBBS_SERVERS} sbbs_mqtt)
+target_include_directories(sbbscon PRIVATE ../comio ../sftp)
+if(WIN32)
+	target_sources(sbbscon PRIVATE
+		getctrl.c nopen.c ringbuf.c ver.cpp ../conio/ciolib.rc)
+	target_link_libraries(sbbscon PRIVATE
+		build_info xptls_static sbbs_archive_lib sbbs_smblib)
+	if(NOT SBBS_WITH_SSH)
+		target_compile_definitions(sbbscon PRIVATE WITHOUT_DEUCESSH)
+	endif()
+endif()
+if(NOT WIN32)
+	target_compile_definitions(sbbscon PRIVATE SBBS SBBS_EXPORTS)
+endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+	check_include_file(sys/capability.h HAVE_SYS_CAPABILITY_H)
+	if(HAVE_SYS_CAPABILITY_H)
+		target_compile_definitions(sbbscon PRIVATE USE_LINUX_CAPS)
+		target_link_libraries(sbbscon PRIVATE cap)
+	endif()
+	check_include_file(systemd/sd-daemon.h HAVE_SYSTEMD_SD_DAEMON_H)
+	if(HAVE_SYSTEMD_SD_DAEMON_H)
+		target_compile_definitions(sbbscon PRIVATE USE_SYSTEMD)
+		target_link_libraries(sbbscon PRIVATE systemd)
+	endif()
+endif()
 
 if(WIN32)
-	add_executable(ntsvcs ntsvcs.c sbbs_ini.c)
-	target_compile_definitions(ntsvcs PRIVATE SBBS SBBS_EXPORTS JAVASCRIPT)
-	set_target_properties(ntsvcs PROPERTIES OUTPUT_NAME sbbs)
-	require_libs(ntsvcs xpdev smblib comio)
-	target_link_libraries(ntsvcs ftpsrvr)
-	target_link_libraries(ntsvcs mailsrvr)
-	target_link_libraries(ntsvcs websrvr)
-	target_link_libraries(ntsvcs services)
-	target_link_libraries(ntsvcs sbbs)
+	add_executable(ntsvcs ntsvcs.c sbbs_ini.c getctrl.c nopen.c ntsvcs.rc)
+	set_target_properties(ntsvcs PROPERTIES OUTPUT_NAME sbbsNTsvcs)
+	target_link_libraries(ntsvcs PRIVATE
+		sbbs ${SBBS_SERVERS} build_info sbbs_smblib sbbs_xpdev)
+	# As with jsexec: SpiderMonkey needs more than 2 GB of address space
+	target_link_options(sbbscon PRIVATE /LARGEADDRESSAWARE)
+	target_link_options(ntsvcs PRIVATE /LARGEADDRESSAWARE)
 endif()
 
-add_executable(jsexec
-	jsexec.c
-	js_uifc.c
-	js_conio.c
-	jsdebug.c
-)
-target_compile_definitions(jsexec PRIVATE SBBS SBBS_EXPORTS JAVASCRIPT)
-require_libs(jsexec xpdev smblib ciolib uifc comio)
-target_link_libraries(jsexec ftpsrvr)
-target_link_libraries(jsexec mailsrvr)
-target_link_libraries(jsexec websrvr)
-target_link_libraries(jsexec services)
-target_link_libraries(jsexec sbbs)
-
-# For forkpty...
-if(CMAKE_SYSTEM_NAME STREQUAL "NetBSD")
-        target_link_libraries(sbbs util)
-elseif(CMAKE_SYSTEM_NAME STREQUAL "OpenBSD")
-        target_link_libraries(sbbs util)
-elseif(CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
-        target_link_libraries(sbbs util)
-elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
-        target_link_libraries(sbbs util)
-endif()
-list(APPEND CMAKE_REQUIRED_LIBRARIES util)
-CHECK_FUNCTION_EXISTS(forkpty HAS_FORKPTY)
-if(HAS_FORKPTY)
+add_executable(jsexec jsexec.cpp js_uifc.cpp js_conio.cpp)
+target_compile_definitions(jsexec PRIVATE RINGBUF_EVENT RINGBUF_MUTEX)
+target_include_directories(jsexec PRIVATE ../comio ../sftp ../xptls)
+target_link_libraries(jsexec PRIVATE sbbs build_info sbbs_js sbbs_mqtt sbbs_sqlite sbbs_smblib)
+if(WIN32)
+	target_sources(jsexec PRIVATE getctrl.c jsdebug.c)
+	target_link_options(jsexec PRIVATE setargv.obj /LARGEADDRESSAWARE)
+	# Not sbbs_uifc, which uses the GDI ciolib
+	target_link_libraries(jsexec PRIVATE uifc sbbs_ciolib_console)
 else()
-	target_compile_definitions(sbbs PUBLIC NEEDS_FORKPTY)
+	# SBBS declares lprintf(), so that the one here replaces the one in libsbbs
+	target_compile_definitions(jsexec PRIVATE SBBS SBBS_EXPORTS)
+	target_link_libraries(jsexec PRIVATE sbbs_uifc sbbs_ciolib)
+endif()
+target_link_libraries(jsexec PRIVATE sbbs_xpdev)
+
+if(NOT WIN32)
+	add_executable(jsdoor EXCLUDE_FROM_ALL
+		ars.c
+		boolsrch.c
+		dat_rec.c
+		date_str.c
+		filedat.c
+		findstr.c
+		getctrl.c
+		getmail.c
+		getstats.c
+		js_archive.cpp
+		js_client.cpp
+		js_com.cpp
+		js_conio.cpp
+		js_cryptcert.cpp
+		js_cryptcon.cpp
+		js_cryptkeyset.cpp
+		js_file.cpp
+		js_global.cpp
+		js_internal.cpp
+		js_queue.cpp
+		js_request.cpp
+		js_rtpool.cpp
+		js_server.cpp
+		js_socket.cpp
+		js_sprintf.cpp
+		js_sqlite.cpp
+		js_uifc.cpp
+		jsdebug.c
+		jsdoor.cpp
+		load_cfg.c
+		msgdate.c
+		nopen.c
+		readtext.c
+		sauce.c
+		scfglib1.c
+		scfglib2.c
+		scfgsave.c
+		sockopts.c
+		str_util.c
+		text_defaults.c
+		text_id.c
+		tls_credentials.c
+		tls_credentials_cache.cpp
+		trash.c
+		userdat.c
+		wordwrap.c
+	)
+	target_compile_definitions(jsdoor PRIVATE
+		SBBS SBBS_EXPORTS RINGBUF_EVENT RINGBUF_MUTEX)
+	target_link_libraries(jsdoor PRIVATE build_info sbbs_js sbbs_sqlite sbbs_mqtt
+		xptls_static ${BOTAN3_VENDORED_TARGET} sbbs_uifc sbbs_ciolib sbbs_smblib
+		sbbs_comio sbbs_sftp sbbs_archive_lib sbbs_xpdev)
+	# SpiderMonkey, linked statically here, holds pointers in 47 bits, and a PIE
+	# loads above that on Linux kernels with 48+ bit virtual addresses.
+	if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR STREQUAL "aarch64")
+		target_link_options(jsdoor PRIVATE -no-pie)
+	endif()
 endif()
 
-add_executable(baja baja.c ars.c)
-require_libs(baja xpdev smblib)
+if(CMAKE_SYSTEM_NAME STREQUAL "NetBSD")
+	# SpiderMonkey's JIT needs writable and executable memory
+	foreach(TARGET sbbs sbbscon jsexec jsdoor)
+		add_custom_command(TARGET ${TARGET} POST_BUILD
+			COMMAND paxctl +m $<TARGET_FILE:${TARGET}>)
+	endforeach()
+endif()
 
-add_executable(unbaja unbaja.c)
-require_libs(unbaja xpdev smblib)
+###########################################################################
+# Utilities
+###########################################################################
 
-add_executable(node node.c)
-require_libs(node xpdev)
-target_include_directories(node PRIVATE ../smblib)
-
-add_executable(fixsmb fixsmb.c str_util.c)
-require_libs(fixsmb smblib xpdev)
-
-add_executable(chksmb chksmb.c)
-require_libs(chksmb smblib xpdev)
-
-add_executable(smbutil smbutil.c str_util.c)
-require_libs(smbutil smblib xpdev)
-
-add_executable(sbbsecho
-	sbbsecho.c
+# The sources shared by the programs that don't use libsbbs. As an archive,
+# each program gets only the objects it needs.
+add_library(sbbs_util STATIC
 	ars.c
-	date_str.c
-	load_cfg.c
-	scfglib1.c
-	scfglib2.c
-	nopen.c
-	str_util.c
 	dat_rec.c
-	userdat.c
-	rechocfg.c
-	msg_id.c
+	date_str.c
+	filedat.c
+	findstr.c
+	getctrl.c
 	getmail.c
-)
-require_libs(sbbsecho xpdev smblib)
-
-add_executable(echocfg
-	echocfg.c
+	getstats.c
+	load_cfg.c
+	msg_id.c
+	msgdate.c
+	nopen.c
+	readtext.c
 	rechocfg.c
-	nopen.c
-	str_util.c
-)
-require_libs(echocfg xpdev ciolib uifc)
-target_include_directories(echocfg PRIVATE ../smblib)
-
-add_executable(addfiles
-	addfiles.c
-	ars.c
-	date_str.c
-	load_cfg.c
+	sauce.c
 	scfglib1.c
 	scfglib2.c
-	nopen.c
+	scfgsave.c
 	str_util.c
-	dat_rec.c
-	userdat.c
-	filedat.c
-)
-require_libs(addfiles xpdev)
-target_include_directories(addfiles PRIVATE ../smblib)
-
-add_executable(filelist
-	filelist.c
-	ars.c
-	date_str.c
-	load_cfg.c
-	scfglib1.c
-	scfglib2.c
-	nopen.c
-	str_util.c
-	dat_rec.c
-	filedat.c
-)
-require_libs(filelist xpdev)
-target_include_directories(filelist PRIVATE ../smblib)
-
-add_executable(makeuser
-	makeuser.c
-	ars.c
-	date_str.c
-	load_cfg.c
-	scfglib1.c
-	scfglib2.c
-	nopen.c
-	str_util.c
-	dat_rec.c
+	text_defaults.c
+	text_id.c
+	trash.c
 	userdat.c
 )
-require_libs(makeuser xpdev)
-target_include_directories(makeuser PRIVATE ../smblib)
+# SBBS_EXPORTS: on Windows, these are defined here and not in sbbs.dll
+target_compile_definitions(sbbs_util PUBLIC SBBS_EXPORTS)
+target_include_directories(sbbs_util PRIVATE
+	$<TARGET_PROPERTY:sbbs_archive_lib,INTERFACE_INCLUDE_DIRECTORIES>)
+target_link_libraries(sbbs_util PUBLIC build_info sbbs_smblib sbbs_xpdev)
 
-add_executable(sexyz
-	sexyz.c
-	xmodem.c
-	zmodem.c
-	ringbuf.c
-	nopen.c
-	telnet.c
-)
-require_libs(sexyz xpdev smblib)
-
-add_executable(qwknodes
-	qwknodes.c
-	date_str.c
-	nopen.c
-	load_cfg.c
-	scfglib1.c
-	scfglib2.c
-	str_util.c
-	ars.c
-)
-require_libs(qwknodes xpdev smblib)
-
-add_executable(slog
-	slog.c
-	nopen.c
-)
-require_libs(slog xpdev)
-target_include_directories(slog PRIVATE ../smblib)
-
-add_executable(allusers
-	allusers.c
-	str_util.c
-	ars.c
-)
-require_libs(allusers xpdev)
-target_include_directories(allusers PRIVATE ../smblib)
-
-add_executable(delfiles
-	delfiles.c
-	load_cfg.c
-	scfglib1.c
-	scfglib2.c
-	str_util.c
-	ars.c
-	nopen.c
-	filedat.c
-	dat_rec.c
-)
-require_libs(delfiles xpdev)
-target_include_directories(delfiles PRIVATE ../smblib)
-
-add_executable(dupefind
-	dupefind.c
-	load_cfg.c
-	scfglib1.c
-	scfglib2.c
-	str_util.c
-	ars.c
-	nopen.c
-)
-require_libs(dupefind xpdev smblib)
-
-add_executable(dstsedit
-	dstsedit.c
-	date_str.c
-	nopen.c
-)
-require_libs(dstsedit xpdev)
-target_include_directories(dstsedit PRIVATE ../smblib)
-
-add_executable(ans2asc
-	ans2asc.c
-)
-
-add_executable(asc2ans
-	asc2ans.c
-)
-
-add_executable(textgen
-	textgen.c
-)
-require_libs(textgen xpdev)
-
-export(PACKAGE sbbs)
-
-install(TARGETS
-	sbbscon
-	jsexec
-	baja
-	unbaja
-	node
-	fixsmb
-	chksmb
-	smbutil
-	sbbsecho
-	echocfg
-	addfiles
-	filelist
-	makeuser
-	sexyz
-	qwknodes
-	slog
-	allusers
-	delfiles
-	dupefind
-	dstsedit
+set(SBBS_UTILS
 	ans2asc
 	asc2ans
-DESTINATION bin)
-install(TARGETS
-	sbbs
-	ftpsrvr
-	mailsrvr
-	websrvr
-	services
-DESTINATION lib EXPORT SBBSConfig)
-install(EXPORT SBBSConfig DESTINATION lib/cmake/SBBS)
+	baja
+	chksmb
+	dupefind
+	fixsmb
+	fmsgdump
+	makeuser
+	node
+	pktdump
+	qwknodes
+	sbbsecho
+	smbutil
+	trashman
+	unbaja
+	upgrade_to_v319
+	upgrade_to_v320
+)
+if(NOT WIN32)
+	list(APPEND SBBS_UTILS readsauce)
+endif()
+foreach(UTIL ${SBBS_UTILS} textgen)
+	add_executable(${UTIL} ${UTIL}.c)
+	target_link_libraries(${UTIL} PRIVATE sbbs_util)
+endforeach()
+# Only generates source files, from ctrl/text.dat
+set_target_properties(textgen PROPERTIES EXCLUDE_FROM_ALL TRUE)
+
+# Those that use filedat.c
+foreach(UTIL sbbsecho upgrade_to_v319)
+	target_link_libraries(${UTIL} PRIVATE sbbs_archive_lib)
+endforeach()
+# These include sbbs.h, but don't use JavaScript
+foreach(UTIL upgrade_to_v319 upgrade_to_v320)
+	target_link_libraries(${UTIL} PRIVATE sbbs_js_headers)
+	target_include_directories(${UTIL} PRIVATE ../comio ../sftp ../xptls
+		$<TARGET_PROPERTY:sbbs_archive_lib,INTERFACE_INCLUDE_DIRECTORIES>)
+endforeach()
+
+if(MSVC)
+	# Expand wildcards in the command line
+	foreach(UTIL chksmb fixsmb fmsgdump pktdump smbutil trashman unbaja)
+		target_link_options(${UTIL} PRIVATE setargv.obj)
+	endforeach()
+endif()
+
+add_executable(sexyz sexyz.c xmodem.c zmodem.c ringbuf.c telnet.c)
+target_compile_definitions(sexyz PRIVATE RINGBUF_EVENT RINGBUF_MUTEX)
+target_link_libraries(sexyz PRIVATE sbbs_util)
+
+add_executable(slog slog.c nopen.c)
+target_compile_definitions(slog PRIVATE SBBS_EXPORTS)
+target_include_directories(slog PRIVATE ../comio ../sftp ../xptls)
+target_link_libraries(slog PRIVATE sbbs sbbs_js_headers sbbs_smblib sbbs_xpdev)
+
+add_executable(echocfg echocfg.c)
+target_link_libraries(echocfg PRIVATE sbbs_util sbbs_uifc)
+if(WIN32)
+	target_sources(echocfg PRIVATE ../conio/ciolib.rc)
+	set_target_properties(echocfg PROPERTIES WIN32_EXECUTABLE TRUE)
+endif()
+
+add_subdirectory(scfg)
+set(SBBS_PROGRAMS ${SBBS_UTILS} sexyz slog echocfg scfg sbbscon jsexec)
+if(WIN32)
+	list(APPEND SBBS_PROGRAMS ntsvcs)
+else()
+	add_subdirectory(uedit)
+	add_subdirectory(umonitor)
+	list(APPEND SBBS_PROGRAMS uedit umonitor)
+endif()
+
+if(WIN32)
+	set(SBBS_RUNTIME_DLLS
+		${3RDP_WIN32}/libarchive/bin/archive.dll
+		${3RDP_WIN32}/mozjs/bin/mozjs185-1.0.dll
+		${3RDP_WIN32}/nspr/bin/nspr4.dll)
+	if(NOT WITHOUT_MOSQUITTO)
+		list(APPEND SBBS_RUNTIME_DLLS ${3RDP_WIN32}/mosquitto/bin/mosquitto.dll)
+	endif()
+	get_filename_component(VCPKG_BIN "${OPENSSL_INCLUDE_DIR}/../bin" ABSOLUTE)
+	foreach(DLL libcrypto-3 libssl-3 sqlite3 zlib1)
+		if(EXISTS ${VCPKG_BIN}/${DLL}.dll)
+			list(APPEND SBBS_RUNTIME_DLLS ${VCPKG_BIN}/${DLL}.dll)
+		endif()
+	endforeach()
+	add_custom_command(TARGET sbbs POST_BUILD
+		COMMAND ${CMAKE_COMMAND} -E copy_if_different
+			${SBBS_RUNTIME_DLLS} $<TARGET_FILE_DIR:sbbs>
+		VERBATIM)
+	install(FILES ${SBBS_RUNTIME_DLLS} DESTINATION ${SBBS_INSTALL_DIR})
+endif()
+
+###########################################################################
+# Installation: programs and libraries go in the same directory
+###########################################################################
+
+install(TARGETS ${SBBS_PROGRAMS} sbbs ${SBBS_SERVERS}
+	RUNTIME DESTINATION ${SBBS_INSTALL_DIR}
+	LIBRARY DESTINATION ${SBBS_INSTALL_DIR}
+	ARCHIVE DESTINATION ${SBBS_INSTALL_DIR} EXCLUDE_FROM_ALL)

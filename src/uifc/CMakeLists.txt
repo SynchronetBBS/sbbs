@@ -8,6 +8,7 @@ set(SOURCE
 	filepick.c
 	uifc32.c
 	uifcx.c
+	uifc_ini.c
 )
 
 set(HEADER

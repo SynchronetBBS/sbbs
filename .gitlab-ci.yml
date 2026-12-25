@@ -125,6 +125,7 @@ include:
       build_flags: 'CC="ccache cc" CXX="ccache c++" RELEASE=1 NO_ABSOLUTE_RPATH=1'
       has_valgrind: "yes"
       build_doors: "yes"
+      build_sbbs_cmake: "yes"
   - local: '.gitlab-ci-unix.yml'
     inputs:
       os: 'raspberrypi'
@@ -147,6 +148,7 @@ include:
       has_valgrind: "yes"
       build_doors: "yes"
       valgrind_pre_exec: "setarch -L"
+      build_sbbs_cmake: "yes"
   - local: '.gitlab-ci-unix.yml'
     inputs:
       os: "linux"
@@ -159,6 +161,7 @@ include:
       build_doors: "yes"
       build_termgfx_doors: "yes"
       build_more_doors: "yes"
+      build_sbbs_cmake: "yes"
   - local: '.gitlab-ci-unix.yml'
     inputs:
       os: "alpine-linux"
@@ -200,6 +203,7 @@ include:
       build_doors: "yes"
       build_termgfx_doors: "yes"
       build_qtmonitor: "yes"
+      build_sbbs_cmake: "yes"
   - local: '.gitlab-ci-unix.yml'
     inputs:
       os: 'darwin-x86'
@@ -210,6 +214,7 @@ include:
       has_gtk: "yes"
       build_flags: 'CC="ccache cc" CXX="ccache c++" RELEASE=1'
       slow_system: 'yes'
+      build_sbbs_cmake: "yes"
 
 "linux-x64 jsexec-smoketest":
   tags: [Linux]
@@ -367,6 +372,34 @@ include:
       - "src/sbbs3/*/*.exe.Release/*.exe"
       - "src/sbbs3/*/*.exe"
       - "xtrn/*/*.exe"
+
+# Builds src/sbbs3 with CMake instead of sbbs3.sln (without sbbsexec, for NTVDM),
+# then installs it with a copy of ctrl, exec and webmail to run the test suite.
+"windows-x86 [sbbs-cmake]":
+  tags: [Windows]
+  stage: build
+  extends: [.rules, .windows-msbuild]
+  needs: []
+  script:
+    - |
+      if (-not (Get-Command cmake.exe -ErrorAction SilentlyContinue)) {
+        $cmake = Get-ChildItem "C:\Program Files\Microsoft Visual Studio\2022\*\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $cmake) {
+          throw 'cmake.exe not found; install the Visual Studio "C++ CMake tools for Windows" component'
+        }
+        $env:PATH = $cmake.DirectoryName + ";" + $env:PATH
+      }
+    - foreach ($d in "build-cmake", "ci-test") { if (Test-Path $d) { Remove-Item -Recurse -Force $d } }
+    - cmake -S src/sbbs3 -B build-cmake -G "Visual Studio 17 2022" -A Win32
+    # Not --parallel: each project already compiles its files in parallel (/MP)
+    - cmake --build build-cmake --config Release
+    - New-Item -ItemType Directory ci-test | Out-Null
+    - Copy-Item -Recurse ctrl, exec, webmail ci-test
+    - cmake --install build-cmake --config Release --prefix ci-test
+    # The test scripts start programs that use this, and not -c
+    - $env:SBBSCTRL = "$PWD\ci-test\ctrl"
+    - cd ci-test/exec
+    - .\jsexec -c../ctrl -C tests/test.js
 
 "windows-x86 jsexec-smoketest":
   tags: [Windows]
