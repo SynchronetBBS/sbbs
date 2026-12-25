@@ -1092,13 +1092,22 @@ xp_ca_csr_export(xp_ca_csr_t csr, enum xp_ca_encoding encoding,
 		BIO_free(bio);
 		return XP_CA_ERR;
 	}
-	BIO_get_mem_ptr(bio, &memory);
-	size_t required = memory == NULL ? 0 : memory->length;
-	if (out == NULL) *len = required;
-	else if (*len < required) { *len = required; BIO_free(bio); return XP_CRYPTO_ERR_BUFFER_TOO_SMALL; }
-	else { memcpy(out, memory->data, required); *len = required; }
+	if (BIO_get_mem_ptr(bio, &memory) <= 0 || memory == NULL
+	    || memory->data == NULL || memory->length == 0) {
+		*len = 0;
+		BIO_free(bio);
+		return fail(XP_CA_ERR, "CSR PEM encoding failed");
+	}
+	int status = XP_CA_OK;
+	if (out != NULL) {
+		if (*len < memory->length)
+			status = XP_CRYPTO_ERR_BUFFER_TOO_SMALL;
+		else
+			memcpy(out, memory->data, memory->length);
+	}
+	*len = memory->length;
 	BIO_free(bio);
-	return required == 0 ? XP_CA_ERR : XP_CA_OK;
+	return status;
 }
 int
 xp_ca_csr_verify(xp_ca_csr_t c)

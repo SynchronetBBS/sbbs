@@ -163,6 +163,11 @@ main(void)
 	xp_key_release(csr_public);
 	encoded_len = 0;
 	CHECK(xp_ca_csr_export(rich_csr, XP_CA_ENCODING_PEM, NULL, &encoded_len) == XP_CA_OK);
+	unsigned char short_pem = 0;
+	size_t short_len = sizeof(short_pem);
+	CHECK(xp_ca_csr_export(rich_csr, XP_CA_ENCODING_PEM, &short_pem, &short_len)
+	      == XP_CRYPTO_ERR_BUFFER_TOO_SMALL);
+	CHECK(short_len == encoded_len && short_pem == 0);
 	unsigned char *csr_pem = malloc(encoded_len);
 	CHECK(csr_pem != NULL);
 	CHECK(xp_ca_csr_export(rich_csr, XP_CA_ENCODING_PEM, csr_pem, &encoded_len) == XP_CA_OK);
