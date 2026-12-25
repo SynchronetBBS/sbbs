@@ -1,5 +1,7 @@
 #include "mqtt_client.h"
 
+#include <climits>
+
 #include "sockwrap.h"
 #include "threadwrap.h"
 
@@ -63,16 +65,19 @@ bool Client::send_packet(const std::vector<uint8_t> &pkt)
 {
 	size_t offset = 0;
 	while (offset < pkt.size()) {
+		const size_t remaining = pkt.size() - offset;
 		size_t sent;
 		if (m_tls_sess) {
 			if (xp_tls_push_timeout(m_tls_sess, pkt.data() + offset,
-			    pkt.size() - offset, &sent, 10000) != XP_TLS_OK || sent == 0)
+			    remaining, &sent, 10000) != XP_TLS_OK || sent == 0 || sent > remaining)
 				return false;
 		} else {
-			int n = sendsocket(m_sock, (const char *)pkt.data() + offset, pkt.size() - offset);
-			if (n <= 0)
+			// Winsock takes an int length, even on 64-bit builds.
+			const int chunk = remaining > INT_MAX ? INT_MAX : static_cast<int>(remaining);
+			auto n = sendsocket(m_sock, (const char *)pkt.data() + offset, chunk);
+			if (n <= 0 || n > chunk)
 				return false;
-			sent = n;
+			sent = static_cast<size_t>(n);
 		}
 		offset += sent;
 	}
