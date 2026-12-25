@@ -139,7 +139,7 @@ function download_avatar() {
 function upload_avatar() {
 	const fn = system.temp_dir + format('avatar-%04d.bin', user.number);
 	mouse_enable(false);
-	bbs.receive_file(fn);
+	bbs.receive_file(fn, '', /* autohang: */false);
 	const success = avatar_lib.import_file(user.number, fn, 0);
 	file_remove(fn);
 	console.clear_hotspots();
