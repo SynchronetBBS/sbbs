@@ -102,7 +102,7 @@ static JSBool js_socket_constructor(JSContext *cx, uintN argc, jsval *arglist);
 static JSBool js_socket_enumerate(JSContext *cx, JSObject *obj);
 static bool js_socket_peek_byte(js_socket_private_t *p);
 static JSBool js_socket_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp);
-static ptrdiff_t js_socket_recv(js_socket_private_t *p, void *buf, size_t len, int flags, int timeout);
+static int js_socket_recv(js_socket_private_t *p, void *buf, int len, int flags, int timeout);
 static JSBool js_socket_resolve(JSContext *cx, JSObject *obj, jsid id);
 static off_t js_socket_sendfilesocket(js_socket_private_t *p, int file);
 static ssize_t js_socket_sendsocket(js_socket_private_t *p, const void *msg, size_t len, int flush);
@@ -452,13 +452,15 @@ static bool js_socket_readable(js_socket_private_t *p, int timeout)
 	return false;
 }
 
-static ptrdiff_t js_socket_recv(js_socket_private_t *p, void *buf, size_t len, int flags, int timeout)
+static int js_socket_recv(js_socket_private_t *p, void *buf, int len, int flags, int timeout)
 {
-	ptrdiff_t total = 0;
+	int       total = 0;
 	int       ret;
 	time_t    now = time(NULL);
 	int       status;
 
+	if (len < 0)
+		return -1;
 	if (len == 0)
 		return total;
 	do {
@@ -470,8 +472,11 @@ static ptrdiff_t js_socket_recv(js_socket_private_t *p, void *buf, size_t len, i
 				ms = (int)(seconds > 300 ? 300 : seconds) * 1000;
 			status = (flags & MSG_PEEK) ? xp_tls_peek_timeout(p->tls, buf, len, &n, ms)
 			                            : xp_tls_pop_timeout(p->tls, buf, len, &n, ms);
-			if (status == XP_TLS_OK)
-				ret = (int)n;
+			if (status == XP_TLS_OK) {
+				if (n > static_cast<size_t>(len))
+					return total ? total : -1;
+				ret = static_cast<int>(n);
+			}
 			else if (status == XP_TLS_TIMEOUT) {
 				store_socket_error(p, status, "TLS receive timed out");
 				return total;
@@ -484,22 +489,19 @@ static ptrdiff_t js_socket_recv(js_socket_private_t *p, void *buf, size_t len, i
 		}
 		else {
 			if (p->sock == INVALID_SOCKET)
-				ret = -1;
-			else {
-				ret = 0;
-				if (js_socket_readable(p, timeout))
-					ret = recv(p->sock, static_cast<char *>(buf), len, flags);
-			}
-		}
-		if (ret == -1) {
-			if (total > 0)
+				return total ? total : -1;
+			if (!js_socket_readable(p, timeout))
 				return total;
-			return ret;
+			auto received = recv(p->sock, static_cast<char *>(buf), len, flags);
+			if (received < 0 || received > len)
+				return total ? total : -1;
+			ret = static_cast<int>(received);
 		}
+		// Each read is bounded by the remaining part of the original int length.
 		total += ret;
 		if ((!(flags & MSG_WAITALL)) || p->nonblocking)
 			return total;
-		if (ret >= (ptrdiff_t)len)
+		if (ret == len)
 			return total;
 		len -= ret;
 		buf = ((uint8_t *)buf) + ret;
@@ -1656,18 +1658,20 @@ js_recv(JSContext *cx, uintN argc, jsval *arglist)
 	}
 
 	if (argc && argv[0] != JSVAL_VOID) {
-		JS_ValueToInt32(cx, argv[0], &len);
-
-		if (argc > 1 && argv[1] != JSVAL_VOID) {
-			JS_ValueToInt32(cx, argv[1], &timeout);
+		if (!JS_ValueToInt32(cx, argv[0], &len))
+			return JS_FALSE;
+		if (len < 0) {
+			JS_ReportError(cx, "Socket receive length must be non-negative");
+			return JS_FALSE;
 		}
+		if (argc > 1 && argv[1] != JSVAL_VOID && !JS_ValueToInt32(cx, argv[1], &timeout))
+			return JS_FALSE;
 	}
 
-	if ((buf = (char*)malloc(len + 1)) == NULL) {
-		JS_ReportError(cx, "Error allocating %u bytes", len + 1);
+	if ((buf = (char*)malloc(static_cast<size_t>(len) + 1)) == NULL) {
+		JS_ReportOutOfMemory(cx);
 		return JS_FALSE;
 	}
-
 	rc = JS_SUSPENDREQUEST(cx);
 	len = js_socket_recv(p, buf, len, 0, timeout);
 	JS_RESUMEREQUEST(cx, rc);
@@ -1846,11 +1850,17 @@ js_peek(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 
-	if (argc && argv[0] != JSVAL_VOID)
-		JS_ValueToInt32(cx, argv[0], &len);
+	if (argc && argv[0] != JSVAL_VOID) {
+		if (!JS_ValueToInt32(cx, argv[0], &len))
+			return JS_FALSE;
+		if (len < 0) {
+			JS_ReportError(cx, "Socket receive length must be non-negative");
+			return JS_FALSE;
+		}
+	}
 
-	if ((buf = (char*)malloc(len + 1)) == NULL) {
-		JS_ReportError(cx, "Error allocating %u bytes", len + 1);
+	if ((buf = (char*)malloc(static_cast<size_t>(len) + 1)) == NULL) {
+		JS_ReportOutOfMemory(cx);
 		return JS_FALSE;
 	}
 	rc = JS_SUSPENDREQUEST(cx);
