@@ -13,7 +13,7 @@
 664473
 664474
 664481
-664486
+664486 IGNORE: false positive; vsnprintf output is capped at 1021 bytes plus CRLF. Each successful write accepts at most the remaining bytes and EWOULDBLOCK leaves sent unchanged.
 664492
 664493
 664496
