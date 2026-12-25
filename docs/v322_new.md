@@ -574,7 +574,8 @@
   `ctrl/recycle` semaphore, an MQTT recycle, `SIGHUP` /
   `systemctl reload`, or a console recycle command), active nodes
   are flagged to re-read their configuration on their next logon
-  (the full server recycle still waits until all nodes are idle)
+  (the full server recycle still waits until all nodes are idle),
+  even when Terminal Server recycling is disabled (`NO_RECYCLE`)
 - Mail and message listings keep their columns aligned when a
   sender, recipient, or subject contains non-ASCII characters —
   field widths are now measured in screen columns rather than

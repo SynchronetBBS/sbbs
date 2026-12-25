@@ -5449,44 +5449,46 @@ void bbs_thread(void* arg)
 		while (!terminate_server) {
 			YIELD();
 			/* check for re-run flags and recycle/shutdown sem files */
-			if (!(startup->options & BBS_OPT_NO_RECYCLE)) {
-				bool recycle = false;
-				if ((p = semfile_list_check(&initialized, recycle_semfiles)) != NULL) {
-					lprintf(LOG_INFO, "Recycle semaphore file (%s) detected"
-					        , p);
-					recycle = true;
-				}
-				if (startup->recycle_now == true) {
-					lprintf(LOG_INFO, "Recycle semaphore signaled");
-					startup->recycle_now = false;
-					recycle = true;
-				}
-				if (recycle) {
+			bool recycle = false;
+			if ((p = semfile_list_check(&initialized, recycle_semfiles)) != NULL) {
+				lprintf(LOG_INFO, "Recycle semaphore file (%s) detected"
+				        , p);
+				recycle = true;
+			}
+			if (startup->recycle_now == true) {
+				lprintf(LOG_INFO, "Recycle semaphore signaled");
+				startup->recycle_now = false;
+				recycle = true;
+			}
+			if (recycle) {
+				// Re-binding listening ports may need privileges we no longer have, but reloading nodes doesn't
+				if (startup->options & BBS_OPT_NO_RECYCLE)
+					lprintf(LOG_INFO, "Recycling is disabled, only reloading node configurations (upon next connection)");
+				else
 					recycle_pending = true;
-					sbbs_invalidate_tls_credentials(&scfg);
-					/* Flag this server's nodes to re-read their configuration
-					   on their next connection, so configuration changes reach
-					   new logins without waiting for the terminal server to
-					   drain to idle (the full server recycle below still waits
-					   until all nodes are idle). */
-					for (int i = first_node; i <= last_node; i++)
-						set_node_rerun(&scfg, i, /* set: */ true);
-				}
-				if (recycle_pending
-				    && protected_uint32_value(node_threads_running) == 0) {
-					/* Let the events thread finish the events it is running
-					   (rather than aborting them) before recycling */
-					if (events == nullptr || !events->event_thread_running)
-						break;
-					if (!events->event_thread_stop) {
-						lprintf(LOG_INFO, "Waiting for the events thread%s to finish before recycling"
-						        , event_code_suffix(events, str, sizeof str));
-						events->event_thread_stop = true;
-						event_stop_requested = time(NULL);
-						// Refuse new callers rather than leave them in the listen backlog until the recycle
-						sbbs->client_socket = INVALID_SOCKET;
-						xpms_close(ts_set, sock_close_cb, startup);
-					}
+				sbbs_invalidate_tls_credentials(&scfg);
+				/* Flag this server's nodes to re-read their configuration
+				   on their next connection, so configuration changes reach
+				   new logins without waiting for the terminal server to
+				   drain to idle (the full server recycle below still waits
+				   until all nodes are idle). */
+				for (int i = first_node; i <= last_node; i++)
+					set_node_rerun(&scfg, i, /* set: */ true);
+			}
+			if (recycle_pending
+			    && protected_uint32_value(node_threads_running) == 0) {
+				/* Let the events thread finish the events it is running
+				   (rather than aborting them) before recycling */
+				if (events == nullptr || !events->event_thread_running)
+					break;
+				if (!events->event_thread_stop) {
+					lprintf(LOG_INFO, "Waiting for the events thread%s to finish before recycling"
+					        , event_code_suffix(events, str, sizeof str));
+					events->event_thread_stop = true;
+					event_stop_requested = time(NULL);
+					// Refuse new callers rather than leave them in the listen backlog until the recycle
+					sbbs->client_socket = INVALID_SOCKET;
+					xpms_close(ts_set, sock_close_cb, startup);
 				}
 			}
 			if (((p = semfile_list_check(&initialized, shutdown_semfiles)) != NULL
