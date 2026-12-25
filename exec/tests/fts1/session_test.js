@@ -45,3 +45,37 @@ refused = false;
 try { caller.authenticate({address:"1:2/5", password:"Session"}); }
 catch (error) { refused = error.name === "FTS1SessionError"; }
 check(refused, "callout must authenticate the configured destination");
+
+// Reuse the common fields of an empty packet, with two peers at the
+// same point in different domains. "fidofood" also looks like a valid
+// Type-2+ capability word and its byte-swapped validation copy.
+var type22 = FTS1Legacy.buildPacket([], {origin:peer, destination:config.mailer.addresses[0],
+    packetPassword:"packet"});
+var offset;
+for (offset = 4; offset < 16; offset++) type22[offset] = 0;
+type22[4] = 7;
+type22[6] = 9;
+type22[16] = 2;
+type22 = FTS1Bytes.concat(type22.slice(0, 38), FTS1Bytes.array("fidofoodFidoNet\0"),
+    type22.slice(54));
+var point = "1:2/4.7@fidofood";
+config.nodes[point] = {password:"Session"};
+config.nodes["1:2/4.7@fidonet"] = {password:"Other"};
+var parsed = session.authenticatePacket(type22);
+check(session.protected && session.remoteAddress === point && session.claimOutbound() === point,
+    "Type-2.2 domain selects the correct peer for pickup");
+check(parsed.destinationPoint === 9 && parsed.destinationDomain === "fidonet",
+    "Type-2.2 destination point and padded domain");
+var unqualified = type22.slice(0);
+for (offset = 38; offset < 46; offset++) unqualified[offset] = 0;
+session.authenticatePacket(unqualified);
+check(!session.protected && session.claimOutbound() === null,
+    "empty Type-2.2 domain cannot select an ambiguous point");
+delete config.nodes["1:2/4.7@fidonet"];
+session.authenticatePacket(unqualified);
+check(session.protected && session.remoteAddress === point,
+    "empty Type-2.2 domain can select a unique point");
+var other = FTS1Bytes.concat(type22.slice(0, 38), FTS1Bytes.array("othernet"), type22.slice(46));
+session.authenticatePacket(other);
+check(!session.protected && session.claimOutbound() === null,
+    "explicit unknown domain cannot select the sole numeric match");

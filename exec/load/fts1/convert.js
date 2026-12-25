@@ -1,4 +1,5 @@
 /* FTN packet, REQ and TIC encoding and decoding. */
+if (typeof FidoPkt === "undefined") load("fidopkt.js");
 
 function FTS1ConversionError(message)
 {
@@ -302,46 +303,56 @@ var FTS1Legacy = {
 
 	packetHeader:function(data, defaultZone)
 	{
-		var capability;
-		var validation;
+		var header = FTS1Bytes.string(data.slice(0, 58));
+		var type = FidoPkt.detect(header);
 		var packet;
 
-		if (data.length < 60 || FTS1Bytes.readU16le(data, 18) !== 2)
-			throw new FTS1ConversionError("Not a Type-2+ packet");
-		capability = FTS1Bytes.readU16le(data, 44);
-		validation = FTS1Bytes.readU16le(data, 40);
-		// Original Type-2 packets have no extended fields. Only spool
-		// sessions can pass these through without Type-2+ conversion.
-		if (defaultZone !== undefined && !capability && !validation) {
-			return {
-				originZone:FTS1Bytes.readU16le(data, 34) || defaultZone,
-				originNet:FTS1Bytes.readU16le(data, 20),
-				originNode:FTS1Bytes.readU16le(data, 0),
-				originPoint:0,
-				password:FTS1Bytes.string(data.slice(26, 34)).replace(/\0.*$/, "")
-			};
+		function domain(offset)
+		{
+			var name = header.substr(offset, 8).replace(/\x00.*$/, "").replace(/ +$/, "");
+			if (!/^[A-Za-z0-9.-]*$/.test(name))
+				throw new FTS1ConversionError("Invalid Type-2.2 domain");
+			return name.toLowerCase();
 		}
-		if (!(capability & 1) || validation !== (((capability & 0xff) << 8) |
-		    (capability >>> 8)))
-			throw new FTS1ConversionError("Invalid Type-2+ capability validation");
-		if (FTS1Bytes.readU16le(data, 34) !== FTS1Bytes.readU16le(data, 46) ||
-		    FTS1Bytes.readU16le(data, 36) !== FTS1Bytes.readU16le(data, 48))
-			throw new FTS1ConversionError("Contradictory Type-2+ zones");
+
+		if (data.length < 60 || type === undefined)
+			throw new FTS1ConversionError("Invalid Type-2 packet");
 		packet = {
-			originZone:FTS1Bytes.readU16le(data, 46),
-			destinationZone:FTS1Bytes.readU16le(data, 48),
-			originNet:FTS1Bytes.readU16le(data, 20) === 0xffff ?
-			    FTS1Bytes.readU16le(data, 38) : FTS1Bytes.readU16le(data, 20),
+			originZone:FTS1Bytes.readU16le(data, 34),
+			destinationZone:FTS1Bytes.readU16le(data, 36),
+			originNet:FTS1Bytes.readU16le(data, 20),
 			destinationNet:FTS1Bytes.readU16le(data, 22),
 			originNode:FTS1Bytes.readU16le(data, 0),
 			destinationNode:FTS1Bytes.readU16le(data, 2),
-			originPoint:FTS1Bytes.readU16le(data, 50),
-			destinationPoint:FTS1Bytes.readU16le(data, 52),
-			password:FTS1Bytes.string(data.slice(26, 34)).replace(/\0.*$/, "")
+			password:header.substr(26, 8).replace(/\0.*$/, "")
 		};
-		if (packet.originPoint && FTS1Bytes.readU16le(data, 20) === 0xffff &&
-		    !FTS1Bytes.readU16le(data, 38))
-			throw new FTS1ConversionError("Type-2+ point packet lacks auxiliary net");
+		if (type === FidoPkt.type.TWO_TWO) {
+			packet.originPoint = FTS1Bytes.readU16le(data, 4);
+			packet.destinationPoint = FTS1Bytes.readU16le(data, 6);
+			packet.originDomain = domain(38);
+			packet.destinationDomain = domain(46);
+			return packet;
+		}
+		if (type === FidoPkt.type.TWO) {
+			// Only spool sessions accept original Type-2 packets. Keep
+			// rejecting damaged Type-2+ capability words in this path.
+			if (defaultZone === undefined || FTS1Bytes.readU16le(data, 44) ||
+			    FTS1Bytes.readU16le(data, 40))
+				throw new FTS1ConversionError("Invalid Type-2+ capability validation");
+			packet.originZone = packet.originZone || defaultZone;
+			packet.originPoint = packet.destinationPoint = 0;
+			return packet;
+		}
+		if (packet.originZone !== FTS1Bytes.readU16le(data, 46) ||
+		    packet.destinationZone !== FTS1Bytes.readU16le(data, 48))
+			throw new FTS1ConversionError("Contradictory Type-2+ zones");
+		packet.originPoint = FTS1Bytes.readU16le(data, 50);
+		packet.destinationPoint = FTS1Bytes.readU16le(data, 52);
+		if (packet.originNet === 0xffff) {
+			packet.originNet = FTS1Bytes.readU16le(data, 38);
+			if (packet.originPoint && !packet.originNet)
+				throw new FTS1ConversionError("Type-2+ point packet lacks auxiliary net");
+		}
 		return packet;
 	},
 
@@ -355,14 +366,14 @@ var FTS1Legacy = {
 
 		if (context.packetPassword !== undefined &&
 		    packet.password.toLowerCase() !== context.packetPassword.toLowerCase())
-			throw new FTS1ConversionError("Type-2+ packet password mismatch");
+			throw new FTS1ConversionError("FTN packet password mismatch");
 		while (offset + 2 <= data.length) {
 			if (FTS1Bytes.readU16le(data, offset) === 0) {
 				offset += 2;
 				while (offset < data.length && data[offset] === 0x1a) offset++;
 				if (offset !== data.length)
 					throw new FTS1ConversionError(
-					    "Non-XMODEM bytes follow Type-2+ terminator");
+					    "Non-XMODEM bytes follow packet terminator");
 				return {packet:packet, messages:messages};
 			}
 			if (FTS1Bytes.readU16le(data, offset) !== 2)
@@ -371,7 +382,7 @@ var FTS1Legacy = {
 			messages.push(record.item);
 			offset = record.next;
 		}
-		throw new FTS1ConversionError("Type-2+ packet lacks terminator");
+		throw new FTS1ConversionError("FTN packet lacks terminator");
 	},
 
 	addressParts:function(address)

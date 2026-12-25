@@ -50,14 +50,6 @@ enum mail_status {
 	, MAIL_STATUS_CRASH
 };
 
-enum pkt_type {
-	PKT_TYPE_2_PLUS                 /* Type-2+  Packet Header (FSC-48)		*/
-	, PKT_TYPE_2_EXT                 /* Type-2e  Packet Header (FSC-39)		*/
-	, PKT_TYPE_2_2                   /* Type-2.2 Packet Header (FSC-45)		*/
-	, PKT_TYPE_2                     /* Type-2   Packet Header (FTS-1)		*/
-	, PKT_TYPES_SUPPORTED
-};
-
 #define DFLT_PKT_SIZE   (250 * 1024L)
 #define DFLT_BDL_SIZE   (250 * 1024L)
 

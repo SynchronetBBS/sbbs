@@ -755,14 +755,14 @@ class MailerTest(unittest.TestCase):
             f",2,Test,City,Operator,{phone},9600,CM,INA:127.0.0.1,{flags}\n")
 
     def exchange(self, protocol="auto", password="00123", success=True, unknown=False,
-                 binkit=None):
+                 binkit=None, extra_peer=""):
         ctrl = self.answer / "ctrl"
         config = "[Mailer]\nTimeout=5\n"
         if unknown:
             peer = "AllowUnknown=true\n"
         else:
             peer = "[node:1:999/1@fidonet]\nPassword=00123\nAllowFreq=false\n"
-        (ctrl / "fts1.ini").write_text(config + peer)
+        (ctrl / "fts1.ini").write_text(config + peer + extra_peer)
         ready = ctrl / "ready"
         ready.unlink(missing_ok=True)
         server = subprocess.Popen([JSEXEC, str(ctrl / "accept.js")], **self.runtime(self.answer))
@@ -2822,6 +2822,26 @@ class MailerTest(unittest.TestCase):
             self.assertEqual(packet[68] & 1, 1)
             self.assertIn(b"Sysop\0Synchronet\0Undeliverable NetMail\0", packet)
             self.assertIn(b"Route withdrawn", packet)
+
+    def test_fts1_type22(self):
+        # The two peers share a numeric address. Bytes 2-3 and 6-7 of
+        # "fidofood" also satisfy the Type-2+ capability word check.
+        result = self.run_js(self.caller, "-r", PACKET)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        packet = self.caller / "out/03e70002.out"
+        raw = bytearray(packet.read_bytes())
+        struct.pack_into("<HH8xH", raw, 4, 0, 0, 2)
+        struct.pack_into("<8s8s", raw, 38, b"fidofood", b"fidonet")
+        packet.write_bytes(raw)
+        self.exchange("fts1", extra_peer="[node:1:999/1@fidofood]\nPassword=PKTPASS\n")
+        received = self.answer / "secure/MAIL.PKT"
+        self.assertEqual(received.read_bytes(), raw)
+        if SBBSECHO:
+            result = subprocess.run([SBBSECHO, "-ncemtq"], timeout=30, **self.runtime(self.answer))
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertIn("type 2.2", result.stdout)
+            msg, = (self.answer / "netmail").glob("*.msg")
+            self.assertIn(b"Test message body", msg.read_bytes())
 
     def test_packet(self):
         self.reserve_mail(self.caller)

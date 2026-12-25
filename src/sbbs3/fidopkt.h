@@ -153,4 +153,20 @@ static inline bool fpkthdr_cw_type2plus(const fpkthdr_t* hdr)
 	       && (hdr->type2plus.cword & 1);
 }
 
+/* FSC-0045 stores the origin domain over both Type-2+ capability words.
+ * Check its subversion and zero-filled reserved bytes first. These bytes
+ * include the day of the month (1-31) in the other Type-2 formats. */
+static inline enum pkt_type fpkthdr_type(const fpkthdr_t* hdr)
+{
+	static const uint8_t zeros[sizeof(hdr->type2_2.reserved)] = {0};
+
+	if (hdr->type2.pkttype != 2)
+		return PKT_TYPES_SUPPORTED;
+	if (hdr->type2_2.subversion == 2 && memcmp(hdr->type2_2.reserved, zeros, sizeof zeros) == 0)
+		return PKT_TYPE_2_2;
+	if (fpkthdr_cw_type2plus(hdr))
+		return hdr->type2plus.auxnet ? PKT_TYPE_2_PLUS : PKT_TYPE_2_EXT;
+	return PKT_TYPE_2;
+}
+
 #endif  /* Don't add anything after this line */

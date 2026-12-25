@@ -219,6 +219,13 @@ the same SBBSecho `PacketPwd` at both ends. If unset, the mailer uses the
 session password in a separate greeting packet. EMSI and YooHoo leave
 SBBSecho's packet passwords independent of the session password.
 
+In FTS-0001 session mode the receiver identifies the peer from the first
+packet. A Type-2.2 (FSC-0045) header supplies the point and up to eight
+bytes of domain name. This lets two peers with identical numeric addresses
+use separate domain-qualified node entries. Type-2, Type-2+ and Type-2.2
+packets with no origin domain use the existing numeric lookup rules.
+The mailer sends queued packets unchanged and generates Type-2+ greetings.
+
 An explicit classic call sends the CR/space wakeup, waits for a sign-on
 and quiet line, then repeats TSYNC at two-second intervals until the peer
 polls for XMODEM. Allow several seconds for this exchange in the SEXPOTS

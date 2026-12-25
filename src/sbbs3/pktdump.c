@@ -104,7 +104,8 @@ int pktdump(FILE* fp, const char* fname, FILE* good, FILE* bad)
 
 	printf("%s Packet Type ", fname);
 
-	if (pkthdr.type2.pkttype != 2) {
+	enum pkt_type type = fpkthdr_type(&pkthdr);
+	if (type == PKT_TYPES_SUPPORTED) {
 		fprintf(stderr, "%u (unsupported packet type)\n", pkthdr.type2.pkttype);
 		return -3;
 	}
@@ -119,9 +120,9 @@ int pktdump(FILE* fp, const char* fname, FILE* good, FILE* bad)
 	dest.node = pkthdr.type2.destnode;
 	dest.point = 0;               /* No point info in the 2.0 hdr! */
 
-	if (fpkthdr_cw_type2plus(&pkthdr)) { /* 2+ Packet Header */
+	if (type == PKT_TYPE_2_EXT || type == PKT_TYPE_2_PLUS) {
 		fprintf(stdout, "2%c (prod: %02X%02X, rev: %u.%u)"
-		        , pkthdr.type2plus.auxnet == 0 ? 'e' : '+'
+		        , type == PKT_TYPE_2_EXT ? 'e' : '+'
 		        , pkthdr.type2plus.prodcodeHi, pkthdr.type2plus.prodcodeLo
 		        , pkthdr.type2plus.prodrevMajor, pkthdr.type2plus.prodrevMinor);
 		dest.point = pkthdr.type2plus.destpoint;
@@ -135,7 +136,7 @@ int pktdump(FILE* fp, const char* fname, FILE* good, FILE* bad)
 		if (pkthdr.type2plus.destzone != dest.zone)
 			printf("!Warning: destination zone mismatch in type 2+ packet header (%u != %u)\n"
 			       , pkthdr.type2plus.destzone, dest.zone);
-	} else if (pkthdr.type2_2.subversion == 2) {                   /* Type 2.2 Packet Header (FSC-45) */
+	} else if (type == PKT_TYPE_2_2) {
 		fprintf(stdout, "2.2 (prod: %02X, rev: %u)", pkthdr.type2_2.prodcode, pkthdr.type2_2.prodrev);
 		orig.point = pkthdr.type2_2.origpoint;
 		dest.point = pkthdr.type2_2.destpoint;

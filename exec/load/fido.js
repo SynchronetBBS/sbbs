@@ -1,4 +1,5 @@
 require('fido_syscfg.js', 'FTNDomains');
+require('fidopkt.js', 'FidoPkt');
 
 /*
  * Public stuff:
@@ -433,13 +434,9 @@ var FIDO = {
 		}
 		else {
 			this.packet_txt = init;
-			if (this.baud === 2)
-				this.type = FIDO.Packet.type.TWO_TWO;
-			else {
-				if ((this.getBin(44, 1) & 0x7f) == (this.getBin(41, 1)) &&
-						this.getBin(45, 1) == this.getBin(40, 1))
-					this.type = FIDO.Packet.type.TWO_PLUS;
-			}
+			this.type = FidoPkt.detect(init);
+			if (this.type === undefined)
+				throw new Error('Invalid Type-2 packet header');
 			for (var offset = 58; ascii(this.packet_txt[offset]) !== 0; offset += this.messages[this.messages.length-1].length + 1) {
 				this.messages.push(new FIDO.PackedMessage(this, offset));
 			}
@@ -578,11 +575,7 @@ Object.defineProperties(FIDO.Addr.prototype, {
 		}
 	},
 });
-FIDO.Packet.type = {
-	TWO:0,		// FTS-0001
-	TWO_PLUS:1,	// FSC-0039, FSC-0048
-	TWO_TWO:2,	// FSC-0045
-};
+FIDO.Packet.type = FidoPkt.type;
 FIDO.Addr.prototype.toString = function()
 {
 	return this.str;
@@ -668,7 +661,7 @@ FIDO.Packet.prototype.setStr = function(offset, len, val) {
 FIDO.Packet.prototype.getStr = function(offset, len) {
 	var ret = this.packet_txt.substr(offset, len);
 	var term = ret.indexOf('\x00');
-	return ret.substr(0, term);
+	return term < 0 ? ret : ret.substr(0, term);
 };
 FIDO.Packet.prototype.setBin = function(offset, len, val) {
 	var i;

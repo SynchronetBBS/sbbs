@@ -47,6 +47,38 @@ try {
 }
 catch (packetError) { check(true, "non-XMODEM packet trailer rejected"); }
 
+// Type-2.2 shares the baud field with Type-2 and overlaps both
+// capability words with the eight-byte originating domain.
+var header = packet.slice(0, 58);
+header[16] = 2;
+header[45] |= 0x80;
+check(FidoPkt.detect(FTS1Bytes.string(header)) === FidoPkt.type.TWO_PLUS,
+    "nonzero day and capability bit 15 preserve Type-2+");
+for (var i = 38; i < 58; i++) header[i] = 0;
+check(FidoPkt.detect(FTS1Bytes.string(header)) === FidoPkt.type.TWO,
+    "zero capability words and a real date identify Type-2");
+for (i = 8; i < 16; i++) header[i] = 0;
+header[15] = 1;
+check(FidoPkt.detect(FTS1Bytes.string(header)) === FidoPkt.type.TWO,
+    "all eight Type-2.2 reserved bytes must be zero");
+header[15] = 0;
+header[18] = 3;
+check(FidoPkt.detect(FTS1Bytes.string(header)) === undefined,
+    "wrong packet version rejected even with Type-2.2 subversion");
+header[18] = 2;
+var raw = FTS1Bytes.string(header.slice(0, 38)) + "fidofoodfidonet\0" +
+    FTS1Bytes.string(packet.slice(54));
+var decoded = FTS1Legacy.parsePacket(raw, {domain:"fidonet", packetPassword:"SECRET",
+    defaultCharset:"ASCII", offsetSeconds:0});
+check(decoded.packet.originDomain === "fidofood" && decoded.messages.length === 1,
+    "Type-2.2 domain takes precedence over apparent Type-2+ capability words");
+if (typeof jsdoor_revision === "undefined") {
+	load("fido.js");
+	var fidoPacket = new FIDO.Packet(raw);
+	check(fidoPacket.type === FIDO.Packet.type.TWO_TWO && fidoPacket.origDomain === "fidofood" &&
+	    fidoPacket.destDomain === "fidonet", "FIDO.Packet reads full and padded domains");
+}
+
 var req = FTS1Legacy.encodeReq([{filename:"NODELIST.*", timestamp:1234},
     {filename:"FILE.ZIP"}]);
 var parsedReq = FTS1Legacy.parseReq(req);

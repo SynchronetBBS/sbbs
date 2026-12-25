@@ -412,7 +412,8 @@ FTS1Session.prototype.authenticatePacket = function(data)
 	{
 	var packet = FTS1Legacy.packetHeader(data, this.backend.primary.zone);
 	var address = packet.originZone + ":" + packet.originNet + "/" +
-	    packet.originNode + (packet.originPoint ? "." + packet.originPoint : "");
+	    packet.originNode + (packet.originPoint ? "." + packet.originPoint : "") +
+	    (packet.originDomain ? "@" + packet.originDomain : "");
 	var node = this.findNode([address]);
 
 	if (node) {

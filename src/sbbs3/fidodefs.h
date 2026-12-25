@@ -44,6 +44,14 @@
 #define FIDO_ECHO_TITLE_LEN     55  // Brief echo description, per echobase.hlp
 #define FIDO_ORIGIN_PREFIX_LEN  12  /* Includes new-line character			*/
 
+enum pkt_type {
+	PKT_TYPE_2_PLUS                 /* Type-2+  Packet Header (FSC-48)		*/
+	, PKT_TYPE_2_EXT                 /* Type-2e  Packet Header (FSC-39)		*/
+	, PKT_TYPE_2_2                   /* Type-2.2 Packet Header (FSC-45)		*/
+	, PKT_TYPE_2                     /* Type-2   Packet Header (FTS-1)		*/
+	, PKT_TYPES_SUPPORTED
+};
+
 /* Attribute bits for fmsghdr_t.attr	*/
 #define FIDO_PRIVATE    (1 << 0)      /* Private message						*/
 #define FIDO_CRASH      (1 << 1)      /* Crash-mail (send immediately)		*/

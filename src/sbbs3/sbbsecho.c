@@ -1004,9 +1004,9 @@ bool parse_pkthdr(const fpkthdr_t* hdr, fidoaddr_t* orig_addr, fidoaddr_t* dest_
 {
 	fidoaddr_t    orig;
 	fidoaddr_t    dest;
-	enum pkt_type type = PKT_TYPE_2;
+	enum pkt_type type = fpkthdr_type(hdr);
 
-	if (hdr->type2.pkttype != 2)
+	if (type == PKT_TYPES_SUPPORTED)
 		return false;
 
 	orig.zone   = hdr->type2.origzone;
@@ -1019,21 +1019,16 @@ bool parse_pkthdr(const fpkthdr_t* hdr, fidoaddr_t* orig_addr, fidoaddr_t* dest_
 	dest.node   = hdr->type2.destnode;
 	dest.point  = 0;                /* No point info in the 2.0 hdr! */
 
-	if (fpkthdr_cw_type2plus(hdr)) {  /* 2e Packet Header (FSC-39), some call this a Type-2+ packet */
-		type = PKT_TYPE_2_EXT;
+	if (type == PKT_TYPE_2_EXT || type == PKT_TYPE_2_PLUS) {
 		orig.point = hdr->type2plus.origpoint;
 		dest.point = hdr->type2plus.destpoint;
 		if (orig.zone == 0)
 			orig.zone = hdr->type2plus.origzone;
 		if (dest.zone == 0)
 			dest.zone = hdr->type2plus.destzone;
-		if (hdr->type2plus.auxnet != 0) {    /* strictly speaking, auxnet may be 0 and a valid 2+ packet */
-			type = PKT_TYPE_2_PLUS;
-			if (orig.point != 0 && orig.net == 0xffff)   /* see FSC-0048 for details */
-				orig.net = hdr->type2plus.auxnet;
-		}
-	} else if (hdr->type2_2.subversion == 2) {                 /* Type 2.2 Packet Header (FSC-45) */
-		type = PKT_TYPE_2_2;
+		if (type == PKT_TYPE_2_PLUS && orig.point != 0 && orig.net == 0xffff)
+			orig.net = hdr->type2plus.auxnet;
+	} else if (type == PKT_TYPE_2_2) {
 		orig.point = hdr->type2_2.origpoint;
 		dest.point = hdr->type2_2.destpoint;
 	}
