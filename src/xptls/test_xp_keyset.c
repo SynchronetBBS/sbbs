@@ -1,3 +1,4 @@
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -314,6 +315,17 @@ exercise_rotation(const char *path, xp_key_t first, xp_ca_cert_t cert, xp_key_t 
 	xp_ca_cert_t *chain = NULL;
 	size_t count = 0;
 	const char *label = NULL;
+#ifndef _WIN32
+	/* Recovery must leave a symlink untouched, with no backup published. */
+	struct stat link_info;
+	CHECK(symlink("missing-keyset", path) == 0);
+	cfg.mode = XP_KEYSET_READ_WRITE;
+	CHECK((status = xp_keyset_recover_identity(&cfg, "tls", first, &cert, 1, false)) == XP_CRYPTO_ERR_IO);
+	CHECK(lstat(path, &link_info) == 0 && S_ISLNK(link_info.st_mode));
+	CHECK(lstat(backup, &link_info) != 0 && errno == ENOENT);
+	CHECK(unlink(path) == 0);
+	cfg.mode = XP_KEYSET_CREATE;
+#endif
 	CHECK((status = xp_keyset_store_identity(&cfg, "tls", first, &cert, 1, false)) == XP_CRYPTO_OK);
 	cfg.mode = XP_KEYSET_READ_WRITE;
 	CHECK((status = xp_keyset_open(&set, &cfg)) == XP_CRYPTO_OK);

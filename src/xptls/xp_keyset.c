@@ -870,11 +870,16 @@ backup_for_recovery(const char *path)
 	if (!CopyFileA(path, backup, TRUE))
 		return GetLastError() == ERROR_FILE_EXISTS ? XP_CRYPTO_ERR_CONFLICT : XP_CRYPTO_ERR_IO;
 #else
-	struct stat st;
-	if (lstat(path, &st) != 0 || !S_ISREG(st.st_mode))
-		return XP_CRYPTO_ERR_IO;
+	/* Check the inode actually linked, while holding the writer lock. */
 	if (link(path, backup) != 0)
 		return errno == EEXIST ? XP_CRYPTO_ERR_CONFLICT : XP_CRYPTO_ERR_IO;
+	struct stat source, saved;
+	if (lstat(backup, &saved) != 0 || !S_ISREG(saved.st_mode)
+	    || lstat(path, &source) != 0 || !S_ISREG(source.st_mode)
+	    || source.st_dev != saved.st_dev || source.st_ino != saved.st_ino) {
+		(void)unlink(backup);
+		return XP_CRYPTO_ERR_IO;
+	}
 #endif
 	xp_ca_sync_parent_directory(backup);
 	return XP_CRYPTO_OK;
