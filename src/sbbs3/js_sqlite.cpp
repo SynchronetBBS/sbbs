@@ -2232,6 +2232,8 @@ JSClass js_sqlite_class = {
 static JSBool js_sqlite_constructor(JSContext* cx, uintN argc, jsval* arglist)
 {
 	JSObject* obj = JS_NewObject(cx, &js_sqlite_class, NULL, NULL);
+	if (obj == nullptr)
+		return JS_FALSE;
 	jsval*    argv = JS_ARGV(cx, arglist);
 	JS_SET_RVAL(cx, arglist, OBJECT_TO_JSVAL(obj));
 

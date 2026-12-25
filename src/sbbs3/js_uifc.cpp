@@ -313,6 +313,8 @@ static JSBool js_list_ctx_constructor(JSContext *cx, uintN argc, jsval *arglist)
 	JSObject *               obj = JS_THIS_OBJECT(cx, arglist);
 	struct list_ctx_private* p;
 	obj = JS_NewObject(cx, &js_uifc_list_ctx_class, NULL, NULL);
+	if (obj == nullptr)
+		return JS_FALSE;
 	JS_SET_RVAL(cx, arglist, OBJECT_TO_JSVAL(obj));
 	if ((p = (struct list_ctx_private *)calloc(1, sizeof(struct list_ctx_private))) == NULL) {
 		JS_ReportError(cx, "calloc failed");
@@ -342,6 +344,8 @@ static JSBool js_showbuf_ctx_constructor(JSContext *cx, uintN argc, jsval *argli
 	JSObject *                  obj = JS_THIS_OBJECT(cx, arglist);
 	struct showbuf_ctx_private* p;
 	obj = JS_NewObject(cx, &js_uifc_showbuf_ctx_class, NULL, NULL);
+	if (obj == nullptr)
+		return JS_FALSE;
 	JS_SET_RVAL(cx, arglist, OBJECT_TO_JSVAL(obj));
 	if ((p = (struct showbuf_ctx_private *)calloc(1, sizeof(struct showbuf_ctx_private))) == NULL) {
 		JS_ReportError(cx, "calloc failed");
@@ -373,6 +377,8 @@ static JSBool js_getstrxy_ctx_constructor(JSContext *cx, uintN argc, jsval *argl
 	JSObject *                   obj = JS_THIS_OBJECT(cx, arglist);
 	struct getstrxy_ctx_private* p;
 	obj = JS_NewObject(cx, &js_uifc_getstrxy_ctx_class, NULL, NULL);
+	if (obj == nullptr)
+		return JS_FALSE;
 	JS_SET_RVAL(cx, arglist, OBJECT_TO_JSVAL(obj));
 	if ((p = (struct getstrxy_ctx_private *)calloc(1, sizeof(struct getstrxy_ctx_private))) == NULL) {
 		JS_ReportError(cx, "calloc failed");

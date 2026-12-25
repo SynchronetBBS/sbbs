@@ -411,6 +411,8 @@ js_queue_constructor(JSContext *cx, uintN argc, jsval *arglist)
 	jsrefcount   rc;
 
 	obj = JS_NewObject(cx, &js_queue_class, NULL, NULL);
+	if (obj == nullptr)
+		return JS_FALSE;
 	JS_SET_RVAL(cx, arglist, OBJECT_TO_JSVAL(obj));
 
 #if 0   /* This doesn't appear to be doing anything but leaking memory */

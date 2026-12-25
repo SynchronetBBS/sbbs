@@ -1996,6 +1996,8 @@ js_user_constructor(JSContext *cx, uintN argc, jsval *arglist)
 	scfg = static_cast<scfg_t *>(JS_GetRuntimePrivate(JS_GetRuntime(cx)));
 
 	obj = JS_NewObject(cx, &js_user_class, nullptr, nullptr);
+	if (obj == nullptr)
+		return JS_FALSE;
 	JS_SET_RVAL(cx, arglist, OBJECT_TO_JSVAL(obj));
 
 	if (argc && (!JS_ValueToInt32(cx, argv[0], &val)))

@@ -3804,6 +3804,8 @@ js_connected_socket_constructor(JSContext *cx, uintN argc, jsval *arglist)
 	}
 
 	obj = JS_NewObject(cx, &js_socket_class, NULL, NULL);
+	if (obj == nullptr)
+		goto fail;
 	JS_SET_RVAL(cx, arglist, OBJECT_TO_JSVAL(obj));
 
 	if ((p = (js_socket_private_t*)malloc(sizeof(js_socket_private_t))) == NULL) {
@@ -4091,9 +4093,10 @@ js_listening_socket_constructor(JSContext *cx, uintN argc, jsval *arglist)
 		}
 	}
 
-	free(protocol); /* The set keeps its own copy for each listener */
-
 	obj = JS_NewObject(cx, &js_socket_class, NULL, NULL);
+	if (obj == nullptr)
+		goto fail;
+	free(protocol); /* The set keeps its own copy for each listener */
 	JS_SET_RVAL(cx, arglist, OBJECT_TO_JSVAL(obj));
 
 	if ((p = (js_socket_private_t*)malloc(sizeof(js_socket_private_t))) == NULL) {
@@ -4189,6 +4192,10 @@ js_socket_constructor(JSContext *cx, uintN argc, jsval *arglist)
 	}
 
 	obj = JS_NewObject(cx, &js_socket_class, NULL, NULL);
+	if (obj == nullptr) {
+		free(protocol);
+		return JS_FALSE;
+	}
 	JS_SET_RVAL(cx, arglist, OBJECT_TO_JSVAL(obj));
 
 	if ((p = (js_socket_private_t*)malloc(sizeof(js_socket_private_t))) == NULL) {

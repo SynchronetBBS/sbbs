@@ -1984,6 +1984,8 @@ js_filebase_constructor(JSContext *cx, uintN argc, jsval *arglist)
 	scfg = static_cast<scfg_t *>(JS_GetRuntimePrivate(JS_GetRuntime(cx)));
 
 	obj = JS_NewObject(cx, &js_filebase_class, NULL, NULL);
+	if (obj == nullptr)
+		return JS_FALSE;
 	JS_SET_RVAL(cx, arglist, OBJECT_TO_JSVAL(obj));
 	if ((p = (private_t*)malloc(sizeof(private_t))) == NULL) {
 		JS_ReportError(cx, "malloc failed");
