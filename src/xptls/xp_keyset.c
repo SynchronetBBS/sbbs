@@ -1546,7 +1546,7 @@ der_oid(struct bytes *out, const unsigned char *oid, size_t len) {
 
 #define PFX_MAC_ITERATIONS 2048u
 #define PFX_SHA256_SIZE 32u
-#define PFX_SHA256_BLOCK_SIZE 64u
+#define PFX_BLOCK_SIZE 64u
 
 static int
 keyset_secret(xp_crypto_secret_callback_t callback, void *context,
@@ -1605,12 +1605,20 @@ hmac_sha256(const unsigned char *key, size_t key_len,
 	return status;
 }
 
+/* Both PKCS#12 hashes use 64-byte blocks. Callers reserve room for
+ * the rounding increment before expanding the password or allocating. */
+static size_t
+pkcs12_round_size(size_t len) {
+	return ((len + (PFX_BLOCK_SIZE - 1)) / PFX_BLOCK_SIZE) * PFX_BLOCK_SIZE;
+}
+
 /* RFC 7292 Appendix B, using SHA-256 and diversifier 3 (MAC material). */
 static int
 pkcs12_mac_key(const unsigned char *password, size_t password_len,
                const unsigned char *salt, size_t salt_len, uint32_t iterations,
                unsigned char output[PFX_SHA256_SIZE]) {
-	if (iterations == 0 || password_len > (SIZE_MAX / 2) - 1)
+	if (iterations == 0 || salt_len > SIZE_MAX - (PFX_BLOCK_SIZE - 1)
+	    || password_len > (SIZE_MAX - (PFX_BLOCK_SIZE - 1)) / 2 - 1)
 		return XP_CRYPTO_ERR_INVALID;
 	size_t         unicode_len = (password_len + 1) * 2;
 	unsigned char *unicode = calloc(unicode_len, 1);
@@ -1619,11 +1627,8 @@ pkcs12_mac_key(const unsigned char *password, size_t password_len,
 	for (size_t i = 0; i < password_len; i++)
 		unicode[2 * i + 1] = password[i];
 
-	size_t salt_repeated = salt_len == 0 ? 0
-	                       : PFX_SHA256_BLOCK_SIZE * ((salt_len + PFX_SHA256_BLOCK_SIZE - 1)
-	                                                  / PFX_SHA256_BLOCK_SIZE);
-	size_t password_repeated = PFX_SHA256_BLOCK_SIZE
-	                           * ((unicode_len + PFX_SHA256_BLOCK_SIZE - 1) / PFX_SHA256_BLOCK_SIZE);
+	size_t salt_repeated = pkcs12_round_size(salt_len);
+	size_t password_repeated = pkcs12_round_size(unicode_len);
 	if (salt_repeated > SIZE_MAX - password_repeated) {
 		xp_ca_scrub_memory(unicode, unicode_len);
 		free(unicode);
@@ -1640,7 +1645,7 @@ pkcs12_mac_key(const unsigned char *password, size_t password_len,
 		input[i] = salt[i % salt_len];
 	for (size_t i = 0; i < password_repeated; i++)
 		input[salt_repeated + i] = unicode[i % unicode_len];
-	unsigned char diversifier[PFX_SHA256_BLOCK_SIZE];
+	unsigned char diversifier[PFX_BLOCK_SIZE];
 	memset(diversifier, 3, sizeof(diversifier));
 	struct bytes  initial[] = {
 		{diversifier, sizeof(diversifier)}, {input, input_len},
@@ -2252,7 +2257,8 @@ static int
 pkcs12_sha1_key(const unsigned char *password, size_t password_len,
                 const unsigned char *salt, size_t salt_len, uint32_t iterations,
                 unsigned diversifier_value, unsigned char *output, size_t output_len) {
-	if (iterations == 0 || password_len > (SIZE_MAX / 2) - 1)
+	if (iterations == 0 || salt_len > SIZE_MAX - (PFX_BLOCK_SIZE - 1)
+	    || password_len > (SIZE_MAX - (PFX_BLOCK_SIZE - 1)) / 2 - 1)
 		return XP_CRYPTO_ERR_INVALID;
 	size_t         unicode_len = (password_len + 1) * 2;
 	unsigned char *unicode = calloc(unicode_len, 1);
@@ -2260,11 +2266,8 @@ pkcs12_sha1_key(const unsigned char *password, size_t password_len,
 		return XP_CRYPTO_ERR;
 	for (size_t i = 0; i < password_len; i++)
 		unicode[2 * i + 1] = password[i];
-	const size_t block_size = 64;
-	size_t       salt_repeated = salt_len == 0 ? 0
-	                       : block_size * ((salt_len + block_size - 1) / block_size);
-	size_t       password_repeated = block_size
-	                                 * ((unicode_len + block_size - 1) / block_size);
+	size_t salt_repeated = pkcs12_round_size(salt_len);
+	size_t password_repeated = pkcs12_round_size(unicode_len);
 	if (salt_repeated > SIZE_MAX - password_repeated) {
 		xp_ca_scrub_memory(unicode, unicode_len);
 		free(unicode);
