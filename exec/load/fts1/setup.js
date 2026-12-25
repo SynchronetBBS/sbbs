@@ -50,6 +50,11 @@ function settings(filename, exact)
 		has:function(section) {
 			return file.is_open && file.iniGetObject(section) !== null;
 		},
+		changed:function(section, key) {
+			return changes.some(function(change) {
+				return change[0] === section && (key === undefined || change[1] === key);
+			});
+		},
 		set:function(section, key, value) {
 			changes.push([section, key, value]);
 		},
@@ -162,7 +167,7 @@ function configureModem(fts, echo, link, address)
 	fts.set("Modem", "Dial", dial);
 	fts.set("Modem", "Enabled", true);
 	echo.set(link, "FTS1Modem", true);
-	print("Choose step T below to restrict countries, block stale lists and limit call costs.");
+	print("Choose step T below to edit dialing restrictions, block stale lists and limit call costs.");
 }
 
 // These are inherited defaults, including by destinations without a node
@@ -428,6 +433,27 @@ function configurePolicy(echo, tick, fidonet)
 	enable(tick, null, "StrictFTS5006", "Require complete FTS-5006 fields on every incoming TIC");
 }
 
+// Use the shipped policy only for a new [Modem] section. Existing
+// installations may have deliberately cleared or omitted either list.
+function modemDenyDefaults(fts)
+{
+	if (fts.has("Modem")) return {};
+	var template = new File(system.ctrl_dir + "fts1.ini.example");
+	if (!template.exists) {
+		print("Missing " + template.name + ". No default dialing restrictions are available.");
+		return {};
+	}
+	if (!template.open("r")) throw new Error("Cannot read " + template.name);
+	try {
+		var defaults = {};
+		["DenyCountryCodes", "DenyNumberPrefixes"].forEach(function(key) {
+			defaults[key] = template.iniGetValue("Modem", key, "");
+			if (!defaults[key]) throw new Error("Missing " + key + " in " + template.name);
+		});
+		return defaults;
+	} finally { template.close(); }
+}
+
 function configureTolls(fts, echo, notes)
 {
 	require("fts1/config.js", "fts1ConfigNumber");
@@ -438,22 +464,9 @@ function configureTolls(fts, echo, notes)
 	echo.set(null, "NodeListMaxDays", Number(days));
 	if (!echo.get(null, "InhibitStaleModem", false) && ask("Block dialing on stale or undated lists"))
 		echo.set(null, "InhibitStaleModem", true);
-	if (ask("Configure international dialing restrictions")) {
+	if (ask("Edit international dialing restrictions")) {
 		print("Separate country codes with commas. Deny wins. A dash clears the list.");
-		var template = new File(system.ctrl_dir + "fts1.ini.example");
-		var defaults = {};
-		if (!fts.get("Modem", "DenyCountryCodes", "") && !fts.get("Modem", "DenyNumberPrefixes", "") &&
-		    template.exists && ask("Start with the VoIP.ms high-cost deny lists from fts1.ini.example")) {
-			if (!template.open("r")) throw new Error("Cannot read " + template.name);
-			try {
-				template.readAll(2048).forEach(function(line) {
-					var pair = /^;\s*(DenyCountryCodes|DenyNumberPrefixes)\s*=\s*([0-9, ]+)$/.exec(line);
-					if (pair) defaults[pair[1]] = pair[2];
-				});
-			} finally { template.close(); }
-			if (!defaults.DenyCountryCodes || !defaults.DenyNumberPrefixes)
-				throw new Error("Cannot find both high-cost lists in " + template.name);
-		}
+		var defaults = modemDenyDefaults(fts);
 		["AllowCountryCodes", "DenyCountryCodes", "DenyNumberPrefixes"].forEach(function(key) {
 			var value = input(key, fts.get("Modem", key, "") || defaults[key] || "-", function(s) {
 				if (s === "-") return true;
@@ -725,6 +738,11 @@ function configure(zone, address, local, sysop, network)
 		if (steps.indexOf("S") >= 0) configureSexpots(fts, echo, files, reminders, raw);
 		unlisted = fts.get("Mailer", "AllowUnknown", false);
 
+		// Step T is optional. Apply the same defaults when it was skipped.
+		if (fts.changed("Modem") && !fts.changed("Modem", "DenyCountryCodes")) {
+			var defaults = modemDenyDefaults(fts);
+			Object.keys(defaults).forEach(function(key) { fts.set("Modem", key, defaults[key]); });
+		}
 		files.forEach(function(file) { if (file.review) file.review(); });
 		if (!ask("Save the selected advanced mailer settings")) return ["Advanced mailer settings unchanged."];
 		dirs.forEach(function(dir) {

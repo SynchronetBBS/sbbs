@@ -354,6 +354,7 @@ class MailerTest(unittest.TestCase):
 
     def test_wizard_advanced(self):
         ctrl = self.caller / "ctrl"
+        shutil.copyfile(ROOT / "ctrl/fts1.ini.example", ctrl / "fts1.ini.example")
         with (ctrl / "sbbsecho.ini").open("a") as f:
             f.write("SessionPwd=protected\n[node:1:999/3]\nBinkpPoll=false\n")
         (ctrl / "services.ini").write_text("[BINKP]\nPort=12345\nEnabled=true\n")
@@ -381,6 +382,7 @@ class MailerTest(unittest.TestCase):
         self.assertNotIn("protected", fts)
         self.assertIn("AllowUnknownFreq=false", fts)
         self.assertIn("Dial=ATDT%s", fts)
+        self.assert_default_denials(fts)
         probe = self.run_js(self.caller, "fts1mailer.js", "-P")
         self.assertEqual(probe.returncode, 0, probe.stdout)
         before = {p:p.read_bytes() for p in ctrl.glob("*.ini")}
@@ -413,19 +415,32 @@ class MailerTest(unittest.TestCase):
         self.assertIn("To=ftn@example.org", (ctrl / "mailproc.ini").read_text())
         self.assertEqual(self.run_js(self.caller, "fts1mailer.js", "-P").returncode, 0)
 
+    def assert_default_denials(self, config):
+        example = (ROOT / "ctrl/fts1.ini.example").read_text()
+        for key in ("DenyCountryCodes", "DenyNumberPrefixes"):
+            expected, = [line for line in example.splitlines() if line.startswith(key + " = ")]
+            self.assertIn(expected.replace(" = ", "="), config.splitlines())
+
     def test_wizard_high_cost_template(self):
         ctrl = self.caller / "ctrl"
         self.nodelist("CM,IBN", opt_in=False)
         example = ROOT / "ctrl/fts1.ini.example"
         shutil.copyfile(example, ctrl / example.name)
-        result = self.mailer_setup("n", "n", "n", "n", "n", "t", "", "y", "y", "y",
+        result = self.mailer_setup("n", "n", "n", "n", "n", "t", "", "y", "y",
                                    "", "", "", "n", "y")
         self.assertEqual(result.returncode, 0, result.stdout)
         actual = (ctrl / "fts1.ini").read_text()
-        for line in example.read_text().splitlines():
-            if line.startswith("; Deny"):
-                self.assertIn(line[2:].replace(" = ", "="), actual)
+        self.assert_default_denials(actual)
         self.assertNotIn("Enabled=true", actual)
+
+        # An explicit edit, including an empty list, survives another run.
+        for countries, prefixes in (("44", "-"), ("", "")):
+            result = self.mailer_setup("n", "n", "n", "n", "n", "t", "", "y",
+                                       "", countries, prefixes, "n", "y")
+            self.assertEqual(result.returncode, 0, result.stdout)
+            lines = (ctrl / "fts1.ini").read_text().splitlines()
+            self.assertIn("DenyCountryCodes=44", lines)
+            self.assertIn("DenyNumberPrefixes=", lines)
 
     def test_wizard_policy_budget(self):
         ctrl = self.caller / "ctrl"
@@ -1718,8 +1733,7 @@ class MailerTest(unittest.TestCase):
     def test_high_cost_destinations(self):
         # Exercise the shipped lines through the real INI reader, including
         # entries near the end of each long value.
-        example = (ROOT / "ctrl/fts1.ini.example").read_text()
-        (self.caller / "ctrl/fts1.ini").write_text(example.replace("; Deny", "Deny"))
+        shutil.copyfile(ROOT / "ctrl/fts1.ini.example", self.caller / "ctrl/fts1.ini")
         result = self.run_js(self.caller, "-r", r"""
             load("fts1/config.js");
             load("fts1/stream.js");

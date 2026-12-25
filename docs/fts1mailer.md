@@ -56,8 +56,11 @@ modem calls on stale lists.
   availability flags such as `CM`, `ICM` or explicit calling periods.
   The nodelist calling checks,
   Internet fallback and modem permissions apply to the selected hub.
-  The modem transport and dial command are shared. Skipping a step keeps
-  its existing settings.
+  The modem transport and dial command are shared. When creating a
+  `[Modem]` section, the wizard copies both high-cost deny lists from
+  `ctrl/fts1.ini.example` even if you skip step T. If that file is
+  missing, the wizard warns you and has no defaults to copy. It
+  preserves existing modem settings unless you edit them.
 * Choose the raw service port and explicitly enable the listener if
   desired. Unknown delivery is a separate choice. New FTS peer entries
   use a separate password and disable file requests. The wizard does
@@ -87,9 +90,9 @@ in place.
   remote zone mail-hour overrides. These are system-wide choices. Check
   legacy links before requiring every TIC field.
 * **T** sets the stale-list warning threshold, optional stale-list modem
-  inhibition, country filters and a daily call budget. With empty deny
-  lists and `ctrl/fts1.ini.example` installed, you can start with its
-  high-cost destinations. For VoIP.ms, store the dedicated API password
+  inhibition, country filters and a daily call budget. Press Enter to
+  keep a displayed list or enter `-` to clear it.
+  For VoIP.ms, store the dedicated API password
   separately in the protected `[VoIPms]` section of `ctrl/fts1.ini`.
   The wizard makes no rate queries or calls.
 * **S** updates an existing `sexpots.ini` or `sexpots.host.ini` for the
@@ -492,8 +495,9 @@ control directory and a nonempty system password in
 BinkIT connects only to IPv4 loopback. For a remote line, forward both
 ports over an encrypted tunnel.
 
-Match the listener ports in `ctrl/fts1.ini`. For example, with a registered
-D-Modem SIP account accepting international digits directly, use
+Keep the deny lists in `ctrl/fts1.ini` and match the listener ports.
+For example, with a registered D-Modem SIP account accepting international
+digits directly, update these settings in the existing section.
 
     [Modem]
     Enabled = true
@@ -523,7 +527,7 @@ reservation and does not increment the failed callout counter. A busy
 result from the destination after dialing counts as a call attempt.
 Authentication errors and lost connections are failures.
 
-### Optional outbound country restrictions
+### Outbound country restrictions
 
 In `[Modem]`, use any of these lists independently of a rate lookup or
 spending limit. BinkIT checks the international nodelist number before
@@ -547,15 +551,16 @@ least one more digit. BinkIT matches from the first digit, before adding
 local dial prefixes. Omit international access digits and wildcards.
 A malformed list prevents modem dialing.
 
-#### VoIP.ms high-cost example
+#### Default high-cost restrictions
 
-To use the December 2026 **High Cost Destinations** list for new VoIP.ms
-accounts, uncomment both `DenyCountryCodes` and `DenyNumberPrefixes`
-in `ctrl/fts1.ini.example` when copying them into `ctrl/fts1.ini`. Leave
-`AllowCountryCodes` commented unless you want to restrict calls further.
-The example works with any carrier and needs no API credentials.
+The shipped `ctrl/fts1.ini.example` enables both `DenyCountryCodes` and
+`DenyNumberPrefixes`. These defaults apply with any carrier and need no
+API credentials. Leave `AllowCountryCodes` commented unless you want to
+restrict calls further. To apply the defaults to an existing `[Modem]`
+section, copy both lines into it, merging any local restrictions.
 
-The example maps 131 destination names to 123 whole calling codes
+The defaults use the December 2026 **High Cost Destinations** list for
+new VoIP.ms accounts. They map 131 destination names to 123 whole calling codes
 (including +7 for both Russia and Kazakhstan) and the following parts
 of shared numbering plans.
 
@@ -566,7 +571,7 @@ of shared numbering plans.
   uses the ranges assigned specifically to the island under +262.
   Mayotte and the French Southern Territories remain outside the list.
 * [Saint Helena](https://www.itu.int/dms_pub/itu-t/opb/sp/T-SP-OB.1339-2026-OAS-PDF-E.pdf#page=7)
-  shares +290 with Tristan da Cunha. The example leaves +290 8 reachable.
+  shares +290 with Tristan da Cunha. The defaults leave +290 8 reachable.
 * [Norfolk Island](https://norfolkislandnationalpark.gov.au/plan/plan-your-trip/phone-internet/)
   uses +672 3. Other Australian external territories under +672 stay reachable.
 
