@@ -2529,10 +2529,10 @@ xp_key_recover_private(xp_key_t *out, xp_key_t pub,
 		Botan::AutoSeeded_RNG rng;
 		auto result = std::make_unique<xp_key>();
 		const auto *original = public_key(pub);
-		Botan::BigInt a(std::span{first, first_len});
+		Botan::BigInt a(std::span<const uint8_t>{first, first_len});
 		if (const auto *rsa = dynamic_cast<const Botan::RSA_PublicKey *>(original)) {
 			if (!second_len) return XP_CRYPTO_ERR_FORMAT;
-			Botan::BigInt b(std::span{second, second_len});
+			Botan::BigInt b(std::span<const uint8_t>{second, second_len});
 			result->native = std::make_unique<Botan::RSA_PrivateKey>(a, b, rsa->get_e());
 		} else if (const auto *ec = dynamic_cast<const Botan::ECDSA_PublicKey *>(original)) {
 			if (second_len) return XP_CRYPTO_ERR_FORMAT;
