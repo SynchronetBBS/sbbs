@@ -391,7 +391,6 @@ static thread_local dkim_capture_t* tls_dkim_cap = NULL;
 extern "C" int sockprintf(SOCKET sock, const char* prot, xp_tls_t sess, const char *fmt, ...)
 {
 	int     len;
-	int     result;
 	va_list argptr;
 	char*   sbuf = NULL;
 
@@ -404,7 +403,7 @@ extern "C" int sockprintf(SOCKET sock, const char* prot, xp_tls_t sess, const ch
 	len = vasprintf(&sbuf, fmt, argptr);
 	va_end(argptr);
 
-	if (len < 0 || sbuf == NULL) { /* format error or allocation error */
+	if (len < 0 || len > INT_MAX - 2 || sbuf == NULL) { /* length must include CRLF */
 		errprintf(LOG_CRIT, WHERE, "%04d %-5s %s error (%d) formatting string: '%s'", sock, prot, __FUNCTION__, len, fmt);
 		free(sbuf);
 		return 0;
@@ -437,20 +436,20 @@ extern "C" int sockprintf(SOCKET sock, const char* prot, xp_tls_t sess, const ch
 	while (sent < len) {
 		if (sess) {
 			size_t copied = 0;
-			result = xp_tls_push_timeout(sess, sbuf + sent, len - sent, &copied, 300000);
-			if (result != XP_TLS_OK || copied == 0)
+			int result = xp_tls_push_timeout(sess, sbuf + sent, len - sent, &copied, 300000);
+			if (result != XP_TLS_OK || copied == 0 || copied > static_cast<size_t>(len - sent))
 				break;
 			sent += static_cast<int>(copied);
 		}
 		else {
 			if (!socket_writable(sock, 300000))
 				break;
-			result = sendsocket(sock, sbuf + sent, len - sent);
+			auto result = sendsocket(sock, sbuf + sent, len - sent);
 			if (result == SOCKET_ERROR && (SOCKET_ERRNO == EWOULDBLOCK || SOCKET_ERRNO == EINTR))
 				continue;
-			if (result <= 0)
+			if (result <= 0 || result > len - sent)
 				break;
-			sent += result;
+			sent += static_cast<int>(result);
 		}
 	}
 	if (sent != len || (sess && xp_tls_flush_timeout(sess, 300000) != XP_TLS_OK)) {
