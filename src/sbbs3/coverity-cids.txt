@@ -5,7 +5,7 @@
 664450
 664456 IGNORE: intentional; TCP_NODELAY is a latency hint. Mail TLS negotiation works with default TCP buffering.
 664460
-664462
+664462 IGNORE: false positive; CGI and FastCGI line readers terminate successful reads and the caller clears buf on error before copying. Earlier POST bytes cannot reach the copy.
 664463
 664467
 664468 IGNORE: intentional; TCP_NODELAY is a latency hint. SSH transport works with default TCP buffering.
