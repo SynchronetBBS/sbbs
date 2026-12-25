@@ -1,9 +1,9 @@
 664443
-664451
-664452
+664451 IGNORE: false positive; PKCS#12 MAC passwords include a two-byte terminator. The rounded length is at least 64 bytes and coverage confirms the copy loop executes.
+664452 IGNORE: false positive; the SHA-1 password includes a two-byte terminator. Importing a SHA-1 MAC fixture executes the copy loop.
 664453
 664455
-664457
+664457 IGNORE: intentional; the SHA-1 input allocation must check the sum of two independently rounded size_t lengths, including on 32-bit targets.
 664458
 664464
 664470
@@ -12,4 +12,4 @@
 664508
 664510
 664513
-664514
+664514 IGNORE: intentional; the MAC input allocation must check the sum of two independently rounded size_t lengths, including on 32-bit targets.
