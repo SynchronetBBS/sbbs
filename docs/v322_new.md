@@ -1034,14 +1034,43 @@
   that reaches a user therefore works as a sender address for them —
   their alias, real name, `alias.cfg` entry, sub-address tag or user
   number — and nothing else does, so mail can no longer be submitted
-  with a forged sender at one of your domains. An address at a domain
-  that is not yours is accepted only if `ALLOW_RELAY` is enabled — the
-  sysop who runs a smarthost for their users has already granted that
-  permission on port 25, so submission honors it too (e.g. a BBS sysop
-  submitting as their own domain); with `ALLOW_RELAY` off, it is
-  rejected. A rejection names both the offending address and the address
-  to use, so a mistyped client setting is self-correcting. The transfer
-  port (25) does not verify sender addresses
+  with a forged sender at one of your domains. The transfer
+  port (25) does not verify sender addresses.
+- **Submission sender grants** let an account submit mail from a specific
+  external mailbox or domain. For example, a BBS can use another Synchronet
+  mail server as its outgoing smarthost. On the receiving server, leave
+  `ALLOW_RELAY` off and add a section like this to the active `sbbs.ini`.
+
+  ```ini
+  [SubmissionSenders]
+  alerts@example.org = USER = 42
+  @branch.example = USER = 43
+  ```
+
+  Account 42 can submit as `alerts@example.org`. Account 43 can submit
+  as any mailbox at `branch.example`, excluding subdomains. Domain names
+  are case-insensitive. Mailbox local parts match literally. Each value
+  is a Synchronet access requirement string (ARS, up to 40 characters).
+  **Use `USER = 42` for an exact match.** `USER 42` includes every higher
+  user number. The server logs and skips rules with blank requirements,
+  empty groups, unmatched parentheses or missing conditions after `AND`
+  or `OR`. Any matching rule grants the identity. The rules leave incoming
+  routing and local mailbox ownership unchanged.
+
+  Use SMTP AUTH over STARTTLS on port 587 or implicit TLS on port 465.
+  When submitting to Synchronet with CRAM-MD5, configure the client
+  with the lowercase form of the BBS password.
+  The account must be active, non-guest and allowed to send netmail.
+  Normal recipient and daily limits still apply. For accounts with grants,
+  the server checks the envelope sender (except the null bounce path),
+  every `From` address and the optional `Sender` address. A multi-author
+  message requires a single `Sender`. Use plain addresses like
+  `name@example.org` or `Display Name <name@example.org>`. Quoted local
+  parts and address comments are unsupported. `Reply-To` is independent.
+
+  Without grants, external sender addresses still require `ALLOW_RELAY`.
+  Enabling that option retains the broader relay permission and the server
+  ignores the grant list. The list never grants port 25 relay access.
 - New **MX Relay Hosts** setting (SCFG->Servers->Mail Server, or
   `MXRelayHosts` in the `[Mail]` section of `sbbs.ini`): hosts (IP
   addresses, CIDR blocks and/or hostnames, comma-separated) that act

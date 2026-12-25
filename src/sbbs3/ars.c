@@ -31,7 +31,7 @@ static inline BOOL ar_string_arg(int artype)
 #ifdef __BORLANDC__ /* Eliminate warning when buildling Baja */
 #pragma argsused
 #endif
-uchar* arstr(ushort* count, const char* str, scfg_t* cfg, uchar* ar_buf)
+static uchar* compile_ars(ushort* count, const char* str, scfg_t* cfg, uchar* ar_buf, size_t size, bool required)
 {
 	const char* p;
 	const char* np;
@@ -41,6 +41,8 @@ uchar* arstr(ushort* count, const char* str, scfg_t* cfg, uchar* ar_buf)
 	uint        i, j, n, not = 0, equal = 0;
 	uint        maxlen;
 	BOOL        arg_expected = FALSE;
+	bool        condition = false;
+	int         depth = 0;
 
 	if (str == NULL) {
 		if (count)
@@ -53,6 +55,8 @@ uchar* arstr(ushort* count, const char* str, scfg_t* cfg, uchar* ar_buf)
 			continue;
 
 		if (str[i] == '(') {
+			depth++;
+			condition = false;
 			if (not)
 				ar[j++] = AR_NOT;
 			not = equal = 0;
@@ -61,12 +65,10 @@ uchar* arstr(ushort* count, const char* str, scfg_t* cfg, uchar* ar_buf)
 		}
 
 		if (str[i] == ')') {
+			if (required && (!condition || !depth || not || equal))
+				return NULL;
+			depth--;
 			ar[j++] = AR_ENDNEST;
-			continue;
-		}
-
-		if (str[i] == '|') {
-			ar[j++] = AR_OR;
 			continue;
 		}
 
@@ -80,24 +82,27 @@ uchar* arstr(ushort* count, const char* str, scfg_t* cfg, uchar* ar_buf)
 			continue;
 		}
 
-		if (str[i] == '&')
-			continue;
-
-		if (IS_ALPHA(str[i])) {
-			p = np = str + i;
-			SKIP_ALPHA(np);
-			n = np - p;
-			if (n == 2 && !strnicmp(p, "OR", 2)) {
-				ar[j++] = AR_OR;
+		p = np = str + i;
+		SKIP_ALPHA(np);
+		n = np - p;
+		if (str[i] == '|' || (n == 2 && !strnicmp(p, "OR", 2))) {
+			if (required && (!condition || not || equal))
+				return NULL;
+			condition = false;
+			ar[j++] = AR_OR;
+			if (n)
 				i++;
-				continue;
-			}
-
-			if (n == 3 && !strnicmp(p, "AND", 3)) {    /* AND is ignored */
+			continue;
+		}
+		if (str[i] == '&' || (n == 3 && !strnicmp(p, "AND", 3))) {
+			if (required && (!condition || not || equal))
+				return NULL;
+			condition = false;
+			if (n)
 				i += 2;
-				continue;
-			}
-
+			continue;
+		}
+		if (n) {
 			if (n == 3 && !strnicmp(p, "NOT", 3)) {
 				not = 1;
 				i += 2;
@@ -123,6 +128,9 @@ uchar* arstr(ushort* count, const char* str, scfg_t* cfg, uchar* ar_buf)
 		}
 
 		if (str[i] == '$') {
+			if (required && str[i + 1] == 0)
+				return NULL;
+			condition = false;
 			arg_expected = TRUE;
 			switch ((ch = TO_UPPERCASE(str[++i]))) {
 				case 'A':
@@ -207,6 +215,8 @@ uchar* arstr(ushort* count, const char* str, scfg_t* cfg, uchar* ar_buf)
 				case '[':
 					switch (ch) {
 						case '0':
+							if (required)
+								return NULL;
 							artype = AR_NULL;
 							break;
 						case 'G':
@@ -225,6 +235,11 @@ uchar* arstr(ushort* count, const char* str, scfg_t* cfg, uchar* ar_buf)
 					ar[j++] = artype;
 					artype = AR_INVALID;
 					arg_expected = FALSE;
+					condition = true;
+					break;
+				default:
+					if (required)
+						return NULL;
 					break;
 			}
 			continue;
@@ -539,7 +554,10 @@ uchar* arstr(ushort* count, const char* str, scfg_t* cfg, uchar* ar_buf)
 
 			if (n != i)        /* one of the above */
 			{
-				if (ar_type(artype) == AR_BOOL) {
+				if (required && artype == AR_NULL)
+					return NULL;
+				condition = ar_type(artype) == AR_BOOL;
+				if (condition) {
 					/* Boolean (No arguments) */
 					if (not)
 						ar[j++] = AR_NOT;
@@ -573,6 +591,7 @@ uchar* arstr(ushort* count, const char* str, scfg_t* cfg, uchar* ar_buf)
 		}
 
 		arg_expected = FALSE;
+		condition = true;
 
 		// Auto-detect AR keyword base on parameter class (numeric or alpha)
 		switch (artype) {
@@ -655,6 +674,8 @@ uchar* arstr(ushort* count, const char* str, scfg_t* cfg, uchar* ar_buf)
 					ar[j++] = (n >> 8) & 0xff;
 					break;
 				default:                    /* invalid numeric AR type */
+					if (required)
+						return NULL;
 					j--;
 					break;
 			}
@@ -743,11 +764,15 @@ uchar* arstr(ushort* count, const char* str, scfg_t* cfg, uchar* ar_buf)
 				while (IS_ALPHA(str[i + 1])) i++;
 				break;
 			default:    /* Badly formed ARS, digit expected */
+				if (required)
+					return NULL;
 				j--;
 				break;
 		}
 	}
 
+	if (required && (!condition || depth || not || equal || j >= size))
+		return NULL;
 	ar[j++] = AR_NULL;
 	if (ar_buf == NULL) {
 		if ((ar_buf = (uchar *)calloc(j + 4, 1)) == NULL) { /* Padded for ushort dereferencing */
@@ -760,6 +785,18 @@ uchar* arstr(ushort* count, const char* str, scfg_t* cfg, uchar* ar_buf)
 	if (count)
 		(*count) = j;
 	return ar_buf;
+}
+
+uchar* arstr(ushort* count, const char* str, scfg_t* cfg, uchar* ar_buf)
+{
+	return compile_ars(count, str, cfg, ar_buf, 0, false);
+}
+
+bool arstr_required(const char* str, scfg_t* cfg, uchar* ar_buf, size_t size)
+{
+	if (str == NULL || strlen(str) > LEN_ARSTR || ar_buf == NULL)
+		return false;
+	return compile_ars(NULL, str, cfg, ar_buf, size, true) != NULL;
 }
 
 #ifdef ARS_VERIFY   /* Verification for arstr() */

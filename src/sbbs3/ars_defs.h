@@ -36,9 +36,15 @@
 #include "scfgdefs.h"
 
 #ifdef __cplusplus
-extern "C"
+extern "C" {
 #endif
 uchar *arstr(ushort* count, const char* str, scfg_t* cfg, uchar* ar_buf);
+/* For opt-in permissions, require a condition in every branch. Check the
+ * return value before using the compiled buffer with chk_ar(). */
+bool arstr_required(const char* str, scfg_t* cfg, uchar* ar_buf, size_t size);
+#ifdef __cplusplus
+}
+#endif
 
 #define AR_INVALID  -1              /* Unspecified keyword */
 

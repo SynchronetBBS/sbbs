@@ -3175,12 +3175,87 @@ static void check_inet_domain_cfg(void)
 		        , scfg.total_inet_domains, scfg.total_inet_domains == 1 ? "entry" : "entries", scfg.ctrl_dir);
 }
 
-/****************************************************************************/
-/* May authenticated 'user' send as 'addr' (a bare addr-spec)?              */
-/* The domain must be one of this system's and the address must deliver to  */
-/* that same user (RFC 6409 section 6.1).                                   */
-/****************************************************************************/
-static bool sender_addr_authorized(user_t* user, const char* addr)
+/* Additional submission identities do not make a domain local. A leading
+ * '@' grants the entire domain. Mailbox local-parts are compared literally. */
+static bool submission_address(const char* addr, bool rule = false)
+{
+	const char* at = strchr(addr, '@');
+	if (at == nullptr || (!rule && at == addr) || !inet_domain_is_plain(at + 1))
+		return false;
+	for (const char* p = addr; p < at; p++) {
+		if (*p == '.') {
+			if (p == addr || p + 1 == at || p[1] == '.')
+				return false;
+		} else if (!IS_ALPHANUMERIC(*p) && !strchr("!#$%&'*+-/=?^_`{|}~", *p))
+			return false;
+	}
+	for (const char* p = at + 1; *p; p++) {
+		if (*p == '.' && p[1] == '.')
+			return false;
+		if (*p == '-' && (p == at + 1 || p[-1] == '.' || p[1] == '.' || !p[1]))
+			return false;
+	}
+	return true;
+}
+
+struct submission_sender {
+	const char* address;
+	uchar       ar[LEN_ARSTR * 4 + 4];
+};
+static std::vector<submission_sender> submission_senders;
+
+static void load_submission_senders()
+{
+	submission_senders.clear();
+	if (startup->submission_senders == nullptr || *startup->submission_senders == nullptr)
+		return;
+	if (startup->options & MAIL_OPT_ALLOW_RELAY) {
+		lprintf(LOG_WARNING, "ALLOW_RELAY already permits foreign senders, ignoring [SubmissionSenders]");
+		return;
+	}
+	for (auto list = startup->submission_senders; *list != nullptr; ++list) {
+		auto& entry = **list;
+		submission_sender rule = {};
+		rule.address = entry.name;
+		if (!submission_address(entry.name, true)
+		    || !arstr_required(entry.value, &scfg, rule.ar, sizeof rule.ar)) {
+			lprintf(LOG_WARNING, "Ignoring invalid [SubmissionSenders] entry for '%s'", entry.name);
+			continue;
+		}
+		submission_senders.push_back(rule);
+	}
+}
+
+// Build a fresh list for each authenticated TLS submission transaction.
+using submission_grants = std::vector<const char*>;
+
+static void get_submission_grants(submission_grants& grants, user_t* user, client_t* client)
+{
+	grants.clear();
+	if (!user_is_active(user) || user_is_guest(user) || !user_can_send_netmail(user))
+		return;
+	for (auto& rule : submission_senders) {
+		if (chk_ar(&scfg, rule.ar, user, client))
+			grants.push_back(rule.address);
+	}
+}
+
+static bool granted_sender(const submission_grants& grants, const char* addr)
+{
+	if (grants.empty())
+		return false;
+	const char* at = strchr(addr, '@');
+	for (const char* rule : grants) {
+		const char* domain = strchr(rule, '@');
+		if (stricmp(at, domain) == 0 && (rule == domain
+		    || (domain - rule == at - addr && strncmp(rule, addr, at - addr) == 0)))
+			return true;
+	}
+	return false;
+}
+
+// Local identities must resolve to the authenticated user, even with a grant.
+static bool sender_addr_authorized(user_t* user, const char* addr, const submission_grants& grants)
 {
 	char        name[128];
 	char        alias_buf[128];
@@ -3201,8 +3276,9 @@ static bool sender_addr_authorized(user_t* user, const char* addr)
 		 * allows authenticated users to relay via the transfer port allows
 		 * exactly this (e.g. a BBS sysop submitting as their own domain),
 		 * so honor that same permission here. */
-		return (startup->options & MAIL_OPT_ALLOW_RELAY)
-		       && user_can_send_netmail(user) && !user_is_guest(user);
+		return granted_sender(grants, addr)
+		       || ((startup->options & MAIL_OPT_ALLOW_RELAY)
+		           && user_can_send_netmail(user) && !user_is_guest(user));
 	}
 
 	/* Same alias.cfg lookups the recipient path makes: whole address, then local-part */
@@ -3217,6 +3293,100 @@ static bool sender_addr_authorized(user_t* user, const char* addr)
 		return false;
 
 	return smtp_resolve_user(p, /* aliased: */ p == alias_buf, NULL, 0) == user->number;
+}
+
+// The usual display-address parser extracts one mailbox. For delegated
+// senders, consume the whole list, including folded lines and quoted names.
+static bool submission_mailboxes(const std::string& field, user_t* user,
+                                  const submission_grants& grants, bool single)
+{
+	const char* p = field.c_str();
+	for (;;) {
+		SKIP_WHITESPACE(p);
+		const char* start = p;
+		bool quoted = false;
+		bool display_name = true;
+		while (*p) {
+			if (quoted && *p == '\\' && p[1])
+				p++;
+			else if (*p == '"')
+				quoted = !quoted;
+			else if (!quoted && (*p == ',' || *p == '<'))
+				break;
+			else if (!quoted && strchr("@:;>()", *p))
+				display_name = false;
+			p++;
+		}
+		if (quoted)
+			return false;
+		const char* end = p;
+		if (*p == '<') {
+			if (!display_name)
+				return false;
+			start = ++p;
+			end = strchr(p, '>');
+			if (!end)
+				return false;
+			p = end + 1;
+			SKIP_WHITESPACE(p);
+		} else {
+			while (end > start && (end[-1] == ' ' || end[-1] == '\t'))
+				end--;
+		}
+		std::string addr(start, end);
+		if (addr.size() >= 128 || !submission_address(addr.c_str())
+		    || !sender_addr_authorized(user, addr.c_str(), grants))
+			return false;
+		if (*p == 0)
+			return true;
+		if (single || *p++ != ',')
+			return false;
+	}
+}
+
+// Check the original message before mail processors can consume it.
+static bool submission_headers(FILE* fp, user_t* user, const submission_grants& grants)
+{
+	std::string from, sender;
+	std::string* current = nullptr;
+	bool have_from = false, have_sender = false;
+	char line[RFC822_MAX_LINE_LEN + 3];
+	rewind(fp);
+	while (fgets(line, sizeof(line), fp)) {
+		truncnl(line);
+		if (!line[0])
+			break;
+		if (line[0] == ' ' || line[0] == '\t') {
+			if (current) {
+				if (current->size() + strlen(line) > SMB_MAX_HDR_LEN)
+					return false;
+				current->append(line);
+			}
+			continue;
+		}
+		current = nullptr;
+		char field[32];
+		char* value = get_header_field(line, field, sizeof(field));
+		if (value == nullptr)
+			return false;
+		if (!stricmp(field, "From")) {
+			if (have_from)
+				return false;
+			have_from = true;
+			current = &from;
+		} else if (!stricmp(field, "Sender")) {
+			if (have_sender)
+				return false;
+			have_sender = true;
+			current = &sender;
+		}
+		if (current)
+			current->assign(value);
+	}
+	bool ok = !ferror(fp) && have_from && submission_mailboxes(from, user, grants, !have_sender)
+	    && (!have_sender || submission_mailboxes(sender, user, grants, true));
+	rewind(fp);
+	return ok;
 }
 
 // Save a verbatim-copy of the SMTP-received mail message to a file in .eml format
@@ -3437,6 +3607,7 @@ static bool smtp_client_thread(smtp_t* smtp)
 	smbmsg_t          newmsg;
 	user_t            user;
 	user_t            relay_user;
+	submission_grants grants;
 	node_t            node;
 	client_t          client;
 	char              client_id[128];
@@ -3678,6 +3849,12 @@ static bool smtp_client_thread(smtp_t* smtp)
 				}
 
 				stats.msgs_received++;
+
+				if (!telegram && !grants.empty() && !submission_headers(msgtxt, &relay_user, grants)) {
+					sockprintf(socket, client.protocol, session, "550 Invalid or unauthorized From or Sender header");
+					stats.msgs_refused++;
+					continue;
+				}
 
 				/* Twit-listing (sender's name and e-mail addresses) here */
 				twitlist_fname(&scfg, path, sizeof path);
@@ -3932,6 +4109,13 @@ static bool smtp_client_thread(smtp_t* smtp)
 					continue;
 				}
 
+				// A pass-through processor may have replaced the message.
+				if (mailproc_count && !grants.empty() && !submission_headers(msgtxt, &relay_user, grants)) {
+					sockprintf(socket, client.protocol, session, "550 Invalid or unauthorized From or Sender header");
+					stats.msgs_refused++;
+					continue;
+				}
+
 				/* Initialize message header */
 				smb_freemsgmem(&msg);
 				memset(&msg, 0, sizeof(smbmsg_t));
@@ -3987,8 +4171,8 @@ static bool smtp_client_thread(smtp_t* smtp)
 							}
 							char from_addr[128];
 							parse_mail_address(p, /* name: */ NULL, 0, from_addr, sizeof(from_addr) - 1);
-							if (smtp->submission && relay_user.number != 0
-							    && !sender_addr_authorized(&relay_user, from_addr)) {
+							if (smtp->submission && relay_user.number != 0 && grants.empty()
+							    && !sender_addr_authorized(&relay_user, from_addr, grants)) {
 								char user_addr[128];
 								lprintf(LOG_NOTICE, "%04d %-5s %s !UNAUTHORIZED mail header 'FROM' field (%s) for user #%u (%s)"
 								        , socket, client.protocol, client_id, from_addr
@@ -5030,13 +5214,40 @@ static bool smtp_client_thread(smtp_t* smtp)
 				break;
 			}
 			SKIP_WHITESPACE(p);
-			SAFECOPY(reverse_path, p);
-			if ((p = strchr(reverse_path, ' ')) != NULL)  /* Truncate "<user@domain> KEYWORD=VALUE" to just "<user@domain>" per RFC 1869 */
-				*p = 0;
+			submission_grants requested;
+			if (smtp->submission && session && client.usernum && client.usernum == relay_user.number
+			    && !submission_senders.empty() && !strnicmp(buf, "MAIL FROM:", 10)) {
+				if (smtp_reread_user(&relay_user) != USER_SUCCESS) {
+					sockprintf(socket, client.protocol, session, "451 Cannot check submission rights");
+					continue;
+				}
+				get_submission_grants(requested, &relay_user, &client);
+			}
+			if (!requested.empty() && strcspn(p, " ") >= sizeof(reverse_path)) {
+				sockprintf(socket, client.protocol, session, badarg_rsp);
+				continue;
+			}
+			// Keep the previous transaction intact until the new sender is authorized.
+			char path_arg[sizeof(reverse_path)];
+			SAFECOPY(path_arg, p);
+			truncstr(path_arg, " "); // ESMTP parameters
 			if (smtp->submission && relay_user.number != 0) {
-				char sender_addr_buf[128];
-				parse_mail_address(reverse_path, /* name: */ NULL, 0, sender_addr_buf, sizeof(sender_addr_buf) - 1);
-				if (!sender_addr_authorized(&relay_user, sender_addr_buf)) {
+				char sender_addr_buf[sizeof(path_arg)];
+				if (requested.empty())
+					parse_mail_address(path_arg, nullptr, 0, sender_addr_buf, sizeof(sender_addr_buf) - 1);
+				else {
+					// Accept the null reverse-path only as the literal <>.
+					size_t len = strlen(path_arg);
+					if (len >= 2 && path_arg[0] == '<' && path_arg[len - 1] == '>')
+						strlcpy(sender_addr_buf, path_arg + 1, len - 1);
+					else
+						SAFECOPY(sender_addr_buf, path_arg);
+					if (strcmp(path_arg, "<>") && !submission_address(sender_addr_buf)) {
+						sockprintf(socket, client.protocol, session, badarg_rsp);
+						continue;
+					}
+				}
+				if (!sender_addr_authorized(&relay_user, sender_addr_buf, requested)) {
 					char user_addr[128];
 					lprintf(LOG_NOTICE, "%04d %-5s %s !UNAUTHORIZED REVERSE PATH (%s) for user #%u (%s)"
 					        , socket, client.protocol, client_id, sender_addr_buf
@@ -5047,6 +5258,9 @@ static bool smtp_client_thread(smtp_t* smtp)
 					continue;
 				}
 			}
+
+			SAFECOPY(reverse_path, path_arg);
+			grants.swap(requested);
 
 			/* If MAIL FROM address is in dnsbl_exempt.cfg, clear DNSBL results */
 			if (dnsbl_result.s_addr && email_addr_is_exempt(reverse_path)) {
@@ -6857,7 +7071,7 @@ void mail_server(void* arg)
 		if (error[0] != '\0')
 			lprintf(LOG_WARNING, "!WARNING loading configuration files: %s", error);
 		check_inet_domain_cfg();
-
+		load_submission_senders();
 
 		sbbs_invalidate_tls_credentials(&scfg);
 		mqtt_startup(&mqtt, &scfg, (struct startup*)startup, mail_ver(), lputs);

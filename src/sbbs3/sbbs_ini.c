@@ -473,6 +473,7 @@ void sbbs_free_ini(
 		strListFree(&mail->interfaces);
 		strListFree(&mail->pop3_interfaces);
 		strListFree(&mail->mx_relay_hosts);
+		mail->submission_senders = iniFreeNamedStringList(mail->submission_senders);
 	}
 	if (services != NULL) {
 		strListFree(&services->interfaces);
@@ -830,6 +831,7 @@ bool sbbs_read_ini(
 		mail->dkim_sign = iniGetBool(list, section, "DKIMSign", false);
 		INI_GET_STR(mail->dkim_domain, list, section, "DKIMDomain", nulstr);
 		INI_GET_STR(mail->dkim_selector, list, section, "DKIMSelector", "mail");
+		mail->submission_senders = iniGetNamedStringList(list, "SubmissionSenders");
 		/* A key that is present but blank trusts no MX relay host */
 		if (iniKeyExists(list, section, "MXRelayHosts"))
 			mail->mx_relay_hosts = iniGetStringList(list, section, "MXRelayHosts", ",", /* deflt: */ NULL);

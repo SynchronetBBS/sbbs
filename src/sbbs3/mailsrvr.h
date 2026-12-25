@@ -99,6 +99,7 @@ typedef struct {
 	str_list_t mx_relay_hosts;
 #define MAIL_DEFAULT_MX_RELAY_HOSTS         "mail.synchro.net"
 
+	named_string_t** submission_senders; /* [SubmissionSenders] mailbox or @domain = ARS */
 } mail_startup_t;
 
 /* startup options that requires re-initialization/recycle when changed */
