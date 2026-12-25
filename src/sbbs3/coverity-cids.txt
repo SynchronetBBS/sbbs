@@ -1,14 +1,14 @@
 664439
 664444 IGNORE: false positive; the worker holds a reference through negotiation and reads tls_options before notifying the JS thread. Only the notified JS thread transfers the options.
 664445
-664446
+664446 IGNORE: intentional; TCP_NODELAY is a latency hint. The JS socket can negotiate TLS with default TCP buffering.
 664450
-664456
+664456 IGNORE: intentional; TCP_NODELAY is a latency hint. Mail TLS negotiation works with default TCP buffering.
 664460
 664462
 664463
 664467
-664468
+664468 IGNORE: intentional; TCP_NODELAY is a latency hint. SSH transport works with default TCP buffering.
 664472
 664473
 664474
