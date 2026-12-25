@@ -137,8 +137,8 @@ require("rip_scrollbar.js", "RIPScrollbar");
 
 
 // Reader version information
-var READER_VERSION = "1.98c";
-var READER_DATE = "2026-12-19";
+var READER_VERSION = "1.98d";
+var READER_DATE = "2026-12-25";
 
 // RIP scrollbar instance for the enhanced reader, or null when CP437 is in use.
 var gEnhReaderRIPScrollbar = null;
@@ -13479,45 +13479,41 @@ function DigDistMsgReader_DoPrivateReply(pMsgHdr, pMsgIdx, pReplyMode)
 	if (typeof(pReplyMode) == "number")
 		replyMode |= pReplyMode;
 
-	// If the message is a networked message, then try to address the message
-	// to the network address.
-	var couldNotDetermineNetAddr = true;
-	var wasNetMailOrigin = false;
-	if ((typeof(pMsgHdr.from_net_type) != "undefined") && (pMsgHdr.from_net_type != NET_NONE))
+	// If the message has a usable network Reply-To address, then use that.  Otherwise, if
+	// the message is a networked message, then try to address the message to the sender's
+	// network address.
+	var wasNetMailOrigin = ((typeof(pMsgHdr.from_net_type) != "undefined") && (pMsgHdr.from_net_type != NET_NONE));
+	var emailAddr = getNetReplyToAddr(pMsgHdr);
+	if (emailAddr.length == 0 && wasNetMailOrigin && (typeof(pMsgHdr.from_net_addr) == "string") && (pMsgHdr.from_net_addr.length > 0))
 	{
-		wasNetMailOrigin = true;
-		if ((typeof(pMsgHdr.from_net_addr) == "string") && (pMsgHdr.from_net_addr.length > 0))
+		// Build the email address to reply to.  If the original message is
+		// internet email, then simply use the from_net_addr field from the
+		// message header.  Otherwise (i.e., on a networked sub-board), use
+		// username@from_net_addr.
+		if (pMsgHdr.from_net_type == NET_INTERNET)
+			emailAddr = pMsgHdr.from_net_addr;
+		else
+			emailAddr = pMsgHdr.from + "@" + pMsgHdr.from_net_addr;
+	}
+	var couldNotDetermineNetAddr = (emailAddr.length == 0);
+	if (!couldNotDetermineNetAddr)
+	{
+		// Prompt the user to verify the receiver's email address
+		console.putmsg(bbs.text(Email), P_SAVEATR);
+		emailAddr = inputNetAddr(emailAddr);
+		if ((typeof(emailAddr) == "string") && (emailAddr.length > 0))
 		{
-			couldNotDetermineNetAddr = false;
-			// Build the email address to reply to.  If the original message is
-			// internet email, then simply use the from_net_addr field from the
-			// message header.  Otherwise (i.e., on a networked sub-board), use
-			// username@from_net_addr.
-			var emailAddr = "";
-			if (typeof(pMsgHdr.from_net_addr) === "string" && pMsgHdr.from_net_addr.length > 0)
-			{
-				if (pMsgHdr.from_net_type == NET_INTERNET)
-					emailAddr = pMsgHdr.from_net_addr;
-				else
-					emailAddr = pMsgHdr.from + "@" + pMsgHdr.from_net_addr;
-			}
-			// Prompt the user to verify the receiver's email address
-			console.putmsg(bbs.text(Email), P_SAVEATR);
-			emailAddr = console.getstr(emailAddr, 60, K_LINE|K_EDIT);
-			if ((typeof(emailAddr) == "string") && (emailAddr.length > 0))
-			{
-				replyMode |= WM_NETMAIL;
-				retObj.sendSucceeded = bbs.netmail(emailAddr, replyMode, null, pMsgHdr);
-				console.pause();
-				// TODO: Pressing Q here causes the header to not be displayed after
-				// showing the email again
-			}
-			else
-			{
-				retObj.sendSucceeded = false;
-				console.putmsg(bbs.text(Aborted), P_SAVEATR);
-				console.pause();
-			}
+			replyMode |= WM_NETMAIL;
+			retObj.sendSucceeded = bbs.netmail(emailAddr, replyMode, null, pMsgHdr);
+			console.pause();
+			// TODO: Pressing Q here causes the header to not be displayed after
+			// showing the email again
+		}
+		else
+		{
+			retObj.sendSucceeded = false;
+			console.putmsg(bbs.text(Aborted), P_SAVEATR);
+			console.pause();
 		}
 	}
 	// If we could not determine the network mail address, we may need to try to look up the user to
@@ -25506,6 +25502,61 @@ function findUserNumWithName(pName)
 		catch (error) {}
 	}
 	return userNum;
+}
+
+// Gets the network Reply-To address of a message, if it has one that a private reply
+// from the current user can be sent to.  See sbbs work item #1587.
+//
+// Parameters:
+//  pMsgHdr: A message header object with expanded fields
+//
+// Return value: The address to reply to, or an empty string if the reply should go to
+//               the sender instead
+function getNetReplyToAddr(pMsgHdr)
+{
+	if (!pMsgHdr.replyto_net_type || typeof(pMsgHdr.replyto_net_addr) !== "string" || pMsgHdr.replyto_net_addr.length == 0)
+		return "";
+	// system.check_netmail_addr() was added in Synchronet 3.21.  Without it, there's no
+	// way to know whether this system can send mail to the address.
+	if (typeof(system.check_netmail_addr) !== "function")
+		return "";
+	// If the user isn't allowed to send NetMail, a reply to a local sender can still work
+	if (Boolean(user.security.restrictions & UFLAG_M))
+		return "";
+
+	var addr = pMsgHdr.replyto_net_addr;
+	// FidoNet & QWK network addresses might not include the recipient's name
+	if (addr.indexOf("@") < 0 && pMsgHdr.replyto_net_type != NET_INTERNET)
+		addr = (pMsgHdr.replyto ? pMsgHdr.replyto : pMsgHdr.from) + "@" + addr;
+	// Don't have the user reply to their own address (i.e., for a message they sent)
+	if (addr.toLowerCase() == user.netmail.toLowerCase())
+		return "";
+	// This is false for an address at one of this system's own domains, or for a network
+	// type that this system doesn't send NetMail to
+	return (system.check_netmail_addr(addr) ? addr : "");
+}
+
+// Lets the user confirm/edit a network address.  console.getstr() shortens the initial
+// string if it's too long for the input length or the rest of the terminal row, which
+// would result in a wrong address, so this lets a long address wrap to the next row.
+//
+// Parameters:
+//  pAddr: The initial address
+//
+// Return value: The address entered by the user (string)
+function inputNetAddr(pAddr)
+{
+	var maxLen = 60;
+	var mode = K_LINE|K_EDIT;
+	if (pAddr.length > maxLen || console.current_column + pAddr.length >= console.screen_columns)
+	{
+		maxLen = 255; // The longest that console.getstr() & bbs.netmail() support
+		mode = K_EDIT;
+		// K_LINEWRAP was added in Synchronet 3.20
+		if (typeof(K_LINEWRAP) === "number")
+			mode |= K_LINEWRAP;
+	}
+	return console.getstr(pAddr, maxLen, mode);
 }
 
 // Resolves the local user number for a private-mail reply when no network address is used.
