@@ -1,5 +1,5 @@
 664439
-664444
+664444 IGNORE: false positive; the worker holds a reference through negotiation and reads tls_options before notifying the JS thread. Only the notified JS thread transfers the options.
 664445
 664446
 664450
@@ -17,7 +17,7 @@
 664492
 664493
 664496
-664497
+664497 IGNORE: false positive; only the JS thread transfers the descriptor after worker notification. Cancellation calls shutdown without changing the descriptor and the worker retains a reference.
 664498
 664500
 664503
