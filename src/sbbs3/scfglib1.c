@@ -298,10 +298,12 @@ static fevent_t read_fixed_event(scfg_t* cfg, str_list_t ini, const char* name)
 			snprintf(section, sizeof section, "%s_event.%u", name, count);
 		if ((cmd = iniGetString(ini, section, "cmd", NULL, value)) == NULL)
 			break;
-		strListPush(&event.cmd, cmd);
-		if ((event.misc = realloc_or_free(event.misc, (count + 1) * sizeof (*event.misc))) == NULL) {
+		/* Every command must have a misc element, so allocate that first */
+		uint32_t* misc = realloc(event.misc, (count + 1) * sizeof (*event.misc));
+		if (misc == NULL)
 			break;
-		}
+		event.misc = misc;
+		strListPush(&event.cmd, cmd);
 		event.misc[count] = iniGetUInteger(ini, section, "settings", 0);
 		strListPush(&event.ars, iniGetString(ini, section, "ars", "", value));
 		++count;

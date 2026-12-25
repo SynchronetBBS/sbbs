@@ -460,7 +460,8 @@ bool edit_fixed_event(const char* name, char* cmd, uint32_t* misc, char* ars, bo
 				           , cmd, LEN_CMD, K_EDIT);
 				break;
 			case opt_ars:
-				getar(title, ars, /* helpbuf: */ NULL);
+				if (ars != NULL)
+					getar(title, ars, /* helpbuf: */ NULL);
 				break;
 			case opt_term_ctrl:
 				term_ctrl_cfg(misc, FEVENT_CLS, FEVENT_PAUSE);
@@ -538,10 +539,8 @@ void cfg_fixed_events(const char* name, fevent_t* event, bool term_ctrl, bool us
 				SAFECOPY(save_ars, event->ars[i]);
 				save_misc = event->misc[i];
 			}
-			if (event->misc != NULL) {
-				int count = strListCount(event->cmd);
-				memmove(&event->misc[i], &event->misc[i + 1], sizeof(*event->misc) * (count - i - 1));
-			}
+			int count = strListCount(event->cmd);
+			memmove(&event->misc[i], &event->misc[i + 1], sizeof(*event->misc) * (count - i - 1));
 			strListFastDelete(event->cmd, i, 1);
 			strListFastDelete(event->ars, i, 1);
 			uifc.changes = TRUE;
