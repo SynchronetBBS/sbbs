@@ -346,6 +346,7 @@ bool termination_wakes_reader(xp_tls_t session, SOCKET socket)
 	REQUIRE(shutdown(socket, SHUT_RDWR) == 0);
 #endif
 	reader.join();
+	REQUIRE(xp_tls_shutdown_timeout(session, 0) == XP_TLS_ERR);
 	return status == XP_TLS_ERR_CLOSED && copied == 0;
 }
 
@@ -902,6 +903,15 @@ bool client_certificate_session(enum xp_tls_client_auth auth_mode)
 	                                    &peer_der_len) == XP_CRYPTO_OK);
 	REQUIRE(peer_der_len > 0);
 	REQUIRE(transfer_and_inspect(client.value, server_session.value));
+
+	/* Only a full close_notify exchange permits switching to cleartext. */
+	int server_shutdown = XP_TLS_ERR;
+	std::thread shutdown_thread([&] {
+		server_shutdown = xp_tls_shutdown_timeout(server_session.value, 3000);
+	});
+	int client_shutdown = xp_tls_shutdown_timeout(client.value, 3000);
+	shutdown_thread.join();
+	REQUIRE(server_shutdown == XP_TLS_OK && client_shutdown == XP_TLS_OK);
 
 	/* The provider-neutral identity path must use the opaque key directly,
 	   retain it for the session, and reject a mismatched key before I/O. */

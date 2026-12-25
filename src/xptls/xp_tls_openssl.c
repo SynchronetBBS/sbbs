@@ -1531,18 +1531,26 @@ xp_tls_peer_certificate_der(xp_tls_t ctx, size_t index, void *out, size_t *len)
 int
 xp_tls_shutdown_timeout(xp_tls_t ctx, int timeout_ms)
 {
-	if (ctx == NULL || ctx->terminating || SSL_pending(ctx->ssl))
+	if (ctx == NULL)
 		return XP_TLS_ERR;
 	struct operation_deadline deadline = deadline_start(timeout_ms);
 	for (;;) {
+		/* Serialize each provider call with termination, but never hold
+		 * the lock while waiting for the peer's alert. */
+		pthread_mutex_lock(&ctx->provider_lock);
+		if (ctx->terminating || SSL_pending(ctx->ssl)) {
+			pthread_mutex_unlock(&ctx->provider_lock);
+			return XP_TLS_ERR;
+		}
 		ERR_clear_error();
 		int result = SSL_shutdown(ctx->ssl);
+		int want = result < 0 ? SSL_get_error(ctx->ssl, result) : SSL_ERROR_NONE;
+		pthread_mutex_unlock(&ctx->provider_lock);
 		if (result == 1)
 			return XP_TLS_OK;
 		/* After sending our alert OpenSSL returns zero. Call again to
 		 * consume any peer alert already buffered by the record layer. */
 		if (result < 0) {
-			int want = SSL_get_error(ctx->ssl, result);
 			if (want != SSL_ERROR_WANT_READ && want != SSL_ERROR_WANT_WRITE)
 				return XP_TLS_ERR;
 			if (!wait_for_ssl(ctx, want, &deadline))
