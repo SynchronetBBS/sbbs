@@ -607,10 +607,22 @@ spec:
     - export SBBSEXEC="$(pwd)/ci-test/exec"
     - cd src/sbbs3
     - touch js botan
+    - if [ "$(uname)" = Darwin ]; then export MACOS_PORTABLE=1; sysctl -n machdep.cpu.brand_string; fi
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS -j "$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)" all jsdoor
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS install
     - cd ../../ci-test
     - SBBSCTRL=./ctrl exec/jsexec -U -S -f exec/tests/test.js
+    - |
+      if [ "$(uname)" = Darwin ]; then
+        cd ../src/sbbs3
+        grep -hE '^(C|CXX)_FLAGS' *.cmake.release/CMakeFiles/sbbs.dir/flags.make
+        grep -cE 'march=skylake|mcpu=apple-m1' *.cmake.release/CMakeFiles/sbbs.dir/flags.make
+        $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS FAT=1 -j4 smbutil chksmb baja node ans2asc sexyz
+        for p in smbutil chksmb baja node ans2asc sexyz; do
+          lipo -archs *.exe.release/$p
+          lipo *.exe.release/$p -verify_arch x86_64 arm64
+        done
+      fi
   needs:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [spidermonkey]"
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [botan]"
