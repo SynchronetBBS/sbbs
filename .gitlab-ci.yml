@@ -117,6 +117,7 @@ include:
       tagname: 'NetBSD'
       build_flags: 'CC="ccache cc" CXX="ccache c++" RELEASE=1 USE_SYSTEM_CURSES=1 NO_ABSOLUTE_RPATH=1'
       has_graphics: 'no'
+      build_sbbs_cmake: "yes"
   - local: '.gitlab-ci-unix.yml'
     inputs:
       os: 'freebsd'
@@ -136,6 +137,7 @@ include:
       has_gtk: "yes"
       build_doors: "yes"
       slow_system: 'yes'
+      build_sbbs_cmake: "yes"
   # Debian arm64 VM (Lima) on a Mac: runs the arm64 valgrind jobs, which
   # are too slow on the Pi.  Like the Pi, plain char is unsigned here.
   - local: '.gitlab-ci-unix.yml'

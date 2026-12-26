@@ -203,6 +203,10 @@ endif
 # libxpdev_mt.a provides.
 unexport CFLAGS CCFLAGS CXXFLAGS MT_CFLAGS LDFLAGS MT_LDFLAGS
 
+# Keep what the user set, before the defaults are added, for CMake
+$(foreach v,CFLAGS LDFLAGS NSPRDIR NSPRINCLUDE SDL_CONFIG X_PATH,\
+	$(eval OPTION_$(v) := $$($(v))))
+
 # Compiler-specific options
 CFLAGS	+=	-MMD -MP
 CC		?=	gcc

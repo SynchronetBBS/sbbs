@@ -14,6 +14,9 @@
 PWD	:=	$(shell /bin/pwd)
 SRC_ROOT	?=	${PWD}/..
 include $(SRC_ROOT)/build/Common.gmake
+ifdef USE_CMAKE
+include cmake.mk
+else
 include extdeps.mk
 include xptls.mk
 
@@ -47,6 +50,7 @@ $(DSSH_LIB): deucessh
 endif
 
 $(MTOBJODIR)/ssh_legacy$(OFILE): CFLAGS += -I$(SRC_ROOT)/ssh
+endif # !USE_CMAKE
 
 help:
 	@echo "Synchronet build targets (multiple may be specified):"
@@ -77,10 +81,13 @@ endif
 	@echo " 'GIT=NO'      Don't require Git repository to (re)build Git info .h files"
 	@echo " 'DEBUG=1'     Build output files with debug information"
 	@echo " 'RELEASE=1'   Build output files withOUT debug information"
+	@echo " 'USE_CMAKE=1' Build with CMake (experimental)"
 	@echo " 'BUILD_JSDOCS=1' Compile in the JS documentation tables and build jsdocdump;"
 	@echo "                 'make jsdocs' then regenerates ../../docs/jsobjs.{json,html,md}"
 	@echo " 'JSLIB=x'     Specify an alternate path to libmozjs[185].so"
 	@echo " 'JSINCLUDE=x' Specify an alternate Mozilla JS library header path"
+
+ifndef USE_CMAKE
 
 UTIL_LDFLAGS	:=	$(LDFLAGS)
 UTIL_LDFLAGS	+=	$(SMBLIB_LDFLAGS) $(UIFC-MT_LDFLAGS) $(CIOLIB-MT_LDFLAGS) $(XPDEV_LDFLAGS) $(ENCODE_LDFLAGS)
@@ -407,10 +414,14 @@ $(UPGRADE_TO_V319): $(UPGRADE_TO_V319_OBJS) check-command | $(EXEODIR)
 $(UPGRADE_TO_V320): $(UPGRADE_TO_V320_OBJS) check-command | $(EXEODIR)
 	$(call link,$(CC) $(CONSOLE_LDFLAGS) -o $@ $(UPGRADE_TO_V320_OBJS) $(SMBLIB_LIBS) $(XPDEV_LIBS) $(ENCODE_LIBS) $(HASH_LIBS))
 
+endif # !USE_CMAKE
+
 ifdef SBBS_OFFICIAL
 ifdef SBBSCTRL
+ifndef USE_CMAKE
 $(EXEODIR)/textgen: $(TEXTGEN_OBJS) $(XPDEV_LIB) $(ENCODE_LIB) check-command | $(EXEODIR)
 	$(call link,$(CC) -o $@ $(TEXTGEN_OBJS) $(XPDEV_LIB) $(ENCODE_LIB) -lm)
+endif
 
 # One textgen invocation produces all three source files. Stage them so
 # editing a default string doesn't recompile every user of text.h.
