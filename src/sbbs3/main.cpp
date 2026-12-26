@@ -4945,7 +4945,10 @@ void bbs_thread(void* arg)
 	int result;
 	time_t t;
 	time_t start;
-	time_t initialized = 0;
+	// Each semaphore file list has its own time stamp, so a newer file in one can't hide a signal in another
+	time_t shutdown_sem_time = 0;
+	time_t recycle_sem_time = 0;
+	time_t clear_sem_time = 0;
 	node_t node;
 	sbbs_t*         events = NULL;
 	client_t client;
@@ -5411,10 +5414,10 @@ void bbs_thread(void* arg)
 		strListAppendFormat(&recycle_semfiles, "%stext.dat", scfg.ctrl_dir);
 		strListAppendFormat(&recycle_semfiles, "%stext.ini", scfg.ctrl_dir);
 		strListAppendFormat(&recycle_semfiles, "%sattr.ini", scfg.ctrl_dir);
-		if (!initialized)
-			semfile_list_check(&initialized, shutdown_semfiles);
-		semfile_list_check(&initialized, recycle_semfiles);
-		semfile_list_check(&initialized, clear_attempts_semfiles);
+		if (!shutdown_sem_time)
+			semfile_list_check(&shutdown_sem_time, shutdown_semfiles);
+		semfile_list_check(&recycle_sem_time, recycle_semfiles);
+		semfile_list_check(&clear_sem_time, clear_attempts_semfiles);
 
 		listInit(&current_logins, LINK_LIST_MUTEX);
 		listInit(&current_connections, LINK_LIST_MUTEX);
@@ -5450,7 +5453,7 @@ void bbs_thread(void* arg)
 			YIELD();
 			/* check for re-run flags and recycle/shutdown sem files */
 			bool recycle = false;
-			if ((p = semfile_list_check(&initialized, recycle_semfiles)) != NULL) {
+			if ((p = semfile_list_check(&recycle_sem_time, recycle_semfiles)) != NULL) {
 				lprintf(LOG_INFO, "Recycle semaphore file (%s) detected"
 				        , p);
 				recycle = true;
@@ -5491,7 +5494,7 @@ void bbs_thread(void* arg)
 					xpms_close(ts_set, sock_close_cb, startup);
 				}
 			}
-			if (((p = semfile_list_check(&initialized, shutdown_semfiles)) != NULL
+			if (((p = semfile_list_check(&shutdown_sem_time, shutdown_semfiles)) != NULL
 			     && lprintf(LOG_INFO, "Shutdown semaphore file (%s) detected"
 			                , p))
 			    || (startup->shutdown_now == true
@@ -5568,7 +5571,7 @@ void bbs_thread(void* arg)
 			{
 				char  clear_ip[INET6_ADDRSTRLEN] = {0};
 				bool  do_clear = false;
-				if ((p = semfile_list_check(&initialized, clear_attempts_semfiles)) != NULL) {
+				if ((p = semfile_list_check(&clear_sem_time, clear_attempts_semfiles)) != NULL) {
 					semfile_first_line(p, clear_ip, sizeof(clear_ip));
 					lprintf(LOG_INFO, "Clear Failed Login Attempts semaphore file (%s) detected%s%s"
 					        , p, clear_ip[0] ? " for IP " : "", clear_ip);
