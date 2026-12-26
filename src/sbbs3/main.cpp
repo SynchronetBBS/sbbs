@@ -5938,9 +5938,15 @@ void bbs_thread(void* arg)
 				}
 				sbbs->bputs(crlf);
 			}
-			// Copy event last-run info from global config
-			for (int e = 0; e < cfg->total_events && e < scfg.total_events; e++)
-				cfg->event[e]->last = scfg.event[e]->last;
+			// Copy event last-run info from global config, matching by code since the event lists may differ
+			for (int e = 0; e < cfg->total_events; e++) {
+				int g;
+				for (g = 0; g < scfg.total_events; g++)
+					if (stricmp(cfg->event[e]->code, scfg.event[g]->code) == 0)
+						break;
+				// An event the server hasn't loaded yet can't run, so don't let it appear overdue
+				cfg->event[e]->last = g < scfg.total_events ? scfg.event[g]->last : time32(NULL);
+			}
 
 			sbbs_t* new_node = new sbbs_t(node_num, &client_addr, client_addr_len, host_name
 			                              , client_socket
