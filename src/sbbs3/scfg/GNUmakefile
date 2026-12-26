@@ -15,7 +15,7 @@ vpath %.c ..
 ifndef BUILD_INFO_OBJ
 BUILD_INFO_OBJ := ../$(OBJODIR)/build_info$(OFILE)
 $(BUILD_INFO_OBJ): FORCE
-	$(MAKE) -C .. $(OBJODIR)/build_info$(OFILE)
+	$(MAKE) -C .. NO_CMAKE=1 $(OBJODIR)/build_info$(OFILE)
 endif
 CFLAGS += -DSBBS_BUILD_INFO_OBJECT
 OBJS += $(BUILD_INFO_OBJ)
