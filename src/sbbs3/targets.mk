@@ -6,7 +6,7 @@
 
 # CMakeLists.txt is used (see cmake.mk) unless NO_CMAKE is set, or an option
 # that only the rules here and in GNUmakefile support
-NO_CMAKE_OPTIONS := NO_CMAKE bcc win BUILD_DEPENDS BUILD_JSDOCS FAT MACOS_PORTABLE STATIC
+NO_CMAKE_OPTIONS := NO_CMAKE bcc win BUILD_DEPENDS STATIC
 ifeq ($(strip $(foreach v,$(NO_CMAKE_OPTIONS),$($(v)))),)
  override USE_CMAKE := 1
 else
@@ -43,6 +43,10 @@ FMSGDUMP	= $(EXEODIR)/fmsgdump$(EXEFILE)
 TRASHMAN	= $(EXEODIR)/trashman$(EXEFILE)
 UPGRADE_TO_V319 = $(EXEODIR)/upgrade_to_v319$(EXEFILE)
 UPGRADE_TO_V320 = $(EXEODIR)/upgrade_to_v320$(EXEFILE)
+
+ifdef BUILD_JSDOCS
+ JSDOCDUMP	= $(EXEODIR)/jsdocdump$(EXEFILE)
+endif
 
 GIT_INFO	= git_hash.h git_branch.h
 

@@ -82,7 +82,7 @@ endif
 	@echo " 'DEBUG=1'     Build output files with debug information"
 	@echo " 'RELEASE=1'   Build output files withOUT debug information"
 	@echo " 'NO_CMAKE=1'  Build with the rules in the makefiles instead of with CMake"
-	@echo "               (as with BUILD_JSDOCS, FAT, MACOS_PORTABLE or STATIC set)"
+	@echo "               (as with STATIC set)"
 	@echo " 'BUILD_JSDOCS=1' Compile in the JS documentation tables and build jsdocdump;"
 	@echo "                 'make jsdocs' then regenerates ../../docs/jsobjs.{json,html,md}"
 	@echo " 'JSLIB=x'     Specify an alternate path to libmozjs[185].so"
@@ -128,7 +128,6 @@ ifdef BUILD_JSDOCS
  OBJS += $(MTOBJODIR)/js_uifc$(OFILE) \
 			$(MTOBJODIR)/js_conio$(OFILE) \
 			$(MTOBJODIR)/jsdocreg$(OFILE)
- JSDOCDUMP = $(EXEODIR)/jsdocdump$(EXEFILE)
  JSDOCREG_TEST = $(EXEODIR)/jsdocreg_test$(EXEFILE)
  EXTRA_SBBS_DEPENDS += $(CIOLIB-MT) $(UIFCLIB-MT)
 endif
@@ -349,16 +348,6 @@ $(JSDOCREG_TEST): $(MTOBJODIR)/jsdocreg_test$(OFILE) $(ENCODE_LIB) $(XPDEV-MT_LI
 	$(call link,$(CXX) $(LDFLAGS) $(MT_LDFLAGS) $(LIB_RPATH) -o $@ $(MTOBJODIR)/jsdocreg_test$(OFILE) -lsbbs $(ENCODE_LIBS) $(JS_LIBS) $(XPDEV-MT_LIBS))
 
 all: $(JSDOCDUMP)
-
-# Regenerate docs/jsobjs.{json,html,md} from this build's JS documentation tables
-JSDOCS_DOCS_DIR	:=	$(abspath $(SRC_ROOT)/../docs)
-JSDOCS_EXEC_DIR	:=	$(abspath $(SRC_ROOT)/../exec)
-.PHONY: jsdocs
-jsdocs: $(JSDOCDUMP) $(JSEXEC)
-	@echo Generating $(JSDOCS_DOCS_DIR)/jsobjs.{json,html,md}
-	$(QUIET)$(JSDOCDUMP) -i 1 -o $(JSDOCS_DOCS_DIR)/jsobjs.json
-	$(QUIET)$(JSEXEC) -n $(JSDOCS_EXEC_DIR)/jsobjs_html.js $(JSDOCS_DOCS_DIR)/jsobjs.json $(JSDOCS_DOCS_DIR)/jsobjs.html
-	$(QUIET)$(JSEXEC) -n $(JSDOCS_EXEC_DIR)/jsobjs_md.js $(JSDOCS_DOCS_DIR)/jsobjs.json $(JSDOCS_DOCS_DIR)/jsobjs.md
 endif
 
 # ANS2ASC
@@ -413,7 +402,17 @@ $(UPGRADE_TO_V320): $(UPGRADE_TO_V320_OBJS) check-command | $(EXEODIR)
 
 endif # !USE_CMAKE
 
-ifndef BUILD_JSDOCS
+ifdef BUILD_JSDOCS
+# Regenerate docs/jsobjs.{json,html,md} from this build's JS documentation tables
+JSDOCS_DOCS_DIR	:=	$(abspath $(SRC_ROOT)/../docs)
+JSDOCS_EXEC_DIR	:=	$(abspath $(SRC_ROOT)/../exec)
+.PHONY: jsdocs
+jsdocs: $(JSDOCDUMP) $(JSEXEC)
+	@echo Generating $(JSDOCS_DOCS_DIR)/jsobjs.{json,html,md}
+	$(QUIET)$(JSDOCDUMP) -i 1 -o $(JSDOCS_DOCS_DIR)/jsobjs.json
+	$(QUIET)$(JSEXEC) -n $(JSDOCS_EXEC_DIR)/jsobjs_html.js $(JSDOCS_DOCS_DIR)/jsobjs.json $(JSDOCS_DOCS_DIR)/jsobjs.html
+	$(QUIET)$(JSEXEC) -n $(JSDOCS_EXEC_DIR)/jsobjs_md.js $(JSDOCS_DOCS_DIR)/jsobjs.json $(JSDOCS_DOCS_DIR)/jsobjs.md
+else
 .PHONY: jsdocs
 jsdocs:
 	@echo "'jsdocs' needs BUILD_JSDOCS=1"; false

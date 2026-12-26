@@ -22,6 +22,9 @@ CMAKE_GOALS := $(patsubst lib%,%,$(patsubst sbbs,sbbscon,\
 ifneq ($(filter gtk%,$(MAKECMDGOALS)),)
  CMAKE_GOALS += sbbs
 endif
+ifneq ($(filter jsdocs,$(MAKECMDGOALS)),)
+ CMAKE_GOALS += $(if $(JSDOCDUMP),jsdocdump jsexec)
+endif
 ifneq ($(if $(MAKECMDGOALS),$(filter install symlinks setcap,$(MAKECMDGOALS)),all),)
  CMAKE_GOALS += all
 endif
@@ -43,8 +46,8 @@ cmake-build: $(CMAKE_ODIR)/Makefile
 	fi
 	$(QUIET)$(MAKE) --no-print-directory -C $(CMAKE_ODIR) $(sort $(CMAKE_GOALS))
 
-# For the GTK programs, which have their own makefiles
-$(SBBS): cmake-build
+# For the GTK programs, which have their own makefiles, and jsdocs
+$(SBBS) $(JSDOCDUMP) $(JSEXEC): cmake-build
 	@test -f $@
 
 .PHONY: cmake-clean
@@ -94,6 +97,9 @@ CMAKE_ARGS := -DCMAKE_BUILD_TYPE=$(if $(DEBUG),Debug,Release) \
 	$(call cmake_on,WITHOUT_QUARTZ,WITHOUT_QUARTZ) \
 	$(call cmake_on,WITHOUT_WAYLAND,WITHOUT_WAYLAND) \
 	$(call cmake_on,NO_X,WITHOUT_X11) \
+	$(call cmake_on,BUILD_JSDOCS,BUILD_JSDOCS) \
+	$(call cmake_on,MACOS_PORTABLE,MACOS_PORTABLE) \
+	$(if $(FAT),'-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64') \
 	$(if $(WITH_RETRO),-DWITHOUT_RETRO=OFF) \
 	$(if $(PREFIX),-DSBBS_PREFIX=$(PREFIX)) \
 	$(if $(MIN_MAC_OSX_VERSION),-DCMAKE_OSX_DEPLOYMENT_TARGET=$(MIN_MAC_OSX_VERSION)) \
@@ -129,7 +135,7 @@ endif
 # so forget only the others, and those set here
 CMAKE_CONFIGURE = PKG_CONFIG_PATH='$(PKG_CONFIG_PATH)' $(CMAKE) \
 	-U '[^C]*' -U 'C[^M]*' -UCMAKE_LIBRARY_PATH -UCMAKE_PREFIX_PATH \
-	-UCMAKE_OSX_DEPLOYMENT_TARGET -S . -B $(CMAKE_ODIR) -G 'Unix Makefiles' $(CMAKE_ARGS)
+	-UCMAKE_OSX_DEPLOYMENT_TARGET -UCMAKE_OSX_ARCHITECTURES -S . -B $(CMAKE_ODIR) -G 'Unix Makefiles' $(CMAKE_ARGS)
 
 # CMake can't change compilers without losing the other options
 CMAKE_CC := $(lastword $(CC)) $(lastword $(CXX))
