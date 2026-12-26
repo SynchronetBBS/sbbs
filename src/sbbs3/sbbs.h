@@ -133,7 +133,8 @@ public:
 	bool init_ssh();
 	bool answer_ssh();
 	bool drain_ssh(int timeout);
-	void stop_ssh(bool orderly = false);
+	bool close_ssh_shell(bool keep_sftp);
+	void stop_ssh();
 	void free_ssh();
 	int ssh_write(const uint8_t *, size_t);
 	bool write_sftp_channel(const uint8_t *, size_t);
@@ -181,7 +182,8 @@ public:
 	void	spymsg(const char *msg);		// send message to active spies
 
 	int		putcom(const char *str, size_t len=0);  // Send string
-	void	hangup(void);		   // Hangup modem
+	void	hangup(bool keep_sftp = false);
+	void	wait_for_sftp();
 
 	uchar	telnet_local_option[0x100]{};
 	uchar	telnet_remote_option[0x100]{};

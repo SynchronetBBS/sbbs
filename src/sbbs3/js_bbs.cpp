@@ -1281,14 +1281,17 @@ js_hangup(JSContext *cx, uintN argc, jsval *arglist)
 {
 	sbbs_t*    sbbs;
 	jsrefcount rc;
+	JSBool     keep_sftp = JS_FALSE;
 
 	if ((sbbs = js_GetPrivate(cx, JS_THIS_OBJECT(cx, arglist))) == NULL)
 		return JS_FALSE;
 
 	JS_SET_RVAL(cx, arglist, JSVAL_VOID);
 
+	if (argc)
+		JS_ValueToBoolean(cx, JS_ARGV(cx, arglist)[0], &keep_sftp);
 	rc = JS_SUSPENDREQUEST(cx);
-	sbbs->hangup();
+	sbbs->hangup(keep_sftp);
 	JS_RESUMEREQUEST(cx, rc);
 
 	return JS_TRUE;
@@ -5336,16 +5339,16 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	},
 	{"logoff",          js_logoff,          1,  JSTYPE_BOOLEAN, JSDOCSTR("[prompt=true]")
 	 , JSDOCSTR("Initiate interactive user-logoff procedure, pass `false` for *prompt* argument to avoid "
-		        "yes/no prompt, returns `false` if denied logoff, hangs-up (disconnects) upon completion "
-		        "of logoff.")
+		        "yes/no prompt. Returns `false` if denied logoff. Closes the shell and allows an open "
+		        "SFTP channel to finish before disconnecting.")
 	 , 315
 	},
 	{"logout",          js_logout,          0,  JSTYPE_VOID,    JSDOCSTR("")
 	 , JSDOCSTR("Initiate non-interactive user-logout procedure, invoked implicitly upon user-disconnect. Only invoke this method to force a logout without a disconnect.")
 	 , 310
 	},
-	{"hangup",          js_hangup,          0,  JSTYPE_VOID,    JSDOCSTR("")
-	 , JSDOCSTR("Hang-up (disconnect) the connected user/client immediately.")
+	{"hangup",          js_hangup,          1,  JSTYPE_VOID,    JSDOCSTR("[keep_sftp=false]")
+	 , JSDOCSTR("Disconnect the client. Pass `true` to let an open SFTP channel finish after closing the SSH shell.")
 	 , 310
 	},
 	{"node_sync",       js_nodesync,        1,  JSTYPE_ALIAS , NULL, NULL, 31007},

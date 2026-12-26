@@ -176,7 +176,7 @@ bool sbbs_t::logoff(bool prompt)
 		fixed_events("logoff", &cfg.sys_logoff, EX_STDOUT);
 		menu("logoff");
 		sync();
-		hangup();
+		hangup(/* keep_sftp: */ true);
 		return true;
 	}
 	return false;

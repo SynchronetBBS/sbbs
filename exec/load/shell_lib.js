@@ -840,7 +840,7 @@ function logoff(fast)
 		}
 	}
 	if(fast) {
-		bbs.hangup();
+		bbs.hangup(/* keep_sftp: */true);
 		return true;
 	}
 	return bbs.logoff(/* prompt: */true);

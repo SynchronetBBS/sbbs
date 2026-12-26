@@ -1916,8 +1916,9 @@ void input_thread(void *arg)
 	while (sbbs->online && sbbs->client_socket != INVALID_SOCKET
 	       && node_socket[sbbs->cfg.node_num - 1] != INVALID_SOCKET) {
 
-		if (!waiting_for_ssh && sbbs->max_socket_inactivity && !(sbbs->console & CON_NO_INACT)) {
-			if (sbbs->cfg.inactivity_warn
+		const bool sftp_only = sbbs->ssh_mode && sbbs->term_output_disabled;
+		if (!waiting_for_ssh && sbbs->max_socket_inactivity && (sftp_only || !(sbbs->console & CON_NO_INACT))) {
+			if (!sftp_only && sbbs->cfg.inactivity_warn
 			    && sbbs->socket_inactive >= sbbs->max_socket_inactivity * (sbbs->cfg.inactivity_warn / 100.0)
 			    && !sbbs->socket_inactivity_warning_sent) {
 				sbbs->bputs(text[InactivityAlert]);
@@ -1926,7 +1927,8 @@ void input_thread(void *arg)
 			if (sbbs->socket_inactive > sbbs->max_socket_inactivity) {
 				lprintf(LOG_NOTICE, "Node %d maximum socket inactivity exceeded: %u seconds"
 				        , sbbs->cfg.node_num, sbbs->max_socket_inactivity.load());
-				sbbs->bputs(text[CallBackWhenYoureThere]);
+				if (!sftp_only)
+					sbbs->bputs(text[CallBackWhenYoureThere]);
 				break;
 			}
 		}
@@ -1942,7 +1944,7 @@ void input_thread(void *arg)
 		SOCKET spy = uspy_socket[sbbs->cfg.node_num - 1];
 		fds[0].fd = sbbs->ssh_mode ? -1 : (int)sock;
 		fds[0].events = POLLIN;
-		fds[1].fd = spy;
+		fds[1].fd = sftp_only ? -1 : spy;
 		fds[1].events = POLLIN;
 		if (poll(fds, 2, sbbs->ssh_mode ? 0 : 1000) <= 0 && !sbbs->ssh_mode) {
 			++sbbs->socket_inactive;
@@ -1958,13 +1960,14 @@ void input_thread(void *arg)
 			spy_sock = true;
 		}
 #endif
-		avail = RingBufFree(&sbbs->inbuf);
+		// Once the shell has closed there is no consumer for terminal input.
+		avail = sftp_only ? sizeof(inbuf) : RingBufFree(&sbbs->inbuf);
 
 		if (avail < 1) { // input buffer full
 			lprintf(LOG_WARNING, "Node %d !WARNING input buffer full after receiving %" PRIu64 " bytes ", sbbs->cfg.node_num, total_recv);
 			// wait up to 5 seconds to empty (1 byte min)
 			time_t start = time(NULL);
-			while ((avail = RingBufFree(&sbbs->inbuf)) < 1 && time(NULL) - start < 5) {
+			while ((avail = RingBufFree(&sbbs->inbuf)) < 1 && !sbbs->term_output_disabled && time(NULL) - start < 5) {
 				YIELD();
 			}
 			if (avail < 1)   /* input buffer still full */
@@ -3889,9 +3892,27 @@ int sbbs_t::mv(const char* path, const char* dest, bool copy)
 	return 0;
 }
 
-void sbbs_t::hangup(void)
+void sbbs_t::wait_for_sftp()
 {
-	bool drained = false;
+	while (online) {
+		SLEEP(1000);
+		getnodedat(cfg.node_num, &thisnode, /* lock: */ false);
+		if ((thisnode.misc & NODE_UDAT) && !useron_is_guest()) {
+			if (getuseron(WHERE) && getnodedat(cfg.node_num, &thisnode, /* lock: */ true)) {
+				thisnode.misc &= ~NODE_UDAT;
+				putnodedat(cfg.node_num, &thisnode);
+			}
+		}
+		if (thisnode.misc & NODE_INTR) {
+			logline(LOG_NOTICE, nulstr, "Interrupted");
+			online = false;
+			break;
+		}
+	}
+}
+
+void sbbs_t::hangup(bool keep_sftp)
+{
 	if (online) {
 		term->clear_hotspots();
 		lprintf(LOG_DEBUG, "disconnecting client");
@@ -3903,12 +3924,25 @@ void sbbs_t::hangup(void)
 		// the gap between output_thread's ring->linear read and its send
 		// (GitLab #1157), and on SSH closing the SSH session then
 		// discards those still-untransmitted bytes.
-		if (client_socket != INVALID_SOCKET) {
-			drained = WaitForOutbufDrained(1000);
-			if (!drained)
-				lprintf(LOG_DEBUG, "Closing client connection with output undrained");
+		bool drained = client_socket != INVALID_SOCKET && WaitForOutbufDrained(1000);
+		if (!drained && client_socket != INVALID_SOCKET)
+			lprintf(LOG_DEBUG, "Closing client connection with output undrained");
+		// Forced disconnects stop input before the SSH close handshake.
+		if (!keep_sftp)
+			online = false;
+		if (drained && ssh_mode && close_ssh_shell(keep_sftp)) {
+			lprintf(LOG_DEBUG, "SSH shell closed, waiting for SFTP");
+			socket_inactive = 0;
+			max_socket_inactivity = startup->max_sftp_inactivity;
+			term_output_disabled = true;
+			if (getnodedat(cfg.node_num, &thisnode, true)) {
+				thisnode.action = NODE_XFER;
+				thisnode.connection = NODE_CONNECTION_SFTP;
+				putnodedat(cfg.node_num, &thisnode);
+			}
+			wait_for_sftp();
 		}
-		online = false;   // moved from the bottom of this function on Jan-25-2009
+		online = false;
 	}
 	if (client_socket_dup != INVALID_SOCKET && client_socket_dup != client_socket)
 		closesocket(client_socket_dup);
@@ -3916,7 +3950,7 @@ void sbbs_t::hangup(void)
 
 	if (client_socket != INVALID_SOCKET) {
 		client_off(client_socket);
-		stop_ssh(drained);
+		stop_ssh();
 		close_socket(client_socket);
 		client_socket = INVALID_SOCKET;
 	}
@@ -4323,22 +4357,8 @@ void node_thread(void* arg)
 
 		sbbs->register_login();
 
-		if (sbbs->term_output_disabled) { // e.g. SFTP
-			while (sbbs->online) {
-				SLEEP(1000);
-				sbbs->getnodedat(sbbs->cfg.node_num, &sbbs->thisnode, /* lock: */ false);
-				if ((sbbs->thisnode.misc & NODE_UDAT) && !sbbs->useron_is_guest()) {
-					if (sbbs->getuseron(WHERE) && sbbs->getnodedat(sbbs->cfg.node_num, &sbbs->thisnode, /* lock: */ true)) {
-						sbbs->thisnode.misc &= ~NODE_UDAT;
-						sbbs->putnodedat(sbbs->cfg.node_num, &sbbs->thisnode);
-					}
-				}
-				if (sbbs->thisnode.misc & NODE_INTR) {
-					sbbs->logline(LOG_NOTICE, nulstr, "Interrupted");
-					sbbs->hangup();
-				}
-			}
-		}
+		if (sbbs->term_output_disabled) // e.g. SFTP
+			sbbs->wait_for_sftp();
 		else if (sbbs->sys_status & SS_QWKLOGON) {
 			sbbs->getsmsg(sbbs->useron.number);
 			sbbs->qwk_sec();

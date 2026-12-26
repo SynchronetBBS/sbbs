@@ -95,18 +95,11 @@ int sbbs_t::exec_function(csi_t *csi)
 			xtrn_sec();
 			return 0;
 		case CS_LOGOFF:
-			if (text[LogOffQ][0] == 0 || !noyes(text[LogOffQ])) {
-				exec_mod(&cfg.logoff_mod);
-				user_event(EVENT_LOGOFF);
-				fixed_events("logoff", &cfg.sys_logoff, EX_STDOUT);
-				menu("logoff");
-				sync();
-				hangup();
-			}
+			logoff(/* prompt: */ text[LogOffQ][0] != 0);
 			return 0;
 		case CS_LOGOFF_FAST:
 			sync();
-			hangup();
+			hangup(/* keep_sftp: */ true);
 			return 0;
 		case CS_NODELIST_ALL:
 			nodelist();

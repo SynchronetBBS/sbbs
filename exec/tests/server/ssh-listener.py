@@ -102,6 +102,17 @@ def listener(root, sbbs, port, anyauth=False, ready=True, telnet_port=None, key_
             process.stdin.close()
 
 
+def sftp_request(process, request, expected):
+    process.stdin.write(struct.pack('>I', len(request)) + request)
+    process.stdin.flush()
+    assert select.select([process.stdout], [], [], 10)[0], 'SFTP request timed out'
+    length = int.from_bytes(process.stdout.read(4), 'big')
+    assert 5 <= length <= 262144, length
+    reply = process.stdout.read(length)
+    assert len(reply) == length and reply[0] == expected and reply[1:5] == request[1:5], reply
+    return reply[5:]
+
+
 def sftp_version(command, env=None, login_timeout=10, after_version=None):
     # Hold stdin open until the server has replied, then test graceful channel EOF.
     with subprocess.Popen(command, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -121,22 +132,54 @@ def sftp_version(command, env=None, login_timeout=10, after_version=None):
             assert 0 <= remaining <= 262144
             assert len(process.stdout.read(remaining)) == remaining
             if after_version:
-                after_version()
-            request = struct.pack('>BII', 16, 77, 1) + b'.'
-            process.stdin.write(struct.pack('>I', len(request)) + request)
-            process.stdin.flush()
-            assert select.select([process.stdout], [], [], 10)[0]
-            length = int.from_bytes(process.stdout.read(4), 'big')
-            assert 13 <= length <= 262144
-            reply = process.stdout.read(length)
-            assert reply[0] == 104 and int.from_bytes(reply[1:5], 'big') == 77
-            name_length = int.from_bytes(reply[9:13], 'big')
-            assert reply[13:13 + name_length] == b'/home/SSH Test'
+                after_version(process)
+            reply = sftp_request(process, struct.pack('>BII', 16, 77, 1) + b'.', 104)
+            name_length = int.from_bytes(reply[4:8], 'big')
+            assert reply[8:8 + name_length] == b'/home/SSH Test'
             process.stdin.close()
             assert process.wait(timeout=8) == 0, process.stderr.read()
         finally:
             if process.poll() is None:
                 process.kill()
+
+
+@contextlib.contextmanager
+def multiplexed_shell(root, mux):
+    # Keep the OpenSSH master separate so we can observe the shell's exit
+    # status while the subsystem is still using the same connection.
+    with subprocess.Popen(mux + ['-M', '-N', '127.0.0.1'], stdin=subprocess.DEVNULL,
+                          stderr=subprocess.PIPE) as master:
+        try:
+            deadline = time.monotonic() + 10
+            while not (root / 'mux').exists():
+                assert master.poll() is None and time.monotonic() < deadline
+                time.sleep(.05)
+            with subprocess.Popen(mux + ['-T', '127.0.0.1'], stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE) as shell:
+                try:
+                    yield shell
+                finally:
+                    if shell.poll() is None:
+                        shell.kill()
+        finally:
+            if master.poll() is None:
+                master.terminate()
+
+
+def download_across_logoff(channel, shell):
+    # OPEN plan for reading, then READ twice with the same handle.
+    handle = sftp_request(channel, struct.pack('>BII4sII', 3, 1, 4, b'plan', 1, 0), 102)
+    first = struct.pack('>BI', 5, 2) + handle + struct.pack('>QI', 0, 6)
+    assert sftp_request(channel, first, 103) == struct.pack('>I', 6) + b'before'
+    shell.stdin.write(b'Q')
+    shell.stdin.flush()
+    assert shell.wait(timeout=10) == 0, shell.stderr.read()
+    assert b'Goodbye' in shell.stdout.read()
+    time.sleep(1.5)  # Outlast the transport's normal one-second close deadline.
+    last = struct.pack('>BI', 5, 3) + handle + struct.pack('>QI', 6, 5)
+    assert sftp_request(channel, last, 103) == struct.pack('>I', 5) + b'after'
+    status = sftp_request(channel, struct.pack('>BI', 4, 4) + handle, 101)
+    assert status[:4] == bytes(4), status
 
 
 def check_identification(process, log, port, line, error=None):
@@ -274,7 +317,7 @@ def exercise(root, sbbs, port):
         mux = base + auth + ['-S', str(root / 'mux'), '-oStrictHostKeyChecking=yes',
                              '-oHostKeyAlgorithms=rsa-sha2-256']
 
-        def expect_open_refusal():
+        def expect_open_refusal(_channel):
             second = subprocess.run(mux + sftp, input=b'', capture_output=True, timeout=8,
                                     env=dict(os.environ, LC_ALL='C'))
             assert second.returncode and b'Session open refused by peer' in second.stderr, second.stderr
@@ -319,6 +362,39 @@ def exercise(root, sbbs, port):
                                     env=dict(env, TEST_PASSWORD='wrong'), timeout=12)
             assert denied.returncode and error in denied.stderr, denied.stderr
             wait_node_idle(process, log, offset)
+
+    (root / 'text/menu').mkdir(exist_ok=True)
+    (root / 'text/menu/logoff.asc').write_text('Goodbye\r\n')
+    (root / 'data/user/0001.plan').write_bytes(b'beforeafter')
+    (root / 'mods/testlogoff.js').write_text(
+        'log(LOG_INFO, "ready for SSH logoff");\n'
+        'if (console.getkey() === "F") bbs.hangup(true); else bbs.logoff(false);\n')
+    main.write_bytes(original.replace(b'logon=logon', b'logon=testlogoff.js').replace(b'cmd=?logonlist -m', b'cmd='))
+    with listener(root, sbbs, port, bbs_settings='MaxSFTPInactivity=3s\n') as (process, log):
+        with multiplexed_shell(root, mux) as shell:
+            wait_log(process, log, 'ready for SSH logoff')
+            sftp_version(mux + sftp, after_version=lambda channel: download_across_logoff(channel, shell))
+            wait_node_idle(process, log)
+
+        # Fast logoff keeps an idle subsystem only until the SFTP inactivity limit.
+        offset = log.stat().st_size
+        with multiplexed_shell(root, mux) as shell:
+            wait_log(process, log, 'ready for SSH logoff', offset)
+            with subprocess.Popen(mux + sftp, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE) as idle:
+                try:
+                    idle.stdin.write(struct.pack('>IBI', 5, 1, 3))
+                    idle.stdin.flush()
+                    wait_log(process, log, 'SFTP initialized', offset)
+                    shell.stdin.write(b'F')
+                    shell.stdin.flush()
+                    assert shell.wait(timeout=10) == 0, shell.stderr.read()
+                    wait_log(process, log, 'maximum socket inactivity exceeded: 3 seconds', offset)
+                    wait_node_idle(process, log, offset)
+                finally:
+                    if idle.poll() is None:
+                        idle.kill()
+    main.write_bytes(original)
 
     legacy_transport(root, sbbs, port, base + auth, sftp)
 

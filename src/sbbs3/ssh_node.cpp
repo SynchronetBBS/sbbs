@@ -3,7 +3,8 @@
 bool sbbs_t::init_ssh() { return false; }
 bool sbbs_t::answer_ssh() { return false; }
 bool sbbs_t::drain_ssh(int) { return true; }
-void sbbs_t::stop_ssh(bool) {}
+bool sbbs_t::close_ssh_shell(bool) { return false; }
+void sbbs_t::stop_ssh() {}
 void sbbs_t::free_ssh() {}
 int sbbs_t::ssh_write(const uint8_t *, size_t) { return -1; }
 int sbbs_t::ssh_read(uint8_t *, size_t, bool &) { return 0; }
@@ -246,7 +247,9 @@ static int accept_channel_open(void *data)
 static int accept_sftp(dssh_channel, const dssh_chan_params *params, dssh_chan_accept_result *, void *data)
 {
 	auto state = static_cast<ssh_node *>(data);
-	return state->allow_sftp && !state->sftp.load() && params->subsystem && strcmp(params->subsystem, "sftp") == 0
+	// The shell may have closed since the channel open was approved.
+	return state->allow_sftp && accept_channel_open(data) == 0
+	    && params->subsystem && strcmp(params->subsystem, "sftp") == 0
 	    ? 0 : DSSH_ERROR_REJECTED;
 }
 
@@ -366,27 +369,39 @@ bool sbbs_t::drain_ssh(int timeout)
 	    && !dssh_session_is_terminated(ssh->session));
 }
 
-void sbbs_t::stop_ssh(bool orderly)
+// Return true if the input thread should continue serving an existing subsystem.
+bool sbbs_t::close_ssh_shell(bool keep_sftp)
 {
-	if (!ssh || !ssh->session)
-		return;
-	if (orderly && !dssh_session_is_terminated(ssh->session)) {
-		if (dssh_channel shell = ssh->shell.exchange(nullptr)) {
-			// No new caller can acquire this handle. Finish any operation that
-			// already has it before sending exit status, EOF and channel close.
-			uint64_t deadline = xp_timer64() + 1000;
-			terminal_ssh_set_deadline(ssh->transport, deadline);
-			{
-				std::lock_guard<std::mutex> reader(ssh->shell_read);
-				std::lock_guard<std::timed_mutex> writer(ssh->shell_write);
-				dssh_chan_set_close_linger(shell, 0);
-				dssh_chan_close(shell, 0);
-			}
-			while (!dssh_session_is_terminated(ssh->session) && xp_timer64() < deadline)
-				SLEEP(10);
-		}
+	if (!ssh || !ssh->session || dssh_session_is_terminated(ssh->session))
+		return false;
+	dssh_channel shell = ssh->shell.exchange(nullptr);
+	if (!shell)
+		return false;
+	keep_sftp = keep_sftp && ssh->sftp.load() && useron.number == ssh->account;
+	// No new caller can acquire this handle. Finish any operation that
+	// already has it before sending exit status, EOF and channel close.
+	uint64_t deadline = xp_timer64() + 1000;
+	terminal_ssh_set_deadline(ssh->transport, deadline);
+	{
+		std::lock_guard<std::mutex> reader(ssh->shell_read);
+		std::lock_guard<std::timed_mutex> writer(ssh->shell_write);
+		dssh_chan_set_close_linger(shell, 0);
+		dssh_chan_close(shell, 0);
 	}
-	dssh_session_terminate(ssh->session);
+	if (keep_sftp && !dssh_session_is_terminated(ssh->session)) {
+		// The close deadline applies to the entire transport, including SFTP.
+		terminal_ssh_set_deadline(ssh->transport, 0);
+		return true;
+	}
+	while (!dssh_session_is_terminated(ssh->session) && xp_timer64() < deadline)
+		SLEEP(10);
+	return false;
+}
+
+void sbbs_t::stop_ssh()
+{
+	if (ssh && ssh->session)
+		dssh_session_terminate(ssh->session);
 }
 
 void sbbs_t::free_ssh()
