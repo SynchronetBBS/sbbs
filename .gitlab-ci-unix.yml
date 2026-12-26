@@ -616,6 +616,27 @@ spec:
   rules:
     - if: '"$[[ inputs.build_sbbs_cmake ]]" == "no"'
       when: never
+    - if: '"$[[ inputs.has_javascript ]]" == "no"'
+      when: never
+    - !reference [.rules, rules]
+
+# The same, for a platform without SpiderMonkey: only the programs that don't
+# use it, and no test suite, since jsexec runs that.
+"$[[ inputs.os ]]-$[[ inputs.platform ]] [utils-cmake]":
+  extends:
+    - .$[[ inputs.os ]]-build
+  script:
+    - tar -xzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/botan.tgz"
+    - cd src/sbbs3
+    - touch js botan
+    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS USE_CMAKE=1 -j "$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)" standalone-utils scfg uedit umonitor
+  needs:
+    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [botan]"
+  rules:
+    - if: '"$[[ inputs.build_sbbs_cmake ]]" == "no"'
+      when: never
+    - if: '"$[[ inputs.has_javascript ]]" == "yes"'
+      when: never
     - !reference [.rules, rules]
 
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [scfg]":

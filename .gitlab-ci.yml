@@ -107,6 +107,7 @@ include:
       build_flags: 'CC="ccache cc" CXX="ccache c++" RELEASE=1 NO_ABSOLUTE_RPATH=1'
       has_graphics: 'no'
       slow_system: 'yes'
+      build_sbbs_cmake: "yes"
   - local: '.gitlab-ci-unix.yml'
     inputs:
       os: 'netbsd'
@@ -173,6 +174,7 @@ include:
       build_flags: 'CC="ccache cc" CXX="ccache c++" RELEASE=1 NO_ABSOLUTE_RPATH=1'
       has_javascript: 'no'
       build_doors: "yes"
+      build_sbbs_cmake: "yes"
 #  - local: '.gitlab-ci-unix.yml'
 #    inputs:
 #      os: 'mingw-w64'
