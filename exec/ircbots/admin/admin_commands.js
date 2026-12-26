@@ -250,7 +250,7 @@ Bot_Commands["PASS"].command = function (target,onick,ouh,srv,lvl,cmd) {
 				+ "/MSG " + srv.nick + " PASS <newpass> <oldpass>");
 			return;
 		}
-		if (cmd[2].toUpperCase() != usr.security.password) {
+		if (cmd[2].toUpperCase() != usr.security.password.toUpperCase()) {
 			srv.o(target,"Password mismatch.  /MSG " + srv.nick + " PASS "
 				+ "<newpass> <oldpass>");
 			return;

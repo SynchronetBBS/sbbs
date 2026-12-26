@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Check which spellings of a password POP3 APOP and SMTP CRAM-MD5 accept (#1512).
+"""Check which spellings of a password the digest logins accept: POP3 APOP and
+SMTP CRAM-MD5 (#1512), and HTTP Digest (#1594).
 
-Runs a private, loopback-only mail server.
+Runs a private, loopback-only mail and web server.
 """
 import argparse
 import os
@@ -12,6 +13,8 @@ import socket
 import subprocess
 import tempfile
 import time
+import urllib.error
+import urllib.request
 
 from server_fixture import create_ctrl
 
@@ -40,6 +43,20 @@ def cram_md5(port, user, password):
             return False
 
 
+def http_digest(port, user, password):
+    url = f'http://127.0.0.1:{port}/index.html'
+    passwords = urllib.request.HTTPPasswordMgrWithDefaultRealm()
+    passwords.add_password(None, url, user, password)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}),
+                                         urllib.request.HTTPDigestAuthHandler(passwords))
+    try:
+        with opener.open(url, timeout=8) as response:
+            return response.read() == b'private'
+    except urllib.error.HTTPError as e:
+        assert e.code == 401, e
+        return False
+
+
 def main(sbbs, jsexec, root):
     ctrl = create_ctrl(root)
     subprocess.run([jsexec, '-n', '-c', ctrl, '-r', ''.join(
@@ -53,20 +70,26 @@ def main(sbbs, jsexec, root):
         data = data.replace(pw.upper().encode(), pw.encode())
     tab.write_bytes(data)
     ports = []
-    for _ in range(2):
+    for _ in range(3):
         with socket.socket() as s:
             s.bind(('127.0.0.1', 0))
             ports.append(s.getsockname()[1])
+    www = root / 'www'
+    www.mkdir()
+    (www / 'index.html').write_text('private')
+    (www / 'webctrl.ini').write_text('AccessRequirements=LEVEL 50\n')
     ini = ctrl / 'sbbs.ini'
     ini.write_text(f'[Global]\nCtrlDirectory={ctrl}\nTempDirectory={root}/temp\n'
                    'Interface=127.0.0.1\nBindRetryCount=0\nLoginAttemptDelay=0\nLoginAttemptThrottle=0\n'
                    'LoginAttemptHackThreshold=0\nLoginAttemptTempBanThreshold=0\n'
                    f'[Mail]\nHostName=local.example\nSMTPPort={ports[0]}\nPOP3Port={ports[1]}\n'
-                   'Options=ALLOW_POP3 | NO_SENDMAIL | NO_HOST_LOOKUP\n')
+                   'Options=ALLOW_POP3 | NO_SENDMAIL | NO_HOST_LOOKUP\n'
+                   f'[Web]\nPort={ports[2]}\nRootDirectory={www}\nAuthentication=Digest\n'
+                   'Options=NO_CGI | NO_HOST_LOOKUP\n')
     log = root / 'server.log'
     failures = []
     with log.open('wb') as out:
-        proc = subprocess.Popen([sbbs, 'nd', 'm!', ini], cwd=root, stdin=subprocess.PIPE, stdout=out,
+        proc = subprocess.Popen([sbbs, 'nd', 'm!', 'w+', ini], cwd=root, stdin=subprocess.PIPE, stdout=out,
                                 stderr=subprocess.STDOUT, env=dict(os.environ, SBBSCTRL=str(ctrl)))
         try:
             for port in ports:
@@ -79,7 +102,7 @@ def main(sbbs, jsexec, root):
                         if proc.poll() is not None or time.monotonic() > deadline:
                             raise
                         time.sleep(.1)
-            for method, port in [(cram_md5, ports[0]), (apop, ports[1])]:
+            for method, port in [(cram_md5, ports[0]), (apop, ports[1]), (http_digest, ports[2])]:
                 for user, pw in USERS.items():
                     for attempt, expected in [(pw, True), (pw.lower(), True), (pw.upper(), True),
                                               (pw.swapcase() if user == 'Mixed' else pw.title(), False),
@@ -87,6 +110,9 @@ def main(sbbs, jsexec, root):
                         if method(port, user, attempt) != expected:
                             failures.append(f'{method.__name__}: stored {pw}, client {attempt}: '
                                             + ('rejected' if expected else 'accepted'))
+                    if pw.encode() not in tab.read_bytes():
+                        failures.append(f'{method.__name__}: a login changed the stored password {pw}')
+                        tab.write_bytes(data)
         except Exception:
             print(log.read_text(errors='replace')[-1800:])
             raise

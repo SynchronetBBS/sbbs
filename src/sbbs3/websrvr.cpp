@@ -1977,7 +1977,7 @@ static bool digest_authentication(http_session_t* session, int auth_allowed, use
 	MD5_digest(&ctx, ":", 1);
 	MD5_digest(&ctx, session->req.digest_realm?session->req.digest_realm:(session->req.realm?session->req.realm:scfg.sys_name), strlen(session->req.digest_realm?session->req.digest_realm:(session->req.realm?session->req.realm:scfg.sys_name)));
 	MD5_digest(&ctx, ":", 1);
-	MD5_digest(&ctx, thisuser->pass, strlen(thisuser->pass));
+	MD5_digest(&ctx, pass, strlen(pass));
 	MD5_close(&ctx, digest);
 	MD5_hex(ha1u, digest);
 	free(pass);

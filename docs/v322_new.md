@@ -986,6 +986,9 @@
   for a deleted or inactive account
 - Fix: the connection rate limiter (Limit Rate of Connections) now skips
   clients listed in `ipfilter_exempt.cfg`, such as a reverse proxy
+- Fix: HTTP Digest rejected a client configured with the password in
+  uppercase when the stored password contained lowercase letters
+  (issue #1594)
 
 ## FTP Server
 
@@ -1153,6 +1156,8 @@
 - Fix: POP3 APOP and SMTP CRAM-MD5 logins only worked if the client was
   configured with the password in lowercase; the password as stored and in
   uppercase are now accepted too (issue #1512)
+- Fix: a POP3 APOP login changed the user's stored password to lowercase
+  (issue #1512)
 - Fix: `uedit` and `gtkuseredit` stored a changed password as typed instead
   of in uppercase, like the terminal and Windows user editors (issue #1512)
 
@@ -2049,6 +2054,8 @@
 - User Settings shows the Shell item only when the user has access to
   more than one command shell, unless `[user_settings]` `show_shell` is
   set in `modopts.ini`
+- Fix: the IRC bot's `IDENT` and `PASS` commands rejected every spelling of
+  a password that was stored with lowercase letters (issue #1594)
 
 ## JavaScript
 

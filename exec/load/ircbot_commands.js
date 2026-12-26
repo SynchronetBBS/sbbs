@@ -218,7 +218,7 @@ Bot_Commands["IDENT"].command = function (target,onick,ouh,srv,lvl,cmd) {
 			+ srv.nick + " PASS <newpass>, and then use IDENT.","NOTICE");
 		return;
 	}
-	if (cmd[1].toUpperCase() == usr.security.password) {
+	if (cmd[1].toUpperCase() == usr.security.password.toUpperCase()) {
 		srv.o(target,"You are now recognized as user '" + usr.alias + "'","NOTICE");
 		srv.users[onick.toUpperCase()].ident = usr.number;
 		login_user(usr);

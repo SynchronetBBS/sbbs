@@ -331,13 +331,13 @@ function main() {
 					if (dcc_pwd=DCC_Chats[c].sock.readln()) {
 						var usr = new User(system.matchuser(DCC_Chats[c].id));
 						if (!usr ||
-							(dcc_pwd.toUpperCase() != usr.security.password)) {
+							(dcc_pwd.toUpperCase() != usr.security.password.toUpperCase())) {
 							DCC_Chats[c].o(null,"Access Denied.");
 							DCC_Chats[c].sock.close();
 							delete DCC_Chats[c];
 							continue;
 						}
-						if (dcc_pwd.toUpperCase() == usr.security.password) {
+						if (dcc_pwd.toUpperCase() == usr.security.password.toUpperCase()) {
 							DCC_Chats[c].waiting_for_password = false;
 							DCC_Chats[c].o(null,"Welcome aboard.");
 						}
