@@ -2056,6 +2056,9 @@
   set in `modopts.ini`
 - Fix: the IRC bot's `IDENT` and `PASS` commands rejected every spelling of
   a password that was stored with lowercase letters (issue #1594)
+- Fix: the IRC bot's `IDENT` command, used in a channel, could blank another
+  user's password; it no longer changes any password
+- Fix: a DCC chat request stopped the IRC bot; DCC chat now works
 
 ## JavaScript
 

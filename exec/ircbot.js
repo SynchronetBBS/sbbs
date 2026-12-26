@@ -289,7 +289,8 @@ function main() {
 		}
 		var ready=socket_select(socks, 0.1);
 
-		for(var s in ready) {
+		for(var r in ready) {
+			var s=ready[r]; // socket_select() returns indexes into socks
 			if(socks[s].srv != undefined) {
 				var srv=Bot_Servers[socks[s].srv];
 				if(srv.sock && (!srv.sock.is_connected)) {
@@ -313,7 +314,12 @@ function main() {
 					}
 					log("<-- " + srv.host + ": " + outline);
 					if(!srv.ignore[onick.toUpperCase()]) {
-						srv.server_command(srv,cmdline,onick,ouh);
+						try {
+							srv.server_command(srv,cmdline,onick,ouh);
+						} catch(e) { // one bad message must not stop the bot
+							log(LOG_ERR, "Error handling message: " + e
+								+ " (" + e.fileName + " line " + e.lineNumber + ")");
+						}
 					}
 				}
 
@@ -328,7 +334,7 @@ function main() {
 				}
 				if (DCC_Chats[c].waiting_for_password) {
 					var dcc_pwd;
-					if (dcc_pwd=DCC_Chats[c].sock.readln()) {
+					if (dcc_pwd=DCC_Chats[c].sock.recvline(512,1)) {
 						var usr = new User(system.matchuser(DCC_Chats[c].id));
 						if (!usr ||
 							(dcc_pwd.toUpperCase() != usr.security.password.toUpperCase())) {
@@ -339,19 +345,18 @@ function main() {
 						}
 						if (dcc_pwd.toUpperCase() == usr.security.password.toUpperCase()) {
 							DCC_Chats[c].waiting_for_password = false;
+							DCC_Chats[c].usernum = usr.number;
+							login_user(usr);
 							DCC_Chats[c].o(null,"Welcome aboard.");
 						}
 					}
 					continue;
 				}
-				var line = DCC_Chats[c].sock.readln();
+				var line = DCC_Chats[c].sock.recvline(512,1);
 				if (!line || line == "")
 					continue;
-				var usr = new User(system.matchuser(DCC_Chats[c].id));
-				var cmd = line.split(" ");
-				cmd[0] = cmd[0].toUpperCase();
 				try {
-					DCC_Chats[c].bot_command(cmd);
+					DCC_Chats[c].bot_command(line);
 				} catch (err) {
 					DCC_Chats[c].o(null,err);
 					DCC_Chats[c].o(null,"file: " + err.fileName);
@@ -445,24 +450,42 @@ function Bot_Command(min_security,args_needed,ident_needed) {
 	this.command = false;
 }
 
-function DCC_Chat(sock,id) {
+function DCC_Chat(sock,id,srv) {
 	this.sock = sock;
 	this.id = id;
 	/* State info */
 	this.waiting_for_password = true;
+	this.usernum = 0;
 	/* Functions */
 	this.o = DCC_Out;
-	this.bot_command = function(cmd) {
-		Server_bot_command(this,Bot_Commands,null,this.id,null,cmd);
-		for(var bot_cmd in Modules) {
-			Server_bot_command(
-				this,
-				Modules[bot_cmd].Bot_Commands,
-				null,
-				this.id,
-				null,
-				cmd
-			);
+	/* Run a command as if sent to the bot in a private message by a user that
+	   used IDENT, but with the replies to that user sent to the chat. Only the
+	   chat stays identified: someone else could use the nick later. */
+	this.bot_command = function(cmdline) {
+		var chat = this;
+		var srv_o = srv.o;
+		var nick = id.toUpperCase();
+		var srv_user = srv.users[nick];
+		srv.users[nick] = new Server_User("",id);
+		srv.users[nick].ident = this.usernum;
+		srv.o = function(target,str,msgtype) {
+			if (target == id)
+				chat.o(target,str);
+			else
+				srv_o.call(srv,target,str,msgtype);
+		};
+		try {
+			srv.bot_command(srv,Bot_Commands,id,id,"",cmdline);
+			for(var m in Modules) {
+				if (Modules[m].enabled)
+					srv.bot_command(srv,Modules[m].Bot_Commands,id,id,"",cmdline);
+			}
+		} finally {
+			srv.o = srv_o;
+			if (srv_user)
+				srv.users[nick] = srv_user;
+			else
+				delete srv.users[nick];
 		}
 	}
 }

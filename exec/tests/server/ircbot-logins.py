@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Check that the IRC bot's IDENT and PASS commands ignore password case (#1594).
+"""Check that the IRC bot's logins (IDENT, PASS and DCC chat) ignore password
+case (#1594), that IDENT in a channel changes no password, and that a DCC chat
+request or a malformed message doesn't stop the bot.
 
 Runs exec/ircbot.js against a minimal, loopback-only IRC server.
 """
@@ -50,6 +52,24 @@ class Bot:
         return self.wait(*replies)
 
 
+def dcc(bot, nick, password, *commands):
+    """Return the bot's reply to a DCC chat login, then to each command"""
+    with socket.create_server(('127.0.0.1', 0)) as listener:
+        listener.settimeout(8)
+        ip = int.from_bytes(socket.inet_aton('127.0.0.1'), 'big')
+        bot.send(f':{nick}!user@host.example PRIVMSG TestBot '
+                 f':\x01DCC CHAT CHAT {ip} {listener.getsockname()[1]}\x01')
+        with listener.accept()[0] as chat, chat.makefile('rwb') as f:
+            chat.settimeout(8)
+            assert b'password' in f.readline()
+            replies = []
+            for line in (password, *commands):
+                f.write(line.encode() + b'\r\n')
+                f.flush()
+                replies.append(f.readline().decode('latin1').strip())
+            return replies
+
+
 def main(jsexec, root):
     ctrl = create_ctrl(root)
     subprocess.run([jsexec, '-n', '-c', ctrl, '-r', ''.join(
@@ -66,7 +86,7 @@ def main(jsexec, root):
     with socket.create_server(('127.0.0.1', 0)) as listener:
         listener.settimeout(20)
         (ctrl / 'ircbot.ini').write_text(
-            'command_prefix=TestBot\nreal_name=Test\n[server_Test]\naddresses=127.0.0.1\n'
+            'command_prefix=BOT\nreal_name=Test\n[server_Test]\naddresses=127.0.0.1\n'
             f'nick=TestBot\nport={listener.getsockname()[1]}\nchannels=#test\n'
             f'[module_Admin]\nglobal=true\ndir={ROOT}/exec/ircbots/admin/\n')
         log = root / 'bot.log'
@@ -90,6 +110,26 @@ def main(jsexec, root):
                         if bot.command(nick, f'PASS NEWPASS1 {attempt}', ok, bad) != expected:
                             failures.append(f'PASS: stored {pw}, typed {attempt}: not "{expected}"')
                     tab.write_bytes(original)
+                    for attempt, expected in [(pw + 'x', 'Access Denied.'), (pw, 'Welcome aboard.'),
+                                              (pw.lower(), 'Welcome aboard.'), (pw.upper(), 'Welcome aboard.')]:
+                        if dcc(bot, nick, attempt) != [expected]:
+                            failures.append(f'DCC: stored {pw}, typed {attempt}: not "{expected}"')
+                # A chat has its user's access, even if the nick has not used IDENT. PASS needs level 50
+                bot.send(':Mixed!user@host.example PART #test')
+                bot.send(':Mixed!user@host.example JOIN #test')
+                reply = dcc(bot, 'Mixed', 'mixedpw1', 'PASS NEWPASS1 wrong')[1]
+                if 'Password mismatch' not in reply:
+                    failures.append('DCC command: ' + reply)
+                reply = bot.command('Mixed', 'PASS NEWPASS1 wrong', 'sufficient access', 'mismatch')
+                if reply != 'sufficient access':
+                    failures.append('a DCC chat login identified the nick outside of the chat')
+                bot.command('Upper', 'IDENT upperpw1', 'You are now recognized')
+                bot.send(':Upper!user@host.example PRIVMSG #test :BOT IDENT Mixed wrong')
+                bot.wait('public channel')
+                bot.send(':Upper!user@host.example PRIVMSG')
+                bot.command('Lower', 'IDENT lowerpw1', 'You are now recognized')
+                if any(pw.encode() not in tab.read_bytes() for pw in USERS.values()):
+                    failures.append('IDENT in a channel changed a password')
             except Exception:
                 print(log.read_text(errors='replace')[-2500:])
                 raise

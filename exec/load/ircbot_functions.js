@@ -64,7 +64,7 @@ function Server_CTCP(onick,ouh,cmd) {
 						sock.connect(ip, port, 3 /* Timeout */);
 						if (sock.is_connected) {
 							sock.write("Enter your password.\r\n");
-							dcc_chats.push(new DCC_Chat(sock,onick));
+							DCC_Chats.push(new DCC_Chat(sock,onick,this));
 						}
 						else
 							sock.close();

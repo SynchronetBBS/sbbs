@@ -201,16 +201,9 @@ Bot_Commands["IDENT"].command = function (target,onick,ouh,srv,lvl,cmd) {
 		return;
 	}
 	if ((target[0] == "#") || (target[0] == "&")) {
-		if (lvl >= 50) {
-			srv.o(target,"Fool!  You've just broadcasted your password to "
-				+ "a public channel!  Because of this, I've reset your "
-				+ "password.  Pick a new password, then /MSG " + srv.nick + " "
-				+ "PASS <newpass>","NOTICE");
-			usr.security.password = "";
-		} else {
-			srv.o(target,"Is broadcasting a password to a public channel "
-				+ "really a smart idea?","NOTICE");
-		}
+		srv.o(target,"Is broadcasting a password to a public channel "
+			+ "really a smart idea?  If that was your password, change it.  "
+			+ "Use /MSG " + srv.nick + " IDENT instead.","NOTICE");
 		return;
 	}
 	if (usr.security.password == "") {
