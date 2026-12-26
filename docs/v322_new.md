@@ -1150,6 +1150,11 @@
 - Deprecated: **Relay Authentication via IP** (`SMTP_AUTH_VIA_IP`); the mail
   server logs a warning when it is enabled. Use SMTP authentication on the
   submission port instead (issue #1489)
+- Fix: POP3 APOP and SMTP CRAM-MD5 logins only worked if the client was
+  configured with the password in lowercase; the password as stored and in
+  uppercase are now accepted too (issue #1512)
+- Fix: `uedit` and `gtkuseredit` stored a changed password as typed instead
+  of in uppercase, like the terminal and Windows user editors (issue #1512)
 
 ## Services
 

@@ -2,6 +2,11 @@
 
 # Make 'include file' defining targets for Synchronet SCFG project
 
+include ../use_cmake.mk
+ifdef USE_CMAKE
+include ../program.mk
+else
+
 SCFG	=	$(EXEODIR)/scfg$(EXEFILE)
 
 all:		xpdev-mt \
@@ -23,3 +28,5 @@ symlinks: all
 endif
 
 $(SCFG):	$(SMBLIB) $(XPDEV-MT_LIB) $(UIFCLIB-MT) $(CIOLIB-MT)
+
+endif # !USE_CMAKE

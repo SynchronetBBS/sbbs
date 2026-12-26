@@ -607,7 +607,7 @@ spec:
     - export SBBSEXEC="$(pwd)/ci-test/exec"
     - cd src/sbbs3
     - touch js botan
-    - if [ "$(uname)" = Darwin ]; then export MACOS_PORTABLE=1; sysctl -n machdep.cpu.brand_string; fi
+    - if [ "$(uname -sm)" = "Darwin arm64" ]; then export MACOS_PORTABLE=1; fi
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS -j "$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)" all jsdoor
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS install
     - cd ../../ci-test
@@ -615,14 +615,18 @@ spec:
     - |
       if [ "$(uname)" = Darwin ]; then
         cd ../src/sbbs3
+        $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS MACOS_PORTABLE=1 -j4 all
         grep -hE '^(C|CXX)_FLAGS' *.cmake.release/CMakeFiles/sbbs.dir/flags.make
         grep -cE 'march=skylake|mcpu=apple-m1' *.cmake.release/CMakeFiles/sbbs.dir/flags.make
+      fi
+      if [ "$(uname -sm)" = "Darwin arm64" ]; then
         $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS FAT=1 -j4 smbutil chksmb baja node ans2asc sexyz
         for p in smbutil chksmb baja node ans2asc sexyz; do
-          lipo -archs *.exe.release/$p
           lipo *.exe.release/$p -verify_arch x86_64 arm64
         done
       fi
+      if [ "$(uname)" != Darwin ]; then cd ../src/sbbs3; fi
+      for d in scfg uedit umonitor; do $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS -C $d clean; $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS -C $d; ls -l $d/*.exe.release/$d; done
   needs:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [spidermonkey]"
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [botan]"
@@ -675,7 +679,7 @@ spec:
     - touch uifc
     - touch uifc-mt
     - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
-    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS GIT=NO
+    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS NO_CMAKE=1 GIT=NO
     - mkdir -p "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}"
     - cd ../../..
     - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/scfg.tgz" src/sbbs3/scfg/*.exe.release* src/sbbs3/scfg/*.obj.release*/*.o*
@@ -799,7 +803,7 @@ spec:
     - touch uifc
     - touch uifc-mt
     - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
-    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS GIT=NO
+    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS NO_CMAKE=1 GIT=NO
     - mkdir -p "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}"
     - cd ../../..
     - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/uedit.tgz" src/sbbs3/uedit/*.exe.release* src/sbbs3/uedit/*.obj.release*/*.o*
@@ -838,7 +842,7 @@ spec:
     - touch uifc
     - touch uifc-mt
     - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
-    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
+    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS NO_CMAKE=1
     - mkdir -p "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}"
     - cd ../../..
     - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/umonitor.tgz" src/sbbs3/umonitor/*.exe.release* src/sbbs3/umonitor/*.obj.release*/*.o*

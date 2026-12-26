@@ -15,6 +15,7 @@
 
 SRC_ROOT	=	../..
 include $(SRC_ROOT)/build/Common.gmake
+ifndef USE_CMAKE # Otherwise, see ../program.mk
 
 # Builds no libraries, so its LIBODIR never exists
 LDFLAGS	:=	$(filter-out -L$(LIBODIR),$(LDFLAGS))
@@ -30,3 +31,5 @@ LDFLAGS	+=	$(SMBLIB_LDFLAGS) $(ENCODE_LDFLAGS) $(HASH_LDFLAGS) $(UIFC-MT_LDFLAGS
 
 $(UEDIT): $(XPDEV_DEPS) $(OBJS) $(HASH_LIB) $(ENCODE_LIB) check-command | $(MTOBJODIR) $(EXEODIR)
 	$(call link,$(CC) $(LDFLAGS) $(OBJS) -o $@ $(SMBLIB_LIBS) $(ENCODE_LIBS) $(HASH_LIBS) $(UIFC-MT_LIBS) $(CIOLIB-MT_LIBS) $(XPDEV-MT_LIBS))
+
+endif # !USE_CMAKE

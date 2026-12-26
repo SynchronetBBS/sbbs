@@ -4,14 +4,7 @@
 
 # LIBODIR, EXEODIR, LIBFILE, EXEFILE, and DELETE must be pre-defined
 
-# CMakeLists.txt is used (see cmake.mk) unless NO_CMAKE is set, or an option
-# that only the rules here and in GNUmakefile support
-NO_CMAKE_OPTIONS := NO_CMAKE bcc win BUILD_DEPENDS STATIC
-ifeq ($(strip $(foreach v,$(NO_CMAKE_OPTIONS),$($(v)))),)
- override USE_CMAKE := 1
-else
- override USE_CMAKE :=
-endif
+include use_cmake.mk
 
 SBBS		= $(LIBODIR)/$(SHLIBPREFIX)sbbs$(SOFILE)
 FTPSRVR		= $(LIBODIR)/$(SHLIBPREFIX)ftpsrvr$(SOFILE)
@@ -125,7 +118,7 @@ ifndef USE_CMAKE
 .PHONY: scfg uedit umonitor
 scfg uedit umonitor: | text.h $(UI_DEPS)
 uedit umonitor:
-	$(MAKE) -C $@ $(addprefix -o ,$(UI_DEPS))
+	$(MAKE) -C $@ NO_CMAKE=1 $(addprefix -o ,$(UI_DEPS))
 endif
 
 .PHONY: gtkmonitor gtkuseredit gtkuserlist gtkchat

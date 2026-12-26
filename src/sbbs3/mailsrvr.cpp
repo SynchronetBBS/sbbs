@@ -1075,6 +1075,57 @@ static in_addr_t resolve_ip(const char *inaddr)
 	return ipa;
 }
 
+typedef void (*login_digest_t)(const char* pass, const char* challenge, char* hex);
+
+// POP3 APOP (RFC 1939)
+static void apop_digest(const char* pass, const char* challenge, char* hex)
+{
+	char  data[512];
+	uchar digest[MD5_DIGEST_SIZE];
+
+	safe_snprintf(data, sizeof data, "%s%s", challenge, pass);
+	MD5_calc(digest, data, strlen(data));
+	MD5_hex(hex, digest);
+}
+
+// SMTP AUTH CRAM-MD5 (RFC 2195)
+static void cram_md5_digest(const char* pass, const char* challenge, char* hex)
+{
+	char  secret[64]{};
+	char  data[384];
+	uchar digest[MD5_DIGEST_SIZE];
+	int   i;
+
+	SAFECOPY(secret, pass);
+	for (i = 0; i < (int)sizeof(secret); i++)
+		data[i] = secret[i] ^ 0x36; /* ipad */
+	safe_snprintf(data + i, sizeof(data) - i, "%s", challenge);
+	MD5_calc(digest, data, sizeof(secret) + strlen(data + i));
+	for (i = 0; i < (int)sizeof(secret); i++)
+		data[i] = secret[i] ^ 0x5c; /* opad */
+	memcpy(data + i, digest, sizeof(digest));
+	MD5_calc(digest, data, sizeof(secret) + sizeof(digest));
+	MD5_hex(hex, digest);
+}
+
+// Passwords aren't case-sensitive, but a digest of one is: accept the password
+// as stored, in lowercase or in uppercase (#1512)
+static bool login_digest_matches(login_digest_t calc, const char* password, const char* challenge, const char* response)
+{
+	char pass[128];
+	char hex[(MD5_DIGEST_SIZE * 2) + 1];
+
+	SAFECOPY(pass, password);
+	calc(pass, challenge, hex);
+	if (strcmp(hex, response) == 0)
+		return true;
+	calc(strlwr(pass), challenge, hex);
+	if (strcmp(hex, response) == 0)
+		return true;
+	calc(strupr(pass), challenge, hex);
+	return strcmp(hex, response) == 0;
+}
+
 /****************************************************************************/
 /* Consecutive failed login (possible password hack) attempt tracking		*/
 /****************************************************************************/
@@ -1128,7 +1179,6 @@ static void badlogin(SOCKET sock, xp_tls_t sess, const char* resp
 static bool pop3_client_thread(pop3_t* pop3)
 {
 	char*             p;
-	char              str[128];
 	char              buf[512];
 	char              esc[128];
 	char              host_name[128];
@@ -1137,7 +1187,6 @@ static bool pop3_client_thread(pop3_t* pop3)
 	char              username[128];
 	char              password[128];
 	char              challenge[256];
-	uchar             digest[MD5_DIGEST_SIZE];
 	char*             response = (char*)"";
 	char*             msgtxt;
 	int               i;
@@ -1354,18 +1403,9 @@ static bool pop3_client_thread(pop3_t* pop3)
 			break;
 		}
 		if (apop) {
-			strlwr(user.pass);  /* this is case-sensitive, so convert to lowercase */
-			strcat(challenge, user.pass);
-			MD5_calc(digest, challenge, strlen(challenge));
-			MD5_hex(str, digest);
-			if (strcmp(str, response)) {
+			if (!login_digest_matches(apop_digest, user.pass, challenge, response)) {
 				lprintf(LOG_NOTICE, "%04d %-5s [%s] !FAILED APOP authentication: %s"
 				        , socket, client.protocol, host_ip, username);
-#if 0
-				lprintf(LOG_DEBUG, "%04d !POP3 digest data: %s", socket, challenge);
-				lprintf(LOG_DEBUG, "%04d !POP3 calc digest: %s", socket, str);
-				lprintf(LOG_DEBUG, "%04d !POP3 resp digest: %s", socket, response);
-#endif
 				badlogin(socket, session, pop_auth_error, username, response, &client, &pop3->client_addr);
 				break;
 			}
@@ -3558,9 +3598,6 @@ static bool smtp_client_thread(smtp_t* smtp)
 	char*             msgbuf;
 	char              challenge[256];
 	char              response[128];
-	char              secret[64];
-	char              md5_data[384];
-	uchar             digest[MD5_DIGEST_SIZE];
 	char              dest_host[128];
 	const char*       errmsg;
 	char              from_errmsg[512];
@@ -5069,28 +5106,9 @@ static bool smtp_client_thread(smtp_t* smtp)
 				badlogin(socket, session, badauth_rsp, NULL, NULL, &client, NULL);
 				break;
 			}
-			/* Calculate correct response */
-			memset(secret, 0, sizeof(secret));
-			SAFECOPY(secret, relay_user.pass);
-			strlwr(secret); /* this is case sensitive, so convert to lowercase first */
-			for (i = 0; i < (int)sizeof(secret); i++)
-				md5_data[i] = secret[i] ^ 0x36; /* ipad */
-			strcpy(md5_data + i, challenge);
-			MD5_calc(digest, md5_data, sizeof(secret) + strlen(challenge));
-			for (i = 0; i < (int)sizeof(secret); i++)
-				md5_data[i] = secret[i] ^ 0x5c; /* opad */
-			memcpy(md5_data + i, digest, sizeof(digest));
-			MD5_calc(digest, md5_data, sizeof(secret) + sizeof(digest));
-			MD5_hex(str, digest);
-			if (strcmp(p, str)) {
+			if (!login_digest_matches(cram_md5_digest, relay_user.pass, challenge, p)) {
 				lprintf(LOG_NOTICE, "%04d %-5s %s <%s> !FAILED CRAM-MD5 authentication"
 				        , socket, client.protocol, client_id, relay_user.alias);
-#if 0
-				lprintf(LOG_DEBUG, "%04d !SMTP calc digest: %s"
-				        , socket, str);
-				lprintf(LOG_DEBUG, "%04d !SMTP resp digest: %s"
-				        , socket, p);
-#endif
 				badlogin(socket, session, badauth_rsp, user_name, p, &client, &smtp->client_addr);
 				break;
 			}

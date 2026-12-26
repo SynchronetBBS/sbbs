@@ -139,8 +139,8 @@ def check(root, transfer, submission, implicit):
     with connect(submission, user=None) as smtp:
         expect(smtp.mail(REMOTE), 530)
     with connect(submission, user=None) as smtp:
-        # Synchronet uses the lowercase password for CRAM-MD5. Select it
-        # explicitly so smtplib cannot fall back to another mechanism.
+        # Select CRAM-MD5 explicitly so smtplib cannot fall back to another
+        # mechanism.
         smtp.user, smtp.password = 'Courier', 'testpass'
         expect(smtp.auth('CRAM-MD5', smtp.auth_cram_md5), 235)
         message(smtp, REMOTE, 'From: ' + REMOTE)
