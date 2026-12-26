@@ -1,13 +1,13 @@
 ---
 name: synchronet-build
-description: Use whenever you need to build Synchronet C/C++ binaries on Windows or Linux/Unix — invoking MSBuild on `sbbs3.sln` / `.vcxproj` on Windows, `gmake`/`make` on the `GNUmakefile` on Linux, or **CMake for anything under `src/doors/`** (syncdoom, syncduke, syncmoo1, syncretro, syncrpg, syncconquer, termgfx — where an installed door may be a symlink into `build/`, so building in place can hot-swap the live door); recompiling one source file fast, producing Debug or Release builds, finding where the build artifacts land, running a freshly-built debug binary against a live install, building a one-off/variant binary (at a different commit, with a commit reverted, or a quick probe) in an isolated git worktree, or diagnosing build/runtime mismatches like the `total_text != TOTAL_TEXT` error. ALWAYS invoke this skill BEFORE running any `make`/`gmake`/`MSBuild`/`cmake` in the sbbs tree — even a single throwaway compile — because it documents make-target traps (bare `make <name>` falls through to a builtin rule and dies on a missing `-I`/sibling lib; just run plain `make`) that otherwise cost real detours. Trigger phrases: "build sbbs.dll", "build libsbbs.so", "compile this file", "rebuild jsexec", "build jsexec/sbbscon/a server .so/a util", "make a debug/release build", "test a fresh build of X", "build it at commit Y / with Z reverted", "build a variant to A/B a fix", "worktree build", "run my debug build against the install", "make install into /sbbs/exec", "build syncdoom/syncduke/syncmoo1/termgfx", "rebuild the door", "cmake --build build", or any other Synchronet C/C++ compile/link work. Covers Windows, Linux, macOS and the BSDs.
+description: Use whenever you need to build Synchronet C/C++ binaries on Windows or Linux/Unix — invoking MSBuild on `sbbs3.sln` / `.vcxproj` on Windows, `gmake`/`make` on the `GNUmakefile` on Linux, or **CMake for anything under `src/doors/`** (syncdoom, syncduke, syncmoo1, syncretro, syncrpg, syncconquer, termgfx — where an installed door may be a symlink into `build/`, so building in place can hot-swap the live door); recompiling one source file fast, producing Debug or Release builds, finding where the build artifacts land, running a freshly-built debug binary against a live install, building a one-off/variant binary (at a different commit, with a commit reverted, or a quick probe) in an isolated git worktree, or diagnosing build/runtime mismatches like the `total_text != TOTAL_TEXT` error. ALWAYS invoke this skill BEFORE running any `make`/`gmake`/`MSBuild`/`cmake` in the sbbs tree — even a single throwaway compile — because it documents which `make` goals and options work, and the output-directory and live-install traps, that otherwise cost real detours. Trigger phrases: "build sbbs.dll", "build libsbbs.so", "compile this file", "rebuild jsexec", "build jsexec/sbbscon/a server .so/a util", "make a debug/release build", "test a fresh build of X", "build it at commit Y / with Z reverted", "build a variant to A/B a fix", "worktree build", "run my debug build against the install", "make install into /sbbs/exec", "build syncdoom/syncduke/syncmoo1/termgfx", "rebuild the door", "cmake --build build", or any other Synchronet C/C++ compile/link work. Covers Windows, Linux, macOS and the BSDs.
 ---
 
 # Synchronet build (Windows / MSBuild, Linux / GNU make, doors / CMake)
 
 Synchronet's Windows builds are driven by **MSBuild** from **Visual Studio 2022** (Community, Professional or Build Tools) — the core source tree ships `.sln` and `.vcxproj` files, with no configure step.
 
-On **Linux, macOS and the BSDs** those same sources build with **GNU make** against the `GNUmakefile` in each source dir. No autotools/configure — invoke `make` (or `gmake` — same thing) directly. See the "Linux/Unix build" section below, and "macOS" and "FreeBSD and other BSDs" after it.
+On **Linux, macOS and the BSDs** those same sources build with **GNU make** against the `GNUmakefile` in each source dir. No autotools/configure — invoke `make` (or `gmake` — same thing) directly. In `src/sbbs3`, that `make` runs **CMake** (3.22 or later) for you. See the "Linux/Unix build" section below, and "macOS" and "FreeBSD and other BSDs" after it.
 
 **`src/doors/` is the exception on both platforms**: the modern doors (syncdoom, syncduke, syncmoo1, …) are **CMake** projects, not part of `sbbs3.sln` and with no `GNUmakefile`. They have their own section — ["Doors (`src/doors/`) — CMake"](#doors-srcdoors--cmake) — and their own live-deploy trap. Read it before building one.
 
@@ -293,7 +293,9 @@ These aren't strictly build issues but they bite at compile time. See `CONTRIBUT
 
 # Linux/Unix build (GNU make)
 
-The examples assume the install directory is `/sbbs` and the source checkout is `/sbbs/repo` (the layout `install-sbbs.mk` creates); substitute your own paths. All *nix build work happens via `GNUmakefile`s — there is no autotools / cmake / configure step.
+The examples assume the install directory is `/sbbs` and the source checkout is `/sbbs/repo` (the layout `install-sbbs.mk` creates); substitute your own paths. All *nix build work starts from the `GNUmakefile`s — there is no autotools or configure step to run.
+
+**`make` in `src/sbbs3` is a front end to CMake** (`CMakeLists.txt`, run by `cmake.mk`): same goals, options and output directories as the makefiles' own rules, with the CMake build tree in `gcc.linux.x64.cmake.{debug,release}/`. Don't run `cmake` there yourself; `make` reconfigures when an option changes. `NO_CMAKE=1` builds with the makefiles' own rules instead, which are to be removed (issue #1576). A source file added to one must be added to both: `CMakeLists.txt` and `objects.mk`. The libraries (`../xpdev`, `../smblib`, ...) and other programs still have ordinary makefiles.
 
 `make` and `gmake` are the same GNU make on Linux and macOS — use either; this skill uses `make`. On the BSDs `make` is BSD make: use `gmake` there (see "FreeBSD and other BSDs").
 
@@ -301,7 +303,7 @@ The examples assume the install directory is `/sbbs` and the source checkout is 
 
 Per [`install:nix:prerequisites`](https://wiki.synchro.net/install:nix:prerequisites).
 
-**Required** to build at all: GNU make, gcc/g++ (or clang/clang++), system libc headers (`linux-libc-dev` / `glibc-headers`), `libarchive`, `libncurses` (wide-char variant), `libnspr4`, `perl`, `python3`, `pkg-config`, `unzip`/`zip`, plus `patch` on non-x86.
+**Required** to build at all: GNU make, CMake 3.22 or later (for `src/sbbs3`; `NO_CMAKE=1` does without, if `WITHOUT_DEUCESSH=1` is also set), gcc/g++ (or clang/clang++), system libc headers (`linux-libc-dev` / `glibc-headers`), `libarchive`, `libncurses` (wide-char variant), `libnspr4`, `perl`, `python3`, `pkg-config`, `unzip`/`zip`, plus `patch` on non-x86.
 
 **Recommended** for features (low-port bind, systemd, MQTT, GUI utils, git workflow): `libcap-dev` (for `setcap` low-port binding), `libsystemd-dev`, `libmosquitto-dev`, `xorg-dev`, `libsdl2-dev`, `libgtk-3-dev`, `libglade2-dev`, `git`, `gdb`, `wget`.
 
@@ -310,7 +312,7 @@ Per [`install:nix:prerequisites`](https://wiki.synchro.net/install:nix:prerequis
 Canonical Debian/Ubuntu install (covers Required + Recommended + optional helpers):
 
 ```bash
-sudo apt install build-essential perl zip git gdb \
+sudo apt install build-essential cmake perl zip git gdb \
   libarchive-dev libncursesw5-dev libnspr4-dev \
   libmosquitto-dev libsystemd-dev libcap-dev \
   xorg-dev libsdl2-dev libgtk-3-dev libglade2-dev \
@@ -364,12 +366,12 @@ make RELEASE=1 setcap symlinks   # also re-set the bind-low-port capability
 
 Both `symlinks` and `install` targets require `SBBSCTRL` or `SBBSEXEC` in the environment (see below).
 
-The top-level build orchestrates sub-makes of dependent libraries (cryptlib + SpiderMonkey under `../../3rdp/build`, plus `../xpdev`, `../smblib`, `../uifc`, `../conio`, `../encode`, `../hash`, `../sftp`). You don't normally need to invoke those sub-makes by hand — `make` in `sbbs3/` will recurse — but you can target one if you know it's stale:
+The top-level build orchestrates sub-makes of dependent libraries (SpiderMonkey and Botan under `../../3rdp/build`, plus `../xpdev`, `../smblib`, `../uifc`, `../conio`, `../encode`, `../hash`, `../sftp`). You don't normally need to invoke those sub-makes by hand — `make` in `sbbs3/` will recurse — but you can target one if you know it's stale:
 
 ```bash
 make -C /sbbs/repo/src/xpdev mtlib
 make -C /sbbs/repo/src/smblib lib
-make -C /sbbs/repo/3rdp/build cryptlib
+make -C /sbbs/repo/3rdp/build libmozjs botan
 ```
 
 ## `make help` lists the menu
@@ -391,6 +393,8 @@ make -C /sbbs/repo/3rdp/build cryptlib
 Build options (CLI or persisted in `../build/localdefs.mk`):
 - `DEBUG=1` (default) / `RELEASE=1` — mutually exclusive
 - `SYMBOLS=1` — keep symbols in a RELEASE build
+- `NO_CMAKE=1` — build `src/sbbs3` with the makefiles' own rules instead of CMake
+- `BUILD_JSDOCS=1` — compile in the JS documentation tables and build `jsdocdump`; `make jsdocs` then regenerates `docs/jsobjs.*` (needs `SBBSCTRL`)
 - `GIT=NO` — don't regenerate git info headers (use when not in a git checkout)
 - `JSLIB=path`, `JSINCLUDE=path` — override SpiderMonkey location
 - `SBBS_OFFICIAL=` (empty) — turn off the official-tree rules, e.g. `text.h` auto-regen from `$(SBBSCTRL)/text.dat`
@@ -403,7 +407,8 @@ Outputs land in `<srcdir>/<compiler>.<os>.<arch>.<kind>.<config>/` (e.g. `gcc.li
 |------------------------|----------|
 | `gcc.linux.x64.exe.debug/` | Standalone binaries: `sbbs` (console wrapper), `jsexec`, `smbutil`, `chksmb`, `fixsmb`, `sbbsecho`, `echocfg`, `node`, `baja`, `unbaja`, `sexyz`, `qwknodes`, `slog`, `addfiles`, `filelist`, `makeuser`, `delfiles`, `dupefind`, `readsauce`, `pktdump`, `fmsgdump`, `trashman`, `ans2asc`, `asc2ans`, `upgrade_to_v319`, `upgrade_to_v320` |
 | `gcc.linux.x64.lib.debug/` | Loadable server modules: `libsbbs.so`, `libftpsrvr.so`, `libmailsrvr.so`, `libwebsrvr.so`, `libservices.so` |
-| `gcc.linux.x64.obj.debug/` | `.o` files |
+| `gcc.linux.x64.cmake.debug/` | CMake's build tree, `.o` files included |
+| `gcc.linux.x64.obj.debug/` | `.o` files of a `NO_CMAKE=1` build |
 | `gcc.linux.x64.exe.release/`, `gcc.linux.x64.lib.release/`, … | Same layout for RELEASE builds |
 
 The Linux `sbbs` binary in `exe.*/` is roughly equivalent to `sbbscon.exe` on Windows; the `lib*.so`s are the equivalent of the Windows `sbbs.dll` / `mailsrvr.dll` / etc.
@@ -477,12 +482,11 @@ This is what `install-sbbs.mk` does automatically. It's about run-time data merg
 
 ## Single-file (fast) compile
 
-**Don't bother with a single-file target on this tree — just run a plain incremental `make`.** It only recompiles the sources you touched and relinks the affected `.so`/exe, which is what you want anyway. The "fast" bare-basename target is a trap here (verified May 2026):
+In `src/sbbs3`, `make execfunc.o` compiles that one file, for each program or library that uses it, with the right options. `make jsexec` (or any program's name), `make sbbs` and `make libsbbs` build that and what it needs. Use the same `DEBUG=1`/`RELEASE=1` as the rest of your build.
 
-- `make execfunc.o` (bare basename, cwd `src/sbbs3`) does **not** hit a project rule — it falls through to GNU make's *builtin* `%.o: %.cpp` recipe (`g++ -c -o execfunc.o execfunc.cpp`, no `-I` flags) and dies on `fatal error: genwrap.h: No such file`. Objects don't live in cwd; they build to `$(OBJODIR)/` (e.g. `gcc.linux.x64.obj.debug/execfunc.o`).
-- Targeting the full object path — `make gcc.linux.x64.obj.debug/execfunc.o` — *does* invoke the project's "Compiling" rule, but still misses include dirs that only the full build chain accumulates (e.g. `-I../sftp`), failing on `fatal error: sftp.h: No such file`.
+With `NO_CMAKE=1`, and in the other source directories, those don't work: a bare `make execfunc.o` or `make jsexec` falls through to GNU make's builtin rule, which has no `-I` flags, and dies on `fatal error: genwrap.h: No such file`. Run plain `make` there.
 
-So the reliable iteration loop is:
+The usual iteration loop:
 
 ```bash
 cd /sbbs/repo/src/sbbs3
@@ -493,11 +497,7 @@ A full `make` after a one-line edit takes seconds (it skips unchanged objects) a
 
 **Compiling individual files to a scratch `.o` is a useful way to check a change without touching a symlinked live install (see above), but it is only a syntax check.** It never links, so it cannot see a missing symbol — and on Linux it cannot see a Windows-only link break at all, because every link set here has pthread. If a change adds a dependency to a file that more than one project compiles, check the undefined symbols per flavor with `nm -u` (see "Unresolved `pthread_*` externals").
 
-**Gotcha:** the object extension is just `.o`, not `.do` or `.dox`. `make mailsrvr.do` → `No rule to make target 'mailsrvr.do'`.
-
-**Gotcha:** there is no `sbbs` phony target. `make sbbs` → `No rule to make target 'sbbs'`. Use default `make` (= `all`), or target the actual file path if you need to be specific.
-
-**Gotcha (same trap, binary names):** `make jsexec` (or any bare *binary* name) does **not** hit the project's link rule — the real target is the full output path `$(EXEODIR)/jsexec` (e.g. `gcc.linux.x64.exe.debug/jsexec`). A bare `make jsexec` falls through to GNU make's builtin `%: %.cpp` recipe (`g++ … jsexec.cpp -o jsexec`, no `-I` flags) and dies on the first project include, `fatal error: comio.h: No such file`. Exactly the `.o`/`genwrap.h` story one level up. **Prefer plain `make`** (`all`), which builds everything in dependency order; only target the full path if you have a specific reason, and only after the sibling libs it links (`libsbbs.so`, `libuifc_mt.a`, `libciolib_mt`, …) already exist.
+**Gotcha:** the object extension is just `.o`, not `.do` or `.dox`.
 
 ## Isolated variant builds (git worktree)
 
@@ -513,44 +513,34 @@ MAIN=/sbbs/repo                                 # your main checkout
 git worktree add --detach /tmp/sbbs-wt HEAD     # or a specific <sha>
 cd /tmp/sbbs-wt
 git revert --no-edit <sha>...                   # or apply a patch / edit a file
-# reuse the main tree's prebuilt cryptlib/mozjs instead of rebuilding them:
-# do this BEFORE the first make of anything in the worktree, scfg included.
-# Link the two library dirs, NOT the whole output dir (see notes below):
+# reuse the main tree's prebuilt SpiderMonkey and Botan instead of rebuilding
+# them. Do this BEFORE the first make of anything in the worktree:
 mkdir 3rdp/gcc.linux.x64.debug
-ln -s $MAIN/3rdp/gcc.linux.x64.debug/mozjs 3rdp/gcc.linux.x64.debug/mozjs
-ln -s $MAIN/3rdp/gcc.linux.x64.debug/cl 3rdp/gcc.linux.x64.debug/cl
-test -L 3rdp/gcc.linux.x64.debug/mozjs || echo 'NOT a symlink -- see notes below'
-touch $MAIN/3rdp/gcc.linux.x64.debug/{cl/libcl.a,cl/cryptlib.h,mozjs/lib/libmozjs185-1.0.a}
+for lib in mozjs botan; do      # there's no botan if the system's is used
+    test -d $MAIN/3rdp/gcc.linux.x64.debug/$lib &&
+        ln -s $MAIN/3rdp/gcc.linux.x64.debug/$lib 3rdp/gcc.linux.x64.debug/$lib
+done
+touch src/sbbs3/js src/sbbs3/botan      # what stops make from rebuilding them
 cd /tmp/sbbs-wt/src/sbbs3
-make gitinfo                                    # serial, BEFORE any -j build
+make gitinfo                                    # only needed with NO_CMAKE=1
 make -j$(nproc)                                 # plain 'all' — builds in dep order
 # run the variant; rpath finds the worktree's own libsbbs.so:
 gcc.linux.x64.exe.debug/jsexec -c /sbbs/ctrl -r 'print(system.version)'
 ```
 
 Notes:
-- **Use plain `make` (`all`)**, not a single binary target. `all` = `dlls utils
-  console …`, which builds `utils` (→ `uifc-mt`, `ciolib-mt`) before `console`
-  (→ `jsexec`), so the link finds every sibling lib on the first pass. Targeting
-  `make console` alone fails at the jsexec link with `cannot find -luifc_mt` (it
-  doesn't build the threaded uifc lib); hand-picking the full jsexec path fails
-  the same way until those libs exist. (And under `-j`, the server `.so` links in
-  `dlls` can race ahead of `libsbbs.so` → transient `cannot find -lsbbs`, or
+- With `NO_CMAKE=1`, or at a commit from before `src/sbbs3/cmake.mk` existed,
+  **use plain `make` (`all`)**, not a single binary target: `make console` alone
+  fails at the jsexec link with `cannot find -luifc_mt`, since only `utils`
+  builds that library. (And under `-j`, the server `.so` links in `dlls` can
+  race ahead of `libsbbs.so` → transient `cannot find -lsbbs`, or
   `libsbbs.so: file not recognized: file format not recognized` when the linker
   reads it half-written. Re-run the same `make`; the second pass links clean.)
-- **A fresh worktree rebuilds cryptlib and SpiderMonkey from source unless you
-  point it at prebuilt copies.** The 3rd-party libs live outside `src/` in
-  `3rdp/gcc.linux.x64.debug/` (`cl/libcl.a`, `mozjs/lib/libmozjs185-1.0.a`,
-  the mozjs headers), which a checkout doesn't contain, and `make` rebuilds
-  them from the vendored tarballs in `3rdp/dist/`. That takes minutes, and
-  under `-j` the cryptlib unzip races its own compile (`cc1: fatal error:
-  cert/comp_pkiuser.c: No such file`, or `mkdir: cannot create directory
-  '…/3rdp/src': File exists`). The mozjs step logs `autoconf-2.13: not
-  found … Error 127 (ignored)`; configure has run on regardless and built the
-  lib, but another attempt died later with `sbbs.h:101: fatal
-  error: jsversion.h: No such file`. The symlink in the recipe above reuses
-  the main tree's output.
-- **Link `mozjs` and `cl`, not the whole `3rdp/gcc.linux.x64.debug/`.** That
+- **A fresh worktree rebuilds SpiderMonkey and Botan from source unless you
+  point it at prebuilt copies.** They live outside `src/` in
+  `3rdp/gcc.linux.x64.debug/`, which a checkout doesn't contain, and `make`
+  rebuilds them from the tarballs in `3rdp/dist/`. That takes minutes.
+- **Link `mozjs` and `botan`, not the whole `3rdp/gcc.linux.x64.debug/`.** That
   directory also holds the CMake build trees for xptls and DeuceSSH
   (`xptls-*-build/`, `deucessh-*-build/`), whose caches record the main
   tree's source paths. Through a whole-directory link the worktree's build
@@ -568,43 +558,21 @@ Notes:
   leaves the main tree's caches alone. If a whole-directory link already
   exists, `rm` the link (not `rm -r`: that follows into the main tree) and
   make the real directory.
-- **The `touch` is not optional, and must be redone for every new worktree.**
-  The worktree's files all carry checkout time, so the prebuilt libs look
-  *older* than the `3rdp/dist/` tarballs and `3rdp/build/*.patch` files they
-  depend on, and make rebuilds them. **Through the symlink, that rebuild writes
-  into the MAIN tree's `3rdp/gcc.linux.x64.debug/`**, not the worktree: once
-  a skipped `touch` replaced the main tree's
-  `libmozjs185-1.0.a` with one whose debug info points at the (then deleted)
-  worktree's `3rdp/src/`, and restamped `libcl.a`. Repair: `rm` the lib in the
-  main tree and run `make libmozjs` (or `make cryptlib`) serially in
-  `$MAIN/3rdp/build`. RELEASE builds use `3rdp/gcc.linux.x64.release/`.
-  Touching the three files costs the main tree one rebuild on its next `make`:
-  `src/sbbs3/extdeps.mk` makes the `js_*`/crypt objects depend on those libs,
-  so they recompile and everything relinks. If a first attempt already
-  started the source build, run `rm -rf 3rdp/src/{cl,mozjs}
-  3rdp/gcc.linux.x64.debug/{cl,mozjs}` in the worktree before retrying: the
-  half-built library directories exist by then, and `ln -s` onto an existing
-  directory creates the link *inside* it instead of replacing it.
-- **Sub-project builds need the same setup, and fail in a way that springs
-  the trap above.** `scfg` (and the other `sbbs3/` sub-projects) compile
-  against `cryptlib.h`, so a bare `make` in a fresh worktree's
-  `src/sbbs3/scfg` dies at once with `scfg.c:29:10: fatal error:
-  cryptlib.h: No such file or directory`. By then it has already created
-  the worktree's `3rdp/gcc.linux.x64.debug/cl/` as a real directory, so an
-  `ln -s` that follows lands *inside* it (`…/cl/cl -> …`; with the older
-  whole-directory link, `3rdp/gcc.linux.x64.debug/gcc.linux.x64.debug -> …`),
-  and the next
-  `make` quietly built cryptlib from source into the worktree. That did no
-  harm because the link was never used, but the build was slower and it
-  wasn't testing against the main tree's libraries. The `test -L` line in
-  the recipe catches this. Also, a worktree `rm` of that path then fails
-  with `Is a directory`. `git worktree remove --force` is safe there because
-  it deletes the nested link without following it. Check the main tree's
-  libs afterwards anyway: their mtimes should equal your `touch` time, and
-  `readelf --debug-dump=info …/libmozjs185-1.0.a | grep -m1 comp_dir`
-  should name `$MAIN/3rdp/src`, not the worktree.
-- **A fresh worktree has no `git_hash.h` / `git_branch.h` — always run
-  `make gitinfo` first, serially.** Those headers are build-generated and
+- **The `touch` is not optional.** `js` and `botan` are the goals that build
+  those libraries, and a file of that name makes each one up to date (CI does
+  the same). Without them, make rebuilds both libraries, because the recorded
+  build commands include the main tree's path, and **through the symlinks
+  that writes into the MAIN tree's `3rdp/gcc.linux.x64.debug/`**. Touching
+  the libraries themselves doesn't prevent it. A `3rdp/src/` in the worktree
+  means that it happened. Repair: `rm` the libraries in the main tree and run
+  `make libmozjs botan` in `$MAIN/3rdp/build`. RELEASE builds use
+  `3rdp/gcc.linux.x64.release/`.
+- If a build was started before linking, remove the worktree's `3rdp/src` and
+  the real `mozjs` and `botan` directories first: `ln -s` onto an existing
+  directory creates the link *inside* it.
+- **With `NO_CMAKE=1` (or an older commit), run `make gitinfo` first,
+  serially: a fresh worktree has no `git_hash.h` / `git_branch.h`.** The CMake
+  build makes its own, and needs none of this. Those headers are build-generated and
   untracked, so they don't come across with the checkout. A serial plain `make`
   generates them in time, but **`make -j` does not**: the utilities (`chksmb`,
   `smbutil`, `fixsmb`, `sbbsecho`) compile in parallel with the `gitinfo` step
@@ -713,10 +681,11 @@ Other notes:
 From experience plus the wiki's "Errors" section at `install:nix`:
 
 - **`make: *** No rule to make target 'symlinks'.  Stop.`** / **`... 'install'.  Stop.`** → neither `SBBSCTRL` nor `SBBSEXEC` is exported. Set one. The install/symlinks rules are gated by `ifdef SBBSEXEC` (which is derived from `SBBSCTRL` if set).
-- **`No rule to make target 'sbbs'`** → there is no `sbbs` phony target. Use plain `make` (default `all`).
-- **`fatal error: genwrap.h: No such file`** from `make <basename>.o` → the bare-basename target fell through to make's builtin no-`-I` recipe. Don't use single-file targets on this tree; run plain incremental `make` (see "Single-file (fast) compile").
-- **`fatal error: jsversion.h: No such file`** (from `sbbs.h`), or a worktree build that spends minutes patching and compiling `3rdp/src/mozjs` / `3rdp/src/cl`, or `cc1: fatal error: cert/comp_pkiuser.c: No such file` → the worktree has no prebuilt 3rd-party libs and is rebuilding cryptlib and SpiderMonkey from the vendored tarballs. Symlink the main tree's `3rdp/gcc.linux.x64.debug/{mozjs,cl}` into a real `3rdp/gcc.linux.x64.debug/` in the worktree and `touch` the prebuilt libs so they are newer than the checkout (see "Isolated variant builds").
-- **`CMake Error: The source ".../src/xptls/CMakeLists.txt" does not match the source ... used to generate cache`** (or the same for `src/ssh`, then `Error 1` on `deucessh`/`xptls`) in a **worktree** → the worktree links the main tree's whole `3rdp/gcc.linux.x64.debug/`, CMake build trees included. Replace the link with a real directory that links only `mozjs` and `cl` (see "Isolated variant builds").
+- **`No rule to make target 'sbbs'`** → a `NO_CMAKE=1` build has no such goal. Use plain `make` (default `all`).
+- **`... was built with X: delete it to build with Y`** → CMake can't change compilers in an existing build tree. Delete the `gcc.*.cmake.*` directory it names.
+- **`fatal error: genwrap.h: No such file`** from `make <basename>.o` → a `NO_CMAKE=1` build, or a directory other than `src/sbbs3`: the bare-basename target fell through to make's builtin no-`-I` recipe. Run plain incremental `make` (see "Single-file (fast) compile").
+- **`fatal error: jsversion.h: No such file`** (from `sbbs.h`), or a worktree build that spends minutes patching and compiling `3rdp/src/mozjs` / `3rdp/src/botan`, → the worktree has no prebuilt 3rd-party libs and is rebuilding SpiderMonkey and Botan from the vendored tarballs. Symlink the main tree's `3rdp/gcc.linux.x64.debug/{mozjs,botan}` into a real `3rdp/gcc.linux.x64.debug/` in the worktree and `touch src/sbbs3/js src/sbbs3/botan` (see "Isolated variant builds").
+- **`CMake Error: The source ".../src/xptls/CMakeLists.txt" does not match the source ... used to generate cache`** (or the same for `src/ssh`, then `Error 1` on `deucessh`/`xptls`) in a **worktree** → the worktree links the main tree's whole `3rdp/gcc.linux.x64.debug/`, CMake build trees included. Replace the link with a real directory that links only `mozjs` and `botan` (see "Isolated variant builds").
 - **`fatal error: git_branch.h: No such file`** (or `git_hash.h`) in a **fresh worktree** → those headers are build-generated and untracked, so a checkout doesn't carry them. A serial plain `make` (`all`) generates them; `make -j` races them (the utilities compile before the header exists), and a sub-target such as `make RELEASE=1 sexyz` never generates them. Run **`make gitinfo`** (with the same `RELEASE=1`/`DEBUG=1` as the build) serially first. Under `-j` this error scrolls far above the tail and the run ends on innocuous sibling output — re-run serially before concluding the build "did nothing" (see "Isolated variant builds").
 - **`make: *** No rule to make target 'js_archive.c', needed by '.../js_archive.o'`** (or any other `.c` source the make system can't find) → a source file was renamed or deleted upstream and stale dep info is referencing the old name. **`make clean` then rebuild** — this is the canonical fix from the wiki.
 - **`fatal error: curses.h: No such file or directory`** → missing `libncurses-dev` / `libncursesw5-dev`.
