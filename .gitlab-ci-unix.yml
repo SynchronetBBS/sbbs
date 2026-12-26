@@ -592,26 +592,23 @@ spec:
       when: never
     - !reference [.rules, rules]
 
-# Builds everything in src/sbbs3 with CMake, except for SpiderMonkey and Botan,
-# then installs it with a copy of ctrl, exec and webmail to run the test suite.
+# Builds and installs everything in src/sbbs3 with CMake, run by gmake, except
+# for SpiderMonkey and Botan. Then runs the test suite from that installation.
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [sbbs-cmake]":
   extends:
     - .$[[ inputs.os ]]-build
-  variables:
-    CMAKE_C_COMPILER_LAUNCHER: ccache
-    CMAKE_CXX_COMPILER_LAUNCHER: ccache
   script:
     - tar -xzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/spidermonkey.tgz"
     - tar -xzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/botan.tgz"
-    - for d in 3rdp/*.release/botan/lib/pkgconfig; do [ -d "$d" ] && export PKG_CONFIG_PATH="$(pwd)/$d${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"; done
-    - mozjs=$(echo "$(pwd)"/3rdp/*.*.*.release/mozjs)
-    - rm -rf build-cmake ci-test
-    - cmake -S src/sbbs3 -B build-cmake -DCMAKE_BUILD_TYPE=Release -DSBBS_JS_LIBRARY="$mozjs/lib/libmozjs185-1.0.a" -DSBBS_JS_INCLUDE_DIR="$mozjs/include/js"
-    - cmake --build build-cmake --parallel "$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)" --target all jsdoor
+    - rm -rf ci-test
     - mkdir ci-test
     - cp -R ctrl exec webmail ci-test/
-    - cmake --install build-cmake --prefix ci-test
-    - cd ci-test
+    - export SBBSEXEC="$(pwd)/ci-test/exec"
+    - cd src/sbbs3
+    - touch js botan
+    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS USE_CMAKE=1 -j "$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)" all jsdoor
+    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS USE_CMAKE=1 install
+    - cd ../../ci-test
     - SBBSCTRL=./ctrl exec/jsexec -U -S -f exec/tests/test.js
   needs:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [spidermonkey]"

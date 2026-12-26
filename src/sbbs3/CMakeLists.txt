@@ -42,6 +42,15 @@ set(SBBS_JS_LIBRARY "" CACHE FILEPATH
 	"SpiderMonkey 1.8.5 library to use, instead of building the one in 3rdp")
 set(SBBS_JS_INCLUDE_DIR "" CACHE PATH "Directory of jsapi.h, for SBBS_JS_LIBRARY")
 set(SBBS_INSTALL_DIR "exec" CACHE STRING "Where to install, relative to the prefix")
+set(SBBS_PREFIX "" CACHE STRING "Find sbbs.ini in the etc directory of this prefix")
+set(SBBS_CODESIGN_IDENTITY "" CACHE STRING "Keychain identity to sign sbbs and jsexec with")
+set(SBBS_CODESIGN_FLAGS "" CACHE STRING "Additional codesign options")
+# For cmake.mk
+set(SBBS_EXE_DIR "" CACHE STRING "Put programs here, in their source directories")
+set(SBBS_LIB_DIR "" CACHE STRING "Put shared libraries here, in the source directory")
+set(SBBS_C_FLAGS "" CACHE STRING "C compiler options, except for xptls and DeuceSSH")
+set(SBBS_CXX_FLAGS "" CACHE STRING "C++ compiler options, except for xptls and DeuceSSH")
+set(SBBS_RPATH "" CACHE STRING "Library search paths of the programs built")
 
 # C11 is the newest that CMake knows how to select for AppleClang 10
 if("c_std_17" IN_LIST CMAKE_C_COMPILE_FEATURES)
@@ -64,6 +73,10 @@ else()
 endif()
 set(CMAKE_INSTALL_RPATH "${SBBS_ORIGIN}")
 set(CMAKE_BUILD_RPATH_USE_ORIGIN ON)
+if(SBBS_RPATH)
+	set(CMAKE_INSTALL_RPATH "${SBBS_RPATH}")
+	set(CMAKE_BUILD_WITH_INSTALL_RPATH ON)
+endif()
 
 get_filename_component(3RDP_DIR ../../3rdp ABSOLUTE)
 
@@ -131,6 +144,8 @@ if(NOT MSVC)
 	add_compile_options("$<$<CONFIG:Debug>:-Wall;-Wno-char-subscripts>")
 endif()
 add_compile_definitions($<$<CONFIG:Debug>:_DEBUG>)
+string(APPEND CMAKE_C_FLAGS " ${SBBS_C_FLAGS}")
+string(APPEND CMAKE_CXX_FLAGS " ${SBBS_CXX_FLAGS}")
 
 ###########################################################################
 # Synchronet libraries
@@ -234,7 +249,9 @@ else()
 	endif()
 	if(PkgConfig_FOUND)
 		pkg_check_modules(LIBARCHIVE IMPORTED_TARGET libarchive)
-		pkg_check_modules(NSPR IMPORTED_TARGET nspr)
+		if(NOT NSPR_INCLUDE_DIR)
+			pkg_check_modules(NSPR IMPORTED_TARGET nspr)
+		endif()
 		if(NOT WITHOUT_MOSQUITTO)
 			pkg_check_modules(MOSQUITTO IMPORTED_TARGET libmosquitto>=1.6.9)
 		endif()
@@ -332,10 +349,11 @@ endif()
 # Build information: only build_info.c reads the generated headers
 ###########################################################################
 
-# Compiled in the build directory, since git_hash.h and git_branch.h from
-# another build may be beside the original
+# Compiled in the build directory, without src/sbbs3 in the include path, since
+# git_hash.h and git_branch.h from another build may be there
 set(BUILD_INFO_DIR ${CMAKE_CURRENT_BINARY_DIR}/build_info)
 configure_file(build_info.c ${BUILD_INFO_DIR}/build_info.c COPYONLY)
+configure_file(build_info.h ${BUILD_INFO_DIR}/build_info.h COPYONLY)
 add_custom_target(gitinfo
 	COMMAND ${CMAKE_COMMAND}
 		-DOUT=${BUILD_INFO_DIR}/git_hash.h
@@ -347,9 +365,19 @@ add_custom_target(gitinfo
 add_library(build_info STATIC ${BUILD_INFO_DIR}/build_info.c)
 add_dependencies(build_info gitinfo)
 target_compile_definitions(build_info PUBLIC SBBS_BUILD_INFO_OBJECT)
-target_include_directories(build_info PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 # Hidden, so each server reports its own revision and not that of libsbbs
 set_target_properties(build_info PROPERTIES C_VISIBILITY_PRESET hidden)
+
+if(SBBS_EXE_DIR)
+	set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/${SBBS_EXE_DIR})
+endif()
+if(SBBS_LIB_DIR)
+	set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/${SBBS_LIB_DIR})
+endif()
+if(SBBS_PREFIX)
+	set_source_files_properties(sbbs_ini.c PROPERTIES
+		COMPILE_DEFINITIONS "PREFIX=\"${SBBS_PREFIX}\"")
+endif()
 
 ###########################################################################
 # libsbbs
@@ -745,12 +773,15 @@ set(SBBS_UTILS
 if(NOT WIN32)
 	list(APPEND SBBS_UTILS readsauce)
 endif()
-foreach(UTIL ${SBBS_UTILS} textgen)
+foreach(UTIL ${SBBS_UTILS})
 	add_executable(${UTIL} ${UTIL}.c)
 	target_link_libraries(${UTIL} PRIVATE sbbs_util)
 endforeach()
-# Only generates source files, from ctrl/text.dat
-set_target_properties(textgen PROPERTIES EXCLUDE_FROM_ALL TRUE)
+# Generates text.h and others from ctrl/text.dat, so it can't use sbbs_util:
+# those sources may need the new version of what it generates
+add_executable(textgen EXCLUDE_FROM_ALL textgen.c getctrl.c str_util.c)
+target_compile_definitions(textgen PRIVATE SBBS_EXPORTS)
+target_link_libraries(textgen PRIVATE sbbs_smblib)
 
 # Those that use filedat.c
 foreach(UTIL sbbsecho upgrade_to_v319)
@@ -795,6 +826,27 @@ else()
 	add_subdirectory(umonitor)
 	list(APPEND SBBS_PROGRAMS uedit umonitor)
 endif()
+if(SBBS_EXE_DIR)
+	foreach(PROGRAM scfg uedit umonitor)
+		set_target_properties(${PROGRAM} PROPERTIES RUNTIME_OUTPUT_DIRECTORY
+			${CMAKE_CURRENT_SOURCE_DIR}/${PROGRAM}/${SBBS_EXE_DIR})
+	endforeach()
+endif()
+
+if(SBBS_CODESIGN_IDENTITY)
+	separate_arguments(CODESIGN_ARGS UNIX_COMMAND "${SBBS_CODESIGN_FLAGS}")
+	foreach(PROGRAM sbbscon jsexec)
+		add_custom_command(TARGET ${PROGRAM} POST_BUILD
+			COMMAND codesign --force --sign "${SBBS_CODESIGN_IDENTITY}" ${CODESIGN_ARGS}
+				$<TARGET_FILE:${PROGRAM}> VERBATIM)
+	endforeach()
+endif()
+
+# The groups of targets of the GNU make build
+add_custom_target(dlls DEPENDS sbbs ${SBBS_SERVERS})
+add_custom_target(console DEPENDS sbbscon jsexec)
+add_custom_target(standalone-utils DEPENDS ${SBBS_UTILS} sexyz echocfg)
+add_custom_target(utils DEPENDS standalone-utils slog)
 
 if(WIN32)
 	set(SBBS_RUNTIME_DLLS

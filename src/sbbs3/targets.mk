@@ -35,6 +35,13 @@ TRASHMAN	= $(EXEODIR)/trashman$(EXEFILE)
 UPGRADE_TO_V319 = $(EXEODIR)/upgrade_to_v319$(EXEFILE)
 UPGRADE_TO_V320 = $(EXEODIR)/upgrade_to_v320$(EXEFILE)
 
+GIT_INFO	= git_hash.h git_branch.h
+
+# The default goal
+all:
+
+ifndef USE_CMAKE # Otherwise, see cmake.mk
+
 UTILS		= $(FIXSMB) $(CHKSMB) \
 			  $(SMBUTIL) $(BAJA) $(NODE) \
 			  $(SBBSECHO) $(ECHOCFG) \
@@ -48,8 +55,6 @@ UTILS		= $(FIXSMB) $(CHKSMB) \
 			  $(UPGRADE_TO_V319) \
 			  $(UPGRADE_TO_V320)
 
-GIT_INFO	= git_hash.h git_branch.h
-
 all:	$(GIT_INFO) dlls utils console scfg uedit umonitor
 
 gitinfo:	$(GIT_INFO)
@@ -57,8 +62,6 @@ gitinfo:	$(GIT_INFO)
 console: $(SBBSCON) $(JSEXEC)
 
 utils: $(UTILS)
-
-gtkutils: gtkmonitor gtkchat gtkuseredit gtkuserlist
 
 .PHONY: standalone-utils
 standalone-utils: $(FIXSMB) $(CHKSMB) \
@@ -95,16 +98,22 @@ mono:	xpdev-mt smblib \
 		$(MTOBJODIR) $(EXEODIR) \
 		$(SBBSMONO)
 
+endif # !USE_CMAKE
+
+gtkutils: gtkmonitor gtkchat gtkuseredit gtkuserlist
+
 # Build shared archives once in the parent. Skip only the recursive
 # delegation targets in the children (-o), leaving the real archives
 # as file prerequisites so changes still cause a relink.
 UI_DEPS := xpdev-mt smblib encode hash uifc-mt ciolib-mt
 GTK_DEPS := xpdev-mt smblib
 
+ifndef USE_CMAKE
 .PHONY: scfg uedit umonitor
 scfg uedit umonitor: | text.h $(UI_DEPS)
 uedit umonitor:
 	$(MAKE) -C $@ $(addprefix -o ,$(UI_DEPS))
+endif
 
 .PHONY: gtkmonitor gtkuseredit gtkuserlist gtkchat
 gtkmonitor gtkuseredit gtkuserlist: | $(SBBS)
@@ -193,6 +202,8 @@ setcap: all $(filter install symlinks,$(MAKECMDGOALS))
 		$(foreach f,$(SETCAP_FILES),'cap_net_bind_service=+ep' $(f))
 endif
 
+ifndef USE_CMAKE
+
 .PHONY: sexyz
 sexyz:	$(SEXYZ)
 
@@ -231,3 +242,4 @@ $(TRASHMAN): $(XPDEV_LIB)
 $(UPGRADE_TO_V319): $(XPDEV_LIB) $(SMBLIB) $(HASH_LIB) $(ENCODE_LIB)
 $(UPGRADE_TO_V320): $(XPDEV_LIB) $(SMBLIB) $(HASH_LIB) $(ENCODE_LIB)
 
+endif # !USE_CMAKE
