@@ -1582,8 +1582,9 @@ int edit_personal(scfg_t *cfg, user_t *user)
 			case 13:
 				/* Password */
 				GETUSERDAT(cfg,user);
-				uifc.input(WIN_MID|WIN_ACT|WIN_SAV,0,0,"Password",user->pass,LEN_PASS,K_EDIT);
+				uifc.input(WIN_MID|WIN_ACT|WIN_SAV,0,0,"Password",user->pass,LEN_PASS,K_EDIT|K_UPPER);
 				if(uifc.changes) {
+					strupr(user->pass);	/* passwords are stored in uppercase */
 					putuserstr(cfg, user->number, USER_PASS, user->pass);
 					user->pwmod=time(NULL);
 					putuserdatetime(cfg, user->number, USER_PWMOD, user->pwmod);

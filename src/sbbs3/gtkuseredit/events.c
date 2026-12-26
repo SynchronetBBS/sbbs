@@ -915,7 +915,7 @@ G_MODULE_EXPORT void save_user(GtkWidget *wiggy, gpointer data)
 		if(w==NULL)
 			fprintf(stderr,"Cannot get the password widget\n");
 		else
-			strcpy(user.pass, gtk_entry_get_text(GTK_ENTRY(w)));
+			strupr(strcpy(user.pass, gtk_entry_get_text(GTK_ENTRY(w))));	/* passwords are stored in uppercase */
 
 		/* Address */
 		w=GTK_WIDGET(gtk_builder_get_object(builder, "eAddress"));
