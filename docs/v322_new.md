@@ -576,6 +576,9 @@
   are flagged to re-read their configuration on their next logon
   (the full server recycle still waits until all nodes are idle),
   even when Terminal Server recycling is disabled (`NO_RECYCLE`)
+- Server recycling on Unix-like systems is no longer disabled when
+  `User` is set in the `[UNIX]` section of `sbbs.ini` but `sbbs` was
+  not started as root (e.g. by systemd, as that same user)
 - Mail and message listings keep their columns aligned when a
   sender, recipient, or subject contains non-ASCII characters —
   field widths are now measured in screen columns rather than

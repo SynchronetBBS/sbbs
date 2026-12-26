@@ -1837,7 +1837,7 @@ int main(int argc, char** argv)
 
 	_beginthread((void (*)(void*)) handle_sigs, 0, NULL);
 	if (!capabilities_set) { /* capabilities were NOT set, fallback to original handling of thread options */
-		if (new_uid_name[0] != 0) {        /*  check the user arg, if we have uid 0 */
+		if (old_uid == 0 && new_uid_name[0] != 0) { /* started as root and switching to another user */
 			/* Can't recycle servers (re-bind ports) as non-root user */
 			if (((bbs_startup.options & BBS_OPT_NO_TELNET) == 0
 			     && bbs_startup.telnet_port < IPPORT_RESERVED)
