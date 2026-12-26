@@ -1648,45 +1648,12 @@ spec:
   extends:
     - .$[[ inputs.os ]]-test
   script:
-    - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
-    - tar -xvmzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/spidermonkey.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/xpdev.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/encode.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/hash.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/sftp.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/smblib.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/ciolib.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/uifc.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/gitinfo.tgz"
+    - tar -xzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/spidermonkey.tgz"
+    - tar -xzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/botan.tgz"
     - cd src/sbbs3
-    - touch depend
-    - touch xpdev
-    - touch xpdev-mt
-    - touch smblib
-    - touch uifc
-    - touch uifc-mt
-    - touch ciolib-mt
-    - touch encode
-    - touch hash
-    - touch smblib
-    - touch sftp-mt
-    - touch scfg/xpdev-mt
-    - touch scfg/uifc-mt
-    - touch scfg/ciolib-mt
-    - touch scfg/smblib
-    - touch scfg/encode
-    - touch scfg/hash
-    - touch uedit/smblib
-    - touch uedit/uifc-mt
-    - touch uedit/ciolib-mt
-    - touch uedit/xpdev-mt
-    - touch umonitor/ciolib-mt
-    - touch umonitor/uifc-mt
-    - touch umonitor/xpdev-mt
-    - touch umonitor/smblib
-    - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
-    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] BUILD_JSDOCS=1 $BUILD_ARGS GIT=NO all
-    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] BUILD_JSDOCS=1 $BUILD_ARGS GIT=NO "$(ls -d *.exe.release | head -n 1)/jsdocreg_test"
+    - touch js botan
+    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] BUILD_JSDOCS=1 $BUILD_ARGS -j "$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)" all
+    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] BUILD_JSDOCS=1 $BUILD_ARGS "$(ls -d *.exe.release | head -n 1)/jsdocreg_test"
     - cd ../..
     - mkdir -p temp
     - |
@@ -1706,14 +1673,7 @@ spec:
       [ "$rc" -eq 0 ]
   needs:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [spidermonkey]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [xpdev]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [encode]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [hash]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [sftp]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [smblib]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [ciolib]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [uifc]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [gitinfo]"
+    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [botan]"
   rules:
     - if: '"$[[ inputs.build_jsdocs ]]" != "yes"'
       when: never
