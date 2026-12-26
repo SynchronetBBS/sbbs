@@ -19,7 +19,11 @@
  * Note: If this box doesn't appear square, then you need to fix your tabs.	*
  ****************************************************************************/
 
-#include "sbbs.h"
+#include "sbbs_api.h"
+#include <deque>
+#include <mutex>
+#include <string>
+#include <utility>
 #include "jsdocreg.h"
 
 #ifdef BUILD_JSDOCS

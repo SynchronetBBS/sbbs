@@ -19,7 +19,7 @@
  * Note: If this box doesn't appear square, then you need to fix your tabs.	*
  ****************************************************************************/
 
-#include "sbbs.h"
+#include "sbbs_api.h"
 #include "str_util.h"
 #include "findstr.h"
 #include "cmdshell.h"

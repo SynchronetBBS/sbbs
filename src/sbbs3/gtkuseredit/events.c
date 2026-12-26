@@ -1,6 +1,6 @@
 #include <gtk/gtk.h>
 
-#include "sbbs.h"
+#include "sbbs_api.h"
 #include "dirwrap.h"
 #include "xpbeep.h"
 #include "datewrap.h"

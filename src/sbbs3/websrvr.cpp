@@ -48,7 +48,7 @@
 #endif
 
 #undef SBBS /* this shouldn't be defined unless building sbbs.dll/libsbbs.so */
-#include "sbbs.h"
+#include "sbbs_api.h"
 
 #include "base64.h"
 #include "fastcgi.h"
@@ -66,6 +66,9 @@
 #include "sockwrap.h"       /* sendfilesocket() */
 #include "tls_credentials.h"
 #include <memory>
+#include <string>
+#include <utility>
+#include <vector>
 #include "threadwrap.h"
 #include "websrvr.h"
 #include "xpendian.h"

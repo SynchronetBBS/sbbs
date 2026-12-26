@@ -21,7 +21,7 @@
 #ifndef JAVASCRIPT
 #define JAVASCRIPT
 #endif
-#include "sbbs.h"
+#include "sbbs_api.h"
 #include "jsdocreg.h"
 
 #ifdef BUILD_JSDOCS

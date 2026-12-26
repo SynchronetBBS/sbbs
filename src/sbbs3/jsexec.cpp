@@ -30,7 +30,7 @@
 #endif
 
 #define STARTUP_INI_JSOPT_BITDESC_TABLE
-#include "sbbs.h"
+#include "sbbs_api.h"
 #include "tls_credentials_cache.h"
 #include "ciolib.h"
 #if defined(main) && defined(_WIN32) && !defined(JSDOOR)

@@ -28,7 +28,7 @@
 #include <signal.h>
 #endif
 
-#include "sbbs.h"
+#include "sbbs_api.h"
 #include "ciolib.h"
 #include "ini_file.h"
 #include "js_rtpool.h"

@@ -778,13 +778,6 @@ public:
 void update_terminal(sbbs_t *sbbsptr, Terminal *term);
 void update_terminal(sbbs_t *sbbsptr);
 
-extern "C" {
-#endif
+#endif /* __cplusplus */
 
-void update_terminal(void *sbbsptr, user_t *userptr);
-
-#ifdef __cplusplus
-}
-#endif
-
-#endif
+#endif /* TERMINAL_H */

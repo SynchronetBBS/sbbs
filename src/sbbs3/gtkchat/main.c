@@ -4,7 +4,7 @@
 #include <gtk/gtk.h>
 
 #undef JAVASCRIPT
-#include "sbbs.h"
+#include "sbbs_api.h"
 
 #include "chatfuncs.h"
 #include "interface.h"

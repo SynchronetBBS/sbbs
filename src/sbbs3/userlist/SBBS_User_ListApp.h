@@ -11,7 +11,7 @@
 #define SBBS_USER_LISTAPP_H
 
 #include <wx/app.h>
-#include <sbbs.h>
+#include <sbbs_api.h>
 #undef AST          // TODO: Hack hack... conflicts with wxDateTime
 #undef ADT
 #undef EST

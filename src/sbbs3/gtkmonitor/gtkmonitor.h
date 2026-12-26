@@ -3,7 +3,7 @@
 
 #include <gtk/gtk.h>
 
-#include "sbbs.h"
+#include "sbbs_api.h"
 
 struct gtkmonitor_config {
 	char	view_stdout[MAX_PATH+1];	/* %f | xmessage -file - */

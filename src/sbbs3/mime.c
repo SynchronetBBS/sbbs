@@ -25,7 +25,7 @@
 #include <stdio.h>
 #include <time.h>
 
-#include "sbbs.h"
+#include "sbbs_api.h"
 #include "mime.h"
 #include "mailsrvr.h"
 #include "base64.h"

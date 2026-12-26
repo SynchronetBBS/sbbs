@@ -3,7 +3,7 @@
 
 #include "xp_tls.h"
 #include "gen_defs.h"
-#include "sbbs.h"
+#include "sbbs_api.h"
 #include "sockwrap.h"
 #include "multisock.h"
 

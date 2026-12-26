@@ -3,7 +3,7 @@
  * mcmlxxix should love it.
  */
 
-#include "sbbs.h"
+#include "sbbs_api.h"
 #include "js_request.h"
 #include "jsdebug.h"
 #include <link_list.h>
