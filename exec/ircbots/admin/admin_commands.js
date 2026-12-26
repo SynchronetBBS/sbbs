@@ -255,6 +255,15 @@ Bot_Commands["PASS"].command = function (target,onick,ouh,srv,lvl,cmd) {
 				+ "<newpass> <oldpass>");
 			return;
 		}
+	} else {
+		/* No old password to check, so the sender's access must be from this
+		   account (its hostmask), not from IDENT as another user */
+		var ident = srv.users[onick.toUpperCase()].ident;
+		if (ident && ident != usr.number) {
+			srv.o(target,"You are identified as another user, so you can't "
+				+ "set the password for '" + usr.alias + "'.");
+			return;
+		}
 	}
 	srv.o(target,"Your password has now been set to '" + cmd[1] + "', "
 		+"don't forget it!");

@@ -82,6 +82,7 @@ def main(jsexec, root):
         assert original.count(pw.upper().encode()) == 1, pw
         original = original.replace(pw.upper().encode(), pw.encode())
     tab.write_bytes(original)
+    (root / f'data/user/{list(USERS).index("Mixed") + 1:04}.ircbot.ini').write_text('masks=*mixed@home.example\n')
     failures = []
     with socket.create_server(('127.0.0.1', 0)) as listener:
         listener.settimeout(20)
@@ -130,6 +131,18 @@ def main(jsexec, root):
                 bot.command('Lower', 'IDENT lowerpw1', 'You are now recognized')
                 if any(pw.encode() not in tab.read_bytes() for pw in USERS.values()):
                     failures.append('IDENT in a channel changed a password')
+                # A blank password can be set by its owner (known by hostmask), not by another user
+                subprocess.run([jsexec, '-n', '-c', ctrl, '-r',
+                                'new User(system.matchuser("Mixed")).security.password = "";'], check=True, cwd=root)
+                ok, bad = 'Your password has now been set', 'identified as another user'
+                bot.command('Mixed', 'IDENT Upper upperpw1', 'You are now recognized')
+                if bot.command('Mixed', 'PASS NEWPASS1', ok, bad) != bad:
+                    failures.append("PASS set another user's blank password")
+                bot.send(':Mixed!user@host.example PART #test')
+                bot.send(':Mixed!mixed@home.example JOIN #test')
+                bot.send(':Mixed!mixed@home.example PRIVMSG TestBot :PASS NEWPASS1')
+                if bot.wait(ok, bad, 'sufficient access', 'old password') != ok:
+                    failures.append('PASS: owner of a blank password could not set one')
             except Exception:
                 print(log.read_text(errors='replace')[-2500:])
                 raise

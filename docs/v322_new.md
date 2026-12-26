@@ -2058,6 +2058,8 @@
   a password that was stored with lowercase letters (issue #1594)
 - Fix: the IRC bot's `IDENT` command, used in a channel, could blank another
   user's password; it no longer changes any password
+- Fix: the IRC bot's `PASS` command let a user identified as someone else set
+  the password of an account with a blank one (e.g. after `RESETPASS`)
 - Fix: a DCC chat request stopped the IRC bot; DCC chat now works
 
 ## JavaScript
