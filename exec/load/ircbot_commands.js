@@ -537,6 +537,20 @@ Bot_Commands["IGNORE"].command = function (target,onick,ouh,srv,lvl,cmd) {
 /* Server Commands */
 var Server_Commands = new Object();
 
+/* Find or add the user with this nick. IDENT counts only for the user@host it
+   came from: the bot isn't told when someone it shares no channel with leaves,
+   and then anyone can take the nick. */
+function see_user(srv,nick,uh) {
+	var user = srv.users[nick.toUpperCase()];
+	if (!user)
+		user = srv.users[nick.toUpperCase()] = new Server_User(uh,nick);
+	else if (user.uh != uh) {
+		user.uh = uh;
+		user.ident = false;
+	}
+	return user;
+}
+
 Server_Commands["JOIN"]= function (srv,cmd,onick,ouh) {
 	if (cmd[0][0] == ":")
 		cmd[0] = cmd[0].slice(1);
@@ -555,9 +569,7 @@ Server_Commands["JOIN"]= function (srv,cmd,onick,ouh) {
 	}
 
 	// Someone else joining.
-	if(!srv.users[onick.toUpperCase()])	srv.users[onick.toUpperCase()] = new Server_User(ouh,onick);
-	else srv.users[onick.toUpperCase()].uh=ouh;
-	srv.users[onick.toUpperCase()].channels[cmd[0].toUpperCase()]=true;
+	see_user(srv,onick,ouh).channels[cmd[0].toUpperCase()]=true;
 	var lvl = srv.bot_access(onick,ouh);
 	if (lvl >= 50) {
 		var usr = new User(system.matchuser(onick));
@@ -577,9 +589,7 @@ Server_Commands["001"] = function (srv,cmd,onick,ouh)	{ // "Welcome."
 
 Server_Commands["352"] = function (srv,cmd,onick,ouh)	{ // WHO reply.  Process into local cache.
 	var nick = cmd[5];
-	if(!srv.users[nick.toUpperCase()]) srv.users[nick.toUpperCase()] = new Server_User(cmd[2] + "@" + cmd[3],nick);
-	else srv.users[nick.toUpperCase()].uh=cmd[2] + "@" + cmd[3];
-	srv.users[nick.toUpperCase()].channels[cmd[1].toUpperCase()]=true;
+	see_user(srv,nick,cmd[2] + "@" + cmd[3]).channels[cmd[1].toUpperCase()]=true;
 }
 
 Server_Commands["433"] = function (srv,cmd,onick,ouh)	{ // Nick already in use.
@@ -609,7 +619,22 @@ Server_Commands["PART"] = function (srv,cmd,onick,ouh)	{
 		if(chan_count==0) delete srv.users[onick.toUpperCase()];
 	}
 }
-Server_Commands["QUIT"]=Server_Commands["PART"];
+
+Server_Commands["QUIT"] = function (srv,cmd,onick,ouh)	{
+	delete srv.users[onick.toUpperCase()];
+}
+
+Server_Commands["NICK"] = function (srv,cmd,onick,ouh)	{ // Must use IDENT again.
+	var newnick = cmd[0].replace(/^:/,"");
+	var user = srv.users[onick.toUpperCase()];
+	delete srv.users[onick.toUpperCase()];
+	delete srv.users[newnick.toUpperCase()];
+	if (user) {
+		user.nick = newnick;
+		user.ident = false;
+		srv.users[newnick.toUpperCase()] = user;
+	}
+}
 
 Server_Commands["KICK"] = function (srv,cmd,onick,ouh)	{
 	if (cmd[0][0] == ":")
@@ -635,9 +660,7 @@ Server_Commands["KICK"] = function (srv,cmd,onick,ouh)	{
 }
 
 Server_Commands["PRIVMSG"] = function (srv,cmd,onick,ouh)	{
-	if(!srv.users[onick.toUpperCase()])
-		srv.users[onick.toUpperCase()] = new Server_User(ouh,onick);
-	srv.users[onick.toUpperCase()].last_spoke=time();
+	see_user(srv,onick,ouh).last_spoke=time();
 
 	if (cmd[0][0] == "#" || cmd[0][0] == "&") {
 		var chan=srv.channel[cmd[0].toUpperCase()];

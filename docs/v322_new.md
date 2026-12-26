@@ -2060,6 +2060,8 @@
   user's password; it no longer changes any password
 - Fix: the IRC bot's `PASS` command let a user identified as someone else set
   the password of an account with a blank one (e.g. after `RESETPASS`)
+- Fix: the IRC bot kept a nick identified after its user quit or changed
+  nicks, so whoever used that nick next had the user's access
 - Fix: a DCC chat request stopped the IRC bot; DCC chat now works
 
 ## JavaScript

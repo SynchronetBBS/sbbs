@@ -249,7 +249,6 @@ function get_command_channel(srv,cmd) {
 	case "PRIVMSG":
 		break;
 	case "PART":
-	case "QUIT":
 	case "KICK":
 	case "JOIN":
 		if (cmd[1][0] == ":")

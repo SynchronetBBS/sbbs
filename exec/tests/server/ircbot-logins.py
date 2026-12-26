@@ -143,6 +143,22 @@ def main(jsexec, root):
                 bot.send(':Mixed!mixed@home.example PRIVMSG TestBot :PASS NEWPASS1')
                 if bot.wait(ok, bad, 'sufficient access', 'old password') != ok:
                     failures.append('PASS: owner of a blank password could not set one')
+                # IDENT lasts until the user leaves, changes nick or is replaced by someone else
+                home, away = 'user@host.example', 'stranger@elsewhere.example'
+                for what, line, nick, host, expected in [
+                        ('another message', 'PRIVMSG #test :hi', 'Upper', home, 'mismatch'),
+                        ('QUIT', 'QUIT :Bye now', 'Upper', home, 'sufficient access'),
+                        ('QUIT without a message', 'QUIT', 'Upper', home, 'sufficient access'),
+                        ('NICK (old nick)', 'NICK :Lower', 'Upper', home, 'sufficient access'),
+                        ('NICK (new nick)', 'NICK :Lower', 'Lower', home, 'sufficient access'),
+                        ('unseen QUIT', None, 'Upper', away, 'sufficient access')]:
+                    bot.command('Upper', 'IDENT upperpw1', 'You are now recognized')
+                    if line:
+                        bot.send(f':Upper!{home} {line}')
+                    bot.send(f':{nick}!{host} PRIVMSG TestBot :PASS NEWPASS1 wrong')
+                    if bot.wait('sufficient access', 'mismatch') != expected:
+                        failures.append(f'{nick} after {what}: not "{expected}"')
+                    bot.send(f':{nick}!{host} QUIT :')
             except Exception:
                 print(log.read_text(errors='replace')[-2500:])
                 raise
