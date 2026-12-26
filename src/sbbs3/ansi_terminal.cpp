@@ -556,6 +556,10 @@ void ANSI_Terminal::cursor_left(unsigned count = 1) {
 }
 
 void ANSI_Terminal::set_output_rate(enum output_rate speed) {
+	if (!decscs && cterm_version == 0) { // it would print the 'r' (#1591)
+		cur_output_rate = output_rate_unlimited;
+		return;
+	}
 	unsigned int val = speed;
 	switch (val) {
 		case 0:     val = 0; break;

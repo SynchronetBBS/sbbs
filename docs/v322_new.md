@@ -826,6 +826,9 @@
 - Fix: `D` (Download) in a file listing started the batch download even
   when the chosen file could not be queued, sending (and charging for)
   whatever was queued before (issue #1593)
+- Fix: `@BPS:<rate>@` codes and `console.output_rate` printed a stray `r` on
+  terminals that can't change their output rate (e.g. old DOS terminals);
+  they now have no effect there (issue #1591)
 
 ## Web Server
 

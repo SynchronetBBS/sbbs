@@ -85,6 +85,18 @@ da_reply_has_attr(const char* p, char intro, unsigned long attr)
 	return false;
 }
 
+// Is this a device attributes reply from a terminal that handles DECSCS (select
+// communication speed)? CTerm and the like reply with a private '=' or '<', and
+// a DEC terminal with its class: 64 (VT420) and up. Others may print part of a
+// DECSCS sequence (#1591).
+static bool
+da_reply_indicates_decscs(const char* p)
+{
+	if (*p != '[' || *lastchar(p) != 'c')
+		return false;
+	return p[1] == '=' || p[1] == '<' || (p[1] == '?' && strtoul(p + 2, NULL, 10) >= 64);
+}
+
 // Erases whatever a terminal printed of a request that it should have consumed
 #define ERASE_PRINTED_REQUEST "\r\x1b[K"
 
@@ -460,6 +472,8 @@ bool sbbs_t::answer()
 							term->palette_known |= (1 << palette_index);
 						}
 					}
+					if (da_reply_indicates_decscs(p))
+						term->decscs = true;
 					if (da_reply_has_attr(p, '<', 3))
 						term->palette = true;
 					if (da_reply_has_attr(p, '<', 6)) {

@@ -4139,6 +4139,7 @@ void sbbs_t::reset_logon_vars(void)
 		term->sixel = false;
 		term->ppm = false;
 		term->jxl = false;
+		term->decscs = false;
 		term->lbuflen = 0;
 		term->cur_output_rate = output_rate_unlimited;
 	}

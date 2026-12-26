@@ -112,6 +112,7 @@ public:
 	bool     sixel{false};	   /* Terminal reported Sixel graphics support */
 	bool     ppm{false};	   /* Terminal can display PPM images via SyncTERM's APC commands */
 	bool     jxl{false};	   /* Terminal can display JPEG XL images */
+	bool     decscs{false};	   /* Terminal can change its output rate (DECSCS) */
 	unsigned colors{16};       // Colors the terminal's SGR sequences reach: 16, 256 (38;5 and 48;5) or 16777216 (38;2 and 48;2 too)
 	bool     palette_ext{false}; // CTerm extended palette
 	bool     palette{false};     // the 16 colors' palette entries can be changed (OSC 4)
@@ -257,7 +258,7 @@ public:
 	Terminal(Terminal *t) : row{t->row}, column{t->column},
 	    rows{t->rows}, cols{t->cols}, tabstop{t->tabstop}, lastcrcol{t->lastcrcol}, 
 	    cterm_version{t->cterm_version}, cterm_fork{t->cterm_fork}, audio_apc{t->audio_apc},
-	    audio_files{t->audio_files}, sixel{t->sixel}, ppm{t->ppm}, jxl{t->jxl},
+	    audio_files{t->audio_files}, sixel{t->sixel}, ppm{t->ppm}, jxl{t->jxl}, decscs{t->decscs},
 	    colors{t->colors}, palette_ext{t->palette_ext},
 	    palette{t->palette}, palette_known{t->palette_known}, palette_rgb{t->palette_rgb},
 	    palette_level{t->palette_level}, fade_in_ms{t->fade_in_ms},
@@ -298,7 +299,7 @@ public:
 	Terminal(sbbs_t *sbbsptr, Terminal *t) : row{t->row}, column{t->column},
 	    rows{t->rows}, cols{t->cols}, tabstop{t->tabstop}, lastcrcol{t->lastcrcol}, 
 	    cterm_version{t->cterm_version}, cterm_fork{t->cterm_fork}, audio_apc{t->audio_apc},
-	    audio_files{t->audio_files}, sixel{t->sixel}, ppm{t->ppm}, jxl{t->jxl},
+	    audio_files{t->audio_files}, sixel{t->sixel}, ppm{t->ppm}, jxl{t->jxl}, decscs{t->decscs},
 	    colors{t->colors}, palette_ext{t->palette_ext},
 	    palette{t->palette}, palette_known{t->palette_known}, palette_rgb{t->palette_rgb},
 	    palette_level{t->palette_level}, fade_in_ms{t->fade_in_ms},
