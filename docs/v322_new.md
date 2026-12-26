@@ -579,6 +579,11 @@
 - Server recycling on Unix-like systems is no longer disabled when
   `User` is set in the `[UNIX]` section of `sbbs.ini` but `sbbs` was
   not started as root (e.g. by systemd, as that same user)
+- Fix: the Terminal Server could miss a `ctrl/shutdown` or `ctrl/clear`
+  request if a recycle semaphore or watched file (e.g. `text.dat`) was
+  touched at about the same time
+- Fix: after timed events were added or removed, callers could be
+  disconnected ("Time's up") for a forced event that already ran that day
 - Mail and message listings keep their columns aligned when a
   sender, recipient, or subject contains non-ASCII characters —
   field widths are now measured in screen columns rather than
