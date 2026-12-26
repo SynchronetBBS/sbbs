@@ -53,6 +53,13 @@
  * xp_tls_client_open_config() when it fails before returning a ctx.
  */
 static _Thread_local char last_err_buf[256];
+static _Thread_local enum xp_tls_open_failure last_open_failure;
+
+enum xp_tls_open_failure
+xp_tls_last_open_failure(void)
+{
+	return last_open_failure;
+}
 
 const char *
 xp_tls_last_err(void)
@@ -82,16 +89,6 @@ format_ssl_err(char *buf, size_t bufsz, const char *op)
 		return;
 	}
 	const char *reason = ERR_reason_error_string(e);
-	if (ERR_GET_LIB(e) == ERR_LIB_SSL) {
-		switch (ERR_GET_REASON(e)) {
-			case SSL_R_HTTP_REQUEST:
-				reason = "plain HTTP request on a TLS port";
-				break;
-			case SSL_R_NO_SUITABLE_KEY_SHARE:
-				reason = "no suitable key share (client and server could not agree on a TLS 1.3 key exchange)";
-				break;
-		}
-	}
 	if (reason == NULL) {
 		ERR_error_string_n(e, oerr, sizeof(oerr));
 		reason = oerr;
@@ -596,8 +593,24 @@ describe_ssl_failure(struct xp_tls_ctx *ctx, int ssl_error, const char *op, bool
 	if (ssl_error == SSL_ERROR_ZERO_RETURN ||
 	    (ssl_error == SSL_ERROR_SYSCALL && (ctx->socket_eof || xp_tls_socket_closed(ctx->socket_error))) ||
 	    (handshake && ERR_GET_LIB(error) == ERR_LIB_SSL && ERR_GET_REASON(error) == SSL_R_UNEXPECTED_EOF_WHILE_READING)) {
+		if (handshake)
+			last_open_failure = XP_TLS_OPEN_CLOSED;
 		snprintf(ctx->err, sizeof(ctx->err), "%s: peer closed connection", op);
 		return XP_TLS_ERR_CLOSED;
+	}
+	if (handshake && ERR_GET_LIB(error) == ERR_LIB_SSL) {
+		switch (ERR_GET_REASON(error)) {
+			case SSL_R_HTTP_REQUEST:
+				last_open_failure = XP_TLS_OPEN_HTTP_REQUEST;
+				ERR_get_error();
+				snprintf(ctx->err, sizeof(ctx->err), "%s: plain HTTP request on a TLS port", op);
+				return XP_TLS_ERR;
+			case SSL_R_NO_SUITABLE_KEY_SHARE:
+				last_open_failure = XP_TLS_OPEN_NO_KEY_SHARE;
+				ERR_get_error();
+				snprintf(ctx->err, sizeof(ctx->err), "%s: no suitable key share (client and server could not agree on a TLS 1.3 key exchange)", op);
+				return XP_TLS_ERR;
+		}
 	}
 	if (ssl_error == SSL_ERROR_SYSCALL && ctx->socket_error != 0)
 		snprintf(ctx->err, sizeof(ctx->err), "%s: socket error %d", op, ctx->socket_error);
@@ -609,6 +622,7 @@ describe_ssl_failure(struct xp_tls_ctx *ctx, int ssl_error, const char *op, bool
 static int
 drive_handshake(struct xp_tls_ctx *ctx, bool server, int timeout_ms)
 {
+	last_open_failure = XP_TLS_OPEN_HANDSHAKE;
 	struct operation_deadline deadline = deadline_start(timeout_ms);
 	if (server)
 		SSL_set_accept_state(ctx->ssl);
@@ -1087,6 +1101,7 @@ xp_tls_t
 xp_tls_client_open_config(SOCKET sock,
     const struct xp_tls_client_config *config)
 {
+	last_open_failure = XP_TLS_OPEN_LOCAL;
 	xp_tls_t result = client_open_config_inner(sock, config);
 	if (result == NULL && config != NULL) {
 		const struct xp_tls_logger logger = {config->log_cb,
@@ -1239,6 +1254,7 @@ xp_tls_provider_server_open(SOCKET socket, const void *chain_pem,
 	size_t chain_pem_length, xp_key_t private_key,
 	const struct xp_tls_server_config *config, int *failure)
 {
+	last_open_failure = XP_TLS_OPEN_LOCAL;
 	xp_tls_t result = provider_server_open_inner(socket, chain_pem,
 	    chain_pem_length, private_key, config, failure);
 	if (result == NULL && config != NULL) {

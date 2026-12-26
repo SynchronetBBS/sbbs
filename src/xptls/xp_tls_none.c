@@ -21,6 +21,12 @@
 #include "xp_tls.h"
 #include "xp_tls_internal.h"
 
+enum xp_tls_open_failure
+xp_tls_last_open_failure(void)
+{
+	return XP_TLS_OPEN_LOCAL;
+}
+
 xp_tls_t
 xp_tls_client_open_config(SOCKET sock, const struct xp_tls_client_config *config)
 {

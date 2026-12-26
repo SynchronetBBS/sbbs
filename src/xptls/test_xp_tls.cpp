@@ -729,6 +729,7 @@ bool client_handshake_honors_timeout()
 	const auto elapsed = std::chrono::steady_clock::now() - start;
 	REQUIRE(client.value == nullptr);
 	REQUIRE(std::strstr(xp_tls_last_err(), "timed out") != nullptr);
+	REQUIRE(xp_tls_last_open_failure() == XP_TLS_OPEN_HANDSHAKE);
 	return elapsed >= std::chrono::milliseconds(75) && elapsed < std::chrono::seconds(5);
 }
 
@@ -776,6 +777,7 @@ bool close_during_handshake_is_bounded()
 	server_config.log_level = XP_TLS_LOG_DEBUG;
 	server = start_server(reset.server, nullptr, server_config);
 	REQUIRE(server.session == nullptr && server.status == XP_TLS_ERR_CLOSED);
+	REQUIRE(xp_tls_last_open_failure() == XP_TLS_OPEN_CLOSED);
 	REQUIRE(log.has(XP_TLS_LOG_DEBUG, XP_TLS_LOG_SOURCE_LIBRARY));
 
 	SocketPair idle;
@@ -783,6 +785,7 @@ bool close_during_handshake_is_bounded()
 	server_config.handshake_timeout_ms = 100;
 	server = start_server(idle.server, nullptr, server_config);
 	REQUIRE(server.session == nullptr && server.status == XP_TLS_TIMEOUT);
+	REQUIRE(xp_tls_last_open_failure() == XP_TLS_OPEN_HANDSHAKE);
 	REQUIRE(server.error.find("timed out") != std::string::npos);
 
 	SocketPair plain;
@@ -791,8 +794,16 @@ bool close_during_handshake_is_bounded()
 	REQUIRE(send(plain.client, http, sizeof(http) - 1, 0) == sizeof(http) - 1);
 	server = start_server(plain.server, nullptr, server_config);
 	REQUIRE(server.session == nullptr && server.status == XP_TLS_ERR);
-	if (std::strcmp(xp_crypto_provider_name(), "OpenSSL") == 0)
+	if (std::strcmp(xp_crypto_provider_name(), "OpenSSL") == 0) {
+		REQUIRE(xp_tls_last_open_failure() == XP_TLS_OPEN_HTTP_REQUEST);
 		REQUIRE(server.error.find("plain HTTP request on a TLS port") != std::string::npos);
+	}
+
+	/* No server identity or PSK lookup. Must replace the prior peer error. */
+	server_config.psk_lookup = nullptr;
+	server = start_server(INVALID_SOCKET, nullptr, server_config);
+	REQUIRE(server.session == nullptr && server.status == XP_TLS_ERR);
+	REQUIRE(xp_tls_last_open_failure() == XP_TLS_OPEN_LOCAL);
 	return true;
 }
 
@@ -932,6 +943,7 @@ bool client_certificate_session(enum xp_tls_client_auth auth_mode)
 	mismatched_config.client_identity = &mismatched_identity;
 	REQUIRE(xp_tls_client_open_config(INVALID_SOCKET, &mismatched_config) ==
 	        nullptr);
+	REQUIRE(xp_tls_last_open_failure() == XP_TLS_OPEN_LOCAL);
 	SocketPair stored_sockets;
 	REQUIRE(connected_sockets(stored_sockets));
 	ServerResult stored_server;

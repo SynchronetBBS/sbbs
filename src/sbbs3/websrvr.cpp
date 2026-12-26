@@ -7648,17 +7648,16 @@ void http_session_thread(void* arg)
 		config.handshake_timeout_ms = 30000;
 		xp_tls_server_credentials_t credentials = nullptr;
 		int status = sbbs_acquire_tls_credentials(&credentials, &scfg);
-		int handshake_status = XP_TLS_ERR;
 		if (status == XP_CRYPTO_OK)
-			tls.reset(xp_tls_server_open_ex(socket, credentials, &config, &handshake_status));
+			tls.reset(xp_tls_server_open(socket, credentials, &config));
 		xp_tls_server_credentials_release(credentials);
 		session.tls_sess = tls.get();
 		if (!session.tls_sess) {
 			if (status != XP_CRYPTO_OK)
-				lprintf(MAX(LOG_ERR, startup->tls_error_level), "%04d HTTPS [%s] TLS credentials: %s",
+				lprintf(LOG_ERR, "%04d HTTPS [%s] TLS credentials: %s",
 				    socket, session.host_ip, xp_crypto_status_string(status));
 			else
-				lprintf(handshake_status == XP_TLS_ERR_CLOSED ? LOG_DEBUG : MAX(LOG_WARNING, startup->tls_error_level),
+				lprintf(sbbs_tls_open_log_level(xp_tls_last_open_failure(), startup->tls_error_level),
 				    "%04d HTTPS [%s] %s", socket, session.host_ip, xp_tls_last_err());
 			close_session_no_rb(&session);
 			thread_down();
@@ -8486,8 +8485,10 @@ void web_server(void* arg)
 		if (startup->options & WEB_OPT_ALLOW_TLS) {
 			int status = sbbs_preload_tls_credentials(&scfg);
 			if (status != XP_CRYPTO_OK)
-				errprintf(LOG_CRIT, WHERE, "!Unable to load TLS credentials: %s", xp_crypto_status_string(status));
-			xpms_add_list(ws_set, PF_UNSPEC, SOCK_STREAM, 0, startup->tls_interfaces, startup->tls_port, "Secure Web Server", &terminate_server, open_socket, startup->seteuid, (void*)"TLS");
+				errprintf(LOG_ERR, WHERE, "!Unable to load TLS credentials: %s", xp_crypto_status_string(status));
+			if (!xpms_add_list(ws_set, PF_UNSPEC, SOCK_STREAM, 0, startup->tls_interfaces, startup->tls_port,
+			        "Secure Web Server", &terminate_server, open_socket, startup->seteuid, (void*)"TLS") && !terminate_server)
+				errprintf(LOG_CRIT, WHERE, "!Unable to start any HTTPS listener");
 		}
 
 		connect_rate_limiter->maxRequests = startup->max_connects_per_period;

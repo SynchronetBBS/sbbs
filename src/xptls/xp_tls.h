@@ -340,6 +340,17 @@ DLLEXPORT const char *xp_tls_errstr(xp_tls_t ctx);
  */
 DLLEXPORT const char *xp_tls_last_err(void);
 
+/* Thread-local detail after a failed client or server open. Providers that
+ * cannot identify a specific handshake failure report XP_TLS_OPEN_HANDSHAKE. */
+enum xp_tls_open_failure {
+	XP_TLS_OPEN_LOCAL,       /* configuration, credentials or setup */
+	XP_TLS_OPEN_HANDSHAKE,   /* negotiation failure or timeout */
+	XP_TLS_OPEN_CLOSED,
+	XP_TLS_OPEN_HTTP_REQUEST,
+	XP_TLS_OPEN_NO_KEY_SHARE
+};
+DLLEXPORT enum xp_tls_open_failure xp_tls_last_open_failure(void);
+
 #if defined(__cplusplus)
 }
 #endif

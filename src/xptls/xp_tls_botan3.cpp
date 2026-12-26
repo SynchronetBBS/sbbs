@@ -84,6 +84,13 @@
 /* ---------------------------------------------------------------- errors */
 
 static thread_local char last_err_buf[256];
+static thread_local xp_tls_open_failure last_open_failure;
+
+extern "C" enum xp_tls_open_failure
+xp_tls_last_open_failure(void)
+{
+	return last_open_failure;
+}
 
 extern "C" const char *
 xp_tls_last_err(void)
@@ -994,6 +1001,7 @@ client_open_inner(SOCKET sock, const struct xp_tls_client_config *config)
 	 * responses until the session is active. The handshake has one monotonic
 	 * deadline and never modifies timeout state on the caller-owned socket.
 	 */
+	last_open_failure = XP_TLS_OPEN_HANDSHAKE;
 	OperationDeadline deadline(config->handshake_timeout_ms > 0
 	    ? config->handshake_timeout_ms : 30000);
 	while (!ctx->channel->is_active()) {
@@ -1004,6 +1012,8 @@ client_open_inner(SOCKET sock, const struct xp_tls_client_config *config)
 			return nullptr;
 		}
 		if (rc < 0) {
+			if (rc == XP_TLS_ERR_CLOSED)
+				last_open_failure = XP_TLS_OPEN_CLOSED;
 			set_last_err("handshake flush: %s",
 			    rc == XP_TLS_ERR_CLOSED ? "peer closed" : ctx->err);
 			delete ctx;
@@ -1016,6 +1026,8 @@ client_open_inner(SOCKET sock, const struct xp_tls_client_config *config)
 			return nullptr;
 		}
 		if (rc < 0) {
+			if (rc == XP_TLS_ERR_CLOSED)
+				last_open_failure = XP_TLS_OPEN_CLOSED;
 			set_last_err("handshake recv: %s",
 			    rc == XP_TLS_ERR_CLOSED ? "peer closed" : ctx->err);
 			delete ctx;
@@ -1130,6 +1142,7 @@ extern "C" xp_tls_t
 xp_tls_client_open_config(SOCKET sock,
                           const struct xp_tls_client_config *config)
 {
+	last_open_failure = XP_TLS_OPEN_LOCAL;
 	xp_tls_t result = client_open_config_inner(sock, config);
 	if (result == nullptr && config != nullptr) {
 		const struct xp_tls_logger logger = {config->log_cb,
@@ -1219,6 +1232,7 @@ provider_server_open_inner(SOCKET socket, const void *chain_pem,
 			status = flush_pending(ctx, handshake_deadline);
 		if (status != XP_TLS_OK) {
 			*failure = status;
+			last_open_failure = status == XP_TLS_ERR_CLOSED ? XP_TLS_OPEN_CLOSED : XP_TLS_OPEN_HANDSHAKE;
 			if (status == XP_TLS_TIMEOUT)
 				set_last_err("TLS server handshake timed out");
 			else if (status == XP_TLS_ERR_CLOSED)
@@ -1238,6 +1252,7 @@ xp_tls_provider_server_open(SOCKET socket, const void *chain_pem,
 	size_t chain_pem_length, xp_key_t private_key,
 	const struct xp_tls_server_config *config, int *failure)
 {
+	last_open_failure = XP_TLS_OPEN_LOCAL;
 	xp_tls_t result = provider_server_open_inner(socket, chain_pem,
 	    chain_pem_length, private_key, config, failure);
 	if (result == nullptr && config != nullptr) {

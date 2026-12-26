@@ -21,6 +21,23 @@ DLLEXPORT int sbbs_refresh_tls_credentials(xp_tls_server_credentials_t *current,
  * or a writer is busy. A recycle or a new keyset stamp triggers an immediate reload. */
 DLLEXPORT int sbbs_acquire_tls_credentials(xp_tls_server_credentials_t *out, scfg_t *cfg);
 
+/* TLSErrorLevel limits peer-related messages. Local setup failures need
+ * operator attention regardless of the configured cap. */
+static inline int sbbs_tls_open_log_level(enum xp_tls_open_failure failure, int cap)
+{
+	switch (failure) {
+		case XP_TLS_OPEN_LOCAL:
+			return LOG_ERR;
+		case XP_TLS_OPEN_CLOSED:
+			return LOG_DEBUG;
+		case XP_TLS_OPEN_HTTP_REQUEST:
+		case XP_TLS_OPEN_NO_KEY_SHARE:
+			return MAX(LOG_INFO, cap);
+		default:
+			return MAX(LOG_WARNING, cap);
+	}
+}
+
 /* Attempt startup import/generation. Handshakes acquire their own reference. */
 static inline int sbbs_preload_tls_credentials(scfg_t *cfg)
 {

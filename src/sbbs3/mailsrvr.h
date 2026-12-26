@@ -67,7 +67,7 @@ typedef struct {
 	char pop3_sound[INI_MAX_VALUE_LEN];
 
 	/* Misc */
-	int tls_error_level;            /* Cap the severity of TLS error log messages */
+	int tls_error_level;            /* Cap severity for peer-related TLS errors */
 	bool notify_offline_users;
 	char archive_ars[INI_MAX_VALUE_LEN];
 

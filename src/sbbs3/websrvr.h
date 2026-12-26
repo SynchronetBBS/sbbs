@@ -66,7 +66,7 @@ typedef struct {
 	bool file_vpath_for_vhosts;
 
 	/* Misc */
-	int tls_error_level;            /* Cap the severity of TLS error log messages */
+	int tls_error_level;            /* Cap severity for peer-related TLS errors */
 	char default_cgi_content[128];
 	char default_auth_list[128];
 	uint outbuf_drain_timeout;

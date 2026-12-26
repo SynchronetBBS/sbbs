@@ -512,7 +512,7 @@ static xp_tls_server_credentials_t mail_credentials(SOCKET sock, const char *pro
 	xp_tls_server_credentials_t credentials = nullptr;
 	int status = sbbs_acquire_tls_credentials(&credentials, &scfg);
 	if (status != XP_CRYPTO_OK)
-		lprintf(MAX(LOG_ERR, startup->tls_error_level), "%04d %-5s TLS credentials: %s",
+		lprintf(LOG_ERR, "%04d %-5s TLS credentials: %s",
 		    sock, protocol, xp_crypto_status_string(status));
 	return credentials;
 }
@@ -533,10 +533,9 @@ static mail_tls_result accept_tls(SOCKET sock, const char *protocol, const char 
 	if (!ready || sockprintf(sock, protocol, nullptr, "%s", ready)) {
 		int nodelay = 1;
 		setsockopt(sock, IPPROTO_TCP, TCP_NODELAY, (char*)&nodelay, sizeof(nodelay));
-		int status;
-		*session = xp_tls_server_open_ex(sock, credentials, &config, &status);
+		*session = xp_tls_server_open(sock, credentials, &config);
 		if (!*session)
-			lprintf(status == XP_TLS_ERR_CLOSED ? LOG_DEBUG : MAX(LOG_WARNING, startup->tls_error_level),
+			lprintf(sbbs_tls_open_log_level(xp_tls_last_open_failure(), startup->tls_error_level),
 			    "%04d %-5s [%s] %s", sock, protocol, host_ip, xp_tls_last_err());
 	}
 	xp_tls_server_credentials_release(credentials);
@@ -6267,7 +6266,8 @@ static SOCKET sendmail_negotiate(xp_tls_t *session, smb_t *smb, smbmsg_t *msg, c
 					*session = xp_tls_client_open_config(sock, &config);
 					xp_tls_server_credentials_release(credentials);
 					if (!*session) {
-						lprintf(MAX(LOG_WARNING, startup->tls_error_level), "%04d %s [%s] %s", sock, prot, server, xp_tls_last_err());
+						lprintf(sbbs_tls_open_log_level(xp_tls_last_open_failure(), startup->tls_error_level),
+						    "%04d %s [%s] %s", sock, prot, server, xp_tls_last_err());
 						continue;
 					}
 					sockprintf(sock, prot, *session, "EHLO %s", server_host_name());

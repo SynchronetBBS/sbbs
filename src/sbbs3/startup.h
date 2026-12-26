@@ -103,7 +103,7 @@ typedef struct {
 	struct in6_addr outgoing6; /* not yet used */
 	str_list_t interfaces;
 	int log_level;
-	int tls_error_level;            /* Cap the severity of TLS error log messages */
+	int tls_error_level;            /* Cap severity for peer-related TLS errors */
 	js_startup_t js;
 	uint bind_retry_count;          /* Number of times to retry bind() calls */
 	uint bind_retry_delay;          /* Time to wait between each bind() retry */

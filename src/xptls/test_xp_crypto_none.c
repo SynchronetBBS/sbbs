@@ -63,7 +63,9 @@ int main(void)
 		.log_level = XP_TLS_LOG_ERROR,
 	};
 	if (xp_tls_client_open_config(INVALID_SOCKET, &client) != NULL
+	    || xp_tls_last_open_failure() != XP_TLS_OPEN_LOCAL
 	    || xp_tls_server_open(INVALID_SOCKET, NULL, &server) != NULL
+	    || xp_tls_last_open_failure() != XP_TLS_OPEN_LOCAL
 	    || strstr(xp_tls_last_err(), "disabled") == NULL
 	    || tls_log_count != 2)
 		return 1;

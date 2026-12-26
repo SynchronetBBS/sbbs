@@ -622,7 +622,7 @@ object PropertiesDlg: TPropertiesDlg
         Height = 23
         Style = csDropDownList
         ItemHeight = 15
-        Hint = 'Most severe level at which TLS errors are logged'
+        Hint = 'Most severe level for peer-related TLS errors. Local setup errors are unaffected.'
         ParentShowHint = False
         ShowHint = True
         TabOrder = 1

@@ -40,6 +40,13 @@ static int fingerprint(xp_tls_server_credentials_t credentials, unsigned char ha
 
 int main(int argc, char **argv)
 {
+	for (int cap = LOG_EMERG; cap <= LOG_DEBUG; cap++) {
+		CHECK(sbbs_tls_open_log_level(XP_TLS_OPEN_LOCAL, cap) == LOG_ERR);
+		CHECK(sbbs_tls_open_log_level(XP_TLS_OPEN_CLOSED, cap) == LOG_DEBUG);
+		CHECK(sbbs_tls_open_log_level(XP_TLS_OPEN_HTTP_REQUEST, cap) == MAX(LOG_INFO, cap));
+		CHECK(sbbs_tls_open_log_level(XP_TLS_OPEN_NO_KEY_SHARE, cap) == MAX(LOG_INFO, cap));
+		CHECK(sbbs_tls_open_log_level(XP_TLS_OPEN_HANDSHAKE, cap) == MAX(LOG_WARNING, cap));
+	}
 	CHECK(argc == 3);
 	FILE *fixture = fopen(argv[2], "rb");
 	CHECK(fixture != NULL && chdir(argv[1]) == 0);
