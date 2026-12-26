@@ -82,6 +82,16 @@ format_ssl_err(char *buf, size_t bufsz, const char *op)
 		return;
 	}
 	const char *reason = ERR_reason_error_string(e);
+	if (ERR_GET_LIB(e) == ERR_LIB_SSL) {
+		switch (ERR_GET_REASON(e)) {
+			case SSL_R_HTTP_REQUEST:
+				reason = "plain HTTP request on a TLS port";
+				break;
+			case SSL_R_NO_SUITABLE_KEY_SHARE:
+				reason = "no suitable key share (client and server could not agree on a TLS 1.3 key exchange)";
+				break;
+		}
+	}
 	if (reason == NULL) {
 		ERR_error_string_n(e, oerr, sizeof(oerr));
 		reason = oerr;

@@ -746,7 +746,7 @@ static int sess_sendbuf(http_session_t *session, const char *buf, size_t len, vo
 				case XP_TLS_OK:         reason = "no progress"; break;
 				default:                reason = xp_tls_last_err(); break;
 			}
-			lprintf(status == XP_TLS_ERR_CLOSED ? LOG_DEBUG : LOG_WARNING,
+			lprintf(status == XP_TLS_ERR_CLOSED ? LOG_DEBUG : MAX(LOG_WARNING, startup->tls_error_level),
 			    "%04d HTTPS [%s] TLS send failed: %s", session->socket, session->host_ip, reason);
 		}
 		return (int)sent;
@@ -7654,8 +7654,12 @@ void http_session_thread(void* arg)
 		xp_tls_server_credentials_release(credentials);
 		session.tls_sess = tls.get();
 		if (!session.tls_sess) {
-			lprintf(handshake_status == XP_TLS_ERR_CLOSED ? LOG_DEBUG : startup->tls_error_level, "%04d HTTPS [%s] TLS handshake failed: %s",
-			    socket, session.host_ip, status == XP_CRYPTO_OK ? xp_tls_last_err() : xp_crypto_status_string(status));
+			if (status != XP_CRYPTO_OK)
+				lprintf(MAX(LOG_ERR, startup->tls_error_level), "%04d HTTPS [%s] TLS credentials: %s",
+				    socket, session.host_ip, xp_crypto_status_string(status));
+			else
+				lprintf(handshake_status == XP_TLS_ERR_CLOSED ? LOG_DEBUG : MAX(LOG_WARNING, startup->tls_error_level),
+				    "%04d HTTPS [%s] %s", socket, session.host_ip, xp_tls_last_err());
 			close_session_no_rb(&session);
 			thread_down();
 			return;

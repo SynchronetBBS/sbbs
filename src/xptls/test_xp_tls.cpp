@@ -791,6 +791,8 @@ bool close_during_handshake_is_bounded()
 	REQUIRE(send(plain.client, http, sizeof(http) - 1, 0) == sizeof(http) - 1);
 	server = start_server(plain.server, nullptr, server_config);
 	REQUIRE(server.session == nullptr && server.status == XP_TLS_ERR);
+	if (std::strcmp(xp_crypto_provider_name(), "OpenSSL") == 0)
+		REQUIRE(server.error.find("plain HTTP request on a TLS port") != std::string::npos);
 	return true;
 }
 
