@@ -845,8 +845,11 @@ endif()
 # The groups of targets of the GNU make build
 add_custom_target(dlls DEPENDS sbbs ${SBBS_SERVERS})
 add_custom_target(console DEPENDS sbbscon jsexec)
-add_custom_target(standalone-utils DEPENDS ${SBBS_UTILS} sexyz echocfg)
-add_custom_target(utils DEPENDS standalone-utils slog)
+# Those of utils that build without SpiderMonkey
+set(STANDALONE_UTILS ${SBBS_UTILS} sexyz echocfg)
+list(REMOVE_ITEM STANDALONE_UTILS upgrade_to_v319 upgrade_to_v320)
+add_custom_target(standalone-utils DEPENDS ${STANDALONE_UTILS})
+add_custom_target(utils DEPENDS ${SBBS_UTILS} sexyz echocfg slog)
 
 if(WIN32)
 	set(SBBS_RUNTIME_DLLS
