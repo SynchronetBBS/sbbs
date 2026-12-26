@@ -263,6 +263,9 @@
   `exec/<os>-<arch>/` instead. With `UNIXSTUB=1`, they put every program
   there, behind a link to `unixstub.sh`; that's needed only once, since a
   program new to the exec directory then gets a link too
+- `make` in `src/sbbs3` (*nix) now builds with CMake (3.22 or later), with
+  the same targets, options and output directories as before; `NO_CMAKE=1`
+  builds with the makefiles' own rules instead (issue #1576)
 
 ## Servers
 

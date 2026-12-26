@@ -56,8 +56,9 @@ spec:
     # by `uname`, which a cross-build does not have.
     build_more_doors:
       default: 'no'
-    # The CMake build of src/sbbs3, tested alongside the gmake one until it can
-    # replace it.  Platforms opt in as each is confirmed.
+    # The default build of src/sbbs3, where gmake runs CMake.  The jobs that
+    # build it from prebuilt libraries use the makefiles' own rules (NO_CMAKE=1).
+    # Platforms opt in as each is confirmed.
     build_sbbs_cmake:
       default: 'no'
     # qtmonitor needs a recent Qt 6 development stack.  Most of the shell
@@ -503,7 +504,7 @@ spec:
     - touch umonitor/xpdev-mt
     - touch umonitor/smblib
     - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
-    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS jsdoor
+    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS NO_CMAKE=1 jsdoor
     - mkdir -p "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}"
     - cd ../..
     - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/jsdoor.tgz" src/sbbs3/*.exe.release/jsdoor
@@ -570,7 +571,7 @@ spec:
     - touch umonitor/xpdev-mt
     - touch umonitor/smblib
     - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
-    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS GIT=NO all
+    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS NO_CMAKE=1 GIT=NO all
     - mkdir -p "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}"
     - cd ../..
     - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/sbbs-build${EXTRA_FILENAME}.tgz" src/sbbs3/*.exe.release* src/sbbs3/*.obj.release*/*.o* src/sbbs3/*.lib.release/* src/sbbs3/*/*.exe.release/* src/sbbs3/suppressions.vg
@@ -606,8 +607,8 @@ spec:
     - export SBBSEXEC="$(pwd)/ci-test/exec"
     - cd src/sbbs3
     - touch js botan
-    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS USE_CMAKE=1 -j "$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)" all jsdoor
-    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS USE_CMAKE=1 install
+    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS -j "$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)" all jsdoor
+    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS install
     - cd ../../ci-test
     - SBBSCTRL=./ctrl exec/jsexec -U -S -f exec/tests/test.js
   needs:
@@ -629,7 +630,7 @@ spec:
     - tar -xzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/botan.tgz"
     - cd src/sbbs3
     - touch js botan
-    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS USE_CMAKE=1 -j "$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)" standalone-utils scfg uedit umonitor
+    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS -j "$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)" standalone-utils scfg uedit umonitor
   needs:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [botan]"
   rules:
@@ -860,7 +861,7 @@ spec:
     - touch uifc
     - touch uifc-mt
     - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
-    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS GIT=NO standalone-utils
+    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS NO_CMAKE=1 GIT=NO standalone-utils
     - mkdir -p "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}"
     - cd ../..
     - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/utils.tgz" src/sbbs3/*.exe.release* src/sbbs3/*.obj.release*/*.o*

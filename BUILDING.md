@@ -32,7 +32,7 @@ Synchronet includes some external programs (primarily, BBS door games) - the bui
 - src/doors/*
 
 ## Cruft
-Ignore the CMake and CodeBlocks related build files: they're not currently used or supported.
+Ignore the CodeBlocks related build files: they're not currently used or supported.
 
 ## Target-specific Build Instructions
 <details><summary>UNIX</summary>
@@ -40,6 +40,7 @@ Ignore the CMake and CodeBlocks related build files: they're not currently used 
 ### Prerequisites
 Building for UNIX-like operating systems (including macOS), requires:
 - GNU make
+- CMake 3.22 or later
 - GNU C/C++ Compiler or Clang C/C++ Compiler
 - libarchive library and headers
 - ncurses library and headers
@@ -66,6 +67,8 @@ The `install/install-sbbs.mk` file is normally used to both build and install Sy
 If you to build without installing or want to rebuild (e.g. after pulling upstream changes), then running `make` in the `src/sbbs3` directory is usually sufficient:
 
 `$ make -C path/to/src/sbbs3`
+
+This runs CMake with the options and output directories of the makefiles; there's no need to run `cmake` yourself. To build with the makefiles' own rules instead, add `NO_CMAKE=1` to the command-line (or to `localdefs.mk`, below).
 
 The `src/sbbs3/GNUmakefile` is a parent Makefile that, by default, also builds projects in sub-directories of `src/sbbs3`:
 - `scfg/`

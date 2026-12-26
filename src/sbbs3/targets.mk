@@ -4,6 +4,15 @@
 
 # LIBODIR, EXEODIR, LIBFILE, EXEFILE, and DELETE must be pre-defined
 
+# CMakeLists.txt is used (see cmake.mk) unless NO_CMAKE is set, or an option
+# that only the rules here and in GNUmakefile support
+NO_CMAKE_OPTIONS := NO_CMAKE bcc win BUILD_DEPENDS BUILD_JSDOCS FAT MACOS_PORTABLE STATIC
+ifeq ($(strip $(foreach v,$(NO_CMAKE_OPTIONS),$($(v)))),)
+ override USE_CMAKE := 1
+else
+ override USE_CMAKE :=
+endif
+
 SBBS		= $(LIBODIR)/$(SHLIBPREFIX)sbbs$(SOFILE)
 FTPSRVR		= $(LIBODIR)/$(SHLIBPREFIX)ftpsrvr$(SOFILE)
 WEBSRVR		= $(LIBODIR)/$(SHLIBPREFIX)websrvr$(SOFILE)
@@ -116,7 +125,7 @@ uedit umonitor:
 endif
 
 .PHONY: gtkmonitor gtkuseredit gtkuserlist gtkchat
-gtkmonitor gtkuseredit gtkuserlist: | $(SBBS)
+gtkmonitor gtkuseredit gtkuserlist: | $(SBBS) $(GTK_DEPS)
 	$(MAKE) -C $@ $(addprefix -o ,$(GTK_DEPS))
 
 gtkchat: | text.h $(JS_DEPS) $(GTK_DEPS) encode hash
