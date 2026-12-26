@@ -1,5 +1,6 @@
 SRC_ROOT	?= ../..
 include ${SRC_ROOT}/build/Common.gmake
+ifndef USE_CMAKE # Otherwise, see ../program.mk
 include ../xptls.mk
 
 # Builds no libraries, so its LIBODIR never exists
@@ -35,3 +36,5 @@ scfgindex.h: $(INDEX_SOURCES) gen_option_index.py
 
 $(MTOBJODIR)/scfgsrch$(OFILE): scfgindex.h
 endif
+
+endif # !USE_CMAKE

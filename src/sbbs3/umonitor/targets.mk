@@ -1,3 +1,8 @@
+include ../use_cmake.mk
+ifdef USE_CMAKE
+include ../program.mk
+else
+
 UMONITOR	=	$(EXEODIR)$(DIRSEP)umonitor$(EXEFILE)
 
 all: ciolib-mt uifc-mt xpdev-mt smblib $(MTOBJODIR) $(EXEODIR) $(UMONITOR)
@@ -13,3 +18,5 @@ symlinks: all
 endif
 
 $(UMONITOR):	$(CIOLIB-MT) $(UIFCLIB-MT) $(XPDEV-MT_LIB) $(SMBLIB) | $(EXEODIR)
+
+endif # !USE_CMAKE

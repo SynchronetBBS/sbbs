@@ -23,7 +23,7 @@ include xptls.mk
 # SCFG links the same archive as libsbbs. Finish it before the recursive
 # make so parallel builds never run CMake twice in the same build directory.
 scfg: | $(BUILD_INFO_OBJ) $(XPTLS_LIB)
-	$(MAKE) -C scfg $(addprefix -o ,$(UI_DEPS)) \
+	$(MAKE) -C scfg NO_CMAKE=1 $(addprefix -o ,$(UI_DEPS)) \
 		BUILD_INFO_OBJ="$(abspath $(BUILD_INFO_OBJ))" PARENT_XPTLS_LIB="$(abspath $(XPTLS_LIB))"
 
 # Scope optional flags to their consumers so unrelated commands stay stable.
