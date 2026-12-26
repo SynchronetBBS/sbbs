@@ -56,11 +56,6 @@ spec:
     # by `uname`, which a cross-build does not have.
     build_more_doors:
       default: 'no'
-    # The default build of src/sbbs3, where gmake runs CMake.  The jobs that
-    # build it from prebuilt libraries use the makefiles' own rules (NO_CMAKE=1).
-    # Platforms opt in as each is confirmed.
-    build_sbbs_cmake:
-      default: 'no'
     # qtmonitor needs a recent Qt 6 development stack.  Most of the shell
     # runners do not provide one, so platforms opt in individually.  Native
     # macOS builds use vcpkg; other opted-in Unix builds use system packages.
@@ -464,165 +459,39 @@ spec:
       when: never
     - !reference [.rules, rules]
 
-"$[[ inputs.os ]]-$[[ inputs.platform ]] [jsdoor]":
-  extends:
-    - .$[[ inputs.os ]]-build
-  script:
-    - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
-    - tar -xvmzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/spidermonkey.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/xpdev.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/encode.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/hash.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/sbbs${EXTRA_FILENAME}-build.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/smblib.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/ciolib.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/uifc.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/gitinfo.tgz"
-    - cd src/sbbs3
-    - touch depend
-    - touch xpdev
-    - touch xpdev-mt
-    - touch smblib
-    - touch uifc
-    - touch uifc-mt
-    - touch ciolib-mt
-    - touch encode
-    - touch hash
-    - touch smblib
-    - touch scfg/xpdev-mt
-    - touch scfg/uifc-mt
-    - touch scfg/ciolib-mt
-    - touch scfg/smblib
-    - touch scfg/encode
-    - touch scfg/hash
-    - touch uedit/smblib
-    - touch uedit/uifc-mt
-    - touch uedit/ciolib-mt
-    - touch uedit/xpdev-mt
-    - touch umonitor/ciolib-mt
-    - touch umonitor/uifc-mt
-    - touch umonitor/xpdev-mt
-    - touch umonitor/smblib
-    - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
-    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS NO_CMAKE=1 jsdoor
-    - mkdir -p "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}"
-    - cd ../..
-    - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/jsdoor.tgz" src/sbbs3/*.exe.release/jsdoor
-  artifacts:
-    expire_in: 30 mins
-    name: "jsdoor-$[[ inputs.os ]]-$[[ inputs.platform ]]"
-    paths:
-      - "src/sbbs3/*.exe.release/jsdoor"
-  needs:
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [spidermonkey]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [xpdev]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [encode]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [hash]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [sbbs-build]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [smblib]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [ciolib]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [uifc]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [gitinfo]"
-  rules:
-    - if: '"$[[ inputs.has_javascript ]]" == "no"'
-      when: never
-    - if: '"$[[ inputs.cross_platform ]]" == "yes"'
-      when: never
-    - !reference [.rules, rules]
-
+# Everything in src/sbbs3, except for the GTK programs, SpiderMonkey and Botan
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [sbbs-build]":
-  extends:
-    - .$[[ inputs.os ]]-build
-  script:
-    - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
-    - tar -xvmzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/spidermonkey.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/xpdev.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/encode.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/hash.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/sftp.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/smblib.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/ciolib.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/uifc.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/gitinfo.tgz"
-    - cd src/sbbs3
-    - touch depend
-    - touch xpdev
-    - touch xpdev-mt
-    - touch smblib
-    - touch uifc
-    - touch uifc-mt
-    - touch ciolib-mt
-    - touch encode
-    - touch hash
-    - touch smblib
-    - touch sftp-mt
-    - touch scfg/xpdev-mt
-    - touch scfg/uifc-mt
-    - touch scfg/ciolib-mt
-    - touch scfg/smblib
-    - touch scfg/encode
-    - touch scfg/hash
-    - touch uedit/smblib
-    - touch uedit/uifc-mt
-    - touch uedit/ciolib-mt
-    - touch uedit/xpdev-mt
-    - touch umonitor/ciolib-mt
-    - touch umonitor/uifc-mt
-    - touch umonitor/xpdev-mt
-    - touch umonitor/smblib
-    - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
-    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS NO_CMAKE=1 GIT=NO all
-    - mkdir -p "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}"
-    - cd ../..
-    - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/sbbs-build${EXTRA_FILENAME}.tgz" src/sbbs3/*.exe.release* src/sbbs3/*.obj.release*/*.o* src/sbbs3/*.lib.release/* src/sbbs3/*/*.exe.release/* src/sbbs3/suppressions.vg
-    - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/ctrl_exec${EXTRA_FILENAME}.tgz" ctrl exec webmail
-  needs:
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [spidermonkey]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [xpdev]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [encode]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [hash]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [sftp]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [smblib]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [ciolib]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [uifc]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [gitinfo]"
-  rules:
-    - if: '"$[[ inputs.has_javascript ]]" == "no"'
-      when: never
-    - if: '"$[[ inputs.cross_platform ]]" == "yes"'
-      when: never
-    - !reference [.rules, rules]
-
-# Builds and installs everything in src/sbbs3 with CMake, run by gmake, except
-# for SpiderMonkey and Botan. Then runs the test suite from that installation.
-"$[[ inputs.os ]]-$[[ inputs.platform ]] [sbbs-cmake]":
   extends:
     - .$[[ inputs.os ]]-build
   script:
     - tar -xzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/spidermonkey.tgz"
     - tar -xzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/botan.tgz"
-    - rm -rf ci-test
-    - mkdir ci-test
-    - cp -R ctrl exec webmail ci-test/
-    - export SBBSEXEC="$(pwd)/ci-test/exec"
     - cd src/sbbs3
     - touch js botan
-    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS -j "$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)" all jsdoor
-    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS install
-    - cd ../../ci-test
-    - SBBSCTRL=./ctrl exec/jsexec -U -S -f exec/tests/test.js
+    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS -j "$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)" all
+    # An installed program has to find the installed libraries
+    - rm -rf ../../ci-test
+    - mkdir ../../ci-test
+    - SBBSEXEC="$(cd ../../ci-test && pwd)" $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS install
+    - ../../ci-test/jsexec -C -c../../ctrl -r 'exit(0)'
+    - cd ../..
+    - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/sbbs-build${EXTRA_FILENAME}.tgz" src/sbbs3/*.exe.release src/sbbs3/*.lib.release src/sbbs3/*/*.exe.release src/sbbs3/suppressions.vg
+    - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/ctrl_exec${EXTRA_FILENAME}.tgz" ctrl exec webmail
+    - cd src/sbbs3
+    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS -j "$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)" jsdoor
+    - cd ../..
+    - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/jsdoor${EXTRA_FILENAME}.tgz" src/sbbs3/*.exe.release/jsdoor
   needs:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [spidermonkey]"
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [botan]"
   rules:
-    - if: '"$[[ inputs.build_sbbs_cmake ]]" == "no"'
-      when: never
     - if: '"$[[ inputs.has_javascript ]]" == "no"'
+      when: never
+    - if: '"$[[ inputs.cross_platform ]]" == "yes"'
       when: never
     - !reference [.rules, rules]
 
-# The same, for a platform without SpiderMonkey: only the programs that don't
-# use it, and no test suite, since jsexec runs that.
+# The same, for a platform without SpiderMonkey: the programs that don't use it
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [utils-cmake]":
   extends:
     - .$[[ inputs.os ]]-build
@@ -634,7 +503,7 @@ spec:
   needs:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [botan]"
   rules:
-    - if: '"$[[ inputs.build_sbbs_cmake ]]" == "no"'
+    - if: '"$[[ inputs.cross_platform ]]" == "yes"'
       when: never
     - if: '"$[[ inputs.has_javascript ]]" == "yes"'
       when: never
@@ -675,6 +544,10 @@ spec:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [uifc]"
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [xpdev]"
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [gitinfo]"
+  rules:
+    - if: '"$[[ inputs.cross_platform ]]" == "no"'
+      when: never
+    - !reference [.rules, rules]
 
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [sexpots]":
   extends:
@@ -800,6 +673,8 @@ spec:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [xpdev]"
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [gitinfo]"
   rules:
+    - if: '"$[[ inputs.cross_platform ]]" == "no"'
+      when: never
     - if: '"$[[ inputs.has_curses ]]" == "no"'
       when: never
     - !reference [.rules, rules]
@@ -837,6 +712,10 @@ spec:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [smblib]"
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [uifc]"
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [xpdev]"
+  rules:
+    - if: '"$[[ inputs.cross_platform ]]" == "no"'
+      when: never
+    - !reference [.rules, rules]
 
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [utils]":
   extends:
@@ -873,6 +752,10 @@ spec:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [smblib]"
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [uifc]"
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [xpdev]"
+  rules:
+    - if: '"$[[ inputs.cross_platform ]]" == "no"'
+      when: never
+    - !reference [.rules, rules]
 
 #############
 # Libraries #
@@ -934,6 +817,10 @@ spec:
     - mkdir -p "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}"
     - cd ../..
     - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/gitinfo.tgz" src/sbbs3/git_*.h
+  rules:
+    - if: '"$[[ inputs.cross_platform ]]" == "no"'
+      when: never
+    - !reference [.rules, rules]
 
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [hash]":
   extends:
@@ -1767,13 +1654,12 @@ spec:
     - rm -rf ci-test
     - mkdir ci-test
     - cd ci-test
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/jsdoor.tgz"
+    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/jsdoor${EXTRA_FILENAME}.tgz"
     - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/ctrl_exec${EXTRA_FILENAME}.tgz"
     - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
     - "SBBSCTRL=./ctrl src/sbbs3/*.exe.release/jsdoor -S -f exec/tests/test.js"
   needs:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [sbbs-build]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [jsdoor]"
       artifacts: false
   rules:
     - if: '"$[[ inputs.cross_platform ]]" == "yes"'
