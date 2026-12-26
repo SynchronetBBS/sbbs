@@ -196,6 +196,9 @@ check("queued: this directory's", queue["a.zip"], true);
 check("queued: another directory's", queue["b.txt"], undefined);
 check("queued: no directory", queue["c.txt"], undefined);
 check("queued: none", listfiles_queued(null, "main"), {});
+check("any queued: one of them", listfiles_any_queued([{ name: "new.zip" }, { name: "A.zip" }], queue), true);
+check("any queued: only another directory's", listfiles_any_queued([{ name: "b.txt" }], queue), false);
+check("any queued: no files", listfiles_any_queued([], queue), false);
 
 check("strip colors: Ctrl-A codes removed", listfiles_strip_colors("\x01h\x01wab\x01nc"), "abc");
 check("strip colors: CP437 control-range characters kept", listfiles_strip_colors("\x01ha\x19\xfbb"), "a\x19\xfbb");

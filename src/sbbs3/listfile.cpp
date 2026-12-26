@@ -548,6 +548,17 @@ mouse_list(sbbs_t *sbbs, uint *row, const int total, char *str)
 }
 
 /****************************************************************************/
+/* Is file 'f' (from its own directory) in the user's batch download queue?	*/
+/****************************************************************************/
+static bool in_download_queue(sbbs_t* sbbs, const file_t* f)
+{
+	str_list_t ini = batch_list_read(&sbbs->cfg, sbbs->useron.number, XFER_BATCH_DOWNLOAD);
+	bool       result = iniSectionExists(ini, f->name) && batch_file_dir(&sbbs->cfg, ini, f->name) == f->dir;
+	iniFreeStringList(ini);
+	return result;
+}
+
+/****************************************************************************/
 /* Batch flagging prompt for download, extended info, and archive viewing	*/
 /* Returns -1 if 'Q' or Ctrl-C, 0 if skip, 1 if [Enter], 2 otherwise        */
 /* or 3, backwards. 														*/
@@ -605,9 +616,10 @@ int sbbs_t::batchflagprompt(smb_t* smb, file_t** bf, uint* row, const int total
 				return 2;
 			}
 			if (total == 1) {
-				addtobatdl(bf[0]);
+				bool queued = addtobatdl(bf[0]) || in_download_queue(this, bf[0]);
 				if (ch == 'D') {
-					start_batch_download();
+					if (queued)
+						start_batch_download();
 					if (term->lncntr)
 						pause();
 				}
@@ -622,11 +634,8 @@ int sbbs_t::batchflagprompt(smb_t* smb, file_t** bf, uint* row, const int total
 				strupr(str);
 				term->newline();
 				reset_pause();
+				bool queued = false;    /* any of the chosen files */
 				for (c = 0; c < d; c++) {
-					if (batdn_total() >= cfg.max_batdn) {
-						bprintf(text[BatchDlQueueIsFull], str + c);
-						break;
-					}
 					if (str[c] == '*' || strchr(str + c, '.')) {     /* filename or spec given */
 //						f.dir=dirnum;
 						p = strchr(str + c, ' ');
@@ -635,23 +644,35 @@ int sbbs_t::batchflagprompt(smb_t* smb, file_t** bf, uint* row, const int total
 						if (p)
 							*p = 0;
 						for (i = 0; i < total; i++) {
-							if (batdn_total() >= cfg.max_batdn) {
+							if (!filematch(bf[i]->name, str + c))
+								continue;
+							if (in_download_queue(this, bf[i]))
+								queued = true;
+							else if (batdn_total() >= cfg.max_batdn) {
 								bprintf(text[BatchDlQueueIsFull], str + c);
 								break;
 							}
-							if (filematch(bf[i]->name, str + c)) {
-								addtobatdl(bf[i]);
-							}
+							if (addtobatdl(bf[i]))
+								queued = true;
 						}
 					}
 					if (strchr(str + c, '.'))
 						c += strlen(str + c);
 					else if (str[c] < 'A' + (char)total && str[c] >= 'A') {
-						addtobatdl(bf[str[c] - 'A']);
+						file_t* f = bf[str[c] - 'A'];
+						if (in_download_queue(this, f))
+							queued = true;
+						else if (batdn_total() >= cfg.max_batdn) {
+							bprintf(text[BatchDlQueueIsFull], str + c);
+							break;
+						}
+						if (addtobatdl(f))
+							queued = true;
 					}
 				}
 				if (ch == 'D') {
-					start_batch_download();
+					if (queued)
+						start_batch_download();
 					if (term->lncntr)
 						pause();
 				}

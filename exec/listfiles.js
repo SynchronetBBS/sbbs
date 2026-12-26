@@ -559,8 +559,11 @@ Listing.prototype.command = function (ch, choose)
 				if (!bbs.batch_add_file(code, files[i].name))
 					this.report_vanished(files[i]);
 			}
-			if (ch === "D")
-				bbs.batch_download();
+			if (ch === "D") {	// (not just what was queued before, if none of these files are)
+				this.load_queue();
+				if (listfiles_any_queued(files, this.queued))
+					bbs.batch_download();
+			}
 			if (console.line_counter)	// (what was added, or why not, before the redraw)
 				console.pause();
 			console.newline();

@@ -160,6 +160,13 @@ function listfiles_queued(entries, code)
 	return result;
 }
 
+// Whether any of 'files' (each with a "name") is in the batch download queue:
+// 'queued' as listfiles_queued() returns it
+function listfiles_any_queued(files, queued)
+{
+	return files.some(function (f) { return queued[f.name.toLowerCase()] === true; });
+}
+
 // Merge option objects, later ones overriding earlier ones (null or
 // undefined arguments are skipped)
 function listfiles_options(defaults, base, lib_section, dir_section)

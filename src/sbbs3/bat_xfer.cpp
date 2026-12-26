@@ -72,6 +72,14 @@ bool sbbs_t::batch_upload()
 }
 
 /****************************************************************************/
+/* Credits the current user must have to download file 'f' (0 when free)    */
+/****************************************************************************/
+static uint64_t download_cost(sbbs_t* sbbs, const file_t* f)
+{
+	return download_is_free(&sbbs->cfg, f->dir, &sbbs->useron, &sbbs->client) ? 0 : f->cost;
+}
+
+/****************************************************************************/
 /* Download files from batch queue                                          */
 /****************************************************************************/
 bool sbbs_t::start_batch_download()
@@ -117,7 +125,7 @@ bool sbbs_t::start_batch_download()
 				bputs(text[reason]);
 				batch_file_remove(&cfg, useron.number, XFER_BATCH_DOWNLOAD, filename);
 			}
-			else if (f.cost > user_available_credits(&useron))
+			else if (download_cost(this, &f) > user_available_credits(&useron))
 				bprintf(text[YouOnlyHaveNCredits]
 				        , u64toac(user_available_credits(&useron), tmp));
 			else if (!(cfg.dir[f.dir]->misc & DIR_TFREE) && gettimetodl(&cfg, &f, cur_cps) > timeleft
@@ -151,7 +159,7 @@ bool sbbs_t::start_batch_download()
 			bputs(text[reason]);
 			batch_file_remove(&cfg, useron.number, XFER_BATCH_DOWNLOAD, filename);
 		} else
-			totalcdt += f.cost;
+			totalcdt += download_cost(this, &f);
 		smb_freefilemem(&f);
 	}
 	bputs(text[Scanned]);
@@ -332,7 +340,7 @@ bool sbbs_t::create_batchdn_lst(bool native)
 			bprintf(text[FileDoesNotExist], path);
 			batch_file_remove(&cfg, useron.number, XFER_BATCH_DOWNLOAD, filename);
 		}
-		else if (totalcdt + f.cost > user_available_credits(&useron)) {
+		else if (totalcdt + download_cost(this, &f) > user_available_credits(&useron)) {
 			char tmp[128];
 			bprintf(text[YouOnlyHaveNCredits]
 			        , u64toac(user_available_credits(&useron), tmp));
@@ -347,7 +355,7 @@ bool sbbs_t::create_batchdn_lst(bool native)
 			}
 #endif
 			fprintf(fp, "%s\r\n", path);
-			totalcdt += f.cost;
+			totalcdt += download_cost(this, &f);
 			result = true;
 		}
 		smb_freefilemem(&f);
@@ -626,7 +634,7 @@ bool sbbs_t::addtobatdl(file_t* f)
 			file_t      bf = {{}};
 			if (!batch_file_load(&cfg, ini, filename, &bf))
 				continue;
-			totalcost += bf.cost;
+			totalcost += download_cost(this, &bf);
 			totalsize += getfilesize(&cfg, &bf);
 			if (!(cfg.dir[bf.dir]->misc & DIR_TFREE) && cur_cps)
 				totaltime += bf.size / (ulong)cur_cps;
@@ -634,8 +642,7 @@ bool sbbs_t::addtobatdl(file_t* f)
 		}
 		if (cfg.dir[f->dir]->misc & DIR_FREE)
 			f->cost = 0L;
-		if (!download_is_free(&cfg, f->dir, &useron, &client))
-			totalcost += f->cost;
+		totalcost += download_cost(this, f);
 		if (totalcost > user_available_credits(&useron)) {
 			bprintf(text[CantAddToQueue], f->name);
 			bprintf(text[YouOnlyHaveNCredits], u64toac(user_available_credits(&useron), tmp));
@@ -701,8 +708,7 @@ int64_t sbbs_t::batdn_cost(void)
 		file_t      f{};
 		if (!batch_file_load(&cfg, ini, filename, &f))
 			continue;
-		if (!download_is_free(&cfg, f.dir, &useron, &client))
-			total += f.cost;
+		total += download_cost(this, &f);
 	}
 	iniFreeStringList(filenames);
 	iniFreeStringList(ini);

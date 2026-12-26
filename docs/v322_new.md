@@ -819,6 +819,13 @@
 - Fix: deleting a message from the Read prompt showed just "Deleted"
   instead of the flashing red notice; it now shows "Message Deleted" (new
   `MsgDeleted` text string), as does deleting an e-mail with `D`
+- Fix: batch downloads ignored a user's free downloads (`D` exemption or
+  library/directory exemption requirements) when checking credits, so a
+  second file could not be queued, nor the queue downloaded, without
+  enough credits (issue #1593)
+- Fix: `D` (Download) in a file listing started the batch download even
+  when the chosen file could not be queued, sending (and charging for)
+  whatever was queued before (issue #1593)
 
 ## Web Server
 
