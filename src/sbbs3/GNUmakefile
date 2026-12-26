@@ -81,7 +81,8 @@ endif
 	@echo " 'GIT=NO'      Don't require Git repository to (re)build Git info .h files"
 	@echo " 'DEBUG=1'     Build output files with debug information"
 	@echo " 'RELEASE=1'   Build output files withOUT debug information"
-	@echo " 'USE_CMAKE=1' Build with CMake (experimental)"
+	@echo " 'NO_CMAKE=1'  Build with the rules in the makefiles instead of with CMake"
+	@echo "               (as with BUILD_JSDOCS, FAT, MACOS_PORTABLE or STATIC set)"
 	@echo " 'BUILD_JSDOCS=1' Compile in the JS documentation tables and build jsdocdump;"
 	@echo "                 'make jsdocs' then regenerates ../../docs/jsobjs.{json,html,md}"
 	@echo " 'JSLIB=x'     Specify an alternate path to libmozjs[185].so"
@@ -358,10 +359,6 @@ jsdocs: $(JSDOCDUMP) $(JSEXEC)
 	$(QUIET)$(JSDOCDUMP) -i 1 -o $(JSDOCS_DOCS_DIR)/jsobjs.json
 	$(QUIET)$(JSEXEC) -n $(JSDOCS_EXEC_DIR)/jsobjs_html.js $(JSDOCS_DOCS_DIR)/jsobjs.json $(JSDOCS_DOCS_DIR)/jsobjs.html
 	$(QUIET)$(JSEXEC) -n $(JSDOCS_EXEC_DIR)/jsobjs_md.js $(JSDOCS_DOCS_DIR)/jsobjs.json $(JSDOCS_DOCS_DIR)/jsobjs.md
-else
-.PHONY: jsdocs
-jsdocs:
-	@echo "'jsdocs' needs BUILD_JSDOCS=1"; false
 endif
 
 # ANS2ASC
@@ -415,6 +412,12 @@ $(UPGRADE_TO_V320): $(UPGRADE_TO_V320_OBJS) check-command | $(EXEODIR)
 	$(call link,$(CC) $(CONSOLE_LDFLAGS) -o $@ $(UPGRADE_TO_V320_OBJS) $(SMBLIB_LIBS) $(XPDEV_LIBS) $(ENCODE_LIBS) $(HASH_LIBS))
 
 endif # !USE_CMAKE
+
+ifndef BUILD_JSDOCS
+.PHONY: jsdocs
+jsdocs:
+	@echo "'jsdocs' needs BUILD_JSDOCS=1"; false
+endif
 
 ifdef SBBS_OFFICIAL
 ifdef SBBSCTRL

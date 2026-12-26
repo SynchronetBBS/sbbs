@@ -1,26 +1,24 @@
 # cmake.mk
 
 # Builds with CMakeLists.txt instead of the rules in GNUmakefile and
-# targets.mk, for 'make USE_CMAKE=1'. Included by GNUmakefile.
+# targets.mk. Included by GNUmakefile when USE_CMAKE is set (see targets.mk).
 
 CMAKE		?= cmake
 CMAKE_ODIR	:= $(CCPRE).$(machine).cmake.$(BUILDPATH)
-
-$(foreach v,bcc win BUILD_DEPENDS BUILD_JSDOCS FAT MACOS_PORTABLE STATIC,\
-	$(if $($(v)),$(error $(v) is not supported with USE_CMAKE)))
 
 ###########################################################################
 # Goals: one run of the CMake-generated makefile builds all of them, since
 # two at once (with -j) would write the same files
 ###########################################################################
 
-# These have rules here. Any other goal is a CMake target, or lib<target>.
-MAKE_GOALS := help gitinfo clean clean-commands depend install symlinks setcap \
+# These have rules here. Any other goal is a CMake target, lib<target>, or the
+# path of a program.
+MAKE_GOALS := help gitinfo clean clean-commands depend install symlinks setcap jsdocs \
 	gtk% js botan xpdev xpdev-mt smblib encode hash uifc uifc-mt ciolib-mt sftp-mt \
 	%.h %.c
 CMAKE_TARGETS := $(sort all $(filter-out $(MAKE_GOALS),$(MAKECMDGOALS)))
 CMAKE_GOALS := $(patsubst lib%,%,$(patsubst sbbs,sbbscon,\
-	$(filter $(CMAKE_TARGETS),$(MAKECMDGOALS))))
+	$(patsubst $(EXEODIR)/%,%,$(filter $(CMAKE_TARGETS),$(MAKECMDGOALS)))))
 ifneq ($(filter gtk%,$(MAKECMDGOALS)),)
  CMAKE_GOALS += sbbs
 endif
