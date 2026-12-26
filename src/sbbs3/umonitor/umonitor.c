@@ -29,7 +29,7 @@
 
 #include "ciolib.h"
 #define __COLORS		/* Disable the colour macros in sbbsdefs.h ToDo */
-#include "sbbs.h"
+#include "sbbs_api.h"
 #include "genwrap.h"
 #include "uifc.h"
 #include "sbbsdefs.h"

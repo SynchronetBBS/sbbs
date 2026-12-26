@@ -20,7 +20,7 @@
  ****************************************************************************/
 
 /* Synchronet-specific headers */
-#include "sbbs.h"       /* various */
+#include "sbbs_api.h"       /* various */
 #include "sbbs_ini.h"   /* sbbs_read_ini() */
 #include "ftpsrvr.h"    /* ftp_startup_t, ftp_server */
 #include "websrvr.h"    /* web_startup_t, web_server */

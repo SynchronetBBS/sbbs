@@ -1,6 +1,6 @@
 // JavaScript access to xptls signing keys and certificate chains.
 
-#include "sbbs.h"
+#include "sbbs_api.h"
 #include "jsdocreg.h"
 #include "js_request.h"
 #include "js_cryptcon.h"

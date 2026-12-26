@@ -1,4 +1,4 @@
-#include "sbbs.h"
+#include "sbbs_api.h"
 #include "js_rtpool.h"
 #include "js_socket.h"
 

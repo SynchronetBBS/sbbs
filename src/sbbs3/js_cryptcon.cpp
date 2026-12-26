@@ -1,6 +1,6 @@
 // JavaScript encryption, digest and signing contexts.
 
-#include "sbbs.h"
+#include "sbbs_api.h"
 #include "jsdocreg.h"
 
 #ifdef BUILD_JSDOCS

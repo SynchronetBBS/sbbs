@@ -24,7 +24,7 @@
 #include <genwrap.h>
 #include "ciolib.h"
 #define __COLORS
-#include "sbbs.h"
+#include "sbbs_api.h"
 #include "chat.h"
 
 #define PCHAT_LEN 1000		/* Size of Private chat file */

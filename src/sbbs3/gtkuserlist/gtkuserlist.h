@@ -3,7 +3,7 @@
 
 #include <gtk/gtk.h>
 
-#include "sbbs.h"
+#include "sbbs_api.h"
 
 extern GtkBuilder	*builder;
 extern scfg_t		cfg;

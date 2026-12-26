@@ -19,7 +19,7 @@
  * Note: If this box doesn't appear square, then you need to fix your tabs.	*
  ****************************************************************************/
 
-#include "sbbs.h"
+#include "sbbs_api.h"
 #include "ident.h"
 
 bool identify(union xp_sockaddr *client_addr, u_short local_port, char* buf

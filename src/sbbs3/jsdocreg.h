@@ -10,7 +10,7 @@
 
 #include <string>
 #include <vector>
-#include "sbbs.h"
+#include "sbbs_api.h"
 
 #ifdef BUILD_JSDOCS
 

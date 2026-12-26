@@ -1,6 +1,6 @@
 # Bootstrap generated headers before the first compile. After that, -MMD
 # tracks the actual headers. Replacing an archive alone only needs a relink.
-# Nearly all C++ sources use sbbs.h, directly or through another header.
+# Both sbbs.h and the API-only consumers need the JavaScript headers.
 JS_CPP := $(filter-out ansi_parser%.cpp mqtt%.cpp terminal_ssh.cpp tls_credentials_cache.cpp,$(wildcard *.cpp))
 JS_OBJS := $(patsubst %.cpp,$(MTOBJODIR)/%$(OFILE),$(JS_CPP)) \
 	$(addprefix $(MTOBJODIR)/,$(addsuffix $(OFILE),ident jsdebug mime sbbscon sockopts)) \

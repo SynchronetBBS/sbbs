@@ -19,7 +19,7 @@
  * Note: If this box doesn't appear square, then you need to fix your tabs.	*
  ****************************************************************************/
 
-#include "sbbs.h"
+#include "sbbs_api.h"
 #include "build_info.h"
 #include "os_info.h"
 #include "ver.h"
@@ -70,6 +70,7 @@ char* socklib_version(char* str, size_t size, const char* winsock_ver)
 }
 
 #if defined(SBBS) && !defined(JSDOOR)
+#include "sbbs.h"
 #include "xp_crypto.h"
 #ifndef WITHOUT_DEUCESSH
 #include "../ssh/deucessh.h"

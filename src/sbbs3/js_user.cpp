@@ -19,7 +19,7 @@
  * Note: If this box doesn't appear square, then you need to fix your tabs.	*
  ****************************************************************************/
 
-#include "sbbs.h"
+#include "sbbs_api.h"
 #include "jsdocreg.h"
 
 #ifdef BUILD_JSDOCS
@@ -32,7 +32,7 @@ static const char js_user_limits_desc[] = "User limitations based on security le
 #endif
 #include "filedat.h"
 #include "js_request.h"
-#include "terminal.h"
+#include "cached_mail_count.h"
 
 
 #ifdef JAVASCRIPT

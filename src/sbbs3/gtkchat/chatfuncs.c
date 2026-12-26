@@ -9,7 +9,7 @@
 #include <unistd.h>
 
 #undef JAVASCRIPT
-#include "sbbs.h"
+#include "sbbs_api.h"
 #include "chatfuncs.h"
 
 #define PCHAT_LEN 1000

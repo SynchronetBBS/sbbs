@@ -32,7 +32,7 @@
 
 /* Synchronet-specific headers */
 #undef SBBS /* this shouldn't be defined unless building sbbs.dll/libsbbs.so */
-#include "sbbs.h"
+#include "sbbs_api.h"
 #include "mailsrvr.h"
 #include "mail_dkim.h"
 #include "utf8.h"

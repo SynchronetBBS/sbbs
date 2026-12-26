@@ -1,6 +1,6 @@
 // JavaScript access to X.509 certificates and TLS peer chains.
 
-#include "sbbs.h"
+#include "sbbs_api.h"
 #include "jsdocreg.h"
 #include "js_cryptcert.h"
 #include "js_cryptcon.h"
@@ -9,6 +9,8 @@
 #include "utf8.h"
 
 #include <memory>
+#include <new>
+#include <utility>
 
 namespace {
 struct certificate {

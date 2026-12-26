@@ -17,7 +17,7 @@
  * Note: If this box doesn't appear square, then you need to fix your tabs.	*
  ****************************************************************************/
 
-#include "sbbs.h"
+#include "sbbs_api.h"
 #include "jsdocreg.h"
 #include "filedat.h"
 

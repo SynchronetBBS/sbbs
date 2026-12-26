@@ -38,7 +38,7 @@
 #endif
 #define SERVICES_INI_BITDESC_TABLE  /* required to defined service_options */
 #undef SBBS /* this shouldn't be defined unless building sbbs.dll/libsbbs.so */
-#include "sbbs.h"
+#include "sbbs_api.h"
 #include "services.h"
 #include "ident.h"  /* identify() */
 #include "sbbs_ini.h"
@@ -48,6 +48,7 @@
 #include "multisock.h"
 #include "tls_credentials.h"
 #include <memory>
+#include <string>
 #include "filterfile.hpp"
 #include "ratelimit.hpp"
 #include "syslog_out.hpp"
