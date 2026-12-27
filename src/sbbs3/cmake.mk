@@ -32,7 +32,7 @@ gitinfo: $(GIT_INFO)
 
 # The makefiles of older commits write the same programs, without CMake, and
 # record how in .*.cmd. When they were last to, have CMake link its own.
-LINK_RECORDS = $(addsuffix $(EXEODIR),./ scfg/ uedit/ umonitor/ $(addsuffix /,$(wildcard gtk*))) $(LIBODIR)
+LINK_RECORDS = $(addsuffix $(EXEODIR),./ scfg/ syncview/ uedit/ umonitor/ $(addsuffix /,$(wildcard gtk*))) $(LIBODIR)
 
 # A goal can be new to CMakeLists.txt, and so not in CMake's Makefile yet
 cmake-build: $(CMAKE_ODIR)/Makefile
