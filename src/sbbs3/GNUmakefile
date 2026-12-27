@@ -28,7 +28,7 @@ ifeq ($(os), linux)
 endif
 	@echo
 	@echo "Additional/sub-build targets (multiple may be specified):"
-	@echo " 'sexyz', 'scfg', 'uedit', 'umonitor', 'jsdoor'"
+	@echo " 'sexyz', 'scfg', 'uedit', 'umonitor', 'syncview', 'jsdoor'"
 	@echo
 	@echo "Synchronet install/update targets (choose one):"
 	@echo " 'symlinks'    Update symbolic links in sbbs/exec directory (recommended)"

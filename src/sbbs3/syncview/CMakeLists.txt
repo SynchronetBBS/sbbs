@@ -1,18 +1,8 @@
-project (SyncView C)
+# Configure ../ (src/sbbs3), which defines the libraries used here
 
-cmake_minimum_required(VERSION 2.8.11)
-
-INCLUDE (../../build/SynchronetMacros.cmake)
-
-if(WITHOUT_GDI AND WITHOUT_SDL)
-	set(WIN_MAIN_TYPE "")
-else()
-	set(WIN_MAIN_TYPE WIN32)
-endif()
-
-add_executable(syncview ${WIN_MAIN_TYPE} syncview.c ${CMAKE_CURRENT_SOURCE_DIR}/../../syncterm/ripper.c ${CMAKE_CURRENT_SOURCE_DIR}/../sauce.c)
-double_require_libs(syncview ciolib encode hash xpdev)
-target_include_directories(syncview PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../syncterm ${CMAKE_CURRENT_SOURCE_DIR}/..)
-target_compile_options(syncview PRIVATE -DSYNCVIEW)
-
-install(TARGETS syncview DESTINATION bin)
+add_executable(syncview syncview.c ../sauce.c ../../syncterm/ansi_filter.c
+	../../syncterm/ripper.c)
+target_compile_definitions(syncview PRIVATE SYNCVIEW)
+target_include_directories(syncview PRIVATE .. ../../syncterm)
+target_link_libraries(syncview PRIVATE sbbs_ciolib sbbs_xpdev)
+set_target_properties(syncview PROPERTIES WIN32_EXECUTABLE TRUE)
