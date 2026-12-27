@@ -28,7 +28,7 @@ struct ssh_node {
 	std::timed_mutex shell_write;
 	unsigned node_number = 0;
 	int error_level = LOG_WARNING;
-	unsigned account = 0;
+	int account = 0;
 	bool allow_sftp = false;
 	bool primary_channel_accepted = false;
 };
