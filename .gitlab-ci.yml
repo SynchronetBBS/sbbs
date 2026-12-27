@@ -567,5 +567,5 @@ include:
     - .freebsd-build
     - "freebsd-amd64 [sbbs-build]"
   variables:
-    BUILDPFLAGS: "RELEASE=1 WITHOUT_MOSQUITTO=1"
+    BUILD_ARGS: "WITHOUT_MOSQUITTO=1"
     EXTRA_FILENAME: "-noskeeters"
