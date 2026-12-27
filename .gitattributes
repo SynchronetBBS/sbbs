@@ -22,4 +22,5 @@ GNUmakefile text
 *.ANS text eol=crlf
 *.asc text eol=crlf
 *.msg text eol=crlf
+kermit.ini text eol=crlf
 
