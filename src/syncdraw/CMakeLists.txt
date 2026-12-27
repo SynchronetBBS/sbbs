@@ -1,9 +1,13 @@
-project (SyncDraw C)
+cmake_minimum_required(VERSION 3.16)
 
-cmake_minimum_required(VERSION 2.8.11)
+project (SyncDraw C)
 
 INCLUDE (../build/SynchronetMacros.cmake)
 INCLUDE (CheckIncludeFiles)
+
+# From the makefile
+separate_arguments(MAKE_C_FLAGS UNIX_COMMAND "${MAKE_C_FLAGS}")
+add_compile_options(${MAKE_C_FLAGS})
 
 set(SOURCE
 	homedir.c

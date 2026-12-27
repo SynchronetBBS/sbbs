@@ -1,5 +1,5 @@
 .PHONY: all
-all: sexpots
+all:
 
 ifdef SBBSEXEC
 .PHONY: install
