@@ -1050,8 +1050,10 @@ var InputAcceptedSound=1040;
 var ChatChanLstTitlesNoCost=1041;
 var ChatChanLstUnderlineNoCost=1042;
 var ChatChanLstFmtNoCost=1043;
+var ChatChanLstJoinHint=1044;
+var ActionWordsAreNow=1045;
 
-var TOTAL_TEXT=1043;
+var TOTAL_TEXT=1045;
 
 /* Former names of renamed strings */
 var NScanPmQ=406;

@@ -292,7 +292,7 @@ void sbbs_t::multinodechat(int channel)
 							break;
 						case 'A': /* Action commands */
 							useron.chat ^= CHAT_ACTION;
-							bprintf("\r\nAction commands are now %s\r\n"
+							bprintf(text[ActionWordsAreNow]
 							        , useron.chat & CHAT_ACTION
 							? text[On]:text[Off]);
 							putuserchat(useron.number, useron.chat);
@@ -408,6 +408,7 @@ void sbbs_t::multinodechat(int channel)
 									}
 									term->newline();
 								}
+								bputs(text[ChatChanLstJoinHint]);
 								term->newline();
 							}
 							break;

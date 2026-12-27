@@ -643,7 +643,7 @@
     "channel %u.\r\n\1n"
 "\1_\1w\1hNode %2d: \1U%s\1u left multinode chat "\                         513 NodeLeftMultiChat
     "channel %u.\r\n"
-"\1_\1y\1hCommand: \1n"                                                     514 MultiChatCommandPrompt
+"\1_\1y\1hCommand (\1w?\1y=menu): \1n"                                      514 MultiChatCommandPrompt
 "%s has password protected "\                                               515 PasswordProtected
     "this channel\r\nPassword: "
 "\r\nCorrect.\r\n"                                                          516 CorrectPassword
@@ -1268,3 +1268,5 @@
 "\1n\1cNum Name"                                                           1041 ChatChanLstTitlesNoCost
 "\1h\xc4\xc4\xc4 \xc4\xc4\xc4\xc4"                                         1042 ChatChanLstUnderlineNoCost
 "\1h\1c%3u \1n\1c%-25.25s"                                                 1043 ChatChanLstFmtNoCost
+"\1?\1n\1cType \1h/\1w<number>\1n\1c to join a channel.\r\n"               1044 ChatChanLstJoinHint
+"\r\nAction words are now %s\r\n"                                          1045 ActionWordsAreNow

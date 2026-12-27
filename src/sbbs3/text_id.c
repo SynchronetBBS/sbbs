@@ -1044,4 +1044,6 @@ const char* const text_id[]={
 	,"ChatChanLstTitlesNoCost"
 	,"ChatChanLstUnderlineNoCost"
 	,"ChatChanLstFmtNoCost"
+	,"ChatChanLstJoinHint"
+	,"ActionWordsAreNow"
 };

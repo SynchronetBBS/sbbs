@@ -6,10 +6,10 @@
 B€HC /W NCWhisper to another @UserNoun@W @POS:39@B€K
 B€HC /L NC@List@ all @Node@ activityW @POS:39@B€K
 B€HC /* NC@List@ chat channelsW @POS:39@B€K
-B€HC /# NC@Change@ chat channel number @POS:39@B€K
-B€ HC/E NC@Toggle@ echo statusWC @POS:39@B€K
-B€HC /A NC@Toggle@ action commands @POS:39@B€K
-B€HC /C NC@List@ action commands @POS:39@B€K
+B€HC /# NCJoin channel # (e.g. /2) @POS:39@B€K
+B€ HC/E NCShow my own lines (on/off)WC @POS:39@B€K
+B€HC /A NCAction words like "hug" (on/off) @POS:39@B€K
+B€HC /C NC@List@ action words @POS:39@B€K
 B€HC /Q NC@Quit@ multinode chat @POS:39@B€K
 B€‹WC¢B‹€K
 4  HYAnytime: C^UN4Csers online  H^PN4Crivate msg 0K

@@ -1060,6 +1060,8 @@ enum text {
 	,ChatChanLstTitlesNoCost
 	,ChatChanLstUnderlineNoCost
 	,ChatChanLstFmtNoCost
+	,ChatChanLstJoinHint
+	,ActionWordsAreNow
 
 	,TOTAL_TEXT
 };
