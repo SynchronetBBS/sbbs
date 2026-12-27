@@ -48,13 +48,18 @@ cmake-build: $(CMAKE_ODIR)/Makefile
 $(JSDOCDUMP) $(JSEXEC): cmake-build
 	@test -f $@
 
+# CMake's own clean deletes the programs and libraries, but keeps its cache.
+# That has the paths of tools (e.g. gmake), which can be wrong after the tree
+# is copied to another system or the tools change, so delete it all (issue #1592)
 .PHONY: cmake-clean
 clean: cmake-clean
 cmake-clean:
 	@echo Cleaning $(CMAKE_ODIR)/
 	$(QUIET)if [ -f $(CMAKE_ODIR)/Makefile ]; then \
-		$(MAKE) --no-print-directory -C $(CMAKE_ODIR) clean; \
+		$(MAKE) --no-print-directory -C $(CMAKE_ODIR) clean || true; \
 	fi
+	@echo Deleting $(CMAKE_ODIR)/
+	$(QUIET)rm -rf $(CMAKE_ODIR)
 
 ###########################################################################
 # Configuration: done again, ignoring the cached one, when an option changes
