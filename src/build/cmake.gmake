@@ -25,6 +25,9 @@ ifdef DEBUG
 else
  CMAKE_WARNINGS := -Wno-unused-result
 endif
+ifeq ($(CCPRE),clang)
+ CMAKE_WARNINGS += -Wno-invalid-source-encoding
+endif
 
 # PKG_CONFIG_PATH is how CMake finds the Botan built in 3rdp.  For Windows,
 # that's the only package to find: others are for this system.
