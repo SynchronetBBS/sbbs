@@ -90,12 +90,10 @@ $(MTOBJODIR)$(DIRSEP)ciolib_res${OFILE}: ciolib.rc syncicon64.ico ciolib.manifes
 	$(call compile,${WINDRES} $(WINDRESFLAGS) -O coff -i ciolib.rc -o $@)
 endif
 
-quittest: quittest.c $(CIOLIB-MT_BUILD)
-	${QUIET}$(CC) $(CFLAGS) $(MT_CFLAGS) $(LDFLAGS) $(MT_LDFLAGS) $(XPDEV-MT_LDFLAGS) quittest.c -o $@ $(CIOLIB-MT_LIBS) $(XPDEV-MT_LIBS)
-
-scale_spinner: scale_spinner.c $(CIOLIB-MT_BUILD)
-	${QUIET}$(CC) $(CFLAGS) $(MT_CFLAGS) $(LDFLAGS) $(MT_LDFLAGS) $(XPDEV-MT_LDFLAGS) scale_spinner.c -o $@ $(CIOLIB-MT_LIBS) $(XPDEV-MT_LIBS)
-
-cterm_test: cterm_test.c $(CIOLIB-MT_BUILD) $(HASH_LIB) $(ENCODE_LIB)
-	@echo Building $@ ...
-	${QUIET}$(CC) $(CFLAGS) $(MT_CFLAGS) $(LDFLAGS) $(MT_LDFLAGS) $(XPDEV-MT_LDFLAGS) $(ENCODE_LDFLAGS) $(HASH_LDFLAGS) cterm_test.c -o $@ $(CIOLIB-MT_LIBS) $(ENCODE_LIBS) $(HASH_LIBS) $(XPDEV-MT_LIBS)
+# CMake builds the test programs
+TEST_PROGRAMS := cterm_test quittest scale_spinner
+# All in one run: two at once (with -j) would write the same files
+.PHONY: test $(TEST_PROGRAMS) cmake-tests
+test $(TEST_PROGRAMS): cmake-tests
+cmake-tests:
+	$(QUIET)$(MAKE) --no-print-directory -C tests $(filter test $(TEST_PROGRAMS),$(MAKECMDGOALS))

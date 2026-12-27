@@ -41,7 +41,7 @@ Three test suites exist:
   capture via callback, retbuf leak detection, and packet-split edge cases.
   Sets `SDL_VIDEO_EGL_DRIVER=none` internally to avoid NVIDIA EGL crashes.
   CMake: `cmake --build . --target cterm_test` then `build/ciolib/cterm_test`
-  gmake: `cd conio && gmake cterm_test` then `./cterm_test`
+  gmake: `cd conio && gmake test`
 
 - **termtest** (syncterm/termtest.c) — 67 ANSI-BBS integration tests using
   headless SDL + PTY.  Tests that require the full SyncTERM process: device

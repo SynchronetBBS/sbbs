@@ -7,7 +7,7 @@ if [ -z "$MAKE" ]; then
 	$MAKE --version 2>/dev/null | grep -q "GNU Make" || MAKE=gmake
 fi
 
-for d in conio sbbs3 sbbs3/scfg sbbs3/uedit sbbs3/umonitor smblib/tests uifc xpdev encode hash; do
+for d in conio conio/tests sbbs3 sbbs3/scfg sbbs3/uedit sbbs3/umonitor smblib/tests uifc xpdev xpdev/tests encode hash; do
 	$MAKE -C "$DIR/$d" clean "$@"
 done
 
