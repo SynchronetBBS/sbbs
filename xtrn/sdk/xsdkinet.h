@@ -69,6 +69,7 @@
 
 #define socklen_t		int
 
+#undef  ERROR_VALUE
 #define ERROR_VALUE		WSAGetLastError()
 
 #else	/* BSD sockets */

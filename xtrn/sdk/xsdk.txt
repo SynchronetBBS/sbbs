@@ -40,15 +40,13 @@ Supported Compilers
 
 o All Borland 16-bit and 32-bit C/C++ compilers for DOS and Windows
   e.g. Turbo C/C++, Borland C/C++, and Borland C++ Builder
-  See xtrn/sbl/sbl.bpr and xtrn/sbj/sbj.bpr for example BCB 5 XSDK projects
 
-o Microsoft Visual C++ Version 5 and 6
-  (earlier 32-bit versions should work too)
-  See xtrn/sbl/sbl.dsp and xtrn/sbj/sbj.dsp for example MSVC 6 XSDK projects
+o Microsoft Visual C++
+  See xtrn/sbj/CMakeLists.txt for an example XSDK project
 
 o GNU Compiler Collection
   (including Cygwin/MinGW for Win32)
-  See xtrn/sbl/Makefile.gnu and xtrn/sbj/Makefile.gnu for example XSDK projects
+  See xtrn/sbj/CMakeLists.txt for an example XSDK project
 
 o Watcom C/C++
 

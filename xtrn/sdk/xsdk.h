@@ -287,7 +287,7 @@ void checkline(void);
 /* Display a line (with ctrl-A codes) centered on the screen */
 void center(const char *str);
 
-#ifdef _MSC_VER
+#if defined(_MSC_VER) && !defined(USE_XPDEV)
 int lock(int file, long offset, long size);
 int unlock(int file, long offset, long size);
 #endif
