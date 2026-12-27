@@ -700,11 +700,13 @@ function view_file_info(mode, filespec)
 		return;
 	if(!bbs.list_file_info(file_area.lib_list[bbs.curlib].dir_list[bbs.curdir].number, str, mode) && str != '*') {
 		var s=0;
+		var found=false;
 		console.putmsg(bbs.text(bbs.text.SearchingAllDirs));
 		for(var i=0; i<file_area.lib_list[bbs.curlib].dir_list.length; i++) {
 			if(i!=bbs.curdir &&
 					(s=bbs.list_file_info(file_area.lib_list[bbs.curlib].dir_list[i].number, str, mode))!=0) {
-				if(s==-1 || str.indexOf('?')!=-1 || str.indexOf('*')!=-1) {
+				found=true;
+				if(s==-1 || (str.indexOf('?')==-1 && str.indexOf('*')==-1)) {
 					return;
 				}
 			}
@@ -717,7 +719,8 @@ function view_file_info(mode, filespec)
 				continue;
 			for(var j=0; j<file_area.lib_list[i].dir_list.length; j++) {
 				if((s=bbs.list_file_info(file_area.lib_list[i].dir_list[j].number, str, mode))!=0) {
-					if(s==-1 || str.indexOf('?')!=-1 || str.indexOf('*')!=-1) {
+					found=true;
+					if(s==-1 || (str.indexOf('?')==-1 && str.indexOf('*')==-1)) {
 						return;
 					}
 				}
@@ -725,6 +728,8 @@ function view_file_info(mode, filespec)
 					return;
 			}
 		}
+		if(!found)
+			console.putmsg(bbs.text(bbs.text.FileNotFound));
 	}
 }
 
@@ -756,6 +761,7 @@ function view_files(filespec)
 					return;
 			}
 		}
+		console.putmsg(bbs.text(bbs.text.FileNotFound));
 	}
 }
 

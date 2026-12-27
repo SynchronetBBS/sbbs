@@ -28,6 +28,7 @@ int sbbs_t::exec_file(csi_t *csi)
 	char   str[256], ch;
 	int    s;
 	int    i, j, x, y;
+	bool   found;
 	file_t f;
 
 	switch (*(csi->ip++)) {
@@ -325,6 +326,7 @@ int sbbs_t::exec_file(csi_t *csi)
 			}
 			if (!listfileinfo(usrdir[curlib][curdir[curlib]], csi->str, FI_DOWNLOAD)
 			    && strcmp(csi->str, ALLFILES) != 0) {
+				found = false;
 				bputs(text[SearchingAllDirs]);
 				for (i = 0; i < usrdirs[curlib]; i++) {
 					if (msgabort()) {
@@ -333,9 +335,11 @@ int sbbs_t::exec_file(csi_t *csi)
 					}
 					progress(text[Scanning], i, usrdirs[curlib]);
 					if (i != curdir[curlib] &&
-					    (s = listfileinfo(usrdir[curlib][i], csi->str, FI_DOWNLOAD)) != 0)
+					    (s = listfileinfo(usrdir[curlib][i], csi->str, FI_DOWNLOAD)) != 0) {
+						found = true;
 						if (s == -1 || (!strchr(csi->str, '?') && !strchr(csi->str, '*')))
 							return 0;
+					}
 				}
 				bputs(text[Scanned]);
 				bputs(text[SearchingAllLibs]);
@@ -348,12 +352,16 @@ int sbbs_t::exec_file(csi_t *csi)
 							bputs(text[Aborted]);
 							return 0;
 						}
-						if ((s = listfileinfo(usrdir[i][j], csi->str, FI_DOWNLOAD)) != 0)
+						if ((s = listfileinfo(usrdir[i][j], csi->str, FI_DOWNLOAD)) != 0) {
+							found = true;
 							if (s == -1 || (!strchr(csi->str, '?') && !strchr(csi->str, '*')))
 								return 0;
+						}
 					}
 				}
 				bputs(text[Scanned]);
+				if (!found)
+					bputs(text[FileNotFound]);
 			}
 			return 0;
 		case CS_FILE_DOWNLOAD_USER: /* Download from user dir */
@@ -464,6 +472,7 @@ int sbbs_t::exec_file(csi_t *csi)
 				return 0;
 			if (!listfileinfo(usrdir[curlib][curdir[curlib]], csi->str, FI_INFO)
 			    && strcmp(csi->str, ALLFILES) != 0) {
+				found = false;
 				bputs(text[SearchingAllDirs]);
 				for (i = 0; i < usrdirs[curlib]; i++) {
 					if (msgabort()) {
@@ -472,9 +481,11 @@ int sbbs_t::exec_file(csi_t *csi)
 					}
 					progress(text[Scanning], i, usrdirs[curlib]);
 					if (i != curdir[curlib] && (s = listfileinfo(usrdir[curlib][i]
-					                                             , csi->str, FI_INFO)) != 0)
+					                                             , csi->str, FI_INFO)) != 0) {
+						found = true;
 						if (s == -1 || (!strchr(csi->str, '?') && !strchr(csi->str, '*')))
 							return 0;
+					}
 				}
 				bputs(text[Scanned]);
 				bputs(text[SearchingAllLibs]);
@@ -487,12 +498,16 @@ int sbbs_t::exec_file(csi_t *csi)
 							bputs(text[Aborted]);
 							return 0;
 						}
-						if ((s = listfileinfo(usrdir[i][j], csi->str, FI_INFO)) != 0)
+						if ((s = listfileinfo(usrdir[i][j], csi->str, FI_INFO)) != 0) {
+							found = true;
 							if (s == -1 || (!strchr(csi->str, '?') && !strchr(csi->str, '*')))
 								return 0;
+						}
 					}
 				}
 				bputs(text[Scanned]);
+				if (!found)
+					bputs(text[FileNotFound]);
 			}
 			return 0;
 		case CS_FILE_FIND_TEXT:     /* Find text in descriptions */
@@ -531,11 +546,14 @@ int sbbs_t::exec_file(csi_t *csi)
 			}
 			if (!listfileinfo(usrdir[curlib][curdir[curlib]], csi->str, FI_REMOVE)
 			    && strcmp(csi->str, ALLFILES) != 0) {
+				found = false;
 				if (cfg.user_dir != INVALID_DIR
 				    && cfg.user_dir != usrdir[curlib][curdir[curlib]])
-					if ((s = listfileinfo(cfg.user_dir, csi->str, FI_REMOVE)) != 0)
+					if ((s = listfileinfo(cfg.user_dir, csi->str, FI_REMOVE)) != 0) {
+						found = true;
 						if (s == -1 || (!strchr(csi->str, '?') && !strchr(csi->str, '*')))
 							return 0;
+					}
 				bputs(text[SearchingAllDirs]);
 				for (i = 0; i < usrdirs[curlib]; i++) {
 					if (msgabort()) {
@@ -544,9 +562,11 @@ int sbbs_t::exec_file(csi_t *csi)
 					}
 					progress(text[Scanning], i, usrdirs[curlib]);
 					if (i != curdir[curlib] && i != cfg.user_dir
-					    && (s = listfileinfo(usrdir[curlib][i], csi->str, FI_REMOVE)) != 0)
+					    && (s = listfileinfo(usrdir[curlib][i], csi->str, FI_REMOVE)) != 0) {
+						found = true;
 						if (s == -1 || (!strchr(csi->str, '?') && !strchr(csi->str, '*')))
 							return 0;
+					}
 				}
 				bputs(text[Scanned]);
 				bputs(text[SearchingAllLibs]);
@@ -559,12 +579,16 @@ int sbbs_t::exec_file(csi_t *csi)
 							bputs(text[Aborted]);
 							return 0;
 						}
-						if ((s = listfileinfo(usrdir[i][j], csi->str, FI_REMOVE)) != 0)
+						if ((s = listfileinfo(usrdir[i][j], csi->str, FI_REMOVE)) != 0) {
+							found = true;
 							if (s == -1 || (!strchr(csi->str, '?') && !strchr(csi->str, '*')))
 								return 0;
+						}
 					}
 				}
 				bputs(text[Scanned]);
+				if (!found)
+					bputs(text[FileNotFound]);
 			}
 			return 0;
 	}
