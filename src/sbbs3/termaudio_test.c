@@ -7,7 +7,7 @@
  * The implementation is pulled in as a translation-unit include, the same way
  * boolsrch_test.c does it, so this builds as a single source file with no link
  * against the rest of the tree. Do NOT also pass termaudio.c on the command
- * line, and do NOT add this file to objects.mk or the MSVC projects.
+ * line, and do NOT add this file to CMakeLists.txt or the MSVC projects.
  */
 
 /****************************************************************************

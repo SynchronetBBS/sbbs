@@ -7,8 +7,8 @@
  * The implementation is pulled in as a translation-unit include, the same way
  * boolsrch_test.c and termaudio_test.c do it, so this builds as a single source
  * file with no link against the rest of the tree. Do NOT also pass
- * ansi_parser.cpp on the command line, and do NOT add this file to objects.mk
- * or the MSVC projects.
+ * ansi_parser.cpp on the command line, and do NOT add this file to
+ * CMakeLists.txt or the MSVC projects.
  */
 
 /****************************************************************************

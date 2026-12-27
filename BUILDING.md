@@ -68,7 +68,7 @@ If you to build without installing or want to rebuild (e.g. after pulling upstre
 
 `$ make -C path/to/src/sbbs3`
 
-This runs CMake with the options and output directories of the makefiles; there's no need to run `cmake` yourself. To build with the makefiles' own rules instead, add `NO_CMAKE=1` to the command-line (or to `localdefs.mk`, below).
+This runs CMake (3.22 or later); there's no need to run `cmake` yourself.
 
 The `src/sbbs3/GNUmakefile` is a parent Makefile that, by default, also builds projects in sub-directories of `src/sbbs3`:
 - `scfg/`
