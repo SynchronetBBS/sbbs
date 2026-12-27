@@ -8,7 +8,7 @@
 #include "xpendian.h"
 #include "CuTest.h"
 
-#define TEST_SMB_PATH   "/tmp/smbupdatetest"
+#define TEST_SMB_PATH   "smbupdatetest"
 
 static smb_t open_new_smb(CuTest* tc)
 {

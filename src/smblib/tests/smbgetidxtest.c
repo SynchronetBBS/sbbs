@@ -15,7 +15,7 @@ off_t filelength(int fd);
 
 #include "CuTest.h"
 
-#define TEST_SMB_PATH   "/tmp/smbgetidxtest"
+#define TEST_SMB_PATH   "smbgetidxtest"
 
 static int   stale_fd = -1;     /* file whose length is under-reported */
 static off_t stale_bytes;       /* by this many bytes */

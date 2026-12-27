@@ -554,17 +554,6 @@ spec:
     - cd ../..
     - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/sftp.tgz" src/sftp/*.lib.release* src/sftp/*.obj.release*/*.o*
 
-"$[[ inputs.os ]]-$[[ inputs.platform ]] [smblib]":
-  extends:
-    - .$[[ inputs.os ]]-library
-  script:
-    - cd src/smblib
-    - touch depend
-    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
-    - mkdir -p "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}"
-    - cd ../..
-    - tar -czf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/smblib.tgz" src/smblib/*.lib.release* src/smblib/*.obj.release*/*.o*
-
 "$[[ inputs.os ]]-$[[ inputs.platform ]] [spidermonkey]":
   extends:
     - .$[[ inputs.os ]]-library
@@ -624,6 +613,21 @@ spec:
     - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS test VALGRIND="$VG"
   needs:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [xpdev]"
+      artifacts: false
+  rules:
+    - if: '"$[[ inputs.cross_platform ]]" == "yes"'
+      when: never
+    - !reference [.rules, rules]
+
+"$[[ inputs.os ]]-$[[ inputs.platform ]] [smblib-test]":
+  extends:
+    - .$[[ inputs.os ]]-test
+  script:
+    - cd src/smblib/tests
+    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS test
+  needs:
+    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [checkout]"
+      optional: true
       artifacts: false
   rules:
     - if: '"$[[ inputs.cross_platform ]]" == "yes"'

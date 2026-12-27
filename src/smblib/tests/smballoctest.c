@@ -8,7 +8,7 @@
 #include "xpendian.h"
 #include "CuTest.h"
 
-#define TEST_SMB_PATH   "/tmp/smballoctest"
+#define TEST_SMB_PATH   "smballoctest"
 #define MAX_BLOCKS      16
 
 /* A 200-byte body and a 100-byte tail: 304 bytes with the xlat terminators,

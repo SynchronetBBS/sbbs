@@ -101,7 +101,6 @@
 #  XPDEV_SRC		- Path to xpdev lib source								#
 #  UIFC_SRC			- Path to uifc lib source								#
 #  CIOLIB_SRC		- Path to ciolib source									#
-#  SMBLIB_SRC		- Path to smblib source									#
 #  ENCODE_SRC	    - Path to encode lib source								#
 #  HASH_SRC			- Path to hash lib source								#
 #  SFTP_SRC			- Path to sftp lib source								#
@@ -194,7 +193,7 @@ ifdef WALL
 endif
 
 # Never let our own compiler/linker flags leak into a recursive make.
-# Every sub-project (xpdev, smblib, uifc, ciolib, ...) includes this file
+# Every sub-project (xpdev, uifc, ciolib, ...) includes this file
 # and derives its own flags from it, so inheriting the parent's is at best
 # redundant and at worst wrong: if CFLAGS happens to exist in the calling
 # environment, make re-exports the *augmented* value to sub-makes, and
@@ -635,7 +634,6 @@ endif
 # Paths
 XPDEV_SRC	:=	$(SRC_ROOT)$(DIRSEP)xpdev
 CIOLIB_SRC	:=	$(SRC_ROOT)$(DIRSEP)conio
-SMBLIB_SRC	:=	$(SRC_ROOT)$(DIRSEP)smblib
 UIFC_SRC	:=	$(SRC_ROOT)$(DIRSEP)uifc
 ENCODE_SRC	:=	$(SRC_ROOT)$(DIRSEP)encode
 HASH_SRC 	:=	$(SRC_ROOT)$(DIRSEP)hash
@@ -699,8 +697,6 @@ endif
 # Pull in lib-specific flags
 -include		$(XPDEV_SRC)$(DIRSEP)Common.make
 -include		$(XPDEV_SRC)$(DIRSEP)Common.gmake
--include		$(SMBLIB_SRC)$(DIRSEP)Common.make
--include		$(SMBLIB_SRC)$(DIRSEP)Common.gmake
 -include		$(CIOLIB_SRC)$(DIRSEP)Common.make
 -include		$(CIOLIB_SRC)$(DIRSEP)Common.gmake
 -include		$(UIFC_SRC)$(DIRSEP)Common.make
@@ -798,7 +794,7 @@ FORCE:
 # The sub-makes update these archives as a side effect. Give the file
 # targets a recipe so make rechecks their timestamps before linking.
 # Keep the delegation targets non-phony for CI's prebuilt libraries.
-$(XPDEV_LIB) $(XPDEV-MT_LIB) $(ENCODE_LIB) $(HASH_LIB) $(SMBLIB) \
+$(XPDEV_LIB) $(XPDEV-MT_LIB) $(ENCODE_LIB) $(HASH_LIB) \
 $(CIOLIB-MT) $(UIFCLIB) $(UIFCLIB-MT) $(SFTPLIB-MT) $(if $(JS_DEPS),$(JS_LIB)):
 	@test -f $@
 
@@ -817,10 +813,6 @@ encode: | $(CRYPT_DEPS)
 $(HASH_LIB): hash
 hash: | $(CRYPT_DEPS)
 	$(MAKE) -C $(HASH_SRC) lib
-
-$(SMBLIB): smblib
-smblib: | $(CRYPT_DEPS)
-	$(MAKE) -C $(SMBLIB_SRC) lib
 
 $(CIOLIB-MT): ciolib-mt
 ciolib-mt: | $(CRYPT_DEPS)

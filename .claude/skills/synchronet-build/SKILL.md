@@ -320,11 +320,10 @@ make RELEASE=1 setcap symlinks   # also re-set the bind-low-port capability
 
 Both `symlinks` and `install` targets require `SBBSCTRL` or `SBBSEXEC` in the environment (see below).
 
-The top-level build orchestrates sub-makes of dependent libraries (SpiderMonkey and Botan under `../../3rdp/build`, plus `../xpdev`, `../smblib`, `../uifc`, `../conio`, `../encode`, `../hash`, `../sftp`). You don't normally need to invoke those sub-makes by hand — `make` in `sbbs3/` will recurse — but you can target one if you know it's stale:
+The top-level build orchestrates sub-makes of dependent libraries (SpiderMonkey and Botan under `../../3rdp/build`, plus `../xpdev`, `../uifc`, `../conio`, `../encode`, `../hash`, `../sftp`). You don't normally need to invoke those sub-makes by hand — `make` in `sbbs3/` will recurse — but you can target one if you know it's stale:
 
 ```bash
 make -C /sbbs/repo/src/xpdev mtlib
-make -C /sbbs/repo/src/smblib lib
 make -C /sbbs/repo/3rdp/build libmozjs botan
 ```
 
@@ -396,7 +395,7 @@ Symlinks pointing at `<checkout>/src/sbbs3/gcc.linux.x64.{exe,lib}.debug/` mean 
 To compile-check a change without touching the live install, build only the library that owns the file — the static libs aren't deployed and don't relink `libsbbs.so`:
 
 ```bash
-make -C /sbbs/repo/src/smblib lib      # or ../xpdev, ../uifc, ../conio, ../encode, ../hash
+make -C /sbbs/repo/src/xpdev lib       # or ../uifc, ../conio, ../encode, ../hash
 ```
 
 For anything larger, build in a throwaway git worktree (see "Isolated variant builds" below) — its `rpath` points at its own `libsbbs.so`, so it can neither load nor clobber the deployed binaries.

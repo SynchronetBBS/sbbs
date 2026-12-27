@@ -53,7 +53,6 @@
 #  XPDEV_SRC		- Path to xpdev											#
 #  UIFC_SRC			- Path to uifc											#
 #  CIOLIB_SRC		- Path to ciolib										#
-#  SMBLIB_SRC		- Path to smblib										#
 #  MT_CFLAGS		- CFLAGS for building MT objects						#
 #  MT_LDFLAGS		- LDFLAGS for linking MT targets						#
 #  UL_PRE           - Use Library prefix (*nix is -l)                       #
@@ -170,7 +169,6 @@ SRCODIR =	$(CCPRE).win32.src.$(BUILDPATH)
 # Paths
 XPDEV_SRC	=	$(SRC_ROOT)$(DIRSEP)xpdev
 CIOLIB_SRC	=	$(SRC_ROOT)$(DIRSEP)conio
-SMBLIB_SRC	=	$(SRC_ROOT)$(DIRSEP)smblib
 UIFC_SRC	=	$(SRC_ROOT)$(DIRSEP)uifc
 
 # SDL ciolib enabled by default for the moment.
@@ -181,7 +179,6 @@ USE_SDL	=	1
 # Pull in lib-specific flags
 !include     $(XPDEV_SRC)$(DIRSEP)Common.make
 !include     $(XPDEV_SRC)$(DIRSEP)Common.bmake
-!include     $(SMBLIB_SRC)$(DIRSEP)Common.make
 !include     $(CIOLIB_SRC)$(DIRSEP)Common.make
 !include     $(CIOLIB_SRC)$(DIRSEP)Common.bmake
 !include     $(UIFC_SRC)$(DIRSEP)Common.make
@@ -238,19 +235,6 @@ xpdev-mt:
 	set USE_SDL_AUDIO=$(USE_SDL_AUDIO)
 	cd $(XPDEV_SRC)
 	$(MAKE) -$(MAKEFLAGS) mtlib
-	exit
-|
-
-$(SMBLIB): smblib
-smblib:
-	$(COMSPEC) <<|
-	set VERSION=$(VERSION)
-	set DEBUG=$(DEBUG)
-	set RELEASE=$(RELEASE)
-	set VERBOSE=$(VERBOSE)
-	set BUILDPATH=$(BUILDPATH)
-	cd $(SMBLIB_SRC)
-	$(MAKE) -$(MAKEFLAGS) lib
 	exit
 |
 
