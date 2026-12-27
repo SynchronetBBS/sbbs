@@ -7,7 +7,7 @@
 #include "smblib.h"
 #include "CuTest.h"
 
-#define TEST_SMB_PATH   "/tmp/smbfilenametest"
+#define TEST_SMB_PATH   "smbfilenametest"
 
 static smb_t open_test_smb(CuTest* tc, bool create)
 {

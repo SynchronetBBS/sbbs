@@ -7,7 +7,7 @@
 #include "smblib.h"
 #include "CuTest.h"
 
-#define TEST_SMB_PATH   "/tmp/smbfiletest"
+#define TEST_SMB_PATH   "smbfiletest"
 #define TEST_FILENAME   "test.zip"
 
 static const char* auxdata_json =

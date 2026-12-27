@@ -7,7 +7,7 @@
 #include "smblib.h"
 #include "CuTest.h"
 
-#define TEST_SMB_PATH   "/tmp/smbidxtest"
+#define TEST_SMB_PATH   "smbidxtest"
 
 static int add_test_msg(smb_t* smb, const char* from, const char* subj, const char* body)
 {
