@@ -7,7 +7,7 @@ get_filename_component(DSSH_PACKAGE_SOURCE "${CMAKE_CURRENT_LIST_DIR}/../.." ABS
 # Windows toolchains can enable RC as part of a C-only project. Importing
 # the package must leave the toolchain's initial language set unchanged.
 get_property(initial_languages GLOBAL PROPERTY ENABLED_LANGUAGES)
-find_package(deucessh 1.0 CONFIG REQUIRED)
+find_package(deucessh 1.1 CONFIG REQUIRED)
 if(DSSH_REQUIRE_BOTH AND (NOT TARGET deucessh::deucessh_static OR NOT TARGET deucessh::deucessh_shared))
 	message(FATAL_ERROR "CI requires both installed library targets")
 endif()

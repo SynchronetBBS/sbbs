@@ -1,29 +1,42 @@
-# DeuceSSH 1.0.0
+# DeuceSSH 1.1.0
 
-DeuceSSH 1.0.0 is the first stable release of the C17 SSH client and server
-library. Applications supply transport callbacks, so they can use their own
-sockets and connection management. The public headers work with either
-Botan or OpenSSL.
+DeuceSSH 1.1.0 adds AES-256-GCM, improves compatibility with OpenSSH
+and gives applications more control over how SSH channels open.
 
-## Highlights
+## What's new
 
-- Open shell, command and subsystem channels with buffered or zero-copy I/O.
-- Authenticate with passwords, public keys or keyboard-interactive exchanges.
-  Client applications can select a different signing key for each session.
-- Negotiate Curve25519, fixed-group or group-exchange Diffie–Hellman, and
-  hybrid key exchange with ML-KEM-768 or sntrup761.
-- Inspect the linked library and crypto backend versions, negotiated algorithms,
-  SSH identification strings and peer disconnect reasons.
+- Register [AES-256-GCM](docs/protocol-notes.md#aes-256-gcm) with
+  `dssh_register_aead_aes_256_gcm()` before creating sessions. Both Botan
+  and OpenSSL support the RFC 5647 and OpenSSH names. Module authors can
+  register their own authenticated encryption algorithms with
+  `dssh_transport_register_aead()`.
+- Servers can [refuse a channel before confirmation](docs/channels.md#refusing-a-channel-before-confirmation)
+  with `dssh_session_set_channel_open_cb()`. For example, a server can
+  limit a session to one open channel while leaving that channel connected.
+- Four new [channel setup functions](docs/channels.md#channel-setup-errors)
+  return an error code alongside the channel handle. Callers can distinguish
+  a refusal, a timeout and a local failure. `dssh_chan_accept_ex()` also
+  distinguishes an empty poll from an expired wait.
+- Diagnostics identify the failed operation and protocol stage. Orderly
+  disconnects now log at DEBUG. Servers disconnect peers that repeat a
+  service request during authentication.
 
-## Building and linking
+## Upgrading from 1.0
 
-Build with CMake 3.22 or newer and either Botan 3.13.0+ or OpenSSL 3.0+.
-The Botan implementation also needs a C++20 compiler. Applications can
-link the static or shared library from C.
+The shared library retains ABI major 1 and all 149 functions published in
+1.0. Existing binaries can use the new shared library without relinking.
+Applications using the seven new functions should request
+`find_package(deucessh 1.1 CONFIG REQUIRED)` or require version 1.1 or later
+with pkg-config.
 
-Rebuild pre-release consumers with the 1.0 headers and library. The shared
-library ABI major is 1. The [ABI policy](docs/audit-dsohowto.md#symbol-versioning-plan)
-describes how future releases will retain published interfaces.
+- Check [log callbacks](docs/api.md#structured-diagnostics) for the new
+  `DSSH_LOG_CRITICAL` level. The default ERROR threshold includes it.
+  Use the named constants because the numeric values preserve the 1.0 ABI
+  and do not follow severity order.
+- Curve25519 and sntrup761 now offer their [compatibility aliases](docs/protocol-notes.md#key-exchange-aliases)
+  after the standard names. Explicit filters still match exact names.
+  `dssh_transport_get_kex_name()` returns the spelling negotiated with the peer.
 
-See the [client](README.md#quick-start--client) and
-[server](README.md#quick-start--server) examples to get started.
+See the [documentation index](README.md#documentation) for the API guides
+and the [ABI policy](docs/audit-dsohowto.md#symbol-versioning-plan) for
+platform-specific bindings.

@@ -6,7 +6,7 @@ The symbol-versioning policy below was revised after reading the complete
 47-page version 4.1.2, dated December 10, 2011.
 
 The audit below is a historical build snapshot. The
-[symbol-versioning plan](#symbol-versioning-plan) records the implemented v1.0
+[symbol-versioning plan](#symbol-versioning-plan) records the implemented
 policy. Native export/import and consumer checks are part of the build's
 CTest suite; the [CI workflow](../.github/workflows/ci.yml) defines Linux,
 macOS and Windows execution. Local FreeBSD checks cover both providers.
@@ -108,23 +108,25 @@ C17 static and shared calls. CI also installs the package and builds a separate
 C17 consumer using CMake on Linux, macOS and Windows. Linux and macOS exercise
 both pkg-config files. Linux and Windows run both backends. macOS runs OpenSSL.
 
-The frozen [1.0 symbol list](../test/abi-1.0.txt) records the 149 functions
-assigned to interface 1.0. `dssh_abi_baseline` compares that list with the
-current assignments, including in static-only test builds. Keep this file
-unchanged for later releases. Assign new functions to their own release
-version. The check covers names and versions. Changes to signatures, structure
-layouts and behavior still require API review.
+The frozen [1.0 symbol list](../test/abi-1.0.txt) records the original 149
+functions. The [1.1 symbol list](../test/abi-1.1.txt) adds seven functions
+for AEAD registration, channel open policy and channel setup errors.
+`dssh_abi_baseline` compares each list with the current assignments, including
+in static-only test builds. Keep published lists unchanged. For each new
+interface, add a separate list and include its version in
+`test/check_abi_baseline.cmake`. The check covers names and versions.
+Changes to signatures, structure layouts and behavior still require API review.
 
 ## Symbol-versioning plan
 
-Status: **approved and implemented for the initial 1.0 interface**.
+Status: **implemented for interfaces 1.0 and 1.1**.
 `deucessh-abi.h` assigns a symbol version to each public function. CMake checks those assignments
 against installed declarations and generates explicit ELF, Mach-O and PE export
 controls; public declarations select matching native names. The ordinary C API
 spelling is unchanged. `dssh_abi_bindings` inspects production exports and
 executable/consumer-DSO imports, and `dssh_abi_static`, `dssh_abi_shared` and
-`dssh_abi_dso` exercise normal C17 calls. No later interface or compatibility
-wrapper is introduced in this initial release.
+`dssh_abi_dso` exercise normal C17 calls. The 1.1 additions use new
+function names and require no compatibility wrappers.
 
 ### Required effect on every shared-library platform
 

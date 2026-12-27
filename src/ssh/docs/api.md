@@ -537,7 +537,7 @@ printf("Crypto backend %s %s\n", dssh_crypto_backend(),
     runtime != NULL ? runtime : "(version unavailable)");
 ```
 
-`dssh_version()` returns the linked library's version (for example, `"1.0.0"`).
+`dssh_version()` returns the linked library's version (for example, `"1.1.0"`).
 It requires no initialization and returns a library-owned string with static
 storage duration. Customizing the SSH identification string leaves it unchanged.
 
@@ -558,7 +558,7 @@ build's feature namespace, a private POSIX shim uses
 remain required; selecting C11 does not supply missing SDK functions.
 
 On ELF systems the build produces `libdeucessh.a` and `libdeucessh.so`.
-The package version is 1.0.0 and the shared-library ABI major is 1.
+The package version is 1.1.0 and the shared-library ABI major is 1.
 Functions published in 1.0 retain the `DEUCESSH_1.0` symbol version on ELF and
 the `_v1_0` suffix on macOS and Windows. AEAD registration, the channel open policy
 setter and the four channel `_ex` functions use `DEUCESSH_1.1` and `_v1_1`. Ordinary C calls keep their

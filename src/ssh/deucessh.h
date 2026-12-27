@@ -12,7 +12,7 @@ extern "C" {
 
 /* Header version. CMake also reads these components for the package version. */
 #define DSSH_VERSION_MAJOR 1
-#define DSSH_VERSION_MINOR 0
+#define DSSH_VERSION_MINOR 1
 #define DSSH_VERSION_PATCH 0
 #define DSSH_VERSION_STRING DSSH_ABI_STRING(DSSH_VERSION_MAJOR) "." \
 	DSSH_ABI_STRING(DSSH_VERSION_MINOR) "." DSSH_ABI_STRING(DSSH_VERSION_PATCH)
