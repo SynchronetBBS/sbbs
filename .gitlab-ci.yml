@@ -40,7 +40,8 @@ stages:
       - 3rdp/**/*
       - ctrl/text.dat
       - xtrn/**/{GNUm,M}akefile
-      - xtrn/**/*.{c,h,cpp,hpp,mk}
+      - xtrn/**/*.{c,h,cpp,hpp,mk,cmake,bat}
+      - xtrn/**/CMakeLists.txt
       - exec/tests/**/*
       # Script libraries and the web mail client that the test suites load:
       # without these a change to one of them is not tested until a test
@@ -354,10 +355,8 @@ include:
     - .\build.bat
     - cd ../useredit
     - .\build.bat
-    - cd ../../../xtrn/sbj
-    - make
-    - cd ../tbd
-    - make
+    - cd ../../../xtrn
+    - .\build.bat
   dependencies: []
   artifacts:
     name: sbbs-win32

@@ -68,7 +68,6 @@ Borland (C++ Builder 6, `bcc32`) is even more conservative than MSVC on modern C
 
 - every `.c` in `src/xpdev/` (the `windows-x86 [sbbs]` CI job begins with Borland `make` there)
 - `src/sbbs3/sbbs_ini.c`, `nopen.c`, `ringbuf.c`, `getctrl.c` (listed in the `.bpr` projects)
-- `xtrn/sdk/`, `xtrn/sbj/`, `xtrn/tbd/`
 
 In those files, and in headers they include, **declare locals at the top of a block, before any statement** — no mid-block declarations and no `for (int i = 0; ...)`. GCC, Clang and MSVC all accept both, so only the CI Borland job catches it (`Error E2140: Declaration is not allowed here`; `03be043f22` broke the build this way in `multisock.c`'s `xpms_accept()`). `bool`, `//` comments and `<stdint.h>` types are fine there.
 
