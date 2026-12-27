@@ -32,6 +32,26 @@ allows control of this via two mechanisms.
 		cioxtrn -b C:\windows\system32\cmd.exe
 		cioxtrn -t C:\windows\system32\edit.com
 
+Other options
+=============
+	-k	Passes all keys to the program: disables the extra key bindings (below)
+		and doorway mode.
+		Alt and other key combinations are accepted from:
+		- SyncTERM's physical key reports (letters, digits, punctuation).
+		  SyncTERM also acts on the Alt keys that it uses itself.
+		- the kitty keyboard protocol
+		- Esc followed within 50ms by a key, meaning Alt and that key
+		- xterm-style function and cursor keys with modifiers
+	-s<cols>x<rows>
+		Sets the size of the terminal (e.g. -s80x24), instead of asking the
+		terminal for it.  The program is also ended if stdin is closed.
+
+If cioxtrn is terminated, the program it is running is too.  The exit code is
+that of the program.
+
+Synchronet (external() in xtrn.cpp) uses both options to run programs with the
+EX_CONIO mode flag, such as the ;SHELL sysop command.
+
 Extra key bindings:
 ===================
 cioxtrn enables and uses doorway if the remote system supports it.  It will

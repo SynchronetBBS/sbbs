@@ -399,7 +399,7 @@ function str_cmds(str)
 				if(system.platform != 'Win32')
 					bbs.exec(system.cmd_shell+" -i"	,EX_STDIO|EX_NATIVE|EX_NOLOG);
 				else
-					bbs.exec(system.cmd_shell		,EX_STDIO|EX_NATIVE);
+					bbs.exec(system.cmd_shell		,EX_CONIO|EX_STDIO|EX_NATIVE);
 			}
 			return;
 		}

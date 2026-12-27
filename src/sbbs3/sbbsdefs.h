@@ -470,7 +470,7 @@ typedef enum {                       // Values for xtrn_t.event
 #define XTRN_KEEP_CTRL_A (1 << 28)  // editor: retain Ctrl-A codes in quoted text
 #define XTRN_CLS         (1 << 29)  // prog: clear user's terminal/screen before executing
 //                       (1 << 30)  // free (EX_NOLOG's bit, but misc bits are never passed wholesale)
-#define XTRN_CONIO       (1U << 31) // prog: console I/O (== EX_CONIO); drop files only, not in SCFG
+#define XTRN_CONIO       (1U << 31) // prog: console I/O (== EX_CONIO); not in SCFG
 
 // Bits in user.qwk
 #define QWK_FILES       (1 << 0)      // Include new files list
@@ -846,7 +846,7 @@ enum {                            // readmail and delmailidx which types
 #define EX_FOSSIL   XTRN_FOSSIL
 #define EX_NODISPLAY XTRN_NODISPLAY
 #define EX_NOLOG    (1 << 30)     // Don't log intercepted stdio
-#define EX_CONIO    (1U << 31)    // Intercept Windows console I/O (doorway)
+#define EX_CONIO    (1U << 31)    // Console I/O: via CIOXTRN on Windows, else same as EX_STDIO
 #define EX_UNSPECIFIED  -1
 
 #if defined(__unix__)

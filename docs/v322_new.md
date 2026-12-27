@@ -673,6 +673,9 @@
   they were ignored (issue #485)
 - A Yes/No prompt aborted with Ctrl-C now shows "Aborted" instead of "No"
   (new `AbortedAnswer` text string) (issue #1386)
+- Fix (Windows): the `;SHELL` sysop command now has working line editing
+  (backspace, command history), Ctrl-C, and programs like `more` and `pause`,
+  using `cioxtrn.exe`, now included (issue #1173)
 - Fix (Windows): a WWIV-color external program whose output read was only
   a color code could send the user stray bytes from memory
 - The stock DOSEMU launch files now target dosemu2: `ctrl/dosemu.ini`,

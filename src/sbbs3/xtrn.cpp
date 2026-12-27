@@ -369,10 +369,25 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 	if (mode & EX_OFFLINE)
 		native = true;  // We don't need to invoke our virtual UART/FOSSIL driver
 
-	if (mode & EX_SH || strcspn(cmdline, "<>|") != strlen(cmdline))
-		sprintf(comspec_str, "%s /C ", comspec);
-	else
-		comspec_str[0] = 0;
+	comspec_str[0] = 0;
+	bool   use_console = (mode & EX_CONIO) && !(mode & EX_OFFLINE);
+	if (use_console) {
+		// A process can have only one console, so each program needs its own CIOXTRN
+		mode |= EX_STDIO;
+		SAFEPRINTF(path, "%scioxtrn.exe", cfg.exec_dir);
+		if (fexist(path)) {
+			native = true;
+			mode |= EX_NOECHO;
+			SAFEPRINTF3(comspec_str, "\"%s\" -k -s%ux%u ", path, term->cols, term->rows);
+		} else {
+			use_console = false;
+			lprintf(LOG_WARNING, "%s not found, using standard I/O instead of a console for: %s", path, cmdline);
+		}
+	}
+	if (mode & EX_SH || strcspn(cmdline, "<>|") != strlen(cmdline)) {
+		SAFECAT(comspec_str, comspec);
+		SAFECAT(comspec_str, " /C ");
+	}
 
 	bool   prefix_startup_dir = (startup_dir && cmdline[1] != ':' && cmdline[0] != '/'
 	                             && cmdline[0] != '\\' && cmdline[0] != '.');
@@ -784,7 +799,7 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 				}
 
 				/* CR expansion */
-				if (use_pipes) {
+				if (use_pipes && !use_console) {
 					size_t sz;
 					bp = cr_expand(buf, wr, output_buf, sz);
 					wr = sz;
@@ -917,7 +932,17 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 					if (!(startup->options & BBS_OPT_NO_TELNET_GA))
 						send_telnet_cmd(TELNET_GA, 0);
 				}
-				WaitForEvent(inbuf.data_event, 100);
+				if (use_console) {
+					// The echo of a key comes from the program, so don't be late with it
+					for (int ms = 0; ms < 100; ms += 10) {
+						DWORD waiting = 0;
+						if (WaitForEvent(inbuf.data_event, 10) == WAIT_OBJECT_0)
+							break;
+						if (PeekNamedPipe(rdslot, NULL, 0, NULL, &waiting, NULL) && waiting)
+							break;
+					}
+				} else
+					WaitForEvent(inbuf.data_event, 100);
 			} else
 				loop_since_io = 0;
 		}
@@ -973,6 +998,9 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 
 		if (!WaitForOutbufEmpty(5000))
 			lprintf(LOG_WARNING, "%s Timeout waiting for output buffer to empty", __FUNCTION__);
+
+		if (use_console && processTerminated && online)
+			putcom("\x1b[=1l\x1b[<u");    // The key reports that CIOXTRN may have enabled
 
 		if (native && !(mode & EX_STDIN)) {
 			if (passthru_thread_running)
@@ -1215,6 +1243,8 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 #error select() implementation was removed in 3971ef4d
 #endif
 
+	if (mode & EX_CONIO)
+		mode |= EX_STDIO;   // A pty is a console
 	xtrn_mode = mode;
 	lprintf(LOG_DEBUG, "Executing external: %s", cmdline);
 

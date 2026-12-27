@@ -448,6 +448,7 @@ var   EX_FOSSIL		=(1<<26);	/* Enable the FOSSIL driver (XTRN_FOSSIL)	*/
 var   EX_NODISPLAY	=(1<<27);	/* Disable local screen/display (XTRN_NODISPLAY):
 									   on Windows, no console window (CREATE_NO_WINDOW) */
 var   EX_NOLOG      =(1<<30);	/* Don't log intercepted stdio              */
+var   EX_CONIO      =(1<<31);	/* Console I/O: on Windows, using CIOXTRN	*/
 					    		/********************************************/
 
 var   EX_STDIO      =(EX_STDIN|EX_STDOUT);
