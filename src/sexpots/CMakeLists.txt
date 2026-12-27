@@ -47,13 +47,9 @@ add_custom_target(gitinfo
 add_dependencies(sexpots gitinfo)
 
 # From the makefile. Not for D-Modem, which has its own.
-separate_arguments(SEXPOTS_C_FLAGS UNIX_COMMAND "${SEXPOTS_C_FLAGS}")
+separate_arguments(MAKE_C_FLAGS UNIX_COMMAND "${MAKE_C_FLAGS}")
 foreach(TARGET sexpots xpdev comio)
-	if(NOT MSVC)
-		target_compile_options(${TARGET} PRIVATE
-			$<$<CONFIG:Debug>:-Wall> $<$<CONFIG:Debug>:-Wno-char-subscripts>)
-	endif()
-	target_compile_options(${TARGET} PRIVATE ${SEXPOTS_C_FLAGS})
+	target_compile_options(${TARGET} PRIVATE ${MAKE_C_FLAGS})
 endforeach()
 
 if(MSVC)
