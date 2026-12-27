@@ -1,6 +1,6 @@
 # Synchronet JavaScript Object Model Reference
 
-Generated for **Synchronet v3.22a**, master/11d4440055 (Dec 24 2026 05:02)
+Generated for **Synchronet v3.22a**, master/0af314b4f0 (Dec 27 2026 04:44)
 
 - Property and method version numbers (when available) indicate the Synchronet version when the item was added or modified.
 - Optional method arguments are specified in `[brackets]` in the usage.
@@ -675,8 +675,14 @@ JavaScript engine internal control object
   - exec/somefile.js
 - `exec_path` (string, read-only, v3.15): Full path and filename of JS file executed
 - `exec_file` (string, read-only, v3.15): JS filename executed (with no path)
-- `exec_dir` (string, read-only, v3.15): Directory of executed JS file
-- `startup_dir` (string, read-only, v3.15): Either the configured startup directory in SCFG (for externals) or the CWD when jsexec was started
+- `exec_dir` (string, read-only, v3.15): Directory containing the executed JS file, with a trailing slash (i.e. `exec_path` without the filename). Use this to locate files installed alongside the script. Not to be confused with `system.exec_dir`.
+- `startup_dir` (string, read-only, v3.15): Directory the script was started *from* or *for*, which is not necessarily where the JS file is located (see `exec_dir`):
+  
+  - external programs and timed events: the *Start-up Directory* configured in SCFG (blank if not set)
+  - `jsexec`: the current working directory when `jsexec` was started
+  - `js.exec()` and `bbs.exec()`: the *startup_dir* argument (blank if not specified)
+  
+  Typically blank for other scripts. This is not necessarily the current working directory: running a script does not change to its `startup_dir`.
 - `scope` (object, read-only, v3.16): Global scope for this script
 
 ### Methods
@@ -839,12 +845,12 @@ Global system-related properties and methods
 - `ctrl_dir` (string, read-only, v3.10): Control file directory
 - `data_dir` (string, read-only, v3.10): Data file directory
 - `text_dir` (string, read-only, v3.10): Text file directory
-- `temp_dir` (string, read-only, v3.10): Temporary file directory
+- `temp_dir` (string, read-only, v3.10): Synchronet's temporary file directory, with a trailing slash. Usually the best choice for a script's temporary files. Each Terminal Server node has its own (by default, `temp` in the node directory) and all files in it are deleted by the end of each session. Elsewhere (other servers, `jsexec`), scripts may share the directory, so use unique filenames. For the operating system's temporary directory, see `temp_path`.
 - `exec_dir` (string, read-only, v3.10): Executable file directory
 - `mods_dir` (string, read-only, v3.10): Modified modules directory (optional)
 - `logs_dir` (string, read-only, v3.10): Log file directory
 - `devnull` (string, read-only, v3.11): Platform-specific "null" device filename
-- `temp_path` (string, read-only, v3.12): Platform-specific temporary file directory
+- `temp_path` (string, read-only, v3.12): The operating system's temporary file directory, shared with other programs: `/tmp/` on \*nix, the value of the `TEMP` environment variable on Windows (typically with no trailing slash, so use `backslash(system.temp_path)` before appending a filename). Not affected by Synchronet's configuration. For Synchronet's own temporary directory, see `temp_dir`.
 - `cmd_shell` (string, read-only, v3.14): Platform-specific command processor/shell
 - `clock_ticks` (number, read-only, v3.11): Amount of elapsed time in clock 'ticks'
 - `clock_ticks_per_second` (number, read-only, v3.11): Number of clock ticks per second
@@ -1444,7 +1450,7 @@ Initiate interactive user-logon procedure.
 
 Returns `boolean`. Since v3.15.
 
-Initiate interactive user-logoff procedure, pass `false` for *prompt* argument to avoid yes/no prompt, returns `false` if denied logoff, hangs-up (disconnects) upon completion of logoff.
+Initiate interactive user-logoff procedure, pass `false` for *prompt* argument to avoid yes/no prompt. Returns `false` if denied logoff. Closes the shell and allows an open SFTP channel to finish before disconnecting.
 
 #### `logout()`
 
@@ -1452,11 +1458,11 @@ Returns `void`. Since v3.10.
 
 Initiate non-interactive user-logout procedure, invoked implicitly upon user-disconnect. Only invoke this method to force a logout without a disconnect.
 
-#### `hangup()`
+#### `hangup([keep_sftp=false])`
 
 Returns `void`. Since v3.10.
 
-Hang-up (disconnect) the connected user/client immediately.
+Disconnect the client. Pass `true` to let an open SFTP channel finish after closing the SSH shell.
 
 #### `nodesync([clear-line=false])`
 

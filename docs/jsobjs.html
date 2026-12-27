@@ -805,7 +805,7 @@
 </ul>
 </nav>
 <main><h1>Synchronet JavaScript Object Model Reference</h1>
-<p>Generated for <b>Synchronet v3.22a</b>, master/11d4440055 (Dec 24 2026 05:02)</p>
+<p>Generated for <b>Synchronet v3.22a</b>, master/0af314b4f0 (Dec 27 2026 04:44)</p>
 <ul class="legend"><li>Property and method version numbers (when available) in the Since columns indicate the Synchronet version when the item was added or modified.<li>Optional method arguments are specified in <tt>[brackets]</tt> in the usage.<li>Method argument <i>types</i> (e.g. bool, string, number, object), when significant, are specified in <tt><i>italics</i></tt> in the usage.<li>Methods documented as returning 'void' will always return <tt>undefined</tt>.<li>Methods documented as returning 'undefined' may return one of multiple value types.</ul>
 <section><a name="global_object"></a><a name="global_class"></a><a name="global_array"></a><h2 id="global">global object <span class="since">(since v3.10)</span></h2>
 <p>Top-level functions and properties (common to all servers, services, and <i>JSexec</i>)</p>
@@ -944,8 +944,10 @@
 <ul><li>mods/load/somefile.js</li><li>exec/load/somefile.js</li><li>mods/somefile.js</li><li>exec/somefile.js</li></ul></td></tr>
 <tr><td><tt>exec_path</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.15</td><td>Full path and filename of JS file executed</td></tr>
 <tr><td><tt>exec_file</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.15</td><td>JS filename executed (with no path)</td></tr>
-<tr><td><tt>exec_dir</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.15</td><td>Directory of executed JS file</td></tr>
-<tr><td><tt>startup_dir</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.15</td><td>Either the configured startup directory in SCFG (for externals) or the CWD when jsexec was started</td></tr>
+<tr><td><tt>exec_dir</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.15</td><td>Directory containing the executed JS file, with a trailing slash (i.e. <tt>exec_path</tt> without the filename). Use this to locate files installed alongside the script. Not to be confused with <tt>system.exec_dir</tt>.</td></tr>
+<tr><td><tt>startup_dir</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.15</td><td><p>Directory the script was started <i>from</i> or <i>for</i>, which is not necessarily where the JS file is located (see <tt>exec_dir</tt>):</p>
+<ul><li>external programs and timed events: the <i>Start-up Directory</i> configured in SCFG (blank if not set)</li><li><tt>jsexec</tt>: the current working directory when <tt>jsexec</tt> was started</li><li><tt>js.exec()</tt> and <tt>bbs.exec()</tt>: the <i>startup_dir</i> argument (blank if not specified)</li></ul>
+<p>Typically blank for other scripts. This is not necessarily the current working directory: running a script does not change to its <tt>startup_dir</tt>.</p></td></tr>
 <tr><td><tt>scope</tt></td><td>object</td><td class="ro">&bull;</td><td>v3.16</td><td>Global scope for this script</td></tr>
 </table>
 <a name="js_object_methods"></a><a name="js_class_methods"></a><a name="js_array_methods"></a><h3 id="js-methods">Methods</h3><table><tr><th>Name</th><th>Returns</th><th>Usage</th><th>Since</th><th>Description</th></tr>
@@ -1032,12 +1034,12 @@
 <tr><td><tt>ctrl_dir</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.10</td><td>Control file directory</td></tr>
 <tr><td><tt>data_dir</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.10</td><td>Data file directory</td></tr>
 <tr><td><tt>text_dir</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.10</td><td>Text file directory</td></tr>
-<tr><td><tt>temp_dir</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.10</td><td>Temporary file directory</td></tr>
+<tr><td><tt>temp_dir</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.10</td><td>Synchronet's temporary file directory, with a trailing slash. Usually the best choice for a script's temporary files. Each Terminal Server node has its own (by default, <tt>temp</tt> in the node directory) and all files in it are deleted by the end of each session. Elsewhere (other servers, <tt>jsexec</tt>), scripts may share the directory, so use unique filenames. For the operating system's temporary directory, see <tt>temp_path</tt>.</td></tr>
 <tr><td><tt>exec_dir</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.10</td><td>Executable file directory</td></tr>
 <tr><td><tt>mods_dir</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.10</td><td>Modified modules directory (optional)</td></tr>
 <tr><td><tt>logs_dir</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.10</td><td>Log file directory</td></tr>
 <tr><td><tt>devnull</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.11</td><td>Platform-specific "null" device filename</td></tr>
-<tr><td><tt>temp_path</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.12</td><td>Platform-specific temporary file directory</td></tr>
+<tr><td><tt>temp_path</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.12</td><td>The operating system's temporary file directory, shared with other programs: <tt>/tmp/</tt> on *nix, the value of the <tt>TEMP</tt> environment variable on Windows (typically with no trailing slash, so use <tt>backslash(system.temp_path)</tt> before appending a filename). Not affected by Synchronet's configuration. For Synchronet's own temporary directory, see <tt>temp_dir</tt>.</td></tr>
 <tr><td><tt>cmd_shell</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.14</td><td>Platform-specific command processor/shell</td></tr>
 <tr><td><tt>clock_ticks</tt></td><td>number</td><td class="ro">&bull;</td><td>v3.11</td><td>Amount of elapsed time in clock 'ticks'</td></tr>
 <tr><td><tt>clock_ticks_per_second</tt></td><td>number</td><td class="ro">&bull;</td><td>v3.11</td><td>Number of clock ticks per second</td></tr>
@@ -1328,9 +1330,9 @@
 <tr><td><tt>newuser</tt></td><td>void</td><td><tt>bbs.newuser()</tt></td><td>v3.10</td><td>Initiate interactive new user registration procedure.</td></tr>
 <tr><td><tt>login</tt></td><td>boolean</td><td><tt>bbs.login(user_name [,password_prompt] [,user_password] [,system_password])</tt></td><td>v3.10</td><td>Login with <i>user_name</i>, displaying <i>password_prompt</i> for user's password (if required), optionally supplying the user's password and the system password as arguments so as to not be prompted.</td></tr>
 <tr><td><tt>logon</tt></td><td>boolean</td><td><tt>bbs.logon()</tt></td><td>v3.10</td><td>Initiate interactive user-logon procedure.</td></tr>
-<tr><td><tt>logoff</tt></td><td>boolean</td><td><tt>bbs.logoff([prompt=true])</tt></td><td>v3.15</td><td>Initiate interactive user-logoff procedure, pass <tt>false</tt> for <i>prompt</i> argument to avoid yes/no prompt, returns <tt>false</tt> if denied logoff, hangs-up (disconnects) upon completion of logoff.</td></tr>
+<tr><td><tt>logoff</tt></td><td>boolean</td><td><tt>bbs.logoff([prompt=true])</tt></td><td>v3.15</td><td>Initiate interactive user-logoff procedure, pass <tt>false</tt> for <i>prompt</i> argument to avoid yes/no prompt. Returns <tt>false</tt> if denied logoff. Closes the shell and allows an open SFTP channel to finish before disconnecting.</td></tr>
 <tr><td><tt>logout</tt></td><td>void</td><td><tt>bbs.logout()</tt></td><td>v3.10</td><td>Initiate non-interactive user-logout procedure, invoked implicitly upon user-disconnect. Only invoke this method to force a logout without a disconnect.</td></tr>
-<tr><td><tt>hangup</tt></td><td>void</td><td><tt>bbs.hangup()</tt></td><td>v3.10</td><td>Hang-up (disconnect) the connected user/client immediately.</td></tr>
+<tr><td><tt>hangup</tt></td><td>void</td><td><tt>bbs.hangup([keep_sftp=false])</tt></td><td>v3.10</td><td>Disconnect the client. Pass <tt>true</tt> to let an open SFTP channel finish after closing the SSH shell.</td></tr>
 <tr><td><tt>nodesync</tt><br><span class="also">also <tt>node_sync()</tt></span></td><td>void</td><td><tt>bbs.nodesync([clear-line=false])</tt></td><td>v3.10</td><td>Synchronize with node database, checks for messages, interruption, etc. (AKA node_sync), clears the current console line if there's a message to print when <i>clear-line</i> is <tt>true</tt>.</td></tr>
 <tr><td><tt>auto_msg</tt></td><td>void</td><td><tt>bbs.auto_msg()</tt></td><td>v3.10</td><td>Read/create system's auto-message.</td></tr>
 <tr><td><tt>time_bank</tt></td><td>void</td><td><tt>bbs.time_bank()</tt></td><td>v3.10</td><td>Enter the time banking system.</td></tr>
