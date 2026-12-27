@@ -117,7 +117,7 @@ Optionally:
 
 ### Instructions
 1. Run `src/sbbs3/release.bat`, or `build.bat` for debug output files. These run CMake, and pass their arguments to MSBuild (e.g. `/t:jsexec` to build only that).
-2. To use the Visual Studio IDE, open the solution that they create, `src/sbbs3/msvc.Win32.cmake/SBBS3.sln`. The older `src/sbbs3/sbbs3.sln` builds the same files without CMake, for now.
+2. To use the Visual Studio IDE, open the solution that they create, `src/sbbs3/msvc.Win32.cmake/SBBS3.sln`. Add source files and change settings in the `CMakeLists.txt` files, not in the IDE: the solution is created from them. The older `src/sbbs3/sbbs3.sln` builds the same files without CMake, for now.
 3. Copy the successfully built output files (`*.exe`, `*.dll`) from the various `msvc.win32.*` sub-directories to your Synchronet `exec` directory.
 
 Optionally (for Borland-built GUI components):
