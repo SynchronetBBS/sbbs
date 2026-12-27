@@ -502,7 +502,7 @@ spec:
     - tar -xzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/botan.tgz"
     - cd src/sbbs3
     - touch js botan
-    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS -j "$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)" standalone-utils scfg umonitor $UEDIT
+    - $[[ inputs.gnu_make ]] -k $[[ inputs.build_flags ]] $BUILD_ARGS -j "$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)" standalone-utils scfg umonitor $UEDIT
   needs:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [botan]"
   rules:

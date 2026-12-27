@@ -21,7 +21,9 @@ target_compile_definitions(scfg PRIVATE SCFG)
 target_include_directories(scfg PRIVATE .. ../../comio)
 target_link_libraries(scfg PRIVATE sbbs_util sbbs_uifc
 	xptls_static ${BOTAN3_VENDORED_TARGET} sbbs_xpdev)
-if(WIN32)
+if(MSVC) # windres can't read it, as UTF-16
 	target_sources(scfg PRIVATE scfg.rc)
+endif()
+if(WIN32)
 	set_target_properties(scfg PROPERTIES WIN32_EXECUTABLE TRUE)
 endif()
