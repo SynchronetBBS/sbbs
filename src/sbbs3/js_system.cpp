@@ -634,7 +634,11 @@ static jsSyncPropertySpec js_system_properties[] = {
 	{   "text_dir",                 SYS_PROP_TEXT_DIR, SYSOBJ_RO_FLAGS,  310
 		, JSDOCSTR("Text file directory") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "temp_dir",                 SYS_PROP_TEMP_DIR, SYSOBJ_RO_FLAGS,  310
-		, JSDOCSTR("Temporary file directory") JSDOCTYPE(JSDOC_TYPE_STRING)},
+		, JSDOCSTR("Synchronet's temporary file directory, with a trailing slash. Usually the best choice for "
+		    "a script's temporary files. Each Terminal Server node has its own (by default, `temp` in the node "
+		    "directory) and all files in it are deleted by the end of each session. Elsewhere (other servers, "
+		    "`jsexec`), scripts may share the directory, so use unique filenames. For the operating system's temporary "
+		    "directory, see `temp_path`.") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "exec_dir",                 SYS_PROP_EXEC_DIR, SYSOBJ_RO_FLAGS,  310
 		, JSDOCSTR("Executable file directory") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "mods_dir",                 SYS_PROP_MODS_DIR, SYSOBJ_RO_FLAGS,  310
@@ -646,7 +650,10 @@ static jsSyncPropertySpec js_system_properties[] = {
 	{   "devnull",                  SYS_PROP_DEVNULL, SYSOBJ_RO_FLAGS,  311
 		, JSDOCSTR("Platform-specific \"null\" device filename") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "temp_path",                SYS_PROP_TEMP_PATH, SYSOBJ_RO_FLAGS,  312
-		, JSDOCSTR("Platform-specific temporary file directory") JSDOCTYPE(JSDOC_TYPE_STRING)},
+		, JSDOCSTR("The operating system's temporary file directory, shared with other programs: `/tmp/` on \\*nix, the "
+		    "value of the `TEMP` environment variable on Windows (typically with no trailing slash, so use "
+		    "`backslash(system.temp_path)` before appending a filename). Not affected by Synchronet's "
+		    "configuration. For Synchronet's own temporary directory, see `temp_dir`.") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "cmd_shell",                SYS_PROP_CMD_SHELL, SYSOBJ_RO_FLAGS,  314
 		, JSDOCSTR("Platform-specific command processor/shell") JSDOCTYPE(JSDOC_TYPE_STRING)},
 
