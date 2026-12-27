@@ -1,5 +1,6 @@
 #include "mqtt_broker.h"
 #include "tls_credentials.h"
+#include "tls_policy.h"
 
 #include <cstdarg>
 #include <cstring>
@@ -660,6 +661,13 @@ void Broker::accept_connection(SOCKET sock)
 	int nodelay = 1;
 	setsockopt(sock, IPPROTO_TCP, TCP_NODELAY, (char *)&nodelay, sizeof(nodelay));
 
+	xp_tls_policy policy;
+	char policy_error[256];
+	if (!sbbs_get_tls_policy(m_cfg, true, nullptr, &policy, policy_error, sizeof policy_error)) {
+		log(LOG_ERR, "MQTT broker: %s", policy_error);
+		closesocket(sock);
+		return;
+	}
 	xp_tls_server_credentials_t credentials = nullptr;
 	int status = sbbs_acquire_tls_credentials(&credentials, m_cfg);
 	if (status != XP_CRYPTO_OK) {
@@ -669,7 +677,7 @@ void Broker::accept_connection(SOCKET sock)
 	}
 
 	xp_tls_server_config config = {};
-	config.min_version = XP_TLS_VERSION_1_2;
+	config.policy = &policy;
 	config.handshake_timeout_ms = 10000;
 	config.psk_policy = XP_TLS_PSK_POLICY_TLS12_COMPATIBILITY;
 	if (!m_psk_table.empty()) {

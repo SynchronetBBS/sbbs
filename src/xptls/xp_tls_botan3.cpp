@@ -291,42 +291,36 @@ private:
 	xp_key_t client_key_handle_ = nullptr;
 };
 
-/* Web-PKI clients normally soft-fail unavailable revocation information.
-   Botan's base policy requires CRL/OCSP proof, which rejects many otherwise
-   valid public sites, so retain signature/path/hostname checking without
-   making revocation information mandatory. */
-class CertificatePolicy : public Botan::TLS::Policy {
+class SessionPolicy : public Botan::TLS::Policy {
 public:
-	CertificatePolicy(enum xp_tls_version minimum = XP_TLS_VERSION_1_2,
-	                  enum xp_tls_version maximum = XP_TLS_VERSION_UNKNOWN)
-	    : minimum_(minimum), maximum_(maximum) {}
+	explicit SessionPolicy(const xp_tls_policy& policy) : policy_(policy) {}
+	bool allow_tls12() const override { return policy_.min_version == XP_TLS_VERSION_1_2; }
+	bool allow_tls13() const override { return policy_.max_version == XP_TLS_VERSION_1_3; }
+	bool require_extended_master_secret() const override { return policy_.require_ems; }
+	bool server_uses_own_ciphersuite_preferences() const override { return policy_.server_cipher_preference; }
+	bool tls_13_middlebox_compatibility_mode() const override { return policy_.middlebox_compatibility; }
+	size_t maximum_certificate_chain_size() const override { return policy_.max_certificate_chain_size; }
+	size_t maximum_handshake_message_size() const override
+	{
+		// A larger Certificate message must also fit Botan's handshake limit.
+		return std::max(Policy::maximum_handshake_message_size(),
+		    maximum_certificate_chain_size() + 260);
+	}
+
+	// Web PKI clients soft-fail unavailable OCSP/CRL information while
+	// retaining signature, path and hostname checks.
 	bool require_cert_revocation_info() const override { return false; }
-	bool allow_tls12() const override
-	{
-		return minimum_ <= XP_TLS_VERSION_1_2 &&
-		    (maximum_ == XP_TLS_VERSION_UNKNOWN || maximum_ >= XP_TLS_VERSION_1_2);
-	}
-	bool allow_tls13() const override
-	{
-		return minimum_ <= XP_TLS_VERSION_1_3 &&
-		    (maximum_ == XP_TLS_VERSION_UNKNOWN || maximum_ >= XP_TLS_VERSION_1_3);
-	}
 
 private:
-	enum xp_tls_version minimum_;
-	enum xp_tls_version maximum_;
+	xp_tls_policy policy_;
 };
 
-class ServerPolicy : public CertificatePolicy {
+class ServerPolicy : public SessionPolicy {
 public:
-	ServerPolicy(enum xp_tls_version minimum, enum xp_tls_version maximum,
-	             enum xp_tls_client_auth client_auth, bool psk,
-	             enum xp_tls_psk_policy psk_policy)
-	    : CertificatePolicy(minimum, maximum), client_auth_(client_auth),
-	      tls12_(minimum <= XP_TLS_VERSION_1_2 &&
-	          (maximum == XP_TLS_VERSION_UNKNOWN ||
-	           maximum >= XP_TLS_VERSION_1_2)), psk_(psk),
-	      psk_policy_(psk_policy) {}
+	ServerPolicy(const xp_tls_policy& policy, enum xp_tls_client_auth client_auth,
+	             bool psk, enum xp_tls_psk_policy psk_policy)
+	    : SessionPolicy(policy), client_auth_(client_auth),
+	      tls12_(allow_tls12()), psk_(psk), psk_policy_(psk_policy) {}
 	bool require_client_certificate_authentication() const override
 	{
 		return client_auth_ == XP_TLS_CLIENT_AUTH_REQUIRE_VALID;
@@ -337,7 +331,7 @@ public:
 	}
 	std::vector<std::string> allowed_key_exchange_methods() const override
 	{
-		auto methods = CertificatePolicy::allowed_key_exchange_methods();
+		auto methods = SessionPolicy::allowed_key_exchange_methods();
 		if (tls12_) {
 			methods.push_back("ECDHE_PSK");
 			methods.push_back("DHE_PSK");
@@ -353,19 +347,19 @@ public:
 			        "AES-256/GCM", "ChaCha20Poly1305"};
 		if (psk_)
 			return {"AES-128/GCM", "AES-256/GCM", "ChaCha20Poly1305"};
-		return CertificatePolicy::allowed_ciphers();
+		return SessionPolicy::allowed_ciphers();
 	}
 	std::vector<std::string> allowed_macs() const override
 	{
 		if (!psk_)
-			return CertificatePolicy::allowed_macs();
+			return SessionPolicy::allowed_macs();
 		if (psk_policy_ == XP_TLS_PSK_POLICY_TLS12_COMPATIBILITY)
 			return {"SHA-256", "SHA-384", "AEAD", "SHA-1"};
 		return {"AEAD"};
 	}
 	std::vector<std::string> allowed_signature_methods() const override
 	{
-		auto methods = CertificatePolicy::allowed_signature_methods();
+		auto methods = SessionPolicy::allowed_signature_methods();
 		if (tls12_)
 			methods.push_back("IMPLICIT");
 		return methods;
@@ -380,7 +374,7 @@ public:
 			    && std::find(allowed.begin(), allowed.end(), group) != allowed.end())
 				return group;
 		}
-		return CertificatePolicy::choose_key_exchange_group(supported, offered);
+		return SessionPolicy::choose_key_exchange_group(supported, offered);
 	}
 
 private:
@@ -504,21 +498,10 @@ private:
    modern policy restricts TLS 1.2 to ephemeral PSK exchanges, while the
    explicit compatibility policy permits plain PSK for older brokers. Botan's
    TLS 1.3 client offers only the forward-secret psk_dhe_ke mode. */
-class PskPolicy : public Botan::TLS::Policy {
+class PskPolicy : public SessionPolicy {
 public:
-	PskPolicy(enum xp_tls_version version, enum xp_tls_psk_policy policy)
-	    : version_(version), policy_(policy) {}
-	bool allow_tls12() const override { return version_ == XP_TLS_VERSION_1_2; }
-	bool allow_tls13() const override { return version_ == XP_TLS_VERSION_1_3; }
-	Botan::TLS::Protocol_Version
-	latest_supported_version(bool datagram) const override
-	{
-		if (version_ == XP_TLS_VERSION_1_3)
-			return datagram ? Botan::TLS::Protocol_Version::DTLS_V13
-			                : Botan::TLS::Protocol_Version::TLS_V13;
-		return datagram ? Botan::TLS::Protocol_Version::DTLS_V12
-		                : Botan::TLS::Protocol_Version::TLS_V12;
-	}
+	PskPolicy(const xp_tls_policy& session, enum xp_tls_psk_policy policy)
+	    : SessionPolicy(session), version_(session.min_version), policy_(policy) {}
 	std::vector<std::string> allowed_key_exchange_methods() const override
 	{
 		if (version_ == XP_TLS_VERSION_1_3)
@@ -918,6 +901,12 @@ pump_recv(xp_tls_ctx *ctx, OperationDeadline& deadline, size_t limit = 4096)
 static xp_tls_t
 client_open_inner(SOCKET sock, const struct xp_tls_client_config *config)
 {
+	xp_tls_policy policy;
+	if (!xp_tls_resolve_policy(&policy, false, config->policy, config->min_version,
+	    config->max_version, config->psk_version)) {
+		set_last_err("Invalid TLS client policy or incompatible version range");
+		return nullptr;
+	}
 	const char *sni = config->server_name;
 	const char *psk_identity = config->psk_identity;
 	const void *psk = config->psk;
@@ -953,11 +942,9 @@ client_open_inner(SOCKET sock, const struct xp_tls_client_config *config)
 			ctx->creds = std::make_shared<ClientCredentials>(
 			    std::string(psk_identity), std::move(secret));
 			if (config->psk_version == XP_TLS_VERSION_1_3)
-				ctx->policy = std::make_shared<CertificatePolicy>(
-				    XP_TLS_VERSION_1_3, XP_TLS_VERSION_1_3);
+				ctx->policy = std::make_shared<SessionPolicy>(policy);
 			else
-				ctx->policy = std::make_shared<PskPolicy>(config->psk_version,
-				    config->psk_policy);
+				ctx->policy = std::make_shared<PskPolicy>(policy, config->psk_policy);
 		}
 		else {
 			auto client_creds = std::make_shared<ClientCredentials>(
@@ -967,10 +954,7 @@ client_open_inner(SOCKET sock, const struct xp_tls_client_config *config)
 			    config->private_key_password,
 			    config->private_key_password_arg);
 			ctx->creds = std::move(client_creds);
-			auto minimum = config->min_version == XP_TLS_VERSION_UNKNOWN
-			    ? XP_TLS_VERSION_1_2 : config->min_version;
-			ctx->policy = std::make_shared<CertificatePolicy>(minimum,
-			    config->max_version);
+			ctx->policy = std::make_shared<SessionPolicy>(policy);
 		}
 		ctx->callbacks = std::make_shared<XpTlsCallbacks>(ctx,
 		    psk_identity == nullptr &&
@@ -978,14 +962,8 @@ client_open_inner(SOCKET sock, const struct xp_tls_client_config *config)
 		    config->server_auth == XP_TLS_SERVER_AUTH_CERTIFICATE);
 
 		Botan::TLS::Server_Information server_info(ctx->sni);
-		Botan::TLS::Protocol_Version offer =
-		    psk_identity == nullptr
-		    ? (config->max_version == XP_TLS_VERSION_1_2
-		        ? Botan::TLS::Protocol_Version::TLS_V12
-		        : Botan::TLS::Protocol_Version::TLS_V13)
-		    : (config->psk_version == XP_TLS_VERSION_1_3
-		        ? Botan::TLS::Protocol_Version::TLS_V13
-		        : Botan::TLS::Protocol_Version::TLS_V12);
+		auto offer = policy.max_version == XP_TLS_VERSION_1_2
+		    ? Botan::TLS::Protocol_Version::TLS_V12 : Botan::TLS::Protocol_Version::TLS_V13;
 		ctx->channel = std::make_unique<Botan::TLS::Client>(
 		    ctx->callbacks, ctx->sess_mgr, ctx->creds, ctx->policy, ctx->rng,
 		    server_info, offer);
@@ -1123,18 +1101,6 @@ client_open_config_inner(SOCKET sock,
 		set_last_err("xp_tls_client_open_config: authenticated TLS requires a server name");
 		return nullptr;
 	}
-	if (!have_psk) {
-		auto minimum = config->min_version == XP_TLS_VERSION_UNKNOWN
-		    ? XP_TLS_VERSION_1_2 : config->min_version;
-		if (minimum < XP_TLS_VERSION_1_2 ||
-		    (config->max_version != XP_TLS_VERSION_UNKNOWN &&
-		     config->max_version < XP_TLS_VERSION_1_2) ||
-		    (config->max_version != XP_TLS_VERSION_UNKNOWN &&
-		     minimum > config->max_version)) {
-			set_last_err("Botan does not support the requested TLS version range");
-			return nullptr;
-		}
-	}
 	return client_open_inner(sock, config);
 }
 
@@ -1177,14 +1143,10 @@ provider_server_open_inner(SOCKET socket, const void *chain_pem,
 		set_last_err("xp_tls_server_open: invalid configuration");
 		return nullptr;
 	}
-	auto minimum = config->min_version == XP_TLS_VERSION_UNKNOWN
-	    ? XP_TLS_VERSION_1_2 : config->min_version;
-	if (minimum < XP_TLS_VERSION_1_2
-	    || (config->max_version != XP_TLS_VERSION_UNKNOWN
-	        && config->max_version < XP_TLS_VERSION_1_2)
-	    || (config->max_version != XP_TLS_VERSION_UNKNOWN
-	        && minimum > config->max_version)) {
-		set_last_err("Botan does not support the requested TLS version range");
+	xp_tls_policy policy;
+	if (!xp_tls_resolve_policy(&policy, true, config->policy, config->min_version,
+	    config->max_version, XP_TLS_VERSION_UNKNOWN)) {
+		set_last_err("Invalid TLS server policy or incompatible version range");
 		return nullptr;
 	}
 	auto *ctx = new (std::nothrow) xp_tls_ctx{};
@@ -1208,8 +1170,7 @@ provider_server_open_inner(SOCKET socket, const void *chain_pem,
 		        ? config->client_ca_file : nullptr,
 		    config->psk_lookup, config->psk_lookup_arg,
 		    &ctx->selected_psk_identity);
-		ctx->policy = std::make_shared<ServerPolicy>(minimum,
-		    config->max_version, config->client_auth,
+		ctx->policy = std::make_shared<ServerPolicy>(policy, config->client_auth,
 		    config->psk_lookup != nullptr, config->psk_policy);
 		ctx->callbacks = std::make_shared<XpTlsCallbacks>(ctx,
 		    config->client_auth == XP_TLS_CLIENT_AUTH_REQUIRE_VALID, false);

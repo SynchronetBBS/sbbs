@@ -547,31 +547,30 @@ check_server_leaf(X509_STORE_CTX *store, void *arg)
 	return error == X509_V_OK;
 }
 
-static int
-native_version(enum xp_tls_version version)
+static bool
+apply_policy(SSL_CTX *context, const struct xp_tls_policy *policy, bool server)
 {
-	switch (version) {
-		case XP_TLS_VERSION_1_0: return TLS1_VERSION;
-		case XP_TLS_VERSION_1_1: return TLS1_1_VERSION;
-		case XP_TLS_VERSION_1_2: return TLS1_2_VERSION;
-		case XP_TLS_VERSION_1_3: return TLS1_3_VERSION;
-		default: return 0;
+	int min = policy->min_version == XP_TLS_VERSION_1_2 ? TLS1_2_VERSION : TLS1_3_VERSION;
+	int max = policy->max_version == XP_TLS_VERSION_1_2 ? TLS1_2_VERSION : TLS1_3_VERSION;
+	if (SSL_CTX_set_min_proto_version(context, min) != 1
+	    || SSL_CTX_set_max_proto_version(context, max) != 1)
+		return false;
+	SSL_CTX_set_max_cert_list(context, policy->max_certificate_chain_size);
+	/* EMS is always offered. Its absence can be checked only after the
+	 * protocol version and extensions have been negotiated. */
+	SSL_CTX_clear_options(context, SSL_OP_NO_EXTENDED_MASTER_SECRET);
+	SSL_CTX_set_options(context, SSL_OP_NO_RENEGOTIATION);
+	if (policy->middlebox_compatibility)
+		SSL_CTX_set_options(context, SSL_OP_ENABLE_MIDDLEBOX_COMPAT);
+	else
+		SSL_CTX_clear_options(context, SSL_OP_ENABLE_MIDDLEBOX_COMPAT);
+	if (server) {
+		if (policy->server_cipher_preference)
+			SSL_CTX_set_options(context, SSL_OP_CIPHER_SERVER_PREFERENCE);
+		else
+			SSL_CTX_clear_options(context, SSL_OP_CIPHER_SERVER_PREFERENCE);
 	}
-}
-
-static int
-apply_versions(SSL_CTX *context, enum xp_tls_version minimum,
-	enum xp_tls_version maximum)
-{
-	int min = native_version(minimum), max = native_version(maximum);
-	if (minimum != XP_TLS_VERSION_UNKNOWN && min == 0)
-		return 0;
-	if (maximum != XP_TLS_VERSION_UNKNOWN && max == 0)
-		return 0;
-	if (min != 0 && max != 0 && min > max)
-		return 0;
-	return (min == 0 || SSL_CTX_set_min_proto_version(context, min) == 1)
-		&& (max == 0 || SSL_CTX_set_max_proto_version(context, max) == 1);
+	return true;
 }
 
 static bool
@@ -620,7 +619,7 @@ describe_ssl_failure(struct xp_tls_ctx *ctx, int ssl_error, const char *op, bool
 }
 
 static int
-drive_handshake(struct xp_tls_ctx *ctx, bool server, int timeout_ms)
+drive_handshake(struct xp_tls_ctx *ctx, bool server, int timeout_ms, bool require_ems)
 {
 	last_open_failure = XP_TLS_OPEN_HANDSHAKE;
 	struct operation_deadline deadline = deadline_start(timeout_ms);
@@ -631,8 +630,15 @@ drive_handshake(struct xp_tls_ctx *ctx, bool server, int timeout_ms)
 	for (;;) {
 		ERR_clear_error();
 		int result = SSL_do_handshake(ctx->ssl);
-		if (result == 1)
+		if (result == 1) {
+			if (require_ems && SSL_version(ctx->ssl) == TLS1_2_VERSION
+			    && SSL_get_extms_support(ctx->ssl) != 1) {
+				snprintf(ctx->err, sizeof(ctx->err),
+				    "TLS policy requires Extended Master Secret");
+				return XP_TLS_ERR;
+			}
 			return XP_TLS_OK;
+		}
 		int ssl_error = SSL_get_error(ctx->ssl, result);
 		if (ssl_error != SSL_ERROR_WANT_READ &&
 		    ssl_error != SSL_ERROR_WANT_WRITE)
@@ -795,6 +801,12 @@ client_open_inner(SOCKET sock, const struct xp_tls_client_config *config)
 		config->private_key_password, config->private_key_password_arg
 	};
 
+	struct xp_tls_policy policy;
+	if (!xp_tls_resolve_policy(&policy, false, config->policy, config->min_version,
+	    config->max_version, config->psk_version)) {
+		set_last_err("Invalid TLS client policy or incompatible version range");
+		return NULL;
+	}
 	last_err_buf[0] = 0;
 	ensure_ssl_init();
 
@@ -831,29 +843,11 @@ client_open_inner(SOCKET sock, const struct xp_tls_client_config *config)
 		format_ssl_err(last_err_buf, sizeof(last_err_buf), "SSL_CTX_new");
 		goto fail;
 	}
-	/* TLS 1.2 floor; stay at the OpenSSL default ceiling for certificate
-	   sessions. PSK sessions select one exact protocol version so the same
-	   external key is never reused by an automatic cross-version fallback. */
-	if (config->min_version == XP_TLS_VERSION_UNKNOWN
-	    && SSL_CTX_set_min_proto_version(ctx->sslctx, TLS1_2_VERSION) != 1) {
-		format_ssl_err(last_err_buf, sizeof(last_err_buf), "setting TLS minimum");
-		goto fail;
-	}
-	if ((config->min_version != XP_TLS_VERSION_UNKNOWN
-	     || config->max_version != XP_TLS_VERSION_UNKNOWN)
-	    && !apply_versions(ctx->sslctx, config->min_version, config->max_version)) {
-		set_last_err("invalid or unavailable TLS version range");
+	if (!apply_policy(ctx->sslctx, &policy, false)) {
+		format_ssl_err(last_err_buf, sizeof(last_err_buf), "TLS client policy");
 		goto fail;
 	}
 	if (ctx->psk != NULL) {
-		int version = config->psk_version == XP_TLS_VERSION_1_3
-		    ? TLS1_3_VERSION : TLS1_2_VERSION;
-		if (SSL_CTX_set_min_proto_version(ctx->sslctx, version) != 1 ||
-		    SSL_CTX_set_max_proto_version(ctx->sslctx, version) != 1) {
-			format_ssl_err(last_err_buf, sizeof(last_err_buf),
-			              "setting TLS-PSK protocol version");
-			goto fail;
-		}
 		SSL_CTX_set_psk_client_callback(ctx->sslctx, psk_client_cb);
 		/* Installing the legacy PSK callback can enable TLS 1.3 psk_ke.
 		   Require psk_dhe_ke so compromise of the shared secret does not
@@ -990,7 +984,7 @@ client_open_inner(SOCKET sock, const struct xp_tls_client_config *config)
 	}
 
 	rc = drive_handshake(ctx, false, config->handshake_timeout_ms > 0
-	    ? config->handshake_timeout_ms : 30000);
+	    ? config->handshake_timeout_ms : 30000, policy.require_ems);
 	if (rc != XP_TLS_OK) {
 		if (ctx->psk == NULL &&
 		    SSL_get_verify_result(ctx->ssl) != X509_V_OK)
@@ -1155,6 +1149,12 @@ provider_server_open_inner(SOCKET socket, const void *chain_pem,
 		set_last_err("xp_tls_server_open: invalid configuration");
 		return NULL;
 	}
+	struct xp_tls_policy policy;
+	if (!xp_tls_resolve_policy(&policy, true, config->policy, config->min_version,
+	    config->max_version, XP_TLS_VERSION_UNKNOWN)) {
+		set_last_err("Invalid TLS server policy or incompatible version range");
+		return NULL;
+	}
 	ensure_ssl_init();
 	xp_tls_t context = calloc(1, sizeof(*context));
 	if (context == NULL) {
@@ -1176,10 +1176,7 @@ provider_server_open_inner(SOCKET socket, const void *chain_pem,
 		xp_key_retain(private_key);
 	context->sslctx = SSL_CTX_new(TLS_server_method());
 	if (context->sslctx == NULL
-	    || !apply_versions(context->sslctx,
-	        config->min_version == XP_TLS_VERSION_UNKNOWN
-	        ? XP_TLS_VERSION_1_2 : config->min_version,
-	        config->max_version)) {
+	    || !apply_policy(context->sslctx, &policy, true)) {
 		format_ssl_err(last_err_buf, sizeof(last_err_buf), "TLS server context");
 		goto fail;
 	}
@@ -1237,7 +1234,7 @@ provider_server_open_inner(SOCKET socket, const void *chain_pem,
 	    SSL_MODE_ENABLE_PARTIAL_WRITE | SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER);
 	SSL_set_app_data(context->ssl, context);
 	SSL_set_info_callback(context->ssl, openssl_info_callback);
-	rc = drive_handshake(context, true, config->handshake_timeout_ms);
+	rc = drive_handshake(context, true, config->handshake_timeout_ms, policy.require_ems);
 	if (rc != XP_TLS_OK) {
 		*failure = rc;
 		set_last_err("%s", rc == XP_TLS_TIMEOUT ? "TLS server handshake timed out" : context->err);

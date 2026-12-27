@@ -422,6 +422,73 @@ bool reset_is_reported(Session& peer, SOCKET& peer_socket, xp_tls_t reader)
 	return status == XP_TLS_ERR_CLOSED && copied == 0;
 }
 
+bool policy_defaults()
+{
+	auto client = xp_tls_get_default_policy(false);
+	auto server = xp_tls_get_default_policy(true);
+	for (const auto& policy : {client, server}) {
+		REQUIRE(xp_tls_policy_valid(&policy));
+		REQUIRE(policy.min_version == XP_TLS_VERSION_1_2);
+		REQUIRE(policy.max_version == XP_TLS_VERSION_1_3);
+		REQUIRE(policy.middlebox_compatibility);
+	}
+	REQUIRE(!client.require_ems && client.max_certificate_chain_size == 102400);
+	REQUIRE(server.require_ems && server.max_certificate_chain_size == 65536);
+	REQUIRE(server.server_cipher_preference);
+	client.require_ems = true;
+	server.require_ems = false;
+	client.min_version = XP_TLS_VERSION_1_3;
+	client.max_certificate_chain_size = 8192;
+	REQUIRE(xp_tls_set_default_policy(false, &client) == XP_TLS_OK);
+	client.max_version = XP_TLS_VERSION_1_2;
+	REQUIRE(xp_tls_set_default_policy(false, &client) == XP_TLS_ERR);
+	REQUIRE(xp_tls_get_default_policy(false).max_version == XP_TLS_VERSION_1_3);
+	REQUIRE(xp_tls_get_default_policy(true).max_certificate_chain_size == 65536);
+
+	// A pre-existing config cannot silently bypass a role default, including
+	// a PSK bound to an exact protocol version.
+	struct xp_tls_client_config config{};
+	config.max_version = XP_TLS_VERSION_1_2;
+	REQUIRE(!xp_tls_client_open_config(INVALID_SOCKET, &config));
+	REQUIRE(xp_tls_last_open_failure() == XP_TLS_OPEN_LOCAL);
+	REQUIRE(std::strstr(xp_tls_last_err(), "policy"));
+	config.max_version = XP_TLS_VERSION_UNKNOWN;
+	config.psk = "test";
+	config.psk_len = 4;
+	config.psk_identity = "test";
+	config.psk_version = XP_TLS_VERSION_1_2;
+	REQUIRE(!xp_tls_client_open_config(INVALID_SOCKET, &config));
+	REQUIRE(std::strstr(xp_tls_last_err(), "policy"));
+
+	server.max_version = XP_TLS_VERSION_1_2;
+	REQUIRE(xp_tls_set_default_policy(true, &server) == XP_TLS_OK);
+	REQUIRE(xp_tls_get_default_policy(false).min_version == XP_TLS_VERSION_1_3);
+	REQUIRE(xp_tls_get_default_policy(true).max_version == XP_TLS_VERSION_1_2);
+	REQUIRE(xp_tls_get_default_policy(false).require_ems);
+	REQUIRE(!xp_tls_get_default_policy(true).require_ems);
+	server.max_certificate_chain_size = 0;
+	REQUIRE(!xp_tls_policy_valid(&server));
+	server.max_certificate_chain_size = 0x1000000;
+	REQUIRE(xp_tls_set_default_policy(true, &server) == XP_TLS_ERR);
+	struct xp_tls_server_config accept{};
+	accept.psk_lookup = reject_psk;
+	accept.min_version = XP_TLS_VERSION_1_3;
+	REQUIRE(!xp_tls_server_open(INVALID_SOCKET, nullptr, &accept));
+	REQUIRE(std::strstr(xp_tls_last_err(), "policy"));
+	REQUIRE(xp_tls_set_default_policy(true, nullptr) == XP_TLS_OK);
+	accept.min_version = XP_TLS_VERSION_UNKNOWN;
+	accept.policy = &server;
+	REQUIRE(!xp_tls_server_open(INVALID_SOCKET, nullptr, &accept));
+	REQUIRE(xp_tls_last_open_failure() == XP_TLS_OPEN_LOCAL);
+	REQUIRE(std::strstr(xp_tls_last_err(), "policy"));
+	REQUIRE(xp_tls_set_default_policy(false, nullptr) == XP_TLS_OK);
+	REQUIRE(xp_tls_get_default_policy(false).min_version == XP_TLS_VERSION_1_2);
+	REQUIRE(!xp_tls_get_default_policy(false).require_ems);
+	REQUIRE(xp_tls_get_default_policy(false).max_certificate_chain_size == 102400);
+	REQUIRE(xp_tls_get_default_policy(true).require_ems);
+	return true;
+}
+
 bool certificate_session(enum xp_tls_version version, bool permissive)
 {
 	TempFile certificate_file("tls-certificate");
@@ -468,8 +535,13 @@ bool certificate_session(enum xp_tls_version version, bool permissive)
 	LogCapture client_log;
 	LogCapture server_log;
 	struct xp_tls_server_config server_config{};
-	server_config.min_version = version;
-	server_config.max_version = version;
+	// Constrain only one side, leaving the peer free to negotiate either
+	// version. An explicit snapshot can differ from the role default.
+	auto server_policy = xp_tls_get_default_policy(true);
+	server_policy.server_cipher_preference = false;
+	if (version == XP_TLS_VERSION_1_3)
+		server_policy.min_version = version;
+	server_config.policy = &server_policy;
 	server_config.handshake_timeout_ms = 3000;
 	server_config.client_auth = XP_TLS_CLIENT_AUTH_NONE;
 	server_config.log_cb = capture_log;
@@ -477,11 +549,6 @@ bool certificate_session(enum xp_tls_version version, bool permissive)
 	server_config.log_level = XP_TLS_LOG_DEBUG;
 	if (permissive)
 		server_config.psk_lookup = reject_psk;
-	ServerResult server;
-	std::thread thread([&] {
-		server = start_server(sockets.server, credentials, server_config);
-	});
-
 	struct xp_tls_client_config client_config{};
 	client_config.server_name = "localhost";
 	client_config.server_auth = permissive ? XP_TLS_SERVER_AUTH_NONE
@@ -490,15 +557,28 @@ bool certificate_session(enum xp_tls_version version, bool permissive)
 		client_config.leaf_checks = XP_TLS_CHECK_NAME | XP_TLS_CHECK_VALIDITY | XP_TLS_CHECK_SERVER_USAGE;
 	client_config.trusted_cert_file = permissive ? nullptr
 	                                             : certificate_file.path();
-	client_config.min_version = version;
-	client_config.max_version = version;
+	auto client_policy = xp_tls_get_default_policy(false);
+	if (version == XP_TLS_VERSION_1_2)
+		client_policy.max_version = version;
+	client_policy.middlebox_compatibility = false;
+	auto restricted = client_policy;
+	restricted.min_version = restricted.max_version = XP_TLS_VERSION_1_3;
+	REQUIRE(xp_tls_set_default_policy(false, &restricted) == XP_TLS_OK);
+	client_config.policy = &client_policy;
 	client_config.log_cb = capture_log;
 	client_config.log_cb_arg = &client_log;
 	client_config.log_level = XP_TLS_LOG_DEBUG;
+	ServerResult server;
+	std::thread thread([&] {
+		server = start_server(sockets.server, credentials, server_config);
+	});
+
 	Session client;
 	client.value = xp_tls_client_open_config(sockets.client, &client_config);
 	std::string client_error = client.value == nullptr ? xp_tls_last_err() : "";
 	thread.join();
+	REQUIRE(xp_tls_get_default_policy(false).min_version == XP_TLS_VERSION_1_3);
+	REQUIRE(xp_tls_set_default_policy(false, nullptr) == XP_TLS_OK);
 	if (client.value == nullptr || server.session == nullptr) {
 		std::fprintf(stderr, "certificate handshake: client=%s server=%s\n",
 		             client_error.c_str(), server.error.c_str());
@@ -1026,7 +1106,8 @@ int main()
 	if (WSAStartup(MAKEWORD(2, 2), &data) != 0)
 		return 1;
 #endif
-	bool ok = certificate_session(XP_TLS_VERSION_1_2, false) &&
+	bool ok = policy_defaults() &&
+	          certificate_session(XP_TLS_VERSION_1_2, false) &&
 	          certificate_session(XP_TLS_VERSION_1_3, true) &&
 	          psk_session(XP_TLS_VERSION_1_2, false,
 	                      XP_TLS_PSK_POLICY_MODERN) &&

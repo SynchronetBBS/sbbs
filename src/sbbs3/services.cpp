@@ -47,6 +47,7 @@
 #include "js_socket.h"
 #include "multisock.h"
 #include "tls_credentials.h"
+#include "tls_policy.h"
 #include <memory>
 #include <string>
 #include "filterfile.hpp"
@@ -1312,8 +1313,15 @@ static void js_service_thread(void* arg)
 	if (service->options & SERVICE_OPT_TLS) {
 		int nodelay = true;
 		setsockopt(socket, IPPROTO_TCP, TCP_NODELAY, (char*)&nodelay, sizeof(nodelay));
+		xp_tls_policy policy;
+		char policy_error[256];
+		if (!sbbs_get_tls_policy(&scfg, true, nullptr, &policy, policy_error, sizeof policy_error)) {
+			lprintf(LOG_ERR, "%04d %s [%s] TLS: %s", socket, service->protocol, client.addr, policy_error);
+			js_service_failure_cleanup(service, socket);
+			return;
+		}
 		xp_tls_server_config config = {};
-		config.min_version = XP_TLS_VERSION_1_2;
+		config.policy = &policy;
 		config.handshake_timeout_ms = 30000;
 		xp_tls_server_credentials_t credentials = nullptr;
 		int status = sbbs_acquire_tls_credentials(&credentials, &scfg);

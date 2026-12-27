@@ -41,6 +41,7 @@
 #include "telnet.h"
 #include "multisock.h"
 #include "tls_credentials.h"
+#include "tls_policy.h"
 #include "xpprintf.h"       // vasprintf
 #include "md5.h"
 #include "sauce.h"
@@ -1183,6 +1184,14 @@ static void receive_thread(void* arg)
 
 static xp_tls_t start_tls(SOCKET sock, bool reply)
 {
+	xp_tls_policy policy;
+	char policy_error[256];
+	if (!sbbs_get_tls_policy(&scfg, true, nullptr, &policy, policy_error, sizeof policy_error)) {
+		tls_lprintf(LOG_ERR, sock, policy_error);
+		if (reply)
+			sockprintf(sock, nullptr, "431 TLS not available");
+		return nullptr;
+	}
 	xp_tls_server_credentials_t credentials = nullptr;
 	int status = sbbs_acquire_tls_credentials(&credentials, &scfg);
 	if (status != XP_CRYPTO_OK) {
@@ -1194,7 +1203,7 @@ static xp_tls_t start_tls(SOCKET sock, bool reply)
 	int nodelay = 1;
 	(void)setsockopt(sock, IPPROTO_TCP, TCP_NODELAY, (char*)&nodelay, sizeof(nodelay));
 	xp_tls_server_config config = {};
-	config.min_version = XP_TLS_VERSION_1_2;
+	config.policy = &policy;
 	config.handshake_timeout_ms = 30000;
 	xp_tls_t session = nullptr;
 	if (!reply || sockprintf(sock, nullptr, "234 Ready to start TLS") > 0) {

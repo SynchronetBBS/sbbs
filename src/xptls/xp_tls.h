@@ -97,6 +97,28 @@ enum xp_tls_version {
 	XP_TLS_VERSION_1_3,
 };
 
+/* A complete policy. Start with xp_tls_get_default_policy(), then modify
+ * the desired fields. Version bounds in individual configs further restrict
+ * this range. EMS is always offered for TLS 1.2, even when optional.
+ * Built-in clients accept TLS 1.2 peers without EMS and allow 100 KiB
+ * certificate chains. Servers require EMS for TLS 1.2 and allow 64 KiB.
+ * Certificate trust and PSK authentication are configured separately. */
+struct xp_tls_policy {
+	enum xp_tls_version min_version;
+	enum xp_tls_version max_version;
+	unsigned max_certificate_chain_size; /* bytes, 1 through 0xffffff */
+	bool require_ems;
+	bool server_cipher_preference; /* only meaningful for a server */
+	bool middlebox_compatibility;   /* TLS 1.3 */
+};
+
+/* Thread-safe snapshots, independent for clients and servers. Setting NULL
+ * restores built-in defaults. Returns XP_TLS_ERR on invalid input, leaving
+ * the previous default unchanged. Active sessions are never affected. */
+DLLEXPORT struct xp_tls_policy xp_tls_get_default_policy(bool server);
+DLLEXPORT int xp_tls_set_default_policy(bool server, const struct xp_tls_policy *policy);
+DLLEXPORT bool xp_tls_policy_valid(const struct xp_tls_policy *policy);
+
 enum xp_tls_client_auth {
 	XP_TLS_CLIENT_AUTH_NONE,
 	XP_TLS_CLIENT_AUTH_REQUEST_UNVERIFIED,
@@ -153,6 +175,8 @@ struct xp_tls_server_config {
 	xp_tls_log_cb log_cb;
 	void *log_cb_arg;
 	enum xp_tls_log_level log_level;
+	/* Borrowed during open. NULL snapshots the corresponding default. */
+	const struct xp_tls_policy *policy;
 };
 
 /*
@@ -225,6 +249,8 @@ struct xp_tls_client_config {
 	 * the handshake before sending any requested client certificate. These
 	 * checks do not establish trust in the certificate's issuer. */
 	unsigned leaf_checks;
+	/* Borrowed during open. NULL snapshots the corresponding default. */
+	const struct xp_tls_policy *policy;
 };
 
 /*

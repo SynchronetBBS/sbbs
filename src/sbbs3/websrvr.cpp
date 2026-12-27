@@ -65,6 +65,7 @@
 #include "semwrap.h"
 #include "sockwrap.h"       /* sendfilesocket() */
 #include "tls_credentials.h"
+#include "tls_policy.h"
 #include <memory>
 #include <string>
 #include <utility>
@@ -7647,8 +7648,16 @@ void http_session_thread(void* arg)
 	if (session.is_tls) {
 		int nodelay = true;
 		setsockopt(socket, IPPROTO_TCP, TCP_NODELAY, (char*)&nodelay, sizeof(nodelay));
+		xp_tls_policy policy;
+		char policy_error[256];
+		if (!sbbs_get_tls_policy(&scfg, true, nullptr, &policy, policy_error, sizeof policy_error)) {
+			lprintf(LOG_ERR, "%04d HTTPS [%s] %s", socket, session.host_ip, policy_error);
+			close_session_no_rb(&session);
+			thread_down();
+			return;
+		}
 		xp_tls_server_config config = {};
-		config.min_version = XP_TLS_VERSION_1_2;
+		config.policy = &policy;
 		config.handshake_timeout_ms = 30000;
 		xp_tls_server_credentials_t credentials = nullptr;
 		int status = sbbs_acquire_tls_credentials(&credentials, &scfg);

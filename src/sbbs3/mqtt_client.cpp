@@ -1,4 +1,5 @@
 #include "mqtt_client.h"
+#include "tls_policy.h"
 
 #include <climits>
 
@@ -279,9 +280,18 @@ int Client::connect(const char *host, uint16_t port, const char *client_id,
 	setsockopt(m_sock, IPPROTO_TCP, TCP_NODELAY, (char *)&nodelay, sizeof(nodelay));
 
 	if (tls_mode != MQTT_TLS_DISABLED) {
+		xp_tls_policy policy;
+		char policy_error[256];
+		if (!sbbs_get_tls_policy(scfg, false, host, &policy, policy_error, sizeof policy_error)) {
+			if (lprintf)
+				lprintf(LOG_ERR, "MQTT client: %s", policy_error);
+			disconnect();
+			m_last_error = -2;
+			return -1;
+		}
 		xp_tls_client_config config = {};
 		config.server_name = host;
-		config.min_version = XP_TLS_VERSION_1_2;
+		config.policy = &policy;
 		user_t user = {};
 		std::vector<uint8_t> key;
 		bool valid = true;

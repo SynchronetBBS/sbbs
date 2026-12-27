@@ -11,6 +11,10 @@
 extern "C" {
 #endif
 
+bool xp_tls_resolve_policy(struct xp_tls_policy *out, bool server,
+	const struct xp_tls_policy *policy, enum xp_tls_version minimum,
+	enum xp_tls_version maximum, enum xp_tls_version psk_version);
+
 const void *xp_tls_credentials_chain_pem(
 	xp_tls_server_credentials_t credentials, size_t *length);
 xp_key_t xp_tls_credentials_key(xp_tls_server_credentials_t credentials);

@@ -122,7 +122,7 @@ endif()
 set(XPTLS_SOURCES
 	${XPTLS_PROVIDER_SOURCES}
 	xp_crypto_common.c xp_ca_chain.c xp_key_store.c xp_pkcs15.c xp_keyset.c xp_tls_credentials.c
-	xp_tls_log.c)
+	xp_tls_log.c xp_tls_policy.c)
 
 add_library(xptls_static STATIC ${XPTLS_SOURCES})
 add_library(xptls::static ALIAS xptls_static)
@@ -172,7 +172,7 @@ if(MSVC)
 	# Visual Studio generators evaluate target-wide COMPILE_LANGUAGE
 	# expressions as CXX for mixed C/C++ targets.  Apply these directly to
 	# the C sources that use <stdatomic.h>, so Botan builds do not lose them.
-	set_property(SOURCE xp_tls_credentials.c APPEND PROPERTY COMPILE_OPTIONS
+	set_property(SOURCE xp_tls_credentials.c xp_tls_policy.c APPEND PROPERTY COMPILE_OPTIONS
 		/experimental:c11atomics /U__STDC_NO_ATOMICS__)
 	if(XP_CRYPTO_BACKEND STREQUAL "OpenSSL")
 		set_property(SOURCE xp_ca_openssl.c APPEND PROPERTY COMPILE_OPTIONS

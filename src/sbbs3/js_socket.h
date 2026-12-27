@@ -32,6 +32,8 @@ typedef struct
 	uint16_t local_port;
 	js_callback_t *js_cb;
 	int tls_minver;
+	unsigned tls_policy_fields[2];
+	struct xp_tls_policy tls_policy[2]; /* client, server */
 	JSObject *tls_psk;
 	bool tls_nameverify;
 	bool tls_disable_certverify;

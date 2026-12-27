@@ -58,6 +58,7 @@ static const char js_socket_desc_ctor[] = "To create a new Socket object: `load(
 	                           "where *descriptor* is the numerical value of an existing valid socket descriptor";
 #endif
 #include "js_socket.h"
+#include "tls_policy.h"
 #include "js_request.h"
 #include "multisock.h"
 #include "tls_credentials.h"
@@ -143,6 +144,7 @@ struct js_tls_psk {
 };
 
 struct js_tls_options {
+	xp_tls_policy policy;
 	xp_tls_server_config server;
 	xp_tls_client_config client;
 	char *hostname;
@@ -2520,6 +2522,8 @@ enum {
 	, SOCK_PROP_NETWORK_ORDER
 	, SOCK_PROP_SSL_SESSION
 	, SOCK_PROP_SSL_SERVER
+	, SOCK_PROP_TLS_POLICY
+	, SOCK_PROP_TLS_SERVER_POLICY
 	, SOCK_PROP_TLS_MINVER
 	, SOCK_PROP_TLS_PSK
 	, SOCK_PROP_TLS_PSK_ID
@@ -2595,6 +2599,122 @@ static JSBool snapshot_psks(JSContext *cx, JSObject *obj, js_tls_options *option
 	return ok;
 }
 
+static int policy_value(const xp_tls_policy& policy, int field)
+{
+	switch (field) {
+		case POLICY_MIN: return policy.min_version == XP_TLS_VERSION_1_2 ? 102 : 103;
+		case POLICY_MAX: return policy.max_version == XP_TLS_VERSION_1_2 ? 102 : 103;
+		case POLICY_CHAIN: return policy.max_certificate_chain_size;
+		case POLICY_EMS: return policy.require_ems;
+		case POLICY_MIDDLEBOX: return policy.middlebox_compatibility;
+		case POLICY_SERVER_PREFERENCE: return policy.server_cipher_preference;
+	}
+	return 0;
+}
+
+// Only explicitly assigned fields survive a change of destination. In
+// particular a script can set tls_policy before calling connect().
+static bool socket_policy(JSContext *cx, js_socket_private_t *p, bool server, xp_tls_policy& policy)
+{
+	auto *options = p->tls_pending ? p->tls_pending->tls_options : p->tls_options;
+	if (options && options->server_mode == server) {
+		policy = options->policy;
+		return true;
+	}
+	auto *cfg = static_cast<scfg_t *>(JS_GetRuntimePrivate(JS_GetRuntime(cx)));
+	char error[256];
+	jsrefcount rc = JS_SUSPENDREQUEST(cx);
+	bool ok = sbbs_get_tls_policy(cfg, server, server ? nullptr : p->hostname, &policy, error, sizeof error);
+	JS_RESUMEREQUEST(cx, rc);
+	if (!ok) {
+		JS_ReportError(cx, "%s", error);
+		return false;
+	}
+	for (int i = 0; i < POLICY_COUNT; ++i)
+		if (p->tls_policy_fields[server] & (1U << i))
+			sbbs_tls_set_policy_field(&policy, i, policy_value(p->tls_policy[server], i));
+	if (!xp_tls_policy_valid(&policy)) {
+		JS_ReportError(cx, "Socket TLS policy conflicts with sockopts.ini");
+		return false;
+	}
+	return true;
+}
+
+static JSBool get_socket_policy(JSContext *cx, js_socket_private_t *p, bool server, jsval *vp)
+{
+	xp_tls_policy policy;
+	if (!socket_policy(cx, p, server, policy))
+		return JS_FALSE;
+	JSObject *result = JS_NewObject(cx, nullptr, nullptr, nullptr);
+	if (!result)
+		return JS_FALSE;
+	*vp = OBJECT_TO_JSVAL(result);
+	for (int i = 0; i < (server ? POLICY_COUNT : POLICY_SERVER_PREFERENCE); ++i) {
+		int value = policy_value(policy, i);
+		jsval val = i >= POLICY_EMS ? BOOLEAN_TO_JSVAL(value) : INT_TO_JSVAL(value);
+		if (!JS_DefineProperty(cx, result, sbbs_tls_policy_names[i], val, nullptr, nullptr, JSPROP_ENUMERATE))
+			return JS_FALSE;
+	}
+	return JS_TRUE;
+}
+
+static JSBool set_socket_policy(JSContext *cx, js_socket_private_t *p, bool server, jsval value)
+{
+	if (p->tls) {
+		JS_ReportError(cx, "Cannot change policy during a TLS session");
+		return JS_FALSE;
+	}
+	if (JSVAL_IS_NULL(value)) {
+		p->tls_policy_fields[server] = 0;
+		return JS_TRUE;
+	}
+	if (!JSVAL_IS_OBJECT(value) || JS_IsArrayObject(cx, JSVAL_TO_OBJECT(value))) {
+		JS_ReportError(cx, "Expected a TLS policy object or null");
+		return JS_FALSE;
+	}
+	xp_tls_policy policy;
+	if (!socket_policy(cx, p, server, policy))
+		return JS_FALSE;
+	unsigned fields = p->tls_policy_fields[server];
+	JSObject *obj = JSVAL_TO_OBJECT(value);
+	// Property enumeration and getters can run arbitrary script.
+	p->tls_preparing = true;
+	JSIdArray *ids = JS_Enumerate(cx, obj);
+	bool ok = ids != nullptr;
+	for (jsint i = 0; ok && i < ids->length; i++) {
+		jsval key, val;
+		ok = JS_IdToValue(cx, ids->vector[i], &key)
+		    && JSVAL_IS_STRING(key) && JS_GetPropertyById(cx, obj, ids->vector[i], &val);
+		if (!ok)
+			break;
+		JSAutoByteString name(cx, JSVAL_TO_STRING(key));
+		if (!name.ptr() || strlen(name.ptr()) != JS_GetStringLength(JSVAL_TO_STRING(key))) {
+			ok = false;
+			break;
+		}
+		int field = sbbs_tls_policy_field_index(name.ptr(), server);
+		if (field >= POLICY_EMS)
+			ok = JSVAL_IS_BOOLEAN(val) && sbbs_tls_set_policy_field(&policy, field, JSVAL_TO_BOOLEAN(val));
+		else
+			ok = field >= 0 && JSVAL_IS_INT(val) && sbbs_tls_set_policy_field(&policy, field, JSVAL_TO_INT(val));
+		if (ok)
+			fields |= 1U << field;
+		else
+			JS_ReportError(cx, "Invalid TLS policy setting: %s", name.ptr());
+	}
+	if (ids)
+		JS_DestroyIdArray(cx, ids);
+	p->tls_preparing = false;
+	if (!ok || !xp_tls_policy_valid(&policy)) {
+		if (!JS_IsExceptionPending(cx))
+			JS_ReportError(cx, "Invalid TLS policy or version range");
+		return JS_FALSE;
+	}
+	p->tls_policy[server] = policy;
+	p->tls_policy_fields[server] = fields;
+	return JS_TRUE;
+}
+
 static js_tls_options *prepare_tls_options(JSContext *cx, js_socket_private_t *p, bool server_mode, int timeout)
 {
 	auto *options = static_cast<js_tls_options *>(calloc(1, sizeof(js_tls_options)));
@@ -2616,9 +2736,19 @@ static js_tls_options *prepare_tls_options(JSContext *cx, js_socket_private_t *p
 		free_tls_options(options);
 		return nullptr;
 	}
-	xp_tls_version minimum = p->tls_minver == 103 ? XP_TLS_VERSION_1_3 : XP_TLS_VERSION_1_2;
+	if (!socket_policy(cx, p, server_mode, options->policy)) {
+		free_tls_options(options);
+		return nullptr;
+	}
+	if (p->tls_minver == 103)
+		options->policy.min_version = XP_TLS_VERSION_1_3;
+	if (!xp_tls_policy_valid(&options->policy)) {
+		JS_ReportError(cx, "tls_minver exceeds the TLS policy maximum");
+		free_tls_options(options);
+		return nullptr;
+	}
 	if (server_mode) {
-		options->server.min_version = minimum;
+		options->server.policy = &options->policy;
 		options->server.handshake_timeout_ms = timeout * 1000;
 		if (options->client_auth)
 			options->server.client_auth = XP_TLS_CLIENT_AUTH_REQUEST_UNVERIFIED;
@@ -2635,7 +2765,7 @@ static js_tls_options *prepare_tls_options(JSContext *cx, js_socket_private_t *p
 		}
 		auto& config = options->client;
 		config.server_name = options->hostname;
-		config.min_version = minimum;
+		config.policy = &options->policy;
 		config.handshake_timeout_ms = timeout * 1000;
 		if (p->tls_trust)
 			config.server_auth = XP_TLS_SERVER_AUTH_WEB_PKI;
@@ -2667,7 +2797,7 @@ static js_tls_options *prepare_tls_options(JSContext *cx, js_socket_private_t *p
 			config.psk_identity = entry.identity;
 			config.psk = entry.key;
 			config.psk_len = entry.key_len;
-			config.psk_version = minimum;
+			config.psk_version = options->policy.min_version;
 			config.psk_policy = XP_TLS_PSK_POLICY_TLS12_COMPATIBILITY;
 		}
 	}
@@ -2989,6 +3119,9 @@ static JSBool js_socket_set(JSContext *cx, JSObject *obj, jsid id, JSBool strict
 			else if (!b && p->tls)
 				do_js_close(cx, p, false);
 			break;
+		case SOCK_PROP_TLS_POLICY:
+		case SOCK_PROP_TLS_SERVER_POLICY:
+			return set_socket_policy(cx, p, tiny == SOCK_PROP_TLS_SERVER_POLICY, *vp);
 		case SOCK_PROP_TLS_MINVER:
 			if (JS_ValueToInt32(cx, *vp, &i)) {
 				switch (i) {
@@ -3201,6 +3334,9 @@ static JSBool js_socket_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 		case SOCK_PROP_SSL_SERVER:
 			*vp = BOOLEAN_TO_JSVAL(p->tls && p->is_connected && p->tls_server);
 			break;
+		case SOCK_PROP_TLS_POLICY:
+		case SOCK_PROP_TLS_SERVER_POLICY:
+			return get_socket_policy(cx, p, tiny == SOCK_PROP_TLS_SERVER_POLICY, vp);
 		case SOCK_PROP_TLS_MINVER:
 			*vp = INT_TO_JSVAL(p->tls_minver);
 			break;
@@ -3317,8 +3453,12 @@ static jsSyncPropertySpec js_socket_properties[] = {
 		, JSDOCSTR("Set to `true` to enable SSL as a client on the socket") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "ssl_server", SOCK_PROP_SSL_SERVER, JSPROP_ENUMERATE,  316
 		, JSDOCSTR("Set to `true` to enable SSL as a server on the socket") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{   "tls_policy", SOCK_PROP_TLS_POLICY, JSPROP_ENUMERATE,  32101
+		, JSDOCSTR("Client TLS policy snapshot. Assign an object before ssl_session or connectTLS to update min_version or max_version (102 or 103), require_ems, middlebox_compatibility or max_certificate_chain_size (bytes). Assign null to clear overrides. Defaults from [tls_client] and matching [tls_client:host] sections in sockopts.ini.") JSDOCTYPE(JSDOC_TYPE_OBJECT)},
+	{   "tls_server_policy", SOCK_PROP_TLS_SERVER_POLICY, JSPROP_ENUMERATE,  32101
+		, JSDOCSTR("Server TLS policy snapshot for ssl_server or acceptTLS. Same fields as tls_policy plus server_cipher_preference. Defaults from [tls_server] in sockopts.ini.") JSDOCTYPE(JSDOC_TYPE_OBJECT)},
 	{   "tls_minver", SOCK_PROP_TLS_MINVER, JSPROP_ENUMERATE,  320
-		, JSDOCSTR("Minimum TLS version, 102 (TLS 1.2, default) or 103 (TLS 1.3). Older settings use the TLS 1.2 floor. Selects the exact outbound PSK version.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+		, JSDOCSTR("Minimum TLS version, 102 (TLS 1.2, default) or 103 (TLS 1.3). An additional floor for both policies. Outbound PSK uses the effective minimum as its exact version.") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "tls_psk", SOCK_PROP_TLS_PSK, JSPROP_ENUMERATE,  32002
 		, JSDOCSTR("Set to an object with id: key pairs for TLS PSK auth, must be set before enabling TLS") JSDOCTYPE(JSDOC_TYPE_OBJECT)},
 	{   "tls_psk_id", SOCK_PROP_TLS_PSK_ID, JSPROP_ENUMERATE | JSPROP_READONLY,  32002

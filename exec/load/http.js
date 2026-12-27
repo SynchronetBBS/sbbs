@@ -25,6 +25,7 @@ function HTTPRequest(username,password,extra_headers,recv_timeout)
 	this.password=password;
 	this.user_agent='SYNXv0.1';
 	this.follow_redirects = 0;
+	this.tls_policy = undefined; // Optional Socket.tls_policy overrides for HTTPS.
 	this.tls_trust = undefined;  // Set to "system" or a trusted CA file to require verified HTTPS.
 	this.recv_timeout = recv_timeout || 60;
 
@@ -135,11 +136,22 @@ HTTPRequest.prototype.SendRequest=function() {
 		}
 		this.sock.tls_trust = this.tls_trust;
 	}
-	if(this.url.scheme=='https')
-		this.sock.ssl_session=true;
-	if (this.tls_trust !== undefined && !this.sock.ssl_session) {
+	if (this.tls_policy !== undefined && (this.url.scheme !== 'https' || !('tls_policy' in this.sock))) {
 		this.sock.close();
-		throw new Error("HTTPS verification failed");
+		throw new Error("HTTPS with TLS policy support required");
+	}
+	if (this.url.scheme === 'https') {
+		try {
+			if (this.tls_policy !== undefined)
+				this.sock.tls_policy = this.tls_policy;
+			this.sock.ssl_session = true;
+			if (!this.sock.ssl_session)
+				throw new Error(this.tls_trust !== undefined ? "HTTPS verification failed" :
+					"HTTPS handshake failed: " + this.sock.error_str);
+		} catch (e) {
+			this.sock.close();
+			throw e;
+		}
 	}
 	if(!do_send(this.sock, this.request+"\r\n"))
 		throw new Error("Unable to send request: " + this.request);

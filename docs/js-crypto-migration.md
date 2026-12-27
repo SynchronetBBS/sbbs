@@ -62,6 +62,94 @@ read leaves the session usable. A terminal TLS read error sets
 `is_connected` and `ssl_session` to false and leaves the provider status in
 `last_error`.
 
+### Shared TLS policy
+
+Both Botan and OpenSSL use the following xptls defaults. The settings apply
+to certificate and PSK sessions. Certificate trust is configured separately.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `min_version` | 102 | Lowest TLS version, 102 for 1.2 or 103 for 1.3 |
+| `max_version` | 103 | Highest TLS version, using the same numbers |
+| `require_ems` | client false, server true | Require Extended Master Secret for TLS 1.2 |
+| `max_certificate_chain_size` | client 102400, server 65536 | Provider limit on the received certificate chain in bytes, 1 through 16777215 |
+| `middlebox_compatibility` | true | Use TLS 1.3 compatibility mode |
+| `server_cipher_preference` | true | Prefer the server's cipher order when accepting TLS |
+
+EMS binds the TLS 1.2 session to its handshake. The client always offers EMS.
+Allowing a peer that omits it loses this protection. TLS 1.3 includes the
+binding in the protocol. OpenSSL checks negotiated EMS before returning a
+session to the caller. Botan checks it while processing the peer's hello.
+The libraries can count certificate framing bytes differently near the limit.
+
+The client defaults follow [Chromium](https://github.com/google/boringssl/blob/main/ssl/extensions.cc#L795-L831)
+and [Firefox](https://github.com/mozilla-firefox/firefox/blob/main/security/nss/lib/ssl/ssl3con.c#L3620-L3629)
+in accepting a fresh TLS 1.2 handshake without EMS. The client chain limit
+uses [Chromium's 100 KiB limit](https://github.com/google/boringssl/blob/main/include/openssl/ssl.h#L4923-L4925).
+
+Synchronet reads the same `ctrl/sockopts.ini` for native and JavaScript
+sockets, including `jsexec`. Outgoing SMTP and the built-in MQTT client use `[tls_client]`.
+Mail listeners, FTP control and data channels, HTTPS, TLS services and the
+built-in MQTT broker use `[tls_server]`. These settings govern TLS handshakes.
+Outgoing SMTP still uses opportunistic STARTTLS and can retry in plaintext
+after a negotiation failure. The built-in MQTT client uses TLS 1.2 for PSK.
+Builds using libmosquitto delegate MQTT client TLS to that library.
+
+```ini
+[tls_client]
+min_version = 102
+
+[tls_server]
+server_cipher_preference = true
+
+[tls_client:*.example.org]
+min_version = 103
+
+[tls_client:api.example.org]
+max_certificate_chain_size = 131072
+```
+
+The client matches the selected SMTP relay or MX, the MQTT broker or the
+destination passed to `connect()` or `ConnectedSocket`, ignoring case.
+A `*` matches zero or more characters including dots, and a `?` matches one
+character. For example,
+`*.example.org` matches `api.example.org` and `a.b.example.org`, but excludes
+`example.org`. Settings apply field by field, starting with the client
+defaults, then matching wildcards in file order, then the exact host.
+No DNS lookup is performed for matching.
+
+Assign a partial object to `tls_policy` for outgoing TLS or
+`tls_server_policy` for incoming TLS on the accepted socket. These fields
+take precedence over the INI settings. Reading either property returns a
+copy. Assign `null` to clear that role's overrides. Set the policy before
+`ssl_session`, `ssl_server`, `connectTLS()` or `acceptTLS()`. Each handshake
+takes a snapshot, so later INI edits only affect future handshakes.
+The legacy `tls_minver` is an additional floor. Outgoing JS Socket PSK sessions use
+the effective minimum as their exact version.
+
+```js
+var sock = new Socket();
+sock.tls_policy = { min_version: 103 };
+sock.tls_trust = "system";
+if (!sock.connect("api.example.org", 443))
+    throw new Error(sock.error_str);
+sock.ssl_session = true;
+if (!sock.ssl_session)
+    throw new Error(sock.error_str);
+```
+
+`HTTPRequest` accepts the same client policy. Each HTTPS redirect resolves
+the new destination's settings and reapplies the request's explicit fields.
+A request with an explicit policy rejects a redirect to plain HTTP.
+
+```js
+load("http.js");
+var req = new HTTPRequest();
+req.tls_trust = "system";
+req.tls_policy = { min_version: 103 };
+var body = req.Get("https://api.example.org/");
+```
+
 ## Recovering an installed server identity
 
 Normal upgrades import the legacy TLS identity on first use. Normal renewal

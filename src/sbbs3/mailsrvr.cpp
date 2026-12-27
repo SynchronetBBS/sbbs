@@ -49,6 +49,7 @@
 #include "multisock.h"
 #include "mxlookup.h"
 #include "tls_credentials.h"
+#include "tls_policy.h"
 #include "filterfile.hpp"
 #include "ratelimit.hpp"
 #include "syslog_out.hpp"
@@ -524,11 +525,17 @@ enum class mail_tls_result { active, unavailable, disconnected };
 static mail_tls_result accept_tls(SOCKET sock, const char *protocol, const char *host_ip, xp_tls_t *session,
     const char *ready = nullptr)
 {
+	xp_tls_policy policy;
+	char policy_error[256];
+	if (!sbbs_get_tls_policy(&scfg, true, nullptr, &policy, policy_error, sizeof policy_error)) {
+		lprintf(LOG_ERR, "%04d %-5s %s", sock, protocol, policy_error);
+		return mail_tls_result::unavailable;
+	}
 	xp_tls_server_credentials_t credentials = mail_credentials(sock, protocol);
 	if (!credentials)
 		return mail_tls_result::unavailable;
 	xp_tls_server_config config = {};
-	config.min_version = XP_TLS_VERSION_1_2;
+	config.policy = &policy;
 	config.handshake_timeout_ms = 30000;
 	if (!ready || sockprintf(sock, protocol, nullptr, "%s", ready)) {
 		int nodelay = 1;
@@ -6266,6 +6273,14 @@ static SOCKET sendmail_negotiate(xp_tls_t *session, smb_t *smb, smbmsg_t *msg, c
 			case 1:
 				/* We NEVER bounce() because of TLS errors, so we don't need to set err */
 				if (!tls_retry) {
+					xp_tls_policy policy;
+					char policy_error[256];
+					if (!sbbs_get_tls_policy(&scfg, false, server, &policy, policy_error, sizeof policy_error)) {
+						lprintf(LOG_ERR, "%04d SEND/TLS [%s] %s", sock, server, policy_error);
+						remove_msg_intransit(smb, msg);
+						mail_close_socket(&sock, session);
+						return INVALID_SOCKET;
+					}
 					lprintf(LOG_DEBUG, "%04d SEND Starting TLS session", sock);
 					const char* prot = "SEND/TLS";
 					if (!sockprintf(sock, prot, nullptr, "STARTTLS")
@@ -6279,7 +6294,7 @@ static SOCKET sendmail_negotiate(xp_tls_t *session, smb_t *smb, smbmsg_t *msg, c
 					xp_tls_client_config config = {};
 					config.server_name = server;
 					config.server_auth = XP_TLS_SERVER_AUTH_NONE; /* Opportunistic SMTP */
-					config.min_version = XP_TLS_VERSION_1_2;
+					config.policy = &policy;
 					config.client_identity = &identity;
 					*session = xp_tls_client_open_config(sock, &config);
 					xp_tls_server_credentials_release(credentials);
