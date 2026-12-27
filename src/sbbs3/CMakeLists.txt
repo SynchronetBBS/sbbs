@@ -1020,3 +1020,38 @@ install(TARGETS ${SBBS_PROGRAMS} sbbs ${SBBS_SERVERS}
 	RUNTIME DESTINATION ${SBBS_INSTALL_DIR}
 	LIBRARY DESTINATION ${SBBS_INSTALL_DIR}
 	ARCHIVE DESTINATION ${SBBS_INSTALL_DIR} EXCLUDE_FROM_ALL)
+
+###########################################################################
+# The Visual Studio solution
+###########################################################################
+
+if(CMAKE_GENERATOR MATCHES "Visual Studio")
+	set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT sbbscon)
+	set_target_properties(${SBBS_PROGRAMS} textgen PROPERTIES
+		VS_DEBUGGER_WORKING_DIRECTORY $<TARGET_FILE_DIR:sbbs>)
+	set_target_properties(sbbs ${SBBS_SERVERS} PROPERTIES
+		VS_DEBUGGER_COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/ctrl/sbbsctrl.exe
+		VS_DEBUGGER_WORKING_DIRECTORY $<TARGET_FILE_DIR:sbbs>)
+
+	# Not the programs or servers: "msbuild /t:" needs the folder's name too
+	set_property(GLOBAL PROPERTY USE_FOLDERS ON)
+	set_property(GLOBAL PROPERTY PREDEFINED_TARGETS_FOLDER CMake)
+	set_target_properties(gitinfo dlls console utils standalone-utils PROPERTIES
+		FOLDER CMake)
+	set(SBBS_LIBRARIES xpdev encode hash smblib comio sftp ciolib uifc)
+	foreach(LIB ${SBBS_LIBRARIES} build_info sbbs_util sbbs_ciolib_console
+			xptls_static deucessh_static)
+		if(TARGET ${LIB})
+			set_target_properties(${LIB} PROPERTIES FOLDER Libraries)
+		endif()
+	endforeach()
+
+	foreach(TARGET sbbs scfg ${SBBS_LIBRARIES})
+		if(TARGET sbbs_${TARGET})
+			set_target_properties(sbbs_${TARGET} PROPERTIES FOLDER Libraries)
+		endif()
+		get_target_property(DIR ${TARGET} SOURCE_DIR)
+		file(GLOB HEADERS ${DIR}/*.h ${DIR}/*.hpp)
+		target_sources(${TARGET} PRIVATE ${HEADERS})
+	endforeach()
+endif()
