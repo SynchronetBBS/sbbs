@@ -414,7 +414,7 @@ spec:
     - touch xpdev
     - touch xpdev-mt
     - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
-    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS WITH_DMODEM=1
+    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS WITH_DMODEM=1 -j "$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)"
     - |
       if [ "$[[ inputs.cross_platform ]]" = yes ]; then
         grep -aFq "Incoming SIP calls supported by D-Modem" ./*.exe.release/sexpots.exe
