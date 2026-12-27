@@ -291,9 +291,17 @@ static jsSyncPropertySpec js_doc_properties[] = {
 	{   "exec_file",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	315
 	    , JSDOCSTR("JS filename executed (with no path)") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "exec_dir",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	315
-	    , JSDOCSTR("Directory of executed JS file") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	    , JSDOCSTR("Directory containing the executed JS file, with a trailing slash (i.e. `exec_path` without the "
+		    "filename). Use this to locate files installed alongside the script. Not to be confused with "
+		    "`system.exec_dir`.") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "startup_dir",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	315
-	    , JSDOCSTR("Either the configured startup directory in SCFG (for externals) or the CWD when jsexec was started") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	    , JSDOCSTR("Directory the script was started *from* or *for*, which is not necessarily where the JS file is "
+		    "located (see `exec_dir`):\n"
+		    "\n- external programs and timed events: the *Start-up Directory* configured in SCFG (blank if not set)\n"
+		    "- `jsexec`: the current working directory when `jsexec` was started\n"
+		    "- `js.exec()` and `bbs.exec()`: the *startup_dir* argument (blank if not specified)\n"
+		    "\nTypically blank for other scripts. This is not necessarily the current working directory: "
+		    "running a script does not change to its `startup_dir`.") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "scope",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	316
 	    , JSDOCSTR("Global scope for this script") JSDOCTYPE(JSDOC_TYPE_OBJECT)},
 	{0}
