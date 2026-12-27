@@ -1458,6 +1458,8 @@ static bool send_headers(http_session_t *session, const char *status, int chunke
 		}
 
 		if (!session->req.send_content) {
+			if (chunked) /* the length isn't known: physical_path is still the script */
+				session->req.manual_length = true;
 			chunked = false;
 		}
 
@@ -6193,7 +6195,9 @@ js_writefunc(JSContext *cx, uintN argc, jsval *arglist, bool writeln)
 			if (reply != NULL
 			    && JS_GetProperty(cx, reply, "fast", &val)
 			    && JSVAL_IS_BOOLEAN(val) && JSVAL_TO_BOOLEAN(val)) {
+				/* The length isn't known yet: the end of the connection ends the content */
 				session->req.keep_alive = false;
+				session->req.manual_length = true;
 				rc = JS_SUSPENDREQUEST(cx);
 				if (!ssjs_send_headers(session, false)) {
 					JS_RESUMEREQUEST(cx, rc);

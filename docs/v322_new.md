@@ -993,6 +993,10 @@
   changed the password even if the old password entered was wrong, and
   accepted a blank new password; it also now allows passwords of more than 8
   characters
+- Fix: pages from scripts that set `http_reply.fast` (e.g. the original web
+  interface) were cut short for HTTP/1.0 and `Connection: close` requests, and
+  `HEAD` requests for any script page could report the wrong length
+  (issue #1596)
 
 ## FTP Server
 
