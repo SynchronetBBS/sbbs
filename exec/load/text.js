@@ -1047,8 +1047,11 @@ var BatchFlagPromptHdr=1037;
 var DeletedUserName=1038;
 var SysopNotified=1039;
 var InputAcceptedSound=1040;
+var ChatChanLstTitlesNoCost=1041;
+var ChatChanLstUnderlineNoCost=1042;
+var ChatChanLstFmtNoCost=1043;
 
-var TOTAL_TEXT=1040;
+var TOTAL_TEXT=1043;
 
 /* Former names of renamed strings */
 var NScanPmQ=406;

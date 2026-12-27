@@ -359,17 +359,23 @@ void sbbs_t::multinodechat(int channel)
 							break;
 						case '*':
 							if (!menu("chan", P_NOERROR)) {
+								// The Cost column only when a channel the user can join has one
+								bool show_cost = false;
+								for (i = 0; i < cfg.total_chans && !show_cost; i++)
+									show_cost = cfg.chan[i]->cost && chk_ar(cfg.chan[i]->ar, &useron, &client);
+								int titles = show_cost ? ChatChanLstTitles : ChatChanLstTitlesNoCost;
+								int underline = show_cost ? ChatChanLstUnderline : ChatChanLstUnderlineNoCost;
 								bputs(text[ChatChanLstHdr]);
-								bputs(text[ChatChanLstTitles]);
+								bputs(text[titles]);
 								if (cfg.total_chans >= 10) {
 									bputs("     ");
-									bputs(text[ChatChanLstTitles]);
+									bputs(text[titles]);
 								}
 								term->newline();
-								bputs(text[ChatChanLstUnderline]);
+								bputs(text[underline]);
 								if (cfg.total_chans >= 10) {
 									bputs("     ");
-									bputs(text[ChatChanLstUnderline]);
+									bputs(text[underline]);
 								}
 								term->newline();
 								if (cfg.total_chans >= 10)
@@ -377,18 +383,27 @@ void sbbs_t::multinodechat(int channel)
 								else
 									j = cfg.total_chans;
 								for (i = 0; i < j && !msgabort(); i++) {
-									bprintf(text[ChatChanLstFmt], i + 1
-									        , cfg.chan[i]->name
-									        , cfg.chan[i]->cost);
+									if (show_cost)
+										bprintf(text[ChatChanLstFmt], i + 1
+										        , cfg.chan[i]->name
+										        , cfg.chan[i]->cost);
+									else
+										bprintf(text[ChatChanLstFmtNoCost], i + 1
+										        , cfg.chan[i]->name);
 									if (cfg.total_chans >= 10) {
 										k = (cfg.total_chans / 2)
 										    + i + (cfg.total_chans & 1);
 										if (k < cfg.total_chans) {
 											bputs("     ");
-											bprintf(text[ChatChanLstFmt]
-											        , k + 1
-											        , cfg.chan[k]->name
-											        , cfg.chan[k]->cost);
+											if (show_cost)
+												bprintf(text[ChatChanLstFmt]
+												        , k + 1
+												        , cfg.chan[k]->name
+												        , cfg.chan[k]->cost);
+											else
+												bprintf(text[ChatChanLstFmtNoCost]
+												        , k + 1
+												        , cfg.chan[k]->name);
 										}
 									}
 									term->newline();

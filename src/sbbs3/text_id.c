@@ -1041,4 +1041,7 @@ const char* const text_id[]={
 	,"DeletedUserName"
 	,"SysopNotified"
 	,"InputAcceptedSound"
+	,"ChatChanLstTitlesNoCost"
+	,"ChatChanLstUnderlineNoCost"
+	,"ChatChanLstFmtNoCost"
 };

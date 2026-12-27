@@ -1,9 +1,15 @@
-@WORDWRAP@@CLEAR@
+@CLEAR@@BOX:RANDOM@@CENTER@UWelcome to @BBS@
+
 nhYour Internet e-mail address
-ncIf @BBS@ exchanges e-mail with the Internet, mail sent to h@EMAILADDR@nc reaches your mailbox here.
-
+@MARGIN:2@@WORDWRAP@
+ncIf @BBS@ exchanges e-mail with the Internet, mail to <h@EMAILADDR@nc> reaches your mailbox here.
+@WRAPOFF@@MARGIN:0@
 nhAccount policies
-ncDays without a logon before an account is deleted: h@AUTODEL@
-ncDays between required password changes: h@PWDAYS@
+@MARGIN:2@@WORDWRAP@
+ncDays idle before deletion: h@AUTODEL@
+ncPassword lifetime (days): h@PWDAYS@
+ncTime allowed per day: h@TPERD:H@
+ncTime allowed per call: h@TPERC:H@
+ncIdle hang-up after: h@INACTIVITY@
 
-ncNext you'll get (or set) a password; your account is saved once you confirm it.
+ncNext: your password. Your account is saved once you confirm it.

@@ -1057,6 +1057,9 @@ enum text {
 	,DeletedUserName
 	,SysopNotified
 	,InputAcceptedSound
+	,ChatChanLstTitlesNoCost
+	,ChatChanLstUnderlineNoCost
+	,ChatChanLstFmtNoCost
 
 	,TOTAL_TEXT
 };

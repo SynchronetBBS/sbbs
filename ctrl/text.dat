@@ -1265,3 +1265,6 @@
 "DELETED USER"                                                             1038 DeletedUserName
 "\r\nThe sysop has been notified.\r\n"                                     1039 SysopNotified
 ""                                                                         1040 InputAcceptedSound
+"\1n\1cNum Name"                                                           1041 ChatChanLstTitlesNoCost
+"\1h\xc4\xc4\xc4 \xc4\xc4\xc4\xc4"                                         1042 ChatChanLstUnderlineNoCost
+"\1h\1c%3u \1n\1c%-25.25s"                                                 1043 ChatChanLstFmtNoCost
