@@ -13,21 +13,22 @@ var backurl=http_request.header.referer;
 
 template.resultmsg='';
 
-var oldpw = http_request.query["oldpass"];
-oldpw = oldpw.toString();
-oldpw = oldpw.toUpperCase();
-var newpw1 = http_request.query["newpass1"];
-newpw1 = newpw1.toString();
-newpw1 = newpw1.toUpperCase();
-var newpw2 = http_request.query["newpass2"];
-newpw2 = newpw2.toString();
-newpw2 = newpw2.toUpperCase();
+// Passwords are not case-sensitive
+function password_field(name)
+{
+	var value = http_request.query[name];
+	return value ? value[0].toUpperCase() : '';
+}
+
+var oldpw = password_field("oldpass");
+var newpw1 = password_field("newpass1").trim();
+var newpw2 = password_field("newpass2").trim();
 
 if(oldpw == '') {
       template.resultmsg="Old password is empty. Please enter old password.";
 }
 else
-  if(oldpw != user.security.password) {
+  if(oldpw != user.security.password.toUpperCase()) {
       template.resultmsg="Old password is not correct. Please Re-Enter.";
 }
 else
@@ -35,11 +36,16 @@ if(newpw1 == '') {
     template.resultmsg="New password cannot be blank!  Please enter a new password.";
 }
 else
-if(newpw1.length < 4) {
-    template.resultmsg="New Password must be a minimum of 4 characters. Please Re-Enter.";
+if(newpw1.length < system.min_password_length) {
+    template.resultmsg="New Password must be a minimum of " + system.min_password_length + " characters. Please Re-Enter.";
 }
-if(newpw2.length > 8) {
-    template.resultmsg="Verification Password too long.  Passwords must be a maximum of 8 characters. Please Re-Enter.";
+else
+if(newpw1.length > system.max_password_length) {
+    template.resultmsg="New Password too long.  Passwords must be a maximum of " + system.max_password_length + " characters. Please Re-Enter.";
+}
+else
+if(/[\x00-\x1f\x7f]/.test(newpw1)) {
+    template.resultmsg="New Password contains invalid characters. Please Re-Enter.";
 }
 else
 if(newpw1 != newpw2) {

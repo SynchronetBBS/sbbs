@@ -989,6 +989,10 @@
 - Fix: HTTP Digest rejected a client configured with the password in
   uppercase when the stored password contained lowercase letters
   (issue #1594)
+- Fix: the original web interface's password change page (`web/root/members`)
+  changed the password even if the old password entered was wrong, and
+  accepted a blank new password; it also now allows passwords of more than 8
+  characters
 
 ## FTP Server
 

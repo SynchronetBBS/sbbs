@@ -14,11 +14,11 @@
     <form action="changepw.ssjs" method="post">
       <table border="1" align="center">
       <tr>
-        <td>Old Password: </td><td><input type="password" name="oldpass" size="8" maxlength="8" value="" /><br /></td>
+        <td>Old Password: </td><td><input type="password" name="oldpass" size="8" maxlength="@@system:max_password_length@@" value="" /><br /></td>
       </tr>
       <tr>
-        <td>New Password: </td><td><input type="password" name="newpass1" size="8" maxlength="8" value="" />
-      Retype New Password: <input type="password" name="newpass2" size="8" maxlength="16" value="" /></td>
+        <td>New Password: </td><td><input type="password" name="newpass1" size="8" maxlength="@@system:max_password_length@@" value="" />
+      Retype New Password: <input type="password" name="newpass2" size="8" maxlength="@@system:max_password_length@@" value="" /></td>
       </tr>
       <tr>
         <td colspan="2" align="center"><input type="submit" value="Change Password" /></td>
