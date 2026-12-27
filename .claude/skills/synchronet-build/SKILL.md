@@ -126,8 +126,6 @@ A few GUI sub-projects under `src/sbbs3/` are **not** part of the MSBuild soluti
 | sbbsctrl.exe (Synchronet Control Panel GUI) | `src/sbbs3/ctrl/` | `sbbsctrl.bpr` | `sbbsctrl.exe` |
 | UserEdit.exe (sysop user editor GUI) | `src/sbbs3/useredit/` | `UserEdit.bpr` | `UserEdit.exe` |
 
-`scfg/scfg.bpr` is **deprecated** — build `scfg` with `build.bat /t:scfg`.
-
 ### Toolchain requirements
 
 You need a Borland C++ Builder install on PATH providing:
