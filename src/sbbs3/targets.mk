@@ -4,38 +4,8 @@
 
 # LIBODIR, EXEODIR, LIBFILE, EXEFILE, and DELETE must be pre-defined
 
-include use_cmake.mk
-
 SBBS		= $(LIBODIR)/$(SHLIBPREFIX)sbbs$(SOFILE)
-FTPSRVR		= $(LIBODIR)/$(SHLIBPREFIX)ftpsrvr$(SOFILE)
-WEBSRVR		= $(LIBODIR)/$(SHLIBPREFIX)websrvr$(SOFILE)
-MAILSRVR	= $(LIBODIR)/$(SHLIBPREFIX)mailsrvr$(SOFILE)
-SERVICES	= $(LIBODIR)/$(SHLIBPREFIX)services$(SOFILE)
-SBBSCON		= $(EXEODIR)/sbbs$(EXEFILE)
-SBBSMONO	= $(EXEODIR)/sbbsmono$(EXEFILE)
 JSEXEC		= $(EXEODIR)/jsexec$(EXEFILE)
-JSDOOR		= $(EXEODIR)/jsdoor$(EXEFILE)
-NODE		= $(EXEODIR)/node$(EXEFILE)
-BAJA		= $(EXEODIR)/baja$(EXEFILE)
-UNBAJA		= $(EXEODIR)/unbaja$(EXEFILE)
-FIXSMB		= $(EXEODIR)/fixsmb$(EXEFILE)
-CHKSMB		= $(EXEODIR)/chksmb$(EXEFILE)
-SMBUTIL		= $(EXEODIR)/smbutil$(EXEFILE)
-SBBSECHO	= $(EXEODIR)/sbbsecho$(EXEFILE)
-ECHOCFG		= $(EXEODIR)/echocfg$(EXEFILE)
-MAKEUSER	= $(EXEODIR)/makeuser$(EXEFILE)
-ANS2ASC		= $(EXEODIR)/ans2asc$(EXEFILE)
-ASC2ANS		= $(EXEODIR)/asc2ans$(EXEFILE)
-SEXYZ		= $(EXEODIR)/sexyz$(EXEFILE)
-QWKNODES	= $(EXEODIR)/qwknodes$(EXEFILE)
-SLOG		= $(EXEODIR)/slog$(EXEFILE)
-DUPEFIND	= $(EXEODIR)/dupefind$(EXEFILE)
-READSAUCE	= $(EXEODIR)/readsauce$(EXEFILE)
-PKTDUMP		= $(EXEODIR)/pktdump$(EXEFILE)
-FMSGDUMP	= $(EXEODIR)/fmsgdump$(EXEFILE)
-TRASHMAN	= $(EXEODIR)/trashman$(EXEFILE)
-UPGRADE_TO_V319 = $(EXEODIR)/upgrade_to_v319$(EXEFILE)
-UPGRADE_TO_V320 = $(EXEODIR)/upgrade_to_v320$(EXEFILE)
 
 ifdef BUILD_JSDOCS
  JSDOCDUMP	= $(EXEODIR)/jsdocdump$(EXEFILE)
@@ -46,80 +16,12 @@ GIT_INFO	= git_hash.h git_branch.h
 # The default goal
 all:
 
-ifndef USE_CMAKE # Otherwise, see cmake.mk
-
-UTILS		= $(FIXSMB) $(CHKSMB) \
-			  $(SMBUTIL) $(BAJA) $(NODE) \
-			  $(SBBSECHO) $(ECHOCFG) \
-			  $(ADDFILES) $(FILELIST) $(MAKEUSER) \
-			  $(ANS2ASC) $(ASC2ANS)  $(UNBAJA) \
-			  $(QWKNODES) $(SLOG) \
-			  $(DELFILES) $(DUPEFIND) \
-			  $(SEXYZ) $(READSAUCE) \
-			  $(PKTDUMP) $(FMSGDUMP) \
-			  $(TRASHMAN) \
-			  $(UPGRADE_TO_V319) \
-			  $(UPGRADE_TO_V320)
-
-all:	$(GIT_INFO) dlls utils console scfg uedit umonitor
-
-gitinfo:	$(GIT_INFO)
-
-console: $(SBBSCON) $(JSEXEC)
-
-utils: $(UTILS)
-
-.PHONY: standalone-utils
-standalone-utils: $(FIXSMB) $(CHKSMB) \
-			  $(SMBUTIL) $(BAJA) $(NODE) \
-			  $(SBBSECHO) $(ECHOCFG) \
-			  $(ADDFILES) $(FILELIST) $(MAKEUSER) \
-			  $(ANS2ASC) $(ASC2ANS)  $(UNBAJA) \
-			  $(QWKNODES) \
-			  $(DELFILES) $(DUPEFIND) \
-			  $(SEXYZ) $(READSAUCE) \
-			  $(PKTDUMP) $(FMSGDUMP) $(TRASHMAN)
-
-.PHONY: libdeps
-libdeps: $(JS_DEPS) gitinfo smblib xpdev-mt $(MTOBJODIR) $(LIBODIR)
-
-.PHONY: libsbbs
-libsbbs: libdeps $(SBBS)
-
-.PHONY: libftpsrvr
-libftpsrvr: libdeps $(FTPSRVR)
-
-.PHONY: libmailsrvr
-libmailsrvr: libdeps $(MAILSRVR)
-
-.PHONY: libservices
-libservices: libdeps $(SERVICES)
-
-.PHONY: libwebsrvr
-libwebsrvr: libdeps $(WEBSRVR)
-
-dlls:	libsbbs libftpsrvr libmailsrvr libservices libwebsrvr
-
-mono:	xpdev-mt smblib \
-		$(MTOBJODIR) $(EXEODIR) \
-		$(SBBSMONO)
-
-endif # !USE_CMAKE
-
 gtkutils: gtkmonitor gtkchat gtkuseredit gtkuserlist
 
 # Build shared archives once in the parent. Skip only the recursive
 # delegation targets in the children (-o), leaving the real archives
 # as file prerequisites so changes still cause a relink.
-UI_DEPS := xpdev-mt smblib encode hash uifc-mt ciolib-mt
 GTK_DEPS := xpdev-mt smblib
-
-ifndef USE_CMAKE
-.PHONY: scfg uedit umonitor
-scfg uedit umonitor: | text.h $(UI_DEPS)
-uedit umonitor:
-	$(MAKE) -C $@ NO_CMAKE=1 $(addprefix -o ,$(UI_DEPS))
-endif
 
 .PHONY: gtkmonitor gtkuseredit gtkuserlist gtkchat
 gtkmonitor gtkuseredit gtkuserlist: | $(SBBS) $(GTK_DEPS)
@@ -207,45 +109,3 @@ setcap: all $(filter install symlinks,$(MAKECMDGOALS))
 	sudo `whereis -b setcap | cut -d" " -f2` \
 		$(foreach f,$(SETCAP_FILES),'cap_net_bind_service=+ep' $(f))
 endif
-
-ifndef USE_CMAKE
-
-.PHONY: sexyz
-sexyz:	$(SEXYZ)
-
-.PHONY: jsdoor
-jsdoor: $(JSDOOR)
-
-# Static libraries used on the link lines in GNUmakefile.
-JS_ARCHIVE := $(if $(JS_DEPS),$(JS_LIB))
-$(SBBS): $(SMBLIB) $(XPDEV-MT_LIB) $(JS_ARCHIVE)
-$(FTPSRVR) $(MAILSRVR) $(WEBSRVR): $(XPDEV-MT_LIB)
-$(WEBSRVR): $(ENCODE_LIB)
-$(SBBSCON): $(XPDEV-MT_LIB) $(SMBLIB)
-$(SBBSMONO): $(XPDEV-MT_LIB) $(SMBLIB)
-$(JSEXEC) $(JSDOOR): $(XPDEV-MT_LIB) $(SMBLIB) $(UIFCLIB-MT) $(CIOLIB-MT) $(JS_ARCHIVE)
-$(NODE): $(XPDEV_LIB)
-$(BAJA): $(XPDEV_LIB) $(HASH_LIB)
-$(UNBAJA): $(XPDEV_LIB) $(HASH_LIB)
-$(FIXSMB): $(XPDEV_LIB) $(SMBLIB) $(HASH_LIB) $(ENCODE_LIB)
-$(CHKSMB): $(XPDEV_LIB) $(SMBLIB) $(HASH_LIB) $(ENCODE_LIB)
-$(SMBUTIL): $(XPDEV_LIB) $(SMBLIB) $(HASH_LIB) $(ENCODE_LIB)
-$(SBBSECHO): $(XPDEV_LIB) $(SMBLIB) $(HASH_LIB) $(ENCODE_LIB)
-$(ECHOCFG): $(XPDEV-MT_LIB) $(SMBLIB) $(UIFCLIB-MT) $(CIOLIB-MT)
-$(ADDFILES): $(XPDEV_LIB) $(SMBLIB) $(HASH_LIB) $(ENCODE_LIB)
-$(FILELIST): $(XPDEV_LIB) $(SMBLIB) $(HASH_LIB)
-$(MAKEUSER): $(XPDEV_LIB) $(SMBLIB) $(HASH_LIB) $(ENCODE_LIB)
-$(ANS2ASC):
-$(ASC2ANS):
-$(PKTDUMP): $(XPDEV_LIB)
-$(SEXYZ): $(XPDEV-MT_LIB) $(HASH_LIB)
-$(QWKNODES): $(XPDEV_LIB) $(SMBLIB) $(HASH_LIB) $(ENCODE_LIB)
-$(SLOG): $(XPDEV_LIB)
-$(DELFILES): $(XPDEV_LIB) $(SMBLIB) $(HASH_LIB)
-$(DUPEFIND): $(XPDEV_LIB) $(SMBLIB) $(HASH_LIB)
-$(READSAUCE): $(XPDEV_LIB)
-$(TRASHMAN): $(XPDEV_LIB)
-$(UPGRADE_TO_V319): $(XPDEV_LIB) $(SMBLIB) $(HASH_LIB) $(ENCODE_LIB)
-$(UPGRADE_TO_V320): $(XPDEV_LIB) $(SMBLIB) $(HASH_LIB) $(ENCODE_LIB)
-
-endif # !USE_CMAKE

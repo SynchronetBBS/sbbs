@@ -1,7 +1,6 @@
 # cmake.mk
 
-# Builds with CMakeLists.txt instead of the rules in GNUmakefile and
-# targets.mk. Included by GNUmakefile when USE_CMAKE is set (see targets.mk).
+# Builds with CMakeLists.txt. Included by GNUmakefile.
 
 CMAKE		?= cmake
 CMAKE_ODIR	:= $(CCPRE).$(machine).cmake.$(BUILDPATH)
@@ -34,8 +33,8 @@ $(CMAKE_TARGETS): cmake-build
 
 gitinfo: $(GIT_INFO)
 
-# GNUmakefile's rules write the same programs, and record how in .*.cmd. When
-# they were last to, have CMake link its own, and those rules theirs next time.
+# The makefiles of older commits write the same programs, without CMake, and
+# record how in .*.cmd. When they were last to, have CMake link its own.
 LINK_RECORDS = $(addsuffix $(EXEODIR),./ scfg/ uedit/ umonitor/) $(LIBODIR)
 
 cmake-build: $(CMAKE_ODIR)/Makefile
@@ -68,8 +67,8 @@ cmake_on	= $(if $($(1)),-D$(2)=ON)
 cmake_compiler = $(if $(word 2,$(2)),-DCMAKE_$(1)_COMPILER_LAUNCHER=$(firstword $(2)),-UCMAKE_$(1)_COMPILER_LAUNCHER) \
 	-DCMAKE_$(1)_COMPILER=$(lastword $(2))
 
-# The same library search paths as without CMake. The absolute ones are for
-# setcap: a program with capabilities ignores those using $ORIGIN.
+# The absolute library search paths are for setcap: a program with capabilities
+# ignores those using $ORIGIN.
 ifdef win
  CMAKE_RPATH :=
 else ifeq ($(os),darwin)
