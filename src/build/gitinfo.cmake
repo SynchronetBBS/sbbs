@@ -40,6 +40,20 @@
 # The time a dirty build reports is therefore when its current changes were
 # first built, not the last no-op build.
 
+# A source archive has no repository, but does have the headers made (for
+# src/sbbs3) from the commit it was created from. Not used in a repository, where
+# they may be left over from an older build.
+set(_root "${CMAKE_CURRENT_LIST_DIR}/../..")
+set(_shipped "${_root}/src/sbbs3")
+if(NOT EXISTS "${_root}/.git" AND EXISTS "${_shipped}/git_hash.h"
+        AND EXISTS "${_shipped}/git_branch.h")
+    configure_file("${_shipped}/git_hash.h" "${OUT}" COPYONLY)
+    if(BRANCH_OUT)
+        configure_file("${_shipped}/git_branch.h" "${BRANCH_OUT}" COPYONLY)
+    endif()
+    return()
+endif()
+
 set(GIT_HASH "unknown")
 set(GIT_DATE "")
 set(GIT_TIME "0")

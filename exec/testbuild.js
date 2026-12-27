@@ -58,11 +58,15 @@ var exclude_dirs = [
 	"webmail",
 	"xtrn",
 	"src/crt",
-	"src/doors",
 	"src/odoors",
-	"src/syncterm",
 	"src/ZuulTerm"
 	];
+/* The src/sbbs3 build uses files from src/syncterm and src/doors/termgfx */
+directory(temp_dir + "/src/doors/*").forEach(function(path) {
+	var match = path.match(/([^\/\\]+)[\/\\]$/);
+	if(match && match[1] != "termgfx")
+		exclude_dirs.push("src/doors/" + match[1]);
+});
 
 if(platform=="win32") {
 	archive="sbbs_src.zip";
