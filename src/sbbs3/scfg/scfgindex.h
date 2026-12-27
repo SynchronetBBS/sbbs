@@ -473,11 +473,6 @@ static const scfg_option_t scfg_option_index[] = {
 		"System > Toggle Options > Allow Credit Conversions"
 	},
 	{
-		"Allow DH Group 14",
-		"SSH Support...",
-		"Servers > Terminal Server > SSH Support... > Allow DH Group 14"
-	},
-	{
 		"Allow EX-ASCII in Answers",
 		"New User Questions/Prompts",
 		"System > New User Questions/Prompts > Allow EX-ASCII in Answers"
@@ -506,11 +501,6 @@ static const scfg_option_t scfg_option_index[] = {
 		"Allow Forwarding to NetMail",
 		"Message Options",
 		"Message Options > Allow Forwarding to NetMail"
-	},
-	{
-		"Allow HMAC",
-		"SSH Support...",
-		"Servers > Terminal Server > SSH Support... > Allow HMAC"
 	},
 	{
 		"Allow Login by Real Name",
@@ -916,11 +906,6 @@ static const scfg_option_t scfg_option_index[] = {
 		"Birth Date",
 		"New User Questions/Prompts",
 		"System > New User Questions/Prompts > Birth Date"
-	},
-	{
-		"Birth Date Precision",
-		"New User Questions/Prompts",
-		"System > New User Questions/Prompts > Birth Date Precision"
 	},
 	{
 		"Bogota",
@@ -1435,36 +1420,6 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Clear Requirements",
 		"Requirements",
-		"Nodes > Node Configuration > Event > Requirements > Clear Requirements"
-	},
-	{
-		"Clear Requirements",
-		"Requirements",
-		"External Programs > Fixed Events > New User > Event > Requirements > Clear Requirements"
-	},
-	{
-		"Clear Requirements",
-		"Requirements",
-		"External Programs > Fixed Events > Logon > Event > Requirements > Clear Requirements"
-	},
-	{
-		"Clear Requirements",
-		"Requirements",
-		"External Programs > Fixed Events > Logoff > Event > Requirements > Clear Requirements"
-	},
-	{
-		"Clear Requirements",
-		"Requirements",
-		"External Programs > Fixed Events > Logout > Event > Requirements > Clear Requirements"
-	},
-	{
-		"Clear Requirements",
-		"Requirements",
-		"External Programs > Fixed Events > Events > Event > Requirements > Clear Requirements"
-	},
-	{
-		"Clear Requirements",
-		"Requirements",
 		"External Programs > Online Programs (Doors) > Online Programs... > Requirements > Clear Requirements"
 	},
 	{
@@ -1551,11 +1506,6 @@ static const scfg_option_t scfg_option_index[] = {
 		"Command Line",
 		"Event",
 		"External Programs > Fixed Events > Logon > Event > Command Line"
-	},
-	{
-		"Command Line",
-		"Event",
-		"External Programs > Fixed Events > Logoff > Event > Command Line"
 	},
 	{
 		"Command Line",
@@ -2205,11 +2155,6 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Enabled",
 		"Event",
-		"External Programs > Fixed Events > Logoff > Event > Enabled"
-	},
-	{
-		"Enabled",
-		"Event",
 		"External Programs > Fixed Events > Logout > Event > Enabled"
 	},
 	{
@@ -2346,11 +2291,6 @@ static const scfg_option_t scfg_option_index[] = {
 		"Event",
 		"Events",
 		"External Programs > Fixed Events > Events > Event"
-	},
-	{
-		"Event",
-		"Logoff",
-		"External Programs > Fixed Events > Logoff > Event"
 	},
 	{
 		"Event",
@@ -3746,11 +3686,6 @@ static const scfg_option_t scfg_option_index[] = {
 		"Login Requirements",
 		"Web Server",
 		"Servers > Web Server > Login Requirements"
-	},
-	{
-		"Logoff",
-		"Fixed Events",
-		"External Programs > Fixed Events > Logoff"
 	},
 	{
 		"Logoff",
@@ -5373,41 +5308,6 @@ static const scfg_option_t scfg_option_index[] = {
 		"System > New User Questions/Prompts > Require Comma in Location"
 	},
 	{
-		"Require Post-Quantum KEX",
-		"SSH Support...",
-		"Servers > Terminal Server > SSH Support... > Require Post-Quantum KEX"
-	},
-	{
-		"Requirements",
-		"Event",
-		"Nodes > Node Configuration > Event > Requirements"
-	},
-	{
-		"Requirements",
-		"Event",
-		"External Programs > Fixed Events > New User > Event > Requirements"
-	},
-	{
-		"Requirements",
-		"Event",
-		"External Programs > Fixed Events > Logon > Event > Requirements"
-	},
-	{
-		"Requirements",
-		"Event",
-		"External Programs > Fixed Events > Logoff > Event > Requirements"
-	},
-	{
-		"Requirements",
-		"Event",
-		"External Programs > Fixed Events > Logout > Event > Requirements"
-	},
-	{
-		"Requirements",
-		"Event",
-		"External Programs > Fixed Events > Events > Event > Requirements"
-	},
-	{
 		"Requirements",
 		"File Areas",
 		"File Areas > Requirements"
@@ -6020,36 +5920,6 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Age",
 		"Requirements",
-		"Nodes > Node Configuration > Event > Requirements > Set Required Age"
-	},
-	{
-		"Set Required Age",
-		"Requirements",
-		"External Programs > Fixed Events > New User > Event > Requirements > Set Required Age"
-	},
-	{
-		"Set Required Age",
-		"Requirements",
-		"External Programs > Fixed Events > Logon > Event > Requirements > Set Required Age"
-	},
-	{
-		"Set Required Age",
-		"Requirements",
-		"External Programs > Fixed Events > Logoff > Event > Requirements > Set Required Age"
-	},
-	{
-		"Set Required Age",
-		"Requirements",
-		"External Programs > Fixed Events > Logout > Event > Requirements > Set Required Age"
-	},
-	{
-		"Set Required Age",
-		"Requirements",
-		"External Programs > Fixed Events > Events > Event > Requirements > Set Required Age"
-	},
-	{
-		"Set Required Age",
-		"Requirements",
 		"External Programs > Online Programs (Doors) > Online Programs... > Requirements > Set Required Age"
 	},
 	{
@@ -6426,36 +6296,6 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Day of Week",
 		"Requirements",
 		"File Areas > Requirements > Set Required Day of Week"
-	},
-	{
-		"Set Required Day of Week",
-		"Requirements",
-		"Nodes > Node Configuration > Event > Requirements > Set Required Day of Week"
-	},
-	{
-		"Set Required Day of Week",
-		"Requirements",
-		"External Programs > Fixed Events > New User > Event > Requirements > Set Required Day of Week"
-	},
-	{
-		"Set Required Day of Week",
-		"Requirements",
-		"External Programs > Fixed Events > Logon > Event > Requirements > Set Required Day of Week"
-	},
-	{
-		"Set Required Day of Week",
-		"Requirements",
-		"External Programs > Fixed Events > Logoff > Event > Requirements > Set Required Day of Week"
-	},
-	{
-		"Set Required Day of Week",
-		"Requirements",
-		"External Programs > Fixed Events > Logout > Event > Requirements > Set Required Day of Week"
-	},
-	{
-		"Set Required Day of Week",
-		"Requirements",
-		"External Programs > Fixed Events > Events > Event > Requirements > Set Required Day of Week"
 	},
 	{
 		"Set Required Day of Week",
@@ -6840,36 +6680,6 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Gender",
 		"Requirements",
-		"Nodes > Node Configuration > Event > Requirements > Set Required Gender"
-	},
-	{
-		"Set Required Gender",
-		"Requirements",
-		"External Programs > Fixed Events > New User > Event > Requirements > Set Required Gender"
-	},
-	{
-		"Set Required Gender",
-		"Requirements",
-		"External Programs > Fixed Events > Logon > Event > Requirements > Set Required Gender"
-	},
-	{
-		"Set Required Gender",
-		"Requirements",
-		"External Programs > Fixed Events > Logoff > Event > Requirements > Set Required Gender"
-	},
-	{
-		"Set Required Gender",
-		"Requirements",
-		"External Programs > Fixed Events > Logout > Event > Requirements > Set Required Gender"
-	},
-	{
-		"Set Required Gender",
-		"Requirements",
-		"External Programs > Fixed Events > Events > Event > Requirements > Set Required Gender"
-	},
-	{
-		"Set Required Gender",
-		"Requirements",
 		"External Programs > Online Programs (Doors) > Online Programs... > Requirements > Set Required Gender"
 	},
 	{
@@ -7246,36 +7056,6 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Number of Credits",
 		"Requirements",
 		"File Areas > Requirements > Set Required Number of Credits"
-	},
-	{
-		"Set Required Number of Credits",
-		"Requirements",
-		"Nodes > Node Configuration > Event > Requirements > Set Required Number of Credits"
-	},
-	{
-		"Set Required Number of Credits",
-		"Requirements",
-		"External Programs > Fixed Events > New User > Event > Requirements > Set Required Number of Credits"
-	},
-	{
-		"Set Required Number of Credits",
-		"Requirements",
-		"External Programs > Fixed Events > Logon > Event > Requirements > Set Required Number of Credits"
-	},
-	{
-		"Set Required Number of Credits",
-		"Requirements",
-		"External Programs > Fixed Events > Logoff > Event > Requirements > Set Required Number of Credits"
-	},
-	{
-		"Set Required Number of Credits",
-		"Requirements",
-		"External Programs > Fixed Events > Logout > Event > Requirements > Set Required Number of Credits"
-	},
-	{
-		"Set Required Number of Credits",
-		"Requirements",
-		"External Programs > Fixed Events > Events > Event > Requirements > Set Required Number of Credits"
 	},
 	{
 		"Set Required Number of Credits",
@@ -7660,36 +7440,6 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Post/Call Ratio (percentage)",
 		"Requirements",
-		"Nodes > Node Configuration > Event > Requirements > Set Required Post/Call Ratio (percentage)"
-	},
-	{
-		"Set Required Post/Call Ratio (percentage)",
-		"Requirements",
-		"External Programs > Fixed Events > New User > Event > Requirements > Set Required Post/Call Ratio (percentage)"
-	},
-	{
-		"Set Required Post/Call Ratio (percentage)",
-		"Requirements",
-		"External Programs > Fixed Events > Logon > Event > Requirements > Set Required Post/Call Ratio (percentage)"
-	},
-	{
-		"Set Required Post/Call Ratio (percentage)",
-		"Requirements",
-		"External Programs > Fixed Events > Logoff > Event > Requirements > Set Required Post/Call Ratio (percentage)"
-	},
-	{
-		"Set Required Post/Call Ratio (percentage)",
-		"Requirements",
-		"External Programs > Fixed Events > Logout > Event > Requirements > Set Required Post/Call Ratio (percentage)"
-	},
-	{
-		"Set Required Post/Call Ratio (percentage)",
-		"Requirements",
-		"External Programs > Fixed Events > Events > Event > Requirements > Set Required Post/Call Ratio (percentage)"
-	},
-	{
-		"Set Required Post/Call Ratio (percentage)",
-		"Requirements",
 		"External Programs > Online Programs (Doors) > Online Programs... > Requirements > Set Required Post/Call Ratio (percentage)"
 	},
 	{
@@ -8066,36 +7816,6 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Security Flag",
 		"Requirements",
 		"File Areas > Requirements > Set Required Security Flag"
-	},
-	{
-		"Set Required Security Flag",
-		"Requirements",
-		"Nodes > Node Configuration > Event > Requirements > Set Required Security Flag"
-	},
-	{
-		"Set Required Security Flag",
-		"Requirements",
-		"External Programs > Fixed Events > New User > Event > Requirements > Set Required Security Flag"
-	},
-	{
-		"Set Required Security Flag",
-		"Requirements",
-		"External Programs > Fixed Events > Logon > Event > Requirements > Set Required Security Flag"
-	},
-	{
-		"Set Required Security Flag",
-		"Requirements",
-		"External Programs > Fixed Events > Logoff > Event > Requirements > Set Required Security Flag"
-	},
-	{
-		"Set Required Security Flag",
-		"Requirements",
-		"External Programs > Fixed Events > Logout > Event > Requirements > Set Required Security Flag"
-	},
-	{
-		"Set Required Security Flag",
-		"Requirements",
-		"External Programs > Fixed Events > Events > Event > Requirements > Set Required Security Flag"
 	},
 	{
 		"Set Required Security Flag",
@@ -8480,36 +8200,6 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Security Level",
 		"Requirements",
-		"Nodes > Node Configuration > Event > Requirements > Set Required Security Level"
-	},
-	{
-		"Set Required Security Level",
-		"Requirements",
-		"External Programs > Fixed Events > New User > Event > Requirements > Set Required Security Level"
-	},
-	{
-		"Set Required Security Level",
-		"Requirements",
-		"External Programs > Fixed Events > Logon > Event > Requirements > Set Required Security Level"
-	},
-	{
-		"Set Required Security Level",
-		"Requirements",
-		"External Programs > Fixed Events > Logoff > Event > Requirements > Set Required Security Level"
-	},
-	{
-		"Set Required Security Level",
-		"Requirements",
-		"External Programs > Fixed Events > Logout > Event > Requirements > Set Required Security Level"
-	},
-	{
-		"Set Required Security Level",
-		"Requirements",
-		"External Programs > Fixed Events > Events > Event > Requirements > Set Required Security Level"
-	},
-	{
-		"Set Required Security Level",
-		"Requirements",
 		"External Programs > Online Programs (Doors) > Online Programs... > Requirements > Set Required Security Level"
 	},
 	{
@@ -8886,36 +8576,6 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Terminal Type/Capability",
 		"Requirements",
 		"File Areas > Requirements > Set Required Terminal Type/Capability"
-	},
-	{
-		"Set Required Terminal Type/Capability",
-		"Requirements",
-		"Nodes > Node Configuration > Event > Requirements > Set Required Terminal Type/Capability"
-	},
-	{
-		"Set Required Terminal Type/Capability",
-		"Requirements",
-		"External Programs > Fixed Events > New User > Event > Requirements > Set Required Terminal Type/Capability"
-	},
-	{
-		"Set Required Terminal Type/Capability",
-		"Requirements",
-		"External Programs > Fixed Events > Logon > Event > Requirements > Set Required Terminal Type/Capability"
-	},
-	{
-		"Set Required Terminal Type/Capability",
-		"Requirements",
-		"External Programs > Fixed Events > Logoff > Event > Requirements > Set Required Terminal Type/Capability"
-	},
-	{
-		"Set Required Terminal Type/Capability",
-		"Requirements",
-		"External Programs > Fixed Events > Logout > Event > Requirements > Set Required Terminal Type/Capability"
-	},
-	{
-		"Set Required Terminal Type/Capability",
-		"Requirements",
-		"External Programs > Fixed Events > Events > Event > Requirements > Set Required Terminal Type/Capability"
 	},
 	{
 		"Set Required Terminal Type/Capability",
@@ -9300,36 +8960,6 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Time of Day",
 		"Requirements",
-		"Nodes > Node Configuration > Event > Requirements > Set Required Time of Day"
-	},
-	{
-		"Set Required Time of Day",
-		"Requirements",
-		"External Programs > Fixed Events > New User > Event > Requirements > Set Required Time of Day"
-	},
-	{
-		"Set Required Time of Day",
-		"Requirements",
-		"External Programs > Fixed Events > Logon > Event > Requirements > Set Required Time of Day"
-	},
-	{
-		"Set Required Time of Day",
-		"Requirements",
-		"External Programs > Fixed Events > Logoff > Event > Requirements > Set Required Time of Day"
-	},
-	{
-		"Set Required Time of Day",
-		"Requirements",
-		"External Programs > Fixed Events > Logout > Event > Requirements > Set Required Time of Day"
-	},
-	{
-		"Set Required Time of Day",
-		"Requirements",
-		"External Programs > Fixed Events > Events > Event > Requirements > Set Required Time of Day"
-	},
-	{
-		"Set Required Time of Day",
-		"Requirements",
 		"External Programs > Online Programs (Doors) > Online Programs... > Requirements > Set Required Time of Day"
 	},
 	{
@@ -9706,36 +9336,6 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Time Remaining",
 		"Requirements",
 		"File Areas > Requirements > Set Required Time Remaining"
-	},
-	{
-		"Set Required Time Remaining",
-		"Requirements",
-		"Nodes > Node Configuration > Event > Requirements > Set Required Time Remaining"
-	},
-	{
-		"Set Required Time Remaining",
-		"Requirements",
-		"External Programs > Fixed Events > New User > Event > Requirements > Set Required Time Remaining"
-	},
-	{
-		"Set Required Time Remaining",
-		"Requirements",
-		"External Programs > Fixed Events > Logon > Event > Requirements > Set Required Time Remaining"
-	},
-	{
-		"Set Required Time Remaining",
-		"Requirements",
-		"External Programs > Fixed Events > Logoff > Event > Requirements > Set Required Time Remaining"
-	},
-	{
-		"Set Required Time Remaining",
-		"Requirements",
-		"External Programs > Fixed Events > Logout > Event > Requirements > Set Required Time Remaining"
-	},
-	{
-		"Set Required Time Remaining",
-		"Requirements",
-		"External Programs > Fixed Events > Events > Event > Requirements > Set Required Time Remaining"
 	},
 	{
 		"Set Required Time Remaining",
@@ -10120,36 +9720,6 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Upload/Download Byte Ratio (percentage)",
 		"Requirements",
-		"Nodes > Node Configuration > Event > Requirements > Set Required Upload/Download Byte Ratio (percentage)"
-	},
-	{
-		"Set Required Upload/Download Byte Ratio (percentage)",
-		"Requirements",
-		"External Programs > Fixed Events > New User > Event > Requirements > Set Required Upload/Download Byte Ratio (percentage)"
-	},
-	{
-		"Set Required Upload/Download Byte Ratio (percentage)",
-		"Requirements",
-		"External Programs > Fixed Events > Logon > Event > Requirements > Set Required Upload/Download Byte Ratio (percentage)"
-	},
-	{
-		"Set Required Upload/Download Byte Ratio (percentage)",
-		"Requirements",
-		"External Programs > Fixed Events > Logoff > Event > Requirements > Set Required Upload/Download Byte Ratio (percentage)"
-	},
-	{
-		"Set Required Upload/Download Byte Ratio (percentage)",
-		"Requirements",
-		"External Programs > Fixed Events > Logout > Event > Requirements > Set Required Upload/Download Byte Ratio (percentage)"
-	},
-	{
-		"Set Required Upload/Download Byte Ratio (percentage)",
-		"Requirements",
-		"External Programs > Fixed Events > Events > Event > Requirements > Set Required Upload/Download Byte Ratio (percentage)"
-	},
-	{
-		"Set Required Upload/Download Byte Ratio (percentage)",
-		"Requirements",
 		"External Programs > Online Programs (Doors) > Online Programs... > Requirements > Set Required Upload/Download Byte Ratio (percentage)"
 	},
 	{
@@ -10526,36 +10096,6 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Upload/Download File Ratio (percentage)",
 		"Requirements",
 		"File Areas > Requirements > Set Required Upload/Download File Ratio (percentage)"
-	},
-	{
-		"Set Required Upload/Download File Ratio (percentage)",
-		"Requirements",
-		"Nodes > Node Configuration > Event > Requirements > Set Required Upload/Download File Ratio (percentage)"
-	},
-	{
-		"Set Required Upload/Download File Ratio (percentage)",
-		"Requirements",
-		"External Programs > Fixed Events > New User > Event > Requirements > Set Required Upload/Download File Ratio (percentage)"
-	},
-	{
-		"Set Required Upload/Download File Ratio (percentage)",
-		"Requirements",
-		"External Programs > Fixed Events > Logon > Event > Requirements > Set Required Upload/Download File Ratio (percentage)"
-	},
-	{
-		"Set Required Upload/Download File Ratio (percentage)",
-		"Requirements",
-		"External Programs > Fixed Events > Logoff > Event > Requirements > Set Required Upload/Download File Ratio (percentage)"
-	},
-	{
-		"Set Required Upload/Download File Ratio (percentage)",
-		"Requirements",
-		"External Programs > Fixed Events > Logout > Event > Requirements > Set Required Upload/Download File Ratio (percentage)"
-	},
-	{
-		"Set Required Upload/Download File Ratio (percentage)",
-		"Requirements",
-		"External Programs > Fixed Events > Events > Event > Requirements > Set Required Upload/Download File Ratio (percentage)"
 	},
 	{
 		"Set Required Upload/Download File Ratio (percentage)",
@@ -10940,36 +10480,6 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required User Number",
 		"Requirements",
-		"Nodes > Node Configuration > Event > Requirements > Set Required User Number"
-	},
-	{
-		"Set Required User Number",
-		"Requirements",
-		"External Programs > Fixed Events > New User > Event > Requirements > Set Required User Number"
-	},
-	{
-		"Set Required User Number",
-		"Requirements",
-		"External Programs > Fixed Events > Logon > Event > Requirements > Set Required User Number"
-	},
-	{
-		"Set Required User Number",
-		"Requirements",
-		"External Programs > Fixed Events > Logoff > Event > Requirements > Set Required User Number"
-	},
-	{
-		"Set Required User Number",
-		"Requirements",
-		"External Programs > Fixed Events > Logout > Event > Requirements > Set Required User Number"
-	},
-	{
-		"Set Required User Number",
-		"Requirements",
-		"External Programs > Fixed Events > Events > Event > Requirements > Set Required User Number"
-	},
-	{
-		"Set Required User Number",
-		"Requirements",
 		"External Programs > Online Programs (Doors) > Online Programs... > Requirements > Set Required User Number"
 	},
 	{
@@ -11346,36 +10856,6 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required User Type (e.g. Sysop, Guest)",
 		"Requirements",
 		"File Areas > Requirements > Set Required User Type (e.g. Sysop, Guest)"
-	},
-	{
-		"Set Required User Type (e.g. Sysop, Guest)",
-		"Requirements",
-		"Nodes > Node Configuration > Event > Requirements > Set Required User Type (e.g. Sysop, Guest)"
-	},
-	{
-		"Set Required User Type (e.g. Sysop, Guest)",
-		"Requirements",
-		"External Programs > Fixed Events > New User > Event > Requirements > Set Required User Type (e.g. Sysop, Guest)"
-	},
-	{
-		"Set Required User Type (e.g. Sysop, Guest)",
-		"Requirements",
-		"External Programs > Fixed Events > Logon > Event > Requirements > Set Required User Type (e.g. Sysop, Guest)"
-	},
-	{
-		"Set Required User Type (e.g. Sysop, Guest)",
-		"Requirements",
-		"External Programs > Fixed Events > Logoff > Event > Requirements > Set Required User Type (e.g. Sysop, Guest)"
-	},
-	{
-		"Set Required User Type (e.g. Sysop, Guest)",
-		"Requirements",
-		"External Programs > Fixed Events > Logout > Event > Requirements > Set Required User Type (e.g. Sysop, Guest)"
-	},
-	{
-		"Set Required User Type (e.g. Sysop, Guest)",
-		"Requirements",
-		"External Programs > Fixed Events > Events > Event > Requirements > Set Required User Type (e.g. Sysop, Guest)"
 	},
 	{
 		"Set Required User Type (e.g. Sysop, Guest)",
