@@ -411,7 +411,8 @@
 "\1_\1?\1y\1hVerify (enter again): \1\\\1n"                                 333 VerifyPassword
 "\7\1r\1hWrong!"                                                            334 Wrong
 "\1w\1hPassword changed.\r\n"                                               335 PasswordChanged
-"Sorry, you have no more logons allowed today.\r\n"                         336 NoMoreLogons
+"Sorry, you've used all @MAXCALLS@ of today's logons.\r\n"\                 336 NoMoreLogons
+    "You can log on again after midnight, BBS time.\r\n"
 "You can only logon once a day.\r\n"                                        337 R_Logons
 "\1_\1b\1h[\1c@CHECKMARK@\1b\1|] \1yEnter your full name or alias\1\\: \1w" 338 EnterYourAlias
 "\1_\1b\1h[\1c@CHECKMARK@\1b\1|] \1yEnter your full real name\1\\: \1w"     339 EnterYourRealName
