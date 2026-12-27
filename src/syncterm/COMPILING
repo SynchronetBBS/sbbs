@@ -14,6 +14,7 @@ src/encode/*
 src/syncterm/*
 src/xpdev/*
 src/comio/*
+src/sftp/*
 3rdp/build/Common.gmake
 3rdp/build/Common.make
 3rdp/build/GNUmakefile
@@ -27,6 +28,10 @@ this in place, a simple "make" should build everything you need.  If you're
 using *nix you must use GNU Make... under some systems (Such a most BSDs) this
 is optional and installed as "gmake" rather than "make".
 
+You also need CMake 3.22 or later: the makefile runs it, using CMakeLists.txt.
+The programs are put in a directory such as gcc.linux.x64.exe.release, and
+CMake's own files in one such as gcc.linux.x64.cmake.release.
+
 When building from the source archive, need to set SRC_ROOT to the extracted
 path name to locate the bundled 3rd party sources like so:
 make SRC_ROOT=/path/to/syncterm-20120226
@@ -35,7 +40,7 @@ make SRC_ROOT=`cd .. ; pwd`
 or:
 make SRC_ROOT=`realpath ..`
 
-Refer to src/build/Common.gmake or src/build/Common.bmake for details of some
+Refer to src/build/Common.gmake for details of some
 of the make options the build system supports.
 
 Release builds for macOS use the following command line:
@@ -51,7 +56,7 @@ gmake CC=mingw32-gcc VERBOSE=please AR=mingw32-ar AS=mingw32-as RANLIB=mingw32-r
 32-bit Release builds for Win32 using MinGW-w64 use the following command line:
 gmake AR=i686-w64-mingw32-ar AS=i686-w64-mingw32-as CC=i686-w64-mingw32-gcc CXX=i686-w64-mingw32-g++ RANLIB=i686-w64-mingw32-ranlib WINDRES=i686-w64-mingw32-windres RELEASE=1 VERBOSE=1
 
-32-bit CMake builds for Win32 using MinGW-w64 on my system uses:
+32-bit builds for Win32 that run CMake directly, using MinGW-w64 on my system use:
 cmake -DWITHOUT_ALSA=ON -DWITHOUT_PULSEAUDIO=ON -DCMAKE_TOOLCHAIN_FILE=/synchronet/src/sbbs/src/syncterm/FBSD-mingw64.cmake ..
 cmake --build . -j4
 

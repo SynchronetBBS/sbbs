@@ -576,7 +576,7 @@ Notes:
 | `uedit` (sysop user editor TUI) | `make -C src/sbbs3/uedit` |
 | `umonitor` (node monitor TUI) | `make -C src/sbbs3/umonitor` |
 | `gtkmonitor`, `gtkchat`, `gtkuseredit`, `gtkuserlist` | `make -C src/sbbs3/<name>` (or `make gtkutils` from `sbbs3/`) |
-| `syncterm` | `make -C src/syncterm` |
+| `syncterm` | `make -C src/syncterm` (runs CMake) |
 | `sftp` | `make -C src/sftp` (also auto-built by sbbs3) |
 
 `scfg`, `uedit`, etc. depend on `uifc-mt` / `ciolib-mt` which the parent build also produces — if you build them standalone make sure those libs exist (`make -C ../../uifc mtlib`, `make -C ../../conio mtlib`).

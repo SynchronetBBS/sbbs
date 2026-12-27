@@ -10,13 +10,14 @@ SkyPix, PETSCII, ATASCII, Prestel, and Viewdata terminal emulations.
 
 ## Build
 
-The primary build system is GNU Make (`gmake`) run from this directory.
-A simple `gmake` builds the executable and its dependencies.
-See the `COMPILING` file for full details and cross-compilation options.
+The build system is CMake, using the CMakeLists.txt in this directory.
 
-CMake is an alternative that supports parallel builds and is faster.
-Use the CMakeLists.txt from the `syncterm/` directory — the ones higher
-up will build too much. Typical CMake usage:
+A simple `gmake` from this directory runs CMake to build the executable and
+its dependencies; `gmake test` builds and runs the tests.  A new source file
+only has to be added to `CMakeLists.txt`.  See the `COMPILING` file for full
+details and cross-compilation options.
+
+CMake can also be run directly:
 ```sh
 mkdir build && cd build
 cmake ..
