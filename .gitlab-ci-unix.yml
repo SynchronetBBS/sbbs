@@ -623,6 +623,23 @@ spec:
       when: never
     - !reference [.rules, rules]
 
+"$[[ inputs.os ]]-$[[ inputs.platform ]] [cmake-games]":
+  extends:
+    - .$[[ inputs.os ]]-build
+  script:
+    - $[[ inputs.gnu_make ]] -C src/tone $[[ inputs.build_flags ]] $BUILD_ARGS -j4
+    - ls -l src/tone/*.exe.release
+    - $[[ inputs.gnu_make ]] -C xtrn/dpoker $[[ inputs.build_flags ]] $BUILD_ARGS -j4
+    - ls -l xtrn/dpoker/*.exe.release
+    - $[[ inputs.gnu_make ]] -C xtrn/sbj $[[ inputs.build_flags ]] $BUILD_ARGS -j4
+    - ls -l xtrn/sbj/*.exe.release
+    - $[[ inputs.gnu_make ]] -C xtrn/tbd $[[ inputs.build_flags ]] $BUILD_ARGS -j4
+    - ls -l xtrn/tbd/*.exe.release
+  needs:
+    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [checkout]"
+      optional: true
+      artifacts: false
+
 #########
 # Doors #
 #########

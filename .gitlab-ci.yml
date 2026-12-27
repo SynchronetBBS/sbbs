@@ -340,6 +340,18 @@ include:
     paths:
       - qtmonitor-windows-x64/
 
+"windows-x86 [tone]":
+  tags: [Windows]
+  stage: build
+  extends: [.rules, .windows-msbuild]
+  needs: []
+  script:
+    - $cmake = (Get-ChildItem "C:\Program Files\Microsoft Visual Studio\2022\*\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" | Select-Object -First 1).FullName
+    - if (Test-Path build-tone) { Remove-Item -Recurse -Force build-tone }
+    - '& $cmake -S src/tone -B build-tone -G "Visual Studio 17 2022" -A Win32'
+    - '& $cmake --build build-tone --config Release'
+    - Get-Item build-tone/Release/tone.exe
+
 "windows-x86 [sbbs]":
   tags: [Windows]
   stage: build
