@@ -1,6 +1,6 @@
 ---
 name: synchronet-build
-description: Use whenever you need to build Synchronet C/C++ binaries on Windows or Linux/Unix — invoking MSBuild on `sbbs3.sln` / `.vcxproj` on Windows, `gmake`/`make` on the `GNUmakefile` on Linux, or **CMake for anything under `src/doors/`** (syncdoom, syncduke, syncmoo1, syncretro, syncrpg, syncconquer, termgfx — where an installed door may be a symlink into `build/`, so building in place can hot-swap the live door); recompiling one source file fast, producing Debug or Release builds, finding where the build artifacts land, running a freshly-built debug binary against a live install, building a one-off/variant binary (at a different commit, with a commit reverted, or a quick probe) in an isolated git worktree, or diagnosing build/runtime mismatches like the `total_text != TOTAL_TEXT` error. ALWAYS invoke this skill BEFORE running any `make`/`gmake`/`MSBuild`/`cmake` in the sbbs tree — even a single throwaway compile — because it documents which `make` goals and options work, and the output-directory and live-install traps, that otherwise cost real detours. Trigger phrases: "build sbbs.dll", "build libsbbs.so", "compile this file", "rebuild jsexec", "build jsexec/sbbscon/a server .so/a util", "make a debug/release build", "test a fresh build of X", "build it at commit Y / with Z reverted", "build a variant to A/B a fix", "worktree build", "run my debug build against the install", "make install into /sbbs/exec", "build syncdoom/syncduke/syncmoo1/termgfx", "rebuild the door", "cmake --build build", or any other Synchronet C/C++ compile/link work. Covers Windows, Linux, macOS and the BSDs.
+description: Use whenever you need to build Synchronet C/C++ binaries on Windows or Linux/Unix — running `build.bat` / `release.bat` (CMake and MSBuild) on Windows, `gmake`/`make` on the `GNUmakefile` on Linux, or **CMake for anything under `src/doors/`** (syncdoom, syncduke, syncmoo1, syncretro, syncrpg, syncconquer, termgfx — where an installed door may be a symlink into `build/`, so building in place can hot-swap the live door); recompiling one source file fast, producing Debug or Release builds, finding where the build artifacts land, running a freshly-built debug binary against a live install, building a one-off/variant binary (at a different commit, with a commit reverted, or a quick probe) in an isolated git worktree, or diagnosing build/runtime mismatches like the `total_text != TOTAL_TEXT` error. ALWAYS invoke this skill BEFORE running any `make`/`gmake`/`MSBuild`/`cmake` in the sbbs tree — even a single throwaway compile — because it documents which `make` goals and options work, and the output-directory and live-install traps, that otherwise cost real detours. Trigger phrases: "build sbbs.dll", "build libsbbs.so", "compile this file", "rebuild jsexec", "build jsexec/sbbscon/a server .so/a util", "make a debug/release build", "test a fresh build of X", "build it at commit Y / with Z reverted", "build a variant to A/B a fix", "worktree build", "run my debug build against the install", "make install into /sbbs/exec", "build syncdoom/syncduke/syncmoo1/termgfx", "rebuild the door", "cmake --build build", or any other Synchronet C/C++ compile/link work. Covers Windows, Linux, macOS and the BSDs.
 ---
 
 # Synchronet build (Windows / MSBuild, Linux / GNU make, doors / CMake)
@@ -9,7 +9,7 @@ Synchronet's Windows builds are driven by **MSBuild** from **Visual Studio 2022*
 
 On **Linux, macOS and the BSDs** those same sources build with **GNU make** against the `GNUmakefile` in each source dir. No autotools/configure — invoke `make` (or `gmake` — same thing) directly. In `src/sbbs3`, that `make` runs **CMake** (3.22 or later) for you. See the "Linux/Unix build" section below, and "macOS" and "FreeBSD and other BSDs" after it.
 
-**`src/doors/` is the exception on both platforms**: the modern doors (syncdoom, syncduke, syncmoo1, …) are **CMake** projects, not part of `sbbs3.sln` and with no `GNUmakefile`. They have their own section — ["Doors (`src/doors/`) — CMake"](#doors-srcdoors--cmake) — and their own live-deploy trap. Read it before building one.
+**`src/doors/` is the exception on both platforms**: the modern doors (syncdoom, syncduke, syncmoo1, …) are **CMake** projects, not part of the `src/sbbs3` build and with no `GNUmakefile`. They have their own section — ["Doors (`src/doors/`) — CMake"](#doors-srcdoors--cmake) — and their own live-deploy trap. Read it before building one.
 
 ## Source-tree layout
 
@@ -17,12 +17,12 @@ The Windows examples assume the default install at `C:\sbbs`, with the source in
 
 | Tree | Solution | Notable projects |
 |------|----------|------------------|
-| `src/sbbs3/` | `msvc.Win32.cmake/SBBS3.sln` (created by `build.bat`), or the older `sbbs3.sln` | `sbbs.vcxproj` (the main DLL), servers (`ftpsrvr`, `mailsrvr`, `websrvr`, `services`), `ntsvcs` (NT service host), `sbbscon`, `jsexec`, `scfg`, `sbbsecho`, plus utilities (`smbutil`, `chksmb`, `fixsmb`, `textgen`, `baja`/`unbaja`, `ans2asc`/`asc2ans`, `dupefind`, `echocfg`, `makeuser`, `node`, `qwknodes`, `sexyz`, `slog`). Cross-references `..\xpdev`, `..\smblib`, `..\uifc`, `..\conio` projects. |
-| `src/xpdev/` | `xpdev.vcxproj` (no .sln) | `xpdev.lib` / `xpdev_mt.lib` (also referenced from sbbs3.sln) |
+| `src/sbbs3/` | `msvc.Win32.cmake/SBBS3.sln` (created by `build.bat`) | `sbbs` (the main DLL), servers (`ftpsrvr`, `mailsrvr`, `websrvr`, `services`), `ntsvcs` (NT service host), `sbbscon`, `jsexec`, `scfg`, `sbbsecho`, plus utilities (`smbutil`, `chksmb`, `fixsmb`, `textgen`, `baja`/`unbaja`, `ans2asc`/`asc2ans`, `dupefind`, `echocfg`, `makeuser`, `node`, `qwknodes`, `sexyz`, `slog`). Cross-references `..\xpdev`, `..\smblib`, `..\uifc`, `..\conio` projects. |
+| `src/xpdev/` | `xpdev_mt.vcxproj` (no .sln), for `sexpots.sln`, `vdmodem.sln` and `SyncTERM.sln`; `src/sbbs3` builds xpdev with CMake | `xpdev_mt.lib` |
 | `src/syncterm/` | `syncterm.sln` | `syncterm.exe` |
 | `src/sftp/` | `sftp.vcxproj` | `sftp.exe` |
-| `src/sbbs3/ctrl/` | `sbbsctrl.bpr` (Borland C++ Builder) | `sbbsctrl.exe` — the Synchronet Control Panel GUI. **Not in sbbs3.sln**. See "Sub-projects" below. |
-| `src/sbbs3/useredit/` | `UserEdit.bpr` (Borland C++ Builder) | `UserEdit.exe` — sysop user editor GUI. **Not in sbbs3.sln**. See "Sub-projects" below. |
+| `src/sbbs3/ctrl/` | `sbbsctrl.bpr` (Borland C++ Builder) | `sbbsctrl.exe` — the Synchronet Control Panel GUI. **Not built by `src/sbbs3/build.bat`**. See "Sub-projects" below. |
+| `src/sbbs3/useredit/` | `UserEdit.bpr` (Borland C++ Builder) | `UserEdit.exe` — sysop user editor GUI. **Not built by `src/sbbs3/build.bat`**. See "Sub-projects" below. |
 
 Most builds you'll do are in `src/sbbs3/`. Other MSBuild trees follow the same conventions; the Borland sub-projects need a separate toolchain.
 
@@ -55,7 +55,7 @@ release.bat                            :: build.bat /p:Configuration=Release
 
 `build.bat` also runs `build/gitinfo.bat`, for the `git_hash.h` / `git_branch.h` that `sbbsexec` and the Borland GUIs include. CMake options persist in the build tree: set one with `cmake -D<name>=<value> msvc.Win32.cmake`. From Git Bash, use `cmd //c "C:\\sbbs\\src\\sbbs3\\release.bat /v:m"`.
 
-`sbbs3.sln` writes to the same output directories, without CMake. It's to be removed once `build.bat` has proven itself (issue #1576), so add a new source file to `CMakeLists.txt` as well as to its `.vcxproj`.
+Add a new source file to `CMakeLists.txt`: the `.vcxproj` files in `msvc.Win32.cmake` are created from it. The one project to edit by hand is `sbbsexec.vcxproj`.
 
 ## Calling MSBuild from Git Bash
 
@@ -68,7 +68,7 @@ Template:
 
 ```bash
 "/c/Program Files/Microsoft Visual Studio/2022/Professional/MSBuild/Current/Bin/MSBuild.exe" \
-  "C:/sbbs/src/sbbs3/sbbs3.sln" \
+  "C:/sbbs/src/sbbs3/msvc.Win32.cmake/SBBS3.sln" \
   //p:Configuration=Debug //p:Platform=Win32 \
   //v:minimal
 ```
@@ -82,7 +82,7 @@ Template:
 
 Pass via `//p:Configuration=...` and `//p:Platform=...`. Defaults vary per project — be explicit.
 
-The Synchronet release build also uses `//p:XPDeprecationWarning=false` to suppress noise from XP-era APIs that the codebase still pins (sbbsctrl.exe is Borland-built, outside `sbbs3.sln`, and rebuilt separately — see the `STARTUP_COMMON_ELEMENTS` note below).
+The Synchronet release build also uses `//p:XPDeprecationWarning=false` to suppress noise from XP-era APIs that the codebase still pins (sbbsctrl.exe is Borland-built, and rebuilt separately — see the `STARTUP_COMMON_ELEMENTS` note below).
 
 ## Output directories
 
@@ -105,19 +105,19 @@ The killer feature for editing one `.c` or `.cpp` file: target `ClCompile` with 
 
 ```bash
 "/c/Program Files/Microsoft Visual Studio/2022/Professional/MSBuild/Current/Bin/MSBuild.exe" \
-  "C:/sbbs/src/sbbs3/sbbs.vcxproj" \
+  "C:/sbbs/src/sbbs3/msvc.Win32.cmake/sbbs.vcxproj" \
   //p:Configuration=Debug //p:Platform=Win32 \
-  //t:ClCompile //p:SelectedFiles=mqtt.c \
+  //t:ClCompile //p:SelectedFiles=mqtt.cpp \
   //v:minimal
 ```
 
 Constraints:
-- **One filename**, no path. Just `mqtt.c`, not `src/sbbs3/mqtt.c`.
+- **One filename**, no path. Just `mqtt.cpp`, not `src/sbbs3/mqtt.cpp`.
 - **No semicolon-separated lists.** Multiple files get `MSB1006: Property is not valid.` — chain MSBuild calls with `&&` instead.
 - After a successful single-file compile, the `.obj` is in the build's intermediate dir but the final `.dll`/`.exe` is **not relinked** — for that, drop the `//t:ClCompile //p:SelectedFiles=...` flags and re-run on the project.
-- **A clean single-file compile is not a verified change.** It proves nothing about linking, and a whole class of breakage here is link-only: a new dependency in a file that several projects share resolves in some link sets and not others (see "Unresolved `pthread_*` externals"). Don't report a change as verified on the strength of compiling it.
+- **A clean single-file compile is not a verified change.** It proves nothing about linking, and a whole class of breakage here is link-only: a new dependency in a file that several programs share resolves in some link sets and not others. Don't report a change as verified on the strength of compiling it.
 
-## Sub-projects not in `sbbs3.sln` (Borland C++ Builder)
+## Sub-projects not in the solution (Borland C++ Builder)
 
 A few GUI sub-projects under `src/sbbs3/` are **not** part of the MSBuild solution — they're Borland C++ Builder projects (`.bpr` / `.bpf`) that link against the VCL framework. They have their own `build.bat` per directory.
 
@@ -126,7 +126,7 @@ A few GUI sub-projects under `src/sbbs3/` are **not** part of the MSBuild soluti
 | sbbsctrl.exe (Synchronet Control Panel GUI) | `src/sbbs3/ctrl/` | `sbbsctrl.bpr` | `sbbsctrl.exe` |
 | UserEdit.exe (sysop user editor GUI) | `src/sbbs3/useredit/` | `UserEdit.bpr` | `UserEdit.exe` |
 
-`scfg/scfg.bpr` is **deprecated** — build `scfg` via the MSVC `scfg.vcxproj` (already in `sbbs3.sln`).
+`scfg/scfg.bpr` is **deprecated** — build `scfg` with `build.bat /t:scfg`.
 
 ### Toolchain requirements
 
@@ -211,65 +211,16 @@ This is a build/link-set mismatch, **not** a data-file (`ctrl/text.dat`) issue. 
 
 - Don't mix a freshly-built debug `sbbs.dll` / `libsbbs.so` with a release `jsexec`/`sbbs` from the install (or vice versa) — always run them from a consistent build output dir, or do a full rebuild + reinstall.
 - On Linux, `make RELEASE=1 symlinks` (or `install`) covers both: it ships the new `libsbbs.so` and the new app binaries in lockstep. Same with `make -f install-sbbs.mk SYMLINK=1`.
-- On Windows, rebuild the whole `sbbs3.sln` rather than just `sbbs.vcxproj` — or be sure to `cd` to the matching DLL output dir before running the app (see "Running a debug binary" below).
+- On Windows, run `build.bat` for everything rather than just the `sbbs` target — or be sure to `cd` to the matching DLL output dir before running the app (see "Running a debug binary" below).
 - If you're partway through a rebuild and only some object files are new, finish the build for **both** the lib and the consumer before launching.
 
 `-U` does not reliably bypass this check.
 
 ### After changing a `*_startup_t` struct, rebuild sbbsctrl.exe
 
-`STARTUP_COMMON_ELEMENTS` (in `startup.h`) and the per-server `*_startup_t` structs (`bbs_startup_t`, `mail_startup_t`, etc.) are shared with `sbbsctrl.exe`, which does a `sizeof()` check against the DLL it loads and refuses a mismatch. An MSBuild run does not rebuild it (it is Borland-built, outside `sbbs3.sln`), and on a *nix host it is not built at all.
+`STARTUP_COMMON_ELEMENTS` (in `startup.h`) and the per-server `*_startup_t` structs (`bbs_startup_t`, `mail_startup_t`, etc.) are shared with `sbbsctrl.exe`, which does a `sizeof()` check against the DLL it loads and refuses a mismatch. An MSBuild run does not rebuild it (it is Borland-built), and on a *nix host it is not built at all.
 
 Adding a field is fine: a new server setting belongs in the startup struct when that is where it fits. The cost is one deploy step, rebuilding `sbbsctrl.exe` on Windows (see "Sub-projects" above), which is routine and done regularly. Don't route settings through side channels to avoid it, and don't cite "no sbbsctrl rebuild" as a design advantage. Don't mention the rebuild in the commit message either: it is routine, and a deploy note there is noise.
-
-### Unresolved `pthread_*` externals when linking a utility
-
-```
-getstats.obj : error LNK2019: unresolved external symbol _pthread_mutex_lock
-  referenced in function _get_cached_total [C:\sbbs\src\sbbs3\dupefind.vcxproj]
-```
-
-Many files under `src/sbbs3` are compiled into **both** `sbbs.vcxproj` (the
-multi-threaded library) **and** the stand-alone utilities, which have different
-symbols available. Check *before* adding any dependency to a shared file:
-
-```bash
-grep -l "getstats.c" src/sbbs3/*.vcxproj
-# dupefind, sbbsecho, makeuser, upgrade_to_v319, upgrade_to_v320,
-# sbbs.jsdocs, sbbs   <- only the last is multi-threaded
-```
-
-`sbbs.vcxproj` imports **both** `..\xpdev\xpdev.props` and
-`..\xpdev\xpdev_mt.props`; the utilities import only `xpdev.props`. The
-`pthread_*` wrappers and the `XPDEV_THREAD_SAFE` define both come from the
-**_mt** props — `threadwrap.c` is not in `xpdev.vcxproj` at all. So a
-`pthread_mutex_lock()` added to a shared file compiles everywhere and links only
-in the BBS, breaking the five utility exes.
-
-Guard threading in shared files with the codebase's own flag:
-
-```c
-#ifdef XPDEV_THREAD_SAFE
-static void lock_x(void)   { pthread_mutex_lock(&mtx); }
-static void unlock_x(void) { pthread_mutex_unlock(&mtx); }
-#else   /* single-threaded utility build: nothing to serialize against */
-static void lock_x(void)   { }
-static void unlock_x(void) { }
-#endif
-```
-
-**GCC will not catch this**, and neither will any amount of compiling. On Linux
-every link set has pthread available, so the dependency is invisible there —
-the reverse of the usual "MSVC is the permissive one" rule (see the portability
-notes in `src/sbbs3/CLAUDE.md`, which cover only the other direction). You can
-still verify it from Linux without a Windows build, by comparing the object's
-undefined symbols in both flavors:
-
-```bash
-cc <flags> -c getstats.c -o /tmp/mt.o                       # as built
-cc <flags> -UXPDEV_THREAD_SAFE -c getstats.c -o /tmp/util.o # utility build
-nm -u /tmp/util.o | grep pthread     # must print nothing
-```
 
 ### `XPDeprecationWarning` floods the log
 
@@ -496,7 +447,7 @@ make -j4            # incremental: recompiles changed files, relinks libsbbs.so 
 
 A full `make` after a one-line edit takes seconds (it skips unchanged objects) and produces a correctly-linked `gcc.linux.x64.lib.debug/libsbbs.so`. After building, **stop** — deployment into the live `/sbbs/exec` is the sysop's job; don't run `make install` or `make symlinks` unless asked (and see the symlinked-install trap above).
 
-**Compiling individual files to a scratch `.o` is a useful way to check a change without touching a symlinked live install (see above), but it is only a syntax check.** It never links, so it cannot see a missing symbol — and on Linux it cannot see a Windows-only link break at all, because every link set here has pthread. If a change adds a dependency to a file that more than one project compiles, check the undefined symbols per flavor with `nm -u` (see "Unresolved `pthread_*` externals").
+**Compiling individual files to a scratch `.o` is a useful way to check a change without touching a symlinked live install (see above), but it is only a syntax check.** It never links, so it cannot see a missing symbol. If a change adds a dependency to a file that more than one program compiles, build all of them.
 
 **Gotcha:** the object extension is just `.o`, not `.do` or `.dox`.
 
@@ -748,7 +699,7 @@ systemctl restart sbbs              # or: service sbbs restart
 
 # Doors (`src/doors/`) — CMake
 
-The doors under `src/doors/` are **not** in `sbbs3.sln` and have **no `GNUmakefile`**. The modern ones are self-contained **CMake** projects (3.13+), the same build on Linux and Windows. Nothing above about `make`/MSBuild targets applies to them.
+The doors under `src/doors/` are **not** part of the `src/sbbs3` build and have **no `GNUmakefile`**. The modern ones are self-contained **CMake** projects (3.13+), the same build on Linux and Windows. Nothing above about `make`/MSBuild targets applies to them.
 
 | Build system | Doors |
 |---|---|

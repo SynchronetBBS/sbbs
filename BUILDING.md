@@ -107,7 +107,7 @@ Building for Windows requires:
   - C++ Windows XP Support for VS 2017 (v141) tools, for `sbbsexec.dll`
 - The `tr` GNU/UNIX utility
 
-SSH and TLS need a 32-bit OpenSSL 3 SDK. `build.bat` finds the one in the `x86-windows` installation under `VCPKG_ROOT` (or `C:\vcpkg`); for any other, set the `OPENSSL_ROOT_DIR` environment variable. When building `sbbs3.sln`, make CMake available on `PATH` and set the `OpenSSLRoot` (or, for Botan 3.13+, `BotanRoot`) MSBuild property instead.
+SSH and TLS need a 32-bit OpenSSL 3 SDK. `build.bat` finds the one in the `x86-windows` installation under `VCPKG_ROOT` (or `C:\vcpkg`); for any other, set the `OPENSSL_ROOT_DIR` environment variable.
 
 The bundled Windows Mosquitto DLL requires the 32-bit OpenSSL 3 runtime. The build copies `libssl-3.dll` and `libcrypto-3.dll` from the SDK's `bin` directory.
 
@@ -117,7 +117,7 @@ Optionally:
 
 ### Instructions
 1. Run `src/sbbs3/release.bat`, or `build.bat` for debug output files. These run CMake, and pass their arguments to MSBuild (e.g. `/t:jsexec` to build only that).
-2. To use the Visual Studio IDE, open the solution that they create, `src/sbbs3/msvc.Win32.cmake/SBBS3.sln`. Add source files and change settings in the `CMakeLists.txt` files, not in the IDE: the solution is created from them. The older `src/sbbs3/sbbs3.sln` builds the same files without CMake, for now.
+2. To use the Visual Studio IDE, open the solution that they create, `src/sbbs3/msvc.Win32.cmake/SBBS3.sln`. Add source files and change settings in the `CMakeLists.txt` files, not in the IDE: the solution is created from them.
 3. Copy the successfully built output files (`*.exe`, `*.dll`) from the various `msvc.win32.*` sub-directories to your Synchronet `exec` directory.
 
 Optionally (for Borland-built GUI components):

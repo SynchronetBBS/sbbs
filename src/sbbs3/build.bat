@@ -3,7 +3,6 @@ setlocal
 rem *** Requires Microsoft Visual C++ 2022 ***
 rem Builds with CMake, using MSBuild: the arguments are for msbuild, e.g.
 rem   build.bat /p:Configuration=Release /t:jsexec
-rem sbbs3.sln builds the same files without CMake.
 call "%VS170COMNTOOLS%\VsMSBuildCmd.bat"
 cd /d "%~dp0"
 call ..\build\gitinfo.bat

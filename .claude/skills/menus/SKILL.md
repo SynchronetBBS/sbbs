@@ -421,7 +421,7 @@ The runtime picks up `mods/text/menu/main.msg` before the stock one because `cfg
 To rebuild after structural changes:
 ```bash
 cd <sbbs>/src/sbbs3
-./textgen           # or msbuild on the textgen vcxproj
+./textgen           # on Windows, build it with: build.bat /t:textgen
 ```
 
 No recycle or restart is needed for a `text.dat` edit to show: the Terminal Server reloads the file when it changes, even for users already online.
