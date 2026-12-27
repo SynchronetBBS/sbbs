@@ -475,6 +475,8 @@ public:
 	bool marquee_animates(void);
 	bool marquee(const char* text, unsigned width, unsigned period = 0, int hold = -1, enum marquee_style style = MARQUEE_LOOP, bool utf8 = false, int align = 0);
 	void marquee_step(void);
+	bool animate_atcode(const char* code, unsigned x, unsigned y, uint atr, unsigned interval);
+	bool animated_value(const struct marquee& m, std::string& value);
 	// Recording the characters drawn (in CP437) and their attributes, for a glint
 	bool        glint_capturing = false;
 	unsigned    glint_x = 0;

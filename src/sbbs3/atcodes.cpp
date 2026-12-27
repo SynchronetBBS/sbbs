@@ -132,6 +132,8 @@ int sbbs_t::show_atcode(const char *instr, uint cols, JSObject* obj)
 		return len;
 	}
 
+	char code[sizeof str];
+	SAFECOPY(code, sp);
 	p = fmt.parse(sp);
 
 	cp = atcode(sp, str2, sizeof(str2), &pmode, fmt.align == fmt.center, cols, obj);
@@ -201,6 +203,9 @@ int sbbs_t::show_atcode(const char *instr, uint cols, JSObject* obj)
 	unsigned saved_wrap_indent = wrap_indent;
 	if (fmt.hanging)
 		wrap_indent = term->column;
+	unsigned start_col = term->column;
+	unsigned start_row = term->row;
+	uint     start_attr = curatr;
 	bool glint = (fmt.glint || fmt.sparkle) && glint_start();
 	if (glint)
 		sparkle_capturing = fmt.sparkle && !fmt.glint;
@@ -236,6 +241,10 @@ int sbbs_t::show_atcode(const char *instr, uint cols, JSObject* obj)
 		else
 			glint_end(glint_color());
 	}
+
+	if (fmt.animate && fmt.truncated && !fmt.doubled && !fmt.glint && !fmt.sparkle
+	    && !(pmode & P_UTF8) && curatr == start_attr)
+		animate_atcode(code, start_col, start_row, start_attr, fmt.interval);
 
 	if (hot && term->row == hot_row && term->column > hot_col)
 		term->add_hotspot(cp, hungry_hotspots, hot_col, term->column - 1, hot_row);
@@ -1758,11 +1767,11 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 	if (!strcmp(sp, "MINLEFT") // PCBoard "Minutes left on system (includes download time estimates)."
 		|| !strcmp(sp, "LEFT") // Wildcat! "Time remaining this call"
 		|| !strcmp(sp, "TIMELEFT")) { // PCBoard "Minutes left on system (excludes download time estimates)."
-		safe_snprintf(str, maxlen, "%u", gettimeleft() / 60);
+		safe_snprintf(str, maxlen, "%u", gettimeleft(/* handle_out_of_time: */ !measure) / 60);
 		return str;
 	}
 	if (code_match(sp, "TLEFT", &param))
-		return duration(gettimeleft(), str, maxlen, param, DURATION_TRUNCATED_HHMMSS);
+		return duration(gettimeleft(/* handle_out_of_time: */ !measure), str, maxlen, param, DURATION_TRUNCATED_HHMMSS);
 	// ----------------------------------------------------------------------
 
 	// ----------------------------------------------------------------------

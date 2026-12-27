@@ -53,6 +53,9 @@ struct marquee {                // Text scrolling through a field of one row whi
 	size_t   spark;                 // the star twinkling
 	unsigned wait;                  // milliseconds from a sparkle's last glint or twinkle to its next
 	uint64_t last_step;
+	std::string code;               // not scrolling: the @-code (with modifiers) whose current value is shown ('text' is what's drawn)
+	unsigned interval;              // seconds between checks of its value
+	time_t   last_check;            // in intervals
 };
 
 struct hint_field {              // Where lightbar hints are drawn: an @HINTHERE@ code or a script's choice

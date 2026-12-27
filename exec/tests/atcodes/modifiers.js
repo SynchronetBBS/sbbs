@@ -61,6 +61,18 @@ try {
 	check("NOTE-L5", note.substr(0, 5));
 	check("NOTE|UL20", pad(note.toUpperCase(), 20, 'L'));
 
+	// A modifier letter's argument (after a colon) isn't the width
+	check("NOTE|A", note);
+	check("NOTE|A:30", note);
+	check("NOTE|A:30R20", pad(note, 20, 'R'));
+	check("NOTE|R20A:30", pad(note, 20, 'R'));
+	check("NOTE|AL5", note.substr(0, 5));
+	check("NOTE|UA:5L20", pad(note.toUpperCase(), 20, 'L'));
+	check("NOTE|A:0.5", note);
+	check("NOTE|A:.5", note);
+	check("NOTE|A:1.5R20", pad(note, 20, 'R'));
+	check("NOTE|M:100:2000L20", pad(note, 20, 'L'));
+
 	// No truncation
 	check("NOTE->", note);
 

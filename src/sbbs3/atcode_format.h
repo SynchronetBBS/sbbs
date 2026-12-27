@@ -22,6 +22,7 @@
 #ifndef ATCODE_FORMAT_H_
 #define ATCODE_FORMAT_H_
 
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include "genwrap.h"
@@ -47,11 +48,42 @@ struct atcode_format {
 	bool ticker = false;        // ... leaving the field before coming back in
 	bool glint = false;         // a highlight sweeping across it
 	bool sparkle = false;       // a highlight sweeping back across it now and then
+	bool animate = false;       // kept up to date while waiting for a key
+	unsigned interval = 1;      // ... checked every this many seconds
+
+	// Is this the start of a modifier letter's argument: a colon and a number (e.g. ":30", ":0.5" or ":.5")?
+	static bool is_arg(const char* s) {
+		return s[0] == ':' && (IS_DIGIT(s[1]) || (s[1] == '.' && IS_DIGIT(s[2])));
+	}
+
+	// Removes the arguments of the modifier letters in 'mods' (one or more,
+	// right after the letter), leaving the letters and the width
+	void parse_args(char* mods) {
+		for (char* s = mods; *s != '\0'; ++s) {
+			if (!IS_ALPHA(*s) || !is_arg(s + 1))
+				continue;
+			if (*s == 'A') {
+				int secs = (int)ceil(atof(s + 2));  // whole seconds, rounded up
+				interval = secs < 1 ? 1 : secs;
+			}
+			char* end = s + 1;
+			while (is_arg(end)) {
+				++end;
+				while (IS_DIGIT(*end) || *end == '.')
+					++end;
+			}
+			memmove(s + 1, end, strlen(end) + 1);
+		}
+	}
+
 	char* parse(char* sp) {
 		char* p;
 
 		disp_len = strlen(sp) + 2;
 		if ((p = strchr(sp, '|')) != NULL) {
+			parse_args(p);
+			if (strchr(p, 'A') != NULL)
+				animate = true;
 			if (strchr(p, 'T') != NULL)
 				thousep = true;
 			if (strchr(p, 'U') != NULL)

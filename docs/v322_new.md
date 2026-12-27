@@ -106,6 +106,14 @@
   On dots (and other star-like characters) or blanks, a star twinkles at
   one of them instead. In the stock `head.msg`, stars twinkle at two
   corners of the logo, and the BBS name bounces
+- New `A` (animate) format modifier: keeps an @-code's value up to date on
+  the screen while waiting for a key (e.g. `@TLEFT|A@` or `@TIME|AL8@`),
+  checking it every second and redrawing it when it has changed.
+  `@TCALLS|A:30R7@` checks every 30 seconds: a colon and number right after
+  a modifier letter are that letter's argument, not the field's width
+  (fractions of a second round up). The time in the stock command shells'
+  prompts (every 5 seconds), and the date, time, uptime and call counts in
+  the stock `head.msg`, now stay current (issue #1581)
 - New user setting (Terminal settings in the user defaults menu) to
   suppress BBS-initiated sound, covering both the terminal bell and the
   new audio @-codes

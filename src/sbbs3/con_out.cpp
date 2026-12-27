@@ -1986,8 +1986,73 @@ static size_t marquee_travel(const struct marquee& m)
 	return (m.text.size() > m.width) ? m.text.size() - m.width : m.width - m.text.size();
 }
 
+/****************************************************************************/
+/* Keeps the value of the @-code 'code' (with its modifiers), just displayed	*/
+/* from column 'x' of row 'y' to the cursor, up to date while waiting for a	*/
+/* key: checked every 'interval' seconds and redrawn when it has changed.	*/
+/* An older one of the same code stops (e.g. in an earlier prompt).			*/
+/* Returns true if it will be.												*/
+/****************************************************************************/
+bool sbbs_t::animate_atcode(const char* code, unsigned x, unsigned y, uint atr, unsigned interval)
+{
+	// Values of a message or file that may be gone by then, or of a script's object
+	static const char* const fixed[] = { "MSG_", "FILE_", "JS:" };
+
+	for (const char* prefix : fixed) {
+		if (strncmp(code, prefix, strlen(prefix)) == 0)
+			return false;
+	}
+	if ((console & CON_ECHO_OFF) || term->row != y || term->column <= x || !marquee_animates())
+		return false;
+	for (auto it = term->marquees.begin(); it != term->marquees.end();) {
+		if (it->code == code)
+			it = term->marquees.erase(it);
+		else
+			++it;
+	}
+	struct marquee m{};
+	m.code = code;
+	m.x = x;
+	m.y = y;
+	m.width = term->column - x;
+	m.pad_attr = atr;
+	m.interval = interval;
+	m.last_check = time(NULL) / interval;
+	term->marquees.push_back(std::move(m));
+	return true;
+}
+
+// The current value of an animated @-code, as wide as its field, or false if
+// it can't be shown there
+bool sbbs_t::animated_value(const struct marquee& m, std::string& value)
+{
+	char            buf[256];
+	int             pmode = 0;
+	const smbmsg_t* saved_msg = current_msg;
+	auto            saved_file = current_file;
+
+	current_msg = nullptr;
+	current_file = nullptr;
+	const char* p = formatted_atcode(m.code.c_str(), buf, sizeof buf, &pmode, /* measure: */ true);
+	current_msg = saved_msg;
+	current_file = saved_file;
+	if (p == nullptr || (pmode & P_UTF8))
+		return false;
+	value = p;
+	if (value.size() > m.width)
+		return false;
+	for (char ch : value) {
+		if ((uchar)ch < ' ')
+			return false;
+	}
+	value.append(m.width - value.size(), ' ');
+	return true;
+}
+
 static bool marquee_due(const struct marquee& m, uint64_t now)
 {
+	if (!m.code.empty())    // marquee_step() checks these
+		return false;
 	unsigned wait = m.period;
 	bool     at_end = m.bounce && m.offset >= marquee_travel(m);
 	if (m.twinkle) {
@@ -2008,6 +2073,19 @@ void sbbs_t::marquee_step(void)
 		return;
 	uint64_t now = xp_timer64();
 	bool     due = false;
+	time_t   clock = time(NULL);
+	std::vector<std::pair<size_t, std::string>> changed;    // animated values, by index
+	for (size_t i = 0; i < term->marquees.size(); ++i) {
+		auto& m = term->marquees[i];
+		if (m.code.empty() || clock / m.interval == m.last_check)
+			continue;
+		m.last_check = clock / m.interval;
+		std::string value;
+		if (animated_value(m, value) && value != m.text) {
+			changed.emplace_back(i, std::move(value));
+			due = true;
+		}
+	}
 	for (const auto& m : term->marquees) {
 		if (marquee_due(m, now)) {
 			due = true;
@@ -2026,6 +2104,22 @@ void sbbs_t::marquee_step(void)
 	term->suspend_lbuf = true;
 	term->optimize_gotoxy = false;  // no CR or LF: they can clear or scroll
 	term->marquee_drawing = true;
+	for (auto& change : changed) {
+		auto&  m = term->marquees[change.first];
+		size_t first = 0;
+		size_t last = m.width - 1;
+		if (!m.text.empty()) {  // only the characters that differ
+			while (m.text[first] == change.second[first])
+				++first;
+			while (m.text[last] == change.second[last])
+				--last;
+		}
+		m.text = std::move(change.second);
+		marquee_move(term, m.x + (unsigned)first, m.y);
+		attr(m.pad_attr);
+		for (size_t i = first; i <= last; ++i)
+			cp437_out(m.text[i]);
+	}
 	for (auto& m : term->marquees) {
 		if (!marquee_due(m, now))
 			continue;
