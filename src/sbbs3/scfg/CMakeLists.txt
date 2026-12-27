@@ -27,3 +27,10 @@ endif()
 if(WIN32)
 	set_target_properties(scfg PROPERTIES WIN32_EXECUTABLE TRUE)
 endif()
+if(WIN32 AND SBBS_EXE_DIR AND OPENSSL_INCLUDE_DIR)
+	# It has its own output directory
+	add_custom_command(TARGET scfg POST_BUILD
+		COMMAND ${CMAKE_COMMAND} -E copy_if_different
+			${OPENSSL_INCLUDE_DIR}/../bin/libcrypto-3.dll $<TARGET_FILE_DIR:scfg>
+		VERBATIM)
+endif()

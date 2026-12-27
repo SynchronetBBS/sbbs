@@ -1,11 +1,20 @@
 @echo off
 setlocal
 rem *** Requires Microsoft Visual C++ 2022 ***
+rem Builds with CMake, using MSBuild: the arguments are for msbuild, e.g.
+rem   build.bat /p:Configuration=Release /t:jsexec
+rem sbbs3.sln builds the same files without CMake.
 call "%VS170COMNTOOLS%\VsMSBuildCmd.bat"
-rem PreferredToolArchitecture=x64: use the 64-bit-hosted, x86-targeting CL.exe
-rem (HostX64\x86). Emits identical Win32/x86 binaries but the compiler runs as a
-rem 64-bit process, removing the 32-bit host's ~2GB address-space ceiling that
-rem caused sporadic CL.exe crashes (0xC0000005 / "internal compiler error") on the
-rem parallel GitLab build.
-msbuild sbbs3.sln /p:Platform="Win32" /p:PreferredToolArchitecture=x64 /p:XPDeprecationWarning=false %*
-if errorlevel 1 echo. & echo !ERROR(s) occurred & exit /b 1
+cd /d "%~dp0"
+call ..\build\gitinfo.bat
+set "CMAKE=%VSINSTALLDIR%Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe"
+if not exist "%CMAKE%" set CMAKE=cmake
+rem host=x64: the compiler that runs as a 64-bit process, and so doesn't run out
+rem of address space
+"%CMAKE%" -S . -B msvc.Win32.cmake -G "Visual Studio 17 2022" -A Win32 -T host=x64 ^
+	"-DSBBS_EXE_DIR=msvc.Win32.exe.$<CONFIG>" "-DSBBS_LIB_DIR=msvc.Win32.dll.$<CONFIG>"
+if errorlevel 1 goto error
+msbuild msvc.Win32.cmake\SBBS3.sln /p:Platform="Win32" %*
+if not errorlevel 1 exit /b 0
+:error
+echo. & echo !ERROR(s) occurred & exit /b 1

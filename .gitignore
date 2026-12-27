@@ -7,6 +7,7 @@
 .#*
 clang.*
 gcc.*
+msvc.*.cmake
 *.debug
 *.release
 *.debug_mt

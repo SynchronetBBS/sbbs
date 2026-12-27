@@ -102,20 +102,22 @@ Synchronet includes "vendored" 3rd party libraries pre-built for Windows:
 
 ### Prerequisites
 Building for Windows requires:
-- Microsoft Visual Studio and Visual C++
+- Microsoft Visual Studio 2022 and Visual C++, with these components:
+  - C++ CMake tools for Windows
+  - C++ Windows XP Support for VS 2017 (v141) tools, for `sbbsexec.dll`
 - The `tr` GNU/UNIX utility
 
-For SSH and TLS, make CMake available on `PATH` and point the `BotanRoot` or `OpenSSLRoot` MSBuild property at a 32-bit Botan 3.13+ or OpenSSL 3 SDK. The build also recognizes OpenSSL in the `x86-windows` installation under `VCPKG_ROOT`.
+SSH and TLS need a 32-bit OpenSSL 3 SDK. `build.bat` finds the one in the `x86-windows` installation under `VCPKG_ROOT` (or `C:\vcpkg`); for any other, set the `OPENSSL_ROOT_DIR` environment variable. When building `sbbs3.sln`, make CMake available on `PATH` and set the `OpenSSLRoot` (or, for Botan 3.13+, `BotanRoot`) MSBuild property instead.
 
-The bundled Windows Mosquitto DLL requires the 32-bit OpenSSL 3 runtime. The server build copies `libssl-3.dll` and `libcrypto-3.dll` from `$(OpenSSLRoot)\bin` for every backend.
+The bundled Windows Mosquitto DLL requires the 32-bit OpenSSL 3 runtime. The build copies `libssl-3.dll` and `libcrypto-3.dll` from the SDK's `bin` directory.
 
 Optionally:
 - Borland C++Builder 6 for the Win32 GUI components, e.g. `sbbsctrl.exe`
 - Microsoft Visual C++ v1.52 for `dosxtrn.exe` (16-bit portion of the Synchronet FOSSIL driver)
 
 ### Instructions
-1. Open `src/sbbs3/sbbs3.sln` in Microsoft Visual Studio and select _Build Solution_.
-2. Alternatively, run `src/sbbs3/build.bat` in a _Developer Command Prompt_ Windows (targetting x86 builds), generating debug (instead of release) output files, by default.
+1. Run `src/sbbs3/release.bat`, or `build.bat` for debug output files. These run CMake, and pass their arguments to MSBuild (e.g. `/t:jsexec` to build only that).
+2. To use the Visual Studio IDE, open the solution that they create, `src/sbbs3/msvc.Win32.cmake/SBBS3.sln`. The older `src/sbbs3/sbbs3.sln` builds the same files without CMake, for now.
 3. Copy the successfully built output files (`*.exe`, `*.dll`) from the various `msvc.win32.*` sub-directories to your Synchronet `exec` directory.
 
 Optionally (for Borland-built GUI components):
