@@ -327,131 +327,22 @@ spec:
       when: never
     - !reference [.rules, rules]
 
-"$[[ inputs.os ]]-$[[ inputs.platform ]] [gtkchat]":
+"$[[ inputs.os ]]-$[[ inputs.platform ]] [gtkutils]":
   extends:
     - .$[[ inputs.os ]]-build
   script:
-    - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/encode.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/hash.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/smblib.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/xpdev.tgz"
-    - cd src/sbbs3/gtkchat
-    - touch depend
-    - touch encode
-    - touch hash
-    - touch smblib
-    - touch xpdev
-    - touch xpdev-mt
-    - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
-    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
+    - tar -xzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/spidermonkey.tgz"
+    - tar -xzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/botan.tgz"
+    - cd src/sbbs3
+    - touch js botan
+    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS -j "$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)" gtkutils
   artifacts:
-    name: "gtkchat-$[[ inputs.os ]]-$[[ inputs.platform ]]"
+    name: "gtkutils-$[[ inputs.os ]]-$[[ inputs.platform ]]"
     paths:
-      - "src/sbbs3/gtkchat/*.exe.release/*"
-  needs:
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [encode]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [hash]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [smblib]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [xpdev]"
-  rules:
-    - if: '"$[[ inputs.has_gtk ]]" == "no"'
-      when: never
-    - if: '"$[[ inputs.slow_system ]]" == "yes"'
-      when: never
-    - !reference [.rules, rules]
-
-"$[[ inputs.os ]]-$[[ inputs.platform ]] [gtkmonitor]":
-  extends:
-    - .$[[ inputs.os ]]-build
-  script:
-    - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/xpdev.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/smblib.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/sbbs-build${EXTRA_FILENAME}.tgz"
-    # This SDK was built from the same commit. Use extraction time so a fresh
-    # checkout of the source and patches does not trigger another mozjs build.
-    - tar -xvmzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/spidermonkey.tgz"
-    - cd src/sbbs3/gtkmonitor
-    - touch depend
-    - touch xpdev
-    - touch xpdev-mt
-    - touch smblib
-    - touch js
-    - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
-    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
-  artifacts:
-    name: "gtkmonitor-$[[ inputs.os ]]-$[[ inputs.platform ]]"
-    paths:
-      - "src/sbbs3/gtkmonitor/*.exe.release/*"
-  needs:
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [xpdev]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [smblib]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [sbbs-build]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [spidermonkey]"
-  rules:
-    - if: '"$[[ inputs.has_gtk ]]" == "no"'
-      when: never
-    - if: '"$[[ inputs.slow_system ]]" == "yes"'
-      when: never
-    - !reference [.rules, rules]
-
-"$[[ inputs.os ]]-$[[ inputs.platform ]] [gtkuseredit]":
-  extends:
-    - .$[[ inputs.os ]]-build
-  script:
-    - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
-    - tar -xvmzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/spidermonkey.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/xpdev.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/smblib.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/sbbs-build${EXTRA_FILENAME}.tgz"
-    - cd src/sbbs3/gtkuseredit
-    - touch depend
-    - touch xpdev
-    - touch xpdev-mt
-    - touch smblib
-    - touch js
-    - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
-    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
-  artifacts:
-    name: "gtkuseredit-$[[ inputs.os ]]-$[[ inputs.platform ]]"
-    paths:
-      - "src/sbbs3/gtkuseredit/*.exe.release/*"
+      - "src/sbbs3/gtk*/*.exe.release/*"
   needs:
     - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [spidermonkey]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [xpdev]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [smblib]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [sbbs-build]"
-  rules:
-    - if: '"$[[ inputs.has_gtk ]]" == "no"'
-      when: never
-    - if: '"$[[ inputs.slow_system ]]" == "yes"'
-      when: never
-    - !reference [.rules, rules]
-
-"$[[ inputs.os ]]-$[[ inputs.platform ]] [gtkuserlist]":
-  extends:
-    - .$[[ inputs.os ]]-build
-  script:
-    - echo -e "\e[0Ksection_start:`date +%s`:extract_depends[collapsed=true]\r\e[0KPreparing for build"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/xpdev.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/smblib.tgz"
-    - tar -xvzf "/tmp/gitlab-runner/$[[ inputs.os ]]-$[[ inputs.platform ]]-${CI_PIPELINE_ID}/sbbs-build${EXTRA_FILENAME}.tgz"
-    - cd src/sbbs3/gtkuserlist
-    - touch depend
-    - touch xpdev
-    - touch xpdev-mt
-    - touch smblib
-    - echo -e "\e[0Ksection_end:`date +%s`:extract_depends\r\e[0K"
-    - $[[ inputs.gnu_make ]] $[[ inputs.build_flags ]] $BUILD_ARGS
-  artifacts:
-    name: "gtkuserlist-$[[ inputs.os ]]-$[[ inputs.platform ]]"
-    paths:
-      - "src/sbbs3/gtkuserlist/*.exe.release/*"
-  needs:
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [xpdev]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [smblib]"
-    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [sbbs-build]"
+    - job: "$[[ inputs.os ]]-$[[ inputs.platform ]] [botan]"
   rules:
     - if: '"$[[ inputs.has_gtk ]]" == "no"'
       when: never

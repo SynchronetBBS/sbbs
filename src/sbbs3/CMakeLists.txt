@@ -891,6 +891,56 @@ if(SBBS_EXE_DIR)
 	endforeach()
 endif()
 
+###########################################################################
+# GTK programs: not part of "all", so that it doesn't need GTK
+###########################################################################
+
+function(sbbs_gtk_program NAME)
+	add_executable(${NAME} ${ARGN})
+	target_include_directories(${NAME} PRIVATE .. ../../comio)
+	target_link_libraries(${NAME} PRIVATE sbbs_xpdev PkgConfig::GTK3)
+	# GtkBuilder finds the signal handlers by name
+	set_target_properties(${NAME} PROPERTIES ENABLE_EXPORTS ON)
+	if(SBBS_EXE_DIR)
+		set_target_properties(${NAME} PROPERTIES
+			RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/${SBBS_EXE_DIR}
+			INSTALL_RPATH "${SBBS_RPATH};${SBBS_ORIGIN}/../../${SBBS_LIB_DIR}")
+	endif()
+endfunction()
+
+# Those with a .glade file, which goes beside the program
+function(sbbs_glade_program NAME)
+	sbbs_gtk_program(${NAME} ${NAME}.c ${NAME}_glade.c ${ARGN})
+	target_compile_definitions(${NAME} PRIVATE SBBS SBBS_EXPORTS)
+	target_link_libraries(${NAME} PRIVATE sbbs sbbs_js_headers sbbs_smblib)
+	get_target_property(DIR ${NAME} RUNTIME_OUTPUT_DIRECTORY)
+	if(NOT DIR)
+		set(DIR ${CMAKE_CURRENT_BINARY_DIR})
+	endif()
+	file(RELATIVE_PATH GLADE ${DIR} ${CMAKE_CURRENT_SOURCE_DIR}/${NAME}.glade)
+	add_custom_command(TARGET ${NAME} POST_BUILD
+		COMMAND ${CMAKE_COMMAND} -E create_symlink ${GLADE} ${DIR}/${NAME}.glade)
+endfunction()
+
+if(NOT WIN32)
+	set(SBBS_GTK_PROGRAMS gtkchat gtkmonitor gtkuseredit gtkuserlist)
+	if(PkgConfig_FOUND)
+		pkg_check_modules(GTK3 QUIET IMPORTED_TARGET gtk+-3.0)
+	endif()
+	foreach(PROGRAM ${SBBS_GTK_PROGRAMS})
+		if(GTK3_FOUND)
+			add_subdirectory(${PROGRAM} EXCLUDE_FROM_ALL)
+		else()
+			# Without its makefile, the next make looks for GTK again
+			add_custom_target(${PROGRAM}
+				COMMAND ${CMAKE_COMMAND} -E echo "${PROGRAM} needs the GTK 3 development files (gtk+-3.0)"
+				COMMAND ${CMAKE_COMMAND} -E remove ${CMAKE_BINARY_DIR}/Makefile
+				COMMAND ${CMAKE_COMMAND} -E false VERBATIM)
+		endif()
+	endforeach()
+	add_custom_target(gtkutils DEPENDS ${SBBS_GTK_PROGRAMS})
+endif()
+
 if(SBBS_CODESIGN_IDENTITY)
 	separate_arguments(CODESIGN_ARGS UNIX_COMMAND "${SBBS_CODESIGN_FLAGS}")
 	foreach(PROGRAM sbbscon jsexec)

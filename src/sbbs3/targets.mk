@@ -4,7 +4,6 @@
 
 # LIBODIR, EXEODIR, LIBFILE, EXEFILE, and DELETE must be pre-defined
 
-SBBS		= $(LIBODIR)/$(SHLIBPREFIX)sbbs$(SOFILE)
 JSEXEC		= $(EXEODIR)/jsexec$(EXEFILE)
 
 ifdef BUILD_JSDOCS
@@ -15,20 +14,6 @@ GIT_INFO	= git_hash.h git_branch.h
 
 # The default goal
 all:
-
-gtkutils: gtkmonitor gtkchat gtkuseredit gtkuserlist
-
-# Build shared archives once in the parent. Skip only the recursive
-# delegation targets in the children (-o), leaving the real archives
-# as file prerequisites so changes still cause a relink.
-GTK_DEPS := xpdev-mt smblib
-
-.PHONY: gtkmonitor gtkuseredit gtkuserlist gtkchat
-gtkmonitor gtkuseredit gtkuserlist: | $(SBBS) $(GTK_DEPS)
-	$(MAKE) -C $@ $(addprefix -o ,$(GTK_DEPS))
-
-gtkchat: | text.h $(JS_DEPS) $(GTK_DEPS) encode hash
-	$(MAKE) -C $@ $(addprefix -o ,$(GTK_DEPS) encode hash)
 
 ifdef SBBSEXEC
 .PHONY: install
