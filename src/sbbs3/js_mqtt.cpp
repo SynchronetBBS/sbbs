@@ -20,6 +20,7 @@
  ****************************************************************************/
 
 #include "sbbs_api.h"
+#include <atomic>
 #include <deque>
 #include <mutex>
 #include <string>
@@ -44,6 +45,8 @@ typedef struct
 #ifdef USE_MOSQUITTO
 	mqtt_handle_t handle;
 	msg_queue_t q;
+	std::atomic<bool> connected;    // false once the connection is lost or refused
+	std::atomic<int> unsent;        // published messages not yet sent (QoS 0) or acknowledged (QoS 1 and 2)
 #else
 	mqtt5::Client *client;
 	mqtt5::LocalClient *local;
@@ -54,6 +57,20 @@ typedef struct
 
 } private_t;
 
+#ifdef USE_MOSQUITTO
+#define MQTT_FLUSH_TIMEOUT 5.0 /* seconds */
+
+// mosquitto_publish() only queues a message and mosquitto_disconnect() discards
+// whatever is still queued, so wait for the published messages to be delivered
+static void mqtt_flush(private_t* p)
+{
+	double start = xp_timer();
+
+	while (p->connected && p->unsent > 0 && xp_timer() - start < MQTT_FLUSH_TIMEOUT)
+		SLEEP(1);
+}
+#endif
+
 static void js_finalize_mqtt(JSContext* cx, JSObject* obj)
 {
 	private_t* p;
@@ -63,6 +80,7 @@ static void js_finalize_mqtt(JSContext* cx, JSObject* obj)
 
 #ifdef USE_MOSQUITTO
 	if (p->handle != NULL) {
+		mqtt_flush(p);
 		mosquitto_disconnect(p->handle);
 		mosquitto_loop_stop(p->handle, /* force: */ false);
 		mosquitto_destroy(p->handle);
@@ -114,6 +132,7 @@ static JSBool js_disconnect(JSContext* cx, uintN argc, jsval *arglist)
 
 	rc = JS_SUSPENDREQUEST(cx);
 #ifdef USE_MOSQUITTO
+	mqtt_flush(p);
 	p->retval = mosquitto_disconnect(p->handle);
 	JS_SET_RVAL(cx, arglist, BOOLEAN_TO_JSVAL(p->retval == MOSQ_ERR_SUCCESS));
 #else
@@ -243,12 +262,16 @@ static JSBool js_connect(JSContext* cx, uintN argc, jsval *arglist)
 		else
 			p->retval = MQTT_FAILURE;
 	}
-	if (p->retval == MOSQ_ERR_SUCCESS)
+	if (p->retval == MOSQ_ERR_SUCCESS) {
+		p->connected = true; // set first, as the callbacks may clear it before this returns
 		p->retval = mosquitto_connect_bind(p->handle,
 		                                   broker_addr,
 		                                   broker_port,
 		                                   p->cfg.keepalive,
 		                                   /* bind_address */ NULL);
+		if (p->retval != MOSQ_ERR_SUCCESS)
+			p->connected = false;
+	}
 #else
 	{
 		auto *broker = mqtt5::Broker::instance();
@@ -333,6 +356,7 @@ static JSBool js_publish(JSContext* cx, uintN argc, jsval *arglist)
 
 	rc = JS_SUSPENDREQUEST(cx);
 #ifdef USE_MOSQUITTO
+	++p->unsent; // counted first, as the publish callback may be called before this returns
 	p->retval = mosquitto_publish_v5(p->handle,
 	                                 /* mid: */ NULL,
 	                                 /* topic: */ topic,
@@ -341,6 +365,8 @@ static JSBool js_publish(JSContext* cx, uintN argc, jsval *arglist)
 	                                 qos,
 	                                 retain,
 	                                 /* properties */ NULL);
+	if (p->retval != MOSQ_ERR_SUCCESS)
+		--p->unsent;
 #else
 	if (p->local) {
 		auto *broker = mqtt5::Broker::instance();
@@ -944,6 +970,23 @@ static void mqtt_message_received(struct mosquitto* mosq, void* cbdata, const st
 }
 #endif
 
+#ifdef USE_MOSQUITTO
+static void mqtt_connected(struct mosquitto* mosq, void* cbdata, int rc)
+{
+	((private_t*)cbdata)->connected = (rc == 0);
+}
+
+static void mqtt_disconnected(struct mosquitto* mosq, void* cbdata, int rc)
+{
+	((private_t*)cbdata)->connected = false;
+}
+
+static void mqtt_message_published(struct mosquitto* mosq, void* cbdata, int mid)
+{
+	--((private_t*)cbdata)->unsent;
+}
+#endif
+
 static JSBool js_mqtt_constructor(JSContext* cx, uintN argc, jsval *arglist)
 {
 	JSObject*  obj;
@@ -976,6 +1019,8 @@ static JSBool js_mqtt_constructor(JSContext* cx, uintN argc, jsval *arglist)
 	p->retval = 0;
 
 #ifdef USE_MOSQUITTO
+	p->connected = false;
+	p->unsent = 0;
 	msgQueueInit(&p->q, /* flags: */ 0);
 	p->handle = mosquitto_new(client_id, /* clean_session: */ true, /* userdata: */ p);
 	free(client_id);
@@ -990,6 +1035,9 @@ static JSBool js_mqtt_constructor(JSContext* cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 	mosquitto_message_callback_set(p->handle, mqtt_message_received);
+	mosquitto_connect_callback_set(p->handle, mqtt_connected);
+	mosquitto_disconnect_callback_set(p->handle, mqtt_disconnected);
+	mosquitto_publish_callback_set(p->handle, mqtt_message_published);
 	int result = mosquitto_loop_start(p->handle);
 	if (result != MOSQ_ERR_SUCCESS) {
 		JS_ReportError(cx, "mosquitto_loop_start error %d", result);
