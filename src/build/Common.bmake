@@ -51,8 +51,6 @@
 #  OUTPUT			- Compiler flag specifying output filename				#
 #  LOUTPUT			- Linker flag specifying output filename				#
 #  XPDEV_SRC		- Path to xpdev											#
-#  UIFC_SRC			- Path to uifc											#
-#  CIOLIB_SRC		- Path to ciolib										#
 #  MT_CFLAGS		- CFLAGS for building MT objects						#
 #  MT_LDFLAGS		- LDFLAGS for linking MT targets						#
 #  UL_PRE           - Use Library prefix (*nix is -l)                       #
@@ -168,20 +166,10 @@ SRCODIR =	$(CCPRE).win32.src.$(BUILDPATH)
 
 # Paths
 XPDEV_SRC	=	$(SRC_ROOT)$(DIRSEP)xpdev
-CIOLIB_SRC	=	$(SRC_ROOT)$(DIRSEP)conio
-UIFC_SRC	=	$(SRC_ROOT)$(DIRSEP)uifc
-
-# SDL ciolib enabled by default for the moment.
-!ifndef WITHOUT_SDL
-USE_SDL	=	1
-!endif
 
 # Pull in lib-specific flags
 !include     $(XPDEV_SRC)$(DIRSEP)Common.make
 !include     $(XPDEV_SRC)$(DIRSEP)Common.bmake
-!include     $(CIOLIB_SRC)$(DIRSEP)Common.make
-!include     $(CIOLIB_SRC)$(DIRSEP)Common.bmake
-!include     $(UIFC_SRC)$(DIRSEP)Common.make
 
 .path.c		=	.
 .path.cpp	=	.
@@ -207,80 +195,3 @@ USE_SDL	=	1
 # Implicit MT C++ Compile Rule
 .cpp{$(MTOBJODIR)}$(OFILE):
 	$(QUIET)$(CC) $(CFLAGS) $(CXXFLAGS) -n$(MTOBJODIR) $(MT_CFLAGS) -c $< $(OUTPUT)$@
-
-$(XPDEV_LIB): xpdev
-xpdev:
-	$(COMSPEC) <<|
-	set VERSION=$(VERSION)
-	set DEBUG=$(DEBUG)
-	set RELEASE=$(RELEASE)
-	set VERBOSE=$(VERBOSE)
-	set BUILDPATH=$(BUILDPATH)
-	set USE_SDL=$(USE_SDL)
-	set USE_SDL_AUDIO=$(USE_SDL_AUDIO)
-	cd $(XPDEV_SRC)
-	$(MAKE) -$(MAKEFLAGS) lib
-	exit
-|
-
-$(XPDEV-MT_LIB): xpdev-mt
-xpdev-mt:
-	$(COMSPEC) <<|
-	set VERSION=$(VERSION)
-	set DEBUG=$(DEBUG)
-	set RELEASE=$(RELEASE)
-	set VERBOSE=$(VERBOSE)
-	set BUILDPATH=$(BUILDPATH)
-	set USE_SDL=$(USE_SDL)
-	set USE_SDL_AUDIO=$(USE_SDL_AUDIO)
-	cd $(XPDEV_SRC)
-	$(MAKE) -$(MAKEFLAGS) mtlib
-	exit
-|
-
-$(CIOLIB-MT): ciolib-mt
-ciolib-mt:
-	$(COMSPEC) <<|
-	set VERSION=$(VERSION)
-	set DEBUG=$(DEBUG)
-	set RELEASE=$(RELEASE)
-	set VERBOSE=$(VERBOSE)
-	set BUILDPATH=$(BUILDPATH)
-	set USE_SDL=$(USE_SDL)
-	set USE_SDL_AUDIO=$(USE_SDL_AUDIO)
-	set STATIC_SDL=$(STATIC_SDL)
-	cd $(CIOLIB_SRC)
-	$(MAKE) -$(MAKEFLAGS) mtlib
-	exit
-|
-
-$(UIFCLIB): uifc
-uifc:
-	$(COMSPEC) <<|
-	set VERSION=$(VERSION)
-	set DEBUG=$(DEBUG)
-	set RELEASE=$(RELEASE)
-	set VERBOSE=$(VERBOSE)
-	set BUILDPATH=$(BUILDPATH)
-	set USE_SDL=$(USE_SDL)
-	set USE_SDL_AUDIO=$(USE_SDL_AUDIO)
-	cd $(UIFC_SRC)
-	$(MAKE) -$(MAKEFLAGS) lib
-	exit
-|
-
-$(UIFCLIB-MT): uifc-mt
-uifc-mt:
-	$(COMSPEC) <<|
-	set VERSION=$(VERSION)
-	set DEBUG=$(DEBUG)
-	set RELEASE=$(RELEASE)
-	set VERBOSE=$(VERBOSE)
-	set BUILDPATH=$(BUILDPATH)
-	set USE_SDL=$(USE_SDL)
-	set USE_SDL_AUDIO=$(USE_SDL_AUDIO)
-	set STATIC_SDL=$(STATIC_SDL)
-	cd $(UIFC_SRC)
-	$(MAKE) -$(MAKEFLAGS) mtlib
-	exit
-|
