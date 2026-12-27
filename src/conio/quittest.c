@@ -1,3 +1,5 @@
+#include <stdlib.h>
+
 #include "ciolib.h"
 #include "genwrap.h"
 

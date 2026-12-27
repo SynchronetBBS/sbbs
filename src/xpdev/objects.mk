@@ -61,7 +61,3 @@ MTOBJS	= \
 	$(MTOBJODIR)$(DIRSEP)xpdatetime$(OFILE) \
 	$(MTOBJODIR)$(DIRSEP)xpmap$(OFILE) \
 	$(MTOBJODIR)$(DIRSEP)xpprintf$(OFILE)
-
-TESTOBJS = \
-	$(MTOBJODIR)$(DIRSEP)wraptest$(OFILE)
-
