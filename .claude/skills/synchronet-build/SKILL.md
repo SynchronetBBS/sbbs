@@ -320,10 +320,9 @@ make RELEASE=1 setcap symlinks   # also re-set the bind-low-port capability
 
 Both `symlinks` and `install` targets require `SBBSCTRL` or `SBBSEXEC` in the environment (see below).
 
-The top-level build orchestrates sub-makes of dependent libraries (SpiderMonkey and Botan under `../../3rdp/build`, plus `../xpdev`, `../uifc`, `../conio`, `../encode`, `../hash`, `../sftp`). You don't normally need to invoke those sub-makes by hand — `make` in `sbbs3/` will recurse — but you can target one if you know it's stale:
+`make` builds SpiderMonkey and Botan with the makefile in `../../3rdp/build`, and everything else, including the libraries (`../xpdev`, `../smblib`, `../uifc`, `../conio`, `../encode`, `../hash`, `../sftp`), with CMake. If one of the first two is stale:
 
 ```bash
-make -C /sbbs/repo/src/xpdev mtlib
 make -C /sbbs/repo/3rdp/build libmozjs botan
 ```
 
@@ -576,9 +575,8 @@ Notes:
 | `umonitor` (node monitor TUI) | `make -C src/sbbs3/umonitor` |
 | `gtkmonitor`, `gtkchat`, `gtkuseredit`, `gtkuserlist` | `make -C src/sbbs3/<name>` (or `make gtkutils` from `sbbs3/`) |
 | `syncterm` | `make -C src/syncterm` (runs CMake) |
-| `sftp` | `make -C src/sftp` (also auto-built by sbbs3) |
 
-`scfg`, `uedit`, etc. depend on `uifc-mt` / `ciolib-mt` which the parent build also produces — if you build them standalone make sure those libs exist (`make -C ../../uifc mtlib`, `make -C ../../conio mtlib`).
+`make` in `scfg`, `uedit` and `umonitor` also runs CMake, which builds the libraries they need.
 
 **On a symlinked install, building `scfg` in the main tree is a live deploy too.** `exec/scfg` is then a symlink to `src/sbbs3/scfg/gcc.linux.x64.exe.debug/scfg` (or the release dir), the same arrangement as `libsbbs.so`. To try a help-text or menu change without replacing the sysop's `scfg`, build it in a worktree (see "Isolated variant builds", including the sub-project note). Run that build with `SBBSCTRL=<copy of ctrl>`: `-id` for the stdio interface, or `-iA` under a pty with a screen emulator such as `pyte` to see the rendered curses help. `-id` prints help text without bytes >= 0x80 (`uputs()` in `uifcx.c` drops negative `char`s), so CP437 rules and box characters show only in the rendered view.
 
