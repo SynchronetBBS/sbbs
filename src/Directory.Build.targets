@@ -19,10 +19,8 @@
   leave these unset, and /DEBUG switches the linker's default to /OPT:NOREF,
   which keeps unreferenced code in the binaries.
 
-  This file lives at src/ rather than src/sbbs3/ because the shared library
-  projects (notably xpdev_mt.vcxproj, in src/xpdev/) are built by multiple
-  solutions (sexpots.sln, vdmodem.sln), and a
-  src/sbbs3/ file only covers projects physically under src/sbbs3/.
+  This file lives at src/ rather than src/sbbs3/ to cover the projects in
+  src/sexpots/, src/vdmodem/ and src/xpdev/ too.
 -->
 <Project>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">

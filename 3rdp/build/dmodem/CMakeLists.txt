@@ -62,16 +62,6 @@ add_subdirectory("${src}/dmodem" modem EXCLUDE_FROM_ALL)
 add_custom_target(sexpots_dmodem ALL)
 add_dependencies(sexpots_dmodem dmodem_embed)
 
-if(MSVC AND CRYPTO_BACKEND STREQUAL "Botan")
-    # Match libre's target selection when deciding whether to ship the DLL.
-    if(TARGET botan::botan)
-        get_target_property(botan_type botan::botan TYPE)
-    else()
-        get_target_property(botan_type botan::botan-static TYPE)
-    endif()
-    file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/botan-linkage.txt"
-        CONTENT "${botan_type}\n")
-endif()
 if(MINGW)
     target_sources(re-objs PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/mingw_clock.cpp")
     # time.c requests localtime_r before including time.h. Preserve that

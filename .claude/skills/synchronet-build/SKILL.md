@@ -18,7 +18,7 @@ The Windows examples assume the default install at `C:\sbbs`, with the source in
 | Tree | Solution | Notable projects |
 |------|----------|------------------|
 | `src/sbbs3/` | `msvc.Win32.cmake/SBBS3.sln` (created by `build.bat`) | `sbbs` (the main DLL), servers (`ftpsrvr`, `mailsrvr`, `websrvr`, `services`), `ntsvcs` (NT service host), `sbbscon`, `jsexec`, `scfg`, `sbbsecho`, plus utilities (`smbutil`, `chksmb`, `fixsmb`, `textgen`, `baja`/`unbaja`, `ans2asc`/`asc2ans`, `dupefind`, `echocfg`, `makeuser`, `node`, `qwknodes`, `sexyz`, `slog`). Cross-references `..\xpdev`, `..\smblib`, `..\uifc`, `..\conio` projects. |
-| `src/xpdev/` | `xpdev_mt.vcxproj` (no .sln), for `sexpots.sln` and `vdmodem.sln`; `src/sbbs3` and `src/syncterm` build xpdev with CMake | `xpdev_mt.lib` |
+| `src/xpdev/` | `xpdev_mt.vcxproj` (no .sln), for `vdmodem.sln`; the others build xpdev with CMake | `xpdev_mt.lib` |
 | `src/syncterm/` | none: `build.bat` runs CMake, in `msvc.build` | `syncterm.exe` |
 | `src/sexpots/` | `msvc.Win32.cmake/SExPOTS.sln` (created by `build.bat`) | `sexpots.exe`, in `Debug` or `Release`; with SIP support if built with `/p:WITH_DMODEM=1` |
 | `src/sbbs3/ctrl/` | `sbbsctrl.bpr` (Borland C++ Builder) | `sbbsctrl.exe` — the Synchronet Control Panel GUI. **Not built by `src/sbbs3/build.bat`**. See "Sub-projects" below. |
