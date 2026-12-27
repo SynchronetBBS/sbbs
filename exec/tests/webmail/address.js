@@ -919,7 +919,9 @@ try {
 // Trimming is linear: long runs of white space inside text.  Timed at two
 // sizes and compared, not against a fixed limit: under valgrind on a slow
 // machine the same work takes many times longer, and still four times as
-// long for four times the input (quadratic work would take sixteen).
+// long for four times the input (quadratic work would take sixteen).  Other
+// work on the machine can slow one size and not the other, so the fastest
+// of up to three runs of each counts.
 function white_space(n)
 {
 	var spaces = "";
@@ -932,9 +934,17 @@ function white_space(n)
 	Kit.eq(Address.format("a" + spaces.substr(0, 60) + "b", "j@x.org"), "a b <j@x.org>", "format squeezes");
 	return Date.now() - t0;
 }
-var ws_small = white_space(50000);
-var ws_large = white_space(200000);
-Kit.assert(ws_large < 1500 || ws_large < ws_small * 10, "white space handling is not linear: " + ws_small
+function ws_linear()
+{
+	return ws_large < 1500 || ws_large < ws_small * 10;
+}
+var ws_small = Infinity;
+var ws_large = Infinity;
+for (var ws_run = 0; ws_run < 3 && !ws_linear(); ws_run++) {
+	ws_small = Math.min(ws_small, white_space(50000));
+	ws_large = Math.min(ws_large, white_space(200000));
+}
+Kit.assert(ws_linear(), "white space handling is not linear: " + ws_small
 	+ " ms for 50000 spaces, " + ws_large + " ms for 200000");
 
 // Fuzz: every public function's string arguments with control characters
