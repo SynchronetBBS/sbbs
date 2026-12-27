@@ -107,7 +107,6 @@ include:
       build_flags: 'CC="ccache cc" CXX="ccache c++" RELEASE=1 NO_ABSOLUTE_RPATH=1'
       has_graphics: 'no'
       slow_system: 'yes'
-      build_sbbs_cmake: "yes"
   - local: '.gitlab-ci-unix.yml'
     inputs:
       os: 'netbsd'
@@ -118,7 +117,6 @@ include:
       tagname: 'NetBSD'
       build_flags: 'CC="ccache cc" CXX="ccache c++" RELEASE=1 USE_SYSTEM_CURSES=1 NO_ABSOLUTE_RPATH=1'
       has_graphics: 'no'
-      build_sbbs_cmake: "yes"
   - local: '.gitlab-ci-unix.yml'
     inputs:
       os: 'freebsd'
@@ -127,7 +125,6 @@ include:
       build_flags: 'CC="ccache cc" CXX="ccache c++" RELEASE=1 NO_ABSOLUTE_RPATH=1'
       has_valgrind: "yes"
       build_doors: "yes"
-      build_sbbs_cmake: "yes"
   - local: '.gitlab-ci-unix.yml'
     inputs:
       os: 'raspberrypi'
@@ -138,7 +135,6 @@ include:
       has_gtk: "yes"
       build_doors: "yes"
       slow_system: 'yes'
-      build_sbbs_cmake: "yes"
   # Debian arm64 VM (Lima) on a Mac: runs the arm64 valgrind jobs, which
   # are too slow on the Pi.  Like the Pi, plain char is unsigned here.
   - local: '.gitlab-ci-unix.yml'
@@ -151,7 +147,6 @@ include:
       has_valgrind: "yes"
       build_doors: "yes"
       valgrind_pre_exec: "setarch -L"
-      build_sbbs_cmake: "yes"
   - local: '.gitlab-ci-unix.yml'
     inputs:
       os: "linux"
@@ -164,7 +159,6 @@ include:
       build_doors: "yes"
       build_termgfx_doors: "yes"
       build_more_doors: "yes"
-      build_sbbs_cmake: "yes"
   - local: '.gitlab-ci-unix.yml'
     inputs:
       os: "alpine-linux"
@@ -174,7 +168,6 @@ include:
       build_flags: 'CC="ccache cc" CXX="ccache c++" RELEASE=1 NO_ABSOLUTE_RPATH=1'
       has_javascript: 'no'
       build_doors: "yes"
-      build_sbbs_cmake: "yes"
 #  - local: '.gitlab-ci-unix.yml'
 #    inputs:
 #      os: 'mingw-w64'
@@ -207,7 +200,6 @@ include:
       build_doors: "yes"
       build_termgfx_doors: "yes"
       build_qtmonitor: "yes"
-      build_sbbs_cmake: "yes"
   - local: '.gitlab-ci-unix.yml'
     inputs:
       os: 'darwin-x86'
@@ -218,7 +210,6 @@ include:
       has_gtk: "yes"
       build_flags: 'CC="ccache cc" CXX="ccache c++" RELEASE=1'
       slow_system: 'yes'
-      build_sbbs_cmake: "yes"
 
 "linux-x64 jsexec-smoketest":
   tags: [Linux]
