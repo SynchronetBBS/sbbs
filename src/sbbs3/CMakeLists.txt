@@ -4,6 +4,7 @@
 #   cmake --build <build dir> --parallel
 #
 # With Visual Studio, configure with "-A Win32": there's no 64-bit Windows port yet.
+# With MinGW, only standalone-utils, scfg and umonitor build.
 
 cmake_minimum_required(VERSION 3.22)
 
@@ -19,7 +20,7 @@ project(SBBS3 LANGUAGES C CXX)
 
 if(WIN32)
 	enable_language(RC)
-	if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
+	if(NOT MINGW AND NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
 		message(FATAL_ERROR "Synchronet for Windows is 32-bit only (use -A Win32)")
 	endif()
 endif()
@@ -175,6 +176,14 @@ if(WIN32 OR APPLE)
 	set(WITHOUT_SDL ON CACHE BOOL "Disable SDL video support")
 	set(WITHOUT_X11 ON CACHE BOOL "Disable X11 video support")
 endif()
+if(MINGW)
+	# Not those of the system that this is built on
+	set(WITHOUT_ALSA ON CACHE BOOL "Disable ALSA Audio")
+	set(WITHOUT_PORTAUDIO ON CACHE BOOL "Disable PortAudio Audio")
+	set(WITHOUT_PULSEAUDIO ON CACHE BOOL "Disable PulseAudio Audio")
+	set(CMAKE_DISABLE_FIND_PACKAGE_Curses ON)
+	set(CMAKE_DISABLE_FIND_PACKAGE_SQLite3 ON)
+endif()
 
 foreach(LIB xpdev encode hash smblib comio sftp uifc)
 	add_subdirectory(../${LIB} ${LIB} EXCLUDE_FROM_ALL)
@@ -248,8 +257,12 @@ target_compile_definitions(sbbs_js_headers INTERFACE JAVASCRIPT)
 
 if(WIN32)
 	set(3RDP_WIN32 ${3RDP_DIR}/win32.release)
-	target_include_directories(sbbs_archive_lib INTERFACE ${3RDP_WIN32}/libarchive/include)
-	target_link_libraries(sbbs_archive_lib INTERFACE ${3RDP_WIN32}/libarchive/bin/archive.lib)
+	set(LIBARCHIVE_DIR ${3RDP_WIN32}/libarchive)
+	if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+		set(LIBARCHIVE_DIR ${3RDP_DIR}/win64.release/libarchive)
+	endif()
+	target_include_directories(sbbs_archive_lib INTERFACE ${LIBARCHIVE_DIR}/include)
+	target_link_libraries(sbbs_archive_lib INTERFACE ${LIBARCHIVE_DIR}/bin/archive.lib)
 	if(NOT WITHOUT_MOSQUITTO)
 		target_compile_definitions(sbbs_mqtt INTERFACE USE_MOSQUITTO)
 		target_include_directories(sbbs_mqtt INTERFACE ${3RDP_WIN32}/mosquitto/include)
@@ -805,7 +818,7 @@ set(SBBS_UTILS
 	upgrade_to_v319
 	upgrade_to_v320
 )
-if(NOT WIN32)
+if(MINGW OR NOT WIN32)
 	list(APPEND SBBS_UTILS readsauce)
 endif()
 foreach(UTIL ${SBBS_UTILS})
@@ -858,11 +871,21 @@ if(WIN32)
 	list(APPEND SBBS_PROGRAMS ntsvcs)
 else()
 	add_subdirectory(uedit)
+	list(APPEND SBBS_PROGRAMS uedit)
+endif()
+if(MINGW OR NOT WIN32)
 	add_subdirectory(umonitor)
-	list(APPEND SBBS_PROGRAMS uedit umonitor)
+	list(APPEND SBBS_PROGRAMS umonitor)
+endif()
+if(MINGW)
+	set_target_properties(sbbs ${SBBS_SERVERS} sbbscon jsexec ntsvcs slog
+		upgrade_to_v319 upgrade_to_v320 PROPERTIES EXCLUDE_FROM_ALL ON)
 endif()
 if(SBBS_EXE_DIR)
 	foreach(PROGRAM scfg uedit umonitor)
+		if(NOT TARGET ${PROGRAM})
+			continue()
+		endif()
 		set_target_properties(${PROGRAM} PROPERTIES RUNTIME_OUTPUT_DIRECTORY
 			${CMAKE_CURRENT_SOURCE_DIR}/${PROGRAM}/${SBBS_EXE_DIR})
 	endforeach()

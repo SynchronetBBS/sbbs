@@ -18,7 +18,7 @@ MAKE_GOALS := help gitinfo clean clean-commands depend install symlinks setcap j
 	%.h %.c
 CMAKE_TARGETS := $(sort all $(filter-out $(MAKE_GOALS),$(MAKECMDGOALS)))
 CMAKE_GOALS := $(patsubst lib%,%,$(patsubst sbbs,sbbscon,\
-	$(patsubst $(EXEODIR)/%,%,$(filter $(CMAKE_TARGETS),$(MAKECMDGOALS)))))
+	$(patsubst $(EXEODIR)/%$(EXEFILE),%,$(filter $(CMAKE_TARGETS),$(MAKECMDGOALS)))))
 ifneq ($(filter gtk%,$(MAKECMDGOALS)),)
  CMAKE_GOALS += sbbs
 endif
@@ -70,7 +70,9 @@ cmake_compiler = $(if $(word 2,$(2)),-DCMAKE_$(1)_COMPILER_LAUNCHER=$(firstword 
 
 # The same library search paths as without CMake. The absolute ones are for
 # setcap: a program with capabilities ignores those using $ORIGIN.
-ifeq ($(os),darwin)
+ifdef win
+ CMAKE_RPATH :=
+else ifeq ($(os),darwin)
  CMAKE_RPATH := @executable_path;@executable_path/../$(LIBODIR)
 else
  CMAKE_RPATH := $$ORIGIN;$$ORIGIN/../$(LIBODIR)
@@ -81,8 +83,14 @@ else
 endif
 CMAKE_LDFLAGS := $(strip $(OPTION_LDFLAGS) $(CMAKE_LDFLAGS))
 
-CMAKE_ARGS := -DCMAKE_BUILD_TYPE=$(if $(DEBUG),Debug,Release) \
-	$(call cmake_compiler,C,$(CC)) $(call cmake_compiler,CXX,$(CXX)) \
+ifdef win
+ include $(SRC_ROOT)/build/CMakeSubproject.gmake
+ CMAKE_TOOLCHAIN := $(CMAKE_SUBPROJECT_TOOLCHAIN_ARGS)
+else
+ CMAKE_TOOLCHAIN := $(call cmake_compiler,C,$(CC)) $(call cmake_compiler,CXX,$(CXX))
+endif
+
+CMAKE_ARGS := -DCMAKE_BUILD_TYPE=$(if $(DEBUG),Debug,Release) $(CMAKE_TOOLCHAIN) \
 	'-DSBBS_C_FLAGS=$(strip $(OPTION_CFLAGS) $(CCFLAGS))' \
 	'-DSBBS_CXX_FLAGS=$(strip $(OPTION_CFLAGS) $(CXXFLAGS))' \
 	'-DCMAKE_EXE_LINKER_FLAGS=$(CMAKE_LDFLAGS)' \
@@ -133,7 +141,9 @@ endif
 # PKG_CONFIG_PATH is how CMake finds the Botan built in 3rdp (see botan.gmake)
 # CMake needs some of the CMAKE_* variables that it keeps in the cache itself,
 # so forget only the others, and those set here
-CMAKE_CONFIGURE = PKG_CONFIG_PATH='$(PKG_CONFIG_PATH)' $(CMAKE) \
+# For Windows, that's the only package to find: others are for this system
+CMAKE_CONFIGURE = PKG_CONFIG_PATH='$(PKG_CONFIG_PATH)' \
+	$(if $(win),PKG_CONFIG_LIBDIR='$(PKG_CONFIG_PATH)') $(CMAKE) \
 	-U '[^C]*' -U 'C[^M]*' -UCMAKE_LIBRARY_PATH -UCMAKE_PREFIX_PATH \
 	-UCMAKE_OSX_DEPLOYMENT_TARGET -UCMAKE_OSX_ARCHITECTURES -S . -B $(CMAKE_ODIR) -G 'Unix Makefiles' $(CMAKE_ARGS)
 
@@ -148,7 +158,7 @@ ifneq ($(and $(strip $(CMAKE_GOALS)),$(CMAKE_OLD_CC)),)
 endif
 
 $(CMAKE_ODIR)/Makefile: $(call command_prereq,$(CMAKE_ODIR)/Makefile,$(CMAKE_CONFIGURE)) \
-		| $(JS_DEPS) $(if $(USE_VENDORED_BOTAN),botan)
+		| $(if $(win),,$(JS_DEPS)) $(if $(USE_VENDORED_BOTAN),botan)
 	$(QUIET)mkdir -p $(CMAKE_ODIR)
 	$(QUIET)echo $(CMAKE_CC) > $(CMAKE_COMPILERS)
 	$(invalidate_command)
