@@ -10,6 +10,10 @@ else()
 	project (SyncTERM C CXX)
 endif()
 
+# From the makefile
+separate_arguments(MAKE_C_FLAGS UNIX_COMMAND "${MAKE_C_FLAGS}")
+add_compile_options(${MAKE_C_FLAGS})
+
 # On macOS, the native Quartz backend replaces SDL (video and audio).
 # Quartz and SDL are mutually exclusive (both need the main thread).
 if(APPLE AND NOT WITHOUT_QUARTZ)
@@ -51,12 +55,28 @@ INCLUDE (../build/SynchronetMacros.cmake)
 INCLUDE (CheckIncludeFiles)
 
 find_package(PkgConfig)
-# libsndfile: mirrors GNUmakefile.  Default is the dynamic dlopen path
-# (WITH_SNDFILE); if the header isn't visible at configure time, drop
-# the whole feature to stubs (WITHOUT_SNDFILE) so sndfile.c still
-# compiles.  STATIC_SNDFILE isn't exposed via cmake — nothing in CI
-# asks for it today.
-if(NOT WITHOUT_SNDFILE)
+# Static libraries in 3rdp for release builds
+if(APPLE)
+	set(BUNDLED_LIBS "${CMAKE_CURRENT_SOURCE_DIR}/../../3rdp/darwin.release")
+	set(BUNDLED_LIB_DIR lib)
+elseif(MINGW)
+	if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+		set(BUNDLED_LIBS "${CMAKE_CURRENT_SOURCE_DIR}/../../3rdp/win64.release")
+	else()
+		set(BUNDLED_LIBS "${CMAKE_CURRENT_SOURCE_DIR}/../../3rdp/win32.release")
+	endif()
+	set(BUNDLED_LIB_DIR bin)
+endif()
+
+# libsndfile: the static libraries in 3rdp if there are any for the target.
+# Otherwise, the dynamic dlopen path (WITH_SNDFILE); if the header isn't
+# visible at configure time, drop the whole feature to stubs
+# (WITHOUT_SNDFILE) so xp_sndfile.c still compiles.
+if(NOT WITHOUT_SNDFILE AND BUNDLED_LIBS
+		AND EXISTS "${BUNDLED_LIBS}/libsndfile/${BUNDLED_LIB_DIR}/libsndfile.a")
+	set(BUNDLED_SNDFILE TRUE)
+endif()
+if(NOT WITHOUT_SNDFILE AND NOT BUNDLED_SNDFILE)
 	set(_have_sndfile FALSE)
 	if(PKG_CONFIG_FOUND)
 		pkg_check_modules(SNDFILE sndfile)
@@ -77,11 +97,14 @@ endif()
 if(NOT WITHOUT_JPEG_XL)
 	pkg_check_modules(JPEG_XL libjxl)
 	pkg_check_modules(JPEG_XL_THREADS libjxl_threads)
-	if(NOT JPEG_XL_FOUND AND APPLE)
-		set(JPEG_XL_3RDP "${CMAKE_CURRENT_SOURCE_DIR}/../../3rdp/darwin.release/libjxl")
+	if(NOT JPEG_XL_FOUND AND BUNDLED_LIBS)
+		set(JPEG_XL_3RDP "${BUNDLED_LIBS}/libjxl")
 		if(EXISTS "${JPEG_XL_3RDP}/lib/libjxl.a")
 			set(JPEG_XL_FOUND TRUE)
 			set(JPEG_XL_INCLUDE_DIRS "${JPEG_XL_3RDP}/include")
+			if(MINGW) # The 64-bit libraries come without their headers
+				set(JPEG_XL_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/../../3rdp/win32.release/libjxl/include")
+			endif()
 			set(JPEG_XL_CFLAGS -DJXL_THREADS_STATIC_DEFINE -DJXL_STATIC_DEFINE -DWITH_STATIC_JXL)
 			set(JPEG_XL_LIBRARIES
 				"${JPEG_XL_3RDP}/lib/libjxl.a"
@@ -90,11 +113,11 @@ if(NOT WITHOUT_JPEG_XL)
 				"${JPEG_XL_3RDP}/lib/libbrotlicommon.a")
 			if(EXISTS "${JPEG_XL_3RDP}/lib/libjxl_threads.a")
 				set(JPEG_XL_THREADS_FOUND TRUE)
-				set(JPEG_XL_THREADS_INCLUDE_DIRS "${JPEG_XL_3RDP}/include")
+				set(JPEG_XL_THREADS_INCLUDE_DIRS ${JPEG_XL_INCLUDE_DIRS})
 				set(JPEG_XL_THREADS_CFLAGS "")
 				list(INSERT JPEG_XL_LIBRARIES 1 "${JPEG_XL_3RDP}/lib/libjxl_threads.a")
 			endif()
-			message(STATUS "macOS: using bundled static JPEG XL from 3rdp/darwin.release")
+			message(STATUS "Using bundled static JPEG XL from ${JPEG_XL_3RDP}")
 		endif()
 	endif()
 endif()
@@ -212,6 +235,7 @@ list(FILTER WREN_SCRIPTS EXCLUDE REGEX
 
 if(NOT CMAKE_CROSSCOMPILING)
     add_executable(wren_embed_gen wren_embed_gen.c)
+    set_target_properties(wren_embed_gen PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
     set(WREN_EMBED_GEN_BIN $<TARGET_FILE:wren_embed_gen>)
     set(WREN_EMBED_GEN_DEP wren_embed_gen)
 else()
@@ -283,6 +307,7 @@ if(NOT WITHOUT_CRYPTO)
 endif()
 
 if(WIN32)
+	list(APPEND SOURCE conn_conpty.c)
 	list(APPEND SOURCE syncterm.rc)
 endif()
 
@@ -311,7 +336,11 @@ endif()
 set_target_properties(syncterm PROPERTIES
 	MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/Info.plist
 )
-set_property(TARGET syncterm PROPERTY C_STANDARD 17)
+if("c_std_17" IN_LIST CMAKE_C_COMPILE_FEATURES)
+	set_property(TARGET syncterm PROPERTY C_STANDARD 17)
+else()
+	set_property(TARGET syncterm PROPERTY C_STANDARD 11)
+endif()
 set_property(TARGET syncterm PROPERTY C_STANDARD_REQUIRED ON)
 # Botan 3 requires C++20 in the provider libraries.
 # Setting CXX_STANDARD on the target is harmless when no .cpp sources
@@ -320,6 +349,8 @@ set_property(TARGET syncterm PROPERTY CXX_STANDARD 20)
 set_property(TARGET syncterm PROPERTY CXX_STANDARD_REQUIRED ON)
 if(MSVC)
 	target_compile_options(syncterm PRIVATE /experimental:c11atomics)
+elseif(MINGW)
+	target_link_options(syncterm PRIVATE -static)
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
 	target_sources(syncterm PRIVATE SyncTERM.icns)
@@ -333,8 +364,17 @@ if("bitmap_con.c" IN_LIST _ciolib_sources)
 endif()
 # Add xptls after xpdev.  The xptls archive contains only xptls objects;
 # xpdev remains a separate final-link dependency.
+if(MINGW AND XP_CRYPTO_BACKEND STREQUAL "Botan" AND NOT BOTAN3_VENDORED_TARGET)
+	# xptls corrects this target's link options, which DeuceSSH needs too
+	pkg_check_modules(SYS_BOTAN3 REQUIRED IMPORTED_TARGET
+		"botan-3>=${SYNCHRONET_BOTAN_MIN_VERSION}")
+	set(SHARED_BOTAN_TARGET PkgConfig::SYS_BOTAN3)
+endif()
 if(NOT TARGET xptls_static)
 	add_subdirectory(../xptls xptls EXCLUDE_FROM_ALL)
+endif()
+if(SHARED_BOTAN_TARGET)
+	set(BOTAN3_VENDORED_TARGET ${SHARED_BOTAN_TARGET})
 endif()
 target_link_libraries(syncterm wrenvm re1)
 target_compile_definitions(syncterm PRIVATE TELNET_NO_DLL)
@@ -345,8 +385,7 @@ if(NOT WITHOUT_DEUCESSH)
 	# Probe DeuceSSH's cmake configure at outer configure-time.  If it
 	# fails for any reason — C17 not supported, missing crypto headers,
 	# whatever — flip WITHOUT_DEUCESSH so the rest of syncterm still
-	# builds instead of fataling here.  Matches the gmake probe in
-	# GNUmakefile so cmake users aren't left to diagnose this manually.
+	# builds instead of fataling here.
 	#
 	# Only probe once the crypto backend DeuceSSH needs is actually on
 	# disk — DeuceSSH's configure runs pkg_check_modules on it, and a
@@ -406,6 +445,9 @@ if(WITHOUT_DEUCESSH)
 	target_compile_definitions(syncterm PRIVATE WITHOUT_DEUCESSH)
 else()
 	# DeuceSSH sub-build — src/ssh/ ships a CMake build system.
+	if(MINGW) # DeuceSSH links these, and gcc_s would need a DLL
+		list(REMOVE_ITEM CMAKE_CXX_IMPLICIT_LINK_LIBRARIES gcc_s)
+	endif()
 	target_sources(syncterm PRIVATE ssh.c ssh_log.c)
 	if(NOT TARGET deucessh_static)
 		add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../ssh deucessh EXCLUDE_FROM_ALL)
@@ -437,6 +479,18 @@ endif()
 # stubs-only otherwise.  Matches sndfile.c's #if switch.
 if(WITHOUT_SNDFILE)
 	target_compile_definitions(syncterm PRIVATE WITHOUT_SNDFILE)
+elseif(BUNDLED_SNDFILE)
+	target_compile_definitions(syncterm PRIVATE STATIC_SNDFILE)
+	target_include_directories(syncterm PRIVATE "${BUNDLED_LIBS}/libsndfile/include")
+	foreach(LIB libsndfile/libsndfile flac/libFLAC lame/libmp3lame mpg123/libmpg123
+			opus/libopus vorbis/libvorbisenc vorbis/libvorbis ogg/libogg)
+		get_filename_component(DIR ${LIB} DIRECTORY)
+		get_filename_component(NAME ${LIB} NAME)
+		target_link_libraries(syncterm "${BUNDLED_LIBS}/${DIR}/${BUNDLED_LIB_DIR}/${NAME}.a")
+	endforeach()
+	if(WIN32)
+		target_link_libraries(syncterm shlwapi)
+	endif()
 else()
 	target_compile_definitions(syncterm PRIVATE WITH_SNDFILE)
 	if(SNDFILE_INCLUDE_DIRS)
@@ -558,7 +612,13 @@ if(NOT WITHOUT_CRYPTO)
 	endif()
 	add_test(NAME ini_crypt_test COMMAND ini_crypt_test)
 endif()
-if(UNIX AND NOT WITHOUT_SDL)
+if(TARGET cterm_test) # ciolib's, whose tests ctest runs too
+	set_target_properties(cterm_test PROPERTIES EXCLUDE_FROM_ALL FALSE)
+endif()
+# ciolib exports WITH_SDL only when SDL was actually found and enabled.
+# WITHOUT_SDL can remain OFF when SDL is absent, including on CI runners.
+get_target_property(_ciolib_definitions ciolib INTERFACE_COMPILE_DEFINITIONS)
+if(UNIX AND "WITH_SDL" IN_LIST _ciolib_definitions)
 	find_package(Python3 COMPONENTS Interpreter QUIET)
 	if(Python3_Interpreter_FOUND)
 		add_test(NAME quick_connect_test
@@ -587,14 +647,23 @@ endif()
 
 target_compile_definitions(syncterm PRIVATE
 	SKYPIX_FONT_DIR="${CMAKE_INSTALL_PREFIX}/share/syncterm/fonts")
+if(UNIX)
+	if(CMAKE_INSTALL_PREFIX STREQUAL "/usr")
+		set(SYSTEM_LIST_DIR /etc CACHE STRING "Where the shared syncterm.lst is")
+	else()
+		set(SYSTEM_LIST_DIR "${CMAKE_INSTALL_PREFIX}/etc" CACHE STRING "Where the shared syncterm.lst is")
+	endif()
+	set(MANPREFIX share CACHE STRING "Directory with the man directory")
+	set(DESKTOPDIR share/applications CACHE STRING "Directory for the .desktop file")
+	target_compile_definitions(syncterm PRIVATE SYSTEM_LIST_DIR="${SYSTEM_LIST_DIR}")
+endif()
 install(DIRECTORY skypix-fonts/ DESTINATION share/syncterm/fonts)
 install(TARGETS syncterm DESTINATION bin)
 if(UNIX)
 	install(FILES ${CMAKE_CURRENT_BINARY_DIR}/syncterm.man
-		DESTINATION share/man/man1
+		DESTINATION ${MANPREFIX}/man/man1
 		RENAME syncterm.1)
-	install(FILES syncterm.desktop DESTINATION share/applications)
-	install(FILES syncterm.desktop DESTINATION share/applications)
+	install(FILES syncterm.desktop DESTINATION ${DESKTOPDIR})
 	install(FILES syncterm16.png DESTINATION share/icons/hicolor/16x16/apps RENAME syncterm.png)
 	install(FILES syncterm22.png DESTINATION share/icons/hicolor/22x22/apps RENAME syncterm.png)
 	install(FILES syncterm24.png DESTINATION share/icons/hicolor/24x24/apps RENAME syncterm.png)
@@ -607,9 +676,6 @@ if(UNIX)
 	install(FILES icons/syncterm-mini.svg DESTINATION share/icons/hicolor/scalable/apps)
 endif()
 
-# ciolib exports WITH_SDL only when SDL was actually found and enabled.
-# WITHOUT_SDL can remain OFF when SDL is absent, including on CI runners.
-get_target_property(_ciolib_definitions ciolib INTERFACE_COMPILE_DEFINITIONS)
 if(UNIX AND NOT APPLE AND "WITH_SDL" IN_LIST _ciolib_definitions)
 	add_executable(skypix_test skypix_test.c rip_icons.c ansi_filter.c)
 	require_libs(skypix_test ciolib hash encode xpdev)

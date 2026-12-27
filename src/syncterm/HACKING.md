@@ -48,7 +48,10 @@ ANSI art, stroke font vectors).
 
 ## Building
 
-### GNU Make (primary)
+The build system is CMake, using the CMakeLists.txt in `syncterm/`.
+`gmake` runs it.
+
+### GNU Make
 
 ```sh
 cd src/syncterm
@@ -60,11 +63,7 @@ Run `gmake` from this directory to build SyncTERM and its dependencies.
 See the `COMPILING` file for cross-compilation options (MinGW, Emscripten),
 release build flags, and packaging.
 
-### CMake (alternative)
-
-CMake supports parallel builds and is faster for iterative development.
-Use the CMakeLists.txt from the `syncterm/` directory — the ones higher
-up will build too much.
+### CMake
 
 ```sh
 mkdir build && cd build
@@ -119,12 +118,12 @@ Multiple backends can coexist; xpbeep selects one at runtime.
 **gmake** (prefix with variable assignment):
 ```sh
 gmake WITHOUT_OOII=1
-gmake WITHOUT_CRYPTLIB=1 WITHOUT_OOII=1
+gmake WITHOUT_DEUCESSH=1 WITHOUT_OOII=1
 ```
 
 **CMake** (pass as cache variables):
 ```sh
-cmake -DWITHOUT_OOII=ON -DWITHOUT_CRYPTLIB=ON ..
+cmake -DWITHOUT_OOII=ON -DWITHOUT_DEUCESSH=ON ..
 cmake -DWITHOUT_X11=ON -DWITHOUT_ALSA=ON ..
 ```
 
