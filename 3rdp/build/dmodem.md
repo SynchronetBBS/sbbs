@@ -3,15 +3,16 @@
 Both builds use the same two pinned source archives. Build and
 test commands are in [the SEXPOTS guide](../../docs/sexpots.txt).
 
-GNU make and MSBuild both use [CMake](dmodem/CMakeLists.txt) to unpack
-the archives and build only the embedded modem and its dependencies.
-GNU make keeps this in the configuration's 3rdp output tree.
-MSBuild uses a separate directory for each configuration and backend.
+GNU make and SEXPOTS' own CMake build both use
+[CMake](dmodem/CMakeLists.txt) to unpack the archives and build only the
+embedded modem and its dependencies. GNU make keeps this in the
+configuration's 3rdp output tree, and CMake in its build directory.
 
 SEXPOTS uses the bundled header and links the matching D-Modem and libre
-static archives by path. GNU make reads the remaining platform and crypto
-dependencies from the private `libre.pc`. The install step ships the modem
-inside SEXPOTS and leaves the private headers and archives in the build tree.
+static archives. GNU make links them by path and reads the remaining
+platform and crypto dependencies from the private `libre.pc`. The install
+step ships the modem inside SEXPOTS and leaves the private headers and
+archives in the build tree.
 
 The D-Modem fork uses `poll()` and `MSG_PEEK` when `POLLRDHUP` is
 unavailable, `ptsname()` on OpenBSD and bounded integer conversions
@@ -24,7 +25,8 @@ D-Modem builds the local libre tree via `DMODEM_LIBRE_SOURCE_DIR`. The
 wrapper maps Synchronet's `CRYPTO_BACKEND` to `DMODEM_CRYPTO=botan3` or
 `DMODEM_CRYPTO=openssl`. For Botan, libre uses `botan::botan` when
 available and falls back to `botan::botan-static` for a static-only SDK.
-MSBuild uses the same selection to decide whether to ship `botan-3.dll`.
+SEXPOTS' CMake build uses the same selection to decide whether to ship
+`botan-3.dll`.
 The minimized Botan build includes MD5 for SIP digest authentication
 and GCM for libre. The MinGW build supplies the two clocks D-Modem
 needs on toolchains without POSIX clocks.
