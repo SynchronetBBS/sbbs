@@ -11,6 +11,8 @@ INCLUDE(../build/SynchronetMacros.cmake)
 INCLUDE (CheckIncludeFiles)
 
 option(WITH_DMODEM "Include the D-Modem software modem, for SIP calls" OFF)
+set(CRYPTO_BACKEND "" CACHE STRING "Crypto for D-Modem: Botan or OpenSSL")
+option(WITHOUT_MOSQUITTO "Build without Mosquitto (MQTT) support" OFF)
 
 set(SOURCE
 	../sbbs3/telnet.c
@@ -22,8 +24,11 @@ if(WIN32)
 	list(APPEND SOURCE sexpots.rc)
 	# WSAPoll() needs Windows Vista
 	set(XPDEV_WINVER 0x0600 CACHE STRING "Minimum Windows version (WINVER)")
-	set(WITHOUT_SDL_AUDIO ON CACHE BOOL "Disable SDL Audio")
 endif()
+# SEXPOTS makes no sound
+foreach(AUDIO OSS SDL_AUDIO ALSA PORTAUDIO PULSEAUDIO PIPEWIRE COREAUDIO)
+	set(WITHOUT_${AUDIO} ON CACHE BOOL "Build xpdev without ${AUDIO}")
+endforeach()
 
 add_executable(sexpots ${SOURCE})
 require_libs(sexpots xpdev comio)
@@ -31,8 +36,7 @@ require_libs(sexpots xpdev comio)
 target_include_directories(sexpots PRIVATE ../sbbs3)
 target_compile_definitions(sexpots PRIVATE TELNET_NO_DLL $<$<CONFIG:Debug>:_DEBUG>)
 
-# In the source directory, where the GNU make build puts them too: sexpots.c
-# would include those in place of any in the build directory
+# In the source directory, where sexpots.c would include them from anyway
 add_custom_target(gitinfo
 	COMMAND ${CMAKE_COMMAND}
 		-DOUT=${CMAKE_CURRENT_SOURCE_DIR}/git_hash.h
@@ -41,6 +45,16 @@ add_custom_target(gitinfo
 		-P ${SYNCHRONET_BUILD_DIR}/gitinfo.cmake
 	VERBATIM)
 add_dependencies(sexpots gitinfo)
+
+# From the makefile. Not for D-Modem, which has its own.
+separate_arguments(SEXPOTS_C_FLAGS UNIX_COMMAND "${SEXPOTS_C_FLAGS}")
+foreach(TARGET sexpots xpdev comio)
+	if(NOT MSVC)
+		target_compile_options(${TARGET} PRIVATE
+			$<$<CONFIG:Debug>:-Wall> $<$<CONFIG:Debug>:-Wno-char-subscripts>)
+	endif()
+	target_compile_options(${TARGET} PRIVATE ${SEXPOTS_C_FLAGS})
+endforeach()
 
 if(MSVC)
 	target_compile_options(sexpots PRIVATE /W3)
@@ -54,6 +68,7 @@ if(MSVC)
 	endif()
 	list(APPEND CMAKE_PREFIX_PATH "C:/vcpkg/installed/x86-windows")
 	find_package(OpenSSL 3.0 QUIET)
+	set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT sexpots)
 endif()
 
 if(WITH_DMODEM)
@@ -77,7 +92,7 @@ if(WITH_DMODEM)
 endif()
 
 # Optional MQTT support (publishes line state, caller and log to a broker)
-if(MSVC)
+if(MSVC AND NOT WITHOUT_MOSQUITTO)
 	set(MOSQUITTO_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../3rdp/win32.release/mosquitto)
 	target_compile_definitions(sexpots PRIVATE USE_MOSQUITTO)
 	target_include_directories(sexpots PRIVATE ${MOSQUITTO_DIR}/include)
@@ -101,16 +116,46 @@ if(MSVC)
 		COMMAND ${CMAKE_COMMAND} -E copy_if_different
 			${RUNTIME_DLLS} $<TARGET_FILE_DIR:sexpots>
 		VERBATIM)
-	set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT sexpots)
 endif()
-find_package(PkgConfig QUIET)
-if(PkgConfig_FOUND AND NOT WIN32)
-	pkg_check_modules(MOSQUITTO QUIET libmosquitto>=1.6.9)
-	if(MOSQUITTO_FOUND)
-		target_compile_definitions(sexpots PRIVATE USE_MOSQUITTO)
-		target_include_directories(sexpots PRIVATE ${MOSQUITTO_INCLUDE_DIRS})
-		target_link_libraries(sexpots ${MOSQUITTO_LIBRARIES})
+if(NOT WIN32 AND NOT WITHOUT_MOSQUITTO)
+	find_package(PkgConfig QUIET)
+	if(PkgConfig_FOUND)
+		pkg_check_modules(MOSQUITTO QUIET IMPORTED_TARGET libmosquitto>=1.6.9)
+		if(MOSQUITTO_FOUND)
+			target_compile_definitions(sexpots PRIVATE USE_MOSQUITTO)
+			target_link_libraries(sexpots PkgConfig::MOSQUITTO)
+		endif()
 	endif()
+endif()
+
+if(MINGW)
+	# Not -static-libstdc++: libre adds -lstdc++, which would be the DLL
+	target_link_options(sexpots PRIVATE -static)
+endif()
+
+# For test_sip.py, test_callout.py and test_callout_serial.py
+if(UNIX)
+	if(WITH_DMODEM)
+		add_executable(embed_cat EXCLUDE_FROM_ALL
+			${CMAKE_CURRENT_BINARY_DIR}/dmodem/src/dmodem/frontend/embed/test/embed_cat.c)
+		target_link_libraries(embed_cat dmodem_embed)
+		set_target_properties(embed_cat PROPERTIES LINKER_LANGUAGE CXX
+			RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+	endif()
+	# Needs a linker with --wrap (GNU ld or LLD)
+	get_target_property(SEXPOTS_LIBS sexpots LINK_LIBRARIES)
+	get_target_property(SEXPOTS_INCLUDES sexpots INCLUDE_DIRECTORIES)
+	get_target_property(SEXPOTS_DEFINES sexpots COMPILE_DEFINITIONS)
+	add_executable(test_callout_serial EXCLUDE_FROM_ALL ${SOURCE} test_callout_serial.c)
+	target_link_libraries(test_callout_serial ${SEXPOTS_LIBS})
+	target_include_directories(test_callout_serial PRIVATE ${SEXPOTS_INCLUDES})
+	target_compile_definitions(test_callout_serial PRIVATE ${SEXPOTS_DEFINES})
+	add_dependencies(test_callout_serial gitinfo)
+	set_target_properties(test_callout_serial PROPERTIES
+		RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+	foreach(FUNC comGetModemStatus comRaiseDTR comLowerDTR comWriteBuf comDrainOutput)
+		target_link_options(test_callout_serial PRIVATE -Wl,--wrap=${FUNC})
+	endforeach()
 endif()
 
 install(TARGETS sexpots DESTINATION bin)

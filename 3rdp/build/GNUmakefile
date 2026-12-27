@@ -314,5 +314,3 @@ endif
 	$(QUIET)mv $(BOTAN_PKGCONFIG_DIR)/botan-3.pc.new $(BOTAN_PKGCONFIG_DIR)/botan-3.pc
 	@test -f $@
 	$(call save_command,$(BOTAN_CONFIGURE))
-
-include dmodem.gmake

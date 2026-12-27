@@ -1,6 +1,5 @@
-SEXPOTS		=	$(EXEODIR)$(DIRSEP)sexpots$(EXEFILE)
-
-all: xpdev-mt $(MTOBJODIR) $(EXEODIR) $(SEXPOTS)
+.PHONY: all
+all: sexpots
 
 ifdef SBBSEXEC
 .PHONY: install
@@ -11,5 +10,3 @@ install: all
 symlinks: all
 	ln -sfr $(EXEODIR)/* $(SBBSEXEC)
 endif
-
-$(SEXPOTS):	$(XPDEV-MT_LIB)

@@ -72,8 +72,4 @@ if(MINGW)
 endif()
 if(MSVC)
     target_compile_definitions(re-objs PRIVATE DISABLE_RE_ARG)
-else()
-    # The GNU make link uses the same platform and crypto libraries as re.
-    get_target_property(re_build re BINARY_DIR)
-    configure_file("${re_build}/libre.pc" libre.pc COPYONLY)
 endif()

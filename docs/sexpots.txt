@@ -224,8 +224,8 @@ SEXPOTS can include a software modem for SIP calls. Local builds
 default to serial only. Run sexpots -help to check for D-Modem support.
 CI enables it on native Unix, MSVC Win32 and MinGW x64 builds.
 
-The GNU make build needs CMake 3.18 or newer, a C++20 compiler and
-pkg-config. It uses the same crypto selection as xptls and DeuceSSH.
+D-Modem needs CMake 3.18 or newer, a C++20 compiler and pkg-config.
+It uses the same crypto selection as xptls and DeuceSSH.
 From the repository root, run
 
     gmake -C src/sexpots WITH_DMODEM=1

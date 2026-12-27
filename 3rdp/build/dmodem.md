@@ -1,25 +1,22 @@
 # D-Modem sources for SEXPOTS
 
-Both builds use the same two pinned source archives. Build and
-test commands are in [the SEXPOTS guide](../../docs/sexpots.txt).
+Build and test commands are in [the SEXPOTS guide](../../docs/sexpots.txt).
 
-GNU make and SEXPOTS' own CMake build both use
-[CMake](dmodem/CMakeLists.txt) to unpack the archives and build only the
-embedded modem and its dependencies. GNU make keeps this in the
-configuration's 3rdp output tree, and CMake in its build directory.
+SEXPOTS' CMake build, which its makefile and `build.bat` run, adds
+[this directory](dmodem/CMakeLists.txt) to unpack the two pinned source
+archives and build only the embedded modem and its dependencies, all in
+SEXPOTS' build directory.
 
 SEXPOTS uses the bundled header and links the matching D-Modem and libre
-static archives. GNU make links them by path and reads the remaining
-platform and crypto dependencies from the private `libre.pc`. The install
-step ships the modem inside SEXPOTS and leaves the private headers and
-archives in the build tree.
+static archives. The install step ships the modem inside SEXPOTS and
+leaves the private headers and archives in the build tree.
 
 The D-Modem fork uses `poll()` and `MSG_PEEK` when `POLLRDHUP` is
 unavailable, `ptsname()` on OpenBSD and bounded integer conversions
 on older libc++ without `<charconv>`. The libre fork selects the BSD
 routing table implementation on NetBSD. On systems where C11 threads
-require libstdthreads, libre detects it and includes it in `libre.pc`
-so SEXPOTS and the SIP test caller link the native thread library.
+require libstdthreads, libre detects and links it, so SEXPOTS and the
+SIP test caller link the native thread library.
 
 D-Modem builds the local libre tree via `DMODEM_LIBRE_SOURCE_DIR`. The
 wrapper maps Synchronet's `CRYPTO_BACKEND` to `DMODEM_CRYPTO=botan3` or
