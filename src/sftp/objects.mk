@@ -1,3 +1,0 @@
-MT_OBJS = \
-	$(MTOBJODIR)$(DIRSEP)sftp$(OFILE)
-

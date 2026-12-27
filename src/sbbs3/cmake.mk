@@ -13,7 +13,7 @@ CMAKE_ODIR	:= $(CCPRE).$(machine).cmake.$(BUILDPATH)
 # These have rules here. Any other goal is a CMake target, lib<target>, or the
 # path of a program.
 MAKE_GOALS := help gitinfo clean clean-commands depend install symlinks setcap jsdocs \
-	js botan xpdev xpdev-mt encode hash uifc uifc-mt ciolib-mt sftp-mt \
+	js botan xpdev xpdev-mt encode hash uifc uifc-mt ciolib-mt \
 	%.h %.c
 CMAKE_TARGETS := $(sort all $(filter-out $(MAKE_GOALS),$(MAKECMDGOALS)))
 CMAKE_GOALS := $(patsubst lib%,%,$(patsubst sbbs,sbbscon,\
