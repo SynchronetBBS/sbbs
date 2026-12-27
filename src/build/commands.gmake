@@ -3,11 +3,17 @@
 .PHONY: check-command
 command_inputs = $(filter-out check-command,$^)
 
+define newline
+
+
+endef
+
 # Keep records private to each output, out of install globs. Read them as
 # plain text, never as make syntax (flags can contain $, # and quotes).
 command_file = $(dir $(1)).$(notdir $(1)).cmd
 ifeq ($(filter 3.% 4.0 4.0.% 4.1 4.1.%,$(MAKE_VERSION)),)
- saved_command = $(file <$(call command_file,$(1)))
+ # GNU make 4.3 doesn't always strip the file's last newline.
+ saved_command = $(subst $(newline),,$(file <$(call command_file,$(1))))
 else
  # GNU make before 4.2 lacks $(file <...).
  saved_command = $(shell cat $(call command_file,$(1)) 2>/dev/null)
