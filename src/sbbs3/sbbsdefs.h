@@ -470,7 +470,7 @@ typedef enum {                       // Values for xtrn_t.event
 #define XTRN_KEEP_CTRL_A (1 << 28)  // editor: retain Ctrl-A codes in quoted text
 #define XTRN_CLS         (1 << 29)  // prog: clear user's terminal/screen before executing
 //                       (1 << 30)  // free (EX_NOLOG's bit, but misc bits are never passed wholesale)
-#define XTRN_CONIO       (1U << 31) // prog: console I/O (== EX_CONIO); not in SCFG
+#define XTRN_CONIO       (1U << 31) // prog: console I/O (== EX_CONIO)
 
 // Bits in user.qwk
 #define QWK_FILES       (1 << 0)      // Include new files list

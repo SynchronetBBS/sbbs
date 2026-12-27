@@ -412,7 +412,7 @@ bool read_xtrn_cfg(scfg_t* cfg, char* error, size_t maxerrlen)
 		INI_GET_STR(cfg->xedit[i]->name, section, NULL, "name", name + 7);
 		INI_GET_STR(cfg->xedit[i]->rcmd, section, NULL, "cmd", "");
 
-		cfg->xedit[i]->misc = iniGetInt32(section, NULL, "settings", 0);
+		cfg->xedit[i]->misc = iniGetUInt32(section, NULL, "settings", 0);
 		INI_GET_STR(cfg->xedit[i]->arstr, section, NULL, "ars", "");
 		arstr(NULL, cfg->xedit[i]->arstr, cfg, cfg->xedit[i]->ar);
 
@@ -483,7 +483,7 @@ bool read_xtrn_cfg(scfg_t* cfg, char* error, size_t maxerrlen)
 		arstr(NULL, cfg->xtrn[i]->run_arstr, cfg, cfg->xtrn[i]->run_ar);
 
 		cfg->xtrn[i]->type = (uint8_t)iniGetUInteger(section, NULL, "type", 0);
-		cfg->xtrn[i]->misc = iniGetInt32(section, NULL, "settings", 0);
+		cfg->xtrn[i]->misc = iniGetUInt32(section, NULL, "settings", 0);
 		cfg->xtrn[i]->event = (uint8_t)iniGetUInteger(section, NULL, "event", 0);
 		cfg->xtrn[i]->cost = iniGetInt32(section, NULL, "cost", 0);
 		INI_GET_STR(cfg->xtrn[i]->cmd, section, NULL, "cmd", "");
@@ -569,7 +569,7 @@ bool read_xtrn_cfg(scfg_t* cfg, char* error, size_t maxerrlen)
 
 		cfg->hotkey[i]->key = atoi(list[i] + 7);
 		INI_GET_STR(cfg->hotkey[i]->cmd, ini, section, "cmd", "");
-		cfg->hotkey[i]->misc = iniGetInt32(ini, section, "settings", 0);
+		cfg->hotkey[i]->misc = iniGetUInt32(ini, section, "settings", 0);
 	}
 	iniFreeStringList(list);
 
@@ -721,7 +721,7 @@ bool read_chat_cfg(scfg_t* cfg, char* error, size_t maxerrlen)
 		INI_GET_STR(cfg->page[i]->arstr, section, NULL, "ars", "");
 		arstr(NULL, cfg->page[i]->arstr, cfg, cfg->page[i]->ar);
 
-		cfg->page[i]->misc = iniGetInt32(section, NULL, "settings", 0);
+		cfg->page[i]->misc = iniGetUInt32(section, NULL, "settings", 0);
 	}
 	iniFreeParsedSections(sections);
 	iniFreeStringList(list);

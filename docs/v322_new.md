@@ -1415,6 +1415,11 @@
   *Untranslated*, shown in the option summary) — applies to doors,
   external editors, and sysop page programs, and global hot keys
   gained their own **I/O Method** option
+- New **Console** choice in the **I/O Method** dialog (native programs): on
+  Windows, runs a program that wasn't written for a BBS in a hidden console,
+  using `cioxtrn.exe`; the same as `Standard` elsewhere (issue #1173)
+- Fix: changing a DOS program's **I/O Method** from `FOSSIL Only` to
+  `Standard` had no effect
 - Online program **Pause After Execution** option is replaced by
   **Terminal Control** (`Clear` before and/or `Pause` after
   execution), also offered for Logon and New User fixed events

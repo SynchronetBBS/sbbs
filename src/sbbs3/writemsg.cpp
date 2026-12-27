@@ -591,6 +591,8 @@ bool sbbs_t::writemsg(const char *fname, const char *top, char *subj, int mode, 
 			if (cfg.xedit[useron_xedit - 1]->misc & XTRN_WWIVCOLOR)
 				ex_mode |= EX_WWIV;
 		}
+		if (cfg.xedit[useron_xedit - 1]->misc & XTRN_CONIO)
+			ex_mode |= EX_CONIO;
 		if (cfg.xedit[useron_xedit - 1]->misc & XTRN_NATIVE)
 			ex_mode |= EX_NATIVE;
 		if (cfg.xedit[useron_xedit - 1]->misc & XTRN_SH)
@@ -1955,6 +1957,8 @@ bool sbbs_t::editfile(char *fname, uint maxlines, int wmode, const char* to, con
 			if (cfg.xedit[useron_xedit - 1]->misc & XTRN_WWIVCOLOR)
 				ex_mode |= EX_WWIV;
 		}
+		if (cfg.xedit[useron_xedit - 1]->misc & XTRN_CONIO)
+			ex_mode |= EX_CONIO;
 		cls();
 		rioctl(IOCM | PAUSE | ABORT);
 		if (external(cmdstr(cfg.xedit[useron_xedit - 1]->rcmd, msgtmp, nulstr, NULL, ex_mode), ex_mode, cfg.node_dir) != 0)

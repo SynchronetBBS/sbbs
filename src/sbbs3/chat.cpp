@@ -654,6 +654,8 @@ bool sbbs_t::sysop_page(void)
 			long mode = 0;
 			if (cfg.page[i]->misc & XTRN_STDIO)
 				mode |= EX_STDIO;
+			if (cfg.page[i]->misc & XTRN_CONIO)
+				mode |= EX_CONIO;
 			if (cfg.page[i]->misc & XTRN_NATIVE)
 				mode |= EX_NATIVE;
 			if (cfg.page[i]->misc & XTRN_SH)

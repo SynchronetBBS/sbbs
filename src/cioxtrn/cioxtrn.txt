@@ -50,7 +50,8 @@ If cioxtrn is terminated, the program it is running is too.  The exit code is
 that of the program.
 
 Synchronet (external() in xtrn.cpp) uses both options to run programs with the
-EX_CONIO mode flag, such as the ;SHELL sysop command.
+EX_CONIO mode flag: the ;SHELL sysop command, and external programs, editors,
+hot keys and sysop pagers with an I/O Method of "Console" in SCFG.
 
 Extra key bindings:
 ===================

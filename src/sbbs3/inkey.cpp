@@ -295,6 +295,8 @@ char sbbs_t::handle_ctrlkey(char ch, int mode)
 					if (cfg.hotkey[i]->misc & XTRN_WWIVCOLOR)
 						hk_mode |= EX_WWIV;
 				}
+				if (cfg.hotkey[i]->misc & XTRN_CONIO)
+					hk_mode |= EX_CONIO;
 				if (cfg.hotkey[i]->misc & XTRN_NATIVE)
 					hk_mode |= EX_NATIVE;
 				if (cfg.hotkey[i]->misc & XTRN_SH)

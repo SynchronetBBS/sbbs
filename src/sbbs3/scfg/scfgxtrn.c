@@ -1222,26 +1222,32 @@ const char* io_method(uint32_t mode)
 	return str;
 }
 
+#define IO_METHOD_FLAGS (XTRN_STDIO | XTRN_CONIO | XTRN_UART | XTRN_FOSSIL)
+
 void choose_io_method(uint32_t* misc)
 {
 	int k;
+	bool native = ((*misc) & XTRN_NATIVE) != 0;
 
-	switch ((*misc) & (XTRN_STDIO | XTRN_UART | XTRN_FOSSIL)) {
+	switch ((*misc) & IO_METHOD_FLAGS) {
 		case XTRN_STDIO:
 			k = 0;
 			break;
+		case XTRN_CONIO:
+			k = native ? 2 : 1;
+			break;
 		case XTRN_UART:
-			k = 2;
+			k = native ? 1 : 2;
 			break;
 		case XTRN_FOSSIL:
-			k = 3;
+			k = native ? 1 : 3;
 			break;
 		default:
 			k = 1;
 			break;
 	}
 	strcpy(opt[0], "Standard");
-	if ((*misc) & XTRN_NATIVE) {
+	if (native) {
 		uifc.helpbuf =
 			"`I/O Method:`\n"
 			"\n"
@@ -1257,11 +1263,17 @@ void choose_io_method(uint32_t* misc)
 			"   program either via drop file (e.g. DOOR32.SYS) or command-line\n"
 			"   parameter.\n"
 			"\n"
+			"`Console`\n"
+			"   Direct console I/O.  On Windows, the program has a hidden console,\n"
+			"   using `cioxtrn.exe`.  Elsewhere, this is the same as `Standard`.\n"
+			"   Not supported with `BBSDEV.DRP` or `DOORDROP.INI` drop files.\n"
+			"\n"
 			"~ Note ~\n"
 			"   This setting is not applied when invoking Baja or JavaScript modules.\n"
 		;
 		strcpy(opt[1], "Socket");
-		opt[2][0] = '\0';
+		strcpy(opt[2], "Console");
+		opt[3][0] = '\0';
 	} else {
 		uifc.helpbuf =
 			"`I/O Method:`\n"
@@ -1293,12 +1305,19 @@ void choose_io_method(uint32_t* misc)
 		strcpy(opt[3], "FOSSIL Only");
 		opt[4][0] = '\0';
 	}
-	switch (uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &k, 0, "I/O Method"
-	                  , opt)) {
+	k = uifc.list(WIN_MID | WIN_SAV, 0, 0, 0, &k, 0, "I/O Method"
+	              , opt);
+	if (native && k == 2) {
+		if (((*misc) & IO_METHOD_FLAGS) != XTRN_CONIO) {
+			(*misc) &= ~(IO_METHOD_FLAGS | XTRN_WWIVCOLOR | XTRN_NOECHO);
+			(*misc) |= XTRN_CONIO;
+			uifc.changes = TRUE;
+		}
+	} else switch (k) {
 		case 0: /* Standard I/O */
-			if (((*misc) & (XTRN_STDIO | XTRN_UART | XTRN_FOSSIL)) != XTRN_STDIO) {
+			if (((*misc) & IO_METHOD_FLAGS) != XTRN_STDIO) {
+				(*misc) &= ~IO_METHOD_FLAGS;
 				(*misc) |= XTRN_STDIO;
-				(*misc) &= ~XTRN_UART | XTRN_FOSSIL;
 				uifc.changes = TRUE;
 			}
 			k = ((*misc) & XTRN_WWIVCOLOR) ? 0:1;
@@ -1338,22 +1357,22 @@ void choose_io_method(uint32_t* misc)
 			}
 			break;
 		case 1: /* FOSSIL or UART or Socket */
-			if (((*misc) & (XTRN_STDIO | XTRN_UART | XTRN_FOSSIL)) != 0) {
-				(*misc) &= ~(XTRN_UART | XTRN_FOSSIL | XTRN_STDIO | XTRN_WWIVCOLOR | XTRN_NOECHO);
+			if (((*misc) & IO_METHOD_FLAGS) != 0) {
+				(*misc) &= ~(IO_METHOD_FLAGS | XTRN_WWIVCOLOR | XTRN_NOECHO);
 				uifc.changes = TRUE;
 			}
 			break;
 		case 2: /* UART */
-			if (((*misc) & (XTRN_STDIO | XTRN_UART | XTRN_FOSSIL)) != XTRN_UART) {
+			if (((*misc) & IO_METHOD_FLAGS) != XTRN_UART) {
+				(*misc) &= ~(IO_METHOD_FLAGS | XTRN_WWIVCOLOR | XTRN_NOECHO);
 				(*misc) |= XTRN_UART;
-				(*misc) &= ~(XTRN_FOSSIL | XTRN_STDIO | XTRN_WWIVCOLOR | XTRN_NOECHO);
 				uifc.changes = TRUE;
 			}
 			break;
 		case 3: /* FOSSIL */
-			if (((*misc) & (XTRN_STDIO | XTRN_UART | XTRN_FOSSIL)) != XTRN_FOSSIL) {
+			if (((*misc) & IO_METHOD_FLAGS) != XTRN_FOSSIL) {
+				(*misc) &= ~(IO_METHOD_FLAGS | XTRN_WWIVCOLOR | XTRN_NOECHO);
 				(*misc) |= XTRN_FOSSIL;
-				(*misc) &= ~(XTRN_UART | XTRN_STDIO | XTRN_WWIVCOLOR | XTRN_NOECHO);
 				uifc.changes = TRUE;
 			}
 			break;
