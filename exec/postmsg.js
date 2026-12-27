@@ -54,10 +54,10 @@ for(var i in argv) {
 						hdrs.from = val;
 					break;
 				case 'F':
-					hdrs.auxattr = MSG_FILEREQUEST;
+					hdrs.auxattr |= MSG_FILEREQUEST;
 					break;
 				case 'P':
-					hdrs.auxattr = MSG_FIXED_FORMAT;
+					hdrs.auxattr |= MSG_FIXED_FORMAT;
 					break;
 				case 'e':
 					if(val.length)
