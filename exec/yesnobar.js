@@ -27,6 +27,9 @@ var unselected_attr = options.unselected_attr || "\x01n\x01b\x01h";
 var glint_color = (typeof options.glint == "string" && options.glint) ? options.glint : undefined;
 var glint = options.glint !== false && (glint_color || console.glint_attr)
 	&& typeof console.glint_start == "function";
+// The lightbar accept sound (LightbarChooseSound or LightbarHotKeySound) when
+// an answer is chosen: false for none
+var accept_sound = options.accept_sound !== false;
 
 var default_answer = (typeof yesnobar_default != "undefined") ? yesnobar_default : CONFIRM_YES;
 var mode = P_NONE;
@@ -107,17 +110,20 @@ while(bbs.online && !js.terminated) {
 	if(console.aborted)
 		break;
 	if(key == '\r') {
-		lightbar_sound("choose");
+		if(accept_sound)
+			lightbar_sound("choose");
 		break;
 	}
 	if(key == yes_key) {
 		affirm = true;
-		lightbar_sound("hotkey");
+		if(accept_sound)
+			lightbar_sound("hotkey");
 		break;
 	}
 	if(key == no_key) {
 		affirm = false;
-		lightbar_sound("hotkey");
+		if(accept_sound)
+			lightbar_sound("hotkey");
 		break;
 	}
 	if(key == KEY_HOVER) {
