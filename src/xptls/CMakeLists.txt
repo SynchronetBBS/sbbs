@@ -196,6 +196,16 @@ if(XP_CRYPTO_BACKEND STREQUAL "Botan")
 			pkg_check_modules(SYS_BOTAN3 REQUIRED IMPORTED_TARGET
 				"botan-3>=${XPTLS_BOTAN_MIN_VERSION}")
 		endif()
+		if(MINGW)
+			# Some toolchains have no libpthread for -pthread, and Botan is static
+			set(BOTAN3_LINK_OPTIONS ${SYS_BOTAN3_LDFLAGS_OTHER})
+			list(REMOVE_ITEM BOTAN3_LINK_OPTIONS -pthread)
+			set_target_properties(PkgConfig::SYS_BOTAN3 PROPERTIES
+				INTERFACE_LINK_OPTIONS "${BOTAN3_LINK_OPTIONS}")
+			set(BOTAN3_STATIC_LIBRARIES ${SYS_BOTAN3_STATIC_LIBRARIES})
+			list(REMOVE_ITEM BOTAN3_STATIC_LIBRARIES botan-3 pthread)
+			target_link_libraries(PkgConfig::SYS_BOTAN3 INTERFACE ${BOTAN3_STATIC_LIBRARIES})
+		endif()
 		target_link_libraries(xptls_static PRIVATE PkgConfig::SYS_BOTAN3)
 	endif()
 	# Botan's optional public p11 headers include <pkcs11.h>; packaged Botan
