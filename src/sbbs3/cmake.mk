@@ -13,14 +13,11 @@ CMAKE_ODIR	:= $(CCPRE).$(machine).cmake.$(BUILDPATH)
 # These have rules here. Any other goal is a CMake target, lib<target>, or the
 # path of a program.
 MAKE_GOALS := help gitinfo clean clean-commands depend install symlinks setcap jsdocs \
-	gtk% js botan xpdev xpdev-mt smblib encode hash uifc uifc-mt ciolib-mt sftp-mt \
+	js botan xpdev xpdev-mt smblib encode hash uifc uifc-mt ciolib-mt sftp-mt \
 	%.h %.c
 CMAKE_TARGETS := $(sort all $(filter-out $(MAKE_GOALS),$(MAKECMDGOALS)))
 CMAKE_GOALS := $(patsubst lib%,%,$(patsubst sbbs,sbbscon,\
 	$(patsubst $(EXEODIR)/%$(EXEFILE),%,$(filter $(CMAKE_TARGETS),$(MAKECMDGOALS)))))
-ifneq ($(filter gtk%,$(MAKECMDGOALS)),)
- CMAKE_GOALS += sbbs
-endif
 ifneq ($(filter jsdocs,$(MAKECMDGOALS)),)
  CMAKE_GOALS += $(if $(JSDOCDUMP),jsdocdump jsexec)
 endif
@@ -35,18 +32,20 @@ gitinfo: $(GIT_INFO)
 
 # The makefiles of older commits write the same programs, without CMake, and
 # record how in .*.cmd. When they were last to, have CMake link its own.
-LINK_RECORDS = $(addsuffix $(EXEODIR),./ scfg/ uedit/ umonitor/) $(LIBODIR)
+LINK_RECORDS = $(addsuffix $(EXEODIR),./ scfg/ uedit/ umonitor/ $(addsuffix /,$(wildcard gtk*))) $(LIBODIR)
 
+# A goal can be new to CMakeLists.txt, and so not in CMake's Makefile yet
 cmake-build: $(CMAKE_ODIR)/Makefile
 	$(QUIET)records=`find $(LINK_RECORDS) -name '.*.cmd' -size +0 2>/dev/null`; \
 	if [ -n "$$records" ]; then \
 		for f in $$records; do : > $$f; done; \
 		find $(CMAKE_ODIR) -name link.txt -exec touch {} +; \
 	fi
+	$(QUIET)$(MAKE) --no-print-directory -C $(CMAKE_ODIR) cmake_check_build_system
 	$(QUIET)$(MAKE) --no-print-directory -C $(CMAKE_ODIR) $(sort $(CMAKE_GOALS))
 
-# For the GTK programs, which have their own makefiles, and jsdocs
-$(SBBS) $(JSDOCDUMP) $(JSEXEC): cmake-build
+# For jsdocs
+$(JSDOCDUMP) $(JSEXEC): cmake-build
 	@test -f $@
 
 .PHONY: cmake-clean
