@@ -25,7 +25,7 @@ if(console.max_socket_inactivity > 0 && bbs.node_num == bbs.last_node) {
 	log(LOG_NOTICE, "last node login inactivity timeout reduced to " + console.max_socket_inactivity);
 }
 
-for(var c=0; c < options.login_prompts; c++) {
+for(var c=0; c < options.login_prompts && bbs.online; c++) {
 
 	system.node_list[bbs.node_num-1].status = NODE_LOGON;
 
@@ -64,6 +64,7 @@ for(var c=0; c < options.login_prompts; c++) {
 			bbs.logon();
 			exit();
 		}
+		bbs.rlogin_name = '';	// Don't take "new" from the protocol again
 		if(typeof bbs.logline == "function")
 			bbs.logline(LOG_NOTICE, "N-", "New user registration canceled");
 		continue;
