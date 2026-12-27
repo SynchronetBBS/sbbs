@@ -89,7 +89,7 @@ check(tmd.indexOf("| h1 | h2 |\n|---|---|\n| x | y |") >= 0, "a table with a hea
 check(tmd.split("|---|---|").length === 3, "a table with a header gets no second separator");
 
 // main
-var tmp = system.temp_path + format("jsobjs_md_test_%u_", system.timer | 0);
+var tmp = system.temp_dir + format("jsobjs_md_test_%u_", system.timer | 0);
 function write_file(name, text)
 {
 	var f = new File(name);

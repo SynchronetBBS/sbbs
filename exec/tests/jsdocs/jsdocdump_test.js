@@ -52,7 +52,7 @@ function main(tool)
 
 	// Compact output, run with no SBBSCTRL and an empty scratch cwd: the tool
 	// needs no config, session or JS runtime.
-	tmp = system.temp_path + "jsdocdump_test_" + time() + "/";
+	tmp = system.temp_dir + "jsdocdump_test_" + time() + "/";
 	mkdir(tmp);
 	r = run("cd '" + tmp + "' && env -u SBBSCTRL '" + tool + "' -i 0");
 	check(r.ok, "tool runs");

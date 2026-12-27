@@ -103,7 +103,7 @@ if (committed_json !== undefined && committed_md !== undefined) {
 if (tool === undefined) {
 	print("SKIP json drift: pass the jsdocdump path (BUILD_JSDOCS build)");
 } else if (committed_json !== undefined) {
-	var fresh_path = system.temp_path + format("jsobjs_drift_%u.json", time());
+	var fresh_path = system.temp_dir + format("jsobjs_drift_%u.json", time());
 	check(system.exec('"' + tool + '" -i 1 -o "' + fresh_path + '"') === 0, "jsdocdump runs");
 	var fresh = read_file(fresh_path);
 	file_remove(fresh_path);
