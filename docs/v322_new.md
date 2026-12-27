@@ -266,6 +266,8 @@
 - `make` in `src/sbbs3` (*nix) now builds with CMake (3.22 or later), with
   the same targets, options and output directories as before, except that
   `STATIC=1` is no longer supported (issue #1576)
+- `build.bat` and `release.bat` in `src/sbbs3` (Windows) now build with CMake
+  too, with the same MSBuild arguments and output directories (issue #1576)
 - Fix: most menu items and buttons did nothing in `gtkmonitor`, `gtkuseredit`
   and `gtkuserlist` when built with GTK 3 on Linux
 

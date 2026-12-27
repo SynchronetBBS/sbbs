@@ -48,7 +48,7 @@ set(SBBS_INSTALL_DIR "exec" CACHE STRING "Where to install, relative to the pref
 set(SBBS_PREFIX "" CACHE STRING "Find sbbs.ini in the etc directory of this prefix")
 set(SBBS_CODESIGN_IDENTITY "" CACHE STRING "Keychain identity to sign sbbs and jsexec with")
 set(SBBS_CODESIGN_FLAGS "" CACHE STRING "Additional codesign options")
-# For cmake.mk
+# For cmake.mk and build.bat
 set(SBBS_EXE_DIR "" CACHE STRING "Put programs here, in their source directories")
 set(SBBS_LIB_DIR "" CACHE STRING "Put shared libraries here, in the source directory")
 set(SBBS_C_FLAGS "" CACHE STRING "C compiler options, except for xptls and DeuceSSH")
@@ -403,6 +403,20 @@ endif()
 if(SBBS_LIB_DIR)
 	set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/${SBBS_LIB_DIR})
 endif()
+if(CMAKE_GENERATOR MATCHES "Visual Studio")
+	# Use these instead of those in .., when the build directory is in there
+	file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/Directory.Build.props
+		CONTENT "<Project/>\n" @ONLY)
+	file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/Directory.Build.targets CONTENT [[
+<Project>
+  <ItemDefinitionGroup Condition="'$(CL_MPCount)' != ''">
+    <ClCompile>
+      <ProcessorNumber>$(CL_MPCount)</ProcessorNumber>
+    </ClCompile>
+  </ItemDefinitionGroup>
+</Project>
+]] @ONLY)
+endif()
 if(SBBS_PREFIX)
 	set_source_files_properties(sbbs_ini.c PROPERTIES
 		COMPILE_DEFINITIONS "PREFIX=\"${SBBS_PREFIX}\"")
@@ -612,15 +626,24 @@ if(WIN32)
 	target_compile_definitions(mailsrvr PRIVATE SMB_IMPORTS MD5_IMPORTS)
 endif()
 set(SBBS_SERVERS ftpsrvr mailsrvr services websrvr)
+if(WIN32 AND SBBS_LIB_DIR)
+	# With their import libraries, for the Borland projects
+	set_target_properties(sbbs ${SBBS_SERVERS} PROPERTIES
+		RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/${SBBS_LIB_DIR}
+		ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/${SBBS_LIB_DIR})
+endif()
 
 ###########################################################################
 # Console and script interpreters
 ###########################################################################
 
 add_executable(sbbscon sbbscon.c sbbs_ini.c)
-# On Windows, sbbs.lib and sbbs.pdb belong to sbbs.dll
+# On Windows, sbbs.lib belongs to sbbs.dll, as does sbbs.pdb in its directory
 set_target_properties(sbbscon PROPERTIES OUTPUT_NAME sbbs
-	ARCHIVE_OUTPUT_NAME sbbscon PDB_NAME sbbscon)
+	ARCHIVE_OUTPUT_NAME sbbscon)
+if(NOT SBBS_LIB_DIR)
+	set_target_properties(sbbscon PROPERTIES PDB_NAME sbbscon)
+endif()
 target_link_libraries(sbbscon PRIVATE sbbs ${SBBS_SERVERS} sbbs_mqtt)
 target_include_directories(sbbscon PRIVATE ../comio ../sftp)
 if(WIN32)
@@ -656,6 +679,10 @@ if(WIN32)
 	# As with jsexec: SpiderMonkey needs more than 2 GB of address space
 	target_link_options(sbbscon PRIVATE /LARGEADDRESSAWARE)
 	target_link_options(ntsvcs PRIVATE /LARGEADDRESSAWARE)
+endif()
+if(CMAKE_GENERATOR MATCHES "Visual Studio" AND SBBS_LIB_DIR)
+	# For NTVDM: needs the Windows XP toolset
+	include_external_msproject(sbbsexec ${CMAKE_CURRENT_SOURCE_DIR}/sbbsexec.vcxproj)
 endif()
 
 add_executable(jsexec jsexec.cpp js_uifc.cpp js_conio.cpp)
@@ -843,6 +870,7 @@ foreach(UTIL upgrade_to_v319 upgrade_to_v320)
 endforeach()
 
 if(MSVC)
+	set_target_properties(textgen PROPERTIES EXCLUDE_FROM_ALL OFF)
 	# Expand wildcards in the command line
 	foreach(UTIL chksmb fixsmb fmsgdump pktdump smbutil trashman unbaja)
 		target_link_options(${UTIL} PRIVATE setargv.obj)
@@ -963,12 +991,13 @@ if(WIN32)
 	set(SBBS_RUNTIME_DLLS
 		${3RDP_WIN32}/libarchive/bin/archive.dll
 		${3RDP_WIN32}/mozjs/bin/mozjs185-1.0.dll
-		${3RDP_WIN32}/nspr/bin/nspr4.dll)
+		${3RDP_WIN32}/nspr/bin/nspr4.dll
+		${3RDP_WIN32}/zlib/bin/zlib1.dll)
 	if(NOT WITHOUT_MOSQUITTO)
 		list(APPEND SBBS_RUNTIME_DLLS ${3RDP_WIN32}/mosquitto/bin/mosquitto.dll)
 	endif()
 	get_filename_component(VCPKG_BIN "${OPENSSL_INCLUDE_DIR}/../bin" ABSOLUTE)
-	foreach(DLL libcrypto-3 libssl-3 sqlite3 zlib1)
+	foreach(DLL libcrypto-3 libssl-3 sqlite3)
 		if(EXISTS ${VCPKG_BIN}/${DLL}.dll)
 			list(APPEND SBBS_RUNTIME_DLLS ${VCPKG_BIN}/${DLL}.dll)
 		endif()

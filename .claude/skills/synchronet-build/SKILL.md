@@ -5,7 +5,7 @@ description: Use whenever you need to build Synchronet C/C++ binaries on Windows
 
 # Synchronet build (Windows / MSBuild, Linux / GNU make, doors / CMake)
 
-Synchronet's Windows builds are driven by **MSBuild** from **Visual Studio 2022** (Community, Professional or Build Tools) — the core source tree ships `.sln` and `.vcxproj` files, with no configure step.
+Synchronet's Windows builds are driven by **MSBuild** from **Visual Studio 2022** (Community, Professional or Build Tools) — in `src/sbbs3`, `build.bat` and `release.bat` run **CMake** to create the solution they build. The rest of the core source tree ships `.sln` and `.vcxproj` files, with no configure step.
 
 On **Linux, macOS and the BSDs** those same sources build with **GNU make** against the `GNUmakefile` in each source dir. No autotools/configure — invoke `make` (or `gmake` — same thing) directly. In `src/sbbs3`, that `make` runs **CMake** (3.22 or later) for you. See the "Linux/Unix build" section below, and "macOS" and "FreeBSD and other BSDs" after it.
 
@@ -17,7 +17,7 @@ The Windows examples assume the default install at `C:\sbbs`, with the source in
 
 | Tree | Solution | Notable projects |
 |------|----------|------------------|
-| `src/sbbs3/` | `sbbs3.sln` | `sbbs.vcxproj` (the main DLL), servers (`ftpsrvr`, `mailsrvr`, `websrvr`, `services`), `ntsvcs` (NT service host), `sbbscon`, `jsexec`, `scfg`, `sbbsecho`, plus utilities (`smbutil`, `chksmb`, `fixsmb`, `textgen`, `baja`/`unbaja`, `ans2asc`/`asc2ans`, `dupefind`, `echocfg`, `makeuser`, `node`, `qwknodes`, `sexyz`, `slog`). Cross-references `..\xpdev`, `..\smblib`, `..\uifc`, `..\conio` projects. |
+| `src/sbbs3/` | `msvc.Win32.cmake/SBBS3.sln` (created by `build.bat`), or the older `sbbs3.sln` | `sbbs.vcxproj` (the main DLL), servers (`ftpsrvr`, `mailsrvr`, `websrvr`, `services`), `ntsvcs` (NT service host), `sbbscon`, `jsexec`, `scfg`, `sbbsecho`, plus utilities (`smbutil`, `chksmb`, `fixsmb`, `textgen`, `baja`/`unbaja`, `ans2asc`/`asc2ans`, `dupefind`, `echocfg`, `makeuser`, `node`, `qwknodes`, `sexyz`, `slog`). Cross-references `..\xpdev`, `..\smblib`, `..\uifc`, `..\conio` projects. |
 | `src/xpdev/` | `xpdev.vcxproj` (no .sln) | `xpdev.lib` / `xpdev_mt.lib` (also referenced from sbbs3.sln) |
 | `src/syncterm/` | `syncterm.sln` | `syncterm.exe` |
 | `src/sftp/` | `sftp.vcxproj` | `sftp.exe` |
@@ -42,17 +42,20 @@ ls "/c/Program Files/Microsoft Visual Studio/2022/"
 
 The examples below use `Professional`.
 
-`build.bat` (in `src/sbbs3/`) wraps this — it `call`s `VsMSBuildCmd.bat` (sets up env including MSBuild on PATH) before running `msbuild sbbs3.sln /p:Platform=Win32 /p:XPDeprecationWarning=false %*`. Use it for "build everything":
+`build.bat` (in `src/sbbs3/`) wraps this — it `call`s `VsMSBuildCmd.bat` (sets up env including MSBuild on PATH) then runs CMake (the one in Visual Studio) to create or update `msvc.Win32.cmake\SBBS3.sln`, and `msbuild` on that with your arguments. Use it for "build everything", or one program:
 
 ```cmd
 cd C:\sbbs\src\sbbs3
 build.bat                              :: defaults to Debug Win32
-build.bat /p:Configuration=Release     :: extra args pass through
+build.bat /p:Configuration=Release     :: extra args pass through to msbuild
+release.bat /t:jsexec                  :: one target, with what it needs
 clean.bat                              :: companion clean
-release.bat                            :: gitinfo headers + build.bat /p:Configuration=Release
+release.bat                            :: build.bat /p:Configuration=Release
 ```
 
-`release.bat` runs `build/gitinfo.bat` first to regenerate `git_hash.h` / `git_branch.h` (used by version banners) before delegating to `build.bat` with `Configuration=Release`. Use it for any Release build you intend to ship.
+`build.bat` also runs `build/gitinfo.bat`, for the `git_hash.h` / `git_branch.h` that `sbbsexec` and the Borland GUIs include. CMake options persist in the build tree: set one with `cmake -D<name>=<value> msvc.Win32.cmake`. From Git Bash, use `cmd //c "C:\\sbbs\\src\\sbbs3\\release.bat /v:m"`.
+
+`sbbs3.sln` writes to the same output directories, without CMake. It's to be removed once `build.bat` has proven itself (issue #1576), so add a new source file to `CMakeLists.txt` as well as to its `.vcxproj`.
 
 ## Calling MSBuild from Git Bash
 

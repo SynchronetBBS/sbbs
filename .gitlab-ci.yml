@@ -368,7 +368,7 @@ include:
       - "src/sbbs3/*/*.exe"
       - "xtrn/*/*.exe"
 
-# Builds src/sbbs3 with CMake instead of sbbs3.sln (without sbbsexec, for NTVDM),
+# Builds src/sbbs3 with CMake, but not release.bat (so without sbbsexec, for NTVDM),
 # then installs it with a copy of ctrl, exec and webmail to run the test suite.
 "windows-x86 [sbbs-cmake]":
   tags: [Windows]
