@@ -14,7 +14,9 @@ function usage()
 	print("<sub-code> must be a valid sub-board (msgbase) internal code or 'mail'");
 	print();
 	print("options:");
-	print("\t-i<filename>  import body text from filename rather than stdin");
+	print("\t-i<filename>  import body text from filename rather than stdin (no space after -i)");
+	print("\t              a relative filename is looked for in the current directory first,");
+	print("\t              then in the ctrl directory");
 	print("\t-t<name>      set 'to' user name");
 	print("\t-n<addr>      set 'to' netmail address");
 	print("\t-u<number>    set 'to' user number");
@@ -120,8 +122,12 @@ if(msgbase.open() == false) {
 var body = "";
 if(import_fname) {
 	var file = new File(import_fname);
+	// jsexec changes the current directory to ctrl, so look where the user ran it from first
+	if(js.startup_dir && !/^([\/\\]|[A-Za-z]:)/.test(import_fname)
+		&& file_exists(js.startup_dir + import_fname))
+		file = new File(js.startup_dir + import_fname);
 	if(!file.open("r")) {
-		alert("Error " + file.error + " opening file: "+ import_fname);
+		alert("Error " + file.error + " opening file: " + file.name);
 		exit();
 	}
 	body = file.readAll().join("\r\n");
