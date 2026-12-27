@@ -7,7 +7,7 @@
   { u_int fd_count; SOCKET fd_array[FD_SETSIZE]; }, and sbbs_api.h declares
   js_socket_add()/js_socket_isset(), which take fd_set* across the sbbs.dll
   boundary. Setting it here rather than per-project keeps xpdev (built by
-  sexpots.sln, vdmodem.sln and SyncTERM.sln) in agreement too.
+  sexpots.sln and vdmodem.sln) in agreement too.
 
   Winsock's default of 64 is a real ceiling, not a hint: FD_SET() silently
   discards every socket past the 64th, and select() then never reports it.
