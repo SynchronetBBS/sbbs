@@ -35,7 +35,8 @@ Windows. Retry with `FILE_RETRY_ERRNO()` / `FILE_OPEN_RETRY_ERRNO()` and
 | **Linux**, any filesystem | OFD `fcntl()` byte ranges, advisory | open file description | whole-file OFD read/write lock |
 | **macOS, local disk** | OFD `fcntl()` byte ranges, advisory (#1580) | open file description | whole-file OFD read/write lock |
 | **macOS, NFS** | `flock()`: **whole file**, owned by the **process**, plus a process-wide table that gives byte-range exclusion between threads (#1579) | process | whole-file `flock()` + table |
-| **macOS, smbfs**; **FreeBSD and other Unixes** | `flock()`: **whole file**, with per-descriptor range tracking (#1578) | open file description | whole-file `flock()` |
+| **macOS, smbfs** | `flock()`: **whole file**, always exclusive, with per-descriptor range tracking (#1578); **no exclusion between threads** | process | whole-file `flock()`; `SH_DENYWR` readers in different processes refuse each other |
+| **FreeBSD and other Unixes** | `flock()`: **whole file**, with per-descriptor range tracking (#1578) | open file description | whole-file `flock()` |
 
 How they meet across hosts sharing an install:
 
@@ -79,13 +80,14 @@ How they meet across hosts sharing an install:
    critical sections short, and don't hold a lock while waiting on a user,
    the network, or another lock.
 5. **Don't hold locks on one file through two descriptors at once.** With
-   per-descriptor whole-file locks (smbfs, BSD), a second descriptor's lock on
+   per-descriptor whole-file locks (BSD), a second descriptor's lock on
    a different record conflicts with the first. Lock through one descriptor.
 6. **Unlock before closing; never rely on `close()` to release.** Windows may
    release a closed handle's locks late. On macOS NFS, closing a descriptor
    that called `flock()` releases the **whole process's** lock on that file,
    including locks other threads still hold, until the next lock call on the
-   file.
+   file. On macOS smbfs, closing **any** descriptor of the file does, even one
+   that never locked.
 7. **Prefer one long-lived descriptor to open/lock/close churn** on hot shared
    files (as `sbbs_t::nodefile` does for `node.dab`). Each such close is the
    macOS NFS gap in rule 6.
@@ -118,6 +120,19 @@ How they meet across hosts sharing an install:
   number was reused, and is dropped.
 - Closing a descriptor that never called `flock()` doesn't release the
   process's lock; closing one that did, or `flock(LOCK_UN)` on any, does.
+
+## macOS smbfs details
+
+Tested on macOS 15.8.3 with a Samba server and two processes on one Mac:
+
+- `fcntl()` locks (`F_SETLK` and `F_OFD_SETLK`) fail with `ENOTSUP`, so xpdev
+  uses `flock()`. The `nfslock_*` table covers only NFS.
+- A second descriptor in the process is granted a lock the first one holds.
+- A shared lock keeps out other processes' shared locks too.
+- Holding a `dup()` of the locked descriptor doesn't keep the lock when another
+  descriptor of the file is closed.
+- Don't run multithreaded servers on an smbfs mount: use NFS. A macOS update
+  can bring an NFS mount back as smbfs, so check `mount` afterward.
 
 ## Testing a locking change
 
