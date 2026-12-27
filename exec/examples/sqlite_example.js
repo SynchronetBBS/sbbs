@@ -19,7 +19,7 @@
  * Run via:   jsexec sqlite_example.js
  */
 
-var dbpath = system.temp_path + "sqlite_example.db";
+var dbpath = backslash(system.temp_path) + "sqlite_example.db";
 var db = new SQLite(dbpath);
 
 /* ---- Multi-process friendliness -------------------------------------- */
@@ -165,7 +165,7 @@ debug.close();
 /* ---- Online backup --------------------------------------------------- */
 /* sqlite3_backup_* atomically copies a live database, safe even while
  * other processes are writing to it (a raw cp/file_copy can race). */
-var backup_path = system.temp_path + "sqlite_example_backup.db";
+var backup_path = backslash(system.temp_path) + "sqlite_example_backup.db";
 db.backup(backup_path);
 writeln("Backed up to " + backup_path);
 file_remove(backup_path);

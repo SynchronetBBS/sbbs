@@ -24,7 +24,7 @@ if (exp.indexOf("'alice'") < 0) throw new Error("expanded_sql missing 'alice': "
 stmt.close();
 
 /* backup: write to a temp file, open the backup, verify data round-trips. */
-var path = system.temp_path + "test_sqlite_backup_" + Date.now() + ".db";
+var path = backslash(system.temp_path) + "test_sqlite_backup_" + Date.now() + ".db";
 db.backup(path);
 
 var db2 = new SQLite(path);
