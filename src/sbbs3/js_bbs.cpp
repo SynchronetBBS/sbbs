@@ -2214,7 +2214,7 @@ js_login(JSContext *cx, uintN argc, jsval *arglist)
 	sbbs_t*    sbbs;
 	jsrefcount rc;
 
-	if (js_argcIsInsufficient(cx, argc, 2))
+	if (js_argcIsInsufficient(cx, argc, 1))
 		return JS_FALSE;
 
 	if ((sbbs = js_GetPrivate(cx, JS_THIS_OBJECT(cx, arglist))) == NULL)
@@ -2223,11 +2223,11 @@ js_login(JSContext *cx, uintN argc, jsval *arglist)
 	if ((js_name = JS_ValueToString(cx, argv[0])) == NULL)
 		return JS_FALSE;
 
-	if (argc > 1)
+	if (argc > 1 && !JSVAL_NULL_OR_VOID(argv[1]))
 		js_pw_prompt = JS_ValueToString(cx, argv[1]);
-	if (argc > 2)
+	if (argc > 2 && !JSVAL_NULL_OR_VOID(argv[2]))
 		js_user_pw = JS_ValueToString(cx, argv[2]);
-	if (argc > 3)
+	if (argc > 3 && !JSVAL_NULL_OR_VOID(argv[3]))
 		js_sys_pw = JS_ValueToString(cx, argv[3]);
 
 	JSSTRING_TO_ASTRING(cx, js_name, name, (LEN_ALIAS > LEN_NAME) ? LEN_ALIAS + 2 : LEN_NAME + 2, NULL);
@@ -5332,7 +5332,7 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	{"login",           js_login,           4,  JSTYPE_BOOLEAN, JSDOCSTR("string user_name [,string password_prompt] [,string user_password] [,string system_password]")
 	 , JSDOCSTR("Login with *user_name*, displaying *password_prompt* for user's password (if required), "
 		        "optionally supplying the user's password and the system password as arguments so as to "
-		        "not be prompted.")
+		        "not be prompted. An argument of `undefined` or `null` is the same as one left out.")
 	 , 310
 	},
 	{"logon",           js_logon,           0,  JSTYPE_BOOLEAN, JSDOCSTR("")
@@ -5655,9 +5655,11 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 		        "order shown.")
 	 , 31702
 	},
-	{"download_msg_attachments", js_download_msg_attachments, 1, JSTYPE_VOID, JSDOCSTR("object header")
+	{"download_msg_attachments", js_download_msg_attachments, 1, JSTYPE_VOID, JSDOCSTR("object header [,bool del=true]")
 	 , JSDOCSTR("Prompt the user to download each of the message's file attachments (if there are any)\\\n"
-		        "*header* must be a header object returned from *MsgBase.get_msg_header()*).")
+		        "*header* must be a header object returned from *MsgBase.get_msg_header()*).\\\n"
+		        "If *del* is `true`, a file attached to an e-mail message is deleted from the BBS once it has "
+		        "been downloaded.")
 	 , 31702
 	},
 	{"change_msg_attr", js_change_msg_attr, 1, JSTYPE_NUMBER, JSDOCSTR("object header")

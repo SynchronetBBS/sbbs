@@ -698,7 +698,7 @@ js_conio_setfont(JSContext *cx, uintN argc, jsval *arglist)
 
 	JS_SET_RVAL(cx, arglist, JSVAL_VOID);
 
-	if (argc > 2)
+	if (argc > 3)
 		return JS_FALSE;
 
 	if (argc > 0 && JSVAL_IS_NUMBER(argv[arg]) && JS_ValueToInt32(cx, argv[arg], &font)) {
@@ -708,7 +708,7 @@ js_conio_setfont(JSContext *cx, uintN argc, jsval *arglist)
 					return JS_FALSE;
 			}
 			else if (JSVAL_IS_BOOLEAN(argv[arg])) {
-				if (!JS_ValueToBoolean(cx, argv[1], &force))
+				if (!JS_ValueToBoolean(cx, argv[arg], &force))
 					return JS_FALSE;
 			}
 			else
@@ -1124,13 +1124,14 @@ static jsSyncMethodSpec js_functions[] = {
 	{"cputs",           js_conio_cputs,         1
 	 , JSTYPE_VOID, JSDOCSTR("string text")
 	 , JSDOCSTR("Output string to the console."), 315},
-	{"setfont",         js_conio_setfont,       2
-	 , JSTYPE_NUMBER, JSDOCSTR("number font [, bool force, number fnum]")
+	{"setfont",         js_conio_setfont,       3
+	 , JSTYPE_NUMBER, JSDOCSTR("number font [,bool force=false] [,number fnum=0]")
 	 , JSDOCSTR("Set a current font to the specified font.  If force is set, will change video modes if "
 		        "the current one cannot use the specified font.  fnum selects which current font to "
 		        "change:\n\n| 0 | Default font |\n| 1 | Main font |\n"
 		        "| 2 | First alternate font |\n| 3 | Second alternate font |\n"
 		        "| 4 | Third alternate font |\n\n\\\nReturns -1 on failure"
+		        "\\\n*force* and *fnum* are matched by type and may be given in either order."
 		        ), 315},
 	{"getpass",         js_conio_getpass,       1
 	 , JSTYPE_STRING, JSDOCSTR("string prompt")

@@ -2255,6 +2255,11 @@
   `jsobjs.html`
 - `jsobjs.html` now gives every method argument's type and says
   which methods match their arguments by type instead of position
+- Fixed `console.clearOn()` (removed only `once()` callbacks) and
+  `console.once()` (failed when no `on()` callback was installed)
+- Fixed the arguments of `bbs.login()` (`undefined` was taken as
+  text, the password prompt was required), `conio.setfont()` and
+  `console.printtail()`
 - `File.iniGetAllObjects()` is much faster on a file with many
   sections — it no longer re-scans the whole file once per
   section (30x faster on a 4700-section `.ini`)

@@ -4,8 +4,8 @@
  "generator": "jsdocdump",
  "sbbs_version": "3.22a",
  "git_branch": "master",
- "git_hash": "ed2449d7aa",
- "git_date": "Dec 27 2026 18:54",
+ "git_hash": "0fb1f556e1",
+ "git_date": "Dec 27 2026 20:06",
  "libraries": [
   {
    "name": "libsbbs",
@@ -6966,7 +6966,7 @@
        }
       ]
      ],
-     "desc": "Login with *user_name*, displaying *password_prompt* for user's password (if required), optionally supplying the user's password and the system password as arguments so as to not be prompted.",
+     "desc": "Login with *user_name*, displaying *password_prompt* for user's password (if required), optionally supplying the user's password and the system password as arguments so as to not be prompted. An argument of `undefined` or `null` is the same as one left out.",
      "ver": 31000
     },
     {
@@ -8329,7 +8329,7 @@
      "name": "download_msg_attachments",
      "nargs": 1,
      "returns": "void",
-     "args": "object header",
+     "args": "object header [,bool del=true]",
      "signatures": [
       [
        {
@@ -8337,10 +8337,18 @@
         "type": "object",
         "optional": false,
         "rest": false
+       },
+       {
+        "name": "del",
+        "type": "bool",
+        "optional": true,
+        "default": "true",
+        "placeholder": false,
+        "rest": false
        }
       ]
      ],
-     "desc": "Prompt the user to download each of the message's file attachments (if there are any)\\\n*header* must be a header object returned from *MsgBase.get_msg_header()*).",
+     "desc": "Prompt the user to download each of the message's file attachments (if there are any)\\\n*header* must be a header object returned from *MsgBase.get_msg_header()*).\\\nIf *del* is `true`, a file attached to an e-mail message is deleted from the BBS once it has been downloaded.",
      "ver": 31702
     },
     {
@@ -11248,7 +11256,7 @@
      "name": "printtail",
      "nargs": 2,
      "returns": "boolean",
-     "args": "string filename, number lines [,number p_mode=P_NONE] [,number orig_columns=0] [,object scope]",
+     "args": "string filename [,number lines=5] [,number p_mode=P_NONE] [,number orig_columns=0] [,object scope]",
      "signatures": [
       [
        {
@@ -11260,7 +11268,9 @@
        {
         "name": "lines",
         "type": "number",
-        "optional": false,
+        "optional": true,
+        "default": "5",
+        "placeholder": false,
         "rest": false
        },
        {
@@ -11287,7 +11297,7 @@
        }
       ]
      ],
-     "desc": "Print the last *n* lines of file with optional print mode, original column width, and scope.\\\nArguments are matched by type and may be given in any order; those of the same type, in the order shown. A *p_mode* of 0 (`P_NONE`) isn't counted, so *orig_columns* can only follow a non-zero one.",
+     "desc": "Print the last *lines* lines of file with optional print mode, original column width, and scope.\\\nArguments are matched by type and may be given in any order; those of the same type, in the order shown.",
      "ver": 31000
     },
     {
@@ -11812,7 +11822,7 @@
        }
       ]
      ],
-     "desc": "Send Telnet command (with optional command option) to remote client, if the optional timeout is specified (in milliseconds), then an acknowledgment will be expected and the return value will indicate whether or not one was received",
+     "desc": "Send Telnet command (with optional command option) to remote client, if the optional timeout is specified (in milliseconds), then an acknowledgment will be expected and the return value will indicate whether or not the client agreed to the command in time",
      "ver": 31700
     },
     {
@@ -21901,9 +21911,9 @@
     },
     {
      "name": "setfont",
-     "nargs": 2,
+     "nargs": 3,
      "returns": "number",
-     "args": "number font [,bool force] [,number fnum]",
+     "args": "number font [,bool force=false] [,number fnum=0]",
      "signatures": [
       [
        {
@@ -21916,17 +21926,21 @@
         "name": "force",
         "type": "bool",
         "optional": true,
+        "default": "false",
+        "placeholder": false,
         "rest": false
        },
        {
         "name": "fnum",
         "type": "number",
         "optional": true,
+        "default": "0",
+        "placeholder": false,
         "rest": false
        }
       ]
      ],
-     "desc": "Set a current font to the specified font.  If force is set, will change video modes if the current one cannot use the specified font.  fnum selects which current font to change:\n\n| 0 | Default font |\n| 1 | Main font |\n| 2 | First alternate font |\n| 3 | Second alternate font |\n| 4 | Third alternate font |\n\n\\\nReturns -1 on failure",
+     "desc": "Set a current font to the specified font.  If force is set, will change video modes if the current one cannot use the specified font.  fnum selects which current font to change:\n\n| 0 | Default font |\n| 1 | Main font |\n| 2 | First alternate font |\n| 3 | Second alternate font |\n| 4 | Third alternate font |\n\n\\\nReturns -1 on failure\\\n*force* and *fnum* are matched by type and may be given in either order.",
      "ver": 31500
     },
     {

@@ -2420,6 +2420,7 @@ js_printtail(JSContext *cx, uintN argc, jsval *arglist)
 	int32      mode = 0;
 	int32      columns = 0;
 	uintN      i;
+	int        numbers = 0;
 	sbbs_t*    sbbs;
 	JSString*  js_str = NULL;
 	char*      cstr;
@@ -2431,11 +2432,11 @@ js_printtail(JSContext *cx, uintN argc, jsval *arglist)
 
 	for (i = 0; i < argc; i++) {
 		if (JSVAL_IS_NUMBER(argv[i])) {
-			if (!lines) {
+			if (numbers == 0) {
 				if (!JS_ValueToInt32(cx, argv[i], &lines))
 					return JS_FALSE;
 			}
-			else if (!mode) {
+			else if (numbers == 1) {
 				if (!JS_ValueToInt32(cx, argv[i], &mode))
 					return JS_FALSE;
 			}
@@ -2443,6 +2444,7 @@ js_printtail(JSContext *cx, uintN argc, jsval *arglist)
 				if (!JS_ValueToInt32(cx, argv[i], &columns))
 					return JS_FALSE;
 			}
+			numbers++;
 		} else if (JSVAL_IS_STRING(argv[i])) {
 			js_str = JS_ValueToString(cx, argv[i]);
 		} else if (JSVAL_IS_OBJECT(argv[i])) {
@@ -3411,7 +3413,7 @@ js_on(JSContext *cx, uintN argc, jsval *arglist)
 static JSBool
 js_clearOn(JSContext *cx, uintN argc, jsval *arglist)
 {
-	return js_clear_console_event(cx, argc, arglist, TRUE);
+	return js_clear_console_event(cx, argc, arglist, FALSE);
 }
 
 static JSBool
@@ -3763,13 +3765,11 @@ static jsSyncMethodSpec js_console_functions[] = {
 		        "pass `undefined` or `null` for one: the arguments after it would be ignored.")
 	 , 310
 	},
-	{"printtail",       js_printtail,       2, JSTYPE_BOOLEAN,      JSDOCSTR("string filename, number lines [,number p_mode=P_NONE] [,number orig_columns=0] [,object scope]")
-	 , JSDOCSTR("Print the last *n* lines of file with optional print mode, original column width, and "
+	{"printtail",       js_printtail,       2, JSTYPE_BOOLEAN,      JSDOCSTR("string filename [,number lines=5] [,number p_mode=P_NONE] [,number orig_columns=0] [,object scope]")
+	 , JSDOCSTR("Print the last *lines* lines of file with optional print mode, original column width, and "
 	            "scope."
 	            "\\\nArguments are matched by type and may be given in any order; those of the same type, in the "
-	            "order shown."
-	            " A *p_mode* of 0 (`P_NONE`) isn't counted, so *orig_columns* can only follow a "
-	            "non-zero one.")
+	            "order shown.")
 	 , 310
 	},
 	{"editfile",        js_editfile,        1, JSTYPE_BOOLEAN,      JSDOCSTR("string filename [,number maxlines=10000] [,number mode=WM_NONE] [,string to] [,string from] [,string subject] [,string msg_area] [,bool clean_quotes=true]")

@@ -1,6 +1,6 @@
 # Synchronet JavaScript Object Model Reference
 
-Generated for **Synchronet v3.22a**, master/ed2449d7aa (Dec 27 2026 18:54)
+Generated for **Synchronet v3.22a**, master/0fb1f556e1 (Dec 27 2026 20:06)
 
 - Property and method version numbers (when available) indicate the Synchronet version when the item was added or modified.
 - Optional method arguments are specified in `[brackets]` in the usage.
@@ -1453,7 +1453,7 @@ Initiate interactive new user registration procedure.
 
 Returns `boolean`. Since v3.10.
 
-Login with *user_name*, displaying *password_prompt* for user's password (if required), optionally supplying the user's password and the system password as arguments so as to not be prompted.
+Login with *user_name*, displaying *password_prompt* for user's password (if required), optionally supplying the user's password and the system password as arguments so as to not be prompted. An argument of `undefined` or `null` is the same as one left out.
 
 #### `logon()`
 
@@ -1853,12 +1853,13 @@ Show a message's header (only)\
 *header* must be a header object returned from *MsgBase.get_msg_header()*).\
 Arguments are matched by type and may be given in any order; those of the same type, in the order shown.
 
-#### `download_msg_attachments(object header)`
+#### `download_msg_attachments(object header [,bool del=true])`
 
 Returns `void`. Since v3.17c.
 
 Prompt the user to download each of the message's file attachments (if there are any)\
-*header* must be a header object returned from *MsgBase.get_msg_header()*).
+*header* must be a header object returned from *MsgBase.get_msg_header()*).\
+If *del* is `true`, a file attached to an e-mail message is deleted from the BBS once it has been downloaded.
 
 #### `change_msg_attr(object header)`
 
@@ -2561,12 +2562,12 @@ When `P_WORDWRAP` p_mode flag is specified, *orig_columns* specifies the origina
 When *scope* is specified, `@JS:property@` codes will expand the referenced property names.\
 Optional arguments are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored.
 
-#### `printtail(string filename, number lines [,number p_mode=P_NONE] [,number orig_columns=0] [,object scope])`
+#### `printtail(string filename [,number lines=5] [,number p_mode=P_NONE] [,number orig_columns=0] [,object scope])`
 
 Returns `boolean`. Since v3.10.
 
-Print the last *n* lines of file with optional print mode, original column width, and scope.\
-Arguments are matched by type and may be given in any order; those of the same type, in the order shown. A *p_mode* of 0 (`P_NONE`) isn't counted, so *orig_columns* can only follow a non-zero one.
+Print the last *lines* lines of file with optional print mode, original column width, and scope.\
+Arguments are matched by type and may be given in any order; those of the same type, in the order shown.
 
 #### `editfile(string filename [,number maxlines=10000] [,number mode=WM_NONE] [,string to] [,string from] [,string subject] [,string msg_area] [,bool clean_quotes=true])`
 
@@ -2672,7 +2673,7 @@ Lock the user input thread (allowing direct client socket access)
 
 Returns `boolean`. Since v3.17.
 
-Send Telnet command (with optional command option) to remote client, if the optional timeout is specified (in milliseconds), then an acknowledgment will be expected and the return value will indicate whether or not one was received
+Send Telnet command (with optional command option) to remote client, if the optional timeout is specified (in milliseconds), then an acknowledgment will be expected and the return value will indicate whether or not the client agreed to the command in time
 
 #### `handle_ctrlkey(string|number key [,number k_mode=K_NONE])`
 
@@ -5271,7 +5272,7 @@ Returns `void`. Since v3.15.
 
 Output string to the console.
 
-#### `setfont(number font [,bool force] [,number fnum])`
+#### `setfont(number font [,bool force=false] [,number fnum=0])`
 
 Returns `number`. Since v3.15.
 
@@ -5286,7 +5287,8 @@ Set a current font to the specified font.  If force is set, will change video mo
 | 4 | Third alternate font |
 
 \
-Returns -1 on failure
+Returns -1 on failure\
+*force* and *fnum* are matched by type and may be given in either order.
 
 #### `getpass(string prompt)`
 

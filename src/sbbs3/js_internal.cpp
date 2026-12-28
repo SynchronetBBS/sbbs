@@ -1453,7 +1453,7 @@ js_handle_events(JSContext *cx, js_callback_t *cb, volatile bool *terminated)
 						cfd++;
 #endif
 					}
-					else if (ev->type == JS_EVENT_CONSOLE_INPUT) {
+					else if (ev->type == JS_EVENT_CONSOLE_INPUT || ev->type == JS_EVENT_CONSOLE_INPUT_ONCE) {
 #ifdef PREFER_POLL
 						if (sc && cfd < sc && fds[cfd].revents & ~(POLLOUT | POLLWRNORM | POLLWRBAND)) {
 #else
@@ -1524,9 +1524,11 @@ js_handle_events(JSContext *cx, js_callback_t *cb, volatile bool *terminated)
 			JS_AddObjectRoot(cx, &evfo);
 
 			// Deal with things before running the callback
-			if (ev->type == JS_EVENT_CONSOLE_INPUT) {
-				if (input_locked)
+			if (ev->type == JS_EVENT_CONSOLE_INPUT || ev->type == JS_EVENT_CONSOLE_INPUT_ONCE) {
+				if (input_locked) {
 					js_do_lock_input(cx, FALSE);
+					input_locked = FALSE;
+				}
 			}
 			if (ev->type == JS_EVENT_SOCKET_CONNECT)
 				invoke_callback = js_socket_finish_connect(cx, ev, false);
