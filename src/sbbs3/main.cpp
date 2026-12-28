@@ -1668,15 +1668,24 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 						        , sbbs->telnet_passthru ? "passed-through" : "received"
 						        , sbbs->telnet_location);
 					} else if (option == TELNET_NEGOTIATE_WINDOW_SIZE) {
-						int cols = (sbbs->telnet_cmd[3] << 8) | sbbs->telnet_cmd[4];
-						int rows = (sbbs->telnet_cmd[5] << 8) | sbbs->telnet_cmd[6];
-						lprintf(LOG_DEBUG, "Node %d %s telnet window size: %dx%d"
-						        , sbbs->cfg.node_num
-						        , sbbs->telnet_passthru ? "passed-through" : "received"
-						        , cols
-						        , rows);
-						sbbs->telnet_cols = cols;
-						sbbs->telnet_rows = rows;
+						uchar size[4]{};
+						uint  len = 0;
+						for (uint n = 3; n + 2 < sbbs->telnet_cmdlen && len < sizeof size; n++) {
+							size[len++] = sbbs->telnet_cmd[n];
+							if (sbbs->telnet_cmd[n] == TELNET_IAC && sbbs->telnet_cmd[n + 1] == TELNET_IAC)
+								n++;  // RFC 1073: a 255 is doubled
+						}
+						if (len == sizeof size) {
+							int cols = (size[0] << 8) | size[1];
+							int rows = (size[2] << 8) | size[3];
+							lprintf(LOG_DEBUG, "Node %d %s telnet window size: %dx%d"
+							        , sbbs->cfg.node_num
+							        , sbbs->telnet_passthru ? "passed-through" : "received"
+							        , cols
+							        , rows);
+							sbbs->telnet_cols = cols;
+							sbbs->telnet_rows = rows;
+						}
 					} else if (option == TELNET_STATUS && sbbs->telnet_cmd[3] == TELNET_STATUS_SEND) {
 						// Passed through, the request is for the remote system to answer
 						if (!sbbs->telnet_passthru) {

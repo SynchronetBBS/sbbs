@@ -666,6 +666,9 @@
   (0xFF), e.g. failing ZMODEM transfers with CRC errors, when the user or the
   remote host was connected via Telnet; `TG_PASSTHRU` is now ignored unless
   both are
+- Fix: a Telnet client's window size of 255, 511 or 767 columns was received
+  with the wrong number of rows, and the Telnet gateway sent a malformed
+  window size to the remote host for that many columns or rows (#1608)
 - Fix: the Telnet/RLogin gateway lost the rest of a caller's input when
   the remote host's connection accepted only part of it (#1529)
 - Fix: the RLogin gateway passed a Telnet client's CR NUL Enter key (e.g.
