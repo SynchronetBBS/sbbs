@@ -694,6 +694,7 @@ typedef enum {                       // Values for xtrn_t.event
 #define SS_RLOGIN       (1 << 26) // Current login via BSD RLogin
 #define SS_FILEXFER     (1 << 27) // File transfer in progress, halt spy
 #define SS_SSH          (1 << 28) // Current login via SSH
+#define SS_TRANSPORT    (SS_RLOGIN | SS_SSH) // Read-only for scripts
 #define SS_MOFF         (1 << 29) // Disable automatic messages
 #define SS_QWKLOGON     (1 << 30) // QWK logon
 #define SS_FASTLOGON    (1U << 31)// Fast logon

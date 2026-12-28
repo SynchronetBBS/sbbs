@@ -501,6 +501,15 @@ var TELNET_MODE_GATE=(1<<2);	/* Pass-through telnet commands/responses	*/
 var TELNET_MODE_OFF	=(1<<3);	/* Not a telnet connection					*/
 					    		/********************************************/
 
+					    		/********************************************/
+								/* Values of bbs.gateway					*/
+					    		/********************************************/
+var GATEWAY_NONE	=0;			/* Not connected to another system			*/
+var GATEWAY_TELNET	=1;			/* Telnet server							*/
+var GATEWAY_RLOGIN	=2;			/* RLogin server							*/
+var GATEWAY_RAW		=3;			/* Raw TCP server (TG_RAW)					*/
+					    		/********************************************/
+
 								/* Telnet standard commands and options		*/
 								/* for use with console.telnet_cmd()		*/
 var TELNET_DONT		= 254;		/* 0xfe - Don't do option */

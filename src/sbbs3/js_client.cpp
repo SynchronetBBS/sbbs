@@ -118,7 +118,7 @@ static jsSyncPropertySpec js_client_properties[] = {
 	{   "connect_time", CLIENT_PROP_TIME, CLIENT_PROP_FLAGS,     310
 		, JSDOCSTR("Date/time of initial connection (in time_t format)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "protocol", CLIENT_PROP_PROTOCOL, CLIENT_PROP_FLAGS,     310
-		, JSDOCSTR("Protocol/service name (e.g. 'Telnet', 'FTP', etc.)") JSDOCTYPE(JSDOC_TYPE_STRING)},
+		, JSDOCSTR("Protocol/service name: 'Telnet', 'RLogin', 'SSH' or 'Raw' in a terminal session, or the name of another service (e.g. 'FTP')") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "user_name", CLIENT_PROP_USER, CLIENT_PROP_FLAGS,     310
 		, JSDOCSTR("User's name/alias") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "user_number", CLIENT_PROP_USERNUM, CLIENT_PROP_FLAGS,     31702

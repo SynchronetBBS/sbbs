@@ -1266,7 +1266,7 @@ Represents a TCP/IP client session
 - `host_name` (string, read-only, v3.10): Client's host name (up to 64 characters)
 - `port` (number, read-only, v3.10): Client's TCP or UDP port number
 - `connect_time` (number, read-only, v3.10): Date/time of initial connection (in time_t format)
-- `protocol` (string, read-only, v3.10): Protocol/service name (e.g. 'Telnet', 'FTP', etc.)
+- `protocol` (string, read-only, v3.10): Protocol/service name: 'Telnet', 'RLogin', 'SSH' or 'Raw' in a terminal session, or the name of another service (e.g. 'FTP')
 - `user_name` (string, read-only, v3.10): User's name/alias
 - `user_number` (number, read-only, v3.17c): User's number (non-zero if logged in)
 - `socket` (object, read-only, v3.10): Instance of [Socket class](#socket) representing client's TCP/IP connection
@@ -1322,7 +1322,8 @@ Controls the Terminal Server (traditional BBS) experience
 - `curlib` (number, v3.10): Current file library
 - `curdir` (number, v3.10): Current file directory
 - `curdir_code` (string, v3.14): Current file directory internal code
-- `connection` (string, read-only, v3.10): Remote connection type
+- `connection` (string, read-only, v3.10): Remote connection type: 'Telnet', 'RLogin', 'SSH', 'Raw' or, for a dial-up caller (via SEXPOTS), the data rate (e.g. '9600'); see `client.protocol` for the protocol alone
+- `gateway` (number, read-only, v3.22): Type of system the user is currently connected to with `telnet_gate()` or `rlogin_gate()` (see `GATEWAY_*` in `sbbsdefs.js` for valid values)
 - `rlogin_name` (string, v3.10): Login name given during RLogin negotiation
 - `rlogin_password` (string, v3.15): Password specified during RLogin negotiation
 - `rlogin_terminal` (string, v3.16): Terminal specified during RLogin negotiation

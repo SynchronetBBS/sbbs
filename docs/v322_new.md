@@ -2238,6 +2238,11 @@
   returning telegrams for user #1)
 - `console.telnet_mode` is now read-only: a script that changed it could only
   corrupt the session's input and output (issue #1568)
+- New `bbs.gateway` property: the type of system (Telnet, RLogin or raw
+  TCP) that the user is connected to through the gateway, e.g. for a node
+  listing module that runs from the gateway's Ctrl-] menu (issue #1568)
+- A script can no longer change the `SS_SSH` and `SS_RLOGIN` flags of
+  `bbs.sys_status`; the rest of an assigned value is used (issue #1568)
 - `console.gotoxy()` validates its arguments more carefully and
   reports errors usefully (issue #1107)
 - `conio.init()` now recognizes the mode names longer than six

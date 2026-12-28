@@ -134,17 +134,20 @@ void sbbs_t::set_transport(term_transport new_transport)
 
 	rlogin_auto_login = new_transport == term_transport::rlogin; // cleared by answer() if no user name is received
 
-	// The rest is for scripts (which can change sys_status): use the above instead
-	sys_status &= ~(SS_RLOGIN | SS_SSH);
-	if (new_transport == term_transport::rlogin)
-		sys_status |= SS_RLOGIN;
-	else if (new_transport == term_transport::ssh)
-		sys_status |= SS_SSH;
+	// For Baja modules, which can change it: use the above instead
+	sys_status = (sys_status & ~SS_TRANSPORT) | transport_status();
+}
 
-	if (new_transport == term_transport::telnet)
-		telnet_mode &= ~TELNET_MODE_OFF;
-	else
-		telnet_mode |= TELNET_MODE_OFF;
+int sbbs_t::transport_status()
+{
+	if (transport == term_transport::ssh)
+		return SS_SSH;
+	return rlogin_auto_login ? SS_RLOGIN : 0;
+}
+
+uint sbbs_t::telnet_mode()
+{
+	return (telnet_active() ? 0 : TELNET_MODE_OFF) | (telnet_passthru ? TELNET_MODE_GATE : 0);
 }
 
 /****************************************************************************/

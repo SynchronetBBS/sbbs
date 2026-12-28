@@ -242,7 +242,7 @@ static JSBool js_console_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 			*vp = BOOLEAN_TO_JSVAL(INT_TO_BOOL(sbbs->rio_abortable));
 			return JS_TRUE;
 		case CON_PROP_TELNET_MODE:
-			val = sbbs->telnet_mode;
+			val = sbbs->telnet_mode();
 			break;
 		case CON_PROP_GETSTR_OFFSET:
 			val = sbbs->getstr_offset;

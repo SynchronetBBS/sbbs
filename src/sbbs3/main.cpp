@@ -1530,7 +1530,7 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 
 	first_iac = (BYTE*)memchr(inbuf, TELNET_IAC, inlen);
 
-	if (!(sbbs->telnet_mode & TELNET_MODE_GATE)
+	if (!sbbs->telnet_passthru
 	    && sbbs->telnet_remote_option[TELNET_BINARY_TX] != TELNET_WILL
 	    && !(sbbs->console & CON_RAW_IN)) {
 		if (sbbs->telnet_last_rxch == CR)
@@ -1555,7 +1555,7 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 	}
 
 	for (i = outlen; i < inlen; i++) {
-		if (!(sbbs->telnet_mode & TELNET_MODE_GATE)
+		if (!sbbs->telnet_passthru
 		    && sbbs->telnet_remote_option[TELNET_BINARY_TX] != TELNET_WILL
 		    && !(sbbs->console & CON_RAW_IN)) {
 			if (sbbs->telnet_last_rxch == CR
@@ -1607,7 +1607,7 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 					if (startup->options & BBS_OPT_DEBUG_TELNET)
 						lprintf(LOG_DEBUG, "Node %d %s telnet sub-negotiation command: %s (%u bytes)"
 						        , sbbs->cfg.node_num
-						        , sbbs->telnet_mode & TELNET_MODE_GATE ? "passed-through" : "received"
+						        , sbbs->telnet_passthru ? "passed-through" : "received"
 						        , telnet_opt_desc(option)
 						        , sbbs->telnet_cmdlen);
 
@@ -1620,7 +1620,7 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 						              , (int)sbbs->telnet_cmdlen - 6, sbbs->telnet_cmd + 4);
 						lprintf(LOG_DEBUG, "Node %d %s telnet terminal type: %s"
 						        , sbbs->cfg.node_num
-						        , sbbs->telnet_mode & TELNET_MODE_GATE ? "passed-through" : "received"
+						        , sbbs->telnet_passthru ? "passed-through" : "received"
 						        , sbbs->telnet_terminal);
 
 					} else if (option == TELNET_TERM_SPEED
@@ -1629,7 +1629,7 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 						safe_snprintf(speed, sizeof(speed), "%.*s", (int)sbbs->telnet_cmdlen - 6, sbbs->telnet_cmd + 4);
 						lprintf(LOG_DEBUG, "Node %d %s telnet terminal speed: %s"
 						        , sbbs->cfg.node_num
-						        , sbbs->telnet_mode & TELNET_MODE_GATE ? "passed-through" : "received"
+						        , sbbs->telnet_passthru ? "passed-through" : "received"
 						        , speed);
 						sbbs->telnet_speed = atoi(speed);
 					} else if (option == TELNET_NEW_ENVIRON && sbbs->telnet_cmdlen >= 6
@@ -1639,9 +1639,9 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 						char        esc[sizeof(sbbs->telnet_cmd) * 4 + 1];
 						lprintf(LOG_DEBUG, "Node %d %s telnet user name: '%s'"
 						        , sbbs->cfg.node_num
-						        , sbbs->telnet_mode & TELNET_MODE_GATE ? "passed-through" : "received"
+						        , sbbs->telnet_passthru ? "passed-through" : "received"
 						        , c_escape_str(user.c_str(), esc, sizeof esc, /* ctrl_only: */ true));
-						if (!(sbbs->telnet_mode & TELNET_MODE_GATE)) {
+						if (!sbbs->telnet_passthru) {
 							// Not one that couldn't have been typed at the login prompt
 							if (user.size() >= sizeof(sbbs->telnet_user) || str_has_ctrl(user.c_str()))
 								user.clear();
@@ -1654,7 +1654,7 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 						              , "%.*s", (int)sbbs->telnet_cmdlen - 5, sbbs->telnet_cmd + 3);
 						lprintf(LOG_DEBUG, "Node %d %s telnet location: %s"
 						        , sbbs->cfg.node_num
-						        , sbbs->telnet_mode & TELNET_MODE_GATE ? "passed-through" : "received"
+						        , sbbs->telnet_passthru ? "passed-through" : "received"
 						        , sbbs->telnet_location);
 					} else if (option == TELNET_TERM_LOCATION_NUMBER && sbbs->telnet_cmd[3] == 0) {
 						SAFEPRINTF4(sbbs->telnet_location, "%u.%u.%u.%u"
@@ -1665,21 +1665,21 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 						            );
 						lprintf(LOG_DEBUG, "Node %d %s telnet location number (IP address): %s"
 						        , sbbs->cfg.node_num
-						        , sbbs->telnet_mode & TELNET_MODE_GATE ? "passed-through" : "received"
+						        , sbbs->telnet_passthru ? "passed-through" : "received"
 						        , sbbs->telnet_location);
 					} else if (option == TELNET_NEGOTIATE_WINDOW_SIZE) {
 						int cols = (sbbs->telnet_cmd[3] << 8) | sbbs->telnet_cmd[4];
 						int rows = (sbbs->telnet_cmd[5] << 8) | sbbs->telnet_cmd[6];
 						lprintf(LOG_DEBUG, "Node %d %s telnet window size: %dx%d"
 						        , sbbs->cfg.node_num
-						        , sbbs->telnet_mode & TELNET_MODE_GATE ? "passed-through" : "received"
+						        , sbbs->telnet_passthru ? "passed-through" : "received"
 						        , cols
 						        , rows);
 						sbbs->telnet_cols = cols;
 						sbbs->telnet_rows = rows;
 					} else if (option == TELNET_STATUS && sbbs->telnet_cmd[3] == TELNET_STATUS_SEND) {
 						// Passed through, the request is for the remote system to answer
-						if (!(sbbs->telnet_mode & TELNET_MODE_GATE)) {
+						if (!sbbs->telnet_passthru) {
 							if (sbbs->telnet_local_option[TELNET_STATUS] == TELNET_DO
 							    && !sbbs->telnet_local_pending[TELNET_STATUS].ack)
 								send_telnet_status(sbbs);
@@ -1692,13 +1692,13 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 						if (startup->options & BBS_OPT_DEBUG_TELNET)
 							lprintf(LOG_DEBUG, "Node %d %s telnet status: %s"
 							        , sbbs->cfg.node_num
-							        , sbbs->telnet_mode & TELNET_MODE_GATE ? "passed-through" : "received"
+							        , sbbs->telnet_passthru ? "passed-through" : "received"
 							        , telnet_status_desc(sbbs->telnet_cmd + 4
 							                             , sbbs->telnet_cmd + sbbs->telnet_cmdlen - 2).c_str());
 					} else if (startup->options & BBS_OPT_DEBUG_TELNET)
 						lprintf(LOG_DEBUG, "Node %d %s unsupported telnet sub-negotiation cmd: %s, 0x%02X"
 						        , sbbs->cfg.node_num
-						        , sbbs->telnet_mode & TELNET_MODE_GATE ? "passed-through" : "received"
+						        , sbbs->telnet_passthru ? "passed-through" : "received"
 						        , telnet_opt_desc(option)
 						        , sbbs->telnet_cmd[3]);
 					sbbs->telnet_cmdlen = 0;
@@ -1709,7 +1709,7 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 				if (startup->options & BBS_OPT_DEBUG_TELNET)
 					lprintf(LOG_DEBUG, "Node %d %s telnet cmd: %s"
 					        , sbbs->cfg.node_num
-					        , sbbs->telnet_mode & TELNET_MODE_GATE ? "passed-through" : "received"
+					        , sbbs->telnet_passthru ? "passed-through" : "received"
 					        , telnet_cmd_desc(option));
 				sbbs->telnet_cmdlen = 0;
 			}
@@ -1718,11 +1718,11 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 				if (startup->options & BBS_OPT_DEBUG_TELNET)
 					lprintf(LOG_DEBUG, "Node %d %s telnet cmd: %s %s"
 					        , sbbs->cfg.node_num
-					        , sbbs->telnet_mode & TELNET_MODE_GATE ? "passed-through" : "received"
+					        , sbbs->telnet_passthru ? "passed-through" : "received"
 					        , telnet_cmd_desc(command)
 					        , telnet_opt_desc(option));
 
-				if (!(sbbs->telnet_mode & TELNET_MODE_GATE)) {
+				if (!sbbs->telnet_passthru) {
 					std::unique_lock<std::mutex> lock(sbbs->telnet_opt_mutex);
 					bool answered = sbbs->telnet_opt_answered(command, option);
 					if (command == TELNET_DO || command == TELNET_DONT) {    /* local options */
@@ -1815,7 +1815,7 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 				}
 				sbbs->telnet_cmdlen = 0;
 			}
-			if (sbbs->telnet_mode & TELNET_MODE_GATE)  // Pass-through commands
+			if (sbbs->telnet_passthru)  // Pass-through commands
 				outbuf[outlen++] = inbuf[i];
 		} else
 			outbuf[outlen++] = inbuf[i];
@@ -2158,7 +2158,7 @@ void input_thread(void *arg)
 		/* First level Ctrl-C checking */
 		if (!(sbbs->cfg.ctrlkey_passthru & (1 << CTRL_C))
 		    && sbbs->rio_abortable
-		    && !(sbbs->telnet_mode & TELNET_MODE_GATE)
+		    && !sbbs->telnet_passthru
 		    && !(sbbs->sys_status & SS_FILEXFER)
 		    && memchr(wrbuf, CTRL_C, wr)) {
 			if (RingBufFull(&sbbs->inbuf))

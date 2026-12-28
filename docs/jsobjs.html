@@ -1196,7 +1196,7 @@
 <tr><td><tt>host_name</tt></td><td>string</td><td>v3.10</td><td>Client's host name (up to 64 characters)</td></tr>
 <tr><td><tt>port</tt></td><td>number</td><td>v3.10</td><td>Client's TCP or UDP port number</td></tr>
 <tr><td><tt>connect_time</tt></td><td>number</td><td>v3.10</td><td>Date/time of initial connection (in time_t format)</td></tr>
-<tr><td><tt>protocol</tt></td><td>string</td><td>v3.10</td><td>Protocol/service name (e.g. 'Telnet', 'FTP', etc.)</td></tr>
+<tr><td><tt>protocol</tt></td><td>string</td><td>v3.10</td><td>Protocol/service name: 'Telnet', 'RLogin', 'SSH' or 'Raw' in a terminal session, or the name of another service (e.g. 'FTP')</td></tr>
 <tr><td><tt>user_name</tt></td><td>string</td><td>v3.10</td><td>User's name/alias</td></tr>
 <tr><td><tt>user_number</tt></td><td>number</td><td>v3.17c</td><td>User's number (non-zero if logged in)</td></tr>
 <tr><td><tt>socket</tt></td><td>object</td><td>v3.10</td><td>Instance of <a href="#Socket">Socket class</a> representing client's TCP/IP connection</td></tr>
@@ -1248,7 +1248,8 @@
 <tr><td><tt>curlib</tt></td><td>number</td><td class="ro"></td><td>v3.10</td><td>Current file library</td></tr>
 <tr><td><tt>curdir</tt></td><td>number</td><td class="ro"></td><td>v3.10</td><td>Current file directory</td></tr>
 <tr><td><tt>curdir_code</tt></td><td>string</td><td class="ro"></td><td>v3.14</td><td>Current file directory internal code</td></tr>
-<tr><td><tt>connection</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.10</td><td>Remote connection type</td></tr>
+<tr><td><tt>connection</tt></td><td>string</td><td class="ro">&bull;</td><td>v3.10</td><td>Remote connection type: 'Telnet', 'RLogin', 'SSH', 'Raw' or, for a dial-up caller (via SEXPOTS), the data rate (e.g. '9600'); see <tt>client.protocol</tt> for the protocol alone</td></tr>
+<tr><td><tt>gateway</tt></td><td>number</td><td class="ro">&bull;</td><td>v3.22</td><td>Type of system the user is currently connected to with <tt>telnet_gate()</tt> or <tt>rlogin_gate()</tt> (see <tt>GATEWAY_*</tt> in <tt>sbbsdefs.js</tt> for valid values)</td></tr>
 <tr><td><tt>rlogin_name</tt></td><td>string</td><td class="ro"></td><td>v3.10</td><td>Login name given during RLogin negotiation</td></tr>
 <tr><td><tt>rlogin_password</tt></td><td>string</td><td class="ro"></td><td>v3.15</td><td>Password specified during RLogin negotiation</td></tr>
 <tr><td><tt>rlogin_terminal</tt></td><td>string</td><td class="ro"></td><td>v3.16</td><td>Terminal specified during RLogin negotiation</td></tr>

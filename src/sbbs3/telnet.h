@@ -122,7 +122,7 @@ enum {
 #define TELNET_ENVIRON_ESC      2
 #define TELNET_ENVIRON_USERVAR  3
 
-/* bits for telnet_mode */
+/* bits for sbbs_t::telnet_mode() */
 
 #define TELNET_MODE_GATE    (1 << 2)  /* Pass-through telnet commands/responses */
 #define TELNET_MODE_OFF     (1 << 3)  /* This is not a Telnet connection */

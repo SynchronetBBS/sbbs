@@ -86,6 +86,7 @@ enum {
 	, BBS_PROP_CURDIR_CODE
 
 	, BBS_PROP_CONNECTION        /* READ ONLY */
+	, BBS_PROP_GATEWAY           /* READ ONLY */
 	, BBS_PROP_RLOGIN_NAME
 	, BBS_PROP_RLOGIN_PASS
 	, BBS_PROP_RLOGIN_TERM
@@ -193,7 +194,7 @@ static JSBool js_bbs_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 
 	switch (tiny) {
 		case BBS_PROP_SYS_STATUS:
-			val = sbbs->sys_status;
+			val = (sbbs->sys_status & ~SS_TRANSPORT) | sbbs->transport_status();
 			break;
 		case BBS_PROP_STARTUP_OPT:
 			val = sbbs->startup->options;
@@ -339,6 +340,9 @@ static JSBool js_bbs_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 				p = nulstr;
 			break;
 
+		case BBS_PROP_GATEWAY:
+			val = static_cast<int>(sbbs->gateway.load());
+			break;
 		case BBS_PROP_CONNECTION:
 			p = sbbs->connection;
 			break;
@@ -722,7 +726,7 @@ static JSBool js_bbs_set(JSContext *cx, JSObject *obj, jsid id, JSBool strict, j
 
 	switch (tiny) {
 		case BBS_PROP_SYS_STATUS:
-			sbbs->sys_status = val;
+			sbbs->sys_status = (val & ~SS_TRANSPORT) | sbbs->transport_status();
 			break;
 		case BBS_PROP_STARTUP_OPT:
 			sbbs->startup->options = val;
@@ -994,7 +998,9 @@ static jsSyncPropertySpec js_bbs_properties[] = {
 	{   "curdir_code", BBS_PROP_CURDIR_CODE, JSPROP_ENUMERATE, 314
 		, JSDOCSTR("Current file directory internal code") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "connection", BBS_PROP_CONNECTION, PROP_READONLY, 310
-		, JSDOCSTR("Remote connection type") JSDOCTYPE(JSDOC_TYPE_STRING)},
+		, JSDOCSTR("Remote connection type: 'Telnet', 'RLogin', 'SSH', 'Raw' or, for a dial-up caller (via SEXPOTS), the data rate (e.g. '9600'); see `client.protocol` for the protocol alone") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "gateway", BBS_PROP_GATEWAY, PROP_READONLY, 322
+		, JSDOCSTR("Type of system the user is currently connected to with `telnet_gate()` or `rlogin_gate()` (see `GATEWAY_*` in `sbbsdefs.js` for valid values)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "rlogin_name", BBS_PROP_RLOGIN_NAME, JSPROP_ENUMERATE, 310
 		, JSDOCSTR("Login name given during RLogin negotiation") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "rlogin_password", BBS_PROP_RLOGIN_PASS, JSPROP_ENUMERATE, 315

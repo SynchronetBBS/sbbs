@@ -311,6 +311,8 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 		return false;
 	}
 
+	gateway = (mode & TG_RLOGIN) ? term_gateway::rlogin : ((mode & TG_RAW) ? term_gateway::raw : term_gateway::telnet);
+
 	if (!(mode & TG_CTRLKEYS))
 		console |= CON_RAW_IN;
 
@@ -349,7 +351,7 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 	bool remote_was_binary_tx = (telnet_remote_option[TELNET_BINARY_TX] == TELNET_WILL);
 	request_telnet_opt(TELNET_DONT, TELNET_BINARY_TX, 3000);
 	if (telnet_active() && (mode & TG_PASSTHRU))
-		telnet_mode |= TELNET_MODE_GATE; // Pass-through telnet commands
+		telnet_passthru = true;
 
 	if (send_strings != NULL) {
 		for (i = 0; send_strings[i] != NULL; ++i) {
@@ -559,7 +561,8 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 			RingBufWrite(&outbuf, p, rd);
 	}
 	console &= ~CON_RAW_IN;
-	telnet_mode &= ~TELNET_MODE_GATE;
+	telnet_passthru = false;
+	gateway = term_gateway::none;
 	term->marquees.clear();     // the remote system drew on the screen without the BBS knowing where
 	term->row_known = false;
 

@@ -58,6 +58,9 @@ extern "C" {
 // How a Terminal Server client is connected
 enum class term_transport { telnet, rlogin, ssh, raw };
 
+// What telnet_gate() has connected the user to: GATEWAY_* in sbbsdefs.js, so don't renumber
+enum class term_gateway { none = 0, telnet = 1, rlogin = 2, raw = 3 };
+
 struct term_transport_info {
 	const char* name;               // for client.protocol, bbs.connection and the user record: don't change
 	ushort      node_connection;    // NODE_CONNECTION_*
@@ -219,7 +222,9 @@ public:
 	uint	telnet_cmdlen = 0;
 	uint	telnet_cmd_overflow = 0;	/* Bytes discarded of a sub-negotiation too long for telnet_cmd */
 	uint	telnet_cmds_received = 0;
-	std::atomic<uint> telnet_mode{0};
+	std::atomic<term_gateway> gateway{term_gateway::none};
+	std::atomic<bool> telnet_passthru{false};	/* The user's Telnet commands are for the remote system (TG_PASSTHRU) */
+	uint	telnet_mode(void);	/* TELNET_MODE_*, for scripts */
 	/* 	input_thread() writes to these variables: */
 	uchar	telnet_last_rxch = 0;
 	char	telnet_location[128]{};
@@ -329,6 +334,7 @@ public:
 	bool	auto_login(void) { return rlogin_auto_login || transport == term_transport::ssh; }	/* User name came with the connection */
 	std::atomic<bool> sftp_session{false};	/* Only SFTP is left of (or was requested for) an SSH session */
 	void	set_transport(term_transport);
+	int	transport_status(void);	/* The SS_* flags that scripts can't change */
 	void	set_sftp_session(bool sftp_logon);
 	void	set_dialup_rate(uint rate);
 	ushort	node_connection_type(void) { return sftp_session ? NODE_CONNECTION_SFTP : node_connection; }

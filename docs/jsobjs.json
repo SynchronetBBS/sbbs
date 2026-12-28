@@ -5674,7 +5674,7 @@
      "enumerable": true,
      "doc_only": false,
      "ver": 31000,
-     "desc": "Protocol/service name (e.g. 'Telnet', 'FTP', etc.)",
+     "desc": "Protocol/service name: 'Telnet', 'RLogin', 'SSH' or 'Raw' in a terminal session, or the name of another service (e.g. 'FTP')",
      "type": "string"
     },
     {
@@ -6120,8 +6120,17 @@
      "enumerable": true,
      "doc_only": false,
      "ver": 31000,
-     "desc": "Remote connection type",
+     "desc": "Remote connection type: 'Telnet', 'RLogin', 'SSH', 'Raw' or, for a dial-up caller (via SEXPOTS), the data rate (e.g. '9600'); see `client.protocol` for the protocol alone",
      "type": "string"
+    },
+    {
+     "name": "gateway",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": false,
+     "ver": 32200,
+     "desc": "Type of system the user is currently connected to with `telnet_gate()` or `rlogin_gate()` (see `GATEWAY_*` in `sbbsdefs.js` for valid values)",
+     "type": "number"
     },
     {
      "name": "rlogin_name",
