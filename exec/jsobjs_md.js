@@ -204,7 +204,7 @@ function md_main(args)
 		return 1;
 	}
 	out = new File(args[1]);
-	if (!out.open("w")) {
+	if (!out.open("wb")) {
 		print("jsobjs_md: cannot create " + args[1]);
 		return 1;
 	}

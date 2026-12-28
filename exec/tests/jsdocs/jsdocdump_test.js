@@ -49,12 +49,16 @@ function find(list, name)
 function main(tool)
 {
 	var r, doc, g, m, i, c, tmp, rc;
+	var windows = /^Win/.test(system.platform);
+	var q = windows ? '"' : "'";
+	var cd;
 
 	// Compact output, run with no SBBSCTRL and an empty scratch cwd: the tool
 	// needs no config, session or JS runtime.
 	tmp = system.temp_dir + "jsdocdump_test_" + time() + "/";
 	mkdir(tmp);
-	r = run("cd '" + tmp + "' && env -u SBBSCTRL '" + tool + "' -i 0");
+	cd = "cd " + (windows ? "/d " : "") + q + tmp + q + " && " + (windows ? 'set "SBBSCTRL=" & ' : "unset SBBSCTRL && ");
+	r = run(cd + q + tool + q + " -i 0");
 	check(r.ok, "tool runs");
 	try {
 		doc = JSON.parse(r.out);
@@ -368,15 +372,15 @@ function main(tool)
 	}
 
 	// -o writes the same JSON to a file; an unwritable path fails
-	r = run("'" + tool + "' -i 0 -o '" + tmp + "out.json'; echo rc=$?");
+	r = run(cd + q + tool + q + " -i 0 -o " + q + tmp + "out.json" + q + " && echo rc=0 || echo rc=1");
 	check(/rc=0\s*$/.test(r.out), "-o to a writable path exits 0");
 	var f = new File(tmp + "out.json");
 	check(f.open("r"), "-o file exists");
 	var txt = f.exists ? f.read() : "";
 	f.close();
 	check(txt.length > 0 && JSON.stringify(JSON.parse(txt)) === JSON.stringify(doc), "-o file holds the same JSON");
-	r = run("'" + tool + "' -o /nonexistent-dir/x.json 2>&1; echo rc=$?");
-	check(!/rc=0\s*$/.test(r.out), "-o to an unwritable path exits nonzero");
+	r = run(cd + q + tool + q + " -o /nonexistent-dir/x.json 2>&1 && echo rc=0 || echo rc=1");
+	check(/rc=1\s*$/.test(r.out), "-o to an unwritable path exits nonzero");
 
 	file_remove(tmp + "out.json");
 	rmdir(tmp);

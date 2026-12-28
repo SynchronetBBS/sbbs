@@ -124,9 +124,16 @@ void js_register_cryptkeyset_docs(jsdoc_registry_t*);
 /* The server libraries each register the objects their code builds at run time
  * (no FTP server: it defines none).  Exported from libwebsrvr, libmailsrvr and
  * libservices; jsdocdump links all three. */
-DLLEXPORT void websrvr_docs_register(jsdoc_registry_t*);
-DLLEXPORT void mailsrvr_docs_register(jsdoc_registry_t*);
-DLLEXPORT void services_docs_register(jsdoc_registry_t*);
+#if !defined(_WIN32)
+	#define JSDOC_SERVER_API
+#elif defined(WEBSRVR_EXPORTS) || defined(MAILSRVR_EXPORTS) || defined(SERVICES_EXPORTS)
+	#define JSDOC_SERVER_API __declspec(dllexport)
+#else
+	#define JSDOC_SERVER_API __declspec(dllimport)
+#endif
+JSDOC_SERVER_API void websrvr_docs_register(jsdoc_registry_t*);
+JSDOC_SERVER_API void mailsrvr_docs_register(jsdoc_registry_t*);
+JSDOC_SERVER_API void services_docs_register(jsdoc_registry_t*);
 
 /* False if any registration was refused; *dupname (if not NULL) is set to the
  * first refused name.  Call after js_docs_registry(). */
@@ -139,7 +146,10 @@ DLLEXPORT const jsdoc_object_t* js_docs_registry(size_t* count);
  * "array", "undefined", "alias"; "unknown" for anything else. */
 DLLEXPORT const char* jsdoc_type_name(int jstype);
 
-/* A parsed method usage: "form or form", each form a list of arguments.
+/* In jsdocsig.cpp, which each program that uses it compiles in: C++ library
+ * types can't cross a DLL boundary when the modules have separate heaps.
+ *
+ * A parsed method usage: "form or form", each form a list of arguments.
  *   arg  := "[" body "]" | body        body := [type " "] name ["=" default] ["..."]
  * "[,x]", "[x,]" and "x, [y]" all mark x optional; nested brackets flatten. */
 struct jsdocsig_arg_t {

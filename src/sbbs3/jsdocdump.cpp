@@ -12,7 +12,7 @@
 #include "jsdocreg.h"
 #include "jsonw.h"
 #include "sbbsdefs.h"
-#include "ver.h"
+#include "build_info.h"
 
 #ifndef BUILD_JSDOCS
 #error jsdocdump requires BUILD_JSDOCS
@@ -269,7 +269,7 @@ int main(int argc, char** argv)
 	if (check_usages(objs, count) > 0)
 		return fail("method usages do not parse", NULL, NULL, NULL);
 
-	if (outname != NULL && (fp = fopen(outname, "w")) == NULL)
+	if (outname != NULL && (fp = fopen(outname, "wb")) == NULL)
 		return fail("cannot open output file", NULL, NULL, outname);
 
 	if ((w = jsonw_open_file(fp, indent)) == NULL)
@@ -282,9 +282,9 @@ int main(int argc, char** argv)
 	ok = ok && jsonw_key(w, "markup") && jsonw_string(w, "markdown");
 	ok = ok && jsonw_key(w, "generator") && jsonw_string(w, "jsdocdump");
 	ok = ok && jsonw_key(w, "sbbs_version") && jsonw_string(w, ver);
-	ok = ok && jsonw_key(w, "git_branch") && jsonw_string(w, git_branch);
-	ok = ok && jsonw_key(w, "git_hash") && jsonw_string(w, git_hash);
-	ok = ok && jsonw_key(w, "git_date") && jsonw_string(w, git_date);
+	ok = ok && jsonw_key(w, "git_branch") && jsonw_string(w, sbbs_git_branch);
+	ok = ok && jsonw_key(w, "git_hash") && jsonw_string(w, sbbs_git_hash);
+	ok = ok && jsonw_key(w, "git_date") && jsonw_string(w, sbbs_git_date);
 	ok = ok && jsonw_key(w, "libraries") && jsonw_begin_array(w);
 	for (size_t k = 0; ok && k < nlibs; k++) {
 		ok = ok && jsonw_begin_object(w);
@@ -308,7 +308,7 @@ int main(int argc, char** argv)
 
 			fclose(fp);
 			/* discard the partial file, but never a device or other special file */
-			if (stat(outname, &st) == 0 && S_ISREG(st.st_mode))
+			if (stat(outname, &st) == 0 && (st.st_mode & S_IFMT) == S_IFREG)
 				remove(outname);
 		}
 		return rc;
