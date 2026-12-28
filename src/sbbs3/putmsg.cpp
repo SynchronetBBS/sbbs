@@ -1520,8 +1520,11 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 			 * Strip "dangerous" sequences
 			 * Reset line counter on sequences that may change the row
 			 * (The last is done that way for backward compatibility)
+			 *
+			 * Done for non-ANSI terminals too: the client may interpret ANSI anyway
+			 * (e.g. auto-detection failed), but to a PETSCII one, ESC is something else
 			 */
-			if (term->supports(ANSI)) {
+			if (term->charset() != CHARSET_PETSCII) {
 				if (ansiParser.current_state() == ansiState_esc && ansiParser.ansi_was_string && str[l] != '\\') {
 					// The ESC didn't end the string (ST): a terminal starts another sequence with it, so
 					// strip the unterminated string and parse (and maybe strip) that sequence by itself
@@ -1575,7 +1578,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 						else if ((mode & P_NOAPC) && ansiParser.ansi_sequence.substr(0, 2) == "\x1b_")
 							lprintf(LOG_DEBUG, "Stripping APC sequence from untrusted text");
 						else {
-							if ((!ansiParser.ansi_was_private) && ansiParser.ansi_ibs == "") {
+							if (term->supports(ANSI) && (!ansiParser.ansi_was_private) && ansiParser.ansi_ibs == "") {
 								if (strchr("AFkBEeHfJdu", ansiParser.ansi_final_byte) != nullptr)    /* ANSI anim */
 									reset_pause();
 							}
