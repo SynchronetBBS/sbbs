@@ -4215,7 +4215,7 @@ int sbbs_t::outcom(uchar ch)
 
 bool sbbs_t::outcom_all(const uchar* buf, size_t len)
 {
-	if (len < 1)
+	if (len < 1 || term_output_disabled)
 		return true;
 	for (int i = 0; online && i < outcom_max_attempts; i++) {
 		if (RingBufWriteAll(&outbuf, buf, len) == len)

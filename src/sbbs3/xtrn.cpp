@@ -147,6 +147,7 @@
 #endif  /* __unix__ */
 
 #define XTRN_IO_BUF_LEN 10000   /* 50% of IO_THREAD_BUF_SIZE */
+#define XTRN_DRAIN_MAX 0x20000   // More than a pty or pipe normally holds
 
 /*****************************************************************************/
 /* Interrupt routine to expand WWIV Ctrl-C# codes into ANSI escape sequences */
@@ -2039,8 +2040,17 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 			fds[1].events = POLLIN;
 		}
 		time_t lastnodechk = 0;
+		bool exited = false;
+		int status = 0;
+		size_t drained = 0; // read since the child exited
+		uint64_t last_drain = 0;
 		while (!terminated) {
-			if (xtrn_waitpid(pid, &i, WNOHANG) != 0)    /* child exited */
+			if (!exited && xtrn_waitpid(pid, &status, WNOHANG) != 0) {
+				exited = true;
+				last_drain = xp_timer64();
+			}
+			// A process that the child left running may still be writing
+			if (exited && (!online || !output_thread_running || drained >= XTRN_DRAIN_MAX))
 				break;
 
 			if (mode & EX_CHKTIME)
@@ -2052,7 +2062,7 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 			}
 
 			/* Input */
-			if (mode & EX_STDIN && RingBufFull(&inbuf)) {
+			if (mode & EX_STDIN && !exited && RingBufFull(&inbuf)) {
 				if ((wr = RingBufRead(&inbuf, buf, sizeof(buf))) != 0) {
 					if (write(in_pipe[1], buf, wr) != wr)
 						lprintf(LOG_ERR, "ERROR %d writing to pipe", errno);
@@ -2097,6 +2107,8 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 
 			data_waiting = fds[0].revents;
 			if (i == 0 && data_waiting == 0) {
+				if (exited)
+					break;
 				// only check node for interrupt flag every 3 seconds of no I/O
 				if (difftime(time(NULL), lastnodechk) >= 3) {
 					if (getnodedat(cfg.node_num, &thisnode)) {
@@ -2114,6 +2126,11 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 				lprintf("Node %d !output buffer full (%u bytes)"
 				        , cfg.node_num, RingBufFull(&outbuf));
 #endif
+				if (exited && xp_timer64() - last_drain >= (uint64_t)outcom_max_attempts * OUTCOM_RETRY_DELAY) {
+					lprintf(LOG_NOTICE, "%s: timeout sending the last output (%d bytes in transmit buffer)"
+					        , fname, RingBufFull(&outbuf));
+					break;
+				}
 				YIELD();
 				continue;
 			}
@@ -2132,8 +2149,11 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 				fcntl(out_pipe[0], F_SETFL, flags | O_NONBLOCK);
 				rd = read(out_pipe[0], bp, rd);
 				fcntl(out_pipe[0], F_SETFL, flags);
-				if (rd < 1 && i == 0)
+				if (rd < 1 && i == 0) {
+					if (exited)
+						break;
 					continue;
+				}
 				if (rd < 0)
 					rd = 0;
 			}
@@ -2141,6 +2161,10 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 				rd = 0;
 
 			rd += i;
+			if (exited) {
+				drained += rd;
+				last_drain = xp_timer64();
+			}
 
 			if (mode & EX_BIN) {
 				if (!telnet_active()) {
@@ -2174,6 +2198,8 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 				xtrn_out((char*)bp, output_len);
 
 		}
+		if (exited)
+			i = status;
 
 		if (xtrn_waitpid(pid, &i, WNOHANG) == 0)  {     // Child still running?
 			kill(pid, SIGHUP);                  // Tell child user has hung up
