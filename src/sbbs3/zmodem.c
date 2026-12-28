@@ -1752,6 +1752,7 @@ int zmodem_send_from(zmodem_t* zm, FILE* fp, uint64_t pos, uint64_t* sent)
 		return ZFERR;
 	}
 	zm->current_file_pos = pos;
+	zm->current_window_size = 0;    /* The receiver discards data sent before a ZRPOS */
 
 	/*
 	 * send the data in the file
@@ -1785,6 +1786,9 @@ int zmodem_send_from(zmodem_t* zm, FILE* fp, uint64_t pos, uint64_t* sent)
 						lprintf(zm, LOG_DEBUG, "%" PRId64 " New window size: %" PRId64 " (%u seconds of data)"
 						        , zm->current_file_pos, zm->max_window_size, zm->target_window_size);
 					}
+					/* Resume sending: there may be no more ZACKs to wait for */
+					if (zm->current_window_size < zm->max_window_size)
+						backchannel_wait = 0;
 					continue;
 				}
 				else if (rx_type >= 0) {
@@ -1804,7 +1808,7 @@ int zmodem_send_from(zmodem_t* zm, FILE* fp, uint64_t pos, uint64_t* sent)
 		 */
 		pos = zm->current_file_pos;
 		if (zm->max_window_size && zm->current_window_size >= zm->max_window_size) {
-			lprintf(zm, LOG_WARNING, "%" PRId64 " Transmit-Window management: %" PRId64 " >= %" PRId64
+			lprintf(zm, LOG_DEBUG, "%" PRId64 " Transmit-Window management: %" PRId64 " >= %" PRId64
 			        , zm->current_file_pos, zm->current_window_size, zm->max_window_size);
 			backchannel_wait = 1;
 			continue;
@@ -1892,7 +1896,13 @@ int zmodem_send_from(zmodem_t* zm, FILE* fp, uint64_t pos, uint64_t* sent)
 		if (len < zm->block_size) {
 			lprintf(zm, LOG_DEBUG, "%" PRId64 " End of file (or read error) reached", zm->current_file_pos);
 			zmodem_send_zeof(zm);
-			return zmodem_recv_header(zm);  /* If this is ZRINIT, Success */
+			int response;
+			/* ZACKs of the last window can still arrive here: they're not the response to our ZEOF */
+			while ((response = zmodem_recv_header(zm)) == ZACK) {
+				if (!zmodem_handle_zack(zm, zm->ack_file_pos, (uint32_t)zm->current_file_pos))
+					break;
+			}
+			return response;  /* If this is ZRINIT, Success */
 		}
 		backchannel_wait = 0;
 
