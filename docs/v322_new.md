@@ -1808,6 +1808,10 @@
 - New: **SynChess** — graphical chess game with JXL piece
   artwork
 - New: **ZZT** — game port for Synchronet (`xtrn/zzt`)
+- **UTOPIA** (`xtrn/utopia`) plays background music, on terminals that can
+  play audio files. The Windows packages do not include it: installing the
+  game downloads it. If the game was already installed, run
+  `jsexec ../xtrn/utopia/get-music.js`
 - New: **SyncDOOM** — multiplayer DOOM as a door
   (`xtrn/syncdoom`), rendered over the terminal: JXL graphics
   (SyncTERM 1.4+), sixel (xterm, foot, WezTerm, Windows

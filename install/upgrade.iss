@@ -94,10 +94,11 @@ Source: "s:\sbbs\exec\svdmansi.com";                          DestDir: "{app}\ex
 Source: "s:\sbbs\exec\dosxtrn.exe";                           DestDir: "{app}\exec";  Flags: ignoreversion
 Source: "ctrl\text.dat";                                      DestDir: "{app}\ctrl";  Flags: ignoreversion
 ; Files git tracks (see gitfiles.isi), so local files never ship
-#expr GitFiles('exec ":(exclude)exec/baja.js" ":(exclude)exec/menu.js" ":(exclude)exec/sbbsedit.js" ":(exclude)exec/testbuild.js" ":(exclude)exec/load/menulib.js"', "")
+#expr GitFiles('exec ":(exclude)exec/baja.js" ":(exclude)exec/menu.js" ":(exclude)exec/sbbsedit.js" ":(exclude)exec/testbuild.js" ":(exclude)exec/load/menulib.js" ":(exclude)exec/tests"', "")
 #expr GitFiles('text ":(exclude,glob)text/**/random*.msg"', "")
-#expr GitFiles('xtrn ":(exclude)xtrn/smm"', "; Tasks: upgrade_xtrn")
-#expr GitFiles('docs', "")
+; Downloaded at install: UTOPIA's music (by get-music.js)
+#expr GitFiles('xtrn ":(exclude)xtrn/smm" ":(exclude,glob)xtrn/utopia/*.ogg" ":(exclude)xtrn/lord2/sources"', "; Tasks: upgrade_xtrn")
+#expr GitFiles('docs ":(exclude)docs/superpowers"', "")
 ; Agent skills, used by Claude Code when run in the install directory
 #expr GitFiles('.claude/skills', "")
 #expr GitFiles('webv4', "; Tasks: upgrade_webv4")
