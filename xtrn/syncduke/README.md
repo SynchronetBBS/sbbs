@@ -122,6 +122,13 @@ every key is optional.
   `enter_sound` plays a one-shot sound on lobby entry for SyncTERM callers,
   from a file or a wildcard you supply — **nothing ships**, so point it at
   sounds you extracted from your own GRP rather than redistributing any.
+  `music` loops in the background of the menus (not during the game). Leave it
+  unset for Duke's title theme, taken from the tracks the door has already
+  rendered from your GRP (`data/syncduke/audio`), or any track there if that one
+  hasn't been rendered. The door renders a track only for a caller whose
+  SyncTERM has no MIDI support, so on a new install the lobby can be silent for
+  a while. Or name a file or wildcard of your own, or `none`. `music_volume`
+  sets its level.
 - **`[net]`** — co-op networking, read by the **lobby**, not the direct
   single-player entry. See [Multiplayer](#multiplayer).
 - **`[dukematch]`** — deathmatch rules the lobby applies when a player picks

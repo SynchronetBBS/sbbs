@@ -20,6 +20,8 @@ var cfg = sd_load_config();
 // Lightbar over the @BAR regions of lobby.msg (art without them: plain hot-keys)
 var sd_bar = new (load({}, "menubar.js").MenuBar)();
 
+var sd_music = gl.lobby_music(SD_DIR, cfg, sd_auto_music);
+
 // ---------------------------------------------------------------------------
 // Launch
 // ---------------------------------------------------------------------------
@@ -41,6 +43,7 @@ function sd_display_flags() {
 // Blocks until the door exits.
 function sd_play(cmd, map) {
 	bbs.logline("X-", "Playing Duke Nukem 3D: " + (map ? map.key : "stock content"));
+	sd_music.stop();
 	bbs.exec(bbs.cmdstr(cmd), EX_NATIVE | EX_BIN | sd_display_flags(), SD_DIR);
 	// The door writes frames straight to the socket, bypassing Synchronet's console
 	// line counter, leaving it stale -- the next screen would fire an errant
@@ -470,6 +473,7 @@ function sd_main() {
 		if (live) {
 			// The art's bottom rows host the live panel; the loop draws art + polls.
 			sd_draw_art();
+			sd_music.play();
 			k = sd_lobby_wait();
 		} else {
 			console.clear();
@@ -478,6 +482,7 @@ function sd_main() {
 			// don't draw over it, but keep Ctrl-P with the BBS for node paging.
 			console.printfile(SD_DIR + "lobby.msg", P_NOPAUSE);
 			sd_bar.refresh();
+			sd_music.play();
 			var oldctrl = console.ctrlkey_passthru;
 			console.ctrlkey_passthru = -1;
 			console.ctrlkey_passthru = "-P";
@@ -501,4 +506,8 @@ function sd_main() {
 	}
 }
 
-sd_main();
+try {
+	sd_main();
+} finally {
+	sd_music.done();
+}

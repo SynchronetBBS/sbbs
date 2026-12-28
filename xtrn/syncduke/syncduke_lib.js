@@ -124,6 +124,17 @@ function sd_load_config() {
 	return cfg;
 }
 
+// Default lobby music: a track the door has already rendered from the GRP (it keeps
+// them in data/syncduke/audio as <name>_<hash>_v<n>.ogg) -- the title theme, or
+// failing that, any track. Undefined until the door has rendered one.
+function sd_auto_music() {
+	var dir = system.data_dir + "syncduke/audio";
+	var tracks = gl.matching_files(dir, /^grabbag_.*\.ogg$/i);
+	if (!tracks.length)
+		tracks = gl.matching_files(dir, /\.ogg$/i);
+	return tracks[random(tracks.length)];
+}
+
 // The level descriptor for a 1-based number, or the first level (E1L1) as default.
 function sd_find_level(num) {
 	var i;

@@ -55,6 +55,14 @@ random each entry. It plays only on a SyncTERM that can decode audio files (sile
 otherwise), through the shared `cterm_lib.js` audio helpers. Nothing ships — don't
 redistribute copyrighted sound.
 
+The lobby also loops background music while the player is in its menus. By default
+that is the first level's music from the default WAD set, taken from the tracks the
+door has already rendered (`data/syncdoom/audio`), or any track there if that one
+hasn't been rendered. The door renders a track only for a caller whose SyncTERM has
+no MIDI support, so on a new install the lobby can be silent for a while. Set
+`[lobby] music` to a file or wildcard of your own, or to `none`; `music_volume` sets
+the level.
+
 ---
 
 ## How the door reaches the player

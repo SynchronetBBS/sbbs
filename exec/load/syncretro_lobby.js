@@ -158,6 +158,7 @@ var SYNCRETRO_LOBBY_TEXT = {
  * reads it rather than system.data_dir directly, so a test pointing it at
  * system.temp_dir never touches the live install's data/. */
 var syncretro_lobby_dir, syncretro_lobby_con, syncretro_lobby_rules, syncretro_lobby_bios, syncretro_lobby_binary, syncretro_lobby_stdio, syncretro_lobby_cfg;
+var syncretro_lobby_music;   /* game_lobby.js's lobby_music(), once the picker is up */
 var syncretro_lobby_data_dir;
 /* The whole merged ini (syncretro_lobby_ini()'s return), the console's
  * libretro core hash, and games.ini/games.local.ini's rows keyed by romset --
@@ -1031,6 +1032,9 @@ function syncretro_lobby_play(rom)
 	 * the door publishes from -title/-console above. */
 	bbs.logline("X-", "Playing " + (rom.label || rom.title) + " (" + label + ")");
 
+	if (syncretro_lobby_music)
+		syncretro_lobby_music.stop();
+
 	started = time();
 	/* EX_NODISPLAY: on Windows, spawn the native door with CREATE_NO_WINDOW so
 	 * no per-session console window pops up on the BBS machine (xtrn.cpp) -- the
@@ -1102,6 +1106,16 @@ function syncretro_lobby_number(roms)
  * unusual directory (`{dir: "/some/where/"}`). */
 function syncretro_lobby(spec)
 {
+	try {
+		syncretro_lobby_run(spec);
+	} finally {
+		if (syncretro_lobby_music)
+			syncretro_lobby_music.done();
+	}
+}
+
+function syncretro_lobby_run(spec)
+{
 	var roms, plays, board, cols, per_col, per_page, pages, page, key, i, filter;
 	var missing, drawn, regeom;
 	var bar, sel, moved, top, old, first, last;
@@ -1131,6 +1145,10 @@ function syncretro_lobby(spec)
 	 * terminal can decode audio files. After the guards above, so it never plays
 	 * into an error message. */
 	syncretro_lobby_gl.enter_sound(syncretro_lobby_dir, syncretro_lobby_cfg);
+
+	/* Background music, if the sysop configured any. There is no default track:
+	 * a console generates its music as the game runs. */
+	syncretro_lobby_music = syncretro_lobby_gl.lobby_music(syncretro_lobby_dir, syncretro_lobby_cfg);
 
 	filter = roms;
 	page   = 0;
@@ -1197,6 +1215,7 @@ function syncretro_lobby(spec)
 		regeom = 0;
 		top = drawn.hrows;
 
+		syncretro_lobby_music.play();
 		key = console.getkey(K_UPPER);
 		if (key === "Q")
 			return;

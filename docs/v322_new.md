@@ -1815,6 +1815,9 @@
   per client. Co-op and deathmatch across the BBS (same host or
   a shared-install LAN) via a JavaScript lobby that browses,
   creates, and joins games. Needs a DOOM or Freedoom IWAD
+- SyncDOOM and SyncDuke play the game's music in their lobbies, and
+  SyncRetro lobbies can play a file you supply: new `[lobby]` `music`
+  and `music_volume` keys in each door's `.ini` file
 - New: **SyncRetro** — legacy game consoles and arcade cabinets
   as a door, by hosting a libretro core (FreeIntv for
   Intellivision, FCEUmm for NES, MAME 2003-Plus for arcade) and

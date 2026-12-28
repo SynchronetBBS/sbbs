@@ -719,6 +719,100 @@ function enter_sound(door_dir, cfg) {
 	ct.play_sound("lobby_enter", data);
 }
 
+// ---------------------------------------------------------------------------
+// Lobby background music
+// ---------------------------------------------------------------------------
+
+// Default level: the doors' rendered tracks are peak-normalized, so play them
+// about as far down as the doors themselves do.
+var MUSIC_VOLUME = "-14dB";
+
+// The files in `dir` whose names match `re`, sorted. Matching is done here rather
+// than by directory() pattern, which is case-sensitive on *nix.
+function matching_files(dir, re) {
+	return directory(backslash(dir) + "*").filter(function (path) {
+		return re.test(file_getname(path));
+	}).sort();
+}
+
+// Background music for a lobby: looped while the player is in the menus, silent
+// while the game runs. Returns an object to be driven by the lobby:
+//   play() -- start the music if it isn't playing. Call it after drawing the menu,
+//             every time: an upload to a slow terminal then delays nothing the
+//             player is waiting to see, and the music resumes after a game.
+//   stop() -- call before running the game, which uses the same terminal channel.
+//   done() -- call upon leaving the lobby.
+//
+// The file is, in order of preference:
+//   * [lobby] music -- a path (relative to `door_dir`) or a wildcard from which one
+//     match is picked per visit; "none" for no music
+//   * the program's own [xtrn:<code>] music in modopts.ini
+//   * whatever `auto_file` (optional) returns: a path, or undefined
+// The volume is [lobby] music_volume, a percentage or a "-14dB" style string.
+function lobby_music(door_dir, cfg, auto_file) {
+	var opts = (cfg && cfg.lobby) || {};
+	var volume = opts.music_volume;
+	var file;              // undefined until chosen, "" if there is none
+	var active = false;    // started (or tried to) since the last stop()
+	var playing = false;
+
+	function choose() {
+		var spec = opts.music;
+		if (spec !== undefined && spec !== "") {
+			spec = String(spec);
+			if (/^(none|false)$/i.test(spec))
+				return "";
+			if (!/^([\/\\]|.:)/.test(spec))
+				spec = door_dir + spec;
+			var matches = directory(spec);
+			if (!matches.length) {
+				log(LOG_WARNING, "lobby music file not found: " + spec);
+				return "";
+			}
+			return matches[random(matches.length)];
+		}
+		var prog = user.curxtrn ? load({}, "modopts.js", "xtrn:" + user.curxtrn) : null;
+		if (prog && prog.music) {
+			if (volume === undefined)
+				volume = prog.music_volume === undefined ? 100 : prog.music_volume;
+			return prog.music;
+		}
+		return (auto_file && auto_file()) || "";
+	}
+
+	return {
+		play: function () {
+			if (active)
+				return;
+			active = true;
+			if (!console.audio_files || typeof console.play_music != "function")
+				return;
+			if (file === undefined)
+				file = choose();
+			if (!file)
+				return;
+			// play_music() alone won't upload a file over max_sound_file_size
+			console.cache_sound(file);
+			playing = console.play_music(file, volume === undefined ? MUSIC_VOLUME : volume);
+		},
+		stop: function () {
+			if (playing)
+				console.stop_music();
+			active = playing = false;
+		},
+		// Return to the external programs section's music, if it has any
+		done: function () {
+			if (playing && bbs.online) {
+				var sec = load({}, "modopts.js", "xtrn_sec") || {};
+				if (!sec.enter_music || bbs.node_action == NODE_LOGN
+				    || !console.play_music(sec.enter_music))
+					console.stop_music(sec.music_fade || 0);
+			}
+			active = playing = false;
+		}
+	};
+}
+
 // ---- create-lock: a short-lived mutex serializing the "create a game" setup
 // window so a second user who picks Multiplayer while someone is mid-create waits
 // and then joins, instead of spawning a duplicate game. Lives in the games dir

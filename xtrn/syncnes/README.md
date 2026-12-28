@@ -177,6 +177,9 @@ underneath it.
   its sound chip as the game runs, so it is nowhere in the ROM as data. Prefer
   OGG or WAV, and keep it short: the file is uploaded to the terminal on every
   entry, so a few KB is the right size.
+- **`[lobby] music`** / `music_volume` — background music, looped while the player
+  is in the picker and stopped while a game runs. A file or wildcard you supply;
+  nothing ships. The terminal keeps the file, so it is sent only once.
 - **`[lobby] header` / `footer`** — optional art for the picker. Drop a
   `lobby_header.ans` (or `.msg`) in this door's directory and it is drawn above
   the cartridge list on every page, in place of the built-in title line; a

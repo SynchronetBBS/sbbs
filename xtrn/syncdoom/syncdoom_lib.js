@@ -118,6 +118,89 @@ function sd_attract_files(cfg)
 	return gl.attract_files(SD_DIR, cfg.lobby && cfg.lobby.art_dir);
 }
 
+// Name the door gives a music lump's rendered track, less the "_v<n>.ogg":
+// "d_<FNV-1a hash of the lump>" (i_termmusic.c, I_Term_RegisterSong).
+function sd_track_name(data)
+{
+	var h = 0x811c9dc5;
+	var i;
+	for (i = 0; i < data.length; i++) {
+		h = (h ^ (data.charCodeAt(i) & 0xff)) >>> 0;
+		h = (h * 0x193 + ((h << 24) >>> 0)) >>> 0;   // h *= 0x01000193, in 32 bits
+	}
+	return "d_" + ("0000000" + h.toString(16)).slice(-8);
+}
+
+// Contents of the first of the named lumps that a WAD file has, or null. As in
+// the door, a lump that is in the WAD more than once is the last one.
+function sd_wad_lump(path, names)
+{
+	var f = new File(path);
+	if (!f.open("rb"))
+		return null;
+	var data = null;
+	if (/^[IP]WAD$/.test(f.read(4))) {
+		var count = f.readBin(4);
+		f.position = f.readBin(4);
+		var dir = f.read(count * 16);          // offset, size, name[8]
+		var found = {};
+		var i, n;
+		for (i = 0; i * 16 + 16 <= dir.length; i++) {
+			n = dir.substr(i * 16 + 8, 8).replace(/\0[\s\S]*$/, "").toUpperCase();
+			if (names.indexOf(n) >= 0)
+				found[n] = f_le32(dir, i * 16);
+		}
+		for (i = 0; i < names.length && data === null; i++) {
+			if (found[names[i]]) {
+				f.position = found[names[i]].offset;
+				data = f.read(found[names[i]].size);
+			}
+		}
+	}
+	f.close();
+	return data;
+
+	function f_le32(s, at)
+	{
+		function le32(p) {
+			return (s.charCodeAt(p) & 0xff) + (s.charCodeAt(p + 1) & 0xff) * 0x100
+			    + (s.charCodeAt(p + 2) & 0xff) * 0x10000 + (s.charCodeAt(p + 3) & 0xff) * 0x1000000;
+		}
+		return { offset: le32(at), size: le32(at + 4) };
+	}
+}
+
+// Default lobby music: a track the door has already rendered from an installed
+// WAD (it keeps them in data/syncdoom/audio). First choice is the first level's
+// music, of the default WAD set if possible; failing that, any track. Undefined
+// until the door has rendered one.
+function sd_auto_music(cfg)
+{
+	var tracks = gl.matching_files(system.data_dir + "syncdoom/audio", /^d_[0-9a-f]{8}_v\d+\.ogg$/i);
+	if (!tracks.length)
+		return undefined;
+	var sets = sd_list_wadsets(cfg);
+	var dflt = sd_find_wadset(cfg, cfg.wads.default);
+	if (sets.indexOf(dflt) >= 0)
+		sets.unshift(dflt);
+	var tried = {};
+	var i, j;
+	for (i = 0; i < sets.length; i++) {
+		var wad = sd_wad_path(sd_wad_dir(cfg), sets[i].iwad);
+		if (tried[wad])
+			continue;
+		tried[wad] = true;
+		var lump = sd_wad_lump(wad, ["D_E1M1", "D_RUNNIN"]);
+		if (!lump)
+			continue;
+		var name = sd_track_name(lump);
+		for (j = tracks.length - 1; j >= 0; j--)
+			if (file_getname(tracks[j]).toLowerCase().indexOf(name) == 0)
+				return tracks[j];
+	}
+	return tracks[random(tracks.length)];
+}
+
 // Does a wadset offer the given mode ("solo"/"coop"/"deathmatch"/"altdeath")?
 function sd_wadset_has_mode(ws, mode)
 {
