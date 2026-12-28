@@ -131,7 +131,7 @@ bool sbbs_t::logon_process()
 	else
 		thisnode.status = NODE_INUSE;
 	action = thisnode.action = NODE_LOGN;
-	thisnode.connection = node_connection;
+	thisnode.connection = node_connection_type();
 	thisnode.misc &= ~(NODE_ANON | NODE_INTR | NODE_MSGW | NODE_POFF | NODE_AOFF);
 	if (useron.chat & CHAT_NOACT)
 		thisnode.misc |= NODE_AOFF;

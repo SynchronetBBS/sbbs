@@ -3449,7 +3449,7 @@ sbbs_t::sbbs_t(ushort node_num, union xp_sockaddr *addr, size_t addr_len, const 
 
 	/* Init some important variables */
 
-	SAFECOPY(connection, "Telnet");
+	SAFECOPY(connection, get_transport_info(transport).name);
 	telnet_ack_event = CreateEvent(NULL, /* Manual Reset: */ false, /* InitialState */ false, NULL);
 
 	listInit(&smb_list, /* flags: */ 0);
@@ -4086,9 +4086,10 @@ void sbbs_t::hangup(bool keep_sftp)
 			socket_inactive = 0;
 			max_socket_inactivity = startup->max_sftp_inactivity;
 			term_output_disabled = true;
+			set_sftp_session(/* sftp_logon: */ false);
 			if (getnodedat(cfg.node_num, &thisnode, true)) {
 				thisnode.action = NODE_XFER;
-				thisnode.connection = NODE_CONNECTION_SFTP;
+				thisnode.connection = node_connection_type();
 				putnodedat(cfg.node_num, &thisnode);
 			}
 			wait_for_sftp();
@@ -5858,7 +5859,9 @@ void bbs_thread(void* arg)
 			}
 
 
-			SAFECOPY(client.protocol, rlogin ? "RLogin":(ssh ? "SSH" : "Telnet"));
+			const term_transport transport = rlogin ? term_transport::rlogin
+				: (ssh ? term_transport::ssh : term_transport::telnet);
+			SAFECOPY(client.protocol, get_transport_info(transport).name);
 
 			union xp_sockaddr local_addr;
 			memset(&local_addr, 0, sizeof(local_addr));
@@ -6036,13 +6039,7 @@ void bbs_thread(void* arg)
 				}
 				if (node.status == NODE_WFC) {
 					node.status = NODE_LOGON;
-					if (ssh)
-						node.connection = NODE_CONNECTION_SSH;
-					else
-					if (rlogin)
-						node.connection = NODE_CONNECTION_RLOGIN;
-					else
-						node.connection = NODE_CONNECTION_TELNET;
+					node.connection = get_transport_info(transport).node_connection;
 
 					node_socket[node_num - 1] = client_socket;
 					sbbs->putnodedat(node_num, &node);
@@ -6158,12 +6155,7 @@ void bbs_thread(void* arg)
 				continue;
 			}
 
-			if (rlogin == true) {
-				SAFECOPY(new_node->connection, "RLogin");
-				new_node->node_connection = NODE_CONNECTION_RLOGIN;
-				new_node->sys_status |= SS_RLOGIN;
-				new_node->telnet_mode |= TELNET_MODE_OFF; // RLogin does not use Telnet commands
-			}
+			new_node->set_transport(transport);
 
 			// Passthru socket creation/connection
 			if (true) {
@@ -6265,13 +6257,8 @@ void bbs_thread(void* arg)
 				_beginthread(passthru_thread, 0, new_node);
 
 NO_PASSTHRU:
-				if (ssh) {
-					SAFECOPY(new_node->connection, "SSH");
-					new_node->node_connection = NODE_CONNECTION_SSH;
-					new_node->sys_status |= SS_SSH;
-					new_node->telnet_mode |= TELNET_MODE_OFF; // SSH does not use Telnet commands
+				if (ssh)
 					new_node->online = ON_REMOTE;
-				}
 				sbbs->WaitForOutbufDrained(3000);
 			}
 

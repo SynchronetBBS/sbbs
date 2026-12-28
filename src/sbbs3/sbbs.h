@@ -55,6 +55,15 @@ extern "C" {
 #include <vector>
 #include <unordered_map>
 
+// How a Terminal Server client is connected
+enum class term_transport { telnet, rlogin, ssh, raw };
+
+struct term_transport_info {
+	const char* name;               // for client.protocol, bbs.connection and the user record: don't change
+	ushort      node_connection;    // NODE_CONNECTION_*
+};
+const term_transport_info& get_transport_info(term_transport);
+
 class Terminal;
 struct lightbar;
 struct marquee;
@@ -314,8 +323,14 @@ public:
 	size_t	keybuf_space(void);
 	size_t	keybuf_level(void);
 
-	ushort	node_connection = NODE_CONNECTION_TELNET;
-	char	connection[LEN_CONNECTION+1];	/* Connection Description */
+	std::atomic<term_transport> transport{term_transport::telnet};	/* Set by set_transport() only */
+	std::atomic<bool> sftp_session{false};	/* Only SFTP is left of (or was requested for) an SSH session */
+	void	set_transport(term_transport);
+	void	set_sftp_session(bool sftp_logon);
+	void	set_dialup_rate(uint rate);
+	ushort	node_connection_type(void) { return sftp_session ? NODE_CONNECTION_SFTP : node_connection; }
+	ushort	node_connection = NODE_CONNECTION_TELNET;	/* Set by set_transport() and set_dialup_rate() only */
+	char	connection[LEN_CONNECTION+1];	/* Connection Description (set by set_transport(), etc.) */
 	uint	cur_rate=0;		/* Current Connection (DCE) Rate */
 	uint	cur_cps=10000;	/* Current Average Download CPS */
 	off_t	xfer_bytes = 0;		/* Size of the most recent file transfer */

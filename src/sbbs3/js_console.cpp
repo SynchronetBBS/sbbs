@@ -479,9 +479,6 @@ static JSBool js_console_set(JSContext *cx, JSObject *obj, jsid id, JSBool stric
 			sbbs->rio_abortable = val
 			    ? true:false; // This is a dumb bool conversion to make BC++ happy
 			break;
-		case CON_PROP_TELNET_MODE:
-			sbbs->telnet_mode = val;
-			break;
 		case CON_PROP_GETSTR_OFFSET:
 			sbbs->getstr_offset = val;
 			break;
@@ -627,7 +624,7 @@ static jsSyncPropertySpec js_console_properties[] = {
 		, JSDOCSTR("Input/output has been aborted") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "abortable", CON_PROP_ABORTABLE, CON_PROP_FLAGS, 310
 		, JSDOCSTR("Remote output can be asynchronously aborted with Ctrl-C") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
-	{   "telnet_mode", CON_PROP_TELNET_MODE, CON_PROP_FLAGS, 310
+	{   "telnet_mode", CON_PROP_TELNET_MODE, CON_PROP_FLAGS | JSPROP_READONLY, 310
 		, JSDOCSTR("Current Telnet mode bit-field (see `TELNET_MODE_*` in `sbbsdefs.js` for bit definitions)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "wordwrap", CON_PROP_WORDWRAP, JSPROP_ENUMERATE | JSPROP_READONLY, 310
 		, JSDOCSTR("Word-wrap buffer (used by getstr)") JSDOCTYPE(JSDOC_TYPE_STRING)},

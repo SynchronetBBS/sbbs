@@ -55,7 +55,7 @@ bool sbbs_t::newuser()
 	}
 	if (getnodedat(cfg.node_num, &thisnode, true)) {
 		thisnode.status = NODE_NEWUSER;
-		thisnode.connection = node_connection;
+		thisnode.connection = node_connection_type();
 		putnodedat(cfg.node_num, &thisnode);
 	}
 	memset(&useron, 0, sizeof(user_t));     /* Initialize user info to null */

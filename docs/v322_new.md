@@ -2236,6 +2236,8 @@
   MsgBases when the message addressed a real local user
 - `system.get_telegram(0)` now returns `null` (was previously
   returning telegrams for user #1)
+- `console.telnet_mode` is now read-only: a script that changed it could only
+  corrupt the session's input and output (issue #1568)
 - `console.gotoxy()` validates its arguments more carefully and
   reports errors usefully (issue #1107)
 - `conio.init()` now recognizes the mode names longer than six

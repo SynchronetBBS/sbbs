@@ -9813,7 +9813,7 @@
     },
     {
      "name": "telnet_mode",
-     "readonly": false,
+     "readonly": true,
      "enumerable": true,
      "doc_only": false,
      "ver": 31000,

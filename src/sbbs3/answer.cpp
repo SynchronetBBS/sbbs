@@ -100,6 +100,72 @@ da_reply_indicates_decscs(const char* p)
 // Erases whatever a terminal printed of a request that it should have consumed
 #define ERASE_PRINTED_REQUEST "\r\x1b[K"
 
+const term_transport_info& get_transport_info(term_transport transport)
+{
+	static const term_transport_info telnet = { "Telnet", NODE_CONNECTION_TELNET };
+	static const term_transport_info rlogin = { "RLogin", NODE_CONNECTION_RLOGIN };
+	static const term_transport_info ssh    = { "SSH", NODE_CONNECTION_SSH };
+	static const term_transport_info raw    = { "Raw", NODE_CONNECTION_RAW };
+
+	switch (transport) {
+		case term_transport::rlogin:
+			return rlogin;
+		case term_transport::ssh:
+			return ssh;
+		case term_transport::raw:
+			return raw;
+		case term_transport::telnet:
+			break;
+	}
+	return telnet;
+}
+
+/****************************************************************************/
+/* Sets everything that says how the client is connected					*/
+/****************************************************************************/
+void sbbs_t::set_transport(term_transport new_transport)
+{
+	const term_transport_info& info = get_transport_info(new_transport);
+
+	transport = new_transport;
+	SAFECOPY(client.protocol, info.name);
+	SAFECOPY(connection, info.name);
+	node_connection = info.node_connection;
+
+	sys_status &= ~(SS_RLOGIN | SS_SSH);
+	if (new_transport == term_transport::rlogin)
+		sys_status |= SS_RLOGIN; // cleared by answer() if no user name is received
+	else if (new_transport == term_transport::ssh)
+		sys_status |= SS_SSH;
+
+	if (new_transport == term_transport::telnet)
+		telnet_mode &= ~TELNET_MODE_OFF;
+	else
+		telnet_mode |= TELNET_MODE_OFF; // Only Telnet uses Telnet commands
+}
+
+/****************************************************************************/
+/* Only an SFTP channel is in use: the transport is still SSH.				*/
+/* A user that logged-on to a terminal first is still an "SSH" user.		*/
+/****************************************************************************/
+void sbbs_t::set_sftp_session(bool sftp_logon)
+{
+	sftp_session = true;
+	if (sftp_logon) {
+		SAFECOPY(client.protocol, "SFTP");
+		SAFECOPY(connection, client.protocol);
+	}
+}
+
+/****************************************************************************/
+/* A dial-up caller (e.g. via SexPOTS) is known by the modem's data rate	*/
+/****************************************************************************/
+void sbbs_t::set_dialup_rate(uint rate)
+{
+	node_connection = (ushort)rate;
+	SAFEPRINTF(connection, "%u", rate);
+}
+
 bool sbbs_t::answer()
 {
 	char      str[MAX_PATH + 1], str2[MAX_PATH + 1], c;
@@ -278,18 +344,17 @@ bool sbbs_t::answer()
 			term->mouse_mode = MOUSE_MODE_OFF;
 			autoterm = 0;
 			sys_status |= SS_USERON;
-			SAFECOPY(client.protocol, "SFTP");
+			set_sftp_session(/* sftp_logon: */ true);
 			SAFECOPY(client.user, useron.alias);
 			client.usernum = useron.number;
 			client_on(client_socket, &client, /* update: */ TRUE);
-			SAFECOPY(connection, client.protocol);
 			if (getnodedat(cfg.node_num, &thisnode, true)) {
 				if ((useron.exempt & UEXEMPT_QUIET_NODE && useron.misc & QUIET))
 					thisnode.status = NODE_QUIET;
 				else
 					thisnode.status = NODE_INUSE;
 				thisnode.action = NODE_XFER;
-				thisnode.connection = NODE_CONNECTION_SFTP;
+				thisnode.connection = node_connection_type();
 				thisnode.useron = useron.number;
 				putnodedat(cfg.node_num, &thisnode);
 			}
@@ -602,8 +667,7 @@ bool sbbs_t::answer()
 			if (telnet_cmds_received) {
 				if (stricmp(telnet_terminal, "sexpots") == 0) { /* dial-up connection (via SexPOTS) */
 					llprintf("@S", "%s connection detected at %u bps", terminal, cur_rate);
-					node_connection = (ushort)cur_rate;
-					SAFEPRINTF(connection, "%u", cur_rate);
+					set_dialup_rate(cur_rate);
 					SAFECOPY(cid, "Unknown");
 					SAFECOPY(client_name, "Unknown");
 					if (telnet_location[0]) {            /* Caller-ID info provided */
@@ -651,11 +715,8 @@ bool sbbs_t::answer()
 					term->rows = telnet_rows;
 			} else {
 				lprintf(LOG_NOTICE, "no Telnet commands received, reverting to Raw TCP mode");
-				telnet_mode |= TELNET_MODE_OFF;
-				SAFECOPY(client.protocol, "Raw");
+				set_transport(term_transport::raw);
 				client_on(client_socket, &client, /* update: */ TRUE);
-				SAFECOPY(connection, client.protocol);
-				node_connection = NODE_CONNECTION_RAW;
 			}
 			pthread_mutex_unlock(&input_thread_mutex);
 

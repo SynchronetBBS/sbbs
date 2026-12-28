@@ -2224,7 +2224,7 @@ Controls the remote terminal
 - `timeleft_warning` (number, v3.10): Number of low time-left (5 or fewer minutes remaining) warnings displayed to user
 - `aborted` (boolean, v3.10): Input/output has been aborted
 - `abortable` (boolean, v3.10): Remote output can be asynchronously aborted with Ctrl-C
-- `telnet_mode` (number, v3.10): Current Telnet mode bit-field (see `TELNET_MODE_*` in `sbbsdefs.js` for bit definitions)
+- `telnet_mode` (number, read-only, v3.10): Current Telnet mode bit-field (see `TELNET_MODE_*` in `sbbsdefs.js` for bit definitions)
 - `wordwrap` (string, read-only, v3.10): Word-wrap buffer (used by getstr)
 - `question` (string, v3.10): Current yes/no question (set by yesno and noyes)
 - `getstr_offset` (number, v3.11): Cursor position offset for use with `getstr(K_USEOFFSET)`
