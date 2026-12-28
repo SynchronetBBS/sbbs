@@ -30,6 +30,7 @@ struct terminal_ssh_transport {
 
 static int transfer(uint8_t *buf, size_t len, dssh_session session, terminal_ssh_transport *transport, bool write)
 {
+	const size_t requested = len;
 	while (len) {
 		if (dssh_session_is_terminated(session))
 			return DSSH_ERROR_TERMINATED;
@@ -45,6 +46,8 @@ static int transfer(uint8_t *buf, size_t len, dssh_session session, terminal_ssh
 		int rc = write ? sendsocket(sock, (const char *)buf, count) : recv(sock, (char *)buf, count, 0);
 		if (rc < 0 && (SOCKET_ERRNO == EINTR || SOCKET_ERRNO == EAGAIN || SOCKET_ERRNO == EWOULDBLOCK))
 			continue;
+		if (rc == 0 && !write && len == requested && !dssh_session_is_terminated(session))
+			return DSSH_ERROR_CLOSED;
 		if (rc <= 0)
 			return DSSH_ERROR_TERMINATED;
 		buf += rc;
@@ -67,10 +70,13 @@ static int receive_bytes(uint8_t *buf, size_t len, dssh_session session, void *d
 static int receive_line(uint8_t *buf, size_t capacity, size_t *received, dssh_session session, void *data)
 {
 	auto transport = static_cast<terminal_ssh_transport *>(data);
+	*received = 0;
 	size_t used = 0;
 	while (used < capacity) {
 		uint8_t ch;
 		int status = receive_bytes(&ch, 1, session, data);
+		if (status == DSSH_ERROR_CLOSED && used != 0)
+			return DSSH_ERROR_TERMINATED;
 		if (status != 0)
 			return status;
 		const bool after_cr = used && buf[used - 1] == '\r';
