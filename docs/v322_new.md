@@ -708,6 +708,8 @@
   Terminal Server by sending a lot of them at once
 - Fix: a timed event's script that ran a program with redirected I/O
   (`EX_STDIO`) could block the event thread if the program sent a lot of output
+- Fix: on Windows, keys typed while a program with redirected I/O was being
+  sent an Enter key could be lost
 - A user name sent by a Telnet client (the `USER` variable of the
   NEW-ENVIRON option, e.g. PuTTY's "Auto-login username" or `telnet -l name`)
   is now entered at the login prompt for the caller, who still has to enter

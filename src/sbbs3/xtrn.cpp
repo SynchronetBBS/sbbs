@@ -805,6 +805,7 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 
 			wr = RingBufPeek(&inbuf, buf, sizeof(buf));
 			if (wr) {
+				const DWORD peeked = wr;
 				if (!use_pipes && wrslot == INVALID_HANDLE_VALUE) {
 					sprintf(str, SBBSEXEC_WR_MAILSLOT_FMT, cfg.node_num, vdd_instance);
 					wrslot = CreateFile(str
@@ -843,7 +844,7 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 				} else {
 					if (len != wr)
 						lprintf(LOG_WARNING, "VDD short write (%u instead of %u)", len, wr);
-					RingBufRead(&inbuf, NULL, len);
+					RingBufRead(&inbuf, NULL, bp == buf ? len : peeked); // not the LFs added
 					if (use_pipes && !(mode & EX_NOECHO)) {
 						/* echo */
 						RingBufWrite(&outbuf, bp, len);
