@@ -7,6 +7,8 @@ rem   Usage:  build.bat                    (build every door, keep going on erro
 rem           build.bat syncdoom syncduke  (build only the named doors)
 rem           build.bat clean              (delete the build trees, then exit)
 rem           build.bat clean all          (delete the build trees, then build)
+rem           build.bat deploy             (install what is already built, then exit)
+rem           build.bat deploy syncdoom    (install only the named doors)
 rem           build.bat -l                 (list the targets and exit)
 rem           build.bat -q                 (quiet: log to .build-logs\win32\, show failures)
 rem
@@ -40,10 +42,10 @@ rem Release-only for the same reason: no per-door build.bat takes
 rem a "debug" argument.  (clans.sln does carry a Debug configuration, but one
 rem target out of eight is not enough to make "debug" mean anything here.)
 rem
-rem Building does NOT touch any live install -- the doors that ship a deploy.js
-rem still need `jsexec deploy.js` run in their own directory afterwards.  Keeping
-rem deploy separate means a sysop can rebuild and test before pushing a new
-rem binary to a live BBS.
+rem Building does NOT touch any live install -- "deploy" does that, and never
+rem builds anything.  Keeping the two separate means a sysop can rebuild and test
+rem before pushing a new binary to a live BBS.  It runs each door's own deploy.js
+rem with jsexec; The Clans has none and has to be installed by hand.
 rem
 rem Unlike a per-door build.bat, a failure here is not fatal: every remaining
 rem target is still attempted and a pass/fail summary is printed at the end.
@@ -69,6 +71,7 @@ set "SB_CONFIG=Release"
 set "SB_PLATFORM=Win32"
 set "DOCLEAN="
 set "DOALL="
+set "DODEPLOY="
 set "DOLIST="
 set "QUIET="
 set "SELECTED="
@@ -76,8 +79,8 @@ set "SELECTED="
 call :targets
 
 rem --- Parse arguments -------------------------------------------------------
-rem "clean" and "all" are argument words rather than flags, matching what the
-rem per-door build.bat scripts accept.  Anything else is a target name.
+rem "clean", "all" and "deploy" are argument words rather than flags, matching
+rem what the per-door build.bat scripts accept.  Anything else is a target name.
 :parseargs
 if "%~1"=="" goto argsdone
 set "ARG=%~1"
@@ -90,6 +93,7 @@ if /I "!ARG!"=="-q"       ( set "QUIET=1"  & goto nextarg )
 if /I "!ARG!"=="--quiet"  ( set "QUIET=1"  & goto nextarg )
 if /I "!ARG!"=="clean"    ( set "DOCLEAN=1" & goto nextarg )
 if /I "!ARG!"=="all"      ( set "DOALL=1"  & goto nextarg )
+if /I "!ARG!"=="deploy"   ( set "DODEPLOY=1" & goto nextarg )
 if /I "!ARG!"=="release"  goto nextarg
 if /I "!ARG!"=="Win32"    goto nextarg
 if /I "!ARG!"=="x64"      goto no_x64
@@ -117,6 +121,7 @@ goto parseargs
 :argsdone
 
 if defined DOLIST goto list
+if defined DODEPLOY goto deploy
 
 rem The targets to act on: every buildable one, or just the ones named.
 if not defined SELECTED set "SELECTED=%TARGETS%"
@@ -244,6 +249,88 @@ echo No Windows build ^(make^(1^) + libODoors trees -- use .\build.sh^):
 for %%T in (%NOWIN32%) do echo   %%T
 exit /b 0
 
+rem --- Deploy ----------------------------------------------------------------
+:deploy
+if defined DOCLEAN goto deploy_alone
+if defined DOALL goto deploy_alone
+rem Check every name before installing anything.
+if defined SELECTED for %%T in (%SELECTED%) do if not exist "%SRCDIR%\!DIR_%%T!\deploy.js" (
+    1>&2 echo build.bat: '%%T' has no deploy.js -- install it by hand
+    exit /b 2
+)
+call :find_jsexec
+if not defined JSEXEC (
+    1>&2 echo build.bat: jsexec.exe not found ^(set SBBSCTRL or SBBSEXEC, or add it to PATH^)
+    exit /b 1
+)
+if defined QUIET if not exist "%LOGDIR%" mkdir "%LOGDIR%"
+set "DEPLOYED="
+set "SKIPPED="
+set "DFAILED="
+set "DLIST=%SELECTED%"
+if not defined DLIST set "DLIST=%TARGETS%"
+for %%T in (%DLIST%) do if exist "%SRCDIR%\!DIR_%%T!\deploy.js" call :deploy_one %%T
+if not defined DEPLOYED set "DEPLOYED= none"
+echo.
+echo [deploy] Deployed: !DEPLOYED!
+if defined SKIPPED echo [deploy] Not built:!SKIPPED!
+if defined DFAILED echo [deploy] FAILED:   !DFAILED!
+if defined QUIET   echo [deploy] Logs:      %LOGDIR%
+if defined DFAILED exit /b 1
+exit /b 0
+
+:deploy_alone
+1>&2 echo build.bat: deploy only installs what is already built; run it on its own
+exit /b 2
+
+rem --- Deploy one target -----------------------------------------------------
+rem Looks for the build where deploy.js does: see door_built_candidates() in
+rem exec\load\door_deploy.js.
+:deploy_one
+set "DT=%~1"
+set "DD=%SRCDIR%\!DIR_%DT%!"
+set "DEXE=!DT!.exe"
+if /I "!DT!"=="syncconquer" set "DEXE=syncalert.exe"
+set "BUILT="
+for %%D in (build-msvc\Release build-msvc\Debug build\Release build\Debug build) do (
+    if exist "!DD!\%%D\!DEXE!" set "BUILT=1"
+)
+if not defined BUILT (
+    rem Only a door asked for by name has to be there.
+    if defined SELECTED (
+        1>&2 echo [deploy] !DT!: not built -- run build.bat !DT! first
+        set "DFAILED=!DFAILED! !DT!"
+    ) else (
+        set "SKIPPED=!SKIPPED! !DT!"
+    )
+    exit /b 0
+)
+echo ==^> !DT!
+if defined QUIET (
+    "!JSEXEC!" "!DD!\deploy.js" <nul >"%LOGDIR%\!DT!.deploy.log" 2>&1
+) else (
+    "!JSEXEC!" "!DD!\deploy.js" <nul
+)
+if errorlevel 1 goto deploy_failed
+if not errorlevel 0 goto deploy_failed
+set "DEPLOYED=!DEPLOYED! !DT!"
+exit /b 0
+:deploy_failed
+if defined QUIET call :tail "%LOGDIR%\!DT!.deploy.log" 15 1>&2
+1>&2 echo ^<== !DT! FAILED
+set "DFAILED=!DFAILED! !DT!"
+exit /b 0
+
+rem --- Locate jsexec: the install being deployed to, else PATH ---------------
+:find_jsexec
+set "JSEXEC="
+if defined SBBSEXEC if exist "%SBBSEXEC%\jsexec.exe" set "JSEXEC=%SBBSEXEC%\jsexec.exe"
+if defined JSEXEC exit /b 0
+if defined SBBSCTRL if exist "%SBBSCTRL%\..\exec\jsexec.exe" set "JSEXEC=%SBBSCTRL%\..\exec\jsexec.exe"
+if defined JSEXEC exit /b 0
+for %%J in (jsexec.exe) do set "JSEXEC=%%~$PATH:J"
+exit /b 0
+
 rem --- Clean one target ------------------------------------------------------
 :clean_target
 set "CT=%~1"
@@ -365,10 +452,11 @@ for /f "tokens=1-3 delims=:.," %%a in ("!TIME: =0!") do (
 exit /b 0
 
 rem --- Last N lines of a file ("more +N" skips N lines) ----------------------
+rem Full paths, because a GNU find earlier in PATH would search the whole drive.
 :tail
-for /f %%N in ('find /c /v "" ^< "%~1"') do set /a "_SKIP=%%N-%~2"
+for /f %%N in ('%SystemRoot%\System32\find.exe /c /v "" ^< "%~1"') do set /a "_SKIP=%%N-%~2"
 if !_SKIP! lss 0 set "_SKIP=0"
-more +!_SKIP! "%~1"
+"%SystemRoot%\System32\more.com" +!_SKIP! "%~1"
 exit /b 0
 
 rem --- Refused arguments and --help ------------------------------------------
@@ -392,6 +480,8 @@ echo   Usage:  build.bat                    ^(build every door, keep going on er
 echo           build.bat syncdoom syncduke  ^(build only the named doors^)
 echo           build.bat clean              ^(delete the build trees, then exit^)
 echo           build.bat clean all          ^(delete the build trees, then build^)
+echo           build.bat deploy             ^(install what is already built, then exit^)
+echo           build.bat deploy syncdoom    ^(install only the named doors^)
 echo           build.bat -l                 ^(list the targets and exit^)
 echo           build.bat -q                 ^(quiet: log to .build-logs\win32\, show failures^)
 exit /b 0

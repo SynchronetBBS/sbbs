@@ -105,6 +105,9 @@ function deploy_to(door, exe, exename, target)
 
 function main()
 {
+	if (door_args_bad())
+		return 1;
+
 	var exe     = built_exe();
 	var exename = is_win() ? "syncretro.exe" : "syncretro";
 	var target  = syncretro_target(system.platform, system.architecture);

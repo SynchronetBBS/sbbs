@@ -130,6 +130,9 @@ function syncscumm_dirs(root)
 
 function main()
 {
+	if (door_args_bad())
+		return 1;
+
 	var exename = door_exe_name("syncscumm", system.platform);
 	var exe     = door_find_built(js.exec_dir, exename);
 	var ok      = true;

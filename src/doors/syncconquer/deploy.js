@@ -28,6 +28,9 @@
 
 load("door_deploy.js");
 
+if (door_args_bad())
+	exit(1);
+
 var rc = door_deploy({
 	name:   "syncalert",
 	srcdir: js.exec_dir,

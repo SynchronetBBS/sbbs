@@ -6,6 +6,8 @@
 #           ./build.sh syncdoom sde     (build only the named doors)
 #           ./build.sh clean            (delete the build trees, then exit)
 #           ./build.sh clean all        (delete the build trees, then build)
+#           ./build.sh deploy           (install what is already built, then exit)
+#           ./build.sh deploy syncdoom  (install only the named doors)
 #           ./build.sh debug            (Debug build, where the door supports it)
 #           ./build.sh -l               (list the targets and exit)
 #           ./build.sh -q               (quiet: log to .build-logs/, show failures)
@@ -24,10 +26,10 @@
 #     ytgen) are make(1) trees too, but stand-alone single-file ones -- the
 #     libODoors build they trigger is not something they link.
 #
-# Building does NOT touch any live install -- the doors that ship a deploy.js
-# still need `jsexec deploy.js` run in their own directory afterwards. Keeping
-# deploy separate means a sysop can rebuild and test before pushing a new
-# binary to a live BBS.
+# Building does NOT touch any live install -- "deploy" does that, and never
+# builds anything. Keeping the two separate means a sysop can rebuild and test
+# before pushing a new binary to a live BBS. It runs each door's own deploy.js
+# with jsexec; the doors without one have to be installed by hand.
 #
 # Unlike a per-door build.sh, a failure here is not fatal: every remaining
 # target is still attempted and a pass/fail summary is printed at the end.
@@ -39,6 +41,8 @@ LOGDIR="$SRCDIR/.build-logs"
 CONFIG=Release
 DOCLEAN=
 DOALL=
+DODEPLOY=
+DODEBUG=
 QUIET=
 
 # --- Target table ----------------------------------------------------------
@@ -103,15 +107,15 @@ lookup() {
 	done
 }
 
-# The title + usage block of this file's header comment (lines 3-11); the
+# The title + usage block of this file's header comment (lines 3-13); the
 # rationale below it is for someone reading the script, not for --help.
 usage() {
-	sed -n '3,11p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '3,13p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 # --- Parse arguments -------------------------------------------------------
-# "clean", "all", "debug" and "release" are argument words rather than flags,
-# matching what the per-door build.sh scripts and the make targets in
+# "clean", "all", "deploy", "debug" and "release" are argument words rather than
+# flags, matching what the per-door build.sh scripts and the make targets in
 # ../build/rules.mk accept. Anything else is a target name.
 SELECTED=
 for arg in "$@"; do
@@ -121,7 +125,8 @@ for arg in "$@"; do
 	-q | --quiet)   QUIET=1 ;;
 	clean)          DOCLEAN=1 ;;
 	all)            DOALL=1 ;;
-	debug | Debug)     CONFIG=Debug ;;
+	deploy)         DODEPLOY=1 ;;
+	debug | Debug)     CONFIG=Debug; DODEBUG=1 ;;
 	release | Release) CONFIG=Release ;;
 	-*)
 		echo "build.sh: unknown option '$arg'" >&2
@@ -160,6 +165,83 @@ selected_rows() {
 		for name in $SELECTED; do lookup "$name"; done
 	fi
 }
+
+# --- Deploy ----------------------------------------------------------------
+# The jsexec of the install being deployed to, else whatever is in PATH.
+find_jsexec() {
+	for d in "$SBBSEXEC" "${SBBSCTRL:+$SBBSCTRL/../exec}"; do
+		if [ -n "$d" ] && [ -x "$d/jsexec" ]; then
+			echo "$d/jsexec"
+			return 0
+		fi
+	done
+	command -v jsexec
+}
+
+# Has this door been built? Looks where deploy.js does: see
+# door_built_candidates() in exec/load/door_deploy.js.
+is_built() {
+	exe=$1
+	[ "$exe" = syncconquer ] && exe=syncalert
+	for d in build build/Release build/Debug; do
+		[ -f "$SRCDIR/$1/$d/$exe" ] && return 0
+	done
+	return 1
+}
+
+deploy_target() {
+	echo "==> $1"
+	if [ -z "$QUIET" ]; then
+		"$JSEXEC" "$SRCDIR/$1/deploy.js" </dev/null
+	elif ! "$JSEXEC" "$SRCDIR/$1/deploy.js" </dev/null >"$LOGDIR/$1.deploy.log" 2>&1; then
+		tail -15 "$LOGDIR/$1.deploy.log" >&2
+		return 1
+	fi
+}
+
+if [ -n "$DODEPLOY" ]; then
+	if [ -n "$DOCLEAN$DOALL$DODEBUG" ]; then
+		echo "build.sh: deploy only installs what is already built; run it on its own" >&2
+		exit 2
+	fi
+	# Check every name before installing anything.
+	for name in $SELECTED; do
+		if [ ! -f "$SRCDIR/$name/deploy.js" ]; then
+			echo "build.sh: '$name' has no deploy.js -- install it by hand" >&2
+			exit 2
+		fi
+	done
+	if ! JSEXEC=$(find_jsexec); then
+		echo "build.sh: jsexec not found (set SBBSCTRL or SBBSEXEC, or add it to PATH)" >&2
+		exit 1
+	fi
+	[ -n "$QUIET" ] && mkdir -p "$LOGDIR"
+	deployed=; skipped=; failed=
+	for name in ${SELECTED:-$(targets | while read -r n rest; do echo "$n"; done)}; do
+		[ -f "$SRCDIR/$name/deploy.js" ] || continue
+		if ! is_built "$name"; then
+			# Only a door asked for by name has to be there.
+			if [ -n "$SELECTED" ]; then
+				echo "[deploy] $name: not built -- run ./build.sh $name first" >&2
+				failed="$failed $name"
+			else
+				skipped="$skipped $name"
+			fi
+		elif deploy_target "$name"; then
+			deployed="$deployed $name"
+		else
+			echo "<== $name FAILED" >&2
+			failed="$failed $name"
+		fi
+	done
+	echo
+	echo "[deploy] Deployed: ${deployed:- none}"
+	[ -n "$skipped" ] && echo "[deploy] Not built:$skipped"
+	[ -n "$failed" ] && echo "[deploy] FAILED:   $failed"
+	[ -n "$QUIET" ] && echo "[deploy] Logs:      $LOGDIR"
+	[ -z "$failed" ]
+	exit
+fi
 
 if ! command -v cmake >/dev/null 2>&1; then
 	echo "[build] WARNING: cmake not found in PATH -- the modern doors will fail" >&2

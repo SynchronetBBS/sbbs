@@ -404,8 +404,30 @@ function door_want_subdir(spec)
 	return spec.subdir ? true : false;
 }
 
+// Is another door's deploy.js on the command line? That is what the shell makes of
+// `jsexec src/doors/*/deploy.js`: one script, with the others as its arguments --
+// which would otherwise be taken for directories to create and deploy into.
+function door_args_bad()
+{
+	var i;
+
+	for (i = 0; i < argc; i++) {
+		if (/(^|[\/\\])deploy\.js$/i.test(argv[i])) {
+			print("[deploy] ERROR: " + argv[i] + " is a script, not a directory to deploy to;"
+			    + " jsexec runs one script at a time.");
+			print("[deploy]        To deploy every door: src/doors/"
+			    + (/^win/i.test(system.platform) ? "build.bat" : "build.sh") + " deploy");
+			return true;
+		}
+	}
+	return false;
+}
+
 function door_deploy(spec)
 {
+	if (door_args_bad())
+		return 1;
+
 	var exename = door_exe_name(spec.name, system.platform);
 	var exe     = door_find_built(spec.srcdir, exename, spec.built);
 	var bundle  = backslash(spec.srcdir) + "../../../xtrn/" + (spec.xtrn || spec.name);
