@@ -2565,6 +2565,9 @@
 - Fixed: receiving into a directory named without a trailing slash (e.g.
   `sexyz rz /tmp/in`) saved files with the directory name prefixed to their
   names (`/tmp/infoo.zip`)
+- Fixed: when a ZMODEM receiver (e.g. SyncTERM) skipped the last or only
+  file sent, an unneeded abort header was sent as the session ended, and
+  the caller saw it as stray text (`**B0700000000...`)
 
 ## SFTP Server
 

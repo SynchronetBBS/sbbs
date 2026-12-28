@@ -1654,7 +1654,11 @@ int zmodem_get_zfin(zmodem_t* zm)
 			result = zmodem_send_zfin(zm);
 		if (result != SEND_SUCCESS)
 			return result;
-		if ((type = zmodem_recv_header(zm)) == ZFIN)
+		type = zmodem_recv_header(zm);
+		/* Sent before our ZFIN was received (e.g. following a ZSKIP), so not the answer to it */
+		if (type == ZRINIT)
+			type = zmodem_recv_header(zm);
+		if (type == ZFIN)
 			break;
 	}
 
