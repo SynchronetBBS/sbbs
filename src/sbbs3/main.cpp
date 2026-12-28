@@ -1511,6 +1511,39 @@ static std::string telnet_environ_value(const uchar* p, const uchar* end, const 
 	return var == name ? value : "";
 }
 
+// Copy the data of a sub-negotiation (between the option and IAC SE), un-doubling each 255 (RFC 855).
+// Returns the number of bytes copied, up to 'size'.
+static size_t telnet_sub_data(const uchar* p, const uchar* end, uchar* data, size_t size)
+{
+	size_t len = 0;
+
+	while (p < end && len < size) {
+		data[len++] = *p;
+		if (*p == TELNET_IAC && p + 1 < end && p[1] == TELNET_IAC)
+			p++;
+		p++;
+	}
+	return len;
+}
+
+#define TELNET_TERM_LOCATION_NUMBER_LEN 9   // Format, host address (4), terminal number (4)
+
+// Is the SE (240) just stored in telnet_cmd, after an IAC, the end of the sub-negotiation?
+// Not if that IAC was the 2nd of a doubled 255 in a location number (e.g. 10.255.240.1).
+static bool telnet_sub_ended(const uchar* cmd, uint cmdlen)
+{
+	if (cmd[2] != TELNET_TERM_LOCATION_NUMBER)
+		return true;
+	uint iacs = 0;
+	while (cmdlen - 2 - iacs > 2 && cmd[cmdlen - 2 - iacs] == TELNET_IAC)
+		iacs++;
+	if (iacs % 2)
+		return true;
+	// A client that doesn't double a 255 could have sent one last
+	uchar data[TELNET_TERM_LOCATION_NUMBER_LEN];
+	return telnet_sub_data(cmd + 3, cmd + cmdlen - 2, data, sizeof data) == sizeof data;
+}
+
 // How much of a sub-negotiation too long to store is discarded. One with no end is probably
 // an unescaped 0xFF in the client's data, and the input after it is wanted.
 #define TELNET_CMD_DISCARD_MAX 4096
@@ -1602,7 +1635,8 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 			}
 			else if (sbbs->telnet_cmdlen >= 2 && command == TELNET_SB) {
 				if (inbuf[i] == TELNET_SE
-				    && sbbs->telnet_cmd[sbbs->telnet_cmdlen - 2] == TELNET_IAC) {
+				    && sbbs->telnet_cmd[sbbs->telnet_cmdlen - 2] == TELNET_IAC
+				    && telnet_sub_ended(sbbs->telnet_cmd, sbbs->telnet_cmdlen)) {
 					sbbs->telnet_cmds_received++;
 					if (startup->options & BBS_OPT_DEBUG_TELNET)
 						lprintf(LOG_DEBUG, "Node %d %s telnet sub-negotiation command: %s (%u bytes)"
@@ -1657,25 +1691,20 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 						        , sbbs->telnet_passthru ? "passed-through" : "received"
 						        , sbbs->telnet_location);
 					} else if (option == TELNET_TERM_LOCATION_NUMBER && sbbs->telnet_cmd[3] == 0) {
-						SAFEPRINTF4(sbbs->telnet_location, "%u.%u.%u.%u"
-						            , sbbs->telnet_cmd[4]
-						            , sbbs->telnet_cmd[5]
-						            , sbbs->telnet_cmd[6]
-						            , sbbs->telnet_cmd[7]
-						            );
-						lprintf(LOG_DEBUG, "Node %d %s telnet location number (IP address): %s"
-						        , sbbs->cfg.node_num
-						        , sbbs->telnet_passthru ? "passed-through" : "received"
-						        , sbbs->telnet_location);
-					} else if (option == TELNET_NEGOTIATE_WINDOW_SIZE) {
-						uchar size[4]{};
-						uint  len = 0;
-						for (uint n = 3; n + 2 < sbbs->telnet_cmdlen && len < sizeof size; n++) {
-							size[len++] = sbbs->telnet_cmd[n];
-							if (sbbs->telnet_cmd[n] == TELNET_IAC && sbbs->telnet_cmd[n + 1] == TELNET_IAC)
-								n++;  // RFC 1073: a 255 is doubled
+						uchar num[TELNET_TERM_LOCATION_NUMBER_LEN];
+						if (telnet_sub_data(sbbs->telnet_cmd + 3, sbbs->telnet_cmd + sbbs->telnet_cmdlen - 2
+						                    , num, sizeof num) >= 5  // the terminal number isn't used
+						    && (num[1] || num[2] || num[3] || num[4])) {  // RFC 946: 0.0.0.0 is "unknown"
+							SAFEPRINTF4(sbbs->telnet_location, "%u.%u.%u.%u", num[1], num[2], num[3], num[4]);
+							lprintf(LOG_DEBUG, "Node %d %s telnet location number (IP address): %s"
+							        , sbbs->cfg.node_num
+							        , sbbs->telnet_passthru ? "passed-through" : "received"
+							        , sbbs->telnet_location);
 						}
-						if (len == sizeof size) {
+					} else if (option == TELNET_NEGOTIATE_WINDOW_SIZE) {
+						uchar size[4];
+						if (telnet_sub_data(sbbs->telnet_cmd + 3, sbbs->telnet_cmd + sbbs->telnet_cmdlen - 2
+						                    , size, sizeof size) == sizeof size) {
 							int cols = (size[0] << 8) | size[1];
 							int rows = (size[2] << 8) | size[3];
 							lprintf(LOG_DEBUG, "Node %d %s telnet window size: %dx%d"

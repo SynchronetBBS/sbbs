@@ -669,6 +669,9 @@
 - Fix: a Telnet client's window size of 255, 511 or 767 columns was received
   with the wrong number of rows, and the Telnet gateway sent a malformed
   window size to the remote host for that many columns or rows (#1608)
+- Fix: a caller's IP address received as a Telnet terminal location number
+  (e.g. from fTelnet) was misread if it contained 255, and one reported as
+  unknown (0.0.0.0) or cut short is now ignored
 - Fix: the Telnet/RLogin gateway lost the rest of a caller's input when
   the remote host's connection accepted only part of it (#1529)
 - Fix: the RLogin gateway passed a Telnet client's CR NUL Enter key (e.g.
