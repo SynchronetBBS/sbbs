@@ -316,6 +316,13 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 	if (!(mode & TG_CTRLKEYS))
 		console |= CON_RAW_IN;
 
+	// Telnet commands can only be passed-through between a Telnet client and a Telnet server
+	if (!telnet_active() || gateway != term_gateway::telnet)
+		mode &= ~TG_PASSTHRU;
+	// Each side that uses Telnet needs 0xFF in the data doubled (when passed-through, it already is)
+	const bool escape_to_client = telnet_active() && !(mode & TG_PASSTHRU);
+	const bool escape_to_remote = gateway == term_gateway::telnet && !(mode & TG_PASSTHRU);
+
 	if (mode & TG_RLOGIN) {
 		if (client_user_name == NULL)
 			client_user_name = (mode & TG_RLOGINSWAP) ? useron.name : useron.alias;
@@ -350,13 +357,19 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 	/* Text/NVT mode by default (for Ctrl-] menu support) */
 	bool remote_was_binary_tx = (telnet_remote_option[TELNET_BINARY_TX] == TELNET_WILL);
 	request_telnet_opt(TELNET_DONT, TELNET_BINARY_TX, 3000);
-	if (telnet_active() && (mode & TG_PASSTHRU))
+	if (mode & TG_PASSTHRU)
 		telnet_passthru = true;
 
 	if (send_strings != NULL) {
 		for (i = 0; send_strings[i] != NULL; ++i) {
-			ssize_t len = strlen(send_strings[i]);
-			if (sendsocket(remote_socket, send_strings[i], len) != len)
+			ssize_t     len = strlen(send_strings[i]);
+			std::string str(send_strings[i], len);
+			if (gateway == term_gateway::telnet) { // even when passing-through: this isn't from the client
+				for (size_t n = 0; (n = str.find((char)TELNET_IAC, n)) != std::string::npos; n += 2)
+					str.insert(n, 1, (char)TELNET_IAC);
+				len = str.length();
+			}
+			if (sendsocket(remote_socket, str.data(), len) != len)
 				lprintf(LOG_WARNING, "Error %d (%s) sending %d character to server: %s"
 					, SOCKET_ERRNO, socket_strerror(SOCKET_ERRNO), (int)len, destaddr);
 		}
@@ -365,7 +378,7 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 	bool    last_rx_cr = false; // for TG_NOLF, across reads (#1528)
 	// Caller input the remote's non-blocking socket hasn't accepted yet: no more
 	// is read until it's sent, but output from the remote keeps flowing (#1529)
-	uchar   pending[sizeof(buf)];
+	uchar   pending[sizeof(buf) * 2]; // room to double every 0xFF
 	ssize_t pending_len = 0;
 	ssize_t pending_sent = 0;
 	time_t  stalled_since = 0;
@@ -477,10 +490,15 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 				if (!gotline && (mode & TG_ECHO) && rd) {
 					// Local echo: RingBufWrite() stores only what fits, so wait for
 					// the output thread to make room for the remainder (#1325)
+					uchar   echo_buf[sizeof(buf) * 2];
+					uchar*  echo = buf;
+					ssize_t echo_len = rd;
+					if (escape_to_client)
+						echo_len = telnet_expand(buf, rd, echo_buf, sizeof(echo_buf), /* expand_cr: */ false, &echo);
 					ssize_t echoed = 0;
 					for (attempts = 0; attempts < 60 && online; attempts++) {
-						echoed += RingBufWrite(&outbuf, buf + echoed, rd - echoed);
-						if (echoed >= rd)
+						echoed += RingBufWrite(&outbuf, echo + echoed, echo_len - echoed);
+						if (echoed >= echo_len)
 							break;
 						flush_output(OUTCOM_RETRY_DELAY);
 					}
@@ -489,7 +507,11 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 			else
 				last_rx_cr = false;
 			if (rd > 0) {
-				memcpy(pending, buf, rd);
+				uchar* escaped = buf;
+				if (escape_to_remote)
+					rd = telnet_expand(buf, rd, pending, sizeof(pending), /* expand_cr: */ false, &escaped);
+				if (escaped != pending)
+					memcpy(pending, buf, rd);
 				pending_len = rd;
 				pending_sent = 0;
 			}
@@ -516,8 +538,8 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 		// Receive only as much from the remote as the output buffer can hold:
 		// RingBufWrite() silently drops whatever doesn't fit (#1325)
 		size_t avail = RingBufFree(&outbuf);
-		if (mode & TG_EXPANDLF)
-			avail /= 2;     // expand_lf() may double the data
+		if (escape_to_client || (mode & TG_EXPANDLF))
+			avail /= 2;     // doubling each 0xFF and expand_lf() may, together, double the data
 		if (avail > sizeof(buf))
 			avail = sizeof(buf);
 		rd = 0;
@@ -552,13 +574,16 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 		uint8_t* p = buf;
 		if (!(mode & (TG_RLOGIN | TG_PASSTHRU | TG_RAW)))
 			p = proxy->recv(buf, rd, rd);
+		size_t  len = rd;
+		uint8_t expanded_buf[sizeof(buf) * 2];
 		if (mode & TG_EXPANDLF) {
-			uint8_t expanded_buf[sizeof(buf) * 2];
-			size_t  expanded_len = sizeof(expanded_buf);
-			expand_lf(p, rd, expanded_buf, expanded_len);
-			RingBufWrite(&outbuf, expanded_buf, expanded_len);
-		} else
-			RingBufWrite(&outbuf, p, rd);
+			len = sizeof(expanded_buf);
+			p = expand_lf(p, rd, expanded_buf, len);
+		}
+		uint8_t escaped_buf[sizeof(buf) * 2];
+		if (escape_to_client)
+			len = telnet_expand(p, len, escaped_buf, sizeof(escaped_buf), /* expand_cr: */ false, &p);
+		RingBufWrite(&outbuf, p, len);
 	}
 	console &= ~CON_RAW_IN;
 	telnet_passthru = false;

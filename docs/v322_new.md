@@ -662,6 +662,10 @@
 - Fix: the RLogin gateway (and a Telnet gateway with `TG_NOLF`) dropped a
   caller's line feed whenever it was the last byte read, e.g. joining two
   lines of a file listing; now only the LF of a CRLF is dropped (#1528)
+- Fix: the Telnet/RLogin gateway corrupted 8-bit data containing byte 255
+  (0xFF), e.g. failing ZMODEM transfers with CRC errors, when the user or the
+  remote host was connected via Telnet; `TG_PASSTHRU` is now ignored unless
+  both are
 - Fix: the Telnet/RLogin gateway lost the rest of a caller's input when
   the remote host's connection accepted only part of it (#1529)
 - Fix: the RLogin gateway passed a Telnet client's CR NUL Enter key (e.g.
