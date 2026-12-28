@@ -838,7 +838,9 @@ function logoff(fast)
 				bbs.batch_download();
 				return false; // hang-up is handled in bbs.batch_download()
 			}
-			if(!console.noyes(bbs.text(bbs.text.ClearDownloadQueueQ)))
+			// No blank line between this prompt and the one just answered
+			prompt = bbs.text(bbs.text.ClearDownloadQueueQ).replace(/^(\r\n|\x01\?)+/, "");
+			if(!console.noyes(prompt))
 				if(bbs.batch_clear(/* upload_queue */false))
 					console.putmsg(bbs.text(bbs.text.DownloadQueueCleared));
 				else
