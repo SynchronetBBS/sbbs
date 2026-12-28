@@ -50,6 +50,7 @@ extern "C" {
 #include "cached_mail_count.h"
 
 #include <atomic>
+#include <mutex>
 #include <string>
 #include <vector>
 #include <unordered_map>
@@ -187,9 +188,15 @@ public:
 
 	uchar	telnet_local_option[0x100]{};
 	uchar	telnet_remote_option[0x100]{};
-	/* Requested with request_telnet_opt(), not yet answered by the client */
-	std::atomic<bool> telnet_local_pending[0x100]{};
-	std::atomic<bool> telnet_remote_pending[0x100]{};
+	/* A request_telnet_opt() request sent to the client and not yet answered */
+	struct telnet_request {
+		std::atomic<uchar> ack{0};	// the answer that would agree to it, 0 if none is pending
+		int64_t sent = 0;			// when (xp_fast_timer64_ms)
+	};
+	telnet_request telnet_local_pending[0x100];
+	telnet_request telnet_remote_pending[0x100];
+	std::mutex telnet_opt_mutex;	// for the options and their pending requests
+	bool	telnet_opt_answered(uchar cmd, uchar opt);
 	void	send_telnet_cmd(uchar cmd, uchar opt);
 	bool	request_telnet_opt(uchar cmd, uchar opt, unsigned waitforack=0);
 

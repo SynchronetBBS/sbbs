@@ -1436,9 +1436,9 @@ static void send_telnet_status(sbbs_t* sbbs)
 	std::string desc;
 
 	for (int opt = 0; opt < 0x100; opt++) {
-		if (sbbs->telnet_local_option[opt] == TELNET_DO && !sbbs->telnet_local_pending[opt])
+		if (sbbs->telnet_local_option[opt] == TELNET_DO && !sbbs->telnet_local_pending[opt].ack)
 			append_telnet_status(report, desc, TELNET_WILL, (uchar)opt);
-		if (sbbs->telnet_remote_option[opt] == TELNET_WILL && !sbbs->telnet_remote_pending[opt])
+		if (sbbs->telnet_remote_option[opt] == TELNET_WILL && !sbbs->telnet_remote_pending[opt].ack)
 			append_telnet_status(report, desc, TELNET_DO, (uchar)opt);
 	}
 	report += (char)TELNET_IAC;
@@ -1670,7 +1670,7 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 						// Passed through, the request is for the remote system to answer
 						if (!(sbbs->telnet_mode & TELNET_MODE_GATE)) {
 							if (sbbs->telnet_local_option[TELNET_STATUS] == TELNET_DO
-							    && !sbbs->telnet_local_pending[TELNET_STATUS])
+							    && !sbbs->telnet_local_pending[TELNET_STATUS].ack)
 								send_telnet_status(sbbs);
 							else if (startup->options & BBS_OPT_DEBUG_TELNET)
 								lprintf(LOG_DEBUG, "Node %d ignoring telnet status request: status option not enabled"
@@ -1712,12 +1712,12 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 					        , telnet_opt_desc(option));
 
 				if (!(sbbs->telnet_mode & TELNET_MODE_GATE)) {
+					std::unique_lock<std::mutex> lock(sbbs->telnet_opt_mutex);
+					bool answered = sbbs->telnet_opt_answered(command, option);
 					if (command == TELNET_DO || command == TELNET_DONT) {    /* local options */
 						if (command == TELNET_DO && option == TELNET_TIMING_MARK)
 							sbbs->send_telnet_cmd(TELNET_WILL, option);  // RFC 860: answer each one, never "on"
-						else if (command == TELNET_DONT && sbbs->telnet_local_pending[option])
-							sbbs->telnet_local_option[option] = command; // Answers our request: no reply (RFC 1143)
-						else if (sbbs->telnet_local_option[option] != command) {
+						else if (!answered && sbbs->telnet_local_option[option] != command) {
 							switch (option) {
 								case TELNET_BINARY_TX:
 								case TELNET_ECHO:
@@ -1737,12 +1737,8 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 									break;
 							}
 						}
-						sbbs->telnet_local_pending[option] = false; // after the option's new state is set
-						SetEvent(sbbs->telnet_ack_event);
 					} else { /* WILL/WONT (remote options) */
-						if (command == TELNET_WONT && sbbs->telnet_remote_pending[option])
-							sbbs->telnet_remote_option[option] = command; // Answers our request: no reply (RFC 1143)
-						else if (sbbs->telnet_remote_option[option] != command) {
+						if (!answered && sbbs->telnet_remote_option[option] != command) {
 							switch (option) {
 								case TELNET_BINARY_TX:
 								case TELNET_ECHO:
@@ -1770,8 +1766,7 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 									break;
 							}
 						}
-						sbbs->telnet_remote_pending[option] = false; // after the option's new state is set
-						SetEvent(sbbs->telnet_ack_event);
+						lock.unlock();
 
 						if (command == TELNET_WILL && option == TELNET_TERM_TYPE) {
 							if (startup->options & BBS_OPT_DEBUG_TELNET)
@@ -1861,15 +1856,50 @@ void sbbs_t::send_telnet_cmd(uchar cmd, uchar opt)
 		        , sz);
 }
 
+// How long (milliseconds) an unanswered request keeps another for the same option from being sent
+#define TELNET_ANSWER_TIMEOUT 5000
+
+// Called by the input thread, with telnet_opt_mutex locked, for each option command received.
+// Returns true if it answers our request, so isn't to be replied to (RFC 1143).
+bool sbbs_t::telnet_opt_answered(uchar cmd, uchar opt)
+{
+	const bool      local = (cmd == TELNET_DO || cmd == TELNET_DONT);
+	uchar&          option = local ? telnet_local_option[opt] : telnet_remote_option[opt];
+	telnet_request& pending = local ? telnet_local_pending[opt] : telnet_remote_pending[opt];
+	const uchar     ack = pending.ack;
+
+	if (ack == 0)
+		return false;
+	if (cmd != ack && (cmd == TELNET_DO || cmd == TELNET_WILL)) {
+		// Not an answer to "turn it off", which can't be refused
+		if (xp_fast_timer64_ms() - pending.sent < TELNET_ANSWER_TIMEOUT)
+			return true;
+		pending.ack = 0;    // never answered: this is a new offer
+		return false;
+	}
+	if (cmd == ack && option != ack) {  // agreed, but we've since changed our mind
+		pending.sent = xp_fast_timer64_ms();
+		pending.ack = option;
+		send_telnet_cmd(telnet_opt_ack(option), opt);
+		return true;
+	}
+	option = cmd;       // agreed or refused
+	pending.ack = 0;    // after the option's new state is set
+	SetEvent(telnet_ack_event);
+	return true;
+}
+
+// If the client hasn't answered an earlier, opposite request for the option, this one is sent when
+// it does: an answer to the first could otherwise be taken for a new offer and start a loop.
 // With a waitforack (milliseconds), returns true only if the client agreed in time
 bool sbbs_t::request_telnet_opt(uchar cmd, uchar opt, unsigned waitforack)
 {
 	if (telnet_mode & TELNET_MODE_OFF)
 		return false;
 
-	uchar*             option;
-	std::atomic<bool>* pending;
-	const uchar        ack = telnet_opt_ack(cmd);
+	uchar*          option;
+	telnet_request* pending;
+	const uchar     ack = telnet_opt_ack(cmd);
 
 	switch (cmd) {
 		case TELNET_DO: /* remote option */
@@ -1885,27 +1915,34 @@ bool sbbs_t::request_telnet_opt(uchar cmd, uchar opt, unsigned waitforack)
 		default:
 			return false;
 	}
-	if (*option == ack)
+	std::unique_lock<std::mutex> lock(telnet_opt_mutex);
+	if (*option == ack && pending->ack == 0)
 		return true;    /* already set in this mode, do nothing */
 	// Every option starts out off, and a client needn't answer a request to
 	// turn off what's already off (RFC 854)
 	if (*option == 0 && (cmd == TELNET_DONT || cmd == TELNET_WONT))
 		return true;
-	*pending = true;
-	*option = ack;
+	const int64_t start = xp_fast_timer64_ms();
 	if (waitforack)
 		ResetEvent(telnet_ack_event);
-	send_telnet_cmd(cmd, opt);
+	if (*option != ack) {
+		*option = ack;
+		if (pending->ack == 0 || start - pending->sent >= TELNET_ANSWER_TIMEOUT) {
+			pending->sent = start;
+			pending->ack = ack;
+			send_telnet_cmd(cmd, opt);
+		}
+	}
+	lock.unlock();
 	if (waitforack) {
 		// The event is set by the answer to any request, so wait for this one's
-		const int64_t start = xp_fast_timer64_ms();
-		while (*pending) {
+		while (pending->ack != 0) {
 			int64_t elapsed = xp_fast_timer64_ms() - start;
 			if (elapsed >= waitforack
 			    || WaitForEvent(telnet_ack_event, (DWORD)(waitforack - elapsed)) != WAIT_OBJECT_0)
 				break;
 		}
-		return !*pending && *option == ack;
+		return pending->ack == 0 && *option == ack;
 	}
 	return true;
 }
