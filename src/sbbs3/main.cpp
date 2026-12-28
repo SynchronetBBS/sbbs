@@ -4213,6 +4213,21 @@ int sbbs_t::outcom(uchar ch)
 	return 0;   // Success
 }
 
+bool sbbs_t::outcom_all(const uchar* buf, size_t len)
+{
+	if (len < 1)
+		return true;
+	for (int i = 0; online && i < outcom_max_attempts; i++) {
+		if (RingBufWriteAll(&outbuf, buf, len) == len)
+			return true;
+		flush_output(OUTCOM_RETRY_DELAY);
+	}
+	if (online)
+		lprintf(LOG_ERR, "%04d %s TIMEOUT with %d bytes in transmit buffer (discarding %u bytes)"
+		        , client_socket.load(), __FUNCTION__, RingBufFull(&outbuf), (unsigned)len);
+	return false;
+}
+
 int sbbs_t::putcom(const char *str, size_t len)
 {
 	size_t i;

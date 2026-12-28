@@ -188,6 +188,7 @@ public:
 	int		outcom_max_attempts =	1000;	// 80 seconds
 	int 	_outcom(uchar ch); 	   // send character, without retry (on buffer full condition)
 	int		outcom(uchar ch);		// send character, with retry
+	bool	outcom_all(const uchar* buf, size_t len); // send all, uninterrupted by other output, with retry
 	int 	incom(unsigned int timeout=0);		   // receive character
 	int 	kbincom(unsigned int timeout=0);	   // " " or return keyboard buffer
 	int		translate_input(int ch);

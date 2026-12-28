@@ -24,8 +24,8 @@
    for malloc, free, and memcpy
  */
 
-#ifndef _RINGBUF_H_
-#define _RINGBUF_H_
+#ifndef RINGBUF_H_
+#define RINGBUF_H_
 
 #include "gen_defs.h"
 
@@ -84,6 +84,7 @@ void    RingBufDispose( RingBuf* rb );
 DWORD   RingBufFull( RingBuf* rb );
 DWORD   RingBufFree( RingBuf* rb );
 DWORD   RingBufWrite( RingBuf* rb, const BYTE *src, DWORD cnt );
+DWORD   RingBufWriteAll( RingBuf* rb, const BYTE *src, DWORD cnt );
 DWORD   RingBufRead( RingBuf* rb, BYTE *dst,  DWORD cnt );
 DWORD   RingBufPeek( RingBuf* rb, BYTE *dst,  DWORD cnt );
 void    RingBufReInit( RingBuf* rb );

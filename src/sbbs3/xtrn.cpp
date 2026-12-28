@@ -876,19 +876,17 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 			if (rd) {
 				if (mode & EX_WWIV) {
 					bp = wwiv_expand(buf, rd, wwiv_buf, rd, useron.misc, wwiv_flag);
-					if (rd > sizeof(wwiv_buf))
+					if (rd > sizeof(wwiv_buf)) {
 						lprintf(LOG_ERR, "WWIV_BUF OVERRUN");
+						rd = sizeof(wwiv_buf);
+					}
 				} else if ((mode & EX_BIN) && telnet_active()) {
 					rd = telnet_expand(buf, rd, telnet_buf, sizeof(telnet_buf), /* expand_cr: */ false, &bp);
 				} else {
 					bp = buf;
 				}
-				if (rd > RingBufFree(&outbuf)) {
-					lprintf(LOG_ERR, "output buffer overflow");
-					rd = RingBufFree(&outbuf);
-				}
 				if (mode & EX_BIN)
-					RingBufWrite(&outbuf, bp, rd);
+					outcom_all(bp, rd); // #1569
 				else
 					xtrn_out((char*)bp, rd);
 			}
@@ -2170,14 +2168,9 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 				output_len = sizeof(output_buf);
 			}
 
-			if (mode & EX_BIN) {
-				/* Does expanded size fit in the ring buffer? */
-				if (output_len > RingBufFree(&outbuf)) {
-					lprintf(LOG_ERR, "output buffer overflow");
-					output_len = RingBufFree(&outbuf);
-				}
-				RingBufWrite(&outbuf, bp, output_len);
-			} else
+			if (mode & EX_BIN)
+				outcom_all(bp, output_len); // #1569
+			else
 				xtrn_out((char*)bp, output_len);
 
 		}

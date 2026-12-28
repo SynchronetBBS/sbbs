@@ -144,7 +144,7 @@ DWORD RingBufFree( RingBuf* rb )
 	return retval;
 }
 
-DWORD RingBufWrite( RingBuf* rb, const BYTE* src,  DWORD cnt )
+static DWORD ringbuf_write( RingBuf* rb, const BYTE* src,  DWORD cnt, int all_or_nothing )
 {
 	DWORD max, first, remain, fill_level;
 
@@ -162,8 +162,15 @@ DWORD RingBufWrite( RingBuf* rb, const BYTE* src,  DWORD cnt )
 	max = rb->pEnd - rb->pHead + 1;
 
 	fill_level = RINGBUF_FILL_LEVEL(rb);
-	if (fill_level + cnt > rb->size)
+	if (fill_level + cnt > rb->size) {
+		if (all_or_nothing) {
+#ifdef RINGBUF_MUTEX
+			pthread_mutex_unlock(&rb->mutex);
+#endif
+			return 0;
+		}
 		cnt = rb->size - fill_level;
+	}
 
 	if (max >= cnt) {
 		first = cnt;
@@ -222,6 +229,18 @@ DWORD RingBufWrite( RingBuf* rb, const BYTE* src,  DWORD cnt )
 #endif
 
 	return cnt;
+}
+
+/* Writes as much as fits and returns that count */
+DWORD RingBufWrite( RingBuf* rb, const BYTE* src,  DWORD cnt )
+{
+	return ringbuf_write(rb, src, cnt, /* all_or_nothing: */ 0);
+}
+
+/* Writes all of src, contiguously, or (if it doesn't fit) nothing and returns 0 */
+DWORD RingBufWriteAll( RingBuf* rb, const BYTE* src,  DWORD cnt )
+{
+	return ringbuf_write(rb, src, cnt, /* all_or_nothing: */ 1);
 }
 
 /* Pass NULL dst to just forward pointer (after Peek) */

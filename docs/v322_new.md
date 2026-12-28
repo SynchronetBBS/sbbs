@@ -699,6 +699,9 @@
 - Fix: a Telnet command sent to a client while other output was being sent
   could garble both (most likely in a file transfer), or stop the caller's
   input from being read while the client wasn't accepting output (issue #1536)
+- Fix: some output of an external program could be dropped, and a Telnet
+  client sent a bogus command, if the output buffer filled up at the wrong
+  moment ("output buffer overflow" in the log) (issue #1569)
 - A user name sent by a Telnet client (the `USER` variable of the
   NEW-ENVIRON option, e.g. PuTTY's "Auto-login username" or `telnet -l name`)
   is now entered at the login prompt for the caller, who still has to enter
