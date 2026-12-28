@@ -148,14 +148,15 @@
 
 #define XTRN_IO_BUF_LEN 10000   /* 50% of IO_THREAD_BUF_SIZE */
 #define XTRN_DRAIN_MAX 0x20000   // More than a pty or pipe normally holds
+#define WWIV_ANSI_SEQ_LEN 32     // Most that wwiv_expand() can turn one byte into
 
 /*****************************************************************************/
 /* Interrupt routine to expand WWIV Ctrl-C# codes into ANSI escape sequences */
 /*****************************************************************************/
-BYTE* wwiv_expand(BYTE* buf, uint buflen, BYTE* outbuf, size_t& newlen
-                  , uint user_misc, bool& ctrl_c)
+static BYTE* wwiv_expand(const BYTE* buf, uint buflen, BYTE* outbuf, size_t& newlen
+                         , uint user_misc, bool& ctrl_c)
 {
-	char ansi_seq[32];
+	char ansi_seq[WWIV_ANSI_SEQ_LEN];
 	uint i, j, k;
 
 	for (i = j = 0; i < buflen; i++) {
@@ -207,6 +208,24 @@ BYTE* wwiv_expand(BYTE* buf, uint buflen, BYTE* outbuf, size_t& newlen
 	}
 	newlen = j;
 	return outbuf;
+}
+
+// Send a program's output, with its WWIV color codes expanded
+static void wwiv_out(sbbs_t* sbbs, const BYTE* buf, size_t len, int mode, bool& ctrl_c)
+{
+	BYTE expanded[XTRN_IO_BUF_LEN];
+
+	while (len > 0) {
+		size_t chunk = MIN(len, sizeof expanded / WWIV_ANSI_SEQ_LEN);
+		size_t expanded_len;
+		wwiv_expand(buf, chunk, expanded, expanded_len, sbbs->useron.misc, ctrl_c);
+		if (mode & EX_BIN)
+			sbbs->outcom_all(expanded, expanded_len);
+		else
+			sbbs->xtrn_out((char*)expanded, expanded_len);
+		buf += chunk;
+		len -= chunk;
+	}
 }
 
 bool native_executable(scfg_t* cfg, const char* cmdline, int mode)
@@ -307,7 +326,6 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 	BYTE                buf[XTRN_IO_BUF_LEN], *bp;
 	BYTE                telnet_buf[XTRN_IO_BUF_LEN * 2];
 	BYTE                output_buf[XTRN_IO_BUF_LEN * 2];
-	BYTE                wwiv_buf[XTRN_IO_BUF_LEN * 2];
 	bool                wwiv_flag = false;
 	bool                native = false; // DOS program by default
 	bool                was_online = true;
@@ -838,7 +856,7 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 
 			rd = 0;
 			len = sizeof(buf);
-			avail = RingBufFree(&outbuf) / 2;   // leave room for wwiv/telnet expansion
+			avail = RingBufFree(&outbuf) / 2;   // leave room for telnet expansion
 #if 0
 			if (avail == 0)
 				lprintf("Node %d !output buffer full (%u bytes)"
@@ -876,20 +894,17 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 
 			if (rd) {
 				if (mode & EX_WWIV) {
-					bp = wwiv_expand(buf, rd, wwiv_buf, rd, useron.misc, wwiv_flag);
-					if (rd > sizeof(wwiv_buf)) {
-						lprintf(LOG_ERR, "WWIV_BUF OVERRUN");
-						rd = sizeof(wwiv_buf);
-					}
-				} else if ((mode & EX_BIN) && telnet_active()) {
-					rd = telnet_expand(buf, rd, telnet_buf, sizeof(telnet_buf), /* expand_cr: */ false, &bp);
+					wwiv_out(this, buf, rd, mode, wwiv_flag);
 				} else {
-					bp = buf;
+					if ((mode & EX_BIN) && telnet_active())
+						rd = telnet_expand(buf, rd, telnet_buf, sizeof(telnet_buf), /* expand_cr: */ false, &bp);
+					else
+						bp = buf;
+					if (mode & EX_BIN)
+						outcom_all(bp, rd); // #1569
+					else
+						xtrn_out((char*)bp, rd);
 				}
-				if (mode & EX_BIN)
-					outcom_all(bp, rd); // #1569
-				else
-					xtrn_out((char*)bp, rd);
 			}
 #if defined(_DEBUG) && 0
 			if (rd > 1) {
@@ -1238,7 +1253,6 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 	int           in_pipe[2];
 	int           out_pipe[2];
 	int           err_pipe[2];
-	BYTE          wwiv_buf[XTRN_IO_BUF_LEN * 2];
 	bool          wwiv_flag = false;
 	bool          input_thread_mutex_locked = false;
 	char*         p;
@@ -2120,7 +2134,7 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 				continue;
 			}
 
-			avail = (RingBufFree(&outbuf) - i) / 2;   // Leave room for wwiv/telnet expansion
+			avail = (RingBufFree(&outbuf) - i) / 2;   // Leave room for LF/telnet expansion
 			if (avail == 0) {
 #if 0
 				lprintf("Node %d !output buffer full (%u bytes)"
@@ -2178,9 +2192,8 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 					/* LF to CRLF expansion */
 					bp = lf_expand(buf, rd, output_buf, output_len);
 				} else if (mode & EX_WWIV) {
-					bp = wwiv_expand(buf, rd, wwiv_buf, output_len, useron.misc, wwiv_flag);
-					if (output_len > sizeof(wwiv_buf))
-						lprintf(LOG_ERR, "WWIV_BUF OVERRUN");
+					wwiv_out(this, buf, rd, mode, wwiv_flag);
+					continue;
 				} else {
 					bp = buf;
 					output_len = rd;

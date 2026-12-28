@@ -704,6 +704,8 @@
   moment ("output buffer overflow" in the log) (issue #1569)
 - Fix: on Linux and other Unix-like systems, the last output of an external
   program could be lost if it exited right after sending it
+- Fix: an external program set to use WWIV color codes could crash the
+  Terminal Server by sending a lot of them at once
 - A user name sent by a Telnet client (the `USER` variable of the
   NEW-ENVIRON option, e.g. PuTTY's "Auto-login username" or `telnet -l name`)
   is now entered at the login prompt for the caller, who still has to enter
