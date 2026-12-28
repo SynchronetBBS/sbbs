@@ -6,6 +6,7 @@
 #include <errno.h>
 #include <limits.h>
 #include <poll.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <sys/socket.h>
@@ -34,7 +35,7 @@ example_socket_reset(struct example_socket_io *io)
 }
 
 static inline int
-example_socket_wait(const struct example_socket_io *io, int *milliseconds)
+example_socket_wait(const struct example_socket_io *io, int limit_seconds, int *milliseconds)
 {
 	struct timespec now;
 	if (!io->timed || clock_gettime(CLOCK_MONOTONIC, &now) != 0
@@ -45,12 +46,12 @@ example_socket_wait(const struct example_socket_io *io, int *milliseconds)
 	double seconds = difftime(now.tv_sec, io->activity.tv_sec);
 	if (seconds == 0 && now.tv_nsec < io->activity.tv_nsec)
 		return DSSH_ERROR_INIT;
-	if (seconds > 60 || (seconds == 60 && now.tv_nsec >= io->activity.tv_nsec))
+	if (seconds > limit_seconds || (seconds == limit_seconds && now.tv_nsec >= io->activity.tv_nsec))
 		return DSSH_ERROR_TIMEOUT;
 	long remaining = 1000000000L;
-	if (seconds == 60)
+	if (seconds == limit_seconds)
 		remaining = io->activity.tv_nsec - now.tv_nsec;
-	else if (seconds == 59 && now.tv_nsec >= io->activity.tv_nsec)
+	else if (seconds == limit_seconds - 1 && now.tv_nsec >= io->activity.tv_nsec)
 		remaining -= now.tv_nsec - io->activity.tv_nsec;
 	/* remaining is 1..10^9, so this sum fits the POSIX long minimum and the
 	 * rounded result is 1..1000, within the C int minimum. */
@@ -71,7 +72,7 @@ example_socket_transfer(const struct example_socket_io *io, uint8_t *buffer, siz
 		if (dssh_session_is_terminated(session))
 			return DSSH_ERROR_TERMINATED;
 		int milliseconds;
-		int ret = example_socket_wait(io, &milliseconds);
+		int ret = example_socket_wait(io, 60, &milliseconds);
 		if (ret < 0)
 			return ret;
 		short wanted = POLLIN;
@@ -88,7 +89,7 @@ example_socket_transfer(const struct example_socket_io *io, uint8_t *buffer, siz
 		}
 		if (ready == 0)
 			continue;
-		ret = example_socket_wait(io, &milliseconds);
+		ret = example_socket_wait(io, 60, &milliseconds);
 		if (ret < 0)
 			return ret;
 		if (ready != 1 || (item.revents & POLLNVAL) != 0)
@@ -96,8 +97,8 @@ example_socket_transfer(const struct example_socket_io *io, uint8_t *buffer, siz
 		/* Read available final bytes before reporting a peer hangup. */
 		if (transmit && (item.revents & (POLLHUP | POLLERR)) != 0)
 			return DSSH_ERROR_INIT;
-		if ((item.revents & wanted) == 0) {
-			if ((item.revents & (POLLHUP | POLLERR)) != 0)
+		if ((item.revents & (wanted | POLLHUP)) == 0) {
+			if ((item.revents & POLLERR) != 0)
 				return DSSH_ERROR_INIT;
 			continue;
 		}
@@ -115,12 +116,41 @@ example_socket_transfer(const struct example_socket_io *io, uint8_t *buffer, siz
 				return DSSH_ERROR_INVALID;
 			offset += advanced;
 		}
-		else if (transferred == 0)
-			return DSSH_ERROR_INIT;
+		else if (transferred == 0) {
+			if (transmit)
+				return DSSH_ERROR_INIT;
+			return offset == 0 ? DSSH_ERROR_CLOSED : DSSH_ERROR_TERMINATED;
+		}
 		else if (errno != EINTR && errno != EAGAIN && errno != EWOULDBLOCK)
 			return DSSH_ERROR_INIT;
 	}
 	return 0;
+}
+
+/* After SHUT_WR and the reader join, discard in-flight peer traffic until
+ * EOF. The peer may still need to send a window adjustment before it can
+ * process our exit status. Never extend the grace period on activity. */
+static inline void
+example_socket_drain(int descriptor)
+{
+	struct example_socket_io grace = { .descriptor = descriptor };
+	if (example_socket_reset(&grace) < 0)
+		return;
+	for (;;) {
+		int milliseconds;
+		if (example_socket_wait(&grace, 1, &milliseconds) < 0)
+			return;
+		struct pollfd item = { .fd = descriptor, .events = POLLIN };
+		int ready = poll(&item, 1, milliseconds);
+		if (ready < 0 && errno == EINTR)
+			continue;
+		if (ready != 1 || (item.revents & (POLLIN | POLLHUP)) == 0)
+			return;
+		uint8_t discard[4096];
+		ssize_t n = recv(descriptor, discard, sizeof(discard), 0);
+		if (n == 0 || (n < 0 && errno != EINTR && errno != EAGAIN && errno != EWOULDBLOCK))
+			return;
+	}
 }
 
 static inline int
@@ -134,6 +164,8 @@ example_socket_line(const struct example_socket_io *io, uint8_t *buffer, size_t 
 	bool previous_cr = false;
 	for (size_t offset = 0; offset < capacity; offset++) {
 		int ret = example_socket_transfer(io, &buffer[offset], 1, session, false);
+		if (ret == DSSH_ERROR_CLOSED && offset != 0)
+			return DSSH_ERROR_TERMINATED;
 		if (ret < 0)
 			return ret;
 		if (buffer[offset] == '\n' && previous_cr) {
@@ -196,7 +228,7 @@ example_output_drained(dssh_session session, dssh_channel channel)
 }
 
 static inline int
-example_channel_close(dssh_session session, dssh_channel channel, int status)
+example_channel_close(dssh_session session, dssh_channel channel, int status, atomic_bool *finishing)
 {
 	if (status == 0) {
 		/* The explicit drain owns the wait budget. Close must be able to
@@ -204,7 +236,17 @@ example_channel_close(dssh_session session, dssh_channel channel, int status)
 		if (dssh_chan_set_close_linger(channel, 0) < 0 || !example_output_drained(session, channel))
 			status = 1;
 	}
-	return dssh_chan_close(channel, status) == 0 ? status : 1;
+	if (dssh_chan_close(channel, status) != 0)
+		return 1;
+	if (!dssh_session_is_terminated(session)) {
+		/* These servers handle one channel per connection. Allow a final
+		 * peer write while the peer reads our status and disconnect.
+		 * The reader rechecks termination at least once per second. */
+		atomic_store(finishing, true);
+		if (dssh_transport_disconnect(session, DSSH_DISCONNECT_BY_APPLICATION, "Session complete") < 0)
+			atomic_store(finishing, false);
+	}
+	return status;
 }
 
 #endif

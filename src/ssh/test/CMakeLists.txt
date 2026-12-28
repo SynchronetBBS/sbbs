@@ -186,7 +186,7 @@ foreach(kind IN ITEMS static shared)
 					endif()
 					target_compile_options(${io_target} PRIVATE ${DEUCESSH_COMPILE_OPTIONS})
 					target_link_libraries(${io_target} PRIVATE deucessh_${kind})
-					dssh_add_output_test(${io_target} ${io_target} "cases=26 failures=0 integration=1")
+					dssh_add_output_test(${io_target} ${io_target} "cases=31 failures=0 integration=1")
 					set_tests_properties(${io_target} PROPERTIES TIMEOUT 60)
 					set(output_target dssh_server_output_${example}_${kind})
 					add_executable(${output_target} test_server_output.c)
@@ -1572,7 +1572,7 @@ endif()
 # ================================================================
 
 dssh_add_test(log_levels test_log_levels.c)
-dssh_add_output_test(dssh_log_levels dssh_test_log_levels "5 tests: 5 passed, 0 failed, 0 skipped")
+dssh_add_output_test(dssh_log_levels dssh_test_log_levels "8 tests: 8 passed, 0 failed, 0 skipped")
 set_tests_properties(dssh_log_levels PROPERTIES TIMEOUT 60)
 
 dssh_add_test(transport test_transport.c)

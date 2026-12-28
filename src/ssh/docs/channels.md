@@ -716,6 +716,15 @@ arrives, ordinary close still attempts EOF before the reciprocal CLOSE.
 The example servers wait up to five seconds for output to drain before
 sending exit status 0. If the wait expires, they close with exit status 1.
 
+Both example servers handle one channel per connection. After closing it,
+they send `SSH_MSG_DISCONNECT` with reason `DSSH_DISCONNECT_BY_APPLICATION`
+and shut down the socket's write side. A client reading the last output
+byte may still need to send a window adjustment before it can process
+the exit status. Closing the read side too soon can cause that write to
+fail and terminate the client session. Once session cleanup has joined
+the reader, the examples discard incoming bytes until EOF or a one-second
+deadline, then close the socket.
+
 Calling full close from a demux callback during rekey returns
 `DSSH_ERROR_INVALID` and retains the handle, even on an idle channel.
 The same applies when the callback would have to wait for stream data to drain.

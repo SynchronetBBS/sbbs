@@ -49,6 +49,7 @@ DSSH_PUBLIC const char *dssh_crypto_backend_version(void) DSSH_ABI(dssh_crypto_b
 #define DSSH_ERROR_REKEY_NEEDED  -11 /* Must rekey before sending more packets */
 #define DSSH_ERROR_REJECTED      -13 /* Channel open or request rejected by peer */
 #define DSSH_ERROR_TIMEOUT       -14 /* Operation timed out waiting for peer */
+#define DSSH_ERROR_CLOSED        -15 /* Receive callback only, orderly EOF before any bytes */
 
 /* RFC 4253 section 11.1 disconnect reason codes. */
 #define DSSH_DISCONNECT_HOST_NOT_ALLOWED_TO_CONNECT    UINT32_C(1)
@@ -80,7 +81,7 @@ DSSH_PUBLIC const char *dssh_crypto_backend_version(void) DSSH_ABI(dssh_crypto_b
  */
 typedef enum {
 	DSSH_LOG_ERROR    = 0, /* Unexpected operation failure */
-	DSSH_LOG_WARNING  = 1, /* Abnormal condition handled while continuing */
+	DSSH_LOG_WARNING  = 1, /* Handled abnormal condition, including interrupted sessions */
 	DSSH_LOG_DEBUG    = 2, /* Normal activity, expected outcomes and context */
 	DSSH_LOG_CRITICAL = 3  /* Confirmed application API or callback contract violation */
 } dssh_log_level;
@@ -143,6 +144,10 @@ enum dssh_direction {
  * Must block until all bytes are transferred or
  * dssh_session_is_terminated(sess) returns true.
  * Returns 0 on success, negative error code on failure.
+ * Only rx may return DSSH_ERROR_CLOSED for orderly peer EOF before
+ * receiving any byte of this request. For partial reads, resets and local
+ * cancellation, return another negative error such as DSSH_ERROR_TERMINATED.
+ * The library maps DSSH_ERROR_CLOSED to DSSH_ERROR_TERMINATED.
  * The callback is invoked with no library mutex held.  It may call only
  * dssh_session_is_terminated() for the session passed to the callback.
  * Every other dssh_* call is forbidden and, where an error return is
@@ -161,6 +166,8 @@ typedef int (*dssh_transport_io_cb)(uint8_t *buf, size_t bufsz, dssh_session ses
  * Line-oriented receive callback for version exchange.
  * Reads until CR-LF is found.  Sets *bytes_received to the number
  * of bytes including the CR-LF.  Returns 0 on success.
+ * May return DSSH_ERROR_CLOSED only for orderly peer EOF before the
+ * first byte of a new line, with *bytes_received set to zero.
  *
  * Optional: pass NULL to dssh_transport_set_callbacks() to use a
  * default implementation that reads one byte at a time via the rx

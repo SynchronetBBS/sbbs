@@ -165,6 +165,8 @@ dssh_strerror(int error_code)
 			return "Channel operation rejected";
 		case DSSH_ERROR_TIMEOUT:
 			return "Operation timed out";
+		case DSSH_ERROR_CLOSED:
+			return "Peer closed the transport";
 		default:
 			return "Unknown DeuceSSH error";
 	}
@@ -373,6 +375,12 @@ dssh_log_rx_failure(struct dssh_session_s *sess, const char *operation, int erro
 	 * leases have been released. Preserve the original numeric error. */
 	dssh_log_level level;
 	switch (sess->rx_diagnostic) {
+		case DSSH_RX_IDLE_CLOSE:
+		case DSSH_RX_INTERRUPTED:
+			level = sess->rx_diagnostic == DSSH_RX_IDLE_CLOSE ? DSSH_LOG_DEBUG : DSSH_LOG_WARNING;
+			DSSH_LOGF(sess, level, DSSH_ERROR_CLOSED, "%s: peer closed the transport during %s",
+			    operation, sess->rx_stage);
+			return;
 		case DSSH_RX_APPLICATION:
 			level = DSSH_LOG_CRITICAL;
 			break;

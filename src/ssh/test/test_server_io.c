@@ -20,12 +20,12 @@
 #include "deucessh-conn.h"
 
 enum io_case {
-	TX_FULL, RX_FULL, TX_CANCEL, RX_CANCEL, TX_ZERO, RX_EOF,
+	TX_FULL, RX_FULL, TX_CANCEL, RX_CANCEL, TX_ZERO, RX_EOF, RX_PARTIAL,
 	POLL_INTERRUPT, POLL_INVALID, POLL_NOT_READY, TX_AGAIN, RX_AGAIN,
 	TX_BAD_EXTENT, RX_BAD_EXTENT, LINE_COMPLETE, LINE_ADJACENCY,
-	LINE_SHORT, LINE_ZERO, TIME_EXPIRED, TIME_WAIT, TIME_FRACTION,
+	LINE_SHORT, LINE_EOF, LINE_PARTIAL, LINE_ZERO, TIME_EXPIRED, TIME_WAIT, TIME_FRACTION,
 	TIME_INVALID, TIME_FAILURE, TIME_BACKWARD, TIME_AFTER_POLL,
-	TIME_RESET_FAILURE, TIME_RESET, IO_CASES,
+	TIME_RESET_FAILURE, TIME_RESET, DRAIN_EOF, DRAIN_LIMIT, IO_CASES,
 };
 static enum io_case active_case;
 static atomic_uint send_calls, recv_calls, poll_calls, clock_calls;
@@ -170,7 +170,7 @@ static int
 observed_clock(clockid_t clock, struct timespec *output)
 {
 	clock_calls++;
-	if (active_case < TIME_EXPIRED)
+	if (active_case < TIME_EXPIRED || active_case == DRAIN_EOF)
 		return clock_gettime(clock, output);
 	if (clock != CLOCK_MONOTONIC)
 		abort();
@@ -181,7 +181,9 @@ observed_clock(clockid_t clock, struct timespec *output)
 	*output = (struct timespec){ .tv_sec = 10, .tv_nsec = 500000000L };
 	if (clock_calls == 1)
 		return 0;
-	if (active_case == TIME_INVALID)
+	if (active_case == DRAIN_LIMIT)
+		output->tv_sec = clock_calls == 2 ? 10 : 11;
+	else if (active_case == TIME_INVALID)
 		output->tv_nsec = 1000000000L;
 	else if (active_case == TIME_BACKWARD)
 		output->tv_sec = 9;
@@ -273,25 +275,29 @@ one_case(enum io_case which)
 	memset(payload, 'p', sizeof(payload));
 	memset(output, 'X', sizeof(output));
 	bool line = which >= LINE_COMPLETE && which <= LINE_ZERO;
-	bool receive = which == RX_FULL || which == RX_CANCEL || which == RX_EOF
+	bool empty = which == RX_EOF || which == LINE_EOF;
+	bool partial = which == RX_PARTIAL || which == LINE_PARTIAL;
+	bool receive = which == RX_FULL || which == RX_CANCEL || empty || partial
 	    || which == POLL_INTERRUPT || which == POLL_INVALID || which == POLL_NOT_READY
 	    || which == RX_AGAIN || which == RX_BAD_EXTENT || line;
 	size_t length = which == TX_FULL || which == RX_FULL ? sizeof(payload)
-	    : which == TX_CANCEL || which == RX_CANCEL ? 2 : 1;
+	    : which == TX_CANCEL || which == RX_CANCEL || which == RX_PARTIAL ? 2 : 1;
 	if (line) {
 		const char *line = which == LINE_ADJACENCY ? "a\rb\nc\r\nZ" : "a\r\nZ";
 		length = strlen(line);
 		memcpy(payload, line, length);
 	}
-	if (valid && receive && which != RX_EOF) {
-		ssize_t prepared = send(descriptors[1], payload, length, 0);
+	if (valid && receive && !empty) {
+		/* Truncate the line immediately after CR. */
+		size_t available = which == LINE_PARTIAL ? 2 : which == RX_PARTIAL ? 1 : length;
+		ssize_t prepared = send(descriptors[1], payload, available, 0);
 		valid &= prepared >= 0;
 		if (prepared >= 0) {
 			size_t actual = (size_t)prepared;
-			valid &= actual == length;
+			valid &= actual == available;
 		}
 	}
-	if (which == RX_EOF) {
+	if (empty || partial) {
 		valid &= close(descriptors[1]) == 0;
 		descriptors[1] = -1;
 	}
@@ -309,7 +315,26 @@ one_case(enum io_case which)
 		valid &= initialized == 0;
 	if (valid && which == TIME_RESET)
 		valid &= example_socket_reset(&connection_io) == 0;
-	if (valid && line) {
+	if (valid && (which == DRAIN_EOF || which == DRAIN_LIMIT)) {
+		/* Force the last peer write to arrive after local shutdown.
+		 * The full-duplex shutdown used on failures would reject it. */
+		atomic_bool finishing = ATOMIC_VAR_INIT(true);
+		valid &= dssh_session_set_terminate_cb(sess, on_terminate, &finishing) == 0;
+		dssh_session_cleanup(sess);
+		sess = NULL;
+		valid &= recv(descriptors[1], output, 1, 0) == 0;
+		valid &= send(descriptors[1], payload, 1, 0) == 1;
+		if (which == DRAIN_EOF)
+			valid &= shutdown(descriptors[1], SHUT_WR) == 0;
+		clock_calls = 0;
+		example_socket_drain(conn_fd);
+		if (which == DRAIN_EOF)
+			valid &= recv_calls == 2;
+		else
+			valid &= recv_calls == 1 && poll_calls == 1 && clock_calls == 3;
+		result = valid ? 0 : DSSH_ERROR_INIT;
+	}
+	else if (valid && line) {
 		size_t received = 99;
 		size_t capacity = which == LINE_SHORT ? 2 : which == LINE_ZERO ? 0 : sizeof(output);
 		result = rxline(output, capacity, &received, sess, NULL);
@@ -317,6 +342,8 @@ one_case(enum io_case which)
 			valid &= result == DSSH_ERROR_INVALID && received == 99 && output[0] == 'X';
 		else if (which == LINE_SHORT)
 			valid &= result == DSSH_ERROR_TOOLONG && received == 0;
+		else if (which == LINE_EOF || which == LINE_PARTIAL)
+			valid &= result == (empty ? DSSH_ERROR_CLOSED : DSSH_ERROR_TERMINATED) && received == 0;
 		else {
 			size_t expected = which == LINE_ADJACENCY ? 7 : 3;
 			uint8_t next;
@@ -326,11 +353,13 @@ one_case(enum io_case which)
 	}
 	else if (valid && which != TIME_RESET_FAILURE) {
 		result = receive ? rx(output, length, sess, NULL) : tx(payload, length, sess, NULL);
-		if (which == TX_CANCEL || which == RX_CANCEL)
+		if (which == TX_CANCEL || which == RX_CANCEL || which == RX_PARTIAL)
 			valid &= result == DSSH_ERROR_TERMINATED;
 		else if (which == TX_ZERO)
 			valid &= result == DSSH_ERROR_INIT && send_calls == 1;
-		else if (which == RX_EOF || which == POLL_INVALID)
+		else if (which == RX_EOF)
+			valid &= result == DSSH_ERROR_CLOSED;
+		else if (which == POLL_INVALID)
 			valid &= result == DSSH_ERROR_INIT;
 		else if (which == TX_BAD_EXTENT || which == RX_BAD_EXTENT)
 			valid &= result == DSSH_ERROR_INVALID;
@@ -598,7 +627,9 @@ game_roundtrip(enum exchange_case which)
 	/* The timeout peer never reads stream data, so its one byte of initial
 	 * credit must cover the entire exchange until the server reports failure. */
 	bool exit_seen = false;
-	for (unsigned attempt = 0; attempt < 100 && !exit_seen && valid; attempt++) {
+	for (unsigned attempt = 0; attempt < 100 && valid; attempt++) {
+		if (exit_seen && (!capped || dssh_session_is_terminated(sess)))
+			break;
 		int events = dssh_chan_poll(channel, DSSH_POLL_EVENT, 100);
 		valid = events >= 0;
 		if (valid && (events & DSSH_POLL_EVENT) != 0) {
@@ -611,6 +642,8 @@ game_roundtrip(enum exchange_case which)
 		}
 	}
 	valid &= exit_seen;
+	if (capped && valid)
+		valid = dssh_session_get_disconnect_reason(sess) == DSSH_DISCONNECT_BY_APPLICATION;
 	if (params_owned)
 		dssh_chan_params_free(&params);
 	if (channel != NULL) {

@@ -832,7 +832,21 @@ test_native_transfer_errors(void)
 		uint8_t byte = 1;
 		int ret = receiving != 0 ? rx(&byte, 1, sess, NULL) : tx(&byte, 1, sess, NULL);
 		end_io();
-		ASSERT_EQ(ret, DSSH_ERROR_INIT);
+		ASSERT_EQ(ret, receiving != 0 ? DSSH_ERROR_CLOSED : DSSH_ERROR_INIT);
+	}
+	for (size_t length = 0; length <= 1; length++) {
+		for (int line = 0; line <= 1; line++) {
+			ASSERT_OK(begin_io(POLLHUP));
+			io.bytes[0] = 'a';
+			io.length = length;
+			uint8_t bytes[2];
+			size_t received = 0;
+			int ret = line ? rxline(bytes, sizeof(bytes), &received, sess, NULL)
+			    : rx(bytes, sizeof(bytes), sess, NULL);
+			end_io();
+			ASSERT_EQ(ret, length == 0 ? DSSH_ERROR_CLOSED : DSSH_ERROR_TERMINATED);
+			ASSERT_EQ(received, 0);
+		}
 	}
 	return TEST_PASS;
 }

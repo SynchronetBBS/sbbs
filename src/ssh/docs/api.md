@@ -186,6 +186,19 @@ The library delegates network I/O to the application. The optional
 Return zero on success and a negative error on failure. Configure callback
 data with `dssh_session_set_cbdata()`.
 
+For an orderly end of stream, `rx` may return `DSSH_ERROR_CLOSED` when
+the peer closes before the first byte of the requested read. For example,
+use it when the first successful `recv()` returns zero. A custom `rx_line`
+may return it only before the first byte of a new line, with
+`*bytes_received` set to zero. A line reader that calls `rx` one byte at a
+time must translate EOF after any prefix of the line, including a lone CR,
+to `DSSH_ERROR_TERMINATED`. The built-in reader does this automatically.
+
+For a partial read, reset or local cancellation, keep returning
+`DSSH_ERROR_TERMINATED` or another appropriate error. Only receive
+callbacks use `DSSH_ERROR_CLOSED`. The library terminates the session and
+maps that result to `DSSH_ERROR_TERMINATED` for the caller.
+
 `extra_line_cb` receives the line, its length and callback data for each
 non-SSH line preceding the peer's identification. Return zero to continue
 or a negative error to abort.
@@ -410,7 +423,7 @@ application mistakes.
 | --- | --- |
 | `DSSH_LOG_CRITICAL` | The application violated an API contract, such as starting the connection layer twice or returning an invalid callback status. |
 | `DSSH_LOG_ERROR` | An operation failed unexpectedly. |
-| `DSSH_LOG_WARNING` | The library encountered an abnormal condition and continued, such as ignoring a malformed channel message. |
+| `DSSH_LOG_WARNING` | The library handled an abnormal condition, such as a malformed channel message or a peer closing the transport with active channels. |
 | `DSSH_LOG_DEBUG` | Normal activity, expected outcomes such as a request for another authentication method, and extra diagnostic context. |
 
 The table lists the levels in severity order. Their numeric values preserve
@@ -427,6 +440,17 @@ language. Other peer disconnects and malformed disconnect packets produce
 ERROR records. A peer ending the session during a required exchange can
 still cause an operation error. The disconnect reason remains available
 through `dssh_session_get_disconnect_reason()` at every log level.
+
+An orderly transport EOF reported with `DSSH_ERROR_CLOSED` between
+packets or before a new identification or preamble line produces a
+library record with that code and no SSH disconnect reason. The level is
+WARNING during handshake, authentication or rekey. It is also WARNING
+if any channel is opening, open or waiting for a reciprocal close.
+Otherwise it is DEBUG. The library checks both directions of the channel
+close exchange even after the application releases the channel handle.
+EOF within a line or packet, including before a packet body, tag or MAC,
+remains an ERROR. A receive callback returning `DSSH_ERROR_TERMINATED`
+on an active session still produces ERROR.
 
 Termination summaries, including cleanup of an already terminated
 session, use DEBUG. So does an intentional `DSSH_AUTH_DISCONNECT`

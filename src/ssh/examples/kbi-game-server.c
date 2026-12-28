@@ -75,8 +75,9 @@ static void
 on_terminate(dssh_session s, void *cbdata)
 {
 	(void)s;
-	(void)cbdata;
-	if (conn_fd >= 0 && shutdown(conn_fd, SHUT_RDWR) != 0 && errno != ENOTCONN)
+	atomic_bool *finishing = cbdata;
+	int how = finishing != NULL && atomic_load(finishing) ? SHUT_WR : SHUT_RDWR;
+	if (conn_fd >= 0 && shutdown(conn_fd, how) != 0 && errno != ENOTCONN)
 		atomic_store(&diagnostic_failed, true);
 }
 
@@ -832,6 +833,7 @@ handle_connection(void)
 {
 	int status = 1;
 	dssh_channel ch = NULL;
+	atomic_bool finishing = ATOMIC_VAR_INIT(false);
 	atomic_store(&diagnostic_failed, false);
 	connection_io = (struct example_socket_io){ .descriptor = conn_fd };
 	/* Readiness alone does not make a blocking transfer bounded. */
@@ -851,7 +853,7 @@ handle_connection(void)
 		(void)log_message("session_init failed\n");
 		goto connection_done;
 	}
-	if (dssh_session_set_terminate_cb(sess, on_terminate, NULL) != 0
+	if (dssh_session_set_terminate_cb(sess, on_terminate, &finishing) != 0
 	    || dssh_session_set_debug_cb(sess, debug_cb, NULL) != 0
 	    || dssh_session_set_unimplemented_cb(sess, unimplemented_cb, NULL) != 0
 	    || dssh_session_set_global_request_cb(sess, global_request_cb, NULL) != 0) {
@@ -1005,12 +1007,14 @@ connection_done:
 	if (ch != NULL) {
 		if (!log_message("Channel closed.\n"))
 			status = 1;
-		status = example_channel_close(sess, ch, status);
+		status = example_channel_close(sess, ch, status, &finishing);
 		ch = NULL;
 	}
 	if (sess != NULL) {
 		dssh_session_cleanup(sess);
 		sess = NULL;
+		if (atomic_load(&finishing))
+			example_socket_drain(conn_fd);
 	}
 	if (conn_fd >= 0) {
 		/* A failed close does not authorize retrying a possibly reused fd. */

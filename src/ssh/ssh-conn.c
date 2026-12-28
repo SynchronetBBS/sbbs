@@ -1274,15 +1274,44 @@ channel_id_candidate_locked(struct dssh_session_s *sess)
 	}
 }
 
+static bool
+channel_id_complete(const struct dssh_channel_id *id)
+{
+	return id->phase == DSSH_CHANNEL_ID_RESERVED || id->phase == DSSH_CHANNEL_ID_FAILED
+	    || (id->close_sent && id->close_received);
+}
+
+/* Snapshot the protocol state before termination wakes application threads.
+ * A retired handle can still be awaiting CLOSE, and an attached handle may
+ * already have completed the exchange. */
+DSSH_PRIVATE void
+session_classify_peer_close(struct dssh_session_s *sess)
+{
+	sess->rx_diagnostic = DSSH_RX_INTERRUPTED;
+	if (!session_on_demux_thread(sess) || sess->trans.rekey_in_progress)
+		return;
+	int ret = mtx_lock(&sess->channel_mtx);
+	if (ret != thrd_success) {
+		sess->rx_diagnostic = DSSH_RX_FAILURE;
+		sess->rx_detail = "locking channel state after peer close";
+		dssh_thrd_check(sess, ret);
+		return;
+	}
+	const struct dssh_channel_id *id = sess->channel_ids;
+	while (id != NULL && channel_id_complete(id))
+		id = id->next;
+	if (id == NULL)
+		sess->rx_diagnostic = DSSH_RX_IDLE_CLOSE;
+	dssh_mtx_unlock(&sess->channel_mtx);
+}
+
 static void
 channel_id_put_locked(struct dssh_session_s *sess, struct dssh_channel_id *id)
 {
 	if (id->refs == 0)
 		abort();
 	id->refs--;
-	if (id->refs != 0 || (id->phase != DSSH_CHANNEL_ID_RESERVED
-	    && id->phase != DSSH_CHANNEL_ID_FAILED
-	    && !(id->close_sent && id->close_received)))
+	if (id->refs != 0 || !channel_id_complete(id))
 		return;
 	struct dssh_channel_id **link = &sess->channel_ids;
 	while (*link != id) {

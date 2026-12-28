@@ -338,8 +338,8 @@ rx(uint8_t *buf, size_t bufsz, dssh_session s, void *cbdata)
 			continue;
 		if ((fd.revents & POLLNVAL) != 0)
 			return DSSH_ERROR_INIT;
-		if ((fd.revents & POLLIN) == 0) {
-			if ((fd.revents & (POLLHUP | POLLERR)) != 0)
+		if ((fd.revents & (POLLIN | POLLHUP)) == 0) {
+			if ((fd.revents & POLLERR) != 0)
 				return DSSH_ERROR_INIT;
 			continue;
 		}
@@ -356,7 +356,7 @@ rx(uint8_t *buf, size_t bufsz, dssh_session s, void *cbdata)
 			offset += advanced;
 		}
 		else if (n == 0)
-			return DSSH_ERROR_INIT;
+			return offset == 0 ? DSSH_ERROR_CLOSED : DSSH_ERROR_TERMINATED;
 		else if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)
 			return DSSH_ERROR_INIT;
 	}
@@ -373,6 +373,8 @@ rxline(uint8_t *buf, size_t bufsz, size_t *bytes_received, dssh_session s, void 
 	bool lastcr = false;
 	while (pos < bufsz && !dssh_session_is_terminated(s)) {
 		int ret = rx(&buf[pos], 1, s, cbdata);
+		if (ret == DSSH_ERROR_CLOSED && pos != 0)
+			return DSSH_ERROR_TERMINATED;
 		if (ret < 0)
 			return ret;
 		if (buf[pos] == '\n' && lastcr) {

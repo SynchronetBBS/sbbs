@@ -144,6 +144,17 @@ classify_io_failure(struct dssh_session_s *sess)
 		sess->rx_diagnostic = sess->terminate ? DSSH_RX_SECONDARY : DSSH_RX_FAILURE;
 }
 
+static int
+receive_failure(struct dssh_session_s *sess, int error, bool at_boundary)
+{
+	classify_io_failure(sess);
+	if (error != DSSH_ERROR_CLOSED)
+		return error;
+	if (at_boundary && sess->rx_diagnostic == DSSH_RX_FAILURE)
+		session_classify_peer_close(sess);
+	return DSSH_ERROR_TERMINATED;
+}
+
 static bool
 compression_enabled(dssh_comp comp)
 {
@@ -206,6 +217,8 @@ call_rx_line(struct dssh_session_s *sess, uint8_t *buf, size_t bufsz, size_t *re
 	io_callback_session = previous;
 	if (ret > 0)
 		return dssh_rx_application_error(sess, DSSH_ERROR_INVALID, "line reader returned a positive status");
+	if (ret == DSSH_ERROR_CLOSED && *received != 0)
+		return dssh_rx_application_error(sess, DSSH_ERROR_INVALID, "line reader reported EOF with received bytes");
 	return ret;
 }
 
@@ -373,7 +386,7 @@ version_rx(struct dssh_session_s *sess)
 		received = 0;
 		res = call_rx_line(sess, sess->trans.rx_packet, sess->trans.packet_buf_sz - 1, &received);
 		if (res < 0) {
-			classify_io_failure(sess);
+			res = receive_failure(sess, res, true);
 			if (sess->rx_detail == NULL)
 				sess->rx_detail = "failed to read a peer identification or preamble line";
 			session_set_terminate(sess);
@@ -2534,12 +2547,10 @@ send_cancel(struct dssh_session_s *sess)
 }
 
 static int
-read_packet_bytes(struct dssh_session_s *sess, uint8_t *buf, size_t length)
+read_packet_bytes(struct dssh_session_s *sess, uint8_t *buf, size_t length, bool first)
 {
 	int ret = call_io(sess, false, buf, length, sess->rx_cbdata);
-	if (ret < 0)
-		classify_io_failure(sess);
-	return ret;
+	return ret < 0 ? receive_failure(sess, ret, first) : ret;
 }
 
 /*
@@ -2568,7 +2579,7 @@ recv_packet_raw(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payloa
 	dssh_aead aead = sess->trans.rx_aead;
 	size_t first = aead != NULL ? 4 : bs;
 	detail = aead != NULL ? "reading the AEAD packet length" : "reading the first packet block";
-	ret = read_packet_bytes(sess, &sess->trans.rx_packet[4], first);
+	ret = read_packet_bytes(sess, &sess->trans.rx_packet[4], first, true);
 	if (ret < 0)
 		goto rx_done;
 
@@ -2636,7 +2647,7 @@ recv_packet_raw(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payloa
 			goto rx_done;
 		}
 		detail = "reading the AEAD packet body and tag";
-		ret = read_packet_bytes(sess, &sess->trans.rx_packet[8], remaining + mac_len);
+		ret = read_packet_bytes(sess, &sess->trans.rx_packet[8], remaining + mac_len, false);
 		if (ret < 0)
 			goto rx_done;
 		detail = "authenticating the AEAD packet";
@@ -2654,7 +2665,7 @@ recv_packet_raw(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payloa
 	}
 	else if (remaining > 0) {
 		detail = "reading the remaining packet blocks";
-		ret = read_packet_bytes(sess, &sess->trans.rx_packet[4 + bs], remaining);
+		ret = read_packet_bytes(sess, &sess->trans.rx_packet[4 + bs], remaining, false);
 		if (ret < 0)
 			goto rx_done;
 		if ((enc != NULL) && (enc->decrypt != NULL)) {
@@ -2671,7 +2682,7 @@ recv_packet_raw(struct dssh_session_s *sess, uint8_t *msg_type, uint8_t **payloa
          * contiguous at rx_packet[0..4 + packet_length + 4). */
 	if (aead == NULL && mac_len > 0) {
 		detail = "reading the packet MAC";
-		ret = read_packet_bytes(sess, sess->trans.rx_mac_buf, mac_len);
+		ret = read_packet_bytes(sess, sess->trans.rx_mac_buf, mac_len, false);
 		if (ret < 0)
 			goto rx_done;
 
@@ -2769,7 +2780,7 @@ rx_done:
 	/* The recoverable hard-limit refusal returns before any I/O. Every error
 	 * reaching here follows packet processing, whose stream state is final. */
 	if (ret < 0) {
-		if (sess->rx_diagnostic != DSSH_RX_APPLICATION)
+		if (sess->rx_detail == NULL)
 			sess->rx_detail = detail;
 		dssh_cleanse(sess->trans.rx_packet, 4 + sess->trans.packet_buf_sz);
 		session_set_terminate(sess);
@@ -5466,6 +5477,8 @@ rxline_from_rx(uint8_t *buf, size_t bufsz, size_t *bytes_received, struct dssh_s
 
 	while (have < bufsz) {
 		res = call_io(sess, false, &buf[have], 1, cbdata);
+		if (res == DSSH_ERROR_CLOSED && have != 0)
+			return DSSH_ERROR_TERMINATED;
 		if (res < 0)
 			return res;
 		have++;
@@ -5473,6 +5486,8 @@ rxline_from_rx(uint8_t *buf, size_t bufsz, size_t *bytes_received, struct dssh_s
 			if (have >= bufsz)
 				return DSSH_ERROR_TOOLONG;
 			res = call_io(sess, false, &buf[have], 1, cbdata);
+			if (res == DSSH_ERROR_CLOSED)
+				return DSSH_ERROR_TERMINATED;
 			if (res < 0)
 				return res;
 			have++;

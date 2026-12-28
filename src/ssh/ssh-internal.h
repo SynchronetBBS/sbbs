@@ -181,6 +181,7 @@ DSSH_PRIVATE bool session_receive_api_conflict(struct dssh_session_s *sess);
 DSSH_PRIVATE bool session_lifecycle_begin(struct dssh_session_s *sess);
 DSSH_PRIVATE void session_stop_inner(struct dssh_session_s *sess);
 DSSH_PRIVATE bool session_on_demux_thread(struct dssh_session_s *sess);
+DSSH_PRIVATE void session_classify_peer_close(struct dssh_session_s *sess);
 
 /*
  * Test allocation redirection.  Under DSSH_TESTING, library code
@@ -544,7 +545,8 @@ struct dssh_session_s {
 	const char *rx_detail;
 	/* A read can itself fail with TERMINATED, or return another error
 	 * after shutdown woke it. Classify it before publishing termination. */
-	enum { DSSH_RX_DEFAULT, DSSH_RX_FAILURE, DSSH_RX_SECONDARY, DSSH_RX_APPLICATION } rx_diagnostic;
+	enum { DSSH_RX_DEFAULT, DSSH_RX_FAILURE, DSSH_RX_SECONDARY, DSSH_RX_APPLICATION,
+	    DSSH_RX_IDLE_CLOSE, DSSH_RX_INTERRUPTED } rx_diagnostic;
 	/* The packet engine owns pending slot diagnostics until release. */
 	int queued_tx_error;
 	const char *queued_tx_operation;
