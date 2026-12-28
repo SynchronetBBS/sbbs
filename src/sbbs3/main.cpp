@@ -1409,15 +1409,6 @@ bool js_CreateCommonObjects(JSContext* js_cx
 
 #endif  /* JAVASCRIPT */
 
-// Not putcom(): from the input thread, its bytes would interleave with the session's output
-static void send_telnet_sb(sbbs_t* sbbs, const std::string& sb)
-{
-	int result = sendsocket(sbbs->client_socket, sb.data(), sb.size());
-	if (result != (int)sb.size())
-		lprintf(LOG_DEBUG, "Node %d error sending telnet sub-negotiation (%s): send returned %d instead of %d"
-		        , sbbs->cfg.node_num, telnet_opt_desc(sb[2]), result, (int)sb.size());
-}
-
 static void append_telnet_status(std::string& report, std::string& desc, uchar cmd, uchar opt)
 {
 	report += (char)cmd;
@@ -1448,7 +1439,7 @@ static void send_telnet_status(sbbs_t* sbbs)
 	if (startup->options & BBS_OPT_DEBUG_TELNET)
 		lprintf(LOG_DEBUG, "Node %d sending telnet status: %s"
 		        , sbbs->cfg.node_num, desc.empty() ? "no options enabled" : desc.c_str());
-	send_telnet_sb(sbbs, report);
+	sbbs->queue_telnet_cmd(report);
 }
 
 // Describe the options in a STATUS IS report (between IS and IAC SE)
@@ -1775,32 +1766,24 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 								lprintf(LOG_DEBUG, "Node %d requesting telnet terminal type"
 								        , sbbs->cfg.node_num);
 
-							char buf[64];
-							snprintf(buf, sizeof buf, "%c%c%c%c%c%c"
-							         , TELNET_IAC, TELNET_SB
-							         , TELNET_TERM_TYPE, TELNET_TERM_SEND
-							         , TELNET_IAC, TELNET_SE);
-							sbbs->putcom(buf, 6);
+							sbbs->queue_telnet_cmd({(char)TELNET_IAC, (char)TELNET_SB, (char)TELNET_TERM_TYPE
+							                        , (char)TELNET_TERM_SEND, (char)TELNET_IAC, (char)TELNET_SE});
 						}
 						else if (command == TELNET_WILL && option == TELNET_STATUS) {
 							if (startup->options & BBS_OPT_DEBUG_TELNET)
 								lprintf(LOG_DEBUG, "Node %d requesting telnet status"
 								        , sbbs->cfg.node_num);
 
-							send_telnet_sb(sbbs, {(char)TELNET_IAC, (char)TELNET_SB, (char)TELNET_STATUS
-							                      , (char)TELNET_STATUS_SEND, (char)TELNET_IAC, (char)TELNET_SE});
+							sbbs->queue_telnet_cmd({(char)TELNET_IAC, (char)TELNET_SB, (char)TELNET_STATUS
+							                        , (char)TELNET_STATUS_SEND, (char)TELNET_IAC, (char)TELNET_SE});
 						}
 						else if (command == TELNET_WILL && option == TELNET_TERM_SPEED) {
 							if (startup->options & BBS_OPT_DEBUG_TELNET)
 								lprintf(LOG_DEBUG, "Node %d requesting telnet terminal speed"
 								        , sbbs->cfg.node_num);
 
-							char buf[64];
-							snprintf(buf, sizeof buf, "%c%c%c%c%c%c"
-							         , TELNET_IAC, TELNET_SB
-							         , TELNET_TERM_SPEED, TELNET_TERM_SEND
-							         , TELNET_IAC, TELNET_SE);
-							sbbs->putcom(buf, 6);
+							sbbs->queue_telnet_cmd({(char)TELNET_IAC, (char)TELNET_SB, (char)TELNET_TERM_SPEED
+							                        , (char)TELNET_TERM_SEND, (char)TELNET_IAC, (char)TELNET_SE});
 						}
 #ifdef SBBS_TELNET_ENVIRON_SUPPORT
 						else if (command == TELNET_WILL && option == TELNET_NEW_ENVIRON) {
@@ -1808,12 +1791,9 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 								lprintf(LOG_DEBUG, "Node %d requesting USER environment variable value"
 								        , sbbs->cfg.node_num);
 
-							char buf[64];
-							int  len = snprintf(buf, sizeof buf, "%c%c%c%c%c%c"
-							                    , TELNET_IAC, TELNET_SB
-							                    , TELNET_NEW_ENVIRON, TELNET_ENVIRON_SEND //,TELNET_ENVIRON_VAR
-							                    , TELNET_IAC, TELNET_SE);
-							sbbs->putcom(buf, len);
+							sbbs->queue_telnet_cmd({(char)TELNET_IAC, (char)TELNET_SB, (char)TELNET_NEW_ENVIRON
+							                        , (char)TELNET_ENVIRON_SEND //,TELNET_ENVIRON_VAR
+							                        , (char)TELNET_IAC, (char)TELNET_SE});
 						}
 #endif
 					}
@@ -1828,11 +1808,28 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 	return outbuf;
 }
 
+// Limits what a client that sends requests without reading the replies can make us store
+#define TELNET_CMD_QUEUE_MAX 8192
+
+// Have output_thread() send a complete Telnet command or sub-negotiation. Sending it from here
+// could put it in the middle of an escaped 0xFF or another command, or block the input thread,
+// and spies (which see what's written to outbuf) aren't Telnet clients.
+bool sbbs_t::queue_telnet_cmd(const std::string& cmd)
+{
+	{
+		std::lock_guard<std::mutex> lock(telnet_cmd_queue_mutex);
+		if (telnet_cmd_queue.size() + cmd.size() > TELNET_CMD_QUEUE_MAX)
+			return false;
+		telnet_cmd_queue += cmd;
+		telnet_cmd_queued = true;
+	}
+	SetEvent(outbuf.data_event); // wake output_thread()
+	return true;
+}
+
 void sbbs_t::send_telnet_cmd(uchar cmd, uchar opt)
 {
-	char buf[16];
-	int  sz;
-	int  result;
+	bool queued;
 
 	if (telnet_mode & TELNET_MODE_OFF)
 		return;
@@ -1841,21 +1838,16 @@ void sbbs_t::send_telnet_cmd(uchar cmd, uchar opt)
 		if (startup->options & BBS_OPT_DEBUG_TELNET)
 			lprintf(LOG_DEBUG, "sending telnet cmd: %s"
 			        , telnet_cmd_desc(cmd));
-		snprintf(buf, sizeof buf, "%c%c", TELNET_IAC, cmd);
-		result = sendsocket(client_socket, buf, sz = 2);
+		queued = queue_telnet_cmd({(char)TELNET_IAC, (char)cmd});
 	} else {
 		if (startup->options & BBS_OPT_DEBUG_TELNET)
 			lprintf(LOG_DEBUG, "sending telnet cmd: %s %s"
 			        , telnet_cmd_desc(cmd)
 			        , telnet_opt_desc(opt));
-		snprintf(buf, sizeof buf, "%c%c%c", TELNET_IAC, cmd, opt);
-		result = sendsocket(client_socket, buf, sz = 3);
+		queued = queue_telnet_cmd({(char)TELNET_IAC, (char)cmd, (char)opt});
 	}
-	if (result != sz)
-		lprintf(LOG_DEBUG, "ERROR sending telnet command (%s): send returned %d instead of %d"
-		        , telnet_cmd_desc(cmd)
-		        , result
-		        , sz);
+	if (!queued)
+		lprintf(LOG_DEBUG, "telnet command (%s) not sent: too many are waiting", telnet_cmd_desc(cmd));
 }
 
 // How long (milliseconds) an unanswered request keeps another for the same option from being sent
@@ -2347,6 +2339,53 @@ struct listener_output_scope {
 	}
 };
 
+// Follows the Telnet commands and escapes in the output sent to a client
+struct TelnetOutputParser {
+	enum { data, iac, option, sub, sub_iac } state = data;
+
+	void parse(uchar ch)
+	{
+		switch (state) {
+			case data:
+				if (ch == TELNET_IAC)
+					state = iac;
+				break;
+			case iac:
+				if (ch == TELNET_SB)
+					state = sub;
+				else if (ch >= TELNET_WILL && ch != TELNET_IAC)
+					state = option;
+				else // an escaped 0xFF or a 2-byte command
+					state = data;
+				break;
+			case option:
+				state = data;
+				break;
+			case sub:
+				if (ch == TELNET_IAC)
+					state = sub_iac;
+				break;
+			case sub_iac:
+				state = (ch == TELNET_SE) ? data : sub;
+				break;
+		}
+	}
+	void parse(const uchar* buf, size_t len)
+	{
+		for (size_t i = 0; i < len; i++)
+			parse(buf[i]);
+	}
+	// How much of buf to send to complete the current command or escape
+	size_t remainder(const uchar* buf, size_t len) const
+	{
+		TelnetOutputParser parser = *this;
+		size_t i = 0;
+		while (i < len && parser.state != data)
+			parser.parse(buf[i++]);
+		return i;
+	}
+};
+
 void output_thread(void* arg)
 {
 	char node[128];
@@ -2366,6 +2405,9 @@ void output_thread(void* arg)
 	const bool listener = sbbs->cfg.node_num == 0;
 	const bool ssh_channel = !listener && sbbs->ssh_mode;
 	std::shared_ptr<listener_socket> peer;
+	TelnetOutputParser telnet;
+	std::string telnet_cmds;    // being sent
+	size_t telnet_cmds_sent = 0;
 
 	SetThreadName("sbbs/termOutput");
 	thread_up(true /* setuid */);
@@ -2434,10 +2476,22 @@ void output_thread(void* arg)
 		 * you could have small sends off the end.  this would
 		 * probably be even clumsier
 		 */
-		if (bufbot == buftop) {
+		const bool telnet_client = !listener && !ssh_channel && !(sbbs->telnet_mode & TELNET_MODE_OFF);
+		if (telnet_client && sbbs->telnet_cmd_queued && telnet_cmds.empty() && telnet.state == TelnetOutputParser::data) {
+			std::lock_guard<std::mutex> lock(sbbs->telnet_cmd_queue_mutex);
+			telnet_cmds.swap(sbbs->telnet_cmd_queue);
+			telnet_cmds_sent = 0;
+			sbbs->telnet_cmd_queued = false;
+		}
+		const bool sending_cmds = !telnet_cmds.empty();
+		if (!sending_cmds && bufbot == buftop) {
 			peer.reset();
 			/* Wait for something to output in the RingBuffer */
 			if (WaitForEvent(sbbs->outbuf.data_event, 1000) != WAIT_OBJECT_0)
+				continue;
+
+			// Woken to send a Telnet command?
+			if (telnet_client && sbbs->telnet_cmd_queued && telnet.state == TelnetOutputParser::data)
 				continue;
 
 			/* Wait for full buffer or drain timeout */
@@ -2451,6 +2505,10 @@ void output_thread(void* arg)
 			if (avail == 0) {
 				// Reset data/highwater events
 				RingBufRead(&sbbs->outbuf, NULL, 0);
+				// It doesn't always reset data_event, which queue_telnet_cmd() sets with nothing in outbuf
+				ResetEvent(sbbs->outbuf.data_event);
+				if (RingBufFull(&sbbs->outbuf) != 0)
+					SetEvent(sbbs->outbuf.data_event);
 				continue;
 			}
 
@@ -2481,9 +2539,19 @@ void output_thread(void* arg)
 				sbbs->output_thread_busy = false;
 				continue;
 			}
+			// A command queued before this output was written must be sent before it
+			if (telnet_client && sbbs->telnet_cmd_queued && telnet.state == TelnetOutputParser::data)
+				continue;
 		}
 
+		const char* sendbuf = (char*)buf + bufbot;
 		uint sendbytes = buftop - bufbot;
+		if (sending_cmds) {
+			sendbuf = telnet_cmds.data() + telnet_cmds_sent;
+			sendbytes = telnet_cmds.size() - telnet_cmds_sent;
+		}
+		else if (telnet_client && sbbs->telnet_cmd_queued && telnet.state != TelnetOutputParser::data)
+			sendbytes = telnet.remainder(buf + bufbot, sendbytes);
 		SOCKET sock = sbbs->client_socket.load();
 		if (listener && (!peer || peer->fd == INVALID_SOCKET))
 			i = sendbytes; // The listener has no plaintext destination for SSH.
@@ -2500,7 +2568,7 @@ void output_thread(void* arg)
 				sock = peer->fd;
 			if (!socket_writable(sock, 1))
 				continue;
-			i = sendsocket(sock, (char*)buf + bufbot, sendbytes);
+			i = sendsocket(sock, sendbuf, sendbytes);
 		}
 		if (i == SOCKET_ERROR) {
 			if (SOCKET_ERRNO == ENOTSOCK)
@@ -2520,6 +2588,15 @@ void output_thread(void* arg)
 			/* was break; on 4/7/00 */
 			i = sendbytes;    // Pretend we sent it all
 		}
+
+		if (sending_cmds) { // not for spies
+			telnet_cmds_sent += i;
+			if (telnet_cmds_sent >= telnet_cmds.size())
+				telnet_cmds.clear();
+			continue;
+		}
+		if (telnet_client)
+			telnet.parse(buf + bufbot, i);
 
 		if (sbbs->cfg.node_num > 0 && !(sbbs->sys_status & SS_FILEXFER)) {
 			/* Spy on the user locally */

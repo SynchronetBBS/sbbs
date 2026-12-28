@@ -892,9 +892,8 @@ bool sbbs_t::update_nodeterm(void)
  * 
  * outcp() calls term_out() if UTF-8 is supported, or bputs() if not
  * 
- * putcom() is used not only for text, but also to send telnet commands.
- *          The use for text could be replaced, but the use for IAC
- *          needs to be unchanged.
+ * putcom() sends text as is (no IAC escaping). Don't send telnet commands
+ *          with it: use send_telnet_cmd() or queue_telnet_cmd().
  * 
  * term_out() updates column and row, and maintains the line buffer
  * 

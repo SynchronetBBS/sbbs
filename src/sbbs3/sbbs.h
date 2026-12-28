@@ -197,6 +197,11 @@ public:
 	telnet_request telnet_remote_pending[0x100];
 	std::mutex telnet_opt_mutex;	// for the options and their pending requests
 	bool	telnet_opt_answered(uchar cmd, uchar opt);
+	/* Telnet commands for output_thread() to send, between other output */
+	std::string telnet_cmd_queue;
+	std::mutex telnet_cmd_queue_mutex;
+	std::atomic<bool> telnet_cmd_queued{false};
+	bool	queue_telnet_cmd(const std::string& cmd);
 	void	send_telnet_cmd(uchar cmd, uchar opt);
 	bool	request_telnet_opt(uchar cmd, uchar opt, unsigned waitforack=0);
 

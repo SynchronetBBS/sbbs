@@ -684,6 +684,9 @@
 - Fix: turning a Telnet option on and off again before the client answered
   (e.g. binary mode, for a file transfer that failed at once on a slow
   connection) could start an endless exchange of Telnet commands
+- Fix: a Telnet command sent to a client while other output was being sent
+  could garble both (most likely in a file transfer), or stop the caller's
+  input from being read while the client wasn't accepting output (issue #1536)
 - Fix: some log messages (gateway, reduced time, leech detection, external
   program hang-up) included the node number twice (issue #1575)
 - An idle Telnet/RLogin gateway checks the node file once a second instead
