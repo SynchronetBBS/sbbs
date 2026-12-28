@@ -1681,34 +1681,37 @@ js_user_close(JSContext *cx, uintN argc, jsval *arglist)
 }
 
 static jsSyncMethodSpec js_user_functions[] = {
-	{"compare_ars",     js_chk_ar,          1,  JSTYPE_BOOLEAN, JSDOCSTR("requirements")
+	{"compare_ars",     js_chk_ar,          1,  JSTYPE_BOOLEAN, JSDOCSTR("string requirements")
 	 , JSDOCSTR("Verify and return `true` if user meets the specified access requirements string.\\\n"
 				"Always "
 				"returns `true` when passed `nullptr`, `undefined`, or an empty string.\\\n"
 				"Note: For the current user of the terminal server, use `bbs.compare_ars()` instead.")
 	 , 310},
-	{"adjust_credits",  js_adjust_credits,  1,  JSTYPE_BOOLEAN, JSDOCSTR("count")
+	{"adjust_credits",  js_adjust_credits,  1,  JSTYPE_BOOLEAN, JSDOCSTR("number count")
 	 , JSDOCSTR("Adjust user's credits by *count* (negative to subtract).")
 	 , 314},
-	{"adjust_minutes",  js_adjust_minutes,  1,  JSTYPE_BOOLEAN, JSDOCSTR("count")
+	{"adjust_minutes",  js_adjust_minutes,  1,  JSTYPE_BOOLEAN, JSDOCSTR("number count")
 	 , JSDOCSTR("Adjust user's extra minutes *count* (negative to subtract).")
 	 , 314},
-	{"posted_message",  js_posted_msg,      1,  JSTYPE_BOOLEAN, JSDOCSTR("[count]")
+	{"posted_message",  js_posted_msg,      1,  JSTYPE_BOOLEAN, JSDOCSTR("[number count]")
 	 , JSDOCSTR("Adjust user's posted-messages statistics by *count* (default: 1) (negative to subtract).")
 	 , 314},
-	{"sent_email",      js_sent_email,      1,  JSTYPE_BOOLEAN, JSDOCSTR("[count] [,bool feedback]")
+	{"sent_email",      js_sent_email,      1,  JSTYPE_BOOLEAN, JSDOCSTR("[number count] [,bool feedback]")
 	 , JSDOCSTR("Adjust user's email/feedback-sent statistics by *count* (default: 1) (negative to "
 	            "subtract).")
 	 , 314},
-	{"uploaded_file",   js_uploaded_file,   1,  JSTYPE_BOOLEAN, JSDOCSTR("[bytes] [,files]")
+	{"uploaded_file",   js_uploaded_file,   1,  JSTYPE_BOOLEAN, JSDOCSTR("[number bytes] [,number files]")
 	 , JSDOCSTR("Adjust user's files/bytes-uploaded statistics.")
 	 , 314},
-	{"downloaded_file", js_downloaded_file, 1,  JSTYPE_BOOLEAN, JSDOCSTR("[dir-code] [string path_or_name] [number bytes] [,file-count]")
+	{"downloaded_file", js_downloaded_file, 1,  JSTYPE_BOOLEAN, JSDOCSTR("[string dir-code] [string path_or_name] [number bytes] [,number file-count]")
 	 , JSDOCSTR("Handle the full or partial successful download of a file.\\\n"
 		        "Adjust user's files/bytes-downloaded statistics and credits, file's stats, system's "
-		        "stats, and uploader's stats and credits.")
+		        "stats, and uploader's stats and credits."
+		        "\\\nOptional arguments are matched by type, in the order shown: any may be left out if the "
+		        "argument given in its place has a different type, but don't "
+		        "pass `undefined` or `null` for one: the arguments after it would be ignored.")
 	 , 31800},
-	{"get_time_left",   js_get_time_left,   1,  JSTYPE_NUMBER,  JSDOCSTR("start_time")
+	{"get_time_left",   js_get_time_left,   1,  JSTYPE_NUMBER,  JSDOCSTR("number start_time")
 	 , JSDOCSTR("Return the user's available remaining time online, in seconds, based on the passed "
 		        "*start_time* value (in time_t format).\\\n"
 		        "Note: this method does not account for pending forced timed events.\\\n"

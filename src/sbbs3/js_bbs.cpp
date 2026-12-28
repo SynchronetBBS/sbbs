@@ -5278,7 +5278,7 @@ js_matchuserdata(JSContext *cx, uintN argc, jsval *arglist)
 }
 
 static jsSyncMethodSpec js_bbs_functions[] = {
-	{"atcode",          js_atcode,          1,  JSTYPE_STRING,  JSDOCSTR("code_string")
+	{"atcode",          js_atcode,          1,  JSTYPE_STRING,  JSDOCSTR("string code_string")
 	 , JSDOCSTR("Return @-code value, specified *code* string does not include @ character delimiters.")
 	 , 310
 	},
@@ -5289,7 +5289,9 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 		        "object in the directory with internal code `dir_code` for `FILE_*` codes. With *measure* "
 		        "`true`, @-codes that act rather than print text (e.g. `CLS`, `PAUSE`, `HOT`, `EXEC:`) are "
 		        "skipped, returning only the text the string would print, e.g. to measure its width "
-		        "(*measure* argument added in v3.22)")
+		        "(*measure* argument added in v3.22)"
+		        "\\\n*measure* is recognized by its type (a boolean) when it is the last argument, so "
+		        "*msg_header* may be left out.")
 	 , 320
 	},
 	/* text.dat */
@@ -5303,7 +5305,7 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 		        )
 	 , 310
 	},
-	{"replace_text",    js_replace_text,    2,  JSTYPE_BOOLEAN, JSDOCSTR("number|string index_or_id, text")
+	{"replace_text",    js_replace_text,    2,  JSTYPE_BOOLEAN, JSDOCSTR("number|string index_or_id, string text")
 	 , JSDOCSTR("Replace specified `text.dat` or `text.ini` string in memory.")
 	 , 310
 	},
@@ -5312,7 +5314,7 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 		        "*id* are unspecified, reverts all text strings.")
 	 , 310
 	},
-	{"load_text",       js_load_text,       1,  JSTYPE_BOOLEAN, JSDOCSTR("filename")
+	{"load_text",       js_load_text,       1,  JSTYPE_BOOLEAN, JSDOCSTR("string filename")
 	 , JSDOCSTR("Load alternate text strings (in `text.dat` or `text.ini` format) from a file in the ctrl "
 		 "directory.A `.dat` extension is automatically added to the filename if no extension was "
 		 "specified.\\\nNote: `text.ini` support added to this method in v3.20c.")
@@ -5327,7 +5329,7 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , JSDOCSTR("Initiate interactive new user registration procedure.")
 	 , 310
 	},
-	{"login",           js_login,           4,  JSTYPE_BOOLEAN, JSDOCSTR("user_name [,password_prompt] [,user_password] [,system_password]")
+	{"login",           js_login,           4,  JSTYPE_BOOLEAN, JSDOCSTR("string user_name [,string password_prompt] [,string user_password] [,string system_password]")
 	 , JSDOCSTR("Login with *user_name*, displaying *password_prompt* for user's password (if required), "
 		        "optionally supplying the user's password and the system password as arguments so as to "
 		        "not be prompted.")
@@ -5337,7 +5339,7 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , JSDOCSTR("Initiate interactive user-logon procedure.")
 	 , 310
 	},
-	{"logoff",          js_logoff,          1,  JSTYPE_BOOLEAN, JSDOCSTR("[prompt=true]")
+	{"logoff",          js_logoff,          1,  JSTYPE_BOOLEAN, JSDOCSTR("[bool prompt=true]")
 	 , JSDOCSTR("Initiate interactive user-logoff procedure, pass `false` for *prompt* argument to avoid "
 		        "yes/no prompt. Returns `false` if denied logoff. Closes the shell and allows an open "
 		        "SFTP channel to finish before disconnecting.")
@@ -5347,12 +5349,12 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , JSDOCSTR("Initiate non-interactive user-logout procedure, invoked implicitly upon user-disconnect. Only invoke this method to force a logout without a disconnect.")
 	 , 310
 	},
-	{"hangup",          js_hangup,          1,  JSTYPE_VOID,    JSDOCSTR("[keep_sftp=false]")
+	{"hangup",          js_hangup,          1,  JSTYPE_VOID,    JSDOCSTR("[bool keep_sftp=false]")
 	 , JSDOCSTR("Disconnect the client. Pass `true` to let an open SFTP channel finish after closing the SSH shell.")
 	 , 310
 	},
 	{"node_sync",       js_nodesync,        1,  JSTYPE_ALIAS , NULL, NULL, 31007},
-	{"nodesync",        js_nodesync,        1,  JSTYPE_VOID,    JSDOCSTR("[clear-line=false]")
+	{"nodesync",        js_nodesync,        1,  JSTYPE_VOID,    JSDOCSTR("[bool clear-line=false]")
 	 , JSDOCSTR("Synchronize with node database, checks for messages, interruption, etc. (AKA node_sync), "
 		        "clears the current console line if there's a message to print when *clear-line* is `true`.")
 	 , 310
@@ -5392,7 +5394,7 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , JSDOCSTR("Enter the text files section.")
 	 , 310
 	},
-	{"xtrn_sec",        js_xtrn_sec,        0,  JSTYPE_VOID,    JSDOCSTR("[section]")
+	{"xtrn_sec",        js_xtrn_sec,        0,  JSTYPE_VOID,    JSDOCSTR("[string section]")
 	 , JSDOCSTR("Enter the external programs section (or go directly to the specified *section*).")
 	 , 310
 	},
@@ -5416,17 +5418,17 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , JSDOCSTR("Start a batch download.")
 	 , 310
 	},
-	{"batch_add_list",  js_batchaddlist,    1,  JSTYPE_VOID,    JSDOCSTR("list_filename")
+	{"batch_add_list",  js_batchaddlist,    1,  JSTYPE_VOID,    JSDOCSTR("string list_filename")
 	 , JSDOCSTR("Add file list to batch download queue.")
 	 , 310
 	},
-	{"batch_add_file",  js_batch_add_file,  2,  JSTYPE_BOOLEAN, JSDOCSTR("dir_code, filename")
+	{"batch_add_file",  js_batch_add_file,  2,  JSTYPE_BOOLEAN, JSDOCSTR("string dir_code, string filename")
 	 , JSDOCSTR("Add a file, in the directory with internal code `dir_code`, to the batch download queue, "
 		        "displaying the reason when it can't be added. Returns `false` if it wasn't added or "
 		        "there's no such file.")
 	 , 322
 	},
-	{"view_file_info",  js_view_file_info,  2,  JSTYPE_NUMBER,  JSDOCSTR("dir_code, filename [,extended=true] [,search]")
+	{"view_file_info",  js_view_file_info,  2,  JSTYPE_NUMBER,  JSDOCSTR("string dir_code, string filename [,bool extended=true] [,string search]")
 	 , JSDOCSTR("Display a file's extended information (or, when `extended` is `false`, its contents) and "
 		        "prompt for an action, as the built-in file lister does. When *search* (a search "
 		        "expression) is specified, an Extended File Info module may highlight what it found. "
@@ -5434,17 +5436,17 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 		        "when there's no such file), -2 for previous, or 0 for quit.")
 	 , 322
 	},
-	{"remove_file",     js_remove_file,     2,  JSTYPE_BOOLEAN, JSDOCSTR("dir_code, filename [,delete_file=false] [,remove_credits=false]")
+	{"remove_file",     js_remove_file,     2,  JSTYPE_BOOLEAN, JSDOCSTR("string dir_code, string filename [,bool delete_file=false] [,bool remove_credits=false]")
 	 , JSDOCSTR("Remove a file from a file base directory (and optionally delete it from disk and remove the "
 		        "uploader's credits for it), if the current user may remove files from that directory.")
 	 , 322
 	},
-	{"move_file",       js_move_file,       3,  JSTYPE_BOOLEAN, JSDOCSTR("dir_code, filename, dest_dir_code")
+	{"move_file",       js_move_file,       3,  JSTYPE_BOOLEAN, JSDOCSTR("string dir_code, string filename, string dest_dir_code")
 	 , JSDOCSTR("Move a file to another file base directory, if the current user may remove files from the directory "
 		        "it's in and may access the destination directory.")
 	 , 322
 	},
-	{"can_view_file",   js_can_view_file,   2,  JSTYPE_BOOLEAN, JSDOCSTR("dir_code, filename")
+	{"can_view_file",   js_can_view_file,   2,  JSTYPE_BOOLEAN, JSDOCSTR("string dir_code, string filename")
 	 , JSDOCSTR("Whether the current user may view the file's contents (a file viewer is configured for it that the "
 		        "user may use)")
 	 , 322
@@ -5455,11 +5457,11 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 		        "properties")
 	 , 322
 	},
-	{"batch_sort",      js_batch_sort,      1,  JSTYPE_BOOLEAN, JSDOCSTR("[upload_queue=false]")
+	{"batch_sort",      js_batch_sort,      1,  JSTYPE_BOOLEAN, JSDOCSTR("[bool upload_queue=false]")
 	 , JSDOCSTR("Sort the batch download or batch upload queue.")
 	 , 320
 	},
-	{"batch_clear",     js_batch_clear,     1,  JSTYPE_BOOLEAN, JSDOCSTR("[upload_queue=false]")
+	{"batch_clear",     js_batch_clear,     1,  JSTYPE_BOOLEAN, JSDOCSTR("[bool upload_queue=false]")
 	 , JSDOCSTR("Clear the batch download or batch upload queue.")
 	 , 320
 	},
@@ -5467,22 +5469,27 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , JSDOCSTR("Remove one or more files from the batch download or batch upload queue.")
 	 , 320
 	},
-	{"view_file",       js_viewfile,        1,  JSTYPE_BOOLEAN, JSDOCSTR("filename")
+	{"view_file",       js_viewfile,        1,  JSTYPE_BOOLEAN, JSDOCSTR("string filename")
 	 , JSDOCSTR("List contents of specified filename (complete path).")
 	 , 319
 	},
-	{"send_file",       js_sendfile,        1,  JSTYPE_BOOLEAN, JSDOCSTR("filename [,protocol] [,description] [,autohang=true]")
+	{"send_file",       js_sendfile,        1,  JSTYPE_BOOLEAN, JSDOCSTR("string filename [,string protocol] [,string description] [,bool autohang=true]")
 	 , JSDOCSTR("Send specified filename (complete path) to user via user-prompted (or optionally "
 		        "specified) protocol.\\\nThe optional *description* string is used for logging "
 		        "purposes.\\\nWhen *autohang* is `true`, disconnect after transfer based on user's default "
 		        "setting."
+		        "\\\n*protocol* is the protocol's one-character command key: pass `''` (not `undefined` or "
+		        "`null`) to prompt the user and still give a later argument. *description* is recognized by "
+		        "its type (a string), so it may be left out."
 		        )
 	 , 314
 	},
-	{"receive_file",    js_recvfile,        1,  JSTYPE_BOOLEAN, JSDOCSTR("filename [,protocol] [,autohang=true]")
+	{"receive_file",    js_recvfile,        1,  JSTYPE_BOOLEAN, JSDOCSTR("string filename [,string protocol] [,bool autohang=true]")
 	 , JSDOCSTR("Received specified filename (complete path) from user via user-prompted (or optionally "
 		        "specified) protocol.\\\nWhen *autohang* is `true`, disconnect after transfer based on "
 		        "user's default setting."
+		        "\\\n*protocol* is the protocol's one-character command key: pass `''` (not `undefined` or "
+		        "`null`) to prompt the user and still give *autohang*."
 		        )
 	 , 314
 	},
@@ -5502,11 +5509,11 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , JSDOCSTR("Display system information.")
 	 , 310
 	},
-	{"sub_info",        js_sub_info,        1,  JSTYPE_VOID,    JSDOCSTR("[sub-board=*current*]")
+	{"sub_info",        js_sub_info,        1,  JSTYPE_VOID,    JSDOCSTR("[string|number sub-board=*current*]")
 	 , JSDOCSTR("Display message sub-board information (current *sub-board*, if unspecified).")
 	 , 310
 	},
-	{"dir_info",        js_dir_info,        0,  JSTYPE_VOID,    JSDOCSTR("[directory=*current*]")
+	{"dir_info",        js_dir_info,        0,  JSTYPE_VOID,    JSDOCSTR("[string|number directory=*current*]")
 	 , JSDOCSTR("Display file directory information (current *directory*, if unspecified).")
 	 , 310
 	},
@@ -5515,7 +5522,10 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , 310
 	},
 	{"ver",             js_ver,             0,  JSTYPE_VOID,    JSDOCSTR("[number p_mode=P_CENTER | P_80COLS] [,bool verbose=true]")
-	 , JSDOCSTR("Display BBS software version information.")
+	 , JSDOCSTR("Display BBS software version information."
+		        "\\\nOptional arguments are matched by type, in the order shown: any may be left out if the "
+		        "argument given in its place has a different type, but don't "
+		        "pass `undefined` or `null` for one: the arguments after it would be ignored.")
 	 , 310
 	},
 	{"sys_stats",       js_sys_stats,       0,  JSTYPE_VOID,    JSDOCSTR("")
@@ -5526,7 +5536,7 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , JSDOCSTR("Display current (or specified) node statistics.")
 	 , 310
 	},
-	{"list_users",      js_userlist,        0,  JSTYPE_VOID,    JSDOCSTR("[mode=UL_ALL]")
+	{"list_users",      js_userlist,        0,  JSTYPE_VOID,    JSDOCSTR("[number mode=UL_ALL]")
 	 , JSDOCSTR("Display user list(see `UL_*` in `sbbsdefs.js` for valid *mode* values).")
 	 , 310
 	},
@@ -5538,38 +5548,49 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , JSDOCSTR("Change to a different user.\\\nWill prompt for user name or number when none is passed.")
 	 , 310
 	},
-	{"matchuserdata",   js_matchuserdata,   2,  JSTYPE_NUMBER,  JSDOCSTR("field, data [,bool match_del=false] [,number usernumber, bool match_next=false]")
+	{"matchuserdata",   js_matchuserdata,   2,  JSTYPE_NUMBER,  JSDOCSTR("number field, string data [,bool match_del=false] [,number usernumber, bool match_next=false]")
 	 , JSDOCSTR("Search user database for data in a specific field, with progress indication. See "
-	            "`system.matchuserdata()` for more details on usage.")
+	            "`system.matchuserdata()` for more details on usage."
+	            "\\\nOptional arguments are matched by type, in the order shown: any may be left out if the "
+	            "argument given in its place has a different type, but don't "
+	            "pass `undefined` or `null` for one: the arguments after it would be ignored.")
 	 , 321
 	},
-	{"list_logons",     js_logonlist,       0,  JSTYPE_VOID,    JSDOCSTR("[arguments]")
+	{"list_logons",     js_logonlist,       0,  JSTYPE_VOID,    JSDOCSTR("[string arguments]")
 	 , JSDOCSTR("Display the logon list (optionally passing arguments to the logon list module).")
 	 , 310
 	},
 	{"read_mail",       js_readmail,        0,  JSTYPE_NUMBER,  JSDOCSTR("[number which=MAIL_YOUR] [,number user=*current*] [,number loadmail_mode=0] [,bool "
 "listmsgs=true]")
 	 , JSDOCSTR("Read private e-mail(see `MAIL_*` in `sbbsdefs.js` for valid *which* values), returns "
-		        "user-modified loadmail_mode value.")
+		        "user-modified loadmail_mode value."
+		        "\\\nOptional arguments are matched by type, in the order shown: any may be left out if the "
+		        "argument given in its place has a different type, but don't "
+		        "pass `undefined` or `null` for one: the arguments after it would be ignored.")
 	 , 310
 	},
 	{"email",           js_email,           1,  JSTYPE_BOOLEAN, JSDOCSTR("number to_user [,number mode=WM_EMAIL] [,string top=none] [,string subject=none] [,object "
 "reply_header]")
-	 , JSDOCSTR("Send private e-mail to a local user.")
+	 , JSDOCSTR("Send private e-mail to a local user."
+		        "\\\nThe arguments after *to_user* are matched by type and may be given in any order; those of "
+		        "the same type, in the order shown.")
 	 , 310
 	},
 	{"netmail",         js_netmail,         1,  JSTYPE_BOOLEAN, JSDOCSTR("[string|array address_or_addresses] [,number mode=WM_NONE] [,string subject=none] "
 "[,object reply_header]")
-	 , JSDOCSTR("Send private netmail.")
+	 , JSDOCSTR("Send private netmail."
+		        "\\\nArguments are matched by type and may be given in any order; those of the same type, in the "
+		        "order shown.")
 	 , 310
 	},
-	{"bulk_mail",       js_bulkmail,        0,  JSTYPE_VOID,    JSDOCSTR("[ars]")
+	{"bulk_mail",       js_bulkmail,        0,  JSTYPE_VOID,    JSDOCSTR("[string ars]")
 	 , JSDOCSTR("Send bulk private e-mail, if *ars* not specified, prompt for destination users.")
 	 , 310
 	},
-	{"upload_file",     js_upload_file,     1,  JSTYPE_BOOLEAN, JSDOCSTR("[directory=*current*] [,string filename=undefined]")
+	{"upload_file",     js_upload_file,     1,  JSTYPE_BOOLEAN, JSDOCSTR("[string|number directory=*current*] [,string filename=undefined]")
 	 , JSDOCSTR("Upload file to file directory specified by number or internal code.\\\n"
-		        "Will prompt for filename when none is passed.")
+		        "Will prompt for filename when none is passed."
+		        "\\\nPass `undefined` as *directory* for the current one.")
 	 , 310
 	},
 	{"batch_upload",    js_batch_upload,        1,  JSTYPE_BOOLEAN, JSDOCSTR("")
@@ -5580,33 +5601,41 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 		        "upload queue (if any) were received successfully.")
 	 , 320
 	},
-	{"bulk_upload",     js_bulkupload,      1,  JSTYPE_BOOLEAN, JSDOCSTR("[directory=*current*]")
+	{"bulk_upload",     js_bulkupload,      1,  JSTYPE_BOOLEAN, JSDOCSTR("[string|number directory=*current*]")
 	 , JSDOCSTR("Add files (already in local storage path) to file directory "
 		        "specified by number or internal code.")
 	 , 310
 	},
-	{"export_filelist", js_export_filelist, 2,  JSTYPE_NUMBER,  JSDOCSTR("filename [,number mode=FL_NONE]")
+	{"export_filelist", js_export_filelist, 2,  JSTYPE_NUMBER,  JSDOCSTR("string filename [,number mode=FL_NONE]")
 	 , JSDOCSTR("Export list of files to a text file, optionally specifying a file list mode (e.g. "
 	            "`FL_ULTIME`), returning the number of files listed.")
 	 , 319
 	},
-	{"list_files",      js_listfiles,       1,  JSTYPE_NUMBER,  JSDOCSTR("[directory=*current*] [,string filespec=\"*.*\"] [,number mode=FL_NONE]")
+	{"list_files",      js_listfiles,       1,  JSTYPE_NUMBER,  JSDOCSTR("[string|number directory=*current*] [,string filespec=\"*.*\"] [,number mode=FL_NONE]")
 	 , JSDOCSTR("List files in the specified file directory, optionally specifying a file specification "
-		        "(wildcards) or a description search string, and *mode* (bit-flags).")
+		        "(wildcards) or a description search string, and *mode* (bit-flags)."
+		        "\\\nThe arguments after *directory* are matched by type and may be given in any order. Pass "
+		        "`undefined` as *directory* for the current one.")
 	 , 310
 	},
-	{"list_file_info",  js_listfileinfo,    1,  JSTYPE_NUMBER,  JSDOCSTR("[directory=*current*] [,string filespec=\"*.*\"] [,number mode=FI_INFO]")
-	 , JSDOCSTR("List extended file information for files in the specified file directory.")
+	{"list_file_info",  js_listfileinfo,    1,  JSTYPE_NUMBER,  JSDOCSTR("[string|number directory=*current*] [,string filespec=\"*.*\"] [,number mode=FI_INFO]")
+	 , JSDOCSTR("List extended file information for files in the specified file directory."
+		        "\\\nThe arguments after *directory* are matched by type and may be given in any order. Pass "
+		        "`undefined` as *directory* for the current one.")
 	 , 310
 	},
-	{"post_msg",        js_post_msg,        1,  JSTYPE_BOOLEAN, JSDOCSTR("[sub-board=*current*] [,number mode=WM_NONE] [,object reply_header]")
+	{"post_msg",        js_post_msg,        1,  JSTYPE_BOOLEAN, JSDOCSTR("[string|number sub-board=*current*] [,number mode=WM_NONE] [,object reply_header]")
 	 , JSDOCSTR("Post a message in the specified message sub-board (number or internal code) with optional "
 		        "*mode* (bit-flags)\\\nIf *reply_header* is specified (a header object returned from "
-		        "*MsgBase.get_msg_header()*), that header will be used for the in-reply-to header fields.")
+		        "*MsgBase.get_msg_header()*), that header will be used for the in-reply-to header fields."
+		        "\\\nThe arguments after *sub-board* are matched by type and may be given in any order. Pass "
+		        "`undefined` as *sub-board* for the current one.")
 	 , 313
 	},
 	{"forward_msg",     js_forward_msg,     2,  JSTYPE_BOOLEAN, JSDOCSTR("object header, string to [,string subject] [,string comment]")
-	 , JSDOCSTR("Forward a message.")
+	 , JSDOCSTR("Forward a message."
+		        "\\\nArguments are matched by type and may be given in any order; those of the same type, in the "
+		        "order shown.")
 	 , 31802
 	},
 	{"edit_msg",        js_edit_msg,        1,  JSTYPE_BOOLEAN, JSDOCSTR("object header")
@@ -5615,12 +5644,15 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	},
 	{"show_msg",        js_show_msg,        1,  JSTYPE_BOOLEAN, JSDOCSTR("object header [,number mode=P_NONE] ")
 	 , JSDOCSTR("Show a message's header and body (text) with optional print *mode* (bit-flags)\\\n"
-		        "*header* must be a header object returned from *MsgBase.get_msg_header()*).")
+		        "*header* must be a header object returned from *MsgBase.get_msg_header()*)."
+		        "\\\nArguments are matched by type and may be given in any order.")
 	 , 31702
 	},
 	{"show_msg_header", js_show_msg_header, 1,  JSTYPE_VOID,    JSDOCSTR("object header [,string subject] [,string from] [,string to]")
 	 , JSDOCSTR("Show a message's header (only)\\\n*header* must be a header object returned from "
-		        "*MsgBase.get_msg_header()*).")
+		        "*MsgBase.get_msg_header()*)."
+		        "\\\nArguments are matched by type and may be given in any order; those of the same type, in the "
+		        "order shown.")
 	 , 31702
 	},
 	{"download_msg_attachments", js_download_msg_attachments, 1, JSTYPE_VOID, JSDOCSTR("object header")
@@ -5653,117 +5685,135 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , 320
 	},
 	{"scan_subs",       js_scansubs,        0,  JSTYPE_VOID,    JSDOCSTR("[number mode=SCAN_NEW] [,bool all=false]")
-	 , JSDOCSTR("Scan sub-boards for messages.")
+	 , JSDOCSTR("Scan sub-boards for messages."
+		        "\\\nArguments are matched by type and may be given in any order.")
 	 , 310
 	},
 	{"scan_dirs",       js_scandirs,        0,  JSTYPE_VOID,    JSDOCSTR("[number mode=FL_NONE] [,bool all=false]")
-	 , JSDOCSTR("Scan directories for files.")
+	 , JSDOCSTR("Scan directories for files."
+		        "\\\nArguments are matched by type and may be given in any order.")
 	 , 310
 	},
 	{"scan_posts",      js_scanposts,       1,  JSTYPE_ALIAS , NULL, NULL, 31006},
-	{"scan_msgs",       js_scanposts,       1,  JSTYPE_BOOLEAN, JSDOCSTR("[sub-board=*current*] [,number mode=SCAN_READ] [,string find]")
+	{"scan_msgs",       js_scanposts,       1,  JSTYPE_BOOLEAN, JSDOCSTR("[string|number sub-board=*current*] [,number mode=SCAN_READ] [,string find]")
 	 , JSDOCSTR("Scan messages in the specified message sub-board (number or internal code), "
-		        "optionally search for 'find' string (AKA scan_posts).")
+		        "optionally search for 'find' string (AKA scan_posts)."
+		        "\\\nThe arguments after *sub-board* are matched by type and may be given in any order. Pass "
+		        "`undefined` as *sub-board* for the current one.")
 	 , 310
 	},
-	{"list_msgs",       js_listmsgs,        1,  JSTYPE_NUMBER,  JSDOCSTR("[sub-board=*current*] [,number mode=SCAN_INDEX] [,number message_number=0] [,string find]")
+	{"list_msgs",       js_listmsgs,        1,  JSTYPE_NUMBER,  JSDOCSTR("[string|number sub-board=*current*] [,number mode=SCAN_INDEX] [,number message_number=0] [,string find]")
 	 , JSDOCSTR("List messages in the specified message sub-board (number or internal code), "
-		        "optionally search for 'find' string, returns number of messages listed.")
+		        "optionally search for 'find' string, returns number of messages listed."
+		        "\\\nThe arguments after *sub-board* are matched by type, in the order shown: any may be "
+		        "left out if the argument given in its place has a different type, but don't "
+		        "pass `undefined` or `null` for one: the arguments after it would be ignored. "
+		        "Pass `undefined` as *sub-board* for the current one.")
 	 , 314
 	},
 	/* menuing */
-	{"menu",            js_menu,            1,  JSTYPE_BOOLEAN, JSDOCSTR("base_filename [,number mode=P_NONE] [,object scope]")
+	{"menu",            js_menu,            1,  JSTYPE_BOOLEAN, JSDOCSTR("string base_filename [,number mode=P_NONE] [,object scope]")
 	 , JSDOCSTR("Display a menu file from the text/menu directory.\\\n"
 		        "See `P_*` in `sbbsdefs.js` for *mode* flags.\\\n"
 		        "When *scope* is specified, `@JS:property@` codes will expand the referenced property "
 		        "names.\\\nTo display a randomly-chosen menu file, including wild-card (\\* or ?) "
-		        "characters in the `base_filename`.")
+		        "characters in the `base_filename`."
+		        "\\\nOptional arguments are matched by type, in the order shown: any may be left out if the "
+		        "argument given in its place has a different type, but don't "
+		        "pass `undefined` or `null` for one: the arguments after it would be ignored.")
 	 , 310
 	},
-	{"menu_exists",     js_menu_exists,     1,  JSTYPE_BOOLEAN, JSDOCSTR("base_filename")
+	{"menu_exists",     js_menu_exists,     1,  JSTYPE_BOOLEAN, JSDOCSTR("string base_filename")
 	 , JSDOCSTR("Return `true` if the referenced menu file exists (i.e. in the text/menu directory).")
 	 , 31700
 	},
-	{"log_key",         js_logkey,          1,  JSTYPE_BOOLEAN, JSDOCSTR("key [,comma=false]")
+	{"log_key",         js_logkey,          1,  JSTYPE_BOOLEAN, JSDOCSTR("string key [,bool comma=false]")
 	 , JSDOCSTR("Log key to `node.log` file (comma optional).")
 	 , 310
 	},
-	{"log_str",         js_logstr,          1,  JSTYPE_BOOLEAN, JSDOCSTR("text")
+	{"log_str",         js_logstr,          1,  JSTYPE_BOOLEAN, JSDOCSTR("string text")
 	 , JSDOCSTR("Log string to `node.log` file.")
 	 , 310
 	},
-	{"logline",         js_logline,         2,  JSTYPE_BOOLEAN, JSDOCSTR("[level=LOG_INFO], code, text")
+	{"logline",         js_logline,         2,  JSTYPE_BOOLEAN, JSDOCSTR("[number level=LOG_INFO], string code, string text")
 	 , JSDOCSTR("Log string with a 1-2 character search code/prefix to `node.log` file, optionally "
-	            "specifying a priority level.")
+	            "specifying a priority level."
+	            "\\\n*level* is recognized by its type (a number), so it may be left out.")
 	 , 321
 	},
 	/* users */
-	{"finduser",        js_finduser,        1,  JSTYPE_NUMBER,  JSDOCSTR("username_or_number")
+	{"finduser",        js_finduser,        1,  JSTYPE_NUMBER,  JSDOCSTR("string|number username_or_number")
 	 , JSDOCSTR("Find user name (partial name support), interactive.")
 	 , 310
 	},
-	{"trashcan",        js_trashcan,        2,  JSTYPE_BOOLEAN, JSDOCSTR("base_filename, search_string")
+	{"trashcan",        js_trashcan,        2,  JSTYPE_BOOLEAN, JSDOCSTR("string base_filename, string search_string")
 	 , JSDOCSTR("Search file for pseudo-regexp (search string) in trashcan file "
 	            "(`text/`*`base_filename`*`.can`).")
 	 , 310
 	},
 	/* xtrn programs/modules */
-	{"exec",            js_exec,            2,  JSTYPE_NUMBER,  JSDOCSTR("cmdline [,number mode=EX_NONE] [,string startup_dir]")
+	{"exec",            js_exec,            2,  JSTYPE_NUMBER,  JSDOCSTR("string cmdline [,number mode=EX_NONE] [,string startup_dir]")
 	 , JSDOCSTR("Execute a program, optionally changing current directory to *startup_dir* (see `EX_*` in "
-		        "`sbbsdefs.js` for valid *mode* flags.)")
+		        "`sbbsdefs.js` for valid *mode* flags.)"
+		        "\\\nThe arguments after *cmdline* are matched by type and may be given in any order.")
 	 , 310
 	},
-	{"exec_mod",        js_exec_mod,        1,  JSTYPE_NUMBER,  JSDOCSTR("module_key [,string args]")
+	{"exec_mod",        js_exec_mod,        1,  JSTYPE_NUMBER,  JSDOCSTR("string module_key [,string args]")
 	 , JSDOCSTR("Execute a loadable module by its `main.ini` `[module]` key (e.g. `\"msgavatar\"`), "
 		        "passing optional command-line *args*, returns the module's result or `false` if no module "
 		        "was executed (unknown key, none configured, user does not meet its access requirements, "
 		        "or already executing).")
 	 , 322
 	},
-	{"exec_xtrn",       js_exec_xtrn,       1,  JSTYPE_BOOLEAN, JSDOCSTR("xtrn_number_or_code")
+	{"exec_xtrn",       js_exec_xtrn,       1,  JSTYPE_BOOLEAN, JSDOCSTR("number|string xtrn_number_or_code")
 	 , JSDOCSTR("Execute external program by number or internal code.")
 	 , 310
 	},
-	{"user_event",      js_user_event,      1,  JSTYPE_BOOLEAN, JSDOCSTR("event_type")
+	{"user_event",      js_user_event,      1,  JSTYPE_BOOLEAN, JSDOCSTR("number event_type")
 	 , JSDOCSTR("Execute user event by event type (see `EVENT_*` in `sbbsdefs.js` for valid values).")
 	 , 310
 	},
 	{"telnet_gate",     js_telnet_gate,     1,  JSTYPE_BOOLEAN, JSDOCSTR("string address [,number mode=TG_NONE] [,number timeout=10] [,array send_strings]")
-	 , JSDOCSTR("External Telnet gateway to *address*, optionally with a port number (`address:port`) (see `TG_*` in `sbbsdefs.js` for valid *mode* flags).")
+	 , JSDOCSTR("External Telnet gateway to *address*, optionally with a port number (`address:port`) (see `TG_*` in `sbbsdefs.js` for valid *mode* flags)."
+		        "\\\nOptional arguments are matched by type, in the order shown: any may be left out if the "
+		        "argument given in its place has a different type, but don't "
+		        "pass `undefined` or `null` for one: the arguments after it would be ignored.")
 	 , 310
 	},
 	{"rlogin_gate",     js_rlogin_gate,     1,  JSTYPE_BOOLEAN
 	 , JSDOCSTR("string address [,string client-user-name=*user.alias*, string "
 "server-user-name=*user.name*, string terminal=*console.terminal*] [,number mode=TG_NONE] "
 "[,number timeout=10] [,array send_strings]")
-	 , JSDOCSTR("External RLogin gateway to *address*, optionally with a port number (`address:port`) (see `TG_*` in `sbbsdefs.js` for valid *mode* flags).  The *client-user-name*, *server-user-name* and *terminal* arguments are given together.")
+	 , JSDOCSTR("External RLogin gateway to *address*, optionally with a port number (`address:port`) (see `TG_*` in `sbbsdefs.js` for valid *mode* flags).  The *client-user-name*, *server-user-name* and *terminal* arguments are given together."
+		        "\\\nThe arguments after *address* are matched by type and may be given in any order; those of "
+		        "the same type, in the order shown.")
 	 , 316
 	},
 	/* security */
-	{"check_filename",  js_checkfname,      1,  JSTYPE_BOOLEAN, JSDOCSTR("filename")
+	{"check_filename",  js_checkfname,      1,  JSTYPE_BOOLEAN, JSDOCSTR("string filename")
 	 , JSDOCSTR("Verify that the specified *filename* string is legal and allowed for upload (based on "
 		        "system configuration), returns `true` if the filename is allowed.\\\n"
 		        "Note: Will display `text/badfile.msg` for matching filenames, if it exists.")
 	 , 31902
 	},
-	{"check_syspass",   js_chksyspass,      0,  JSTYPE_BOOLEAN, JSDOCSTR("[sys_pw]")
+	{"check_syspass",   js_chksyspass,      0,  JSTYPE_BOOLEAN, JSDOCSTR("[string sys_pw]")
 	 , JSDOCSTR("Verify system password, prompting for the password if not passed as an argument.")
 	 , 310
 	},
 	{"good_password",   js_chkpass,         1,  JSTYPE_ALIAS , NULL, NULL, 31011},
-	{"check_password",  js_chkpass,         1,  JSTYPE_BOOLEAN, JSDOCSTR("password, [forced_unique=false]")
+	{"check_password",  js_chkpass,         1,  JSTYPE_BOOLEAN, JSDOCSTR("string password, [bool forced_unique=false]")
 	 , JSDOCSTR("Check if requested user password meets minimum password requirements (length, uniqueness, "
 		        "etc.) (AKA good_password). Also checks the `password.can` filter file.\\\n"
 		        "When *forced_unique* is `true`, the password must be substantially different from the "
 		        "user's current password.")
 	 , 310
 	},
-	{"check_name",      js_chkname,         1,  JSTYPE_BOOLEAN, JSDOCSTR("name/alias [,unique=true]")
+	{"check_name",      js_chkname,         1,  JSTYPE_BOOLEAN, JSDOCSTR("string name/alias [,bool unique=true]")
 	 , JSDOCSTR("Check that the provided name/alias is suitable for a new user account and, "
 		        "optionally, unique. Displays the reason when it is not.")
 	 , 322
 	},
-	{"check_realname",  js_chkrealname,     1,  JSTYPE_BOOLEAN, JSDOCSTR("name")
+	{"check_realname",  js_chkrealname,     1,  JSTYPE_BOOLEAN, JSDOCSTR("string name")
 	 , JSDOCSTR("Check that the provided real name is suitable for a new user account. "
 		        "Displays the reason when it is not.")
 	 , 322
@@ -5785,7 +5835,7 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , JSDOCSTR("Use the private inter-node message prompt.")
 	 , 310
 	},
-	{"private_chat",    js_private_chat,    0,  JSTYPE_VOID,    JSDOCSTR("[local=false]")
+	{"private_chat",    js_private_chat,    0,  JSTYPE_VOID,    JSDOCSTR("[bool local=false]")
 	 , JSDOCSTR("Enter private inter-node chat, or local sysop chat (if *local*=`true`).")
 	 , 310
 	},
@@ -5793,16 +5843,18 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , JSDOCSTR("Receive and display an inter-node message.")
 	 , 310
 	},
-	{"put_node_message", js_put_node_message, 2,  JSTYPE_BOOLEAN, JSDOCSTR("[number node_number] [,text]")
-	 , JSDOCSTR("Send an inter-node message (specify a *node_number* value of `-1` for 'all active nodes').")
+	{"put_node_message", js_put_node_message, 2,  JSTYPE_BOOLEAN, JSDOCSTR("[number node_number] [,string text]")
+	 , JSDOCSTR("Send an inter-node message (specify a *node_number* value of `-1` for 'all active nodes')."
+		        "\\\n*node_number* is recognized by its type (a number), so it may be left out.")
 	 , 31700
 	},
 	{"get_telegram",    js_get_telegram,    2,  JSTYPE_VOID,    JSDOCSTR("[number user_number=*current*], [bool clear-line=false]")
 	 , JSDOCSTR("Receive and display waiting telegrams for specified (or current) user.")
 	 , 310
 	},
-	{"put_telegram",    js_put_telegram,    2,  JSTYPE_BOOLEAN, JSDOCSTR("[number user_number] [,text]")
-	 , JSDOCSTR("Send a telegram (short multi-line stored message) to a useri.")
+	{"put_telegram",    js_put_telegram,    2,  JSTYPE_BOOLEAN, JSDOCSTR("[number user_number] [,string text]")
+	 , JSDOCSTR("Send a telegram (short multi-line stored message) to a useri."
+		        "\\\n*user_number* is recognized by its type (a number), so it may be left out.")
 	 , 31700
 	},
 	{"list_nodes",      js_nodelist,        0,  JSTYPE_VOID,    JSDOCSTR("")
@@ -5818,7 +5870,7 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	 , 310
 	},
 	/* misc */
-	{"cmdstr",          js_cmdstr,          1,  JSTYPE_STRING,  JSDOCSTR("command_string [,string fpath=\"\"] [,string fspec=\"\"]")
+	{"cmdstr",          js_cmdstr,          1,  JSTYPE_STRING,  JSDOCSTR("string command_string [,string fpath=\"\"] [,string fspec=\"\"]")
 	 , JSDOCSTR("Return expanded command string using Synchronet command-line specifiers.")
 	 , 310
 	},
@@ -5844,7 +5896,7 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 		        "This method will inform (and disconnect) the user when they are out of time.")
 	 , 31401
 	},
-	{"compare_ars",     js_chk_ar,          1,  JSTYPE_BOOLEAN, JSDOCSTR("requirements")
+	{"compare_ars",     js_chk_ar,          1,  JSTYPE_BOOLEAN, JSDOCSTR("string requirements")
 	 , JSDOCSTR("Verify and return `true` if the current user online meets the specified access "
 				"*requirements* string.\\\nAlways returns `true` when passed `null`, `undefined`, or an "
 				"empty string.")

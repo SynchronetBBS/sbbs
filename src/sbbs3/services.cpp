@@ -954,16 +954,18 @@ static jsSyncMethodSpec services_global_doc_methods[] = {
 	{"readln",  js_readln,  0,  JSTYPE_STRING,  JSDOCSTR("[number maxlen] [,number timeout]")
 	 , JSDOCSTR("Read a line of text from the client's socket (same as `client.socket.readln()`)")
 	 , 31012},
-	{"write",   js_write,   1,  JSTYPE_NUMBER,  JSDOCSTR("value")
+	{"write",   js_write,   1,  JSTYPE_NUMBER,  JSDOCSTR("any value")
 	 , JSDOCSTR("Send a value (typically a string) to the client's socket (same as "
 	            "`client.socket.write()`), returns the number of bytes sent")
 	 , 31009},
-	{"writeln", js_writeln, 0,  JSTYPE_BOOLEAN, JSDOCSTR("[value]")
+	{"writeln", js_writeln, 0,  JSTYPE_BOOLEAN, JSDOCSTR("[any value]")
 	 , JSDOCSTR("Send a line of text to the client's socket, followed by a line terminator (same as "
 	            "`client.socket.writeln()`)")
 	 , 31009},
-	{"log",     js_log,     0,  JSTYPE_STRING,  JSDOCSTR("[number level=LOG_INFO,] value [,value]")
-	 , JSDOCSTR("Add a line of text to the services log, returns the text that was logged")
+	{"log",     js_log,     0,  JSTYPE_STRING,  JSDOCSTR("[number level=LOG_INFO,] any value [,any value]")
+	 , JSDOCSTR("Add a line of text to the services log, returns the text that was logged"
+		        "\\\nA number given first, with other arguments after it, is the *level*; otherwise all arguments "
+		        "are *values*.")
 	 , 31005},
 	{"login",   js_login,   2,  JSTYPE_BOOLEAN, JSDOCSTR("string username_or_number [,string password] [,bool inc_logons=false]")
 	 , JSDOCSTR("Log in the client as the specified user (the password is checked if the user has one); "

@@ -579,18 +579,23 @@ static jsSyncMethodSpec js_archive_functions[] = {
 	  , JSDOCSTR("[string format] [,bool with_path=false] [,array file_list]")
 	  , JSDOCSTR("Create an archive of the specified format (e.g. 'zip', '7z', 'tgz').\\\n"
 		         "Returns the number of files archived.\\\n"
-		         "Will throw exception upon error.")
+		         "Will throw exception upon error."
+		         "\\\nOptional arguments are matched by type, in the order shown: any may be left out if the "
+		         "argument given in its place has a different type, but don't "
+		         "pass `undefined` or `null` for one: the arguments after it would be ignored.")
 	  , 31900},
 	{ "read",       js_read,        1,  JSTYPE_STRING
 	  , JSDOCSTR("string path/filename")
 	  , JSDOCSTR("Read and return the contents of the specified archived text file.")
 	  , 31900},
 	{ "extract",    js_extract,     1,  JSTYPE_NUMBER
-	  , JSDOCSTR("output_directory [,bool with_path=false] [,bool overwrite=true] [,number max_files=0] "
-"[,string file/pattern [...]] [,bool recurse=false]")
+	  , JSDOCSTR("string output_directory [,bool with_path=false] [,bool overwrite=true] [,number max_files=0] [,string file/pattern [...]] [,bool recurse=false]")
 	  , JSDOCSTR("Extract files from an archive to specified output directory.\\\n"
 		         "Returns the number of files extracted.\\\n"
-		         "Will throw exception upon error.")
+		         "Will throw exception upon error."
+		         "\\\nOptional arguments are matched by type, in the order shown: any may be left out if the "
+		         "argument given in its place has a different type, but don't "
+		         "pass `undefined` or `null` for one: the arguments after it would be ignored.")
 	  , 31900},
 	{ "list",       js_list,        1,  JSTYPE_ARRAY
 	  , JSDOCSTR("[bool hash=false] [,string file/pattern]")
@@ -609,7 +614,10 @@ static jsSyncMethodSpec js_archive_functions[] = {
 		         "| `md5` | string | Hexadecimal MD-5 sum, when *hash* is true and `type` is 'file' |\n"
 		         "| `sha1` | string | Hexadecimal SHA-1 sum, when *hash* is true and `type` is 'file' |\n"
 		         "\nWhen the `hash` parameter is `true`, calculates and returns hash/digest values of files "
-		         "in stored archive.")
+		         "in stored archive."
+		         "\\\nOptional arguments are matched by type, in the order shown: any may be left out if the "
+		         "argument given in its place has a different type, but don't "
+		         "pass `undefined` or `null` for one: the arguments after it would be ignored.")
 	  , 31900},
 	{0}
 };

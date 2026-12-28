@@ -363,8 +363,8 @@ static jsSyncPropertySpec properties[] = {
 static jsSyncMethodSpec methods[] = {
 	{"check", check, 0, JSTYPE_BOOLEAN, "", JSDOCSTR("Validate the leaf and intermediates using the explicitly trusted CAs."), 316},
 	{"destroy", destroy, 0, JSTYPE_VOID, "", JSDOCSTR("Remove trust and release the chain."), 316},
-	{"export_cert", export_cert, 0, JSTYPE_STRING, "[format]", JSDOCSTR("Export the selected certificate or the whole chain."), 316},
-	{"get_attribute", get_attribute, 1, JSTYPE_BOOLEAN, "attribute", JSDOCSTR("Read an extended key usage. An absent usage yields undefined."), 316},
+	{"export_cert", export_cert, 0, JSTYPE_STRING, "[number format]", JSDOCSTR("Export the selected certificate or the whole chain."), 316},
+	{"get_attribute", get_attribute, 1, JSTYPE_BOOLEAN, "number attribute", JSDOCSTR("Read an extended key usage. An absent usage yields undefined."), 316},
 	{0}
 };
 

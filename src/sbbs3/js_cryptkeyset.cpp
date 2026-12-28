@@ -227,11 +227,11 @@ static JSBool js_get_private_key(JSContext *cx, uintN argc, jsval *arglist)
 }
 
 static jsSyncMethodSpec js_cryptkeyset_functions[] = {
-	{"add_private_key", js_add_private_key, 2, JSTYPE_VOID, "label, signing_key",
+	{"add_private_key", js_add_private_key, 2, JSTYPE_VOID, "string label, object signing_key",
 	 JSDOCSTR("Store a signing key under a new label using the keyset password."), 322},
-	{"get_private_key", js_get_private_key, 1, JSTYPE_OBJECT, "label",
+	{"get_private_key", js_get_private_key, 1, JSTYPE_OBJECT, "string label",
 	 JSDOCSTR("Read the signing key under this label."), 322},
-	{"delete_key", js_delete_key, 1, JSTYPE_VOID, "label",
+	{"delete_key", js_delete_key, 1, JSTYPE_VOID, "string label",
 	 JSDOCSTR("Remove the private key and its certificate chain."), 316},
 	{"close", js_close, 0, JSTYPE_VOID, "",
 	 JSDOCSTR("Close the keyset and release its writer lock."), 316},
@@ -505,17 +505,17 @@ void js_register_cryptkeyset_docs(jsdoc_registry_t* reg)
 	}
 	{
 		static jsSyncMethodSpec methods[] = {
-			{"generate_signing_key", js_generate_signing_key, 1, JSTYPE_OBJECT, "algorithm [, rsa_bits]",
+			{"generate_signing_key", js_generate_signing_key, 1, JSTYPE_OBJECT, "string algorithm [, number rsa_bits]",
 			 JSDOCSTR("Generate an in-memory signing key. create_csr(dns_names [, organization [, pem]]) returns a signed DER or PEM request."), 322},
-			{"import_signing_key", js_import_signing_key, 1, JSTYPE_OBJECT, "pem [, password]",
+			{"import_signing_key", js_import_signing_key, 1, JSTYPE_OBJECT, "string pem [, string password]",
 			 JSDOCSTR("Import a PEM private key into memory."), 322},
-			{"read_identity", js_read_identity, 3, JSTYPE_OBJECT, "path, label, password [, previous_path, previous_label]",
+			{"read_identity", js_read_identity, 3, JSTYPE_OBJECT, "string path, string label, string password [, string previous_path, string previous_label]",
 			 JSDOCSTR("Read a signing key, optionally migrating a previous keyset. Use null for the only private key in a file. A certified key includes certificate_chain (PEM), certificate_der (leaf) and valid_from/valid_to (Unix time)."), 322},
-			{"write_identity", js_write_identity, 4, JSTYPE_VOID, "path, label, password, signing_key [, server_certificates [, group_readable [, create_only]]]",
+			{"write_identity", js_write_identity, 4, JSTYPE_VOID, "string path, string label, string password, object signing_key [, string server_certificates [, bool group_readable [, bool create_only]]]",
 			 JSDOCSTR("Atomically write a private key and optional TLS server certificate chain under the requested label."), 322},
-			{"recover_identity", js_recover_identity, 5, JSTYPE_VOID, "path, label, password, signing_key, server_certificates [, group_readable]",
+			{"recover_identity", js_recover_identity, 5, JSTYPE_VOID, "string path, string label, string password, object signing_key, string server_certificates [, bool group_readable]",
 			 JSDOCSTR("Validate a complete TLS identity, save the existing file as path.before-recovery and atomically replace the entire keyset. An existing backup blocks recovery."), 322},
-			{"open_signing_key", js_open_signing_key, 3, JSTYPE_OBJECT, "path, label, password [,create_algorithm [,import_from]]",
+			{"open_signing_key", js_open_signing_key, 3, JSTYPE_OBJECT, "string path, string label, string password [,string create_algorithm [,string import_from]]",
 			 JSDOCSTR("Open an encrypted signing key with alg, jwk and sign(message) members. "
 			          "Supply RS256, ES256, ES384 or ES512 to create a missing key. "
 			          "An optional previous keyset is imported and archived after verification."), 322},

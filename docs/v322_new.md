@@ -2248,6 +2248,8 @@
 - `jsexec` and `jsdoor` now ship with auto-generated object/API
   documentation; `jsexec`-only globals no longer leak into
   `jsobjs.html`
+- `jsobjs.html` now gives every method argument's type and says
+  which methods match their arguments by type instead of position
 - `File.iniGetAllObjects()` is much faster on a file with many
   sections — it no longer re-scans the whole file once per
   section (30x faster on a 4700-section `.ini`)

@@ -169,7 +169,8 @@ function render_md(doc)
 	    + (doc.git_hash ? ", " + (doc.git_branch || "") + "/" + doc.git_hash + (doc.git_date ? " (" + doc.git_date + ")" : "") : "") + "\n");
 	out.push("- Property and method version numbers (when available) indicate the Synchronet version when the item was added or modified.");
 	out.push("- Optional method arguments are specified in `[brackets]` in the usage.");
-	out.push("- Method argument *types* (e.g. bool, string, number, object), when significant, are specified in the usage before the argument name.");
+	out.push("- Method arguments are positional, unless the method's description says that they are matched by type: to give an optional argument, give the ones before it too (e.g. with their default values).");
+	out.push("- Method argument *types* (e.g. bool, string, number, object) are specified in the usage before the argument name: `number|string` is either type, `any` is any type.");
 	out.push("- Methods documented as returning 'void' will always return `undefined`.");
 	out.push("- Methods documented as returning 'undefined' may return one of multiple value types.\n");
 	for (i = 0; i < objects.length; i++)

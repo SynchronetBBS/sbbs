@@ -6758,15 +6758,17 @@ static jsSyncPropertySpec web_global_doc_properties[] = {
 
 static jsSyncMethodSpec web_global_doc_methods[] = {
 /*		 name,		call,			nargs,	type,			args,	desc,	ver	*/
-	{"write",       js_write,       1,  JSTYPE_STRING,  JSDOCSTR("value [,value]")
+	{"write",       js_write,       1,  JSTYPE_STRING,  JSDOCSTR("any value [,any value]")
 	 , JSDOCSTR("Send one or more values (typically strings) to the response body, returns the last value as a string")
 	 , 31009},
-	{"writeln",     js_writeln,     1,  JSTYPE_STRING,  JSDOCSTR("value [,value]")
+	{"writeln",     js_writeln,     1,  JSTYPE_STRING,  JSDOCSTR("any value [,any value]")
 	 , JSDOCSTR("Send one or more values (typically strings) to the response body, each followed by a line terminator (CRLF), returns the last value as a string (AKA print)")
 	 , 31009},
 	{"print",       js_writeln,     1,  JSTYPE_ALIAS,   NULL, NULL, 31201},
-	{"log",         js_log,         0,  JSTYPE_STRING,  JSDOCSTR("[number level=LOG_INFO,] value [,value]")
-	 , JSDOCSTR("Add a line of text to the web server log, returns the text that was logged")
+	{"log",         js_log,         0,  JSTYPE_STRING,  JSDOCSTR("[number level=LOG_INFO,] any value [,any value]")
+	 , JSDOCSTR("Add a line of text to the web server log, returns the text that was logged"
+		        "\\\nA number given first, with other arguments after it, is the *level*; otherwise all arguments "
+		        "are *values*.")
 	 , 31201},
 	{"login",       js_login,       2,  JSTYPE_BOOLEAN, JSDOCSTR("string username, string password [,bool inc_logons=false]")
 	 , JSDOCSTR("Log in as a different user (replaces the `user` object), returns `true` on success")
@@ -6774,7 +6776,8 @@ static jsSyncMethodSpec web_global_doc_methods[] = {
 	{"set_cookie",  js_set_cookie,  2,  JSTYPE_VOID,    JSDOCSTR("string name, string value [,number expires] [,string domain] [,string path] [,bool "
 "secure=false]")
 	 , JSDOCSTR("Add a `Set-Cookie` header to the response (*expires* is a `time_t`; 0 or omitted for a "
-	            "session cookie)")
+	            "session cookie)"
+	            "\\\nPass `''` for *domain* or *path* to leave it out and still give a later argument.")
 	 , 31400},
 	{0}
 };

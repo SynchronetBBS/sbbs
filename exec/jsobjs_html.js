@@ -438,7 +438,8 @@ function render(doc)
 	    + (doc.git_hash ? ', ' + esc(doc.git_branch || '') + '/' + esc(doc.git_hash) + (doc.git_date ? ' (' + esc(doc.git_date) + ')' : '') : '') + '</p>');
 	out.push('<ul class="legend"><li>Property and method version numbers (when available) in the Since columns indicate the Synchronet version when the item was added or modified.'
 	    + '<li>Optional method arguments are specified in <tt>[brackets]</tt> in the usage.'
-	    + '<li>Method argument <i>types</i> (e.g. bool, string, number, object), when significant, are specified in <tt><i>italics</i></tt> in the usage.'
+	    + "<li>Method arguments are positional, unless the method's description says that they are matched by type: to give an optional argument, give the ones before it too (e.g. with their default values)."
+	    + '<li>Method argument <i>types</i> (e.g. bool, string, number, object) are specified in <tt><i>italics</i></tt> in the usage: <tt><i>number|string</i></tt> is either type, <tt><i>any</i></tt> is any type.'
 	    + "<li>Methods documented as returning 'void' will always return <tt>undefined</tt>."
 	    + "<li>Methods documented as returning 'undefined' may return one of multiple value types.</ul>");
 	for (i = 0; i < objects.length; i++)

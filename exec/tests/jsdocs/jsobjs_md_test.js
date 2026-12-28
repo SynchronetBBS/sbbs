@@ -54,7 +54,7 @@ var md_text = render_md(doc);
 
 check(/^# Synchronet JavaScript Object Model Reference\n/.test(md_text), "starts with the title");
 check(md_text.indexOf("Generated for **Synchronet v3.22a**, master/ac42c4ab83 (Dec 09 2026 00:04)") >= 0, "the generated-for line");
-check(md_text.indexOf("- Property and method version numbers") >= 0 && md_text.indexOf("- Optional method arguments are specified in `[brackets]`") >= 0 && md_text.indexOf("*types*") >= 0 && md_text.indexOf("'void'") >= 0 && md_text.indexOf("'undefined'") >= 0, "the legend");
+check(md_text.indexOf("- Property and method version numbers") >= 0 && md_text.indexOf("- Optional method arguments are specified in `[brackets]`") >= 0 && md_text.indexOf("- Method arguments are positional") >= 0 && md_text.indexOf("*types*") >= 0 && md_text.indexOf("'void'") >= 0 && md_text.indexOf("'undefined'") >= 0, "the legend");
 check(md_text.indexOf("- Property and method") < md_text.indexOf("## global"), "the legend precedes the objects");
 check(md_text.indexOf("## global\n\nThe global object.\n\nSecond paragraph.\n") >= 0, "an object heading and its description");
 check(md_text.indexOf("## User\n\nSince v3.11.\n\nA user.\n") >= 0, "a versioned object: heading, since line, description");

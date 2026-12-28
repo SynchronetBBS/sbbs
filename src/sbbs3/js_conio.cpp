@@ -1042,7 +1042,7 @@ js_conio_ungetmouse(JSContext *cx, uintN argc, jsval *arglist)
 
 static jsSyncMethodSpec js_functions[] = {
 	{"init",            js_conio_init,          1
-	 , JSTYPE_BOOLEAN, JSDOCSTR("[mode]")
+	 , JSTYPE_BOOLEAN, JSDOCSTR("[string mode]")
 	 , JSDOCSTR("Initialize the conio library and creates a window if needed.  Mode is a string with one "
 		        "of the following values:\n\n| \"AUTO\" (default) | Automatically select the \"best\" "
 		        "output mode. |\n| \"ANSI\" | Use ANSI escape sequences directly |\n"
@@ -1089,7 +1089,7 @@ static jsSyncMethodSpec js_functions[] = {
 	 , JSTYPE_VOID, JSDOCSTR("")
 	 , JSDOCSTR("Beep."), 315},
 	{"getfont",         js_conio_getfont,       1
-	 , JSTYPE_NUMBER, JSDOCSTR("fnum")
+	 , JSTYPE_NUMBER, JSDOCSTR("number fnum")
 	 , JSDOCSTR("Return the current font ID or -1 if fonts aren't supported."), 315},
 	{"hidemouse",       js_conio_hidemouse,     0
 	 , JSTYPE_NUMBER, JSDOCSTR("")
@@ -1098,34 +1098,34 @@ static jsSyncMethodSpec js_functions[] = {
 	 , JSTYPE_NUMBER, JSDOCSTR("")
 	 , JSDOCSTR("Show the mouse cursor.  Returns -1 if it cannot be shown."), 315},
 	{"setcursortype",   js_conio_setcursortype, 1
-	 , JSTYPE_VOID, JSDOCSTR("type")
+	 , JSTYPE_VOID, JSDOCSTR("number type")
 	 , JSDOCSTR("Set the cursor type.  Legal values:\n\n| 0 | No cursor |\n"
 		        "| 1 | Solid cursor (fills whole cell) |\n"
 		        "| 2 | Normal cursor |"
 		        ), 315},
 	{"gotoxy",          js_conio_gotoxy,        2
-	 , JSTYPE_VOID, JSDOCSTR("x, y")
+	 , JSTYPE_VOID, JSDOCSTR("number x, number y")
 	 , JSDOCSTR("Move the cursor to the given x/y position."), 315},
 	{"putch",           js_conio_putch,         1
-	 , JSTYPE_NUMBER, JSDOCSTR("charcode")
+	 , JSTYPE_NUMBER, JSDOCSTR("number charcode")
 	 , JSDOCSTR("Put the character with the specified ASCII character on the screen and advances the cursor.  Returns the character code passed in."), 315},
 	{"ungetch",         js_conio_ungetch,       1
-	 , JSTYPE_NUMBER, JSDOCSTR("charcode")
+	 , JSTYPE_NUMBER, JSDOCSTR("number charcode")
 	 , JSDOCSTR("Push the specified charcode into the input buffer.  The next getch() call will get this character."), 315},
 	{"loadfont",        js_conio_loadfont,      1
-	 , JSTYPE_VOID, JSDOCSTR("filename")
+	 , JSTYPE_VOID, JSDOCSTR("string filename")
 	 , JSDOCSTR("Load the filename as the current font.  Returns -1 on failure."), 315},
 	{"settitle",        js_conio_settitle,      1
-	 , JSTYPE_VOID, JSDOCSTR("title")
+	 , JSTYPE_VOID, JSDOCSTR("string title")
 	 , JSDOCSTR("Set the window title if possible."), 315},
 	{"setname",         js_conio_setname,       1
-	 , JSTYPE_VOID, JSDOCSTR("name")
+	 , JSTYPE_VOID, JSDOCSTR("string name")
 	 , JSDOCSTR("Set the application name.  In some modes, this overwrites the window title."), 315},
 	{"cputs",           js_conio_cputs,         1
-	 , JSTYPE_VOID, JSDOCSTR("string")
+	 , JSTYPE_VOID, JSDOCSTR("string text")
 	 , JSDOCSTR("Output string to the console."), 315},
 	{"setfont",         js_conio_setfont,       2
-	 , JSTYPE_NUMBER, JSDOCSTR("font [, force, fnum]")
+	 , JSTYPE_NUMBER, JSDOCSTR("number font [, bool force, number fnum]")
 	 , JSDOCSTR("Set a current font to the specified font.  If force is set, will change video modes if "
 		        "the current one cannot use the specified font.  fnum selects which current font to "
 		        "change:\n\n| 0 | Default font |\n| 1 | Main font |\n"
@@ -1133,22 +1133,22 @@ static jsSyncMethodSpec js_functions[] = {
 		        "| 4 | Third alternate font |\n\n\\\nReturns -1 on failure"
 		        ), 315},
 	{"getpass",         js_conio_getpass,       1
-	 , JSTYPE_STRING, JSDOCSTR("prompt")
+	 , JSTYPE_STRING, JSDOCSTR("string prompt")
 	 , JSDOCSTR("Prompt for a password, and waits for it to be entered.  Characters are not echoed to the screen."), 315},
 	{"window",          js_conio_window,        4
-	 , JSTYPE_VOID, JSDOCSTR("start_x, start_y, end_x, end_y")
+	 , JSTYPE_VOID, JSDOCSTR("number start_x, number start_y, number end_x, number end_y")
 	 , JSDOCSTR("Set the current window."), 315},
 	{"cgets",           js_conio_cgets,         1
-	 , JSTYPE_VOID, JSDOCSTR("max_len")
+	 , JSTYPE_VOID, JSDOCSTR("number max_len")
 	 , JSDOCSTR("Input a string, echoing as it's typed, with the specified max_len (up to 255)."), 315},
 	{"movetext",        js_conio_movetext,      6
-	 , JSTYPE_VOID, JSDOCSTR("start_x, start_y, end_x, end_y, dest_x, dest_y")
+	 , JSTYPE_VOID, JSDOCSTR("number start_x, number start_y, number end_x, number end_y, number dest_x, number dest_y")
 	 , JSDOCSTR("Copy the specified screen contents to dest_x/dest_y."), 315},
 	{"puttext",         js_conio_puttext,       5
-	 , JSTYPE_BOOLEAN, JSDOCSTR("start_x, start_y, end_x, end_y, bytes")
+	 , JSTYPE_BOOLEAN, JSDOCSTR("number start_x, number start_y, number end_x, number end_y, array bytes")
 	 , JSDOCSTR("Put the contents of the bytes array onto the screen filling the specified rectange.  The array is a sequences if integers between 0 and 255 specifying first the ascii character code, then the attribute for that character."), 315},
 	{"gettext",         js_conio_gettext,       4
-	 , JSTYPE_ARRAY, JSDOCSTR("start_x, start_y, end_x, end_y")
+	 , JSTYPE_ARRAY, JSDOCSTR("number start_x, number start_y, number end_x, number end_y")
 	 , JSDOCSTR("Return an array containing the characters and attributes for the specified rectangle."), 315},
 	{0}
 };

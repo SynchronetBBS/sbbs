@@ -2447,9 +2447,10 @@ static jsSyncMethodSpec mail_global_doc_methods[] = {
 	{"write",   js_log,     0,  JSTYPE_ALIAS,   NULL, NULL, 31102},
 	{"writeln", js_log,     0,  JSTYPE_ALIAS,   NULL, NULL, 31102},
 	{"print",   js_log,     0,  JSTYPE_ALIAS,   NULL, NULL, 31102},
-	{"log",     js_log,     0,  JSTYPE_STRING,    JSDOCSTR("[number level=LOG_INFO,] value [,value]")
+	{"log",     js_log,     0,  JSTYPE_STRING,    JSDOCSTR("[number level=LOG_INFO,] any value [,any value]")
 	 , JSDOCSTR("Add a line of text to the mail server log for each value, returns the last value (also "
-	            "available as `write`, `writeln` and `print`)")
+	            "available as `write`, `writeln` and `print`)"
+	            "\\\nA number given first is the *level*, even when it is the only argument.")
 	 , 31102},
 	{"alert",   js_alert,   1,  JSTYPE_VOID,    JSDOCSTR("string text")
 	 , JSDOCSTR("Add a line of text to the mail server log as an error")

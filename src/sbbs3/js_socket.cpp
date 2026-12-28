@@ -53,7 +53,8 @@ static const char js_socket_desc[] = "Class used for TCP/IP socket communication
 static const char js_socket_desc_ctor[] = "To create a new Socket object: `load('sockdefs.js'); var s = new Socket(`*`type`*`, "
 	                           "`*`protocol`*` ,`*`ipv6`*`=false)`\\\nwhere *type* = `SOCK_STREAM` for TCP (default) or "
 	                           "`SOCK_DGRAM` for UDP\\\nand *protocol* (optional) = the name of the protocol or service "
-	                           "the socket is to be used for\\\nTo create a socket from an existing socket descriptor: "
+	                           "the socket is to be used for\\\nThe arguments are matched by type and may be given in any "
+	                           "order.\\\nTo create a socket from an existing socket descriptor: "
 	                           "`var s = new Socket(true, `*`descriptor`*`)`\\\n"
 	                           "where *descriptor* is the numerical value of an existing valid socket descriptor";
 #endif
@@ -3479,12 +3480,12 @@ static jsSyncPropertySpec js_socket_properties[] = {
 };
 
 static jsSyncMethodSpec js_socket_functions[] = {
-	{"connectTLS", js_connect_tls, 1, JSTYPE_BOOLEAN, JSDOCSTR("callback [,timeout=10]")
+	{"connectTLS", js_connect_tls, 1, JSTYPE_BOOLEAN, JSDOCSTR("function callback [,number timeout=10]")
 	 , JSDOCSTR("Negotiate outbound client TLS asynchronously on an owned connected plaintext socket. "
 	     "Calls callback with this set to the socket; ssl_session indicates success and tls_remote_cert exposes the peer certificate. "
 	     "The socket is unavailable until completion. close() cancels without invoking callback. Timeout is in seconds (5-300).")
 	 , 32101},
-	{"acceptTLS", js_accept_tls, 1, JSTYPE_BOOLEAN, JSDOCSTR("callback [,timeout=10]")
+	{"acceptTLS", js_accept_tls, 1, JSTYPE_BOOLEAN, JSDOCSTR("function callback [,number timeout=10]")
 	 , JSDOCSTR("Negotiate inbound TLS asynchronously on an owned connected socket. "
 	     "Calls callback with this set to the socket; ssl_session indicates success. "
 	     "The socket is unavailable until completion. close() cancels the handshake. "
@@ -3493,11 +3494,11 @@ static jsSyncMethodSpec js_socket_functions[] = {
 	{"close",       js_close,       0,  JSTYPE_VOID,    ""
 	 , JSDOCSTR("Close the socket immediately for JavaScript. If connect(callback) is pending, native closure is deferred until the worker completes and its callback is suppressed.")
 	 , 310},
-	{"bind",        js_bind,        0,  JSTYPE_BOOLEAN, JSDOCSTR("[port] [,ip_address]")
+	{"bind",        js_bind,        0,  JSTYPE_BOOLEAN, JSDOCSTR("[number|string port] [,string ip_address]")
 	 , JSDOCSTR("Bind socket to a TCP or UDP *port* (number or service name), optionally specifying a "
 		        "network interface (via *ip_address*)")
 	 , 311},
-	{"connect",     js_connect,     2,  JSTYPE_BOOLEAN, JSDOCSTR("host, port [,timeout=10] [,callback]")
+	{"connect",     js_connect,     2,  JSTYPE_BOOLEAN, JSDOCSTR("string host, number|string port [,number|function timeout_or_callback=10]")
 	 , JSDOCSTR("Connect to a remote port (number or service name) on the specified host (IP address or "
 		        "host name), default *timeout* value is *10* (seconds).  Instead of a timeout, you can "
 		        "pass a *callback* which runs with this set to the Socket when the connection completes. A "
@@ -3512,61 +3513,63 @@ static jsSyncMethodSpec js_socket_functions[] = {
 	            "connection")
 	 , 310},
 	{"write",       js_send,        1,  JSTYPE_ALIAS , NULL, NULL, 310},
-	{"send",        js_send,        1,  JSTYPE_NUMBER,  JSDOCSTR("data")
+	{"send",        js_send,        1,  JSTYPE_NUMBER,  JSDOCSTR("string data")
 	 , JSDOCSTR("Send a string (AKA write). Returns the number of bytes accepted, zero when a nonblocking socket would block, or undefined on error before any bytes were accepted.  "
 		        "Versions before 3.17 returned a bool true if all bytes were sent and false otherwise.")
 	 , 310},
 	{"writeln",     js_sendline,        1,  JSTYPE_ALIAS , NULL, NULL, 317},
-	{"sendline",    js_sendline,        1,  JSTYPE_BOOLEAN, JSDOCSTR("data")
+	{"sendline",    js_sendline,        1,  JSTYPE_BOOLEAN, JSDOCSTR("string data")
 	 , JSDOCSTR("Send a string (AKA write) with a carriage return line feed appended")
 	 , 317},
-	{"sendto",      js_sendto,      3,  JSTYPE_BOOLEAN, JSDOCSTR("data, address, port")
+	{"sendto",      js_sendto,      3,  JSTYPE_BOOLEAN, JSDOCSTR("string data, string address, number|string port")
 	 , JSDOCSTR("Send data to a specific host (IP address or host name) and port (number or service name), for UDP sockets")
 	 , 310},
-	{"sendfile",    js_sendfile,    1,  JSTYPE_BOOLEAN, JSDOCSTR("path/filename")
+	{"sendfile",    js_sendfile,    1,  JSTYPE_BOOLEAN, JSDOCSTR("string path/filename")
 	 , JSDOCSTR("Send an entire file over the socket")
 	 , 310},
 	{"writeBin",    js_sendbin,     1,  JSTYPE_ALIAS , NULL, NULL, 31011},
-	{"sendBin",     js_sendbin,     1,  JSTYPE_BOOLEAN, JSDOCSTR("value [,bytes=4]")
+	{"sendBin",     js_sendbin,     1,  JSTYPE_BOOLEAN, JSDOCSTR("number value [,number bytes=4]")
 	 , JSDOCSTR("Send a binary integer over the socket, default number of bytes is 4 (32-bits)")
 	 , 311},
 	{"read",        js_recv,        1,  JSTYPE_ALIAS , NULL, NULL, 310},
-	{"recv",        js_recv,        1,  JSTYPE_STRING,  JSDOCSTR("[maxlen=512, [timeout_sec=120]]")
+	{"recv",        js_recv,        1,  JSTYPE_STRING,  JSDOCSTR("[number maxlen=512, [number timeout_sec=120]]")
 	 , JSDOCSTR("Receive a string, default maxlen is 512 characters (AKA read)")
 	 , 310},
-	{"peek",        js_peek,        0,  JSTYPE_STRING,  JSDOCSTR("[maxlen=512]")
+	{"peek",        js_peek,        0,  JSTYPE_STRING,  JSDOCSTR("[number maxlen=512]")
 	 , JSDOCSTR("Return up to maxlen bytes (default 512) without consuming them. TLS reads may return multiple bytes.")
 	 , 310},
 	{"readline",    js_recvline,    0,  JSTYPE_ALIAS , NULL, NULL, 310},
 	{"readln",      js_recvline,    0,  JSTYPE_ALIAS , NULL, NULL, 31007},
-	{"recvline",    js_recvline,    0,  JSTYPE_STRING,  JSDOCSTR("[maxlen=512] [,timeout=30]")
+	{"recvline",    js_recvline,    0,  JSTYPE_STRING,  JSDOCSTR("[number maxlen=512] [,number timeout=30]")
 	 , JSDOCSTR("Receive a line-feed terminated string, default maxlen is 512 characters, default timeout is 30 seconds (AKA readline and readln)")
 	 , 310},
 	{"recvfrom",    js_recvfrom,    0,  JSTYPE_OBJECT,  JSDOCSTR("[bool binary=false] [,number maxlen=512] or [bool binary=true] [,number int_size=4]")
 	 , JSDOCSTR("Receive data (string or integer) from a socket (typically UDP)\n"
 		        "\nreturns object with *ip_address* and *port* of sender along with *data* properties\n"
 		        "\n*binary* defaults to `false`, *maxlen* defaults to 512 chars, *int_size* defaults to 4 "
-		        "bytes (32-bits)")
+		        "bytes (32-bits)"
+		        "\\\nA boolean argument is *binary* and must precede the length.")
 	 , 311},
 	{"readBin",     js_recvbin,     0,  JSTYPE_ALIAS , NULL, NULL, 31011},
-	{"recvBin",     js_recvbin,     0,  JSTYPE_NUMBER,  JSDOCSTR("[bytes=4]")
+	{"recvBin",     js_recvbin,     0,  JSTYPE_NUMBER,  JSDOCSTR("[number bytes=4]")
 	 , JSDOCSTR("Receive a binary integer from the socket, default number of bytes is 4 (32-bits)")
 	 , 311},
-	{"getoption",   js_getsockopt,  1,  JSTYPE_NUMBER,  JSDOCSTR("option")
+	{"getoption",   js_getsockopt,  1,  JSTYPE_NUMBER,  JSDOCSTR("string option")
 	 , JSDOCSTR("Get socket option value, option may be socket option name (see `sockopts` in "
 		        "`sockdefs.js`) or number")
 	 , 310},
-	{"setoption",   js_setsockopt,  2,  JSTYPE_BOOLEAN, JSDOCSTR("option, value")
+	{"setoption",   js_setsockopt,  2,  JSTYPE_BOOLEAN, JSDOCSTR("string option, number value")
 	 , JSDOCSTR("Set socket option value, option may be socket option name (see `sockopts` in "
 		        "`sockdefs.js`) or number")
 	 , 310},
-	{"ioctl",       js_ioctlsocket, 1,  JSTYPE_NUMBER,  JSDOCSTR("command [,argument=0]")
+	{"ioctl",       js_ioctlsocket, 1,  JSTYPE_NUMBER,  JSDOCSTR("number command [,number argument=0]")
 	 , JSDOCSTR("Send socket IOCTL (advanced)")
 	 , 310},
-	{"poll",        js_poll,        1,  JSTYPE_NUMBER,  JSDOCSTR("[timeout=0] [,write=false]")
+	{"poll",        js_poll,        1,  JSTYPE_NUMBER,  JSDOCSTR("[number timeout=0] [,bool write=false]")
 	 , JSDOCSTR("Poll socket for read or write ability (default is *read*), default timeout value is 0.0 "
 		        "seconds (immediate timeout) returns -1 on error, 0 if the timeout passes without the "
-		        "event triggering, and 1 if the socket is ready")
+		        "event triggering, and 1 if the socket is ready"
+		        "\\\nArguments are matched by type and may be given in any order.")
 	 , 310},
 	{"on",      js_on,      2,  JSTYPE_NUMBER,  JSDOCSTR("string event, function callback")
 	 , JSDOCSTR("Execute callback whenever socket is readable or writable, as specified by *event* (`'read'` or `'write'`).  Returns an id to be passed to "
@@ -3576,10 +3579,10 @@ static jsSyncMethodSpec js_socket_functions[] = {
 	 , JSDOCSTR("Execute callback next time socket is readable or writable, as specified by *event* (`'read'` or `'write'`).  Returns an id to be passed to "
 	            "`js.clearOnce()`")
 	 , 31900},
-	{"clearOn", js_clearOn, 2,  JSTYPE_NUMBER,  JSDOCSTR("string event, id")
+	{"clearOn", js_clearOn, 2,  JSTYPE_NUMBER,  JSDOCSTR("string event, number id")
 	 , JSDOCSTR("Remove callback installed by Socket.on() for *event* (`'read'` or `'write'`)")
 	 , 31900},
-	{"clearOnce",   js_clearOnce,   2,  JSTYPE_NUMBER,  JSDOCSTR("string event, id")
+	{"clearOnce",   js_clearOnce,   2,  JSTYPE_NUMBER,  JSDOCSTR("string event, number id")
 	 , JSDOCSTR("Remove callback installed by Socket.once() for *event* (`'read'` or `'write'`)")
 	 , 31900},
 	{0}

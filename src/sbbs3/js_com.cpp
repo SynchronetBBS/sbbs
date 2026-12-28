@@ -706,27 +706,27 @@ static jsSyncMethodSpec js_com_functions[] = {
 	 , JSDOCSTR("Connect to a COM port")
 	 , 315},
 	{"write",       js_send,        1,  JSTYPE_ALIAS , NULL, NULL, 31501},
-	{"send",        js_send,        1,  JSTYPE_BOOLEAN, JSDOCSTR("data")
+	{"send",        js_send,        1,  JSTYPE_BOOLEAN, JSDOCSTR("string data")
 	 , JSDOCSTR("Send a string (AKA write)")
 	 , 315},
-	{"sendfile",    js_sendfile,    1,  JSTYPE_BOOLEAN, JSDOCSTR("path/filename")
+	{"sendfile",    js_sendfile,    1,  JSTYPE_BOOLEAN, JSDOCSTR("string path/filename")
 	 , JSDOCSTR("Send an entire file over the port")
 	 , 315},
 	{"writeBin",    js_sendbin,     1,  JSTYPE_ALIAS , NULL, NULL, 31501},
-	{"sendBin",     js_sendbin,     1,  JSTYPE_BOOLEAN, JSDOCSTR("value [,bytes=4]")
+	{"sendBin",     js_sendbin,     1,  JSTYPE_BOOLEAN, JSDOCSTR("number value [,number bytes=4]")
 	 , JSDOCSTR("Send a binary integer over the port, default number of bytes is 4 (32-bits)")
 	 , 315},
 	{"read",        js_recv,        1,  JSTYPE_ALIAS , NULL, NULL, 31501},
-	{"recv",        js_recv,        1,  JSTYPE_STRING,  JSDOCSTR("[maxlen=512 [,timeout=30]]")
+	{"recv",        js_recv,        1,  JSTYPE_STRING,  JSDOCSTR("[number maxlen=512 [,number timeout=30]]")
 	 , JSDOCSTR("Receive a string, default maxlen is 512 characters, default timeout is 30 seconds (AKA read)")
 	 , 315},
 	{"readline",    js_recvline,    0,  JSTYPE_ALIAS , NULL, NULL, 31501},
 	{"readln",      js_recvline,    0,  JSTYPE_ALIAS , NULL, NULL, 31501},
-	{"recvline",    js_recvline,    0,  JSTYPE_STRING,  JSDOCSTR("[maxlen=512] [,timeout=30.0]")
+	{"recvline",    js_recvline,    0,  JSTYPE_STRING,  JSDOCSTR("[number maxlen=512] [,number timeout=30.0]")
 	 , JSDOCSTR("Receive a line-feed terminated string, default maxlen is 512 characters, default timeout is 30 seconds (AKA readline and readln)")
 	 , 315},
 	{"readBin",     js_recvbin,     0,  JSTYPE_ALIAS , NULL, NULL, 31501},
-	{"recvBin",     js_recvbin,     0,  JSTYPE_NUMBER,  JSDOCSTR("[bytes=4] [,timeout=30]")
+	{"recvBin",     js_recvbin,     0,  JSTYPE_NUMBER,  JSDOCSTR("[number bytes=4] [,number timeout=30]")
 	 , JSDOCSTR("Receive a binary integer from the port, default number of bytes is 4 (32-bits), default timeout is 30 seconds")
 	 , 315},
 	{0}

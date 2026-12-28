@@ -1146,6 +1146,9 @@ static jsSyncMethodSpec js_functions[] = {
 		        "flags from either `sbbsdefs.js` or `uifcdefs.js`.\n"
 		        "\nReturn the new/edited string or `undefined` if editing was aborted (e.g. via ESC key "
 		        "press)."
+		        "\\\nOptional arguments are matched by type, in the order shown: any may be left out if the "
+		        "argument given in its place has a different type, but don't "
+		        "pass `undefined` or `null` for one: the arguments after it would be ignored."
 		        )
 	 , 314},
 	{"list",            js_uifc_list,       0,  JSTYPE_NUMBER,  JSDOCSTR("[number mode,] string title, array options [,uifc.list.CTX ctx]")
@@ -1160,6 +1163,7 @@ static jsSyncMethodSpec js_functions[] = {
 		        "option selected by the user.\\\nOther negative values may be returned in advanced "
 		        "modes/use-cases (e.g. copy/paste), see `MSK_` and related `WIN_` constants/comments in "
 		        "`uifcdefs.js` for details."
+		        "\\\n*mode* is recognized by its type (a number), so it may be left out."
 		        )
 	 , 314},
 	{"showhelp",            js_uifc_showhelp,   0,  JSTYPE_VOID,    JSDOCSTR("")
@@ -1185,7 +1189,10 @@ static jsSyncMethodSpec js_functions[] = {
 "uifc.getstrxy.CTX ctx]")
 	 , JSDOCSTR("String input/exit box at a specified positionThe context object can be created using `new "
 		        "uifc.showbuf.CTX` and if the same object is passed, allows `WIN_SAV` to work "
-		        "correctly.\\\nThe context object has the following properties: *number* `lastkey`")
+		        "correctly.\\\nThe context object has the following properties: *number* `lastkey`"
+		        "\\\nOptional arguments are matched by type, in the order shown: any may be left out if the "
+		        "argument given in its place has a different type, but don't "
+		        "pass `undefined` or `null` for one: the arguments after it would be ignored.")
 	 , 31802},
 	{0}
 };

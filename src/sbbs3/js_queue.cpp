@@ -351,7 +351,7 @@ static jsSyncMethodSpec js_queue_functions[] = {
 	 , JSDOCSTR("Peek at the value at the bottom of the queue, wait up to *timeout* milliseconds for any "
 		        "value to be written (default: *0*)")
 	 , 313},
-	{"write",       js_write,       1,  JSTYPE_BOOLEAN, "value [,name=*none*]"
+	{"write",       js_write,       1,  JSTYPE_BOOLEAN, "any value [,string name=*none*]"
 	 , JSDOCSTR("Write a value (optionally named) to the queue")
 	 , 312},
 	{0}

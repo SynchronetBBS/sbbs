@@ -1370,32 +1370,32 @@ static jsSyncMethodSpec js_sqlite_stmt_functions[] = {
 	          "clear."),
 	 32200},
 	{"bindInt",       js_stmt_bindInt,        2, JSTYPE_OBJECT,
-	 JSDOCSTR("index, value"),
+	 JSDOCSTR("number|string index, number value"),
 	 JSDOCSTR("Bind an integer (int64). *index* is either a 1-based integer position (per SQLite "
 	          "convention) or a string parameter name."),
 	 32200},
 	{"bindReal",      js_stmt_bindReal,       2, JSTYPE_OBJECT,
-	 JSDOCSTR("index, value"),
+	 JSDOCSTR("number|string index, number value"),
 	 JSDOCSTR("Bind a double-precision float. *index* is either a 1-based integer position or a string "
 	          "parameter name."),
 	 32200},
 	{"bindText",      js_stmt_bindText,       2, JSTYPE_OBJECT,
-	 JSDOCSTR("index, value"),
+	 JSDOCSTR("number|string index, string value"),
 	 JSDOCSTR("Bind a text string. *index* is either a 1-based integer position or a string parameter "
 	          "name. Strings are passed through as narrow bytes (Synchronet convention); non-ASCII chars "
 	          "are stored as their low byte and round-trip within Synchronet but are not portable UTF-8."),
 	 32200},
 	{"bindBlob",      js_stmt_bindBlob,       2, JSTYPE_OBJECT,
-	 JSDOCSTR("index, ArrayBuffer|TypedArray data"),
+	 JSDOCSTR("number|string index, ArrayBuffer|TypedArray data"),
 	 JSDOCSTR("Bind a binary blob. *index* is either a 1-based integer position or a string parameter "
 	          "name."),
 	 32200},
 	{"bindNull",      js_stmt_bindNull,       1, JSTYPE_OBJECT,
-	 JSDOCSTR("index"),
+	 JSDOCSTR("number|string index"),
 	 JSDOCSTR("Bind SQL NULL. *index* is either a 1-based integer position or a string parameter name."),
 	 32200},
 	{"bindUtf8",      js_stmt_bindUtf8,       2, JSTYPE_OBJECT,
-	 JSDOCSTR("index, string"),
+	 JSDOCSTR("number|string index, string text"),
 	 JSDOCSTR("Bind a string as proper Unicode via UTF-16. *index* is either a 1-based integer position "
 	          "or a string parameter name. Stored as portable UTF-8 in the SQLite file. Pair with the "
 	          ".utf8 accessor on read."),
@@ -2143,26 +2143,26 @@ static JSBool js_sqlite_conn_set(JSContext* cx, JSObject* obj, jsid id, JSBool s
 
 static jsSyncMethodSpec js_sqlite_conn_functions[] = {
 	{"prepare",     js_conn_prepare,     1, JSTYPE_OBJECT,
-	 JSDOCSTR("sql"),
+	 JSDOCSTR("string sql"),
 	 JSDOCSTR("Prepare an SQL statement. Returns a SQLiteStatement."),
 	 32200},
 	{"exec",        js_conn_exec,        1, JSTYPE_NUMBER,
-	 JSDOCSTR("sql"),
+	 JSDOCSTR("string sql"),
 	 JSDOCSTR("Execute one or more SQL statements that take no parameters. "
 	          "For values, use prepare()+bind() or query()/run() instead."),
 	 32200},
 	{"query",       js_conn_query,       1, JSTYPE_ARRAY,
-	 JSDOCSTR("sql [, params]"),
+	 JSDOCSTR("string sql [, array|object params]"),
 	 JSDOCSTR("One-shot SELECT: prepare, bind params, step all rows, return array of row objects. "
 	          "If sql has placeholders, params is required."),
 	 32200},
 	{"run",         js_conn_run,         1, JSTYPE_NUMBER,
-	 JSDOCSTR("sql [, params]"),
+	 JSDOCSTR("string sql [, array|object params]"),
 	 JSDOCSTR("One-shot write: prepare, bind params, step to completion, return changes. "
 	          "If sql has placeholders, params is required."),
 	 32200},
 	{"transaction", js_conn_transaction, 1, JSTYPE_UNDEF,
-	 JSDOCSTR("function"),
+	 JSDOCSTR("function callback"),
 	 JSDOCSTR("Run the given function inside a BEGIN IMMEDIATE / COMMIT pair. "
 	          "If the function returns normally, COMMIT is issued and the function's "
 	          "return value is the return value of transaction(). If the function "
@@ -2177,18 +2177,18 @@ static jsSyncMethodSpec js_sqlite_conn_functions[] = {
 	 JSDOCSTR("Return an array of user table names (excluding views and sqlite_\\* internals)."),
 	 32200},
 	{"has_table",   js_conn_has_table,   1, JSTYPE_BOOLEAN,
-	 JSDOCSTR("table"),
+	 JSDOCSTR("string table"),
 	 JSDOCSTR("Return true if a table with the given name exists."),
 	 32200},
 	{"columns",     js_conn_columns,     1, JSTYPE_ARRAY,
-	 JSDOCSTR("table"),
+	 JSDOCSTR("string table"),
 	 JSDOCSTR("Return an array of column descriptors for a table. Each descriptor has "
 	          "cid (column index), name, type (declared type string), notnull (boolean), "
 	          "dflt_value (default expression or null), and pk (0 or the 1-based index in "
 	          "a compound primary key)."),
 	 32200},
 	{"backup",      js_conn_backup,      1, JSTYPE_BOOLEAN,
-	 JSDOCSTR("destPath"),
+	 JSDOCSTR("string destPath"),
 	 JSDOCSTR("Atomically copy the live database to a new file using SQLite's online "
 	          "backup API. Returns true on success; throws on error."),
 	 32200},
@@ -2492,13 +2492,13 @@ static void sqlite_log_install(void)
  * jsSyncMethodSpec mechanism so jsdocs picks up the descriptions. */
 static jsSyncMethodSpec js_sqlite_static_functions[] = {
 	{"errstr",      js_sqlite_static_errstr,      1, JSTYPE_STRING,
-	 JSDOCSTR("code"),
+	 JSDOCSTR("number code"),
 	 JSDOCSTR("Return the English description of any SQLite result code (primary or extended). "
 	          "Useful when you have a code but no connection handle, or to render a code from "
 	          "db.error_code for logging."),
 	 32200},
 	{"escape_like", js_sqlite_static_escape_like, 1, JSTYPE_STRING,
-	 JSDOCSTR("string [, escape_char]"),
+	 JSDOCSTR("string text [, string escape_char]"),
 	 JSDOCSTR("Escape the LIKE / GLOB metacharacters % and _ (and the escape char itself) so the result "
 	          "can be used as a literal fragment inside a LIKE or GLOB pattern. Pair with an ESCAPE "
 	          "clause in the SQL. **Use ONLY for LIKE/GLOB patterns**; regular bound parameters in =, "
@@ -2935,14 +2935,14 @@ static jsSyncMethodSpec js_sqlite_table_functions[] = {
 	          "similar are re-evaluated on every call."),
 	 32200},
 	{"row",     js_table_row,     1, JSTYPE_OBJECT,
-	 JSDOCSTR("pk [, pk2, ...]"),
+	 JSDOCSTR("any pk [, any pk2, ...]"),
 	 JSDOCSTR("Load and return the SQLiteRecord whose primary key matches the given value(s), or `null` "
 	          "if no such row exists. Composite-PK tables expect one argument per PK column, in PK "
 	          "position order. Original PK values are captured so a subsequent `update()` or `remove()` "
 	          "finds the row correctly even if the script changes a PK column."),
 	 32200},
 	{"select",  js_table_select,  1, JSTYPE_ARRAY,
-	 JSDOCSTR("where_sql [, params]"),
+	 JSDOCSTR("string where_sql [, array|object params]"),
 	 JSDOCSTR("Return an array of SQLiteRecord rows matching the WHERE clause. `where_sql` is a string "
 	          "SQL fragment without the leading *WHERE* keyword, or `null` for all rows. If the fragment "
 	          "contains placeholders (`?`, `:name`, `@name`, `$name`), `params` is required (array for "

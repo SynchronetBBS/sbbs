@@ -151,7 +151,7 @@ check(/<h2 id="[^"]*">[^<]*<span class="since">\(since v3\.\d+[a-z]?\)<\/span><\
 check(page.indexOf("<title>Synchronet JavaScript Object Model Reference</title>") >= 0, "the page title");
 check(page.indexOf("<h1>Synchronet JavaScript Object Model Reference</h1>") >= 0, "the page heading");
 var legend = page.substring(page.indexOf('<ul class="legend">'), page.indexOf("</ul>", page.indexOf('<ul class="legend">')));
-check(legend.indexOf("version numbers") >= 0 && legend.indexOf("[brackets]") >= 0 && legend.indexOf("<i>italics</i>") >= 0 && legend.indexOf("'void'") >= 0 && legend.indexOf("'undefined'") >= 0, "the legend explains versions, optional arguments, types and void/undefined");
+check(legend.indexOf("version numbers") >= 0 && legend.indexOf("[brackets]") >= 0 && legend.indexOf("arguments are positional") >= 0 && legend.indexOf("<i>italics</i>") >= 0 && legend.indexOf("'void'") >= 0 && legend.indexOf("'undefined'") >= 0, "the legend explains versions, optional and positional arguments, types and void/undefined");
 check(page.indexOf('<p>Generated for') < page.indexOf('<ul class="legend">') && page.indexOf('<ul class="legend">') < page.indexOf('<h2 id="'), "the legend follows the header and precedes the objects");
 check(page.indexOf("<p>Generated for <b>Synchronet v3.22a</b>, master/ac42c4ab83 (Dec 09 2026 00:04)</p>") >= 0, "the header names the version, branch, commit and date");
 check(page.indexOf("jsdocdump") < 0, "the header does not name the generator");

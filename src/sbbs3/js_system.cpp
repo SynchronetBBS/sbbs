@@ -2813,86 +2813,95 @@ js_text(JSContext *cx, uintN argc, jsval *arglist)
 
 static jsSyncMethodSpec js_system_functions[] = {
 #ifndef JSDOOR
-	{"username",        js_username,        1,  JSTYPE_STRING,  JSDOCSTR("user_number [,empty_if_deleted=false]")
+	{"username",        js_username,        1,  JSTYPE_STRING,  JSDOCSTR("number user_number [,bool empty_if_deleted=false]")
 	 , JSDOCSTR("Return name of user in specified user record *number*, or empty string if not found. "
 	            "A deleted user's record returns the `DeletedUserName` text string (`DELETED USER` by default), "
 	            "or an empty string if *empty_if_deleted* is `true` "
 	            "(*empty_if_deleted* argument added in v3.22)")
 	 , 311},
-	{"alias",           js_alias,           1,  JSTYPE_STRING,  JSDOCSTR("alias")
+	{"alias",           js_alias,           1,  JSTYPE_STRING,  JSDOCSTR("string alias")
 	 , JSDOCSTR("Return name of user that matches alias (if found in `ctrl/alias.cfg`)")
 	 , 310},
-	{"find_login_id",   js_find_login_id,   1,  JSTYPE_NUMBER,  JSDOCSTR("user-id")
+	{"find_login_id",   js_find_login_id,   1,  JSTYPE_NUMBER,  JSDOCSTR("string user-id")
 	 , JSDOCSTR("Find a user's login ID (alias, real name, or number), returns matching user record number or 0 if not found")
 	 , 32000},
-	{"matchuser",       js_matchuser,       1,  JSTYPE_NUMBER,  JSDOCSTR("username [,sysop_alias=true]")
+	{"matchuser",       js_matchuser,       1,  JSTYPE_NUMBER,  JSDOCSTR("string username [,bool sysop_alias=true]")
 	 , JSDOCSTR("Exact user name matching, returns number of user whose name/alias matches *username*  or "
 		        "0 if not found, matches well-known sysop aliases by default")
 	 , 310},
-	{"matchuserdata",   js_matchuserdata,   2,  JSTYPE_NUMBER,  JSDOCSTR("field, data [,bool match_del=false] [,number usernumber, bool match_next=false]")
+	{"matchuserdata",   js_matchuserdata,   2,  JSTYPE_NUMBER,  JSDOCSTR("number field, string data [,bool match_del=false] [,number usernumber, bool match_next=false]")
 	 , JSDOCSTR("Search user database for data in a specific field (see `U_*` in `sbbsdefs.js`).\\\n"
 		        "If *match_del* is `true`, deleted user records are searched, returns first matching user "
 		        "record number, optional *usernumber* specifies user record to skip, or record at which to "
-		        "begin searching if optional *match_next* is `true`.")
+		        "begin searching if optional *match_next* is `true`."
+		        "\\\nOptional arguments are matched by type, in the order shown: any may be left out if the "
+		        "argument given in its place has a different type, but don't "
+		        "pass `undefined` or `null` for one: the arguments after it would be ignored.")
 	 , 310},
 #endif
-	{"trashcan",        js_trashcan,        2,  JSTYPE_BOOLEAN, JSDOCSTR("basename, find_string")
+	{"trashcan",        js_trashcan,        2,  JSTYPE_BOOLEAN, JSDOCSTR("string basename, string find_string")
 	 , JSDOCSTR("Search `text/`*`basename`*`.can` for pseudo-regexp")
 	 , 310},
-	{"findstr",         js_findstr,         2,  JSTYPE_BOOLEAN, JSDOCSTR("string|array path/filename_or_lines, find_string")
+	{"findstr",         js_findstr,         2,  JSTYPE_BOOLEAN, JSDOCSTR("string|array path/filename_or_lines, string find_string")
 	 , JSDOCSTR("Search any trashcan/filter file or array of pattern strings (in `*.can` format) for "
 	            "*find_string*")
 	 , 310},
-	{"zonestr",         js_zonestr,         0,  JSTYPE_STRING,  JSDOCSTR("[timezone=*local*]")
+	{"zonestr",         js_zonestr,         0,  JSTYPE_STRING,  JSDOCSTR("[number timezone=*local*]")
 	 , JSDOCSTR("Convert time zone integer to string, defaults to system timezone if *timezone* not "
 	            "specified")
 	 , 310},
-	{"timestr",         js_timestr,         0,  JSTYPE_STRING,  JSDOCSTR("[time=*current*]")
+	{"timestr",         js_timestr,         0,  JSTYPE_STRING,  JSDOCSTR("[number time=*current*]")
 	 , JSDOCSTR("Convert time_t integer into a time string, defaults to current time if *time* not "
 		        "specified")
 	 , 310},
-	{"datestr",         js_datestr,         0,  JSTYPE_STRING,  JSDOCSTR("[time=*current*]")
+	{"datestr",         js_datestr,         0,  JSTYPE_STRING,  JSDOCSTR("[number|string time=*current*]")
 	 , JSDOCSTR("Convert time_t integer into a short (8 character) date string, in either numeric or "
 		        "verbal format (depending on system preference), defaults to current date if *time* not "
 		        "specified. If *time* is a string in numeric date format, returns the parsed time_t value "
 		        "as a number.")
 	 , 310},
-	{"secondstr",       js_secondstr,       0,  JSTYPE_STRING,  JSDOCSTR("seconds [,bool verbose=true]")
+	{"secondstr",       js_secondstr,       0,  JSTYPE_STRING,  JSDOCSTR("number seconds [,bool verbose=true]")
 	 , JSDOCSTR("Convert a duration in seconds into a string in `hh:mm:ss` format")
 	 , 310},
-	{"minutestr",       js_minutestr,       0,  JSTYPE_STRING,  JSDOCSTR("minutes [,bool estimate=false] [,bool words=false]")
+	{"minutestr",       js_minutestr,       0,  JSTYPE_STRING,  JSDOCSTR("number minutes [,bool estimate=false] [,bool words=false]")
 	 , JSDOCSTR("Convert a duration in minutes into a string in `'DDd HHh MMm'`, `'X.Yh'` or `'X.h hours'` "
 	            "format")
 	 , 321},
 #ifndef JSDOOR
-	{"spamlog",         js_spamlog,         6,  JSTYPE_BOOLEAN, JSDOCSTR("[protocol, action, reason, host, ip, to, from]")
-	 , JSDOCSTR("Log a suspected SPAM attempt")
+	{"spamlog",         js_spamlog,         6,  JSTYPE_BOOLEAN, JSDOCSTR("[string protocol, string action, string reason, string host, string ip, string to, string from]")
+	 , JSDOCSTR("Log a suspected SPAM attempt"
+		        "\\\nAn argument that isn't a string is ignored without holding its place: pass `''` for one to "
+		        "be skipped.")
 	 , 310},
-	{"hacklog",         js_hacklog,         5,  JSTYPE_BOOLEAN, JSDOCSTR("[protocol, user, text, host, ip, port]")
-	 , JSDOCSTR("Log a suspected hack attempt")
+	{"hacklog",         js_hacklog,         5,  JSTYPE_BOOLEAN, JSDOCSTR("[string protocol, string user, string text, string host, number ip, number port]")
+	 , JSDOCSTR("Log a suspected hack attempt"
+		        "\\\nNumbers are matched by type and may be given in any position: the first is *ip* (a binary "
+		        "IPv4 address), the second *port*. The strings are taken in the order shown.")
 	 , 310},
-	{"filter_ip",       js_filter_ip,       4,  JSTYPE_BOOLEAN, JSDOCSTR("[protocol, reason, host, ip, username, filename] [number duration-in-seconds]")
-	 , JSDOCSTR("Add an IP address (with comment) to an IP filter file. If filename is not specified, the ip.can file is used")
+	{"filter_ip",       js_filter_ip,       4,  JSTYPE_BOOLEAN, JSDOCSTR("[string protocol, string reason, string host, string ip, string username, string filename] [number duration-in-seconds]")
+	 , JSDOCSTR("Add an IP address (with comment) to an IP filter file. If filename is not specified, the ip.can file is used"
+		        "\\\n*duration-in-seconds* is recognized by its type (a number) and may be given in any position. "
+		        "The strings are taken in the order shown.")
 	 , 311},
-	{"get_node",        js_get_node,        1,  JSTYPE_OBJECT,  JSDOCSTR("node_number")
+	{"get_node",        js_get_node,        1,  JSTYPE_OBJECT,  JSDOCSTR("number node_number")
 	 , JSDOCSTR("Read a node data record all at once (and leaving the record unlocked) returning an object "
 		        "matching the elements of `system.node_list`")
 	 , 31702},
-	{"get_node_message", js_get_node_message, 0,  JSTYPE_STRING,  JSDOCSTR("node_number")
+	{"get_node_message", js_get_node_message, 0,  JSTYPE_STRING,  JSDOCSTR("number node_number")
 	 , JSDOCSTR("Read any messages waiting for the specified node and return in a single string or *null* "
 	            "if none are waiting")
 	 , 311},
-	{"put_node_message", js_put_node_message, 2,  JSTYPE_BOOLEAN, JSDOCSTR("node_number, message_text")
+	{"put_node_message", js_put_node_message, 2,  JSTYPE_BOOLEAN, JSDOCSTR("number node_number, string message_text")
 	 , JSDOCSTR("Send a node a short text message, delivered immediately")
 	 , 310},
-	{"get_telegram",    js_get_telegram,    1,  JSTYPE_STRING,  JSDOCSTR("user_number")
+	{"get_telegram",    js_get_telegram,    1,  JSTYPE_STRING,  JSDOCSTR("number user_number")
 	 , JSDOCSTR("Return any short text messages waiting for the specified user or *null* if none are "
 	            "waiting")
 	 , 311},
-	{"put_telegram",    js_put_telegram,    2,  JSTYPE_BOOLEAN, JSDOCSTR("user_number, message_text")
+	{"put_telegram",    js_put_telegram,    2,  JSTYPE_BOOLEAN, JSDOCSTR("number user_number, string message_text")
 	 , JSDOCSTR("Send a user a short text message, delivered immediately or during next logon")
 	 , 310},
-	{"notify",          js_notify,          2,  JSTYPE_BOOLEAN, JSDOCSTR("user_number, subject [,message_text] [,reply_to_address]")
+	{"notify",          js_notify,          2,  JSTYPE_BOOLEAN, JSDOCSTR("number user_number, string subject [,string message_text] [,string reply_to_address]")
 	 , JSDOCSTR("Notify a user or operator via both email and a short text message about an important event")
 	 , 31801},
 	{"qwk_pack",        js_qwk_pack,        1,  JSTYPE_OBJECT,  JSDOCSTR("number|string user_number_or_hub_id")
@@ -2902,51 +2911,51 @@ static jsSyncMethodSpec js_system_functions[] = {
 		        "`\"throttled\"`, `\"user_online\"`, `\"bad_user\"`, `\"bad_hub\"` or `\"failed\"`), "
 		        "`msgs` (number of messages packed) and, upon success, `path` (the packet file created)")
 	 , 322},
-	{"qwk_unpack",      js_qwk_unpack,      2,  JSTYPE_OBJECT,  JSDOCSTR("number|string user_number_or_hub_id, path")
+	{"qwk_unpack",      js_qwk_unpack,      2,  JSTYPE_OBJECT,  JSDOCSTR("number|string user_number_or_hub_id, string path")
 	 , JSDOCSTR("Import a QWK reply (REP) packet from the specified user, or a QWK packet from the "
 		        "specified QWKnet hub, returns an object with `result` (see `qwk_pack()`); the packet file "
 		        "is removed upon success or kept as a `.bad` file (in `data/file/` for a user, `data/` for "
 		        "a hub) upon failure")
 	 , 322},
 	{"newuser",         js_new_user,        1,  JSTYPE_ALIAS , NULL, NULL, 31011},
-	{"new_user",        js_new_user,        1,  JSTYPE_OBJECT,  JSDOCSTR("name/alias [,client object]")
+	{"new_user",        js_new_user,        1,  JSTYPE_OBJECT,  JSDOCSTR("string name/alias [,object client]")
 	 , JSDOCSTR("Create a new user record, returns a new [User object](#User) representing the new user "
 		        "account, on success.\\\nreturns a numeric error code on failure.\\\n"
 		        "The user's chat handle defaults to their *name/alias* (truncated to 8 characters).")
 	 , 310},
-	{"del_user",        js_del_user,        1,  JSTYPE_BOOLEAN, JSDOCSTR("user_number")
+	{"del_user",        js_del_user,        1,  JSTYPE_BOOLEAN, JSDOCSTR("number user_number")
 	 , JSDOCSTR("Delete the specified user account")
 	 , 316},
-	{"undel_user",      js_undel_user,      1,  JSTYPE_BOOLEAN, JSDOCSTR("user_number")
+	{"undel_user",      js_undel_user,      1,  JSTYPE_BOOLEAN, JSDOCSTR("number user_number")
 	 , JSDOCSTR("Un-delete the specified user account")
 	 , 321},
 #endif
-	{"exec",            js_sys_exec,        0,  JSTYPE_NUMBER,  JSDOCSTR("command-line")
+	{"exec",            js_sys_exec,        0,  JSTYPE_NUMBER,  JSDOCSTR("string command-line")
 	 , JSDOCSTR("Execute a native system/shell command-line, returns *0* on success")
 	 , 311},
-	{"popen",           js_popen,           0,  JSTYPE_ARRAY,   JSDOCSTR("command-line")
+	{"popen",           js_popen,           0,  JSTYPE_ARRAY,   JSDOCSTR("string command-line")
 	 , JSDOCSTR("Execute a native system/shell command-line, returns array of captured output lines "
 		        "(standard output only) on success")
 	 , 311},
 #ifndef JSDOOR
-	{"check_syspass",   js_chksyspass,      1,  JSTYPE_BOOLEAN, JSDOCSTR("password")
+	{"check_syspass",   js_chksyspass,      1,  JSTYPE_BOOLEAN, JSDOCSTR("string password")
 	 , JSDOCSTR("Compare the supplied *password* against the system password and returns `true` if it "
 	            "matches")
 	 , 311},
-	{"check_name",      js_chkname,         1,  JSTYPE_BOOLEAN, JSDOCSTR("name/alias [,bool unique=true]")
+	{"check_name",      js_chkname,         1,  JSTYPE_BOOLEAN, JSDOCSTR("string name/alias [,bool unique=true]")
 	 , JSDOCSTR("Check that the provided name/alias string is suitable for a new user account, returns "
 		        "`true` if it is valid and (optionally) if it is unique")
 	 , 315},
-	{"check_realname",  js_chkrealname,     1,  JSTYPE_BOOLEAN, JSDOCSTR("name")
+	{"check_realname",  js_chkrealname,     1,  JSTYPE_BOOLEAN, JSDOCSTR("string name")
 	 , JSDOCSTR("Check that the provided real user name string is suitable for a new user account, returns "
 		        "`true` if it is valid")
 	 , 321},
-	{"check_password",  js_chkpassword,     1,  JSTYPE_BOOLEAN, JSDOCSTR("password")
+	{"check_password",  js_chkpassword,     1,  JSTYPE_BOOLEAN, JSDOCSTR("string password")
 	 , JSDOCSTR("Check that the provided string is suitable for a new user password, returns `true` if it "
 		        "meets the system criteria for a user password.\\\n"
 		        "Does **not** check the `password.can` file.")
 	 , 321},
-	{"random_password", js_random_password, 0,  JSTYPE_STRING, JSDOCSTR("[length=8] [,user object]")
+	{"random_password", js_random_password, 0,  JSTYPE_STRING, JSDOCSTR("[number length=8] [,object user]")
 	 , JSDOCSTR("Generate a password of the kind given to new users: letters and digits, leaving out "
 		        "those easily mistaken for others (0, O, 1, I and L). The *length* defaults to 8, "
 		        "but the password is at least the minimum and at most the maximum password length.\\\n"
@@ -2955,42 +2964,42 @@ static jsSyncMethodSpec js_system_functions[] = {
 		        "A longer one is generated when needed (e.g. for high quality passwords with a "
 		        "high minimum length). Returns `null` if no acceptable password can be generated.")
 	 , 322},
-	{"check_netmail_addr", js_check_netmail_addr, 1, JSTYPE_BOOLEAN, JSDOCSTR("address")
+	{"check_netmail_addr", js_check_netmail_addr, 1, JSTYPE_BOOLEAN, JSDOCSTR("string address")
 	 , JSDOCSTR("Check if the specified *address* is in a supported NetMail address format, returns `true` "
 				"if it is supported")
 	 , 321},
-	{"check_birthdate", js_check_birthdate, 1, JSTYPE_BOOLEAN, JSDOCSTR("string [,precision]")
-	 , JSDOCSTR("Check if the specified *string* is a valid birth date, returns `true` if it is valid. "
+	{"check_birthdate", js_check_birthdate, 1, JSTYPE_BOOLEAN, JSDOCSTR("string birthdate [,string precision]")
+	 , JSDOCSTR("Check if the specified *birthdate* is a valid birth date, returns `true` if it is valid. "
 	            "A birth date may be only a year or a year and month. With *precision* "
 	            "(`\"full\"`, `\"month\"` or `\"year\"`), also require at least that much of the date")
 	 , 321},
-	{"format_birthdate", js_format_birthdate, 1, JSTYPE_STRING, JSDOCSTR("string [,precision]")
-	 , JSDOCSTR("Format the specified birth date *string* in the system's date order, showing only its "
+	{"format_birthdate", js_format_birthdate, 1, JSTYPE_STRING, JSDOCSTR("string birthdate [,string precision]")
+	 , JSDOCSTR("Format the specified *birthdate* in the system's date order, showing only its "
 	            "known parts (e.g. `1987` or `04/1987`). With *precision* (`\"full\"`, `\"month\"` "
 	            "or `\"year\"`), show just those parts, or return an empty string if the date lacks one")
 	 , 322},
-	{"check_filename",  js_chkfname,        1,  JSTYPE_BOOLEAN, JSDOCSTR("filename")
+	{"check_filename",  js_chkfname,        1,  JSTYPE_BOOLEAN, JSDOCSTR("string filename")
 	 , JSDOCSTR("Verify that the specified *filename* string is legal and allowed for upload by users "
 		        "(based on system configuration and filter files), returns `true` if the filename is "
 		        "allowed")
 	 , 31902},
-	{"allowed_filename", js_allowed_fname,  1,  JSTYPE_BOOLEAN, JSDOCSTR("filename")
+	{"allowed_filename", js_allowed_fname,  1,  JSTYPE_BOOLEAN, JSDOCSTR("string filename")
 	 , JSDOCSTR("Verify that the specified *filename* string is allowed for upload by users (based on "
 		        "system configuration), returns `true` if the filename is allowed")
 	 , 31902},
-	{"safest_filename", js_safest_fname,    1,  JSTYPE_BOOLEAN, JSDOCSTR("filename")
+	{"safest_filename", js_safest_fname,    1,  JSTYPE_BOOLEAN, JSDOCSTR("string filename")
 	 , JSDOCSTR("Verify that the specified *filename* string contains only the safest subset of characters")
 	 , 31902},
-	{"illegal_filename", js_illegal_fname,  1,  JSTYPE_BOOLEAN, JSDOCSTR("filename")
+	{"illegal_filename", js_illegal_fname,  1,  JSTYPE_BOOLEAN, JSDOCSTR("string filename")
 	 , JSDOCSTR("Check if the specified *filename* string contains illegal characters or sequences, "
 		        "returns `true` if it is an illegal filename")
 	 , 31902},
 #endif
-	{"check_pid",       js_chkpid,          1,  JSTYPE_BOOLEAN, JSDOCSTR("process-ID")
+	{"check_pid",       js_chkpid,          1,  JSTYPE_BOOLEAN, JSDOCSTR("number process-ID")
 	 , JSDOCSTR("Check that the provided process ID is a valid executing process on the system, returns "
 		        "`true` if it is valid")
 	 , 315},
-	{"terminate_pid",   js_killpid,         1,  JSTYPE_BOOLEAN, JSDOCSTR("process-ID")
+	{"terminate_pid",   js_killpid,         1,  JSTYPE_BOOLEAN, JSDOCSTR("number process-ID")
 	 , JSDOCSTR("Terminate executing process on the system with the specified process ID, returns `true` "
 		        "on success")
 	 , 315},

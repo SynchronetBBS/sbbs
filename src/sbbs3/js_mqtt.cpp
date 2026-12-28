@@ -876,25 +876,34 @@ static jsSyncMethodSpec js_mqtt_functions[] = {
 	 , JSDOCSTR("[string broker_address] [,number broker_port] [,string username] [,string password]")
 	 , JSDOCSTR("Connect to an MQTT broker, by default (i.e. no arguments provided), the broker configured "
 		 "in SCFG->Networks->MQTT or the broker represented by the `broker_addr` and `broker_port` "
-		 "properties")
+		 "properties"
+		 "\\\nOptional arguments are matched by type, in the order shown: any may be left out if the "
+		 "argument given in its place has a different type, but don't "
+		 "pass `undefined` or `null` for one: the arguments after it would be ignored.")
 	 , 320},
 	{"disconnect",  js_disconnect,  0,  JSTYPE_VOID
 	 , JSDOCSTR("")
 	 , JSDOCSTR("Close an open connection to the MQTT broker")
 	 , 320},
 	{"publish",     js_publish,     4,  JSTYPE_BOOLEAN
-	 , JSDOCSTR("[bool retain=false,] [number qos,] topic, data")
-	 , JSDOCSTR("Publish a string to specified topic")
+	 , JSDOCSTR("[bool retain=false,] [number qos,] string topic, string data")
+	 , JSDOCSTR("Publish a string to specified topic"
+		        "\\\n*retain* and *qos* are recognized by their types (a boolean and a number), so either "
+		        "may be left out.")
 	 , 320},
 	{"subscribe",   js_subscribe,   2,  JSTYPE_BOOLEAN
-	 , JSDOCSTR("[number qos,] topic")
-	 , JSDOCSTR("Subscribe to specified topic at (optional) QOS level")
+	 , JSDOCSTR("[number qos,] string topic")
+	 , JSDOCSTR("Subscribe to specified topic at (optional) QOS level"
+		        "\\\n*qos* is recognized by its type (a number), so it may be left out.")
 	 , 320},
 	{"read",        js_read,        0,  JSTYPE_STRING
 	 , JSDOCSTR("[number timeout=0] [,bool verbose=false]")
 	 , JSDOCSTR("Read next message, optionally waiting for *timeout* milliseconds, returns an object "
 		        "instead of a string when *verbose* is `true`. Returns `false` when no message is "
-		        "available.")
+		        "available."
+		        "\\\nOptional arguments are matched by type, in the order shown: any may be left out if the "
+		        "argument given in its place has a different type, but don't "
+		        "pass `undefined` or `null` for one: the arguments after it would be ignored.")
 	 , 320},
 	{0}
 };

@@ -1591,19 +1591,19 @@ done:
 }
 
 static jsSyncMethodSpec js_functions[] = {
-	{"eval",            js_eval,            0,  JSTYPE_UNDEF,   JSDOCSTR("script")
+	{"eval",            js_eval,            0,  JSTYPE_UNDEF,   JSDOCSTR("string script")
 	 , JSDOCSTR("Evaluate a JavaScript string in its own (secure) context, returning the result")
 	 , 311},
-	{"gc",              js_gc,              0,  JSTYPE_VOID,    JSDOCSTR("forced=true")
+	{"gc",              js_gc,              0,  JSTYPE_VOID,    JSDOCSTR("[bool forced=true]")
 	 , JSDOCSTR("Perform a garbage collection operation (freeing memory for unused allocated objects), if "
 		        "*forced* is `true` (the default) a garbage collection is always performed, otherwise it "
 		        "is only performed if deemed appropriate by the JavaScript engine")
 	 , 311},
-	{"on_exit",         js_on_exit,         1,  JSTYPE_VOID,    JSDOCSTR("to_eval")
+	{"on_exit",         js_on_exit,         1,  JSTYPE_VOID,    JSDOCSTR("string to_eval")
 	 , JSDOCSTR("Add a string to evaluate/execute (LIFO stack) upon script's termination (e.g. call of "
 	            "`exit()`)")
 	 , 313},
-	{"report_error",    js_report_error,    1,  JSTYPE_VOID,    JSDOCSTR("error [,fatal=false]")
+	{"report_error",    js_report_error,    1,  JSTYPE_VOID,    JSDOCSTR("string error [,bool fatal=false]")
 	 , JSDOCSTR("Report an error using the standard JavaScript error reporting mechanism (including script "
 		        "filename and line number), if *fatal* is `true`, immediately terminates script")
 	 , 313},
@@ -1617,36 +1617,37 @@ static jsSyncMethodSpec js_functions[] = {
 		        "when the script exits. \\\nNOTE: to get a child of the current scope, you need to create "
 		        "an object in the current scope. An anonymous object can be created using '`new "
 		        "function(){}`'. \\\nTIP: Use `js.exec.apply()` if you need to pass a variable number of "
-		        "arguments to the executed script.")
+		        "arguments to the executed script."
+		        "\\\n*startup_dir* is recognized by its type (a string), so it may be left out.")
 	 , 31702},
-	{"setTimeout",  js_setTimeout,          2,  JSTYPE_NUMBER,  JSDOCSTR("callback, time [,thisObj]")
+	{"setTimeout",  js_setTimeout,          2,  JSTYPE_NUMBER,  JSDOCSTR("function callback, number time [,object thisObj]")
 	 , JSDOCSTR("Install a timeout timer.  `callback()` will be called `time` (milliseconds) after this "
 		        "function is called. Returns an id which can be passed to `clearTimeout()`")
 	 , 31900},
-	{"setInterval", js_setInterval,         2,  JSTYPE_NUMBER,  JSDOCSTR("callback, period [,thisObj]")
+	{"setInterval", js_setInterval,         2,  JSTYPE_NUMBER,  JSDOCSTR("function callback, number period [,object thisObj]")
 	 , JSDOCSTR("Install an interval timer.  `callback()` will be called every `period` (milliseconds) "
 		        "after `setInterval()` is called. Returns an id which can be passed to `clearInterval()`")
 	 , 31900},
-	{"clearTimeout",    js_clearTimeout,    1,  JSTYPE_VOID,    JSDOCSTR("id")
+	{"clearTimeout",    js_clearTimeout,    1,  JSTYPE_VOID,    JSDOCSTR("number id")
 	 , JSDOCSTR("Remove a timeout timer")
 	 , 31900},
-	{"clearInterval",   js_clearInterval,   1,  JSTYPE_VOID,    JSDOCSTR("id")
+	{"clearInterval",   js_clearInterval,   1,  JSTYPE_VOID,    JSDOCSTR("number id")
 	 , JSDOCSTR("Remove an interval timer")
 	 , 31900},
-	{"addEventListener",    js_addEventListener,    2,  JSTYPE_NUMBER,  JSDOCSTR("eventName, callback")
+	{"addEventListener",    js_addEventListener,    2,  JSTYPE_NUMBER,  JSDOCSTR("string eventName, function callback")
 	 , JSDOCSTR("Add a listener that is ran after `js.dispatchEvent(eventName)` is called.  Returns an id "
 	            "to be passed to `js.removeEventListener()`")
 	 , 31900},
-	{"removeEventListener", js_removeEventListener, 1,  JSTYPE_VOID,    JSDOCSTR("id")
+	{"removeEventListener", js_removeEventListener, 1,  JSTYPE_VOID,    JSDOCSTR("number|string id")
 	 , JSDOCSTR("Remove listeners added with `js.addEventListener()`.  `id` can be a string or an id "
 	            "returned by `addEventListener()`.  This does not remove already triggered callbacks from "
 	            "the run queue.")
 	 , 31900},
-	{"dispatchEvent",   js_dispatchEvent,   1,  JSTYPE_VOID,    JSDOCSTR("eventName [,object thisObj]")
+	{"dispatchEvent",   js_dispatchEvent,   1,  JSTYPE_VOID,    JSDOCSTR("string eventName [,object thisObj]")
 	 , JSDOCSTR("Add all listeners of eventName to the end of the run queue.  If `thisObj` is passed, "
 	            "specifies `this` in the callback (the `js` object is used otherwise).")
 	 , 31900},
-	{"setImmediate",    js_setImmediate,    1,  JSTYPE_VOID,    JSDOCSTR("callback [,thisObj]")
+	{"setImmediate",    js_setImmediate,    1,  JSTYPE_VOID,    JSDOCSTR("function callback [,object thisObj]")
 	 , JSDOCSTR("Add `callback` to the end of the run queue. Queued callbacks, ready sockets and due "
 	            "timers take turns")
 	 , 31900},

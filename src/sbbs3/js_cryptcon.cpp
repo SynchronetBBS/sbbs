@@ -762,13 +762,13 @@ static jsSyncMethodSpec   js_cryptcon_functions[] = {
 	{"generate_key",    js_generate_key,    0,  JSTYPE_VOID,    ""
 	 , JSDOCSTR("Generate a new key for the context.")
 	 , 316},
-	{"set_key",         js_set_key,         1,  JSTYPE_VOID,    "key_str"
+	{"set_key",         js_set_key,         1,  JSTYPE_VOID,    "string key_str"
 	 , JSDOCSTR("Set the key for the context directly.")
 	 , 316},
-	{"encrypt",         js_encrypt,         1,  JSTYPE_STRING,  "plaintext"
+	{"encrypt",         js_encrypt,         1,  JSTYPE_STRING,  "string plaintext"
 	 , JSDOCSTR("Encrypt the string and return as a new string.")
 	 , 316},
-	{"decrypt",         js_decrypt,         1,  JSTYPE_STRING,  "ciphertext"
+	{"decrypt",         js_decrypt,         1,  JSTYPE_STRING,  "string ciphertext"
 	 , JSDOCSTR("Decrypt the string and return as a new string.")
 	 , 316},
 	{0}

@@ -4171,6 +4171,7 @@ static jsSyncMethodSpec js_msgbase_functions[] = {
 		        "Pass *false* for the *expand_fields* argument (default: *true*) if you will be re-writing "
 		        "the header later with *put_msg_header()*\\\n"
 		        "Additional read-only header properties: *mime_version*, *content_type*, and *is_utf8*"
+		        "\\\n*by_offset* is recognized by its type (a boolean), so it may be left out."
 		        )
 	 , 312},
 	{"get_all_msg_headers", js_get_all_msg_headers, 1, JSTYPE_OBJECT, JSDOCSTR("[bool include_votes=false] [,bool expand_fields=true]")
@@ -4180,7 +4181,9 @@ static jsSyncMethodSpec js_msgbase_functions[] = {
 		        "Vote messages are excluded by default.")
 	 , 316},
 	{"put_msg_header",  js_put_msg_header,  2, JSTYPE_BOOLEAN,  JSDOCSTR("[bool by_offset=false,] [number|string number_or_offset_or_id,] object header")
-	 , JSDOCSTR("Modify an existing message header (must have been 'got' without expanded fields)")
+	 , JSDOCSTR("Modify an existing message header (must have been 'got' without expanded fields)"
+		        "\\\nArguments are matched by type and may be given in any order, except that *by_offset* must "
+		        "precede the message number.")
 	 , 310},
 	{"get_msg_body",    js_get_msg_body,    2, JSTYPE_STRING,   JSDOCSTR("[bool by_offset=false,] number|string|object number_or_offset_or_id_or_header [,bool "
 "strip_ctrl_a=false] [,bool dot_stuffing=false] [,bool include_tails=true] [,bool "
@@ -4197,11 +4200,13 @@ static jsSyncMethodSpec js_msgbase_functions[] = {
 		        "as the message *number* to be retrieved.\\\n"
 		        "After reading a multi-part MIME-encoded message, new header properties may be available: "
 		        "*text_charset* and *text_subtype*."
+		        "\\\n*by_offset* is recognized by its type (a boolean), so it may be left out."
 		        )
 	 , 310},
 	{"get_msg_tail",    js_get_msg_tail,    2, JSTYPE_STRING,   JSDOCSTR("[bool by_offset=false,] number|string|object number_or_offset_or_id_or_header [,bool "
 "strip_ctrl_a=false]")
-	 , JSDOCSTR("Return the tail text of a specific message, *null* on failure")
+	 , JSDOCSTR("Return the tail text of a specific message, *null* on failure"
+		        "\\\n*by_offset* is recognized by its type (a boolean), so it may be left out.")
 	 , 310},
 	{"get_msg_index",   js_get_msg_index,   3, JSTYPE_OBJECT,   JSDOCSTR("[bool by_offset=false,] number number_or_offset, [bool include_votes=false]")
 	 , JSDOCSTR("Return a specific message index record, *null* on failure.\n"
@@ -4214,6 +4219,7 @@ static jsSyncMethodSpec js_msgbase_functions[] = {
 		        "| `from` | CRC-16 of lowercase sender's name (or user number if e-mail) |\n"
 		        "\nIndexes of vote messages will contain the following additional properties:\n"
 		        "\n| `vote` | vote value |\n| `remsg` | number of message this vote is in response to |"
+		        "\n\n*by_offset* is recognized by its type (a boolean), so it may be left out."
 		        )
 	 , 311},
 	{"get_index",   js_get_index, 0, JSTYPE_ARRAY,  JSDOCSTR("")
@@ -4222,9 +4228,11 @@ static jsSyncMethodSpec js_msgbase_functions[] = {
 		        "message index records.")
 	 , 31702},
 	{"remove_msg",      js_remove_msg,      2, JSTYPE_BOOLEAN,  JSDOCSTR("[bool by_offset=false,] number|string number_or_offset_or_id")
-	 , JSDOCSTR("Mark message for deletion")
+	 , JSDOCSTR("Mark message for deletion"
+		        "\\\n*by_offset* is recognized by its type (a boolean), so it may be left out; it must precede "
+		        "the message number.")
 	 , 311},
-	{"save_msg",        js_save_msg,        2, JSTYPE_BOOLEAN,  JSDOCSTR("object header [,object client=*none*] [,body_text=\"\"] [,array rcpt_list=*none*]")
+	{"save_msg",        js_save_msg,        2, JSTYPE_BOOLEAN,  JSDOCSTR("object header [,object client=*none*] [,string body_text=\"\"] [,array rcpt_list=*none*]")
 	 , JSDOCSTR("Create a new message in message base.\n\n"
 		        "The *header* object may contain the following properties:\n"
 		        "\n| `subject` | Message subject *(required)* |\n"
@@ -4300,6 +4308,8 @@ static jsSyncMethodSpec js_msgbase_functions[] = {
 		        "for a single message (e.g. bulk e-mail). Each recipient object in the array may include "
 		        "the following header properties (described above): \\\n"
 		        "*to*, *to_ext*, *to_org*, *to_net_type*, *to_net_addr*, and *to_agent*"
+		        "\\\nArguments are matched by type and may be given in any order, except that *rcpt_list* must "
+		        "follow *body_text*."
 		        )
 	 , 312},
 	{"save_msg_from_file", js_save_msg_from_file, 2, JSTYPE_BOOLEAN, JSDOCSTR("object header, string body_path [,array rcpt_list=*none*]")

@@ -781,42 +781,44 @@ js_AssertEq(JSContext *cx, uintN argc, jsval *vp)
 
 
 static jsSyncMethodSpec jse_global_functions[] = {
-	{"log",             js_log,             1,  JSTYPE_STRING,  JSDOCSTR("[number level=LOG_INFO,] value [,value]")
+	{"log",             js_log,             1,  JSTYPE_STRING,  JSDOCSTR("[number level=LOG_INFO,] any value [,any value]")
 	 , JSDOCSTR("Add a line of text to the server and/or system log.\\\n"
 		        "*values* are typically string constants or variables (each logged as a separate log "
 		        "message),\\\n*level* is the severity of the message to be logged, one of the "
 		        "globally-defined values, in decreasing severity:\\\n"
 		        "`LOG_EMERG, LOG_ALERT, LOG_CRIT, LOG_ERR, LOG_WARNING, LOG_NOTICE, LOG_INFO, and "
-		        "LOG_DEBUG` (default: `LOG_INFO`)")
+		        "LOG_DEBUG` (default: `LOG_INFO`)"
+		        "\\\nA number given first, with other arguments after it, is the *level*; otherwise all arguments "
+		        "are *values*.")
 	 , 311
 	},
-	{"read",            js_read,            0,  JSTYPE_STRING,  JSDOCSTR("[count=128]")
+	{"read",            js_read,            0,  JSTYPE_STRING,  JSDOCSTR("[number count=128]")
 	 , JSDOCSTR("Read up to `count` characters from input stream and return as a string or `undefined` "
 	            "upon error")
 	 , 311
 	},
-	{"readln",          js_readln,          0,  JSTYPE_STRING,  JSDOCSTR("[count=128]")
+	{"readln",          js_readln,          0,  JSTYPE_STRING,  JSDOCSTR("[number count=128]")
 	 , JSDOCSTR("Read a single line, up to `count` characters, from input stream and return as a string or "
 	            "`undefined` upon error")
 	 , 311
 	},
-	{"write",           js_write,           0,  JSTYPE_VOID,    JSDOCSTR("value [,value]")
+	{"write",           js_write,           0,  JSTYPE_VOID,    JSDOCSTR("any value [,any value]")
 	 , JSDOCSTR("Send one or more values (typically strings) to the output stream")
 	 , 311
 	},
 	{"write_raw",       js_write,           0,  JSTYPE_ALIAS },
-	{"writeln",         js_writeln,         0,  JSTYPE_VOID,    JSDOCSTR("value [,value]")
+	{"writeln",         js_writeln,         0,  JSTYPE_VOID,    JSDOCSTR("any value [,any value]")
 	 , JSDOCSTR("Send a line of text to the output stream with automatic line termination (CRLF), *values* "
 		        "are typically string constants or variables (AKA print)")
 	 , 311
 	},
 	{"print",           js_writeln,         0,  JSTYPE_ALIAS },
-	{"printf",          jse_printf,          1,  JSTYPE_STRING,  JSDOCSTR("string format [,value][,value]")
+	{"printf",          jse_printf,          1,  JSTYPE_STRING,  JSDOCSTR("string format [,any value][,any value]")
 	 , JSDOCSTR("Send a C-style formatted string of text to the output stream.  See also the `format()` "
 	            "function.")
 	 , 310
 	},
-	{"alert",           js_alert,           1,  JSTYPE_VOID,    JSDOCSTR("value")
+	{"alert",           js_alert,           1,  JSTYPE_VOID,    JSDOCSTR("any value")
 	 , JSDOCSTR("Send an alert message (ala client-side JS) to the output stream")
 	 , 310
 	},
@@ -826,12 +828,12 @@ static jsSyncMethodSpec jse_global_functions[] = {
 		        "`k_mode K_EDIT` flag)\\\nSee `sbbsdefs.js` for all valid `K_` (keyboard-input) mode flags.")
 	 , 310
 	},
-	{"confirm",         js_confirm,         1,  JSTYPE_BOOLEAN, JSDOCSTR("value")
+	{"confirm",         js_confirm,         1,  JSTYPE_BOOLEAN, JSDOCSTR("any value")
 	 , JSDOCSTR("Display a Yes/No prompt and return `true` or `false` based on user's confirmation (ala "
 		        "client-side JS, `true` = yes)\\\nsee also `console.yesno()`")
 	 , 310
 	},
-	{"deny",            js_deny,            1,  JSTYPE_BOOLEAN, JSDOCSTR("value")
+	{"deny",            js_deny,            1,  JSTYPE_BOOLEAN, JSDOCSTR("any value")
 	 , JSDOCSTR("Display a No/Yes prompt and returns `true` or `false` based on user's denial (`true` = "
 		        "no)\\\nsee also `console.noyes()`")
 	 , 31501

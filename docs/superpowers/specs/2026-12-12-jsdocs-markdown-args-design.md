@@ -106,7 +106,7 @@ name      := letters, digits and _ . / - (so "path/filename" is one name)
 default   := text up to the next "," or "]"; "*word*" marks a descriptive
              placeholder (time=*current*) as opposed to a literal value
 type      := word { "|" word }               ; string number bool object array
-                                             ; function, or a class name; | is a union
+                                             ; function any, or a class name; | is a union
 ```
 
 Brackets may enclose a comma and further arguments (`[a, b]` is two
@@ -132,6 +132,9 @@ placeholder default, and the normalized commas; the commas are the one
 allowed page difference in Part 2, and each hand-rewritten usage is
 itemized.
 Three untyped usages in four are left untyped; types are not invented.
+(Issue #1590 has since given every argument a type, `any` where the
+method takes any value, and the descriptions now say which methods match
+their arguments by type rather than by position.)
 
 ## Part 3: `docs/jsobjs.md`
 

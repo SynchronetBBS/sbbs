@@ -83,6 +83,7 @@ function main(tool)
 				var parts = "";
 				for (sa = 0; sa < mm.signatures[sf].length; sa++) {
 					var ar = mm.signatures[sf][sa];
+					check(ar.type || ar.name === "...", doc.objects[i].name + "." + mm.name + ": argument " + ar.name + " has a type");
 					var piece = (ar.type ? ar.type + " " : "") + ar.name + (ar.rest ? "..." : "") + (ar.default ? "=" + (ar.placeholder ? "*" + ar.default + "*" : ar.default) : "");
 					if (ar.optional)
 						piece = sa === 0 ? "[" + piece + "]" : "[," + piece + "]";

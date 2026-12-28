@@ -1873,16 +1873,24 @@ static jsSyncMethodSpec js_filebase_functions[] = {
 "sort=true [,number order]]")
 	 , JSDOCSTR("Get a list (array) of file metadata objects, the default sort order is the "
 		        "sysop-configured order or `FileBase.SORT.NAME_AI`"
+		        "\\\nOptional arguments are matched by type, in the order shown: any may be left out if the "
+		        "argument given in its place has a different type, but don't "
+		        "pass `undefined` or `null` for one: the arguments after it would be ignored. *order* is only "
+		        "used after a *sort* of `true`."
 		        )
 	 , 31900},
 	{"get_name",        js_get_file_name,   1, JSTYPE_STRING
-	 , JSDOCSTR("path/filename")
+	 , JSDOCSTR("string path/filename")
 	 , JSDOCSTR("Return index-formatted (e.g. shortened) version of filename without path (file base does not have to be open)")
 	 , 31900},
 	{"get_names",       js_get_file_names,  3, JSTYPE_ARRAY
 	 , JSDOCSTR("[string filespec] [,number since-time=0] [,bool sort=true [,number order]]")
 	 , JSDOCSTR("Get a list of index-formatted (e.g. shortened) filenames (strings) from file base index, "
-		        "the default sort order is the sysop-configured order or `FileBase.SORT.NAME_AI`")
+		        "the default sort order is the sysop-configured order or `FileBase.SORT.NAME_AI`"
+		        "\\\nOptional arguments are matched by type, in the order shown: any may be left out if the "
+		        "argument given in its place has a different type, but don't "
+		        "pass `undefined` or `null` for one: the arguments after it would be ignored. *order* is only "
+		        "used after a *sort* of `true`.")
 	 , 31900},
 	{"get_path",        js_get_file_path,   1, JSTYPE_STRING
 	 , JSDOCSTR("string|object filename_or_file_meta")
@@ -1900,20 +1908,23 @@ static jsSyncMethodSpec js_filebase_functions[] = {
 	 , JSDOCSTR("object file-meta-object [,bool use_diz=true-if-no-extdesc] [,object client=none]")
 	 , JSDOCSTR("Add a file to the file base, returning `true` on success or `false` upon failure.  Pass "
 	            "`use_diz` parameter as `true` or `false` to force or prevent the extraction/import of "
-	            "description file (e.g. FILE_ID.DIZ) within archive (e.g. ZIP) file.")
+	            "description file (e.g. FILE_ID.DIZ) within archive (e.g. ZIP) file."
+	            "\\\nOptional arguments are matched by type, in the order shown: any may be left out if the "
+	            "argument given in its place has a different type, but don't "
+	            "pass `undefined` or `null` for one: the arguments after it would be ignored.")
 	 , 31900},
 	{"remove",          js_remove_file,     2, JSTYPE_BOOLEAN
-	 , JSDOCSTR("filename [,bool delete=false]")
+	 , JSDOCSTR("string filename [,bool delete=false]")
 	 , JSDOCSTR("Remove an existing file from the file base and optionally delete file"
 		        ", may throw exception on errors (e.g. file remove failure)")
 	 , 31900},
 	{"update",          js_update_file,     3, JSTYPE_BOOLEAN
-	 , JSDOCSTR("filename, object file-meta-object [,bool use_diz_always=false] [,bool readd_always=false]")
+	 , JSDOCSTR("string filename, object file-meta-object [,bool use_diz_always=false] [,bool readd_always=false]")
 	 , JSDOCSTR("Update metadata and/or rename an existing file in the file base"
 		        ", may throw exception on errors (e.g. file rename failure)")
 	 , 31900},
 	{"renew",           js_renew_file,      1, JSTYPE_BOOLEAN
-	 , JSDOCSTR("filename")
+	 , JSDOCSTR("string filename")
 	 , JSDOCSTR("Remove and re-add (as new) an existing file in the file base")
 	 , 31900},
 	{"hash",            js_hash_file,       1, JSTYPE_OBJECT
@@ -1921,12 +1932,15 @@ static jsSyncMethodSpec js_filebase_functions[] = {
 	 , JSDOCSTR("Calculate hashes of a file's contents (file base does not have to be open)")
 	 , 31900},
 	{"dump",            js_dump_file,       1, JSTYPE_ARRAY
-	 , JSDOCSTR("filename")
+	 , JSDOCSTR("string filename")
 	 , JSDOCSTR("Dump file header fields to an array of strings for diagnostic uses")
 	 , 31900},
 	{"format_name",     js_format_file_name, 1, JSTYPE_STRING
-	 , JSDOCSTR("path/filename [,number size=12] [,bool pad=false]")
-	 , JSDOCSTR("Return formatted (e.g. shortened) version of filename without path (file base does not have to be open) for display (also available as a class method)")
+	 , JSDOCSTR("string path/filename [,number size=12] [,bool pad=false]")
+	 , JSDOCSTR("Return formatted (e.g. shortened) version of filename without path (file base does not have to be open) for display (also available as a class method)"
+		        "\\\nOptional arguments are matched by type, in the order shown: any may be left out if the "
+		        "argument given in its place has a different type, but don't "
+		        "pass `undefined` or `null` for one: the arguments after it would be ignored.")
 	 , 31900},
 	{0}
 };

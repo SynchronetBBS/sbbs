@@ -1,10 +1,11 @@
 # Synchronet JavaScript Object Model Reference
 
-Generated for **Synchronet v3.22a**, master/0af314b4f0 (Dec 27 2026 04:44)
+Generated for **Synchronet v3.22a**, master/ed2449d7aa (Dec 27 2026 18:54)
 
 - Property and method version numbers (when available) indicate the Synchronet version when the item was added or modified.
 - Optional method arguments are specified in `[brackets]` in the usage.
-- Method argument *types* (e.g. bool, string, number, object), when significant, are specified in the usage before the argument name.
+- Method arguments are positional, unless the method's description says that they are matched by type: to give an optional argument, give the ones before it too (e.g. with their default values).
+- Method argument *types* (e.g. bool, string, number, object) are specified in the usage before the argument name: `number|string` is either type, `any` is any type.
 - Methods documented as returning 'void' will always return `undefined`.
 - Methods documented as returning 'undefined' may return one of multiple value types.
 
@@ -32,7 +33,7 @@ Returns `void`. Since v3.11.
 
 Stop script execution, optionally setting the global property `exit_code` to the specified numeric value
 
-#### `load([bool background] string filename [,args] or [object scope] string filename [,args])`
+#### `load([bool background] string filename [,any args] or [object scope] string filename [,any args])`
 
 Returns `undefined`. Since v3.12.
 
@@ -40,28 +41,30 @@ Load and execute a JavaScript module (*filename*), optionally specifying a targe
 Returns the result (last executed statement) of the executed script or a newly created *Queue* object if *background* is `true`).\
 \
 **Background**:\
-When the *background* parameter is `true`, the loaded script runs in the background (in a child thread) but may communicate with the parent script/thread by reading from and/or writing to the *parent_queue* (an automatically created *Queue* object). The result (last executed statement) of the executed script (or the optional *exit_code* passed to the *exit()* function) will be automatically written to the *parent_queue* which may be read later by the parent script (using *load_result.read()*, for example).
+When the *background* parameter is `true`, the loaded script runs in the background (in a child thread) but may communicate with the parent script/thread by reading from and/or writing to the *parent_queue* (an automatically created *Queue* object). The result (last executed statement) of the executed script (or the optional *exit_code* passed to the *exit()* function) will be automatically written to the *parent_queue* which may be read later by the parent script (using *load_result.read()*, for example).\
+*background* and *scope* are recognized by their types (a boolean and an object), so either may be left out.
 
-#### `require([object scope] string filename, propname [,args])`
+#### `require([object scope] string filename, string propname [,any args])`
 
 Returns `undefined`. Since v3.17.
 
 Load and execute a JavaScript module (*filename*), optionally specifying a target *scope* object (default: *this*) and a list of arguments to pass to the module (as *argv*) IF AND ONLY IF the property named *propname* is not defined in the target scope (a defined symbol with a value of undefined will not cause the script to be loaded).\
-Returns the result (last executed statement) of the executed script or null if the script is not executed. 
+Returns the result (last executed statement) of the executed script or null if the script is not executed. \
+*scope* is recognized by its type (an object), so it may be left out.
 
-#### `mswait([milliseconds=1])`
+#### `mswait([number milliseconds=1])`
 
 Returns `number`. Since v3.13. Also `sleep()`.
 
 Pause execution for the specified number of milliseconds (AKA sleep), returns elapsed duration, in seconds
 
-#### `yield([forced=true])`
+#### `yield([bool forced=true])`
 
 Returns `void`. Since v3.11.
 
 Release current thread time-slice, a *forced* yield will yield to all other pending tasks (lowering CPU utilization), a non-*forced* yield will yield only to pending tasks of equal or higher priority. *forced* defaults to `true`
 
-#### `random([max_number=100])`
+#### `random([number max_number=100])`
 
 Returns `number`. Since v3.10.
 
@@ -73,13 +76,13 @@ Returns `number`. Since v3.10.
 
 Return current time and date in Unix (time_t) format (number of seconds since January 1st, 1970 UTC)
 
-#### `beep([frequency=500] [,duration=500])`
+#### `beep([number frequency=500] [,number duration=500])`
 
 Returns `void`. Since v3.10.
 
 Produce a tone on the local speaker at specified frequency for specified duration (in milliseconds)
 
-#### `sound([filename])`
+#### `sound([string filename])`
 
 Returns `boolean`. Since v3.10.
 
@@ -97,242 +100,244 @@ Returns `undefined`. Since v3.10.
 
 Convert single character to numeric ASCII value or vice-versa, returns number OR string, or `null` or `undefined` if passed those values
 
-#### `ascii_str(text)`
+#### `ascii_str(string text)`
 
 Returns `string`. Since v3.10.
 
 Convert extended-ASCII (CP437) characters in text string to plain US-ASCII equivalent, returns modified string or `null` or `undefined` if passed those values
 
-#### `strip_ctrl(text)`
+#### `strip_ctrl(string text)`
 
 Returns `string`. Since v3.10.
 
 Strip all control characters and Ctrl-A (attribute) sequences from string, returns modified string or `null` or `undefined` if passed those values
 
-#### `strip_ctrl_a(text)`
+#### `strip_ctrl_a(string text)`
 
 Returns `string`. Since v3.20.
 
 Strip all Ctrl-A (attribute) sequences from string, returns modified string or `null` or `undefined` if passed those values
 
-#### `strip_ansi(text)`
+#### `strip_ansi(string text)`
 
 Returns `string`. Since v3.18c.
 
 Strip all ANSI terminal control sequences from string, returns modified string or `null` or `undefined` if passed those values
 
-#### `strip_exascii(text)`
+#### `strip_exascii(string text)`
 
 Returns `string`. Since v3.10.
 
 Strip all extended-ASCII characters from string, returns modified string or `null` or `undefined` if passed those values
 
-#### `skipsp(text)`
+#### `skipsp(string text)`
 
 Returns `string`. Since v3.15.
 
 Skip (trim) white-space characters off **beginning** of string, returns modified string or `null` or `undefined` if passed those values
 
-#### `truncsp(text)`
+#### `truncsp(string text)`
 
 Returns `string`. Since v3.10.
 
 Truncate (trim) white-space characters off **end** of string, returns modified string or `null` or `undefined` if passed those values
 
-#### `truncstr(text, charset)`
+#### `truncstr(string text, string charset)`
 
 Returns `string`. Since v3.10.
 
 Truncate (trim) string at first char in *charset*, returns modified string or `null` or `undefined` if passed those values
 
-#### `lfexpand(text)`
+#### `lfexpand(string text)`
 
 Returns `string`. Since v3.10.
 
 Expand sole line-feeds (LF) to carriage-return/line-feed sequences (CRLF), returns modified string or `null` or `undefined` if passed those values
 
-#### `wildmatch([bool case_sensitive=false] filename [,pattern='*'] [,path=false])`
+#### `wildmatch([bool case_sensitive=false] string filename [,string pattern='*'] [,bool path=false])`
 
 Returns `boolean`. Since v3.14.
 
-Return `true` if the *filename* matches the wildcard *pattern* (wildcard characters supported are '\*' and '?'), if *path* is `true`, '\*' will not match path delimiter characters (e.g. '/')
+Return `true` if the *filename* matches the wildcard *pattern* (wildcard characters supported are '\*' and '?'), if *path* is `true`, '\*' will not match path delimiter characters (e.g. '/')\
+*case_sensitive* is recognized by its type (a boolean), so it may be left out.
 
-#### `bool_search(expression [,text] [,...])`
+#### `bool_search(string expression [,string text] [,...])`
 
 Returns `boolean`. Since v3.22.
 
 Return `true` if the boolean search *expression* matches any of the *text* strings (a term of the expression may be found in any one of them). The expression syntax is that of the BBS's text searches: case-insensitive terms combined with `AND` or `&`, `OR` or `|`, `NOT` or `!`, and parentheses; consecutive words are one phrase term and a double-quoted term matches whole words only. An invalid expression throws an exception whose message describes the syntax error, so an expression may be validated by calling this function with no *text*.
 
-#### `backslash(path)`
+#### `backslash(string path)`
 
 Returns `string`. Since v3.12.
 
 Return directory path with trailing (platform-specific) path delimiter (i.e. "slash" or "backslash")
 
-#### `fullpath(path)`
+#### `fullpath(string path)`
 
 Returns `string`. Since v3.15.
 
 Create and return an absolute or full path name for the specified relative path name.
 
-#### `file_getname(path/filename)`
+#### `file_getname(string path/filename)`
 
 Returns `string`. Since v3.11.
 
 Return filename portion of passed path string
 
-#### `file_getext(path/filename)`
+#### `file_getext(string path/filename)`
 
 Returns `string`. Since v3.11.
 
 Return file extension portion of passed path/filename string (including '.') or `undefined` if no extension is found
 
-#### `file_getcase(path/filename)`
+#### `file_getcase(string path/filename)`
 
 Returns `string`. Since v3.11.
 
 Return correct case of filename (long version of filename on Windows) or `undefined` if the file doesn't exist
 
-#### `file_cfgname(path, filename)`
+#### `file_cfgname(string path, string filename)`
 
 Returns `string`. Since v3.12.
 
 Return completed configuration filename from supplied *path* and *filename*, preferring the most specific variation that exists: `path/file.`*`host`*`.`*`domain`*`.ext`, `path/file.`*`host`*`.ext`, `path/file.`*`platform`*`.ext`, then `path/file.local.ext` - the last naming this installation rather than a machine, for a sysop's own version of a file that Synchronet distributes. Falls back to `path/file.ext`
 
-#### `file_getdosname(path/filename)`
+#### `file_getdosname(string path/filename)`
 
 Returns `string`. Since v3.15.
 
 Return DOS-compatible (Micros~1 shortened) version of specified *path/filename*(on Windows only)\
 return unmodified *path/filename* on other platforms
 
-#### `file_exists(path/filename)`
+#### `file_exists(string path/filename)`
 
 Returns `boolean`. Since v3.10.
 
 Verify a file's existence
 
-#### `file_remove(path/filename)`
+#### `file_remove(string path/filename)`
 
 Returns `boolean`. Since v3.10.
 
 Delete a file
 
-#### `file_removecase(path/filename)`
+#### `file_removecase(string path/filename)`
 
 Returns `boolean`. Since v3.14.
 
 Delete files case insensitively
 
-#### `file_rename(path/oldname, path/newname [,replace=false])`
+#### `file_rename(string path/oldname, string path/newname [,bool replace=false])`
 
 Returns `boolean`. Since v3.11.
 
 Rename a file, optionally replacing the destination atomically on the same filesystem
 
-#### `file_copy(path/source, path/destination)`
+#### `file_copy(string path/source, string path/destination)`
 
 Returns `boolean`. Since v3.11.
 
 Copy a file from one directory or filename to another
 
-#### `file_backup(path/filename [,level=5] [,rename=false])`
+#### `file_backup(string path/filename [,number level=5] [,bool rename=false])`
 
 Returns `boolean`. Since v3.11.
 
 Back up the specified *filename* as `filename.`*`number`*`.extension` where *number* is the backup number 0 through *level*-1 (default backup *level* is 5), if *rename* is `true`, the original file is renamed instead of copied (default is `false`)
 
-#### `file_isdir(path/filename)`
+#### `file_isdir(string path/filename)`
 
 Returns `boolean`. Since v3.10.
 
 Check if specified *filename* is a directory
 
-#### `file_islink(path/filename)`
+#### `file_islink(string path/filename)`
 
 Returns `boolean`. Since v3.22.
 
 Check if specified *path/filename* is itself a symbolic link (the link is not followed). Returns `false` if the path does not exist. On Windows, returns `true` for any reparse point (symbolic link or junction).
 
-#### `file_realpath(path/filename)`
+#### `file_realpath(string path/filename)`
 
 Returns `string`. Since v3.22.
 
 Resolve all symbolic links and relative components of the specified path and return the canonical absolute path, or `null` if the path does not exist. Unlike `fullpath()`, links are resolved, so the result can be compared with a directory path to confirm a file has not escaped it.
 
-#### `file_attrib(path/filename)`
+#### `file_attrib(string path/filename)`
 
 Returns `number`. Since v3.10.
 
 Get a file's attributes (same as *file_mode()* on \*nix). On Windows, the return value corresponds with `_finddata_t.attrib` (includes DOS/Windows file system-specific attributes, like *hidden*, and *archive*). Returns `-1` if the *path/filename* does not exist.
 
-#### `file_mode(path/filename)`
+#### `file_mode(string path/filename)`
 
 Returns `number`. Since v3.17c.
 
 Get a file's type and mode flags (e.g. read/write/execute permissions). The return value corresponds with `struct stat.st_mode`. Returns `-1` if the *path/filename* does not exist.
 
-#### `file_chmod(path/filename, number mode)`
+#### `file_chmod(string path/filename, number mode)`
 
 Returns `boolean`. Since v3.17c.
 
 Set a file's permissions flags. The supported *mode* bit values are system-dependent (e.g. Windows only supports setting or clearing the user-write/0x80 mode flag). Returns `true` if the requested change was successful.
 
-#### `file_date(path/filename)`
+#### `file_date(string path/filename)`
 
 Returns `number`. Since v3.10.
 
 Get a file's last modified date/time (in time_t format). Returns `-1` if the *path/filename* does not exist.
 
-#### `file_cdate(path/filename)`
+#### `file_cdate(string path/filename)`
 
 Returns `number`. Since v3.17.
 
 Get a file's creation date/time (in time_t format). Returns `-1` if the *path/filename* does not exist.
 
-#### `file_size(path/filename)`
+#### `file_size(string path/filename)`
 
 Returns `number`. Since v3.10.
 
 Get a file's length (in bytes). Returns `-1` if the *path/filename* does not exist.
 
-#### `file_utime(path/filename [,access_time=*current*] [,mod_time=*current*])`
+#### `file_utime(string path/filename [,number access_time=*current*] [,number mod_time=*current*])`
 
 Returns `boolean`. Since v3.11.
 
 Change a file's last accessed and modification date/time (in time_t format), or change to current time
 
-#### `file_touch(path/filename)`
+#### `file_touch(string path/filename)`
 
 Returns `boolean`. Since v3.11.
 
 Update a file's last modification date/time to current time, creating an empty file if it doesn't already exist
 
-#### `file_mutex(path/filename [,string text=*local_hostname*] [,number max_age=0])`
+#### `file_mutex(string path/filename [,string text=*local_hostname*] [,number max_age=0])`
 
 Returns `boolean`. Since v3.12.
 
-Attempt to create an mutual-exclusion (e.g. lock) file, optionally with the contents of *text*. If a non-zero *max_age* is specified and the lock file exists, but is older than this value (in seconds), it is presumed stale and removed/over-written
+Attempt to create an mutual-exclusion (e.g. lock) file, optionally with the contents of *text*. If a non-zero *max_age* is specified and the lock file exists, but is older than this value (in seconds), it is presumed stale and removed/over-written\
+Optional arguments are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored.
 
-#### `file_compare(path/file1, path/file2)`
+#### `file_compare(string path/file1, string path/file2)`
 
 Returns `boolean`. Since v3.14.
 
 Compare 2 files, returning `true` if they are identical, `false` otherwise
 
-#### `directory(path/pattern [,flags=GLOB_MARK])`
+#### `directory(string path/pattern [,number flags=GLOB_MARK])`
 
 Returns `array`. Since v3.10.
 
 Return an array of directory entries, *pattern* is the path and filename or wildcards to search for (e.g. '/subdir/\*.txt'), *flags* is a set of optional `glob` bit-flags (default is `GLOB_MARK`)
 
-#### `dir_freespace(directory [,unit_size=1])`
+#### `dir_freespace(string directory [,number unit_size=1])`
 
 Returns `number`. Since v3.11.
 
 Return the amount of available disk space in the specified *directory* using the specified *unit_size* in bytes (default: 1), specify a *unit_size* of `1000` to return the available space in *kilobytes* or `1024` for *kibibytes*.
 
-#### `disk_size(directory [,unit_size=1])`
+#### `disk_size(string directory [,number unit_size=1])`
 
 Returns `number`. Since v3.14.
 
@@ -342,69 +347,71 @@ Return the total disk size of the specified *directory* using the specified *uni
 
 Returns `array`. Since v3.11.
 
-Check an array of socket objects or descriptors for read or write ability (default is *read*), default timeout value is 0.0 seconds (immediate timeout), returns an array of 0-based index values into the socket array, representing the sockets that were ready for reading or writing, or `null` on error. If multiple arrays of sockets are passed, they are presumed to be in the order of read, write, and except.  In this case, the *write* parameter is ignored and an object is returned instead with up to three properties "read", "write", and "except", corresponding to the passed arrays.  Empty passed arrays will not have a corresponding property in the returned object.
+Check an array of socket objects or descriptors for read or write ability (default is *read*), default timeout value is 0.0 seconds (immediate timeout), returns an array of 0-based index values into the socket array, representing the sockets that were ready for reading or writing, or `null` on error. If multiple arrays of sockets are passed, they are presumed to be in the order of read, write, and except.  In this case, the *write* parameter is ignored and an object is returned instead with up to three properties "read", "write", and "except", corresponding to the passed arrays.  Empty passed arrays will not have a corresponding property in the returned object.\
+Arguments are matched by type and may be given in any order.
 
-#### `socket_strerror(error)`
+#### `socket_strerror(number error)`
 
 Returns `string`. Since v3.18c.
 
 Get the description(string representation) of a numeric socket error value (e.g. `socket_errno`)
 
-#### `strerror(error)`
+#### `strerror(number error)`
 
 Returns `string`. Since v3.18c.
 
 Get the description(string representation) of a numeric system error value (e.g. `errno`)
 
-#### `mkdir(path/directory)`
+#### `mkdir(string path/directory)`
 
 Returns `boolean`. Since v3.10.
 
 Make a directory on a local file system
 
-#### `mkpath(path/directory)`
+#### `mkpath(string path/directory)`
 
 Returns `boolean`. Since v3.15.
 
 Make a path to a directory (creating all necessary sub-directories). Returns `true` if the directory already exists.
 
-#### `rmdir(path/directory)`
+#### `rmdir(string path/directory)`
 
 Returns `boolean`. Since v3.10.
 
 Remove a directory
 
-#### `rmfiles(path/directory [,file-spec='*'] [,files-to-keep=0])`
+#### `rmfiles(string path/directory [,string file-spec='*'] [,number files-to-keep=0])`
 
 Returns `boolean`. Since v3.20.
 
-Remove all files and sub-directories in the specified directory, recursively - **use with caution!**
+Remove all files and sub-directories in the specified directory, recursively - **use with caution!**\
+Optional arguments are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored.
 
-#### `strftime(format [,time=*current*])`
+#### `strftime(string format [,number time=*current*])`
 
 Returns `string`. Since v3.10.
 
 Return a formatted time string (ala the standard C `strftime` function)
 
-#### `format(format [,args])`
+#### `format(string format [,any args])`
 
 Returns `string`. Since v3.10.
 
 Return a C-style formatted string (ala the standard C `sprintf` function)
 
-#### `html_encode(text [,bool ex_ascii=true] [,bool white_space=true] [,bool ansi=true] [,bool ctrl_a=true] [,object state])`
+#### `html_encode(string text [,bool ex_ascii=true] [,bool white_space=true] [,bool ansi=true] [,bool ctrl_a=true] [,object state])`
 
 Returns `string`. Since v3.11.
 
 Return an HTML-encoded text string (using standard HTML character entities), escaping IBM extended-ASCII (CP437), white-space characters, ANSI codes, and CTRL-A codes by default.Optionally storing the current ANSI state in *state* object
 
-#### `html_decode(html)`
+#### `html_decode(string html)`
 
 Returns `string`. Since v3.11.
 
 Return a decoded HTML-encoded text string, translating HTML character entities into CP437 character equivalents
 
-#### `word_wrap(text [,line_length=79] [,orig_line_length=79] [,bool handle_quotes=true] [,number pmode=0] [,number indent=0])`
+#### `word_wrap(string text [,number line_length=79] [,number orig_line_length=79] [,bool handle_quotes=true] [,number pmode=0] [,number indent=0])`
 
 Returns `string`. Since v3.11.
 
@@ -412,61 +419,61 @@ Return a word-wrapped version of the *text* string argument optionally handing q
 
 Note: if the original text does not contain any carriage-return (CR) characters, lines are wrapped with sole line-feed (LF) characters.
 
-#### `quote_msg(text [,line_length=79] [,prefix=" > "])`
+#### `quote_msg(string text [,number line_length=79] [,string prefix=" > "])`
 
 Returns `string`. Since v3.11.
 
 Return a quoted version of the message *text* string argument, *line_length* defaults to `79`, *prefix* defaults to `" > "`
 
-#### `rot13_translate(text)`
+#### `rot13_translate(string text)`
 
 Returns `string`. Since v3.11.
 
 Return ROT13-translated version of text string (will encode or decode text)
 
-#### `base64_encode(text)`
+#### `base64_encode(string text)`
 
 Returns `string`. Since v3.11.
 
 Return base64-encoded version of text string or `null` on error
 
-#### `base64_decode(text)`
+#### `base64_decode(string text)`
 
 Returns `string`. Since v3.11.
 
 Return base64-decoded text string or `null` on error
 
-#### `crc16_calc(text)`
+#### `crc16_calc(string text)`
 
 Returns `number`. Since v3.11.
 
 Calculate and return 16-bit CRC of text string
 
-#### `crc32_calc(text)`
+#### `crc32_calc(string text)`
 
 Returns `number`. Since v3.11.
 
 Calculate and return 32-bit CRC of text string
 
-#### `chksum_calc(text)`
+#### `chksum_calc(string text)`
 
 Returns `number`. Since v3.11.
 
 Calculate and return 32-bit checksum of text string
 
-#### `md5_calc(text [,bool hex=false])`
+#### `md5_calc(string text [,bool hex=false])`
 
 Returns `string`. Since v3.11.
 
 Calculate and return 128-bit MD5 digest of text string, result encoded in base64 (default) or hexadecimal (32 hex digits)
 
-#### `sha1_calc(text [,bool hex=false])`
+#### `sha1_calc(string text [,bool hex=false])`
 
 Returns `string`. Since v3.19.
 
 Calculate and return 160-bit SHA-1 digest of text string, result encoded in base64 (default) or hexadecimal (40 hex digits)
 
-#### `sha256_calc(text [,bool hex=false])`
+#### `sha256_calc(string text [,bool hex=false])`
 
 Returns `string`. Since v3.22.
 
@@ -476,15 +483,16 @@ Calculate and return 256-bit SHA-256 digest of text string, result encoded in ba
 
 Returns `string`. Since v3.11. Also `gethostbyname()`.
 
-Resolve IP address of specified hostname (AKA gethostbyname).  If *array* is `true`, will return an array of all addresses rather than just the first one (upon success).  Returns `null` if unable to resolve address.
+Resolve IP address of specified hostname (AKA gethostbyname).  If *array* is `true`, will return an array of all addresses rather than just the first one (upon success).  Returns `null` if unable to resolve address.\
+Arguments are matched by type and may be given in any order.
 
-#### `resolve_host(ip_address)`
+#### `resolve_host(string ip_address)`
 
 Returns `string`. Since v3.11. Also `gethostbyaddr()`.
 
 Resolve hostname of specified IP address (AKA gethostbyaddr).  Returns `null` if unable to resolve address.
 
-#### `netaddr_type(email_address)`
+#### `netaddr_type(string email_address)`
 
 Returns `number`. Since v3.12.
 
@@ -508,88 +516,89 @@ Returns `string`. Since v3.17c.
 
 Return UTF-8 encoded version of the specified CP437 text string, UTF-16 encoded text string, or a single Unicode *codepoint*
 
-#### `utf8_decode(text)`
+#### `utf8_decode(string text)`
 
 Returns `string`. Since v3.17c.
 
 Return CP437 representation of UTF-8 encoded text string or `null` on error (invalid UTF-8)
 
-#### `utf8_get_width(text)`
+#### `utf8_get_width(string text)`
 
 Returns `number`. Since v3.17c.
 
 Return the fixed printed-width of the specified string of UTF-8 encoded characters
 
-#### `str_is_utf8(text)`
+#### `str_is_utf8(string text)`
 
 Returns `boolean`. Since v3.17c.
 
 Return `true` if the specified string contains only valid UTF-8 encoded and US-ASCII characters
 
-#### `str_is_utf16(text)`
+#### `str_is_utf16(string text)`
 
 Returns `boolean`. Since v3.17c.
 
 Return `true` if the specified string contains one or more UTF-16 encoded characters
 
-#### `str_is_ascii(text)`
+#### `str_is_ascii(string text)`
 
 Returns `boolean`. Since v3.17c.
 
 Return `true` if the specified string contains only US-ASCII (no CP437 or UTF-8) characters
 
-#### `str_has_ctrl(text)`
+#### `str_has_ctrl(string text)`
 
 Returns `boolean`. Since v3.17c.
 
 Return `true` if the specified string contains any control characters (ASCII 0x01 - 0x1F)
 
-#### `log([number level=LOG_INFO] value [,value])`
+#### `log([number level=LOG_INFO] any value [,any value])`
 
 Returns `string`. Since v3.11.
 
 Add a line of text to the server and/or system log.\
 *values* are typically string constants or variables (each logged as a separate log message),\
 *level* is the severity of the message to be logged, one of the globally-defined values, in decreasing severity:\
-`LOG_EMERG, LOG_ALERT, LOG_CRIT, LOG_ERR, LOG_WARNING, LOG_NOTICE, LOG_INFO, and LOG_DEBUG` (default: `LOG_INFO`)
+`LOG_EMERG, LOG_ALERT, LOG_CRIT, LOG_ERR, LOG_WARNING, LOG_NOTICE, LOG_INFO, and LOG_DEBUG` (default: `LOG_INFO`)\
+A number given first, with other arguments after it, is the *level*; otherwise all arguments are *values*.
 
-#### `read([count=128])`
+#### `read([number count=128])`
 
 Returns `string`. Since v3.11.
 
 Read up to `count` characters from input stream and return as a string or `undefined` upon error
 
-#### `readln([count=128])`
+#### `readln([number count=128])`
 
 Returns `string`. Since v3.11.
 
 Read a single line, up to `count` characters, from input stream and return as a string or `undefined` upon error
 
-#### `write(value [,value])`
+#### `write(any value [,any value])`
 
 Returns `void`. Since v3.11.
 
 Send one or more values (typically strings) to the output stream
 
-#### `write_raw(value [,value])`
+#### `write_raw(any value [,any value])`
 
 Returns `void`. Since v3.14.
 
 Send a stream of bytes (possibly containing NUL or special control code sequences) to the output stream
 
-#### `writeln(value [,value])`
+#### `writeln(any value [,any value])`
 
 Returns `void`. Since v3.11.
 
 Send a line of text to the output stream with automatic line termination (CRLF), *values* are typically string constants or variables (AKA print)
 
-#### `printf(string format [,value] [,value])`
+#### `printf(string format [,any value] [,any value])`
 
 Returns `string`. Since v3.10.
 
 Send a C-style formatted string of text to the output stream.  See also the `format()` function.
 
-#### `alert(value)`
+#### `alert(any value)`
 
 Returns `void`. Since v3.10.
 
@@ -603,14 +612,14 @@ Display a prompt (`text`) and return a string of user input (ala client-side JS)
 `value` is an optional default string to be edited (used with the `k_mode K_EDIT` flag)\
 See `sbbsdefs.js` for all valid `K_` (keyboard-input) mode flags.
 
-#### `confirm(value)`
+#### `confirm(any value)`
 
 Returns `boolean`. Since v3.10.
 
 Display a Yes/No prompt and return `true` or `false` based on user's confirmation (ala client-side JS, `true` = yes)\
 see also `console.yesno()`
 
-#### `deny(value)`
+#### `deny(any value)`
 
 Returns `boolean`. Since v3.15b.
 
@@ -687,25 +696,25 @@ JavaScript engine internal control object
 
 ### Methods
 
-#### `eval(script)`
+#### `eval(string script)`
 
 Returns `undefined`. Since v3.11.
 
 Evaluate a JavaScript string in its own (secure) context, returning the result
 
-#### `gc(forced=true)`
+#### `gc([bool forced=true])`
 
 Returns `void`. Since v3.11.
 
 Perform a garbage collection operation (freeing memory for unused allocated objects), if *forced* is `true` (the default) a garbage collection is always performed, otherwise it is only performed if deemed appropriate by the JavaScript engine
 
-#### `on_exit(to_eval)`
+#### `on_exit(string to_eval)`
 
 Returns `void`. Since v3.13.
 
 Add a string to evaluate/execute (LIFO stack) upon script's termination (e.g. call of `exit()`)
 
-#### `report_error(error [,fatal=false])`
+#### `report_error(string error [,bool fatal=false])`
 
 Returns `void`. Since v3.13.
 
@@ -723,51 +732,52 @@ Returns `number`. Since v3.17c.
 
 Execute a script within the specified *scope*.  The main difference between this method and `load()` is that scripts invoked in this way can call `exit()` without terminating the caller.  If it does, any `on_exit()` handlers will be evaluated in the script's scope when the script exits. \
 NOTE: to get a child of the current scope, you need to create an object in the current scope. An anonymous object can be created using '`new function(){}`'. \
-TIP: Use `js.exec.apply()` if you need to pass a variable number of arguments to the executed script.
+TIP: Use `js.exec.apply()` if you need to pass a variable number of arguments to the executed script.\
+*startup_dir* is recognized by its type (a string), so it may be left out.
 
-#### `setTimeout(callback, time [,thisObj])`
+#### `setTimeout(function callback, number time [,object thisObj])`
 
 Returns `number`. Since v3.19.
 
 Install a timeout timer.  `callback()` will be called `time` (milliseconds) after this function is called. Returns an id which can be passed to `clearTimeout()`
 
-#### `setInterval(callback, period [,thisObj])`
+#### `setInterval(function callback, number period [,object thisObj])`
 
 Returns `number`. Since v3.19.
 
 Install an interval timer.  `callback()` will be called every `period` (milliseconds) after `setInterval()` is called. Returns an id which can be passed to `clearInterval()`
 
-#### `clearTimeout(id)`
+#### `clearTimeout(number id)`
 
 Returns `void`. Since v3.19.
 
 Remove a timeout timer
 
-#### `clearInterval(id)`
+#### `clearInterval(number id)`
 
 Returns `void`. Since v3.19.
 
 Remove an interval timer
 
-#### `addEventListener(eventName, callback)`
+#### `addEventListener(string eventName, function callback)`
 
 Returns `number`. Since v3.19.
 
 Add a listener that is ran after `js.dispatchEvent(eventName)` is called.  Returns an id to be passed to `js.removeEventListener()`
 
-#### `removeEventListener(id)`
+#### `removeEventListener(number|string id)`
 
 Returns `void`. Since v3.19.
 
 Remove listeners added with `js.addEventListener()`.  `id` can be a string or an id returned by `addEventListener()`.  This does not remove already triggered callbacks from the run queue.
 
-#### `dispatchEvent(eventName [,object thisObj])`
+#### `dispatchEvent(string eventName [,object thisObj])`
 
 Returns `void`. Since v3.19.
 
 Add all listeners of eventName to the end of the run queue.  If `thisObj` is passed, specifies `this` in the callback (the `js` object is used otherwise).
 
-#### `setImmediate(callback [,thisObj])`
+#### `setImmediate(function callback [,object thisObj])`
 
 Returns `void`. Since v3.19.
 
@@ -887,128 +897,132 @@ Global system-related properties and methods
 
 ### Methods
 
-#### `username(user_number [,empty_if_deleted=false])`
+#### `username(number user_number [,bool empty_if_deleted=false])`
 
 Returns `string`. Since v3.11.
 
 Return name of user in specified user record *number*, or empty string if not found. A deleted user's record returns the `DeletedUserName` text string (`DELETED USER` by default), or an empty string if *empty_if_deleted* is `true` (*empty_if_deleted* argument added in v3.22)
 
-#### `alias(alias)`
+#### `alias(string alias)`
 
 Returns `string`. Since v3.10.
 
 Return name of user that matches alias (if found in `ctrl/alias.cfg`)
 
-#### `find_login_id(user-id)`
+#### `find_login_id(string user-id)`
 
 Returns `number`. Since v3.20.
 
 Find a user's login ID (alias, real name, or number), returns matching user record number or 0 if not found
 
-#### `matchuser(username [,sysop_alias=true])`
+#### `matchuser(string username [,bool sysop_alias=true])`
 
 Returns `number`. Since v3.10.
 
 Exact user name matching, returns number of user whose name/alias matches *username*  or 0 if not found, matches well-known sysop aliases by default
 
-#### `matchuserdata(field, data [,bool match_del=false] [,number usernumber] [,bool match_next=false])`
+#### `matchuserdata(number field, string data [,bool match_del=false] [,number usernumber] [,bool match_next=false])`
 
 Returns `number`. Since v3.10.
 
 Search user database for data in a specific field (see `U_*` in `sbbsdefs.js`).\
-If *match_del* is `true`, deleted user records are searched, returns first matching user record number, optional *usernumber* specifies user record to skip, or record at which to begin searching if optional *match_next* is `true`.
+If *match_del* is `true`, deleted user records are searched, returns first matching user record number, optional *usernumber* specifies user record to skip, or record at which to begin searching if optional *match_next* is `true`.\
+Optional arguments are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored.
 
-#### `trashcan(basename, find_string)`
+#### `trashcan(string basename, string find_string)`
 
 Returns `boolean`. Since v3.10.
 
 Search `text/`*`basename`*`.can` for pseudo-regexp
 
-#### `findstr(string|array path/filename_or_lines, find_string)`
+#### `findstr(string|array path/filename_or_lines, string find_string)`
 
 Returns `boolean`. Since v3.10.
 
 Search any trashcan/filter file or array of pattern strings (in `*.can` format) for *find_string*
 
-#### `zonestr([timezone=*local*])`
+#### `zonestr([number timezone=*local*])`
 
 Returns `string`. Since v3.10.
 
 Convert time zone integer to string, defaults to system timezone if *timezone* not specified
 
-#### `timestr([time=*current*])`
+#### `timestr([number time=*current*])`
 
 Returns `string`. Since v3.10.
 
 Convert time_t integer into a time string, defaults to current time if *time* not specified
 
-#### `datestr([time=*current*])`
+#### `datestr([number|string time=*current*])`
 
 Returns `string`. Since v3.10.
 
 Convert time_t integer into a short (8 character) date string, in either numeric or verbal format (depending on system preference), defaults to current date if *time* not specified. If *time* is a string in numeric date format, returns the parsed time_t value as a number.
 
-#### `secondstr(seconds [,bool verbose=true])`
+#### `secondstr(number seconds [,bool verbose=true])`
 
 Returns `string`. Since v3.10.
 
 Convert a duration in seconds into a string in `hh:mm:ss` format
 
-#### `minutestr(minutes [,bool estimate=false] [,bool words=false])`
+#### `minutestr(number minutes [,bool estimate=false] [,bool words=false])`
 
 Returns `string`. Since v3.21.
 
 Convert a duration in minutes into a string in `'DDd HHh MMm'`, `'X.Yh'` or `'X.h hours'` format
 
-#### `spamlog([protocol] [,action] [,reason] [,host] [,ip] [,to] [,from])`
+#### `spamlog([string protocol] [,string action] [,string reason] [,string host] [,string ip] [,string to] [,string from])`
 
 Returns `boolean`. Since v3.10.
 
-Log a suspected SPAM attempt
+Log a suspected SPAM attempt\
+An argument that isn't a string is ignored without holding its place: pass `''` for one to be skipped.
 
-#### `hacklog([protocol] [,user] [,text] [,host] [,ip] [,port])`
+#### `hacklog([string protocol] [,string user] [,string text] [,string host] [,number ip] [,number port])`
 
 Returns `boolean`. Since v3.10.
 
-Log a suspected hack attempt
+Log a suspected hack attempt\
+Numbers are matched by type and may be given in any position: the first is *ip* (a binary IPv4 address), the second *port*. The strings are taken in the order shown.
 
-#### `filter_ip([protocol] [,reason] [,host] [,ip] [,username] [,filename] [,number duration-in-seconds])`
+#### `filter_ip([string protocol] [,string reason] [,string host] [,string ip] [,string username] [,string filename] [,number duration-in-seconds])`
 
 Returns `boolean`. Since v3.11.
 
-Add an IP address (with comment) to an IP filter file. If filename is not specified, the ip.can file is used
+Add an IP address (with comment) to an IP filter file. If filename is not specified, the ip.can file is used\
+*duration-in-seconds* is recognized by its type (a number) and may be given in any position. The strings are taken in the order shown.
 
-#### `get_node(node_number)`
+#### `get_node(number node_number)`
 
 Returns `object`. Since v3.17c.
 
 Read a node data record all at once (and leaving the record unlocked) returning an object matching the elements of `system.node_list`
 
-#### `get_node_message(node_number)`
+#### `get_node_message(number node_number)`
 
 Returns `string`. Since v3.11.
 
 Read any messages waiting for the specified node and return in a single string or *null* if none are waiting
 
-#### `put_node_message(node_number, message_text)`
+#### `put_node_message(number node_number, string message_text)`
 
 Returns `boolean`. Since v3.10.
 
 Send a node a short text message, delivered immediately
 
-#### `get_telegram(user_number)`
+#### `get_telegram(number user_number)`
 
 Returns `string`. Since v3.11.
 
 Return any short text messages waiting for the specified user or *null* if none are waiting
 
-#### `put_telegram(user_number, message_text)`
+#### `put_telegram(number user_number, string message_text)`
 
 Returns `boolean`. Since v3.10.
 
 Send a user a short text message, delivered immediately or during next logon
 
-#### `notify(user_number, subject [,message_text] [,reply_to_address])`
+#### `notify(number user_number, string subject [,string message_text] [,string reply_to_address])`
 
 Returns `boolean`. Since v3.18b.
 
@@ -1020,13 +1034,13 @@ Returns `object`. Since v3.22.
 
 Create a QWK packet of new messages for the specified (off-line) user in `data/file/`, or a REP packet for the specified QWKnet hub (`data/`*`HUBID`*`.REP`, merged into an unsent one), returns an object with `result` (`"ok"`, `"empty"`, `"busy"`, `"throttled"`, `"user_online"`, `"bad_user"`, `"bad_hub"` or `"failed"`), `msgs` (number of messages packed) and, upon success, `path` (the packet file created)
 
-#### `qwk_unpack(number|string user_number_or_hub_id, path)`
+#### `qwk_unpack(number|string user_number_or_hub_id, string path)`
 
 Returns `object`. Since v3.22.
 
 Import a QWK reply (REP) packet from the specified user, or a QWK packet from the specified QWKnet hub, returns an object with `result` (see `qwk_pack()`); the packet file is removed upon success or kept as a `.bad` file (in `data/file/` for a user, `data/` for a hub) upon failure
 
-#### `new_user(name/alias [,client object])`
+#### `new_user(string name/alias [,object client])`
 
 Returns `object`. Since v3.10. Also `newuser()`.
 
@@ -1034,111 +1048,111 @@ Create a new user record, returns a new [User object](#user) representing the ne
 returns a numeric error code on failure.\
 The user's chat handle defaults to their *name/alias* (truncated to 8 characters).
 
-#### `del_user(user_number)`
+#### `del_user(number user_number)`
 
 Returns `boolean`. Since v3.16.
 
 Delete the specified user account
 
-#### `undel_user(user_number)`
+#### `undel_user(number user_number)`
 
 Returns `boolean`. Since v3.21.
 
 Un-delete the specified user account
 
-#### `exec(command-line)`
+#### `exec(string command-line)`
 
 Returns `number`. Since v3.11.
 
 Execute a native system/shell command-line, returns *0* on success
 
-#### `popen(command-line)`
+#### `popen(string command-line)`
 
 Returns `array`. Since v3.11.
 
 Execute a native system/shell command-line, returns array of captured output lines (standard output only) on success
 
-#### `check_syspass(password)`
+#### `check_syspass(string password)`
 
 Returns `boolean`. Since v3.11.
 
 Compare the supplied *password* against the system password and returns `true` if it matches
 
-#### `check_name(name/alias [,bool unique=true])`
+#### `check_name(string name/alias [,bool unique=true])`
 
 Returns `boolean`. Since v3.15.
 
 Check that the provided name/alias string is suitable for a new user account, returns `true` if it is valid and (optionally) if it is unique
 
-#### `check_realname(name)`
+#### `check_realname(string name)`
 
 Returns `boolean`. Since v3.21.
 
 Check that the provided real user name string is suitable for a new user account, returns `true` if it is valid
 
-#### `check_password(password)`
+#### `check_password(string password)`
 
 Returns `boolean`. Since v3.21.
 
 Check that the provided string is suitable for a new user password, returns `true` if it meets the system criteria for a user password.\
 Does **not** check the `password.can` file.
 
-#### `random_password([length=8] [,user object])`
+#### `random_password([number length=8] [,object user])`
 
 Returns `string`. Since v3.22.
 
 Generate a password of the kind given to new users: letters and digits, leaving out those easily mistaken for others (0, O, 1, I and L). The *length* defaults to 8, but the password is at least the minimum and at most the maximum password length.\
 The password meets the system's password rules and, with a [User object](#user), is one that user could choose (e.g. not containing their name, alias or handle). A longer one is generated when needed (e.g. for high quality passwords with a high minimum length). Returns `null` if no acceptable password can be generated.
 
-#### `check_netmail_addr(address)`
+#### `check_netmail_addr(string address)`
 
 Returns `boolean`. Since v3.21.
 
 Check if the specified *address* is in a supported NetMail address format, returns `true` if it is supported
 
-#### `check_birthdate(string [,precision])`
+#### `check_birthdate(string birthdate [,string precision])`
 
 Returns `boolean`. Since v3.21.
 
-Check if the specified *string* is a valid birth date, returns `true` if it is valid. A birth date may be only a year or a year and month. With *precision* (`"full"`, `"month"` or `"year"`), also require at least that much of the date
+Check if the specified *birthdate* is a valid birth date, returns `true` if it is valid. A birth date may be only a year or a year and month. With *precision* (`"full"`, `"month"` or `"year"`), also require at least that much of the date
 
-#### `format_birthdate(string [,precision])`
+#### `format_birthdate(string birthdate [,string precision])`
 
 Returns `string`. Since v3.22.
 
-Format the specified birth date *string* in the system's date order, showing only its known parts (e.g. `1987` or `04/1987`). With *precision* (`"full"`, `"month"` or `"year"`), show just those parts, or return an empty string if the date lacks one
+Format the specified *birthdate* in the system's date order, showing only its known parts (e.g. `1987` or `04/1987`). With *precision* (`"full"`, `"month"` or `"year"`), show just those parts, or return an empty string if the date lacks one
 
-#### `check_filename(filename)`
+#### `check_filename(string filename)`
 
 Returns `boolean`. Since v3.19c.
 
 Verify that the specified *filename* string is legal and allowed for upload by users (based on system configuration and filter files), returns `true` if the filename is allowed
 
-#### `allowed_filename(filename)`
+#### `allowed_filename(string filename)`
 
 Returns `boolean`. Since v3.19c.
 
 Verify that the specified *filename* string is allowed for upload by users (based on system configuration), returns `true` if the filename is allowed
 
-#### `safest_filename(filename)`
+#### `safest_filename(string filename)`
 
 Returns `boolean`. Since v3.19c.
 
 Verify that the specified *filename* string contains only the safest subset of characters
 
-#### `illegal_filename(filename)`
+#### `illegal_filename(string filename)`
 
 Returns `boolean`. Since v3.19c.
 
 Check if the specified *filename* string contains illegal characters or sequences, returns `true` if it is an illegal filename
 
-#### `check_pid(process-ID)`
+#### `check_pid(number process-ID)`
 
 Returns `boolean`. Since v3.15.
 
 Check that the provided process ID is a valid executing process on the system, returns `true` if it is valid
 
-#### `terminate_pid(process-ID)`
+#### `terminate_pid(number process-ID)`
 
 Returns `boolean`. Since v3.15.
 
@@ -1380,7 +1394,7 @@ Controls the Terminal Server (traditional BBS) experience
 
 ### Methods
 
-#### `atcode(code_string)`
+#### `atcode(string code_string)`
 
 Returns `string`. Since v3.10.
 
@@ -1390,7 +1404,8 @@ Return @-code value, specified *code* string does not include @ character delimi
 
 Returns `string`. Since v3.20.
 
-Return string with @-code expanded values (some formatting and @-codes are not supported), using optional `msg_header` for `MSG_*` codes, or a FileBase `file` metadata object in the directory with internal code `dir_code` for `FILE_*` codes. With *measure* `true`, @-codes that act rather than print text (e.g. `CLS`, `PAUSE`, `HOT`, `EXEC:`) are skipped, returning only the text the string would print, e.g. to measure its width (*measure* argument added in v3.22)
+Return string with @-code expanded values (some formatting and @-codes are not supported), using optional `msg_header` for `MSG_*` codes, or a FileBase `file` metadata object in the directory with internal code `dir_code` for `FILE_*` codes. With *measure* `true`, @-codes that act rather than print text (e.g. `CLS`, `PAUSE`, `HOT`, `EXEC:`) are skipped, returning only the text the string would print, e.g. to measure its width (*measure* argument added in v3.22)\
+*measure* is recognized by its type (a boolean) when it is the last argument, so *msg_header* may be left out.
 
 #### `text(number|string index_or_id [,bool default_text=false])`
 
@@ -1403,7 +1418,7 @@ Passing *string* identifier (`id`) for fast/cached look-up of text string by ID.
 Use `bbs.text.`*`ID`*`` to obtain a text string index number from its corresponding ID (name).\
 The `default_text` argument can be used to get a *default* language (i.e. `text.dat` file) string value.
 
-#### `replace_text(number|string index_or_id, text)`
+#### `replace_text(number|string index_or_id, string text)`
 
 Returns `boolean`. Since v3.10.
 
@@ -1415,7 +1430,7 @@ Returns `boolean`. Since v3.10.
 
 Revert specified text string to original `text.dat` or `text.ini` string; if *index* and *id* are unspecified, reverts all text strings.
 
-#### `load_text(filename)`
+#### `load_text(string filename)`
 
 Returns `boolean`. Since v3.10.
 
@@ -1434,7 +1449,7 @@ Returns `void`. Since v3.10.
 
 Initiate interactive new user registration procedure.
 
-#### `login(user_name [,password_prompt] [,user_password] [,system_password])`
+#### `login(string user_name [,string password_prompt] [,string user_password] [,string system_password])`
 
 Returns `boolean`. Since v3.10.
 
@@ -1446,7 +1461,7 @@ Returns `boolean`. Since v3.10.
 
 Initiate interactive user-logon procedure.
 
-#### `logoff([prompt=true])`
+#### `logoff([bool prompt=true])`
 
 Returns `boolean`. Since v3.15.
 
@@ -1458,13 +1473,13 @@ Returns `void`. Since v3.10.
 
 Initiate non-interactive user-logout procedure, invoked implicitly upon user-disconnect. Only invoke this method to force a logout without a disconnect.
 
-#### `hangup([keep_sftp=false])`
+#### `hangup([bool keep_sftp=false])`
 
 Returns `void`. Since v3.10.
 
 Disconnect the client. Pass `true` to let an open SFTP channel finish after closing the SSH shell.
 
-#### `nodesync([clear-line=false])`
+#### `nodesync([bool clear-line=false])`
 
 Returns `void`. Since v3.10. Also `node_sync()`.
 
@@ -1520,7 +1535,7 @@ Returns `void`. Since v3.10.
 
 Enter the text files section.
 
-#### `xtrn_sec([section])`
+#### `xtrn_sec([string section])`
 
 Returns `void`. Since v3.10.
 
@@ -1556,37 +1571,37 @@ Returns `boolean`. Since v3.10.
 
 Start a batch download.
 
-#### `batch_add_list(list_filename)`
+#### `batch_add_list(string list_filename)`
 
 Returns `void`. Since v3.10.
 
 Add file list to batch download queue.
 
-#### `batch_add_file(dir_code, filename)`
+#### `batch_add_file(string dir_code, string filename)`
 
 Returns `boolean`. Since v3.22.
 
 Add a file, in the directory with internal code `dir_code`, to the batch download queue, displaying the reason when it can't be added. Returns `false` if it wasn't added or there's no such file.
 
-#### `view_file_info(dir_code, filename [,extended=true] [,search])`
+#### `view_file_info(string dir_code, string filename [,bool extended=true] [,string search])`
 
 Returns `number`. Since v3.22.
 
 Display a file's extended information (or, when `extended` is `false`, its contents) and prompt for an action, as the built-in file lister does. When *search* (a search expression) is specified, an Extended File Info module may highlight what it found. Returns -1 if the file was added to the batch download queue, 1 for next (also returned when there's no such file), -2 for previous, or 0 for quit.
 
-#### `remove_file(dir_code, filename [,delete_file=false] [,remove_credits=false])`
+#### `remove_file(string dir_code, string filename [,bool delete_file=false] [,bool remove_credits=false])`
 
 Returns `boolean`. Since v3.22.
 
 Remove a file from a file base directory (and optionally delete it from disk and remove the uploader's credits for it), if the current user may remove files from that directory.
 
-#### `move_file(dir_code, filename, dest_dir_code)`
+#### `move_file(string dir_code, string filename, string dest_dir_code)`
 
 Returns `boolean`. Since v3.22.
 
 Move a file to another file base directory, if the current user may remove files from the directory it's in and may access the destination directory.
 
-#### `can_view_file(dir_code, filename)`
+#### `can_view_file(string dir_code, string filename)`
 
 Returns `boolean`. Since v3.22.
 
@@ -1598,13 +1613,13 @@ Returns `array`. Since v3.22.
 
 Get the files in the current user's batch download queue: an array of objects with `name` (the filename) and `dir` (the directory's internal code, when the directory still exists) properties
 
-#### `batch_sort([upload_queue=false])`
+#### `batch_sort([bool upload_queue=false])`
 
 Returns `boolean`. Since v3.20.
 
 Sort the batch download or batch upload queue.
 
-#### `batch_clear([upload_queue=false])`
+#### `batch_clear([bool upload_queue=false])`
 
 Returns `boolean`. Since v3.20.
 
@@ -1616,26 +1631,28 @@ Returns `number`. Since v3.20.
 
 Remove one or more files from the batch download or batch upload queue.
 
-#### `view_file(filename)`
+#### `view_file(string filename)`
 
 Returns `boolean`. Since v3.19.
 
 List contents of specified filename (complete path).
 
-#### `send_file(filename [,protocol] [,description] [,autohang=true])`
+#### `send_file(string filename [,string protocol] [,string description] [,bool autohang=true])`
 
 Returns `boolean`. Since v3.14.
 
 Send specified filename (complete path) to user via user-prompted (or optionally specified) protocol.\
 The optional *description* string is used for logging purposes.\
-When *autohang* is `true`, disconnect after transfer based on user's default setting.
+When *autohang* is `true`, disconnect after transfer based on user's default setting.\
+*protocol* is the protocol's one-character command key: pass `''` (not `undefined` or `null`) to prompt the user and still give a later argument. *description* is recognized by its type (a string), so it may be left out.
 
-#### `receive_file(filename [,protocol] [,autohang=true])`
+#### `receive_file(string filename [,string protocol] [,bool autohang=true])`
 
 Returns `boolean`. Since v3.14.
 
 Received specified filename (complete path) from user via user-prompted (or optionally specified) protocol.\
-When *autohang* is `true`, disconnect after transfer based on user's default setting.
+When *autohang* is `true`, disconnect after transfer based on user's default setting.\
+*protocol* is the protocol's one-character command key: pass `''` (not `undefined` or `null`) to prompt the user and still give *autohang*.
 
 #### `temp_xfer()`
 
@@ -1661,13 +1678,13 @@ Returns `void`. Since v3.10.
 
 Display system information.
 
-#### `sub_info([sub-board=*current*])`
+#### `sub_info([string|number sub-board=*current*])`
 
 Returns `void`. Since v3.10.
 
 Display message sub-board information (current *sub-board*, if unspecified).
 
-#### `dir_info([directory=*current*])`
+#### `dir_info([string|number directory=*current*])`
 
 Returns `void`. Since v3.10.
 
@@ -1683,7 +1700,8 @@ Display current user information.
 
 Returns `void`. Since v3.10.
 
-Display BBS software version information.
+Display BBS software version information.\
+Optional arguments are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored.
 
 #### `sys_stats()`
 
@@ -1697,7 +1715,7 @@ Returns `void`. Since v3.10.
 
 Display current (or specified) node statistics.
 
-#### `list_users([mode=UL_ALL])`
+#### `list_users([number mode=UL_ALL])`
 
 Returns `void`. Since v3.10.
 
@@ -1716,13 +1734,14 @@ Returns `boolean`. Since v3.10.
 Change to a different user.\
 Will prompt for user name or number when none is passed.
 
-#### `matchuserdata(field, data [,bool match_del=false] [,number usernumber] [,bool match_next=false])`
+#### `matchuserdata(number field, string data [,bool match_del=false] [,number usernumber] [,bool match_next=false])`
 
 Returns `number`. Since v3.21.
 
-Search user database for data in a specific field, with progress indication. See `system.matchuserdata()` for more details on usage.
+Search user database for data in a specific field, with progress indication. See `system.matchuserdata()` for more details on usage.\
+Optional arguments are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored.
 
-#### `list_logons([arguments])`
+#### `list_logons([string arguments])`
 
 Returns `void`. Since v3.10.
 
@@ -1732,32 +1751,36 @@ Display the logon list (optionally passing arguments to the logon list module).
 
 Returns `number`. Since v3.10.
 
-Read private e-mail(see `MAIL_*` in `sbbsdefs.js` for valid *which* values), returns user-modified loadmail_mode value.
+Read private e-mail(see `MAIL_*` in `sbbsdefs.js` for valid *which* values), returns user-modified loadmail_mode value.\
+Optional arguments are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored.
 
 #### `email(number to_user [,number mode=WM_EMAIL] [,string top=none] [,string subject=none] [,object reply_header])`
 
 Returns `boolean`. Since v3.10.
 
-Send private e-mail to a local user.
+Send private e-mail to a local user.\
+The arguments after *to_user* are matched by type and may be given in any order; those of the same type, in the order shown.
 
 #### `netmail([string|array address_or_addresses] [,number mode=WM_NONE] [,string subject=none] [,object reply_header])`
 
 Returns `boolean`. Since v3.10.
 
-Send private netmail.
+Send private netmail.\
+Arguments are matched by type and may be given in any order; those of the same type, in the order shown.
 
-#### `bulk_mail([ars])`
+#### `bulk_mail([string ars])`
 
 Returns `void`. Since v3.10.
 
 Send bulk private e-mail, if *ars* not specified, prompt for destination users.
 
-#### `upload_file([directory=*current*] [,string filename=undefined])`
+#### `upload_file([string|number directory=*current*] [,string filename=undefined])`
 
 Returns `boolean`. Since v3.10.
 
 Upload file to file directory specified by number or internal code.\
-Will prompt for filename when none is passed.
+Will prompt for filename when none is passed.\
+Pass `undefined` as *directory* for the current one.
 
 #### `batch_upload()`
 
@@ -1767,42 +1790,46 @@ Start a batch upload of one or more files.\
 The user's batch upload queue must have one or more files or an 'Uploads' directory must be configured (`file_area.upload_dir` is not `undefined`).\
 Returns `true` if one or more blind-uploads were received and all files in the batch upload queue (if any) were received successfully.
 
-#### `bulk_upload([directory=*current*])`
+#### `bulk_upload([string|number directory=*current*])`
 
 Returns `boolean`. Since v3.10.
 
 Add files (already in local storage path) to file directory specified by number or internal code.
 
-#### `export_filelist(filename [,number mode=FL_NONE])`
+#### `export_filelist(string filename [,number mode=FL_NONE])`
 
 Returns `number`. Since v3.19.
 
 Export list of files to a text file, optionally specifying a file list mode (e.g. `FL_ULTIME`), returning the number of files listed.
 
-#### `list_files([directory=*current*] [,string filespec="*.*"] [,number mode=FL_NONE])`
+#### `list_files([string|number directory=*current*] [,string filespec="*.*"] [,number mode=FL_NONE])`
 
 Returns `number`. Since v3.10.
 
-List files in the specified file directory, optionally specifying a file specification (wildcards) or a description search string, and *mode* (bit-flags).
+List files in the specified file directory, optionally specifying a file specification (wildcards) or a description search string, and *mode* (bit-flags).\
+The arguments after *directory* are matched by type and may be given in any order. Pass `undefined` as *directory* for the current one.
 
-#### `list_file_info([directory=*current*] [,string filespec="*.*"] [,number mode=FI_INFO])`
+#### `list_file_info([string|number directory=*current*] [,string filespec="*.*"] [,number mode=FI_INFO])`
 
 Returns `number`. Since v3.10.
 
-List extended file information for files in the specified file directory.
+List extended file information for files in the specified file directory.\
+The arguments after *directory* are matched by type and may be given in any order. Pass `undefined` as *directory* for the current one.
 
-#### `post_msg([sub-board=*current*] [,number mode=WM_NONE] [,object reply_header])`
+#### `post_msg([string|number sub-board=*current*] [,number mode=WM_NONE] [,object reply_header])`
 
 Returns `boolean`. Since v3.13.
 
 Post a message in the specified message sub-board (number or internal code) with optional *mode* (bit-flags)\
-If *reply_header* is specified (a header object returned from *MsgBase.get_msg_header()*), that header will be used for the in-reply-to header fields.
+If *reply_header* is specified (a header object returned from *MsgBase.get_msg_header()*), that header will be used for the in-reply-to header fields.\
+The arguments after *sub-board* are matched by type and may be given in any order. Pass `undefined` as *sub-board* for the current one.
 
 #### `forward_msg(object header, string to [,string subject] [,string comment])`
 
 Returns `boolean`. Since v3.18c.
 
-Forward a message.
+Forward a message.\
+Arguments are matched by type and may be given in any order; those of the same type, in the order shown.
 
 #### `edit_msg(object header)`
 
@@ -1815,14 +1842,16 @@ Edit a message.
 Returns `boolean`. Since v3.17c.
 
 Show a message's header and body (text) with optional print *mode* (bit-flags)\
-*header* must be a header object returned from *MsgBase.get_msg_header()*).
+*header* must be a header object returned from *MsgBase.get_msg_header()*).\
+Arguments are matched by type and may be given in any order.
 
 #### `show_msg_header(object header [,string subject] [,string from] [,string to])`
 
 Returns `void`. Since v3.17c.
 
 Show a message's header (only)\
-*header* must be a header object returned from *MsgBase.get_msg_header()*).
+*header* must be a header object returned from *MsgBase.get_msg_header()*).\
+Arguments are matched by type and may be given in any order; those of the same type, in the order shown.
 
 #### `download_msg_attachments(object header)`
 
@@ -1871,90 +1900,97 @@ Re-load message scan configuration and pointers from userbase.
 
 Returns `void`. Since v3.10.
 
-Scan sub-boards for messages.
+Scan sub-boards for messages.\
+Arguments are matched by type and may be given in any order.
 
 #### `scan_dirs([number mode=FL_NONE] [,bool all=false])`
 
 Returns `void`. Since v3.10.
 
-Scan directories for files.
+Scan directories for files.\
+Arguments are matched by type and may be given in any order.
 
-#### `scan_msgs([sub-board=*current*] [,number mode=SCAN_READ] [,string find])`
+#### `scan_msgs([string|number sub-board=*current*] [,number mode=SCAN_READ] [,string find])`
 
 Returns `boolean`. Since v3.10. Also `scan_posts()`.
 
-Scan messages in the specified message sub-board (number or internal code), optionally search for 'find' string (AKA scan_posts).
+Scan messages in the specified message sub-board (number or internal code), optionally search for 'find' string (AKA scan_posts).\
+The arguments after *sub-board* are matched by type and may be given in any order. Pass `undefined` as *sub-board* for the current one.
 
-#### `list_msgs([sub-board=*current*] [,number mode=SCAN_INDEX] [,number message_number=0] [,string find])`
+#### `list_msgs([string|number sub-board=*current*] [,number mode=SCAN_INDEX] [,number message_number=0] [,string find])`
 
 Returns `number`. Since v3.14.
 
-List messages in the specified message sub-board (number or internal code), optionally search for 'find' string, returns number of messages listed.
+List messages in the specified message sub-board (number or internal code), optionally search for 'find' string, returns number of messages listed.\
+The arguments after *sub-board* are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored. Pass `undefined` as *sub-board* for the current one.
 
-#### `menu(base_filename [,number mode=P_NONE] [,object scope])`
+#### `menu(string base_filename [,number mode=P_NONE] [,object scope])`
 
 Returns `boolean`. Since v3.10.
 
 Display a menu file from the text/menu directory.\
 See `P_*` in `sbbsdefs.js` for *mode* flags.\
 When *scope* is specified, `@JS:property@` codes will expand the referenced property names.\
-To display a randomly-chosen menu file, including wild-card (\* or ?) characters in the `base_filename`.
+To display a randomly-chosen menu file, including wild-card (\* or ?) characters in the `base_filename`.\
+Optional arguments are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored.
 
-#### `menu_exists(base_filename)`
+#### `menu_exists(string base_filename)`
 
 Returns `boolean`. Since v3.17.
 
 Return `true` if the referenced menu file exists (i.e. in the text/menu directory).
 
-#### `log_key(key [,comma=false])`
+#### `log_key(string key [,bool comma=false])`
 
 Returns `boolean`. Since v3.10.
 
 Log key to `node.log` file (comma optional).
 
-#### `log_str(text)`
+#### `log_str(string text)`
 
 Returns `boolean`. Since v3.10.
 
 Log string to `node.log` file.
 
-#### `logline([level=LOG_INFO] code, text)`
+#### `logline([number level=LOG_INFO] string code, string text)`
 
 Returns `boolean`. Since v3.21.
 
-Log string with a 1-2 character search code/prefix to `node.log` file, optionally specifying a priority level.
+Log string with a 1-2 character search code/prefix to `node.log` file, optionally specifying a priority level.\
+*level* is recognized by its type (a number), so it may be left out.
 
-#### `finduser(username_or_number)`
+#### `finduser(string|number username_or_number)`
 
 Returns `number`. Since v3.10.
 
 Find user name (partial name support), interactive.
 
-#### `trashcan(base_filename, search_string)`
+#### `trashcan(string base_filename, string search_string)`
 
 Returns `boolean`. Since v3.10.
 
 Search file for pseudo-regexp (search string) in trashcan file (`text/`*`base_filename`*`.can`).
 
-#### `exec(cmdline [,number mode=EX_NONE] [,string startup_dir])`
+#### `exec(string cmdline [,number mode=EX_NONE] [,string startup_dir])`
 
 Returns `number`. Since v3.10.
 
-Execute a program, optionally changing current directory to *startup_dir* (see `EX_*` in `sbbsdefs.js` for valid *mode* flags.)
+Execute a program, optionally changing current directory to *startup_dir* (see `EX_*` in `sbbsdefs.js` for valid *mode* flags.)\
+The arguments after *cmdline* are matched by type and may be given in any order.
 
-#### `exec_mod(module_key [,string args])`
+#### `exec_mod(string module_key [,string args])`
 
 Returns `number`. Since v3.22.
 
 Execute a loadable module by its `main.ini` `[module]` key (e.g. `"msgavatar"`), passing optional command-line *args*, returns the module's result or `false` if no module was executed (unknown key, none configured, user does not meet its access requirements, or already executing).
 
-#### `exec_xtrn(xtrn_number_or_code)`
+#### `exec_xtrn(number|string xtrn_number_or_code)`
 
 Returns `boolean`. Since v3.10.
 
 Execute external program by number or internal code.
 
-#### `user_event(event_type)`
+#### `user_event(number event_type)`
 
 Returns `boolean`. Since v3.10.
 
@@ -1964,41 +2000,43 @@ Execute user event by event type (see `EVENT_*` in `sbbsdefs.js` for valid value
 
 Returns `boolean`. Since v3.10.
 
-External Telnet gateway to *address*, optionally with a port number (`address:port`) (see `TG_*` in `sbbsdefs.js` for valid *mode* flags).
+External Telnet gateway to *address*, optionally with a port number (`address:port`) (see `TG_*` in `sbbsdefs.js` for valid *mode* flags).\
+Optional arguments are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored.
 
 #### `rlogin_gate(string address [,string client-user-name=*user.alias*] [,string server-user-name=*user.name*] [,string terminal=*console.terminal*] [,number mode=TG_NONE] [,number timeout=10] [,array send_strings])`
 
 Returns `boolean`. Since v3.16.
 
-External RLogin gateway to *address*, optionally with a port number (`address:port`) (see `TG_*` in `sbbsdefs.js` for valid *mode* flags).  The *client-user-name*, *server-user-name* and *terminal* arguments are given together.
+External RLogin gateway to *address*, optionally with a port number (`address:port`) (see `TG_*` in `sbbsdefs.js` for valid *mode* flags).  The *client-user-name*, *server-user-name* and *terminal* arguments are given together.\
+The arguments after *address* are matched by type and may be given in any order; those of the same type, in the order shown.
 
-#### `check_filename(filename)`
+#### `check_filename(string filename)`
 
 Returns `boolean`. Since v3.19c.
 
 Verify that the specified *filename* string is legal and allowed for upload (based on system configuration), returns `true` if the filename is allowed.\
 Note: Will display `text/badfile.msg` for matching filenames, if it exists.
 
-#### `check_syspass([sys_pw])`
+#### `check_syspass([string sys_pw])`
 
 Returns `boolean`. Since v3.10.
 
 Verify system password, prompting for the password if not passed as an argument.
 
-#### `check_password(password [,forced_unique=false])`
+#### `check_password(string password [,bool forced_unique=false])`
 
 Returns `boolean`. Since v3.10. Also `good_password()`.
 
 Check if requested user password meets minimum password requirements (length, uniqueness, etc.) (AKA good_password). Also checks the `password.can` filter file.\
 When *forced_unique* is `true`, the password must be substantially different from the user's current password.
 
-#### `check_name(name/alias [,unique=true])`
+#### `check_name(string name/alias [,bool unique=true])`
 
 Returns `boolean`. Since v3.22.
 
 Check that the provided name/alias is suitable for a new user account and, optionally, unique. Displays the reason when it is not.
 
-#### `check_realname(name)`
+#### `check_realname(string name)`
 
 Returns `boolean`. Since v3.22.
 
@@ -2028,7 +2066,7 @@ Returns `void`. Since v3.10.
 
 Use the private inter-node message prompt.
 
-#### `private_chat([local=false])`
+#### `private_chat([bool local=false])`
 
 Returns `void`. Since v3.10.
 
@@ -2040,11 +2078,12 @@ Returns `void`. Since v3.10.
 
 Receive and display an inter-node message.
 
-#### `put_node_message([number node_number] [,text])`
+#### `put_node_message([number node_number] [,string text])`
 
 Returns `boolean`. Since v3.17.
 
-Send an inter-node message (specify a *node_number* value of `-1` for 'all active nodes').
+Send an inter-node message (specify a *node_number* value of `-1` for 'all active nodes').\
+*node_number* is recognized by its type (a number), so it may be left out.
 
 #### `get_telegram([number user_number=*current*] [,bool clear-line=false])`
 
@@ -2052,11 +2091,12 @@ Returns `void`. Since v3.10.
 
 Receive and display waiting telegrams for specified (or current) user.
 
-#### `put_telegram([number user_number] [,text])`
+#### `put_telegram([number user_number] [,string text])`
 
 Returns `boolean`. Since v3.17.
 
-Send a telegram (short multi-line stored message) to a useri.
+Send a telegram (short multi-line stored message) to a useri.\
+*user_number* is recognized by its type (a number), so it may be left out.
 
 #### `list_nodes()`
 
@@ -2076,7 +2116,7 @@ Returns `void`. Since v3.10.
 
 Spy on a node.
 
-#### `cmdstr(command_string [,string fpath=""] [,string fspec=""])`
+#### `cmdstr(string command_string [,string fpath=""] [,string fspec=""])`
 
 Returns `string`. Since v3.10.
 
@@ -2113,7 +2153,7 @@ Returns `number`. Since v3.14b.
 Check the user's available remaining time online and return the value, in seconds.\
 This method will inform (and disconnect) the user when they are out of time.
 
-#### `compare_ars(requirements)`
+#### `compare_ars(string requirements)`
 
 Returns `boolean`. Since v3.15.
 
@@ -2227,7 +2267,7 @@ Controls the remote terminal
 
 ### Methods
 
-#### `inkey([k_mode=K_NONE] [,timeout=0])`
+#### `inkey([number k_mode=K_NONE] [,number timeout=0])`
 
 Returns `string`. Since v3.11.
 
@@ -2235,7 +2275,7 @@ Get a single key with optional *timeout* in milliseconds (defaults to 0, for no 
 Returns an empty string (or `null` when the `K_NUL` *k_mode* flag is used) if there is no input (e.g. timeout occurs).\
 See `K_*` in `sbbsdefs.js` for *k_mode* flags.
 
-#### `getkey([k_mode=K_NONE])`
+#### `getkey([number k_mode=K_NONE])`
 
 Returns `string`. Since v3.10.
 
@@ -2248,7 +2288,8 @@ Returns `string`. Since v3.10.
 
 Get a text string from the user.\
 See `K_*` in `sbbsdefs.js` for *k_mode* flags.\
-*history[]* allows a command history (array of strings) to be recalled using the up/down arrow keys.
+*history[]* allows a command history (array of strings) to be recalled using the up/down arrow keys.\
+Arguments are matched by type and may be given in any order; those of the same type, in the order shown.
 
 #### `getnum([number maxnum] [,number default] [,bool navkeys=false])`
 
@@ -2260,39 +2301,41 @@ Get a number between 1 and *maxnum* from the user with a default value of *defau
 
 Returns `number`. Since v3.10.
 
-Get one key from of a list of valid command *keys* (any key, if not specified), or a number between 1 and *maxnum*
+Get one key from of a list of valid command *keys* (any key, if not specified), or a number between 1 and *maxnum*\
+Arguments are matched by type and may be given in any order; those of the same type, in the order shown.
 
 #### `gettemplate(string format [,string default_value] [,number k_mode=K_NONE])`
 
 Returns `string`. Since v3.10.
 
-Get an input string based on specified template
+Get an input string based on specified template\
+Arguments are matched by type and may be given in any order; those of the same type, in the order shown.
 
-#### `ungetstr(characters)`
+#### `ungetstr(string characters)`
 
 Returns `boolean`. Since v3.10.
 
 Append characters into the receive input buffer
 
-#### `ungetkeys(characters [,bool insert=false])`
+#### `ungetkeys(string characters [,bool insert=false])`
 
 Returns `boolean`. Since v3.20.
 
 Insert or append characters (i.e. keys) into the remote keyboard input buffer
 
-#### `yesno(question [,number p_mode=P_NONE])`
+#### `yesno(string question [,number p_mode=P_NONE])`
 
 Returns `boolean`. Since v3.10.
 
 YES/no question - returns `true` if 'yes' is selected
 
-#### `noyes(question [,number p_mode=P_NONE])`
+#### `noyes(string question [,number p_mode=P_NONE])`
 
 Returns `boolean`. Since v3.10.
 
 NO/yes question - returns `true` if 'no' is selected
 
-#### `mnemonics(text [,number p_mode=P_NONE])`
+#### `mnemonics(string text [,number p_mode=P_NONE])`
 
 Returns `void`. Since v3.10.
 
@@ -2302,7 +2345,8 @@ Print a mnemonics string, command keys highlighted with tilde (~) characters
 
 Returns `void`. Since v3.10.
 
-Clear screen and home cursor, optionally setting current attribute first
+Clear screen and home cursor, optionally setting current attribute first\
+*attribute* may be left out: a boolean given first is *autopause*.
 
 #### `home()`
 
@@ -2310,25 +2354,25 @@ Returns `void`. Since v3.11.
 
 Send cursor to home position (x,y:1,1)
 
-#### `clearline([attribute])`
+#### `clearline([number|string attribute])`
 
 Returns `void`. Since v3.10.
 
 Clear current line, optionally setting current attribute first
 
-#### `cleartoeol([attribute])`
+#### `cleartoeol([number|string attribute])`
 
 Returns `void`. Since v3.11.
 
 Clear to end-of-line, optionally setting current attribute first
 
-#### `cleartoeos([attribute])`
+#### `cleartoeos([number|string attribute])`
 
 Returns `void`. Since v3.20c.
 
 Clear to end-of-screen, optionally setting current attribute first
 
-#### `newline([count=1])`
+#### `newline([number count=1])`
 
 Returns `void`. Since v3.10. Also `crlf()`.
 
@@ -2359,27 +2403,27 @@ Returns `boolean`. Since v3.10.
 Display pause prompt and wait for key hit, returns `false` if user responded with Quit/Abort key.\
 Passing `false` for the *set_abort* argument will prevent the ''console.aborted'' flag from being set by this method.
 
-#### `beep([count=1])`
+#### `beep([number count=1])`
 
 Returns `void`. Since v3.11.
 
 Beep for *count* number of times (default count is 1)
 
-#### `fade_out([milliseconds=500])`
+#### `fade_out([number milliseconds=500])`
 
 Returns `boolean`. Since v3.22.
 
 Fade the terminal's 16 colors to black, by changing its palette (see `palette`). Draw the next screen and then call `fade_in()`; the colors are also restored before waiting for a key.\
 Returns `false` if the terminal's palette cannot be changed, or the user has turned Animation off.
 
-#### `fade_in([milliseconds=500])`
+#### `fade_in([number milliseconds=500])`
 
 Returns `boolean`. Since v3.22.
 
 Fade the terminal's 16 colors in from black (after `fade_out()`), to the colors the user's terminal had at logon (at once if the user has turned Animation off).\
 Returns `false` if the terminal's palette cannot be changed.
 
-#### `pulse([color] [,milliseconds=1500])`
+#### `pulse([string|number|bool color] [,number milliseconds=1500])`
 
 Returns `boolean`. Since v3.22.
 
@@ -2387,7 +2431,7 @@ Pulse one of the terminal's 16 colors (see `palette`) while waiting for a key, f
 Without a *color* (or with `true`), pulses the text that follows in the current color, as `@PULSE@` does, without pulsing anything else on the screen, and returns the color (attribute number), or `false` if it can't. On a 256-color terminal, the text is drawn in a spare palette entry that looks like the current color; otherwise the text switches to the first color in `ctrl/attr.ini`'s `pulse` list that isn't on the screen (bright colors first). With `"unused"`, uses a color from that list (as `@PULSE:UNUSED@` does); with `"next"`, does the same but starts after the color it picked last time, as `@PULSE:NEXT@` does, so successive calls rotate through them. Nothing pulses if the user has turned Animation off.\
 Returns `false` if the terminal's palette cannot be changed.
 
-#### `marquee(text [,width] [,milliseconds=150] [,hold=1000] [,bounce=false | style])`
+#### `marquee(string text [,number width] [,number milliseconds=150] [,number hold=1000] [,bool|string bounce_or_style=false])`
 
 Returns `boolean`. Since v3.22.
 
@@ -2401,39 +2445,39 @@ Returns `boolean`. Since v3.22.
 Start recording the characters printed at the cursor, to glint them with `glint_end()`, as the `@GLINT@` @-code does.\
 Returns `false` if a recording is already under way.
 
-#### `glint_end([milliseconds=60] [,hold=3000] [,attr])`
+#### `glint_end([number milliseconds=60] [,number hold=3000] [,string|number attr])`
 
 Returns `boolean`. Since v3.22.
 
 End the recording `glint_start()` began: while waiting for a key, a highlight in color *attr* (a number, or attribute letters as in `attr.ini`, e.g. `"YH"`; default: `glint_attr`, or bright white) then moves across the characters printed, one every *milliseconds*, every *hold* milliseconds. The glint ends as a marquee does.\
 Returns `true` if the characters glint: they were printed on one row, a column each, and the terminal can move its cursor (ANSI or PETSCII) at 9600 bps or faster, and the user hasn't turned Animation off.
 
-#### `play_sound(filename [,volume=100])`
+#### `play_sound(string filename [,number|string volume=100])`
 
 Returns `boolean`. Since v3.22.
 
 Play a sound effect file (a bare filename in the `text/sound` directory, or a path) on the user's terminal, uploading it to the terminal's audio file cache first, if necessary. *volume* is a percentage or a string with a `dB` suffix (e.g. `"-6dB"`).\
 Returns `false` if the terminal cannot play audio files, the user has disabled sound, or the file is unusable.
 
-#### `play_music(filename [,volume=100])`
+#### `play_music(string filename [,number|string volume=100])`
 
 Returns `boolean`. Since v3.22.
 
 Play a music file (a bare filename in the `text/sound` directory, or a path) as looping background music on the user's terminal, replacing any other music playing (music already playing the same file is not restarted; only its volume is set). Arguments and return value as for `play_sound()`
 
-#### `cache_sound(filename)`
+#### `cache_sound(string filename)`
 
 Returns `boolean`. Since v3.22.
 
 Upload a sound or music file (a bare filename in the `text/sound` directory, or a path) to the user's terminal audio file cache without playing it, so a later `play_sound()` or `play_music()` of a large file starts without delay
 
-#### `music_volume(volume)`
+#### `music_volume(number|string volume)`
 
 Returns `void`. Since v3.22.
 
 Change the volume of the background music currently playing (a percentage or a string with a `dB` suffix)
 
-#### `stop_music([fade_ms=0])`
+#### `stop_music([number fade_ms=0])`
 
 Returns `void`. Since v3.22.
 
@@ -2445,94 +2489,100 @@ Returns `void`. Since v3.22.
 
 Stop all sound effects and background music
 
-#### `print([value...] or [string text] [,number p_mode=P_NONE])`
+#### `print([any value...] or [string text] [,number p_mode=P_NONE])`
 
 Returns `void`. Since v3.10.
 
 Display one or more values as strings (supports Ctrl-A codes, Telnet-escaping, auto-screen pausing, etc.).\
 Supports a limited set of `P_*` flags, e.g. `P_PETSCII` and `P_UTF8`.
 
-#### `write(value [,value])`
+#### `write(any value [,any value])`
 
 Returns `void`. Since v3.10.
 
 Display one or more values as raw strings (may include NULs)
 
-#### `writeln(value [,value])`
+#### `writeln(any value [,any value])`
 
 Returns `void`. Since v3.15.
 
 Display one or more values as raw strings followed by a single carriage-return/line-feed pair (new-line)
 
-#### `putmsg(text [,number p_mode=P_NONE] [,number orig_columns=0] [,object scope])`
+#### `putmsg(string text [,number p_mode=P_NONE] [,number orig_columns=0] [,object scope])`
 
 Returns `void`. Since v3.10.
 
 Display message text (Ctrl-A codes, @-codes, pipe codes, etc.).\
  See `P_*` in `sbbsdefs.js` for *p_mode* flags.\
 When `P_WORDWRAP` p_mode flag is specified, *orig_columns* specifies the original text column width, if known.\
-When *scope* is specified, `@JS:property@` codes will expand the referenced property names.
+When *scope* is specified, `@JS:property@` codes will expand the referenced property names.\
+Optional arguments are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored.
 
-#### `putmsg_boxed(text [,string style="SINGLE"] [,number padding=1] [,number p_mode=P_NONE] [,string alignment="CENTER"] [,string text_alignment="LEFT"])`
+#### `putmsg_boxed(string text [,string style="SINGLE"] [,number padding=1] [,number p_mode=P_NONE] [,string alignment="CENTER"] [,string text_alignment="LEFT"])`
 
 Returns `boolean`. Since v3.22.
 
 Display message text (as `putmsg()` does) in a box, as the `@BOX@` code draws it: *style* is a `@BOX:style@` name (e.g. `"DOUBLE"`, `"ORNATE"` or `"RANDOM"`) and *padding* the columns between each side and the text.\
 *alignment* (`"LEFT"`, `"CENTER"` or `"RIGHT"`) places the box, and *text_alignment* (`"LEFT"`, `"CENTER"`, `"RIGHT"` or `"JUSTIFY"`) aligns the text in it.\
 The border is drawn in the current attribute, the inside in the one set by any Ctrl-A attribute codes at the start of *text*.\
-Returns `false` if there was no room for the box (the text is then displayed without one).
+Returns `false` if there was no room for the box (the text is then displayed without one).\
+Optional arguments are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored.
 
-#### `center(text [,width])`
+#### `center(string text [,number width])`
 
 Returns `void`. Since v3.10.
 
 Display a string centered on the screen, with an optionally-specified screen width (in columns)
 
-#### `wide(text)`
+#### `wide(string text)`
 
 Returns `void`. Since v3.17c.
 
 Display a string double-wide on the screen (sending "fullwidth" Unicode characters when possible)
 
-#### `progress(text, count, total [,interval=500])`
+#### `progress(string text, number count, number total [,number interval=500])`
 
 Returns `void`. Since v3.19c.
 
 Display a progress indication bar, updated every *interval* milliseconds
 
-#### `strlen(text [,p_mode=P_NONE])`
+#### `strlen(string text [,number p_mode=P_NONE])`
 
 Returns `number`. Since v3.10.
 
 Returns the printed-length (number of columns) of the specified *text*, accounting for Ctrl-A codes and UNICODE zero/half/full-width characters
 
-#### `printfile(filename [,number p_mode=P_NONE] [,number orig_columns=0] [,object scope])`
+#### `printfile(string filename [,number p_mode=P_NONE] [,number orig_columns=0] [,object scope])`
 
 Returns `boolean`. Since v3.10.
 
 Print a message text file with optional print mode.\
 When `P_WORDWRAP` p_mode flag is specified, *orig_columns* specifies the original text column width, if known.\
-When *scope* is specified, `@JS:property@` codes will expand the referenced property names.
+When *scope* is specified, `@JS:property@` codes will expand the referenced property names.\
+Optional arguments are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored.
 
-#### `printtail(filename, number lines [,number p_mode=P_NONE] [,number orig_columns=0] [,object scope])`
+#### `printtail(string filename, number lines [,number p_mode=P_NONE] [,number orig_columns=0] [,object scope])`
 
 Returns `boolean`. Since v3.10.
 
-Print the last *n* lines of file with optional print mode, original column width, and scope.
+Print the last *n* lines of file with optional print mode, original column width, and scope.\
+Arguments are matched by type and may be given in any order; those of the same type, in the order shown. A *p_mode* of 0 (`P_NONE`) isn't counted, so *orig_columns* can only follow a non-zero one.
 
-#### `editfile(filename [,number maxlines=10000] [,number mode=WM_NONE] [,string to] [,string from] [,string subject] [,string msg_area] [,bool clean_quotes=true])`
+#### `editfile(string filename [,number maxlines=10000] [,number mode=WM_NONE] [,string to] [,string from] [,string subject] [,string msg_area] [,bool clean_quotes=true])`
 
 Returns `boolean`. Since v3.10.
 
 Edit/create a text file using the user's preferred message editor with optional override values for the drop file created to communicate metadata to an external editor.\
-See `sbbsdefs.js` for possible `WM_*` mode flags.
+See `sbbsdefs.js` for possible `WM_*` mode flags.\
+Arguments are matched by type and may be given in any order; those of the same type, in the order shown.
 
 #### `uselect([number index] [,string title] [,string item] [,string ars])`
 
 Returns `number`. Since v3.12.
 
 User selection menu: first call for each item, then finally with no arguments (or just the default item index number) to display a numbered-item selection menu/prompt.\
-Returns the index of the selected item or a negative number (e.g. when aborted).  See also the `uselect_count`, `uselect_title`, and `uselect_items` properties (new in v3.21).
+Returns the index of the selected item or a negative number (e.g. when aborted).  See also the `uselect_count`, `uselect_title`, and `uselect_items` properties (new in v3.21).\
+Arguments are matched by type and may be given in any order; those of the same type, in the order shown.
 
 #### `saveline()`
 
@@ -2546,7 +2596,7 @@ Returns `boolean`. Since v3.10.
 
 Pop the most recently *saved line* of text and attributes and display it on the remote console
 
-#### `attrstr(attribute [,current_attribute])`
+#### `attrstr(number attribute [,number current_attribute])`
 
 Returns `string`. Since v3.22. Also `ansi()`.
 
@@ -2570,25 +2620,25 @@ Returns `boolean`. Since v3.11. Also `ansi_gotoxy()`.
 
 Move cursor to a specific screen coordinate (ANSI or PETSCII, 1-based values), arguments can be separate x and y coordinates or an object with x and y properties (like that returned from `console.getxy()`)
 
-#### `up([rows=1])`
+#### `up([number rows=1])`
 
 Returns `void`. Since v3.11. Also `ansi_up()`.
 
 Move cursor up one or more rows
 
-#### `down([rows=1])`
+#### `down([number rows=1])`
 
 Returns `void`. Since v3.11. Also `ansi_down()`.
 
 Move cursor down one or more rows
 
-#### `right([columns=1])`
+#### `right([number columns=1])`
 
 Returns `void`. Since v3.11. Also `ansi_right()`.
 
 Move cursor right one or more columns
 
-#### `left([columns=1])`
+#### `left([number columns=1])`
 
 Returns `void`. Since v3.11. Also `ansi_left()`.
 
@@ -2612,25 +2662,25 @@ Returns `object`. Since v3.11. Also `ansi_getxy()`.
 
 Query the current cursor position on the remote (ANSI) terminal and returns the coordinates as an object (with `x` and `y` properties) or `false` on failure
 
-#### `lock_input([lock=true])`
+#### `lock_input([bool lock=true])`
 
 Returns `void`. Since v3.10.
 
 Lock the user input thread (allowing direct client socket access)
 
-#### `telnet_cmd(command [,option=0] [,timeout=0])`
+#### `telnet_cmd(number command [,number option=0] [,number timeout=0])`
 
 Returns `boolean`. Since v3.17.
 
 Send Telnet command (with optional command option) to remote client, if the optional timeout is specified (in milliseconds), then an acknowledgment will be expected and the return value will indicate whether or not one was received
 
-#### `handle_ctrlkey(key [,k_mode=K_NONE])`
+#### `handle_ctrlkey(string|number key [,number k_mode=K_NONE])`
 
 Returns `boolean`. Since v3.11.
 
 Call internal control key handler for specified control key, returns `true` if handled
 
-#### `term_supports([terminal_flags])`
+#### `term_supports([number terminal_flags])`
 
 Returns `boolean`. Since v3.14.
 
@@ -2648,7 +2698,7 @@ Returns `boolean`. Since v3.18c.
 
 Update the node's `terminal.ini` file to match the current terminal settings
 
-#### `backspace([count=1])`
+#### `backspace([number count=1])`
 
 Returns `void`. Since v3.15.
 
@@ -2660,7 +2710,7 @@ Returns `void`. Since v3.17.
 
 Send carriage-return (or equivalent) character(s) - moving the cursor to the left-most screen column
 
-#### `linefeed([count=1])`
+#### `linefeed([number count=1])`
 
 Returns `void`. Since v3.20.
 
@@ -2672,25 +2722,26 @@ Returns `void`. Since v3.15.
 
 Clear keyboard input buffer
 
-#### `getbyte([timeout=0])`
+#### `getbyte([number timeout=0])`
 
 Returns `number`. Since v3.17.
 
 Returns an unprocessed input byte from the remote terminal with optional *timeout* in milliseconds (defaults to 0, for no wait), returns *null* on failure (timeout)
 
-#### `putbyte(value)`
+#### `putbyte(number value)`
 
 Returns `boolean`. Since v3.17.
 
 Sends an unprocessed byte value to the remote terminal
 
-#### `add_hotspot(cmd [,bool hungry=true] [,min_x] [,max_x] [,y])`
+#### `add_hotspot(string cmd [,bool hungry=true] [,number min_x] [,number max_x] [,number y])`
 
 Returns `void`. Since v3.18.
 
-Adds a mouse hot-spot (a click-able screen area that generates keyboard input)
+Adds a mouse hot-spot (a click-able screen area that generates keyboard input)\
+*hungry* is recognized by its type (a boolean), so it may be left out.
 
-#### `add_hint(cmd, text)`
+#### `add_hint(string cmd, string text)`
 
 Returns `boolean`. Since v3.22.
 
@@ -2702,7 +2753,7 @@ Returns `string`. Since v3.22.
 
 Returns (and, unless *peek* is `true`, clears) the command of the mouse hot-spot (or command word of a mnemonics prompt) the pointer last moved onto, reported as the input key `KEY_HOVER` (Ctrl-_) while any-event mouse tracking (`MOUSE_MODE_ANY` in `mouse_mode`) is enabled; an empty string when there is none (e.g. Ctrl-_ was typed)
 
-#### `show_hint(cmd [,object field])`
+#### `show_hint(string cmd [,object field])`
 
 Returns `boolean`. Since v3.22.
 
@@ -2714,31 +2765,31 @@ Returns `void`. Since v3.18.
 
 Clear all current mouse hot-spots
 
-#### `scroll_hotspots([rows=1])`
+#### `scroll_hotspots([number rows=1])`
 
 Returns `void`. Since v3.18.
 
 Scroll all current mouse hot-spots by the specific number of rows
 
-#### `on(type, callback)`
+#### `on(string type, function callback)`
 
 Returns `number`. Since v3.19.
 
 Calls callback whenever the condition type specifies is possible.  Currently, only 'read' is supported for type.  Returns an id suitable for use with clearOn
 
-#### `once(type, callback)`
+#### `once(string type, function callback)`
 
 Returns `number`. Since v3.19.
 
 Calls callback the first time the condition type specifies is possible.  Currently, only 'read' is supported for type.  Returns an id suitable for use with clearOnce
 
-#### `clearOn(type, id)`
+#### `clearOn(string type, number id)`
 
 Returns `void`. Since v3.19.
 
 Removes a callback installed by on
 
-#### `clearOnce(type, id)`
+#### `clearOnce(string type, number id)`
 
 Returns `void`. Since v3.19.
 
@@ -3110,7 +3161,7 @@ To create a new user object: `var u = new User;` or: `var u = new User(`*`number
 
 ### Methods
 
-#### `compare_ars(requirements)`
+#### `compare_ars(string requirements)`
 
 Returns `boolean`. Since v3.10.
 
@@ -3118,44 +3169,45 @@ Verify and return `true` if user meets the specified access requirements string.
 Always returns `true` when passed `nullptr`, `undefined`, or an empty string.\
 Note: For the current user of the terminal server, use `bbs.compare_ars()` instead.
 
-#### `adjust_credits(count)`
+#### `adjust_credits(number count)`
 
 Returns `boolean`. Since v3.14.
 
 Adjust user's credits by *count* (negative to subtract).
 
-#### `adjust_minutes(count)`
+#### `adjust_minutes(number count)`
 
 Returns `boolean`. Since v3.14.
 
 Adjust user's extra minutes *count* (negative to subtract).
 
-#### `posted_message([count])`
+#### `posted_message([number count])`
 
 Returns `boolean`. Since v3.14.
 
 Adjust user's posted-messages statistics by *count* (default: 1) (negative to subtract).
 
-#### `sent_email([count] [,bool feedback])`
+#### `sent_email([number count] [,bool feedback])`
 
 Returns `boolean`. Since v3.14.
 
 Adjust user's email/feedback-sent statistics by *count* (default: 1) (negative to subtract).
 
-#### `uploaded_file([bytes] [,files])`
+#### `uploaded_file([number bytes] [,number files])`
 
 Returns `boolean`. Since v3.14.
 
 Adjust user's files/bytes-uploaded statistics.
 
-#### `downloaded_file([dir-code] [,string path_or_name] [,number bytes] [,file-count])`
+#### `downloaded_file([string dir-code] [,string path_or_name] [,number bytes] [,number file-count])`
 
 Returns `boolean`. Since v3.18.
 
 Handle the full or partial successful download of a file.\
-Adjust user's files/bytes-downloaded statistics and credits, file's stats, system's stats, and uploader's stats and credits.
+Adjust user's files/bytes-downloaded statistics and credits, file's stats, system's stats, and uploader's stats and credits.\
+Optional arguments are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored.
 
-#### `get_time_left(start_time)`
+#### `get_time_left(number start_time)`
 
 Returns `number`. Since v3.14b.
 
@@ -3337,7 +3389,8 @@ Returns `object`. Since v3.12.
 
 Return a specific message header, *null* on failure. \
 Pass *false* for the *expand_fields* argument (default: *true*) if you will be re-writing the header later with *put_msg_header()*\
-Additional read-only header properties: *mime_version*, *content_type*, and *is_utf8*
+Additional read-only header properties: *mime_version*, *content_type*, and *is_utf8*\
+*by_offset* is recognized by its type (a boolean), so it may be left out.
 
 #### `get_all_msg_headers([bool include_votes=false] [,bool expand_fields=true])`
 
@@ -3351,7 +3404,8 @@ Vote messages are excluded by default.
 
 Returns `boolean`. Since v3.10.
 
-Modify an existing message header (must have been 'got' without expanded fields)
+Modify an existing message header (must have been 'got' without expanded fields)\
+Arguments are matched by type and may be given in any order, except that *by_offset* must precede the message number.
 
 #### `get_msg_body([bool by_offset=false] number|string|object number_or_offset_or_id_or_header [,bool strip_ctrl_a=false] [,bool dot_stuffing=false] [,bool include_tails=true] [,bool plain_text=false])`
 
@@ -3363,13 +3417,15 @@ When *plain_text* is true, only the first plain-text portion of a multi-part MIM
 The first argument (following the optional *by_offset* boolean) must be either a number (message number or index-offset), string (message-ID), or object (message header).\
 The *by_offset* (`true`) argument should only be passed when the argument following it is the numeric index-offset of the message to be retrieved.\
 By default (*by_offset*=`false`), a numeric argument would be interpreted as the message *number* to be retrieved.\
-After reading a multi-part MIME-encoded message, new header properties may be available: *text_charset* and *text_subtype*.
+After reading a multi-part MIME-encoded message, new header properties may be available: *text_charset* and *text_subtype*.\
+*by_offset* is recognized by its type (a boolean), so it may be left out.
 
 #### `get_msg_tail([bool by_offset=false] number|string|object number_or_offset_or_id_or_header [,bool strip_ctrl_a=false])`
 
 Returns `string`. Since v3.10.
 
-Return the tail text of a specific message, *null* on failure
+Return the tail text of a specific message, *null* on failure\
+*by_offset* is recognized by its type (a boolean), so it may be left out.
 
 #### `get_msg_index([bool by_offset=false] number number_or_offset [,bool include_votes=false])`
 
@@ -3401,6 +3457,8 @@ Indexes of vote messages will contain the following additional properties:
 | `vote` | vote value |
 | `remsg` | number of message this vote is in response to |
 
+*by_offset* is recognized by its type (a boolean), so it may be left out.
+
 #### `get_index()`
 
 Returns `array`. Since v3.17c.
@@ -3412,9 +3470,10 @@ This is the fastest method of obtaining a list of all message index records.
 
 Returns `boolean`. Since v3.11.
 
-Mark message for deletion
+Mark message for deletion\
+*by_offset* is recognized by its type (a boolean), so it may be left out; it must precede the message number.
 
-#### `save_msg(object header [,object client=*none*] [,body_text=""] [,array rcpt_list=*none*])`
+#### `save_msg(object header [,object client=*none*] [,string body_text=""] [,array rcpt_list=*none*])`
 
 Returns `boolean`. Since v3.12.
 
@@ -3496,7 +3555,8 @@ The *header* object may contain the following properties:
 The optional *client* argument is an instance of the *Client* class to be used for the security log header fields (e.g. sender IP address, hostname, protocol, and port). The global client object will be used if this parameter is omitted.\
 \
 The optional *rcpt_list* is an array of objects that specifies multiple recipients for a single message (e.g. bulk e-mail). Each recipient object in the array may include the following header properties (described above): \
-*to*, *to_ext*, *to_org*, *to_net_type*, *to_net_addr*, and *to_agent*
+*to*, *to_ext*, *to_org*, *to_net_type*, *to_net_addr*, and *to_agent*\
+Arguments are matched by type and may be given in any order, except that *rcpt_list* must follow *body_text*.
 
 #### `save_msg_from_file(object header, string body_path [,array rcpt_list=*none*])`
 
@@ -3740,9 +3800,10 @@ Get a file metadata object or `null` on failure. The file-meta-object may contai
 
 Returns `array`. Since v3.19.
 
-Get a list (array) of file metadata objects, the default sort order is the sysop-configured order or `FileBase.SORT.NAME_AI`
+Get a list (array) of file metadata objects, the default sort order is the sysop-configured order or `FileBase.SORT.NAME_AI`\
+Optional arguments are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored. *order* is only used after a *sort* of `true`.
 
-#### `get_name(path/filename)`
+#### `get_name(string path/filename)`
 
 Returns `string`. Since v3.19.
 
@@ -3752,7 +3813,8 @@ Return index-formatted (e.g. shortened) version of filename without path (file b
 
 Returns `array`. Since v3.19.
 
-Get a list of index-formatted (e.g. shortened) filenames (strings) from file base index, the default sort order is the sysop-configured order or `FileBase.SORT.NAME_AI`
+Get a list of index-formatted (e.g. shortened) filenames (strings) from file base index, the default sort order is the sysop-configured order or `FileBase.SORT.NAME_AI`\
+Optional arguments are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored. *order* is only used after a *sort* of `true`.
 
 #### `get_path(string|object filename_or_file_meta)`
 
@@ -3776,21 +3838,22 @@ Get the modification date/time stamp of the local file
 
 Returns `boolean`. Since v3.19.
 
-Add a file to the file base, returning `true` on success or `false` upon failure.  Pass `use_diz` parameter as `true` or `false` to force or prevent the extraction/import of description file (e.g. FILE_ID.DIZ) within archive (e.g. ZIP) file.
+Add a file to the file base, returning `true` on success or `false` upon failure.  Pass `use_diz` parameter as `true` or `false` to force or prevent the extraction/import of description file (e.g. FILE_ID.DIZ) within archive (e.g. ZIP) file.\
+Optional arguments are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored.
 
-#### `remove(filename [,bool delete=false])`
+#### `remove(string filename [,bool delete=false])`
 
 Returns `boolean`. Since v3.19.
 
 Remove an existing file from the file base and optionally delete file, may throw exception on errors (e.g. file remove failure)
 
-#### `update(filename, object file-meta-object [,bool use_diz_always=false] [,bool readd_always=false])`
+#### `update(string filename, object file-meta-object [,bool use_diz_always=false] [,bool readd_always=false])`
 
 Returns `boolean`. Since v3.19.
 
 Update metadata and/or rename an existing file in the file base, may throw exception on errors (e.g. file rename failure)
 
-#### `renew(filename)`
+#### `renew(string filename)`
 
 Returns `boolean`. Since v3.19.
 
@@ -3802,17 +3865,18 @@ Returns `object`. Since v3.19.
 
 Calculate hashes of a file's contents (file base does not have to be open)
 
-#### `dump(filename)`
+#### `dump(string filename)`
 
 Returns `array`. Since v3.19.
 
 Dump file header fields to an array of strings for diagnostic uses
 
-#### `format_name(path/filename [,number size=12] [,bool pad=false])`
+#### `format_name(string path/filename [,number size=12] [,bool pad=false])`
 
 Returns `string`. Since v3.19.
 
-Return formatted (e.g. shortened) version of filename without path (file base does not have to be open) for display (also available as a class method)
+Return formatted (e.g. shortened) version of filename without path (file base does not have to be open) for display (also available as a class method)\
+Optional arguments are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored.
 
 ## FileBase.DETAIL
 
@@ -3934,7 +3998,8 @@ Open file, *shareable* defaults to *false*, *buffer_length* defaults to 2048 byt
 `a+` DENYALL - Does not allow other scripts to open the file when *shareable* is set to true\
 \
 When *shareable* is `true` uses the standard C `fopen()` function, and will only attempt to open the file once and will perform no locking.\
-The behavior when one script has a file opened with *shareable* set to a different value than is used with a new call is OS specific.  On Windows, the second open will always fail and on \*nix, the second open will always succeed.
+The behavior when one script has a file opened with *shareable* set to a different value than is used with a new call is OS specific.  On Windows, the second open will always fail and on \*nix, the second open will always succeed.\
+Arguments are matched by type and may be given in any order.
 
 #### `popen([string mode="r+"] [,number buffer_length])`
 
@@ -3946,7 +4011,8 @@ Open pipe to command, *buffer_length* defaults to 2048 bytes, mode (default: `'r
 `r+` open for both reading stdout and writing stdin\
 Append `b` to the mode for binary (no new-line translation).\
 In `'r+'` mode, call `flush()` between writing and reading.\
-`close()` waits for the command to exit.
+`close()` waits for the command to exit.\
+Arguments are matched by type and may be given in any order.
 
 #### `close()`
 
@@ -3978,67 +4044,67 @@ Returns `boolean`. Since v3.11.
 
 Repositions the file pointer (*position*) to the beginning of a file and clears error and end-of-file indicators
 
-#### `truncate([length=0])`
+#### `truncate([number length=0])`
 
 Returns `boolean`. Since v3.14.
 
 Changes the file *length* (default: 0) and repositions the file pointer (*position*) to the new end-of-file
 
-#### `lock([offset=0] [,length=*file_length-offset*])`
+#### `lock([number offset=0] [,number length=*file_length-offset*])`
 
 Returns `boolean`. Since v3.10.
 
 Lock file record for exclusive access (file must be opened *shareable*)
 
-#### `unlock([offset=0] [,length=*file_length-offset*])`
+#### `unlock([number offset=0] [,number length=*file_length-offset*])`
 
 Returns `boolean`. Since v3.10.
 
 Unlock file record for exclusive access
 
-#### `read([maxlen=*file_length-file_position*])`
+#### `read([number maxlen=*file_length-file_position*])`
 
 Returns `string`. Since v3.10.
 
 Read a string from file (optionally unix-to-unix or base64 encoding in the process), *maxlen* defaults to the current length of the file minus the current file position
 
-#### `readln([maxlen=512])`
+#### `readln([number maxlen=512])`
 
 Returns `string`. Since v3.10.
 
 Read a line-feed terminated string, *maxlen* defaults to 512 characters. Returns *null* upon end of file.
 
-#### `readBin([bytes=4] [,count=1])`
+#### `readBin([number bytes=4] [,number count=1])`
 
 Returns `number`. Since v3.10.
 
 Read one or more binary integers from the file, default number of *bytes* is 4 (32-bits). if count is not equal to 1, an array is returned (even if no integers were read)
 
-#### `readAll([maxlen=512])`
+#### `readAll([number maxlen=512])`
 
 Returns `array`. Since v3.10.
 
 Read all lines into an array of strings, *maxlen* defaults to 512 characters
 
-#### `raw_read([maxlen=1])`
+#### `raw_read([number maxlen=1])`
 
 Returns `string`. Since v3.17.
 
 Read a string from underlying file descriptor. Undefined results when mixed with any other read/write methods except raw_write, including indirect ones. *maxlen* defaults to one
 
-#### `raw_pollin([timeout])`
+#### `raw_pollin([number timeout])`
 
 Returns `boolean`. Since v3.17.
 
 Waits up to *timeout* milliseconds (or forever if timeout is not specified) for data to be available via raw_read().
 
-#### `write(text [,length=*text_length*])`
+#### `write(string text [,number length=*text_length*])`
 
 Returns `boolean`. Since v3.10.
 
 Write a string to the file (optionally unix-to-unix or base64 decoding in the process). If the specified *length* is longer than the *text*, the remaining length will be written as NUL bytes.
 
-#### `writeln([text])`
+#### `writeln([string text])`
 
 Returns `boolean`. Since v3.10.
 
@@ -4056,31 +4122,31 @@ Returns `boolean`. Since v3.10.
 
 Write an array of new-line terminated strings (lines of text) to the file
 
-#### `raw_write(text)`
+#### `raw_write(string text)`
 
 Returns `boolean`. Since v3.17.
 
 Write a string to the underlying file descriptor. Undefined results when mixed with any other read/write methods except raw_read, including indirect ones.
 
-#### `printf(format [,args])`
+#### `printf(string format [,any args])`
 
 Returns `number`. Since v3.10.
 
 Write a C-style formatted string to the file (ala the standard C `fprintf` function)
 
-#### `iniGetSections([prefix=*none*])`
+#### `iniGetSections([string prefix=*none*])`
 
 Returns `array`. Since v3.11.
 
 Parse all section names from a `.ini` file (format = '`[section]`') and return the section names as an *array of strings*, optionally, only those section names that begin with the specified *prefix*
 
-#### `iniGetKeys([section=*root*])`
+#### `iniGetKeys([string section=*root*])`
 
 Returns `array`. Since v3.11.
 
 Parse all key names from the specified *section* in a `.ini` file and return the key names as an *array of strings*. if *section* is undefined, returns key names from the *root* section
 
-#### `iniGetValue(section, key [,default=*none*])`
+#### `iniGetValue(string section, string key [,any default=*none*])`
 
 Returns `undefined`. Since v3.11.
 
@@ -4088,13 +4154,13 @@ Parse a key from a `.ini` file and return its value (format = '`key = value`'). 
 Returns a *bool*, *number*, *string*, *date*, or an *array of strings* determined by the type of *default* value specified. \
 **Note:** To insure that any/all values are returned as a string (e.g. numeric passwords are **not** returned as a *number*), pass an empty string ('') for the *default* value.
 
-#### `iniSetValue(section, key [,value=*none*])`
+#### `iniSetValue(string section, string key [,any value=*none*])`
 
 Returns `boolean`. Since v3.12.
 
 Set the specified *key* to the specified *value* in the specified *section* of a `.ini` file. to set a key in the *root* section, pass *null* for *section*. 
 
-#### `iniGetObject([section=*root*] [,bool lowercase=false] [,bool blanks=false] [,bool strings=false])`
+#### `iniGetObject([string section=*root*] [,bool lowercase=false] [,bool blanks=false] [,bool strings=false])`
 
 Returns `object`. Since v3.11.
 
@@ -4102,9 +4168,10 @@ Parse an entire section from a .ini file and return all of its keys (optionally 
 If *section* is `null` or `undefined`, returns keys and values from the *root* section.\
 If *blanks* is `true` then empty string (instead of `undefined`) values may included in the returned object.\
 If *strings* is `true` then all values are returned as strings, exactly as they appear in the file, rather than converted to numbers or Booleans (v3.22).\
-Returns *null* if the specified *section* does not exist in the file or the file has not been opened.
+Returns *null* if the specified *section* does not exist in the file or the file has not been opened.\
+Optional arguments are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored. For the *root* section with any of the Boolean options, leave *section* out.
 
-#### `iniSetObject(section, object object)`
+#### `iniSetObject(string section, object object)`
 
 Returns `boolean`. Since v3.12.
 
@@ -4112,7 +4179,7 @@ Write all the properties of the specified *object* as separate `key=value` pairs
 To write an object in the *root* section, pass *null* for *section*.\
 **Note:** this method does not remove unreferenced keys from an existing section. If your intention is to *replace* an existing section, use the `iniRemoveSection` function first.
 
-#### `iniGetAllObjects([string name_property] [,string prefix=*none*] [,bool lowercase=false] [,blanks=false] [,bool strings=false])`
+#### `iniGetAllObjects([string name_property] [,string prefix=*none*] [,bool lowercase=false] [,bool blanks=false] [,bool strings=false])`
 
 Returns `array`. Since v3.11.
 
@@ -4120,27 +4187,28 @@ Parse all sections from a .ini file and return all (non-*root*) sections in an a
 *name_property* is the name of the property to create to contain the section's name (optionally lowercased, default is `"name"`), the optional *prefix* has the same use as in the `iniGetSections` method.\
 If a (String) *prefix* is specified, it is removed from each section's name.\
 If *blanks* is `true` then empty string (instead of `undefined`) values may be included in the returned objects.\
-If *strings* is `true` then all values are returned as strings, exactly as they appear in the file, rather than converted to numbers or Booleans (v3.22).
+If *strings* is `true` then all values are returned as strings, exactly as they appear in the file, rather than converted to numbers or Booleans (v3.22).\
+Optional arguments are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored.
 
-#### `iniSetAllObjects(object array [,name_property="name"])`
+#### `iniSetAllObjects(object array [,string name_property="name"])`
 
 Returns `boolean`. Since v3.12.
 
 Write an array of objects to a .ini file, each object in its own section named after the object's *name_property* (default: `name`)
 
-#### `iniRemoveKey(section, key)`
+#### `iniRemoveKey(string section, string key)`
 
 Returns `boolean`. Since v3.14.
 
 Remove specified *key* from specified *section* in `.ini` file.
 
-#### `iniRemoveSection(section)`
+#### `iniRemoveSection(string section)`
 
 Returns `boolean`. Since v3.14.
 
 Remove specified *section* from `.ini` file.
 
-#### `iniRemoveSections([prefix])`
+#### `iniRemoveSections([string prefix])`
 
 Returns `boolean`. Since v3.20.
 
@@ -4174,7 +4242,8 @@ Returns `number`. Since v3.19.
 
 Create an archive of the specified format (e.g. 'zip', '7z', 'tgz').\
 Returns the number of files archived.\
-Will throw exception upon error.
+Will throw exception upon error.\
+Optional arguments are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored.
 
 #### `read(string path/filename)`
 
@@ -4182,13 +4251,14 @@ Returns `string`. Since v3.19.
 
 Read and return the contents of the specified archived text file.
 
-#### `extract(output_directory [,bool with_path=false] [,bool overwrite=true] [,number max_files=0] [,string file/pattern] [,...] [,bool recurse=false])`
+#### `extract(string output_directory [,bool with_path=false] [,bool overwrite=true] [,number max_files=0] [,string file/pattern] [,...] [,bool recurse=false])`
 
 Returns `number`. Since v3.19.
 
 Extract files from an archive to specified output directory.\
 Returns the number of files extracted.\
-Will throw exception upon error.
+Will throw exception upon error.\
+Optional arguments are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored.
 
 #### `list([bool hash=false] [,string file/pattern])`
 
@@ -4219,7 +4289,8 @@ Archived object properties:
 | `md5` | string | Hexadecimal MD-5 sum, when *hash* is true and `type` is 'file' |
 | `sha1` | string | Hexadecimal SHA-1 sum, when *hash* is true and `type` is 'file' |
 
-When the `hash` parameter is `true`, calculates and returns hash/digest values of files in stored archive.
+When the `hash` parameter is `true`, calculates and returns hash/digest values of files in stored archive.\
+Optional arguments are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored.
 
 ## Archive (class)
 
@@ -4264,7 +4335,7 @@ Returns `undefined`. Since v3.13.
 
 Peek at the value at the bottom of the queue, wait up to *timeout* milliseconds for any value to be written (default: *0*)
 
-#### `write(value [,name=*none*])`
+#### `write(any value [,string name=*none*])`
 
 Returns `boolean`. Since v3.12.
 
@@ -4279,6 +4350,7 @@ Class used for TCP/IP socket communications
 To create a new Socket object: `load('sockdefs.js'); var s = new Socket(`*`type`*`, `*`protocol`*` ,`*`ipv6`*`=false)`\
 where *type* = `SOCK_STREAM` for TCP (default) or `SOCK_DGRAM` for UDP\
 and *protocol* (optional) = the name of the protocol or service the socket is to be used for\
+The arguments are matched by type and may be given in any order.\
 To create a socket from an existing socket descriptor: `var s = new Socket(true, `*`descriptor`*`)`\
 where *descriptor* is the numerical value of an existing valid socket descriptor
 
@@ -4303,7 +4375,9 @@ where *descriptor* is the numerical value of an existing valid socket descriptor
 - `network_byte_order` (boolean, v3.11): `true` if binary data is to be sent in Network Byte Order (big end first), default is `true`
 - `ssl_session` (boolean, v3.16): Set to `true` to enable SSL as a client on the socket
 - `ssl_server` (boolean, v3.16): Set to `true` to enable SSL as a server on the socket
-- `tls_minver` (number, v3.20): Minimum TLS version, 102 (TLS 1.2, default) or 103 (TLS 1.3). Older settings use the TLS 1.2 floor. Selects the exact outbound PSK version.
+- `tls_policy` (object, v3.21b): Client TLS policy snapshot. Assign an object before ssl_session or connectTLS to update min_version or max_version (102 or 103), require_ems, middlebox_compatibility or max_certificate_chain_size (bytes). Assign null to clear overrides. Defaults from [tls_client] and matching [tls_client:host] sections in sockopts.ini.
+- `tls_server_policy` (object, v3.21b): Server TLS policy snapshot for ssl_server or acceptTLS. Same fields as tls_policy plus server_cipher_preference. Defaults from [tls_server] in sockopts.ini.
+- `tls_minver` (number, v3.20): Minimum TLS version, 102 (TLS 1.2, default) or 103 (TLS 1.3). An additional floor for both policies. Outbound PSK uses the effective minimum as its exact version.
 - `tls_psk` (object, v3.20c): Set to an object with id: key pairs for TLS PSK auth, must be set before enabling TLS
 - `tls_psk_id` (string, read-only, v3.20c): If TLS PSK is used, indicates which entry in *tls_psk* was used by the remote
 - `tls_remote_cert` (object, read-only, v3.21b): Certificate presented by the peer on the current TLS session, with its chain when supplied
@@ -4316,13 +4390,13 @@ where *descriptor* is the numerical value of an existing valid socket descriptor
 
 ### Methods
 
-#### `connectTLS(callback [,timeout=10])`
+#### `connectTLS(function callback [,number timeout=10])`
 
 Returns `boolean`. Since v3.21b.
 
 Negotiate outbound client TLS asynchronously on an owned connected plaintext socket. Calls callback with this set to the socket; ssl_session indicates success and tls_remote_cert exposes the peer certificate. The socket is unavailable until completion. close() cancels without invoking callback. Timeout is in seconds (5-300).
 
-#### `acceptTLS(callback [,timeout=10])`
+#### `acceptTLS(function callback [,number timeout=10])`
 
 Returns `boolean`. Since v3.21b.
 
@@ -4334,13 +4408,13 @@ Returns `void`. Since v3.10.
 
 Close the socket immediately for JavaScript. If connect(callback) is pending, native closure is deferred until the worker completes and its callback is suppressed.
 
-#### `bind([port] [,ip_address])`
+#### `bind([number|string port] [,string ip_address])`
 
 Returns `boolean`. Since v3.11.
 
 Bind socket to a TCP or UDP *port* (number or service name), optionally specifying a network interface (via *ip_address*)
 
-#### `connect(host, port [,timeout=10] [,callback])`
+#### `connect(string host, number|string port [,number|function timeout_or_callback=10])`
 
 Returns `boolean`. Since v3.11.
 
@@ -4358,49 +4432,49 @@ Returns `object`. Since v3.10.
 
 Accept an incoming connection, returns a new *Socket* object representing the new connection
 
-#### `send(data)`
+#### `send(string data)`
 
 Returns `number`. Since v3.10. Also `write()`.
 
 Send a string (AKA write). Returns the number of bytes accepted, zero when a nonblocking socket would block, or undefined on error before any bytes were accepted.  Versions before 3.17 returned a bool true if all bytes were sent and false otherwise.
 
-#### `sendline(data)`
+#### `sendline(string data)`
 
 Returns `boolean`. Since v3.17. Also `writeln()`.
 
 Send a string (AKA write) with a carriage return line feed appended
 
-#### `sendto(data, address, port)`
+#### `sendto(string data, string address, number|string port)`
 
 Returns `boolean`. Since v3.10.
 
 Send data to a specific host (IP address or host name) and port (number or service name), for UDP sockets
 
-#### `sendfile(path/filename)`
+#### `sendfile(string path/filename)`
 
 Returns `boolean`. Since v3.10.
 
 Send an entire file over the socket
 
-#### `sendBin(value [,bytes=4])`
+#### `sendBin(number value [,number bytes=4])`
 
 Returns `boolean`. Since v3.11. Also `writeBin()`.
 
 Send a binary integer over the socket, default number of bytes is 4 (32-bits)
 
-#### `recv([maxlen=512] [,timeout_sec=120])`
+#### `recv([number maxlen=512] [,number timeout_sec=120])`
 
 Returns `string`. Since v3.10. Also `read()`.
 
 Receive a string, default maxlen is 512 characters (AKA read)
 
-#### `peek([maxlen=512])`
+#### `peek([number maxlen=512])`
 
 Returns `string`. Since v3.10.
 
 Return up to maxlen bytes (default 512) without consuming them. TLS reads may return multiple bytes.
 
-#### `recvline([maxlen=512] [,timeout=30])`
+#### `recvline([number maxlen=512] [,number timeout=30])`
 
 Returns `string`. Since v3.10. Also `readline()`, `readln()`.
 
@@ -4414,37 +4488,39 @@ Receive data (string or integer) from a socket (typically UDP)
 
 returns object with *ip_address* and *port* of sender along with *data* properties
 
-*binary* defaults to `false`, *maxlen* defaults to 512 chars, *int_size* defaults to 4 bytes (32-bits)
+*binary* defaults to `false`, *maxlen* defaults to 512 chars, *int_size* defaults to 4 bytes (32-bits)\
+A boolean argument is *binary* and must precede the length.
 
-#### `recvBin([bytes=4])`
+#### `recvBin([number bytes=4])`
 
 Returns `number`. Since v3.11. Also `readBin()`.
 
 Receive a binary integer from the socket, default number of bytes is 4 (32-bits)
 
-#### `getoption(option)`
+#### `getoption(string option)`
 
 Returns `number`. Since v3.10.
 
 Get socket option value, option may be socket option name (see `sockopts` in `sockdefs.js`) or number
 
-#### `setoption(option, value)`
+#### `setoption(string option, number value)`
 
 Returns `boolean`. Since v3.10.
 
 Set socket option value, option may be socket option name (see `sockopts` in `sockdefs.js`) or number
 
-#### `ioctl(command [,argument=0])`
+#### `ioctl(number command [,number argument=0])`
 
 Returns `number`. Since v3.10.
 
 Send socket IOCTL (advanced)
 
-#### `poll([timeout=0] [,write=false])`
+#### `poll([number timeout=0] [,bool write=false])`
 
 Returns `number`. Since v3.10.
 
-Poll socket for read or write ability (default is *read*), default timeout value is 0.0 seconds (immediate timeout) returns -1 on error, 0 if the timeout passes without the event triggering, and 1 if the socket is ready
+Poll socket for read or write ability (default is *read*), default timeout value is 0.0 seconds (immediate timeout) returns -1 on error, 0 if the timeout passes without the event triggering, and 1 if the socket is ready\
+Arguments are matched by type and may be given in any order.
 
 #### `on(string event, function callback)`
 
@@ -4458,13 +4534,13 @@ Returns `number`. Since v3.19.
 
 Execute callback next time socket is readable or writable, as specified by *event* (`'read'` or `'write'`).  Returns an id to be passed to `js.clearOnce()`
 
-#### `clearOn(string event, id)`
+#### `clearOn(string event, number id)`
 
 Returns `number`. Since v3.19.
 
 Remove callback installed by Socket.on() for *event* (`'read'` or `'write'`)
 
-#### `clearOnce(string event, id)`
+#### `clearOnce(string event, number id)`
 
 Returns `number`. Since v3.19.
 
@@ -4551,7 +4627,8 @@ To create a new MQTT object: `var mqtt = new MQTT([`*`client_id`*`])`
 
 Returns `boolean`. Since v3.20.
 
-Connect to an MQTT broker, by default (i.e. no arguments provided), the broker configured in SCFG->Networks->MQTT or the broker represented by the `broker_addr` and `broker_port` properties
+Connect to an MQTT broker, by default (i.e. no arguments provided), the broker configured in SCFG->Networks->MQTT or the broker represented by the `broker_addr` and `broker_port` properties\
+Optional arguments are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored.
 
 #### `disconnect()`
 
@@ -4559,23 +4636,26 @@ Returns `void`. Since v3.20.
 
 Close an open connection to the MQTT broker
 
-#### `publish([bool retain=false] [,number qos] topic, data)`
+#### `publish([bool retain=false] [,number qos] string topic, string data)`
 
 Returns `boolean`. Since v3.20.
 
-Publish a string to specified topic
+Publish a string to specified topic\
+*retain* and *qos* are recognized by their types (a boolean and a number), so either may be left out.
 
-#### `subscribe([number qos] topic)`
+#### `subscribe([number qos] string topic)`
 
 Returns `boolean`. Since v3.20.
 
-Subscribe to specified topic at (optional) QOS level
+Subscribe to specified topic at (optional) QOS level\
+*qos* is recognized by its type (a number), so it may be left out.
 
 #### `read([number timeout=0] [,bool verbose=false])`
 
 Returns `string`. Since v3.20.
 
-Read next message, optionally waiting for *timeout* milliseconds, returns an object instead of a string when *verbose* is `true`. Returns `false` when no message is available.
+Read next message, optionally waiting for *timeout* milliseconds, returns an object instead of a string when *verbose* is `true`. Returns `false` when no message is available.\
+Optional arguments are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored.
 
 ## SQLite
 
@@ -4598,31 +4678,31 @@ To open a database: `var db = new SQLite(`*`path`*` [, `*`mode`*`])`. Mode is "r
 
 ### Methods
 
-#### `prepare(sql)`
+#### `prepare(string sql)`
 
 Returns `object`. Since v3.22.
 
 Prepare an SQL statement. Returns a SQLiteStatement.
 
-#### `exec(sql)`
+#### `exec(string sql)`
 
 Returns `number`. Since v3.22.
 
 Execute one or more SQL statements that take no parameters. For values, use prepare()+bind() or query()/run() instead.
 
-#### `query(sql [,params])`
+#### `query(string sql [,array|object params])`
 
 Returns `array`. Since v3.22.
 
 One-shot SELECT: prepare, bind params, step all rows, return array of row objects. If sql has placeholders, params is required.
 
-#### `run(sql [,params])`
+#### `run(string sql [,array|object params])`
 
 Returns `number`. Since v3.22.
 
 One-shot write: prepare, bind params, step to completion, return changes. If sql has placeholders, params is required.
 
-#### `transaction(function)`
+#### `transaction(function callback)`
 
 Returns `undefined`. Since v3.22.
 
@@ -4640,19 +4720,19 @@ Returns `array`. Since v3.22.
 
 Return an array of user table names (excluding views and sqlite_\* internals).
 
-#### `has_table(table)`
+#### `has_table(string table)`
 
 Returns `boolean`. Since v3.22.
 
 Return true if a table with the given name exists.
 
-#### `columns(table)`
+#### `columns(string table)`
 
 Returns `array`. Since v3.22.
 
 Return an array of column descriptors for a table. Each descriptor has cid (column index), name, type (declared type string), notnull (boolean), dflt_value (default expression or null), and pk (0 or the 1-based index in a compound primary key).
 
-#### `backup(destPath)`
+#### `backup(string destPath)`
 
 Returns `boolean`. Since v3.22.
 
@@ -4689,13 +4769,13 @@ Table accessor: `db.table.`*`name`*`` resolves to a SQLiteTable on first access 
 
 ### Methods
 
-#### `errstr(code)`
+#### `errstr(number code)`
 
 Returns `string`. Since v3.22.
 
 Return the English description of any SQLite result code (primary or extended). Useful when you have a code but no connection handle, or to render a code from db.error_code for logging.
 
-#### `escape_like(string [,escape_char])`
+#### `escape_like(string text [,string escape_char])`
 
 Returns `string`. Since v3.22.
 
@@ -4732,37 +4812,37 @@ Returns `object`. Since v3.22.
 
 Bind parameters in one shot. With an array, element 0 binds to the first placeholder, element 1 to the second, etc. With an object, keys are matched against named placeholders (":foo", "@foo", "$foo"); a bare key like "foo" matches any of those. Object keys that don't correspond to any placeholder are silently ignored — so a SQLiteRecord.$toObject() snapshot, or any other object that carries more fields than the SQL references, can be passed directly. **Note:** bind() calls sqlite3_clear_bindings() first, so each call fully replaces the statement's binding state. Parameters not mentioned in the new array or object reset to NULL. To override a single slot without disturbing the others, use the typed binders (bindInt / bindText / etc.), which do not clear.
 
-#### `bindInt(index, value)`
+#### `bindInt(number|string index, number value)`
 
 Returns `object`. Since v3.22.
 
 Bind an integer (int64). *index* is either a 1-based integer position (per SQLite convention) or a string parameter name.
 
-#### `bindReal(index, value)`
+#### `bindReal(number|string index, number value)`
 
 Returns `object`. Since v3.22.
 
 Bind a double-precision float. *index* is either a 1-based integer position or a string parameter name.
 
-#### `bindText(index, value)`
+#### `bindText(number|string index, string value)`
 
 Returns `object`. Since v3.22.
 
 Bind a text string. *index* is either a 1-based integer position or a string parameter name. Strings are passed through as narrow bytes (Synchronet convention); non-ASCII chars are stored as their low byte and round-trip within Synchronet but are not portable UTF-8.
 
-#### `bindBlob(index, ArrayBuffer|TypedArray data)`
+#### `bindBlob(number|string index, ArrayBuffer|TypedArray data)`
 
 Returns `object`. Since v3.22.
 
 Bind a binary blob. *index* is either a 1-based integer position or a string parameter name.
 
-#### `bindNull(index)`
+#### `bindNull(number|string index)`
 
 Returns `object`. Since v3.22.
 
 Bind SQL NULL. *index* is either a 1-based integer position or a string parameter name.
 
-#### `bindUtf8(index, string)`
+#### `bindUtf8(number|string index, string text)`
 
 Returns `object`. Since v3.22.
 
@@ -4875,13 +4955,13 @@ Returns `object`. Since v3.22.
 
 Return a new SQLiteRecord for this table with each column's declared `DEFAULT` expression evaluated and stored on the record. Columns with no default are left undefined. The record is not yet persisted; call `r.$insert()` to write it. `CURRENT_TIMESTAMP` and similar are re-evaluated on every call.
 
-#### `row(pk [,pk2] [,...])`
+#### `row(any pk [,any pk2] [,...])`
 
 Returns `object`. Since v3.22.
 
 Load and return the SQLiteRecord whose primary key matches the given value(s), or `null` if no such row exists. Composite-PK tables expect one argument per PK column, in PK position order. Original PK values are captured so a subsequent `update()` or `remove()` finds the row correctly even if the script changes a PK column.
 
-#### `select(where_sql [,params])`
+#### `select(string where_sql [,array|object params])`
 
 Returns `array`. Since v3.22.
 
@@ -4968,37 +5048,37 @@ Returns `boolean`. Since v3.15.
 
 Connect to a COM port
 
-#### `send(data)`
+#### `send(string data)`
 
 Returns `boolean`. Since v3.15. Also `write()`.
 
 Send a string (AKA write)
 
-#### `sendfile(path/filename)`
+#### `sendfile(string path/filename)`
 
 Returns `boolean`. Since v3.15.
 
 Send an entire file over the port
 
-#### `sendBin(value [,bytes=4])`
+#### `sendBin(number value [,number bytes=4])`
 
 Returns `boolean`. Since v3.15. Also `writeBin()`.
 
 Send a binary integer over the port, default number of bytes is 4 (32-bits)
 
-#### `recv([maxlen=512] [,timeout=30])`
+#### `recv([number maxlen=512] [,number timeout=30])`
 
 Returns `string`. Since v3.15. Also `read()`.
 
 Receive a string, default maxlen is 512 characters, default timeout is 30 seconds (AKA read)
 
-#### `recvline([maxlen=512] [,timeout=30.0])`
+#### `recvline([number maxlen=512] [,number timeout=30.0])`
 
 Returns `string`. Since v3.15. Also `readline()`, `readln()`.
 
 Receive a line-feed terminated string, default maxlen is 512 characters, default timeout is 30 seconds (AKA readline and readln)
 
-#### `recvBin([bytes=4] [,timeout=30])`
+#### `recvBin([number bytes=4] [,number timeout=30])`
 
 Returns `number`. Since v3.15. Also `readBin()`.
 
@@ -5039,7 +5119,7 @@ Console Input/Output Object (DOS conio library functionality for jsexec)
 
 ### Methods
 
-#### `init([mode])`
+#### `init([string mode])`
 
 Returns `boolean`. Since v3.15.
 
@@ -5119,7 +5199,7 @@ Returns `void`. Since v3.15.
 
 Beep.
 
-#### `getfont(fnum)`
+#### `getfont(number fnum)`
 
 Returns `number`. Since v3.15.
 
@@ -5137,7 +5217,7 @@ Returns `number`. Since v3.15.
 
 Show the mouse cursor.  Returns -1 if it cannot be shown.
 
-#### `setcursortype(type)`
+#### `setcursortype(number type)`
 
 Returns `void`. Since v3.15.
 
@@ -5149,49 +5229,49 @@ Set the cursor type.  Legal values:
 | 1 | Solid cursor (fills whole cell) |
 | 2 | Normal cursor |
 
-#### `gotoxy(x, y)`
+#### `gotoxy(number x, number y)`
 
 Returns `void`. Since v3.15.
 
 Move the cursor to the given x/y position.
 
-#### `putch(charcode)`
+#### `putch(number charcode)`
 
 Returns `number`. Since v3.15.
 
 Put the character with the specified ASCII character on the screen and advances the cursor.  Returns the character code passed in.
 
-#### `ungetch(charcode)`
+#### `ungetch(number charcode)`
 
 Returns `number`. Since v3.15.
 
 Push the specified charcode into the input buffer.  The next getch() call will get this character.
 
-#### `loadfont(filename)`
+#### `loadfont(string filename)`
 
 Returns `void`. Since v3.15.
 
 Load the filename as the current font.  Returns -1 on failure.
 
-#### `settitle(title)`
+#### `settitle(string title)`
 
 Returns `void`. Since v3.15.
 
 Set the window title if possible.
 
-#### `setname(name)`
+#### `setname(string name)`
 
 Returns `void`. Since v3.15.
 
 Set the application name.  In some modes, this overwrites the window title.
 
-#### `cputs(string)`
+#### `cputs(string text)`
 
 Returns `void`. Since v3.15.
 
 Output string to the console.
 
-#### `setfont(font [,force] [,fnum])`
+#### `setfont(number font [,bool force] [,number fnum])`
 
 Returns `number`. Since v3.15.
 
@@ -5208,37 +5288,37 @@ Set a current font to the specified font.  If force is set, will change video mo
 \
 Returns -1 on failure
 
-#### `getpass(prompt)`
+#### `getpass(string prompt)`
 
 Returns `string`. Since v3.15.
 
 Prompt for a password, and waits for it to be entered.  Characters are not echoed to the screen.
 
-#### `window(start_x, start_y, end_x, end_y)`
+#### `window(number start_x, number start_y, number end_x, number end_y)`
 
 Returns `void`. Since v3.15.
 
 Set the current window.
 
-#### `cgets(max_len)`
+#### `cgets(number max_len)`
 
 Returns `void`. Since v3.15.
 
 Input a string, echoing as it's typed, with the specified max_len (up to 255).
 
-#### `movetext(start_x, start_y, end_x, end_y, dest_x, dest_y)`
+#### `movetext(number start_x, number start_y, number end_x, number end_y, number dest_x, number dest_y)`
 
 Returns `void`. Since v3.15.
 
 Copy the specified screen contents to dest_x/dest_y.
 
-#### `puttext(start_x, start_y, end_x, end_y, bytes)`
+#### `puttext(number start_x, number start_y, number end_x, number end_y, array bytes)`
 
 Returns `boolean`. Since v3.15.
 
 Put the contents of the bytes array onto the screen filling the specified rectange.  The array is a sequences if integers between 0 and 255 specifying first the ascii character code, then the attribute for that character.
 
-#### `gettext(start_x, start_y, end_x, end_y)`
+#### `gettext(number start_x, number start_y, number end_x, number end_y)`
 
 Returns `array`. Since v3.15.
 
@@ -5273,19 +5353,19 @@ Returns `void`. Since v3.16.
 
 Generate a new key for the context.
 
-#### `set_key(key_str)`
+#### `set_key(string key_str)`
 
 Returns `void`. Since v3.16.
 
 Set the key for the context directly.
 
-#### `encrypt(plaintext)`
+#### `encrypt(string plaintext)`
 
 Returns `string`. Since v3.16.
 
 Encrypt the string and return as a new string.
 
-#### `decrypt(ciphertext)`
+#### `decrypt(string ciphertext)`
 
 Returns `string`. Since v3.16.
 
@@ -5321,19 +5401,19 @@ new CryptKeyset(path [, access_mode [, password]])
 
 ### Methods
 
-#### `add_private_key(label, signing_key)`
+#### `add_private_key(string label, object signing_key)`
 
 Returns `void`. Since v3.22.
 
 Store a signing key under a new label using the keyset password.
 
-#### `get_private_key(label)`
+#### `get_private_key(string label)`
 
 Returns `object`. Since v3.22.
 
 Read the signing key under this label.
 
-#### `delete_key(label)`
+#### `delete_key(string label)`
 
 Returns `void`. Since v3.16.
 
@@ -5349,37 +5429,37 @@ Close the keyset and release its writer lock.
 
 ### Methods
 
-#### `generate_signing_key(algorithm [,rsa_bits])`
+#### `generate_signing_key(string algorithm [,number rsa_bits])`
 
 Returns `object`. Since v3.22.
 
 Generate an in-memory signing key. create_csr(dns_names [, organization [, pem]]) returns a signed DER or PEM request.
 
-#### `import_signing_key(pem [,password])`
+#### `import_signing_key(string pem [,string password])`
 
 Returns `object`. Since v3.22.
 
 Import a PEM private key into memory.
 
-#### `read_identity(path, label, password [,previous_path] [,previous_label])`
+#### `read_identity(string path, string label, string password [,string previous_path] [,string previous_label])`
 
 Returns `object`. Since v3.22.
 
 Read a signing key, optionally migrating a previous keyset. Use null for the only private key in a file. A certified key includes certificate_chain (PEM), certificate_der (leaf) and valid_from/valid_to (Unix time).
 
-#### `write_identity(path, label, password, signing_key [,server_certificates] [,group_readable] [,create_only])`
+#### `write_identity(string path, string label, string password, object signing_key [,string server_certificates] [,bool group_readable] [,bool create_only])`
 
 Returns `void`. Since v3.22.
 
 Atomically write a private key and optional TLS server certificate chain under the requested label.
 
-#### `recover_identity(path, label, password, signing_key, server_certificates [,group_readable])`
+#### `recover_identity(string path, string label, string password, object signing_key, string server_certificates [,bool group_readable])`
 
 Returns `void`. Since v3.22.
 
 Validate a complete TLS identity, save the existing file as path.before-recovery and atomically replace the entire keyset. An existing backup blocks recovery.
 
-#### `open_signing_key(path, label, password [,create_algorithm] [,import_from])`
+#### `open_signing_key(string path, string label, string password [,string create_algorithm] [,string import_from])`
 
 Returns `object`. Since v3.22.
 
@@ -5431,13 +5511,13 @@ Returns `void`. Since v3.16.
 
 Remove trust and release the chain.
 
-#### `export_cert([format])`
+#### `export_cert([number format])`
 
 Returns `string`. Since v3.16.
 
 Export the selected certificate or the whole chain.
 
-#### `get_attribute(attribute)`
+#### `get_attribute(number attribute)`
 
 Returns `boolean`. Since v3.16.
 
@@ -5538,7 +5618,8 @@ Prompt for a string input.\
 `maxlen` is an optional maximum input string length (default is 40 characters).\
 `k_mode` is an optional combination of `K_` mode flags from either `sbbsdefs.js` or `uifcdefs.js`.
 
-Return the new/edited string or `undefined` if editing was aborted (e.g. via ESC key press).
+Return the new/edited string or `undefined` if editing was aborted (e.g. via ESC key press).\
+Optional arguments are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored.
 
 #### `list([number mode] string title, array options [,uifc.list.CTX ctx])`
 
@@ -5552,7 +5633,8 @@ The context object has the following properties (*numbers*):\
 `cur, bar, left, top, width`
 
 Return `-1` if list is aborted (e.g. via ESC key press), `false` upon error (e.g. no option array provided), or the 0-based numeric index of the option selected by the user.\
-Other negative values may be returned in advanced modes/use-cases (e.g. copy/paste), see `MSK_` and related `WIN_` constants/comments in `uifcdefs.js` for details.
+Other negative values may be returned in advanced modes/use-cases (e.g. copy/paste), see `MSK_` and related `WIN_` constants/comments in `uifcdefs.js` for details.\
+*mode* is recognized by its type (a number), so it may be left out.
 
 #### `showhelp()`
 
@@ -5592,7 +5674,8 @@ Display the bottom line using the `WIN_*` mode flags
 Returns `string`. Since v3.18c.
 
 String input/exit box at a specified positionThe context object can be created using `new uifc.showbuf.CTX` and if the same object is passed, allows `WIN_SAV` to work correctly.\
-The context object has the following properties: *number* `lastkey`
+The context object has the following properties: *number* `lastkey`\
+Optional arguments are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored.
 
 ## http_request
 
@@ -5669,23 +5752,24 @@ Functions and properties that the web server adds to the global object of a serv
 
 ### Methods
 
-#### `write(value [,value])`
+#### `write(any value [,any value])`
 
 Returns `string`. Since v3.10j.
 
 Send one or more values (typically strings) to the response body, returns the last value as a string
 
-#### `writeln(value [,value])`
+#### `writeln(any value [,any value])`
 
 Returns `string`. Since v3.10j. Also `print()`.
 
 Send one or more values (typically strings) to the response body, each followed by a line terminator (CRLF), returns the last value as a string (AKA print)
 
-#### `log([number level=LOG_INFO] value [,value])`
+#### `log([number level=LOG_INFO] any value [,any value])`
 
 Returns `string`. Since v3.12b.
 
-Add a line of text to the web server log, returns the text that was logged
+Add a line of text to the web server log, returns the text that was logged\
+A number given first, with other arguments after it, is the *level*; otherwise all arguments are *values*.
 
 #### `login(string username, string password [,bool inc_logons=false])`
 
@@ -5697,7 +5781,8 @@ Log in as a different user (replaces the `user` object), returns `true` on succe
 
 Returns `void`. Since v3.14.
 
-Add a `Set-Cookie` header to the response (*expires* is a `time_t`; 0 or omitted for a session cookie)
+Add a `Set-Cookie` header to the response (*expires* is a `time_t`; 0 or omitted for a session cookie)\
+Pass `''` for *domain* or *path* to leave it out and still give a later argument.
 
 ## global (mail server)
 
@@ -5722,11 +5807,12 @@ Functions and properties that the mail server adds to the global object of a Jav
 
 ### Methods
 
-#### `log([number level=LOG_INFO] value [,value])`
+#### `log([number level=LOG_INFO] any value [,any value])`
 
 Returns `string`. Since v3.11c. Also `write()`, `writeln()`, `print()`.
 
-Add a line of text to the mail server log for each value, returns the last value (also available as `write`, `writeln` and `print`)
+Add a line of text to the mail server log for each value, returns the last value (also available as `write`, `writeln` and `print`)\
+A number given first is the *level*, even when it is the only argument.
 
 #### `alert(string text)`
 
@@ -5761,23 +5847,24 @@ Returns `string`. Since v3.10m.
 
 Read a line of text from the client's socket (same as `client.socket.readln()`)
 
-#### `write(value)`
+#### `write(any value)`
 
 Returns `number`. Since v3.10j.
 
 Send a value (typically a string) to the client's socket (same as `client.socket.write()`), returns the number of bytes sent
 
-#### `writeln([value])`
+#### `writeln([any value])`
 
 Returns `boolean`. Since v3.10j.
 
 Send a line of text to the client's socket, followed by a line terminator (same as `client.socket.writeln()`)
 
-#### `log([number level=LOG_INFO] value [,value])`
+#### `log([number level=LOG_INFO] any value [,any value])`
 
 Returns `string`. Since v3.10f.
 
-Add a line of text to the services log, returns the text that was logged
+Add a line of text to the services log, returns the text that was logged\
+A number given first, with other arguments after it, is the *level*; otherwise all arguments are *values*.
 
 #### `login(string username_or_number [,string password] [,bool inc_logons=false])`
 
