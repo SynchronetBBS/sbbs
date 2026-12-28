@@ -1048,10 +1048,7 @@ sbbs_t::newline_pause sbbs_t::pause_before_newline() {
 	uint32_t end_attr = term->curatr;
 	uint     requested_attr = curatr;
 	attr(LIGHTGRAY); // Don't let a background color bleed across the erased row
-	unsigned lastcrcol = term->lastcrcol;
-	term->carriage_return(); // not clearline(), which returns to the column on PETSCII
-	term->cleartoeol();
-	term->lastcrcol = lastcrcol;
+	term->clearline();
 	unsigned row = term->row;
 	check_pause();
 	if (sys_status & SS_ABORT) {

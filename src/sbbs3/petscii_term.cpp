@@ -223,14 +223,19 @@ char* PETSCII_Terminal::attrstr(unsigned atr, unsigned curatr, char* str, size_t
 
 bool PETSCII_Terminal::gotoxy(unsigned x, unsigned y)
 {
-	sbbs->term_out(PETSCII_HOME);
+	if (x == 0)
+		x = 1;
+	if (y == 0)
+		y = 1;
 	if (y > rows)
 		y = rows;
 	if (x > cols)
 		x = cols;
-	while (row < (y - 1) && sbbs->online)
+	sbbs->term_out(PETSCII_HOME);
+	// Counted, since row and column don't change while output is off (CON_ECHO_OFF)
+	for (unsigned i = 1; i < y && sbbs->online; i++)
 		sbbs->term_out(PETSCII_DOWN);
-	while (column < (x - 1) && sbbs->online)
+	for (unsigned i = 1; i < x && sbbs->online; i++)
 		sbbs->term_out(PETSCII_RIGHT);
 	lncntr = 0;
 	return true;
@@ -254,6 +259,8 @@ bool PETSCII_Terminal::restore_cursor_pos() {
 void PETSCII_Terminal::carriage_return()
 {
 	lastcrcol = column;
+	if (sbbs->console & CON_CR_CLREOL)
+		cleartoeol();
 	cursor_left(column);
 }
 
@@ -284,6 +291,8 @@ void PETSCII_Terminal::newline(unsigned count, bool no_bg_attr)
 		if (np == sbbs_t::NEWLINE_ABORTED)
 			break;
 		sbbs->term_out('\r');
+		if (sbbs->line_delay)
+			SLEEP(sbbs->line_delay);
 		if (np == sbbs_t::NEWLINE_PAUSE_AFTER) {
 			lncntr = rows - 1;
 			sbbs->check_pause();
@@ -305,7 +314,7 @@ void PETSCII_Terminal::cleartoeos()
 	int y = row + 1;
 
 	cleartoeol();
-	while (row < rows - 1 && sbbs->online) {
+	for (unsigned i = row + 1; i < rows && sbbs->online; i++) {
 		cursor_down();
 		clearline();
 	}
@@ -319,18 +328,8 @@ void PETSCII_Terminal::cleartoeol()
 	s = column;
 	while (++s < cols && sbbs->online)
 		sbbs->term_out(" ");
-	while (column > c)
+	while (column > c && sbbs->online)
 		cursor_left();
-}
-
-void PETSCII_Terminal::clearline()
-{
-	int      c = column;
-	unsigned saved_lastcrcol = lastcrcol;
-	carriage_return();
-	cleartoeol();
-	cursor_right(c);
-	lastcrcol = saved_lastcrcol;
 }
 
 void PETSCII_Terminal::cursor_home()
@@ -428,6 +427,8 @@ bool PETSCII_Terminal::parse_output(char ch)
 		case '\x8D': // Shift-return
 		case 13: // Translated as Carriage Return
 			lastcrcol = column;
+			if (sbbs->console & CON_CR_CLREOL)
+				cleartoeol();
 			inc_row();
 			set_column();
 			if (curatr & 0xf0)

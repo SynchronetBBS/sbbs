@@ -33,7 +33,6 @@ public:
 	virtual void clearscreen();
 	virtual void cleartoeos();
 	virtual void cleartoeol();
-	virtual void clearline();
 	virtual void cursor_home();
 	virtual void cursor_up(unsigned count = 1);
 	virtual void cursor_down(unsigned count = 1);
