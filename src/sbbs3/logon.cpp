@@ -22,6 +22,7 @@
 #include "sbbs.h"
 #include "cmdshell.h"
 #include "filedat.h"
+#include "petdefs.h"
 
 extern "C" void client_on(SOCKET sock, client_t* client, BOOL update);
 
@@ -165,6 +166,15 @@ bool sbbs_t::logon_process()
 				break;
 			}
 		}
+	}
+
+	// Nothing was detected (e.g. a C64 using raw TCP), so use the PETSCII setting
+	// saved from the user's last logon (issue #1589)
+	if ((useron.misc & PETSCII) && autoterm == NO_EXASCII) {
+		lprintf(LOG_INFO, "terminal type not detected, using the user's saved type: PETSCII");
+		autoterm = PETSCII;
+		update_terminal(this);
+		term_out(PETSCII_UPPERLOWER);
 	}
 
 	const int manual_term = ANSI | RIP | PETSCII | UTF8; // Note: don't turn off NO_EXASCII flag (issue #923)
