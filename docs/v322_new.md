@@ -689,6 +689,12 @@
 - Fix: a Telnet command sent to a client while other output was being sent
   could garble both (most likely in a file transfer), or stop the caller's
   input from being read while the client wasn't accepting output (issue #1536)
+- A user name sent by a Telnet client (the `USER` variable of the
+  NEW-ENVIRON option, e.g. PuTTY's "Auto-login username" or `telnet -l name`)
+  is now entered at the login prompt for the caller, who still has to enter
+  the password; a name with no account here is ignored (issue #1573)
+- Fix: a Telnet sub-negotiation too long to be stored was taken in part as
+  the caller's typing (issue #1573)
 - Fix: some log messages (gateway, reduced time, leech detection, external
   program hang-up) included the node number twice (issue #1575)
 - An idle Telnet/RLogin gateway checks the node file once a second instead

@@ -44,7 +44,6 @@
 	#include <sys/un.h>
 #endif
 
-//#define SBBS_TELNET_ENVIRON_SUPPORT 1
 //---------------------------------------------------------------------------
 
 #define TELNET_SERVER "Synchronet Terminal Server"
@@ -1484,6 +1483,38 @@ static std::string telnet_status_desc(const uchar* p, const uchar* end)
 	return desc;
 }
 
+// The value of variable 'name' in a NEW-ENVIRON list (RFC 1572), or blank if it's not there
+static std::string telnet_environ_value(const uchar* p, const uchar* end, const char* name)
+{
+	std::string var;
+	std::string value;
+	bool        in_value = false;
+
+	while (p < end) {
+		uchar ch = *p++;
+		if (ch == TELNET_ENVIRON_VAR || ch == TELNET_ENVIRON_USERVAR) {
+			if (in_value && var == name)
+				break;
+			var.clear();
+			value.clear();
+			in_value = false;
+			continue;
+		}
+		if (ch == TELNET_ENVIRON_VALUE) {
+			in_value = true;
+			continue;
+		}
+		if ((ch == TELNET_ENVIRON_ESC || ch == TELNET_IAC) && p < end)
+			ch = *p++;  // the character as is
+		(in_value ? value : var) += (char)ch;
+	}
+	return var == name ? value : "";
+}
+
+// How much of a sub-negotiation too long to store is discarded. One with no end is probably
+// an unescaped 0xFF in the client's data, and the input after it is wanted.
+#define TELNET_CMD_DISCARD_MAX 4096
+
 static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
                               BYTE* outbuf, int& outlen)
 {
@@ -1548,10 +1579,17 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 
 			if (sbbs->telnet_cmdlen < sizeof(sbbs->telnet_cmd))
 				sbbs->telnet_cmd[sbbs->telnet_cmdlen++] = inbuf[i];
-			else {
-				lprintf(LOG_WARNING, "Node %d telnet command (%d, %d) buffer limit reached (%u bytes)"
-				        , sbbs->cfg.node_num, sbbs->telnet_cmd[1], sbbs->telnet_cmd[2], sbbs->telnet_cmdlen);
-				sbbs->telnet_cmdlen = 0;
+			else {  // too long a sub-negotiation: discard it, through its end (IAC SE)
+				if (sbbs->telnet_cmd_overflow == 0)
+					lprintf(LOG_WARNING, "Node %d telnet command (%d, %d) buffer limit reached (%u bytes)"
+					        , sbbs->cfg.node_num, sbbs->telnet_cmd[1], sbbs->telnet_cmd[2], sbbs->telnet_cmdlen);
+				if (++sbbs->telnet_cmd_overflow > TELNET_CMD_DISCARD_MAX) {
+					sbbs->telnet_cmd_overflow = 0;
+					sbbs->telnet_cmdlen = 0;
+				} else {
+					sbbs->telnet_cmd[sbbs->telnet_cmdlen - 2] = sbbs->telnet_cmd[sbbs->telnet_cmdlen - 1];
+					sbbs->telnet_cmd[sbbs->telnet_cmdlen - 1] = inbuf[i];
+				}
 			}
 
 			uchar command   = sbbs->telnet_cmd[1];
@@ -1574,7 +1612,9 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 						        , sbbs->telnet_cmdlen);
 
 					/* sub-option terminated */
-					if (option == TELNET_TERM_TYPE
+					if (sbbs->telnet_cmd_overflow)
+						sbbs->telnet_cmd_overflow = 0;
+					else if (option == TELNET_TERM_TYPE
 					    && sbbs->telnet_cmd[3] == TELNET_TERM_IS) {
 						safe_snprintf(sbbs->telnet_terminal, sizeof(sbbs->telnet_terminal), "%.*s"
 						              , (int)sbbs->telnet_cmdlen - 6, sbbs->telnet_cmd + 4);
@@ -1592,44 +1632,22 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 						        , sbbs->telnet_mode & TELNET_MODE_GATE ? "passed-through" : "received"
 						        , speed);
 						sbbs->telnet_speed = atoi(speed);
-#ifdef SBBS_TELNET_ENVIRON_SUPPORT
-					} else if (option == TELNET_NEW_ENVIRON
+					} else if (option == TELNET_NEW_ENVIRON && sbbs->telnet_cmdlen >= 6
 					           && sbbs->telnet_cmd[3] == TELNET_ENVIRON_IS) {
-						BYTE* p;
-						BYTE* end = sbbs->telnet_cmd + (sbbs->telnet_cmdlen - 2);
-						for (p = sbbs->telnet_cmd + 4; p < end; ) {
-							if (*p == TELNET_ENVIRON_VAR || *p == TELNET_ENVIRON_USERVAR) {
-								BYTE  type = *p++;
-								char* name = (char*)p;
-								/* RFC 1572: The characters following a "type" up to the next "type" or VALUE specify the variable name. */
-								while (p < end) {
-									if (*p == TELNET_ENVIRON_VAR || *p == TELNET_ENVIRON_USERVAR || *p == TELNET_ENVIRON_VALUE)
-										break;
-									p++;
-								}
-								if (p < end) {
-									char* value = (char*)p + 1;
-									*(p++) = 0;
-									while (p < end) {
-										if (*p == TELNET_ENVIRON_VAR || *p == TELNET_ENVIRON_USERVAR || *p == TELNET_ENVIRON_VALUE)
-											break;
-										p++;
-									}
-									*p = 0;
-									lprintf(LOG_DEBUG, "Node %d telnet %s %s environment variable '%s' = '%s'"
-									        , sbbs->cfg.node_num
-									        , sbbs->telnet_mode & TELNET_MODE_GATE ? "passed-through" : "received"
-									        , type == TELNET_ENVIRON_VAR ? "well-known" : "user-defined"
-									        , name
-									        , value);
-									if (strcmp(name, "USER") == 0) {
-										SAFECOPY(sbbs->rlogin_name, value);
-									}
-								}
-							} else
-								p++;
+						std::string user = telnet_environ_value(sbbs->telnet_cmd + 4
+						                                        , sbbs->telnet_cmd + sbbs->telnet_cmdlen - 2, "USER");
+						char        esc[sizeof(sbbs->telnet_cmd) * 4 + 1];
+						lprintf(LOG_DEBUG, "Node %d %s telnet user name: '%s'"
+						        , sbbs->cfg.node_num
+						        , sbbs->telnet_mode & TELNET_MODE_GATE ? "passed-through" : "received"
+						        , c_escape_str(user.c_str(), esc, sizeof esc, /* ctrl_only: */ true));
+						if (!(sbbs->telnet_mode & TELNET_MODE_GATE)) {
+							// Not one that couldn't have been typed at the login prompt
+							if (user.size() >= sizeof(sbbs->telnet_user) || str_has_ctrl(user.c_str()))
+								user.clear();
+							std::lock_guard<std::mutex> lock(sbbs->telnet_opt_mutex);
+							SAFECOPY(sbbs->telnet_user, user.c_str());
 						}
-#endif
 					} else if (option == TELNET_SEND_LOCATION) {
 						safe_snprintf(sbbs->telnet_location
 						              , sizeof(sbbs->telnet_location)
@@ -1742,9 +1760,7 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 								case TELNET_SEND_LOCATION:
 								case TELNET_TERM_LOCATION_NUMBER:
 								case TELNET_STATUS:
-#ifdef SBBS_TELNET_ENVIRON_SUPPORT
 								case TELNET_NEW_ENVIRON:
-#endif
 									sbbs->telnet_remote_option[option] = command;
 									sbbs->send_telnet_cmd(telnet_opt_ack(command), option);
 									break;
@@ -1785,17 +1801,16 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 							sbbs->queue_telnet_cmd({(char)TELNET_IAC, (char)TELNET_SB, (char)TELNET_TERM_SPEED
 							                        , (char)TELNET_TERM_SEND, (char)TELNET_IAC, (char)TELNET_SE});
 						}
-#ifdef SBBS_TELNET_ENVIRON_SUPPORT
 						else if (command == TELNET_WILL && option == TELNET_NEW_ENVIRON) {
 							if (startup->options & BBS_OPT_DEBUG_TELNET)
-								lprintf(LOG_DEBUG, "Node %d requesting USER environment variable value"
+								lprintf(LOG_DEBUG, "Node %d requesting telnet environment variables"
 								        , sbbs->cfg.node_num);
 
+							// All the well-known variables: Windows' telnet.exe crashes if USER is requested by name
 							sbbs->queue_telnet_cmd({(char)TELNET_IAC, (char)TELNET_SB, (char)TELNET_NEW_ENVIRON
-							                        , (char)TELNET_ENVIRON_SEND //,TELNET_ENVIRON_VAR
+							                        , (char)TELNET_ENVIRON_SEND, (char)TELNET_ENVIRON_VAR
 							                        , (char)TELNET_IAC, (char)TELNET_SE});
 						}
-#endif
 					}
 				}
 				sbbs->telnet_cmdlen = 0;

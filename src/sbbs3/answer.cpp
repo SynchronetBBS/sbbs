@@ -658,6 +658,24 @@ bool sbbs_t::answer()
 				node_connection = NODE_CONNECTION_RAW;
 			}
 			pthread_mutex_unlock(&input_thread_mutex);
+
+			if (!useron.number && !(sys_status & SS_RLOGIN)) {
+				char name[sizeof telnet_user];
+				{
+					std::lock_guard<std::mutex> lock(telnet_opt_mutex);
+					SAFECOPY(name, telnet_user);
+				}
+				if (name[0]) {
+					// Some clients send the user's name on their own computer: that's not a failed login
+					// attempt here. Always prompting for a password is to not reveal which names exist.
+					const char* id = (*name == '*' || *name == '!') ? name + 1 : name;  // see parse_login()
+					if ((cfg.sys_login & LOGIN_PWPROMPT) || find_login_id(&cfg, id) > 0) {
+						lprintf(LOG_INFO, "Telnet user name: '%s'", name);
+						SAFECOPY(rlogin_name, name);    // for the login module
+					} else
+						lprintf(LOG_INFO, "Telnet user name ignored (unknown user): '%s'", name);
+				}
+			}
 		}
 		lprintf(LOG_INFO, "terminal type: %ux%u %s %s", term->cols, term->rows, term_charset(autoterm), terminal);
 		SAFECOPY(client_ipaddr, cid);   /* Over-ride IP address with Caller-ID info */
@@ -667,7 +685,9 @@ bool sbbs_t::answer()
 	update_nodeterm();
 
 	if (!term_output_disabled) {
+		// (an unknown name from a Telnet client is left to the login prompt)
 		if (!useron.number
+		    && (sys_status & (SS_RLOGIN | SS_SSH))
 		    && rlogin_name[0] != 0
 		    && !(cfg.sys_misc & SM_CLOSED)
 		    && find_login_id(&cfg, rlogin_name) == 0

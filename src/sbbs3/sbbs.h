@@ -195,7 +195,7 @@ public:
 	};
 	telnet_request telnet_local_pending[0x100];
 	telnet_request telnet_remote_pending[0x100];
-	std::mutex telnet_opt_mutex;	// for the options and their pending requests
+	std::mutex telnet_opt_mutex;	// for the options, their pending requests, and telnet_user
 	bool	telnet_opt_answered(uchar cmd, uchar opt);
 	/* Telnet commands for output_thread() to send, between other output */
 	std::string telnet_cmd_queue;
@@ -207,12 +207,14 @@ public:
 
 	uchar	telnet_cmd[256]{};
 	uint	telnet_cmdlen = 0;
+	uint	telnet_cmd_overflow = 0;	/* Bytes discarded of a sub-negotiation too long for telnet_cmd */
 	uint	telnet_cmds_received = 0;
 	std::atomic<uint> telnet_mode{0};
 	/* 	input_thread() writes to these variables: */
 	uchar	telnet_last_rxch = 0;
 	char	telnet_location[128]{};
 	char	telnet_terminal[TELNET_TERM_MAXLEN+1]{};
+	char	telnet_user[LEN_ALIAS+1]{};	/* User name sent by the client (USER environment variable) */
 	std::atomic<int> telnet_rows{0};
 	std::atomic<int> telnet_cols{0};
 	std::atomic<int> telnet_speed{0};
