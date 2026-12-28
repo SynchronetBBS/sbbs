@@ -2134,12 +2134,14 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 		return useron.zipcode;
 
 	if (!strcmp(sp, "HANGUP")) {
-		hangup();
+		if (!(console & CON_ECHO_OFF)) // not in hidden text, e.g. @IF:...@@HANGUP@@ENDIF@
+			hangup();
 		return nulstr;
 	}
 
 	if (strcmp(sp, "LOGOFF") == 0) {
-		logoff();
+		if (!(console & CON_ECHO_OFF)) // not in hidden text
+			logoff();
 		return nulstr;
 	}
 
