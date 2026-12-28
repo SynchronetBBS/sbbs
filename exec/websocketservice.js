@@ -837,7 +837,7 @@ function ShakeHandsVersion7() {
             } else if (FWebSocketHeader['SubProtocol'].indexOf('plain') >= 0) {
                 FWebSocketSubProtocol = 'plain';
             } else {
-                log(LOG_ERR, 'No supported SubProtocols found ("binary" and "plain" are only supported options');
+                log(LOG_NOTICE, 'Unsupported SubProtocol offered: "' + FWebSocketHeader['SubProtocol'] + '" (only "binary" and "plain" are supported)');
                 return false;
             }
 
