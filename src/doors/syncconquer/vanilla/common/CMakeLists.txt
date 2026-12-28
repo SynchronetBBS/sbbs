@@ -179,7 +179,7 @@ if(WIN32)
     if(WIN9X)
         target_compile_definitions(common PUBLIC _WIN32_WINNT=0x400)
     else()
-        target_compile_definitions(common PUBLIC UNICODE _UNICODE _WIN32_WINNT=0x501)
+        target_compile_definitions(common PUBLIC UNICODE _UNICODE _WIN32_WINNT=0x0501)
     endif()
 endif()
 

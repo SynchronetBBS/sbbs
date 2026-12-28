@@ -67,7 +67,9 @@
 #endif
 
 #if defined(_WIN32)
-        #define WIN32_LEAN_AND_MEAN     /* Don't bring in excess baggage */
+        #ifndef WIN32_LEAN_AND_MEAN
+                #define WIN32_LEAN_AND_MEAN     /* Don't bring in excess baggage */
+        #endif
         #include <windows.h>
 #elif defined(__OS2__)
         #define INCL_BASE       /* need this for DosSleep prototype */

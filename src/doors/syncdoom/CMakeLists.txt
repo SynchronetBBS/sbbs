@@ -103,6 +103,11 @@ if(MSVC)
         _CRT_NONSTDC_NO_DEPRECATE        # getpid/getcwd/chdir/strdup POSIX names
         _WINSOCK_DEPRECATED_NO_WARNINGS) # inet_addr/gethostbyname et al.
     target_link_libraries(syncdoom winmm)   # timeGetTime() (also pulled in via xpdev)
+    # The vendored engine is frozen, so a warning there is not actionable: only
+    # our own sources keep MSVC's default /W3.
+    set(VENDORED_SOURCES ${SOURCES})
+    list(REMOVE_ITEM VENDORED_SOURCES syncdoom.c i_termsound.c i_termmusic.c mp_server.c)
+    set_source_files_properties(${VENDORED_SOURCES} PROPERTIES COMPILE_OPTIONS "/W0")
 else()
     target_compile_options(syncdoom PRIVATE -Wall -Os -ggdb3)
     include(CheckLinkerFlag OPTIONAL RESULT_VARIABLE _have_clf)

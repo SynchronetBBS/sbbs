@@ -1522,7 +1522,7 @@ void termgfx_audio_music_async_submit(termgfx_audio_t *m, const char *name,
 
 	pthread_mutex_lock(&m->mus_lock);
 	if (!m->mus_thr_up) {
-		if (_beginthread(mus_worker, 0, m) != -1UL)   // detached; 0 = default (>=256K) stack
+		if (_beginthread(mus_worker, 0, m) != (uintptr_t)-1)   // detached; 0 = default (>=256K) stack
 			m->mus_thr_up = 1;
 		else {
 			pthread_mutex_unlock(&m->mus_lock);

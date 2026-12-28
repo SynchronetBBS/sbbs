@@ -28,14 +28,15 @@ target_include_directories(syncdrive BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/
 target_include_directories(syncdrive PRIVATE ${TDPORT} ${CMAKE_CURRENT_SOURCE_DIR}/door)
 set_target_properties(syncdrive PROPERTIES LINKER_LANGUAGE CXX)
 
-# The vendored engine compiles warning-free-by-fiat (-w / /w): it is frozen, so
+# The vendored engine compiles warning-free-by-fiat (-w / /W0): it is frozen, so
 # a warning there is not actionable.  GCC/Clang additionally need
 # -fno-strict-aliasing, because tdport reads multi-byte values through byte
 # pointers (see its mem.h); MSVC has no equivalent switch and needs none.
 # (Our own sources keep MSVC's default /W3, which is why only the vendored ones
-# are given a flag here; cl then reports a cosmetic D9025 for the override.)
+# are given a flag here: /W0, which CMake's Visual Studio generator puts in place
+# of /W3, not /w, which it adds after /W3 and cl then warns about with D9025.)
 if(MSVC)
-	set_source_files_properties(${TD_SOURCES} PROPERTIES COMPILE_OPTIONS "/w")
+	set_source_files_properties(${TD_SOURCES} PROPERTIES COMPILE_OPTIONS "/W0")
 else()
 	set_source_files_properties(${TD_SOURCES} PROPERTIES COMPILE_OPTIONS "-fno-strict-aliasing;-w")
 	target_compile_options(syncdrive PRIVATE -Wall -Wextra)

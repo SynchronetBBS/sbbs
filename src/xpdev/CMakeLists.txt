@@ -214,6 +214,9 @@ function(xpdev_configure_target target)
 	if(MSVC)
 		target_compile_options(${target} PUBLIC
 			$<$<COMPILE_LANGUAGE:C>:/experimental:c11atomics>)
+		# No C4996 for fopen() et al., POSIX names like open(), or older Winsock calls
+		target_compile_definitions(${target} PRIVATE
+			_CRT_SECURE_NO_WARNINGS _CRT_NONSTDC_NO_DEPRECATE _WINSOCK_DEPRECATED_NO_WARNINGS)
 	endif()
 
 	if(XPDEV_USE_XP_SEMAPHORES)

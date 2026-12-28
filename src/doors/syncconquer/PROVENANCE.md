@@ -181,6 +181,10 @@
    `soscodec.cpp` from one buffer (perfect) vs. the live ring stream
    (drifting) vs. ffmpeg (perfect); see task notes. Upstream candidate.
 
+9. `common/CMakeLists.txt`: define `_WIN32_WINNT` as `0x0501`, not `0x501`.
+   xpdev defines it as `0x0501` for the same targets, and the resource
+   compiler warns (RC4005) when the two spellings differ.
+
 Applied but NOT vendored-file patches (kept out of PROVENANCE's local-
 patch list on purpose -- they're this project's own CMakeLists.txt/build
 scaffolding, not edits to vendored files): `CMakeLists.txt` (top of

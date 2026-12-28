@@ -1,6 +1,12 @@
 # Standalone unit tests for syncdrive's pure door modules: no engine, no
-# termgfx library link (it drags in C++/libADLMIDI). -UNDEBUG because these
-# tests ARE their assert()s.
+# termgfx library link (it drags in C++/libADLMIDI). NDEBUG must not be defined
+# because these tests ARE their assert()s: MSVC warns (D9025) about -UNDEBUG
+# after /DNDEBUG, so there /DNDEBUG is removed instead.
+if(MSVC)
+	foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
+		string(REGEX REPLACE "[-/]DNDEBUG" "" CMAKE_C_FLAGS_${config} "${CMAKE_C_FLAGS_${config}}")
+	endforeach()
+endif()
 
 function(syncdrive_test name)
 	add_executable(${name} ${ARGN})
@@ -9,7 +15,7 @@ function(syncdrive_test name)
 		${CMAKE_CURRENT_SOURCE_DIR}/../../termgfx)
 	set_target_properties(${name} PROPERTIES C_STANDARD 11)
 	if(MSVC)
-		target_compile_options(${name} PRIVATE -UNDEBUG /W3)
+		target_compile_options(${name} PRIVATE /W3)
 		target_compile_definitions(${name} PRIVATE _CRT_SECURE_NO_WARNINGS)
 	else()
 		target_compile_options(${name} PRIVATE -UNDEBUG -Wall -Wextra)

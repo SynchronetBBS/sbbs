@@ -69,12 +69,12 @@ target_compile_definitions(syncmoo1 PRIVATE HAVE_CONFIG_H)
 set_target_properties(syncmoo1 PROPERTIES LINKER_LANGUAGE CXX C_STANDARD 11)
 
 if(MSVC)
-    # Absorb legacy-engine warnings; never patch upstream. /w is MSVC's -w.
+    # Absorb legacy-engine warnings; never patch upstream. /W0 is MSVC's -w.
     # /FI force-includes compat/msvc_compat.h into every TU of this target, to
     # neutralize the one GCC __attribute__ in the vendored engine (log.h) --
     # see that header for why this can't be a plain /D.
     target_compile_options(syncmoo1 PRIVATE
-        /w
+        /W0
         "/FI${CMAKE_CURRENT_SOURCE_DIR}/compat/msvc_compat.h")
     target_compile_definitions(syncmoo1 PRIVATE
         _CRT_SECURE_NO_WARNINGS          # fopen/strcpy/snprintf "use the _s variant"

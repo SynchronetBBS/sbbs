@@ -11,6 +11,20 @@
 # termgfx link" property while still testing the shared, real implementation
 # (not a copy of it).
 
+# These tests ARE their assert()s. A Release/RelWithDebInfo configure puts -DNDEBUG
+# in CMAKE_C_FLAGS_<CONFIG>, which compiles every assert() to nothing and makes
+# a test exit 0 no matter what it "checks" -- a green test that verifies
+# literally nothing. Undefine it for the tests in this directory; these options
+# land after the per-config flags, so the -U wins. MSVC warns (D9025) about that,
+# so there /DNDEBUG is removed instead.
+if(MSVC)
+    foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
+        string(REGEX REPLACE "[-/]DNDEBUG" "" CMAKE_C_FLAGS_${config} "${CMAKE_C_FLAGS_${config}}")
+    endforeach()
+else()
+    add_compile_options(-UNDEBUG)
+endif()
+
 add_executable(test_map
     ${CMAKE_CURRENT_SOURCE_DIR}/../syncmoo1_map.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../termgfx/sgrmouse.c
@@ -23,18 +37,11 @@ target_include_directories(test_map PRIVATE
 
 set_target_properties(test_map PROPERTIES C_STANDARD 11)
 
-# This test IS its assert()s. A Release/RelWithDebInfo configure puts -DNDEBUG
-# in CMAKE_C_FLAGS_<CONFIG>, which compiles every assert() to nothing and makes
-# the target exit 0 no matter what it "checks" -- a green test that verifies
-# literally nothing. Undefine it for this target only; target_compile_options
-# lands after the per-config flags, so the -U wins.
-target_compile_options(test_map PRIVATE -UNDEBUG)
-
 add_test(NAME test_map COMMAND test_map)
 
 # Pure unit tests for the audio module's content hash + helpers. Same rules as
 # test_map: dependency-free SOURCES (never the termgfx library, which drags in
-# C++/libADLMIDI), and -UNDEBUG so the assert()s actually run.
+# C++/libADLMIDI).
 add_executable(test_audio
     ${CMAKE_CURRENT_SOURCE_DIR}/../../../hash/fnv1a.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../syncmoo1_audio.c
@@ -46,7 +53,6 @@ target_include_directories(test_audio PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../../../hash)
 
 set_target_properties(test_audio PROPERTIES C_STANDARD 11)
-target_compile_options(test_audio PRIVATE -UNDEBUG)
 add_test(NAME test_audio COMMAND test_audio)
 
 # Pure unit tests for the sixel fit/encode geometry. termgfx's geometry.c is
@@ -62,7 +68,6 @@ target_include_directories(test_geom PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../../termgfx)
 
 set_target_properties(test_geom PROPERTIES C_STANDARD 11)
-target_compile_options(test_geom PRIVATE -UNDEBUG)
 add_test(NAME test_geom COMMAND test_geom)
 
 # Pure unit tests for the 1oom config pruner. No engine, no termgfx: the module
@@ -73,5 +78,4 @@ add_executable(test_cfgprune
 
 target_include_directories(test_cfgprune PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
 set_target_properties(test_cfgprune PROPERTIES C_STANDARD 11)
-target_compile_options(test_cfgprune PRIVATE -UNDEBUG)
 add_test(NAME test_cfgprune COMMAND test_cfgprune)

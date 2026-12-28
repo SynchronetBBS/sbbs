@@ -65,7 +65,7 @@ synchronet_gitinfo(syncduke)
 
 if(MSVC)
     # The vendored 2013/2019 Build engine is full of legacy constructs MSVC warns
-    # on (deprecated POSIX/CRT names, int<->pointer casts); /w silences them since
+    # on (deprecated POSIX/CRT names, int<->pointer casts); /W0 silences them since
     # we don't edit the vendored engine. The CRT/Winsock deprecation defines keep
     # our own shim sources quiet too.
     # /FIinttypes.h force-includes MSVC's real <inttypes.h> (which pulls <stdint.h>)
@@ -78,7 +78,7 @@ if(MSVC)
     # /Zi emits a .pdb for the optimized Release build so an external debugger (procdump
     # + cdb) can symbolize a crash dump for faults that bypass the in-process handlers
     # (__fastfail / stack overflow). Paired with /DEBUG below.
-    target_compile_options(syncduke PRIVATE /w /FIinttypes.h /Zi)
+    target_compile_options(syncduke PRIVATE /W0 /FIinttypes.h /Zi)
     target_compile_definitions(syncduke PRIVATE
         _MSC_STDINT_H_                   # neutralize the vendored msinttypes stdint.h
         _MSC_INTTYPES_H_                 # neutralize the vendored msinttypes inttypes.h
