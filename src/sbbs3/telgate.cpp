@@ -348,7 +348,7 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 	/* Text/NVT mode by default (for Ctrl-] menu support) */
 	bool remote_was_binary_tx = (telnet_remote_option[TELNET_BINARY_TX] == TELNET_WILL);
 	request_telnet_opt(TELNET_DONT, TELNET_BINARY_TX, 3000);
-	if (!(telnet_mode & TELNET_MODE_OFF) && (mode & TG_PASSTHRU))
+	if (telnet_active() && (mode & TG_PASSTHRU))
 		telnet_mode |= TELNET_MODE_GATE; // Pass-through telnet commands
 
 	if (send_strings != NULL) {
@@ -463,7 +463,7 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 				else if (mode & TG_NOLF) { // CRLF, or a Telnet client's CR NUL, is one Enter key
 					ssize_t len = 0;
 					for (ssize_t n = 0; n < rd; n++) {
-						if (last_rx_cr && (buf[n] == '\n' || (buf[n] == '\0' && !(telnet_mode & TELNET_MODE_OFF)))) {
+						if (last_rx_cr && (buf[n] == '\n' || (buf[n] == '\0' && telnet_active()))) {
 							last_rx_cr = false;
 							continue;
 						}

@@ -1846,7 +1846,7 @@ void sbbs_t::send_telnet_cmd(uchar cmd, uchar opt)
 {
 	bool queued;
 
-	if (telnet_mode & TELNET_MODE_OFF)
+	if (!telnet_active())
 		return;
 
 	if (cmd < TELNET_WILL) {
@@ -1903,7 +1903,7 @@ bool sbbs_t::telnet_opt_answered(uchar cmd, uchar opt)
 // With a waitforack (milliseconds), returns true only if the client agreed in time
 bool sbbs_t::request_telnet_opt(uchar cmd, uchar opt, unsigned waitforack)
 {
-	if (telnet_mode & TELNET_MODE_OFF)
+	if (!telnet_active())
 		return false;
 
 	uchar*          option;
@@ -2131,7 +2131,7 @@ void input_thread(void *arg)
 			wrbuf = inbuf;
 		else
 #endif
-		if (sbbs->telnet_mode & TELNET_MODE_OFF)
+		if (!sbbs->telnet_active())
 			wrbuf = inbuf;
 		else
 			wrbuf = telnet_interpret(sbbs, inbuf, rd, telbuf, wr);
@@ -2288,7 +2288,7 @@ void passthru_thread(void* arg)
 			BYTE telnet_buf[sizeof(inbuf) * 2];
 			BYTE*   bp = (BYTE*)inbuf;
 
-			if (!(sbbs->telnet_mode & TELNET_MODE_OFF))
+			if (sbbs->telnet_active())
 				rd = telnet_expand((BYTE*)inbuf, rd, telnet_buf, sizeof(telnet_buf), /* expand_cr */ false, &bp);
 
 			int wr = RingBufWrite(&sbbs->outbuf, bp, rd);
@@ -2491,7 +2491,7 @@ void output_thread(void* arg)
 		 * you could have small sends off the end.  this would
 		 * probably be even clumsier
 		 */
-		const bool telnet_client = !listener && !ssh_channel && !(sbbs->telnet_mode & TELNET_MODE_OFF);
+		const bool telnet_client = !listener && !ssh_channel && sbbs->telnet_active();
 		if (telnet_client && sbbs->telnet_cmd_queued && telnet_cmds.empty() && telnet.state == TelnetOutputParser::data) {
 			std::lock_guard<std::mutex> lock(sbbs->telnet_cmd_queue_mutex);
 			telnet_cmds.swap(sbbs->telnet_cmd_queue);

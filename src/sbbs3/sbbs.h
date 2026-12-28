@@ -324,6 +324,9 @@ public:
 	size_t	keybuf_level(void);
 
 	std::atomic<term_transport> transport{term_transport::telnet};	/* Set by set_transport() only */
+	std::atomic<bool> rlogin_auto_login{false};	/* An RLogin client that sent a user name (or hasn't yet been found not to) */
+	bool	telnet_active(void) { return transport == term_transport::telnet; }	/* Telnet commands and escaping are in use */
+	bool	auto_login(void) { return rlogin_auto_login || transport == term_transport::ssh; }	/* User name came with the connection */
 	std::atomic<bool> sftp_session{false};	/* Only SFTP is left of (or was requested for) an SSH session */
 	void	set_transport(term_transport);
 	void	set_sftp_session(bool sftp_logon);

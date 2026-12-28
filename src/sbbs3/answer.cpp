@@ -132,16 +132,19 @@ void sbbs_t::set_transport(term_transport new_transport)
 	SAFECOPY(connection, info.name);
 	node_connection = info.node_connection;
 
+	rlogin_auto_login = new_transport == term_transport::rlogin; // cleared by answer() if no user name is received
+
+	// The rest is for scripts (which can change sys_status): use the above instead
 	sys_status &= ~(SS_RLOGIN | SS_SSH);
 	if (new_transport == term_transport::rlogin)
-		sys_status |= SS_RLOGIN; // cleared by answer() if no user name is received
+		sys_status |= SS_RLOGIN;
 	else if (new_transport == term_transport::ssh)
 		sys_status |= SS_SSH;
 
 	if (new_transport == term_transport::telnet)
 		telnet_mode &= ~TELNET_MODE_OFF;
 	else
-		telnet_mode |= TELNET_MODE_OFF; // Only Telnet uses Telnet commands
+		telnet_mode |= TELNET_MODE_OFF;
 }
 
 /****************************************************************************/
@@ -193,7 +196,7 @@ bool sbbs_t::answer()
 		llprintf("@*", "Identity: %s", client_ident);
 	}
 
-	if (sys_status & SS_RLOGIN) {
+	if (transport == term_transport::rlogin) {
 		if (incom(1000) == 0) {
 			for (i = 0; i < (int)sizeof(str) - 1; i++) {
 				in = incom(1000);
@@ -310,11 +313,12 @@ bool sbbs_t::answer()
 		}
 		if (rlogin_name[0] == 0) {
 			lprintf(LOG_NOTICE, "!RLogin: No user name received");
+			rlogin_auto_login = false;
 			sys_status &= ~SS_RLOGIN;
 		}
 	}
 
-	if (online && !(telnet_mode & TELNET_MODE_OFF)) {
+	if (online && telnet_active()) {
 		/* Disable Telnet Terminal Echo */
 		request_telnet_opt(TELNET_WILL, TELNET_ECHO);
 		/* Will suppress Go Ahead */
@@ -331,7 +335,7 @@ bool sbbs_t::answer()
 		if (startup->options & BBS_OPT_DEBUG_TELNET)
 			request_telnet_opt(TELNET_DO, TELNET_STATUS);
 	}
-	if (sys_status & SS_SSH) {
+	if (transport == term_transport::ssh) {
 		if (!answer_ssh()) {
 			useron.number = 0;
 			stop_ssh();
@@ -384,7 +388,7 @@ bool sbbs_t::answer()
 	/* Detect terminal type */
 	if (!term_output_disabled) {
 		// Grab telnet terminal if negotiated already
-		if (!(telnet_mode & TELNET_MODE_OFF)) {
+		if (telnet_active()) {
 			// A PETSCII port ignores the terminal type, so waits for the
 			// window size instead (e.g. 80x24 with SyncTERM's status line)
 			bool petscii = (autoterm & PETSCII) != 0;
@@ -637,7 +641,7 @@ bool sbbs_t::answer()
 		}
 
 		/* AutoLogon via IP or Caller ID here */
-		if (!useron.number && !(sys_status & (SS_RLOGIN | SS_SSH))
+		if (!useron.number && !auto_login()
 		    && (startup->options & BBS_OPT_AUTO_LOGON) && client_ipaddr[0]) {
 			useron.number = finduserstr(0, USER_IPADDR, client_ipaddr);
 			if (useron.number) {
@@ -660,7 +664,7 @@ bool sbbs_t::answer()
 			return false;
 		}
 
-		if (!(telnet_mode & TELNET_MODE_OFF)) {
+		if (telnet_active()) {
 			/* Stop the input thread from writing to the telnet_* vars */
 			pthread_mutex_lock(&input_thread_mutex);
 
@@ -720,7 +724,7 @@ bool sbbs_t::answer()
 			}
 			pthread_mutex_unlock(&input_thread_mutex);
 
-			if (!useron.number && !(sys_status & SS_RLOGIN)) {
+			if (!useron.number) {
 				char name[sizeof telnet_user];
 				{
 					std::lock_guard<std::mutex> lock(telnet_opt_mutex);
@@ -748,7 +752,7 @@ bool sbbs_t::answer()
 	if (!term_output_disabled) {
 		// (an unknown name from a Telnet client is left to the login prompt)
 		if (!useron.number
-		    && (sys_status & (SS_RLOGIN | SS_SSH))
+		    && auto_login()
 		    && rlogin_name[0] != 0
 		    && !(cfg.sys_misc & SM_CLOSED)
 		    && find_login_id(&cfg, rlogin_name) == 0

@@ -878,7 +878,7 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 					bp = wwiv_expand(buf, rd, wwiv_buf, rd, useron.misc, wwiv_flag);
 					if (rd > sizeof(wwiv_buf))
 						lprintf(LOG_ERR, "WWIV_BUF OVERRUN");
-				} else if ((mode & EX_BIN) && !(telnet_mode & TELNET_MODE_OFF)) {
+				} else if ((mode & EX_BIN) && telnet_active()) {
 					rd = telnet_expand(buf, rd, telnet_buf, sizeof(telnet_buf), /* expand_cr: */ false, &bp);
 				} else {
 					bp = buf;
@@ -2145,7 +2145,7 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 			rd += i;
 
 			if (mode & EX_BIN) {
-				if (telnet_mode & TELNET_MODE_OFF) {
+				if (!telnet_active()) {
 					bp = buf;
 					output_len = rd;
 				}

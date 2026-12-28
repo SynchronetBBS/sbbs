@@ -647,7 +647,7 @@ size_t sbbs_t::term_out(int ich)
 	}
 	if (!send)
 		return 1;
-	if (ch == TELNET_IAC && !(telnet_mode & TELNET_MODE_OFF)) {
+	if (ch == TELNET_IAC && telnet_active()) {
 		if (outcom(TELNET_IAC))
 			return 0;
 	}
