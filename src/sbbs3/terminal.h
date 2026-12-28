@@ -148,6 +148,7 @@ public:
 	struct mouse_hotspot* pause_hotspot{nullptr};   // the [Hit a key] prompt's, while it is displayed
 	bool optimize_gotoxy{false};
 	bool suspend_lbuf{0};
+	bool insert_shown{false};           // the insert-mode indicator is on the screen
 	unsigned lbuf_seq_start{0};         // lbuflen when the current sequence began
 	bool     control_string_ended{false}; // a DCS/OSC/PM/APC/SOS just completed
 	link_list_t *mouse_hotspots{nullptr};
@@ -272,7 +273,7 @@ public:
 	    pulse_rgb{t->pulse_rgb}, pulse_entry{t->pulse_entry}, ext_colors_used{t->ext_colors_used}, row_colors{t->row_colors}, lncntr{t->lncntr}, latr{t->latr}, lbuf_col{t->lbuf_col}, lbuf_overwrite{t->lbuf_overwrite}, curatr{t->curatr},
 	    lbuflen{t->lbuflen}, cur_output_rate{t->cur_output_rate}, saved_output_rate{t->saved_output_rate},
 	    rate_suspended{t->rate_suspended}, mouse_mode{t->mouse_mode}, pause_hotspot{t->pause_hotspot},
-	    optimize_gotoxy{t->optimize_gotoxy}, suspend_lbuf{t->suspend_lbuf},
+	    optimize_gotoxy{t->optimize_gotoxy}, suspend_lbuf{t->suspend_lbuf}, insert_shown{t->insert_shown},
 	    mouse_hotspots{t->mouse_hotspots}, sbbs{t->sbbs}, flags_{get_flags(t->sbbs)},
 	    savedlines{t->savedlines} {
 		// Take ownership of lists so they're not destroyed
@@ -316,7 +317,7 @@ public:
 	    pulse_rgb{t->pulse_rgb}, pulse_entry{t->pulse_entry}, ext_colors_used{t->ext_colors_used}, row_colors{t->row_colors}, lncntr{t->lncntr}, latr{t->latr}, lbuf_col{t->lbuf_col}, lbuf_overwrite{t->lbuf_overwrite}, curatr{t->curatr},
 	    lbuflen{t->lbuflen}, cur_output_rate{t->cur_output_rate}, saved_output_rate{t->saved_output_rate},
 	    rate_suspended{t->rate_suspended}, mouse_mode{t->mouse_mode}, pause_hotspot{t->pause_hotspot},
-	    optimize_gotoxy{t->optimize_gotoxy}, suspend_lbuf{t->suspend_lbuf},
+	    optimize_gotoxy{t->optimize_gotoxy}, suspend_lbuf{t->suspend_lbuf}, insert_shown{t->insert_shown},
 	    mouse_hotspots{listPtrInit(0)}, sbbs{sbbsptr}, flags_{get_flags(t->sbbs)},
 	    savedlines{listPtrInit(0)} {}
 

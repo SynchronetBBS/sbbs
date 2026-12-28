@@ -63,6 +63,7 @@ void Terminal::clear_row_colors(uint16_t colors)
 	row_colors.assign(rows, colors);
 	ext_colors_used.reset();
 	marquees.clear();
+	insert_shown = false;
 }
 
 // A palette entry (16-255) that nothing on the screen is drawn in (preferring
@@ -110,6 +111,8 @@ void Terminal::erased(unsigned y, unsigned from, unsigned to)
 
 void Terminal::scroll_row_colors(unsigned count)
 {
+	if (count > 0)
+		insert_shown = false;   // it was on the top row
 	if (count >= row_colors.size()) {
 		row_colors.assign(rows, 0);
 		return;
@@ -581,17 +584,21 @@ uint32_t Terminal::flags(bool raw)
 }
 
 void Terminal::insert_indicator() {
+	bool insert = (sbbs->console & CON_INSERT) != 0;
+	if (!insert && !insert_shown)   // nothing to erase: leave what's there alone
+		return;
 	// Defeat line buffer
 	suspend_lbuf = true;
 	if (save_cursor_pos() && gotoxy(cols, 1)) {
 		const unsigned orig_atr{sbbs->curatr};
-		if (sbbs->console & CON_INSERT) {
+		if (insert) {
 			sbbs->attr(BLINK | BLACK | (LIGHTGRAY << 4));
 			sbbs->cp437_out('I');
 		} else {
 			sbbs->attr(LIGHTGRAY);
 			sbbs->cp437_out(' ');
 		}
+		insert_shown = insert;
 		restore_cursor_pos();
 		sbbs->attr(orig_atr);
 	}
