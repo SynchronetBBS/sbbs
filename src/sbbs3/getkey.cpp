@@ -1265,6 +1265,8 @@ bool sbbs_t::pause(bool set_abort, bool more)
 
 	if ((sys_status & SS_ABORT) || pause_inside)
 		return false;
+	if (console & CON_ECHO_OFF) // in hidden (e.g. level-gated) text: the prompt would be hidden too
+		return true;
 	pause_inside = true;
 	reset_pause();
 	if (online == ON_REMOTE)

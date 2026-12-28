@@ -1487,6 +1487,8 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 	}
 
 	if (strcmp(sp, "CONTINUE") == 0) {
+		if (console & CON_ECHO_OFF) // in hidden text: don't wait for a key that nothing asks for
+			return nulstr;
 		char ch = getkey(K_UPPER);
 		if (ch == no_key() || ch == quit_key())
 			sys_status |= SS_ABORT;
