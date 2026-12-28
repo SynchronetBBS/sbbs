@@ -203,8 +203,8 @@ uint sbbs_t::gettimeleft(bool handle_out_of_time)
 		else
 			timeleft = (uint)(event_time - now);
 		if (!(sys_status & SS_EVENT)) {
-			lprintf(LOG_NOTICE, "Node %d Time reduced (to %s) due to upcoming event (%s) on %s"
-			        , cfg.node_num, sectostr(timeleft, tmp), event_code, timestr(event_time));
+			lprintf(LOG_NOTICE, "Time reduced (to %s) due to upcoming event (%s) on %s"
+			        , sectostr(timeleft, tmp), event_code, timestr(event_time));
 			sys_status |= SS_EVENT;
 		}
 	}

@@ -124,7 +124,7 @@ void sbbs_t::nodesync(bool clearline)
 	if (sys_status & SS_USERON) {
 
 		if (thisnode.status == NODE_WFC) {
-			lprintf(LOG_ERR, "Node %d NODE STATUS FIXUP", cfg.node_num);
+			lprintf(LOG_ERR, "NODE STATUS FIXUP");
 			if (getnodedat(cfg.node_num, &thisnode, true)) {
 				thisnode.status = NODE_INUSE;
 				thisnode.useron = useron.number;

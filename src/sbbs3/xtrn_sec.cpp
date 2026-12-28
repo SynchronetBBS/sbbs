@@ -2207,8 +2207,8 @@ bool sbbs_t::exec_xtrn(uint xtrnnum, bool user_event)
 
 	SAFEPRINTF(str, "%shangup.now", cfg.node_dir);
 	if (fexistcase(str)) {
-		lprintf(LOG_NOTICE, "Node %d External program requested hangup (%s signaled)"
-		        , cfg.node_num, str);
+		lprintf(LOG_NOTICE, "External program requested hangup (%s signaled)"
+		        , str);
 		(void)removecase(str);
 		hangup();
 	}

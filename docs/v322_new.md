@@ -673,6 +673,8 @@
   was also sent to the remote host or, with `TG_LINEMODE`, acted on twice
   (issue #52); arrow and function keys now reach the remote host intact,
   and the Control Key Pass-through setting is honored
+- Fix: some log messages (gateway, reduced time, leech detection, external
+  program hang-up) included the node number twice (issue #1575)
 - An idle Telnet/RLogin gateway checks the node file once a second instead
   of hundreds of times a second (less load with `node.dab` on a network share)
 - New `NO_EVENT_LOG_FILE` option (SCFG: **Events Thread → Log File**) stops

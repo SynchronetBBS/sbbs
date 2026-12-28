@@ -99,8 +99,8 @@ void sbbs_t::notdownloaded(off_t size, time_t elapsed)
 	if (cfg.leech_pct && cur_cps                 /* leech detection */
 	    && elapsed >= cfg.leech_sec
 	    && elapsed >= (double)(size / cur_cps) * (double)cfg.leech_pct / 100.0) {
-		lprintf(LOG_ERR, "Node %d Possible use of leech protocol (leech=%u  downloads=%u)"
-		        , cfg.node_num, useron.leech + 1, useron.dls);
+		lprintf(LOG_ERR, "Possible use of leech protocol (leech=%u  downloads=%u)"
+		        , useron.leech + 1, useron.dls);
 		useron.leech = (uchar)adjustuserval(&cfg, &useron, USER_LEECH, 1);
 	}
 }

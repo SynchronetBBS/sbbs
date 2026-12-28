@@ -602,8 +602,8 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 					errormsg(WHERE, ERR_CREATE, str, 0);
 					return GetLastError();
 				}
-				lprintf(LOG_NOTICE, "Node %d VDD object (%s) already exists, using instance-specific names"
-				        , cfg.node_num, str);
+				lprintf(LOG_NOTICE, "VDD object (%s) already exists, using instance-specific names"
+				        , str);
 				XTRN_CLEANUP;
 				rdslot = INVALID_HANDLE_VALUE;
 				hungup_event = NULL;

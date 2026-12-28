@@ -3848,11 +3848,11 @@ void sbbs_t::spymsg(const char* msg)
 
 	if (cfg.node_num && spy_socket[cfg.node_num - 1] != INVALID_SOCKET)
 		if (sendsocket(spy_socket[cfg.node_num - 1], str, strlen(str)) < 1)
-			errprintf(LOG_ERR, WHERE, "Node %d ERROR %d writing to spy socket", cfg.node_num, SOCKET_ERRNO);
+			errprintf(LOG_ERR, WHERE, "ERROR %d writing to spy socket", SOCKET_ERRNO);
 #ifdef __unix__
 	if (cfg.node_num && uspy_socket[cfg.node_num - 1] != INVALID_SOCKET)
 		if (sendsocket(uspy_socket[cfg.node_num - 1], str, strlen(str)) < 1)
-			errprintf(LOG_ERR, WHERE, "Node %d ERROR %d writing to spy socket", cfg.node_num, SOCKET_ERRNO);
+			errprintf(LOG_ERR, WHERE, "ERROR %d writing to spy socket", SOCKET_ERRNO);
 #endif
 }
 

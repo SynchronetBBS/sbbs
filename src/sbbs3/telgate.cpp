@@ -44,7 +44,7 @@ struct TelnetProxy
 				sbbs->lprintf(LOG_DEBUG, "%s: %s", __FUNCTION__, telnet_cmd_desc(cmd));
 			snprintf(buf, sizeof buf, "%c%c", TELNET_IAC, cmd);
 			if (::sendsocket(sock, buf, 2) != 2)
-				lprintf(LOG_WARNING, "%s: Failed to send command: %s", __FUNCTION__, telnet_cmd_desc(cmd));
+				sbbs->lprintf(LOG_WARNING, "%s: Failed to send command: %s", __FUNCTION__, telnet_cmd_desc(cmd));
 		}
 		else {
 			if (sbbs->startup->options & BBS_OPT_DEBUG_TELNET)
@@ -136,7 +136,7 @@ struct TelnetProxy
 							                    TELNET_IAC, TELNET_SE);
 
 							if (::sendsocket(sock, buf, len) != len)
-								lprintf(LOG_WARNING, "%s: Failed to send TERM_TYPE command", __FUNCTION__);
+								sbbs->lprintf(LOG_WARNING, "%s: Failed to send TERM_TYPE command", __FUNCTION__);
 							request_opt(TELNET_WILL, TELNET_NEGOTIATE_WINDOW_SIZE);
 						}
 						cmdlen = 0;
@@ -182,7 +182,7 @@ struct TelnetProxy
 							if (sbbs->startup->options & BBS_OPT_DEBUG_TELNET)
 								sbbs->lprintf(LOG_DEBUG, "%s: Window Size is %u x %u", __FUNCTION__, sbbs->term->cols, sbbs->term->rows);
 							if (::sendsocket(sock, (char *)buf, 9) != 9)
-								lprintf(LOG_WARNING, "%s: Failed to send Window Size command", __FUNCTION__);
+								sbbs->lprintf(LOG_WARNING, "%s: Failed to send Window Size command", __FUNCTION__);
 						}
 					}
 					else { /* WILL/WONT (remote options) */
@@ -298,8 +298,7 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 		return false;
 	}
 
-	lprintf(LOG_INFO, "Node %d %s gate to %s port %u on socket %d"
-	        , cfg.node_num
+	lprintf(LOG_INFO, "%s gate to %s port %u on socket %d"
 	        , mode & TG_RLOGIN ? "RLogin" : "Telnet"
 	        , destaddr, port, remote_socket);
 
@@ -510,7 +509,7 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 				break;
 			}
 			if (!rd) {
-				lprintf(LOG_INFO, "Node %d Telnet gate disconnected", cfg.node_num);
+				lprintf(LOG_INFO, "Telnet gate disconnected");
 				break;
 			}
 		}
@@ -551,7 +550,7 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 
 	close_socket(remote_socket);
 
-	lprintf(LOG_INFO, "Node %d Telnet gate to %s finished", cfg.node_num, destaddr);
+	lprintf(LOG_INFO, "Telnet gate to %s finished", destaddr);
 	delete proxy;
 	return true;
 }
