@@ -103,6 +103,8 @@ enum output_rate {
 class Terminal {
 public:
 	unsigned row{0};                   /* Current row */
+	bool     row_known{true};          /* false: 'row' may be off, e.g. since an external program ran */
+	unsigned getxy_failures{0};        /* Consecutive cursor position requests not answered, for find_cursor() */
 	unsigned column{80};               /* Current column counter (for line counter) */
 	unsigned rows{24};                 /* Current number of Rows for User */
 	unsigned cols{0};                  /* Current number of Columns for User */
@@ -284,6 +286,8 @@ public:
 		hint_field_set = t->hint_field_set;
 		mnebars = std::move(t->mnebars);
 		marquees = std::move(t->marquees);
+		row_known = t->row_known;
+		getxy_failures = t->getxy_failures;
 		mnebar_x = t->mnebar_x;
 		mnebar_y = t->mnebar_y;
 		mnebar_sel = t->mnebar_sel;
@@ -763,6 +767,8 @@ public:
 	void dec_column(unsigned count = 1);
 	void set_row(unsigned val = 0);
 	void set_column(unsigned val = 0);
+	void move_to(unsigned x, unsigned y);
+	bool find_cursor();
 	void cond_newline();
 	void cond_blankline();
 	void cond_contline();

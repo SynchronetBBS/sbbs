@@ -1923,29 +1923,6 @@ uint sbbs_t::glint_neighbor(uint a)
 /* Steps each marquee whose step is due, leaving the cursor, attribute and	*/
 /* line counter as they were												*/
 /****************************************************************************/
-// Moves the cursor to 0-based column 'x' of row 'y'. PETSCII has no absolute
-// positioning: gotoxy() goes home, then down and right a byte per row and
-// column, so move from where the cursor is when that is shorter.
-static void marquee_move(Terminal* term, unsigned x, unsigned y)
-{
-	if (term->charset() == CHARSET_PETSCII) {
-		unsigned dy = (y > term->row) ? y - term->row : term->row - y;
-		unsigned dx = (x > term->column) ? x - term->column : term->column - x;
-		if (dy + dx <= 1 + y + x) {
-			if (y > term->row)
-				term->cursor_down(dy);
-			else if (y < term->row)
-				term->cursor_up(dy);
-			if (x > term->column)
-				term->cursor_right(dx);
-			else if (x < term->column)
-				term->cursor_left(dx);
-			return;
-		}
-	}
-	term->gotoxy(x + 1, y + 1);
-}
-
 // Draws the next frame of a twinkle, starting one (at a random star) when it is between twinkles
 void sbbs_t::sparkle_step(struct marquee& m)
 {
@@ -1970,7 +1947,7 @@ void sbbs_t::sparkle_step(struct marquee& m)
 		a = lit;
 		ch = star[m.offset - 1];
 	}
-	marquee_move(term, m.x + (unsigned)m.spark, m.y);
+	term->move_to(m.x + (unsigned)m.spark, m.y);
 	attr(a);
 	cp437_out(ch);
 	if (m.offset >= SPARKLE_FRAMES) {
@@ -2114,7 +2091,7 @@ void sbbs_t::marquee_step(void)
 				--last;
 		}
 		m.text = std::move(change.second);
-		marquee_move(term, m.x + (unsigned)first, m.y);
+		term->move_to(m.x + (unsigned)first, m.y);
 		attr(m.pad_attr);
 		for (size_t i = first; i <= last; ++i)
 			cp437_out(m.text[i]);
@@ -2141,7 +2118,7 @@ void sbbs_t::marquee_step(void)
 				last = m.width - 1 - first;
 				first = mirrored_first;
 			}
-			marquee_move(term, m.x + (unsigned)first, m.y);
+			term->move_to(m.x + (unsigned)first, m.y);
 			for (size_t cell = first; cell <= last; ++cell) {
 				size_t i = m.sparkle ? m.width - 1 - cell : cell; // the cell's place in the sweep
 				uint   a = m.attrs[cell];
@@ -2163,7 +2140,7 @@ void sbbs_t::marquee_step(void)
 			if (m.text.size() < m.width) {
 				// Redraw the text and the column it left
 				size_t first = m.back ? m.offset : m.offset - 1;
-				marquee_move(term, m.x + (unsigned)first, m.y);
+				term->move_to(m.x + (unsigned)first, m.y);
 				for (size_t i = first; i <= first + m.text.size(); ++i) {
 					if (i >= m.offset && i - m.offset < m.text.size()) {
 						attr(m.attrs[i - m.offset]);
@@ -2177,14 +2154,14 @@ void sbbs_t::marquee_step(void)
 			}
 		} else
 			m.offset = (m.offset + 1) % m.text.size();
-		marquee_move(term, m.x, m.y);
+		term->move_to(m.x, m.y);
 		for (unsigned i = 0; i < m.width; ++i) {
 			size_t n = (m.offset + i) % m.text.size();
 			attr(m.attrs[n]);
 			cp437_out(m.text[n]);
 		}
 	}
-	marquee_move(term, column, row);
+	term->move_to(column, row);
 	attr(atr);
 	term->lncntr = lncntr;
 	term->lastcrcol = lastcrcol;

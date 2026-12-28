@@ -59,6 +59,7 @@ private:
 
 	ANSI_Parser ansiParser{};
 	unsigned saved_row{0};
+	bool     saved_row_known{true};
 	unsigned saved_column{0};
 	bool music{false};
 };

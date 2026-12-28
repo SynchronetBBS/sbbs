@@ -560,6 +560,8 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 	}
 	console &= ~CON_RAW_IN;
 	telnet_mode &= ~TELNET_MODE_GATE;
+	term->marquees.clear();     // the remote system drew on the screen without the BBS knowing where
+	term->row_known = false;
 
 	/* Disable Telnet Terminal Echo */
 	request_telnet_opt(TELNET_WILL, TELNET_ECHO);
@@ -567,6 +569,7 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 		request_telnet_opt(TELNET_DO, TELNET_BINARY_TX);
 
 	close_socket(remote_socket);
+	term->find_cursor();
 
 	lprintf(LOG_INFO, "Telnet gate to %s finished", destaddr);
 	delete proxy;

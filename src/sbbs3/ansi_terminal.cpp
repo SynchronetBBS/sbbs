@@ -412,6 +412,10 @@ bool ANSI_Terminal::getxy(unsigned* x, unsigned* y)
 			else if (ch == 'R' && state == state_x)
 				break;
 			else {
+				// An ESC here may begin the response: only what's before it was typed
+				bool esc = (ch == ESC && rsp > 1);
+				if (esc)
+					--rsp;
 				str[rsp] = '\0';
 #ifdef _DEBUG
 				char dbg[128];
@@ -421,6 +425,10 @@ bool ANSI_Terminal::getxy(unsigned* x, unsigned* y)
 				sbbs->ungetkeys(str, /* insert */ false);
 				rsp = 0;
 				state = state_escape;
+				if (esc) {
+					str[rsp++] = ch;
+					state = state_open;
+				}
 				if (x != NULL)
 					*x = 0;
 				if (y != NULL)
@@ -442,7 +450,7 @@ bool ANSI_Terminal::gotoxy(unsigned x, unsigned y)
 		x = 1;
 	if (y == 0)
 		y = 1;
-	if (optimize_gotoxy) {
+	if (optimize_gotoxy && row_known) {
 		if (y == row + 1 && x == column + 1) {
 			return true;
 		}
@@ -952,10 +960,12 @@ void ANSI_Terminal::handle_control_sequence() {
 				}
 				case 's':	// Save Current Position (also set left/right margins)
 					saved_row = row;
+					saved_row_known = row_known;
 					saved_column = column;
 					break;
 				case 'u':	// Restore Cursor Position
 					set_row(saved_row);
+					row_known = saved_row_known;
 					set_column(saved_column);
 					break;
 				case 'z':	// Invoke Macro

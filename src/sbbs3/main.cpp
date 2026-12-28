@@ -4265,6 +4265,8 @@ void sbbs_t::reset_logon_vars(void)
 	question[0] = 0;
 	if (term) {
 		term->row = 0;
+		term->row_known = true;
+		term->getxy_failures = 0;
 		term->rows = startup->default_term_height;
 		term->cols = startup->default_term_width;
 		reset_pause();

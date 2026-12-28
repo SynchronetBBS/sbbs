@@ -368,6 +368,10 @@ void Terminal::set_row(unsigned val) {
 	if (val >= rows)
 		val = rows - 1;
 	row = val;
+	if (!row_known) {
+		marquees.clear();   // their rows were relative to the old one
+		row_known = true;
+	}
 	lncntr = 0;
 	if (!suspend_lbuf)
 		lbuflen = 0;
@@ -378,6 +382,62 @@ void Terminal::set_column(unsigned val) {
 	if (val >= cols)
 		val = cols - 1;
 	column = val;
+}
+
+// Asks the terminal where its cursor is, after something other than the BBS
+// (e.g. an external program) has moved it. Only a terminal that has answered
+// before is asked, and not again after it twice didn't: each wait is seconds.
+// Without an answer, 'row' stays unknown: see move_to().
+bool Terminal::find_cursor()
+{
+	unsigned x = 0;
+	unsigned y = 0;
+
+	if (sbbs->online != ON_REMOTE || !(sbbs->autoterm & ANSI) || !supports(ANSI) || getxy_failures >= 2
+	    || (sbbs->sys_status & SS_ABORT))   // getxy() would clear it
+		return false;
+	bool answered = getxy(&x, &y);
+	if (x < 1 || y < 1 || !sbbs->online || (sbbs->sys_status & SS_ABORT)) {
+		if (!answered)
+			++getxy_failures;
+		return false;
+	}
+	getxy_failures = 0;
+	unsigned saved_lncntr = lncntr;
+	set_row(y - 1);
+	set_column(x - 1);
+	lncntr = saved_lncntr;
+	if (y > rows)   // the terminal's screen is taller than the user's setting
+		row_known = false;
+	return true;
+}
+
+// Moves the cursor to 0-based column 'x' of row 'y'. When 'row' may be off, the
+// distance from it to 'y' is still right, so move up or down by that instead.
+void Terminal::move_to(unsigned x, unsigned y)
+{
+	const bool petscii = charset() == CHARSET_PETSCII;
+	unsigned   dy = (y > row) ? y - row : row - y;
+	unsigned   dx = (x > column) ? x - column : column - x;
+
+	// PETSCII has no absolute positioning: gotoxy() goes home, then down and right
+	// a byte per row and column, so move from where the cursor is when that is shorter.
+	if (row_known && !(petscii && dy + dx <= 1 + y + x)) {
+		gotoxy(x + 1, y + 1);
+		return;
+	}
+	if (y > row)
+		cursor_down(dy);
+	else if (y < row)
+		cursor_up(dy);
+	if (!petscii) { // the column may be off too (after a wide character)
+		cursor_left(cols);
+		cursor_right(x);
+	} else if (x > column)
+		cursor_right(dx);
+	else if (x < column)
+		cursor_left(dx);
+	lncntr = 0;     // as gotoxy() does
 }
 
 void Terminal::cond_newline() {

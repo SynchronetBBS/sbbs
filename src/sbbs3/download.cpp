@@ -202,6 +202,12 @@ int sbbs_t::protocol(prot_t* prot, enum XFER_TYPE type
 		fclose(stream);
 	}
 
+	if (!autohang) {
+		int top = keybuftop;
+		rioctl(IOFI);       // flush what's left of the protocol
+		term->find_cursor();
+		keybuftop = top;    // and any more of it received while waiting for the reply
+	}
 	term->newline();
 	if (autohang)
 		sys_status |= SS_PAUSEOFF;           /* Pause off after download */

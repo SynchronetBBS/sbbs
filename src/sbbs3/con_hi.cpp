@@ -151,6 +151,7 @@ bool sbbs_t::chksyspass(const char* sys_pw)
 // displayed), padded to the field's width; a command with no hint blanks the field
 bool sbbs_t::show_hint(const char* cmd, const hint_field* field)
 {
+	const bool on_screen = (field != nullptr); // a position on the screen, not where text was displayed
 	if (field == nullptr) {
 		if (!term->hint_field_set)
 			return false;
@@ -178,13 +179,16 @@ bool sbbs_t::show_hint(const char* cmd, const hint_field* field)
 	unsigned col = term->column;
 	unsigned row = term->row;
 	uint     atr = curatr;
-	term->gotoxy(field->x + 1, field->y + 1);
+	if (on_screen)
+		term->gotoxy(field->x + 1, field->y + 1);
+	else
+		term->move_to(field->x, field->y);
 	attr(field->attr);
 	bprintf("%*s", (int)left, "");
 	bputs(buf);
 	attr(field->attr);
 	bprintf("%*s", (int)(pad - left), "");
-	term->gotoxy(col + 1, row + 1);
+	term->move_to(col, row);
 	attr(atr);
 	return true;
 }

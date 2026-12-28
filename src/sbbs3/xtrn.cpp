@@ -357,6 +357,9 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 	XTRN_LOADABLE_MODULE(cmdline, startup_dir);
 	XTRN_LOADABLE_JS_MODULE(cmdline, mode, startup_dir);
 
+	if (!(mode & EX_OFFLINE))
+		term->row_known = false;    // until find_cursor()
+
 	attr(cfg.color[clr_external]);      /* setup default attributes */
 
 	native = native_executable(&cfg, cmdline, mode);
@@ -1013,6 +1016,9 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 		attr(LIGHTGRAY);    // Force to "normal"
 
 		rio_abortable = rio_abortable_save;   // Restore abortable state
+
+		if (!(mode & EX_BG) && !(sys_status & SS_FILEXFER)) // protocol() discards leftover input first
+			term->find_cursor();
 	}
 
 //	lprintf("%s returned %d",realcmdline, retval);
@@ -1260,6 +1266,9 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 
 	XTRN_LOADABLE_MODULE(cmdline, startup_dir);
 	XTRN_LOADABLE_JS_MODULE(cmdline, mode, startup_dir);
+
+	if (!(mode & EX_OFFLINE))
+		term->row_known = false;    // until find_cursor()
 
 	attr(cfg.color[clr_external]);  /* setup default attributes */
 
@@ -2249,6 +2258,9 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 		attr(LIGHTGRAY);    // Force to "normal"
 
 		rio_abortable = rio_abortable_save;   // Restore abortable state
+
+		if (!(mode & EX_BG) && !(sys_status & SS_FILEXFER)) // protocol() discards leftover input first
+			term->find_cursor();
 	}
 
 	if (!(mode & EX_NOLOG))

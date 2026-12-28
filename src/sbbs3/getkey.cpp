@@ -212,7 +212,7 @@ char sbbs_t::getkey_wait(int mode)
 	auto spin_goto = [&](unsigned x) {
 		bool optimize_gotoxy = term->optimize_gotoxy;
 		term->optimize_gotoxy = false;  // the cursor isn't where it's tracked after a wide frame
-		term->gotoxy(x + 1, term->row + 1);
+		term->move_to(x, term->row);
 		term->optimize_gotoxy = optimize_gotoxy;
 	};
 	auto spin_erase = [&]() {
@@ -727,7 +727,7 @@ void sbbs_t::mnebar_draw(const lightbar& bar, bool selected)
 	uint     saved_attr = curatr;
 	size_t   len;
 
-	term->gotoxy(bar.x + (bar.pad_left ? 0 : 1), bar.y + 1);
+	term->move_to(bar.x - (bar.pad_left ? 1 : 0), bar.y);
 	if (selected)
 		attr(cfg.color[clr_mnebar] ? cfg.color[clr_mnebar] : reversed_attr(bar.attr));
 	else
@@ -766,7 +766,7 @@ void sbbs_t::mnebar_draw(const lightbar& bar, bool selected)
 		outchar(' ');
 	if (glint)
 		glint_end(cfg.color[clr_glint]);
-	term->gotoxy(x + 1, y + 1);
+	term->move_to(x, y);
 	attr(saved_attr);
 }
 
