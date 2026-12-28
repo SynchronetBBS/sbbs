@@ -158,6 +158,7 @@ public:
 	scfg_t	cfg{};
 	struct mqtt* mqtt = nullptr;
 	Terminal *term{nullptr};
+	std::atomic<uint32_t> input_term_flags{0}; // term's flags, for the input thread (which must not use 'term')
 
 	int 	rioctl(ushort action); // remote i/o control
 	std::atomic<bool> rio_abortable{false};

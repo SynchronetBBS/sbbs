@@ -697,6 +697,7 @@ void update_terminal(sbbs_t *sbbsptr)
 		delete sbbsptr->term;
 		sbbsptr->term = newTerm;
 	}
+	sbbsptr->input_term_flags = sbbsptr->term->flags(/* raw: */ true);
 	sbbsptr->term->updated();
 }
 
@@ -713,6 +714,7 @@ void update_terminal(sbbs_t *sbbsptr, Terminal *term)
 	if (sbbsptr->term)
 		delete sbbsptr->term;
 	sbbsptr->term = newTerm;
+	sbbsptr->input_term_flags = sbbsptr->term->flags(/* raw: */ true);
 	sbbsptr->term->updated();
 }
 

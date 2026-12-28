@@ -34,12 +34,13 @@
 // already), so that moving the pointer onto a word selects it (see
 // sbbs_t::mnebar_hover())
 struct hover_tracking {
-	Terminal*                    term;
+	sbbs_t*                      sbbs; // not its 'term', which may be replaced (and deleted) while waiting for a key
 	bool                         on{false};
 	const std::vector<lightbar>* saved_words;
-	hover_tracking(Terminal* t, const std::vector<lightbar>* words, bool active = true) : term(t), saved_words(t->hover_words) {
+	hover_tracking(sbbs_t* s, const std::vector<lightbar>* words, bool active = true) : sbbs(s), saved_words(s->term->hover_words) {
 		if (!active)
 			return;
+		Terminal* term = sbbs->term;
 		if (term->mouse_mode != MOUSE_MODE_OFF && !(term->mouse_mode & MOUSE_MODE_ANY)) {
 			term->set_mouse(term->mouse_mode | MOUSE_MODE_ANY);
 			on = true;
@@ -47,6 +48,7 @@ struct hover_tracking {
 		term->hover_words = words;
 	}
 	~hover_tracking() {
+		Terminal* term = sbbs->term;
 		term->hover_words = saved_words;
 		if (on && (term->mouse_mode & MOUSE_MODE_ANY))
 			term->set_mouse(term->mouse_mode & ~MOUSE_MODE_ANY);
@@ -233,7 +235,7 @@ char sbbs_t::getkey_wait(int mode)
 	getkey_last_activity = time(NULL);
 	if ((mode & K_LIGHTBAR) && term->mnebar_sel < 0)
 		mnebar_select_default(term->mnebars, term->mnebar_sel);
-	hover_tracking hover(term, nullptr, (mode & K_LIGHTBAR) && !term->mnebars.empty());
+	hover_tracking hover(this, nullptr, (mode & K_LIGHTBAR) && !term->mnebars.empty());
 	spin_x = term->column;
 #if !defined SPINNING_CURSOR_OVER_HARDWARE_CURSOR
 	if (mode & K_SPIN)
@@ -1029,7 +1031,7 @@ int sbbs_t::getkeys(const char *keys, uint max, int mode)
 		term->mnebars.clear();
 		mnebar_select_default(bars, sel);
 	}
-	hover_tracking hover(term, &bars, !bars.empty());
+	hover_tracking hover(this, &bars, !bars.empty());
 	while (online) {
 		ch = getkey(mode);
 		if (ch == TERM_KEY_HOVER && !term->hover_cmd.empty()) {

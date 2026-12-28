@@ -283,6 +283,7 @@ void PETSCII_Terminal::backspace(unsigned int count)
 void PETSCII_Terminal::newline(unsigned count, bool no_bg_attr)
 {
 	int saved_attr = curatr;
+	sbbs_t* sbbs = this->sbbs; // this object may be replaced during a pause: see Terminal::newline()
 	if (no_bg_attr && (curatr & BG_LIGHTGRAY)) { // Don't allow background colors to bleed when scrolling
 		sbbs->attr(LIGHTGRAY);
 	}
@@ -294,7 +295,7 @@ void PETSCII_Terminal::newline(unsigned count, bool no_bg_attr)
 		if (sbbs->line_delay)
 			SLEEP(sbbs->line_delay);
 		if (np == sbbs_t::NEWLINE_PAUSE_AFTER) {
-			lncntr = rows - 1;
+			sbbs->term->lncntr = sbbs->term->rows - 1;
 			sbbs->check_pause();
 		}
 	}

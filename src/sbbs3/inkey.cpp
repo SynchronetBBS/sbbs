@@ -45,9 +45,13 @@ int sbbs_t::kbincom(unsigned int timeout)
 	return ch;
 }
 
+// Called from the input thread: 'term' can be replaced (and deleted) by the
+// node thread at any time, so must not be used here
 int sbbs_t::translate_input(int ch)
 {
-	if (term->charset() == CHARSET_PETSCII) {
+	const uint32_t term_flags = input_term_flags;
+
+	if ((term_flags & CHARSET_FLAGS) == CHARSET_PETSCII) {
 		switch (ch) {
 			case PETSCII_HOME:
 				return TERM_KEY_HOME;
@@ -78,7 +82,7 @@ int sbbs_t::translate_input(int ch)
 			autoterm |= ANSI;	// Receiving any CSI means the terminal is ANSI
 			// update_terminal(this); causes later crash
 		}
-		if (term->supports(SWAP_DELETE)) {
+		if (term_flags & SWAP_DELETE) {
 			switch (ch) {
 				case TERM_KEY_DELETE:
 					ch = '\b';

@@ -270,8 +270,9 @@ public:
 	    fade_cleared{t->fade_cleared}, pulse_color{t->pulse_color}, pulse_period{t->pulse_period},
 	    pulse_start{t->pulse_start}, pulse_last{t->pulse_last},
 	    pulse_rgb{t->pulse_rgb}, pulse_entry{t->pulse_entry}, ext_colors_used{t->ext_colors_used}, row_colors{t->row_colors}, lncntr{t->lncntr}, latr{t->latr}, lbuf_col{t->lbuf_col}, lbuf_overwrite{t->lbuf_overwrite}, curatr{t->curatr},
-	    lbuflen{t->lbuflen}, mouse_mode{t->mouse_mode}, pause_hotspot{t->pause_hotspot},
-	    suspend_lbuf{t->suspend_lbuf},
+	    lbuflen{t->lbuflen}, cur_output_rate{t->cur_output_rate}, saved_output_rate{t->saved_output_rate},
+	    rate_suspended{t->rate_suspended}, mouse_mode{t->mouse_mode}, pause_hotspot{t->pause_hotspot},
+	    optimize_gotoxy{t->optimize_gotoxy}, suspend_lbuf{t->suspend_lbuf},
 	    mouse_hotspots{t->mouse_hotspots}, sbbs{t->sbbs}, flags_{get_flags(t->sbbs)},
 	    savedlines{t->savedlines} {
 		// Take ownership of lists so they're not destroyed
@@ -313,8 +314,9 @@ public:
 	    fade_cleared{t->fade_cleared}, pulse_color{t->pulse_color}, pulse_period{t->pulse_period},
 	    pulse_start{t->pulse_start}, pulse_last{t->pulse_last},
 	    pulse_rgb{t->pulse_rgb}, pulse_entry{t->pulse_entry}, ext_colors_used{t->ext_colors_used}, row_colors{t->row_colors}, lncntr{t->lncntr}, latr{t->latr}, lbuf_col{t->lbuf_col}, lbuf_overwrite{t->lbuf_overwrite}, curatr{t->curatr},
-	    lbuflen{t->lbuflen}, mouse_mode{t->mouse_mode}, pause_hotspot{t->pause_hotspot},
-	    suspend_lbuf{t->suspend_lbuf},
+	    lbuflen{t->lbuflen}, cur_output_rate{t->cur_output_rate}, saved_output_rate{t->saved_output_rate},
+	    rate_suspended{t->rate_suspended}, mouse_mode{t->mouse_mode}, pause_hotspot{t->pause_hotspot},
+	    optimize_gotoxy{t->optimize_gotoxy}, suspend_lbuf{t->suspend_lbuf},
 	    mouse_hotspots{listPtrInit(0)}, sbbs{sbbsptr}, flags_{get_flags(t->sbbs)},
 	    savedlines{listPtrInit(0)} {}
 
@@ -404,6 +406,9 @@ public:
 		// TODO: Original version did not increment row or lncntr
 		//       It recursed through outchar()
 		int saved_attr = curatr;
+		// A pause can run a global hot key's module, which can replace (and
+		// delete) this object: use only sbbs->term after one
+		sbbs_t* sbbs = this->sbbs;
 		if (no_bg_attr && (curatr & BG_LIGHTGRAY)) { // Don't allow background colors to bleed when scrolling
 			sbbs->attr(LIGHTGRAY);
 		}
@@ -411,10 +416,10 @@ public:
 			sbbs_t::newline_pause np = sbbs->pause_before_newline();
 			if (np == sbbs_t::NEWLINE_ABORTED)
 				break;
-			carriage_return();
-			line_feed();
+			sbbs->term->carriage_return();
+			sbbs->term->line_feed();
 			if (np == sbbs_t::NEWLINE_PAUSE_AFTER) {
-				lncntr = rows - 1;
+				sbbs->term->lncntr = sbbs->term->rows - 1;
 				sbbs->check_pause();
 			}
 		}
@@ -497,6 +502,7 @@ public:
 		return cols;
 	}
 	virtual void center(const char *instr, int mode = 0) {
+		sbbs_t* sbbs = this->sbbs; // expanding @-codes or pausing may replace this object: see newline()
 		uint cols = print_cols(mode);
 		char *str = strdup(instr);
 		truncsp(str);
@@ -508,13 +514,13 @@ public:
 			int pmode = mode;
 			measured = sbbs->expand_atcodes(str, expanded, sizeof expanded, /* msg: */ NULL, &pmode, /* measure: */ true);
 		}
-		size_t len = bstrlen(measured, mode & P_UTF8);
-		carriage_return();
+		size_t len = sbbs->term->bstrlen(measured, mode & P_UTF8);
+		sbbs->term->carriage_return();
 		if (len < cols)
-			cursor_right((cols - len) / 2);
+			sbbs->term->cursor_right((cols - len) / 2);
 		sbbs->bputs(str, mode);
 		free(str);
-		newline();
+		sbbs->term->newline();
 	}
 
 	/****************************************************************************/

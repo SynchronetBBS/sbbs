@@ -669,14 +669,17 @@ static JSBool js_user_set(JSContext *cx, JSObject *obj, jsid id, JSBool strict, 
 				/*
 				 * Get sbbs_t pointer.
 				 * If the global has a "bbs" property that is a BBS class object, then the context
-				 * private will be an sbbs_t (ie: running in terminal server)
+				 * private will be an sbbs_t (ie: running in terminal server), except in a
+				 * background script (load(true)): its private is a background_data_t, while
+				 * its "bbs" object's is the parent's sbbs_t (which is in use by another thread).
 				 */
 				jsval jsv;
 				JSObject* glob = JS_GetGlobalObject(cx);
 				if (JS_GetProperty(cx, glob, "bbs", &jsv)) {
 					if (JSVAL_IS_OBJECT(jsv)) {
 						extern JSClass js_bbs_class;
-						if (JS_InstanceOf(cx, JSVAL_TO_OBJECT(jsv), &js_bbs_class, nullptr)) {
+						if (JS_InstanceOf(cx, JSVAL_TO_OBJECT(jsv), &js_bbs_class, nullptr)
+						    && JS_GetPrivate(cx, JSVAL_TO_OBJECT(jsv)) == JS_GetContextPrivate(cx)) {
 							update_terminal(JS_GetContextPrivate(cx), p->user);
 						}
 					}

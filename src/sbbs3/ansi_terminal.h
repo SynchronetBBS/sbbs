@@ -9,6 +9,12 @@ class ANSI_Terminal : public Terminal {
 public:
 	ANSI_Terminal() = delete;
 	using Terminal::Terminal;
+	ANSI_Terminal(Terminal* t) : Terminal(t) {
+		copy_state(t);
+	}
+	ANSI_Terminal(sbbs_t* sbbsptr, Terminal* t) : Terminal(sbbsptr, t) {
+		copy_state(t);
+	}
 
 	// Was ansi()
 	virtual const char *attrstr(unsigned atr);
@@ -45,6 +51,16 @@ public:
 	virtual bool is_monochrome();
 
 private:
+	void copy_state(Terminal* t) {
+		const ANSI_Terminal* ansi = dynamic_cast<ANSI_Terminal*>(t);
+		if (ansi == nullptr)
+			return;
+		ansiParser = ansi->ansiParser;
+		saved_row = ansi->saved_row;
+		saved_row_known = ansi->saved_row_known;
+		saved_column = ansi->saved_column;
+		music = ansi->music;
+	}
 	void handle_control_code();
 	void handle_control_sequence();
 	void handle_SGR_sequence();
