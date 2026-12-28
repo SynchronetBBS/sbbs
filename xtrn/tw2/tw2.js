@@ -100,7 +100,7 @@ function Menu(sector)
 				refresh=false;
 				continue;
 			case 'E':
-				if(user.level < 90)
+				if(user.security.level < 90)
 					break;
 				console.writeln("<TW Editor>");
 				console.print("Do you wish to use the editor? Y/N [N] ");
