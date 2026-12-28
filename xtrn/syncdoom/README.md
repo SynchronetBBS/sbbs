@@ -39,10 +39,11 @@ cmake -B build
 cmake --build build -j
 ```
 
-This produces `build/syncdoom`. Copy it into the installed door directory:
+This produces `build/syncdoom`. Building does **not** install it. Do that with
+`deploy.js`, after every rebuild:
 
 ```
-cp build/syncdoom <sbbs>/xtrn/syncdoom/
+jsexec deploy.js
 ```
 
 To build without the JPEG-XL tier (sixel/text only):
@@ -53,7 +54,7 @@ cmake --build build -j
 ```
 
 Tip: to have CMake write the binary straight into the installed door directory
-and skip the copy, add `-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=<sbbs>/xtrn/syncdoom`
+and skip `deploy.js`, add `-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=<sbbs>/xtrn/syncdoom`
 at configure time.
 
 ### Platform support

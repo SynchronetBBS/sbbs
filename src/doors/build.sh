@@ -396,8 +396,10 @@ rm -f "$RESULTS.rows"
 echo "=========================================================="
 echo " Build summary ($CONFIG)"
 echo "=========================================================="
+built=
 while read -r status name secs; do
 	printf ' %-6s %-12s %4ss\n' "$status" "$name" "$secs"
+	[ "$status" = PASS ] && [ -f "$SRCDIR/$name/deploy.js" ] && built="$built $name"
 done < "$RESULTS"
 echo "----------------------------------------------------------"
 # grep -c prints 0 and exits 1 when nothing matches, so swallow the status
@@ -406,6 +408,12 @@ passed=$(grep -c '^PASS ' "$RESULTS" 2>/dev/null || true)
 failed=$(grep -c '^FAIL ' "$RESULTS" 2>/dev/null || true)
 echo " $passed passed, $failed failed"
 [ -n "$QUIET" ] && echo " Logs: $LOGDIR"
+if [ -n "$built" ]; then
+	# After a failure, name the doors that did build: a bare "deploy" would
+	# also install whatever an earlier build left behind for the failed ones.
+	[ -z "$SELECTED" ] && [ "$failed" -eq 0 ] && built=
+	echo " Built, but not installed. To install: ./build.sh deploy$built"
+fi
 echo
 
 [ "$failed" -eq 0 ] || exit 1

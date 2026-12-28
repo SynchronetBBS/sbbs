@@ -124,6 +124,7 @@ if defined DOLIST goto list
 if defined DODEPLOY goto deploy
 
 rem The targets to act on: every buildable one, or just the ones named.
+set "SB_NAMED=%SELECTED%"
 if not defined SELECTED set "SELECTED=%TARGETS%"
 
 rem Each door's build.bat locates its own cmake (PATH, else the copy bundled
@@ -174,15 +175,23 @@ rem --- Summary ---------------------------------------------------------------
 echo ==========================================================
 echo  Build summary ^(%SB_CONFIG% / %SB_PLATFORM%^)
 echo ==========================================================
+set "SB_BUILT="
 for /L %%I in (1,1,%NRES%) do (
     for /f "tokens=1-3" %%a in ("!RES_%%I!") do (
         call :pad "%%b"
         echo  %%a   !PADDED! %%cs
+        if "%%a"=="PASS" if exist "%SRCDIR%\!DIR_%%b!\deploy.js" set "SB_BUILT=!SB_BUILT! %%b"
     )
 )
 echo ----------------------------------------------------------
 echo  %NPASS% passed, %NFAIL% failed
 if defined QUIET echo  Logs: %LOGDIR%
+if not defined SB_BUILT goto summary_done
+rem After a failure, name the doors that did build: a bare "deploy" would also
+rem install whatever an earlier build left behind for the failed ones.
+if not defined SB_NAMED if %NFAIL% equ 0 set "SB_BUILT="
+echo  Built, but not installed. To install: build.bat deploy!SB_BUILT!
+:summary_done
 echo.
 
 if %NFAIL% gtr 0 exit /b 1
