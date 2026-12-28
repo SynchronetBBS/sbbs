@@ -4192,7 +4192,7 @@ int sbbs_t::_outcom(uchar ch)
 int sbbs_t::outcom(uchar ch)
 {
 	int i = 0;
-	if (term_output_disabled)
+	if (term_output_disabled || !output_thread_running) // e.g. the event thread
 		return 0; // "Success"
 	while (_outcom(ch) != 0) {
 		if (!online)
@@ -4215,7 +4215,7 @@ int sbbs_t::outcom(uchar ch)
 
 bool sbbs_t::outcom_all(const uchar* buf, size_t len)
 {
-	if (len < 1 || term_output_disabled)
+	if (len < 1 || term_output_disabled || !output_thread_running)
 		return true;
 	for (int i = 0; online && i < outcom_max_attempts; i++) {
 		if (RingBufWriteAll(&outbuf, buf, len) == len)
