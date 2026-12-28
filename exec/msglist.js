@@ -746,6 +746,13 @@ function mail_reply(msg, reply_all)
 	return success;
 }
 
+// A file attached to an e-mail is deleted once its recipient has downloaded it
+function download_attachments(msgbase, msg)
+{
+	var del = Boolean(msgbase.attributes & SMB_EMAIL) && msg.to_ext == user.number;
+	bbs.download_msg_attachments(msg, del);
+}
+
 function download_msg(msg, msgbase, plain_text)
 {
 	var fname = system.temp_dir + "msg_" + msg.number + ".txt";
@@ -1251,7 +1258,7 @@ function list_msgs(msgbase, list, current, preview, grp_name, sub_name)
 									alert("failed");
 							}
 							console.creturn();
-							bbs.download_msg_attachments(list[current]);
+							download_attachments(msgbase, list[current]);
 							break;
 						case 'S':
 							view_source = !view_source;
@@ -1327,7 +1334,7 @@ function list_msgs(msgbase, list, current, preview, grp_name, sub_name)
 					continue;
 				}
 				console.creturn();
-				bbs.download_msg_attachments(list[current]);
+				download_attachments(msgbase, list[current]);
 				continue;
 			case 'Q':
 				leave_list(list, top, pagesize, digits, sort, exclude_heading, is_operator);

@@ -1744,6 +1744,8 @@
 - Fix: `msgutils.js` `getMessageThreads()` with a message limit threw an
   error on a missing message number and otherwise returned a single
   message; it now threads the newest messages up to the limit
+- Fix: `msglist.js` deleted an e-mail's attached file when anyone (e.g.
+  the sender) downloaded it, not only its recipient
 - Fix: `msglist.js` dropped the space after a MIME-encoded word in a
   message subject or name (e.g. `Re: café is open` shown as
   `Re: caféis open`)
