@@ -106,14 +106,14 @@ const char *os_get_path_data(void)
 
 void os_set_path_data(const char *path)
 {
-    /* Free first: the vendored win32 backend leaks here on a second call (the
-     * unix one does not). syncmoo1_config.c calls this once, but 1oom's own
-     * "data_path" cfg item can call it again on cfg_load(). */
-    if (data_path) {
-        lib_free(data_path);
-        data_path = NULL;
-    }
+    /* path may be data_path itself: lbxfile_find_dir() passes back an entry of
+     * os_get_paths_data(). */
+    char *old = data_path;
+
     data_path = lib_stralloc(path);
+    if (old) {
+        lib_free(old);
+    }
 }
 
 const char *os_get_path_user(void)
