@@ -669,6 +669,9 @@
 - Fix: a Telnet client's window size of 255, 511 or 767 columns was received
   with the wrong number of rows, and the Telnet gateway sent a malformed
   window size to the remote host for that many columns or rows (#1608)
+- Fix: a Telnet client that reported a terminal speed below 10 bps could crash
+  the Terminal Server at logon, if the user had files in their batch download
+  queue
 - Fix: a caller's IP address received as a Telnet terminal location number
   (e.g. from fTelnet) was misread if it contained 255, and one reported as
   unknown (0.0.0.0) or cut short is now ignored

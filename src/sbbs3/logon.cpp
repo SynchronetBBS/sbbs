@@ -248,7 +248,7 @@ bool sbbs_t::logon_process()
 				        , f.name, i + 1, cfg.max_batdn
 				        , byte_estimate_to_str(f.cost, tmp, sizeof(tmp), 1, 1)
 				        , byte_estimate_to_str(f.size, tmp2, sizeof(tmp2), 1, 1)
-				        , sectostr((uint)(f.size / (uint64_t)cur_cps), str));
+				        , sectostr(cur_cps ? (uint)(f.size / (uint64_t)cur_cps) : 0, str));
 			}
 			smb_freefilemem(&f);
 		}
