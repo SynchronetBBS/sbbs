@@ -2498,6 +2498,9 @@
 - `-w` (transmit window) now reduces the block size to a quarter of
   the window when needed, the way `lsz`/`sz` do, so a window at or
   below the block size no longer stalls the transfer (issue #1197)
+- Fixed: windowed (`-w` or `MaxWindowSize`) ZMODEM sends paused for up
+  to a second after each window of data on links with enough latency
+  to fill the window, and could hang after a transmission error
 - ZMODEM send-path speedups (table-driven byte classification,
   slicing-by-4 CRC-32, buffered whole-file CRC), shared with
   SyncTERM's built-in transfers
