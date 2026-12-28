@@ -369,14 +369,21 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 	ssize_t pending_sent = 0;
 	time_t  stalled_since = 0;
 	time_t  last_node_check = 0;
+	ssize_t unread = 0; // bytes left in buf after a key handled here
+	bool    disconnect = false;
 	while (online) {
 		if (!(mode & TG_NOCHKTIME))
 			gettimeleft();
 		rd = 0;
-		if (pending_len == 0)
+		if (unread > 0) {
+			rd = unread;
+			unread = 0;
+		}
+		else if (pending_len == 0)
 			rd = RingBufRead(&inbuf, buf, sizeof(buf) - 1);
 		if (rd) {
 			if (telnet_remote_option[TELNET_BINARY_TX] != TELNET_WILL) {
+				bool handled = false; // the first key was for us, not the remote
 				if (*buf == CTRL_CLOSE_BRACKET) {
 					save_console = console;
 					console &= ~CON_RAW_IN;   // Allow Ctrl-U/Ctrl-P
@@ -386,7 +393,7 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 						mnemonics(text[TelnetGatewayPrompt]);
 						switch (getkeys("DELPQ", 0)) {
 							case 'D':
-								closesocket(remote_socket);
+								disconnect = true;
 								break;
 							case 'E':
 								mode ^= TG_ECHO;
@@ -405,9 +412,21 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 					}
 					attr(LIGHTGRAY);
 					console = save_console;
+					if (disconnect)
+						break;
+					handled = true;
 				}
-				else if (*buf < ' ' && (mode & TG_CTRLKEYS))
-					handle_ctrlkey(*buf, K_NONE);
+				// Not ESC (it would consume the rest of an arrow or function key's
+				// sequence), Ctrl-C or NUL: those are for the remote
+				else if (*buf < ' ' && *buf != ESC && *buf != TERM_KEY_ABORT && *buf != '\0'
+				         && (mode & TG_CTRLKEYS) && !(cfg.ctrlkey_passthru & (1 << *buf)))
+					handled = (handle_ctrlkey(*buf, K_NONE) == 0);
+				if (handled) {
+					last_rx_cr = false;
+					unread = rd - 1;
+					memmove(buf, buf + 1, unread);
+					continue;
+				}
 				gotline = false;
 				if ((mode & TG_LINEMODE) && buf[0] != '\r') {
 					ungetkey(buf[0]);

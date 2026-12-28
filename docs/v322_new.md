@@ -664,6 +664,15 @@
   the remote host's connection accepted only part of it (#1529)
 - Fix: the RLogin gateway passed a Telnet client's CR NUL Enter key (e.g.
   BSD or macOS `telnet`) to the remote host as CR and a NUL keystroke
+- Fix: choosing Disconnect from the Telnet/RLogin gateway's Ctrl-] menu
+  logged a false `!TELGATE ERROR` and closed the connection's socket twice,
+  which could close another session's (issue #1570)
+- Fix: the Ctrl-] that opens the gateway's menu was also sent to the remote
+  host, e.g. opening the menu of a gateway there too (issue #1571)
+- Fix: with `TG_CTRLKEYS`, a control key handled by the gateway (e.g. Ctrl-U)
+  was also sent to the remote host or, with `TG_LINEMODE`, acted on twice
+  (issue #52); arrow and function keys now reach the remote host intact,
+  and the Control Key Pass-through setting is honored
 - An idle Telnet/RLogin gateway checks the node file once a second instead
   of hundreds of times a second (less load with `node.dab` on a network share)
 - New `NO_EVENT_LOG_FILE` option (SCFG: **Events Thread → Log File**) stops
