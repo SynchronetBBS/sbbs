@@ -369,6 +369,7 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 	time_t  stalled_since = 0;
 	time_t  last_node_check = 0;
 	ssize_t unread = 0; // bytes left in buf after a key handled here
+	bool    line_ended = false; // the last key was the CR of a line
 	bool    disconnect = false;
 	while (online) {
 		if (!(mode & TG_NOCHKTIME))
@@ -378,8 +379,24 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 			rd = unread;
 			unread = 0;
 		}
-		else if (pending_len == 0)
-			rd = RingBufRead(&inbuf, buf, sizeof(buf) - 1);
+		else if (pending_len == 0) {
+			// In line mode, leave the rest of the line(s) for getstr()
+			bool linemode = (mode & TG_LINEMODE) && telnet_remote_option[TELNET_BINARY_TX] != TELNET_WILL;
+			rd = RingBufRead(&inbuf, buf, linemode ? 1 : sizeof(buf) - 1);
+			if (linemode && rd) {
+				if (line_ended && *buf == '\n') { // of a CRLF
+					line_ended = false;
+					continue;
+				}
+				line_ended = false;
+				if (*buf == '\r') {
+					if (RingBufPeek(&inbuf, buf + 1, 1) == 1 && buf[1] == '\n')
+						rd += RingBufRead(&inbuf, buf + 1, 1);
+					else
+						line_ended = true;
+				}
+			}
+		}
 		if (rd) {
 			if (telnet_remote_option[TELNET_BINARY_TX] != TELNET_WILL) {
 				bool handled = false; // the first key was for us, not the remote
@@ -439,6 +456,7 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 					SAFECAT(buf, crlf);
 					rd += 2;
 					gotline = true;
+					line_ended = true;
 				}
 				if ((mode & TG_CRLF) && buf[rd - 1] == '\r')
 					buf[rd++] = '\n';
