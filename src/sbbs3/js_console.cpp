@@ -1098,6 +1098,7 @@ js_getstr(JSContext *cx, uintN argc, jsval *arglist)
 	int32      mode = 0;
 	uintN      i;
 	int32      maxlen = 0;
+	int        numbers = 0;
 	sbbs_t*    sbbs;
 	JSString*  js_str = NULL;
 	jsrefcount rc;
@@ -1110,7 +1111,7 @@ js_getstr(JSContext *cx, uintN argc, jsval *arglist)
 
 	for (i = 0; i < argc; i++) {
 		if (JSVAL_IS_NUMBER(argv[i])) {
-			if (maxlen == 0) {
+			if (numbers == 0) {
 				if (!JS_ValueToInt32(cx, argv[i], &maxlen)) {
 					strListFree(&history);
 					return JS_FALSE;
@@ -1122,6 +1123,7 @@ js_getstr(JSContext *cx, uintN argc, jsval *arglist)
 					return JS_FALSE;
 				}
 			}
+			numbers++;
 		}
 		else if (JSVAL_IS_STRING(argv[i])) {
 			js_str = JS_ValueToString(cx, argv[i]);
@@ -2487,6 +2489,7 @@ js_editfile(JSContext *cx, uintN argc, jsval *arglist)
 	char*      msgarea{nullptr};
 	int32      maxlines = 0;
 	int32      mode = 0;
+	int        numbers = 0;
 	bool       clean_quotes = true;
 	jsrefcount rc;
 	JSBool     result = JS_TRUE;
@@ -2498,7 +2501,7 @@ js_editfile(JSContext *cx, uintN argc, jsval *arglist)
 
 	for (uintN i = 0; i < argc; ++i) {
 		if (JSVAL_IS_NUMBER(argv[i])) {
-			if (maxlines == 0) {
+			if (numbers == 0) {
 				if (!JS_ValueToInt32(cx, argv[i], &maxlines)) {
 					result = JS_FALSE;
 					break;
@@ -2509,6 +2512,7 @@ js_editfile(JSContext *cx, uintN argc, jsval *arglist)
 					break;
 				}
 			}
+			numbers++;
 			continue;
 		}
 		if (JSVAL_IS_STRING(argv[i])) {

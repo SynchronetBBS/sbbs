@@ -2266,8 +2266,8 @@
 - Fixed `console.clearOn()` (removed only `once()` callbacks) and
   `console.once()` (failed when no `on()` callback was installed)
 - Fixed the arguments of `bbs.login()` (`undefined` was taken as
-  text, the password prompt was required), `conio.setfont()` and
-  `console.printtail()`
+  text, the password prompt was required), `conio.setfont()`,
+  `console.editfile()`, `console.getstr()` and `console.printtail()`
 - `File.iniGetAllObjects()` is much faster on a file with many
   sections — it no longer re-scans the whole file once per
   section (30x faster on a 4700-section `.ini`)
