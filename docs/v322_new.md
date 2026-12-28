@@ -672,6 +672,8 @@
 - Fix: SEXPOTS callers were always reported as connected at 30000 bps instead
   of the speed that SEXPOTS sent, e.g. in node listings, `bbs.connection` and
   the `@CONN@` @-code (#1606)
+- Fix: SEXPOTS sent the previous caller's speed for a call whose speed the
+  modem didn't report; it now sends the configured `TermSpeed`
 - Fix: a Telnet client that reported a terminal speed below 10 bps could crash
   the Terminal Server at logon, if the user had files in their batch download
   queue

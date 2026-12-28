@@ -81,6 +81,7 @@ char       prompt[INI_MAX_VALUE_LEN + 1];
 int        prompt_timeout = 60; // seconds
 char       termtype[INI_MAX_VALUE_LEN + 1]   = NAME;
 char       termspeed[INI_MAX_VALUE_LEN + 1]  = "28800,28800";/* "tx,rx", max length not defined */
+char       callspeed[INI_MAX_VALUE_LEN + 1];                 /* of the current call: as reported by the modem, or termspeed */
 
 char       mdm_init[INI_MAX_VALUE_LEN]     = "AT&F";
 char       mdm_autoans[INI_MAX_VALUE_LEN]  = "ATS0=1";
@@ -1428,6 +1429,7 @@ BOOL wait_for_call(COM_HANDLE com_handle)
 
 	ZERO_VAR(cid_name);
 	ZERO_VAR(cid_number);
+	SAFECOPY(callspeed, termspeed);
 
 	if (!raise_dtr(com_handle))
 		lprintf(LOG_ERR, "ERROR %u raising DTR", COM_ERROR_VALUE);
@@ -1483,8 +1485,8 @@ BOOL wait_for_call(COM_HANDLE com_handle)
 				}
 				if (strncmp(p, "CONNECT ", 8) == 0 || ((answer_enabled || sip_enabled) && strcmp(p, "CONNECT") == 0)) {
 					long rate = atoi(p + 7);
-					if (rate)
-						SAFEPRINTF2(termspeed, "%ld,%ld", rate, rate);
+					if (rate > 0)
+						SAFEPRINTF2(callspeed, "%ld,%ld", rate, rate);
 					// Once connected, the next bytes may already be caller data.
 					if ((answer_enabled || sip_enabled) && carrier_detect(com_handle))
 						break;
@@ -1508,6 +1510,7 @@ BOOL wait_for_call(COM_HANDLE com_handle)
 					incoming_until = 0;
 					ZERO_VAR(cid_name);
 					ZERO_VAR(cid_number);
+					SAFECOPY(callspeed, termspeed);
 					mqtt_state("idle");
 				}
 				else if (mdm_ring[0] && strcmp(p, mdm_ring) == 0 && mdm_manswer && mdm_answer[0]) {
@@ -1882,14 +1885,14 @@ BYTE* telnet_interpret(BYTE* inbuf, int inlen, BYTE* outbuf, int *outlen)
 						sendbuf(sock, buf, len);
 /*						request_telnet_opt(TELNET_WILL, TELNET_TERM_SPEED); */
 					} else if (option == TELNET_TERM_SPEED && telnet_cmd[3] == TELNET_TERM_SEND) {
-						char buf[sizeof(termspeed) + 32];
+						char buf[sizeof(callspeed) + 32];
 						int  len = sprintf(buf, "%c%c%c%c%s%c%c"
 						                   , TELNET_IAC, TELNET_SB
 						                   , TELNET_TERM_SPEED, TELNET_TERM_IS
-						                   , termspeed
+						                   , callspeed
 						                   , TELNET_IAC, TELNET_SE);
 						if (debug_telnet)
-							lprintf(LOG_INFO, "TX Telnet command: Terminal Speed is %s", termspeed);
+							lprintf(LOG_INFO, "TX Telnet command: Terminal Speed is %s", callspeed);
 						sendbuf(sock, buf, len);
 					}
 
