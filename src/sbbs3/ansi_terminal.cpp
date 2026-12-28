@@ -604,6 +604,9 @@ void ANSI_Terminal::set_mouse(unsigned flags) {
 	if ((!supports(MOUSE)) && (mouse_mode != MOUSE_MODE_OFF))
 		flags = MOUSE_MODE_OFF;
 	if (supports(MOUSE) || flags == MOUSE_MODE_OFF) {
+		// Not part of the line: restoreline() must not replay these
+		const bool saved_suspend_lbuf = suspend_lbuf;
+		suspend_lbuf = true;
 		unsigned mode = mouse_mode & ~flags;
 		if (mode & MOUSE_MODE_X10)
 			ansi_mouse(sbbs, ANSI_MOUSE_X10, false);
@@ -633,6 +636,7 @@ void ANSI_Terminal::set_mouse(unsigned flags) {
 		if (mouse_mode != flags) {
 			mouse_mode = flags;
 		}
+		suspend_lbuf = saved_suspend_lbuf;
 	}
 }
 
@@ -1175,10 +1179,10 @@ bool ANSI_Terminal::handle_non_SGR_mouse_sequence(char& ch, ANSI_Parser& ansi)
 		return false;
 	}
 	if (button < ' ') {
-		sbbs->lprintf(LOG_DEBUG, "Unexpected mouse-button (0x%02X) tracking char: 0x%02X < ' '"
-			, button, ch);
+		sbbs->lprintf(LOG_DEBUG, "Unexpected mouse-button tracking char: 0x%02X < ' '", button);
 		return false;
 	}
+	ansi.ansi_sequence += (char)button; // for stuff_unhandled()
 	button -= ' ';
 	bool move{false};
 	bool release{false};
@@ -1205,21 +1209,23 @@ bool ANSI_Terminal::handle_non_SGR_mouse_sequence(char& ch, ANSI_Parser& ansi)
 	}
 	if (inch < '!') {
 		sbbs->lprintf(LOG_DEBUG, "Unexpected mouse-button (0x%02X) tracking char: 0x%02X < '!'"
-			, button, ch);
+			, button, inch);
 		return false;
 	}
-	int x = ch - '!';
+	ansi.ansi_sequence += (char)inch;
+	int x = inch - '!';
 	inch = sbbs->kbincom(100);
 	if (inch == NOINP) {
 		sbbs->lprintf(LOG_DEBUG, "Timeout waiting for mouse Y value");
 		return false;
 	}
-	if (ch < '!') {
+	if (inch < '!') {
 		sbbs->lprintf(LOG_DEBUG, "Unexpected mouse-button (0x%02X) tracking char: 0x%02X < '!'"
-			, button, ch);
+			, button, inch);
 		return false;
 	}
-	int y = ch - '!';
+	ansi.ansi_sequence += (char)inch;
+	int y = inch - '!';
 	if (move && (mouse_mode & MOUSE_MODE_ANY))
 		return handle_mouse_move(x, y, ch);
 	sbbs->lprintf(LOG_DEBUG, "X10 Mouse button-%s (0x%02X) reported at: %u x %u", release ? "release" : (move ? "move" : "press"), button, x, y);
@@ -1240,7 +1246,7 @@ bool ANSI_Terminal::handle_non_SGR_mouse_sequence(char& ch, ANSI_Parser& ansi)
 		return stuff_unhandled(ch, ansi);
 	if ((sbbs->console & CON_MOUSE_REL_PASSTHRU) && release)
 		return stuff_unhandled(ch, ansi);
-	if (button == 2) {
+	if (button == 2 && !release && !move) {
 		ch = TERM_KEY_ABORT;
 		return true;
 	}
@@ -1295,7 +1301,7 @@ bool ANSI_Terminal::handle_SGR_mouse_sequence(char& ch, ANSI_Parser& ansi, bool 
 		return stuff_unhandled(ch, ansi);
 	if ((sbbs->console & CON_MOUSE_REL_PASSTHRU) && release)
 		return stuff_unhandled(ch, ansi);
-	if (button == 2) {
+	if (button == 2 && !release && !move) {
 		ch = TERM_KEY_ABORT;
 		return true;
 	}
@@ -1336,7 +1342,10 @@ bool ANSI_Terminal::parse_input_sequence(char& ch, int mode) {
 				if ((!ansi.ansi_was_private)
 				    && ansi.ansi_ibs == ""
 				    && (!ansi.ansi_was_cc)) {
-					if (ansi.ansi_params == "") {
+					// With a modifier key (e.g. Ctrl-Left is "1;5D"), a key is decoded as without
+					if (ansi.ansi_params == ""
+					    || (ansi.count_params() == 2 && ansi.get_pval(0, 1) == 1
+					        && strchr("ABCDFH", ansi.ansi_final_byte) != nullptr)) {
 						switch (ansi.ansi_final_byte) {
 							case 'A':
 								ch = TERM_KEY_UP;
@@ -1366,13 +1375,16 @@ bool ANSI_Terminal::parse_input_sequence(char& ch, int mode) {
 								ch = TERM_KEY_END;
 								return true;
 							case 'M':
-								return handle_non_SGR_mouse_sequence(ch, ansi);
+								if (handle_non_SGR_mouse_sequence(ch, ansi))
+									return true;
+								ch = 0;
+								return false;
 							case '@':
 								ch = TERM_KEY_INSERT;
 								return true;
 						}
 					}
-					else if (ansi.ansi_final_byte == '~' && ansi.count_params() == 1) {
+					else if (ansi.ansi_final_byte == '~' && ansi.count_params() <= 2) {
 						switch (ansi.get_pval(0, 0)) {
 							case 1:
 								ch = TERM_KEY_HOME;

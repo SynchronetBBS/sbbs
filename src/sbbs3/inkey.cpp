@@ -197,6 +197,8 @@ int sbbs_t::inkey_char(int mode, unsigned int timeout)
 		char key = ch;
 		if (term->parse_input_sequence(key, mode))
 			return key;
+		if (key == 0)   // consumed (e.g. a mouse report)
+			return no_input;
 	}
 
 	/* Translate (not control character) input into CP437 */
@@ -315,8 +317,11 @@ char sbbs_t::handle_ctrlkey(char ch, int mode)
 		}
 	}
 
-	if (term->parse_input_sequence(ch, mode))
+	if (term->parse_input_sequence(ch, mode)) {
+		if (ch == TERM_KEY_ABORT)   // e.g. a mouse right-click: same as Ctrl-C typed
+			return handle_ctrlkey(ch, mode);
 		return ch;
+	}
 
 	switch (ch) {
 		case CTRL_O:    /* Ctrl-O toggles pause temporarily */

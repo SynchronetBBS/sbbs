@@ -16,15 +16,13 @@ void Terminal::clear_hotspots(void)
 	hover_cmd.clear();
 	hover_word = false;
 	hover_last.clear();
-	if (!(flags_ & MOUSE))
-		return;
 	int spots = listCountNodes(mouse_hotspots);
 	if (spots) {
 #if 0 //def _DEBUG
 		sbbs->lprintf(LOG_DEBUG, "Clearing %ld mouse hot spots", spots);
 #endif
 		listFreeNodes(mouse_hotspots);
-		if (!(sbbs->console & CON_MOUSE_SCROLL))
+		if ((flags_ & MOUSE) && !(sbbs->console & CON_MOUSE_SCROLL))
 			set_mouse(MOUSE_MODE_OFF);
 	}
 }
@@ -127,8 +125,6 @@ void Terminal::scroll_hotspots(unsigned count)
 	scroll_regions(mnebars, count);
 	if (mnebars.size() != mnebar_count)
 		mnebar_sel = -1;
-	if (!(flags_ & MOUSE))
-		return;
 	unsigned spots = 0;
 	unsigned remain = 0;
 	list_node_t* node = mouse_hotspots->first;
@@ -149,7 +145,7 @@ void Terminal::scroll_hotspots(unsigned count)
 	if (spots)
 		sbbs->lprintf(LOG_DEBUG, "Scrolled %u mouse hot-spots %u rows (%u remain)", spots, count, remain);
 #endif
-	if (remain < 1)
+	if (remain < 1 && (flags_ & MOUSE))
 		clear_hotspots();
 }
 
@@ -183,8 +179,8 @@ struct mouse_hotspot* Terminal::add_hotspot(char cmd, bool hungry, unsigned minx
 		return nullptr;
 	struct mouse_hotspot spot = {};
 	spot.cmd[0] = cmd;
-	spot.minx = minx;
-	spot.maxx = maxx;
+	spot.minx = (minx == HOTSPOT_CURRENT_X) ? column : minx;
+	spot.maxx = (maxx == HOTSPOT_CURRENT_X) ? spot.minx : maxx; // one column, not the rest of the row
 	spot.y = y;
 	spot.hungry = hungry;
 	return add_hotspot(&spot);
