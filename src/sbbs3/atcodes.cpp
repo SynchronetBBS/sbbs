@@ -2307,22 +2307,30 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 	}
 
 	if (!strncmp(sp, "UP:", 3)) {
-		term->cursor_up(atoi(sp + 3));
+		int count = atoi(sp + 3);
+		if (count > 0)
+			term->cursor_up(count);
 		return str;
 	}
 
 	if (!strncmp(sp, "DOWN:", 5)) {
-		term->cursor_down(atoi(sp + 5));
+		int count = atoi(sp + 5);
+		if (count > 0)
+			term->cursor_down(count);
 		return str;
 	}
 
 	if (!strncmp(sp, "LEFT:", 5)) {
-		term->cursor_left(atoi(sp + 5));
+		int count = atoi(sp + 5);
+		if (count > 0)
+			term->cursor_left(count);
 		return str;
 	}
 
 	if (!strncmp(sp, "RIGHT:", 6)) {
-		term->cursor_right(atoi(sp + 6));
+		int count = atoi(sp + 6);
+		if (count > 0)
+			term->cursor_right(count);
 		return str;
 	}
 

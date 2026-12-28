@@ -5913,6 +5913,7 @@ void bbs_thread(void* arg)
 			if (sbbs->term)
 				delete sbbs->term;
 			sbbs->term = new Terminal(sbbs);
+			sbbs->term->rows = startup->default_term_height;
 			sbbs->term->cols = startup->default_term_width;
 
 			listener_output_scope output(ssh ? INVALID_SOCKET : client_socket);

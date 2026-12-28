@@ -914,7 +914,8 @@ int sbbs_t::outchar(char ch)
 	if (console & CON_ECHO_OFF)
 		return 0;
 
-	if (rainbow_index >= 0) {
+	// Not within an escape sequence, which a color change would break apart
+	if (rainbow_index >= 0 && ch != ESC && term->parser_idle()) {
 		attr(rainbow[rainbow_index]);
 		if (rainbow[rainbow_index + 1] == 0) {
 			if (rainbow_wrap)
@@ -1012,7 +1013,8 @@ void sbbs_t::reset_pause()
 
 bool sbbs_t::pause_enabled() {
 	return (((useron.misc ^ (console & CON_PAUSE)) & UPAUSE) || (sys_status & SS_PAUSEON))
-		&& !(sys_status & (SS_PAUSEOFF | SS_ABORT));
+		&& !(sys_status & (SS_PAUSEOFF | SS_ABORT))
+		&& !(console & CON_ECHO_OFF); // hidden (e.g. level-gated) text: the prompt would be too
 }
 
 // Before a new-line on the last row, which would scroll the top line off the

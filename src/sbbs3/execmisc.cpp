@@ -1556,6 +1556,8 @@ int sbbs_t::exec_misc(csi_t* csi, const char *path)
 		case CS_TOGGLE_USER_MISC:
 			useron.misc ^= *(uint32_t *)csi->ip;
 			putusermisc(useron.number, useron.misc);
+			if (*(uint32_t *)csi->ip & TERM_FLAGS)
+				update_terminal(this);
 			csi->ip += 4;
 			return 0;
 		case CS_COMPARE_USER_MISC:

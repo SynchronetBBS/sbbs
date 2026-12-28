@@ -2912,7 +2912,8 @@ js_cursor_up(JSContext *cx, uintN argc, jsval *arglist)
 			return JS_FALSE;
 	}
 	rc = JS_SUSPENDREQUEST(cx);
-	sbbs->term->cursor_up(val);
+	if (val > 0)
+		sbbs->term->cursor_up(val);
 	JS_RESUMEREQUEST(cx, rc);
 	return JS_TRUE;
 }
@@ -2935,7 +2936,8 @@ js_cursor_down(JSContext *cx, uintN argc, jsval *arglist)
 			return JS_FALSE;
 	}
 	rc = JS_SUSPENDREQUEST(cx);
-	sbbs->term->cursor_down(val);
+	if (val > 0)
+		sbbs->term->cursor_down(val);
 	JS_RESUMEREQUEST(cx, rc);
 	return JS_TRUE;
 }
@@ -2958,7 +2960,8 @@ js_cursor_right(JSContext *cx, uintN argc, jsval *arglist)
 			return JS_FALSE;
 	}
 	rc = JS_SUSPENDREQUEST(cx);
-	sbbs->term->cursor_right(val);
+	if (val > 0)
+		sbbs->term->cursor_right(val);
 	JS_RESUMEREQUEST(cx, rc);
 	return JS_TRUE;
 }
@@ -2981,7 +2984,8 @@ js_cursor_left(JSContext *cx, uintN argc, jsval *arglist)
 			return JS_FALSE;
 	}
 	rc = JS_SUSPENDREQUEST(cx);
-	sbbs->term->cursor_left(val);
+	if (val > 0)
+		sbbs->term->cursor_left(val);
 	JS_RESUMEREQUEST(cx, rc);
 	return JS_TRUE;
 }

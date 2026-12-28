@@ -722,6 +722,7 @@ public:
 		lbuflen = 0;
 		sbbs->term_out(line->buf);
 		curatr = line->end_attr;
+		sbbs->curatr = line->end_attr; // or the next attr() may send nothing
 		free(line);
 		return true;
 	}

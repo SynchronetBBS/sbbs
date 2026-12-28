@@ -339,7 +339,7 @@ void PETSCII_Terminal::cursor_home()
 
 void PETSCII_Terminal::cursor_up(unsigned count)
 {
-	for (unsigned i = 0; i < count; i++)
+	for (unsigned i = 0; i < count && sbbs->online; i++)
 		sbbs->term_out(PETSCII_UP);
 }
 

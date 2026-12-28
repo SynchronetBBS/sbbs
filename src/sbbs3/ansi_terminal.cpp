@@ -1050,6 +1050,11 @@ bool ANSI_Terminal::parse_output(char ich) {
 				, ansiParser.ansi_sequence.c_str()
 				, ansiParser.sequence_overflow ? " (truncated)" : "");
 			ansiParser.reset();
+			if (ch == ESC && !control_string_ended) { // Aborts the sequence and starts another
+				if (lbuflen > 0 && !suspend_lbuf)
+					lbuf_seq_start = lbuflen - 1;
+				ansiParser.parse(ch);
+			}
 			return true;
 		case ansiState_none:
 			break;

@@ -1522,6 +1522,14 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 			 * (The last is done that way for backward compatibility)
 			 */
 			if (term->supports(ANSI)) {
+				if (ansiParser.current_state() == ansiState_esc && ansiParser.ansi_was_string && str[l] != '\\') {
+					// The ESC didn't end the string (ST): a terminal starts another sequence with it, so
+					// strip the unterminated string and parse (and maybe strip) that sequence by itself
+					lprintf(LOG_DEBUG, "Stripping unterminated ANSI string");
+					ansiParser.reset();
+					l--;
+					continue;
+				}
 				if (ansiParser.current_state() == ansiState_none)
 					ansi_start = l;
 				switch (ansiParser.parse(str[l])) {
@@ -1529,6 +1537,8 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 						// TODO: Maybe just strip the CSI or something?
 						lprintf(LOG_DEBUG, "Stripping broken ANSI sequence \"%s\"", ansiParser.ansi_sequence.c_str());
 						ansiParser.reset();
+						if (str[l] == ESC)  // starts another sequence, to be parsed (and maybe stripped) too
+							continue;
 						// break here prints the first non-valid character
 						break;
 					case ansiState_none:
