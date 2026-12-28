@@ -675,6 +675,12 @@
   and the Control Key Pass-through setting is honored
 - Fix: a gateway with `TG_LINEMODE` (e.g. `mudgate.js`) lost all but the
   first character of text that arrived at once, such as a paste
+- Fix: starting a gateway took 3 seconds longer than it should for callers
+  whose Telnet client doesn't answer a request to turn off binary mode when
+  it's already off, as the standard allows (issue #1574)
+- Fix: a Telnet client's refusal of an option is no longer answered, and
+  `console.telnet_cmd()` returns when the client refuses instead of waiting
+  for the whole timeout (issue #1574)
 - Fix: some log messages (gateway, reduced time, leech detection, external
   program hang-up) included the node number twice (issue #1575)
 - An idle Telnet/RLogin gateway checks the node file once a second instead

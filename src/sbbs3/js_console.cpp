@@ -3847,7 +3847,7 @@ static jsSyncMethodSpec js_console_functions[] = {
 	{"telnet_cmd",      js_telnet_cmd,      3, JSTYPE_BOOLEAN,      JSDOCSTR("command [,option=0] [,timeout=0]")
 	 , JSDOCSTR("Send Telnet command (with optional command option) to remote client"
 		        ", if the optional timeout is specified (in milliseconds), then an acknowledgment will be expected and"
-		        " the return value will indicate whether or not one was received")
+		        " the return value will indicate whether or not the client agreed to the command in time")
 	 , 317
 	},
 	{"handle_ctrlkey",  js_handle_ctrlkey,  1, JSTYPE_BOOLEAN,  JSDOCSTR("key [,k_mode=K_NONE]")
