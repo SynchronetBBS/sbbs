@@ -317,6 +317,10 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 		return false;
 	}
 
+	// A hot-key, or a module run from the menu, can open another gateway from within this one
+	const term_gateway outer_gateway = gateway;
+	const bool outer_passthru = telnet_passthru;
+	telnet_passthru = false;
 	gateway = (mode & TG_RLOGIN) ? term_gateway::rlogin : ((mode & TG_RAW) ? term_gateway::raw : term_gateway::telnet);
 
 	if (!(mode & TG_CTRLKEYS))
@@ -592,8 +596,8 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 		RingBufWrite(&outbuf, p, len);
 	}
 	console &= ~CON_RAW_IN;
-	telnet_passthru = false;
-	gateway = term_gateway::none;
+	telnet_passthru = outer_passthru;
+	gateway = outer_gateway;
 	term->marquees.clear();     // the remote system drew on the screen without the BBS knowing where
 	term->row_known = false;
 
