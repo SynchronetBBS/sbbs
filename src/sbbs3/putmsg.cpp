@@ -685,7 +685,7 @@ size_t sbbs_t::conditional_code(const char* p, bool* hide, bool* taken)
 {
 	char tmp[256];
 
-	if (memcmp(p, "@SYSONLY@", 9) == 0) {
+	if (strncmp(p, "@SYSONLY@", 9) == 0) {
 		if (!useron_is_sysop())
 			*hide = !*hide;
 		return 9;
@@ -693,15 +693,15 @@ size_t sbbs_t::conditional_code(const char* p, bool* hide, bool* taken)
 	size_t prefix = 0;
 	bool   elseif = false;
 	bool   isset = false;
-	if (memcmp(p, "@IF:", 4) == 0 || memcmp(p, "@IF=", 4) == 0)
+	if (strncmp(p, "@IF:", 4) == 0 || strncmp(p, "@IF=", 4) == 0)
 		prefix = 4;
-	else if (memcmp(p, "@IFSET:", 7) == 0) {
+	else if (strncmp(p, "@IFSET:", 7) == 0) {
 		prefix = 7;
 		isset = true;
 	}
-	else if (memcmp(p, "@IFSEC=", 7) == 0 || memcmp(p, "@IFSEC:", 7) == 0)
+	else if (strncmp(p, "@IFSEC=", 7) == 0 || strncmp(p, "@IFSEC:", 7) == 0)
 		prefix = 7;
-	else if (memcmp(p, "@ELSEIF:", 8) == 0 || memcmp(p, "@ELSEIF=", 8) == 0) {
+	else if (strncmp(p, "@ELSEIF:", 8) == 0 || strncmp(p, "@ELSEIF=", 8) == 0) {
 		prefix = 8;
 		elseif = true;
 	}
@@ -739,12 +739,12 @@ size_t sbbs_t::conditional_code(const char* p, bool* hide, bool* taken)
 		}
 		return (end - p) + 1;
 	}
-	if (memcmp(p, "@ELSE@", 6) == 0) {   // Display only if no prior @IF@/@ELSEIF@ branch was taken
+	if (strncmp(p, "@ELSE@", 6) == 0) {   // Display only if no prior @IF@/@ELSEIF@ branch was taken
 		*hide = *taken;
 		*taken = true;
 		return 6;
 	}
-	if (memcmp(p, "@ENDIF@", 7) == 0) {  // End conditional, resume display for all
+	if (strncmp(p, "@ENDIF@", 7) == 0) {  // End conditional, resume display for all
 		*hide = false;
 		*taken = false;
 		return 7;
@@ -1086,7 +1086,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 
 	uint cols = term->print_cols(mode);
 
-	if (!(mode & P_NOATCODES) && memcmp(str, "@WRAPOFF@", 9) == 0) {
+	if (!(mode & P_NOATCODES) && strncmp(str, "@WRAPOFF@", 9) == 0) {
 		mode &= ~P_WORDWRAP;
 		l += 9;
 	}
@@ -1595,7 +1595,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 			if (str[l] == '!' && str[l + 1] == '|' && term->supports(RIP)) /* RIP */
 				reset_pause();
 			if (str[l] == '@' && !(mode & P_NOATCODES)) {
-				if (memcmp(str + l, "@EOF@", 5) == 0)
+				if (strncmp(str + l, "@EOF@", 5) == 0)
 					break;
 				{   // @BOX...@ (#1507): ends a box, and unless it's @BOX:OFF@ starts another
 					int    style;
@@ -1623,12 +1623,12 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 						continue;
 					}
 				}
-				if (memcmp(str + l, "@BARATTR@", 9) == 0) {
+				if (strncmp(str + l, "@BARATTR@", 9) == 0) {
 					term->bar_attr = curatr;
 					l += 9;
 					continue;
 				}
-				if (memcmp(str + l, "@BARATTR:", 9) == 0) {
+				if (strncmp(str + l, "@BARATTR:", 9) == 0) {
 					const char* end = strchr(str + l + 9, '@');
 					if (end != NULL && end - (str + l + 9) < (ptrdiff_t)sizeof(tmp)) {
 						snprintf(tmp, sizeof tmp, "%.*s", (int)(end - (str + l + 9)), str + l + 9);
@@ -1643,7 +1643,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 						continue;
 					}
 				}
-				if (memcmp(str + l, "@BARDEFAULT:", 12) == 0) {
+				if (strncmp(str + l, "@BARDEFAULT:", 12) == 0) {
 					const char* end = strchr(str + l + 12, '@');
 					if (end != NULL && end - (str + l + 12) < (ptrdiff_t)sizeof(tmp)) {
 						snprintf(tmp, sizeof tmp, "%.*s", (int)(end - (str + l + 12)), str + l + 12);
@@ -1656,7 +1656,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 				// @HINTHERE[|<width-modifiers>]@: where lightbar hints are drawn. With a width it
 				// displays that many spaces (so text after it, e.g. a box border, stays in place).
 				// Where hints can't be drawn, alone on its line it displays nothing, break included.
-				if (memcmp(str + l, "@HINTHERE", 9) == 0 && (str[l + 9] == '@' || str[l + 9] == '|')) {
+				if (strncmp(str + l, "@HINTHERE", 9) == 0 && (str[l + 9] == '@' || str[l + 9] == '|')) {
 					const char* code = str + l + 1;
 					const char* end = strchr(code, '@');
 					if (end != NULL && end - code < (ptrdiff_t)sizeof(tmp) && strcspn(code, " \t\r\n") >= (size_t)(end - code)) {
@@ -1697,7 +1697,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 				}
 				// @HINT:<cmd>@<text>: the hint of the lightbar with that command; the text runs to
 				// the end of the line, and the whole line (break included) displays nothing
-				if (memcmp(str + l, "@HINT:", 6) == 0) {
+				if (strncmp(str + l, "@HINT:", 6) == 0) {
 					const char* cmd = str + l + 6;
 					const char* end = strchr(cmd, '@');
 					if (end != NULL && end - cmd < (ptrdiff_t)sizeof(tmp) && strcspn(cmd, "\r\n") > (size_t)(end - cmd)) {
@@ -1721,12 +1721,12 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 				// @MARQ:width[:ms[:hold-ms]]@text@MARQ@, @BOUNCE:...@text@BOUNCE@ or @TICKER:...@text@TICKER@
 				const char* marquee_code = NULL;
 				enum marquee_style style = MARQUEE_LOOP;
-				if (memcmp(str + l, "@MARQ:", 6) == 0)
+				if (strncmp(str + l, "@MARQ:", 6) == 0)
 					marquee_code = "@MARQ";
-				else if (memcmp(str + l, "@BOUNCE:", 8) == 0) {
+				else if (strncmp(str + l, "@BOUNCE:", 8) == 0) {
 					marquee_code = "@BOUNCE";
 					style = MARQUEE_BOUNCE;
-				} else if (memcmp(str + l, "@TICKER:", 8) == 0) {
+				} else if (strncmp(str + l, "@TICKER:", 8) == 0) {
 					marquee_code = "@TICKER";
 					style = MARQUEE_TICKER;
 				}
@@ -1759,15 +1759,15 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 						continue;
 					}
 				}
-				if (memcmp(str + l, "@MARQ@", 6) == 0) {
+				if (strncmp(str + l, "@MARQ@", 6) == 0) {
 					l += 6;
 					continue;
 				}
-				if (memcmp(str + l, "@BOUNCE@", 8) == 0 || memcmp(str + l, "@TICKER@", 8) == 0) {
+				if (strncmp(str + l, "@BOUNCE@", 8) == 0 || strncmp(str + l, "@TICKER@", 8) == 0) {
 					l += 8;
 					continue;
 				}
-				if (memcmp(str + l, "@BAR:", 5) == 0) {
+				if (strncmp(str + l, "@BAR:", 5) == 0) {
 					const char* end = strchr(str + l + 5, '@');
 					if (end != NULL && end > str + l + 5 && end - (str + l + 5) < (ptrdiff_t)sizeof(tmp)) {
 						snprintf(tmp, sizeof tmp, "%.*s", (int)(end - (str + l + 5)), str + l + 5);
@@ -1788,7 +1788,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 						continue;
 					}
 				}
-				if (memcmp(str + l, "@BAR@", 5) == 0) {
+				if (strncmp(str + l, "@BAR@", 5) == 0) {
 					if (bar_open && bar.cmd.empty()) {
 						// no command (e.g. an @-code with no value): not an item
 					} else if (bar_open && (console & CON_ECHO_OFF)) {
@@ -1846,14 +1846,14 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 					l += i;
 					continue;
 				}
-				if (memcmp(str + l, "@80COLS@", 8) == 0) {
+				if (strncmp(str + l, "@80COLS@", 8) == 0) {
 					l += 8;
 					if (cols > 80)
 						cols = 80;
 					mode |= P_80COLS;
 					continue;
 				}
-				if (memcmp(str + l, "@CENTER@", 8) == 0) {
+				if (strncmp(str + l, "@CENTER@", 8) == 0) {
 					l += 8;
 					i = 0;
 					while (i < (int)sizeof(tmp) - 1 && str[l] != 0 && str[l] != '\r' && str[l] != '\n')
@@ -1890,76 +1890,76 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 						continue;
 					}
 				}
-				if (memcmp(str + l, "@WRAP@", 6) == 0) {
+				if (strncmp(str + l, "@WRAP@", 6) == 0) {
 					l += 6;
 					mode |= P_WRAP;
 					continue;
 				}
-				if (memcmp(str + l, "@WORDWRAP@", 10) == 0) {
+				if (strncmp(str + l, "@WORDWRAP@", 10) == 0) {
 					l += 10;
 					mode |= P_WORDWRAP;
 					return putmsgfrag(str + l, mode, org_cols);
 				}
-				if (memcmp(str + l, "@WRAPOFF@", 9) == 0) {
+				if (strncmp(str + l, "@WRAPOFF@", 9) == 0) {
 					l += 9;
 					mode &= ~P_WRAP;
 					continue;
 				}
-				if (memcmp(str + l, "@TRUNCATE@", 10) == 0) {
+				if (strncmp(str + l, "@TRUNCATE@", 10) == 0) {
 					l += 10;
 					mode |= P_TRUNCATE;
 					continue;
 				}
-				if (memcmp(str + l, "@TRUNCOFF@", 10) == 0) {
+				if (strncmp(str + l, "@TRUNCOFF@", 10) == 0) {
 					l += 10;
 					mode &= ~P_TRUNCATE;
 					continue;
 				}
-				if (memcmp(str + l, "@QON@", 5) == 0) {    // Allow the file display to be aborted (PCBoard)
+				if (strncmp(str + l, "@QON@", 5) == 0) {    // Allow the file display to be aborted (PCBoard)
 					l += 5;
 					mode &= ~P_NOABORT;
 					output_noabort = false;
 					continue;
 				}
-				if (memcmp(str + l, "@STOP@", 6) == 0) {  // Wildcat!
+				if (strncmp(str + l, "@STOP@", 6) == 0) {  // Wildcat!
 					l += 6;
 					mode &= ~P_NOABORT;
 					output_noabort = false;
 					continue;
 				}
-				if (memcmp(str + l, "@QOFF@", 6) == 0) {   // Do not allow the display of the file to be aborted (PCBoard)
+				if (strncmp(str + l, "@QOFF@", 6) == 0) {   // Do not allow the display of the file to be aborted (PCBoard)
 					l += 6;
 					mode |= P_NOABORT;
 					output_noabort = true;
 					continue;
 				}
-				if (memcmp(str + l, "@NOSTOP@", 8) == 0) { // Wildcat!
+				if (strncmp(str + l, "@NOSTOP@", 8) == 0) { // Wildcat!
 					l += 8;
 					mode |= P_NOABORT;
 					output_noabort = true;
 					continue;
 				}
-				if (memcmp(str + l, "@NOCODE@", 8) == 0) { // Wildcat!
+				if (strncmp(str + l, "@NOCODE@", 8) == 0) { // Wildcat!
 					l += 8;
 					mode ^= P_NOATCODES;
 					continue;
 				}
-				if (memcmp(str + l, "@XON@", 5) == 0) { // PCBoard "Enables the interpretation of @X color codes."
+				if (strncmp(str + l, "@XON@", 5) == 0) { // PCBoard "Enables the interpretation of @X color codes."
 					l += 5;
 					mode |= P_PCBOARD;
 					continue;
 				}
-				if (memcmp(str + l, "@XOFF@", 6) == 0) { // PCBoard "Disables the interpretation of @X color codes."
+				if (strncmp(str + l, "@XOFF@", 6) == 0) { // PCBoard "Disables the interpretation of @X color codes."
 					l += 6;
 					mode &= ~P_PCBOARD;
 					continue;
 				}
-				if (memcmp(str + l, "@LINEDELAY@", 11) == 0) {
+				if (strncmp(str + l, "@LINEDELAY@", 11) == 0) {
 					l += 11;
 					line_delay = 100;
 					continue;
 				}
-				if (memcmp(str + l, "@LINEDELAY:", 11) == 0) {
+				if (strncmp(str + l, "@LINEDELAY:", 11) == 0) {
 					char* p = str + l + 11;
 					SKIP_DIGIT(p);
 					if (*p == '@') {

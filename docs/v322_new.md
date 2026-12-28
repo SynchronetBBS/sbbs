@@ -913,6 +913,8 @@
 - Fix: `@BPS:<rate>@` codes and `console.output_rate` printed a stray `r` on
   terminals that can't change their output rate (e.g. old DOS terminals);
   they now have no effect there (issue #1591)
+- Fix: displaying a string could read a few bytes past its end when checking
+  it for @-codes (issue #1607)
 
 ## Web Server
 
