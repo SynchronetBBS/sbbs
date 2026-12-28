@@ -669,6 +669,9 @@
 - Fix: a Telnet client's window size of 255, 511 or 767 columns was received
   with the wrong number of rows, and the Telnet gateway sent a malformed
   window size to the remote host for that many columns or rows (#1608)
+- Fix: SEXPOTS callers were always reported as connected at 30000 bps instead
+  of the speed that SEXPOTS sent, e.g. in node listings, `bbs.connection` and
+  the `@CONN@` @-code (#1606)
 - Fix: a Telnet client that reported a terminal speed below 10 bps could crash
   the Terminal Server at logon, if the user had files in their batch download
   queue

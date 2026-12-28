@@ -168,7 +168,8 @@ void sbbs_t::set_sftp_session(bool sftp_logon)
 /****************************************************************************/
 void sbbs_t::set_dialup_rate(uint rate)
 {
-	node_connection = (ushort)rate;
+	// The highest values are the NODE_CONNECTION_* types, the lowest of which is SFTP
+	node_connection = (ushort)MIN(rate, NODE_CONNECTION_SFTP - 1);
 	SAFEPRINTF(connection, "%u", rate);
 }
 
@@ -672,6 +673,11 @@ bool sbbs_t::answer()
 			pthread_mutex_lock(&input_thread_mutex);
 
 			if (telnet_cmds_received) {
+				if (telnet_speed > 0) {
+					lprintf(LOG_INFO, "Telnet Speed: %u bps", telnet_speed.load());
+					cur_rate = telnet_speed;
+					cur_cps = telnet_speed / 10;
+				}
 				if (stricmp(telnet_terminal, "sexpots") == 0) { /* dial-up connection (via SexPOTS) */
 					llprintf("@S", "%s connection detected at %u bps", terminal, cur_rate);
 					set_dialup_rate(cur_rate);
@@ -708,11 +714,6 @@ bool sbbs_t::answer()
 						}
 						SAFECOPY(cid, telnet_location);
 					}
-				}
-				if (telnet_speed) {
-					lprintf(LOG_INFO, "Telnet Speed: %u bps", telnet_speed.load());
-					cur_rate = telnet_speed;
-					cur_cps = telnet_speed / 10;
 				}
 				if (telnet_terminal[0])
 					SAFECOPY(terminal, telnet_terminal);
