@@ -393,7 +393,7 @@ enum text {
 	,MagicWordPrompt
 	,FailedMagicWord
 	,SystemFull
-	,NewUserFeedbackHdr
+	,Unused377
 	,NoFeedbackWarning
 	,NoXtrnPrograms
 	,XtrnProgLstHdr

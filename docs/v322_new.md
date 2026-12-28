@@ -765,6 +765,12 @@
   to cancel registration as the other prompts do. An empty answer or
   Ctrl-C at a required prompt now says "An answer is required." (an empty
   name or handle said "That name is too short.")
+- Fix: the new user validation feedback message showed an age of 0 and
+  blank fields for questions the system doesn't ask (issue #1572). The top
+  of the message now comes from a template with @-codes,
+  `text/newuser_val_hdr.msg` (or `mods/text`), and a line whose @-codes are
+  all blank is left out. This replaces the `NewUserFeedbackHdr` text.dat
+  string
 - The logon questions (read your mail, search all groups for new messages
   or messages to you) are set off from what precedes them by one blank line,
   with no blank lines between them
@@ -1531,6 +1537,8 @@
   (time), `R` (relative, e.g. "2.5 days ago"), `I` (ISO 8601) and `U`
   (Unix time), e.g. `@LASTON:R@`; any other parameter is a `strftime()`
   format, now for every one of these codes
+- `AGE` and `GENDER` (`SEX`) are now blank when the user's birth date or
+  gender is unknown, instead of `0` and a space or `?`
 - `FILE_NAME` and `FILE_WEB_PATH` now expand to `<sys_id>.QWK` by
   default (issue #1133)
 - New text.dat strings:

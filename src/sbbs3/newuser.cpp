@@ -233,14 +233,12 @@ bool sbbs_t::newuser()
 
 	if (useron.number != 1 && cfg.valuser) {
 		menu("../feedback", P_NOABORT | P_NOERROR);
-		safe_snprintf(str, sizeof(str), text[NewUserFeedbackHdr]
-		              , nulstr, getage(&cfg, useron.birth), useron.gender, useron.birth
-		              , useron.name, useron.phone, useron.host, useron.connection);
-		email(cfg.valuser, str, text[NewUserValEmailSubj], WM_SUBJ_RO | WM_FORCEFWD);
+		std::string hdr = newuser_val_hdr(check_as_realname);
+		email(cfg.valuser, hdr.c_str(), text[NewUserValEmailSubj], WM_SUBJ_RO | WM_FORCEFWD);
 		if (!useron.fbacks && !useron.emails) {
 			if (online) {                        /* didn't hang up */
 				bprintf(text[NoFeedbackWarning], username(&cfg, cfg.valuser, tmp));
-				email(cfg.valuser, str, text[NewUserValEmailSubj], WM_SUBJ_RO | WM_FORCEFWD);
+				email(cfg.valuser, hdr.c_str(), text[NewUserValEmailSubj], WM_SUBJ_RO | WM_FORCEFWD);
 			}     /* give 'em a 2nd try */
 			if (!useron.fbacks && !useron.emails) {
 				bprintf(text[NoFeedbackWarning], username(&cfg, cfg.valuser, tmp));
@@ -266,6 +264,68 @@ bool sbbs_t::newuser()
 	logline("N+", "New user registration completed");
 
 	return true;
+}
+
+/****************************************************************************/
+/* Expands the @-codes in the new user validation feedback template,		*/
+/* text/newuser_val_hdr.msg (or mods/text), for the top of the message.	*/
+/* A line with @-codes that are all blank (e.g. questions that weren't		*/
+/* asked or answered) is left out.											*/
+/****************************************************************************/
+std::string sbbs_t::newuser_val_hdr(bool realname_given)
+{
+	char        path[MAX_PATH + 1];
+	char        line[1024];
+	std::string hdr;
+
+	snprintf(path, sizeof path, "%stext/newuser_val_hdr.msg", cfg.mods_dir);
+	if (cfg.mods_dir[0] == '\0' || !fexist(path))
+		snprintf(path, sizeof path, "%snewuser_val_hdr.msg", cfg.text_dir);
+	FILE* fp = fopen(path, "rb");
+	if (fp == NULL) {
+		lprintf(LOG_WARNING, "Error %d opening %s", errno, path);
+		return hdr;
+	}
+
+	bool company_given = !realname_given && (cfg.uq & UQ_COMPANY) && !(cfg.uq & UQ_REALNAME)
+	                     && stricmp(useron.name, useron.alias) != 0;
+	// Both codes print the user's name, whatever it was given as
+	auto unanswered = [&](const std::string& code) {
+		std::string name = code.substr(0, code.find_first_of("|-:"));
+		if (name == "REALNAME") // the alias, or a company name
+			return !realname_given;
+		if (name == "COMPANY")
+			return !company_given;
+		return false;
+	};
+
+	while (fgets(line, sizeof line, fp) != NULL) {
+		std::string out;
+		bool        has_code = false;
+		bool        has_value = false;
+		for (const char* p = line; *p != '\0';) {
+			const char* end = (*p == '@') ? strpbrk(p + 1, "@ \t\r\n") : NULL;
+			if (end != NULL && *end == '@' && end > p + 1) {
+				char        value[256];
+				std::string code(p + 1, end);
+				const char* val = unanswered(code) ? ""
+					: formatted_atcode(code.c_str(), value, sizeof value, /* pmode: */ NULL, /* measure: */ true);
+				if (val != NULL) {
+					has_code = true;
+					if (val[strspn(val, " ")] != '\0')
+						has_value = true;
+					out += val;
+					p = end + 1;
+					continue;
+				}
+			}
+			out += *(p++);
+		}
+		if (has_value || !has_code)
+			hdr += out;
+	}
+	fclose(fp);
+	return hdr;
 }
 
 /****************************************************************************/

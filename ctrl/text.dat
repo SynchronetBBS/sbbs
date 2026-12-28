@@ -466,9 +466,7 @@
 "\1_\r\n\1y\1hMagic word: \1w"                                              374 MagicWordPrompt
 "\r\nSorry, that was not the magic word.\r\n"                               375 FailedMagicWord
 "Sorry, the system is full."                                                376 SystemFull
-"*NEW USER*  %-30.30s  Age/Sex/BDay : %-2d %c %s\r\n"\                      377 NewUserFeedbackHdr
-"Real name : %-30.30s  Phone number : %s\r\n"\
-"Computer  : %-30.30s  Connection   : %s\r\n\r\n"
+"UNUSED377"                                                                 377 Unused377
 "\7\r\n\1r\1h\1iYou must leave %s mail in order to be "\                    378 NoFeedbackWarning
     "validated!\1n\r\n"
 "\r\n\r\nNo external programs available.\r\n"                               379 NoXtrnPrograms

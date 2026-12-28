@@ -1224,6 +1224,8 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 		return protname(useron.prot);
 
 	if (strcmp(sp, "SEX") == 0 || strcmp(sp, "GENDER") == 0) {
+		if (useron.gender <= ' ' || useron.gender == '?') // Unknown
+			return nulstr;
 		safe_snprintf(str, maxlen, "%c", useron.gender);
 		return str;
 	}
@@ -1716,7 +1718,10 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 	}
 
 	if (!strcmp(sp, "AGE")) {
-		safe_snprintf(str, maxlen, "%u", getage(&cfg, useron.birth));
+		int age = getage(&cfg, useron.birth);
+		if (age < 1) // Unknown
+			return nulstr;
+		safe_snprintf(str, maxlen, "%u", age);
 		return str;
 	}
 

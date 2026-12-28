@@ -377,7 +377,7 @@ const char* const text_id[]={
 	,"MagicWordPrompt"
 	,"FailedMagicWord"
 	,"SystemFull"
-	,"NewUserFeedbackHdr"
+	,"Unused377"
 	,"NoFeedbackWarning"
 	,"NoXtrnPrograms"
 	,"XtrnProgLstHdr"

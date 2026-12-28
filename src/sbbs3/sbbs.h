@@ -649,6 +649,7 @@ public:
 	bool	inputnstime32(time32_t *dt);
 	bool	inputnstime(time_t *dt);
 	bool	chkpass(char *pass, user_t* user, bool unique = false);
+	std::string newuser_val_hdr(bool realname_given);
 	bool	choose_password(char* pass, size_t size, bool expired);
 	bool	set_password(char* pass, size_t size, bool expired);
 	char *	cmdstr(const char *instr, const char *fpath, const char *fspec, char *outstr, size_t outlen, int mode);
