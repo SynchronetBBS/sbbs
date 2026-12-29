@@ -48,7 +48,8 @@
   user's terminal, from files in `text/sound` or elsewhere (see the README
   there).
   Terminals that cannot decode audio are detected when the user connects
-  and are sent nothing at all. Bounded by `max_sound_file_size` and
+  and are sent nothing at all, nor is a user who has turned ANSI off.
+  Bounded by `max_sound_file_size` and
   `max_cache_file_size` in `ctrl/main.ini`
 - New `@FADEIN@` and `@FADEOUT@` @-codes (optionally `:milliseconds`, 500
   by default) fade a display file's screen in from black or out to black,
@@ -138,7 +139,8 @@
   quadrant and circle characters on UTF-8 terminals
 - New `SOUND` and `MOUSE` ARS keywords: `SOUND` is true when the user's
   terminal can play the audio @-codes and the user has not turned sound
-  off, `MOUSE` when the terminal supports mouse hot-spots (issue #1292)
+  or ANSI off, `MOUSE` when the terminal supports mouse hot-spots (issue
+  #1292)
 - The `GUEST` ARS keyword now also matches a not-logged-in user (e.g. an
   unauthenticated web request), so `NOT GUEST` requires a login
 - New `SUBOP` and `DIROP` ARS keywords: true when the user is a sub-board

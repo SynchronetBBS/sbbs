@@ -58,6 +58,7 @@ var fake_console = {
 	// only the libsndfile query we care about. With `probe` empty, inkey returns ""
 	// at once, query_fb's read loop ends, and the terminal reports "no audio".
 	cterm_version: 1330,
+	term_supports: function () { return true; },
 	write:   function (s) { wrote.push(String(s)); },
 	inkey:   function () { return probe.length ? probe.shift() : ""; },
 	clearkeybuffer: function () { },

@@ -694,6 +694,9 @@ void update_terminal(sbbs_t *sbbsptr)
 			sbbsptr->term = new Terminal(sbbsptr);
 	}
 	else {
+		// Stop any sound while the control strings to do so can still be sent
+		if (sbbsptr->audio_cache_listed && sbbsptr->term->supports(ANSI) && !(flags & ANSI))
+			sbbsptr->audio_flush_all();
 		Terminal *newTerm;
 		if (flags & PETSCII)
 			newTerm = new PETSCII_Terminal(sbbsptr->term);

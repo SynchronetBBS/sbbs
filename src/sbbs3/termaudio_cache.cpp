@@ -341,15 +341,6 @@ bool sbbs_t::audio_enabled(void)
 }
 
 /****************************************************************************/
-/* Returns true if there may be a sound to stop: with ANSI turned off, only	*/
-/* one that was played before that.											*/
-/****************************************************************************/
-bool sbbs_t::audio_stoppable(void)
-{
-	return term->supports(ANSI) || audio_cache_listed;
-}
-
-/****************************************************************************/
 /* Plays fname (see sound_path()) as a sound effect or as looping			*/
 /* background music, uploading it first if the client lacks it.				*/
 /* Music already looping on the music channel is not restarted; only its	*/
@@ -436,12 +427,16 @@ void sbbs_t::audio_play(const char* cachename, bool music, float db)
 	term_out(buf);
 }
 
+/****************************************************************************/
+/* Stops all sounds. Like audio_flush_music(), sends nothing to a non-ANSI	*/
+/* terminal: update_terminal() stops the sounds when ANSI is turned off.	*/
+/****************************************************************************/
 void sbbs_t::audio_flush_all(void)
 {
 	char     buf[64];
 	unsigned chan;
 
-	if (!audio_stoppable())
+	if (!term->supports(ANSI))
 		return;
 	audio_music_name[0] = '\0';
 	for (chan = TERMAUDIO_CHAN_MUSIC; chan <= TERMAUDIO_CHAN_LAST; chan++) {
@@ -454,7 +449,7 @@ void sbbs_t::audio_flush_music(unsigned fade_ms)
 {
 	char buf[64];
 
-	if (!audio_stoppable())
+	if (!term->supports(ANSI))
 		return;
 	audio_music_name[0] = '\0';
 	if (fade_ms)

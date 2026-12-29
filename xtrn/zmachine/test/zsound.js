@@ -14,6 +14,7 @@ var wire = "", input = [];
 var console = {
   cterm_version: 0,             // per-scenario
   ctrlkey_passthru: 0,
+  term_supports: function () { return true; },
   clearkeybuffer: function () { input = []; },
   inkey: function (mode, timeout) { return input.length ? input.shift() : ""; },
   write: function (s) {

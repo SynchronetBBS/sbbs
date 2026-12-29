@@ -2459,7 +2459,7 @@ Returns `true` if the characters glint: they were printed on one row, a column e
 Returns `boolean`. Since v3.22.
 
 Play a sound effect file (a bare filename in the `text/sound` directory, or a path) on the user's terminal, uploading it to the terminal's audio file cache first, if necessary. *volume* is a percentage or a string with a `dB` suffix (e.g. `"-6dB"`).\
-Returns `false` if the terminal cannot play audio files, the user has disabled sound, or the file is unusable.
+Returns `false` if the terminal cannot play audio files, the user has disabled sound or ANSI, or the file is unusable.
 
 #### `play_music(string filename [,number|string volume=100])`
 

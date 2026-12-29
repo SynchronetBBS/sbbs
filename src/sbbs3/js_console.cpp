@@ -3673,8 +3673,8 @@ static jsSyncMethodSpec js_console_functions[] = {
 	 , JSDOCSTR("Play a sound effect file (a bare filename in the `text/sound` directory, or a path) on the "
 		        "user's terminal, uploading it to the terminal's audio file cache first, if necessary. *volume* "
 		        "is a percentage or a string with a `dB` suffix (e.g. `\"-6dB\"`).\\\n"
-		        "Returns `false` if the terminal cannot play audio files, the user has disabled sound, or "
-		        "the file is unusable.")
+		        "Returns `false` if the terminal cannot play audio files, the user has disabled sound or ANSI, "
+		        "or the file is unusable.")
 	 , 322
 	},
 	{"play_music",      js_play_music,      1, JSTYPE_BOOLEAN,  JSDOCSTR("string filename [,number|string volume=100]")

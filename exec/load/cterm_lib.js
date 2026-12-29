@@ -850,6 +850,9 @@ var _audio_fmt_caps = {};      // "major;subtype" -> true/false, cached per sess
 //  1 = audio APC + libsndfile (can decode sound files). Cached after first query.
 function query_audio()
 {
+	// Send no sound to a user who has ANSI turned off (not cached: it can be changed)
+	if(typeof console != "undefined" && !console.term_supports(USER_ANSI))
+		return -1;
 	if(_audio_caps !== undefined)
 		return _audio_caps;
 	// A user who has muted BBS-initiated sound gets silence, with no round trip.

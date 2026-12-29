@@ -1,7 +1,11 @@
 // cterm_lib.js and syncterm_cache.js must not send SyncTERM APC queries to a
 // terminal known not to be CTerm: some (e.g. macOS Terminal.app) print them.
+// cterm_lib.js also must not query the audio or fonts of a user with ANSI off.
 
 require("sbbsdefs.js", "K_NUL");
+require("userdefs.js", "USER_ANSI");
+
+var ansi = true;
 
 function fake_console(cterm_version, reply)
 {
@@ -11,6 +15,7 @@ function fake_console(cterm_version, reply)
 		ctrlkey_passthru: 0,
 		sent: "",
 		input: reply.split(""),
+		term_supports: function(flags) { return ansi || !(flags & USER_ANSI); },
 		clearkeybuffer: function() {},
 		write: function(str) { this.sent += str; },
 		inkey: function(mode) {
@@ -50,6 +55,16 @@ try {
 	check(con.sent, "", "sent for audio, not CTerm");
 	check(audio_files(1330, audio_reply), true, "audio files, CTerm");
 	check(con.sent.indexOf("SyncTERM:Q;libsndfile") >= 0, true, "audio query sent to CTerm");
+
+	ansi = false;
+	check(audio_files(1330, audio_reply), false, "audio files, CTerm, ANSI off");
+	check(con.sent, "", "sent for audio, ANSI off");
+	con = js.global.console = fake_console(1330, "");
+	con.audio_files = true;
+	check(load({}, "cterm_lib.js").supports_audio_files(), false, "detected audio files, ANSI off");
+	check(load({}, "cterm_lib.js").supports_fonts(), false, "fonts, ANSI off");
+	check(con.sent, "", "sent for fonts, ANSI off");
+	ansi = true;
 
 	var cache_reply = "\x1b_SyncTERM:C;L\n\x1b\\";
 	check(cache_supported(0, ""), false, "cache, not CTerm");

@@ -63,5 +63,6 @@ max_sound_file_size plays only once it has been preloaded this way.
 Who hears it
 ------------
 Nothing is sent to a terminal that cannot play it: support is detected
-when the user connects. Users can also turn sound off for themselves,
-under Terminal settings in the user defaults menu.
+when the user connects. Nor is anything sent to a user who has turned
+ANSI off. Users can also turn sound off for themselves, under Terminal
+settings in the user defaults menu.
