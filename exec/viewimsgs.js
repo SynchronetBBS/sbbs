@@ -50,8 +50,8 @@ while (bbs.online && !console.aborted) {
 		break;
 	var oldest = oldest_num();
 	var timestamp = system.timestr(file_date(msg));
-	var heading = "\1n\1cInstant messages displayed \1h" + timestamp
-		+ " \1n\1c(" + (num + 2) + "/" + (oldest + 2) + ")";
+	var heading = "\1n\1c(" + (num + 2) + "/" + (oldest + 2) + ") Instant messages displayed \1h"
+		+ timestamp + "\1n";
 	var text = box_lib ? read_msg(msg) : null;
 	if (text)
 		box_lib.show_boxed(text, console.screen_columns < 80	// the heading is cut to fit
