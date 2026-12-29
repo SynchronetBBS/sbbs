@@ -783,12 +783,23 @@ void sbbs_t::mnebar_select_default(std::vector<lightbar>& bars, int& sel)
 	}
 }
 
-// Returns true if any command word of the bars has the specified command key
+// Returns true if any command word of the bars has the specified command key:
+// for the [default] word (whose command is Enter), the key marked in its text too
 bool sbbs_t::mnebar_has_cmd(const std::vector<lightbar>& bars, char key)
 {
 	for (const lightbar& bar : bars) {
-		if (!bar.cmd.empty() && toupper(bar.cmd[0]) == toupper(key))
+		if (bar.cmd.empty())
+			continue;
+		if (toupper(bar.cmd[0]) == toupper(key))
 			return true;
+		if (bar.cmd[0] != CR)
+			continue;
+		size_t len;
+		for (const char* p = bar.text.c_str(); *p != '\0'; p += len) {
+			enum mnemonic_token token = mnemonic_scan(p, &len);
+			if ((token == MNE_KEY || token == MNE_STRICT_KEY) && toupper(p[1]) == toupper(key))
+				return true;
+		}
 	}
 	return false;
 }
