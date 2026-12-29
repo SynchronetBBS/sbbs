@@ -3269,7 +3269,7 @@ js_term_supports(JSContext *cx, uintN argc, jsval *arglist)
 
 	JS_SET_RVAL(cx, arglist, JSVAL_VOID);
 
-	if (argc) {
+	if (argc && !JSVAL_NULL_OR_VOID(argv[0])) {
 		if (!JS_ValueToInt32(cx, argv[0], &flags))
 			return JS_FALSE;
 		rc = JS_SUSPENDREQUEST(cx);
@@ -3962,7 +3962,7 @@ static jsSyncMethodSpec js_console_functions[] = {
 	{"term_supports",   js_term_supports,   1, JSTYPE_BOOLEAN,  JSDOCSTR("[number terminal_flags]")
 	 , JSDOCSTR("Either returns *bool*, indicating whether or not the current user/client supports all the "
 		        "specified *terminal_flags*, or returns the current user/client's *terminal_flags* "
-		        "(numeric bit-field) if no *terminal_flags* were specified")
+		        "(numeric bit-field) if no *terminal_flags* were specified (or they were `undefined` or `null`)")
 	 , 314
 	},
 	{"simulate_type",   js_simulate_type,   1, JSTYPE_VOID,     JSDOCSTR("string text [,bool with_typos=true] [,number speed_factor=1.0]")
