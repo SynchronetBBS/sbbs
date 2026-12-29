@@ -59,7 +59,8 @@ while (bbs.online && !console.aborted) {
 			, box_lib.get_options("showimsgs"));
 	else {
 		print(heading);
-		console.printfile(msg, P_NOATCODES | P_AUTO_UTF8 | P_WORDWRAP | P_OPENCLOSE);
+		console.printfile(msg, P_NOATCODES | P_AUTO_UTF8 | P_WORDWRAP | P_OPENCLOSE
+			, 999);	// the original width: long lines are split, but none are joined
 	}
 	++displayed;
 	var has_older = num < oldest;

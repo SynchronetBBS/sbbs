@@ -20,16 +20,25 @@ function date_place(options)
 	return String(options.date || "HEAD").toUpperCase();
 }
 
-// The lines of 'msg' too long for the box wrapped, and their continued lines indented
+// The lines of 'msg' too long for the box wrapped, and their continued lines indented.
+// Text with too many lines for a box is displayed without one: wrapped to the screen's width.
 function wrap(msg, options, mode)
 {
 	var padding = options.padding === undefined ? 1 : Number(options.padding);
 	var indent = options.indent === undefined ? 2 : Number(options.indent);
-	var width = Math.max(20, console.screen_columns - 1 - 2 * (1 + padding));
-	// As the terminal server does: on a wide terminal, lines are split but not joined
-	var org_width = console.screen_columns > 80 ? 0x7fffffff : 79;
-	return truncsp(word_wrap(msg, width, org_width, /* handle_quotes: */true, mode & P_UTF8, indent)
-		.replace(/ +(\r?\n)/g, "$1"));
+	var screen_width = console.screen_columns - 1;
+	var box_width = Math.max(20, screen_width - 2 * (1 + padding));
+	// Each line is a message (or part of one) of its own: long lines are split, but none are joined
+	var org_width = 0x7fffffff;
+	function wrap_to(width)
+	{
+		return truncsp(word_wrap(msg, width, org_width, /* handle_quotes: */true, mode & P_UTF8, indent)
+			.replace(/ +(\r?\n)/g, "$1"));
+	}
+	var wrapped = wrap_to(box_width);
+	if (wrapped.split("\n").length + 2 > console.screen_rows - 1)
+		wrapped = wrap_to(screen_width);
+	return wrapped;
 }
 
 // 'date' (if not blank) is displayed in the top or bottom border
