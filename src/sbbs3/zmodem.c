@@ -1683,7 +1683,7 @@ int zmodem_get_zfin(zmodem_t* zm)
 
 BOOL zmodem_handle_zrpos(zmodem_t* zm, uint64_t* pos, unsigned purge_timeout)
 {
-	if (zm->rxd_header_pos < zm->current_file_size) {
+	if (zm->rxd_header_pos <= zm->current_file_size) {  /* At EOF, when only our ZEOF was lost */
 		if (*pos != zm->rxd_header_pos) {
 			*pos = zm->rxd_header_pos;
 			zm->ack_file_pos = (uint32_t)*pos;
@@ -1903,6 +1903,10 @@ int zmodem_send_from(zmodem_t* zm, FILE* fp, uint64_t pos, uint64_t* sent)
 			lprintf(zm, LOG_DEBUG, "%" PRId64 " End of file (or read error) reached", zm->current_file_pos);
 			zmodem_send_zeof(zm);
 			int response;
+			/* On a slow link, the receiver may still have a lot of data to receive before it
+			   reaches our ZEOF. It's the receiver that requests (ZRPOS) anything lost. */
+			unsigned recv_timeout = zm->recv_timeout;
+			zm->recv_timeout *= zm->max_errors + 1;
 			/* ZACKs of the last window can still arrive here: they're not the response to our ZEOF */
 			while ((response = zmodem_recv_header(zm)) == ZACK) {
 				if (!zmodem_handle_zack(zm, zm->ack_file_pos, (uint32_t)zm->current_file_pos))
@@ -1911,6 +1915,7 @@ int zmodem_send_from(zmodem_t* zm, FILE* fp, uint64_t pos, uint64_t* sent)
 				if (zm->max_window_size && zm->progress != NULL)
 					zm->progress(zm->cbdata, acked_file_pos(zm));
 			}
+			zm->recv_timeout = recv_timeout;
 			if (response == ZRINIT && zm->max_window_size && zm->progress != NULL)
 				zm->progress(zm->cbdata, zm->current_file_pos);
 			return response;  /* If this is ZRINIT, Success */

@@ -2592,6 +2592,11 @@
   no longer overestimated
 - The time remaining shown between files of a batch send is now based
   on the speed of the whole batch, not only that of the last file
+- Fixed: ZMODEM sends over slow links could time out at the end of
+  the file and resend data, or fail, while the receiver was still
+  catching up
+- Fixed: ZMODEM sends of empty files failed, as did any send whose
+  end-of-file (ZEOF) frame was lost in transmission
 - ZMODEM send-path speedups (table-driven byte classification,
   slicing-by-4 CRC-32, buffered whole-file CRC), shared with
   SyncTERM's built-in transfers
