@@ -96,8 +96,9 @@ Source: "node1\node.ini";                                     DestDir: "{app}\no
 #expr GitFiles('exec ":(exclude)exec/baja.js" ":(exclude)exec/menu.js" ":(exclude)exec/sbbsedit.js" ":(exclude)exec/testbuild.js" ":(exclude)exec/load/menulib.js" ":(exclude)exec/tests"', "")
 #expr GitFiles('ctrl', "")
 #expr GitFiles('text', "")
-; Downloaded at install: UTOPIA's music (by get-music.js)
-#expr GitFiles('xtrn ":(exclude)xtrn/smm" ":(exclude,glob)xtrn/utopia/*.ogg" ":(exclude)xtrn/lord2/sources"', "")
+; Downloaded at install: lure.dat and drascula.dat (by get-binary.js, from
+; syncscumm.zip) and UTOPIA's music (by get-music.js)
+#expr GitFiles('xtrn ":(exclude)xtrn/smm" ":(exclude)xtrn/synclure/lure.dat" ":(exclude)xtrn/syncdrascula/drascula.dat" ":(exclude,glob)xtrn/utopia/*.ogg" ":(exclude)xtrn/lord2/sources"', "")
 #expr GitFiles('docs ":(exclude)docs/superpowers"', "")
 ; Agent skills, used by Claude Code when run in the install directory
 #expr GitFiles('.claude/skills', "")

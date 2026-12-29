@@ -3,6 +3,9 @@
 # their logs apart rather than overwriting each other's.
 /.build-logs/
 
+# zip files made by common/package.js
+/dist/
+
 # Build output from the legacy doors that build in-tree.
 #
 # Most doors here need no entry: the modern ones keep their own .gitignore,

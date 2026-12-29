@@ -1,0 +1,16 @@
+SyncDrive - Test Drive (Accolade, 1987) as a BBS door
+
+The caller needs a terminal that can show graphics (sixel or JPEG XL), such as
+SyncTERM: https://syncterm.bbsdev.net/
+
+ 1. Unzip into a directory of its own, e.g. C:\DOORS\SYNCDRIVE
+
+ 2. Copy all of the files from your own copy of the original DOS game there.
+    It must be the EGA version, which has a file named TDEGA.EXE.
+
+ 3. Set up a door in your BBS with this command line:
+
+    %COMMAND%
+
+This door has no <HOME>. The high scores are shared by all callers, and are
+kept in the --data-dir directory: use the same one for everybody.

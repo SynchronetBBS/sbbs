@@ -32,6 +32,12 @@ for you -- no manual SCFG entry needed. Launch it any of these ways:
 - **Command line** -- `jsexec install-xtrn ../xtrn/syncdrive`.
 - **Terminal sysop command** -- `;exec ?install-xtrn ../xtrn/syncdrive`.
 
+On **Windows**, there is nothing to build: installing the door downloads
+`syncdrive.exe` if it is missing. To replace it with the current build later, run
+`jsexec ../xtrn/syncdrive/get-binary.js -update`. On **other systems**,
+build and deploy it (see `src/doors/syncdrive`) before installing the door; the
+install stops without it.
+
 The installer registers the door, seeds `syncdrive.ini` from
 `syncdrive.example.ini` (it never overwrites an existing one without asking),
 and then offers -- prompted, and safe to decline -- to install the Test Drive

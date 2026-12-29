@@ -31,6 +31,11 @@ pinned sha256 lets you verify any copy is identical.
 
 ## Building the door binary
 
+On **Windows**, there is nothing to build: installing the door downloads
+`syncscumm.exe` if it is missing. To replace it with the current build later, run
+`jsexec ../xtrn/spacequest0/get-binary.js -update`. On **other systems**, build and
+deploy it as below before installing the door; the install stops without it.
+
 The `syncscumm` binary is not produced by the normal Synchronet build; build it
 separately (it needs the AGI engine enabled — it is, in `build.sh`), then
 deploy it here.

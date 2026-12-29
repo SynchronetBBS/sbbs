@@ -9,6 +9,7 @@
 # source" is the robust rule.
 /*
 !/.gitignore
+!/get-binary.js
 !/getdata.js
 !/install-xtrn.ini
 !/README.md

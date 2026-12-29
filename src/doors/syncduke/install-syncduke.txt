@@ -1,0 +1,23 @@
+SyncDuke - Duke Nukem 3D as a BBS door
+
+Best on a terminal that can show graphics, such as SyncTERM
+(https://syncterm.bbsdev.net/). Others get block characters instead.
+
+ 1. Unzip into a directory of its own, e.g. C:\DOORS\SYNCDUKE
+
+ 2. Put DUKE3D.GRP there. Your own copy works, or use the shareware one:
+
+    a. Download https://dnr.duke4.net/dl/024fbc5/3dduke13.zip
+    b. Take DN3DSW13.SHR out of it. That is also a zip file: open it with
+       7-Zip, for example.
+    c. Take DUKE3D.GRP out of that.
+
+ 3. Set up a door in your BBS with this command line:
+
+    %COMMAND%
+
+SyncDuke's menu for creating and joining two-player games needs Synchronet.
+On other BBSes, set it up as a single-player game, as above.
+
+A terminal that does not show graphics is assumed to use CP437. For one that
+uses UTF-8, add: -charset utf8

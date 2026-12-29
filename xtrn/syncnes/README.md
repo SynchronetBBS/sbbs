@@ -17,6 +17,11 @@ what a cartridge looks like, and both halves of the door read it.
 
 ## Building the door binary
 
+On **Windows**, there is nothing to build: installing the door downloads
+`syncretro.exe` if it is missing. To replace it with the current build later, run
+`jsexec ../xtrn/syncnes/get-binary.js -update`. On **other systems**, build and
+deploy it as below before installing the door; the install stops without it.
+
 The `syncretro` binary is not produced by the normal Synchronet build; build it
 separately, then deploy it here.
 

@@ -74,12 +74,16 @@ function xtrn_mirror_flag(opt)
 
 // One attempt at one URL. Returns bytes on success, 0 on any failure, and
 // removes the partial file so the next attempt starts from clean ground.
-function xtrn_mirror_try(url, path, verify)
+//
+// tls_trust (optional) requires HTTPS, for redirects too, from a server whose
+// certificate is valid: "system" or a CA file, as for HTTPRequest.tls_trust.
+function xtrn_mirror_try(url, path, verify, tls_trust)
 {
 	var req = new HTTPRequest();
 	var n = 0;
 
 	req.follow_redirects = 5;
+	req.tls_trust = tls_trust;
 	try {
 		n = req.Download(url, path);
 	} catch (e) {

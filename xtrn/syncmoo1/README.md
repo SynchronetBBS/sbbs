@@ -29,6 +29,11 @@ hotkey. See [Playing](#playing).
 
 ## Building the door binary
 
+On **Windows**, there is nothing to build: installing the door downloads
+`syncmoo1.exe` if it is missing. To replace it with the current build later, run
+`jsexec ../xtrn/syncmoo1/get-binary.js -update`. On **other systems**, build and
+deploy it as below before installing the door; the install stops without it.
+
 The `syncmoo1` binary is not produced by the normal Synchronet build; build it
 separately as below, then install it into this directory.
 

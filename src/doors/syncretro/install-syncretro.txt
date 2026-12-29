@@ -1,0 +1,40 @@
+SyncRetro - NES, Intellivision and arcade games as BBS doors
+
+Best on a terminal that can show graphics, such as SyncTERM
+(https://syncterm.bbsdev.net/). Others get block characters instead.
+
+SyncRetro runs a "core" (an emulator, which you download) that runs a game
+file (which you supply). Give each system a directory of its own, with its
+own copy of the files from this zip file:
+
+   System          Settings file             Core
+   --------------  ------------------------  -----------------------------
+   NES             nes.example.ini           fceumm_libretro.dll
+   Intellivision   intellivision.example.ini freeintv_libretro.dll
+   Arcade          arcade.example.ini        mame2003_plus_libretro.dll
+
+ 1. Unzip into the system's directory, e.g. C:\DOORS\NES
+
+ 2. Copy the system's settings file to syncretro.ini. This is not optional:
+    it says which core and which keys to use.
+
+ 3. Download the core as <core>.zip (e.g. fceumm_libretro.dll.zip) from
+    https://buildbot.libretro.com/nightly/windows/x86/latest/
+    and unzip it there. It must be the x86 one, on 64-bit Windows too.
+
+ 4. Make a directory named "roms" there, and put your game files in it.
+    Intellivision games also need exec.bin and grom.bin, which go in the
+    door's own directory. Arcade games stay in their .zip files, must not be
+    renamed, and must be for MAME 0.78 or close to it.
+
+ 5. Set up a door in your BBS for each game, with this command line:
+
+    %COMMAND%
+
+The menu that lets callers pick a game needs Synchronet. On other BBSes, each
+game needs a door of its own.
+
+To let callers continue a game where they left it (NES and Intellivision),
+add -state and a name that is different for each game, e.g.: -state mygame
+
+For arcade games, use the same <HOME> for everybody to share the high scores.

@@ -9,6 +9,7 @@
 # naming scheme, so "ignore everything except the tracked source" is robust.
 /*
 !/.gitignore
+!/get-binary.js
 !/getdata.js
 !/install-xtrn.ini
 !/README.md

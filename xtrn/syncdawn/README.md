@@ -28,9 +28,10 @@ point-and-click RTS. It works on any terminal that reports mouse events.
 
 ## Building the door binary
 
-SyncDawn ships no binary and has none to download: build it yourself, then
-deploy it into this directory. The installer does **not** check for it, so
-confirm it arrived before you run the installer.
+On **Windows**, there is nothing to build: installing the door downloads
+`syncdawn.exe` if it is missing. To replace it with the current build later, run
+`jsexec ../xtrn/syncdawn/get-binary.js -update`. On **other systems**, build and
+deploy it as below before installing the door; the install stops without it.
 
 Prerequisites: CMake 3.25+, a C/C++ toolchain, and optionally `libjxl`
 (the JPEG-XL tier) and `libsndfile` (OGG/Opus music compression), both found

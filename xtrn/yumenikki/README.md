@@ -20,6 +20,11 @@ terminal tiers, architecture) ships alongside that source.
 
 ## Building the door binary
 
+On **Windows**, there is nothing to build: installing the door downloads
+`syncrpg.exe` if it is missing. To replace it with the current build later, run
+`jsexec ../xtrn/yumenikki/get-binary.js -update`. On **other systems**, build and
+deploy it as below before installing the door; the install stops without it.
+
 The `syncrpg` binary is not produced by the normal Synchronet build; build it
 separately, then deploy it here. It compiles against the in-tree `xpdev` and
 `termgfx` libraries and the vendored EasyRPG tree, so a binary-only install is

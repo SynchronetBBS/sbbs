@@ -1,0 +1,22 @@
+SyncDawn - Command & Conquer: Tiberian Dawn as a BBS door
+
+The caller needs a terminal that can show graphics (sixel or JPEG XL), such as
+SyncTERM: https://syncterm.bbsdev.net/
+
+ 1. Unzip into a directory of its own, e.g. C:\DOORS\SYNCDAWN
+
+ 2. Make a directory named "assets" there for the game's .MIX files.
+    Electronic Arts released the game as freeware:
+
+    a. Download http://archive.org/download/cc_gold/c%26c_gold.zip
+    b. Copy these from its "Command & Conquer (Gold)" directory to assets:
+
+       CCLOCAL.MIX  CONQUER.MIX  DESERT.MIX   GENERAL.MIX  MOVIES.MIX
+       SCORES.MIX   SOUNDS.MIX   SPEECH.MIX   TEMPERAT.MIX TRANSIT.MIX
+       UPDATA.MIX   UPDATE.MIX   UPDATEC.MIX  WINTER.MIX   ZOUNDS.MIX
+
+ 3. Set up a door in your BBS with this command line:
+
+    %COMMAND%
+
+The game is a skirmish against the computer. There is no network play.

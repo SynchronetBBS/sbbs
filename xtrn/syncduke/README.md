@@ -30,16 +30,10 @@ boxes, so they're only offered when the client's charset supports them
 
 ## Getting the door binary
 
-The `syncduke` binary is **not shipped** with Synchronet (size, plus the GPL
-source-distribution obligation), so it has to be fetched or built. The
-installer runs `get-binary.js` before it registers anything, and **aborts the
-install if the binary is still missing** — SyncDuke never registers without a
-runnable executable.
-
-- **Windows** — `get-binary.js` downloads the current Win32 build from
-  synchro.net and extracts it here. Nothing else to do.
-- **Linux / Unix-like** — build it yourself (below); `get-binary.js` only
-  verifies it arrived.
+On **Windows**, there is nothing to build: installing the door downloads
+`syncduke.exe` if it is missing. To replace it with the current build later, run
+`jsexec ../xtrn/syncduke/get-binary.js -update`. On **other systems**, build and
+deploy it as below before installing the door; the install stops without it.
 
 ### Building
 

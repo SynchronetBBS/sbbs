@@ -1,0 +1,53 @@
+SyncSCUMM - ScummVM adventure games as BBS doors
+
+The caller needs a terminal that can show graphics (sixel or JPEG XL), such as
+SyncTERM: https://syncterm.bbsdev.net/
+
+One program runs all of these games. Give each game a directory of its own,
+with its own copy of the files from this zip file.
+
+ 1. Unzip into the game's directory, e.g. C:\DOORS\QUEEN
+
+ 2. Download the game from the list below and unzip its files there. All of
+    these games are free.
+
+ 3. Set up a door in your BBS with the command line below, where "queen" is
+    the game's name from the list:
+
+    %COMMAND%
+
+Use a different <HOME> for each game as well as for each user.
+
+Flight of the Amazon Queen                                  Name: queen
+   https://downloads.scummvm.org/frs/extras/Flight%20of%20the%20Amazon%20Queen/
+   FOTAQ_Talkie-1.1.zip (with speech) goes in a directory named "talkie", and
+   FOTAQ_Floppy.zip (text only) in one named "floppy". With both, the door
+   uses the one that suits the caller's terminal.
+
+Beneath a Steel Sky                                         Name: sky
+   https://downloads.scummvm.org/frs/extras/Beneath%20a%20Steel%20Sky/
+   bass-cd-1.2.zip
+
+Lure of the Temptress                                       Name: lure
+   https://downloads.scummvm.org/frs/extras/Lure%20of%20the%20Temptress/
+   lure-1.1.zip: only the Disk*.vga files. This game also needs lure.dat,
+   which is in this zip file. It is quiet: set volume = 100 in syncscumm.ini
+
+Drascula: The Vampire Strikes Back                          Name: drascula
+   https://downloads.scummvm.org/frs/extras/Drascula_%20The%20Vampire%20Strikes%20Back/
+   drascula-1.0.zip, and for its music, drascula-audio-mp3-2.0.zip (keep its
+   "audio" directory). This game also needs drascula.dat, which is in this
+   zip file.
+
+Betrayed Alliance Book 1                                    Name: sci-fanmade
+   https://github.com/Slattstudio/BetrayedAllianceBook1/releases
+   BetrayedAllianceBook1-v1.3.3.1-minimal.zip
+
+Cascade Quest                                               Name: sci-fanmade
+   https://sciprogramming.com/esd_scigames/CascadeQuest.zip
+
+Space Quest 0: Replicated                                   Name: sq0
+   https://www.wiw.org/~jess/download/rep_104.zip
+
+For the last three, the game files (resource.*, or LOGDIR and VOL.0) must be
+in the door's own directory, not in one below it.

@@ -14,6 +14,11 @@ every SyncSCUMM title, this directory just points it at Beneath a Steel Sky.
 
 ## Building the door binary
 
+On **Windows**, there is nothing to build: installing the door downloads
+`syncscumm.exe` if it is missing. To replace it with the current build later, run
+`jsexec ../xtrn/syncbass/get-binary.js -update`. On **other systems**, build and
+deploy it as below before installing the door; the install stops without it.
+
 The `syncscumm` binary is not produced by the normal Synchronet build; build
 it separately, then deploy it here.
 

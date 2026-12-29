@@ -14,6 +14,11 @@ plays every SyncSCUMM title, this directory just points it at Drascula.
 
 ## Building the door binary
 
+On **Windows**, there is nothing to build: installing the door downloads
+`syncscumm.exe` if it is missing. To replace it with the current build later, run
+`jsexec ../xtrn/syncdrascula/get-binary.js -update`. On **other systems**, build and
+deploy it as below before installing the door; the install stops without it.
+
 The `syncscumm` binary is not produced by the normal Synchronet build; build
 it separately, then deploy it here.
 
@@ -74,8 +79,9 @@ It fetches, verified against ScummVM's published `.sha256` before unpacking:
   Without it, Drascula still plays with the engine's built-in Adlib music.
 
 The drascula engine also needs ScummVM's own `drascula.dat` engine-data file.
-That belongs to ScummVM rather than the game, so it isn't fetched — it **ships
-with this package** and the door finds it via `--path`.
+That belongs to ScummVM rather than the game, so `getdata.js` doesn't fetch it.
+It is in this directory in the source repository; on Windows, `get-binary.js`
+downloads it along with `syncscumm.exe`. The door finds it via `--path`.
 
 ## Per-user saves & config
 

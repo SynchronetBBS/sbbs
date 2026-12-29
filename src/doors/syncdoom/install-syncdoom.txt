@@ -1,0 +1,25 @@
+SyncDOOM - DOOM as a BBS door
+
+Best on a terminal that can show graphics, such as SyncTERM
+(https://syncterm.bbsdev.net/). Others get block characters instead.
+
+ 1. Unzip into a directory of its own, e.g. C:\DOORS\SYNCDOOM
+
+ 2. Copy syncdoom.example.ini to syncdoom.ini
+
+ 3. Make a directory named "wads" there, and put the DOOM .wad files in it.
+    Freedoom is free: https://freedoom.github.io/download.html
+    (freedoom1.wad and freedoom2.wad). Your own DOOM.WAD or DOOM2.WAD works
+    too.
+
+ 4. Set up a door in your BBS with this command line:
+
+    %COMMAND%
+
+    To run another game, change the name after -iwad.
+
+SyncDOOM's menu for finding and creating multiplayer games needs Synchronet.
+On other BBSes, set it up as a single-player game, as above.
+
+A terminal that does not show graphics is assumed to use CP437. For one that
+uses UTF-8, add: -charset utf-8

@@ -1,0 +1,18 @@
+SyncRPG - Yume Nikki (an RPG Maker game) as a BBS door
+
+The caller needs a terminal that can show graphics (sixel or JPEG XL), such as
+SyncTERM: https://syncterm.bbsdev.net/
+
+ 1. Unzip into a directory of its own, e.g. C:\DOORS\SYNCRPG
+
+ 2. Download the English version of Yume Nikki, which is freeware, from
+    https://rmarchiv.de/games/1089 and unzip it there. That makes a directory
+    named "yumenikki", with a file named RPG_RT.ldb in it.
+
+ 3. Set up a door in your BBS with this command line:
+
+    %COMMAND%
+
+Other RPG Maker 2000 and 2003 games may work. Put each in a directory of its
+own and use that directory's name in place of "yumenikki". Only Yume Nikki
+has been tested.

@@ -1,0 +1,55 @@
+
+GENERAL SETUP
+=============
+
+On Synchronet, use the door's install-xtrn.ini instead of this guide.
+
+Requirements:
+
+ - Windows, 32-bit or 64-bit.
+ - A BBS that writes a DOOR32.SYS drop file with a socket in it (the first
+   line of the file is 2). On Windows, these doors cannot use a serial port,
+   a FOSSIL driver or redirected standard I/O.
+ - The Microsoft Visual C++ runtime, x86 version, on 64-bit Windows too:
+   https://aka.ms/vs/17/release/vc_redist.x86.exe
+
+In the command lines here:
+
+ <DROP>  is the full path of the node's DOOR32.SYS file. The door knows it by
+         its name, so the file must be named DOOR32.SYS.
+ <HOME>  is the full path of a directory for this caller's saved games and
+         settings. Use a different one for each user. It is created if it
+         does not exist.
+
+Replace both with your BBS's own command-line codes. Use paths that have no
+spaces in them.
+
+The door must be started with its own directory as the current directory:
+that is where it looks for its settings and game files. If your BBS cannot do
+that, have it run a batch file like this one, with <DROP> and <HOME> as the
+batch file's parameters:
+
+   @echo off
+   cd /d C:\DOORS\%DIR%
+   .\%COMMAND%
+
+Settings are optional. To change them, copy the .example.ini file to the same
+name without ".example" and edit the copy. A new version of the zip file then
+will not replace your settings.
+
+To update the door, replace its .exe file while nobody is using it.
+
+
+PROBLEMS
+========
+
+ - "VCRUNTIME140.dll was not found", or the door exits at once: install the
+   Visual C++ runtime above.
+ - The door exits at once: check that <DROP> became a real path, that the
+   first line of that DOOR32.SYS is 2, and that the door was started in its
+   own directory.
+ - The caller gets a message about graphics: the terminal cannot show them.
+   SyncTERM (https://syncterm.bbsdev.net/) can.
+
+Synchronet and these doors: https://www.synchro.net/
+Source code: see source.txt. License: see license.txt.

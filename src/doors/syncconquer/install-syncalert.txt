@@ -1,0 +1,19 @@
+SyncAlert - Command & Conquer: Red Alert as a BBS door
+
+The caller needs a terminal that can show graphics (sixel or JPEG XL), such as
+SyncTERM: https://syncterm.bbsdev.net/
+
+ 1. Unzip into a directory of its own, e.g. C:\DOORS\SYNCALERT
+
+ 2. Make a directory named "assets" there, and put REDALERT.MIX and MAIN.MIX
+    in it. Electronic Arts released the game as freeware:
+
+    a. Download http://archive.org/download/CCRedAlert/CD1.iso (556 MB)
+    b. Open it (Windows can mount it, or use 7-Zip) and copy MAIN.MIX, and
+       REDALERT.MIX from its INSTALL directory.
+
+ 3. Set up a door in your BBS with this command line:
+
+    %COMMAND%
+
+The game is a skirmish against the computer. There is no network play.

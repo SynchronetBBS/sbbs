@@ -27,6 +27,11 @@ SyncSCUMM titles.
 
 ## Building the door binary
 
+On **Windows**, there is nothing to build: installing the door downloads
+`syncscumm.exe` if it is missing. To replace it with the current build later, run
+`jsexec ../xtrn/betrayedalliance/get-binary.js -update`. On **other systems**, build and
+deploy it as below before installing the door; the install stops without it.
+
 ```
 cd src/doors/syncscumm
 ./build.sh                 # Windows: build.bat  (needs the SCI engine -- it's in build.sh)

@@ -1,0 +1,14 @@
+SyncMOO1 - Master of Orion as a BBS door
+
+The caller needs a terminal that can show graphics (sixel or JPEG XL), such as
+SyncTERM: https://syncterm.bbsdev.net/
+
+ 1. Unzip into a directory of its own, e.g. C:\DOORS\SYNCMOO1
+
+ 2. Copy all of the .LBX files from your own copy of the DOS game (version
+    1.3) there. The game is still sold, for example by GOG; no free copy is
+    available.
+
+ 3. Set up a door in your BBS with this command line:
+
+    %COMMAND%

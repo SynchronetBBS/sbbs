@@ -1838,6 +1838,9 @@
   per client. Co-op and deathmatch across the BBS (same host or
   a shared-install LAN) via a JavaScript lobby that browses,
   creates, and joins games. Needs a DOOM or Freedoom IWAD
+- Installing one of the graphical game doors (SyncDOOM, SyncDuke, SyncRetro,
+  the ScummVM games, etc.) on Windows downloads its executable, which is
+  not included in the Synchronet package
 - SyncDOOM and SyncDuke play the game's music in their lobbies, and
   SyncRetro lobbies can play a file you supply: new `[lobby]` `music`
   and `music_volume` keys in each door's `.ini` file
