@@ -305,7 +305,9 @@ function draw_bin(data, above, right, top, cols)
 	if (options.enabled === false)
 		return false;
 	// Without cursor positioning, the rows would be displayed end to end
-	if (!(console.term_supports() & (USER_ANSI | USER_PETSCII)))
+	// (console.can_move is new in v3.22; an older server lacks it)
+	if (!(console.can_move !== undefined ? console.can_move
+		: (console.term_supports() & (USER_ANSI | USER_PETSCII))))
 		return false;
 	if(!cols || (cols > console.screen_columns))
 		cols = console.screen_columns;

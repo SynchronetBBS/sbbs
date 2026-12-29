@@ -75,7 +75,8 @@ function MenuBar(cmd)
 MenuBar.prototype.usable = function()
 {
 	return this.enabled
-		&& (console.term_supports(USER_ANSI) || console.term_supports(USER_PETSCII));
+		&& (console.can_move !== undefined ? console.can_move	// new in v3.22
+			: (console.term_supports(USER_ANSI) || console.term_supports(USER_PETSCII)));
 };
 
 // Collect the regions of the file(s) just displayed and highlight the current

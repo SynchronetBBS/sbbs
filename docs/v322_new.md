@@ -2421,6 +2421,9 @@
   (a bit for each attribute color)
 - New `console.key_clicked`: the last key read was put in the input by a
   mouse click on a hot-spot
+- New `console.can_move`: the terminal can position the cursor (e.g. ANSI
+  or PETSCII); the stock scripts that redraw in place check it, instead of
+  the `USER_ANSI` and `USER_PETSCII` bits
 - New `system.lightbar_sounds`: the sysop has turned on lightbar sounds
 - New `console.get_hover()` and `KEY_HOVER` (`load/key_defs.js`): while
   any-event mouse tracking (`MOUSE_MODE_ANY`) is on, moving the pointer
