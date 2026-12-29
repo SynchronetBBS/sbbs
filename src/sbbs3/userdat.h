@@ -52,6 +52,7 @@
 #define USER_SIZE_ERROR         -109
 #define USER_ALLOC_ERROR        -110
 #define USER_STAT_ERROR         -111
+#define USER_ALIAS_EXISTS       -112
 
 // user_can_send_mail() flags
 #define CANSEND_SYSOP           (1 << 0)    // Treat the sender as a sysop (e.g. a temporary sysop)
@@ -83,6 +84,7 @@ DLLEXPORT bool  rdlockuserdat(int file, int user_number);
 DLLEXPORT bool  unlockuserdat(int file, int user_number);
 DLLEXPORT int   putuserdat(scfg_t*, user_t*);   // Put user_t into user file
 DLLEXPORT int   newuserdat(scfg_t*, user_t*);   // Create new user in user file
+DLLEXPORT int   newuserdat_ex(scfg_t*, user_t*, bool unique_alias); // ... or fail with USER_ALIAS_EXISTS
 DLLEXPORT void  newuserdefaults(scfg_t*, user_t*);
 DLLEXPORT void  newsysop(scfg_t*, user_t*);
 DLLEXPORT int   matchuser(scfg_t*, const char *str, bool sysop_alias); // Checks for a username match

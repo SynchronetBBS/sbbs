@@ -211,7 +211,7 @@ int main(int argc, char **argv)
 	if (user.name[0] == 0)
 		SAFECOPY(user.name, user.alias);
 
-	if ((i = newuserdat(&scfg, &user)) != 0) {
+	if ((i = newuserdat_ex(&scfg, &user, /* unique_alias: */ true)) != 0) {
 		fprintf(stderr, "!ERROR %d adding new user record\n", i);
 		return i;
 	}

@@ -210,7 +210,13 @@ bool sbbs_t::newuser()
 
 	bputs(text[CheckingSlots]);
 
-	if ((i = newuserdat(&cfg, &useron)) != 0) {
+	i = newuserdat_ex(&cfg, &useron, /* unique_alias: */ true);
+	if (i == USER_ALIAS_EXISTS) {
+		llprintf(LOG_NOTICE, "N!", "New user alias taken during sign-up: '%s'", useron.alias);
+		bputs(text[NameAlreadyInUse]);
+		return false;
+	}
+	if (i != 0) {
 		SAFEPRINTF(str, "user record #%u", useron.number);
 		errormsg(WHERE, ERR_CREATE, str, i);
 		hangup();

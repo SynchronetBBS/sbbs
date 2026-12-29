@@ -1853,7 +1853,7 @@ int createdefaults(scfg_t* cfg)
 		return(2);
 	}
 
-	if((i=newuserdat(cfg, &user))!=0) {
+	if((i=newuserdat_ex(cfg, &user, /* unique_alias: */ true))!=0) {
 	    lprintf("Error %d creating New User", i);
 		return(i);
 	}
