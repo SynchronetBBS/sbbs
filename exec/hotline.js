@@ -297,7 +297,7 @@ function read_online_users()
 		if ((system.node_list[i].status == NODE_INUSE) || (usr.is_sysop && system.node_list[i].status == NODE_QUIET)) {
 			var uo = new User(system.node_list[i].useron);
 			if (uo != null) {
-				var usro = {node:i, alias:uo.alias, icon:412, flags:0x01};
+				var usro = {node:Number(i) + 1, alias:uo.alias, icon:412, flags:0x01};
 				if (uo.is_sysop)
 					usro.flags |= 0x02;
 				usro.id = uo.number | 0x8000; 
