@@ -5,7 +5,7 @@
 //
 // Arguments: the user number, and 1 to clear the current line first
 //
-// Options (modopts.ini [showimsgs]): style, full, padding, attr, date, date_align, date_ends
+// Options (modopts.ini [showimsgs]): style, full, padding, indent, attr, date, date_align, date_ends
 
 "use strict";
 

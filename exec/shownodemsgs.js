@@ -3,7 +3,7 @@
 //
 // Arguments: the node number, and 1 to clear the current line first
 //
-// Options (modopts.ini [shownodemsgs]): style, full, padding, attr
+// Options (modopts.ini [shownodemsgs]): style, full, padding, indent, attr
 
 "use strict";
 
