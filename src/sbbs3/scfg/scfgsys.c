@@ -4062,6 +4062,7 @@ void sys_cfg(void)
 					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Deny Prompt", loadable_module_summary(&cfg.deny_mod, str, sizeof str));
 					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Message Avatar", loadable_module_summary(&cfg.msgavatar_mod, str, sizeof str));
 					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "File Avatar", loadable_module_summary(&cfg.fileavatar_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Show Telegrams", loadable_module_summary(&cfg.showimsgs_mod, str, sizeof str));
 					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Sync", loadable_module_summary(&cfg.sync_mod, str, sizeof str));
 					opt[i][0] = 0;
 					uifc.helpbuf =
@@ -4111,6 +4112,7 @@ void sys_cfg(void)
 						"`Deny Prompt`      User answers a No/Yes question (No is the default)\n"
 						"`Message Avatar`   Avatar is shown between a message header and body\n"
 						"`File Avatar`      Avatar is shown between a file header and description\n"
+						"`Show Telegrams`   User's waiting telegrams and notices are displayed\n"
 						"`Sync`             Node is periodically synchronized (comm/disk I/O flush)\n"
 						"\n"
 						"When multiple loadable modules are configured for the same operation,\n"
@@ -4130,6 +4132,11 @@ void sys_cfg(void)
 						"and the display mode, display the question (`console.question`), then\n"
 						"exit with the answer: `1` for Yes or `2` for No (`CONFIRM_YES` and\n"
 						"`CONFIRM_NO` in `sbbsdefs.js`), so one module can serve both prompts.\n"
+						"\n"
+						"A `Show Telegrams` module is passed the user number and whether to clear\n"
+						"the current line first (`1` or `0`).  It reads the messages with\n"
+						"`system.get_telegram()`.  If it exits without reading them, the built-in\n"
+						"display is used.\n"
 						"\n"
 						"`Message Avatar` and `File Avatar` modules are run by the `@MOD:msgavatar@`\n"
 						"and `@MOD:fileavatar@` codes in the header separator text strings.  Any\n"
@@ -4268,6 +4275,9 @@ void sys_cfg(void)
 							mods_changed |= cfg_loadable_modules("File Avatar", &cfg.fileavatar_mod, mod_bar, 0);
 							break;
 						case 40:
+							mods_changed |= cfg_loadable_modules("Show Telegrams", &cfg.showimsgs_mod, mod_bar, 0);
+							break;
+						case 41:
 							mods_changed |= cfg_loadable_modules("Synchronize", &cfg.sync_mod, mod_bar, 0);
 							break;
 					}

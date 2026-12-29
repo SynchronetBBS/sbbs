@@ -329,9 +329,15 @@ bool sbbs_t::getsmsg(int usernumber, bool clearline)
 		}
 	}
 
+	char path[MAX_PATH + 1];
+	SAFEPRINTF2(path, "%smsgs/%4.4u.msg", cfg.data_dir, usernumber);
+	if (flength(path) > 0) {
+		bool invoked = false;
+		exec_mod(&cfg.showimsgs_mod, &invoked, "%d %d", usernumber, clearline);
+		if (invoked && flength(path) < 1)
+			return true;
+	}
 	if ((buf = readsmsg(&cfg, usernumber)) == NULL) {
-		char path[MAX_PATH + 1];
-		SAFEPRINTF2(path, "%smsgs/%4.4u.msg", cfg.data_dir, usernumber);
 		if (flength(path) > 0)   // messages are waiting, but couldn't be read
 			errormsg(WHERE, ERR_READ, path, 0);
 		return false;

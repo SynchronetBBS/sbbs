@@ -2,6 +2,8 @@
 
 // The most recent batch is shown first. Previous goes back in time (to an
 // older batch) and Next forward, as in the message readers (#364).
+//
+// Option (modopts.ini [viewimsgs]): box (default: false), drawn as set in [showimsgs]
 
 require("sbbsdefs.js", 'P_NOATCODES');
 require("key_defs.js", 'KEY_HOME');
@@ -10,6 +12,8 @@ var prev_key = console.prev_key;
 var next_key = console.next_key;
 var num = -1;   // -1 = the most recent batch (.last.msg), N = .last.N.msg (older as N grows)
 var displayed = 0;
+var options = load({}, "modopts.js", "viewimsgs") || {};
+var box_lib = options.box ? load({}, "showimsgs_lib.js") : null;
 
 function msg_fname(n)
 {
@@ -17,6 +21,16 @@ function msg_fname(n)
 	if (n >= 0)
 		path += "." + n;
 	return path + ".msg";
+}
+
+function read_msg(fname)
+{
+	var file = new File(fname);
+	if (!file.open("rb"))
+		return null;
+	var msg = file.read();
+	file.close();
+	return msg;
 }
 
 // The highest N of the contiguous run of history files (-1 when only the most recent exists)
@@ -38,7 +52,11 @@ while (bbs.online && !console.aborted) {
 	var timestamp = system.timestr(file_date(msg));
 	print("\1n\1cInstant messages displayed \1h" + timestamp
 		+ " \1n\1c(" + (num + 2) + "/" + (oldest + 2) + ")");
-	console.printfile(msg, P_NOATCODES | P_AUTO_UTF8 | P_WORDWRAP | P_OPENCLOSE);
+	var text = box_lib ? read_msg(msg) : null;
+	if (text)
+		box_lib.show_boxed(text);
+	else
+		console.printfile(msg, P_NOATCODES | P_AUTO_UTF8 | P_WORDWRAP | P_OPENCLOSE);
 	++displayed;
 	var has_older = num < oldest;
 	var has_newer = num >= 0;

@@ -686,6 +686,7 @@ typedef struct
 	struct loadable_module nodelist_mod;
 	struct loadable_module whosonline_mod;
 	struct loadable_module privatemsg_mod;
+	struct loadable_module showimsgs_mod;	/* Display waiting short messages module */
 	struct loadable_module logonlist_mod;
 	struct loadable_module userlist_mod;
 	struct loadable_module usercfg_mod;

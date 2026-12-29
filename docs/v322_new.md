@@ -1420,6 +1420,12 @@
   `showmsgavatar` and `showfileavatar`): the avatars displayed after
   message and file headers, formerly run by `@EXEC:` in the
   `MsgHdrBodySeparator` and `FileHdrDescSeparator` text strings
+- New **Show Telegrams** loadable module (none by default): replaces the
+  display of a user's waiting telegrams and notices. The stock
+  `showimsgs.js` shows them in a box (options in `modopts.ini`
+  `[showimsgs]`); access requirements (e.g. `SHELL DEFAULT`) can limit it
+  to certain command shells. `viewimsgs.js` can show past messages in the
+  same box (`box = true` in `[viewimsgs]`)
 - **Text Directory** moved from each node's configuration to System →
   Advanced Options
 - New **Log Files** sub-menu (System → Log Files), holding the logs

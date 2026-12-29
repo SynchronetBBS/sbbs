@@ -320,6 +320,11 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Access Requirements",
 		"Module",
+		"System > Loadable Modules... > Show Telegrams > Module > Access Requirements"
+	},
+	{
+		"Access Requirements",
+		"Module",
 		"System > Loadable Modules... > Sync > Module > Access Requirements"
 	},
 	{
@@ -473,6 +478,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"System > Toggle Options > Allow Credit Conversions"
 	},
 	{
+		"Allow DH Group 14",
+		"SSH Support...",
+		"Servers > Terminal Server > SSH Support... > Allow DH Group 14"
+	},
+	{
 		"Allow EX-ASCII in Answers",
 		"New User Questions/Prompts",
 		"System > New User Questions/Prompts > Allow EX-ASCII in Answers"
@@ -501,6 +511,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"Allow Forwarding to NetMail",
 		"Message Options",
 		"Message Options > Allow Forwarding to NetMail"
+	},
+	{
+		"Allow HMAC",
+		"SSH Support...",
+		"Servers > Terminal Server > SSH Support... > Allow HMAC"
+	},
+	{
+		"Allow Legacy SHA-1",
+		"SSH Support...",
+		"Servers > Terminal Server > SSH Support... > Allow Legacy SHA-1"
 	},
 	{
 		"Allow Login by Real Name",
@@ -908,6 +928,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"System > New User Questions/Prompts > Birth Date"
 	},
 	{
+		"Birth Date Precision",
+		"New User Questions/Prompts",
+		"System > New User Questions/Prompts > Birth Date Precision"
+	},
+	{
 		"Bogota",
 		"Local Time Zone",
 		"System > Local Time Zone > Bogota"
@@ -1290,6 +1315,11 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Clear Requirements",
 		"Access Requirements",
+		"System > Loadable Modules... > Show Telegrams > Module > Access Requirements > Clear Requirements"
+	},
+	{
+		"Clear Requirements",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Clear Requirements"
 	},
 	{
@@ -1420,6 +1450,36 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Clear Requirements",
 		"Requirements",
+		"Nodes > Node Configuration > Event > Requirements > Clear Requirements"
+	},
+	{
+		"Clear Requirements",
+		"Requirements",
+		"External Programs > Fixed Events > New User > Event > Requirements > Clear Requirements"
+	},
+	{
+		"Clear Requirements",
+		"Requirements",
+		"External Programs > Fixed Events > Logon > Event > Requirements > Clear Requirements"
+	},
+	{
+		"Clear Requirements",
+		"Requirements",
+		"External Programs > Fixed Events > Logoff > Event > Requirements > Clear Requirements"
+	},
+	{
+		"Clear Requirements",
+		"Requirements",
+		"External Programs > Fixed Events > Logout > Event > Requirements > Clear Requirements"
+	},
+	{
+		"Clear Requirements",
+		"Requirements",
+		"External Programs > Fixed Events > Events > Event > Requirements > Clear Requirements"
+	},
+	{
+		"Clear Requirements",
+		"Requirements",
 		"External Programs > Online Programs (Doors) > Online Programs... > Requirements > Clear Requirements"
 	},
 	{
@@ -1506,6 +1566,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Command Line",
 		"Event",
 		"External Programs > Fixed Events > Logon > Event > Command Line"
+	},
+	{
+		"Command Line",
+		"Event",
+		"External Programs > Fixed Events > Logoff > Event > Command Line"
 	},
 	{
 		"Command Line",
@@ -1621,6 +1686,26 @@ static const scfg_option_t scfg_option_index[] = {
 		"Connect Timeout",
 		"SSH Support...",
 		"Servers > Terminal Server > SSH Support... > Connect Timeout"
+	},
+	{
+		"Console",
+		"I/O Method",
+		"Chat Features > External Sysop Chat Pagers > I/O Method > Console"
+	},
+	{
+		"Console",
+		"I/O Method",
+		"External Programs > Online Programs (Doors) > Online Programs... > I/O Method > Console"
+	},
+	{
+		"Console",
+		"I/O Method",
+		"External Programs > Global Hot Key Events > I/O Method > Console"
+	},
+	{
+		"Console",
+		"Record Terminal Width",
+		"External Programs > Message Editors > Record Terminal Width > Console"
 	},
 	{
 		"Content Root Directory",
@@ -2155,6 +2240,11 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Enabled",
 		"Event",
+		"External Programs > Fixed Events > Logoff > Event > Enabled"
+	},
+	{
+		"Enabled",
+		"Event",
 		"External Programs > Fixed Events > Logout > Event > Enabled"
 	},
 	{
@@ -2291,6 +2381,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Event",
 		"Events",
 		"External Programs > Fixed Events > Events > Event"
+	},
+	{
+		"Event",
+		"Logoff",
+		"External Programs > Fixed Events > Logoff > Event"
 	},
 	{
 		"Event",
@@ -3689,6 +3784,11 @@ static const scfg_option_t scfg_option_index[] = {
 	},
 	{
 		"Logoff",
+		"Fixed Events",
+		"External Programs > Fixed Events > Logoff"
+	},
+	{
+		"Logoff",
 		"Loadable Modules",
 		"System > Loadable Modules > Logoff"
 	},
@@ -4274,6 +4374,11 @@ static const scfg_option_t scfg_option_index[] = {
 	},
 	{
 		"Module",
+		"Show Telegrams",
+		"System > Loadable Modules... > Show Telegrams > Module"
+	},
+	{
+		"Module",
 		"Sync",
 		"System > Loadable Modules... > Sync > Module"
 	},
@@ -4586,6 +4691,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"Name / Command-line",
 		"Module",
 		"System > Loadable Modules... > File Avatar > Module > Name / Command-line"
+	},
+	{
+		"Name / Command-line",
+		"Module",
+		"System > Loadable Modules... > Show Telegrams > Module > Name / Command-line"
 	},
 	{
 		"Name / Command-line",
@@ -5308,6 +5418,41 @@ static const scfg_option_t scfg_option_index[] = {
 		"System > New User Questions/Prompts > Require Comma in Location"
 	},
 	{
+		"Require Post-Quantum KEX",
+		"SSH Support...",
+		"Servers > Terminal Server > SSH Support... > Require Post-Quantum KEX"
+	},
+	{
+		"Requirements",
+		"Event",
+		"Nodes > Node Configuration > Event > Requirements"
+	},
+	{
+		"Requirements",
+		"Event",
+		"External Programs > Fixed Events > New User > Event > Requirements"
+	},
+	{
+		"Requirements",
+		"Event",
+		"External Programs > Fixed Events > Logon > Event > Requirements"
+	},
+	{
+		"Requirements",
+		"Event",
+		"External Programs > Fixed Events > Logoff > Event > Requirements"
+	},
+	{
+		"Requirements",
+		"Event",
+		"External Programs > Fixed Events > Logout > Event > Requirements"
+	},
+	{
+		"Requirements",
+		"Event",
+		"External Programs > Fixed Events > Events > Event > Requirements"
+	},
+	{
 		"Requirements",
 		"File Areas",
 		"File Areas > Requirements"
@@ -5790,6 +5935,11 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Age",
 		"Access Requirements",
+		"System > Loadable Modules... > Show Telegrams > Module > Access Requirements > Set Required Age"
+	},
+	{
+		"Set Required Age",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Age"
 	},
 	{
@@ -5916,6 +6066,36 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Age",
 		"Requirements",
 		"File Areas > Requirements > Set Required Age"
+	},
+	{
+		"Set Required Age",
+		"Requirements",
+		"Nodes > Node Configuration > Event > Requirements > Set Required Age"
+	},
+	{
+		"Set Required Age",
+		"Requirements",
+		"External Programs > Fixed Events > New User > Event > Requirements > Set Required Age"
+	},
+	{
+		"Set Required Age",
+		"Requirements",
+		"External Programs > Fixed Events > Logon > Event > Requirements > Set Required Age"
+	},
+	{
+		"Set Required Age",
+		"Requirements",
+		"External Programs > Fixed Events > Logoff > Event > Requirements > Set Required Age"
+	},
+	{
+		"Set Required Age",
+		"Requirements",
+		"External Programs > Fixed Events > Logout > Event > Requirements > Set Required Age"
+	},
+	{
+		"Set Required Age",
+		"Requirements",
+		"External Programs > Fixed Events > Events > Event > Requirements > Set Required Age"
 	},
 	{
 		"Set Required Age",
@@ -6170,6 +6350,11 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Day of Week",
 		"Access Requirements",
+		"System > Loadable Modules... > Show Telegrams > Module > Access Requirements > Set Required Day of Week"
+	},
+	{
+		"Set Required Day of Week",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Day of Week"
 	},
 	{
@@ -6296,6 +6481,36 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Day of Week",
 		"Requirements",
 		"File Areas > Requirements > Set Required Day of Week"
+	},
+	{
+		"Set Required Day of Week",
+		"Requirements",
+		"Nodes > Node Configuration > Event > Requirements > Set Required Day of Week"
+	},
+	{
+		"Set Required Day of Week",
+		"Requirements",
+		"External Programs > Fixed Events > New User > Event > Requirements > Set Required Day of Week"
+	},
+	{
+		"Set Required Day of Week",
+		"Requirements",
+		"External Programs > Fixed Events > Logon > Event > Requirements > Set Required Day of Week"
+	},
+	{
+		"Set Required Day of Week",
+		"Requirements",
+		"External Programs > Fixed Events > Logoff > Event > Requirements > Set Required Day of Week"
+	},
+	{
+		"Set Required Day of Week",
+		"Requirements",
+		"External Programs > Fixed Events > Logout > Event > Requirements > Set Required Day of Week"
+	},
+	{
+		"Set Required Day of Week",
+		"Requirements",
+		"External Programs > Fixed Events > Events > Event > Requirements > Set Required Day of Week"
 	},
 	{
 		"Set Required Day of Week",
@@ -6550,6 +6765,11 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Gender",
 		"Access Requirements",
+		"System > Loadable Modules... > Show Telegrams > Module > Access Requirements > Set Required Gender"
+	},
+	{
+		"Set Required Gender",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Gender"
 	},
 	{
@@ -6676,6 +6896,36 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Gender",
 		"Requirements",
 		"File Areas > Requirements > Set Required Gender"
+	},
+	{
+		"Set Required Gender",
+		"Requirements",
+		"Nodes > Node Configuration > Event > Requirements > Set Required Gender"
+	},
+	{
+		"Set Required Gender",
+		"Requirements",
+		"External Programs > Fixed Events > New User > Event > Requirements > Set Required Gender"
+	},
+	{
+		"Set Required Gender",
+		"Requirements",
+		"External Programs > Fixed Events > Logon > Event > Requirements > Set Required Gender"
+	},
+	{
+		"Set Required Gender",
+		"Requirements",
+		"External Programs > Fixed Events > Logoff > Event > Requirements > Set Required Gender"
+	},
+	{
+		"Set Required Gender",
+		"Requirements",
+		"External Programs > Fixed Events > Logout > Event > Requirements > Set Required Gender"
+	},
+	{
+		"Set Required Gender",
+		"Requirements",
+		"External Programs > Fixed Events > Events > Event > Requirements > Set Required Gender"
 	},
 	{
 		"Set Required Gender",
@@ -6930,6 +7180,11 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Number of Credits",
 		"Access Requirements",
+		"System > Loadable Modules... > Show Telegrams > Module > Access Requirements > Set Required Number of Credits"
+	},
+	{
+		"Set Required Number of Credits",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Number of Credits"
 	},
 	{
@@ -7056,6 +7311,36 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Number of Credits",
 		"Requirements",
 		"File Areas > Requirements > Set Required Number of Credits"
+	},
+	{
+		"Set Required Number of Credits",
+		"Requirements",
+		"Nodes > Node Configuration > Event > Requirements > Set Required Number of Credits"
+	},
+	{
+		"Set Required Number of Credits",
+		"Requirements",
+		"External Programs > Fixed Events > New User > Event > Requirements > Set Required Number of Credits"
+	},
+	{
+		"Set Required Number of Credits",
+		"Requirements",
+		"External Programs > Fixed Events > Logon > Event > Requirements > Set Required Number of Credits"
+	},
+	{
+		"Set Required Number of Credits",
+		"Requirements",
+		"External Programs > Fixed Events > Logoff > Event > Requirements > Set Required Number of Credits"
+	},
+	{
+		"Set Required Number of Credits",
+		"Requirements",
+		"External Programs > Fixed Events > Logout > Event > Requirements > Set Required Number of Credits"
+	},
+	{
+		"Set Required Number of Credits",
+		"Requirements",
+		"External Programs > Fixed Events > Events > Event > Requirements > Set Required Number of Credits"
 	},
 	{
 		"Set Required Number of Credits",
@@ -7310,6 +7595,11 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Post/Call Ratio (percentage)",
 		"Access Requirements",
+		"System > Loadable Modules... > Show Telegrams > Module > Access Requirements > Set Required Post/Call Ratio (percentage)"
+	},
+	{
+		"Set Required Post/Call Ratio (percentage)",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Post/Call Ratio (percentage)"
 	},
 	{
@@ -7436,6 +7726,36 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Post/Call Ratio (percentage)",
 		"Requirements",
 		"File Areas > Requirements > Set Required Post/Call Ratio (percentage)"
+	},
+	{
+		"Set Required Post/Call Ratio (percentage)",
+		"Requirements",
+		"Nodes > Node Configuration > Event > Requirements > Set Required Post/Call Ratio (percentage)"
+	},
+	{
+		"Set Required Post/Call Ratio (percentage)",
+		"Requirements",
+		"External Programs > Fixed Events > New User > Event > Requirements > Set Required Post/Call Ratio (percentage)"
+	},
+	{
+		"Set Required Post/Call Ratio (percentage)",
+		"Requirements",
+		"External Programs > Fixed Events > Logon > Event > Requirements > Set Required Post/Call Ratio (percentage)"
+	},
+	{
+		"Set Required Post/Call Ratio (percentage)",
+		"Requirements",
+		"External Programs > Fixed Events > Logoff > Event > Requirements > Set Required Post/Call Ratio (percentage)"
+	},
+	{
+		"Set Required Post/Call Ratio (percentage)",
+		"Requirements",
+		"External Programs > Fixed Events > Logout > Event > Requirements > Set Required Post/Call Ratio (percentage)"
+	},
+	{
+		"Set Required Post/Call Ratio (percentage)",
+		"Requirements",
+		"External Programs > Fixed Events > Events > Event > Requirements > Set Required Post/Call Ratio (percentage)"
 	},
 	{
 		"Set Required Post/Call Ratio (percentage)",
@@ -7690,6 +8010,11 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Security Flag",
 		"Access Requirements",
+		"System > Loadable Modules... > Show Telegrams > Module > Access Requirements > Set Required Security Flag"
+	},
+	{
+		"Set Required Security Flag",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Security Flag"
 	},
 	{
@@ -7816,6 +8141,36 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Security Flag",
 		"Requirements",
 		"File Areas > Requirements > Set Required Security Flag"
+	},
+	{
+		"Set Required Security Flag",
+		"Requirements",
+		"Nodes > Node Configuration > Event > Requirements > Set Required Security Flag"
+	},
+	{
+		"Set Required Security Flag",
+		"Requirements",
+		"External Programs > Fixed Events > New User > Event > Requirements > Set Required Security Flag"
+	},
+	{
+		"Set Required Security Flag",
+		"Requirements",
+		"External Programs > Fixed Events > Logon > Event > Requirements > Set Required Security Flag"
+	},
+	{
+		"Set Required Security Flag",
+		"Requirements",
+		"External Programs > Fixed Events > Logoff > Event > Requirements > Set Required Security Flag"
+	},
+	{
+		"Set Required Security Flag",
+		"Requirements",
+		"External Programs > Fixed Events > Logout > Event > Requirements > Set Required Security Flag"
+	},
+	{
+		"Set Required Security Flag",
+		"Requirements",
+		"External Programs > Fixed Events > Events > Event > Requirements > Set Required Security Flag"
 	},
 	{
 		"Set Required Security Flag",
@@ -8070,6 +8425,11 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Security Level",
 		"Access Requirements",
+		"System > Loadable Modules... > Show Telegrams > Module > Access Requirements > Set Required Security Level"
+	},
+	{
+		"Set Required Security Level",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Security Level"
 	},
 	{
@@ -8196,6 +8556,36 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Security Level",
 		"Requirements",
 		"File Areas > Requirements > Set Required Security Level"
+	},
+	{
+		"Set Required Security Level",
+		"Requirements",
+		"Nodes > Node Configuration > Event > Requirements > Set Required Security Level"
+	},
+	{
+		"Set Required Security Level",
+		"Requirements",
+		"External Programs > Fixed Events > New User > Event > Requirements > Set Required Security Level"
+	},
+	{
+		"Set Required Security Level",
+		"Requirements",
+		"External Programs > Fixed Events > Logon > Event > Requirements > Set Required Security Level"
+	},
+	{
+		"Set Required Security Level",
+		"Requirements",
+		"External Programs > Fixed Events > Logoff > Event > Requirements > Set Required Security Level"
+	},
+	{
+		"Set Required Security Level",
+		"Requirements",
+		"External Programs > Fixed Events > Logout > Event > Requirements > Set Required Security Level"
+	},
+	{
+		"Set Required Security Level",
+		"Requirements",
+		"External Programs > Fixed Events > Events > Event > Requirements > Set Required Security Level"
 	},
 	{
 		"Set Required Security Level",
@@ -8450,6 +8840,11 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Terminal Type/Capability",
 		"Access Requirements",
+		"System > Loadable Modules... > Show Telegrams > Module > Access Requirements > Set Required Terminal Type/Capability"
+	},
+	{
+		"Set Required Terminal Type/Capability",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Terminal Type/Capability"
 	},
 	{
@@ -8576,6 +8971,36 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Terminal Type/Capability",
 		"Requirements",
 		"File Areas > Requirements > Set Required Terminal Type/Capability"
+	},
+	{
+		"Set Required Terminal Type/Capability",
+		"Requirements",
+		"Nodes > Node Configuration > Event > Requirements > Set Required Terminal Type/Capability"
+	},
+	{
+		"Set Required Terminal Type/Capability",
+		"Requirements",
+		"External Programs > Fixed Events > New User > Event > Requirements > Set Required Terminal Type/Capability"
+	},
+	{
+		"Set Required Terminal Type/Capability",
+		"Requirements",
+		"External Programs > Fixed Events > Logon > Event > Requirements > Set Required Terminal Type/Capability"
+	},
+	{
+		"Set Required Terminal Type/Capability",
+		"Requirements",
+		"External Programs > Fixed Events > Logoff > Event > Requirements > Set Required Terminal Type/Capability"
+	},
+	{
+		"Set Required Terminal Type/Capability",
+		"Requirements",
+		"External Programs > Fixed Events > Logout > Event > Requirements > Set Required Terminal Type/Capability"
+	},
+	{
+		"Set Required Terminal Type/Capability",
+		"Requirements",
+		"External Programs > Fixed Events > Events > Event > Requirements > Set Required Terminal Type/Capability"
 	},
 	{
 		"Set Required Terminal Type/Capability",
@@ -8830,6 +9255,11 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Time of Day",
 		"Access Requirements",
+		"System > Loadable Modules... > Show Telegrams > Module > Access Requirements > Set Required Time of Day"
+	},
+	{
+		"Set Required Time of Day",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Time of Day"
 	},
 	{
@@ -8956,6 +9386,36 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Time of Day",
 		"Requirements",
 		"File Areas > Requirements > Set Required Time of Day"
+	},
+	{
+		"Set Required Time of Day",
+		"Requirements",
+		"Nodes > Node Configuration > Event > Requirements > Set Required Time of Day"
+	},
+	{
+		"Set Required Time of Day",
+		"Requirements",
+		"External Programs > Fixed Events > New User > Event > Requirements > Set Required Time of Day"
+	},
+	{
+		"Set Required Time of Day",
+		"Requirements",
+		"External Programs > Fixed Events > Logon > Event > Requirements > Set Required Time of Day"
+	},
+	{
+		"Set Required Time of Day",
+		"Requirements",
+		"External Programs > Fixed Events > Logoff > Event > Requirements > Set Required Time of Day"
+	},
+	{
+		"Set Required Time of Day",
+		"Requirements",
+		"External Programs > Fixed Events > Logout > Event > Requirements > Set Required Time of Day"
+	},
+	{
+		"Set Required Time of Day",
+		"Requirements",
+		"External Programs > Fixed Events > Events > Event > Requirements > Set Required Time of Day"
 	},
 	{
 		"Set Required Time of Day",
@@ -9210,6 +9670,11 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Time Remaining",
 		"Access Requirements",
+		"System > Loadable Modules... > Show Telegrams > Module > Access Requirements > Set Required Time Remaining"
+	},
+	{
+		"Set Required Time Remaining",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Time Remaining"
 	},
 	{
@@ -9336,6 +9801,36 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Time Remaining",
 		"Requirements",
 		"File Areas > Requirements > Set Required Time Remaining"
+	},
+	{
+		"Set Required Time Remaining",
+		"Requirements",
+		"Nodes > Node Configuration > Event > Requirements > Set Required Time Remaining"
+	},
+	{
+		"Set Required Time Remaining",
+		"Requirements",
+		"External Programs > Fixed Events > New User > Event > Requirements > Set Required Time Remaining"
+	},
+	{
+		"Set Required Time Remaining",
+		"Requirements",
+		"External Programs > Fixed Events > Logon > Event > Requirements > Set Required Time Remaining"
+	},
+	{
+		"Set Required Time Remaining",
+		"Requirements",
+		"External Programs > Fixed Events > Logoff > Event > Requirements > Set Required Time Remaining"
+	},
+	{
+		"Set Required Time Remaining",
+		"Requirements",
+		"External Programs > Fixed Events > Logout > Event > Requirements > Set Required Time Remaining"
+	},
+	{
+		"Set Required Time Remaining",
+		"Requirements",
+		"External Programs > Fixed Events > Events > Event > Requirements > Set Required Time Remaining"
 	},
 	{
 		"Set Required Time Remaining",
@@ -9590,6 +10085,11 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Upload/Download Byte Ratio (percentage)",
 		"Access Requirements",
+		"System > Loadable Modules... > Show Telegrams > Module > Access Requirements > Set Required Upload/Download Byte Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download Byte Ratio (percentage)",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Upload/Download Byte Ratio (percentage)"
 	},
 	{
@@ -9716,6 +10216,36 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Upload/Download Byte Ratio (percentage)",
 		"Requirements",
 		"File Areas > Requirements > Set Required Upload/Download Byte Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download Byte Ratio (percentage)",
+		"Requirements",
+		"Nodes > Node Configuration > Event > Requirements > Set Required Upload/Download Byte Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download Byte Ratio (percentage)",
+		"Requirements",
+		"External Programs > Fixed Events > New User > Event > Requirements > Set Required Upload/Download Byte Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download Byte Ratio (percentage)",
+		"Requirements",
+		"External Programs > Fixed Events > Logon > Event > Requirements > Set Required Upload/Download Byte Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download Byte Ratio (percentage)",
+		"Requirements",
+		"External Programs > Fixed Events > Logoff > Event > Requirements > Set Required Upload/Download Byte Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download Byte Ratio (percentage)",
+		"Requirements",
+		"External Programs > Fixed Events > Logout > Event > Requirements > Set Required Upload/Download Byte Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download Byte Ratio (percentage)",
+		"Requirements",
+		"External Programs > Fixed Events > Events > Event > Requirements > Set Required Upload/Download Byte Ratio (percentage)"
 	},
 	{
 		"Set Required Upload/Download Byte Ratio (percentage)",
@@ -9970,6 +10500,11 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required Upload/Download File Ratio (percentage)",
 		"Access Requirements",
+		"System > Loadable Modules... > Show Telegrams > Module > Access Requirements > Set Required Upload/Download File Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download File Ratio (percentage)",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required Upload/Download File Ratio (percentage)"
 	},
 	{
@@ -10096,6 +10631,36 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required Upload/Download File Ratio (percentage)",
 		"Requirements",
 		"File Areas > Requirements > Set Required Upload/Download File Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download File Ratio (percentage)",
+		"Requirements",
+		"Nodes > Node Configuration > Event > Requirements > Set Required Upload/Download File Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download File Ratio (percentage)",
+		"Requirements",
+		"External Programs > Fixed Events > New User > Event > Requirements > Set Required Upload/Download File Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download File Ratio (percentage)",
+		"Requirements",
+		"External Programs > Fixed Events > Logon > Event > Requirements > Set Required Upload/Download File Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download File Ratio (percentage)",
+		"Requirements",
+		"External Programs > Fixed Events > Logoff > Event > Requirements > Set Required Upload/Download File Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download File Ratio (percentage)",
+		"Requirements",
+		"External Programs > Fixed Events > Logout > Event > Requirements > Set Required Upload/Download File Ratio (percentage)"
+	},
+	{
+		"Set Required Upload/Download File Ratio (percentage)",
+		"Requirements",
+		"External Programs > Fixed Events > Events > Event > Requirements > Set Required Upload/Download File Ratio (percentage)"
 	},
 	{
 		"Set Required Upload/Download File Ratio (percentage)",
@@ -10350,6 +10915,11 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required User Number",
 		"Access Requirements",
+		"System > Loadable Modules... > Show Telegrams > Module > Access Requirements > Set Required User Number"
+	},
+	{
+		"Set Required User Number",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required User Number"
 	},
 	{
@@ -10476,6 +11046,36 @@ static const scfg_option_t scfg_option_index[] = {
 		"Set Required User Number",
 		"Requirements",
 		"File Areas > Requirements > Set Required User Number"
+	},
+	{
+		"Set Required User Number",
+		"Requirements",
+		"Nodes > Node Configuration > Event > Requirements > Set Required User Number"
+	},
+	{
+		"Set Required User Number",
+		"Requirements",
+		"External Programs > Fixed Events > New User > Event > Requirements > Set Required User Number"
+	},
+	{
+		"Set Required User Number",
+		"Requirements",
+		"External Programs > Fixed Events > Logon > Event > Requirements > Set Required User Number"
+	},
+	{
+		"Set Required User Number",
+		"Requirements",
+		"External Programs > Fixed Events > Logoff > Event > Requirements > Set Required User Number"
+	},
+	{
+		"Set Required User Number",
+		"Requirements",
+		"External Programs > Fixed Events > Logout > Event > Requirements > Set Required User Number"
+	},
+	{
+		"Set Required User Number",
+		"Requirements",
+		"External Programs > Fixed Events > Events > Event > Requirements > Set Required User Number"
 	},
 	{
 		"Set Required User Number",
@@ -10730,6 +11330,11 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required User Type (e.g. Sysop, Guest)",
 		"Access Requirements",
+		"System > Loadable Modules... > Show Telegrams > Module > Access Requirements > Set Required User Type (e.g. Sysop, Guest)"
+	},
+	{
+		"Set Required User Type (e.g. Sysop, Guest)",
+		"Access Requirements",
 		"System > Loadable Modules... > Sync > Module > Access Requirements > Set Required User Type (e.g. Sysop, Guest)"
 	},
 	{
@@ -10860,6 +11465,36 @@ static const scfg_option_t scfg_option_index[] = {
 	{
 		"Set Required User Type (e.g. Sysop, Guest)",
 		"Requirements",
+		"Nodes > Node Configuration > Event > Requirements > Set Required User Type (e.g. Sysop, Guest)"
+	},
+	{
+		"Set Required User Type (e.g. Sysop, Guest)",
+		"Requirements",
+		"External Programs > Fixed Events > New User > Event > Requirements > Set Required User Type (e.g. Sysop, Guest)"
+	},
+	{
+		"Set Required User Type (e.g. Sysop, Guest)",
+		"Requirements",
+		"External Programs > Fixed Events > Logon > Event > Requirements > Set Required User Type (e.g. Sysop, Guest)"
+	},
+	{
+		"Set Required User Type (e.g. Sysop, Guest)",
+		"Requirements",
+		"External Programs > Fixed Events > Logoff > Event > Requirements > Set Required User Type (e.g. Sysop, Guest)"
+	},
+	{
+		"Set Required User Type (e.g. Sysop, Guest)",
+		"Requirements",
+		"External Programs > Fixed Events > Logout > Event > Requirements > Set Required User Type (e.g. Sysop, Guest)"
+	},
+	{
+		"Set Required User Type (e.g. Sysop, Guest)",
+		"Requirements",
+		"External Programs > Fixed Events > Events > Event > Requirements > Set Required User Type (e.g. Sysop, Guest)"
+	},
+	{
+		"Set Required User Type (e.g. Sysop, Guest)",
+		"Requirements",
 		"External Programs > Online Programs (Doors) > Online Programs... > Requirements > Set Required User Type (e.g. Sysop, Guest)"
 	},
 	{
@@ -10906,6 +11541,16 @@ static const scfg_option_t scfg_option_index[] = {
 		"Short Sysop Page",
 		"Toggle Options",
 		"System > Toggle Options > Short Sysop Page"
+	},
+	{
+		"Show Telegrams",
+		"Loadable Modules",
+		"System > Loadable Modules > Show Telegrams"
+	},
+	{
+		"Show Telegrams",
+		"Loadable Modules...",
+		"System > Loadable Modules... > Show Telegrams"
 	},
 	{
 		"SMTP Interfaces",

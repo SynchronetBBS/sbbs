@@ -167,6 +167,7 @@ static const struct loadable_module_def {
 	{ "userlist",        "user list",                       "",                 offsetof(scfg_t, userlist_mod), LOADMOD_BUILTIN },
 	{ "whosonline",      "who's online",                    "nodelist -active", offsetof(scfg_t, whosonline_mod), LOADMOD_BUILTIN },
 	{ "privatemsg",      "private message",                 "privatemsg",       offsetof(scfg_t, privatemsg_mod), LOADMOD_BUILTIN },
+	{ "showimsgs",       "show telegrams",                  "",                 offsetof(scfg_t, showimsgs_mod), LOADMOD_BUILTIN },
 	// The built-in List Logons shows data/logon.lst: when that file is retired, so is
 	// the built-in, and this module becomes LOADMOD_OPTIONAL
 	{ "logonlist",       "list logons",                     "logonlist",        offsetof(scfg_t, logonlist_mod), LOADMOD_BUILTIN },
