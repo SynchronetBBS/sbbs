@@ -155,7 +155,8 @@ var last = userprops.get(section, /* key: */null, /* deflt: */null, usernum);
 telegram_buf += "\1n:";
 if(signature.length && (!last || signature != last.BBS || sender != last.name)) {
 	var avatar_lib = load({}, "avatar_lib.js");
-	var avatar = avatar_lib.read(null, sender, signature);
+	// A sender on this BBS is a local user
+	var avatar = avatar_lib.read(null, sender, signature == system.name ? "" : signature);
 	if(avatar_lib.is_enabled(avatar)) {
 		load('graphic.js');
 		var graphic = new Graphic(avatar_lib.defs.width, avatar_lib.defs.height);
