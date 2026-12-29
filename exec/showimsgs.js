@@ -1,10 +1,11 @@
 // Displays a user's waiting short messages (telegrams and notices) in a box
-// with the date and time the newest of them was sent in its top border
+// with the date and time the newest of them was sent in its top or bottom border,
+// unless the text already includes it
 // Installed in SCFG->System->Loadable Modules->Show Telegrams
 //
 // Arguments: the user number, and 1 to clear the current line first
 //
-// Options (modopts.ini [showimsgs]): style, padding, attr, title, title_align, title_ends
+// Options (modopts.ini [showimsgs]): style, full, padding, attr, date, date_align, date_ends
 
 "use strict";
 
@@ -19,5 +20,8 @@ if (text) {
 		console.clearline();
 	else
 		console.cond_newline();
-	lib.show_boxed(text, options.title !== false && date > 0 ? system.timestr(date) : "", options);
+	var timestamp = lib.date_place(options) != "NONE" && date > 0 ? system.timestr(date) : "";
+	if (text.indexOf(timestamp) >= 0)
+		timestamp = "";
+	lib.show_boxed(text, timestamp, options);
 }

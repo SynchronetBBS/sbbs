@@ -1424,7 +1424,7 @@
   default): replace the display of a user's waiting telegrams and notices,
   and of messages received from other nodes. The stock `showimsgs.js` and
   `shownodemsgs.js` show them in boxes, telegrams with the date and time in
-  the top border (options in `modopts.ini` `[showimsgs]` and
+  the top or bottom border (options in `modopts.ini` `[showimsgs]` and
   `[shownodemsgs]`); access requirements (e.g. `SHELL DEFAULT`) can limit
   them to certain command shells. `viewimsgs.js` can show past messages in
   the same box (`box = true` in `[viewimsgs]`)
@@ -1679,7 +1679,8 @@
   `@BLOCK:CENTER@` (center the text as a block); put them before
   `@WORDWRAP@` to wrap to the narrower column (issue #1506)
 - New `@BOX[:style[:padding[:inside]]]@` ... `@BOX:OFF@` draws a border
-  around display-file text, sized to the text and the terminal; styles
+  around display-file text, sized to the text and the terminal (or always as
+  wide as the terminal: `@BOX:FULL@`, `@BOX:FULL:DOUBLE@`, etc.); styles
   `SINGLE`, `DOUBLE`, `VDOUBLE`, `HDOUBLE`, `SHADOW`, `CROSSES`, `CORNERS`,
   `ORNATE`, `CAPS`, `BLOCK`, `CHESS`, `BATTERY`, `KITTY`, `KATTY`, `ROUND`,
   `BEVEL`, `SUNKEN`, `FILM`, `LADDER`, `BRACKET`, `FRAME`, `TESLA`, the
@@ -1687,10 +1688,12 @@
   `RANDOM`, and `ALTERNATE` or `SCATTER` with your own characters; the
   border takes the color set before the code, the inside the color given as
   *inside* or set right after the code (issue #1507)
-- New `@BOX:TITLE[:align[:ends]]@title` on the line after a `@BOX@` code:
-  displays the title in the box's top border, at the `LEFT`, `CENTER` or
-  `RIGHT`, between the two *ends* characters (e.g. `\xD9\xC0`; by default,
-  ones that suit the style)
+- New `@BOX:HEAD[:align[:ends]]@text` and `@BOX:FOOT[:align[:ends]]@text`
+  on the lines after a `@BOX@` code (the foot may follow the box's text
+  instead): display text in the box's top and bottom borders, at the `LEFT`
+  (default for the head), `CENTER` or `RIGHT` (default for the foot),
+  between the two *ends* characters (e.g. `\xD9\xC0`; empty for none; by
+  default, ones that suit the style)
 - `@CLEAR@` also drops the line break that follows codes which display
   nothing after it on the same line (e.g. `@BARATTR@`, Ctrl-A codes)
 - New `mnebar` color in `ctrl/attr.ini`: a selected mnemonic command word
@@ -2367,8 +2370,9 @@
   [,text_alignment])`: display text in a box, as the `@BOX@` display-file
   code draws it; the box placed `LEFT`, `CENTER` or `RIGHT`, its text
   aligned `LEFT`, `CENTER`, `RIGHT` or `JUSTIFY`. Or pass the options as an
-  object: `{style, padding, mode, align, text_align, title, title_align,
-  title_ends}`, the title being displayed in the top border
+  object: `{style, full, padding, mode, align, text_align, head,
+  head_align, head_ends, foot, foot_align, foot_ends}`, the head and foot
+  being displayed in the top and bottom borders
 - New `console.cmd_keys` property: a script declares its menu's command
   keys so `console.quit_key` (and `@QUITCHAR@`) avoid them
 - `console.print()` now supports the `P_WORDWRAP` mode flag (start a word

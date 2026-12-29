@@ -48,12 +48,13 @@ char sbbs_t::putmsg(const char *buf, int mode, int org_cols, JSObject* obj)
 /* 'text_alignment' (LEFT, CENTER, RIGHT or JUSTIFY; NULL for LEFT) aligns	*/
 /* the text in it. The border is in the current attribute, the inside in	*/
 /* that set by the Ctrl-A attribute codes at the start of 'text', if any.	*/
+/* A 'full' box is as wide as there's room for, however short the text.	*/
 /* Returns false if 'style' or an alignment isn't one (and displays		*/
 /* nothing) or there isn't room for the box (and displays the text without	*/
 /* one).																	*/
 /****************************************************************************/
 bool sbbs_t::putmsg_boxed(const char* text, const char* style, uint padding, int mode
-                          , const char* alignment, const char* text_alignment, const putmsg_box_title* title)
+                          , const char* alignment, const char* text_alignment, const putmsg_box_labels* labels, bool full)
 {
 	putmsg_box_request req = {};
 	req.style = (style == nullptr || *style == '\0') ? 0 : box_style_index(style);
@@ -66,8 +67,9 @@ bool sbbs_t::putmsg_boxed(const char* text, const char* style, uint padding, int
 	if (req.text_align < 0)
 		return false;
 	req.padding = MIN(padding, TERM_COLS_MAX);
-	if (title != nullptr)
-		req.title = *title;
+	req.full = full;
+	if (labels != nullptr)
+		req.labels = *labels;
 	putmsg(text, mode, 0, nullptr, &req);
 	return req.opened;
 }
@@ -104,12 +106,9 @@ char sbbs_t::putmsg(const char *buf, int mode, int org_cols, JSObject* obj, putm
 			layout.block_set = true;
 			layout.block_right = (req->align == putmsg_layout::RIGHT);
 		}
-		req->opened = box_start(buf, req->style, req->padding, "", "", mode, &req->title);
-		if (!req->opened && !req->title.text.empty()) {
-			int title_mode = mode & ~P_WORDWRAP;
-			putmsgfrag(req->title.text.c_str(), title_mode);
-			term->newline();
-		}
+		req->opened = box_start(buf, req->style, req->padding, "", "", mode, &req->labels, req->full);
+		if (!req->opened)
+			box_unboxed(req->labels, mode);
 		layout.align = (putmsg_layout::alignment)req->text_align;
 	}
 	char ret = putmsgfrag(buf, mode, org_cols, obj);
@@ -150,7 +149,7 @@ char sbbs_t::putmsg(const char *buf, int mode, int org_cols, JSObject* obj, putm
 }
 
 // Sets 'ends' to the two characters (in CP437) of 'str', which may be UTF-8
-bool sbbs_t::box_title_ends(const char* str, char ends[3])
+bool sbbs_t::box_label_ends(const char* str, char ends[3])
 {
 	char tmp[16];
 
@@ -166,16 +165,17 @@ bool sbbs_t::box_title_ends(const char* str, char ends[3])
 	return true;
 }
 
-// The length of the box title code at 'p', or 0 if there isn't one there:
-// @BOX:TITLE[:LEFT|CENTER|RIGHT[:ends]]@, 'ends' being the two characters to draw
-// around the title (C escapes allowed). The rest of the line is the title.
-static size_t parse_box_title_code(const char* p, sbbs_t::putmsg_box_title* title)
+// The length of the box head or foot code at 'p', or 0 if there isn't one there:
+// @BOX:HEAD[:LEFT|CENTER|RIGHT[:ends]]@ or @BOX:FOOT..., 'ends' being the two characters to
+// draw around the text (C escapes allowed, empty for none). The rest of the line is the text.
+static size_t parse_box_label_code(const char* p, sbbs_t::putmsg_box_label* label, bool* foot)
 {
-	sbbs_t::putmsg_box_title t;
-
-	if (strncmp(p, "@BOX:TITLE", 10) != 0)
+	bool is_foot = strncmp(p, "@BOX:FOOT", 9) == 0;
+	if (!is_foot && strncmp(p, "@BOX:HEAD", 9) != 0)
 		return 0;
-	const char* q = p + 10;
+	sbbs_t::putmsg_box_label t(is_foot ? sbbs_t::putmsg_layout::RIGHT : sbbs_t::putmsg_layout::LEFT);
+
+	const char* q = p + 9;
 	if (*q == ':') {
 		size_t len = strcspn(++q, ":@\r\n");
 		if (len > 0) {
@@ -191,15 +191,19 @@ static size_t parse_box_title_code(const char* p, sbbs_t::putmsg_box_title* titl
 				return 0;
 			snprintf(tmp, sizeof tmp, "%.*s", (int)len, q);
 			c_unescape_str(tmp);
-			if (!sbbs_t::box_title_ends(tmp, t.ends))
+			if (*tmp == '\0')
+				t.no_ends = true;
+			else if (!sbbs_t::box_label_ends(tmp, t.ends))
 				return 0;
 			q += len;
 		}
 	}
 	if (*q != '@')
 		return 0;
-	if (title != nullptr)
-		*title = t;
+	if (label != nullptr)
+		*label = t;
+	if (foot != nullptr)
+		*foot = is_foot;
 	return q + 1 - p;
 }
 
@@ -210,8 +214,8 @@ static size_t parse_layout_code(const char* p, sbbs_t::putmsg_layout* layout)
 {
 	char* end;
 
-	// Without a box to draw it in, a title is just a line of text
-	if (size_t len = parse_box_title_code(p, nullptr))
+	// Without a box to draw it in, a head or foot is just a line of text
+	if (size_t len = parse_box_label_code(p, nullptr, nullptr))
 		return len;
 	if (strncmp(p, "@WIDTH:", 7) == 0 && IS_DIGIT(p[7])) {
 		ulong n = strtoul(p + 7, &end, 10);
@@ -383,22 +387,28 @@ int sbbs_t::box_style_index(const char* name, size_t len)
 // The length of the box code (#1507) at 'p', or 0 if there isn't one there:
 // @BOX@, @BOX:style@, @BOX:style:padding@, @BOX::padding@ or @BOX:OFF@; a custom pattern
 // style may give its characters (C escapes allowed, empty for the default) before the padding:
-// @BOX:ALTERNATE:\xDB\xB0:2@. Sets 'chars' to them ("" if none given).
+// @BOX:ALTERNATE:\xDB\xB0:2@. Sets 'chars' to them ("" if none given). Any but OFF may start
+// with FULL (@BOX:FULL@, @BOX:FULL:style@, etc.): as wide as there's room for.
 static size_t parse_box_code(const char* p, int* style, uint* padding, bool* off, char* chars = nullptr, size_t chars_size = 0
-                             , char* inside = nullptr, size_t inside_size = 0)
+                             , char* inside = nullptr, size_t inside_size = 0, bool* full = nullptr)
 {
 	char  pattern[BOX_PATTERN_MAX + 1] = "";
 	char  inside_codes[BOX_INSIDE_MAX + 1] = "";
 	int   s = 0;
 	ulong pad = 1;
 	bool  is_off = false;
+	bool  is_full = false;
 
 	if (strncmp(p, "@BOX", 4) != 0)
 		return 0;
 	const char* q = p + 4;
+	if (strncmp(q, ":FULL", 5) == 0 && (q[5] == ':' || q[5] == '@')) {
+		is_full = true;
+		q += 5;
+	}
 	if (*q == ':') {
 		q++;
-		if (strncmp(q, "OFF@", 4) == 0) {
+		if (!is_full && strncmp(q, "OFF@", 4) == 0) {
 			is_off = true;
 			q += 3;
 		} else {
@@ -457,6 +467,8 @@ static size_t parse_box_code(const char* p, int* style, uint* padding, bool* off
 		*padding = (uint)MIN(pad, TERM_COLS_MAX);
 	if (off != NULL)
 		*off = is_off;
+	if (full != NULL)
+		*full = is_full;
 	if (chars != NULL && chars_size > 0)
 		strlcpy(chars, pattern, chars_size);
 	if (inside != NULL && inside_size > 0)
@@ -493,9 +505,9 @@ static char box_side_step(const char* steps, uint row, uint lines)
 // A border line of the box from 'left' to 'right', 'width' columns, in 'atr',
 // with 'mid' (if not '\0') in the middle third of the line between them, or
 // 'pattern' (if not nullptr) in turn in from each end, meeting in the middle.
-// A 'title' of 'title_width' columns goes one column in from its end of the line.
+// A 'label' (if not empty) goes one column in from its end of the line.
 static void box_rule(sbbs_t* sbbs, const char* left, char fill, char mid, const char* pattern, const char* right, uint width, uint atr
-                     , const sbbs_t::putmsg_box_title* title = nullptr, uint title_width = 0, int mode = 0)
+                     , const sbbs_t::putmsg_box_label& label, int mode)
 {
 	size_t ends = strlen(left) + strlen(right);
 	size_t run = width > ends ? width - ends : 0;
@@ -503,23 +515,23 @@ static void box_rule(sbbs_t* sbbs, const char* left, char fill, char mid, const 
 	for (const char* p = left; *p != '\0'; ++p)
 		sbbs->box_border_char(*p);
 	size_t plen = pattern == nullptr ? 0 : strlen(pattern);
-	size_t title_cols = title_width == 0 ? 0 : title_width + 2 + strlen(title->ends);
-	size_t title_pos = 1;
-	if (title_cols > 0 && title->align == sbbs_t::putmsg_layout::CENTER)
-		title_pos = (run - title_cols) / 2;
-	else if (title_cols > 0 && title->align == sbbs_t::putmsg_layout::RIGHT)
-		title_pos = run - title_cols - 1;
+	size_t label_cols = label.width == 0 ? 0 : label.width + 2 + strlen(label.ends);
+	size_t label_pos = 1;
+	if (label_cols > 0 && label.align == sbbs_t::putmsg_layout::CENTER)
+		label_pos = (run - label_cols) / 2;
+	else if (label_cols > 0 && label.align == sbbs_t::putmsg_layout::RIGHT)
+		label_pos = run - label_cols - 1;
 	for (size_t i = 0; i < run; ++i) {
-		if (title_cols > 0 && i == title_pos) {
-			if (title->ends[0] != '\0')
-				sbbs->outchar(title->ends[0]);
+		if (label_cols > 0 && i == label_pos) {
+			if (label.ends[0] != '\0')
+				sbbs->outchar(label.ends[0]);
 			sbbs->outchar(' ');
-			sbbs->putmsgfrag(title->text.c_str(), mode);
+			sbbs->putmsgfrag(label.text.c_str(), mode);
 			sbbs->attr(atr);
 			sbbs->outchar(' ');
-			if (title->ends[0] != '\0')
-				sbbs->outchar(title->ends[1]);
-			i += title_cols - 1;
+			if (label.ends[0] != '\0')
+				sbbs->outchar(label.ends[1]);
+			i += label_cols - 1;
 			continue;
 		}
 		if (plen > 0)
@@ -562,15 +574,30 @@ static int atcode_width(void* cbdata, const char* at, size_t* bytes)
 	return (int)sbbs->term->bstrlen(p, pmode);
 }
 
-// The start of the first line of 'title' that fits in 'max_width' columns, and its
-// width: with no control characters or Ctrl-A codes but the attribute ones
-std::string sbbs_t::box_title_fit(const char* title, int mode, uint max_width, uint* width)
+// Fits a box's head or foot (its first line, with no control characters or Ctrl-A codes
+// but the attribute ones) in a border line of 'line' characters between 'corners' columns
+// of corners, cutting it to fit a box of 'max_box' columns: with a space on each side, its
+// end characters (if any) and a column of the line beyond them.
+// Returns the columns the box needs for it, or 0 if there's no text.
+uint sbbs_t::box_label_fit(putmsg_box_label* label, int mode, char line, uint corners, uint max_box)
 {
 	std::string text;
-	const char* end = title + strcspn(title, "\r\n");
+	std::string org = label->text;
 
-	*width = 0;
-	for (const char* p = title; p < end;) {
+	label->width = 0;
+	if (org.empty())
+		return 0;
+	if (*label->ends == '\0' && !label->no_ends) {
+		if (line == '\xC4' || line == '\xC2' || line == '\xC1')
+			strlcpy(label->ends, "\xB4\xC3", sizeof label->ends);
+		else if (line == '\xCD')
+			strlcpy(label->ends, "\xB5\xC6", sizeof label->ends);
+	}
+	uint others = corners + (uint)strlen(label->ends) + 4;
+	uint max_width = max_box > others ? max_box - others : 0;
+	const char* start = auto_utf8(org.c_str(), mode);
+	const char* end = start + strcspn(start, "\r\n");
+	for (const char* p = start; p < end;) {
 		size_t len = 1;
 		int    cols = 1;
 		if (*p == CTRL_A) {
@@ -597,13 +624,27 @@ std::string sbbs_t::box_title_fit(const char* title, int mode, uint max_width, u
 				cols = (int)unicode_width(codepoint, unicode_zerowidth);
 			}
 		}
-		if (*width + cols > max_width)
+		if (label->width + cols > max_width)
 			break;
 		text.append(p, len);
-		*width += cols;
+		label->width += cols;
 		p += len;
 	}
-	return text;
+	label->text = text;
+	return label->width > 0 ? label->width + others : 0;
+}
+
+// Without a box: its head as a line before the text, its foot to be one after it
+void sbbs_t::box_unboxed(const putmsg_box_labels& labels, int mode)
+{
+	mode &= ~P_WORDWRAP;
+	if (!labels.head.text.empty()) {
+		int head_mode = mode;
+		putmsgfrag(labels.head.text.c_str(), head_mode);
+		term->newline();
+	}
+	box.foot = labels.foot;
+	box.foot_mode = mode;
 }
 
 // Ctrl-A codes that start a new line: CR, CLS, home, and the conditional new-line
@@ -922,10 +963,47 @@ static const char* find_box_code(const char* p)
 	return code;
 }
 
+// Takes a box's foot (a line starting with @BOX:FOOT...@) from the text in the box, unless
+// conditional display codes hide it: sets 'rest' to 'text' without that line
+bool sbbs_t::box_take_foot(const char* text, putmsg_box_label* foot, std::string* rest)
+{
+	const char* end = find_box_code(text);
+	bool        hide = false;
+	bool        taken = cond_taken;
+	bool        line_start = true;
+	for (const char* p = text; *p != '\0' && p != end;) {
+		size_t           n;
+		bool             is_foot;
+		putmsg_box_label label(putmsg_layout::RIGHT);
+		if (*p == '@' && (n = conditional_code(p, &hide, &taken)) > 0) {
+			p += n;
+			continue;
+		}
+		if (line_start && !hide && (n = parse_box_label_code(p, &label, &is_foot)) > 0 && is_foot) {
+			const char* q = p + n;
+			n = strcspn(q, "\r\n");
+			label.text.assign(q, n);
+			q += n;
+			if (*q == '\r')
+				q++;
+			if (*q == '\n')
+				q++;
+			*foot = label;
+			rest->assign(text, p - text);
+			rest->append(q);
+			return true;
+		}
+		line_start = (*p == '\n');
+		p += (*p == CTRL_A && p[1] != '\0') ? 2 : 1;
+	}
+	return false;
+}
+
 // Starts a box (#1507) around 'text', up to the next box code or its end, when
 // it has something to put in one and there's room: draws the top border, on a
-// line of its own, and makes the box's inner column the layout's frame
-bool sbbs_t::box_open(const char* text, int style, uint padding, int mode, const putmsg_box_title* title)
+// line of its own, and makes the box's inner column the layout's frame.
+// A 'full' box isn't sized to its text: it takes all of the room.
+bool sbbs_t::box_open(const char* text, int style, uint padding, int mode, putmsg_box_labels* labels, bool full)
 {
 	const uint  min_inner = 20;
 	if (box.disabled)
@@ -1018,6 +1096,8 @@ bool sbbs_t::box_open(const char* text, int style, uint padding, int mode, const
 	layout = outer;
 	if (widest == 0 || inner > max_inner || lines + 2 > term->rows - 1)
 		return false;
+	if (full)
+		inner = MAX(inner, layout.width > 0 ? MIN(layout.width, max_inner) : max_inner);
 
 	// A style's corners can be wider than its text: widen the box to fit them
 	const box_style& corners = box_styles[style];
@@ -1027,27 +1107,17 @@ bool sbbs_t::box_open(const char* text, int style, uint padding, int mode, const
 		inner = (uint)ends - 2 * (1 + padding);
 	uint width = inner + 2 * (1 + padding);
 
-	// Likewise its title, cut to fit the widest box: with a space on each side, its
-	// end characters (if any) and a column of the top line beyond them
-	putmsg_box_title top_title;
-	uint             title_width = 0;
-	int              title_mode = mode & ~(P_WORDWRAP | P_CENTER | P_INDENT);
-	if (title != nullptr && !title->text.empty()) {
-		top_title = *title;
-		const char* title_text = auto_utf8(title->text.c_str(), title_mode);
-		if (*top_title.ends == '\0') {
-			char line = (top_title.align == putmsg_layout::CENTER && corners.top_mid != '\0') ? corners.top_mid : corners.top;
-			if (line == '\xC4' || line == '\xC2')
-				strlcpy(top_title.ends, "\xB4\xC3", sizeof top_title.ends);
-			else if (line == '\xCD')
-				strlcpy(top_title.ends, "\xB5\xC6", sizeof top_title.ends);
-		}
-		uint others = (uint)(strlen(corners.top_left) + strlen(corners.top_right) + strlen(top_title.ends) + 4);
-		top_title.text = box_title_fit(title_text, title_mode, max_box > others ? max_box - others : 0, &title_width);
-		if (title_width > 0 && width < title_width + others) {
-			width = title_width + others;
-			inner = width - 2 * (1 + padding);
-		}
+	// Likewise its head and foot
+	int   label_mode = (mode & ~(P_WORDWRAP | P_CENTER | P_INDENT)) | P_NOABORT;
+	char  head_line = (labels->head.align == putmsg_layout::CENTER && corners.top_mid != '\0') ? corners.top_mid : corners.top;
+	char  foot_line = (labels->foot.align == putmsg_layout::CENTER && corners.bottom_mid != '\0') ? corners.bottom_mid : corners.bottom;
+	uint  head_box = box_label_fit(&labels->head, label_mode, head_line
+	                               , (uint)(strlen(corners.top_left) + strlen(corners.top_right)), max_box);
+	uint  foot_box = box_label_fit(&labels->foot, label_mode, foot_line
+	                               , (uint)(strlen(corners.bottom_left) + strlen(corners.bottom_right)), max_box);
+	if (width < MAX(head_box, foot_box)) {
+		width = MAX(head_box, foot_box);
+		inner = width - 2 * (1 + padding);
 	}
 	uint start = left;
 	if (!layout.block_set || layout.block_center)
@@ -1074,12 +1144,14 @@ bool sbbs_t::box_open(const char* text, int style, uint padding, int mode, const
 	box.line_open = false;
 	box.last_blank = false;
 	box.row = 0;
+	box.foot = labels->foot;
+	box.foot_mode = label_mode;
 	box.outer = layout;
 	layout = {};
 	const box_style& bs = box_styles[style];
 	term->cursor_right(box.left);
 	box_rule(this, bs.top_left, bs.top, bs.top_mid, bs.rule_pattern, bs.top_right, box.width, box.attr
-	         , &top_title, title_width, title_mode);
+	         , labels->head, label_mode);
 	term->newline(1, /* no_bg_attr: */ true);
 	layout = {};
 	layout.width = box.outer.width;
@@ -1094,7 +1166,7 @@ bool sbbs_t::box_open(const char* text, int style, uint padding, int mode, const
 // pattern style's 'chars' ("" for its own) and the inside attribute from the Ctrl-A
 // attribute codes 'inside', else from those at the start of 'text', else the border's
 bool sbbs_t::box_start(const char* text, int style, uint padding, const char* chars, const char* inside, int mode
-                       , const putmsg_box_title* title)
+                       , putmsg_box_labels* labels, bool full)
 {
 	if (style == BOX_STYLE_RANDOM)
 		style = sbbs_random(box_random_styles());
@@ -1108,7 +1180,7 @@ bool sbbs_t::box_start(const char* text, int style, uint padding, const char* ch
 			ctrl_a_attr(c[1], inside_attr);
 	}
 	SAFECOPY(box.chars, chars);
-	if (!box_open(text, style, padding, mode, title))
+	if (!box_open(text, style, padding, mode, labels, full))
 		return false;
 	box.inside_attr = inside_attr;
 	attr(inside_attr);
@@ -1176,8 +1248,17 @@ void sbbs_t::box_line_end(void)
 // Close the box, drawing its bottom border even where the text is hidden (@IF@ ... without @ENDIF@)
 void sbbs_t::box_close_shown(void)
 {
-	if (!box.active)
+	if (!box.active) {
+		if (!box.foot.text.empty()) {   // there was no room for the box
+			std::string foot = box.foot.text;
+			box.foot.text.clear();
+			if (term->column != 0)
+				term->newline();
+			putmsgfrag(foot.c_str(), box.foot_mode);
+			term->newline();
+		}
 		return;
+	}
 	int echo_off = console & CON_ECHO_OFF;
 	console &= ~CON_ECHO_OFF;
 	box_close();
@@ -1195,10 +1276,13 @@ void sbbs_t::box_close(void)
 	} else if (term->column != 0)
 		term->newline(1, /* no_bg_attr: */ true);
 	const box_style& bs = box_styles[box.style];
-	term->cursor_right(box.left);
-	box_rule(this, bs.bottom_left, bs.bottom, bs.bottom_mid, bs.rule_pattern, bs.bottom_right, box.width, box.attr);
-	term->newline(1, /* no_bg_attr: */ true);
 	box.active = false;
+	layout = {};
+	term->cursor_right(box.left);
+	box_rule(this, bs.bottom_left, bs.bottom, bs.bottom_mid, bs.rule_pattern, bs.bottom_right, box.width, box.attr
+	         , box.foot, box.foot_mode);
+	box.foot.text.clear();
+	term->newline(1, /* no_bg_attr: */ true);
 	layout = box.outer;
 	attr(atr);
 }
@@ -1755,9 +1839,10 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 					int    style;
 					uint   padding;
 					bool   off;
+					bool   full;
 					char   chars[BOX_PATTERN_MAX + 1];
 					char   inside[BOX_INSIDE_MAX + 1];
-					size_t box_len = parse_box_code(str + l, &style, &padding, &off, chars, sizeof chars, inside, sizeof inside);
+					size_t box_len = parse_box_code(str + l, &style, &padding, &off, chars, sizeof chars, inside, sizeof inside, &full);
 					if (box_len > 0) {
 						l += box_len;
 						// @WORDWRAP@ between the code and its line break: wrap the box's text
@@ -1770,27 +1855,30 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 						if (str[l] == '\n')
 							l++;
 						box_close_shown();  // measured as ending here, hidden or not
-						putmsg_box_title title;
-						size_t           title_len = off ? 0 : parse_box_title_code(str + l, &title);
-						if (title_len > 0) {    // the line after the code: @BOX:TITLE@title
-							l += (uint)title_len;
+						putmsg_box_labels labels;
+						putmsg_box_label  label(putmsg_layout::LEFT);
+						bool              foot;
+						size_t            label_len;
+						// the lines after the code: @BOX:HEAD@text and @BOX:FOOT@text (or after the box's text)
+						while (!off && (label_len = parse_box_label_code(str + l, &label, &foot)) > 0) {
+							l += (uint)label_len;
 							size_t text_len = strcspn(str + l, "\r\n");
-							title.text.assign(str + l, text_len);
+							label.text.assign(str + l, text_len);
 							l += (uint)text_len;
 							if (str[l] == '\r')
 								l++;
 							if (str[l] == '\n')
 								l++;
+							(foot ? labels.foot : labels.head) = label;
 						}
+						std::string rest;
+						bool        took_foot = !off && box_take_foot(str + l, &labels.foot, &rest);
+						const char* boxed = took_foot ? rest.c_str() : str + l;
 						if (!(console & CON_ECHO_OFF) && !off
-						    && !box_start(str + l, style, padding, chars, inside, mode, &title)
-						    && !title.text.empty()) {
-							int title_mode = mode & ~P_WORDWRAP;
-							putmsgfrag(title.text.c_str(), title_mode);
-							term->newline();
-						}
-						if (mode & P_WORDWRAP)  // the text after the code wraps to the new width
-							return putmsgfrag(str + l, mode, org_cols);
+						    && !box_start(boxed, style, padding, chars, inside, mode, &labels, full))
+							box_unboxed(labels, mode);
+						if (took_foot || (mode & P_WORDWRAP))   // the text after the code wraps to the new width
+							return putmsgfrag(boxed, mode, org_cols, obj);
 						continue;
 					}
 				}

@@ -54,7 +54,7 @@ while (bbs.online && !console.aborted) {
 		+ " \1n\1c(" + (num + 2) + "/" + (oldest + 2) + ")";
 	var text = box_lib ? read_msg(msg) : null;
 	if (text)
-		box_lib.show_boxed(text, console.screen_columns < 80	// the title is cut to fit
+		box_lib.show_boxed(text, console.screen_columns < 80	// the heading is cut to fit
 			? heading.replace("Instant messages displayed ", "") : heading
 			, box_lib.get_options("showimsgs"));
 	else {

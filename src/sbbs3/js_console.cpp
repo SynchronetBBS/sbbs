@@ -2225,9 +2225,9 @@ js_writeln(JSContext *cx, uintN argc, jsval *arglist)
 	return JS_TRUE;
 }
 
-// Sets 'value' from the string (or number, etc.) property 'name' of 'obj', if it has one
+// Sets 'value' (and 'found') from the string (or number, etc.) property 'name' of 'obj', if it has one
 static bool
-js_get_string_option(JSContext *cx, JSObject* obj, const char* name, std::string* value)
+js_get_string_option(JSContext *cx, JSObject* obj, const char* name, std::string* value, bool* found = nullptr)
 {
 	jsval val = JSVAL_VOID;
 	if (!JS_GetProperty(cx, obj, name, &val))
@@ -2242,6 +2242,8 @@ js_get_string_option(JSContext *cx, JSObject* obj, const char* name, std::string
 		return false;
 	*value = cp;
 	free(cp);
+	if (found != nullptr)
+		*found = true;
 	return true;
 }
 
@@ -2254,6 +2256,15 @@ js_get_int_option(JSContext *cx, JSObject* obj, const char* name, int32* value)
 	return JSVAL_IS_VOID(val) || JSVAL_IS_NULL(val) || JS_ValueToInt32(cx, val, value);
 }
 
+static bool
+js_get_bool_option(JSContext *cx, JSObject* obj, const char* name, JSBool* value)
+{
+	jsval val = JSVAL_VOID;
+	if (!JS_GetProperty(cx, obj, name, &val))
+		return false;
+	return JSVAL_IS_VOID(val) || JSVAL_IS_NULL(val) || JS_ValueToBoolean(cx, val, value);
+}
+
 static JSBool
 js_putmsg_boxed(JSContext *cx, uintN argc, jsval *arglist)
 {
@@ -2263,9 +2274,11 @@ js_putmsg_boxed(JSContext *cx, uintN argc, jsval *arglist)
 	sbbs_t*     sbbs;
 	char*       text = NULL;
 	std::string style;
-	std::string alignment[3];   // the box's, its text's and its title's
-	std::string title_ends;
-	sbbs_t::putmsg_box_title title;
+	std::string alignment[4];   // the box's, its text's, its head's and its foot's
+	std::string head_ends;
+	std::string foot_ends;
+	JSBool      full = JS_FALSE;
+	sbbs_t::putmsg_box_labels labels;
 	jsrefcount  rc;
 
 	if ((sbbs = (sbbs_t*)js_GetClassPrivate(cx, JS_THIS_OBJECT(cx, arglist), &js_console_class)) == NULL)
@@ -2286,11 +2299,15 @@ js_putmsg_boxed(JSContext *cx, uintN argc, jsval *arglist)
 		if (!js_get_string_option(cx, opts, "style", &style)
 		    || !js_get_int_option(cx, opts, "padding", &padding)
 		    || !js_get_int_option(cx, opts, "mode", &mode)
+		    || !js_get_bool_option(cx, opts, "full", &full)
 		    || !js_get_string_option(cx, opts, "align", &alignment[0])
 		    || !js_get_string_option(cx, opts, "text_align", &alignment[1])
-		    || !js_get_string_option(cx, opts, "title", &title.text)
-		    || !js_get_string_option(cx, opts, "title_align", &alignment[2])
-		    || !js_get_string_option(cx, opts, "title_ends", &title_ends))
+		    || !js_get_string_option(cx, opts, "head", &labels.head.text)
+		    || !js_get_string_option(cx, opts, "head_align", &alignment[2])
+		    || !js_get_string_option(cx, opts, "head_ends", &head_ends, &labels.head.no_ends)
+		    || !js_get_string_option(cx, opts, "foot", &labels.foot.text)
+		    || !js_get_string_option(cx, opts, "foot_align", &alignment[3])
+		    || !js_get_string_option(cx, opts, "foot_ends", &foot_ends, &labels.foot.no_ends))
 			return JS_FALSE;
 	} else {
 		char* cp = NULL;
@@ -2326,8 +2343,8 @@ js_putmsg_boxed(JSContext *cx, uintN argc, jsval *arglist)
 		JS_ReportError(cx, "Unknown box style: %s", style.c_str());
 		return JS_FALSE;
 	}
-	static const char* const aligned[] = { "box", "text", "title" };
-	for (int n = 0; n < 3; ++n) {
+	static const char* const aligned[] = { "box", "text", "head", "foot" };
+	for (int n = 0; n < 4; ++n) {
 		if (alignment[n].empty())
 			continue;
 		int align = sbbs_t::box_alignment(alignment[n].c_str());
@@ -2336,10 +2353,18 @@ js_putmsg_boxed(JSContext *cx, uintN argc, jsval *arglist)
 			return JS_FALSE;
 		}
 		if (n == 2)
-			title.align = align;
+			labels.head.align = align;
+		else if (n == 3)
+			labels.foot.align = align;
 	}
-	if (!title_ends.empty() && !sbbs_t::box_title_ends(title_ends.c_str(), title.ends)) {
-		JS_ReportError(cx, "Box title ends must be two characters: %s", title_ends.c_str());
+	labels.head.no_ends = labels.head.no_ends && head_ends.empty();
+	labels.foot.no_ends = labels.foot.no_ends && foot_ends.empty();
+	if (!head_ends.empty() && !sbbs_t::box_label_ends(head_ends.c_str(), labels.head.ends)) {
+		JS_ReportError(cx, "Box head ends must be two characters: %s", head_ends.c_str());
+		return JS_FALSE;
+	}
+	if (!foot_ends.empty() && !sbbs_t::box_label_ends(foot_ends.c_str(), labels.foot.ends)) {
+		JS_ReportError(cx, "Box foot ends must be two characters: %s", foot_ends.c_str());
 		return JS_FALSE;
 	}
 
@@ -2348,7 +2373,7 @@ js_putmsg_boxed(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	rc = JS_SUSPENDREQUEST(cx);
 	bool boxed = sbbs->putmsg_boxed(text, style.c_str(), padding < 0 ? 0 : (uint)padding, mode
-	                                , alignment[0].c_str(), alignment[1].c_str(), &title);
+	                                , alignment[0].c_str(), alignment[1].c_str(), &labels, full != JS_FALSE);
 	free(text);
 	JS_RESUMEREQUEST(cx, rc);
 	JS_SET_RVAL(cx, arglist, BOOLEAN_TO_JSVAL(boxed));
@@ -3789,8 +3814,10 @@ static jsSyncMethodSpec js_console_functions[] = {
 		        "argument given in its place has a different type, but don't "
 		        "pass `undefined` or `null` for one: the arguments after it would be ignored."
 		        "\\\nThey may instead be the properties of one *object* argument: `style`, `padding`, `mode`, `align`, "
-		        "`text_align`, `title` (displayed in the top border), `title_align` (`\"LEFT\"`, `\"CENTER\"` or "
-		        "`\"RIGHT\"`) and `title_ends` (the two characters drawn around the title).")
+		        "`text_align`, `head` and `foot` (text displayed in the top and bottom borders), `head_align` and "
+		        "`foot_align` (`\"LEFT\"`, `\"CENTER\"` or `\"RIGHT\"`; by default, `\"LEFT\"` for the head and "
+		        "`\"RIGHT\"` for the foot), `head_ends` and `foot_ends` (the two characters drawn around the text, or `\"\"` for none), and `full` (`true`: as wide as "
+		        "there's room for, instead of sized to the text).")
 	 , 322
 	},
 	{"center",          js_center,          1, JSTYPE_VOID,     JSDOCSTR("string text [,number width]")

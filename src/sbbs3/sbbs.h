@@ -564,7 +564,21 @@ public:
 	} layout;
 #define BOX_PATTERN_MAX 16 // the most characters in a @BOX@ border pattern
 #define BOX_INSIDE_MAX 8 // the most Ctrl-A attribute codes in a @BOX@ inside attribute
-	// The box putmsg() is drawing around its text, set by @BOX[:style[:padding]]@
+	// The text in a box's top or bottom line, set by @BOX:HEAD[:align[:ends]]@,
+	// @BOX:FOOT[:align[:ends]]@ or putmsg_boxed()
+	struct putmsg_box_label {
+		putmsg_box_label(int alignment) : align(alignment) {}
+		std::string text;
+		int         align;          // LEFT, CENTER or RIGHT
+		char        ends[3] = "";   // the characters around it ("": those that suit the style)
+		bool        no_ends = false; // there are none
+		uint        width = 0;      // the text's columns, measured when the box opens
+	};
+	struct putmsg_box_labels {
+		putmsg_box_label head{putmsg_layout::LEFT};
+		putmsg_box_label foot{putmsg_layout::RIGHT};
+	};
+	// The box putmsg() is drawing around its text, set by @BOX[:FULL][:style[:padding]]@
 	// and ended by @BOX:OFF@ (#1507)
 	struct putmsg_box {
 		bool          active = false;
@@ -581,20 +595,17 @@ public:
 		uint          row = 0;          // the box's current row, its top border being 0
 		uint          lines = 0;        // the rows of text, measured when the box opened
 		putmsg_layout outer;            // the layout outside the box
+		putmsg_box_label foot{putmsg_layout::RIGHT}; // for its bottom line, or the line after the text if there's no box
+		int           foot_mode = 0;    // the mode to display it in
 	} box;
-	// The title in a box's top line, set by @BOX:TITLE[:align[:ends]]@ or putmsg_boxed()
-	struct putmsg_box_title {
-		std::string text;
-		int         align = putmsg_layout::LEFT;    // LEFT, CENTER or RIGHT
-		char        ends[3] = "";                   // the characters around it ("": those that suit the style)
-	};
 	// A box for putmsg() to open around its text (putmsg_boxed())
 	struct putmsg_box_request {
-		putmsg_box_title title;
+		putmsg_box_labels labels;
 		int  style;
 		uint padding;
 		int  align;     // the box's place: a putmsg_layout::alignment (LEFT, CENTER or RIGHT)
 		int  text_align; // the text's: a putmsg_layout::alignment
+		bool full;      // as wide as there's room for
 		bool opened;    // set: the box was drawn
 	};
 	char	putmsg(const char *str, int mode, int org_cols, JSObject* obj, putmsg_box_request*);
@@ -719,8 +730,8 @@ public:
 	char	putmsg(const char *str, int mode, int org_cols = 0, JSObject* obj = NULL);
 	bool	putmsg_boxed(const char* text, const char* style = NULL, uint padding = 1, int mode = P_NONE
 	                     , const char* alignment = NULL, const char* text_alignment = NULL
-	                     , const putmsg_box_title* title = NULL);
-	static bool box_title_ends(const char* str, char ends[3]);
+	                     , const putmsg_box_labels* labels = NULL, bool full = false);
+	static bool box_label_ends(const char* str, char ends[3]);
 	static int box_style_index(const char* name, size_t len = SIZE_MAX);
 	static int box_alignment(const char* word);
 	char	putmsgfrag(const char* str, int& mode, unsigned org_cols = 0, JSObject* obj = NULL);
@@ -728,10 +739,12 @@ public:
 	uint	layout_width(uint cols, uint* left = nullptr, uint* area = nullptr);
 	char*	wrap_text(char* str, int mode, unsigned org_cols);
 	void	apply_layout_codes(const char* str, putmsg_layout* layout);
-	bool	box_open(const char* text, int style, uint padding, int mode, const putmsg_box_title* title);
+	bool	box_open(const char* text, int style, uint padding, int mode, putmsg_box_labels* labels, bool full);
 	bool	box_start(const char* text, int style, uint padding, const char* chars, const char* inside, int mode
-	                  , const putmsg_box_title* title = NULL);
-	std::string box_title_fit(const char* title, int mode, uint max_width, uint* width);
+	                  , putmsg_box_labels* labels, bool full);
+	uint	box_label_fit(putmsg_box_label* label, int mode, char line, uint corners, uint max_box);
+	bool	box_take_foot(const char* text, putmsg_box_label* foot, std::string* rest);
+	void	box_unboxed(const putmsg_box_labels& labels, int mode);
 	void	box_border_char(char);
 	void	box_close_shown(void);
 	void	box_line_start(void);
