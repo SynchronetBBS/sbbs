@@ -2051,7 +2051,7 @@ js_music_volume(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_TRUE;
 	if (!js_audio_volume_arg(cx, argv[0], &db))
 		return JS_FALSE;
-	if (!sbbs->term->audio_files || (sbbs->useron.misc & NO_SOUND))
+	if (!sbbs->audio_enabled())
 		return JS_TRUE;
 	rc = JS_SUSPENDREQUEST(cx);
 	sbbs->audio_music_volume(db);

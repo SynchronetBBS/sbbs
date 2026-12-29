@@ -501,6 +501,8 @@ public:
 	bool audio_cache_file(const char* path, char* cachename, size_t cnsz
 	                      , uint32_t maxsize);
 	void audio_play(const char* cachename, bool music, float db);
+	bool audio_enabled(void);
+	bool audio_stoppable(void);
 	void audio_flush_all(void);
 	void audio_flush_music(unsigned fade_ms);
 	void audio_music_volume(float db);

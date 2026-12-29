@@ -1145,7 +1145,7 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 	if (strncmp(sp, "MUSICVOL:", 9) == 0) {
 		float db;
 
-		if (term->audio_files && !(useron.misc & NO_SOUND)
+		if (audio_enabled()
 		    && termaudio_parse_volume(sp + 9, &db))
 			audio_music_volume(db);
 		return nulstr;

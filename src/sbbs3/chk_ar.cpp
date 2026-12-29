@@ -168,7 +168,7 @@ bool sbbs_t::ar_exp(const uchar **ptrptr, user_t* user, client_t* client)
 				}
 				break;
 			case AR_SOUND:
-				if (!term->audio_files || (user->misc & NO_SOUND))
+				if (!term->audio_files || !term->supports(ANSI) || (user->misc & NO_SOUND))
 					result = _not;
 				else
 					result = !_not;

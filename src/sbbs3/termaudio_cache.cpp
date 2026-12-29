@@ -331,6 +331,25 @@ bool sbbs_t::sound_path(const char* fname, char* path, size_t size)
 }
 
 /****************************************************************************/
+/* Returns true if sounds may be sent to the terminal. Not when the user	*/
+/* has ANSI turned off, though the client may support audio: a non-ANSI		*/
+/* Terminal counts the control strings that play them as displayed text.	*/
+/****************************************************************************/
+bool sbbs_t::audio_enabled(void)
+{
+	return term->audio_files && term->supports(ANSI) && !(useron.misc & NO_SOUND);
+}
+
+/****************************************************************************/
+/* Returns true if there may be a sound to stop: with ANSI turned off, only	*/
+/* one that was played before that.											*/
+/****************************************************************************/
+bool sbbs_t::audio_stoppable(void)
+{
+	return term->supports(ANSI) || audio_cache_listed;
+}
+
+/****************************************************************************/
 /* Plays fname (see sound_path()) as a sound effect or as looping			*/
 /* background music, uploading it first if the client lacks it.				*/
 /* Music already looping on the music channel is not restarted; only its	*/
@@ -342,7 +361,7 @@ bool sbbs_t::play_sound(const char* fname, bool music, float db)
 	char path[MAX_PATH + 1];
 	char cachename[TERMAUDIO_MAX_CACHE_NAME];
 
-	if (!term->audio_files || (useron.misc & NO_SOUND))
+	if (!audio_enabled())
 		return false;
 	if (!sound_path(fname, path, sizeof(path)))
 		return false;
@@ -363,7 +382,7 @@ bool sbbs_t::play_sound(const char* fname, bool music, float db)
 /****************************************************************************/
 void sbbs_t::lightbar_sound(int text_id)
 {
-	if (!cfg.lightbar_sounds || !term->audio_files || (useron.misc & NO_SOUND)
+	if (!cfg.lightbar_sounds || !audio_enabled()
 	    || text[text_id][0] == '\0')
 		return;
 	putmsg(text[text_id], P_SAVEATR | P_NOABORT | P_NOPAUSE);
@@ -378,7 +397,7 @@ bool sbbs_t::cache_sound(const char* fname)
 	char path[MAX_PATH + 1];
 	char cachename[TERMAUDIO_MAX_CACHE_NAME];
 
-	if (!term->audio_files || (useron.misc & NO_SOUND))
+	if (!audio_enabled())
 		return false;
 	if (!sound_path(fname, path, sizeof(path)))
 		return false;
@@ -422,6 +441,8 @@ void sbbs_t::audio_flush_all(void)
 	char     buf[64];
 	unsigned chan;
 
+	if (!audio_stoppable())
+		return;
 	audio_music_name[0] = '\0';
 	for (chan = TERMAUDIO_CHAN_MUSIC; chan <= TERMAUDIO_CHAN_LAST; chan++) {
 		safe_snprintf(buf, sizeof(buf), "\x1b_SyncTERM:A;Flush;C=%u\x1b\\", chan);
@@ -433,6 +454,8 @@ void sbbs_t::audio_flush_music(unsigned fade_ms)
 {
 	char buf[64];
 
+	if (!audio_stoppable())
+		return;
 	audio_music_name[0] = '\0';
 	if (fade_ms)
 		safe_snprintf(buf, sizeof(buf), "\x1b_SyncTERM:A;Flush;C=%u;O=%u\x1b\\"
