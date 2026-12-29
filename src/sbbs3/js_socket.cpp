@@ -3846,7 +3846,7 @@ js_connected_socket_constructor(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 	// Optional arguments in an object...
-	if (argc > 2) {
+	if (argc > 2 && !JSVAL_NULL_OR_VOID(argv[2])) {
 		if (!JS_ValueToObject(cx, argv[2], &obj)) {
 			JS_ReportError(cx, "Invalid third argument");
 			return JS_FALSE;
@@ -4155,7 +4155,7 @@ js_listening_socket_constructor(JSContext *cx, uintN argc, jsval *arglist)
 		JS_ReportError(cx, "At least three arguments required (interfaces, port, and protocol)");
 		goto fail;
 	}
-	if (argc > 3) {
+	if (argc > 3 && !JSVAL_NULL_OR_VOID(argv[3])) {
 		if (!JS_ValueToObject(cx, argv[3], &obj)) {
 			JS_ReportError(cx, "Invalid fourth argument");
 			goto fail;

@@ -764,7 +764,8 @@ static char *wrap_paragraphs(struct paragraph *paragraph, size_t outlen, bool ha
 				outbuf_append(&outbuf, &outp, "\r\n", 2, &outbuf_size);
 			else
 				outbuf_append(&outbuf, &outp, "\n", 1, &outbuf_size);
-			line_indent = indent;
+			/* A continuation line needs room for at least one character */
+			line_indent = (prefix_cols + indent < outlen) ? indent : 0;
 		}
 		paragraph++;
 	}
@@ -790,6 +791,8 @@ char* wordwrap_atcodes(char* inbuf, int len, int oldlen, bool handle_quotes, int
 	struct paragraph *paragraphs;
 	bool              has_crs;
 
+	if (len < 1)    /* no room for even one character: every line would be empty */
+		len = 79;
 	if (oldlen < 1)
 		oldlen = 79;
 	paragraphs = word_unwrap(inbuf, oldlen, handle_quotes, &has_crs, mode);

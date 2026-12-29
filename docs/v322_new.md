@@ -2500,6 +2500,10 @@
   terminal's mouse reporting mode
 - `word_wrap()` takes a new last argument: the number of columns to indent
   each paragraph's continued lines
+- Fix: `new ConnectedSocket()` or `new ListeningSocket()` with `undefined`
+  or `null` for its options object crashed; that now means no options
+- Fix: `word_wrap()` with a line length of 0 or less (or `null`) never
+  returned, using memory without limit; it now wraps at 79 columns
 
 ## JSexec
 

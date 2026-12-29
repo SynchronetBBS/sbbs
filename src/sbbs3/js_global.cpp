@@ -1380,14 +1380,14 @@ js_word_wrap(JSContext *cx, uintN argc, jsval *arglist)
 	if (inbuf == NULL)
 		return JS_TRUE;
 
-	if (argc > 1) {
+	if (argc > 1 && !JSVAL_NULL_OR_VOID(argv[1])) {
 		if (!JS_ValueToInt32(cx, argv[1], &len)) {
 			free(inbuf);
 			return JS_FALSE;
 		}
 	}
 
-	if (argc > 2) {
+	if (argc > 2 && !JSVAL_NULL_OR_VOID(argv[2])) {
 		if (!JS_ValueToInt32(cx, argv[2], &oldlen)) {
 			free(inbuf);
 			return JS_FALSE;
