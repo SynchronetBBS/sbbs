@@ -2,7 +2,8 @@
 // Used by showimsgs.js, shownodemsgs.js and viewimsgs.js
 //
 // Options (modopts.ini [showimsgs] or [shownodemsgs]):
-// style, full, padding, indent, attr and, when there's a date to display, date, date_align, date_ends
+// style, full, padding, indent, attr and, when there's a date to display, date, date_align,
+// date_ends, date_margin
 
 "use strict";
 
@@ -46,6 +47,7 @@ function show_boxed(msg, date, options)
 		box[place] = date;
 		if (options.date_align)
 			box[place + "_align"] = String(options.date_align).toUpperCase();
+		box[place + "_margin"] = options.date_margin;
 		box[place + "_ends"] = options.date_ends === '""' ? "" : options.date_ends; // (date_ends = "")
 	}
 	if (str_is_utf8(msg))

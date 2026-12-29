@@ -505,7 +505,7 @@ static char box_side_step(const char* steps, uint row, uint lines)
 // A border line of the box from 'left' to 'right', 'width' columns, in 'atr',
 // with 'mid' (if not '\0') in the middle third of the line between them, or
 // 'pattern' (if not nullptr) in turn in from each end, meeting in the middle.
-// A 'label' (if not empty) goes one column in from its end of the line.
+// A 'label' (if not empty) goes its margin in from its end of the line.
 static void box_rule(sbbs_t* sbbs, const char* left, char fill, char mid, const char* pattern, const char* right, uint width, uint atr
                      , const sbbs_t::putmsg_box_label& label, int mode)
 {
@@ -516,11 +516,11 @@ static void box_rule(sbbs_t* sbbs, const char* left, char fill, char mid, const 
 		sbbs->box_border_char(*p);
 	size_t plen = pattern == nullptr ? 0 : strlen(pattern);
 	size_t label_cols = label.width == 0 ? 0 : label.width + 2 + strlen(label.ends);
-	size_t label_pos = 1;
+	size_t label_pos = label.margin;
 	if (label_cols > 0 && label.align == sbbs_t::putmsg_layout::CENTER)
 		label_pos = (run - label_cols) / 2;
 	else if (label_cols > 0 && label.align == sbbs_t::putmsg_layout::RIGHT)
-		label_pos = run - label_cols - 1;
+		label_pos = run - label_cols - label.margin;
 	for (size_t i = 0; i < run; ++i) {
 		if (label_cols > 0 && i == label_pos) {
 			if (label.ends[0] != '\0')
@@ -577,7 +577,8 @@ static int atcode_width(void* cbdata, const char* at, size_t* bytes)
 // Fits a box's head or foot (its first line, with no control characters or Ctrl-A codes
 // but the attribute ones) in a border line of 'line' characters between 'corners' columns
 // of corners, cutting it to fit a box of 'max_box' columns: with a space on each side, its
-// end characters (if any) and a column of the line beyond them.
+// end characters (if any) and the line beyond them: its margin, and a column at the other
+// end (none if it has no margin).
 // Returns the columns the box needs for it, or 0 if there's no text.
 uint sbbs_t::box_label_fit(putmsg_box_label* label, int mode, char line, uint corners, uint max_box)
 {
@@ -593,7 +594,8 @@ uint sbbs_t::box_label_fit(putmsg_box_label* label, int mode, char line, uint co
 		else if (line == '\xCD')
 			strlcpy(label->ends, "\xB5\xC6", sizeof label->ends);
 	}
-	uint others = corners + (uint)strlen(label->ends) + 4;
+	label->margin = MIN(label->margin, max_box / 4);
+	uint others = corners + (uint)strlen(label->ends) + 2 + label->margin + MIN(label->margin, 1);
 	uint max_width = max_box > others ? max_box - others : 0;
 	const char* start = auto_utf8(org.c_str(), mode);
 	const char* end = start + strcspn(start, "\r\n");

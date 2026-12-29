@@ -2278,6 +2278,8 @@ js_putmsg_boxed(JSContext *cx, uintN argc, jsval *arglist)
 	std::string head_ends;
 	std::string foot_ends;
 	JSBool      full = JS_FALSE;
+	int32       head_margin = 1;
+	int32       foot_margin = 1;
 	sbbs_t::putmsg_box_labels labels;
 	jsrefcount  rc;
 
@@ -2305,10 +2307,14 @@ js_putmsg_boxed(JSContext *cx, uintN argc, jsval *arglist)
 		    || !js_get_string_option(cx, opts, "head", &labels.head.text)
 		    || !js_get_string_option(cx, opts, "head_align", &alignment[2])
 		    || !js_get_string_option(cx, opts, "head_ends", &head_ends, &labels.head.no_ends)
+		    || !js_get_int_option(cx, opts, "head_margin", &head_margin)
 		    || !js_get_string_option(cx, opts, "foot", &labels.foot.text)
 		    || !js_get_string_option(cx, opts, "foot_align", &alignment[3])
-		    || !js_get_string_option(cx, opts, "foot_ends", &foot_ends, &labels.foot.no_ends))
+		    || !js_get_string_option(cx, opts, "foot_ends", &foot_ends, &labels.foot.no_ends)
+		    || !js_get_int_option(cx, opts, "foot_margin", &foot_margin))
 			return JS_FALSE;
+		labels.head.margin = head_margin < 0 ? 0 : (uint)head_margin;
+		labels.foot.margin = foot_margin < 0 ? 0 : (uint)foot_margin;
 	} else {
 		char* cp = NULL;
 		if (argc > argn && JSVAL_IS_STRING(argv[argn])) {
@@ -3816,7 +3822,8 @@ static jsSyncMethodSpec js_console_functions[] = {
 		        "\\\nThey may instead be the properties of one *object* argument: `style`, `padding`, `mode`, `align`, "
 		        "`text_align`, `head` and `foot` (text displayed in the top and bottom borders), `head_align` and "
 		        "`foot_align` (`\"LEFT\"`, `\"CENTER\"` or `\"RIGHT\"`; by default, `\"LEFT\"` for the head and "
-		        "`\"RIGHT\"` for the foot), `head_ends` and `foot_ends` (the two characters drawn around the text, or `\"\"` for none), and `full` (`true`: as wide as "
+		        "`\"RIGHT\"` for the foot), `head_ends` and `foot_ends` (the two characters drawn around the text, or `\"\"` for none), `head_margin` and `foot_margin` (the columns "
+		        "of the border line between the text and the corner it's aligned to, 1 by default), and `full` (`true`: as wide as "
 		        "there's room for, instead of sized to the text).")
 	 , 322
 	},

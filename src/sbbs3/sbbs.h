@@ -572,6 +572,7 @@ public:
 		int         align;          // LEFT, CENTER or RIGHT
 		char        ends[3] = "";   // the characters around it ("": those that suit the style)
 		bool        no_ends = false; // there are none
+		uint        margin = 1;     // columns of the line between it and the corner it's aligned to
 		uint        width = 0;      // the text's columns, measured when the box opens
 	};
 	struct putmsg_box_labels {
