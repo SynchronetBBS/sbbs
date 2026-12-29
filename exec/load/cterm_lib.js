@@ -331,13 +331,16 @@ function charheight(rows)
 
 // This may return true, false, or undefined
 // Returns true when we know for sure fonts are supported in the terminal (to the best of our knowledge).
-// Returns false when we are pretty confident that fonts are *not* supported: either not CTerm,
+// Returns false when we are pretty confident that fonts are *not* supported: either not CTerm, ANSI turned off,
 // or the terminal's current video output mode doesn't support loadable/selectable fonts
 // (e.g. Win32 Console, curses) per the CTerm Device Attributes.
 // Returns undefined when we aren't really sure because it's a version of CTerm (e.g. SyncTERM 1.0)
 // which didn't support the necessary queries.
 function supports_fonts()
 {
+	// Neither query nor change the fonts of a user who has ANSI turned off
+	if(!console.term_supports(USER_ANSI))
+		return false;
 	if(console.cterm_version == undefined || console.cterm_version < cterm_version_supports_fonts)
 		return false;
 	if(console.cterm_font_state === undefined)
