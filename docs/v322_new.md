@@ -2036,6 +2036,7 @@
 - Lightbars click when the highlight moves and make a "kerchunk" sound when an item is chosen (with Enter, a mouse click or its own key), on terminals that can play audio files (e.g. SyncTERM); the sounds (`text/sound/lightbar_*.wav`) are set by the new `LightbarMoveSound`, `LightbarHoverSound`, `LightbarChooseSound` and `LightbarHotKeySound` text strings, and the new `InputAcceptedSound` string (empty by default) is played when a line of input is ended with Enter (issue #1585). Turned on in the stock `main.ini`; an existing system turns them on in SCFG->System->Toggle Options->Terminal Lightbar Sounds (issue #1515)
 - Moving the mouse pointer onto a lightbar item, a command word of a mnemonic prompt, or the Yes or No of the Yes/No bar (`yesnobar.js`) selects it, where the terminal reports mouse movement (e.g. SyncTERM); clicking still chooses
 - Lightbar menus can be turned off in `ctrl/modopts.ini`: `[menubar] lightbar = false` for all command shells, or `<shell code>_lightbar = false` for one (the menus then work as plain hot-key prompts)
+- On a terminal that can't move the cursor (`DUMB`), the lightbar menus are plain hot-key prompts
 - A menu file displayed in place of one of those lists (e.g. `xtrn_sec`,
   `xtrn<n>`, `text_sec`) is a lightbar menu when it has `@BAR` items
 - Find in those lists (area selection, `uselect.js`, `text_sec.js`,

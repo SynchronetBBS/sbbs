@@ -37,7 +37,8 @@ require("cga_defs.js", "LIGHTGRAY");
 // Lightbars may be turned off in ctrl/modopts.ini: "lightbar = false" in the
 // [menubar] section, or "<shell>_lightbar = false" for the command shell of the
 // current user (e.g. "default_lightbar = false"), which overrides "lightbar".
-// The menus then work as plain hot-key prompts.
+// The menus then work as plain hot-key prompts, as they always do on a terminal
+// that can't move the cursor (see usable()).
 function lightbars_enabled()
 {
 	var opt = load("modopts.js", "menubar");
@@ -67,6 +68,16 @@ function MenuBar(cmd)
 	this.hint_attr = LIGHTGRAY;
 }
 
+// Whether the items can be highlighted: not on a terminal that can't move the
+// cursor, where a redrawn item would be displayed again wherever the cursor is.
+// The menu then works as a plain hot-key prompt. (Not determined just once, as
+// the terminal type can change between displays of the menu.)
+MenuBar.prototype.usable = function()
+{
+	return this.enabled
+		&& (console.term_supports(USER_ANSI) || console.term_supports(USER_PETSCII));
+};
+
 // Collect the regions of the file(s) just displayed and highlight the current
 // item; returns the number of items found
 MenuBar.prototype.refresh = function()
@@ -80,7 +91,7 @@ MenuBar.prototype.refresh = function()
 	this.nbars = bars.length;
 	this.hint_row = undefined;	// the file's @HINTHERE@ (if any) is the hint field
 	this.hint_field = undefined;
-	if (!this.enabled)	// the file's @BAR codes display nothing
+	if (!this.usable())	// the file's @BAR codes display nothing
 		return 0;
 	for (i = 0; i < bars.length; i++) {
 		bars[i].index = i;
@@ -125,7 +136,7 @@ MenuBar.prototype.item = function(cmd, text, hint)
 	if (!this.queue)
 		this.queue = [];
 	// (console.add_hint() is missing from builds older than this script)
-	if (hint !== undefined && this.enabled
+	if (hint !== undefined && this.usable()
 		&& typeof console.add_hint == "function")
 		console.add_hint(String(cmd), hint);
 	// (Ctrl-A line-continuation codes would break a redrawn item's row)
@@ -151,7 +162,7 @@ MenuBar.prototype.show = function()
 	this.items = [];
 	this.current = -1;
 	this.lit = -1;
-	if (!this.enabled) {	// plain rows
+	if (!this.usable()) {	// plain rows
 		for (i = 0; i < queue.length; i++) {
 			console.print(queue[i].prefix + queue[i].text + queue[i].trail);
 			console.newline();
@@ -328,7 +339,7 @@ MenuBar.prototype.show_hint = function(index)
 {
 	var item = this.items[index];
 
-	if (!this.enabled || typeof console.show_hint != "function")
+	if (!this.usable() || typeof console.show_hint != "function")
 		return false;
 	return console.show_hint(item ? item.cmd : "", this.hint_field || console.hint_field);
 };
@@ -554,7 +565,7 @@ MenuBar.prototype.restrict = function(keys)
 // console.get_hover() exists. Returns whether this turned the tracking on.
 MenuBar.prototype.hover_on = function()
 {
-	if (!this.enabled || !this.items.length || typeof console.get_hover != "function")
+	if (!this.usable() || !this.items.length || typeof console.get_hover != "function")
 		return false;
 	var mode = console.mouse_mode;
 	if (!mode || (mode & MOUSE_MODE_ANY))	// no mouse (hot-spots), or already on
@@ -598,7 +609,7 @@ MenuBar.prototype.getkeys = function(keys)
 	var key;
 	var nav = KEY_UP + KEY_DOWN + KEY_LEFT + KEY_RIGHT + KEY_HOME + KEY_END;
 
-	var mode = K_UPPER | (this.enabled ? K_LIGHTBAR : 0) | K_NOCRLF | K_NOECHO;
+	var mode = K_UPPER | (this.usable() ? K_LIGHTBAR : 0) | K_NOCRLF | K_NOECHO;
 
 	this.adopt_hint_row();
 	this.light();
@@ -619,13 +630,13 @@ MenuBar.prototype.getkeys_loop = function(keys, nav, mode)
 		// Tab is handled here (not by the terminal server) while the items
 		// have the focus, so that the item can be un-highlighted when the
 		// focus moves to the prompt's command words
-		key = console.getkeys(keys + nav + (this.enabled && this.items.length ? "\t" : ""), 0, mode);
+		key = console.getkeys(keys + nav + (this.usable() && this.items.length ? "\t" : ""), 0, mode);
 		if (typeof key !== 'string')	// Ctrl-C
 			return '';
 		// The mouse pointer moved onto a command word of the prompt (one of
 		// 'keys' that isn't an item's): the focus moves to the prompt, as
 		// with Tab, and the terminal server selects that word
-		if (key == KEY_HOVER && this.enabled && this.items.length) {
+		if (key == KEY_HOVER && this.usable() && this.items.length) {
 			var hover = console.get_hover(/* peek: */true);
 			if (hover && this.find(hover) < 0
 				&& (hover == '\r' || (keys && keys.indexOf(hover.toUpperCase()) >= 0))) {
