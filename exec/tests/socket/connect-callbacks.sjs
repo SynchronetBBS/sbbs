@@ -62,7 +62,8 @@ start("borrowed", "127.0.0.1", borrowed_listener.local_port, true, false, true);
 var unused = new Socket(); check(unused.bind(0, "127.0.0.1"), "Cannot reserve refused port");
 var refused = unused.local_port; unused.close();
 start("refused", "127.0.0.1", refused, false, false);
-start("invalid-host", "256.256.256.256", port, false, false);
+// A 64-byte label exceeds the DNS limit, so the resolver can reject it locally.
+start("invalid-host", new Array(65).join("x") + ".invalid.", port, false, false);
 var cancel_listener = new Socket();
 check(cancel_listener.bind(0, "127.0.0.1") && cancel_listener.listen(), "Cannot listen for cancelled socket");
 listeners.push(cancel_listener); cancel_listener.on("read", accept_peer);
