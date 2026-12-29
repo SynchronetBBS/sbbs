@@ -849,7 +849,7 @@ bool format_userdat(scfg_t* cfg, user_t* user, char userdat[])
 	                   , user->zipcode
 	                   , user->phone
 	                   , user->birth
-	                   , user->gender ? user->gender : ' '
+	                   , (uchar)user->gender < ' ' ? ' ' : user->gender // ETX if left blank in v3.1x
 	                   , user->comment
 	                   , user->connection
 	                   , user->misc
@@ -860,7 +860,7 @@ bool format_userdat(scfg_t* cfg, user_t* user, char userdat[])
 	                   , user->xedit && user->xedit <= cfg->total_xedits ? cfg->xedit[user->xedit - 1]->code : ""
 	                   , user->shell < cfg->total_shells ? cfg->shell[user->shell]->code : ""
 	                   , user->tmpext
-	                   , user->prot ? user->prot : ' '
+	                   , (uchar)user->prot < ' ' ? ' ' : user->prot
 	                   , user->cursub
 	                   , user->curdir
 	                   , user->curxtrn
@@ -910,6 +910,18 @@ bool format_userdat(scfg_t* cfg, user_t* user, char userdat[])
 
 	memset(userdat + len, USER_FIELD_SEPARATOR, USER_RECORD_LEN - len);
 	userdat[USER_RECORD_LINE_LEN - 1] = '\n';
+
+	// A separator within a value would shift all of the fields that follow it,
+	// and a line break would split a door's drop file
+	const char* text[] = {
+		user->alias, user->name, user->handle, user->note, user->ipaddr, user->host, user->netmail,
+		user->address, user->location, user->zipcode, user->phone, user->birth, user->comment,
+		user->connection, user->tmpext, user->cursub, user->curdir, user->curxtrn, user->pass, user->lang
+	};
+	for (size_t i = 0; i < sizeof(text) / sizeof(text[0]); ++i) {
+		if (str_has_ctrl(text[i]))
+			return false;
+	}
 
 	return true;
 }
@@ -3237,7 +3249,7 @@ int putuserstr(scfg_t* cfg, int usernumber, enum user_field fnum, const char *st
 	if (!VALID_CFG(cfg) || !VALID_USER_NUMBER(usernumber) || !VALID_USER_FIELD(fnum) || str == NULL)
 		return USER_INVALID_ARG;
 
-	if (strchr(str, USER_FIELD_SEPARATOR) != NULL)
+	if (str_has_ctrl(str))
 		return USER_FORMAT_ERROR;
 
 	if ((file = openuserdat(cfg, /* for_modify: */ true)) < 0)
@@ -4064,6 +4076,12 @@ int newuserdat(scfg_t* cfg, user_t* user)
 	}
 
 	user->number = unum;      /* store the new user number */
+
+	char userdat[USER_RECORD_LINE_LEN];
+	if (!format_userdat(cfg, user, userdat)) { /* before anything is written */
+		user->number = 0;
+		return USER_FORMAT_ERROR;
+	}
 
 	if ((err = putusername(cfg, user->number, user->alias)) != USER_SUCCESS)
 		return err;

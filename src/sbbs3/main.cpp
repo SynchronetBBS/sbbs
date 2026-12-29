@@ -1683,13 +1683,20 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 							SAFECOPY(sbbs->telnet_user, user.c_str());
 						}
 					} else if (option == TELNET_SEND_LOCATION) {
-						safe_snprintf(sbbs->telnet_location
-						              , sizeof(sbbs->telnet_location)
+						char location[sizeof(sbbs->telnet_location)];
+						char esc[sizeof(location) * 4 + 1];
+						safe_snprintf(location, sizeof(location)
 						              , "%.*s", (int)sbbs->telnet_cmdlen - 5, sbbs->telnet_cmd + 3);
 						lprintf(LOG_DEBUG, "Node %d %s telnet location: %s"
 						        , sbbs->cfg.node_num
 						        , sbbs->telnet_passthru ? "passed-through" : "received"
-						        , sbbs->telnet_location);
+						        , c_escape_str(location, esc, sizeof esc, /* ctrl_only: */ true));
+						// Stored as the user's IP address
+						if (str_has_ctrl(location))
+							lprintf(LOG_NOTICE, "Node %d !Telnet location with control characters ignored: %s"
+							        , sbbs->cfg.node_num, esc);
+						else
+							SAFECOPY(sbbs->telnet_location, location);
 					} else if (option == TELNET_TERM_LOCATION_NUMBER && sbbs->telnet_cmd[3] == 0) {
 						uchar num[TELNET_TERM_LOCATION_NUMBER_LEN];
 						if (telnet_sub_data(sbbs->telnet_cmd + 3, sbbs->telnet_cmd + sbbs->telnet_cmdlen - 2

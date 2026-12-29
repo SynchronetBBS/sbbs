@@ -538,6 +538,10 @@
 - Fix: an over-long SSH terminal type could overwrite a node's
   inactivity timeout, letting a client tie up nodes indefinitely
   (CVE-2026-133646, affects v3.20b through v3.21e)
+- Fix: a caller could choose their own security level, by sending a TAB in an
+  RLogin password or Telnet location at new user sign-up, or in a SEXPOTS
+  caller ID at logon. Control characters are no longer stored in user records
+  (#1615, affects v3.20b through v3.21e)
 - Fix: an emulated baud rate set by a message (or other output) is
   now restored when the display ends or is aborted
 - Fix: aborting a pause prompt with the spinning cursor enabled left
