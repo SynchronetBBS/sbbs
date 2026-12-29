@@ -5,6 +5,9 @@ Revision History (change log)
 =============================
 Version  Date         Description
 -------  ----         -----------
+1.98e    2026-12-18   Fix for issue #1605: An email's attached file is deleted
+                      when the sender or a sysop downloads it (fix authored by
+                      Claude)
 1.98d    2026-12-25   Private replies now honor a message's network Reply-To
                       address when this system can send mail to it; otherwise,
                       the reply goes to the sender as before. This requires a

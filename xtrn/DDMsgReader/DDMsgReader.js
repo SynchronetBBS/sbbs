@@ -137,8 +137,8 @@ require("rip_scrollbar.js", "RIPScrollbar");
 
 
 // Reader version information
-var READER_VERSION = "1.98d";
-var READER_DATE = "2026-12-25";
+var READER_VERSION = "1.98e";
+var READER_DATE = "2026-12-28";
 
 // RIP scrollbar instance for the enhanced reader, or null when CP437 is in use.
 var gEnhReaderRIPScrollbar = null;
@@ -26100,7 +26100,9 @@ function allowUserToDownloadMessage_NewInterface(pMsgHdr, pMsgbaseCode)
 		}
 		// Allow the user to download the attachments
 		console.creturn();
-		bbs.download_msg_attachments(msgHdrForDownloading);
+		// A file attached to an email is deleted once its recipient has downloaded it
+		var deleteAfterDownload = (pMsgbaseCode.toLowerCase() == "mail" && msgHdrForDownloading.to_ext == user.number);
+		bbs.download_msg_attachments(msgHdrForDownloading, deleteAfterDownload);
 		msgBase.close();
 	}
 }
