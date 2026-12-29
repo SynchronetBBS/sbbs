@@ -108,7 +108,7 @@ char sbbs_t::putmsg(const char *buf, int mode, int org_cols, JSObject* obj, putm
 		}
 		req->opened = box_start(buf, req->style, req->padding, "", "", mode, &req->labels, req->full);
 		if (!req->opened)
-			box_unboxed(req->labels, mode);
+			box_unboxed(req->labels, req->style, mode);
 		layout.align = (putmsg_layout::alignment)req->text_align;
 	}
 	char ret = putmsgfrag(buf, mode, org_cols, obj);
@@ -636,17 +636,47 @@ uint sbbs_t::box_label_fit(putmsg_box_label* label, int mode, char line, uint co
 	return label->width > 0 ? label->width + others : 0;
 }
 
-// Without a box: its head as a line before the text, its foot to be one after it
-void sbbs_t::box_unboxed(const putmsg_box_labels& labels, int mode)
+// Without a box: its head in a bar before the text, its foot to be in one after it
+void sbbs_t::box_unboxed(const putmsg_box_labels& labels, int style, int mode)
 {
-	mode &= ~P_WORDWRAP;
-	if (!labels.head.text.empty()) {
-		int head_mode = mode;
-		putmsgfrag(labels.head.text.c_str(), head_mode);
-		term->newline();
-	}
+	mode &= ~(P_WORDWRAP | P_CENTER | P_INDENT);
+	const box_style& bs = box_styles[style < 0 ? 0 : style];
+	bool             none = strcmp(bs.name, "NONE") == 0;
+	uint             cols = term->print_cols(mode);
+	uint             area;
+	layout_width(cols, &box.left, &area);
+	box.width = MIN(area, cols - 1 > box.left ? cols - 1 - box.left : 0);
+	box.style = 0;  // not a pattern style: each bar is of the one character
+	box.attr = curatr;
+	box_label_bar(labels.head, (bs.top == ' ' && !none) ? '\xC4' : bs.top, mode);
 	box.foot = labels.foot;
 	box.foot_mode = mode;
+	box.bar = (bs.bottom == ' ' && !none) ? '\xC4' : bs.bottom;
+}
+
+// Without a box: its head or foot in a bar of 'line' characters, as wide as there's room
+// for, to separate it from the text. One too long for that is just a line of text.
+void sbbs_t::box_label_bar(putmsg_box_label label, char line, int mode)
+{
+	if (label.text.empty() || (!(mode & P_NOABORT) && msgabort()))
+		return;
+	uint             atr = curatr;
+	putmsg_layout    org_layout = layout;
+	std::string      text = label.text;
+	putmsg_box_label whole = label;
+	if (term->column != 0)
+		term->newline();
+	box_label_fit(&whole, mode, line, /* corners: */ 0, /* max_box: */ TERM_COLS_MAX * 2);
+	box_label_fit(&label, mode, line, /* corners: */ 0, box.width);
+	if (label.width > 0 && label.width == whole.width) {    // not cut to fit
+		layout = {};
+		term->cursor_right(box.left);
+		box_rule(this, "", line, '\0', nullptr, "", box.width, box.attr, label, mode);
+		layout = org_layout;
+	} else
+		putmsgfrag(text.c_str(), mode);
+	attr(atr);
+	term->newline();
 }
 
 // Ctrl-A codes that start a new line: CR, CLS, home, and the conditional new-line
@@ -1252,12 +1282,9 @@ void sbbs_t::box_close_shown(void)
 {
 	if (!box.active) {
 		if (!box.foot.text.empty()) {   // there was no room for the box
-			std::string foot = box.foot.text;
+			putmsg_box_label foot = box.foot;
 			box.foot.text.clear();
-			if (term->column != 0)
-				term->newline();
-			putmsgfrag(foot.c_str(), box.foot_mode);
-			term->newline();
+			box_label_bar(foot, box.bar, box.foot_mode);
 		}
 		return;
 	}
@@ -1878,7 +1905,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 						const char* boxed = took_foot ? rest.c_str() : str + l;
 						if (!(console & CON_ECHO_OFF) && !off
 						    && !box_start(boxed, style, padding, chars, inside, mode, &labels, full))
-							box_unboxed(labels, mode);
+							box_unboxed(labels, style, mode);
 						if (took_foot || (mode & P_WORDWRAP))   // the text after the code wraps to the new width
 							return putmsgfrag(boxed, mode, org_cols, obj);
 						continue;

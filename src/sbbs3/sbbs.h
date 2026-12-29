@@ -596,8 +596,9 @@ public:
 		uint          row = 0;          // the box's current row, its top border being 0
 		uint          lines = 0;        // the rows of text, measured when the box opened
 		putmsg_layout outer;            // the layout outside the box
-		putmsg_box_label foot{putmsg_layout::RIGHT}; // for its bottom line, or the line after the text if there's no box
+		putmsg_box_label foot{putmsg_layout::RIGHT}; // for its bottom line, or the bar after the text if there's no box
 		int           foot_mode = 0;    // the mode to display it in
+		char          bar = '\xC4';     // the bar it's displayed in, if there's no box
 	} box;
 	// A box for putmsg() to open around its text (putmsg_boxed())
 	struct putmsg_box_request {
@@ -745,7 +746,8 @@ public:
 	                  , putmsg_box_labels* labels, bool full);
 	uint	box_label_fit(putmsg_box_label* label, int mode, char line, uint corners, uint max_box);
 	bool	box_take_foot(const char* text, putmsg_box_label* foot, std::string* rest);
-	void	box_unboxed(const putmsg_box_labels& labels, int mode);
+	void	box_unboxed(const putmsg_box_labels& labels, int style, int mode);
+	void	box_label_bar(putmsg_box_label label, char line, int mode);
 	void	box_border_char(char);
 	void	box_close_shown(void);
 	void	box_line_start(void);
