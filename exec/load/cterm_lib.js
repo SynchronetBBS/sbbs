@@ -32,7 +32,8 @@ var cterm_device_attributes = {
 	pixelops_supported:'4',
 	font_selectable:'5',
 	extended_palette:'6',
-	mouse_available:'7'
+	mouse_available:'7',
+	controller_reports:'9'
 };
 
 if(console.cterm_version === undefined || console.cterm_version < 0) {
@@ -384,6 +385,13 @@ function supports_sixel()
 	if(console.cterm_version == undefined || console.cterm_version < cterm_version_supports_sixel)
 		return false;
 	return query_ctda(cterm_device_attributes.pixelops_supported);
+}
+
+function supports_controllers()
+{
+	var attrs = query_ctda();
+	return !!attrs && attrs[0] === cterm_device_attributes.valid
+		&& attrs.indexOf(cterm_device_attributes.controller_reports) >= 0;
 }
 
 function supports_jpegxl()

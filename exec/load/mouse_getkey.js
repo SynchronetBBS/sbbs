@@ -1,4 +1,6 @@
-function mouse_getkey(mode, timeout, enabled)
+// With controller_reports enabled, also return SyncTERM CSI = ... J packets
+// in .controller, so their leading ESC never closes a menu.
+function mouse_getkey(mode, timeout, enabled, controller_reports)
 {
 	var key;
 	var ansi = '';
@@ -79,6 +81,24 @@ function mouse_getkey(mode, timeout, enabled)
 		else if (ansi.length === 3) {
 			if (key === 'M') {
 				key = undefined;
+			}
+			else if (controller_reports && key === '=') {
+				// The native ANSI parser puts the complete sequence back.
+				// Bound storage to six uint32 fields and their separators.
+				var params = '';
+				while ((key = console.inkey(K_CTRLKEYS, 100))) {
+					if (key === 'J' && params.length <= 65)
+						return {key:'', mouse:null, controller:params};
+					if (key >= '@' && key <= '~')
+						break;
+					if (key === '\x1b') {
+						console.ungetkeys(key, true);
+						break;
+					}
+					if (params.length <= 65)
+						params += key;
+				}
+				return {key:'', mouse:null};
 			}
 			else if (key === '<') {
 				key = undefined;

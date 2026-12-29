@@ -28,6 +28,7 @@ bbs.command_str='';	// Clear STR (Contains the EXEC for default.js)
 require("text.js", "MsgSubj");
 require("str_cmds.js", "str_cmds");
 require("cterm_lib.js", "supports_jpegxl");
+require("lightbar_gamepad.js", "LightbarGamepad");
 require('syncterm_cache.js', 'SyncTERMCache');
 var ansiterm = bbs.mods.ansiterm_lib;
 if(!ansiterm)
@@ -134,7 +135,7 @@ function handle_a_ctrlkey(key)
 		case ctrl('K'):	/* CTRL-K Control Key Menu */
 			pause=true;
 		case ctrl('P'):	/* Ctrl-P Messages */
-			stop_mouse();
+			stop_menu_input();
 			clear_screen();
 			console.handle_ctrlkey(key);
 			if(pause)
@@ -142,7 +143,7 @@ function handle_a_ctrlkey(key)
 			draw_main(true);
 			for(i=0; i<menus_displayed.length; i++)
 				menus_displayed[i].draw();
-			start_mouse();
+			start_menu_input();
 			break;
 	}
 }
@@ -196,7 +197,7 @@ function get_message()
 
 	if(bbs.time_left==0) {
 		/* Call get_time_left() to handle the hangup and such */
-		stop_mouse();
+		stop_menu_input();
 		clear_screen();
 		bbs.get_time_left();
 		bbs.hangup();
@@ -674,11 +675,13 @@ function Userlists()
 }
 Userlists.prototype=ShellLB.prototype;
 
+ShellLB.prototype.gamepad = new LightbarGamepad();
+js.on_exit("ShellLB.prototype.gamepad.stop()");
 var mainbar=new Mainbar;
 
 draw_main(true);
 var next_key='';
-start_mouse();
+start_menu_input();
 while(bbs.online) {
 	var done=0;
 	var key=next_key;
@@ -703,7 +706,7 @@ while(bbs.online) {
 			handle_a_ctrlkey(key);
 			break;
 		case ';':
-			stop_mouse();
+			stop_menu_input();
 			mainbar.current=8;
 			mainbar.draw();
 			console.gotoxy(1,2);
@@ -734,7 +737,7 @@ while(bbs.online) {
 			}
 			else
 				cleararea(1,2,console.screen_columns,1,true);
-			start_mouse();
+			start_menu_input();
 			break;
 		case 'F':
 			show_filemenu();
@@ -818,11 +821,11 @@ while(bbs.online) {
 						console.beep();
 						continue;
 					}
-					stop_mouse();
+					stop_menu_input();
 					clear_screen();
 
 					bbs.exec_xtrn(x_prog_obj.number);
-					start_mouse();
+					start_menu_input();
 					draw_main(true);
 					xtrnsec.draw();
 				}
@@ -949,7 +952,7 @@ while(bbs.online) {
 			break;
 		case 'G':       // Goodbye
 			if(!extra_select) {
-				stop_mouse();
+				stop_menu_input();
 				console.clear(LIGHTGRAY);
 				bbs.logoff(/* prompt? */false);
 				draw_main(true);
@@ -974,14 +977,16 @@ function mouse_enable(enable)
 	}
 }
 
-function start_mouse()
+function start_menu_input()
 {
+	ShellLB.prototype.gamepad.start();
 	mouse_enable(true);
 }
 
-function stop_mouse()
+function stop_menu_input()
 {
 	mouse_enable(false);
+	ShellLB.prototype.gamepad.stop();
 }
 
 function clear_screen()
@@ -1022,13 +1027,13 @@ function draw_main(topline)
 function menu_opt(func)
 {
 	var i;
-	stop_mouse();
+	stop_menu_input();
 	clear_screen();
 	func();
 	draw_main(true);
 	for(i=0; i<menus_displayed.length; i++)
 		menus_displayed[i].draw();
-	start_mouse();
+	start_menu_input();
 }
 
 function main_right()
@@ -1578,7 +1583,7 @@ function show_filemenu()
 							handle_a_ctrlkey(ret);
 							break;
 						case 'C':
-							stop_mouse();
+							stop_menu_input();
 							clear_screen();
 							console.putmsg("\r\nchView File(s)\r\n");
 							str=bbs.get_filespec();
@@ -1607,10 +1612,10 @@ function show_filemenu()
 							console.pause();
 							draw_main(true);
 							filemenu.draw();
-							start_mouse();
+							start_menu_input();
 							break;
 						case 'I':
-							stop_mouse();
+							stop_menu_input();
 							clear_screen();
 							console.putmsg("\r\nchView File Information\r\n");
 							str=bbs.get_filespec();
@@ -1639,7 +1644,7 @@ function show_filemenu()
 							console.pause();
 							draw_main(true);
 							filemenu.draw();
-							start_mouse();
+							start_menu_input();
 							break;
 						case 'P':
 							menu_opt(function() {
@@ -1798,10 +1803,10 @@ function show_messagemenu()
 				menus_displayed.pop();
 				return;
 			case 'C':
-				stop_mouse();
-				clear_screen();
 				if(!msg_area.grp_list.length)
 					break;
+				stop_menu_input();
+				clear_screen();
 				msgjump: while(bbs.online) {
 					var orig_grp=bbs.curgrp;
 					var i=0;
@@ -1875,7 +1880,7 @@ function show_messagemenu()
 					break;
 				}
 				draw_main(true);
-				start_mouse();
+				start_menu_input();
 				break;
 			case 'R':
 				menu_opt(function() {

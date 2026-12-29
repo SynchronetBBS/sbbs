@@ -50,6 +50,8 @@ require("mouse_getkey.js", 'mouse_getkey');
  *  hblanks: The number of horizontal blanks between items for horizontal menus.
  *  hotkeys: A string of keys which will immediately return the key value rather
  *         than a retval
+ *  gamepad: Optional LightbarGamepad (lightbar_gamepad.js). Share one across
+ *         related menus. Call start() on entry and stop() before other input.
  *  nodraw: Indicates that the lightbar does not need to be redrawn on next entry.
  *			This is reset to false on every return
  */
@@ -87,6 +89,7 @@ Lightbar.prototype.timeout=0;
 Lightbar.prototype.mouse_miss_key=undefined;
 Lightbar.prototype.mouse_miss_str=undefined;
 Lightbar.prototype.mouse_enabled=false;
+Lightbar.prototype.gamepad=undefined;
 
 Lightbar.prototype.add = function(txt, retval, width, lpadding, rpadding, disabled, nodraw)
 {
@@ -205,8 +208,11 @@ Lightbar.prototype.getval = function(current,key)
 		last_cur=this.current;
 		/* Get input */
 		if(key==undefined || key=='' || key==null) {
-			mk = mouse_getkey(K_NOSPIN, this.timeout > 1 ? this.timeout : undefined, this.mouse_enabled);
-			if (mk.mouse !== null) {
+			mk = mouse_getkey(K_NOSPIN, this.timeout > 1 ? this.timeout : undefined,
+				this.mouse_enabled, this.gamepad && this.gamepad.enabled);
+			if (mk.controller !== undefined)
+				key = this.gamepad.key(mk.controller, this);
+			else if (mk.mouse !== null) {
 				// Mouse
 				if (mk.mouse.press && mk.mouse.mods === 0 && mk.mouse.button == 0 && mk.mouse.motion == 0) {
 					key = 'Mouse';
