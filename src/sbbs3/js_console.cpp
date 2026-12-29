@@ -2225,16 +2225,48 @@ js_writeln(JSContext *cx, uintN argc, jsval *arglist)
 	return JS_TRUE;
 }
 
+// Sets 'value' from the string (or number, etc.) property 'name' of 'obj', if it has one
+static bool
+js_get_string_option(JSContext *cx, JSObject* obj, const char* name, std::string* value)
+{
+	jsval val = JSVAL_VOID;
+	if (!JS_GetProperty(cx, obj, name, &val))
+		return false;
+	if (JSVAL_IS_VOID(val) || JSVAL_IS_NULL(val))
+		return true;
+	JSString* str = JS_ValueToString(cx, val);
+	char*     cp = NULL;
+	if (str != NULL)
+		JSSTRING_TO_MSTRING(cx, str, cp, NULL);
+	if (cp == NULL)
+		return false;
+	*value = cp;
+	free(cp);
+	return true;
+}
+
+static bool
+js_get_int_option(JSContext *cx, JSObject* obj, const char* name, int32* value)
+{
+	jsval val = JSVAL_VOID;
+	if (!JS_GetProperty(cx, obj, name, &val))
+		return false;
+	return JSVAL_IS_VOID(val) || JSVAL_IS_NULL(val) || JS_ValueToInt32(cx, val, value);
+}
+
 static JSBool
 js_putmsg_boxed(JSContext *cx, uintN argc, jsval *arglist)
 {
-	jsval *    argv = JS_ARGV(cx, arglist);
-	int32      padding = 1;
-	int32      mode = 0;
-	sbbs_t*    sbbs;
-	char*      text = NULL;
-	char*      style = NULL;
-	jsrefcount rc;
+	jsval *     argv = JS_ARGV(cx, arglist);
+	int32       padding = 1;
+	int32       mode = 0;
+	sbbs_t*     sbbs;
+	char*       text = NULL;
+	std::string style;
+	std::string alignment[3];   // the box's, its text's and its title's
+	std::string title_ends;
+	sbbs_t::putmsg_box_title title;
+	jsrefcount  rc;
 
 	if ((sbbs = (sbbs_t*)js_GetClassPrivate(cx, JS_THIS_OBJECT(cx, arglist), &js_console_class)) == NULL)
 		return JS_FALSE;
@@ -2246,63 +2278,78 @@ js_putmsg_boxed(JSContext *cx, uintN argc, jsval *arglist)
 	JSString* str = JS_ValueToString(cx, argv[0]);
 	if (str == NULL)
 		return JS_FALSE;
+	argv[0] = STRING_TO_JSVAL(str); // rooted
 
 	uintN argn = 1;
-	if (argc > argn && JSVAL_IS_STRING(argv[argn])) {
-		JSVALUE_TO_MSTRING(cx, argv[argn], style, NULL);
-		if (style == NULL)
+	if (argc > argn && JSVAL_IS_OBJECT(argv[argn]) && !JSVAL_IS_NULL(argv[argn])) {
+		JSObject* opts = JSVAL_TO_OBJECT(argv[argn]);
+		if (!js_get_string_option(cx, opts, "style", &style)
+		    || !js_get_int_option(cx, opts, "padding", &padding)
+		    || !js_get_int_option(cx, opts, "mode", &mode)
+		    || !js_get_string_option(cx, opts, "align", &alignment[0])
+		    || !js_get_string_option(cx, opts, "text_align", &alignment[1])
+		    || !js_get_string_option(cx, opts, "title", &title.text)
+		    || !js_get_string_option(cx, opts, "title_align", &alignment[2])
+		    || !js_get_string_option(cx, opts, "title_ends", &title_ends))
 			return JS_FALSE;
-		argn++;
-		if (*style != '\0' && sbbs_t::box_style_index(style) == -1) {
-			JS_ReportError(cx, "Unknown box style: %s", style);
-			free(style);
-			return JS_FALSE;
+	} else {
+		char* cp = NULL;
+		if (argc > argn && JSVAL_IS_STRING(argv[argn])) {
+			JSVALUE_TO_MSTRING(cx, argv[argn], cp, NULL);
+			if (cp == NULL)
+				return JS_FALSE;
+			style = cp;
+			free(cp);
+			argn++;
+		}
+		if (argc > argn && JSVAL_IS_NUMBER(argv[argn])) {
+			if (!JS_ValueToInt32(cx, argv[argn], &padding))
+				return JS_FALSE;
+			argn++;
+		}
+		if (argc > argn && JSVAL_IS_NUMBER(argv[argn])) {
+			if (!JS_ValueToInt32(cx, argv[argn], &mode))
+				return JS_FALSE;
+			argn++;
+		}
+		for (int n = 0; n < 2 && argc > argn && JSVAL_IS_STRING(argv[argn]); ++n, ++argn) {
+			cp = NULL;
+			JSVALUE_TO_MSTRING(cx, argv[argn], cp, NULL);
+			if (cp == NULL)
+				return JS_FALSE;
+			alignment[n] = cp;
+			free(cp);
 		}
 	}
-	if (argc > argn && JSVAL_IS_NUMBER(argv[argn])) {
-		if (!JS_ValueToInt32(cx, argv[argn], &padding)) {
-			free(style);
-			return JS_FALSE;
-		}
-		argn++;
+
+	if (!style.empty() && sbbs_t::box_style_index(style.c_str()) == -1) {
+		JS_ReportError(cx, "Unknown box style: %s", style.c_str());
+		return JS_FALSE;
 	}
-	if (argc > argn && JSVAL_IS_NUMBER(argv[argn])) {
-		if (!JS_ValueToInt32(cx, argv[argn], &mode)) {
-			free(style);
+	static const char* const aligned[] = { "box", "text", "title" };
+	for (int n = 0; n < 3; ++n) {
+		if (alignment[n].empty())
+			continue;
+		int align = sbbs_t::box_alignment(alignment[n].c_str());
+		if (align < 0 || (n != 1 && align == sbbs_t::putmsg_layout::JUSTIFY)) {
+			JS_ReportError(cx, "Unknown %s alignment: %s", aligned[n], alignment[n].c_str());
 			return JS_FALSE;
 		}
-		argn++;
+		if (n == 2)
+			title.align = align;
 	}
-	// The box's alignment (JUSTIFY isn't one), then its text's
-	char* alignment[2] = {};
-	for (int n = 0; n < 2 && argc > argn && JSVAL_IS_STRING(argv[argn]); ++n, ++argn) {
-		JSVALUE_TO_MSTRING(cx, argv[argn], alignment[n], NULL);
-		int align = -1;
-		if (alignment[n] != NULL && *alignment[n] != '\0')
-			align = sbbs_t::box_alignment(alignment[n]);
-		if (alignment[n] == NULL || align == -2 || (n == 0 && align == sbbs_t::putmsg_layout::JUSTIFY)) {
-			if (alignment[n] != NULL)
-				JS_ReportError(cx, "Unknown %s alignment: %s", n == 0 ? "box" : "text", alignment[n]);
-			free(style);
-			free(alignment[0]);
-			free(alignment[1]);
-			return JS_FALSE;
-		}
+	if (!title_ends.empty() && !sbbs_t::box_title_ends(title_ends.c_str(), title.ends)) {
+		JS_ReportError(cx, "Box title ends must be two characters: %s", title_ends.c_str());
+		return JS_FALSE;
 	}
 
 	JSSTRING_TO_MSTRING(cx, str, text, NULL);
-	if (text == NULL) {
-		free(style);
-		free(alignment[0]);
-		free(alignment[1]);
+	if (text == NULL)
 		return JS_FALSE;
-	}
 	rc = JS_SUSPENDREQUEST(cx);
-	bool boxed = sbbs->putmsg_boxed(text, style, padding < 0 ? 0 : (uint)padding, mode, alignment[0], alignment[1]);
+	bool boxed = sbbs->putmsg_boxed(text, style.c_str(), padding < 0 ? 0 : (uint)padding, mode
+	                                , alignment[0].c_str(), alignment[1].c_str(), &title);
 	free(text);
-	free(style);
-	free(alignment[0]);
-	free(alignment[1]);
 	JS_RESUMEREQUEST(cx, rc);
 	JS_SET_RVAL(cx, arglist, BOOLEAN_TO_JSVAL(boxed));
 	return JS_TRUE;
@@ -3740,7 +3787,10 @@ static jsSyncMethodSpec js_console_functions[] = {
 		        "Returns `false` if there was no room for the box (the text is then displayed without one)."
 		        "\\\nOptional arguments are matched by type, in the order shown: any may be left out if the "
 		        "argument given in its place has a different type, but don't "
-		        "pass `undefined` or `null` for one: the arguments after it would be ignored.")
+		        "pass `undefined` or `null` for one: the arguments after it would be ignored."
+		        "\\\nThey may instead be the properties of one *object* argument: `style`, `padding`, `mode`, `align`, "
+		        "`text_align`, `title` (displayed in the top border), `title_align` (`\"LEFT\"`, `\"CENTER\"` or "
+		        "`\"RIGHT\"`) and `title_ends` (the two characters drawn around the title).")
 	 , 322
 	},
 	{"center",          js_center,          1, JSTYPE_VOID,     JSDOCSTR("string text [,number width]")

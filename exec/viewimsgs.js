@@ -50,13 +50,17 @@ while (bbs.online && !console.aborted) {
 		break;
 	var oldest = oldest_num();
 	var timestamp = system.timestr(file_date(msg));
-	print("\1n\1cInstant messages displayed \1h" + timestamp
-		+ " \1n\1c(" + (num + 2) + "/" + (oldest + 2) + ")");
+	var heading = "\1n\1cInstant messages displayed \1h" + timestamp
+		+ " \1n\1c(" + (num + 2) + "/" + (oldest + 2) + ")";
 	var text = box_lib ? read_msg(msg) : null;
 	if (text)
-		box_lib.show_boxed(text);
-	else
+		box_lib.show_boxed(text, console.screen_columns < 80	// the title is cut to fit
+			? heading.replace("Instant messages displayed ", "") : heading
+			, box_lib.get_options("showimsgs"));
+	else {
+		print(heading);
 		console.printfile(msg, P_NOATCODES | P_AUTO_UTF8 | P_WORDWRAP | P_OPENCLOSE);
+	}
 	++displayed;
 	var has_older = num < oldest;
 	var has_newer = num >= 0;

@@ -1422,10 +1422,11 @@
   `MsgHdrBodySeparator` and `FileHdrDescSeparator` text strings
 - New **Show Telegrams** loadable module (none by default): replaces the
   display of a user's waiting telegrams and notices. The stock
-  `showimsgs.js` shows them in a box (options in `modopts.ini`
-  `[showimsgs]`); access requirements (e.g. `SHELL DEFAULT`) can limit it
-  to certain command shells. `viewimsgs.js` can show past messages in the
-  same box (`box = true` in `[viewimsgs]`)
+  `showimsgs.js` shows them in a box, with the date and time in its top
+  border (options in `modopts.ini` `[showimsgs]`); access requirements
+  (e.g. `SHELL DEFAULT`) can limit it to certain command shells.
+  `viewimsgs.js` can show past messages in the same box (`box = true` in
+  `[viewimsgs]`)
 - **Text Directory** moved from each node's configuration to System →
   Advanced Options
 - New **Log Files** sub-menu (System → Log Files), holding the logs
@@ -1685,6 +1686,10 @@
   `RANDOM`, and `ALTERNATE` or `SCATTER` with your own characters; the
   border takes the color set before the code, the inside the color given as
   *inside* or set right after the code (issue #1507)
+- New `@BOX:TITLE[:align[:ends]]@title` on the line after a `@BOX@` code:
+  displays the title in the box's top border, at the `LEFT`, `CENTER` or
+  `RIGHT`, between the two *ends* characters (e.g. `\xD9\xC0`; by default,
+  ones that suit the style)
 - `@CLEAR@` also drops the line break that follows codes which display
   nothing after it on the same line (e.g. `@BARATTR@`, Ctrl-A codes)
 - New `mnebar` color in `ctrl/attr.ini`: a selected mnemonic command word
@@ -2360,7 +2365,9 @@
 - New `console.putmsg_boxed(text [,style] [,padding] [,mode] [,alignment]
   [,text_alignment])`: display text in a box, as the `@BOX@` display-file
   code draws it; the box placed `LEFT`, `CENTER` or `RIGHT`, its text
-  aligned `LEFT`, `CENTER`, `RIGHT` or `JUSTIFY`
+  aligned `LEFT`, `CENTER`, `RIGHT` or `JUSTIFY`. Or pass the options as an
+  object: `{style, padding, mode, align, text_align, title, title_align,
+  title_ends}`, the title being displayed in the top border
 - New `console.cmd_keys` property: a script declares its menu's command
   keys so `console.quit_key` (and `@QUITCHAR@`) avoid them
 - `console.print()` now supports the `P_WORDWRAP` mode flag (start a word

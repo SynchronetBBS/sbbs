@@ -1,15 +1,21 @@
 // Displays a batch of instant messages (telegrams and notices) in a box
 // Used by showimsgs.js and viewimsgs.js
 //
-// Options (modopts.ini [showimsgs]): style, padding, attr
+// Options (modopts.ini [showimsgs]):
+// style, padding, attr and, when there's a title, title_align, title_ends
 
 "use strict";
 
 require("sbbsdefs.js", 'P_NOATCODES');
 
-function show_boxed(msg)
+function get_options(section)
 {
-	var options = load({}, "modopts.js", "showimsgs") || {};
+	return load({}, "modopts.js", section) || {};
+}
+
+// 'title' (if not blank) is displayed in the top border
+function show_boxed(msg, title, options)
+{
 	var mode = P_NOATCODES | P_WORDWRAP;
 	if (str_is_utf8(msg))
 		mode |= P_UTF8;
@@ -17,8 +23,15 @@ function show_boxed(msg)
 	var org_attr = console.attributes;
 	console.attributes = 'N' + (options.attr || '');
 	try {
-		console.putmsg_boxed(msg, String(options.style || "SINGLE").toUpperCase()
-			, options.padding === undefined ? 1 : Number(options.padding), mode, "LEFT");
+		console.putmsg_boxed(msg, {
+			style: String(options.style || "SINGLE").toUpperCase(),
+			padding: options.padding,
+			mode: mode,
+			align: "LEFT",
+			title: title,
+			title_align: String(options.title_align || "LEFT").toUpperCase(),
+			title_ends: options.title_ends
+		});
 	} catch (e) {
 		log(LOG_ERR, "showimsgs_lib.js: " + e);
 		console.putmsg(msg, mode);

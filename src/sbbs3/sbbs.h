@@ -582,8 +582,15 @@ public:
 		uint          lines = 0;        // the rows of text, measured when the box opened
 		putmsg_layout outer;            // the layout outside the box
 	} box;
+	// The title in a box's top line, set by @BOX:TITLE[:align[:ends]]@ or putmsg_boxed()
+	struct putmsg_box_title {
+		std::string text;
+		int         align = putmsg_layout::LEFT;    // LEFT, CENTER or RIGHT
+		char        ends[3] = "";                   // the characters around it ("": those that suit the style)
+	};
 	// A box for putmsg() to open around its text (putmsg_boxed())
 	struct putmsg_box_request {
+		putmsg_box_title title;
 		int  style;
 		uint padding;
 		int  align;     // the box's place: a putmsg_layout::alignment (LEFT, CENTER or RIGHT)
@@ -711,7 +718,9 @@ public:
 	/* putmsg.cpp */
 	char	putmsg(const char *str, int mode, int org_cols = 0, JSObject* obj = NULL);
 	bool	putmsg_boxed(const char* text, const char* style = NULL, uint padding = 1, int mode = P_NONE
-	                     , const char* alignment = NULL, const char* text_alignment = NULL);
+	                     , const char* alignment = NULL, const char* text_alignment = NULL
+	                     , const putmsg_box_title* title = NULL);
+	static bool box_title_ends(const char* str, char ends[3]);
 	static int box_style_index(const char* name, size_t len = SIZE_MAX);
 	static int box_alignment(const char* word);
 	char	putmsgfrag(const char* str, int& mode, unsigned org_cols = 0, JSObject* obj = NULL);
@@ -719,8 +728,10 @@ public:
 	uint	layout_width(uint cols, uint* left = nullptr, uint* area = nullptr);
 	char*	wrap_text(char* str, int mode, unsigned org_cols);
 	void	apply_layout_codes(const char* str, putmsg_layout* layout);
-	bool	box_open(const char* text, int style, uint padding, int mode);
-	bool	box_start(const char* text, int style, uint padding, const char* chars, const char* inside, int mode);
+	bool	box_open(const char* text, int style, uint padding, int mode, const putmsg_box_title* title);
+	bool	box_start(const char* text, int style, uint padding, const char* chars, const char* inside, int mode
+	                  , const putmsg_box_title* title = NULL);
+	std::string box_title_fit(const char* title, int mode, uint max_width, uint* width);
 	void	box_border_char(char);
 	void	box_close_shown(void);
 	void	box_line_start(void);
