@@ -58,7 +58,7 @@ function confirm(text, yes)
 function term_supports(x)
 {
 	if (user.number == js.global.user.number)
-		return console.term_supports(x || 0);
+		return x ? console.term_supports(x) : console.term_supports();
 	return x ? (user.settings & x) : user.settings;
 }
 
