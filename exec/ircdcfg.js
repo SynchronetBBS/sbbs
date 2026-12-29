@@ -277,6 +277,29 @@ function TLS_Menu() {
     if (path !== undefined) TLS_Config.ca_file = path;
 }
 
+function Syslog_Menu() {
+    Help_Window([
+        "Forward ircd log messages to a syslog server over UDP.",
+        "Blank Host disables this entirely.",
+        "Only used as a fallback - sbbs.ini's [Global] SyslogHost, if set,",
+        "takes priority over this and is shared with the rest of the BBS."
+    ]);
+    Settings_Menu("Syslog", Syslog_Config, [
+        {key:"host", label:"Syslog host", help:[
+            "Hostname or IP of the syslog server. Blank disables forwarding."
+        ]},
+        {key:"port", label:"Syslog port", min:1, max:65535},
+        {key:"facility", label:"Facility", choices:[
+            "User", "Daemon", "Local0", "Local1", "Local2", "Local3",
+            "Local4", "Local5", "Local6", "Local7"
+        ]},
+        {key:"format", label:"Format", choices:["RFC3164", "RFC5424"], help:[
+            "RFC3164 (BSD) is the traditional format most syslog servers expect.",
+            "RFC5424 (IETF) is the newer, structured format."
+        ]}
+    ]);
+}
+
 function Network_Menu() {
     var settings = {skew:Clock_MaxSkew, enforce:CapabEnforce};
     Settings_Menu("Network Policies", settings, [
@@ -1331,6 +1354,7 @@ try {
         ["Nickname Restrictions", Restrict_Menu],
         ["RBL", RBL_Menu],
         ["TLS Settings", TLS_Menu],
+        ["Syslog", Syslog_Menu],
         ["Network Policies", Network_Menu],
         ["WebIRC Gateways", WebIRC_Menu],
         ["Local BBS Services", BBS_Services_Menu],

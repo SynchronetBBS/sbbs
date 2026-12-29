@@ -52,6 +52,11 @@ var NLINE_CHECK_WITH_QWKMASTER        =(1<<2);        // k
 
 var TLS_Config = {ca_file:""};
 var TLS_Ports = {};
+/* Not consumed by the live ircd - only persisted here so ircdcfg.js can
+   present/save it. The actual UDP syslog sender in ircd.js reads ircd.ini's
+   [Syslog] section (or sbbs.ini's [Global]) directly at startup, before this
+   config engine runs, so it works even if ircd.ini is otherwise unparsable. */
+var Syslog_Config = {host:"", port:514, facility:"User", format:"RFC3164"};
 var Clock_MaxSkew = 30;
 var NetworkName = "Synchronet";
 function IRC_files_defaults() {
@@ -266,7 +271,7 @@ function parse_oline_flags(flags) {
 var IRC_Config_Loaded = false;
 var ServerName, NetworkName, ServerDesc, Default_Port, Admin1,
 	Admin2, Admin3, Die_Password, Restart_Password, CapabEnforce,
-	TLS_Config, TLS_Ports, Clock_MaxSkew, EmbeddedServices_Config, CLines,
+	TLS_Config, TLS_Ports, Syslog_Config, Clock_MaxSkew, EmbeddedServices_Config, CLines,
 	HLines, ILines, KLines, NLines, OLines,
 	PLines, QLines, ULines, YLines, ZLines,
 	WLines, RBL, Config_Filename, Time_Config_Read;
@@ -275,7 +280,7 @@ function IRC_config_capture() {
 		ServerName:ServerName, NetworkName:NetworkName, ServerDesc:ServerDesc, Default_Port:Default_Port,
 		Admin1:Admin1, Admin2:Admin2, Admin3:Admin3, Die_Password:Die_Password,
 		Restart_Password:Restart_Password, CapabEnforce:CapabEnforce, TLS_Config:TLS_Config, TLS_Ports:TLS_Ports,
-		Clock_MaxSkew:Clock_MaxSkew, EmbeddedServices_Config:EmbeddedServices_Config, CLines:CLines, HLines:HLines,
+		Syslog_Config:Syslog_Config, Clock_MaxSkew:Clock_MaxSkew, EmbeddedServices_Config:EmbeddedServices_Config, CLines:CLines, HLines:HLines,
 		ILines:ILines, KLines:KLines, NLines:NLines, OLines:OLines,
 		PLines:PLines, QLines:QLines, ULines:ULines, YLines:YLines,
 		ZLines:ZLines, WLines:WLines, RBL:RBL, Config_Filename:Config_Filename,
@@ -295,6 +300,7 @@ function IRC_config_install(state) {
 	CapabEnforce = state.CapabEnforce;
 	TLS_Config = state.TLS_Config;
 	TLS_Ports = state.TLS_Ports;
+	Syslog_Config = state.Syslog_Config;
 	Clock_MaxSkew = state.Clock_MaxSkew;
 	EmbeddedServices_Config = state.EmbeddedServices_Config;
 	CLines = state.CLines;
@@ -317,6 +323,7 @@ function IRC_config_install(state) {
 function Clear_Config_Globals(staging) {
 	if (!staging && typeof IRC_tls_clear_cache == "function") IRC_tls_clear_cache();
 	TLS_Config = {ca_file:""}; TLS_Ports = {};
+	Syslog_Config = {host:"", port:514, facility:"User", format:"RFC3164"};
 	Clock_MaxSkew = 30;
 	EmbeddedServices_Config = {enabled:false, nickserv:false, memoserv:false, fileserv:false, files:IRC_files_defaults(), bbs_require_tls:false, require_tls:false, host:"services.synchro.net", database:"", nick_expire_days:0, channel_expire_days:0, max_nicks:10};
 	Admin1 = "";
@@ -601,6 +608,29 @@ function Write_Config_File(fn) {
 	if (TLS_Config.ca_file) f.writeln("CAFile=" + TLS_Config.ca_file);
 	f.writeln("");
 
+	/* [Syslog] - only used as a fallback when sbbs.ini's [Global] SyslogHost
+	   is blank; see the comment at the top of ircd.js. Written out commented
+	   and inert until a host is actually configured, so a fresh .ini (or one
+	   converted from a legacy .conf, which never had this concept) documents
+	   the option without silently enabling anything. */
+	if (Syslog_Config.host) {
+		f.writeln("[Syslog]");
+		f.writeln("Host=" + Syslog_Config.host);
+		f.writeln("Port=" + Syslog_Config.port);
+		f.writeln("Facility=" + Syslog_Config.facility);
+		f.writeln("Format=" + Syslog_Config.format);
+	} else {
+		f.writeln("; Forward log messages to a syslog server over UDP (blank/missing Host disables):");
+		f.writeln("; Facility: User, Daemon, or Local0 - Local7");
+		f.writeln("; Format: RFC3164 (BSD) or RFC5424 (IETF)");
+		f.writeln(";[Syslog]");
+		f.writeln(";Host=");
+		f.writeln(";Port=514");
+		f.writeln(";Facility=User");
+		f.writeln(";Format=RFC3164");
+	}
+	f.writeln("");
+
 	/* [Port] */
 	f.writeln(format("[Port:%lu]", Default_Port));
 	f.writeln("Default=true");
@@ -882,6 +912,7 @@ function ini_sections() {
 	this.capab = ini_Capab;
 	this.clock = ini_Clock;
 	this.tls = ini_TLS;
+	this.syslog = ini_Syslog;
 	this.bbsservices = ini_BBSServices;
 	this.fileserv = ini_FileServ;
 	this.embeddedservices = ini_EmbeddedServices;
@@ -890,6 +921,37 @@ function ini_sections() {
 function ini_TLS(arg, ini) {
 	ini = ini_keys(ini);
 	if (ini.cafile !== undefined) TLS_Config.ca_file = String(ini.cafile);
+}
+
+/* Keep in sync with the FACILITIES map in ircd.js's own syslog sender -
+   that early bootstrap code can't load this file (it runs before the rest
+   of the config engine does), so it carries its own copy of this list. */
+var SYSLOG_FACILITIES = ["Kern", "User", "Mail", "Daemon", "Auth", "Syslog", "Lpr",
+	"News", "Uucp", "Cron", "AuthPriv", "Ftp",
+	"Local0", "Local1", "Local2", "Local3", "Local4", "Local5", "Local6", "Local7"];
+
+function ini_Syslog(arg, ini) {
+	ini = ini_keys(ini);
+	if (ini.host !== undefined) Syslog_Config.host = String(ini.host);
+	if (ini.port !== undefined) {
+		var port = Number(ini.port);
+		if (isFinite(port) && port > 0 && port <= 65535 && Math.floor(port) == port)
+			Syslog_Config.port = port;
+		else
+			log(LOG_WARNING, "Invalid [Syslog] Port; keeping " + Syslog_Config.port);
+	}
+	if (ini.facility !== undefined) {
+		if (SYSLOG_FACILITIES.indexOf(String(ini.facility)) >= 0)
+			Syslog_Config.facility = String(ini.facility);
+		else
+			log(LOG_WARNING, "Invalid [Syslog] Facility; keeping " + Syslog_Config.facility);
+	}
+	if (ini.format !== undefined) {
+		if (/^RFC(3164|5424)$/i.test(String(ini.format)))
+			Syslog_Config.format = String(ini.format).toUpperCase();
+		else
+			log(LOG_WARNING, "Invalid [Syslog] Format; keeping " + Syslog_Config.format);
+	}
 }
 
 /* Invalid TLS values fail closed rather than silently enabling plaintext. */
