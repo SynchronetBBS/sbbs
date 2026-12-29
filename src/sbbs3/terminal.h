@@ -611,8 +611,11 @@ public:
 			return true;
 
 		switch (ch) {
-			// Zero-width characters we likely shouldn't send
-			case 0:  // NUL
+			case 0:  // NUL (has no CP437 glyph)
+				return charset() == CHARSET_CP437;
+
+			// Printable glyphs in CP437 (e.g. card suits, arrows), otherwise
+			// zero-width characters we likely shouldn't send
 			case 1:  // SOH
 			case 2:  // STX
 			case 3:  // ETX
@@ -637,7 +640,10 @@ public:
 			case 29: // GS
 			case 30: // RS
 			case 31: // US
-				return false;
+				if (charset() != CHARSET_CP437)
+					return false;
+				inc_column();
+				return true;
 
 			// Zero-width characters we want to pass through
 			case 27: // ESC - This one is especially troubling, but we need to pass it for ANSI detection
