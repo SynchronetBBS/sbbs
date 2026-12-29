@@ -2034,6 +2034,10 @@
 - Reading a text file no longer makes the next file the default (what
   Enter reads) unless the section's `data/text/<code>.ini` sets
   `auto_advance = true`
+- Text files can be displayed at a set speed: `bps = <rate>` in the section's
+  `data/text/<code>.ini`, for the section or for one file (terminals that
+  can change their output rate, e.g. SyncTERM). `line_delay = <ms>` pauses
+  after each line instead, when `bps` isn't set or the terminal can't do it
 - The external program section and program lists (`xtrn_sec.js`) get the
   same paging, navigation (plus Left/Right between two columns) and
   `modopts.ini` `[xtrn_sec]` options, plus `highlight_line` to
