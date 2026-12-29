@@ -46,6 +46,12 @@
 #include <openssl/ssl.h>
 #include <openssl/x509v3.h>
 
+#if defined(_WIN32) && (OPENSSL_VERSION_NUMBER < 0x30200000L || defined(OPENSSL_NO_WINSTORE))
+#define XP_TLS_IMPORT_WINDOWS_ROOTS
+#include <wincrypt.h>
+#undef X509_NAME /* wincrypt.h macro conflicts with the OpenSSL type. */
+#endif
+
 /* ------------------------------------------------------------ last-err */
 
 /*
@@ -478,6 +484,56 @@ ensure_ssl_init(void)
 	(void)CRYPTO_THREAD_run_once(&once, initialize_ssl);
 }
 
+/* OpenSSL's default file and directory do not select the Windows ROOT store. */
+static bool
+load_system_roots(SSL_CTX *context)
+{
+#ifdef XP_TLS_IMPORT_WINDOWS_ROOTS
+	/* OpenSSL before 3.2, or built without the Windows store loader. */
+	HCERTSTORE roots = CertOpenSystemStoreW(0, L"ROOT");
+	if (roots == NULL) {
+		set_last_err("Opening Windows ROOT store: error %lu", GetLastError());
+		return false;
+	}
+	X509_STORE *store = SSL_CTX_get_cert_store(context);
+	PCCERT_CONTEXT entry = NULL;
+	while ((entry = CertEnumCertificatesInStore(roots, entry)) != NULL) {
+		const unsigned char *der = entry->pbCertEncoded;
+		X509 *cert = d2i_X509(NULL, &der, entry->cbCertEncoded);
+		if (cert == NULL) {
+			/* An unreadable root must not prevent use of the others. */
+			ERR_clear_error();
+			continue;
+		}
+		int added = X509_STORE_add_cert(store, cert);
+		X509_free(cert);
+		if (added != 1) {
+			format_ssl_err(last_err_buf, sizeof(last_err_buf), "X509_STORE_add_cert");
+			CertFreeCertificateContext(entry);
+			CertCloseStore(roots, 0);
+			return false;
+		}
+	}
+	DWORD error = GetLastError();
+	CertCloseStore(roots, 0);
+	if (error != (DWORD)CRYPT_E_NOT_FOUND && error != ERROR_NO_MORE_FILES) {
+		set_last_err("Reading Windows ROOT store: error %lu", error);
+		return false;
+	}
+#elif defined(_WIN32)
+	if (SSL_CTX_load_verify_store(context, "org.openssl.winstore:") != 1) {
+		format_ssl_err(last_err_buf, sizeof(last_err_buf), "Loading Windows ROOT store");
+		return false;
+	}
+#else
+	if (SSL_CTX_set_default_verify_paths(context) != 1) {
+		format_ssl_err(last_err_buf, sizeof(last_err_buf), "SSL_CTX_set_default_verify_paths");
+		return false;
+	}
+#endif
+	return true;
+}
+
 static int
 set_expected_peer_name(SSL *ssl, const char *name)
 {
@@ -870,11 +926,9 @@ client_open_inner(SOCKET sock, const struct xp_tls_client_config *config)
 	}
 	if (ctx->psk == NULL &&
 	    config->server_auth != XP_TLS_SERVER_AUTH_NONE) {
-		if (config->server_auth == XP_TLS_SERVER_AUTH_WEB_PKI &&
-		    SSL_CTX_set_default_verify_paths(ctx->sslctx) != 1) {
-			format_ssl_err(last_err_buf, sizeof(last_err_buf),
-			              "SSL_CTX_set_default_verify_paths");
-			goto fail;
+		if (config->server_auth == XP_TLS_SERVER_AUTH_WEB_PKI) {
+			if (!load_system_roots(ctx->sslctx))
+				goto fail;
 		}
 		else if (config->server_auth == XP_TLS_SERVER_AUTH_CERTIFICATE &&
 		    config->trusted_cert_file != NULL &&
