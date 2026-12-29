@@ -1710,6 +1710,12 @@ BOOL zmodem_handle_zack(zmodem_t* zm, uint32_t min, uint32_t max)
 	return FALSE;
 }
 
+/* Only tracks the receiver's progress when a transmit window is in use */
+static int64_t acked_file_pos(zmodem_t* zm)
+{
+	return zm->current_file_pos - zm->current_window_size;
+}
+
 static uint64_t new_window_size(zmodem_t* zm, time_t start, unsigned pos)
 {
 	time_t   elapsed = time(NULL) - start;
@@ -1817,7 +1823,7 @@ int zmodem_send_from(zmodem_t* zm, FILE* fp, uint64_t pos, uint64_t* sent)
 		len = fread(zm->tx_data_subpacket, sizeof(BYTE), zm->block_size, fp);
 
 		if (zm->progress != NULL)
-			zm->progress(zm->cbdata, ftello(fp));
+			zm->progress(zm->cbdata, zm->max_window_size ? acked_file_pos(zm) : ftello(fp));
 
 		tx_type = ZCRCW;
 
@@ -1901,7 +1907,12 @@ int zmodem_send_from(zmodem_t* zm, FILE* fp, uint64_t pos, uint64_t* sent)
 			while ((response = zmodem_recv_header(zm)) == ZACK) {
 				if (!zmodem_handle_zack(zm, zm->ack_file_pos, (uint32_t)zm->current_file_pos))
 					break;
+				zm->current_window_size = zm->current_file_pos - zm->ack_file_pos;
+				if (zm->max_window_size && zm->progress != NULL)
+					zm->progress(zm->cbdata, acked_file_pos(zm));
 			}
+			if (response == ZRINIT && zm->max_window_size && zm->progress != NULL)
+				zm->progress(zm->cbdata, zm->current_file_pos);
 			return response;  /* If this is ZRINIT, Success */
 		}
 		backchannel_wait = 0;

@@ -2586,6 +2586,12 @@
 - Fixed: windowed (`-w` or `MaxWindowSize`) ZMODEM sends paused for up
   to a second after each window of data on links with enough latency
   to fill the window, and could hang after a transmission error
+- The progress display of a windowed ZMODEM send now counts the bytes
+  the receiver has acknowledged, not those sent, so its speed and time
+  remaining are realistic; the time remaining of a resumed transfer is
+  no longer overestimated
+- The time remaining shown between files of a batch send is now based
+  on the speed of the whole batch, not only that of the last file
 - ZMODEM send-path speedups (table-driven byte classification,
   slicing-by-4 CRC-32, buffered whole-file CRC), shared with
   SyncTERM's built-in transfers

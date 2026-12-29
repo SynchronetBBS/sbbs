@@ -1023,25 +1023,39 @@ void xmodem_progress(void* unused, unsigned block_num, int64_t offset, int64_t f
  */
 void zmodem_progress(void* cbdata, int64_t current_pos)
 {
-	char          tmp1[64];
-	char          tmp2[64];
-	unsigned      cps;
-	long          l;
-	long          t;
-	time_t        now;
-	static time_t last_progress;
+	char           tmp1[64];
+	char           tmp2[64];
+	unsigned       cps;
+	long           l;
+	long           t;
+	long           pos_t;
+	time_t         now;
+	static time_t  last_progress;
+	static int64_t last_pos;
+	static time_t  last_pos_time;
 
 	now = time(NULL);
+	if (current_pos != last_pos || last_pos_time < zm.transfer_start_time) {
+		last_pos = current_pos;
+		last_pos_time = now;
+	}
+	/* Nothing acknowledged yet, so nothing to base an estimate on */
+	if ((mode & SEND) && zm.max_window_size && current_pos == zm.transfer_start_pos && current_pos < zm.current_file_size)
+		return;
 	if (now - last_progress >= progress_interval || current_pos >= zm.current_file_size || newline) {
 		t = (long)(now - zm.transfer_start_time);
 		if (t <= 0)
 			t = 1;
 		if (zm.transfer_start_pos > current_pos)
 			zm.transfer_start_pos = 0;
-		if ((cps = (unsigned)((current_pos - zm.transfer_start_pos) / t)) == 0)
+		/* In a windowed send, the position only advances when a ZACK arrives */
+		pos_t = (long)(last_pos_time - zm.transfer_start_time);
+		if (pos_t <= 0)
+			pos_t = 1;
+		if ((cps = (unsigned)((current_pos - zm.transfer_start_pos) / pos_t)) == 0)
 			cps = 1;                        /* cps so far */
-		l = (long)(zm.current_file_size / cps); /* total transfer est time */
-		l -= t;                               /* now, it's est time left */
+		l = (long)((zm.current_file_size - current_pos) / cps); /* est time left, as of last_pos_time */
+		l -= (long)(now - last_pos_time);
 		if (l < 0)
 			l = 0;
 		fprintf(statfp, "\rByte: %" PRId64 "/%" PRId64 "  %u/CRC-%u  "
@@ -1144,12 +1158,21 @@ static int send_files(char** fname, uint fnames)
 					    , seconds_to_str((uint)t, tmp)
 						, cps);
 
-			if (xm.total_files - xm.sent_files)
+			if (xm.total_files - xm.sent_files) {
+				/* One file may be too small to indicate the speed, so use the whole batch's */
+				const char* remaining = "unknown";
+				uint64_t batch_bytes = total_bytes + sent_bytes;
+				time_t   elapsed = time(NULL) - startall;
+				if (elapsed <= 0)
+					elapsed = 1;
+				if (batch_bytes > 0)
+					remaining = seconds_to_str((uint)((xm.total_bytes - xm.sent_bytes) * elapsed / batch_bytes), tmp);
 				lprintf(LOG_INFO, "Remaining - Time: %s  Files: %lu  Size: %s bytes"
-					    , seconds_to_str((uint)((xm.total_bytes - xm.sent_bytes) / cps), tmp)
+					    , remaining
 					    , xm.total_files - xm.sent_files
 					    , byte_estimate_and_count_to_str(xm.total_bytes - xm.sent_bytes, size_str, sizeof size_str, ',')
 					    );
+			}
 		} else
 			lprintf(LOG_WARNING, "File Transfer %s", zm.local_abort ? "Aborted" : "Failure");
 
