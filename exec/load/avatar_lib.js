@@ -1,6 +1,7 @@
 // Library for dealing with user Avatars (ex-ASCII/ANSI block art)
 
 require("sbbsdefs.js", "U_NAME");
+require("userdefs.js", "USER_PETSCII");
 
 var defs = {
 	width: 10,
@@ -302,6 +303,9 @@ function draw(usernum, username, netaddr, above, right, top, cols)
 function draw_bin(data, above, right, top, cols)
 {
 	if (options.enabled === false)
+		return false;
+	// Without cursor positioning, the rows would be displayed end to end
+	if (!(console.term_supports() & (USER_ANSI | USER_PETSCII)))
 		return false;
 	if(!cols || (cols > console.screen_columns))
 		cols = console.screen_columns;
