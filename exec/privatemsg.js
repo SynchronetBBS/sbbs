@@ -33,6 +33,7 @@ if(!(bbs.sys_status&SS_USERON))	// Don't allow use until logged-on
 	exit();
 
 var saved_node_action = bbs.node_action;
+var redisplay = false;	// the prompt is replacing one that a message was displayed over
 
 outer_loop:
 while(bbs.online && !(console.aborted)) {
@@ -41,7 +42,8 @@ while(bbs.online && !(console.aborted)) {
 		break; 
 	}
 	bbs.nodesync();
-	console.print("\x01n\r\n\xfe \x01b\x01h" + gettext("Private") + " \x01n\xfe ");
+	console.print("\x01n" + (redisplay ? "" : "\r\n") + "\xfe \x01b\x01h" + gettext("Private") + " \x01n\xfe ");
+	redisplay = false;
 	console.cmd_keys = cmdkeys;
 	console.mnemonics(cmd_prompt);
 	bbs.sys_status&=~SS_ABORT;
@@ -54,8 +56,10 @@ while(bbs.online && !(console.aborted)) {
 		
 		console.line_counter = 0;
 		bbs.nodesync(true);
-		if(console.line_counter)	// Something was displayed, so redisplay our prompt
+		if(console.line_counter) {	// Something was displayed, so redisplay our prompt
+			redisplay = true;
 			continue outer_loop;
+		}
 	}
 
 	console.line_counter = 0;
