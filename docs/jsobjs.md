@@ -1,6 +1,6 @@
 # Synchronet JavaScript Object Model Reference
 
-Generated for **Synchronet v3.22a**, master/0fb1f556e1 (Dec 27 2026 20:06)
+Generated for **Synchronet v3.22a**, master/24ef71d44c (Dec 29 2026 05:04)
 
 - Property and method version numbers (when available) indicate the Synchronet version when the item was added or modified.
 - Optional method arguments are specified in `[brackets]` in the usage.
@@ -2528,7 +2528,8 @@ Display message text (as `putmsg()` does) in a box, as the `@BOX@` code draws it
 *alignment* (`"LEFT"`, `"CENTER"` or `"RIGHT"`) places the box, and *text_alignment* (`"LEFT"`, `"CENTER"`, `"RIGHT"` or `"JUSTIFY"`) aligns the text in it.\
 The border is drawn in the current attribute, the inside in the one set by any Ctrl-A attribute codes at the start of *text*.\
 Returns `false` if there was no room for the box (the text is then displayed without one).\
-Optional arguments are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored.
+Optional arguments are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored.\
+They may instead be the properties of one *object* argument: `style`, `padding`, `mode`, `align`, `text_align`, `head` and `foot` (text displayed in the top and bottom borders), `head_align` and `foot_align` (`"LEFT"`, `"CENTER"` or `"RIGHT"`; by default, `"LEFT"` for the head and `"RIGHT"` for the foot), `head_ends` and `foot_ends` (the two characters drawn around the text, or `""` for none), `head_margin` and `foot_margin` (the columns of the border line between the text and the corner it's aligned to, 1 by default), and `full` (`true`: as wide as there's room for, instead of sized to the text).
 
 #### `center(string text [,number width])`
 
@@ -2686,7 +2687,7 @@ Call internal control key handler for specified control key, returns `true` if h
 
 Returns `boolean`. Since v3.14.
 
-Either returns *bool*, indicating whether or not the current user/client supports all the specified *terminal_flags*, or returns the current user/client's *terminal_flags* (numeric bit-field) if no *terminal_flags* were specified
+Either returns *bool*, indicating whether or not the current user/client supports all the specified *terminal_flags*, or returns the current user/client's *terminal_flags* (numeric bit-field) if no *terminal_flags* were specified (or they were `undefined` or `null`)
 
 #### `simulate_type(string text [,bool with_typos=true] [,number speed_factor=1.0])`
 
