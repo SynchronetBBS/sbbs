@@ -969,6 +969,7 @@ public:
 
 	/* getnode.cpp */
 	bool	getsmsg(int usernumber, bool clearline = false);
+	bool	show_msgs_mod(const struct loadable_module*, const char* path, uint number, bool clearline);
 	bool	getnmsg(bool clearline = false);
 	void	whos_online(bool listself); // Lists active nodes
 	void	nodelist(void);

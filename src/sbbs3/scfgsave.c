@@ -341,6 +341,7 @@ str_list_t main_cfg_ini(scfg_t* cfg)
 	write_loadable_module(&ini, "whosonline", cfg->whosonline_mod);
 	write_loadable_module(&ini, "privatemsg", cfg->privatemsg_mod);
 	write_loadable_module(&ini, "showimsgs", cfg->showimsgs_mod);
+	write_loadable_module(&ini, "shownodemsgs", cfg->shownodemsgs_mod);
 	write_loadable_module(&ini, "logonlist", cfg->logonlist_mod);
 	write_loadable_module(&ini, "xtrnsec", cfg->xtrnsec_mod);
 	write_loadable_module(&ini, "prextrn", cfg->prextrn_mod);

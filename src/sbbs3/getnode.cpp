@@ -208,6 +208,41 @@ void sbbs_t::nodesync(bool clearline)
 	nodesync_inside = 0;
 }
 
+static std::string file_contents(const char* path)
+{
+	std::string text;
+	int         file = nopen(path, O_RDONLY);
+
+	if (file == -1)
+		return text;
+	off_t length = filelength(file);
+	if (length > 0) {
+		text.resize((size_t)length);
+		if (read(file, &text[0], (uint)length) != length)
+			text.clear();
+	}
+	close(file);
+	return text;
+}
+
+// Runs the module 'mod' to display the messages waiting in the file 'path' for the
+// user or node 'number'. Returns false if they still need to be displayed.
+bool sbbs_t::show_msgs_mod(const struct loadable_module* mod, const char* path, uint number, bool clearline)
+{
+	if (mod->cmd == nullptr || flength(path) < 1)
+		return false;
+
+	bool        invoked = false;
+	std::string waiting = file_contents(path);
+	exec_mod(mod, &invoked, "%u %d", number, clearline);
+	if (!invoked)
+		return false;
+	if (flength(path) < 1)
+		return true;
+	// Messages that arrive after the module reads the file flag the node again: leave them for the next sync
+	return !waiting.empty() && file_contents(path).compare(0, waiting.length(), waiting) != 0;
+}
+
 /****************************************************************************/
 /* Prints short messages waiting for this node, if any...                   */
 /****************************************************************************/
@@ -224,6 +259,8 @@ bool sbbs_t::getnmsg(bool clearline)
 
 	SAFEPRINTF2(str, "%smsgs/n%3.3u.msg", cfg.data_dir, cfg.node_num);
 	if (flength(str) < 1L)
+		return true;
+	if (show_msgs_mod(&cfg.shownodemsgs_mod, str, cfg.node_num, clearline))
 		return true;
 	if ((file = nopen(str, O_RDWR)) == -1) {
 		/**
@@ -307,23 +344,6 @@ bool sbbs_t::getnodeext(uint number, char *ext)
 	return true;
 }
 
-static std::string file_contents(const char* path)
-{
-	std::string text;
-	int         file = nopen(path, O_RDONLY);
-
-	if (file == -1)
-		return text;
-	off_t length = filelength(file);
-	if (length > 0) {
-		text.resize((size_t)length);
-		if (read(file, &text[0], (uint)length) != length)
-			text.clear();
-	}
-	close(file);
-	return text;
-}
-
 /****************************************************************************/
 /* Prints short messages waiting for 'usernumber', if any...                */
 /* then truncates the file.                                                 */
@@ -348,15 +368,8 @@ bool sbbs_t::getsmsg(int usernumber, bool clearline)
 
 	char path[MAX_PATH + 1];
 	SAFEPRINTF2(path, "%smsgs/%4.4u.msg", cfg.data_dir, usernumber);
-	if (cfg.showimsgs_mod.cmd != nullptr && flength(path) > 0) {
-		bool        invoked = false;
-		std::string waiting = file_contents(path);
-		exec_mod(&cfg.showimsgs_mod, &invoked, "%d %d", usernumber, clearline);
-		// Messages that arrive after the module reads the file set NODE_MSGW: leave them for the next sync
-		if (invoked && (flength(path) < 1
-		                || (!waiting.empty() && file_contents(path).compare(0, waiting.length(), waiting) != 0)))
-			return true;
-	}
+	if (show_msgs_mod(&cfg.showimsgs_mod, path, usernumber, clearline))
+		return true;
 	if ((buf = readsmsg(&cfg, usernumber)) == NULL) {
 		if (flength(path) > 0)   // messages are waiting, but couldn't be read
 			errormsg(WHERE, ERR_READ, path, 0);

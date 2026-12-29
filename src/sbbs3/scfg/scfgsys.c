@@ -4063,6 +4063,7 @@ void sys_cfg(void)
 					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Message Avatar", loadable_module_summary(&cfg.msgavatar_mod, str, sizeof str));
 					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "File Avatar", loadable_module_summary(&cfg.fileavatar_mod, str, sizeof str));
 					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Show Telegrams", loadable_module_summary(&cfg.showimsgs_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Show Node Msgs", loadable_module_summary(&cfg.shownodemsgs_mod, str, sizeof str));
 					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Sync", loadable_module_summary(&cfg.sync_mod, str, sizeof str));
 					opt[i][0] = 0;
 					uifc.helpbuf =
@@ -4113,6 +4114,7 @@ void sys_cfg(void)
 						"`Message Avatar`   Avatar is shown between a message header and body\n"
 						"`File Avatar`      Avatar is shown between a file header and description\n"
 						"`Show Telegrams`   User's waiting telegrams and notices are displayed\n"
+						"`Show Node Msgs`   Messages received from other nodes are displayed\n"
 						"`Sync`             Node is periodically synchronized (comm/disk I/O flush)\n"
 						"\n"
 						"When multiple loadable modules are configured for the same operation,\n"
@@ -4135,8 +4137,9 @@ void sys_cfg(void)
 						"\n"
 						"A `Show Telegrams` module is passed the user number and whether to clear\n"
 						"the current line first (`1` or `0`).  It reads the messages with\n"
-						"`system.get_telegram()`.  If it exits without reading them, the built-in\n"
-						"display is used.\n"
+						"`system.get_telegram()`.  A `Show Node Msgs` module is passed the node\n"
+						"number instead and uses `system.get_node_message()`.  If either exits\n"
+						"without reading the messages, the built-in display is used.\n"
 						"\n"
 						"`Message Avatar` and `File Avatar` modules are run by the `@MOD:msgavatar@`\n"
 						"and `@MOD:fileavatar@` codes in the header separator text strings.  Any\n"
@@ -4278,6 +4281,9 @@ void sys_cfg(void)
 							mods_changed |= cfg_loadable_modules("Show Telegrams", &cfg.showimsgs_mod, mod_bar, 0);
 							break;
 						case 41:
+							mods_changed |= cfg_loadable_modules("Show Node Msgs", &cfg.shownodemsgs_mod, mod_bar, 0);
+							break;
+						case 42:
 							mods_changed |= cfg_loadable_modules("Synchronize", &cfg.sync_mod, mod_bar, 0);
 							break;
 					}

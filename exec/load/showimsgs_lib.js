@@ -1,7 +1,7 @@
-// Displays a batch of instant messages (telegrams and notices) in a box
-// Used by showimsgs.js and viewimsgs.js
+// Displays a batch of instant messages (telegrams and notices) or node messages in a box
+// Used by showimsgs.js, shownodemsgs.js and viewimsgs.js
 //
-// Options (modopts.ini [showimsgs]):
+// Options (modopts.ini [showimsgs] or [shownodemsgs]):
 // style, padding, attr and, when there's a title, title_align, title_ends
 
 "use strict";

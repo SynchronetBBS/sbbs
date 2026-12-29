@@ -455,6 +455,7 @@ void free_cfg(scfg_t* cfg)
 	free_loadable_module(&cfg->whosonline_mod);
 	free_loadable_module(&cfg->privatemsg_mod);
 	free_loadable_module(&cfg->showimsgs_mod);
+	free_loadable_module(&cfg->shownodemsgs_mod);
 	free_loadable_module(&cfg->logonlist_mod);
 	free_loadable_module(&cfg->userlist_mod);
 	free_loadable_module(&cfg->usercfg_mod);
