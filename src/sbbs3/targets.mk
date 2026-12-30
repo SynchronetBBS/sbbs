@@ -83,14 +83,13 @@ endif
 ifeq ($(os),linux)
 # Copying sbbs drops its file capabilities, so run after install/symlinks
 # and set them on the installed copy too (#699)
-SETCAP_FILES := $(EXEODIR)/sbbs
+SETCAP_ARGS := 'cap_net_bind_service=+ep' $(EXEODIR)/sbbs
 ifdef SBBSEXEC
  ifneq ($(filter install,$(MAKECMDGOALS)),)
-  SETCAP_FILES += `sh $(SRC_ROOT)/build/exec_install.sh path $(SBBSEXEC) sbbs`
+  SETCAP_ARGS += 'cap_net_bind_service=+ep' "`sh $(SRC_ROOT)/build/exec_install.sh path $(SBBSEXEC) sbbs`"
  endif
 endif
 .PHONY: setcap
 setcap: all $(filter install symlinks,$(MAKECMDGOALS))
-	sudo `whereis -b setcap | cut -d" " -f2` \
-		$(foreach f,$(SETCAP_FILES),'cap_net_bind_service=+ep' $(f))
+	sudo `whereis -b setcap | cut -d" " -f2` $(SETCAP_ARGS)
 endif
