@@ -579,10 +579,23 @@ int readuserdat(scfg_t* cfg, int user_number, char* userdat, size_t size, int in
 	return USER_SUCCESS;
 }
 
+// Returns the length of a user record made of these fields (including separators, but not the LF)
+static size_t userfields_len(char* field[])
+{
+	size_t len = 0;
+
+	for (size_t i = 0; i < USER_FIELD_COUNT; i++)
+		len += strlen(field[i]) + 1;
+	return len;
+}
+
 // Assumes file already positioned at beginning of user record
 bool writeuserfields(scfg_t* cfg, char* field[], int file)
 {
 	char userdat[USER_RECORD_LINE_LEN + 1] = "";
+
+	if (userfields_len(field) > USER_RECORD_LEN)
+		return false;
 
 	for (size_t i = 0; i < USER_FIELD_COUNT; i++) {
 		SAFECAT(userdat, field[i]);
@@ -849,7 +862,7 @@ bool format_userdat(scfg_t* cfg, user_t* user, char userdat[])
 	format_datetime(user->reset, reset, sizeof(reset));
 
 	// NOTE: order must match enum user_field definition (in userfields.h)
-	int len = snprintf(userdat, USER_RECORD_LEN,
+	int len = snprintf(userdat, USER_RECORD_LINE_LEN,
 	                   "%u\t" // USER_ID
 	                   "%s\t" // USER_ALIAS
 	                   "%s\t" // USER_NAME
@@ -3344,7 +3357,9 @@ int putuserstr(scfg_t* cfg, int usernumber, enum user_field fnum, const char *st
 	if (retval == USER_SUCCESS) {
 		split_userdat(userdat, field);
 		field[fnum] = (char*)str;
-		if (!seekuserdat(file, usernumber))
+		if (userfields_len(field) > USER_RECORD_LEN)
+			retval = USER_SIZE_ERROR;
+		else if (!seekuserdat(file, usernumber))
 			retval = USER_SEEK_ERROR;
 		else if (!writeuserfields(cfg, field, file))
 			retval = USER_WRITE_ERROR;
@@ -3432,7 +3447,7 @@ static bool is_daily_user_field(enum user_field fnum)
 
 /****************************************************************************/
 /* Updates user 'usernumber's numeric field value by adding 'adj' to it		*/
-/* returns the new value.													*/
+/* returns the new value (or the old one, if the new one can't be saved).	*/
 /****************************************************************************/
 uint64_t adjustuserval(scfg_t* cfg, user_t* user, enum user_field fnum, int64_t adj)
 {
@@ -3461,6 +3476,7 @@ uint64_t adjustuserval(scfg_t* cfg, user_t* user, enum user_field fnum, int64_t 
 		char* field[USER_FIELD_COUNT];
 		split_userdat(userdat, field);
 		val = strtoull(field[fnum], NULL, 10);
+		uint64_t oldval = val;
 		switch (user_field_len(fnum)) {
 			case sizeof(uint64_t):
 				if (adj < 0 && val < (uint64_t)-adj)     // don't go negative
@@ -3504,8 +3520,8 @@ uint64_t adjustuserval(scfg_t* cfg, user_t* user, enum user_field fnum, int64_t 
 		}
 		if (valid) {
 			field[fnum] = value;
-			if (seekuserdat(file, user->number))
-				writeuserfields(cfg, field, file);
+			if (!seekuserdat(file, user->number) || !writeuserfields(cfg, field, file))
+				val = oldval;
 		}
 	}
 	unlockuserdat(file, user->number);
