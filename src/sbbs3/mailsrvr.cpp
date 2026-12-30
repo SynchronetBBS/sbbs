@@ -1133,6 +1133,29 @@ static bool login_digest_matches(login_digest_t calc, const char* password, cons
 	return strcmp(hex, response) == 0;
 }
 
+// Find an attachment whose file name has a directory, preferably one with '..'
+// (never legitimate), and copy that name to 'path'.
+// Returns true if it has a '..'
+static bool find_attachment_path(const smbmsg_t* msg, const char* body, char* path, size_t size)
+{
+	size_t          count;
+	bool            result = false;
+	smb_mimepart_t* part = smb_getmimeparts(msg, body, &count);
+
+	*path = '\0';
+	if (part == NULL)
+		return false;
+	for (size_t i = 0; i < count && !result; i++) {
+		if (part[i].path[0] == '\0')
+			continue;
+		result = smb_path_has_parent(part[i].path);
+		if (result || *path == '\0')
+			strlcpy(path, part[i].path, size);
+	}
+	smb_freemimeparts(part);
+	return result;
+}
+
 /****************************************************************************/
 /* Consecutive failed login (possible password hack) attempt tracking		*/
 /****************************************************************************/
@@ -4416,6 +4439,32 @@ static bool smtp_client_thread(smtp_t* smtp)
 					*msgbuf = '\0';
 				else
 					msgbuf[length] = 0; /* ASCIIZ */
+
+				char attachment[256];
+				bool hack = find_attachment_path(&msg, msgbuf, attachment, sizeof attachment);
+				if (attachment[0] != '\0') {
+					char details[1024];
+					safe_snprintf(str, sizeof str, "to <%s>, attachment filename: %s", rcpt_addr, attachment);
+					c_escape_str(str, details, sizeof(details) - 1, /* ctrl_only: */ true);
+					lprintf(LOG_NOTICE, "%04d %-5s %s !%s from %s %s"
+					        , socket, client.protocol, client_id, hack ? "REFUSED MAIL" : "Mail with a path", sender_info, details);
+					if (hack) {
+						char user_info[256];
+						SAFEPRINTF(tmp, "%s ATTACHMENT", client.protocol);
+						c_escape_str(relay_user.number ? relay_user.alias : *reverse_path ? reverse_path : sender_addr
+						             , user_info, sizeof(user_info) - 1, /* ctrl_only: */ true);
+						hacklog(&scfg, &mqtt, tmp, user_info, details, client.host, &smtp->client_addr);
+#ifdef _WIN32
+						if (startup->sound.hack[0] && !sound_muted(&scfg))
+							PlaySound(startup->sound.hack, NULL, SND_ASYNC | SND_FILENAME);
+#endif
+						sockprintf(socket, client.protocol, session, "554 Illegal attachment filename");
+						free(msgbuf);
+						subnum = INVALID_SUB;
+						stats.msgs_refused++;
+						continue;
+					}
+				}
 
 				/* Do external JavaScript processing here? */
 

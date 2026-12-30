@@ -724,6 +724,7 @@ typedef struct {
 	char content_type[128];     /* Lowercase, without parameters */
 	char charset[64];           /* Lowercase, or empty */
 	char name[256];             /* File name, without any directory, or empty */
+	char path[256];             /* File name as received, if it has a directory, or empty */
 	char content_id[256];       /* Without the angle brackets, or empty */
 	char disposition[16];       /* "inline", "attachment" or empty */
 	const char* data;           /* The (encoded) content, within the body */

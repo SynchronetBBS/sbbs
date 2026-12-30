@@ -756,8 +756,10 @@ static void mime_token(const char* value, char* out, size_t outlen)
 	truncsp(out);
 }
 
-/* Copy the value of parameter 'attr' of a header field value into 'out' */
-static bool mime_param(const char* value, const char* attr, char* out, size_t outlen)
+/* Copy the value of parameter 'attr' of a header field value into 'out'
+ * With 'raw', keep the backslashes of a quoted value: some mailers don't
+ * escape those of a DOS path */
+static bool mime_param(const char* value, const char* attr, char* out, size_t outlen, bool raw)
 {
 	size_t      attrlen = strlen(attr);
 	const char* p = strchr(value, ';');
@@ -782,8 +784,11 @@ static bool mime_param(const char* value, const char* attr, char* out, size_t ou
 			p++;
 		if (*p == '"') {
 			for (p++; *p != '\0' && *p != '"'; p++) {
-				if (*p == '\\' && p[1] != '\0')
+				if (*p == '\\' && p[1] != '\0') {
+					if (raw && match && len + 1 < outlen)
+						out[len++] = *p;
 					p++;
+				}
 				if (match && len + 1 < outlen)
 					out[len++] = *p;
 			}
@@ -800,6 +805,30 @@ static bool mime_param(const char* value, const char* attr, char* out, size_t ou
 		p = strchr(p, ';');
 	}
 	return false;
+}
+
+/* Is '..' one of the directories in this path? */
+bool smb_path_has_parent(const char* path)
+{
+	while (*path != '\0') {
+		size_t len = strcspn(path, "/\\");
+		if (len == 2 && path[0] == '.' && path[1] == '.')
+			return true;
+		path += len;
+		if (*path != '\0')
+			path++;
+	}
+	return false;
+}
+
+/* Keep a file name parameter that has a directory, preferably one with '..' */
+static void mime_setpath(smb_mimepart_t* part, const char* value, const char* attr)
+{
+	char path[sizeof(part->path)];
+
+	if (mime_param(value, attr, path, sizeof(path), /* raw: */ true) && getfname(path) != path
+	    && (part->path[0] == '\0' || smb_path_has_parent(path)))
+		SAFECOPY(part->path, path);
 }
 
 static void mime_lowercase(char* str)
@@ -928,7 +957,7 @@ static void mime_walk_entity(struct mime_walk* w, const char* hdr, const char* h
 		SAFECOPY(part.content_type, "text/plain");
 	if (strncmp(part.content_type, "multipart/", 10) == 0) {
 		if (depth < SMB_MIMEPART_MAX_DEPTH && ctype != NULL
-		    && mime_param(ctype, "boundary", boundary, sizeof(boundary))
+		    && mime_param(ctype, "boundary", boundary, sizeof(boundary), /* raw: */ false)
 		    && *truncsp(boundary) != '\0' && strlen(boundary) < sizeof(boundary) - 1) {
 			size_t count = w->count;
 			mime_walk_multipart(w, body, body_end, boundary, id, depth);
@@ -942,9 +971,10 @@ static void mime_walk_entity(struct mime_walk* w, const char* hdr, const char* h
 		SAFECOPY(part.content_type, "application/octet-stream");
 	} else {
 		if (ctype != NULL) {
-			mime_param(ctype, "charset", part.charset, sizeof(part.charset));
+			mime_param(ctype, "charset", part.charset, sizeof(part.charset), /* raw: */ false);
 			mime_lowercase(part.charset);
-			mime_param(ctype, "name", part.name, sizeof(part.name));
+			mime_param(ctype, "name", part.name, sizeof(part.name), /* raw: */ false);
+			mime_setpath(&part, ctype, "name");
 		}
 		if ((field = mime_hdrfield(hdr, hdr_end, "Content-Transfer-Encoding")) != NULL) {
 			part.encoding = mime_encoding(field);
@@ -955,8 +985,9 @@ static void mime_walk_entity(struct mime_walk* w, const char* hdr, const char* h
 			mime_token(field, part.disposition, sizeof(part.disposition));
 			if (strcmp(part.disposition, "inline") != 0 && strcmp(part.disposition, "attachment") != 0)
 				part.disposition[0] = '\0';
-			if (mime_param(field, "filename", name, sizeof(name)) && *name != '\0')
+			if (mime_param(field, "filename", name, sizeof(name), /* raw: */ false) && *name != '\0')
 				SAFECOPY(part.name, name);
+			mime_setpath(&part, field, "filename");
 			free(field);
 		}
 		memmove(part.name, getfname(part.name), strlen(getfname(part.name)) + 1);

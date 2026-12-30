@@ -276,6 +276,7 @@ SMBEXPORT void      smb_parse_content_type(const char* content_type, char** subt
 SMBEXPORT smb_mimepart_t* smb_getmimeparts(const smbmsg_t*, const char* body, size_t* count);
 SMBEXPORT size_t    smb_decodemimepart(const smb_mimepart_t*, uint8_t* out);
 SMBEXPORT void      smb_freemimeparts(smb_mimepart_t*);
+SMBEXPORT bool      smb_path_has_parent(const char* path);
 
 /* smbfile.c */
 SMBEXPORT int       smb_feof(FILE* fp);
