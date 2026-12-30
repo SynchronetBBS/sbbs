@@ -2049,6 +2049,15 @@
   same paging, navigation (plus Left/Right between two columns) and
   `modopts.ini` `[xtrn_sec]` options, plus `highlight_line` to
   highlight the whole item as a lightbar
+- The custom external program menus (`xtrnmenu.js`): the arrow keys repaint
+  only the two items the highlight moves between, not the whole menu; Home
+  and End, mouse hover, the lightbar glint and sounds are supported; a
+  one-column menu uses the `singlecolumn_fmt` options, so long names aren't
+  cut off
+- Fix: `xtrnmenu.js` displayed "undefined" for the Quit and Return items
+  without a `modopts.d/xtrnmenu.ini`, reopened the main menu when a section
+  with the code `MAIN` was chosen, failed when passed a section code, and
+  couldn't run item 100 or higher
 - The User Settings, Terminal Settings and Personal Information menus
   (`user_settings.js`, `user_terminal.js`, `user_personal.js`) are lightbars:
   arrow keys move the highlight (the first item at first), Enter

@@ -75,6 +75,9 @@ ExternalMenus.prototype.getOptions = function(menutype, menuid) {
 	} else if (typeof this.options.multicolumn_fmt === "undefined") {
 		// cannot default to xtrn_sec multicolumn_fmt due to use of %u instead of %s
 		this.options.multicolumn_fmt = "\x01h\x01c%3s \xb3 \x01n\x01c%-32.32s\x01h ";
+	} else {
+		// the inputs are strings ("Q"), not numbers as in xtrn_sec
+		this.options.multicolumn_fmt = this.options.multicolumn_fmt.replace(/%(-?\d*)u/, "%$1s");
 	}
 
 	if (typeof this.xtrn_custommenu_options.singlecolumn_fmt !== "undefined") {
@@ -82,6 +85,9 @@ ExternalMenus.prototype.getOptions = function(menutype, menuid) {
 	} else if (typeof this.options.singlecolumn_fmt === "undefined") {
 		// cannot default to xtrn_sec multicolumn_fmt due to use of %u instead of %s
 		this.options.singlecolumn_fmt = "\x01h\x01c%3s \xb3 \x01n\x01c%s\x01h ";
+	} else {
+		// the inputs are strings ("Q"), not numbers as in xtrn_sec
+		this.options.singlecolumn_fmt = this.options.singlecolumn_fmt.replace(/%(-?\d*)u/, "%$1s");
 	}
 
 	if (typeof this.xtrn_custommenu_options.multicolumn_fmt_inverse !== "undefined") {
@@ -136,17 +142,17 @@ ExternalMenus.prototype.getOptions = function(menutype, menuid) {
 	this.options.singlecolumn_fmt_special_inverse = typeof this.xtrn_custommenu_options.singlecolumn_fmt_special_inverse !== "undefined"
 		? this.xtrn_custommenu_options.singlecolumn_fmt_special_inverse : this.options.singlecolumn_fmt_inverse;
 
-	this.options.return_singlecolumn_special_fmt = typeof this.xtrn_custommenu_options.return_singlecolumn_special_fmt
+	this.options.return_singlecolumn_special_fmt = typeof this.xtrn_custommenu_options.return_singlecolumn_special_fmt !== "undefined"
 		? this.xtrn_custommenu_options.return_singlecolumn_special_fmt : this.options.singlecolumn_fmt;
 
-	this.options.return_multicolumn_special_fmt = typeof this.xtrn_custommenu_options.return_multicolumn_special_fmt
+	this.options.return_multicolumn_special_fmt = typeof this.xtrn_custommenu_options.return_multicolumn_special_fmt !== "undefined"
 		? this.xtrn_custommenu_options.return_multicolumn_special_fmt : this.options.multicolumn_fmt;
 
-	this.options.return_singlecolumn_special_fmt_inverse = typeof this.xtrn_custommenu_options.return_singlecolumn_special_fmt_inverse
+	this.options.return_singlecolumn_special_fmt_inverse = typeof this.xtrn_custommenu_options.return_singlecolumn_special_fmt_inverse !== "undefined"
 		? this.xtrn_custommenu_options.return_singlecolumn_special_fmt_inverse : this.options.singlecolumn_fmt_inverse;
 
-	this.options.return_multicolumn_special_fmt_inverse = typeof this.xtrn_custommenu_options.return_multicolumn_special_fmt_inverse
-		? this.xtrn_custommenu_options.return_multicolumn_special_fmt_inverse : this.options.multicolumn_fmt_inverse_inverse;
+	this.options.return_multicolumn_special_fmt_inverse = typeof this.xtrn_custommenu_options.return_multicolumn_special_fmt_inverse !== "undefined"
+		? this.xtrn_custommenu_options.return_multicolumn_special_fmt_inverse : this.options.multicolumn_fmt_inverse;
 
 	if (typeof this.xtrn_custommenu_options.singlecolumn_margin !== "undefined") {
 		this.options.singlecolumn_margin = this.xtrn_custommenu_options.singlecolumn_margin;
@@ -235,6 +241,11 @@ ExternalMenus.prototype.getOptions = function(menutype, menuid) {
 	this.options.custom_return_msg = (typeof this.xtrn_custommenu_options.custom_return_msg !== "undefined")
 		? this.xtrn_custommenu_options.custom_return_msg : 'Return to Previous Menu';
 
+	// The glint of the highlighted item: false for none, or a color (e.g. "YH")
+	if (typeof this.xtrn_custommenu_options.glint !== "undefined") {
+		this.options.glint = this.xtrn_custommenu_options.glint;
+	}
+
 	// Allow overriding on a per-menu basis
 	var menuoptions = load("modopts.js", "xtrnmenu:" + menuid);
 	if ((typeof menuid !== "undefined") && (menuoptions !== null)) {
@@ -246,16 +257,16 @@ ExternalMenus.prototype.getOptions = function(menutype, menuid) {
 	this.options.custom_logoff_msg = (typeof this.xtrn_custommenu_options.custom_logoff_msg !== "undefined")
 		? this.xtrn_custommenu_options.custom_logoff_msg : 'Logoff';
 
-	this.options.json_enabled = (typeof this.xtrn_custommenu_options.json_enabled !== undefined)
+	this.options.json_enabled = (typeof this.xtrn_custommenu_options.json_enabled !== "undefined")
 		? this.xtrn_custommenu_options.json_enabled : false;
-	this.options.json_host = (typeof this.xtrn_custommenu_options.json_host !== undefined)
+	this.options.json_host = (typeof this.xtrn_custommenu_options.json_host !== "undefined")
 		? this.xtrn_custommenu_options.json_host : "localhost";
-	this.options.json_port = (typeof this.xtrn_custommenu_options.json_port !== undefined)
+	this.options.json_port = (typeof this.xtrn_custommenu_options.json_port !== "undefined")
 		? this.xtrn_custommenu_options.json_port : 10088;
 
-	this.options.blacklist_tracking_xtrncodes = (typeof this.xtrn_custommenu_options.blacklist_tracking_xtrncodes !== undefined)
+	this.options.blacklist_tracking_xtrncodes = (typeof this.xtrn_custommenu_options.blacklist_tracking_xtrncodes !== "undefined")
 		? this.xtrn_custommenu_options.blacklist_tracking_xtrncodes : "";
-	this.options.blacklist_tracking_xtrnsec = (typeof this.xtrn_custommenu_options.blacklist_tracking_xtrnsec !== undefined)
+	this.options.blacklist_tracking_xtrnsec = (typeof this.xtrn_custommenu_options.blacklist_tracking_xtrnsec !== "undefined")
 		? this.xtrn_custommenu_options.blacklist_tracking_xtrnsec : "";
 
 	this.options.custom = this.xtrn_custommenu_options;

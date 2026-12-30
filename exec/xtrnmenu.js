@@ -19,9 +19,13 @@ require("sbbsdefs.js", "K_NONE");
 
 require("xtrnmenulib.js", "MENU_LOADED");
 
+require("key_defs.js", "KEY_HOVER");
+require("lightbar_sound.js", "lightbar_sound");
+require("select_item.js", "select_item_print");
+
 var ansiterm = load({}, 'ansiterm_lib.js');
 
-var options, xsec = -1;
+var xsec = -1;
 
 //// Main
 var ExternalMenus = new ExternalMenus();
@@ -30,6 +34,342 @@ var menuconfig = ExternalMenus.menuconfig;
 var i,j;
 
 var gamesrv = false;
+
+// A label from the options: the menu's own ([xtrnmenu:<menu>]) or that of all
+// menus ([xtrnmenu]), else the default
+function label(options, name, dflt)
+{
+	if (options[name] !== undefined)
+		return options[name];
+	return options.custom[name] !== undefined ? options.custom[name] : dflt;
+}
+
+// The text of an item padded with spaces (or less its trailing spaces) to
+// 'width' columns, or null if it is wider than that
+function fit_text(text, width)
+{
+	var len = strip_ctrl_a(text).length;
+
+	for (; len > width; len--) {
+		var shorter = text.replace(/ ((?:\x01[^ ])*)$/, "$1");
+		if (shorter === text)
+			return null;
+		text = shorter;
+	}
+	if (len < width)
+		text += "\x01n" + format("%*s", width - len, "");
+	return text;
+}
+
+// A menu's items, displayed in one or two columns with one of them highlighted
+//
+// item_text(item, multicolumn, inverse) returns an item as displayed
+// (highlighted when 'inverse' is true)
+//
+// Moving the highlight repaints only the two items it moves between, where the
+// terminal can do that and it's known where on the screen they are. Otherwise
+// getitem() returns undefined, for the caller to display the menu again.
+function ItemList(options, items, selected, item_text)
+{
+	this.options = options;
+	this.items = items;
+	this.selected = Math.max(0, Math.min(selected, items.length - 1));
+	this.item_text = item_text;
+	this.multicolumn = false;
+	this.per_col = items.length;	// number of items in the first column
+	this.width = 0;		// of the first of two columns
+	this.pos = [];		// screen position (0-based) of each item
+	// Without the screen cleared first, where the items are isn't known
+	this.movable = Boolean(options.clear_screen)
+		&& (console.can_move !== undefined ? console.can_move
+			: (console.term_supports(USER_ANSI) || console.term_supports(USER_PETSCII)));
+}
+
+// An item as displayed, all of the first of two columns being the same width
+ItemList.prototype.text = function(index, inverse)
+{
+	var text = this.item_text(this.items[index], this.multicolumn, inverse);
+
+	if (!this.multicolumn || index >= this.per_col)
+		return text;
+	var fitted = fit_text(text, this.width);
+	if (fitted === null) {
+		this.movable = false;	// would overwrite the second column
+		return text;
+	}
+	return fitted;
+};
+
+ItemList.prototype.print_item = function(index, inverse)
+{
+	var text = this.text(index, inverse);
+	var bar = inverse ? text.match(/\x01[0-7]/) : null;	// where the background color starts
+
+	// (truncated, as each item must stay on one line)
+	select_item_print(text, bar ? bar[0] : "", P_NONE, this.options.glint);
+};
+
+// Displays the titles (following any header) and the items
+ItemList.prototype.show = function()
+{
+	var options = this.options;
+	var count = this.items.length;
+	var i, r;
+
+	// determine lines left. we can't know the size of the footer so
+	// let the sysop use singlecolumn_margin to specify that. Below
+	// calcution will always leave room for titles and underline even
+	// if they aren't rendered
+	var linesleft = console.screen_rows - console.line_counter - options.singlecolumn_margin
+		- 2 - 2; // -2 for header_fmt/crlf and -2 for crlf and footer
+	if (options.titles.trimRight() != '') linesleft = linesleft - 1;
+	if (options.underline.trimRight() != '') linesleft = linesleft - 2;
+
+	this.multicolumn = count > linesleft;
+	if (this.multicolumn) {
+		this.per_col = Math.ceil(count / 2);
+		for (i = 0; i < this.per_col; i++)
+			this.width = Math.max(this.width
+				, strip_ctrl_a(this.item_text(this.items[i], true, false)).length);
+	}
+
+	if (this.header !== undefined)
+		write(this.header);
+	if (options.titles.trimRight() != '')
+		write(options.titles);
+	if (this.multicolumn) {
+		write(options.multicolumn_separator);
+		if (options.titles.trimRight() != '')
+			write(options.titles);
+	}
+	if (options.underline.trimRight() != '') {
+		console.crlf();
+		write(options.underline);
+	}
+	if (this.multicolumn) {
+		write(options.multicolumn_separator);
+		if (options.underline.trimRight() != '')
+			write(options.underline);
+	}
+	console.crlf();
+
+	for (r = 0; r < this.per_col && !console.aborted; r++) {
+		var row = console.current_row;
+		for (i = r; i < count; i += this.per_col) {
+			if (i != r)
+				write(options.multicolumn_separator);
+			var input = this.items[i].input.toString();
+			// Enter ends an input that others start with (e.g. 1 and 10)
+			console.add_hotspot(input + (this.has_longer(input) ? '\r' : ''));
+			this.pos[i] = { row: row, col: console.current_column };
+			this.print_item(i, i == this.selected);
+		}
+		console.crlf();
+		if (console.current_row <= row)	// scrolled
+			this.movable = false;
+	}
+	if (console.aborted)
+		this.movable = false;
+};
+
+// Displays what's below the items: the footer, an optional note and the prompt
+ItemList.prototype.show_prompt = function(menuid, note)
+{
+	var bottom = console.screen_rows - 1;
+	var row = console.current_row;
+
+	console.line_counter = 1;	// (0 wouldn't count blank lines)
+	if (gamesrv) {
+		if (!bbs.menu("xtrn_gamesrv_tail_" + menuid, P_NOERROR)) {
+			bbs.menu("xtrn_gamesrv_tail", P_NOERROR);
+		}
+	}
+	if (!bbs.menu("xtrnmenu_tail_" + menuid, P_NOERROR) && !bbs.menu("xtrnmenu_tail", P_NOERROR)) {
+		bbs.menu("xtrn_tail", P_NOERROR);
+	}
+	if (note !== undefined) {
+		console.crlf();
+		writeln(note);
+	}
+	bbs.node_sync();
+	console.mnemonics(this.options.which);
+
+	// The items moved up if that scrolled the screen
+	if (console.current_row >= bottom) {
+		var lines = console.line_counter - 1;
+		var scrolled = row + lines - bottom;
+		// (the line counter was reset, or stopped at a screenful)
+		if (scrolled < 0 || lines >= bottom - 1)
+			this.movable = false;
+		for (var i = 0; i < this.pos.length; i++) {
+			this.pos[i].row -= scrolled;
+			if (this.pos[i].row < 0)
+				this.movable = false;
+		}
+	}
+};
+
+// Moves the highlight, returning false if the menu must be displayed again
+ItemList.prototype.select = function(index, sound)
+{
+	var old = this.selected;
+
+	if (index == old)
+		return true;
+	this.selected = index;
+	lightbar_sound(sound);
+	if (!this.movable || !this.pos[old] || !this.pos[index])
+		return false;
+	var attr = console.attributes;
+	console.pushxy();
+	this.repaint(old, false);
+	this.repaint(index, true);
+	console.popxy();
+	console.attributes = attr;
+	return this.movable;
+};
+
+ItemList.prototype.repaint = function(index, inverse)
+{
+	console.gotoxy(this.pos[index].col + 1, this.pos[index].row + 1);
+	this.print_item(index, inverse);
+	console.print("\x01n");
+	if (index + this.per_col >= this.items.length)	// nothing to the right
+		console.cleartoeol();
+};
+
+// Whether any item's input starts with, and is longer than, 'str'
+ItemList.prototype.has_longer = function(str)
+{
+	str = str.toLowerCase();
+	return this.items.some(function(item) {
+		var input = item.input.toString().toLowerCase();
+		return input.length > str.length && input.substr(0, str.length) == str;
+	});
+};
+
+ItemList.prototype.find = function(str)
+{
+	for (var i = 0; i < this.items.length; i++) {
+		if (this.items[i].input.toString().toLowerCase() == str.toLowerCase())
+			return i;
+	}
+	return -1;
+};
+
+// Reads the rest of an item's input, given its first key. Enter is only needed
+// after an input that others start with. Returns the item's index or -1.
+ItemList.prototype.read_input = function(str)
+{
+	var echoed = 0;
+	var index = -1;
+
+	while (bbs.online && !js.terminated) {
+		if (!this.has_longer(str)) {
+			index = this.find(str);
+			break;
+		}
+		write(str.charAt(str.length - 1));
+		echoed++;
+		var key;
+		do {
+			key = console.getkey().toLowerCase();
+		} while (key == KEY_HOVER && bbs.online);
+		if (key == '\r') {
+			index = this.find(str);
+			break;
+		}
+		if (key < ' ' || key == '\x7f')	// Ctrl-C, Backspace, Esc, etc.
+			break;
+		str += key;
+	}
+	if (index < 0) {
+		while (echoed-- > 0)
+			console.backspace();
+	}
+	return index;
+};
+
+// Waits for the user to choose an item, moving the highlight meanwhile
+// Returns the item, 'q' or Esc to quit, KEY_LEFT to go back (from the first
+// item) or one of 'keys'; undefined if the menu must be displayed again
+ItemList.prototype.getitem = function(keys)
+{
+	var hover = typeof console.get_hover == "function" && this.pos.length
+		&& console.mouse_mode && !(console.mouse_mode & MOUSE_MODE_ANY);
+
+	if (hover)
+		console.mouse_mode |= MOUSE_MODE_ANY;
+	try {
+		return this.getitem_loop(keys || "");
+	} finally {
+		if (hover && (console.mouse_mode & MOUSE_MODE_ANY))
+			console.mouse_mode &= ~MOUSE_MODE_ANY;
+	}
+};
+
+ItemList.prototype.getitem_loop = function(keys)
+{
+	var last = this.items.length - 1;
+
+	while (bbs.online && !js.terminated) {
+		var row = console.current_row;
+		var key = console.getkey().toLowerCase();
+		var next = this.selected;
+
+		// Something else was displayed meanwhile (e.g. a node message)
+		if (console.line_counter || console.current_row != row)
+			this.movable = false;
+		if (console.aborted)
+			return undefined;
+		if (!key)
+			continue;
+		if (key == 'q' || key == '\x1B')
+			return key;
+		if (key == '\r') {
+			lightbar_sound("choose");
+			return this.items[this.selected];
+		}
+		if (key == KEY_LEFT && this.selected == 0)
+			return key;
+		if (key == KEY_HOVER && typeof console.get_hover == "function") {
+			var index = this.find(console.get_hover().replace('\r', ''));
+			if (index >= 0 && !this.select(index, "hover"))
+				return undefined;
+			continue;
+		}
+		if ([KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_HOME, KEY_END].indexOf(key) >= 0) {
+			if (!this.pos.length)	// a menu file, with nothing highlighted
+				continue;
+			if (key == KEY_UP)
+				next = next > 0 ? next - 1 : last;
+			else if (key == KEY_DOWN)
+				next = next < last ? next + 1 : 0;
+			else if (key == KEY_HOME)
+				next = 0;
+			else if (key == KEY_END)
+				next = last;
+			else if (next >= this.per_col)	// to the other column
+				next -= this.per_col;
+			else if (next + this.per_col <= last)
+				next += this.per_col;
+			if (!this.select(next, "move"))
+				return undefined;
+			continue;
+		}
+		if (keys.indexOf(key) >= 0)
+			return key;
+		next = this.read_input(key);
+		if (next >= 0) {
+			lightbar_sound("hotkey");
+			this.selected = next;	// for when the menu is displayed again
+			return this.items[next];
+		}
+		if (console.aborted)
+			return undefined;
+	}
+	return undefined;
+};
 
 if ((argv[0] == 'command') && (typeof argv[1] !== "undefined")) {
 	docommand(argv[1], (typeof argv[2] !== "undefined" ? argv[2] : ""), (typeof argv[3] !== "undefined" ? argv[3] : ""));
@@ -43,18 +383,18 @@ if ((argv[0] == 'command') && (typeof argv[1] !== "undefined")) {
 } else {
 	for (i in argv) {
 		for (j in xtrn_area.sec_list) {
-			if (argv[i].toLowerCase() == xtrn_area.sec_list[j].code)
+			if (argv[i].toLowerCase() == xtrn_area.sec_list[j].code.toLowerCase())
 				xsec = j;
 		}
 	}
 	
 	if (xsec > -1) {
 		// if its the id of a standard section menu
-		if (options.use_xtrn_sec) {
+		if (ExternalMenus.options.use_xtrn_sec) {
 			// stock menu
-			js.exec("xtrn_sec.js", {}, xsec);
+			js.exec("xtrn_sec.js", {}, xtrn_area.sec_list[xsec].code);
 		} else {
-			external_menu_custom(xsec);
+			external_menu_custom(xtrn_area.sec_list[xsec].code, /* section: */true);
 		}
 	} else if (typeof argv[0] !== "undefined") {
 		// if its not a section menu, assume it is a custom menu
@@ -536,34 +876,59 @@ function filearea(filelib, filedir) {
 		}
 }
 
-// Renders the menu
-function external_menu_custom(menuid)
+// Runs an external program
+function run_program(options, code)
 {
-	var i, menucheck, menuobj, item_multicolumn_fmt, item_singlecolumn_fmt,
-		item_multicolumn_fmt_inverse, item_singlecolumn_fmt_inverse,
-		cost, multicolumn, selected_index = 0, menuitemsfiltered = [];
-	var validkeys = []; // valid chars on menu selection
-	var keymax = 0; // max integer allowed on menu selection
+	if (typeof xtrn_area.prog[code] !== "undefined") {
+		bbs.exec_xtrn(code);
+	} else {
+		doerror(options.custom_menu_program_not_found_msg.replace('%PROGRAMID%', code));
+	}
+}
+
+// Renders the menu
+// 'section' is true when menuid is the code of an external program section: one
+// with the code "MAIN" is not the main menu, so its menu ID is "section_main"
+// (e.g. for its options and display files)
+function external_menu_custom(menuid, section)
+{
+	var menuobj, selected_index = 0, menuitemsfiltered = [];
 	
 	if (menuid == undefined) {
 		menuid = 'main';
 	}
 	
+	var section_code;
+	if (section && menuid.toLowerCase() == 'main') {
+		section_code = menuid;
+		menuid = 'section_main';
+	}
+	
 	var options = ExternalMenus.getOptions('custommenu', menuid);
 	
 	menuobj = ExternalMenus.getMenu(menuid);
+	if (!menuobj && section_code !== undefined) {
+		menuobj = ExternalMenus.getSectionMenu(section_code);
+	}
 	
-	// Allow overriding auto-format on a per-menu basis
-	var multicolumn_fmt = options.multicolumn_fmt;
-	var singlecolumn_fmt = options.singlecolumn_fmt;
-	var multicolumn_fmt_inverse = options.multicolumn_fmt_inverse;
-	var singlecolumn_fmt_inverse = options.singlecolumn_fmt_inverse;
+	// Allow overriding the format on a per-item basis
+	// great for featuring a specific game
+	function item_text(item, multicolumn, inverse) {
+		var fmt = (multicolumn ? 'multicolumn_fmt' : 'singlecolumn_fmt') + (inverse ? '_inverse' : '');
+		var cost = '';
+		if (item.type == 'quit') {
+			fmt = options['return_' + fmt];
+		} else {
+			var item_fmt = options[item.target.toLowerCase() + '-' + fmt];
+			fmt = item_fmt !== undefined ? item_fmt : options[fmt];
+			if (item.type == 'xtrnprog') {
+				cost = xtrn_area.prog[item.target.toLowerCase()].cost;
+			}
+		}
+		return format(fmt, item.input.toString().toUpperCase(), item.title, cost);
+	}
 	
 	while (bbs.online) {
-		// Turn off pausing while displaying the menu. If it pauses, the kb nav 
-		// will not be able to work properly
-		bbs.sys_status|=SS_PAUSEOFF;
-
 		console.aborted = false;
 		
 		if (typeof menuobj === "undefined") {
@@ -575,7 +940,7 @@ function external_menu_custom(menuid)
 		}
 		
 		if (options.clear_screen) {
-			console.clear(LIGHTGRAY);
+			console.clear(LIGHTGRAY, false);
 		}
 		
 		if (user.security.restrictions&UREST_XTRN) {
@@ -604,374 +969,110 @@ function external_menu_custom(menuid)
 		if (gamesrv && (menuid == 'main')) {
 			menuitemsfiltered.push({
 				input: 'Q',
-				title: options.custom_logoff_msg,
+				title: label(options, 'logoff_msg', options.custom_logoff_msg),
 				target: '',
 				type: 'quit',
 			});
 		} else if (menuid == 'main') {
 			menuitemsfiltered.push({
 				input: 'Q',
-				title: options.custom.quit_msg,
+				title: label(options, 'quit_msg', options.custom_quit_msg),
 				target: '',
 				type: 'quit',
 			});
 		} else {
 			menuitemsfiltered.unshift({
 				input: 'Q',
-				title: options.custom.return_msg,
+				title: label(options, 'return_msg', options.custom_return_msg),
 				target: '',
 				type: 'quit',
 			});
 		}
 		
+		// Turn off pausing while displaying the menu. If it pauses, the kb nav 
+		// will not be able to work properly
+		bbs.sys_status|=SS_PAUSEOFF;
+		
 		if (!bbs.menu("xtrnmenu_head_" + menuid, P_NOERROR) && !bbs.menu("xtrnmenu_head", P_NOERROR)) {
 			bbs.menu("xtrn_head", P_NOERROR);
 		}
 		
+		var list = new ItemList(options, menuitemsfiltered, selected_index, item_text);
+		
 		// if file exists text/menu/xtrnmenu_(menuid).[rip|ans|mon|msg|asc], 
 		// then display that, otherwise dynamiic
 		if (!bbs.menu("xtrnmenu_" + menuid, P_NOERROR)) {
-			
-			// determine lines left. we can't know the size of the footer so 
-			// let the sysop use singlecolumn_margin to specify that. Below
-			// calcution will always leave room for titles and underline even
-			// if they aren't rendered
-			var linesleft = console.screen_rows - console.line_counter - options.singlecolumn_margin 
-				- 2 - 2; // -2 for header_fmt/crlf and -2 for crlf and footer
-			if(options.titles.trimRight() != '') linesleft = linesleft - 1;
-			if(options.underline.trimRight() != '') linesleft = linesleft - 2;
-			
-			multicolumn = menuitemsfiltered.length  > linesleft;
-			
 			// if no custom menu file in text/menu, create a dynamic one
-			printf(options.header_fmt, menuobj.title);
-			if(options.titles.trimRight() != '')
-				write(options.titles);
-			if(multicolumn) {
-				write(options.multicolumn_separator);
-				if (options.titles.trimRight() != '')
-					write(options.titles);
-			}
-			if(options.underline.trimRight() != '') {
-				console.crlf();
-				write(options.underline);
-			}
-			if(multicolumn) {
-				write(options.multicolumn_separator);
-				if (options.underline.trimRight() != '')
-					write(options.underline);
-			}
-			console.crlf();
-			
-			// n is the number of items for the 1st column
-			var n;
-			if (multicolumn) {
-				n = Math.floor(menuitemsfiltered.length / 2) + (menuitemsfiltered.length & 1);
-			} else {
-				n = menuitemsfiltered.length;
-			}
-			
-			// j is the index for each menu item on 2nd column
-			var j = n; // start j at the first item for 2nd column
-			for (i = 0; i < n && !console.aborted; i++) {
-				cost = "";
-				if (menuitemsfiltered[i].type == "xtrnprog") {
-					// if its an external program, get the cost
-					cost = xtrn_area.prog[menuitemsfiltered[i].target.toLowerCase()].cost;
-				}
-				
-				console.add_hotspot(menuitemsfiltered[i].input.toString());
-				
-				validkeys.push(menuitemsfiltered[i].input.toString());
-				var intCheck = Number(menuitemsfiltered[i].input);
-				if (!intCheck.isNaN) {
-					if (intCheck > keymax) {
-						keymax = menuitemsfiltered[i].input;
-					}
-				}
-				
-				// allow overriding format on a per-item basis
-				// great for featuring a specific game
-				var checkkey = menuitemsfiltered[i].target.toLowerCase() + '-multicolumn_fmt';
-				item_multicolumn_fmt = (typeof options[checkkey] !== "undefined") ?
-					options[checkkey] : options.multicolumn_fmt;
-				var checkkeyinv = menuitemsfiltered[i].target.toLowerCase() + '-multicolumn_fmt_inverse';
-				item_multicolumn_fmt_inverse = (typeof options[checkkeyinv] !== "undefined") ?
-					options[checkkeyinv] : options.multicolumn_fmt_inverse;
-				
-				checkkey = menuitemsfiltered[i].target.toLowerCase() + '-singlecolumn_fmt';
-				checkkeyinv = menuitemsfiltered[i].target.toLowerCase() + '-singlecolumn_fmt_inverse';
-				item_singlecolumn_fmt = (typeof options[checkkey] !== "undefined") ?
-					options[checkkey] : options.singlecolumn_fmt;
-				item_singlecolumn_fmt_inverse = (typeof options[checkkeyinv] !== "undefined") ?
-					options[checkkeyinv] : options.singlecolumn_fmt_inverse;
-				
-				if (selected_index == i) {
-					printf(
-						menuitemsfiltered[i].type == 'quit' ? options.return_multicolumn_fmt_inverse : item_multicolumn_fmt_inverse,
-						menuitemsfiltered[i].input.toString().toUpperCase(),
-						menuitemsfiltered[i].title,
-						menuitemsfiltered[i].type == 'quit' ? '' : cost
-					);
-				} else {
-					printf(
-						menuitemsfiltered[i].type == 'quit' ? options.return_multicolumn_fmt : item_multicolumn_fmt,
-						menuitemsfiltered[i].input.toString().toUpperCase(),
-						menuitemsfiltered[i].title,
-						menuitemsfiltered[i].type == 'quit' ? '' : cost
-					);
-				}
-				
-				if (multicolumn) {
-					if (typeof menuitemsfiltered[j] !== "undefined") {
-						validkeys.push(menuitemsfiltered[j].input.toString());
-						
-						var intCheck = Number(menuitemsfiltered[j].input);
-						if (!intCheck.isNaN) {
-							if (intCheck > keymax) {
-								keymax = menuitemsfiltered[j].input;
-							}
-						}
-						
-						// allow overriding format on a per-item basis
-						// great for featuring a specific game
-						var checkkey = menuitemsfiltered[j].target.toLowerCase() + '-multicolumn_fmt';
-						item_multicolumn_fmt = (typeof options[checkkey] !== "undefined") ?
-							options[checkkey] : options.multicolumn_fmt;
-						var checkkeyinv = menuitemsfiltered[j].target.toLowerCase() + '-multicolumn_fmt_inverse';
-						item_multicolumn_fmt_inverse = (typeof options[checkkeyinv] !== "undefined") ?
-							options[checkkeyinv] : options.multicolumn_fmt_inverse;
-						
-						write(options.multicolumn_separator);
-						console.add_hotspot(menuitemsfiltered[j].input.toString());
-						
-						if (selected_index == j) {
-							printf(
-								menuitemsfiltered[j].type == 'quit' ? options.return_multicolumn_fmt_inverse : item_multicolumn_fmt_inverse,
-								menuitemsfiltered[j].input.toString().toUpperCase(),
-								menuitemsfiltered[j].title,
-								menuitemsfiltered[j].type == 'quit' ? '' : cost
-							);
-						} else {
-							printf(
-								menuitemsfiltered[j].type == 'quit' ? options.return_multicolumn_fmt : item_multicolumn_fmt,
-								menuitemsfiltered[j].input.toString().toUpperCase(),
-								menuitemsfiltered[j].title,
-								menuitemsfiltered[j].type == 'quit' ? '' : cost
-							);
-						}
-					} else {
-						write(options.multicolumn_separator);
-					}
-					j++;
-				}
-				console.crlf();
-			}
-			
-			if (gamesrv) {
-				if (!bbs.menu("xtrn_gamesrv_tail_" + menuid, P_NOERROR)) {
-					bbs.menu("xtrn_gamesrv_tail", P_NOERROR);
-				}
-			}
-			
-			if (!bbs.menu("xtrnmenu_tail_" + menuid, P_NOERROR) && !bbs.menu("xtrnmenu_tail", P_NOERROR)) {
-				bbs.menu("xtrn_tail", P_NOERROR);
-			}
-			
-			bbs.node_sync();
-			console.mnemonics(options.which);
-			
-			// turn back on pausing
-			bbs.sys_status&=~SS_PAUSEOFF;
+			list.header = format(options.header_fmt, menuobj.title);
+			list.show();
+			list.show_prompt(menuid);
 		}
 		
-		validkeys.push('q');
-		validkeys.push("\x1B");
-		validkeys.push(KEY_LEFT);
-		validkeys.push(KEY_RIGHT);
-		validkeys.push(KEY_UP);
-		validkeys.push(KEY_DOWN);
-		validkeys.push("\x0d"); //enter
+		// turn back on pausing
+		bbs.sys_status&=~SS_PAUSEOFF;
 		
-		var keyin, keyin2;
-		var maxkeylen = 0;
-		var maxfirstkey = 0;
-		var morekeys = [];
-
-		for (var k in validkeys) {
-			if (validkeys[k] == "\x1B") {
-				continue;
-			}
-			if (validkeys[k].length > maxkeylen) {
-				maxkeylen = validkeys[k].length;
-			}
-			if (validkeys[k].length > 1) {
-				morekeys.push(validkeys[k].toString().toLowerCase().substring(0,1));
-			}
+		var keyin = list.getitem();
+		selected_index = list.selected;
+		
+		if (keyin === undefined) {
+			continue;
 		}
-		
-		// get first key
-		keyin = console.getkey();
-		keyin = keyin.toString().toLowerCase();
-		
-		if (gamesrv && ((keyin == "\x1B")) && (menuid == 'main')) {
-			// don't have ESC do anything on the main menu
-		} else if ((keyin == 'q') || (keyin == "\x1B")) {
-			if (gamesrv && (menuid == 'main')) {
+		if (gamesrv && (menuid == 'main')) {
+			if (keyin == 'q') {
 				// doing it this way rather than calling bbs.logoff()
 				// so that the prompt defaults to Yes
 				console.crlf();
 				if (console.yesno("Do you wish to logoff")) {
 					bbs.logoff(false);
 				}
-			} else {
-				console.clear();
-				return;
+			} else if ((keyin == KEY_LEFT) || (keyin.type == 'quit')) {
+				bbs.logoff();
 			}
-		} else if (keyin == KEY_UP) {
-			--selected_index;
-			if (selected_index < 0) {
-				selected_index = menuitemsfiltered.length - 1;
-			}
-			continue;
-		} else if (keyin == KEY_DOWN) {
-			++selected_index;
-			if (selected_index > (menuitemsfiltered.length - 1)) {
-				selected_index = 0;
-			}
-			continue;
-		} else if (keyin == KEY_LEFT) {
-			var row_limit = n -1;
-			if (selected_index == 0) {
-				// first item, go back menu
-				if (gamesrv && (menuid == 'main')) {
-					bbs.logoff();
-				} else {
-					console.clear();
-					return;
-				}
-			} else if (selected_index <= row_limit) {
-				// on first col
-				var new_selected_index = selected_index + n;
-				if (typeof menuitemsfiltered[new_selected_index] === "undefined") {
-					// no item on right, no change
-				} else {
-					selected_index = new_selected_index;
-				}
-			} else {
-				// on second col
-				selected_index = selected_index - n;
-			}
-		} else if (keyin == KEY_RIGHT) {
-			var row_limit = n - 1;
-			if (selected_index <= row_limit) {
-				// on first col
-				var new_selected_index = selected_index + n;
-				if (typeof menuitemsfiltered[new_selected_index] === "undefined") {
-					// no item on right, no change
-				} else {
-					selected_index = new_selected_index;
-				}
-			} else {
-				// on second col
-				selected_index = selected_index - n;
-			}
+			// ESC doesn't do anything on the main menu
+		} else if ((typeof keyin === "string") || (keyin.type == 'quit')) {
+			console.clear();
+			return;
 		}
 		
-		// if ENTER on a QUIT item, exit
-		if (keyin == "\x0d") {
-			if (menuitemsfiltered[selected_index].type == "quit") {
-				if (gamesrv && (menuid == 'main')) {
-					bbs.logoff();
-				} else {
-					console.clear();
-					return;
-				}
-			}
-		}
-		
-		// The logic below is to make it not require enter for as
-		// many items as possible
-		
-		// if max keys is 2 and they entered something that might have
-		// a second digit/char, then get the key
-		if ((maxkeylen == 2) && (keyin !== "\x0d")) {
-			if (morekeys.indexOf(keyin) !== -1) {
-				write(keyin);
-				keyin2 = console.getkey(); // either the second digit or enter
-				if ((keyin2 !== "\r") && (keyin2 !== "\n") && (keyin2 !== "\r\n")) {
-					keyin = keyin + keyin2.toLowerCase();
-				}
-			}
-		} else if ((maxkeylen > 2) && (keyin !== "\x0d")) {
-			// there there are more than 99 items, then just use getkeys 
-			// for the rest
-			write(keyin);
-			keyin2 = console.getkeys(validkeys, keymax);
-			keyin = keyin + keyin2.toLowerCase();
-		}
-		
-		if (keyin) {
+		if (typeof keyin === "object") {
+			var menutarget = keyin.target ? keyin.target.toLowerCase() : null;
 			
-			menuitemsfiltered.some(function (menuitemfiltered) {
-				var menutarget = menuitemfiltered.target ? menuitemfiltered.target.toLowerCase() : null;
-				var menuinput = menuitemfiltered.input.toString().toLowerCase();
-				
-				if ((menuinput == keyin) || 
-					((keyin == "\x0d") && (menuitemsfiltered[selected_index].input == menuitemfiltered.input))) {
-					// update the selected index so the selected item is correct in the
-					// menu rendering if they used a key
-					for (var mm=0; mm<=menuitemsfiltered.length;mm++) {
-						if (menuitemsfiltered[mm].input == menuitemfiltered.input) {
-							selected_index = mm;
-							break;
-						}
+			switch (keyin.type) {
+				// custom menu, defined in xtrnmenu.json
+				case 'custommenu':
+					external_menu_custom(menutarget);
+					break;
+				// external program section
+				case 'xtrnmenu':
+					if (options.use_xtrn_sec) {
+						js.exec("xtrn_sec.js", {}, menutarget);
+					} else {
+						external_menu_custom(menutarget, /* section: */true);
 					}
-					
-					switch (menuitemfiltered.type) {
-						// custom menu, defined in xtrnmenu.json
-						case 'custommenu':
-							external_menu_custom(menutarget);
-							return true;
-						// external program section
-						case 'xtrnmenu':
-							if (options.use_xtrn_sec) {
-								js.exec("xtrn_sec.js", {}, menutarget);
-							} else {
-								external_menu_custom(menutarget);
-							}
-							return true;
-						// external program
-						case 'xtrnprog':
-							// run the external program
-							if (typeof xtrn_area.prog[menutarget] !== "undefined") {
-								bbs.exec_xtrn(menutarget);
-								return true;
-							} else {
-								doerror(options.custom_menu_program_not_found_msg.replace('%PROGRAMID%', menutarget));
-							}
-							break;
-						case 'command':
-							bbs.exec(menutarget);
-							return true;
-						case 'recentall':
-						case 'recentuser':
-						case 'mostlaunchedall':
-						case 'mostlauncheduser':
-						case 'longestrunall':
-						case 'longestrunuser':
-							special_menu(menuitemfiltered.type, menuitemfiltered.title, menutarget);
-							return true;
-						case 'search':
-							search_menu(menuitemfiltered.title, menutarget);
-							return true;
-						case 'favorites':
-							favorites_menu(menuitemfiltered.title, menutarget);
-							return true;
-					} //switch
-				} // if menu item matched keyin
-			}); // foreach menu item
-		} // if keyin
+					break;
+				// external program
+				case 'xtrnprog':
+					run_program(options, menutarget);
+					break;
+				case 'command':
+					bbs.exec(menutarget);
+					break;
+				case 'recentall':
+				case 'recentuser':
+				case 'mostlaunchedall':
+				case 'mostlauncheduser':
+				case 'longestrunall':
+				case 'longestrunuser':
+					special_menu(keyin.type, keyin.title, menutarget);
+					break;
+				case 'search':
+					search_menu(keyin.title, menutarget);
+					break;
+				case 'favorites':
+					favorites_menu(keyin.title, menutarget);
+					break;
+			} //switch
+		} // if an item was chosen
 	} // main bbs.online loop
 }
 
@@ -982,15 +1083,19 @@ function special_menu(menutype, title, itemcount) {
 		itemcount = 0;
 	}
 	
-	var i, menucheck, item_multicolumn_fmt, item_singlecolumn_fmt,
-		item_multicolumn_fmt_inverse, item_singlecolumn_fmt_inverse,
-		multicolumn, selected_index = 0, menuitemsfiltered = [];
-	var validkeys = []; // valid chars on menu selection
-	var keymax = 0; // max integer allowed on menu selection
+	var selected_index = 0, menuitemsfiltered = [];
 	
 	var menuid = menutype;
 	
 	var options = ExternalMenus.getOptions('custommenu', menuid);
+	
+	function item_text(item, multicolumn, inverse) {
+		var fmt = item.type == 'quit'
+			? (multicolumn ? 'return_multicolumn_special_fmt' : 'return_singlecolumn_special_fmt')
+			: (multicolumn ? 'multicolumn_fmt_special' : 'singlecolumn_fmt_special');
+		return format(options[fmt + (inverse ? '_inverse' : '')], item.input, item.title,
+			item.type == 'quit' ? '' : item.stats);
+	}
 	
 	while (bbs.online) {
 		console.aborted = false;
@@ -1009,7 +1114,7 @@ function special_menu(menutype, title, itemcount) {
 			bbs.menu("xtrn_head", P_NOERROR);
 		}
 		
-		if ((menuobj === undefined) || (!menuobj.items.length)) {
+		if (!menuobj || !menuobj.items.length) {
 			write(options.no_programs_msg);
 			break;
 		}
@@ -1019,258 +1124,36 @@ function special_menu(menutype, title, itemcount) {
 		// The quit item is intended to aid in the lightbar navigation
 		menuitemsfiltered.unshift({
 			input: 'Q',
-			title: options.custom.return_msg,
+			title: label(options, 'return_msg', options.custom_return_msg),
 			target: '',
 			type: 'quit',
 		});
 		
-		// determine lines left. we can't know the size of the footer so 
-		// let the sysop use singlecolumn_margin to specify that. Below
-		// calcution will always leave room for titles and underline even
-		// if they aren't rendered
-		var linesleft = console.screen_rows - console.line_counter - options.singlecolumn_margin
-			- 2 - 2; // -2 for header_fmt/crlf and -2 for crlf and footer
-		if(options.titles.trimRight() != '') linesleft = linesleft - 1;
-		if(options.underline.trimRight() != '') linesleft = linesleft - 2;
+		var list = new ItemList(options, menuitemsfiltered, selected_index, item_text);
+		bbs.sys_status|=SS_PAUSEOFF;
+		list.header = format(options.header_fmt, title);
+		list.show();
+		list.show_prompt(menuid);
+		bbs.sys_status&=~SS_PAUSEOFF;
 		
-		multicolumn = menuitemsfiltered.length  > linesleft;
+		var keyin = list.getitem();
+		selected_index = list.selected;
 		
-		// if no custom menu file in text/menu, create a dynamic one
-		printf(options.header_fmt, title);
-		if(options.titles.trimRight() != '')
-			write(options.titles);
-		if(multicolumn) {
-			write(options.multicolumn_separator);
-			if (options.titles.trimRight() != '')
-				write(options.titles);
+		if (keyin === undefined) {
+			continue;
 		}
-		if(options.underline.trimRight() != '') {
-			console.crlf();
-			write(options.underline);
-		}
-		if(multicolumn) {
-			write(options.multicolumn_separator);
-			if (options.underline.trimRight() != '')
-				write(options.underline);
-		}
-		console.crlf();
-		
-		// n is the number of items for the 1st column
-		var n;
-		if (multicolumn) {
-			n = Math.floor(menuitemsfiltered.length / 2) + (menuitemsfiltered.length & 1);
-		} else {
-			n = menuitemsfiltered.length;
-		}
-		
-		// j is the index for each menu item on 2nd column
-		var j = n; // start j at the first item for 2nd column
-		for (i = 0; i < n && !console.aborted; i++) {
-			console.add_hotspot(menuitemsfiltered[i].input.toString());
-			
-			validkeys.push(menuitemsfiltered[i].input.toString());
-			
-			if (menuitemsfiltered[i].input > keymax) {
-				keymax = menuitemsfiltered[i].input;
-			}
-			
-			if (i == selected_index) {
-				var itemformatret = multicolumn ? options.return_multicolumn_special_fmt_inverse : options.return_singlecolumn_special_fmt_inverse;
-				var itemformat = multicolumn ? options.multicolumn_fmt_special_inverse : options.singlecolumn_fmt_special_inverse
-				printf(
-					menuitemsfiltered[i].type == 'quit' ? itemformatret : itemformat, 
-					menuitemsfiltered[i].input,
-					menuitemsfiltered[i].title,
-					menuitemsfiltered[i].type == 'quit' ? '' : menuitemsfiltered[i].stats
-				);
-			} else {
-				var itemformatret = multicolumn ? options.return_multicolumn_special_fmt : options.return_singlecolumn_special_fmt;
-				var itemformat = multicolumn ? options.multicolumn_fmt_special : options.singlecolumn_fmt_special
-				printf(
-					menuitemsfiltered[i].type == 'quit' ? itemformatret : itemformat,
-					menuitemsfiltered[i].input,
-					menuitemsfiltered[i].title,
-					menuitemsfiltered[i].type == 'quit' ? '' : menuitemsfiltered[i].stats
-				);
-			}
-
-			if (multicolumn) {
-				if (typeof menuitemsfiltered[j] !== "undefined") {
-					validkeys.push(menuitemsfiltered[j].input.toString());
-
-					if (menuitemsfiltered[j].input > keymax) {
-						keymax = menuitemsfiltered[i].input;
-					}
-
-					write(options.multicolumn_separator);
-					console.add_hotspot(menuitemsfiltered[j].input.toString());
-					
-					if (j == selected_index) {
-						printf(
-							menuitemsfiltered[j].type == 'quit' ? options.return_multicolumn_special_fmt_inverse : options.multicolumn_fmt_special_inverse,
-							menuitemsfiltered[j].input,
-							menuitemsfiltered[j].title,
-							menuitemsfiltered[j].type == 'quit' ? '' : menuitemsfiltered[j].stats
-						);
-					} else {
-						printf(
-							menuitemsfiltered[j].type == 'quit' ? options.return_multicolumn_special_fmt : options.multicolumn_fmt_special,
-							menuitemsfiltered[j].input,
-							menuitemsfiltered[j].title,
-							menuitemsfiltered[j].type == 'quit' ? '' : menuitemsfiltered[j].stats
-						);
-					}
-				} else {
-					write(options.multicolumn_separator);
-				}
-				j++;
-			}
-			console.crlf();
-		}
-		
-		if (gamesrv) {
-			if (!bbs.menu("xtrn_gamesrv_tail_" + menuid, P_NOERROR)) {
-				bbs.menu("xtrn_gamesrv_tail", P_NOERROR);
-			}
-		}
-		
-		if (!bbs.menu("xtrnmenu_tail_" + menuid, P_NOERROR) && !bbs.menu("xtrnmenu_tail", P_NOERROR)) {
-			bbs.menu("xtrn_tail", P_NOERROR);
-		}
-		
-		bbs.node_sync();
-		console.mnemonics(options.which);
-		
-		validkeys.push('q');
-		validkeys.push("\x1B");
-		validkeys.push(KEY_LEFT);
-		validkeys.push(KEY_RIGHT);
-		validkeys.push(KEY_UP);
-		validkeys.push(KEY_DOWN);
-		validkeys.push("\x0d"); //enter
-		
-		var keyin, keyin2;
-		var maxkeylen = 0;
-		var maxfirstkey = 0;
-		var morekeys = [];
-		var k;
-		for (k in validkeys) {
-			if (validkeys[k] == "\x1B") {
-				continue;
-			}
-			if (validkeys[k].length > maxkeylen) {
-				maxkeylen = validkeys[k].length;
-			}
-			if (validkeys[k].length > 1) {
-				morekeys.push(validkeys[k].toString().toLowerCase().substring(0,1));
-			}
-		}
-		
-		// get first key
-		keyin = console.getkey();
-		keyin = keyin.toString().toLowerCase();
-		
-		// if ENTER on a QUIT item, exit
-		if (keyin == "\x0d") {
-			if (menuitemsfiltered[selected_index].type == "quit") {
-				console.clear();
-				return;
-			}
-		}
-		
-		if ((keyin == 'q') || (keyin == "\x1B")) {
+		if ((keyin == 'q') || (keyin == "\x1B") || (keyin == KEY_LEFT) || (keyin.type == 'quit')) {
 			console.clear();
 			return;
-		} else if (keyin == KEY_UP) {
-			--selected_index;
-			if (selected_index < 0) {
-				selected_index = menuitemsfiltered.length - 1;
-			}
-			continue;
-		} else if (keyin == KEY_DOWN) {
-			++selected_index;
-			if (selected_index > (menuitemsfiltered.length - 1)) {
-				selected_index = 0;
-			}
-			continue;
-		} else if (keyin == KEY_LEFT) {
-			var row_limit = n -1;
-			if (selected_index == 0) {
-				// first item, go back menu
-				console.clear();
-				return;
-			} else if (selected_index <= row_limit) {
-				// on first col
-				var new_selected_index = selected_index + n;
-				if (typeof menuitemsfiltered[new_selected_index] === "undefined") {
-					// no item on right, no change
-				} else {
-					selected_index = new_selected_index;
-				}
-			} else {
-				// on second col
-				selected_index = selected_index - n;
-			}
-		} else if (keyin == KEY_RIGHT) {
-			var row_limit = n - 1;
-			if (selected_index <= row_limit) {
-				// on first col
-				var new_selected_index = selected_index + n;
-				if (typeof menuitemsfiltered[new_selected_index] === "undefined") {
-					// no item on right, no change
-				} else {
-					selected_index = new_selected_index;
-				}
-			} else {
-				// on second col
-				selected_index = selected_index - n;
-			}
-		}		
-		
-		// The logic below is to make it not require enter for as
-		// many items as possible
-		
-		// if max keys is 2 and they entered something that might have
-		// a second digit/char, then get the key
-		if ((maxkeylen == 2) && (keyin !== "\x0d")) {
-			if (morekeys.indexOf(keyin) !== -1) {
-				write(keyin);
-				keyin2 = console.getkey(); // either the second digit or enter
-				if ((keyin2 !== "\r") && (keyin2 !== "\n") && (keyin2 !== "\r\n")) {
-					keyin = keyin + keyin2.toLowerCase();
-				}
-			}
-		} else if ((maxkeylen > 2) && (keyin !== "\x0d")) {
-			// there there are more than 99 items, then just use getkeys 
-			// for the rest
-			write(keyin);
-			keyin2 = console.getkeys(validkeys, keymax);
-			keyin = keyin + keyin2.toLowerCase();
 		}
 		
-		if (keyin) {
-			menuitemsfiltered.some(function (menuitemfiltered) {
-				var menutarget = menuitemfiltered.target.toLowerCase();
-				var menuinput = menuitemfiltered.input.toString().toLowerCase();
-				
-				if ((menuinput == keyin) ||
-					((keyin == "\x0d") && (menuitemsfiltered[selected_index].input == menuitemfiltered.input))) {
-					// everything in this menu is an xtrnprog
-					
-					// reset selected index, because the menus are dynamic and
-					// the order may change between executions
-					selected_index = 0;
-					
-					// run the external program
-					if (typeof xtrn_area.prog[menutarget] !== "undefined") {
-						bbs.exec_xtrn(menutarget);
-						return true;
-					} else {
-						doerror(options.custom_menu_program_not_found_msg.replace('%PROGRAMID%', menutarget));
-					}
-				} // if menu item matched keyin
-			}); // foreach menu item
-		} // if keyin
+		// everything in this menu is an xtrnprog
+		
+		// reset selected index, because the menus are dynamic and
+		// the order may change between executions
+		selected_index = 0;
+		
+		run_program(options, keyin.target.toLowerCase());
 	} // main bbs.online loop
 }
 
@@ -1281,15 +1164,17 @@ function search_menu(title, itemcount) {
 		itemcount = 0;
 	}
 	
-	var i, menucheck, item_multicolumn_fmt, item_singlecolumn_fmt,
-		item_multicolumn_fmt_inverse, item_singlecolumn_fmt_inverse,
-		multicolumn, selected_index = 0, menuitemsfiltered = [];
-	var validkeys = []; // valid chars on menu selection
-	var keymax = 0; // max integer allowed on menu selection
+	var i, selected_index = 0, menuitemsfiltered = [];
 	
 	var menuid = 'search';
 	
 	var options = ExternalMenus.getOptions('custommenu', menuid);
+	
+	function item_text(item, multicolumn, inverse) {
+		var fmt = (item.type == 'quit' ? 'return_' : '')
+			+ (multicolumn ? 'multicolumn_fmt' : 'singlecolumn_fmt') + (inverse ? '_inverse' : '');
+		return format(options[fmt], item.input, item.title, '');
+	}
 	
 	while (bbs.online) {
 		console.aborted = false;
@@ -1393,292 +1278,59 @@ function search_menu(title, itemcount) {
 		// The quit item is intended to aid in the lightbar navigation
 		menuitemsfiltered.unshift({
 			input: 'Q',
-			title: options.custom.return_msg !== undefined ? options.custom.return_msg : 'Return to Previous Menu',
+			title: label(options, 'return_msg', options.custom_return_msg),
 			target: '',
 			type: 'quit',
 		});
 		
-		// determine lines left. we can't know the size of the footer so 
-		// let the sysop use singlecolumn_margin to specify that. Below
-		// calcution will always leave room for titles and underline even
-		// if they aren't rendered
-		var linesleft = console.screen_rows - console.line_counter - options.singlecolumn_margin
-			- 2 - 2; // -2 for header_fmt/crlf and -2 for crlf and footer
-		if(options.titles.trimRight() != '') linesleft = linesleft - 1;
-		if(options.underline.trimRight() != '') linesleft = linesleft - 2;
+		var list = new ItemList(options, menuitemsfiltered, selected_index, item_text);
+		bbs.sys_status|=SS_PAUSEOFF;
+		list.show();
+		list.show_prompt(menuid, options.custom.searchagainmsg !== undefined
+			? options.custom.searchagainmsg : "\x01n\x01mPress S to Search Again.");
+		bbs.sys_status&=~SS_PAUSEOFF;
 		
-		multicolumn = menuitemsfiltered.length  > linesleft;
+		var keyin = list.getitem("s");
+		selected_index = list.selected;
 		
-		if(options.titles.trimRight() != '')
-			write(options.titles);
-		if(multicolumn) {
-			write(options.multicolumn_separator);
-			if (options.titles.trimRight() != '')
-				write(options.titles);
+		if (keyin === undefined) {
+			continue;
 		}
-		if(options.underline.trimRight() != '') {
-			console.crlf();
-			write(options.underline);
-		}
-		if(multicolumn) {
-			write(options.multicolumn_separator);
-			if (options.underline.trimRight() != '')
-				write(options.underline);
-		}
-		console.crlf();
-		
-		// n is the number of items for the 1st column
-		var n;
-		if (multicolumn) {
-			n = Math.floor(menuitemsfiltered.length / 2) + (menuitemsfiltered.length & 1);
-		} else {
-			n = menuitemsfiltered.length;
-		}
-		
-		// j is the index for each menu item on 2nd column
-		var j = n; // start j at the first item for 2nd column
-		for (i = 0; i < n && !console.aborted; i++) {
-			console.add_hotspot(menuitemsfiltered[i].input.toString());
-			
-			validkeys.push(menuitemsfiltered[i].input.toString());
-
-			if (menuitemsfiltered[i].input > keymax) {
-				keymax = menuitemsfiltered[i].input;
-			}
-			
-			if (i == selected_index) {
-				var itemformatret = multicolumn ? options.return_multicolumn_fmt_inverse : options.return_singlecolumn_fmt_inverse;
-				var itemformat = multicolumn ? options.multicolumn_fmt_inverse : options.singlecolumn_fmt_inverse;
-				printf(
-					menuitemsfiltered[i].type == 'quit' ? itemformatret : itemformat,
-					menuitemsfiltered[i].input,
-					menuitemsfiltered[i].title,
-					''
-				);
-			} else {
-				var itemformatret = multicolumn ? options.return_multicolumn_fmt : options.return_singlecolumn_fmt;
-				var itemformat = multicolumn ? options.multicolumn_fmt : options.singlecolumn_fmt;
-				printf(
-					menuitemsfiltered[i].type == 'quit' ? itemformatret : itemformat,
-					menuitemsfiltered[i].input,
-					menuitemsfiltered[i].title,
-					''
-				);
-			}
-			
-			if (multicolumn) {
-				if (typeof menuitemsfiltered[j] !== "undefined") {
-					validkeys.push(menuitemsfiltered[j].input.toString());
-					if (menuitemsfiltered[j].input > keymax) {
-						keymax = menuitemsfiltered[j].input;
-					}
-					
-					write(options.multicolumn_separator);
-					console.add_hotspot(menuitemsfiltered[j].input.toString());
-					
-					if (j == selected_index) {
-						var itemformatret = multicolumn ? options.return_multicolumn_fmt_inverse : options.return_singlecolumn_fmt_inverse;
-						var itemformat = multicolumn ? options.multicolumn_fmt_inverse : options.singlecolumn_fmt_inverse;
-						printf(
-							menuitemsfiltered[j].type == 'quit' ? itemformatret : itemformat,
-							menuitemsfiltered[j].input,
-							menuitemsfiltered[j].title,
-							''
-						);
-					} else {
-						var itemformatret = multicolumn ? options.return_multicolumn_fmt : options.return_singlecolumn_fmt;
-						var itemformat = multicolumn ? options.multicolumn_fmt : options.singlecolumn_fmt;
-						printf(
-							menuitemsfiltered[j].type == 'quit' ? itemformatret : itemformat,
-							menuitemsfiltered[j].input,
-							menuitemsfiltered[j].title,
-							''
-						);
-					}
-				} else {
-					write(options.multicolumn_separator);
-				}
-				j++;
-			}
-			console.crlf();
-		}
-		
-		if (gamesrv) {
-			if (!bbs.menu("xtrn_gamesrv_tail_" + menuid, P_NOERROR)) {
-				bbs.menu("xtrn_gamesrv_tail", P_NOERROR);
-			}
-		}
-		
-		if (!bbs.menu("xtrnmenu_tail_" + menuid, P_NOERROR) && !bbs.menu("xtrnmenu_tail", P_NOERROR)) {
-			bbs.menu("xtrn_tail", P_NOERROR);
-		}
-		
-		console.crlf();
-		writeln(options.custom.searchagainmsg !== undefined ? options.custom.searchagainmsg : 
-			"\x01n\x01mPress S to Search Again.")
-		
-		bbs.node_sync();
-		console.mnemonics(options.which);
-		
-		validkeys.push('q');
-		validkeys.push('s');
-		validkeys.push("\x1B");
-		validkeys.push(KEY_LEFT);
-		validkeys.push(KEY_RIGHT);
-		validkeys.push(KEY_UP);
-		validkeys.push(KEY_DOWN);
-		validkeys.push("\x0d"); //enter
-		
-		var keyin, keyin2;
-		var maxkeylen = 0;
-		var maxfirstkey = 0;
-		var morekeys = [];
-		var k;
-		for (k in validkeys) {
-			if (validkeys[k] == "\x1B") {
-				continue;
-			}
-			if (validkeys[k].length > maxkeylen) {
-				maxkeylen = validkeys[k].length;
-			}
-			if (validkeys[k].length > 1) {
-				morekeys.push(validkeys[k].toString().toLowerCase().substring(0,1));
-			}
-		}
-		
-		// get first key
-		keyin = console.getkey();
-		keyin = keyin.toString().toLowerCase();
-		
-		// The logic below is to make it not require enter for as
-		// many items as possible
-		
-		// if ENTER on a QUIT item, exit
-		if (keyin == "\x0d") {
-			if (menuitemsfiltered[selected_index].type == "quit") {
-				if (gamesrv && (menuid == 'main')) {
-					bbs.logoff();
-				} else {
-					console.clear();
-					return;
-				}
-			}
-		}
-		
-		if ((keyin == 'q') || (keyin == "\x1B")) {
+		if ((keyin == 'q') || (keyin == "\x1B") || (keyin == KEY_LEFT) || (keyin.type == 'quit')) {
 			console.clear();
 			return;
-		} else if (keyin == KEY_UP) {
-			--selected_index;
-			if (selected_index < 0) {
-				selected_index = menuitemsfiltered.length - 1;
-			}
-			continue;
-		} else if (keyin == KEY_DOWN) {
-			++selected_index;
-			if (selected_index > (menuitemsfiltered.length - 1)) {
-				selected_index = 0;
-			}
-			continue;
-		} else if (keyin == KEY_LEFT) {
-			var row_limit = n -1;
-			if (selected_index == 0) {
-				// first item, go back menu
-				if (gamesrv && (menuid == 'main')) {
-					bbs.logoff();
-				} else {
-					console.clear();
-					return;
-				}
-			} else if (selected_index <= row_limit) {
-				// on first col
-				var new_selected_index = selected_index + n;
-				if (typeof menuitemsfiltered[new_selected_index] === "undefined") {
-					// no item on right, no change
-				} else {
-					selected_index = new_selected_index;
-				}
-			} else {
-				// on second col
-				selected_index = selected_index - n;
-			}
-		} else if (keyin == KEY_RIGHT) {
-			var row_limit = n - 1;
-			if (selected_index <= row_limit) {
-				// on first col
-				var new_selected_index = selected_index + n;
-				if (typeof menuitemsfiltered[new_selected_index] === "undefined") {
-					// no item on right, no change
-				} else {
-					selected_index = new_selected_index;
-				}
-			} else {
-				// on second col
-				selected_index = selected_index - n;
-			}
 		}
 		
-		// if max keys is 2 and they entered something that might have
-		// a second digit/char, then get the key
-		if ((maxkeylen == 2) && (keyin !== "\x0d")) {
-			if (morekeys.indexOf(keyin) !== -1) {
-				write(keyin);
-				keyin2 = console.getkey(); // either the second digit or enter
-				if ((keyin2 !== "\r") && (keyin2 !== "\n") && (keyin2 !== "\r\n")) {
-					keyin = keyin + keyin2.toLowerCase();
-				}
-			}
-		} else if ((maxkeylen > 2) && (keyin !== "\x0d")) {
-			// there there are more than 99 items, then just use getkeys 
-			// for the rest
-			write(keyin);
-			keyin2 = console.getkeys(validkeys, keymax);
-			keyin = keyin + keyin2.toLowerCase();
+		if (keyin == 's') {
+			console.crlf();
+			console.crlf();
+			write(typeof options.custom.entersearchterm !== "undefined" ?
+				options.custom.entersearchterm : "Enter search term: ");
+			var searchterm = console.getstr(searchterm, 40,
+					K_LINE | K_EDIT | K_NOEXASC | K_TRIM);
+			selected_index = 0;
+			continue;
 		}
 		
-		if (keyin) {
-			if (keyin == 's') {
-				console.crlf();
-				console.crlf();
-				write(typeof options.custom.entersearchterm !== "undefined" ?
-					options.custom.entersearchterm : "Enter search term: ");
-				var searchterm = console.getstr(searchterm, 40,
-						K_LINE | K_EDIT | K_NOEXASC | K_TRIM);
-			} else {
-				menuitemsfiltered.some(function (menuitemfiltered) {
-					var menutarget = menuitemfiltered.target.toLowerCase();
-					var menuinput = menuitemfiltered.input.toString().toLowerCase();
-					
-					if ((menuinput == keyin) ||
-						((keyin == "\x0d") && (menuitemsfiltered[selected_index].input == menuitemfiltered.input))) {
-						switch (menuitemfiltered.type) {
-							// custom menu, defined in xtrnmenu.json
-							case 'custommenu':
-								external_menu_custom(menutarget);
-								return true;
-							// external program section
-							case 'xtrnmenu':
-								if (options.use_xtrn_sec) {
-									js.exec("xtrn_sec.js", {}, menutarget);
-								} else {
-									external_menu_custom(menutarget);
-								}
-								return true;
-							// external program
-							case 'xtrnprog':
-								// run the external program
-								if (typeof xtrn_area.prog[menutarget] !== "undefined") {
-									bbs.exec_xtrn(menutarget);
-									return true;
-								} else {
-									doerror(options.custom_menu_program_not_found_msg.replace('%PROGRAMID%', menutarget));
-								}
-								break;
-						}
-					} // if menu item matched keyin
-				}); // foreach menu item
-			}
-		} // if keyin
+		var menutarget = keyin.target.toLowerCase();
+		switch (keyin.type) {
+			// custom menu, defined in xtrnmenu.json
+			case 'custommenu':
+				external_menu_custom(menutarget);
+				break;
+			// external program section
+			case 'xtrnmenu':
+				if (options.use_xtrn_sec) {
+					js.exec("xtrn_sec.js", {}, menutarget);
+				} else {
+					external_menu_custom(menutarget, /* section: */true);
+				}
+				break;
+			// external program
+			case 'xtrnprog':
+				run_program(options, menutarget);
+				break;
+		}
 	} // main bbs.online loop
 }
 
@@ -1688,15 +1340,17 @@ function favorites_menu(title, itemcount) {
 		itemcount = 0;
 	}
 	
-	var i, menucheck, item_multicolumn_fmt, item_singlecolumn_fmt,
-		item_multicolumn_fmt_inverse, item_singlecolumn_fmt_inverse,
-		multicolumn, selected_index = 0, menuitemsfiltered = [];
-	var validkeys = []; // valid chars on menu selection
-	var keymax = 0; // max integer allowed on menu selection
+	var selected_index = 0, menuitemsfiltered = [];
 	
 	var menuid = 'favorites';
 	
 	var options = ExternalMenus.getOptions('custommenu', menuid);
+	
+	function item_text(item, multicolumn, inverse) {
+		var fmt = (item.type == 'quit' ? 'return_' : '')
+			+ (multicolumn ? 'multicolumn_fmt' : 'singlecolumn_fmt') + (inverse ? '_inverse' : '');
+		return format(options[fmt], item.input, item.title, '');
+	}
 	
 	while (bbs.online) {
 		console.aborted = false;
@@ -1720,286 +1374,63 @@ function favorites_menu(title, itemcount) {
 		// The quit item is intended to aid in the lightbar navigation
 		menuitemsfiltered.unshift({
 			input: 'Q',
-			title: options.custom.return_msg,
+			title: label(options, 'return_msg', options.custom_return_msg),
 			target: '',
 			type: 'quit'
 		});
 		
 		menuitemsfiltered.push({
 			input: '+',
-			title: options.custom.favorite_add_item,
+			title: label(options, 'favorite_add_item', 'Add Item'),
 			target: '',
 			type: 'add'
 		});
 		
 		menuitemsfiltered.push({
 			input: '-',
-			title: options.custom.favorite_remove_item,
+			title: label(options, 'favorite_remove_item', 'Remove Item'),
 			target: '',
 			type: 'remove'
 		});
 		
-		// determine lines left. we can't know the size of the footer so 
-		// let the sysop use singlecolumn_margin to specify that. Below
-		// calcution will always leave room for titles and underline even
-		// if they aren't rendered
-		var linesleft = console.screen_rows - console.line_counter - options.singlecolumn_margin
-			- 2 - 2; // -2 for header_fmt/crlf and -2 for crlf and footer
-		if(options.titles.trimRight() != '') linesleft = linesleft - 1;
-		if(options.underline.trimRight() != '') linesleft = linesleft - 2;
+		var list = new ItemList(options, menuitemsfiltered, selected_index, item_text);
+		bbs.sys_status|=SS_PAUSEOFF;
+		list.header = format(options.header_fmt, title);
+		list.show();
+		list.show_prompt(menuid);
+		bbs.sys_status&=~SS_PAUSEOFF;
 		
-		multicolumn = menuitemsfiltered.length  > linesleft;
+		var keyin = list.getitem("=_\b\x7f");
+		selected_index = list.selected;
 		
-		printf(options.header_fmt, title);
-		if(options.titles.trimRight() != '')
-			write(options.titles);
-		if(multicolumn) {
-			write(options.multicolumn_separator);
-			if (options.titles.trimRight() != '')
-				write(options.titles);
+		if (keyin === undefined) {
+			continue;
 		}
-		if(options.underline.trimRight() != '') {
-			console.crlf();
-			write(options.underline);
-		}
-		if(multicolumn) {
-			write(options.multicolumn_separator);
-			if (options.underline.trimRight() != '')
-				write(options.underline);
-		}
-		console.crlf();
-		
-		// n is the number of items for the 1st column
-		var n;
-		if (multicolumn) {
-			n = Math.floor(menuitemsfiltered.length / 2) + (menuitemsfiltered.length & 1);
-		} else {
-			n = menuitemsfiltered.length;
-		}
-		
-		// j is the index for each menu item on 2nd column
-		var j = n; // start j at the first item for 2nd column
-		for (i = 0; i < n && !console.aborted; i++) {
-			console.add_hotspot(menuitemsfiltered[i].input.toString());
-			
-			validkeys.push(menuitemsfiltered[i].input.toString());
-			
-			if (menuitemsfiltered[i].input > keymax) {
-				keymax = menuitemsfiltered[i].input;
-			}
-			
-			if (i == selected_index) {
-				var itemformatret = multicolumn ? options.return_multicolumn_fmt_inverse : options.return_singlecolumn_fmt_inverse;
-				var itemformat = multicolumn ? options.multicolumn_fmt_inverse : options.singlecolumn_fmt_inverse
-				printf(
-					menuitemsfiltered[i].type == 'quit' ? itemformatret : itemformat,
-					menuitemsfiltered[i].input,
-					menuitemsfiltered[i].title
-				);
-			} else {
-				var itemformatret = multicolumn ? options.return_multicolumn_fmt : options.return_singlecolumn_fmt;
-				var itemformat = multicolumn ? options.multicolumn_fmt : options.singlecolumn_fmt
-				printf(
-					menuitemsfiltered[i].type == 'quit' ? itemformatret : itemformat,
-					menuitemsfiltered[i].input,
-					menuitemsfiltered[i].title
-				);
-			}
-			
-			if (multicolumn) {
-				if (typeof menuitemsfiltered[j] !== "undefined") {
-					validkeys.push(menuitemsfiltered[j].input.toString());
-					
-					if (menuitemsfiltered[j].input > keymax) {
-						keymax = menuitemsfiltered[i].input;
-					}
-					
-					write(options.multicolumn_separator);
-					console.add_hotspot(menuitemsfiltered[j].input.toString());
-					
-					if (j == selected_index) {
-						var itemformatret = multicolumn ? options.return_multicolumn_fmt_inverse : options.return_singlecolumn_fmt_inverse;
-						var itemformat = multicolumn ? options.multicolumn_fmt_inverse : options.singlecolumn_fmt_inverse
-						printf(
-							menuitemsfiltered[j].type == 'quit' ? itemformatret : itemformat,
-							menuitemsfiltered[j].input,
-							menuitemsfiltered[j].title
-						);
-					} else {
-						var itemformatret = multicolumn ? options.return_multicolumn_fmt : options.return_singlecolumn_fmt;
-						var itemformat = multicolumn ? options.multicolumn_fmt : options.singlecolumn_fmt
-						printf(
-							menuitemsfiltered[j].type == 'quit' ? itemformatret : itemformat,
-							menuitemsfiltered[j].input,
-							menuitemsfiltered[j].title
-						);
-					}
-				} else {
-					write(options.multicolumn_separator);
-				}
-				j++;
-			}
-			console.crlf();
-		}
-		
-		if (gamesrv) {
-			if (!bbs.menu("xtrn_gamesrv_tail_" + menuid, P_NOERROR)) {
-				bbs.menu("xtrn_gamesrv_tail", P_NOERROR);
-			}
-		}
-		
-		if (!bbs.menu("xtrnmenu_tail_" + menuid, P_NOERROR) && !bbs.menu("xtrnmenu_tail", P_NOERROR)) {
-			bbs.menu("xtrn_tail", P_NOERROR);
-		}
-		
-		bbs.node_sync();
-		console.mnemonics(options.which);
-		
-		validkeys.push('q');
-		validkeys.push("\x1B");
-		validkeys.push(KEY_LEFT);
-		validkeys.push(KEY_RIGHT);
-		validkeys.push(KEY_UP);
-		validkeys.push(KEY_DOWN);
-		validkeys.push("\x0d"); //enter
-		
-		var keyin, keyin2;
-		var maxkeylen = 0;
-		var maxfirstkey = 0;
-		var morekeys = [];
-		var k;
-		for (k in validkeys) {
-			if (validkeys[k] == "\x1B") {
-				continue;
-			}
-			if (validkeys[k].length > maxkeylen) {
-				maxkeylen = validkeys[k].length;
-			}
-			if (validkeys[k].length > 1) {
-				morekeys.push(validkeys[k].toString().toLowerCase().substring(0,1));
-			}
-		}
-		
-		// get first key
-		keyin = console.getkey();
-		keyin = keyin.toString().toLowerCase();
-		
-		// if ENTER 
-		if (keyin == "\x0d") {
-			if (menuitemsfiltered[selected_index].type == "quit") {
-				console.clear();
-				return;
-			} else if (menuitemsfiltered[selected_index].type == "add") {
-				add_favorite();
-				continue;
-			} else if (menuitemsfiltered[selected_index].type == "remove") {
-				remove_favorite();
-				continue;
-			}
-		} else if ((keyin == 'q') || (keyin == "\x1B")) {
+		if ((keyin == 'q') || (keyin == "\x1B") || (keyin == KEY_LEFT) || (keyin.type == 'quit')) {
 			console.clear();
 			return;
-		} else if (keyin == KEY_UP) {
-			--selected_index;
-			if (selected_index < 0) {
-				selected_index = menuitemsfiltered.length - 1;
-			}
-			continue;
-		} else if (keyin == KEY_DOWN) {
-			++selected_index;
-			if (selected_index > (menuitemsfiltered.length - 1)) {
-				selected_index = 0;
-			}
-			continue;
-		} else if (keyin == KEY_LEFT) {
-			var row_limit = n -1;
-			if (selected_index == 0) {
-				console.clear();
-				return;
-			} else if (selected_index <= row_limit) {
-				// on first col
-				var new_selected_index = selected_index + n;
-				if (typeof menuitemsfiltered[new_selected_index] === "undefined") {
-					// no item on right, no change
-				} else {
-					selected_index = new_selected_index;
-				}
-			} else {
-				// on second col
-				selected_index = selected_index - n;
-			}
-		} else if (keyin == KEY_RIGHT) {
-			var row_limit = n - 1;
-			if (selected_index <= row_limit) {
-				// on first col
-				var new_selected_index = selected_index + n;
-				if (typeof menuitemsfiltered[new_selected_index] === "undefined") {
-					// no item on right, no change
-				} else {
-					selected_index = new_selected_index;
-				}
-			} else {
-				// on second col
-				selected_index = selected_index - n;
-			}
-		} else if ((maxkeylen == 2) && (keyin !== "\x0d")) {
-			// The logic below is to make it not require enter for as
-			// many items as possible
-			
-			// if max keys is 2 and they entered something that might have
-			// a second digit/char, then get the key
-			if (morekeys.indexOf(keyin) !== -1) {
-				write(keyin);
-				keyin2 = console.getkey(); // either the second digit or enter
-				if ((keyin2 !== "\r") && (keyin2 !== "\n") && (keyin2 !== "\r\n")) {
-					keyin = keyin + keyin2.toLowerCase();
-				}
-			}
-		} else if ((maxkeylen > 2) && (keyin !== "\x0d")) {
-			// there there are more than 99 items, then just use getkeys 
-			// for the rest
-			write(keyin);
-			keyin2 = console.getkeys(validkeys, keymax);
-			keyin = keyin + keyin2.toLowerCase();
 		}
 		
-		if (keyin) {
-			if ((keyin == '+') || (keyin == '=')) {
-				add_favorite();
-			} else if ((keyin == "\x08") || (keyin == "\x7f")) {
-				// delete
-				if (menuitemsfiltered[selected_index].type == 'xtrnprog') {
-					console.crlf();
-					if (!console.noyes("Do you wish to remove " +
-						menuitemsfiltered[selected_index].title)) {
-						remove_favorite(menuitemsfiltered[selected_index].target.toLowerCase());
-					}
-				}
-				
-			} else if ((keyin == '-') || (keyin == '_')) {
-				remove_favorite();
-			} else {
-				for (var d in menuitemsfiltered) {
-					var menutarget = menuitemsfiltered[d].target.toLowerCase();
-					var menuinput = menuitemsfiltered[d].input.toString().toLowerCase();
-					if ((menuinput == keyin) ||
-						((keyin == "\x0d") && (menuitemsfiltered[selected_index].input == menuitemsfiltered[d].input))) {
-						// everything in this menu is an xtrnprog
-						
-						// reset selected index, because the menus are dynamic and
-						// the order may change between executions
-						selected_index = 0;
-						
-						// run the external program
-						if (typeof xtrn_area.prog[menutarget] !== "undefined") {
-							bbs.exec_xtrn(menutarget);
-						} else {
-							doerror(options.custom_menu_program_not_found_msg.replace('%PROGRAMID%', menutarget));
-						}
-					} // if menu item matched keyin
+		if ((keyin == '=') || (keyin.type == 'add')) {
+			add_favorite();
+		} else if ((keyin == '_') || (keyin.type == 'remove')) {
+			remove_favorite();
+		} else if ((keyin == "\x08") || (keyin == "\x7f")) {
+			// delete
+			if (menuitemsfiltered[selected_index].type == 'xtrnprog') {
+				console.crlf();
+				if (!console.noyes("Do you wish to remove " +
+					menuitemsfiltered[selected_index].title)) {
+					remove_favorite(menuitemsfiltered[selected_index].target.toLowerCase());
 				}
 			}
-		} // if keyin
+		} else {
+			// reset selected index, because the menus are dynamic and
+			// the order may change between executions
+			selected_index = 0;
+			
+			run_program(options, keyin.target.toLowerCase());
+		}
 	} // main bbs.online loop
 }
 
