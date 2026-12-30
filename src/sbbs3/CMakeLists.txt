@@ -86,7 +86,8 @@ get_filename_component(3RDP_DIR ../../3rdp ABSOLUTE)
 if(MSVC)
 	# FD_SETSIZE changes fd_set, which crosses the sbbs.dll boundary: every
 	# source file must agree on it (see ../Directory.Build.props).
-	add_compile_definitions(FD_SETSIZE=1024
+	# NOMINMAX: no min and max macros from windows.h, which break std::min()
+	add_compile_definitions(FD_SETSIZE=1024 NOMINMAX
 		_CRT_SECURE_NO_DEPRECATE _CRT_NONSTDC_NO_DEPRECATE)
 	# The same limit as ../Directory.Build.props, for the shared GitLab runner
 	set(CL_MPCOUNT 4 CACHE STRING "Compiler processes per project")
