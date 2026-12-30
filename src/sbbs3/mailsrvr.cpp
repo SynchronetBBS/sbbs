@@ -4609,13 +4609,13 @@ static bool smtp_client_thread(smtp_t* smtp)
 					safe_snprintf(rcpt_info, sizeof(rcpt_info), "'%s' %s", rcpt_name, angle_bracket(tmp, sizeof(tmp), rcpt_addr));
 				lprintf(LOG_DEBUG, "%04d %-5s %s Saving message data from %s to %s"
 				        , socket, client.protocol, client_id, sender_info, rcpt_info);
+				if (smb_countattachments(&smb, &msg, msgbuf) > 0)
+					msg.hdr.auxattr |= MSG_MIMEATTACH;
 				pthread_mutex_lock(&savemsg_mutex);
 				/* E-mail */
 				smb.subnum = INVALID_SUB;
 				/* creates message data, but no header or index records (since msg.to==NULL) */
 				i = savemsg(&scfg, &smb, &msg, &client, server_host_name(), msgbuf, /* remsg: */ NULL);
-				if (smb_countattachments(&smb, &msg, msgbuf) > 0)
-					msg.hdr.auxattr |= MSG_MIMEATTACH;
 				msg.hdr.netattr |= NETMSG_KILLSENT;
 				free(msgbuf);
 				if (i != SMB_SUCCESS) {

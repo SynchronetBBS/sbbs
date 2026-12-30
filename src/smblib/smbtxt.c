@@ -661,38 +661,6 @@ uint8_t* smb_getattachment(smbmsg_t* msg, char* buf, char* filename, size_t file
 	return (uint8_t*)buf;
 }
 
-/* Return number of file attachments contained in MIME-encoded message body */
-/* 'body' may be NULL if the body text is not already read/available */
-uint smb_countattachments(smb_t* smb, smbmsg_t* msg, const char* body)
-{
-	if (msg->mime_version == NULL || msg->content_type == NULL)  /* not MIME */
-		return 0;
-
-	uint  count = 0;
-	char* buf;
-
-	if (body == NULL)
-		buf = smb_getmsgtxt(smb, msg, GETMSGTXT_ALL);
-	else
-		buf = strdup(body);
-
-	if (buf == NULL)
-		return 0;
-
-	char* tmp;
-	while ((tmp = strdup(buf)) != NULL) {
-		char     filename[MAX_PATH + 1];
-		uint8_t* attachment = smb_getattachment(msg, tmp, filename, sizeof(filename), NULL, count);
-		free(tmp);
-		if (attachment == NULL)
-			break;
-		count++;
-	}
-
-	free(buf);
-	return count;
-}
-
 /* Enumeration of the leaf parts of a (possibly nested) MIME body, for a
  * client that lists and saves them one at a time.
  * Every scan is bounded by the end of the range given, rather than by a NUL. */
@@ -1086,6 +1054,42 @@ smb_mimepart_t* smb_getmimeparts(const smbmsg_t* msg, const char* body, size_t* 
 	}
 	*count = w.count;
 	return w.part;
+}
+
+/* Return number of file attachments contained in MIME-encoded message body: those
+ * smb_getattachment() can decode, among the parts smb_getmimeparts() lists */
+/* 'body' may be NULL if the body text is not already read/available */
+uint smb_countattachments(smb_t* smb, smbmsg_t* msg, const char* body)
+{
+	uint            count = 0;
+	size_t          total;
+	char*           buf = NULL;
+	smb_mimepart_t* part;
+
+	if (msg->mime_version == NULL || msg->content_type == NULL)  /* not MIME */
+		return 0;
+
+	if (body == NULL) {
+		if ((buf = smb_getmsgtxt(smb, msg, GETMSGTXT_BODY_ONLY)) == NULL)
+			return 0;
+		body = buf;
+	}
+	if ((part = smb_getmimeparts(msg, body, &total)) != NULL) {
+		bool multipart = strStartsWith_i(msg->content_type, "multipart/") > 0;
+		for (size_t i = 0; i < total; i++) {
+			if (part[i].name[0] == '\0' || part[i].decoded_length < 1)
+				continue;
+			if (multipart) {
+				if (part[i].disposition[0] == '\0' || part[i].encoding != CONTENT_TRANFER_ENCODING_BASE64)
+					continue;
+			} else if (strncmp(part[i].content_type, "text/", 5) == 0)
+				continue;
+			count++;
+		}
+		smb_freemimeparts(part);
+	}
+	free(buf);
+	return count;
 }
 
 static int mime_b64_value(uchar ch)
