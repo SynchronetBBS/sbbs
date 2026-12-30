@@ -1195,14 +1195,24 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 
 				ZERO_VAR(vote);
 				if (msg.hdr.type == SMB_MSG_TYPE_POLL) {
+					unsigned max_votes = msg.hdr.votes ? msg.hdr.votes : 1;
 					str_list_t answers = NULL;
 					for (i = 0; i < msg.total_hfields; i++) {
 						if (msg.hfield[i].type == SMB_POLL_ANSWER)
 							strListPush(&answers, (char*)msg.hfield_dat[i]);
 					}
-					SAFEPRINTF(str, text[BallotHdr], msghdr_field(&msg, msg.subj));
-					i = mselect(str, answers, msg.hdr.votes ? msg.hdr.votes : 1, text[BallotAnswerFmt]
-					            , text[PollAnswerChecked], nulstr, text[BallotVoteWhich]);
+					bool invoked;
+					i = exec_mod(&cfg.ballot_mod, &invoked, "%s %u %u", cfg.sub[subnum]->code, msg.hdr.number, max_votes);
+					if (!invoked) {
+						SAFEPRINTF(str, text[BallotHdr], msghdr_field(&msg, msg.subj));
+						i = mselect(str, answers, max_votes, text[BallotAnswerFmt]
+						            , text[PollAnswerChecked], nulstr, text[BallotVoteWhich]);
+					}
+					else if (i > 0 && ((i >> MIN(strListCount(answers), (size_t)MSG_POLL_MAX_ANSWERS)) != 0 || count_set_bits(i) > max_votes)) {
+						lprintf(LOG_ERR, "Cast Ballot module returned an invalid vote (0x%X) for poll #%u in %s"
+						        , i, msg.hdr.number, cfg.sub[subnum]->code);
+						i = 0;
+					}
 					strListFree(&answers);
 					if (i <= 0) {
 						domsg = false;

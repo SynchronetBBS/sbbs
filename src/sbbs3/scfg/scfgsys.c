@@ -4058,6 +4058,7 @@ void sys_cfg(void)
 					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Temp Transfer", loadable_module_summary(&cfg.tempxfer_mod, str, sizeof str));
 					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "QWK Section", loadable_module_summary(&cfg.qwksec_mod, str, sizeof str));
 					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Select Item", loadable_module_summary(&cfg.uselect_mod, str, sizeof str));
+					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Cast Ballot", loadable_module_summary(&cfg.ballot_mod, str, sizeof str));
 					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Confirm Prompt", loadable_module_summary(&cfg.confirm_mod, str, sizeof str));
 					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Deny Prompt", loadable_module_summary(&cfg.deny_mod, str, sizeof str));
 					snprintf(opt[i++], MAX_OPLN, "%-18.18s%s", "Message Avatar", loadable_module_summary(&cfg.msgavatar_mod, str, sizeof str));
@@ -4109,6 +4110,7 @@ void sys_cfg(void)
 						"`Temp Transfer`    Temporary/archive file transfer menu\n"
 						"`QWK Section`      QWK message packet menu\n"
 						"`Select Item`      User selects a numbered item from a list of options\n"
+						"`Cast Ballot`      User votes in a poll (chooses one or more answers)\n"
 						"`Confirm Prompt`   User answers a Yes/No question (Yes is the default)\n"
 						"`Deny Prompt`      User answers a No/Yes question (No is the default)\n"
 						"`Message Avatar`   Avatar is shown between a message header and body\n"
@@ -4134,6 +4136,11 @@ void sys_cfg(void)
 						"and the display mode, display the question (`console.question`), then\n"
 						"exit with the answer: `1` for Yes or `2` for No (`CONFIRM_YES` and\n"
 						"`CONFIRM_NO` in `sbbsdefs.js`), so one module can serve both prompts.\n"
+						"\n"
+						"A `Cast Ballot` module is passed the sub-board code, the poll's message\n"
+						"number and the most answers allowed.  It exits with the answers chosen,\n"
+						"added together (`1` for the first answer, `2` for the second, `4` for the\n"
+						"third, and so on), or `0` to not vote.\n"
 						"\n"
 						"A `Show Telegrams` module is passed the user number and whether to clear\n"
 						"the current line first (`1` or `0`).  It reads the messages with\n"
@@ -4266,24 +4273,27 @@ void sys_cfg(void)
 							mods_changed |= cfg_loadable_modules("Select Item", &cfg.uselect_mod, mod_bar, 0);
 							break;
 						case 36:
-							mods_changed |= cfg_loadable_modules("Confirm Prompt", &cfg.confirm_mod, mod_bar, 0);
+							mods_changed |= cfg_loadable_modules("Cast Ballot", &cfg.ballot_mod, mod_bar, 0);
 							break;
 						case 37:
-							mods_changed |= cfg_loadable_modules("Deny Prompt", &cfg.deny_mod, mod_bar, 0);
+							mods_changed |= cfg_loadable_modules("Confirm Prompt", &cfg.confirm_mod, mod_bar, 0);
 							break;
 						case 38:
-							mods_changed |= cfg_loadable_modules("Message Avatar", &cfg.msgavatar_mod, mod_bar, 0);
+							mods_changed |= cfg_loadable_modules("Deny Prompt", &cfg.deny_mod, mod_bar, 0);
 							break;
 						case 39:
-							mods_changed |= cfg_loadable_modules("File Avatar", &cfg.fileavatar_mod, mod_bar, 0);
+							mods_changed |= cfg_loadable_modules("Message Avatar", &cfg.msgavatar_mod, mod_bar, 0);
 							break;
 						case 40:
-							mods_changed |= cfg_loadable_modules("Show Telegrams", &cfg.showimsgs_mod, mod_bar, 0);
+							mods_changed |= cfg_loadable_modules("File Avatar", &cfg.fileavatar_mod, mod_bar, 0);
 							break;
 						case 41:
-							mods_changed |= cfg_loadable_modules("Show Node Msgs", &cfg.shownodemsgs_mod, mod_bar, 0);
+							mods_changed |= cfg_loadable_modules("Show Telegrams", &cfg.showimsgs_mod, mod_bar, 0);
 							break;
 						case 42:
+							mods_changed |= cfg_loadable_modules("Show Node Msgs", &cfg.shownodemsgs_mod, mod_bar, 0);
+							break;
+						case 43:
 							mods_changed |= cfg_loadable_modules("Synchronize", &cfg.sync_mod, mod_bar, 0);
 							break;
 					}

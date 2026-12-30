@@ -349,6 +349,18 @@ include:
     - make
     - cd ../../src/sbbs3
     - .\release.bat
+    # An installed program has to find the installed DLLs
+    - |
+      if (-not (Get-Command cmake.exe -ErrorAction SilentlyContinue)) {
+        $cmake = Get-ChildItem "C:\Program Files\Microsoft Visual Studio\2022\*\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $cmake) {
+          throw 'cmake.exe not found; install the Visual Studio "C++ CMake tools for Windows" component'
+        }
+        $env:PATH = $cmake.DirectoryName + ";" + $env:PATH
+      }
+    - if (Test-Path ../../ci-test) { Remove-Item -Recurse -Force ../../ci-test }
+    - cmake --install msvc.Win32.cmake --config Release --prefix ../../ci-test
+    - ..\..\ci-test\exec\jsexec -C -c../../ctrl -r 'exit(0)'
     - cd ctrl
     - .\build.bat
     - cd ../chat
@@ -366,34 +378,6 @@ include:
       - "src/sbbs3/*/*.exe.Release/*.exe"
       - "src/sbbs3/*/*.exe"
       - "xtrn/*/*.exe"
-
-# Builds src/sbbs3 with CMake, but not release.bat (so without sbbsexec, for NTVDM),
-# then installs it with a copy of ctrl, exec and webmail to run the test suite.
-"windows-x86 [sbbs-cmake]":
-  tags: [Windows]
-  stage: build
-  extends: [.rules, .windows-msbuild]
-  needs: []
-  script:
-    - |
-      if (-not (Get-Command cmake.exe -ErrorAction SilentlyContinue)) {
-        $cmake = Get-ChildItem "C:\Program Files\Microsoft Visual Studio\2022\*\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
-        if (-not $cmake) {
-          throw 'cmake.exe not found; install the Visual Studio "C++ CMake tools for Windows" component'
-        }
-        $env:PATH = $cmake.DirectoryName + ";" + $env:PATH
-      }
-    - foreach ($d in "build-cmake", "ci-test") { if (Test-Path $d) { Remove-Item -Recurse -Force $d } }
-    - cmake -S src/sbbs3 -B build-cmake -G "Visual Studio 17 2022" -A Win32
-    # Not --parallel: each project already compiles its files in parallel (/MP)
-    - cmake --build build-cmake --config Release
-    - New-Item -ItemType Directory ci-test | Out-Null
-    - Copy-Item -Recurse ctrl, exec, webmail ci-test
-    - cmake --install build-cmake --config Release --prefix ci-test
-    # The test scripts start programs that use this, and not -c
-    - $env:SBBSCTRL = "$PWD\ci-test\ctrl"
-    - cd ci-test/exec
-    - .\jsexec -c../ctrl -C tests/test.js
 
 "windows-x86 jsexec-smoketest":
   tags: [Windows]

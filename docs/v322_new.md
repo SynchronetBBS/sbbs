@@ -742,7 +742,8 @@
   setting `EventLogLevel` to 0 for this purpose silenced both
 - Fix: a recycle or shutdown no longer aborts a running timed event or
   daily maintenance; the server waits for it to finish (up to a minute on
-  shutdown, ten minutes on recycle, refusing new connections meanwhile)
+  shutdown, ten minutes on recycle, refusing new connections meanwhile),
+  then stops it, including a native program it runs (issue #1527)
 - Fix: on an instance with the events thread disabled (`NO_EVENTS`), the
   node daily event now runs when a node's session ends; the node's
   "event pending" flag ([E]) was otherwise never cleared
@@ -1426,6 +1427,11 @@
   is passed the default answer and exits with the answer (`CONFIRM_YES` or
   `CONFIRM_NO` in `sbbsdefs.js`), so one script can serve both; stuffing
   the answer key still works
+- New **Cast Ballot** loadable module (System → Loadable Modules, none by
+  default): how a user chooses the answers to vote for in a poll. The stock
+  `votepoll.js` marks them with the arrow keys, Space, numbers or the mouse,
+  without redisplaying the list, and wraps long answers. Options:
+  `modopts.ini` `[votepoll]`
 - New **Message Avatar** and **File Avatar** loadable modules (default
   `showmsgavatar` and `showfileavatar`): the avatars displayed after
   message and file headers, formerly run by `@EXEC:` in the
@@ -2048,6 +2054,15 @@
   same paging, navigation (plus Left/Right between two columns) and
   `modopts.ini` `[xtrn_sec]` options, plus `highlight_line` to
   highlight the whole item as a lightbar
+- The custom external program menus (`xtrnmenu.js`): the arrow keys repaint
+  only the two items the highlight moves between, not the whole menu; Home
+  and End, mouse hover, the lightbar glint and sounds are supported; a
+  one-column menu uses the `singlecolumn_fmt` options, so long names aren't
+  cut off
+- Fix: `xtrnmenu.js` displayed "undefined" for the Quit and Return items
+  without a `modopts.d/xtrnmenu.ini`, reopened the main menu when a section
+  with the code `MAIN` was chosen, failed when passed a section code, and
+  couldn't run item 100 or higher
 - The User Settings, Terminal Settings and Personal Information menus
   (`user_settings.js`, `user_terminal.js`, `user_personal.js`) are lightbars:
   arrow keys move the highlight (the first item at first), Enter
