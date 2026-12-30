@@ -26,7 +26,9 @@
 // - The settings window is made from what user_settings.js puts in its menu, so it
 //   follows any changes to that module (including a modified copy in mods).
 // - If SCFG has another module in place of a stock one (e.g. a custom e-mail
-//   section), that module is run instead of the window.
+//   section, message reader, file lister, or node list), that module is run instead
+//   of the window. This goes by what is in SCFG: except for the settings, a modified
+//   copy of a stock module that is only in the mods directory isn't noticed.
 
 // @format.tab-size 4
 
@@ -1345,6 +1347,11 @@ var MOUSE_BASE = 0xA0;
 var MOUSE_MAX = 0x55;
 var MOUSE_SCROLL = 0xF5;
 
+// In a dialog with a text field, those characters can be typed (0xA0 is an accented A in
+// CP437, for example). Its mouse regions send these instead: Ctrl-D, Ctrl-W, Ctrl-A, and
+// Ctrl-G, which Synchronet doesn't use for editing, moving the cursor, or as hot keys.
+var TEXT_CLICK_CODES = "\x04\x17\x01\x07";
+
 // The window that is completely drawn on the screen now, or null if whichever
 // window is in use has to be drawn again
 var painted = null;
@@ -1544,8 +1551,10 @@ function moduleOptions(pName)
 // Parameters:
 //  pKey: The name of the setting in the [module] section of main.ini
 //  pStock: The name of the stock module
+//  pBuiltIn: Whether Synchronet has built-in code that it uses when there is no module
+//            that the user has access to
 var gModuleCfg = null;
-function usesStockModule(pKey, pStock)
+function usesStockModule(pKey, pStock, pBuiltIn)
 {
 	if (gModuleCfg == null)
 	{
@@ -1554,21 +1563,25 @@ function usesStockModule(pKey, pStock)
 		var file = new File(fname);
 		if (file.open("r"))
 		{
-			gModuleCfg = file.iniGetObject("module") || {};
+			gModuleCfg = file.iniGetObject("module", /* lowercase: */false, /* blanks: */true) || {};
 			file.close();
 		}
 	}
-	if (gModuleCfg[pKey] === undefined)
-		return true;
 	// There can be more than one, each with its own access requirements
+	var isSet = false;
 	for (var i = 0; ; ++i)
 	{
 		var name = pKey + (i > 0 ? "." + i : "");
 		if (gModuleCfg[name] === undefined)
-			return false;
-		if (!gModuleCfg[name] || !bbs.compare_ars(gModuleCfg[name + ".ars"] || ""))
+			return !isSet || Boolean(pBuiltIn);
+		if (gModuleCfg[name] === "")
 			continue;
-		var module = file_getname(gModuleCfg[name].split(" ")[0]).toLowerCase().replace(/^[?*]/, "").replace(/\.js$/, "");
+		isSet = true;
+		var ars = gModuleCfg[name + ".ars"];
+		if (ars !== undefined && !bbs.compare_ars(String(ars)))
+			continue;
+		// A module in another directory isn't the stock one, even if it has the same name
+		var module = String(gModuleCfg[name]).split(" ")[0].toLowerCase().replace(/^[?*]/, "").replace(/\.js$/, "");
 		return (module === pStock);
 	}
 }
@@ -1661,7 +1674,9 @@ function Win(pTitle, pX0, pY0, pX1, pY1)
 	this.y1 = pY1;
 	this.buttons = [];
 	this.focus = 0;           // The index of the focused button, or -1 for none
-	this.regions = [];        // The mouse regions: Objects with 'rip' and 'fn'
+	this.regions = [];        // The mouse regions: Objects with 'code', 'rip', and 'fn'
+	this.clickCodes = null;   // Optional string of the characters that the regions send,
+	                          // if they shouldn't be the ones that start at MOUSE_BASE
 	this.done = false;
 	this.result = null;
 	this.action = null;       // The node action, or null to leave it as it is
@@ -1711,12 +1726,13 @@ function rowWidth(pCommands)
 // Adds an area that calls a function when it is clicked
 Win.prototype.addRegion = function(pX0, pY0, pX1, pY1, pFn)
 {
-	if (this.regions.length >= MOUSE_MAX)
+	var index = this.regions.length;
+	if (index >= (this.clickCodes ? this.clickCodes.length : MOUSE_MAX))
 		return;
-	this.regions.push({
-		rip: RIPMouseNumeric(0, pX0, pY0, pX1, pY1, true, false, 0, String.fromCharCode(MOUSE_BASE + this.regions.length)),
-		fn: pFn
-	});
+	var code = (this.clickCodes ? this.clickCodes.charAt(index) : String.fromCharCode(MOUSE_BASE + index));
+	// In RIPscrip, a control character is sent as a caret and a letter
+	var text = (code < " " ? "^" + String.fromCharCode(code.charCodeAt(0) + 0x40) : code);
+	this.regions.push({ code: code, rip: RIPMouseNumeric(0, pX0, pY0, pX1, pY1, true, false, 0, text), fn: pFn });
 };
 
 // Returns RIP commands that replace all mouse regions with the window's
@@ -1876,11 +1892,13 @@ Win.prototype.handleKey = function(pKey)
 {
 	if (pKey.length === 0)
 		return;
-	var region = pKey.charCodeAt(0) - MOUSE_BASE;
-	if (region >= 0 && region < this.regions.length)
+	for (var i = 0; i < this.regions.length; ++i)
 	{
-		this.regions[region].fn();
-		return;
+		if (this.regions[i].code === pKey)
+		{
+			this.regions[i].fn();
+			return;
+		}
 	}
 	if (this.onKey && this.onKey(pKey))
 		return;
@@ -2074,6 +2092,7 @@ function dialog(pText, pIcon, pCommands, pInput)
 	if (pInput)
 	{
 		win.noSlash = true;
+		win.clickCodes = TEXT_CLICK_CODES;
 		win.onKey = function(pKey)
 		{
 			if (pKey === "\r")
@@ -2796,9 +2815,9 @@ function openEmail()
 		},
 		columns: [
 			[{ label: gettext("Read"), commands: [
-				winCmd(gettext("Your e-mail"), "R", "inbox", function() { openMailbox(MAIL_YOUR, false); }, { on: options.read }),
-				winCmd(gettext("Unread e-mail"), "U", "newMail", function() { openMailbox(MAIL_YOUR, true); }, { on: options.read_unread }),
-				winCmd(gettext("Sent e-mail"), "K", "fromYou", function() { openMailbox(MAIL_SENT, false); }, { on: options.read_sent }),
+				winCmd(gettext("Your e-mail"), "R", "inbox", function() { readMail(MAIL_YOUR, false); }, { on: options.read }),
+				winCmd(gettext("Unread e-mail"), "U", "newMail", function() { readMail(MAIL_YOUR, true); }, { on: options.read_unread }),
+				winCmd(gettext("Sent e-mail"), "K", "fromYou", function() { readMail(MAIL_SENT, false); }, { on: options.read_sent }),
 				cmd(gettext("List & preview"), "L", "list", function() { bbs.exec("?msglist.js mail -preview"); }, { on: options.list })
 			] }],
 			[{ label: gettext("Send"), commands: [
@@ -2849,7 +2868,24 @@ function changeMailAttr(pBase, pNumber, pChange)
 	return pBase.put_msg_header(/* by_offset: */false, pNumber, header);
 }
 
-// Shows the messages sent to or by the user.
+// Runs the BBS's own message reader. See openMailbox() for the parameters.
+function readMailAsText(pWhich, pUnreadOnly)
+{
+	var mode = bbs.read_mail(pWhich, user.number, (user.mail_settings & LM_REVERSE) | (pUnreadOnly ? LM_UNREAD : 0));
+	user.mail_settings = (user.mail_settings & ~LM_REVERSE) | (mode & LM_REVERSE);
+}
+
+// Shows the user's messages in a window, or with the message reader that SCFG has in
+// place of the stock one. See openMailbox() for the parameters.
+function readMail(pWhich, pUnreadOnly)
+{
+	if (usesStockModule("readmail", "msglist", /* built-in: */true))
+		openMailbox(pWhich, pUnreadOnly);
+	else
+		runText(function() { readMailAsText(pWhich, pUnreadOnly); });
+}
+
+// Shows the messages sent to or by the user in a window.
 //
 // Parameters:
 //  pWhich: MAIL_YOUR or MAIL_SENT
@@ -2950,9 +2986,7 @@ function openMailbox(pWhich, pUnreadOnly)
 					deleteMessage(w.sel);
 			}),
 			cmd(gettext("Terminal"), "T", "terminal", function() {
-				// The BBS's own message reader
-				var mode = bbs.read_mail(pWhich, user.number, (user.mail_settings & LM_REVERSE) | (pUnreadOnly ? LM_UNREAD : 0));
-				user.mail_settings = (user.mail_settings & ~LM_REVERSE) | (mode & LM_REVERSE);
+				readMailAsText(pWhich, pUnreadOnly);
 				loadList();
 			})
 		]
@@ -3345,30 +3379,97 @@ function openTextSection(pSection)
 		row: function(i) { return { cells: [i + 1, list[i].desc || file_getname(list[i].name)] }; },
 		empty: gettext("There are no files in this section"),
 		commands: [winCmd(gettext("Read"), "R", "book", function(w) { w.open(); })],
-		open: function(i) {
+		open: function(i, pWin) {
 			var item = list[i];
 			var path = file_getcase(base + "/" + item.name) || file_getcase(bbs.cmdstr(item.name))
 				|| base + "/" + file_getname(item.name);
 			log(LOG_INFO, "read text file: " + path);
-			if (!showPlainFile(path, item.desc))
-			{
-				runText(function() {
-					// The mode is an expression, such as "P_CPM_EOF | P_NOATCODES"
-					var mode = eval(item.mode || settings.mode || "P_CPM_EOF");
-					var columns = item.cols || settings.cols;
-					if (item.tail)
-						console.printtail(path, item.tail, mode, columns);
-					else
-						console.printfile(path, mode, columns);
-				}, null, true);
-			}
+			// The mode is an expression, such as "P_CPM_EOF | P_NOATCODES"
+			var mode = eval(item.mode || settings.mode || "P_CPM_EOF");
+			var bps = outputRate(item.bps === undefined ? settings.bps : item.bps);
+			var delay = item.line_delay;
+			// A file with its own bps of 0 is shown at full speed, without the section's delay
+			if (delay === undefined && (item.bps === undefined || bps > 0))
+				delay = settings.line_delay;
+			delay = Math.max(0, Math.min(parseInt(delay, 10) || 0, 9999));
+			// A file that is shown slowly, or just the end of it, needs the text screen. So
+			// does one with other kinds of color codes.
+			var isPlain = (!bps && !delay && !item.tail && !item.petscii_graphics && !(mode & TEXT_CODE_MODES));
+			if (!isPlain || !showPlainFile(path, item.desc, Boolean(mode & (P_UTF8 | P_AUTO_UTF8))))
+				runText(function() { printTextFile(path, item, mode, item.cols || settings.cols, bps, delay); });
+			if (settings.auto_advance && i < list.length - 1)
+				pWin.sel = i + 1;
 		}
 	});
 }
 
+// The print modes for files that have something other than plain text or Ctrl-A codes
+var TEXT_CODE_MODES = P_PETSCII | P_MARKUP | P_WILDCAT | P_PCBOARD | P_WWIV | P_CELERITY | P_RENEGADE;
+
+// Returns the fastest speed that a terminal can be set to that isn't more than pBPS, or
+// 0 for unlimited (see console.output_rate)
+function outputRate(pBPS)
+{
+	var RATES = [300, 600, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 76800, 115200];
+	var bps = parseInt(pBPS, 10) || 0;
+	if (bps <= 0)
+		return 0;
+	var rate = RATES[0];
+	for (var i = 0; i < RATES.length && RATES[i] <= bps; ++i)
+		rate = RATES[i];
+	return rate;
+}
+
+// Shows a file on the text screen and waits for a key, in the same way as text_sec.js.
+//
+// Parameters:
+//  pPath: The path of the file
+//  pItem: The file's settings, from the section's .ini file
+//  pMode: The print mode (P_* flags)
+//  pColumns: The width that the file was made for, or undefined
+//  pBPS: The speed to show it at, from outputRate()
+//  pDelay: The number of milliseconds to pause after each line, if the terminal's speed
+//          isn't changed
+function printTextFile(pPath, pItem, pMode, pColumns, pBPS, pDelay)
+{
+	// A RIP file can change the text window & viewport, so they are reset before and after
+	var RESET_WINDOWS = "\x02|*\r\n";
+	var savedRate = console.output_rate;
+	var savedDelay = console.line_delay;
+	if (pItem.petscii_graphics)
+		console.putbyte(142);
+	console.write(RESET_WINDOWS);
+	try
+	{
+		if (pBPS)
+			console.output_rate = pBPS;
+		// The rate is still 0 if the terminal can't change it
+		if (pDelay && (!pBPS || console.output_rate !== pBPS))
+			console.line_delay = pDelay;
+		if (pItem.tail)
+			console.printtail(pPath, pItem.tail, pMode, pColumns);
+		else
+			console.printfile(pPath, pMode, pColumns);
+		console.line_delay = savedDelay;
+		console.pause();
+	}
+	finally
+	{
+		// The speed is changed back after the pause, because the terminal could still be
+		// showing the file until then
+		console.line_delay = savedDelay;
+		if (pBPS)
+			console.output_rate = savedRate;
+		console.write(RESET_WINDOWS);
+		console.line_counter = 0; // It has been read, so don't wait for another key
+	}
+}
+
 // Shows a file in a window if it is plain text. Returns false if it isn't (because it
-// has colors, graphics, or @-codes), so that it can be shown on the text screen.
-function showPlainFile(pPath, pTitle)
+// has colors, graphics, RIP commands, or @-codes), so that it can be shown on the text
+// screen. pIsUTF8 is optional: Whether the file might be UTF-8 rather than CP437, in which
+// case only ASCII text is shown in a window.
+function showPlainFile(pPath, pTitle, pIsUTF8)
 {
 	var file = new File(pPath);
 	if (file_size(pPath) > 200000 || !file.open("rb"))
@@ -3376,7 +3477,7 @@ function showPlainFile(pPath, pTitle)
 	var text = file.read() || "";
 	file.close();
 	text = text.replace(/\x1a[\s\S]*$/, "").replace(/\t/g, "    ").replace(/\r/g, "");
-	if (/[\x00-\x09\x0b\x0e-\x1f]|@[A-Z][A-Z_0-9:\-]*@/.test(text) || /[\x80-\xff]{3}/.test(text))
+	if (/[\x00-\x09\x0b\x0e-\x1f]|@[A-Z][A-Z_0-9:\-]*@/.test(text) || /[\x80-\xff]{3}/.test(text) || /^!\|/m.test(text) || (pIsUTF8 && /[\x80-\xff]/.test(text)))
 		return false;
 	textWindow({ title: pTitle || file_getname(pPath), lines: word_wrap(text, TEXT_W, 79, false).split("\n") });
 	return true;
@@ -3626,6 +3727,11 @@ function openFileList()
 		showMessage(gettext("No file areas are available."));
 		return;
 	}
+	if (!usesStockModule("listfiles", "listfiles", /* built-in: */true))
+	{
+		runText(function() { shell.list_files(); });
+		return;
+	}
 	var base = new FileBase(dir.code);
 	if (!base.open())
 	{
@@ -3663,7 +3769,14 @@ function openFileList()
 	var download = withFile(function(pName) {
 		runText(function() { bbs.list_file_info(dir.number, pName, FI_DOWNLOAD); });
 	});
-	var showInfo = withFile(function(pName, pIndex) { showFileDetails(dir, pName, getInfo(pIndex)); });
+	var hasStockInfo = usesStockModule("fileinfo", "fileinfo", /* built-in: */true)
+		&& usesStockModule("extfileinfo", "extfileinfo", /* built-in: */true);
+	var showInfo = withFile(function(pName, pIndex) {
+		if (hasStockInfo)
+			showFileDetails(dir, pName, getInfo(pIndex));
+		else
+			runText(function() { bbs.list_file_info(dir.number, pName, FI_INFO); }, null, true);
+	});
 	listWindow({
 		title: dir.description,
 		icon: "page",
@@ -4603,6 +4716,16 @@ function leaveIfShellChanged()
 //  pAll: Whether to include nodes that aren't in use
 function openNodeList(pAll)
 {
+	if (!usesStockModule(pAll ? "nodelist" : "whosonline", "nodelist", /* built-in: */true))
+	{
+		runText(function() {
+			if (pAll)
+				bbs.list_nodes();
+			else
+				bbs.whos_online();
+		}, null, true);
+		return;
+	}
 	var presence = bbs.mods.presence_lib || (bbs.mods.presence_lib = load({}, "presence_lib.js"));
 	var options = load({}, "nodelist_options.js");
 	var list = [];
