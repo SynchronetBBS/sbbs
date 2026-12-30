@@ -34,7 +34,7 @@ shell.main_menu = {
 	cls: true,
 	eval: 'bbs.main_cmds++',
 	node_action: NODE_MAIN,
-	prompt: "\x01n\x01gMain \x01c\xFE\x01h@"
+	prompt: "\x01n\x01gMain \x01c\xFE\x01h"
 		+ time_code
 		+ "\x01n\x01c\xFE \x01h\x01kC\x01n\x01go\x01hm\x01nm\x01hand: ",
 	command: {
@@ -170,10 +170,10 @@ shell.message_menu = {
 	 'O': { eval: 'bbs.menu_dir = "obv-2"; bbs.qwk_sec(); bbs.menu_dir = "";' },
 	 'P': { eval: 'console.clear(); bbs.post_msg()' },
 	 'R': { eval: 'bbs.scan_msgs()' },
-	 'Y': { eval: 'console.clear(); bbs.scan_subs(FL_TOYOU)' },
+	 'Y': { eval: 'console.clear(); bbs.scan_subs(SCAN_TOYOU)' },
 	 'Z': { eval: 'bbs.scan_subs(SCAN_NEW)' },
 	 '-': { eval: 'sub_down()' },
-	 '>': { eval: 'group_up()' },
+	 '>': { eval: 'grp_up()' },
 	 '<': { eval: 'grp_down()' },
 	 '*': { eval: 'show_subs(bbs.curgrp)' },
 	'/*': { eval: 'show_grps()' },
