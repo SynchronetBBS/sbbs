@@ -1,15 +1,15 @@
-@TRUNCATE@N‹HRÚÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄ¿
-N‹HR³4         WSynchronet Reneclone @Main@ System @MenuNoun@ @POS:68@0R³
-N‹HRÀÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÙ4Y@HOT@
+@TRUNCATE@NŠ@SPARKLE@ @SPARKLE@HRÚÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄ¿
+N‹HR³4  W@BOUNCE:50@Synchronet Reneclone @Main@ System @MenuNoun@@BOUNCE@  0R³
+N‹HRÀÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÙN@SPARKLE@ @SPARKLE@4HY@HOT@@BARATTR:K6@
 0R  4CÚÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄ¿
-0  4³ [YMC]essage @MenuNoun@ @POS:24@[YFC]ile @MenuNoun@ @POS:43@[YOC]nline Doors @POS:61@[YEC]mail @MenuNoun@ @POS:78@³
-0  4³ [YSC]ystem Bulletins [YUC]ser Listing     [YYC]our Info       [YAC]uto-message   ³
-0  4³ [YBC]BS List         [YLC]ist of Callers  [Y!C]Offline @MailNoun@ @POS:61@[YNC]ote to SysOp @POS:78@³
+0  4³ @BAR:M@[YMC]essage @MenuNoun@@BAR@ @POS:24@@BAR:F@[YFC]ile @MenuNoun@@BAR@ @POS:43@@BAR:O@[YOC]nline Doors@BAR@ @POS:61@@BAR:E@[YEC]mail @MenuNoun@@BAR@ @POS:78@³
+0  4³ @BAR:S@[YSC]ystem Bulletins@BAR@ @BAR:U@[YUC]ser Listing@BAR@     @BAR:Y@[YYC]our Info@BAR@       @BAR:A@[YAC]uto-message@BAR@   ³
+0  4³ @BAR:B@[YBC]BS List@BAR@         @BAR:L@[YLC]ist of Callers@BAR@  @BAR:!@[Y!C]Offline @MailNoun@@BAR@ @POS:61@@BAR:N@[YNC]ote to SysOp@BAR@ @POS:78@³
 N  H4C³ Y                 C   ÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄY  C  Y               C  ³
-N  H4C³ [YVC]ote             [YWC]ho's online     [YCC]hat @MenuNoun@ @POS:61@[Y/LC]ist Nodes @POS:78@³
-0  4³ [Y$C]Time Bank       [Y/AC]vatar Chooser  [YIC]nfo on System  [YXC]pert Toggle   ³
-0  4³ [YPC]ersonal InfoY   C [YGC]oodbye & @Logoff@ [Y/GC]oodbye Fast!Y @POS:77@C ³
+N  H4C³ @BAR:V@[YVC]ote@BAR@             @BAR:W@[YWC]ho's online@BAR@     @BAR:C@[YCC]hat @MenuNoun@@BAR@ @POS:61@@BAR:/L@[Y/LC]ist Nodes@BAR@ @POS:78@³
+0  4³ @BAR:$@[Y$C]Time Bank@BAR@       @BAR:/A@[Y/AC]vatar Chooser@BAR@  @BAR:I@[YIC]nfo on System@BAR@  @BAR:X@[YXC]pert Toggle@BAR@   ³
+0  4³ @BAR:P@[YPC]ersonal Info@BAR@Y   C @BAR:G@[YGC]oodbye & @Logoff@@BAR@ @BAR:/G@[Y/GC]oodbye Fast!@BAR@Y @POS:77@C ³
 0  4ÀÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÙ
 N@SYSONLY@
-ƒHC[Y@~*@C] @Sysop@ @MenuNoun@
+ƒHC@BAR:*@[Y*C] @Sysop@ @MenuNoun@@BAR@
 Z
