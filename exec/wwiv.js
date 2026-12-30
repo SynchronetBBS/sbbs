@@ -13,49 +13,65 @@ load("termsetup.js");
 
 var shell = load({}, "shell_lib.js");
 
-system.settings |= SYS_RA_EMU; // Use (R)e-read and (A)uto-reply keys
+system.settings |= SYS_RA_EMU; // Use (R)eply and re-read with (A)
 
 shell.help_key = '?';
 // If user has unlimited time, display time-used rather than time-remaining
 const time_code = user.security.exemptions & UEXEMPT_TIME_ONLINE ? "@TUSED|A:5@" : "@TLEFT|A:5@";
+
+shell.set_new_scan_time = function()
+{
+	var t = bbs.get_newscantime(bbs.new_file_time);
+	if (t !== null)
+		bbs.new_file_time = t;
+}
 
 shell.main_menu = {
 	file: "wwiv/main",
 	cls: true,
 	eval: 'bbs.main_cmds++',
 	node_action: NODE_MAIN,
-	prompt: gettext("\r\n\x01nT - ")
+	prompt: gettext("\x01nT - ")
 		+ time_code
 		+ gettext("\r\n\x01y\x01h(@GN@:@SN@) (@GRP@: @SUBL@) : \x01n"),
 	num_input: shell.get_sub_num,
 	slash_num_input: shell.get_grp_num,
 	command: {
 	 'A': { eval: 'bbs.auto_msg()' },
+	 'B': { eval: 'bbs.exec_xtrn("sbbslist")' },
 	 'C': { eval: 'bbs.chat_sec()' },
 	 'D': { eval: 'bbs.user_config(); exit()' },
 	 'E': { eval: 'bbs.email_sec()' },
 	 'F': { eval: 'bbs.scan_subs(SCAN_FIND)'
 			,msg: '\r\n\x01c\x01h' + gettext("Find Text in Messages") + '\r\n' },
+	'/F': { eval: 'bbs.scan_subs(SCAN_FIND, /* all */true)' },
 	 'G': { eval: 'bbs.text_sec()' },
+	 'H': { eval: 'select_msg_area()' },	// (not on the menu)
 	 'I': { eval: 'main_info();' },
 	 'J': { eval: 'select_msg_area()' },
-	 'L': { eval: 'bbs.exec_xtrn("sbbslist")' },
+	 'L': { eval: 'bbs.list_logons()' },
+	'/L': { eval: 'bbs.list_nodes()' },
 	 'M': { eval: 'bbs.qwk_sec()' },
 	 'N': { eval: 'bbs.scan_subs(SCAN_NEW)'
 			,msg: '\r\n\x01c\x01h' + gettext("New Message Scan") + '\r\n' },
+	'/N': { eval: 'bbs.scan_subs(SCAN_NEW, /* all */true)' },
 	 'O': { eval: 'logoff(/* fast: */false)' },
 	'/O': { eval: 'logoff(/* fast: */true)' },
 	 'P': { eval: 'bbs.post_msg()' },
-	 'Q': { eval: 'bbs.scan_msgs(SCAN_NEW)' },
+	 'Q': { eval: 'bbs.scan_msgs(bbs.cursub_code, SCAN_NEW)' },
+	 'R': { eval: 'bbs.scan_msgs()' },
 	 'Y': { eval: 'bbs.scan_subs(SCAN_TOYOU)'
 			,msg: '\r\n\x01c\x01h' + gettext("Scan for Messages Posted to You") + '\r\n' },
-	 'S': { eval: 'bbs.scan_msgs()'},
+	 'S': { eval: 'bbs.list_msgs()' },
 	'/S': { eval: 'bbs.scan_subs(SCAN_TOYOU, /* all */true)' }, //
 	 'U': { eval: 'list_users()' },
+	'/U': { eval: 'bbs.list_users(UL_ALL)' },
+	 'W': { eval: 'bbs.whos_online()' },
+	 'X': { eval: 'user.settings ^= USER_EXPERT' },
 	 'Z': { eval: 'bbs.scan_subs(SCAN_NEW | SCAN_CONT)'
 			,msg: '\r\n\x01c\x01h' + gettext("Continuous New Message Scan") + '\r\n' },
 	'/Z': { eval: 'bbs.scan_subs(SCAN_NEW | SCAN_CONT, /* all */true)' },
-	 '$': { eval: 'bbs.time_bank()' },
+	 '$': { eval: 'bbs.time_bank()' },	// (not on the menu)
 	 '.': { eval: 'bbs.xtrn_sec()' },
 	 '*': { eval: 'show_subs(bbs.curgrp)' },
 	'/*': { eval: 'show_grps()' },
@@ -68,10 +84,15 @@ shell.main_menu = {
 	nav: {
 	'\r': { },
 	 'T': { eval: 'enter_file_section(); menu = file_menu' },
-	 '}': { eval: 'sub_up()' },
-	 '{': { eval: 'sub_down()' },
-	 ']': { eval: 'grp_up()' },
-	 '[': { eval: 'grp_down()' },
+	 '>': { eval: 'sub_up()' },
+	 ']': { eval: 'sub_up()' },
+	 '+': { eval: 'sub_up()' },
+	 '=': { eval: 'sub_up()' },
+	 '<': { eval: 'sub_down()' },
+	 '[': { eval: 'sub_down()' },
+	 '-': { eval: 'sub_down()' },
+	 '}': { eval: 'grp_up()' },
+	 '{': { eval: 'grp_down()' },
 	},
 };
 
@@ -83,9 +104,9 @@ shell.file_menu = {
 	file: "wwiv/transfer",
 	eval: 'bbs.file_cmds++',
 	node_action: NODE_XFER,
-	prompt: gettext("\r\n\x01nT - ")
+	prompt: gettext("\x01nT - ")
 		+ time_code
-		+ gettext("\x01y\x01h[@LN@:@DN@] [@LIB@: @DIRL@] : \x01n"),
+		+ gettext("\r\n\x01y\x01h[@LN@:@DN@] [@LIB@: @DIRL@] : \x01n"),
 	num_input: shell.get_dir_num,
 	slash_num_input: shell.get_lib_num,
 	command: {
@@ -103,6 +124,8 @@ shell.file_menu = {
 			,msg: '\r\n\x01c\x01h' + gettext("Find Text in File Descriptions (no wildcards)") + '\r\n' },
 	'/F': { eval: 'bbs.scan_dirs(FL_FINDDESC, /* all: */true);' },
 	 'G': { eval: 'bbs.temp_xfer()' },
+	 'H': { eval: 'select_file_area()' },	// (not on the menu)
+	 'I': { eval: 'file_info()' },
 	 'J': { eval: 'select_file_area()' },
 	 'L': { eval: 'list_files()' },
 	'/L': { eval: 'bbs.list_nodes()' },
@@ -111,24 +134,26 @@ shell.file_menu = {
 	'/N': { eval: 'bbs.scan_dirs(FL_ULTIME, /* all */true)' },
 	 'O': { eval: 'logoff(/* fast: */false)' },
 	'/O': { eval: 'logoff(/* fast: */true)' },
-	 'P': { exec: 'filescancfg.js' },
+	 'P': { eval: 'set_new_scan_time()' },
 	 'R': { eval: 'view_file_info(FI_REMOVE)'
 			,msg: '\r\n\x01c\x01h' + gettext("Remove/Edit File(s)") + '\r\n' },
 	 'S': { eval: 'bbs.scan_dirs(FL_NO_HDR)'
 			,msg: '\r\n\x01c\x01h' + gettext("Search for Filename(s)") + '\r\n' },
 	'/S': { eval: 'bbs.scan_dirs(FL_NO_HDR, /* all */true) ' },
-	 'T': { eval: 'bbs.temp_xfer()' },
+	 'T': { exec: 'filescancfg.js' },
 	 'U': { eval: 'upload_file()'
 			,msg: '\r\n\x01c\x01h' + gettext("Upload File") + '\r\n' },
 	'/U': { eval: 'upload_user_file()'
 			,msg: '\r\n\x01c\x01h' + gettext("Upload File to User") + '\r\n' },
 	 'V': { eval: 'view_files()'
 			,msg: '\r\n\x01c\x01h' + gettext("View File(s)") + '\r\n' },
+	 'W': { eval: 'bbs.whos_online()' },
+	 'X': { eval: 'user.settings ^= USER_EXPERT' },
 	 'Y': { eval: 'bbs.user_info()' },
 	 'Z': { eval: 'upload_sysop_file()'
 			,msg: '\r\n\x01c\x01h' + gettext("Upload File to Sysop") + '\r\n' },
-	 '*': { eval: 'show_subs(bbs.curgrp)' },
-	'/*': { eval: 'show_grps()' },
+	 '*': { eval: 'show_dirs(bbs.curlib)' },
+	'/*': { eval: 'show_libs()' },
 	 '!': { eval: 'bbs.menu("sysxfer")'
 			,ars: 'SYSOP' },
 	 '$': { eval: 'bbs.time_bank()' },
@@ -139,12 +164,16 @@ shell.file_menu = {
 	'\r': { },
 	 'Q': { eval: 'menu = main_menu' },
 	 '>': { eval: 'dir_up()' },
+	 ']': { eval: 'dir_up()' },
+	 ')': { eval: 'dir_up()' },
 	 '+': { eval: 'dir_up()' },
+	 '=': { eval: 'dir_up()' },
 	 '<': { eval: 'dir_down()' },
+	 '[': { eval: 'dir_down()' },
 	 '(': { eval: 'dir_down()' },
 	 '-': { eval: 'dir_down()' },
-	 ']': { eval: 'lib_up()' },
-	 '[': { eval: 'lib_down()' },
+	 '}': { eval: 'lib_up()' },
+	 '{': { eval: 'lib_down()' },
 	},
 };
 
