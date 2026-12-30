@@ -124,8 +124,8 @@ shell.message_menu = {
 	 '{': { eval: 'sub_down()' },
 	 '(': { eval: 'sub_down()' },
 	 '-': { eval: 'sub_down()' },
-	 ']': { eval: 'grp_up()' },
-	 '[': { eval: 'grp_down()' },
+	 ']': { eval: 'sub_up()' },
+	 '[': { eval: 'sub_down()' },
 	},
 };
 
@@ -210,8 +210,8 @@ shell.file_menu = {
 	 '{': { eval: 'dir_down()' },
 	 '(': { eval: 'dir_down()' },
 	 '-': { eval: 'dir_down()' },
-	 ']': { eval: 'lib_up()' },
-	 '[': { eval: 'lib_down()' },
+	 ']': { eval: 'dir_up()' },
+	 '[': { eval: 'dir_down()' },
 	},
 };
 

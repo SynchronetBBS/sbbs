@@ -995,6 +995,19 @@ function menu_loop()
 	var last_str_cmd = "";
 	var last_action = menu.node_action;	// No "enter" event for the initial menu
 
+	// Returns whether the menu has lightbar items
+	function show_menu()
+	{
+		if (menu.cls)
+			console.clear();
+		if(bar_file !== menu.file) {	// another menu: start at its first item
+			bar_file = menu.file;
+			bar.cmd = undefined;
+		}
+		bbs.menu(menu.file);
+		return bar.refresh() > 0;
+	}
+
 	// The menu-display/command-prompt loop
 	while(bbs.online && !js.terminated) {
 		if(menu.node_action !== last_action) {
@@ -1012,14 +1025,7 @@ function menu_loop()
 		lightbar = menu_shown;
 		menu_shown = false;
 		if(!(user.settings & USER_EXPERT)) {
-			if (menu.cls)
-				console.clear();
-			if(bar_file !== menu.file) {	// another menu: start at its first item
-				bar_file = menu.file;
-				bar.cmd = undefined;
-			}
-			bbs.menu(menu.file);
-			lightbar = bar.refresh() > 0;
+			lightbar = show_menu();
 		}
 		if (menu.node_action !== undefined)
 			bbs.node_action = menu.node_action;
@@ -1069,10 +1075,7 @@ function menu_loop()
 		console.line_counter = 0;
 		if(cmd == help_key) {
 			if(user.settings & USER_EXPERT) {
-				if (menu.cls)
-					console.clear();
-				bbs.menu(menu.file);
-				menu_shown = bar.refresh() > 0;
+				menu_shown = show_menu();
 			}
 			continue;
 		}
