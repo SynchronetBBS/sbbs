@@ -19,6 +19,8 @@
  * Note: If this box doesn't appear square, then you need to fix your tabs.	*
  ****************************************************************************/
 
+#include <string>
+#include <vector>
 #include "sbbs.h"
 #include "qwk.h"
 #include "filedat.h"
@@ -40,6 +42,62 @@ static bool add_ndx(FILE** fp, const char* path, float rec, char sub)
 	fwrite(&rec, 4, 1, *fp);
 	fwrite(&sub, 1, 1, *fp);
 	return true;
+}
+
+// Returns false if a file of this name could be created outside the temp directory,
+// under another name (Windows ignores a trailing dot or space), or hidden
+static bool is_safe_filename(const char* fname)
+{
+	if (*fname == '\0' || *fname == '.' || strpbrk(fname, "/\\:*?\"<>|") != NULL)
+		return false;
+	for (const char* p = fname; *p != '\0'; p++) {
+		if (IS_CONTROL(*p))
+			return false;
+	}
+	char last = *lastchar(fname);
+	return last != '.' && last != ' ';
+}
+
+// Returns the names, without any path, of the files listed in the subject of a
+// file-attach message. The subject was chosen by the sender, so a name may be unsafe.
+static std::vector<std::string> attached_files(const char* subj)
+{
+	std::vector<std::string> list;
+	std::string              str(subj);
+
+	if (strpbrk(subj, " ,") != NULL && is_safe_filename(subj))   // may be one name
+		list.push_back(str);
+	for (size_t pos = 0; (pos = str.find_first_not_of(" ,", pos)) != std::string::npos;) {
+		const char* delim = " ,";
+		if (str[pos] == '"') {
+			delim = "\"";
+			++pos;
+		}
+		size_t      end = str.find_first_of(delim, pos);
+		std::string name = getfname(str.substr(pos, end - pos).c_str());
+		if (!name.empty())
+			list.push_back(name);
+		if (end == std::string::npos)
+			break;
+		pos = end + 1;
+	}
+	return list;
+}
+
+// Returns true if a QWK reader would take a file of this name to be part of the
+// packet itself, whether or not this packet includes one
+static bool is_packet_file(const char* fname)
+{
+	static const char* const pattern[] = {
+		"*.NDX", "CONTROL.DAT", "DOOR.ID", "HEADERS.DAT", "MESSAGES.DAT", "NETFLAGS.DAT"
+		, "NEWFILES.DAT", "TOREADER.EXT", "VOTING.DAT", "HELLO", "BBSNEWS", "GOODBYE", "BLT-*"
+	};
+
+	for (const char* p : pattern) {
+		if (wildmatchi(fname, p, /* path: */ false))
+			return true;
+	}
+	return false;
 }
 
 /****************************************************************************/
@@ -390,11 +448,23 @@ bool sbbs_t::pack_qwk(char *packet, uint *msgcnt, bool prepack, enum qwkjob_resu
 					continue;
 
 				if (msg.hdr.auxattr & MSG_FILEATTACH && useron.qwk & QWK_ATTACH) {
-					SAFEPRINTF3(str, "%sfile/%04u.in/%s"
-					            , cfg.data_dir, useron.number, msg.subj);
-					SAFEPRINTF2(tmp, "%s%s", cfg.temp_dir, msg.subj);
-					if (fexistcase(str) && !fexistcase(tmp))
-						mv(str, tmp, /* copy: */ TRUE);
+					for (const auto& name : attached_files(msg.subj)) {
+						if (!is_safe_filename(name.c_str())) {
+							SAFECOPY(tmp, name.c_str());
+							strip_ctrl(tmp, tmp);
+							lprintf(LOG_NOTICE, "Attachment left out of QWK packet (unsafe filename): %s", tmp);
+							continue;
+						}
+						SAFEPRINTF3(str, "%sfile/%04u.in/%s"
+						            , cfg.data_dir, useron.number, name.c_str());
+						SAFEPRINTF2(tmp, "%s%s", cfg.temp_dir, name.c_str());
+						if (!fexistcase(str))
+							continue;
+						if (is_packet_file(name.c_str()))
+							lprintf(LOG_NOTICE, "Attachment left out of QWK packet (reserved filename): %s", str);
+						else if (!fexistcase(tmp))
+							mv(str, tmp, /* copy: */ TRUE);
+					}
 				}
 
 				size = msgtoqwk(&msg, qwk, mode | QM_REPLYTO, &smb, /* confnum: */ 0, hdrs);
