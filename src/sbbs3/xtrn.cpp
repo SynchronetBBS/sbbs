@@ -795,6 +795,10 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 				processTerminated = TerminateProcess(process_info.hProcess, 2112);
 			}
 		}
+		if (terminated && !processTerminated) {
+			lprintf(LOG_NOTICE, "Terminating %s: thread terminated", cmdline);
+			processTerminated = TerminateProcess(process_info.hProcess, 2112);
+		}
 		if ((native && !use_pipes) || mode & EX_OFFLINE) {
 			/* Monitor for process termination only */
 			if (WaitForSingleObject(process_info.hProcess, 1000) == WAIT_OBJECT_0)
@@ -1228,6 +1232,29 @@ xtrn_waitpid(pid_t wpid, int *status, int options)
 	return ret;
 }
 
+// Stop a child that is still running: SIGHUP (as for a caller who hung up),
+// then SIGTERM, then SIGKILL, waiting up to 5 seconds after each for it to
+// exit. Returns true when the child was reaped (*status is then its wait
+// status) or had been already.
+static bool
+xtrn_stop_child(pid_t pid, int* status)
+{
+	static const int sig[] = { SIGHUP, SIGTERM, SIGKILL };
+
+	for (size_t n = 0; n < sizeof sig / sizeof sig[0]; n++) {
+		if (xtrn_waitpid(pid, status, WNOHANG) != 0)
+			return true;
+		kill(pid, sig[n]);
+		time_t start = time(NULL);
+		while (time(NULL) - start < 5) {
+			if (xtrn_waitpid(pid, status, WNOHANG) != 0)
+				return true;
+			mswait(500);
+		}
+	}
+	return false;
+}
+
 /****************************************************************************/
 /* Runs an external program (on *nix) 										*/
 /****************************************************************************/
@@ -1246,6 +1273,8 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 	bool          native = false;   // DOS program by default
 	bool          rio_abortable_save = rio_abortable;
 	int           i;
+	bool          stopped = false;   // The child was still running, so it was signaled to stop
+	bool          reaped = false;    // ... and then reaped
 	bool          data_waiting;
 	int           rd;
 	int           wr;
@@ -2215,35 +2244,38 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 		if (exited)
 			i = status;
 
-		if (xtrn_waitpid(pid, &i, WNOHANG) == 0)  {     // Child still running?
-			kill(pid, SIGHUP);                  // Tell child user has hung up
-			time_t start = time(NULL);            // Wait up to 5 seconds
-			while (time(NULL) - start < 5) {        // for child to terminate
-				if (xtrn_waitpid(pid, &i, WNOHANG) != 0)
-					break;
-				mswait(500);
-			}
-			if (xtrn_waitpid(pid, &i, WNOHANG) == 0) {  // Child still running?
-				kill(pid, SIGTERM);             // terminate child process (gracefully)
-				start = time(NULL);               // Wait up to 5 (more) seconds
-				while (time(NULL) - start < 5) {    // for child to terminate
-					if (xtrn_waitpid(pid, &i, WNOHANG) != 0)
-						break;
-					mswait(500);
-				}
-				if (xtrn_waitpid(pid, &i, WNOHANG) == 0) // Child still running?
-					kill(pid, SIGKILL);         // terminate child process (ungracefully)
-			}
+		if (xtrn_waitpid(pid, &i, WNOHANG) == 0) {      // Child still running?
+			if (terminated)
+				lprintf(LOG_NOTICE, "Terminating %s: thread terminated", fname);
+			stopped = true;
+			reaped = xtrn_stop_child(pid, &i);
 		}
 		/* close unneeded descriptors */
 		if (mode & EX_STDIN)
 			close(in_pipe[1]);
 		close(out_pipe[0]);
 	}
-	if (mode & EX_NOLOG)
-		xtrn_waitpid(pid, &i, 0);
-	else {
-		while (xtrn_waitpid(pid, &i, WNOHANG) == 0)  {
+	if (mode & EX_NOLOG) {
+		unsigned delay = 1;
+		while (!stopped && xtrn_waitpid(pid, &i, WNOHANG) == 0) {
+			if (terminated) {
+				lprintf(LOG_NOTICE, "Terminating %s: thread terminated", fname);
+				stopped = true;
+				reaped = xtrn_stop_child(pid, &i);
+				break;
+			}
+			mswait(delay);
+			if (delay < 100)
+				delay *= 2;
+		}
+	} else {
+		while (!stopped && xtrn_waitpid(pid, &i, WNOHANG) == 0)  {
+			if (terminated) {
+				lprintf(LOG_NOTICE, "Terminating %s: thread terminated", fname);
+				stopped = true;
+				reaped = xtrn_stop_child(pid, &i);
+				break;
+			}
 			bp = buf;
 			i = 0;
 			while (socket_readable(err_pipe[0], 1000) && (i < XTRN_IO_BUF_LEN - 1))  {
@@ -2299,6 +2331,16 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 	if (!(mode & EX_NOLOG))
 		close(err_pipe[0]);
 
+	if (stopped && !reaped) {
+		lprintf(LOG_ERR, "%s (pid %d) did not exit after SIGKILL", fname, (int)pid);
+		i = 0;  // no wait status
+	}
+	if (stopped && terminated) {    // Report what stopped it, as a shell does
+		if (!reaped)
+			return errorlevel = 128 + SIGKILL;
+		if (WIFSIGNALED(i))
+			return errorlevel = 128 + WTERMSIG(i);
+	}
 	return errorlevel = WEXITSTATUS(i);
 }
 
