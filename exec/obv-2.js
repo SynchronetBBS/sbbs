@@ -19,9 +19,55 @@ function show_sysop_wants()
 		console.print("\r\n\x01n\x01hThe SysOp has not posted any requests.\r\n");
 }
 
+// List the message groups and prompt for the number of one to change to
+function jump_conference()
+{
+	if (msg_area.grp_list.length < 1)
+		return;
+	shell.show_grps();
+	console.print("\r\n\x01n\x01cWhich Group #? \x01h");
+	var num = console.getnum(msg_area.grp_list.length);
+	if (num > 0)
+		bbs.curgrp = num - 1;
+}
+
+// Whether to be asked at logon to scan for new messages
+function toggle_newscan()
+{
+	user.settings ^= USER_ASK_NSCAN;
+	console.print("\r\n\x01n\x01c" + gettext("Ask at logon: scan for new msgs?") + " \x01h"
+		+ bbs.text((user.settings & USER_ASK_NSCAN) ? bbs.text.On : bbs.text.Off) + "\r\n");
+}
+
+// Prompt for the new file scan date/time (unchanged if aborted)
+function set_new_scan_time()
+{
+	var t = bbs.get_newscantime(bbs.new_file_time);
+	if (t !== null)
+		bbs.new_file_time = t;
+}
+
+// Search for files by name or by text in their descriptions
+function search_files()
+{
+	console.mnemonics("\r\nSearch by ~File Name, ~Text, or [~@Quit@]: ");
+	switch (console.getkeys("FT\r" + console.quit_key)) {
+		case 'F':
+			bbs.scan_dirs(FL_NO_HDR);
+			break;
+		case 'T':
+			bbs.scan_dirs(FL_FINDDESC);
+			break;
+	}
+}
+
 var shell = load({}, "shell_lib.js");
 
 shell.show_sysop_wants = show_sysop_wants;
+shell.jump_conference = jump_conference;
+shell.toggle_newscan = toggle_newscan;
+shell.set_new_scan_time = set_new_scan_time;
+shell.search_files = search_files;
 
 system.settings &= ~SYS_RA_EMU;
 
@@ -82,9 +128,12 @@ shell.file_menu = {
 	command: {
 	 'A': { eval: 'console.clear(); select_file_area();' },
 	 'B': { eval: 'bbs.batch_menu()' },
-	 'C': { exec: 'filescancfg.js' },
-	'/D': { eval: 'download_files()'
+	 'C': { eval: 'set_new_scan_time()' },
+	 'D': { eval: 'download_files()'
 			,msg: '\r\n\x01c\x01hDownload File(s)\r\n'
+			,ars: 'REST NOT D' },
+	'/D': { eval: 'download_user_files()'
+			,msg: '\r\n\x01c\x01hDownload File(s) from User(s)\r\n'
 			,ars: 'REST NOT D' },
 	 'E': { eval: 'view_file_info(FI_REMOVE)'
 	 		,msg: '\r\n\x01c\x01hRemove/Edit File(s)\r\n' },
@@ -95,8 +144,7 @@ shell.file_menu = {
 	 'N': { eval: 'bbs.scan_dirs(FL_ULTIME)'
 			,msg: '\r\n\x01c\x01hNew File Scan\r\n' },
 	 'R': { eval: 'bbs.batch_menu()' },
-	 'S': { eval: 'bbs.scan_dirs(FL_NO_HDR)'
-			,msg: '\r\n\x01c\x01hSearch for Filename(s)\r\n' },
+	 'S': { eval: 'search_files()' },
 	 'T': { eval: 'bbs.temp_xfer()' },
 	 'U': { eval: 'upload_file()'
 			,msg: '\r\n\x01c\x01hUpload File\r\n' },
@@ -107,6 +155,8 @@ shell.file_menu = {
 	 'W': { eval: 'view_file_info(FI_INFO)'
 			,msg: '\r\n\x01c\x01hExtended File Information\r\n' },
 	 'X': { eval: 'show_sysop_wants()' },
+	 '!': { eval: 'bbs.menu("sysxfer")'
+			,ars: 'SYSOP' },
 	},
 	nav: {
 	'\r': {},
@@ -114,9 +164,13 @@ shell.file_menu = {
 	 'Q': { eval: 'menu = main_menu' },
 	 '+': { eval: 'dir_up()' },
 	 '-': { eval: 'dir_down()' },
+	 '>': { eval: 'lib_up()' },
+	 '<': { eval: 'lib_down()' },
+	 ']': { eval: 'lib_up()' },	// (not on the menu)
+	 '[': { eval: 'lib_down()' },
 	 '*': { eval: 'show_dirs(bbs.curlib)' },
 	'/*': { eval: 'show_libs()' },
-	'/-': { eval: 'lib_down()' },
+	'/-': { eval: 'lib_down()' },	// (not on the menu)
 	'/+': { eval: 'lib_up()' },
 	},
 };
@@ -157,22 +211,30 @@ shell.message_menu = {
 	node_action: NODE_RMSG,
 	prompt: "\x01n\x01gMessage \x01c\xFE \x01h"
 		+ time_code
-		+ "\x01n\x01c\xFE \x01c\x01h[@GN@] @GRP@ [@SN@] @SUB@: ",
+		+ " \x01n\x01c\xFE \x01c\x01h[@GN@] @GRP@ [@SN@] @SUB@: ",
 	num_input: shell.get_sub_num,
 	slash_num_input: shell.get_grp_num,
 	command: {
 	 'A': { eval: 'console.clear(); select_msg_area()' },
 	 'B': { eval: 'show_subs(bbs.curgrp)' },
 	 'C': { eval: 'console.clear(); bbs.cfg_msg_scan(SCAN_CFG_NEW)' },
+	 'F': { eval: 'bbs.scan_subs(SCAN_FIND)'
+			,msg: '\r\n\x01c\x01hFind Text in Messages\r\n' },
 	 'G': { eval: 'logoff(false)' },
 	'/G': { eval: 'logoff(true)' },
-	 'J': { eval: 'show_grps()' },
+	 'J': { eval: 'jump_conference()' },	// (not on the menu)
+	 'N': { eval: 'bbs.scan_subs(SCAN_NEW)'
+			,msg: '\r\n\x01c\x01hNew Message Scan\r\n' },
 	 'O': { eval: 'bbs.menu_dir = "obv-2"; bbs.qwk_sec(); bbs.menu_dir = "";' },
 	 'P': { eval: 'console.clear(); bbs.post_msg()' },
 	 'R': { eval: 'bbs.scan_msgs()' },
 	 'Y': { eval: 'console.clear(); bbs.scan_subs(SCAN_TOYOU)' },
-	 'Z': { eval: 'bbs.scan_subs(SCAN_NEW)' },
+	 'Z': { eval: 'toggle_newscan()' },
+	 '+': { eval: 'sub_up()' },
 	 '-': { eval: 'sub_down()' },
+	 ']': { eval: 'grp_up()' },	// (not on the menu)
+	 '[': { eval: 'grp_down()' },
+	 'L': { eval: 'bbs.list_msgs()' },
 	 '>': { eval: 'grp_up()' },
 	 '<': { eval: 'grp_down()' },
 	 '*': { eval: 'show_subs(bbs.curgrp)' },
@@ -194,7 +256,7 @@ shell.email_menu = {
 		+ time_code
 		+ "\x01n\x01g\xFE \x01h\x01kC\x01n\x01go\x01hm\x01nm\x01hand: \x01n",
 	command: {
-	 'F': { eval: 'send_email()' },
+	 'F': { eval: 'send_email("", WM_FILE)' },
 	 'R': { eval: 'bbs.read_mail(MAIL_YOUR, user.number)' },
 	 'S': { eval: 'send_email()' },
 	 'V': { eval: 'bbs.read_mail(MAIL_SENT, user.number)' },

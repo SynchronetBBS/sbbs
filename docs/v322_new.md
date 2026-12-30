@@ -2073,6 +2073,7 @@
 - Moving the mouse pointer onto a lightbar item, a command word of a mnemonic prompt, or the Yes or No of the Yes/No bar (`yesnobar.js`) selects it, where the terminal reports mouse movement (e.g. SyncTERM); clicking still chooses
 - Lightbar menus can be turned off in `ctrl/modopts.ini`: `[menubar] lightbar = false` for all command shells, or `<shell code>_lightbar = false` for one (the menus then work as plain hot-key prompts)
 - The Renegade Clone shell's menus (`text/menu/renegade/`) are lightbars too, with stars that twinkle at two corners of the title box and a title that bounces inside it; while a menu is displayed, the arrow keys move the highlight instead of changing the message or file area
+- The Oblivion/2 Clone shell's menus (`text/menu/obv-2/`) are lightbars too, with stars that twinkle around the logo; commands listed in its menus that did nothing or something else (message menu `N`, `+`, `J` and `Z`, file menu `C`, `D` and `/D`, e-mail menu `F`) work again, the file menu's `S` can search descriptions again and its `!` shows the sysop menu, and `<` and `>` (or `[` and `]`) change the file library as well as the message group; new message menu commands: `F` finds text in messages and `L` lists messages
 - On a terminal that can't move the cursor (`DUMB`), the lightbar menus are plain hot-key prompts
 - A menu file displayed in place of one of those lists (e.g. `xtrn_sec`,
   `xtrn<n>`, `text_sec`) is a lightbar menu when it has `@BAR` items
