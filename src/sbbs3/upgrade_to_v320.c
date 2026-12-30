@@ -386,20 +386,12 @@ static int v31x_parseuserdat(scfg_t* cfg, char *userdat, user_t *user)
 
 	getrec(userdat, U_CHAT, 8, str);
 	user->chat = ahtoul(str);
-	/* Reset daily stats if not already logged on today */
-	if (user->ltoday || user->etoday || user->ptoday || user->ttoday) {
-		time_t    now;
-		struct tm now_tm;
-		struct tm logon_tm;
-
-		now = time(NULL);
-		if (localtime_r(&now, &now_tm) != NULL
-		    && localtime32(&user->logontime, &logon_tm) != NULL) {
-			if (now_tm.tm_year != logon_tm.tm_year
-			    || now_tm.tm_mon != logon_tm.tm_mon
-			    || now_tm.tm_mday != logon_tm.tm_mday)
-				resetdailyuserdat(cfg, user, /* write: */ FALSE);
-		}
+	/* Reset daily stats if not already logged on today (parseuserdat() does so when 'reset' isn't today) */
+	if (user->ltoday || user->etoday || user->ptoday || user->ttoday || user->textra || user->freecdt) {
+		if (dates_are_same(time(NULL), user->logontime))
+			user->reset = user->logontime;
+		else
+			resetdailyuserdat(cfg, user, /* write: */ FALSE);
 	}
 	return 0;
 }
@@ -468,18 +460,21 @@ bool upgrade_users(bool verify)
 	size_t total_bytes = 0;
 	char   userdat[USER_RECORD_LINE_LEN];
 	char   path[MAX_PATH + 1];
+	char   tmp[MAX_PATH + 1]; // renamed to user.tab only when complete
 	SAFEPRINTF(path, "%suser/user.tab", scfg.data_dir);
-
-	printf("Converting from user.dat to %s\n", path);
-	FILE*  out = fopen(path, "w+b");
-	if (out == NULL) {
-		perror(path);
-		return false;
-	}
+	SAFEPRINTF(tmp, "%suser/user.tab.tmp", scfg.data_dir);
 
 	int file = v31x_openuserdat(&scfg, /* for_modify */ FALSE);
 	if (file == -1) {
 		perror("user.dat");
+		return false;
+	}
+
+	printf("Converting from user.dat to %s\n", path);
+	FILE*  out = fopen(tmp, "w+b");
+	if (out == NULL) {
+		perror(tmp);
+		v31x_closeuserdat(file);
 		return false;
 	}
 	for (uint i = 1; i <= last; i++) {
@@ -497,8 +492,12 @@ bool upgrade_users(bool verify)
 			result = false;
 			break;
 		}
-		fseek(out, (i - 1) * USER_RECORD_LINE_LEN, SEEK_SET);
-		fwrite(userdat, sizeof(char), sizeof(userdat), out);
+		if (fseek(out, (i - 1) * USER_RECORD_LINE_LEN, SEEK_SET) != 0
+		    || fwrite(userdat, sizeof(char), sizeof(userdat), out) != sizeof(userdat)) {
+			perror(tmp);
+			result = false;
+			break;
+		}
 		userdat[USER_RECORD_LEN] = '\0';
 		truncsp(userdat);
 		size_t len = strlen(userdat);
@@ -512,9 +511,9 @@ bool upgrade_users(bool verify)
 			ZERO_VAR(new);
 			new.number = i;
 			fflush(out);
-			int    result;
-			if ((result = fgetuserdat(&scfg, &new, fileno(out))) != 0) {
-				printf("Error %d reading user #%d from user.tab\n", result, i);
+			int    err = fgetuserdat(&scfg, &new, fileno(out));
+			if (err != 0) {
+				printf("Error %d reading user #%u from user.tab\n", err, i);
 				result = false;
 				break;
 			}
@@ -527,12 +526,21 @@ bool upgrade_users(bool verify)
 		total_users++;
 	}
 	v31x_closeuserdat(file);
-	fclose(out);
+	if (fclose(out) != 0) {
+		perror(tmp);
+		result = false;
+	}
+	if (!result)
+		remove(tmp);
+	else if ((fexist(path) && remove(path) != 0) || rename(tmp, path) != 0) {
+		fprintf(stderr, "Error %d (%s) renaming %s to %s\n", errno, strerror(errno), tmp, path);
+		result = false;
+	}
 
 	time_t diff = time(NULL) - start;
 	printf("%u users converted successfully (%lu users/second), largest (#%u) = %u bytes, avg = %u bytes\n"
 	       , total_users, (ulong)(diff ? total_users / diff : total_users), largest, (unsigned)maxlen
-	       , (unsigned int)total_bytes / total_users);
+	       , total_users ? (unsigned int)total_bytes / total_users : 0);
 
 	return result;
 }
