@@ -154,7 +154,8 @@ if(NOT WITHOUT_DEUCESSH AND NOT XP_CRYPTO_BACKEND STREQUAL "none")
 endif()
 
 if(NOT MSVC)
-	add_compile_options("$<$<CONFIG:Release>:-ffast-math;-funroll-loops>")
+	# -fno-finite-math-only: without it, -ffast-math makes isnan() always false
+	add_compile_options("$<$<CONFIG:Release>:-ffast-math;-fno-finite-math-only;-funroll-loops>")
 	add_compile_options("$<$<CONFIG:Debug>:-Wall;-Wno-char-subscripts>")
 	if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
 		add_compile_options($<$<CONFIG:Debug>:-Wno-format-truncation>)

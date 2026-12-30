@@ -941,10 +941,17 @@ static JSBool js_stmt_bind_typed(JSContext* cx, uintN argc, jsval* arglist, int 
 	} else {
 		if (argc < 2) { JS_ReportError(cx, "missing value"); return JS_FALSE; }
 		jsval v = argv[1];
+		/* undefined/null bind SQL NULL, as bind() does (not 0 / NaN / "null") */
+		if (sqlite_type != SQLITE_BLOB && JSVAL_NULL_OR_VOID(v))
+			sqlite_type = SQLITE_NULL;
 		switch (sqlite_type) {
+			case SQLITE_NULL:
+				rc = sqlite3_bind_null(p->stmt, idx);
+				break;
 			case SQLITE_INTEGER: {
 				double d;
 				if (!JS_ValueToNumber(cx, v, &d)) return JS_FALSE;
+				if (isnan(d)) { JS_ReportError(cx, "bindInt value is not a number"); return JS_FALSE; }
 				rc = sqlite3_bind_int64(p->stmt, idx, (sqlite3_int64)d);
 				break;
 			}

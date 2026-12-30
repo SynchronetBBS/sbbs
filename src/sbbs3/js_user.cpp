@@ -548,60 +548,61 @@ static JSBool js_user_set(JSContext *cx, JSObject *obj, jsid id, JSBool strict, 
 		case USER_PROP_ALIAS:
 			SAFECOPY(p->user->alias, str);
 			/* update user.tab */
-			putuserstr(p->cfg, p->user->number, USER_ALIAS, str);
+			if (putuserstr(p->cfg, p->user->number, USER_ALIAS, p->user->alias) != USER_SUCCESS)
+				break;
 
 			/* update name.dat */
 			usermisc = getusermisc(p->cfg, p->user->number);
 			if (!(usermisc & DELETED))
-				putusername(p->cfg, p->user->number, str);
+				putusername(p->cfg, p->user->number, p->user->alias);
 			break;
 		case USER_PROP_NAME:
 			SAFECOPY(p->user->name, str);
-			putuserstr(p->cfg, p->user->number, USER_NAME, str);
+			putuserstr(p->cfg, p->user->number, USER_NAME, p->user->name);
 			break;
 		case USER_PROP_HANDLE:
 			SAFECOPY(p->user->handle, str);
-			putuserstr(p->cfg, p->user->number, USER_HANDLE, str);
+			putuserstr(p->cfg, p->user->number, USER_HANDLE, p->user->handle);
 			break;
 		case USER_PROP_LANG:
 			SAFECOPY(p->user->lang, str);
-			putuserstr(p->cfg, p->user->number, USER_LANG, str);
+			putuserstr(p->cfg, p->user->number, USER_LANG, p->user->lang);
 			break;
 		case USER_PROP_NOTE:
 			SAFECOPY(p->user->note, str);
-			putuserstr(p->cfg, p->user->number, USER_NOTE, str);
+			putuserstr(p->cfg, p->user->number, USER_NOTE, p->user->note);
 			break;
 		case USER_PROP_IPADDR:
 			SAFECOPY(p->user->ipaddr, str);
-			putuserstr(p->cfg, p->user->number, USER_IPADDR, str);
+			putuserstr(p->cfg, p->user->number, USER_IPADDR, p->user->ipaddr);
 			break;
 		case USER_PROP_HOST:
 			SAFECOPY(p->user->host, str);
-			putuserstr(p->cfg, p->user->number, USER_HOST, str);
+			putuserstr(p->cfg, p->user->number, USER_HOST, p->user->host);
 			break;
 		case USER_PROP_COMMENT:
 			SAFECOPY(p->user->comment, str);
-			putuserstr(p->cfg, p->user->number, USER_COMMENT, str);
+			putuserstr(p->cfg, p->user->number, USER_COMMENT, p->user->comment);
 			break;
 		case USER_PROP_NETMAIL:
 			SAFECOPY(p->user->netmail, str);
-			putuserstr(p->cfg, p->user->number, USER_NETMAIL, str);
+			putuserstr(p->cfg, p->user->number, USER_NETMAIL, p->user->netmail);
 			break;
 		case USER_PROP_ADDRESS:
 			SAFECOPY(p->user->address, str);
-			putuserstr(p->cfg, p->user->number, USER_ADDRESS, str);
+			putuserstr(p->cfg, p->user->number, USER_ADDRESS, p->user->address);
 			break;
 		case USER_PROP_LOCATION:
 			SAFECOPY(p->user->location, str);
-			putuserstr(p->cfg, p->user->number, USER_LOCATION, str);
+			putuserstr(p->cfg, p->user->number, USER_LOCATION, p->user->location);
 			break;
 		case USER_PROP_ZIPCODE:
 			SAFECOPY(p->user->zipcode, str);
-			putuserstr(p->cfg, p->user->number, USER_ZIPCODE, str);
+			putuserstr(p->cfg, p->user->number, USER_ZIPCODE, p->user->zipcode);
 			break;
 		case USER_PROP_PHONE:
 			SAFECOPY(p->user->phone, str);
-			putuserstr(p->cfg, p->user->number, USER_PHONE, str);
+			putuserstr(p->cfg, p->user->number, USER_PHONE, p->user->phone);
 			break;
 		case USER_PROP_BIRTH:
 			parse_birthdate(p->cfg, str, p->user->birth, sizeof p->user->birth);
@@ -621,7 +622,7 @@ static JSBool js_user_set(JSContext *cx, JSObject *obj, jsid id, JSBool strict, 
 			break;
 		case USER_PROP_MODEM:
 			SAFECOPY(p->user->connection, str);
-			putuserstr(p->cfg, p->user->number, USER_CONNECTION, str);
+			putuserstr(p->cfg, p->user->number, USER_CONNECTION, p->user->connection);
 			break;
 		case USER_PROP_ROWS:
 			p->user->rows = atoi(str);
@@ -633,26 +634,32 @@ static JSBool js_user_set(JSContext *cx, JSObject *obj, jsid id, JSBool strict, 
 			break;
 		case USER_PROP_GENDER:
 			p->user->gender = TO_UPPERCASE(str[0]);
+			if (str[0] != '\0')
+				str[1] = '\0';
 			putuserstr(p->cfg, p->user->number, USER_GENDER, strupr(str));    /* single char */
 			break;
 		case USER_PROP_CURSUB:
 			SAFECOPY(p->user->cursub, str);
-			putuserstr(p->cfg, p->user->number, USER_CURSUB, str);
+			putuserstr(p->cfg, p->user->number, USER_CURSUB, p->user->cursub);
 			break;
 		case USER_PROP_CURDIR:
 			SAFECOPY(p->user->curdir, str);
-			putuserstr(p->cfg, p->user->number, USER_CURDIR, str);
+			putuserstr(p->cfg, p->user->number, USER_CURDIR, p->user->curdir);
 			break;
 		case USER_PROP_CURXTRN:
 			SAFECOPY(p->user->curxtrn, str);
-			putuserstr(p->cfg, p->user->number, USER_CURXTRN, str);
+			putuserstr(p->cfg, p->user->number, USER_CURXTRN, p->user->curxtrn);
 			break;
 		case USER_PROP_XEDIT:
 			p->user->xedit = getxeditnum(p->cfg, str);
+			if (strlen(str) > LEN_CODE)
+				str[LEN_CODE] = '\0';
 			putuserstr(p->cfg, p->user->number, USER_XEDIT, str);
 			break;
 		case USER_PROP_SHELL:
 			p->user->shell = getshellnum(p->cfg, str, 0);
+			if (strlen(str) > LEN_CODE)
+				str[LEN_CODE] = '\0';
 			putuserstr(p->cfg, p->user->number, USER_SHELL, str);
 			break;
 		case USER_PROP_MISC:
@@ -716,7 +723,7 @@ static JSBool js_user_set(JSContext *cx, JSObject *obj, jsid id, JSBool strict, 
 			break;
 		case USER_PROP_TMPEXT:
 			SAFECOPY(p->user->tmpext, str);
-			putuserstr(p->cfg, p->user->number, USER_TMPEXT, str);
+			putuserstr(p->cfg, p->user->number, USER_TMPEXT, p->user->tmpext);
 			break;
 		case USER_PROP_NS_TIME:
 			JS_RESUMEREQUEST(cx, rc);
@@ -729,6 +736,8 @@ static JSBool js_user_set(JSContext *cx, JSObject *obj, jsid id, JSBool strict, 
 			break;
 		case USER_PROP_PROT:
 			p->user->prot = TO_UPPERCASE(str[0]);
+			if (str[0] != '\0')
+				str[1] = '\0';
 			putuserstr(p->cfg, p->user->number, USER_PROT, strupr(str)); /* single char */
 			break;
 		case USER_PROP_LOGONTIME:
@@ -744,7 +753,7 @@ static JSBool js_user_set(JSContext *cx, JSObject *obj, jsid id, JSBool strict, 
 		/* security properties*/
 		case USER_PROP_PASS:
 			SAFECOPY(p->user->pass, str);
-			putuserstr(p->cfg, p->user->number, USER_PASS, strupr(str));
+			putuserstr(p->cfg, p->user->number, USER_PASS, strupr(p->user->pass));
 			break;
 		case USER_PROP_PWMOD:
 			JS_RESUMEREQUEST(cx, rc);

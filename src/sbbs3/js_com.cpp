@@ -344,12 +344,12 @@ js_recv(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 
-	if (argc) {
+	if (argc > 0 && !JSVAL_NULL_OR_VOID(argv[0])) {
 		if (!JS_ValueToInt32(cx, argv[0], &len))
 			return JS_FALSE;
 	}
 
-	if (argc > 1) {
+	if (argc > 1 && !JSVAL_NULL_OR_VOID(argv[1])) {
 		if (!JS_ValueToInt32(cx, argv[1], &timeout))
 			return JS_FALSE;
 	}
@@ -402,7 +402,7 @@ js_recvline(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 
-	if (argc) {
+	if (argc > 0 && !JSVAL_NULL_OR_VOID(argv[0])) {
 		if (!JS_ValueToInt32(cx, argv[0], &len))
 			return JS_FALSE;
 	}
@@ -412,7 +412,7 @@ js_recvline(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 
-	if (argc > 1) {
+	if (argc > 1 && !JSVAL_NULL_OR_VOID(argv[1])) {
 		if (!JS_ValueToInt32(cx, argv[1], &timeout)) {
 			free(buf);
 			return JS_FALSE;
@@ -463,12 +463,12 @@ js_recvbin(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 
-	if (argc) {
+	if (argc > 0 && !JSVAL_NULL_OR_VOID(argv[0])) {
 		if (!JS_ValueToInt32(cx, argv[0], &size))
 			return JS_FALSE;
 	}
 
-	if (argc > 1) {
+	if (argc > 1 && !JSVAL_NULL_OR_VOID(argv[1])) {
 		if (!JS_ValueToInt32(cx, argv[1], &timeout))
 			return JS_FALSE;
 	}

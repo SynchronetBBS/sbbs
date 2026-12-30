@@ -325,16 +325,15 @@ static JSBool js_list_ctx_constructor(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 	p->bar = INT_MAX;
-	if (argc > 0 && JSVAL_IS_NUMBER(argv[0]))
-		p->cur = JSVAL_TO_INT(argv[0]);
-	if (argc > 1 && JSVAL_IS_NUMBER(argv[1]))
-		p->bar = JSVAL_TO_INT(argv[1]);
-	if (argc > 2 && JSVAL_IS_NUMBER(argv[2]))
-		p->left = JSVAL_TO_INT(argv[2]);
-	if (argc > 3 && JSVAL_IS_NUMBER(argv[3]))
-		p->top = JSVAL_TO_INT(argv[3]);
-	if (argc > 4 && JSVAL_IS_NUMBER(argv[4]))
-		p->width = JSVAL_TO_INT(argv[4]);
+	int* field[] = { &p->cur, &p->bar, &p->left, &p->top, &p->width };
+	for (uintN i = 0; i < argc && i < sizeof field / sizeof field[0]; i++) {
+		if (JSVAL_IS_NUMBER(argv[i])) {
+			int32 val;
+			if (!JS_ValueToInt32(cx, argv[i], &val))
+				return JS_FALSE;
+			*field[i] = val;
+		}
+	}
 	js_SyncResolve(cx, obj, NULL, js_uifc_list_class_properties, NULL, NULL, 0);
 	return JS_TRUE;
 }
@@ -353,21 +352,18 @@ static JSBool js_showbuf_ctx_constructor(JSContext *cx, uintN argc, jsval *argli
 	}
 	p->height = INT_MAX;
 	p->width = INT_MAX;
-	if (argc > 0 && JSVAL_IS_NUMBER(argv[0]))
-		p->cur = JSVAL_TO_INT(argv[0]);
-	if (argc > 1 && JSVAL_IS_NUMBER(argv[1]))
-		p->bar = JSVAL_TO_INT(argv[1]);
-	if (argc > 2 && JSVAL_IS_NUMBER(argv[2]))
-		p->left = JSVAL_TO_INT(argv[2]);
-	if (argc > 3 && JSVAL_IS_NUMBER(argv[3]))
-		p->top = JSVAL_TO_INT(argv[3]);
-	if (argc > 4 && JSVAL_IS_NUMBER(argv[4]))
-		p->width = JSVAL_TO_INT(argv[4]);
-	if (argc > 5 && JSVAL_IS_NUMBER(argv[5]))
-		p->height = JSVAL_TO_INT(argv[5]);
 	if (!JS_SetPrivate(cx, obj, p)) {
 		JS_ReportError(cx, "JS_SetPrivate failed");
 		return JS_FALSE;
+	}
+	int* field[] = { &p->cur, &p->bar, &p->left, &p->top, &p->width, &p->height };
+	for (uintN i = 0; i < argc && i < sizeof field / sizeof field[0]; i++) {
+		if (JSVAL_IS_NUMBER(argv[i])) {
+			int32 val;
+			if (!JS_ValueToInt32(cx, argv[i], &val))
+				return JS_FALSE;
+			*field[i] = val;
+		}
 	}
 	js_SyncResolve(cx, obj, NULL, js_uifc_showbuf_class_properties, NULL, NULL, 0);
 	return JS_TRUE;
@@ -583,7 +579,7 @@ js_uifc_init(JSContext *cx, uintN argc, jsval *arglist)
 	JS_SET_RVAL(cx, arglist, JSVAL_FALSE);
 	if ((uifc = (uifcapi_t*)JS_GetPrivate(cx, obj)) == NULL)
 		return JS_FALSE;
-	if (argc) {
+	if (argc && !JSVAL_NULL_OR_VOID(argv[0])) {
 		JSVALUE_TO_MSTRING(cx, argv[0], title, NULL);
 		HANDLE_PENDING(cx, title);
 		if (title == NULL)
@@ -701,7 +697,7 @@ js_uifc_pop(JSContext *cx, uintN argc, jsval *arglist)
 	JS_SET_RVAL(cx, arglist, JSVAL_VOID);
 	if ((uifc = get_uifc(cx, obj)) == NULL)
 		return JS_FALSE;
-	if (argc) {
+	if (argc && !JSVAL_NULL_OR_VOID(argv[0])) {
 		JSVALUE_TO_MSTRING(cx, argv[0], str, NULL);
 		HANDLE_PENDING(cx, str);
 	}
@@ -938,17 +934,18 @@ js_uifc_bottomline(JSContext *cx, uintN argc, jsval *arglist)
 {
 	JSObject * obj = JS_THIS_OBJECT(cx, arglist);
 	jsval *    argv = JS_ARGV(cx, arglist);
-	int        mode;
+	int32      mode;
 	uifcapi_t* uifc;
 	jsrefcount rc;
 	JS_SET_RVAL(cx, arglist, JSVAL_VOID);
 	if ((uifc = get_uifc(cx, obj)) == NULL)
 		return JS_FALSE;
-	if (argc == 0) {
+	if (argc == 0 || JSVAL_NULL_OR_VOID(argv[0])) {
 		JS_ReportError(cx, "No mode specified");
 		return JS_FALSE;
 	}
-	mode = JSVAL_TO_INT(argv[0]);
+	if (!JS_ValueToInt32(cx, argv[0], &mode))
+		return JS_FALSE;
 	rc = JS_SUSPENDREQUEST(cx);
 	uifc->bottomline(mode);
 	JS_RESUMEREQUEST(cx, rc);

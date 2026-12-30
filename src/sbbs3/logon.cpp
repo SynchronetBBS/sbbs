@@ -186,10 +186,8 @@ bool sbbs_t::logon_process()
 		useron.misc |= (AUTOTERM | (autoterm & ~NO_EXASCII));
 	}
 
-	if (!chk_ar(cfg.shell[useron.shell]->ar, &useron, &client)) {
-		if (!set_shell(cfg.new_shell))
-			set_shell(0);
-	}
+	if (!chk_ar(cfg.shell[useron.shell]->ar, &useron, &client))
+		set_default_shell();
 
 	logon_ml = useron.level;
 	logontime = time(NULL);

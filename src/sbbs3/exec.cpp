@@ -2122,9 +2122,21 @@ bool sbbs_t::set_shell(const char* code)
 	return false;
 }
 
-bool sbbs_t::set_shell(int shell_index)
+// Use the new user default shell or else the first shell the user can access
+void sbbs_t::set_default_shell()
 {
-	return set_shell(cfg.shell[shell_index]->code);
+	if (cfg.new_shell < cfg.total_shells && chk_ar(cfg.shell[cfg.new_shell]->ar, &useron, &client)) {
+		useron.shell = cfg.new_shell;
+		return;
+	}
+	for (int i = 0; i < cfg.total_shells; ++i) {
+		if (chk_ar(cfg.shell[i]->ar, &useron, &client)) {
+			useron.shell = i;
+			return;
+		}
+	}
+	useron.shell = 0;
+	lprintf(LOG_WARNING, "No command shell is accessible to user, using: %s", cfg.shell[0]->code);
 }
 
 bool sbbs_t::select_shell(user_t* user)

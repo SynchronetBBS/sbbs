@@ -25,6 +25,8 @@
 #include <mutex>
 #include <string>
 #include <utility>
+#include <limits.h>
+#include <math.h>
 #include "jsdocreg.h"
 
 #ifdef BUILD_JSDOCS
@@ -70,6 +72,18 @@ static void mqtt_flush(private_t* p)
 		SLEEP(1);
 }
 #endif
+
+// A number argument (JSVAL_IS_NUMBER) as an int: JSVAL_TO_INT() alone misreads a
+// double (e.g. 3.5 or 1e10). Needs no context, so it is safe in a suspended request.
+static int mqtt_number_arg(jsval val, int def)
+{
+	if (JSVAL_IS_INT(val))
+		return JSVAL_TO_INT(val);
+	jsdouble d = JSVAL_TO_DOUBLE(val);
+	if (isnan(d) || d < INT_MIN || d > INT_MAX)
+		return def;
+	return (int)d;
+}
 
 static void js_finalize_mqtt(JSContext* cx, JSObject* obj)
 {
@@ -195,7 +209,7 @@ static JSBool js_connect(JSContext* cx, uintN argc, jsval *arglist)
 		++argn;
 	}
 	if (argn < argc && JSVAL_IS_NUMBER(argv[argn])) {
-		broker_port = JSVAL_TO_INT(argv[argn]);
+		broker_port = mqtt_number_arg(argv[argn], broker_port);
 		++argn;
 	}
 	if (argn < argc && JSVAL_IS_STRING(argv[argn])) {
@@ -343,7 +357,7 @@ static JSBool js_publish(JSContext* cx, uintN argc, jsval *arglist)
 		++argn;
 	}
 	if (argn < argc && JSVAL_IS_NUMBER(argv[argn])) {
-		qos = JSVAL_TO_INT(argv[argn]);
+		qos = mqtt_number_arg(argv[argn], qos);
 		++argn;
 	}
 	JSVALUE_TO_MSTRING(cx, argv[argn], topic, NULL);
@@ -411,7 +425,7 @@ static JSBool js_subscribe(JSContext* cx, uintN argc, jsval *arglist)
 
 	uintN argn = 0;
 	if (argn < argc && JSVAL_IS_NUMBER(argv[argn])) {
-		qos = JSVAL_TO_INT(argv[argn]);
+		qos = mqtt_number_arg(argv[argn], qos);
 		++argn;
 	}
 	JSVALUE_TO_MSTRING(cx, argv[argn], topic, NULL);
@@ -460,7 +474,7 @@ static JSBool js_read(JSContext* cx, uintN argc, jsval *arglist)
 
 	uintN argn = 0;
 	if (argn < argc && JSVAL_IS_NUMBER(argv[argn])) {
-		timeout = JSVAL_TO_INT(argv[argn]);
+		timeout = mqtt_number_arg(argv[argn], timeout);
 		++argn;
 	}
 	if (argn < argc && JSVAL_IS_BOOLEAN(argv[argn])) {

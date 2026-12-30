@@ -32,6 +32,7 @@
 #include "wordwrap.h"
 #include "utf8.h"
 #include "boolsrch.h"
+#include <math.h>  // isnan
 
 /* SpiderMonkey: */
 #include <jsapi.h>
@@ -914,7 +915,7 @@ js_random(JSContext *cx, uintN argc, jsval *arglist)
 	jsval *argv = JS_ARGV(cx, arglist);
 	int32  val = 100;
 
-	if (argc) {
+	if (argc > 0 && !JSVAL_NULL_OR_VOID(argv[0])) {
 		if (!JS_ValueToInt32(cx, argv[0], &val))
 			return JS_FALSE;
 	}
@@ -1463,14 +1464,14 @@ js_quote_msg(JSContext *cx, uintN argc, jsval *arglist)
 	if (inbuf == NULL)
 		return JS_TRUE;
 
-	if (argc > 1) {
+	if (argc > 1 && !JSVAL_NULL_OR_VOID(argv[1])) {
 		if (!JS_ValueToInt32(cx, argv[1], &len)) {
 			free(inbuf);
 			return JS_FALSE;
 		}
 	}
 
-	if (argc > 2) {
+	if (argc > 2 && !JSVAL_NULL_OR_VOID(argv[2])) {
 		JSVALUE_TO_MSTRING(cx, argv[2], prefix, NULL);
 		if (JS_IsExceptionPending(cx)) {
 			free(inbuf);
@@ -3432,7 +3433,7 @@ js_backup(JSContext *cx, uintN argc, jsval *arglist)
 	if (fname == NULL)
 		return JS_TRUE;
 
-	if (argc > 1) {
+	if (argc > 1 && !JSVAL_NULL_OR_VOID(argv[1])) {
 		if (!JS_ValueToInt32(cx, argv[1], &level)) {
 			free(fname);
 			return JS_FALSE;
@@ -3636,6 +3637,8 @@ js_chmod(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	if (js_argvIsNullOrVoid(cx, argv, 0))
 		return JS_FALSE;
+	if (js_argvIsNullOrVoid(cx, argv, 1))
+		return JS_FALSE;
 
 	JSVALUE_TO_MSTRING(cx, argv[0], fname, NULL)
 	HANDLE_PENDING(cx, fname);
@@ -3729,13 +3732,15 @@ js_utime(JSContext *cx, uintN argc, jsval *arglist)
 	if (fname == NULL)
 		return JS_TRUE;
 
-	if (argc > 1) {
+	// undefined or null atime/mtime means omitted: the current time
+	if ((argc > 1 && !JSVAL_NULL_OR_VOID(argv[1]))
+	    || (argc > 2 && !JSVAL_NULL_OR_VOID(argv[2]))) {
 		actime = modtime = time32(NULL);
-		if (!JS_ValueToInt32(cx, argv[1], &actime)) {
+		if (!JSVAL_NULL_OR_VOID(argv[1]) && !JS_ValueToInt32(cx, argv[1], &actime)) {
 			free(fname);
 			return JS_FALSE;
 		}
-		if (argc > 2) {
+		if (argc > 2 && !JSVAL_NULL_OR_VOID(argv[2])) {
 			if (!JS_ValueToInt32(cx, argv[2], &modtime)) {
 				free(fname);
 				return JS_FALSE;
@@ -3917,7 +3922,7 @@ js_directory(JSContext *cx, uintN argc, jsval *arglist)
 	if (p == NULL)
 		return JS_TRUE;
 
-	if (argc > 1) {
+	if (argc > 1 && !JSVAL_NULL_OR_VOID(argv[1])) {
 		if (!JS_ValueToInt32(cx, argv[1], &flags)) {
 			free(p);
 			return JS_FALSE;
@@ -4043,7 +4048,9 @@ js_wildmatch(JSContext *cx, uintN argc, jsval *arglist)
 	if (fname == NULL)
 		return JS_TRUE;
 
-	if (argn < argc && argv[argn] != JSVAL_VOID) {
+	if (argn < argc && JSVAL_NULL_OR_VOID(argv[argn]))
+		argn++; // omitted spec: keep the default, but still let path follow it
+	else if (argn < argc) {
 		JSVALUE_TO_MSTRING(cx, argv[argn], spec, NULL);
 		argn++;
 		if (JS_IsExceptionPending(cx)) {
@@ -4058,7 +4065,7 @@ js_wildmatch(JSContext *cx, uintN argc, jsval *arglist)
 		}
 	}
 
-	if (argn < argc && argv[argn] != JSVAL_VOID)
+	if (argn < argc && !JSVAL_NULL_OR_VOID(argv[argn]))
 		JS_ValueToBoolean(cx, argv[argn++], &path);
 
 	rc = JS_SUSPENDREQUEST(cx);
@@ -4672,7 +4679,11 @@ js_strftime(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_TRUE;
 
 	if (argc > 1) {
-		if (!JS_ValueToNumber(cx, argv[1], &jst)) {
+		// A passed but missing time (e.g. an absent header field) is invalid,
+		// as undefined (NaN) always was; null used to give 1970
+		if (JSVAL_IS_NULL(argv[1]))
+			jst = JSVAL_TO_DOUBLE(JS_GetNaNValue(cx));
+		else if (!JS_ValueToNumber(cx, argv[1], &jst)) {
 			free(fmt);
 			return JS_FALSE;
 		}
@@ -4680,9 +4691,11 @@ js_strftime(JSContext *cx, uintN argc, jsval *arglist)
 
 	rc = JS_SUSPENDREQUEST(cx);
 	strcpy(str, "-Invalid time-");
-	t = (time_t)jst;
-	if (localtime_r(&t, &tm) != NULL)
-		strftime(str, sizeof(str), fmt, &tm);
+	if (!isnan(jst)) {
+		t = (time_t)jst;
+		if (localtime_r(&t, &tm) != NULL)
+			strftime(str, sizeof(str), fmt, &tm);
+	}
 	free(fmt);
 	JS_RESUMEREQUEST(cx, rc);
 

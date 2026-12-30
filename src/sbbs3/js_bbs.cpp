@@ -2267,7 +2267,7 @@ js_logoff(JSContext *cx, uintN argc, jsval *arglist)
 
 	JS_SET_RVAL(cx, arglist, JSVAL_FALSE);
 
-	if (argc)
+	if (argc && !JSVAL_NULL_OR_VOID(argv[0]))
 		JS_ValueToBoolean(cx, argv[0], &prompt);
 
 	rc = JS_SUSPENDREQUEST(cx);
@@ -2478,7 +2478,7 @@ js_xtrn_sec(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 
 	JS_SET_RVAL(cx, arglist, JSVAL_VOID);
-	if (argc > 0) {
+	if (argc > 0 && !JSVAL_NULL_OR_VOID(argv[0])) {
 		JSVALUE_TO_ASTRING(cx, argv[0], section, LEN_CODE + 1, NULL);
 	}
 	rc = JS_SUSPENDREQUEST(cx);
@@ -2812,19 +2812,26 @@ js_batch_remove(JSContext *cx, uintN argc, jsval *arglist)
 	if (argc > 0 && argv[0] == JSVAL_TRUE)
 		xfer_type = XFER_BATCH_UPLOAD;
 
-	rc = JS_SUSPENDREQUEST(cx);
 	int result = 0;
 	if (argc > 1) {
 		if (JSVAL_IS_STRING(argv[1])) {
 			char* cstr{};
 			JSVALUE_TO_MSTRING(cx, argv[1], cstr, NULL);
+			if (cstr == NULL)
+				return JS_FALSE;
+			rc = JS_SUSPENDREQUEST(cx);
 			result = batch_file_remove(&sbbs->cfg, sbbs->useron.number, xfer_type, cstr);
+			JS_RESUMEREQUEST(cx, rc);
 			free(cstr);
 		} else if (JSVAL_IS_NUMBER(argv[1])) {
-			result = batch_file_remove_n(&sbbs->cfg, sbbs->useron.number, xfer_type, JSVAL_TO_INT(argv[1]));
+			int32 n;
+			if (!JS_ValueToInt32(cx, argv[1], &n))
+				return JS_FALSE;
+			rc = JS_SUSPENDREQUEST(cx);
+			result = batch_file_remove_n(&sbbs->cfg, sbbs->useron.number, xfer_type, n);
+			JS_RESUMEREQUEST(cx, rc);
 		}
 	}
-	JS_RESUMEREQUEST(cx, rc);
 
 	JS_SET_RVAL(cx, arglist, INT_TO_JSVAL(result));
 
@@ -2978,9 +2985,11 @@ js_sendfile(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 
 	if (argc > 1) {
-		JSVALUE_TO_ASTRING(cx, argv[1], p, 8, NULL);
-		if (p != NULL)
-			prot = *p;
+		if (!JSVAL_NULL_OR_VOID(argv[1])) {
+			JSVALUE_TO_ASTRING(cx, argv[1], p, 8, NULL);
+			if (p != NULL)
+				prot = *p;
+		}
 		uintN argn = 2;
 		if (argc > argn && JSVAL_IS_STRING(argv[argn])) {
 			JSVALUE_TO_MSTRING(cx, argv[argn], desc, NULL);
@@ -3024,13 +3033,13 @@ js_recvfile(JSContext *cx, uintN argc, jsval *arglist)
 	if ((sbbs = js_GetPrivate(cx, JS_THIS_OBJECT(cx, arglist))) == NULL)
 		return JS_FALSE;
 
-	if (argc > 1) {
+	if (argc > 1 && !JSVAL_NULL_OR_VOID(argv[1])) {
 		JSVALUE_TO_ASTRING(cx, argv[1], p, 8, NULL);
 		if (p != NULL)
 			prot = *p;
-		if (argc > 2)
-			autohang = JSVAL_TO_BOOLEAN(argv[2]);
 	}
+	if (argc > 2 && JSVAL_IS_BOOLEAN(argv[2]))
+		autohang = JSVAL_TO_BOOLEAN(argv[2]);
 
 	JSVALUE_TO_MSTRING(cx, argv[0], cstr, NULL);
 	if (cstr == NULL)
@@ -3194,7 +3203,10 @@ js_ver(JSContext *cx, uintN argc, jsval *arglist)
 
 	uintN argn = 0;
 	if (argc > argn && JSVAL_IS_NUMBER(argv[argn])) {
-		mode = JSVAL_TO_INT(argv[argn]);
+		int32 i;
+		if (!JS_ValueToInt32(cx, argv[argn], &i))
+			return JS_FALSE;
+		mode = i;
 		++argn;
 	}
 	if (argc > argn && JSVAL_IS_BOOLEAN(argv[argn])) {
@@ -3343,7 +3355,7 @@ js_logonlist(JSContext *cx, uintN argc, jsval *arglist)
 
 	JS_SET_RVAL(cx, arglist, JSVAL_VOID);
 
-	if (argc > 0) {
+	if (argc > 0 && !JSVAL_NULL_OR_VOID(argv[0])) {
 		JSVALUE_TO_ASTRING(cx, argv[0], args, LEN_CMD, NULL);
 	}
 	rc = JS_SUSPENDREQUEST(cx);
@@ -3642,7 +3654,7 @@ js_bulkmail(JSContext *cx, uintN argc, jsval *arglist)
 
 	JS_SET_RVAL(cx, arglist, JSVAL_VOID);
 
-	if (argc) {
+	if (argc && !JSVAL_NULL_OR_VOID(argv[0])) {
 		JSVALUE_TO_MSTRING(cx, argv[0], p, NULL);
 		if (p == NULL)
 			return JS_FALSE;
@@ -4033,6 +4045,8 @@ js_put_node_message(JSContext *cx, uintN argc, jsval *arglist)
 			return JS_FALSE;
 		argn++;
 	} else {
+		if (argn < argc && JSVAL_NULL_OR_VOID(argv[argn]))
+			argn++; // passed as undefined/null: same as omitted
 		rc = JS_SUSPENDREQUEST(cx);
 		nodenum = sbbs->getnodetopage(/* all: */ TRUE, /* telegram: */ FALSE);
 		JS_RESUMEREQUEST(cx, rc);
@@ -4053,7 +4067,7 @@ js_put_node_message(JSContext *cx, uintN argc, jsval *arglist)
 	}
 
 	/* Get the node message text */
-	if (argn < argc) {
+	if (argn < argc && !JSVAL_NULL_OR_VOID(argv[argn])) {
 		if ((js_msg = JS_ValueToString(cx, argv[argn])) == NULL)
 			return JS_FALSE;
 		argn++;
@@ -4171,6 +4185,8 @@ js_put_telegram(JSContext *cx, uintN argc, jsval *arglist)
 			return JS_FALSE;
 		argn++;
 	} else {
+		if (argn < argc && JSVAL_NULL_OR_VOID(argv[argn]))
+			argn++; // passed as undefined/null: same as omitted
 		rc = JS_SUSPENDREQUEST(cx);
 		usernumber = sbbs->getnodetopage(/* all: */ FALSE, /* telegram: */ TRUE);
 		JS_RESUMEREQUEST(cx, rc);
@@ -4192,7 +4208,7 @@ js_put_telegram(JSContext *cx, uintN argc, jsval *arglist)
 	}
 
 	/* Get the telegram message text */
-	if (argn < argc) {
+	if (argn < argc && !JSVAL_NULL_OR_VOID(argv[argn])) {
 		if ((js_msg = JS_ValueToString(cx, argv[argn])) == NULL)
 			return JS_FALSE;
 		argn++;

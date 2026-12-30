@@ -13,21 +13,26 @@ system.settings &= ~SYS_RA_EMU;
 
 shell.help_key = '?';
 
+// Who can use the commands listed by System Management (the menu file has the same check)
+const sysmain_ars = 'SYSOP or EXEMPT Q or I or N';
+
 shell.main_menu = {
 	file: "major/main",
 	cls: true,
 	eval: 'bbs.main_cmds++',
 	node_action: NODE_MAIN,
 	prompt: "\x01h\x01c(TOP)\r\n"
-		+ "Make your selection (T,I,F,E,L,A,P,R,S,? for help, or 'X' to exit): \x01n",
+		+ "Make your selection (T,I,F,E,L,A,P,D,R,Q," + (bbs.compare_ars(sysmain_ars) ? "S," : "") + "? for help, or 'X' to exit): \x01n",
 	command: {
 	 'D': { eval: 'bbs.xtrn_sec()' },
 	 'I': { eval: 'bbs.text_sec()' },
+	 'P': { exec: 'scanpolls.js' },
+	 'Q': { eval: 'bbs.qwk_sec()' },
 	 'R': { eval: 'list_users()' },
 	 'T': { eval: 'bbs.chat_sec()' },
 	 'X': { eval: 'logoff(false)' },
 	 'S': { eval: 'bbs.menu("sysmain")'
-			,ars: 'SYSOP or EXEMPT Q or I or N' },
+			,ars: sysmain_ars },
 	},
 	nav: {
 	'\r': {},
@@ -86,7 +91,6 @@ shell.message_menu = {
 	 'R': { eval: 'bbs.scan_msgs()' },
 	 'S': { eval: 'console.clear(); select_msg_area()' },
 	 'T': { eval: 'bbs.chat_sec()' },
-	 'Q': { eval: 'toggle_user_misc(UM_ASK_SSCAN)' },
 	 'W': { eval: 'console.clear(); bbs.post_msg()' },
 	},
 	nav: {
@@ -107,7 +111,7 @@ shell.email_menu = {
 	 'R': { eval: 'bbs.read_mail(MAIL_YOUR, user.number)' },
 	 'W': { eval: 'send_email()' },
 	 'S': { eval: 'send_netmail()' },
-	 'U': { eval: 'send_email()' },
+	 'U': { eval: 'send_email("", WM_FILE)' },
 	},
 	nav: {
 	'\r': {},
@@ -129,7 +133,7 @@ shell.quickscn_menu = {
 	 },
 	nav: {
 	'\r': {},
-	 'X': { eval: 'menu = main_menu' },
+	 'X': { eval: 'menu = message_menu' },
 	}
 };
 

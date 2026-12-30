@@ -542,6 +542,9 @@
   RLogin password or Telnet location at new user sign-up, or in a SEXPOTS
   caller ID at logon. Control characters are no longer stored in user records
   (#1615, affects v3.20b through v3.21e)
+- Fix: new users signing up at the same time could get the same user record
+  (losing one of the accounts) or the same alias, and undeleting a user
+  could duplicate an alias taken since (#1616)
 - Fix: an emulated baud rate set by a message (or other output) is
   now restored when the display ends or is aborted
 - Fix: aborting a pause prompt with the spinning cursor enabled left
@@ -2069,6 +2072,8 @@
 - Lightbars click when the highlight moves and make a "kerchunk" sound when an item is chosen (with Enter, a mouse click or its own key), on terminals that can play audio files (e.g. SyncTERM); the sounds (`text/sound/lightbar_*.wav`) are set by the new `LightbarMoveSound`, `LightbarHoverSound`, `LightbarChooseSound` and `LightbarHotKeySound` text strings, and the new `InputAcceptedSound` string (empty by default) is played when a line of input is ended with Enter (issue #1585). Turned on in the stock `main.ini`; an existing system turns them on in SCFG->System->Toggle Options->Terminal Lightbar Sounds (issue #1515)
 - Moving the mouse pointer onto a lightbar item, a command word of a mnemonic prompt, or the Yes or No of the Yes/No bar (`yesnobar.js`) selects it, where the terminal reports mouse movement (e.g. SyncTERM); clicking still chooses
 - Lightbar menus can be turned off in `ctrl/modopts.ini`: `[menubar] lightbar = false` for all command shells, or `<shell code>_lightbar = false` for one (the menus then work as plain hot-key prompts)
+- The Renegade Clone shell's menus (`text/menu/renegade/`) are lightbars too, with stars that twinkle at two corners of the title box and a title that bounces inside it; while a menu is displayed, the arrow keys move the highlight instead of changing the message or file area
+- The Oblivion/2 Clone shell's menus (`text/menu/obv-2/`) are lightbars too, with stars that twinkle around the logo; commands listed in its menus that did nothing or something else (message menu `N`, `+`, `J` and `Z`, file menu `C`, `D` and `/D`, e-mail menu `F`) work again, the file menu's `S` can search descriptions again and its `!` shows the sysop menu, and `<` and `>` (or `[` and `]`) change the file library as well as the message group; new message menu commands: `F` finds text in messages and `L` lists messages
 - On a terminal that can't move the cursor (`DUMB`), the lightbar menus are plain hot-key prompts
 - A menu file displayed in place of one of those lists (e.g. `xtrn_sec`,
   `xtrn<n>`, `text_sec`) is a lightbar menu when it has `@BAR` items
@@ -2521,11 +2526,24 @@
   or `null` for its options object crashed; that now means no options
 - Fix: `word_wrap()` with a line length of 0 or less (or `null`) never
   returned, using memory without limit; it now wraps at 79 columns
+- Fix: an optional argument passed as `undefined` or `null` now means the
+  argument was left out (as `console.term_supports()` already does) in
+  many methods and functions of `console`, `bbs`, `Socket`, `File`,
+  `COM`, `uifc`, `js`, SQLite and the global functions. Before, it often
+  became 0, `NaN` or the string "undefined", e.g. `console.clear(null)`
+  set black on black, `bbs.logoff(undefined)` hung up without asking and
+  `js.setInterval(f, null)` fired constantly
+- Fix: `console.newline()`, `backspace()` and `linefeed()` with a negative
+  count looped about 4 billion times
+- Fix: `Socket.recvfrom(true, 8)` overflowed a 4-byte buffer
 
 ## JSexec
 
 - New `-T` option prefixes each log and status message with the date
   and time (to the millisecond)
+- Can now forward its log messages to a remote syslog server over UDP
+  (`SyslogHost` and related keys in `jsexec.ini`, global or per module,
+  e.g. `[ircd]`)
 - Restored the "SBBSCTRL environment variable missing" startup
   warning
 - Fix `SBBSCTRL` environment clobber when running large
