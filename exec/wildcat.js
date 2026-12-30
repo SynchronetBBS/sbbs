@@ -13,30 +13,39 @@ load("termsetup.js");
 
 var shell = load({}, "shell_lib.js");
 
-system.settings &= SYS_RA_EMU; // Use (R)e-read and (A)uto-reply keys
+system.settings |= SYS_RA_EMU; // (R)eply, as in Wildcat!, and re-read with (A)
 
 shell.help_key = '?';
+
+// The prompt depends on the user's current expert setting (the H command)
+function prompt_str(area, name)
+{
+	return (user.settings & USER_EXPERT)
+		? "\r\n\x01y\x01h" + area + ", \x01w" + name + "\x01y: ? \x01n"
+		: "\r\n\x01w\x01hCommand >>? \x01n";
+}
+
+shell.toggle_expert = function()
+{
+	user.settings ^= USER_EXPERT;
+	console.putmsg("\r\nExpert mode is now: @EXPERT@");
+	console.crlf();
+}
 
 shell.main_menu = {
 	file: "wildcat/main",
 	cls: true,
 	eval: 'bbs.main_cmds++',
 	node_action: NODE_MAIN,
-	prompt: (user.settings & USER_EXPERT)
-		? "\r\n\x01y\x01h@GRP@ @SUB@, \x01wMAIN MENU\x01y: ? \x01n"
-		: "\r\n\x01w\x01hCommand >>? \x01n",
+	get prompt() { return prompt_str("@GRP@ @SUB@", "MAIN MENU"); },
 	command: {
 	 'A': { eval: 'bbs.auto_msg()' },
 	 'B': { eval: 'bbs.text_sec();' },
 	 'C': { eval: 'send_feedback()' },
 	 'D': { eval: 'bbs.xtrn_sec()' },
 	 'E': { eval: 'bbs.email_sec()' },
-	 'G': { eval: 'bbs.logoff( !(user.settings & USER_EXPERT) );' },
-	 'H': { eval: 'user.settings ^= USER_EXPERT; \
-			console.putmsg("\\r\\nExpert mode is now: @EXPERT@"); \
-			console.crlf(); menu.prompt = (user.settings & USER_EXPERT) \
-			? "\\r\\n\\x01y\\x01h@GRP@ @SUB@, \\x01wMAIN MENU\\x01y: ? \\x01n" \
-			: "\\r\\n\\x01w\\x01hCommand >>? \\x01n";' },
+	 'G': { eval: 'logoff(/* fast: */user.settings & USER_EXPERT)' },
+	 'H': { eval: 'toggle_expert()' },
    	 'I': { eval: 'bbs.menu("../answer");' },
 	 'J': { eval: 'console.clear(); select_msg_area()' },
 	 'N': { eval: 'if(!bbs.menu("logon", P_NOERROR)) { \
@@ -59,10 +68,7 @@ shell.main_menu = {
 	},
 	nav: {
 	'\r': { },
-	 'F': { eval: 'enter_file_section(); menu = file_menu; \
-			menu.prompt = (user.settings & USER_EXPERT) \
-			? "\\r\\n\\x01y\\x01h@LIB@ @DIR@, \\x01wFILE MENU\\x01y: ? \\x01n" \
-			: "\\r\\n\\x01w\\x01hCommand >>? \\x01n";' },
+	 'F': { eval: 'enter_file_section(); menu = file_menu' },
 	 'M': { eval: 'menu = message_menu' },
 	},
 };
@@ -75,37 +81,26 @@ shell.message_menu = {
 	file: "wildcat/msg",
 	eval: 'bbs.main_cmds++',
 	node_action: NODE_RMSG,
-	prompt:  (user.settings & USER_EXPERT)
-		? "\r\n\x01y\x01h@GRP@ @SUB@, \x01wMESSAGE MENU\x01y: ? \x01n"
-		: "\r\n\x01w\x01hCommand >>? \x01n",
+	get prompt() { return prompt_str("@GRP@ @SUB@", "MESSAGE MENU"); },
 	command: {
 	 'C': { eval: 'bbs.scan_subs(SCAN_TOYOU)'
  			,msg: '\r\n\x01c\x01h' + gettext("Scan for Messages Posted to You") + '\r\n' },
 	 'E': { eval: 'bbs.post_msg()' },
-	 'G': { eval: 'bbs.logoff( !(user.settings & USER_EXPERT) );' },
-	 'H': { eval: 'user.settings ^= USER_EXPERT; \
-			console.putmsg("\\r\\nExpert mode is now: @EXPERT@"); \
-			console.crlf(); menu.prompt = (user.settings & USER_EXPERT) \
-			? "\\r\\n\\x01y\\x01h@GRP@ @SUB@, \\x01wMESSAGE MENU\\x01y: ? \\x01n" \
-			: "\\r\\n\\x01w\\x01hCommand >>? \\x01n";' },
+	 'G': { eval: 'logoff(/* fast: */user.settings & USER_EXPERT)' },
+	 'H': { eval: 'toggle_expert()' },
 	 'J': { eval: 'console.clear(); select_msg_area()' },
 	 'R': { eval: 'bbs.scan_msgs()' },
 	 'S': { eval: 'bbs.scan_subs(SCAN_FIND)'
 			,msg: '\r\n\x01c\x01h' + gettext("Find Text in Messages") + '\r\n' },
 	 'T': { eval: 'bbs.qwk_sec()' },
-	 'U': 	{ exec: 'filescancfg.js' },
+	 'U': { exec: 'msgscancfg.js' },
 	 '1': { eval: 'bbs.menu("sysmain")'
 			,ars: 'SYSOP or EXEMPT Q or I or N' },
 	},
 	nav: {
 	'\r': { },
-	 'F': { eval: 'enter_file_section(); menu = file_menu; \
-			menu.prompt = (user.settings & USER_EXPERT) \
-			? "\\r\\n\\x01y\\x01h@LIB@ @DIR@, \\x01wFILE MENU\\x01y: ? \\x01n" \
-			: "\\r\\n\\x01w\\x01hCommand >>? \\x01n";' },
-	 'Q': { eval:'menu = main_menu; menu.prompt = (user.settings & USER_EXPERT) \
-			? "\\r\\n\\x01y\\x01h@GRP@ @SUB@, \\x01wMAIN MENU\\x01y: ? \\x01n" \
-			: "\\r\\n\\x01w\\x01hCommand >>? \\x01n";'},
+	 'F': { eval: 'enter_file_section(); menu = file_menu' },
+	 'Q': { eval:'menu = main_menu'},
 	},
 };
 
@@ -114,28 +109,22 @@ shell.file_menu = {
 	file: "wildcat/file",
 	eval: 'bbs.file_cmds++',
 	node_action: NODE_XFER,
-	prompt: (user.settings & USER_EXPERT)
-		? "\r\n\x01y\x01h@LIB@ @DIR@, \x01wFILE MENU\x01y: ? \x01n"
-		: "\r\n\x01w\x01hCommand >>? \x01n",
+	get prompt() { return prompt_str("@LIB@ @DIR@", "FILE MENU"); },
 	command: {
 	 'D': { eval: 'download_files()'
 			,msg: '\r\n\x01c\x01h' + gettext("Download File(s)") + '\r\n'
 			,ars: 'REST NOT D' },
 	 'E': { eval: 'bbs.batch_menu()' },
 	 'F': { eval: 'bbs.xfer_policy()' },
-	 'G': { eval: 'bbs.logoff( !(user.settings & USER_EXPERT) );' },
-	 'H': { eval: 'user.settings ^= USER_EXPERT; \
-			console.putmsg("\\r\\nExpert mode is now: @EXPERT@"); \
-			console.crlf(); menu.prompt = (user.settings & USER_EXPERT) \
-			? "\\r\\n\\x01y\\x01h@GRP@ @SUB@, \\x01wMAIN MENU\\x01y: ? \\x01n" \
-			: "\\r\\n\\x01w\\x01hCommand >>? \\x01n";' },
+	 'G': { eval: 'logoff(/* fast: */user.settings & USER_EXPERT)' },
+	 'H': { eval: 'toggle_expert()' },
 	 'I': { eval: 'view_file_info(FI_INFO)'
 			,msg: '\r\n\x01c\x01h' + gettext("List Extended File Information") + '\r\n' },
 	 'J': { eval: 'console.clear(); select_file_area()' },
 	 'L': { eval: 'list_files()' },
 	 'N': { eval: 'bbs.scan_dirs(FL_ULTIME)'
 			,msg: '\r\n\x01c\x01h' + gettext("New File Scan") + '\r\n' },
-	 'P': { eval: 'bbs.user_info() console.pause();' },
+	 'P': { eval: 'bbs.user_info()' },
 	 'R': { eval: 'view_file_info(FI_REMOVE)'
 			,msg: '\r\n\x01c\x01h' + gettext("Remove/Edit File(s)") + '\r\n' },
 	 'S': { eval: 'bbs.scan_dirs(FL_NO_HDR)'
@@ -150,12 +139,8 @@ shell.file_menu = {
 	},
 	nav: {
 	'\r': { },
-	 'M': { eval: 'menu = main_menu; menu.prompt = (user.settings & USER_EXPERT) \
-			? "\\r\\n\\x01y\\x01h@GRP@ @SUB@, \\x01wMAIN MENU\\x01y: ? \\x01n" \
-			: "\\r\\n\\x01w\\x01hCommand >>? \\x01n";' },
-	 'Q': { eval: 'menu = main_menu; menu.prompt = (user.settings & USER_EXPERT) \
-			? "\\r\\n\\x01y\\x01h@GRP@ @SUB@, \\x01wMAIN MENU\\x01y: ? \\x01n" \
-			: "\\r\\n\\x01w\\x01hCommand >>? \\x01n";' },
+	 'M': { eval: 'menu = message_menu' },
+	 'Q': { eval: 'menu = main_menu' },
 	},
 };
 
