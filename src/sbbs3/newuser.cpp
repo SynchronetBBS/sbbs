@@ -160,8 +160,7 @@ bool sbbs_t::newuser()
 	/* Default editor (moved here, after terminal type setup Jan-2003) */
 	if (!set_editor(cfg.new_xedit))
 		set_editor("");
-	if (!set_shell(cfg.new_shell))
-		set_shell(0);
+	set_default_shell();
 
 	bool invoked;
 	if (exec_mod(&cfg.newuser_info_mod, &invoked) != 0 && invoked)

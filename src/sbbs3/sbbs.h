@@ -627,8 +627,8 @@ public:
 	bool	select_shell(user_t*);
 	bool	select_editor(user_t*);
 
-	bool	set_shell(int shell_index);
 	bool	set_shell(const char* code);
+	void	set_default_shell(void);
 	bool	set_editor(const char* code);
 
 	void	sys_info(void);
