@@ -1484,6 +1484,17 @@ function plainText(pText, pMaxLen)
 	return text;
 }
 
+// Removes white space from the ends of some text. This is instead of trim() and \s, which
+// also match 0xA0: That's an accented letter (a with an acute) in CP437.
+function trimText(pText)
+{
+	return trimTextEnd(pText).replace(/^[ \t\r\n\f\v]+/, "");
+}
+function trimTextEnd(pText)
+{
+	return String(pText).replace(/[ \t\r\n\f\v]+$/, "");
+}
+
 function padText(pText, pWidth, pRight)
 {
 	return format(pRight ? "%*s" : "%-*s", pWidth, plainText(pText, pWidth));
@@ -2050,7 +2061,7 @@ function drawCheckBox(pPen, pX, pY, pChecked)
 // Return value: The result of the chosen button, or null if the user canceled it
 function dialog(pText, pIcon, pCommands, pInput)
 {
-	var lines = word_wrap(String(pText).replace(/\x01./g, "").replace(/\r/g, ""), 46, 200, false).replace(/\s+$/, "").split("\n");
+	var lines = trimTextEnd(word_wrap(String(pText).replace(/\x01./g, "").replace(/\r/g, ""), 46, 200, false)).split("\n");
 	if (lines.length > 14)
 		lines.length = 14;
 	var commands = pCommands || [cmd(gettext("OK"), "O", "check", null, { result: true })];
@@ -2145,7 +2156,7 @@ function showMessage(pText, pIcon)
 // Shows a string from text.dat
 function showTextString(pId, pIcon)
 {
-	showMessage(plainText(bbs.text(pId)).trim(), pIcon || "warning");
+	showMessage(trimText(plainText(bbs.text(pId))), pIcon || "warning");
 }
 
 // Asks a yes/no question. Returns true for yes.
@@ -2166,7 +2177,7 @@ function askText(pText, pIcon, pInitial, pMaxLen, pKeep)
 	];
 	if (dialog(pText, pIcon, commands, input) !== true)
 		return null;
-	return input.text.trim() || null;
+	return trimText(input.text) || null;
 }
 
 // ---- Menu window ----
@@ -2873,7 +2884,7 @@ function headerText(pHeader, pField)
 function senderText(pHeader, pWhich)
 {
 	if (isSenderHidden(pHeader, pWhich))
-		return plainText(bbs.text(bbs.text.Anonymous)).trim();
+		return trimText(plainText(bbs.text(bbs.text.Anonymous)));
 	return headerText(pHeader, "from");
 }
 function isSenderHidden(pHeader, pWhich)
@@ -3073,9 +3084,9 @@ function viewMail(pBase, pMail, pIndex, pWhich, pGetHeader, pDelete)
 	var hasANSI = /\x1b\[/.test(text);
 	text = text.replace(/\x1b\[[0-9;?=<>]*[ -\/]*[@-~]/g, "").replace(/\xff/g, " ").replace(/\t/g, "    ");
 	var lines = word_wrap(text, TEXT_W, (header.columns || 80) - 1).replace(/\r/g, "").split("\n");
-	while (lines.length > 0 && lines[0].trim() === "")
+	while (lines.length > 0 && trimText(lines[0]) === "")
 		lines.shift();
-	while (lines.length > 0 && lines[lines.length - 1].trim() === "")
+	while (lines.length > 0 && trimText(lines[lines.length - 1]) === "")
 		lines.pop();
 	if (hasANSI)
 		lines.unshift(gettext("[This message has ANSI graphics. Use Text to see them.]"), "");
@@ -3248,7 +3259,7 @@ function openIRC(pOptions)
 {
 	function splitList(pText)
 	{
-		return String(pText).split(",").map(function(s) { return s.trim(); });
+		return String(pText).split(",").map(trimText);
 	}
 	var servers = splitList(pOptions.irc_server === undefined ? "irc.synchro.net 6667" : pOptions.irc_server);
 	var server = servers[0];
@@ -3915,7 +3926,7 @@ function showFileDetails(pDir, pName, pInfo)
 // Splits text into lines, without any color codes
 function plainLines(pText)
 {
-	return pText.replace(/\x1b\[[0-9;?]*[@-~]/g, "").replace(/\r/g, "").replace(/\s+$/, "").split("\n").map(function(pLine) { return plainText(pLine); });
+	return trimTextEnd(pText.replace(/\x1b\[[0-9;?]*[@-~]/g, "").replace(/\r/g, "")).split("\n").map(function(pLine) { return plainText(pLine); });
 }
 
 // Changes to the file section. The first time, this can offer a scan for new files.
@@ -4375,16 +4386,17 @@ function addForwards(pObj, pName, pTarget, pSource, pQuiet, pBefore)
 // Gets the parts of a menu item, from its text: "[K] Label : Value"
 function parseMenuItem(pItem, pKeys)
 {
-	var text = plainText(pItem.text).replace(/\s+/g, " ").trim();
-	var item = { cmd: pItem.cmd, key: pItem.cmd, label: text, value: "", hint: plainText(pItem.hint).trim() };
-	// The text might show another key that does the same thing
-	var match = /^[^A-Za-z0-9]?(\S)[^A-Za-z0-9\s]\s*(.*)$/.exec(text);
+	var text = trimText(plainText(pItem.text).replace(/ +/g, " "));
+	var item = { cmd: pItem.cmd, key: pItem.cmd, label: text, value: "", hint: trimText(plainText(pItem.hint)) };
+	// The text might show another key that does the same thing. 0x80-0xA5 are accented
+	// letters in CP437, so they are part of a word rather than being around a key.
+	var match = /^[^A-Za-z0-9\x80-\xa5]?([^ ])[^A-Za-z0-9 \x80-\xa5] *(.*)$/.exec(text);
 	if (match && pKeys.toUpperCase().indexOf(match[1].toUpperCase()) >= 0)
 	{
 		item.key = match[1].toUpperCase();
 		item.label = match[2];
 	}
-	match = /^(.*?)\s*(?:\.\.+ ?:?|:)\s*(.*)$/.exec(item.label);
+	match = /^(.*?) *(?:\.\.+ ?:?|:) *(.*)$/.exec(item.label);
 	if (match && match[1])
 	{
 		item.label = match[1];
@@ -4449,11 +4461,11 @@ function runMenuModule(pPath, pScope, pTitle, pIcon, pArg)
 
 	function heldText()
 	{
-		return held.map(function(pItem) {
+		return trimText(held.map(function(pItem) {
 			if (/line$|^crlf$/.test(pItem.name))
 				return "\n";
 			return String(pItem.args[0]).replace(/\x01./g, "").replace(/~/g, "") + (pItem.name === "writeln" ? "\n" : "");
-		}).join("").replace(/\r/g, "").replace(/\n{3,}/g, "\n\n").trim();
+		}).join("").replace(/\r/g, "").replace(/\n{3,}/g, "\n\n"));
 	}
 	// Shows any text that wasn't seen because the desktop is shown
 	function showHeld()
@@ -4484,7 +4496,7 @@ function runMenuModule(pPath, pScope, pTitle, pIcon, pArg)
 	{
 		var text = heldText();
 		held = [];
-		text += (text ? "\n\n" : "") + String(pText).replace(/\x01./g, "").replace(/\r/g, "").trim();
+		text += (text ? "\n\n" : "") + trimText(String(pText).replace(/\x01./g, "").replace(/\r/g, ""));
 		var yes = cmd(gettext("Yes"), "Y", "check", null, { result: true });
 		var no = cmd(gettext("No"), "N", "exit", null, { result: false });
 		var answer = dialog(text + (/[?:.]$/.test(text) ? "" : "?"), "question", pYes ? [no, yes] : [yes, no]);
@@ -4832,7 +4844,7 @@ function openNodeList(pAll)
 		icon: "person",
 		columns: [{ title: gettext("Node"), width: 4, right: true }, { title: gettext("Activity"), width: 66 }],
 		count: function() { return list.length; },
-		row: function(i) { return { cells: [list[i].num, plainText(list[i].text).trim()], dim: !list[i].inUse, bold: list[i].num === bbs.node_num }; },
+		row: function(i) { return { cells: [list[i].num, trimText(plainText(list[i].text))], dim: !list[i].inUse, bold: list[i].num === bbs.node_num }; },
 		open: function() { },
 		commands: [
 			winCmd(gettext("Refresh"), "R", "clockPage", function(w) { loadList(); w.refresh(); }),
@@ -5469,7 +5481,7 @@ function openHelp(pSections)
 	pSections.forEach(function(pSection) {
 		lines.push("", "-- " + pSection.label + " --");
 		available(pSection.commands).forEach(function(pCommand) {
-			var name = (pCommand.msg ? plainText(pCommand.msg).trim() : labelOf(pCommand));
+			var name = (pCommand.msg ? trimText(plainText(pCommand.msg)) : labelOf(pCommand));
 			lines.push([pCommand.key, name]);
 		});
 	});
