@@ -542,6 +542,9 @@
   RLogin password or Telnet location at new user sign-up, or in a SEXPOTS
   caller ID at logon. Control characters are no longer stored in user records
   (#1615, affects v3.20b through v3.21e)
+- Fix: new users signing up at the same time could get the same user record
+  (losing one of the accounts) or the same alias, and undeleting a user
+  could duplicate an alias taken since (#1616)
 - Fix: an emulated baud rate set by a message (or other output) is
   now restored when the display ends or is aborted
 - Fix: aborting a pause prompt with the spinning cursor enabled left
