@@ -5499,6 +5499,16 @@ static bool smtp_client_thread(smtp_t* smtp)
 						            , &net
 						            , &zone) == 3
 						     ) && zone) {
+							if (p != alias_buf /* forced relay by alias */
+							    && (user_is_guest(&relay_user)
+							        || !user_can_send_mail(&scfg, NET_FIDO, /* usernumber: */ 0, /* count: */ 1, &relay_user
+							                               , CANSEND_NO_LIMIT /* checked above */, /* reason: */ NULL))) {
+								lprintf(LOG_NOTICE, "%04d %-5s %s !%s is not allowed to send NetMail to: %s"
+								        , socket, client.protocol, client_id, relay_user.alias, p);
+								sockprintf(socket, client.protocol, session, "550 Relay not allowed.");
+								stats.msgs_refused++;
+								continue;
+							}
 							faddr.point = point;
 							faddr.node = node;
 							faddr.net = net;

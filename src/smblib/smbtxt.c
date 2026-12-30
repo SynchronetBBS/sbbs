@@ -644,7 +644,7 @@ uint8_t* smb_getattachment(smbmsg_t* msg, char* buf, char* filename, size_t file
 			term = strchr(fname, ';');
 		if (term != NULL)
 			*term = '\0';
-		strncpy(filename, fname, filename_len);
+		strncpy(filename, getfname(fname), filename_len);
 		filename[filename_len - 1] = '\0';
 	}
 	if (mime_encoding(msg->content_encoding) == CONTENT_TRANFER_ENCODING_BASE64) {

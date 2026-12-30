@@ -1886,6 +1886,25 @@ bool illegal_filename(const char *fname)
 }
 
 /****************************************************************************/
+/* Replaces (with '_') whatever makes illegal_filename() reject 'fname'		*/
+/* An empty filename is left as-is (and is still illegal)					*/
+/****************************************************************************/
+char* legalize_filename(char* fname)
+{
+	size_t len = strlen(fname);
+
+	for (size_t i = 0; i < len; i++) {
+		if (strchr(ILLEGAL_FILENAME_CHARS, fname[i]) != NULL
+		    || IS_CONTROL(fname[i])
+		    || (fname[i] == '.' && (i == 0 || i == len - 1 || fname[i + 1] == '.'))
+		    || (fname[i] == ' ' && (i == 0 || i == len - 1))
+		    || (fname[i] == '-' && i == 0))
+			fname[i] = '_';
+	}
+	return fname;
+}
+
+/****************************************************************************/
 /* Checks if the filename chars meet the system requirements for upload		*/
 /* Assumes the filename has already been checked with illegal_filename()	*/
 /****************************************************************************/

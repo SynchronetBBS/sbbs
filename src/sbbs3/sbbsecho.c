@@ -6016,6 +6016,9 @@ int export_netmail(void)
 			uint8_t* filedata;
 			if ((filedata = smb_getattachment(&msg, txt, filename, sizeof(filename), &filelen, /* attachment_index */ 0)) != NULL
 			    && filename[0] != 0 && filelen > 0) {
+				legalize_filename(filename);    /* chosen by the sender */
+				char* sp;
+				REPLACE_CHARS(filename, ' ', '_', sp);  /* a space separates filenames in the subject */
 				lprintf(LOG_DEBUG, "MIME attachment decoded: %s (%lu bytes)", filename, (ulong)filelen);
 				char  outdir[MAX_PATH + 1];
 				SAFEPRINTF2(outdir, "%sfile/%04u.out", scfg.data_dir, msg.idx.from);

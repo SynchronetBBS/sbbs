@@ -69,6 +69,7 @@ DLLEXPORT bool			removefile(scfg_t*, int dirnum, const char* filename, int* resu
 DLLEXPORT char*			format_filename(const char* fname, char* buf, size_t, bool pad);
 DLLEXPORT bool			safest_filename(const char* fname);
 DLLEXPORT bool			illegal_filename(const char* fname);
+DLLEXPORT char*			legalize_filename(char* fname);
 DLLEXPORT bool			allowed_filename(scfg_t*, const char* fname);
 DLLEXPORT bool			extract_diz(scfg_t*, file_t*, str_list_t diz_fname, char* path, size_t);
 DLLEXPORT char*			read_diz(const char* path, struct sauce_charinfo*);

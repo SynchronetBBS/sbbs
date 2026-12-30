@@ -24,6 +24,7 @@
 /***********************************************************************/
 
 #include "sbbs.h"
+#include "filedat.h"
 #include "utf8.h"
 #include "wordwrap.h"
 
@@ -494,6 +495,7 @@ void sbbs_t::download_msg_attachments(smb_t* smb, smbmsg_t* msg, bool del, bool 
 		if ((filedata = smb_getattachment(msg, txt, filename, sizeof(filename), &filelen, attachment_index++)) != NULL
 		    && filename[0] != 0 && filelen > 0) {
 			char tmp[32];
+			legalize_filename(filename);    // chosen by the sender
 			SAFEPRINTF2(str, text[DownloadAttachedFileQ], filename, ultoac(filelen, tmp));
 			if (!noyes(str)) {
 				SAFEPRINTF2(fpath, "%s%s", cfg.temp_dir, filename);
