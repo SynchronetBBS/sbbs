@@ -793,6 +793,8 @@ Listing.prototype.list_letters = function ()
 // Whether the terminal can position the cursor (for the interactive mode)
 function cursor_capable()
 {
+	if (console.can_move !== undefined)	// new in v3.22
+		return console.can_move;
 	return console.term_supports(USER_ANSI) || console.term_supports(USER_PETSCII);
 }
 

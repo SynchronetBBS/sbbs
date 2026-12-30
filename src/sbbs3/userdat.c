@@ -291,6 +291,80 @@ int lastuser(scfg_t* cfg)
 }
 
 /****************************************************************************/
+/* Like lastuser_ex(), but opens user.tab: a network client may cache the	*/
+/* size that lastuser_ex() gets by filename, missing another host's new user	*/
+/****************************************************************************/
+static int lastuser_opened(scfg_t* cfg)
+{
+	int   file;
+	off_t length;
+
+	if ((file = openuserdat(cfg, /* for_modify: */ false)) < 0)
+		return errno == ENOENT ? 0 : USER_OPEN_ERROR;
+	length = filelength(file);
+	close(file);
+	return length < 0 ? USER_STAT_ERROR : (int)(length / USER_RECORD_LINE_LEN);
+}
+
+/****************************************************************************/
+/* Opens the new user lock file, creating it with the owner and permissions	*/
+/* of user.tab, so that users who can write to that can use the lock too		*/
+/* (e.g. when root is the first to create a user)							*/
+/****************************************************************************/
+static int opennewuserlock(scfg_t* cfg)
+{
+	char path[MAX_PATH + 1];
+	int  access = O_RDWR | O_CREAT | O_DENYNONE;
+
+	SAFEPRINTF(path, "%suser/newuser.lock", cfg->data_dir);
+#if defined(__unix__)
+	char        tab[MAX_PATH + 1];
+	struct stat st;
+	int         file;
+
+	/* O_EXCL: never change the owner of an existing file, or a symlink's target */
+	if ((file = nopen(path, access | O_EXCL)) >= 0) {
+		if (stat(userdat_filename(cfg, tab, sizeof tab), &st) == 0
+		    && (fchmod(file, st.st_mode & 0666) != 0 || fchown(file, st.st_uid, st.st_gid) != 0))
+			errno = 0; /* not permitted, or not supported by the file system */
+		return file;
+	}
+	if (errno != EEXIST)
+		return file;
+#endif
+	return nopen(path, access);
+}
+
+/****************************************************************************/
+/* Locks out other threads, processes and hosts that would claim a user		*/
+/* record. Acquire before (never while holding) a user.tab or name.dat lock	*/
+/* Returns the file descriptor to pass to unlocknewuser(), or a USER_* error	*/
+/****************************************************************************/
+static int locknewuser(scfg_t* cfg)
+{
+	int      file;
+	unsigned attempt = 0;
+
+	if ((file = opennewuserlock(cfg)) < 0)
+		return USER_OPEN_ERROR;
+	while (attempt < LOOP_USERDAT && lock(file, 0, 1) == -1) {
+		attempt++;
+		FILE_RETRY_DELAY(attempt, LOCK_RETRY_DELAY);
+	}
+	if (attempt >= LOOP_USERDAT) {
+		close(file);
+		return USER_LOCK_ERROR;
+	}
+	return file;
+}
+
+static void unlocknewuser(int file)
+{
+	unlock(file, 0, 1);
+	close(file);
+}
+
+/****************************************************************************/
 /* Mark a user record as deleted											*/
 /****************************************************************************/
 int del_user(scfg_t* cfg, user_t* user)
@@ -333,10 +407,18 @@ int undel_user(scfg_t* cfg, user_t* user)
 	if ((user->misc & DELETED) == 0)
 		return USER_SUCCESS;
 
-	if ((result = putusername(cfg, user->number, user->alias)) != USER_SUCCESS)
-		return result;
+	int file = locknewuser(cfg);
+	if (file < 0)
+		return file;
 
-	if ((result = putusermisc(cfg, user->number, user->misc & ~DELETED)) != USER_SUCCESS)
+	if (!(getusermisc(cfg, user->number) & DELETED)) /* Reused for a new user */
+		result = USER_INVALID_NUM;
+	else if ((result = matchuser_ex(cfg, user->alias, /* sysop_alias: */ false)) > 0 && result != user->number)
+		result = USER_ALIAS_EXISTS;
+	else if (result >= 0 && (result = putusername(cfg, user->number, user->alias)) == USER_SUCCESS)
+		result = putusermisc(cfg, user->number, user->misc & ~DELETED);
+	unlocknewuser(file);
+	if (result != USER_SUCCESS)
 		return result;
 
 	user->misc &= ~DELETED;
@@ -849,7 +931,7 @@ bool format_userdat(scfg_t* cfg, user_t* user, char userdat[])
 	                   , user->zipcode
 	                   , user->phone
 	                   , user->birth
-	                   , user->gender ? user->gender : ' '
+	                   , (uchar)user->gender < ' ' ? ' ' : user->gender // ETX if left blank in v3.1x
 	                   , user->comment
 	                   , user->connection
 	                   , user->misc
@@ -860,7 +942,7 @@ bool format_userdat(scfg_t* cfg, user_t* user, char userdat[])
 	                   , user->xedit && user->xedit <= cfg->total_xedits ? cfg->xedit[user->xedit - 1]->code : ""
 	                   , user->shell < cfg->total_shells ? cfg->shell[user->shell]->code : ""
 	                   , user->tmpext
-	                   , user->prot ? user->prot : ' '
+	                   , (uchar)user->prot < ' ' ? ' ' : user->prot
 	                   , user->cursub
 	                   , user->curdir
 	                   , user->curxtrn
@@ -910,6 +992,18 @@ bool format_userdat(scfg_t* cfg, user_t* user, char userdat[])
 
 	memset(userdat + len, USER_FIELD_SEPARATOR, USER_RECORD_LEN - len);
 	userdat[USER_RECORD_LINE_LEN - 1] = '\n';
+
+	// A separator within a value would shift all of the fields that follow it,
+	// and a line break would split a door's drop file
+	const char* text[] = {
+		user->alias, user->name, user->handle, user->note, user->ipaddr, user->host, user->netmail,
+		user->address, user->location, user->zipcode, user->phone, user->birth, user->comment,
+		user->connection, user->tmpext, user->cursub, user->curdir, user->curxtrn, user->pass, user->lang
+	};
+	for (size_t i = 0; i < sizeof(text) / sizeof(text[0]); ++i) {
+		if (str_has_ctrl(text[i]))
+			return false;
+	}
 
 	return true;
 }
@@ -1047,7 +1141,7 @@ int putusername(scfg_t* cfg, int number, const char *name)
 	int   file;
 	int   wr;
 	off_t length;
-	off_t total_users;
+	int   total_users;
 
 	if (!VALID_CFG(cfg) || name == NULL || !VALID_USER_NUMBER(number))
 		return USER_INVALID_ARG;
@@ -1058,9 +1152,12 @@ int putusername(scfg_t* cfg, int number, const char *name)
 	length = filelength(file);
 
 	/* Truncate corrupted name.dat */
-	total_users = lastuser(cfg);
+	if ((total_users = lastuser_opened(cfg)) < 0) {
+		close(file);
+		return total_users;
+	}
 	if (length / (LEN_ALIAS + 2) > total_users) {
-		if (chsize(file, (long)(total_users * (LEN_ALIAS + 2))) != 0) {
+		if (chsize(file, (long)total_users * (LEN_ALIAS + 2)) != 0) {
 			close(file);
 			return USER_TRUNC_ERROR;
 		}
@@ -3237,7 +3334,7 @@ int putuserstr(scfg_t* cfg, int usernumber, enum user_field fnum, const char *st
 	if (!VALID_CFG(cfg) || !VALID_USER_NUMBER(usernumber) || !VALID_USER_FIELD(fnum) || str == NULL)
 		return USER_INVALID_ARG;
 
-	if (strchr(str, USER_FIELD_SEPARATOR) != NULL)
+	if (str_has_ctrl(str))
 		return USER_FORMAT_ERROR;
 
 	if ((file = openuserdat(cfg, /* for_modify: */ true)) < 0)
@@ -4003,21 +4100,19 @@ void newsysop(scfg_t* cfg, user_t* user)
 	SAFECOPY(user->location, cfg->sys_location);
 }
 
-int newuserdat(scfg_t* cfg, user_t* user)
+/****************************************************************************/
+/* Chooses the number of a new user and writes their record					*/
+/* The caller must hold the locknewuser() lock								*/
+/****************************************************************************/
+static int addnewuser(scfg_t* cfg, user_t* user)
 {
-	char    str[MAX_PATH + 1];
-	char    tmp[128];
-	int     c;
-	int     i;
-	int     err;
-	int     file;
-	int     unum = 1;
-	int     last;
-	FILE*   stream;
-	stats_t stats;
-
-	if (!VALID_CFG(cfg) || user == NULL)
-		return USER_INVALID_ARG;
+	char  str[MAX_PATH + 1];
+	int   c;
+	int   err;
+	int   file;
+	int   unum = 1;
+	int   last;
+	FILE* stream;
 
 	useridx_filename(cfg, str, sizeof str);
 	if (fexist(str)) {
@@ -4050,7 +4145,8 @@ int newuserdat(scfg_t* cfg, user_t* user)
 		fclose(stream);
 	}
 
-	last = lastuser(cfg);     /* Check against data file */
+	if ((last = lastuser_opened(cfg)) < 0)     /* Check against data file */
+		return last;
 
 	if (unum > last + 1)         /* Corrupted name.dat? */
 		unum = last + 1;
@@ -4065,11 +4161,49 @@ int newuserdat(scfg_t* cfg, user_t* user)
 
 	user->number = unum;      /* store the new user number */
 
-	if ((err = putusername(cfg, user->number, user->alias)) != USER_SUCCESS)
-		return err;
-
+	/* Write user.tab first: any node's putusername() removes names beyond its last record */
 	if ((err = putuserdat(cfg, user)) != USER_SUCCESS)
 		return err;
+
+	if ((err = putusername(cfg, user->number, user->alias)) != USER_SUCCESS)
+		putusermisc(cfg, user->number, user->misc | DELETED);
+	return err;
+}
+
+int newuserdat(scfg_t* cfg, user_t* user)
+{
+	return newuserdat_ex(cfg, user, /* unique_alias: */ false);
+}
+
+/****************************************************************************/
+/* Like newuserdat(), but if unique_alias is true, returns USER_ALIAS_EXISTS	*/
+/* when another user has the alias. A caller's own earlier check can miss a	*/
+/* user created since.														*/
+/****************************************************************************/
+int newuserdat_ex(scfg_t* cfg, user_t* user, bool unique_alias)
+{
+	char    str[MAX_PATH + 1];
+	char    tmp[128];
+	int     i;
+	int     err;
+	int     file;
+	stats_t stats;
+
+	if (!VALID_CFG(cfg) || user == NULL)
+		return USER_INVALID_ARG;
+
+	if ((file = locknewuser(cfg)) < 0)
+		return file;
+	err = unique_alias ? matchuser_ex(cfg, user->alias, /* sysop_alias: */ false) : 0;
+	if (err > 0)
+		err = USER_ALIAS_EXISTS;
+	else if (err == 0)
+		err = addnewuser(cfg, user);
+	unlocknewuser(file);
+	if (err != USER_SUCCESS) {
+		user->number = 0;
+		return err;
+	}
 
 	SAFEPRINTF2(str, "%sfile/%04u.in", cfg->data_dir, user->number);  /* delete any files */
 	delfiles(str, ALLFILES, /* keep: */ 0);                         /* waiting for user */

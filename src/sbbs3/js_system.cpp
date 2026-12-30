@@ -2172,8 +2172,13 @@ js_new_user(JSContext *cx, uintN argc, jsval *arglist)
 	SAFECOPY(user.handle, alias); // as for a new user at logon (truncated to LEN_HANDLE)
 	truncsp(user.handle);
 	newuserdefaults(cfg, &user);
-	i = newuserdat(cfg, &user);
+	i = newuserdat_ex(cfg, &user, /* unique_alias: */ true);
 	JS_RESUMEREQUEST(cx, rc);
+
+	if (i == USER_ALIAS_EXISTS) {
+		JS_ReportError(cx, "Invalid or duplicate user alias: %s", alias);
+		return JS_FALSE;
+	}
 
 	if (i == USER_SUCCESS) {
 		userobj = js_CreateUserObject(cx, obj, NULL, &user, /* client: */ NULL, /* global_user: */ FALSE, (struct mqtt*)NULL);

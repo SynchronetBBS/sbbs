@@ -170,16 +170,18 @@ bool sbbs_t::newuser()
 		return false;
 	answertime = time(NULL);      /* could take 10 minutes to get this far */
 
-	if (rlogin_pass[0] && chkpass(rlogin_pass, &useron)) {
+	if (rlogin_pass[0] && !str_has_ctrl(rlogin_pass) && chkpass(rlogin_pass, &useron)) {
 		term->newline();
 		SAFECOPY(useron.pass, rlogin_pass);
 		strupr(useron.pass);    /* passwords are case insensitive, but assumed (in some places) to be uppercase in the user database */
 	}
 	else {
 		if (rlogin_pass[0]) {
-			if (cfg.sys_misc & SM_ECHO_PW)
-				llprintf(LOG_NOTICE, "N!", "Rejected RLogin password for new user: '%s'", rlogin_pass);
-			else
+			if (cfg.sys_misc & SM_ECHO_PW) {
+				char esc[sizeof(rlogin_pass) * 4 + 1];
+				llprintf(LOG_NOTICE, "N!", "Rejected RLogin password for new user: '%s'"
+				         , c_escape_str(rlogin_pass, esc, sizeof(esc) - 1, /* ctrl_only: */ true));
+			} else
 				llprintf(LOG_NOTICE, "N!", "Rejected RLogin password for new user");
 		}
 		lprintf(LOG_INFO, "Generating a random password for new user");
@@ -208,7 +210,13 @@ bool sbbs_t::newuser()
 
 	bputs(text[CheckingSlots]);
 
-	if ((i = newuserdat(&cfg, &useron)) != 0) {
+	i = newuserdat_ex(&cfg, &useron, /* unique_alias: */ true);
+	if (i == USER_ALIAS_EXISTS) {
+		llprintf(LOG_NOTICE, "N!", "New user alias taken during sign-up: '%s'", useron.alias);
+		bputs(text[NameAlreadyInUse]);
+		return false;
+	}
+	if (i != 0) {
 		SAFEPRINTF(str, "user record #%u", useron.number);
 		errormsg(WHERE, ERR_CREATE, str, i);
 		hangup();

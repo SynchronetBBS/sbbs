@@ -334,8 +334,8 @@ static int v31x_parseuserdat(scfg_t* cfg, char *userdat, user_t *user)
 	if (user->cols && user->cols < TERM_COLS_MIN)
 		user->cols = TERM_COLS_MIN;
 	user->gender = userdat[U_SEX];
-	if (!user->gender)
-		user->gender = ' '; /* fix for v1b04 that could save as 0 */
+	if ((uchar)user->gender < ' ')
+		user->gender = ' '; /* fix for v1b04 that could save as 0, or ETX if blank */
 	user->prot = userdat[U_PROT];
 	if (user->prot < ' ')
 		user->prot = ' ';
@@ -436,6 +436,27 @@ bool compare_user(user_t* before, user_t* after)
 	return result;
 }
 
+// user.tab can't store control characters
+static void strip_user(user_t* user)
+{
+	bool  stripped = false;
+	char* text[] = {
+		user->alias, user->name, user->handle, user->note, user->ipaddr, user->host, user->netmail,
+		user->address, user->location, user->zipcode, user->phone, user->birth, user->comment,
+		user->connection, user->tmpext, user->cursub, user->curdir, user->curxtrn, user->pass, user->lang
+	};
+	for (size_t i = 0; i < sizeof(text) / sizeof(text[0]); ++i) {
+		if (str_has_ctrl(text[i])) {
+			size_t len = strlen(text[i]);
+			strip_ctrl(text[i], text[i]);
+			memset(text[i] + strlen(text[i]), 0, len - strlen(text[i])); // for compare_user()
+			stripped = true;
+		}
+	}
+	if (stripped)
+		printf("Warning: control characters removed from user #%d (%s): check this user\n", user->number, user->alias);
+}
+
 bool upgrade_users(bool verify)
 {
 	int    result = true;
@@ -470,7 +491,12 @@ bool upgrade_users(bool verify)
 			result = false;
 			break;
 		}
-		format_userdat(&scfg, &user, userdat);
+		strip_user(&user);
+		if (!format_userdat(&scfg, &user, userdat)) {
+			printf("Error formatting user #%d\n", user.number);
+			result = false;
+			break;
+		}
 		fseek(out, (i - 1) * USER_RECORD_LINE_LEN, SEEK_SET);
 		fwrite(userdat, sizeof(char), sizeof(userdat), out);
 		userdat[USER_RECORD_LEN] = '\0';

@@ -538,6 +538,10 @@
 - Fix: an over-long SSH terminal type could overwrite a node's
   inactivity timeout, letting a client tie up nodes indefinitely
   (CVE-2026-133646, affects v3.20b through v3.21e)
+- Fix: a caller could choose their own security level, by sending a TAB in an
+  RLogin password or Telnet location at new user sign-up, or in a SEXPOTS
+  caller ID at logon. Control characters are no longer stored in user records
+  (#1615, affects v3.20b through v3.21e)
 - Fix: an emulated baud rate set by a message (or other output) is
   now restored when the display ends or is aborted
 - Fix: aborting a pause prompt with the spinning cursor enabled left
@@ -1122,6 +1126,9 @@
   directory: delete it once every host runs v3.22. Scripts that read
   `ctrl/domains.cfg` should use `system.inet_domain_list` instead
 - Adopt the shared rate-limit auto-filter (see Servers)
+- Much faster POP3 downloads and SMTP sends on Windows: the default
+  `LinesPerYield` is now 0 (no pauses while sending message text). Set
+  it to 0 in the `[Mail]` section of an existing `ctrl/sbbs.ini`
 - A reply sent by an authenticated user from an outside mail client (e.g.
   Thunderbird over POP3) now marks the original message "Replied" in the
   user's Inbox or WebMail mailbox, matched by its `In-Reply-To` header,
@@ -2030,6 +2037,10 @@
 - Reading a text file no longer makes the next file the default (what
   Enter reads) unless the section's `data/text/<code>.ini` sets
   `auto_advance = true`
+- Text files can be displayed at a set speed: `bps = <rate>` in the section's
+  `data/text/<code>.ini`, for the section or for one file (terminals that
+  can change their output rate, e.g. SyncTERM). `line_delay = <ms>` pauses
+  after each line instead, when `bps` isn't set or the terminal can't do it
 - The external program section and program lists (`xtrn_sec.js`) get the
   same paging, navigation (plus Left/Right between two columns) and
   `modopts.ini` `[xtrn_sec]` options, plus `highlight_line` to
@@ -2421,6 +2432,9 @@
   (a bit for each attribute color)
 - New `console.key_clicked`: the last key read was put in the input by a
   mouse click on a hot-spot
+- New `console.can_move`: the terminal can position the cursor (e.g. ANSI
+  or PETSCII); the stock scripts that redraw in place check it, instead of
+  the `USER_ANSI` and `USER_PETSCII` bits
 - New `system.lightbar_sounds`: the sysop has turned on lightbar sounds
 - New `console.get_hover()` and `KEY_HOVER` (`load/key_defs.js`): while
   any-event mouse tracking (`MOUSE_MODE_ANY`) is on, moving the pointer

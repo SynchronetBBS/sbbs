@@ -80,6 +80,71 @@ function read_cols(sec)
 	return read_setting(sec, "cols", undefined);
 }
 
+// The speed files are displayed at, in bits per second (0 = unlimited)
+function read_bps(sec)
+{
+	return read_setting(sec, "bps", 0);
+}
+
+// The pause after each line, in milliseconds, when "bps" isn't set or the
+// terminal can't change its output rate (0 = none)
+function read_line_delay(sec)
+{
+	return read_setting(sec, "line_delay", 0);
+}
+
+// A usable line delay from a setting or what was typed: 0 to 9999
+function line_delay(ms)
+{
+	return Math.max(0, Math.min(parseInt(ms, 10) || 0, 9999));
+}
+
+// The rates a terminal can be asked to display at (see console.output_rate)
+var output_rates = [300, 600, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 76800, 115200];
+
+// The fastest of those rates that doesn't exceed 'bps', or 0 for unlimited
+function output_rate(bps)
+{
+	bps = parseInt(bps, 10) || 0;
+	if(bps <= 0)
+		return 0;
+	var rate = output_rates[0];
+	for(var i = 0; i < output_rates.length && output_rates[i] <= bps; i++)
+		rate = output_rates[i];
+	return rate;
+}
+
+// Display a file (or its last 'tail' lines), at 'bps' when that isn't 0 and
+// the terminal can change its output rate, else pausing 'delay' milliseconds
+// after each line. Returns the output rate to pass to restore_rate().
+function display_file(path, mode, cols, bps, delay, tail)
+{
+	var rate = output_rate(bps);
+	var saved_rate = console.output_rate;
+	var saved_delay = console.line_delay;
+	if(rate)
+		console.output_rate = rate;
+	delay = line_delay(delay);
+	// The rate reads back as 0 when the terminal can't change it
+	if(delay && (!rate || console.output_rate != rate))
+		console.line_delay = delay;
+	if(tail)
+		console.printtail(path, tail, mode, cols);
+	else
+		console.printfile(path, mode, cols);
+	console.line_delay = saved_delay;
+	return rate ? saved_rate : undefined;
+}
+
+// Call after the pause that follows a file, not before: a slow terminal can
+// still be displaying the file then, and Ctrl-C discards what's queued for it,
+// which would include the change of rate
+function restore_rate(rate)
+{
+	if(rate !== undefined)
+		console.output_rate = rate;
+}
+
 // After a file is read, the next one is the default (what Enter reads)
 function read_auto_advance(sec)
 {
@@ -165,6 +230,8 @@ function configure(sec)
 		var expr = String(read_mode(sec));
 		var mode = parse_mode(expr);
 		var cols = parseInt(read_cols(sec), 10) || 0;
+		var bps = output_rate(read_bps(sec));
+		var delay = line_delay(read_line_delay(sec));
 		var auto_advance = Boolean(read_auto_advance(sec));
 		var n = 0;
 		console.aborted = false;
@@ -180,6 +247,10 @@ function configure(sec)
 		}
 		show(gettext("Screen columns the files are formatted for", "configure_cols")
 			, cols ? cols : gettext("Any", "configure_cols_any"));
+		show(gettext("Display speed (bits per second)", "configure_bps")
+			, bps ? bps : gettext("Unlimited", "configure_bps_unlimited"));
+		show(gettext("Line delay in ms (when speed isn't in effect)", "configure_line_delay")
+			, delay ? delay : gettext("None", "configure_line_delay_none"));
 		show(gettext("Next file becomes the default after reading", "configure_auto_advance")
 			, bbs.text(auto_advance ? Yes : No));
 		if(mode.other.length)
@@ -207,6 +278,22 @@ function configure(sec)
 			var val = Math.min(parseInt(str, 10) || 0, 999);
 			if(val != cols)
 				write_setting(sec, "cols", val ? val : undefined);
+		} else if(i == mode_flags.length + 1) {
+			console.print("\r\n" + gettext("Bits per second, 300 to 115200 (0 = unlimited): ", "configure_bps_prompt"));
+			var str = console.getstr(String(bps), 6, K_NUMBER|K_EDIT|K_AUTODEL|K_LINE);
+			if(console.aborted || str === "")
+				continue;
+			var val = output_rate(str);
+			if(val != bps)
+				write_setting(sec, "bps", val ? val : undefined);
+		} else if(i == mode_flags.length + 2) {
+			console.print("\r\n" + gettext("Milliseconds after each line (0 = none): ", "configure_line_delay_prompt"));
+			var str = console.getstr(String(delay), 4, K_NUMBER|K_EDIT|K_AUTODEL|K_LINE);
+			if(console.aborted || str === "")
+				continue;
+			var val = line_delay(str);
+			if(val != delay)
+				write_setting(sec, "line_delay", val ? val : undefined);
 		} else
 			write_setting(sec, "auto_advance", auto_advance ? undefined : true);
 	}
@@ -413,7 +500,8 @@ while(bbs.online) {
 						if(!(console.editfile(path)))
 							break;
 				}
-				console.printfile(path, eval(read_mode(usrsec[cursec])), read_cols(usrsec[cursec]));
+				restore_rate(display_file(path, eval(read_mode(usrsec[cursec])), read_cols(usrsec[cursec])
+					, read_bps(usrsec[cursec]), read_line_delay(usrsec[cursec])));
 				console.crlf();
 				console.print(bbs.text(AddTextFileDesc));
 				var desc = console.getstr(file_getname(path), 70, K_EDIT|K_LINE|K_TRIM|K_AUTODEL);
@@ -481,17 +569,22 @@ while(bbs.online) {
 					}
 					var mode = list[cmd].mode || read_mode(usrsec[cursec]);
 					var cols = list[cmd].cols || read_cols(usrsec[cursec]);
+					var bps = list[cmd].bps;
+					var delay = list[cmd].line_delay;
+					// A file's own "bps = 0" is full speed: no section-wide delay either
+					if(delay === undefined && (bps === undefined || output_rate(bps)))
+						delay = read_line_delay(usrsec[cursec]);
+					if(bps === undefined)	// else 0 overrides the section's speed
+						bps = read_bps(usrsec[cursec]);
 					if(list[cmd].petscii_graphics)
 						console.putbyte(142);
 					if(console.term_supports(USER_RIP))
 						console.write("\x02|*\r\n");
 					var fpath = get_fpath(usrsec[cursec], list[cmd].name);
-					if(list[cmd].tail)
-						console.printtail(fpath, list[cmd].tail, eval(mode), cols);
-					else
-						console.printfile(fpath, eval(mode), cols);
+					var saved_rate = display_file(fpath, eval(mode), cols, bps, delay, list[cmd].tail);
 					log(LOG_INFO, "read text file: " + fpath);
 					console.pause();
+					restore_rate(saved_rate);
 					if(console.term_supports(USER_RIP))
 						console.write("\x02|*\r\n");
 				}

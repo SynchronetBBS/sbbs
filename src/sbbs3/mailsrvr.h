@@ -43,7 +43,7 @@ typedef struct {
 #define MAIL_DEFAULT_RESCAN_FREQUENCY       3600
 	uint16_t relay_port;
 	uint16_t lines_per_yield;       /* 0=none */
-#define MAIL_DEFAULT_LINES_PER_YIELD        10
+#define MAIL_DEFAULT_LINES_PER_YIELD        0
 	uint16_t max_recipients;
 #define MAIL_DEFAULT_MAX_RECIPIENTS         100
 	struct in_addr outgoing4;

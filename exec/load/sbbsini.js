@@ -256,7 +256,7 @@ new function() {
 	this.mail.max_inactivity = f.iniGetValue(sect, "MaxInactivity", 120 /* MAIL_DEFAULT_MAX_INACTIVITY */);
 	this.mail.max_delivery_attempts = f.iniGetValue(sect, "MaxDeliveryAttempts", 50 /* MAIL_DEFAULT_MAX_DELIVERY_ATTEMPTS */);
 	this.mail.rescan_frequency = f.iniGetValue(sect, "RescanFrequency", 3600 /* MAIL_DEFAULT_RESCAN_FREQUENCY */);
-	this.mail.lines_per_yield = f.iniGetValue(sect, "LinesPerYield", 10 /* MAIL_DEFAULT_LINES_PER_YIELD */);
+	this.mail.lines_per_yield = f.iniGetValue(sect, "LinesPerYield", 0 /* MAIL_DEFAULT_LINES_PER_YIELD */);
 	this.mail.max_recipients = f.iniGetValue(sect, "MaxRecipients", 100 /* MAIL_DEFAULT_MAX_RECIPIENTS */);
 	this.mail.max_msg_size = f.iniGetValue(sect, "MaxMsgSize", (20*1024*1024) /* MAIL_DEFAULT_MAX_MSG_SIZE */);
 	this.mail.max_msgs_waiting = f.iniGetValue(sect, "MaxMsgsWaiting", 100 /* MAIL_DEFAULT_MAX_MSGS_WAITING */);

@@ -1070,7 +1070,8 @@ function browse(list)
 
 	console.line_counter = 0;
 	var redraw_whole_list = true;
-	var console_supports_cursor_movement = (console.term_supports(USER_ANSI) || console.term_supports(USER_PETSCII));
+	var console_supports_cursor_movement = console.can_move !== undefined	// new in v3.22
+		? console.can_move : (console.term_supports(USER_ANSI) || console.term_supports(USER_PETSCII));
 	var new_page = false;
 	var start_screen_row = 3;
 	var num_entries_on_page = 0;
