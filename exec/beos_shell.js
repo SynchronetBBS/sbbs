@@ -1695,10 +1695,21 @@ Win.prototype.addButton = function(pCommand, pX, pY, pWidth, pHeight)
 	this.buttons.push({ x: pX, y: pY, w: pWidth, h: pHeight, cmd: pCommand });
 };
 
-// Adds a row of buttons along the bottom of the window, which ends at the right side
+// Adds a row of buttons along the bottom of the window, which ends at the right side.
+// If they don't all fit, the widest ones are made narrower, which shortens their labels.
 Win.prototype.addButtonRow = function(pCommands)
 {
+	var CHAR_W = 8;
 	var widths = pCommands.map(commandWidth);
+	var excess = rowWidth(pCommands) - (this.x1 - this.x0 - 16);
+	while (excess > 0)
+	{
+		var widest = widths.indexOf(Math.max.apply(null, widths));
+		if (widths[widest] <= 8 * CHAR_W) // There is hardly any label left
+			break;
+		widths[widest] -= CHAR_W;
+		excess -= CHAR_W;
+	}
 	var x = this.x1 - 8;
 	for (var i = 0; i < widths.length; ++i)
 		x -= widths[i] + GAP;
@@ -2857,6 +2868,47 @@ function headerText(pHeader, pField)
 	return plainText(mimehdr.to_cp437(text) || text);
 }
 
+// Returns the name of a message's sender. As with the other readers, only a sysop can see
+// who sent an anonymous message.
+function senderText(pHeader, pWhich)
+{
+	if (isSenderHidden(pHeader, pWhich))
+		return plainText(bbs.text(bbs.text.Anonymous)).trim();
+	return headerText(pHeader, "from");
+}
+function isSenderHidden(pHeader, pWhich)
+{
+	return pWhich !== MAIL_SENT && Boolean(pHeader.attr & MSG_ANONYMOUS) && !user.is_sysop;
+}
+
+// Whether the text of a message is HTML. This is known after its text has been read.
+function isHTMLMessage(pHeader)
+{
+	return String(pHeader.text_subtype).toLowerCase() === "html" || /^text\/html/i.test(pHeader.content_type || "");
+}
+
+// Tells the sender of a message that the user has read it, as the built-in mail reader does
+function tellSender(pHeader)
+{
+	if (system.node_list[bbs.node_num - 1].status !== NODE_INUSE) // Such as a quiet sysop
+		return;
+	if (pHeader.from_net_type)
+		return;
+	var sender = (pHeader.from_ext ? parseInt(pHeader.from_ext, 10) : system.matchuser(pHeader.from)) || 0;
+	if (sender < 1 || sender === user.number)
+		return;
+	for (var i = 0; i < system.nodes; ++i)
+	{
+		var node = system.node_list[i];
+		if (node.useron === sender && (node.status === NODE_INUSE || node.status === NODE_QUIET))
+		{
+			system.put_node_message(i + 1, format(bbs.text(bbs.text.UserReadYourMailNodeMsg), bbs.node_num, user.alias));
+			return;
+		}
+	}
+	system.put_telegram(sender, format(bbs.text(bbs.text.UserReadYourMail), user.alias, system.timestr()));
+}
+
 // Changes a message's attributes. pChange is given the current ones and returns the new ones.
 function changeMailAttr(pBase, pNumber, pChange)
 {
@@ -2926,6 +2978,9 @@ function openMailbox(pWhich, pUnreadOnly)
 			item.header = base.get_msg_header(/* by_offset: */false, item.number, /* expand_fields: */false) || {};
 		return item.header;
 	}
+	// This marks the message as deleted. Synchronet removes it from the mail base the next
+	// time that it does maintenance on it. (A script can't do that, so SCFG's option to
+	// physically remove deleted e-mail immediately has no effect here.)
 	function deleteMessage(pIndex)
 	{
 		if (mail[pIndex].attr & MSG_PERMANENT)
@@ -2944,54 +2999,60 @@ function openMailbox(pWhich, pUnreadOnly)
 		return true;
 	}
 
-	loadList();
-	listWindow({
-		title: pWhich === MAIL_SENT ? gettext("Sent E-mail") : pUnreadOnly ? gettext("Unread E-mail") : gettext("Your E-mail"),
-		icon: "mail",
-		action: pWhich === MAIL_SENT ? NODE_RSML : NODE_RMAL,
-		columns: [
-			{ title: "", width: 1 },
-			{ title: pWhich === MAIL_SENT ? gettext("To") : gettext("From"), width: 23 },
-			{ title: gettext("Subject"), width: 32 },
-			{ title: gettext("Date"), width: 10 }
-		],
-		count: function() { return mail.length; },
-		row: function(i) {
-			var header = getHeader(i);
-			var attr = mail[i].attr;
-			return {
-				cells: [
-					(attr & MSG_REPLIED) ? "R" : (attr & MSG_READ) ? "" : "*",
-					headerText(header, pWhich === MAIL_SENT ? "to" : "from"),
-					headerText(header, "subject"),
-					dateText(header.when_written_time)
-				],
-				bold: !(attr & MSG_READ)
-			};
-		},
-		empty: pUnreadOnly ? gettext("You have no unread e-mail") : gettext("There is no e-mail here"),
-		status: function() { return format(gettext("%u messages"), mail.length); },
-		open: function(pIndex, pWin) {
-			// The message window returns which message to show next
-			while (pIndex !== null && pIndex >= 0 && pIndex < mail.length && bbs.online)
-			{
-				pWin.sel = pIndex;
-				pIndex = viewMail(base, mail, pIndex, pWhich, getHeader, deleteMessage);
-			}
-		},
-		commands: [
-			winCmd(gettext("Open"), "O", "book", function(w) { w.open(); }),
-			winCmd(gettext("Delete"), "D", "trash", function(w) {
-				if (mail.length > 0)
-					deleteMessage(w.sel);
-			}),
-			cmd(gettext("Terminal"), "T", "terminal", function() {
-				readMailAsText(pWhich, pUnreadOnly);
-				loadList();
-			})
-		]
-	});
-	base.close();
+	try
+	{
+		loadList();
+		listWindow({
+			title: pWhich === MAIL_SENT ? gettext("Sent E-mail") : pUnreadOnly ? gettext("Unread E-mail") : gettext("Your E-mail"),
+			icon: "mail",
+			action: pWhich === MAIL_SENT ? NODE_RSML : NODE_RMAL,
+			columns: [
+				{ title: "", width: 1 },
+				{ title: pWhich === MAIL_SENT ? gettext("To") : gettext("From"), width: 23 },
+				{ title: gettext("Subject"), width: 32 },
+				{ title: gettext("Date"), width: 10 }
+			],
+			count: function() { return mail.length; },
+			row: function(i) {
+				var header = getHeader(i);
+				var attr = mail[i].attr;
+				return {
+					cells: [
+						(attr & MSG_REPLIED) ? "R" : (attr & MSG_READ) ? "" : "*",
+						pWhich === MAIL_SENT ? headerText(header, "to") : senderText(header, pWhich),
+						headerText(header, "subject"),
+						dateText(header.when_written_time)
+					],
+					bold: !(attr & MSG_READ)
+				};
+			},
+			empty: pUnreadOnly ? gettext("You have no unread e-mail") : gettext("There is no e-mail here"),
+			status: function() { return format(gettext("%u messages"), mail.length); },
+			open: function(pIndex, pWin) {
+				// The message window returns which message to show next
+				while (pIndex !== null && pIndex >= 0 && pIndex < mail.length && bbs.online)
+				{
+					pWin.sel = pIndex;
+					pIndex = viewMail(base, mail, pIndex, pWhich, getHeader, deleteMessage);
+				}
+			},
+			commands: [
+				winCmd(gettext("Open"), "O", "book", function(w) { w.open(); }),
+				winCmd(gettext("Delete"), "D", "trash", function(w) {
+					if (mail.length > 0)
+						deleteMessage(w.sel);
+				}),
+				cmd(gettext("Terminal"), "T", "terminal", function() {
+					readMailAsText(pWhich, pUnreadOnly);
+					loadList();
+				})
+			]
+		});
+	}
+	finally
+	{
+		base.close();
+	}
 }
 
 // Shows one message. Returns the index of the message to show next, or null.
@@ -3007,10 +3068,8 @@ function viewMail(pBase, pMail, pIndex, pWhich, pGetHeader, pDelete)
 	var text = pBase.get_msg_body(header, /* strip_ctrl_a: */true, /* dot_stuffing: */false, /* tails: */true, /* plain_text: */true) || "";
 	if (header.is_utf8)
 		text = utf8_cp437(text);
-	if (String(header.text_subtype).toLowerCase() === "html" || /^text\/html/i.test(header.content_type || ""))
-	{
+	if (isHTMLMessage(header))
 		text = html2asc(text).replace(/(\r\n){3,}/g, "\r\n\r\n");
-	}
 	var hasANSI = /\x1b\[/.test(text);
 	text = text.replace(/\x1b\[[0-9;?=<>]*[ -\/]*[@-~]/g, "").replace(/\xff/g, " ").replace(/\t/g, "    ");
 	var lines = word_wrap(text, TEXT_W, (header.columns || 80) - 1).replace(/\r/g, "").split("\n");
@@ -3019,7 +3078,7 @@ function viewMail(pBase, pMail, pIndex, pWhich, pGetHeader, pDelete)
 	while (lines.length > 0 && lines[lines.length - 1].trim() === "")
 		lines.pop();
 	if (hasANSI)
-		lines.unshift(gettext("[This message has ANSI graphics. Use Terminal to see them.]"), "");
+		lines.unshift(gettext("[This message has ANSI graphics. Use Text to see them.]"), "");
 	var hasFile = Boolean(header.auxattr & (MSG_FILEATTACH | MSG_MIMEATTACH));
 	if (hasFile)
 		lines.unshift(gettext("[This message has an attached file. Use File to download it.]"), "");
@@ -3029,16 +3088,19 @@ function viewMail(pBase, pMail, pIndex, pWhich, pGetHeader, pDelete)
 	{
 		var markRead = function(pAttr) { return pAttr | MSG_READ | ((pAttr & MSG_KILLREAD) ? MSG_DELETE : 0); };
 		if (changeMailAttr(pBase, item.number, markRead))
+		{
 			item.attr |= MSG_READ;
+			tellSender(header);
+		}
 	}
 
-	var fromAddr = header.from_net_addr ? " <" + header.from_net_addr + ">" : "";
+	var fromAddr = header.from_net_addr && !isSenderHidden(header, pWhich) ? " <" + header.from_net_addr + ">" : "";
 	var canReply = (pWhich === MAIL_YOUR && (user.is_sysop || !(header.attr & (MSG_NOREPLY | MSG_ANONYMOUS))));
 	var result = textWindow({
 		title: format(gettext("Message %u of %u"), pIndex + 1, pMail.length),
 		header: [
 			["mail", gettext("Subject") + ":", headerText(header, "subject")],
-			[null, gettext("From") + ":", headerText(header, "from") + fromAddr],
+			[null, gettext("From") + ":", senderText(header, pWhich) + fromAddr],
 			[null, gettext("To") + ":", headerText(header, "to")],
 			[null, gettext("Date") + ":", system.timestr(header.when_written_time)]
 		],
@@ -3051,9 +3113,16 @@ function viewMail(pBase, pMail, pIndex, pWhich, pGetHeader, pDelete)
 				runText(function() { bbs.download_msg_attachments(header, /* del: */pWhich === MAIL_YOUR); }, null, true);
 			}, { on: hasFile && typeof bbs.download_msg_attachments === "function" }),
 			cmd(gettext("Del"), "D", "trash", null, { result: "delete" }),
-			cmd(gettext("Terminal"), "T", "terminal", function() {
-				console.putmsg(pBase.get_msg_body(header, false, false, true, true) || "",
-				               P_NOATCODES | P_WORDWRAP | (header.is_utf8 ? P_UTF8 : 0) | (typeof P_NOAPC === "undefined" ? 0 : P_NOAPC));
+			cmd(gettext("Text"), "T", "terminal", function() {
+				var body = pBase.get_msg_body(header, false, false, true, true) || "";
+				var isUTF8 = header.is_utf8;
+				if (isHTMLMessage(header))
+				{
+					// The entities in HTML are converted to CP437
+					body = html2asc(isUTF8 ? utf8_cp437(body) : body).replace(/\xff/g, " ");
+					isUTF8 = false;
+				}
+				console.putmsg(body, P_NOATCODES | P_WORDWRAP | (isUTF8 ? P_UTF8 : 0) | (typeof P_NOAPC === "undefined" ? 0 : P_NOAPC));
 			}, { pause: true })
 		]
 	});
@@ -3732,15 +3801,23 @@ function openFileList()
 		runText(function() { shell.list_files(); });
 		return;
 	}
-	var base = new FileBase(dir.code);
-	if (!base.open())
+	var files = [];
+	function loadFiles()
+	{
+		files = [];
+		var base = new FileBase(dir.code);
+		if (!base.open())
+			return false;
+		files = (base.get_names() || []).map(function(pName) { return { name: pName, info: null }; });
+		base.close();
+		return true;
+	}
+	if (!loadFiles())
 	{
 		// This is also what happens if nothing was ever uploaded there
 		showTextString(bbs.text.EmptyDir, "info");
 		return;
 	}
-	var files = (base.get_names() || []).map(function(pName) { return { name: pName, info: null }; });
-	base.close();
 	// The details are only read for the files that are shown
 	function getInfo(pIndex)
 	{
@@ -3806,7 +3883,10 @@ function openFileList()
 				if (added)
 					showMessage(format(gettext("%s was added to your batch download queue."), pName), "stack");
 			}), { on: canDownload && typeof bbs.batch_add_file === "function" }),
-			cmd(gettext("Terminal"), "T", "terminal", function() { shell.list_files(); })
+			cmd(gettext("Terminal"), "T", "terminal", function() {
+				shell.list_files();
+				loadFiles(); // Files could have been removed or renamed
+			})
 		]
 	});
 }
