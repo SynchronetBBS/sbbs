@@ -697,6 +697,7 @@ typedef struct
 	struct loadable_module batxfer_mod;
 	struct loadable_module qwksec_mod;
 	struct loadable_module uselect_mod;
+	struct loadable_module ballot_mod;		/* Poll ballot (answer selection) module */
 	struct loadable_module confirm_mod;		/* Confirm (yes/no) prompt module */
 	struct loadable_module deny_mod;		/* Deny (no/yes) prompt module */
 	struct loadable_module msgavatar_mod;	/* Message header avatar module */

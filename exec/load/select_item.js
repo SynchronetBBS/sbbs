@@ -59,6 +59,11 @@
 //               "Next, Prev, " (the text.ini "find_hint" and
 //               "find_next_hint" keys). Until there's been a search, 'N' and
 //               'P' page the list.
+// - toggle      optional function(index) that marks (or unmarks) an item, for
+//               a list more than one item may be chosen from: called for an
+//               item typed or clicked, which becomes the default item, and for
+//               the default item when Space is hit. Only Enter then returns an
+//               item (the default one), and not the right arrow key.
 // - no_default  true when the list doesn't mark a default item: the
 //               navigation keys then only scroll a list longer than the
 //               screen, and Enter returns -2
@@ -194,6 +199,8 @@ function select_item(opts)
 	var nav_keys = KEY_UP + KEY_DOWN + KEY_HOME + KEY_END + KEY_PAGEUP + KEY_PAGEDN;
 	if (cols > 1)
 		nav_keys += KEY_LEFT + KEY_RIGHT;
+	if (opts.toggle)
+		nav_keys += ' ';
 	// Find: 'F' or '/' to search, 'N' and 'P' for the next and previous match,
 	// less any of those that are the caller's own command keys
 	var find_keys = "";
@@ -317,6 +324,16 @@ function select_item(opts)
 				cur = choice.hover;
 				lightbar_sound("hover");
 			}
+			continue;
+		}
+		if (opts.toggle && (choice === ' ' || (typeof choice === 'number' && choice > 0))) {
+			prev = cur;
+			if (choice !== ' ')
+				cur = choice - 1;
+			if (cur >= 0)
+				opts.toggle(cur);
+			else
+				idle = true;	// nothing highlighted to mark
 			continue;
 		}
 		if (typeof choice !== 'string')
@@ -458,7 +475,7 @@ function select_item(opts)
 		var fwd = "";
 		if (cols == 1 && cmds.indexOf(KEY_LEFT) < 0)
 			back += KEY_LEFT;
-		if (cols == 1 && !bar && cur >= 0 && cmds.indexOf(KEY_RIGHT) < 0)
+		if (cols == 1 && !bar && !opts.toggle && cur >= 0 && cmds.indexOf(KEY_RIGHT) < 0)
 			fwd = KEY_RIGHT;
 
 		nav += find_keys_now();
@@ -745,8 +762,8 @@ function select_item(opts)
 	{
 		if (item_row[cur] === undefined)
 			return false;
-		if (prev != cur) {
-			if (prev >= 0 && item_row[prev] !== undefined) {
+		if (prev != cur || opts.toggle) {	// (a marked item is repainted too)
+			if (prev != cur && prev >= 0 && item_row[prev] !== undefined) {
 				if (!goto_line(item_row[prev], item_col[prev]))
 					return false;
 				opts.print_item(prev, false, true);

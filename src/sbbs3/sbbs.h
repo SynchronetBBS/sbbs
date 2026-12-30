@@ -66,6 +66,7 @@ struct term_transport_info {
 	ushort      node_connection;    // NODE_CONNECTION_*
 };
 const term_transport_info& get_transport_info(term_transport);
+unsigned count_set_bits(long val);
 
 class Terminal;
 struct lightbar;

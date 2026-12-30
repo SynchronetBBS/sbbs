@@ -182,6 +182,7 @@ static const struct loadable_module_def {
 	{ "qwksec",          "QWK section",                     "qwk_sec",          offsetof(scfg_t, qwksec_mod), LOADMOD_OPTIONAL },
 	{ "tempxfer",        "temp transfer",                   "tempxfer",         offsetof(scfg_t, tempxfer_mod), LOADMOD_OPTIONAL },
 	{ "uselect",         "select item",                     "",                 offsetof(scfg_t, uselect_mod), LOADMOD_BUILTIN },
+	{ "ballot",          "cast ballot",                     "",                 offsetof(scfg_t, ballot_mod), LOADMOD_BUILTIN },
 	{ "confirm",         "confirm prompt",                  "",                 offsetof(scfg_t, confirm_mod), LOADMOD_BUILTIN },
 	{ "deny",            "deny prompt",                     "",                 offsetof(scfg_t, deny_mod), LOADMOD_BUILTIN },
 	{ "msgavatar",       "message avatar",                  "showmsgavatar",    offsetof(scfg_t, msgavatar_mod), LOADMOD_OPTIONAL },

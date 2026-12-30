@@ -1427,6 +1427,11 @@
   is passed the default answer and exits with the answer (`CONFIRM_YES` or
   `CONFIRM_NO` in `sbbsdefs.js`), so one script can serve both; stuffing
   the answer key still works
+- New **Cast Ballot** loadable module (System → Loadable Modules, none by
+  default): how a user chooses the answers to vote for in a poll. The stock
+  `votepoll.js` marks them with the arrow keys, Space, numbers or the mouse,
+  without redisplaying the list, and wraps long answers. Options:
+  `modopts.ini` `[votepoll]`
 - New **Message Avatar** and **File Avatar** loadable modules (default
   `showmsgavatar` and `showfileavatar`): the avatars displayed after
   message and file headers, formerly run by `@EXEC:` in the

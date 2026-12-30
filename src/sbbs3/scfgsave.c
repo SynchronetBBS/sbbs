@@ -354,6 +354,7 @@ str_list_t main_cfg_ini(scfg_t* cfg)
 	write_loadable_module(&ini, "qwksec", cfg->qwksec_mod);
 	write_loadable_module(&ini, "tempxfer", cfg->tempxfer_mod);
 	write_loadable_module(&ini, "uselect", cfg->uselect_mod);
+	write_loadable_module(&ini, "ballot", cfg->ballot_mod);
 	write_loadable_module(&ini, "confirm", cfg->confirm_mod);
 	write_loadable_module(&ini, "deny", cfg->deny_mod);
 	write_loadable_module(&ini, "msgavatar", cfg->msgavatar_mod);
