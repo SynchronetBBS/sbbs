@@ -392,6 +392,9 @@ lbMenu.allowANSI = false;
 For the traditional/non-lightbar mode, you can customize the prompt text that is used, by
 changing the nonANSIPromptText property. For instance:
 lbMenu.nonANSIPromptText = "Type a number to choose an item: ";
+
+If multi-select is enabled in the traditional/non-lightbar mode, typing an item's number
+selects or un-selects it, Enter finishes, and Q quits without choosing anything.
 */
 
 "use strict";
@@ -1099,10 +1102,14 @@ function DDLightbarMenu_Draw(pSelectedItemIndexes, pDrawBorders, pDrawScrollbar,
 		this.itemNumLen = numMenuItems.toString().length;
 		itemLen -= this.itemNumLen;
 		--itemLen; // Have a space for separation between the numbers and items
+		// The text will be shortened to 1 less than the console width (below).  For multi-select,
+		// make sure that doesn't remove the mark at the end of selected items.
+		if (this.multiSelect)
+			itemLen = Math.min(itemLen, console.screen_columns - this.itemNumLen - 2);
 		console.attributes = "N";
 		for (var i = 0; i < numMenuItems; ++i)
 		{
-			var showMultiSelectMark = (this.multiSelect && (typeof(pSelectedItemIndexes) == "object") && pSelectedItemIndexes.hasOwnProperty(idx));
+			var showMultiSelectMark = (this.multiSelect && (typeof(pSelectedItemIndexes) == "object") && pSelectedItemIndexes != null && pSelectedItemIndexes.hasOwnProperty(i));
 			var itemText = this.GetItemText(i, itemLen, false, showMultiSelectMark);
 			// TODO: Once, it seemed the text must be shortened by 3 less than the console width or else
 			// it behaves like there's an extra CRLF.  2 seemed correct, but that can cut off a character
@@ -1398,179 +1405,84 @@ function DDLightbarMenu_DrawPartial(pStartX, pStartY, pWidth, pHeight, pSelected
 	if (pStartY < 1 || pStartY > this.size.height)
 		return;
 
-	// Fix the width & height if needed
-	var width = pWidth;
-	if (width > (this.size.width - pStartX + 5)) // Used to be + 1, but then this wouldn't draw the last character in the item text
-		width = (this.size.width - pStartX + 5);
-	var height = pHeight;
-	if (height > (this.size.height - pStartY + 1))
-		height = (this.size.height - pStartY + 1);
+	if (pWidth < 1 || pHeight < 1)
+		return;
+
+	// The first & last column and row to draw, relative to the menu.  This draws one row more
+	// than the given height (if the menu has one), which some scripts depend on.
+	var lastX = Math.min(pStartX + pWidth - 1, this.size.width);
+	var lastY = Math.min(pStartY + pHeight, this.size.height);
 
 	var selectedItemIndexes = { }; // For multi-select mode
-	if (typeof(pSelectedItemIndexes) == "object")
+	if (typeof(pSelectedItemIndexes) == "object" && pSelectedItemIndexes != null)
 		selectedItemIndexes = pSelectedItemIndexes;
 
-	// If borders are enabled, draw any border characters in the region first
-	// The X & Y locations are 1-based
-	var lastLineNum = (pStartY  + this.pos.y + height) - 1; // Last line # on the screen
-	if (lastLineNum > this.pos.y + this.size.height - 1)
-		lastLineNum = this.pos.y + this.size.height - 1;
+	// The first & last column of the item text, relative to the menu
+	var usingScrollbar = this.scrollbarEnabled && !this.CanShowAllItemsInWindow();
+	var itemFirstX = (this.borderEnabled ? 2 : 1);
+	var itemLastX = this.size.width;
 	if (this.borderEnabled)
+		--itemLastX;
+	if (usingScrollbar)
+		--itemLastX;
+	// The part of the item text to draw
+	var textStartX = Math.max(pStartX, itemFirstX);
+	var textLen = Math.min(lastX, itemLastX) - textStartX + 1;
+
+	var numItems = this.NumItems();
+	for (var menuY = pStartY; menuY <= lastY; ++menuY)
 	{
-		var lastX = pStartX + width - 1;
-		for (var lineNum = pStartY + this.pos.y - 1; lineNum <= lastLineNum; ++lineNum)
+		var screenY = this.pos.y + menuY - 1;
+		// Top & bottom border
+		if (this.borderEnabled && (menuY == 1 || menuY == this.size.height))
 		{
-			// Top line
-			if (lineNum == this.pos.y)
+			var borderLine = makeMenuBorderLine(this, menuY == 1);
+			console.gotoxy(this.pos.x + pStartX - 1, screenY);
+			console.print(substrWithAttrCodes(borderLine, pStartX - 1, lastX - pStartX + 1) + "\x01n");
+			continue;
+		}
+		// Side borders
+		if (this.borderEnabled && pStartX == 1)
+		{
+			console.gotoxy(this.pos.x, screenY);
+			console.print("\x01n" + this.colors.borderColor + getMenuBorderChar(this, "left") + "\x01n");
+		}
+		if (this.borderEnabled && lastX == this.size.width)
+		{
+			console.gotoxy(this.pos.x + this.size.width - 1, screenY);
+			console.print("\x01n" + this.colors.borderColor + getMenuBorderChar(this, "right") + "\x01n");
+		}
+		// Item text
+		if (textLen > 0)
+		{
+			var itemIdx = this.topItemIdx + menuY - itemFirstX;
+			var itemIsSelected = selectedItemIndexes.hasOwnProperty(itemIdx);
+			if (itemIdx < numItems && this.ItemTextIsUTF8(itemIdx))
 			{
-				console.print("\x01n" + this.colors.borderColor);
-				for (var posX = pStartX; posX <= lastX; ++posX)
-				{
-					console.gotoxy(posX, lineNum);
-					if (posX == this.pos.x)
-						console.print(this.borderChars.upperLeft);
-					else if (posX == this.pos.x + this.size.width - 1)
-						console.print(this.borderChars.upperRight);
-					else
-						console.print(this.borderChars.top);
-				}
+				// The length of UTF-8 text isn't its width on the screen, so write the whole item
+				this.WriteItemAtItsLocation(itemIdx, itemIdx == this.selectedItemIdx, itemIsSelected);
 			}
-			// Bottom line
-			else if (lineNum == this.pos.y + this.size.height - 1)
-			{
-				console.print("\x01n" + this.colors.borderColor);
-				for (var posX = pStartX; posX <= lastX; ++posX)
-				{
-					console.gotoxy(posX, lineNum);
-					if (posX == this.pos.x)
-						console.print(this.borderChars.lowerLeft);
-					else if (posX == this.pos.x + this.size.width - 1)
-						console.print(this.borderChars.lowerRight);
-					else
-						console.print(this.borderChars.bottom);
-				}
-			}
-			// Somewhere between the top & bottom line
 			else
 			{
-				var printedBorderColor = false;
-				for (var posX = pStartX; posX <= lastX; ++posX)
-				{
-					console.gotoxy(posX, lineNum);
-					if (posX == this.pos.x)
-					{
-						if (!printedBorderColor)
-						{
-							console.print("\x01n" + this.colors.borderColor);
-							printedBorderColor = true;
-						}
-						console.print(this.borderChars.left);
-					}
-					else if (posX == this.pos.x + this.size.width - 1)
-					{
-						if (!printedBorderColor)
-						{
-							console.print("\x01n" + this.colors.borderColor);
-							printedBorderColor = true;
-						}
-						console.print(this.borderChars.right);
-					}
-				}
+				var itemText = "";
+				if (itemIdx < numItems)
+					itemText = substrWithAttrCodes(this.GetItemText(itemIdx, null, itemIdx == this.selectedItemIdx, itemIsSelected), textStartX - itemFirstX, textLen);
+				console.gotoxy(this.pos.x + textStartX - 1, screenY);
+				console.print(itemText + "\x01n");
+				var remainingLen = textLen - console.strlen(itemText);
+				if (remainingLen > 0)
+					printf("%*s", remainingLen, "");
 			}
 		}
 	}
-	// Calculate the width and starting index of the menu items
-	// Note that pStartX is relative to the menu, not the screen
-	var itemLen = width;
-	var writeMenuItems = true; // Might not if the draw area only includes the scrollbar or border
-	var itemTxtStartIdx = pStartX - 1;
-	if (this.borderEnabled)
+	// Just draw the whole scrollbar to ensure it's updated
+	if (usingScrollbar)
 	{
-		if (itemTxtStartIdx > 0)
-			--itemTxtStartIdx; // pStartX - 2
-		if (pStartX == 1)
-			--itemLen;
-		// Starts on 2 & width is 5: 2, 3, 4, 5, 6
-		var lastCol = this.pos.x + pStartX + width - 1;
-		if (this.pos.x + pStartX + width - 1 >= lastCol) // The last column drawn will contain the right border char
-			--itemLen;
-		if ((pStartX == 1 && width == 1) || pStartX == this.size.width)
-			writeMenuItems  = false;
-		else if (this.scrollbarEnabled && !this.CanShowAllItemsInWindow() && pStartX == this.size.width-1)
-			writeMenuItems = false;
-	}
-	if (this.scrollbarEnabled && !this.CanShowAllItemsInWindow())
-	{
-		var scrollbarCol = this.borderEnabled ? this.pos.x + this.size.width - 2 : this.pos.x + this.size.width - 1;
-		// If the rightmost column is at or past the scrollbar column,
-		// then subtract from the item length so that we don't overwrite
-		// the scrollbar.
-		var rightmostCol = this.pos.x + pStartX + width - 2;
-		if (rightmostCol >= scrollbarCol)
-		{
-			var lenDiff = scrollbarCol - rightmostCol + 1; // The amount to subtract from the length
-			itemLen -= lenDiff;
-		}
-		if (!this.borderEnabled && pStartX == this.size.width)
-			writeMenuItems = false;
-		// Just draw the whole srollbar to ensure it's updated
-		this.DisplayInitialScrollbar(this.scrollbarInfo.solidBlockLastStartRow, this.scrollbarInfo.numSolidScrollBlocks);
-	}
-	if (itemTxtStartIdx < 0)
-		itemTxtStartIdx = 0;
-	// Write the menu items
-	if (writeMenuItems)
-	{
-		var itemLenTextFormatStr = "\x01n%" + itemLen + "s";
-		for (var lineNum = pStartY + this.pos.y - 1; lineNum <= lastLineNum; ++lineNum)
-		{
-			var startX = pStartX;
-			// If borders are enabled, skip the top & bottom lines since borders were already drawn
-			if (this.borderEnabled)
-			{
-				if (lineNum == this.pos.y || lineNum == lastLineNum)
-					continue;
-				else
-				{
-					if (pStartX + this.pos.x - 1 == this.pos.x)
-						++startX;
-				}
-			}
-			// Write the menu item text
-			var itemIdx = this.topItemIdx + (lineNum - this.pos.y);
-			if (this.borderEnabled) --itemIdx;
-			var highlightItem = itemIdx == this.selectedItemIdx;
-			var itemText = this.GetItemText(itemIdx, null, highlightItem, selectedItemIndexes.hasOwnProperty(this.selectedItemIdx));
-			//var shortenedText = substrWithAttrCodes(itemText, itemTxtStartIdx, itemLen);
-			var shortenedText = substrWithAttrCodes(itemText, itemTxtStartIdx, itemLen, true);
-			console.gotoxy(startX, lineNum);
-			console.print(shortenedText + "\x01n");
-			// If the shortened item text ends before the given width, then
-			// write empty text (and/or the border and/or scrollbar) until the
-			// right edge of the menu
-			var shortenedTextEndX = +(startX+console.strlen(shortenedText) - 1);
-			var screenEndX = pStartX + pWidth - 1;
-			var menuEndX = this.pos.x + this.size.width - 1;
-			if (shortenedTextEndX < screenEndX) // && menuEndX <= screenEndX
-			{
-				var emptyTextWidth = menuEndX - shortenedTextEndX;
-				if (this.borderEnabled)
-					--emptyTextWidth;
-				if (this.scrollbarEnabled && !this.CanShowAllItemsInWindow())
-					--emptyTextWidth;
-				// Write the empty text, scrollbar (if necessary), and border
-				// character (if necessary)
-				if (emptyTextWidth > 0)
-					printf("%*s", emptyTextWidth, "");
-				if (this.scrollbarEnabled && !this.CanShowAllItemsInWindow())
-				{
-					var solidBlockStartRow = this.CalcScrollbarSolidBlockStartRow();
-					this.UpdateScrollbar(solidBlockStartRow, this.scrollbarInfo.solidBlockLastStartRow, this.scrollbarInfo.numSolidScrollBlocks);
-				}
-				if (this.borderEnabled)
-					console.print("\x01n" + this.colors.borderColor + this.borderChars.right + "\x01n");
-			}
-		}
+		this.CalcScrollbarBlocks();
+		var solidBlockStartRow = this.CalcScrollbarSolidBlockStartRow();
+		this.DisplayInitialScrollbar(solidBlockStartRow);
+		this.scrollbarInfo.solidBlockLastStartRow = solidBlockStartRow;
+		console.attributes = "N";
 	}
 }
 // Draws part of the menu, starting at a certain location within the menu and
@@ -1691,12 +1603,32 @@ function DDLightbarMenu_GetItemText(pIdx, pItemLen, pHighlight, pSelected)
 		// when written
 		if (strip_ctrl(itemText).length == 0)
 			itemText = format("%" + itemLen + "s", "");
+		// If the item color is an array, its indexes are for the text as displayed, so a
+		// hotkey ampersand needs to be removed before the colors are added.
+		var hotkeyCharIdx = -1; // The displayed index of the hotkey character, for a color array
+		if (this.ampersandHotkeysInItems && Array.isArray(itemColor) && itemColor.length > 0)
+		{
+			var hotkeyAmpersandIdx = itemText.indexOf("&");
+			if (hotkeyAmpersandIdx > -1 && hotkeyAmpersandIdx < itemText.length-1 && itemText.charAt(hotkeyAmpersandIdx+1) != " ")
+			{
+				itemText = itemText.substr(0, hotkeyAmpersandIdx) + itemText.substr(hotkeyAmpersandIdx+1);
+				hotkeyCharIdx = hotkeyAmpersandIdx;
+			}
+		}
 		// Add the item color to the item text
 		itemText = addAttrsToString(itemText, itemColor);
 		// If ampersandHotkeysInItems is true, see if there's an ampersand in
 		// the item text.  If so, we'll want to highlight the next character
 		// with a different color.
-		if (this.ampersandHotkeysInItems)
+		if (hotkeyCharIdx > -1)
+		{
+			// Highlight the character, then go back to the colors of the part of the text it's in
+			var hotkeyCharRealIdx = findIdxConsideringAttrs(itemText, hotkeyCharIdx);
+			itemText = itemText.substr(0, hotkeyCharRealIdx) + this.colors.itemTextCharHighlightColor
+			         + itemText.charAt(hotkeyCharRealIdx) + "\x01n" + getAttrsBeforeStrIdx(itemText, hotkeyCharRealIdx)
+			         + itemText.substr(hotkeyCharRealIdx+1);
+		}
+		else if (this.ampersandHotkeysInItems && !(Array.isArray(itemColor) && itemColor.length > 0))
 		{
 			var ampersandIndex = itemText.indexOf("&");
 			if (ampersandIndex > -1)
@@ -2321,6 +2253,12 @@ function DDLightbarMenu_GetVal(pDraw, pSelectedItemIndexes)
 		// The user's terminal doesn't support ANSI
 		var userAnswerIsValid = false;
 		var writePromptText = true;
+		var userChoices = null; // For multi-select mode
+		if (this.multiSelect)
+		{
+			console.print("\x01n\x01cType a number to select or un-select an item. \x01hEnter\x01n\x01c=Done, \x01hQ\x01n\x01c=Quit\x01n");
+			console.crlf();
+		}
 		do
 		{
 			if (writePromptText)
@@ -2345,11 +2283,20 @@ function DDLightbarMenu_GetVal(pDraw, pSelectedItemIndexes)
 				else if (console.aborted)
 					this.lastUserInput = CTRL_C;
 				userAnswerIsValid = true;
+				selectedItemIndexes = { }; // For multi-select mode
 			}
 			else if (this.QuitKeysIncludes(userInput))
 			{
 				this.lastUserInput = userInput;
 				userAnswerIsValid = true;
+				selectedItemIndexes = { }; // For multi-select mode
+			}
+			else if (this.multiSelect && userInput == KEY_ENTER)
+			{
+				// Done selecting items
+				this.lastUserInput = userInput;
+				userAnswerIsValid = true;
+				console.crlf();
 			}
 			else if (/[0-9]/.test(userInput))
 			{
@@ -2358,7 +2305,28 @@ function DDLightbarMenu_GetVal(pDraw, pSelectedItemIndexes)
 				console.ungetstr(userInput);
 				var userEnteredItemNum = console.getnum(numItems);
 				this.lastUserInput = userEnteredItemNum.toString();
-				if (!console.aborted && userEnteredItemNum > 0)
+				if (this.multiSelect && !console.aborted && userEnteredItemNum >= 0)
+				{
+					// Toggle the item and let the user continue.  The number is 0 if the user
+					// erased it and pressed Enter.
+					var enteredItemIdx = userEnteredItemNum - 1;
+					if (this.ItemIsSelectable(enteredItemIdx))
+					{
+						var toggleMsg = "Selected";
+						if (selectedItemIndexes.hasOwnProperty(enteredItemIdx))
+						{
+							delete selectedItemIndexes[enteredItemIdx];
+							toggleMsg = "Un-selected";
+						}
+						else if (this.maxNumSelections > 0 && Object.keys(selectedItemIndexes).length >= this.maxNumSelections)
+							toggleMsg = "Can't select any more items";
+						else
+							selectedItemIndexes[enteredItemIdx] = true;
+						console.print("\x01n\x01c" + toggleMsg + ": \x01h" + userEnteredItemNum + "\x01n");
+						console.crlf();
+					}
+				}
+				else if (!console.aborted && userEnteredItemNum > 0)
 				{
 					if (this.ItemIsSelectable(userEnteredItemNum-1))
 					{
@@ -2372,6 +2340,7 @@ function DDLightbarMenu_GetVal(pDraw, pSelectedItemIndexes)
 				{
 					this.lastUserInput = "Q"; // To signify quitting
 					userAnswerIsValid = true;
+					selectedItemIndexes = { }; // For multi-select mode
 				}
 			}
 			else
@@ -2811,7 +2780,7 @@ function DDLightbarMenu_NavMenuForNewSelectedItemTop(pNewSelectedItemIdx, pNumIt
 			{
 				// We're already showing the first page of items.
 				// Re-draw the old & new selected items with the proper highlighting
-				this.WriteItemAtItsLocation(oldSelectedItemIdx, false, selectedItemIndexes.hasOwnProperty(this.selectedItemIdx));
+				this.WriteItemAtItsLocation(oldSelectedItemIdx, false, selectedItemIndexes.hasOwnProperty(oldSelectedItemIdx));
 				this.WriteItemAtItsLocation(this.selectedItemIdx, true, selectedItemIndexes.hasOwnProperty(this.selectedItemIdx));
 			}
 		}
@@ -2844,7 +2813,7 @@ function DDLightbarMenu_NavMenuForNewSelectedItemBottom(pNewSelectedItemIdx, pNu
 			{
 				// We're already showing the page with the calculated top index
 				// Re-draw the old & new selected items with the proper highlighting
-				this.WriteItemAtItsLocation(oldSelectedItemIdx, false, selectedItemIndexes.hasOwnProperty(this.selectedItemIdx));
+				this.WriteItemAtItsLocation(oldSelectedItemIdx, false, selectedItemIndexes.hasOwnProperty(oldSelectedItemIdx));
 				this.WriteItemAtItsLocation(this.selectedItemIdx, true, selectedItemIndexes.hasOwnProperty(this.selectedItemIdx));
 			}
 		}
@@ -2876,7 +2845,7 @@ function DDLightbarMenu_NavMenuForNewSelectedItemBottom(pNewSelectedItemIdx, pNu
 				{
 					// We're already showing the last page of items.
 					// Re-draw the old & new selected items with the proper highlighting
-					this.WriteItemAtItsLocation(oldSelectedItemIdx, false, selectedItemIndexes.hasOwnProperty(this.selectedItemIdx));
+					this.WriteItemAtItsLocation(oldSelectedItemIdx, false, selectedItemIndexes.hasOwnProperty(oldSelectedItemIdx));
 					this.WriteItemAtItsLocation(this.selectedItemIdx, true, selectedItemIndexes.hasOwnProperty(this.selectedItemIdx));
 				}
 			}
@@ -3820,6 +3789,33 @@ function getBackgroundAttrAtIdx(pAttrs, pIdx)
 		}
 	}
 	return bkgAttr;
+}
+
+// Returns one of a menu's border characters, or a space if the menu doesn't have it
+//
+// Parameters:
+//  pMenu: The DDLightbarMenu object
+//  pName: The name of the character in the menu's borderChars object
+function getMenuBorderChar(pMenu, pName)
+{
+	return (typeof(pMenu.borderChars[pName]) === "string" ? pMenu.borderChars[pName] : " ");
+}
+
+// Returns the top or bottom border line of a menu, with color codes
+//
+// Parameters:
+//  pMenu: The DDLightbarMenu object
+//  pTop: Boolean - Whether to make the top border (true) or the bottom border (false)
+function makeMenuBorderLine(pMenu, pTop)
+{
+	var borderColor = "\x01n" + pMenu.colors.borderColor;
+	var lineChar = getMenuBorderChar(pMenu, pTop ? "top" : "bottom");
+	var lineLen = pMenu.size.width - 2;
+	var borderText = shortenStrWithAttrCodes(pTop ? pMenu.topBorderText : pMenu.bottomBorderText, lineLen);
+	var line = borderColor + getMenuBorderChar(pMenu, pTop ? "upperLeft" : "lowerLeft") + "\x01n" + borderText + borderColor;
+	for (var i = console.strlen(borderText); i < lineLen; ++i)
+		line += lineChar;
+	return line + getMenuBorderChar(pMenu, pTop ? "upperRight" : "lowerRight");
 }
 
 // Returns a default item object for a DDLightbarMenu
