@@ -695,7 +695,7 @@ SOCKET js_socket(JSContext *cx, jsval val)
 		if (cl->flags & JSCLASS_HAS_PRIVATE)
 			if ((vp = JS_GetInstancePrivate(cx, JSVAL_TO_OBJECT(val), &js_socket_class, NULL)) != NULL)
 				sock = *(SOCKET*)vp;
-	} else if (val != JSVAL_VOID) {
+	} else if (!JSVAL_NULL_OR_VOID(val)) {
 		int32 i;
 		if (JS_ValueToInt32(cx, val, &i))
 			sock = i;
@@ -731,7 +731,7 @@ size_t js_socket_numsocks(JSContext *cx, jsval val)
 				}
 			}
 		}
-	} else if (val != JSVAL_VOID) {
+	} else if (!JSVAL_NULL_OR_VOID(val)) {
 		if (JS_ValueToInt32(cx, val, &intval)) {
 			if (intval != INVALID_SOCKET)
 				ret = 1;
@@ -769,7 +769,7 @@ size_t js_socket_add(JSContext *cx, jsval val, struct pollfd *fds, short events)
 				}
 			}
 		}
-	} else if (val != JSVAL_VOID) {
+	} else if (!JSVAL_NULL_OR_VOID(val)) {
 		if (JS_ValueToInt32(cx, val, &intval)) {
 			sock = intval;
 			if (sock != INVALID_SOCKET) {
@@ -808,7 +808,7 @@ SOCKET js_socket_add(JSContext *cx, jsval val, fd_set *fds)
 				}
 			}
 		}
-	} else if (val != JSVAL_VOID) {
+	} else if (!JSVAL_NULL_OR_VOID(val)) {
 		if (JS_ValueToInt32(cx, val, &intval)) {
 			sock = intval;
 			FD_SET(sock, fds);
@@ -845,7 +845,7 @@ bool js_socket_isset(JSContext *cx, jsval val, fd_set *fds)
 				}
 			}
 		}
-	} else if (val != JSVAL_VOID) {
+	} else if (!JSVAL_NULL_OR_VOID(val)) {
 		if (JS_ValueToInt32(cx, val, &intval)) {
 			if (FD_ISSET(intval, fds))
 				return true;
@@ -909,7 +909,7 @@ js_bind(JSContext *cx, uintN argc, jsval *arglist)
 
 	if (argc)
 		port = js_port(cx, argv[0], p->type);
-	if (argc > 1 && argv[1] != JSVAL_VOID) {
+	if (argc > 1 && !JSVAL_NULL_OR_VOID(argv[1])) {
 		JSVALUE_TO_ASTRING(cx, argv[1], cstr, INET6_ADDRSTRLEN, NULL);
 	}
 
@@ -962,7 +962,7 @@ js_listen(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 
-	if (argc && argv[0] != JSVAL_VOID) {
+	if (argc && !JSVAL_NULL_OR_VOID(argv[0])) {
 		if (!JS_ValueToInt32(cx, argv[0], &backlog))
 			return JS_FALSE;
 	}
@@ -1329,7 +1329,7 @@ js_connect(JSContext *cx, uintN argc, jsval *arglist)
 	set_socket_nonblocking(p->sock, true);
 	result = SOCKET_ERROR;
 	for (cur = res; cur != NULL; cur = cur->ai_next) {
-		if (argc > 2)  /* time-out value specified */
+		if (argc > 2 && !JSVAL_NULL_OR_VOID(argv[2]))  /* time-out value specified */
 			timeout = js_polltimeout(cx, argv[2]);
 
 		inet_addrtop((xp_sockaddr *)cur->ai_addr, ip_str, sizeof(ip_str));
@@ -1602,9 +1602,9 @@ js_sendbin(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 
-	if (argc && argv[0] != JSVAL_VOID)
+	if (argc && !JSVAL_NULL_OR_VOID(argv[0]))
 		JS_ValueToInt32(cx, argv[0], &val);
-	if (argc > 1 && argv[1] != JSVAL_VOID)
+	if (argc > 1 && !JSVAL_NULL_OR_VOID(argv[1]))
 		JS_ValueToInt32(cx, argv[1], &size);
 
 	rc = JS_SUSPENDREQUEST(cx);
@@ -1660,16 +1660,16 @@ js_recv(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 
-	if (argc && argv[0] != JSVAL_VOID) {
+	if (argc && !JSVAL_NULL_OR_VOID(argv[0])) {
 		if (!JS_ValueToInt32(cx, argv[0], &len))
 			return JS_FALSE;
 		if (len < 0) {
 			JS_ReportError(cx, "Socket receive length must be non-negative");
 			return JS_FALSE;
 		}
-		if (argc > 1 && argv[1] != JSVAL_VOID && !JS_ValueToInt32(cx, argv[1], &timeout))
-			return JS_FALSE;
 	}
+	if (argc > 1 && !JSVAL_NULL_OR_VOID(argv[1]) && !JS_ValueToInt32(cx, argv[1], &timeout))
+		return JS_FALSE;
 
 	if ((buf = (char*)malloc(static_cast<size_t>(len) + 1)) == NULL) {
 		JS_ReportOutOfMemory(cx);
@@ -1738,8 +1738,12 @@ js_recvfrom(JSContext *cx, uintN argc, jsval *arglist)
 			binary = JSVAL_TO_BOOLEAN(argv[n]);
 			if (binary)
 				len = sizeof(DWORD);
-		} else if (argv[n] != JSVAL_VOID)
+		} else if (!JSVAL_NULL_OR_VOID(argv[n]))
 			JS_ValueToInt32(cx, argv[n], &len);
+	}
+	if (len < 0) {
+		JS_ReportError(cx, "Socket receive length must be non-negative");
+		return JS_FALSE;
 	}
 
 	addrlen = sizeof(addr.addr);
@@ -1760,6 +1764,8 @@ js_recvfrom(JSContext *cx, uintN argc, jsval *arglist)
 				}
 				break;
 			default:
+				len = sizeof(DWORD);
+			// fall through
 			case sizeof(DWORD):
 				if ((rd = recvfrom(p->sock, (char *)&l, len, 0, &addr.addr, &addrlen)) == len) {
 					if (p->network_byte_order)
@@ -1778,7 +1784,7 @@ js_recvfrom(JSContext *cx, uintN argc, jsval *arglist)
 
 	} else {        /* String Data */
 
-		if ((buf = (char*)malloc(len + 1)) == NULL) {
+		if ((buf = (char*)malloc(static_cast<size_t>(len) + 1)) == NULL) {
 			JS_ReportError(cx, "Error allocating %u bytes", len + 1);
 			return JS_FALSE;
 		}
@@ -1853,7 +1859,7 @@ js_peek(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 
-	if (argc && argv[0] != JSVAL_VOID) {
+	if (argc && !JSVAL_NULL_OR_VOID(argv[0])) {
 		if (!JS_ValueToInt32(cx, argv[0], &len))
 			return JS_FALSE;
 		if (len < 0) {
@@ -1942,15 +1948,19 @@ js_recvline(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 
-	if (argc && argv[0] != JSVAL_VOID)
+	if (argc && !JSVAL_NULL_OR_VOID(argv[0]))
 		JS_ValueToInt32(cx, argv[0], &len);
+	if (len < 0) {
+		JS_ReportError(cx, "Socket receive length must be non-negative");
+		return JS_FALSE;
+	}
 
-	if ((buf = (char*)malloc(len + 1)) == NULL) {
+	if ((buf = (char*)malloc(static_cast<size_t>(len) + 1)) == NULL) {
 		JS_ReportError(cx, "Error allocating %u bytes", len + 1);
 		return JS_FALSE;
 	}
 
-	if (argc > 1 && argv[1] != JSVAL_VOID)
+	if (argc > 1 && !JSVAL_NULL_OR_VOID(argv[1]))
 		JS_ValueToInt32(cx, argv[1], &timeout);
 
 	start = time(NULL);
@@ -2028,7 +2038,7 @@ js_recvbin(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 
-	if (argc && argv[0] != JSVAL_VOID)
+	if (argc && !JSVAL_NULL_OR_VOID(argv[0]))
 		JS_ValueToInt32(cx, argv[0], &size);
 
 	rc = JS_SUSPENDREQUEST(cx);
@@ -2138,7 +2148,7 @@ js_setsockopt(JSContext *cx, uintN argc, jsval *arglist)
 	JSVALUE_TO_ASTRING(cx, argv[0], optname, 64, NULL);
 	rc = JS_SUSPENDREQUEST(cx);
 	opt = getSocketOptionByName(optname, &level);
-	if (argv[1] != JSVAL_VOID) {
+	if (argc > 1 && !JSVAL_NULL_OR_VOID(argv[1])) {
 		JS_RESUMEREQUEST(cx, rc);
 		JS_ValueToInt32(cx, argv[1], &val);
 		rc = JS_SUSPENDREQUEST(cx);
@@ -2179,9 +2189,9 @@ js_ioctlsocket(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 
-	if (argc && argv[0] != JSVAL_VOID)
+	if (argc && !JSVAL_NULL_OR_VOID(argv[0]))
 		JS_ValueToInt32(cx, argv[0], &cmd);
-	if (argc > 1 && argv[1] != JSVAL_VOID)
+	if (argc > 1 && !JSVAL_NULL_OR_VOID(argv[1]))
 		JS_ValueToInt32(cx, argv[1], &arg);
 
 	rc = JS_SUSPENDREQUEST(cx);
@@ -2309,7 +2319,7 @@ js_find_callback(JSContext *cx)
 	JSObject* scope = JS_GetScopeChain(cx);
 	jsval     val = JSVAL_NULL;
 
-	while (scope != NULL && (!JS_LookupProperty(cx, scope, "js", &val) || val == JSVAL_VOID || !JSVAL_IS_OBJECT(val)))
+	while (scope != NULL && (!JS_LookupProperty(cx, scope, "js", &val) || JSVAL_NULL_OR_VOID(val) || !JSVAL_IS_OBJECT(val)))
 		scope = JS_GetParent(cx, scope);
 	if (scope == NULL || JSVAL_TO_OBJECT(val) == NULL)
 		return NULL;
@@ -2325,7 +2335,7 @@ js_get_callback(JSContext *cx)
 	JSObject *pjs_obj;
 
 	pscope = scope;
-	while ((!JS_LookupProperty(cx, pscope, "js", &val) || val == JSVAL_VOID || !JSVAL_IS_OBJECT(val)) && pscope != NULL) {
+	while ((!JS_LookupProperty(cx, pscope, "js", &val) || JSVAL_NULL_OR_VOID(val) || !JSVAL_IS_OBJECT(val)) && pscope != NULL) {
 		pscope = JS_GetParent(cx, pscope);
 		if (pscope == NULL) {
 			JS_ReportError(cx, "Walked to global, no js object!");
@@ -2922,7 +2932,7 @@ static JSBool js_start_tls(JSContext *cx, uintN argc, jsval *arglist, bool serve
 	if (!callback)
 		return JS_FALSE;
 	int32 timeout = 10;
-	if (argc > 1 && !JS_ValueToInt32(cx, argv[1], &timeout))
+	if (argc > 1 && !JSVAL_NULL_OR_VOID(argv[1]) && !JS_ValueToInt32(cx, argv[1], &timeout))
 		return JS_FALSE;
 	if (timeout < 5 || timeout > 300) {
 		JS_ReportError(cx, "TLS handshake timeout must be between 5 and 300 seconds");

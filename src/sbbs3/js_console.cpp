@@ -889,19 +889,21 @@ js_add_hotspot(JSContext *cx, uintN argc, jsval *arglist)
 	if (argc > argn && JSVAL_IS_BOOLEAN(argv[argn])) {
 		hungry = JSVAL_TO_BOOLEAN(argv[argn]);
 		argn++;
+	} else if (argc > argn && JSVAL_NULL_OR_VOID(argv[argn])) {
+		argn++;
 	}
 	if (argc > argn) {
-		if (!JS_ValueToInt32(cx, argv[argn], &min_x))
+		if (!JSVAL_NULL_OR_VOID(argv[argn]) && !JS_ValueToInt32(cx, argv[argn], &min_x))
 			return JS_FALSE;
 		argn++;
 	}
 	if (argc > argn) {
-		if (!JS_ValueToInt32(cx, argv[argn], &max_x))
+		if (!JSVAL_NULL_OR_VOID(argv[argn]) && !JS_ValueToInt32(cx, argv[argn], &max_x))
 			return JS_FALSE;
 		argn++;
 	}
 	if (argc > argn) {
-		if (!JS_ValueToInt32(cx, argv[argn], &y))
+		if (!JSVAL_NULL_OR_VOID(argv[argn]) && !JS_ValueToInt32(cx, argv[argn], &y))
 			return JS_FALSE;
 		argn++;
 	}
@@ -1041,7 +1043,7 @@ static JSBool js_scroll_hotspots(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 
 	int32 rows = 1;
-	if (argc > 0 && !JS_ValueToInt32(cx, argv[0], &rows))
+	if (argc > 0 && !JSVAL_NULL_OR_VOID(argv[0]) && !JS_ValueToInt32(cx, argv[0], &rows))
 		return JS_FALSE;
 	sbbs->term->scroll_hotspots(rows);
 	return JS_TRUE;
@@ -1528,6 +1530,8 @@ js_set_attr(JSContext* cx, sbbs_t* sbbs, jsval val)
 	char *     as;
 	jsrefcount rc;
 
+	if (JSVAL_NULL_OR_VOID(val))  // omitted: attribute unchanged
+		return JS_TRUE;
 	if (JSVAL_IS_STRING(val)) {
 		JSVALUE_TO_MSTRING(cx, val, as, NULL);
 		if (as == NULL)
@@ -1660,13 +1664,14 @@ js_newline(JSContext *cx, uintN argc, jsval *arglist)
 
 	JS_SET_RVAL(cx, arglist, JSVAL_VOID);
 
-	if (argc) {
+	if (argc && !JSVAL_NULL_OR_VOID(argv[0])) {
 		if (!JS_ValueToInt32(cx, argv[0], &count))
 			return JS_FALSE;
 	}
 
 	rc = JS_SUSPENDREQUEST(cx);
-	sbbs->term->newline(count);
+	if (count > 0)
+		sbbs->term->newline(count);
 	JS_RESUMEREQUEST(cx, rc);
 	return JS_TRUE;
 }
@@ -1760,7 +1765,7 @@ js_beep(JSContext *cx, uintN argc, jsval *arglist)
 
 	JS_SET_RVAL(cx, arglist, JSVAL_VOID);
 
-	if (argc) {
+	if (argc && !JSVAL_NULL_OR_VOID(argv[0])) {
 		if (!JS_ValueToInt32(cx, argv[0], &count))
 			return JS_FALSE;
 	}
@@ -1838,7 +1843,7 @@ js_palette_fade(JSContext *cx, uintN argc, jsval *arglist, unsigned level)
 	if ((sbbs = (sbbs_t*)js_GetClassPrivate(cx, JS_THIS_OBJECT(cx, arglist), &js_console_class)) == NULL)
 		return JS_FALSE;
 
-	if (argc > 0 && !JS_ValueToInt32(cx, argv[0], &ms))
+	if (argc > 0 && !JSVAL_NULL_OR_VOID(argv[0]) && !JS_ValueToInt32(cx, argv[0], &ms))
 		return JS_FALSE;
 	if (ms < 0)
 		ms = 0;
@@ -1878,7 +1883,7 @@ js_pulse(JSContext *cx, uintN argc, jsval *arglist)
 	if ((sbbs = (sbbs_t*)js_GetClassPrivate(cx, JS_THIS_OBJECT(cx, arglist), &js_console_class)) == NULL)
 		return JS_FALSE;
 
-	if (argc > 1 && !JS_ValueToInt32(cx, argv[1], &ms))
+	if (argc > 1 && !JSVAL_NULL_OR_VOID(argv[1]) && !JS_ValueToInt32(cx, argv[1], &ms))
 		return JS_FALSE;
 	if (ms <= 0)
 		ms = 1500;
@@ -1887,7 +1892,7 @@ js_pulse(JSContext *cx, uintN argc, jsval *arglist)
 		JSVALUE_TO_STRBUF(cx, argv[0], str, sizeof str, NULL);
 	bool next = stricmp(str, "next") == 0;
 	bool unused = stricmp(str, "unused") == 0;
-	if (argc < 1 || JSVAL_IS_VOID(argv[0]) || argv[0] == JSVAL_TRUE || next || unused) {
+	if (argc < 1 || JSVAL_NULL_OR_VOID(argv[0]) || argv[0] == JSVAL_TRUE || next || unused) {
 		rc = JS_SUSPENDREQUEST(cx);
 		color = sbbs->pulse_unused_color(ms, next, /* current: */ !next && !unused);
 		JS_RESUMEREQUEST(cx, rc);
@@ -2129,11 +2134,12 @@ js_print(JSContext *cx, uintN argc, jsval *arglist)
 
 	JS_SET_RVAL(cx, arglist, JSVAL_VOID);
 
-	if (argc == 2 && JSVAL_IS_STRING(argv[0]) && JSVAL_IS_NUMBER(argv[1])) {
+	if (argc == 2 && JSVAL_IS_STRING(argv[0])
+	    && (JSVAL_IS_NUMBER(argv[1]) || JSVAL_NULL_OR_VOID(argv[1]))) {
 		JSVALUE_TO_RASTRING(cx, argv[0], cstr, &cstr_sz, NULL);
 		if (cstr == NULL)
 			return JS_FALSE;
-		if (!JS_ValueToInt32(cx, argv[1], &pmode)) {
+		if (JSVAL_IS_NUMBER(argv[1]) && !JS_ValueToInt32(cx, argv[1], &pmode)) {
 			free(cstr);
 			return JS_FALSE;
 		}
@@ -2417,17 +2423,17 @@ js_putmsg(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 
 	argn = 1;
-	if (argc > argn && JSVAL_IS_NUMBER(argv[argn])) {
-		if (!JS_ValueToInt32(cx, argv[argn], &mode))
+	if (argc > argn && (JSVAL_IS_NUMBER(argv[argn]) || JSVAL_NULL_OR_VOID(argv[argn]))) {
+		if (JSVAL_IS_NUMBER(argv[argn]) && !JS_ValueToInt32(cx, argv[argn], &mode))
 			return JS_FALSE;
 		argn++;
 	}
-	if (argc > argn && JSVAL_IS_NUMBER(argv[argn])) {
-		if (!JS_ValueToInt32(cx, argv[argn], &columns))
+	if (argc > argn && (JSVAL_IS_NUMBER(argv[argn]) || JSVAL_NULL_OR_VOID(argv[argn]))) {
+		if (JSVAL_IS_NUMBER(argv[argn]) && !JS_ValueToInt32(cx, argv[argn], &columns))
 			return JS_FALSE;
 		argn++;
 	}
-	if (argc > argn && JSVAL_IS_OBJECT(argv[argn])) {
+	if (argc > argn && JSVAL_IS_OBJECT(argv[argn]) && !JSVAL_IS_NULL(argv[argn])) {
 		if ((obj = JSVAL_TO_OBJECT(argv[argn])) == NULL)
 			return JS_FALSE;
 		argn++;
@@ -2468,17 +2474,17 @@ js_printfile(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 
 	uintN argn = 1;
-	if (argc > argn && JSVAL_IS_NUMBER(argv[argn])) {
-		if (!JS_ValueToInt32(cx, argv[argn], &mode))
+	if (argc > argn && (JSVAL_IS_NUMBER(argv[argn]) || JSVAL_NULL_OR_VOID(argv[argn]))) {
+		if (JSVAL_IS_NUMBER(argv[argn]) && !JS_ValueToInt32(cx, argv[argn], &mode))
 			return JS_FALSE;
 		argn++;
 	}
-	if (argc > argn && JSVAL_IS_NUMBER(argv[argn])) {
-		if (!JS_ValueToInt32(cx, argv[argn], &columns))
+	if (argc > argn && (JSVAL_IS_NUMBER(argv[argn]) || JSVAL_NULL_OR_VOID(argv[argn]))) {
+		if (JSVAL_IS_NUMBER(argv[argn]) && !JS_ValueToInt32(cx, argv[argn], &columns))
 			return JS_FALSE;
 		argn++;
 	}
-	if (argc > argn && JSVAL_IS_OBJECT(argv[argn])) {
+	if (argc > argn && JSVAL_IS_OBJECT(argv[argn]) && !JSVAL_IS_NULL(argv[argn])) {
 		if ((obj = JSVAL_TO_OBJECT(argv[argn])) == NULL)
 			return JS_FALSE;
 		argn++;
@@ -2532,7 +2538,7 @@ js_printtail(JSContext *cx, uintN argc, jsval *arglist)
 			numbers++;
 		} else if (JSVAL_IS_STRING(argv[i])) {
 			js_str = JS_ValueToString(cx, argv[i]);
-		} else if (JSVAL_IS_OBJECT(argv[i])) {
+		} else if (JSVAL_IS_OBJECT(argv[i]) && !JSVAL_IS_NULL(argv[i])) {
 			if ((obj = JSVAL_TO_OBJECT(argv[i])) == NULL)
 				return JS_FALSE;
 		}
@@ -2665,6 +2671,8 @@ js_uselect(JSContext *cx, uintN argc, jsval *arglist)
 	JS_SET_RVAL(cx, arglist, JSVAL_VOID);
 
 	for (i = 0; i < argc; i++) {
+		if (JSVAL_NULL_OR_VOID(argv[i]))  // omitted
+			continue;
 		if (JSVAL_IS_NUMBER(argv[i])) {
 			if (!JS_ValueToInt32(cx, argv[i], &num)) {
 				FREE_AND_NULL(title);
@@ -2819,11 +2827,11 @@ js_attrstr(JSContext *cx, uintN argc, jsval *arglist)
 
 	JS_SET_RVAL(cx, arglist, JSVAL_VOID);
 
-	if (argc) {
+	if (argc && !JSVAL_NULL_OR_VOID(argv[0])) {
 		if (!JS_ValueToInt32(cx, argv[0], &attr))
 			return JS_FALSE;
 	}
-	if (argc > 1) {
+	if (argc > 1 && !JSVAL_NULL_OR_VOID(argv[1])) {
 		int32 curattr = 0;
 		char  buf[128];
 
@@ -2990,7 +2998,7 @@ js_cursor_up(JSContext *cx, uintN argc, jsval *arglist)
 
 	JS_SET_RVAL(cx, arglist, JSVAL_VOID);
 
-	if (argc) {
+	if (argc && !JSVAL_NULL_OR_VOID(argv[0])) {
 		if (!JS_ValueToInt32(cx, argv[0], &val))
 			return JS_FALSE;
 	}
@@ -3014,7 +3022,7 @@ js_cursor_down(JSContext *cx, uintN argc, jsval *arglist)
 
 	JS_SET_RVAL(cx, arglist, JSVAL_VOID);
 
-	if (argc) {
+	if (argc && !JSVAL_NULL_OR_VOID(argv[0])) {
 		if (!JS_ValueToInt32(cx, argv[0], &val))
 			return JS_FALSE;
 	}
@@ -3038,7 +3046,7 @@ js_cursor_right(JSContext *cx, uintN argc, jsval *arglist)
 
 	JS_SET_RVAL(cx, arglist, JSVAL_VOID);
 
-	if (argc) {
+	if (argc && !JSVAL_NULL_OR_VOID(argv[0])) {
 		if (!JS_ValueToInt32(cx, argv[0], &val))
 			return JS_FALSE;
 	}
@@ -3062,7 +3070,7 @@ js_cursor_left(JSContext *cx, uintN argc, jsval *arglist)
 
 	JS_SET_RVAL(cx, arglist, JSVAL_VOID);
 
-	if (argc) {
+	if (argc && !JSVAL_NULL_OR_VOID(argv[0])) {
 		if (!JS_ValueToInt32(cx, argv[0], &val))
 			return JS_FALSE;
 	}
@@ -3085,12 +3093,13 @@ js_backspace(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 
 	JS_SET_RVAL(cx, arglist, JSVAL_VOID);
-	if (argc) {
+	if (argc && !JSVAL_NULL_OR_VOID(argv[0])) {
 		if (!JS_ValueToInt32(cx, argv[0], &val))
 			return JS_FALSE;
 	}
 	rc = JS_SUSPENDREQUEST(cx);
-	sbbs->term->backspace(val);
+	if (val > 0)
+		sbbs->term->backspace(val);
 	JS_RESUMEREQUEST(cx, rc);
 	return JS_TRUE;
 }
@@ -3123,12 +3132,13 @@ js_linefeed(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 
 	JS_SET_RVAL(cx, arglist, JSVAL_VOID);
-	if (argc) {
+	if (argc && !JSVAL_NULL_OR_VOID(argv[0])) {
 		if (!JS_ValueToInt32(cx, argv[0], &val))
 			return JS_FALSE;
 	}
 	rc = JS_SUSPENDREQUEST(cx);
-	sbbs->term->line_feed(val);
+	if (val > 0)
+		sbbs->term->line_feed(val);
 	JS_RESUMEREQUEST(cx, rc);
 	return JS_TRUE;
 }
@@ -3217,7 +3227,7 @@ js_lock_input(JSContext *cx, uintN argc, jsval *arglist)
 
 	JS_SET_RVAL(cx, arglist, JSVAL_VOID);
 
-	if (argc)
+	if (argc && !JSVAL_NULL_OR_VOID(argv[0]))
 		JS_ValueToBoolean(cx, argv[0], &lock);
 
 	rc = JS_SUSPENDREQUEST(cx);
@@ -3337,11 +3347,11 @@ js_simulate_type(JSContext *cx, uintN argc, jsval *arglist)
 	if (cstr == NULL)
 		return JS_FALSE;
 
-	if (argc >= 2)
+	if (argc >= 2 && !JSVAL_NULL_OR_VOID(argv[1]))
 		JS_ValueToBoolean(cx, argv[1], &with_typos);
-	if (argc >= 3) {
+	if (argc >= 3 && !JSVAL_NULL_OR_VOID(argv[2])) {
 		double n;
-		if (JS_ValueToNumber(cx, argv[2], &n))
+		if (JS_ValueToNumber(cx, argv[2], &n) && !isnan(n))
 			speed_factor = n;
 	}
 
@@ -3541,7 +3551,7 @@ js_progress(JSContext *cx, uintN argc, jsval *arglist)
 		argn++;
 	}
 	if (argc > argn) {
-		if (!JS_ValueToInt32(cx, argv[argn], &interval))
+		if (!JSVAL_NULL_OR_VOID(argv[argn]) && !JS_ValueToInt32(cx, argv[argn], &interval))
 			return JS_FALSE;
 		argn++;
 	}

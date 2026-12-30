@@ -2526,6 +2526,16 @@
   or `null` for its options object crashed; that now means no options
 - Fix: `word_wrap()` with a line length of 0 or less (or `null`) never
   returned, using memory without limit; it now wraps at 79 columns
+- Fix: an optional argument passed as `undefined` or `null` now means the
+  argument was left out (as `console.term_supports()` already does) in
+  many methods and functions of `console`, `bbs`, `Socket`, `File`,
+  `COM`, `uifc`, `js`, SQLite and the global functions. Before, it often
+  became 0, `NaN` or the string "undefined", e.g. `console.clear(null)`
+  set black on black, `bbs.logoff(undefined)` hung up without asking and
+  `js.setInterval(f, null)` fired constantly
+- Fix: `console.newline()`, `backspace()` and `linefeed()` with a negative
+  count looped about 4 billion times
+- Fix: `Socket.recvfrom(true, 8)` overflowed a 4-byte buffer
 
 ## JSexec
 

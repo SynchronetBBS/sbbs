@@ -44,6 +44,7 @@ static const char js_file_desc_ctor[] = "To create a new File object: `var f = n
 #include "uucode.h"
 #include "yenc.h"
 #include "ini_file.h"
+#include <math.h>  // isnan
 
 #if !defined(__unix__)
 	#include <conio.h>      /* for kbhit() */
@@ -1233,7 +1234,7 @@ js_iniGetSections(JSContext *cx, uintN argc, jsval *arglist)
 	if (p->fp == NULL)
 		return JS_TRUE;
 
-	if (argc) {
+	if (argc > 0 && !JSVAL_NULL_OR_VOID(argv[0])) {
 		JSVALUE_TO_MSTRING(cx, argv[0], prefix, NULL);
 		HANDLE_PENDING(cx, prefix);
 	}
@@ -1619,7 +1620,7 @@ js_iniSetAllObjects(JSContext *cx, uintN argc, jsval *arglist)
 	if (!JS_GetArrayLength(cx, array, &count))
 		return JS_TRUE;
 
-	if (argc > 1) {
+	if (argc > 1 && !JSVAL_NULL_OR_VOID(argv[1])) {
 		JSVALUE_TO_MSTRING(cx, argv[1], name, NULL);
 		HANDLE_PENDING(cx, name);
 		if (name == NULL) {
@@ -2179,16 +2180,20 @@ js_lock(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_TRUE;
 
 	/* offset */
-	if (argc) {
+	if (argc > 0 && !JSVAL_NULL_OR_VOID(argv[0])) {
 		if (!JS_ValueToNumber(cx, argv[0], &val))
 			return JS_FALSE;
+		if (isnan(val))
+			return JS_TRUE;
 		offset = (off_t)val;
 	}
 
 	/* length */
-	if (argc > 1) {
+	if (argc > 1 && !JSVAL_NULL_OR_VOID(argv[1])) {
 		if (!JS_ValueToNumber(cx, argv[1], &val))
 			return JS_FALSE;
+		if (isnan(val))
+			return JS_TRUE;
 		len = (off_t)val;
 	}
 
@@ -2230,16 +2235,20 @@ js_unlock(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_TRUE;
 
 	/* offset */
-	if (argc) {
+	if (argc > 0 && !JSVAL_NULL_OR_VOID(argv[0])) {
 		if (!JS_ValueToNumber(cx, argv[0], &val))
 			return JS_FALSE;
+		if (isnan(val))
+			return JS_TRUE;
 		offset = (off_t)val;
 	}
 
 	/* length */
-	if (argc > 1) {
+	if (argc > 1 && !JSVAL_NULL_OR_VOID(argv[1])) {
 		if (!JS_ValueToNumber(cx, argv[1], &val))
 			return JS_FALSE;
+		if (isnan(val))
+			return JS_TRUE;
 		len = (off_t)val;
 	}
 

@@ -28,6 +28,7 @@ static const char js_internal_desc[] = "JavaScript engine internal control objec
 #include "sockwrap.h"
 #include "js_request.h"
 #include "js_socket.h"
+#include <math.h>	/* isnan() */
 
 /* SpiderMonkey: */
 #if TODO_DEBUG
@@ -662,7 +663,7 @@ js_gc(JSContext *cx, uintN argc, jsval *arglist)
 	if ((cb = (js_callback_t*)JS_GetPrivate(cx, obj)) == NULL)
 		return JS_FALSE;
 
-	if (argc)
+	if (argc && !JSVAL_NULL_OR_VOID(argv[0]))
 		JS_ValueToBoolean(cx, argv[0], &forced);
 
 	if (forced)
@@ -771,6 +772,28 @@ static JSBool js_flatten(JSContext *cx, uintN argc, jsval *arglist)
 	return JS_TRUE;
 }
 
+// Convert a setTimeout()/setInterval() time argument to milliseconds.
+// NaN is an error; negative values become 0 and huge (or infinite) values
+// are capped, so the conversion to an integer type is always defined.
+static JSBool
+js_event_ms(JSContext *cx, jsval val, const char* func, uint64_t* ms)
+{
+	jsdouble d;
+
+	if (!JS_ValueToNumber(cx, val, &d))
+		return JS_FALSE;
+	if (isnan(d)) {
+		JS_ReportError(cx, "js.%s(): invalid time value", func);
+		return JS_FALSE;
+	}
+	if (d < 0)
+		d = 0;
+	if (d > 1e15)	// about 31,700 years
+		d = 1e15;
+	*ms = (uint64_t)d;
+	return JS_TRUE;
+}
+
 static JSBool
 js_setTimeout(JSContext *cx, uintN argc, jsval *arglist)
 {
@@ -780,7 +803,7 @@ js_setTimeout(JSContext *cx, uintN argc, jsval *arglist)
 	JSObject *            obj = JS_THIS_OBJECT(cx, arglist);
 	JSFunction *          ecb;
 	uint64_t              now = (uint64_t)(xp_timer() * 1000);
-	jsdouble              timeout;
+	uint64_t              timeout;
 
 	if ((cb = (js_callback_t*)JS_GetPrivate(cx, obj)) == NULL)
 		return JS_FALSE;
@@ -790,7 +813,7 @@ js_setTimeout(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 
-	if (argc < 2) {
+	if (argc < 2 || JSVAL_NULL_OR_VOID(argv[1])) {
 		JS_ReportError(cx, "js.setTimeout() requires two parameters");
 		return JS_FALSE;
 	}
@@ -798,11 +821,11 @@ js_setTimeout(JSContext *cx, uintN argc, jsval *arglist)
 	if (ecb == NULL) {
 		return JS_FALSE;
 	}
-	if (argc > 2) {
+	if (argc > 2 && !JSVAL_NULL_OR_VOID(argv[2])) {
 		if (!JS_ValueToObject(cx, argv[2], &obj))
 			return JS_FALSE;
 	}
-	if (!JS_ValueToNumber(cx, argv[1], &timeout)) {
+	if (!js_event_ms(cx, argv[1], "setTimeout", &timeout)) {
 		return JS_FALSE;
 	}
 	ev = static_cast<js_event_list *>(malloc(sizeof(*ev)));
@@ -820,7 +843,7 @@ js_setTimeout(JSContext *cx, uintN argc, jsval *arglist)
 	ev->cb = ecb;
 	ev->cbobj = JSVAL_TO_OBJECT(argv[0]);
 	JS_AddObjectRoot(cx, &ev->cbobj);
-	ev->data.timeout.end = (uint64_t)(now + timeout);
+	ev->data.timeout.end = now + timeout;
 	ev->id = cb->next_eid++;
 	cb->events = ev;
 
@@ -901,7 +924,7 @@ js_setInterval(JSContext *cx, uintN argc, jsval *arglist)
 	JSObject *            obj = JS_THIS_OBJECT(cx, arglist);
 	JSFunction *          ecb;
 	uint64_t              now = (uint64_t)(xp_timer() * 1000);
-	jsdouble              period;
+	uint64_t              period;
 
 	if ((cb = (js_callback_t*)JS_GetPrivate(cx, obj)) == NULL)
 		return JS_FALSE;
@@ -911,7 +934,7 @@ js_setInterval(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 
-	if (argc < 2) {
+	if (argc < 2 || JSVAL_NULL_OR_VOID(argv[1])) {
 		JS_ReportError(cx, "js.setInterval() requires two parameters");
 		return JS_FALSE;
 	}
@@ -919,10 +942,10 @@ js_setInterval(JSContext *cx, uintN argc, jsval *arglist)
 	if (ecb == NULL) {
 		return JS_FALSE;
 	}
-	if (!JS_ValueToNumber(cx, argv[1], &period)) {
+	if (!js_event_ms(cx, argv[1], "setInterval", &period)) {
 		return JS_FALSE;
 	}
-	if (argc > 2) {
+	if (argc > 2 && !JSVAL_NULL_OR_VOID(argv[2])) {
 		if (!JS_ValueToObject(cx, argv[2], &obj))
 			return JS_FALSE;
 	}
@@ -942,7 +965,7 @@ js_setInterval(JSContext *cx, uintN argc, jsval *arglist)
 	ev->cbobj = JSVAL_TO_OBJECT(argv[0]);
 	JS_AddObjectRoot(cx, &ev->cbobj);
 	ev->data.interval.last = now;
-	ev->data.interval.period = (uint64_t)period;
+	ev->data.interval.period = period;
 	ev->id = cb->next_eid++;
 	cb->events = ev;
 
@@ -972,7 +995,7 @@ js_setImmediate(JSContext *cx, uintN argc, jsval *arglist)
 		return JS_FALSE;
 	}
 
-	if (argc > 1) {
+	if (argc > 1 && !JSVAL_NULL_OR_VOID(argv[1])) {
 		if (!JS_ValueToObject(cx, argv[1], &obj))
 			return JS_FALSE;
 	}
