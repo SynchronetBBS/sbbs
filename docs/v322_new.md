@@ -1126,6 +1126,9 @@
   directory: delete it once every host runs v3.22. Scripts that read
   `ctrl/domains.cfg` should use `system.inet_domain_list` instead
 - Adopt the shared rate-limit auto-filter (see Servers)
+- Much faster POP3 downloads and SMTP sends on Windows: the default
+  `LinesPerYield` is now 0 (no pauses while sending message text). Set
+  it to 0 in the `[Mail]` section of an existing `ctrl/sbbs.ini`
 - A reply sent by an authenticated user from an outside mail client (e.g.
   Thunderbird over POP3) now marks the original message "Replied" in the
   user's Inbox or WebMail mailbox, matched by its `In-Reply-To` header,
