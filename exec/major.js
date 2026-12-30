@@ -86,7 +86,6 @@ shell.message_menu = {
 	 'R': { eval: 'bbs.scan_msgs()' },
 	 'S': { eval: 'console.clear(); select_msg_area()' },
 	 'T': { eval: 'bbs.chat_sec()' },
-	 'Q': { eval: 'toggle_user_misc(UM_ASK_SSCAN)' },
 	 'W': { eval: 'console.clear(); bbs.post_msg()' },
 	},
 	nav: {
