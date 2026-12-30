@@ -1,6 +1,6 @@
 # Synchronet JavaScript Object Model Reference
 
-Generated for **Synchronet v3.22a**, master/24ef71d44c (Dec 29 2026 05:04)
+Generated for **Synchronet v3.22a**, master/0fe1fa21a7 (Dec 30 2026 01:15)
 
 - Property and method version numbers (when available) indicate the Synchronet version when the item was added or modified.
 - Optional method arguments are specified in `[brackets]` in the usage.
@@ -2218,6 +2218,7 @@ Controls the remote terminal
 - `ppm` (boolean, read-only, v3.22): Terminal can display PPM images using SyncTERM's APC commands (CTerm 1.316 or later with pixel operations)
 - `jxl` (boolean, read-only, v3.22): Terminal can display JPEG XL images using SyncTERM's APC commands, as reported during logon terminal detection
 - `midi` (boolean, read-only, v3.22): Terminal can play MIDI files using SyncTERM's APC audio commands (a MIDI backend is selected in the terminal). The terminal (CTerm 1.333 or later) is asked the first time this is read, or the `MIDI` ARS keyword is checked, in a session
+- `can_move` (boolean, read-only, v3.22): Terminal can position the cursor (e.g. an ANSI or PETSCII terminal), so a script can redraw part of the screen in place. Check this, rather than the `USER_ANSI` and `USER_PETSCII` bits, before moving the cursor
 - `max_getkey_inactivity` (number, v3.20, also `inactivity_hangup`): Number of seconds before disconnection due to user/keyboard inactivity (in getkey/getstr)
 - `getkey_inactivity_warning` (number, read-only, v3.20c, also `inactivity_warning`): Number of seconds before warning the user of pending disconnection due to user/keyboard inactivity (or 0 if disabled)
 - `last_getkey_activity` (number, v3.20, also `timeout`): User/keyboard inactivity timeout reference value (time_t format)
@@ -2527,7 +2528,7 @@ Returns `boolean`. Since v3.22.
 Display message text (as `putmsg()` does) in a box, as the `@BOX@` code draws it: *style* is a `@BOX:style@` name (e.g. `"DOUBLE"`, `"ORNATE"` or `"RANDOM"`) and *padding* the columns between each side and the text.\
 *alignment* (`"LEFT"`, `"CENTER"` or `"RIGHT"`) places the box, and *text_alignment* (`"LEFT"`, `"CENTER"`, `"RIGHT"` or `"JUSTIFY"`) aligns the text in it.\
 The border is drawn in the current attribute, the inside in the one set by any Ctrl-A attribute codes at the start of *text*.\
-Returns `false` if there was no room for the box (the text is then displayed without one).\
+Returns `false` if there was no room for the box (the text is then displayed without one, and any head and foot in a bar the width of the terminal).\
 Optional arguments are matched by type, in the order shown: any may be left out if the argument given in its place has a different type, but don't pass `undefined` or `null` for one: the arguments after it would be ignored.\
 They may instead be the properties of one *object* argument: `style`, `padding`, `mode`, `align`, `text_align`, `head` and `foot` (text displayed in the top and bottom borders), `head_align` and `foot_align` (`"LEFT"`, `"CENTER"` or `"RIGHT"`; by default, `"LEFT"` for the head and `"RIGHT"` for the foot), `head_ends` and `foot_ends` (the two characters drawn around the text, or `""` for none), `head_margin` and `foot_margin` (the columns of the border line between the text and the corner it's aligned to, 1 by default), and `full` (`true`: as wide as there's room for, instead of sized to the text).
 
