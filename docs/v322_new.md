@@ -2530,6 +2530,9 @@
 
 - New `-T` option prefixes each log and status message with the date
   and time (to the millisecond)
+- Can now forward its log messages to a remote syslog server over UDP
+  (`SyslogHost` and related keys in `jsexec.ini`, global or per module,
+  e.g. `[ircd]`)
 - Restored the "SBBSCTRL environment variable missing" startup
   warning
 - Fix `SBBSCTRL` environment clobber when running large

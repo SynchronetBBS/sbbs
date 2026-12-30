@@ -41,6 +41,10 @@
 #include "js_request.h"
 #include "jsdebug.h"
 #include "build_info.h"
+#ifndef JSDOOR
+#include "syslog_ini.h"
+#include "syslog_out.hpp"
+#endif
 #include <chrono>
 
 #define DEFAULT_LOG_LEVEL   LOG_INFO
@@ -95,6 +99,10 @@ struct termios     orig_term;
 char               orig_cwd[MAX_PATH + 1];
 bool               debugger = false;
 bool               log_timestamps = false;
+#ifndef JSDOOR
+static startup_syslog_settings syslog_settings = { "", XP_SYSLOG_PORT, 'U', "", XP_SYSLOG_RFC3164 };
+static syslog_out syslog_fwd;
+#endif
 #ifndef PROG_NAME
 #define PROG_NAME "JSexec"
 #endif
@@ -283,6 +291,9 @@ int lprintf(int level, const char *fmt, ...)
 	ret = vsnprintf(sbuf, sizeof(sbuf), fmt, argptr);
 	sbuf[sizeof(sbuf) - 1] = 0;
 	va_end(argptr);
+#ifndef JSDOOR
+	syslog_out_send(&syslog_fwd, LOG_DAEMON, /* prefix: */ "", level, sbuf);
+#endif
 #if defined(__unix__)
 	if (daemonize) {
 		syslog(level, "%s", sbuf);
@@ -1280,12 +1291,42 @@ void get_ini_values(str_list_t ini, const char* section, js_callback_t* cb)
 	pause_on_error = iniGetBool(ini, section, "PauseOnError", pause_on_error);
 	umask_val = iniGetInteger(ini, section, "umask", umask_val);
 
+	char value[INI_MAX_VALUE_LEN];
+	// A blank host in a module's section disables the global one
+	if (iniKeyExists(ini, section, strSyslogHost))
+		SAFECOPY(syslog_settings.host, iniGetString(ini, section, strSyslogHost, "", value));
+	syslog_settings.port = iniGetUInt16(ini, section, strSyslogPort, syslog_settings.port);
+	if (*iniGetString(ini, section, strSyslogFacility, "", value) != '\0')
+		syslog_settings.facility = parse_syslog_facility(value);
+	if (*iniGetString(ini, section, strSyslogIdent, "", value) != '\0')
+		SAFECOPY(syslog_settings.ident, value);
+	syslog_settings.format = iniGetEnum(ini, section, strSyslogFormat, syslog_format_names(), syslog_settings.format);
+
 	js_max_bytes        = (ulong)iniGetBytes(ini, section, strJavaScriptMaxBytes, /* unit: */ 1, js_max_bytes);
 	cb->limit           = iniGetInteger(ini, section, strJavaScriptTimeLimit, cb->limit);
 	cb->gc_interval     = iniGetInteger(ini, section, strJavaScriptGcInterval, cb->gc_interval);
 	cb->yield_interval  = iniGetInteger(ini, section, strJavaScriptYieldInterval, cb->yield_interval);
 	cb->auto_terminate  = iniGetBool(ini, section, "AutoTerminate", cb->auto_terminate);
 	js_opts             = iniGetBitField(ini, section, strJavaScriptOptions, js_options, js_opts);
+}
+
+static void open_syslog(const char* module)
+{
+	char error[256];
+
+	if (syslog_settings.host[0] == '\0')
+		return;
+	if (syslog_settings.ident[0] == '\0') {
+		SAFECOPY(syslog_settings.ident, module == NULL ? PROG_NAME_LC : getfname(module));
+		char* ext = getfext(syslog_settings.ident);
+		if (ext != NULL)
+			*ext = '\0';
+	}
+	if (!syslog_out_open(&syslog_fwd, &syslog_settings, error, sizeof error))
+		lprintf(LOG_WARNING, "Syslog forwarding disabled: %s", error);
+	else
+		lprintf(LOG_INFO, "Forwarding log messages to syslog host: %s port %u"
+		        , syslog_settings.host, syslog_settings.port);
 }
 #endif
 
@@ -1659,6 +1700,10 @@ extern "C" int main(int argc, char **argv
 #endif
 
 	pthread_mutex_init(&output_mutex, NULL);
+
+#ifndef JSDOOR
+	open_syslog(module);
+#endif
 
 	setup_debugger();
 

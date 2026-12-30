@@ -25,6 +25,7 @@
 #include <string.h> /* strchr, memset */
 
 #include "sbbs_ini.h"
+#include "syslog_ini.h"
 #include "dirwrap.h"    /* backslash */
 #include "sbbsdefs.h"   /* JAVASCRIPT_* macros */
 #include "nopen.h"      /* backup */
@@ -89,11 +90,6 @@ static const char* strLoginAttemptTempBanDuration = "LoginAttemptTempBanDuration
 static const char* strLoginAttemptFilterThreshold = "LoginAttemptFilterThreshold";
 static const char* strLoginAttemptFilterDuration = "LoginAttemptFilterDuration";
 static const char* strLoginInfoSave = "LoginInfoSave";
-static const char* strSyslogHost = "SyslogHost";
-static const char* strSyslogPort = "SyslogPort";
-static const char* strSyslogFacility = "SyslogFacility";
-static const char* strSyslogIdent = "SyslogIdent";
-static const char* strSyslogFormat = "SyslogFormat";
 static const char* strLoginRequirements = "LoginRequirements";
 static const char* strArchiveRequirements = "ArchiveRequirements";
 static const char* strJavaScriptMaxBytes       = "JavaScriptMaxBytes";
@@ -281,12 +277,6 @@ static struct login_attempt_settings get_login_attempt_settings(str_list_t list,
 	return settings;
 }
 
-static str_list_t syslog_format_names(void)
-{
-	static char* names[] = {"RFC3164", "RFC5424", NULL};
-	return names;
-}
-
 static void set_syslog_settings(str_list_t* lp, const char* section, const struct startup_syslog_settings* settings, ini_style_t* style)
 {
 	char facility[16] = "User";
@@ -383,10 +373,7 @@ static void get_syslog_settings(str_list_t list, const char* section, struct sta
 	INI_GET_STR(settings->host, list, section, strSyslogHost, nulstr);
 	settings->port = iniGetUInt16(list, section, strSyslogPort, 514);
 	iniGetString(list, section, strSyslogFacility, "User", value);
-	if (strnicmp(value, "local", 5) == 0)
-		settings->facility = value[5];
-	else
-		settings->facility = TO_UPPERCASE(value[0]);
+	settings->facility = parse_syslog_facility(value);
 	INI_GET_STR(settings->ident, list, section, strSyslogIdent, "synchronet");
 	settings->format = iniGetEnum(list, section, strSyslogFormat, syslog_format_names(), 0);
 }
