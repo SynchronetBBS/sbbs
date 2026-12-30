@@ -27,9 +27,7 @@ Local copies of all implemented and referenced RFCs/drafts are in the
 
 ## Build
 
-CMake from this directory.  Use `-S . -B build` to prevent cmake from
-discovering the parent `src/CMakeLists.txt` (which has a broken
-`project()` that causes install-export errors):
+CMake from this directory:
 ```sh
 cmake -S . -B build
 cmake --build build -j8
