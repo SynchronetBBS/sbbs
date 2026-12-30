@@ -230,6 +230,7 @@ function display_menu(thisuser)
 var bar = new (load({}, "menubar.js").MenuBar)(options.highlight === false ? false : undefined);
 bar.hint_align = "center";
 bar.hint_attr = LIGHTCYAN;
+bar.aliases = { K: "S" };
 var quit_key = 'Q';
 var mnemonic_prompt = false;
 var cfglib = load({}, "cfglib.js");

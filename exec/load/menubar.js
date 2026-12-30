@@ -66,6 +66,8 @@ function MenuBar(cmd)
 	// The alignment and colors of the hint in the row show() leaves for it
 	this.hint_align = "left";	// "left", "right" or "center"
 	this.hint_attr = LIGHTGRAY;
+	// Other hot-keys of items: each (upper-case) key's item command
+	this.aliases = {};
 }
 
 // Whether the items can be highlighted: not on a terminal that can't move the
@@ -369,6 +371,7 @@ MenuBar.prototype.unhighlight = function()
 // The index of the item with the hot-key 'key' (-1: none)
 MenuBar.prototype.find_key = function(key)
 {
+	key = this.aliases[key.toUpperCase()] || key;
 	for (var i = 0; i < this.items.length; i++) {
 		if (this.items[i].cmd.toUpperCase() == key.toUpperCase())
 			return i;
@@ -488,8 +491,6 @@ MenuBar.prototype.handle = function(key)
 
 MenuBar.prototype.handle_key = function(key)
 {
-	var i;
-
 	this.sync();
 	if (!key || !this.items.length)
 		return key;
@@ -529,12 +530,7 @@ MenuBar.prototype.handle_key = function(key)
 				return key;
 			return this.items[this.current].cmd;
 	}
-	for (i = 0; i < this.items.length; i++) {
-		if (this.items[i].cmd.toUpperCase() == key.toUpperCase()) {
-			this.select(i);
-			break;
-		}
-	}
+	this.select(this.find_key(key));
 	return key;
 };
 
