@@ -1208,7 +1208,7 @@ int sbbs_t::scanposts(int subnum, int mode, const char *find)
 						i = mselect(str, answers, max_votes, text[BallotAnswerFmt]
 						            , text[PollAnswerChecked], nulstr, text[BallotVoteWhich]);
 					}
-					else if (i > 0 && ((i >> std::min(strListCount(answers), (size_t)MSG_POLL_MAX_ANSWERS)) != 0 || count_set_bits(i) > max_votes)) {
+					else if (i > 0 && ((i >> MIN(strListCount(answers), (size_t)MSG_POLL_MAX_ANSWERS)) != 0 || count_set_bits(i) > max_votes)) {
 						lprintf(LOG_ERR, "Cast Ballot module returned an invalid vote (0x%X) for poll #%u in %s"
 						        , i, msg.hdr.number, cfg.sub[subnum]->code);
 						i = 0;
