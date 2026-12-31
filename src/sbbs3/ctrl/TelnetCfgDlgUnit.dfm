@@ -295,6 +295,19 @@ object TelnetCfgDlg: TTelnetCfgDlg
         ShowHint = True
         TabOrder = 4
       end
+      object TelnetUsernameCheckBox: TCheckBox
+        Left = 160
+        Top = 122
+        Width = 146
+        Height = 21
+        Hint = 
+          'Ask Telnet clients for a user name and enter it at the login pro' +
+          'mpt'
+        Caption = 'Request Username'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 5
+      end
 
 
 
@@ -304,7 +317,7 @@ object TelnetCfgDlg: TTelnetCfgDlg
         Width = 298
         Height = 68
         Caption = 'PETSCII Ports'
-        TabOrder = 5
+        TabOrder = 6
         object PetPortLabel: TLabel
           Left = 10
           Top = 24

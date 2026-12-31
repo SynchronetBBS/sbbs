@@ -60,6 +60,7 @@ __published:
     TLabel *TelnetPortLabel;
     TEdit *TelnetPortEdit;
 	TCheckBox *TelnetGaCheckBox;
+	TCheckBox *TelnetUsernameCheckBox;
     TCheckBox *AutoLogonCheckBox;
     TTabSheet *RLoginTabSheet;
     TLabel *RLoginPortLabel;

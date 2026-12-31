@@ -121,6 +121,8 @@ void __fastcall TTelnetCfgDlg::FormShow(TObject *Sender)
     CmdLogCheckBox->Checked=MainForm->bbs_startup.options&BBS_OPT_DEBUG_TELNET;
     TelnetGaCheckBox->Checked
     	=!(MainForm->bbs_startup.options&BBS_OPT_NO_TELNET_GA);
+    TelnetUsernameCheckBox->Checked
+        = (MainForm->bbs_startup.options & BBS_OPT_TELNET_USERNAME) != 0;
 	XtrnMinCheckBox->Checked=MainForm->bbs_startup.options&BBS_OPT_XTRN_MINIMIZED;
     AutoLogonCheckBox->Checked=MainForm->bbs_startup.options&BBS_OPT_AUTO_LOGON;
     HostnameCheckBox->Checked
@@ -208,6 +210,10 @@ void __fastcall TTelnetCfgDlg::OKBtnClick(TObject *Sender)
     	MainForm->bbs_startup.options|=BBS_OPT_NO_TELNET_GA;
     else
 	    MainForm->bbs_startup.options&=~BBS_OPT_NO_TELNET_GA;
+    if(TelnetUsernameCheckBox->Checked)
+        MainForm->bbs_startup.options |= BBS_OPT_TELNET_USERNAME;
+    else
+        MainForm->bbs_startup.options &= ~BBS_OPT_TELNET_USERNAME;
     if(XtrnMinCheckBox->Checked==true)
     	MainForm->bbs_startup.options|=BBS_OPT_XTRN_MINIMIZED;
     else
