@@ -1023,98 +1023,31 @@ function asf_info(head)
 function midi_info(head)
 {
 	var format_type = be16(head, 8);
-	var track_count = be16(head, 10);
-	var division = be16(head, 12);
+	var midi = load({}, "midi_lib.js");
+	var events;
 	var title;
-	var seconds;
-	var bpm;
 
-	if (file.length <= MAX_MIDI && format_type < 2) {
-		var data = rd(0, file.length);
-		var pos = 8 + be32(head, 4);
-		var tempos = [];
-		var last_tick = 0;
-		for (var t = 0; t < track_count && pos + 8 <= data.length; t++) {
-			var end = Math.min(pos + 8 + be32(data, pos + 4), data.length);
-			var is_track = data.substr(pos, 4) == "MTrk";
-			pos += 8;
-			var tick = 0;
-			var status = 0;
-			while (is_track && pos < end) {
-				var delta = 0;
-				var b;
-				do {
-					b = u8(data, pos++);
-					delta = delta * 128 + (b & 0x7f);
-				} while ((b & 0x80) && pos < end);
-				tick += delta;
-				b = u8(data, pos);
-				if (b == 0xff) {
-					var meta = u8(data, pos + 1);
-					pos += 2;
-					var len = 0;
-					do {
-						b = u8(data, pos++);
-						len = len * 128 + (b & 0x7f);
-					} while ((b & 0x80) && pos < end);
-					if (meta == 0x51 && len == 3)
-						tempos.push({ tick: tick, usec: be24(data, pos) });
-					else if (meta == 0x03 && t == 0 && title === undefined)
-						title = latin1_text(data.substr(pos, Math.min(len, MAX_TEXT)));
-					pos += len;
-					if (meta == 0x2f)
-						break;
-				} else if (b == 0xf0 || b == 0xf7) {
-					pos++;
-					var len = 0;
-					do {
-						b = u8(data, pos++);
-						len = len * 128 + (b & 0x7f);
-					} while ((b & 0x80) && pos < end);
-					pos += len;
-				} else {
-					if (b & 0x80) {
-						status = b;
-						pos++;
-					}
-					var kind = status & 0xf0;
-					if (kind < 0x80)
-						break; // invalid running status
-					pos += (kind == 0xc0 || kind == 0xd0) ? 1 : 2;
-				}
-			}
-			if (tick > last_tick)
-				last_tick = tick;
-			pos = end;
-		}
-		if (division & 0x8000) {
-			var fps = 256 - (division >> 8);
-			var per_frame = division & 0xff;
-			if (fps * per_frame)
-				seconds = last_tick / (fps * per_frame);
-		} else if (division) {
-			tempos.sort(function (a, b) { return a.tick - b.tick; });
-			var usec = 500000;
-			var tick = 0;
-			seconds = 0;
-			for (var i = 0; i < tempos.length && tempos[i].tick < last_tick; i++) {
-				seconds += (tempos[i].tick - tick) * usec / division / 1000000;
-				tick = tempos[i].tick;
-				usec = tempos[i].usec;
-			}
-			seconds += (last_tick - tick) * usec / division / 1000000;
-			var first = tempos.length ? tempos[0].usec : 500000;
-			if (first)
-				bpm = Math.round(60000000 / first);
-		}
-	}
 	out("Type", format("Standard MIDI file (format %u)", format_type));
-	out("Tracks", String(track_count));
-	if (bpm)
-		out("Tempo", bpm + " BPM" + (tempos.length > 1 ? " (initial)" : ""));
-	if (seconds > 0)
-		out("Length", duration(seconds));
+	out("Tracks", String(be16(head, 10)));
+	if (file.length <= MAX_MIDI && format_type < 2)
+		events = midi.parse(rd(0, file.length));
+	if (!events)
+		return true;
+	var info = midi.info(events);
+	if (info.channels.length && !(u8(head, 12) & 0x80)) // not SMPTE timing
+		out("Tempo", info.bpm + " BPM" + (info.tempos > 1 ? " (varies)" : ""));
+	if (info.seconds > 0)
+		out("Length", duration(info.seconds));
+	events.forEach(function (event) {
+		if (title === undefined && event.type === midi.EVENT_TYPE_TRACK_NAME && event.track == 0
+		    && midi.readable(event.text))
+			title = midi.to_utf8(event.text.substr(0, MAX_TEXT));
+	});
 	out("Title", title, /* utf8: */true);
+	var width = (js.global.console ? console.screen_columns : 80) - 14;
+	word_wrap(info.instruments.join(", "), width).split("\n").forEach(function (line, i) {
+		out(i ? "" : "Instruments", line);
+	});
 	return true;
 }
 
