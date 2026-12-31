@@ -137,8 +137,8 @@ require("rip_scrollbar.js", "RIPScrollbar");
 
 
 // Reader version information
-var READER_VERSION = "1.98e";
-var READER_DATE = "2026-12-28";
+var READER_VERSION = "1.98f";
+var READER_DATE = "2026-12-30";
 
 // RIP scrollbar instance for the enhanced reader, or null when CP437 is in use.
 var gEnhReaderRIPScrollbar = null;
@@ -10050,7 +10050,7 @@ function DigDistMsgReader_CreateReadModeOpMenu()
 	opMenu.allowANSI = this.scrollingReaderInterface && console.term_supports(USER_ANSI);
 	opMenu.topBorderText = "\x01n\x01w\x01hOperator menu (reader mode)";
 	if (subBoardIsModerated)
-		opMenu.Add("&A: Validate the message", this.readerOpMenuOptValues.validateMsg);
+		opMenu.Add("&V: Validate the message", this.readerOpMenuOptValues.validateMsg);
 	// If the scrollbar/ANSI interface is being used, then add the menu items with hotkey characters.
 	// Otherwise don't use the hotkey characters (the menu will use numbered mode).
 	if (opMenu.allowANSI)
