@@ -876,7 +876,7 @@ bool sbbs_t::chk_ar(const uchar *ar, user_t* user, client_t* client)
 /****************************************************************************/
 bool sbbs_t::chk_ars(const char *ars, user_t* user, client_t* client)
 {
-	uchar ar_buf[LEN_ARSTR + 1];
+	uchar ar_buf[ARS_MAX_COMPILED];
 
 	return chk_ar(arstr(NULL, ars, &cfg, ar_buf), user, client);
 }

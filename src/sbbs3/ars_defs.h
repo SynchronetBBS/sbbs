@@ -35,6 +35,8 @@
 #include "gen_defs.h"
 #include "scfgdefs.h"
 
+#define ARS_MAX_COMPILED 1024      /* Most arstr() will store in ar_buf, terminator included */
+
 #ifdef __cplusplus
 extern "C" {
 #endif

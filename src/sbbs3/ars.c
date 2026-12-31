@@ -26,6 +26,9 @@ static inline BOOL ar_string_arg(int artype)
 	return ar_type(artype) == AR_STRING;
 }
 
+/* The most stored by one pass of the loop in compile_ars(): NOT, EQUAL, keyword, 128 character string, NUL */
+#define ARS_MAX_ELEMENT 132
+
 /* Converts ASCII ARS string into binary ARS buffer */
 
 #ifdef __BORLANDC__ /* Eliminate warning when buildling Baja */
@@ -36,7 +39,7 @@ static uchar* compile_ars(ushort* count, const char* str, scfg_t* cfg, uchar* ar
 	const char* p;
 	const char* np;
 	char        ch;
-	uchar       ar[1024];
+	uchar       ar[ARS_MAX_COMPILED];
 	int         artype = AR_INVALID;
 	uint        i, j, n, not = 0, equal = 0;
 	uint        maxlen;
@@ -53,6 +56,16 @@ static uchar* compile_ars(ushort* count, const char* str, scfg_t* cfg, uchar* ar
 	for (i = j = 0; str[i]; i++) {
 		if (str[i] == ' ')
 			continue;
+
+		if (j + ARS_MAX_ELEMENT >= sizeof(ar)) {
+			/* Too long: deny everyone (a NULL or truncated ARS could grant access) */
+			static const uchar deny[] = { AR_LEVEL, 255, AR_NOT, AR_LEVEL, 0 };
+			if (required)
+				return NULL;
+			memcpy(ar, deny, sizeof(deny));
+			j = sizeof(deny);
+			break;
+		}
 
 		if (str[i] == '(') {
 			depth++;

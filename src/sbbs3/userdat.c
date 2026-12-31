@@ -3234,7 +3234,7 @@ bool chk_ar(scfg_t* cfg, uchar *ar, user_t* user, client_t* client)
 /****************************************************************************/
 bool chk_ars(scfg_t* cfg, char *ars, user_t* user, client_t* client)
 {
-	uchar ar_buf[LEN_ARSTR + 1];
+	uchar ar_buf[ARS_MAX_COMPILED];
 
 	return chk_ar(cfg, arstr(NULL, ars, cfg, ar_buf), user, client);
 }
