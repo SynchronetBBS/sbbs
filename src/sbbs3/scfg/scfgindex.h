@@ -5463,6 +5463,11 @@ static const scfg_option_t scfg_option_index[] = {
 		"System > Log Files... > Dated Files... > Dated Log File > Remove After"
 	},
 	{
+		"Request Username",
+		"Telnet Support...",
+		"Servers > Terminal Server > Telnet Support... > Request Username"
+	},
+	{
 		"Require Comma in Location",
 		"New User Questions/Prompts",
 		"System > New User Questions/Prompts > Require Comma in Location"

@@ -332,7 +332,8 @@ bool sbbs_t::answer()
 		request_telnet_opt(TELNET_DO, TELNET_TERM_SPEED);
 		request_telnet_opt(TELNET_DO, TELNET_SEND_LOCATION);
 		request_telnet_opt(TELNET_DO, TELNET_NEGOTIATE_WINDOW_SIZE);
-		request_telnet_opt(TELNET_DO, TELNET_NEW_ENVIRON);
+		if (startup->options & BBS_OPT_TELNET_USERNAME)
+			request_telnet_opt(TELNET_DO, TELNET_NEW_ENVIRON);
 		/* Offer to report our view of the options (RFC 859) */
 		request_telnet_opt(TELNET_WILL, TELNET_STATUS);
 		/* The client's view is only logged, when debugging Telnet */

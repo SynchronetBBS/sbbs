@@ -249,6 +249,7 @@ static struct init_field {
 #define BBS_OPT_SSH_PQ_KEX_ONLY     (1 << 20) /* Require a hybrid post-quantum SSH key exchange */
 #define BBS_OPT_NO_SSH_HMAC         (1 << 21) /* Disable SSH HMAC algorithms */
 #define BBS_OPT_SSH_LEGACY_SHA1     (1 << 22) /* Allow legacy SSH transport algorithms */
+#define BBS_OPT_TELNET_USERNAME     (1 << 23) /* Request user name from Telnet clients (NEW-ENVIRON) */
 #define BBS_OPT_HAPROXY_PROTO       (1 << 26) /* Incoming requests are via HAproxy */
 #define BBS_OPT_NO_RECYCLE          (1 << 27) /* Disable recycling of server		*/
 #define BBS_OPT_GET_IDENT           (1 << 28) /* Get Identity (RFC 1413)			*/
@@ -276,6 +277,7 @@ static ini_bitdesc_t bbs_options[] = {
 	{ BBS_OPT_NO_DOS, "NO_DOS"           },
 	{ BBS_OPT_NO_NEWDAY_EVENTS, "NO_NEWDAY_EVENTS" },
 	{ BBS_OPT_NO_TELNET, "NO_TELNET"        },
+	{ BBS_OPT_TELNET_USERNAME, "TELNET_USERNAME"  },
 	{ BBS_OPT_ALLOW_SFTP, "ALLOW_SFTP"       },
 	{ BBS_OPT_SSH_ANYAUTH, "SSH_ANYAUTH"      },
 	{ BBS_OPT_NO_SSH_GROUP14, "NO_SSH_GROUP14" },

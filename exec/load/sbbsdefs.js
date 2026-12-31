@@ -114,6 +114,7 @@ var   BBS_OPT_ALLOW_SSH			=(1<<12);/* Allow logins via BSD SSH		*/
 var   BBS_OPT_NO_DOS			=(1<<13);/* Can't to run 16-bit DOS prog	*/
 var   BBS_OPT_NO_NEWDAY_EVENTS	=(1<<14);/* Don't check for a new day 		*/
 var   BBS_OPT_NO_TELNET			=(1<<15);/* Don't accept incoming telnet	*/
+var   BBS_OPT_TELNET_USERNAME	=(1<<23);/* Request user name via telnet	*/
 var   BBS_OPT_HAPROXY_PROTO   	=(1<<26);/* Incoming requests via HAproxy 	*/
 var   BBS_OPT_NO_RECYCLE		=(1<<27);/* Disable recycling of server		*/
 var   BBS_OPT_GET_IDENT			=(1<<28);/* Get Identity (RFC 1413)			*/

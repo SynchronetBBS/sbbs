@@ -732,9 +732,10 @@
   (`EX_STDIO`) could block the event thread if the program sent a lot of output
 - Fix: on Windows, keys typed while a program with redirected I/O was being
   sent an Enter key could be lost
-- A user name sent by a Telnet client (the `USER` variable of the
-  NEW-ENVIRON option, e.g. PuTTY's "Auto-login username" or `telnet -l name`)
-  is now entered at the login prompt for the caller, who still has to enter
+- New `TELNET_USERNAME` option (SCFG: **Telnet Support → Request Username**,
+  off by default) enters a user name sent by a Telnet client (the `USER`
+  variable of the NEW-ENVIRON option, e.g. PuTTY's "Auto-login username" or
+  `telnet -l name`) at the login prompt for the caller, who still has to enter
   the password; a name with no account here is ignored (issue #1573)
 - Fix: a Telnet sub-negotiation too long to be stored was taken in part as
   the caller's typing (issue #1573)

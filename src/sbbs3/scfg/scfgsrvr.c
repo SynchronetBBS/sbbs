@@ -966,6 +966,8 @@ static void telnet_srvr_cfg(bbs_startup_t* startup)
 		         , startup->options & BBS_OPT_NO_TELNET ? "N/A" : startup->options & BBS_OPT_DEBUG_TELNET ? "Yes" : "No");
 		snprintf(opt[i++], MAX_OPLN, "%-20s%s", "Send Go-Aheads"
 		         , startup->options & BBS_OPT_NO_TELNET ? "N/A" : startup->options & BBS_OPT_NO_TELNET_GA ? "No" : "Yes");
+		snprintf(opt[i++], MAX_OPLN, "%-20s%s", "Request Username"
+		         , startup->options & BBS_OPT_NO_TELNET ? "N/A" : startup->options & BBS_OPT_TELNET_USERNAME ? "Yes" : "No");
 		opt[i][0] = '\0';
 
 		uifc.helpbuf =
@@ -982,6 +984,14 @@ static void telnet_srvr_cfg(bbs_startup_t* startup)
 			"level.\n"
 			"\n"
 			"`Send Go-Aheads`: periodically send the Telnet `Go Ahead` command.\n"
+			"\n"
+			"`Request Username`: ask the Telnet client for a user name, and enter it\n"
+			"at the login prompt for the caller, who still has to enter the password.\n"
+			"A name with no account here is ignored, unless the system is set to\n"
+			"always prompt for a password.  A client command that types the user name\n"
+			"and password (e.g. `Alt-L` in SyncTERM) then types the name at the\n"
+			"password prompt: callers must send only the password (`Alt-K`).\n"
+			"Default: `No`.\n"
 		;
 		switch (uifc.list(WIN_ACT | WIN_ESC | WIN_MID | WIN_SAV, 0, 0, 0, &cur, &bar
 		                  , "Telnet Support", opt)) {
@@ -1010,6 +1020,11 @@ static void telnet_srvr_cfg(bbs_startup_t* startup)
 				if (startup->options & BBS_OPT_NO_TELNET)
 					break;
 				startup->options ^= BBS_OPT_NO_TELNET_GA;
+				break;
+			case 5:
+				if (startup->options & BBS_OPT_NO_TELNET)
+					break;
+				startup->options ^= BBS_OPT_TELNET_USERNAME;
 				break;
 			default:
 				return;

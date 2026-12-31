@@ -1666,7 +1666,8 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 						        , sbbs->telnet_passthru ? "passed-through" : "received"
 						        , speed);
 						sbbs->telnet_speed = atoi(speed);
-					} else if (option == TELNET_NEW_ENVIRON && sbbs->telnet_cmdlen >= 6
+					} else if (option == TELNET_NEW_ENVIRON && (startup->options & BBS_OPT_TELNET_USERNAME)
+					           && sbbs->telnet_cmdlen >= 6
 					           && sbbs->telnet_cmd[3] == TELNET_ENVIRON_IS) {
 						std::string user = telnet_environ_value(sbbs->telnet_cmd + 4
 						                                        , sbbs->telnet_cmd + sbbs->telnet_cmdlen - 2, "USER");
@@ -1795,6 +1796,7 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 						}
 					} else { /* WILL/WONT (remote options) */
 						if (!answered && sbbs->telnet_remote_option[option] != command) {
+							bool supported = false;
 							switch (option) {
 								case TELNET_BINARY_TX:
 								case TELNET_ECHO:
@@ -1805,19 +1807,21 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 								case TELNET_SEND_LOCATION:
 								case TELNET_TERM_LOCATION_NUMBER:
 								case TELNET_STATUS:
+									supported = true;
+									break;
 								case TELNET_NEW_ENVIRON:
-									sbbs->telnet_remote_option[option] = command;
+									supported = (startup->options & BBS_OPT_TELNET_USERNAME) != 0;
+									break;
+							}
+							if (supported) {
+								sbbs->telnet_remote_option[option] = command;
+								sbbs->send_telnet_cmd(telnet_opt_ack(command), option);
+							} else if (command == TELNET_WILL) /* NAK */
+								sbbs->send_telnet_cmd(telnet_opt_nak(command), option);
+							else {
+								if (sbbs->telnet_remote_option[option] == TELNET_WILL)
 									sbbs->send_telnet_cmd(telnet_opt_ack(command), option);
-									break;
-								default: /* unsupported remote options */
-									if (command == TELNET_WILL) /* NAK */
-										sbbs->send_telnet_cmd(telnet_opt_nak(command), option);
-									else {
-										if (sbbs->telnet_remote_option[option] == TELNET_WILL)
-											sbbs->send_telnet_cmd(telnet_opt_ack(command), option);
-										sbbs->telnet_remote_option[option] = command;
-									}
-									break;
+								sbbs->telnet_remote_option[option] = command;
 							}
 						}
 						lock.unlock();
@@ -1846,7 +1850,8 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 							sbbs->queue_telnet_cmd({(char)TELNET_IAC, (char)TELNET_SB, (char)TELNET_TERM_SPEED
 							                        , (char)TELNET_TERM_SEND, (char)TELNET_IAC, (char)TELNET_SE});
 						}
-						else if (command == TELNET_WILL && option == TELNET_NEW_ENVIRON) {
+						else if (command == TELNET_WILL && option == TELNET_NEW_ENVIRON
+						         && (startup->options & BBS_OPT_TELNET_USERNAME)) {
 							if (startup->options & BBS_OPT_DEBUG_TELNET)
 								lprintf(LOG_DEBUG, "Node %d requesting telnet environment variables"
 								        , sbbs->cfg.node_num);
