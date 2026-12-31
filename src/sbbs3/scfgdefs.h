@@ -41,11 +41,11 @@ typedef struct {							/* Message sub board info */
 				tagline[81],				/* Optional QWK net tag line */
 				newsgroup[LEN_DIR+1];		/* Newsgroup name */
 	char		area_tag[FIDO_AREATAG_LEN+1];
-	uchar		ar[LEN_ARSTR+1],
-				read_ar[LEN_ARSTR+1],
-				post_ar[LEN_ARSTR+1],
-				op_ar[LEN_ARSTR+1],
-				mod_ar[LEN_ARSTR+1];
+	uchar		ar[LEN_ARS_COMPILED],
+				read_ar[LEN_ARS_COMPILED],
+				post_ar[LEN_ARS_COMPILED],
+				op_ar[LEN_ARS_COMPILED],
+				mod_ar[LEN_ARS_COMPILED];
 	uint16_t	grp,						/* Which group this sub belongs to */
 				ptridx, 					/* Index into pointer file */
 				qwkconf,					/* QWK conference number */
@@ -66,7 +66,7 @@ typedef struct {							/* Message group info */
 				sname[LEN_GSNAME+1],		/* Short name */
 				arstr[LEN_ARSTR+1],			/* Access requirements */
 				code_prefix[LEN_CODE+1];	/* Prefix for internal code */
-	uchar		ar[LEN_ARSTR+1];
+	uchar		ar[LEN_ARS_COMPILED];
 	enum area_sort sort;
 
 } grp_t;
@@ -89,11 +89,11 @@ typedef struct {							/* Transfer Directory Info */
 				exts[41],   		        /* Extensions allowed */
 				upload_sem[LEN_DIR+1],		/* Upload semaphore file */
 				data_dir[LEN_DIR+1];		/* Directory where data is stored */
-	uchar		ar[LEN_ARSTR+1],
-				ul_ar[LEN_ARSTR+1],
-				dl_ar[LEN_ARSTR+1],
-				ex_ar[LEN_ARSTR+1],
-				op_ar[LEN_ARSTR+1];
+	uchar		ar[LEN_ARS_COMPILED],
+				ul_ar[LEN_ARS_COMPILED],
+				dl_ar[LEN_ARS_COMPILED],
+				ex_ar[LEN_ARS_COMPILED],
+				op_ar[LEN_ARS_COMPILED];
 	uint		seqdev, 					/* Sequential access device number */
 				sort;						/* Sort type */
 	uint		maxfiles;					/* Max number of files allowed */
@@ -118,11 +118,11 @@ typedef struct {							/* Transfer Library Information */
 				op_arstr[LEN_ARSTR+1], 		/* Operator Requirements */
 				code_prefix[LEN_CODE+1],	/* Prefix for internal code */
 				parent_path[LEN_DIR+1];		/* Parent for dir paths */
-	uchar		ar[LEN_ARSTR+1],
-				ul_ar[LEN_ARSTR+1],
-				dl_ar[LEN_ARSTR+1],
-				ex_ar[LEN_ARSTR+1],
-				op_ar[LEN_ARSTR+1];
+	uchar		ar[LEN_ARS_COMPILED],
+				ul_ar[LEN_ARS_COMPILED],
+				dl_ar[LEN_ARS_COMPILED],
+				ex_ar[LEN_ARS_COMPILED],
+				op_ar[LEN_ARS_COMPILED];
 	int			offline_dir;				/* Offline file directory */
 	uint32_t	misc;						/* Miscellaneous bits */
 	enum area_sort sort;
@@ -135,7 +135,7 @@ typedef struct {							/* Gfile Section Information */
 	char		code[LEN_CODE+1];			/* Sixteen character code */
 	char		name[41],					/* Name of section */
 				arstr[LEN_ARSTR+1];			/* Access requirements */
-	uchar		ar[LEN_ARSTR+1];
+	uchar		ar[LEN_ARS_COMPILED];
 
 } txtsec_t;
 
@@ -143,7 +143,7 @@ typedef struct {							/* External Section Information */
 	char		code[LEN_CODE+1];			/* Sixteen character code */
 	char		name[41],					/* Name of section */
 				arstr[LEN_ARSTR+1];			/* Access requirements */
-	uchar		ar[LEN_ARSTR+1];
+	uchar		ar[LEN_ARS_COMPILED];
 
 } xtrnsec_t;
 
@@ -166,8 +166,8 @@ typedef struct {							/* External Program Information */
 				cmd[LEN_CMD+1], 			/* Command line */
 				clean[LEN_CMD+1],			/* Clean-up command line */
 				path[LEN_DIR+1];			/* Start-up path */
-	uchar		ar[LEN_ARSTR+1],
-				run_ar[LEN_ARSTR+1];
+	uchar		ar[LEN_ARS_COMPILED],
+				run_ar[LEN_ARS_COMPILED];
 	uchar		type,						/* What type of external program */
 				event,                      /* Execute upon what event */
 				textra, 					/* Extra time while in this program */
@@ -182,7 +182,7 @@ typedef struct {							/* External Program Information */
 typedef struct {							/* External Page program info */
 	char		cmd[LEN_CMD+1], 			/* Command line */
 				arstr[LEN_ARSTR+1];			/* ARS for this chat page */
-	uchar		ar[LEN_ARSTR+1];
+	uchar		ar[LEN_ARS_COMPILED];
 	uint32_t	misc;						/* Intercept I/O */
 
 } page_t;
@@ -204,7 +204,7 @@ typedef struct {							/* Gurus */
 	char		code[LEN_CODE+1];
 	char		name[26],
 				arstr[LEN_ARSTR+1];
-	uchar		ar[LEN_ARSTR+1];
+	uchar		ar[LEN_ARS_COMPILED];
 	char		module[LEN_CODE+1];			/* JS module (no .js); empty = legacy pattern engine */
 
 } guru_t;
@@ -213,7 +213,7 @@ typedef struct {							/* Chat Channel Information */
 	char		code[LEN_CODE+1];
 	char		name[26];					/* Channel description */
 	char		arstr[LEN_ARSTR+1];			/* Access requirements */
-	uchar		ar[LEN_ARSTR+1];
+	uchar		ar[LEN_ARS_COMPILED];
 	uint16_t	actset, 					/* Set of actions used in this chan */
 				guru;						/* Guru file number */
 	uint32_t	cost,						/* Cost to join */
@@ -231,7 +231,7 @@ typedef struct {							/* Transfer Protocol information */
 				batdlcmd[LEN_CMD+1],		/* Batch download command line */
 				blindcmd[LEN_CMD+1],		/* Blind upload command line */
 				bicmd[LEN_CMD+1];			/* Bidirectional command line */
-	uchar		ar[LEN_ARSTR+1];
+	uchar		ar[LEN_ARS_COMPILED];
 	uint32_t	misc;						/* Miscellaneous bits */
 
 } prot_t;
@@ -240,7 +240,7 @@ typedef struct {	                        /* Extractable file types */
 	char		ext[MAX_FILEEXT_LEN+1]; 	/* Extension */
 	char		arstr[LEN_ARSTR+1],			/* Access Requirements */
 				cmd[LEN_CMD+1]; 			/* Command line */
-	uchar		ar[LEN_ARSTR+1];
+	uchar		ar[LEN_ARS_COMPILED];
 	uint32_t	ex_mode;					// external() mode flags
 
 } fextr_t;
@@ -249,7 +249,7 @@ typedef struct {							/* Compressable file types */
 	char		ext[MAX_FILEEXT_LEN+1]; 	/* Extension */
 	char		arstr[LEN_ARSTR+1],			/* Access Requirements */
 				cmd[LEN_CMD+1]; 			/* Command line */
-	uchar		ar[LEN_ARSTR+1];
+	uchar		ar[LEN_ARS_COMPILED];
 	uint32_t	ex_mode;					// external() mode flags
 
 } fcomp_t;
@@ -258,7 +258,7 @@ typedef struct {							/* Viewable file types */
 	char		ext[MAX_FILEEXT_LIST_LEN+1];	/* Extension(s), comma-separated */
 	char		arstr[LEN_ARSTR+1],			/* Access Requirements */
 				cmd[LEN_CMD+1]; 			/* Command line */
-	uchar		ar[LEN_ARSTR+1];
+	uchar		ar[LEN_ARS_COMPILED];
 	uint32_t	ex_mode;					// external() mode flags
 
 } fview_t;
@@ -268,7 +268,7 @@ typedef struct {							/* Testable file types */
 	char		arstr[LEN_ARSTR+1],			/* Access requirement */
 				cmd[LEN_CMD+1], 			/* Command line */
 				workstr[41];				/* String to display while working */
-	uchar		ar[LEN_ARSTR+1];
+	uchar		ar[LEN_ARS_COMPILED];
 	uint32_t	ex_mode;					// external() mode flags
 
 } ftest_t;
@@ -278,7 +278,7 @@ typedef struct {							/* Download events */
 	char		arstr[LEN_ARSTR+1],			/* Access requirement */
 				cmd[LEN_CMD+1], 			/* Command line */
 				workstr[41];				/* String to display while working */
-	uchar		ar[LEN_ARSTR+1];
+	uchar		ar[LEN_ARS_COMPILED];
 	uint32_t	ex_mode;					// external() mode flags
 
 } dlevent_t;
@@ -296,7 +296,7 @@ typedef struct {							/* External Editors */
 				arstr[LEN_ARSTR+1],			/* Access Requirement */
 				lcmd[LEN_CMD+1],			/* Local command line */
 				rcmd[LEN_CMD+1];			/* Remote command line */
-	uchar		ar[LEN_ARSTR+1];
+	uchar		ar[LEN_ARS_COMPILED];
 	uint32_t	misc;						/* Misc. bits */
 	uchar		type;						/* Drop file type */
 	uint16_t	quotewrap_cols;				/* When word-wrapping quoted text, use this width (if non-zero */
@@ -364,7 +364,7 @@ typedef struct {							/* PCRelay/PostLink Hub */
 typedef struct {							/* Additional Internet domain */
 	char		name[INET_DOMAIN_NAME_LEN+1],	/* Domain name or pattern */
 				send_arstr[LEN_ARSTR+1];	/* Requirements to send from it */
-	uchar		send_ar[LEN_ARSTR+1];
+	uchar		send_ar[LEN_ARS_COMPILED];
 	bool		send_from;					/* Users may send from this domain */
 
 } inet_domain_t;
@@ -373,7 +373,7 @@ typedef struct {							/* Command Shells */
 	char		code[LEN_CODE+1];
 	char		name[41],					/* Name (description) */
 				arstr[LEN_ARSTR+1];			/* Access Requirement */
-	uchar		ar[LEN_ARSTR+1];
+	uchar		ar[LEN_ARS_COMPILED];
 	uint32_t	misc;
 
 } shell_t;
@@ -535,7 +535,7 @@ typedef struct
 	uint16_t		sys_lastnode;		/* Last displayable node number */
 	uint16_t		sys_autonode;		/* First node number for autonode */
 	char			sys_chat_arstr[LEN_ARSTR+1];	/* chat override */
-	uchar			sys_chat_ar[LEN_ARSTR+1];
+	uchar			sys_chat_ar[LEN_ARS_COMPILED];
 
 	int32_t			msg_misc;			/* Global Message-Related Settings (upper 16-bits default to on) */
 	int32_t 		file_misc;			/* File Misc Settings */
@@ -555,7 +555,7 @@ typedef struct
 	uint16_t		node_num;			/* Local node number of this node */
 	char			node_phone[13]; 	/* Phone number of this node */
 	char			node_arstr[LEN_ARSTR+1]; /* Node minimum requirements */
-	uchar			node_ar[LEN_ARSTR+1];
+	uchar			node_ar[LEN_ARS_COMPILED];
 
 	char			new_install;		/* This is a brand new installation */
 	char			new_pass[41];		/* New User Password */

@@ -591,6 +591,7 @@ typedef enum {                       // Values for xtrn_t.event
 #define LEN_IPADDR      45
 #define LEN_CID         45  // Caller ID (phone number)
 #define LEN_ARSTR       40  // Max length of Access Requirement string
+#define LEN_ARS_COMPILED (LEN_ARSTR * 3 + 1)  // Max size when compiled by arstr(): 3 bytes per character (e.g. "$U1|2|3") and a NUL
 #define LEN_CHATACTCMD   9  // Chat action command
 #define LEN_CHATACTOUT  65  // Chat action output string
 #define LEN_RAINBOW     40  // Rainbow attribute array length

@@ -3269,7 +3269,7 @@ static bool submission_address(const char* addr, bool rule = false)
 
 struct submission_sender {
 	const char* address;
-	uchar       ar[LEN_ARSTR * 4 + 4];
+	uchar       ar[LEN_ARS_COMPILED];
 };
 static std::vector<submission_sender> submission_senders;
 
