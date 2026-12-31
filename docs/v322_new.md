@@ -2466,6 +2466,9 @@
   instead of returning a partial list (issue #1262)
 - New `console.play_notes()` plays a tune as ANSI music on CTerm-based
   terminals (e.g. SyncTERM), as the `@PLAY:` @-code does
+- `playtone.js` can play a `.ton` file, or notes on its command line, on the
+  user's terminal as ANSI music, with its new `-r` option (the default is
+  still the BBS computer's speaker)
 - New `console.play_sound()`, `play_music()`, `cache_sound()`,
   `music_volume()`, `stop_music()` and `stop_sound()` methods: the
   terminal audio @-codes' features, for scripts
