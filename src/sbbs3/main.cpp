@@ -6042,14 +6042,24 @@ void bbs_thread(void* arg)
 			if (rlogin)
 				sbbs->outcom(0); /* acknowledge RLogin per RFC 1282 */
 
-			sbbs->bprintf("\r\n%s\r\n", VERSION_NOTICE);
-			sbbs->bprintf("%s connection from: %s\r\n", client.protocol, host_ip);
+			// SSH has no terminal yet. Save the same messages in the order the
+			// listener would send them, including only work done for this caller.
+			std::string ssh_banner;
+			auto banner = [&](const char* msg) {
+				if (!ssh)
+					sbbs->bputs(msg);
+				else if (startup->options & BBS_OPT_SSH_FULL_LOGIN)
+					ssh_banner += msg;
+			};
+			banner("\r\n" VERSION_NOTICE "\r\n");
+			SAFEPRINTF2(str, "%s connection from: %s\r\n", client.protocol, host_ip);
+			banner(str);
 
 			SAFECOPY(host_name, STR_NO_HOSTNAME);
 			if (!(startup->options & BBS_OPT_NO_HOST_LOOKUP)) {
-				sbbs->bprintf("Resolving hostname...");
+				banner("Resolving hostname...");
 				getnameinfo(&client_addr.addr, client_addr_len, host_name, sizeof(host_name), NULL, 0, NI_NAMEREQD);
-				sbbs->cp437_out(crlf);
+				banner(crlf);
 				lprintf(LOG_INFO, "%04d %s [%s] Hostname: %s", client_socket, client.protocol, host_ip, host_name);
 			}
 
@@ -6068,7 +6078,7 @@ void bbs_thread(void* arg)
 
 			identity = NULL;
 			if (startup->options & BBS_OPT_GET_IDENT) {
-				sbbs->bprintf("Resolving identity...");
+				banner("Resolving identity...");
 				/* ToDo: Make ident timeout configurable */
 				if (identify(&client_addr, inet_addrport(&client_addr), str, sizeof(str) - 1, /* timeout: */ 1)) {
 					lprintf(LOG_DEBUG, "%04d %s [%s] Ident Response: %s", client_socket, client.protocol, host_ip, str);
@@ -6080,7 +6090,7 @@ void bbs_thread(void* arg)
 							lprintf(LOG_INFO, "%04d %s [%s] Identity: %s", client_socket, client.protocol, host_ip, identity);
 					}
 				}
-				sbbs->cp437_out(crlf);
+				banner(crlf);
 			}
 			/* Initialize client display */
 			client.size = sizeof(client);
@@ -6151,7 +6161,7 @@ void bbs_thread(void* arg)
 			// Load the configuration files for this node, only if/when needed/updated
 			scfg_t* cfg = &node_scfg[node_num - 1];
 			if (cfg->size != sizeof(*cfg) || (node.misc & NODE_RRUN)) {
-				sbbs->bprintf("Loading configuration...");
+				banner("Loading configuration...");
 				cfg->size = sizeof(*cfg);
 				cfg->node_num = node_num;
 				SAFECOPY(cfg->ctrl_dir, startup->ctrl_dir);
@@ -6181,7 +6191,7 @@ void bbs_thread(void* arg)
 						sbbs->putnodedat(cfg->node_num, &node);
 					}
 				}
-				sbbs->bputs(crlf);
+				banner(crlf);
 			}
 			// Copy event last-run info from global config, matching by code since the event lists may differ
 			for (int e = 0; e < cfg->total_events; e++) {
@@ -6199,6 +6209,7 @@ void bbs_thread(void* arg)
 
 			new_node->client = client;
 			new_node->ssh_mode = ssh;
+			new_node->ssh_banner = std::move(ssh_banner);
 
 			/* copy the IDENT response, if any */
 			if (identity != NULL)

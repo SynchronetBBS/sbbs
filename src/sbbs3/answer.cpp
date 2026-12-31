@@ -390,6 +390,14 @@ bool sbbs_t::answer()
 		}
 	}
 
+	const bool full_login = !term_output_disabled && useron.number
+	    && !(sys_status & (SS_QWKLOGON | SS_FASTLOGON)) && !(useron.rest & UREST_QWK_NODE)
+	    && ((transport == term_transport::ssh && (startup->options & BBS_OPT_SSH_FULL_LOGIN))
+	        || (rlogin_auto_login && (startup->options & BBS_OPT_RLOGIN_FULL_LOGIN)
+	            && strncmp(terminal, "xtrn=", 5) != 0));
+	if (full_login && transport == term_transport::ssh)
+		bputs(ssh_banner.c_str());
+
 	/* Detect terminal type */
 	if (!term_output_disabled) {
 		// Grab telnet terminal if negotiated already
@@ -755,9 +763,6 @@ bool sbbs_t::answer()
 	update_nodeterm();
 
 	if (!term_output_disabled) {
-		const bool full_login = (transport == term_transport::ssh && (startup->options & BBS_OPT_SSH_FULL_LOGIN))
-		    || (rlogin_auto_login && (startup->options & BBS_OPT_RLOGIN_FULL_LOGIN)
-		        && strncmp(terminal, "xtrn=", 5) != 0);
 		pending_login_t authenticated{};
 		// (an unknown name from a Telnet client is left to the login prompt)
 		if (!useron.number
@@ -770,8 +775,7 @@ bool sbbs_t::answer()
 			bprintf("%s: %s\r\n", text[UNKNOWN_USER], rlogin_name);
 			if (!newuser())
 				llprintf(LOG_NOTICE, "N-", "%s !New user registration canceled", client.protocol);
-		} else if (full_login && useron.number && !(sys_status & (SS_QWKLOGON | SS_FASTLOGON))
-		           && !(useron.rest & UREST_QWK_NODE)) {
+		} else if (full_login) {
 			// Start the login module as for a manual login, with only the alias
 			// supplied. Keep the authenticated account number out of script control.
 			authenticated.number = useron.number;

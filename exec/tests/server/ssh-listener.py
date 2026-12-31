@@ -264,6 +264,8 @@ def full_login(root, sbbs, port, command, baja=None):
         password = b'PW: ********' if matrix else b'Password: ********'
         for line in (b'Test answer screen', b'Login: SSH Test', password):
             assert text.count(line) == int(enabled), text[-300:]
+        assert text.count(b'Copyright ') == 1, text
+        return text
 
     for option in ('SSH_FULL_LOGIN', 'RLOGIN_FULL_LOGIN'):
         with socket.socket() as sock:
@@ -271,23 +273,38 @@ def full_login(root, sbbs, port, command, baja=None):
             rport = sock.getsockname()[1]
         with listener(root, sbbs, port, ssh_options='ALLOW_RLOGIN | ' + option,
                       bbs_settings=f'RLoginPort={rport}\n') as (process, log):
-            offset = log.stat().st_size
-            with subprocess.Popen(command + ['-T', '127.0.0.1'], stdin=subprocess.PIPE,
-                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE) as shell:
-                try:
-                    check_output(shell.stdout, lambda data: os.write(shell.stdin.fileno(), data),
-                                 option == 'SSH_FULL_LOGIN')
-                    assert shell.wait(timeout=5) == 0, shell.stderr.read()
-                finally:
-                    if shell.poll() is None:
-                        shell.kill()
-            wait_node_idle(process, log, offset)
+            def check_ssh(enabled, first):
+                offset = log.stat().st_size
+                with subprocess.Popen(command + ['-T', '127.0.0.1'], stdin=subprocess.PIPE,
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE) as shell:
+                    try:
+                        text = check_output(shell.stdout, lambda data: os.write(shell.stdin.fileno(), data), enabled)
+                        assert shell.wait(timeout=5) == 0, shell.stderr.read()
+                    finally:
+                        if shell.poll() is None:
+                            shell.kill()
+                wait_node_idle(process, log, offset)
+                # The listener banner precedes terminal detection and the centered notice.
+                banner, probe, rest = text.partition(b'\x1b[0c')
+                assert probe and b'Copyright ' in rest, text
+                for line in (b'Synchronet BBS for ', b'SSH connection from: 127.0.0.1'):
+                    assert banner.count(line) == int(enabled), banner
+                assert banner.count(b'Loading configuration...') == int(enabled and first), banner
+                assert b'Resolving hostname...' not in banner and b'Resolving identity...' not in banner
+
+            check_ssh(option == 'SSH_FULL_LOGIN', first=True)
+            if option == 'SSH_FULL_LOGIN':
+                check_ssh(True, first=False)  # Same node, configuration already loaded.
+                offset = log.stat().st_size
+                sftp_version(command + ['-s', '127.0.0.1', 'sftp'])
+                wait_node_idle(process, log, offset)
 
             def check_rlogin(term, enabled, matrix=False):
                 offset = log.stat().st_size
                 with socket.create_connection(('127.0.0.1', rport), timeout=10) as client:
                     client.sendall(b'\0TESTPASS\0ssh test\0' + term + b'\0')
-                    check_output(client, client.sendall, enabled, matrix)
+                    text = check_output(client, client.sendall, enabled, matrix)
+                    assert text.count(b'RLogin connection from: 127.0.0.1') == 1, text
                 wait_node_idle(process, log, offset)
 
             check_rlogin(b'ansi', option == 'RLOGIN_FULL_LOGIN')

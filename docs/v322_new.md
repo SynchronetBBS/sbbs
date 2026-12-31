@@ -734,8 +734,10 @@
   sent an Enter key could be lost
 - New optional `SSH_FULL_LOGIN` and `RLOGIN_FULL_LOGIN` flags in the
   `[BBS]` Options in `sbbs.ini` show the answer screen and run the login
-  module for authenticated terminal callers. The stock login module and
-  the recompiled Baja `matrix.src` display the alias and a masked password.
+  module for authenticated terminal callers. SSH also displays the initial
+  connection banner and status messages once the terminal channel opens.
+  The stock login module and the recompiled Baja `matrix.src` display the
+  alias and a masked password.
   Custom modules can use `bbs.auto_login_name` (Baja `_AUTO_LOGIN_NAME`)
   for the alias on the first `bbs.login()` (Baja `LOGIN`) call and omit
   the password. The alias is empty when no automatic login is pending.

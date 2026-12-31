@@ -143,6 +143,7 @@ public:
 	char	client_ipaddr[INET6_ADDRSTRLEN]{};
 	char	local_addr[INET6_ADDRSTRLEN]{};
 	struct ssh_node *ssh = nullptr;
+	std::string ssh_banner;	// Listener messages deferred until the SSH shell is ready
 	std::atomic<bool> ssh_io_ready{false};
 	bool init_ssh();
 	bool answer_ssh();
