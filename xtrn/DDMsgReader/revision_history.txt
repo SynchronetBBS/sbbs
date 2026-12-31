@@ -5,6 +5,28 @@ Revision History (change log)
 =============================
 Version  Date         Description
 -------  ----         -----------
+1.98g    2026-12-31   Fix: UTF-8 messages containing QWK line terminators
+                      (from systems that export them that way) were shown as
+                      one long block of text. Their line breaks are now
+                      displayed.
+                      Extra attribute codes: For Synchronet 3.21 and newer,
+                      only the per-sub-board toggles are used for messages.
+                      The system-wide toggles were still being used for
+                      personal email. Also, pipe codes no longer cause lines
+                      to be wrapped too early.
+                      Fixes for message pointer issues reported by Khronos: A
+                      newly-added sub-board (never read by the user) was
+                      skipped in a newscan and showed 0 new messages in
+                      indexed mode.
+                      When entering or changing to a message area, the reader
+                      now consistently starts at the last-read message. If it
+                      no longer exists, the reader starts at the next message
+                      after it, or the last message. It could start at the
+                      wrong message, and could change the message pointers
+                      before anything was read.
+                      The number of messages read during the session is now
+                      counted for new messages in sub-boards.
+                      (Fixes authored by Claude)
 1.98f    2026-12-30   Fix: In the operator menu for moderated sub-boards, the
                       hotkey to validate the message is now V. It was A, which
                       is also the hotkey to quick-validate the user, so

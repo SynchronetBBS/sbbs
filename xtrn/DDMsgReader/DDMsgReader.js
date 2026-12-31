@@ -137,8 +137,8 @@ require("rip_scrollbar.js", "RIPScrollbar");
 
 
 // Reader version information
-var READER_VERSION = "1.98f";
-var READER_DATE = "2026-12-30";
+var READER_VERSION = "1.98g";
+var READER_DATE = "2026-12-31";
 
 // RIP scrollbar instance for the enhanced reader, or null when CP437 is in use.
 var gEnhReaderRIPScrollbar = null;
@@ -660,6 +660,7 @@ function DigDistMsgReader(pSubBoardCode, pScriptArgs)
 	this.PopulateHdrsForCurrentSubBoard = DigDistMsgReader_PopulateHdrsForCurrentSubBoard;
 	this.FilterMsgHdrsIntoHdrsForCurrentSubBoard = DigDistMsgReader_FilterMsgHdrsIntoHdrsForCurrentSubBoard;
 	this.GetMsgIdx = DigDistMsgReader_GetMsgIdx;
+	this.GetMsgIdxForPtr = DigDistMsgReader_GetMsgIdxForPtr;
 	this.RefreshSearchResultMsgHdr = DigDistMsgReader_RefreshSearchResultMsgHdr;   // Refreshes a message header in the search results
 	this.SearchMessages = DigDistMsgReader_SearchMessages; // Prompts the user for search text, then lists/reads messages, performing the search
 	this.SearchMsgScan = DigDistMsgReader_SearchMsgScan;
@@ -768,7 +769,6 @@ function DigDistMsgReader(pSubBoardCode, pScriptArgs)
 	this.GetMsgHexInfo = DigDistMsgReader_GetMsgHexInfo;
 	this.SaveMsgHexDumpToFile = DigDistMsgReader_SaveMsgHexDumpToFile;
 	this.GetLastReadMsgIdxAndNum = DigDistMsgReader_GetLastReadMsgIdxAndNum;
-	this.GetScanPtrMsgIdx = DigDistMsgReader_GetScanPtrMsgIdx;
 	this.RemoveFromSearchResults = DigDistMsgReader_RemoveFromSearchResults;
 	this.FindThreadNextOffset = DigDistMsgReader_FindThreadNextOffset;
 	this.FindThreadPrevOffset = DigDistMsgReader_FindThreadPrevOffset;
@@ -1620,11 +1620,21 @@ function DigDistMsgReader_PopulateHdrsForCurrentSubBoard(pStartIdx, pEndIdx)
 			tmpHdrs = {};
 			for (var i = startMsgIdx+1; i < endMsgIdx; ++i)
 			{
+				// If the scan pointer's message wasn't found, skip the older messages
+				// without reading their full headers
+				if (startMsgIdx == -1 && startMsgNum > 0)
+				{
+					var msgIdxRec = msgbase.get_msg_index(true, i, true);
+					if (msgIdxRec != null && msgIdxRec.number <= startMsgNum)
+						continue;
+				}
 				//var msgHdr = msgbase.get_msg_header(true, i, false, false); // Don't expand fields, don't include votes
 				// TODO: I think we should be able to call get_msg_header() and get valid vote information,
 				// but that doesn't seem to be the case:
 				var msgHdr = msgbase.get_msg_header(true, i, false, true); // Don't expand fields, include votes
-				if (msgHdr != null)
+				// The scan pointer's message might not exist anymore, in which case this is
+				// looping from the first message, so check the number too.
+				if (msgHdr != null && msgHdr.number > startMsgNum)
 					tmpHdrs[msgHdr.number] = msgHdr;
 			}
 		}
@@ -1674,7 +1684,7 @@ function DigDistMsgReader_FilterMsgHdrsIntoHdrsForCurrentSubBoard(pMsgHdrs, pCle
 	if (pMsgHdrs == null)
 		return;
 
-	var idx = (this.hdrsForCurrentSubBoard.length > 0 ? this.hdrsForCurrentSubBoard.length - 1 : 0);
+	var idx = this.hdrsForCurrentSubBoard.length;
 	for (var prop in pMsgHdrs)
 	{
 		// Only add the message header if the message is readable to the user
@@ -1706,7 +1716,9 @@ function DigDistMsgReader_FilterMsgHdrsIntoHdrsForCurrentSubBoard(pMsgHdrs, pCle
 // a message header.  Returns -1 on failure.  The returned index is for the object's
 // message header array(s), if populated, in the priority of search headers, then
 // hdrsForCurrentSubBoard.  If neither of those are populated, the offset of the header
-// in the messagebase will be returned.
+// in the messagebase will be returned.  If the message isn't in the array (i.e., it
+// has been deleted, or it's a vote), this returns -1.  To find where to start reading
+// from one of the user's message pointers, use GetMsgIdxForPtr() instead.
 //
 // Parameters:
 //  pHdrOrMsgNum: Can either be a message header object or a message number.
@@ -1725,7 +1737,7 @@ function DigDistMsgReader_GetMsgIdx(pHdrOrMsgNum)
 	if (typeof(msgNum) != "number")
 		return -1;
 
-	var msgIdx = 0;
+	var msgIdx = -1;
 	if (this.msgSearchHdrs.hasOwnProperty(this.subBoardCode) &&
 	    (this.msgSearchHdrs[this.subBoardCode].indexed.length > 0))
 	{
@@ -1742,16 +1754,67 @@ function DigDistMsgReader_GetMsgIdx(pHdrOrMsgNum)
 	{
 		if (this.msgNumToIdxMap.hasOwnProperty(msgNum))
 			msgIdx = this.msgNumToIdxMap[msgNum];
-		else
-		{
-			msgIdx = absMsgNumToIdx(this.subBoardCode, msgNum);
-			if (msgIdx != -1)
-				this.msgNumToIdxMap[msgNum] = msgIdx;
-		}
+		// Note: If it's not in the map, don't use the message's offset in the messagebase,
+		// since that isn't an index into this.hdrsForCurrentSubBoard.
 	}
 	else
 		msgIdx = absMsgNumToIdx(this.subBoardCode, msgNum);
 	return msgIdx;
+}
+
+// For the DigDistMsgReader class: Gets the index of the message to go to for one of
+// the user's message pointers (last_read or scan_ptr).  The message that a pointer
+// refers to might not be in the list: It could have been deleted or purged, or be a
+// vote, or the pointer could be 0 if the user has never read the sub-board.  As in
+// Synchronet's own message reader (readmsgs.cpp), this finds the first message at (or
+// after) the pointer, or the last message if there is none.  This doesn't change the
+// user's pointers.
+//
+// Parameters:
+//  pPtrMsgNum: The message number from the pointer
+//  pAfterPtr: Optional boolean - Whether to only find a message after the pointer, i.e.,
+//             the first new message, if pPtrMsgNum is a scan pointer.  Defaults to false.
+//
+// Return value: The index of the message in the search results or this.hdrsForCurrentSubBoard,
+//               whichever is populated (or in the messagebase if neither are), or -1 if there
+//               are no messages.
+function DigDistMsgReader_GetMsgIdxForPtr(pPtrMsgNum, pAfterPtr)
+{
+	var ptrMsgNum = (typeof(pPtrMsgNum) === "number" ? pPtrMsgNum : 0);
+	var minMsgNum = (pAfterPtr ? ptrMsgNum + 1 : ptrMsgNum);
+
+	var msgHdrs = null;
+	if (this.msgSearchHdrs.hasOwnProperty(this.subBoardCode) && this.msgSearchHdrs[this.subBoardCode].indexed.length > 0)
+		msgHdrs = this.msgSearchHdrs[this.subBoardCode].indexed;
+	else if (this.hdrsForCurrentSubBoard.length > 0)
+		msgHdrs = this.hdrsForCurrentSubBoard;
+	else
+	{
+		var msgbase = new MsgBase(this.subBoardCode);
+		if (msgbase.open())
+		{
+			msgHdrs = msgbase.get_index();
+			msgbase.close();
+		}
+		if (msgHdrs == null)
+			return -1;
+	}
+
+	// The list might be sorted by date, so look for the lowest message number at/after the
+	// pointer rather than the first one in the list.
+	var foundIdx = -1;
+	var lastMsgIdx = -1;
+	for (var i = 0; i < msgHdrs.length; ++i)
+	{
+		if (msgHdrs[i] == null || !isReadableMsgHdr(msgHdrs[i], this.subBoardCode))
+			continue;
+		var msgNum = msgHdrs[i].number;
+		if (msgNum >= minMsgNum && (foundIdx == -1 || msgNum < msgHdrs[foundIdx].number))
+			foundIdx = i;
+		if (lastMsgIdx == -1 || msgNum > msgHdrs[lastMsgIdx].number)
+			lastMsgIdx = i;
+	}
+	return (foundIdx > -1 ? foundIdx : lastMsgIdx);
 }
 
 // For the DigDistMsgReader class: Refreshes a message header in the message header
@@ -2223,11 +2286,11 @@ function DigDistMsgReader_ReadOrListSubBoard(pSubBoardCode, pStartingMsgOffset,
 	}
 	else if (this.hdrsForCurrentSubBoard.length > 0)
 	{
-		selectedMessageOffset = this.GetMsgIdx(GetScanPtrOrLastMsgNum(this.subBoardCode));
+		// Start at the user's last-read message, the same as when changing to another
+		// message area from the reader or message list
+		selectedMessageOffset = this.GetLastReadMsgIdxAndNum().lastReadMsgIdx;
 		if (selectedMessageOffset < 0)
 			selectedMessageOffset = 0;
-		else if (selectedMessageOffset >= this.hdrsForCurrentSubBoard.length)
-			selectedMessageOffset = this.hdrsForCurrentSubBoard.length - 1;
 	}
 	else
 		selectedMessageOffset = -1;
@@ -2605,7 +2668,6 @@ function DigDistMsgReader_MessageAreaScan(pScanCfgOpt, pScanMode, pScanScopeChar
 
 			var grpIndex = msg_area.sub[this.subBoardCode].grp_index;
 			var subIndex = msg_area.sub[this.subBoardCode].index;
-			var scanPtrMsgIdx = this.GetScanPtrMsgIdx();
 			// Sub-board description: msg_area.grp_list[grpIndex].sub_list[subIndex].description
 			// Open the sub-board and check for unread messages.  If there are any, then let
 			// the user read the messages in the sub-board.
@@ -2659,9 +2721,8 @@ function DigDistMsgReader_MessageAreaScan(pScanCfgOpt, pScanMode, pScanScopeChar
 				switch (pScanMode)
 				{
 					case SCAN_NEW:
-						if (scanPtrMsgIdx < 0)
-							continue;
-
+						// Note: The scan pointer is 0 for a sub-board that's new to the user (i.e., the
+						// sysop just added it), in which case all of its messages are new.
 						var totalNumMsgs = msgbase.total_msgs;
 
 						/*
@@ -2749,8 +2810,8 @@ function DigDistMsgReader_MessageAreaScan(pScanCfgOpt, pScanMode, pScanScopeChar
 							var lastReadableMsgHdr = getLastReadableMsgHdrInMsgbase(msgbase, this.subBoardCode);
 							if (lastReadableMsgHdr != null)
 								scanPtrBeforeLastReadableMsg = (scanStartMsgNum < lastReadableMsgHdr.number);
-							else
-								scanPtrBeforeLastReadableMsg = (scanStartMsgNum < msgbase.last_msg);
+							// Note: If there's no last readable message, then there's nothing to read (i.e.,
+							// the sub-board only has votes or deleted messages)
 						}
 						//if ((totalNumMsgs > 0) && ((scanPtrMsgIdx == -1) || (scanPtrMsgIdx < totalNumMsgs-1)))
 						if (totalNumMsgs > 0 && scanPtrBeforeLastReadableMsg)
@@ -2773,22 +2834,11 @@ function DigDistMsgReader_MessageAreaScan(pScanCfgOpt, pScanMode, pScanScopeChar
 							var startMsgIdx = 0;
 							if (!this.userSettings.newscanOnlyShowNewMsgs)
 							{
-								// Old:
-								//startMsgIdx = scanPtrMsgIdx;
-
-								// New (March 2026) to try to fix newscan pointer issues
-								// Start at the scan pointer (use GetMsgIdx now that headers are populated)
-								startMsgIdx = this.GetMsgIdx(GetScanPtrOrLastMsgNum(this.subBoardCode));
+								// Start at the first message after the scan pointer (now that the
+								// message headers are populated)
+								startMsgIdx = this.GetMsgIdxForPtr(GetScanPtrOrLastMsgNum(this.subBoardCode), true);
 								if (startMsgIdx < 0)
 									startMsgIdx = 0;
-								else if (startMsgIdx >= this.NumMessages())
-									startMsgIdx = this.NumMessages() - 1;
-								// End New (March 2026) to try to fix newscan pointer issues
-
-								// If the message has already been read, then start at the next message
-								var tmpMsgHdr = this.GetMsgHdrByIdx(startMsgIdx);
-								if ((tmpMsgHdr != null) && (msg_area.sub[this.subBoardCode].last_read == tmpMsgHdr.number) && (startMsgIdx < this.NumMessages() - 1))
-									++startMsgIdx;
 							}
 							// Allow the user to read messages in this sub-board.  Don't allow
 							// the user to change to a different message area, don't pause
@@ -5543,6 +5593,11 @@ function DigDistMsgReader_ReadMessageEnhanced(pOffset, pAllowChgArea)
 			this.RefreshHdrInSavedArrays(pOffset, MSG_READ, true);
 	}
 
+	// If the current message is new to the user, update the number of posts read this
+	// session. This needs to be checked before the scan pointer is updated.
+	if (!this.readingPersonalEmail && !searchTypeSkipsScanPtrAdvance(this.searchType) && msgHeader.number > msg_area.sub[this.subBoardCode].scan_ptr)
+		++bbs.posts_read;
+
 	// Updating message pointers etc.
 	updateScanPtrAndOrLastRead(this.subBoardCode, msgHeader, this.doingMsgScan, this.searchType, this.doingNewscan);
 
@@ -5589,9 +5644,6 @@ function DigDistMsgReader_ReadMessageEnhanced(pOffset, pAllowChgArea)
 	// If we switch to the non-scrolling interface here, then the calling method should
 	// refresh the enhanced reader help line on the screen.
 	retObj.refreshEnhancedRdrHelpLine = (this.scrollingReaderInterface && !useScrollingInterface);
-	// If the current message is new to the user, update the number of posts read this session.
-	if (pOffset > this.GetScanPtrMsgIdx())
-		++bbs.posts_read;
 	// Use the scrollable reader interface if the setting is enabled & the user's
 	// terminal supports ANSI.  Otherwise, use a more traditional user interface.
 	if (useScrollingInterface)
@@ -8715,7 +8767,7 @@ function DigDistMsgReader_ReadMessageEnhanced_Traditional(msgHeader, allowChgMsg
 	var msgTextWrapped = messageText;
 	if (!msgHasANSICodes)
 	{
-		msgTextWrapped = wordWrapMsgText(messageText, console.screen_columns-1, msgTextIsUTF8(messageText, pmode));
+		msgTextWrapped = wordWrapMsgText(messageText, console.screen_columns-1, msgTextIsUTF8(messageText, pmode), pipeCodesEnabledForSub(this.subBoardCode));
 		// Don't let colors in the message carry over to the tear & origin lines
 		var wrappedLines = lfexpand(msgTextWrapped).split("\r\n");
 		resetAttrsForTearAndOriginLines(wrappedLines, this.colors.msgBodyColor);
@@ -10306,33 +10358,9 @@ function DigDistMsgReader_GoToPrevSubBoardForEnhReader(pAllowChgMsgArea, pPrompt
 				if (this.searchType == SEARCH_NONE || !this.SearchingAndResultObjsDefinedForCurSub())
 				{
 					continueGoingToPrevSubBoard = false; // No search results, so don't keep going to the previous sub-board.
-					// Go to the user's last read message.  If the message index ends up
-					// below 0, then go to the last message not marked as deleted.
-					// We probably shouldn't use GetMsgIdx() yet because the arrays of
-					// message headers have not been populated for the next area yet
-					retObj.msgIndex = this.AbsMsgNumToIdx(msg_area.sub[this.subBoardCode].last_read);
-					//retObj.msgIndex = this.GetMsgIdx(msg_area.sub[this.subBoardCode].last_read);
-					if (retObj.msgIndex >= 0)
-						retObj.changedMsgArea = true;
-					else
-					{
-						// Look for the last message not marked as deleted
-						var readableMsgIdx = this.FindNextReadableMsgIdx(this.NumMessages(), false);
-						// If a non-deleted message was found, then set retObj.msgIndex to it.
-						// Otherwise, tell the user there are no messages in this sub-board
-						// and return.
-						if (readableMsgIdx > -1)
-							retObj.msgIndex = readableMsgIdx;
-						else
-							retObj.msgIndex = this.NumMessages() - 1; // Shouldn't get here
-						var newLastRead = this.IdxToAbsMsgNum(retObj.msgIndex);
-						if (newLastRead > -1)
-						{
-							msg_area.sub[this.subBoardCode].last_read = newLastRead;
-							if (this.doingNewscan || !searchTypeSkipsScanPtrAdvance(this.searchType))
-								advanceUserScanPtrForMsgRead(this.subBoardCode, newLastRead);
-						}
-					}
+					// Note: The index of the message to go to is set below, after the message
+					// headers for the sub-board are populated.
+					retObj.changedMsgArea = true;
 				}
 				// Set the hotkey help line again, as this sub-board might have
 				// different settings for whether messages can be edited or deleted,
@@ -10370,6 +10398,10 @@ function DigDistMsgReader_GoToPrevSubBoardForEnhReader(pAllowChgMsgArea, pPrompt
 				{
 					retObj.changedMsgArea = true;
 					this.PopulateHdrsForCurrentSubBoard();
+					// Go to the user's last read message
+					retObj.msgIndex = this.GetLastReadMsgIdxAndNum().lastReadMsgIdx;
+					if (retObj.msgIndex == -1)
+						retObj.msgIndex = 0;
 					if ((oldHotkeyHelpLine != this.enhReadHelpLine) && this.scrollingReaderInterface && console.term_supports(USER_ANSI))
 						this.DisplayEnhancedMsgReadHelpLine(console.screen_rows, pAllowChgMsgArea);
 				}
@@ -10448,35 +10480,9 @@ function DigDistMsgReader_GoToNextSubBoardForEnhReader(pAllowChgMsgArea, pPrompt
 				if ((this.searchType == SEARCH_NONE) || !this.SearchingAndResultObjsDefinedForCurSub())
 				{
 					continueGoingToNextSubBoard = false; // No search results, so don't keep going to the next sub-board.
-					// Go to the user's last read message.  If the message index ends up
-					// below 0, then go to the first message not marked as deleted.
-					retObj.msgIndex = this.AbsMsgNumToIdx(msg_area.sub[this.subBoardCode].last_read);
-					// We probably shouldn't use GetMsgIdx() yet because the arrays of
-					// message headers have not been populated for the next area yet
-					//retObj.msgIndex = this.GetMsgIdx(msg_area.sub[this.subBoardCode].last_read);
-					if (retObj.msgIndex >= 0)
-						retObj.changedMsgArea = true;
-					else
-					{
-						// Set the index of the message to display - Look for the
-						// first message not marked as deleted
-						var readableMsgIdx = this.FindNextReadableMsgIdx(this.NumMessages()-1, true);
-						// If a non-deleted message was found, then set retObj.msgIndex to it.
-						// Otherwise, tell the user there are no messages in this sub-board
-						// and return.
-						if (readableMsgIdx > -1)
-						{
-							retObj.msgIndex = readableMsgIdx;
-							retObj.changedMsgArea = true;
-							var newLastRead = this.IdxToAbsMsgNum(readableMsgIdx);
-							if (newLastRead > -1)
-							{
-								msg_area.sub[this.subBoardCode].last_read = newLastRead;
-								if (this.doingNewscan || !searchTypeSkipsScanPtrAdvance(this.searchType))
-									advanceUserScanPtrForMsgRead(this.subBoardCode, newLastRead);
-							}
-						}
-					}
+					// Note: The index of the message to go to is set below, after the message
+					// headers for the sub-board are populated.
+					retObj.changedMsgArea = true;
 				}
 				// Set the hotkey help line again, as this sub-board might have
 				// different settings for whether messages can be edited or deleted,
@@ -10514,9 +10520,10 @@ function DigDistMsgReader_GoToNextSubBoardForEnhReader(pAllowChgMsgArea, pPrompt
 				else
 				{
 					// There is no search.  Populate the arrays of all headers
-					// for this sub-board
+					// for this sub-board, and go to the user's last read message
+					retObj.changedMsgArea = true;
 					this.PopulateHdrsForCurrentSubBoard();
-					retObj.msgIndex = this.GetMsgIdx(msg_area.sub[this.subBoardCode].last_read);
+					retObj.msgIndex = this.GetLastReadMsgIdxAndNum().lastReadMsgIdx;
 					if (retObj.msgIndex == -1)
 						retObj.msgIndex = 0;
 				}
@@ -11856,7 +11863,7 @@ function DigDistMsgReader_EditExistingMessageOldWay(pMsgbase, pOrigMsgHdr, pMsgI
 	if (tmpMsgHdr == null)
 		originalMsgBody = pMsgbase.get_msg_body(true, pMsgIndex, false, false, true, true);
 	else
-		originalMsgBody = pMsgbase.get_msg_body(false, tmpMsgHdr.number, false, false, true, true);
+		originalMsgBody = fixQWKLineBreaksInUTF8Msg(pMsgbase.get_msg_body(false, tmpMsgHdr.number, false, false, true, true), tmpMsgHdr);
 	var tempFilename = system.node_dir + "DDMsgLister_message.txt";
 	var tmpFile = new File(tempFilename);
 	if (tmpFile.open("w"))
@@ -12400,7 +12407,7 @@ function DigDistMsgReader_AbsMsgNumToIdx(pMsgNum)
 		{
 			if (this.hdrsForCurrentSubBoard[i].number == pMsgNum)
 			{
-				msgIdx = this.hdrsForCurrentSubBoard[i].number;
+				msgIdx = i;
 				break;
 			}
 		}
@@ -13226,7 +13233,7 @@ function DigDistMsgReader_ReplyToMsg(pMsgHdr, pMsgText, pPrivate, pMsgIdx)
 				if (typeof(pMsgText) == "string")
 					msgText = pMsgText;
 				else
-					msgText = msgbase.get_msg_body(false, pMsgHdr.number, false, false, true, true);
+					msgText = fixQWKLineBreaksInUTF8Msg(msgbase.get_msg_body(false, pMsgHdr.number, false, false, true, true), pMsgHdr);
 				if (editorQuoteCfg.quoteWrapEnabled && editorQuoteCfg.quoteWrapCols > 0)
 					msgText = word_wrap(msgText, editorQuoteCfg.quoteWrapCols, msgText.length, false, msgTextIsUTF8(msgText, pMsgHdr.is_utf8 ? P_UTF8 : P_AUTO_UTF8));
 				quoteFile.write(msgText);
@@ -15959,7 +15966,7 @@ function DigDistMsgReader_GetMsgInfoForEnhancedReader(pMsgHdr, pWordWrap, pDeter
 		var msgbase = new MsgBase(this.subBoardCode);
 		if (msgbase.open())
 		{
-			msgBody = msgbase.get_msg_body(false, pMsgHdr.number, false, false, getMsgTails, true);
+			msgBody = fixQWKLineBreaksInUTF8Msg(msgbase.get_msg_body(false, pMsgHdr.number, false, false, getMsgTails, true), pMsgHdr);
 			msgbase.close();
 			gotMsgBodyHere = true;
 		}
@@ -15989,7 +15996,8 @@ function DigDistMsgReader_GetMsgInfoForEnhancedReader(pMsgHdr, pWordWrap, pDeter
 	msgBody = msgBody.replace(/\xff/g, ' '); // Use a regular old space for nbsp
 
 	// Wrap the message body.  Using 1 for the original line length keeps the existing line breaks.
-	retObj.msgText = word_wrap(msgBody, console.screen_columns - 1, 1, true, bodyIsUTF8);
+	// Pipe codes won't be displayed, so if they're enabled, don't count them in the width.
+	retObj.msgText = word_wrap(msgBody, console.screen_columns - 1, 1, true, bodyIsUTF8, pipeCodesEnabledForSub(this.subBoardCode));
 
 	var msgTextAltered = retObj.msgText; // Will alter the message text, but not yet
 	// Only interpret @-codes if the user is reading personal email and the sender is a sysop.  There
@@ -16000,11 +16008,11 @@ function DigDistMsgReader_GetMsgInfoForEnhancedReader(pMsgHdr, pWordWrap, pDeter
 		msgTextAltered = replaceAtCodesInStr(msgTextAltered); // Or this.ParseMsgAtCodes(msgTextAltered, pMsgHdr) to replace only some @ codes
 	msgTextAltered = msgTextAltered.replace(/\t/g, this.tabReplacementText);
 	// Convert other BBS color codes to Synchronet attribute codes if the settings
-	// to do so are enabled. If the print mode attribute code definitions (as of
-	// April 6, 2025) exist, then use the sub-board toggles for the attribute codes;
-	// otherwise, use the global system setting toggles for the attribute codes.
-	//if (this.subBoardCode.toLowerCase() != "mail" && BBSAttrPrintModeBitsAreDefined() && msg_area.sub[this.subBoardCode].hasOwnProperty("print_mode"))
-	if (msg_area.sub.hasOwnProperty(this.subBoardCode) && BBSAttrPrintModeBitsAreDefined() && msg_area.sub[this.subBoardCode].hasOwnProperty("print_mode"))
+	// to do so are enabled. As of Synchronet 3.21, only the sub-board's toggles are
+	// used for messages (the system toggles are only for display files). Personal
+	// email has no such toggles, so nothing is converted in it (convertAttrsToSyncPerSubBoardCfg()
+	// returns the text as it is). Older versions only have the system toggles.
+	if (extraAttrCodesArePerSubBoard())
 		msgTextAltered = convertAttrsToSyncPerSubBoardCfg(msgTextAltered, false, this.subBoardCode);
 	else
 		msgTextAltered = convertAttrsToSyncPerSysCfg(msgTextAltered, false);
@@ -16397,159 +16405,22 @@ function DigDistMsgReader_GetLastReadMsgIdxAndNum(pMailStartFromFirst)
 			var lasgReadableMsgHdr = getLastReadableMsgHdrInSubBoard(this.subBoardCode);
 			if (lasgReadableMsgHdr != null)
 			{
-				if (this.GetMsgIdx(lasgReadableMsgHdr) > -1)
-				{
-					msg_area.sub[this.subBoardCode].scan_ptr = lasgReadableMsgHdr.number;
-					msg_area.sub[this.subBoardCode].last_read = lasgReadableMsgHdr.number;
-					retObj.lastReadMsgIdx = this.NumMessages() - 1;
-					retObj.lastReadMsgNum = lasgReadableMsgHdr.number;
-				}
+				msg_area.sub[this.subBoardCode].scan_ptr = lasgReadableMsgHdr.number;
+				msg_area.sub[this.subBoardCode].last_read = lasgReadableMsgHdr.number;
+				retObj.lastReadMsgIdx = this.GetMsgIdxForPtr(lasgReadableMsgHdr.number);
+				retObj.lastReadMsgNum = lasgReadableMsgHdr.number;
 			}
 		}
 		else
 		{
-			//retObj.lastReadMsgIdx = this.AbsMsgNumToIdx(msg_area.sub[this.subBoardCode].last_read);
-			retObj.lastReadMsgIdx = this.GetMsgIdx(msg_area.sub[this.subBoardCode].last_read);
+			// If the last-read message isn't in the list (i.e., it has been deleted), this
+			// uses the next message after it. The user's pointers aren't changed here; that
+			// happens when a message is read.
+			retObj.lastReadMsgIdx = this.GetMsgIdxForPtr(msg_area.sub[this.subBoardCode].last_read);
 			retObj.lastReadMsgNum = msg_area.sub[this.subBoardCode].last_read;
-			/*
-			this.hdrsForCurrentSubBoard = [];
-			// hdrsForCurrentSubBoardByMsgNum is an object that maps absolute message numbers
-			// to their index to hdrsForCurrentSubBoard
-			this.msgNumToIdxMap = {};
-			*/
-			// Sanity checking for retObj.lastReadMsgIdx (note: this function should return -1 if
-			// there is no last read message).
-			var msgbase = new MsgBase(this.subBoardCode);
-			if (msgbase.open())
-			{
-				// If retObj.lastReadMsgIdx is -1, as a result of GetMsgIdx(), then see what the last read
-				// message index is according to the Synchronet message base.  If
-				// this.hdrsForCurrentSubBoard.length has been populated, then if the last
-				// message index according to Synchronet is greater than that, then set the
-				// message index to the last index in this.hdrsForCurrentSubBoard.length.
-				if (retObj.lastReadMsgIdx == -1)
-				{
-					var msgIdxAccordingToMsgbase = absMsgNumToIdxWithMsgbaseObj(msgbase, msg_area.sub[this.subBoardCode].last_read);
-					if ((this.hdrsForCurrentSubBoard.length > 0) && (msgIdxAccordingToMsgbase >= this.hdrsForCurrentSubBoard.length))
-					{
-						retObj.lastReadMsgIdx = this.hdrsForCurrentSubBoard.length - 1;
-						retObj.lastReadMsgNum = this.hdrsForCurrentSubBoard[retObj.lastReadMsgIdx].number;
-					}
-				}
-				//if (retObj.lastReadMsgIdx >= msgbase.total_msgs)
-				//	retObj.lastReadMsgIdx = msgbase.total_msgs - 1;
-				// TODO: Is this code right?  Modified 3/24/2015 to replace
-				// the above 2 commented lines.
-				if ((retObj.lastReadMsgIdx < 0) || (retObj.lastReadMsgIdx >= msgbase.total_msgs))
-				{
-					// Look for the first message not marked as deleted
-					var readableMsgIdx = this.FindNextReadableMsgIdx(0, true);
-					// If a non-deleted message was found, then set the last read
-					// pointer to it.
-					if (readableMsgIdx > -1)
-					{
-						var newLastRead = this.IdxToAbsMsgNum(readableMsgIdx);
-						if (newLastRead > -1)
-						{
-							msg_area.sub[this.subBoardCode].last_read = newLastRead;
-							if (this.doingNewscan || !searchTypeSkipsScanPtrAdvance(this.searchType))
-								advanceUserScanPtrForMsgRead(this.subBoardCode, newLastRead);
-						}
-						else
-							msg_area.sub[this.subBoardCode].last_read = 0;
-					}
-					else
-						msg_area.sub[this.subBoardCode].last_read = 0;
-				}
-			}
 		}
 	}
 	return retObj;
-}
-
-// For the DigDistMsgReader class: Returns the index of the message pointed to
-// by the scan pointer in the current sub-board.  If reading personal email or
-// if the message base isn't open, this will return 0.  If the scan pointer is
-// 0 or if the messagebase is open and the scan pointer is invalid, this will
-// return -1.
-function DigDistMsgReader_GetScanPtrMsgIdx()
-{
-	if (this.readingPersonalEmail)
-		return 0;
-	if (msg_area.sub[this.subBoardCode].scan_ptr == 0)
-		return -1;
-	if (msg_area.sub[this.subBoardCode].posts == 0)
-		return -1;
-
-	// If the user's scan pointer is the special value that their scan pointer should be
-	// on the last message, then set it that way (the user might be a new user).
-	// Otherwise, get the user's scan pointer message index.
-	var msgIdx = 0;
-	if (subBoardScanPtrIsLatestMsgSpecialVal(this.subBoardCode))
-	{
-		var lasgReadableMsgHdr = getLastReadableMsgHdrInSubBoard(this.subBoardCode);
-		if (lasgReadableMsgHdr != null)
-		{
-			msgIdx = this.GetMsgIdx(lasgReadableMsgHdr);
-			// There shouldn't be any need to set scan_ptr or last_read:
-			/*
-			if (msgIdx > -1)
-			{
-				//msg_area.sub[this.subBoardCode].scan_ptr = lasgReadableMsgHdr.number;
-				//msg_area.sub[this.subBoardCode].last_read = lasgReadableMsgHdr.number;
-			}
-			//else
-			//	 return -1;
-			*/
-		}
-		else
-			 return -1;
-	}
-	else
-	{
-		msgIdx = this.GetMsgIdx(GetScanPtrOrLastMsgNum(this.subBoardCode));
-	}
-	// Sanity checking for msgIdx
-	var msgbase = new MsgBase(this.subBoardCode);
-	if (msgbase.open())
-	{
-		//if ((msgIdx < 0) || (msgIdx >= msgbase.total_msgs) || subBoardScanPtrIsLatestMsgSpecialVal(this.subBoardCode))
-		if ((msgIdx < 0) || (msgIdx >= msgbase.total_msgs))
-		{
-			msgIdx = -1;
-			var scanPtrRepaired = false;
-			// If last_read is valid, use it rather than resetting scan_ptr to the first message.
-			var lastReadNum = msg_area.sub[this.subBoardCode].last_read;
-			if (typeof(lastReadNum) === "number" && lastReadNum > 0 && !msgNumIsLatestMsgSpecialVal(lastReadNum))
-			{
-				var lastReadMsgIdx = absMsgNumToIdxWithMsgbaseObj(msgbase, lastReadNum);
-				if (lastReadMsgIdx >= 0 && lastReadMsgIdx < msgbase.total_msgs)
-				{
-					msg_area.sub[this.subBoardCode].scan_ptr = lastReadNum;
-					msgIdx = lastReadMsgIdx;
-					scanPtrRepaired = true;
-				}
-			}
-			if (!scanPtrRepaired)
-			{
-				// Look for the first message not marked as deleted
-				var readableMsgIdx = this.FindNextReadableMsgIdx(0, true);
-				// If a non-deleted message was found, then set the scan pointer to it.
-				if (readableMsgIdx > -1)
-				{
-					var newScanPtrNum = this.IdxToAbsMsgNum(readableMsgIdx);
-					if (newScanPtrNum > -1)
-						msg_area.sub[this.subBoardCode].scan_ptr = newScanPtrNum;
-					else
-						msg_area.sub[this.subBoardCode].scan_ptr = 0;
-				}
-				else
-					msg_area.sub[this.subBoardCode].scan_ptr = 0;
-			}
-		}
-		msgbase.close();
-	}
-	return msgIdx;
 }
 
 // For the DigDistMsgReader class: Returns whether there is a search specified
@@ -18487,35 +18358,19 @@ function DigDistMsgReader_DoIndexedMode(pScanScope, pNewscanOnly)
 						startIdx = numMessages - 1;
 					else if (!this.userSettings.newscanOnlyShowNewMsgs)
 					{
-						startIdx = numMessages > 0 ? numMessages - indexRetObj.numNewMsgs : 0;
+						// Start at the first message after the scan pointer
+						startIdx = this.GetMsgIdxForPtr(GetScanPtrOrLastMsgNum(indexRetObj.chosenSubCode), true);
 						if (startIdx < 0)
-							startIdx = numMessages - 1;
+							startIdx = 0;
 					}
 				}
 				else
 				{
-					// Not a newscan - Use the last_read pointer
-					var tmpMsgbase = new MsgBase(indexRetObj.chosenSubCode);
-					if (tmpMsgbase.open())
-					{
-						var lastReadMsgHdr = tmpMsgbase.get_msg_index(false, msg_area.sub[indexRetObj.chosenSubCode].last_read, false);
-						if (lastReadMsgHdr != null)
-						{
-							//startIdx = absMsgNumToIdxWithMsgbaseObj(tmpMsgbase, lastReadMsgHdr.number);
-
-							//this.PopulateHdrsForCurrentSubBoard();
-							this.subBoardCode = indexRetObj.chosenSubCode;
-							if (this.hdrsForCurrentSubBoard.length > 0)
-							{
-								startIdx = this.GetMsgIdx(GetScanPtrOrLastMsgNum(this.subBoardCode)) + 1;
-								if (startIdx < 0)
-									startIdx = 0;
-								else if (startIdx >= this.hdrsForCurrentSubBoard.length)
-									startIdx = this.hdrsForCurrentSubBoard.length - 1;
-							}
-						}
-						tmpMsgbase.close();
-					}
+					// Not a newscan - Start at the first unread message, or the last message
+					// if they've all been read
+					startIdx = this.GetMsgIdxForPtr(GetScanPtrOrLastMsgNum(indexRetObj.chosenSubCode), true);
+					if (startIdx < 0)
+						startIdx = 0;
 				}
 
 				// pSubBoardCode, pStartingMsgOffset, pReturnOnMessageList, pAllowChgArea, pReturnOnNextAreaNav,
@@ -19746,7 +19601,7 @@ function DigDistMsgReader_SaveMsgToFile(pMsgHdr, pFilename, pPromptPos)
 	var msgbase = new MsgBase(this.subBoardCode);
 	if (msgbase.open())
 	{
-		var msgBody = msgbase.get_msg_body(false, pMsgHdr.number, false, false, true, true);
+		var msgBody = fixQWKLineBreaksInUTF8Msg(msgbase.get_msg_body(false, pMsgHdr.number, false, false, true, true), pMsgHdr);
 		var hdrLines = this.GetExtdMsgHdrInfo(msgbase, pMsgHdr.number, false, false, false, false);
 		msgbase.close();
 
@@ -20156,7 +20011,7 @@ function DigDistMsgReader_ForwardMessage(pMsgHdr, pMsgBody)
 				var msgbase = new MsgBase(this.subBoardCode);
 				if (msgbase.open())
 				{
-					pMsgBody = msgbase.get_msg_body(false, pMsgHdr.number, false, false, true, true);
+					pMsgBody = fixQWKLineBreaksInUTF8Msg(msgbase.get_msg_body(false, pMsgHdr.number, false, false, true, true), pMsgHdr);
 					msgbase.close();
 				}
 				else
@@ -21175,7 +21030,7 @@ function DigDistMsgReader_GetMsgBody(pMsgHdr, pGetMsgTails)
 		// If the message is UTF8 and the terminal is not UTF8-capable, then convert
 		// the text to cp437.
 		var getMsgTails = (typeof(pGetMsgTails) === "boolean" ? pGetMsgTails : true);
-		retObj.msgBody = msgbase.get_msg_body(false, pMsgHdr.number, false, false, getMsgTails, true);
+		retObj.msgBody = fixQWKLineBreaksInUTF8Msg(msgbase.get_msg_body(false, pMsgHdr.number, false, false, getMsgTails, true), pMsgHdr);
 		// Add P_UTF8 or P_AUTO_UTF8 to pmode so that UTF-8 characters can be
 		// printed correctly with Synchronet's print functions
 		if (pMsgHdr.hasOwnProperty("is_utf8") && pMsgHdr.is_utf8)
@@ -23034,7 +22889,7 @@ function searchMsgbase(pSubCode, pSearchType, pSearchString, pListingPersonalEma
 				if (Boolean(pMsgHdr.attr & MSG_DELETE) && !canViewDeletedMsgs())
 					return false;
 
-				var msgText = strip_ctrl(pMsgBase.get_msg_body(false, pMsgHdr.number, false, false, true, true));
+				var msgText = strip_ctrl(fixQWKLineBreaksInUTF8Msg(pMsgBase.get_msg_body(false, pMsgHdr.number, false, false, true, true), pMsgHdr));
 				if (typeof(msgText) !== "string")
 					msgText = "";
 				var keywordFound = ((pMsgHdr.subject.toUpperCase().indexOf(pSearchStr) > -1) || (msgText.toUpperCase().indexOf(pSearchStr) > -1));
@@ -23329,7 +23184,11 @@ function absMsgNumToIdxWithMsgbaseObj(pMsgbase, pMsgNum)
 
 	if (typeof(pMsgNum) != "number")
 		return -1;
-	
+	// There is no message number 0 (a message pointer is 0 if the user has never read the
+	// sub-board), but get_msg_index() returns the first message for it.
+	if (pMsgNum < 1)
+		return -1;
+
 	var messageIdx = 0;
 	// If pMsgNum is the 'last number' special value, then use the last message
 	// number in the messagebase.
@@ -26005,7 +25864,9 @@ function countNewReadableMsgsSinceMsgNum(pMsgbase, pSubCode, pStartMsgNum)
 {
 	if (pMsgbase == null || !pMsgbase.is_open)
 		return 0;
-	if (typeof(pStartMsgNum) !== "number" || pStartMsgNum < 1)
+	// Note: The message number is 0 if the user has never read the sub-board (i.e., the
+	// sysop just added it), in which case all of its messages are new.
+	if (typeof(pStartMsgNum) !== "number" || pStartMsgNum < 0)
 		return 0;
 
 	var lastReadableMsgHdr = getLastReadableMsgHdrInMsgbase(pMsgbase, pSubCode);
@@ -26119,6 +25980,7 @@ function download_msg(msg, msgbase, plain_text)
 				,/* dot-stuffing */false
 				,/* tails */true
 				,plain_text);
+	text = fixQWKLineBreaksInUTF8Msg(text, msg);
 	f.write(msg.get_rfc822_header(/* force_update: */false, /* unfold: */false
 		,/* default_content_type */!plain_text));
 	f.writeln(text);
@@ -26510,6 +26372,47 @@ function msgTextIsUTF8(pText, pPrintMode)
 	return Boolean(pPrintMode & P_AUTO_UTF8) && !str_is_ascii(pText) && str_is_utf8(pText);
 }
 
+// Returns whether the extra attribute code toggles (for the color codes of other BBS
+// software) in messages are set for each sub-board, which is so in Synchronet 3.21 and
+// newer. In older versions, the system's toggles apply to messages too.
+function extraAttrCodesArePerSubBoard()
+{
+	return (system.version_num >= 32100 && BBSAttrPrintModeBitsAreDefined());
+}
+
+// Returns whether Renegade attribute codes (pipe codes) are enabled for messages in a
+// message area
+//
+// Parameters:
+//  pSubCode: The internal code of the sub-board, or "mail"
+function pipeCodesEnabledForSub(pSubCode)
+{
+	if (extraAttrCodesArePerSubBoard())
+		return (msg_area.sub.hasOwnProperty(pSubCode) && Boolean(msg_area.sub[pSubCode].print_mode & P_RENEGADE));
+	return Boolean(system.settings & SYS_RENEGADE);
+}
+
+// Puts back the line breaks in a UTF-8 message that has QWK line terminators in it.
+// QWK packets end each line with the character 0xE3, which is normally converted to a
+// new line when a packet is imported. In a message flagged as UTF-8, it isn't, as such
+// messages are supposed to have regular new lines. But some systems export UTF-8
+// messages with 0xE3 characters, and then the whole message arrives as one long line.
+// In valid UTF-8, 0xE3 is always followed by 2 bytes from 0x80 to 0xBF, so any other
+// 0xE3 is a line terminator. (In CP437 text, 0xE3 is the pi character, so messages that
+// aren't UTF-8 are left alone.)
+//
+// Parameters:
+//  pMsgBody: The message body
+//  pMsgHdr: The message header
+//
+// Return value: The message body, with any QWK line terminators replaced by CRLF
+function fixQWKLineBreaksInUTF8Msg(pMsgBody, pMsgHdr)
+{
+	if (typeof(pMsgBody) !== "string" || !pMsgHdr || !pMsgHdr.is_utf8)
+		return pMsgBody;
+	return pMsgBody.replace(/\xe3(?![\x80-\xbf]{2})/g, "\r\n");
+}
+
 // Word-wraps message text for display.
 //
 // Parameters:
@@ -26517,16 +26420,18 @@ function msgTextIsUTF8(pText, pPrintMode)
 //  pWidth: The width (in columns) to wrap the text to
 //  pIsUTF8: Boolean - Whether or not the text is UTF-8.  If so, the width is measured
 //           in characters rather than bytes, and characters won't be split.
+//  pHasPipeCodes: Optional boolean - Whether or not pipe codes in the text are attribute
+//                 codes, which don't count in the width.  Defaults to false.
 //
 // Return value: The wrapped text
-function wordWrapMsgText(pText, pWidth, pIsUTF8)
+function wordWrapMsgText(pText, pWidth, pIsUTF8, pHasPipeCodes)
 {
 	// word_wrap() measures the original lines in bytes when deciding whether to join
 	// them, even for UTF-8. That can join rows of line-drawing & block characters
 	// (U+2500 - U+25BF), so if the text has any, keep the existing line breaks (by
 	// specifying an original line length of 1).
 	var origLineLen = (pIsUTF8 && /\xe2[\x94-\x96][\x80-\xbf]/.test(pText) ? 1 : 79);
-	return word_wrap(pText, pWidth, origLineLen, true, pIsUTF8);
+	return word_wrap(pText, pWidth, origLineLen, true, pIsUTF8, Boolean(pHasPipeCodes));
 }
 
 // Converts CP437 text to UTF-8, leaving Synchronet Ctrl-A codes as they are. With
