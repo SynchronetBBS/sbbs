@@ -1102,13 +1102,30 @@ function supports_midi()
 	return console.midi === true;
 }
 
-// Is a MIDI file playing? (undefined if the terminal doesn't answer)
-function midi_playing()
+// Is a MIDI file playing? (undefined if the terminal doesn't answer in time)
+// Keys hit while waiting for the answer are kept.
+function midi_playing(timeout)
 {
-	var m = query_fb('\x1b[=7;' + audio_midi_chan + 'n', 'n').match(/\x1b\[=7;(\d+);([01])n/);
-	if(!m || parseInt(m[1], 10) != audio_midi_chan)
-		return undefined;
-	return m[2] === '1';
+	var re = new RegExp('\\x1b\\[=7;' + audio_midi_chan + ';([01])n');
+	var buf = '';
+	var m = null;
+	var oldctrl = console.ctrlkey_passthru;
+	console.ctrlkey_passthru = -1;
+	console.write('\x1b[=7;' + audio_midi_chan + 'n');
+	var end = Date.now() + (timeout || 3000);
+	while(!m && Date.now() < end && !js.terminated) {
+		var ch = console.inkey(0, 100);
+		if(ch) {
+			buf += ch;
+			m = re.exec(buf);
+		}
+	}
+	console.ctrlkey_passthru = oldctrl;
+	if(m)
+		buf = buf.replace(m[0], '');
+	if(buf)
+		console.ungetstr(buf);
+	return m ? m[1] === '1' : undefined;
 }
 
 // Upload and play a MIDI file once, replacing any that's playing. Returns a handle
@@ -1130,13 +1147,16 @@ function play_midi(name, data, opts)
 	audio_store(name, data);
 	handle.volume(opts.vol === undefined ? 100 : opts.vol);
 	console.write(_audio_apc('A;QueueMIDI;' + name));
+	// The first answer comes after the whole file has arrived, which could take a while
+	var timeout = Math.min(10000 + data.length / 2, 60000);
 	// A file that it can't play is ignored without an error
 	for(var tries = 0; tries < 20 && !js.terminated && !console.aborted; tries++) {
-		var playing = midi_playing();
+		var playing = midi_playing(timeout);
 		if(playing)
 			return handle;
 		if(playing === undefined)
 			break;
+		timeout = 3000;
 		mswait(150);
 	}
 	handle.stop();
