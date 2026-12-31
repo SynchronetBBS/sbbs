@@ -51,6 +51,9 @@
   and are sent nothing at all, nor is a user who has turned ANSI off.
   Bounded by `max_sound_file_size` and
   `max_cache_file_size` in `ctrl/main.ini`
+- New `@PLAY:notes@` @-code plays a tune (e.g. `@PLAY:MBT140O2L8CDEFG4@`)
+  as ANSI music in SyncTERM, or sounds a bell on other terminals. The
+  birthday greeting at logon now plays "Happy Birthday" with it
 - New `@FADEIN@` and `@FADEOUT@` @-codes (optionally `:milliseconds`, 500
   by default) fade a display file's screen in from black or out to black,
   by changing the palette of terminals that allow it (e.g. SyncTERM,

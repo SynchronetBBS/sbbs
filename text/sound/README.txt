@@ -25,6 +25,19 @@ command shells and external programs section can play a sound or music
 upon entering a section (see the *_sound and *_music keys in
 ctrl/modopts.ini).
 
+Tunes without a file
+--------------------
+@PLAY:notes@ plays a tune written out in the @-code itself, as "ANSI
+music" (the notation of the BASIC PLAY statement), e.g.:
+
+    @PLAY:MBT140O2L8CDEFG4@
+
+MB plays it in the background; without it, output waits for the tune to
+end. The code can't contain spaces and is limited to 126 characters; a
+longer tune can be split between codes. This needs SyncTERM, but not
+libsndfile. Other terminals get a bell (beep) instead, and a user who has
+turned sound off gets neither. The HappyBirthday text string uses it.
+
 Lightbar sounds
 ---------------
 lightbar_move.wav clicks when a lightbar's highlight moves (quieter when

@@ -400,8 +400,9 @@
 "\r\n\1uTags        :\1U %s"                                                326 FiTags
 "\r\n\1uUploaded to :\1U %s"                                                327 FiUploadedTo
 "\r\n\1u%-6.6s      :\1U %s"                                                328 FiChecksum
-"\7\7\r\n\1h\1rH\1ba\1gp\1yp\1cy \1mB\1wi\1rr\1gt\1bh\1cd\1ma\1yy "\        329 HappyBirthday
-    "\1wt\1ro \1gy\1bo\1cu\r\n\7\7\1mH\1ya\1wp\1rp\1gy "\
+"@PLAY:MBT140O2L8G.G16A4G4O3C4O2B2@\r\n"\                                   329 HappyBirthday
+    "\1h\1rH\1ba\1gp\1yp\1cy \1mB\1wi\1rr\1gt\1bh\1cd\1ma\1yy "\
+    "\1wt\1ro \1gy\1bo\1cu\r\n@PLAY:MBT140O2L8G.G16A4G4O3D4C2@\1mH\1ya\1wp\1rp\1gy "\
     "\1bB\1ci\1mr\1yt\1wh\1rd\1ga\1by \1ct\1mo "\
     "\1yy\1wo\1ru\1g.\1b.\1c.\r\n\r\n"
 "\1w\1hYou haven't changed your password in more "\                         330 TimeToChangePw

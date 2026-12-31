@@ -544,7 +544,7 @@ static bool atcode_acts(const char* sp)
 	};
 	static const char* const prefixes[] = {
 		"SHOW:", "HOT:", "MNE:", "RAINBOW:", "SOUND:", "MUSIC:", "CACHE_AUDIO:",
-		"MUSICVOL:", "MUSICOFF:", "WAIT:", "FILL:", "POS:", "DELAY:", "BPS:",
+		"MUSICVOL:", "MUSICOFF:", "PLAY:", "WAIT:", "FILL:", "POS:", "DELAY:", "BPS:",
 		"SETSTR:", "EXEC:", "MOD:", "EXEC_XTRN:", "MENU:", "CONDMENU:", "TYPE:",
 		"INCLUDE:", "UP:", "DOWN:", "LEFT:", "RIGHT:", "GOTOXY:", "FADEIN:", "FADEOUT:", "PULSE:",
 		"GLINT:", "SPARKLE:",
@@ -1052,6 +1052,24 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 		cmdstr(sp + 6, nulstr, nulstr, arg, sizeof arg, EX_UNSPECIFIED);
 		(void)termaudio_split_volume(arg, &db);
 		(void)play_sound(arg, music, db);
+		return nulstr;
+	}
+
+	// PLAY:<notes> plays a tune (e.g. "MBT140O2L8CDE") as "ANSI music". Only CTerm's
+	// introducer is unambiguous (others would delete lines or show the notes), so
+	// other terminals get a bell
+	if (strncmp(sp, "PLAY:", 5) == 0) {
+		const char* notes = sp + 5;
+
+		if (*notes == '\0' || strspn(notes, "aAbBcCdDeEfFgGlLmMnNoOpPsStT0123456789.-+#<>") != strlen(notes))
+			return NULL;
+		if (term->cterm_version < 1 || !term->supports(ANSI))
+			outchar('\a');
+		else if (!(useron.misc & NO_SOUND)) {
+			char music[160];
+			snprintf(music, sizeof music, "\x1b[|%s\x0e", notes);
+			term_out(music);
+		}
 		return nulstr;
 	}
 
