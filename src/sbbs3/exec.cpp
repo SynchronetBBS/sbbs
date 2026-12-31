@@ -34,6 +34,12 @@ char ** sbbs_t::getstrvar(csi_t *bin, uint32_t name)
 	switch (name) {
 		case 0:
 			return (char **)&(bin->str);
+		case 0xaba712e4: // _AUTO_LOGIN_NAME
+			// Baja string operations can modify their operands. Refresh a private
+			// copy on each read so they never change the authenticated identity.
+			free(bin->auto_login_name);
+			bin->auto_login_name = strdup(pending_login.alias);
+			return &bin->auto_login_name;
 		case 0x490873f1:
 			sysvar_p[sysvar_pi] = (char*)useron.alias;
 			break;
@@ -424,6 +430,7 @@ int32_t * sbbs_t::getintvar(csi_t *bin, uint32_t name)
 
 void sbbs_t::clearvars(csi_t *bin)
 {
+	bin->auto_login_name = NULL;
 	bin->str_vars = 0;
 	bin->str_var = NULL;
 	bin->str_var_name = NULL;
@@ -441,6 +448,7 @@ void sbbs_t::freevars(csi_t *bin)
 {
 	int i;
 
+	free(bin->auto_login_name);
 	if (bin->str_var) {
 		for (i = 0; i < bin->str_vars; i++)
 			if (bin->str_var[i])

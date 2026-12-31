@@ -7,6 +7,7 @@ import hashlib
 import sys
 import os
 from pathlib import Path
+import re
 import select
 import shutil
 import signal
@@ -232,7 +233,77 @@ def legacy_transport(root, sbbs, port, command, sftp):
         wait_node_idle(process, log, offset)
 
 
-def exercise(root, sbbs, port):
+def full_login(root, sbbs, port, command, baja=None):
+    # Let the stock login.js run. End the call from the logon module.
+    (root / 'text/answer.asc').write_bytes(b'Test answer screen\r\n')
+    (root / 'mods/testlogoff.js').write_text(
+        'if (bbs.auto_login_name !== "") throw new Error("Still pending after login");\n'
+        'console.writeln("Logged on as " + user.alias); bbs.hangup();')
+    # The mutable protocol username must not change the authenticated alias.
+    wrapper = root / 'mods/login.js'
+    wrapper.write_text(
+        'bbs.rlogin_name = ""; bbs.auto_login_name = "Changed";\n'
+        'if (bbs.auto_login_name !== "SSH Test") throw new Error("Missing authenticated alias");\n'
+        'load(system.exec_dir + "login.js");')
+
+    def check_output(source, send, enabled, matrix=False):
+        output = bytearray()
+        prompts = [(b'\x1b[6n', b'\x1b[24;80R')]
+        if matrix:
+            prompts.append((b'Guest User Account', b'\r'))  # Select Existing User Account
+        while select.select([source], [], [], 10)[0]:
+            chunk = os.read(source.fileno(), 4096)
+            if not chunk:
+                break
+            output.extend(chunk)
+            if prompts and prompts[0][0] in output:
+                send(prompts.pop(0)[1])
+        text = re.sub(rb'\x1b\[[0-9;]*m', b'', output)
+        assert text.count(b'Logged on as SSH Test') == 1, text[-300:]
+        assert b'TESTPASS' not in text
+        password = b'PW: ********' if matrix else b'Password: ********'
+        for line in (b'Test answer screen', b'Login: SSH Test', password):
+            assert text.count(line) == int(enabled), text[-300:]
+
+    for option in ('SSH_FULL_LOGIN', 'RLOGIN_FULL_LOGIN'):
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1', 0))
+            rport = sock.getsockname()[1]
+        with listener(root, sbbs, port, ssh_options='ALLOW_RLOGIN | ' + option,
+                      bbs_settings=f'RLoginPort={rport}\n') as (process, log):
+            offset = log.stat().st_size
+            with subprocess.Popen(command + ['-T', '127.0.0.1'], stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE) as shell:
+                try:
+                    check_output(shell.stdout, lambda data: os.write(shell.stdin.fileno(), data),
+                                 option == 'SSH_FULL_LOGIN')
+                    assert shell.wait(timeout=5) == 0, shell.stderr.read()
+                finally:
+                    if shell.poll() is None:
+                        shell.kill()
+            wait_node_idle(process, log, offset)
+
+            def check_rlogin(term, enabled, matrix=False):
+                offset = log.stat().st_size
+                with socket.create_connection(('127.0.0.1', rport), timeout=10) as client:
+                    client.sendall(b'\0TESTPASS\0ssh test\0' + term + b'\0')
+                    check_output(client, client.sendall, enabled, matrix)
+                wait_node_idle(process, log, offset)
+
+            check_rlogin(b'ansi', option == 'RLOGIN_FULL_LOGIN')
+            if option == 'RLOGIN_FULL_LOGIN':
+                check_rlogin(b'xtrn=game', False)
+                wrapper.unlink()
+                if baja:
+                    subprocess.run([baja, '-i' + str(ROOT / 'exec'), '-o' + str(root / 'mods'),
+                                    ROOT / 'exec/matrix.src'], check=True, cwd=root)
+                    module = root / 'mods/login.bin'
+                    (root / 'mods/matrix.bin').rename(module)
+                    check_rlogin(b'ansi', True, matrix=True)
+                    module.unlink()
+
+
+def exercise(root, sbbs, port, baja=None):
     base = ['ssh', '-F', '/dev/null', '-oIdentitiesOnly=yes', '-oGlobalKnownHostsFile=/dev/null',
             '-p', str(port)]
     new_client = base + ['-oUserKnownHostsFile=' + str(root / 'known-ed')]
@@ -366,10 +437,11 @@ def exercise(root, sbbs, port):
     (root / 'text/menu').mkdir(exist_ok=True)
     (root / 'text/menu/logoff.asc').write_text('Goodbye\r\n')
     (root / 'data/user/0001.plan').write_bytes(b'beforeafter')
+    main.write_bytes(original.replace(b'logon=logon', b'logon=testlogoff.js').replace(b'cmd=?logonlist -m', b'cmd='))
+    full_login(root, sbbs, port, base + auth, baja)
     (root / 'mods/testlogoff.js').write_text(
         'log(LOG_INFO, "ready for SSH logoff");\n'
         'if (console.getkey() === "F") bbs.hangup(true); else bbs.logoff(false);\n')
-    main.write_bytes(original.replace(b'logon=logon', b'logon=testlogoff.js').replace(b'cmd=?logonlist -m', b'cmd='))
     with listener(root, sbbs, port, bbs_settings='MaxSFTPInactivity=3s\n') as (process, log):
         with multiplexed_shell(root, mux) as shell:
             wait_log(process, log, 'ready for SSH logoff')
@@ -600,6 +672,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--sbbs', required=True, type=Path)
     parser.add_argument('--jsexec', required=True, type=Path)
+    parser.add_argument('--baja', type=Path, help='Also compile and test the Baja login matrix')
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='sbbs-ssh-') as directory:
         root = Path(directory).resolve()
@@ -607,5 +680,5 @@ if __name__ == '__main__':
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0))
             port = sock.getsockname()[1]
-        exercise(root, args.sbbs.resolve(), port)
+        exercise(root, args.sbbs.resolve(), port, args.baja.resolve() if args.baja else None)
     print('SSH host-key migration, authentication, shell and SFTP checks passed.')

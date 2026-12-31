@@ -118,6 +118,7 @@ struct var_table_t {
 	{ 0xa2c573e0, "l3" }, { 0xa3b36a04, "d" },
 	{ 0xa4a51044, "bbs_name" }, { 0xa842c43b, "_USERON.ADDRESS" },
 	{ 0xa8b5b733, "i2" }, { 0xaa05262f, "h" }, { 0xaabc4f91, "p1" },
+	{ 0xaba712e4, "_AUTO_LOGIN_NAME" },
 	{ 0xabb91f93, "_USERON.DLB" }, { 0xabc4317e, "_USERON.PROT" },
 	{ 0xac58736f, "_LOGON_ULS" }, { 0xac72c50b, "_USERON.TEXTRA" },
 	{ 0xad1a21f0, "hash_mode" }, { 0xad68e236, "l" },

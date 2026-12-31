@@ -628,6 +628,7 @@ enum {
 
 typedef struct {                    /* Command shell image */
 
+	char* auto_login_name;          /* Temporary copy of the read-only system variable */
 	char* str,                      /* Current string */
 	    **str_var;                  /* String variables */
 

@@ -46,6 +46,9 @@ int sbbs_t::login(const char *username, const char *pw_prompt, const char* user_
 	char str[128];
 	long useron_misc = useron.misc;
 
+	// A failed attempt, changed name or explicit password consumes this too.
+	const auto authenticated = pending_login;
+	pending_login = {};
 	username = parse_login(username);
 
 	int usernum = find_login_id(&cfg, username);
@@ -98,7 +101,24 @@ int sbbs_t::login(const char *username, const char *pw_prompt, const char* user_
 		return LOGIC_FALSE;
 	}
 
-	if (useron.pass[0] || user_is_sysop(&useron)) {
+	const bool needs_password = useron.pass[0] || user_is_sysop(&useron);
+	if (authenticated.number && authenticated.number == useron.number && !user_pw
+	    && !stricmp(username, authenticated.alias) && !stricmp(username, useron.alias)) {
+		// The transport already handled authentication, including any system
+		// password. Simulate input without revealing the password or its length.
+		end_login_pause();
+		if (pw_prompt && needs_password) {
+			bputs(pw_prompt);
+			for (int i = 0; i < 8; i++)
+				outchar(*text[PasswordChar]);
+			term->newline();
+			reset_pause();
+		}
+		if (!online) {
+			useron.number = 0;
+			return LOGIC_FALSE;
+		}
+	} else if (needs_password) {
 		if (user_pw != NULL)
 			SAFECOPY(str, user_pw);
 		else {

@@ -732,6 +732,13 @@
   (`EX_STDIO`) could block the event thread if the program sent a lot of output
 - Fix: on Windows, keys typed while a program with redirected I/O was being
   sent an Enter key could be lost
+- New optional `SSH_FULL_LOGIN` and `RLOGIN_FULL_LOGIN` flags in the
+  `[BBS]` Options in `sbbs.ini` show the answer screen and run the login
+  module for authenticated terminal callers. The stock login module and
+  the recompiled Baja `matrix.src` display the alias and a masked password.
+  Custom modules can use `bbs.auto_login_name` (Baja `_AUTO_LOGIN_NAME`)
+  for the alias on the first `bbs.login()` (Baja `LOGIN`) call and omit
+  the password. The alias is empty when no automatic login is pending.
 - New `TELNET_USERNAME` option (SCFG: **Telnet Support → Request Username**,
   off by default) enters a user name sent by a Telnet client (the `USER`
   variable of the NEW-ENVIRON option, e.g. PuTTY's "Auto-login username" or

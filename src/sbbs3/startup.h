@@ -250,6 +250,8 @@ static struct init_field {
 #define BBS_OPT_NO_SSH_HMAC         (1 << 21) /* Disable SSH HMAC algorithms */
 #define BBS_OPT_SSH_LEGACY_SHA1     (1 << 22) /* Allow legacy SSH transport algorithms */
 #define BBS_OPT_TELNET_USERNAME     (1 << 23) /* Request user name from Telnet clients (NEW-ENVIRON) */
+#define BBS_OPT_SSH_FULL_LOGIN      (1 << 24) /* Run login module after SSH authentication */
+#define BBS_OPT_RLOGIN_FULL_LOGIN   (1 << 25) /* Run login module after RLogin authentication */
 #define BBS_OPT_HAPROXY_PROTO       (1 << 26) /* Incoming requests are via HAproxy */
 #define BBS_OPT_NO_RECYCLE          (1 << 27) /* Disable recycling of server		*/
 #define BBS_OPT_GET_IDENT           (1 << 28) /* Get Identity (RFC 1413)			*/
@@ -284,6 +286,8 @@ static ini_bitdesc_t bbs_options[] = {
 	{ BBS_OPT_SSH_PQ_KEX_ONLY, "SSH_PQ_KEX_ONLY" },
 	{ BBS_OPT_NO_SSH_HMAC, "NO_SSH_HMAC" },
 	{ BBS_OPT_SSH_LEGACY_SHA1, "SSH_LEGACY_SHA1" },
+	{ BBS_OPT_SSH_FULL_LOGIN, "SSH_FULL_LOGIN" },
+	{ BBS_OPT_RLOGIN_FULL_LOGIN, "RLOGIN_FULL_LOGIN" },
 	{ BBS_OPT_NO_RECYCLE, "NO_RECYCLE"       },
 	{ BBS_OPT_GET_IDENT, "GET_IDENT"        },
 	{ BBS_OPT_NO_JAVASCRIPT, "NO_JAVASCRIPT"    },

@@ -285,6 +285,11 @@ public:
 	char	rlogin_name[LEN_ALIAS+1]{};
 	char	rlogin_pass[LEN_PASS+1]{};
 	char	rlogin_term[TELNET_TERM_MAXLEN+1]{};	/* RLogin passed terminal type/speed (e.g. "xterm/57600") */
+	// Available only until the login module's first login() call or its return.
+	struct pending_login_t {
+		uint number;
+		char alias[LEN_ALIAS + 1];
+	} pending_login{};
 
 	FILE	*logfile_fp = nullptr;
 
@@ -612,7 +617,13 @@ public:
 		bool opened;    // set: the box was drawn
 	};
 	char	putmsg(const char *str, int mode, int org_cols, JSObject* obj, putmsg_box_request*);
-	bool pause_on_until_input = false;  // getkey() clears SS_PAUSEON
+	bool pause_on_until_input = false;
+	void end_login_pause() {
+		if (pause_on_until_input) {
+			pause_on_until_input = false;
+			sys_status &= ~SS_PAUSEON;
+		}
+	}
 	bool cache_sound(const char* fname);
 	void	clearvars(csi_t *bin);
 	void	freevars(csi_t *bin);

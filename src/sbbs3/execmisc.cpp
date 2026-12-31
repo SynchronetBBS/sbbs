@@ -411,7 +411,9 @@ int sbbs_t::exec_misc(csi_t* csi, const char *path)
 						lp2 = getintvar(csi, *(int32_t *)csi->ip);
 					csi->ip += 4; /* Skip variable name */
 
-					if (((!pp1 || !*pp1) && !lp1)
+					// The read-only alias copy belongs to this command shell.
+					if (pp1 == &csi->auto_login_name || pp2 == &csi->auto_login_name
+					    || ((!pp1 || !*pp1) && !lp1)
 					    || ((!pp2 || !*pp2) && !lp2)) {
 						csi->logic = LOGIC_FALSE;
 						return 0;

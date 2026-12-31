@@ -250,6 +250,7 @@
 ################################
 
 				# String variables
+!global _AUTO_LOGIN_NAME
 !global _USERON.ALIAS
 !global _USERON.NAME
 !global _USERON.HANDLE

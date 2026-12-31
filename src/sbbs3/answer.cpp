@@ -755,6 +755,10 @@ bool sbbs_t::answer()
 	update_nodeterm();
 
 	if (!term_output_disabled) {
+		const bool full_login = (transport == term_transport::ssh && (startup->options & BBS_OPT_SSH_FULL_LOGIN))
+		    || (rlogin_auto_login && (startup->options & BBS_OPT_RLOGIN_FULL_LOGIN)
+		        && strncmp(terminal, "xtrn=", 5) != 0);
+		pending_login_t authenticated{};
 		// (an unknown name from a Telnet client is left to the login prompt)
 		if (!useron.number
 		    && auto_login()
@@ -766,6 +770,16 @@ bool sbbs_t::answer()
 			bprintf("%s: %s\r\n", text[UNKNOWN_USER], rlogin_name);
 			if (!newuser())
 				llprintf(LOG_NOTICE, "N-", "%s !New user registration canceled", client.protocol);
+		} else if (full_login && useron.number && !(sys_status & (SS_QWKLOGON | SS_FASTLOGON))
+		           && !(useron.rest & UREST_QWK_NODE)) {
+			// Start the login module as for a manual login, with only the alias
+			// supplied. Keep the authenticated account number out of script control.
+			authenticated.number = useron.number;
+			SAFECOPY(authenticated.alias, useron.alias);
+			SAFECOPY(rlogin_name, useron.alias);
+			rlogin_pass[0] = 0;
+			useron = {};
+			SAFECOPY(useron.host, client_name);
 		}
 
 		if (autoterm != NO_EXASCII)
@@ -779,12 +793,11 @@ bool sbbs_t::answer()
 			menu("../answer");  // Should use P_NOABORT ?
 			// Pausing stays forced on through the login prompt, until getkey()
 			pause_on_until_input = true;
+			pending_login = authenticated;
 			if (online && (i = exec_mod(&cfg.login_mod)) != 0)
 				lprintf(LOG_ERR, "Error %d executing login module", i);
-			if (pause_on_until_input) {
-				pause_on_until_input = false;
-				sys_status &= ~SS_PAUSEON;
-			}
+			pending_login = {};
+			end_login_pause();
 		} else  /* auto login here */
 			logon();
 	}

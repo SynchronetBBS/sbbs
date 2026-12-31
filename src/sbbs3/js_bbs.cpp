@@ -87,6 +87,7 @@ enum {
 
 	, BBS_PROP_CONNECTION        /* READ ONLY */
 	, BBS_PROP_GATEWAY           /* READ ONLY */
+	, BBS_PROP_AUTO_LOGIN_NAME   /* READ ONLY */
 	, BBS_PROP_RLOGIN_NAME
 	, BBS_PROP_RLOGIN_PASS
 	, BBS_PROP_RLOGIN_TERM
@@ -345,6 +346,9 @@ static JSBool js_bbs_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 			break;
 		case BBS_PROP_CONNECTION:
 			p = sbbs->connection;
+			break;
+		case BBS_PROP_AUTO_LOGIN_NAME:
+			p = sbbs->pending_login.alias;
 			break;
 		case BBS_PROP_RLOGIN_NAME:
 			p = sbbs->rlogin_name;
@@ -1001,6 +1005,9 @@ static jsSyncPropertySpec js_bbs_properties[] = {
 		, JSDOCSTR("Remote connection type: 'Telnet', 'RLogin', 'SSH', 'Raw' or, for a dial-up caller (via SEXPOTS), the data rate (e.g. '9600'); see `client.protocol` for the protocol alone") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "gateway", BBS_PROP_GATEWAY, PROP_READONLY, 322
 		, JSDOCSTR("Type of system the user is currently connected to with `telnet_gate()` or `rlogin_gate()` (see `GATEWAY_*` in `sbbsdefs.js` for valid values)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "auto_login_name", BBS_PROP_AUTO_LOGIN_NAME, PROP_READONLY, 322
+		, JSDOCSTR("Authenticated alias while an SSH or RLogin login is pending, otherwise an empty string. "
+		           "Cleared on the first `bbs.login()` call or when the login module exits.") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "rlogin_name", BBS_PROP_RLOGIN_NAME, JSPROP_ENUMERATE, 310
 		, JSDOCSTR("Login name given during RLogin negotiation") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "rlogin_password", BBS_PROP_RLOGIN_PASS, JSPROP_ENUMERATE, 315
@@ -5354,7 +5361,9 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 	{"login",           js_login,           4,  JSTYPE_BOOLEAN, JSDOCSTR("string user_name [,string password_prompt] [,string user_password] [,string system_password]")
 	 , JSDOCSTR("Login with *user_name*, displaying *password_prompt* for user's password (if required), "
 		        "optionally supplying the user's password and the system password as arguments so as to "
-		        "not be prompted. An argument of `undefined` or `null` is the same as one left out.")
+		        "not be prompted. An argument of `undefined` or `null` is the same as one left out. "
+		        "With SSH_FULL_LOGIN or RLOGIN_FULL_LOGIN, the login module can pass the authenticated "
+		        "alias in `bbs.auto_login_name` and omit the password on its first call to simulate password entry.")
 	 , 310
 	},
 	{"logon",           js_logon,           0,  JSTYPE_BOOLEAN, JSDOCSTR("")

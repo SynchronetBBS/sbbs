@@ -118,7 +118,14 @@ switch m
 	case 0
 		cls
 		print "Login: "
-		getstr str 25 K_UPRLWR|K_LOWPRIO|K_E71DETECT
+		copy str _AUTO_LOGIN_NAME
+		compare_str ""
+		if_true
+			getstr str 25 K_UPRLWR|K_LOWPRIO|K_E71DETECT
+		else
+			printstr
+			crlf
+			end_if
 		truncsp str
 		compare_str ""
 		if_true

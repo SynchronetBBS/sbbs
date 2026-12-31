@@ -49,8 +49,9 @@ for(var c=0; c < options.login_prompts && bbs.online; c++) {
 
 	// Get login string
 	var str;
-	if(bbs.rlogin_name.length)
-		print(str=bbs.rlogin_name);
+	var supplied_name = bbs.auto_login_name || bbs.rlogin_name;
+	if(supplied_name)
+		print(str=supplied_name);
 	else
 		str=console.getstr(/* maximum user name length: */ LEN_ALIAS
 						 , /* getkey/str mode flags: */ K_UPRLWR | K_TAB | K_ANSI_CPR);
