@@ -4,8 +4,8 @@
  "generator": "jsdocdump",
  "sbbs_version": "3.22a",
  "git_branch": "master",
- "git_hash": "0fe1fa21a7",
- "git_date": "Dec 30 2026 01:15",
+ "git_hash": "89dd693fde",
+ "git_date": "Dec 31 2026 04:57",
  "libraries": [
   {
    "name": "libsbbs",
@@ -6133,6 +6133,15 @@
      "type": "number"
     },
     {
+     "name": "pending_login",
+     "readonly": true,
+     "enumerable": true,
+     "doc_only": false,
+     "ver": 32200,
+     "desc": "Instance of [User class](#User) for a user already authenticated by SSH or RLogin, whose login hasn't been completed with `bbs.login()` yet, otherwise (or if the user record can't be read) `null`. Becomes `null` on the first `bbs.login()` call or when the login module exits.",
+     "type": "object"
+    },
+    {
      "name": "rlogin_name",
      "readonly": false,
      "enumerable": true,
@@ -6975,7 +6984,7 @@
        }
       ]
      ],
-     "desc": "Login with *user_name*, displaying *password_prompt* for user's password (if required), optionally supplying the user's password and the system password as arguments so as to not be prompted. An argument of `undefined` or `null` is the same as one left out.",
+     "desc": "Login with *user_name*, displaying *password_prompt* for user's password (if required), optionally supplying the user's password and the system password as arguments so as to not be prompted. An argument of `undefined` or `null` is the same as one left out. With SSH_FULL_LOGIN or RLOGIN_FULL_LOGIN, the login module can pass the authenticated alias (`bbs.pending_login.alias`) and omit the password on its first call to simulate password entry.",
      "ver": 31000
     },
     {
@@ -10884,6 +10893,24 @@
       ]
      ],
      "desc": "Play a music file (a bare filename in the `text/sound` directory, or a path) as looping background music on the user's terminal, replacing any other music playing (music already playing the same file is not restarted; only its volume is set). Arguments and return value as for `play_sound()`",
+     "ver": 32200
+    },
+    {
+     "name": "play_notes",
+     "nargs": 1,
+     "returns": "boolean",
+     "args": "string notes",
+     "signatures": [
+      [
+       {
+        "name": "notes",
+        "type": "string",
+        "optional": false,
+        "rest": false
+       }
+      ]
+     ],
+     "desc": "Play a tune on the user's terminal as ANSI music, in the notation of the BASIC `PLAY` statement (e.g. `\"MBT140O2L8CDEFG4\"`, where `MB` plays it in the background). Up to 1022 characters.\\\nReturns `false`, having sent nothing, if the terminal isn't CTerm-based (e.g. SyncTERM), the user has disabled sound or ANSI, or *notes* is too long or contains an invalid character.",
      "ver": 32200
     },
     {
@@ -18204,8 +18231,8 @@
      "enumerable": true,
      "doc_only": true,
      "ver": 32002,
-     "desc": null,
-     "type": "object"
+     "desc": "Array of the archive formats (file extensions) that this BBS can create, e.g. `zip`",
+     "type": "array"
     }
    ],
    "methods": [],
@@ -19360,7 +19387,7 @@
      "enumerable": true,
      "doc_only": true,
      "ver": 31800,
-     "desc": null,
+     "desc": "IPv4 address family",
      "type": "number"
     },
     {
@@ -19369,7 +19396,7 @@
      "enumerable": true,
      "doc_only": true,
      "ver": 31800,
-     "desc": null,
+     "desc": "IPv6 address family",
      "type": "number"
     },
     {
@@ -19378,7 +19405,7 @@
      "enumerable": true,
      "doc_only": true,
      "ver": 32002,
-     "desc": null,
+     "desc": "Default protocol for the socket type",
      "type": "number"
     },
     {
@@ -19387,7 +19414,7 @@
      "enumerable": true,
      "doc_only": true,
      "ver": 31800,
-     "desc": null,
+     "desc": "IPv4 protocol family, for the *domain* argument",
      "type": "number"
     },
     {
@@ -19396,7 +19423,7 @@
      "enumerable": true,
      "doc_only": true,
      "ver": 31800,
-     "desc": null,
+     "desc": "IPv6 protocol family, for the *domain* argument",
      "type": "number"
     },
     {
@@ -19405,7 +19432,7 @@
      "enumerable": true,
      "doc_only": true,
      "ver": 32002,
-     "desc": null,
+     "desc": "IPv4 or IPv6, for the *domain* argument",
      "type": "number"
     },
     {
@@ -19414,7 +19441,7 @@
      "enumerable": true,
      "doc_only": true,
      "ver": 32002,
-     "desc": null,
+     "desc": "Datagram (UDP) socket type",
      "type": "number"
     },
     {
@@ -19423,7 +19450,7 @@
      "enumerable": true,
      "doc_only": true,
      "ver": 32002,
-     "desc": null,
+     "desc": "Stream (TCP) socket type",
      "type": "number"
     }
    ],
@@ -22752,7 +22779,7 @@
    "ver": 31601,
    "kind": "class",
    "ctor": "new CryptCert(encoded_certificate)",
-   "desc_slots": 8,
+   "desc_slots": 0,
    "desc_array": 0,
    "properties": [
     {
@@ -22761,7 +22788,7 @@
      "enumerable": true,
      "doc_only": false,
      "ver": 31600,
-     "desc": null,
+     "desc": "`CryptCert.TYPE.CERTIFICATE` for a single certificate, `CryptCert.TYPE.CERTCHAIN` for a chain",
      "type": "number"
     },
     {
@@ -22770,7 +22797,7 @@
      "enumerable": true,
      "doc_only": false,
      "ver": 31600,
-     "desc": null,
+     "desc": "X.509 version number of the selected certificate",
      "type": "number"
     },
     {
@@ -22779,7 +22806,7 @@
      "enumerable": true,
      "doc_only": false,
      "ver": 31600,
-     "desc": null,
+     "desc": "`true` if the selected certificate is self-signed",
      "type": "boolean"
     },
     {
@@ -22788,7 +22815,7 @@
      "enumerable": true,
      "doc_only": false,
      "ver": 31600,
-     "desc": null,
+     "desc": "`true` if the selected certificate is a certificate authority (CA)",
      "type": "boolean"
     },
     {
@@ -22797,7 +22824,7 @@
      "enumerable": true,
      "doc_only": false,
      "ver": 31600,
-     "desc": null,
+     "desc": "Common name (CN) of the selected certificate's subject, `undefined` if it has none",
      "type": "string"
     },
     {
@@ -22806,7 +22833,7 @@
      "enumerable": true,
      "doc_only": false,
      "ver": 31600,
-     "desc": null,
+     "desc": "Date and time the selected certificate becomes valid",
      "type": "date"
     },
     {
@@ -22815,7 +22842,7 @@
      "enumerable": true,
      "doc_only": false,
      "ver": 31600,
-     "desc": null,
+     "desc": "Date and time the selected certificate expires",
      "type": "date"
     },
     {
@@ -22824,7 +22851,7 @@
      "enumerable": true,
      "doc_only": false,
      "ver": 31600,
-     "desc": null,
+     "desc": "Index of the selected certificate in the chain (0 = first). Set it to a `CryptCert.CURSOR` value to select another",
      "type": "number"
     },
     {

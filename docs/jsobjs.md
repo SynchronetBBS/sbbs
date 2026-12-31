@@ -1,6 +1,6 @@
 # Synchronet JavaScript Object Model Reference
 
-Generated for **Synchronet v3.22a**, master/0fe1fa21a7 (Dec 30 2026 01:15)
+Generated for **Synchronet v3.22a**, master/89dd693fde (Dec 31 2026 04:57)
 
 - Property and method version numbers (when available) indicate the Synchronet version when the item was added or modified.
 - Optional method arguments are specified in `[brackets]` in the usage.
@@ -1324,6 +1324,7 @@ Controls the Terminal Server (traditional BBS) experience
 - `curdir_code` (string, v3.14): Current file directory internal code
 - `connection` (string, read-only, v3.10): Remote connection type: 'Telnet', 'RLogin', 'SSH', 'Raw' or, for a dial-up caller (via SEXPOTS), the data rate (e.g. '9600'); see `client.protocol` for the protocol alone
 - `gateway` (number, read-only, v3.22): Type of system the user is currently connected to with `telnet_gate()` or `rlogin_gate()` (see `GATEWAY_*` in `sbbsdefs.js` for valid values)
+- `pending_login` (object, read-only, v3.22): Instance of [User class](#user) for a user already authenticated by SSH or RLogin, whose login hasn't been completed with `bbs.login()` yet, otherwise (or if the user record can't be read) `null`. Becomes `null` on the first `bbs.login()` call or when the login module exits.
 - `rlogin_name` (string, v3.10): Login name given during RLogin negotiation
 - `rlogin_password` (string, v3.15): Password specified during RLogin negotiation
 - `rlogin_terminal` (string, v3.16): Terminal specified during RLogin negotiation
@@ -1454,7 +1455,7 @@ Initiate interactive new user registration procedure.
 
 Returns `boolean`. Since v3.10.
 
-Login with *user_name*, displaying *password_prompt* for user's password (if required), optionally supplying the user's password and the system password as arguments so as to not be prompted. An argument of `undefined` or `null` is the same as one left out.
+Login with *user_name*, displaying *password_prompt* for user's password (if required), optionally supplying the user's password and the system password as arguments so as to not be prompted. An argument of `undefined` or `null` is the same as one left out. With SSH_FULL_LOGIN or RLOGIN_FULL_LOGIN, the login module can pass the authenticated alias (`bbs.pending_login.alias`) and omit the password on its first call to simulate password entry.
 
 #### `logon()`
 
@@ -2468,6 +2469,13 @@ Returns `false` if the terminal cannot play audio files, the user has disabled s
 Returns `boolean`. Since v3.22.
 
 Play a music file (a bare filename in the `text/sound` directory, or a path) as looping background music on the user's terminal, replacing any other music playing (music already playing the same file is not restarted; only its volume is set). Arguments and return value as for `play_sound()`
+
+#### `play_notes(string notes)`
+
+Returns `boolean`. Since v3.22.
+
+Play a tune on the user's terminal as ANSI music, in the notation of the BASIC `PLAY` statement (e.g. `"MBT140O2L8CDEFG4"`, where `MB` plays it in the background). Up to 1022 characters.\
+Returns `false`, having sent nothing, if the terminal isn't CTerm-based (e.g. SyncTERM), the user has disabled sound or ANSI, or *notes* is too long or contains an invalid character.
 
 #### `cache_sound(string filename)`
 
@@ -4301,7 +4309,7 @@ Optional arguments are matched by type, in the order shown: any may be left out 
 
 ### Properties
 
-- `supported_formats` (object, read-only, v3.20c)
+- `supported_formats` (array, read-only, v3.20c): Array of the archive formats (file extensions) that this BBS can create, e.g. `zip`
 
 ## Queue
 
@@ -4555,14 +4563,14 @@ Remove callback installed by Socket.once() for *event* (`'read'` or `'write'`)
 
 ### Properties
 
-- `AF_INET` (number, read-only, v3.18)
-- `AF_INET6` (number, read-only, v3.18)
-- `IPPROTO_IP` (number, read-only, v3.20c)
-- `PF_INET` (number, read-only, v3.18)
-- `PF_INET6` (number, read-only, v3.18)
-- `PF_UNSPEC` (number, read-only, v3.20c)
-- `SOCK_DGRAM` (number, read-only, v3.20c)
-- `SOCK_STREAM` (number, read-only, v3.20c)
+- `AF_INET` (number, read-only, v3.18): IPv4 address family
+- `AF_INET6` (number, read-only, v3.18): IPv6 address family
+- `IPPROTO_IP` (number, read-only, v3.20c): Default protocol for the socket type
+- `PF_INET` (number, read-only, v3.18): IPv4 protocol family, for the *domain* argument
+- `PF_INET6` (number, read-only, v3.18): IPv6 protocol family, for the *domain* argument
+- `PF_UNSPEC` (number, read-only, v3.20c): IPv4 or IPv6, for the *domain* argument
+- `SOCK_DGRAM` (number, read-only, v3.20c): Datagram (UDP) socket type
+- `SOCK_STREAM` (number, read-only, v3.20c): Stream (TCP) socket type
 
 ## ConnectedSocket
 
@@ -5493,14 +5501,14 @@ new CryptCert(encoded_certificate)
 
 ### Properties
 
-- `certtype` (number, read-only, v3.16)
-- `version` (number, read-only, v3.16)
-- `selfsigned` (boolean, read-only, v3.16)
-- `ca` (boolean, read-only, v3.16)
-- `commonname` (string, read-only, v3.16)
-- `validfrom` (date, read-only, v3.16)
-- `validto` (date, read-only, v3.16)
-- `current_certificate` (number, v3.16)
+- `certtype` (number, read-only, v3.16): `CryptCert.TYPE.CERTIFICATE` for a single certificate, `CryptCert.TYPE.CERTCHAIN` for a chain
+- `version` (number, read-only, v3.16): X.509 version number of the selected certificate
+- `selfsigned` (boolean, read-only, v3.16): `true` if the selected certificate is self-signed
+- `ca` (boolean, read-only, v3.16): `true` if the selected certificate is a certificate authority (CA)
+- `commonname` (string, read-only, v3.16): Common name (CN) of the selected certificate's subject, `undefined` if it has none
+- `validfrom` (date, read-only, v3.16): Date and time the selected certificate becomes valid
+- `validto` (date, read-only, v3.16): Date and time the selected certificate expires
+- `current_certificate` (number, v3.16): Index of the selected certificate in the chain (0 = first). Set it to a `CryptCert.CURSOR` value to select another
 - `trusted_implicit` (boolean, v3.16): Enable this CA for check() in this global scope.
 
 ### Methods
