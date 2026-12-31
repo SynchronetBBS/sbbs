@@ -15,7 +15,7 @@
 
 require("sbbsdefs.js", "K_NONE");
 
-var REVISION = "$Revision: 1.4 $".split(' ')[1];
+var REVISION = "2.0";
 
 var NO_VISUAL		=(1<<3)
 
