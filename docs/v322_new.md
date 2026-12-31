@@ -2469,6 +2469,9 @@
 - `playtone.js` can play a `.ton` file, or notes on its command line, on the
   user's terminal as ANSI music, with its new `-r` option (the default is
   still the BBS computer's speaker)
+- `playmidi.js` reads most MIDI files correctly (many played nothing) and, with
+  its new `-r` option, plays them on the user's terminal: SyncTERM v2.0 plays
+  the whole file, other CTerm-based terminals its melody, as ANSI music
 - New `console.play_sound()`, `play_music()`, `cache_sound()`,
   `music_volume()`, `stop_music()` and `stop_sound()` methods: the
   terminal audio @-codes' features, for scripts

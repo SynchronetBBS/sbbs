@@ -13,7 +13,7 @@
 // See tone/example.ton for the file format; the commands are the same on the
 // command line, e.g.: playtone.js -r t 200 c 1 d 1 e 2
 
-require("sbbsdefs.js", "K_NONE");
+require("toneplayer.js", "TonePlayer");
 
 var REVISION = "2.0";
 
@@ -27,99 +27,8 @@ var stop=false;
 
 var pitch=523.50/32.0;	 /* low 'C' */
 
-/* Remote playback (ANSI music) */
-var REMOTE_BATCH	=1000;	/* Most to send at once, in milliseconds: what still plays after an abort */
-var REMOTE_LEAD		=100;	/* Send this long before the previous notes end, so there's no gap */
 var remote=false;
-var remote_able=false;	/* The terminal can play ANSI music */
-var remote_notes="";	/* Notes not sent yet ... */
-var remote_len=0;		/* ... and their duration */
-var remote_end=0;		/* When the notes already sent will end */
-var remote_carry=0;		/* Duration owed, from rounding */
-var remote_lengths={};
-var remote_stopped=false;	/* The user hit a key */
-
-function aborted()
-{
-	return js.terminated || (remote && (remote_stopped || console.aborted));
-}
-
-/* The tempo and note length nearest to a duration, as CTerm calculates it */
-function remote_length(ms)
-{
-	if(remote_lengths[ms])
-		return remote_lengths[ms];
-	var best;
-	for(var dot=0; dot<2; dot++) {
-		for(var len=1; len<=64; len*=2) {
-			for(var tempo=32; tempo<=255; tempo++) {
-				var actual=Math.floor(Math.floor((dot ? 360000 : 240000)/tempo)/len);
-				if(!best || Math.abs(actual-ms) < Math.abs(best.ms-ms))
-					best={ ms: actual, prefix: "T"+tempo+"L"+len, suffix: dot ? "." : "" };
-			}
-		}
-	}
-	return remote_lengths[ms]=best;
-}
-
-function remote_wait(until)
-{
-	var ms;
-	while(!aborted() && (ms=until-Date.now()) > 0)
-		if(console.inkey(K_NONE, Math.min(ms, 100)))
-			remote_stopped=true;
-}
-
-function remote_flush()
-{
-	if(!remote_notes)
-		return;
-	remote_wait(remote_end-REMOTE_LEAD);
-	if(!aborted()) {
-		console.play_notes(remote_notes);
-		remote_end=Math.max(remote_end, Date.now())+remote_len;
-	}
-	remote_notes="";
-	remote_len=0;
-}
-
-/* Play a tone, or a rest if freq is 0 */
-function remote_tone(freq, ms)
-{
-	var note="P";
-
-	if(!remote_able)
-		return;
-	if(freq) {
-		/* By number: N0 is the C at 65.4Hz, N71 the highest note */
-		var num=Math.round(12*Math.log(freq/65.406)/Math.LN2);
-		while(num<0)
-			num+=12;
-		while(num>71)
-			num-=12;
-		note="N"+num;
-	}
-	ms+=remote_carry;
-	while(ms>=14 && !aborted()) {	/* the shortest note */
-		var length=remote_length(Math.min(Math.round(ms), 11250));	/* the longest */
-		remote_notes+=length.prefix+note+length.suffix;
-		remote_len+=length.ms;
-		ms-=length.ms;
-		if(remote_len>=REMOTE_BATCH)
-			remote_flush();
-	}
-	remote_carry=ms;
-}
-
-function tone(freq, ms)
-{
-	if(remote)
-		remote_tone(freq, ms);
-	else if(freq)
-		beep(freq, ms);
-	else
-		sleep(ms);
-}
+var player;
 
 function is_digit(ch)
 {
@@ -169,10 +78,7 @@ function play(freq, dur)
 			case 'V':
 				if(mode&NO_VISUAL)
 					return;
-				if(remote) {	/* in time with the notes */
-					remote_flush();
-					remote_wait(remote_end-REMOTE_LEAD);
-				}
+				player.sync();	/* in time with the notes */
 				if(dur.charAt(dur.length-1)=='\\')
 					write(truncstr(dur,'\\'));
 				else
@@ -200,12 +106,12 @@ function play(freq, dur)
 		len=d*t;
 	if(isNaN(len))
 		return;
-	tone(f,len);
+	player.tone(f,len);
 	if(s) {
 		if(t>10)
-			tone(0,d*s);
+			player.tone(0,d*s);
 		else
-			tone(0,s);
+			player.tone(0,s);
 	}
 }
 
@@ -233,16 +139,14 @@ if(args.length<1) {
 	alert("No filename specified");
 	exit();
 }
-if(remote) {
-	if(!js.global.console) {
-		alert("Remote playback (-r) requires a user's terminal");
-		exit();
-	}
-	remote_able=Boolean(console.play_notes) && console.play_notes("MBML");
+if(remote && !js.global.console) {
+	alert("Remote playback (-r) requires a user's terminal");
+	exit();
 }
+player=new TonePlayer(remote);
 
 if(args.length>1) {	/* notes and commands, in pairs */
-	for(i=0; i<args.length && !aborted() && !stop; i+=2)
+	for(i=0; i<args.length && !player.aborted() && !stop; i+=2)
 		play(args[i], args[i+1]);
 } else {
 	var filename=args[0];
@@ -256,7 +160,7 @@ if(args.length>1) {	/* notes and commands, in pairs */
 	var lines=file.readAll();
 	file.close();
 
-	for(i=0; i<lines.length && !aborted() && !stop; i++) {
+	for(i=0; i<lines.length && !player.aborted() && !stop; i++) {
 		if(debug)
 			writeln(lines[i]);
 		if(!/^[A-Za-z0-9]/.test(lines[i]))	/* comment */
@@ -266,8 +170,4 @@ if(args.length>1) {	/* notes and commands, in pairs */
 	}
 }
 
-if(remote_able) {
-	remote_flush();
-	remote_wait(remote_end);
-	console.play_notes("MFMNT120L4");	/* CTerm's defaults, for the next tune */
-}
+player.finish();

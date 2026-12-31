@@ -1092,5 +1092,56 @@ function play_music(name, data, opts)
 	};
 }
 
+var audio_midi_chan  = 0;      // the channel that MIDI files play on: one of cterm's own
+
+// The terminal can play MIDI files itself (SyncTERM v2.0 and later).
+function supports_midi()
+{
+	if(!console.term_supports(USER_ANSI) || (user.number && (user.settings & USER_NO_SOUND)))
+		return false;
+	return console.midi === true;
+}
+
+// Is a MIDI file playing? (undefined if the terminal doesn't answer)
+function midi_playing()
+{
+	var m = query_fb('\x1b[=7;' + audio_midi_chan + 'n', 'n').match(/\x1b\[=7;(\d+);([01])n/);
+	if(!m || parseInt(m[1], 10) != audio_midi_chan)
+		return undefined;
+	return m[2] === '1';
+}
+
+// Upload and play a MIDI file once, replacing any that's playing. Returns a handle
+// { volume(v), stop(fade_ms) } when it starts to play, or null if the terminal won't
+// play it (e.g. a format 2 file). Needs supports_midi(). opts: { vol: 0..100 }.
+function play_midi(name, data, opts)
+{
+	opts = opts || {};
+	var handle = {
+		volume: function(v) {
+			console.write(_audio_apc('A;Volume;C=' + audio_midi_chan + ';V=' + _audio_clamp(v, 0, 100)));
+		},
+		stop: function(fade_ms) {
+			console.write(_audio_apc('A;Flush;C=' + audio_midi_chan
+			    + (fade_ms ? ';O=' + _audio_clamp(fade_ms, 0, 0x7fffffff) : '')));
+		}
+	};
+	handle.stop();
+	audio_store(name, data);
+	handle.volume(opts.vol === undefined ? 100 : opts.vol);
+	console.write(_audio_apc('A;QueueMIDI;' + name));
+	// A file that it can't play is ignored without an error
+	for(var tries = 0; tries < 20 && !js.terminated && !console.aborted; tries++) {
+		var playing = midi_playing();
+		if(playing)
+			return handle;
+		if(playing === undefined)
+			break;
+		mswait(150);
+	}
+	handle.stop();
+	return null;
+}
+
 // Leave as last line:
 this;
