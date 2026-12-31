@@ -23,7 +23,7 @@ console.print("abc");
 // would be consumed by any code reading input, and the cursor would move for
 // any code that prints or positions it.
 var acting = [
-	"SHOW:SYSOP", "HOT", "HOT:hungry", "HOT:off", "CLEAR_HOT", "MNE:HY", "RAINBOW",
+	"SHOW:SYSOP", "HOT", "HOT:hungry", "HOT:off", "MOUSE:OFF", "CLEAR_HOT", "MNE:HY", "RAINBOW",
 	"RAINBOW:OFF", "PETGRFX", "SOUND:nosuchfile", "MUSIC:nosuchfile",
 	"CACHE_AUDIO:nosuchfile", "MUSICVOL:0", "MUSICOFF", "MUSICOFF:1", "SOUNDOFF", "PLAY:MBC",
 	"CLS", "CLEAR", "CLEAR_NOPAUSE", "GETDIM", "GETKEY", "CONTINUE", "WAIT:20",
@@ -38,6 +38,7 @@ var acting = [
 var row = console.current_row;
 var col = console.current_column;
 var str = bbs.atcode("STR");
+var login_mouse = console.login_mouse;
 for (var i = 0; i < acting.length; i++) {
 	var code = acting[i];
 	var sys_status = bbs.sys_status;
@@ -53,6 +54,7 @@ for (var i = 0; i < acting.length; i++) {
 	if (failures.length) // An acting code may have left the screen or input in any state
 		break;
 }
+check("console.login_mouse after MOUSE:OFF", console.login_mouse, login_mouse);
 check("@STR@ after SETSTR", bbs.atcode("STR"), str);
 console.print("\r");
 console.cleartoeol();

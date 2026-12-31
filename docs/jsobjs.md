@@ -2214,6 +2214,7 @@ Controls the remote terminal
 - `palette` (boolean, read-only, v3.22): The terminal's palette of 16 colors can be changed, for `fade_in()` and `fade_out()`
 - `screen_colors` (number, read-only, v3.22): The colors on the screen: bit *N* is set when attribute color *N* (0-15, e.g. `YELLOW`) has been displayed, as a foreground or background color, on a row that hasn't since been cleared or scrolled off the screen
 - `mouse_detected` (number, read-only, v3.22): Terminal's reply, during logon terminal detection, to a query of its mouse tracking mode support: `1` (supported), `0` (not supported) or `-1` (no reply). With auto-detection, mouse reporting is used only if the user allows it (`USER_MOUSE`) and this isn't `0`
+- `login_mouse` (boolean, v3.22): Use the mouse before a user has logged in, if the terminal reported support for it (`mouse_detected` is `1`). `true` at the start of each call; set to `false` (as the `@MOUSE:OFF@` code does before login) to turn it off until login, when the user's own setting (`USER_MOUSE`) applies
 - `sixel` (boolean, read-only, v3.22): Terminal reported Sixel graphics support (attribute 4 in its device attributes or CTerm device attributes reply) during logon terminal detection
 - `ppm` (boolean, read-only, v3.22): Terminal can display PPM images using SyncTERM's APC commands (CTerm 1.316 or later with pixel operations)
 - `jxl` (boolean, read-only, v3.22): Terminal can display JPEG XL images using SyncTERM's APC commands, as reported during logon terminal detection

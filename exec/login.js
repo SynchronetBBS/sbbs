@@ -21,6 +21,8 @@ var guest = options.guest && system.matchuser("guest");
 
 if(!bbs.online)
 	exit();
+if(options.mouse === false)
+	console.login_mouse = false;
 limit_last_node_inactivity();
 
 for(var c=0; c < options.login_prompts && bbs.online; c++) {

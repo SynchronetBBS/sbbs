@@ -543,7 +543,7 @@ static bool atcode_acts(const char* sp)
 		"GLINT", "SPARKLE",
 	};
 	static const char* const prefixes[] = {
-		"SHOW:", "HOT:", "MNE:", "RAINBOW:", "SOUND:", "MUSIC:", "CACHE_AUDIO:",
+		"SHOW:", "HOT:", "MOUSE:", "MNE:", "RAINBOW:", "SOUND:", "MUSIC:", "CACHE_AUDIO:",
 		"MUSICVOL:", "MUSICOFF:", "PLAY:", "WAIT:", "FILL:", "POS:", "DELAY:", "BPS:",
 		"SETSTR:", "EXEC:", "MOD:", "EXEC_XTRN:", "MENU:", "CONDMENU:", "TYPE:",
 		"INCLUDE:", "UP:", "DOWN:", "LEFT:", "RIGHT:", "GOTOXY:", "FADEIN:", "FADEOUT:", "PULSE:",
@@ -1027,6 +1027,19 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 
 	if (strcmp(sp, "UTF8") == 0)
 		return term->charset() == CHARSET_UTF8 ? text[On] : text[Off];
+
+	if (stricmp(sp, "MOUSE:OFF") == 0 || stricmp(sp, "MOUSE:ON") == 0) {
+		// Until login or, after login, until the screen is cleared
+		if (!(console & CON_ECHO_OFF)) {
+			bool on = stricmp(sp, "MOUSE:ON") == 0;
+			if (sys_status & (SS_USERON | SS_NEWUSER))
+				screen_mouse_off = !on;
+			else
+				login_mouse = on;
+			term->update_mouse_support();
+		}
+		return nulstr;
+	}
 
 	if (strcmp(sp, "MOUSE") == 0)
 		return term->supports(MOUSE) ? text[On] : text[Off];

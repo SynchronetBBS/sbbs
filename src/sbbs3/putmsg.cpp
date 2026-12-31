@@ -2171,7 +2171,7 @@ char sbbs_t::putmsgfrag(const char* buf, int& mode, unsigned org_cols, JSObject*
 							break;
 						}
 						static const char* silent[] = { "@BARATTR@", "@BARATTR:", "@BARDEFAULT:", "@HINTHERE@", "@TRUNCATE@"
-							, "@TRUNCOFF@", "@80COLS@", "@QON@", "@STOP@", "@HOT@"
+							, "@TRUNCOFF@", "@80COLS@", "@QON@", "@STOP@", "@HOT@", "@MOUSE:"
 							, "@WIDTH:", "@MARGIN:", "@ALIGN:", "@BLOCK:", "@BOX@", "@BOX:" };
 						bool               found = false;
 						if (p[0] == CTRL_A && p[1] != 0) {

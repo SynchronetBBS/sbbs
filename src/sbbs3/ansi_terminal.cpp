@@ -492,7 +492,7 @@ bool ANSI_Terminal::restore_cursor_pos()
 
 void ANSI_Terminal::clearscreen()
 {
-	clear_hotspots();
+	screen_cleared();
 	sbbs->term_out("\x1b[2J\x1b[H");    /* clear screen, home cursor */
 	lastcrcol = 0;
 	if (pulse_color >= 0)

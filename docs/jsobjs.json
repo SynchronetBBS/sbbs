@@ -9692,6 +9692,15 @@
      "type": "number"
     },
     {
+     "name": "login_mouse",
+     "readonly": false,
+     "enumerable": true,
+     "doc_only": false,
+     "ver": 32200,
+     "desc": "Use the mouse before a user has logged in, if the terminal reported support for it (`mouse_detected` is `1`). `true` at the start of each call; set to `false` (as the `@MOUSE:OFF@` code does before login) to turn it off until login, when the user's own setting (`USER_MOUSE`) applies",
+     "type": "boolean"
+    },
+    {
      "name": "sixel",
      "readonly": true,
      "enumerable": true,

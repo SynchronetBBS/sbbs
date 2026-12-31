@@ -304,7 +304,7 @@ void PETSCII_Terminal::newline(unsigned count, bool no_bg_attr)
 
 void PETSCII_Terminal::clearscreen()
 {
-	clear_hotspots();
+	screen_cleared();
 	sbbs->term_out(PETSCII_CLEAR);
 	lastcrcol = 0;
 }

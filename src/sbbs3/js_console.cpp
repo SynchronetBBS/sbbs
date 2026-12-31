@@ -59,6 +59,7 @@ enum {
 	, CON_PROP_AUDIO_FILES
 	, CON_PROP_SIXEL
 	, CON_PROP_MOUSE_DETECTED
+	, CON_PROP_LOGIN_MOUSE
 	, CON_PROP_COLORS
 	, CON_PROP_PALETTE
 	, CON_PROP_SCREEN_COLORS
@@ -208,6 +209,9 @@ static JSBool js_console_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 			return JS_TRUE;
 		case CON_PROP_MOUSE_DETECTED:
 			*vp = INT_TO_JSVAL(sbbs->mouse_detected);
+			return JS_TRUE;
+		case CON_PROP_LOGIN_MOUSE:
+			*vp = BOOLEAN_TO_JSVAL(sbbs->login_mouse);
 			return JS_TRUE;
 		case CON_PROP_SIXEL:
 			*vp = BOOLEAN_TO_JSVAL(sbbs->term->sixel);
@@ -401,6 +405,10 @@ static JSBool js_console_set(JSContext *cx, JSObject *obj, jsid id, JSBool stric
 			if (*vp == JSVAL_TRUE)
 				val = MOUSE_MODE_ON;
 			sbbs->term->set_mouse(val);
+			break;
+		case CON_PROP_LOGIN_MOUSE:
+			sbbs->login_mouse = val != 0;
+			sbbs->term->update_mouse_support();
 			break;
 		case CON_PROP_LNCNTR:
 			sbbs->term->lncntr = val;
@@ -603,6 +611,10 @@ static jsSyncPropertySpec js_console_properties[] = {
 		, JSDOCSTR("Terminal's reply, during logon terminal detection, to a query of its mouse tracking mode support: "
 		    "`1` (supported), `0` (not supported) or `-1` (no reply). With auto-detection, mouse reporting is used "
 		    "only if the user allows it (`USER_MOUSE`) and this isn't `0`") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{   "login_mouse", CON_PROP_LOGIN_MOUSE, CON_PROP_FLAGS, 322
+		, JSDOCSTR("Use the mouse before a user has logged in, if the terminal reported support for it (`mouse_detected` is `1`). "
+		    "`true` at the start of each call; set to `false` (as the `@MOUSE:OFF@` code does before login) to turn it off until login, "
+		    "when the user's own setting (`USER_MOUSE`) applies") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "sixel", CON_PROP_SIXEL, JSPROP_ENUMERATE | JSPROP_READONLY, 322
 		, JSDOCSTR("Terminal reported Sixel graphics support (attribute 4 in its device attributes or CTerm device attributes reply) during logon terminal detection") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{   "ppm", CON_PROP_PPM, JSPROP_ENUMERATE | JSPROP_READONLY, 322

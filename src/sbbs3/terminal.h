@@ -236,9 +236,15 @@ public:
 			}
 			else
 				flags = sbbsptr->useron.misc;
+			if (sbbsptr->screen_mouse_off)
+				flags &= ~MOUSE;
 		}
-		else
+		else {
 			flags = sbbsptr->autoterm;
+			// No user (setting) yet: use the mouse if the terminal has said it can
+			if (sbbsptr->login_mouse && sbbsptr->mouse_detected == 1)
+				flags |= MOUSE;
+		}
 		flags &= TERM_FLAGS;
 		// TODO: Get rows and cols
 		return flags_fixup(flags);
@@ -428,7 +434,7 @@ public:
 	}
 
 	virtual void clearscreen() {
-		clear_hotspots();
+		screen_cleared();
 		sbbs->term_out(FF);
 		lastcrcol = 0;
 	}
@@ -794,6 +800,8 @@ public:
 	list_node_t *find_hotspot(unsigned x, unsigned y);
 	bool handle_mouse_move(unsigned x, unsigned y, char& ch);
 	uint32_t flags(bool raw = false);
+	void update_mouse_support();
+	void screen_cleared();
 	void insert_indicator();
 	char *attrstr(unsigned newattr, char *str, size_t strsz);
 	bool utf8_increment(unsigned char ch);

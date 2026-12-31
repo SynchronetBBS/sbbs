@@ -87,6 +87,7 @@ function run(opts)
 		if (e !== "exit")
 			throw e;
 	}
+	r.login_mouse = scope.console.login_mouse;
 	return r;
 }
 
@@ -96,6 +97,10 @@ check("bars are as wide as the longest item", r.text.match(/@BAR:D@.*?@BAR@/)[0]
 	, "@BAR:D@ Disconnect            @BAR@");
 check("no guest account", run({ keys: [], guest_exists: false }).menus, ["END"]);
 check("guest = false in [login]", run({ keys: [], login_options: { guest: false } }).menus, ["END"]);
+check("mouse: left alone by default", r.login_mouse, undefined);
+check("mouse = false", run({ keys: [], options: { mouse: false } }).login_mouse, false);
+check("mouse = false in [login]", run({ keys: [], login_options: { mouse: false } }).login_mouse, false);
+check("mouse = false in [login], true in [matrix]", run({ keys: [], options: { mouse: true }, login_options: { mouse: false } }).login_mouse, undefined);
 check("closed to new users", run({ keys: [], settings: SYS_CLOSED }).menus, ["EGD"]);
 check("items, keys and requirements", run({ keys: [], options: {
 	items: "who, login,bogus , mine, sysinfo", login_key: "l", mine_exec: "?mine", sysinfo_requirements: "NEVER" } }).menus, ["WLM"]);

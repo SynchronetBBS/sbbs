@@ -391,6 +391,8 @@ function main()
 	if(!bbs.online)
 		return;
 
+	if(options.mouse === false)
+		console.login_mouse = false;
 	items = available_items();
 	bar = create_bar();
 	// No lightbar to move and no command keys: no way to choose from the menu

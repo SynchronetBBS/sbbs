@@ -476,6 +476,15 @@
   reporting: where it says no, mouse reporting isn't used even if the
   user enabled it, and the user isn't asked about it; the question is
   now "Enable mouse support" (`MouseTerminalQ`)
+- The mouse can now be used before login (e.g. to choose from the login
+  matrix), where the terminal says it supports mouse reporting. To turn that
+  off until the user has logged in, put `@MOUSE:OFF@` in the answer screen
+  (`text/answer.msg`) or set `mouse = false` in `modopts.ini` `[login]` (or
+  `[matrix]`, for only the matrix)
+- New `@MOUSE:OFF@` code: a display file can turn off the mouse until the
+  screen is next cleared (before login: until the user has logged in), e.g. for
+  text that users may want to select and copy. `@MOUSE:ON@` ends that early,
+  but doesn't override the user's own setting
 - Terminal detection now finds terminals that support 256 or 24-bit
   colors (SyncTERM's extended palette, a terminal's report of its color
   state, or a terminal type name such as `xterm-256color`), passed on to
@@ -2470,6 +2479,8 @@
   `hint_attr`), for lightbar hints
 - New `console.mouse_detected`: the terminal's reply at logon about mouse
   reporting support (`1` yes, `0` no, `-1` no reply)
+- New `console.login_mouse`: set to `false` to not use the mouse until the
+  user has logged in
 - New `console.colors`: the number of colors the terminal was detected to
   support (`16`, `256` or `16777216`)
 - New `console.palette`, `console.fade_in()`, `console.fade_out()` and

@@ -375,6 +375,8 @@ public:
 	bool	msghdr_tos = false;	/* Message header was displayed at Top of Screen */
 	int 	autoterm=0;		/* Auto-detected terminal type */
 	int		mouse_detected = -1;	// Terminal reported mouse tracking support: 1 = yes, 0 = no, -1 = no report
+	bool	login_mouse = true;	// Use the mouse before a user has logged in, if the terminal reported support
+	bool	screen_mouse_off = false;	// After login: don't use the mouse until the screen is cleared
 	size_t	unicode_zerowidth=0;
 	char	terminal[TELNET_TERM_MAXLEN+1]{};	// <- answer() writes to this
 	uint	line_delay=0;	/* Delay duration (ms) after each line sent */

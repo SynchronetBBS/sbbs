@@ -154,6 +154,7 @@ void sbbs_t::logout()
 	SAFECAT(str, "\r\n");
 	logline("@-", str);
 	sys_status &= ~SS_USERON;
+	screen_mouse_off = false;
 	answertime = now; // In case we're re-logging on
 
 #ifdef _WIN32

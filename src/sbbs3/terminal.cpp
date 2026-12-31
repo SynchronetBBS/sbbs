@@ -568,6 +568,30 @@ bool Terminal::handle_mouse_move(unsigned x, unsigned y, char& ch)
 	return true;
 }
 
+// Whether the mouse is used may have changed (login_mouse, screen_mouse_off). Unlike
+// update_terminal(), doesn't replace this object, so may be called while it's
+// in use (e.g. by an @-code in text that it's displaying).
+void Terminal::update_mouse_support()
+{
+	const bool was_supported = supports(MOUSE);
+	flags_ = (flags_ & ~MOUSE) | (get_flags(sbbs) & MOUSE);
+	sbbs->input_term_flags = flags_;
+	if (!supports(MOUSE))
+		set_mouse(MOUSE_MODE_OFF);
+	else if (!was_supported && listCountNodes(mouse_hotspots) > 0)  // still on the screen
+		set_mouse(mouse_mode | MOUSE_MODE_ON);
+}
+
+// What applied to the screen that's being cleared no longer does
+void Terminal::screen_cleared()
+{
+	clear_hotspots();
+	if (sbbs->screen_mouse_off) {
+		sbbs->screen_mouse_off = false;
+		update_mouse_support();
+	}
+}
+
 uint32_t Terminal::flags(bool raw)
 {
 	// Tuck away pointer to sbbs...
