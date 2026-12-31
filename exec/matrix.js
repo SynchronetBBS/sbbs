@@ -56,6 +56,13 @@ function load_options()
 		login_prompt: "\x01n\x01h\x01cLogin: \x01w",
 		password_prompt: "\x01n\x01c\x01hPassword: \x01w",
 		command_prompt: "\x01n\x01h\x01cYour choice: \x01w",
+		form: true,
+		form_menu: "matrixlogin",
+		form_login: "Login:",
+		form_password: "Password:",
+		form_hint: "Leave blank to return to the menu",
+		form_field_attr: "HW0",
+		form_error_attr: "HR",
 	};
 	var login_opts = load("modopts.js", "login") || { email_passwords: true };
 	var matrix_opts = load("modopts.js", "matrix") || {};
@@ -78,6 +85,7 @@ var options = load_options();
 var bar;
 var items = [];	// those on the menu, see available_items()
 var typed_name = "";	// the key that began a name typed at the menu
+var retry = null;	// the name and error message to show in the login form again
 
 function clear_screen()
 {
@@ -310,6 +318,8 @@ function login()
 	var str;
 	var supplied_name = bbs.pending_login ? bbs.pending_login.alias : bbs.rlogin_name;
 
+	if(form_usable())
+		return form_login(supplied_name);
 	console.putmsg((options.legacy_prompts ? "NN: \x01[" : "") + options.login_prompt);
 	if(supplied_name && !typed_name)
 		print(str = supplied_name);
@@ -337,6 +347,169 @@ function login()
 			return 1;
 	}
 	console.pause();
+	return 2;
+}
+
+// The login form: a box with a field for the login ID and one for the password.
+// Callers' scripts that wait for the prompts (legacy_prompts) need those.
+function form_usable()
+{
+	return options.form !== false && !options.legacy_prompts && !!console.can_move;
+}
+
+// The form, as the display file (the "form_menu" option) it could be: its
+// fields are the spaces of a @BAR:login@ and a @BAR:password@ item
+function form_text()
+{
+	var names = ["login", "password"];
+	var label_width = Math.max(text_width(options.form_login), text_width(options.form_password));
+	// (less the box's sides and padding, the space after the label and the last column)
+	var width = Math.max(1, Math.min(LEN_PASS, console.screen_columns - label_width - 8));
+	var text = attr_option(options.border_attr) + "@BOX:" + options.box + ":2@\r\n";
+
+	if(options.title)
+		text += "@BOX:HEAD:CENTER@" + attr_option(options.title_attr) + box_title() + "\r\n";
+	text += "\r\n";
+	for(var i = 0; i < names.length; i++) {
+		var label = options["form_" + names[i]];
+		text += attr_option(options.item_attr) + label
+			+ format("%*s", label_width - text_width(label) + 1, "")
+			+ attr_option(options.form_field_attr) + "@BAR:" + names[i] + "@"
+			+ format("%*s", width, "") + "@BAR@" + attr_option(options.item_attr) + "\r\n";
+	}
+	return text + "\r\n@BOX:OFF@\r\n\x01n";
+}
+
+// Display the form, returns where its fields are and the row below it, or
+// null if it doesn't have both fields
+function show_form(text)
+{
+	var form = { top: console.current_row + 1 };
+
+	console.clear_hotspots();	// (forgets the menu's items)
+	console.putmsg(options.header);
+	if(text === undefined)
+		bbs.menu(options.form_menu, P_NOERROR, options);
+	else
+		console.putmsg(text);
+	if(console.current_column > 0)
+		console.newline();
+	var fields = console.bars;
+	for(var i = 0; i < fields.length; i++)
+		form[fields[i].cmd] = { x: fields[i].x, y: fields[i].y, width: fields[i].width, attr: fields[i].attr };
+	form.below = console.current_row + 1;
+	console.clear_hotspots();	// the fields aren't for clicking
+	console.line_counter = 0;
+	return form.login && form.password ? form : null;
+}
+
+function goto_field(field)
+{
+	console.gotoxy(field.x, field.y);
+	console.attributes = field.attr;
+}
+
+// Go to the row below the form, erasing what was displayed there
+function goto_below(form)
+{
+	console.print("\x01n");
+	console.gotoxy(1, form.below);
+	console.print("\x01J");
+}
+
+// bbs.login(), with the cursor in the password field. Returns true or the
+// error message, which it would display at the cursor.
+function login_in_form(name, form)
+{
+	var unknown = bbs.text("UnknownUser");
+	var invalid = bbs.text("InvalidLogon");
+
+	bbs.replace_text("UnknownUser", "");
+	bbs.replace_text("InvalidLogon", "");
+	// (asked of a sysop, on the line after the password: go below the form)
+	bbs.replace_text("SystemPassword", "\x01n"
+		+ new Array(Math.max(0, form.below - form.password.y - 1) + 1).join("\r\n") + "\x01J" + bbs.text("SystemPassword"));
+	try {
+		if(bbs.login(name, ""))
+			return true;
+	} finally {
+		bbs.revert_text("UnknownUser");
+		bbs.revert_text("InvalidLogon");
+		bbs.revert_text("SystemPassword");
+	}
+	// The cursor is still in the field if a password wasn't asked for
+	return (console.current_column > 0 ? unknown : invalid).trim();
+}
+
+function form_login(supplied_name)
+{
+	var again = retry;
+	var text;
+	var form;
+	var str;
+
+	retry = null;
+	if(options.form_menu && bbs.menu_exists(options.form_menu)) {
+		form = show_form();
+		if(!form) {
+			log(LOG_WARNING, "matrix: " + options.form_menu + " needs a @BAR:login@ and a @BAR:password@ field");
+			clear_screen();
+		}
+	}
+	if(!form)
+		form = show_form(text = form_text());
+	if(!form) {	// (e.g. too narrow a screen)
+		options.form = false;
+		clear_screen();
+		return login();
+	}
+	if(again)
+		console.center(attr_option(options.form_error_attr) + again.message + "\x01n");
+	else if(options.form_hint)
+		console.center(attr_option(options.hint_attr) + options.form_hint + "\x01n");
+
+	goto_field(form.login);
+	if(supplied_name && !typed_name)
+		str = supplied_name;
+	else {
+		if(typed_name)
+			console.ungetkeys(typed_name, /* insert: */true);
+		str = console.getstr(again ? again.name : "", LEN_ALIAS
+			, K_UPRLWR | K_TAB | K_ANSI_CPR | K_NOCRLF | (again ? K_EDIT | K_AUTODEL : 0));
+	}
+	str = truncsp(str);
+	if(!str)
+		return 1;
+	if(str.toUpperCase() == "NEW") {
+		clear_screen();
+		return newuser();
+	}
+	// Editing the name may have cleared the rest of its line
+	console.print("\x01n");
+	console.gotoxy(1, form.top);
+	form = show_form(text) || form;
+	goto_field(form.login);
+	console.print(str);
+	goto_field(form.password);
+	var result = login_in_form(str, form);
+	goto_below(form);
+	if(result === true)
+		logged_in();
+	if(!bbs.online)
+		return 0;
+	console.center(attr_option(options.form_error_attr) + result + "\x01n");
+	switch(handle_failed_login(str, options)) {
+		case "newuser":
+			logged_in();
+			break;
+		case "blocked":
+			bbs.hangup();
+			return 0;
+		case "retry":
+			console.pause();
+			return 1;
+	}
+	retry = { name: str, message: result };
 	return 2;
 }
 
@@ -413,9 +586,13 @@ function main()
 		bbs.nodesync();
 		if(options.legacy_prompts)
 			console.print("NN: \x01[");
-		items = available_items();
-		show_menu();
-		var item = choose_item();
+		if(retry)	// back to the login form, not the menu
+			typed_name = "";
+		else {
+			items = available_items();
+			show_menu();
+			var item = choose_item();
+		}
 		if(item)
 			attempts += run_item(item);
 	}

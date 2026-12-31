@@ -17,7 +17,7 @@ function check(desc, got, expect)
 // typed at the login prompt
 function run(opts)
 {
-	var r = { menus: [], logins: [], shown: [], ran: [], pauses: 0, unget: "", hung_up: false, logged_on: false, newuser: 0, text: "" };
+	var r = { menus: [], logins: [], shown: [], ran: [], pauses: 0, unget: "", messages: [], prompts: [], defaults: [], replaced: {}, hung_up: false, logged_on: false, newuser: 0, text: "" };
 	var keys = opts.keys.slice();
 	var names = (opts.names || []).slice();
 	var usable = opts.usable !== false;
@@ -30,7 +30,16 @@ function run(opts)
 			menu: function (name) { r.shown.push(name); return true; },
 			exec: function (cmd) { r.ran.push(cmd); },
 			expand_atcodes: function (str) { return str; },
-			login: function (name) { r.logins.push(name); return name === "Good"; },
+			login: function (name, prompt) {
+				r.logins.push(name);
+				r.prompts.push(prompt);
+				if (name === "Bad")	// (its password was asked for)
+					scope.console.current_column = 0;
+				return name === "Good";
+			},
+			text: function (id) { return "\r\n<" + id + ">\r\n"; },
+			replace_text: function (id, text) { r.replaced[id] = text; },
+			revert_text: function (id) { delete r.replaced[id]; },
 			newuser: function () { r.newuser++; return !!opts.newuser_ok; },
 			logon: function () { r.logged_on = true; throw "exit"; },
 			hangup: function () { r.hung_up = true; scope.bbs.online = false; },
@@ -47,12 +56,16 @@ function run(opts)
 		js: { exec: function (path) { r.ran.push(path); }, terminated: false, global: js.global, exec_dir: js.exec_dir, load_path_list: js.load_path_list },
 		console: {
 			max_socket_inactivity: 0, screen_columns: 80, key_clicked: !!opts.clicked,
+			can_move: !!opts.can_move, current_column: 0, current_row: 9, bars: opts.fields || [
+				{ cmd: "login", x: 30, y: 5, width: 40, attr: 15 }, { cmd: "password", x: 30, y: 6, width: 40, attr: 15 } ],
+			gotoxy: function (x, y) { this.current_column = x - 1; this.current_row = y - 1; },
+			center: function (str) { r.messages.push(str.replace(/\x01./g, "")); },
 			clear: function () {}, clear_hotspots: function () {}, clearkeybuffer: function () {},
 			print: function () {}, newline: function () {},
 			putmsg: function (str) { r.text += str; },
 			strlen: function (str) { return str.length; },
 			ungetkeys: function (str) { r.unget += str; },
-			getstr: function () { return names.length ? names.shift() : ""; },
+			getstr: function (str) { r.defaults.push(typeof str == "string" ? str : ""); return names.length ? names.shift() : ""; },
 			pause: function () { r.pauses++; },
 			yesno: function () { return !!opts.yes; }
 		},
@@ -139,6 +152,35 @@ r = run({ keys: ["r", "w"], options: { items: "login,rules,who", rules_key: "R",
 check("own item", [r.shown, r.ran, r.pauses], [["rules"], ["?mine", "who"], 1]);
 r = run({ keys: [], menu_file: "matrix" });
 check("display file in place of the drawn menu", [r.shown, r.text.indexOf("@BOX")], [["matrix"], -1]);
+
+// The login form
+r = run({ keys: ["e"], names: ["Bad", "Nobody", "Good"], can_move: true });
+check("form: tried again without the menu", [r.logins, r.menus.length], [["Bad", "Nobody", "Good"], 1]);
+check("form: fields", r.text.match(/@BAR:(login|password)@ +@BAR@/g).length >= 2, true);
+check("form: no password prompt", r.prompts, ["", "", ""]);
+check("form: last name to edit", r.defaults, ["", "Bad", "Nobody"]);
+check("form: hint and errors", r.messages, ["Leave blank to return to the menu"
+	, "<InvalidLogon>", "<InvalidLogon>", "<UnknownUser>", "<UnknownUser>"]);
+check("form: text strings restored", r.replaced, {});
+check("form: logged on", r.logged_on, true);
+r = run({ keys: ["e", "e"], names: ["", "Good"], can_move: true });
+check("form: blank returns to the menu", [r.menus.length, r.logins], [2, ["Good"]]);
+r = run({ keys: ["b"], names: ["Bob"], can_move: true });
+check("form: a letter typed at the menu begins the name", [r.unget, r.logins], ["b", ["Bob"]]);
+check("form: supplied name", run({ keys: ["\r"], rlogin_name: "Good", can_move: true }).logins, ["Good"]);
+r = run({ keys: ["\r"], names: ["Good"], rlogin_name: "Bad", can_move: true });
+check("form: supplied name can be corrected", [r.logins, r.defaults], [["Bad", "Good"], ["Bad"]]);
+r = run({ keys: ["e"], names: ["Bad", "Bad", "Bad"], can_move: true, options: { login_prompts: 4 } });
+check("form: attempts limited", [r.logins, r.hung_up], [["Bad", "Bad"], true]);
+r = run({ keys: ["e"], names: ["Good"], can_move: true, menu_file: "matrixlogin" });
+check("form: display file", [r.shown, r.text.indexOf("@BAR:login@")], [["matrixlogin", "matrixlogin"], -1]);
+[{ options: { form: false } }, { login_options: { legacy_prompts: true } }, { fields: [] }].forEach(function (opts) {
+	opts.keys = ["\r"];
+	opts.names = ["Good"];
+	opts.can_move = true;
+	r = run(opts);
+	check("prompts: " + JSON.stringify(opts), [r.logins, /\S/.test(r.prompts[0])], [["Good"], true]);
+});
 
 if (failures.length)
 	throw new Error(failures.length + " failure(s):\n" + failures.join("\n"));

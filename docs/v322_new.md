@@ -2044,7 +2044,9 @@
   keys, text, hints and access requirements, the colors and the box are set in
   `modopts.ini` `[matrix]`, as are items of your own; a display file
   (`text/menu/matrix.*`; `matrixexample.msg` is a start) can replace the whole
-  menu. To use it, set SCFG->System->Loadable Modules->Login to `matrix`
+  menu. The login ID and password are entered in a box too (`form = false` for
+  the usual prompts). To use it, set SCFG->System->Loadable Modules->Login to
+  `matrix`
 - The Baja FTP client (`ftp.src`/`ftp.bin`) has been ported to JavaScript
   as `ftpclient.js` (the new name avoids shadowing the `load/ftp.js`
   library for scripts that `require('ftp.js')`); sysops with an external
