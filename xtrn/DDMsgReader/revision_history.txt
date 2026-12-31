@@ -5,6 +5,10 @@ Revision History (change log)
 =============================
 Version  Date         Description
 -------  ----         -----------
+1.98f    2026-12-30   Fix: In the operator menu for moderated sub-boards, the
+                      hotkey to validate the message is now V. It was A, which
+                      is also the hotkey to quick-validate the user, so
+                      pressing A quick-validated the user instead.
 1.98e    2026-12-18   Fix for issue #1605: An email's attached file is deleted
                       when the sender or a sysop downloads it (fix authored by
                       Claude)
