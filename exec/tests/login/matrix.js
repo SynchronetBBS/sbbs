@@ -17,9 +17,10 @@ function check(desc, got, expect)
 // typed at the login prompt
 function run(opts)
 {
-	var r = { menus: [], logins: [], shown: [], ran: [], pauses: 0, unget: "", messages: [], prompts: [], defaults: [], replaced: {}, hung_up: false, logged_on: false, newuser: 0, text: "" };
+	var r = { menus: [], logins: [], shown: [], ran: [], pauses: 0, unget: "", messages: [], prompts: [], defaults: [], passwords: [], rows: [], replaced: {}, hung_up: false, logged_on: false, newuser: 0, text: "" };
 	var keys = opts.keys.slice();
 	var names = (opts.names || []).slice();
+	var passwords = (opts.passwords || []).slice();
 	var usable = opts.usable !== false;
 	var scope = {
 		bbs: {
@@ -30,12 +31,14 @@ function run(opts)
 			menu: function (name) { r.shown.push(name); return true; },
 			exec: function (cmd) { r.ran.push(cmd); },
 			expand_atcodes: function (str) { return str; },
-			login: function (name, prompt) {
+			login: function (name, prompt, password) {
 				r.logins.push(name);
+				r.passwords.push(password);
+				r.rows.push(scope.console.current_row + 1);
 				r.prompts.push(prompt);
 				if (name === "Bad")	// (its password was asked for)
-					scope.console.current_column = 0;
-				return name === "Good";
+					scope.console.current_row++;
+				return name === "Good" || name === "Nopass";
 			},
 			text: function (id) { return "\r\n<" + id + ">\r\n"; },
 			replace_text: function (id, text) { r.replaced[id] = text; },
@@ -47,11 +50,17 @@ function run(opts)
 			logline: function () {}
 		},
 		system: {
-			node_list: [{}], login_settings: LOGIN_PWPROMPT, settings: opts.settings || 0,
+			node_list: [{}], login_settings: opts.no_pwprompt ? 0 : LOGIN_PWPROMPT, settings: opts.settings || 0,
 			mods_dir: "/nonexistent/", exec_dir: "/exec/",
 			matchuser: function (name) { return name == "Guest" && opts.guest_exists !== false ? 2 : 0; },
-			find_login_id: function () { return 0; },
+			find_login_id: function (name) { return name == "Nopass" ? 3 : name == "Good" ? 4 : 0; },
+			check_name: function () { return false; },
 			trashcan: function (list, name) { return name == "Blocked"; }
+		},
+		User: function (number) {
+			this.settings = 0;
+			this.is_sysop = false;
+			this.security = { password: number == 3 ? "" : "PW" };
 		},
 		js: { exec: function (path) { r.ran.push(path); }, terminated: false, global: js.global, exec_dir: js.exec_dir, load_path_list: js.load_path_list },
 		console: {
@@ -65,7 +74,23 @@ function run(opts)
 			putmsg: function (str) { r.text += str; },
 			strlen: function (str) { return str.length; },
 			ungetkeys: function (str) { r.unget += str; },
-			getstr: function (str) { r.defaults.push(typeof str == "string" ? str : ""); return names.length ? names.shift() : ""; },
+			status: 0,
+			getstr: function (str, maxlen, mode) {
+				this.status &= ~(CON_UPARROW | CON_LEFTARROW | CON_BACKSPACE);
+				if (this.status & CON_PASSWORD) {
+					var key = passwords.length ? passwords.shift() : "PW";
+					if (typeof key == "string")
+						return key;
+					this.status |= key;
+					return str;
+				}
+				r.defaults.push(typeof str == "string" ? str : "");
+				var name = names.length ? names.shift() : "";
+				if (typeof name == "string")
+					return name;
+				this.status |= name;
+				return "";
+			},
 			pause: function () { r.pauses++; },
 			yesno: function () { return !!opts.yes; }
 		},
@@ -160,13 +185,22 @@ check("form: fields", r.text.match(/@BAR:(login|password)@ +@BAR@/g).length >= 2
 check("form: no password prompt", r.prompts, ["", "", ""]);
 check("form: last name to edit", r.defaults, ["", "Bad", "Nobody"]);
 check("form: hint and errors", r.messages, ["Leave blank to return to the menu"
-	, "<InvalidLogon>", "<InvalidLogon>", "<UnknownUser>", "<UnknownUser>"]);
+	, "<InvalidLogon>", "<InvalidLogon>", "<InvalidLogon>", "<InvalidLogon>"]);
 check("form: text strings restored", r.replaced, {});
 check("form: logged on", r.logged_on, true);
 r = run({ keys: ["e", "e"], names: ["", "Good"], can_move: true });
 check("form: blank returns to the menu", [r.menus.length, r.logins], [2, ["Good"]]);
 r = run({ keys: ["b"], names: ["Bob"], can_move: true });
 check("form: a letter typed at the menu begins the name", [r.unget, r.logins], ["b", ["Bob"]]);
+r = run({ keys: ["e"], names: ["Bad", "Good"], can_move: true, passwords: [CON_UPARROW, "Secret"] });
+check("form: up-arrow to the login ID", [r.logins, r.defaults, r.passwords], [["Good"], ["", "Bad"], ["Secret"]]);
+r = run({ keys: ["\r"], names: ["Good"], rlogin_name: "Bad", can_move: true, passwords: [CON_LEFTARROW, CON_BACKSPACE, "Secret"] });
+check("form: left-arrow to a supplied login ID", [r.logins, r.defaults, r.passwords], [["Good"], ["Bad"], ["Secret"]]);
+r = run({ keys: ["e"], names: ["Nopass"], can_move: true });
+check("form: no password needed", [r.logins, r.passwords], [["Nopass"], [undefined]]);
+r = run({ keys: ["e"], names: ["Nobody", "Good"], can_move: true, no_pwprompt: true });
+check("form: unknown user, no password asked", [r.passwords, r.messages[2]], [[undefined, "PW"], "<UnknownUser>"]);
+check("form: not left in the password field", r.rows[0] != 6, true);
 check("form: supplied name", run({ keys: ["\r"], rlogin_name: "Good", can_move: true }).logins, ["Good"]);
 r = run({ keys: ["\r"], names: ["Good"], rlogin_name: "Bad", can_move: true });
 check("form: supplied name can be corrected", [r.logins, r.defaults], [["Bad", "Good"], ["Bad"]]);
@@ -181,6 +215,23 @@ check("form: display file", [r.shown, r.text.indexOf("@BAR:login@")], [["matrixl
 	r = run(opts);
 	check("prompts: " + JSON.stringify(opts), [r.logins, /\S/.test(r.prompts[0])], [["Good"], true]);
 });
+
+r = run({ keys: ["e", "e"], names: [CON_BACKSPACE, "Good"], can_move: true, options: { login_prompts: 1 } });
+check("form: backspace from an empty login ID", [r.menus.length, r.logins], [2, ["Good"]]);
+r = run({ keys: ["e", "e"], names: ["Bad", CON_BACKSPACE, CON_BACKSPACE, "Good"], can_move: true });
+check("form: backspace clears a login ID first", [r.menus.length, r.defaults], [2, ["", "Bad", "", ""]]);
+
+r = run({ keys: ["e"], names: ["\x01Go\x07od"], can_move: true });
+check("form: control characters removed", r.logins, ["Good"]);
+
+// Notices before disconnecting
+var notice = /Too many login attempts/;
+r = run({ keys: ["e"], names: ["Bad", "Bad"], can_move: true, options: { login_prompts: 4, goodbye: "So long" } });
+check("too many attempts: notice", [notice.test(r.text), /So long/.test(r.text), r.hung_up], [true, false, true]);
+r = run({ keys: ["d"], options: { goodbye: "So long" } });
+check("disconnect: goodbye", [notice.test(r.text), /So long/.test(r.text), r.hung_up], [false, true, true]);
+r = run({ keys: ["e"], names: ["Blocked"], can_move: true });
+check("blocked name: no notice", [notice.test(r.text), r.hung_up], [false, true]);
 
 if (failures.length)
 	throw new Error(failures.length + " failure(s):\n" + failures.join("\n"));

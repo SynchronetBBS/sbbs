@@ -2507,6 +2507,8 @@
 - `console.getstr()` with `K_LEFTEXIT` or `K_RIGHTEXIT` returns on Ctrl-R,
   setting the new `CON_REDRAW` flag in `console.status`, for the caller to
   redraw its lines
+- `bbs.login()` no longer prompts for a password supplied to it when the user
+  name is unknown
 - New `K_LIGHTBAR` mode for `console.getkey()` and `console.inkey()`:
   Left/Right/Enter select a command word of the last `console.mnemonics()`
   prompt; Tab acts as Right unless Ctrl-I is set in `console.ctrlkey_passthru`

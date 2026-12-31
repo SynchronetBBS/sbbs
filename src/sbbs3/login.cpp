@@ -74,11 +74,15 @@ int sbbs_t::login(const char *username, const char *pw_prompt, const char* user_
 	if (!useron.number) {
 		if ((cfg.sys_login & LOGIN_PWPROMPT) && pw_prompt != NULL) {
 			SAFECOPY(useron.alias, username);
-			bputs(pw_prompt);
-			console |= CON_PASSWORD;
-			getstr(str, LEN_PASS * 2, K_UPPER | K_LOWPRIO | K_TAB);
 			// We don't care about the password in this case, we already know it's a bad user-ID
-			console &= ~CON_PASSWORD;
+			if (user_pw != NULL)
+				SAFECOPY(str, user_pw);
+			else {
+				bputs(pw_prompt);
+				console |= CON_PASSWORD;
+				getstr(str, LEN_PASS * 2, K_UPPER | K_LOWPRIO | K_TAB);
+				console &= ~CON_PASSWORD;
+			}
 			badlogin(useron.alias, str);
 			bputs(text[InvalidLogon]);
 			if (cfg.sys_misc & SM_ECHO_PW)

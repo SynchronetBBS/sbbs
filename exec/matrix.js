@@ -63,6 +63,9 @@ function load_options()
 		form_hint: "Leave blank to return to the menu",
 		form_field_attr: "HW0",
 		form_error_attr: "HR",
+		goodbye: "",
+		// (with delays, to be read before the terminal closes)
+		too_many_attempts: "\r\n\x01n\x01h\x01rToo many login attempts, disconnecting@ELLIPSIS@\x01n\r\n\x01.\x01.",
 	};
 	var login_opts = load("modopts.js", "login") || { email_passwords: true };
 	var matrix_opts = load("modopts.js", "matrix") || {};
@@ -417,28 +420,101 @@ function goto_below(form)
 	console.print("\x01J");
 }
 
-// bbs.login(), with the cursor in the password field. Returns true or the
-// error message, which it would display at the cursor.
-function login_in_form(name, form)
+// Will bbs.login() need a password for this login ID? (if not known to, it
+// asks for one itself)
+function needs_password(name)
+{
+	name = name.replace(/^[*!]/, "");	// (QWK or fast logon)
+	if(bbs.pending_login && bbs.pending_login.alias.toUpperCase() == name.toUpperCase())
+		return false;	// already authenticated
+	var number = system.find_login_id(name);
+	var found = number > 0 ? new User(number) : null;
+	if(!found || (found.settings & (USER_DELETED | USER_INACTIVE)))
+		return !!(system.login_settings & LOGIN_PWPROMPT);
+	return found.is_sysop || !!found.security.password;
+}
+
+// Returns the password entered in its field, or null to go back to the login
+// ID: up-arrow, or left-arrow from the start of the field
+function get_password(field)
+{
+	var str = "";
+
+	while(bbs.online && !js.terminated) {
+		goto_field(field);
+		console.status |= CON_PASSWORD;
+		// (without K_AUTODEL, K_EDIT clears the rest of the line)
+		str = console.getstr(str, LEN_PASS * 2, K_UPPER | K_LOWPRIO | K_TAB | K_EDIT | K_LEFTEXIT
+			| (str ? K_USEOFFSET : K_AUTODEL));
+		console.status &= ~CON_PASSWORD;
+		if(console.status & (CON_UPARROW | CON_LEFTARROW))
+			return null;
+		// Backspace at the start of the field, etc. end the input too
+		if(!(console.status & (CON_BACKSPACE | CON_DELETELINE | CON_REDRAW)))
+			break;
+	}
+	return str;
+}
+
+// bbs.login(), with the cursor on the line after the password field, or in
+// it for the entry of a password to be simulated. Returns true or the error
+// message, which it would display at the cursor.
+function login_in_form(name, form, password)
 {
 	var unknown = bbs.text("UnknownUser");
 	var invalid = bbs.text("InvalidLogon");
+
+	// Not asked for a password: don't wait (for the failed login delay) in its
+	// field, as if it was
+	if(password === undefined && !bbs.pending_login)
+		goto_below(form);
+	var row = console.current_row;
 
 	bbs.replace_text("UnknownUser", "");
 	bbs.replace_text("InvalidLogon", "");
 	// (asked of a sysop, on the line after the password: go below the form)
 	bbs.replace_text("SystemPassword", "\x01n"
-		+ new Array(Math.max(0, form.below - form.password.y - 1) + 1).join("\r\n") + "\x01J" + bbs.text("SystemPassword"));
+		+ new Array(Math.max(0, form.below - row - 1) + 1).join("\r\n") + "\x01J" + bbs.text("SystemPassword"));
 	try {
-		if(bbs.login(name, ""))
+		if(bbs.login(name, "", password))
 			return true;
 	} finally {
 		bbs.revert_text("UnknownUser");
 		bbs.revert_text("InvalidLogon");
 		bbs.revert_text("SystemPassword");
 	}
-	// The cursor is still in the field if a password wasn't asked for
-	return (console.current_column > 0 ? unknown : invalid).trim();
+	// The cursor hasn't moved if a password wasn't asked for
+	return (password === undefined && console.current_row == row ? unknown : invalid).trim();
+}
+
+// Editing a field may have cleared the rest of its line
+function redraw_form(form, text)
+{
+	console.print("\x01n");
+	console.gotoxy(1, form.top);
+	return show_form(text) || form;
+}
+
+// Returns the login ID entered in its field, or null to quit the form:
+// Backspace in an empty field
+function get_login_id(field, str)
+{
+	var edit = K_EDIT | K_AUTODEL;
+
+	while(bbs.online && !js.terminated) {
+		var blank = !str;
+		goto_field(field);
+		str = console.getstr(str, LEN_ALIAS
+			, K_UPRLWR | K_TAB | K_ANSI_CPR | K_NOCRLF | K_LEFTEXIT | K_MSG | (blank ? 0 : edit));
+		// K_MSG: down-arrow is the same as Enter, but control characters are allowed
+		str = str.replace(/[\x00-\x1f]/g, "");
+		if(!(console.status & (CON_UPARROW | CON_LEFTARROW | CON_BACKSPACE | CON_DELETELINE | CON_REDRAW)))
+			return truncsp(str);
+		if(blank && !str && (console.status & CON_BACKSPACE))
+			return null;
+		edit = K_EDIT | K_USEOFFSET;	// nowhere to go: continue where the cursor was
+	}
+	return "";
 }
 
 function form_login(supplied_name)
@@ -468,30 +544,39 @@ function form_login(supplied_name)
 	else if(options.form_hint)
 		console.center(attr_option(options.hint_attr) + options.form_hint + "\x01n");
 
-	goto_field(form.login);
+	var password;
+	str = again ? again.name : "";
 	if(supplied_name && !typed_name)
 		str = supplied_name;
 	else {
 		if(typed_name)
 			console.ungetkeys(typed_name, /* insert: */true);
-		str = console.getstr(again ? again.name : "", LEN_ALIAS
-			, K_UPRLWR | K_TAB | K_ANSI_CPR | K_NOCRLF | (again ? K_EDIT | K_AUTODEL : 0));
+		str = get_login_id(form.login, str);
 	}
-	str = truncsp(str);
-	if(!str)
-		return 1;
-	if(str.toUpperCase() == "NEW") {
-		clear_screen();
-		return newuser();
+	while(true) {
+		if(str === null)
+			return 0;
+		if(!str)
+			return 1;
+		if(str.toUpperCase() == "NEW") {
+			clear_screen();
+			return newuser();
+		}
+		form = redraw_form(form, text);
+		goto_field(form.login);
+		console.print(str);
+		goto_field(form.password);
+		if(!needs_password(str))
+			break;
+		password = get_password(form.password);
+		if(password !== null)
+			break;
+		form = redraw_form(form, text);
+		str = get_login_id(form.login, str);
 	}
-	// Editing the name may have cleared the rest of its line
-	console.print("\x01n");
-	console.gotoxy(1, form.top);
-	form = show_form(text) || form;
-	goto_field(form.login);
-	console.print(str);
-	goto_field(form.password);
-	var result = login_in_form(str, form);
+	if(!bbs.online)
+		return 0;
+	var result = login_in_form(str, form, password);
 	goto_below(form);
 	if(result === true)
 		logged_in();
@@ -553,6 +638,7 @@ function sysinfo()
 
 function hangup()
 {
+	console.putmsg(options.goodbye);
 	bbs.hangup();
 	return 0;
 }
@@ -597,6 +683,8 @@ function main()
 			attempts += run_item(item);
 	}
 	// Login failure
+	if(bbs.online && !js.terminated)
+		console.putmsg(options.too_many_attempts);
 	if(bbs.online)
 		bbs.hangup();
 }
