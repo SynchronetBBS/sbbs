@@ -1,6 +1,6 @@
                          SlyEdit message editor
-                              Version 2.05
-                        Release date: 2026-11-24
+                              Version 2.06
+                        Release date: 2026-12-30
 
                                   by
 
@@ -1010,6 +1010,8 @@ message to lower-case and comparing them with the words in the dictionary.
 ===================
 Version  Date         Description
 -------  ----         -----------
+2.06     2026-12-30   Bug fix: Q now quits the dictionary language menu, as its
+                      border says
 2.02     2026-04-27   Bug fix: When uploading a message (with /UPLOAD or /UL),
                       use the uploaded message file as-is (don't interpret
                       attribute codes, etc.)

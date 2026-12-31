@@ -103,8 +103,8 @@ if (console.screen_columns < 80)
 }
 
 // Version information
-var EDITOR_VERSION = "2.05";
-var EDITOR_VER_DATE = "2026-11-27";
+var EDITOR_VERSION = "2.06";
+var EDITOR_VER_DATE = "2026-12-30";
 
 
 // Program variables
@@ -6414,7 +6414,7 @@ function doUserDictionaryLanguageSelection(pBoxTopLeftX, pBoxTopLeftY, pBoxWidth
 			selectedItemIndexes[i] = true;
 	}
 	dictMenu.ampersandHotkeysInItems = false;
-	dictMenu.AddAdditionalQuitKeys(["q", "Q", KEY_ESC, CTRL_C]);
+	dictMenu.AddAdditionalQuitKeys("qQ" + KEY_ESC + CTRL_C);
 	dictMenu.multiSelect = true;
 	dictMenu.borderEnabled = true;
 	dictMenu.SetBorderChars({
