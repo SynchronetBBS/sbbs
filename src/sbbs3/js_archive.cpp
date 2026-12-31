@@ -742,7 +742,7 @@ JSObject* js_CreateArchiveClass(JSContext* cx, JSObject* parent, const str_list_
 static jsSyncPropertySpec js_archive_class_doc_properties[] = {
 /*		 name,	tinyid,	flags,	ver	*/
 	{   "supported_formats",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	32002
-	    , NULL JSDOCTYPE(JSDOC_TYPE_OBJECT)},
+	    , JSDOCSTR("Array of the archive formats (file extensions) that this BBS can create, e.g. `zip`") JSDOCTYPE(JSDOC_TYPE_ARRAY)},
 	{0}
 };
 

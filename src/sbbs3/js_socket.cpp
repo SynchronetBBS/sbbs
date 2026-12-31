@@ -4519,21 +4519,21 @@ JSObject* js_CreateSocketObjectFromSet(JSContext* cx, JSObject* parent, const ch
 static jsSyncPropertySpec js_socket_class_doc_properties[] = {
 /*		 name,	tinyid,	flags,	ver	*/
 	{   "AF_INET",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("IPv4 address family") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "AF_INET6",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("IPv6 address family") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "IPPROTO_IP",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	32002
-	    , NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("Default protocol for the socket type") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "PF_INET",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("IPv4 protocol family, for the *domain* argument") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "PF_INET6",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	318
-	    , NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("IPv6 protocol family, for the *domain* argument") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "PF_UNSPEC",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	32002
-	    , NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("IPv4 or IPv6, for the *domain* argument") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "SOCK_DGRAM",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	32002
-	    , NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("Datagram (UDP) socket type") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "SOCK_STREAM",	0,	JSPROP_ENUMERATE | JSPROP_READONLY,	32002
-	    , NULL JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	    , JSDOCSTR("Stream (TCP) socket type") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{0}
 };
 

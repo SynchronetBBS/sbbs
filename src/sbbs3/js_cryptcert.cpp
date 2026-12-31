@@ -349,14 +349,14 @@ static JSBool set_property(JSContext *cx, JSObject *obj, jsid id, JSBool strict,
 
 static const unsigned ro = JSPROP_ENUMERATE | JSPROP_READONLY;
 static jsSyncPropertySpec properties[] = {
-	{"certtype", TYPE, ro, 316, nullptr JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{"version", CERT_VERSION, ro, 316, nullptr JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{"selfsigned", SELF_SIGNED, ro, 316, nullptr JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
-	{"ca", CA, ro, 316, nullptr JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
-	{"commonname", COMMON_NAME, ro, 316, nullptr JSDOCTYPE(JSDOC_TYPE_STRING)},
-	{"validfrom", VALID_FROM, ro, 316, nullptr JSDOCTYPE(JSDOC_TYPE_DATE)},
-	{"validto", VALID_TO, ro, 316, nullptr JSDOCTYPE(JSDOC_TYPE_DATE)},
-	{"current_certificate", CURSOR, JSPROP_ENUMERATE, 316, nullptr JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{"certtype", TYPE, ro, 316, JSDOCSTR("`CryptCert.TYPE.CERTIFICATE` for a single certificate, `CryptCert.TYPE.CERTCHAIN` for a chain") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{"version", CERT_VERSION, ro, 316, JSDOCSTR("X.509 version number of the selected certificate") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
+	{"selfsigned", SELF_SIGNED, ro, 316, JSDOCSTR("`true` if the selected certificate is self-signed") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{"ca", CA, ro, 316, JSDOCSTR("`true` if the selected certificate is a certificate authority (CA)") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
+	{"commonname", COMMON_NAME, ro, 316, JSDOCSTR("Common name (CN) of the selected certificate's subject, `undefined` if it has none") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{"validfrom", VALID_FROM, ro, 316, JSDOCSTR("Date and time the selected certificate becomes valid") JSDOCTYPE(JSDOC_TYPE_DATE)},
+	{"validto", VALID_TO, ro, 316, JSDOCSTR("Date and time the selected certificate expires") JSDOCTYPE(JSDOC_TYPE_DATE)},
+	{"current_certificate", CURSOR, JSPROP_ENUMERATE, 316, JSDOCSTR("Index of the selected certificate in the chain (0 = first). Set it to a `CryptCert.CURSOR` value to select another") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{"trusted_implicit", TRUSTED, JSPROP_ENUMERATE, 316, JSDOCSTR("Enable this CA for check() in this global scope.") JSDOCTYPE(JSDOC_TYPE_BOOLEAN)},
 	{0}
 };

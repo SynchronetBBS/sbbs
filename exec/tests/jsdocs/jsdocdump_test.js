@@ -352,6 +352,9 @@ function main(tool)
 			check(typeof pr.doc_only === "boolean", doc.objects[i].name + "." + pr.name + ".doc_only is a boolean");
 			check(pr.type === undefined || (typeof pr.type === "string" && pr.type.length > 0), doc.objects[i].name + "." + pr.name + ".type is omitted or a non-empty string");
 			check(pr.ver > 0, doc.objects[i].name + "." + pr.name + " has a version");
+			// hidden (non-enumerable) properties may go undescribed
+			if (pr.enumerable && pr.alias_of === undefined)
+				check(typeof pr.desc === "string" && /\S/.test(pr.desc), doc.objects[i].name + "." + pr.name + " has a description");
 			// every property is typed, except those still listed in UNTYPED_ALLOWED
 			if (UNTYPED_ALLOWED[doc.objects[i].name + "." + pr.name] === undefined)
 				check(VALID_TYPES.indexOf(pr.type) >= 0, doc.objects[i].name + "." + pr.name + " has a type (string, number, boolean, object, array or date)");
@@ -363,6 +366,8 @@ function main(tool)
 		for (j = 0; j < doc.objects[i].methods.length; j++) {
 			check(!/^\s*\[?\s*,/.test(doc.objects[i].methods[j].args || ""), doc.objects[i].name + "." + doc.objects[i].methods[j].name + "() usage does not begin with a comma");
 			check(doc.objects[i].methods[j].ver > 0, doc.objects[i].name + "." + doc.objects[i].methods[j].name + "() has a version");
+			if (doc.objects[i].methods[j].alias_of === undefined)
+				check(typeof doc.objects[i].methods[j].desc === "string" && /\S/.test(doc.objects[i].methods[j].desc), doc.objects[i].name + "." + doc.objects[i].methods[j].name + "() has a description");
 		}
 
 	for (i = 0; i < g.methods.length; i++) {
