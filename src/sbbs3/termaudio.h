@@ -39,6 +39,9 @@
 #define TERMAUDIO_CHAN_LAST  15
 #define TERMAUDIO_SLOT_LAST  255
 
+/* Longest music string CTerm plays in full */
+#define TERMAUDIO_MAX_NOTES  1022
+
 /* Keys typed while waiting for an APC reply that will be handed back */
 #define TERMAUDIO_PUSHBACK_MAX 128
 
@@ -78,6 +81,10 @@ float termaudio_db_from_pct(int pct);
    "50" -> percent via termaudio_db_from_pct(); "-6dB"/"+3db" -> that float.
    Returns false and leaves *db untouched on anything else. */
 bool termaudio_parse_volume(const char* arg, float* db);
+
+/* Can notes be sent as "ANSI music"? Only the characters of, and no longer
+   than, a music string that CTerm accepts. */
+bool termaudio_valid_notes(const char* notes);
 
 /* Split the volume from a @SOUND: or @MUSIC: argument ("<file>[:<volume>]")
    at its last ':', unless that is a drive letter's (e.g. "C:\x.ogg"):

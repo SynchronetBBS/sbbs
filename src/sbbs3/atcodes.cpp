@@ -1068,21 +1068,14 @@ const char* sbbs_t::atcode(const char* sp, char* str, size_t maxlen, int* pmode,
 		return nulstr;
 	}
 
-	// PLAY:<notes> plays a tune (e.g. "MBT140O2L8CDE") as "ANSI music". Only CTerm's
-	// introducer is unambiguous (others would delete lines or show the notes), so
-	// other terminals get a bell
+	// PLAY:<notes> plays a tune (e.g. "MBT140O2L8CDE") as "ANSI music", or a bell
+	// on terminals that can't. NO_SOUND is checked here since outchar() only drops
+	// bells once the user is fully logged on (after the HappyBirthday text)
 	if (strncmp(sp, "PLAY:", 5) == 0) {
-		const char* notes = sp + 5;
-
-		if (*notes == '\0' || strspn(notes, "aAbBcCdDeEfFgGlLmMnNoOpPsStT0123456789.-+#<>") != strlen(notes))
+		if (!termaudio_valid_notes(sp + 5))
 			return NULL;
-		if (term->cterm_version < 1 || !term->supports(ANSI))
+		if (!play_notes(sp + 5) && !(useron.misc & NO_SOUND))
 			outchar('\a');
-		else if (!(useron.misc & NO_SOUND)) {
-			char music[160];
-			snprintf(music, sizeof music, "\x1b[|%s\x0e", notes);
-			term_out(music);
-		}
 		return nulstr;
 	}
 

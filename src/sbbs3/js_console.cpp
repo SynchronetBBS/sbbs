@@ -1844,6 +1844,34 @@ js_play_music(JSContext *cx, uintN argc, jsval *arglist)
 }
 
 static JSBool
+js_play_notes(JSContext *cx, uintN argc, jsval *arglist)
+{
+	jsval *    argv = JS_ARGV(cx, arglist);
+	sbbs_t*    sbbs;
+	char*      notes;
+	bool       result;
+	jsrefcount rc;
+
+	if ((sbbs = (sbbs_t*)js_GetClassPrivate(cx, JS_THIS_OBJECT(cx, arglist), &js_console_class)) == NULL)
+		return JS_FALSE;
+
+	JS_SET_RVAL(cx, arglist, JSVAL_FALSE);
+
+	if (argc < 1 || JSVAL_NULL_OR_VOID(argv[0]))
+		return JS_TRUE;
+	JSVALUE_TO_MSTRING(cx, argv[0], notes, NULL);
+	HANDLE_PENDING(cx, notes);
+	if (notes == NULL)
+		return JS_TRUE;
+	rc = JS_SUSPENDREQUEST(cx);
+	result = sbbs->play_notes(notes);
+	free(notes);
+	JS_RESUMEREQUEST(cx, rc);
+	JS_SET_RVAL(cx, arglist, BOOLEAN_TO_JSVAL(result));
+	return JS_TRUE;
+}
+
+static JSBool
 js_palette_fade(JSContext *cx, uintN argc, jsval *arglist, unsigned level)
 {
 	jsval *    argv = JS_ARGV(cx, arglist);
@@ -3790,6 +3818,13 @@ static jsSyncMethodSpec js_console_functions[] = {
 		        "background music on the user's terminal, replacing any other music playing (music already playing "
 		        "the same file is not restarted; only its volume is set). Arguments and return value as "
 		        "for `play_sound()`")
+	 , 322
+	},
+	{"play_notes",      js_play_notes,      1, JSTYPE_BOOLEAN,  JSDOCSTR("string notes")
+	 , JSDOCSTR("Play a tune on the user's terminal as ANSI music, in the notation of the BASIC `PLAY` statement "
+		        "(e.g. `\"MBT140O2L8CDEFG4\"`, where `MB` plays it in the background). Up to 1022 characters.\\\n"
+		        "Returns `false`, having sent nothing, if the terminal isn't CTerm-based (e.g. SyncTERM), the user has "
+		        "disabled sound or ANSI, or *notes* is too long or contains an invalid character.")
 	 , 322
 	},
 	{"cache_sound",     js_cache_sound,     1, JSTYPE_BOOLEAN,  JSDOCSTR("string filename")

@@ -34,9 +34,11 @@ music" (the notation of the BASIC PLAY statement), e.g.:
 
 MB plays it in the background; without it, output waits for the tune to
 end. The code can't contain spaces and is limited to 126 characters; a
-longer tune can be split between codes. This needs SyncTERM, but not
-libsndfile. Other terminals get a bell (beep) instead, and a user who has
-turned sound off gets neither. The HappyBirthday text string uses it.
+longer tune can be split between codes, or played by a script with
+console.play_notes() (up to 1022 characters, spaces allowed). This needs
+a CTerm-based terminal (e.g. SyncTERM), but not libsndfile. Other
+terminals get a bell (beep) instead, and a user who has turned sound off
+gets neither. The HappyBirthday text string uses it.
 
 Lightbar sounds
 ---------------

@@ -516,6 +516,7 @@ public:
 	void audio_music_volume(float db);
 	bool sound_path(const char* fname, char* path, size_t size);
 	bool play_sound(const char* fname, bool music, float db);
+	bool play_notes(const char* notes);
 	void lightbar_sound(int text_id);
 	bool palette_fade(unsigned level, unsigned ms);
 	void palette_settle(void);

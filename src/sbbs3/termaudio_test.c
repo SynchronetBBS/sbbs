@@ -317,6 +317,23 @@ int main(void)
 #undef FEED
 	}
 
+	/* --- Notes ("ANSI music") --- */
+	{
+		char notes[TERMAUDIO_MAX_NOTES + 2];
+
+		CHECK(termaudio_valid_notes("MBT140O2L8G.G16A-4<B+>P"), "a tune");
+		CHECK(termaudio_valid_notes("mb t140 c#"), "lowercase and spaces");
+		CHECK(!termaudio_valid_notes(""), "no notes");
+		CHECK(!termaudio_valid_notes("CDX"), "a character not in the notation");
+		CHECK(!termaudio_valid_notes("CD\x0e" "E"), "a control character");
+		memset(notes, 'C', sizeof(notes));
+		notes[TERMAUDIO_MAX_NOTES] = '\0';
+		CHECK(termaudio_valid_notes(notes), "the longest tune");
+		notes[TERMAUDIO_MAX_NOTES] = 'C';
+		notes[TERMAUDIO_MAX_NOTES + 1] = '\0';
+		CHECK(!termaudio_valid_notes(notes), "too long a tune");
+	}
+
 	printf("%d tests run, %d failed\n", tests_run, tests_failed);
 	return tests_failed == 0 ? 0 : 1;
 }

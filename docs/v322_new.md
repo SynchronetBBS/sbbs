@@ -52,8 +52,9 @@
   Bounded by `max_sound_file_size` and
   `max_cache_file_size` in `ctrl/main.ini`
 - New `@PLAY:notes@` @-code plays a tune (e.g. `@PLAY:MBT140O2L8CDEFG4@`)
-  as ANSI music in SyncTERM, or sounds a bell on other terminals. The
-  birthday greeting at logon now plays "Happy Birthday" with it
+  as ANSI music on CTerm-based terminals (e.g. SyncTERM), or sounds a bell
+  on others. The birthday greeting at logon now plays "Happy Birthday" with
+  it
 - New `@FADEIN@` and `@FADEOUT@` @-codes (optionally `:milliseconds`, 500
   by default) fade a display file's screen in from black or out to black,
   by changing the palette of terminals that allow it (e.g. SyncTERM,
@@ -2463,6 +2464,8 @@
   behind (issue #1260)
 - Fix: `bbs.get_archive_formats()` throws on an allocation failure
   instead of returning a partial list (issue #1262)
+- New `console.play_notes()` plays a tune as ANSI music on CTerm-based
+  terminals (e.g. SyncTERM), as the `@PLAY:` @-code does
 - New `console.play_sound()`, `play_music()`, `cache_sound()`,
   `music_volume()`, `stop_music()` and `stop_sound()` methods: the
   terminal audio @-codes' features, for scripts

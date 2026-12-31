@@ -81,6 +81,14 @@ bool termaudio_parse_volume(const char* arg, float* db)
 	return true;
 }
 
+bool termaudio_valid_notes(const char* notes)
+{
+	size_t len = strlen(notes);
+
+	return len > 0 && len <= TERMAUDIO_MAX_NOTES
+	       && strspn(notes, "aAbBcCdDeEfFgGlLmMnNoOpPsStT0123456789.-+#<> ") == len;
+}
+
 bool termaudio_split_volume(char* arg, float* db)
 {
 	char* p;

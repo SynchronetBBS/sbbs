@@ -368,6 +368,25 @@ bool sbbs_t::play_sound(const char* fname, bool music, float db)
 }
 
 /****************************************************************************/
+/* Plays a tune (e.g. "MBT140O2L8CDE") as "ANSI music". Only CTerm's		*/
+/* introducer (CSI |) is used: the others are also standard sequences, and	*/
+/* other terminals could display the notes. Returns false if nothing was	*/
+/* sent: the notes are invalid, the terminal is not CTerm, or the user has	*/
+/* set NO_SOUND or turned ANSI off.											*/
+/****************************************************************************/
+bool sbbs_t::play_notes(const char* notes)
+{
+	if (!termaudio_valid_notes(notes))
+		return false;
+	if (term->cterm_version < 1 || !term->supports(ANSI) || (useron.misc & NO_SOUND))
+		return false;
+	term_out("\x1b[|");
+	term_out(notes);
+	term_out("\x0e");
+	return true;
+}
+
+/****************************************************************************/
 /* Plays the sound of a lightbar event: a text string (LightbarMoveSound,	*/
 /* LightbarHoverSound or LightbarChooseSound) with an @SOUND: code			*/
 /****************************************************************************/
