@@ -545,6 +545,8 @@
 - Fix: new users signing up at the same time could get the same user record
   (losing one of the accounts) or the same alias, and undeleting a user
   could duplicate an alias taken since (#1616)
+- Fix: a security problem with the filenames of e-mail attachments, in the
+  Terminal Server and SBBSecho (#1625, affects v3.19b through v3.21e)
 - Fix: an emulated baud rate set by a message (or other output) is
   now restored when the display ends or is aborted
 - Fix: aborting a pause prompt with the spinning cursor enabled left
@@ -654,6 +656,9 @@
   discarded
 - Fix: QWK packets packed off-line now include `NEWFILES.DAT` for users
   with that option
+- Fix: QWK packets now include every file listed in the subject of a
+  file-attach message. Files with an unsafe name, or the name of a packet
+  file (e.g. `HEADERS.DAT`), are left out and logged (#1626)
 - Fix: failed user REP imports (`.bad` files) are pruned to the newest 10;
   the old pattern never matched, so they accumulated
 - Fix: empty inbound QWKnet packets in `data/` are removed after a minute
@@ -1267,6 +1272,13 @@
   (issue #1512)
 - Fix: `uedit` and `gtkuseredit` stored a changed password as typed instead
   of in uppercase, like the terminal and Windows user editors (issue #1512)
+- Fix: mail to FidoNet addresses now follows the same rules as NetMail sent
+  from the terminal: the M restriction, no guests, and FidoNet's "Allow Users
+  to Send NetMail" setting (#1625)
+- Mail with an illegal attachment filename is refused and recorded in the
+  hack log
+- Fix: receiving a message with a very large number of attachments could
+  delay other incoming mail (#1627)
 
 ## Services
 
