@@ -5131,6 +5131,7 @@ long loginAttemptListClearAddr(link_list_t* list, const char* ip_addr)
 			default:
 				continue;
 		}
+		// coverity[LOCK:SUPPRESS] the link_list mutex is recursive
 		listRemoveNode(list, node, /* freeData: */ true);
 		count++;
 	}

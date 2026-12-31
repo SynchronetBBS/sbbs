@@ -7956,6 +7956,7 @@ void http_session_thread(void* arg)
 	        , socket, session.client.protocol, session.host_ip, session.requests
 	        , clients_remain, protected_uint32_value(thread_count) - 1, ++served, client_highwater);
 	thread_down();
+	// coverity[LOCK:SUPPRESS] the login attempt functions unlock the list before returning
 }
 
 void web_terminate(void)
@@ -7974,10 +7975,12 @@ void web_terminate(void)
 static void shutdown_sessions(void)
 {
 	listLock(&current_connections);
+	// coverity[LOCK:SUPPRESS] the link_list mutex is recursive
 	for (list_node_t* node = listFirstNode(&current_connections); node != NULL; node = listNextNode(node)) {
 		lprintf(LOG_INFO, "%04d Shutting down socket of session from %s", node->tag, (char*)node->data);
 		shutdown(node->tag, SHUT_RDWR);
 	}
+	// coverity[LOCK:SUPPRESS] the link_list mutex is recursive
 	listUnlock(&current_connections);
 }
 

@@ -615,6 +615,7 @@ static bool mouse_output_current(void)
 	out=state.output.first->data;
 	current=out!=NULL && out->epoch==atomic_load(&input_epoch);
 	if(!current)
+		// coverity[LOCK:SUPPRESS] the link_list mutex is recursive
 		out=listShiftNode(&state.output);
 	listUnlock(&state.output);
 	if(!current)

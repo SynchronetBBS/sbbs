@@ -503,6 +503,7 @@ static int js_socket_recv(js_socket_private_t *p, void *buf, int len, int flags,
 		// Each read is bounded by the remaining part of the original int length.
 		total += ret;
 		if ((!(flags & MSG_WAITALL)) || p->nonblocking)
+			// coverity[INTEGER_OVERFLOW:SUPPRESS] total never exceeds the original len
 			return total;
 		if (ret == len)
 			return total;
@@ -2627,6 +2628,7 @@ static int policy_value(const xp_tls_policy& policy, int field)
 // particular a script can set tls_policy before calling connect().
 static bool socket_policy(JSContext *cx, js_socket_private_t *p, bool server, xp_tls_policy& policy)
 {
+	// coverity[MISSING_LOCK:SUPPRESS] only this (the JS) thread writes tls_options
 	auto *options = p->tls_pending ? p->tls_pending->tls_options : p->tls_options;
 	if (options && options->server_mode == server) {
 		policy = options->policy;

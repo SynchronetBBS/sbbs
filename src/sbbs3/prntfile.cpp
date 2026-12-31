@@ -24,6 +24,7 @@
 #include "utf8.h"
 #include "petdefs.h"
 #include "sauce.h"
+#include <utility>
 
 #ifndef PRINTFILE_MAX_LINE_LEN
 #define PRINTFILE_MAX_LINE_LEN (8 * 1024)
@@ -601,7 +602,7 @@ bool sbbs_t::printfile(const char* inpath, int mode, int org_cols, JSObject* obj
 
 		line_delay = org_line_delay;
 		layout = org_layout;
-		box = org_box;
+		box = std::move(org_box);
 	}
 
 	if ((mode & P_NOABORT || rip) && online == ON_REMOTE) {

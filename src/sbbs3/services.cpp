@@ -301,10 +301,12 @@ static void client_socket_remove(SOCKET sock)
 static void shutdown_client_sockets(void)
 {
 	listLock(&client_sockets);
+	// coverity[LOCK:SUPPRESS] the link_list mutex is recursive
 	for (list_node_t* node = listFirstNode(&client_sockets); node != NULL; node = listNextNode(node)) {
 		lprintf(LOG_NOTICE, "%04d %s Shutting down client socket", node->tag, (char*)node->data);
 		shutdown(node->tag, SHUT_RDWR);
 	}
+	// coverity[LOCK:SUPPRESS] the link_list mutex is recursive
 	listUnlock(&client_sockets);
 }
 

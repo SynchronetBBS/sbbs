@@ -25,6 +25,7 @@
 #include "utf8.h"
 #include "zmodem.h"
 #include "petdefs.h"
+#include <utility>
 
 /****************************************************************************/
 /* Outputs a NULL terminated string with @-code parsing,                    */
@@ -115,7 +116,7 @@ char sbbs_t::putmsg(const char *buf, int mode, int org_cols, JSObject* obj, putm
 	box_close_shown();  // a box without its @BOX:OFF@ ends with the text, even in a hidden block
 	putmsg_depth--;
 	layout = org_layout;
-	box = org_box;
+	box = std::move(org_box);
 	cond_taken = org_cond_taken;
 	if (putmsg_depth == 0 && term->fade_in_ms)
 		palette_settle();   // @FADEIN@: the whole display is drawn
@@ -201,7 +202,7 @@ static size_t parse_box_label_code(const char* p, sbbs_t::putmsg_box_label* labe
 	if (*q != '@')
 		return 0;
 	if (label != nullptr)
-		*label = t;
+		*label = std::move(t);
 	if (foot != nullptr)
 		*foot = is_foot;
 	return q + 1 - p;
@@ -632,7 +633,7 @@ uint sbbs_t::box_label_fit(putmsg_box_label* label, int mode, char line, uint co
 		label->width += cols;
 		p += len;
 	}
-	label->text = text;
+	label->text = std::move(text);
 	return label->width > 0 ? label->width + others : 0;
 }
 
@@ -1020,7 +1021,7 @@ bool sbbs_t::box_take_foot(const char* text, putmsg_box_label* foot, std::string
 				q++;
 			if (*q == '\n')
 				q++;
-			*foot = label;
+			*foot = std::move(label);
 			rest->assign(text, p - text);
 			rest->append(q);
 			return true;
@@ -1282,7 +1283,7 @@ void sbbs_t::box_close_shown(void)
 {
 	if (!box.active) {
 		if (!box.foot.text.empty()) {   // there was no room for the box
-			putmsg_box_label foot = box.foot;
+			putmsg_box_label foot = std::move(box.foot);
 			box.foot.text.clear();
 			box_label_bar(foot, box.bar, box.foot_mode);
 		}

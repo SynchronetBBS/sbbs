@@ -2117,12 +2117,12 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 			bp = buf;
 			i = 0;
 			if (mode & EX_NOLOG)
-				poll(fds, 1, 1);
+				(void)poll(fds, 1, 1);
 			else {
 				while (poll(fds, 2, 1) > 0 && (fds[1].revents)
 				       && (i < (int)sizeof(buf) - 1))  {
-					if ((rd = read(err_pipe[0], bp, 1)) > 0)  {
-						i += rd;
+					if (read(err_pipe[0], bp, 1) == 1)  {
+						i++;
 						bp++;
 						if (*(bp - 1) == '\n')
 							break;
@@ -2192,7 +2192,7 @@ int sbbs_t::external(const char* cmdline, int mode, const char* startup_dir, con
 				int flags = fcntl(out_pipe[0], F_GETFL);
 				fcntl(out_pipe[0], F_SETFL, flags | O_NONBLOCK);
 				rd = read(out_pipe[0], bp, rd);
-				fcntl(out_pipe[0], F_SETFL, flags);
+				(void)fcntl(out_pipe[0], F_SETFL, flags);
 				if (rd < 1 && i == 0) {
 					if (exited)
 						break;

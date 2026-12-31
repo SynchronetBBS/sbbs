@@ -1508,7 +1508,9 @@ static std::string telnet_environ_value(const uchar* p, const uchar* end, const 
 			ch = *p++;  // the character as is
 		(in_value ? value : var) += (char)ch;
 	}
-	return var == name ? value : "";
+	if (var != name)
+		value.clear();
+	return value;
 }
 
 // Copy the data of a sub-negotiation (between the option and IAC SE), un-doubling each 255 (RFC 855).
@@ -1862,6 +1864,7 @@ static BYTE* telnet_interpret(sbbs_t* sbbs, BYTE* inbuf, int inlen,
 							                        , (char)TELNET_IAC, (char)TELNET_SE});
 						}
 					}
+					// coverity[LOCK:SUPPRESS] a unique_lock knows that it was unlocked
 				}
 				sbbs->telnet_cmdlen = 0;
 			}
@@ -1974,25 +1977,28 @@ bool sbbs_t::request_telnet_opt(uchar cmd, uchar opt, unsigned waitforack)
 		default:
 			return false;
 	}
-	std::unique_lock<std::mutex> lock(telnet_opt_mutex);
-	if (*option == ack && pending->ack == 0)
-		return true;    /* already set in this mode, do nothing */
-	// Every option starts out off, and a client needn't answer a request to
-	// turn off what's already off (RFC 854)
-	if (*option == 0 && (cmd == TELNET_DONT || cmd == TELNET_WONT))
-		return true;
-	const int64_t start = xp_fast_timer64_ms();
-	if (waitforack)
-		ResetEvent(telnet_ack_event);
-	if (*option != ack) {
-		*option = ack;
-		if (pending->ack == 0 || start - pending->sent >= TELNET_ANSWER_TIMEOUT) {
-			pending->sent = start;
-			pending->ack = ack;
-			send_telnet_cmd(cmd, opt);
+	int64_t start;
+	{
+		std::lock_guard<std::mutex> lock(telnet_opt_mutex);
+		if (*option == ack && pending->ack == 0)
+			return true;    /* already set in this mode, do nothing */
+		// Every option starts out off, and a client needn't answer a request to
+		// turn off what's already off (RFC 854)
+		if (*option == 0 && (cmd == TELNET_DONT || cmd == TELNET_WONT))
+			return true;
+		start = xp_fast_timer64_ms();
+		if (waitforack)
+			ResetEvent(telnet_ack_event);
+		if (*option != ack) {
+			*option = ack;
+			if (pending->ack == 0 || start - pending->sent >= TELNET_ANSWER_TIMEOUT) {
+				pending->sent = start;
+				pending->ack = ack;
+				// coverity[SLEEP:SUPPRESS] only queues it, in the order that the options change
+				send_telnet_cmd(cmd, opt);
+			}
 		}
 	}
-	lock.unlock();
 	if (waitforack) {
 		// The event is set by the answer to any request, so wait for this one's
 		while (pending->ack != 0) {
@@ -5146,6 +5152,7 @@ static uint32_t bumpMaxConcurrentAttempt(const char* host_ip)
 		memset(&entry, 0, sizeof(entry));
 		SAFECOPY(entry.ip, host_ip);
 		entry.count = 1;
+		// coverity[LOCK:SUPPRESS] the link_list mutex is recursive
 		if (listPushNodeData(&max_concurrent_attempts, &entry, sizeof(entry)) != NULL)
 			count = 1;
 	}
@@ -5163,6 +5170,7 @@ static void clearMaxConcurrentAttempt(const char* host_ip)
 	for (node = max_concurrent_attempts.first; node != NULL; node = node->next) {
 		max_concurrent_attempt_t* att = (max_concurrent_attempt_t*)node->data;
 		if (att != NULL && strcmp(att->ip, host_ip) == 0) {
+			// coverity[LOCK:SUPPRESS] the link_list mutex is recursive
 			listRemoveNode(&max_concurrent_attempts, node, /* free_data: */ true);
 			break;
 		}

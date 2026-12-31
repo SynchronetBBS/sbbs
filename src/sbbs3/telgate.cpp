@@ -504,6 +504,7 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 					uchar*  echo = buf;
 					ssize_t echo_len = rd;
 					if (escape_to_client)
+						// coverity[COPY_PASTE_ERROR:SUPPRESS] rd is the length of buf
 						echo_len = telnet_expand(buf, rd, echo_buf, sizeof(echo_buf), /* expand_cr: */ false, &echo);
 					ssize_t echoed = 0;
 					for (attempts = 0; attempts < 60 && online; attempts++) {
@@ -527,6 +528,7 @@ bool sbbs_t::telnet_gate(char* destaddr, uint mode, unsigned timeout, str_list_t
 			}
 		}
 		if (pending_sent < pending_len) {
+			// coverity[INTEGER_OVERFLOW:SUPPRESS] pending_sent < pending_len
 			i = sendsocket(remote_socket, (char*)pending + pending_sent, pending_len - pending_sent);
 			if (i > 0) {
 				pending_sent += i;

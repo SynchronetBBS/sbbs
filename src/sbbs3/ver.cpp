@@ -126,7 +126,7 @@ char* mqtt_lib_version(char* str, size_t size)
 		strlcpy(str, tmp, size);
 #ifdef USE_MOSQUITTO
 		snprintf(tmp, sizeof tmp, " (%u)", LIBMOSQUITTO_VERSION_NUMBER);
-		strlcat(str, tmp, size);
+		(void)strlcat(str, tmp, size);
 #endif
 	}
 	return str;

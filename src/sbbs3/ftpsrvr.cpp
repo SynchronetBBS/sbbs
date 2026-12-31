@@ -5482,6 +5482,7 @@ void ftp_server(void* arg)
 				if (startup->pasv_port_low)
 					startup->pasv_port_high = startup->pasv_port_low + (startup->max_clients - 1);
 				else
+					// coverity[LOCK_EVASION:SUPPRESS] sbbsctrl may save a new range at any time: used from the next PASV
 					startup->pasv_port_low = startup->pasv_port_high - (startup->max_clients - 1);
 			}
 			lprintf(LOG_DEBUG, "Passive Port Low: %u", startup->pasv_port_low);

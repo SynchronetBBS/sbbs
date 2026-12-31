@@ -524,6 +524,7 @@ long mqtt_clear_login_attempt_list(struct mqtt* mqtt, link_list_t* list)
 		}
 		count++;
 	}
+	// coverity[LOCK:SUPPRESS] the link_list mutex is recursive
 	listFreeNodes(list);
 	listUnlock(list);
 	return count;

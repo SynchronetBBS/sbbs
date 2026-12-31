@@ -1277,6 +1277,7 @@ static int fp_enter_dir(struct fp_state *s)
 			s->path[len - 1] = 0;
 	}
 	else {
+		// coverity[STRING_OVERFLOW:SUPPRESS] the length was checked above
 		strcat(s->path, name);
 	}
 	return FP_RC_REREAD;
