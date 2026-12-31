@@ -195,11 +195,11 @@ static JSBool js_pending_login(JSContext* cx, JSObject* obj, sbbs_t* sbbs, jsval
 	user.number = sbbs->pending_login.number;
 	jsrefcount rc = JS_SUSPENDREQUEST(cx);
 	int result = getuserdat(&sbbs->cfg, &user);
+	if (result != USER_SUCCESS)
+		sbbs->lprintf(LOG_ERR, "!ERROR %d reading user #%u for bbs.pending_login", result, sbbs->pending_login.number);
 	JS_RESUMEREQUEST(cx, rc);
-	if (result != USER_SUCCESS) {
-		JS_ReportError(cx, "Error %d reading user #%u", result, sbbs->pending_login.number);
-		return JS_FALSE;
-	}
+	if (result != USER_SUCCESS)
+		return JS_TRUE;
 	JSObject* userobj = js_CreateUserObject(cx, obj, NULL, &user, /* client: */ NULL, /* global_user: */ false, sbbs->mqtt);
 	if (userobj == NULL)
 		return JS_FALSE;
@@ -1037,7 +1037,7 @@ static jsSyncPropertySpec js_bbs_properties[] = {
 		, JSDOCSTR("Type of system the user is currently connected to with `telnet_gate()` or `rlogin_gate()` (see `GATEWAY_*` in `sbbsdefs.js` for valid values)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
 	{   "pending_login", BBS_PROP_PENDING_LOGIN, PROP_READONLY, 322
 		, JSDOCSTR("Instance of [User class](#User) for a user already authenticated by SSH or RLogin, whose login hasn't been completed "
-		           "with `bbs.login()` yet, otherwise `null`. Becomes `null` on the first `bbs.login()` call or when the login module exits.") JSDOCTYPE(JSDOC_TYPE_OBJECT)},
+		           "with `bbs.login()` yet, otherwise (or if the user record can't be read) `null`. Becomes `null` on the first `bbs.login()` call or when the login module exits.") JSDOCTYPE(JSDOC_TYPE_OBJECT)},
 	{   "rlogin_name", BBS_PROP_RLOGIN_NAME, JSPROP_ENUMERATE, 310
 		, JSDOCSTR("Login name given during RLogin negotiation") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "rlogin_password", BBS_PROP_RLOGIN_PASS, JSPROP_ENUMERATE, 315
