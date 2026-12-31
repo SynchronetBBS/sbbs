@@ -739,7 +739,7 @@
   `[BBS]` Options in `sbbs.ini` show the answer screen and run the login
   module for authenticated terminal callers. SSH also displays the initial
   connection banner and status messages once the terminal channel opens.
-  The stock login module and the recompiled Baja `matrix.src` display the
+  The stock login modules (`login.js` and `matrix.js`) display the
   alias and a masked password.
   Custom modules can pass `bbs.pending_login.alias` (Baja
   `_AUTO_LOGIN_NAME`) to the first `bbs.login()` (Baja `LOGIN`) call and omit
@@ -2029,9 +2029,13 @@
   `C:\DOORS\<section>\<program>.EXE`
 - Baja modules in `exec/` are no longer built during installation: the
   makefiles there are gone, as is the `baja` step of the Linux installer.
-  The only Baja source left is `matrix.src` (an optional light-bar logon
-  module, unused by a stock configuration), which a sysop can still
-  compile with the `baja` utility
+  No stock Baja modules are left
+- The login matrix, a login module with a lightbar menu (existing user, new
+  user, guest, disconnect), is now JavaScript (`matrix.js`). Its items, their
+  keys, text, hints and access requirements, the colors and the box are set in
+  `modopts.ini` `[matrix]`, as are items of your own; a display file
+  (`text/menu/matrix.*`; `matrixexample.msg` is a start) can replace the whole
+  menu. To use it, set SCFG->System->Loadable Modules->Login to `matrix`
 - The Baja FTP client (`ftp.src`/`ftp.bin`) has been ported to JavaScript
   as `ftpclient.js` (the new name avoids shadowing the `load/ftp.js`
   library for scripts that `require('ftp.js')`); sysops with an external

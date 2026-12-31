@@ -56,7 +56,9 @@ function run(opts)
 		load: function (a, b) {
 			if (a === "modopts.js" && b === "login")
 				return options;
-			return load.apply(js.global, [scope].concat(Array.prototype.slice.call(arguments)));
+			if (a === "login_lib.js")	// (the one beside the login.js under test)
+				a = js.exec_dir + "../../load/login_lib.js";
+			return load.apply(js.global, [scope, a].concat(Array.prototype.slice.call(arguments, 1)));
 		}
 	};
 	try {

@@ -249,11 +249,11 @@ def full_login(root, sbbs, port, command, baja=None):
         'if (bbs.pending_login !== pending) throw new Error("Not the same object");\n'
         'load(system.exec_dir + "login.js");')
 
-    def check_output(source, send, enabled, matrix=False):
+    def check_output(source, send, enabled, menu=None, password=b'Password: '):
         output = bytearray()
         prompts = [(b'\x1b[6n', b'\x1b[24;80R')]
-        if matrix:
-            prompts.append((b'Guest User Account', b'\r'))  # Select Existing User Account
+        if menu:
+            prompts.append((menu, b'\r'))  # Choose the highlighted item
         while select.select([source], [], [], 10)[0]:
             chunk = os.read(source.fileno(), 4096)
             if not chunk:
@@ -264,8 +264,7 @@ def full_login(root, sbbs, port, command, baja=None):
         text = re.sub(rb'\x1b\[[0-9;]*m', b'', output)
         assert text.count(b'Logged on as SSH Test') == 1, text[-300:]
         assert b'TESTPASS' not in text
-        password = b'PW: ********' if matrix else b'Password: ********'
-        for line in (b'Test answer screen', b'Login: SSH Test', password):
+        for line in (b'Test answer screen', b'Login: SSH Test', password + b'********'):
             assert text.count(line) == int(enabled), text[-300:]
         assert text.count(b'Copyright ') == 1, text
         return text
@@ -302,25 +301,30 @@ def full_login(root, sbbs, port, command, baja=None):
                 sftp_version(command + ['-s', '127.0.0.1', 'sftp'])
                 wait_node_idle(process, log, offset)
 
-            def check_rlogin(term, enabled, matrix=False):
+            def check_rlogin(term, enabled, **kwargs):
                 offset = log.stat().st_size
                 with socket.create_connection(('127.0.0.1', rport), timeout=10) as client:
                     client.sendall(b'\0TESTPASS\0ssh test\0' + term + b'\0')
-                    text = check_output(client, client.sendall, enabled, matrix)
+                    text = check_output(client, client.sendall, enabled, **kwargs)
                     assert text.count(b'RLogin connection from: 127.0.0.1') == 1, text
                 wait_node_idle(process, log, offset)
 
             check_rlogin(b'ansi', option == 'RLOGIN_FULL_LOGIN')
             if option == 'RLOGIN_FULL_LOGIN':
                 check_rlogin(b'xtrn=game', False)
+                # The login matrix: its last item (without its command key), then Existing User Account
+                wrapper.write_text('load(system.exec_dir + "matrix.js");')
+                check_rlogin(b'ansi', True, menu=b'isconnect')
                 wrapper.unlink()
                 if baja:
-                    subprocess.run([baja, '-i' + str(ROOT / 'exec'), '-o' + str(root / 'mods'),
-                                    ROOT / 'exec/matrix.src'], check=True, cwd=root)
-                    module = root / 'mods/login.bin'
-                    (root / 'mods/matrix.bin').rename(module)
-                    check_rlogin(b'ansi', True, matrix=True)
-                    module.unlink()
+                    source = root / 'mods/login.src'
+                    source.write_text('!include sbbsdefs.inc\n'
+                                      'print "Login: "\ncopy str _AUTO_LOGIN_NAME\nprintstr\ncrlf\n'
+                                      'login "PW: "\nif_true\n\tlogon\n\tend_if\n')
+                    subprocess.run([baja, '-i' + str(ROOT / 'exec'), '-o' + str(root / 'mods'), source],
+                                   check=True, cwd=root)
+                    check_rlogin(b'ansi', True, password=b'PW: ')
+                    (root / 'mods/login.bin').unlink()
 
 
 def exercise(root, sbbs, port, baja=None):
@@ -692,7 +696,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--sbbs', required=True, type=Path)
     parser.add_argument('--jsexec', required=True, type=Path)
-    parser.add_argument('--baja', type=Path, help='Also compile and test the Baja login matrix')
+    parser.add_argument('--baja', type=Path, help='Also compile and test a Baja login module')
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='sbbs-ssh-') as directory:
         root = Path(directory).resolve()

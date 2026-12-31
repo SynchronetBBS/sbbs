@@ -1,0 +1,139 @@
+// matrix.js: which items the login matrix has, what choosing one does and what
+// a typed name does ([matrix] in modopts.ini)
+
+require("sbbsdefs.js", "SYS_CLOSED");
+
+var failures = [];
+
+function check(desc, got, expect)
+{
+	var g = JSON.stringify(got);
+	var e = JSON.stringify(expect);
+	if (g !== e)
+		failures.push(format("%s = %s, expected %s", desc, g, e));
+}
+
+// Run matrix.js with stub objects: each of 'keys' answers the menu, 'names' are
+// typed at the login prompt
+function run(opts)
+{
+	var r = { menus: [], logins: [], shown: [], ran: [], pauses: 0, unget: "", hung_up: false, logged_on: false, newuser: 0, text: "" };
+	var keys = opts.keys.slice();
+	var names = (opts.names || []).slice();
+	var usable = opts.usable !== false;
+	var scope = {
+		bbs: {
+			sys_status: 0, online: true, node_num: 1, last_node: 2, rlogin_name: opts.rlogin_name || "", pending_login: null,
+			nodesync: function () {},
+			compare_ars: function (ars) { return ars !== "NEVER"; },
+			menu_exists: function (name) { return name === opts.menu_file; },
+			menu: function (name) { r.shown.push(name); return true; },
+			exec: function (cmd) { r.ran.push(cmd); },
+			expand_atcodes: function (str) { return str; },
+			login: function (name) { r.logins.push(name); return name === "Good"; },
+			newuser: function () { r.newuser++; return !!opts.newuser_ok; },
+			logon: function () { r.logged_on = true; throw "exit"; },
+			hangup: function () { r.hung_up = true; scope.bbs.online = false; },
+			whos_online: function () { r.ran.push("who"); },
+			logline: function () {}
+		},
+		system: {
+			node_list: [{}], login_settings: LOGIN_PWPROMPT, settings: opts.settings || 0,
+			mods_dir: "/nonexistent/", exec_dir: "/exec/",
+			matchuser: function (name) { return name == "Guest" && opts.guest_exists !== false ? 2 : 0; },
+			find_login_id: function () { return 0; },
+			trashcan: function (list, name) { return name == "Blocked"; }
+		},
+		js: { exec: function (path) { r.ran.push(path); }, terminated: false, global: js.global, exec_dir: js.exec_dir, load_path_list: js.load_path_list },
+		console: {
+			max_socket_inactivity: 0, screen_columns: 80, key_clicked: !!opts.clicked,
+			clear: function () {}, clear_hotspots: function () {}, clearkeybuffer: function () {},
+			print: function () {}, newline: function () {},
+			putmsg: function (str) { r.text += str; },
+			strlen: function (str) { return str.length; },
+			ungetkeys: function (str) { r.unget += str; },
+			getstr: function () { return names.length ? names.shift() : ""; },
+			pause: function () { r.pauses++; },
+			yesno: function () { return !!opts.yes; }
+		},
+		print: function () {},
+		load: function (a, b) {
+			if (a === "modopts.js")
+				return b === "matrix" ? opts.options : opts.login_options;
+			if (b === "menubar.js")
+				return { MenuBar: MenuBar };
+			if (a === "login_lib.js")
+				a = js.exec_dir + "../../load/login_lib.js";
+			return load.apply(js.global, [scope, a].concat(Array.prototype.slice.call(arguments, 1)));
+		}
+	};
+	function MenuBar(cmd) { this.cmd = cmd; }
+	MenuBar.prototype = {
+		usable: function () { return usable && this.enabled !== false; },
+		refresh: function () {},
+		restrict: function (cmds) { r.menus.push(cmds); },
+		handle: function (key) { return key === "\r" && this.usable() ? this.cmd : key; },
+		getkey: function () {
+			if (!keys.length) {
+				scope.bbs.online = false;
+				return "";
+			}
+			return this.handle(keys.shift());
+		}
+	};
+	try {
+		load(scope, js.exec_dir + "../../matrix.js");
+	} catch (e) {
+		if (e !== "exit")
+			throw e;
+	}
+	return r;
+}
+
+var r = run({ keys: [] });
+check("stock items", r.menus, ["ENGD"]);
+check("bars are as wide as the longest item", r.text.match(/@BAR:D@.*?@BAR@/)[0].replace(/\x01./g, "")
+	, "@BAR:D@ Disconnect            @BAR@");
+check("no guest account", run({ keys: [], guest_exists: false }).menus, ["END"]);
+check("guest = false in [login]", run({ keys: [], login_options: { guest: false } }).menus, ["END"]);
+check("closed to new users", run({ keys: [], settings: SYS_CLOSED }).menus, ["EGD"]);
+check("items, keys and requirements", run({ keys: [], options: {
+	items: "who, login,bogus , mine, sysinfo", login_key: "l", mine_exec: "?mine", sysinfo_requirements: "NEVER" } }).menus, ["WLM"]);
+
+r = run({ keys: ["\r"], names: ["Good"] });
+check("Enter: the default item", r.logins, ["Good"]);
+check("logged on", r.logged_on, true);
+check("supplied name", run({ keys: ["\r"], rlogin_name: "Good" }).logins, ["Good"]);
+check("default_item", run({ keys: ["\r"], options: { default_item: "guest" } }).logins, ["Guest"]);
+check("command key", run({ keys: ["g"] }).logins, ["Guest"]);
+check("Enter without a lightbar", run({ keys: ["\r"], names: ["Good"], usable: false }).logins, ["Good"]);
+
+r = run({ keys: ["b"], names: ["Bob"] });
+check("another letter begins a name", [r.unget, r.logins], ["b", ["Bob"]]);
+r = run({ keys: ["n"], names: ["Nancy"], options: { hotkeys: false } });
+check("hotkeys = false: any letter does", [r.unget, r.logins, r.newuser], ["n", ["Nancy"], 0]);
+r = run({ keys: ["n"], names: ["Nancy"], login_options: { legacy_prompts: true } });
+check("as does legacy_prompts", r.logins, ["Nancy"]);
+r = run({ keys: ["n"], clicked: true, options: { hotkeys: false } });
+check("hotkeys = false: a click still chooses", [r.unget, r.newuser], ["", 1]);
+r = run({ keys: ["n"], usable: false, options: { hotkeys: false } });
+check("neither lightbar nor hotkeys: login.js", r.ran, ["/exec/login.js"]);
+
+check("typed NEW", run({ keys: ["e"], names: ["New"] }).newuser, 1);
+check("registered", run({ keys: ["n"], newuser_ok: true }).logged_on, true);
+r = run({ keys: ["n"], yes: true, options: { newuser_guest_prompt: "Just looking" } });
+check("newuser_guest_prompt", [r.newuser, r.logins], [0, ["Guest"]]);
+
+r = run({ keys: ["e", "e", "e", "e"], names: ["Bad", "Bad", "Bad", "Bad"], options: { login_prompts: 4 } });
+check("a failed login counts as 2 attempts", r.logins, ["Bad", "Bad"]);
+check("then hung up", r.hung_up, true);
+check("blocked name: hung up", run({ keys: ["e"], names: ["Blocked"] }).hung_up, true);
+check("Disconnect", run({ keys: ["d"] }).hung_up, true);
+
+r = run({ keys: ["r", "w"], options: { items: "login,rules,who", rules_key: "R", rules_menu: "rules", rules_exec: "?mine", rules_pause: false } });
+check("own item", [r.shown, r.ran, r.pauses], [["rules"], ["?mine", "who"], 1]);
+r = run({ keys: [], menu_file: "matrix" });
+check("display file in place of the drawn menu", [r.shown, r.text.indexOf("@BOX")], [["matrix"], -1]);
+
+if (failures.length)
+	throw new Error(failures.length + " failure(s):\n" + failures.join("\n"));
