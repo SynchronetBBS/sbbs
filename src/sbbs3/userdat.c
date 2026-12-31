@@ -5237,10 +5237,9 @@ ulong loginFailure(link_list_t* list, const union xp_sockaddr* addr, const char*
 		// coverity[LOCK:SUPPRESS]
 		listPushNodeData(list, attempt, sizeof(login_attempt_t));
 	}
-	listUnlock(list);
-
 	if (details != NULL)
 		*details = *attempt;
+	listUnlock(list);
 
 	return count;
 }
@@ -5286,25 +5285,26 @@ ulong loginBannedAddr(scfg_t* cfg, link_list_t* list, const union xp_sockaddr* c
 {
 	char              name[(LEN_ALIAS * 2) + 1];
 	list_node_t*      node;
-	login_attempt_t*  attempt;
+	login_attempt_t   attempt;
 	time32_t          now = time32(NULL);
 
 	if (list == NULL)
 		return 0;
 	if (!listLock(list))
 		return 0;
-	node = login_attempted(list, client_addr);
+	/* Copied, as another thread may free the node once the list is unlocked */
+	if ((node = login_attempted(list, client_addr)) != NULL)
+		attempt = *(login_attempt_t*)node->data;
 	listUnlock(list);
 	if (node == NULL)
 		return 0;
-	attempt = node->data;
-	SAFECOPY(name, attempt->user);
+	SAFECOPY(name, attempt.user);
 	truncstr(name, "@");
-	if (((settings.tempban_threshold && (attempt->count - attempt->dupes) >= settings.tempban_threshold)
-	     || trashcan(cfg, name, "name")) && now < (time32_t)(attempt->time + settings.tempban_duration)) {
+	if (((settings.tempban_threshold && (attempt.count - attempt.dupes) >= settings.tempban_threshold)
+	     || trashcan(cfg, name, "name")) && now < (time32_t)(attempt.time + settings.tempban_duration)) {
 		if (details != NULL)
-			*details = *attempt;
-		return settings.tempban_duration - (now - attempt->time);
+			*details = attempt;
+		return settings.tempban_duration - (now - attempt.time);
 	}
 	return 0;
 }
