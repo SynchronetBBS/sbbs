@@ -146,7 +146,7 @@ function main(args)
 	}
 
 	/* Choose the channel */
-	var info=midi.info(events);
+	var info=midi.info(data);
 	var channels=[];
 	var part;
 	info.channels.forEach(function(ch) {

@@ -55,7 +55,7 @@ check("no notes", melody(data, 0), []);
 check("lyric", midi.parse(data).filter(function(e) { return e.text !== undefined; }).map(function(e) {
 	return [e.text, e.type, Math.round(e.msec)];
 }), [["la", midi.EVENT_TYPE_LYRIC, 3500]]);
-var info = midi.info(midi.parse(data));
+var info = midi.info(data);
 check("info", [info.seconds, info.bpm, info.tempos, info.tracks], [4, 60, 2, 3]);
 check("instruments", info.channels, [
 	{ channel: 2, notes: 6, instrument: "Electric Piano 2" },
@@ -94,5 +94,14 @@ var longer = midi.lengthen_drums(drums, midi.parse(drums), 100);
 check("drums", drum_notes(longer), [[36, 0, 9], [36, 10, 30], [38, 11, 31], [42, 11, 61]]);
 check("drums header", [midi.parse(longer).format, midi.parse(longer).tracks], [1, 2]);
 check("drums unchanged", midi.lengthen_drums(longer, midi.parse(longer), 40) == longer, true);
+// A second hit before the first ends: neither end may cut the third hit short
+var overlap = "MThd" + str(u32(6).concat([0, 0, 0, 1, 0, 100]))
+	+ track([0, 0x99, 36, 64, 2, 36, 64, 1, 36, 0, 1, 36, 0, 26, 36, 64, 1, 36, 0]);
+check("overlapping drums", midi.parse(midi.lengthen_drums(overlap, midi.parse(overlap), 100)).filter(function(event) {
+	return event.note == 36;
+}).map(function(event) {
+	return [event.tick, event.on];
+}), [[0, true], [2, true], [22, false], [22, false], [30, true], [50, false]]);
+
 var rmi = "RIFF" + str([drums.length + 12, 0, 0, 0]) + "RMIDdata" + str([drums.length, 0, 0, 0]) + drums;
 check("drums in RIFF", midi.lengthen_drums(rmi, midi.parse(rmi), 100) == longer, true);

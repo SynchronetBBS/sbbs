@@ -1024,26 +1024,20 @@ function midi_info(head)
 {
 	var format_type = be16(head, 8);
 	var midi = load({}, "midi_lib.js");
-	var events;
-	var title;
+	var info;
 
 	out("Type", format("Standard MIDI file (format %u)", format_type));
 	out("Tracks", String(be16(head, 10)));
 	if (file.length <= MAX_MIDI && format_type < 2)
-		events = midi.parse(rd(0, file.length));
-	if (!events)
+		info = midi.info(rd(0, file.length));
+	if (!info)
 		return true;
-	var info = midi.info(events);
 	if (info.channels.length && !(u8(head, 12) & 0x80)) // not SMPTE timing
 		out("Tempo", info.bpm + " BPM" + (info.tempos > 1 ? " (varies)" : ""));
 	if (info.seconds > 0)
 		out("Length", duration(info.seconds));
-	events.forEach(function (event) {
-		if (title === undefined && event.type === midi.EVENT_TYPE_TRACK_NAME && event.track == 0
-		    && midi.readable(event.text))
-			title = midi.to_utf8(event.text.substr(0, MAX_TEXT));
-	});
-	out("Title", title, /* utf8: */true);
+	if (info.title !== undefined)
+		out("Title", midi.to_utf8(info.title.substr(0, MAX_TEXT)), /* utf8: */true);
 	var width = (js.global.console ? console.screen_columns : 80) - 14;
 	word_wrap(info.instruments.join(", "), width).split("\n").forEach(function (line, i) {
 		out(i ? "" : "Instruments", line);

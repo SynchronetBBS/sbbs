@@ -4,9 +4,10 @@
 //
 // Example:
 //	var midi = load({}, "midi_lib.js");
-//	var events = midi.parse(file.read());	/* opened "rb" */
+//	var data = file.read();		/* opened "rb" */
+//	var events = midi.parse(data);
 //	var notes = midi.melody(events, /* channel: */0);
-//	var info = midi.info(events);	/* length, tempo, instruments, etc. */
+//	var info = midi.info(data);		/* length, tempo, instruments, etc. */
 //
 // To play a MIDI file on the user's terminal, see play_midi() in cterm_lib.js
 
@@ -46,15 +47,16 @@ var instruments=[
 	"Guitar Fret Noise", "Breath Noise", "Seashore", "Bird Tweet", "Telephone Ring", "Helicopter", "Applause", "Gunshot"
 ];
 
-/* Return the note, tempo, and text events of all tracks, in the order they occur,
-   or null if the data (a string) isn't a MIDI file. Each event has a time (msec) and:
-   { channel, note, on, pos }, { channel, program }, { tempo } or { text, type, track }.
-   pos is the offset of the note number in the data.
-   The array also has the properties: format, tracks, and msec_per_tick() (of a tempo). */
-function parse(data)
+/* Read each track in turn, calling the handler's functions (all are optional):
+	note(tick, channel, note, on, pos)
+	program(tick, channel, program)
+	tempo(tick, usec_per_qnote)
+	text(tick, track, text, type)
+   Returns { format, tracks, msec_per_tick() }, or null if the data isn't a MIDI file. */
+function read(data, handler)
 {
 	var pos=0;
-	var events=[];
+	var header={};
 	var ticks_per_qnote=480;
 	var msec_per_tick=0;	/* set only if the file's timing is in frames/second */
 
@@ -90,8 +92,8 @@ function parse(data)
 		return null;
 	var length=number(4);
 	var end=pos+length;
-	events.format=number(2);
-	events.tracks=number(2);
+	header.format=number(2);
+	header.tracks=number(2);
 	var division=number(2);
 	if(division&0x8000)
 		msec_per_tick=1000/((256-(division>>8))*((division&0xff) || 1));
@@ -119,10 +121,12 @@ function parse(data)
 					var next=pos+length;
 					if(meta==EVENT_TYPE_END_OF_TRACK)
 						break;
-					if(meta==EVENT_TYPE_TEMPO)
-						events.push({ tick: tick, tempo: number(3) });
-					else if(meta>=EVENT_TYPE_TEXT && meta<0x10)
-						events.push({ tick: tick, track: track, text: string(length), type: meta });
+					if(meta==EVENT_TYPE_TEMPO) {
+						if(handler.tempo)
+							handler.tempo(tick, number(3));
+					}
+					else if(meta>=EVENT_TYPE_TEXT && meta<0x10 && handler.text)
+						handler.text(tick, track, string(length), meta);
 					pos=next;
 				}
 				else if(status>=0xf0) {	/* System Exclusive */
@@ -138,17 +142,53 @@ function parse(data)
 					var data2=0;
 					if(command!=EVENT_TYPE_PROGRAM && command!=EVENT_TYPE_PRESSURE)
 						data2=number(1);
-					if(command==EVENT_TYPE_NOTE_ON || command==EVENT_TYPE_NOTE_OFF)
-						events.push({ tick: tick, channel: status&0x0f, note: data1, pos: note_pos
-							,on: command==EVENT_TYPE_NOTE_ON && data2>0 });
-					else if(command==EVENT_TYPE_PROGRAM)
-						events.push({ tick: tick, channel: status&0x0f, program: data1 });
+					if(command==EVENT_TYPE_NOTE_ON || command==EVENT_TYPE_NOTE_OFF) {
+						if(handler.note)
+							handler.note(tick, status&0x0f, data1
+								,command==EVENT_TYPE_NOTE_ON && data2>0, note_pos);
+					}
+					else if(command==EVENT_TYPE_PROGRAM && handler.program)
+						handler.program(tick, status&0x0f, data1&0x7f);
 				}
 			}
 			track++;
 		}
 		pos=end;
 	}
+
+	header.msec_per_tick=function(tempo) {
+		return msec_per_tick || tempo/1000/ticks_per_qnote;
+	};
+	return header;
+}
+
+/* Return the note, tempo, and text events of all tracks, in the order they occur,
+   or null if the data (a string) isn't a MIDI file. Each event has a time (msec) and:
+   { channel, note, on, pos }, { channel, program }, { tempo } or { text, type, track }.
+   pos is the offset of the note number in the data.
+   The array also has the properties: format, tracks, and msec_per_tick() (of a tempo). */
+function parse(data)
+{
+	var events=[];
+	var header=read(data, {
+		note: function(tick, channel, note, on, pos) {
+			events.push({ tick: tick, channel: channel, note: note, on: on, pos: pos });
+		},
+		program: function(tick, channel, program) {
+			events.push({ tick: tick, channel: channel, program: program });
+		},
+		tempo: function(tick, tempo) {
+			events.push({ tick: tick, tempo: tempo });
+		},
+		text: function(tick, track, text, type) {
+			events.push({ tick: tick, track: track, text: text, type: type });
+		}
+	});
+	if(!header)
+		return null;
+	events.format=header.format;
+	events.tracks=header.tracks;
+	events.msec_per_tick=header.msec_per_tick;
 
 	/* Merge the tracks. At the same tick: notes end before others begin */
 	var i;
@@ -157,10 +197,6 @@ function parse(data)
 	events.sort(function(a, b) {
 		return (a.tick-b.tick) || ((a.on ? 1:0)-(b.on ? 1:0)) || (a.index-b.index);
 	});
-
-	events.msec_per_tick=function(tempo) {
-		return msec_per_tick || tempo/1000/ticks_per_qnote;
-	};
 
 	/* Convert ticks to milliseconds */
 	var tempo=500000;	/* usec/quarter-note (120 bpm) */
@@ -203,41 +239,35 @@ function lengthen_drums(data, events, min_msec)
 		return data;
 
 	var tempo=500000;
-	var on={};		/* by note: the note's start, */
-	var off={};		/* its last end */
+	var wanted={};	/* by note: when its latest start should end, */
+	var open={};	/* its ends since then */
 	var ends=[];
-	function add(note, start, end)
-	{
-		ends.push(off[note]={ note: note, tick: end.tick, pos: end.pos, limit: Infinity
-			,wanted: start.tick + Math.ceil(min_msec/events.msec_per_tick(start.tempo)) });
-		delete on[note];
-	}
 	events.forEach(function(event) {
 		if(event.tempo)
 			tempo=event.tempo;
 		if(event.channel!==DRUM_CHANNEL || event.note===undefined)
 			return;
 		var note=event.note;
-		if(event.on) {
-			var prev=off[note];
-			if(prev && prev.limit==Infinity)
-				prev.limit=event.tick-1;
-			on[note]={ tick: event.tick, tempo: tempo };
-			/* A note of no length: its end was sorted before it */
-			if(prev && prev.tick==event.tick && prev.pos>event.pos) {
-				if(ends[ends.length-1]===prev)
-					ends.pop();
-				add(note, on[note], prev);
-			}
+		if(!event.on) {
+			var end={ note: note, tick: event.tick, pos: event.pos, wanted: wanted[note], limit: Infinity };
+			ends.push(end);
+			(open[note] || (open[note]=[])).push(end);
+			return;
 		}
-		else if(on[note])
-			add(note, on[note], event);
-		else
-			off[note]={ tick: event.tick, pos: event.pos };
+		wanted[note]=event.tick + Math.ceil(min_msec/events.msec_per_tick(tempo));
+		open[note]=(open[note] || []).filter(function(end) {
+			/* A note of no length: its end was sorted before it */
+			if(end.tick==event.tick && end.pos>event.pos) {
+				end.wanted=wanted[note];
+				return true;
+			}
+			end.limit=event.tick-1;
+			return false;
+		});
 	});
 	ends=ends.filter(function(end) {
 		end.new_tick=Math.min(end.wanted, end.limit);
-		return end.new_tick>end.tick;
+		return end.new_tick>end.tick;	/* false if it had no start */
 	});
 	if(!ends.length)
 		return data;
@@ -346,46 +376,95 @@ function to_utf8(text)
 	});
 }
 
-/* Return { seconds, bpm, tempos, tracks, channels, instruments }: bpm is the tempo of the first
-   note and tempos is how many there are. channels are those with notes, in order:
-   { channel, notes, instrument }, the instrument being that of its first note.
-   instruments are the names of those, without duplicates. */
-function info(events)
+/* Return the details of a MIDI file, or null if the data isn't one:
+	seconds: to the end of the last note
+	bpm: the tempo of the first note
+	tempos: how many tempos there are
+	tracks, format
+	title: the first readable name in the first track (undefined if none)
+	channels: those with notes, in order: { channel, notes, instrument }, the
+		instrument being that of its first note
+	instruments: the names of those, without duplicates
+   Unlike parse(), this uses little memory, however large the file. */
+function info(data)
 {
+	var MAX_CHANGES=20000;	/* of tempo, or of a channel's instrument */
+	var tempos=[];
 	var programs=[];
-	var found=[];
-	var bpm=120;
-	var first_bpm;
-	var tempos={};
-	var seconds=0;
+	var first=[];		/* by channel: the start of its first note */
+	var counts=[];
+	var start=Infinity;
+	var last=0;
+	var title;
 
-	events.forEach(function(event) {
-		if(event.tempo) {
-			bpm=60000000/event.tempo;
-			tempos[event.tempo]=true;
-		}
-		else if(event.program!==undefined)
-			programs[event.channel]=event.program;
-		else if(event.note!==undefined) {
-			seconds=event.msec/1000;
-			if(!event.on)
+	var header=read(data, {
+		note: function(tick, channel, note, on) {
+			if(tick>last)
+				last=tick;
+			if(!on)
 				return;
-			if(first_bpm===undefined)
-				first_bpm=bpm;
-			if(!found[event.channel])
-				found[event.channel]={ channel: event.channel, notes: 0
-					,instrument: event.channel==DRUM_CHANNEL ? "Drums" : instruments[programs[event.channel] || 0] };
-			found[event.channel].notes++;
+			counts[channel]=(counts[channel] || 0)+1;
+			if(!(tick>=first[channel]))
+				first[channel]=tick;
+			if(tick<start)
+				start=tick;
+		},
+		program: function(tick, channel, program) {
+			var list=programs[channel] || (programs[channel]=[]);
+			if(list.length<MAX_CHANGES)
+				list.push({ tick: tick, program: program });
+		},
+		tempo: function(tick, tempo) {
+			if(tempo && tempos.length<MAX_CHANGES)
+				tempos.push({ tick: tick, tempo: tempo, index: tempos.length });
+		},
+		text: function(tick, track, text, type) {
+			if(title===undefined && track==0 && type==EVENT_TYPE_TRACK_NAME && readable(text))
+				title=text;
 		}
 	});
-	found=found.filter(function(channel) { return channel; });
-	var names=found.map(function(channel) { return channel.instrument; });
+	if(!header)
+		return null;
+
+	tempos.sort(function(a, b) { return (a.tick-b.tick) || (a.index-b.index); });
+	var tempo=500000;
+	var first_tempo=tempo;
+	var different={};
+	var msec=0;
+	var tick=0;
+	tempos.forEach(function(change) {
+		different[change.tempo]=true;
+		if(change.tick<=start)
+			first_tempo=change.tempo;
+		if(change.tick<last) {
+			msec+=(change.tick-tick)*header.msec_per_tick(tempo);
+			tick=change.tick;
+			tempo=change.tempo;
+		}
+	});
+	msec+=(last-tick)*header.msec_per_tick(tempo);
+
+	var channels=[];
+	for(var channel=0; channel<16; channel++) {
+		if(!counts[channel])
+			continue;
+		var latest={ tick: 0, program: 0 };
+		(programs[channel] || []).forEach(function(change) {
+			if(change.tick<=first[channel] && change.tick>=latest.tick)
+				latest=change;
+		});
+		channels.push({ channel: channel, notes: counts[channel]
+			,instrument: channel==DRUM_CHANNEL ? "Drums" : instruments[latest.program] });
+	}
+	var names=channels.map(function(channel) { return channel.instrument; });
 	return {
-		seconds: seconds,
-		bpm: Math.round(first_bpm || bpm),
-		tempos: Math.max(1, Object.keys(tempos).length),
-		tracks: events.tracks,
-		channels: found,
+		seconds: msec/1000,
+		bpm: Math.round(60000000/first_tempo),
+		tempos: Math.max(1, Object.keys(different).length),
+		format: header.format,
+		tracks: header.tracks,
+		title: title,
+		channels: channels,
 		instruments: names.filter(function(name, i) { return names.indexOf(name)==i; })
 	};
 }
