@@ -4433,7 +4433,7 @@ JSObject* js_CreateSocketClass(JSContext* cx, JSObject* parent)
 		                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
 		JS_DefineProperty(cx, constructor, "PF_UNSPEC", INT_TO_JSVAL(PF_UNSPEC), NULL, NULL
 		                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
-		JS_DefineProperty(cx, constructor, "SOCK_DGRAM", INT_TO_JSVAL(SOCK_STREAM), NULL, NULL
+		JS_DefineProperty(cx, constructor, "SOCK_DGRAM", INT_TO_JSVAL(SOCK_DGRAM), NULL, NULL
 		                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
 		JS_DefineProperty(cx, constructor, "SOCK_STREAM", INT_TO_JSVAL(SOCK_STREAM), NULL, NULL
 		                  , JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
