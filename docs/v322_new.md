@@ -738,9 +738,10 @@
   connection banner and status messages once the terminal channel opens.
   The stock login module and the recompiled Baja `matrix.src` display the
   alias and a masked password.
-  Custom modules can use `bbs.auto_login_name` (Baja `_AUTO_LOGIN_NAME`)
-  for the alias on the first `bbs.login()` (Baja `LOGIN`) call and omit
-  the password. The alias is empty when no automatic login is pending.
+  Custom modules can pass `bbs.pending_login.alias` (Baja
+  `_AUTO_LOGIN_NAME`) to the first `bbs.login()` (Baja `LOGIN`) call and omit
+  the password. `bbs.pending_login` is a `User` object, or `null` (the
+  Baja string is empty) when no automatic login is pending.
 - New `TELNET_USERNAME` option (SCFG: **Telnet Support → Request Username**,
   off by default) enters a user name sent by a Telnet client (the `USER`
   variable of the NEW-ENVIRON option, e.g. PuTTY's "Auto-login username" or

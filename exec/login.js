@@ -49,7 +49,7 @@ for(var c=0; c < options.login_prompts && bbs.online; c++) {
 
 	// Get login string
 	var str;
-	var supplied_name = bbs.auto_login_name || bbs.rlogin_name;
+	var supplied_name = bbs.pending_login ? bbs.pending_login.alias : bbs.rlogin_name;
 	if(supplied_name)
 		print(str=supplied_name);
 	else

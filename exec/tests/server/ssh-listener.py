@@ -237,13 +237,16 @@ def full_login(root, sbbs, port, command, baja=None):
     # Let the stock login.js run. End the call from the logon module.
     (root / 'text/answer.asc').write_bytes(b'Test answer screen\r\n')
     (root / 'mods/testlogoff.js').write_text(
-        'if (bbs.auto_login_name !== "") throw new Error("Still pending after login");\n'
+        'if (bbs.pending_login !== null) throw new Error("Still pending after login");\n'
         'console.writeln("Logged on as " + user.alias); bbs.hangup();')
     # The mutable protocol username must not change the authenticated alias.
     wrapper = root / 'mods/login.js'
     wrapper.write_text(
-        'bbs.rlogin_name = ""; bbs.auto_login_name = "Changed";\n'
-        'if (bbs.auto_login_name !== "SSH Test") throw new Error("Missing authenticated alias");\n'
+        'bbs.rlogin_name = ""; bbs.pending_login = null;\n'
+        'var pending = bbs.pending_login;\n'
+        'if (!(pending instanceof User) || pending.number !== 1 || pending.alias !== "SSH Test")\n'
+        '    throw new Error("Missing authenticated user");\n'
+        'if (bbs.pending_login !== pending) throw new Error("Not the same object");\n'
         'load(system.exec_dir + "login.js");')
 
     def check_output(source, send, enabled, matrix=False):

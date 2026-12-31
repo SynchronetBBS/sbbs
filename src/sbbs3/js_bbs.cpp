@@ -87,7 +87,7 @@ enum {
 
 	, BBS_PROP_CONNECTION        /* READ ONLY */
 	, BBS_PROP_GATEWAY           /* READ ONLY */
-	, BBS_PROP_AUTO_LOGIN_NAME   /* READ ONLY */
+	, BBS_PROP_PENDING_LOGIN     /* READ ONLY */
 	, BBS_PROP_RLOGIN_NAME
 	, BBS_PROP_RLOGIN_PASS
 	, BBS_PROP_RLOGIN_TERM
@@ -170,10 +170,41 @@ enum {
 };
 
 
+#define BBS_PENDING_LOGIN_SLOT 0
+
 extern JSClass js_bbs_class; // defined later
 static sbbs_t *js_GetPrivate(JSContext *cx, JSObject *obj)
 {
 	return (sbbs_t *)js_GetClassPrivate(cx, obj, &js_bbs_class);
+}
+
+// The User object is a copy: bbs.login() trusts only sbbs_t::pending_login
+static JSBool js_pending_login(JSContext* cx, JSObject* obj, sbbs_t* sbbs, jsval* vp)
+{
+	*vp = JSVAL_NULL;
+	if (sbbs->pending_login.number == 0)
+		return JS_TRUE;
+
+	jsval val;
+	if (JS_GetReservedSlot(cx, obj, BBS_PENDING_LOGIN_SLOT, &val) && JSVAL_IS_OBJECT(val) && !JSVAL_IS_NULL(val)) {
+		*vp = val;
+		return JS_TRUE;
+	}
+
+	user_t user{};
+	user.number = sbbs->pending_login.number;
+	jsrefcount rc = JS_SUSPENDREQUEST(cx);
+	int result = getuserdat(&sbbs->cfg, &user);
+	JS_RESUMEREQUEST(cx, rc);
+	if (result != USER_SUCCESS) {
+		JS_ReportError(cx, "Error %d reading user #%u", result, sbbs->pending_login.number);
+		return JS_FALSE;
+	}
+	JSObject* userobj = js_CreateUserObject(cx, obj, NULL, &user, /* client: */ NULL, /* global_user: */ false, sbbs->mqtt);
+	if (userobj == NULL)
+		return JS_FALSE;
+	*vp = OBJECT_TO_JSVAL(userobj);
+	return JS_SetReservedSlot(cx, obj, BBS_PENDING_LOGIN_SLOT, *vp);
 }
 
 static JSBool js_bbs_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
@@ -347,9 +378,8 @@ static JSBool js_bbs_get(JSContext *cx, JSObject *obj, jsid id, jsval *vp)
 		case BBS_PROP_CONNECTION:
 			p = sbbs->connection;
 			break;
-		case BBS_PROP_AUTO_LOGIN_NAME:
-			p = sbbs->pending_login.alias;
-			break;
+		case BBS_PROP_PENDING_LOGIN:
+			return js_pending_login(cx, obj, sbbs, vp);
 		case BBS_PROP_RLOGIN_NAME:
 			p = sbbs->rlogin_name;
 			break;
@@ -1005,9 +1035,9 @@ static jsSyncPropertySpec js_bbs_properties[] = {
 		, JSDOCSTR("Remote connection type: 'Telnet', 'RLogin', 'SSH', 'Raw' or, for a dial-up caller (via SEXPOTS), the data rate (e.g. '9600'); see `client.protocol` for the protocol alone") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "gateway", BBS_PROP_GATEWAY, PROP_READONLY, 322
 		, JSDOCSTR("Type of system the user is currently connected to with `telnet_gate()` or `rlogin_gate()` (see `GATEWAY_*` in `sbbsdefs.js` for valid values)") JSDOCTYPE(JSDOC_TYPE_NUMBER)},
-	{   "auto_login_name", BBS_PROP_AUTO_LOGIN_NAME, PROP_READONLY, 322
-		, JSDOCSTR("Authenticated alias while an SSH or RLogin login is pending, otherwise an empty string. "
-		           "Cleared on the first `bbs.login()` call or when the login module exits.") JSDOCTYPE(JSDOC_TYPE_STRING)},
+	{   "pending_login", BBS_PROP_PENDING_LOGIN, PROP_READONLY, 322
+		, JSDOCSTR("Instance of [User class](#User) for a user already authenticated by SSH or RLogin, whose login hasn't been completed "
+		           "with `bbs.login()` yet, otherwise `null`. Becomes `null` on the first `bbs.login()` call or when the login module exits.") JSDOCTYPE(JSDOC_TYPE_OBJECT)},
 	{   "rlogin_name", BBS_PROP_RLOGIN_NAME, JSPROP_ENUMERATE, 310
 		, JSDOCSTR("Login name given during RLogin negotiation") JSDOCTYPE(JSDOC_TYPE_STRING)},
 	{   "rlogin_password", BBS_PROP_RLOGIN_PASS, JSPROP_ENUMERATE, 315
@@ -5363,7 +5393,7 @@ static jsSyncMethodSpec js_bbs_functions[] = {
 		        "optionally supplying the user's password and the system password as arguments so as to "
 		        "not be prompted. An argument of `undefined` or `null` is the same as one left out. "
 		        "With SSH_FULL_LOGIN or RLOGIN_FULL_LOGIN, the login module can pass the authenticated "
-		        "alias in `bbs.auto_login_name` and omit the password on its first call to simulate password entry.")
+		        "alias (`bbs.pending_login.alias`) and omit the password on its first call to simulate password entry.")
 	 , 310
 	},
 	{"logon",           js_logon,           0,  JSTYPE_BOOLEAN, JSDOCSTR("")
@@ -5974,7 +6004,7 @@ static JSBool js_bbs_enumerate(JSContext *cx, JSObject *obj)
 
 JSClass js_bbs_class = {
 	"BBS"                   /* name			*/
-	, JSCLASS_HAS_PRIVATE    /* flags		*/
+	, JSCLASS_HAS_PRIVATE | JSCLASS_HAS_RESERVED_SLOTS(BBS_PENDING_LOGIN_SLOT + 1)    /* flags		*/
 	, JS_PropertyStub        /* addProperty	*/
 	, JS_PropertyStub        /* delProperty	*/
 	, js_bbs_get             /* getProperty	*/
