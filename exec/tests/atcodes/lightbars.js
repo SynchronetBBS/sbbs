@@ -205,5 +205,42 @@ display("@HINTHERE|L5@xy", function(row) {
 	check("cursor column kept", console.current_column, 7);
 });
 
+// The lightbar codes take no width of their own when a line is measured: a @BOX@
+// is as wide with them as without. (Where the text starts in the centered box tells
+// its width: the item's own code is there to report it.)
+function box_column(line)
+{
+	console.clear_hotspots();
+	console.putmsg("@BOX@\r\n" + line + "\r\n@BOX:OFF@");
+	var x = console.bars.length ? console.bars[0].x : undefined;
+	for (var i = 0; i < 4; i++) {
+		console.up();
+		console.clearline();
+	}
+	return x;
+}
+
+console.crlf();
+var narrow = box_column("@BAR:M@Menu@BAR@");
+var wide = box_column("@BAR:M@Menu@BAR@" + format("%20s", ""));
+// centered: the item starts a border and a space in from the left of a box of 4 + 4 columns
+check("box: @BAR@", narrow, Math.floor((console.screen_columns - 8) / 2) + 3);
+check("20 more columns move a box's text 10 to the left", narrow - wide, 10);
+check("box: long command", box_column("@BAR:LONGCOMMAND@Menu@BAR@"), narrow);
+check("box: @BARATTR@", box_column("@BARATTR@@BARATTR:WH1:R@@BAR:M@Menu@BAR@"), narrow);
+check("box: @BARDEFAULT@", box_column("@BARDEFAULT:M@@BAR:M@Menu@BAR@"), narrow);
+check("box: @HINTHERE@", box_column("@BAR:M@Menu@BAR@@HINTHERE@"), narrow);
+check("box: @HINTHERE|L20@", box_column("@BAR:M@Menu@BAR@@HINTHERE|L20@"), wide);
+check("box: shorthand", box_column("@[Menu]M@"), narrow);
+check("box: long shorthand", box_column("@[Menu_with_a_label_over_31_columns]M@")
+	, box_column("@BAR:M@Menu with a label over 31 columns@BAR@"));
+
+// Text with '@'s that aren't a code's is counted, but a hint's isn't
+check("box: e-mail addresses", box_column("@BAR:M@Menu@BAR@ joe@a.com or sue@b.com")
+	, box_column("@BAR:M@Menu@BAR@ joe#a.com or sue#b.com"));
+check("box: unknown code", box_column("@BAR:M@Menu@BAR@ @NOSUCHCODE@")
+	, box_column("@BAR:M@Menu@BAR@ #NOSUCHCODE#"));
+check("box: @HINT@", box_column("@HINT:M@A hint wider than the item\r\n@BAR:M@Menu@BAR@"), narrow);
+
 if (failures.length)
 	throw new Error(failures.length + " failed:\r\n" + failures.join("\r\n"));

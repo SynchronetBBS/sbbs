@@ -544,6 +544,65 @@ static void box_rule(sbbs_t* sbbs, const char* left, char fill, char mid, const 
 		sbbs->box_border_char(*p);
 }
 
+// The printed width of the lightbar @-code at 'at', of '*bytes' bytes, or -1 (and *bytes
+// is unchanged) if it isn't one: @BAR:cmd@, @BAR@, @BARATTR[:attr[:key-attr]]@ and @BARDEFAULT:cmd@
+// print nothing, @HINTHERE[|modifiers]@ its field (if a width is given) and @[text]cmd@
+// its text. putmsgfrag() and show_atcode() print them.
+static int lightbar_code_width(sbbs_t* sbbs, const char* at, size_t* bytes)
+{
+	const char* end = strchr(at + 1, '@');
+	if (end == NULL || strcspn(at, "\r\n") < (size_t)(end - at))
+		return -1;
+	std::string code(at + 1, end - (at + 1));
+	size_t      len = code.size() + 2;
+	if (code == "BAR" || code == "BARATTR"
+	    || (code.compare(0, 4, "BAR:") == 0 && code.size() > 4)
+	    || code.compare(0, 8, "BARATTR:") == 0
+	    || code.compare(0, 11, "BARDEFAULT:") == 0) {
+		*bytes = len;
+		return 0;
+	}
+	if (code.find_first_of(" \t") != std::string::npos)
+		return -1;
+	if (code == "HINTHERE") {
+		*bytes = len;
+		return 0;
+	}
+	if (code.compare(0, 9, "HINTHERE|") == 0) {
+		char          tmp[256];
+		atcode_format fmt;
+		SAFECOPY(tmp, code.c_str());
+		fmt.parse(tmp);
+		*bytes = len;
+		return (fmt.width_specified && fmt.disp_len > 0) ? fmt.disp_len : 0;
+	}
+	if (code[0] == '[') {
+		size_t close = code.find(']');
+		if (close != std::string::npos && close > 1 && close + 1 < code.size()) {
+			*bytes = len;
+			return (int)sbbs->term->bstrlen(code.substr(1, close - 1).c_str());
+		}
+	}
+	return -1;
+}
+
+// The length of the @HINT:cmd@ code at 'p' with its text and line break, none
+// of which are displayed there (see putmsgfrag()), or 0 if it isn't one
+static size_t hint_line_len(const char* p)
+{
+	if (strncmp(p, "@HINT:", 6) != 0)
+		return 0;
+	const char* end = strchr(p + 6, '@');
+	if (end == NULL || strcspn(p, "\r\n") < (size_t)(end - p))
+		return 0;
+	size_t len = strcspn(p, "\r\n");
+	if (p[len] == '\r')
+		len++;
+	if (p[len] == '\n')
+		len++;
+	return len;
+}
+
 // The printed width of the @-code at 'at' (setting *bytes to its length), or
 // -1 if it isn't one: for wordwrap_atcodes() and widest_line()
 static int atcode_width(void* cbdata, const char* at, size_t* bytes)
@@ -557,6 +616,9 @@ static int atcode_width(void* cbdata, const char* at, size_t* bytes)
 		*bytes = len;
 		return 0;
 	}
+	int bar_width = lightbar_code_width(sbbs, at, bytes);
+	if (bar_width >= 0)
+		return bar_width;
 	SAFECOPY(code, at + 1);
 	char* end = strchr(code, '@');
 	if (end == NULL || end == code)
@@ -816,6 +878,7 @@ size_t sbbs_t::widest_line(const char* str, int mode)
 	for (const char* p = str; p < end;) {
 		size_t len = 1;
 		size_t csi_len;
+		size_t hint_len;
 		int    w;
 		if (*p == '\n') {
 			if (width > widest)
@@ -836,6 +899,8 @@ size_t sbbs_t::widest_line(const char* str, int mode)
 			len = 2;
 		} else if (*p == ESC && (csi_len = ansi_csi_len(p)) > 0)
 			len = csi_len;
+		else if (!(mode & P_NOATCODES) && (hint_len = hint_line_len(p)) > 0)
+			len = hint_len;
 		else if (*p == '@' && !(mode & P_NOATCODES)
 		         && (w = atcode_width(this, p, &len)) >= 0 && len > 0)
 			width += w;
@@ -1100,7 +1165,7 @@ bool sbbs_t::box_open(const char* text, int style, uint padding, int mode, putms
 			std::string line = seg.substr(pos, eol == std::string::npos ? std::string::npos : eol - pos);
 			bool        joined = (pos == 0 && continued);
 			pos = (eol == std::string::npos) ? seg.size() : eol + 1;
-			if (!joined)
+			if (!joined && ((mode & P_NOATCODES) || hint_line_len(line.c_str()) == 0))
 				lines++;
 			if (!(mode & P_NOATCODES)) {
 				apply_layout_codes(line.c_str(), &layout);
