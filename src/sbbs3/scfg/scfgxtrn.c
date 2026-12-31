@@ -1158,6 +1158,13 @@ void tevents_cfg()
 					            "\n"
 					            "If you want to have your users' on-line time reduced so the event can\n"
 					            "execute precisely on time, set this option to `Yes`.\n"
+					            "\n"
+					            "If the event requires exclusive execution, users on every node are\n"
+					            "affected.  Otherwise, only users on the event's execution node are.\n"
+					            "\n"
+					            "Users with the `T` (time online) exemption are not exempt from this time\n"
+					            "reduction: one user staying online could otherwise delay an exclusive\n"
+					            "event and keep new callers off the system.  Only sysops may stay online.\n"
 					            );
 					break;
 
