@@ -157,6 +157,16 @@ static	str_list_t recycle_semfiles;
 static  str_list_t shutdown_semfiles;
 static  bool winsock_started=false;
 bool    terminating=false;
+// Servers stopped by exiting, to be started again if the exit is canceled
+static struct {
+	bool bbs;
+	bool mail;
+	bool ftp;
+	bool web;
+	bool services;
+} restart_server;
+static bool restart_servers=false;	// exit was canceled
+static bool closing=false;	// waiting for servers to terminate, to exit
 ulong   errors;
 AnsiString ErrorSoundFile;
 
@@ -1150,9 +1160,14 @@ BOOL __fastcall TMainForm::servicesServiceEnabled(void)
 //---------------------------------------------------------------------------
 void __fastcall TMainForm::FormClose(TObject *Sender, TCloseAction &Action)
 {
+	if(closing) {	// Already waiting for the servers to terminate
+		Action=caNone;
+		return;
+	}
     UpTimer->Enabled=false; /* Stop updating the status bar */
 	StatsTimer->Enabled=false;
 
+	bool in_tray=TrayIcon->Visible;
     if(TrayIcon->Visible)           /* minimized to tray? */
         TrayIcon->Visible=false;    /* restore to avoid crash */
         
@@ -1164,7 +1179,13 @@ void __fastcall TMainForm::FormClose(TObject *Sender, TCloseAction &Action)
     time_t start=time(NULL);
 	str_list_t servers = strListInit();
 	TForm* AbortDlg = NULL;
+	bool canceled = false;
+	closing=true;
 	while(1) {
+		if(AbortDlg != NULL && AbortDlg->ModalResult == mrCancel) {
+			canceled = true;
+			break;
+		}
 		strListFreeStrings(servers);
 		if(bbs_state != SERVER_STOPPED      && !bbsServiceEnabled())      strListPush(&servers, "Terminal");
 		if(mail_state != SERVER_STOPPED     && !mailServiceEnabled())     strListPush(&servers, "Mail");
@@ -1176,14 +1197,41 @@ void __fastcall TMainForm::FormClose(TObject *Sender, TCloseAction &Action)
 			break;
 		char tmp[256];
 		AnsiString Servers = AnsiString(" Server") + (count > 1 ? "s" : "");
-		AnsiString Text = AnsiString("Abort wait for ") + strListCombine(servers, tmp, sizeof tmp, ", ")
-			+ Servers + " to gracefully terminate?";
+		AnsiString Text = AnsiString("Still waiting for the ") + strListCombine(servers, tmp, sizeof tmp, ", ")
+			+ Servers + " to gracefully terminate.\n\n"
+			+ "Cancel Exit keeps the Control Panel open and restarts the servers.";
 		AnsiString Caption = AnsiString(count) + " Synchronet" + Servers + " Still Running";
 		if(AbortDlg == NULL) {
 			if(time(NULL) - start > 60) {
 				/* Not modal, so the wait loop keeps running and can dismiss it */
-				AbortDlg = CreateMessageDialog(Text, mtError, TMsgDlgButtons() << mbYes << mbNo);
+				AbortDlg = CreateMessageDialog(Text, mtError, TMsgDlgButtons() << mbYes << mbNo << mbCancel);
 				AbortDlg->Caption = Caption;
+				TButton* ExitButton = dynamic_cast<TButton*>(AbortDlg->FindComponent("Yes"));
+				TButton* WaitButton = dynamic_cast<TButton*>(AbortDlg->FindComponent("No"));
+				TButton* CancelButton = dynamic_cast<TButton*>(AbortDlg->FindComponent("Cancel"));
+				if(ExitButton != NULL && WaitButton != NULL && CancelButton != NULL) {
+					ExitButton->Caption = "E&xit Now";
+					WaitButton->Caption = "Keep &Waiting";
+					CancelButton->Caption = "&Cancel Exit";
+					// Widen the buttons, sized for "Cancel", to fit these captions
+					int gap = WaitButton->Left - (ExitButton->Left + ExitButton->Width);
+					int width = (WaitButton->Width * 4) / 3;
+					int total = (width * 3) + (gap * 2);
+					if(AbortDlg->ClientWidth < total + (gap * 4))
+						AbortDlg->ClientWidth = total + (gap * 4);
+					int left = (AbortDlg->ClientWidth - total) / 2;
+					ExitButton->SetBounds(left, ExitButton->Top, width, ExitButton->Height);
+					left += width + gap;
+					WaitButton->SetBounds(left, WaitButton->Top, width, WaitButton->Height);
+					left += width + gap;
+					CancelButton->SetBounds(left, CancelButton->Top, width, CancelButton->Height);
+					// Enter and Esc both keep waiting
+					ExitButton->Default = false;
+					CancelButton->Cancel = false;
+					WaitButton->Default = true;
+					WaitButton->Cancel = true;
+					AbortDlg->ActiveControl = WaitButton;
+				}
 				AbortDlg->FormStyle = fsStayOnTop;
 				AbortDlg->Show();
 			}
@@ -1206,6 +1254,18 @@ void __fastcall TMainForm::FormClose(TObject *Sender, TCloseAction &Action)
     }
 	delete AbortDlg;
 	strListFree(&servers);
+	closing=false;
+	if(canceled) {
+		Action=caNone;
+		terminating=false;
+		restart_servers=true;	// LogTimerTick() starts each server once it has stopped
+		if(in_tray)
+			TrayIcon->Visible=true;
+		StatsTimer->Enabled=true;
+		UpTimer->Enabled=true;
+		StatusBar->Panels->Items[STATUSBAR_LAST_PANEL]->Text="Exit canceled, restarting servers";
+		return;
+	}
 	StatusBar->Panels->Items[STATUSBAR_LAST_PANEL]->Text="Closing...";
     Application->ProcessMessages();
     
@@ -1226,40 +1286,60 @@ void __fastcall TMainForm::FormCloseQuery(TObject *Sender, bool &CanClose)
 {
 	CanClose=false;
 
+	// Don't restart any servers while exiting, but remember those not yet restarted
+	bool restarting=restart_servers;
+	restart_servers=false;
+	if(!restarting && !closing)
+		memset(&restart_server, 0, sizeof restart_server);
+
     if(!server_stopped_or_stopping(bbs_state) && !bbsServiceEnabled()) {
      	if(!terminating && TelnetForm->ProgressBar->Position
 	        && Application->MessageBox("Shut down the Terminal Server?"
-        	,"Synchronet Terminal Server In Use", MB_OKCANCEL)!=IDOK)
+        	,"Synchronet Terminal Server In Use", MB_OKCANCEL)!=IDOK) {
+            restart_servers=restarting;
             return;
+        }
         TelnetStopExecute(Sender);
+        restart_server.bbs=true;
 	}
 
     if(!server_stopped_or_stopping(mail_state) && !mailServiceEnabled()) {
     	if(!terminating && MailForm->ProgressBar->Position
     		&& Application->MessageBox("Shut down the Mail Server?"
-        	,"Synchronet Mail Server In Use", MB_OKCANCEL)!=IDOK)
+        	,"Synchronet Mail Server In Use", MB_OKCANCEL)!=IDOK) {
+            restart_servers=restarting;
             return;
+        }
         MailStopExecute(Sender);
+        restart_server.mail=true;
     }
 
     if(!server_stopped_or_stopping(ftp_state) && !ftpServiceEnabled()) {
     	if(!terminating && FtpForm->ProgressBar->Position
     		&& Application->MessageBox("Shut down the FTP Server?"
-	       	,"Synchronet FTP Server In Use", MB_OKCANCEL)!=IDOK)
+	       	,"Synchronet FTP Server In Use", MB_OKCANCEL)!=IDOK) {
+            restart_servers=restarting;
             return;
+        }
         FtpStopExecute(Sender);
+        restart_server.ftp=true;
     }
 
     if(!server_stopped_or_stopping(web_state) && !webServiceEnabled()) {
     	if(!terminating && WebForm->ProgressBar->Position
     		&& Application->MessageBox("Shut down the Web Server?"
-	       	,"Synchronet Web Server In Use", MB_OKCANCEL)!=IDOK)
+	       	,"Synchronet Web Server In Use", MB_OKCANCEL)!=IDOK) {
+            restart_servers=restarting;
             return;
+        }
         WebStopExecute(Sender);
+        restart_server.web=true;
     }
 
-    if(!server_stopped_or_stopping(services_state) && !servicesServiceEnabled())
+    if(!server_stopped_or_stopping(services_state) && !servicesServiceEnabled()) {
 	    ServicesStopExecute(Sender);
+	    restart_server.services=true;
+	}
 
     CanClose=true;
 }
@@ -1289,12 +1369,14 @@ BOOL StartNTsvc(SC_HANDLE svc, SERVICE_STATUS* status, QUERY_SERVICE_CONFIG* con
 //---------------------------------------------------------------------------
 void __fastcall TMainForm::TelnetStartExecute(TObject *Sender)
 {
+	restart_server.bbs=false;
 	if(!StartNTsvc(bbs_svc,&bbs_svc_status,bbs_svc_config,bbs_svc_config_size))
 		bbs_start();
 }
 //---------------------------------------------------------------------------
 void __fastcall TMainForm::ServicesStartExecute(TObject *Sender)
 {
+	restart_server.services=false;
 	if(StartNTsvc(services_svc,&services_svc_status,services_svc_config,services_svc_config_size))
     	return;
 
@@ -1333,6 +1415,7 @@ BOOL StopNTsvc(SC_HANDLE svc, SERVICE_STATUS* status)
 
 void __fastcall TMainForm::ServicesStopExecute(TObject *Sender)
 {
+	restart_server.services=false;
 	if(StopNTsvc(services_svc,&services_svc_status))
     	return;
     services_terminate();
@@ -1342,6 +1425,7 @@ void __fastcall TMainForm::ServicesStopExecute(TObject *Sender)
 
 void __fastcall TMainForm::TelnetStopExecute(TObject *Sender)
 {
+	restart_server.bbs=false;
 	if(StopNTsvc(bbs_svc,&bbs_svc_status))
     	return;
     bbs_terminate();
@@ -1397,6 +1481,7 @@ void __fastcall TMainForm::MailConfigureExecute(TObject *Sender)
 
 void __fastcall TMainForm::MailStartExecute(TObject *Sender)
 {
+	restart_server.mail=false;
 	if(!StartNTsvc(mail_svc,&mail_svc_status,mail_svc_config,mail_svc_config_size))
 	    mail_start();
 }
@@ -1404,6 +1489,7 @@ void __fastcall TMainForm::MailStartExecute(TObject *Sender)
 
 void __fastcall TMainForm::MailStopExecute(TObject *Sender)
 {
+	restart_server.mail=false;
 	if(StopNTsvc(mail_svc,&mail_svc_status))
     	return;
     mail_terminate();
@@ -1460,6 +1546,7 @@ void __fastcall TMainForm::ViewClientsExecute(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TMainForm::FtpStartExecute(TObject *Sender)
 {
+	restart_server.ftp=false;
 	if(!StartNTsvc(ftp_svc,&ftp_svc_status,ftp_svc_config,ftp_svc_config_size))
 		ftp_start();
 }
@@ -1467,6 +1554,7 @@ void __fastcall TMainForm::FtpStartExecute(TObject *Sender)
 
 void __fastcall TMainForm::FtpStopExecute(TObject *Sender)
 {
+	restart_server.ftp=false;
 	if(StopNTsvc(ftp_svc,&ftp_svc_status))
     	return;
     ftp_terminate();
@@ -1489,12 +1577,14 @@ void __fastcall TMainForm::FtpConfigureExecute(TObject *Sender)
 //---------------------------------------------------------------------------
 void __fastcall TMainForm::WebStartExecute(TObject *Sender)
 {
+	restart_server.web=false;
 	if(!StartNTsvc(web_svc,&web_svc_status,web_svc_config,web_svc_config_size))
 		web_start();
 }
 //---------------------------------------------------------------------------
 void __fastcall TMainForm::WebStopExecute(TObject *Sender)
 {
+	restart_server.web=false;
 	if(StopNTsvc(web_svc,&web_svc_status))
     	return;
     web_terminate();
@@ -3710,6 +3800,22 @@ void __fastcall TMainForm::LogTimerTick(TObject *Sender)
 		mail_set_controls(mail_state);
 	if (services_svc == NULL)
 		services_set_controls(services_state);
+
+	if(restart_servers) {
+		if(restart_server.bbs && bbs_state == SERVER_STOPPED)
+			TelnetStartExecute(Sender);
+		if(restart_server.mail && mail_state == SERVER_STOPPED)
+			MailStartExecute(Sender);
+		if(restart_server.ftp && ftp_state == SERVER_STOPPED)
+			FtpStartExecute(Sender);
+		if(restart_server.web && web_state == SERVER_STOPPED)
+			WebStartExecute(Sender);
+		if(restart_server.services && services_state == SERVER_STOPPED)
+			ServicesStartExecute(Sender);
+		if(!restart_server.bbs && !restart_server.mail && !restart_server.ftp
+			&& !restart_server.web && !restart_server.services)
+			restart_servers=false;
+	}
 
 	struct client_change* cc;
 	while((cc = (struct client_change*)listShiftNode(&client_change_list)) != NULL) {
