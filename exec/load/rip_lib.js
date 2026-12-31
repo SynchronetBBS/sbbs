@@ -92,8 +92,8 @@ var RIP_BTN_STYLE_SUNKEN                = (1<<15); // Display Sunken special eff
 //        03                     3  (03)             Cyan
 //        04                     4  (04)             Red
 //        05                     5  (05)             Magenta
-//        06                     7  (06)             Brown
-//        07                     20 (0K)             Light Gray
+//        06                     20 (0K)             Brown
+//        07                     7  (07)             Light Gray
 //        08                     56 (1K)             Dark Gray
 //        09                     57 (1L)             Light Blue
 //        0A                     58 (1M)             Light Green
@@ -140,7 +140,7 @@ var RIP_FONT_SANS_SERIF = 3;  // Scalable
 var RIP_FONT_GOTHIC     = 4;  // Scalable
 var RIP_FONT_SCRIPT     = 5;  // Scalable
 var RIP_FONT_SIMPLEX    = 6;  // Scalable
-var RIP_FONT_TRIPLEX    = 7;  // Scalable
+var RIP_FONT_TRIPLEX_SCRIPT = 7; // Scalable
 var RIP_FONT_COMPLEX    = 8;  // Scalable
 var RIP_FONT_EUROPEAN   = 9;  // Scalable
 var RIP_FONT_BOLD       = 10; // Scalable
@@ -151,11 +151,17 @@ var RIP_FONT_BOLD       = 10; // Scalable
 
 // Converts a number to a MegaNum string of a specified width.
 // RIPscrip uses base-36 (0-9, A-Z) for efficiency [1, 2].
+// Fractions are rounded down, and values that don't fit in the width are limited to the
+// lowest (0) or highest value that does.
 function toMegaNum(val, width)
 {
 	const chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 	var result = "";
-	var tempVal = val;
+	var tempVal = Math.floor(Number(val));
+	if (isNaN(tempVal) || tempVal < 0)
+		tempVal = 0;
+	else if (tempVal > getMaxMegaNumValue(width))
+		tempVal = getMaxMegaNumValue(width);
 	for (var i = 0; i < width; ++i)
 	{
 		result = chars[tempVal % 36] + result;
@@ -265,6 +271,32 @@ function verifyMegaNumStr(pNumStr, pMaxLen, pDefault)
 	return numStr;
 }
 
+// Returns a parameter that is meant to be a boolean as a boolean. Numbers and MegaNum
+// strings ("0", "1") are accepted too.
+//
+// Parameters:
+//  pVal: The value of the parameter
+//  pDefault: Boolean - The value to use if pVal is something else
+//
+// Return value: Boolean
+function getRIPBoolean(pVal, pDefault)
+{
+	if (typeof(pVal) === "boolean")
+		return pVal;
+	if (typeof(pVal) === "number" && !isNaN(pVal))
+		return pVal != 0;
+	if (typeof(pVal) === "string" && isValidRIPMegaNumStr(pVal))
+		return !/^0+$/.test(pVal);
+	return pDefault;
+}
+
+// Returns a text parameter as a string: An empty string if it wasn't given
+// (rather than "undefined").
+function getRIPText(pText)
+{
+	return (pText === undefined || pText === null ? "" : String(pText));
+}
+
 // Gets a filtered array of XY coordinates (objects with 'x' and 'y' properties)
 // where the 'x' and 'y' properties are numbers whose values fit within MegaNum
 // numbers of a specified number of digits.
@@ -282,7 +314,7 @@ function filterArrayOfXYPoints(pXYPoints, pNumMegaNumDigits)
 	// Filter the array
 	const maxNumericVal = getMaxMegaNumValue(pNumMegaNumDigits);
 	var points = pXYPoints.filter(function(item) {
-		return (typeof(item) === "object" &&
+		return (typeof(item) === "object" && item !== null &&
 		        item.hasOwnProperty("x") && item.hasOwnProperty("y") &&
 		        typeof(item.x) === "number" && typeof(item.y) === "number" &&
 		        item.x <= maxNumericVal && item.y <= maxNumericVal);
@@ -322,7 +354,7 @@ function getRIPCmdWithArrayOfXYPts(pRIPCmd, pXYPoints, pNumMegaNumDigitsForNPoin
 
 	// Arguments:  npoints, x1, y1, ... xn, yn
 	var rip = "|" + pRIPCmd;
-	rip += toMegaNum(points.length, pNumMegaNumDigitsForPoints);
+	rip += toMegaNum(points.length, pNumMegaNumDigitsForNPoints);
 	for (var i = 0; i < points.length; ++i)
 	{
 		rip += verifyMegaNumStr(toMegaNum(points[i].x, pNumMegaNumDigitsForPoints), pNumMegaNumDigitsForPoints, defaultXYVal);
@@ -556,8 +588,9 @@ function RIPGotoXYNumeric(pX, pY)
 function RIPWriteMode(pMode)
 {
 	var rip = "|W";
-	var mode = (typeof(pMode) === "number" && pMode >= 0 && pMode <= 1 ? pMode : 0);
-	rip += format("%02d", mode);
+	// The spec says that the mode has 2 digits, but terminals (RIPterm, SyncTERM) read only
+	// one, so "01" would be mode 0. "00" works either way.
+	rip += (getRIPBoolean(pMode, false) ? "1" : "00");
 	return rip;
 }
 
@@ -718,7 +751,7 @@ function RIPFontStyleNumeric(pFont, pDirection, pSize, pRes)
 // Return value: RIP command string for drawing the text
 function RIPText(pText)
 {
-	return "|T" + pText;
+	return "|T" + getRIPText(pText);
 }
 
 // RIP_TEXT_XY
@@ -943,7 +976,7 @@ function RIPWindowNumeric(pX0, pY0, pX1, pY1, pWrap, pSize)
 	var y0 = (typeof(pY0) === "number" ? toMegaNum(pY0, 2) : "00");
 	var x1 = (typeof(pX1) === "number" ? toMegaNum(pX1, 2) : "00");
 	var y1 = (typeof(pY1) === "number" ? toMegaNum(pY1, 2) : "00");
-	var wrap = (typeof(pWrap) === "boolean" ? pWrap : true);
+	var wrap = getRIPBoolean(pWrap, true);
 	var size = (typeof(pSize) === "number" ? toMegaNum(pSize, 1) : "0");
 	return RIPWindow(x0, y0, x1, y1, wrap, size);
 }
@@ -982,9 +1015,10 @@ function RIPWindowNumeric(pX0, pY0, pX1, pY1, pWrap, pSize)
 //  pHotkey: 2-digit MegaNum (string) for the ASCII code of the keystroke that activates the button (FF=any key)
 //  pFlags: 1-digit MegaNum (string): 1=draw as already selected, 2=default on Enter
 //  pRes: Reserved (1-digit MegaNum string)
-//  pTextStrs: Array of strings for the button text blocks (icon filename, text label, host command).
-//             Blocks are delimited by "<>" in the RIP command.
-//  pHostCmd: String for the host command sent when the button is activated
+//  pTextStrs: Array of strings for the button text blocks. With one string, it is the text label.
+//             With 2 or 3, they are the icon filename, text label, and host command.
+//  pHostCmd: String for the host command sent when the button is activated. If this is not
+//            given, the one in pTextStrs (if any) is used.
 //
 // Return value: RIP command string
 function RIPButton(pX0, pY0, pX1, pY1, pHotkey, pFlags, pRes, pTextStrs, pHostCmd)
@@ -1014,23 +1048,23 @@ function RIPButton(pX0, pY0, pX1, pY1, pHotkey, pFlags, pRes, pTextStrs, pHostCm
 	rip += verifyMegaNumStr(pHotkey, 2, "00");
 	rip += verifyMegaNumStr(pFlags, 1, "0");
 	rip += verifyMegaNumStr(pRes, 1, "0");
-	rip += "<>";
-	var addedTextStrs = false;
+	// [icon-file][[<>text-label][<>host-command]]
+	var iconFile = "";
+	var label = "";
+	var hostCmd = (typeof(pHostCmd) === "string" ? pHostCmd : "");
 	if (Array.isArray(pTextStrs))
 	{
-		for (var i = 0; i < pTextStrs.length; ++i)
+		if (pTextStrs.length == 1)
+			label = getRIPText(pTextStrs[0]);
+		else if (pTextStrs.length > 1)
 		{
-			if (typeof(pTextStrs[i] === "string"))
-			{
-				rip += pTextStrs[i] + "<>";
-				addedTextStrs = true;
-			}
+			iconFile = getRIPText(pTextStrs[0]);
+			label = getRIPText(pTextStrs[1]);
+			if (hostCmd === "")
+				hostCmd = getRIPText(pTextStrs[2]);
 		}
 	}
-	if (!addedTextStrs)
-		rip += "<>";
-	if (typeof(pHostCmd) === "string")
-		rip += pHostCmd;
+	rip += iconFile + "<>" + label + "<>" + hostCmd;
 	return rip;
 }
 // Same as RIPButton(), but with numeric parameters rather than MegaNum strings.
@@ -1071,17 +1105,17 @@ function RIPButtonNumeric(pX0, pY0, pX1, pY1, pHotkey, pFlags, pRes, pTextStrs, 
 // Parameters:
 //  pX0: 2-digit MegaNum (string) for the X value of the upper-left corner. Defaults to 0.
 //  pY0: 2-digit MegaNum (string) for the Y value of the upper-left corner. Defaults to 0.
-//  pX1: 2-digit MegaNum (string) for the X value of the lower-right corner. Defaults to "2E" (630).
-//  pY1: 2-digit MegaNum (string) for the Y value of the lower-right corner. Defaults to "1M" (58).
+//  pX1: 2-digit MegaNum (string) for the X value of the lower-right corner. Defaults to "HR" (639).
+//  pY1: 2-digit MegaNum (string) for the Y value of the lower-right corner. Defaults to "9P" (349).
 //
 // Return value: RIP command string
 function RIPViewport(pX0, pY0, pX1, pY1)
 {
-	var rip = "|B";
+	var rip = "|v";
 	rip += verifyMegaNumStr(pX0, 2, "00");
 	rip += verifyMegaNumStr(pY0, 2, "00");
-	rip += verifyMegaNumStr(pX1, 2, "2E");
-	rip += verifyMegaNumStr(pY1, 2, "1M");
+	rip += verifyMegaNumStr(pX1, 2, "HR");
+	rip += verifyMegaNumStr(pY1, 2, "9P");
 	return rip;
 }
 // Same as RIPViewport(), but with numeric parameters rather than MegaNum strings.
@@ -1089,8 +1123,8 @@ function RIPViewportNumeric(pX0, pY0, pX1, pY1)
 {
 	var x0 = (typeof(pX0) === "number" ? toMegaNum(pX0, 2) : "00");
 	var y0 = (typeof(pY0) === "number" ? toMegaNum(pY0, 2) : "00");
-	var x1 = (typeof(pX1) === "number" ? toMegaNum(pX1, 2) : "2E");
-	var y1 = (typeof(pY1) === "number" ? toMegaNum(pY1, 2) : "1M");
+	var x1 = (typeof(pX1) === "number" ? toMegaNum(pX1, 2) : "HR");
+	var y1 = (typeof(pY1) === "number" ? toMegaNum(pY1, 2) : "9P");
 	return RIPViewport(x0, y0, x1, y1);
 }
 
@@ -1175,7 +1209,7 @@ function RIPOnePalette(pColor, pValue)
 function RIPOnePaletteNumeric(pColor, pValue)
 {
 	var color = (typeof(pColor) === "number" ? toMegaNum(pColor, 2) : "00");
-	var value = (typeof(pColor) === "number" ? toMegaNum(pValue, 2) : "00");
+	var value = (typeof(pValue) === "number" ? toMegaNum(pValue, 2) : "00");
 	return RIPOnePalette(color, value);
 }
 
@@ -1213,8 +1247,8 @@ function RIPMove(pX, pY)
 // Same as RIPMove(), but with numeric parameters rather than MegaNum strings.
 function RIPMoveNumeric(pX, pY)
 {
-	var x = (typeof(pColor) === "number" ? toMegaNum(pX, 2) : "00");
-	var y = (typeof(pColor) === "number" ? toMegaNum(pY, 2) : "00");
+	var x = (typeof(pX) === "number" ? toMegaNum(pX, 2) : "00");
+	var y = (typeof(pY) === "number" ? toMegaNum(pY, 2) : "00");
 	return RIPMove(x, y);
 }
 
@@ -1252,9 +1286,9 @@ function RIPPixel(pX, pY)
 // Same as RIPPixel(), but with numeric parameters rather than MegaNum strings.
 function RIPPixelNumeric(pX, pY)
 {
-	var x = (typeof(pColor) === "number" ? toMegaNum(pX, 2) : "00");
-	var y = (typeof(pColor) === "number" ? toMegaNum(pY, 2) : "00");
-	RIPPixel(x, y);
+	var x = (typeof(pX) === "number" ? toMegaNum(pX, 2) : "00");
+	var y = (typeof(pY) === "number" ? toMegaNum(pY, 2) : "00");
+	return RIPPixel(x, y);
 }
 
 // RIP_LINE
@@ -1433,7 +1467,7 @@ function RIPCircleNumeric(pXCenter, pYCenter, pRadius)
 {
 	var XCenter = (typeof(pXCenter) === "number" ? toMegaNum(pXCenter, 2) : "00");
 	var YCenter = (typeof(pYCenter) === "number" ? toMegaNum(pYCenter, 2) : "00");
-	var radius = (typeof(pRadius) === "number" ? toMegaNum(pX0, 2) : "00");
+	var radius = (typeof(pRadius) === "number" ? toMegaNum(pRadius, 2) : "00");
 	return RIPCircle(XCenter, YCenter, radius);
 }
 
@@ -1795,12 +1829,12 @@ function RIPBezierNumeric(pX1, pY1, pX2, pY2, pX3, pY3, pX4, pY4, pCnt)
 {
 	var x1 = (typeof(pX1) === "number" ? toMegaNum(pX1, 2) : "00");
 	var y1 = (typeof(pY1) === "number" ? toMegaNum(pY1, 2) : "00");
-	var x2 = (typeof(pX1) === "number" ? toMegaNum(pX1, 2) : "00");
-	var y2 = (typeof(pY1) === "number" ? toMegaNum(pY1, 2) : "00");
-	var x3 = (typeof(pX1) === "number" ? toMegaNum(pX1, 2) : "00");
-	var y3 = (typeof(pY1) === "number" ? toMegaNum(pY1, 2) : "00");
-	var x4 = (typeof(pX1) === "number" ? toMegaNum(pX1, 2) : "00");
-	var y4 = (typeof(pY1) === "number" ? toMegaNum(pY1, 2) : "00");
+	var x2 = (typeof(pX2) === "number" ? toMegaNum(pX2, 2) : "00");
+	var y2 = (typeof(pY2) === "number" ? toMegaNum(pY2, 2) : "00");
+	var x3 = (typeof(pX3) === "number" ? toMegaNum(pX3, 2) : "00");
+	var y3 = (typeof(pY3) === "number" ? toMegaNum(pY3, 2) : "00");
+	var x4 = (typeof(pX4) === "number" ? toMegaNum(pX4, 2) : "00");
+	var y4 = (typeof(pY4) === "number" ? toMegaNum(pY4, 2) : "00");
 	var cnt = (typeof(pCnt) === "number" ? toMegaNum(pCnt, 2) : "00");
 	return RIPBezier(x1, y1, x2, y2, x3, y3, x4, y4, cnt);
 }
@@ -1969,7 +2003,7 @@ function RIPFillNumeric(pX, pY, pBorder)
 //  pStyle: 2-digit MegaNum:
 //  pUserPattern: 4-digit MegaNum for a binary coding defining a line
 //                pattern
-//  pThickness: 2-digit MegaNum for thickness
+//  pThickness: 2-digit MegaNum for thickness (1 or 3). Defaults to 1.
 //
 // Return value: RIP command string
 function RIPLineStyle(pStyle, pUserPattern, pThickness)
@@ -1977,7 +2011,7 @@ function RIPLineStyle(pStyle, pUserPattern, pThickness)
 	var rip = "|=";
 	rip += verifyMegaNumStr(pStyle, 2, "00");
 	rip += verifyMegaNumStr(pUserPattern, 4, "0000");
-	rip += verifyMegaNumStr(pThickness, 2, "00");
+	rip += verifyMegaNumStr(pThickness, 2, "01");
 	return rip;
 }
 // Same as RIPLineStyle(), but with numeric parameters rather than MegaNum strings.
@@ -1985,7 +2019,7 @@ function RIPLineStyleNumeric(pStyle, pUserPattern, pThickness)
 {
 	var style = (typeof(pStyle) === "number" ? toMegaNum(pStyle, 2) : "00");
 	var pattern = (typeof(pUserPattern) === "number" ? toMegaNum(pUserPattern, 4) : "0000");
-	var thickness = (typeof(pThickness) === "number" ? toMegaNum(pThickness, 2) : "00");
+	var thickness = (typeof(pThickness) === "number" ? toMegaNum(pThickness, 2) : "01");
 	return RIPLineStyle(style, pattern, thickness);
 }
 
@@ -2083,6 +2117,9 @@ function RIPFilPatternNumeric(pC1, pC2, pC3, pC4, pC5, pC6, pC7, pC8, pcCol)
 		vals[i] = (typeof(vals[i]) === "number" ? toMegaNum(vals[i], 2) : "00");
 	return RIPFilPattern(vals[0], vals[1], vals[2], vals[3], vals[4], vals[5], vals[6], vals[7], vals[8]);
 }
+// The two functions above, with the name spelled correctly.
+var RIPFillPattern = RIPFilPattern;
+var RIPFillPatternNumeric = RIPFilPatternNumeric;
 
 // RIP_MOUSE
 //          Function:  Defines a rectangular hot mouse region
@@ -2129,8 +2166,8 @@ function RIPFilPatternNumeric(pC1, pC2, pC3, pC4, pC5, pC6, pC7, pC8, pcCol)
 // Return value: RIP command string
 function RIPMouse(pNum, pX0, pY0, pX1, pY1, pClk, pClr, pRes, pText)
 {
-	var clk = (typeof(pClk) === "boolean" ? pClk : true);
-	var clr = (typeof(pClr) === "boolean" ? pClr : false);
+	var clk = getRIPBoolean(pClk, true);
+	var clr = getRIPBoolean(pClr, false);
 
 	var rip = "|1M";
 	rip += verifyMegaNumStr(pNum, 2, "00");
@@ -2141,7 +2178,7 @@ function RIPMouse(pNum, pX0, pY0, pX1, pY1, pClk, pClr, pRes, pText)
 	rip += (clk ? "1" : "0");
 	rip += (clr ? "1" : "0");
 	rip += verifyMegaNumStr(pRes, 5, "00000");
-	rip += pText;
+	rip += getRIPText(pText);
 	return rip;
 }
 // Same as RIPMouse(), but with numeric parameters rather than MegaNum strings.
@@ -2236,10 +2273,10 @@ function RIPBeginTextNumeric(pX1, pY1, pX2, pY2, pRes)
 // Return value: RIP command string
 function RIPRegionText(pJustify, pText)
 {
-	var justify = (typeof(pJustify) === "boolean" ? pJustify : false);
+	var justify = getRIPBoolean(pJustify, false);
 	var rip = "|1t";
 	rip += (justify ? "1" : "0");
-	rip += pText;
+	rip += getRIPText(pText);
 	return rip;
 }
 
@@ -2394,7 +2431,7 @@ function RIPWriteIcon(pRes, pFilename)
 {
 	var rip = "|1W";
 	rip += verifyMegaNumStr(pRes, 1, "0");
-	rip += pFilename;
+	rip += getRIPText(pFilename);
 	return rip;
 }
 // Same as RIPWriteIcon(), but with numeric parameters rather than MegaNum strings.
@@ -2440,20 +2477,24 @@ function RIPWriteIconNumeric(pRes, pFilename)
 //  pClipboard: Boolean: Whether or not to paste the image on screen AND
 //              also copy it to the clipboard. If false, it is simply pasted
 //              on the screen.
+//  pRes: Reserved (2-digit MegaNum string). 0 or no value sends "10", as the spec requires.
 //  pFilename: Icon filename. Must not contain any sub-directory or path
 //             information and must specify a valid icon file name.
 //
 // Return value: RIP command string
 function RIPLoadIcon(pX, pY, pMode, pClipboard, pRes, pFilename)
 {
-	var clipboard = (typeof(pClipboard) === "boolean" ? pClipboard : false);
+	var clipboard = getRIPBoolean(pClipboard, false);
 
 	var rip = "|1I";
 	rip += verifyMegaNumStr(pX, 2, "00");
 	rip += verifyMegaNumStr(pY, 2, "00");
 	rip += verifyMegaNumStr(pMode, 2, "00");
 	rip += (clipboard ? "1" : "0");
-	rip += pFilename;
+	// The reserved field should be "10", unlike the other commands' reserved fields
+	var res = verifyMegaNumStr(pRes, 2, "10");
+	rip += (res === "00" ? "10" : res);
+	rip += getRIPText(pFilename);
 	return rip;
 }
 // Same as RIPLoadIcon(), but with numeric parameters rather than MegaNum strings.
@@ -2462,7 +2503,7 @@ function RIPLoadIconNumeric(pX, pY, pMode, pClipboard, pRes, pFilename)
 	var x = (typeof(pX) === "number" ? toMegaNum(pX, 2) : "00");
 	var y = (typeof(pY) === "number" ? toMegaNum(pY, 2) : "00");
 	var mode = (typeof(pMode) === "number" ? toMegaNum(pMode, 2) : "00");
-	var res = (typeof(pRes) === "number" ? toMegaNum(pRes, 2) : "00");
+	var res = (typeof(pRes) === "number" ? toMegaNum(pRes, 2) : "10");
 	return RIPLoadIcon(x, y, mode, pClipboard, res, pFilename);
 }
 
@@ -2507,7 +2548,7 @@ function RIPQuery(pMode, pRes, pText)
 	var rip = "|1" + ascii(27);
 	rip += verifyMegaNumStr(pMode, 1, "0");
 	rip += verifyMegaNumStr(pRes, 3, "000");
-	rip += pText;
+	rip += getRIPText(pText);
 	return rip;
 }
 // Same as RIPQuery(), but with numeric parameters rather than MegaNum strings.
@@ -2604,7 +2645,7 @@ function RIPReadScene(pRes, pFilename)
 {
 	var rip = "|1R";
 	rip += verifyMegaNumStr(pRes, 8, "00000000");
-	rip += pFilename;
+	rip += getRIPText(pFilename);
 	return rip;
 }
 // Same as RIPReadScene(), but with numeric parameters rather than MegaNum strings.
@@ -2651,7 +2692,7 @@ function RIPFileQuery(pMode, pRes, pFilename)
 	var rip = "|1F";
 	rip += verifyMegaNumStr(pMode, 2, "00");
 	rip += verifyMegaNumStr(pRes, 4, "0000");
-	rip += pFilename;
+	rip += getRIPText(pFilename);
 	return rip;
 }
 // Same as RIPFileQuery(), but with numeric parameters rather than MegaNum strings.
@@ -2701,26 +2742,29 @@ function RIPFileQueryNumeric(pMode, pRes, pFilename)
 //          7       Zmodem (crash recovery)    No
 //  pFileType: 2-digit MegaNum string
 //  pRes: Reserved (4-digit MegaNum string)
+//  pFilename: The name of the file. Required for uploads and for protocols 0-4; otherwise
+//             optional.
 //
-// Return value: A string to define a RIP window
-function RIPEnterBlockMode(pMode, pProtocol, pFileType, pRes)
+// Return value: A string to enter block transfer mode
+function RIPEnterBlockMode(pMode, pProtocol, pFileType, pRes, pFilename)
 {
-	var mode = (typeof(pMode) === "boolean" ? pMode : false);
+	var mode = getRIPBoolean(pMode, false);
 
 	var rip = "|9" + ascii(27);
 	rip += (mode ? "1" : "0");
 	rip += verifyMegaNumStr(pProtocol, 1, "7");
 	rip += verifyMegaNumStr(pFileType, 2, "00");
 	rip += verifyMegaNumStr(pRes, 4, "0000");
+	rip += getRIPText(pFilename) + "<>";
 	return rip;
 }
 // Same as RIPEnterBlockMode(), but with numeric parameters rather than MegaNum strings.
-function RIPEnterBlockModeNumeric(pMode, pProtocol, pFileType, pRes)
+function RIPEnterBlockModeNumeric(pMode, pProtocol, pFileType, pRes, pFilename)
 {
 	var protocol = (typeof(pProtocol) === "number" ? toMegaNum(pProtocol, 1) : "7");
-	var fileType = (typeof(pFileType) === "number" ? toMegaNum(pFileType, 1) : "7");
+	var fileType = (typeof(pFileType) === "number" ? toMegaNum(pFileType, 2) : "00");
 	var res = (typeof(pRes) === "number" ? toMegaNum(pRes, 4) : "0000");
-	return RIPEnterBlockMode(pMode, protocol, fileType, res);
+	return RIPEnterBlockMode(pMode, protocol, fileType, res, pFilename);
 }
 
 // RIP_NO_MORE
