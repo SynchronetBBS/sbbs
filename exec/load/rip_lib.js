@@ -238,7 +238,7 @@ function zeroPadStr(pStr, pPaddedStrLen)
 	if (padLen > 0)
 		newStr = newStr.substring(0, padLen);
 	if (newStr.length < padLen)
-		newStr = format("%2s", newStr).replace(/ /g, "0");
+		newStr = format("%" + padLen + "s", newStr).replace(/ /g, "0");
 	return newStr;
 }
 
@@ -814,7 +814,7 @@ function RIPTextXYNumeric(pX, pY, pText)
 //  pFlags2: 2-digit MegaNum (string) for secondary flags
 //  pULineCol: 2-digit MegaNum (string) for the underline color (for hot-key underlining)
 //  pCornerCol: 2-digit MegaNum (string) for the corner color
-//  pRes: Reserved (2-digit MegaNum string)
+//  pRes: Reserved (6-digit MegaNum string)
 //
 // Return value: RIP command string
 function RIPButtonStyle(pWidth, pHeight, pLabelOrientation, pFlags, pBevelSize, pTxtLblDFore,
@@ -841,7 +841,7 @@ function RIPButtonStyle(pWidth, pHeight, pLabelOrientation, pFlags, pBevelSize, 
 	rip += verifyMegaNumStr(pFlags2, 2, "00");
 	rip += verifyMegaNumStr(pULineCol, 2, "00");
 	rip += verifyMegaNumStr(pCornerCol, 2, "00");
-	rip += verifyMegaNumStr(pRes, 2, "00"); // Reserved for future use
+	rip += verifyMegaNumStr(pRes, 6, "000000"); // Reserved for future use (6 digits)
 
 	return rip;
 }
