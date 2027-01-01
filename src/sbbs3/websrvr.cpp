@@ -3955,9 +3955,12 @@ static bool keepalive_wait(http_session_t * session)
 	uint timeout = startup->keepalive_timeout;
 	bool rd = false;
 
+	if (session->send_failed)
+		return false;
 	if (timeout == 0 || timeout >= startup->max_inactivity)
 		return true;
-	if (!session_check(session, &rd, timeout * 1000))
+	// The output thread can fail while we wait for the next request.
+	if (!session_check(session, &rd, timeout * 1000) || session->send_failed)
 		return false;
 	if (rd)
 		return true;

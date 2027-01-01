@@ -9,6 +9,7 @@
 
 #include "xp_ca.h"
 #include "xp_tls.h"
+#include "xp_tls_deadline.h"
 
 namespace {
 
@@ -394,6 +395,10 @@ bool data_before_graceful_close_is_preserved(
 	REQUIRE(std::memcmp(received.data(), payload, sizeof(payload) - 1) == 0);
 	copied = 99;
 	REQUIRE(xp_tls_pop_timeout(reader, received.data(), 1, &copied, 1000) ==
+	        XP_TLS_ERR_CLOSED);
+	REQUIRE(copied == 0);
+	copied = 99;
+	REQUIRE(xp_tls_peek_timeout(reader, received.data(), 1, &copied, 0) ==
 	        XP_TLS_ERR_CLOSED);
 	return copied == 0;
 }
@@ -796,6 +801,22 @@ bool version_range_is_rejected()
 	     server_log.has(XP_TLS_LOG_ERROR, XP_TLS_LOG_SOURCE_LIBRARY));
 }
 
+bool writable_socket_obeys_deadline()
+{
+	SocketPair sockets;
+	REQUIRE(connected_sockets(sockets));
+	REQUIRE(socket_writable(sockets.client, 0));
+	const auto poll = deadline_start(0);
+	const operation_deadline expired{false, 0};
+	const auto infinite = deadline_start(-1);
+	REQUIRE(!deadline_wait(&poll, sockets.client, true));
+	REQUIRE(!deadline_wait(&expired, sockets.client, true));
+	REQUIRE(deadline_wait(&infinite, sockets.client, true));
+	const auto future = deadline_start(1000);
+	REQUIRE(deadline_wait(&future, sockets.client, true));
+	return true;
+}
+
 bool client_handshake_honors_timeout()
 {
 	SocketPair sockets;
@@ -1117,6 +1138,7 @@ int main()
 	                      XP_TLS_PSK_POLICY_MODERN) &&
 	          unknown_psk_is_rejected() &&
 	          version_range_is_rejected() &&
+	          writable_socket_obeys_deadline() &&
 	          client_handshake_honors_timeout() &&
 	          close_during_handshake_is_bounded() &&
 	          client_certificate_session(XP_TLS_CLIENT_AUTH_REQUEST_UNVERIFIED) &&
