@@ -911,6 +911,9 @@
 - A password is no longer "too easy to guess" for containing a 1- or
   2-character alias, handle, name, ZIP code, BBS name, sysop name or QWK ID
   (e.g. any password with an A in it, for a user whose alias is "A")
+- Fix: a caller disconnected for sending nothing for too long (e.g.
+  `MaxLoginInactivity`) is now shown the "inactive too long" message first;
+  it was lost in the disconnection
 - Fix: a user who disconnected right after changing an expired password
   (e.g. at the pause after "Password changed") kept the old password, but
   with its change date updated, so they weren't asked to change it again
